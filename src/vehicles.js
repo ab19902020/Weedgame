@@ -53,9 +53,17 @@ export const MODELS = {
   bmwm3: { L: 4.62, W: 2.0, H: 1.46, wb: 2.78, wr: 0.34, wx: 0.12, track: 1.5, prof: 'saloon', max: 10, mass: 1600, pack: 'bmwm3', like: 'coupe', set: 'realcars', far: 'saloon' },
   volvos60: { L: 4.77, W: 2.05, H: 1.47, wb: 2.88, wr: 0.34, wx: 0.07, track: 1.56, prof: 'saloon', max: 12, mass: 1700, pack: 'volvos60', like: 'saloon', set: 'realcars', far: 'saloon' },
   mercedeseqc: { L: 4.76, W: 2.15, H: 1.65, wb: 2.88, wr: 0.4, wx: 0.03, track: 1.55, prof: 'suv', max: 10, mass: 2400, pack: 'mercedeseqc', like: 'evsuv', set: 'realcars', far: 'suv' },
+  // the supplied sports cars (tools/vehicles/sportcars_blender.py, then bake-sport-cars.py): a classic Porsche 911, an
+  // Audi TT RS, a Maserati GranTurismo, the Jaguar XKR GT2 racer and a Mercedes-AMG G63. Rare in the traffic, on the
+  // grid at every race (racing.js), and handled each its own way (carPhysics.js HANDLING)
+  porsche911: { L: 4.52, W: 1.98, H: 1.39, wb: 2.4, wr: 0.34, wx: 0.07, track: 1.59, prof: 'saloon', max: 8, mass: 1450, pack: 'porsche911', like: 'sports', set: 'sportcars', far: 'saloon' },
+  audittrs: { L: 4.19, W: 1.98, H: 1.36, wb: 2.5, wr: 0.34, wx: -0.02, track: 1.57, prof: 'saloon', max: 8, mass: 1450, pack: 'audittrs', like: 'hothatch', set: 'sportcars', far: 'saloon' },
+  maseratigt: { L: 4.88, W: 2.15, H: 1.46, wb: 2.92, wr: 0.36, wx: 0.06, track: 1.58, prof: 'saloon', max: 8, mass: 1880, pack: 'maseratigt', like: 'sports', set: 'sportcars', far: 'saloon' },
+  jaguargt2: { L: 4.79, W: 1.96, H: 1.42, wb: 2.67, wr: 0.35, wx: 0.04, track: 1.61, prof: 'saloon', max: 8, mass: 1250, pack: 'jaguargt2', like: 'sports', set: 'sportcars', far: 'saloon' },
+  gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 8, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv' },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
-export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4 }, loaded: new Set() };
+export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, maseratigt: 0.06, jaguargt2: 0.03, gclass: 0.12 }, loaded: new Set() };
 PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomModel picks only among loaded models: see below)
 
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
@@ -222,7 +230,7 @@ function buildModel(def, key, lod = 0) {
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); }
   async loadSet(name, full) {
     try {
       const [J, buf, tex] = await Promise.all([fetch(`vehicles/${name}.json`).then(r => r.json()), fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`vehicles/${name}.jpg`)]);

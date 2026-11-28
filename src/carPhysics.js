@@ -49,6 +49,14 @@ export const HANDLING = {
   sports: { kw: 460, vmax: 90, drive: 'R', mu: 1.24, fw: 0.42, cg: 0.42, gears: 7, redline: 8300, assist: 0.45 },
   // Range Rover 5.0 V8: permanent four-wheel drive, eight-speed automatic, air suspension (tall but well damped)
   rangerover: { kw: 330, vmax: 69, drive: 'A', mu: 0.95, fw: 0.53, cg: 0.72, gears: 8, redline: 6500, assist: 1.1 },
+  // the supplied sports cars (vehicles.js): a rear-engined 911 (the weight over its back wheels), the four-wheel-drive TT
+  // RS, the front-V8 GranTurismo, the Jaguar GT2 racer (slicks and downforce, little help) and the G63 (all the power,
+  // a tall body that leans)
+  porsche911: { kw: 300, vmax: 82, drive: 'R', mu: 1.22, fw: 0.39, cg: 0.44, gears: 7, redline: 7500, assist: 0.55 },
+  audittrs: { kw: 294, vmax: 78, drive: 'A', mu: 1.17, fw: 0.6, cg: 0.47, gears: 7, redline: 7000, assist: 0.7 },
+  maseratigt: { kw: 338, vmax: 84, drive: 'R', mu: 1.14, fw: 0.49, cg: 0.48, gears: 6, redline: 7600, assist: 0.6 },
+  jaguargt2: { kw: 450, vmax: 86, drive: 'R', mu: 1.38, fw: 0.48, cg: 0.38, gears: 6, redline: 8200, assist: 0.35 },
+  gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
   // light town bikes: short gearing, plenty of assist so a stolen one does not spin like a car

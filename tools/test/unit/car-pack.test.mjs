@@ -26,7 +26,7 @@ function bodies(set) {
     return { ...c, front, rear };
   });
 }
-const SETS = ['carpack', 'realcars'];
+const SETS = ['carpack', 'realcars', 'sportcars'];
 
 test('every supplied car faces the way it drives: the bonnet (+x) end is not the tall end', () => {
   for (const set of SETS) for (const c of bodies(set)) {
@@ -41,12 +41,13 @@ test('the game puts the wheels where the bake measured the axles', () => {
   }
 });
 
-test('each new car drives, sounds and fills up like its fleet twin', () => {
+test('each new car drives, sounds and fills up like its fleet twin (or, the sports cars, its own way)', () => {
   const pack = Object.keys(MODELS).filter(k => MODELS[k].pack);
-  assert.ok(pack.length >= 14);
+  assert.ok(pack.length >= 19);
   for (const k of pack) {
-    const d = MODELS[k], h = HANDLING[d.like];
-    assert.ok(h && !MODELS[d.like]?.pack, `${k}: like '${d.like}' is a fleet car with handling`);
+    const d = MODELS[k], h = HANDLING[k] || HANDLING[d.like];
+    if (d.set === 'sportcars') assert.ok(HANDLING[k], `${k} has handling of its own`);
+    assert.ok(h && !MODELS[d.like]?.pack && HANDLING[d.like], `${k}: like '${d.like}' is a fleet car with handling`);
     const p = params(k); assert.equal(p.kw, h.kw, `${k} power`); assert.equal(p.drive, h.drive, `${k} driven wheels`);
   }
   assert.ok(isElectric('mercedeseqc'), 'the EQC is electric');
