@@ -347,6 +347,8 @@ export class Racing {
     this.race = null; this.hud.close();
   }
   again() { const V = this.race?.V; this.end('done'); if (V) this.start(V); }
+  // (for automated runs: the racing driver's controls for a racer, yours included)
+  ai(r = this.race?.me) { return r && racingDriver(this.race.V, r, r.v, this.G.carDyn.ph(r.v), this.G.traffic.list, 1 / 60); }
   // the Start / Reset button's text (hud.js)
   button() { return this.race ? (this.race.state === 'racing' ? 'Reset car' : null) : this.offer ? 'Start race' : null; }
   // for the map: the starts, and while racing the line ahead

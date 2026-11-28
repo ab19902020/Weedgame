@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.48.0)
+# Green County · Berkshire sandbox (v0.49.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -18,7 +18,7 @@ A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the 
 * **Browser**: `npm run serve`, then open http://localhost:8080. Chrome or Edge recommended; WebGPU is used when available, otherwise WebGL2.
 
 Touch controls (landscape): drag on the **left side** to move (a floating stick appears under your thumb). Driving: push the stick up for throttle, pull it back to brake and then reverse, and steer sideways. Drag on the **right side** to orbit the camera. **Run** (on foot) doubles as the **handbrake** in a vehicle (it locks the rear wheels, so it swings the tail round at speed). **Get in / Exit** works on any parked car. **Horn** appears while driving. **Map** opens the full map, **Dev** the developer panel.
-Keyboard: WASD or arrows, Shift run, F get in/out (and hail a taxi, get in the back, ask to stop), Space handbrake, H horn, C/V camera, M map, N phone, P dev panel, Q/E orbit.
+Keyboard: WASD or arrows, Shift run, F get in/out (and hail a taxi, get in the back, ask to stop), Space handbrake, H horn, C/V camera, G start a race (reset in a race), B nitro, M map, N phone, P dev panel, Q/E orbit.
 Controller (DualShock or any standard-mapping pad): left stick moves and steers, right stick looks. Driving: R2 throttle, L2 brake and reverse, Cross/Square/L1 handbrake, R1 camera view, Circle or L3 horn. On foot: Cross run, Square jump, Circle/R2 hit, L1/R1 pick up a parcel. Triangle gets in or out, boards a bus or train, and requests the next stop. Options or PS opens the menu, and Share or the touchpad opens the Road Atlas. On the Atlas, the stick pans, L1/R1 zoom and Triangle drops a waypoint. D-pad: up the phone, left/right turn the camera 90°. R3 recentres the camera. In menus, the d-pad moves, Cross selects and Circle goes back.
 Start menu: **Enter free roam**, **Road Atlas** (search places, drop a pin anywhere and follow the route on the minimap and in-car sat nav) and **Settings** (minimap orientation and size, route colour).
 
@@ -35,15 +35,21 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Cross | sprint | handbrake |
 | Square | jump | |
 | Triangle | enter a vehicle, every interaction | get out |
-| Circle | reload (punch with no gun) | |
+| Circle | reload (punch with no gun) | nitro (in a race) |
 | R2 / L2 | fire, attack / aim (free aim: the right stick puts the crosshair on them; with Lock-on in Settings, flick it to switch target) | accelerate / brake and reverse |
 | L1 | weapon wheel: hold, point a stick, let go | |
 | R1 | pick up | handbrake |
 | L3 | | horn |
-| D-pad | up phone, left radio (at home) | up phone, right headlights, left radio |
+| D-pad | up phone, left radio (at home) | up phone, right headlights, left radio, down start a race at a start line / reset the car in a race |
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.49
+
+* **Street racing** (`src/racing.js`, `www/world/races.json` from `tools/racing/build_races.mjs`): six races on the real roads, each with a start gantry (a chequered banner and a beam of light you can see from a long way off), a flag on the minimap and the map, and a listing in the phone's **Races** app with a route to its start. **Woodley Streets** and **Bracknell Roundabouts** (2 laps), the **Reading IDR Night Run** (2 laps), the **M4 Sprint** from junction 10 to 8/9 (11 km), **Hurst to Twyford Lanes** and the **Wokingham to Bracknell Dash**. Stop under a gantry in any car and **Start race** (the button, G, or D-pad down). Five rivals line up in cars like yours (the new sports cars when you bring something quick); the lights count down on real beeps; checkpoints every 250 m are glowing gates with the sat nav routed to the next and the race line drawn ahead on the minimap; your place, lap, time and checkpoint are on screen, with a warning if you're going the wrong way and **Reset car** (the button, G or D-pad down) to put you back on the road. The rivals are driven through the same car physics as you by an AI racing driver: it takes a line through each corner at the speed the tyres allow, brakes for the corners ahead, goes round slower cars and the traffic, gets itself out of trouble, and catches up a little when it's well behind (and lifts when it's well ahead). The top three take prize money (£1,500 to £4,000 for a win); your best time and wins at each race are kept.
+* **Nitro and slipstream**: in a race, a nitro meter fills slowly, and faster tucked in behind another car; **Nitro** (the button, Circle on a controller, B on a keyboard) burns it for half as much power again. Behind another car at speed, its slipstream cuts your drag by up to 30% (the rivals use both). The camera widens and the road rumbles at very high speed and on nitro.
+* **Five new cars** (`www/vehicles/sportcars.*`, from the project owner's models by `tools/vehicles/sportcars_blender.py` in Blender 5.1 and `bake-sport-cars.py`): a classic **Porsche 911**, an **Audi TT RS**, a **Maserati GranTurismo**, the **Jaguar XKR GT2** racer and a **Mercedes-AMG G63**. Each drives its own way (the rear-engined 911, the four-wheel-drive TT RS, the GT2 on slicks with little help, the heavy, tall G63), they turn up now and then in the traffic, and they're on the grid at the races.
 
 ## New in v0.47 and v0.48
 
