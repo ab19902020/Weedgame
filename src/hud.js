@@ -327,6 +327,14 @@ export class Hud {
       this.nav.draw(c, x => x, z => z, 1 / scale, -rot);
       if (G.interiors?.ready) { const reach = (S / 2) / scale; for (const site of G.interiors.sites) { if (site.kiosk || Math.abs(site.dx - me.x) > reach || Math.abs(site.dz - me.z) > reach) continue; siteIcon(c, site.dx, site.dz, site.kind, 8 / scale, -rot); } }
       if (G.fuel?.ready) { const reach = (S / 2) / scale; for (const st of G.fuel.stations) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'fuel', 8 / scale, -rot); } }
+      // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
+      const RC = G.racing;
+      if (RC?.race) {
+        const V = RC.race.V, r = RC.race.me, n = V.n; c.beginPath();
+        for (let k = -20; k < 260; k += 2) { const j = V.loop ? ((r.i + k) % n + n) % n : Math.min(n - 1, Math.max(0, r.i + k)); k === -20 ? c.moveTo(V.X[j], V.Z[j]) : c.lineTo(V.X[j], V.Z[j]); }
+        c.lineWidth = 5 / scale; c.strokeStyle = 'rgba(255,196,40,0.9)'; c.lineJoin = c.lineCap = 'round'; c.stroke();
+        const ci = V.checkpoints[r.cp]; c.beginPath(); c.arc(V.X[ci], V.Z[ci], 7 / scale, 0, 7); c.fillStyle = '#35e0ff'; c.fill(); c.lineWidth = 2 / scale; c.strokeStyle = '#08323c'; c.stroke();
+      } else if (RC?.ready) { const reach = (S / 2) / scale; for (const st of RC.starts()) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'race', 9 / scale, -rot); } }
       const W = G.wanted;
       if (W?.level && W.phase === 'search') {
         const f = Math.floor(performance.now() / 320) % 2; c.beginPath(); c.arc(W.last.x, W.last.z, W.searchR(), 0, 7);
@@ -435,6 +443,12 @@ export class Hud {
       dpr, avoid, ovTile: (i, j) => this.ovTile(i, j),
       over: (c, X, Z, s) => {
         nav.draw(c, X, Z);
+        // race starts (racing.js), named when zoomed in
+        if (G.racing?.ready) for (const st of G.racing.starts()) {
+          const x = X(st.x), z = Z(st.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
+          siteIcon(c, x, z, 'race', s < 0.05 ? 8 : 10);
+          if (s >= 0.03 && z > 70 && z < H - 82) { c.font = '800 12px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(st.name, x + 13, z); c.fillStyle = '#3a1d08'; c.fillText(st.name, x + 13, z); }
+        }
         if (G.fuel?.ready) for (const st of G.fuel.stations) {
           const x = X(st.x), z = Z(st.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
           siteIcon(c, x, z, 'fuel', s < 0.05 ? 6 : 8.5);

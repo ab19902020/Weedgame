@@ -225,7 +225,10 @@ export class Brothers {
     c.baseFov = c.baseFov || cam.fov;
     const hero = mode === 3 && !!HERO_CARS[this.vehicleOf(this.me)?.model]?.driver;
     const rest = hero ? 68 : c.baseFov;
-    const want = rest + (mode === 3 ? 0.35 : 1) * Math.min(10, Math.max(0, vel - 8) * 0.28);
+    // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
+    const veh = this.vehicleOf(this.me), boost = veh?.boost || 0;
+    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 7);
+    if (vel > 30 && mode !== 3) c.shake = Math.max(c.shake, Math.min(0.12, (vel - 30) * 0.0035) + boost * 0.08);
     if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * 2.5); cam.updateProjectionMatrix(); }
     if (c.shake > 0.01) {
       const k = c.shake * 0.22, t = G.time * 37;

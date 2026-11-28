@@ -568,6 +568,7 @@ export class MapView {
 
 // Shared 24-unit pictograms for the atlas, category selector and heading-up radar.
 const MARKERS = {
+  race: ['#d4561c', 'M7 21V4 M7 5h11v8H7 M7 5h3.7v4H7z M14.3 5H18v4h-3.7z M10.7 9h3.6v4h-3.6z'],
   home: ['#14675e', 'M4 11L12 4l8 7 M6 10v10h5v-6h3v6h4V10'],
   nice: ['#805c18', 'M3 11l9-7 9 7 M6 10v10h12V10 M10 20v-6h4v6 M16 6V4h2v4'],
   trap: ['#a3483d', 'M3 11l9-7 9 7 M6 10v10h12V10 M13 10l-3 5h4l-3 4'],

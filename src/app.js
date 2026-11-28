@@ -49,6 +49,7 @@ import { DroneHud } from './droneHud.js';
 import { DroneSky } from './droneSky.js';
 import { Fishing } from './fishing.js';
 import { FishingHud } from './fishingHud.js';
+import { Racing } from './racing.js';
 import { Thermal } from './thermal.js';
 import { TechShop } from './techShop.js';
 
@@ -183,6 +184,7 @@ G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (p
 G.drone = new Drone(G); G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Thermal(G);
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
+G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
 G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town (techShop.js)
 G.controller=new Controller(G);
 G.radio = new GameRadio(G);
@@ -314,6 +316,7 @@ function step(dt, render) {
     if (pv) { o.x = pv.x; o.z = pv.z; o.r = pv.def.L / 2; o.v = Math.abs(pv.sp || 0); } else { o.x = me.x; o.z = me.z; o.r = 0.5; o.v = 0; }
     G.traffic.obstacles = G.transit.ride ? (G._noObst ||= []) : O; }
   G.traffic.update(dt, G.focus, camInfo);
+  G.racing.update(dt);
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);

@@ -449,3 +449,39 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
 .fPanel .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #2e5a26; color: #dfffd0; font: 800 12px system-ui; } .fPanel .badge.gold { background: #6a5014; color: #ffe9a8; }
 #phone.magic .phApp.angler i { background: linear-gradient(145deg, #3fae5a, #1d5f30); color: #fff; } #phone.magic .phApp.angler i svg { fill: none; }
 #phone.magic .phApp-head.angler { background: linear-gradient(135deg, #2f8f4a, #164a26); }
+
+/* ---- street racing (racing.js) ---- */
+#raceBtn { position: fixed; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; padding: 12px 22px 12px 44px; border-radius: 26px;
+  border: 2px solid #fff; color: #fff; font: 800 16px system-ui; letter-spacing: .02em; background: linear-gradient(135deg, #e8641c, #b3300f) no-repeat;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+#raceBtn::before { content: ''; position: absolute; left: 14px; top: 50%; width: 20px; height: 16px; transform: translateY(-50%); border: 1.5px solid #fff; border-radius: 2px;
+  background: conic-gradient(#fff 0 25%, #222 0 50%, #fff 0 75%, #222 0) 0 0 / 10px 8px; }
+#raceBtn.reset { bottom: auto; top: calc(78px + env(safe-area-inset-top)); left: auto; right: calc(14px + env(safe-area-inset-right)); transform: none; padding: 8px 14px; font-size: 13px;
+  background: rgba(20, 28, 36, .78); border-width: 1.5px; }
+#raceBtn.reset::before { display: none; }
+#race { position: fixed; inset: 0; pointer-events: none; z-index: 25; font-family: system-ui; color: #fff; }
+#race .rcBar { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px;
+  background: rgba(12, 18, 26, .78); border: 1.5px solid rgba(255, 255, 255, .25); border-radius: 14px; pointer-events: auto; }
+#race .rcPos b { font: 900 30px/1 system-ui; } #race .rcPos small { font: 800 15px system-ui; opacity: .75; }
+#race .rcInfo { display: grid; grid-auto-flow: column; gap: 12px; font: 700 14px system-ui; font-variant-numeric: tabular-nums; }
+#race .rcTime { min-width: 62px; text-align: right; color: #ffd23a; }
+#race .rcQuit { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 800 14px system-ui; }
+#race.cp .rcBar { border-color: #35e0ff; box-shadow: 0 0 18px rgba(53, 224, 255, .65); }
+#race .rcCount { position: absolute; top: 28%; left: 0; right: 0; text-align: center; font: 900 120px/1 system-ui; text-shadow: 0 6px 24px rgba(0, 0, 0, .55); color: #ffd23a; }
+#race .rcWrong { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); padding: 10px 22px; border-radius: 10px; background: #c0281c; font: 900 26px system-ui; letter-spacing: .08em; }
+#race .rcResults { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 90vw); max-height: 86vh; overflow: auto; padding: 18px 20px; border-radius: 18px;
+  background: rgba(14, 20, 28, .94); border: 1.5px solid rgba(255, 255, 255, .2); pointer-events: auto; }
+#race .rcResults h3 { margin: 0 0 2px; font: 900 28px system-ui; color: #ffd23a; } #race .rcResults p { margin: 4px 0 10px; opacity: .85; }
+#race .rcResults ol { margin: 0; padding-left: 22px; } #race .rcResults li { margin: 4px 0; } #race .rcResults li span, #race .rcResults li i, #race .rcResults li b { display: inline-block; }
+#race .rcResults li span { width: 30%; font-weight: 800; } #race .rcResults li i { width: 44%; opacity: .7; font-style: normal; } #race .rcResults li b { width: 24%; text-align: right; font-variant-numeric: tabular-nums; }
+#race .rcResults li.me { color: #ffd23a; }
+#race .rcBtns { display: flex; gap: 10px; margin-top: 12px; } #race .rcBtns button { flex: 1; padding: 12px; border-radius: 12px; border: 0; font: 800 15px system-ui; background: #e8641c; color: #fff; }
+#race .rcBtns .rcDone { background: rgba(255, 255, 255, .16); }
+#phone.magic .phApp.races i { background: linear-gradient(145deg, #f07a2a, #a8300e); color: #fff; } #phone.magic .phApp.races i svg { fill: none; }
+#phone.magic .phApp-head.races { background: linear-gradient(135deg, #e8641c, #7a2208); }
+#race .rcNitro { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(210px + env(safe-area-inset-bottom)); width: 78px; height: 78px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .5); background: rgba(12, 18, 26, .7); color: #fff; font: 900 11px system-ui; letter-spacing: .06em; pointer-events: auto; overflow: hidden; }
+#race .rcNitro i { position: absolute; left: 0; right: 0; bottom: 0; height: var(--n, 0%); background: linear-gradient(0deg, #1e7bff, #35e0ff); opacity: .75; }
+#race .rcNitro span { position: relative; }
+#race .rcNitro.ready { border-color: #35e0ff; box-shadow: 0 0 14px rgba(53, 224, 255, .7); }
+#race .rcNitro.burn { border-color: #ffd23a; box-shadow: 0 0 22px rgba(255, 140, 30, .9); }
