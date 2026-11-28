@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.50.0)
+# Green County · Berkshire sandbox (v0.51.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -22,7 +22,7 @@ Keyboard: WASD or arrows, Shift run, F get in/out (and hail a taxi, get in the b
 Controller (DualShock or any standard-mapping pad): left stick moves and steers, right stick looks. Driving: R2 throttle, L2 brake and reverse, Cross/Square/L1 handbrake, R1 camera view, Circle or L3 horn. On foot: Cross run, Square jump, Circle/R2 hit, L1/R1 pick up a parcel. Triangle gets in or out, boards a bus or train, and requests the next stop. Options or PS opens the menu, and Share or the touchpad opens the Road Atlas. On the Atlas, the stick pans, L1/R1 zoom and Triangle drops a waypoint. D-pad: up the phone, left/right turn the camera 90°. R3 recentres the camera. In menus, the d-pad moves, Cross selects and Circle goes back.
 Start menu: **Enter free roam**, **Road Atlas** (search places, drop a pin anywhere and follow the route on the minimap and in-car sat nav) and **Settings** (minimap orientation and size, route colour).
 
-The developer panel can set the hour and clock speed, force any weather (clear, broken, overcast, drizzle, rain, mist, clearing), soak or dry the roads, stage a collision for the police to attend, run extra simulation steps, teleport to districts and test spots, show the performance overlay, save a performance log (written to app storage on Android), and switch between WebGPU and WebGL2.
+The developer menu (Dev button, P or ` on a keyboard) has tabs along the top (Quick, Vehicles, Items, Weapons, Races, Travel, World, Emergency, Character, Graphics; [ and ] or L1 / R1 on a pad move between them), a search box that finds any button in any tab, and the last eight things you used at the top of Quick. Vehicles lists every vehicle in the game by name, grouped (racing and sports cars first): tap one to be put straight in it or have it parked beside you, in the paint you pick. Items gives anything TechZone sells for free (the drone and its kit, the three fishing rods, tackle and bait, or everything at once) and takes you to the lakes; Weapons puts any weapon in Cal's hands. It still sets the hour and clock speed, forces any weather, soaks or dries the roads, stages incidents, teleports to towns and test spots, shows the performance overlay, saves a performance log and switches between WebGPU and WebGL2.
 
 URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?perf` (overlay), `?time=17.5`, `?weather=rain`, `?scale=120`, `?sim=4`, `?r0=…&r1=…` (streaming radii), `?post=0`, `?ao=0`, `?ibl=0`, `?grass=0|1`, `?ssr=0`, `?fsr=0` (no upscaling), `?skybake=0` (per-pixel sky), `?tm=aces` (look A/B), `?nobatch` (render batching off).
 
@@ -44,6 +44,17 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.51
+
+* **A better developer menu**: tabs instead of one long list, a search box ("porsche", "rod", "rain", "Bracknell"…),
+  and your recently used buttons at the top.
+* **Every vehicle**: all 41, the racing cars included (Porsche 911, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2,
+  Mercedes-AMG G63, BMW M3…), by name and grouped. Tap one and you're in it, or park it beside you; pick the paint.
+  New vehicles turn up in the list on their own.
+* **Items**: give yourself the float, carp or lure rod, the landing net, mat, tackle and bait, the drone and its
+  upgrades (or everything at once), then go straight to a lake or fly the drone. Cash too.
+* **Weapons**: any of Cal's weapons, or fists, from the menu.
 
 ## New in v0.50
 

@@ -158,6 +158,7 @@ export class Controller {
         back?.click();
       }
     }
+    if (panel === H.el('dev') && (tap(L1) || tap(R1))) H.devMenu.step(tap(L1) ? -1 : 1);   // (tabs)
     if (isMap) {
       if (tap(L2)) H.el('mPrev').click();
       if (tap(R2)) H.el('mNext').click();

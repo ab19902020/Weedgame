@@ -69,6 +69,7 @@ async function launch(video) {
     dev: async (...acts) => { // open the developer panel and tap buttons by their stable data-act id
       for (const act of acts) {
         if (await devHidden()) await T.tap('#bDev');
+        await p.evaluate(act => GC.hud.devMenu.reveal(act), act);   // (its tab brought up)
         const r = await T.rect(`#dev button[data-act="${act}"]`); if (!r) throw new Error('no visible dev button with data-act=' + act);
         await T.tapAt(r.x + r.width / 2, r.y + r.height / 2); await T.frames(2);
       }

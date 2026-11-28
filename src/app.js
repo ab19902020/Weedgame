@@ -420,10 +420,7 @@ async function warmup() {
 }
 if (G.Q.has('graphicsMenu')) {
   const url = new URL(location.href); url.searchParams.delete('graphicsMenu'); history.replaceState(null,'',url);
-  G.hud.menu.close(); G.hud.toggleDev();
-  const picker = G.hud.el('devJump');
-  picker.value = [...picker.options].find(o => o.text === 'Graphics')?.value || '';
-  picker.dispatchEvent(new Event('change'));
+  G.hud.menu.close(); G.hud.toggleDev(true); G.hud.devMenu.show('graphics');
 }
 G.renderer.setAnimationLoop(frame);
 

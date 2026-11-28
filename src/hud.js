@@ -1,12 +1,9 @@
-import {isElectric} from './propulsion.js';
-// HUD: minimap, full map, buttons, notices, developer panel and performance overlay.
-import { presets } from './graphics.js';
-import { ROLES } from './riggedPeople.js';
+// HUD: minimap, full map, buttons, notices and performance overlay (the developer menu: devMenu.js).
 import { GameMenu } from './gameMenu.js';
 import { Navigation, distanceLabel } from './navigation.js';
-import { STATES } from './weather.js';
 import { MapView, siteIcon } from './mapView.js';
 import { WEAPONS, BY_KEY } from './weaponsData.js';
+import { DevMenu } from './devMenu.js';
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const TESTSPOTS = [
@@ -531,167 +528,10 @@ export class Hud {
     this.el('mInfo').textContent=nav.pin ? nav.pin.name+' · '+(nav.route ? distanceLabel(nav.route.length-nav.progress)+' remaining' : nav.instruction()) : 'Tap a street to set a waypoint · drag to explore · pinch to zoom';
     this.el('mClear').hidden=this.el('mFit').hidden=!nav.pin;
   }
-  // ------------------------------------------------------------------ developer panel
-  toggleDev() {
-    const d = this.el('dev');
-    d.hidden = !d.hidden;
-    if (d.hidden) { this.el('bDev').focus({preventScroll:true}); return; }
-    if (d.childElementCount) { this.refreshDev(); this.el('devJump').focus(); return; }
-    const G = this.G, w = G.world;
-    d.innerHTML = `<header><h3 id="devTitle">Developer console</h3><button id="devX" aria-label="Close developer console">Close</button></header>
-      <select id="devJump" aria-label="Jump to section"><option value="">Jump to section…</option></select>
-      <div class="devScroll"></div><output aria-live="polite">Ready</output>`;
-    const jump = this.el('devJump'), body = d.querySelector('.devScroll'), status = d.querySelector('output');
-    this.el('devX').onclick = () => this.toggleDev();
-    d.onkeydown = e => {
-      if (['Escape','KeyP','Backquote'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.toggleDev(); }
-      if (e.key === 'Tab') {
-        const items = d.querySelectorAll('button,select'), first = items[0], last = items[items.length-1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-      e.stopPropagation();
-    };
-    let group;
-    const section = title => {
-      group = document.createElement('section');
-      const heading = document.createElement('h4'); heading.textContent = title; heading.tabIndex = -1;
-      group.append(heading); body.append(group); jump.add(new Option(title, String(body.children.length-1)));
-    };
-    jump.onchange = () => {
-      if (jump.value === '') return;
-      const selected = body.children[Number(jump.value)], heading = selected.firstChild;
-      (selected.querySelector('button') || heading).focus({preventScroll:true}); heading.scrollIntoView({block:'start'}); jump.value = '';
-    };
-    const dynamic = [];
-    const btn = (label, fn, act) => {
-      const b = document.createElement('button');
-      if (typeof label === 'function') { const update = () => { b.textContent = label(); }; dynamic.push(update); update(); }
-      else b.textContent = label;
-      b.dataset.act = act || slug(b.textContent);
-      b.onclick = () => { status.textContent = b.textContent; fn(); this.refreshDev(); };
-      return b;
-    };
-    const row = (title, items) => {
-      const r = document.createElement('div'), label = document.createElement('b');
-      r.className = 'row'; label.textContent = title; r.append(label,...items); group.append(r);
-    };
-    section('Live diagnostics');
-    const readout = document.createElement('p'); group.append(readout);
-    this.refreshDev = () => {
-      const me = G.brothers.me, animals = G.wildlife.sim.list;
-      readout.textContent = [
-        G.backend + ' · ' + G.quality + ' quality · ' + (G.perf.samples.at(-1)?.fps?.toFixed(1) ?? '…') + ' FPS',
-        me.short + ' · ' + (G.traffic.byId.get(me.vehicle)?.model || 'on foot') + ' · X ' + Math.round(me.x) + ' / Z ' + Math.round(me.z),
-        G.traffic.list.length + ' vehicles · ' + G.peds.list.length + ' pedestrians · ' + animals.length + ' animals',
-        'Weather ' + w.stateName() + ' · seed ' + w.s.seed + ' · police ' + G.police.player.state
-      ].join('\n');
-      for (const update of dynamic) update();
-    };
-    section('Graphics');
-    const TARGET = { low: ' · 720p 120', medium: ' · 1080p 60', high: ' · 4K 30' };
-    row('Preset · saves and restarts the renderer',presets.map(q => btn(
-      () => q[0].toUpperCase()+q.slice(1)+(TARGET[q] || '')+(G.choice===q ? ' ✓' : ''),
-      () => { if (G.choice!==q) G.setQuality(q); },'quality-'+q)));
-    const metrics = document.createElement('p'); group.append(metrics);
-    dynamic.push(() => {
-      const scale = G.post?.fsr ? G.post.scale : 1, sample = G.perf.samples.at(-1);
-      metrics.textContent = [
-        G.quality+' · '+G.backend+' · '+(G.device.chip || 'Chipset unavailable'),
-        'Android Game Mode: '+G.device.mode+' · target '+G._fps+' FPS',
-        (sample?.fps ?? '…')+' FPS · p95 '+(sample?.p95 ?? '…')+' ms',
-        'Scene '+Math.round(innerWidth*G.renderer.getPixelRatio()*scale)+' × '+Math.round(innerHeight*G.renderer.getPixelRatio()*scale)
-      ].join('\n');
-    });
-    section('Characters & animation');
-    const rigs = G.people.rigs;
-    row('Character preview', ['cal', 'off'].map(role => btn(role, () => { rigs.previewRole = role === 'off' ? null : role; if (ROLES[role]?.hero) rigs.previewClip = ROLES[role].idle; }, 'preview-' + role)));
-    row('Cal', ROLES.cal.clips.map(clip => btn(clip.replace(/_0?(\d)$/, ' $1').replace(/_/g, ' '), () => { rigs.previewRole = 'cal'; rigs.previewClip = clip; }, 'cal-' + clip)));
-    section('Vehicles & fuel');
-    const fuel = amount => {
-      const v = G.brothers.vehicleOf(G.brothers.me);
-      if (!v) return this.toast('Enter a vehicle to test fuel');
-      if (!G.fuel.hasTank(v)) return this.toast('This vehicle uses no stored energy');
-      v.fuel = amount; G.save.markVehicle(v); this.toast((isElectric(v.model)?'Charge':'Fuel')+' set to '+Math.round(amount*100)+'%');
-    };
-    row('Money & fuel', [btn('Add £500', () => { const b = G.brothers.me; b.cash = (b.cash ?? 1500) + 500; this.toast(`${b.short} has £${b.cash.toFixed(2)}`); }), btn('Fill this car', () => fuel(1)), btn('Empty this car', () => fuel(.02))]);
-    const vehicles = {bicycle:'Push bike',ebike:'Electric bike',evsaloon:'Electric fastback',evsuv:'Electric crossover',dirtbike:'Dirt bike', motorcycle:'Motorcycle', moped:'Moped', escooter:'E-scooter', rangerover:'Range Rover', sports:'Sports car', hatch:'Hatchback', saloon:'Saloon', estate:'Estate', suv:'SUV', coupe:'Coupé', hothatch:'Hot hatch', van:'Van', ambulance:'Ambulance', police:'Police car', fire:'Fire engine'};
-    row('Spawn nearby', Object.entries(vehicles).map(([model,label]) => btn(label, () => {
-      const me = G.brothers.me, h = me.heading || 0;
-      if (me.inside || G.transit.ride) return this.toast('Go outside and leave public transport first');
-      for (const offset of [7,-7,13,-13]) {
-        const x = me.x + Math.cos(h)*offset, z = me.z + Math.sin(h)*offset;
-        const y = G.tiles.ground(x,z,me.y+1);
-        if (y == null || G.tiles.insideBuilding(x,z,y) || G.traffic.list.some(v => Math.hypot(v.x-x,v.z-z) < (v.len+5)/2)) continue;
-        G.traffic.add({id:'dev-'+model+'-'+Date.now(),kind:'parked',model,paint:({rangerover:0x23382c,ambulance:0xe9ee77,police:0xe8e8e4})[model]??0xb5121b,x,y,z,heading:h,parked:true,free:true});
-        return this.toast(label+' delivered');
-      }
-      this.toast('No clear space nearby. Move to an open road.');
-    }, 'spawn-'+model)));
-    row('Vehicle', [btn('Repair', () => { const v = G.traffic.byId.get(G.brothers.me.vehicle) || G.brothers.nearestVehicle(8); if (v) { v.dmg = [0, 0, 0, 0]; v.eng = 0; v.smoking = false; v.flat = null; G.save.markVehicle(v); this.toast('Repaired'); } else this.toast('No vehicle nearby'); }, 'repair')]);
-    section('Weather & time');
-    row('Time', [6, 8, 12, 16, 18.5, 21, 0].map(h => btn(String(h).replace('.5', ':30'), () => w.setHour(h), 'time-' + h)));
-    row('Speed', [1, 30, 120, 600].map(s => btn(() => s + '×' + (w.s.scale === s ? ' ✓' : ''), () => w.s.scale = s, 'speed-' + s)));
-    row('Weather', [btn(() => 'auto' + (!w.s.forced ? ' ✓' : ''), () => w.force('auto'), 'weather-auto'), ...Object.keys(STATES).map(k => btn(() => k + (w.s.forced === k ? ' 🔒' : w.stateName() === k ? ' ✓' : ''), () => w.force(k), 'weather-' + k))]);
-    row('Surfaces', [btn('Dry', () => { w.s.wet = 0; w.s.puddle = 0; }), btn('Soak', () => { w.s.wet = 1; w.s.puddle = 0.9; })]);
-    row('Home',[btn('Woodley front door',()=>{const home=G.interiors.sites.find(s=>s.brothersHome);if(home){this.close?.();G.teleport(home.dx,home.dz);}})]);
-    section('Emergency response');
-    row('Incidents', [btn('Stage collision nearby', () => { const i = G.police.stageCollision(); this.toast(i ? 'Collision staged · watch for the response' : 'No suitable traffic nearby'); }),
-      ...[['injury','Injury crash'],['rescue','Trapped occupant']].map(([severity,label])=>btn(label,()=>this.toast(G.police.stageCollision(severity)?label+' staged':'No suitable traffic nearby'))),
-      btn('Vehicle fire',()=>this.toast(G.emergency.startFire()?'Vehicle fire reported':'No available crew or suitable location')),
-      btn('Casualty nearby',()=>{ const me=G.brothers.me, p=G.peds.near(me.x,me.z,45).filter(p=>!p.officer&&!p.dead&&!p.awaitingMedic&&p.mode==='walk').sort((a,b)=>Math.hypot(a.x-me.x,a.z-me.z)-Math.hypot(b.x-me.x,b.z-me.z))[0];
-        if(!p)return this.toast('Nobody nearby'); G.peds.hurt(p,Math.atan2(p.z-me.z,p.x-me.x),'down',1000); this.toast('Someone is down · watch for the ambulance'); }),
-      btn('Stage breakdown nearby', () => { const i = G.police.stageBreakdown(); this.toast(i ? 'A car has broken down · watch for the patrol and recovery truck' : 'No suitable traffic nearby'); }),
-    ]);
-    row('Police', [btn('Wanted ★ +1', () => { const W = G.wanted; W.setLevel(W.level ? W.level + 1 : 2, 'Dev: police on to you'); W.spotted(G.brothers.me); }),
-      btn('Clear wanted', () => G.wanted.clear('Dev: wanted level cleared')), btn('Heal', () => { G.brothers.me.hp = 100; this.toast('Health restored'); })]);
-    section('Performance & simulation');
-    row('Renderer', [btn('Perf overlay', () => { this.perfOn = !this.perfOn; this.el('perf').hidden = !this.perfOn; }), btn('Save perf log', () => G.perf.export()),
-      btn(() => G.perf.fly.active ? 'Stop flythrough' : 'Perf flythrough', () => G.perf.fly.active ? G.perf.fly.finish(false) : G.perf.fly.start(), 'perf-flythrough'),
-      btn(G.backend === 'WebGPU' ? 'Use WebGL2' : 'Retry WebGPU', () => G.backend === 'WebGPU' ? G.useWebGL() : G.retryWebGPU())]);
-    row('Sim', [1, 2, 4, 8].map(k => btn(() => '×' + k + (G.simSteps === k ? ' ✓' : ''), () => G.simSteps = k, 'sim-' + k)));
-    section('Wildlife, transit & interiors');
-    const pin = (label, candidates) => {
-      const me = G.brothers.me;
-      let nearest, distance = Infinity;
-      for (const p of candidates) {
-        const m = Math.hypot(p.x-me.x,p.z-me.z);
-        if (m < distance) { nearest = p; distance = m; }
-      }
-      if (!nearest) return this.toast('No '+label.toLowerCase()+' currently available');
-      const name = nearest.title || nearest.name || nearest.key || label;
-      this.nav.set({name,x:nearest.x,z:nearest.z});
-      this.toast(name+' · '+Math.round(distance)+' m · waypoint set');
-    };
-    const locate = (name, list) => btn(name, () => pin(name,list()));
-    row('Set up a dog walk', [btn('Stage dog walker', () => {
-      const me = G.brothers.me, sim = G.wildlife.sim;
-      const walkers = G.peds.near(me.x,me.z,100).filter(p => p.id && !p.officer && !p.gone && p.mode === 'walk');
-      walkers.sort((a,b) => Math.hypot(a.x-me.x,a.z-me.z) - Math.hypot(b.x-me.x,b.z-me.z));
-      const walker = walkers[0];
-      if (!walker) return this.toast('No walking pedestrian within 100 m');
-      let dog = sim.dogs.get(walker.id);
-      if (!dog || dog.gone) {
-        if (sim.roam >= sim.max) return this.toast('Wildlife population is at capacity');
-        dog = sim.attachDog(walker,false,sim.rand());
-      }
-      pin('Dog walker',[{x:dog.x,z:dog.z,name:'Dog walker'}]);
-    })]);
-    row('Mark current location on map', [
-      locate('Dog walker', () => G.wildlife.sim.list.filter(a => a.key==='dog' && a.owner && !a.gone)),
-      locate('Wild animal', () => G.wildlife.sim.list.filter(a => a.key!=='dog' && !a.gone && !a.hidden)),
-      locate('Train station', () => G.transit.stations),
-      locate('Bus stop', () => G.net.busStops.map(([x,z,name]) => ({x,z,name}))),
-      locate('Building entrance', () => (G.interiors.sites || []).map(s => ({x:s.dx??s.x,z:s.dz??s.z,title:s.title}))),
-      locate('Petrol station', () => G.fuel.stations || [])
-    ]);
-    section('Travel & test locations');
-    row('Go to', G.manifest.districts.filter(di => !/hamlet|neighbourhood/.test(di.kind || '')).map(di => btn(di.name, () => G.teleport(di.x, di.z), 'goto-' + slug(di.name))));
-    row('Test spots', TESTSPOTS.map(([n, x, z, h]) => btn(n, () => G.teleport(x, z, h), 'spot-' + slug(n))));
-    this.refreshDev(); jump.focus();
-  }
+  // ------------------------------------------------------------------ developer menu (devMenu.js)
+  get devMenu() { return this._dev ||= new DevMenu(this, TESTSPOTS); }
+  toggleDev(on) { this.devMenu.toggle(on); }
+  refreshDev() { this._dev?.refresh(); }
 }
 function dot(c, x, z, r, col, edge, lw) { c.fillStyle = col; c.beginPath(); c.arc(x, z, r, 0, 7); c.fill(); if (edge) { c.strokeStyle = edge; c.lineWidth = lw || 1.5; c.stroke(); } }
-// stable data-act ids for dev buttons (the acceptance run taps by id, not by label or position)
-export function slug(s) { return String(s).toLowerCase().replace(/[✓×]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 function esc(s) { return String(s).replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[m]); }
