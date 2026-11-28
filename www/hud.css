@@ -456,11 +456,11 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
   box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
 #raceBtn::before { content: ''; position: absolute; left: 14px; top: 50%; width: 20px; height: 16px; transform: translateY(-50%); border: 1.5px solid #fff; border-radius: 2px;
   background: conic-gradient(#fff 0 25%, #222 0 50%, #fff 0 75%, #222 0) 0 0 / 10px 8px; }
-#raceBtn.reset { bottom: auto; top: calc(78px + env(safe-area-inset-top)); left: auto; right: calc(14px + env(safe-area-inset-right)); transform: none; padding: 8px 14px; font-size: 13px;
+#raceBtn.reset { bottom: auto; top: calc(86px + env(safe-area-inset-top)); left: auto; right: calc(14px + env(safe-area-inset-right)); transform: none; padding: 8px 14px; font-size: 13px;
   background: rgba(20, 28, 36, .78); border-width: 1.5px; }
 #raceBtn.reset::before { display: none; }
 #race { position: fixed; inset: 0; pointer-events: none; z-index: 25; font-family: system-ui; color: #fff; }
-#race .rcBar { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px;
+#race .rcBar { position: absolute; top: calc(52px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px;
   background: rgba(12, 18, 26, .78); border: 1.5px solid rgba(255, 255, 255, .25); border-radius: 14px; pointer-events: auto; }
 #race .rcPos b { font: 900 30px/1 system-ui; } #race .rcPos small { font: 800 15px system-ui; opacity: .75; }
 #race .rcInfo { display: grid; grid-auto-flow: column; gap: 12px; font: 700 14px system-ui; font-variant-numeric: tabular-nums; }
