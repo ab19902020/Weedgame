@@ -9,6 +9,8 @@ import { Transit } from './transit.js';
 import { Traffic } from './traffic.js';
 import { Signals, SignalRenderer } from './signals.js';
 import { VehicleRenderer } from './vehicles.js';
+import { HeadlightBeams } from './beams.js';
+import { Cockpit } from './cockpit.js';
 import { People } from './characters.js';
 import { Neighbourhood } from './neighbourhood.js';
 import { Peds } from './peds.js';
@@ -57,6 +59,8 @@ G.input = new Input(document.body);
 G.signals = new Signals(G.net);
 G.traffic = new Traffic(G.net, G.signals, { seed: (Math.random() * 1e9) | 0 });
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled);
+G.beams = new HeadlightBeams(G.scene);
+G.cockpit = new Cockpit(G.scene);
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);
 G.peds = new Peds(G);
@@ -154,6 +158,19 @@ function step(dt, render) {
       for (const v of G.traffic.list) if (v.free || v.owner) { const g = G.tiles.ground(v.x, v.z, v.y || gy + 1); if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g; }
       G._needGround = false;
       if (!started) { started = true; document.getElementById('boot').textContent = ''; B.cam.yaw = me.heading + Math.PI; }
+      if (G.Q.has('fp') && !G._fpBoot) {
+        G._fpBoot = true;
+        const want = G.Q.get('car') || 'hatch';
+        const model = ['hatch','saloon','estate','suv','van','fire','police','bus','busS'].includes(want) ? want : 'hatch';
+        const v = G.traffic.add({
+          kind: 'traffic', model, paint: 0xd4d0c8,
+          x: me.x + Math.cos(me.heading) * 3, z: me.z + Math.sin(me.heading) * 3,
+          heading: me.heading, y: me.y, parked: false, player: true, free: true, lights: true, sp: 0,
+        });
+        me.vehicle = v.id; v.player = true;
+        B.cam.fp = G.Q.get('fp') !== 'chase';
+        B.cam.lookYaw = 0; B.cam.lookPitch = -0.04;
+      }
     }
   }
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
@@ -193,6 +210,9 @@ function step(dt, render) {
   if(G.transit.ride)G.transit.riderView(dt,G.transit.riderLook||{dx:0,dy:0});
   const cam = G.camera.position;
   G.vehicleRenderer.draw(G.traffic.list, cam, G.quality === 'low' ? 450 : 700);
+  const driven = B.vehicleOf(me);
+  G.cockpit.update(driven, B.cam.fp && !G.transit.ride, G.U.night.value);
+  G.beams.update(G.traffic.list, driven, G.U.night.value, G.world.cur.rain || 0);
   const actors = [B.actor[B.active],...G.transit.people,...G.neighbourhood.actors]; const o = B.b[1 - B.active]; if (!o.vehicle) actors.push(B.actor[1 - B.active]);
   const rigs = G.people.rigs;
   if (rigs.previewRole) {
@@ -226,3 +246,8 @@ function step(dt, render) {
   G.frame++;
 }
 G.renderer.setAnimationLoop(frame);
+window.__controlsTest = {
+  getYaw: () => { const v = G.brothers.vehicleOf(G.brothers.me); return v ? v.heading : G.brothers.me.heading; },
+  getSpeed: () => { const v = G.brothers.vehicleOf(G.brothers.me); return v ? (v.sp || 0) : (G.brothers.speedNow || 0); },
+  setKeys(codes) { G.input.keys = new Set(codes); G.input.held.clear(); if (codes.includes('Space')) G.input.held.add('brake'); },
+};

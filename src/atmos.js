@@ -117,8 +117,20 @@ export class Atmos {
       if (!v.lights && !v.brake && !v.siren) continue;
       const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 110 * 110) continue;
       const c = Math.cos(v.heading), s = Math.sin(v.heading), L = v.def.L / 2;
-      if (v.lights) list.push([v.x + c * L, v.y + 0.75, v.z + s * L, 1.6, 1, 0.95, 0.85, d2 - 1]);
-      if (v.lights || v.brake) list.push([v.x - c * L, v.y + 0.85, v.z - s * L, v.brake ? 0.9 : 0.35, 1, 0.08, 0.04, d2]);
+      const hy = v.def.prof === 'van' ? 0.9 : v.def.prof === 'suv' ? 0.82 : v.def.prof === 'decker' ? 1.12 : 0.7;
+      if (v.lights || v.beam) {
+        const power = (v.beam ? 3.6 : 2.2) * (v === this.G.brothers?.vehicleOf?.(this.G.brothers.me) ? 1.4 : 1);
+        for (const side of [-1, 1]) {
+          const z = side * v.def.W * 0.33;
+          list.push([v.x + c * L - s * z, v.y + hy, v.z + s * L + c * z, power, 1, 0.96, 0.78, d2 - 1]);
+        }
+      }
+      if (v.lights || v.brake) {
+        for (const side of [-1, 1]) {
+          const z = side * v.def.W * 0.3;
+          list.push([v.x - c * L - s * z, v.y + hy + 0.04, v.z - s * L + c * z, v.brake ? 1.35 : 0.42, 1, 0.04, 0.015, d2]);
+        }
+      }
       if (v.siren) list.push([v.x, v.y + v.def.H + 0.1, v.z, (Math.floor(U.t.value * 2.6) % 2) * 2.5, 0.1, 0.3, 1, d2 - 2]);
     }
     G.signalRenderer.nearLights(cam, list, 40);

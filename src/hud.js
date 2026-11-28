@@ -23,6 +23,11 @@ export class Hud {
         <button id="bUse" class="big">Enter</button>
         <button id="bRun" class="big">Run</button>
         <button id="bHorn" class="big" hidden>Horn</button>
+        <button id="bView" class="big" hidden>Cabin</button>
+        <button id="bBeam" hidden>Beam</button>
+        <button id="bIndL" hidden>Ind L</button>
+        <button id="bIndR" hidden>Ind R</button>
+        <button id="bHaz" hidden>Hazard</button>
         <button id="bSwap">Swap</button>
         <button id="bJump">Jump</button><button id="bHit">Hit</button><button id="bPickup">Pick up</button><button id="bMenu">Menu</button><button id="bMap">Map</button>
         <button id="bDev">Dev</button>
@@ -37,6 +42,8 @@ export class Hud {
     const I = G.input;
     for(const [id,action] of [['bJump','jump'],['bHit','hit'],['bPickup','pickup']])I.bindButton(this.el(id),action);
     I.bindButton(this.el('bUse'), 'use'); I.bindButton(this.el('bRun'), 'run', true); I.bindButton(this.el('bHorn'), 'horn');
+    I.bindButton(this.el('bView'), 'view'); I.bindButton(this.el('bBeam'), 'beam');
+    I.bindButton(this.el('bIndL'), 'indL'); I.bindButton(this.el('bIndR'), 'indR'); I.bindButton(this.el('bHaz'), 'hazard');
     I.bindButton(this.el('bSwap'), 'swap'); I.bindButton(this.el('bMap'), 'map'); I.bindButton(this.el('bDev'), 'dev');
     this.el('mClose').onclick = () => this.toggleMap(false);
     this.el('mMe').onclick = () => { const me = G.brothers.me; this.mapView.x = me.x; this.mapView.z = me.z; this.mapView.s = 1.2; };
@@ -87,6 +94,18 @@ export class Hud {
     this.el('bRun').textContent = inCar ? 'Brake' : 'Run';
     this.el('bRun').hidden=this.el('bSwap').hidden=!!G.transit.ride;
     this.el('bHorn').hidden = !inCar;
+    const fp = !!G.brothers.cam.fp;
+    this.el('bView').hidden = !inCar;
+    this.el('bView').textContent = fp ? 'Chase' : 'Cabin';
+    this.el('bView').classList.toggle('on', inCar && fp);
+    const veh = inCar ? G.brothers.vehicleOf(me) : null;
+    for (const id of ['bBeam', 'bIndL', 'bIndR', 'bHaz']) this.el(id).hidden = !inCar;
+    if (veh) {
+      this.el('bBeam').classList.toggle('on', !!veh.beam);
+      this.el('bIndL').classList.toggle('on', veh.indicator === -1 || veh.indicator === 2);
+      this.el('bIndR').classList.toggle('on', veh.indicator === 1 || veh.indicator === 2);
+      this.el('bHaz').classList.toggle('on', veh.indicator === 2);
+    }
     for(const id of ['bJump','bHit','bPickup'])this.el(id).hidden=inCar || !!G.transit.ride;
     // run button doubles as brake in a vehicle
     if (inCar) { if (I.held.has('run')) I.held.add('brake'); else if (!I.keys.has('Space')) I.held.delete('brake'); }

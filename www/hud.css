@@ -5,6 +5,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 #boot:empty{display:none}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 #hud button,#hud .panel,#map{pointer-events:auto}
+#hud button,button{cursor:pointer}
 #touch{position:fixed;inset:0;z-index:2}
 #stickBase{display:none;position:fixed;width:120px;height:120px;border-radius:50%;background:#ffffff1c;border:2px solid #ffffff55;pointer-events:none}
 #stickKnob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:#ffffffaa;box-shadow:0 1px 6px #0006}

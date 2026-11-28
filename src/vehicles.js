@@ -1,6 +1,6 @@
 // Procedural, instanced vehicles. Simulation owns vehicle state; this module only draws.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, vec3, float, mix, step, sin, fract, floor, positionLocal, instanceIndex, select, abs } from 'three/tsl';
+import { Fn, attribute, vec3, float, mix, step, sin, fract, floor, positionLocal, instanceIndex, select, abs, max } from 'three/tsl';
 import { U } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
@@ -73,14 +73,38 @@ function buildModel(def) {
     g.setAttribute('livery', new THREE.BufferAttribute(new Float32Array(c).fill(lv), 1));
     parts.push(g);
   };
-  const l = L / 2, hy = isBus ? 0.75 : prof === 'van' ? 0.95 : 0.78;
+  const l = L / 2;
+  const noseY = { hatch: 0.70, saloon: 0.68, estate: 0.68, suv: 0.80, van: 0.90, decker: 1.12, single: 1.00 }[prof] || 0.76;
+  const tailY = isBus ? 1.05 : noseY + 0.02;
+  const chrome = [0.55, 0.56, 0.58];
+  const lens = [0.95, 0.96, 0.93];
+  // BoxGeometry is (X thickness, Y height, Z width). Lamps sit proud of the nose and tail.
+  const lamp = (zw, yh, xd, x, y, z, rgb, litId) => {
+    add(new THREE.BoxGeometry(xd, yh, zw).translate(x, y, z), rgb, 0, litId);
+  };
   for (const s of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.06, 0.14, 0.32).translate(l + 0.01, hy, s * (W / 2 - 0.3)), [0.9, 0.9, 0.85], 0, 1);      // headlights
-    add(new THREE.BoxGeometry(0.06, 0.16, 0.26).translate(-l - 0.01, hy + 0.08, s * (W / 2 - 0.25)), [0.5, 0.04, 0.03], 0, 2); // tail / brake
-    if (!isBus) add(new THREE.BoxGeometry(0.22, 0.12, 0.06).translate(l - (prof === 'van' ? 1.1 : 1.75), belt + 0.06, s * (W / 2 + 0.03)), [0.08, 0.08, 0.08], 0, 0); // mirrors
+    const z = s * (W * 0.33);
+    const tz = s * (W * 0.31);
+    lamp(0.36, 0.18, 0.045, l + 0.008, noseY, z, chrome, 0);
+    lamp(0.22, 0.12, 0.028, l + 0.038, noseY + 0.012, z - s * 0.035, lens, 1);
+    lamp(0.055, 0.055, 0.02, l + 0.055, noseY + 0.012, z - s * 0.035, [1, 1, 1], 1);
+    lamp(0.09, 0.10, 0.026, l + 0.034, noseY - 0.01, z + s * 0.12, [1, 0.42, 0.05], 5);
+    lamp(0.28, 0.02, 0.018, l + 0.046, noseY - 0.085, z, [0.75, 0.88, 1], 9);
+    if (!isBus) lamp(0.11, 0.07, 0.03, l + 0.02, prof === 'suv' ? 0.48 : 0.38, z + s * 0.02, [1, 0.9, 0.68], 8);
+    lamp(0.30, 0.22, 0.04, -l - 0.01, tailY, tz, [0.08, 0.02, 0.02], 0);
+    lamp(0.15, 0.13, 0.022, -l - 0.038, tailY + 0.02, tz + s * 0.03, [0.55, 0.015, 0.01], 2);
+    lamp(0.075, 0.07, 0.02, -l - 0.046, tailY + 0.07, tz - s * 0.085, [1, 0.38, 0.04], 5);
+    lamp(0.07, 0.055, 0.02, -l - 0.046, tailY - 0.055, tz - s * 0.07, [0.92, 0.92, 0.9], 6);
+    if (!isBus) {
+      const mx = l - (prof === 'van' ? 1.05 : 1.62);
+      const my = prof === 'van' ? 1.35 : prof === 'suv' ? 1.18 : 1.02;
+      add(new THREE.BoxGeometry(0.22, 0.11, 0.06).translate(mx, my, s * (W / 2 + 0.03)), [0.07, 0.07, 0.075], 0, 0);
+      lamp(0.045, 0.028, 0.07, mx + 0.02, my, s * (W / 2 + 0.07), [1, 0.45, 0.06], 5);
+    }
   }
-  add(new THREE.BoxGeometry(0.05, 0.11, 0.52).translate(-l - 0.01, 0.45, 0), [0.95, 0.8, 0.1], 0, 0); // rear plate
-  add(new THREE.BoxGeometry(0.05, 0.11, 0.52).translate(l + 0.01, 0.45, 0), [0.95, 0.95, 0.92], 0, 0); // front plate
+  lamp(isBus ? 1.05 : 0.58, 0.028, 0.02, -l - 0.028, isBus ? H * 0.78 : Math.min(H - 0.08, tailY + 0.46), 0, [0.7, 0.02, 0.012], 7);
+  add(new THREE.BoxGeometry(0.05, 0.11, 0.52).translate(-l - 0.02, 0.42, 0), [0.95, 0.8, 0.1], 0, 0);
+  add(new THREE.BoxGeometry(0.05, 0.11, 0.52).translate(l + 0.02, 0.40, 0), [0.95, 0.95, 0.92], 0, 0);
   if (def.livery) {
     add(new THREE.BoxGeometry(0.35, 0.1, 1.2).translate(-0.4, H + 0.05, 0), [0.1, 0.1, 0.12], 0, 3); // light bar
   }
@@ -103,7 +127,7 @@ export class VehicleRenderer {
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.25, vertexColors: true });
     const vc = attribute('color', 'vec3'), paint = attribute('paint', 'float'), lit = attribute('lit', 'float'), liv = attribute('livery', 'float');
     const ic = attribute('iPaint', 'vec3');
-    const st = attribute('iState', 'vec4'); // x brake, y lights, z siren, w indicator
+    const st = attribute('iState', 'vec4'); // x brake+reverse, y lights, z siren, w indicator
     // Battenburg: alternating yellow / blue blocks on the side panels
     const lp = positionLocal;
     const checker = step(0.5, fract(lp.x.div(0.62).add(step(0.72, lp.y).mul(0.5))));
@@ -111,16 +135,40 @@ export class VehicleRenderer {
     let base = mix(vc, ic, paint);
     base = mix(base, batten, liv);
     mat.colorNode = base;
-    mat.roughnessNode = mix(float(0.12), float(0.38), paint);
-    const head = step(0.5, lit).mul(step(lit, 1.5));
-    const tail = step(1.5, lit).mul(step(lit, 2.5));
-    const bar = step(2.5, lit).mul(step(lit, 3.5));
-    const blind = step(3.5, lit);
-    const flash = step(0.5, fract(U.t.mul(2.6).add(step(0, lp.z).mul(0.5))));
-    mat.emissiveNode = vec3(1, 0.95, 0.85).mul(head).mul(st.y).mul(4)
-      .add(vec3(1, 0.05, 0.02).mul(tail).mul(st.y.mul(0.8).add(st.x.mul(3)).add(0.15)))
-      .add(mix(vec3(0.05, 0.2, 1), vec3(0.05, 0.2, 1), flash).mul(bar).mul(st.z).mul(flash).mul(8))
-      .add(vec3(1, 0.65, 0.05).mul(blind).mul(1.5))
+    const lamp = step(float(0.5), lit);
+    mat.roughnessNode = mix(mix(float(0.16), float(0.4), paint), float(0.1), lamp);
+    const band = (a, b) => step(float(a), lit).mul(step(lit, float(b)));
+    const head = band(0.5, 1.5);
+    const tail = band(1.5, 2.5);
+    const bar = band(2.5, 3.5);
+    const blind = band(3.5, 4.5);
+    const indi = band(4.5, 5.5);
+    const revL = band(5.5, 6.5);
+    const hms = band(6.5, 7.5);
+    const fog = band(7.5, 8.5);
+    const drl = band(8.5, 9.5);
+    const lightsOn = step(float(0.5), st.y);
+    const high = step(float(1.5), st.y);
+    const brakeOn = max(step(float(0.5), st.x).mul(step(st.x, float(1.5))), step(float(2.5), st.x));
+    const revOn = step(float(1.5), st.x).mul(step(st.x, float(3.5)));
+    const blink = step(float(0.5), fract(U.t.mul(1.45)));
+    const hazard = step(float(1.5), abs(st.w));
+    const sameSide = step(float(0.12), lp.z.mul(st.w));
+    const indOn = blink.mul(max(hazard, sameSide.mul(step(float(0.2), abs(st.w))).mul(step(abs(st.w), float(1.5)))));
+    const left = step(lp.z, float(0));
+    const onL = step(float(0.5), fract(U.t.mul(2.4)));
+    const onR = step(float(0.5), fract(U.t.mul(2.4).add(0.5)));
+    const sirenOn = mix(onR, onL, left);
+    const sirenCol = mix(vec3(1, 0.05, 0.03), vec3(0.25, 0.5, 1), left);
+    mat.emissiveNode = vec3(1, 0.97, 0.9).mul(head).mul(lightsOn).mul(high.mul(14).add(9))
+      .add(vec3(1, 0.015, 0.008).mul(tail).mul(lightsOn.mul(1.35).add(0.35).add(brakeOn.mul(14))))
+      .add(sirenCol.mul(bar).mul(st.z).mul(sirenOn).mul(18))
+      .add(vec3(1, 0.62, 0.08).mul(blind).mul(2.4))
+      .add(vec3(1, 0.42, 0.04).mul(indi).mul(indOn).mul(16))
+      .add(vec3(1, 1, 0.96).mul(revL).mul(revOn).mul(12))
+      .add(vec3(1, 0.02, 0.01).mul(hms).mul(brakeOn.mul(14).add(lightsOn.mul(0.4))))
+      .add(vec3(1, 0.88, 0.62).mul(fog).mul(lightsOn).mul(float(2.5).add(U.rain.mul(9)).add(high.mul(4))))
+      .add(vec3(0.82, 0.93, 1).mul(drl).mul(lightsOn.mul(6.5).add(1.1)))
       .add(lightPool(positionWorld).mul(base));
     this.mat = mat;
     const wheelGeo = new THREE.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2);
@@ -158,7 +206,10 @@ export class VehicleRenderer {
       mesh.setMatrixAt(i, this._m);
       this._c.setHex(v.paint).toArray(mesh.geometry.attributes.iPaint.array, i * 3);
       const st = mesh.geometry.attributes.iState;
-      st.array[i * 4] = v.brake ? 1 : 0; st.array[i * 4 + 1] = v.lights ? 1 : 0; st.array[i * 4 + 2] = v.siren ? 1 : 0; st.array[i * 4 + 3] = 0;
+      st.array[i * 4] = (v.brake ? 1 : 0) + ((v.sp || 0) < -0.35 ? 2 : 0);
+      st.array[i * 4 + 1] = v.lights ? (v.beam ? 2 : 1) : 0;
+      st.array[i * 4 + 2] = v.siren ? 1 : 0;
+      st.array[i * 4 + 3] = v.indicator || (v.hazard ? 2 : 0);
       }
       // wheels
       if (dx * dx + dz * dz < 160 * 160 && wn < 1496) {

@@ -2,6 +2,7 @@
 // swapping, and the third-person orbit camera.
 import * as THREE from 'three/webgpu';
 import { MODELS } from './vehicles.js';
+import { cabinSpec } from './cockpit.js';
 import { lerpAngle } from './traffic.js';
 import { pointInRing } from './tiles.js';
 
@@ -14,7 +15,8 @@ export class Brothers {
       outfit: { jacket: i, skin: i ? 1 : 0, hair: 0 } });
     this.b = saved?.brothers || [def(0), def(1)];
     this.active = saved?.active ?? 0;
-    this.cam = { yaw: saved?.camYaw ?? 0, pitch: 0.28, dist: 4.4, x: 0, y: 0, z: 0, lastUser: -10, fade: 0 };
+    this.cam = { yaw: saved?.camYaw ?? 0, pitch: 0.28, dist: 4.4, x: 0, y: 0, z: 0, lastUser: -10, fade: 0, fp: !!saved?.fp, lookYaw: 0, lookPitch: -0.12 };
+    this._e = new THREE.Euler(); this._q = new THREE.Quaternion(); this._eye = new THREE.Vector3(); this._dir = new THREE.Vector3();
     this.actor = [0, 1].map(i => ({ id: 'brother' + i, x: 0, y: 0, z: 0, heading: 0, speed: 0, phase: 0, look: this.lookFor(i), visible: true, t: 0 }));
     this.vel = { x: 0, z: 0 };
     this.notice = null;
@@ -29,8 +31,20 @@ export class Brothers {
   update(dt, input) {
     const G = this.G, me = this.me;
     const look = input.takeLook();
-    if (look.dx || look.dy) { this.cam.yaw += look.dx * 0.0062; this.cam.pitch = Math.max(-0.25, Math.min(1.1, this.cam.pitch + look.dy * 0.0045)); this.cam.lastUser = G.time; }
     const veh = this.vehicleOf(me);
+    if (veh && this.cam.fp) {
+      if (look.dx || look.dy) {
+        this.cam.lookYaw = Math.max(-1.4, Math.min(1.4, this.cam.lookYaw + look.dx * 0.0042));
+        this.cam.lookPitch = Math.max(-0.65, Math.min(0.45, this.cam.lookPitch - look.dy * 0.0034));
+      }
+    } else if (look.dx || look.dy) {
+      this.cam.yaw += look.dx * 0.0062; this.cam.pitch = Math.max(-0.25, Math.min(1.1, this.cam.pitch + look.dy * 0.0045)); this.cam.lastUser = G.time;
+    }
+    if (input.consume('view')) {
+      this.cam.fp = !this.cam.fp; this.cam.lookYaw = 0; this.cam.lookPitch = -0.12;
+      G.hud.toast(this.cam.fp ? 'Driver view — look with the right side or Q and E' : 'Chase view');
+    }
+    if (!veh) { input.consume('beam'); input.consume('indL'); input.consume('indR'); input.consume('hazard'); }
     if (veh) this.drive(dt, input, veh); else this.walk(dt, input);
     if (input.consume('use')) this.toggleVehicle();
     if (input.consume('swap')) this.swap();
@@ -71,6 +85,7 @@ export class Brothers {
     a.t += dt;
     a.pose = G.world.cur.rain > 0.35 && !a.running && !G.shelteredAt(me.x, me.y, me.z) ? 'umbrella' : 'walk';
     this.speedNow = sp;
+    this.applyFov(false, 0);
     // on foot, only re-centre behind the brother while the stick is pushed mostly forward
     const forward = ax.y < -0.55 && Math.abs(ax.x) < 0.35;
     this.followCam(dt, me.x, me.y + 1.55, me.z, 4.3, sp > 0.5 && forward ? me.heading : null, 0.7);
@@ -149,15 +164,47 @@ export class Brothers {
     v.spin = ((v.spin || 0) + v.sp * dt / def.wr) % (Math.PI * 2);
     v.v = Math.abs(v.sp);
     v.brake = braking || (throttle < -0.05 && v.sp > 0.5);
-    v.lights = G.world.day < 0.6 || G.world.cur.rain > 0.4;
+    v.throttle = throttle;
+    if (input.consume('beam')) { v.beam = !v.beam; if (v.beam) v.lights = true; G.hud.toast(v.beam ? 'High beam' : 'Dipped beam'); }
+    if (input.consume('indL')) v.indMan = v.indMan === -1 ? 0 : -1;
+    if (input.consume('indR')) v.indMan = v.indMan === 1 ? 0 : 1;
+    if (input.consume('hazard')) v.indMan = v.indMan === 2 ? 0 : 2;
+    v.indicator = v.indMan || 0;
+    v.lights = G.world.day < 0.62 || G.world.cur.rain > 0.35 || !!v.beam;
     me.x = v.x; me.y = v.y; me.z = v.z; me.heading = v.heading;
     this.speedNow = Math.abs(v.sp);
     if (input.consume('horn')) G.events.emit('horn', { x: v.x, z: v.z, v });
-    const big = v.model.startsWith('bus') ? 13 : v.model === 'van' ? 8.5 : 7.2;
-    this.followCam(dt, v.x, v.y + (v.model.startsWith('bus') ? 3 : 1.5), v.z, big, Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null);
+    this.applyFov(this.cam.fp, Math.abs(v.sp));
+    if (this.cam.fp) this.cockpitCam(v);
+    else {
+      const big = v.model.startsWith('bus') ? 13 : v.model === 'van' || v.model === 'fire' ? 8.5 : 7.2;
+      this.followCam(dt, v.x, v.y + (v.model.startsWith('bus') ? 3 : 1.5), v.z, big, Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null);
+    }
+  }
+  cockpitCam(v) {
+    const G = this.G, s = cabinSpec(v.model);
+    const yaw = this.cam.lookYaw || 0, pitch = this.cam.lookPitch || 0;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    this._e.set(v.roll || 0, -v.heading, v.pitch || 0, 'YXZ');
+    this._q.setFromEuler(this._e);
+    this._eye.set(s.eyeX, s.eyeY, s.driverZ).applyQuaternion(this._q);
+    this._eye.x += v.x; this._eye.y += v.y; this._eye.z += v.z;
+    this._dir.set(Math.cos(yaw) * cp, sp, Math.sin(yaw) * cp).applyQuaternion(this._q);
+    G.camera.up.set(0, 1, 0).applyQuaternion(this._q);
+    G.camera.position.copy(this._eye);
+    G.camera.lookAt(this._eye.x + this._dir.x, this._eye.y + this._dir.y, this._eye.z + this._dir.z);
+  }
+  applyFov(fp, speed) {
+    const cam = this.G.camera;
+    const fov = fp ? 72 + Math.min(9, speed * 0.16) : 60;
+    const near = fp ? 0.045 : 0.4;
+    if (Math.abs(cam.fov - fov) > 0.35 || Math.abs(cam.near - near) > 0.001) {
+      cam.fov = fov; cam.near = near; cam.updateProjectionMatrix();
+    }
   }
   followCam(dt, tx, ty, tz, dist, moveHeading, rate = 1.6) {
     const c = this.cam, G = this.G;
+    G.camera.up.set(0, 1, 0);
     if (moveHeading != null && G.time - c.lastUser > 1.4) c.yaw = lerpAngle(c.yaw, moveHeading + Math.PI, Math.min(1, dt * rate));
     c.dist += (dist - c.dist) * Math.min(1, dt * 3);
     const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
@@ -210,6 +257,7 @@ export class Brothers {
       if (wasNpc) G.events.emit('tookVehicle', { v: n, by: me });
       G.save.markVehicle(n);
       this.cam.lastUser = -10;
+      if (!this._viewHint) { this._viewHint = true; G.hud.toast("V or Cabin sits you in the driver's seat"); }
     }
   }
   swap() {

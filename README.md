@@ -15,7 +15,7 @@ A free-roam, 1:1 slice of Berkshire: Reading town centre, Cemetery Junction, Ear
 * **Browser**: `npm run serve`, then open http://localhost:8080. Chrome or Edge recommended; WebGPU is used when available, otherwise WebGL2.
 
 Touch controls (landscape): drag on the **left side** to move (a floating stick appears under your thumb). Drag on the **right side** to orbit the camera. **Run** (on foot) doubles as **Brake** in a vehicle. **Get in / Exit** works on any parked car. **Horn** appears while driving. **Swap** switches between Cal and Leon wherever each is. **Map** opens the full map, **Dev** the developer panel.
-Keyboard: WASD or arrows, Shift run, F get in/out, Space brake, H horn, Tab swap, M map, P dev panel, Q/E orbit.
+Keyboard: WASD or arrows, Shift run, F get in/out, Space brake, H horn, V driver/chase view, L high beam, Z/C indicators, X hazards, Tab swap, M map, P dev panel, Q/E look around. In the driver's seat the right-hand drag looks around the cabin.
 
 The developer panel can set the hour and clock speed, force any weather (clear, broken, overcast, drizzle, rain, mist, clearing), soak or dry the roads, stage a collision for the police to attend, run extra simulation steps, teleport to districts and test spots, show the performance overlay, save a performance log (written to app storage on Android), and switch between WebGPU and WebGL2.
 

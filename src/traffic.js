@@ -110,11 +110,22 @@ export class Traffic {
       if (v.parked || v.player || v.h == null) continue;
       const dx = v.x - focus.x, dz = v.z - focus.z, d2 = dx * dx + dz * dz;
       v.near = d2 < R2;
-      if (v.crashed) { v.v = 0; v.brake = true; v.hazard = true; continue; }
+      if (v.crashed) { v.v = 0; v.brake = true; v.hazard = true; v.indicator = 2; v.lights = true; continue; }
       if (v.near || (v.tick = (v.tick || 0) + dt) > 0.4) { this.drive(v, v.near ? dt : v.tick, occ); v.tick = 0; }
       else { v.s += v.v * dt; if (v.s < net.len[v.h >> 1]) this.place(v); }
       v.spin = (v.spin + v.v * dt / v.def.wr) % (Math.PI * 2);
-      v.lights = camInfo.night > 0.4 || camInfo.rain > 0.4;
+      v.lights = camInfo.night > 0.4 || camInfo.rain > 0.4 || v.beam;
+      if (!v.player) {
+        const prev = v._hd ?? v.heading;
+        const turn = Math.atan2(Math.sin(v.heading - prev), Math.cos(v.heading - prev));
+        v._hd = v.heading;
+        if ((v.indHold || 0) > 0) v.indHold -= dt;
+        else if (v.hazard) v.indicator = 2;
+        else if (Math.abs(turn) > 0.02 && v.v > 1.2) v.indicator = turn < 0 ? -1 : 1;
+        else if ((v.latT || 0) - (v.lat || 0) > 0.18) v.indicator = -1;
+        else if ((v.lat || 0) - (v.latT || 0) > 0.18) v.indicator = 1;
+        else v.indicator = 0;
+      }
     }
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) { this.spawnTimer = 0.4; this.maintain(focus, camInfo); }
@@ -257,7 +268,9 @@ export class Traffic {
     if (nl > 1) { // change lane within the same direction
       const target = v.lane === 0 ? 1 : v.lane - 1;
       const l = occ.get(v.h) || [];
-      if (!l.some(o => o !== v && o.lane === target && Math.abs(o.s - v.s) < 12)) { v.lane = target; v.stuck = 0; return; }
+      if (!l.some(o => o !== v && o.lane === target && Math.abs(o.s - v.s) < 12)) {
+        v.indicator = target > v.lane ? 1 : -1; v.indHold = 1.8; v.lane = target; v.stuck = 0; return;
+      }
     }
     if (!(net.flags[e] & F_ONEWAY)) { // overtake into the opposing lane when it is clear
       const opp = occ.get(v.h ^ 1) || [];
