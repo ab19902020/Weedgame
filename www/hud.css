@@ -467,7 +467,7 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
 #race .rcTime { min-width: 62px; text-align: right; color: #ffd23a; }
 #race .rcQuit { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 800 14px system-ui; }
 #race.cp .rcBar { border-color: #35e0ff; box-shadow: 0 0 18px rgba(53, 224, 255, .65); }
-#race .rcCount { position: absolute; top: 28%; left: 0; right: 0; text-align: center; font: 900 120px/1 system-ui; text-shadow: 0 6px 24px rgba(0, 0, 0, .55); color: #ffd23a; }
+#race .rcCount { position: absolute; top: calc(186px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font: 900 120px/1 system-ui; text-shadow: 0 6px 24px rgba(0, 0, 0, .55); color: #ffd23a; }
 #race .rcWrong { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); padding: 10px 22px; border-radius: 10px; background: #c0281c; font: 900 26px system-ui; letter-spacing: .08em; }
 #race .rcResults { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 90vw); max-height: 86vh; overflow: auto; padding: 18px 20px; border-radius: 18px;
   background: rgba(14, 20, 28, .94); border: 1.5px solid rgba(255, 255, 255, .2); pointer-events: auto; }
@@ -485,3 +485,29 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
 #race .rcNitro span { position: relative; }
 #race .rcNitro.ready { border-color: #35e0ff; box-shadow: 0 0 14px rgba(53, 224, 255, .7); }
 #race .rcNitro.burn { border-color: #ffd23a; box-shadow: 0 0 22px rgba(255, 140, 30, .9); }
+/* setting out your own race on the atlas (racing.js editor) */
+#raceEd { position: absolute; top: calc(58px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6; width: min(560px, 94vw); padding: 10px 12px; border-radius: 14px;
+  background: rgba(20, 14, 10, .9); color: #fff; font: 600 13px system-ui; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 122, 30, .55); }
+#raceEd .reTitle { color: #ff9a3e; font: 900 14px system-ui; letter-spacing: .04em; text-transform: uppercase; }
+#raceEd .reMsg { margin: 4px 0 8px; opacity: .92; }
+#raceEd .reBtns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#raceEd button { padding: 8px 11px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 800 13px system-ui; }
+#raceEd button:disabled { opacity: .35; }
+#raceEd button.go { background: #e8641c; }
+#raceEd .reLapBox { display: inline-flex; align-items: center; gap: 4px; } #raceEd .reLapBox[hidden] { display: none; }
+#raceEd .reLaps { min-width: 52px; text-align: center; font-weight: 800; }
+/* the Races app (phone.js) */
+#phone .phPair { display: flex; gap: 6px; margin: 4px 0 10px; } #phone .phPair .phGo { flex: 1; min-height: 40px; padding: 8px; font-size: 14px; }
+#phone .phGo.make { width: 100%; margin: 6px 0 10px; background: #e8641c; color: #fff; }
+#phone .phSeg.race { display: flex; gap: 4px; margin: 4px 0 8px; }
+#phone .phSeg.race button { flex: 1; min-height: 32px; border-radius: 10px; border: 1px solid #ffffff33; background: #ffffff12; color: #e9edf7; font: 700 11px system-ui; padding: 0 2px; }
+#phone .phSeg.race button.on { background: #e8641c; border-color: #ffb07a; color: #fff; }
+/* start lights and a place gained or lost (racing.js) */
+#race .rcLights { position: absolute; top: calc(112px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 14px; padding: 10px 16px; border-radius: 18px; background: rgba(10, 10, 12, .8); }
+#race .rcLights[hidden] { display: none; }
+#race .rcLights i { width: 38px; height: 38px; border-radius: 50%; background: #2a1414; box-shadow: inset 0 0 8px #000; }
+#race .rcLights i.red { background: radial-gradient(circle at 40% 35%, #ff8a7a, #e01a10 55%, #7a0a05); box-shadow: 0 0 18px #ff2a1a; }
+#race .rcLights i.go { background: radial-gradient(circle at 40% 35%, #b8ffb0, #19d24a 55%, #0a6a20); box-shadow: 0 0 22px #2aff5a; }
+#race.up .rcPos { color: #4dff8a; transform: scale(1.18); transition: transform .15s; }
+#race.down .rcPos { color: #ff5a4a; transform: scale(1.1); transition: transform .15s; }
+#race .rcPos { transition: transform .3s, color .3s; }

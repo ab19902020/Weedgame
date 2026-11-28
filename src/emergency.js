@@ -95,6 +95,7 @@ export class Emergency {
   // a crew on its way: the vehicle starts round the corner, a couple of hundred metres back along the roads
   sendCrew(service, x, z, reason, incident) {
     const G = this.G, net = G.net;
+    if (G.traffic.hold) return false;   // (a race on: racing.js)
     // the nearest drivable road; if there's no way in along it (a forecourt's or a car park's dead-end service road),
     // the nearest proper road
     const snaps = [net.nearest(x, z, 90, e => net.flags[e] & 16), net.nearest(x, z, 160, e => (net.flags[e] & 16) && !/service|track/.test(net.classes[net.cls[e]]))].filter(Boolean);
@@ -148,11 +149,11 @@ export class Emergency {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const G = this.G; this.elapsed += dt;
-    if (this.elapsed >= this.nextFire) {
+    if (this.elapsed >= this.nextFire && !G.traffic.hold) {
       this.nextFire = this.elapsed + 1200 + Math.random() * 1200;
       if (!G.police.incidents.some(i => i.status !== 'cleared')) this.startFire();
     }
-    if (this.elapsed >= this.nextBuilding) {
+    if (this.elapsed >= this.nextBuilding && !G.traffic.hold) {
       this.nextBuilding = this.elapsed + 1100 + Math.random() * 1300;
       if (!G.police.incidents.some(i => i.status !== 'cleared')) this.startBuildingFire();
     }

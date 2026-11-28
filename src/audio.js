@@ -48,6 +48,7 @@ export class Audio {
     // ambient beds: a gain and a filter each (the filter muffles them inside a car); recordings attach on load
     const bed = (hz = 20000) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = 0.5; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.outdoors); return { f, g }; };
     this.rain = bed(); this.rainRoof = bed(); this.wind = bed(); this.leaves = bed(); this.hum = bed();
+    this.rush = bed(9000);   // the rush of air past a fast car (the wind recording, re-pitched with speed and nitro)
     this.murmur = { g: A.createGain() }; this.murmur.g.gain.value = 0; this.murmur.g.connect(this.outdoors);
     // positioned loops: the nearest siren and the nearest crossing that is bleeping
     const spot = (ref = 10, roll = 1.2) => { const g = A.createGain(); g.gain.value = 0; const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; g.connect(p); p.connect(this.outdoors); return { g, p }; };
@@ -146,6 +147,7 @@ export class Audio {
     this.wbank = await this.ctx.decodeAudioData(await r.arrayBuffer());
     const L = (name, node) => this.wloop(name, node);
     L('rain', this.rain.f); L('rainroof', this.rainRoof.f); L('wind', this.wind.f); L('leaves', this.leaves.f); L('traffic', this.hum.f);
+    this.rush.src = L('wind', this.rush.f);
     L('siren', this.siren.g); L('crossing', this.crossing.g); L('rain', this.hose.g);
     this.squeal.src = L('squeal', this.squeal.f); this.screech.src = L('screech', this.screech.f); this.road.src = L('road', this.road.f); this.gravel.src = L('gravel', this.gravel.f); L('scrape', this.scrape.f);
     for (const voice of this.voices) voice.tyre = L('road', voice.tf);
@@ -309,11 +311,40 @@ export class Audio {
     V.g.gain.setTargetAtTime(L ? Math.min(1.3, 0.3 + L[3] * 0.55) : 0, t, L ? 0.5 : 1.2);
     if (L) this.setPos(V.p, L[0], L[1], L[2]);
   }
+  // ---------------------------------------------------------------- racing (racing.js), all real recordings
+  // nitro: the deep end of a real whoosh (played slow) as the shot goes in, and a thump under it from a blast played
+  // very low and far down; the engine and the rush of air take it from there (update())
+  nitro(v, secs, mine) {
+    if (!this.on || !this.bank) return;
+    const L = v.def?.L / 2 || 2.2, x = v.x - Math.cos(v.heading) * L, z = v.z - Math.sin(v.heading) * L, y = (v.y || 0) + 0.6, g = mine ? 1 : 0.55;
+    if (cues.swing) { this.shotFrom(this.bank, cues.swing, 'n:swing', x, y, z, 0.9 * g, 6, 0.5); this.shotFrom(this.bank, cues.swing, 'n:swing2', x, y, z, 0.5 * g, 6, 0.78); }
+    if (this.boomBuf && mine) {
+      const A = this.ctx, B = boomCues.blasts[1], src = A.createBufferSource(), f = A.createBiquadFilter(), gn = A.createGain();
+      src.buffer = this.boomBuf; src.playbackRate.value = 0.42; f.type = 'lowpass'; f.frequency.value = 260; gn.gain.value = 0.32;
+      src.connect(f); f.connect(gn); gn.connect(this.outdoors); src.start(0, B[0], Math.min(0.9, B[1]));
+      src.onended = () => { src.disconnect(); f.disconnect(); gn.disconnect(); };
+    }
+  }
+  // a checkpoint: a short high bleep (the bite alarm's sounder); the finish line, two
+  checkpoint(last) {
+    if (!this.on) return; const p = this.G.camera.position;
+    this.fishShot('beep', p.x, p.y, p.z, 0.45, 2.1);
+    if (last) setTimeout(() => this.fishShot('beep', p.x, p.y, p.z, 0.5, 2.5), 140);
+  }
+  raceGo() { if (!this.on || !this.bank || !cues.swing) return; const p = this.G.camera.position; this.shotFrom(this.bank, cues.swing, 'n:go', p.x, p.y, p.z, 0.5, 6, 0.7); }
+  // the finish: a win gets fireworks (blasts from the festival recordings, small, high and far off)
+  raceFinish(place) {
+    if (!this.on) return; const p = this.G.camera.position;
+    this.fishShot('beep', p.x, p.y, p.z, 0.55, place === 1 ? 2.6 : 1.4);
+    if (place === 1 && this.boomBuf) for (let k = 0; k < 4; k++) setTimeout(() => {
+      const a = Math.random() * 6.28; this.explosion(p.x + Math.cos(a) * 160, p.y + 70, p.z + Math.sin(a) * 160, 0.35, true);
+    }, 500 + k * 650 + Math.random() * 300);
+  }
   // ---------------------------------------------------------------- explosions (vehicleFire.js)
   // a real blast (tools/audio/build_explosion.py) pitched down to a fuel tank's deep whump, a low-passed copy under it
   // for the weight of it, the street's echo after; it reaches you after the flash (sound takes its time over a
   // distance) and duller the further off it is; then the crunch of the car and the glass coming down
-  explosion(x, y, z, k = 1) {
+  explosion(x, y, z, k = 1, noDebris = false) {
     if (!this.on || !this.ctx) return;
     const A = this.ctx, cam = this.G.camera.position, d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
     if (d > 1200) return;
@@ -342,8 +373,8 @@ export class Audio {
       tail.onended = () => setTimeout(() => { for (const n of nodes) n.disconnect(); }, 1600);
     }
     // the car itself, and the glass, coming down
-    if (d < 260) setTimeout(() => { this.play('crash', x, y, z, 0.75 * Math.min(1.2, k)); }, late * 1000 + 40);
-    if (d < 160) setTimeout(() => { this.shot('glass', x, z, 0.9, y); }, late * 1000 + 180 + Math.random() * 120);
+    if (d < 260 && !noDebris) setTimeout(() => { this.play('crash', x, y, z, 0.75 * Math.min(1.2, k)); }, late * 1000 + 40);
+    if (d < 160 && !noDebris) setTimeout(() => { this.shot('glass', x, z, 0.9, y); }, late * 1000 + 180 + Math.random() * 120);
   }
   setPos(node, x, y, z) { const p = node; if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); }
   crash(x, z, k = 1) {
@@ -468,8 +499,10 @@ export class Audio {
           if (g > 0) l.src.playbackRate.setTargetAtTime(Math.max(0.6, Math.min(1.6, rpm / l.rpm)), t, 0.03);
         }
         // on throttle the engine is louder and brighter; lifting off (and braking) it drops to a quiet burble
-        const v8 = kind === 'v8';
-        E.out.gain.setTargetAtTime((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.5 : 0.42) + Math.min(0.15, rpm / 40000), t, 0.06);
+        const v8 = kind === 'v8', nos = pv.boost || 0;
+        // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
+        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(Math.max(0.6, Math.min(1.75, rpm / l.rpm * (1 + nos * 0.07))), t, 0.05);
+        E.out.gain.setTargetAtTime((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.5 : 0.42) + Math.min(0.15, rpm / 40000) + nos * 0.22, t, 0.06);
         E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? 2900 + thr*6200 + rpm*.4 : (900 + thr * 5200 + rpm * 0.5)*(cockpit ? .48 : 1), t, 0.06);
         if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
         E.lastThr = thr;
@@ -485,6 +518,10 @@ export class Audio {
       this.gravel.f.frequency.setTargetAtTime(ph.soft ? 1400 : 5000, t, 0.1);
       this.gravel.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.5, sp / 40), t, 0.1);
       this.road.g.gain.setTargetAtTime(Math.min(0.5, sp / 40) * (1 - this.offK * 0.85) * (G.world.s.wet > 0.3 ? 1.4 : 1), t, 0.08);
+      // the air tearing past at speed, and swelling while the nitro burns
+      { const nos = pv.boost || 0, rk = Math.max(0, Math.min(0.55, (sp - 18) / 45)) + nos * 0.4, inside = G.brothers.cam.car === 3;
+        this.rush.g.gain.setTargetAtTime(rk * (inside ? 0.45 : 1), t, 0.12); this.rush.f.frequency.setTargetAtTime((inside ? 1800 : 6500) + nos * 3500, t, 0.15);
+        this.rush.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.7, sp / 70) + nos * 0.3, t, 0.12); }
       this.road.f.frequency.setTargetAtTime((ph.soft ? 900 : 1600) + sp * 40 + (G.world.s.wet > 0.3 ? 3000 : 0), t, 0.1);
       this.road.src?.playbackRate.setTargetAtTime(0.75 + Math.min(0.55, sp / 55), t, 0.1);
       const sq = slip > 0.12 ? Math.min(1, (slip - 0.12) / 0.6) : 0;

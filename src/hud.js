@@ -343,7 +343,7 @@ export class Hud {
       const reach = R / scale;
       for (const v of G.traffic.list) {
         if (Math.abs(v.x - me.x) > reach || Math.abs(v.z - me.z) > reach) continue;
-        const kind = v.kind === 'police' ? 'police' : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : v.kind === 'bus' ? 'bus' : null;
+        const kind = v.hidden ? null : v.kind === 'police' ? 'police' : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : v.kind === 'bus' ? 'bus' : null;
         if (kind) siteIcon(c, v.x, v.z, kind, (v.kerb ? 9 : 7) / scale, -rot, v.siren && (Math.floor(performance.now()/350)%2) ? '#b44751' : v === G.taxis?.job?.v ? '#1fa36a' : undefined);
       }
     });
@@ -403,7 +403,9 @@ export class Hud {
       if(tap && pointers.size===1){
         const rect=cv.getBoundingClientRect(), v=this.mapView;
         const x=v.x+(e.clientX-rect.left-rect.width/2)/v.s,z=v.z+(e.clientY-rect.top-rect.height/2)/v.s;
-        this.nav.set({x,z,name:this.G.roadName(x,z)||this.G.districtName(x,z)||'Dropped pin'});
+        // (setting out your own race: the tap is its next point, racing.js)
+        if(this.G.racing?.editor){this.G.racing.editTap(x,z);this.raceEditor(true);this.drawMap(true);}
+        else this.nav.set({x,z,name:this.G.roadName(x,z)||this.G.districtName(x,z)||'Dropped pin'});
       }
       tap=null; pointers.delete(e.pointerId);
     };
@@ -412,7 +414,33 @@ export class Hud {
   }
   toggleMap(on) {
     const m = this.el('map'); on = on ?? m.hidden; m.hidden = !on;
+    if (!on && this.G.racing?.editor) this.G.racing.editCancel();
     if (on) { const me = this.G.brothers.me; this.mapView = { x: me.x, z: me.z, s: 0.35 }; this.selectPlaces(); this.el('mKinds').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true}); }
+  }
+  // the bar over the atlas while you set out your own race (racing.js editor)
+  raceEditor(on) {
+    const R = this.G.racing; let bar = this._raceEd;
+    if (!bar) {
+      bar = this._raceEd = document.createElement('div'); bar.id = 'raceEd';
+      bar.innerHTML = `<b class="reTitle">New race</b><div class="reMsg"></div><div class="reBtns"><button data-a="undo">Undo</button><button data-a="loop" class="reLoop">Circuit: off</button>
+        <span class="reLapBox"><button data-a="lapsDown" aria-label="Fewer laps">−</button><span class="reLaps"></span><button data-a="lapsUp" aria-label="More laps">+</button></span>
+        <button data-a="cancel">Cancel</button><button data-a="save">Save</button><button data-a="race" class="go">Save &amp; race</button></div>`;
+      this.el('map').append(bar);
+      bar.addEventListener('pointerdown', e => e.stopPropagation());
+      bar.onclick = e => {
+        const a = e.target.closest('button')?.dataset.a; if (!a || !R) return;
+        if (a === 'undo') R.editUndo(); else if (a === 'loop') R.editLoop(); else if (a === 'lapsDown') R.editLaps(-1); else if (a === 'lapsUp') R.editLaps(1);
+        else if (a === 'cancel') { R.editCancel(); return; } else if (a === 'save') { R.editSave(false); return; } else if (a === 'race') { R.editSave(true); return; }
+        this.raceEditor(true); this.drawMap(true);
+      };
+    }
+    bar.hidden = !on;
+    const E = R?.editor; if (!on || !E) return;
+    bar.querySelector('.reMsg').textContent = E.msg;
+    bar.querySelector('.reLoop').textContent = 'Circuit: ' + (E.loop ? 'on' : 'off');
+    bar.querySelector('.reLapBox').hidden = !E.loop;
+    bar.querySelector('.reLaps').textContent = E.laps + (E.laps === 1 ? ' lap' : ' laps');
+    for (const b of bar.querySelectorAll('[data-a="save"],[data-a="race"]')) b.disabled = !E.preview;
   }
   ovTile(i, j) {
     const k = i + '_' + j; if (this.overview.has(k)) return this.overview.get(k);
@@ -443,6 +471,20 @@ export class Hud {
       dpr, avoid, ovTile: (i, j) => this.ovTile(i, j),
       over: (c, X, Z, s) => {
         nav.draw(c, X, Z);
+        // your race being set out (racing.js editor): the route along the roads, and the points you've tapped
+        const RE = G.racing?.editor;
+        if (RE) {
+          const P = RE.preview?.line;
+          if (P) {
+            c.save(); c.beginPath(); P.forEach((p, i) => i ? c.lineTo(X(p[0]), Z(p[2])) : c.moveTo(X(p[0]), Z(p[2]))); if (RE.preview.loop) c.closePath();
+            c.lineJoin = c.lineCap = 'round'; c.lineWidth = 9; c.strokeStyle = 'rgba(40,16,4,0.55)'; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#ff7a1e'; c.stroke(); c.restore();
+          }
+          RE.wp.forEach(([wx, wz], i) => {
+            const x = X(wx), z = Z(wz), first = i === 0, last = i === RE.wp.length - 1 && !RE.loop && i > 0;
+            c.beginPath(); c.arc(x, z, 11, 0, 7); c.fillStyle = first ? '#1faa59' : last ? '#111' : '#ff7a1e'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke();
+            c.font = '800 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(first ? 'S' : last ? 'F' : String(i), x, z + 0.5);
+          });
+        }
         // race starts (racing.js), named when zoomed in
         if (G.racing?.ready) for (const st of G.racing.starts()) {
           const x = X(st.x), z = Z(st.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
@@ -468,7 +510,7 @@ export class Hud {
         // your cars and the police
         for (const v of G.traffic.list) {
           const x = X(v.x), z = Z(v.z); if (x < -10 || x > W + 10 || z < -10 || z > H + 10) continue;
-          const kind = v.kind === 'police' ? 'police' : v.owner || v.free ? 'car' : v.kind === 'bus' ? 'bus' : null;
+          const kind = v.hidden ? null : v.kind === 'police' ? 'police' : v.owner || v.free ? 'car' : v.kind === 'bus' ? 'bus' : null;
           if (kind) siteIcon(c, x, z, kind, s < 0.1 ? 5 : 8, 0, v.siren && (Math.floor(now/350)%2) ? '#b44751' : undefined);
         }
         // you, as a needle

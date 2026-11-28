@@ -18,7 +18,7 @@ import { float, vec2, vec3, vec4, uv, texture, smoothstep, step, mix, sin, floor
 import { U, NF } from './env.js';
 
 const MAXF = 1100, MAXS = 760;
-const K_FLAME = 0, K_EMBER = 1, K_BALL = 2, K_FLASH = 3;
+export const K_FLAME = 0, K_EMBER = 1, K_BALL = 2, K_FLASH = 3, K_NITRO = 4;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const QUALITY = { low: 0.6, medium: 0.8, high: 1 };
 
@@ -138,7 +138,7 @@ export class FireFx {
     // (code: kind x 16 + cell x 2 + brightness / 3)
     const t = P.w, code = A.w, kind = floor(code.div(16)), cellI = floor(code.mod(16).div(2)).min(7), bright = fract(code.div(2)).mul(6);
     const tx = texture(tex, cellUV(cellI));
-    const isF = step(kind, 0.5), isE = step(0.5, kind).mul(step(kind, 1.5)), isB = step(1.5, kind).mul(step(kind, 2.5)), isX = step(2.5, kind);
+    const isF = step(kind, 0.5), isE = step(0.5, kind).mul(step(kind, 1.5)), isB = step(1.5, kind).mul(step(kind, 2.5)), isX = step(2.5, kind).mul(step(kind, 3.5)), isN = step(3.5, kind);
     // tongues: their own painted colour, reddening as they rise and burn out
     const cF = tx.rgb.mul(vec3(1.15, mix(float(1.05), float(0.62), t), mix(float(1), float(0.4), t)));
     const aF = smoothstep(0, 0.14, t).mul(smoothstep(1, 0.5, t));
@@ -150,8 +150,10 @@ export class FireFx {
     const cB = mix(mix(vec3(2.5, 2.0, 1.3), vec3(2.0, 0.78, 0.2), smoothstep(0, 0.18, t)), vec3(0.5, 0.1, 0.025), smoothstep(0.22, 0.75, t));
     const aB = smoothstep(0, 0.05, t).mul(smoothstep(1, 0.4, t));
     const cX = vec3(3, 2.75, 2.3), aX = smoothstep(1, 0, t);
-    const col = cF.mul(isF).mul(1.5).add(cE.mul(isE)).add(cB.mul(isB)).add(cX.mul(isX));
-    const alpha = tx.a.mul(aF.mul(isF).add(aE.mul(isE)).add(aB.mul(isB)).add(aX.mul(isX))).mul(bright).min(1);
+    // nitro (raceFx.js): out of the exhausts white-blue, then blue, then a violet that fades
+    const cN = mix(mix(vec3(2.4, 2.8, 3.4), vec3(0.55, 1.1, 3.2), smoothstep(0, 0.35, t)), vec3(0.9, 0.25, 1.8), smoothstep(0.35, 1, t)), aN = smoothstep(1, 0.25, t);
+    const col = cF.mul(isF).mul(1.5).add(cE.mul(isE)).add(cB.mul(isB)).add(cX.mul(isX)).add(cN.mul(isN));
+    const alpha = tx.a.mul(aF.mul(isF).add(aE.mul(isE)).add(aB.mul(isB)).add(aX.mul(isX)).add(aN.mul(isN))).mul(bright).min(1);
     const occ = isF.mul(0.42).add(isB.mul(0.3).mul(smoothstep(0.1, 0.5, t)));
     fm.colorNode = col.mul(alpha); fm.opacityNode = alpha.mul(occ);
     this.flames = new THREE.Sprite(fm); this.flames.count = 0; this.flames.frustumCulled = false; this.flames.renderOrder = 6; this.flames.visible = false;

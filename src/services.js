@@ -111,7 +111,7 @@ export class Buses {
     }).filter(r => r.hs.length > 0 && r.len > 0);
   }
   update(dt, focus, info) {
-    this.timer -= dt; if (this.timer > 0) return; this.timer = 6;
+    this.timer -= dt; if (this.timer > 0 || this.G.traffic.hold) return; this.timer = 6;
     const G = this.G, net = G.net;
     const buses = G.traffic.list.filter(v => v.kind === 'bus');
     for (const b of buses) if ((b.notInService || (b.ri >= b.route.length - 1 && b.v < 0.1)) && !b.player && !info.visible(b.x, b.y, b.z, 4)) G.traffic.remove(b);

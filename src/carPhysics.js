@@ -84,6 +84,16 @@ export function params(model) {
   derived.set(model, p);
   return p;
 }
+// the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
+// no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
+// gentler response to small inputs at speed so motorway corrections stay fine
+export const GRIP_BONUS = 1.13;   // a touch more grip for the player than the tyres would give: fun before simulation
+export function steerLock(P, u, surf, A) {
+  let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
+  if (u > 6) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + 0.1; maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
+  return maxSteer;
+}
+export const steerPrecision = (speed, A) => 0.22 * Math.min(1, speed / 18) * A;
 // engine power fraction against rpm / redline
 const pcurve = x => Math.max(0.12, Math.min(1, 1.55 * x - 0.55 * x * x * x));
 // lateral force fraction against slip angle (peak near 8 degrees, gentle fall-off when sliding)
@@ -123,7 +133,7 @@ export class CarDynamics {
     // brakes feel strong and immediate (fun before simulation)
     if (ctl && ctl.brake > 0.05) {
       const sp = Math.hypot(ph.vx, ph.vz);
-      if (sp > 0.3) { const k = Math.max(0, sp - Math.min(sp, ctl.brake * 3.2 * dt)) / sp; ph.vx *= k; ph.vz *= k; }
+      if (sp > 0.3) { const k = Math.max(0, sp - Math.min(sp, ctl.brake * 4.2 * dt)) / sp; ph.vx *= k; ph.vz *= k; }
     }
     // water resistance: a bow wave and spray while ploughing in, then the car wallows to a stop
     if (ph.water > 0.15) {
@@ -223,20 +233,19 @@ export class CarDynamics {
     // back of the car comes round as it does in a real PIT
     const kn = v.knockT > 0 ? 0.12 : 1;
     const A = ctl ? Math.max(0, Math.min(1, ctl.assists ?? 1)) : 0, AS = (A * Math.max(0.9, P.assist) + (1 - A) * 0.6 * P.assist) * kn;
-    const muS = P.mu * ph.surf * (ctl ? 1.07 : 1);   // a touch more grip for the player than the tyres would give: fun before simulation
+    const muS = P.mu * ph.surf * (ctl ? GRIP_BONUS : 1);
     if (ctl) {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
       else if (ctl.throttle < -0.05) { if (u > 0.8) brk = -ctl.throttle; else { thr = -ctl.throttle; ph.gear = -1; } }
       // the brake pedal (separate from the accelerator): full pressure at once, and it holds a stopped car still
       if (ctl.brake > 0.02) { brk = Math.max(brk, ctl.brake); thr *= 1 - Math.min(1, ctl.brake); }
       hb = !!ctl.handbrake;
-      let maxSteer = 0.62 / (1 + Math.max(0, u) / 12);
       // steering assist: no more lock than the front tyres can use at this speed (the angle for the tightest turn
       // the grip allows, plus their working slip), so a full-lock swipe at speed turns as hard as the car can
-      // instead of scrubbing the front or snapping the tail
-      if (u > 6) { const dg = P.wb * muS * G0 * 0.95 / (u * u) + 0.09; maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
+      // instead of scrubbing the front or snapping the tail (steerLock, shared with the racing drivers)
+      const maxSteer = steerLock(P, u, ph.surf, A);
       // Preserve parking lock while making small motorway corrections more progressive.
-      const precision = 0.26 * Math.min(1, speed / 18) * A;
+      const precision = steerPrecision(speed, A);
       steerT = ctl.steer * (1 - precision + precision * Math.abs(ctl.steer)) * maxSteer;
       // counter-steer assist: steer into a slide (not while the handbrake is held, so handbrake turns still work). The
       // slide is the rear tyres' own slip beyond their working angle, not the body's angle to its path (in a tight
@@ -249,7 +258,7 @@ export class CarDynamics {
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
-      const rate = 3.2 / (1 + Math.max(0, u) / (16 + 14 * (1 - A))) * (back ? 1.7 : 1);
+      const rate = 4.8 / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.7 : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {
@@ -289,7 +298,8 @@ export class CarDynamics {
     // ---- loads (longitudinal transfer from last step's acceleration)
     const mg = P.m * G0, dz = P.m * ph.ax * P.cg / P.wb;
     const Fzf = Math.max(mg * 0.12, mg * P.fw - dz), Fzr = Math.max(mg * 0.12, mg * (1 - P.fw) + dz);
-    const mu = P.mu * ph.surf;
+    // (driven cars, yours and the racers: tyres a little grippier than the book, for a car that turns and stops)
+    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1);
     // ---- tyre forces
     const vf = vl + ph.w * P.a, vr = vl - ph.w * P.b;
     const ufw = u * cd + vf * sd, vfw = -u * sd + vf * cd;
@@ -314,9 +324,9 @@ export class CarDynamics {
     // ABS and EBD: the brakes never lock a wheel, and the rear's share stays well inside the rear's grip (it loses load
     // as the car pitches forward), so the car steers and stays straight under hard braking. Crashed cars with nobody
     // at the wheel skid on locked tyres as before.
-    const bF = brk * mg * (ctl ? 1.25 : 1.05);
+    const bF = brk * mg * (ctl ? 1.4 : 1.05);
     let bkF = bF * 0.64, bkR = bF * 0.36;
-    if (ctl) { bkF = Math.min(bkF, capF * 1.0); bkR = Math.min(bkR, capR * (0.8 - 0.08 * Math.min(1, AS))); }
+    if (ctl) { bkF = Math.min(bkF, capF * 1.04); bkR = Math.min(bkR, capR * (0.8 - 0.08 * Math.min(1, AS))); }
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
@@ -325,7 +335,7 @@ export class CarDynamics {
     if (Math.abs(FxF) > capF) { spin = Math.max(spin, (Math.abs(FxF) - capF) / capF); FxF = Math.sign(FxF) * capF; }
     if (Math.abs(FxR) > capR) { spin = Math.max(spin, (Math.abs(FxR) - capR) / capR); FxR = Math.sign(FxR) * capR; }
     // (a chassis that understeers a little at the limit, as road cars are set up: the rear holds a touch more)
-    const capRy = capR * gripR * (hb ? 1 : 1 + 0.1 * AS);
+    const capRy = capR * gripR * (hb ? 1 : 1 + 0.06 * AS);
     let FyF = -capF * pac(af), FyR = -capRy * pac(ar);
     const limF = Math.sqrt(Math.max(0, capF * capF - FxF * FxF)), limR = Math.sqrt(Math.max(0, capRy * capRy - (hb ? 0 : FxR * FxR)));
     FyF = Math.max(-limF, Math.min(limF, FyF)); FyR = Math.max(-limR, Math.min(limR, FyR));
@@ -348,7 +358,7 @@ export class CarDynamics {
     // outside front wheel would, and the engine is eased (traction control reads ph.esc next step)
     ph.esc = 0;
     if (ctl && !hb && speed > 5 && u > 2) {
-      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / 24) ** 2)), wCap = mu * G0 * 0.92 / speed;
+      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / 32) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
       const wRef = Math.max(-wCap, Math.min(wCap, wRef0)), over = Math.abs(ph.w) - Math.abs(wRef);
       if ((over > 0.03 && Math.sign(ph.w) === Math.sign(wRef || ph.w)) || (Math.sign(ph.w) !== Math.sign(wRef) && Math.abs(ph.w) > 0.06 && Math.abs(wRef) > 0.02)) {
         Mz -= (ph.w - wRef) * P.Iz * 9 * AS;

@@ -212,7 +212,9 @@ export class Brothers {
     if (v.player) { const look = this.lookFor(this.active); v.handSkin = look.skin; v.handCloth = look.top; }
     if (mode === 3) this.driverCam(v);
     else if (mode === 4) this.cineCam(dt, v);
-    else this.followCam(dt, v.x, camY + (mode === 1 ? 0.4 : mode === 2 ? 1 : 0), v.z, big * [1, 1.65, 2.7][mode] * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 2.2 : 1.6 + Math.min(1.2, vel / 30), [0.22, 0.3, 0.78][mode]);
+    // (the chase cameras swing round behind the car quickly, so it turns when you steer rather than the view drifting
+    // round after it: a lag of about a fifth of a second)
+    else this.followCam(dt, v.x, camY + (mode === 1 ? 0.4 : mode === 2 ? 1 : 0), v.z, big * [1, 1.65, 2.7][mode] * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), [0.22, 0.3, 0.78][mode]);
     this.cameraFx(dt, vel, mode);
   }
   setNear(n) {
@@ -227,7 +229,7 @@ export class Brothers {
     const rest = hero ? 68 : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0;
-    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 7);
+    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 11);
     if (vel > 30 && mode !== 3) c.shake = Math.max(c.shake, Math.min(0.12, (vel - 30) * 0.0035) + boost * 0.08);
     if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * 2.5); cam.updateProjectionMatrix(); }
     if (c.shake > 0.01) {
