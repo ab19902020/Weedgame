@@ -98,7 +98,7 @@ export function materials() {
     const u = uv().x, run = fract(u.mul(14).sub(U.t.mul(1.3))), pulse = smoothstep(0.0, 0.2, run).mul(float(1).sub(smoothstep(0.35, 0.6, run))).mul(0.8).add(0.35);
     m.colorNode = vec3(...col).mul(pulse).mul(k); m.opacityNode = float(1); return m; };
   const archCore = new THREE.MeshStandardNodeMaterial({ color: 0x1a1e24, roughness: 0.4, metalness: 0.7 });
-  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool, beam, archNext: arch([0.3, 1.0, 1.35], 2.6), archAfter: arch([0.9, 0.35, 1.0], 1.2), archFin: arch([1.4, 1.1, 0.45], 2.6), archCore });
+  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool, beam, archNext: arch([0.3, 1.0, 1.35], 4.2), archAfter: arch([0.9, 0.35, 1.0], 2.0), archFin: arch([1.4, 1.1, 0.45], 4.0), archCore });
 }
 // the chequered strip on the tarmac: its own material per gate (squares stay square whatever the road's width)
 function chequerStrip(width) {
@@ -165,14 +165,14 @@ export class RaceGate {
     const hd = Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]), w = Math.max(7.5, (R.HW[i] || 4) * 2 + 1.6);
     g.position.set(R.X[i], y, R.Z[i]); g.rotation.set(0, -hd, 0); g.visible = true;
     const chq = kind === 'finish' || kind === 'start', h = (kind === 'after' ? FLAG_H * 0.86 : FLAG_H) * k;
-    this.flags.forEach((f, k) => {
+    this.flags.forEach((f, j) => {
       const s = f.userData.s;
       f.material = chq ? M.chequer : kind === 'after' ? M.dim : M.bright;
       f.position.set(0, 0.25, s * w / 2); f.scale.set(1, h, s * FLAG_W * k);
-      this.poles[k].position.set(0, 0, s * w / 2); this.poles[k].scale.set(k, h + 0.5, k);
-      this.bases[k].position.set(0, 0, s * w / 2);
-      this.pools[k].position.set(0, 0.16, s * w / 2); this.pools[k].visible = !chq;
-      this.beams[k].position.set(0, 0, s * w / 2); this.beams[k].scale.set(1, kind === 'start' ? 0.001 : 9 + h, 1); this.beams[k].visible = kind !== 'start' && kind !== 'after';
+      this.poles[j].position.set(0, 0, s * w / 2); this.poles[j].scale.set(k, h + 0.5, k);
+      this.bases[j].position.set(0, 0, s * w / 2);
+      this.pools[j].position.set(0, 0.16, s * w / 2); this.pools[j].visible = !chq;
+      this.beams[j].position.set(0, 0, s * w / 2); this.beams[j].scale.set(1, kind === 'start' ? 0.001 : 9 + h, 1); this.beams[j].visible = kind !== 'start' && kind !== 'after';
     });
     // the strip across the road: light for a checkpoint, chequers for a start or finish
     if (chq) {
@@ -187,7 +187,7 @@ export class RaceGate {
       if (Math.abs(this.archW - w) > 0.3) {
         for (const o of [...this.arch.children]) { this.arch.remove(o); o.geometry.dispose(); }
         const r = w / 2, mk = (tube, m, x) => { const g = new THREE.TorusGeometry(r, tube, 8, 48, Math.PI); g.rotateY(Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; };
-        mk(0.16, M.archCore, 0); this.archLights = [mk(0.07, M.archNext, 0.15), mk(0.07, M.archNext, -0.15)];
+        mk(0.24, M.archCore, 0); this.archLights = [mk(0.13, M.archNext, 0.24), mk(0.13, M.archNext, -0.24)];
         this.archW = w;
       }
       const lm = kind === 'finish' ? M.archFin : kind === 'after' ? M.archAfter : M.archNext;

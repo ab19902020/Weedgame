@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.55.0)
+# Green County · Berkshire sandbox (v0.56.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,25 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.56
+
+* **Drone races**: phone → Kestrel Fly → Drone races (or Dev → Races). You and four AI drones round a course of
+  gates in the sky down the real streets of a town: neon ring and square gates between the houses, rooftop climbs,
+  high rings, short tunnels of rings. Street circuits round each town (laps) and rooftop runs to the next town (point
+  to point). Countdown on the pads in the road, the next gate lit cyan with its number (the one after magenta), a
+  marker on it (an arrow at the screen edge when it's behind you), clip a frame and you bounce off it, ↺ puts you
+  back at the last gate, splits, results and prize money.
+* **The drone, rebuilt**: a rounded fuselage, swept folding arms, motor pods, curved props that blur into discs, a
+  gimbal camera; red (left) and green (right) navigation lights flashing in flight and white strobes, which stay a
+  visible point of light far off in the night sky.
+* **Third-person drone view fixed**: the gun crosshair no longer shows while you fly; instead brackets mark where
+  the drone's camera is pointing and a flight-path marker where it's heading. The camera follows more smoothly and
+  pulls back with speed.
+* **Car race events, Forza Horizon style**: alongside the six street races, a circuit round each town, a sprint
+  from each town to the next, quarter-mile drag races (standing start, three rivals) and time attacks (just you
+  against gold, silver and bronze times). The Races app lists them by type. Checkpoints have a glowing arch over the
+  road with their number on top.
 
 ## New in v0.55
 

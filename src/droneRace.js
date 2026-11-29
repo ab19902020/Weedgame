@@ -143,7 +143,9 @@ export class DroneRaces {
         out.push({ id: 'dr-' + slug(d.name) + '-sprint', name: `${d.name} Rooftop Run`, kind: 'sprint', laps: 1, x: d.x, z: d.z, to: best.name,
           wp: [[d.x, d.z], [d.x + ux * L * 0.5 - uz * 120, d.z + uz * L * 0.5 + ux * 120], [d.x + ux * L, d.z + uz * L]], prize: 500 }); }
     });
-    return (this.list = out);
+    // only the ones that make a good course: a route the router finds, a lap of 0.8-3 km, a sprint of 0.7-3.2 km
+    if (!this.G.net) return out;
+    return (this.list = out.filter(c => { const r = buildRace(this.G.net, c.wp, { loop: c.kind === 'circuit', laps: c.laps }); if (r.error) return false; const L = r.venue.length; return c.kind === 'circuit' ? L >= 800 && L <= 3000 : L >= 700 && L <= 3200; }));
   }
   find(id) { return this.courses().find(c => c.id === id); }
   // ------------------------------------------------------------------ building a course
@@ -167,7 +169,7 @@ export class DroneRaces {
     if (r.error) return { error: r.error };
     const P = r.venue.line, loop = r.venue.loop, gates = [];
     const ground = (x, z, y) => G.tiles.ground(x, z, y + 2) ?? y;
-    const head = i => { const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)]; return Math.atan2(b[2] - a[2], b[0] - a[0]); };
+    const at = i => P[Math.max(0, Math.min(P.length - 1, i))], head = i => { const a = at(i - 2), b = at(i + 2); return Math.atan2(b[2] - a[2], b[0] - a[0]); };
     let since = 0, n = 0, lastHop = 0;
     const add = (i, kind, R, y) => { gates.push({ i, kind, R, x: P[i][0], z: P[i][2], y }); n++; since = 0; };
     // the start: the first line point, gate 0 is the start line

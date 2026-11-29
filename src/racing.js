@@ -218,7 +218,7 @@ export class Racing {
       G.audio?.engineStart?.(car);
       G.save?.markVehicle?.(car);
     }
-    const slot = V.grid[4];
+    const slot = this.typeOf(V) === 'drag' ? V.grid[1] : V.grid[4] || V.grid[0];   // (your place on this grid: a drag grid has four)
     G.teleport(slot[0], slot[1], slot[2]);
     this.placeCar(car, slot[0], slot[1], slot[2]);
     B.cam.yaw = slot[2] + Math.PI;
