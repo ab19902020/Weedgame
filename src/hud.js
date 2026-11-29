@@ -303,7 +303,7 @@ export class Hud {
       const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;
       sp.querySelector('i').textContent=v?.ph?.gear<0?'R':v?.ph?(Math.abs(v.sp)<0.3&&!c.gas?'N':String(v.ph.gear)):'';
-      I.wheelEl.style.setProperty('--steer',(c.steer*110).toFixed(1)+'deg');
+      const st=(c.steer*110).toFixed(1)+'deg';if(I.wheelEl._st!==st){I.wheelEl._st=st;I.wheelEl.style.setProperty('--steer',st);}   // (only when it turns)
       this.el('pBrake').classList.toggle('rev',!!(v?.ph?.gear<0&&c.brake>0));
     } else this.el('speedo').hidden=true;
     this._acc = (this._acc || 0) + dt;
@@ -326,7 +326,10 @@ export class Hud {
   }
   drawMini() {
     const G = this.G, me = G.brothers.me, cv = this.el('miniC');
-    const S = cv.clientWidth || 150, dpr = Math.min(3, devicePixelRatio || 1), dev = Math.round(S * dpr);
+    // (the disc's size from a ResizeObserver, not read off the page every frame: a read after the race HUD's writes
+    // forced the browser to lay the page out again there and then, every frame)
+    if (this._miniS == null) { this._miniS = cv.clientWidth || 150; if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this._miniS = cv.clientWidth || 150; }).observe(cv); }
+    const S = this._miniS, dpr = Math.min(3, devicePixelRatio || 1), dev = Math.round(S * dpr);
     if (cv.width !== dev) { cv.width = cv.height = dev; }
     // (the zoom was tuned for a 220 px disc: keep the same reach at any size)
     const scale = (me.vehicle ? Math.max(.35, .92 - (G.brothers.speedNow || 0) * .018) : 1.6) * S / 220; // px per metre

@@ -23,6 +23,11 @@ import { RaceGate, ScreenFlag, GateBurst } from './raceProps.js';
 const N_CHEV = 48, STEP = 3.2;
 const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : Math.max(0, Math.min(R.n - 1, i));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// a full-screen layer's opacity, written only when it changes, and the layer out of the page while it's clear
+function fade(el, a) {
+  const v = a > 0.005 ? a.toFixed(2) : '0'; if (el._fade === v) return;   // (the style reads back normalised: keep our own)
+  el._fade = v; el.style.opacity = v; el.style.display = v === '0' ? 'none' : '';
+}
 
 function chevronTexture() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
@@ -56,20 +61,22 @@ export class RaceFx {
     this.gates = [new RaceGate(G.scene), new RaceGate(G.scene)];
     this.burst = new GateBurst(G.scene);
     const fl = this.cpFlash = document.createElement('div'); fl.id = 'cpFlash';
-    Object.assign(fl.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(73,227,255,0.55) 100%)' });
+    Object.assign(fl.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, display: 'none', background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(73,227,255,0.55) 100%)' });
     document.body.append(fl);
     // ---- the screen: speed lines and a blue edge while the nitro burns
     const cv = this.speed = document.createElement('canvas'); cv.id = 'speedLines';
-    Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 8 });
+    // (each of these full-screen layers is taken out of the page while it has nothing to show: a transparent layer
+    // over the game is still composited every frame, which a phone pays for in fill)
+    Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 8, display: 'none' });
     document.body.append(cv);
     const edge = this.edge = document.createElement('div'); edge.id = 'nitroEdge';
     // (the nitro's edge: a blue glow with a chromatic push, red fringing out, cyan in, that scales outward as it lights)
-    Object.assign(edge.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, willChange: 'opacity, transform',
+    Object.assign(edge.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, display: 'none',
       background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(40,120,255,0.30) 82%, rgba(60,90,255,0.5) 100%), radial-gradient(ellipse 104% 106% at center, rgba(0,0,0,0) 60%, rgba(255,40,90,0.28) 78%, rgba(0,0,0,0) 90%), radial-gradient(ellipse 96% 94% at center, rgba(0,0,0,0) 58%, rgba(40,230,255,0.26) 74%, rgba(0,0,0,0) 86%)' });
     document.body.append(edge);
     // (in a slipstream: a cool tint creeping in from the top and sides)
     const tow = this.tow = document.createElement('div'); tow.id = 'towTint';
-    Object.assign(tow.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0,
+    Object.assign(tow.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, display: 'none',
       background: 'linear-gradient(180deg, rgba(150,225,255,0.22), rgba(0,0,0,0) 38%), radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(120,220,255,0.22) 100%)' });
     document.body.append(tow);
     // streaks of air in depth: each a point off to the side of the road at distance z, coming at you
@@ -90,7 +97,7 @@ export class RaceFx {
     const k = kind === 'next' || kind === 'finish' ? Math.max(1, Math.min(1.8, 1 + (d - 45) / 200)) : 1;   // (grows with distance: readable from far off)
     g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i], k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this.lines(0, 0, 0, 0, null); if (this.tow) this.tow.style.opacity = 0; }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -124,7 +131,8 @@ export class RaceFx {
     if (this._cpKey != null && key > this._cpKey && race.state === 'racing') {
       const passed = cps[(me.cp - 1 + cps.length) % cps.length], w = Math.max(8, (V.HW[passed] || 4) * 2 + 4);
       this.burst.fire(V.X[passed], G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], w * 2.2, false);
-      this.cpFlash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
+      const fl = this.cpFlash; fl.style.display = '';
+      fl.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }).onfinish = () => { fl.style.display = 'none'; };
     }
     this._cpKey = race.state === 'racing' ? key : null;
     this.burst.update(dt);
@@ -145,7 +153,7 @@ export class RaceFx {
     // ---- your screen
     const boost = car.boost || 0, fast = clamp((sp - 26) / 34, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
     this.lines(dt, Math.max(boost, fast * 0.75), boost, draft, car.draftFrom);
-    if (this.tow) this.tow.style.opacity = clamp((draft - 0.15) * 1.4, 0, 1).toFixed(2);
+    if (this.tow) fade(this.tow, clamp((draft - 0.15) * 1.4, 0, 1));
   }
   // blue flames from the twin exhausts, blown back past the car
   exhaust(v, dt) {
@@ -174,8 +182,10 @@ export class RaceFx {
   lines(dt, k, boost, draft = 0, from = null) {
     const cv = this.speed; if (!cv) return;
     const E = this.edge, kick = this._nk = boost > 0.05 && !(this._bw > 0.05) ? 1 : Math.max(0, (this._nk || 0) - dt * 2.5); this._bw = boost;
-    E.style.opacity = Math.min(1, boost * 0.85 + kick * 0.4).toFixed(2); E.style.transform = kick > 0.01 ? `scale(${(1 + kick * 0.06).toFixed(3)})` : '';
-    if (k < 0.02 && draft < 0.05) { if (this._drawn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); this._drawn = false; } return; }
+    fade(E, Math.min(1, boost * 0.85 + kick * 0.4));
+    const sc = kick > 0.01 ? `scale(${(1 + kick * 0.06).toFixed(3)})` : ''; if (E._sc !== sc) { E._sc = sc; E.style.transform = sc; }
+    if (k < 0.02 && draft < 0.05) { if (this._drawn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); this._drawn = false; cv.style.display = 'none'; } return; }
+    if (!this._drawn) cv.style.display = '';
     const W = Math.round(innerWidth / 2), H = Math.round(innerHeight / 2);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); this._drawn = true;
