@@ -15,7 +15,7 @@
 // Heights are written back into net.pts / net.nodes, so traffic, the player, markings and the tile
 // worker all see one road surface.
 
-const F_ONEWAY = 1, F_BRIDGE = 4, F_TUNNEL = 8, F_DRIVE = 16;
+const F_ONEWAY = 1, F_ROUNDABOUT = 2, F_BRIDGE = 4, F_TUNNEL = 8, F_DRIVE = 16;
 const CREST_MIN = 1.5, CREST_MAX = 14;           // ground samples beside a bridge end used for its crest
 const CLEAR_ROAD = 6.3, CLEAR_RAIL = 6.6;          // deck top above a road / railway beneath (headroom + structure)
 const DECK_GRADE = 0.04;                           // a deck raised for headroom falls away at this grade
@@ -43,7 +43,13 @@ const ENVELOPE = {
 // pipeline, leaving both carriageways of the M4 dead-ended either side of the River Loddon (traffic
 // turned round there). Joins each one-way dead end to the matching carriageway start ahead of it.
 // Works on the decoded container before the Network is built; returns the new edge indices.
+// (and the split decks of two-lane roads are merged: mergeSplitBridges, below; raw.header.mergedBridges)
 export function repairGaps(raw) {
+  const added = repairSpans(raw);
+  mergeSplitBridges(raw);
+  return added;
+}
+function repairSpans(raw) {
   const A = raw.arrays, cls = raw.header.classes, names = raw.header.names;
   const nE = A.ea.length, nN = A.nodes.length / 3, P = A.pts;
   const deg = new Uint16Array(nN);
@@ -130,6 +136,171 @@ export function repairGaps(raw) {
   });
   raw.header.addedBridges = added;
   return added;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Two-lane roads mapped as two one-lane decks. Where a single carriageway (one lane each way) crosses a
+// bridge, OSM sometimes maps each direction as its own one-way, one-lane way on its own bridge, metres or tens
+// of metres apart (the A4 over Sonning Cutting at Shepherds Hill, by the Shepherds House: the road splits into
+// two narrow decks with parapets either side and grass between, and closes up again beyond). Such a pair is
+// drawn and driven as what it is, one two-lane road: the two decks become one deck on their mean line with a
+// lane each, and the roads leading onto it are brought alongside it, zipped together where the two directions
+// already meet at a node, fanned out to where they part otherwise (a roundabout, a junction).
+//   splitBridgePairs(src): the pairs (raw container or Network), whether merged or still apart
+//   mergeSplitBridges(raw): merges them in the decoded container before the Network is built; returns
+//     [{ a, b, line, width, moved: [edge...], old: [[x, z, ...polyline], half width]... }] for the tile worker
+const SPLIT_MAX = 40;     // centre lines of the two decks at most this far apart
+function fieldsOf(src) {
+  const A = src.arrays || src;
+  return { A, classes: src.header ? src.header.classes : src.classes, names: src.header ? src.header.names : src.names };
+}
+export function splitBridgePairs(src) {
+  const { A, classes } = fieldsOf(src), P = A.pts, nE = A.ea.length, out = [];
+  const ok = e => {
+    const f = A.flags[e], c = classes[A.cls[e]] || '';
+    return (f & F_BRIDGE) && (f & F_ONEWAY) && (f & F_DRIVE) && !(f & F_TUNNEL) && A.lanesF[e] <= 1 && !/motorway|_link/.test(c) && A.pcount[e] >= 2;
+  };
+  const cands = []; for (let e = 0; e < nE; e++) if (ok(e)) cands.push(e);
+  const mid = e => { const s = A.pstart[e], c = A.pcount[e]; let L = 0; for (let i = 1; i < c; i++) L += Math.hypot(P[(s + i) * 3] - P[(s + i - 1) * 3], P[(s + i) * 3 + 2] - P[(s + i - 1) * 3 + 2]);
+    let acc = 0; for (let i = 1; i < c; i++) { const a = (s + i - 1) * 3, b = (s + i) * 3, l = Math.hypot(P[b] - P[a], P[b + 2] - P[a + 2]); if (acc + l >= L / 2) { const t = (L / 2 - acc) / (l || 1); return [P[a] + (P[b] - P[a]) * t, P[a + 2] + (P[b + 2] - P[a + 2]) * t, L]; } acc += l; }
+    return [P[s * 3], P[s * 3 + 2], L]; };
+  const dir = e => { const a = A.pstart[e] * 3, b = (A.pstart[e] + A.pcount[e] - 1) * 3, dx = P[b] - P[a], dz = P[b + 2] - P[a + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  const M = new Map(cands.map(e => [e, mid(e)]));
+  const used = new Set();
+  for (const a of cands) {
+    if (used.has(a)) continue;
+    let best = null, bd = SPLIT_MAX;
+    const [ax, az, La] = M.get(a), [ux, uz] = dir(a);
+    for (const b of cands) {
+      if (b === a || used.has(b) || A.cls[b] !== A.cls[a]) continue;
+      if (!(A.ref[a] && A.ref[a] === A.ref[b]) && A.name[a] !== A.name[b]) continue;
+      const [bx, bz, Lb] = M.get(b), [vx, vz] = dir(b);
+      if (ux * vx + uz * vz > -0.8 || Lb > La * 1.7 || La > Lb * 1.7) continue;
+      const d = Math.hypot(bx - ax, bz - az);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (best == null) continue;
+    used.add(a); used.add(best);
+    // already one deck: the two lanes side by side (a lane's width apart)
+    const merged = bd < (A.width[a] + A.width[best]) / 2 + 1;
+    out.push({ a, b: best, sep: bd, merged, x: M.get(a)[0], z: M.get(a)[1] });
+  }
+  return out;
+}
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+export function mergeSplitBridges(raw) {
+  const pairs = splitBridgePairs(raw).filter(p => !p.merged);
+  if (!pairs.length) { raw.header.mergedBridges = []; return []; }
+  const A = raw.arrays, P = A.pts, N = A.nodes, nE = A.ea.length;
+  const inc = new Map(); for (let e = 0; e < nE; e++) for (const n of [A.ea[e], A.eb[e]]) { if (!inc.has(n)) inc.set(n, []); inc.get(n).push(e); }
+  const drive = e => A.flags[e] & F_DRIVE;
+  const pl = e => { const s = A.pstart[e], c = A.pcount[e], o = []; for (let i = 0; i < c; i++) o.push([P[(s + i) * 3], P[(s + i) * 3 + 1], P[(s + i) * 3 + 2]]); return o; };
+  const lenOf = q => { let L = 0; for (let i = 1; i < q.length; i++) L += Math.hypot(q[i][0] - q[i - 1][0], q[i][2] - q[i - 1][2]); return L; };
+  // a polyline resampled at the given fractions of its length
+  const atFrac = (q, f) => { const L = lenOf(q) * f; let acc = 0; for (let i = 1; i < q.length; i++) { const l = Math.hypot(q[i][0] - q[i - 1][0], q[i][2] - q[i - 1][2]); if (acc + l >= L || i === q.length - 1) { const t = l ? Math.max(0, Math.min(1, (L - acc) / l)) : 0; return q[i - 1].map((v, k) => v + (q[i][k] - v) * t); } acc += l; } return q[0].slice(); };
+  const fracs = q => { const L = lenOf(q) || 1, o = [0]; let acc = 0; for (let i = 1; i < q.length; i++) { acc += Math.hypot(q[i][0] - q[i - 1][0], q[i][2] - q[i - 1][2]); o.push(acc / L); } return o; };
+  const leftOf = (q, i) => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; };
+  // the one-way carriageway carrying on from a node (forward) or leading into it (backward), same road
+  // (not into a roundabout, and not on through a junction of more than one side road)
+  const next = (e, node, fwd) => {
+    const others = (inc.get(node) || []).filter(g => g !== e && drive(g));
+    if (others.some(g => A.flags[g] & F_ROUNDABOUT) || others.length > 2) return [];
+    return others.filter(g => (A.flags[g] & F_ONEWAY) && !(A.flags[g] & F_BRIDGE) && (fwd ? A.ea[g] === node : A.eb[g] === node) && A.cls[g] === A.cls[e]);
+  };
+  const chain = (e, node, fwd, max = 130) => { const out = []; let L = 0, cur = e, n = node; for (let k = 0; k < 6 && L < max; k++) { const g = next(cur, n, fwd); if (g.length !== 1) break; out.push(g[0]); L += lenOf(pl(g[0])); n = fwd ? A.eb[g[0]] : A.ea[g[0]]; cur = g[0]; } return out; };
+  const geo = new Map();          // edge -> new polyline
+  const moveNode = new Map();     // node -> [dx, dz]
+  const info = [];
+  for (const pr of pairs) {
+    const { a, b } = pr, qa = pl(a), qb = pl(b).reverse(), wa = A.width[a], wb = A.width[b];
+    // the mean line of the two decks (b reversed to run with a), sampled at a's points
+    const C = fracs(qa).map(f => { const p = atFrac(qa, f), q = atFrac(qb, f); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]; });
+    // left of a line's direction at a fraction of its length
+    const leftAt = (line, f) => { const p = atFrac(line, Math.max(0, f - 0.01)), q = atFrac(line, Math.min(1, f + 0.01)), dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; };
+    // a keeps left of the mean line going its way; b, going the other way, keeps left of it going its own
+    const na = fracs(qa).map(f => { const p = atFrac(C, f), [lx, lz] = leftAt(C, f); return [p[0] + lx * wa / 2, p[1], p[2] + lz * wa / 2]; });
+    const nb = fracs(pl(b)).map(f => { const p = atFrac(C, 1 - f), [lx, lz] = leftAt(C, 1 - f); return [p[0] - lx * wb / 2, p[1], p[2] - lz * wb / 2]; });
+    geo.set(a, na); geo.set(b, nb);
+    const moved = [a, b];
+    // each end of the deck: a's carriageway leaves a's end and b's arrives at b's start (and the other way);
+    // sg: which side of the mean line (taken outward from the deck) each lane keeps
+    const ends = [
+      { na: A.eb[a], nb: A.ea[b], ca: chain(a, A.eb[a], true), cb: chain(b, A.ea[b], false), pa: na.at(-1), pb: nb[0], sa: 1 },
+      { na: A.ea[a], nb: A.eb[b], ca: chain(a, A.ea[a], false), cb: chain(b, A.eb[b], true), pa: na[0], pb: nb.at(-1), sa: -1 },
+    ];
+    const roadFrom = (ch, nodes) => { const r = []; ch.forEach((g, i) => { const q = pl(g), o = A.ea[g] === nodes[i] ? q : q.reverse(); o.forEach((p, k) => { if (!(r.length && k === 0)) r.push(p); }); }); return r; };
+    for (const E of ends) {
+      moveNode.set(E.na, true); moveNode.set(E.nb, true);
+      const nodesA = [E.na], nodesB = [E.nb];
+      for (const g of E.ca) nodesA.push(A.ea[g] === nodesA.at(-1) ? A.eb[g] : A.ea[g]);
+      for (const g of E.cb) nodesB.push(A.ea[g] === nodesB.at(-1) ? A.eb[g] : A.ea[g]);
+      const meet = nodesA.findIndex((n, i) => i > 0 && nodesB.includes(n));
+      if (meet > 0) {
+        // the two directions already meet at a node X: the roads to it are zipped into one two-lane road on
+        // their mean line, the lanes closing up to X over its last stretch
+        const X = nodesA[meet], mb = nodesB.indexOf(X), ka = E.ca.slice(0, meet), kb = E.cb.slice(0, mb);
+        const ra = roadFrom(ka, nodesA), rb = roadFrom(kb, nodesB);
+        if (ra.length < 2 || rb.length < 2) continue;
+        const mean = f => { const p = atFrac(ra, f), q = atFrac(rb, f); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]; };
+        const meanLine = Array.from({ length: 41 }, (_, i) => mean(i / 40));
+        const zip = (ch, nodes, road, w, sg) => {
+          const Lr = lenOf(road), taper = Math.min(25, Lr * 0.35); let acc = 0;
+          ch.forEach((g, i) => {
+            const q = pl(g), fr = fracs(q), Lg = lenOf(q), fw = A.ea[g] === nodes[i];
+            geo.set(g, q.map((p, k) => {
+              const along = acc + (fw ? fr[k] : 1 - fr[k]) * Lg, f = Math.min(1, along / (Lr || 1)), m = atFrac(meanLine, f), [lx, lz] = leftAt(meanLine, f);
+              const d = smooth((Lr - along) / taper) * w / 2 * sg;
+              return [m[0] + lx * d, m[1], m[2] + lz * d];   // (the two lanes of one road share its height)
+            }));
+            moved.push(g); acc += Lg;
+          });
+          for (const n of nodes.slice(1, -1)) moveNode.set(n, true);
+        };
+        zip(ka, nodesA.slice(0, meet + 1), ra, wa, E.sa);
+        zip(kb, nodesB.slice(0, mb + 1), rb, wb, -E.sa);
+      } else {
+        // they part to different nodes (a roundabout, a junction): each road bends from its new deck end back
+        // to its own line, the shift fading out along it (nodes on the way, and roads joining there, follow)
+        for (const [nodes, ch, pnew] of [[nodesA, E.ca, E.pa], [nodesB, E.cb, E.pb]]) {
+          if (!ch.length) continue;
+          const n0 = nodes[0], dx0 = pnew[0] - N[n0 * 3], dz0 = pnew[2] - N[n0 * 3 + 2];
+          let Ltot = 0; const Ls = ch.map(g => { const l = lenOf(pl(g)); Ltot += l; return l; });
+          let acc = 0;
+          ch.forEach((g, i) => {
+            const q = pl(g), fr = fracs(q), fw = A.ea[g] === nodes[i];
+            geo.set(g, q.map((p, k) => { const along = acc + (fw ? fr[k] : 1 - fr[k]) * Ls[i], w = smooth(1 - along / Ltot); return [p[0] + dx0 * w, p[1], p[2] + dz0 * w]; }));
+            moved.push(g); acc += Ls[i];
+          });
+          for (const n of nodes.slice(1, -1)) moveNode.set(n, true);
+        }
+      }
+    }
+    info.push({ a, b, width: wa + wb, moved, line: C });
+  }
+  // write the new geometry: moved edges, their nodes, and the ends of other roads meeting a moved node
+  const old = [];
+  const setPts = (e, q) => { const s = A.pstart[e]; old.push([e, pl(e), A.width[e] / 2]); q.forEach((p, i) => { P[(s + i) * 3] = p[0]; P[(s + i) * 3 + 1] = p[1]; P[(s + i) * 3 + 2] = p[2]; }); };
+  for (const [e, q] of geo) setPts(e, q);
+  const movedSet = new Set(geo.keys());
+  for (const [n, v] of moveNode) {
+    // the node goes where its moved roads now end
+    let at = null;
+    for (const e of inc.get(n) || []) if (movedSet.has(e)) { const s = A.pstart[e], k = A.ea[e] === n ? s : s + A.pcount[e] - 1; at = [P[k * 3], P[k * 3 + 2]]; break; }
+    if (!at) continue;
+    const dx = at[0] - N[n * 3], dz = at[1] - N[n * 3 + 2];
+    N[n * 3] = at[0]; N[n * 3 + 2] = at[1];
+    if (Math.hypot(dx, dz) < 0.01) continue;
+    // other roads meeting it are dragged with it, the pull fading over their first 15 m
+    for (const e of inc.get(n) || []) {
+      if (movedSet.has(e)) continue;
+      const q = pl(e), fwd = A.ea[e] === n, fr = fracs(q), L = lenOf(q);
+      setPts(e, q.map((p, k) => { const d = (fwd ? fr[k] : 1 - fr[k]) * L, w = smooth(1 - d / Math.min(15, L)); return [p[0] + dx * w, p[1], p[2] + dz * w]; }));
+      info.at(-1)?.moved.push(e);
+    }
+  }
+  for (const m of info) m.old = old.filter(([e]) => m.moved.includes(e)).map(([e, q, hw]) => ({ e, hw, pts: q.flatMap(p => [p[0], p[2]]) }));
+  raw.header.mergedBridges = info;
+  return info;
 }
 
 // ---------------------------------------------------------------------------------------------------

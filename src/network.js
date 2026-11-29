@@ -11,6 +11,7 @@ export class Network {
     this.crossings = header.crossings;
     this.busStops = header.busStops;
     this.routes = header.routes;
+    this.mergedBridges = header.mergedBridges || [];   // split decks merged into one (roadProfile.mergeSplitBridges)
     this.nEdges = this.ea.length;
     this.nNodes = this.nodes.length / 3;
     const nP = this.pts.length / 3;

@@ -96,6 +96,7 @@ function initNet(m) {
   initRailLines(m.railLines || []);
   initSupportRoads(m);
   initBarriers(m.barriers);
+  initMerged(m.merged);
   const bays = m.bays || [];   // (NET is this message: read the flat list before replacing it with the map)
   NET.bays = new Map();
   for (let i = 0; i + 4 < bays.length; i += 5) { const e = bays[i]; if (!NET.bays.has(e)) NET.bays.set(e, []); NET.bays.get(e).push([bays[i + 1], bays[i + 2], bays[i + 3], bays[i + 4]]); }
@@ -149,6 +150,129 @@ function supportClear(x, z, ux, uz, along, across, bottom, top) {
     return true;
   };
   return clear(NET?.supportRoads, 7, 0.2, 4.8) && clear(NET?.rail, RAIL_REC, 0.8, 5.4);
+}
+
+// ------------------------------------------------------------------ split decks merged (roadProfile.mergeSplitBridges)
+// A two-lane road the map split onto two one-lane decks is driven as one road: its two carriageways now run
+// side by side over one deck, and the roads leading onto it moved with them. The tiles still hold the surfaces
+// drawn along the old lines, so: the old corridors are cut out of the road surface (wherever no other road
+// still runs), the moved roads are laid as their own ribbons, the pavements give way to them, and the pair is
+// drawn as a single deck along their shared centre line.
+function initMerged(list) {
+  NET.mergedA = new Map(); NET.mergedB = new Set(); NET.moved = new Set();
+  const erase = [], eraseP = [], lay = [];
+  for (const m of list || []) {
+    NET.mergedA.set(m.a, m); NET.mergedB.add(m.b);
+    for (const e of m.moved) NET.moved.add(e);
+    for (const o of m.old) for (let k = 0; k + 3 < o.pts.length; k += 2) {
+      erase.push(corridorQuad(o.pts[k], o.pts[k + 1], o.pts[k + 2], o.pts[k + 3], o.hw + 0.6, o.hw * 0.6 + 0.6));
+      eraseP.push(corridorQuad(o.pts[k], o.pts[k + 1], o.pts[k + 2], o.pts[k + 3], o.hw + 3.5, o.hw * 0.6 + 1));   // its footways
+    }
+  }
+  for (const e of NET.moved) {
+    if (!(NET.flags[e] & 16)) continue;
+    const s = NET.pstart[e], n = NET.pcount[e], P = NET.pts, hw = NET.width[e] / 2;
+    for (let k = 0; k + 1 < n; k++) lay.push(corridorQuad(P[(s + k) * 3], P[(s + k) * 3 + 2], P[(s + k + 1) * 3], P[(s + k + 1) * 3 + 2], hw + 0.3, 0.3));
+  }
+  NET.eraseQ = erase; NET.erasePQ = eraseP; NET.layQ = lay;
+  // roads that were not moved, near the cut corridors: their carriageways keep their surface
+  const keep = [];
+  if (erase.length) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const q of erase) { x0 = Math.min(x0, q.x0); x1 = Math.max(x1, q.x1); z0 = Math.min(z0, q.z0); z1 = Math.max(z1, q.z1); }
+    const P = NET.pts;
+    for (let e = 0; e < NET.flags.length; e++) {
+      if (NET.moved.has(e) || !(NET.flags[e] & 16)) continue;
+      const s = NET.pstart[e], n = NET.pcount[e];
+      for (let k = 0; k + 1 < n; k++) { const a = (s + k) * 3, b = a + 3; if (Math.max(P[a], P[b]) < x0 - 20 || Math.min(P[a], P[b]) > x1 + 20 || Math.max(P[a + 2], P[b + 2]) < z0 - 20 || Math.min(P[a + 2], P[b + 2]) > z1 + 20) continue; keep.push([P[a], P[a + 2], P[b], P[b + 2], NET.width[e] / 2 + 0.3]); }
+    }
+  }
+  NET.keepSeg = keep;
+}
+// a segment's corridor as a convex quad (world x, z), its ends carried on by `ext`, with its bounding box
+function corridorQuad(ax, az, bx, bz, hw, ext) {
+  const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, nx = -uz * hw, nz = ux * hw;
+  const a0 = [ax - ux * ext, az - uz * ext], b0 = [bx + ux * ext, bz + uz * ext];
+  const pts = [[a0[0] + nx, a0[1] + nz], [b0[0] + nx, b0[1] + nz], [b0[0] - nx, b0[1] - nz], [a0[0] - nx, a0[1] - nz]];
+  return { pts, x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), z0: Math.min(...pts.map(p => p[1])), z1: Math.max(...pts.map(p => p[1])) };
+}
+// keep a*x + b*z + c >= 0 of a convex polygon
+function clipPoly(poly, a, b, c) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], dp = a * p[0] + b * p[1] + c, dq = a * q[0] + b * q[1] + c;
+    if (dp >= 0) out.push(p);
+    if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  return out;
+}
+const polyArea = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
+// the pieces of a convex polygon (tile coordinates) outside the given quads (world coordinates), keeping a
+// piece inside one where keep(x, z) says so; null when no quad touches it
+function cutOut(poly, quads, ox, oz, keep = null) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of poly) { x0 = Math.min(x0, p[0] + ox); x1 = Math.max(x1, p[0] + ox); z0 = Math.min(z0, p[1] + oz); z1 = Math.max(z1, p[1] + oz); }
+  let pieces = null;
+  for (const q of quads) {
+    if (q.x1 < x0 || q.x0 > x1 || q.z1 < z0 || q.z0 > z1) continue;
+    if (!pieces) pieces = [poly];
+    const Q = q.pts.map(p => [p[0] - ox, p[1] - oz]), gx = (Q[0][0] + Q[2][0]) / 2, gz = (Q[0][1] + Q[2][1]) / 2, next = [];
+    for (const piece of pieces) {
+      let rest = piece;
+      for (let i = 0; i < 4 && rest.length > 2; i++) {
+        const A0 = Q[i], B0 = Q[(i + 1) % 4];
+        let a = -(B0[1] - A0[1]), b = B0[0] - A0[0];
+        if (a * (gx - A0[0]) + b * (gz - A0[1]) < 0) { a = -a; b = -b; }   // inward
+        const c = -(a * A0[0] + b * A0[1]);
+        const outside = clipPoly(rest, -a, -b, -c);
+        if (outside.length > 2 && polyArea(outside) > 1e-4) next.push(outside);
+        rest = clipPoly(rest, a, b, c);
+      }
+      if (rest.length > 2 && keep) { const cx = rest.reduce((s, p) => s + p[0], 0) / rest.length, cz = rest.reduce((s, p) => s + p[1], 0) / rest.length; if (keep(cx + ox, cz + oz)) next.push(rest); }
+    }
+    pieces = next;
+  }
+  return pieces;
+}
+const keepRoad = (x, z) => { for (const [ax, az, bx, bz, r] of NET.keepSeg || []) { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2)); if (Math.hypot(ax + vx * t - x, az + vz * t - z) < r) return true; } return false; };
+// ...and their footways
+const keepPave = (x, z) => { for (const [ax, az, bx, bz, r] of NET.keepSeg || []) { const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2)); if (Math.hypot(ax + vx * t - x, az + vz * t - z) < r + 3.2) return true; } return false; };
+const inQuads = (quads, x, z) => quads.some(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && insideRing(q.pts, x, z));
+
+// ------------------------------------------------------------------ carriageways (network): nothing stands in one
+// The tile's road polygons are the pipeline's buffer of each way; the network's centrelines and widths are the
+// carriageway traffic and the player actually drive (and where roadProfile.js moved a road, the only one). A lamp
+// post, tree, bin, bench, wall, fence, hedge or parked car is kept out of both, at the road's level (what stands on
+// the ground under a flyover is not in its way).
+// The carriageway a circle of radius r at (x, z) (world, height y or null for any level) reaches into by more than
+// `margin` past its kerb line: { px, pz, d, hw, vx, vz } (nearest centreline point, distance, half width,
+// direction), or null.
+function carriagewayHit(x, z, y, r = 0, margin = 0.15) {
+  const R = NET && NET.supportRoads; if (!R) return null;
+  const k = Math.floor(x / 32) * 65536 + Math.floor(z / 32), C = R.seg;
+  let best = null;
+  for (const id of R.grid.get(k) || []) {
+    const o = id * 7, ax = C[o], az = C[o + 2], vx = C[o + 3] - ax, vz = C[o + 5] - az, L2 = vx * vx + vz * vz || 1e-6;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
+    const px = ax + vx * t, pz = az + vz * t, d = Math.hypot(px - x, pz - z), hw = C[o + 6];
+    if (d - r >= hw - margin) continue;
+    if (y != null && Math.abs(C[o + 1] + (C[o + 4] - C[o + 1]) * t - y) > 2.5) continue;
+    if (!best || d - hw < best.d - best.hw) best = { px, pz, d, hw, vx, vz };
+  }
+  return best;
+}
+const inCarriageway = (x, z, y, r = 0, margin = 0.15) => !!carriagewayHit(x, z, y, r, margin);
+// the nearest spot just behind the kerb of every carriageway a circle at (x, z) reaches into (world), or null when
+// pushing it out of one road pushes it into another
+function outOfCarriageway(x, z, y, r = 0, margin = 0.15, gap = 0.3) {
+  for (let it = 0; it < 4; it++) {
+    const q = carriagewayHit(x, z, y, r, margin); if (!q) return [x, z];
+    let ux = x - q.px, uz = z - q.pz, l = Math.hypot(ux, uz);
+    if (l < 1e-3) { const L = Math.hypot(q.vx, q.vz) || 1; ux = q.vz / L; uz = -q.vx / L; l = 1; }
+    const D = q.hw - margin + r + gap;
+    x = q.px + ux / l * D; z = q.pz + uz / l * D;
+  }
+  return carriagewayHit(x, z, y, r, margin) ? null : [x, z];
 }
 
 // ------------------------------------------------------------------ barriers (roadDetail.js)
@@ -319,7 +443,25 @@ function initCuttings(m) {
     }
   }
   if (seg.length) NET.cut = { seg: new Float32Array(seg), grid };
+  // road decks: the ground under one never rises through it (an abutment's fill running on under the first
+  // span, a LiDAR hump left under a low bridge)
+  NET.deckCut = null;
+  const dseg = [], dgrid = new Map();
+  for (let e = 0; e < m.flags.length; e++) {
+    if ((m.flags[e] & 12) !== 4 || !NET.driveCls.has(m.cls[e])) continue;
+    const s = m.pstart[e], c = m.pcount[e], hw = m.width[e] / 2;
+    for (let k = 0; k + 1 < c; k++) {
+      const a = (s + k) * 3, b = a + 3, id = dseg.length / 8, R = hw + 2;
+      dseg.push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], hw, (k === 0 ? 1 : 0) | (k + 2 === c ? 2 : 0));
+      for (let cx = Math.floor((Math.min(P[a], P[b]) - R) / CUT_CELL); cx <= Math.floor((Math.max(P[a], P[b]) + R) / CUT_CELL); cx++)
+        for (let cz = Math.floor((Math.min(P[a + 2], P[b + 2]) - R) / CUT_CELL); cz <= Math.floor((Math.max(P[a + 2], P[b + 2]) + R) / CUT_CELL); cz++) {
+          const key = cx * 65536 + cz; let l = dgrid.get(key); if (!l) dgrid.set(key, l = []); l.push(id);
+        }
+    }
+  }
+  if (dseg.length) NET.deckCut = { seg: new Float32Array(dseg), grid: dgrid };
 }
+const DECK_CLEAR = 0.35;
 // Every driveable centreline, bridges included, so the drawn carriageway can follow the road profile
 // instead of the 4 m terrain grid (that grid is what put a diagonal crease across the lanes).
 function initProfile(m) {
@@ -372,6 +514,7 @@ function cut(H, ox, oz, lcAt, A) {
   // carriageway at all (on)
   const low = new Float32Array(NT * NT).fill(Infinity), floor = new Float32Array(NT * NT).fill(-Infinity), on = new Uint8Array(NT * NT);
   const near = new Float32Array(NT * NT).fill(Infinity);   // the lowest road within a grid step of its carriageway
+  const onY = new Float32Array(NT * NT).fill(Infinity);    // the lowest road whose carriageway it lies on
   const S = C.seg;
   for (const id of ids) {
     const o = id * CUT_REC, ax = S[o] - ox, ay = S[o + 1], az = S[o + 2] - oz, bx = S[o + 3] - ox, by = S[o + 4], bz = S[o + 5] - oz, hw = S[o + 6];
@@ -386,17 +529,44 @@ function cut(H, ox, oz, lcAt, A) {
       if (want < low[k]) low[k] = want;
       if (d <= hw + STEP && y > floor[k]) floor[k] = y;
       if (d <= hw + STEP && y < near[k]) near[k] = y;
-      if (d <= hw) on[k] = 1;
+      if (d <= hw) { on[k] = 1; if (y < onY[k]) onY[k] = y; }
     }
   }
   for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
-    const k = j * NT + i, want = Math.max(low[k], floor[k]);
+    // a point on a carriageway is held no higher than that road, though a higher one passes within a step of it
+    const k = j * NT + i, want = on[k] ? Math.min(Math.max(low[k], floor[k]), onY[k]) : Math.max(low[k], floor[k]);
     if (!(want < H[k])) continue;
     // off the carriageway the cut stops at buildings, water and the railway (land cover is left out on the
     // tile edge, which the neighbour shares but can't see)
     const edge = i === 0 || j === 0 || i === NT - 1 || j === NT - 1;
-    if (!on[k]) { const c = edge ? 0 : lcAt(i * STEP, j * STEP); if (c === 3 || c === 4 || c === 9) continue; }
+    // (a building's edge within a grid step of the kerb gives way: the road's own ground is drawn from it)
+    if (!on[k]) { const c = edge ? 0 : lcAt(i * STEP, j * STEP); if ((c === 3 && floor[k] === -Infinity) || c === 4 || c === 9) continue; }
     H[k] = want;
+  }
+  // under a road deck the ground stays a little below it (DECK_CLEAR), within its width and a metre either side
+  const D = NET.deckCut;
+  if (D) {
+    const dids = new Set();
+    for (let cx = Math.floor(ox / CUT_CELL); cx <= Math.floor((ox + TILE) / CUT_CELL); cx++)
+      for (let cz = Math.floor(oz / CUT_CELL); cz <= Math.floor((oz + TILE) / CUT_CELL); cz++)
+        for (const id of D.grid.get(cx * 65536 + cz) || []) dids.add(id);
+    const Q = D.seg;
+    for (const id of dids) {
+      const o = id * 8, ax = Q[o] - ox, ay = Q[o + 1], az = Q[o + 2] - oz, bx = Q[o + 3] - ox, by = Q[o + 4], bz = Q[o + 5] - oz, hw = Q[o + 6], ends = Q[o + 7];
+      const R = hw + 1, vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-6;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R) / STEP)), i1 = Math.min(NT - 1, Math.ceil((Math.max(ax, bx) + R) / STEP));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - R) / STEP)), j1 = Math.min(NT - 1, Math.ceil((Math.max(az, bz) + R) / STEP));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = i * STEP, z = j * STEP, tu = ((x - ax) * vx + (z - az) * vz) / L2;
+        // past the deck's own ends by at most a grid step (the one the ground between them is drawn from), and
+        // there only just under the road coming off it
+        const L = Math.sqrt(L2), past = tu < 0 && (ends & 1) ? -tu * L : tu > 1 && (ends & 2) ? (tu - 1) * L : 0;
+        if (past > STEP) continue;
+        const t = Math.max(0, Math.min(1, tu)), d = Math.hypot(x - ax - vx * t, z - az - vz * t); if (d > R) continue;
+        const y = ay + (by - ay) * t - (past > 0 ? 0.08 : DECK_CLEAR), k = j * NT + i;
+        if (H[k] > y) H[k] = y;
+      }
+    }
   }
   // the tile's railway lines lie on the ground: every terrain cell a line runs through keeps its ground
   const RC = A.railC; let ci = 0;
@@ -599,7 +769,30 @@ function build(header, A, lod) {
   // exact carriageway test (the tile's road polygons): no lamp post, tree or street furniture stands in a road
   const inRoad = roadIndex(A);
   // ...nor on a railway or in water (2 m landcover)
-  const blocked = (x, z, r = 0.5) => inRoad(x, z, r) || [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const c = lcAt(x + a, z + b); return c === 9 || c === 4; });
+  // (and nothing in a carriageway as the network has it: inCarriageway)
+  const blocked = (x, z, r = 0.5) => inRoad(x, z, r) || inCarriageway(x + ox, z + oz, hAt(x, z), r) || [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const c = lcAt(x + a, z + b); return c === 9 || c === 4; });
+  // a wall, fence or hedge line (tile coordinates) as the runs of it that keep out of the carriageways: an OSM
+  // barrier drawn across a road (a gate line, a field fence the road was later built through, a garden edge a
+  // little off) is not built where traffic drives
+  const clearRuns = (pts, half) => {
+    const ok = (x, z) => !inRoad(x, z, half - 0.15) && !inCarriageway(x + ox, z + oz, hAt(x, z), half);
+    const runs = []; let cur = null;
+    const push = p => { if (!cur) cur = []; const l = cur[cur.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.01) cur.push(p); };
+    const close = () => { if (cur && cur.length > 1) runs.push(cur); cur = null; };
+    for (let q = 0; q + 1 < pts.length; q++) {
+      const [ax, az] = pts[q], [bx, bz] = pts[q + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.8));
+      const at = i => [ax + (bx - ax) * i / m, az + (bz - az) * i / m];
+      let okHere = ok(...at(0));
+      for (let i = 0; i <= m; i++) {
+        const p = at(i), okNext = i < m ? ok(...at(i + 1)) : true;
+        // a run keeps the line's own corners and the last point clear on either side of a carriageway
+        if (okHere) { if (!cur || i === 0 || i === m || !okNext) push(p); } else close();
+        okHere = okNext;
+      }
+    }
+    close();
+    return runs;
+  };
 
   function onTransportDeck(x, z, radius) {
     const bridge = profileAt(x + ox, z + oz)?.bridge;
@@ -643,6 +836,12 @@ function build(header, A, lod) {
       if (!q || inRoad(q[0], q[1], 0.35) || lcAt(q[0], q[1]) === 3 || lcAt(q[0], q[1]) === 9) continue;
       a = Math.atan2(z - q[1], x - q[0]);          // the arm still reaches out over the road
       x = q[0]; z = q[1];
+    }
+    // ...and likewise out of a carriageway the network has where the tile's polygons don't (a moved or merged road)
+    if (inCarriageway(x + ox, z + oz, hAt(x, z), 0.35)) {
+      const q = outOfCarriageway(x + ox, z + oz, hAt(x, z), 0.35); if (!q) continue;
+      const nx = q[0] - ox, nz = q[1] - oz; if (nx < 0 || nz < 0 || nx >= 256 || nz >= 256) continue;
+      a = Math.atan2(z - nz, x - nx); x = nx; z = nz;
     }
     if (blocked(x, z, 0.35) || onTransportDeck(x, z, 0.35)) continue;
     lampL.push(x, hAt(x, z) + 0.17, z, a);
@@ -741,15 +940,29 @@ function build(header, A, lod) {
       const t = earcut(flat, holes.length ? holes : null);
       const slot = id0 === 4 ? pkC.find(([x, z]) => inPoly(rings, x, z)) : null;
       if (slot) { id = 5; carParks.push({ rings, lattice: slot }); }
+      // the triangles as points; where a split deck was merged (initMerged) the old carriageways are cut out of
+      // the road surface and the moved roads out of the pavements
+      let T3 = [];
+      for (let q = 0; q < t.length; q += 3) T3.push([t[q], t[q + 1], t[q + 2]].map(i => [flat[i * 2], flat[i * 2 + 1]]));
+      const cutQ = id0 === 0 ? NET?.eraseQ : id0 === 1 || id0 === 3 || id0 === 4 ? NET?.layQ : null;
+      if (cutQ && cutQ.length) {
+        const kept = [];
+        for (const tr of T3) { const pc = cutOut(tr, cutQ, ox, oz, id0 === 0 ? keepRoad : null); if (!pc) { kept.push(tr); continue; } for (const pg of pc) for (let k = 1; k + 1 < pg.length; k++) kept.push([pg[0], pg[k], pg[k + 1]]); }
+        T3 = kept;
+      }
+      // the footways of the old carriageways go with them, unless a road still there keeps them
+      if (id0 === 1 && NET?.erasePQ?.length) {
+        const kept = [];
+        for (const tr of T3) { const pc = cutOut(tr, NET.erasePQ, ox, oz, keepPave); if (!pc) { kept.push(tr); continue; } for (const pg of pc) for (let k = 1; k + 1 < pg.length; k++) kept.push([pg[0], pg[k], pg[k + 1]]); }
+        T3 = kept;
+      }
       // off-road surfaces the ground would poke through are cut to the terrain grid (with their kerb faces); a car
       // park always is, so its painted bays can lie on it
       let draped = !!slot;
-      if (id0 !== 0) for (let q = 0; q < t.length && !draped; q += 3)
-        draped = pokes([t[q], t[q + 1], t[q + 2]].map(i => [flat[i * 2], flat[i * 2 + 1]]), lift);
-      if (draped) for (let q = 0; q < t.length; q += 3) drape([t[q], t[q + 1], t[q + 2]].map(i => [flat[i * 2], flat[i * 2 + 1]]), lift, id);
-      else for (let q = 0; q < t.length; q += 3) {
-        const P3 = [t[q], t[q + 1], t[q + 2]].map(i => {
-          const x = flat[i * 2], z = flat[i * 2 + 1];
+      if (id0 !== 0) for (let q = 0; q < T3.length && !draped; q++) draped = pokes(T3[q], lift);
+      if (draped) for (const tr of T3) drape(tr, lift, id);
+      else for (const tr of T3) {
+        const P3 = tr.map(([x, z]) => {
           const pr = id === 0 ? profileAt(x + ox, z + oz) : null;
           const g = pr && pr.ground && pr.ground.d <= pr.ground.hw + 0.8 ? pr.ground : null;
           const br = pr && pr.bridge && pr.bridge.d <= pr.bridge.hw + 0.4 ? pr.bridge : null;
@@ -765,6 +978,8 @@ function build(header, A, lod) {
       if (kerb) for (const ring of rings) for (let q = 0; q < ring.length; q++) {
         const [x0, z0] = ring[q], [x1, z1] = ring[(q + 1) % ring.length];
         if ((Math.abs(x0 - x1) < 1e-3 && Math.abs(x0 / 32 - Math.round(x0 / 32)) < 1e-4) || (Math.abs(z0 - z1) < 1e-3 && Math.abs(z0 / 32 - Math.round(z0 / 32)) < 1e-4)) continue;
+        if (cutQ && cutQ.length && inQuads(cutQ, (x0 + x1) / 2 + ox, (z0 + z1) / 2 + oz)) continue;   // (the pavement gave way to a moved road)
+        if (id0 === 1 && NET?.erasePQ?.length) { const mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz; if (inQuads(NET.erasePQ, mx, mz) && !keepPave(mx, mz)) continue; }
         const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nrm = [-dz / l, 0, dx / l];
         // the face reaches down past the sunk ground beside it (no slot of sky under a kerb), and on a draped
         // polygon breaks where the surface does, so its top edge stays on the flags
@@ -782,6 +997,21 @@ function build(header, A, lod) {
   surf('plaza', 4, 0.09, false);
   surf('path', 3, 0.07, false);
   surf('pave', 1, 0.17, true);
+  // the roads a merged split deck moved (initMerged), laid along their new line just above the old surfaces
+  if (NET && NET.moved) for (const e of NET.moved) {
+    if (!(NET.flags[e] & 16) || (NET.flags[e] & 12) || !NET.driveCls.has(NET.cls[e])) continue;   // (decks are drawn as decks)
+    const s0 = NET.pstart[e], c0 = NET.pcount[e], Pn = NET.pts, hw = NET.width[e] / 2;
+    const nrm = q => { const a = s0 + Math.max(0, q - 1), b = s0 + Math.min(c0 - 1, q + 1), dx = Pn[b * 3] - Pn[a * 3], dz = Pn[b * 3 + 2] - Pn[a * 3 + 2], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+    for (let q = 0; q + 1 < c0; q++) {
+      const a = (s0 + q) * 3, b = a + 3, mx = (Pn[a] + Pn[b]) / 2 - ox, mz = (Pn[a + 2] + Pn[b + 2]) / 2 - oz;
+      if (mx < 0 || mz < 0 || mx >= TILE || mz >= TILE) continue;
+      const na = nrm(q), nb = nrm(q + 1), L = Math.hypot(Pn[b] - Pn[a], Pn[b + 2] - Pn[a + 2]), m = Math.max(1, Math.ceil(L / 3));
+      const at = t => { const x = Pn[a] + (Pn[b] - Pn[a]) * t - ox, z = Pn[a + 2] + (Pn[b + 2] - Pn[a + 2]) * t - oz, y = Pn[a + 1] + (Pn[b + 1] - Pn[a + 1]) * t + 0.055;
+        let nx = na[0] + (nb[0] - na[0]) * t, nz = na[1] + (nb[1] - na[1]) * t; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+        return [[x + nx * hw, y, z + nz * hw], [x - nx * hw, y, z - nz * hw]]; };
+      for (let i = 0; i < m; i++) { const [l0, r0] = at(i / m), [l1, r1] = at((i + 1) / m); quad(G, l0, l1, r1, r0, [0, 1, 0], null, [0]); }
+    }
+  }
   }
 
   // ---------------- bridges (decks in ground mesh, structure in struct mesh)
@@ -885,11 +1115,26 @@ function build(header, A, lod) {
   const bm = A.brM, bp = A.brP, deckLines = [];   // every bridge deck as drawn: n, kind, width, then its points (out.deckLines)
   let off = 0;
   for (let k = 0; k < bm.length; k += 4) {
-    const n = bm[k], w = bm[k + 1], kind = bm[k + 2], e = bm[k + 3];
+    let n = bm[k], w = bm[k + 1];
+    const kind = bm[k + 2], e = bm[k + 3];
     // deck heights come from the network (roadProfile.js aligns decks with their approaches)
     const live = NET && e >= 0 && NET.pcount[e] === n ? NET.pstart[e] : -1;
-    const pts = []; for (let q = 0; q < n; q++) pts.push([bp[(off + q) * 3], live >= 0 ? NET.pts[(live + q) * 3 + 1] : bp[(off + q) * 3 + 1], bp[(off + q) * 3 + 2]]);
+    let pts = []; for (let q = 0; q < n; q++) pts.push([bp[(off + q) * 3], live >= 0 ? NET.pts[(live + q) * 3 + 1] : bp[(off + q) * 3 + 1], bp[(off + q) * 3 + 2]]);
     off += n;
+    // a two-lane road the map split onto two one-lane decks (roadProfile.mergeSplitBridges): one deck, both
+    // lanes, on their shared centre line (a's lane is left of it going a's way); the other half draws nothing
+    if (NET && NET.mergedB && NET.mergedB.has(e)) continue;
+    if (NET && NET.mergedA && NET.mergedA.has(e)) {
+      const M = NET.mergedA.get(e), s0 = NET.pstart[e], c0 = NET.pcount[e], Pn = NET.pts, hwA = NET.width[e] / 2;
+      pts = [];
+      for (let q = 0; q < c0; q++) {
+        const a = s0 + Math.max(0, q - 1), b = s0 + Math.min(c0 - 1, q + 1);
+        const dx = Pn[b * 3] - Pn[a * 3], dz = Pn[b * 3 + 2] - Pn[a * 3 + 2], l = Math.hypot(dx, dz) || 1;
+        // (right of a's travel: -left)
+        pts.push([Pn[(s0 + q) * 3] - dz / l * hwA - ox, Pn[(s0 + q) * 3 + 1], Pn[(s0 + q) * 3 + 2] + dx / l * hwA - oz]);
+      }
+      n = pts.length; w = M.width;
+    }
     if (kind === 2 && live < 0) {
       // a railway bridge carries its line at the trains' height (rail.json, 0.2 m below their rails): where the
       // tile's deck sits lower or higher than the line, the deck follows the line. The bridges of the tracks
@@ -1060,13 +1305,15 @@ function build(header, A, lod) {
       if (kind === 6) continue; // tree rows handled as trees by the pipeline
       const th = kind === 2 ? 0.8 : kind === 1 ? 0.06 : kind === 5 ? 0.1 : 0.25;
       const id = kind === 2 ? 3 : kind === 1 ? 2 : kind === 5 ? 4 : 1;
-      if (id === 3) for (let q = 0; q < pts.length - 1; q++) hedgeSegs.push(pts[q][0], pts[q][1], pts[q + 1][0], pts[q + 1][1], h, th);
-      // hedges, fences and low walls give way to a car; walls, retaining walls and guard rails don't
-      const bk = lod ? 0 : kind === 2 ? 7 : kind === 1 && h <= 2.2 ? 8 : kind === 0 && h <= 1.1 ? 9 : 0;
-      if (bk) { breakWall(pts, th, h, id, bk, bk === 7 ? 1.6 : bk === 8 ? 1.9 : 1.2); continue; }
-      wall(S, pts, th, h, hAt, id);
-      if (id === 3) wall(S, pts, th * 0.62, h * 0.36, (x, z) => hAt(x, z) + h * 0.72, id);
-      for (let q = 0; q < pts.length - 1; q++) wallCol.push(pts[q][0], pts[q][1], pts[q + 1][0], pts[q + 1][1], h);
+      for (const run of clearRuns(pts, th / 2)) {
+        if (id === 3) for (let q = 0; q < run.length - 1; q++) hedgeSegs.push(run[q][0], run[q][1], run[q + 1][0], run[q + 1][1], h, th);
+        // hedges, fences and low walls give way to a car; walls, retaining walls and guard rails don't
+        const bk = lod ? 0 : kind === 2 ? 7 : kind === 1 && h <= 2.2 ? 8 : kind === 0 && h <= 1.1 ? 9 : 0;
+        if (bk) { breakWall(run, th, h, id, bk, bk === 7 ? 1.6 : bk === 8 ? 1.9 : 1.2); continue; }
+        wall(S, run, th, h, hAt, id);
+        if (id === 3) wall(S, run, th * 0.62, h * 0.36, (x, z) => hAt(x, z) + h * 0.72, id);
+        for (let q = 0; q < run.length - 1; q++) wallCol.push(run[q][0], run[q][1], run[q + 1][0], run[q + 1][1], h);
+      }
     }
   }
   // ---------------- front gardens: boundary hedge / low wall with a driveway or path gap (inferred)
@@ -1079,8 +1326,7 @@ function build(header, A, lod) {
     const P = (s_, o) => [x0 + ux * s_ + nx * o, z0 + uz * s_ + nz * o];
     if (style !== 'open') {
       const h = style === 'hedge' ? 0.95 + r * 0.5 : 0.62, th = style === 'hedge' ? 0.6 : 0.24, id = style === 'hedge' ? 3 : 1;
-      for (const [a, b] of [[-0.2, gs], [gs + gw, l + 0.2]]) if (b - a > 0.4) {
-        const A0 = P(a, t), B0 = P(b, t);
+      for (const [a, b] of [[-0.2, gs], [gs + gw, l + 0.2]]) if (b - a > 0.4) for (const [A0, B0] of clearRuns([P(a, t), P(b, t)], th / 2).map(r => [r[0], r[r.length - 1]])) {
         if (id === 3) hedgeSegs.push(A0[0], A0[1], B0[0], B0[1], h, th);
         if (!lod) { breakWall([A0, B0], th, h, id, id === 3 ? 7 : 9, id === 3 ? 1.6 : 1.2); continue; }
         wall(S, [A0, B0], th, h, hAt, id); if (id === 3) wall(S, [A0, B0], th * 0.62, h * 0.36, (x, z) => hAt(x, z) + h * 0.72, id);
@@ -1109,6 +1355,7 @@ function build(header, A, lod) {
       if (l - (gs + gw) > 1.3) spots.push(Math.min(l - 0.4, gs + gw + (l - gs - gw) * 0.55));
       spots.forEach((sv, i) => {
         const [sx, sz] = P(sv, Math.min(Math.max(t * 0.42, 0.8), 2.2)), sv0 = vtx(), ss = 0.46 + ((seed + i) % 4) * 0.07;
+        if (blocked(sx, sz, ss * 0.45)) return;   // (a garden drawn over a carriageway)
         shrub(S, sx, hAt(sx, sz), sz, ss);
         if (!lod) brkRec(10, sv0, sx, sz, 0, 0, ss * 0.45, ss);
       });
@@ -1226,9 +1473,16 @@ function build(header, A, lod) {
     out.bushes = P.bushes;
     if (P.trees.length) { const t2 = new Float32Array(trees.length + P.trees.length); t2.set(trees); t2.set(P.trees, trees.length); out.trees = t2; }
   }
-  const pk = A.pk, slots = new Float32Array(pk.length);
-  for (let k = 0; k < pk.length; k += 4) { slots[k] = pk[k]; slots[k + 1] = hAt(pk[k], pk[k + 1]) + 0.05; slots[k + 2] = pk[k + 1]; slots[k + 3] = pk[k + 2]; }
-  out.slots = slots; out.slotKind = new Float32Array(Array.from({ length: pk.length / 4 }, (_, i) => pk[i * 4 + 3]));
+  // parked-car places: none in a carriageway (a bay lattice laid over a car park's aisle, a kerbside place on a
+  // road narrower than the map's polygon), a car's half width allowed to reach a little over the kerb line
+  const pkL = [], kindL = [];
+  for (let k = 0; k < A.pk.length; k += 4) {
+    const x = A.pk[k], z = A.pk[k + 1], y = hAt(x, z);
+    if (inCarriageway(x + ox, z + oz, y, 0.9, 0.5)) continue;
+    pkL.push(x, y + 0.05, z, A.pk[k + 2]); kindL.push(A.pk[k + 3]);
+  }
+  const slots = new Float32Array(pkL);
+  out.slots = slots; out.slotKind = new Float32Array(kindL);
   out.signs = mergeSigns(header, A, out.buildings.fascias || []);
   delete out.buildings.fascias;
   return out;
@@ -1312,6 +1566,7 @@ function plantings(header, lcAt, hAt, trees, hedgeSegs, plantBlocked) {
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
       if (x < 0 || x >= 256 || z < 0 || z >= 256) continue;
+      if (plantBlocked(x, z, th * 0.65 + 0.15)) continue;   // never a hedge bush across a carriageway
       const hh = h * (1.02 + rnd() * 0.12);
       bushes.push(x, hAt(x, z) + hh * 0.5, z, L / n * 0.95 + 0.35, hh * 0.6, th * 1.3 + 0.3, yaw, 2);
     }
@@ -1341,6 +1596,8 @@ function plantings(header, lcAt, hAt, trees, hedgeSegs, plantBlocked) {
         const bx = x + (rnd() - 0.5) * 2.6 * (n > 1), bz = z + (rnd() - 0.5) * 2.6 * (n > 1);
         if (n > 1 && !clear(bx, bz, 2)) continue;
         const w = big * (1.3 + rnd() * 1.5), hy = w * (0.3 + rnd() * 0.16);
+        if (plantBlocked(bx, bz, w * 0.5)) continue;   // land cover can miss a road the network has
+
         bushes.push(bx, hAt(bx, bz) + hy * 0.72, bz, w * (0.85 + rnd() * 0.3), hy, w * (0.85 + rnd() * 0.3), rnd() * 6.28, tint);
       }
     } else if (r < d[0] * 9 + d[1] * 9) {
