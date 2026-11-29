@@ -622,6 +622,8 @@ class RaceHud {
     const R = this.R.race, el = this.el, label = this.R.button();
     if (this.btn.hidden !== !label) this.btn.hidden = !label; if (label && this.btn.textContent !== label) this.btn.textContent = label;
     if (this.btn.classList.contains('reset') !== !!R) this.btn.classList.toggle('reset', !!R);
+    // (body.racing: the rest of the HUD makes room for the road while a race is on, hud.css)
+    if (document.body.classList.contains('racing') !== !!R) document.body.classList.toggle('racing', !!R);
     if (!R) { if (!el.hidden) el.hidden = true; this.count = null; this.lastCp = null; return; }
     const away = !this.R.G.hud.el('map').hidden; if (el.hidden !== away) el.hidden = away;   // (out of the way while the Road Atlas is open)
     const V = R.V, me = R.me, q = this.q;

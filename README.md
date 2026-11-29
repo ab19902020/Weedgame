@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.61.2)
+# Green County · Berkshire sandbox (v0.61.3)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,15 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.61.3
+
+* **Races keep the road in view.** The race bar (position, lap, time, checkpoint) is one slim strip beside the minimap
+  instead of a big banner across the top middle; the split times and the slipstream meter sit just under it; the
+  countdown, start lights, nitro button and wrong-way sign are smaller; the clock, road name, radio button and feed are
+  put away during a race, and the sat nav shrinks to one short line.
+* **A higher chase camera in races**: the Chase and Far chase views rise behind the car and look down the road over its
+  roof (not the High view's look down from above), easing in as the race starts and back out when it ends.
 
 ## New in v0.61.2
 

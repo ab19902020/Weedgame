@@ -221,7 +221,12 @@ export class Brothers {
       const la = Math.min(3.2, Math.max(0, vel - 6) * 0.07), c = this.cam;
       c.lax = (c.lax || 0) + ((mh != null ? Math.cos(mhv ?? mh) * la : 0) - (c.lax || 0)) * Math.min(1, dt * 3);
       c.laz = (c.laz || 0) + ((mh != null ? Math.sin(mhv ?? mh) * la : 0) - (c.laz || 0)) * Math.min(1, dt * 3);
-      this.followCam(dt, v.x + c.lax, camY + (mode === 1 ? 0.4 : mode === 2 ? 1 : 0), v.z + c.laz, big * [1, 1.65, 2.7][mode] * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), [0.22, 0.3, 0.78][mode]);
+      // in a race the chase views sit higher behind the car, looking down the road over its roof (not the High view's
+      // look down from above), eased in and out as the race starts and ends so the camera never jumps
+      const rk = c.raceK = (c.raceK || 0) + ((G.racing?.race && mode < 2 ? 1 : 0) - (c.raceK || 0)) * Math.min(1, dt * 1.5);
+      const lift = (mode === 1 ? 0.4 : mode === 2 ? 1 : 0) + rk * (mode === 1 ? 1.1 : 1.0), far = [1, 1.65, 2.7][mode] * (1 + rk * (mode === 1 ? 0.05 : 0.2));
+      const pitch = [0.22, 0.3, 0.78][mode] + rk * (mode === 1 ? 0.05 : 0.1);
+      this.followCam(dt, v.x + c.lax, camY + lift, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
     }
     this.cameraFx(dt, vel, mode);
   }
