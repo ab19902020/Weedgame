@@ -174,7 +174,7 @@ function cabinMaterial(glowP) {
   // (the street lamps' light through the glass, less of it the deeper in; at night the dials' glow on the wheel and the hands)
   const lamps = lightPool(positionWorld).mul(ao.mul(0.3).add(0.05));
   const gd = positionWorld.sub(glowP).length(), dials = vec3(0.32, 0.5, 0.78).mul(float(0.05).div(gd.mul(gd).mul(6).add(0.15))).mul(U.night);
-  const dark = vec3(0.012, 0.014, 0.02).mul(U.night).mul(ao.add(0.3));
+  const dark = vec3(0.02, 0.022, 0.03).mul(U.night).mul(ao.add(0.3));
   // reflections: the view bounced off the surface sees the sky through the glass above the dash, the dark cabin below
   const Vd = normalize(positionWorld.sub(cameraPosition)), R = reflect(Vd, n);
   const env = mix(vec3(0.012, 0.012, 0.014), mix(vec3(U.horizon), vec3(U.zenith), R.y.max(0)), smoothstep(-0.1, 0.35, R.y)).mul(ao.mul(0.75).add(0.25));
@@ -325,11 +325,11 @@ function bakeAO(geos, Lc, eyeP, occluders) {
 // colour themes: the dash top, trim, lower plastics, seat leather and its insert, the accent (metal, or the
 // sports cars' red), piano black, the headlining, the carpet, the wheel
 const THEMES = [
-  { top: 0x1a1b1d, trim: 0x2d2f33, lower: 0x222326, seat: 0x26272a, insert: 0x1c1d1f, accent: 0xaab0b8, gloss: 0x07080a, roof: 0x9b978f, carpet: 0x19191b, wheel: 0x161618 },
-  { top: 0x1b1a1a, trim: 0x2d2b29, lower: 0x211f1e, seat: 0x7a4628, insert: 0x653a21, accent: 0xb6ad9e, gloss: 0x090808, roof: 0xa59e92, carpet: 0x1d1b19, wheel: 0x1a1817 },
-  { top: 0x232427, trim: 0x494b50, lower: 0x2d2e31, seat: 0x3e4045, insert: 0x303236, accent: 0xa0a5ac, gloss: 0x090a0b, roof: 0xb7b4ad, carpet: 0x232426, wheel: 0x1b1c1e },
+  { top: 0x1a1b1d, trim: 0x2d2f33, lower: 0x222326, seat: 0x26272a, insert: 0x1c1d1f, accent: 0x80868e, gloss: 0x07080a, roof: 0x9b978f, carpet: 0x19191b, wheel: 0x161618 },
+  { top: 0x1b1a1a, trim: 0x2d2b29, lower: 0x211f1e, seat: 0x7a4628, insert: 0x653a21, accent: 0x8f877a, gloss: 0x090808, roof: 0xa59e92, carpet: 0x1d1b19, wheel: 0x1a1817 },
+  { top: 0x232427, trim: 0x494b50, lower: 0x2d2e31, seat: 0x3e4045, insert: 0x303236, accent: 0x7b8087, gloss: 0x090a0b, roof: 0xb7b4ad, carpet: 0x232426, wheel: 0x1b1c1e },
   { top: 0x141415, trim: 0x232325, lower: 0x1a1a1b, seat: 0x1e1e20, insert: 0x9e1c22, accent: 0xc42a2a, gloss: 0x060607, roof: 0x3a3a3d, carpet: 0x141415, wheel: 0x121213 },
-  { top: 0x29251f, trim: 0x8c8172, lower: 0x3b352f, seat: 0xcdbc9f, insert: 0xbca98a, accent: 0xbdb6aa, gloss: 0x0a0908, roof: 0xc6c0b4, carpet: 0x2f2a25, wheel: 0x231f1b },
+  { top: 0x29251f, trim: 0x8c8172, lower: 0x3b352f, seat: 0xcdbc9f, insert: 0xbca98a, accent: 0x938c80, gloss: 0x0a0908, roof: 0xc6c0b4, carpet: 0x2f2a25, wheel: 0x231f1b },
 ];
 function themeFor(model, def, Lc) {
   if (Lc.kind === 'sport') return THEMES[model.length % 2 ? 3 : 0];
@@ -359,15 +359,17 @@ export function wingMirrors(model, def, geo, Lc) {
       n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
     }
     if (n < 4 || z1 - z0 < 0.05 || y1 - y0 < 0.04) continue;
-    // the glass on the housing's back face: the extent of its rearmost few centimetres, past the arm
+    // the glass on the housing's back face (the outer part, past the arm): the extent of its rearmost few centimetres
+    const zo = Math.max(edge, z0 + (z1 - z0) * 0.35), win = (x, y, z) => z >= zo && x >= Lc.ws0 - 0.75 && x <= Lc.ws0 + 0.35 && y >= Lc.belt - 0.08 && y <= Lc.belt + 0.4;
+    let xb = 9; for (let i = 0; i < p.length; i += 3) if (win(p[i], p[i + 1], p[i + 2] * s)) xb = Math.min(xb, p[i]);
     let by0 = 9, by1 = -9, bz0 = 9, bz1 = -9;
     for (let i = 0; i < p.length; i += 3) {
       const x = p[i], y = p[i + 1], z = p[i + 2] * s;
-      if (z < Math.max(edge, z0 + (z1 - z0) * 0.3) || x > x0 + 0.045 || y < y0 || y > y1) continue;
+      if (!win(x, y, z) || x > xb + 0.05) continue;
       by0 = Math.min(by0, y); by1 = Math.max(by1, y); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z);
     }
-    if (by1 - by0 < 0.03 || bz1 - bz0 < 0.04) { by0 = y0; by1 = y1; bz0 = z0 + (z1 - z0) * 0.3; bz1 = z1; }
-    out.push({ x: x0 - 0.006, y: (by0 + by1) / 2, z: s * (bz0 + bz1) / 2, hy: Math.min(0.055, (by1 - by0) * 0.42), hz: Math.min(0.095, (bz1 - bz0) * 0.42) });
+    if (xb > 8 || by1 - by0 < 0.03 || bz1 - bz0 < 0.04) { xb = x0; by0 = y0; by1 = y1; bz0 = zo; bz1 = z1; }
+    out.push({ x: xb - 0.006, y: (by0 + by1) / 2, z: s * (bz0 + bz1) / 2, hy: Math.min(0.055, (by1 - by0) * 0.42), hz: Math.min(0.095, (bz1 - bz0) * 0.42) });
   }
   if (out.length === 1) out.push({ ...out[0], z: -out[0].z });   // (one found: the car's the same on the other side)
   return out;
@@ -528,7 +530,7 @@ function buildCabin(Lc, T, mirrors) {
     for (const z of [-0.06, 0.06]) P.add(place(rbox(0.05, 0.006, 0.07, 0.003), ws1 - 0.085, roofY - 0.047, z), K.gloss, 0x2a2926);
     P.add(place(rbox(0.016, 0.006, 0.03, 0.003), ws1 - 0.05, roofY - 0.047, 0), K.glow, 0x3a0c08);
     for (const s of [1, -1]) {
-      P.add(place(rbox(0.16, 0.022, 0.34, 0.01), ws1 - 0.095, roofY - 0.03, s * 0.385, 0, 0, -0.05), K.fabric, shade(T.roof, 0.93));
+      P.add(place(rbox(0.16, 0.016, 0.33, 0.008), ws1 - 0.095, roofY - 0.022, s * 0.385, 0, 0, -0.04), K.fabric, shade(T.roof, 0.93));
       P.add(place(new THREE.CylinderGeometry(0.004, 0.004, 0.05, 8), ws1 - 0.04, roofY - 0.03, s * 0.2, Math.PI / 2, 0, 0), K.plastic, shade(T.roof, 0.6));
     }
     const tanA = (roofY - scut) / Math.max(0.05, ws0 - ws1), mx = ws1 + 0.06, my = roofY - 0.06 * tanA - 0.075;
@@ -538,7 +540,11 @@ function buildCabin(Lc, T, mirrors) {
     const nrm = V(-1, 0, 0).applyQuaternion(q), cen = V(mx, my, 0.02).addScaledVector(nrm, 0.0185);
     out.anchors.mirrors = [{ c: cen, n: nrm, w: 0.112, h: 0.028, r: 0.024, u: [0.64, 0.36], v: [0.3, 0.74] }];
   }
-  for (const m of mirrors) out.anchors.mirrors.push({ c: V(m.x, m.y, m.z), n: V(-1, 0, 0), w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, u: m.z > 0 ? [0.34, 0.0] : [1.0, 0.66], v: [0.14, 0.62] });
+  // (each wing mirror's glass turned part way towards the driver, as you'd set it, a little proud of the housing)
+  for (const m of mirrors) {
+    const c = V(m.x - 0.01, m.y, m.z), n = V(-1, 0, 0).multiplyScalar(0.45).add(V(eyeX, eye, DZ).sub(c).setY(0).normalize().multiplyScalar(0.55)).normalize();
+    out.anchors.mirrors.push({ c, n, w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, u: m.z > 0 ? [0.34, 0.0] : [1.0, 0.66], v: [0.14, 0.62] });
+  }
   // ---- seats: a cushion with bolsters either side of a stitched insert, a backrest shaped round your back, a
   // headrest on chrome posts; the base under it; a bench behind where there's a back seat
   const seat = (zc, wHalf, rearBench) => {
