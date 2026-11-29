@@ -32,6 +32,7 @@ import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
+import { wallFriction, wallBounce, handbrakeRecover } from './raceFeel.js';
 
 const G0 = 9.81, H = 1 / 120;
 
@@ -330,7 +331,10 @@ export class CarDynamics {
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
-    if (hb) { FxR = -sgnU * mu * Fzr * 0.85; gripR = 0.42; }
+    // (the handbrake locks the rear; on the throttle as well it drags less, so the car carries a drift rather than
+    // scrubbing to a stop. Let go and the rear hooks up again over a third of a second, not in one step: raceFeel.js)
+    if (hb) { FxR = -sgnU * mu * Fzr * (ctl && thr > 0.3 ? 0.55 : 0.85); gripR = 0.42; }
+    if (ctl) { ph.hbG = handbrakeRecover(ph.hbG ?? 1, h, hb); if (!hb) gripR = ph.hbG; }
     let spin = 0;
     if (Math.abs(FxF) > capF) { spin = Math.max(spin, (Math.abs(FxF) - capF) / capF); FxF = Math.sign(FxF) * capF; }
     if (Math.abs(FxR) > capR) { spin = Math.max(spin, (Math.abs(FxR) - capR) / capR); FxR = Math.sign(FxR) * capR; }
@@ -474,7 +478,9 @@ export class CarDynamics {
       const vn = this.pointVel(ph, r0x, r0z, nx, nz);
       if (vn < 0) {
         const before = [ph.vx, ph.vz];
-        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, 0.12, 0.35));
+        // (a driven car glancing off a wall slides along it and keeps most of its speed; a square hit still stops it)
+        const vt = byPlayer ? this.pointVel(ph, r0x, r0z, -nz, nx) : 0;
+        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) : 0.35));
         this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
       }

@@ -215,7 +215,14 @@ export class Brothers {
     else if (mode === 4) this.cineCam(dt, v);
     // (the chase cameras swing round behind the car quickly, so it turns when you steer rather than the view drifting
     // round after it: a lag of about a fifth of a second)
-    else this.followCam(dt, v.x, camY + (mode === 1 ? 0.4 : mode === 2 ? 1 : 0), v.z, big * [1, 1.65, 2.7][mode] * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), [0.22, 0.3, 0.78][mode]);
+    else {
+      // look-ahead (v0.56): the chase view aims a little ahead of the car along where it's going, more with speed, so
+      // you see into the corner rather than at your own boot lid; eased so it never jerks
+      const la = Math.min(3.2, Math.max(0, vel - 6) * 0.07), c = this.cam;
+      c.lax = (c.lax || 0) + ((mh != null ? Math.cos(mhv ?? mh) * la : 0) - (c.lax || 0)) * Math.min(1, dt * 3);
+      c.laz = (c.laz || 0) + ((mh != null ? Math.sin(mhv ?? mh) * la : 0) - (c.laz || 0)) * Math.min(1, dt * 3);
+      this.followCam(dt, v.x + c.lax, camY + (mode === 1 ? 0.4 : mode === 2 ? 1 : 0), v.z + c.laz, big * [1, 1.65, 2.7][mode] * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), [0.22, 0.3, 0.78][mode]);
+    }
     this.cameraFx(dt, vel, mode);
   }
   setNear(n) {
@@ -229,10 +236,13 @@ export class Brothers {
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
     const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 66 : 58) : c.baseFov;   // (narrower from the seat: a wide view stretched the cabin at the edges of a wide screen)
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
-    const veh = this.vehicleOf(this.me), boost = veh?.boost || 0;
-    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 11);
+    const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0;
+    // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
+    if (boost > 0.05 && !(c.boostWas > 0.05)) c.nkick = 1;
+    c.boostWas = boost; c.nkick = Math.max(0, (c.nkick || 0) - dt * 2.2);
+    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 11 + draft * 2.5 + c.nkick * c.nkick * 7);
     if (vel > 30 && mode !== 3) c.shake = Math.max(c.shake, Math.min(0.12, (vel - 30) * 0.0035) + boost * 0.08);
-    if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * 2.5); cam.updateProjectionMatrix(); }
+    if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * (c.nkick > 0.5 ? 9 : 2.5)); cam.updateProjectionMatrix(); }
     if (c.shake > 0.01) {
       const k = c.shake * 0.22, t = G.time * 37;
       cam.position.x += Math.sin(t * 1.3) * k; cam.position.y += Math.sin(t * 1.7 + 1) * k * 0.6; cam.position.z += Math.sin(t * 1.1 + 2) * k;
