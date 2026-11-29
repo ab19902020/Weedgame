@@ -68,14 +68,17 @@ class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push
 const BACKEND_KEY = 'greenCounty.backend', APP_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 function guardWebGPU() {
   const q = new URLSearchParams(location.search);
-  if (!q.get('backend')) { try { if (localStorage.getItem(BACKEND_KEY) === 'webgl:' + APP_VERSION) { q.set('backend', 'webgl'); history.replaceState(null, '', '?' + q); } } catch { } }
+  // (WebGL2 when you chose it in the Dev menu, kept across updates; or when WebGPU failed on this device this release)
+  if (!q.get('backend')) { try { if (localStorage.getItem('greenCounty.renderer') === 'webgl' || localStorage.getItem(BACKEND_KEY) === 'webgl:' + APP_VERSION) { q.set('backend', 'webgl'); history.replaceState(null, '', '?' + q); } } catch { } }
   const bad = /Instance dropped|valid external Instance|Device lost|GPUDevice|createBuffer failed|createRenderPipeline|WGSL/i;
   const fallback = (msg) => {
     if (new URLSearchParams(location.search).get('backend') === 'webgl' || window.__fellBack) return;
     window.__fellBack = true; console.warn('WebGPU failed, switching to WebGL2:', msg);
-    try { localStorage.setItem(BACKEND_KEY, 'webgl:' + APP_VERSION); } catch { }
+    // (and why, for Dev → Quick to show after the reload)
+    try { localStorage.setItem(BACKEND_KEY, 'webgl:' + APP_VERSION); localStorage.setItem('greenCounty.gpuFail', APP_VERSION + ' · ' + String(msg).slice(0, 240)); } catch { }
     const q2 = new URLSearchParams(location.search); q2.set('backend', 'webgl'); location.replace('?' + q2);
   };
+  window.__gpuFallback = fallback;   // (main.js: repeated WebGPU validation errors, or the device lost)
   addEventListener('error', e => { if (bad.test(String(e.message))) fallback(e.message); });
   addEventListener('unhandledrejection', e => { if (bad.test(String(e.reason && (e.reason.message || e.reason)))) fallback(String(e.reason)); });
 }
@@ -106,8 +109,8 @@ addEventListener('gcdevicechange', () => {
   if (G.hud && qualityFor(G.choice,G.device,G.touch) !== G.quality) G.setQuality(G.choice);
 });
 G.version = APP_VERSION;
-G.retryWebGPU = () => { try { localStorage.removeItem(BACKEND_KEY); } catch { } const q = new URLSearchParams(location.search); q.set('backend', 'webgpu'); G.save.now(); location.replace('?' + q); };
-G.useWebGL = () => { try { localStorage.setItem(BACKEND_KEY, 'webgl:' + APP_VERSION); } catch { } const q = new URLSearchParams(location.search); q.set('backend', 'webgl'); G.save.now(); location.replace('?' + q); };
+G.retryWebGPU = () => { try { localStorage.removeItem(BACKEND_KEY); localStorage.setItem('greenCounty.renderer', 'webgpu'); } catch { } const q = new URLSearchParams(location.search); q.set('backend', 'webgpu'); G.save.now(); location.replace('?' + q); };
+G.useWebGL = () => { try { localStorage.setItem(BACKEND_KEY, 'webgl:' + APP_VERSION); localStorage.setItem('greenCounty.renderer', 'webgl'); } catch { } const q = new URLSearchParams(location.search); q.set('backend', 'webgl'); G.save.now(); location.replace('?' + q); };
 G.time = 0; G.dt = 0;
 G.save = new Save(G);
 // world clock & weather continue from the save
@@ -297,7 +300,7 @@ function step(dt, render) {
       for (const b of B.b) { const g = G.tiles.ground(b.x, b.z); if (g != null) b.y = g; }
       for (const v of G.traffic.list) if (v.free || v.owner) { const g = G.tiles.ground(v.x, v.z, v.y || gy + 1); if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g; }
       G._needGround = false;
-      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; }
+      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; loading.done(); }   // (the ground is in: the world shows)
     }
   }
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
@@ -451,13 +454,8 @@ function step(dt, render) {
   G.skyBake?.update(dt);
   G.ibl?.update(dt);
   G.grass?.update(G.camera.position);
-  // (while the shaders build behind the loading screen, after the one warm-up frame that drew every hidden effect,
-  // no frame is drawn: nothing would be seen, and with everything still shown and unculled for the warm-up each would
-  // be the heaviest frame of the game, slowing the streets still streaming in)
-  if (!(G._warm && !G._warmDone && loading.active)) {
-    G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
-    if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
-  }
+  G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
+  if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
   G.frame++;
 }
 async function warmup() {

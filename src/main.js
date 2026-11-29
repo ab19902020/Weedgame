@@ -60,6 +60,20 @@ export async function boot(extra = {}) {
   // (?gputime=1: GPU timestamp queries, for the race benchmark's per-frame GPU time where the device offers them)
   const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, powerPreference: 'high-performance', trackTimestamp: Q.get('gputime') === '1' });
   await renderer.init();
+  // WebGPU's own errors: a pipeline or a pass the device rejects draws nothing (a black or frozen screen, not an
+  // exception), and a lost device draws nothing at all. Each is kept (window.__gpuLog, shown in Dev → Quick); a lost
+  // device, or three errors inside ten seconds, sends the game to WebGL2 for this release (app.js) rather than leave it
+  // blank.
+  if (renderer.backend.isWebGPUBackend && renderer.backend.device) {
+    const dev = renderer.backend.device, log = window.__gpuLog = [];
+    dev.addEventListener('uncapturederror', e => {
+      const m = String(e.error?.message || e.error).replace(/\s+/g, ' ').slice(0, 300), now = performance.now();
+      log.push({ t: now, m }); if (log.length > 20) log.shift();
+      console.error('WebGPU error: ' + m);
+      if (log.filter(x => now - x.t < 10000).length >= 3) window.__gpuFallback?.('WebGPU errors: ' + m);
+    });
+    dev.lost.then(i => { const m = 'device lost (' + i.reason + '): ' + String(i.message).slice(0, 200); log.push({ t: performance.now(), m }); if (i.reason !== 'destroyed') window.__gpuFallback?.(m); });
+  }
   loading.set(0.3, 'Loading surfaces and textures…');
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
   // with FSR the canvas runs at device resolution (capped) and only the 3D scene is rendered smaller

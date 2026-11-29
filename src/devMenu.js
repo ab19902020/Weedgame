@@ -56,6 +56,7 @@ const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items
 const KEY = 'gc.dev';
 export const slug = s => String(s).toLowerCase().replace(/[✓×★🔒]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const money = n => '£' + Math.round(n).toLocaleString('en-GB');
+const gpuFail = () => { try { return localStorage.getItem('greenCounty.gpuFail') || ''; } catch { return ''; } };
 
 export class DevMenu {
   constructor(hud, spots = []) {
@@ -187,9 +188,16 @@ export class DevMenu {
         b.short + ' · ' + (v ? vehicleName(v.model) : 'on foot') + ' · X ' + Math.round(b.x) + ' / Z ' + Math.round(b.z) + ' · ' + money(b.cash ?? 0),
         G.traffic.list.length + ' vehicles · ' + G.peds.list.length + ' pedestrians · ' + animals.length + ' animals',
         'Weather ' + w.stateName() + ' · seed ' + w.s.seed + ' · police ' + G.police.player.state,
+        // (WebGPU trouble: this session's last GPU error, or why the game last fell back to WebGL2)
+        ...(window.__gpuLog?.length ? ['GPU error: ' + window.__gpuLog.at(-1).m] : []),
+        ...(G.backend !== 'WebGPU' && gpuFail() ? ['WebGPU fell back: ' + gpuFail()] : []),
       ].join('\n');
       this.who.textContent = `${b.short} · ${v ? vehicleName(v.model) : 'on foot'}`;
     });
+    // (graphics quality and the renderer on the first tab too, where they're found: the same as Graphics)
+    section('Graphics quality', 'quick');
+    row('Preset · saves and restarts', presets.map(q => btn(() => q[0].toUpperCase() + q.slice(1) + (G.choice === q ? ' ✓' : ''), () => { if (G.choice !== q) G.setQuality(q); }, 'quick-quality-' + q, 'graphics quality preset low medium high')));
+    row('Renderer', [btn(() => G.backend === 'WebGPU' ? 'WebGPU ✓ · use WebGL2' : 'WebGL2 ✓ · try WebGPU', () => G.backend === 'WebGPU' ? G.useWebGL() : G.retryWebGPU(), 'quick-backend', 'webgpu webgl renderer')]);
     section('Recently used', 'quick'); group.classList.add('recentSec');
     this.recentRow = row('', [], 'row recent');
     section('Fixes', 'quick');
