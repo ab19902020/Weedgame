@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.55.0)
+# Green County · Berkshire sandbox (v0.56.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,42 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.56
+
+Racing, polished rather than rebuilt: the same six races, your own races from the map, the same cars and physics,
+with the rough edges taken off (`src/raceFeel.js` holds the small helpers, all unit-tested in
+`tools/test/unit/race-feel.test.mjs`).
+
+* **Steering that's calmer in the hand** (`src/input.js`): tilt goes through a 1-euro filter (no sensor jitter while
+  you hold the phone still, no lag when you swing it) and a light curve with a deadzone; the pad's stick gets a gentle
+  curve and a short filter, so small corrections are small and the edge is still full lock.
+* **Handling** (`src/carPhysics.js`): let go of the handbrake and the rear grips again over a third of a second
+  instead of snapping straight (handbrake turns flow into a slide and out of it); handbrake with the throttle on drags
+  less, so you can carry a bit of drift. Glancing a wall now slides you along it and you keep your speed (in the unit
+  harness, a 17° scrape at 100 km/h is still doing 27.9 of 28 m/s after 1.5 s, was 25.5; at 34°, 20.0, was 15.8) while a square hit still stops you.
+* **Rivals** (`src/racing.js`): their wheel is eased like a driver's hands (a third to a half less steering twitch over
+  a lap in the bench, `tools/racing/bench.mjs`), overtakes stay on the road instead of running out to the kerb and verge, and the catch-up / lift is a smooth
+  curve capped at 5% either way.
+* **Checkpoints that never miss**: a gate counts when you cross its line anywhere across the road, at any speed (a
+  segment test, not a radius), or once you're clearly past it on the road after cutting a corner. Reset puts you back
+  on the line rolling the right way; well lost, at the last checkpoint you made. Stuck against something, the game
+  tells you Reset is there.
+* **Camera** (`src/player.js`): the chase view looks a little ahead along where you're going, more with speed; the
+  view widens a touch in a slipstream and kicks wide the moment nitro lights.
+* **Slipstream**: a wider, more forgiving wake (4 to 24 m behind a car), still worth up to 30% less drag and a faster
+  nitro fill; in it, SLIPSTREAM and a meter on the race bar, air streaming back off the car ahead, a cool tint at the
+  screen's edge and a tick on the pad.
+* **Speed lines and nitro** (`src/raceFx.js`, `www/hud.css`): speed lines are streaks of air in depth, born small near
+  the vanishing point and stretching and thickening as they rush past, faded at the centre and the edges, more and
+  longer with speed; nitro lights with a pop of flame from both pipes, a red-and-blue chromatic push round the edge of
+  the screen and a flash of the nitro button. Best lap shows under the time on circuits.
+* **Gates** (`src/raceProps.js`): the holographic flags are a teardrop now, not a tall panel, the beams of light are
+  slim, the strip across the road is chevrons that fade out towards the flags, and the flash as you go through is a
+  ring of light only (no disc over the road).
+* **The streets to yourselves**: as before the traffic goes and the services are stood down; now cars parked on the
+  racing line are put away too, and the sweep runs every second while you race, so nothing that streams in with the
+  town gets onto the route. It all comes back when the race ends.
 
 ## New in v0.55
 
