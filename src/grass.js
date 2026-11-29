@@ -49,13 +49,15 @@ export function createGrass(G) {
   const wind = length(U.wind);
   const sway = sin(U.t.mul(2.1).add(positionWorld.x.mul(0.7)).add(positionWorld.z.mul(0.5))).mul(0.5).add(0.5).mul(wind.mul(0.006).add(0.004)).mul(f.mul(f));
   // positionLocal is already instance-transformed here; shorten the blade by its own height to fade
-  m.positionNode = vec3(positionLocal.x.add(sway.mul(U.wind.x.sign())), positionLocal.y.sub(positionGeometry.y.mul(float(1).sub(fade))), positionLocal.z.add(sway.mul(0.6)));
+  // (and lying snow buries the blades: they sink into it as it deepens)
+  m.positionNode = vec3(positionLocal.x.add(sway.mul(U.wind.x.sign())), positionLocal.y.sub(positionGeometry.y.mul(float(1).sub(fade).add(U.snowCover.mul(0.92)).min(1))), positionLocal.z.add(sway.mul(0.6)));
   const root = vec3(0.035, 0.062, 0.016), tip = vec3(0.16, 0.24, 0.05);
   const seedHead = step(0.86, rnd), daisy = step(0.94, rnd);
   let col = mix(root, tip, f).mul(rnd.mul(0.35).add(0.82));
   col = mix(col, vec3(0.42, 0.38, 0.12), seedHead.mul(smoothstep(0.55, 1.0, f)));
   col = mix(col, vec3(0.72, 0.7, 0.55), daisy.mul(smoothstep(0.7, 0.95, f)));
   col = col.mul(mix(float(1), float(0.7), U.wet));
+  col = mix(col, vec3(0.8, 0.82, 0.86), U.snowCover.mul(smoothstep(0.2, 0.9, f)).mul(0.8));
   m.colorNode = col.mul(cloudShadow(positionWorld));
   // lit like the lawn underneath (mostly up-facing), not like thin vertical cards
   m.normalNode = worldToView(normalize(vec3(0, 1, 0)));

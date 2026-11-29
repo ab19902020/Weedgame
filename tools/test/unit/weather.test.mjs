@@ -51,3 +51,52 @@ test('Dev → Weather holds: a forced clear sky stops the rain within seconds an
   const seen = new Set(); for (let i = 0; i < 96; i++) { step(b, 1800); seen.add(b.stateName()); }
   assert.ok(seen.size >= 3, 'weather changes again under Auto: ' + [...seen].join(','));
 });
+
+test('thunderstorms, snow and fog are in the timeline, and every state names every key', () => {
+  for (const k of ['storm', 'snow', 'fog']) assert.ok(k in STATES, k);
+  const keys = Object.keys(STATES.clear).sort();
+  for (const [k, st] of Object.entries(STATES)) assert.deepEqual(Object.keys(st).sort(), keys, k);
+  const w = mk(), seen = new Set();
+  for (let i = 0; i < 1200; i++) { step(w, 1800); seen.add(w.stateName()); }
+  for (const k of ['storm', 'snow', 'fog', 'rain', 'clear']) assert.ok(seen.has(k), `${k} turns up in a month of weather: ${[...seen].join(',')}`);
+});
+
+test('a thunderstorm throws lightning: flashes, strikes at a distance, thunder at the speed of sound', () => {
+  const w = mk(); w.force('storm'); step(w, 3600);
+  assert.ok(w.cur.bolt > 0.9 && w.cur.rain > 0.9, 'storming');
+  let strikes = 0, peak = 0, last = 0;
+  for (let i = 0; i < 20 * 120; i++) {                       // two real minutes at 20 fps
+    w.update(0.05);
+    peak = Math.max(peak, w.flash);
+    if (w.strike && w.strike.id !== last) {
+      last = w.strike.id; strikes++;
+      const T = w.thunder[w.thunder.length - 1];
+      assert.ok(Math.abs(T.at - w.strike.dist / 343) < 1e-9 && T.dist >= 400 && T.dist <= 5000, 'thunder delay ' + T.at);
+    }
+    assert.ok(w.flash >= 0 && w.flash <= 1.0001);
+  }
+  assert.ok(strikes >= 3 && strikes <= 40, 'a strike every few seconds to a minute: ' + strikes);
+  assert.ok(peak > 0.3, 'flashes light the sky: ' + peak.toFixed(2));
+  // the storm passes: no more lightning
+  w.force('clear'); for (let i = 0; i < 400; i++) w.update(0.05);
+  const n = w.strikes; for (let i = 0; i < 20 * 60; i++) w.update(0.05);
+  assert.equal(w.strikes, n, 'no lightning under a clear sky');
+});
+
+test('snow settles over the best part of an hour, then thaws and leaves the streets wet', () => {
+  const w = mk(); w.s.wet = 0; w.s.puddle = 0; w.setHour(11);
+  w.force('snow'); step(w, 15 * 60);
+  assert.ok(w.cur.snow > 0.9 && w.cur.rain < 0.01, 'snowing, not raining');
+  const early = w.s.snowCover;
+  assert.ok(early > 0.05 && early < 0.6, 'settling: ' + early.toFixed(2));
+  step(w, 60 * 60);
+  assert.ok(w.s.snowCover > 0.98, 'lying: ' + w.s.snowCover.toFixed(2));
+  assert.ok(w.s.wet < 0.05, 'snow is not wet roads');
+  w.force('clear'); for (let i = 0; i < 4; i++) w.update(1);
+  assert.ok(w.cur.snow < 0.01, 'the snow stops at once');
+  step(w, 60 * 60);
+  assert.ok(w.s.snowCover < 0.98 && w.s.snowCover > 0, 'thawing: ' + w.s.snowCover.toFixed(2));
+  assert.ok(w.s.wet > 0.3, 'meltwater: ' + w.s.wet.toFixed(2));
+  step(w, 8 * 3600);
+  assert.equal(w.s.snowCover, 0, 'gone by the evening');
+});

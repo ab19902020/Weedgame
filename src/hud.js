@@ -319,9 +319,10 @@ export class Hud {
     const G = this.G, h = G.world.hours();
     const hh = String(Math.floor(h)).padStart(2, '0'), mm = String(Math.floor((h % 1) * 60)).padStart(2, '0');
     const st = G.world.stateName();
-    const label = { clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', drizzle: 'Drizzle', rain: 'Heavy rain', mist: 'Mist', clearing: 'Clearing' }[st] || st;
-    const me = G.brothers.me;
-    this.el('clock').textContent = `${me.short} · ${hh}:${mm} · ${label}${G.world.s.wet > 0.05 ? ` · roads ${G.world.s.wet > 0.6 ? 'wet' : 'damp'}` : ''}`;
+    const label = { clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', drizzle: 'Drizzle', rain: 'Heavy rain', mist: 'Mist', clearing: 'Clearing', storm: 'Thunderstorm', snow: 'Snow', fog: 'Fog' }[st] || st;
+    const me = G.brothers.me, sc = G.world.s.snowCover || 0;
+    const ground = sc > 0.08 ? ` · ${sc > 0.5 ? 'snow lying' : 'a dusting of snow'}` : G.world.s.wet > 0.05 ? ` · roads ${G.world.s.wet > 0.6 ? 'wet' : 'damp'}` : '';
+    this.el('clock').textContent = `${me.short} · ${hh}:${mm} · ${label}${ground}`;
   }
   drawMini() {
     const G = this.G, me = G.brothers.me, cv = this.el('miniC');

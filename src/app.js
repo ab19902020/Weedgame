@@ -30,6 +30,7 @@ import { Gore } from './gore.js';
 import { Carjack } from './carjack.js';
 import { Parking, Buses } from './services.js';
 import { Atmos } from './atmos.js';
+import { SkyFx } from './skyFx.js';
 import { Landmarks } from './landmarks.js';
 import { Interiors } from './interiors.js';
 import { Fuel } from './fuel.js';
@@ -142,6 +143,7 @@ G.trains = new Trains(G);
 G.stations = new Stations(G);   // platforms at every station of the lines passengers ride (stations.js)
 G.landmarks = new Landmarks(G);
 G.atmos = new Atmos(G);
+G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
 G.fuel = new Fuel(G);             // every car's tank, the fuel gauge and the petrol stations (fuel.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
@@ -291,7 +293,9 @@ function step(dt, render) {
   }
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
   G.world.update(dt);
-  camInfo.night = G.U.night.value; camInfo.rain = G.world.cur.rain; camInfo.hour = G.world.hours();
+  G.skyFx.update(dt);
+  // (drivers put their lights on in rain, snow and fog alike)
+  { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0, c.fog > 0.006 ? 1 : 0); camInfo.hour = G.world.hours(); }
   if (!G._needGround) { if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;

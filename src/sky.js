@@ -213,13 +213,14 @@ export function createSky(quality = 12, opts = {}) {
         out.assign(vec4(out.rgb.mul(T).add(Lf), T));
       });
       // the scene fog meets the sky at the horizon (no seam where the terrain ends)
-      const fogH = float(1).sub(exp(U.fogDensity.mul(2600).pow(2).negate())).mul(exp(max(mu, 0).mul(-22)));
+      // (thick fog closes over the whole sky: overhead it's a white-grey nothing, no blue, no cloud shapes)
+      const fogH = max(float(1).sub(exp(U.fogDensity.mul(2600).pow(2).negate())).mul(exp(max(mu, 0).mul(-22))), smoothstep(0.006, 0.014, U.fogDensity).mul(float(0.95).sub(max(mu, 0).mul(0.12))));
       out.assign(vec4(mix(out.rgb, vec3(U.fogCol), fogH), out.a));
     }).Else(() => {
       out.assign(vec4(mix(vec3(U.fogCol).mul(0.85), vec3(U.fogCol), smoothstep(-0.25, 0.0, mu)), 0));
     });
     // per-pixel sky (?skybake=0): the sun, moon and stars go straight on top (derivatives: outside branches)
-    if (opts.celestial) return vec4(out.rgb.add(celestial(d, out.a)), 1);
+    if (opts.celestial) return vec4(out.rgb.add(celestial(d, out.a)).add(cloudFlash(d, out.a)), 1);
     return out;
   })();
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 16), mat);
@@ -304,10 +305,18 @@ export const celestial = (d, T) => {
 };
 
 // background: the baked cube (sky + clouds) plus the per-pixel celestial layer
+// lightning in the cloud: the deck lights up from inside, brightest towards the strike and low in the sky
+// where you look through the most cloud; clear sky between the clouds stays dark. T: the clouds' transmittance.
+const cloudFlash = (d, T) => {
+  const toward = max(dot(d, normalize(U.flashDir)), 0);
+  const spread = toward.pow(8).mul(1.0).add(toward.pow(2).mul(0.35)).add(0.15);
+  const low = smoothstep(0.85, 0.0, d.y).mul(0.6).add(0.4);
+  return vec3(0.7, 0.74, 1.0).mul(U.flash.mul(0.42)).mul(spread).mul(low).mul(float(1).sub(T).mul(0.85).add(0.15)).mul(step(-0.02, d.y));
+};
 export function backgroundNode(cube) {
   return Fn(() => {
     const d = normalize(positionLocal);
     const c = cubeTexture(cube, d);
-    return vec4(c.rgb.add(celestial(d, c.a)), 1);
+    return vec4(c.rgb.add(celestial(d, c.a)).add(cloudFlash(d, c.a)), 1);
   })();
 }

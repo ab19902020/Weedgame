@@ -17,6 +17,10 @@ export const U = {
   rain: uniform(0),            // current rain intensity 0..1
   cover: uniform(0.3),         // cloud cover 0..1
   cloudDark: uniform(0),       // storminess 0..1
+  snow: uniform(0),            // snow falling 0..1
+  snowCover: uniform(0),       // snow lying on the ground and roofs 0..1
+  flash: uniform(0),           // lightning flash 0..1 (weather.js lightning)
+  flashDir: uniform(new THREE.Vector3(1, 0.25, 0)),   // towards the strike
   cloudOff: uniform(new THREE.Vector2(0, 0)), // wind-advected offset (m)
   wind: uniform(new THREE.Vector2(3, 1)),
   wake: uniform(new THREE.Vector3(0, 0, 0)),   // ripples spreading from a swimmer or a car in water: x, z, strength

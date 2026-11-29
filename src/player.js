@@ -199,7 +199,7 @@ export class Brothers {
     v.brake = ph.brk > 0.05 || (ph.hb && Math.abs(v.sp) > 0.5);
     v.reversing = ph.gear < 0 && v.sp < -0.1;
     if (input.consume('beam')) v.fullBeam=!v.fullBeam;
-    v.lights = v.fullBeam || G.world.day < 0.6 || G.world.cur.rain > 0.4;
+    v.lights = v.fullBeam || G.world.day < 0.6 || G.world.cur.rain > 0.4 || G.world.cur.snow > 0.3 || G.world.cur.fog > 0.006;
     me.x = v.x; me.y = v.y; me.z = v.z; me.heading = v.heading;
     this.speedNow = Math.abs(v.sp);
     if (input.consume('horn')) G.events.emit('horn', { x: v.x, z: v.z, v });

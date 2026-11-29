@@ -5,7 +5,7 @@ import { lampsOf } from './carLights.js';
 import { Fn, float, vec2, vec3, vec4, attribute, positionLocal, texture, mix, fract, step, max, min, sin, cos, abs, cameraPosition, floor, normalize, cross, length, smoothstep, uv, uniform, varyingProperty } from 'three/tsl';
 import { U, coverData, coverTex, COVER_N, lightData, lightTex, LIGHT_N, LIGHT_RES, lightPos, lightCol, NL } from './env.js';
 
-const DROPS = 9000, BOX = 36, HGT = 22, SPLASHES = 700, SPLASH_BOX = 22;
+const DROPS = 9000, BOX = 36, HGT = 22, SPLASHES = 700, SPLASH_BOX = 22, FLAKES = 10000, SBOX = 26, SHGT = 14;
 const splashAt = uniform(new THREE.Vector3(0, -1000, 0));   // the active brother's ground point
 
 export class Atmos {
@@ -38,12 +38,12 @@ export class Atmos {
       // streak: motion-blurred along the fall direction, longer and heavier in a downpour
       const axis = normalize(vec3(wind.x, fall.negate(), wind.y));
       const len = r2.mul(0.45).add(0.3).mul(U.rain.mul(0.6).add(0.55));
-      const wid = r3.mul(0.006).add(0.008).mul(U.rain.mul(0.4).add(0.6));
+      const wid = r3.mul(0.007).add(0.011).mul(U.rain.mul(0.4).add(0.6));
       const side = normalize(cross(axis, normalize(cameraPosition.sub(c))));
       const lp = positionLocal;
       // light: the sky by day; at night street-lamp and shop-window pools light the drops orange
       const pool = texture(lightTex, c.xz.sub(U.lightOrigin).div(LIGHT_N * LIGHT_RES)).level(0).rgb;
-      const sky = mix(vec3(U.horizon), vec3(U.zenith), 0.4).mul(0.95).add(0.06);
+      const sky = mix(vec3(U.horizon), vec3(U.zenith), 0.4).mul(1.25).add(0.08);
       vLit.assign(sky.add(pool.mul(U.night).mul(2.2)));
       const dist = length(c.sub(cameraPosition));
       vVis.assign(vis.mul(smoothstep(1.2, 3.0, dist)).mul(smoothstep(BOX * 0.5, BOX * 0.3, dist)));
@@ -52,7 +52,7 @@ export class Atmos {
     {
       const q = uv(), across = abs(q.x.sub(0.5)).mul(2), along = q.y;
       const prof = float(1).sub(across.mul(across)).mul(sin(along.mul(Math.PI)));
-      m.colorNode = vec4(vLit, prof.mul(mix(float(0.16), float(0.36), U.rain)).mul(vVis));
+      m.colorNode = vec4(vLit, prof.mul(mix(float(0.2), float(0.46), U.rain)).mul(vVis));
     }
     this.rain = new THREE.Mesh(ig, m);
     this.rain.frustumCulled = false; this.rain.renderOrder = 5;
@@ -86,6 +86,45 @@ export class Atmos {
       this.splash.frustumCulled = false; this.splash.renderOrder = 4;
       G.scene.add(this.splash);
     }
+    // snow: soft flakes drifting down at a metre or so a second, tumbling side to side on their own little
+    // eddies and carried by the wind; lit like the rain (sky by day, the street lamps' orange pools at night)
+    {
+      const fg = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
+      const fs = new Float32Array(FLAKES * 4);
+      for (let i = 0; i < FLAKES; i++) { fs[i * 4] = Math.random(); fs[i * 4 + 1] = Math.random(); fs[i * 4 + 2] = Math.random(); fs[i * 4 + 3] = (i + Math.random()) / FLAKES; }
+      fg.setAttribute('seed', new THREE.InstancedBufferAttribute(fs, 4)); fg.instanceCount = FLAKES;
+      const fm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+      const fe = attribute('seed', 'vec4');
+      const vFL = varyingProperty('vec3', 'vFlakeLit'), vFV = varyingProperty('float', 'vFlakeVis');
+      fm.positionNode = Fn(() => {
+        const r1 = fract(fe.x.mul(7.131)), r2 = fract(fe.y.mul(5.317)), r3 = fract(fe.z.mul(3.713));
+        const fall = r1.mul(0.6).add(0.75);
+        const wind = U.wind.mul(0.8);
+        const ph = fe.w.mul(43.0), f1 = r2.mul(0.9).add(0.6), f2 = r3.mul(0.8).add(0.5);
+        const swirlX = sin(t.mul(f1).add(ph)).mul(0.45).add(sin(t.mul(f2.mul(2.3)).add(ph.mul(1.7))).mul(0.12));
+        const swirlZ = cos(t.mul(f2).add(ph.mul(0.7))).mul(0.45);
+        const lx = fract(fe.x.sub(cameraPosition.x.div(SBOX)).add(wind.x.mul(t).add(swirlX).div(SBOX))).sub(0.5).mul(SBOX);
+        const lz = fract(fe.y.sub(cameraPosition.z.div(SBOX)).add(wind.y.mul(t).add(swirlZ).div(SBOX))).sub(0.5).mul(SBOX);
+        const ly = fract(fe.z.sub(t.mul(fall).div(SHGT))).sub(0.35).mul(SHGT);
+        const c = vec3(cameraPosition.x.add(lx), cameraPosition.y.add(ly), cameraPosition.z.add(lz));
+        const cov = texture(coverTex, c.xz.sub(U.coverOrigin).div(COVER_N)).level(0).r;
+        const vis = step(fe.w, U.snow).mul(step(cov, c.y));
+        const pool = texture(lightTex, c.xz.sub(U.lightOrigin).div(LIGHT_N * LIGHT_RES)).level(0).rgb;
+        const sky = mix(vec3(U.horizon), vec3(U.zenith), 0.5).mul(1.2).add(0.06);
+        vFL.assign(sky.add(pool.mul(U.night).mul(2.6)).add(vec3(U.flash).mul(0.6)));
+        const dist = length(c.sub(cameraPosition));
+        vFV.assign(vis.mul(smoothstep(0.5, 1.4, dist)).mul(smoothstep(SBOX * 0.5, SBOX * 0.3, dist)));
+        // a camera-facing disc, a couple of centimetres across (bigger flakes in heavier snow)
+        const size = r3.mul(0.035).add(0.03).mul(U.snow.mul(0.5).add(0.7));
+        const toCam = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), toCam)), up = cross(toCam, right);
+        return c.add(right.mul(positionLocal.x.mul(size)).mul(vis)).add(up.mul(positionLocal.y.mul(size)).mul(vis));
+      })();
+      const q = uv().sub(0.5).mul(2), d = length(q);
+      fm.colorNode = vec4(vFL, smoothstep(1.0, 0.3, d).mul(0.92).mul(vFV));
+      this.snow = new THREE.Mesh(fg, fm);
+      this.snow.frustumCulled = false; this.snow.renderOrder = 5; this.snow.visible = false;
+      G.scene.add(this.snow);
+    }
     this.coverAt = { x: 1e9, z: 1e9 };
     this.lightAt = { x: 1e9, z: 1e9 };
     this.lightsDirty = true;
@@ -103,6 +142,8 @@ export class Atmos {
     const rain = Math.min(1,Math.max(0,U.rain.value));
     this.rain.geometry.instanceCount = Math.ceil(rain*DROPS);
     this.splash.geometry.instanceCount = Math.ceil(rain*SPLASHES);
+    const snow = Math.min(1, Math.max(0, U.snow.value));
+    this.snow.visible = snow > 0.005; this.snow.geometry.instanceCount = Math.ceil(snow * FLAKES);
     const ox = Math.floor(x / 32) * 32 - COVER_N / 2, oz = Math.floor(z / 32) * 32 - COVER_N / 2;
     const moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
     if ((moved && (!this._cov || this._cov.ox !== ox || this._cov.oz !== oz)) || (this._coverDirty && !this._cov)) {

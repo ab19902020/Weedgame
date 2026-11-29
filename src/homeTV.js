@@ -213,7 +213,8 @@ export class HomeTV {
       c.fillStyle = '#ffdd55'; c.font = 'bold 15px sans-serif'; c.fillText(`${temp + Math.round(((x * 7) % 5) - 2)}°`, x + 18, y - 12);
     }
     c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(0, H - 46, W, 46); c.fillStyle = '#fff'; c.font = 'bold 18px sans-serif';
-    c.fillText(rain > 0.4 ? 'Heavy rain this evening, take care on the roads' : rain > 0.1 ? 'Showers on and off, brighter later' : cover > 0.5 ? 'Grey and mild, staying dry' : 'Sunny spells across Berkshire', 20, H - 18);
+    const wst = G.world?.stateName?.();
+    c.fillText(wst === 'storm' ? 'Thunderstorms: lightning and torrential downpours' : wst === 'snow' ? 'Snow settling, icy roads: drive with care' : wst === 'fog' ? 'Dense fog, visibility down to a few hundred metres' : rain > 0.4 ? 'Heavy rain this evening, take care on the roads' : rain > 0.1 ? 'Showers on and off, brighter later' : cover > 0.5 ? 'Grey and mild, staying dry' : 'Sunny spells across Berkshire', 20, H - 18);
   }
   music(c, W, H, t) {
     const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, `hsl(${(t * 20) % 360},70%,25%)`); g.addColorStop(1, `hsl(${(t * 20 + 120) % 360},70%,15%)`); c.fillStyle = g; c.fillRect(0, 0, W, H);

@@ -179,7 +179,9 @@ export class CarDynamics {
     // landcover: 1 road, 2 pavement, 10 gravel, 7 grass, 11 gardens
     const base = lc === 1 || lc === 2 || lc === 12 ? 1 : lc === 10 ? 0.72 : lc === 7 || lc === 11 || lc === 3 || lc === 4 ? 0.58 : 0.85;
     const soft = base < 0.7;
-    ph.surf = base * (1 - wet * (soft ? 0.35 : 0.27));
+    // lying snow: packed and slippery (about a third less grip), worse on grass
+    const snow = G.world?.s?.snowCover || 0;
+    ph.surf = base * (1 - wet * (soft ? 0.35 : 0.27)) * (1 - snow * (soft ? 0.38 : 0.3));
     ph.crr = soft ? 0.07 : base < 0.8 ? 0.035 : 0.013;
     if(v.model==='dirtbike' && (soft || lc===10)){
       ph.surf*=1.20;

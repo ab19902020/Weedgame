@@ -109,8 +109,10 @@ export class Phone {
   s_home() {
     const G = this.G, me = G.brothers.me, job = G.taxis?.job, radio = !!G.radio?.device?.(), h = G.world.hours();
     const time = String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
-    const W = G.world, wx = { clear: 'Sunny', broken: 'Partly cloudy', overcast: 'Cloudy', drizzle: 'Drizzle', rain: 'Rain', mist: 'Mist', clearing: 'Clearing' }[W.stateName?.()] || 'Fair';
-    const temp = Math.round(9 + Math.max(0, W.sunIntensity || 0.5) * 9 - (W.cur?.rain || 0) * 3);
+    const W = G.world, wx = { clear: 'Sunny', broken: 'Partly cloudy', overcast: 'Cloudy', drizzle: 'Drizzle', rain: 'Rain', mist: 'Mist', clearing: 'Clearing', storm: 'Thunderstorms', snow: 'Snow', fog: 'Fog' }[W.stateName?.()] || 'Fair';
+    // (snow falling or lying holds it near freezing)
+    const cold = Math.max(W.cur?.snow || 0, W.s?.snowCover || 0);
+    const temp = Math.round((9 + Math.max(0, W.sunIntensity || 0.5) * 9 - (W.cur?.rain || 0) * 3) * (1 - cold) + cold * (W.cur?.snow > 0.3 ? 0 : 2));
     const owns = !!G.drone?.kit?.(me);
     return `<div class="phHome"><div class="phWidget"><b>${time}</b><div><span>${esc(G.districtName?.(me.x, me.z) || 'Berkshire')}</span><span>${wx} · ${temp}°C</span></div></div>
       <div class="phHello"><small>${esc(PHONE_MODEL)}</small><strong>${esc(me.short || '')} · ${money(cash(me))}</strong></div>
