@@ -20,7 +20,7 @@ import { lightPool } from './materials.js';
 import { CAR_SPECS } from './carModel.js';
 
 export const STEER_RATIO = 12;   // steering wheel turns per radian of front-wheel steer (about 1.2 turns to lock)
-const DRIVER = 0.37;             // the driver sits this far right of the centre line (UK: right-hand drive)
+const DRIVER = 0.37;             // the driver sits this far right of the centre line (UK: right-hand drive; less in a narrow car)
 
 // where a plane (axis 0 x, 1 y, 2 z, at c) cuts the body's triangles (glass: true the glass alone, part 1; false all
 // of it; 'body' all but the glass): each point where a triangle's edge crosses it
@@ -132,8 +132,9 @@ export function cabinLayout(model, def, lines = null) {
   if (eyeX < roofEnd + 0.22) { eyeX = Math.min(roofEnd + 0.22, (roofEnd + ws1) / 2); dashBack = Math.min(ws0 - 0.12, eyeX + gap); }
   const floor = Math.max(0.22, Math.min(0.45, eye - ({ sport: 0.95, suv: 1.1, van: 1.2, car: 1.0 })[kind]));
   const rear = kind !== 'van' && eyeX - roofEnd > 0.8;
-  return { kind, L, W, H, roofY, eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofEnd, rear, axF, axR, measured: !!lines && !S,
-    wheel: { x: eyeX + ({ sport: 0.47, suv: 0.42, van: 0.4, car: 0.45 })[kind], y: eye - ({ sport: 0.36, suv: 0.42, van: 0.5, car: 0.4 })[kind], z: DRIVER, tilt: ({ sport: 0.32, suv: 0.42, van: 0.62, car: 0.38 })[kind], r: kind === 'van' ? 0.2 : 0.18 } };
+  const driver = Math.min(DRIVER, Math.max(0.3, inner * 0.62));
+  return { kind, driver, L, W, H, roofY, eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofEnd, rear, axF, axR, measured: !!lines && !S,
+    wheel: { x: eyeX + ({ sport: 0.47, suv: 0.42, van: 0.4, car: 0.45 })[kind], y: eye - ({ sport: 0.36, suv: 0.42, van: 0.5, car: 0.4 })[kind], z: driver, tilt: ({ sport: 0.32, suv: 0.42, van: 0.62, car: 0.38 })[kind], r: kind === 'van' ? 0.2 : 0.18 } };
 }
 
 // ---------------------------------------------------------------------------------------- materials
@@ -147,7 +148,8 @@ function cabinMat(hex, { rough = 0.8, sheen = 0, double = true, mapNode = null }
   const y = positionLocal.y, open = smoothstep(float(Lc.belt - 0.45), float(Lc.belt + 0.12), y);
   // the sky's light, mostly greyed (it has bounced round the cabin), stronger by the windows than in the footwells
   const sky = mix(U.horizon, U.zenith, n.y.mul(0.5).add(0.5)), grey = dot(sky, vec3(0.3, 0.5, 0.2));
-  const amb = mix(vec3(grey), sky, 0.3).mul(mix(float(0.55), float(1.3), open)).add(vec3(0.02, 0.02, 0.022));
+  // (what faces down, the headlining and the visors, sees the cabin floor rather than the sky: in shade)
+  const amb = mix(vec3(grey), sky, 0.3).mul(mix(float(0.55), float(1.3), open)).mul(mix(float(1), float(0.5), max(n.y.negate(), 0))).add(vec3(0.02, 0.02, 0.022));
   // the sun comes in through the side glass and the windscreen, not straight down through the roof
   const lam = max(dot(n, U.sunDir), 0), high = smoothstep(0.55, 0.95, U.sunDir.y);
   const sun = vec3(U.sunCol).mul(lam).mul(open).mul(mix(float(1), float(0.25), high)).mul(1.25);
@@ -213,15 +215,15 @@ export class Cockpit {
     const Lc = this.layout(model, def), pal = PALETTES[[...model].reduce((a, ch) => a + ch.charCodeAt(0), 0) % PALETTES.length];
     const grp = new THREE.Group(); grp.matrixAutoUpdate = false;
     const M = { trim: cabinMat(pal[0], { sheen: 0.15 }, Lc), seat: cabinMat(pal[1], { sheen: 0.25 }, Lc), metal: cabinMat(pal[2], { sheen: 1.2 }, Lc), carpet: cabinMat(pal[3], {}, Lc),
-      roof: cabinMat(0x8d8a84, {}, Lc), dark: cabinMat(0x050506, { sheen: 0.6 }, Lc), top: cabinMat(new THREE.Color(pal[0]).multiplyScalar(0.55).getHex(), { sheen: 0.08 }, Lc) };
-    const { eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofY, roofEnd, rear, wheel } = Lc;
+      roof: cabinMat(0x7d7a75, {}, Lc), dark: cabinMat(0x050506, { sheen: 0.6 }, Lc), top: cabinMat(new THREE.Color(pal[0]).multiplyScalar(0.55).getHex(), { sheen: 0.08 }, Lc) };
+    const { eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofY, roofEnd, rear, wheel, driver: DZ } = Lc;
     const T = { trim: [], seat: [], metal: [], carpet: [], roof: [], dark: [], top: [] };
     // dashboard: its top rising from the driver's end to the foot of the windscreen (it has to meet the glass: from
     // inside, the body shell isn't there), the face below it down to the footwells, the hood over the dials
     T.top.push(strip(new THREE.Vector3(dashBack, dashTop - 0.045, 0), new THREE.Vector3(ws0 + 0.06, scut - 0.03, 0), 0.09, inner * 2));
     T.trim.push(place(rbox(0.16, dashTop - floor - 0.12, inner * 2 - 0.02, 0.04), dashBack + 0.07, (dashTop + floor + 0.12) / 2 - 0.06, 0, 0, 0, 0.18));
-    T.trim.push(place(rbox(0.17, 0.05, 0.44, 0.025), dashBack - 0.03, dashTop + 0.075, DRIVER));             // binnacle hood
-    T.dark.push(place(box(0.03, 0.14, 0.36), dashBack - 0.015, dashTop, DRIVER));                           // behind the dials
+    T.top.push(place(rbox(0.17, 0.05, 0.44, 0.025), dashBack - 0.03, dashTop + 0.075, DZ));                   // binnacle hood
+    T.dark.push(place(box(0.03, 0.14, 0.36), dashBack - 0.015, dashTop, DZ));                           // behind the dials
     // centre stack and console down between the seats, the gear lever and the handbrake
     T.trim.push(place(rbox(0.16, dashTop - floor - 0.1, 0.26, 0.03), dashBack + 0.05, (dashTop + floor) / 2 - 0.05, 0, 0, 0, 0.12));
     // (heights from the seat: a low sports car's console and lever are low with it)
@@ -235,12 +237,12 @@ export class Cockpit {
     // the screens: instruments in the binnacle, the centre screen above the vents
     const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.1275), glowMat(this.clusterT));
     // (facing back at the driver, tipped up towards the eyes)
-    _e.set(-0.4, -Math.PI / 2, 0, 'YXZ'); cluster.quaternion.setFromEuler(_e); cluster.position.set(dashBack - 0.035, dashTop - 0.005, DRIVER);
+    _e.set(-0.4, -Math.PI / 2, 0, 'YXZ'); cluster.quaternion.setFromEuler(_e); cluster.position.set(dashBack - 0.035, dashTop - 0.005, DZ);
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.1125), glowMat(this.screenT));
     _e.set(-0.25, -Math.PI / 2, 0, 'YXZ'); screen.quaternion.setFromEuler(_e); screen.position.set(dashBack - 0.04, dashTop - 0.06, 0);
     // floor and seats (front pair; a rear bench where there's a back seat)
     T.carpet.push(place(box(ws0 - (rear ? roofEnd : eyeX - 0.6), 0.04, inner * 2), (ws0 + (rear ? roofEnd : eyeX - 0.6)) / 2, floor, 0));
-    for (const z of [DRIVER, -DRIVER]) {
+    for (const z of [DZ, -DZ]) {
       T.seat.push(place(rbox(0.5, 0.12, 0.48, 0.05), seatX + 0.1, seatY, z));
       T.seat.push(place(rbox(0.12, 0.62, 0.48, 0.05), seatX - 0.16, seatY + 0.33, z, 0, 0, Lc.kind === 'sport' ? 0.32 : 0.22));
       T.seat.push(place(rbox(0.1, 0.17, 0.26, 0.04), seatX - 0.3, seatY + 0.72, z, 0, 0, 0.18));
@@ -260,7 +262,7 @@ export class Cockpit {
       T.metal.push(place(box(0.1, 0.025, 0.012), eyeX + 0.42, belt - 0.12, z - s * 0.035));
       if (rear) T.trim.push(place(rbox(doorEnd - roofEnd, belt - floor, 0.06, 0.03), (doorEnd + roofEnd) / 2, (belt + floor) / 2, z));
       // A pillar (the windscreen's edge up to the roof), B pillar behind the front door, C pillar at the roof's end
-      T.trim.push(strip(new THREE.Vector3(ws0 - 0.02, Math.max(belt, scut) - 0.02, s * (inner - 0.02)), new THREE.Vector3(ws1 + 0.02, roofY - 0.04, s * (inner - 0.1)), 0.07, 0.11));
+      T.trim.push(strip(new THREE.Vector3(ws0 - 0.02, Math.max(belt, scut) - 0.02, s * (inner - 0.02)), new THREE.Vector3(ws1 + 0.02, roofY - 0.04, s * (inner - 0.05)), 0.07, 0.11));
       T.trim.push(strip(new THREE.Vector3(doorEnd, belt - 0.05, s * inner), new THREE.Vector3(doorEnd - 0.03, roofY - 0.04, s * (inner - 0.08)), 0.1, 0.09));
       T.trim.push(strip(new THREE.Vector3(roofEnd + 0.3, belt - 0.05, s * inner), new THREE.Vector3(roofEnd + 0.05, roofY - 0.04, s * (inner - 0.1)), 0.14, 0.12));
       // the strip above the side windows, and a sun visor
@@ -269,12 +271,14 @@ export class Cockpit {
     }
     // headlining from the windscreen's top to the roof's end, the rear-view mirror on its stalk
     T.roof.push(place(box(ws1 - roofEnd + 0.04, 0.03, inner * 2 - 0.12), (ws1 + roofEnd) / 2, roofY - 0.02, 0));
-    T.dark.push(place(rbox(0.04, 0.06, 0.22, 0.015), ws1 - 0.12, roofY - 0.085, 0.03));
-    T.trim.push(place(box(0.02, 0.06, 0.02), ws1 - 0.1, roofY - 0.03, 0.03));
+    // (stuck to the glass just below its top, hanging in the middle of the screen)
+    const tanA = (roofY - scut) / Math.max(0.05, ws0 - ws1), mx = ws1 + 0.06, my = roofY - 0.06 * tanA - 0.075;
+    T.dark.push(place(rbox(0.04, 0.06, 0.22, 0.015), mx, my, 0.02));
+    T.trim.push(place(box(0.02, 0.06, 0.02), mx + 0.01, my + 0.045, 0.02));
     // its glass, turned to the driver's eye: the sky and the road behind, dimmed (no second render on a phone)
     const mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.048), mirrorMat());
-    mirror.position.set(ws1 - 0.143, roofY - 0.085, 0.03);
-    mirror.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(eyeX - mirror.position.x, eye - mirror.position.y, DRIVER - 0.03).normalize());
+    mirror.position.set(mx - 0.023, my, 0.02);
+    mirror.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(eyeX - mirror.position.x, eye - mirror.position.y, DZ - 0.02).normalize());
     mirror.frustumCulled = false; grp.add(mirror);
     for (const [k, list] of Object.entries(T)) if (list.length) { const ms = new THREE.Mesh(merged(list), M[k]); ms.frustumCulled = false; grp.add(ms); }
     grp.add(cluster, screen);
@@ -341,7 +345,7 @@ export class Cockpit {
     const inv = _m.copy(c.grp.matrix).invert();
     for (let k = 0; k < 2; k++) {
       const s = k ? -1 : 1, hand = c.hands[k], hp = new THREE.Vector3(); hand.getWorldPosition(hp); hp.applyMatrix4(inv);
-      const sh = new THREE.Vector3(Lc.eyeX - 0.06, Lc.eye - 0.3, DRIVER + s * 0.2), dir = new THREE.Vector3().subVectors(hp, sh), len = dir.length();
+      const sh = new THREE.Vector3(Lc.eyeX - 0.06, Lc.eye - 0.3, Lc.driver + s * 0.2), dir = new THREE.Vector3().subVectors(hp, sh), len = dir.length();
       const a = c.arms[k]; a.position.copy(sh).addScaledVector(dir, 0.5); a.scale.set(1, Math.max(0.05, len - 0.03), 1);
       a.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
     }

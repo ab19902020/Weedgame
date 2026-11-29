@@ -261,7 +261,7 @@ export class Brothers {
     if (!dragging) c.yaw = h + Math.PI;
     if (!bike && !bus && !v.hasCabin) {
       const Lc = Hd ? null : G.cockpit ? G.cockpit.layout(v.model, v.def) : cabinLayout(v.model, v.def);
-      const ex = Hd ? Hd.fwd : Lc.eyeX, ey = Hd ? Hd.eye : Lc.eye, ez = Hd ? Hd.side : 0.37;
+      const ex = Hd ? Hd.fwd : Lc.eyeX, ey = Hd ? Hd.eye : Lc.eye, ez = Hd ? Hd.side : Lc.driver;
       const ph = v.ph || {}, sp = Math.abs(v.sp || 0), hd = c.head ||= { x: 0, z: 0, y: 0, yaw: 0 }, k = Math.min(1, dt * 7);
       const clamp = (x, a) => Math.max(-a, Math.min(a, x));
       hd.x += (clamp(-(ph.ax || 0) * 0.0055, 0.055) - hd.x) * k;     // braking: forward; accelerating: back into the seat
