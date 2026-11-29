@@ -466,8 +466,13 @@ async function warmup() {
   let undo = null;
   try { if (G.Q.get('prewarm') !== '0') undo = prewarm(G); G.post ? G.post.render() : G.renderer.render(G.scene, G.camera); } catch (e) { console.warn('warm frame', e); }
   loading.set(0.95, 'Preparing shaders…');
-  try { await G.renderer.compileAsync(G.scene, G.camera); } catch (e) { console.warn('precompile', e); }
+  // compileAsync takes its list of what to build there and then, so what the warm-up showed goes back as it was
+  // straight away, not once the last shader is built: on a slow phone that can outlast the loading screen's limit,
+  // which then lifted on every hidden effect still showing, unculled
+  let compiling = null;
+  try { compiling = G.renderer.compileAsync(G.scene, G.camera); } catch (e) { console.warn('precompile', e); }
   try { undo?.(); } catch (e) { console.warn('warm undo', e); }
+  try { await compiling; } catch (e) { console.warn('precompile', e); }
   G._warmDone = true;
 }
 if (G.Q.has('graphicsMenu')) {
