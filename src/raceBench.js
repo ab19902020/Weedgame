@@ -138,6 +138,9 @@ export class RaceBench {
       heap: heap == null ? null : r1(heap), sys, x: Math.round(R.me.v.x), z: Math.round(R.me.v.z), mph: Math.round((R.me.v.sp || 0) * 2.237), boost: r2(R.me.v.boost || 0) });
     this.reset();
   }
+  // after a kept pass: the car stopped where it is (speed 0, the speed effects off) or the race ended
+  slow() { if (this.pass) this.pass = { ...this.pass, speed: 0 }; const R = this.G.racing.race; if (R) R.me.v.sp = R.me.v.v = 0; }
+  release() { this.driving = false; this.pass = null; this.kept = false; this.G.Q.delete('fixeddt'); if (this.G.racing.race) this.G.racing.end('bench'); }
   reset() { for (const k in this.acc) delete this.acc[k]; Object.assign(this.ev, { tiles: 0, tileMs: 0, compiles: 0, compileMs: 0, upload: 0 }); }
   // ------------------------------------------------------------------ the run
   async run(opts = {}) {
@@ -153,7 +156,7 @@ export class RaceBench {
       car = B.vehicleOf(me);
     }
     if (!car) return null;
-    this.running = true; G.hud?.toast?.(`Race benchmark · ${V.name} · three passes`, 4);
+    this.running = true; this.kept = false; if (opts.save !== false) G.hud?.toast?.(`Race benchmark · ${V.name} · three passes`, 4);
     const saveNow = G.save.now; G.save.now = () => false;
     B.cam.car = 0;
     this.instrument();
@@ -168,14 +171,16 @@ export class RaceBench {
         this.line = this.lineOf(V); this.s = 0; this.li = 0; this.rt = 0; this.nitroDone = false; this.frames = []; this.reset(); this.gpuPass = null;
         this.pass = P; this.driving = true;
         await wait(() => this.rt >= P.seconds, 30 * 60000);
+        // (opts.keep: the last pass's race left running where it got to; opts.freeze stops the clock there too, so a
+        // harness can photograph the very same frame before and after a change: tools/perf/shots.js)
+        if (opts.keep && P === (opts.passes || PASSES).at(-1)) { if (opts.freeze) G.Q.set('fixeddt', '0.000001'); passes.push(this.summarise(P, this.frames)); this.kept = true; break; }
         this.driving = false; this.pass = null;
         const sum = this.summarise(P, this.frames);
         if (this.gpuPass) sum.gpuPassesMs = Object.entries(this.gpuPass).map(([id, e]) => [id, r2(e.ms / e.n)]).sort((a, b) => b[1] - a[1]).slice(0, 16);
         passes.push(sum);
       }
     } finally {
-      this.driving = false; this.pass = null;
-      if (G.racing.race) G.racing.end('bench');
+      if (!this.kept) { this.driving = false; this.pass = null; if (G.racing.race) G.racing.end('bench'); }
       this.undo?.(); G.save.now = saveNow; this.running = false;
     }
     const log = { kind: 'race-bench', version: G.version, savedAt: new Date().toISOString(), ...(G.perf?.device?.() || {}), venue: V.id, passes,
