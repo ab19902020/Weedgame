@@ -56,6 +56,7 @@ const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items
 const KEY = 'gc.dev';
 export const slug = s => String(s).toLowerCase().replace(/[✓×★🔒]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const money = n => '£' + Math.round(n).toLocaleString('en-GB');
+const lastBench = () => { try { return JSON.parse(localStorage.getItem('greenCounty.lastBench') || 'null'); } catch { return null; } };
 const gpuFail = () => { try { return localStorage.getItem('greenCounty.gpuFail') || ''; } catch { return ''; } };
 
 export class DevMenu {
@@ -198,6 +199,19 @@ export class DevMenu {
     section('Graphics quality', 'quick');
     row('Preset · saves and restarts', presets.map(q => btn(() => q[0].toUpperCase() + q.slice(1) + (G.choice === q ? ' ✓' : ''), () => { if (G.choice !== q) G.setQuality(q); }, 'quick-quality-' + q, 'graphics quality preset low medium high')));
     row('Renderer', [btn(() => G.backend === 'WebGPU' ? 'WebGPU ✓ · use WebGL2' : 'WebGL2 ✓ · try WebGPU', () => G.backend === 'WebGPU' ? G.useWebGL() : G.retryWebGPU(), 'quick-backend', 'webgpu webgl renderer')]);
+    // the last race benchmark (Graphics → Race benchmark + GPU timing): its figures here, to read off or screenshot
+    section('Last race benchmark', 'quick');
+    const benchOut = document.createElement('p'); group.append(benchOut);
+    row('', [btn('Race benchmark + GPU timing', () => { const u = new URL(location.href); u.searchParams.set('gputime', '1'); u.searchParams.set('bench', 'race'); location.href = u.toString(); }, 'quick-race-benchmark', 'benchmark race gpu')]);
+    dynamic.push(() => {
+      const L = G.raceBench?.last || lastBench();
+      const t = !L ? 'Not run yet: tap below (about 1½ minutes; the game reloads first, then drives three passes on its own)' : [
+        `v${L.version} · ${L.backend || G.backend} · ${L.quality || G.quality} · ${L.screen ? L.screen.join('×') : ''}`,
+        ...L.passes.map(q => `${q.name}: ${q.frameMs.avg} ms avg (${q.fps.avg} fps) · 1% low ${q.fps.low1} fps · worst ${q.frameMs.worst} ms · cpu ${q.cpuMs.avg} ms${q.gpuMs ? ' · gpu ' + q.gpuMs.avg + ' ms' : ''} · ${q.drawCalls.avg} draws`),
+        ...((L.passes.at(-1)?.gpuPassesMs || []).slice(0, 6).map(([k, v]) => `  gpu ${k}: ${v} ms`)),
+      ].join('\n');
+      if (benchOut.textContent !== t) benchOut.textContent = t;
+    });
     section('Recently used', 'quick'); group.classList.add('recentSec');
     this.recentRow = row('', [], 'row recent');
     section('Fixes', 'quick');
@@ -370,7 +384,7 @@ export class DevMenu {
 
     // ================================================================ Graphics
     section('Graphics', 'graphics');
-    const TARGET = { low: ' · 720p 120', medium: ' · 1080p 60', high: ' · 4K 30' };
+    const TARGET = { low: ' · 720p 120', medium: ' · 1080p 60', high: ' · 2K 30' };
     row('Preset · saves and restarts the renderer', presets.map(q => btn(() => q[0].toUpperCase() + q.slice(1) + (TARGET[q] || '') + (G.choice === q ? ' ✓' : ''), () => { if (G.choice !== q) G.setQuality(q); }, 'quality-' + q, 'graphics quality preset')));
     const metrics = document.createElement('p'); group.append(metrics);
     dynamic.push(() => {

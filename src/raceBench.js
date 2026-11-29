@@ -87,6 +87,17 @@ export class RaceBench {
       hook(dev.queue, 'writeTexture', a => { ev.upload += bytes(a[1]); });
       hook(dev.queue, 'copyExternalImageToTexture', a => { const s = a[2]; ev.upload += s ? (s.width || s[0] || 0) * (s.height || s[1] || 0) * 4 : 0; });
     }
+    // (each render pass's name, from what it draws into: the scene pass, bloom, the shadow map, the mirror...; the GPU
+    // timings are keyed by the render context's id)
+    const names = this.passNames = {};
+    if (be && typeof be.beginRender === 'function') {
+      const f = be.beginRender;
+      be.beginRender = function (rc) {
+        if (rc && names[rc.id] == null) { const t = rc.renderTarget; names[rc.id] = t ? (t.texture?.name || t.name || (t.isRenderTarget ? 'target ' + (t.width | 0) + 'x' + (t.height | 0) : 'target')) : 'screen'; }
+        return f.apply(this, arguments);
+      };
+      undo.push(() => { be.beginRender = f; });
+    }
     // the main thread's time in each animation frame
     const raf = window.requestAnimationFrame, me = this;
     window.requestAnimationFrame = cb => raf.call(window, t => { const t0 = performance.now(); try { cb(t); } finally { me.cbMs = performance.now() - t0; me.onFrame(t); } });
@@ -189,7 +200,7 @@ export class RaceBench {
         if (opts.keep && P === (opts.passes || PASSES).at(-1)) { if (opts.freeze) G.Q.set('fixeddt', '0.000001'); passes.push(this.summarise(P, this.frames)); this.kept = true; break; }
         this.driving = false; this.pass = null;
         const sum = this.summarise(P, this.frames);
-        if (this.gpuPass) sum.gpuPassesMs = Object.entries(this.gpuPass).map(([id, e]) => [id, r2(e.ms / e.n)]).sort((a, b) => b[1] - a[1]).slice(0, 16);
+        if (this.gpuPass) sum.gpuPassesMs = Object.entries(this.gpuPass).map(([id, e]) => { const [, call, ctx] = id.split(':'); return [(this.passNames?.[ctx] || 'context ' + ctx) + ' #' + call, r2(e.ms / e.n)]; }).sort((a, b) => b[1] - a[1]).slice(0, 16);
         passes.push(sum);
       }
     } finally {
@@ -199,6 +210,8 @@ export class RaceBench {
     const log = { kind: 'race-bench', version: G.version, savedAt: new Date().toISOString(), ...(G.perf?.device?.() || {}), venue: V.id, passes,
       note: 'Frame time is wall time between animation frames; cpu is the main thread inside the frame callback. Each frame moves the car 1/60 s of the race. Software renderers (SwiftShader, llvmpipe, lavapipe) say nothing about phone GPU cost.' };
     this.last = log;
+    // (kept for Dev → Quick across a restart: the figures only, not the per-frame detail)
+    try { localStorage.setItem('greenCounty.lastBench', JSON.stringify({ ...log, userAgent: undefined, budget: undefined, passes: passes.map(q => ({ ...q, spikes: undefined, systemsMs: q.systemsMs.slice(0, 8) })) })); } catch { }
     if (opts.save !== false && G.perf?.save) log.file = G.perf.save(log, 'race-bench');
     const p = passes.find(q => q.name === 'race70') || passes[passes.length - 1];
     G.hud?.toast?.(`Race benchmark done · 70 mph: ${p.frameMs.avg} ms avg · 1% low ${p.fps.low1} fps · worst ${p.frameMs.worst} ms`, 8);

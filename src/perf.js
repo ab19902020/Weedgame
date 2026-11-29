@@ -27,8 +27,8 @@ export const BUDGETS = {
   // draw calls) and a tiny sky cube gives paint and glass their reflections. Medium: 1080p at 60 with FSR from a
   // lower internal resolution, and a cheap sun shadow: a tight 40 m box round you, cast by buildings, people and the
   // brothers (not trees, shrubs, street clutter or traffic, which keep their contact shadows), redrawn every other
-  // frame; sky reflections from a small cube refreshed every 20 s. High: the screen's full resolution (up to 4K) at
-  // 30 with everything. Real lights (each paid for by every lit pixel) stay High only. vehicles: moving cars;
+  // frame; sky reflections from a small cube refreshed every 20 s. High: 1440p ('2K', or the screen's own resolution if
+  // that's less) at 30 with everything (up to 4K before v0.61.2). Real lights (each paid for by every lit pixel) stay High only. vehicles: moving cars;
   // parkedMax: parked cars, kept to a handful (the moving traffic is what fills the streets); people: pedestrians
   // treeNear: the Blender-grown trees (nearTrees.js) out to this distance, the leaf-card crowns beyond.
   // (the crowd is one instanced draw per level of detail, so these are cheap to draw; v0.40 raised them by about
@@ -47,7 +47,7 @@ export const BUDGETS = {
   },
   high: {
     r0: 380, r1: 950, tiles: 70, drawCalls: 320, tris: 900e3, people: 280, vehicles: 50, parkedMax: 12, bubble: 540, parkFill: 0.15, cloudSteps: 16,
-    outH: 2160, pixelRatio: [0.8, 1.5, 1.5], shadow: { size: 2048, extent: 100, far: 600 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.8, 1.0],
+    outH: 1440, pixelRatio: [0.8, 1.5, 1.5], shadow: { size: 2048, extent: 100, far: 600 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.8, 1.0],
     treeDist: 480, treeNear: 120, lampDist: 360, signDist: 260, markDist: 480, vehicleDist: 650, peopleDist: 170,
     post: true, ao: { scale: 0.5, samples: 10 }, bloom: 0.3, ibl: 64, iblEvery: 8, grass: true, ssr: { scale: 0.4, quality: 0.35 }, targetFps: 30, bushes: 1,
   },
