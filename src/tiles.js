@@ -273,57 +273,91 @@ export class Tiles {
   addSigns(t, signs) {
     const S = signs.data, n = Math.floor(S.length / 7); if (!n || !this.signAtlas) return;
     t.signs = [];
-    const pos = [], uvs = [], nor = [];
-    const push = (a, b, c, d, uv, nm) => {
+    const A = this.signAtlas, pos = [], uvs = [], nor = [];
+    // a quad a-b-c-d (counter-clockwise seen from where it faces), its UV rectangle and normal
+    const quad = (a, b, c, d, uv, nm, flip = false) => {
       pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-      const [u0, v0, u1, v1] = uv;
+      let [u0, v0, u1, v1] = uv; if (flip) [u0, u1] = [u1, u0];
       uvs.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
       for (let k = 0; k < 6; k++) nor.push(nm[0], nm[1], nm[2]);
     };
+    const g = (uv, k) => [uv[0] + k, uv[1], uv[2] + k, uv[3]];   // floor(u) carries how the sign glows (signs.js GLOW)
     for (let i = 0; i < n; i++) {
       const x0 = S[i * 7], z0 = S[i * 7 + 1], x1 = S[i * 7 + 2], z1 = S[i * 7 + 3];
       const base = S[i * 7 + 4], dy = S[i * 7 + 5], h = S[i * 7 + 6];
       if (!(h > 0.15)) continue;
       // (a TechZone's frontage reads TechZone whatever the map called the unit: techShop.js sets signText)
-      const uvr = this.signAtlas.alloc(this.signText ? this.signText(signs.text[i], x0 + t.data.ox, z0 + t.data.oz, x1 + t.data.ox, z1 + t.data.oz) : signs.text[i]);
+      const uvr = A.alloc(this.signText ? this.signText(signs.text[i], x0 + t.data.ox, z0 + t.data.oz, x1 + t.data.ox, z1 + t.data.oz) : signs.text[i]);
       if (!uvr) continue;
       t.signs.push(uvr.slot);
       const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 0.4) continue;
       const tx = dx / l, tz = dz / l, nx = dz / l, nz = -dx / l;
-      const off = 0.08, th = 0.05;
+      const kind = uvr.sign, G = uvr.glow;
+      // how far each kind stands off the wall, and how deep its box is
+      const off = 0.08, th = kind === 'lightbox' ? 0.15 : kind === 'neon' ? 0.035 : kind === 'board' ? 0.05 : 0;
       const y0 = t.data.hmin + base + dy, y1 = y0 + h;
       const P = (s, o, y) => [x0 + tx * s + nx * o, y, z0 + tz * s + nz * o];
       const [u0, v0, u1, v1] = uvr.uv;
-      const face = uvr.uv;
-      const solid = [u0 + 0.0008, v0 + 0.0008, u0 + 0.0012, v0 + 0.0012];
-      // winding A-B-C faces back into the wall; the street side is B-A-D
-      const o = off + th;
-      // the name keeps the painted board's shape (8:1) in the middle; the board's own colour carries on to
-      // either end of a longer fascia (it was stretched to fit, and squashed on a narrow one)
-      const front = (sa, sb, ya, yb, ua, va, ub, vb) => {
-        const A = P(sa, o, ya), B = P(sb, o, ya), C = P(sb, o, yb), D = P(sa, o, yb);
-        pos.push(...B, ...A, ...D, ...B, ...D, ...C);
-        uvs.push(ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb);
+      const o = off + (th || 0.035);
+      // winding: the street side is B-A-D
+      const front = (sa, sb, ya, yb, ua, va, ub, vb, oo = o) => {
+        const Aa = P(sa, oo, ya), B = P(sb, oo, ya), C = P(sb, oo, yb), D = P(sa, oo, yb);
+        pos.push(...B, ...Aa, ...D, ...B, ...D, ...C);
+        uvs.push(ua + G, va, ub + G, va, ub + G, vb, ua + G, va, ub + G, vb, ua + G, vb);
         for (let k = 0; k < 6; k++) nor.push(nx, 0, nz);
       };
       const ASP = 8, eu = 1 / 2048, ev = 1 / 4096;
-      let tw = Math.min(l, h * ASP), hp = h;
-      if (l < h * 6) { hp = l / 6; tw = l; }
-      const s0 = (l - tw) / 2, s1 = s0 + tw, ym0 = y0 + (h - hp) / 2, ym1 = ym0 + hp;
-      front(s0, s1, ym0, ym1, u0, v0, u1, v1);
-      if (s1 < l - 1e-3) front(s1, l, ym0, ym1, u0 + eu, v0, u0 + eu, v1);
-      if (s0 > 1e-3) front(0, s0, ym0, ym1, u1 - eu, v0, u1 - eu, v1);
-      if (ym0 > y0 + 1e-3) { front(0, l, y0, ym0, u0 + eu, v0 + ev, u0 + eu, v0 + ev); front(0, l, ym1, y1, u0 + eu, v1 - ev, u0 + eu, v1 - ev); }
-      push(P(l, off, y0), P(0, off, y0), P(0, off, y1), P(l, off, y1), solid, [-nx, 0, -nz]);
-      push(P(0, off, y1), P(l, off, y1), P(l, o, y1), P(0, o, y1), solid, [0, 1, 0]);
-      push(P(0, o, y0), P(l, o, y0), P(l, off, y0), P(0, off, y0), solid, [0, -1, 0]);
+      if (kind === 'glass') {
+        // gilding on the shop window, below the fascia, off-centre from the door
+        const tw = Math.min(l * 0.75, 4), hq = tw / ASP, sc = Math.max(tw / 2 + 0.15, Math.min(l - tw / 2 - 0.15, l * 0.4));
+        const yc = t.data.hmin + base + dy * 0.52;
+        front(sc - tw / 2, sc + tw / 2, yc - hq / 2, yc + hq / 2, u0, v0, u1, v1, off - 0.03);
+      } else {
+        // the name keeps the painted board's shape (8:1) in the middle; the board's own colour carries on to
+        // either end of a longer fascia (it was stretched to fit, and squashed on a narrow one)
+        let tw = Math.min(l, h * ASP), hp = h;
+        if (l < h * 6) { hp = l / 6; tw = l; }
+        if (kind === 'raised') { tw = Math.min(tw, l * 0.86); hp = Math.min(hp, tw / ASP); }   // letters, no board: a margin of fascia each side
+        const s0 = (l - tw) / 2, s1 = s0 + tw, ym0 = y0 + (h - hp) / 2, ym1 = ym0 + hp;
+        front(s0, s1, ym0, ym1, u0, v0, u1, v1);
+        if (th) {
+          // (the slot's left-most column is the board's plain colour: signs.js)
+          const pu = u0 + eu, pv = (v0 + v1) / 2;
+          if (s1 < l - 1e-3) front(s1, l, ym0, ym1, pu, pv, pu, pv);
+          if (s0 > 1e-3) front(0, s0, ym0, ym1, pu, pv, pu, pv);
+          if (ym0 > y0 + 1e-3) { front(0, l, y0, ym0, pu, pv, pu, pv); front(0, l, ym1, y1, pu, pv, pu, pv); }
+          // the box: a lightbox's dark metal sides, a board's own colour
+          const side = kind === 'lightbox' || kind === 'neon' ? A.solid('dark') : [pu, pv, pu, pv];
+          quad(P(l, off, y0), P(0, off, y0), P(0, off, y1), P(l, off, y1), side, [-nx, 0, -nz]);
+          quad(P(0, off, y1), P(l, off, y1), P(l, o, y1), P(0, o, y1), side, [0, 1, 0]);
+          quad(P(0, o, y0), P(l, o, y0), P(l, off, y0), P(0, off, y0), side, [0, -1, 0]);
+          quad(P(0, off, y0), P(0, o, y0), P(0, o, y1), P(0, off, y1), side, [-tx, 0, -tz]);
+          quad(P(l, o, y0), P(l, off, y0), P(l, off, y1), P(l, o, y1), side, [tx, 0, tz]);
+        }
+      }
+      // a projecting sign at one end of the frontage: an emblem on an iron bracket, readable from both ways
+      if (uvr.blade && l > 3) {
+        const bs = Math.max(0.5, Math.min(0.78, h * 1.7)), end = uvr.seed & 1 ? l - 0.18 : 0.18;
+        const yt = kind === 'glass' ? y1 : y1 + 0.02, yb = yt - bs - 0.06, o0 = 0.16, o1 = o0 + bs;
+        const Pp = (o2, y, ds = 0) => P(end + ds, o2, y), iron = A.solid('iron');
+        // the bracket: a bar out from the wall over the panel, and a short stay
+        const bw = 0.025;
+        const Q = (o2, y, ds) => [x0 + tx * (end + ds) + nx * o2, y, z0 + tz * (end + ds) + nz * o2];
+        quad(Q(0.02, yt + 0.05, -bw), Q(o1 + 0.06, yt + 0.05, -bw), Q(o1 + 0.06, yt + 0.05, bw), Q(0.02, yt + 0.05, bw), iron, [0, 1, 0]);
+        quad(Q(0.02, yt, bw), Q(o1 + 0.06, yt, bw), Q(o1 + 0.06, yt + 0.05, bw), Q(0.02, yt + 0.05, bw), iron, [tx, 0, tz]);
+        quad(Q(o1 + 0.06, yt, -bw), Q(0.02, yt, -bw), Q(0.02, yt + 0.05, -bw), Q(o1 + 0.06, yt + 0.05, -bw), iron, [-tx, 0, -tz]);
+        const bu = g(uvr.blade.uv, Math.max(G, 1));
+        // both faces, each reading the right way round (one face's u runs the other way)
+        quad(Pp(o1, yb, 0.008), Pp(o0, yb, 0.008), Pp(o0, yt - 0.06, 0.008), Pp(o1, yt - 0.06, 0.008), bu, [tx, 0, tz]);
+        quad(Pp(o0, yb, -0.008), Pp(o1, yb, -0.008), Pp(o1, yt - 0.06, -0.008), Pp(o0, yt - 0.06, -0.008), bu, [-tx, 0, -tz]);
+      }
     }
     if (!pos.length) return;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    const m = new THREE.Mesh(g, this.signAtlas.material);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    const m = new THREE.Mesh(geo, A.material);
     t.group.add(m);
   }
   // rebuild a tile's shop signs (after signText changes)

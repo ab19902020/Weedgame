@@ -1,41 +1,71 @@
-// Shop fascia boards. One shared atlas, one material. The tile worker places each board;
-// the painting here is the chain's colours and its real name.
+// Shop, pub and takeaway signs. One shared atlas, one material, one mesh per tile (tiles.js addSigns): every
+// board's lettering is painted into a slot here, and the kind of sign rides in the UVs (floor(u) = how it glows),
+// so a lightbox, a neon, a signwritten board and cut-out raised letters all draw in the same call.
+// Lettering uses the device's own fonts through CSS generic families (no font files are shipped: docs/SOURCES.md);
+// condensed, rounded, outlined, extruded and neon looks are drawn procedurally on top so they read the same anywhere.
 import * as THREE from 'three/webgpu';
-import { texture, uv } from 'three/tsl';
+import { texture, uv, float, step, mix, floor } from 'three/tsl';
 import { U } from './env.js';
-import { fasciaBrand, brandStyle } from './brands.js';
+import { fasciaBrand, brandStyle, dress } from './brands.js';
 
-// 336 x 42 slots (a third sharper than before), 6 x 97 = 582 of them (Reading's centre needs ~400);
-// painted at 256 x 32 and scaled
+// 336 x 42 slots, 6 x 97 = 582 of them (Reading's centre needs ~400); painted at 256 x 32 and scaled.
+// Slot 0 holds flat colours (bracket iron, lightbox rims); projecting-sign emblems pack 8 to a slot (42 x 42 each).
 const W = 2048, H = 4096, SW = 336, SH = 42, COLS = Math.floor(W / SW), ROWS = Math.floor(H / SH), K = SW / 256;
-const FALLBACK = { bg: '#16324F', fg: '#F4F0E6', weight: 700, track: '0px', serif: false, italic: false, upper: false, bar: null, barColor: '#ffffff', mark: null };
+const FALLBACK = { bg: '#16324F', fg: '#F4F0E6', weight: 700, track: '0px', serif: false, italic: false, upper: false, bar: null, barColor: '#ffffff', mark: null, font: 'sans', sign: 'board', tag: '' };
+// how each kind of sign glows: floor(u) of its UVs (the texture repeats, so u + n samples the same texel)
+export const GLOW = { board: 0, raised: 1, glass: 1, lightbox: 2, neon: 3 };
+const BLADE_BASE = 1 << 20;
+// flat-colour texels in slot 0: iron, rim white, dark, brass
+const SOLID = { iron: 4, rim: 12, dark: 20, brass: 28 };
 
-function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = k => Math.max(0, Math.min(255, Math.round(((n >> k) & 255) * f)));
-  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
-}
+const FAMILY = {
+  sans: 'Helvetica, Arial, Roboto, "Liberation Sans", sans-serif',
+  serif: 'Georgia, "Times New Roman", "Noto Serif", "Liberation Serif", serif',
+  slab: '"Roboto Slab", Rockwell, "Courier New", "Courier Prime", serif',
+  script: '"Brush Script MT", "Segoe Script", "Dancing Script", cursive',
+  cond: '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", sans-serif-condensed, sans-serif',
+  round: '"Arial Rounded MT Bold", "Varela Round", Nunito, Verdana, sans-serif',
+  black: '"Arial Black", Impact, Roboto, "Liberation Sans", sans-serif',
+  mono: '"Courier New", "Roboto Mono", "Liberation Mono", monospace',
+};
+const SQUEEZE = { cond: 0.8, black: 0.92 };
+
+function hex(c) { const n = parseInt(String(c).slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function shade(c, f) { const [r, g, b] = hex(c); const ch = v => Math.max(0, Math.min(255, Math.round(v * f))); return `rgb(${ch(r)}, ${ch(g)}, ${ch(b)})`; }
+function tint(c, t, to = 255) { const [r, g, b] = hex(c); const ch = v => Math.round(v + (to - v) * t); return `rgb(${ch(r)}, ${ch(g)}, ${ch(b)})`; }
+function lum(c) { const [r, g, b] = hex(c); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
 function fontOf(b, size) {
   const style = b.italic ? 'italic' : 'normal';
-  const family = b.serif ? 'Georgia, "Times New Roman", serif' : 'Arial, Helvetica, sans-serif';
-  return `${style} ${b.weight || 700} ${size}px ${family}`;
+  return `${style} ${b.weight || 700} ${size}px ${FAMILY[b.font] || (b.serif ? FAMILY.serif : FAMILY.sans)}`;
 }
 
 export class SignAtlas {
   constructor() {
     this.canvas = document.createElement('canvas'); this.canvas.width = W; this.canvas.height = H;
     this.ctx = this.canvas.getContext('2d');
-    this.free_ = Array.from({ length: COLS * ROWS }, (_, i) => i);
+    this.free_ = Array.from({ length: COLS * ROWS - 1 }, (_, i) => i + 1);   // (slot 0: the flat colours)
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    this.tex.wrapS = THREE.RepeatWrapping;
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.38, metalness: 0 });
-    const c = texture(this.tex, uv()).rgb;
+    const t = texture(this.tex, uv()), c = t.rgb, g = floor(uv().x);
     m.colorNode = c;
-    m.emissiveNode = c.mul(U.night).mul(1.15);
+    // painted board 0.45 at night (the street lights), raised letters 0.7 (halo-lit), lightbox 1.6, neon 2.6 and
+    // a little by day too
+    const night = float(0.45).add(step(0.5, g).mul(0.25)).add(step(1.5, g).mul(0.9)).add(step(2.5, g).mul(1.0));
+    const day = step(1.5, g).mul(0.12).add(step(2.5, g).mul(0.38));
+    m.emissiveNode = c.mul(mix(day, night, U.night));
+    m.opacityNode = t.a; m.alphaTest = 0.4; m.side = THREE.DoubleSide;   // raised letters, gilding on the glass and emblems are cut out
     this.material = m;
-    this.dirty = false;
+    this.dirty = true;
     this.byText = new Map(); this.slotText = new Map(); this.refs = new Map();
+    this.blades = new Map(); this.bladeOf = new Map(); this.bladeFree = [];
+    const p = this.ctx;
+    for (const [k, col] of [['iron', '#141416'], ['rim', '#F4F2EC'], ['dark', '#2A2B2E'], ['brass', '#B08D3C']]) { p.fillStyle = col; p.fillRect(SOLID[k] - 4, 0, 8, SH); }
   }
+  solid(k) { const u = SOLID[k] / W, v = 1 - (SH / 2) / H; return [u, v, u, v]; }
+  free_count() { return this.free_.length; }
   // boards with the same name share one painted slot (counted, so it's freed when the last goes)
   alloc(text) {
     if (!text) return null;
@@ -43,78 +73,225 @@ export class SignAtlas {
     if (hit) { this.refs.set(hit.slot, this.refs.get(hit.slot) + 1); return hit; }
     const slot = this.free_.shift(); if (slot == null) { this.misses = (this.misses || 0) + 1; return null; }
     const [label, bid] = text.split('\u0000');   // (a fascia's name comes with its brand's id)
-    const b = (bid ? brandStyle(+bid, label) : null) || fasciaBrand(label, true) || FALLBACK;
+    const b = dress((bid ? brandStyle(+bid, label) : null) || fasciaBrand(label, true) || { ...FALLBACK, label });
     const cx = (slot % COLS) * SW, cy = Math.floor(slot / COLS) * SH, p = this.ctx;
-    p.save(); p.translate(cx, cy); p.scale(K, K); paintFascia(p, 0, 0, 256, 32, b.label || label, b); p.restore();
+    p.save(); p.beginPath(); p.rect(cx, cy, SW, SH); p.clip(); p.clearRect(cx, cy, SW, SH);
+    p.translate(cx, cy); p.scale(K, K); paintSign(p, 256, 32, b.label || label, b); p.restore();
     this.dirty = true;
-    const r = { slot, uv: [cx / W, 1 - (cy + SH) / H, (cx + SW) / W, 1 - cy / H] };
+    const sign = GLOW[b.sign] != null ? b.sign : 'board';
+    const r = { slot, uv: [cx / W, 1 - (cy + SH) / H, (cx + SW) / W, 1 - cy / H], sign, glow: GLOW[sign], canopy: !!b.canopy, pub: !!b.pub, blade: null, seed: hash(label) };
+    // a projecting sign's emblem, where the shop has one and the atlas has room to spare
+    if (b.blade && !b.canopy && this.free_.length > 60) r.blade = this.allocBlade(label, b);
     this.byText.set(text, r); this.slotText.set(slot, text); this.refs.set(slot, 1);
     return r;
   }
+  allocBlade(label, b) {
+    let sub = this.bladeFree.shift();
+    if (sub == null) {
+      const slot = this.free_.shift(); if (slot == null) return null;
+      for (let k = 0; k < 8; k++) this.bladeFree.push(slot * 8 + k);
+      this.blades.set(slot, 0); sub = this.bladeFree.shift();
+    }
+    const slot = sub >> 3, k = sub & 7, cx = (slot % COLS) * SW + k * SH, cy = Math.floor(slot / COLS) * SH, p = this.ctx;
+    this.blades.set(slot, this.blades.get(slot) + 1);
+    p.save(); p.beginPath(); p.rect(cx, cy, SH, SH); p.clip(); p.clearRect(cx, cy, SH, SH);
+    p.translate(cx, cy); p.scale(K, K); paintEmblem(p, 32, label, b); p.restore();
+    return { id: BLADE_BASE + sub, uv: [(cx + 0.5) / W, 1 - (cy + SH - 0.5) / H, (cx + SH - 0.5) / W, 1 - (cy + 0.5) / H] };
+  }
   free(slot) {
+    if (slot >= BLADE_BASE) {
+      const sub = slot - BLADE_BASE, s = sub >> 3; this.bladeFree.push(sub);
+      const n = (this.blades.get(s) || 1) - 1; this.blades.set(s, n);
+      if (n <= 0) { this.blades.delete(s); this.bladeFree = this.bladeFree.filter(q => (q >> 3) !== s); this.free_.push(s); }
+      return;
+    }
     const n = (this.refs.get(slot) || 1) - 1;
     if (n > 0) { this.refs.set(slot, n); return; }
-    this.refs.delete(slot); const t = this.slotText.get(slot); this.slotText.delete(slot); if (t != null) this.byText.delete(t);
+    this.refs.delete(slot); const t = this.slotText.get(slot); this.slotText.delete(slot);
+    if (t != null) { const r = this.byText.get(t); this.byText.delete(t); if (r?.blade) this.free(r.blade.id); }
     this.free_.push(slot);
   }
   flush() { if (this.dirty) { this.tex.needsUpdate = true; this.dirty = false; } }
 }
 
-function paintFascia(p, x, y, w, h, text, b) {
-  p.save();
-  p.fillStyle = b.bg; p.fillRect(x, y, w, h);
-  if (b.mark === 'aldi') { p.fillStyle = '#FF6200'; p.fillRect(x, y, w * 0.2, h); }
-  if (b.mark === 'split') { p.fillStyle = '#0054A6'; p.fillRect(x + w * 0.5, y, w * 0.5, h); }
-  const gloss = p.createLinearGradient(0, y, 0, y + h);
-  gloss.addColorStop(0, 'rgba(255,255,255,0.28)');
-  gloss.addColorStop(0.42, 'rgba(255,255,255,0)');
-  gloss.addColorStop(1, 'rgba(0,0,0,0.2)');
-  p.fillStyle = gloss; p.fillRect(x, y, w, h);
-  if (b.bar) {
-    p.fillStyle = b.barColor || '#ffffff';
-    const bh = Math.max(3, Math.round(h * 0.14));
-    if (b.bar === 'top') p.fillRect(x, y, w, bh); else p.fillRect(x, y + h - bh, w, bh);
+// ---------------------------------------------------------------- painting
+function fit(p, b, text, maxW, size, min = 8) {
+  const sq = SQUEEZE[b.font] || 1;
+  p.font = fontOf(b, size); p.letterSpacing = b.track || '0px';
+  while (p.measureText(text).width * sq > maxW && size > min) { size -= 0.5; p.font = fontOf(b, size); }
+  return { size, sq, w: Math.min(maxW, p.measureText(text).width * sq) };
+}
+// one line of lettering, centred on (cx, cy): fill, with an optional outline, drop shadow, extrusion and neon glow
+function letters(p, text, cx, cy, b, o) {
+  const sq = SQUEEZE[b.font] || 1;
+  p.save(); p.translate(cx, cy); p.scale(sq, 1);
+  p.textAlign = 'center'; p.textBaseline = 'middle'; p.lineJoin = 'round';
+  if (o.extrude) for (let i = o.extrude; i >= 1; i--) { p.fillStyle = o.side; p.fillText(text, i * 0.7 / sq, i * 0.8); }
+  if (o.shadow) { p.fillStyle = o.shadow; p.fillText(text, 1.1 / sq, 1.3); }
+  if (o.glow) {
+    p.shadowColor = o.glow; p.shadowBlur = 7; p.strokeStyle = o.glow; p.lineWidth = 2.4; p.strokeText(text, 0, 0);
+    p.shadowBlur = 3; p.strokeText(text, 0, 0); p.shadowBlur = 0;
+    p.strokeStyle = tint(o.glow.startsWith('#') ? o.glow : '#ffffff', 0.65); p.lineWidth = 1; p.strokeText(text, 0, 0);
+    p.restore(); return;
   }
-  if (b.mark === 'dots') {
-    p.fillStyle = '#EE1C2E';
-    const n = 7, r = 2.1, yb = y + h - 5;
-    for (let i = 0; i < n; i++) { p.beginPath(); p.arc(x + w * (0.32 + 0.36 * i / (n - 1)), yb, r, 0, Math.PI * 2); p.fill(); }
-  }
-  let label = b.upper ? String(text).toUpperCase() : String(text);
-  let left = 8;
-  if (b.mark === 'lidl') {
-    const cx = x + 18, cy = y + h / 2;
-    p.fillStyle = '#FFD200'; p.beginPath(); p.arc(cx, cy, 11, 0, Math.PI * 2); p.fill();
-    p.fillStyle = '#E30613'; p.beginPath(); p.arc(cx, cy, 7, 0, Math.PI * 2); p.fill();
-    p.fillStyle = '#0050AA'; p.beginPath(); p.arc(cx, cy, 3.5, 0, Math.PI * 2); p.fill();
-    left = 32;
-  } else if (b.mark === 'clover') {
-    clover(p, x + 16, y + h / 2, 7, b.fg);
-    left = 30;
-  } else if (b.mark === 'aldi') left = Math.round(w * 0.2) + 4;
-  p.fillStyle = b.fg;
-  p.textAlign = 'center'; p.textBaseline = 'middle';
-  const light = parseInt(b.fg.slice(1), 16) > 0x888888;
-  p.shadowColor = light ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.25)';
-  p.shadowBlur = 0; p.shadowOffsetY = 1;
-  // letters most of the board's height, as on a real fascia (shrunk to fit long names)
-  let size = b.serif ? 22 : 24;
-  p.font = fontOf(b, size);
-  const maxW = w - left - 10;
-  while (p.measureText(label).width > maxW && size > 9) { size--; p.font = fontOf(b, size); }
-  p.letterSpacing = b.track || '0px';
-  const cx = x + left + (w - left) / 2;
-  const cy = y + h / 2 + (b.bar === 'bottom' ? -1 : 0);
-  p.fillText(label, cx, cy);
-  p.letterSpacing = '0px';
-  p.shadowColor = 'transparent';
-  p.strokeStyle = shade(b.bg, 0.55); p.lineWidth = 2;
-  p.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  if (o.outline) { p.strokeStyle = o.outline; p.lineWidth = o.outlineW || 2; p.strokeText(text, 0, 0); }
+  if (o.round) { p.strokeStyle = o.fill; p.lineWidth = 1.4; p.strokeText(text, 0, 0); }   // softened corners
+  p.fillStyle = o.fill; p.fillText(text, 0, 0);
   p.restore();
 }
-function clover(p, x, y, r, color) {
-  p.fillStyle = color;
-  for (const [dx, dy] of [[0, -0.72], [0, 0.72], [-0.72, 0], [0.72, 0]]) {
-    p.beginPath(); p.arc(x + dx * r, y + dy * r, r * 0.48, 0, Math.PI * 2); p.fill();
+function gilt(p, y0, y1) {
+  const g = p.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, '#FFF1B8'); g.addColorStop(0.45, '#E3B654'); g.addColorStop(0.55, '#B8862E'); g.addColorStop(1, '#F2D27A');
+  return g;
+}
+function rrect(p, x, y, w, h, r) { p.beginPath(); p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r); p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath(); }
+
+function paintSign(p, w, h, text, b) {
+  const kind = GLOW[b.sign] != null ? b.sign : 'board';
+  const label = b.upper ? String(text).toUpperCase() : String(text);
+  const v = hash(label + b.id) % 4, tag = b.tag || '';
+  const light = lum(b.fg) > 0.55;
+  let left = 6, right = 6;
+  const markSize = 20;
+  // the board itself
+  if (kind === 'board' || kind === 'lightbox' || kind === 'neon') {
+    if (kind === 'neon') {
+      p.fillStyle = shade(b.bg, 0.22); p.fillRect(0, 0, w, h);
+      p.fillStyle = 'rgba(255,255,255,0.04)'; for (let x = 0; x < w; x += 8) p.fillRect(x, 0, 1, h);   // the dark backboard's planks
+      p.shadowColor = b.fg; p.shadowBlur = 5; p.strokeStyle = b.fg; p.lineWidth = 1.2;
+      rrect(p, 2.5, 2.5, w - 5, h - 5, v & 1 ? 6 : 2); p.stroke(); p.shadowBlur = 0;
+    } else {
+      p.fillStyle = b.bg; p.fillRect(0, 0, w, h);
+      if (kind === 'lightbox') {
+        // backlit: brighter in the middle, a pale rim round the face
+        const g = p.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w * 0.55);
+        g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0.08)');
+        p.fillStyle = g; p.fillRect(0, 0, w, h);
+        p.strokeStyle = tint(b.bg, 0.35); p.lineWidth = 1.5; p.strokeRect(1.5, 1.5, w - 3, h - 3);
+      } else {
+        // a painted timber board: a moulding, a signwriter's line, or a raised panel
+        const gloss = p.createLinearGradient(0, 0, 0, h);
+        gloss.addColorStop(0, 'rgba(255,255,255,0.16)'); gloss.addColorStop(0.5, 'rgba(255,255,255,0)'); gloss.addColorStop(1, 'rgba(0,0,0,0.22)');
+        p.fillStyle = gloss; p.fillRect(0, 0, w, h);
+        if (v === 0 || b.pub) {
+          p.strokeStyle = shade(b.bg, 0.5); p.lineWidth = 2.5; p.strokeRect(1.25, 1.25, w - 2.5, h - 2.5);
+          p.strokeStyle = tint(b.bg, 0.25); p.lineWidth = 0.8; p.strokeRect(3, 3, w - 6, h - 6);
+          if (b.pub) { p.strokeStyle = gilt(p, 0, h); p.lineWidth = 0.9; p.strokeRect(4.5, 4.5, w - 9, h - 9); }
+        } else if (v === 1) {
+          p.strokeStyle = b.fg; p.globalAlpha = 0.55; p.lineWidth = 0.8; rrect(p, 4, 3.5, w - 8, h - 7, 5); p.stroke(); p.globalAlpha = 1;
+        } else if (v === 2) {
+          p.fillStyle = tint(b.bg, 0.08); rrect(p, 5, 4, w - 10, h - 8, h / 2 - 4); p.fill();
+          p.strokeStyle = shade(b.bg, 0.6); p.lineWidth = 1; p.stroke();
+        } else {
+          p.fillStyle = shade(b.bg, 0.7); p.fillRect(0, 0, w, 2.5); p.fillRect(0, h - 2.5, w, 2.5);
+        }
+      }
+    }
+    if (b.bar) { p.fillStyle = b.barColor || '#ffffff'; const bh = Math.max(3, Math.round(h * 0.13)); p.fillRect(0, b.bar === 'top' ? 0 : h - bh, w, bh); }
   }
+  // a pictogram at the left end
+  if (b.mark && kind !== 'glass') { mark(p, b.mark, 6 + markSize / 2, h / 2, markSize * 0.42, kind === 'neon' ? b.fg : b.fg, kind === 'neon'); left = 8 + markSize; }
+  else if (b.pub && kind === 'board') { left = right = 18; ornament(p, 9, h / 2, b); ornament(p, w - 9, h / 2, b); }
+  // the name, and a line under it
+  const maxW = w - left - right - 4, cx = left + (w - left - right) / 2;
+  const two = tag && kind !== 'glass' && kind !== 'raised';
+  const nameH = two ? h * 0.62 : h;
+  const base = kind === 'glass' ? 15 : b.font === 'script' ? (two ? 19 : 25) : (two ? 16 : 22);
+  const f = fit(p, b, label, maxW, base);
+  const cy = two ? nameH * 0.56 + 1 : h / 2 + (b.bar === 'bottom' ? -1.5 : 0) + (b.font === 'script' ? 1 : 0);
+  if (kind === 'neon') letters(p, label, cx, cy, b, { glow: b.fg });
+  else if (kind === 'raised') {
+    // cut-out letters standing off the fascia: a solid side for their depth, a soft halo shadow
+    letters(p, label, cx, cy, b, { fill: b.fg, extrude: 2, side: shade(b.fg, 0.45), outline: shade(b.fg, 0.35), outlineW: 1.2, round: b.font === 'round' });
+  } else if (kind === 'glass') {
+    glassArc(p, label, w, h, b);
+  } else {
+    const gold = b.pub && light && (hash(label) & 1);
+    letters(p, label, cx, cy, b, {
+      fill: gold ? gilt(p, cy - f.size / 2, cy + f.size / 2) : b.fg,
+      shadow: kind === 'board' ? (light ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.22)') : null,
+      outline: gold ? shade('#6B4A12', 1) : (kind === 'lightbox' && light ? shade(b.bg, 0.45) : (v === 3 ? shade(b.bg, 0.5) : null)), outlineW: 1.4,
+      round: b.font === 'round',
+    });
+  }
+  if (two) {
+    const tb = { ...b, font: b.font === 'script' ? 'serif' : b.font === 'black' ? 'sans' : b.font, italic: false, weight: 600, track: '1px' };
+    fit(p, tb, tag, maxW, 7.5, 5);
+    if (kind === 'neon') letters(p, tag, cx, h * 0.8, tb, { glow: tint(b.fg, 0.2) });
+    else letters(p, tag, cx, h * 0.8, tb, { fill: b.pub && light ? '#E9CF85' : tint(b.fg, 0.08, 128) });
+  }
+  p.letterSpacing = '0px';
+  // the left-most column is the board's plain colour: tiles.js carries it on along a longer fascia and round the box
+  if (kind !== 'raised' && kind !== 'glass') { p.fillStyle = kind === 'neon' ? shade(b.bg, 0.22) : b.bg; p.fillRect(0, 0, 1.6, h); }
+}
+// gilding on the window: the name in an arc, with a dark keyline so it reads against the glass
+function glassArc(p, label, w, h, b) {
+  const tb = { ...b };
+  const f = fit(p, tb, label, w * 0.86, 15, 7);
+  const col = gilt(p, h * 0.1, h * 0.9);
+  const n = label.length;
+  if (n > 24) { letters(p, label, w / 2, h / 2, tb, { fill: col, outline: '#1A1208', outlineW: 1.6 }); return; }
+  const R = w * 0.75, total = f.w, cx = w / 2, cy = h / 2 + R - 3;
+  p.save(); p.textAlign = 'center'; p.textBaseline = 'middle'; p.lineJoin = 'round';
+  let a = -total / R / 2;
+  for (const ch of label) {
+    const cw = p.measureText(ch).width * f.sq;
+    const ang = a + cw / R / 2;
+    p.save(); p.translate(cx + Math.sin(ang) * R, cy - Math.cos(ang) * R); p.rotate(ang); p.scale(f.sq, 1);
+    p.strokeStyle = '#1A1208'; p.lineWidth = 2.4; p.strokeText(ch, 0, 0);
+    p.fillStyle = col; p.fillText(ch, 0, 0); p.restore();
+    a += cw / R;
+  }
+  p.restore();
+}
+function ornament(p, x, y, b) {
+  p.save(); p.fillStyle = gilt(p, y - 5, y + 5);
+  p.beginPath(); p.moveTo(x, y - 5); p.lineTo(x + 3, y); p.lineTo(x, y + 5); p.lineTo(x - 3, y); p.closePath(); p.fill();
+  p.fillRect(x - 6, y - 0.4, 12, 0.8); p.restore();
+}
+// the round or shield-shaped emblem on a projecting sign: the shop's pictogram, or its initials
+function paintEmblem(p, s, label, b) {
+  const v = hash(label) % 3, m = s / 2;
+  p.save();
+  p.fillStyle = b.bg; p.strokeStyle = b.fg; p.lineWidth = 1.6;
+  p.beginPath();
+  if (v === 0) p.arc(m, m, m - 1.5, 0, Math.PI * 2);
+  else if (v === 1) rrect(p, 1.5, 1.5, s - 3, s - 3, 4);
+  else { p.moveTo(2, 2); p.lineTo(s - 2, 2); p.lineTo(s - 2, s * 0.55); p.quadraticCurveTo(s - 2, s - 3, m, s - 1); p.quadraticCurveTo(2, s - 3, 2, s * 0.55); p.closePath(); }
+  p.fill(); p.stroke();
+  if (b.mark) mark(p, b.mark, m, m, s * 0.28, b.fg, b.sign === 'neon');
+  else {
+    const words = String(label).replace(/^the\s+/i, '').split(/[\s&-]+/).filter(Boolean);
+    const ini = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
+    const eb = { ...b, italic: false, weight: 800 };
+    fit(p, eb, ini, s - 9, 14, 6);
+    letters(p, ini, m, m + 1, eb, { fill: b.fg });
+  }
+  p.restore();
+}
+// simple original pictograms
+function mark(p, kind, x, y, r, col, neon) {
+  p.save(); p.translate(x, y);
+  p.fillStyle = col; p.strokeStyle = col; p.lineWidth = Math.max(1, r * 0.22); p.lineCap = 'round'; p.lineJoin = 'round';
+  if (neon) { p.shadowColor = col; p.shadowBlur = 5; }
+  const P = () => p.beginPath();
+  switch (kind) {
+    case 'basket': P(); p.moveTo(-r, -r * 0.2); p.lineTo(r, -r * 0.2); p.lineTo(r * 0.7, r * 0.8); p.lineTo(-r * 0.7, r * 0.8); p.closePath(); p.stroke(); P(); p.arc(0, -r * 0.2, r * 0.6, Math.PI, 0); p.stroke(); break;
+    case 'cross': p.fillRect(-r * 0.3, -r, r * 0.6, r * 2); p.fillRect(-r, -r * 0.3, r * 2, r * 0.6); break;
+    case 'bean': P(); p.ellipse(0, 0, r * 0.65, r, 0.5, 0, Math.PI * 2); p.fill(); p.strokeStyle = 'rgba(0,0,0,0.45)'; P(); p.moveTo(-r * 0.2, -r * 0.8); p.quadraticCurveTo(r * 0.3, 0, -r * 0.1, r * 0.8); p.stroke(); break;
+    case 'star': P(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i & 1 ? r * 0.45 : r; p.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } p.closePath(); p.fill(); break;
+    case 'smile': P(); p.arc(0, 0, r, 0, Math.PI * 2); p.stroke(); p.fillRect(-r * 0.45, -r * 0.4, r * 0.25, r * 0.3); p.fillRect(r * 0.2, -r * 0.4, r * 0.25, r * 0.3); P(); p.arc(0, r * 0.05, r * 0.55, 0.2, Math.PI - 0.2); p.stroke(); break;
+    case 'drumstick': P(); p.ellipse(-r * 0.15, -r * 0.2, r * 0.65, r * 0.8, -0.7, 0, Math.PI * 2); p.fill(); p.fillRect(r * 0.15, r * 0.2, r * 0.25, r * 0.7); P(); p.arc(r * 0.45, r * 0.95, r * 0.18, 0, Math.PI * 2); p.arc(r * 0.15, r * 0.95, r * 0.18, 0, Math.PI * 2); p.fill(); break;
+    case 'fork': p.fillRect(-r * 0.1, -r * 0.1, r * 0.2, r * 1.1); for (const dx of [-0.45, -0.15, 0.15, 0.45]) p.fillRect(dx * r - r * 0.06, -r, r * 0.12, r * 0.7); p.fillRect(-r * 0.5, -r * 0.35, r, r * 0.25); break;
+    case 'flame': P(); p.moveTo(0, -r); p.quadraticCurveTo(r, -r * 0.1, r * 0.55, r * 0.6); p.quadraticCurveTo(0, r * 1.1, -r * 0.55, r * 0.6); p.quadraticCurveTo(-r * 0.9, 0, 0, -r); p.fill(); break;
+    case 'slice': P(); p.moveTo(0, r); p.lineTo(-r * 0.8, -r * 0.6); p.quadraticCurveTo(0, -r * 1.05, r * 0.8, -r * 0.6); p.closePath(); p.fill(); p.fillStyle = 'rgba(0,0,0,0.35)'; for (const [a, b2] of [[-0.2, -0.3], [0.25, -0.1], [0, 0.35]]) { P(); p.arc(a * r, b2 * r, r * 0.13, 0, Math.PI * 2); p.fill(); } break;
+    case 'bed': p.fillRect(-r, 0, r * 2, r * 0.4); p.fillRect(-r, -r * 0.6, r * 0.2, r * 1.4); p.fillRect(r * 0.8, 0, r * 0.2, r * 0.8); P(); p.arc(-r * 0.45, -r * 0.2, r * 0.25, 0, Math.PI * 2); p.fill(); break;
+    case 'drop': P(); p.moveTo(0, -r); p.quadraticCurveTo(r * 0.9, r * 0.1, 0, r); p.quadraticCurveTo(-r * 0.9, r * 0.1, 0, -r); p.fill(); break;
+    case 'leaf': P(); p.moveTo(-r * 0.8, r * 0.8); p.quadraticCurveTo(-r * 0.8, -r, r * 0.9, -r * 0.9); p.quadraticCurveTo(r * 0.8, r * 0.8, -r * 0.8, r * 0.8); p.fill(); break;
+    case 'snow': for (let i = 0; i < 3; i++) { p.save(); p.rotate(i * Math.PI / 3); P(); p.moveTo(0, -r); p.lineTo(0, r); p.stroke(); p.restore(); } break;
+    case 'paw': P(); p.ellipse(0, r * 0.35, r * 0.5, r * 0.4, 0, 0, Math.PI * 2); p.fill(); for (const [a, b2] of [[-0.6, -0.25], [-0.22, -0.65], [0.22, -0.65], [0.6, -0.25]]) { P(); p.arc(a * r, b2 * r, r * 0.2, 0, Math.PI * 2); p.fill(); } break;
+    case 'key': P(); p.arc(-r * 0.45, 0, r * 0.45, 0, Math.PI * 2); p.stroke(); p.fillRect(0, -r * 0.1, r, r * 0.2); p.fillRect(r * 0.6, 0, r * 0.15, r * 0.4); break;
+    default: P(); p.arc(0, 0, r * 0.6, 0, Math.PI * 2); p.fill();
+  }
+  p.restore();
 }
