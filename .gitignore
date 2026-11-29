@@ -13,5 +13,6 @@ __pycache__/
 www/assets/home/episodes/*.mp4
 builds/Green-County-*-dev.apk
 *.idsig
-perf/*.trace.json
-perf/*.log
+# raw measurement output (tools/perf/*): only the written-up report is kept
+perf/*
+!perf/*.md
