@@ -442,8 +442,9 @@ function step(dt, render) {
     }
     if (!G._needGround) G._groundAt ||= now;
     G._loadFrom ||= now;
-    // (and never for ever: 45 s after the ground is in, or 2 minutes of play in all, whatever is still loading)
-    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000) || now - G._loadFrom > 120000) loading.done();
+    // (and never for ever: 45 s after the ground is in unless the shaders are still coming steadily, 2 minutes at most)
+    const building = G._warm && !G._warmDone && now - (G._warmProgressAt || 0) < 15000;
+    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000 && !building) || now - G._loadFrom > 120000) loading.done();
   } else if (G.tiles.drainMs) G.tiles.drainMs = undefined;
   // the drone's sky first: above the cloud deck it clears the baked sky's clouds, in cloud it thickens the fog
   G.droneSky.update(dt); G.thermal.update(dt);
@@ -465,18 +466,20 @@ async function warmup() {
   G.vehicleRenderer.draw(models.map((model, i) => ({ model, x: c.x + 2 * i, y: c.y - 30, z: c.z, heading: 0, paint: 0x808080, spin: 0 })), c, 1e6);
   const P = G.people.constructor;
   G.people.draw([0, 1].map(k => ({ x: c.x + k * 80, y: c.y - 30, z: c.z, heading: 0, visible: true, look: P.randomLook(), pose: 'umbrella', speed: 1, phase: 0, t: 0 })), c, 1e6);
-  // every effect that only turns up later (rain, snow, lightning, fires, sparks, race gates, drones...) is drawn
-  // once now, behind the loading screen, so its shaders are built before you play rather than mid-game
-  let undo = null;
-  try { if (G.Q.get('prewarm') !== '0') undo = prewarm(G); G.post ? G.post.render() : G.renderer.render(G.scene, G.camera); } catch (e) { console.warn('warm frame', e); }
-  loading.set(0.95, 'Preparing shaders…');
-  // compileAsync takes its list of what to build there and then, so what the warm-up showed goes back as it was
-  // straight away, not once the last shader is built: on a slow phone that can outlast the loading screen's limit,
-  // which then lifted on every hidden effect still showing, unculled
-  let compiling = null;
-  try { compiling = G.renderer.compileAsync(G.scene, G.camera); } catch (e) { console.warn('precompile', e); }
-  try { undo?.(); } catch (e) { console.warn('warm undo', e); }
+  // every effect that only turns up later (rain, snow, lightning, fires, sparks, race gates, drones...) is shown for
+  // the shader build, behind the loading screen, so its shaders are built before you play rather than mid-game.
+  // They're built by compileAsync alone, one pipeline at a time and asynchronously, the bar showing how far it's got.
+  // (v0.60 drew one frame with all of it showing first: that built some 340 pipelines at once, synchronously, and
+  // held the GPU process long enough that on WebGPU it was killed: the device lost, the game reloaded on WebGL2.)
+  let undo = null, compiling = null;
+  try { if (G.Q.get('prewarm') !== '0') undo = prewarm(G); } catch (e) { console.warn('prewarm', e); }
+  const progress = e => { G._warmProgressAt = performance.now(); if (e.total) loading.set(0.88 + 0.11 * e.loaded / e.total, 'Preparing shaders…'); };
+  G._warmProgressAt = performance.now();
+  try { compiling = G.renderer.compileAsync(G.scene, G.camera, null, progress); } catch (e) { console.warn('precompile', e); }
+  // (compileAsync has taken its list: every hidden object goes back as it was straight away)
+  try { undo?.restore?.(); } catch (e) { console.warn('warm restore', e); }
   try { await compiling; } catch (e) { console.warn('precompile', e); }
+  try { undo?.(); } catch (e) { console.warn('warm undo', e); }
   G._warmDone = true;
 }
 if (G.Q.has('graphicsMenu')) {

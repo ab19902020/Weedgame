@@ -4,7 +4,9 @@
 // the first lightning bolt, the first race gate or drone took a visible stall. Here every hidden object in the
 // scene is shown, unculled, for the warm-up frame, and the effects that are only built on demand (the race line
 // and gates, a drone, drone-race gates) are built now, so all of their shaders are compiled before you play.
-//   const undo = prewarm(G); render a frame; await compileAsync; undo();
+//   const undo = prewarm(G); const p = renderer.compileAsync(scene, camera); undo.restore(); await p; undo();
+// (no frame is drawn with it all showing: drawing it built every pipeline at once, synchronously, and on WebGPU that
+// held the GPU process long enough for it to be killed, the device lost and the game dropped to WebGL2: v0.60)
 import * as THREE from 'three/webgpu';
 import { buildDroneModel } from './droneModel.js';
 import { warmDroneGates } from './droneRace.js';
@@ -46,10 +48,15 @@ export function prewarm(G) {
       if (g?.isInstancedBufferGeometry && g.instanceCount === 0) set(g, 'instanceCount', 1);
     }
   });
-  return () => {
-    for (let i = undo.length - 1; i >= 0; i--) undo[i]();
-    for (const f of later) { try { f(); } catch (e) { console.warn('prewarm undo', e); } }
-    G.scene.remove(extra);
-    extra.traverse(o => o.geometry?.dispose());
+  // restore(): every hidden object back as it was (call it as soon as compileAsync has taken its list); the returned
+  // function does that and then takes down what was built for the warm-up (once the shaders are built: compileAsync
+  // still reads those objects' geometry as it works through its list)
+  const restore = () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); undo.length = 0; };
+  const done = () => {
+    restore();
+    for (const f of later.splice(0)) { try { f(); } catch (e) { console.warn('prewarm undo', e); } }
+    if (extra.parent) { G.scene.remove(extra); extra.traverse(o => o.geometry?.dispose()); }
   };
+  done.restore = restore;
+  return done;
 }
