@@ -38,6 +38,9 @@ let R = 190, KILL = 240;
 const CORES = [[-7425, -2449, 820], [7990, 1707, 560], [2051, 2361, 430], [-2790, -2215, 330]];
 export function coreAt(x, z) { let k = 0; for (const [cx, cz, r] of CORES) k = Math.max(k, 1 - Math.hypot(x - cx, z - cz) / r); return k; }
 
+// how many of the people the place, hour and preset call for are out: half (v0.61, asked for: the streets were too busy)
+export const CROWD = 0.5;
+
 export class Peds {
   constructor(G) {
     this.G = G; this.net = G.net; this.list = []; this.nextId = 1;
@@ -316,7 +319,7 @@ export class Peds {
     }
     if (this.timer <= 0 && !this.hold) {   // (a race on: nobody about till it's over, racing.js)
       this.timer = 0.3;
-      const target = Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1));
+      const target = Math.round(CROWD * Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1)));
       for(const [id,p] of this.residents){
         if(this.list.length>=target)break;
         if(Math.hypot(p.x-focus.x,p.z-focus.z)>R || this.G.tiles.terrain(p.x,p.z)==null || info.visible(p.x,p.y+1,p.z,1))continue;
