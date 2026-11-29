@@ -227,7 +227,7 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? 66 : c.baseFov;
+    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 66 : 58) : c.baseFov;   // (narrower from the seat: a wide view stretched the cabin at the edges of a wide screen)
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0;
     const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 11);

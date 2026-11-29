@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 // (the instruments are drawn on canvases: a stand-in is enough to build the cabin)
 globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ width: 10 }) }) }) };
 const THREE = await import('three/webgpu');
-const { Cockpit, cabinLayout, bodyLines, STEER_RATIO } = await import('../../../src/carInterior.js');
+const { Cockpit, cabinLayout, bodyLines, wingMirrors, STEER_RATIO } = await import('../../../src/carInterior.js');
 const { MODELS } = await import('../../../src/vehicles.js');
 const { readFileSync } = await import('node:fs');
 
@@ -36,6 +36,19 @@ test("each imported car's windscreen, roof and side windows are measured from it
   }
 });
 
+test("the wing mirrors' glass is found on the cars that have them", () => {
+  const S = Object.entries(MODELS).filter(([k, d]) => d.wheels !== 2 && !d.glb && !k.startsWith('bus') && !d.pack && k !== 'fire');
+  for (const [k, d] of S) assert.equal(wingMirrors(k, d, null, cabinLayout(k, d)).length, 2, k);
+  let found = 0;
+  for (const [k, g] of Object.entries(bodies)) {
+    const d = MODELS[k]; if (!d) continue;
+    const L = cabinLayout(k, d, bodyLines(g, d)), m = wingMirrors(k, d, g, L);
+    if (m.length) found++;
+    for (const o of m) assert.ok(Math.abs(o.z) > L.inner + 0.1 && Math.abs(o.z) < d.W / 2 + 0.15 && o.x > L.ws0 - 0.8 && o.x < L.ws0 + 0.4, `${k}: mirror at ${o.x.toFixed(2)}, ${o.z.toFixed(2)}`);
+  }
+  assert.ok(found >= 14, `${found} imported cars with mirrors`);
+});
+
 test('every car has a cabin laid out as a real one is', () => {
   assert.ok(cars.length >= 25, `${cars.length} cars`);
   for (const [k, d] of cars) for (const L of [cabinLayout(k, d), bodies[k] && cabinLayout(k, d, bodyLines(bodies[k], d))].filter(Boolean)) {
@@ -57,7 +70,7 @@ test('each cabin builds, light enough for a phone, and the wheel turns with the 
   for (const [k, d] of cars) {
     const c = C.build(k, d);
     let tris = 0; c.grp.traverse(o => { if (o.geometry) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
-    assert.ok(tris > 2000 && tris < 15000, `${k}: ${tris} triangles`);
+    assert.ok(tris > 20000 && tris < 60000, `${k}: ${tris} triangles`);
     assert.equal(c.hands.length, 2); assert.equal(c.wipers.length, 2);
   }
   // in the driver's seat: right lock turns the rim clockwise (seen from the seat) by the steering ratio

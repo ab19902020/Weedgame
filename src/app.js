@@ -413,6 +413,7 @@ function step(dt, render) {
   G.skyBake?.update(dt);
   G.ibl?.update(dt);
   G.grass?.update(G.camera.position);
+  G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
   if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
   G.frame++;
 }
