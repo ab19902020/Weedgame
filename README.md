@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.53.0)
+# Green County · Berkshire sandbox (v0.54.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,22 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.54
+
+* **Better roofs** (`src/tileWorker.js`, `src/materials.js`): roofs now oversail the walls (about 30 cm at the eaves on
+  houses, a verge on gable ends that aren't against a neighbour) with soffits under them. The coverings are drawn tile by
+  tile: blue-grey natural slate, small plain clay tiles or big concrete interlocking tiles in brown, red or grey, with
+  the shadow under each course, moss and lichen. (The old photo textures were timber shingle and Spanish barrel tile.)
+  Some long house roofs get a dormer on the back slope.
+* **Houses**: a soldier course or stone head over the windows on brick houses, and a shadow under each sill.
+* **Shops**: dark pilasters and console brackets at each end of the fascia with a cornice over it; striped or plain
+  canvas awnings on some independent shops and cafes.
+* **Pubs**: painted timber fronts in the pub's colours, small-paned windows with etched lower glass, a hanging sign on
+  an iron bracket (or a sign post on the forecourt of a single-storey pub) that glows at night, and hanging baskets.
+  Inside: a panelled bar front, a brass foot rail, drip trays, and a back bar with a worktop, glass shelves, a row of
+  optics and a lit cornice.
+* No new draw calls: everything is in each tile's building batch, and the near detail stays off the far LOD.
 
 ## New in v0.53
 
