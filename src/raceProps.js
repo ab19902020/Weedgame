@@ -41,8 +41,10 @@ const ripple = (amp = 1) => {
 // the feather shape: up the pole, the top curving over to the free edge, the foot cut on a slant
 function feather() {
   const u = uv().x, v = uv().y;
-  const top = sqrt(max(float(0), float(1).sub(pow(max(float(0), v.sub(0.68).div(0.32)), float(2)))));
-  const e = min(clamp(v.div(0.2), 0, 1), top);
+  // (v0.56: the top sweeps over from a lower point and the cloth narrows towards the foot, a teardrop rather than a
+  // tall panel, so a gate never reads as a box from down the road)
+  const top = sqrt(max(float(0), float(1).sub(pow(max(float(0), v.sub(0.5).div(0.5)), float(2)))));
+  const e = min(clamp(v.div(0.2), 0, 1), top).mul(float(0.72).add(v.mul(0.28)));
   const inside = float(1).sub(smoothstep(e.sub(0.022), e, u)).mul(smoothstep(0.0, 0.012, v));
   const rim = max(float(1).sub(smoothstep(0.0, 0.075, e.sub(u))), float(1).sub(smoothstep(0.0, 0.06, u)));
   return { inside, rim, u, v };
@@ -63,7 +65,7 @@ export function materials() {
     const glow = band.mul(mid);
     const depth = smoothstep(0.0, 0.5, u).mul(0.25);   // (deeper colour away from the pole)
     m.colorNode = mix(vec3(0.3, 0.92, 1), vec3(0.08, 0.45, 1), depth.mul(2)).mul(shade).mul(float(1.25).add(rim.mul(2.2)).add(glow.mul(1.8))).mul(strength * 0.55 + 0.45);
-    m.opacityNode = inside.mul(float(0.42).add(glow.mul(0.45)).add(rim.mul(0.55)).add(scan.mul(0.06))).mul(strength);
+    m.opacityNode = inside.mul(float(0.5).add(glow.mul(0.45)).add(rim.mul(0.6)).add(scan.mul(0.06))).mul(strength);   // (v0.56: a touch more solid, to read against a bright sky)
     return m;
   };
   const chequer = () => {
@@ -84,11 +86,15 @@ export function materials() {
   // the light strip across the road: a glowing band with chevrons sliding through it the way you're going
   const strip = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   strip.polygonOffset = true; strip.polygonOffsetFactor = -4; strip.polygonOffsetUnits = -4;
+  // (v0.56: chevrons pointing the way you're going, sliding through, soft along their length and fading out towards
+  // the flags, so it reads as light painted on the road, not a slab)
   { const u = uv().x, v = uv().y, t = U.t;
-    const across = float(1).sub(smoothstep(0.08, 0.5, abs(u.sub(0.5))));
-    const dash = smoothstep(0.35, 0.5, fract(v.mul(9).sub(t.mul(0.6)))).mul(0.5).add(0.5);
-    strip.colorNode = vec3(0.4, 1.4, 2.0).mul(dash);
-    strip.opacityNode = across.mul(0.75).mul(smoothstep(0, 0.04, v)).mul(float(1).sub(smoothstep(0.96, 1, v))); }
+    const across = float(1).sub(smoothstep(0.1, 0.5, abs(u.sub(0.5))));
+    const ch = fract(u.mul(2.2).sub(abs(v.sub(0.5)).mul(5.5)).sub(t.mul(1.1)));
+    const chev = smoothstep(0.0, 0.12, ch).mul(float(1).sub(smoothstep(0.32, 0.5, ch)));
+    const ends = smoothstep(0, 0.16, v).mul(float(1).sub(smoothstep(0.84, 1, v)));
+    strip.colorNode = vec3(0.4, 1.4, 2.0).mul(chev.mul(0.7).add(0.45));
+    strip.opacityNode = across.mul(chev.mul(0.55).add(0.22)).mul(ends); }
   // a beacon of light rising from each pole: brightest at the foot, energy bands climbing it
   const beam = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
   { const v = uv().y, t = U.t, bands = smoothstep(0.55, 1, fract(v.mul(5).sub(t.mul(0.9)))).mul(0.6).add(0.4);
@@ -156,7 +162,7 @@ export class RaceGate {
       this.poles[k].position.set(0, 0, s * w / 2); this.poles[k].scale.set(k, h + 0.5, k);
       this.bases[k].position.set(0, 0, s * w / 2);
       this.pools[k].position.set(0, 0.16, s * w / 2); this.pools[k].visible = !chq;
-      this.beams[k].position.set(0, 0, s * w / 2); this.beams[k].scale.set(1, kind === 'start' ? 0.001 : 9 + h, 1); this.beams[k].visible = kind !== 'start' && kind !== 'after';
+      this.beams[k].position.set(0, 0, s * w / 2); this.beams[k].scale.set(0.45, kind === 'start' ? 0.001 : 9 + h, 0.45);   // (v0.56: a slim beam of light, not a glowing column) this.beams[k].visible = kind !== 'start' && kind !== 'after';
     });
     // the strip across the road: light for a checkpoint, chequers for a start or finish
     if (chq) {
@@ -185,8 +191,8 @@ export class GateBurst {
     m.polygonOffset = true; m.polygonOffsetFactor = -8; m.polygonOffsetUnits = -8;
     this.age = uniform(1); this.col = uniform(new THREE.Color(0.3, 1.1, 1.6));
     const r = uv().sub(0.5).length().mul(2), a = this.age;
-    const edge = smoothstep(a.sub(0.16), a, r).mul(float(1).sub(smoothstep(a, a.add(0.04), r)));
-    m.colorNode = this.col; m.opacityNode = edge.mul(float(1).sub(a)).mul(1.4).add(float(1).sub(smoothstep(0, a.add(0.05), r)).mul(float(1).sub(a)).mul(0.25));
+    const edge = smoothstep(a.sub(0.07), a, r).mul(float(1).sub(smoothstep(a, a.add(0.04), r)));
+    m.colorNode = this.col; m.opacityNode = edge.mul(float(1).sub(a)).mul(1.4).mul(float(1).sub(smoothstep(0.98, 1.0, r)));   // (a ring of light only: the old faint fill read as a disc over the road)
     this.mesh = new THREE.Mesh(geos().ring, m); this.mesh.renderOrder = 6; this.mesh.visible = false; scene.add(this.mesh);
     this.t = 1;
   }

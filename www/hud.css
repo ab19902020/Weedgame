@@ -614,3 +614,17 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcNitro.ready { box-shadow: 0 0 18px rgba(73,227,255,.75), 0 6px 16px rgba(0,0,0,.45); }
 #race .rcNitro.ready span { color: var(--cy); text-shadow: 0 0 8px rgba(73,227,255,.9); }
 #race .rcNitro.burn { background: conic-gradient(#ffd04a var(--n, 0%), #ff7a1e 0); box-shadow: 0 0 26px rgba(255,150,40,.95); }
+
+/* v0.56 racing: the slipstream indicator, the best lap, the nitro button's flash as it lights */
+#race .rcBest { display: block; font: 800 9px/1.1 system-ui; letter-spacing: .08em; color: rgba(255,255,255,.7); margin-top: 1px; }
+#race .rcTow { position: absolute; top: calc(102px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) skewX(-14deg); padding: 4px 14px 6px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(10,40,60,.78), rgba(20,80,110,.7)); border: 1px solid rgba(140,230,255,.7); box-shadow: 0 0 16px rgba(73,227,255,.45); text-align: center; }
+#race .rcTow b { display: block; transform: skewX(14deg); font: italic 900 12px/1 system-ui; letter-spacing: .22em; color: #c9f4ff; text-shadow: 0 0 8px rgba(73,227,255,.95); }
+#race .rcTow > i { display: block; height: 4px; margin-top: 4px; width: 120px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+#race .rcTow > i > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #49e3ff, #e8fbff); box-shadow: 0 0 8px #49e3ff; transition: width .12s linear; }
+#race .rcTow.show { animation: rcTowIn .28s cubic-bezier(.2,1.4,.4,1); }
+@keyframes rcTowIn { from { opacity: 0; transform: translateX(-50%) skewX(-14deg) scale(.7); } to { opacity: 1; transform: translateX(-50%) skewX(-14deg) scale(1); } }
+#race .rcNitro.fire { animation: rcNFire .55s ease-out; }
+@keyframes rcNFire { 0% { filter: brightness(2.6) saturate(1.4); transform: scale(1.18); box-shadow: 0 0 46px rgba(120,200,255,1), 0 0 90px rgba(255,150,40,.8); } 100% { filter: none; transform: scale(1); } }
+body.padMode #race .rcNitro.fire { animation: rcNFirePad .55s ease-out; }
+@keyframes rcNFirePad { 0% { filter: brightness(2.6); transform: translateX(-50%) scale(1.15); } 100% { filter: none; transform: translateX(-50%) scale(1); } }

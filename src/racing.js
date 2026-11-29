@@ -19,6 +19,7 @@ import { RaceFx } from './raceFx.js';
 import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
+import { rubberBand, crossedGate, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
@@ -80,7 +81,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
     if (a < 2 || a > 14 + Math.max(0, sp - ov) * 2.2) continue;
     if (Math.abs(l - 0) < 2.3 && ov < sp + 1) {
       if (a < block) { block = a; blockV = ov; }
-      if (!(r.passT > 0)) { const hw = R.HW[r.i] || 3; r.latT = clamp((l > 0 ? -1 : 1) * 2.6 + (r.lat || 0) * 0.3, -hw - 1.2, hw + 2.4); r.passT = 2.5; }
+      if (!(r.passT > 0)) { const hw = R.HW[r.i] || 3; r.latT = clamp((l > 0 ? -1 : 1) * 2.6 + (r.lat || 0) * 0.3, -Math.max(0.5, hw - 1.3), Math.max(0.5, hw - 1.3)); r.passT = 2.5; }
     }
   }
   r.passT = (r.passT || 0) - dt; if (r.passT <= 0 && r.latT) r.latT *= Math.max(0, 1 - dt * 0.6);
@@ -96,6 +97,10 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
   const q = clamp(delta / maxS, -1, 1), p = steerPrecision(Math.abs(sp), 1);
   let steer = p > 1e-3 ? Math.sign(q) * (-(1 - p) + Math.sqrt((1 - p) ** 2 + 4 * p * Math.abs(q))) / (2 * p) : q;
   steer = clamp(steer, -1, 1);
+  // (a driver's hands, not a servo: the wheel eased over ~60 ms at speed, so rivals turn in smoothly instead of
+  // twitching on every line point; at walking pace it's direct for getting out of trouble)
+  const tau = Math.abs(sp) > 8 ? 0.06 : 0.02;
+  r.steerF = (r.steerF ?? steer) + (steer - (r.steerF ?? steer)) * (1 - Math.exp(-dt / tau)); steer = r.steerF;
   // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver)
   const grip = Math.sqrt(P.mu * (r.grip || 0.95)), j2 = idx(R, r.i + 2);
   let want = Math.min(R.VMAX[r.i], R.VMAX[j2]) * grip * (r.pace || 1);
@@ -176,21 +181,29 @@ export class Racing {
   // ------------------------------------------------------------------ the streets to yourselves
   // A race clears the streets: the traffic goes, the police, ambulances, fire engines, buses and cabs are stood down
   // out of sight where they are (any 999 call ends), the people on the pavements are stashed (the officers on foot
-  // with them), and nothing new turns up until it's over; then it all comes back. (Parked cars stay put.)
+  // with them), and nothing new turns up until it's over; then it all comes back. Parked cars stay put, except any
+// standing on the racing line itself, which are put away for the race too (raceFeel.js clearAction). The sweep runs
+// again every second while racing, so nothing that streams in with the town (a car park filling, a service van)
+// gets onto the route either.
   clearStreets() {
     const G = this.G; if (this.cleared || !this.race) return;
-    const keep = new Set(this.race.racers.map(r => r.v)), hidden = [];
     for (const c of [...(G.emergency?.calls || [])]) G.emergency.end(c, true);
     if (G.emergency) G.emergency.calls.length = 0;
-    for (const o of [...G.traffic.list]) {
-      if (keep.has(o) || o.player || o.owner || o.free || o.hidden) continue;
-      if (o.parked && (o.kind === 'parked' || !o.persistent)) continue;
-      if ((o.kind === 'traffic' || o.retiredCrew) && !o.persistent && !o.busData) { G.traffic.remove(o); continue; }
-      o.hidden = true; o.raceHidden = true; hidden.push(o);
-    }
-    const peds = G.peds.list.splice(0);
+    this.cleared = { hidden: [], peds: G.peds.list.splice(0) };
     G.traffic.hold = true; G.peds.hold = true;
-    this.cleared = { hidden, peds };
+    this.sweepStreets();
+  }
+  sweepStreets() {
+    const G = this.G, C = this.cleared, R = this.race; if (!C || !R) return;
+    const keep = new Set(R.racers.map(r => r.v)), V = R.V, L = V._li ||= lineIndex(V);
+    let removed = 0;
+    for (const o of [...G.traffic.list]) {
+      const act = clearAction(o, keep, o.parked && onLine(V, L, o.x, o.z, 1.2));
+      if (act === 'remove') { G.traffic.remove(o); removed++; }
+      else if (act === 'hide') { o.hidden = true; o.raceHidden = true; C.hidden.push(o); }
+    }
+    if (G.peds.list.length) for (const p of G.peds.list.splice(0)) C.peds.push(p);
+    return removed;
   }
   restoreStreets() {
     const G = this.G, C = this.cleared; if (!C) return;
@@ -334,12 +347,19 @@ export class Racing {
     // a burst burns the lot (about four seconds when full) at half as much power again
     for (const r of R.racers) {
       const v = r.v, fx = Math.cos(v.heading), fz = Math.sin(v.heading), sp = Math.abs(v.sp || 0);
-      let draft = 0;
-      if (sp > 22) for (const o of others) {
-        if (o === v) continue; const dx = o.x - v.x, dz = o.z - v.z, a = dx * fx + dz * fz; if (a < 4 || a > 20) continue;
-        if (Math.abs(-dx * fz + dz * fx) < 1.5) { draft = 1 - (a - 4) / 16; break; }
+      // (the wake: 4 to 24 m behind a car, wider further back, raceFeel.js draftFactor; in it, up to 30% less drag,
+      // carPhysics.js, which is the tow you feel, and the nitro fills faster)
+      let draft = 0, from = null;
+      if (sp > 18) for (const o of others) {
+        if (o === v || o.hidden) continue; const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 26 * 26) continue;
+        const d = draftFactor(dx * fx + dz * fz, -dx * fz + dz * fx); if (d > draft) { draft = d; from = o; }
       }
-      v.draft = (v.draft || 0) + (draft - (v.draft || 0)) * Math.min(1, dt * 3);
+      v.draft = (v.draft || 0) + (draft - (v.draft || 0)) * Math.min(1, dt * 3); v.draftFrom = draft > 0 ? from : v.draft > 0.05 ? v.draftFrom : null;
+      if (r.player) {
+        const inTow = v.draft > 0.35;
+        if (inTow && !r.tow) G.haptics?.rumble?.(0.1, 0.25, 90);
+        r.tow = inTow; r.towT = inTow ? (r.towT || 0) + dt : 0;
+      }
       r.nitro = Math.min(1, (r.nitro ?? 0.35) + dt * (0.018 + v.draft * 0.1));
       if (r.boostT > 0) { r.boostT -= dt; v.boost = Math.min(1, (v.boost || 0) + dt * 4); } else v.boost = Math.max(0, (v.boost || 0) - dt * 3);
     }
@@ -351,8 +371,9 @@ export class Racing {
       const v = r.v; if (v.dead || v.burnt || !G.traffic.byId.has(v.id)) { r.dnf = true; continue; }
       if (r.done != null) { G.carDyn.drive(v, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v); continue; }
       // catch-up and lift: a little quicker when well behind you, a little slower when well ahead
+      // (smooth and fair: at most 5% either way, raceFeel.js rubberBand, and never past what the corners allow)
       const gap = progress(V, r) - progress(V, R.me);
-      r.pace = r.skill * (gap < -150 ? 1.06 : gap > 150 ? 0.93 : 1 - clamp(gap, -150, 150) / 150 * 0.04);
+      r.pace = r.skill * rubberBand(gap);
       // far from you (where the ground may not be loaded yet): along the line at the pace the corners allow
       const far = Math.hypot(v.x - R.me.v.x, v.z - R.me.v.z) > 500;
       if (far) {
@@ -382,8 +403,13 @@ export class Racing {
     if (!G.traffic.byId.has(car.id) || G.brothers.vehicleOf(G.brothers.me) !== car) { this.end('abandoned'); return; }
     if (me.done == null) {
       const prev = me.i, loc = locate(V, me.i, car.x, car.z, 60); me.i = loc.i; me.off = loc.d;
-      const cpi = V.checkpoints[me.cp];
-      if (Math.hypot(V.X[cpi] - car.x, V.Z[cpi] - car.z) < (V.HW[cpi] || 4) + 9) {
+      const cpi = V.checkpoints[me.cp], px = R.px ?? car.x, pz = R.pz ?? car.z; R.px = car.x; R.pz = car.z;
+      // a checkpoint counts when you cross the gate's line anywhere across the road (a segment test, so no speed is
+      // too fast for it), or once you're well past it along the route and still on the road (a corner cut, a
+      // frame skipped on a slow phone): raceFeel.js crossedGate
+      const past = V.loop ? ((me.i - cpi) % V.n + V.n) % V.n : me.i - cpi;
+      if (crossedGate(V, cpi, px, pz, car.x, car.z) || (past > 0 && past < 40 && me.off < (V.HW[me.i] || 4) + 14)) {
+        me.lastCpI = cpi;
         me.cp++; R.cpT = 1.2; G.audio?.checkpoint?.(me.cp >= V.checkpoints.length);
         if (me.cp >= V.checkpoints.length) {
           me.cp = 0; me.lap++; R.splits.push(R.t - (R.lapStart || 0)); R.best = Math.min(R.best ?? 1e9, R.splits.at(-1)); R.lapStart = R.t;
@@ -398,6 +424,11 @@ export class Racing {
       R.wrongT = Math.abs(car.sp || 0) > 4 && Math.abs(wrap(car.heading - lh)) > 2.1 ? R.wrongT + dt : 0;
     }
     R.cpT = Math.max(0, R.cpT - dt);
+    R.sweepT = (R.sweepT || 0) - dt; if (R.sweepT <= 0) { R.sweepT = 1; this.sweepStreets(); }
+    // stuck (nosed into a wall, beached on a verge): the Reset button is offered
+    me.stuckT = Math.abs(car.sp || 0) < 1 && (car.ph?.thr || 0) > 0.3 ? (me.stuckT || 0) + dt : 0;
+    if (me.stuckT > 2.5 && !me.hinted) { me.hinted = true; G.hud.toast?.('Stuck? Reset car puts you back on the road', 2.5); }
+    if (me.stuckT === 0) me.hinted = false;
     // places
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : progress(V, b) - progress(V, a));
     R.place = ranked.indexOf(me) + 1; R.ranked = ranked;
@@ -424,9 +455,14 @@ export class Racing {
   }
   resetCar() {
     const R = this.race; if (!R || R.state !== 'racing') return;
-    const V = R.V, me = R.me, j = idx(V, me.i - 2), a = idx(V, j + 1);
-    this.placeCar(me.v, V.X[j], V.Z[j], Math.atan2(V.Z[a] - V.Z[j], V.X[a] - V.X[j]));
-    this.G.hud.toast?.('Back on the road', 1);
+    // (back on the racing line where you are; well lost, at the last checkpoint you made. Rolling at a walking pace
+    // the way the race goes)
+    const V = R.V, me = R.me, lost = (me.off || 0) > (V.HW[me.i] || 4) + 40 && me.lastCpI != null;
+    const j = lost ? me.lastCpI : idx(V, me.i - 2), a = idx(V, j + 1), hd = Math.atan2(V.Z[a] - V.Z[j], V.X[a] - V.X[j]);
+    this.placeCar(me.v, V.X[j], V.Z[j], hd); me.i = j; R.px = V.X[j]; R.pz = V.Z[j];
+    const ph = this.G.carDyn.ph(me.v); ph.vx = Math.cos(hd) * 6; ph.vz = Math.sin(hd) * 6; me.v.dmgT = 0;
+    if (this.G.brothers?.cam) this.G.brothers.cam.yaw = hd + Math.PI;
+    this.G.hud.toast?.(lost ? 'Back to the last checkpoint' : 'Back on the road', 1);
   }
   finish() {
     const G = this.G, R = this.race, V = R.V, me = G.brothers.me;
@@ -473,13 +509,14 @@ class RaceHud {
     el.innerHTML = `<div class="rcBar">
         <div class="seg rcPos"><span><b>-</b><sup>th</sup></span><small>of 6</small></div>
         <div class="seg rcLapSeg"><span><em>LAP</em><b class="rcLap"></b></span></div>
-        <div class="seg rcTimeSeg"><span><em>TIME</em><b class="rcTime"></b></span></div>
+        <div class="seg rcTimeSeg"><span><em>TIME</em><b class="rcTime"></b><small class="rcBest" hidden></small></span></div>
         <div class="seg rcCpSeg"><span><em class="rcCpLabel">CHECKPOINT</em><b class="rcCp"></b></span><i class="rcProg"><i></i></i></div>
         <button class="rcQuit" aria-label="Quit race">✕</button></div>
       <div class="rcPop" hidden><em></em><b></b></div>
       <div class="rcIntro" hidden><small></small><h2></h2><p></p></div>
       <div class="rcLights" hidden><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div>
       <div class="rcCount" hidden><b></b><i class="rcBurst"></i></div>
+      <div class="rcTow" hidden><b>SLIPSTREAM</b><i><i></i></i></div>
       <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
       <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>`;
     document.body.append(el);
@@ -543,7 +580,16 @@ class RaceHud {
     if (this.lastCp == null || R.state !== 'racing') this.lapT0 = 0;
     this.lastCp = key;
     q('.rcWrong').hidden = !(R.wrongT > 1.2);
-    const nb = q('.rcNitro'); nb.style.setProperty('--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%'); nb.classList.toggle('ready', (me.nitro || 0) >= 0.15 && !(me.boostT > 0)); nb.classList.toggle('burn', me.boostT > 0); nb.hidden = R.state !== 'racing';
+    // the tow: SLIPSTREAM and how deep in it you are (the meter), while you're in one
+    const tw = q('.rcTow'), dr = R.state === 'racing' && Math.abs(me.v.sp || 0) > 15 ? (me.v.draft || 0) : 0;
+    if (dr > 0.2) { if (tw.hidden) { tw.hidden = false; this.kick(tw, 'show'); } tw.querySelector('i > i').style.width = (Math.min(1, dr / 0.9) * 100).toFixed(0) + '%'; }
+    else if (!tw.hidden && dr < 0.1) tw.hidden = true;
+    // best lap so far (circuits)
+    const bl = q('.rcBest'); bl.hidden = !(V.loop && R.best != null); if (!bl.hidden) bl.textContent = 'BEST ' + fmt(R.best);
+    const nb = q('.rcNitro');
+    if (me.boostT > 0 && !this._burn) this.kick(nb, 'fire');
+    this._burn = me.boostT > 0;
+    nb.style.setProperty('--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%'); nb.classList.toggle('ready', (me.nitro || 0) >= 0.15 && !(me.boostT > 0)); nb.classList.toggle('burn', me.boostT > 0); nb.hidden = R.state !== 'racing';
     el.classList.toggle('cp', R.cpT > 0);
   }
   results(R) {
