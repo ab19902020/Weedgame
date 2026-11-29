@@ -111,8 +111,9 @@ for (const a of dangling) {
   const key = Math.min(a, best) + ',' + Math.max(a, best);
   if (best != null && !linked.has(key)) { linked.add(key); edges.push({ a, b: best, pts: [nodes[a].slice(), nodes[best].slice()], link: true, hidden: bd >= 200 }); links++; }
 }
+
 // heights: terrain + 0.32 on track; links (bridges) interpolate between their ends
-const out = { built: new Date().toISOString(), source: 'OSM railway=rail centre lines from the committed tiles; bridge gaps joined by straight links', nodes: nodes.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), edges: [], stations: [], lines: [] };
+const out = { built: new Date().toISOString(), source: 'OSM railway=rail centre lines from the committed tiles; bridge gaps joined by straight links, profile held to 1 in 40', nodes: nodes.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), edges: [], stations: [], lines: [] };
 
 for (const e of edges) {
   let ys = e.pts.map(([x, z]) => { const h = terrain(x, z); return h == null ? null : h + 0.32; });
@@ -201,8 +202,21 @@ for (const L of LINES) {
     const sm = med.map((_, i) => { let a = 0, n = 0; for (let j = i; j >= 0 && c[i] - c[j] < 20; j--) { a += med[j]; n++; } for (let j = i + 1; j < y.length && c[j] - c[i] < 20; j++) { a += med[j]; n++; } return a / n; });
     pts.forEach((p, i) => { p[1] = sm[i]; }); }
   headroom(pts);
+  // no step a train would lurch over: the profile is held to a 1 in 40 grade (a dip the terrain model left in
+  // the track bed is filled, a hump left on it cut down), then the bridges' headroom is restored
+  gradeLimit(pts, 1 / 40); if (headroom(pts)) gradeLimit(pts, 1 / 40, true);
   const flat = []; for (const p of pts) flat.push(+p[0].toFixed(1), +p[1].toFixed(2), +p[2].toFixed(1));
   out.lines.push({ ...L, stops: stopS.map(([n, s]) => ({ name: n, s: +s.toFixed(1) })), missing, len: +cum(pts).at(-1).toFixed(0), p: flat, off: runningTracks(pts) });
+}
+// ---- grade limit: the lowest profile at or above the line's own that nowhere climbs or falls faster than G
+// (filling sags), then the highest at or below that (cutting humps)
+function gradeLimit(pts, G, fillOnly = false) {   // (fillOnly: only ever raise, keeping the bridges' headroom)
+  const n = pts.length, c = cum(pts), y = pts.map(p => p[1]);
+  for (let i = 1; i < n; i++) y[i] = Math.max(y[i], y[i - 1] - G * (c[i] - c[i - 1]));
+  for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1] - G * (c[i + 1] - c[i]));
+  if (!fillOnly) for (let i = 1; i < n; i++) y[i] = Math.min(y[i], y[i - 1] + G * (c[i] - c[i - 1]));
+  if (!fillOnly) for (let i = n - 2; i >= 0; i--) y[i] = Math.min(y[i], y[i + 1] + G * (c[i + 1] - c[i]));
+  pts.forEach((p, i) => { p[1] = y[i]; });
 }
 // ---- headroom: where a line crosses over a road (a railway bridge in the tiles there, or the road well below
 // the line), its rails stand at least 6.2 m above the road (a 1.2 m deck and 4.8 m clear, as UK underbridges),
