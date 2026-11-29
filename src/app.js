@@ -41,6 +41,7 @@ import { Audio } from './audio.js';
 import { Save } from './save.js';
 import { deviceProfile, frameTarget, preferenceKey, presets, qualityFor, tuneGraphics } from './graphics.js';
 import { Perf } from './perf.js';
+import { RaceBench } from './raceBench.js';
 import { Trains } from './trains.js';
 import { LampGlow } from './lampGlow.js';
 import { CarLights } from './carLights.js';
@@ -153,6 +154,7 @@ G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the 
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
+G.raceBench = new RaceBench(G);   // the race benchmark (Dev → Race benchmark, ?bench=race; raceBench.js)
 G.audio = new Audio(G);
 
 // ---------------------------------------------------------------- helpers
@@ -308,7 +310,7 @@ function step(dt, render) {
   }
   // (drivers put their lights on in rain, snow and fog alike)
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0, c.fog > 0.006 ? 1 : 0); camInfo.hour = G.world.hours(); }
-  if (!G._needGround) { if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
@@ -484,6 +486,11 @@ if (G.Q.get('fp') || G.Q.get('qa')) {
   };
   // (a car of another model in its place, to look at each cabin)
   G.swapModel = (id, m) => { const v = G.traffic.byId.get(id); if (!v || !MODELS[m]) return false; v.model = m; v.def = MODELS[m]; v.len = v.def.L; v.ph = null; v._sus = null; return true; };
+}
+// ?bench=race: straight into the race benchmark once the world is in (raceBench.js)
+if (G.Q.get('bench') === 'race') {
+  const go = () => { if (!G.hud.menu.el.hidden) G.hud.menu.close(); if (!G._needGround && G.racing.ready && G.frame > 30) G.raceBench.run(); else setTimeout(go, 500); };
+  setTimeout(go, 1000);
 }
 if (G.Q.get('fp')) {
   const fp = G.Q.get('fp'), id = fp === 'cal' || fp === '1' ? 'cal-car' : fp;

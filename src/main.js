@@ -48,7 +48,8 @@ export async function boot(extra = {}) {
   // with post-processing on, the scene renders into an offscreen pass and FXAA smooths edges, so canvas MSAA is wasted
   const msaa = budget.antialias && (!budget.post || Q.get('post') === '0');
   loading.set(0.24, 'Starting the graphics…');
-  const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, powerPreference: 'high-performance' });
+  // (?gputime=1: GPU timestamp queries, for the race benchmark's per-frame GPU time where the device offers them)
+  const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, powerPreference: 'high-performance', trackTimestamp: Q.get('gputime') === '1' });
   await renderer.init();
   loading.set(0.3, 'Loading surfaces and textures…');
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';

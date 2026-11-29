@@ -373,6 +373,9 @@ export class DevMenu {
     section('Performance & simulation', 'graphics');
     row('Renderer', [btn('Perf overlay', () => { H.perfOn = !H.perfOn; H.el('perf').hidden = !H.perfOn; }, 'perf-overlay', 'fps'), btn('Save perf log', () => G.perf.export(), 'save-perf-log'),
       btn(() => G.perf.fly.active ? 'Stop flythrough' : 'Perf flythrough', () => G.perf.fly.active ? G.perf.fly.finish(false) : G.perf.fly.start(), 'perf-flythrough', 'benchmark'),
+      btn(() => G.raceBench?.running ? 'Race benchmark running…' : 'Race benchmark', () => { if (!G.raceBench?.running) G.raceBench.run(); }, 'race-benchmark', 'benchmark race speed frame time'),
+      // (the same with the GPU's own timing: the game reloads with timestamp queries on, where the device offers them)
+      btn(() => 'Race benchmark + GPU timing', () => { const u = new URL(location.href); u.searchParams.set('gputime', '1'); u.searchParams.set('bench', 'race'); location.href = u.toString(); }, 'race-benchmark-gpu', 'benchmark race gpu timestamp'),
       btn(G.backend === 'WebGPU' ? 'Use WebGL2' : 'Retry WebGPU', () => G.backend === 'WebGPU' ? G.useWebGL() : G.retryWebGPU(), 'backend', 'webgpu webgl')]);
     row('Sim', [1, 2, 4, 8].map(k => btn(() => '×' + k + (G.simSteps === k ? ' ✓' : ''), () => G.simSteps = k, 'sim-' + k, 'simulation steps')));
 
