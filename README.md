@@ -45,6 +45,56 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.59
+
+The v0.58 still-to-do list, checked with the same whole-map audit (`tools/test/mapAudit.mjs`, every one of the
+3,730 tiles through the real tile worker) and new unit tests in `tools/test/unit/roads-v059.test.mjs`.
+
+| Audit (whole map)                          | v0.58  | v0.59  |
+|--------------------------------------------|-------:|-------:|
+| Rail links over 40 m                       | 4      | 0      |
+| Bus stop issues (far from / no road)       | 17     | 0      |
+| Roads buried > 12 cm (of 1.93 M samples)   | 120    | 56     |
+| Track bed floating                         | 44     | 9      |
+| Track bed buried                           | 4      | 0      |
+| Buildings reaching into a carriageway      | 1,665  | 1,055  |
+| Train path > 3 m off the drawn rails (5 m samples, all lines, both ways; worst) | 155 (6.4 m) | 20 (5.8 m) |
+| Decks buried / rail steps / split bridges  | 1 / 0 / 0 | 1 / 0 / 0 |
+
+* **No long rail links.** `tools/rail/build_rail.mjs` now fills the bridge spans the tiles leave without track with
+  points at most 8 m apart, heights eased along the span, rather than one long chord. Lines keep their lengths and
+  every station stays where it was.
+* **Trains run on the drawn rails.** Each line's running tracks are now read from the drawn track beside it every
+  10 m: the line's own track is followed from one reading to the next, the other track of the pair lies 2.6–5.5 m
+  from it, and where no second track is drawn both directions share the line's own (no more running on the grass
+  between pairs). Each offset is then checked against the drawn rails through crossovers and gaps, and moved to the
+  nearest drawn track. Samples over 3 m off: GWML main 81 → 18 (single samples where the path switches tracks at
+  a crossover), relief 69 → 0, Basingstoke 5 → 2.
+* **The track bed carries both levels of line at Reading.** Where two lines at different heights run within reach
+  of each other, the ground on the track is the bed of the line it lies under, and an embankment is no longer
+  stopped by a road's cut band a few metres away. The bed is at least 8 m wide wherever the trains run.
+* **Bus stops stand at a kerb.** A stop more than 12 m behind its road is moved to the kerb (this kerb, then the
+  other, spaced 6 m from other flags, and never onto any road surface, bus-only lanes included); its shelter
+  stands 1.6 m behind it. The two Microsoft Campus stops, with no road within 60 m and no route calling, are
+  dropped (no flag, shelter or sign).
+* **Fewer buried roads.** A road passing under a railway bridge (Culver Lane, Earley) is no longer buried by the
+  ground the railway keeps, and between a road in a cutting and one at street level beside it (the Inner
+  Distribution Road) the verge goes with the nearer road.
+* **Buildings and roads.** Real buildings are never moved or removed. Instead, `tools/roads/widths.mjs` narrows the
+  carriageway (OSM's default width for many service roads and streets) where a building footprint stands inside
+  it, to clear it by 15 cm. It never goes below 3.0 m (service), 4.2 m (residential, unclassified, living street)
+  or 5.5 m (tertiary), and never takes more than 1.4 m off. That narrows 614 roads (`www/world/widths.json`,
+  applied at load). The 1,023 left are genuine overlaps: a road the map runs through or under a building (archways,
+  canopies, carports, covered yards), where trimming would leave no road at all.
+* **Shepherd's Hill.** The buff tactile squares on the merged road are gone (no landings on the moved lanes, whose
+  kerbs no longer meet the drawn pavement), and neither lane has a footway on the side facing the other.
+
+Still to do: 56 slightly buried road samples (mostly the Inner Distribution Road against its retaining walls, where
+the 4 m terrain grid can't hold both levels), 1 buried deck sample, 9 floating track-bed points where a road passes
+under the railway and the map has no rail bridge deck, 1,055 genuine building/road overlaps, a few grass patches
+showing through the merged Shepherd's Hill road, and the road-surface height check moved from 1,597 to 1,628
+mismatches (of 1.2 M samples).
+
 ## New in v0.58
 
 Roads, bridges and railways across the whole map, checked by a new scripted audit of every tile
