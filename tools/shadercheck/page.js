@@ -3,7 +3,8 @@ import * as THREE from 'three/webgpu';
 import { terrainMaterial, groundMaterial, markingMaterial, structMaterial, buildingMaterial, lampMaterial, treeMaterials, waterMaterial } from '../../src/materials.js';
 import { loadSurfaces } from '../../src/surfaces.js';
 import { crownGeometry, trunkGeometry } from '../../src/vegetation.js';
-import { VehicleRenderer } from '../../src/vehicles.js';
+import { VehicleRenderer, MODELS } from '../../src/vehicles.js';
+import { Cockpit } from '../../src/carInterior.js';
 import { HeroCars, HERO_CARS } from '../../src/heroCars.js';
 import { People } from '../../src/characters.js';
 import { createGrass } from '../../src/grass.js';
@@ -46,6 +47,12 @@ window.onerror = e => log('ERR', e);
     const rr = { id: 'rr', model: 'rangerover', x: -8, y: 0, z: 0, heading: 0.3, paint: 0, spin: 1, steer: 0.3, player: true, lights: true, brake: true, reversing: true, ind: 1, dmg: [0.4, 0.2, 0.3, 0] };
     vr.draw([rr, ...['hatch', 'hothatch', 'saloon', 'estate', 'suv', 'van', 'coupe', 'sports', 'police', 'bus'].map((model, i) => ({ model, x: i * 6, y: 0, z: 0, heading: 0.3, paint: 0xb5121b, spin: 1, lights: true, brake: i % 2 === 0, siren: model === 'police' }))], cam.position, 1000);
     log('range rover drawn', vr.heroCars.active.size);
+    // a cabin from the driver's seat (carInterior.js): its one material, the dials, the wet windscreen and the live
+    // mirrors (their rear-view render included)
+    const ck = new Cockpit({ scene, camera: cam, renderer: r, quality: 'high', Q: new URLSearchParams(''), sun });
+    ck.place({ model: 'hatch', def: MODELS.hatch, sp: 3, ph: { rpm: 2500, gear: 2 }, handSkin: 0x895e46, handCloth: 0x294735, lights: true }, new THREE.Matrix4().makeTranslation(0, 0, -6), 0.1);
+    ck.finish(); ck.renderMirror();
+    log('cabin built', ck.cur?.grp.children.length);
     const ppl = new People(scene, true);
     const act = (x, pose, extra = {}) => ({ x, y: 0, z: 0, heading: 0.3, visible: true, look: People.randomLook(), pose, speed: 1.2, phase: 1, t: 3, ...extra });
     ppl.draw([act(0, 'umbrella'), act(1, 'phone', { hat: true, hiVis: true }), act(60, 'walk', { fall: 0.5 })], cam.position, 1000);

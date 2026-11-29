@@ -47,20 +47,32 @@ In menus the D-pad or left stick moves between buttons, Cross chooses and Circle
 
 ## New in v0.55
 
-* **A cabin in every car** (`src/carInterior.js`): from the Driver camera, every car you can drive (bar the Range
-  Rovers, which have their own) has a cabin built to its own shape: a dashboard rising to the foot of the windscreen,
-  a binnacle with live dials (speedometer, rev counter, gear, fuel, indicators, lights and handbrake), a centre screen
-  with the time, the radio and the sat nav's next turn, air vents, a three-spoke steering wheel that turns with the
-  front wheels (about 12 to 1) with Cal's hands on it and his sleeves back to his shoulders, seats, door cards with
-  armrests and handles, A, B and C pillars, the headlining, sun visors and a rear-view mirror, the centre console and
-  gear lever, and a windscreen that beads with rain for the wipers to sweep. The imported cars are measured from
-  their own bodies (where the windscreen meets the bonnet and the roof, the side windows' sill), the models' own
-  insides are cleared when you're in the seat, and the driver sits where a driver sits in that car: low in a sports
-  car, high and upright in a van or an SUV, nearer the middle in a narrow one.
+* **A proper cabin in every car** (`src/carInterior.js`): from the Driver camera, every car you can drive (bar the
+  Range Rovers, which have their own) has a cabin built to its own shape, sculpted rather than boxed: a moulded
+  dashboard with a cowl over chrome-ringed dials, a lip and a recess, a chrome strip and the centre stack standing
+  out; door panels with a sill rolling over to the glass, a padded insert, an armrest, the handle in its recess and a
+  speaker; rounded, tapering pillars; a domed headlining with the overhead console, sun visors and grab handles;
+  seats with bolsters round a stitched insert and headrests on chrome posts, the seatbelts on the pillars. The small
+  things are there too: air vents with their slats, the climate dials and buttons, the hazard switch, the glovebox, a
+  gear selector in its leather gaiter, cupholders and the armrest. The steering wheel has a stitched rim with thumb
+  grips, a padded centre, three spokes with their buttons, the column and its stalks, and it turns with the front
+  wheels with Cal's hands curled round it at ten to two and his arms bent back to his shoulders. The dials (speed,
+  revs, gear, fuel, indicators, lights, handbrake) and the centre screen (the time, the radio, the next turn) are
+  live, and the rear-view mirror and the wing mirrors show the road behind you (from a camera over the roof, a few
+  times a second; a still sky-and-road picture on Low). The windscreen beads with rain for the wipers to sweep. It's
+  lit with shadowing baked in when it's built (darker under the dash and down in the footwells, bright by the glass),
+  the sun coming in through the windows, piano black, chrome and leather catching the light, the street lamps at
+  night; one mesh in one material, so it costs a phone one draw call. Each car's trim has its own colours (black and
+  silver, tan leather, light grey, black and red in the sports cars, cream). The imported cars are measured from
+  their own bodies (where the windscreen meets the bonnet and the roof, the side windows' sill, the wing mirrors),
+  the models' own insides are cleared when you're in the seat, and the driver sits where a driver sits in that car:
+  low in a sports car, high and upright in a van or an SUV, nearer the middle in a narrow one.
 * **Driving from the seat** (`src/player.js`, `src/vehicles.js`): the camera rides on the car's sprung body, so the
   cabin stays put around you while the car rolls into a bend and dives under braking (the view held a little level,
   as your eyes do). Your head moves with the forces (forward under braking, out of a bend, back into the seat when
-  you accelerate), and you look into a bend before the car turns. The HUD speedometer gives way to the dials.
+  you accelerate), and you look into a bend before the car turns. The view from the seat is a little narrower than
+  the chase camera's, so the cabin doesn't stretch at the edges of a wide phone screen, and the HUD speedometer gives
+  way to the dials.
 
 ## New in v0.54
 
