@@ -51,7 +51,7 @@ export class RaceBench {
     if (G.racing?.fx) { wrap(G.racing.fx, 'update', 'racing.fx.update'); wrap(G.racing.fx, 'lines', 'racing.fx.lines'); }
     if (G.racing?.hud) wrap(G.racing.hud, 'update', 'racing.hud.update');
     // tiles arriving from the worker (outside the frame callback: the main thread is still blocked while they're built)
-    const T = G.tiles, ev = this.ev = { tiles: 0, tileMs: 0, compiles: 0, compileMs: 0, upload: 0 };
+    const T = G.tiles, ev = this.ev = { tiles: 0, tileMs: 0, compiles: 0, compileMs: 0, upload: 0, uploadMs: 0 };
     if (T && typeof T.onResult === 'function') {
       const f = T.onResult; T.onResult = function (...a) { const t0 = performance.now(); try { return f.apply(this, a); } finally { ev.tiles++; ev.tileMs += performance.now() - t0; } };
       undo.push(() => { T.onResult = f; });
@@ -60,12 +60,22 @@ export class RaceBench {
     const be = G.renderer.backend, gl = be?.gl, dev = be?.device;
     const hook = (o, name, fn) => { const f = o?.[name]; if (typeof f !== 'function') return; o[name] = function (...a) { const t0 = performance.now(); const r = f.apply(this, a); fn(a, performance.now() - t0); return r; }; undo.push(() => { o[name] = f; }); };
     const bytes = d => d == null ? 0 : typeof d === 'number' ? d : d.byteLength || 0;
+    // what the uploads were, by kind and size: how many, how many MB, how long the call held the main thread
+    const note = (k, b, ms) => { const e = this.ups[k] ||= { n: 0, mb: 0, ms: 0 }; e.n++; e.mb += b / 1048576; e.ms += ms; ev.uploadMs += ms; };
+    this.ups = {};
     if (gl) {
       hook(gl, 'linkProgram', (a, ms) => { ev.compiles++; ev.compileMs += ms; });
       hook(gl, 'compileShader', (a, ms) => { ev.compileMs += ms; });
-      hook(gl, 'bufferData', a => { ev.upload += bytes(a[1]); });
-      hook(gl, 'bufferSubData', a => { ev.upload += bytes(a[2]); });
-      for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'compressedTexSubImage2D']) hook(gl, n, a => { const d = a[a.length - 1]; ev.upload += d && d.byteLength ? d.byteLength : (d && d.width ? d.width * d.height * 4 : 0); });
+      hook(gl, 'bufferData', (a, ms) => { const b = bytes(a[1]); ev.upload += b; note(b >= 262144 ? 'buffer >=256 KB' : 'buffer', b, ms); });
+      hook(gl, 'bufferSubData', (a, ms) => { const b = bytes(a[2]); ev.upload += b; note(b >= 262144 ? 'buffer >=256 KB' : 'buffer', b, ms); });
+      for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'compressedTexImage2D', 'compressedTexSubImage2D']) hook(gl, n, (a, ms) => {
+        const d = a[a.length - 1], b = d && d.byteLength ? d.byteLength : (d && d.width ? d.width * d.height * 4 : 0); ev.upload += b;
+        // (keyed by size: the level-0 upload of each texture, its mip levels in with it)
+        const w = d && d.width ? d.width : typeof a[3] === 'number' && typeof a[4] === 'number' && n === 'texImage2D' ? a[3] : typeof a[4] === 'number' ? a[4] : 0;
+        const h = d && d.height ? d.height : typeof a[4] === 'number' && n === 'texImage2D' ? a[4] : typeof a[5] === 'number' ? a[5] : 0;
+        note(a[1] ? 'texture mips' : `texture ${w}x${h}`, b, ms);
+      });
+      hook(gl, 'generateMipmap', (a, ms) => note('generateMipmap', 0, ms));
     }
     if (dev) {
       for (const n of ['createRenderPipeline', 'createComputePipeline', 'createRenderPipelineAsync', 'createComputePipelineAsync']) hook(dev, n, (a, ms) => { ev.compiles++; ev.compileMs += ms; });
@@ -119,7 +129,7 @@ export class RaceBench {
     const dt = this.lastT ? t - this.lastT : 0; this.lastT = t;
     if (!this.pass || !G.racing.race) return;
     const R = G.racing.race;
-    if (R.state !== 'racing') { this.reset(); return; }   // (the countdown: not counted)
+    if (R.state !== 'racing') { this.reset(true); return; }   // (the countdown: not counted)
     // (GPU time from timestamp queries, a frame or two behind: the whole frame, and each render pass by its context)
     const be = G.renderer.backend;
     if (be?.trackTimestamp && !this._gpuBusy) {
@@ -134,14 +144,14 @@ export class RaceBench {
     const heap = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null;
     const sys = {}; for (const k in this.acc) { sys[k] = r2(this.acc[k]); }
     this.frames.push({ ms: r2(dt), cpu: r2(this.cbMs || 0), gpu: this.gpuMs != null ? r2(this.gpuMs) : null, calls: info.calls, tris: info.tris, geos: mem.geometries || 0, texs: mem.textures || 0,
-      compiles: this.ev.compiles, compileMs: r2(this.ev.compileMs), upload: Math.round(this.ev.upload / 1024), tiles: this.ev.tiles, tileMs: r2(this.ev.tileMs),
+      compiles: this.ev.compiles, compileMs: r2(this.ev.compileMs), upload: Math.round(this.ev.upload / 1024), uploadMs: r2(this.ev.uploadMs), tiles: this.ev.tiles, tileMs: r2(this.ev.tileMs),
       heap: heap == null ? null : r1(heap), sys, x: Math.round(R.me.v.x), z: Math.round(R.me.v.z), mph: Math.round((R.me.v.sp || 0) * 2.237), boost: r2(R.me.v.boost || 0) });
     this.reset();
   }
   // after a kept pass: the car stopped where it is (speed 0, the speed effects off) or the race ended
   slow() { if (this.pass) this.pass = { ...this.pass, speed: 0 }; const R = this.G.racing.race; if (R) R.me.v.sp = R.me.v.v = 0; }
   release() { this.driving = false; this.pass = null; this.kept = false; this.G.Q.delete('fixeddt'); if (this.G.racing.race) this.G.racing.end('bench'); }
-  reset() { for (const k in this.acc) delete this.acc[k]; Object.assign(this.ev, { tiles: 0, tileMs: 0, compiles: 0, compileMs: 0, upload: 0 }); }
+  reset(pass = false) { for (const k in this.acc) delete this.acc[k]; Object.assign(this.ev, { tiles: 0, tileMs: 0, compiles: 0, compileMs: 0, upload: 0, uploadMs: 0 }); if (pass) this.ups = {}; }
   // ------------------------------------------------------------------ the run
   async run(opts = {}) {
     const G = this.G; if (this.running) return null;
@@ -168,7 +178,7 @@ export class RaceBench {
         G.racing.placeCar(car, V.X[V.start], V.Z[V.start], Math.atan2(V.Z[(V.start + 1) % V.n] - V.Z[V.start], V.X[(V.start + 1) % V.n] - V.X[V.start]));
         G._needGround = true; await wait(() => !G._needGround && G.tiles.pending.size === 0, 180000);
         G.racing.start(V); if (!G.racing.race) throw new Error('bench: the race did not start');
-        this.line = this.lineOf(V); this.s = 0; this.li = 0; this.rt = 0; this.nitroDone = false; this.frames = []; this.reset(); this.gpuPass = null;
+        this.line = this.lineOf(V); this.s = 0; this.li = 0; this.rt = 0; this.nitroDone = false; this.frames = []; this.reset(true); this.gpuPass = null;
         this.pass = P; this.driving = true;
         await wait(() => this.rt >= P.seconds, 30 * 60000);
         // (opts.keep: the last pass's race left running where it got to; opts.freeze stops the clock there too, so a
@@ -200,7 +210,7 @@ export class RaceBench {
     const n = Math.max(1, F.length), sum = k => F.reduce((a, f) => a + (f[k] || 0), 0);
     // the long frames (over twice the median), and what was going on in each
     const spikes = F.map((f, i) => ({ i, ...f })).filter(f => f.ms > med * 2 && f.ms > 20).sort((a, b) => b.ms - a.ms).slice(0, 12).map(f => ({
-      frame: f.i, ms: f.ms, cpu: f.cpu, compiles: f.compiles, compileMs: f.compileMs, uploadKB: f.upload, tiles: f.tiles, tileMs: f.tileMs,
+      frame: f.i, ms: f.ms, cpu: f.cpu, compiles: f.compiles, compileMs: f.compileMs, uploadKB: f.upload, uploadMs: f.uploadMs, tiles: f.tiles, tileMs: f.tileMs,
       heapDropMB: f.i > 0 && F[f.i - 1].heap != null && f.heap != null ? r1(Math.max(0, F[f.i - 1].heap - f.heap)) : null,
       top: Object.entries(f.sys).sort((a, b) => b[1] - a[1]).slice(0, 4) }));
     let gcs = 0; for (let i = 1; i < F.length; i++) if (F[i].heap != null && F[i - 1].heap != null && F[i - 1].heap - F[i].heap > 2) gcs++;
@@ -212,7 +222,8 @@ export class RaceBench {
       gpuMs: F.some(f => f.gpu != null) ? { avg: r1(mean(F.filter(f => f.gpu != null).map(f => f.gpu))) } : null,
       drawCalls: { avg: Math.round(sum('calls') / n), max: Math.max(...F.map(f => f.calls)) }, triangles: { avg: Math.round(sum('tris') / n), max: Math.max(...F.map(f => f.tris)) },
       geometries: F.length ? F[F.length - 1].geos : 0, textures: F.length ? F[F.length - 1].texs : 0,
-      compiles: sum('compiles'), compileMs: r1(sum('compileMs')), uploadMB: r1(sum('upload') / 1024), tilesBuilt: sum('tiles'), tileMs: r1(sum('tileMs')), gcDrops: gcs,
+      compiles: sum('compiles'), compileMs: r1(sum('compileMs')), uploadMB: r1(sum('upload') / 1024), uploadMs: r1(sum('uploadMs')),
+      uploadsBy: Object.entries(this.ups || {}).map(([k, e]) => [k, e.n, r1(e.mb), r1(e.ms)]).sort((a, b) => b[2] - a[2] || b[3] - a[3]).slice(0, 10), tilesBuilt: sum('tiles'), tileMs: r1(sum('tileMs')), gcDrops: gcs,
       systemsMs: sysAvg.slice(0, 24), spikes,
     };
   }

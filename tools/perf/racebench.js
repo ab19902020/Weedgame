@@ -30,8 +30,9 @@ const Q = arg('query', ''), QUALITY = arg('quality', 'medium'), TRACE = arg('tra
   for (const P of log.passes) {
     console.log(`\n== ${P.name} (${P.mph} mph, ${P.frames} frames)  frame ms avg ${P.frameMs.avg} p95 ${P.frameMs.p95} worst ${P.frameMs.worst} · cpu ms avg ${P.cpuMs.avg} p95 ${P.cpuMs.p95} worst ${P.cpuMs.worst}`);
     console.log(`   draws ${P.drawCalls.avg} (max ${P.drawCalls.max}) · tris ${P.triangles.avg} (max ${P.triangles.max}) · geos ${P.geometries} · texs ${P.textures} · compiles ${P.compiles} (${P.compileMs} ms) · upload ${P.uploadMB} MB · tiles ${P.tilesBuilt} (${P.tileMs} ms) · GC drops ${P.gcDrops}`);
+    console.log(`   uploads ${P.uploadMs} ms in all: ` + (P.uploadsBy || []).map(([k, n, mb, ms]) => `${k} ×${n} ${mb} MB ${ms} ms`).join(' · '));
     console.log('   systems (ms/frame): ' + P.systemsMs.slice(0, 14).map(([k, v]) => `${k} ${v}`).join(' · '));
-    console.log('   spikes: ' + P.spikes.slice(0, 5).map(s => `${s.ms}ms[cpu ${s.cpu}, comp ${s.compiles}, up ${s.uploadKB}KB, tiles ${s.tiles}/${s.tileMs}ms, gc ${s.heapDropMB}, top ${s.top.slice(0, 2).map(t => t.join(' ')).join(', ')}]`).join(' | '));
+    console.log('   spikes: ' + P.spikes.slice(0, 5).map(s => `${s.ms}ms[cpu ${s.cpu}, comp ${s.compiles}, up ${s.uploadKB}KB/${s.uploadMs}ms, tiles ${s.tiles}/${s.tileMs}ms, gc ${s.heapDropMB}, top ${s.top.slice(0, 2).map(t => t.join(' ')).join(', ')}]`).join(' | '));
   }
   if (log.trace) console.log('\ntrace (ms over the whole run):', JSON.stringify(log.trace));
   console.log('\nsaved', OUT);
