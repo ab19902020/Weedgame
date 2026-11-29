@@ -91,7 +91,16 @@ function strip(a, b, w, d) {
   _m.compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), _q, _s);
   return g.applyMatrix4(_m);
 }
-function merged(list) { const g = mergeGeometries(list.map(x => x.index ? x : x), false); list.forEach(x => x.dispose()); return g; }
+// (mergeGeometries needs every part indexed or none, with the same attributes: rounded boxes come non-indexed and
+// some parts carry uvs others don't, so all are flattened and trimmed to what they share)
+function merged(list) {
+  const flat = list.map(x => x.index ? x.toNonIndexed() : x);
+  const names = Object.keys(flat[0].attributes).filter(n => flat.every(g => g.attributes[n]));
+  for (const g of flat) for (const n of Object.keys(g.attributes)) if (!names.includes(n)) g.deleteAttribute(n);
+  const g = mergeGeometries(flat, false);
+  list.forEach(x => x.dispose()); flat.forEach(x => { if (!list.includes(x)) x.dispose(); });
+  return g;
+}
 
 // palettes: [dash and trim, seats, accent (metal), carpet]
 const PALETTES = [[0x17181a, 0x1c1d20, 0x8a8d92, 0x101113], [0x17181a, 0x6b4126, 0x9a9da2, 0x141210], [0x2a2b2e, 0x35373b, 0x7f8287, 0x1b1c1e], [0x121314, 0x151617, 0xb21d1d, 0x0f0f10]];
