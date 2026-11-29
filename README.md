@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.52.0)
+# Green County · Berkshire sandbox (v0.53.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,17 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.53
+
+* **Car lights at night**: the flat white slab in front of every car is gone. Headlights now really light the world
+  (the road, kerbs, walls, other cars and people): a dipped beam is a wide fan with its hot spot 10 to 25 m out and a
+  cut-off just below level, kicked up on the nearside as UK lamps are; full beam lifts the cut-off and reaches far up
+  the road. Your car and the nearest others light the scene (on Low, just yours).
+* Every lamp glows: headlights bright head-on with a lens streak when a car is coming at you, tail lights dim red and
+  bright when braking (with a red glow on the road behind), white reversing lamps, amber indicators and hazards
+  blinking with the body's lamps, siren bars; a car far down the road still reads as a pair of lights. In the wet,
+  each lamp makes its own streak on the road.
 
 ## New in v0.52
 

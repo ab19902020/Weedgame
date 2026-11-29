@@ -39,6 +39,7 @@ import { deviceProfile, frameTarget, preferenceKey, presets, qualityFor, tuneGra
 import { Perf } from './perf.js';
 import { Trains } from './trains.js';
 import { LampGlow } from './lampGlow.js';
+import { CarLights } from './carLights.js';
 import { Cones } from './cones.js';
 import { Haptics } from './haptics.js';
 import { Stations } from './stations.js';
@@ -110,6 +111,7 @@ G.traffic = new Traffic(G.net, G.signals, { seed: (Math.random() * 1e9) | 0 });
 G.carDyn = new CarDynamics(G);   // player driving, collisions, struck cars sliding (carPhysics.js)
 G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
+G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
@@ -353,6 +355,7 @@ function step(dt, render) {
   if (G.taxis.riding) G.taxis.view(dt);   // in the back of a cab
   const cam = G.camera.position;
   G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist);
+  G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
   const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people];
   const rigs = G.people.rigs;

@@ -6,7 +6,7 @@ import {
   mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, dot, normalize, length, reflect, select,
   If, Loop, fwidth, int, cross, dFdx, dFdy,
 } from 'three/tsl';
-import { U, noiseTex, coverTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF } from './env.js';
+import { U, noiseTex, coverTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH } from './env.js';
 import { L, sAlbedo, sDetail, sAlbedoAT, perturb, perturbW, groundUV, worldToView, albedoTex } from './surfaces.js';
 import { BRAND_N, paletteBytes } from './brands.js';
 // branch-free select: plain select() compiles to if/else blocks, which breaks texture sampling
@@ -48,7 +48,29 @@ export const lightPool = Fn(([p]) => {
       fire.addAssign(Cf.xyz.mul(f.mul(f)));
     }
   });
-  return pool.add(fire);
+  // headlights (carLights.js): each car's pair of lamps throws a dipped beam, a broad fan of light on the road ahead
+  // with its hot spot 10-25 m out and a sharp cut-off just below level (higher on the nearside, the UK kick-up), so
+  // it lights the road and the kerbs and stops short of dazzling; on full beam the cut-off lifts and it reaches far
+  // down the road. Two lobes, one per lamp, so close in you see both pools.
+  const head = vec3(0).toVar();
+  If(U.hlN.greaterThan(0.5), () => {
+    for (let i = 0; i < NH; i++) {
+      const P = U['hlP' + i], F = U['hlF' + i], C = U['hlC' + i];
+      const d = p.sub(P.xyz), fwd = vec2(F.x, F.z);
+      const along = dot(d.xz, fwd), lat = dot(d.xz, vec2(fwd.y.negate(), fwd.x));   // (metres ahead, metres to the right)
+      const ahead = along.max(0.6), full = F.w;
+      const a1 = abs(lat.sub(P.w)).div(ahead), a2 = abs(lat.add(P.w)).div(ahead), side = lat.div(ahead);
+      const fan = (a) => float(1).sub(smoothstep(mix(float(0.05), float(0.03), full), mix(float(0.4), float(0.28), full), a));
+      const lobes = fan(a1).add(fan(a2)).min(1.25);
+      const v = d.y.div(ahead);   // (how far above or below level, as seen from the lamps)
+      const cut = mix(float(-0.012).add(smoothstep(0.02, 0.25, side.negate()).mul(0.022)), float(0.05), full);
+      const vert = float(1).sub(smoothstep(cut.sub(0.008), cut.add(0.008), v)).mul(smoothstep(-1.6, -0.05, v).mul(0.75).add(0.25));
+      const reach = C.w, dist = length(d);
+      const fall = smoothstep(1.0, 9.0, along).mul(float(1).div(float(1).add(dist.div(mix(float(17), float(32), full)).pow(2)))).mul(float(1).sub(smoothstep(reach.mul(0.55), reach, dist)));
+      head.addAssign(C.xyz.mul(lobes.mul(vert).mul(fall)).mul(step(0.0, along)));
+    }
+  });
+  return pool.add(fire).add(head);
 });
 // wet reflection: fresnel-weighted sky + vertical light streaks from nearby lamps/vehicles
 export const skyReflection = Fn(([p, n, amount]) => {
