@@ -109,7 +109,8 @@ export class RaceFx {
     this.burst.update(dt);
     if (race.state === 'racing' && me.done == null) {
       const last = me.cp === cps.length - 1 && me.lap === V.laps - 1;
-      this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next');
+      this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next'); this.gates[0].setNumber(me.lap * cps.length + me.cp + 1);
+      this.gates[1].setNumber(me.lap * cps.length + me.cp + 2);
       const n2 = cps[me.cp + 1] ?? (V.loop && me.lap + 1 < V.laps ? cps[0] : null);
       if (n2 != null) this.placeGate(this.gates[1], V, n2, me.cp + 1 === cps.length - 1 && me.lap === V.laps - 1 ? 'finish' : 'after'); else this.gates[1].hide();
     } else for (const g of this.gates) g.hide();

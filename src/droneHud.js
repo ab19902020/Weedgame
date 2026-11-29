@@ -11,6 +11,7 @@
 // The OSD: mode, GPS, signal and battery, flight time; height, height over the ground and climb rate; speed and
 // distance home; a compass tape with home on it; a horizon line and pitch ladder in MANUAL; the radar map; warnings.
 import { MODES } from './drone.js';
+import { Vector3 } from 'three/webgpu';
 
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -234,6 +235,27 @@ export class DroneHud {
     } else if (D.view === 'fpv') {
       c.beginPath(); c.arc(cxp, cyp, 3, 0, 7); c.moveTo(cxp - 22, cyp); c.lineTo(cxp - 9, cyp); c.moveTo(cxp + 9, cyp); c.lineTo(cxp + 22, cyp); c.moveTo(cxp, cyp + 9); c.lineTo(cxp, cyp + 16); c.stroke();
       if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, cxp + 26, cyp - 14, 'left', ink, '700 13px system-ui');
+    } else {
+      // third person: no crosshair stuck to the middle of the screen (that's the camera, not the drone). Instead the
+      // gimbal's aim, brackets out where the drone's camera is pointing, and the flight path marker, a ring with
+      // wings where it'll be in a second
+      const G = this.G, cam = G.camera, P = this._pp ||= new Vector3();
+      const scr = v => { P.copy(v).project(cam); return P.z < 1 && Math.abs(P.x) < 1.1 && Math.abs(P.y) < 1.1 ? [(P.x + 1) / 2 * W, (1 - P.y) / 2 * H] : null; };
+      const aim = scr(D.aimPoint(this._ap ||= new Vector3(), 30));
+      if (aim) {
+        const [ax, ay] = aim, k = 9;
+        c.save(); c.strokeStyle = ink; c.lineWidth = 1.6; c.globalAlpha = 0.85; c.beginPath();
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(ax + sx * k, ay + sy * (k - 5)); c.lineTo(ax + sx * k, ay + sy * k); c.lineTo(ax + sx * (k - 5), ay + sy * k); }
+        c.stroke(); c.beginPath(); c.arc(ax, ay, 1.6, 0, 7); c.fillStyle = ink; c.fill(); c.restore();
+        if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, ax + 14, ay - 12, 'left', ink, '700 13px system-ui');
+      }
+      if (D.v.length() > 1.5) {
+        const fp = scr(D.pathPoint(this._fp ||= new Vector3(), 1.2));
+        if (fp) {
+          const [fx, fy] = fp; c.save(); c.strokeStyle = '#7dffb0'; c.lineWidth = 1.8; c.beginPath(); c.arc(fx, fy, 6, 0, 7);
+          c.moveTo(fx - 6, fy); c.lineTo(fx - 15, fy); c.moveTo(fx + 6, fy); c.lineTo(fx + 15, fy); c.moveTo(fx, fy - 6); c.lineTo(fx, fy - 11); c.stroke(); c.restore();
+        }
+      }
     }
     // ---- bottom: compass tape with home on it
     const hdgDeg = ((90 - (-D.heading * 180 / Math.PI) + 360) % 360 + 360) % 360;   // 0 = north, clockwise

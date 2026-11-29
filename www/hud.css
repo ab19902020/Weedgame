@@ -585,21 +585,21 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcResults { position: absolute; inset: 0; margin: auto; height: max-content; width: min(460px, 92vw); max-height: 88vh; overflow: auto; padding: 0 0 14px; border-radius: 16px;
   background: linear-gradient(180deg, rgba(16,22,32,.97), rgba(8,11,16,.97)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 20px 60px rgba(0,0,0,.6); pointer-events: auto; }
 #race .rcResults.show { animation: rcIntroIn .5s cubic-bezier(.2,.9,.2,1) both; }
-#race .rsHead { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: linear-gradient(135deg, #3a4656, #1a222c); border-bottom: 2px solid rgba(255,255,255,.15); }
-#race .rsHead.gold { background: linear-gradient(135deg, #f0b31c, #a5620a); } #race .rsHead.silver { background: linear-gradient(135deg, #b9c4cf, #67727e); } #race .rsHead.bronze { background: linear-gradient(135deg, #d0844a, #7b3f16); }
-#race .rsHead > b { font: italic 900 62px/1 system-ui; text-shadow: 0 3px 0 rgba(0,0,0,.3); } #race .rsHead > b sup { font-size: 22px; }
-#race .rsHead small { font: 800 11px system-ui; letter-spacing: .22em; opacity: .9; } #race .rsHead h3 { margin: 2px 0 0; font: italic 900 22px/1.1 system-ui; text-transform: uppercase; }
-#race .rcResults ol { list-style: none; margin: 10px 14px 4px; padding: 0; }
-#race .rcResults li { display: grid; grid-template-columns: 30px 1fr 1.3fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; font: 700 14px system-ui; }
-#race .rcResults li:nth-child(odd) { background: rgba(255,255,255,.04); }
-#race .rcResults li em { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font: italic 900 14px system-ui; background: rgba(255,255,255,.12); }
-#race .rcResults li em.gold { background: #e6a817; color: #1b1200; } #race .rcResults li em.silver { background: #b6c0ca; color: #13181d; } #race .rcResults li em.bronze { background: #c9783e; color: #1d0d02; }
-#race .rcResults li i { font-style: normal; opacity: .65; font-weight: 600; font-size: 12px; } #race .rcResults li b { font-variant-numeric: tabular-nums; }
-#race .rcResults li.me { background: linear-gradient(90deg, rgba(255,122,30,.35), rgba(255,122,30,.08)); box-shadow: inset 3px 0 0 var(--acc); }
-#race .rsPrize { display: flex; align-items: baseline; gap: 10px; margin: 8px 22px 4px; font: italic 900 22px system-ui; color: var(--acc2); }
-#race .rsPrize em { font: 800 11px system-ui; letter-spacing: .16em; font-style: normal; padding: 3px 8px; border-radius: 4px; background: #2bd45a; color: #04220e; } #race .rsPrize small { font: 700 12px system-ui; color: #fff; opacity: .7; }
-#race .rcBtns { display: flex; gap: 10px; margin: 12px 18px 0; } #race .rcBtns button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font: italic 900 15px system-ui; letter-spacing: .04em; text-transform: uppercase; background: linear-gradient(160deg, var(--acc), #c0380e); color: #fff; }
-#race .rcBtns .rcDone { background: rgba(255,255,255,.14); }
+#race .rsHead, #droneRace .rsHead { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: linear-gradient(135deg, #3a4656, #1a222c); border-bottom: 2px solid rgba(255,255,255,.15); }
+#race .rsHead.gold, #droneRace .rsHead.gold { background: linear-gradient(135deg, #f0b31c, #a5620a); } #race .rsHead.silver { background: linear-gradient(135deg, #b9c4cf, #67727e); } #race .rsHead.bronze { background: linear-gradient(135deg, #d0844a, #7b3f16); }
+#race .rsHead > b, #droneRace .rsHead > b { font: italic 900 62px/1 system-ui; text-shadow: 0 3px 0 rgba(0,0,0,.3); } #race .rsHead > b sup { font-size: 22px; }
+#race .rsHead small, #droneRace .rsHead small { font: 800 11px system-ui; letter-spacing: .22em; opacity: .9; } #race .rsHead h3 { margin: 2px 0 0; font: italic 900 22px/1.1 system-ui; text-transform: uppercase; }
+#race .rcResults ol, #droneRace .drResults ol { list-style: none; margin: 10px 14px 4px; padding: 0; }
+#race .rcResults li, #droneRace .drResults li { display: grid; grid-template-columns: 30px 1fr 1.3fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; font: 700 14px system-ui; }
+#race .rcResults li:nth-child(odd), #droneRace .drResults li:nth-child(odd) { background: rgba(255,255,255,.04); }
+#race .rcResults li em, #droneRace .drResults li em { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font: italic 900 14px system-ui; background: rgba(255,255,255,.12); }
+#race .rcResults li em.gold, #droneRace .drResults li em.gold { background: #e6a817; color: #1b1200; } #race .rcResults li em.silver { background: #b6c0ca; color: #13181d; } #race .rcResults li em.bronze { background: #c9783e; color: #1d0d02; }
+#race .rcResults li i, #droneRace .drResults li i { font-style: normal; opacity: .65; font-weight: 600; font-size: 12px; } #race .rcResults li b { font-variant-numeric: tabular-nums; }
+#race .rcResults li.me, #droneRace .drResults li.me { background: linear-gradient(90deg, rgba(255,122,30,.35), rgba(255,122,30,.08)); box-shadow: inset 3px 0 0 var(--acc); }
+#race .rsPrize, #droneRace .rsPrize { display: flex; align-items: baseline; gap: 10px; margin: 8px 22px 4px; font: italic 900 22px system-ui; color: var(--acc2); }
+#race .rsPrize em, #droneRace .rsPrize em { font: 800 11px system-ui; letter-spacing: .16em; font-style: normal; padding: 3px 8px; border-radius: 4px; background: #2bd45a; color: #04220e; } #race .rsPrize small { font: 700 12px system-ui; color: #fff; opacity: .7; }
+#race .rcBtns, #droneRace .rcBtns { display: flex; gap: 10px; margin: 12px 18px 0; } #race .rcBtns button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font: italic 900 15px system-ui; letter-spacing: .04em; text-transform: uppercase; background: linear-gradient(160deg, var(--acc), #c0380e); color: #fff; }
+#race .rcBtns .rcDone, #droneRace .rcBtns .rcDone { background: rgba(255,255,255,.14); }
 @media (max-height: 460px) { #race .rcCount { top: calc(150px + env(safe-area-inset-top)); } #race .rcCount b { font-size: 104px; } #race .rcCount.go b { font-size: 112px; } #race .rcIntro { top: 26%; }
   #race .rcResults { width: min(560px, 80vw); } #race .rsHead { padding: 8px 16px; } #race .rsHead > b { font-size: 42px; } #race .rsHead h3 { font-size: 18px; }
   #race .rcResults ol { margin: 6px 12px 2px; } #race .rcResults li { padding: 3px 8px; font-size: 13px; } #race .rcResults li em { width: 22px; height: 22px; }
@@ -614,3 +614,36 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcNitro.ready { box-shadow: 0 0 18px rgba(73,227,255,.75), 0 6px 16px rgba(0,0,0,.45); }
 #race .rcNitro.ready span { color: var(--cy); text-shadow: 0 0 8px rgba(73,227,255,.9); }
 #race .rcNitro.burn { background: conic-gradient(#ffd04a var(--n, 0%), #ff7a1e 0); box-shadow: 0 0 26px rgba(255,150,40,.95); }
+
+/* ---- drone races (droneRace.js): the bar, the marker canvas, the count, the splits, the card */
+#droneRace { position: fixed; inset: 0; pointer-events: none; z-index: 26; color: #fff; font-family: system-ui, sans-serif; --cy: #49e3ff; --acc: #ff7a1e; --acc2: #ffd04a; }
+#droneRace[hidden], #droneRace [hidden] { display: none !important; }
+#droneRace .drMark { position: absolute; inset: 0; width: 100%; height: 100%; }
+#droneRace .drBar { position: absolute; top: calc(112px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+#droneRace .seg { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px 5px; min-height: 38px; transform: skewX(-14deg); background: linear-gradient(180deg, rgba(14,34,46,.92), rgba(6,14,20,.86)); border-top: 2px solid rgba(73,227,255,.5); }
+#droneRace .seg > * { transform: skewX(14deg); } #droneRace .seg:first-child { border-radius: 10px 0 0 10px; }
+#droneRace .seg em { font: 800 9px/1 system-ui; letter-spacing: .16em; color: rgba(255,255,255,.62); font-style: normal; } #droneRace .seg b { font: italic 900 20px/1.05 system-ui; font-variant-numeric: tabular-nums; }
+#droneRace .drPos { background: linear-gradient(160deg, #18b7e0, #0a5a8c); align-items: center; } #droneRace .drPos b { font-size: 30px; } #droneRace .drPos small { font: 800 9px system-ui; letter-spacing: .14em; }
+#droneRace .drBar button { align-self: center; width: 32px; height: 32px; margin-left: 4px; border-radius: 50%; border: 0; background: rgba(6,14,20,.75); color: #fff; font: 800 15px system-ui; }
+#droneRace .drIntro { position: absolute; left: 0; right: 0; top: 30%; text-align: center; padding: 14px 0; background: linear-gradient(90deg, transparent, rgba(6,14,20,.84) 20%, rgba(6,14,20,.84) 80%, transparent); border-top: 2px solid var(--cy); }
+#droneRace .drIntro small { font: 800 11px system-ui; letter-spacing: .3em; color: var(--cy); } #droneRace .drIntro h2 { margin: 4px 0 2px; font: italic 900 clamp(24px, 5vw, 44px)/1.05 system-ui; text-transform: uppercase; } #droneRace .drIntro p { margin: 0; font: 700 13px system-ui; opacity: .85; }
+#droneRace .drCount { position: absolute; top: 30%; left: 0; right: 0; text-align: center; }
+#droneRace .drCount b { display: inline-block; font: italic 900 120px/1 system-ui; color: #fff; -webkit-text-stroke: 3px rgba(4,20,30,.85); filter: drop-shadow(0 0 22px rgba(73,227,255,.85)); }
+#droneRace .drCount.pop b { animation: drPop .9s cubic-bezier(.15,.9,.25,1) both; }
+@keyframes drPop { 0% { transform: scale(2.2); opacity: 0; filter: blur(8px); } 25% { transform: scale(.95); opacity: 1; filter: blur(0) drop-shadow(0 0 22px rgba(73,227,255,.85)); } 40%, 100% { transform: scale(1); opacity: 1; } }
+#droneRace .drPop { position: absolute; top: calc(162px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) skewX(-14deg); padding: 5px 18px; font: italic 900 17px system-ui; letter-spacing: .06em;
+  background: linear-gradient(90deg, transparent, rgba(10,70,95,.92) 15%, rgba(10,70,95,.92) 85%, transparent); border-top: 2px solid var(--cy); }
+#droneRace .drPop.show { animation: rcPopIn 1.8s ease both; }
+#droneRace .drResults { position: absolute; inset: 0; margin: auto; height: max-content; width: min(440px, 90vw); max-height: 88vh; overflow: auto; padding: 0 0 14px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(14,24,32,.97), rgba(6,10,14,.97)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 20px 60px rgba(0,0,0,.6); pointer-events: auto; }
+#droneRace .drResults li { grid-template-columns: 30px 1fr auto !important; }
+#phone .phRace { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+#phone .phRace b { font-size: 13px; } #phone .phRace span { grid-column: 1; font-size: 11px; opacity: .7; } #phone .phRace button { grid-row: 1 / span 2; grid-column: 2; margin: 0; padding: 8px 14px; }
+
+/* time attack: no place to show; the medal times on the results card */
+#race.solo .rcPos { display: none; }
+#race .rsMedals { display: flex; gap: 8px; margin: 10px 18px 0; }
+#race .rsMedals span { flex: 1; text-align: center; padding: 6px 4px; border-radius: 8px; font: 800 12px system-ui; background: rgba(255,255,255,.07); opacity: .75; }
+#race .rsMedals span.gold { border-bottom: 3px solid #e6a817; } #race .rsMedals span.silver { border-bottom: 3px solid #b6c0ca; } #race .rsMedals span.bronze { border-bottom: 3px solid #c9783e; }
+#race .rsMedals span.won { opacity: 1; background: rgba(255,255,255,.18); box-shadow: 0 0 14px rgba(255,210,80,.45); }
+#race .rsHead.gold, #race .rsHead.silver, #race .rsHead.bronze { }

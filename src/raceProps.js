@@ -93,7 +93,12 @@ export function materials() {
   const beam = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
   { const v = uv().y, t = U.t, bands = smoothstep(0.55, 1, fract(v.mul(5).sub(t.mul(0.9)))).mul(0.6).add(0.4);
     beam.colorNode = vec3(0.3, 0.95, 1.35); beam.opacityNode = pow(float(1).sub(v), float(1.8)).mul(bands).mul(0.5); }
-  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool, beam });
+  // the arch over the road: a tube of light with pulses chasing up one side and down the other
+  const arch = (col, k) => { const m = new THREE.MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const u = uv().x, run = fract(u.mul(14).sub(U.t.mul(1.3))), pulse = smoothstep(0.0, 0.2, run).mul(float(1).sub(smoothstep(0.35, 0.6, run))).mul(0.8).add(0.35);
+    m.colorNode = vec3(...col).mul(pulse).mul(k); m.opacityNode = float(1); return m; };
+  const archCore = new THREE.MeshStandardNodeMaterial({ color: 0x1a1e24, roughness: 0.4, metalness: 0.7 });
+  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool, beam, archNext: arch([0.3, 1.0, 1.35], 4.2), archAfter: arch([0.9, 0.35, 1.0], 2.0), archFin: arch([1.4, 1.1, 0.45], 4.0), archCore });
 }
 // the chequered strip on the tarmac: its own material per gate (squares stay square whatever the road's width)
 function chequerStrip(width) {
@@ -129,6 +134,14 @@ function bannerMaterial(text) {
   return m;
 }
 
+const NUMS = new Map();
+function numTex(n) {
+  if (NUMS.has(n)) return NUMS.get(n);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+  g.font = 'italic 900 80px system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.strokeStyle = 'rgba(0,20,30,0.9)'; g.strokeText(String(n), 64, 68); g.fillStyle = '#ffffff'; g.fillText(String(n), 64, 68);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; NUMS.set(n, t); return t;
+}
 // ------------------------------------------------------------------ a gate: the flags, poles, strip, and a banner
 export class RaceGate {
   constructor(scene) {
@@ -139,6 +152,9 @@ export class RaceGate {
     this.bases = [-1, 1].map(() => { const b = new THREE.Mesh(G.base, M.base); this.group.add(b); return b; });
     this.pools = [-1, 1].map(() => { const p = new THREE.Mesh(G.pool, M.pool); p.scale.set(4.5, 1, 4.5); p.renderOrder = 3; this.group.add(p); return p; });
     this.beams = [-1, 1].map(() => { const b = new THREE.Mesh(G.beam, M.beam); b.renderOrder = 4; this.group.add(b); return b; });
+    // the arch: a dark core tube with a light tube either face of it, spanning the road; the checkpoint's number on top
+    this.arch = new THREE.Group(); this.group.add(this.arch); this.archW = 0;
+    this.num = new THREE.Sprite(new THREE.SpriteMaterial({ map: numTex(1), transparent: true, depthWrite: false, fog: false })); this.num.renderOrder = 6; this.group.add(this.num);
     this.strip = new THREE.Mesh(G.strip, M.strip); this.strip.renderOrder = 3; this.group.add(this.strip);
     this.banner = null; this.kind = null;
   }
@@ -149,14 +165,14 @@ export class RaceGate {
     const hd = Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]), w = Math.max(7.5, (R.HW[i] || 4) * 2 + 1.6);
     g.position.set(R.X[i], y, R.Z[i]); g.rotation.set(0, -hd, 0); g.visible = true;
     const chq = kind === 'finish' || kind === 'start', h = (kind === 'after' ? FLAG_H * 0.86 : FLAG_H) * k;
-    this.flags.forEach((f, k) => {
+    this.flags.forEach((f, j) => {
       const s = f.userData.s;
       f.material = chq ? M.chequer : kind === 'after' ? M.dim : M.bright;
       f.position.set(0, 0.25, s * w / 2); f.scale.set(1, h, s * FLAG_W * k);
-      this.poles[k].position.set(0, 0, s * w / 2); this.poles[k].scale.set(k, h + 0.5, k);
-      this.bases[k].position.set(0, 0, s * w / 2);
-      this.pools[k].position.set(0, 0.16, s * w / 2); this.pools[k].visible = !chq;
-      this.beams[k].position.set(0, 0, s * w / 2); this.beams[k].scale.set(1, kind === 'start' ? 0.001 : 9 + h, 1); this.beams[k].visible = kind !== 'start' && kind !== 'after';
+      this.poles[j].position.set(0, 0, s * w / 2); this.poles[j].scale.set(k, h + 0.5, k);
+      this.bases[j].position.set(0, 0, s * w / 2);
+      this.pools[j].position.set(0, 0.16, s * w / 2); this.pools[j].visible = !chq;
+      this.beams[j].position.set(0, 0, s * w / 2); this.beams[j].scale.set(1, kind === 'start' ? 0.001 : 9 + h, 1); this.beams[j].visible = kind !== 'start' && kind !== 'after';
     });
     // the strip across the road: light for a checkpoint, chequers for a start or finish
     if (chq) {
@@ -164,6 +180,21 @@ export class RaceGate {
       this.chqMat.userData.W.value = w; this.strip.material = this.chqMat; this.strip.scale.set(1.8, 1, w); this.strip.position.set(0, 0.14, 0);
     } else { this.strip.material = M.strip; this.strip.scale.set(kind === 'after' ? 0.9 : 1.6, 1, w); this.strip.position.set(0, 0.15, 0); }
     this.strip.visible = kind !== 'after';
+    // the arch: only for checkpoints (the start has its banner); rebuilt when the road's width changes
+    const showArch = kind === 'next' || kind === 'after' || kind === 'finish';
+    this.arch.visible = showArch; this.num.visible = showArch && kind !== 'finish';
+    if (showArch) {
+      if (Math.abs(this.archW - w) > 0.3) {
+        for (const o of [...this.arch.children]) { this.arch.remove(o); o.geometry.dispose(); }
+        const r = w / 2, mk = (tube, m, x) => { const g = new THREE.TorusGeometry(r, tube, 8, 48, Math.PI); g.rotateY(Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; };
+        mk(0.24, M.archCore, 0); this.archLights = [mk(0.13, M.archNext, 0.24), mk(0.13, M.archNext, -0.24)];
+        this.archW = w;
+      }
+      const lm = kind === 'finish' ? M.archFin : kind === 'after' ? M.archAfter : M.archNext;
+      for (const l of this.archLights) l.material = lm;
+      this.arch.position.y = 0.15; this.arch.scale.set(1, kind === 'after' ? 0.9 : 1, 1);
+      this.num.position.set(0, w / 2 + 1.6, 0); this.num.scale.setScalar(kind === 'after' ? 1.6 : 2.2); this.num.material.opacity = kind === 'after' ? 0.6 : 1;
+    }
     // the banner over the road
     if (chq && words) {
       if (!this.banner || this.banner.userData.words !== words) {
@@ -174,6 +205,7 @@ export class RaceGate {
     } else if (this.banner) this.banner.visible = false;
     this.kind = kind;
   }
+  setNumber(n) { if (this._n !== n) { this._n = n; this.num.material.map = numTex(n); this.num.material.needsUpdate = true; } }
   hide() { this.group.visible = false; }
   dispose(scene) { scene.remove(this.group); this.chqMat?.dispose(); this.banner?.material.dispose(); }
 }

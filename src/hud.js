@@ -223,7 +223,7 @@ export class Hud {
   updateReticle() {
     const G = this.G, C = G.combat, el = this.reticleEl; if (!C || !el) return;
     const i = G.brothers.active, s = C.s[i], w = C.weapon(i), me = G.brothers.me;
-    const gun = !!w && !w.melee && !me.vehicle && !this.wheelOpen, aiming = gun && C.aiming(i);
+    const gun = !!w && !w.melee && !me.vehicle && !this.wheelOpen && !G.drone?.active && !G.fishing?.active, aiming = gun && C.aiming(i);   // (not while flying the drone or fishing)
     const R = gun && C.reticle(i);
     // the Aim button stays lit while a tapped aim is on (input.js bindAim)
     const ab = this.el('bAim'), lit = !!(G.input.aimLatch || G.input.held.has('aim')); if (ab && ab.classList.contains('on') !== lit) ab.classList.toggle('on', lit);

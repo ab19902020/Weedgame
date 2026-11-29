@@ -121,7 +121,8 @@ export class Racing {
     this.editor = null;            // setting one out on the map
   }
   // every race there is: the six built in, then your own
-  all() { return [...this.venues, ...this.custom]; }
+  all() { return [...this.venues, ...(this.events || []), ...this.custom]; }
+  typeOf(V) { return V.type || (V.loop ? 'circuit' : 'sprint'); }
   find(id) { return this.all().find(v => v.id === id); }
   get active() { return !!this.race; }
   // ------------------------------------------------------------------ the world: start gantries and checkpoint gates
@@ -156,6 +157,7 @@ export class Racing {
     const me = G.brothers.me, car = G.brothers.vehicleOf(me);
     // gantries near you (built when you come within a kilometre, taken down when you leave)
     if (!this._customLoaded && G.net) { this._customLoaded = true; this.loadCustom(); }
+    if (G.net && this.ready && !this._evDone) this.genEvents();
     for (const V of this.all()) {
       const d = Math.hypot(V.X[V.start] - me.x, V.Z[V.start] - me.z);
       let m = this.markers.get(V.id);
@@ -216,7 +218,7 @@ export class Racing {
       G.audio?.engineStart?.(car);
       G.save?.markVehicle?.(car);
     }
-    const slot = V.grid[4];
+    const slot = this.typeOf(V) === 'drag' ? V.grid[1] : V.grid[4] || V.grid[0];   // (your place on this grid: a drag grid has four)
     G.teleport(slot[0], slot[1], slot[2]);
     this.placeCar(car, slot[0], slot[1], slot[2]);
     B.cam.yaw = slot[2] + Math.PI;
@@ -227,6 +229,59 @@ export class Racing {
     if (this.race || B.vehicleOf(me) !== car) return;
     this.placeCar(car, slot[0], slot[1], slot[2]);
     this.start(V);
+  }
+  // ------------------------------------------------------------------ more events, Forza Horizon style
+  // Made from the towns on the map with the same builder as your own races (raceTrack.js), two a frame:
+  //   circuits     round each town's centre, 2 laps
+  //   sprints      from each town to the nearest other, point to point
+  //   drag races   a quarter mile (402 m) on the straightest wide road found on the sprints and circuits, standing
+  //                start, three rivals
+  //   time attack  you alone against the clock on a sprint or circuit: gold, silver and bronze times worked out
+  //                from the line itself (what a quick car could do through its corners)
+  genEvents() {
+    const G = this.G; this.events ||= [];
+    if (!this._evQ) {
+      const D = (G.manifest?.districts || []).filter(d => !/hamlet|neighbourhood/.test(d.kind || '')).slice(0, 10), q = [];
+      D.forEach((d, i) => {
+        q.push({ id: 'ev-' + slugId(d.name) + '-circuit', name: `${d.name} Circuit`, loop: true, laps: 2, prize: 1800, wp: [0, 1, 2, 3].map(k => [d.x + Math.cos(k * Math.PI / 2 + i) * 420, d.z + Math.sin(k * Math.PI / 2 + i) * 420]) });
+        let best = null, bd = 1e9; for (const e of D) { if (e === d) continue; const m = Math.hypot(e.x - d.x, e.z - d.z); if (m < bd && m > 1200) { bd = m; best = e; } }
+        if (best && bd < 7500) q.push({ id: 'ev-' + slugId(d.name) + '-to-' + slugId(best.name), name: `${d.name} to ${best.name}`, loop: false, prize: 2200, wp: [[d.x, d.z], [best.x, best.z]] });
+      });
+      this._evQ = q;
+    }
+    for (let k = 0; k < 2 && this._evQ.length; k++) {
+      const e = this._evQ.shift(), r = buildRace(G.net, e.wp, { loop: e.loop, laps: e.laps || 2, name: e.name, id: e.id });
+      if (r.venue && r.venue.length > 1200) { r.venue.prize = e.prize; r.venue.type = e.loop ? 'circuit' : 'sprint'; r.venue.custom = false; this.events.push(prepare(r.venue)); }
+    }
+    if (this._evQ.length) return;
+    this._evDone = true;
+    // drag strips: the straightest 402 m of wide road on everything built so far, well apart
+    const strips = [];
+    for (const V of [...this.venues, ...this.events]) {
+      const step = 4, need = Math.round(402 / step) + 14;
+      for (let i = 0; i + need < V.n; i += 6) {
+        const a = i + 12, b = i + need - 1, cx = V.X[b] - V.X[a], cz = V.Z[b] - V.Z[a], L = Math.hypot(cx, cz);
+        if (L < 395 || L > 420) continue;
+        let dev = 0, narrow = 0; for (let j = i; j <= b; j++) { dev = Math.max(dev, Math.abs(((V.X[j] - V.X[a]) * cz - (V.Z[j] - V.Z[a]) * cx) / L)); if (V.HW[j] < 2.6) narrow++; }
+        if (dev < 2.2 && narrow < 6) strips.push({ V, i, b, dev });
+      }
+    }
+    strips.sort((p, q) => p.dev - q.dev);
+    const drags = [];
+    for (const st of strips) {
+      if (drags.length >= 3) break;
+      if (drags.some(d => Math.hypot(d.X[0] - st.V.X[st.i], d.Z[0] - st.V.Z[st.i]) < 1500)) continue;
+      const line = []; for (let j = st.i; j <= st.b; j++) line.push([st.V.X[j], st.V.Y[j], st.V.Z[j], st.V.HW[j]]);
+      const name = `Drag: ${(st.V.roads?.[0]) || st.V.name.replace(/ Circuit| to .*/, '')}`;
+      const V = prepare({ id: 'drag-' + drags.length, name, kind: 'sprint', type: 'drag', laps: 1, prize: 1200, length: 402, roads: st.V.roads, start: 12, line, checkpoints: [line.length - 1], grid: dragGrid(line, 12) });
+      drags.push(V);
+    }
+    this.events.push(...drags);
+    // time attacks: a sprint and a circuit or two, alone against the clock
+    const ta = [...this.venues.filter(v => !v.loop).slice(0, 2), ...this.events.filter(v => v.type === 'circuit').slice(0, 2)];
+    for (const V of ta) this.events.push({ ...V, id: 'ta-' + V.id, name: `Time Attack: ${V.name}`, type: 'timeattack', prize: 0, medals: medalTimes(V) });
+    // the starts on the map
+    this.lightsDirty = true;
   }
   // ------------------------------------------------------------------ your own races
   loadCustom() {
@@ -290,13 +345,13 @@ export class Racing {
     const pick = [];
     for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 7))] || { k: 'sport2' }).k);
     // the grid: you third row, the rivals in the other places
-    const order = [0, 1, 2, 3, 5, 4], racers = [];
+    const type = this.typeOf(V), order = type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
     // clear the traffic off the grid
     for (const o of [...G.traffic.list]) if (!o.player && !o.persistent && !o.owner && !o.free && o.kind !== 'police' && Math.hypot(o.x - V.X[V.start], o.z - V.Z[V.start]) < 90) G.traffic.remove(o);
-    for (let k = 0; k < 6; k++) {
-      const slot = V.grid[order[k]];
-      if (k === 4) {
+    for (let k = 0; k < order.length; k++) {
+      const slot = V.grid[order[k]] || V.grid[0];
+      if (k === meK) {
         this.placeCar(car, slot[0], slot[1], slot[2]);
         racers.push({ v: car, player: true, name: me.short || 'You', model: car.model, i: slot[3], lap: 0, cp: 0, done: null });
         continue;
@@ -309,7 +364,8 @@ export class Racing {
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08 };
     this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
     this.fx.hide();
-    G.hud.toast?.(`${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 3);
+    this.hud.el.classList.toggle('solo', type === 'timeattack');
+    G.hud.toast?.(type === 'timeattack' ? `${V.name} · gold ${fmt(V.medals.gold)} · silver ${fmt(V.medals.silver)} · bronze ${fmt(V.medals.bronze)}` : type === 'drag' ? `${V.name} · a quarter mile, standing start · prize £${V.prize}` : `${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 4);
   }
   placeCar(v, x, z, hd) {
     const G = this.G, ph = G.carDyn.ph(v);
@@ -433,13 +489,14 @@ export class Racing {
     // the rivals still running finish at their pace (estimated from where they are)
     for (const r of R.racers) if (r.done == null && !r.dnf) { const p = progress(V, r), whole = V.laps * V.total; r.done = R.t * whole / Math.max(1, p); }
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => a.done - b.done), place = ranked.indexOf(R.me) + 1;
-    const prize = place === 1 ? V.prize : place === 2 ? Math.round(V.prize * 0.4) : place === 3 ? Math.round(V.prize * 0.2) : 0;
+    const M = V.medals, medal = M ? (R.me.done <= M.gold ? 'gold' : R.me.done <= M.silver ? 'silver' : R.me.done <= M.bronze ? 'bronze' : null) : null;
+    const prize = M ? ({ gold: 1500, silver: 800, bronze: 400 })[medal] || 0 : place === 1 ? V.prize : place === 2 ? Math.round(V.prize * 0.4) : place === 3 ? Math.round(V.prize * 0.2) : 0;
     if (prize) me.cash = (me.cash ?? 1500) + prize;
     const rec = ((me.races ||= {})[V.id] ||= { best: null, wins: 0, runs: 0 });
     rec.runs++; if (place === 1) rec.wins++;
     const newBest = rec.best == null || R.me.done < rec.best; if (newBest) rec.best = +R.me.done.toFixed(2);
     G.save?.now?.();
-    R.state = 'finished'; R.result = { place, prize, ranked, time: R.me.done, newBest, best: rec.best };
+    R.state = 'finished'; R.result = { place, prize, ranked, time: R.me.done, newBest, best: rec.best, medal, medals: M };
     this.fx.hide(); G.hud.nav?.set?.(null);
     G.audio?.raceFinish?.(place); this.fx.flag.wave('chequered');
     this.hud.results(R);
@@ -462,6 +519,26 @@ export class Racing {
   starts() { return this.all().map(V => ({ id: V.id, x: V.X[V.start], z: V.Z[V.start], name: V.name, custom: !!V.custom })); }
 }
 
+const slugId = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// a drag grid: four cars in two rows of two behind the line at index `start`
+function dragGrid(P, start) {
+  const out = [];
+  for (let k = 0; k < 4; k++) {
+    const j = Math.max(0, start - 2 - Math.floor(k / 2) * 2), a = P[j], b = P[j + 1], hd = Math.atan2(b[2] - a[2], b[0] - a[0]), side = (k % 2 ? -1 : 1) * Math.min(1.8, Math.max(1, a[3] - 1));
+    out.push([a[0] - Math.sin(hd) * side, a[2] + Math.cos(hd) * side, hd, j]);
+  }
+  return out;
+}
+// medal times for a time attack: the line driven at what its corners allow (and a quick car's acceleration), with
+// a margin for gold, more for silver and bronze
+function medalTimes(V) {
+  let t = 0, v = 0; const laps = V.loop ? V.laps : 1;
+  for (let lap = 0; lap < laps; lap++) for (let i = V.loop ? 0 : V.start; i < V.n - 1; i++) {
+    const ds = V.S[i + 1] - V.S[i]; if (ds <= 0) continue;
+    v = Math.min(V.VMAX[i] * 0.95, Math.sqrt(v * v + 2 * 5.5 * ds), 62); t += ds / Math.max(3, v);
+  }
+  return { gold: t * 1.1, silver: t * 1.22, bronze: t * 1.38 };
+}
 // the race on screen (www/hud.css #race), after the big open-world racers: an event card before the lights, glossy
 // start lights over a big animated count (3, 2, 1, GO!), a slanted glass bar (place, lap, time, checkpoints with a
 // progress bar), a split at each checkpoint, FINAL LAP, a flashing WRONG WAY, and a results card
@@ -548,8 +625,11 @@ class RaceHud {
   }
   results(R) {
     const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';
-    box.innerHTML = `<div class="rsHead ${medal(res.place)}"><b>${res.place}<sup>${suf(res.place)}</sup></b><div><small>${res.place === 1 ? 'YOU WON' : 'FINISHED'}</small><h3>${R.V.name}</h3></div></div>
+    const head = res.medals ? `<div class="rsHead ${res.medal || ''}"><b>${res.medal ? res.medal[0].toUpperCase() : '–'}</b><div><small>${res.medal ? res.medal.toUpperCase() + ' MEDAL' : 'NO MEDAL'} · ${fmt(res.time)}</small><h3>${R.V.name}</h3></div></div>`
+      : `<div class="rsHead ${medal(res.place)}"><b>${res.place}<sup>${suf(res.place)}</sup></b><div><small>${res.place === 1 ? 'YOU WON' : 'FINISHED'}</small><h3>${R.V.name}</h3></div></div>`;
+    box.innerHTML = `${head}
       <ol>${res.ranked.map((r, k) => `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${r.player ? 'You' : r.name}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}</b></li>`).join('')}</ol>
+      ${res.medals ? `<div class="rsMedals">${['gold', 'silver', 'bronze'].map(m => `<span class="${m}${res.medal === m ? ' won' : ''}">${m[0].toUpperCase() + m.slice(1)} ${fmt(res.medals[m])}</span>`).join('')}</div>` : ''}
       <div class="rsPrize"><span>${res.prize ? '£' + res.prize.toLocaleString() : 'No prize this time'}</span>${res.newBest ? '<em>NEW BEST TIME</em>' : res.best ? `<small>Best ${fmt(res.best)}</small>` : ''}</div>
       <div class="rcBtns"><button class="rcAgain" data-pad>Race again</button><button class="rcDone" data-pad>Done</button></div>`;
     box.hidden = false; this.kick(box, 'show');
