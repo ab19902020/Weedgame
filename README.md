@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.54.0)
+# Green County · Berkshire sandbox (v0.55.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,20 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.55
+
+* **Parody brands** (`src/brandParody.js`): every real chain the map names — supermarkets, fast food, coffee, banks,
+  bookmakers, petrol stations, high-street shops, hotels, gyms, car dealers' signs — now shows under the game's own
+  parody (McDiddly's, Krunchy Fowl Co., Burger Peasant, Teskers, Spendsbury's, Costalot, Sparebucks, Dreggs, Big Pump,
+  Barclaws…), in one table that signs, the minimap and atlas, titles, the phone and the HUD all read. Each parody chain
+  has its own colours and lettering, not the real chain's. Local independents keep their names. The full table and the
+  judgement calls: `docs/BRAND-PARODY.md`.
+* **Signs** (`src/signs.js`, `src/tiles.js`): painted timber boards with mouldings, cut-out raised letters, deep
+  lightboxes that glow at night, neon on dark backboards for takeaways, gilt lettering on cafe windows, and projecting
+  signs on iron brackets; serif, sans, slab, script, condensed, rounded and black lettering with outlines, shadows,
+  extrusion and letter-spacing; taglines (FREE HOUSE, Free delivery, Open 7 days); each shop always the same.
+  Still one sign mesh per tile and one shared atlas: no new draw calls.
 
 ## New in v0.54
 
