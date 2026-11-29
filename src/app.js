@@ -432,6 +432,8 @@ function step(dt, render) {
   // the very latest, a while after the ground is in, so a slow device is never left behind it)
   if (loading.active) {
     const now = performance.now();
+    // (behind the loading screen nothing hitches: tiles arriving are built 24 ms a frame, not the 4 ms of play)
+    G.tiles.drainMs = 24;
     if (!G._warm) {
       const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
       loading.set(0.46 + 0.38 * (G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1), G._needGround ? 'Streaming the streets around you…' : 'Streaming the town…');
@@ -440,7 +442,7 @@ function step(dt, render) {
     G._loadFrom ||= now;
     // (and never for ever: 45 s after the ground is in, or 2 minutes of play in all, whatever is still loading)
     if (G._warmDone || (G._groundAt && now - G._groundAt > 45000) || now - G._loadFrom > 120000) loading.done();
-  }
+  } else if (G.tiles.drainMs) G.tiles.drainMs = undefined;
   // the drone's sky first: above the cloud deck it clears the baked sky's clouds, in cloud it thickens the fog
   G.droneSky.update(dt); G.thermal.update(dt);
   G.skyBake?.update(dt);
