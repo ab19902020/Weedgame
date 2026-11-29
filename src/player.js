@@ -9,8 +9,8 @@ import { CAL } from './save.js';
 
 const JACKETS = [0x314958, 0x765741, 0x294735, 0x653143], SKINS = [0xb48265, 0x895e46, 0xc39475];
 
+import { CAR_SPECS } from './carModel.js';
 import { HERO_CARS } from './heroCars.js';
-import { cabinLayout } from './carInterior.js';
 const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
   constructor(G, saved) {
@@ -224,8 +224,9 @@ export class Brothers {
   cameraFx(dt, vel, mode) {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
-    const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? 66 : c.baseFov;
+    // (from the driver's seat a touch wider than the chase view: the Range Rovers' own cabin as before)
+    const sv = mode === 3 ? this.vehicleOf(this.me) : null;
+    const rest = sv?.seat ? (HERO_CARS[sv.model]?.driver ? 68 : 66) : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0;
     const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 7);
@@ -247,19 +248,23 @@ export class Brothers {
     try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car })); } catch (e) { /* storage blocked */ }
     this.G.hud.toast('Camera · ' + names[inCar ? c.car : c.foot], 1.6);
   }
-  // from the driver's seat (right-hand drive). In a car, the eye sits in the seat of its cabin (carInterior.js; the
-  // Range Rovers' own), and VehicleRenderer fixes the camera to the car's sprung body when it draws it (v.seat), so
-  // the cabin holds still around you as the body rolls into a bend and dives under braking. The head is alive: the
-  // g-forces push it a few centimetres (forward when you brake, out of a bend, back when you floor it), the eyes look
-  // into the bend before the car turns, and drag to look round (it eases back). Bikes and buses: a fixed eye.
+  // from the driver's seat (right-hand drive). In a car the camera rides with the car's sprung body: VehicleRenderer
+  // fixes it there when it draws the car (v.seat), so the cabin holds still around you as the body rolls into a bend
+  // and dives under braking. The head is alive: the g-forces push it a few centimetres (forward when you brake, out
+  // of a bend, back when you floor it), the eyes look into the bend before the car turns, and drag to look round
+  // (it eases back). Bikes and buses: a fixed eye.
   driverCam(v, dt = 1 / 60) {
     const c = this.cam, G = this.G, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -Math.sin(h), rz = Math.cos(h);
-    const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver, bike = v.def.wheels === 2;
-    const dragging = G.time - c.lastUser < 2.5, look = dragging ? c.yaw + Math.PI - h : 0;
+    const bus = v.model.startsWith('bus'), S = CAR_SPECS[v.model], Hd = HERO_CARS[v.model]?.driver, bike = v.def.wheels === 2;
+    // seat position from the car's own windscreen and belt line (hand-made models give their own)
+    const eye = bike ? (v.model === "dirtbike" ? 1.64 : 1.46) : Hd ? Hd.eye : bus ? 2.3 : v.model === 'van' ? 1.8 : S ? (S.belt[0] + S.belt[1]) / 2 + 0.26 : v.def.pack ? v.def.H - 0.3 : 1.2;   // (the new cars: a hand below the roof)
+    const fwd = Hd ? Hd.fwd : bus ? v.def.L / 2 - 1.2 : S ? Math.max(S.ws0 - 1.4, S.rr0 + 0.3) : 0, side = bike ? 0 : Hd ? Hd.side : bus ? 0.6 : 0.37;
+    const dragging = G.time - c.lastUser < 2.5, look = dragging ? c.yaw + Math.PI - h : 0;     // drag to look around, eases back
     if (!dragging) c.yaw = h + Math.PI;
+    // hero cars: look down enough that the wheel and the hands sit in the lower third, horizon above centre
+    const ahead = Hd ? 10 : 20, dip = Hd ? 2.05 : 1.2;
+    let ex = fwd, ey = eye, ez = side, yaw = look;
     if (!bike && !bus && !v.hasCabin) {
-      const Lc = Hd ? null : (v._cabin?.model === v.model ? v._cabin : (v._cabin = Object.assign(cabinLayout(v.model, v.def), { model: v.model })));
-      const ex = Hd ? Hd.fwd : Lc.eyeX, ey = Hd ? Hd.eye : Lc.eye, ez = Hd ? Hd.side : 0.37;
       const ph = v.ph || {}, sp = Math.abs(v.sp || 0), hd = c.head ||= { x: 0, z: 0, y: 0, yaw: 0 }, k = Math.min(1, dt * 7);
       const clamp = (x, a) => Math.max(-a, Math.min(a, x));
       hd.x += (clamp(-(ph.ax || 0) * 0.0055, 0.055) - hd.x) * k;     // braking: forward; accelerating: back into the seat
@@ -268,27 +273,15 @@ export class Brothers {
       // the eyes lead the car into a bend: from the steering, and the way it's actually turning (not when reversing)
       const into = (v.sp || 0) < -0.5 ? 0 : clamp((v.steer || 0) * 0.32 + (ph.w || 0) * 0.1 * Math.min(1, sp / 8), 0.2);
       hd.yaw += (into - hd.yaw) * Math.min(1, dt * 3.5);
-      const s = v.seat ||= {};
-      s.x = ex + hd.x; s.y = ey + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
-      // look down enough that the wheel and the hands sit in the lower part of the view, the road ahead above them
-      s.ahead = 10; s.dip = Hd ? 2.05 : 1.55; s.lock = 0.45;
-      // (placed on the unsprung car now, for the streaming and the sound this frame; VehicleRenderer refines it)
-      c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
-      const lh = h + s.yaw;
-      G.camera.position.set(c.x, c.y, c.z);
-      G.camera.lookAt(c.x + Math.cos(lh) * s.ahead, c.y - s.dip - (v.pitch || 0) * s.ahead, c.z + Math.sin(lh) * s.ahead);
-      s.px = c.x; s.py = c.y; s.pz = c.z;
-      this.setNear(0.1);
-      return;
-    }
-    v.seat = null;
-    const eye = bike ? (v.model === "dirtbike" ? 1.64 : 1.46) : bus ? 2.3 : 1.8;
-    const fwd = bus ? v.def.L / 2 - 1.2 : 0, side = bike ? 0 : bus ? 0.6 : 0.37;
-    c.x = v.x + fx * fwd + rx * side; c.y = v.y + eye; c.z = v.z + fz * fwd + rz * side;
-    const lh = h + look;
+      ex += hd.x; ey += hd.y; ez += hd.z; yaw += hd.yaw;
+    } else v.seat = null;
+    c.x = v.x + fx * ex + rx * ez; c.y = v.y + ey; c.z = v.z + fz * ex + rz * ez;
+    const lh = h + yaw;
     G.camera.position.set(c.x, c.y, c.z);
-    G.camera.lookAt(c.x + Math.cos(lh) * 20, c.y - 1.2 - (v.pitch || 0) * 20, c.z + Math.sin(lh) * 20);
-    this.setNear(0.28);
+    G.camera.lookAt(c.x + Math.cos(lh) * ahead, c.y - dip - (v.pitch || 0) * ahead, c.z + Math.sin(lh) * ahead);
+    // (placed on the unsprung car here, for the streaming and the sound this frame; VehicleRenderer refines it)
+    if (!bike && !bus && !v.hasCabin) Object.assign(v.seat ||= {}, { x: ex, y: ey, z: ez, yaw, ahead, dip, lock: 0.45, px: c.x, py: c.y, pz: c.z });
+    this.setNear(Hd ? 0.1 : 0.28);
   }
   // roadside cameras that hand over as the car passes
   cineCam(dt, v) {

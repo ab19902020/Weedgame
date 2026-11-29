@@ -284,7 +284,49 @@ export function buildCar(def, key, modelIndex, lod = 0) {
     const g = new THREE.CylinderGeometry(nEx > 1 ? 0.04 : 0.028, nEx > 1 ? 0.04 : 0.028, 0.12, 10); g.rotateZ(Math.PI / 2); g.translate(xTail(z) + 0.02, S.hs + 0.05, z); parts.add(g, 17, 0, [0.5, 0.5, 0.52]);
   }
   if (def.livery) { const g = new THREE.BoxGeometry(0.35, 0.1, 1.2); g.translate(-0.25, H + 0.05, 0); parts.add(g, 3, 0, [0.1, 0.1, 0.12]); }
-  // (the cockpit you see from the driver's seat is built on its own: carInterior.js)
+  // cockpit (seen from the driver camera, where the single-sided shell drops away): dashboard under the
+  // windscreen, instrument binnacle, steering wheel on the right, front seats
+  {
+    const sc = topF(S.ws0) - 0.015, fl = S.hs + 0.12, iw = widthAt(S.ws0 - 0.3) * 0.86;
+    const dash = new THREE.BoxGeometry(0.6, sc - fl, iw * 2); dash.translate(S.ws0 - 0.32, (sc + fl) / 2, 0); parts.add(dash, 16, 0, [0.035, 0.035, 0.038]);
+    const top = new THREE.BoxGeometry(0.3, 0.025, iw * 2); top.translate(S.ws0 - 0.5, sc - 0.01, 0); parts.add(top, 16, 0, [0.05, 0.05, 0.052]);
+    const bin = new THREE.BoxGeometry(0.16, 0.07, 0.34); bin.translate(S.ws0 - 0.62, sc + 0.02, 0.37); parts.add(bin, 16, 0, [0.02, 0.02, 0.022]);
+    // RHD instruments sit just behind the binnacle face, towards the driver.
+    for (const z of [.29,.45]) {
+      const dial = new THREE.CylinderGeometry(.054,.054,.016,16).rotateZ(Math.PI/2);
+      parts.add(dial.translate(S.ws0-.714,sc+.018,z),0,0,[.12,.15,.17]);
+      const pointer = new THREE.BoxGeometry(.01,.043,.008).rotateX(z>.4?.52:-.64);
+      parts.add(pointer.translate(S.ws0-.726,sc+.03,z),0,0,[.93,.49,.22]);
+    }
+    const centre = new THREE.BoxGeometry(.04,.13,.26);
+    parts.add(centre.translate(S.ws0-.642,sc-.095,0),0,0,[.065,.13,.16]);
+    for (const z of [-iw*.76,iw*.76]) {
+      const vent = new THREE.BoxGeometry(.025,.065,.14);
+      parts.add(vent.translate(S.ws0-.635,sc-.11,z),0,0,[.012,.019,.023]);
+    }
+    const tunnel = new THREE.BoxGeometry(.57,.20,.18);
+    parts.add(tunnel.translate(S.ws0-.88,fl+.12,0),0,0,[.052,.055,.059]);
+    const sw = new THREE.TorusGeometry(0.18, 0.02, 6, 20); sw.rotateY(Math.PI / 2); sw.rotateZ(0.42); sw.translate(S.ws0 - 0.78, sc - 0.06, 0.37); parts.add(sw, 16, 0, [0.02, 0.02, 0.02]);
+    const hub = new THREE.CylinderGeometry(0.06, 0.06, 0.04, 10); hub.rotateZ(Math.PI / 2 - 0.42); hub.translate(S.ws0 - 0.78, sc - 0.06, 0.37); parts.add(hub, 16, 0, [0.03, 0.03, 0.03]);
+    for(const angle of [-Math.PI/2, Math.PI/2, Math.PI]){
+      const spoke=new THREE.BoxGeometry(.022,.14,.032).translate(0,.10,0);
+      spoke.rotateX(angle).rotateZ(.42).translate(S.ws0-.78,sc-.06,.37);
+      parts.add(spoke,0,0,[.14,.155,.16]);
+    }
+    const selector=new THREE.CylinderGeometry(.035,.043,S.exhaust===0?.036:.11,10);
+    parts.add(selector.translate(S.ws0-.89,fl+(S.exhaust===0?.238:.271),0),0,0,[.23,.25,.26]);
+    const seatX = Math.max(S.ws0 - 1.35, S.rr0 + 0.32), headTop = topF(seatX - 0.2) - 0.07;
+    for (const z of [0.37, -0.37]) {
+      const base = new THREE.BoxGeometry(0.5, 0.12, 0.46); base.translate(seatX + 0.1, fl + 0.2, z); parts.add(base, 16, 0, [0.05, 0.05, 0.055]);
+      const back = new THREE.BoxGeometry(0.12, 0.62, 0.46); back.rotateZ(0.22); back.translate(seatX - 0.17, fl + 0.55, z); parts.add(back, 16, 0, [0.05, 0.05, 0.055]);
+      for(const side of [-1,1]){
+        const bolster=new THREE.SphereGeometry(1,8,5).scale(.084,.26,.045);
+        bolster.rotateZ(.22).translate(seatX-.10,fl+.53,z+side*.20);
+        parts.add(bolster,0,0,[.06,.067,.073]);
+      }
+      const rest = new THREE.BoxGeometry(0.1, 0.16, 0.26); rest.rotateZ(0.22); rest.translate(seatX - 0.25, Math.min(fl + 0.95, headTop - 0.08), z); parts.add(rest, 16, 0, [0.06, 0.06, 0.065]);
+    }
+  }
   return { parts: parts.list, spec: S, wheels };
 }
 

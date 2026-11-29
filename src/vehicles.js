@@ -352,6 +352,18 @@ export class VehicleRenderer {
     S.vr += ((tr - S.r) * 55 - S.vr * 8) * dt; S.r += S.vr * dt;
     S.p = Math.max(-0.14, Math.min(0.14, S.p)); S.r = Math.max(-0.16, Math.min(0.16, S.r));
   }
+  // the driver's-seat camera fixed to the car's sprung body (player.js driverCam sets v.seat, the eye in the car's
+  // frame): it rolls and pitches with the body, held part way back to the road's own lean (`lock`: the eyes keep the
+  // horizon steadier than the car does), with any shake player.js added (a crash) carried over
+  seatCamera(v) {
+    const s = v.seat, cam = this.camera, Gm = this._g, Bm = this._m, T = this._seatT ||= [0, 0, 0, 0, 0, 0].map(() => new THREE.Vector3());
+    const eye = T[0].set(s.x, s.y, s.z).applyMatrix4(Bm).add(T[1].set(cam.position.x - s.px, cam.position.y - s.py, cam.position.z - s.pz));
+    const dl = T[1].set(Math.cos(s.yaw) * s.ahead, -s.dip, Math.sin(s.yaw) * s.ahead), len = dl.length();
+    const dB = T[2].copy(dl).transformDirection(Bm).multiplyScalar(len), dG = T[3].copy(dl).transformDirection(Gm).multiplyScalar(len);
+    const up = T[4].set(Bm.elements[4], Bm.elements[5], Bm.elements[6]).lerp(T[5].set(Gm.elements[4], Gm.elements[5], Gm.elements[6]), s.lock).normalize();
+    cam.position.copy(eye); cam.up.copy(up); cam.lookAt(dB.lerp(dG, s.lock).add(eye));
+    this._seated = this._upSet = true;
+  }
   draw(vehicles, cam, maxDist = 700) {
     const counts = this._cn ||= {}, countsFar = this._cf ||= {}; for (const k in MODELS) { counts[k] = 0; countsFar[k] = 0; }
     for (const k in this.riders) this.riders[k].count = 0;
@@ -385,12 +397,7 @@ export class VehicleRenderer {
         this._e.set((v.roll || 0) + bank + S.r + fr, -v.heading, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
         this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(1, 1, 1));
       } else this._m.copy(this._g);
-      // your car from the driver's seat: its cabin on the sprung body (carInterior.js; the Range Rovers and the buses
-      // bring their own), and the camera fixed to that same body, so the dash never swims against the view
-      if (v.camInside && def.wheels !== 2) {
-        if (!def.glb && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
-        if (v.seat) this.cockpit?.seatCamera(v, this._g, this._m);
-      }
+      if (v.camInside && v.seat && this.camera) this.seatCamera(v);
       if(v.player && v.lights && !(v.dmg?.[0]>.6)){
         const lamp=this.drivingLamp, bike=def.wheels===2, high=!!v.fullBeam;
         const reach=high?(bike?68:115):(bike?32:58);
@@ -468,7 +475,9 @@ export class VehicleRenderer {
     for (const riders of this.legs) { riders.visible = riders.count > 0; if (riders.visible) riders.instanceMatrix.needsUpdate = true; }
     this.feet.visible = this.feet.count > 0; if (this.feet.visible) this.feet.instanceMatrix.needsUpdate = true;
     this.heroCars?.finish();
-    this.cockpit?.finish();
+    // out of the driver's seat: the camera's up back to the world's for every other view
+    if (!this._seated && this._upSet) { this.camera.up.set(0, 1, 0); this._upSet = false; }
+    this._seated = false;
     for (const k in MODELS) {
       if (!this.meshes[k]) continue;
       commit(this.meshes[k], counts[k]);
