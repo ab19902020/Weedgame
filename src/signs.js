@@ -70,6 +70,13 @@ function paintFascia(p, x, y, w, h, text, b) {
   gloss.addColorStop(0.42, 'rgba(255,255,255,0)');
   gloss.addColorStop(1, 'rgba(0,0,0,0.2)');
   p.fillStyle = gloss; p.fillRect(x, y, w, h);
+  // A folded metal return casts a narrow lower shadow even on unbranded boards.
+  p.fillStyle = 'rgba(0,0,0,0.38)'; p.fillRect(x, y + h - 2, w, 2);
+  p.fillStyle = 'rgba(255,255,255,0.32)'; p.fillRect(x + 1, y + 1, w - 2, 1);
+  if (b.serif) {
+    p.strokeStyle = b.fg; p.globalAlpha = 0.50;
+    p.strokeRect(x + 3, y + 3, w - 6, h - 6); p.globalAlpha = 1;
+  }
   if (b.bar) {
     p.fillStyle = b.barColor || '#ffffff';
     const bh = Math.max(3, Math.round(h * 0.14));

@@ -79,7 +79,8 @@ export class CarLights {
     const cands = [];
     const reach2 = (night > 0.05 ? 260 : 120) ** 2;
     for (const v of list) {
-      if (v.hidden || v.dead || !v.def || v.camInside) continue;
+      if (v.hidden || v.dead || !v.def) continue;
+      const inside = !!v.camInside;   // (from the driver's seat: no glows of your own lamps, but your headlights still light the road)
       const lit = v.lights && !(v.dmg && v.dmg[0] > 0.6), braking = v.brake, rev = v.reversing, ind = v.ind, haz = v.hazard || v.alarmT > 0;
       if (!lit && !braking && !rev && !ind && !haz && !v.siren) continue;
       const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > reach2) continue;
@@ -90,6 +91,7 @@ export class CarLights {
       const sides = L.single ? [0] : [-1, 1];
       // headlights
       if (lit && night > 0.02) {
+        if (!inside) {
         const full = v.fullBeam ? 1.35 : 1;
         for (const sd of sides) {
           const p = at(L.fx + 0.05, L.fy, sd * L.fz), f = toCam(p);
@@ -98,9 +100,11 @@ export class CarLights {
           add(p[0], p[1], p[2], 0.48, 1.9 * k, 1.75 * k, 1.45 * k);
           if (f > 0.5 && d2 < 160 * 160) add(p[0], p[1], p[2], 0.6, 0.7 * k * (f - 0.5) * 2, 0.8 * k * (f - 0.5) * 2, 1.0 * k * (f - 0.5) * 2, 1);
         }
+        }
         // the light on the road and the walls: a candidate for a beam
         if (!(v.dmg && v.dmg[0] > 0.6)) cands.push([v, d2, c, s, L]);
       }
+      if (inside) continue;
       // tail and brake lights, reversing lamps
       if (lit || braking) {
         for (const sd of sides) {

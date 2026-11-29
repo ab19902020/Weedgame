@@ -18,7 +18,7 @@ function reachable(P, lv) {
   let start;
   if (lv.i === 0) start = lv.rooms.find(r => P.exit.x > r.x0 && P.exit.x < r.x1 && P.exit.y > r.y0 && P.exit.y < r.y1);
   else { const st = P.stairs[0], tx = (st.x0 + st.x1) / 2, ty = st.up > 0 ? st.y1 + 0.3 : st.y0 - 0.3; start = lv.rooms.find(r => tx > r.x0 && tx < r.x1 && ty > r.y0 && ty < r.y1); }
-  if (!start) return [];
+  if (!start) return ['missing entrance or stair landing'];
   const seen = new Set([start]), q = [start];
   while (q.length) for (const n of adj.get(q.shift())) if (!seen.has(n)) { seen.add(n); q.push(n); }
   return lv.rooms.filter(r => !seen.has(r)).map(r => r.name).concat(start ? [] : ['(no start)']);
@@ -37,7 +37,7 @@ test('the sites asked for are there, spread over the map', () => {
 
 test('every floor plan is sound', () => {
   for (const s of SITES) {
-    const P = makePlan(s);
+    const P = makePlan({ ...s, brothersHome: s.id === 2 && s.district === 'Woodley' });
     for (const lv of P.levels) {
       const A = lv.rooms.reduce((a, r) => a + (r.x1 - r.x0) * (r.y1 - r.y0), 0);
       assert.ok(Math.abs(A - P.W * P.D) < 0.05, `${s.id} ${s.kind} level ${lv.i}: rooms cover ${A.toFixed(1)} of ${(P.W * P.D).toFixed(1)}`);
@@ -95,5 +95,17 @@ test('every residential sitting room faces its TV and has a fitted kitchen', () 
       assert.ok(-(to.x-from.x)*Math.sin(from.rot)+(to.y-from.y)*Math.cos(from.rot)>0, site.name);
     }
     for (const type of ['units', 'fridge']) assert.ok(plan.items.some(item => item.type === type), site.name);
+  }
+});
+
+test('wide houses have a level approach to both doors on the stair side', () => {
+  for (const site of SITES) {
+    const plan = makePlan({ ...site, brothersHome: site.id === 2 && site.district === 'Woodley' });
+    const stair = plan.stairs[0];
+    if (!stair || plan.W < 8.5 || !plan.find(plan.levels[0], 'living')) continue;
+    for (const lv of plan.levels) {
+      const wall = lv.walls.find(w => w.o === 'v' && Math.abs(w.c - stair.x0) < 0.01 && w.a < stair.y0 && w.b >= stair.y0);
+      assert.ok(wall?.open.some(o => o.bot === 0 && o.a + 0.6 <= Math.min(o.b, stair.y0)), site.id);
+    }
   }
 });
