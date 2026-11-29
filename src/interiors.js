@@ -36,7 +36,10 @@ export class Interiors {
     this.food = new Restaurants(G, this);
     this.rob = G.robbery = new Robbery(G, this);   // the shopkeepers and their tills (robbery.js)
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
-    fetch('world/interiors.json').then(r => r.json()).then(j => { this.load(j.sites); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
+    // (plus the story's own buildings, www/data/story/sites.json: the pub by Shepherd's Hill where Dez works, added in
+    // v0.60 without renumbering the picked sites)
+    const story = fetch('data/story/sites.json').then(r => r.ok ? r.json() : { sites: [] }).then(j => j.sites || []).catch(() => []);
+    fetch('world/interiors.json').then(r => r.json()).then(async j => { const extra = await story; this.load(j.sites.concat(extra.filter(s => !j.sites.some(q => q.id === s.id)))); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
   }
   load(sites) {
     for (const s of sites) {
@@ -148,6 +151,8 @@ export class Interiors {
         for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
+      // a story prompt (a mission marker's "Start mission", "Go inside" at Smudge's) comes first (story/story.js)
+      const sp = G.story?.prompt; if (sp) this.prompt = { text: sp.text, act: 'story', d: 0 };
     }
     // doors and markers outside the buildings near you
     if ((this._nearT = (this._nearT || 0) - dt) <= 0) { this._nearT = 0.5; this.refreshNear(me); }
@@ -249,6 +254,7 @@ export class Interiors {
   use() {
     const p = this.prompt; if (!p || this.fade.dir) return false;
     if (p.act === 'none') return false;
+    if (p.act === 'story') return !!this.G.story?.use();
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
