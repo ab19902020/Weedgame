@@ -1,0 +1,694 @@
+{
+ "version": 1,
+ "source": "docs/prompts/chapter1-opening-scene.md (Appendix A and B)",
+ "audio": "www/audio/vo/<id>.mp3 (not produced in this build; recorded separately later. Until a file exists the game shows the line as a timed subtitle)",
+ "profiles": {
+  "DEZ": {
+   "character": "Desmond \"Dez\" Udderton, the cow, late 20s",
+   "voice": "Reading/Berkshire working-class accent, warm, a bit hapless, self-deprecating, quick nervous humour. Natural slang: mate, proper, gutted, skint, knackered, cheers, sorted, innit, bloody."
+  },
+  "KEZ": {
+   "character": "Kieran \"Kez\", Dez's old school cousin, early 30s",
+   "voice": "South-East/London-influenced street accent (light MLE), confident, laid back, sharp, family-loyal, funny. Slang: bruv, cuz, fam, wagwan, bare, peak, allow it, say less, the feds/old bill, bits, the line, sweet."
+  },
+  "BRIAN": {
+   "character": "Pub landlord, 50s",
+   "voice": "Gruff older Berkshire, exasperated, sarcastic. Slang: lad, sunshine, bloody hell, do one, taking the mick."
+  },
+  "SMUDGE": {
+   "character": "Kez's guy in Whitley, 40s",
+   "voice": "Low, calm, dry Reading street voice, unimpressed. Slang: alright, sound, don't be a mug, on your bike."
+  },
+  "R1": {
+   "character": "Drop recipients",
+   "voice": "Varied British voices, noted per line."
+  },
+  "R2": {
+   "character": "Drop recipients",
+   "voice": "Varied British voices, noted per line."
+  },
+  "R3": {
+   "character": "Drop recipients",
+   "voice": "Varied British voices, noted per line."
+  },
+  "R4": {
+   "character": "Drop recipients",
+   "voice": "Varied British voices, noted per line."
+  },
+  "R5": {
+   "character": "Drop recipients",
+   "voice": "Varied British voices, noted per line."
+  },
+  "R6": {
+   "character": "Drop recipients",
+   "voice": "Varied British voices, noted per line."
+  },
+  "POLICE": {
+   "character": "Radio and loudhailer",
+   "voice": "Flat, procedural British police radio."
+  }
+ },
+ "lines": [
+  {
+   "id": "PUB_001",
+   "speaker": "BRIAN",
+   "voiceProfile": "BRIAN",
+   "delivery": "bellowing across the bar, impatient",
+   "text": "Dez! Table six has been waiting ten minutes for three pints. Today, sunshine, not next Tuesday.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "flustered, cheerful",
+   "text": "Coming, Brian! Coming. Three pints, easy peasy.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_003",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "panicked, rising",
+   "text": "Oh no. No no no. Mind your backs, mind your... oh, bloody hell.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_004",
+   "speaker": "BRIAN",
+   "voiceProfile": "BRIAN",
+   "delivery": "stunned, then slow seething",
+   "text": "That was Terry. That was my best mate Terry. In his good jacket.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_005",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "wincing, apologetic",
+   "text": "Brian, mate, I'm proper sorry. I'll get him a towel. I'll get him two towels.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_006",
+   "speaker": "BRIAN",
+   "voiceProfile": "BRIAN",
+   "delivery": "sarcastic, tired",
+   "text": "Third time this month, Dez. Third time. You've had more pints on the floor than in the glasses.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_007",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "pleading, light laugh",
+   "text": "Come on, it's a slippy floor. That's a health and safety thing, that is.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_008",
+   "speaker": "BRIAN",
+   "voiceProfile": "BRIAN",
+   "delivery": "firm, final",
+   "text": "No, lad. That's a you thing. Get your coat. You're sacked.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_009",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "gutted, quiet",
+   "text": "You're having a laugh.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_010",
+   "speaker": "BRIAN",
+   "voiceProfile": "BRIAN",
+   "delivery": "dry, pointing to the door",
+   "text": "Do I look like I'm laughing? Go on. Do one.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "PUB_011",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "muttering to himself, walking out, deflated",
+   "text": "Brilliant. Skint, sacked, and smelling of lager. Cracking start to the day, Dez.",
+   "scene": "Scene 1: pub, \"Last Orders\" (sunny morning)"
+  },
+  {
+   "id": "CALL1_001",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "warm, surprised, laid back",
+   "text": "Cuz! Wagwan? You don't ring me for time, man. What's happened?",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "sheepish, sigh",
+   "text": "Brian sacked me, Kez. Just now. Spilled a tray on his mate.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_003",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "laughing, then sympathetic",
+   "text": "Nah, you never. Bruv. That's peak. You alright though?",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_004",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "honest, worried",
+   "text": "Not really. Rent's due, I'm proper skint, and I've got about four quid to my name.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_005",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "switching to business, confident",
+   "text": "Right, listen. You need to make money and quick, yeah? I can sort that.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_006",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "wary",
+   "text": "Go on. What's the catch?",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_007",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "casual, smooth",
+   "text": "No catch, fam. Head down to Whitley. I'll text you the road. There's some stuff waiting for you to pick up.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_008",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "reassuring, generous",
+   "text": "You can run one of my lines for a few weeks. Just till you get your feet sorted, get your job sorted. Easy money.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_009",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "hesitant, then giving in",
+   "text": "A few weeks. Just a few weeks, yeah?",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_010",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "grinning",
+   "text": "Say less. Family looks after family. Ask for Smudge. Don't be late, and don't be weird.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "CALL1_011",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "to himself after hanging up, nervous laugh",
+   "text": "Don't be weird. Right. Course. Totally normal day, this.",
+   "scene": "Scene 2: phone call to Kez (pub car park)"
+  },
+  {
+   "id": "DRIVE_001",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "sizing up the car, unimpressed",
+   "text": "Look at the state of you. Held together with tape and prayers.",
+   "scene": "Part 1: driving to Whitley (ambient, in car)"
+  },
+  {
+   "id": "DRIVE_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "as the engine rattles, pleading",
+   "text": "Come on, girl. Just get me to Whitley. That's all I'm asking.",
+   "scene": "Part 1: driving to Whitley (ambient, in car)"
+  },
+  {
+   "id": "DRIVE_003",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "sunny, mildly cheerful",
+   "text": "At least the sun's out. Small wins, Dez. Small wins.",
+   "scene": "Part 1: driving to Whitley (ambient, in car)"
+  },
+  {
+   "id": "SMUDGE_001",
+   "speaker": "SMUDGE",
+   "voiceProfile": "SMUDGE",
+   "delivery": "flat, looking him up and down",
+   "text": "You Kez's cousin? Thought you'd be taller.",
+   "scene": "Part 1: meeting Smudge (Whitley interior)"
+  },
+  {
+   "id": "SMUDGE_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "nervous chuckle",
+   "text": "I get that a lot. Well, not really. But, you know.",
+   "scene": "Part 1: meeting Smudge (Whitley interior)"
+  },
+  {
+   "id": "SMUDGE_003",
+   "speaker": "SMUDGE",
+   "voiceProfile": "SMUDGE",
+   "delivery": "dry, sliding a bag across",
+   "text": "Here's your bits. Six drops today. Kez'll text you each one.",
+   "scene": "Part 1: meeting Smudge (Whitley interior)"
+  },
+  {
+   "id": "SMUDGE_004",
+   "speaker": "SMUDGE",
+   "voiceProfile": "SMUDGE",
+   "delivery": "serious, low",
+   "text": "Drive normal. Don't speed, don't chat, don't be a mug. Hand it over, get gone.",
+   "scene": "Part 1: meeting Smudge (Whitley interior)"
+  },
+  {
+   "id": "SMUDGE_005",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "trying to sound confident",
+   "text": "Sound. Drive normal. I can do normal. I'm well normal.",
+   "scene": "Part 1: meeting Smudge (Whitley interior)"
+  },
+  {
+   "id": "SMUDGE_006",
+   "speaker": "SMUDGE",
+   "voiceProfile": "SMUDGE",
+   "delivery": "unimpressed, turning away",
+   "text": "Course you are. On your bike.",
+   "scene": "Part 1: meeting Smudge (Whitley interior)"
+  },
+  {
+   "id": "KEZ_TXT_D1",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "quick, upbeat voice note",
+   "text": "First one's round the corner, cuz. Easy start. Text's on your phone.",
+   "scene": "Part 2: \"Six Drops\" · Drop 1 (sunny)"
+  },
+  {
+   "id": "D1_001",
+   "speaker": "R1",
+   "voiceProfile": "R1",
+   "delivery": "friendly, oblivious",
+   "text": "Ooh, you must be the new lad. Lovely day for it, innit? Ta-ra, darling.",
+   "scene": "Part 2: \"Six Drops\" · Drop 1 (sunny)",
+   "voiceNote": "cheery older Reading woman, chatty"
+  },
+  {
+   "id": "D1_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "relieved, chuffed",
+   "text": "Well, that was easy. One down.",
+   "scene": "Part 2: \"Six Drops\" · Drop 1 (sunny)"
+  },
+  {
+   "id": "KEZ_TXT_D2",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "urgent but chilled",
+   "text": "Next one's in a rush, bruv. Get there sharpish.",
+   "scene": "Part 2: \"Six Drops\" · Drop 2 (sunny, timed)"
+  },
+  {
+   "id": "D2_001",
+   "speaker": "R2",
+   "voiceProfile": "R2",
+   "delivery": "tapping his watch",
+   "text": "Took your time, didn't you? Kez said you'd be quick. Go on, hurry up.",
+   "scene": "Part 2: \"Six Drops\" · Drop 2 (sunny, timed)",
+   "voiceNote": "impatient young bloke, fast talker"
+  },
+  {
+   "id": "D2_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "out of breath",
+   "text": "Mate, my car does nought to sixty in a fortnight.",
+   "scene": "Part 2: \"Six Drops\" · Drop 2 (sunny, timed)"
+  },
+  {
+   "id": "KEZ_TXT_D3",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "low, careful",
+   "text": "This one's a bit nosy round there. Park round the back, keep it lowkey.",
+   "scene": "Part 2: \"Six Drops\" · Drop 3 (clouds rolling in, stealthy park-up)"
+  },
+  {
+   "id": "D3_001",
+   "speaker": "R3",
+   "voiceProfile": "R3",
+   "delivery": "whispering, jumpy",
+   "text": "Keep your voice down. The bloke at number twelve watches everything. Everything.",
+   "scene": "Part 2: \"Six Drops\" · Drop 3 (clouds rolling in, stealthy park-up)",
+   "voiceNote": "paranoid bloke, whispering, Brummie edge"
+  },
+  {
+   "id": "D3_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "whispering back, looking at the sky",
+   "text": "Right. Lovely. And now it's clouding over. Course it is.",
+   "scene": "Part 2: \"Six Drops\" · Drop 3 (clouds rolling in, stealthy park-up)"
+  },
+  {
+   "id": "KEZ_TXT_D4",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "amused",
+   "text": "Traffic's gonna be bait this time of day, cuz. Just stay patient.",
+   "scene": "Part 2: \"Six Drops\" · Drop 4 (rain starting, dusk, heavy traffic)"
+  },
+  {
+   "id": "D4_001",
+   "speaker": "R4",
+   "voiceProfile": "R4",
+   "delivery": "moaning, drenched",
+   "text": "Absolutely chucking it down and you've kept me stood here twenty minutes. Unbelievable.",
+   "scene": "Part 2: \"Six Drops\" · Drop 4 (rain starting, dusk, heavy traffic)",
+   "voiceNote": "soaked, grumpy middle-aged man, Northern"
+  },
+  {
+   "id": "D4_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "flicking the wipers on, deadpan",
+   "text": "Wipers work. Barely. Living the dream.",
+   "scene": "Part 2: \"Six Drops\" · Drop 4 (rain starting, dusk, heavy traffic)"
+  },
+  {
+   "id": "KEZ_TXT_D5",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "casual",
+   "text": "Next one's at the shop on the corner. Ask for Jase.",
+   "scene": "Part 2: \"Six Drops\" · Drop 5 (night, rain, recipient missing then redirect)"
+  },
+  {
+   "id": "D5_001",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "arriving, confused",
+   "text": "No Jase. No anyone. Where's he gone?",
+   "scene": "Part 2: \"Six Drops\" · Drop 5 (night, rain, recipient missing then redirect)"
+  },
+  {
+   "id": "KEZ_CALL_D5",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "apologetic, quick",
+   "text": "My bad, cuz, he's moved. Two streets over by the bus stop. Go, go.",
+   "scene": "Part 2: \"Six Drops\" · Drop 5 (night, rain, recipient missing then redirect)"
+  },
+  {
+   "id": "D5_002",
+   "speaker": "R5",
+   "voiceProfile": "R5",
+   "delivery": "chilled, unbothered",
+   "text": "Ah, safe, safe. Sorry, man, it's raining, innit. I was getting chips.",
+   "scene": "Part 2: \"Six Drops\" · Drop 5 (night, rain, recipient missing then redirect)",
+   "voiceNote": "Jase, laid-back student type, giggly"
+  },
+  {
+   "id": "KEZ_TXT_D6",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "upbeat",
+   "text": "Last one, cuz. Do this and you're done for the day. Proper proud of you.",
+   "scene": "Part 2: \"Six Drops\" · Drop 6 (night, rain, police chase starts)"
+  },
+  {
+   "id": "D6_001",
+   "speaker": "R6",
+   "voiceProfile": "R6",
+   "delivery": "nervous, eyes everywhere",
+   "text": "Quick, quick, give it here, man. I don't like it out here tonight.",
+   "scene": "Part 2: \"Six Drops\" · Drop 6 (night, rain, police chase starts)",
+   "voiceNote": "twitchy lad in a hoodie, fast"
+  },
+  {
+   "id": "D6_002",
+   "speaker": "R6",
+   "voiceProfile": "R6",
+   "delivery": "panicking, already running",
+   "text": "Is that the feds? That's the feds! I'm off!",
+   "scene": "Part 2: \"Six Drops\" · Drop 6 (night, rain, police chase starts)"
+  },
+  {
+   "id": "D6_003",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "full panic",
+   "text": "Oh, you are joking. Oh no, oh no, oh no!",
+   "scene": "Part 2: \"Six Drops\" · Drop 6 (night, rain, police chase starts)"
+  },
+  {
+   "id": "POLICE_001",
+   "speaker": "POLICE",
+   "voiceProfile": "POLICE",
+   "delivery": "firm, procedural",
+   "text": "Driver of the silver hatchback, pull over now.",
+   "scene": "Part 3: police chase (night, rain)",
+   "voiceNote": "loudhailer"
+  },
+  {
+   "id": "DEZ_CHASE_001",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "gripping the wheel, terrified",
+   "text": "Not today, not today, not in this car. Come on!",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "POLICE_002",
+   "speaker": "POLICE",
+   "voiceProfile": "POLICE",
+   "delivery": "flat, crackly",
+   "text": "Control, we're in pursuit of a silver hatchback heading south. Requesting assistance.",
+   "scene": "Part 3: police chase (night, rain)",
+   "voiceNote": "radio"
+  },
+  {
+   "id": "DEZ_CHASE_002",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "brief relief after losing car 1 slightly",
+   "text": "Yes! Lost him. I think. Did I lose him?",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "POLICE_003",
+   "speaker": "POLICE",
+   "voiceProfile": "POLICE",
+   "delivery": "flat",
+   "text": "Unit two joining from the side road. We've got eyes on him.",
+   "scene": "Part 3: police chase (night, rain)",
+   "voiceNote": "radio"
+  },
+  {
+   "id": "DEZ_CHASE_003",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "horrified, as car 2 appears",
+   "text": "Where did you come from? That's not fair, that is!",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "POLICE_004",
+   "speaker": "POLICE",
+   "voiceProfile": "POLICE",
+   "delivery": "flat, slightly urgent",
+   "text": "Unit three en route. Box him in at the junction.",
+   "scene": "Part 3: police chase (night, rain)",
+   "voiceNote": "radio"
+  },
+  {
+   "id": "DEZ_CHASE_004",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "screaming, half laughing",
+   "text": "Three of you? Three? I've only got four quid!",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "DEZ_CHASE_005",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "mid-escape, through the cut-through",
+   "text": "Squeeze, squeeze, you beautiful rust bucket!",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "POLICE_005",
+   "speaker": "POLICE",
+   "voiceProfile": "POLICE",
+   "delivery": "flat, defeated",
+   "text": "Suspect lost. Repeat, we've lost visual. Standing down.",
+   "scene": "Part 3: police chase (night, rain)",
+   "voiceNote": "radio"
+  },
+  {
+   "id": "DEZ_CHASE_006",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "breathless, shaking",
+   "text": "I'm alive. I'm actually alive. My hands won't stop shaking.",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "DEZ_CHASE_FAIL",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "busted, despairing (retry bark)",
+   "text": "Well, that's me done. Mum's gonna kill me.",
+   "scene": "Part 3: police chase (night, rain)"
+  },
+  {
+   "id": "CALL2_001",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "still breathless, wound up",
+   "text": "Kez. Kez! The old bill saw me on the last drop!",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_002",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "sitting up, serious",
+   "text": "Wait, what? Talk to me, cuz. What happened?",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_003",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "rambling, high energy",
+   "text": "One car, then two, then three of them, bruv! Sirens, lights, the lot. I went down an alley I didn't even know existed.",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_004",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "concerned, softer",
+   "text": "Are you good though? You hurt? They get a look at you?",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_005",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "calming, shaky laugh",
+   "text": "I'm good. I'm good. Car's had a rough night, but I'm good.",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_006",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "relieved, then impressed laugh",
+   "text": "Three feds in that banger? Nah, that's legendary, bruv. Legendary.",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_007",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "casual, a little ominous",
+   "text": "So, listen. Can you go again tomorrow?",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_008",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "long pause, then decisive",
+   "text": "...Yeah. Yeah, I'll go again tomorrow.",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_009",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "warm, smiling",
+   "text": "That's my cousin. Get some sleep, yeah? Big day tomorrow.",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "CALL2_010",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "to himself, rain on the windscreen, tired",
+   "text": "Just a few weeks, Dez. Just till you get your feet sorted.",
+   "scene": "Part 4: call to Kez after the escape"
+  },
+  {
+   "id": "P1_WRECK",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "gutted, retry bark",
+   "text": "Brilliant. Wrote it off. Kez is gonna love that.",
+   "scene": "Part 1: driving to Whitley (ambient, in car)",
+   "incidental": true
+  },
+  {
+   "id": "D2_LATE",
+   "speaker": "R2",
+   "voiceProfile": "R2",
+   "delivery": "fed up, retry bark",
+   "text": "Bruv, I've been stood here ages. Kez is hearing about this.",
+   "scene": "Part 2: \"Six Drops\" · Drop 2 (sunny, timed)",
+   "voiceNote": "impatient young bloke, fast talker",
+   "incidental": true
+  },
+  {
+   "id": "KEZ_TXT_D3_FRONT",
+   "speaker": "KEZ",
+   "voiceProfile": "KEZ",
+   "delivery": "low, warning voice note",
+   "text": "Not out the front, cuz. Round the back, I said.",
+   "scene": "Part 2: \"Six Drops\" · Drop 3 (clouds rolling in, stealthy park-up)",
+   "incidental": true
+  },
+  {
+   "id": "DROP_WRECK",
+   "speaker": "DEZ",
+   "voiceProfile": "DEZ",
+   "delivery": "gutted, retry bark",
+   "text": "That's the car done. Smudge is gonna kill me.",
+   "scene": "Part 2: \"Six Drops\"",
+   "incidental": true
+  },
+  {
+   "id": "POLICE_RADIO_HOLD",
+   "speaker": "POLICE",
+   "voiceProfile": "POLICE",
+   "delivery": "flat, crackly, mid-pursuit",
+   "text": "All units, suspect still mobile. Keep on him.",
+   "scene": "Part 3: police chase (night, rain)",
+   "incidental": true
+  }
+ ]
+}
