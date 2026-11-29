@@ -22,7 +22,7 @@ import { decode, inflate } from '../../src/data.js';
 import { Network, F_BRIDGE, F_TUNNEL, F_DRIVE, F_ONEWAY } from '../../src/network.js';
 import * as RP from '../../src/roadProfile.js';
 const { repairGaps, alignRoads } = RP;
-import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers } from '../../src/roadDetail.js';
+import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers, applyWidths } from '../../src/roadDetail.js';
 import { Trains } from '../../src/trains.js';
 import { Stations } from '../../src/stations.js';
 
@@ -38,6 +38,7 @@ const trains = Object.assign(new Trains(null).setup(rail), { ready: true });
 const stations = new Stations({ trains });
 const stops = JSON.parse(fs.readFileSync(path.join(root, 'www/world/stops.json'), 'utf8'));
 motorwayLayout(net); kerbBusStops(net); applyStops(net, stops); barriers(net);
+if (!process.env.NO_WIDTHS && fs.existsSync(path.join(root, 'www/world/widths.json'))) applyWidths(net, JSON.parse(fs.readFileSync(path.join(root, 'www/world/widths.json'), 'utf8')));
 const results = [];
 globalThis.self = { postMessage: o => results.push(o) };
 globalThis.fetch = async url => { const b = fs.readFileSync(path.join(root, 'www', url)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
@@ -231,8 +232,11 @@ for (const st of rail.stations) {
 const fp = stations.footprints ? stations.footprints() : [];
 // bus stops: the flag at the kerb of a drivable road, not in the carriageway and not far from it
 const busIssues = [];
-for (const s of stops.stops) {
-  const [x, z] = s.length > 4 ? [s[4], s[5]] : [s[2], s[3]];
+// (the flags where the game puts them: net.busStops after kerbBusStops, applyStops and tidyBusStops; a dropped
+// stop has no flag)
+for (const s of net.busStops) {
+  if (s.dropped) continue;
+  const [x, z] = s;
   const q = net.nearest(x, z, 40, e => drivable(e) && !(net.flags[e] & F_BRIDGE) && !/footway|path|cycleway|steps|pedestrian|track|bridleway|corridor/.test(net.clsName(e)));
   if (!q) busIssues.push({ x, z, issue: 'no road within 40 m' });
   else if (q.d < net.width[q.e] / 2 - 0.3) busIssues.push({ x, z, issue: 'in the carriageway', road: net.roadName(q.e), d: +q.d.toFixed(1) });
@@ -245,7 +249,7 @@ const totals = {
   splitBridgePairs: splitPairs.length, blockers: blockerTotal, blockersByKind: S.blockers, checked: S.checked,
   railGaps: railGaps.length, railSteps: railSteps.length, railBuried: railBuried.length, railFloating: railFloating.length,
   servicesShort: services.filter(s => s.short).length, stopsMissed: services.reduce((a, s) => a + s.missingStops.length, 0),
-  stationIssues: stationIssues.length, platforms: fp.length, busStops: stops.stops.length, busStopIssues: busIssues.length,
+  stationIssues: stationIssues.length, platforms: fp.length, busStops: net.busStops.length, busStopsDropped: net.busStops.filter(s => s.dropped).length, busStopIssues: busIssues.length,
 };
 console.log(JSON.stringify(totals, null, 1));
 const report = { totals, services, stationIssues, busIssues: busIssues.slice(0, 200), steps: steps.slice(0, 200), steep, splitPairs, railGaps, railSteps: railSteps.slice(0, 200), railBuried: railBuried.slice(0, 300), railFloating: railFloating.slice(0, 300), examples: ex };

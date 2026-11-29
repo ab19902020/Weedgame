@@ -130,7 +130,48 @@ export function applyStops(net, data) {
     st[0] = e[2]; st[1] = e[3]; n++;
     if (st[3]) { if (e.length >= 7) net.shelterPoses[i] = [e[4], e[5], e[6]]; else st[3] = 0; }
   });
+  net.stopTidy = tidyBusStops(net);   // (v0.59) none left far from a road
   return n;
+}
+
+// ---- bus stops left far from any road after the offline fit (v0.59): a flag more than 12 m beyond the kerb (a
+// stand inside a bus station or interchange the network has no road through, a stop mapped in a car park) is
+// moved to the kerb of the nearest ordinary road within 60 m, on the side it stood, with any fitted shelter
+// dropped so the shelter follows the flag; stops moved to the same kerb are spaced 6 m apart along it. A stop
+// with no road within 60 m that no bus route calls at is dropped (st.dropped: no flag, shelter or sign).
+export function tidyBusStops(net) {
+  const ok = e => (net.flags[e] & F_DRIVE) && !(net.flags[e] & (F_BRIDGE | F_TUNNEL)) && !NOT_KERB.test(net.classes[net.cls[e]]);
+  const used = new Set(); for (const r of net.routes || []) for (const s of r.stops || []) used.add(Array.isArray(s) ? s[0] : s?.si ?? s);
+  // any road a bus could stand beside counts as a kerb, drivable or not (a bus station's bus-only lanes)
+  const kerb = e => !(net.flags[e] & F_TUNNEL) && !NOT_KERB.test(net.classes[net.cls[e]]);
+  const placed = [], clear = (x, z) => { const q = net.nearest(x, z, 16, kerb); return !q || q.d >= net.width[q.e] / 2 + 0.3; };
+  let moved = 0, dropped = 0;
+  net.busStops.forEach((st, i) => {
+    const [x, z] = st, near = net.nearest(x, z, 40, ok);
+    if (near && near.d <= net.width[near.e] / 2 + 12) { placed.push([st[0], st[1]]); return; }
+    const q = net.nearest(x, z, 60, ok);
+    if (!q) { if (!used.has(i)) { st.dropped = true; dropped++; } return; }
+    const side = q.side || 1, lx = q.dz * side, lz = -q.dx * side, off = net.width[q.e] / 2 + ((net.pav[q.e] & (side > 0 ? 1 : 2)) ? 0.75 : 1.2);
+    let nx = null, nz = null;
+    // this kerb, then the other; along it until 6 m from any other flag (or, failing that, anywhere clear)
+    for (const sg of [1, -1, 0]) {
+      for (let k = 0; k < 12 && nx == null; k++) {
+        const a = Math.ceil(k / 2) * 6 * (k % 2 ? 1 : -1), sd = sg || 1;
+        const cx = q.x + lx * off * sd + q.dx * a, cz = q.z + lz * off * sd + q.dz * a;
+        if (clear(cx, cz) && (sg === 0 || !placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 6))) { nx = cx; nz = cz; }
+      }
+      if (nx != null) break;
+    }
+    if (nx == null) return;
+    st[0] = Math.round(nx * 100) / 100; st[1] = Math.round(nz * 100) / 100; placed.push([st[0], st[1]]); moved++;
+    // its shelter 1.6 m further back from the kerb, facing the road; left out if that isn't clear of roads
+    if (st[3]) {
+      const k = net.nearest(nx, nz, 25, ok), sx = k ? nx + k.dz * (k.side || 1) * 1.6 : nx, sz = k ? nz - k.dx * (k.side || 1) * 1.6 : nz;
+      if (k && clear(sx, sz)) { (net.shelterPoses ||= [])[i] = [Math.round(sx * 100) / 100, Math.round(sz * 100) / 100, shelterPose(net, sx, sz).h]; }
+      else { st[3] = 0; if (net.shelterPoses) net.shelterPoses[i] = undefined; }
+    } else if (net.shelterPoses) net.shelterPoses[i] = undefined;
+  });
+  return { moved, dropped };
 }
 
 // ---- barriers: polylines [x, y, z] of a double-sided steel fence (central reserve) or a single fence (verge)
@@ -207,4 +248,13 @@ export function barriers(net) {
   for (const b of out) { flat.push(b.pts.length, b.kind); for (const p of b.pts) flat.push(p[0], p[1], p[2]); }
   net.barriers = new Float32Array(flat);
   return { lines: out.length, central: out.filter(b => b.kind !== 1).length };
+}
+
+// (v0.59) carriageways narrowed clear of the buildings beside them (www/world/widths.json, built by
+// tools/roads/widths.mjs from the tiles' building footprints); only ever narrows, and leaves genuine overlaps alone
+export function applyWidths(net, data) {
+  let n = 0;
+  for (const [e, w] of data?.edges || []) if (e < net.width.length && w < net.width[e]) { net.width[e] = w; n++; }
+  net.widthsFitted = n;
+  return n;
 }
