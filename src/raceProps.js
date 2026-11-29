@@ -26,7 +26,9 @@ function geos() {
   const pole = new THREE.CylinderGeometry(0.045, 0.06, 1, 8); pole.translate(0, 0.5, 0);
   const base = new THREE.CylinderGeometry(0.32, 0.4, 0.14, 16); base.translate(0, 0.07, 0);
   const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2);
-  return (GEO = { flag, banner, strip, pole, base, pool });
+  const beam = new THREE.CylinderGeometry(0.55, 0.85, 1, 20, 1, true); beam.translate(0, 0.5, 0);
+  const ring = new THREE.PlaneGeometry(1, 1); ring.rotateX(-Math.PI / 2);
+  return (GEO = { flag, banner, strip, pole, base, pool, beam, ring });
 }
 // the ripple, and how the folds catch the light
 const ripple = (amp = 1) => {
@@ -87,7 +89,11 @@ export function materials() {
     const dash = smoothstep(0.35, 0.5, fract(v.mul(9).sub(t.mul(0.6)))).mul(0.5).add(0.5);
     strip.colorNode = vec3(0.4, 1.4, 2.0).mul(dash);
     strip.opacityNode = across.mul(0.75).mul(smoothstep(0, 0.04, v)).mul(float(1).sub(smoothstep(0.96, 1, v))); }
-  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool });
+  // a beacon of light rising from each pole: brightest at the foot, energy bands climbing it
+  const beam = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  { const v = uv().y, t = U.t, bands = smoothstep(0.55, 1, fract(v.mul(5).sub(t.mul(0.9)))).mul(0.6).add(0.4);
+    beam.colorNode = vec3(0.3, 0.95, 1.35); beam.opacityNode = pow(float(1).sub(v), float(1.8)).mul(bands).mul(0.5); }
+  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool, beam });
 }
 // the chequered strip on the tarmac: its own material per gate (squares stay square whatever the road's width)
 function chequerStrip(width) {
@@ -132,22 +138,25 @@ export class RaceGate {
     this.poles = [-1, 1].map(() => { const p = new THREE.Mesh(G.pole, M.pole); this.group.add(p); return p; });
     this.bases = [-1, 1].map(() => { const b = new THREE.Mesh(G.base, M.base); this.group.add(b); return b; });
     this.pools = [-1, 1].map(() => { const p = new THREE.Mesh(G.pool, M.pool); p.scale.set(4.5, 1, 4.5); p.renderOrder = 3; this.group.add(p); return p; });
+    this.beams = [-1, 1].map(() => { const b = new THREE.Mesh(G.beam, M.beam); b.renderOrder = 4; this.group.add(b); return b; });
     this.strip = new THREE.Mesh(G.strip, M.strip); this.strip.renderOrder = 3; this.group.add(this.strip);
     this.banner = null; this.kind = null;
   }
   // kind: 'next' | 'after' | 'finish' | 'start' (with the banner's words)
-  set(R, i, kind, words, y = R.Y[i]) {
+  // k: how much bigger the flags are drawn (the next one grows with distance so it reads from far off)
+  set(R, i, kind, words, y = R.Y[i], k = 1) {
     const M = materials(), g = this.group, a = idx(R, i - 1), b = idx(R, i + 1);
     const hd = Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]), w = Math.max(7.5, (R.HW[i] || 4) * 2 + 1.6);
     g.position.set(R.X[i], y, R.Z[i]); g.rotation.set(0, -hd, 0); g.visible = true;
-    const chq = kind === 'finish' || kind === 'start', h = kind === 'after' ? FLAG_H * 0.86 : FLAG_H;
+    const chq = kind === 'finish' || kind === 'start', h = (kind === 'after' ? FLAG_H * 0.86 : FLAG_H) * k;
     this.flags.forEach((f, k) => {
       const s = f.userData.s;
       f.material = chq ? M.chequer : kind === 'after' ? M.dim : M.bright;
-      f.position.set(0, 0.25, s * w / 2); f.scale.set(1, h, s * FLAG_W);
-      this.poles[k].position.set(0, 0, s * w / 2); this.poles[k].scale.set(1, h + 0.5, 1);
+      f.position.set(0, 0.25, s * w / 2); f.scale.set(1, h, s * FLAG_W * k);
+      this.poles[k].position.set(0, 0, s * w / 2); this.poles[k].scale.set(k, h + 0.5, k);
       this.bases[k].position.set(0, 0, s * w / 2);
       this.pools[k].position.set(0, 0.16, s * w / 2); this.pools[k].visible = !chq;
+      this.beams[k].position.set(0, 0, s * w / 2); this.beams[k].scale.set(1, kind === 'start' ? 0.001 : 9 + h, 1); this.beams[k].visible = kind !== 'start' && kind !== 'after';
     });
     // the strip across the road: light for a checkpoint, chequers for a start or finish
     if (chq) {
@@ -167,6 +176,22 @@ export class RaceGate {
   }
   hide() { this.group.visible = false; }
   dispose(scene) { scene.remove(this.group); this.chqMat?.dispose(); this.banner?.material.dispose(); }
+}
+
+// ------------------------------------------------------------------ through a checkpoint: a ring of light across the road
+export class GateBurst {
+  constructor(scene) {
+    const m = this.mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    m.polygonOffset = true; m.polygonOffsetFactor = -8; m.polygonOffsetUnits = -8;
+    this.age = uniform(1); this.col = uniform(new THREE.Color(0.3, 1.1, 1.6));
+    const r = uv().sub(0.5).length().mul(2), a = this.age;
+    const edge = smoothstep(a.sub(0.16), a, r).mul(float(1).sub(smoothstep(a, a.add(0.04), r)));
+    m.colorNode = this.col; m.opacityNode = edge.mul(float(1).sub(a)).mul(1.4).add(float(1).sub(smoothstep(0, a.add(0.05), r)).mul(float(1).sub(a)).mul(0.25));
+    this.mesh = new THREE.Mesh(geos().ring, m); this.mesh.renderOrder = 6; this.mesh.visible = false; scene.add(this.mesh);
+    this.t = 1;
+  }
+  fire(x, y, z, size, gold) { this.mesh.position.set(x, y + 0.2, z); this.mesh.scale.set(size, 1, size); this.t = 0; this.mesh.visible = true; this.col.value.setRGB(...(gold ? [1.6, 1.15, 0.3] : [0.3, 1.1, 1.6])); }
+  update(dt) { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / 0.65); this.age.value = this.t; if (this.t >= 1) this.mesh.visible = false; }
 }
 
 // ------------------------------------------------------------------ a flag waved across the screen

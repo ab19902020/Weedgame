@@ -306,3 +306,33 @@ https://commons.wikimedia.org/wiki/File:WWS_Fireoftheforge.ogg
 https://creativecommons.org/licenses/by/4.0/
 Game edits: a 9 s stretch of steady crackle, mono, band-limited, the loudest pops softened, levelled and crossfaded into a
 seamless loop. In the game a second copy an octave down and low-passed runs under it for the roar of a car well alight.
+
+Engine banks from engines pulling under load (sport4.ogg, v8s.ogg; tools/audio/build_engines.py). Game edits: slices
+where the engine passes through each rpm, time-warped to a steady pitch, cut to whole firing cycles and crossfaded
+into seamless loops, levels matched; one-shots excerpted and faded; mono; Ogg Vorbis.
+DynoJet Scion FR-S — dezoris, CC0 1.0
+https://freesound.org/s/183654/
+Car Antilag (No cleanup, 32float) — modusmogulus, CC0 1.0
+https://freesound.org/s/797835/
+Car Engine: Maserati GranTurismo Switch to Sport Mode and Launch — myeclecticself, CC0 1.0
+https://freesound.org/s/585215/
+Audi V8 Acceleration Sound — FFKoenigsegg2001, CC0 1.0
+https://freesound.org/s/339703/
+S012_Engine_Backfire_Mono.wav — Pól, CC0 1.0
+https://freesound.org/s/385935/
+
+Street bank (street.ogg; tools/audio/build_street.py): pass-bys trimmed round the moment the car is level, levels
+matched; an electric car's motor whine looped; an impulse response trimmed for the game's reverb. Mono, Ogg Vorbis.
+Car passing by.wav — hinzebeat, CC0 1.0
+https://freesound.org/s/171447/
+One car passing by — JPBILLINGSLEYJR, CC0 1.0
+https://freesound.org/s/465397/
+Passing Car (Wet road) — Breviceps, CC0 1.0
+https://freesound.org/s/462862/
+Car Acceleration Drive By.wav — alexftw123, CC0 1.0
+https://freesound.org/s/152660/
+Acceleration of an electric car — justVova, CC0 1.0
+https://freesound.org/s/761685/
+IR_Residential Area.5-Storey Residential Buildings 2_EM — newlocknew, CC0 1.0
+https://freesound.org/s/816877/
+https://creativecommons.org/publicdomain/zero/1.0/

@@ -462,13 +462,26 @@ export class Racing {
   starts() { return this.all().map(V => ({ id: V.id, x: V.X[V.start], z: V.Z[V.start], name: V.name, custom: !!V.custom })); }
 }
 
-// the race on screen: place, lap, time and checkpoint; the countdown; wrong way; the results
+// the race on screen (www/hud.css #race), after the big open-world racers: an event card before the lights, glossy
+// start lights over a big animated count (3, 2, 1, GO!), a slanted glass bar (place, lap, time, checkpoints with a
+// progress bar), a split at each checkpoint, FINAL LAP, a flashing WRONG WAY, and a results card
+const suf = n => (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 class RaceHud {
   constructor(racing) {
     this.R = racing;
     const el = this.el = document.createElement('div'); el.id = 'race'; el.hidden = true;
-    el.innerHTML = `<div class="rcBar"><div class="rcPos"><b>-</b><small>/6</small></div><div class="rcInfo"><span class="rcLap"></span><span class="rcTime"></span><span class="rcCp"></span></div>
-      <button class="rcQuit" aria-label="Quit race">✕</button></div><button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button><div class="rcLights" hidden><i></i><i></i><i></i></div><div class="rcCount"></div><div class="rcWrong" hidden>WRONG WAY</div><div class="rcResults" hidden></div>`;
+    el.innerHTML = `<div class="rcBar">
+        <div class="seg rcPos"><span><b>-</b><sup>th</sup></span><small>of 6</small></div>
+        <div class="seg rcLapSeg"><span><em>LAP</em><b class="rcLap"></b></span></div>
+        <div class="seg rcTimeSeg"><span><em>TIME</em><b class="rcTime"></b></span></div>
+        <div class="seg rcCpSeg"><span><em class="rcCpLabel">CHECKPOINT</em><b class="rcCp"></b></span><i class="rcProg"><i></i></i></div>
+        <button class="rcQuit" aria-label="Quit race">✕</button></div>
+      <div class="rcPop" hidden><em></em><b></b></div>
+      <div class="rcIntro" hidden><small></small><h2></h2><p></p></div>
+      <div class="rcLights" hidden><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div>
+      <div class="rcCount" hidden><b></b><i class="rcBurst"></i></div>
+      <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
+      <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>`;
     document.body.append(el);
     el.querySelector('.rcQuit').onclick = () => this.R.end('abandoned');
     el.querySelector('.rcNitro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('nitro'); });
@@ -476,43 +489,72 @@ class RaceHud {
     const b = this.btn = document.createElement('button'); b.id = 'raceBtn'; b.hidden = true; b.setAttribute('aria-label', 'Race');
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('race'); });
     document.body.append(b);
+    this.q = sel => el.querySelector(sel);
+  }
+  // replay a CSS animation on an element (the count's pop, the pop-up's slide)
+  kick(e, cls) { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
+  pop(label, value, kind = '') {
+    const p = this.q('.rcPop'); p.querySelector('em').textContent = label; p.querySelector('b').textContent = value;
+    p.className = 'rcPop ' + kind; p.hidden = false; this.kick(p, 'show'); clearTimeout(this._popT); this._popT = setTimeout(() => { p.hidden = true; }, 2200);
   }
   update() {
     const R = this.R.race, el = this.el, label = this.R.button();
     this.btn.hidden = !label; if (label && this.btn.textContent !== label) this.btn.textContent = label;
     this.btn.classList.toggle('reset', !!R);
-    if (!R) { el.hidden = true; return; }
-    el.hidden = false;
-    const V = R.V, me = R.me;
-    // the start lights: a red for each count, all three green on GO
-    const lights = el.querySelector('.rcLights');
-    if (R.state === 'countdown' || (R.state === 'racing' && R.t < 1.2)) {
-      const n = R.state === 'countdown' ? Math.ceil(-R.t) : 0; lights.hidden = false;
-      [...lights.children].forEach((l, k) => { l.className = n === 0 ? 'go' : k < 4 - n ? 'red' : ''; });
-    } else lights.hidden = true;
-    if (R.state === 'countdown') { const n = Math.ceil(-R.t); el.querySelector('.rcCount').textContent = n > 0 ? String(n) : 'GO!'; el.querySelector('.rcCount').hidden = false; }
-    else el.querySelector('.rcCount').hidden = R.t > 1.2 || R.state !== 'racing', el.querySelector('.rcCount').textContent = 'GO!';
-    el.querySelector('.rcPos b').textContent = R.place || '-';
-    // a place gained or lost: the position flashes green or red
+    if (!R) { el.hidden = true; this.count = null; this.lastCp = null; return; }
+    el.hidden = !this.R.G.hud.el('map').hidden;   // (out of the way while the Road Atlas is open)
+    const V = R.V, me = R.me, q = this.q;
+    // ---- before the off: the event card, then the lights and the count
+    const counting = R.state === 'countdown', n = counting ? Math.ceil(-R.t) : 0, intro = counting && n >= 4;
+    const ib = q('.rcIntro');
+    if (intro) {
+      if (ib.hidden) { ib.querySelector('small').textContent = V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.name;
+        ib.querySelector('p').textContent = `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
+    } else if (!ib.hidden) { ib.classList.add('out'); setTimeout(() => { ib.hidden = true; ib.classList.remove('out'); }, 350); }
+    const lights = q('.rcLights'), showLights = (counting && !intro) || (R.state === 'racing' && R.t < 1.1);
+    lights.hidden = !showLights; lights.classList.toggle('out', R.state === 'racing' && R.t > 0.6);
+    if (showLights) [...lights.children].forEach((l, k) => { l.className = n === 0 ? 'go' : k < 4 - n ? 'red' : ''; });
+    const cnt = q('.rcCount'), shown = counting && !intro ? String(n) : R.state === 'racing' && R.t < 1.2 ? 'GO!' : null;
+    if (shown !== this.count) {
+      this.count = shown; cnt.hidden = !shown;
+      if (shown) { cnt.querySelector('b').textContent = shown; cnt.classList.toggle('go', shown === 'GO!'); this.kick(cnt, 'pop'); }
+    }
+    // ---- the bar
+    const place = R.place || 0;
+    q('.rcPos b').textContent = place || '-'; q('.rcPos sup').textContent = place ? suf(place) : '';
     if (R.place && this.lastPlace && R.place !== this.lastPlace && R.state === 'racing') { el.classList.remove('up', 'down'); void el.offsetWidth; el.classList.add(R.place < this.lastPlace ? 'up' : 'down'); clearTimeout(this._pt); this._pt = setTimeout(() => el.classList.remove('up', 'down'), 900); }
     this.lastPlace = R.place;
-    el.querySelector('.rcPos small').textContent = '/' + R.racers.filter(r => !r.dnf).length;
-    el.querySelector('.rcLap').textContent = V.loop ? `Lap ${Math.min(V.laps, me.lap + 1)}/${V.laps}` : (V.total / 1000).toFixed(1) + ' km';
-    el.querySelector('.rcTime').textContent = fmt(Math.max(0, R.t));
-    el.querySelector('.rcCp').textContent = `CP ${Math.min(V.checkpoints.length, me.cp + 1)}/${V.checkpoints.length}`;
-    el.querySelector('.rcWrong').hidden = !(R.wrongT > 1.2);
-    const nb = el.querySelector('.rcNitro'); nb.style.setProperty('--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%'); nb.classList.toggle('ready', (me.nitro || 0) >= 0.15 && !(me.boostT > 0)); nb.classList.toggle('burn', me.boostT > 0); nb.hidden = R.state !== 'racing';
+    q('.rcPos small').textContent = 'of ' + R.racers.filter(r => !r.dnf).length;
+    q('.rcLapSeg').hidden = !V.loop;
+    q('.rcLap').textContent = `${Math.min(V.laps, me.lap + 1)}/${V.laps}`;
+    q('.rcTime').textContent = fmt(Math.max(0, R.t));
+    const C = V.checkpoints.length, done = Math.min(C, me.cp + me.lap * C), all = C * (V.loop ? V.laps : 1);
+    q('.rcCp').textContent = `${Math.min(C, me.cp + 1)}/${C}`;
+    q('.rcProg > i').style.width = (100 * done / all).toFixed(1) + '%';
+    // ---- a checkpoint made: the split; a lap: the lap time; the last lap called
+    const key = me.lap * 1000 + me.cp;
+    if (this.lastCp != null && key > this.lastCp && R.state === 'racing') {
+      const lapDone = me.lap > Math.floor(this.lastCp / 1000);
+      if (lapDone && me.lap < V.laps) {
+        const lt = R.t - (this.lapT0 || 0); this.lapT0 = R.t;
+        this.pop(me.lap === V.laps - 1 ? 'FINAL LAP' : `LAP ${me.lap + 1}/${V.laps}`, 'Lap ' + fmt(lt), me.lap === V.laps - 1 ? 'final' : '');
+      } else this.pop(`CHECKPOINT ${me.cp}/${C}`, fmt(R.t));
+    }
+    if (this.lastCp == null || R.state !== 'racing') this.lapT0 = 0;
+    this.lastCp = key;
+    q('.rcWrong').hidden = !(R.wrongT > 1.2);
+    const nb = q('.rcNitro'); nb.style.setProperty('--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%'); nb.classList.toggle('ready', (me.nitro || 0) >= 0.15 && !(me.boostT > 0)); nb.classList.toggle('burn', me.boostT > 0); nb.hidden = R.state !== 'racing';
     el.classList.toggle('cp', R.cpT > 0);
   }
   results(R) {
-    const box = this.el.querySelector('.rcResults'), res = R.result, ord = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
-    box.innerHTML = `<h3>${res.place === 1 ? 'You won!' : ord(res.place) + ' place'}</h3><p>${R.V.name}</p>
-      <ol>${res.ranked.map(r => `<li class="${r.player ? 'me' : ''}"><span>${r.player ? 'You' : r.name}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}</b></li>`).join('')}</ol>
-      <p>${res.prize ? `Prize £${res.prize.toLocaleString()}` : 'No prize this time'}${res.newBest ? ' · new best time!' : res.best ? ' · best ' + fmt(res.best) : ''}</p>
+    const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';
+    box.innerHTML = `<div class="rsHead ${medal(res.place)}"><b>${res.place}<sup>${suf(res.place)}</sup></b><div><small>${res.place === 1 ? 'YOU WON' : 'FINISHED'}</small><h3>${R.V.name}</h3></div></div>
+      <ol>${res.ranked.map((r, k) => `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${r.player ? 'You' : r.name}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}</b></li>`).join('')}</ol>
+      <div class="rsPrize"><span>${res.prize ? '£' + res.prize.toLocaleString() : 'No prize this time'}</span>${res.newBest ? '<em>NEW BEST TIME</em>' : res.best ? `<small>Best ${fmt(res.best)}</small>` : ''}</div>
       <div class="rcBtns"><button class="rcAgain" data-pad>Race again</button><button class="rcDone" data-pad>Done</button></div>`;
-    box.hidden = false;
+    box.hidden = false; this.kick(box, 'show');
     box.querySelector('.rcAgain').onclick = () => { box.hidden = true; this.R.again(); };
     box.querySelector('.rcDone').onclick = () => { box.hidden = true; this.R.end('done'); };
   }
-  close() { this.el.querySelector('.rcResults').hidden = true; this.el.hidden = true; }
+  close() { this.q('.rcResults').hidden = true; this.el.hidden = true; }
 }

@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.51.0)
+# Green County · Berkshire sandbox (v0.52.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,24 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.52
+
+* **Races look the part**: checkpoints are virtual flags, tall holographic feather flags either side of the road
+  with chevrons running up them, a light strip across the road and a beacon rising from each pole (the next one
+  grows with distance so you can pick it out), a ring of light and a flash as you go through. The start and finish
+  are chequered flags with a waving START / FINISH banner and a chequered strip on the tarmac.
+* **On screen**: an event card before the lights, glossy start lights and a big animated 3, 2, 1, GO!, a green flag
+  waved at the off and the chequered flag at the finish, a slanted race bar (place, lap, time, checkpoints with a
+  progress bar), checkpoint splits and FINAL LAP, a results card. On the minimap and the Road Atlas the route glows
+  and the checkpoints are numbered badges, the finish a chequered flag, the other cars dots in their own paint.
+* **Controller**: with a pad in use the touch controls step aside (the top row stays); touch the screen and they're
+  back.
+* **Sound**: real engines under load for the sports cars (a flat-four on a dyno for the TT RS, the hot hatches, the
+  M3 and the 911, a Maserati and an Audi V8 for the Maserati, the Jaguar, the AMG and the sports cars), with pops
+  and crackle when you lift off and backfires from the V8s; cars passing you whoosh by (real pass-bys, timed to
+  when they're level); electric cars whine; everything outdoors has a street's reverb (a real impulse response);
+  a compressor and limiter on the mix. All new recordings are CC0 (www/sfx/CREDITS.txt).
 
 ## New in v0.51
 

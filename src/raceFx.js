@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import { vec3, uv, texture, attribute } from 'three/tsl';
 import { U } from './env.js';
 import { K_NITRO } from './fireFx.js';
-import { RaceGate, ScreenFlag } from './raceProps.js';
+import { RaceGate, ScreenFlag, GateBurst } from './raceProps.js';
 
 const N_CHEV = 48, STEP = 3.2;
 const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : Math.max(0, Math.min(R.n - 1, i));
@@ -49,6 +49,10 @@ export class RaceFx {
     G.scene.add(this.line);
     // ---- the checkpoints: the next and the one after
     this.gates = [new RaceGate(G.scene), new RaceGate(G.scene)];
+    this.burst = new GateBurst(G.scene);
+    const fl = this.cpFlash = document.createElement('div'); fl.id = 'cpFlash';
+    Object.assign(fl.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(73,227,255,0.55) 100%)' });
+    document.body.append(fl);
     // ---- the screen: speed lines and a blue edge while the nitro burns
     const cv = this.speed = document.createElement('canvas'); cv.id = 'speedLines';
     Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 8 });
@@ -61,9 +65,11 @@ export class RaceFx {
   // a checkpoint's flags at line index i ('next', 'after' or 'finish'); not where the start arch already stands
   placeGate(g, R, i, kind) {
     if (i === R.start && this.G.racing?.markers?.has(R.id)) { g.hide(); return; }
-    g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i]);
+    const cam = this.G.camera.position, d = Math.hypot(R.X[i] - cam.x, R.Z[i] - cam.z);
+    const k = kind === 'next' || kind === 'finish' ? Math.max(1, Math.min(1.8, 1 + (d - 45) / 200)) : 1;   // (grows with distance: readable from far off)
+    g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i], k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.lines(0, 0, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this.lines(0, 0, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -92,8 +98,15 @@ export class RaceFx {
     }
     this.line.count = n; this.line.visible = n > 0;
     if (n) { this.line.instanceMatrix.needsUpdate = true; this.line.instanceColor.needsUpdate = true; this.lineFade.needsUpdate = true; }
-    // ---- the gates: the next bright, the one after dim
-    const V = R, cps = V.checkpoints;
+    // ---- the gates: the next bright, the one after dim; a ring of light and a flash as you go through one
+    const V = R, cps = V.checkpoints, key = me.lap * 1000 + me.cp;
+    if (this._cpKey != null && key > this._cpKey && race.state === 'racing') {
+      const passed = cps[(me.cp - 1 + cps.length) % cps.length], w = Math.max(8, (V.HW[passed] || 4) * 2 + 4);
+      this.burst.fire(V.X[passed], G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], w * 2.2, false);
+      this.cpFlash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
+    }
+    this._cpKey = race.state === 'racing' ? key : null;
+    this.burst.update(dt);
     if (race.state === 'racing' && me.done == null) {
       const last = me.cp === cps.length - 1 && me.lap === V.laps - 1;
       this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next');

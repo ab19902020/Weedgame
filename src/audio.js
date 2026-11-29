@@ -7,6 +7,9 @@ import dirtBank from './dirtbikeCues.json';
 import roadBikeBank from './motorcycleCues.json';
 import v8Bank from './rangeroverCues.json';
 import i4Bank from './inline4Cues.json';
+import sport4Bank from './sport4Cues.json';
+import v8sBank from './v8sCues.json';
+import streetCues from './streetCues.json';
 import fishCues from './fishingCues.json';
 import boomCues from './explosionCues.json';
 
@@ -16,16 +19,28 @@ import boomCues from './explosionCues.json';
 //                       bleeps, the car's ignition, doors, handbrake and horn, and the impacts of knocked-down
 //                       street furniture (worldCues.json, tools/audio/build_sfx.py)
 //  - sfx/rangerover.ogg V8 engine loops at six rpm points (Range Rover, sports cars, coupés)
-//  - sfx/inline4.ogg    four-cylinder engine loops at seven rpm points (every other car)
+//  - sfx/inline4.ogg    four-cylinder engine loops at seven rpm points (everyday cars)
+//  - sfx/sport4.ogg     a sports flat-four pulling on a dyno, 1,300 to 7,200 rpm, and its overrun crackle
+//                       (hot hatches, the TT RS, the M3, and pitched up for the 911's flat-six)
+//  - sfx/v8s.ogg        a Maserati V8's idle and launch with an Audi V8 pulling through the gears, and a backfire
+//                       (the Maserati, the Jaguar, the AMG, the sports cars) (tools/audio/build_engines.py)
+//  - sfx/street.ogg     cars passing you, an electric car's motor whine, and a street's impulse response for the
+//                       reverb everything outdoors goes through (tools/audio/build_street.py)
 // Loops are crossfaded and re-pitched by what the car is doing; nothing is synthesised.
 
 // These indices follow the landcover palette in the world builder.
 const groundSounds = ['grass','boots','boots','tile','water','grass','grass','grass','boots','gravel','gravel','grass','boots','grass','grass','grass','grass','boots','gravel','gravel'];
-const ENGINES = { dirtbike:{url:"sfx/dirtbike.ogg",bank:dirtBank}, motorcycle:{url:"sfx/motorcycle.ogg",bank:roadBikeBank}, v8: { url: 'sfx/rangerover.ogg', bank: v8Bank }, i4: { url: 'sfx/inline4.ogg', bank: i4Bank } };
+const ENGINES = { dirtbike:{url:"sfx/dirtbike.ogg",bank:dirtBank}, motorcycle:{url:"sfx/motorcycle.ogg",bank:roadBikeBank}, v8: { url: 'sfx/rangerover.ogg', bank: v8Bank }, i4: { url: 'sfx/inline4.ogg', bank: i4Bank },
+  sport4: { url: 'sfx/sport4.ogg', bank: sport4Bank, sport: true }, v8s: { url: 'sfx/v8s.ogg', bank: v8sBank, sport: true } };
+// each car's engine: its bank, and how much higher its firing note is than the bank's at the same rpm (a six-cylinder
+// on the flat-four's recording fires half as often again)
+const CAR_ENGINE = { porsche911: ['sport4', 1.5], bmwm3: ['sport4', 1.5], audittrs: ['sport4', 1.25], hothatch: ['sport4', 1], coupe2: ['sport4', 1], sport2: ['sport4', 1.12],
+  maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], sports: ['v8s', 1], coupe: ['v8s', 1] };
 const ALIAS = { Car_Door_Open: ['doorOpen', 1.3], Car_Door_Close: ['doorClose', 1.3], Car_Engine_Start_Up: ['start', 1.4], Car_Engine_Turning_Off: ['stop', 1.3], Car_Parking_Brake: ['handbrake', 1] };
 const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
 const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire';
-const engineOf = model => { model = MODELS[model]?.like || model; return isMotorbike(model) ? model : model === 'rangerover' || model === 'sports' || model === 'coupe' ? 'v8' : 'i4'; };
+const engineOf = model => { if (CAR_ENGINE[model]) return CAR_ENGINE[model][0]; model = MODELS[model]?.like || model; return isMotorbike(model) ? model : CAR_ENGINE[model]?.[0] || (model === 'rangerover' ? 'v8' : 'i4'); };
+const pitchOf = model => CAR_ENGINE[model]?.[1] ?? CAR_ENGINE[MODELS[model]?.like]?.[1] ?? 1;
 
 export class Audio {
   constructor(G) {
@@ -36,13 +51,25 @@ export class Audio {
   init() {
     const A = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.on = true;
-    this.master = A.createGain(); this.master.gain.value = 0.8; this.master.connect(A.destination);
+    // the mix bus: a gentle compressor holds the loud and the quiet together, a limiter catches the peaks (an
+    // explosion next to a revving engine), so nothing clips and the quiet things still come through
+    this.master = A.createGain(); this.master.gain.value = 0.85;
+    const comp = A.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 3.2; comp.attack.value = 0.006; comp.release.value = 0.22;
+    const lim = A.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12;
+    const makeup = A.createGain(); makeup.gain.value = 1.35;
+    this.master.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(A.destination);
     this.outdoors = A.createGain();
     this.roomTone = A.createGain();
     this.inside = !!this.G.brothers?.me?.inside;
     this.outdoors.gain.value = this.inside ? 0 : 1;
     this.roomTone.gain.value = this.inside ? 0.34 : 0;
     this.outdoors.connect(this.master);
+    // the street's acoustic: a little of everything outdoors through a convolver with a real impulse response
+    // (recorded among houses), high-passed so the low end stays tight; it arrives with the street bank
+    this.verbIn = A.createBiquadFilter(); this.verbIn.type = 'highpass'; this.verbIn.frequency.value = 280;
+    this.verbSend = A.createGain(); this.verbSend.gain.value = 0.2;
+    this.outdoors.connect(this.verbIn); this.verbIn.connect(this.verbSend);
+    this.passing = [];
     this.roomTone.connect(this.master);
     this.listener = A.listener;
     // ambient beds: a gain and a filter each (the filter muffles them inside a car); recordings attach on load
@@ -79,6 +106,7 @@ export class Audio {
       this.loadClip('fishing').then(buf => { this.fishBuf = buf; }).catch(console.warn),
       this.loadClip('explosion').then(buf => { this.boomBuf = buf; }).catch(console.warn),
       this.loadClip('fire').then(buf => { this.fireBuf = buf; }).catch(console.warn),
+      this.loadClip('street').then(buf => this.street(buf)).catch(console.warn),
       this.loadFleet().catch(error => console.warn('Fleet audio unavailable', error)),
       this.loadRecordings().catch(error => console.warn('Sound recordings unavailable', error)),
       this.loadWorld().catch(error => console.warn('World sound bank unavailable', error)),
@@ -184,6 +212,39 @@ export class Audio {
     s.buffer = E.buf; g.gain.value = gain; s.connect(g); g.connect(this.outdoors); s.start(0, start, len);
     return true;
   }
+  // the street bank arrives: the reverb's impulse response, the EV whine loop
+  street(buf) {
+    const A = this.ctx; this.streetBuf = buf;
+    const [s0, len] = streetCues.ir, n = Math.round(len * buf.sampleRate), ir = A.createBuffer(2, n, buf.sampleRate), src = buf.getChannelData(0), o = Math.round(s0 * buf.sampleRate);
+    // (the mono response, decorrelated a touch between the ears so the space is wide)
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = src[o + i + (c ? Math.min(i, 7) : 0)] || 0; }
+    const conv = A.createConvolver(); conv.normalize = true; conv.buffer = ir;
+    const wet = A.createGain(); wet.gain.value = 0.55; this.verbSend.connect(conv); conv.connect(wet); wet.connect(this.master);
+    const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.outdoors);
+    this.ev = { f, g, src: this.slice(buf, streetCues.evWhine, f) };
+  }
+  // a car passing you: a real pass-by, lined up so its loudest moment is when the car's level with you, carried
+  // along with the car (positioned, re-pitched a little for its speed)
+  passBy(v, tca, sp, wet) {
+    const A = this.ctx, names = wet ? ['passWet'] : sp > 20 ? ['passFast', 'passA'] : ['passA', 'passB'], name = names[Math.floor(Math.random() * names.length)];
+    const [start, len, peak] = streetCues[name], off = Math.max(0, peak - tca), t = A.currentTime;
+    const s = A.createBufferSource(), g = A.createGain(), p = A.createPanner();
+    p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1.1;
+    s.buffer = this.streetBuf; s.playbackRate.value = 0.92 + Math.min(0.25, sp / 90);
+    g.gain.value = Math.min(0.85, 0.3 + sp / 35); s.connect(g); g.connect(p); p.connect(this.outdoors);
+    s.start(t, start + off, len - off);
+    const P = { v, p, end: t + (len - off) / s.playbackRate.value }; this.passing.push(P);
+    s.onended = () => { const i = this.passing.indexOf(P); if (i >= 0) this.passing.splice(i, 1); };
+  }
+  // a short random piece of a long engine recording (the overrun crackle), faded in and out
+  engineSlice(kind, name, secs, gain = 0.5) {
+    const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
+    const [start, len] = E.cues[name], A = this.ctx, t = A.currentTime, s = A.createBufferSource(), g = A.createGain();
+    const at = start + Math.random() * Math.max(0, len - secs);
+    s.buffer = E.buf; s.connect(g); g.connect(this.outdoors);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.setValueAtTime(gain, t + secs - 0.08); g.gain.linearRampToValueAtTime(0, t + secs);
+    s.start(t, at, secs); return true;
+  }
   // engine start for the car you get into
   engineStart(v) {
     if (!this.on) return;
@@ -195,6 +256,7 @@ export class Audio {
     }
     this.loadEngine(kind).catch(e => console.warn(e));
     if (v.model === 'rangerover') { this.loadEngine('v8').then(() => this.engineShot('v8', 'start', 0.9)).catch(e => console.warn(e)); return; }
+    if (kind === 'v8s') { this.loadEngine('v8s').then(() => this.engineShot('v8s', 'start', 0.7)).catch(e => console.warn(e)); return; }
     this.play('Car_Engine_Start_Up', v.x, v.y + 0.5, v.z, 0.5);
   }
   // ---------------------------------------------------------------- one-shots
@@ -476,8 +538,22 @@ export class Audio {
       vo.tg.gain.setTargetAtTime(Math.min(0.35, sp / 50) * (wet ? 1.6 : 1), t, 0.1);   // louder and hissier when wet
       vo.tf.frequency.setTargetAtTime(wet ? 6000 : 1800, t, 0.2);
     });
+    // cars passing close and quick get a real pass-by, timed to when they're level with you
+    if (this.streetBuf) {
+      for (const P of this.passing) this.setPos(P.p, P.v.x, (P.v.y || 0) + 0.7, P.v.z);
+      if (this.passing.length < 3 && t > (this.nextPass || 0)) for (const it of near) {
+        const v = it[0], sp = Math.abs(v.v || v.sp || 0); if (sp < 8 || v.hidden || (v._passT || 0) > t - 8) continue;
+        const h = v.heading, vx = Math.cos(h) * sp, vz = Math.sin(h) * sp, dx = v.x - cam.x, dz = v.z - cam.z;
+        const tca = -(dx * vx + dz * vz) / (sp * sp), cx = dx + vx * tca, cz = dz + vz * tca;
+        if (tca > 0.3 && tca < 1.6 && Math.hypot(cx, cz) < 7) { v._passT = t; this.nextPass = t + 0.7; this.passBy(v, tca, sp, wet); break; }
+      }
+    }
     // the player's own car
     const pv = inCar ? G.traffic.byId.get(me.vehicle) : null;
+    // an electric car: its motor whine, rising with the speed
+    if (this.ev) { const evOn = pv && quietDrive(pv.model) && pv.model !== 'bicycle' && !pv.def?.wheels, esp = evOn ? Math.abs(pv.sp || 0) : 0;
+      this.ev.g.gain.setTargetAtTime(evOn ? Math.min(0.32, 0.04 + esp / 60 + (pv.ph?.thr || 0) * 0.08) : 0, t, 0.12);
+      this.ev.src.playbackRate.setTargetAtTime(0.55 + Math.min(1.3, esp / 26), t, 0.1); }
     const diesel = pv && heavyDiesel(pv.model);
     this.diesel.g.gain.setTargetAtTime(diesel ? .38+.40*(pv.ph?.thr||0) : 0,t,.12);
     if (diesel) this.diesel.src?.playbackRate.setTargetAtTime(.85+Math.min(1,(pv.rpm||900)/4500),t,.09);
@@ -493,19 +569,28 @@ export class Audio {
         // the two nearest rpm loops, equal-power crossfade, each re-pitched to the exact rpm
         const Lp = E.loops; let i = 0; while (i < Lp.length - 2 && rpm > Lp[i + 1].rpm) i++;
         const a = Lp[i], b = Lp[i + 1], k = Math.max(0, Math.min(1, (rpm - a.rpm) / (b.rpm - a.rpm)));
+        const pf = pitchOf(pv.model);
         for (const l of Lp) {
           const g = l === a ? Math.cos(k * Math.PI / 2) : l === b ? Math.sin(k * Math.PI / 2) : 0;
           l.g.gain.setTargetAtTime(g, t, 0.04);
-          if (g > 0) l.src.playbackRate.setTargetAtTime(Math.max(0.6, Math.min(1.6, rpm / l.rpm)), t, 0.03);
+          if (g > 0) l.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(2.1, rpm / l.rpm * pf)), t, 0.03);
         }
         // on throttle the engine is louder and brighter; lifting off (and braking) it drops to a quiet burble
-        const v8 = kind === 'v8', nos = pv.boost || 0;
+        const v8 = kind === 'v8' || kind === 'v8s', nos = pv.boost || 0;
         // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
-        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(Math.max(0.6, Math.min(1.75, rpm / l.rpm * (1 + nos * 0.07))), t, 0.05);
+        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))), t, 0.05);
         E.out.gain.setTargetAtTime((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.5 : 0.42) + Math.min(0.15, rpm / 40000) + nos * 0.22, t, 0.06);
         E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? 2900 + thr*6200 + rpm*.4 : (900 + thr * 5200 + rpm * 0.5)*(cockpit ? .48 : 1), t, 0.06);
         if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
-        E.lastThr = thr;
+        // a sports engine lifted off at high revs (or snatching the next gear flat out) pops and crackles on the
+        // overrun; the V8 backfires
+        const gear = ph.gear || 1, shifted = gear > (E.lastGear || gear) && thr > 0.6;
+        if (ENGINES[kind]?.sport && ((thr < 0.15 && E.lastThr > 0.7 && rpm > 3800) || (shifted && rpm > 4000)) && performance.now() - (E.popT || 0) > 900) {
+          E.popT = performance.now();
+          if (kind === 'v8s') this.engineShot(kind, 'backfire', 0.5 + Math.random() * 0.3);
+          else this.engineSlice(kind, 'pops', 0.45 + Math.random() * 0.6, 0.55);
+        }
+        E.lastThr = thr; E.lastGear = gear;
       }
       // tyres: road roar rising with speed; a squeal when they slide or lock, a heavier screech in a big slide,
       // and a recorded skid as a hard stop or handbrake turn begins. Light and moderate braking is silent, as

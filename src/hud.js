@@ -4,6 +4,7 @@ import { Navigation, distanceLabel } from './navigation.js';
 import { MapView, siteIcon } from './mapView.js';
 import { WEAPONS, BY_KEY } from './weaponsData.js';
 import { DevMenu } from './devMenu.js';
+import { drawRace } from './raceMap.js';
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const TESTSPOTS = [
@@ -331,17 +332,13 @@ export class Hud {
     const rot = this.menu.settings.orientation === 'North up' ? 0 : me.vehicle ? -me.heading-Math.PI/2 : -(G.brothers.cam.yaw + Math.PI / 2) - Math.PI; // map rotates with camera
     const c = this.mini, R = S / 2;
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
-      this.nav.draw(c, x => x, z => z, 1 / scale, -rot);
+      if (!G.racing?.race) this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       if (G.interiors?.ready) { const reach = (S / 2) / scale; for (const site of G.interiors.sites) { if (site.kiosk || Math.abs(site.dx - me.x) > reach || Math.abs(site.dz - me.z) > reach) continue; siteIcon(c, site.dx, site.dz, site.kind, 8 / scale, -rot); } }
       if (G.fuel?.ready) { const reach = (S / 2) / scale; for (const st of G.fuel.stations) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'fuel', 8 / scale, -rot); } }
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
-      if (RC?.race) {
-        const V = RC.race.V, r = RC.race.me, n = V.n; c.beginPath();
-        for (let k = -20; k < 260; k += 2) { const j = V.loop ? ((r.i + k) % n + n) % n : Math.min(n - 1, Math.max(0, r.i + k)); k === -20 ? c.moveTo(V.X[j], V.Z[j]) : c.lineTo(V.X[j], V.Z[j]); }
-        c.lineWidth = 5 / scale; c.strokeStyle = 'rgba(255,196,40,0.9)'; c.lineJoin = c.lineCap = 'round'; c.stroke();
-        const ci = V.checkpoints[r.cp]; c.beginPath(); c.arc(V.X[ci], V.Z[ci], 7 / scale, 0, 7); c.fillStyle = '#35e0ff'; c.fill(); c.lineWidth = 2 / scale; c.strokeStyle = '#08323c'; c.stroke();
-      } else if (RC?.ready) { const reach = (S / 2) / scale; for (const st of RC.starts()) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'race', 9 / scale, -rot); } }
+      if (RC?.race) drawRace(c, RC.race, { px: 1 / scale, rot: -rot });   // (raceMap.js: the route, numbered checkpoints, the others)
+      else if (RC?.ready) { const reach = (S / 2) / scale; for (const st of RC.starts()) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'race', 9 / scale, -rot); } }
       const W = G.wanted;
       if (W?.level && W.phase === 'search') {
         const f = Math.floor(performance.now() / 320) % 2; c.beginPath(); c.arc(W.last.x, W.last.z, W.searchR(), 0, 7);
@@ -477,7 +474,7 @@ export class Hud {
     this.atlas.atlas(c, V, W, H, {
       dpr, avoid, ovTile: (i, j) => this.ovTile(i, j),
       over: (c, X, Z, s) => {
-        nav.draw(c, X, Z);
+        if (G.racing?.race) drawRace(c, G.racing.race, { P: (x, z) => [X(x), Z(z)], whole: true }); else nav.draw(c, X, Z);
         // your race being set out (racing.js editor): the route along the roads, and the points you've tapped
         const RE = G.racing?.editor;
         if (RE) {
