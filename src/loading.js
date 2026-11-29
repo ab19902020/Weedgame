@@ -29,5 +29,11 @@ export const loading = {
     b.classList.add('lbOut');
     setTimeout(() => { b.textContent = ''; b.className = ''; }, 500);
   },
+  // the start menu pauses the world (nothing streams while it is open), so the loading screen steps aside for it
+  // and comes back, with the streets and shaders still to load, once you choose to play
+  hold(on) {
+    const b = el(); if (!b || finished || this._held === on) return;
+    this._held = on; b.classList.toggle('lbHold', on);
+  },
   get active() { return !finished; },
 };

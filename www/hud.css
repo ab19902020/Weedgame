@@ -6,6 +6,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 /* the loading screen (loading.js): stays up until the streets are in and the shaders are built */
 #boot.lb{left:0;top:0;right:0;bottom:0;transform:none;padding:0;border-radius:0;z-index:60;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 42%,#17291e 0%,#09110c 72%);transition:opacity .45s ease}
 #boot.lbOut{opacity:0;pointer-events:none}
+#boot.lbHold{display:none}
 .lbCard{display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff1d3;text-align:center;width:min(78vw,420px)}
 .lbCard small{letter-spacing:.32em;font-size:11px;opacity:.7}
 .lbCard b{font-size:clamp(32px,7vw,54px);font-weight:800;line-height:1;letter-spacing:-.01em}

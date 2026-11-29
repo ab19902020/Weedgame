@@ -266,6 +266,7 @@ function frame(time) {
   G._renderMs = elapsed;
   G.radio.update();
   G.controller.poll(dt);
+  if (loading.active) loading.hold(G.radio.opened || !G.hud.menu.el.hidden);
   if (G.radio.opened || !G.hud.menu.el.hidden || document.hidden) { G._ema = 0; G._resT = 0; tuning.quiet = 0; return; }
   // a pub game on screen: the world waits (and the phone gets all its time for the game)
   if (G.interiors?.games?.open) { last = now; return; }
@@ -434,7 +435,9 @@ function step(dt, render) {
       loading.set(0.46 + 0.38 * (G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1), G._needGround ? 'Streaming the streets around you…' : 'Streaming the town…');
     }
     if (!G._needGround) G._groundAt ||= now;
-    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000)) loading.done();
+    G._loadFrom ||= now;
+    // (and never for ever: 45 s after the ground is in, or 2 minutes of play in all, whatever is still loading)
+    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000) || now - G._loadFrom > 120000) loading.done();
   }
   // the drone's sky first: above the cloud deck it clears the baked sky's clouds, in cloud it thickens the fog
   G.droneSky.update(dt); G.thermal.update(dt);
