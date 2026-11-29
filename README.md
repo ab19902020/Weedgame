@@ -45,6 +45,38 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.58
+
+Roads, bridges and railways across the whole map, checked by a new scripted audit of every tile
+(`tools/test/mapAudit.mjs`, running the real tile worker; unit tests in `tools/test/unit/roads-v058.test.mjs`).
+Counts are before → after over all 3,730 tiles. (There was no v0.57: this follows v0.56.)
+
+* **Shepherd's Hill, Woodley (A4 over the railway by The Shepherds House) is one two-lane road.** The map has the
+  road as two one-lane one-way bridges side by side, so the game drew two narrow decks and split the road in two.
+  On load, `mergeSplitBridges` (`src/roadProfile.js`) now puts both lanes side by side on one deck along their
+  shared centre line, at one height. The approaches move with them and meet the roundabouts, which stay put. The
+  tile worker removes the old surfaces and footways and draws a single deck. The rule is general (a pair of
+  one-lane one-way bridges with the same name or ref, running opposite ways within 40 m), and Shepherd's Hill is
+  the only pair on the map. Split bridge pairs: 1 → 0.
+* **Nothing stands in a road.** Fence, wall and hedge lines, front-garden boundaries and their shrubs, planting,
+  street lamps and parked-car places are now kept out of the carriageways the network has, as well as out of the
+  tile's road polygons. Lamps are moved back behind the kerb, and barrier lines are cut where they cross a road.
+  Blockers: 42,092 → 1,665. That is hedges 2,031 → 0, fences 1,836 → 0, garden walls 1,618 → 0, walls 80 → 0,
+  parked cars 33,906 → 0, bushes 952 → 0 and shrubs 4 → 0. Lamps, trees, poles, bins, benches, pillar boxes and
+  piers were already at 0.
+* **Bridge decks are never buried.** The ground under a road deck is kept below it, out to one grid step past
+  each end. A point on a carriageway is no longer held up by a higher road passing within a grid step of it.
+  Decks buried in the ground: 135 → 1 samples. Roads buried by more than 12 cm: 304 → 120 samples (of 1.93 M).
+* **Track without steps.** `tools/rail/build_rail.mjs` now holds every line's profile to 1 in 40 (the dips the
+  terrain model left near Reading are filled), then restores the clearance over roads. `www/world/rail.json` was
+  rebuilt; only heights changed, and the stations stay where they were. Rail steps steeper than 5%: 30 → 0. Every
+  service still runs its full length and stops at every station.
+
+Still to do: 4 long rail links (bridge spans of 43–68 m joined by straight chords), 17 bus stops more than 13 m
+from their road or with no road nearby, 1,665 building outlines reaching into a carriageway (mostly service roads,
+and buildings aren't moved), 120 slightly buried road samples, 1 buried deck sample, and 44 floating plus 4 buried
+track-bed points, all near Reading station.
+
 ## New in v0.56
 
 Racing, polished rather than rebuilt: the same six races, your own races from the map, the same cars and physics,
