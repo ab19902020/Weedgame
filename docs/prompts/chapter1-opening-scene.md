@@ -67,35 +67,35 @@ Tone: British, comedic, parody. Use the game's parody brands only, never real br
 - No sudden switches. Blend the sky, sun/light colour and intensity, fog, cloud cover, wet road reflections and puddles, rain particles, wipers and headlights, and streetlights switching on at dusk.
 - Use the existing weather and time systems if present. Otherwise, build a small data-driven weather timeline. Keep it performant: pool the rain particles, and avoid hitches during transitions.
 - Characters comment on the weather in dialogue for flavour (already in the script).
-- Suggested mapping: Scene 1, the call and Part 1 are sunny. Drop 1 is sunny, Drop 2 has clouds building, Drop 3 is overcast, Drop 4 has rain starting with dusk, Drop 5 is night with steady rain, and Drop 6 and the chase are night with rain.
+- Weather mapping: Scene 1, the call and Part 1 are sunny. Drops 1–2 are sunny, drop 3 is overcast (clouds rolling in on the way), drop 4 is rain at dusk, and drops 5–6 (and the chase) are night in the rain.
 
 ## 5. Scene 1: cutscene "Last Orders" (inside the pub by Shepherd's Hill, sunny morning)
 
 - Triggered by entering the main story marker at the pub (section 2).
-- **Characters:** Dez (the cow protagonist: likeable, down on his luck, funny), Brian (the pub landlord and boss), Brian's mate, and optional regulars for colour.
-- **Beats:** an ordinary shift, then the last straw (Dez knocks a tray of pints over Brian's mate), then Brian sacks him in a funny but slightly painful exchange.
+- **Characters:** Dez (Desmond "Dez" Udderton, the cow protagonist: likeable, down on his luck, funny), Brian (the pub landlord and boss), Terry (Brian's best mate, in his good jacket, no lines), and optional non-speaking regulars for colour.
+- **Beats:** an ordinary shift, then the last straw (Dez spills a tray of three pints for table six over Terry), then Brian sacks him in a funny but slightly painful exchange.
 - Direction: a wide establishing shot of the pub interior, close-ups for reactions, over-the-shoulder shots for the firing, and blocking for each character. All dialogue is in the appendix. Use parody brand names only (pumps, beer mats, signage).
 - **Implement:** camera keyframes, character positions and simple animations, subtitles, hold-to-skip, then a fade out to the car park.
 
 ## 6. Scene 2: the phone call (pub car park, through the in-game phone UI)
 
-- Dez calls his **old school cousin Kez**, who is confident, streetwise, family-loyal and funny. Kez is the **one recurring contact for the whole opening**. He sets up the Whitley pickup and the drops, and he's who Dez calls at the end.
+- Dez calls his **old school cousin Kez** (Kieran), who is confident, streetwise, family-loyal and funny. Kez is the **one recurring contact for the whole opening**. He sets up the Whitley pickup and the drops, and he's who Dez calls at the end.
 - **Content:** Kez hears Dez has been sacked. He says Dez needs to make money and quick, and tells him to go to an address on a road in **Whitley** to pick up some stuff. He offers Dez one of his lines for a **few weeks, until he gets his feet sorted and his job sorted**.
 - Show the call in the phone UI (contact card, call timer, subtitles), using the existing `src/phone.js`.
-- After the call, a **text from Kez** arrives with the Whitley location, which sets the waypoint.
+- After the call (CALL1_001–CALL1_011), a **text from Kez** arrives with the Whitley location, which sets the waypoint.
 
 ## 7. Part 1: "Feet Sorted"
 
 - Dez gets into a **really basic car**: a tired old parody-brand hatchback (silver). It's slow and rattly, with handling to match. Make it noticeably worse than average traffic, but still fun.
 - Drive to the marked road in **Whitley**. Use a real road that exists in the map data, with a waypoint, route guidance and HUD objective text.
-- Park, **go inside** (a real or simple interior consistent with v0.54), and **meet Kez's guy, Smudge**, in a short cutscene where he hands over the stuff and explains the routine.
+- Park, **go inside** (a real or simple interior consistent with v0.54), and **meet Kez's guy, Smudge**, in a short cutscene (SMUDGE_001–SMUDGE_006) where he hands over the bits and explains the routine. Play the ambient DRIVE_001–DRIVE_003 lines on the drive.
 - If the car is wrecked, retry from a checkpoint. Save when this part completes.
 
 ## 8. Part 2: "Six Drops"
 
 - **Six drops**, given by Kez one at a time by text through the phone. They're kept **close together across south Reading** (Whitley and the surrounding streets), so each is roughly **1–3 minutes' drive** from the last and the whole run can be done quickly.
 - Each drop: a waypoint to a real location, park or stop in a marked zone, a short hand-over with the recipient (dialogue from the appendix), then the next text from Kez.
-- Give each drop a small twist so they don't feel the same. Follow the appendix: a friendly first one, a chatty one, a paranoid one, a grumpy one in rush-hour rain, a missing recipient with a redirect, and the sixth one that goes wrong.
+- Give each drop a small twist so they don't feel the same. Follow the appendix: an easy first one, a timed rush (drop 2, with a forgiving timer), a stealthy park-round-the-back one with a paranoid recipient, a grumpy one in rush-hour rain, a missing recipient with a redirect, and the sixth one that goes wrong.
 - The weather and time advance with each drop (section 4).
 - Save after each drop. Each drop is data-driven (location, recipient, lines, weather stage, next step).
 
@@ -152,97 +152,97 @@ Tone: British, comedic, parody. Use the game's parody brands only, never real br
 
 ## Appendix A: Voice profiles (for AI voice cloning)
 
-All voices use a proper British accent and natural British slang. Use these profiles as the `voiceProfile` field.
+All voices use a proper British accent and natural British slang. Use these profile keys as the `voiceProfile` field.
 
 | Profile | Character | Voice and delivery |
 |---|---|---|
-| `DEZ` | Dez, the cow protagonist | Late 20s, Berkshire/Reading accent with a South-East London tinge. Warm, a bit hapless, quick self-deprecating humour, voice cracks when panicking. Slang: "bruv", "mate", "innit", "proper", "skint", "gutted". |
-| `KEZ` | Kez, Dez's old school cousin | Late 20s, confident South London / Multicultural London English. Smooth, unhurried, streetwise, family-loyal, funny; calls Dez "cuz". Slang: "cuz", "bruv", "safe", "bare", "peak", "bait", "lowkey", "innit", "the feds". |
-| `BRIAN` | Brian, the pub landlord | 50s, gruff Home Counties / Berkshire pub landlord. Exasperated, sarcastic, secretly a bit fond of Dez. |
-| `BRIANS_MATE` | Brian's mate (gets soaked) | 50s–60s, loud regular, outraged, comedic. |
-| `REGULAR` | Pub regular (optional colour) | Older local, dry wit, mumbled asides. |
-| `SMUDGE` | Smudge, Kez's guy in Whitley | 30s, low and slow, deadpan, slightly menacing but funny, South London. |
-| `R1`–`R6` | Drop recipients | Each described inline in the script (accent, energy). |
-| `POLICE` | Police officers (loudhailer and radio) | Neutral southern English, firm and procedural. Radio lines are flat and crackly (radio filter applied in engine or at generation). |
+| `DEZ` | Desmond "Dez" Udderton, the cow, late 20s | Reading/Berkshire working-class accent, warm, a bit hapless, self-deprecating, quick nervous humour. Natural slang: mate, proper, gutted, skint, knackered, cheers, sorted, innit, bloody. |
+| `KEZ` | Kieran "Kez", Dez's old school cousin, early 30s | South-East/London-influenced street accent (light MLE), confident, laid back, sharp, family-loyal, funny. Slang: bruv, cuz, fam, wagwan, bare, peak, allow it, say less, the feds/old bill, bits, the line, sweet. |
+| `BRIAN` | Pub landlord, 50s | Gruff older Berkshire, exasperated, sarcastic. Slang: lad, sunshine, bloody hell, do one, taking the mick. |
+| `SMUDGE` | Kez's guy in Whitley, 40s | Low, calm, dry Reading street voice, unimpressed. Slang: alright, sound, don't be a mug, on your bike. |
+| `R1`–`R6` | Drop recipients | Varied British voices, noted per line. |
+| `POLICE` | Radio and loudhailer | Flat, procedural British police radio. |
 
 **Delivery-note format:** a short note in `delivery` describing emotion, pace and any action context. It is never included in `text`.
 
 ## Appendix B: Voice script
 
-Format per line: **ID** · **Speaker** · *delivery* · "text".
+Each table gives the line ID, speaker, delivery note and the spoken text.
 
-### Scene 1: "Last Orders" (pub by Shepherd's Hill, sunny morning)
-
-| ID | Speaker | Delivery | Text |
-|---|---|---|---|
-| S1_001 | BRIAN | gruff, morning grumble | "Dez. Pumps. Now. And smile, you look like someone's nicked your bike." |
-| S1_002 | DEZ | cheery, trying too hard | "Morning, Brian! Lovely day for it. Sun's out, pints are out." |
-| S1_003 | REGULAR | dry, mumbled aside | "Give it ten minutes. He'll have broken something." |
-| S1_004 | BRIANS_MATE | loud, impatient | "Oi, Dez! Three pints of Old Moo, mate. Today, if you can." |
-| S1_005 | DEZ | confident, balancing a tray | "Coming right up. Watch this. Smooth as you like." |
-| S1_006 | DEZ | horrified, slow-motion | "No, no, no, no!" |
-| S1_007 | BRIANS_MATE | soaked, outraged | "You absolute muppet! That's my good shirt!" |
-| S1_008 | BRIAN | slow, simmering | "Dez. My office. Well, the bit by the crisps." |
-| S1_009 | DEZ | pleading, nervous laugh | "Brian, mate, come on. It was an accident. The floor's well slippy." |
-| S1_010 | BRIAN | weary, firm, a bit sad | "That's the fourth tray this month, son. I can't afford you. You're sacked." |
-| S1_011 | DEZ | gutted, quiet | "Sacked? Brian, I've got rent due Friday." |
-| S1_012 | BRIAN | softer, but final | "Then you'd best get on the blower and sort yourself out. Go on. Hop it." |
-| S1_013 | REGULAR | dry, raising his glass | "Told you. Ten minutes." |
-
-### Scene 2: phone call to Kez (pub car park, sunny)
+### Scene 1: pub, "Last Orders" (sunny morning)
 
 | ID | Speaker | Delivery | Text |
 |---|---|---|---|
-| CALL1_001 | DEZ | sighing, to himself | "Right. Proper skint. Only one person to ring." |
-| CALL1_002 | KEZ | laid back, pleased | "Cuz! Long time. What's good?" |
-| CALL1_003 | DEZ | deflated, honest | "Nothing's good, Kez. Brian's just sacked me. Over a few pints." |
-| CALL1_004 | KEZ | laughing, then sympathetic | "Nah, not the pints again. Bruv. You alright though?" |
-| CALL1_005 | DEZ | worried | "Not really. Rent's due and I've got about four quid to my name." |
-| CALL1_006 | KEZ | serious, businesslike | "Listen, cuz. You need to make money, and quick. I can help you out." |
-| CALL1_007 | KEZ | low, careful | "Go to Whitley. I'll send you the road. Pick up some stuff from my guy." |
-| CALL1_008 | KEZ | reassuring | "You can run one of my lines for a few weeks. Just till you get your feet sorted and your job sorted." |
-| CALL1_009 | DEZ | hesitant | "Kez... is this what I think it is?" |
-| CALL1_010 | KEZ | smooth, smiling | "It's family looking after family, innit. Easy money. I'll text you the address." |
-| CALL1_011 | DEZ | resigned, half laughing | "Go on then. Few weeks. That's it." |
-| KEZ_TXT_PICKUP | KEZ | casual text (read aloud) | "Here's the road, cuz. Knock twice. Ask for Smudge." |
+| PUB_001 | BRIAN | bellowing across the bar, impatient | "Dez! Table six has been waiting ten minutes for three pints. Today, sunshine, not next Tuesday." |
+| PUB_002 | DEZ | flustered, cheerful | "Coming, Brian! Coming. Three pints, easy peasy." |
+| PUB_003 | DEZ | panicked, rising | "Oh no. No no no. Mind your backs, mind your... oh, bloody hell." |
+| PUB_004 | BRIAN | stunned, then slow seething | "That was Terry. That was my best mate Terry. In his good jacket." |
+| PUB_005 | DEZ | wincing, apologetic | "Brian, mate, I'm proper sorry. I'll get him a towel. I'll get him two towels." |
+| PUB_006 | BRIAN | sarcastic, tired | "Third time this month, Dez. Third time. You've had more pints on the floor than in the glasses." |
+| PUB_007 | DEZ | pleading, light laugh | "Come on, it's a slippy floor. That's a health and safety thing, that is." |
+| PUB_008 | BRIAN | firm, final | "No, lad. That's a you thing. Get your coat. You're sacked." |
+| PUB_009 | DEZ | gutted, quiet | "You're having a laugh." |
+| PUB_010 | BRIAN | dry, pointing to the door | "Do I look like I'm laughing? Go on. Do one." |
+| PUB_011 | DEZ | muttering to himself, walking out, deflated | "Brilliant. Skint, sacked, and smelling of lager. Cracking start to the day, Dez." |
 
-### Part 1: "Feet Sorted" (sunny)
+### Scene 2: phone call to Kez (pub car park)
 
 | ID | Speaker | Delivery | Text |
 |---|---|---|---|
-| P1_001 | DEZ | getting in the car, unimpressed | "Look at the state of this. It's held together with stickers and hope." |
-| P1_002 | DEZ | engine coughing, pleading | "Come on, girl. Start. Please start." |
-| P1_003 | DEZ | arriving in Whitley, nervous | "Whitley. Right. Act normal. Normal, Dez." |
-| SMUDGE_001 | SMUDGE | low, deadpan, opening the door | "You Kez's cousin? You look like a cow." |
-| SMUDGE_002 | DEZ | awkward | "I am a cow, mate. Yeah. Kez sent me." |
-| SMUDGE_003 | SMUDGE | slow, handing over a bag | "Here. Don't open it, don't lose it, don't be a mug." |
-| SMUDGE_004 | SMUDGE | flat, matter of fact | "Kez will text you the drops. In, out, no chatting. Sorted?" |
-| SMUDGE_005 | DEZ | nervous thumbs up | "Sorted. Yeah. Totally sorted." |
-| SMUDGE_006 | SMUDGE | closing the door, deadpan | "Mind how you go, cow." |
+| CALL1_001 | KEZ | warm, surprised, laid back | "Cuz! Wagwan? You don't ring me for time, man. What's happened?" |
+| CALL1_002 | DEZ | sheepish, sigh | "Brian sacked me, Kez. Just now. Spilled a tray on his mate." |
+| CALL1_003 | KEZ | laughing, then sympathetic | "Nah, you never. Bruv. That's peak. You alright though?" |
+| CALL1_004 | DEZ | honest, worried | "Not really. Rent's due, I'm proper skint, and I've got about four quid to my name." |
+| CALL1_005 | KEZ | switching to business, confident | "Right, listen. You need to make money and quick, yeah? I can sort that." |
+| CALL1_006 | DEZ | wary | "Go on. What's the catch?" |
+| CALL1_007 | KEZ | casual, smooth | "No catch, fam. Head down to Whitley. I'll text you the road. There's some stuff waiting for you to pick up." |
+| CALL1_008 | KEZ | reassuring, generous | "You can run one of my lines for a few weeks. Just till you get your feet sorted, get your job sorted. Easy money." |
+| CALL1_009 | DEZ | hesitant, then giving in | "A few weeks. Just a few weeks, yeah?" |
+| CALL1_010 | KEZ | grinning | "Say less. Family looks after family. Ask for Smudge. Don't be late, and don't be weird." |
+| CALL1_011 | DEZ | to himself after hanging up, nervous laugh | "Don't be weird. Right. Course. Totally normal day, this." |
+
+### Part 1: driving to Whitley (ambient, in car)
+
+| ID | Speaker | Delivery | Text |
+|---|---|---|---|
+| DRIVE_001 | DEZ | sizing up the car, unimpressed | "Look at the state of you. Held together with tape and prayers." |
+| DRIVE_002 | DEZ | as the engine rattles, pleading | "Come on, girl. Just get me to Whitley. That's all I'm asking." |
+| DRIVE_003 | DEZ | sunny, mildly cheerful | "At least the sun's out. Small wins, Dez. Small wins." |
+
+### Part 1: meeting Smudge (Whitley interior)
+
+| ID | Speaker | Delivery | Text |
+|---|---|---|---|
+| SMUDGE_001 | SMUDGE | flat, looking him up and down | "You Kez's cousin? Thought you'd be taller." |
+| SMUDGE_002 | DEZ | nervous chuckle | "I get that a lot. Well, not really. But, you know." |
+| SMUDGE_003 | SMUDGE | dry, sliding a bag across | "Here's your bits. Six drops today. Kez'll text you each one." |
+| SMUDGE_004 | SMUDGE | serious, low | "Drive normal. Don't speed, don't chat, don't be a mug. Hand it over, get gone." |
+| SMUDGE_005 | DEZ | trying to sound confident | "Sound. Drive normal. I can do normal. I'm well normal." |
+| SMUDGE_006 | SMUDGE | unimpressed, turning away | "Course you are. On your bike." |
 
 ### Part 2: "Six Drops"
 
-**Drop 1 (sunny, simple hand-over)**
+**Drop 1 (sunny)**
 
 | ID | Speaker | Delivery | Text |
 |---|---|---|---|
-| KEZ_TXT_D1 | KEZ | upbeat text | "First one's easy, cuz. Round the corner. Just pass it over and go." |
-| D1_001 | R1 (friendly older woman, local Reading accent) | warm, chatty | "Ooh, you're new. Lovely weather, isn't it? Ta, darling." |
-| D1_002 | DEZ | relieved, surprised | "That's it? That was well easy." |
+| KEZ_TXT_D1 | KEZ | quick, upbeat voice note | "First one's round the corner, cuz. Easy start. Text's on your phone." |
+| D1_001 | R1 (cheery older Reading woman, chatty) | friendly, oblivious | "Ooh, you must be the new lad. Lovely day for it, innit? Ta-ra, darling." |
+| D1_002 | DEZ | relieved, chuffed | "Well, that was easy. One down." |
 
-**Drop 2 (clouds building)**
-
-| ID | Speaker | Delivery | Text |
-|---|---|---|---|
-| KEZ_TXT_D2 | KEZ | encouraging text | "Nice one. Next one's two minutes away. Don't hang about." |
-| D2_001 | R2 (chatty young lad, South London) | excited, fast | "You're Kez's cousin? Safe, bruv! He's always chatting about you." |
-| D2_002 | DEZ | looking up, uneasy | "Cheers, mate. Clouds are coming in, though. That's not a good sign." |
-
-**Drop 3 (overcast, paranoid recipient)**
+**Drop 2 (sunny, timed)**
 
 | ID | Speaker | Delivery | Text |
 |---|---|---|---|
-| KEZ_TXT_D3 | KEZ | low-key text | "This one's a bit jumpy, cuz. Don't mind him. Just get there. Park round the back, keep it lowkey." |
+| KEZ_TXT_D2 | KEZ | urgent but chilled | "Next one's in a rush, bruv. Get there sharpish." |
+| D2_001 | R2 (impatient young bloke, fast talker) | tapping his watch | "Took your time, didn't you? Kez said you'd be quick. Go on, hurry up." |
+| D2_002 | DEZ | out of breath | "Mate, my car does nought to sixty in a fortnight." |
+
+**Drop 3 (clouds rolling in, stealthy park-up)**
+
+| ID | Speaker | Delivery | Text |
+|---|---|---|---|
+| KEZ_TXT_D3 | KEZ | low, careful | "This one's a bit nosy round there. Park round the back, keep it lowkey." |
 | D3_001 | R3 (paranoid bloke, whispering, Brummie edge) | whispering, jumpy | "Keep your voice down. The bloke at number twelve watches everything. Everything." |
 | D3_002 | DEZ | whispering back, looking at the sky | "Right. Lovely. And now it's clouding over. Course it is." |
 
