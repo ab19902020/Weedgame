@@ -4,6 +4,7 @@
 // already draw one: pull up beside a pump, stop and Fill up (or Charge). Paid from the brother's cash (food.js).
 // Stranded, you can ask for a roadside top-up.
 import {batteryCapacity,isElectric,energyUsed} from './propulsion.js';
+import { parodySite } from './brandParody.js';
 import * as THREE from 'three/webgpu';
 import { cash, spend } from './food.js';
 
@@ -25,6 +26,7 @@ export class Fuel {
   }
   load(list) {
     for (const s of list) {
+      parodySite(s);   // Big Pump, Shill, Ozzo... (brandParody.js)
       // the canopy's axes: u along the long side, v across it
       const c = Math.cos(s.ang), sn = Math.sin(s.ang);
       s.u = s.long === 'u' ? [c, sn] : [-sn, c]; s.v = [-s.u[1], s.u[0]];

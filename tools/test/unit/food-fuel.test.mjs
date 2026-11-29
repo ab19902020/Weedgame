@@ -15,7 +15,8 @@ test('at least fifteen takeaways, of several kinds, spread about', () => {
   for (const k of ['burger', 'chicken']) assert.ok(FOOD.filter(s => s.food === k).length >= 3, k);
   assert.ok(new Set(FOOD.map(s => s.food)).size >= 6, 'kinds of food');
   assert.ok(new Set(FOOD.map(s => s.district)).size >= 12, 'places');
-  for (const n of ["McDonald's", 'KFC', 'Burger King']) assert.ok(FOOD.some(s => s.name === n), n);
+  // (the chains under their parody names: src/brandParody.js)
+  for (const n of ["McDiddly's", 'Krunchy Fowl Co.', 'Burger Peasant']) assert.ok(FOOD.some(s => s.name === n), n);
 });
 
 test('every takeaway: tills at the counter, a menu, and the kitchen out of reach', () => {

@@ -1,5 +1,7 @@
-// Shop fascias from the names already on each building and POI sign.
-// Lettering is original, set in the chains' public colours — not copied logo artwork.
+import { parody } from './brandParody.js';
+// Shop fascias from the names already on each building and POI sign, after brandParody.js has swapped every real
+// chain's name for the game's parody. Each parody chain has its own colours, lettering and kind of sign (none of
+// them the real chain's trade dress); independents get theirs by a hash of their name, so a shop always looks the same.
 // The brand id is packed into the building code as id * 64 (a multiple of 32, so the
 // class and the shop bit still decode). Shader bands:
 //   1–24   large stores (deep glass, canopy)
@@ -29,7 +31,9 @@ function reg(id, re, bg, fg, o = {}) {
     canopy: id <= 24,
     bank: id >= 71 && id <= 84,
     pub: false,
-    italic: !!o.italic, serif: !!o.serif, upper: !!o.upper,
+    italic: !!o.italic, serif: !!o.serif || o.f === 'serif' || o.f === 'script', upper: !!o.upper,
+    font: o.f || (o.serif ? 'serif' : 'sans'), sign: o.s || 'board', tag: o.tag || '',
+    blade: o.blade ?? ((id >= 71 && id <= 84) || (id >= 36 && id <= 41)),
     weight: o.weight || 800,
     track: o.track || '0px',
     bar: o.bar || null,
@@ -40,139 +44,141 @@ function reg(id, re, bg, fg, o = {}) {
   return b;
 }
 
-// Units are matched before the big stores so "Tesco Express" does not become a superstore.
+// Units are matched before the big stores so "Teskers Express" does not become a superstore.
+// Every row is a parody chain (brandParody.js renames the map's real names first): its own colours, lettering
+// and sign, none of them the real chain's. font: sans | serif | slab | script | cond | round | black | mono;
+// sign: board | raised | lightbox | neon | glass (signs.js paints and builds each).
 const UNIT = [
-  [/tesco express/, '#00539F', '#FFFFFF', { mark: 'dots' }],
-  [/sainsburys local/, '#EE7B00', '#FFFFFF'],
-  [/asda express|asda living/, '#5EAE32', '#FFFFFF', { italic: true, weight: 700 }],
-  [/morrisons daily/, '#FFD100', '#1A1A1A', { weight: 700, bar: 'bottom', barColor: '#111111' }],
-  [/little waitrose/, '#12382B', '#F7F4EC', { serif: true, weight: 600 }],
-  [/simply food/, '#141414', '#F3E6C0', { serif: true, weight: 600, track: '1px' }],
-  [/funeralcare/, '#20262B', '#F4F1E8', { serif: true, weight: 500 }],
-  [/lloyds pharmacy/, '#007A53', '#FFFFFF', { weight: 700 }],
-  [/boots opticians/, '#05054B', '#FFFFFF', { weight: 700 }],
-  [/\bboots\b/, '#05054B', '#FFFFFF', { weight: 700 }],
-  [/\bsuperdrug\b/, '#6C1F86', '#FFFFFF'],
-  [/\bcosta\b/, '#6F263D', '#FFFFFF', { upper: true, track: '1.5px', weight: 700 }],
-  [/\bstarbucks\b/, '#006241', '#FFFFFF', { weight: 700 }],
-  [/\bgreggs\b/, '#F58220', '#FFFFFF', { bar: 'bottom', barColor: '#1B3F8B' }],
-  [/caffe nero|cafe nero/, '#111111', '#FFFFFF', { bar: 'bottom', barColor: '#E87722', weight: 600 }],
-  [/coffee ?# ?1|coffee no 1|\bcoffee 1\b/, '#4A2C2A', '#F6E7D4', { weight: 700 }],
-  [/pret a manger|\bpret\b/, '#8C1D40', '#FFFFFF', { weight: 700 }],
-  [/\bsubway\b/, '#FFC600', '#00843D', { upper: true, weight: 900 }],
-  [/mcdonalds/, '#DA291C', '#FFC72C'],
-  [/\bkfc\b/, '#E4002B', '#FFFFFF', { upper: true, weight: 900 }],
-  [/burger king/, '#D62300', '#FFB81C', { upper: true }],
-  [/nandos/, '#111111', '#FFFFFF', { bar: 'bottom', barColor: '#CE0E2D', weight: 700 }],
-  [/dominos/, '#006491', '#FFFFFF', { bar: 'bottom', barColor: '#E31837' }],
-  [/pizza express|pizzaexpress/, '#111111', '#FFFFFF', { weight: 500, track: '0.5px' }],
-  [/pizza hut/, '#E31837', '#FFFFFF'],
-  [/specsavers/, '#005C3A', '#FFFFFF', { weight: 700 }],
-  [/vision express/, '#003DA5', '#FFFFFF'],
-  [/holland and barrett/, '#1F7A3A', '#FFFFFF', { weight: 700 }],
-  [/card factory/, '#E2186F', '#FFFFFF'],
-  [/\bthe works\b/, '#FFE14A', '#E10600', { weight: 900 }],
-  [/\bpeacocks\b/, '#E2007A', '#FFFFFF'],
-  [/robert dyas/, '#123A70', '#FFFFFF', { bar: 'bottom', barColor: '#F36C21' }],
-  [/\boxfam\b/, '#5C8A2E', '#FFFFFF'],
-  [/sue ryder/, '#5B2C83', '#FFFFFF'],
-  [/age uk/, '#003865', '#FFFFFF', { bar: 'bottom', barColor: '#F0A202' }],
-  [/british heart/, '#E10600', '#FFFFFF'],
-  [/cancer research/, '#00A3E0', '#FFFFFF', { bar: 'bottom', barColor: '#E2186F' }],
-  [/helen and douglas|thames hospice/, '#6B2D5B', '#FFFFFF', { weight: 600 }],
-  [/\btimpson\b/, '#0033A0', '#FFFFFF', { bar: 'bottom', barColor: '#FFD100' }],
-  [/post office/, '#D4001A', '#FFFFFF', { weight: 700 }],
-  [/whsmith|w h smith|wh smith/, '#003087', '#FFFFFF', { weight: 700 }],
-  [/waterstones/, '#111111', '#FFFFFF', { serif: true, weight: 600 }],
-  [/leightons/, '#073B6E', '#FFFFFF', { weight: 700 }],
-  [/\bvodafone\b/, '#E60000', '#FFFFFF'],
-  [/virgin media/, '#E10A0A', '#FFFFFF'],
-  [/^ee$/, '#00937B', '#FFE100', { upper: true, weight: 900 }],
-  [/premier inn/, '#3C1053', '#FFFFFF', { weight: 700 }],
-  [/\bspar\b/, '#00843D', '#FFFFFF', { upper: true, bar: 'bottom', barColor: '#E10600' }],
-  [/\blondis\b/, '#E30613', '#FFFFFF', { bar: 'bottom', barColor: '#0033A0' }],
-  [/\bnisa\b/, '#E30613', '#FFFFFF'],
-  [/costcutter/, '#E30613', '#FFD100'],
-  [/screwfix/, '#0057B8', '#FFFFFF', { upper: true }],
-  [/toolstation/, '#F26522', '#FFFFFF'],
-  [/kwik fit/, '#78BE20', '#111111'],
-  [/sports direct/, '#0033A0', '#FFFFFF', { upper: true }],
-  [/jd sports|^jd$/, '#111111', '#FFFFFF', { upper: true, weight: 900 }],
-  [/foot locker/, '#111111', '#FFFFFF', { upper: true }],
-  [/\bclarks\b/, '#0033A0', '#FFFFFF', { weight: 600 }],
-  [/new look/, '#111111', '#FFFFFF', { weight: 700, track: '0.5px' }],
-  [/superdry/, '#F36C21', '#1A1A1A', { weight: 800 }],
-  [/mountain warehouse/, '#0B4F8A', '#FFFFFF', { bar: 'bottom', barColor: '#F36C21' }],
-  [/poundland/, '#F36F21', '#FFFFFF', { bar: 'bottom', barColor: '#00A651' }],
-  [/tk maxx/, '#E10600', '#FFFFFF', { weight: 900 }],
-  [/\bargos\b/, '#D21F26', '#FFFFFF'],
-  [/hotel chocolat/, '#3C2415', '#E6C98A', { serif: true, weight: 600 }],
-  [/fireaway/, '#C8102E', '#FFFFFF', { upper: true }],
-  [/krispy kreme/, '#046A38', '#FFFFFF', { bar: 'bottom', barColor: '#E31C23' }],
-  [/cake box/, '#E2186F', '#FFFFFF'],
-  [/\bgails\b|gail s/, '#161616', '#F3E6C8', { serif: true, weight: 600 }],
-  [/wenzels/, '#F5C518', '#C8102E'],
-  [/kaspas/, '#E2186F', '#FFFFFF', { weight: 700 }],
-  [/shake shack/, '#1B4D3E', '#FFFFFF', { weight: 700 }],
-  [/black sheep coffee/, '#1A1A1A', '#FFFFFF', { weight: 700 }],
-  [/\bitsu\b/, '#111111', '#FFFFFF', { weight: 500, track: '2px' }],
-  [/toni and guy/, '#111111', '#FFFFFF', { weight: 500, track: '1px' }],
-  [/l occitane/, '#F4EFE4', '#8A6A3B', { serif: true, weight: 600 }],
-  [/chopstix/, '#E10600', '#FFD100', { weight: 800 }],
-  [/\bryman\b/, '#0057B8', '#FFFFFF'],
-  [/\btui\b/, '#E2001A', '#FFFFFF', { upper: true, weight: 800 }],
-  [/the entertainer/, '#E10600', '#FFFFFF'],
-  [/\blush\b/, '#111111', '#FFFFFF', { upper: true, weight: 700 }],
-  [/toby carvery/, '#6B1C23', '#FFFFFF', { serif: true, weight: 600 }],
-  [/\bshell\b/, '#FFD100', '#DD1D21', { weight: 800 }],
-  [/\bbp\b/, '#009900', '#FBCE07', { weight: 800 }],
-  [/\bco op\b|co operative food|^the co operative$/, '#00B5B0', '#FFFFFF', { weight: 700, mark: 'clover' }],
+  [/teskers express/, '#2E6E5E', '#FFF6D8', { f: 'round', s: 'lightbox', mark: 'basket' }],
+  [/spendsburys local/, '#4B2E83', '#FFD9A0', { f: 'serif', italic: true, s: 'raised' }],
+  [/bazda express|bazda living/, '#F2C230', '#1D3B2A', { f: 'black', italic: true, s: 'lightbox' }],
+  [/borrisons daily/, '#1F5F8B', '#FFE9A8', { f: 'slab', s: 'board', bar: 'bottom', barColor: '#E8B23A' }],
+  [/little waitwell/, '#5B3A29', '#F5E9D3', { f: 'serif', s: 'raised', track: '1px' }],
+  [/simply fancy/, '#2F3B2C', '#E8D7A8', { f: 'script', s: 'board' }],
+  [/funeralcare/, '#2C2F3A', '#E9E4D6', { f: 'serif', s: 'raised', track: '1.5px', upper: true, weight: 500 }],
+  [/floyds pharmacy/, '#E9F3F1', '#1F6F5C', { f: 'round', s: 'lightbox', mark: 'cross' }],
+  [/wellies opticians/, '#F4EEDC', '#2A4D7A', { f: 'serif', s: 'raised', weight: 600 }],
+  [/\bwellies chemist\b/, '#2A4D7A', '#FFF4D6', { f: 'serif', s: 'lightbox', weight: 700, mark: 'cross' }],
+  [/\bsuperdupe\b/, '#11A3A0', '#FFFFFF', { f: 'black', italic: true, s: 'lightbox' }],
+  [/\bcostalot\b/, '#2D4A3E', '#F3E3C3', { f: 'script', s: 'raised', mark: 'bean' }],
+  [/\bsparebucks\b/, '#3B1F2B', '#F7D774', { f: 'slab', upper: true, track: '2px', s: 'lightbox', mark: 'star' }],
+  [/\bdreggs\b/, '#3A6EA5', '#FFF2CC', { f: 'round', s: 'board', bar: 'bottom', barColor: '#F2A541' }],
+  [/caffe zero/, '#F2EDE4', '#7A2E2E', { f: 'serif', upper: true, track: '3px', weight: 500, s: 'raised' }],
+  [/coffee ?# ?2/, '#D9C7A7', '#3A2618', { f: 'slab', s: 'board' }],
+  [/prat a manger|\bprat\b/, '#24364A', '#F6EBD9', { f: 'serif', italic: true, s: 'board', mark: 'star' }],
+  [/\bsubwhey\b/, '#2C2C2C', '#9BE15D', { f: 'cond', upper: true, weight: 900, s: 'neon' }],
+  [/mcdiddlys/, '#1E7F8C', '#FFE14D', { f: 'round', s: 'lightbox', mark: 'smile' }],
+  [/krunchy fowl/, '#1B1B1B', '#FF9E2C', { f: 'black', upper: true, s: 'neon', mark: 'drumstick' }],
+  [/burger peasant/, '#6A2C91', '#FFD34E', { f: 'black', upper: true, s: 'lightbox', mark: 'fork' }],
+  [/nandonts/, '#F1E3C8', '#B5341C', { f: 'script', s: 'raised' }],
+  [/dominoze/, '#C8102E', '#FFFFFF', { f: 'cond', upper: true, weight: 900, s: 'lightbox', mark: 'flame' }],
+  [/pizza excess/, '#F5F1E8', '#1E3A5F', { f: 'serif', weight: 500, track: '1px', s: 'raised' }],
+  [/pizza hutch/, '#2F5D3A', '#FFE8B0', { f: 'slab', s: 'lightbox', mark: 'slice' }],
+  [/specslavers/, '#F5D547', '#24323F', { f: 'black', s: 'lightbox' }],
+  [/squint express/, '#23395B', '#FFFFFF', { f: 'cond', italic: true, s: 'lightbox' }],
+  [/hollow and barrel/, '#E9DFC7', '#4E6B2F', { f: 'serif', s: 'board' }],
+  [/card fakery/, '#7B3FA0', '#FFF1A8', { f: 'script', s: 'lightbox' }],
+  [/\bthe wonks\b/, '#1E5AA8', '#FFFFFF', { f: 'black', s: 'board' }],
+  [/\bpeahens\b/, '#3F5E5A', '#FFFFFF', { f: 'serif', italic: true, s: 'raised' }],
+  [/bobert dyes/, '#7A1F2B', '#FFFFFF', { f: 'slab', s: 'board', bar: 'bottom', barColor: '#D9A441' }],
+  [/\boxhelp\b/, '#2F6E8E', '#FFFFFF', { f: 'round', s: 'board' }],
+  [/sue reader/, '#3D6B4F', '#FFFFFF', { f: 'serif', s: 'board' }],
+  [/elders uk/, '#7A3E9D', '#FFFFFF', { f: 'round', s: 'board' }],
+  [/british heartbeat/, '#2A2A6E', '#FF8FA3', { f: 'sans', s: 'board' }],
+  [/find a cure/, '#F3F3F3', '#5A2A82', { f: 'black', s: 'board' }],
+  [/helen and douglas|thames hospice/, '#6B2D5B', '#FFFFFF', { f: 'serif', weight: 600, s: 'board' }],
+  [/\bjimpson\b/, '#3B3B3B', '#F2C14E', { f: 'slab', s: 'board' }],
+  [/post office/, '#2B2B2B', '#F2D16B', { f: 'serif', upper: true, track: '1.5px', weight: 600, s: 'board' }],
+  [/wh smithereens/, '#F2F0E6', '#1C3F75', { f: 'sans', weight: 800, s: 'raised' }],
+  [/waterstains/, '#3B2F2A', '#EADBC0', { f: 'serif', s: 'board', track: '1px' }],
+  [/\bsightons\b/, '#F0F4F8', '#21436B', { f: 'sans', s: 'raised' }],
+  [/\bvodaphony\b/, '#5A2D82', '#FFFFFF', { f: 'round', s: 'lightbox' }],
+  [/verging media/, '#1C1C2E', '#FF5FA2', { f: 'script', s: 'neon' }],
+  [/^eh$/, '#FFDD00', '#2B2B2B', { f: 'black', upper: true, s: 'lightbox' }],
+  [/premature inn/, '#0F5257', '#F7E7B4', { f: 'serif', italic: true, s: 'lightbox', mark: 'bed' }],
+  [/\bspork\b/, '#C2410C', '#FFFFFF', { f: 'black', upper: true, s: 'lightbox', mark: 'fork' }],
+  [/\blondish\b/, '#1F4E79', '#FFE066', { f: 'round', s: 'lightbox' }],
+  [/\bnada\b/, '#2B7A3D', '#FFFFFF', { f: 'cond', upper: true, s: 'lightbox' }],
+  [/costgutter/, '#3A3F8F', '#FFB703', { f: 'black', italic: true, s: 'lightbox' }],
+  [/screwloose/, '#F28C28', '#1B1B1B', { f: 'cond', upper: true, weight: 900, s: 'board' }],
+  [/foolstation/, '#2563A6', '#FFD23F', { f: 'black', s: 'board' }],
+  [/quick fib/, '#1F1F1F', '#F5C400', { f: 'black', italic: true, upper: true, s: 'board' }],
+  [/sports indirect/, '#C81D25', '#FFFFFF', { f: 'cond', upper: true, italic: true, s: 'lightbox' }],
+  [/jk sports|^jk$/, '#F2F2F2', '#111111', { f: 'black', upper: true, s: 'lightbox' }],
+  [/foot loafer/, '#7A5C3A', '#FFFFFF', { f: 'slab', upper: true, s: 'lightbox' }],
+  [/\bclunks\b/, '#27463E', '#F3E9D2', { f: 'serif', s: 'raised' }],
+  [/same look/, '#F4F4F4', '#C2185B', { f: 'sans', weight: 300, track: '3px', upper: true, s: 'raised' }],
+  [/superdamp/, '#1D2B3A', '#7FD1F5', { f: 'cond', upper: true, s: 'lightbox' }],
+  [/molehill warehouse/, '#5B4636', '#FFFFFF', { f: 'slab', s: 'board', bar: 'bottom', barColor: '#88B04B' }],
+  [/poundish/, '#5E2B97', '#FFE14D', { f: 'black', s: 'lightbox' }],
+  [/tat maxx/, '#1A6E3A', '#FFFFFF', { f: 'cond', upper: true, weight: 900, s: 'lightbox' }],
+  [/\bergos\b/, '#20639B', '#FFFFFF', { f: 'round', italic: true, s: 'lightbox' }],
+  [/hostel chocolat/, '#E9DCC4', '#4A2C1D', { f: 'script', s: 'raised' }],
+  [/flareaway/, '#141414', '#FF5A36', { f: 'cond', upper: true, s: 'neon' }],
+  [/crispy scream/, '#F7E1EA', '#7B2D8E', { f: 'script', s: 'lightbox' }],
+  [/cake crate/, '#3B2A57', '#FFC2D6', { f: 'round', s: 'lightbox' }],
+  [/gusts bakery|\bgusts\b/, '#ECE3D0', '#3E3A33', { f: 'serif', weight: 500, s: 'glass' }],
+  [/wurzels/, '#3E5C2B', '#F7E2A5', { f: 'slab', s: 'board' }],
+  [/gaspas/, '#101820', '#F2AA4C', { f: 'script', s: 'neon' }],
+  [/quake shack/, '#2A2A2A', '#B5E655', { f: 'cond', upper: true, s: 'raised' }],
+  [/grey goat coffee/, '#ECECEC', '#2C2C2C', { f: 'slab', upper: true, s: 'raised' }],
+  [/\bitsy\b/, '#FDF6E3', '#D2691E', { f: 'sans', weight: 400, track: '3px', s: 'raised' }],
+  [/tony and gal/, '#151515', '#E6E6E6', { f: 'sans', weight: 300, track: '2px', upper: true, s: 'raised' }],
+  [/loccasional/, '#E9E0F4', '#5C3D7A', { f: 'serif', italic: true, s: 'glass' }],
+  [/chopstax/, '#1E1E1E', '#FF3864', { f: 'black', s: 'neon' }],
+  [/\bpryman\b/, '#2F2F2F', '#FFFFFF', { f: 'sans', weight: 700, s: 'board', bar: 'bottom', barColor: '#E2B007' }],
+  [/tooey/, '#0B7A75', '#FFFFFF', { f: 'round', upper: true, s: 'lightbox' }],
+  [/the embarrasser/, '#FFD000', '#5A189A', { f: 'black', italic: true, s: 'board' }],
+  [/\bgush\b/, '#F5F0E6', '#222222', { f: 'mono', upper: true, s: 'raised' }],
+  [/tubby carvery/, '#2C3E2D', '#F1D9A7', { f: 'serif', s: 'board', track: '1px' }],
+  [/^shill$/, '#2B3A55', '#F5D90A', { f: 'black', s: 'lightbox', mark: 'drop' }],
+  [/\bbig pump\b/, '#E9F0E1', '#C84B31', { f: 'black', upper: true, s: 'lightbox', mark: 'drop' }],
+  [/coop de ville/, '#2E3A87', '#FFFFFF', { f: 'round', s: 'lightbox', mark: 'leaf' }],
 ];
 
 const BIG = [
-  [/\bwaitrose\b/, '#12382B', '#F7F4EC', { serif: true, weight: 600, track: '0.5px' }],
-  [/\biceland\b/, '#E10600', '#FFFFFF', { italic: true, weight: 700, bar: 'bottom', barColor: '#F26A21' }],
-  [/\btesco\b/, '#00539F', '#FFFFFF', { mark: 'dots' }],
-  [/\bsainsburys\b/, '#EE7B00', '#FFFFFF'],
-  [/\basda\b/, '#5EAE32', '#FFFFFF', { italic: true, weight: 700 }],
-  [/\baldi\b/, '#001F5B', '#FFFFFF', { upper: true, mark: 'aldi' }],
-  [/\blidl\b/, '#0050AA', '#FFFFFF', { mark: 'lidl' }],
-  [/\bmorrisons\b/, '#FFD100', '#1A1A1A', { weight: 700, bar: 'bottom', barColor: '#111111' }],
-  [/\bm and s\b|\bmarks and spencer\b/, '#141414', '#F3E6C0', { serif: true, weight: 600, track: '1px' }],
-  [/\bjohn lewis\b/, '#161616', '#FFFFFF', { serif: true, weight: 500, track: '1.5px' }],
-  [/\bprimark\b/, '#8FCBF0', '#0A2144'],
-  [/pets at home/, '#54267A', '#FFFFFF'],
-  [/\bthe range\b/, '#E10613', '#FFFFFF'],
-  [/\bwickes\b/, '#D20A2E', '#FFFFFF'],
-  [/\bb and q\b/, '#F26522', '#FFFFFF', { upper: true }],
-  [/\bikea\b/, '#0058A3', '#FFDA1A', { upper: true, weight: 900 }],
-  [/\bhomebase\b/, '#F15A22', '#FFFFFF'],
-  [/\bdunelm\b/, '#0E3A5C', '#FFFFFF'],
-  [/\bcurrys\b/, '#141414', '#FFFFFF', { bar: 'bottom', barColor: '#E10600' }],
-  [/\bhalfords\b/, '#F36F21', '#FFFFFF', { bar: 'bottom', barColor: '#003DA5' }],
-  [/\bdecathlon\b/, '#0082C3', '#FFFFFF'],
-  [/go outdoors/, '#2E7D32', '#FFFFFF'],
-  [/home bargains/, '#E30613', '#FFFFFF', { mark: 'split' }],
-  [/\bb and m\b/, '#F36C21', '#FFFFFF', { upper: true }],
+  [/\bwaitwell\b/, '#5B3A29', '#F5E9D3', { f: 'serif', track: '1px', s: 'raised' }],
+  [/frostbite foods/, '#0E6BA8', '#FFFFFF', { f: 'round', italic: true, s: 'lightbox', mark: 'snow' }],
+  [/\bteskers\b/, '#2E6E5E', '#FFF6D8', { f: 'round', s: 'lightbox', mark: 'basket' }],
+  [/\bspendsburys\b/, '#4B2E83', '#FFD9A0', { f: 'serif', italic: true, s: 'raised' }],
+  [/\bbazda\b/, '#F2C230', '#1D3B2A', { f: 'black', italic: true, s: 'lightbox' }],
+  [/\bbaldi\b/, '#B23A48', '#FFFFFF', { f: 'black', upper: true, s: 'lightbox' }],
+  [/\bmiddl\b/, '#FFE066', '#1E3A8A', { f: 'black', s: 'lightbox' }],
+  [/\bborrisons\b/, '#1F5F8B', '#FFE9A8', { f: 'slab', s: 'raised' }],
+  [/\bl and s\b|\blarks and spender\b/, '#2F3B2C', '#E8D7A8', { f: 'serif', track: '1px', s: 'raised' }],
+  [/\bjon lawless\b/, '#EFEDE6', '#1A1A1A', { f: 'serif', weight: 500, track: '2px', upper: true, s: 'raised' }],
+  [/\bcheapmark\b/, '#F2B5D4', '#2B1B3F', { f: 'black', s: 'lightbox' }],
+  [/pets at large/, '#2F8F83', '#FFFFFF', { f: 'round', s: 'lightbox', mark: 'paw' }],
+  [/\bthe rummage\b/, '#3D405B', '#F2CC8F', { f: 'slab', s: 'lightbox' }],
+  [/\bwonkes\b/, '#1D3557', '#F1FAEE', { f: 'cond', upper: true, s: 'lightbox' }],
+  [/\bbodge and queue\b/, '#2A9D8F', '#FFFFFF', { f: 'black', upper: true, s: 'lightbox' }],
+  [/\bflatpakk\b/, '#E9C46A', '#264653', { f: 'black', upper: true, s: 'lightbox' }],
+  [/\bhomewreck\b/, '#6D597A', '#FFFFFF', { f: 'round', s: 'lightbox' }],
+  [/\bduvelm\b/, '#E8E1D5', '#3E5C76', { f: 'serif', s: 'raised' }],
+  [/\bkormas\b/, '#3A0CA3', '#FFD60A', { f: 'black', s: 'lightbox' }],
+  [/\bhalfwheels\b/, '#2B2D42', '#EF8354', { f: 'cond', italic: true, s: 'lightbox' }],
+  [/\btriathlump\b/, '#00A6A6', '#FFFFFF', { f: 'black', italic: true, upper: true, s: 'lightbox' }],
+  [/go indoors/, '#6A994E', '#FFFFFF', { f: 'slab', s: 'lightbox' }],
+  [/home bargoons/, '#FFB703', '#023047', { f: 'black', s: 'lightbox' }],
+  [/\bbits and meh\b/, '#264653', '#F4A261', { f: 'black', upper: true, s: 'lightbox' }],
 ];
 
 const BANK = [
-  [/\bnationwide\b/, '#011E41', '#FFFFFF', { weight: 700 }],
-  [/natwest|nat west/, '#42145F', '#FFFFFF', { weight: 700 }],
-  [/\bbarclays\b/, '#00A1E0', '#FFFFFF', { weight: 700 }],
-  [/lloyds bank|\blloyds\b/, '#006A4D', '#FFFFFF', { weight: 600 }],
-  [/\bhsbc\b/, '#DB0011', '#FFFFFF', { upper: true, weight: 700 }],
-  [/\bsantander\b/, '#EC0000', '#FFFFFF', { weight: 700 }],
-  [/\bhalifax\b/, '#003399', '#FFFFFF', { weight: 700 }],
-  [/\btsb\b/, '#2E2F8B', '#FFFFFF', { bar: 'bottom', barColor: '#E91E8C' }],
-  [/metro bank/, '#ED1C24', '#FFFFFF'],
-  [/leeds building society/, '#0033A0', '#FFFFFF', { weight: 600 }],
-  [/\bcoral\b/, '#0033A0', '#FFFFFF'],
-  [/ladbrokes/, '#E10600', '#FFFFFF'],
-  [/william hill/, '#002D72', '#FFFFFF'],
-  [/paddy power/, '#0B6B32', '#FFFFFF'],
+  [/\bnationsnide\b/, '#5C2751', '#FFFFFF', { f: 'sans', weight: 700, s: 'raised' }],
+  [/gnatwest/, '#0B6E4F', '#FFFFFF', { f: 'sans', weight: 700, s: 'lightbox' }],
+  [/\bbarclaws\b/, '#14213D', '#FCA311', { f: 'serif', weight: 700, s: 'raised' }],
+  [/boyds bank|\bboyds\b/, '#1B263B', '#E0E1DD', { f: 'serif', weight: 600, s: 'raised', mark: 'key' }],
+  [/\bhsbs\b/, '#2D3142', '#FFFFFF', { f: 'cond', upper: true, weight: 700, s: 'lightbox' }],
+  [/santandeer/, '#1D7874', '#FFFFFF', { f: 'round', weight: 700, s: 'lightbox' }],
+  [/\bhalfax\b/, '#F4D35E', '#083D77', { f: 'sans', weight: 800, s: 'lightbox' }],
+  [/tbh bank|\btbh\b/, '#E76F51', '#FFFFFF', { f: 'round', s: 'lightbox' }],
+  [/retro bank/, '#FFE8D6', '#6B705C', { f: 'slab', s: 'raised' }],
+  [/leaks building society|porkshire building society|skimpton building society/, '#3C6E71', '#FFFFFF', { f: 'serif', weight: 600, s: 'raised' }],
+  [/choral bets/, '#4A1942', '#FFD166', { f: 'cond', upper: true, s: 'lightbox' }],
+  [/badbrokes/, '#0B3954', '#FF6663', { f: 'black', s: 'lightbox' }],
+  [/wilful hill/, '#F0F3BD', '#05668D', { f: 'slab', s: 'lightbox' }],
+  [/daddy power/, '#5F0F40', '#9EF01A', { f: 'black', upper: true, s: 'lightbox' }],
 ];
-
 if (BIG.length > 24) throw new Error('too many large stores');
 if (BANK.length > 14) throw new Error('too many banks');
 if (UNIT.length > 89) throw new Error('too many high-street chains ' + UNIT.length);
@@ -258,7 +264,7 @@ function independent(raw, key) {
 const asEatery = (raw, key, eat) => { const P = eat === 'cafe' ? CAFE : TAKEAWAY, i = hash(key) % P.length, [bg, fg] = P[i];
   return { id: (eat === 'cafe' ? 160 : 168) + i, bg, fg, canopy: false, bank: false, pub: false, eat, italic: false, serif: eat === 'cafe', upper: eat !== 'cafe', weight: 700, track: '0px', bar: null, barColor: '#ffffff', mark: null, label: raw }; };
 export function siteBrand(name, kind, food) {
-  const b = fasciaBrand(name, true), raw = String(name || '').trim(), key = normName(raw);
+  const b = fasciaBrand(name, true), raw = parody(String(name || '').trim()), key = normName(raw);
   if (kind === 'pub' && !b?.pub && key) { const i = hash(key) % PUB.length, [bg, fg] = PUB[i];
     return { id: 144 + i, bg, fg, canopy: false, bank: false, pub: true, italic: false, serif: true, upper: false, weight: 600, track: '0.5px', bar: null, barColor: '#ffffff', mark: null, label: raw }; }
   if (kind === 'food' && key && !(b && ((b.id >= 36 && b.id <= 49) || b.id >= 160))) return asEatery(raw, key, food === 'bakery' || food === 'coffee' ? 'cafe' : 'takeaway');
@@ -270,13 +276,49 @@ const GENERIC = /^(shop|store|retail|building|yes|unit|block [a-z0-9]+|main entr
 
 // retail: the building is tagged as a shop, or it is a commercial class. Chain names match either way.
 export function fasciaBrand(name, retail) {
-  const raw = String(name || '').trim();
+  const raw = parody(String(name || '').trim());
   if (raw.length < 2) return null;
   const key = normName(raw);
   if (!key || GENERIC.test(key)) return null;
   for (const b of MATCH) if (b.re.test(key)) return { ...b, label: raw };
   if (!retail || SKIP.test(key)) return null;
   return independent(raw, key);
+}
+
+// How an independent's sign looks: lettering, kind of board, spacing and a line under the name, chosen by a hash of
+// its name within what its trade usually has (a pub's signwritten board in gilt serif, a takeaway's lightbox or neon,
+// a café's script on the glass), so the same shop always looks the same. Chains keep their own (the rows above).
+const PICK = {
+  pub: { f: ['serif', 'serif', 'serif', 'script', 'slab'], s: ['board', 'board', 'board', 'raised', 'glass'] },
+  cafe: { f: ['script', 'serif', 'round', 'slab', 'script', 'sans'], s: ['board', 'glass', 'raised', 'board', 'glass'] },
+  takeaway: { f: ['black', 'cond', 'round', 'script', 'black', 'slab'], s: ['neon', 'lightbox', 'lightbox', 'neon', 'board'] },
+  indie: { f: ['sans', 'serif', 'slab', 'script', 'cond', 'round', 'black', 'serif', 'mono'], s: ['board', 'raised', 'lightbox', 'board', 'glass', 'raised'] },
+};
+const TAG = [
+  [/barber/, 'Gents · Fades · Hot towel shaves'], [/hair|salon|beauty|nails|brows|lash/, 'Hair · Nails · Beauty'],
+  [/estate|letting|homes|property/, 'Sales · Lettings · Management'], [/florist|flowers/, 'Fresh flowers daily'],
+  [/butcher/, 'Family butchers'], [/vape/, 'E-liquids · Kits · Accessories'], [/phone|mobile/, 'Repairs · Unlocking · Accessories'],
+  [/launderette|dry clean/, 'Service washes · Ironing'], [/off licen|wine/, 'Beers · Wines · Spirits'], [/tattoo/, 'Walk-ins welcome'],
+  [/news/, 'Papers · Sweets · Lottery'], [/convenience|stores|mini ?market|supermarket/, 'Open 7 days · Late'],
+  [/pizza|kebab|grill|chicken|burger/, 'Free delivery · Open late'], [/chinese|wok|noodle|peking|canton|oriental/, 'Chinese takeaway · Open 7 days'],
+  [/indian|tandoori|curry|spice|balti|raj|taj|bengal/, 'Indian cuisine · Takeaway'], [/fish/, 'Traditional fish & chips'],
+  [/cafe|coffee|tea|bakery|deli|sandwich/, 'Coffee · Cakes · Brunch'], [/optician|eye/, 'Eye tests · Frames · Lenses'],
+  [/pet/, 'Food · Toys · Grooming'], [/charity|hospice/, 'Donations welcome'], [/hardware|diy/, 'Tools · Keys · Paint'],
+];
+export function dress(b) {
+  if (!b || b.font) return b;
+  const key = normName(b.label || ''), h = hash(key + '#look'), k = b.pub ? 'pub' : b.eat || 'indie', P = PICK[k];
+  const font = P.f[h % P.f.length], sign = P.s[(h >>> 5) % P.s.length], r = (h >>> 11) % 100;
+  const o = { ...b, font, sign, serif: font === 'serif' || font === 'script' };
+  o.upper = font === 'script' ? false : k === 'takeaway' ? r < 70 : k === 'pub' ? r < 55 : r < 30;
+  o.italic = font !== 'script' && (h >>> 17) % 7 === 0;
+  o.track = o.upper ? ['0.5px', '1px', '2px', '3px'][(h >>> 19) % 4] : '0px';
+  o.weight = font === 'black' ? 900 : font === 'serif' ? (r % 3 ? 600 : 700) : font === 'script' ? 700 : 800;
+  if (k === 'pub') o.tag = ['FREE HOUSE', 'REAL ALES · FINE FOOD', 'ALES · CIDERS · SPIRITS', `EST. ${1720 + h % 180}`, 'FOOD SERVED DAILY', ''][(h >>> 7) % 6];
+  else { const t = TAG.find(([re]) => re.test(key)); o.tag = t && r < 70 ? t[1] : ''; }
+  if (k === 'takeaway' && o.tag && r < 45) o.tag = '0118 496 0' + String(h % 1000).padStart(3, '0');   // Ofcom's drama range
+  o.blade = k === 'pub' ? false : k === 'cafe' ? r < 55 : k === 'takeaway' ? r < 35 : r < 22;
+  return o;
 }
 
 // Where the wordmark sits, in metres above the building base.
