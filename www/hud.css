@@ -706,5 +706,5 @@ body.racing #guidance strong { margin-top: 0; font-size: 11px; }
 #race .rcCount { top: 26%; height: 100px; }
 #race .rcCount b { font-size: 84px; }
 #race .rcBurst { width: 110px; height: 110px; margin: -55px 0 0 -55px; }
-#race .rcNitro { width: 62px; height: 62px; bottom: calc(196px + env(safe-area-inset-bottom)); }
+#race .rcNitro { width: 62px; height: 62px; right: calc(112px + env(safe-area-inset-right)); bottom: calc(196px + env(safe-area-inset-bottom)); }   /* (left of Reset car and Exit, above the handbrake) */
 #race .rcWrong { top: 22%; padding: 5px 18px; font-size: 18px; }
