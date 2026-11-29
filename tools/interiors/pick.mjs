@@ -3,6 +3,7 @@
 // inside the footprint, front wall facing the street), floor heights and the front door outside.
 // node tools/interiors/scan.mjs > /tmp/b.json && node tools/interiors/pick.mjs /tmp/b.json
 import fs from 'node:fs';
+import { parodySite } from '../../src/brandParody.js';
 import { inflate, decode } from '../../src/data.js';
 import { Network } from '../../src/network.js';
 const W = new URL('../../www/world/', import.meta.url).pathname;
@@ -281,6 +282,8 @@ console.error('stores', stores.length, stores.map(s => s.name + ' (' + s.distric
 
 // and the extra homes and shops (appended after the corner shops, so every earlier site keeps its id)
 selectSites({ terrace: 40, semi: 40, detached: 35, bungalow: 28, cottage: 12, shop: 25 });
+// chains are picked by their real names above; what the game ships and shows is the parody (src/brandParody.js)
+for (const s of [...sites, ...fuel]) parodySite(s);
 fs.writeFileSync(W + 'interiors.json', JSON.stringify({ version: 2, sites, fuel }));
 console.error('sites', sites.length);
 for (const s of sites) console.error(s.id, s.kind, s.name || '-', '|', s.street, '|', s.district, s.W.toFixed(1) + 'x' + s.D.toFixed(1), 'lv' + s.lv, 'fh' + s.floorH);

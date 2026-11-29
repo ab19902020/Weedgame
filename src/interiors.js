@@ -4,6 +4,7 @@
 // The building's own shell stays as the world draws it; the interior sits inside it, faces turned inwards, so
 // it can't be seen from outside and you see the street through its windows.
 import * as THREE from 'three/webgpu';
+import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
 import { doorParts, doorMeshes, DOOR_KIND } from './doorModel.js';
 import { buildInterior, setDaylight } from './interiorMesh.js';
@@ -39,6 +40,7 @@ export class Interiors {
   }
   load(sites) {
     for (const s of sites) {
+      parodySite(s);   // a chain's real name becomes its parody (brandParody.js), before the plan or the title use it
       // the plan is cheap (no meshes): it fixes the front door's place along the wall
       if (s.kind === 'pub') s.food = 'pub';   // the bar's menu
       s.brothersHome=s.id===2 && s.district==='Woodley';
