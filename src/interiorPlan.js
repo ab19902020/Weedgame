@@ -371,7 +371,7 @@ function house(P, s) {
   P.exit.x = P.site.doorX;
   // the back of the house needs 2.45 m upstairs (a landing and the bathroom): the flight starts 0.5-0.95 m in
   const st = stairsFit(P, fh, D - 2.45 - 0.2 - 0.5 + 0.2);
-  const ys0 = s.brothersHome ? 1.85 : clamp(D - 2.45 - 0.2 - st.len, 0.5, 0.95);
+  const ys0 = s.brothersHome ? 1.85 : wide ? Math.min(1.35, D - st.len - 2.06) : clamp(D - 2.45 - 0.2 - st.len, 0.5, 0.95);
   const ys1 = ys0 + st.len, yh = ys1 + 0.2;
   // party walls: terraces both sides, semis one (the side away from the hall)
   if (kind === 'terrace') { P.party.add('x0'); P.party.add('x1'); }
@@ -402,7 +402,7 @@ function house(P, s) {
     P.room(g, 'kitchen', 0, yh + back * 0.45, W, D, { group: openPlan ? 'kd' : 'kitchen', floor: kitchenFloor, wall: ['plaster', paint2] });
   } else P.room(g, 'kitchen', 0, yh, W, D, { floor: kitchenFloor, wall: ['plaster', paint2], winW: 1.3 });
   if (s.brothersHome) P.arch(g, 'living', 'kitchen', { at: s.doorX, w: 1.8 });
-  P.door(g, 'hall', 'living', { at: s.brothersHome ? 0.88 : wide ? yh - 1.2 : clamp(1.7, 0.6, yh - 0.6) });
+  P.door(g, 'hall', 'living', { at: s.brothersHome ? 0.88 : wide ? ys0 / 2 : clamp(1.7, 0.6, yh - 0.6) });
   if (wide) P.door(g, 'hall', 'dining', { at: yh - 1.2 });
   const kitchenBehind = back >= 4.8 && !wide ? 'dining' : 'kitchen';
   P.door(g, 'hall', kitchenBehind, { at: hx0 + sw + (hw - sw) / 2 });
@@ -417,11 +417,12 @@ function house(P, s) {
   if (wide) {
     P.room(f, 'bed1', 0, 0, hx0, yh, { floor: bedFloor, wall: ['plaster', pick(R, Object.values(PAINT))] });
     P.room(f, 'bed2', hx0 + hw, 0, W, yh, { floor: bedFloor, wall: ['plaster', pick(R, Object.values(PAINT))] });
-    P.room(f, 'landing2', hx0, yh, hx0 + hw, Math.min(D - 1.35, yh + 0.95), { group: 'landing', floor: ['carpet', carpet], wall: ['plaster', paint2], windows: 0 });
-    P.room(f, 'bath', hx0, Math.min(D - 1.35, yh + 0.95), hx0 + hw, D, { floor: ['tile', bathCol], wall: ['tile', 0xf2f1ec], frosted: true, winW: 0.7 });
+    const landingEnd = yh + Math.min(0.95, (D - yh) / 2);
+    P.room(f, 'landing2', hx0, yh, hx0 + hw, landingEnd, { group: 'landing', floor: ['carpet', carpet], wall: ['plaster', paint2], windows: 0 });
+    P.room(f, 'bath', hx0, landingEnd, hx0 + hw, D, { floor: ['tile', bathCol], wall: ['tile', 0xf2f1ec], frosted: true, winW: 0.7 });
     P.room(f, 'bed3', 0, yh, hx0, D, { floor: bedFloor, wall: ['plaster', paint2] });
     P.room(f, s.brothersHome?'study':'bed4', hx0 + hw, yh, W, D, { floor: bedFloor, wall: ['plaster', pick(R, Object.values(PAINT))] });
-    P.door(f, 'landing', 'bed1', { at: yh - 0.6 }); P.door(f, 'landing', 'bed2', { at: yh - 0.6 });
+    P.door(f, 'landing', 'bed1', { at: ys0 / 2 }); P.door(f, 'landing', 'bed2', { at: yh - 0.6 });
     P.door(f, 'landing2', 'bed3', { at: yh + 0.47 }); P.door(f, 'landing2', s.brothersHome?'study':'bed4', { at: yh + 0.47 }); P.door(f, 'landing2', 'bath', {});
   } else {
     const yb = Math.max(yh + 0.85, Math.min(D - 1.55, yh + 0.95));
@@ -635,7 +636,7 @@ function office(P, s) {
     const lv = P.level(fh - 0.35);
     P.room(lv, 'open' + i, coreX ? 0 : coreW, 0, coreX ? coreX : W, D, { floor: ['carpettile', carpet], wall: ['plaster', i ? PAINT.white : PAINT.grey], windows: 'many', ceil: 0xf2f2ee, kind: 'office', sill: 0.75, head: Math.min(2.6, fh - 0.5) });
     P.room(lv, 'core' + i, coreX, 0, coreX + coreW, D, { floor: ['tile', 0xc8c6c0], wall: ['plaster', PAINT.white], windows: 0, group: 'core' + i });
-    P.door(lv, 'open' + i, 'core' + i, { at: i ? sy1 - 0.2 : sy0 - 1.2, w: 1.0 });
+    P.door(lv, 'open' + i, 'core' + i, { at: i ? sy1 + 0.7 : sy0 - 1.2, w: 1.0 });
     if (!i) P.door(lv, 'open' + i, 'core' + i, { at: 2.2, w: 1.0 });
   }
   if (lvls > 1) P.stairs.push({ lv: 0, x0: coreX + 0.3, x1: coreX + 1.5, y0: sy0, y1: sy1, dir: 'y', up: +1, rise: fh, n: st.n, side: 'x1', col: 0x8a8d90 });

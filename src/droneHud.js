@@ -231,7 +231,7 @@ export class DroneHud {
       for (const deg of [-20, -10, 10, 20]) { const y = (pitch - deg * Math.PI / 180) * ppd; c.globalAlpha = 0.55; c.beginPath(); c.moveTo(-40, y); c.lineTo(40, y); c.stroke(); c.globalAlpha = 1; }
       c.restore();
       c.beginPath(); c.moveTo(cxp - 12, cyp); c.lineTo(cxp - 4, cyp); c.moveTo(cxp + 4, cyp); c.lineTo(cxp + 12, cyp); c.moveTo(cxp, cyp - 4); c.lineTo(cxp, cyp + 4); c.stroke();
-    } else {
+    } else if (D.view === 'fpv') {
       c.beginPath(); c.arc(cxp, cyp, 3, 0, 7); c.moveTo(cxp - 22, cyp); c.lineTo(cxp - 9, cyp); c.moveTo(cxp + 9, cyp); c.lineTo(cxp + 22, cyp); c.moveTo(cxp, cyp + 9); c.lineTo(cxp, cyp + 16); c.stroke();
       if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, cxp + 26, cyp - 14, 'left', ink, '700 13px system-ui');
     }

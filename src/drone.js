@@ -460,6 +460,7 @@ export class Drone {
   ensureModel() {
     if (this.model) return;
     this.model = buildDroneModel({ leds: true });
+    this.model.scale.setScalar(1.24);
     this.G.scene.add(this.model);
   }
   drawModel(dt) {
@@ -467,7 +468,7 @@ export class Drone {
     M.position.copy(this.p); M.quaternion.copy(this.q);
     // the props blur at speed; the front LEDs blink green when ready, the rear red ones steady
     M.userData.spin?.(this.motor, dt, this.state === 'flying' || this.turtleT > 0);
-    M.userData.leds?.(this.t, this.state);
+    M.userData.leds?.(this.t, this.state, clamp(1 - (this.G.world?.sunIntensity ?? 1), 0, 1));
     // in FPV the camera is inside the body: don't draw it (except the prop guards' edges would clip the view)
     M.visible = this.view !== 'fpv';
   }
