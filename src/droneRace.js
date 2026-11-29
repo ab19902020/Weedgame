@@ -114,6 +114,17 @@ class Gate {
   dispose(scene) { scene.remove(this.group); this.group.traverse(o => o.geometry?.dispose()); this.num.material.dispose(); }
 }
 
+// shader warm-up (prewarm.js): a gate of each kind in each of its looks, so the first drone race doesn't stall
+// building their materials mid-flight; returns a function that takes them away again
+export function warmDroneGates(scene, at) {
+  const looks = [['square', 'next', false], ['ring', 'next', false], ['square', 'after', false], ['ring', 'done', false], ['finish', 'next', true], ['ring', 'far', false]];
+  const gs = looks.map(([kind, state, fin], i) => {
+    const g = new Gate(scene, kind, at.clone().add(new THREE.Vector3(i * 12, 0, 0)), new THREE.Vector3(0, 0, 1), 4);
+    g.look(state, i + 1, fin); return g;
+  });
+  return () => gs.forEach(g => g.dispose(scene));
+}
+
 // ------------------------------------------------------------------ the races
 export class DroneRaces {
   constructor(G) {

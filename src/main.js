@@ -21,15 +21,16 @@ import { budgetFor, outputRatio } from './perf.js';
 import { treeFar } from './vegetation.js';
 
 const Q = new URLSearchParams(location.search);
-const status = t => { const el = document.getElementById('boot'); if (el) el.textContent = t; };
+import { loading } from './loading.js';
 
 export async function boot(extra = {}) {
-  status('Loading Berkshire…');
+  loading.set(0.04, 'Loading the map of Berkshire…');
   const surfaces = loadSurfaces().catch(e => console.warn('surface textures', e));
   const manifest = await (await fetch('world/manifest.json')).json();
   // roads: rejoin dropped motorway spans, then align bridges, flyovers and their approaches (roadProfile.js)
   const json = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
   const [netData, rail, stops] = await Promise.all([fetchContainer('world/network.bin'), json('world/rail.json'), json('world/stops.json')]);
+  loading.set(0.16, 'Laying out the roads and railways…');
   const addedBridges = repairGaps(netData);
   cleanSignals(netData);
   const net = new Network(netData);
@@ -46,8 +47,10 @@ export async function boot(extra = {}) {
   const budget = budgetFor(quality);   // explicit low / medium / high budgets (perf.js)
   // with post-processing on, the scene renders into an offscreen pass and FXAA smooths edges, so canvas MSAA is wasted
   const msaa = budget.antialias && (!budget.post || Q.get('post') === '0');
+  loading.set(0.24, 'Starting the graphics…');
   const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, powerPreference: 'high-performance' });
   await renderer.init();
+  loading.set(0.3, 'Loading surfaces and textures…');
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
   // with FSR the canvas runs at device resolution (capped) and only the 3D scene is rendered smaller
   const fsrOn = budget.fsr && budget.post && Q.get('post') !== '0' && Q.get('fsr') !== '0';
@@ -112,6 +115,7 @@ export async function boot(extra = {}) {
   window.GC = G;
   if (Q.has('dbg')) { G.TSL = await import('three/tsl'); G.SURF = await import('./surfaces.js'); }
   await surfaces;
+  loading.set(0.38, 'Building the sky and the streets…');
   G.post = createPost(G);
   G.ibl = createIBL(G);
   G.grass = createGrass(G);

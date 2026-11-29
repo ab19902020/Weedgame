@@ -140,10 +140,12 @@ export class Atmos {
     this.rain.visible = U.rain.value > 0.005; this.splash.visible = this.rain.visible && !inCar;
     // Visibility thresholds are ordered, so only submit instances the rain shader can show.
     const rain = Math.min(1,Math.max(0,U.rain.value));
-    this.rain.geometry.instanceCount = Math.ceil(rain*DROPS);
-    this.splash.geometry.instanceCount = Math.ceil(rain*SPLASHES);
+    // (fewer drops and flakes on the lighter graphics settings: the same look, a fraction of the overdraw)
+    const k = this.G.quality === 'low' ? 0.45 : this.G.quality === 'medium' ? 0.75 : 1;
+    this.rain.geometry.instanceCount = Math.ceil(rain*DROPS*k);
+    this.splash.geometry.instanceCount = Math.ceil(rain*SPLASHES*k);
     const snow = Math.min(1, Math.max(0, U.snow.value));
-    this.snow.visible = snow > 0.005; this.snow.geometry.instanceCount = Math.ceil(snow * FLAKES);
+    this.snow.visible = snow > 0.005; this.snow.geometry.instanceCount = Math.ceil(snow * FLAKES * k);
     const ox = Math.floor(x / 32) * 32 - COVER_N / 2, oz = Math.floor(z / 32) * 32 - COVER_N / 2;
     const moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
     if ((moved && (!this._cov || this._cov.ox !== ox || this._cov.oz !== oz)) || (this._coverDirty && !this._cov)) {

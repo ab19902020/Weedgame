@@ -68,7 +68,7 @@ export class SkyFx {
     // a new strike: draw its bolt if it came to ground within sight
     if (S && S.id !== this.lastStrike) {
       this.lastStrike = S.id;
-      this.boltOn = S.ground && S.dist < MAX_BOLT && !G.brothers?.me?.inside;
+      this.boltOn = S.ground && S.dist < Math.min(MAX_BOLT, G.camera.far * 0.92) && !G.brothers?.me?.inside;
       if (this.boltOn) this.buildBolt(S, cam);
     }
     if (!S) this.boltOn = false;
@@ -192,7 +192,8 @@ export class SkyFx {
       // the head moves along the arc; the tail trails behind it and shortens as it burns out
       const head = M.a.clone().lerp(M.b, Math.min(1, k * 1.1)), tailK = Math.max(0, k * 1.1 - 0.35 * (1 - k));
       const tail = M.a.clone().lerp(M.b, tailK);
-      head.multiplyScalar(2000).add(cam); tail.multiplyScalar(2000).add(cam);
+      const R = Math.min(2000, this.G.camera.far * 0.85);
+      head.multiplyScalar(R).add(cam); tail.multiplyScalar(R).add(cam);
       const along = head.clone().sub(tail), view = cam.clone().sub(head), side = along.clone().cross(view).normalize().multiplyScalar(2.6 * Math.sin(Math.PI * k) + 0.6);
       const P = this.mpos;
       P.set([tail.x - side.x, tail.y - side.y, tail.z - side.z, tail.x + side.x, tail.y + side.y, tail.z + side.z,

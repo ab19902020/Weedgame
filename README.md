@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.56.0)
+# Green County · Berkshire sandbox (v0.60.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,37 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.60
+
+Weather, loading and smoothness. (Version 0.59 is Grok's roads and railways update, being made alongside.)
+
+* **Thunderstorms.** A new storm weather: near-black towering cloud, a downpour, gusts and lightning every few
+  seconds to a minute. Each strike flickers with two to four return strokes. The flash lights the sky, the cloud deck
+  from inside (strongest towards the strike), the fog and the whole street, more so at night. A strike that comes to
+  ground within sight is drawn as a forked bolt. Thunder follows at the speed of sound: a crack and roll when the
+  strike is near, a long low grumble from far off. It is panned to where the strike was, muffled indoors, and gives a
+  rumble on the controller for near strikes (`src/skyFx.js`; the thunder is synthesised, so no sample is needed).
+* **Snow.** Thousands of drifting, tumbling flakes, lit by the street lamps at night and kept off by roofs and
+  canopies. It settles over about forty game minutes on the ground, pavements, roofs, wall tops, hedges, trees and
+  grass, while traffic churns the roads to grey slush. It thaws in sunshine and rain and leaves the streets wet.
+  Cars have about a third less grip on snow, fewer people go out, and the phone and TV forecasts read near freezing.
+* **Fog.** A thick fog state with a few hundred metres' visibility; the sky closes over to a white-grey ceiling.
+* **Shooting stars** on clear, dark nights.
+* Rain is easier to see by day. Drivers, you included, put their headlights on in snow and fog as well as rain.
+* **Dev → World**: the new weathers are in the Weather row. New rows: Snow lying (none / dusting / deep) and Sky
+  (call a lightning strike now, or a shooting star).
+* **Loading screen.** It shows a progress bar and what is loading: the map, the roads, the graphics, the streets
+  around you, then the shaders. It stays up until all of that is ready, so the half-built town never shows.
+* **No more first-time stutters.** Behind the loading screen, every effect that only appears later is drawn once so
+  its shader is built in advance: rain, snow, lightning, fire and smoke, sparks, the race line and gates, drones and
+  drone-race gates (`src/prewarm.js`). Before this, the first shower, race or drone flight caused a visible stall.
+* **Frame rate.** In fog, snow and heavy rain the camera's far plane comes in to the visibility, so streets hidden in
+  the murk are not drawn. Snow shading is skipped altogether when no snow is lying. The rain and snow particle
+  counts scale with the graphics setting.
+* **Controller.** With a DualShock or DualSense in use, the touch sticks and buttons are now hidden while flying the
+  drone and fishing too, as they already were on foot and driving. The top row stays. Touch the screen to bring the
+  controls back.
 
 ## New in v0.58
 

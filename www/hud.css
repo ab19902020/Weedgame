@@ -3,6 +3,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 #view{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #boot{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 18px;background:#000a;border-radius:8px;z-index:20}
 #boot:empty{display:none}
+/* the loading screen (loading.js): stays up until the streets are in and the shaders are built */
+#boot.lb{left:0;top:0;right:0;bottom:0;transform:none;padding:0;border-radius:0;z-index:60;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 42%,#17291e 0%,#09110c 72%);transition:opacity .45s ease}
+#boot.lbOut{opacity:0;pointer-events:none}
+.lbCard{display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff1d3;text-align:center;width:min(78vw,420px)}
+.lbCard small{letter-spacing:.32em;font-size:11px;opacity:.7}
+.lbCard b{font-size:clamp(32px,7vw,54px);font-weight:800;line-height:1;letter-spacing:-.01em}
+.lbBar{width:100%;height:6px;border-radius:3px;background:#ffffff1f;overflow:hidden;margin-top:16px}
+.lbBar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#49e3a0,#b6f36a);transition:width .35s ease}
+.lbCard span{font-size:13px;opacity:.78;min-height:1.3em}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 #hud button,#hud .panel,#map{pointer-events:auto}
 #touch{position:fixed;inset:0;z-index:2}
@@ -510,6 +519,11 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
 body.padMode #btns .foot > button, body.padMode #btns .drive, body.padMode #btns .arrows, body.padMode #stickRest, body.padMode #stickBase,
 body.padMode #touch #wheel, body.padMode #raceBtn.reset { display: none !important; }
 body.padMode #raceBtn { pointer-events: none; }
+/* ... and the same flying the drone and fishing: the pad has every control there too (droneHud / fishingHud padInput).
+   Their top rows stay, and so do the read-outs (the cast power ring, the bite and line meters) */
+body.padMode #droneHud .dStick, body.padMode #droneHud .dZone, body.padMode #droneHud .dTO, body.padMode #droneHud .dGimbal,
+body.padMode #fishHud .fZone, body.padMode #fishHud .fAimStick, body.padMode #fishHud .fReel, body.padMode #fishHud .fTension button { display: none !important; }
+body.padMode #fishHud .fMain { pointer-events: none; opacity: .85; }
 body.padMode #raceBtn:not(.reset)::after { content: ' · D-pad ↓'; opacity: .8; }
 body.padMode #race .rcNitro { pointer-events: none; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom));
   width: 132px; height: 22px; border-radius: 11px; font-size: 11px; background: linear-gradient(90deg, var(--cy) var(--n, 0%), rgba(255,255,255,.14) 0); }

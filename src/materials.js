@@ -35,11 +35,17 @@ export const shelter = Fn(([p]) => {
 // snow lying (weather.js snowCover): it settles on whatever faces the sky, first in patches, then a full white
 // sheet; it thaws in patches too. hold: how readily a surface keeps it (roads are churned to slush by traffic)
 export const SNOW = vec3(0.84, 0.86, 0.9);
-export const snowOn = (n, p, hold = 1) => {
-  const up = smoothstep(0.42, 0.82, n.y);
-  const patch = nz(p.xz, 1 / 4.3).r.mul(0.65).add(nz(p.xz, 1 / 0.7).g.mul(0.35));
-  return smoothstep(patch.sub(0.12), patch.add(0.06), U.snowCover.mul(1.3).mul(hold).sub(0.15)).mul(up);
-};
+// (behind a branch on the uniform: with no snow lying, which is nearly always, the noise lookups are skipped)
+const snowFn = Fn(([n, p, hold]) => {
+  const out = float(0).toVar();
+  If(U.snowCover.greaterThan(0.002), () => {
+    const up = smoothstep(0.42, 0.82, n.y);
+    const patch = nz(p.xz, 1 / 4.3).r.mul(0.65).add(nz(p.xz, 1 / 0.7).g.mul(0.35));
+    out.assign(smoothstep(patch.sub(0.12), patch.add(0.06), U.snowCover.mul(1.3).mul(hold).sub(0.15)).mul(up));
+  });
+  return out;
+});
+export const snowOn = (n, p, hold = 1) => snowFn(n, p, float(hold));
 // light pools from street lamps & shops (night)
 export const lightPool = Fn(([p]) => {
   const q = p.xz.sub(U.lightOrigin).div(LIGHT_N * LIGHT_RES);
