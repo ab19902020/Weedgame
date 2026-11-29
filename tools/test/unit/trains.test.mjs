@@ -43,7 +43,8 @@ test('stopped trains know their station; trains keep left on double track', () =
   for (const n of rw.names) assert.ok(seen.has(n), 'calls at ' + n);
   // each direction runs on the left-hand track where the line has two
   let both = 0;
-  for (let i = 0; i < rw.off.f.length; i++) { const f = rw.off.f[i], b = rw.off.b[i]; assert.ok(f >= -0.01 && b <= 0.01); if (f > 1 || b < -1) both++; }
+  // (v0.59: the line need not lie on one of the two tracks, but the forward track is always the left one)
+  for (let i = 0; i < rw.off.f.length; i++) { const f = rw.off.f[i], b = rw.off.b[i]; assert.ok(f >= b - 0.01, `forward track left of the other at ${i * rw.off.ds} m`); if (f - b > 1) both++; }
   assert.ok(both > rw.off.f.length * 0.5, 'double track found along most of the line');
 });
 
