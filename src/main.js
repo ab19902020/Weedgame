@@ -4,7 +4,7 @@ import { fog, vec3, float, positionWorld, cameraPosition, length, exp, max, dot,
 import { fetchContainer } from './data.js';
 import { Network } from './network.js';
 import { repairGaps, alignRoads } from './roadProfile.js';
-import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers } from './roadDetail.js';
+import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers, applyWidths } from './roadDetail.js';
 import { Tiles } from './tiles.js';
 import { Trains } from './trains.js';
 import { Stations } from './stations.js';
@@ -29,13 +29,13 @@ export async function boot(extra = {}) {
   const manifest = await (await fetch('world/manifest.json')).json();
   // roads: rejoin dropped motorway spans, then align bridges, flyovers and their approaches (roadProfile.js)
   const json = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [netData, rail, stops] = await Promise.all([fetchContainer('world/network.bin'), json('world/rail.json'), json('world/stops.json')]);
+  const [netData, rail, stops, widths] = await Promise.all([fetchContainer('world/network.bin'), json('world/rail.json'), json('world/stops.json'), json('world/widths.json')]);
   const addedBridges = repairGaps(netData);
   cleanSignals(netData);
   const net = new Network(netData);
   net.addedBridges = addedBridges;
   alignRoads(net, rail);
-  motorwayLayout(net); kerbBusStops(net); applyStops(net, stops); barriers(net);
+  motorwayLayout(net); kerbBusStops(net); applyStops(net, stops); barriers(net); applyWidths(net, widths);
   // ---------------------------------------------------------------- renderer
   const forceWebGL = Q.get('backend') === 'webgl' || !navigator.gpu;
   let saved;

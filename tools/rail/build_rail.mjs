@@ -109,15 +109,22 @@ for (const a of dangling) {
     if (best != null) hidden++;
   }
   const key = Math.min(a, best) + ',' + Math.max(a, best);
-  if (best != null && !linked.has(key)) { linked.add(key); edges.push({ a, b: best, pts: [nodes[a].slice(), nodes[best].slice()], link: true, hidden: bd >= 200 }); links++; }
+  if (best != null && !linked.has(key)) { linked.add(key); edges.push({ a, b: best, pts: densify(nodes[a], nodes[best], bd >= 200), link: true, hidden: bd >= 200 }); links++; }
 }
 
+// a link across a bridge gap is carried in steps of at most 8 m (v0.59), so the line has points all the way over
+// the span (its grade, the trains and the audit read the span, not one 40-70 m chord)
+function densify(A, B, hidden) {
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = hidden ? 1 : Math.max(1, Math.ceil(L / 8)), pts = [];
+  for (let k = 0; k <= n; k++) pts.push([A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n]);
+  return pts;
+}
 // heights: terrain + 0.32 on track; links (bridges) interpolate between their ends
 const out = { built: new Date().toISOString(), source: 'OSM railway=rail centre lines from the committed tiles; bridge gaps joined by straight links, profile held to 1 in 40', nodes: nodes.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), edges: [], stations: [], lines: [] };
 
 for (const e of edges) {
   let ys = e.pts.map(([x, z]) => { const h = terrain(x, z); return h == null ? null : h + 0.32; });
-  if (e.link) { const y0 = ys[0], y1 = ys.at(-1); ys = [y0, y1]; }
+  if (e.link) { const y0 = ys[0], y1 = ys.at(-1), m = ys.length - 1; ys = ys.map((_, k) => y0 == null || y1 == null ? (y0 ?? y1) : y0 + (y1 - y0) * k / m); }
   for (let i = 0; i < ys.length; i++) if (ys[i] == null) ys[i] = ys.find(v => v != null) ?? 40;
   const flat = []; e.pts.forEach(([x, z], i) => flat.push(+x.toFixed(1), +ys[i].toFixed(2), +z.toFixed(1)));
   let len = 0; for (let i = 1; i < e.pts.length; i++) len += Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]);
@@ -325,29 +332,91 @@ function keepTo(pts, side, reach = 12) {
 // left-hand track as seen in its direction of travel. off.f / off.b: lateral offset (m, + = left of the
 // forward direction) of the track each direction uses, every off.ds metres along the line.
 function runningTracks(pts) {
-  const DS = 20, c = cum(pts), len = c.at(-1), n = Math.floor(len / DS) + 1, G = 40, grid = new Map();
+  // v0.59: every off.ds metres, the drawn tracks running alongside (tile pieces within 3 m along and 9 m across,
+  // parallel); the line's own track is the one nearest the track it had a step before (at the start, the nearest
+  // to the line within 6.5 m: a line moved to the outer track of a four-track main line, keepTo, can sit between
+  // two pairs), and the other track of the pair lies 2.6-5.5 m from it. Each direction keeps left of the pair.
+  const DS = 10, c = cum(pts), len = c.at(-1), n = Math.floor(len / DS) + 1, G = 40, grid = new Map();
   pieces.forEach((pc, pi) => { for (let k = 1; k < pc.length; k++) { const key = Math.floor(pc[k][0] / G) * 65536 + Math.floor(pc[k][1] / G); if (!grid.has(key)) grid.set(key, []); grid.get(key).push(pi * 100000 + k); } });
   const at = s => { let i = 1; while (i < c.length - 1 && c[i] < s) i++; const a = pts[i - 1], b = pts[i], l = c[i] - c[i - 1] || 1, t = Math.max(0, Math.min(1, (s - c[i - 1]) / l)); return [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t, (b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
-  const other = new Array(n).fill(null);
+  const own = new Array(n).fill(null), other = new Array(n).fill(null);
+  let prev = 0, miss = 0;
   for (let i = 0; i < n; i++) {
-    const [x, z, ux, uz] = at(i * DS), lx = uz, lz = -ux; let best = null;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const id of grid.get((Math.floor(x / G) + a) * 65536 + Math.floor(z / G) + b) || []) {
+    const [x, z, ux, uz] = at(i * DS), lx = uz, lz = -ux, lats = [];
+    for (let gx = Math.floor((x - 12) / G); gx <= Math.floor((x + 12) / G); gx++) for (let gz = Math.floor((z - 12) / G); gz <= Math.floor((z + 12) / G); gz++) for (const id of grid.get(gx * 65536 + gz) || []) {
       const pc = pieces[Math.floor(id / 100000)], k = id % 100000, [px, pz] = pc[k - 1], [qx, qz] = pc[k];
       const sx = qx - px, sz = qz - pz, sl = Math.hypot(sx, sz) || 1; if (Math.abs((sx * ux + sz * uz) / sl) < 0.96) continue;
       const t = Math.max(0, Math.min(1, ((x - px) * sx + (z - pz) * sz) / (sl * sl))), cx = px + sx * t - x, cz = pz + sz * t - z;
-      const lat = cx * lx + cz * lz; if (Math.abs(cx * ux + cz * uz) > 3 || Math.abs(lat) < 1.3 || Math.abs(lat) > 5.5) continue;
-      if (!best || Math.abs(lat) < Math.abs(best)) best = lat;
+      const lat = cx * lx + cz * lz; if (Math.abs(cx * ux + cz * uz) > 3 || Math.abs(lat) > 9) continue;
+      if (!lats.some(v => Math.abs(v - lat) < 0.8)) lats.push(lat);
     }
+    if (!lats.length) { miss++; continue; }
+    // the track carries on within 1.5 m of where it was; if it doesn't for 60 m (the line has moved over to
+    // another pair), take the one nearest the line again; the gap between is eased across (fill)
+    let o = lats.reduce((m, v) => Math.abs(v - prev) < Math.abs(m - prev) ? v : m, lats[0]);
+    if (Math.abs(o - prev) > 1.5 && i > 0) {
+      if (++miss * DS < 60) continue;
+      o = lats.reduce((m, v) => Math.abs(v) < Math.abs(m) ? v : m, lats[0]); if (Math.abs(o) > 6.5) continue;
+    }
+    own[i] = o; prev = o; miss = 0;
+    let best = null; for (const v of lats) { const d = Math.abs(v - o); if (d >= 2.6 && d <= 5.5 && (best == null || d < Math.abs(best - o))) best = v; }
     other[i] = best;
   }
-  // bridge short gaps (rail bridges carry no tile track) between readings on the same side
-  for (let i = 0; i < n; i++) if (other[i] == null) {
-    let a = i - 1; while (a >= 0 && other[a] == null) a--; let b = i + 1; while (b < n && other[b] == null) b++;
-    if (a >= 0 && b < n && (b - a) * DS <= 400 && Math.sign(other[a]) === Math.sign(other[b])) other[i] = other[a] + (other[b] - other[a]) * (i - a) / (b - a);
-  }
-  const f = other.map(o => o != null && o > 0 ? o : 0), bk = other.map(o => o != null && o < 0 ? o : 0);
-  const smooth = v => v.map((_, i) => { let s = 0, m = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { s += v[j]; m++; } return +(s / m).toFixed(2); });
-  return { ds: DS, f: smooth(f), b: smooth(bk) };
+  // bridge short gaps (rail bridges carry no tile track) between readings
+  const fill = arr => { for (let i = 0; i < n; i++) if (arr[i] == null) {
+    let a = i - 1; while (a >= 0 && arr[a] == null) a--; let b = i + 1; while (b < n && arr[b] == null) b++;
+    if (a >= 0 && b < n && (b - a) * DS <= 400) arr[i] = arr[a] + (arr[b] - arr[a]) * (i - a) / (b - a);
+    else arr[i] = a >= 0 ? arr[a] : b < n ? arr[b] : 0;
+  } };
+  // the pair's spacing, signed; across a short gap (a bridge) eased between readings, and where no second track is
+  // drawn for longer both directions share the line's own (rather than running on the grass beside it)
+  const oth = other.map((v, i) => v == null ? null : v - (own[i] ?? 0));
+  fill(own);
+  for (let i = 0; i < n; i++) if (oth[i] == null) { let a = i - 1; while (a >= 0 && oth[a] == null) a--; let b = i + 1; while (b < n && oth[b] == null) b++; if (a >= 0 && b < n && (b - a) * DS <= 120 && Math.sign(oth[a]) === Math.sign(oth[b])) oth[i] = oth[a] + (oth[b] - oth[a]) * (i - a) / (b - a); }
+  const f = own.map((o, i) => oth[i] != null && oth[i] > 0 ? o + oth[i] : o), bk = own.map((o, i) => oth[i] != null && oth[i] < 0 ? o + oth[i] : o);
+  const smooth = v => v.map((_, i) => { let s = 0, m = 0; for (let j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 1); j++) { s += v[j]; m++; } return +(s / m).toFixed(2); });
+  // then each running track is checked against the drawn rails (any piece within 20 degrees of the line, through
+  // crossovers and where the pair was eased across a gap): an offset more than 1.2 m from every drawn track moves
+  // to the nearest one within 7 m of it (v0.59: the GWML main line ran up to 5.9 m off the rails east of Reading)
+  const latsAt = i => { const [x, z, ux, uz] = at(i * DS), lx = uz, lz = -ux, out = [];
+    for (let gx = Math.floor((x - 16) / G); gx <= Math.floor((x + 16) / G); gx++) for (let gz = Math.floor((z - 16) / G); gz <= Math.floor((z + 16) / G); gz++) for (const id of grid.get(gx * 65536 + gz) || []) {
+      const pc = pieces[Math.floor(id / 100000)], k = id % 100000, [px, pz] = pc[k - 1], [qx, qz] = pc[k];
+      const sx = qx - px, sz = qz - pz, sl = Math.hypot(sx, sz) || 1; if (Math.abs((sx * ux + sz * uz) / sl) < 0.94) continue;
+      const t = ((x - px) * sx + (z - pz) * sz) / (sl * sl); if (t < -0.05 || t > 1.05) continue;
+      const cx = px + sx * t - x, cz = pz + sz * t - z; out.push(cx * lx + cz * lz);
+    }
+    return out; };
+  const snap = v => v.map((o, i) => { const L = latsAt(i); if (!L.length) return o; const nb = L.reduce((m, q) => Math.abs(q - o) < Math.abs(m - o) ? q : m, L[0]); return Math.abs(nb - o) > 1.2 && Math.abs(nb - o) < 7 ? +nb.toFixed(2) : o; });
+  let F = snap(smooth(f)), B = snap(smooth(bk));
+  // keep left: the forward track never right of the other
+  for (let i = 0; i < n; i++) if (F[i] < B[i]) { const t = F[i]; F[i] = B[i]; B[i] = t; }
+  return { ds: DS, f: F, b: B };
+}
+// ---- one level for lines side by side: where two lines run within a few metres of each other (Reading's
+// approaches, where the Waterloo line and the Great Western main lines share an embankment), their separately
+// smoothed profiles can differ by a metre, more than the 4 m terrain grid can hold between them (one line
+// floats, the other is buried). Each point takes the mean of its own height and those of the other lines'
+// points beside it (full weight within 5 m, none beyond 9 m), then the grade limit and headroom are restored.
+{
+  const G = 16, grid = new Map(), orig = out.lines.map(L => L.p.slice());
+  out.lines.forEach((L, li) => { for (let i = 0; i < L.p.length; i += 3) { const k = Math.floor(L.p[i] / G) * 65536 + Math.floor(L.p[i + 2] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(li, i); } });
+  let moved = 0;
+  out.lines.forEach((L, li) => {
+    const pts = [];
+    for (let i = 0; i < L.p.length; i += 3) {
+      const x = L.p[i], z = L.p[i + 2]; let sw = 1, sy = orig[li][i + 1];
+      const best = new Map();   // nearest point of each other line
+      for (let gx = Math.floor((x - 9) / G); gx <= Math.floor((x + 9) / G); gx++) for (let gz = Math.floor((z - 9) / G); gz <= Math.floor((z + 9) / G); gz++) {
+        const l = grid.get(gx * 65536 + gz); if (!l) continue;
+        for (let q = 0; q < l.length; q += 2) { const lj = l[q], j = l[q + 1]; if (lj === li) continue; const d = Math.hypot(orig[lj][j] - x, orig[lj][j + 2] - z); if (d < 9 && (!best.has(lj) || d < best.get(lj)[0])) best.set(lj, [d, orig[lj][j + 1]]); }
+      }
+      for (const [d, y] of best.values()) { const w = d <= 5 ? 1 : (9 - d) / 4; sw += w; sy += w * y; }
+      pts.push([x, sy / sw, z]);
+    }
+    gradeLimit(pts, 1 / 40); if (headroom(pts)) gradeLimit(pts, 1 / 40, true);
+    pts.forEach((q, k) => { moved = Math.max(moved, Math.abs(q[1] - L.p[k * 3 + 1])); L.p[k * 3 + 1] = +q[1].toFixed(2); });
+  });
+  console.log('side-by-side levelling: largest change', moved.toFixed(2), 'm');
 }
 const save = { built: out.built, source: out.source, graph: { nodes: out.nodes.length, edges: out.edges.length, links, hidden }, stations: out.stations.map(({ alt, edge, s, ...r }) => r), lines: out.lines };
 fs.writeFileSync(path.join(ROOT, 'www/world/rail.json'), JSON.stringify(save));
