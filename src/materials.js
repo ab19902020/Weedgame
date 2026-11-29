@@ -2,7 +2,7 @@
 // cloud shadows, night light pools, wet reflections) flows from the shared uniforms in env.js.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, attribute, positionWorld, positionLocal, normalWorld, cameraPosition, texture, uv,
+  Fn, float, vec2, vec3, vec4, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
   mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, dot, normalize, length, reflect, select,
   If, Loop, fwidth, int, cross, dFdx, dFdy,
 } from 'three/tsl';
@@ -45,6 +45,9 @@ const snowFn = Fn(([n, p, hold]) => {
   });
   return out;
 });
+// (give it the mesh's own normal, normalWorldGeometry, in a material that sets a normalNode: normalWorld there is the
+// perturbed normal being built from it, and reading it from the colour or roughness stage read it before it was
+// worked out: zero, normalised to NaN, and the terrain, roads, pavements and markings all drew black in v0.60.0)
 export const snowOn = (n, p, hold = 1) => snowFn(n, p, float(hold));
 // light pools from street lamps & shops (night)
 export const lightPool = Fn(([p]) => {
@@ -215,7 +218,7 @@ export function terrainMaterial() {
   // under water (class 4) the terrain is the carved bed seen through the water surface: dark silt with weed
   const silt = mix(vec3(0.07, 0.065, 0.045), vec3(0.05, 0.075, 0.035), nz(p.xz, 1 / 2.7).g);
   albedo = mix(albedo, silt, isWater);
-  const snowT = snowOn(normalWorld, p, float(1).sub(isWater)).mul(float(1).sub(sh));
+  const snowT = snowOn(normalWorldGeometry, p, float(1).sub(isWater)).mul(float(1).sub(sh));
   albedo = mix(albedo, SNOW, snowT);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
@@ -337,7 +340,7 @@ export function groundMaterial() {
   const pud = smoothstep(float(1).sub(U.puddle.mul(0.55)), float(1.02).sub(U.puddle.mul(0.55)), pmask).mul(expo).mul(isRoad.add(isPlaza).add(isPave.mul(0.6)).add(isPath).min(1));
   albedo = albedo.mul(mix(float(1), float(0.5), wet)).mul(mix(float(1), float(0.55), pud));
   // snow: a full sheet on pavements and paths; on the carriageway traffic churns it into grey slush and ruts
-  const snowG = snowOn(normalWorld, p, mix(float(1), float(0.6), isRoad)).mul(expo);
+  const snowG = snowOn(normalWorldGeometry, p, mix(float(1), float(0.6), isRoad)).mul(expo);
   albedo = mix(albedo, mix(SNOW, SNOW.mul(vec3(0.6, 0.6, 0.58)), isRoad.mul(nz(p.xz, 1 / 1.3).b.mul(0.6).add(0.3))), snowG);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
@@ -383,7 +386,7 @@ export function markingMaterial() {
   const expo = float(1).sub(shelter(p));
   const wet = U.wet.mul(expo);
   albedo = albedo.mul(mix(float(1), float(0.8), wet));
-  albedo = mix(albedo, SNOW.mul(0.78), snowOn(normalWorld, p, 0.72).mul(expo));   // lines lost under the snow
+  albedo = mix(albedo, SNOW.mul(0.78), snowOn(normalWorldGeometry, p, 0.72).mul(expo));   // lines lost under the snow
   m.colorNode = albedo.mul(cloudShadow(p));
   m.roughnessNode = mix(mix(float(0.7), float(0.5), iron), float(0.25), wet);
   m.emissiveNode = lightPool(p).mul(albedo).add(skyReflection(p, vec3(0, 1, 0), wet.mul(mix(float(0.4), float(0.7), iron)))).add(studCol.mul(stud).mul(U.night.mul(2.2).add(0.12)));
@@ -419,7 +422,7 @@ export function structMaterial() {
   const albedo = mix(albedo0, plantCol.mul(plantN), isPlant);
   const wet = U.wet.mul(float(1).sub(shelter(p)));
   const d = sDetail(layer, uvm);
-  m.colorNode = mix(albedo.mul(mix(float(1), float(0.7), wet)), SNOW, snowOn(normalWorld, p).mul(float(1).sub(prop.mul(0.5)))).mul(cloudShadow(p));
+  m.colorNode = mix(albedo.mul(mix(float(1), float(0.7), wet)), SNOW, snowOn(normalWorldGeometry, p).mul(float(1).sub(prop.mul(0.5)))).mul(cloudShadow(p));
   const steel = step(4.5, s).mul(float(1).sub(prop));
   const propRough = mix(sel(s.greaterThan(12.5).and(s.lessThan(13.5)), float(0.28), float(0.5)), float(0.82), timber);
   m.roughnessNode = mix(mix(mix(d.b.mul(0.3).add(0.62), float(0.45), wet), float(0.35), steel), mix(propRough, float(0.3), wet), prop);

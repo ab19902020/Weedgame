@@ -45,6 +45,13 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.60.1
+
+* **The ground is back**: in v0.60.0 the terrain, the roads, the pavements and the road markings all drew solid
+  black (on phones and in the browser alike). The settling snow read the surface's normal from inside the same
+  shader that builds it, before it had been worked out; it now reads the mesh's own normal (`src/materials.js`).
+  Snow still settles on whatever faces the sky.
+
 ## New in v0.60
 
 Weather, loading and smoothness. This release also takes in Grok's v0.59 roads and railways update (below) and
