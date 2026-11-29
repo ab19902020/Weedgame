@@ -1,0 +1,237 @@
+// Chapter 1 opening (v0.60): free roam and its markers, the mission's steps and drops, the scripted chase, the
+// weather timeline, the voice lines and their subtitle fallback. Logic only (no renderer): the modules under
+// src/story are written so their rules run here.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { freshState, nextStep, stepIndex, dropFor, stageFor, arrived, CH1 } from '../../../src/story/story.js';
+import { markerVisible, markerTrigger } from '../../../src/story/markers.js';
+import { ChaseScript, rubberPace, chooseSpawn, policeCap } from '../../../src/story/chaseScript.js';
+import { WeatherTimeline, STAGE_ORDER, targetTime } from '../../../src/story/weatherTimeline.js';
+import { VoicePlayer, fallbackSeconds } from '../../../src/story/vo.js';
+import { routeLength, snapRoad } from '../../../src/story/util.js';
+import { loadNet } from './world.mjs';
+
+const J = p => JSON.parse(fs.readFileSync(new URL('../../../' + p, import.meta.url)));
+const D = J('www/data/story/chapter1_opening.json');
+const VO = J('www/data/vo/chapter1_opening.json');
+const SITES = J('www/data/story/sites.json');
+const T = D.chase.tuning;
+
+// ------------------------------------------------------------------ free roam and markers
+test('a new game is free roam: no chapter running, nothing done', () => {
+  const s = freshState();
+  assert.equal(s.ch1, 'none'); assert.equal(s.step, null); assert.deepEqual(s.done, []); assert.equal(s.hideAll, false);
+});
+
+test('the pub marker starts Chapter 1, the side markers are optional side quests', () => {
+  const pub = D.markers.find(m => m.mission === CH1);
+  assert.ok(pub, 'a marker for the chapter'); assert.equal(pub.type, 'main'); assert.equal(pub.site, D.pub.site);
+  assert.ok(SITES.sites.some(s => s.id === pub.site && s.door), 'the pub has a door to put the marker on');
+  const side = D.markers.filter(m => m.type === 'side');
+  assert.ok(side.length >= 2); for (const m of side) assert.ok(D.sideQuests[m.mission], m.id);
+});
+
+test('markers: shown in free roam, hidden while another mission runs, gone once done, hideable', () => {
+  const m = D.markers.find(q => q.mission === CH1);
+  const st = (o = {}) => ({ active: null, done: new Set(), hidden: new Set(), hideAll: false, ...o });
+  assert.equal(markerVisible(m, st()), true);
+  assert.equal(markerVisible(m, st({ active: 'sq_angler' })), false);
+  assert.equal(markerVisible(m, st({ done: new Set([CH1]) })), false);
+  assert.equal(markerVisible(m, st({ hidden: new Set([m.id]) })), false);
+  assert.equal(markerVisible(m, st({ hideAll: true })), false);
+});
+
+test('a marker prompts in its ring and starts only at its centre, on foot', () => {
+  const m = { pos: { x: 0, z: 0 }, radius: 3 };
+  assert.equal(markerTrigger(m, 5, 0), null);
+  assert.equal(markerTrigger(m, 2, 0), 'prompt');
+  assert.equal(markerTrigger(m, 0.5, 0), 'enter');
+  assert.equal(markerTrigger(m, 0.5, 0, false), null, 'not from a car');
+});
+
+// ------------------------------------------------------------------ the mission's steps
+test('the steps run in the spec order and end back in free roam', () => {
+  const order = []; let id = D.steps[0].id; const seen = new Set();
+  while (id && !seen.has(id)) { seen.add(id); order.push(id); id = nextStep(D, id); }
+  assert.deepEqual(order, ['lastOrders', 'kezCall', 'feetSorted', 'smudge', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'chase', 'callBack', 'end']);
+  assert.equal(stepIndex(D, 'd1'), 4);
+  assert.equal(D.steps.find(s => s.id === 'end').kind, 'end');
+});
+
+test('six drops, each with its own twist, a recipient line and somewhere on the map', () => {
+  assert.equal(D.drops.length, 6);
+  const twists = D.drops.map(d => d.twist);
+  assert.deepEqual(twists, ['easy', 'timed', 'stealth', 'traffic', 'redirect', 'busted']);
+  for (const d of D.drops) { assert.ok(Array.isArray(d.at) && d.at.length === 2, `drop ${d.n} at`); assert.ok(d.name); }
+  assert.equal(dropFor(D, 'd2').timer, 150);
+  assert.ok(dropFor(D, 'd5').redirect?.at, 'drop 5 moves to a new spot');
+  assert.equal(dropFor(D, 'chase'), null);
+});
+
+test('the weather follows the chapter: sunny → overcast → light rain → steady rain → dusk → night', () => {
+  const stages = ['feetSorted', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => stageFor(D, id));
+  assert.deepEqual(stages, ['sunny', 'sunnyNoon', 'sunnyAfternoon', 'overcast', 'lightRain', 'night', 'night']);
+  assert.deepEqual([].concat(dropFor(D, 'd4').weather), ['lightRain', 'steadyRain', 'dusk']);
+  for (const s of STAGE_ORDER) assert.ok(D.weather[s], s);
+  // the hours only go forwards through the day
+  const hours = STAGE_ORDER.map(s => D.weather[s].hour);
+  for (let i = 1; i < hours.length; i++) assert.ok(hours[i] > hours[i - 1], `${STAGE_ORDER[i]} after ${STAGE_ORDER[i - 1]}`);
+});
+
+test('arrival: inside the radius and slowed right down', () => {
+  assert.equal(arrived({ x: 0, z: 0 }, { x: 3, z: 0 }, 6, 1), true);
+  assert.equal(arrived({ x: 0, z: 0 }, { x: 3, z: 0 }, 6, 8), false);
+  assert.equal(arrived({ x: 0, z: 0 }, { x: 9, z: 0 }, 6, 0), false);
+});
+
+test('the drops are close: each 1 to 3 minutes apart in the basic car (route length at ~25-30 mph)', async () => {
+  const net = await loadNet();
+  const pts = D.drops.flatMap(d => d.redirect ? [d.at, d.redirect.at] : [d.at]);
+  for (let i = 1; i < pts.length; i++) {
+    const a = snapRoad(net, pts[i - 1][0], pts[i - 1][1]), b = snapRoad(net, pts[i][0], pts[i][1]);
+    const m = routeLength(net, a, b);
+    if (D.drops.some(d => d.redirect && d.redirect.at === pts[i])) { assert.ok(m < 900, `the redirect is a short hop (${m | 0} m)`); continue; }
+    // 60-180 s at 11-13.4 m/s with junctions: 650 m .. 2200 m of road
+    assert.ok(m > 650 && m < 2200, `leg ${i}: ${m | 0} m`);
+  }
+});
+
+// ------------------------------------------------------------------ the chase
+test('rubber-banding: easing off close, pushing when dropped back, within its bounds', () => {
+  const R = T.rubber;
+  assert.equal(rubberPace(5, R), R.minPace);
+  assert.ok(rubberPace(50, R) > R.minPace && rubberPace(50, R) < R.maxPace);
+  assert.ok(rubberPace(400, R) <= R.farBoost + 1e-9);
+  assert.ok(policeCap(41, T) < 41 * 1.1, 'police barely faster than the banger');
+});
+
+test('car 2 comes from a side road ahead, not behind, and not one already used', () => {
+  const me = { x: 0, z: 0, vx: 10, vz: 0 };
+  const opts = [{ id: 'behind', road: 'A', at: [-200, 0] }, { id: 'ahead', road: 'B', at: [200, 10] }, { id: 'near', road: 'C', at: [30, 0] }, { id: 'side', road: 'D', at: [120, 150] }];
+  assert.equal(chooseSpawn(opts, me, T.spawn).id, 'ahead');
+  assert.equal(chooseSpawn(opts, me, T.spawn, new Set(['ahead'])).id, 'side');
+  assert.equal(chooseSpawn(opts, me, T.spawn, new Set(['ahead', 'side'])), null);
+  assert.ok(D.chase.spawnOptions.length >= 3 && D.chase.escapeZones.length >= 2);
+});
+
+function runScript(frames) { const s = new ChaseScript(T); const evs = []; for (const f of frames) evs.push(...s.step(1 / 10, f)); return { s, evs }; }
+
+test('the beats: 1 car, then breathing room, then 2, then 3, then the escape window', () => {
+  const s = new ChaseScript(T); const ev = [];
+  const go = (secs, f) => { for (let i = 0; i < secs * 10; i++) ev.push(...s.step(0.1, f)); };
+  go(1, { moved: 2, speed: 20, gaps: [40] }); assert.equal(s.beat, 1); assert.equal(s.cars, 1);
+  go(20, { moved: 2, speed: 20, gaps: [40] }); assert.ok(ev.includes('beat2'));
+  go(25, { moved: 2, speed: 20, gaps: [40, 60] }); assert.ok(ev.includes('beat3')); assert.ok(s.cars >= 2);
+  go(25, { moved: 2, speed: 20, gaps: [40, 60, 80] }); assert.ok(ev.includes('beat4')); assert.equal(s.cars, 3);
+  go(T.peakHold + 1, { moved: 2, speed: 20, gaps: [40, 60, 80] }); assert.equal(s.beat, 5);
+  assert.equal(s.state, 'chasing');
+});
+
+test('escape: by distance (held), or an escape zone with them off your back; never before the peak', () => {
+  const s = new ChaseScript(T); s.step(0.1, { gaps: [200], inZone: true, speed: 20 }); assert.equal(s.state, 'chasing', 'not in beat 1');
+  s.jumpTo(5);
+  for (let i = 0; i < (T.escape.secs - 1) * 10; i++) s.step(0.1, { moved: 2, speed: 20, gaps: [T.escape.distance + 5] });
+  assert.equal(s.state, 'chasing');
+  for (let i = 0; i < 20; i++) s.step(0.1, { moved: 2, speed: 20, gaps: [T.escape.distance + 5] });
+  assert.equal(s.state, 'escaped');
+  const z = new ChaseScript(T); z.jumpTo(5); z.step(0.1, { speed: 15, gaps: [T.escape.zoneMinGap - 2], inZone: true }); assert.equal(z.state, 'chasing', 'too close');
+  z.step(0.1, { speed: 15, gaps: [T.escape.zoneMinGap + 2], inZone: true }); assert.equal(z.state, 'escaped');
+});
+
+test('busted: stopped with a car on you for long enough; boxed in by two sooner; moving keeps you free', () => {
+  const B = T.bust;
+  let { s } = runScript(Array(Math.ceil(B.secs * 10) + 2).fill({ speed: 0, gaps: [B.radius - 1] })); assert.equal(s.state, 'busted');
+  ({ s } = runScript(Array(Math.ceil(B.boxedSecs * 10) + 2).fill({ speed: 0, gaps: [3, 4] }))); assert.equal(s.state, 'busted');
+  ({ s } = runScript(Array(100).fill({ speed: 15, moved: 1.5, gaps: [3] }))); assert.equal(s.state, 'chasing');
+  // a brief stop is forgiven
+  ({ s } = runScript([...Array(20).fill({ speed: 0, gaps: [3] }), ...Array(40).fill({ speed: 15, moved: 1.5, gaps: [20] }), ...Array(20).fill({ speed: 0, gaps: [3] })])); assert.equal(s.state, 'chasing');
+});
+
+test('jumpTo puts the right number of cars on for each beat (dev menu)', () => {
+  const s = new ChaseScript(T);
+  for (const [b, n] of [[1, 1], [2, 1], [3, 2], [4, 3], [5, 3]]) { s.reset(); s.jumpTo(b); assert.equal(s.cars, n, `beat ${b}`); }
+});
+
+// ------------------------------------------------------------------ the weather timeline
+function stubWorld() {
+  const W = { s: { t: Date.UTC(2026, 5, 1, 7) / 1000, scale: 30, wet: 0, puddle: 0, seg: { start: 0, blend: 1, prev: 'clear' } }, forced: [], updates: 0 };
+  W.force = st => W.forced.push(st); W.update = () => W.updates++;
+  return W;
+}
+const utc = d => [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()];
+
+test('targetTime only moves the clock forwards', () => {
+  const t = Date.UTC(2026, 5, 1, 10) / 1000;
+  assert.equal(targetTime(t, 12, utc) - t, 2 * 3600);
+  assert.equal(targetTime(t, 9, utc) - t, 23 * 3600);
+});
+
+test('the timeline: sunny at once, then blends forward stage by stage; free roam gets its clock back', () => {
+  const W = stubWorld(), wt = new WeatherTimeline(W, D.weather);
+  wt.begin('sunny', true);
+  assert.equal(W.s.scale, D.weather._scale ?? 1, 'the clock is slowed for the chapter');
+  assert.equal(W.forced.at(-1), D.weather.sunny.state);
+  let t = W.s.t;
+  for (const st of STAGE_ORDER.slice(1)) {
+    wt.go(st); assert.equal(W.forced.at(-1), D.weather[st].state); assert.ok(wt.blending);
+    for (let i = 0; i < 400 && wt.blending; i++) wt.update(0.1);
+    assert.ok(!wt.blending, `${st} finishes blending`); assert.ok(W.s.t > t, `${st} moves the clock on`); t = W.s.t;
+    if (D.weather[st].wet != null) assert.ok(W.s.wet >= D.weather[st].wet - 1e-6, `${st} wet`);
+  }
+  wt.end(); assert.equal(W.s.scale, 30); assert.equal(W.forced.at(-1), 'auto');
+});
+
+test('a save made mid-chapter restores the normal clock speed at the end', () => {
+  const W = stubWorld(); W.s.scale = D.weather._scale ?? 1;
+  const wt = new WeatherTimeline(W, D.weather); wt.begin('overcast', true, 30); wt.end();
+  assert.equal(W.s.scale, 30);
+});
+
+// ------------------------------------------------------------------ voice lines and the subtitle fallback
+test('the VO export: every line has an id, speaker, profile, delivery and text; ids unique; every scripted id exists', () => {
+  const ids = new Set();
+  for (const l of VO.lines) {
+    for (const k of ['id', 'speaker', 'voiceProfile', 'delivery', 'text', 'scene']) assert.ok(l[k], `${l.id} ${k}`);
+    assert.ok(VO.profiles[l.voiceProfile], `${l.id} profile`); assert.ok(!ids.has(l.id), l.id); ids.add(l.id);
+  }
+  assert.ok(VO.lines.length >= 70);
+  // every id the mission data plays is in the script
+  const used = new Set(); JSON.stringify(D, (k, v) => { if (typeof v === 'string' && /^[A-Z][A-Z0-9]*_[A-Z0-9_]+$/.test(v)) used.add(v); return v; });
+  for (const id of used) assert.ok(ids.has(id), `${id} is in the VO script`);
+  assert.ok(fs.existsSync(new URL('../../../www/data/vo/chapter1_opening.md', import.meta.url)));
+});
+
+test('no audio ships: the recordings list is empty and no mp3 is in the build', () => {
+  const idx = J('www/audio/vo/index.json'); assert.deepEqual(idx, []);
+  const dir = new URL('../../../www/audio/vo/', import.meta.url);
+  assert.equal(fs.readdirSync(dir).filter(f => /\.(mp3|wav|ogg|m4a)$/i.test(f)).length, 0);
+});
+
+test('fallback timing: longer lines stay up longer, within bounds', () => {
+  assert.equal(fallbackSeconds(''), 0);
+  assert.ok(fallbackSeconds('Yeah.') >= 1.6);
+  const a = fallbackSeconds('Right, Dez.'), b = fallbackSeconds('I need this out tonight. Six drops, all local. Then you can stop crying about your job.');
+  assert.ok(b > a); assert.ok(b <= 9);
+});
+
+test('VoicePlayer: without a recording the subtitle shows for its fallback time, then the next line', async () => {
+  const shown = [];
+  const vp = new VoicePlayer({ makeAudio: () => null }); vp.load(VO); vp.show = l => shown.push(l?.id ?? null);
+  const [a, b] = VO.lines;
+  let done = false; vp.play([a.id, b.id]).then(() => { done = true; });
+  assert.equal(shown.at(-1), a.id);
+  const da = fallbackSeconds(a.text); for (let t = 0; t < da + 0.05; t += 0.05) vp.update(0.05);
+  assert.equal(shown.at(-1), b.id);
+  for (let t = 0; t < 10; t += 0.05) vp.update(0.05);
+  await new Promise(r => setImmediate(r)); assert.ok(done); assert.equal(vp.busy, false);
+});
+
+test('VoicePlayer: a listed recording is asked for by id; stop() ends everything', async () => {
+  const asked = [];
+  const vp = new VoicePlayer({ makeAudio: src => { asked.push(src); return { play() { }, pause() { }, addEventListener() { } }; } }); vp.load(VO); vp.show = () => { };
+  vp.available = new Set([VO.lines[0].id]);
+  let done = false; vp.play([VO.lines[0].id, VO.lines[1].id]).then(() => { done = true; });
+  assert.deepEqual(asked, ['audio/vo/' + VO.lines[0].id + '.mp3']);
+  vp.stop(); await new Promise(r => setImmediate(r)); assert.ok(done); assert.equal(vp.busy, false);
+});
