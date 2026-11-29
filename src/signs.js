@@ -15,6 +15,8 @@ const FALLBACK = { bg: '#16324F', fg: '#F4F0E6', weight: 700, track: '0px', seri
 // how each kind of sign glows: floor(u) of its UVs (the texture repeats, so u + n samples the same texel)
 export const GLOW = { board: 0, raised: 1, glass: 1, lightbox: 2, neon: 3 };
 const BLADE_BASE = 1 << 20;
+// a partial update carries this many rows of slots (2048 x 336, under 3 MB) and is copied into the atlas on the GPU
+const BAND = 8;
 // flat-colour texels in slot 0: iron, rim white, dark, brass
 const SOLID = { iron: 4, rim: 12, dark: 20, brass: 28 };
 
@@ -58,7 +60,9 @@ export class SignAtlas {
     m.emissiveNode = c.mul(mix(day, night, U.night));
     m.opacityNode = t.a; m.alphaTest = 0.4; m.side = THREE.DoubleSide;   // raised letters, gilding on the glass and emblems are cut out
     this.material = m;
-    this.dirty = true;
+    this.dirty = true; this.rows = new Set();
+    // (the whole atlas goes up once; after that only the rows painted since the last flush: flush())
+    this.tex.onUpdate = () => { this.onGpu = true; this.fullPending = false; };
     this.byText = new Map(); this.slotText = new Map(); this.refs = new Map();
     this.blades = new Map(); this.bladeOf = new Map(); this.bladeFree = [];
     const p = this.ctx;
@@ -77,7 +81,7 @@ export class SignAtlas {
     const cx = (slot % COLS) * SW, cy = Math.floor(slot / COLS) * SH, p = this.ctx;
     p.save(); p.beginPath(); p.rect(cx, cy, SW, SH); p.clip(); p.clearRect(cx, cy, SW, SH);
     p.translate(cx, cy); p.scale(K, K); paintSign(p, 256, 32, b.label || label, b); p.restore();
-    this.dirty = true;
+    this.dirty = true; this.rows.add(Math.floor(slot / COLS));
     const sign = GLOW[b.sign] != null ? b.sign : 'board';
     const r = { slot, uv: [cx / W, 1 - (cy + SH) / H, (cx + SW) / W, 1 - cy / H], sign, glow: GLOW[sign], canopy: !!b.canopy, pub: !!b.pub, blade: null, seed: hash(label) };
     // a projecting sign's emblem, where the shop has one and the atlas has room to spare
@@ -96,6 +100,7 @@ export class SignAtlas {
     this.blades.set(slot, this.blades.get(slot) + 1);
     p.save(); p.beginPath(); p.rect(cx, cy, SH, SH); p.clip(); p.clearRect(cx, cy, SH, SH);
     p.translate(cx, cy); p.scale(K, K); paintEmblem(p, 32, label, b); p.restore();
+    this.dirty = true; this.rows.add(Math.floor(slot / COLS));
     return { id: BLADE_BASE + sub, uv: [(cx + 0.5) / W, 1 - (cy + SH - 0.5) / H, (cx + SH - 0.5) / W, 1 - (cy + 0.5) / H] };
   }
   free(slot) {
@@ -111,7 +116,39 @@ export class SignAtlas {
     if (t != null) { const r = this.byText.get(t); this.byText.delete(t); if (r?.blade) this.free(r.blade.id); }
     this.free_.push(slot);
   }
-  flush() { if (this.dirty) { this.tex.needsUpdate = true; this.dirty = false; } }
+  // New boards reach the GPU. The first time that's the whole atlas (2048 x 4096, 32 MB); after that it's only the
+  // bands of rows painted since (each copied into the atlas on the GPU, the mipmaps rebuilt once), where sending the
+  // whole canvas again for every tile that streamed in held a phone's main thread for tens of milliseconds at a time.
+  // (What's painted inside a quarter of a second goes up together: a tile's boards arrive over a few frames.)
+  flush(R) {
+    if (!this.dirty) return;
+    const now = performance.now();
+    if (this.onGpu && now - (this.flushT || 0) < 250) return;
+    this.dirty = false; this.flushT = now;
+    const rows = [...this.rows].sort((a, b) => a - b); this.rows.clear();
+    if (this.fullPending) return;   // (the whole canvas is still to go up: it takes these rows with it)
+    const bands = [];
+    for (const r of rows) if (!bands.length || r >= bands.at(-1) + BAND) bands.push(Math.min(r, ROWS - BAND));
+    if (!this.onGpu || !R?.copyTextureToTexture || !bands.length || bands.length > 6) { this.full(); return; }
+    try {
+      if (!this.band) {
+        this.band = document.createElement('canvas'); this.band.width = W; this.band.height = BAND * SH;
+        this.bandTex = new THREE.CanvasTexture(this.band); this.bandTex.colorSpace = THREE.SRGBColorSpace;
+        this.bandTex.generateMipmaps = false; this.bandTex.minFilter = this.bandTex.magFilter = THREE.LinearFilter;
+        this._at = new THREE.Vector2();
+      }
+      const bc = this.band.getContext('2d'), hB = BAND * SH, mips = this.tex.generateMipmaps;
+      bands.forEach((r, k) => {
+        const y0 = r * SH;
+        bc.clearRect(0, 0, W, hB); bc.drawImage(this.canvas, 0, y0, W, hB, 0, 0, W, hB);
+        this.bandTex.needsUpdate = true;
+        // (the atlas is stored bottom row first, as the canvas is flipped going up: the band's foot lands at H - y1)
+        this.tex.generateMipmaps = mips && k === bands.length - 1;
+        try { R.copyTextureToTexture(this.bandTex, this.tex, null, this._at.set(0, H - (y0 + hB))); } finally { this.tex.generateMipmaps = mips; }
+      });
+    } catch (e) { console.warn('sign atlas: partial update', e); this.full(); }
+  }
+  full() { this.fullPending = true; this.tex.needsUpdate = true; }
 }
 
 // ---------------------------------------------------------------- painting
