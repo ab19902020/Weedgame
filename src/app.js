@@ -398,7 +398,7 @@ function step(dt, render) {
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;
-  G.tiles.signAtlas.flush();
+  G.tiles.signAtlas.flush(G.renderer);
   G.save.tick();
   G.perf.frame(dt);
   G.perf.render.update();   // batching + distance culling within the quality budget
@@ -446,8 +446,13 @@ function step(dt, render) {
   G.skyBake?.update(dt);
   G.ibl?.update(dt);
   G.grass?.update(G.camera.position);
-  G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
-  if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
+  // (while the shaders build behind the loading screen, after the one warm-up frame that drew every hidden effect,
+  // no frame is drawn: nothing would be seen, and with everything still shown and unculled for the warm-up each would
+  // be the heaviest frame of the game, slowing the streets still streaming in)
+  if (!(G._warm && !G._warmDone && loading.active)) {
+    G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
+    if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
+  }
   G.frame++;
 }
 async function warmup() {
