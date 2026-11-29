@@ -7,7 +7,7 @@
 // physics as yours (carPhysics.js, `driven`), so contact is a real bump, not a fail. Escape zones (a service lane, the
 // garages) are places they're scripted to overshoot: once you're in one with a gap, they carry straight on past.
 import { ChaseScript, chooseSpawn, policeCap } from './chaseScript.js';
-import { Path, snapRoad, routePoints, keepLeft } from './util.js';
+import { Path, snapRoad, routePoints, keepLeft, routeLength } from './util.js';
 import { params, paramsFor, steerLock, steerPrecision } from '../carPhysics.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -98,9 +98,14 @@ export class Chase {
     const cur = car ? G.roadName(car.x, car.z) : '';
     if (why !== 'behind' && car) {
       const name = G.roadName(at.x, at.z), sn = snapRoad(net, at.x, at.z, name), back = this.T.spawn.backUp ?? 45;
-      let best = null, bd = -1;
-      for (const sg of [1, -1]) { const q = snapRoad(net, sn.x + Math.cos(sn.heading) * sg * back, sn.z + Math.sin(sn.heading) * sg * back, name); const d = Math.hypot(q.x - car.x, q.z - car.z); if (q.d < 20 && d > bd) { bd = d; best = q; } }
-      if (best && bd > Math.hypot(at.x - car.x, at.z - car.z)) at = { x: best.x, z: best.z };
+      // (only a point upstream of it: its way to you has to run back through the junction it was going to use)
+      const La = routeLength(net, at, to); let best = null, bd = -1;
+      for (const sg of [1, -1]) {
+        const q = snapRoad(net, sn.x + Math.cos(sn.heading) * sg * back, sn.z + Math.sin(sn.heading) * sg * back, name); if (!(q.d < 20)) continue;
+        const L = routeLength(net, q, to), d = Math.hypot(q.x - car.x, q.z - car.z);
+        if (L > La + back * 0.5 && L < La + back + 20 && d > bd) { bd = d; best = q; }
+      }
+      if (best) at = { x: best.x, z: best.z };
     }
     const pts = keepLeft(routePoints(net, at, to), this.T.keepLeft ?? 1.8), entry = Path.from(pts, 2.5);
     // where its line comes onto your road: it waits short of there until you've gone by
@@ -141,6 +146,8 @@ export class Chase {
     for (const c of this.cars) if (c?.v && !c.v.dead) this.G.traffic.remove(c.v);
     this.cars = [];
   }
+  // off altogether (a reset, a jump elsewhere, the end of the chapter): no cars, no script ticking on
+  stop() { this.clear(); this.active = false; this.pre = false; }
   // the cars stand down (escaped): sirens off, and they're taken away once they're out of sight or far off
   standDown() { for (const c of this.cars) if (c) { c.mode = 'standdown'; c.v.siren = false; c.v.lightsOnly = false; c.downT = 0; } }
   gaps() { const car = this.playerCar; return this.cars.filter(c => c && c.mode !== 'standdown').map(c => Math.hypot(c.v.x - car.x, c.v.z - car.z)); }
@@ -210,6 +217,18 @@ export class Chase {
       }
       G.carDyn.drive(v, dt, ctl); G.carDyn.flush(v);
       v.sp = Math.hypot(ph.vx, ph.vz);
+      // caught on a wall, a parked car or a kerb out of your sight: it's put a few metres on along its line
+      const free = (c.mode === 'entry' || c.mode === 'trail') && ctl && ctl.brake < 0.5 && ctl.throttle > 0.05;
+      c.stuckT = free && v.sp < 0.6 ? (c.stuckT || 0) + dt : 0;
+      if (c.stuckT > (this.T.unstickSecs ?? 2.5) && gap > (this.T.unstickMinGap ?? 40)) {
+        const P = c.path, i0 = c.st.i || 0, s1 = P.s[i0] + 12; let k = i0; while (k < P.n - 1 && P.s[k] < s1) k++;
+        if (k > i0) {
+          const k2 = Math.min(P.n - 1, k + 1), h = Math.atan2(P.z[k2] - P.z[k], P.x[k2] - P.x[k]);
+          v.x = P.x[k]; v.z = P.z[k]; v.y = G.tiles.ground(v.x, v.z) ?? v.y; if (k2 > k) v.heading = h;
+          ph.vx = ph.vz = ph.w = 0; c.st.i = k; c.unstuck = (c.unstuck || 0) + 1;
+        }
+        c.stuckT = 0;
+      }
     }
   }
   rollUp(dt) {

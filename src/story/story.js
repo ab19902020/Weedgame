@@ -103,7 +103,19 @@ export class Story {
   fade(to, secs = 0.6) {
     const e = this.el.fade; e.hidden = false; const from = +e.style.opacity || 0;
     if (this.skipping && to > 0) secs = 0.15;
-    return this.tween(secs, k => { e.style.opacity = String(from + (to - from) * k); if (k >= 1 && to <= 0) e.hidden = true; });
+    const fn = k => { e.style.opacity = String(from + (to - from) * k); if (k >= 1 && to <= 0) e.hidden = true; }; fn.fade = true;
+    return this.tween(secs, fn);
+  }
+  // the cutscene scripts see the story through this: once their step is cancelled (a dev jump, a reset) every timed
+  // call they make just never finishes, so a stale script can't fade the screen or move anyone afterwards
+  guard(live) {
+    const S = this, hang = () => new Promise(() => { });
+    const timed = new Set(['wait', 'say', 'fade', 'tween', 'walk', 'until', 'goInside', 'goOutside', 'carry', 'spill', 'place', 'cast']);
+    return new Proxy(S, { get(t, k) {
+      const v = t[k];
+      if (typeof v !== 'function' || !timed.has(k)) return v;
+      return (...a) => { if (!live()) return hang(); const r = v.apply(t, a); return r && typeof r.then === 'function' ? r.then(x => (live() ? x : hang())) : r; };
+    } });
   }
   // ---------------------------------------------------------------- the cast
   get hero() { const B = this.G.brothers; return B.actor[B.active]; }
@@ -228,7 +240,10 @@ export class Story {
   run(id, opts = {}) {
     const step = this.D.steps.find(s => s.id === id); if (!step) return;
     const tok = ++this.tok; this.mission = CH1; this.st.ch1 = 'active'; this.st.step = id;
-    this.vo.stop(); this.hold = null; this.scene = null; this.stepPrompt = null; this.objective(null); this.waits = this.waits.filter(w => w.keep); this.tweens = [];
+    this.vo.stop(); this.hold = null; this.scene = null; this.stepPrompt = null; this.objective(null); this.waits = this.waits.filter(w => w.keep);
+    // a fade under way carries on into the next step, except after a jump or a checkpoint load (straight back to picture)
+    this.tweens = this.tweens.filter(t => t.fn?.fade && !(opts.checkpoint || opts.jump));
+    if (opts.checkpoint || opts.jump) { this.el.fade.style.opacity = '0'; this.el.fade.hidden = true; }
     this.cow.set(true);
     if (!this.weather.active) { this.weather.begin(stageFor(this.D, id) || 'sunny', true, this.st.scale0); this.st.scale0 = this.weather.saved.scale; }
     else if (opts.checkpoint || opts.jump) this.weather.go(stageFor(this.D, id) || 'sunny', true);
@@ -244,7 +259,7 @@ export class Story {
   }
   // free roam again, Chapter 1 back to not started (dev), or finished
   reset(toFree = true) {
-    this.tok++; this.vo.stop(); this.chase?.clear(); this.clearCast(); this.hold = null; this.scene = null; this.stepPrompt = null; this.side = null; document.body.classList.remove('story-cine'); this.el.bars.hidden = true; this.el.skip.hidden = true;
+    this.tok++; this.vo.stop(); this.chase?.stop(); this.clearCast(); this.hold = null; this.scene = null; this.stepPrompt = null; this.side = null; document.body.classList.remove('story-cine'); this.el.bars.hidden = true; this.el.skip.hidden = true;
     this.objective(null); this.el.chase.hidden = true; this.el.skip.hidden = true; this.el.bars.hidden = true; this.fade(0, 0.2); this.pulse(false);
     this.G.hud.nav?.set?.(null); this.dropZone(null); this.weather?.end(); this.cow.set(false); this.mission = null;
     if (this._traffic) { this.G.traffic.maxVehicles = this._traffic; this._traffic = null; }
@@ -257,7 +272,7 @@ export class Story {
     this.scene = step.scene; this.el.bars.hidden = false; this.el.skip.hidden = false; document.body.classList.add('story-cine');
     await this.fade(1, 0.35);
     if (!live()) return;
-    try { await (step.scene === 'lastOrders' ? lastOrders(this) : smudge(this)); } catch (e) { console.warn('cutscene', e); }
+    try { const g = this.guard(live); await (step.scene === 'lastOrders' ? lastOrders(g) : smudge(g)); } catch (e) { console.warn('cutscene', e); }
     if (!live()) return;
     this.scene = null; this.skipping = false; this.el.bars.hidden = true; this.el.skip.hidden = true; this.dir.clear(); document.body.classList.remove('story-cine');
     if (step.scene === 'smudge') { const v = this.car(); if (v) { /* back out on the street by the car */ } }
@@ -374,6 +389,7 @@ export class Story {
     const G = this.G, car = this.car(), h = car.heading, fx = Math.cos(h), fz = Math.sin(h), lx = Math.sin(h), lz = -Math.cos(h);
     const side = car.def.W / 2;
     const r = this.cast('recipient' + d.n, d.look || null, car.x + fx * 7 + lx * (side + 2.2), car.z + fz * 7 + lz * (side + 2.2), car.y || 0, h + Math.PI);
+    r.outdoors = true;
     if (G.world.cur.rain > 0.2) r.look.umbrella = d.n === 5 ? 0 : 1;
     this.hold = { car, kind: 'handover' };
     this.dir.cut(handoverShot(car, r));
@@ -447,7 +463,7 @@ export class Story {
     const c = this.el.card; c.children[0].textContent = C.kicker; c.children[1].textContent = C.title; c.children[2].textContent = C.line; c.hidden = false; c.classList.add('show');
     await this.wait(this.G.Q?.get?.('cardhold') ? +this.G.Q.get('cardhold') : 5.5); if (!live()) return;
     c.classList.remove('show'); await this.wait(0.6); c.hidden = true;
-    this.mission = null; this.weather.end(); this.cow.set(false); this.chase.clear();
+    this.mission = null; this.weather.end(); this.cow.set(false); this.chase.stop();
     await this.fade(0, 1.2);
     G.hud.toast?.('Free roam · Chapter 1 continues another day', 4);
   }
@@ -526,6 +542,10 @@ export class Story {
     for (const a of this.actors) a.t += dt;
     for (const c of this.carried) { const a = c.a; c.obj.position.set(a.x + Math.cos(a.heading) * c.fwd, (a.y || 0) + c.h, a.z + Math.sin(a.heading) * c.fwd); c.obj.rotation.y = -a.heading; }
     // a scene's hero: the rig shows him walking/standing (B.update isn't running)
+    // people out on the street stand on the ground as it streams in (a teleported car's height can be stale)
+    for (const a of this.actors) if (a.outdoors) { const y = G.tiles.ground(a.x, a.z); if (y != null) a.y = y; }
+    // cutscenes and handovers: just the film on screen
+    document.body.classList.toggle('story-cine', !!(this.scene || this.hold));
     if (this.scene) { const a = this.hero; a.visible = true; if (!this.walkers.some(w => w.a === a)) a.speed = 0; }
     // the chase, the markers, the side quest, the prompt
     if (this.chase) { this.chase.update(dt); this.chaseHud(); }

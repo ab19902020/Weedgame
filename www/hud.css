@@ -698,4 +698,4 @@ body.padMode #race .rcNitro.fire { animation: rcNFirePad .55s ease-out; }
 #phone .phHang:disabled{opacity:.55}
 #phone .phCallScreen.ended .phTimer{color:#ff9f9f}
 /* chapter 1 cutscenes: only the film (bars, subtitles, skip) shows */
-body.story-cine #btns, body.story-cine #touch, body.story-cine #mini, body.story-cine #speedo, body.story-cine #clock, body.story-cine #ammo, body.story-cine #droneLaunch, body.story-cine #road, body.story-cine #guidance, body.story-cine #storyObj, body.story-cine #storyPrompt, body.story-cine #stickRest { display: none !important; }
+body.story-cine #btns, body.story-cine #touch, body.story-cine #mini, body.story-cine #speedo, body.story-cine #clock, body.story-cine #ammo, body.story-cine #droneLaunch, body.story-cine #road, body.story-cine #guidance, body.story-cine #storyObj, body.story-cine #storyPrompt, body.story-cine #stickRest, body.story-cine #gcRadioButton, body.story-cine #road { display: none !important; }
