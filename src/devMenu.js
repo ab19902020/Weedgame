@@ -51,7 +51,7 @@ export const vehicleName = m => VEHICLE_NAMES[m] || m.replace(/([a-z])([A-Z0-9])
 const SOURCE = { sportcars: 'sports car', realcars: 'real car' };
 const PAINTS = [['red', 0xc8161d], ['yellow', 0xf2b705], ['blue', 0x1b5fd6], ['green', 0x0f8a4a], ['white', 0xf2f2f2], ['black', 0x15161a], ['orange', 0xff6a00], ['purple', 0x7a2bbf], ['teal', 0x00a6c7], ['silver', 0xc9c9c9]];
 const STOCK = { rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
-const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['travel', 'Travel'], ['world', 'World'],
+const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['story', 'Story'], ['travel', 'Travel'], ['world', 'World'],
   ['emergency', 'Emergency'], ['character', 'Character'], ['graphics', 'Graphics']];
 const KEY = 'gc.dev';
 export const slug = s => String(s).toLowerCase().replace(/[✓×★🔒]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -73,7 +73,7 @@ export class DevMenu {
     const d = this.el;
     d.hidden = !on;
     if (!on) { this.hud.el('bDev').focus({ preventScroll: true }); return; }
-    if (!d.childElementCount) this.build(); else this.drawRaces?.();
+    if (!d.childElementCount) this.build(); else { this.drawRaces?.(); this.storyStatus?.(); }
     this.refresh(); this.show(this.tab);
     d.querySelector('.devTabs button.on')?.focus({ preventScroll: true });
   }
@@ -293,6 +293,32 @@ export class DevMenu {
     row('', [btn('Set out a race on the map', () => { this.toggle(false); G.racing.openEditor(); }, 'race-new', 'create custom waypoint'),
       btn('Quit the race', () => { if (G.racing?.race) G.racing.end('abandoned'); else toast('Not in a race'); }, 'race-quit', 'end abandon'),
       btn('Races app', () => this.app('races'), 'app-races', 'phone')]);
+
+    // ================================================================ Story (the Chapter 1 opening, the mission markers: story/story.js)
+    const S = G.story, jump = id => () => { this.toggle(false); S?.devJump(id); };
+    section('Chapter 1', 'story');
+    const chStatus = note('');
+    const statusText = () => { const st = S?.st; chStatus.textContent = !S?.ready ? 'Loading…' : `Chapter 1: ${st.ch1 === 'none' ? 'not started' : st.ch1 === 'done' ? 'completed' : 'under way · ' + st.step}${S.mission && S.mission !== 'ch1_opening' ? ' · side quest: ' + S.mission : ''}`; };
+    statusText(); this.storyStatus = statusText;
+    row('', [btn('Free roam · reset Chapter 1 to not started', jump('free'), 'story-free', 'reset chapter not started free roam'),
+      btn(() => 'Markers' + (S?.markers?.hideAll ? ' (hidden)' : ' (shown)'), () => S?.devJump('markers:toggle'), 'story-markers-toggle', 'show hide markers')]);
+    row('Scenes', [btn('Scene 1 · Last Orders', jump('lastOrders'), 'story-last-orders', 'cutscene pub firing'), btn('Scene 2 · the call to Kez', jump('kezCall'), 'story-kez-call', 'phone call'),
+      btn('Part 1 · Feet Sorted (drive)', jump('feetSorted'), 'story-feet-sorted', 'basic car whitley'), btn('Part 1 · meeting Smudge', jump('smudge'), 'story-smudge', 'cutscene whitley')]);
+    row('Drops', [1, 2, 3, 4, 5, 6].map(n => btn('Drop ' + n, jump('d' + n), 'story-drop-' + n, 'drop part 2')));
+    row('Chase', [btn('Beat 1 · spotted', jump('chase:1'), 'story-chase-1', 'police'), btn('Beat 2 · breathing room', jump('chase:2'), 'story-chase-2', 'police'),
+      btn('Beat 3 · car 2', jump('chase:3'), 'story-chase-3', 'police'), btn('Beat 4 · car 3', jump('chase:4'), 'story-chase-4', 'police'), btn('Beat 5 · escape', jump('chase:5'), 'story-chase-5', 'police escape'),
+      btn('Part 4 · the final call', jump('callBack'), 'story-final-call', 'phone kez')]);
+    row('Weather stage', ['sunny', 'sunnyNoon', 'sunnyAfternoon', 'overcast', 'lightRain', 'steadyRain', 'dusk', 'night'].map(k => btn(k, () => S?.devJump('weather:' + k), 'story-weather-' + k, 'weather timeline')));
+    section('Mission markers', 'story');
+    const mkRow = row('', []);
+    const drawMarkers = () => {
+      if (!S?.markers) return setTimeout(drawMarkers, 1500);
+      S.markers.resolve();
+      mkRow.replaceChildren(...S.markers.defs.flatMap(m => [btn(`Go to ${m.label || m.id}`, jump('marker:go:' + m.id), 'story-goto-' + m.id, 'marker teleport ' + m.type), btn(`Start ${m.label || m.id}`, jump('marker:force:' + m.id), 'story-force-' + m.id, 'marker trigger mission ' + m.type)]));
+      this.filter(); statusText();
+    };
+    drawMarkers();
+    note('Main story marker: yellow D at the pub by Shepherd\'s Hill. Side quests: blue ?. Subtitles always on; voice files (www/audio/vo/<id>.mp3) play when present.');
 
     // ================================================================ Travel
     section('Go to', 'travel');
