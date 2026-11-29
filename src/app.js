@@ -62,8 +62,10 @@ import { TechShop } from './techShop.js';
 
 class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || []) f(e); } }
 
-// WebGPU devices that fail at runtime fall back to the WebGL2 backend (remembered per device).
-const BACKEND_KEY = 'greenCounty.backend', APP_VERSION = '0.6.0';
+// WebGPU devices that fail at runtime fall back to the WebGL2 backend (remembered per device, for this release: the
+// next one tries WebGPU again, so a failure that release fixed doesn't keep a phone on WebGL2 for good; up to
+// v0.61 the key was fixed at '0.6.0', so one failure, ever, held it there)
+const BACKEND_KEY = 'greenCounty.backend', APP_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 function guardWebGPU() {
   const q = new URLSearchParams(location.search);
   if (!q.get('backend')) { try { if (localStorage.getItem(BACKEND_KEY) === 'webgl:' + APP_VERSION) { q.set('backend', 'webgl'); history.replaceState(null, '', '?' + q); } } catch { } }
