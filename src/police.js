@@ -221,15 +221,14 @@ export class Police {
     const G = this.G; inc.t += dt;
     if (inc.medical) {
       // someone hurt (shot and down, knocked out): the call goes to the ambulance service (emergency.js), not to us
-      if (inc.status === 'new' && inc.t > inc.callAt) { inc.status = 'reported'; G.hud.feed(`999 call: ${inc.label} · ${G.roadName(inc.x, inc.z) || 'nearby'} · ambulance requested`); }
+      if (inc.status === 'new' && inc.t > inc.callAt) { inc.status = 'reported'; }
       if (inc.status === 'reported' && !inc.medicalBusy && (inc.medicalDone || inc.medicalClosed)) { inc.status = 'cleared'; inc.t = 0; }
       return;
     }
     if (inc.status === 'new' && inc.t > inc.callAt) {
       inc.status = 'reported';
       const u = this.nearestUnit(inc.x, inc.z);
-      if (u && this.dispatch(u, inc.x, inc.z, inc.label, inc.injury || inc.type==='theft')) { inc.unit = u; inc.status = 'responding'; u.incident = inc; G.hud.feed(`999 call: ${inc.label} · ${G.roadName(inc.x, inc.z)} · ${u.id} responding`); }
-      else G.hud.feed(`999 call: ${inc.label} · no unit free yet`);
+      if (u && this.dispatch(u, inc.x, inc.z, inc.label, inc.injury || inc.type==='theft')) { inc.unit = u; inc.status = 'responding'; u.incident = inc; }
     }
     if (inc.status === 'reported' && inc.t % 10 < dt) { const u = this.nearestUnit(inc.x, inc.z); if (u && this.dispatch(u, inc.x, inc.z, inc.label, inc.injury || inc.type==='theft')) { inc.unit = u; inc.status = 'responding'; u.incident = inc; } }
     if (inc.status === 'responding') {
@@ -248,11 +247,10 @@ export class Police {
             mode: 'scene', sceneX: inc.x, sceneZ: inc.z, sceneT: 1e9, scenePose: k ? 'talk' : 'idle', t: 0, phase: 0, heading: 0, x: u.x + rx * (k ? 1.6 : -1.6), y: u.y, z: u.z + rz * (k ? 1.6 : -1.6), visible: true, alpha: 1, officer: true };
           G.peds.list.push(o); return o;
         });
-        G.hud.feed(`${u.id} on scene · ${inc.label}`);
       }
       // long responses get time to arrive (route length at blue-light speed plus margin), then stand down cleanly
       const limit = inc.respondLimit || (inc.respondLimit = 300 + (u.routeLen || 0) / 6);
-      if (inc.status === 'responding' && inc.t > limit && !inc.medicalBusy) { inc.status = 'cleared'; inc.t = 0; u.status = 'patrol'; u.siren = false; u.incident = null; u.target = null; u.dest = this.beatNode(u); G.hud.feed(`${u.id}: stood down (${inc.label}) · another unit dealt with it`); for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.brokenDown = false; } } for (const dd of inc.drivers || []) dd.gone = true; }
+      if (inc.status === 'responding' && inc.t > limit && !inc.medicalBusy) { inc.status = 'cleared'; inc.t = 0; u.status = 'patrol'; u.siren = false; u.incident = null; u.target = null; u.dest = this.beatNode(u); for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.brokenDown = false; } } for (const dd of inc.drivers || []) dd.gone = true; }
     }
     if (inc.status === 'onscene') {
       // officers walk to the scene, talk with drivers, then clear
@@ -270,7 +268,6 @@ export class Police {
         for (const d of inc.drivers || []) d.gone = true;
         u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.dest = this.beatNode(u);
         for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.v = 0; } }
-        G.hud.feed(`${u.id}: scene cleared, resuming patrol`);
       }
     }
   }
@@ -305,11 +302,11 @@ export class Police {
   updateBreakdown(inc, dt) {
     const G = this.G, u = inc.unit, car = G.traffic.byId.get(inc.parties[0]);
     for (const o of inc.officers || []) { const dx = inc.x - o.x, dz = inc.z - o.z, d = Math.hypot(dx, dz); if (d > 6) { o.x += dx / d * 1.2 * dt; o.z += dz / d * 1.2 * dt; o.speedNow = 1.2; o.scenePose = 'walk'; } else { o.speedNow = 0; o.scenePose = 'idle'; } G.peds.ground(o); }
-    if (!inc.truck && inc.t - inc.arrived > 5) { inc.truck = this.spawnRecovery(inc); if (inc.truck) G.hud.feed(`Recovery truck on its way · ${inc.label}`); }
+    if (!inc.truck && inc.t - inc.arrived > 5) { inc.truck = this.spawnRecovery(inc); }
     const tr = inc.truck;
     if (tr && !tr.dead && car && tr.h === car.h && !inc.loaded) { if (tr.lane !== car.lane) { const b0 = G.traffic.laneOffset(tr.h, tr.lane); tr.lane = car.lane; tr.lat += b0 - G.traffic.laneOffset(tr.h, tr.lane); } tr.stuck = 0; }
     // the truck pulls up behind the car (it is the car-following leader); loading takes ~20 s
-    if (tr && !tr.dead && !inc.loaded && car && ((tr.h === car.h && car.s - tr.s < 45) || Math.hypot(tr.x - car.x, tr.z - car.z) < 30) && tr.v < 1) { inc.loadT = (inc.loadT || 0) + dt; if (inc.loadT > 20) { inc.loaded = true; G.hud.feed('Broken-down car loaded onto the recovery truck'); } }
+    if (tr && !tr.dead && !inc.loaded && car && ((tr.h === car.h && car.s - tr.s < 45) || Math.hypot(tr.x - car.x, tr.z - car.z) < 30) && tr.v < 1) { inc.loadT = (inc.loadT || 0) + dt; if (inc.loadT > 20) { inc.loaded = true; } }
     const done = inc.loaded || inc.t - inc.arrived > 300 || !car;
     if (done) {
       if (car) { car.brokenDown = false; car.hazard = false; if (inc.loaded) G.traffic.remove(car); }
@@ -317,7 +314,6 @@ export class Police {
       for (const o of inc.officers || []) o.gone = true; for (const d of inc.drivers || []) d.gone = true;
       inc.status = 'cleared'; inc.t = 0; inc.resolvedHow = inc.loaded ? 'towed' : 'cleared';
       u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u);
-      G.hud.feed(`${u.id}: lane reopened, resuming patrol`);
     }
   }
   rejoin(u, n) {

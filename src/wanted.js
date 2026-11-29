@@ -70,11 +70,10 @@ export class Wanted {
     }
     // the public: someone who saw it rings 999
     const w = G.peds.near(p.x, p.z, 55).filter(q => q !== p && !q.dead && !q.officer);
-    if (!w.length) { G.hud.feed('Nobody saw that.'); return; }
+    if (!w.length) return;
     const caller = w[Math.floor(Math.random() * w.length)];
     caller.reactT = 0; caller.phoneT = 10;
     this.reports.push({ at: G.time + 6 + Math.random() * 6, x: p.x, z: p.z, level: next, road: G.roadName(p.x, p.z) });
-    G.hud.feed('A witness is calling 999…');
   }
   setLevel(n, msg) {
     n = clamp(n, 0, 5); if (n <= this.level) return;
@@ -284,7 +283,7 @@ export class Wanted {
         take('rear', r => r.along < 0 ? -r.along : 50 + r.along);
         take('left', r => Math.abs(r.side + 3) + Math.abs(r.along) * 0.3);
         take('right', r => Math.abs(r.side - 3) + Math.abs(r.along) * 0.3);
-        if (!this.contained) { this.contained = true; this.G.hud.feed('Police: containment — boxing you in'); }
+        this.contained = true;
       } else {
         this.contained = false;
         take('lead', r => (r.along < 0 ? 0 : 40) + r.d);
@@ -573,7 +572,7 @@ export class Wanted {
         B.out = clamp((B.out || 0) + (coming && !passed ? dt * 2.2 : passed ? -dt * 1.2 : 0), 0, 1);
         const k = 0.06 + 0.94 * B.out, ax = -s0 * B.kerb, az = c0 * B.kerb;
         B.strip.scale.z = k; B.strip.position.set(B.x + ax * 3.4 * (1 - k), B.y + 0.05, B.z + az * 3.4 * (1 - k));
-        if (coming && B.out > 0.5 && !B.called) { B.called = true; G.hud.feed('Police: stinger out'); }
+        if (coming && B.out > 0.5 && !B.called) { B.called = true; }
       }
       // the stinger: a car that runs over it (while it's out) loses its tyres
       if (B.strip && car && B.out > 0.7) {
@@ -622,7 +621,6 @@ export class Wanted {
       G.police.units.push(v); B.cars.push(v); this.deploy(v); v.law.mode = 'stop'; v.law.fixed = true;
     }
     this.blockT = this.level >= 4 ? 25 : 40;
-    G.hud.feed(this.level >= 4 ? 'Police: roadblock and stinger ahead' : 'Police: stinger deployed ahead');
   }
   edgeDir(h) { const net = this.G.net, p = [0, 0, 0, 0, 0]; net.at(h, Math.min(5, net.len[h >> 1] / 2), p); return Math.atan2(p[4], p[3]); }
   clearBlock() {

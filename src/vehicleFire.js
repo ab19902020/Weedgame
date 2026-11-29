@@ -236,7 +236,6 @@ export class VehicleFires {
     G.brothers.cam.shake = Math.max(G.brothers.cam.shake || 0, clamp(1.35 - d / 45, 0, 1.1) * Math.min(1.2, k));
     if (d < 120) G.haptics?.rumble?.(clamp(1.1 - d / 90, 0.15, 1), clamp(1 - d / 110, 0.1, 0.9), 350 + 450 * clamp(1 - d / 80, 0, 1));
     G.peds?.disturb?.(x, z, 140, 'blaze');
-    G.hud.feed('Explosion · ' + (G.roadName(x, z) || 'nearby'));
     G.events?.emit?.('explosion', { x, y: gy, z, by, v: src });
   }
   // what flies: glass, bits of trim and plastic, a number plate, panels (the bonnet, a door) and lumps of the engine

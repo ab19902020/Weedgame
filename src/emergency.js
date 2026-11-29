@@ -119,7 +119,6 @@ export class Emergency {
       Object.assign(unit, { siren: true, status: 'responding', target: { x, z }, persistent: true });
       this.calls.push({ unit, service, reason, incident, x, z, time: 0, stage: 'drive', t: 0, bestD: 1e9, lastH: last });
       if (medic && incident) incident.medicalBusy = true;
-      G.hud.feed((medic ? 'Ambulance' : 'Fire engine') + ' responding · ' + reason);
       return true;
     }
     return false;
@@ -143,7 +142,6 @@ export class Emergency {
     if (!this.sendCrew('fire', car.x, car.z, 'vehicle fire', null)) return false;
     const call = this.calls[this.calls.length - 1];
     call.car = car; call.heat = 1; call.fire = new THREE.Group(); this.G.scene.add(call.fire);
-    this.G.hud.feed('999 call: a ' + (car.def?.wheels === 2 ? 'motorbike' : 'car') + ' on fire · ' + (this.G.roadName(car.x, car.z) || 'nearby'));
     return true;
   }
   // ---------------------------------------------------------------- per frame
@@ -219,7 +217,6 @@ export class Emergency {
     const P = fire ? null : this.nextPatient(c);
     c.patient = P; c.stage = fire || P ? 'toRear' : 'check'; c.t = 0;
     this.G.audio?.play?.('Car_Door_Open', v.x, v.y + 1, v.z, 0.35);
-    this.G.hud.feed(fire ? 'Fire crew on scene' : 'Paramedics on scene');
   }
   // the vehicle's frame: forward and right; a point behind it (back metres past the rear, side to the right) and
   // one `along` forward of the centre
@@ -382,7 +379,7 @@ export class Emergency {
         P.x = lerp(L0[0], fx, e); P.z = lerp(L0[1], fz, e); P.y = lerp(L0[2], fy, e) + Math.sin(Math.PI * e) * 0.2; P.heading = lerpA(L0[3], c.bedHd, e);
         const mx = P.x - Math.cos(P.heading) * 0.8, mz = P.z - Math.sin(P.heading) * 0.8;
         this.face(A, mx, mz, 'hold', dt); this.face(B, mx, mz, 'hold', dt);
-        if (c.t > 2.1) { c.stage = 'back'; c.t = 0; if (c.incident && !this.waiting(c.incident).length) c.incident.medicalDone = true; G.hud.feed(P.dead ? 'Paramedics: the casualty did not survive' : 'Paramedics: patient on board, heading for hospital'); }
+        if (c.t > 2.1) { c.stage = 'back'; c.t = 0; if (c.incident && !this.waiting(c.incident).length) c.incident.medicalDone = true; }
         break;
       }
       case 'load': {
@@ -398,7 +395,7 @@ export class Emergency {
           c.alive ||= !P.dead;
           // more hurt here: the stretcher comes out again for the next one
           const N = this.nextPatient(c);
-          if (N) { c.patient = N; c.stage = 'doors'; c.t = 0; G.hud.feed(`Paramedics: ${this.waiting(c.incident).length + 1} more to see to here`); }
+          if (N) { c.patient = N; c.stage = 'doors'; c.t = 0; }
           else { c.stage = 'board'; c.t = 0; }
         }
         break;
@@ -515,7 +512,7 @@ export class Emergency {
         this.face(C, kx, kz, 'point', dt);
         if (a && b) {
           this.face(A, cx, cz, 'hold', dt, 0, 1); this.face(B, cx, cz, 'hold', dt);
-          if ((c.cut = (c.cut || 0) + dt) > 20) { c.stage = 'cutDone'; c.t = 0; G.hud.feed('Fire crew: the trapped driver is free'); }
+          if ((c.cut = (c.cut || 0) + dt) > 20) { c.stage = 'cutDone'; c.t = 0; }
         }
         break;
       }
@@ -543,7 +540,6 @@ export class Emergency {
   burnOut(c) {
     const car = c.car; if (!car) return;
     if (car.burning) this.G.vfire?.out?.(car);
-    this.G.hud.feed('Fire out · ' + (this.G.roadName(car.x, car.z) || 'the vehicle fire'));
   }
   // ---------------------------------------------------------------- building fires
   // A house, a shop, a takeaway or a pub alight (one of the buildings you can go into: interiors.json gives its front
@@ -572,7 +568,6 @@ export class Emergency {
     Object.assign(call, { building: s, heat: 1, fy: gy + 1.4, gy });
     call.fire = this.buildingFireMesh(s, gy); G.scene.add(call.fire);
     s.burning = true;
-    G.hud.feed('999 call: ' + (home ? 'a house fire' : 'a fire at ' + (s.title || s.name || 'a building')) + ' · ' + (s.street || G.roadName(fx, fz) || 'nearby'));
     return true;
   }
   // the windows it shows at (the ground floor's along the front, and upstairs on a house of two floors), each a fire
@@ -643,7 +638,6 @@ export class Emergency {
       m.position.x += Math.sin(win.rotation.y) * 0.02; m.position.z += Math.cos(win.rotation.y) * 0.02;
       G.scene.add(m); this.scorch.push(m);
     }
-    G.hud.feed('Fire out · ' + (s.title || s.street || 'the building'));
   }
   // ---------------------------------------------------------------- the forecourt
   // rounds through a pump: three and it goes up, a fire on the island that rolls black smoke out under the canopy
@@ -676,12 +670,10 @@ export class Emergency {
     call.src = { x: isl.x, y: gy + 0.05, z: isl.z, heading: isl.heading ?? 0, hx: 2.6, hz: 1.4, h: 2.4, embers: 1.5, rate: 1.3, size: 1.2, smokeRate: 1.6, density: 0.9, light: 3, reach: 20 };
     // the pump goes up: a fireball rolling out under the canopy
     G.vfire?.boom?.(isl.x, gy + 0.9, isl.z, 1.2, 'player');
-    G.hud.feed('999 call: a fire at the pumps · ' + (st.name || 'the petrol station'));
     return true;
   }
   forecourtOut(c) {
     const { st, isl } = c.forecourt; isl.burning = false; isl.hits = 0; isl.burnt = this.G.time;
-    this.G.hud.feed('Fire out · ' + (st.name || 'the forecourt'));
   }
   // the hose: a ribbon turned to face the camera (so it reads as a round hose from any angle), from the pump
   // coupling down to the ground, along it to the second firefighter, up through his hands and on to the branch

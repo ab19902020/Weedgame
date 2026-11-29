@@ -164,10 +164,9 @@ export class HomeTV {
     c.fillStyle = '#c8916c'; c.beginPath(); c.arc(320, 170 + Math.sin(t * 2.1) * 1.5, 34, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#3a2a20'; c.beginPath(); c.arc(320, 158, 35, Math.PI, 0); c.fill();
     c.fillStyle = '#e9edf3'; c.fillRect(300, 210, 40, 30);
-    // lower third and the ticker: local headlines, and whatever the police are dealing with now
-    const live = (G.police?.incidents || []).filter(i => i.status !== 'cleared').map(i => 'Live: ' + i.label);
-    const lines = [...live, ...HEADLINES], k = Math.floor(t / 6) % lines.length;
-    c.fillStyle = '#b80f1f'; c.fillRect(0, 280, 120, 34); c.fillStyle = '#fff'; c.font = 'bold 18px sans-serif'; c.fillText(live.length ? 'BREAKING' : 'BERKS NEWS', 10, 303);
+    // lower third and the ticker: the local headlines (no running commentary on the police and ambulances)
+    const lines = HEADLINES, k = Math.floor(t / 6) % lines.length;
+    c.fillStyle = '#b80f1f'; c.fillRect(0, 280, 120, 34); c.fillStyle = '#fff'; c.font = 'bold 18px sans-serif'; c.fillText('BERKS NEWS', 10, 303);
     c.fillStyle = 'rgba(255,255,255,0.94)'; c.fillRect(120, 280, W - 120, 34); c.fillStyle = '#0b1d3a'; c.font = 'bold 17px sans-serif'; c.fillText(lines[k].slice(0, 58), 132, 303);
     c.fillStyle = '#081428'; c.fillRect(0, 314, W, 30); c.fillStyle = '#f2c94c'; c.font = '15px sans-serif';
     const tick = lines.join('   •   '), w = c.measureText(tick).width, x = W - ((t * 70) % (w + W));
