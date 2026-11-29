@@ -45,6 +45,64 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.60
+
+**Chapter 1: "Just a Few Weeks"**, the opening story chapter (brief: `docs/prompts/chapter1-opening-scene.md`).
+The game still starts in free roam and nothing nags you: Chapter 1 is optional and starts only when you walk into
+the yellow **D** marker at the door of The Shepherd's Crook pub (Woodley). Blue **?** markers mark the optional side
+quests (Gone Fishin' at South Lake, Street Racer in Woodley). All markers show on the minimap and the Road Atlas, hide
+while another mission runs, go once that mission is done, and can be hidden from the dev menu.
+
+* **Part 1 · Last Orders.** A letterboxed cutscene in the pub: Dez trips with three pints over Terry, and Brian
+  sacks him. Hold F (or the skip chip) to skip. Kez then rings: answer through the phone (a new Contacts and Messages
+  app, with a call screen that shows a timer and subtitles). Dez's basic car (a tired hatchback, the `banger` tune:
+  slower, softer and with less grip than anything else) waits at the kerb. Drive to Northumberland Avenue in Whitley
+  and go inside to meet Smudge at his kitchen table. He slides the bag across.
+* **Part 2 · Six Drops**, each 1 to 3 minutes' drive from the last, with the day moving on as you go:
+  1. Dawlish Road (sunny, late morning): an easy handover.
+  2. Gillette Way (sunny afternoon): **timed**, 2:30. Late is allowed, but the customer moans.
+  3. Lincoln Road, round the back on Surrey Road (overcast): **stealth**. Park out the front and Kez texts a warning.
+  4. Whitley Street (light rain turning to steady rain, then dusk): **traffic**, with the roads busier.
+  5. The corner shop on Upper Redlands Road (night): **redirect**. Kez rings and moves you to the Christchurch
+     Green bus stop.
+  6. Stanhope Road (night, rain): **busted**. A police car rolls up as the bag changes hands.
+* **Part 3 · the chase**, fully scripted, with no pursuit AI. Car 1 sets off right behind you. After a short
+  breather, car 2 cuts in from a side road ahead. Car 3 joins from another road, and three cars press for 20 s.
+  Then you lose them: either keep 110 m clear for 5 s, or reach a back lane or garage block (Stanhope back lane,
+  the Hexham Road garages, the Windermere Road back lane) with them 10 m off your bumper. The cars rubber-band
+  gently and are capped at just over the banger's top speed. They hold back rather than ram, keep left, and wait at
+  the mouth of their side road until you've gone by. You are busted if you stop with one on you for 4.5 s, or with
+  two boxing you in for 3 s. All of this tuning lives in `www/data/story/chapter1_opening.json` (`chase.tuning`).
+  A failed attempt restarts the chase from Stanhope Road.
+* **The end.** Kez rings back, then fade, save, the CHAPTER 1 / "Just a Few Weeks" title card, and back to free roam,
+  where the clock and weather are your own again.
+* **Weather timeline.** Story progress drives the weather, not the clock: sunny → overcast → light rain → steady
+  rain → dusk → night. Each stage blends the sky, light, rain and wet roads over about 20 s, and the clock is slowed
+  for the chapter (`weather` in the chapter data).
+* **Data-driven.** Missions, steps, drops, lines, weather stages, markers, chase spawn roads and escape zones are all
+  in `www/data/story/chapter1_opening.json`. The pub is added as a story site in `www/data/story/sites.json`.
+* **Voice.** The full script is exported as `www/data/vo/chapter1_opening.json` and `.md` (78 lines with speaker,
+  voice profile, delivery notes and scene; `tools/story/build_vo.mjs`). **No audio ships**: a line plays
+  `www/audio/vo/<id>.mp3` only if it's listed in `www/audio/vo/index.json` (empty for now). Otherwise its subtitle
+  shows for a time worked out from its length.
+* **Saves.** A save stores the chapter's state (not started / step / done), its checkpoint, Kez's texts, the hidden
+  markers and the chase attempts. A save made mid-chapter resumes at the last checkpoint.
+* **Dev menu → Story.** Jump to free roam, any scene or part, each drop, each chase beat (1–5) and the final call. Set
+  any weather stage, show or hide markers, and teleport to or force-start any marker. URL: `?story=<step>`, for
+  example `?story=d4` or `?story=chase:4`.
+* **Tests.** `tools/test/unit/chapter1.test.mjs` covers markers and free roam, step and drop order, drop spacing on
+  the real road network, chase beats, escape and bust, the weather timeline, VO export integrity and the subtitle
+  fallback. `tools/story/sim.mjs` drives the real road network and car physics with a bot (`drives` gives drive times;
+  `chase` runs bot attempts).
+
+What's simplified:
+* Dez's cow head is a mask fitted over the hero rig.
+* Brian, Terry, Smudge and the customers are the game's procedural people.
+* The wipers don't animate.
+* The side quests are thin wrappers over the existing fishing and racing.
+* The police follow authored entry routes and then your own trail, not hand-made splines.
+* There are no voice recordings.
+
 ## New in v0.59
 
 The v0.58 still-to-do list, checked with the same whole-map audit (`tools/test/mapAudit.mjs`, every one of the
