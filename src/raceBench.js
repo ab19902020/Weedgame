@@ -50,6 +50,9 @@ export class RaceBench {
     if (G.brothers) { wrap(G.brothers, 'followCam', 'brothers.followCam'); wrap(G.brothers, 'cameraFx', 'brothers.cameraFx'); }
     if (G.racing?.fx) { wrap(G.racing.fx, 'update', 'racing.fx.update'); wrap(G.racing.fx, 'lines', 'racing.fx.lines'); }
     if (G.racing?.hud) wrap(G.racing.hud, 'update', 'racing.hud.update');
+    // (inside the HUD: the minimap each frame, and its cached map redrawn when you've moved or zoomed far enough)
+    if (G.hud) { wrap(G.hud, 'drawMini', 'hud.drawMini'); if (G.hud.atlas) { wrap(G.hud.atlas, 'minimap', 'hud.minimap'); wrap(G.hud.atlas, 'miniCache', 'hud.miniCache'); } }
+    if (G.cockpit) wrap(G.cockpit, 'renderMirror', 'cockpit.renderMirror');
     // tiles arriving from the worker (outside the frame callback: the main thread is still blocked while they're built)
     const T = G.tiles, ev = this.ev = { tiles: 0, tileMs: 0, compiles: 0, compileMs: 0, upload: 0, uploadMs: 0 };
     if (T && typeof T.onResult === 'function') {

@@ -2,7 +2,7 @@
 // runs the three passes (parked, 30 mph, 70 mph with nitro) round Woodley Streets with the simulation stepped 1/60 s a
 // frame, saves the log and prints the summary. Optionally records a Chrome trace for garbage collection and the page's
 // own painting (the overlays drawn over the game).
-//   xvfb-run -a node tools/perf/racebench.js --out perf/before.json [--size 640x288] [--dpr 1] [--trace] [--query a=b&c=d] [--quality medium]
+//   xvfb-run -a node tools/perf/racebench.js --out perf/before.json [--port 8080] [--size 640x288] [--dpr 1] [--trace] [--query a=b&c=d] [--quality medium] [--scale 0.5 | --quick]
 // The GPU here is software (lavapipe): frame times are dominated by it and say nothing about a phone. The main-thread
 // times (cpu, per system), draw calls, triangles, compiles, uploads and garbage collection are what to compare.
 const fs = require('fs'), path = require('path');
@@ -17,13 +17,21 @@ const Q = arg('query', ''), QUALITY = arg('quality', 'medium'), TRACE = arg('tra
   await p.goto(`http://localhost:${PORT}/index.html?backend=webgl&fixedres=1&quality=${QUALITY}&qa=1&fixeddt=0.016667&time=13&weather=clear${Q ? '&' + Q : ''}`);
   await p.waitForFunction(() => window.GC && GC.hud && GC.hud.menu, null, { timeout: 0, polling: 500 });
   await p.evaluate(() => { localStorage.clear(); document.querySelector('[data-go="play"]')?.click(); });
+  // (how long from Play until the loading screen lifts: the streets streamed in and the shaders built)
+  const tPlay = Date.now();
+  await p.waitForFunction(() => window.GC && GC.loading && !GC.loading.active, null, { timeout: 0, polling: 250 });
+  const loadSec = Math.round((Date.now() - tPlay) / 100) / 10;
+  console.log(`loading screen up ${loadSec} s after Play`);
   await p.waitForFunction(() => window.GC && GC.frame > 30 && !GC._needGround && GC.racing?.ready, null, { timeout: 0, polling: 500 });
   if (TRACE) await b.startTracing(p, { path: OUT.replace(/\.json$/, '') + '.trace.json', categories: ['devtools.timeline', 'v8', 'disabled-by-default-v8.gc', 'blink', 'cc', 'gpu'] });
   const t0 = Date.now();
-  const quick = arg('quick', false) ? [{ name: 'parked', speed: 0, seconds: 2 }, { name: 'race70', speed: 70 / 2.237, seconds: 5, nitroAt: 2 }] : undefined;
+  // (--quick: a short smoke run; --scale k: the three passes k times as long, nitro at the same share of the way)
+  const k = Number(arg('scale', 1));
+  const quick = arg('quick', false) ? [{ name: 'parked', speed: 0, seconds: 2 }, { name: 'race70', speed: 70 / 2.237, seconds: 5, nitroAt: 2 }]
+    : k !== 1 ? [{ name: 'parked', speed: 0, seconds: 10 * k }, { name: 'cruise30', speed: 30 / 2.237, seconds: 30 * k }, { name: 'race70', speed: 70 / 2.237, seconds: 30 * k, nitroAt: 12 * k }] : undefined;
   const log = await p.evaluate(passes => GC.raceBench.run({ save: false, passes }), quick);
   if (TRACE) await b.stopTracing();
-  log.harness = { size: [W, H], dpr: DPR, quality: QUALITY, query: Q, seconds: Math.round((Date.now() - t0) / 1000), renderer: 'software (lavapipe via ANGLE, WebGL2 backend) in a container: GPU-side numbers are not a phone\'s' };
+  log.harness = { loadSec, size: [W, H], dpr: DPR, quality: QUALITY, query: Q, seconds: Math.round((Date.now() - t0) / 1000), renderer: 'software (lavapipe via ANGLE, WebGL2 backend) in a container: GPU-side numbers are not a phone\'s' };
   fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(log, null, 1));
   if (TRACE) log.trace = traceSummary(OUT.replace(/\.json$/, '') + '.trace.json');
   if (TRACE) fs.writeFileSync(OUT, JSON.stringify(log, null, 1));
