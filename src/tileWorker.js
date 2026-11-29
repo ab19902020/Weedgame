@@ -21,7 +21,7 @@ async function loadSites(url) {
     for (const s of d.sites || []) {
       if (!s.bkey || s.bi == null) continue;
       let t = M.get(s.bkey); if (!t) M.set(s.bkey, t = new Map());
-      t.set(s.bi, { ...s, name: parody(s.name || '') });   // (everything the site carries, under its parody name)
+      t.set(s.bi, { ...s, name: parody(s.name || '') });   // (the whole site, for its doors and fascia; its name as the parody)
     }
     return M;
   } catch { return new Map(); }

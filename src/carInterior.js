@@ -150,7 +150,7 @@ export function cabinLayout(model, def, lines = null) {
 // chrome, leather and skin catch the sky and the sun.
 const K = { plastic: 0, soft: 1, leather: 2, fabric: 3, gloss: 4, metal: 5, rubber: 6, carpet: 7, glow: 8, skin: 9, cloth: 10, grille: 11 };
 const hash3 = p => fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-function cabinMaterial() {
+function cabinMaterial(glowP) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const ka = attribute('ka', 'vec2'), kind = ka.x, ao = ka.y, col = attribute('col', 'vec3');
   const is = k => step(abs(kind.sub(k)), 0.5);
@@ -167,20 +167,24 @@ function cabinMaterial() {
   const albedo = col.mul(grain);
   // light: the sky (mostly grey: it's bounced round the cabin), the sun through the glass, the street lamps
   const sky = mix(vec3(U.horizon), vec3(U.zenith), n.y.mul(0.5).add(0.5)), grey = dot(sky, vec3(0.3, 0.5, 0.2));
-  const amb = mix(vec3(grey), sky, 0.35).mul(ao.mul(1.6).add(0.05)).add(0.012);
+  // (what faces down, the headlining and the visors, sees the cabin rather than the sky)
+  const amb = mix(vec3(grey), sky, 0.12).mul(ao.mul(1.6).add(0.05)).mul(mix(float(1), float(0.6), max(n.y.negate(), 0))).add(0.012);
   const sunHigh = smoothstep(0.55, 0.95, U.sunDir.y);
   const sun = vec3(U.sunCol).mul(max(dot(n, U.sunDir), 0)).mul(ao.mul(ao)).mul(float(1).sub(sunHigh.mul(0.7))).mul(1.15);
-  const lamps = lightPool(positionWorld).mul(0.45);
+  // (the street lamps' light through the glass, less of it the deeper in; at night the dials' glow on the wheel and the hands)
+  const lamps = lightPool(positionWorld).mul(ao.mul(0.3).add(0.05));
+  const gd = positionWorld.sub(glowP).length(), dials = vec3(0.32, 0.5, 0.78).mul(float(0.05).div(gd.mul(gd).mul(6).add(0.15))).mul(U.night);
+  const dark = vec3(0.02, 0.022, 0.03).mul(U.night).mul(ao.add(0.3));
   // reflections: the view bounced off the surface sees the sky through the glass above the dash, the dark cabin below
   const Vd = normalize(positionWorld.sub(cameraPosition)), R = reflect(Vd, n);
   const env = mix(vec3(0.012, 0.012, 0.014), mix(vec3(U.horizon), vec3(U.zenith), R.y.max(0)), smoothstep(-0.1, 0.35, R.y)).mul(ao.mul(0.75).add(0.25));
   const fres = pow(float(1).sub(max(dot(Vd.negate(), n), 0)), 4);
-  const shine = is(K.gloss).mul(fres.mul(0.85).add(0.07)).add(is(K.metal).mul(0.8)).add(is(K.leather).mul(fres.mul(0.3).add(0.035)))
+  const shine = is(K.gloss).mul(fres.mul(0.85).add(0.07)).add(is(K.metal).mul(0.5)).add(is(K.leather).mul(fres.mul(0.14).add(0.03)))
     .add(is(K.soft).mul(fres.mul(0.12).add(0.012))).add(is(K.skin).mul(fres.mul(0.18).add(0.02))).add(is(K.plastic).mul(fres.mul(0.08)));
-  const tint = mix(vec3(1), albedo.mul(2.5).min(1), is(K.metal));
+  const tint = mix(vec3(1), albedo.mul(1.6).min(1), is(K.metal));
   const spec = env.mul(shine).mul(tint);
   const hi = vec3(U.sunCol).mul(pow(max(dot(R, U.sunDir), 0), 48)).mul(shine).mul(ao.mul(ao)).mul(2.5).mul(tint);
-  const lit = albedo.mul(amb.add(sun).add(lamps)).add(spec).add(hi);
+  const lit = albedo.mul(amb.add(sun).add(lamps).add(dials).add(dark)).add(spec).add(hi);
   m.colorNode = mix(lit, col.mul(mix(float(0.8), float(1.3), U.night)), is(K.glow));
   return m;
 }
@@ -321,11 +325,11 @@ function bakeAO(geos, Lc, eyeP, occluders) {
 // colour themes: the dash top, trim, lower plastics, seat leather and its insert, the accent (metal, or the
 // sports cars' red), piano black, the headlining, the carpet, the wheel
 const THEMES = [
-  { top: 0x1a1b1d, trim: 0x2d2f33, lower: 0x222326, seat: 0x26272a, insert: 0x1c1d1f, accent: 0xaab0b8, gloss: 0x07080a, roof: 0x9b978f, carpet: 0x19191b, wheel: 0x161618 },
-  { top: 0x1b1a1a, trim: 0x2d2b29, lower: 0x211f1e, seat: 0x7a4628, insert: 0x653a21, accent: 0xb6ad9e, gloss: 0x090808, roof: 0xa59e92, carpet: 0x1d1b19, wheel: 0x1a1817 },
-  { top: 0x232427, trim: 0x494b50, lower: 0x2d2e31, seat: 0x3e4045, insert: 0x303236, accent: 0xa0a5ac, gloss: 0x090a0b, roof: 0xb7b4ad, carpet: 0x232426, wheel: 0x1b1c1e },
+  { top: 0x1a1b1d, trim: 0x2d2f33, lower: 0x222326, seat: 0x26272a, insert: 0x1c1d1f, accent: 0x80868e, gloss: 0x07080a, roof: 0x9b978f, carpet: 0x19191b, wheel: 0x161618 },
+  { top: 0x1b1a1a, trim: 0x2d2b29, lower: 0x211f1e, seat: 0x7a4628, insert: 0x653a21, accent: 0x8f877a, gloss: 0x090808, roof: 0xa59e92, carpet: 0x1d1b19, wheel: 0x1a1817 },
+  { top: 0x232427, trim: 0x494b50, lower: 0x2d2e31, seat: 0x3e4045, insert: 0x303236, accent: 0x7b8087, gloss: 0x090a0b, roof: 0xb7b4ad, carpet: 0x232426, wheel: 0x1b1c1e },
   { top: 0x141415, trim: 0x232325, lower: 0x1a1a1b, seat: 0x1e1e20, insert: 0x9e1c22, accent: 0xc42a2a, gloss: 0x060607, roof: 0x3a3a3d, carpet: 0x141415, wheel: 0x121213 },
-  { top: 0x29251f, trim: 0x8c8172, lower: 0x3b352f, seat: 0xcdbc9f, insert: 0xbca98a, accent: 0xbdb6aa, gloss: 0x0a0908, roof: 0xc6c0b4, carpet: 0x2f2a25, wheel: 0x231f1b },
+  { top: 0x29251f, trim: 0x8c8172, lower: 0x3b352f, seat: 0xcdbc9f, insert: 0xbca98a, accent: 0x938c80, gloss: 0x0a0908, roof: 0xc6c0b4, carpet: 0x2f2a25, wheel: 0x231f1b },
 ];
 function themeFor(model, def, Lc) {
   if (Lc.kind === 'sport') return THEMES[model.length % 2 ? 3 : 0];
@@ -355,7 +359,17 @@ export function wingMirrors(model, def, geo, Lc) {
       n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
     }
     if (n < 4 || z1 - z0 < 0.05 || y1 - y0 < 0.04) continue;
-    out.push({ x: x0 - 0.005, y: (y0 + y1) / 2, z: s * (z0 + (z1 - z0) * 0.58), hy: Math.min(0.05, (y1 - y0) * 0.36), hz: Math.min(0.09, (z1 - z0) * 0.34) });
+    // the glass on the housing's back face (the outer part, past the arm): the extent of its rearmost few centimetres
+    const zo = Math.max(edge, z0 + (z1 - z0) * 0.35), win = (x, y, z) => z >= zo && x >= Lc.ws0 - 0.75 && x <= Lc.ws0 + 0.35 && y >= Lc.belt - 0.08 && y <= Lc.belt + 0.4;
+    let xb = 9; for (let i = 0; i < p.length; i += 3) if (win(p[i], p[i + 1], p[i + 2] * s)) xb = Math.min(xb, p[i]);
+    let by0 = 9, by1 = -9, bz0 = 9, bz1 = -9;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2] * s;
+      if (!win(x, y, z) || x > xb + 0.05) continue;
+      by0 = Math.min(by0, y); by1 = Math.max(by1, y); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z);
+    }
+    if (xb > 8 || by1 - by0 < 0.03 || bz1 - bz0 < 0.04) { xb = x0; by0 = y0; by1 = y1; bz0 = zo; bz1 = z1; }
+    out.push({ x: xb - 0.006, y: (by0 + by1) / 2, z: s * (bz0 + bz1) / 2, hy: Math.min(0.055, (by1 - by0) * 0.42), hz: Math.min(0.095, (bz1 - bz0) * 0.42) });
   }
   if (out.length === 1) out.push({ ...out[0], z: -out[0].z });   // (one found: the car's the same on the other side)
   return out;
@@ -488,7 +502,7 @@ function buildCabin(Lc, T, mirrors) {
   for (const s of [1, -1]) {
     const a0 = V(ws0 - 0.03, Math.max(belt, scut) - 0.01, s * (inner + 0.035)), a1 = V(ws1 + 0.025, roofY - 0.012, s * (inner - 0.015));
     const path = [0, 0.25, 0.5, 0.75, 1].map(t => a0.clone().lerp(a1, t));
-    P.add(tube(path, t => [lerp(0.05, 0.036, t), lerp(0.03, 0.024, t)], V(0, 0, -s)), K.fabric, shade(T.roof, 0.9));
+    P.add(tube(path, t => [lerp(0.05, 0.036, t), lerp(0.03, 0.024, t)], V(0, 0, -s)), K.fabric, shade(T.roof, 0.72));
     const b0 = V(xB, belt - 0.03, s * (inner + 0.03)), b1 = V(xB - 0.03, roofY - 0.01, s * (inner - 0.02));
     P.add(tube([b0, b0.clone().lerp(b1, 0.5), b1], () => [0.055, 0.028], V(0, 0, -s)), K.plastic, shade(T.roof, 0.8));
     // the belt from its anchor on the pillar down beside the seat
@@ -496,7 +510,7 @@ function buildCabin(Lc, T, mirrors) {
     P.add(along(new THREE.BoxGeometry(0.045, anchor.distanceTo(foot), 0.004), anchor, foot), K.cloth, 0x202124);
     P.add(place(rbox(0.035, 0.05, 0.012, 0.005), anchor.x, anchor.y + 0.01, anchor.z - s * 0.005), K.metal, 0x777b82);
     const c0 = V(roofEnd + 0.3, belt, s * (inner + 0.02)), c1 = V(roofEnd + 0.04, roofY - 0.015, s * (inner - 0.04));
-    P.add(tube([c0, c0.clone().lerp(c1, 0.5), c1], t => [lerp(0.13, 0.08, t), 0.03], V(0, 0, -s)), K.fabric, shade(T.roof, 0.88));
+    P.add(tube([c0, c0.clone().lerp(c1, 0.5), c1], t => [lerp(0.13, 0.08, t), 0.03], V(0, 0, -s)), K.fabric, shade(T.roof, 0.75));
     if (s < 0 || rear) {   // grab handles (not over the driver)
       const gx = s < 0 ? eyeX + 0.12 : xB - 0.32, gy = roofY - 0.02, gz = s * (inner - 0.03);
       P.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(gx - 0.11, gy, gz), V(gx - 0.085, gy - 0.045, gz - s * 0.02), V(gx + 0.085, gy - 0.045, gz - s * 0.02), V(gx + 0.11, gy, gz)]), 16, 0.009, 8), K.plastic, shade(T.roof, 0.75));
@@ -516,7 +530,7 @@ function buildCabin(Lc, T, mirrors) {
     for (const z of [-0.06, 0.06]) P.add(place(rbox(0.05, 0.006, 0.07, 0.003), ws1 - 0.085, roofY - 0.047, z), K.gloss, 0x2a2926);
     P.add(place(rbox(0.016, 0.006, 0.03, 0.003), ws1 - 0.05, roofY - 0.047, 0), K.glow, 0x3a0c08);
     for (const s of [1, -1]) {
-      P.add(place(rbox(0.16, 0.022, 0.34, 0.01), ws1 - 0.095, roofY - 0.03, s * 0.385, 0, 0, -0.05), K.fabric, shade(T.roof, 0.93));
+      P.add(place(rbox(0.16, 0.016, 0.33, 0.008), ws1 - 0.095, roofY - 0.022, s * 0.385, 0, 0, -0.04), K.fabric, shade(T.roof, 0.93));
       P.add(place(new THREE.CylinderGeometry(0.004, 0.004, 0.05, 8), ws1 - 0.04, roofY - 0.03, s * 0.2, Math.PI / 2, 0, 0), K.plastic, shade(T.roof, 0.6));
     }
     const tanA = (roofY - scut) / Math.max(0.05, ws0 - ws1), mx = ws1 + 0.06, my = roofY - 0.06 * tanA - 0.075;
@@ -526,7 +540,11 @@ function buildCabin(Lc, T, mirrors) {
     const nrm = V(-1, 0, 0).applyQuaternion(q), cen = V(mx, my, 0.02).addScaledVector(nrm, 0.0185);
     out.anchors.mirrors = [{ c: cen, n: nrm, w: 0.112, h: 0.028, r: 0.024, u: [0.64, 0.36], v: [0.3, 0.74] }];
   }
-  for (const m of mirrors) out.anchors.mirrors.push({ c: V(m.x, m.y, m.z), n: V(-1, 0, 0), w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, u: m.z > 0 ? [0.34, 0.0] : [1.0, 0.66], v: [0.14, 0.62] });
+  // (each wing mirror's glass turned part way towards the driver, as you'd set it, a little proud of the housing)
+  for (const m of mirrors) {
+    const c = V(m.x - 0.01, m.y, m.z), n = V(-1, 0, 0).multiplyScalar(0.45).add(V(eyeX, eye, DZ).sub(c).setY(0).normalize().multiplyScalar(0.55)).normalize();
+    out.anchors.mirrors.push({ c, n, w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, u: m.z > 0 ? [0.34, 0.0] : [1.0, 0.66], v: [0.14, 0.62] });
+  }
   // ---- seats: a cushion with bolsters either side of a stitched insert, a backrest shaped round your back, a
   // headrest on chrome posts; the base under it; a bench behind where there's a back seat
   const seat = (zc, wHalf, rearBench) => {
@@ -635,7 +653,7 @@ export class Cockpit {
     this.clusterT = new THREE.CanvasTexture(this.clusterC); this.clusterT.colorSpace = THREE.SRGBColorSpace;
     this.screenT = new THREE.CanvasTexture(this.screenC); this.screenT.colorSpace = THREE.SRGBColorSpace;
     this.wipe = uniform(1);
-    this.mat = cabinMaterial();
+    this.glowP = uniform(new THREE.Vector3()); this.mat = cabinMaterial(this.glowP);
     // the mirrors: a camera looking back from over the roof, drawn small every few frames (not on the lowest setting)
     const q = G.quality || 'medium';
     this.mirrorEvery = q === 'low' || G.Q?.get?.('mirrors') === '0' ? 0 : q === 'high' ? 2 : 3;
@@ -713,7 +731,8 @@ export class Cockpit {
     });
     this.scene.add(grp);
     if (this.G.Q?.get?.('qa')) console.log(`cabin ${model}: ${(performance.now() - t0).toFixed(0)} ms, ${B.static.index.count / 3} triangles`);
-    return { grp, Lc, piv, turn, hands, arms, wipers };
+    const A = B.anchors.cluster;
+    return { grp, Lc, piv, turn, hands, arms, wipers, glowAt: V(A.x - 0.05, A.y, A.z) };
   }
   // called by VehicleRenderer for your car while you're in the driver's seat, with its sprung body matrix
   place(v, bodyM, steer) {
@@ -731,6 +750,7 @@ export class Cockpit {
     this.cur = c; this.seen = true; c.grp.visible = true;
     c.grp.matrix.copy(bodyM); c.grp.matrixWorldNeedsUpdate = true;
     c.turn.rotation.x = (steer || 0) * STEER_RATIO;   // (+ steer turns right: the rim clockwise from the seat)
+    this.glowP.value.copy(c.glowAt).applyMatrix4(bodyM);
     if (v.handSkin != null && c.skinHex !== v.handSkin) { c.skinHex = v.handSkin; for (const h of c.hands) recolour(h.geometry, v.handSkin); for (const a of c.arms) recolour(a.wrist.geometry, v.handSkin); }
     if (v.handCloth != null && c.clothHex !== v.handCloth) { c.clothHex = v.handCloth; for (const a of c.arms) { recolour(a.fore.geometry, v.handCloth); recolour(a.upper.geometry, v.handCloth); recolour(a.cuff.geometry, shade(v.handCloth, 0.78)); } }
     // the arms: shoulder to elbow to the wrist on the rim (the elbow bent down and out, two bones of fixed length)
@@ -845,16 +865,22 @@ export class Cockpit {
   }
 }
 
-// the windscreen from inside: almost clear with a faint sky sheen, and rain: drops that bead up between the wipers'
-// sweeps (each at its own moment) and are all cleared as the blade passes
+// the windscreen from inside: almost clear with a faint sky sheen, and rain: two sizes of drop scattered over it (not on
+// a grid), each mostly clear with a bright edge (the sky by day, the street lamps at night), beading up between the
+// wipers' sweeps (each at its own moment) and all cleared as the blade passes
+const hash2 = p => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453));
 function glassMatReal(wipe) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const p = uv(), q = p.mul(vec2(34, 70)), cell = floor(q), f = fract(q).sub(0.5);
-  const h = fract(sin(cell.x.mul(12.9898).add(cell.y.mul(78.233))).mul(43758.5453));
-  const r = h.mul(0.3).add(0.1), drop = smoothstep(r, r.mul(0.5), length(f)).mul(step(0.6, h));
-  // drops bead up after each sweep (each its own moment), and all go as the blade passes
-  const rain = U.rain.mul(step(h.mul(0.9), wipe));
-  const a = drop.mul(rain).mul(0.55).add(0.035);
-  m.colorNode = vec4(mix(vec3(U.horizon).mul(0.85), vec3(0.85, 0.9, 0.95), drop.mul(rain)), a);
+  const layer = (scale, keep, seed) => {
+    const q = uv().mul(scale), cell = floor(q), f = fract(q), h = hash2(cell.add(seed)), h2 = hash2(cell.add(seed + 17.31)), h3 = hash2(cell.add(seed + 41.7));
+    const c = vec2(h2, h3).mul(0.56).add(0.22), r = h.mul(0.16).add(0.1), d = length(f.sub(c));
+    const on = step(keep, hash2(cell.add(seed + 7.7))).mul(U.rain.mul(step(h.mul(0.9), wipe)));
+    return { body: smoothstep(r, r.mul(0.75), d).mul(on), rim: smoothstep(r.mul(0.45), r.mul(0.95), d).mul(smoothstep(r, r.mul(0.85), d)).mul(on) };
+  };
+  const A = layer(vec2(26, 52), 0.5, 0.0), Bl = layer(vec2(62, 124), 0.62, 5.13);
+  const body = A.body.add(Bl.body.mul(0.8)).min(1), rim = A.rim.add(Bl.rim.mul(0.7)).min(1);
+  const edge = mix(vec3(U.horizon).mul(0.95), vec3(1.0, 0.78, 0.52).mul(0.55), U.night.mul(0.8));
+  const col = mix(mix(vec3(U.horizon).mul(0.85), vec3(0.03, 0.035, 0.04), body), edge, rim.mul(0.9));
+  m.colorNode = vec4(col, body.mul(0.16).add(rim.mul(0.38)).add(0.03));
   return m;
 }

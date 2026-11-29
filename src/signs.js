@@ -173,6 +173,8 @@ function paintSign(p, w, h, text, b) {
         const gloss = p.createLinearGradient(0, 0, 0, h);
         gloss.addColorStop(0, 'rgba(255,255,255,0.16)'); gloss.addColorStop(0.5, 'rgba(255,255,255,0)'); gloss.addColorStop(1, 'rgba(0,0,0,0.22)');
         p.fillStyle = gloss; p.fillRect(0, 0, w, h);
+        // (visual/aerial-buildings-kestrel: the folded metal return's shadow along the bottom, a highlight along the top)
+        p.fillStyle = 'rgba(0,0,0,0.38)'; p.fillRect(0, h - 2, w, 2); p.fillStyle = 'rgba(255,255,255,0.32)'; p.fillRect(1, 1, w - 2, 1);
         if (v === 0 || b.pub) {
           p.strokeStyle = shade(b.bg, 0.5); p.lineWidth = 2.5; p.strokeRect(1.25, 1.25, w - 2.5, h - 2.5);
           p.strokeStyle = tint(b.bg, 0.25); p.lineWidth = 0.8; p.strokeRect(3, 3, w - 6, h - 6);

@@ -670,7 +670,11 @@ export function buildingMaterial() {
   const roofTile = mix(tileBase.mul(mix(float(0.9), ridgeJ, pEq(9))).mul(mix(float(0.93), float(0.92), slateR)), tileBase.mul(tShade), pitchTiles).mul(mix(float(1), grain, 0.3));
   // lichen and moss gather on the tiles (less on slate), with batch-to-batch tone between houses
   const roofCol = roofTile.mul(mix(vec3(1), vec3(0.75, 0.85, 0.55), smoothstep(0.62, 0.8, moss).mul(mix(float(0.35), float(0.18), slateR)))).mul(h1(seed.add(9.9)).mul(0.16).add(0.86));
-  const flatCol = wallTex.mul(sel(step(3.5, cls).mul(step(0.5, r1)).greaterThan(0.5), vec3(1.5), vec3(0.85)));
+  // Overlapping felt strips are visible from low flight and fade before they alias.
+  const lapDistance = abs(fract(u.x.mul(0.95).add(r1)).sub(0.5));
+  const lap = float(1).sub(smoothstep(0.012, fU.add(0.045), lapDistance))
+    .mul(float(1).sub(smoothstep(0.08, 0.45, fU)));
+  const flatCol = wallTex.mul(moss.mul(0.18).add(0.91)).mul(float(1).sub(lap.mul(0.21))).mul(sel(step(3.5, cls).mul(step(0.5, r1)).greaterThan(0.5), vec3(1.5), vec3(0.85)));
   let albedo = wallCol.mul(isWall);
   const frameCol = sel(isOffice.greaterThan(0.5), vec3(0.12, 0.13, 0.14), sel(r3.lessThan(0.85), vec3(0.8, 0.79, 0.76), vec3(0.15, 0.12, 0.1)));
   albedo = mix(albedo, frameCol, frame.mul(float(1).sub(doorZone)));
