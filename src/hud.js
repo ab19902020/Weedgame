@@ -85,6 +85,9 @@ export class Hud {
     this.mini = root.querySelector('#miniC').getContext('2d');
     this.el = id => root.querySelector('#' + id);
     const I = G.input;
+    // a controller in use: the touch controls step aside (the top row stays); a touch brings them back
+    this.lastTouch = 0;
+    addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.lastTouch = performance.now(); }, { capture: true, passive: true });
     for(const [id,action] of [['bJump','jump'],['bPickup','pickup']])I.bindButton(this.el(id),action);
     I.bindButton(this.el('bHit'), 'hit', true, true);   // held: an automatic keeps firing; dragged: aims as you fire
     I.bindAim(this.el('bAim'));                         // held, or tapped to stay up (combat.js targeting)
@@ -247,7 +250,14 @@ export class Hud {
     const o = W.hitFlash.toFixed(2), hurt = this.el('hurt'); if (hurt._o !== o) { hurt._o = o; hurt.style.opacity = o; }
   }
   bigText(t, cls) { const e = this.el('bigText'); e.textContent = t; e.className = cls || ''; e.hidden = false; clearTimeout(this._bigT); this._bigT = setTimeout(() => { e.hidden = true; }, 4200); }
+  padMode() {
+    const on = !!this.G.padActive && (this.G.padInputT || 0) >= this.lastTouch;
+    if (on === this._pad) return;
+    this._pad = on; document.body.classList.toggle('padMode', on);
+    if (on && !this._padSaid) { this._padSaid = true; this.toast('Controller connected: touch controls hidden. Touch the screen to bring them back', 4); }
+  }
   update(dt) {
+    this.padMode();
     this.updateReticle();
     this.updateLaw();
     if (!this.el('btns').querySelector('.foot').hidden) this.updateAmmo();

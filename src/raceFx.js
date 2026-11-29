@@ -2,16 +2,18 @@
 //  * the driving line: chevrons on the road along the racing line ahead of you, green where you can keep your foot
 //    down, amber where you'll need to lift, red where you have to brake for what's coming (worked out from your
 //    speed and the corner speeds along the line, for your car's grip), fading out ahead;
-//  * checkpoints: a gate of light across the road, two tall pillars and a beam with chevrons running through its
-//    curtain, cyan for the next, a dimmer one for the one after, chequered for the finish;
+//  * checkpoints: virtual flags (raceProps.js), a holographic feather flag each side of the road with a light strip
+//    between, cyan for the next, fainter for the one after, chequered flags and a FINISH banner for the finish;
 //  * nitro: blue flames out of the exhausts of every car using it, a blue flash of light on the road behind it, and on
 //    your screen speed lines streaming past from the edges, a blue edge to the view and the field of view kicked
 //    wide (player.js); at very high speed the speed lines come anyway, thinner;
-//  * the start lights: three reds, then green.
+//  * the start lights: three reds, then green; a green flag waved across the screen at the off, the chequered flag
+//    at the finish.
 import * as THREE from 'three/webgpu';
-import { float, vec3, uv, texture, smoothstep, fract, abs, attribute, mix } from 'three/tsl';
+import { vec3, uv, texture, attribute } from 'three/tsl';
 import { U } from './env.js';
 import { K_NITRO } from './fireFx.js';
+import { RaceGate, ScreenFlag } from './raceProps.js';
 
 const N_CHEV = 48, STEP = 3.2;
 const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : Math.max(0, Math.min(R.n - 1, i));
@@ -27,7 +29,7 @@ function chevronTexture() {
 
 export class RaceFx {
   constructor(G) {
-    this.G = G; this.built = false; this.t = 0;
+    this.G = G; this.built = false; this.t = 0; this.flag = new ScreenFlag();
     this._c = new THREE.Color(); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(); this._y = new THREE.Vector3(0, 1, 0);
   }
   build() {
@@ -45,8 +47,8 @@ export class RaceFx {
     this.line.frustumCulled = false; this.line.count = 0; this.line.renderOrder = 3; this.lineFade = fade;
     this.line.setColorAt(0, this._c.set(1, 1, 1)); this.line.instanceColor.setUsage(THREE.DynamicDrawUsage);
     G.scene.add(this.line);
-    // ---- the gates
-    this.gates = [this.makeGate(0x35e0ff, 1), this.makeGate(0x35e0ff, 0.35)];
+    // ---- the checkpoints: the next and the one after
+    this.gates = [new RaceGate(G.scene), new RaceGate(G.scene)];
     // ---- the screen: speed lines and a blue edge while the nitro burns
     const cv = this.speed = document.createElement('canvas'); cv.id = 'speedLines';
     Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 8 });
@@ -56,36 +58,12 @@ export class RaceFx {
     document.body.append(edge);
     this.streaks = Array.from({ length: 56 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: 0.8 + Math.random() * 1.4, w: 0.5 + Math.random() * 1.6, l: 0.08 + Math.random() * 0.16 }));
   }
-  // a gate: two pillars of light, a beam over the road, and a curtain between them with chevrons running through it
-  makeGate(color, strength) {
-    const grp = new THREE.Group(), col = new THREE.Color(color);
-    const glow = new THREE.MeshBasicNodeMaterial({ color: col.clone().multiplyScalar(2.2 * strength), transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1, 0.28), glow); p.position.set(0, 0.5, s * 0.5); p.userData.post = s; grp.add(p); }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 1), glow); beam.userData.beam = true; grp.add(beam);
-    // the curtain: a gradient rising off the road, chevrons sliding through it the way you're going
-    const cm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-    const u = uv(), chev = fract(u.y.mul(3.5).add(abs(u.x.sub(0.5)).mul(1.4)).sub(U.t.mul(1.2)));   // (chevrons rising up it)
-    const band = smoothstep(0.0, 0.08, chev).mul(smoothstep(0.32, 0.22, chev));
-    cm.colorNode = vec3(col.r, col.g, col.b).mul(strength).mul(1.6);
-    cm.opacityNode = mix(float(0.1), float(0.55), band).mul(smoothstep(1, 0.15, u.y)).mul(smoothstep(0, 0.04, u.y));
-    const curtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), cm); curtain.rotation.y = Math.PI / 2; curtain.userData.curtain = true; grp.add(curtain);
-    grp.visible = false; this.G.scene.add(grp);
-    grp.userData.parts = { glow, cm, curtain, beam };
-    return grp;
+  // a checkpoint's flags at line index i ('next', 'after' or 'finish'); not where the start arch already stands
+  placeGate(g, R, i, kind) {
+    if (i === R.start && this.G.racing?.markers?.has(R.id)) { g.hide(); return; }
+    g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i]);
   }
-  placeGate(g, R, i, finish) {
-    const a = idx(R, i - 1), b = idx(R, i + 1), hd = Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]), w = Math.max(7, (R.HW[i] || 4) * 2 + 4), h = 5.2;
-    const y = this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i];
-    g.position.set(R.X[i], y, R.Z[i]); g.rotation.set(0, -hd, 0); g.visible = true;
-    for (const o of g.children) {
-      if (o.userData.post) { o.scale.set(1, h, 1); o.position.set(0, h / 2, o.userData.post * w / 2); }
-      else if (o.userData.beam) { o.scale.set(1, 1, w + 0.3); o.position.set(0, h, 0); }
-      else if (o.userData.curtain) { o.scale.set(w, h, 1); o.position.set(0, h / 2, 0); }
-    }
-    const c = finish ? [1, 0.82, 0.2] : [0.21, 0.88, 1];
-    g.userData.parts.glow.color.setRGB(c[0] * 2.2, c[1] * 2.2, c[2] * 2.2);
-  }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.visible = false; this.lines(0, 0, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.lines(0, 0, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -118,10 +96,10 @@ export class RaceFx {
     const V = R, cps = V.checkpoints;
     if (race.state === 'racing' && me.done == null) {
       const last = me.cp === cps.length - 1 && me.lap === V.laps - 1;
-      this.placeGate(this.gates[0], V, cps[me.cp], last);
+      this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next');
       const n2 = cps[me.cp + 1] ?? (V.loop && me.lap + 1 < V.laps ? cps[0] : null);
-      if (n2 != null) this.placeGate(this.gates[1], V, n2, me.cp + 1 === cps.length - 1 && me.lap === V.laps - 1); else this.gates[1].visible = false;
-    } else for (const g of this.gates) g.visible = false;
+      if (n2 != null) this.placeGate(this.gates[1], V, n2, me.cp + 1 === cps.length - 1 && me.lap === V.laps - 1 ? 'finish' : 'after'); else this.gates[1].hide();
+    } else for (const g of this.gates) g.hide();
     // ---- nitro flames out of the exhausts of everyone using it (near you)
     const cam = G.camera.position;
     for (const r of race.racers) {

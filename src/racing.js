@@ -16,6 +16,9 @@ import { MODELS } from './vehicles.js';
 import { HANDLING, params, steerLock, steerPrecision } from './carPhysics.js';
 import { buildRace } from './raceTrack.js';
 import { RaceFx } from './raceFx.js';
+import { RaceGate } from './raceProps.js';
+import { float, vec3, uv, pow, sin } from 'three/tsl';
+import { U } from './env.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
@@ -129,19 +132,23 @@ export class Racing {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
     return (this._chq = t);
   }
+  // the start: the start arch (raceProps.js: chequered virtual flags, a banner over the road, a chequered strip on the
+  // tarmac) and, until the race is on, a column of light you can see from across town
   makeGantry(V) {
-    const grp = new THREE.Group(), w = Math.max(12, (V.HW[V.start] || 4) * 2 + 6), i = V.start, a = idx(V, i - 1), b = idx(V, i + 1);
-    const hd = Math.atan2(V.Z[b] - V.Z[a], V.X[b] - V.X[a]);
-    const post = new THREE.MeshStandardNodeMaterial({ color: 0x2a2d33, roughness: 0.5, metalness: 0.6 });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.2, 0.35), post); m.position.set(0, 3.1, s * w / 2); grp.add(m); }
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, w + 0.4), new THREE.MeshStandardNodeMaterial({ map: this.chequer(), roughness: 0.6 }));
-    banner.material.map.repeat.set(w / 4, 1); banner.position.set(0, 5.6, 0); grp.add(banner);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 140, 12, 1, true), new THREE.MeshBasicNodeMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.set(0, 70, 0); grp.add(beam); grp.userData.beam = beam;
-    const y = this.G.tiles?.ground?.(V.X[i], V.Z[i]) ?? V.Y[i];
-    grp.position.set(V.X[i], y, V.Z[i]); grp.rotation.y = -hd;
-    this.G.scene.add(grp); return grp;
+    const G = this.G, i = V.start, gate = new RaceGate(G.scene);
+    gate.set(V, i, 'start', V.loop ? 'START · FINISH' : 'START', G.tiles?.ground?.(V.X[i], V.Z[i]) ?? V.Y[i]);
+    const grp = gate.group;
+    if (!this._beamMat) {
+      const m = this._beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+      const y = uv().y;
+      m.colorNode = vec3(1.0, 0.55, 0.12).mul(1.4);
+      m.opacityNode = pow(float(1).sub(y), float(1.6)).mul(0.42).mul(sin(U.t.mul(2.2)).mul(0.12).add(0.88));
+    }
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 160, 16, 1, true), this._beamMat);
+    beam.position.set(0, 80, 0); grp.add(beam); grp.userData.beam = beam; grp.userData.gate = gate;
+    return grp;
   }
+  dropGantry(id) { const m = this.markers.get(id); if (!m) return; if (m.userData.gate) m.userData.gate.dispose(this.G.scene); else this.G.scene.remove(m); m.userData.beam?.geometry.dispose(); this.markers.delete(id); }
   // ------------------------------------------------------------------ per frame
   update(dt) {
     const G = this.G; if (!this.ready || !G.brothers) return;
@@ -153,7 +160,7 @@ export class Racing {
       const d = Math.hypot(V.X[V.start] - me.x, V.Z[V.start] - me.z);
       let m = this.markers.get(V.id);
       if (d < 1100 && !m && G.tiles?.ground?.(V.X[V.start], V.Z[V.start]) != null) this.markers.set(V.id, m = this.makeGantry(V));
-      else if (d > 1400 && m) { G.scene.remove(m); this.markers.delete(V.id); }
+      else if (d > 1400 && m) this.dropGantry(V.id);
       if (m) m.userData.beam.visible = !this.race;
     }
     // at a start, in a car, stopped: the race is offered
@@ -163,6 +170,7 @@ export class Racing {
     }
     if (G.input.consume('race')) { if (this.race) this.resetCar(); else if (this.offer) this.start(this.offer); else if (car) G.hud.toast?.('Drive to a race start (the flags on the map, or the Races app)'); }
     if (this.race) this.tick(dt);
+    this.fx.flag.update(dt);
     this.hud.update();
   }
   // ------------------------------------------------------------------ the streets to yourselves
@@ -232,14 +240,14 @@ export class Racing {
     const rec = { id: spec.id, name: spec.name, wp: r.venue.wp, loop: r.venue.loop, laps: r.venue.laps };
     if (old >= 0) list[old] = rec; else list.push(rec);
     this.custom = this.custom.filter(v => v.id !== spec.id); const V = prepare(r.venue); this.custom.push(V);
-    const m = this.markers.get(V.id); if (m) { G.scene.remove(m); this.markers.delete(V.id); }
+    this.dropGantry(V.id);
     G.save?.now?.();
     return { venue: V };
   }
   deleteCustom(id) {
     const G = this.G, me = G.brothers.me;
     me.customRaces = (me.customRaces || []).filter(c => c.id !== id); this.custom = this.custom.filter(v => v.id !== id);
-    const m = this.markers.get(id); if (m) { G.scene.remove(m); this.markers.delete(id); }
+    this.dropGantry(id);
     G.save?.now?.();
   }
   // setting one out on the Road Atlas: tap the streets in order (hud.js sends the taps here while this is open)
@@ -318,7 +326,7 @@ export class Racing {
       const n = Math.ceil(-R.t);
       if (n !== R.shown && n >= 0 && n <= 3) { R.shown = n; if (n > 0) { G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.7, 1); G.haptics?.rumble?.(0.15, 0.25, 80); } }
       for (const r of R.racers) { const ph = G.carDyn.ph(r.v); ph.vx = ph.vz = ph.w = 0; if (!r.player) G.carDyn.drive(r.v, dt, { throttle: 0, brake: 1, steer: 0, handbrake: true, assists: 1 }); }
-      if (R.t >= 0) { R.state = 'racing'; R.t = 0; G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.9, 1.6); G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220); this.navNext(); }
+      if (R.t >= 0) { R.state = 'racing'; R.t = 0; G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.9, 1.6); G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220); this.fx.flag.wave('green'); this.navNext(); }
       return;
     }
     const others = G.traffic.list;
@@ -433,7 +441,7 @@ export class Racing {
     G.save?.now?.();
     R.state = 'finished'; R.result = { place, prize, ranked, time: R.me.done, newBest, best: rec.best };
     this.fx.hide(); G.hud.nav?.set?.(null);
-    G.audio?.raceFinish?.(place);
+    G.audio?.raceFinish?.(place); this.fx.flag.wave('chequered');
     this.hud.results(R);
   }
   end(why) {

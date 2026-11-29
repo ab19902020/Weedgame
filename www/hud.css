@@ -536,3 +536,13 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
 #race.up .rcPos { color: #4dff8a; transform: scale(1.18); transition: transform .15s; }
 #race.down .rcPos { color: #ff5a4a; transform: scale(1.1); transition: transform .15s; }
 #race .rcPos { transition: transform .3s, color .3s; }
+
+/* a controller in use (hud.js padMode): the touch sticks, buttons and pedals step aside; the top row, the minimap, the
+   speedo and the race bar stay. The nitro gauge sits over the speedo, and the start-a-race prompt names the D-pad */
+body.padMode #btns .foot > button, body.padMode #btns .drive, body.padMode #btns .arrows, body.padMode #stickRest, body.padMode #stickBase,
+body.padMode #touch #wheel, body.padMode #raceBtn.reset { display: none !important; }
+body.padMode #raceBtn { pointer-events: none; }
+body.padMode #raceBtn:not(.reset)::after { content: ' · D-pad ↓'; opacity: .8; }
+body.padMode #race .rcNitro { pointer-events: none; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom));
+  width: 128px; height: 22px; border-radius: 11px; font-size: 11px; }
+body.padMode #race .rcNitro span::after { content: ' ○'; }
