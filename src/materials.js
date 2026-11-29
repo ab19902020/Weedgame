@@ -32,6 +32,20 @@ export const shelter = Fn(([p]) => {
   const c = texture(coverTex, p.xz.sub(U.coverOrigin).div(COVER_N)).r;
   return step(p.y.add(0.4), c);
 });
+// snow lying (weather.js snowCover): it settles on whatever faces the sky, first in patches, then a full white
+// sheet; it thaws in patches too. hold: how readily a surface keeps it (roads are churned to slush by traffic)
+export const SNOW = vec3(0.84, 0.86, 0.9);
+// (behind a branch on the uniform: with no snow lying, which is nearly always, the noise lookups are skipped)
+const snowFn = Fn(([n, p, hold]) => {
+  const out = float(0).toVar();
+  If(U.snowCover.greaterThan(0.002), () => {
+    const up = smoothstep(0.42, 0.82, n.y);
+    const patch = nz(p.xz, 1 / 4.3).r.mul(0.65).add(nz(p.xz, 1 / 0.7).g.mul(0.35));
+    out.assign(smoothstep(patch.sub(0.12), patch.add(0.06), U.snowCover.mul(1.3).mul(hold).sub(0.15)).mul(up));
+  });
+  return out;
+});
+export const snowOn = (n, p, hold = 1) => snowFn(n, p, float(hold));
 // light pools from street lamps & shops (night)
 export const lightPool = Fn(([p]) => {
   const q = p.xz.sub(U.lightOrigin).div(LIGHT_N * LIGHT_RES);
@@ -201,9 +215,11 @@ export function terrainMaterial() {
   // under water (class 4) the terrain is the carved bed seen through the water surface: dark silt with weed
   const silt = mix(vec3(0.07, 0.065, 0.045), vec3(0.05, 0.075, 0.035), nz(p.xz, 1 / 2.7).g);
   albedo = mix(albedo, silt, isWater);
+  const snowT = snowOn(normalWorld, p, float(1).sub(isWater)).mul(float(1).sub(sh));
+  albedo = mix(albedo, SNOW, snowT);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
-  m.roughnessNode = mix(mix(d.b.mul(0.35).add(0.62), float(0.32), wet), float(0.8), isWater);
+  m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), wet), float(0.8), isWater), float(0.78), snowT);
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, float(0.9)), mix(normalWorld, waterN, 0.3), isWater));
   m.emissiveNode = lightPool(p).mul(albedo);
   return m;
@@ -320,9 +336,12 @@ export function groundMaterial() {
   const pmask = nz(p.xz, 1 / 9).a.mul(0.6).add(nz(p.xz, 1 / 2.7).g.mul(0.4));
   const pud = smoothstep(float(1).sub(U.puddle.mul(0.55)), float(1.02).sub(U.puddle.mul(0.55)), pmask).mul(expo).mul(isRoad.add(isPlaza).add(isPave.mul(0.6)).add(isPath).min(1));
   albedo = albedo.mul(mix(float(1), float(0.5), wet)).mul(mix(float(1), float(0.55), pud));
+  // snow: a full sheet on pavements and paths; on the carriageway traffic churns it into grey slush and ruts
+  const snowG = snowOn(normalWorld, p, mix(float(1), float(0.6), isRoad)).mul(expo);
+  albedo = mix(albedo, mix(SNOW, SNOW.mul(vec3(0.6, 0.6, 0.58)), isRoad.mul(nz(p.xz, 1 / 1.3).b.mul(0.6).add(0.3))), snowG);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
-  m.roughnessNode = mix(mix(mix(d.b.mul(0.3).add(0.66), float(0.38), snake), float(0.2), wet), float(0.025), pud);
+  m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.66), float(0.38), snake), float(0.2), wet), float(0.025), pud), float(0.7), snowG);
   const ripple = U.rain.mul(pud).mul(nz(p.xz.add(vec2(U.t.mul(0.31), U.t.mul(-0.2))), 1 / 0.6).r.sub(0.5).mul(0.25));
   const nFlat = normalize(vec3(ripple, 1, ripple.mul(0.7)));
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, mix(float(1.0), float(0.45), wet)), nFlat, smoothstep(0.3, 0.7, pud)));
@@ -364,6 +383,7 @@ export function markingMaterial() {
   const expo = float(1).sub(shelter(p));
   const wet = U.wet.mul(expo);
   albedo = albedo.mul(mix(float(1), float(0.8), wet));
+  albedo = mix(albedo, SNOW.mul(0.78), snowOn(normalWorld, p, 0.72).mul(expo));   // lines lost under the snow
   m.colorNode = albedo.mul(cloudShadow(p));
   m.roughnessNode = mix(mix(float(0.7), float(0.5), iron), float(0.25), wet);
   m.emissiveNode = lightPool(p).mul(albedo).add(skyReflection(p, vec3(0, 1, 0), wet.mul(mix(float(0.4), float(0.7), iron)))).add(studCol.mul(stud).mul(U.night.mul(2.2).add(0.12)));
@@ -399,7 +419,7 @@ export function structMaterial() {
   const albedo = mix(albedo0, plantCol.mul(plantN), isPlant);
   const wet = U.wet.mul(float(1).sub(shelter(p)));
   const d = sDetail(layer, uvm);
-  m.colorNode = albedo.mul(mix(float(1), float(0.7), wet)).mul(cloudShadow(p));
+  m.colorNode = mix(albedo.mul(mix(float(1), float(0.7), wet)), SNOW, snowOn(normalWorld, p).mul(float(1).sub(prop.mul(0.5)))).mul(cloudShadow(p));
   const steel = step(4.5, s).mul(float(1).sub(prop));
   const propRough = mix(sel(s.greaterThan(12.5).and(s.lessThan(13.5)), float(0.28), float(0.5)), float(0.82), timber);
   m.roughnessNode = mix(mix(mix(d.b.mul(0.3).add(0.62), float(0.45), wet), float(0.35), steel), mix(propRough, float(0.3), wet), prop);
@@ -789,6 +809,7 @@ export function buildingMaterial() {
   // wetness: roofs collect rain first and darken / gloss
   const wet = U.wet;
   albedo = albedo.mul(mix(float(1), mix(float(0.8), float(0.6), isRoof.add(isFlat)), wet));
+  albedo = mix(albedo, SNOW, snowOn(nW, p).mul(isRoof.add(isFlat).min(1)));   // snow on the roofs
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
   // (shop glass a touch less mirror-like than house windows, and the frames satin, not glossy)

@@ -30,6 +30,9 @@ import { Gore } from './gore.js';
 import { Carjack } from './carjack.js';
 import { Parking, Buses } from './services.js';
 import { Atmos } from './atmos.js';
+import { SkyFx } from './skyFx.js';
+import { loading } from './loading.js';
+import { prewarm } from './prewarm.js';
 import { Landmarks } from './landmarks.js';
 import { Interiors } from './interiors.js';
 import { Fuel } from './fuel.js';
@@ -78,6 +81,8 @@ guardWebGPU();
 const START = { x: -2869, z: -2192, h: -Math.PI / 2 };  // Woodley precinct, facing north along the shops
 
 const G = await boot();
+loading.set(0.42, 'Bringing the town to life…');
+G.loading = loading;
 G.events = new Events();
 G.setQuality = choice => {
   if (!presets.includes(choice)) return;
@@ -142,6 +147,7 @@ G.trains = new Trains(G);
 G.stations = new Stations(G);   // platforms at every station of the lines passengers ride (stations.js)
 G.landmarks = new Landmarks(G);
 G.atmos = new Atmos(G);
+G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
 G.fuel = new Fuel(G);             // every car's tank, the fuel gauge and the petrol stations (fuel.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
@@ -260,6 +266,7 @@ function frame(time) {
   G._renderMs = elapsed;
   G.radio.update();
   G.controller.poll(dt);
+  if (loading.active) loading.hold(G.radio.opened || !G.hud.menu.el.hidden);
   if (G.radio.opened || !G.hud.menu.el.hidden || document.hidden) { G._ema = 0; G._resT = 0; tuning.quiet = 0; return; }
   // a pub game on screen: the world waits (and the phone gets all its time for the game)
   if (G.interiors?.games?.open) { last = now; return; }
@@ -286,12 +293,21 @@ function step(dt, render) {
       for (const b of B.b) { const g = G.tiles.ground(b.x, b.z); if (g != null) b.y = g; }
       for (const v of G.traffic.list) if (v.free || v.owner) { const g = G.tiles.ground(v.x, v.z, v.y || gy + 1); if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g; }
       G._needGround = false;
-      if (!started) { started = true; document.getElementById('boot').textContent = ''; B.cam.yaw = me.heading + Math.PI; }
+      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; }
     }
   }
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
   G.world.update(dt);
-  camInfo.night = G.U.night.value; camInfo.rain = G.world.cur.rain; camInfo.hour = G.world.hours();
+  G.skyFx.update(dt);
+  // in fog, snow and heavy rain nothing much past the visibility is seen at all: pull the camera's far plane in to
+  // it (squared-exponential fog is all but solid by 3.2 / density), so the far streets aren't drawn for nothing.
+  // (The drone sets its own far plane up high; the sky is the background and isn't clipped.)
+  if (!G.drone.active) {
+    const far = Math.round(Math.min(2600, Math.max(380, 3.2 / Math.max(1e-5, G.U.fogDensity.value))) / 20) * 20;
+    if (G.camera.far !== far) { G.camera.far = far; G.camera.updateProjectionMatrix(); }
+  }
+  // (drivers put their lights on in rain, snow and fog alike)
+  { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0, c.fog > 0.006 ? 1 : 0); camInfo.hour = G.world.hours(); }
   if (!G._needGround) { if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
@@ -410,6 +426,19 @@ function step(dt, render) {
   // first time the world is in: let tiles copy landcover blocks straight to the GPU, and compile every
   // material (all car models, both people LODs, trees, grass, post) up front instead of mid-play
   if (!G._warm && !G._needGround && G.tiles.pending.size === 0 && G.frame > 3) { G._warm = true; G.tiles.gpuReady = true; warmup(); }
+  // the loading screen: the streets streaming in around you, then the shaders; it lifts when both are done (or, at
+  // the very latest, a while after the ground is in, so a slow device is never left behind it)
+  if (loading.active) {
+    const now = performance.now();
+    if (!G._warm) {
+      const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
+      loading.set(0.46 + 0.38 * (G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1), G._needGround ? 'Streaming the streets around you…' : 'Streaming the town…');
+    }
+    if (!G._needGround) G._groundAt ||= now;
+    G._loadFrom ||= now;
+    // (and never for ever: 45 s after the ground is in, or 2 minutes of play in all, whatever is still loading)
+    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000) || now - G._loadFrom > 120000) loading.done();
+  }
   // the drone's sky first: above the cloud deck it clears the baked sky's clouds, in cloud it thickens the fog
   G.droneSky.update(dt); G.thermal.update(dt);
   G.skyBake?.update(dt);
@@ -420,11 +449,19 @@ function step(dt, render) {
   G.frame++;
 }
 async function warmup() {
+  loading.set(0.88, 'Preparing shaders…');
   const c = G.camera.position, models = Object.keys(MODELS);
   G.vehicleRenderer.draw(models.map((model, i) => ({ model, x: c.x + 2 * i, y: c.y - 30, z: c.z, heading: 0, paint: 0x808080, spin: 0 })), c, 1e6);
   const P = G.people.constructor;
   G.people.draw([0, 1].map(k => ({ x: c.x + k * 80, y: c.y - 30, z: c.z, heading: 0, visible: true, look: P.randomLook(), pose: 'umbrella', speed: 1, phase: 0, t: 0 })), c, 1e6);
+  // every effect that only turns up later (rain, snow, lightning, fires, sparks, race gates, drones...) is drawn
+  // once now, behind the loading screen, so its shaders are built before you play rather than mid-game
+  let undo = null;
+  try { if (G.Q.get('prewarm') !== '0') undo = prewarm(G); G.post ? G.post.render() : G.renderer.render(G.scene, G.camera); } catch (e) { console.warn('warm frame', e); }
+  loading.set(0.95, 'Preparing shaders…');
   try { await G.renderer.compileAsync(G.scene, G.camera); } catch (e) { console.warn('precompile', e); }
+  try { undo?.(); } catch (e) { console.warn('warm undo', e); }
+  G._warmDone = true;
 }
 if (G.Q.has('graphicsMenu')) {
   const url = new URL(location.href); url.searchParams.delete('graphicsMenu'); history.replaceState(null,'',url);

@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.56.0)
+# Green County · Berkshire sandbox (v0.60.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -45,7 +45,176 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
-## New in v0.57
+## New in v0.60
+
+Weather, loading and smoothness. This release also takes in Grok's v0.59 roads and railways update (below) and
+the car cabins work.
+
+* **Thunderstorms.** A new storm weather: near-black towering cloud, a downpour, gusts and lightning every few
+  seconds to a minute. Each strike flickers with two to four return strokes. The flash lights the sky, the cloud deck
+  from inside (strongest towards the strike), the fog and the whole street, more so at night. A strike that comes to
+  ground within sight is drawn as a forked bolt. Thunder follows at the speed of sound: a crack and roll when the
+  strike is near, a long low grumble from far off. It is panned to where the strike was, muffled indoors, and gives a
+  rumble on the controller for near strikes (`src/skyFx.js`; the thunder is synthesised, so no sample is needed).
+* **Snow.** Thousands of drifting, tumbling flakes, lit by the street lamps at night and kept off by roofs and
+  canopies. It settles over about forty game minutes on the ground, pavements, roofs, wall tops, hedges, trees and
+  grass, while traffic churns the roads to grey slush. It thaws in sunshine and rain and leaves the streets wet.
+  Cars have about a third less grip on snow, fewer people go out, and the phone and TV forecasts read near freezing.
+* **Fog.** A thick fog state with a few hundred metres' visibility; the sky closes over to a white-grey ceiling.
+* **Shooting stars** on clear, dark nights.
+* Rain is easier to see by day. Drivers, you included, put their headlights on in snow and fog as well as rain.
+* **Dev → World**: the new weathers are in the Weather row. New rows: Snow lying (none / dusting / deep) and Sky
+  (call a lightning strike now, or a shooting star).
+* **Loading screen.** It shows a progress bar and what is loading: the map, the roads, the graphics, the streets
+  around you, then the shaders. It stays up until all of that is ready, so the half-built town never shows.
+* **No more first-time stutters.** Behind the loading screen, every effect that only appears later is drawn once so
+  its shader is built in advance: rain, snow, lightning, fire and smoke, sparks, the race line and gates, drones and
+  drone-race gates (`src/prewarm.js`). Before this, the first shower, race or drone flight caused a visible stall.
+* **Frame rate.** In fog, snow and heavy rain the camera's far plane comes in to the visibility, so streets hidden in
+  the murk are not drawn. Snow shading is skipped altogether when no snow is lying. The rain and snow particle
+  counts scale with the graphics setting.
+* **Controller.** With a DualShock or DualSense in use, the touch sticks and buttons are now hidden while flying the
+  drone and fishing too, as they already were on foot and driving. The top row stays. Touch the screen to bring the
+  controls back.
+
+## New in v0.59
+
+The v0.58 still-to-do list, checked with the same whole-map audit (`tools/test/mapAudit.mjs`, every one of the
+3,730 tiles through the real tile worker) and new unit tests in `tools/test/unit/roads-v059.test.mjs`.
+
+| Audit (whole map)                          | v0.58  | v0.59  |
+|--------------------------------------------|-------:|-------:|
+| Rail links over 40 m                       | 4      | 0      |
+| Bus stop issues (far from / no road)       | 17     | 0      |
+| Roads buried > 12 cm (of 1.93 M samples)   | 120    | 56     |
+| Track bed floating                         | 44     | 9      |
+| Track bed buried                           | 4      | 0      |
+| Buildings reaching into a carriageway      | 1,665  | 1,055  |
+| Train path > 3 m off the drawn rails (5 m samples, all lines, both ways; worst) | 155 (6.4 m) | 20 (5.8 m) |
+| Decks buried / rail steps / split bridges  | 1 / 0 / 0 | 1 / 0 / 0 |
+
+* **No long rail links.** `tools/rail/build_rail.mjs` now fills the bridge spans the tiles leave without track with
+  points at most 8 m apart, heights eased along the span, rather than one long chord. Lines keep their lengths and
+  every station stays where it was.
+* **Trains run on the drawn rails.** Each line's running tracks are now read from the drawn track beside it every
+  10 m: the line's own track is followed from one reading to the next, the other track of the pair lies 2.6–5.5 m
+  from it, and where no second track is drawn both directions share the line's own (no more running on the grass
+  between pairs). Each offset is then checked against the drawn rails through crossovers and gaps, and moved to the
+  nearest drawn track. Samples over 3 m off: GWML main 81 → 18 (single samples where the path switches tracks at
+  a crossover), relief 69 → 0, Basingstoke 5 → 2.
+* **The track bed carries both levels of line at Reading.** Where two lines at different heights run within reach
+  of each other, the ground on the track is the bed of the line it lies under, and an embankment is no longer
+  stopped by a road's cut band a few metres away. The bed is at least 8 m wide wherever the trains run.
+* **Bus stops stand at a kerb.** A stop more than 12 m behind its road is moved to the kerb (this kerb, then the
+  other, spaced 6 m from other flags, and never onto any road surface, bus-only lanes included); its shelter
+  stands 1.6 m behind it. The two Microsoft Campus stops, with no road within 60 m and no route calling, are
+  dropped (no flag, shelter or sign).
+* **Fewer buried roads.** A road passing under a railway bridge (Culver Lane, Earley) is no longer buried by the
+  ground the railway keeps, and between a road in a cutting and one at street level beside it (the Inner
+  Distribution Road) the verge goes with the nearer road.
+* **Buildings and roads.** Real buildings are never moved or removed. Instead, `tools/roads/widths.mjs` narrows the
+  carriageway (OSM's default width for many service roads and streets) where a building footprint stands inside
+  it, to clear it by 15 cm. It never goes below 3.0 m (service), 4.2 m (residential, unclassified, living street)
+  or 5.5 m (tertiary), and never takes more than 1.4 m off. That narrows 614 roads (`www/world/widths.json`,
+  applied at load). The 1,023 left are genuine overlaps: a road the map runs through or under a building (archways,
+  canopies, carports, covered yards), where trimming would leave no road at all.
+* **Shepherd's Hill.** The buff tactile squares on the merged road are gone (no landings on the moved lanes, whose
+  kerbs no longer meet the drawn pavement), and neither lane has a footway on the side facing the other.
+
+Still to do: 56 slightly buried road samples (mostly the Inner Distribution Road against its retaining walls, where
+the 4 m terrain grid can't hold both levels), 1 buried deck sample, 9 floating track-bed points where a road passes
+under the railway and the map has no rail bridge deck, 1,055 genuine building/road overlaps, a few grass patches
+showing through the merged Shepherd's Hill road, and the road-surface height check moved from 1,597 to 1,628
+mismatches (of 1.2 M samples).
+
+## New in v0.58
+
+Roads, bridges and railways across the whole map, checked by a new scripted audit of every tile
+(`tools/test/mapAudit.mjs`, running the real tile worker; unit tests in `tools/test/unit/roads-v058.test.mjs`).
+Counts are before → after over all 3,730 tiles. (There was no v0.57: this follows v0.56.)
+
+* **Shepherd's Hill, Woodley (A4 over the railway by The Shepherds House) is one two-lane road.** The map has the
+  road as two one-lane one-way bridges side by side, so the game drew two narrow decks and split the road in two.
+  On load, `mergeSplitBridges` (`src/roadProfile.js`) now puts both lanes side by side on one deck along their
+  shared centre line, at one height. The approaches move with them and meet the roundabouts, which stay put. The
+  tile worker removes the old surfaces and footways and draws a single deck. The rule is general (a pair of
+  one-lane one-way bridges with the same name or ref, running opposite ways within 40 m), and Shepherd's Hill is
+  the only pair on the map. Split bridge pairs: 1 → 0.
+* **Nothing stands in a road.** Fence, wall and hedge lines, front-garden boundaries and their shrubs, planting,
+  street lamps and parked-car places are now kept out of the carriageways the network has, as well as out of the
+  tile's road polygons. Lamps are moved back behind the kerb, and barrier lines are cut where they cross a road.
+  Blockers: 42,092 → 1,665. That is hedges 2,031 → 0, fences 1,836 → 0, garden walls 1,618 → 0, walls 80 → 0,
+  parked cars 33,906 → 0, bushes 952 → 0 and shrubs 4 → 0. Lamps, trees, poles, bins, benches, pillar boxes and
+  piers were already at 0.
+* **Bridge decks are never buried.** The ground under a road deck is kept below it, out to one grid step past
+  each end. A point on a carriageway is no longer held up by a higher road passing within a grid step of it.
+  Decks buried in the ground: 135 → 1 samples. Roads buried by more than 12 cm: 304 → 120 samples (of 1.93 M).
+* **Track without steps.** `tools/rail/build_rail.mjs` now holds every line's profile to 1 in 40 (the dips the
+  terrain model left near Reading are filled), then restores the clearance over roads. `www/world/rail.json` was
+  rebuilt; only heights changed, and the stations stay where they were. Rail steps steeper than 5%: 30 → 0. Every
+  service still runs its full length and stops at every station.
+
+Still to do: 4 long rail links (bridge spans of 43–68 m joined by straight chords), 17 bus stops more than 13 m
+from their road or with no road nearby, 1,665 building outlines reaching into a carriageway (mostly service roads,
+and buildings aren't moved), 120 slightly buried road samples, 1 buried deck sample, and 44 floating plus 4 buried
+track-bed points, all near Reading station.
+
+## New in v0.56
+
+* **Drone races**: phone → Kestrel Fly → Drone races (or Dev → Races). You and four AI drones round a course of
+  gates in the sky down the real streets of a town: neon ring and square gates between the houses, rooftop climbs,
+  high rings, short tunnels of rings. Street circuits round each town (laps) and rooftop runs to the next town (point
+  to point). Countdown on the pads in the road, the next gate lit cyan with its number (the one after magenta), a
+  marker on it (an arrow at the screen edge when it's behind you), clip a frame and you bounce off it, ↺ puts you
+  back at the last gate, splits, results and prize money.
+* **The drone, rebuilt**: a rounded fuselage, swept folding arms, motor pods, curved props that blur into discs, a
+  gimbal camera; red (left) and green (right) navigation lights flashing in flight and white strobes, which stay a
+  visible point of light far off in the night sky.
+* **Third-person drone view fixed**: the gun crosshair no longer shows while you fly; instead brackets mark where
+  the drone's camera is pointing and a flight-path marker where it's heading. The camera follows more smoothly and
+  pulls back with speed.
+* **Car race events, Forza Horizon style**: alongside the six street races, a circuit round each town, a sprint
+  from each town to the next, quarter-mile drag races (standing start, three rivals) and time attacks (just you
+  against gold, silver and bronze times). The Races app lists them by type. Checkpoints have a glowing arch over the
+  road with their number on top.
+
+## New in v0.55 (racing polish, Grok)
+
+Racing, polished rather than rebuilt: the same six races, your own races from the map, the same cars and physics,
+with the rough edges taken off (`src/raceFeel.js` holds the small helpers, all unit-tested in
+`tools/test/unit/race-feel.test.mjs`).
+
+* **Steering that's calmer in the hand** (`src/input.js`): tilt goes through a 1-euro filter (no sensor jitter while
+  you hold the phone still, no lag when you swing it) and a light curve with a deadzone; the pad's stick gets a gentle
+  curve and a short filter, so small corrections are small and the edge is still full lock.
+* **Handling** (`src/carPhysics.js`): let go of the handbrake and the rear grips again over a third of a second
+  instead of snapping straight (handbrake turns flow into a slide and out of it); handbrake with the throttle on drags
+  less, so you can carry a bit of drift. Glancing a wall now slides you along it and you keep your speed (in the unit
+  harness, a 17° scrape at 100 km/h is still doing 27.9 of 28 m/s after 1.5 s, was 25.5; at 34°, 20.0, was 15.8) while a square hit still stops you.
+* **Rivals** (`src/racing.js`): their wheel is eased like a driver's hands (a third to a half less steering twitch over
+  a lap in the bench, `tools/racing/bench.mjs`), overtakes stay on the road instead of running out to the kerb and verge, and the catch-up / lift is a smooth
+  curve capped at 5% either way.
+* **Checkpoints that never miss**: a gate counts when you cross its line anywhere across the road, at any speed (a
+  segment test, not a radius), or once you're clearly past it on the road after cutting a corner. Reset puts you back
+  on the line rolling the right way; well lost, at the last checkpoint you made. Stuck against something, the game
+  tells you Reset is there.
+* **Camera** (`src/player.js`): the chase view looks a little ahead along where you're going, more with speed; the
+  view widens a touch in a slipstream and kicks wide the moment nitro lights.
+* **Slipstream**: a wider, more forgiving wake (4 to 24 m behind a car), still worth up to 30% less drag and a faster
+  nitro fill; in it, SLIPSTREAM and a meter on the race bar, air streaming back off the car ahead, a cool tint at the
+  screen's edge and a tick on the pad.
+* **Speed lines and nitro** (`src/raceFx.js`, `www/hud.css`): speed lines are streaks of air in depth, born small near
+  the vanishing point and stretching and thickening as they rush past, faded at the centre and the edges, more and
+  longer with speed; nitro lights with a pop of flame from both pipes, a red-and-blue chromatic push round the edge of
+  the screen and a flash of the nitro button. Best lap shows under the time on circuits.
+* **Gates** (`src/raceProps.js`): the holographic flags are a teardrop now, not a tall panel, the beams of light are
+  slim, the strip across the road is chevrons that fade out towards the flags, and the flash as you go through is a
+  ring of light only (no disc over the road).
+* **The streets to yourselves**: as before the traffic goes and the services are stood down; now cars parked on the
+  racing line are put away too, and the sweep runs every second while you race, so nothing that streams in with the
+  town gets onto the route. It all comes back when the race ends.
+
+## New in v0.55 (car cabins)
 
 * **A proper cabin in every car** (`src/carInterior.js`): from the Driver camera, every car you can drive (bar the
   Range Rovers, which have their own) has a cabin built to its own shape, sculpted rather than boxed: a moulded
@@ -73,25 +242,6 @@ In menus the D-pad or left stick moves between buttons, Cross chooses and Circle
   you accelerate), and you look into a bend before the car turns. The view from the seat is a little narrower than
   the chase camera's, so the cabin doesn't stretch at the edges of a wide phone screen, and the HUD speedometer gives
   way to the dials.
-
-## New in v0.56
-
-* **Drone races**: phone → Kestrel Fly → Drone races (or Dev → Races). You and four AI drones round a course of
-  gates in the sky down the real streets of a town: neon ring and square gates between the houses, rooftop climbs,
-  high rings, short tunnels of rings. Street circuits round each town (laps) and rooftop runs to the next town (point
-  to point). Countdown on the pads in the road, the next gate lit cyan with its number (the one after magenta), a
-  marker on it (an arrow at the screen edge when it's behind you), clip a frame and you bounce off it, ↺ puts you
-  back at the last gate, splits, results and prize money.
-* **The drone, rebuilt**: a rounded fuselage, swept folding arms, motor pods, curved props that blur into discs, a
-  gimbal camera; red (left) and green (right) navigation lights flashing in flight and white strobes, which stay a
-  visible point of light far off in the night sky.
-* **Third-person drone view fixed**: the gun crosshair no longer shows while you fly; instead brackets mark where
-  the drone's camera is pointing and a flight-path marker where it's heading. The camera follows more smoothly and
-  pulls back with speed.
-* **Car race events, Forza Horizon style**: alongside the six street races, a circuit round each town, a sprint
-  from each town to the next, quarter-mile drag races (standing start, three rivals) and time attacks (just you
-  against gold, silver and bronze times). The Races app lists them by type. Checkpoints have a glowing arch over the
-  road with their number on top.
 
 ## New in v0.55
 

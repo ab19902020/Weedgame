@@ -58,7 +58,7 @@ export class Peds {
   // afternoon ~300)
   busy(x, z) {
     const G = this.G, hr = G.world.hours(), dow = new Date(G.world.time * 1000).getDay();
-    return (110 * footfall('local', dow, hr) + coreAt(x, z) * 300 * footfall('centre', dow, hr)) * (1 - G.world.cur.rain * 0.55);
+    return (110 * footfall('local', dow, hr) + coreAt(x, z) * 300 * footfall('centre', dow, hr)) * (1 - Math.max(G.world.cur.rain, (G.world.cur.snow || 0) * 0.7, (G.world.cur.bolt || 0)) * 0.55);
   }
   // how many pedestrians to keep about you. streets (0..1): how built-up the place is, from the walkable streets and
   // paths around it (1 in any town or suburb; open country ~0.15), so a few country lanes aren't crowded like a high

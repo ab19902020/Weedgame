@@ -3,6 +3,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 #view{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #boot{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 18px;background:#000a;border-radius:8px;z-index:20}
 #boot:empty{display:none}
+/* the loading screen (loading.js): stays up until the streets are in and the shaders are built */
+#boot.lb{left:0;top:0;right:0;bottom:0;transform:none;padding:0;border-radius:0;z-index:60;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 42%,#17291e 0%,#09110c 72%);transition:opacity .45s ease}
+#boot.lbOut{opacity:0;pointer-events:none}
+#boot.lbHold{display:none}
+.lbCard{display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff1d3;text-align:center;width:min(78vw,420px)}
+.lbCard small{letter-spacing:.32em;font-size:11px;opacity:.7}
+.lbCard b{font-size:clamp(32px,7vw,54px);font-weight:800;line-height:1;letter-spacing:-.01em}
+.lbBar{width:100%;height:6px;border-radius:3px;background:#ffffff1f;overflow:hidden;margin-top:16px}
+.lbBar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#49e3a0,#b6f36a);transition:width .35s ease}
+.lbCard span{font-size:13px;opacity:.78;min-height:1.3em}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 #hud button,#hud .panel,#map{pointer-events:auto}
 #touch{position:fixed;inset:0;z-index:2}
@@ -510,6 +520,11 @@ body.fishing-on #btns, body.fishing-on #touch, body.fishing-on #clock, body.fish
 body.padMode #btns .foot > button, body.padMode #btns .drive, body.padMode #btns .arrows, body.padMode #stickRest, body.padMode #stickBase,
 body.padMode #touch #wheel, body.padMode #raceBtn.reset { display: none !important; }
 body.padMode #raceBtn { pointer-events: none; }
+/* ... and the same flying the drone and fishing: the pad has every control there too (droneHud / fishingHud padInput).
+   Their top rows stay, and so do the read-outs (the cast power ring, the bite and line meters) */
+body.padMode #droneHud .dStick, body.padMode #droneHud .dZone, body.padMode #droneHud .dTO, body.padMode #droneHud .dGimbal,
+body.padMode #fishHud .fZone, body.padMode #fishHud .fAimStick, body.padMode #fishHud .fReel, body.padMode #fishHud .fTension button { display: none !important; }
+body.padMode #fishHud .fMain { pointer-events: none; opacity: .85; }
 body.padMode #raceBtn:not(.reset)::after { content: ' · D-pad ↓'; opacity: .8; }
 body.padMode #race .rcNitro { pointer-events: none; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom));
   width: 132px; height: 22px; border-radius: 11px; font-size: 11px; background: linear-gradient(90deg, var(--cy) var(--n, 0%), rgba(255,255,255,.14) 0); }
@@ -647,3 +662,16 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rsMedals span.gold { border-bottom: 3px solid #e6a817; } #race .rsMedals span.silver { border-bottom: 3px solid #b6c0ca; } #race .rsMedals span.bronze { border-bottom: 3px solid #c9783e; }
 #race .rsMedals span.won { opacity: 1; background: rgba(255,255,255,.18); box-shadow: 0 0 14px rgba(255,210,80,.45); }
 #race .rsHead.gold, #race .rsHead.silver, #race .rsHead.bronze { }
+/* v0.56 racing: the slipstream indicator, the best lap, the nitro button's flash as it lights */
+#race .rcBest { display: block; font: 800 9px/1.1 system-ui; letter-spacing: .08em; color: rgba(255,255,255,.7); margin-top: 1px; }
+#race .rcTow { position: absolute; top: calc(102px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) skewX(-14deg); padding: 4px 14px 6px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(10,40,60,.78), rgba(20,80,110,.7)); border: 1px solid rgba(140,230,255,.7); box-shadow: 0 0 16px rgba(73,227,255,.45); text-align: center; }
+#race .rcTow b { display: block; transform: skewX(14deg); font: italic 900 12px/1 system-ui; letter-spacing: .22em; color: #c9f4ff; text-shadow: 0 0 8px rgba(73,227,255,.95); }
+#race .rcTow > i { display: block; height: 4px; margin-top: 4px; width: 120px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+#race .rcTow > i > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #49e3ff, #e8fbff); box-shadow: 0 0 8px #49e3ff; transition: width .12s linear; }
+#race .rcTow.show { animation: rcTowIn .28s cubic-bezier(.2,1.4,.4,1); }
+@keyframes rcTowIn { from { opacity: 0; transform: translateX(-50%) skewX(-14deg) scale(.7); } to { opacity: 1; transform: translateX(-50%) skewX(-14deg) scale(1); } }
+#race .rcNitro.fire { animation: rcNFire .55s ease-out; }
+@keyframes rcNFire { 0% { filter: brightness(2.6) saturate(1.4); transform: scale(1.18); box-shadow: 0 0 46px rgba(120,200,255,1), 0 0 90px rgba(255,150,40,.8); } 100% { filter: none; transform: scale(1); } }
+body.padMode #race .rcNitro.fire { animation: rcNFirePad .55s ease-out; }
+@keyframes rcNFirePad { 0% { filter: brightness(2.6); transform: translateX(-50%) scale(1.15); } 100% { filter: none; transform: translateX(-50%) scale(1); } }

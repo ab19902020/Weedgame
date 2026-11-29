@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { decode, inflate } from '../../src/data.js';
 import { Network } from '../../src/network.js';
 import { repairGaps, alignRoads } from '../../src/roadProfile.js';
-import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers } from '../../src/roadDetail.js';
+import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers, applyWidths } from '../../src/roadDetail.js';
 import { Trains } from '../../src/trains.js';
 import { Stations } from '../../src/stations.js';
 import { RoadSurfaceAudit } from './roadSurfaceAudit.mjs';
@@ -21,6 +21,7 @@ const rail = JSON.parse(fs.readFileSync(path.join(root, 'www/world/rail.json'), 
 alignRoads(net, rail);
 const stations = new Stations({ trains: Object.assign(new Trains(null).setup(rail), { ready: true }) });
 motorwayLayout(net); kerbBusStops(net); applyStops(net, JSON.parse(fs.readFileSync(path.join(root, 'www/world/stops.json'), 'utf8'))); barriers(net);
+if (!process.env.NO_WIDTHS && fs.existsSync(path.join(root, 'www/world/widths.json'))) applyWidths(net, JSON.parse(fs.readFileSync(path.join(root, 'www/world/widths.json'), 'utf8')));
 const results = [];
 globalThis.self = { postMessage: o => results.push(o) };
 globalThis.fetch = async url => { const b = fs.readFileSync(path.join(root, 'www', url)); return { ok: true, json: async () => JSON.parse(b.toString('utf8')), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
@@ -28,7 +29,7 @@ await import(process.env.WORKER || '../../src/tileWorker.js');
 self.onmessage({ data: {
   type: 'init', pts: net.pts, pstart: net.pstart, pcount: net.pcount, width: net.width, flags: net.flags, cls: net.cls,
   pav: net.pav, lanesF: net.lanesF, lanesB: net.lanesB, cutA: net.cutA, cutB: net.cutB, ctrlA: net.ctrlA, ctrlB: net.ctrlB,
-  classes: net.classes, crossings: net.crossings, ea: net.ea, eb: net.eb, rise: net.rise, addedBridges: net.addedBridges,
+  classes: net.classes, crossings: net.crossings, ea: net.ea, eb: net.eb, rise: net.rise, addedBridges: net.addedBridges, merged: net.mergedBridges,
   shoulder: net.shoulder, strip: net.strip, barriers: net.barriers,
   slabs: [...(net.slabRange || new Map())].flatMap(([e, rs]) => rs.flatMap(r => [e, r[0], r[1]])), connector: net.connector,
   bays: (net.busBays || []).flatMap(b => [b.e, b.s, b.side, b.laneW, b.served ? 1 : 0]),

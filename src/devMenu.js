@@ -337,6 +337,8 @@ export class DevMenu {
     row('Clock speed', [1, 30, 120, 600].map(s => btn(() => s + '×' + (w.s.scale === s ? ' ✓' : ''), () => w.s.scale = s, 'speed-' + s, 'time speed')));
     row('Weather', [btn(() => 'auto' + (!w.s.forced ? ' ✓' : ''), () => w.force('auto'), 'weather-auto', 'weather'), ...Object.keys(STATES).map(k => btn(() => k + (w.s.forced === k ? ' 🔒' : w.stateName() === k ? ' ✓' : ''), () => w.force(k), 'weather-' + k, 'weather'))]);
     row('Roads', [btn('Dry', () => { w.s.wet = 0; w.s.puddle = 0; }, 'dry', 'surface wet'), btn('Soak', () => { w.s.wet = 1; w.s.puddle = 0.9; }, 'soak', 'surface wet rain puddles')]);
+    row('Snow lying', [btn('None', () => { w.s.snowCover = 0; }, 'snow-none', 'snow cover thaw'), btn('Dusting', () => { w.s.snowCover = 0.4; }, 'snow-dusting', 'snow cover'), btn('Deep', () => { w.s.snowCover = 1; }, 'snow-deep', 'snow cover winter')]);
+    row('Sky', [btn('Lightning strike', () => { w._boltT = 0; if (!w.cur.bolt) { w.force('storm'); toast('Thunderstorm coming in'); } }, 'lightning', 'thunder storm bolt'), btn('Shooting star', () => { if (G.skyFx) G.skyFx._meteorT = 0; if (G.U.starVis.value * (1 - G.U.cover.value) < 0.12) toast('Needs a clear night sky'); }, 'shooting-star', 'meteor night stars')]);
 
     // ================================================================ Emergency
     section('Incidents', 'emergency');

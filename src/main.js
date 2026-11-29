@@ -4,7 +4,7 @@ import { fog, vec3, float, positionWorld, cameraPosition, length, exp, max, dot,
 import { fetchContainer } from './data.js';
 import { Network } from './network.js';
 import { repairGaps, alignRoads } from './roadProfile.js';
-import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers } from './roadDetail.js';
+import { cleanSignals, motorwayLayout, kerbBusStops, applyStops, barriers, applyWidths } from './roadDetail.js';
 import { Tiles } from './tiles.js';
 import { Trains } from './trains.js';
 import { Stations } from './stations.js';
@@ -21,21 +21,22 @@ import { budgetFor, outputRatio } from './perf.js';
 import { treeFar } from './vegetation.js';
 
 const Q = new URLSearchParams(location.search);
-const status = t => { const el = document.getElementById('boot'); if (el) el.textContent = t; };
+import { loading } from './loading.js';
 
 export async function boot(extra = {}) {
-  status('Loading Berkshire…');
+  loading.set(0.04, 'Loading the map of Berkshire…');
   const surfaces = loadSurfaces().catch(e => console.warn('surface textures', e));
   const manifest = await (await fetch('world/manifest.json')).json();
   // roads: rejoin dropped motorway spans, then align bridges, flyovers and their approaches (roadProfile.js)
   const json = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [netData, rail, stops] = await Promise.all([fetchContainer('world/network.bin'), json('world/rail.json'), json('world/stops.json')]);
+  const [netData, rail, stops, widths] = await Promise.all([fetchContainer('world/network.bin'), json('world/rail.json'), json('world/stops.json'), json('world/widths.json')]);
+  loading.set(0.16, 'Laying out the roads and railways…');
   const addedBridges = repairGaps(netData);
   cleanSignals(netData);
   const net = new Network(netData);
   net.addedBridges = addedBridges;
   alignRoads(net, rail);
-  motorwayLayout(net); kerbBusStops(net); applyStops(net, stops); barriers(net);
+  motorwayLayout(net); kerbBusStops(net); applyStops(net, stops); barriers(net); applyWidths(net, widths);
   // ---------------------------------------------------------------- renderer
   const forceWebGL = Q.get('backend') === 'webgl' || !navigator.gpu;
   let saved;
@@ -46,8 +47,10 @@ export async function boot(extra = {}) {
   const budget = budgetFor(quality);   // explicit low / medium / high budgets (perf.js)
   // with post-processing on, the scene renders into an offscreen pass and FXAA smooths edges, so canvas MSAA is wasted
   const msaa = budget.antialias && (!budget.post || Q.get('post') === '0');
+  loading.set(0.24, 'Starting the graphics…');
   const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, powerPreference: 'high-performance' });
   await renderer.init();
+  loading.set(0.3, 'Loading surfaces and textures…');
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
   // with FSR the canvas runs at device resolution (capped) and only the 3D scene is rendered smaller
   const fsrOn = budget.fsr && budget.post && Q.get('post') !== '0' && Q.get('fsr') !== '0';
@@ -112,6 +115,7 @@ export async function boot(extra = {}) {
   window.GC = G;
   if (Q.has('dbg')) { G.TSL = await import('three/tsl'); G.SURF = await import('./surfaces.js'); }
   await surfaces;
+  loading.set(0.38, 'Building the sky and the streets…');
   G.post = createPost(G);
   G.ibl = createIBL(G);
   G.grass = createGrass(G);
@@ -119,7 +123,7 @@ export async function boot(extra = {}) {
   G.updateLighting = () => {
     sun.intensity = 4.3 * world.sunIntensity + 0.12 * U.night.value;   // AgX rolls off highlights, so daylight can run brighter
     sun.color.copy(U.sunCol.value).lerp(new THREE.Color(0.6, 0.68, 0.9), U.night.value);
-    hemi.intensity = (0.25 + world.skyIntensity * 1.1) * (G.ibl ? 0.35 + U.night.value * 0.65 : 1);
+    hemi.intensity = (0.25 + world.skyIntensity * 1.1) * (G.ibl ? 0.35 + U.night.value * 0.65 : 1) + U.flash.value * 1.4;   // (a lightning flash lights everything)
     if (G.ibl) { scene.environmentIntensity = 0.35 + world.skyIntensity * 0.75; G.ibl.groundLum.value = 0.08 + world.day * 0.6; }
     hemi.color.copy(U.zenith.value).lerp(new THREE.Color(0.75, 0.8, 0.9), 0.55);
     hemi.groundColor.setRGB(0.22, 0.22, 0.18).multiplyScalar(0.25 + world.day * 0.75);

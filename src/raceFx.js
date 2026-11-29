@@ -7,6 +7,11 @@
 //  * nitro: blue flames out of the exhausts of every car using it, a blue flash of light on the road behind it, and on
 //    your screen speed lines streaming past from the edges, a blue edge to the view and the field of view kicked
 //    wide (player.js); at very high speed the speed lines come anyway, thinner;
+//  * v0.56: the speed lines are streaks of air rushing out past you in depth (born far off near the vanishing point,
+//    thin and faint, thickening and stretching as they come by, gone at the screen's edge), more and longer with speed;
+//    nitro lights with a punch (the view kicks wide, a red-blue chromatic push round the edge, a pop of flame from the
+//    pipes, the nitro button flashes); in another car's slipstream the air streams back off its tail at you, the view
+//    takes a cool tint and the race bar shows SLIPSTREAM with how deep in the tow you are;
 //  * the start lights: three reds, then green; a green flag waved across the screen at the off, the chequered flag
 //    at the finish.
 import * as THREE from 'three/webgpu';
@@ -58,9 +63,25 @@ export class RaceFx {
     Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 8 });
     document.body.append(cv);
     const edge = this.edge = document.createElement('div'); edge.id = 'nitroEdge';
-    Object.assign(edge.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(40,120,255,0.38) 100%)', transition: 'opacity .15s' });
+    // (the nitro's edge: a blue glow with a chromatic push, red fringing out, cyan in, that scales outward as it lights)
+    Object.assign(edge.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, willChange: 'opacity, transform',
+      background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(40,120,255,0.30) 82%, rgba(60,90,255,0.5) 100%), radial-gradient(ellipse 104% 106% at center, rgba(0,0,0,0) 60%, rgba(255,40,90,0.28) 78%, rgba(0,0,0,0) 90%), radial-gradient(ellipse 96% 94% at center, rgba(0,0,0,0) 58%, rgba(40,230,255,0.26) 74%, rgba(0,0,0,0) 86%)' });
     document.body.append(edge);
-    this.streaks = Array.from({ length: 56 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: 0.8 + Math.random() * 1.4, w: 0.5 + Math.random() * 1.6, l: 0.08 + Math.random() * 0.16 }));
+    // (in a slipstream: a cool tint creeping in from the top and sides)
+    const tow = this.tow = document.createElement('div'); tow.id = 'towTint';
+    Object.assign(tow.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0,
+      background: 'linear-gradient(180deg, rgba(150,225,255,0.22), rgba(0,0,0,0) 38%), radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(120,220,255,0.22) 100%)' });
+    document.body.append(tow);
+    // streaks of air in depth: each a point off to the side of the road at distance z, coming at you
+    this.streaks = Array.from({ length: 90 }, () => this.newStreak({}, true));
+    this.wake = Array.from({ length: 26 }, () => ({ t: Math.random(), a: Math.random() * Math.PI * 2, s: 0.6 + Math.random() * 0.8, w: 0.6 + Math.random() }));
+  }
+  newStreak(s, any = false) {
+    const a = Math.random() * Math.PI * 2;
+    // (mostly from the sides and the ground and sky round the road, few straight across the middle)
+    s.x = Math.cos(a) * (0.9 + Math.random() * 1.6); s.y = Math.sin(a) * (0.6 + Math.random() * 1.1);
+    s.z = any ? 0.15 + Math.random() * 1.0 : 0.9 + Math.random() * 0.3; s.len = 0.05 + Math.random() * 0.09; s.w = 0.6 + Math.random() * 1.1; s.v = 0.8 + Math.random() * 0.5;
+    return s;
   }
   // a checkpoint's flags at line index i ('next', 'after' or 'finish'); not where the start arch already stands
   placeGate(g, R, i, kind) {
@@ -69,7 +90,7 @@ export class RaceFx {
     const k = kind === 'next' || kind === 'finish' ? Math.max(1, Math.min(1.8, 1 + (d - 45) / 200)) : 1;   // (grows with distance: readable from far off)
     g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i], k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this.lines(0, 0, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this.lines(0, 0, 0, 0, null); if (this.tow) this.tow.style.opacity = 0; }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -117,47 +138,81 @@ export class RaceFx {
     // ---- nitro flames out of the exhausts of everyone using it (near you)
     const cam = G.camera.position;
     for (const r of race.racers) {
-      const v = r.v; if (!(v.boost > 0.05) || v.hidden) continue;
+      const v = r.v; if (!(v.boost > 0.05) || v.hidden) { v._nLit = false; continue; }
       if ((v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 > 160 * 160) continue;
       this.exhaust(v, dt);
     }
     // ---- your screen
-    const boost = car.boost || 0, fast = clamp((sp - 42) / 25, 0, 1);
-    this.lines(dt, Math.max(boost, fast * 0.45), boost);
+    const boost = car.boost || 0, fast = clamp((sp - 26) / 34, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
+    this.lines(dt, Math.max(boost, fast * 0.75), boost, draft, car.draftFrom);
+    if (this.tow) this.tow.style.opacity = clamp((draft - 0.15) * 1.4, 0, 1).toFixed(2);
   }
   // blue flames from the twin exhausts, blown back past the car
   exhaust(v, dt) {
     const F = this.G.fireFx; if (!F) return; F.build();
     const c = Math.cos(v.heading), s = Math.sin(v.heading), L = v.def.L / 2, vx = v.ph?.vx || c * (v.sp || 0), vz = v.ph?.vz || s * (v.sp || 0), k = v.boost;
+    // (lighting up: a pop of bigger, longer flame out of both pipes before the steady plume)
+    if (!v._nLit) { v._nLit = true; for (const side of [-0.38, 0.38]) for (let q = 0; q < 6; q++) {
+      const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, sz = 0.5 + Math.random() * 0.3;
+      F.flame(K_NITRO, x, (v.y || 0) + 0.38, z, vx - c * (10 + q * 2), Math.random() * 0.5, vz - s * (10 + q * 2), 0.14 + Math.random() * 0.1, sz, sz * 3, 1, 3, 1.4, 0.5, 0); } }
+    const lf = Math.max(1, dt * 30);   // (on a slow frame the flames live a little longer, so they're still at the pipes when drawn)
     v._nx = (v._nx || 0) + dt * 70 * k;
     while (v._nx >= 1) {
       v._nx -= 1;
       for (const side of [-0.38, 0.38]) {
         const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, y = (v.y || 0) + 0.38;
         const back = 7 + Math.random() * 5, sz = (0.28 + Math.random() * 0.22) * (0.6 + 0.4 * k);
-        F.flame(K_NITRO, x, y, z, vx - c * back + (Math.random() - 0.5), (Math.random() - 0.3) * 0.6, vz - s * back + (Math.random() - 0.5), 0.1 + Math.random() * 0.1, sz, sz * 2.4, 1, 3, 1.4, 0.5, 0);
+        F.flame(K_NITRO, x, y, z, vx - c * back + (Math.random() - 0.5), (Math.random() - 0.3) * 0.6, vz - s * back + (Math.random() - 0.5), (0.1 + Math.random() * 0.1) * lf, sz, sz * 2.4, 1, 3, 1.4, 0.5, 0);
       }
     }
     F.light(v.x - c * (L + 1), (v.y || 0) + 0.5, v.z - s * (L + 1), 0.35, 0.55, 1, 2.2 * k, 7);
   }
-  // speed lines streaming in from the edges of the screen (2D canvas over the game, at half resolution)
-  lines(dt, k, boost) {
+  // the screen's speed lines (a 2D canvas over the game at half resolution): streaks of air in depth, projected
+  // through a pinhole at the view's vanishing point, so they start small and faint far off and stretch and thicken as
+  // they rush past; a gradient down each one (bright tail, faded head), faded out at the centre and the edges.
+  // In a slipstream, air streaming back off the tail of the car ahead (projected from where it really is).
+  lines(dt, k, boost, draft = 0, from = null) {
     const cv = this.speed; if (!cv) return;
-    this.edge.style.opacity = (boost * 0.9).toFixed(2);
-    if (k < 0.02) { if (this._drawn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); this._drawn = false; } return; }
+    const E = this.edge, kick = this._nk = boost > 0.05 && !(this._bw > 0.05) ? 1 : Math.max(0, (this._nk || 0) - dt * 2.5); this._bw = boost;
+    E.style.opacity = Math.min(1, boost * 0.85 + kick * 0.4).toFixed(2); E.style.transform = kick > 0.01 ? `scale(${(1 + kick * 0.06).toFixed(3)})` : '';
+    if (k < 0.02 && draft < 0.05) { if (this._drawn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); this._drawn = false; } return; }
     const W = Math.round(innerWidth / 2), H = Math.round(innerHeight / 2);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); this._drawn = true;
-    const cx = W / 2, cy = H * 0.46, R = Math.hypot(W, H) * 0.55;
+    const cx = W / 2, cy = H * 0.45, f = Math.min(W, H) * 0.42, Rm = Math.hypot(W, H) * 0.5;
     g.lineCap = 'round';
-    for (const s of this.streaks) {
-      s.r -= dt * s.v * (0.8 + k * 1.6);
-      if (s.r < 0.35) { s.r = 1 + Math.random() * 0.15; s.a = Math.random() * Math.PI * 2; s.v = 0.8 + Math.random() * 1.4; }
-      const r0 = s.r * R, r1 = (s.r + s.l * (0.6 + k)) * R, ca = Math.cos(s.a), sa = Math.sin(s.a);
-      const a = Math.min(1, (s.r - 0.35) * 3) * k * (boost > 0.05 ? 0.55 : 0.32);
-      g.strokeStyle = boost > 0.05 ? `rgba(200,230,255,${a.toFixed(3)})` : `rgba(255,255,255,${a.toFixed(3)})`;
-      g.lineWidth = s.w * (0.6 + k * 0.8);
-      g.beginPath(); g.moveTo(cx + ca * r0, cy + sa * r0 * 0.8); g.lineTo(cx + ca * r1, cy + sa * r1 * 0.8); g.stroke();
+    const nitro = boost > 0.05, active = Math.round(this.streaks.length * clamp(0.25 + k * 0.75, 0, 1)), speed = 0.55 + k * 1.9 + kick * 2;
+    for (let q = 0; q < this.streaks.length; q++) {
+      const s = this.streaks[q];
+      s.z -= dt * s.v * speed;
+      if (s.z < 0.06) this.newStreak(s);
+      if (q >= active) continue;
+      const z0 = s.z + s.len * (0.6 + k * 1.6), z1 = s.z;           // (the head further off, the tail nearer you)
+      const x0 = cx + s.x / z0 * f, y0 = cy + s.y / z0 * f, x1 = cx + s.x / z1 * f, y1 = cy + s.y / z1 * f;
+      const r1 = Math.hypot(x1 - cx, (y1 - cy) * 1.2) / Rm;
+      if (r1 > 1.25) continue;
+      const fade = clamp((r1 - 0.18) / 0.25, 0, 1) * clamp((1.2 - r1) / 0.3, 0, 1) * clamp((1.2 - s.z) / 0.3, 0, 1);
+      const a = fade * Math.min(1, k * 1.5) * (nitro ? 0.9 : 0.8); if (a < 0.01) continue;
+      const gr = g.createLinearGradient(x0, y0, x1, y1), col = nitro ? '170,215,255' : '255,255,255';
+      gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.7, `rgba(${col},${(a * 0.6).toFixed(3)})`); gr.addColorStop(1, `rgba(${col},${a.toFixed(3)})`);
+      g.strokeStyle = gr; g.lineWidth = s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7);
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    }
+    // ---- the tow: air peeling back off the car ahead, round its outline and past you
+    if (draft > 0.05 && from && !from.hidden) {
+      const p = this._p.set(from.x, (from.y || 0) + 0.8, from.z).project(this.G.camera);
+      if (p.z < 1 && Math.abs(p.x) < 1.3 && Math.abs(p.y) < 1.3) {
+        const px = (p.x * 0.5 + 0.5) * W, py = (0.5 - p.y * 0.5) * H, rw = W * 0.06 + W * 0.05 * draft;
+        for (const w of this.wake) {
+          w.t += dt * w.s * (1.4 + k); if (w.t > 1) { w.t -= 1; w.a = Math.random() * Math.PI * 2; }
+          const ca = Math.cos(w.a), sa = Math.sin(w.a) * 0.55, r0 = rw * (0.6 + w.t * 3.2), r1 = rw * (0.6 + (w.t + 0.12) * 4.2);
+          const a = draft * Math.sin(Math.PI * w.t) * 0.55;
+          const gr = g.createLinearGradient(px + ca * r0, py + sa * r0, px + ca * r1, py + sa * r1);
+          gr.addColorStop(0, 'rgba(190,240,255,0)'); gr.addColorStop(1, `rgba(190,240,255,${a.toFixed(3)})`);
+          g.strokeStyle = gr; g.lineWidth = w.w * (1 + w.t * 2);
+          g.beginPath(); g.moveTo(px + ca * r0, py + sa * r0); g.lineTo(px + ca * r1, py + sa * r1); g.stroke();
+        }
+      }
     }
   }
 }

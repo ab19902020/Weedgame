@@ -18,14 +18,25 @@ export const STATES = {
   rain: { cover: 1.0, rain: 1.0, fog: 0.0024, wind: 9, dark: 0.85, base: 380, thick: 2600, type: 0.12, cirrus: 0, haze: 6, dens: 1.7 },
   mist: { cover: 0.75, rain: 0, fog: 0.0075, wind: 1, dark: 0.1, base: 300, thick: 520, type: 0.12, cirrus: 0.1, haze: 9, dens: 0.9 },
   clearing: { cover: 0.34, rain: 0, fog: 0.0008, wind: 7, dark: 0, base: 1000, thick: 2300, type: 1, cirrus: 0.28, haze: 1.3, dens: 1 },
+  // a thunderstorm: towering, near-black cumulonimbus, a downpour, gusts and lightning (bolt: strikes a minute)
+  storm: { cover: 1.0, rain: 1.0, fog: 0.003, wind: 13, dark: 1, base: 330, thick: 3400, type: 0.4, cirrus: 0, haze: 6.5, dens: 2.1, bolt: 1 },
+  // snow: a low grey sky, flakes drifting on a light wind; it settles on everything that faces the sky
+  snow: { cover: 0.98, rain: 0, snow: 1, fog: 0.0042, wind: 4, dark: 0.3, base: 420, thick: 1500, type: 0.15, cirrus: 0, haze: 5.5, dens: 1.3 },
+  // fog: a few hundred metres' visibility, the sky gone to a white-grey ceiling
+  fog: { cover: 0.92, rain: 0, fog: 0.016, wind: 0.5, dark: 0.12, base: 160, thick: 420, type: 0.05, cirrus: 0, haze: 12, dens: 1 },
 };
+// every state names every key, so the timeline blends between them (snow and lightning fade in and out too)
+for (const st of Object.values(STATES)) { st.snow ??= 0; st.bolt ??= 0; }
 const NEXT = {
   clear: [['broken', 0.5], ['mist', 0.05], ['clear', 0.45]],
   broken: [['clear', 0.45], ['overcast', 0.35], ['broken', 0.2]],
-  overcast: [['drizzle', 0.38], ['broken', 0.45], ['mist', 0.17]],
+  overcast: [['drizzle', 0.36], ['broken', 0.42], ['mist', 0.16], ['snow', 0.06]],
   drizzle: [['rain', 0.55], ['overcast', 0.45]],
-  rain: [['drizzle', 0.5], ['clearing', 0.5]],
-  mist: [['overcast', 0.5], ['clear', 0.5]],
+  rain: [['drizzle', 0.42], ['clearing', 0.4], ['storm', 0.18]],
+  storm: [['rain', 0.55], ['clearing', 0.45]],
+  snow: [['overcast', 0.55], ['clearing', 0.3], ['snow', 0.15]],
+  mist: [['overcast', 0.4], ['clear', 0.42], ['fog', 0.18]],
+  fog: [['mist', 0.6], ['clearing', 0.4]],
   clearing: [['broken', 0.6], ['clear', 0.4]],
 };
 const BLEND = 25 * 60; // game seconds to blend between states
@@ -42,8 +53,11 @@ export class World {
       scale: 30,           // game seconds per real second
       seed: (Math.random() * 1e9) | 0,
       seg: { i: 0, start: start, len: 70 * 60, state: 'broken', prev: 'clear' },
-      wet: 0, puddle: 0, cloudOff: [0, 0], windDir: 0.6, forced: null, season: 1,
+      wet: 0, puddle: 0, snowCover: 0, cloudOff: [0, 0], windDir: 0.6, forced: null, season: 1,
     }, saved || {});
+    this.s.snowCover ??= 0;
+    // lightning: the current flash (0..1), the last strike, and the thunder still on its way
+    this.flash = 0; this.strike = null; this.strikes = 0; this._boltT = 3; this.thunder = [];
     // saves from before the summer setting: same clock time and weather, moved to mid-June (one-off)
     if (!this.s.season) {
       const d = new Date(this.s.t * 1000), m = new Date(d.getFullYear(), 5, 15, d.getHours(), d.getMinutes(), d.getSeconds()).getTime() / 1000;
@@ -72,6 +86,9 @@ export class World {
     this.s.forced = state;
     // a dry sky: the falling rain stops at once (the streets still dry off by themselves)
     if (!STATES[state].rain) seg.prevMix.rain = 0;
+    // likewise the snow stops falling and the lightning stops at once (what has settled thaws by itself)
+    if (!STATES[state].snow) seg.prevMix.snow = 0;
+    if (!STATES[state].bolt) seg.prevMix.bolt = 0;
   }
   setHour(h) { const d = new Date(this.s.t * 1000); d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0); this.s.t = d.getTime() / 1000; this.s.seg.start = Math.min(this.s.seg.start, this.s.t); }
   mix() {
@@ -96,6 +113,7 @@ export class World {
       seg.prev = seg.state; seg.state = next; seg.start = seg.start + seg.len; seg.i++; seg.blend = 0;
       seg.len = (35 + rnd(this.s.seed + seg.i * 104729) * 90) * 60;
       if (next === 'rain') seg.len *= 0.6;
+      if (next === 'storm' || next === 'fog') seg.len *= 0.5;
     }
   }
   update(realDt) {
@@ -124,7 +142,43 @@ export class World {
       this.s.puddle = Math.max(0, this.s.puddle - dry * 0.45 * dt);
     }
     if (this.s.wet < this.s.puddle * 0.6) this.s.wet = this.s.puddle * 0.6;
+    // snow settles over about forty minutes of steady snowfall; once it stops it thaws, faster in sunshine and
+    // much faster in rain, and the thaw leaves the streets wet
+    const snowing = w.snow || 0;
+    if (snowing > 0.05) this.s.snowCover = Math.min(1, this.s.snowCover + snowing * 0.00042 * dt);
+    else if (this.s.snowCover > 0) {
+      const melt = 0.00009 * (0.4 + sunPow * 2.2 + w.rain * 6);
+      this.s.snowCover = Math.max(0, this.s.snowCover - melt * dt);
+      this.s.wet = Math.max(this.s.wet, Math.min(1, this.s.snowCover * 1.5));
+    }
+    this.lightning(realDt, w.bolt || 0);
     this.applyUniforms(realDt);
+  }
+  // Lightning: strikes come every few seconds to a minute in a storm (more often at its height). Each is a
+  // stroke of two to four return strokes a few tens of milliseconds apart (the flicker), somewhere 0.4-5 km away;
+  // about half come to ground as a visible bolt, the rest light the cloud from inside. Thunder follows at the
+  // speed of sound (skyFx.js plays it). Real seconds, not game time: a strike is a moment, not weather.
+  lightning(realDt, bolt) {
+    this.flash = 0;
+    const S = this.strike;
+    if (S) {
+      S.age += realDt;
+      for (const [t0, k] of S.pulses) { const a = S.age - t0; if (a >= 0) this.flash = Math.max(this.flash, k * Math.exp(-a / 0.07)); }
+      this.flash *= S.power;
+      if (S.age > 1.2) this.strike = null;
+    }
+    if (bolt < 0.25) { this._boltT = Math.max(this._boltT, 3); return; }
+    this._boltT -= realDt;
+    if (this._boltT > 0 || this.strike) return;
+    const r = Math.random;
+    this._boltT = (4 + r() * 22) / Math.min(1, bolt * 1.2);
+    const dist = 400 + Math.pow(r(), 1.6) * 4600, ang = r() * Math.PI * 2;
+    const pulses = [[0, 1]]; let t = 0;
+    for (let i = 0, n = 1 + Math.floor(r() * 3); i < n; i++) { t += 0.05 + r() * 0.12; pulses.push([t, 0.45 + r() * 0.55]); }
+    this.strike = { id: ++this.strikes, dist, ang, ground: r() < 0.55, seed: (r() * 1e9) | 0, age: 0, pulses,
+      power: Math.min(1, 0.35 + 900 / dist) * Math.min(1, bolt * 1.3) };
+    this.thunder.push({ at: dist / 343, dist, ang, power: this.strike.power });
+    if (this.thunder.length > 8) this.thunder.shift();
   }
   computeSun() {
     // NOAA-style approximation for Reading (51.45N, 0.95W)
@@ -196,8 +250,18 @@ export class World {
     U.zenith.value.copy(zen); U.horizon.value.copy(hor);
     const murk = Math.min(1, w.rain * 0.5 + (w.fog > 0.004 ? 0.5 : 0));
     U.fogCol.value.copy(hor.clone().lerp(new THREE.Color(0.5, 0.52, 0.55).multiplyScalar(Math.max(0.02, grey * 0.9)), murk));
+    // falling snow lifts the murk towards white (it scatters what light there is); a flash lights it up
+    if (w.snow > 0.01) U.fogCol.value.lerp(new THREE.Color(0.86, 0.88, 0.92).multiplyScalar(Math.max(0.03, grey * 1.15)), w.snow * 0.6);
+    if (this.flash > 0.001) U.fogCol.value.addScalar(this.flash * (1 - day * 0.65) * 0.06);
     U.fogDensity.value = w.fog;
     U.cover.value = cover; U.cloudDark.value = w.dark; U.rain.value = w.rain;
+    U.snow.value = w.snow || 0; U.snowCover.value = this.s.snowCover || 0;
+    // a lightning flash lights the whole sky, the cloud base and the fog for an instant (skyFx.js draws the bolt)
+    // (a flash reads far stronger against a dark sky than in daylight)
+    const fl = this.flash * (1 - day * 0.65);
+    U.flash.value = fl;
+    if (this.strike) U.flashDir.value.set(Math.cos(this.strike.ang), 0.25, Math.sin(this.strike.ang)).normalize();
+    if (fl > 0.001) { const f = fl * 0.16; zen.r += f * 0.82; zen.g += f * 0.86; zen.b += f; hor.r += f * 0.82; hor.g += f * 0.86; hor.b += f; U.zenith.value.copy(zen); U.horizon.value.copy(hor); }
     U.night.value = 1 - smooth(-0.06, 0.08, Math.sin(el) - cover * 0.05 - w.dark * 0.05);
     U.wet.value = this.s.wet; U.puddle.value = this.s.puddle;
     U.cloudOff.value.set(this.s.cloudOff[0], this.s.cloudOff[1]);

@@ -210,6 +210,10 @@ export function treeMaterials() {
   const r = length(pg);
   const ao = smoothstep(0.2, 0.95, r).mul(0.6).add(0.4).mul(pg.y.mul(0.28).add(0.8));
   col = col.mul(ao);
+  // snow: caught on the top of the crown and its outer leaves (divided by the instance tint, which three.js
+  // multiplies back in, so it stays white)
+  const snowC = U.snowCover.mul(smoothstep(-0.15, 0.6, pg.y)).mul(smoothstep(0.35, 0.9, r)).mul(step(0.35, fract(lt.g.mul(9).add(tid.mul(3))))).mul(0.85);
+  col = mix(col, vec3(0.84, 0.86, 0.9).div(species.max(0.08)).mul(0.5), snowC);
   crown.colorNode = vec4(col.mul(cloudShadow(p)), alpha);
   const v = normalize(p.sub(cameraPosition));
   const back = pow(max(dot(v, U.sunDir), 0), 5).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.6)));
@@ -263,7 +267,9 @@ export function nearTreeMaterial() {
   // instance colour (the species' leaf tint) into the whole mesh, so the bark is divided by it first
   const bark = sAlbedo(int(L.bark), uv()).mul(mix(vec3(0.74, 0.63, 0.5), vec3(0.92, 0.9, 0.86), tone)).mul(mix(float(1), float(0.62), U.wet));
   const barkCol = bark.div(species.max(0.08));
-  const col = mix(barkCol, leafCol, leaf).mul(ao.mul(ao).mul(0.35).add(ao.mul(0.65)));
+  // snow on the upper, outer leaves and along the tops of the limbs
+  const snowL = U.snowCover.mul(smoothstep(0.2, 0.85, normalWorld.y.abs().mul(leaf).add(normalWorld.y.mul(float(1).sub(leaf))))).mul(ao.mul(0.6).add(0.4)).mul(step(0.3, fract(lt.g.mul(7).add(tid.mul(5))).add(float(1).sub(leaf)))).mul(0.85);
+  const col = mix(mix(barkCol, leafCol, leaf), vec3(0.84, 0.86, 0.9).div(species.max(0.08)).mul(0.5), snowL).mul(ao.mul(ao).mul(0.35).add(ao.mul(0.65)));
   const alpha = mix(float(1), lt.a.mul(mix(float(1), float(2.4), smoothstep(25, 160, dist))), leaf).mul(keepNear(dist));
   m.colorNode = vec4(col.mul(cloudShadow(p)), alpha);
   const v = normalize(p.sub(cameraPosition));
