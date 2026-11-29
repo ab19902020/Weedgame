@@ -227,7 +227,7 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? 66 : c.baseFov;
+    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 66 : 58) : c.baseFov;   // (narrower from the seat: a wide view stretched the cabin at the edges of a wide screen)
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0;
     const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 11);
@@ -260,8 +260,8 @@ export class Brothers {
     const dragging = G.time - c.lastUser < 2.5, look = dragging ? c.yaw + Math.PI - h : 0;
     if (!dragging) c.yaw = h + Math.PI;
     if (!bike && !bus && !v.hasCabin) {
-      const Lc = Hd ? null : (v._cabin?.model === v.model ? v._cabin : (v._cabin = Object.assign(cabinLayout(v.model, v.def), { model: v.model })));
-      const ex = Hd ? Hd.fwd : Lc.eyeX, ey = Hd ? Hd.eye : Lc.eye, ez = Hd ? Hd.side : 0.37;
+      const Lc = Hd ? null : G.cockpit ? G.cockpit.layout(v.model, v.def) : cabinLayout(v.model, v.def);
+      const ex = Hd ? Hd.fwd : Lc.eyeX, ey = Hd ? Hd.eye : Lc.eye, ez = Hd ? Hd.side : Lc.driver;
       const ph = v.ph || {}, sp = Math.abs(v.sp || 0), hd = c.head ||= { x: 0, z: 0, y: 0, yaw: 0 }, k = Math.min(1, dt * 7);
       const clamp = (x, a) => Math.max(-a, Math.min(a, x));
       hd.x += (clamp(-(ph.ax || 0) * 0.0055, 0.055) - hd.x) * k;     // braking: forward; accelerating: back into the seat
@@ -273,7 +273,7 @@ export class Brothers {
       const s = v.seat ||= {};
       s.x = ex + hd.x; s.y = ey + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
       // look down enough that the wheel and the hands sit in the lower part of the view, the road ahead above them
-      s.ahead = 10; s.dip = Hd ? 2.05 : 1.55; s.lock = 0.45;
+      s.ahead = 10; s.dip = Hd ? 2.05 : 1.1; s.lock = 0.45;
       // (placed on the unsprung car now, for the streaming and the sound this frame; VehicleRenderer refines it)
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;

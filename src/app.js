@@ -415,6 +415,7 @@ function step(dt, render) {
   G.skyBake?.update(dt);
   G.ibl?.update(dt);
   G.grass?.update(G.camera.position);
+  G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
   if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
   G.frame++;
 }
@@ -445,7 +446,7 @@ if (G.Q.get('fp') || G.Q.get('qa')) {
     return true;
   };
   // (a car of another model in its place, to look at each cabin)
-  G.swapModel = (id, m) => { const v = G.traffic.byId.get(id); if (!v || !MODELS[m]) return false; v.model = m; v.def = MODELS[m]; v.len = v.def.L; v.ph = null; v._sus = null; v._cabin = null; return true; };
+  G.swapModel = (id, m) => { const v = G.traffic.byId.get(id); if (!v || !MODELS[m]) return false; v.model = m; v.def = MODELS[m]; v.len = v.def.L; v.ph = null; v._sus = null; return true; };
 }
 if (G.Q.get('fp')) {
   const fp = G.Q.get('fp'), id = fp === 'cal' || fp === '1' ? 'cal-car' : fp;

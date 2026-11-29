@@ -1636,6 +1636,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const gardens = [];
   const planters = [];
   const fascias = [];
+  const dressings = [];   // [first fascia index, brand, storey height, supermarket?] for the building being built
   const colPts = [];
   const poiOn = new Set();
   if (!lod && A.sg && header.sn) {
@@ -1810,6 +1811,8 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     }
     if (!lod && brand && street.length) {
       let doorU = 0;
+      const nF = fascias.length;
+      dressings.push([nF, brand, floorH, retailBox]);
       for (const q of street) {
         const placed = placeFascia(fascias, outer, q, m[0], floorH, brand, bi, q === front ? entryT : null);
         if (placed && (q === front || !doorU)) doorU = placed.doorU;
@@ -1861,7 +1864,14 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
         tri(B, v[0], v[1], v[2], [0, 1, 0], v.map(p => [p[0], p[2]]), [floorH, seedEnc, clsCode, 3]);
       }
     }
-    if (pitched) addRoof(B, rcx, rcz, rang, rL * fit, rW * fit, base + wallH, rh, roof, [floorH, seedEnc, clsCode], cls, seed, base, !!lod);
+    if (pitched) {
+      // which roof ends are free to oversail: not where the next footprint (a terrace or semi neighbour) starts
+      const hl = rL * fit / 2, c = Math.cos(rang), sn = Math.sin(rang);
+      const open = [-1, 1].map(sd => { const px = rcx + c * sd * (hl + 0.9), pz = rcz + sn * sd * (hl + 0.9);
+        return !(px >= 0 && px < 256 && pz >= 0 && pz < 256 && lcAt(Math.floor(px), Math.floor(pz)) === 3 && !insideRing(outer, px, pz)); });
+      addRoof(B, rcx, rcz, rang, rL * fit, rW * fit, base + wallH, rh, roof, [floorH, seedEnc, clsCode], cls, seed, base, !!lod, open);
+    }
+    while (dressings.length) { const [nF, br, fH, box] = dressings.pop(); if (!box) for (const f of fascias.slice(nF)) addShopDressing(B, f, base, fH, br, seed, wallH, [floorH, seedEnc, clsCode]); }
     if (frontInfo && (style.bay || style.hood)) addFrontage(B, frontInfo, base, low, wallH, floorH, [floorH, seedEnc, clsCode], seed,style);
     // Keep the same material on the gables, roof and added geometry. Walls already carry party-wall flags.
     for(let i=firstAttribute+3;i<B.x.length;i+=4) if(B.x[i]<32) B.x[i]+=style.code*32;
@@ -1911,57 +1921,73 @@ function roofFit(rings, cx, cz, angle, length, width) {
   for (let i=0;i<9;i++) { const mid=(lo+hi)/2; if (fits(mid)) lo=mid; else hi=mid; }
   return lo;
 }
-function addRoof(B, cx, cz, ang, L, W, eave, rh, type, ex, cls, seed, base = 0, coarse = false) {
-  const ca = Math.cos(ang), sa = Math.sin(ang), o = 0;
+function addRoof(B, cx, cz, ang, L, W, eave, rh, type, ex, cls, seed, base = 0, coarse = false, open = [true, true]) {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
   const part = k => [...ex.slice(0, 3), k];
   const P = (u, v, y) => [cx + u * ca - v * sa, y, cz + u * sa + v * ca];
   const l = L / 2, w = W / 2, slope = rh / w;
+  // Overhangs (building-visuals pass): UK roofs oversail the walls. Eaves project ~30 cm on houses; the gable
+  // verge ~15 cm, but only at an end that isn't against a neighbour (open[0] the -u end, open[1] the +u end),
+  // so terraces and semis don't push their roofs into the house next door.
+  const house = cls === 1 || cls === 2;
+  const o = W < 2.4 ? 0 : house ? 0.3 : 0.18;
+  const ov = (s) => (open[s < 0 ? 0 : 1] ? (type === 1 ? (house ? 0.16 : 0.1) : o) : 0);
+  const oA = ov(-1), oB = ov(1);
   const ye = eave - o * slope; // eave lowered by overhang
   const R = [...ex, 2], Gw = [...ex, 4];
   if (type === 4) { // skillion
-    quad(B, P(-l - o, -w - o, ye), P(l + o, -w - o, ye), P(l + o, w + o, eave + rh), P(-l - o, w + o, eave + rh), [0, 1, 0], [[0, 0], [L, 0], [L, W], [0, W]], R);
+    quad(B, P(-l, -w - o, ye), P(l, -w - o, ye), P(l, w, eave + rh), P(-l, w, eave + rh), [0, 1, 0], [[0, 0], [L, 0], [L, W], [0, W]], R);
     tri(B, P(-l, -w, eave), P(-l, w, eave), P(-l, w, eave + rh), [-ca, 0, -sa], null, Gw);
     tri(B, P(l, -w, eave), P(l, w, eave), P(l, w, eave + rh), [ca, 0, sa], null, Gw);
     quad(B, P(-l, w, eave), P(l, w, eave), P(l, w, eave + rh), P(-l, w, eave + rh), [-sa, 0, ca], null, Gw);
     return;
   }
-  const ridge = type === 1 ? l + o : type === 3 ? 0 : Math.max(0, l - w);
+  const ridge = type === 1 ? 0 : type === 3 ? 0 : Math.max(0, l - w);
   const top = eave + rh;
   const sl = Math.hypot(w + o, rh + o * slope);
+  // (normal hints scaled by the pitch, as on visual/aerial-buildings-kestrel, so steep roofs keep the right winding)
   if (type === 1) { // gabled
-    for (const s of [-1, 1]) quad(B, P(-l - o, s * (w + o), ye), P(l + o, s * (w + o), ye), P(l + o, 0, top), P(-l - o, 0, top), [-sa * s * slope, 1, ca * s * slope], [[0, 0], [L + 2 * o, 0], [L + 2 * o, sl], [0, sl]], R);
+    const LL = L + oA + oB;
+    for (const s of [-1, 1]) quad(B, P(-l - oA, s * (w + o), ye), P(l + oB, s * (w + o), ye), P(l + oB, 0, top), P(-l - oA, 0, top), [-sa * s * slope, 1, ca * s * slope], [[0, 0], [LL, 0], [LL, sl], [0, sl]], R);
     for (const s of [-1, 1]) tri(B, P(s * l, -w, eave), P(s * l, w, eave), P(s * l, 0, top), [ca * s, 0, sa * s], [[-w, 0], [w, 0], [0, rh]], Gw);
+    // the underside of an open verge (otherwise you'd see up into the roof from the street)
+    if (!coarse) for (const s of [-1, 1]) { const ovr = s < 0 ? oA : oB; if (ovr < 0.02) continue;
+      for (const v of [-1, 1]) quad(B, P(s * l, v * (w + o), ye - 0.02), P(s * (l + ovr), v * (w + o), ye - 0.02), P(s * (l + ovr), 0, top - 0.02), P(s * l, 0, top - 0.02), [0, -1, 0], null, part(11)); }
   } else { // hipped / pyramidal
-    for (const s of [-1, 1]) quad(B, P(-l - o, s * (w + o), ye), P(l + o, s * (w + o), ye), P(ridge, 0, top), P(-ridge, 0, top), [-sa * s * slope, 1, ca * s * slope], [[0, 0], [L, 0], [L - 1, sl], [1, sl]], R);
-    for (const s of [-1, 1]) tri(B, P(s * (l + o), -w - o, ye), P(s * (l + o), w + o, ye), P(s * ridge, 0, top), [ca * s * rh / (l - ridge), 1, sa * s * rh / (l - ridge)], [[0, 0], [W, 0], [W / 2, sl]], R);
+    const rA = Math.min(ridge, l), eA = l + oA, eB = l + oB;
+    for (const s of [-1, 1]) quad(B, P(-eA, s * (w + o), ye), P(eB, s * (w + o), ye), P(rA, 0, top), P(-rA, 0, top), [-sa * s * slope, 1, ca * s * slope], [[0, 0], [L, 0], [L - 1, sl], [1, sl]], R);
+    for (const s of [-1, 1]) { const e = s < 0 ? eA : eB, k = rh / Math.max(0.3, l - ridge);
+      tri(B, P(s * e, -w - o, ye), P(s * e, w + o, ye), P(s * ridge, 0, top), [ca * s * k, 1, sa * s * k], [[0, 0], [W + 2 * o, 0], [W / 2 + o, sl]], R); }
   }
-  // A modest pitched dormer breaks up suitable long residential roof slopes.
-  // Its cheeks follow the main slope and stay inside the fitted rectangle.
-  if ((type === 1 || (type === 2 && ridge > l * 0.55)) && (cls === 1 || cls === 2) && L > 7 && W > 4 && rh > 1.4 && seed % 4 === 1) {
+  // A modest pitched dormer on some long residential slopes (the same rule and shape as the dormers on
+  // visual/aerial-buildings-kestrel, so the two branches agree), on the roof's +v slope (which can be the
+  // street side or the back, depending on the fitted rectangle's orientation). Its cheeks follow the main slope and stay inside the fitted rectangle.
+  if (!coarse && (type === 1 || (type === 2 && ridge > l * 0.55)) && house && L > 7 && W > 4 && rh > 1.4 && seed % 4 === 1) {
     const u = (seed % 7 - 3) * L * 0.065, v = w * 0.77, back = w * 0.30;
     const half = Math.min(1.05, L * 0.11), bottom = top - slope * v;
     const sill = top - slope * back, peak = sill + Math.min(0.52, rh * 0.22);
-    const face = [P(u-half,v,bottom),P(u+half,v,bottom),P(u+half,v,sill),P(u-half,v,sill)];
-    quad(B,...face,[-sa,0,ca],[[0,0.5],[2,0.5],[2,2.2],[0,2.2]],part(12));
-    tri(B,face[3],face[2],P(u,v,peak),[-sa,0,ca],null,Gw);
-    for (const side of [-1,1]) {
+    const face = [P(u - half, v, bottom), P(u + half, v, bottom), P(u + half, v, sill), P(u - half, v, sill)];
+    quad(B, ...face, [-sa, 0, ca], [[0, 0.5], [2, 0.5], [2, 2.2], [0, 2.2]], part(12));
+    tri(B, face[3], face[2], P(u, v, peak), [-sa, 0, ca], null, Gw);
+    for (const side of [-1, 1]) {
       const edge = u + side * half;
-      tri(B,P(edge,v,bottom),P(edge,back,sill),P(edge,v,sill),[ca*side,0,sa*side],null,Gw);
-      quad(B,P(edge,v,sill),P(edge,back,sill),P(u,back,peak),P(u,v,peak),
-        [ca*side*(peak-sill)/half,1,sa*side*(peak-sill)/half],
-        [[0,0],[v-back,0],[v-back,half],[0,half]],R);
+      tri(B, P(edge, v, bottom), P(edge, back, sill), P(edge, v, sill), [ca * side, 0, sa * side], null, Gw);
+      quad(B, P(edge + side * 0.12, v + 0.12, sill), P(edge + side * 0.12, back, sill), P(u, back, peak + 0.02), P(u, v + 0.12, peak + 0.02),
+        [ca * side * (peak - sill) / half, 1, sa * side * (peak - sill) / half], [[0, 0], [v - back, 0], [v - back, half], [0, half]], R);
     }
+    beam(B, P(u, back, peak + 0.05), P(u, v + 0.12, peak + 0.05), 0.16, 0.08, part(9));
+    beam(B, [face[0][0] - sa * 0.05, bottom - 0.04, face[0][2] + ca * 0.05], [face[1][0] - sa * 0.05, bottom - 0.04, face[1][2] + ca * 0.05], 0.12, 0.06, part(7));
   }
   if (coarse) return; // retain the measured silhouette at distance without detail geometry
   // eaves: fascia boards, white soffits under the overhang, gutters with downpipes at the corners
   {
     const fh = 0.2, edges = type === 1 ? [[-1, 1], [1, 1]] : [[-1, 1], [1, 1], [-1, 0], [1, 0]];
     for (const [sd, along] of edges) {
-      const a = along ? P(-l - o, sd * (w + o), ye) : P(sd * (l + o), -w - o, ye), b = along ? P(l + o, sd * (w + o), ye) : P(sd * (l + o), w + o, ye);
+      const eS = sd < 0 ? oA : oB, a = along ? P(-l - oA, sd * (w + o), ye) : P(sd * (l + eS), -w - o, ye), b = along ? P(l + oB, sd * (w + o), ye) : P(sd * (l + eS), w + o, ye);
       const nOut = along ? [-sa * sd, 0, ca * sd] : [ca * sd, 0, sa * sd];
       const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
       quad(B, [a[0], ye - fh, a[2]], [b[0], ye - fh, b[2]], [b[0], ye, b[2]], [a[0], ye, a[2]], nOut, [[0, 0], [len, 0], [len, fh], [0, fh]], part(7));
-      const ai = along ? P(-l - o, sd * w, ye) : P(sd * l, -w - o, ye), bi = along ? P(l + o, sd * w, ye) : P(sd * l, w + o, ye);
+      const ai = along ? P(-l - oA, sd * w, ye) : P(sd * l, -w - o, ye), bi = along ? P(l + oB, sd * w, ye) : P(sd * l, w + o, ye);
       quad(B, [ai[0], ye - fh, ai[2]], [bi[0], ye - fh, bi[2]], [b[0], ye - fh, b[2]], [a[0], ye - fh, a[2]], [0, -1, 0], null, part(11));
       const g = 0.07, gx = nOut[0] * g, gz = nOut[2] * g;
       beam(B, [a[0] + gx, ye - 0.1, a[2] + gz], [b[0] + gx, ye - 0.1, b[2] + gz], 0.11, 0.09, part(8));
@@ -1971,13 +1997,13 @@ function addRoof(B, cx, cz, ang, L, W, eave, rh, type, ex, cls, seed, base = 0, 
   if (type === 1) {
     // bargeboards on the gable rakes and ridge tiles along the ridge
     for (const s of [-1, 1]) for (const v of [-1, 1]) {
-      const a = P(s * (l + o + 0.03), v * (w + o), ye), b = P(s * (l + o + 0.03), 0, top + 0.02);
+      const ovr = s < 0 ? oA : oB, a = P(s * (l + ovr + 0.03), v * (w + o), ye), b = P(s * (l + ovr + 0.03), 0, top + 0.02);
       beam(B, [a[0], a[1] - 0.09, a[2]], [b[0], b[1] - 0.09, b[2]], 0.05, 0.2, part(7), [0, 1, 0]);
     }
-    beam(B, P(-l - o, 0, top + 0.04), P(l + o, 0, top + 0.04), 0.22, 0.12, part(9));
+    beam(B, P(-l - oA, 0, top + 0.04), P(l + oB, 0, top + 0.04), 0.22, 0.12, part(9));
   } else if (type !== 4) {
     if (ridge > 0.05) beam(B, P(-ridge, 0, top + 0.04), P(ridge, 0, top + 0.04), 0.22, 0.12, part(9));
-    for (const s of [-1, 1]) for (const v of [-1, 1]) beam(B, P(s * ridge, 0, top + 0.03), P(s * (l + o), v * (w + o), ye + 0.03), 0.2, 0.1, part(9));
+    for (const s of [-1, 1]) for (const v of [-1, 1]) beam(B, P(s * ridge, 0, top + 0.03), P(s * (l + (s < 0 ? oA : oB)), v * (w + o), ye + 0.03), 0.2, 0.1, part(9));
   }
   // television aerial on some pitched roofs (lived-in streets, not every house)
   if ((cls === 1 || cls === 2) && seed % 5 === 2) {
@@ -2002,6 +2028,63 @@ function addRoof(B, cx, cz, ang, L, W, eave, rh, type, ex, cls, seed, base = 0, 
     // oversailing cap course and clay pots
     beam(B, [c[0] - ca * (r + 0.05), h1 - 0.06, c[2] - sa * (r + 0.05)], [c[0] + ca * (r + 0.05), h1 - 0.06, c[2] + sa * (r + 0.05)], 2 * r + 0.1, 0.12, Cx, [0, 1, 0]);
     for (const k of seed % 2 ? [-0.15, 0.15] : [0]) beam(B, [c[0] + ca * k, h1, c[2] + sa * k], [c[0] + ca * k, h1 + 0.42, c[2] + sa * k], 0.17, 0.17, part(10), [ca, 0, sa]);
+  }
+}
+
+// Shopfront dressing (building-visuals pass), in the building's own batch so it costs no draw calls: pilasters
+// and console brackets framing the fascia with a cornice over it; a canvas awning on some independents and cafes;
+// on pubs a hanging sign on an iron bracket and hanging baskets. parts: 7 trim, 14 pub sign board, 15 black
+// ironwork, 16 awning canvas, 17 hanging basket, 18 shopfront joinery (pilasters, consoles, cornice)
+function addShopDressing(B, f, base, floorH, brand, seed, wallH, ex) {
+  const part = k => [...ex.slice(0, 3), k];
+  const dx = f.x1 - f.x0, dz = f.z1 - f.z0, len = Math.hypot(dx, dz); if (len < 2) return;
+  const tx = dx / len, tz = dz / len, nx = tz, nz = -tx;
+  const wx = f.x0 - nx * 0.06, wz = f.z0 - nz * 0.06;          // fascia start on the wall face
+  const at = (t, d, y) => [wx + tx * t + nx * d, y, wz + tz * t + nz * d];
+  const y0 = base + f.dy, y1 = base + f.dy + f.h;                // fascia band
+  const pub = !!brand.pub, indie = (brand.id >= 128 && brand.id <= 143) || (brand.id >= 160 && brand.id <= 167);
+  // cornice along the top of the fascia, pilasters at its ends with console brackets
+  beam(B, at(-0.08, 0.09, y1 + 0.07), at(len + 0.08, 0.09, y1 + 0.07), 0.18, 0.12, part(18));
+  for (const t of [0.12, len - 0.12]) {
+    beam(B, at(t, 0.05, base - 0.1), at(t, 0.05, y0 - 0.02), 0.1, 0.22, part(18), [tx, 0, tz]);
+    beam(B, at(t, 0.1, y0 - 0.34), at(t, 0.1, y1 + 0.02), 0.2, 0.26, part(18), [tx, 0, tz]);
+  }
+  if (indie && !pub && seed % 3 !== 0 && len > 2.6) {
+    // a retractable canvas awning under the fascia: sloped cover, a valance along the front, cheeks at the ends
+    const a0 = 0.32, a1 = len - 0.32, yt = y0 - 0.04, out = Math.min(1.3, 0.55 + floorH * 0.22), yo = yt - 0.5, vh = 0.22, L = a1 - a0;
+    quad(B, at(a0, 0.02, yt), at(a1, 0.02, yt), at(a1, out, yo), at(a0, out, yo), [0, 1, 0], [[0, 0], [L, 0], [L, 1.3], [0, 1.3]], part(16));
+    quad(B, at(a0, 0.02, yt - 0.01), at(a1, 0.02, yt - 0.01), at(a1, out, yo - 0.01), at(a0, out, yo - 0.01), [0, -1, 0], [[0, 0], [L, 0], [L, 1.3], [0, 1.3]], part(16));
+    for (const sg of [1, -1]) quad(B, at(a0, out + sg * 0.004, yo), at(a1, out + sg * 0.004, yo), at(a1, out + sg * 0.004, yo - vh), at(a0, out + sg * 0.004, yo - vh), [nx * sg, 0, nz * sg], [[0, -0.01], [L, -0.01], [L, -vh], [0, -vh]], part(16));
+    for (const [t, sg] of [[a0, -1], [a1, 1]]) for (const k of [1, -1]) tri(B, at(t, 0.02, yt), at(t, out, yo), at(t, out, yo - vh * 0.6), [tx * sg * k, 0, tz * sg * k], [[0, 0], [1.3, 0], [1.3, -0.1]], part(16));
+    for (const t of [a0 + 0.15, a1 - 0.15]) beam(B, at(t, 0.03, yt - 0.85), at(t, out - 0.05, yo - 0.02), 0.04, 0.04, part(15));
+  }
+  if (pub) {
+    // the hanging sign: on a two-storey pub an iron bracket out from the first floor with a braced arm and the
+    // painted board hanging square to the street; on a single-storey pub (no wall above the fascia) a sign post
+    // out on the forecourt with the board facing the road
+    const t = len - 0.45, bH = 0.95;
+    if (base + wallH - y1 > 1.3) {
+      const yb = y1 + 1.05, arm = 1.25, bTop = yb - 0.1, mid = 0.72;
+      beam(B, at(t, 0, yb), at(t, arm, yb), 0.05, 0.06, part(15), [0, 1, 0]);
+      beam(B, at(t, 0, yb - 0.55), at(t, arm * 0.6, yb - 0.02), 0.035, 0.035, part(15), [0, 1, 0]);
+      beam(B, at(t, 0.04, yb - 0.6), at(t, 0.04, yb + 0.12), 0.06, 0.12, part(15), [tx, 0, tz]);
+      for (const d of [mid - 0.36, mid + 0.36]) beam(B, at(t, d, yb), at(t, d, bTop), 0.02, 0.02, part(15), [tx, 0, tz]);
+      beam(B, at(t, mid, bTop), at(t, mid, bTop - bH), 0.07, 0.78, part(14), [nx, 0, nz]);
+    } else {
+      const d = 2.4, yt = base + 4.1;
+      beam(B, at(t, d, base - 0.2), at(t, d, yt), 0.14, 0.14, part(15), [tx, 0, tz]);
+      beam(B, at(t + 0.07, d, yt - 0.1), at(t - 1.15, d, yt - 0.1), 0.06, 0.06, part(15), [0, 1, 0]);
+      for (const k of [-0.15, -1.0]) beam(B, at(t + k, d, yt - 0.1), at(t + k, d, yt - 0.22), 0.02, 0.02, part(15), [tx, 0, tz]);
+      beam(B, at(t - 0.575, d, yt - 0.22), at(t - 0.575, d, yt - 0.22 - bH), 0.07, 0.9, part(14), [tx, 0, tz]);
+    }
+    // hanging baskets either end of the fascia
+    for (const tb of [0.45, len - 0.45]) {
+      if (Math.abs(tb - t) < 0.9) continue;
+      const c = at(tb, 0.55, y0 - 0.55), r = 0.3;
+      beam(B, at(tb, 0, y0 - 0.1), at(tb, 0.6, y0 - 0.1), 0.03, 0.03, part(15), [0, 1, 0]);
+      const V = [[r, 0, 0], [-r, 0, 0], [0, r * 0.8, 0], [0, -r * 0.9, 0], [0, 0, r], [0, 0, -r]].map(([a, b, cc]) => [c[0] + a, c[1] + b, c[2] + cc]);
+      for (const [i, j] of [[0, 4], [4, 1], [1, 5], [5, 0]]) for (const k of [2, 3]) tri(B, V[i], V[j], V[k], [V[i][0] + V[j][0] + V[k][0] - 3 * c[0], V[i][1] + V[j][1] + V[k][1] - 3 * c[1], V[i][2] + V[j][2] + V[k][2] - 3 * c[2]], [[0, 0], [1, 0], [0.5, 1]], part(17));
+    }
   }
 }
 

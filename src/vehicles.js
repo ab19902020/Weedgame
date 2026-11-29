@@ -6,7 +6,7 @@ import { U, cloudShadow } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
 import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS } from './carModel.js';
-import { positionWorld, texture, uv, dot } from 'three/tsl';
+import { positionWorld, texture, uv, dot, uniform } from 'three/tsl';
 
 const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
@@ -98,6 +98,14 @@ function packMaterial(tex, ref, full = false) {
   const col = mix(mix(mix(paint, vec3(0.012, 0.015, 0.02), glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
   m.colorNode = col.mul(cloudShadow(positionWorld));
   m.roughnessNode = mix(mix(mix(mix(float(0.55), float(0.38), paintPart), float(0.08), glass), float(0.25), lamp), float(0.93), burnt);
+  // from the driver's seat (iState flag 128): whatever the model has inside its cabin goes, so the cockpit built for it
+  // (carInterior.js, which sets the cabin's box here: cabA back x, floor, roof, half width; cabB the windscreen's foot
+  // and top x, the scuttle's and the top's height) is all you see; the shell, the glass and the bonnet stay
+  const cabA = m.userData.cabA = uniform(new THREE.Vector4(0, 0, -1, 0)), cabB = m.userData.cabB = uniform(new THREE.Vector4(0, 0, 0, 1));
+  const seated = step(0.5, fract(floor(fl.div(128)).mul(0.5))), pg = positionGeometry;
+  const rake = cabB.x.sub(cabB.y).div(cabB.w.sub(cabB.z).max(0.05)), xFront = cabB.x.sub(0.04).sub(pg.y.sub(cabB.z).max(0).mul(rake));
+  const inCab = step(cabA.x, pg.x).mul(step(pg.x, xFront)).mul(step(cabA.y, pg.y)).mul(step(pg.y, cabA.z)).mul(step(abs(pg.z), cabA.w));
+  m.maskNode = seated.mul(inCab).lessThan(0.5);
   // headlamps (not red) at the front with the lights on; tail lamps (red) at the back, brighter on the brakes
   const brake = step(0.5, fract(st.x.mul(0.5))), lights = st.y, front = step(0, positionGeometry.x);
   const red = step(t.g.mul(1.6), t.r).mul(step(0.22, t.r));
@@ -436,7 +444,7 @@ export class VehicleRenderer {
       const dmg = v.dmg, dga = mesh.geometry.attributes.iDmg.array;
       if (dmg) { dga[i * 4] = dmg[0]; dga[i * 4 + 1] = dmg[1]; dga[i * 4 + 2] = dmg[2]; dga[i * 4 + 3] = dmg[3]; } else dga.fill(0, i * 4, i * 4 + 4);
       const st = mesh.geometry.attributes.iState;
-      const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0);
+      const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0);
       st.array[i * 4] = flags; st.array[i * 4 + 1] = v.fullBeam && v.lights ? 1.35 : v.lights ? 1 : 0; st.array[i * 4 + 2] = v.siren || v.lightsOnly ? 1 : 0; st.array[i * 4 + 3] = v.heading;
       if (d2 < 90 * 90 && sn < 400) {
         this._sm.makeScale(def.L * 1.06, 1, def.W * 1.18).premultiply(this._g);
