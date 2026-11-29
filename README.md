@@ -45,6 +45,23 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.55
+
+* **A cabin in every car** (`src/carInterior.js`): from the Driver camera, every car you can drive (bar the Range
+  Rovers, which have their own) has a cabin built to its own shape: a dashboard rising to the foot of the windscreen,
+  a binnacle with live dials (speedometer, rev counter, gear, fuel, indicators, lights and handbrake), a centre screen
+  with the time, the radio and the sat nav's next turn, air vents, a three-spoke steering wheel that turns with the
+  front wheels (about 12 to 1) with Cal's hands on it and his sleeves back to his shoulders, seats, door cards with
+  armrests and handles, A, B and C pillars, the headlining, sun visors and a rear-view mirror, the centre console and
+  gear lever, and a windscreen that beads with rain for the wipers to sweep. The imported cars are measured from
+  their own bodies (where the windscreen meets the bonnet and the roof, the side windows' sill), the models' own
+  insides are cleared when you're in the seat, and the driver sits where a driver sits in that car: low in a sports
+  car, high and upright in a van or an SUV, nearer the middle in a narrow one.
+* **Driving from the seat** (`src/player.js`, `src/vehicles.js`): the camera rides on the car's sprung body, so the
+  cabin stays put around you while the car rolls into a bend and dives under braking (the view held a little level,
+  as your eyes do). Your head moves with the forces (forward under braking, out of a bend, back into the seat when
+  you accelerate), and you look into a bend before the car turns. The HUD speedometer gives way to the dials.
+
 ## New in v0.54
 
 * **Better roofs** (`src/tileWorker.js`, `src/materials.js`): roofs now oversail the walls (about 30 cm at the eaves on
