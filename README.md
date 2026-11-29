@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.60.0)
+# Green County · Berkshire sandbox (v0.61.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,40 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.61
+
+Smoothness and loading: the lag since v0.60, and the stutters at racing speed. Measured on the race benchmark
+(Dev → Race benchmark, `tools/perf/racebench.js`) and the WebGPU load test; the figures are in
+`docs/perf/REPORT-v0.61.md`, each labelled with where it came from.
+
+* **WebGPU no longer drops out at loading.** v0.60's shader warm-up drew one frame with every hidden effect showing,
+  which built some 340 GPU pipelines at once, synchronously; on WebGPU that held the GPU process long enough for it to be
+  killed ("device lost") and the game reloaded itself on WebGL2. Worse, the fallback was remembered under a key fixed at
+  0.6.0, so after one failure a phone stayed on WebGL2 for good, every version after it (v0.59 included). Now the
+  shaders are built by the asynchronous compiler alone, one pipeline at a time, with the loading bar showing how far it
+  has got; and the fallback is remembered per release, so each new version tries WebGPU again.
+* **No shader builds as the town streams in.** three.js gave every instanced mesh its own shader (its uniform buffer's
+  name carries the mesh's id), so each tile's trees, trunks, bushes and lamps needed new GPU pipelines the moment it
+  arrived, a stall per tile, more the faster you drove, and re-sent all their matrices to the GPU every frame. The
+  tiles' instanced meshes, every car model and the riders now take their matrices as vertex attributes: one shader each,
+  shared by every tile and every car, the matrices sent only when they change. (The 89 KB car shader was being built once
+  per car model; now once.)
+* **Shop signs**: after the first upload, only the rows of the 2048 x 4096 sign atlas painted since go to the GPU
+  (copied in on the GPU), not the whole 32 MB canvas for every tile that streamed in.
+* **Race screen**: the race bar and figures are written only when they change (no style and layout pass every frame);
+  the full-screen speed lines, nitro edge, tow tint and checkpoint flash are taken out of the page while clear (a
+  transparent layer over the game is still composited every frame); the race bar casts its shadow per segment instead of
+  a filter re-rasterised as the clock ticked; the speed lines are drawn from one pre-drawn streak (no gradient objects
+  made every frame); the minimap's size comes from a ResizeObserver (no forced layout each frame).
+* **Minimap**: its cached map is redrawn for new map data only when a tile it was missing comes in, and the ring of
+  tiles beyond it is fetched ahead.
+* **Loading**: no frames drawn behind the loading screen while the shaders build; the streets build 24 ms a frame there
+  (4 ms in play); what the warm-up showed goes back as soon as the build list is taken.
+* **Quieter streets**: half as many people out, and no more running commentary (the corner feed's 999 calls, units
+  responding, paramedics, fire crews, recovery trucks, explosions and police tactics; the TV ticker keeps to the local
+  headlines). Your own taxi's messages and the wanted banners stay.
+* The version shown in perf logs is the real one (it was stuck at 0.6.0).
 
 ## New in v0.60.1
 
