@@ -600,7 +600,10 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rsPrize em { font: 800 11px system-ui; letter-spacing: .16em; font-style: normal; padding: 3px 8px; border-radius: 4px; background: #2bd45a; color: #04220e; } #race .rsPrize small { font: 700 12px system-ui; color: #fff; opacity: .7; }
 #race .rcBtns { display: flex; gap: 10px; margin: 12px 18px 0; } #race .rcBtns button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font: italic 900 15px system-ui; letter-spacing: .04em; text-transform: uppercase; background: linear-gradient(160deg, var(--acc), #c0380e); color: #fff; }
 #race .rcBtns .rcDone { background: rgba(255,255,255,.14); }
-@media (max-height: 460px) { #race .rcCount { top: calc(150px + env(safe-area-inset-top)); } #race .rcCount b { font-size: 104px; } #race .rcCount.go b { font-size: 112px; } #race .rcIntro { top: 26%; } }
+@media (max-height: 460px) { #race .rcCount { top: calc(150px + env(safe-area-inset-top)); } #race .rcCount b { font-size: 104px; } #race .rcCount.go b { font-size: 112px; } #race .rcIntro { top: 26%; }
+  #race .rcResults { width: min(560px, 80vw); } #race .rsHead { padding: 8px 16px; } #race .rsHead > b { font-size: 42px; } #race .rsHead h3 { font-size: 18px; }
+  #race .rcResults ol { margin: 6px 12px 2px; } #race .rcResults li { padding: 3px 8px; font-size: 13px; } #race .rcResults li em { width: 22px; height: 22px; }
+  #race .rsPrize { margin: 4px 18px 0; font-size: 18px; } #race .rcBtns { margin: 8px 16px 0; } #race .rcBtns button { padding: 9px; } }
 
 /* the nitro: a ring gauge round a dark glass button, blue as it charges, gold while it burns */
 #race .rcNitro { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(210px + env(safe-area-inset-bottom)); width: 80px; height: 80px; border-radius: 50%; border: 0; padding: 0;
