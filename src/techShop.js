@@ -186,20 +186,28 @@ export class TechShop {
   buy(id) {
     const G = this.G, me = G.brothers.me, it = CATALOGUE.find(i => i.id === id); if (!it) return;
     if (!spend(me, it.price)) { G.hud?.toast?.('Not enough cash'); return; }
-    if (it.kind === 'drone') { G.drone.give(me); G.hud?.toast?.('Kestrel T3 bought! Fly it with the Fly drone button, your phone\'s Drone app, or D-pad right on a pad', 5); }
-    else if (it.kind === 'props') { G.drone.upgrade(me, 'props'); G.hud?.toast?.('4 spare prop sets in the kit'); }
-    else if (it.kind === 'upgrade') { G.drone.upgrade(me, it.upgrade); G.hud?.toast?.(`${it.name} fitted`); }
+    this.give(id);
+    G.haptics?.select?.(); G.audio?.play?.('Car_Door_Close', me.x, me.y + 1, me.z, 0.0001);
+    this.render();
+  }
+  // an item into the bag (bought at the till, or given by the developer menu); quiet: no notice
+  give(id, quiet = false) {
+    const G = this.G, me = G.brothers.me, it = CATALOGUE.find(i => i.id === id); if (!it) return false;
+    const say = (t, s) => { if (!quiet) G.hud?.toast?.(t, s); };
+    if (it.kind === 'drone') { G.drone.give(me); say('Kestrel T3 in the bag! Fly it with the Fly drone button, your phone\'s Drone app, or D-pad right on a pad', 5); }
+    else if (it.kind === 'props') { G.drone.upgrade(me, 'props'); say('4 spare prop sets in the kit'); }
+    else if (it.kind === 'upgrade') { G.drone.upgrade(me, it.upgrade); say(`${it.name} fitted`); }
     else if (it.kind === 'fishing') {
       const fk = kitOf(me), f = it.fish;
-      if (f.rod) { fk.rods[f.rod] = { rig: f.rod === 'lure' ? 'spinner' : true, wear: 0 }; G.hud?.toast?.(`${it.name} bought, rigged and ready. Go fishing at a peg on South Lake, White Swan, Black Swan, Canberra or Orrell`, 5); }
-      else if (f.gear) { fk[f.gear] = true; G.hud?.toast?.(`${it.name} bought`); }
-      else if (f.tackle) { fk.tackle[f.tackle] = (fk.tackle[f.tackle] || 0) + f.n; G.hud?.toast?.(`${it.name}: ${fk.tackle[f.tackle]} in the box`); }
-      else if (f.bait) { fk.bait[f.bait] = (fk.bait[f.bait] || 0) + f.n; G.hud?.toast?.(`${it.name}: ${fk.bait[f.bait]} hookbaits`); }
+      if (f.rod) { fk.rods[f.rod] = { rig: f.rod === 'lure' ? 'spinner' : true, wear: 0 }; say(`${it.name}: rigged and ready. Go fishing at a peg on South Lake, White Swan, Black Swan, Canberra or Orrell`, 5); }
+      else if (f.gear) { fk[f.gear] = true; say(`${it.name} in the bag`); }
+      else if (f.tackle) { fk.tackle[f.tackle] = (fk.tackle[f.tackle] || 0) + f.n; say(`${it.name}: ${fk.tackle[f.tackle]} in the box`); }
+      else if (f.bait) { fk.bait[f.bait] = (fk.bait[f.bait] || 0) + f.n; say(`${it.name}: ${fk.bait[f.bait]} hookbaits`); }
     }
-    else { me.items ??= {}; (me.items.gadgets ??= []).push(it.id); G.hud?.toast?.(`${it.name} bought`); }
-    G.haptics?.select?.(); G.audio?.play?.('Car_Door_Close', me.x, me.y + 1, me.z, 0.0001);
+    else { me.items ??= {}; const g = (me.items.gadgets ??= []); if (!g.includes(it.id) || it.repeat) g.push(it.id); say(`${it.name} in the bag`); }
     G.save?.now?.();
-    this.render();
+    if (this.panel) this.render();
+    return true;
   }
   // ---------------------------------------------------------------- per frame
   update(dt) {

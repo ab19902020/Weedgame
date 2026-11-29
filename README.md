@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.49.0)
+# Green County · Berkshire sandbox (v0.54.0)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -22,7 +22,7 @@ Keyboard: WASD or arrows, Shift run, F get in/out (and hail a taxi, get in the b
 Controller (DualShock or any standard-mapping pad): left stick moves and steers, right stick looks. Driving: R2 throttle, L2 brake and reverse, Cross/Square/L1 handbrake, R1 camera view, Circle or L3 horn. On foot: Cross run, Square jump, Circle/R2 hit, L1/R1 pick up a parcel. Triangle gets in or out, boards a bus or train, and requests the next stop. Options or PS opens the menu, and Share or the touchpad opens the Road Atlas. On the Atlas, the stick pans, L1/R1 zoom and Triangle drops a waypoint. D-pad: up the phone, left/right turn the camera 90°. R3 recentres the camera. In menus, the d-pad moves, Cross selects and Circle goes back.
 Start menu: **Enter free roam**, **Road Atlas** (search places, drop a pin anywhere and follow the route on the minimap and in-car sat nav) and **Settings** (minimap orientation and size, route colour).
 
-The developer panel can set the hour and clock speed, force any weather (clear, broken, overcast, drizzle, rain, mist, clearing), soak or dry the roads, stage a collision for the police to attend, run extra simulation steps, teleport to districts and test spots, show the performance overlay, save a performance log (written to app storage on Android), and switch between WebGPU and WebGL2.
+The developer menu (Dev button, P or ` on a keyboard) has tabs along the top (Quick, Vehicles, Items, Weapons, Races, Travel, World, Emergency, Character, Graphics; [ and ] or L1 / R1 on a pad move between them), a search box that finds any button in any tab, and the last eight things you used at the top of Quick. Vehicles lists every vehicle in the game by name, grouped (racing and sports cars first): tap one to be put straight in it or have it parked beside you, in the paint you pick. Items gives anything TechZone sells for free (the drone and its kit, the three fishing rods, tackle and bait, or everything at once) and takes you to the lakes; Weapons puts any weapon in Cal's hands. It still sets the hour and clock speed, forces any weather, soaks or dries the roads, stages incidents, teleports to towns and test spots, shows the performance overlay, saves a performance log and switches between WebGPU and WebGL2.
 
 URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?perf` (overlay), `?time=17.5`, `?weather=rain`, `?scale=120`, `?sim=4`, `?r0=…&r1=…` (streaming radii), `?post=0`, `?ao=0`, `?ibl=0`, `?grass=0|1`, `?ssr=0`, `?fsr=0` (no upscaling), `?skybake=0` (per-pixel sky), `?tm=aces` (look A/B), `?nobatch` (render batching off).
 
@@ -44,6 +44,71 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.54
+
+* **Better roofs** (`src/tileWorker.js`, `src/materials.js`): roofs now oversail the walls (about 30 cm at the eaves on
+  houses, a verge on gable ends that aren't against a neighbour) with soffits under them. The coverings are drawn tile by
+  tile: blue-grey natural slate, small plain clay tiles or big concrete interlocking tiles in brown, red or grey, with
+  the shadow under each course, moss and lichen. (The old photo textures were timber shingle and Spanish barrel tile.)
+  Some long house roofs get a dormer on the back slope.
+* **Houses**: a soldier course or stone head over the windows on brick houses, and a shadow under each sill.
+* **Shops**: dark pilasters and console brackets at each end of the fascia with a cornice over it; striped or plain
+  canvas awnings on some independent shops and cafes.
+* **Pubs**: painted timber fronts in the pub's colours, small-paned windows with etched lower glass, a hanging sign on
+  an iron bracket (or a sign post on the forecourt of a single-storey pub) that glows at night, and hanging baskets.
+  Inside: a panelled bar front, a brass foot rail, drip trays, and a back bar with a worktop, glass shelves, a row of
+  optics and a lit cornice.
+* No new draw calls: everything is in each tile's building batch, and the near detail stays off the far LOD.
+
+## New in v0.53
+
+* **Car lights at night**: the flat white slab in front of every car is gone. Headlights now really light the world
+  (the road, kerbs, walls, other cars and people): a dipped beam is a wide fan with its hot spot 10 to 25 m out and a
+  cut-off just below level, kicked up on the nearside as UK lamps are; full beam lifts the cut-off and reaches far up
+  the road. Your car and the nearest others light the scene (on Low, just yours).
+* Every lamp glows: headlights bright head-on with a lens streak when a car is coming at you, tail lights dim red and
+  bright when braking (with a red glow on the road behind), white reversing lamps, amber indicators and hazards
+  blinking with the body's lamps, siren bars; a car far down the road still reads as a pair of lights. In the wet,
+  each lamp makes its own streak on the road.
+
+## New in v0.52
+
+* **Races look the part**: checkpoints are virtual flags, tall holographic feather flags either side of the road
+  with chevrons running up them, a light strip across the road and a beacon rising from each pole (the next one
+  grows with distance so you can pick it out), a ring of light and a flash as you go through. The start and finish
+  are chequered flags with a waving START / FINISH banner and a chequered strip on the tarmac.
+* **On screen**: an event card before the lights, glossy start lights and a big animated 3, 2, 1, GO!, a green flag
+  waved at the off and the chequered flag at the finish, a slanted race bar (place, lap, time, checkpoints with a
+  progress bar), checkpoint splits and FINAL LAP, a results card. On the minimap and the Road Atlas the route glows
+  and the checkpoints are numbered badges, the finish a chequered flag, the other cars dots in their own paint.
+* **Controller**: with a pad in use the touch controls step aside (the top row stays); touch the screen and they're
+  back.
+* **Sound**: real engines under load for the sports cars (a flat-four on a dyno for the TT RS, the hot hatches, the
+  M3 and the 911, a Maserati and an Audi V8 for the Maserati, the Jaguar, the AMG and the sports cars), with pops
+  and crackle when you lift off and backfires from the V8s; cars passing you whoosh by (real pass-bys, timed to
+  when they're level); electric cars whine; everything outdoors has a street's reverb (a real impulse response);
+  a compressor and limiter on the mix. All new recordings are CC0 (www/sfx/CREDITS.txt).
+
+## New in v0.51
+
+* **A better developer menu**: tabs instead of one long list, a search box ("porsche", "rod", "rain", "Bracknell"…),
+  and your recently used buttons at the top.
+* **Every vehicle**: all 41, the racing cars included (Porsche 911, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2,
+  Mercedes-AMG G63, BMW M3…), by name and grouped. Tap one and you're in it, or park it beside you; pick the paint.
+  New vehicles turn up in the list on their own.
+* **Items**: give yourself the float, carp or lure rod, the landing net, mat, tackle and bait, the drone and its
+  upgrades (or everything at once), then go straight to a lake or fly the drone. Cash too.
+* **Weapons**: any of Cal's weapons, or fists, from the menu.
+
+## New in v0.50
+
+* **Race now, from the phone** (`src/racing.js`): every race in the **Races** app has **Race now**: you're put straight on its grid (in the car you're in, or on foot in the car you pick: Porsche 911, Audi TT RS, Maserati, Jaguar GT2, G63 or M3), the streets round it streamed in, and the start lights begin. **Route to start** is still there if you'd rather drive to it.
+* **Your own races** (`src/raceTrack.js`): **Create a race on the map** opens the Road Atlas: tap the start and then the way you want to go; the route follows the real roads between your points (drawn as you go, with its length and roads), **Circuit** brings it back round to the start for 1 to 9 laps, **Undo** takes the last point off. **Save** keeps it in the Races app (with your best time, like the others); **Save & race** puts you on its grid. They're built the same way as the six street races: the racing line down the nearside half of the road, checkpoints every 250 m, five rivals on an eight-car grid, the AI racing drivers.
+* **The streets to yourselves**: while a race is on, the traffic goes, the police, ambulances, fire engines, buses and cabs are stood down out of sight, any 999 call ends, the people on the pavements (and officers on foot) go, and nothing new turns up; when it's over (finished or quit) everyone's back. Parked cars stay where they are.
+* **Sharper handling** (`src/carPhysics.js`, `src/input.js`, `src/player.js`): the steering wheel turns half as fast again at speed, the cars hold a little more grip and turn in rather than pushing on (less built-in understeer, a stability control that lets them rotate), the brakes bite harder (100 km/h to a stop in about 27 m, it was 31), the accelerator comes in faster, the steering buttons ease in in a seventh of a second (was a quarter), and the chase cameras swing round behind the car in about a fifth of a second instead of half a second, so it turns when you steer. Measured: 20% more turn in the first half second of full lock, 10-15% more cornering grip. The racing drivers use the same steering map.
+* **Forza-style racing** (`src/raceFx.js`): a **driving line** on the road ahead, chevrons along the racing line, green where you can stay flat, amber where you'll need to lift and red where you must brake for what's coming (from your speed and the corner speeds along the line), fading out 150 m ahead; **checkpoint gates** of light, two tall pillars and a beam with chevrons rising through the curtain between them (the next bright, the one after dim, the finish gold); **nitro**: blue flames out of both exhausts of every car using it with a blue glow on the road behind, and on your screen speed lines streaming in from the edges, a blue edge and the view kicked wide; at very high speed the speed lines come anyway, thinner; **start lights**: three reds, then green; your place flashes green or red as you gain or lose one.
+* **Race sounds** (`src/audio.js`, all real recordings): nitro goes in with the deep end of a real whoosh and a low thump, the engine is pushed harder and higher while it burns, and the rush of air past the car rises with your speed and swells on nitro (the wind recording); checkpoints bleep, the finish bleeps twice, and a win gets fireworks (the festival recordings, high and far off).
 
 ## New in v0.49
 

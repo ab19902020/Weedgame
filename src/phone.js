@@ -80,7 +80,12 @@ export class Phone {
       case 'dmode': if (G.drone) { G.drone.mode = arg; G.drone.yawWant = G.drone.yaw; } return this.render(true);
       case 'dcam': if (G.drone) G.drone.cam = arg; return this.render(true);
       case 'lake': { const L = (G.fishing?.index || []).find(l => l.id === arg); if (L) { const x = L.peg1?.x ?? L.x, z = L.peg1?.z ?? L.z; G.hud.nav.set({ x, z, name: L.name }); G.hud.toast?.(`Route set: ${L.name}, ${L.place}`); this.toggle(false); } return; }
-      case 'race': { const v = (G.racing?.venues || []).find(r => r.id === arg); if (v) { const x = v.X[v.start], z = v.Z[v.start]; G.hud.nav.set({ x, z, name: v.name + ' (start)' }); G.hud.toast?.(`Route set: ${v.name} · ${distanceLabel(Math.hypot(x - G.brothers.me.x, z - G.brothers.me.z))}`); this.toggle(false); } return; }
+      case 'race': { const v = G.racing?.find?.(arg); if (v) { const x = v.X[v.start], z = v.Z[v.start]; G.hud.nav.set({ x, z, name: v.name + ' (start)' }); G.hud.toast?.(`Route set: ${v.name} · ${distanceLabel(Math.hypot(x - G.brothers.me.x, z - G.brothers.me.z))}`); this.toggle(false); } return; }
+      // the Races app (racing.js): straight to a race's grid; your own race set out on the atlas; the car you're given on foot
+      case 'raceGo': this.toggle(false); G.racing?.quickStart(arg, this.raceCar); return;
+      case 'raceNew': this.toggle(false); G.racing?.openEditor(); return;
+      case 'raceDel': G.racing?.deleteCustom(arg); return this.render(true);
+      case 'raceCar': this.raceCar = arg; return this.render(true);
       case 'route': { const t = G.techShop?.nearest?.(); if (t) { G.hud.nav.set({ x: t.x, z: t.z, name: t.name }); G.hud.toast?.(`Route set: ${t.name} · ${distanceLabel(t.d)}`); this.toggle(false); } return; }
     }
   }
@@ -161,13 +166,19 @@ export class Phone {
   }
   // the street races (racing.js): each venue's length, prize and your record there, and the way to its start
   s_races() {
-    const G = this.G, me = G.brothers.me, V = G.racing?.venues || [], rec = me.races || {};
+    const G = this.G, me = G.brothers.me, RC = G.racing, V = RC?.venues || [], C = RC?.custom || [], rec = me.races || {};
     const t = s => { if (s == null) return '—'; const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
-    const wins = Object.values(rec).reduce((a, r) => a + (r.wins || 0), 0);
-    return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Six street races'}</span></div>
-      <div class="phQuote"><p class="phLine">Drive to a start (the flags on the map), stop under the gantry and Start race. Five rivals, checkpoints to the finish, a prize for the top three.</p></div>
-      <div class="phList">${V.map(v => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${(v.total / 1000).toFixed(1)} km · £${v.prize.toLocaleString()}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
-        <button class="phGo" data-act="race" data-arg="${v.id}">Route to the start · ${esc(v.name)}</button>`; }).join('')}</div>`;
+    const wins = Object.values(rec).reduce((a, r) => a + (r.wins || 0), 0), inCar = !!G.brothers.vehicleOf(me);
+    const CARS = [['porsche911', '911'], ['audittrs', 'TT RS'], ['maseratigt', 'Maserati'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
+    this.raceCar ||= 'porsche911';
+    const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${(v.total / 1000).toFixed(1)} km${v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
+        <div class="phPair"><button class="phGo" data-act="raceGo" data-arg="${v.id}">Race now</button>${own ? `<button class="phGo ghost" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phGo ghost" data-act="race" data-arg="${v.id}">Route to start</button>`}</div>`; };
+    return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Street racing'}</span></div>
+      <div class="phQuote"><p class="phLine">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race: traffic, people and the police are back when it's over.</p></div>
+      ${inCar ? '' : `<small>On foot? You'll be given</small><div class="phSeg race">${CARS.map(([k, n]) => `<button class="${this.raceCar === k ? 'on' : ''}" data-act="raceCar" data-arg="${k}">${n}</button>`).join('')}</div>`}
+      <button class="phGo make" data-act="raceNew">＋ Create a race on the map</button>
+      ${C.length ? `<small>Your races</small><div class="phList">${C.map(v => row(v, true)).join('')}</div>` : ''}
+      <small>Street races</small><div class="phList">${V.map(v => row(v, false)).join('')}</div>`;
   }
   s_bank() {
     const G = this.G, a = G.brothers.me, rides = G.taxis?.history || [];

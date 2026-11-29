@@ -13,7 +13,12 @@
 // is yours (second and third take a share); your best time at each race is kept with the game.
 import * as THREE from 'three/webgpu';
 import { MODELS } from './vehicles.js';
-import { HANDLING, params } from './carPhysics.js';
+import { HANDLING, params, steerLock, steerPrecision } from './carPhysics.js';
+import { buildRace } from './raceTrack.js';
+import { RaceFx } from './raceFx.js';
+import { RaceGate } from './raceProps.js';
+import { float, vec3, uv, pow, sin } from 'three/tsl';
+import { U } from './env.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
@@ -87,9 +92,8 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
   // the wheel angle pure pursuit wants, turned into the stick input that gets it out of carPhysics: its lock at this
   // speed (no more than the front tyres can use, with the assists on) and its gentler response to small inputs
   const delta = Math.atan(P.wb * 2 * Math.sin(err) / Ld), u = Math.max(0, sp);
-  let maxS = 0.62 / (1 + u / 12);
-  if (u > 6) maxS = Math.min(maxS, P.wb * P.mu * (ph.surf || 1) * 1.07 * G0 * 0.95 / (u * u) + 0.09);
-  const q = clamp(delta / maxS, -1, 1), p = 0.26 * Math.min(1, u / 18);
+  const maxS = steerLock(P, u, ph.surf || 1, 1);
+  const q = clamp(delta / maxS, -1, 1), p = steerPrecision(Math.abs(sp), 1);
   let steer = p > 1e-3 ? Math.sign(q) * (-(1 - p) + Math.sqrt((1 - p) ** 2 + 4 * p * Math.abs(q))) / (2 * p) : q;
   steer = clamp(steer, -1, 1);
   // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver)
@@ -112,10 +116,13 @@ export class Racing {
     this.G = G; this.venues = []; this.ready = false; this.race = null; this.markers = new Map(); this.t = 0;
     fetch('world/races.json').then(r => r.json()).then(J => { this.venues = J.venues.map(prepare); this.ready = true; }).catch(e => console.warn('races', e));
     this.hud = new RaceHud(this);
-    this.gateMat = new THREE.MeshBasicNodeMaterial({ color: 0x35e0ff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
-    this.gate2Mat = new THREE.MeshBasicNodeMaterial({ color: 0xffd23a, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
-    this.gates = [this.makeGate(this.gateMat), this.makeGate(this.gate2Mat)];
+    this.fx = new RaceFx(G);       // the driving line, the gates, nitro flames and speed lines (raceFx.js)
+    this.custom = [];              // your own races, from waypoints on the Road Atlas (raceTrack.js)
+    this.editor = null;            // setting one out on the map
   }
+  // every race there is: the six built in, then your own
+  all() { return [...this.venues, ...this.custom]; }
+  find(id) { return this.all().find(v => v.id === id); }
   get active() { return !!this.race; }
   // ------------------------------------------------------------------ the world: start gantries and checkpoint gates
   chequer() {
@@ -125,51 +132,152 @@ export class Racing {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
     return (this._chq = t);
   }
+  // the start: the start arch (raceProps.js: chequered virtual flags, a banner over the road, a chequered strip on the
+  // tarmac) and, until the race is on, a column of light you can see from across town
   makeGantry(V) {
-    const grp = new THREE.Group(), w = Math.max(12, (V.HW[V.start] || 4) * 2 + 6), i = V.start, a = idx(V, i - 1), b = idx(V, i + 1);
-    const hd = Math.atan2(V.Z[b] - V.Z[a], V.X[b] - V.X[a]);
-    const post = new THREE.MeshStandardNodeMaterial({ color: 0x2a2d33, roughness: 0.5, metalness: 0.6 });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.2, 0.35), post); m.position.set(0, 3.1, s * w / 2); grp.add(m); }
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, w + 0.4), new THREE.MeshStandardNodeMaterial({ map: this.chequer(), roughness: 0.6 }));
-    banner.material.map.repeat.set(w / 4, 1); banner.position.set(0, 5.6, 0); grp.add(banner);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 140, 12, 1, true), new THREE.MeshBasicNodeMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.set(0, 70, 0); grp.add(beam); grp.userData.beam = beam;
-    const y = this.G.tiles?.ground?.(V.X[i], V.Z[i]) ?? V.Y[i];
-    grp.position.set(V.X[i], y, V.Z[i]); grp.rotation.y = -hd;
-    this.G.scene.add(grp); return grp;
+    const G = this.G, i = V.start, gate = new RaceGate(G.scene);
+    gate.set(V, i, 'start', V.loop ? 'START · FINISH' : 'START', G.tiles?.ground?.(V.X[i], V.Z[i]) ?? V.Y[i]);
+    const grp = gate.group;
+    if (!this._beamMat) {
+      const m = this._beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+      const y = uv().y;
+      m.colorNode = vec3(1.0, 0.55, 0.12).mul(1.4);
+      m.opacityNode = pow(float(1).sub(y), float(1.6)).mul(0.42).mul(sin(U.t.mul(2.2)).mul(0.12).add(0.88));
+    }
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 160, 16, 1, true), this._beamMat);
+    beam.position.set(0, 80, 0); grp.add(beam); grp.userData.beam = beam; grp.userData.gate = gate;
+    return grp;
   }
-  makeGate(mat) {
-    const grp = new THREE.Group();
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 40, Math.PI), mat); grp.add(arch);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), mat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; grp.add(ring);
-    grp.visible = false; this.G.scene?.add(grp); return grp;
-  }
-  placeGate(g, R, i, big) {
-    const a = idx(R, i - 1), b = idx(R, i + 1), hd = Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]), w = Math.max(6, (R.HW[i] || 4) + 3.5) * (big ? 1 : 0.9);
-    const y = this.G.tiles?.ground?.(R.X[i], R.Z[i]) ?? R.Y[i];
-    g.position.set(R.X[i], y, R.Z[i]); g.rotation.set(0, -hd + Math.PI / 2, 0); g.scale.set(w, w * 0.62, w); g.visible = true;
-  }
+  dropGantry(id) { const m = this.markers.get(id); if (!m) return; if (m.userData.gate) m.userData.gate.dispose(this.G.scene); else this.G.scene.remove(m); m.userData.beam?.geometry.dispose(); this.markers.delete(id); }
   // ------------------------------------------------------------------ per frame
   update(dt) {
     const G = this.G; if (!this.ready || !G.brothers) return;
     this.t += dt;
     const me = G.brothers.me, car = G.brothers.vehicleOf(me);
     // gantries near you (built when you come within a kilometre, taken down when you leave)
-    for (const V of this.venues) {
+    if (!this._customLoaded && G.net) { this._customLoaded = true; this.loadCustom(); }
+    for (const V of this.all()) {
       const d = Math.hypot(V.X[V.start] - me.x, V.Z[V.start] - me.z);
       let m = this.markers.get(V.id);
       if (d < 1100 && !m && G.tiles?.ground?.(V.X[V.start], V.Z[V.start]) != null) this.markers.set(V.id, m = this.makeGantry(V));
-      else if (d > 1400 && m) { G.scene.remove(m); this.markers.delete(V.id); }
+      else if (d > 1400 && m) this.dropGantry(V.id);
       if (m) m.userData.beam.visible = !this.race;
     }
     // at a start, in a car, stopped: the race is offered
     this.offer = null;
     if (!this.race && car && !G.wanted?.level) {
-      for (const V of this.venues) { if (Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
+      for (const V of this.all()) { if (Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
     }
     if (G.input.consume('race')) { if (this.race) this.resetCar(); else if (this.offer) this.start(this.offer); else if (car) G.hud.toast?.('Drive to a race start (the flags on the map, or the Races app)'); }
     if (this.race) this.tick(dt);
+    this.fx.flag.update(dt);
     this.hud.update();
+  }
+  // ------------------------------------------------------------------ the streets to yourselves
+  // A race clears the streets: the traffic goes, the police, ambulances, fire engines, buses and cabs are stood down
+  // out of sight where they are (any 999 call ends), the people on the pavements are stashed (the officers on foot
+  // with them), and nothing new turns up until it's over; then it all comes back. (Parked cars stay put.)
+  clearStreets() {
+    const G = this.G; if (this.cleared || !this.race) return;
+    const keep = new Set(this.race.racers.map(r => r.v)), hidden = [];
+    for (const c of [...(G.emergency?.calls || [])]) G.emergency.end(c, true);
+    if (G.emergency) G.emergency.calls.length = 0;
+    for (const o of [...G.traffic.list]) {
+      if (keep.has(o) || o.player || o.owner || o.free || o.hidden) continue;
+      if (o.parked && (o.kind === 'parked' || !o.persistent)) continue;
+      if ((o.kind === 'traffic' || o.retiredCrew) && !o.persistent && !o.busData) { G.traffic.remove(o); continue; }
+      o.hidden = true; o.raceHidden = true; hidden.push(o);
+    }
+    const peds = G.peds.list.splice(0);
+    G.traffic.hold = true; G.peds.hold = true;
+    this.cleared = { hidden, peds };
+  }
+  restoreStreets() {
+    const G = this.G, C = this.cleared; if (!C) return;
+    for (const o of C.hidden) if (!o.dead) { o.hidden = false; o.raceHidden = false; }
+    for (const p of C.peds) if (!p.gone && !G.peds.list.includes(p)) G.peds.list.push(p);
+    G.traffic.hold = false; G.peds.hold = false;
+    this.cleared = null;
+  }
+  // ------------------------------------------------------------------ straight to the start (the Races app)
+  // you and your car (or, on foot, the car you picked) put on the grid and the lights begin; the race's streets are
+  // streamed in first
+  async quickStart(id, model) {
+    const G = this.G, V = this.find(id), B = G.brothers, me = B.me; if (!V) return;
+    if (this.race) this.end('abandoned');
+    if (G.wanted?.level) { G.hud.toast('Lose the police first'); return; }
+    if (me.inside != null) { G.hud.toast('Go outside first'); return; }
+    let car = B.vehicleOf(me);
+    if (!car || car.def.wheels === 2 && !/dirtbike|motorcycle/.test(car.model)) {
+      // on foot: the car you chose (or the one you came in), brought to the start
+      const pick = model && MODELS[model] ? model : 'porsche911';
+      car = G.traffic.add({ id: 'mine-' + Date.now(), kind: 'parked', model: pick, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: me.x, y: me.y, z: me.z, heading: me.heading, parked: true, free: true });
+      car.parked = false; car.player = true; car.free = true; car.hidden = false; me.vehicle = car.id; G.carDyn.ph(car);
+      G.audio?.engineStart?.(car);
+      G.save?.markVehicle?.(car);
+    }
+    const slot = V.grid[4];
+    G.teleport(slot[0], slot[1], slot[2]);
+    this.placeCar(car, slot[0], slot[1], slot[2]);
+    B.cam.yaw = slot[2] + Math.PI;
+    G.hud.toast(`${V.name}: get ready`, 2);
+    // (the ground under the grid streamed in before the cars are put on it)
+    const t0 = performance.now();
+    await new Promise(res => { const c = () => (!G._needGround && G.tiles.pending.size === 0) || performance.now() - t0 > 12000 ? res() : setTimeout(c, 120); c(); });
+    if (this.race || B.vehicleOf(me) !== car) return;
+    this.placeCar(car, slot[0], slot[1], slot[2]);
+    this.start(V);
+  }
+  // ------------------------------------------------------------------ your own races
+  loadCustom() {
+    const me = this.G.brothers.me; this.custom = [];
+    for (const c of me.customRaces || []) { const r = buildRace(this.G.net, c.wp, { loop: c.loop, laps: c.laps, name: c.name, id: c.id }); if (r.venue) this.custom.push(prepare(r.venue)); }
+  }
+  saveCustom(spec) {
+    const G = this.G, me = G.brothers.me, list = me.customRaces ||= [];
+    const r = buildRace(G.net, spec.wp, spec); if (r.error) return r;
+    const old = list.findIndex(c => c.id === spec.id);
+    const rec = { id: spec.id, name: spec.name, wp: r.venue.wp, loop: r.venue.loop, laps: r.venue.laps };
+    if (old >= 0) list[old] = rec; else list.push(rec);
+    this.custom = this.custom.filter(v => v.id !== spec.id); const V = prepare(r.venue); this.custom.push(V);
+    this.dropGantry(V.id);
+    G.save?.now?.();
+    return { venue: V };
+  }
+  deleteCustom(id) {
+    const G = this.G, me = G.brothers.me;
+    me.customRaces = (me.customRaces || []).filter(c => c.id !== id); this.custom = this.custom.filter(v => v.id !== id);
+    this.dropGantry(id);
+    G.save?.now?.();
+  }
+  // setting one out on the Road Atlas: tap the streets in order (hud.js sends the taps here while this is open)
+  openEditor() {
+    const G = this.G, me = G.brothers.me, n = (me.customRaces || []).length + 1;
+    this.editor = { wp: [], loop: false, laps: 2, name: `My race ${n}`, id: 'c' + Date.now().toString(36), preview: null, msg: 'Tap the start, then the way you want to go' };
+    G.hud.toggleMap(true); G.hud.raceEditor?.(true);
+  }
+  editTap(x, z) {
+    const E = this.editor; if (!E) return false;
+    E.wp.push([x, z]); this.preview(); return true;
+  }
+  editUndo() { const E = this.editor; if (E?.wp.length) { E.wp.pop(); this.preview(); } }
+  editLoop() { const E = this.editor; if (E) { E.loop = !E.loop; this.preview(); } }
+  editLaps(d) { const E = this.editor; if (E) { E.laps = clamp(E.laps + d, 1, 9); this.preview(); } }
+  preview() {
+    const E = this.editor; E.preview = null;
+    if (E.wp.length < 2) { E.msg = E.wp.length ? 'Now tap where it goes next' : 'Tap the start, then the way you want to go'; return; }
+    const r = buildRace(this.G.net, E.wp, E);
+    if (r.error) { E.msg = r.error; return; }
+    E.preview = r.venue; const V = r.venue;
+    E.msg = `${V.loop ? `${E.laps} laps of ${(V.length / 1000).toFixed(1)} km` : `${(V.length / 1000).toFixed(1)} km sprint`}${V.roads.length ? ' · ' + V.roads.slice(0, 3).join(', ') : ''}`;
+  }
+  editCancel() { this.editor = null; this.G.hud.raceEditor?.(false); }
+  editSave(race) {
+    const G = this.G, E = this.editor; if (!E) return;
+    const r = this.saveCustom(E); if (r.error) { E.msg = r.error; G.hud.toast(r.error); return; }
+    this.editor = null; G.hud.raceEditor?.(false); G.hud.toggleMap(false);
+    G.hud.toast(`${r.venue.name} saved · in the Races app`, 2.5);
+    if (race) this.quickStart(r.venue.id);
   }
   // ------------------------------------------------------------------ a race
   start(V) {
@@ -198,9 +306,9 @@ export class Racing {
       this.placeCar(v, slot[0], slot[1], slot[2]);
       racers.push({ v, player: false, name: nameBag[k], model, i: slot[3], lap: 0, cp: 0, done: null, grip: 0.9 + Math.random() * 0.08, skill: 0.93 + Math.random() * 0.06, pace: 1, lat: 0, latT: 0 });
     }
-    this.traffic0 = G.traffic.density; G.traffic.density = Math.min(G.traffic.density ?? 1, 0.55);   // (quieter streets for the race)
-    this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0 };
-    this.gates.forEach(g => (g.visible = false));
+    this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08 };
+    this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
+    this.fx.hide();
     G.hud.toast?.(`${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 3);
   }
   placeCar(v, x, z, hd) {
@@ -212,12 +320,13 @@ export class Racing {
   tick(dt) {
     const G = this.G, R = this.race, V = R.V;
     R.t += dt;
+    this.fx.update(dt, R);
     // the lights: three beeps and GO (the bite alarm's real recording, higher for GO); everyone held on the line
     if (R.state === 'countdown') {
       const n = Math.ceil(-R.t);
-      if (n !== R.shown && n >= 0 && n <= 3) { R.shown = n; if (n > 0) G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.7, 1); }
+      if (n !== R.shown && n >= 0 && n <= 3) { R.shown = n; if (n > 0) { G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.7, 1); G.haptics?.rumble?.(0.15, 0.25, 80); } }
       for (const r of R.racers) { const ph = G.carDyn.ph(r.v); ph.vx = ph.vz = ph.w = 0; if (!r.player) G.carDyn.drive(r.v, dt, { throttle: 0, brake: 1, steer: 0, handbrake: true, assists: 1 }); }
-      if (R.t >= 0) { R.state = 'racing'; R.t = 0; G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.9, 1.6); this.navNext(); }
+      if (R.t >= 0) { R.state = 'racing'; R.t = 0; G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.9, 1.6); G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220); this.fx.flag.wave('green'); this.navNext(); }
       return;
     }
     const others = G.traffic.list;
@@ -275,7 +384,7 @@ export class Racing {
       const prev = me.i, loc = locate(V, me.i, car.x, car.z, 60); me.i = loc.i; me.off = loc.d;
       const cpi = V.checkpoints[me.cp];
       if (Math.hypot(V.X[cpi] - car.x, V.Z[cpi] - car.z) < (V.HW[cpi] || 4) + 9) {
-        me.cp++; R.cpT = 1.2;
+        me.cp++; R.cpT = 1.2; G.audio?.checkpoint?.(me.cp >= V.checkpoints.length);
         if (me.cp >= V.checkpoints.length) {
           me.cp = 0; me.lap++; R.splits.push(R.t - (R.lapStart || 0)); R.best = Math.min(R.best ?? 1e9, R.splits.at(-1)); R.lapStart = R.t;
           if (me.lap >= V.laps) { me.done = R.t; this.finish(); return; }
@@ -288,10 +397,6 @@ export class Racing {
       const a = idx(V, me.i - 1), b = idx(V, me.i + 1), lh = Math.atan2(V.Z[b] - V.Z[a], V.X[b] - V.X[a]);
       R.wrongT = Math.abs(car.sp || 0) > 4 && Math.abs(wrap(car.heading - lh)) > 2.1 ? R.wrongT + dt : 0;
     }
-    // the gates: the next checkpoint bright, the one after dim
-    const nc = V.checkpoints[me.cp], nc2 = V.checkpoints[me.cp + 1] ?? (V.loop && me.lap + 1 < V.laps ? V.checkpoints[0] : null);
-    this.placeGate(this.gates[0], V, nc, true);
-    if (nc2 != null) this.placeGate(this.gates[1], V, nc2, false); else this.gates[1].visible = false;
     R.cpT = Math.max(0, R.cpT - dt);
     // places
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : progress(V, b) - progress(V, a));
@@ -314,6 +419,7 @@ export class Racing {
   nitro(r) {
     if (!r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
     r.boostT = 0.6 + r.nitro * 3.6; r.nitro = 0;
+    this.G.audio?.nitro?.(r.v, r.boostT, r.player);
     if (r.player) this.G.haptics?.rumble?.(0.6, 0.3, 300);
   }
   resetCar() {
@@ -334,14 +440,15 @@ export class Racing {
     const newBest = rec.best == null || R.me.done < rec.best; if (newBest) rec.best = +R.me.done.toFixed(2);
     G.save?.now?.();
     R.state = 'finished'; R.result = { place, prize, ranked, time: R.me.done, newBest, best: rec.best };
-    this.gates.forEach(g => (g.visible = false)); G.hud.nav?.set?.(null);
+    this.fx.hide(); G.hud.nav?.set?.(null);
+    G.audio?.raceFinish?.(place); this.fx.flag.wave('chequered');
     this.hud.results(R);
   }
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
     for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && G.traffic.byId.has(r.v.id)) G.traffic.remove(r.v); }
-    if (this.traffic0 != null) G.traffic.density = this.traffic0;
-    this.gates.forEach(g => (g.visible = false));
+    this.fx.hide();
+    this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);
     if (why === 'abandoned') G.hud.toast?.('Race abandoned', 2);
     this.race = null; this.hud.close();
@@ -352,16 +459,29 @@ export class Racing {
   // the Start / Reset button's text (hud.js)
   button() { return this.race ? (this.race.state === 'racing' ? 'Reset car' : null) : this.offer ? 'Start race' : null; }
   // for the map: the starts, and while racing the line ahead
-  starts() { return this.venues.map(V => ({ id: V.id, x: V.X[V.start], z: V.Z[V.start], name: V.name })); }
+  starts() { return this.all().map(V => ({ id: V.id, x: V.X[V.start], z: V.Z[V.start], name: V.name, custom: !!V.custom })); }
 }
 
-// the race on screen: place, lap, time and checkpoint; the countdown; wrong way; the results
+// the race on screen (www/hud.css #race), after the big open-world racers: an event card before the lights, glossy
+// start lights over a big animated count (3, 2, 1, GO!), a slanted glass bar (place, lap, time, checkpoints with a
+// progress bar), a split at each checkpoint, FINAL LAP, a flashing WRONG WAY, and a results card
+const suf = n => (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 class RaceHud {
   constructor(racing) {
     this.R = racing;
     const el = this.el = document.createElement('div'); el.id = 'race'; el.hidden = true;
-    el.innerHTML = `<div class="rcBar"><div class="rcPos"><b>-</b><small>/6</small></div><div class="rcInfo"><span class="rcLap"></span><span class="rcTime"></span><span class="rcCp"></span></div>
-      <button class="rcQuit" aria-label="Quit race">✕</button></div><button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button><div class="rcCount"></div><div class="rcWrong" hidden>WRONG WAY</div><div class="rcResults" hidden></div>`;
+    el.innerHTML = `<div class="rcBar">
+        <div class="seg rcPos"><span><b>-</b><sup>th</sup></span><small>of 6</small></div>
+        <div class="seg rcLapSeg"><span><em>LAP</em><b class="rcLap"></b></span></div>
+        <div class="seg rcTimeSeg"><span><em>TIME</em><b class="rcTime"></b></span></div>
+        <div class="seg rcCpSeg"><span><em class="rcCpLabel">CHECKPOINT</em><b class="rcCp"></b></span><i class="rcProg"><i></i></i></div>
+        <button class="rcQuit" aria-label="Quit race">✕</button></div>
+      <div class="rcPop" hidden><em></em><b></b></div>
+      <div class="rcIntro" hidden><small></small><h2></h2><p></p></div>
+      <div class="rcLights" hidden><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div>
+      <div class="rcCount" hidden><b></b><i class="rcBurst"></i></div>
+      <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
+      <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>`;
     document.body.append(el);
     el.querySelector('.rcQuit').onclick = () => this.R.end('abandoned');
     el.querySelector('.rcNitro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('nitro'); });
@@ -369,34 +489,72 @@ class RaceHud {
     const b = this.btn = document.createElement('button'); b.id = 'raceBtn'; b.hidden = true; b.setAttribute('aria-label', 'Race');
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('race'); });
     document.body.append(b);
+    this.q = sel => el.querySelector(sel);
+  }
+  // replay a CSS animation on an element (the count's pop, the pop-up's slide)
+  kick(e, cls) { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
+  pop(label, value, kind = '') {
+    const p = this.q('.rcPop'); p.querySelector('em').textContent = label; p.querySelector('b').textContent = value;
+    p.className = 'rcPop ' + kind; p.hidden = false; this.kick(p, 'show'); clearTimeout(this._popT); this._popT = setTimeout(() => { p.hidden = true; }, 2200);
   }
   update() {
     const R = this.R.race, el = this.el, label = this.R.button();
     this.btn.hidden = !label; if (label && this.btn.textContent !== label) this.btn.textContent = label;
     this.btn.classList.toggle('reset', !!R);
-    if (!R) { el.hidden = true; return; }
-    el.hidden = false;
-    const V = R.V, me = R.me;
-    if (R.state === 'countdown') { const n = Math.ceil(-R.t); el.querySelector('.rcCount').textContent = n > 0 ? String(n) : 'GO!'; el.querySelector('.rcCount').hidden = false; }
-    else el.querySelector('.rcCount').hidden = R.t > 1.2 || R.state !== 'racing', el.querySelector('.rcCount').textContent = 'GO!';
-    el.querySelector('.rcPos b').textContent = R.place || '-';
-    el.querySelector('.rcPos small').textContent = '/' + R.racers.filter(r => !r.dnf).length;
-    el.querySelector('.rcLap').textContent = V.loop ? `Lap ${Math.min(V.laps, me.lap + 1)}/${V.laps}` : (V.total / 1000).toFixed(1) + ' km';
-    el.querySelector('.rcTime').textContent = fmt(Math.max(0, R.t));
-    el.querySelector('.rcCp').textContent = `CP ${Math.min(V.checkpoints.length, me.cp + 1)}/${V.checkpoints.length}`;
-    el.querySelector('.rcWrong').hidden = !(R.wrongT > 1.2);
-    const nb = el.querySelector('.rcNitro'); nb.style.setProperty('--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%'); nb.classList.toggle('ready', (me.nitro || 0) >= 0.15 && !(me.boostT > 0)); nb.classList.toggle('burn', me.boostT > 0); nb.hidden = R.state !== 'racing';
+    if (!R) { el.hidden = true; this.count = null; this.lastCp = null; return; }
+    el.hidden = !this.R.G.hud.el('map').hidden;   // (out of the way while the Road Atlas is open)
+    const V = R.V, me = R.me, q = this.q;
+    // ---- before the off: the event card, then the lights and the count
+    const counting = R.state === 'countdown', n = counting ? Math.ceil(-R.t) : 0, intro = counting && n >= 4;
+    const ib = q('.rcIntro');
+    if (intro) {
+      if (ib.hidden) { ib.querySelector('small').textContent = V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.name;
+        ib.querySelector('p').textContent = `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
+    } else if (!ib.hidden) { ib.classList.add('out'); setTimeout(() => { ib.hidden = true; ib.classList.remove('out'); }, 350); }
+    const lights = q('.rcLights'), showLights = (counting && !intro) || (R.state === 'racing' && R.t < 1.1);
+    lights.hidden = !showLights; lights.classList.toggle('out', R.state === 'racing' && R.t > 0.6);
+    if (showLights) [...lights.children].forEach((l, k) => { l.className = n === 0 ? 'go' : k < 4 - n ? 'red' : ''; });
+    const cnt = q('.rcCount'), shown = counting && !intro ? String(n) : R.state === 'racing' && R.t < 1.2 ? 'GO!' : null;
+    if (shown !== this.count) {
+      this.count = shown; cnt.hidden = !shown;
+      if (shown) { cnt.querySelector('b').textContent = shown; cnt.classList.toggle('go', shown === 'GO!'); this.kick(cnt, 'pop'); }
+    }
+    // ---- the bar
+    const place = R.place || 0;
+    q('.rcPos b').textContent = place || '-'; q('.rcPos sup').textContent = place ? suf(place) : '';
+    if (R.place && this.lastPlace && R.place !== this.lastPlace && R.state === 'racing') { el.classList.remove('up', 'down'); void el.offsetWidth; el.classList.add(R.place < this.lastPlace ? 'up' : 'down'); clearTimeout(this._pt); this._pt = setTimeout(() => el.classList.remove('up', 'down'), 900); }
+    this.lastPlace = R.place;
+    q('.rcPos small').textContent = 'of ' + R.racers.filter(r => !r.dnf).length;
+    q('.rcLapSeg').hidden = !V.loop;
+    q('.rcLap').textContent = `${Math.min(V.laps, me.lap + 1)}/${V.laps}`;
+    q('.rcTime').textContent = fmt(Math.max(0, R.t));
+    const C = V.checkpoints.length, done = Math.min(C, me.cp + me.lap * C), all = C * (V.loop ? V.laps : 1);
+    q('.rcCp').textContent = `${Math.min(C, me.cp + 1)}/${C}`;
+    q('.rcProg > i').style.width = (100 * done / all).toFixed(1) + '%';
+    // ---- a checkpoint made: the split; a lap: the lap time; the last lap called
+    const key = me.lap * 1000 + me.cp;
+    if (this.lastCp != null && key > this.lastCp && R.state === 'racing') {
+      const lapDone = me.lap > Math.floor(this.lastCp / 1000);
+      if (lapDone && me.lap < V.laps) {
+        const lt = R.t - (this.lapT0 || 0); this.lapT0 = R.t;
+        this.pop(me.lap === V.laps - 1 ? 'FINAL LAP' : `LAP ${me.lap + 1}/${V.laps}`, 'Lap ' + fmt(lt), me.lap === V.laps - 1 ? 'final' : '');
+      } else this.pop(`CHECKPOINT ${me.cp}/${C}`, fmt(R.t));
+    }
+    if (this.lastCp == null || R.state !== 'racing') this.lapT0 = 0;
+    this.lastCp = key;
+    q('.rcWrong').hidden = !(R.wrongT > 1.2);
+    const nb = q('.rcNitro'); nb.style.setProperty('--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%'); nb.classList.toggle('ready', (me.nitro || 0) >= 0.15 && !(me.boostT > 0)); nb.classList.toggle('burn', me.boostT > 0); nb.hidden = R.state !== 'racing';
     el.classList.toggle('cp', R.cpT > 0);
   }
   results(R) {
-    const box = this.el.querySelector('.rcResults'), res = R.result, ord = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
-    box.innerHTML = `<h3>${res.place === 1 ? 'You won!' : ord(res.place) + ' place'}</h3><p>${R.V.name}</p>
-      <ol>${res.ranked.map(r => `<li class="${r.player ? 'me' : ''}"><span>${r.player ? 'You' : r.name}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}</b></li>`).join('')}</ol>
-      <p>${res.prize ? `Prize £${res.prize.toLocaleString()}` : 'No prize this time'}${res.newBest ? ' · new best time!' : res.best ? ' · best ' + fmt(res.best) : ''}</p>
+    const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';
+    box.innerHTML = `<div class="rsHead ${medal(res.place)}"><b>${res.place}<sup>${suf(res.place)}</sup></b><div><small>${res.place === 1 ? 'YOU WON' : 'FINISHED'}</small><h3>${R.V.name}</h3></div></div>
+      <ol>${res.ranked.map((r, k) => `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${r.player ? 'You' : r.name}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}</b></li>`).join('')}</ol>
+      <div class="rsPrize"><span>${res.prize ? '£' + res.prize.toLocaleString() : 'No prize this time'}</span>${res.newBest ? '<em>NEW BEST TIME</em>' : res.best ? `<small>Best ${fmt(res.best)}</small>` : ''}</div>
       <div class="rcBtns"><button class="rcAgain" data-pad>Race again</button><button class="rcDone" data-pad>Done</button></div>`;
-    box.hidden = false;
+    box.hidden = false; this.kick(box, 'show');
     box.querySelector('.rcAgain').onclick = () => { box.hidden = true; this.R.again(); };
     box.querySelector('.rcDone').onclick = () => { box.hidden = true; this.R.end('done'); };
   }
-  close() { this.el.querySelector('.rcResults').hidden = true; this.el.hidden = true; }
+  close() { this.q('.rcResults').hidden = true; this.el.hidden = true; }
 }

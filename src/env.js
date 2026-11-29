@@ -62,8 +62,16 @@ export const U = {
   fireL2: uniform(new THREE.Vector4(0, -1000, 0, 1)), fireL3: uniform(new THREE.Vector4(0, -1000, 0, 1)),
   fireC0: uniform(new THREE.Vector4(0, 0, 0, 0)), fireC1: uniform(new THREE.Vector4(0, 0, 0, 0)),
   fireC2: uniform(new THREE.Vector4(0, 0, 0, 0)), fireC3: uniform(new THREE.Vector4(0, 0, 0, 0)),
+  // ---- headlights (carLights.js): the nearest cars with their lights on light the road, walls, cars and people
+  // ahead of them (materials.js lightPool). hlP: the lamps' centre xyz, half the gap between them; hlF: forward xyz
+  // (level), full beam 0/1; hlC: colour times intensity, reach (m). hlN: how many
+  hlN: uniform(0),
+  hlP0: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP1: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP2: uniform(new THREE.Vector4(0, -1000, 0, 0.6)),
+  hlF0: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF1: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF2: uniform(new THREE.Vector4(1, 0, 0, 0)),
+  hlC0: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC1: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC2: uniform(new THREE.Vector4(0, 0, 0, 50)),
 };
 export const NF = 4;   // firelights
+export const NH = 3;   // headlight pairs
 // nearby point lights for wet reflections: xyz + intensity, rgb + radius
 export const NL = 16;
 export const lightPos = uniformArray(new Array(NL).fill(0).map(() => new THREE.Vector4(0, -1000, 0, 0)), 'vec4');

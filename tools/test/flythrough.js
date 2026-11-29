@@ -16,7 +16,7 @@ const BASE = process.env.BASE || 'http://localhost:8080/index.html';
   await p.waitForFunction(() => window.GC && GC.frame > 3 && document.getElementById('boot').textContent === '', null, { timeout: 0, polling: 500 });
   const before = await p.evaluate(() => ({ x: GC.brothers.me.x, z: GC.brothers.me.z }));
   const tap = async sel => { const r = await p.locator(sel).first().boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2, id: 3 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400); };
-  await tap('#bDev'); await p.locator('#dev [data-act="perf-flythrough"]').scrollIntoViewIfNeeded(); await tap('#dev [data-act="perf-flythrough"]');
+  await tap('#bDev'); await p.evaluate(() => GC.hud.devMenu.reveal('perf-flythrough')); await p.locator('#dev [data-act="perf-flythrough"]').scrollIntoViewIfNeeded(); await tap('#dev [data-act="perf-flythrough"]');
   if (!(await p.locator('#dev').isHidden())) await tap('#devX');
   const dl = p.waitForEvent('download', { timeout: 0 });
   await p.waitForFunction(() => GC.perf.fly.active, null, { timeout: 60000 });

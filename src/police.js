@@ -328,6 +328,7 @@ export class Police {
   }
   // a response car at a road point n (net.nearest result), its beat round (x, z) (wanted.js picks the spot)
   spawnUnit(n, x, z) {
+    if (this.G.traffic.hold) return null;   // (a race on: racing.js)
     const G = this.G, net = G.net;
     const h = n.e * 2 + (net.flags[n.e] & 1 ? 0 : (this.rand() < 0.5 ? 0 : 1));
     const v = G.traffic.spawnAt(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), { kind: 'police', model: 'police', paint: 0xf2f2f2 });

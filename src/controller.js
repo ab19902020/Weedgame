@@ -33,7 +33,10 @@ export class Controller {
     const car = !!G.brothers.me.vehicle;
     I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; this.padFire = false; this.padAim = false;
     G.padActive = !!pad;
-    if (!pad) { this.showCursor(false); this.previous = []; return; }
+    if (!pad) { this.showCursor(false); this.previous = []; this.had = false; return; }
+    // (the pad in use: a pad just connected, or any button or stick moved; hud.js hides the touch controls)
+    if (!this.had || buttons.some(Boolean) || pad.axes.some(a => Math.abs(a) > 0.35)) G.padInputT = performance.now();
+    this.had = true;
     // ---- a game in the living room or the pub: a pointer
     const frame = document.querySelector('#homeTV.playing iframe'), pub = document.getElementById('gamePanel');
     if (frame || pub) { this.pointer(dt, pad, tap, up, axis, frame, pub); this.previous = buttons; return; }
@@ -158,6 +161,7 @@ export class Controller {
         back?.click();
       }
     }
+    if (panel === H.el('dev') && (tap(L1) || tap(R1))) H.devMenu.step(tap(L1) ? -1 : 1);   // (tabs)
     if (isMap) {
       if (tap(L2)) H.el('mPrev').click();
       if (tap(R2)) H.el('mNext').click();

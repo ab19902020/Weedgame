@@ -1,6 +1,7 @@
 // Rain particles, shelter raster, night light-pool map and the nearest-lights list used for
 // wet reflections. All driven from the single weather clock.
 import * as THREE from 'three/webgpu';
+import { lampsOf } from './carLights.js';
 import { Fn, float, vec2, vec3, vec4, attribute, positionLocal, texture, mix, fract, step, max, min, sin, cos, abs, cameraPosition, floor, normalize, cross, length, smoothstep, uv, uniform, varyingProperty } from 'three/tsl';
 import { U, coverData, coverTex, COVER_N, lightData, lightTex, LIGHT_N, LIGHT_RES, lightPos, lightCol, NL } from './env.js';
 
@@ -200,9 +201,12 @@ export class Atmos {
     for (const v of G.traffic.list) {
       if (!v.lights && !v.brake && !v.siren) continue;
       const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 110 * 110) continue;
-      const c = Math.cos(v.heading), s = Math.sin(v.heading), L = v.def.L / 2;
-      if (v.lights) list.push([v.x + c * L, v.y + 0.75, v.z + s * L, 1.6, 1, 0.95, 0.85, d2 - 1]);
-      if (v.lights || v.brake) list.push([v.x - c * L, v.y + 0.85, v.z - s * L, v.brake ? 0.9 : 0.35, 1, 0.08, 0.04, d2]);
+      const c = Math.cos(v.heading), s = Math.sin(v.heading), Lp = lampsOf(v.model, v.def), y0 = v.y || 0;
+      // (each lamp its own streak in the wet road: a pair of headlights, a pair of tail lights; carLights.js positions)
+      for (const sd of Lp.single ? [0] : [-1, 1]) {
+        if (v.lights) list.push([v.x + c * Lp.fx + s * sd * Lp.fz, y0 + Lp.fy, v.z + s * Lp.fx - c * sd * Lp.fz, 1.1, 1, 0.95, 0.85, d2 - 1]);
+        if (v.lights || v.brake) list.push([v.x + c * Lp.rx + s * sd * Lp.rz, y0 + Lp.ry, v.z + s * Lp.rx - c * sd * Lp.rz, v.brake ? 0.8 : 0.3, 1, 0.08, 0.04, d2]);
+      }
       if (v.siren) list.push([v.x, v.y + v.def.H + 0.1, v.z, (Math.floor(U.t.value * 2.6) % 2) * 2.5, 0.1, 0.3, 1, d2 - 2]);
     }
     G.signalRenderer.nearLights(cam, list, 40);

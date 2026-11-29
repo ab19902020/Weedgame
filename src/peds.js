@@ -314,7 +314,7 @@ export class Peds {
       const n = this._edges.length * (190 / R) ** 2;
       this.streets = Math.min(1, Math.max(0.15, (n - 100) / 500));
     }
-    if (this.timer <= 0) {
+    if (this.timer <= 0 && !this.hold) {   // (a race on: nobody about till it's over, racing.js)
       this.timer = 0.3;
       const target = Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1));
       for(const [id,p] of this.residents){

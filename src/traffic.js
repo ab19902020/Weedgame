@@ -283,7 +283,7 @@ export class Traffic {
     for (const l of occ.values()) if (l.length > 1) l.sort(byS);
     const R2 = FULL_R * FULL_R;
     for (const v of this.list) {
-      if (v.parked || v.player || v.h == null) continue;
+      if (v.parked || v.player || v.h == null || v.raceHidden) continue;
       const dx = v.x - focus.x, dz = v.z - focus.z, d2 = dx * dx + dz * dz;
       v.near = d2 < R2;
       // traffic around the inactive brother waits where it is until he is played again
@@ -545,6 +545,7 @@ export class Traffic {
   }
   // ----------------------------------------------------------------- density bubble
   maintain(focus, info) {
+    if (this.hold) return;   // (a race on: no traffic till it's over, racing.js)
     const net = this.net;
     // remove far ordinary traffic that nobody can see
     for (let i = this.list.length - 1; i >= 0; i--) {

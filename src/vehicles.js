@@ -329,8 +329,9 @@ export class VehicleRenderer {
     // One player spotlight lights road geometry, signs and walls as the road changes grade.
     // (High only: a light in the scene is paid for by every pixel of every lit surface, on or off, so on Low and
     // Medium the headlights are the light pools drawn on the road (beams) and this is a stand-in that lights nothing)
-    if (shadows) { this.drivingLamp = new THREE.SpotLight(0xffedd5,0,100,.44,.56,2); scene.add(this.drivingLamp,this.drivingLamp.target); }
-    else this.drivingLamp = { position: new THREE.Vector3(), target: { position: new THREE.Vector3() }, intensity: 0, distance: 0, angle: 0 };
+    // (the headlights' light is carLights.js: real dipped and full beams in every surface's lighting, for your car and
+    // the nearest others; this stays a stand-in that lights nothing)
+    this.drivingLamp = { position: new THREE.Vector3(), target: { position: new THREE.Vector3() }, intensity: 0, distance: 0, angle: 0 };
     this.t0 = performance.now();
   }
   // sprung body: pitch under braking and acceleration, roll in corners, with a little overshoot
@@ -405,7 +406,7 @@ export class VehicleRenderer {
         lamp.position.set(def.L*.48,bike?.85:.76,0).applyMatrix4(this._g);
         lamp.target.position.set(reach,high?-.8:-2.0,high?0:-.65).applyMatrix4(this._g);
         lamp.distance=reach; lamp.angle=high?.31:.48;
-        lamp.intensity=(bike?.55:1)*(high?14000:6200);
+        lamp.intensity=0;
       }
       const riders=this.riders[mk];
       if(riders && !v.camInside && (!v.parked || v.occupied)){
@@ -433,7 +434,6 @@ export class VehicleRenderer {
       if (def.glb) {
         // hand-made models: contact shadow and headlight pool here, the car itself in heroCars.js
         if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * 1.06, 1, def.W * 1.18).premultiply(this._g); this._sm.elements[13] += 0.035; this.shadows.setMatrixAt(sn++, this._sm); }
-        if (v.lights && d2 < 140 * 140 && bn < 300 && !(v.dmg && v.dmg[0] > 0.6)) { this._sm.makeScale(v.fullBeam ? 74 : 38, 1, v.fullBeam ? 15 : 11).premultiply(this._steer.makeTranslation(def.L / 2 - 0.1, 0.06, 0)).premultiply(this._g); this.beams.setMatrixAt(bn++, this._sm); }
         this.heroCars?.place(v, this._g, this._m, d2);
         continue;
       }
@@ -451,11 +451,6 @@ export class VehicleRenderer {
         this._sm.elements[13] += 0.035;
         this.shadows.setMatrixAt(sn++, this._sm);
       }
-      }
-      if (v.lights && d2 < 140 * 140 && bn < 300 && !(v.dmg && v.dmg[0] > 0.6)) {
-        const bike = def.wheels === 2;
-        this._sm.makeScale((bike ? 18 : 38)*(v.fullBeam?1.9:1), 1, bike ? 5 : 11).premultiply(this._steer.makeTranslation(def.L / 2 - 0.1, 0.06, 0)).premultiply(this._g);
-        this.beams.setMatrixAt(bn++, this._sm);
       }
       // wheels: two, on the centreline, for a moped or scooter
       if (d2 < (isFar ? 110 * 110 : 160 * 160) && wn < 1496) {

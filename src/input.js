@@ -169,14 +169,14 @@ export class Input {
   driveControls(dt = 1 / 60) {
     const k = this.keys;
     // the wheel: a light filter (about 50 ms) takes the jitter of a thumb out without making it feel late
-    this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 20) : 0);
+    this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 30) : 0);
     if (this.wheel.id == null && this.wheel.x === 0 && Math.abs(this._wheel) < 0.01) this._wheel = 0;
     let steer = this._wheel + (this.padX || 0);
     if (this.steering === 'Buttons' || this.arrows.l || this.arrows.r) {
-      // buttons ease in over a quarter second, so a tap is a small correction and a hold is full lock; let go and
-      // the wheel comes straight back to centre
+      // buttons ease in over about a seventh of a second, so a tap is a small correction and a hold is full lock; let
+      // go and the wheel comes straight back to centre
       const want = (this.arrows.r ? 1 : 0) - (this.arrows.l ? 1 : 0), cur = this._arrow || 0;
-      const rate = !want || Math.sign(want) !== Math.sign(cur) ? 9 : 4;
+      const rate = !want || Math.sign(want) !== Math.sign(cur) ? 12 : 7;
       this._arrow = cur + Math.max(-dt * rate, Math.min(dt * rate, want - cur));
       if (!want && Math.abs(this._arrow) < 0.02) this._arrow = 0;
       steer += this._arrow;
@@ -191,8 +191,8 @@ export class Input {
     if (k.has('KeyW') || k.has('ArrowUp')) gas = 1;
     if (k.has('KeyS') || k.has('ArrowDown')) brake = 1;
     const on = this.pedal.on, ex = this.extra?.on;
-    // the accelerator squeezes in over a quarter second (a quick dab is a gentle push); the brake bites at once
-    if (on === 'gas' || ex === 'gas') gas = Math.max(gas, Math.min(1, 0.55 + (performance.now() - this.pedal.t) / 1000 * 1.8));
+    // the accelerator squeezes in over a tenth of a second or so (a quick dab is a gentler push); the brake bites at once
+    if (on === 'gas' || ex === 'gas') gas = Math.max(gas, Math.min(1, 0.7 + (performance.now() - this.pedal.t) / 1000 * 3));
     if (on === 'brake' || ex === 'brake') brake = 1;
     // legacy: the stick still drives (gamepad left stick, the on-foot stick held while getting in)
     if (this.move.y < -0.2) gas = Math.max(gas, -this.move.y); else if (this.move.y > 0.2) brake = Math.max(brake, this.move.y);
