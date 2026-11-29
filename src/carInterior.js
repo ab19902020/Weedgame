@@ -179,7 +179,7 @@ function cabinMaterial(glowP) {
   const Vd = normalize(positionWorld.sub(cameraPosition)), R = reflect(Vd, n);
   const env = mix(vec3(0.012, 0.012, 0.014), mix(vec3(U.horizon), vec3(U.zenith), R.y.max(0)), smoothstep(-0.1, 0.35, R.y)).mul(ao.mul(0.75).add(0.25));
   const fres = pow(float(1).sub(max(dot(Vd.negate(), n), 0)), 4);
-  const shine = is(K.gloss).mul(fres.mul(0.85).add(0.07)).add(is(K.metal).mul(0.5)).add(is(K.leather).mul(fres.mul(0.3).add(0.035)))
+  const shine = is(K.gloss).mul(fres.mul(0.85).add(0.07)).add(is(K.metal).mul(0.5)).add(is(K.leather).mul(fres.mul(0.14).add(0.03)))
     .add(is(K.soft).mul(fres.mul(0.12).add(0.012))).add(is(K.skin).mul(fres.mul(0.18).add(0.02))).add(is(K.plastic).mul(fres.mul(0.08)));
   const tint = mix(vec3(1), albedo.mul(1.6).min(1), is(K.metal));
   const spec = env.mul(shine).mul(tint);
