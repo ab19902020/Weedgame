@@ -5,6 +5,32 @@
 // buildDroneModel({ leds, guards, box }) -> THREE.Group with userData.spin(motors, dt, on) and userData.leds(t, state)
 import * as THREE from 'three/webgpu';
 
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+function shell(w, h, d, radius, material, y, z) {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), material);
+  mesh.position.set(0, y, z);
+  return mesh;
+}
+
+// One soft optical halo per lamp, independent of post-processing and shadow maps.
+let glowMap;
+function halo(color) {
+  if (!glowMap) {
+    const size = 32, pixels = new Uint8Array(size * size * 4);
+    for (let i = 0; i < size * size; i++) {
+      const radius = Math.hypot(i % size - 15.5, Math.floor(i / size) - 15.5) / 16;
+      pixels.set([255, 255, 255, Math.round(255 * Math.max(0, 1 - radius) ** 3)], i * 4);
+    }
+    glowMap = new THREE.DataTexture(pixels, size, size);
+    glowMap.magFilter = THREE.LinearFilter;
+    glowMap.needsUpdate = true;
+  }
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sprite.scale.setScalar(0.095);
+  return sprite;
+}
+
 const mats = {};
 function mat(key, make) { return mats[key] ||= make(); }
 const body = () => mat('body', () => new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.45, metalness: 0.15 }));
@@ -22,10 +48,10 @@ const cyl = (r0, r1, h, m, seg = 16) => new THREE.Mesh(new THREE.CylinderGeometr
 export function buildDroneModel(o = {}) {
   const g = new THREE.Group(); g.name = 'kestrel';
   // body: a tapered fuselage, rounded with a few chamfer boxes, the battery on top with its orange latch
-  const hull = box(0.105, 0.05, 0.2, body()); g.add(hull);
-  const nose = box(0.085, 0.042, 0.05, body(), 0, -0.002, -0.118); g.add(nose);
+  const hull = shell(0.105, 0.05, 0.2, 0.018, body(), 0, 0); g.add(hull);
+  const nose = shell(0.085, 0.042, 0.05, 0.010, body(), -0.002, -0.118); g.add(nose);
   const tail = box(0.08, 0.04, 0.04, body(), 0, 0.001, 0.115); g.add(tail);
-  const bat = box(0.085, 0.032, 0.15, grey(), 0, 0.04, 0.012); g.add(bat);
+  const bat = shell(0.085, 0.032, 0.15, 0.009, grey(), 0.04, 0.012); g.add(bat);
   g.add(box(0.03, 0.006, 0.012, accent(), 0, 0.057, 0.07));
   // the forward obstacle sensors: two small dark lenses either side of the nose
   for (const s of [-1, 1]) { const l = cyl(0.007, 0.007, 0.006, glass(), 10); l.rotation.x = Math.PI / 2; l.position.set(s * 0.025, 0.01, -0.144); g.add(l); }
@@ -58,6 +84,13 @@ export function buildDroneModel(o = {}) {
   const ledG = mat('ledG', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 4, 0.6) })), ledR = mat('ledR', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.15, 0.1) }));
   const ledOff = mat('ledOff', () => new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
   pos.forEach(([sx, sz]) => { const l = box(0.012, 0.006, 0.012, sz < 0 ? ledG : ledR, sx * 0.165 * 0.707, 0.005, sz * 0.165 * 0.707 + sz * 0.012); g.add(l); (sz < 0 ? front : back).push(l); });
+  const lamps = o.leds ? [...front, ...back].map((lens, i) => {
+    const glow = halo(i < front.length ? 0x49ff81 : 0xff4139);
+    lens.add(glow);
+    return glow;
+  }) : [];
+  const strobe = o.leds ? halo(0xffffff) : null;
+  if (strobe) { strobe.position.set(0, 0.061, 0.062); g.add(strobe); }
   g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
   // the props turn at a visible rate (a real one at 9,000 rpm would just alias); the blur disc fades in with speed
   let ang = 0;
@@ -68,10 +101,19 @@ export function buildDroneModel(o = {}) {
     const k = on ? Math.min(1, 0.4 + avg) : 0;
     blur().opacity = k * 0.55; prop().opacity = 1 - k * 0.85;
   };
-  g.userData.leds = (t, state) => {
+  g.userData.leds = (t, state, darkness = 0) => {
     const blink = state === 'flying' ? (Math.sin(t * 9) > 0) : state === 'landed' ? (Math.sin(t * 3) > 0.6) : false;
     for (const l of front) l.material = blink || state === 'flying' && Math.sin(t * 9) > -0.2 ? ledG : ledOff;
     for (const l of back) l.material = state === 'crashed' || state === 'ditched' ? (Math.sin(t * 12) > 0 ? ledR : ledOff) : ledR;
+    lamps.forEach((glow, i) => {
+      glow.visible = darkness > 0.03 && glow.parent.material !== ledOff;
+      glow.material.opacity = darkness;
+    });
+    if (strobe) {
+      const phase = t % 1.4;
+      strobe.visible = state === 'flying' && (phase < 0.08 || (phase > 0.16 && phase < 0.23));
+      strobe.material.opacity = 0.25 + 0.75 * darkness;
+    }
   };
   if (!o.leds) g.userData.leds(0, 'packed');
   return g;

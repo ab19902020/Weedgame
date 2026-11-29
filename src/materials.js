@@ -518,9 +518,10 @@ export function buildingMaterial() {
   const stairCol = isFlats.mul(step(h1(seed.add(75.9)), 0.7)).mul(step(abs(ci.sub(stairCi)), 0.5)).mul(float(1).sub(balCol));
   const winBot = mix(mix(mix(mix(sel(isInd.greaterThan(0.5), float(0.72), float(0.38)), float(0.3), ribbon), float(0.03), curtainW), float(0.035), balCol), float(0.12), stairCol);
   const shopUp = shop.mul(front).mul(step(0.5, fi));
+  const rearShop = shop.mul(float(1).sub(front)).mul(step(fi, 0.5));
   const wwS = mix(mix(ww, float(0.22), stairCol), float(0.36), shopUp);
-  const botS = mix(winBot, float(0.46), shopUp);
-  const topS = mix(mix(winTop, float(0.93), stairCol), float(0.7), shopUp);
+  const botS = mix(mix(winBot, float(0.46), shopUp), float(0.68), rearShop);
+  const topS = mix(mix(mix(winTop, float(0.93), stairCol), float(0.7), shopUp), float(0.85), rearShop);
   // view ray in façade space; u direction from screen derivatives so it always matches the uv
   const nW = normalWorld;
   const dp1 = dFdx(p), dp2 = dFdy(p), du1 = dFdx(u.x), du2 = dFdy(u.x);
@@ -528,9 +529,8 @@ export function buildingMaterial() {
   const tU = normalize(tRaw.sub(nW.mul(dot(nW, tRaw))).add(vec3(1e-5, 0, 1e-5)));
   const vIn = normalize(positionWorld.sub(cameraPosition));             // ray into the building
   const rx = dot(vIn, tU), ry = vIn.y, rz = max(dot(vIn, nW.negate()), 0.05);
-  const rearShop = shop.mul(float(1).sub(front)).mul(step(fi, 0.5));
-  const blankSide = big.mul(float(1).sub(front)).max(party);
-  const inWin = insideU(cu, wwS.mul(0.5), fcu).mul(between(fv, botS, topS, ffv)).mul(step(0.0, u.y)).mul(isWall).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5)))).mul(float(1).sub(rearShop.max(blankSide)));
+  const blankSide = party;
+  const inWin = insideU(cu, wwS.mul(0.5), fcu).mul(between(fv, botS, topS, ffv)).mul(step(0.0, u.y)).mul(isWall).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5)))).mul(float(1).sub(blankSide));
   // frames and glass sit 11 cm back in the opening: shift their coordinates by parallax and show the
   // reveal (shaded brick) where the shifted opening no longer covers the pixel
   const rev = float(0.11).div(rz).mul(float(1).sub(isInd));
@@ -639,7 +639,11 @@ export function buildingMaterial() {
   // ---- roofs: photographic clay / slate / felt with moss and weathering
   const moss = nz(p.xz, 1 / 3.1).g;
   const roofCol = wallTex.mul(mix(vec3(1), vec3(0.75, 0.85, 0.55), smoothstep(0.62, 0.8, moss).mul(0.35))).mul(h1(seed.add(9.9)).mul(0.2).add(0.8));
-  const flatCol = wallTex.mul(sel(step(3.5, cls).mul(step(0.5, r1)).greaterThan(0.5), vec3(1.5), vec3(0.85)));
+  // Overlapping felt strips are visible from low flight and fade before they alias.
+  const lapDistance = abs(fract(u.x.mul(0.95).add(r1)).sub(0.5));
+  const lap = float(1).sub(smoothstep(0.012, fU.add(0.045), lapDistance))
+    .mul(float(1).sub(smoothstep(0.08, 0.45, fU)));
+  const flatCol = wallTex.mul(moss.mul(0.18).add(0.91)).mul(float(1).sub(lap.mul(0.21))).mul(sel(step(3.5, cls).mul(step(0.5, r1)).greaterThan(0.5), vec3(1.5), vec3(0.85)));
   let albedo = wallCol.mul(isWall);
   const frameCol = sel(isOffice.greaterThan(0.5), vec3(0.12, 0.13, 0.14), sel(r3.lessThan(0.85), vec3(0.8, 0.79, 0.76), vec3(0.15, 0.12, 0.1)));
   albedo = mix(albedo, frameCol, frame.mul(float(1).sub(doorZone)));

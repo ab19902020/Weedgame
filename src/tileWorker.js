@@ -1,5 +1,6 @@
 // Tile worker: fetches world tiles and turns them into GPU-ready typed arrays.
 // Everything here is plain math so the main thread never stalls on geometry.
+import { makePlan } from './interiorPlan.js';
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 import { inflate, decode } from './data.js';
 import { fasciaBrand, siteBrand, signBox, normName } from './brands.js';
@@ -17,9 +18,9 @@ async function loadSites(url) {
     const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json(), M = new Map();
     for (const s of d.sites || []) {
-      if (!/^(shop|food|pub|gadget)$/.test(s.kind) || !s.bkey || s.bi == null) continue;
+      if (!s.bkey || s.bi == null) continue;
       let t = M.get(s.bkey); if (!t) M.set(s.bkey, t = new Map());
-      t.set(s.bi, { name: s.name || '', kind: s.kind, food: s.food, door: s.door });
+      t.set(s.bi, s);
     }
     return M;
   } catch { return new Map(); }
@@ -862,6 +863,21 @@ function build(header, A, lod) {
       return out.filter((p, k) => !k || Math.abs(p[0] - out[k - 1][0]) > 0.05 || p[2] !== out[k - 1][2]);
     },
   };
+  // Covered drivable edges are deliberately omitted from the baked asphalt polygons.
+  // Use their network elevation so the lower carriageway stays separate from its overpass.
+  if (NET) for (const e of header.edges) {
+    if ((NET.flags[e] & 24) !== 24 || (NET.flags[e] & 4)) continue;
+    const first = NET.pstart[e], count = NET.pcount[e];
+    if (count < 2) continue;
+    const centre = (first + Math.floor(count / 2)) * 3;
+    if (Math.floor(NET.pts[centre] / TILE) !== header.ix || Math.floor(NET.pts[centre + 2] / TILE) !== header.iz) continue;
+    const pts = [];
+    for (let q = 0; q < count; q++) {
+      const j = (first + q) * 3;
+      pts.push([NET.pts[j] - ox, NET.pts[j + 1], NET.pts[j + 2] - oz]);
+    }
+    ribbonDeck(G, null, pts, NET.width[e], 0, hAt);
+  }
   const bm = A.brM, bp = A.brP, deckLines = [];   // every bridge deck as drawn: n, kind, width, then its points (out.deckLines)
   let off = 0;
   for (let k = 0; k < bm.length; k += 4) {
@@ -877,19 +893,20 @@ function build(header, A, lod) {
       // well below it (the pipeline's deck heights can lie on the road beneath)
       const on = pts.map(p => railY(p[0] + ox, p[2] + oz, 4.5) != null);
       const ys = pts.map(p => { const at = railY(p[0] + ox, p[2] + oz, 4.5); if (at != null) return at; const by = railY(p[0] + ox, p[2] + oz, 40); return by != null && by - 0.2 - p[1] > 1 ? by : null; });
+      const cm = [0];
+      for (let q = 1; q < n; q++) cm.push(cm[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][2] - pts[q - 1][2]));
       const got = ys.map((v, q) => v == null ? -1 : q).filter(q => q >= 0);
       // (between the points that found a line the deck runs straight; past the last it holds that level)
       if (got.length) for (let q = 0; q < n; q++) {
         if (ys[q] != null) { pts[q][1] = ys[q] - 0.2; continue; }
         const a = got.filter(g => g < q).pop(), b = got.find(g => g > q);
-        pts[q][1] = a != null && b != null ? ys[a] - 0.2 + (ys[b] - ys[a]) * (q - a) / (b - a) : ys[a ?? b] - 0.2;
+        pts[q][1] = a != null && b != null ? ys[a] - 0.2 + (ys[b] - ys[a]) * (cm[q] - cm[a]) / (cm[b] - cm[a] || 1) : ys[a ?? b] - 0.2;
       }
       // where no train runs (a chord, a branch, sidings) a railway bridge still clears the roads beneath it:
       // 4.8 m under a 1.2 m deck, its deck rising to that at 1 in 50 from the trains' line or its ends (the
       // trains' own lines climb to clear the roads they cross: build_rail.mjs)
       if (on.some(v => !v) && NET && NET.cut) {
         const C = NET.cut.seg, ids = new Set(), need = [];
-        const cm = [0]; for (let q = 1; q < n; q++) cm.push(cm[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][2] - pts[q - 1][2]));
         const bx0 = Math.min(...pts.map(p => p[0])) + ox, bx1 = Math.max(...pts.map(p => p[0])) + ox, bz0 = Math.min(...pts.map(p => p[2])) + oz, bz1 = Math.max(...pts.map(p => p[2])) + oz;
         for (let cx = Math.floor(bx0 / CUT_CELL); cx <= Math.floor(bx1 / CUT_CELL); cx++) for (let cz = Math.floor(bz0 / CUT_CELL); cz <= Math.floor(bz1 / CUT_CELL); cz++) for (const id of NET.cut.grid.get(cx * 65536 + cz) || []) ids.add(id);
         for (const id of ids) {
@@ -1373,21 +1390,27 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
   // deck surface (ground mesh, surf 5 road / 6 foot / 7 rail deck) + sides, parapets, piers (struct)
   // edges are mitred so a curved span meets itself instead of leaving a triangular gap at every bend
   const surfId = kind === 0 ? 5 : kind === 1 ? 6 : 7;
-  const hw = w / 2, e = hw + 0.4, lift = kind === 0 ? 0.045 : 0.02;
+  const hw = w / 2, e = hw + (S ? 0.4 : 0), lift = kind === 0 ? 0.045 : 0.02;
+  const normals = pts.slice(1).map((p, i) => {
+    const dx = p[0] - pts[i][0], dz = p[2] - pts[i][2];
+    const len = Math.hypot(dx, dz);
+    return len > 0.001 ? [-dz / len, dx / len] : null;
+  });
   const left = pts.map((_, i) => {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-    const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
-    return [-dz / l, dx / l];
+    const a = normals[i - 1] || normals[i] || [0, 1], b = normals[i] || a;
+    const x = a[0] + b[0], z = a[1] + b[1], len = Math.hypot(x, z);
+    if (len < 0.001) return a;
+    const scale = Math.min(2.2, 2 / len) / len;
+    return [x * scale, z * scale];
   });
   for (let i = 0; i < pts.length - 1; i++) {
     const [x0, y0, z0] = pts[i], [x1, y1, z1] = pts[i + 1];
     const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 0.05) continue;
-    const snx = -dz / l, snz = dx / l;
-    const m = (nx, nz) => Math.min(2.2, 1 / Math.max(0.4, nx * snx + nz * snz));
-    const e0 = e * m(left[i][0], left[i][1]), e1 = e * m(left[i + 1][0], left[i + 1][1]);
+    const e0 = e, e1 = e;
     const a = [x0 + left[i][0] * e0, y0 + lift, z0 + left[i][1] * e0], b = [x1 + left[i + 1][0] * e1, y1 + lift, z1 + left[i + 1][1] * e1];
     const c = [x1 - left[i + 1][0] * e1, y1 + lift, z1 - left[i + 1][1] * e1], d = [x0 - left[i][0] * e0, y0 + lift, z0 - left[i][1] * e0];
     quad(G, a, b, c, d, [0, 1, 0], null, [surfId]);
+    if (!S) continue;
     // a low concrete reservation down a two-way deck, so the two directions stay on their own sides
     if (split && kind === 0) {
       const bw = 0.16, bh = 0.82;
@@ -1403,7 +1426,7 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
       const xA = x0 + left[i][0] * e0 * s, zA = z0 + left[i][1] * e0 * s, xB = x1 + left[i + 1][0] * e1 * s, zB = z1 + left[i + 1][1] * e1 * s;
       quad(S, [xA, y0 - 1.2, zA], [xB, y1 - 1.2, zB], [xB, y1, zB], [xA, y0, zA], [left[i][0] * s, 0, left[i][1] * s], null, [0]);
       if (!parapets) continue;
-      const p0 = e0 - 0.3 * m(left[i][0], left[i][1]), p1 = e1 - 0.3 * m(left[i + 1][0], left[i + 1][1]);
+      const p0 = e - 0.3, p1 = p0;
       const iA = x0 + left[i][0] * p0 * s, izA = z0 + left[i][1] * p0 * s, iB = x1 + left[i + 1][0] * p1 * s, izB = z1 + left[i + 1][1] * p1 * s;
       quad(S, [xA, y0, zA], [xB, y1, zB], [xB, y1 + 1.1, zB], [xA, y0 + 1.1, zA], [left[i][0] * s, 0, left[i][1] * s], null, [0]);
       quad(S, [iA, y0, izA], [iB, y1, izB], [iB, y1 + 1.1, izB], [iA, y0 + 1.1, izA], [-left[i][0] * s, 0, -left[i][1] * s], null, [0]);
@@ -1411,6 +1434,7 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
     }
     quad(S, [a[0], y0 - 1.2, a[2]], [b[0], y1 - 1.2, b[2]], [c[0], y1 - 1.2, c[2]], [d[0], y0 - 1.2, d[2]], [0, -1, 0], null, [0]);
   }
+  if (!S) return;
   // abutments: a concrete wall across each end of a deck that stands clear of the ground, facing the span
   // (the embankment behind it stops at the bridge end)
   for (const [i, j, bit] of [[0, 1, 1], [pts.length - 1, pts.length - 2, 2]]) {
@@ -1557,7 +1581,7 @@ const UNNAMED_SHOPS = ['Convenience Store', 'Barbers', 'Nails & Beauty', 'Phone 
   'Bookmakers', 'Opticians', 'Kebab & Pizza', 'Hardware', 'Pet Shop', 'Cards & Gifts', 'Fish Bar', 'Chinese Takeaway', 'Beauty Salon',
   'Turkish Barbers', 'Coffee House', 'Polish Deli', 'Sandwich Bar', 'Mobile Accessories', 'TO LET', 'TO LET'];
 // Name board on the street face, just proud of the fascia. No canopy — that was hiding the lettering.
-function placeFascia(fascias, ring, edge, baseRel, floorH, brand, bi) {
+function placeFascia(fascias, ring, edge, baseRel, floorH, brand, bi, entryT) {
   const e = edgeFrame(ring, edge);
   if (!e || e.L < 2.3) return null;
   const [ax, az, bx, bz] = faceOut(ring, e.x0, e.z0, e.x1, e.z1);
@@ -1573,7 +1597,7 @@ function placeFascia(fascias, ring, edge, baseRel, floorH, brand, bi) {
     const [px, pz] = ring[q], [qx, qz] = ring[(q + 1) % ring.length];
     const l = Math.hypot(qx - px, qz - pz); if (l >= 0.02) uF += l;
   }
-  const doorT = brand.canopy ? 0.5 : 0.72;
+  const doorT = entryT ?? (brand.canopy ? 0.5 : 0.72);
   fascias.push({
     x0: ax + tx * c0 + nx * out, z0: az + tz * c0 + nz * out,
     x1: ax + tx * (c0 + w) + nx * out, z1: az + tz * (c0 + w) + nz * out,
@@ -1619,33 +1643,60 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     for (let i = 0; i < nSign; i++) if (header.sn[i]) poiOn.add(A.sg[i * 7 + 5] | 0);
   }
   let ci = 0, ri = 0;
+  const neighbours = new Map();
+  const cellKey = (x, z) => Math.floor(x / 16) + ',' + Math.floor(z / 16);
+  const footprints = Array.from(P, (count, bi) => {
+    const rings = [];
+    for (let k = 0; k < count; k++) {
+      const ring = [], n = R[ri++];
+      for (let q = 0; q < n; q++, ci++) ring.push([C[ci * 2] / 10, C[ci * 2 + 1] / 10]);
+      rings.push(ring);
+    }
+    if (rings[0]?.length && M[bi * NM + 10] !== 13) {
+      const xs = rings[0].map(p => p[0]), zs = rings[0].map(p => p[1]);
+      const xmax = Math.floor(Math.max(...xs) / 16), zmax = Math.floor(Math.max(...zs) / 16);
+      for (let x = Math.floor(Math.min(...xs) / 16); x <= xmax; x++) {
+        for (let z = Math.floor(Math.min(...zs) / 16); z <= zmax; z++) {
+          const key = x + ',' + z;
+          if (!neighbours.has(key)) neighbours.set(key, []);
+          neighbours.get(key).push(bi);
+        }
+      }
+    }
+    return rings;
+  });
+  const inNeighbour = (bi, x, z) => (neighbours.get(cellKey(x, z)) || []).some(other =>
+    other !== bi && insideRing(footprints[other][0], x, z) &&
+    !footprints[other].some((ring, k) => k > 0 && insideRing(ring, x, z)));
   for (let bi = 0; bi < P.length; bi++) {
     const m = M.subarray(bi * NM, bi * NM + NM), firstAttribute = B.x.length;
     const base = m[0] + hmin, low = m[1] + hmin - 0.6, wallH = m[2], roof = m[3], rh = m[4];
     const rcx = m[5], rcz = m[6], rang = m[7], rL = m[8], rW = m[9], cls = m[10], lv = m[11], seed = m[13];
     const site = !lod && TILE_SITES ? TILE_SITES.get(bi) || null : null;
-    const bname = (header.bn && header.bn[bi]) || site?.name || '';
-    const retail = m[12] > 0 || cls === 6 || cls === 7 || !!site;
+    if (site && !site.wallEntry) {
+      const plan = makePlan({ ...site, brothersHome: site.id === 2 && site.district === 'Woodley' });
+      const offset = site.door.wall || 0;
+      site.wallEntry = { x: site.o[0] + site.ax[0] * plan.exit.x - site.ay[0] * offset,
+        z: site.o[1] + site.ax[1] * plan.exit.x - site.ay[1] * offset };
+    }
+    const store = site && /^(shop|food|pub|gadget)$/.test(site.kind);
+    const bname = (header.bn && header.bn[bi]) || (store && site.name) || '';
+    const retail = m[12] > 0 || cls === 6 || cls === 7 || !!store;
     // (an enterable one's kind decides: a pub or a takeaway whose name doesn't say so still looks it, inside as out)
-    let brand = (!lod && (site ? siteBrand(bname, site.kind, site.food) : fasciaBrand(bname, retail))) || null;
+    let brand = (!lod && (store ? siteBrand(bname, site.kind, site.food) : fasciaBrand(bname, retail))) || null;
     // named commercial / retail units are shops even when only the name is tagged (e.g. amenity=pharmacy)
-    const shop = m[12] || ((cls === 6 || cls === 7) && bname) || brand || poiOn.has(bi) || site ? 1 : 0;
+    const shop = m[12] || ((cls === 6 || cls === 7) && bname) || brand || poiOn.has(bi) || store ? 1 : 0;
     // a shop the map gives no name still has a board over the window: what kind of shop it is (or To Let)
     // (one whose name wasn't taken as a shop's, because the building isn't tagged retail, gets its own name)
     if (!lod && !brand && shop && cls !== 13 && cls !== 8) brand = (bname && fasciaBrand(bname, true)) || fasciaBrand(UNNAMED_SHOPS[Math.abs(Math.floor(seed * 7 + bi)) % UNNAMED_SHOPS.length], true);
 
-    if (cls === 13) { for (let k = 0; k < P[bi]; k++) ci += R[ri++]; continue; } // canopies are drawn by landmarks.js
+    if (cls === 13) continue; // canopies are drawn by landmarks.js
     // a supermarket is one tall retail front, not two floors of brick with a garage door
     const retailBox = !!(brand && brand.canopy);
     const floorH = retailBox
       ? Math.max(3.4, Math.min(9.2, wallH))
       : Math.max(2.4, Math.min(5, wallH / Math.max(1, lv || 1)));
-    const rings = [];
-    for (let k = 0; k < P[bi]; k++) {
-      const n = R[ri++], ring = [];
-      for (let q = 0; q < n; q++) ring.push([C[(ci + q) * 2] / 10, C[(ci + q) * 2 + 1] / 10]);
-      ci += n; rings.push(ring);
-    }
+    const rings = footprints[bi];
     const outer = rings[0];
     if(cls<=3 || shop || [6,7,8,10].includes(cls))destinations.push({x:ox+outer.reduce((sum,v)=>sum+v[0],0)/outer.length,z:oz+outer.reduce((sum,v)=>sum+v[1],0)/outer.length,kind:shop||cls===7?'shop':cls<=3?'home':'work',name:header.bn[bi]||''});
     if (m[14] > 0.5) { // hand-authored landmark: hand the footprint over, keep collision
@@ -1672,16 +1723,16 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
         const near=nearestFrontage(fr.mx,fr.mz,fr.nx,fr.nz,segs);
         const walk=shop?nearestFrontage(fr.mx,fr.mz,fr.nx,fr.nz,walkSegs):null;
         const target=walk&&(!near||walk.d<near.d+6)?walk:near;
-        const blocked=px>=0&&px<256&&pz>=0&&pz<256&&c===3;
+        const blocked = inNeighbour(bi, px, pz);
         const d=frontageScore(target?.d??36,target?.alignment??0,fr.L,blocked,shop&&(c===12||c===2||c===17||c===8));
-        scored.push({q,d,L:fr.L,c,target});
+        scored.push({q,d,L:fr.L,c,target,blocked});
       }
       if (scored.length) {
         const net = segs.length || walkSegs.length;
         if (!net) scored.sort((a, b) => b.L - a.L);
         else scored.sort((a, b) => a.d - b.d);
         const best = scored[0];
-        if (!net || best.d < 42) { front = best.q; streetPoint=best.target; }
+        if (!net || best.d < 42 || ((cls === 1 || cls === 2) && !best.blocked)) { front = best.q; streetPoint=best.target; }
         if (shop && front >= 0) {
           const primary = edgeFrame(outer, front);
           const pool = scored.filter(s => s.c !== 3 && s.L >= 3.4 && (!net || s.d < Math.min(24, best.d + 8)));
@@ -1700,10 +1751,23 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       }
     }
     // an enterable site's shopfront is the wall its door is in
+    let entryT = null;
     if (site?.door && outer && outer.length > 2) {
-      const dx = site.door.x - ox, dz = site.door.z - oz; let bd = 1e9, bq = -1;
-      for (let q = 0; q < outer.length; q++) { const fr = edgeFrame(outer, q); if (!fr || fr.L < 2.4) continue; const d = Math.hypot(fr.mx - dx, fr.mz - dz); if (d < bd) { bd = d; bq = q; } }
-      if (bq >= 0 && bd < 8) { front = bq; if (!street.includes(bq)) street.unshift(bq); }
+      const dx = site.wallEntry.x - ox, dz = site.wallEntry.z - oz; let bd = 1e9, bq = -1;
+      let bestT = 0;
+      for (let q = 0; q < outer.length; q++) {
+        const fr = edgeFrame(outer, q);
+        if (!fr || fr.L < 2.4) continue;
+        const vx = fr.x1 - fr.x0, vz = fr.z1 - fr.z0;
+        const t = Math.max(0, Math.min(1, ((dx - fr.x0) * vx + (dz - fr.z0) * vz) / (fr.L * fr.L)));
+        const distance = Math.hypot(dx - fr.x0 - t * vx, dz - fr.z0 - t * vz);
+        if (distance < bd) { bd = distance; bq = q; bestT = t; }
+      }
+      if (bq >= 0 && bd < 8) {
+        front = bq;
+        entryT = bestT;
+        if (!street.includes(bq)) street.unshift(bq);
+      }
     }
     if (!lod && (shop || brand) && front < 0 && outer) {
       let bl = 0, bq = -1;
@@ -1724,7 +1788,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       for (let q = 0; q < front; q++) { const [ax, az] = outer[q], [bx, bz] = outer[(q + 1) % outer.length]; const l = Math.hypot(bx - ax, bz - az); if (l >= 0.02) uF += l; }
       const [ox0, oz0] = outer[front], [ox1, oz1] = outer[(front + 1) % outer.length], fl = Math.hypot(ox1 - ox0, oz1 - oz0);
       if (fl >= 2.2) {
-        const dT0 = fl < 4.7 ? 0.5 : (seed % 2 ? 0.27 : 0.73);
+        const dT0 = entryT ?? (fl < 4.7 ? 0.5 : (seed % 2 ? 0.27 : 0.73));
         const doorU = uF + fl * dT0;
         seedEnc = seed + 1000 * Math.round(doorU * 4);
         const [x0, z0, x1, z1] = faceOut(outer, ox0, oz0, ox1, oz1);
@@ -1747,7 +1811,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     if (!lod && brand && street.length) {
       let doorU = 0;
       for (const q of street) {
-        const placed = placeFascia(fascias, outer, q, m[0], floorH, brand, bi);
+        const placed = placeFascia(fascias, outer, q, m[0], floorH, brand, bi, q === front ? entryT : null);
         if (placed && (q === front || !doorU)) doorU = placed.doorU;
       }
       if (doorU > 0.4) seedEnc = seed + 1000 * Math.round(doorU * 4);
@@ -1755,7 +1819,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       let uF = 0;
       for (let q = 0; q < front; q++) { const [ax, az] = outer[q], [bx, bz] = outer[(q + 1) % outer.length]; const l = Math.hypot(bx - ax, bz - az); if (l >= 0.02) uF += l; }
       const [x0, z0] = outer[front], [x1, z1] = outer[(front + 1) % outer.length], fl = Math.hypot(x1 - x0, z1 - z0);
-      if (fl >= 2.2) seedEnc = seed + 1000 * Math.round((uF + fl * 0.72) * 4);
+      if (fl >= 2.2) seedEnc = seed + 1000 * Math.round((uF + fl * (entryT ?? 0.72)) * 4);
     }
     const streetSet = new Set(street);
     // walls
@@ -1773,14 +1837,17 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
         const part = k === 0 && (q === front || streetSet.has(q)) ? 1 : 0;
         // No windows on party walls: confirm a long portion of the outward face is inside another footprint.
         let shared=0;
-        if(k===0 && !part && (cls===1||cls===2)) for(const t of [0.2,0.5,0.8]) {
-          const px=x0+dx*t+nx*0.75,pz=z0+dz*t+nz*0.75;
-          if(px>=0&&px<256&&pz>=0&&pz<256&&lcAt(px,pz)===3)shared++;
+        if(k===0 && !part) for(const t of [0.2,0.5,0.8]) {
+          const px=x0+dx*t+nx*0.22,pz=z0+dz*t+nz*0.22;
+          if(inNeighbour(bi,px,pz))shared++;
         }
         const faceStyle=style.code+(shared===3?256:0);
         const t = top + parapet;
         quad(B, [x0, low, z0], [x1, low, z1], [x1, t, z1], [x0, t, z0], nrm, [[u, low - base], [u + l, low - base], [u + l, t - base], [u, t - base]], [floorH, seedEnc, clsCode, part + faceStyle*32]);
         if (parapet) quad(B, [x0, top, z0], [x1, top, z1], [x1, t, z1], [x0, t, z0], nrm.map(v => -v), [[u, 0], [u + l, 0], [u + l, 1], [u, 1]], [floorH, seedEnc, clsCode, 6]);
+        if (parapet && !lod && l > 1) {
+          beam(B, [x0,t,z0], [x1,t,z1], 0.24, 0.11, [floorH,seedEnc,clsCode,7]);
+        }
         u += l;
       }
     });
@@ -1862,11 +1929,28 @@ function addRoof(B, cx, cz, ang, L, W, eave, rh, type, ex, cls, seed, base = 0, 
   const top = eave + rh;
   const sl = Math.hypot(w + o, rh + o * slope);
   if (type === 1) { // gabled
-    for (const s of [-1, 1]) quad(B, P(-l - o, s * (w + o), ye), P(l + o, s * (w + o), ye), P(l + o, 0, top), P(-l - o, 0, top), [-sa * s, 1, ca * s], [[0, 0], [L + 2 * o, 0], [L + 2 * o, sl], [0, sl]], R);
+    for (const s of [-1, 1]) quad(B, P(-l - o, s * (w + o), ye), P(l + o, s * (w + o), ye), P(l + o, 0, top), P(-l - o, 0, top), [-sa * s * slope, 1, ca * s * slope], [[0, 0], [L + 2 * o, 0], [L + 2 * o, sl], [0, sl]], R);
     for (const s of [-1, 1]) tri(B, P(s * l, -w, eave), P(s * l, w, eave), P(s * l, 0, top), [ca * s, 0, sa * s], [[-w, 0], [w, 0], [0, rh]], Gw);
   } else { // hipped / pyramidal
-    for (const s of [-1, 1]) quad(B, P(-l - o, s * (w + o), ye), P(l + o, s * (w + o), ye), P(ridge, 0, top), P(-ridge, 0, top), [-sa * s, 1, ca * s], [[0, 0], [L, 0], [L - 1, sl], [1, sl]], R);
-    for (const s of [-1, 1]) tri(B, P(s * (l + o), -w - o, ye), P(s * (l + o), w + o, ye), P(s * ridge, 0, top), [ca * s, 1, sa * s], [[0, 0], [W, 0], [W / 2, sl]], R);
+    for (const s of [-1, 1]) quad(B, P(-l - o, s * (w + o), ye), P(l + o, s * (w + o), ye), P(ridge, 0, top), P(-ridge, 0, top), [-sa * s * slope, 1, ca * s * slope], [[0, 0], [L, 0], [L - 1, sl], [1, sl]], R);
+    for (const s of [-1, 1]) tri(B, P(s * (l + o), -w - o, ye), P(s * (l + o), w + o, ye), P(s * ridge, 0, top), [ca * s * rh / (l - ridge), 1, sa * s * rh / (l - ridge)], [[0, 0], [W, 0], [W / 2, sl]], R);
+  }
+  // A modest pitched dormer breaks up suitable long residential roof slopes.
+  // Its cheeks follow the main slope and stay inside the fitted rectangle.
+  if ((type === 1 || (type === 2 && ridge > l * 0.55)) && (cls === 1 || cls === 2) && L > 7 && W > 4 && rh > 1.4 && seed % 4 === 1) {
+    const u = (seed % 7 - 3) * L * 0.065, v = w * 0.77, back = w * 0.30;
+    const half = Math.min(1.05, L * 0.11), bottom = top - slope * v;
+    const sill = top - slope * back, peak = sill + Math.min(0.52, rh * 0.22);
+    const face = [P(u-half,v,bottom),P(u+half,v,bottom),P(u+half,v,sill),P(u-half,v,sill)];
+    quad(B,...face,[-sa,0,ca],[[0,0.5],[2,0.5],[2,2.2],[0,2.2]],part(12));
+    tri(B,face[3],face[2],P(u,v,peak),[-sa,0,ca],null,Gw);
+    for (const side of [-1,1]) {
+      const edge = u + side * half;
+      tri(B,P(edge,v,bottom),P(edge,back,sill),P(edge,v,sill),[ca*side,0,sa*side],null,Gw);
+      quad(B,P(edge,v,sill),P(edge,back,sill),P(u,back,peak),P(u,v,peak),
+        [ca*side*(peak-sill)/half,1,sa*side*(peak-sill)/half],
+        [[0,0],[v-back,0],[v-back,half],[0,half]],R);
+    }
   }
   if (coarse) return; // retain the measured silhouette at distance without detail geometry
   // eaves: fascia boards, white soffits under the overhang, gutters with downpipes at the corners
