@@ -125,6 +125,7 @@ export class Drone {
     if (G.fogEdge) G.fogEdge.value = 1;
     if (this.pilot && this.G.brothers.actor) { const a = this.G.brothers.actor[this.G.brothers.active]; if (a) a.pose = 'idle'; }
     this.emit('pack');
+    if (G.droneRace?.race) G.droneRace.end('packed');   // (put away mid-race: the race is over)
     if (msg) G.hud?.toast?.(msg, 2.5);
   }
   pilotPos() { const b = this.pilot || this.G.brothers.me; return _v2.set(b.x, b.y + 1.5, b.z); }
@@ -468,7 +469,7 @@ export class Drone {
     M.position.copy(this.p); M.quaternion.copy(this.q);
     // the props blur at speed; the front LEDs blink green when ready, the rear red ones steady
     M.userData.spin?.(this.motor, dt, this.state === 'flying' || this.turtleT > 0);
-    M.userData.leds?.(this.t, this.state, clamp(1 - (this.G.world?.sunIntensity ?? 1), 0, 1));
+    M.userData.leds?.(this.t, this.state, clamp(1 - (this.G.world?.sunIntensity ?? 1), 0, 1), this.G.camera.position);
     // in FPV the camera is inside the body: don't draw it (except the prop guards' edges would clip the view)
     M.visible = this.view !== 'fpv';
   }
@@ -496,14 +497,20 @@ export class Drone {
       const f = _v.set(0, -0.04, -0.12).applyQuaternion(this.q);
       cam.position.copy(p).add(f);
     } else if (this.view === 'chase') {
-      // behind and above, lagging a little
-      const yaw = this.yaw, back = _v.set(Math.sin(yaw) * 3.2, 1.1, Math.cos(yaw) * 3.2);
-      const want = _v2.copy(p).add(back);
-      this.chase = this.chase ? this.chase.lerp(want, Math.min(1, dt * 5)) : want.clone();
+      // third person: behind and a little above, pulling back with speed, the view swung round with the drone's
+      // heading (smoothly, so a quick yaw doesn't whip the camera), looking a little ahead of it along its path
+      const sp = this.v.length(), dist = 2.4 + Math.min(2.6, sp * 0.085), rise = 0.75 + Math.min(0.6, sp * 0.02);
+      const yaw = this.yaw;
+      this.chaseYaw = this.chaseYaw == null ? yaw : this.chaseYaw + Math.atan2(Math.sin(yaw - this.chaseYaw), Math.cos(yaw - this.chaseYaw)) * Math.min(1, dt * 4.5);
+      const want = _v2.set(p.x + Math.sin(this.chaseYaw) * dist, p.y + rise, p.z + Math.cos(this.chaseYaw) * dist);
+      this.chase = this.chase ? this.chase.lerp(want, Math.min(1, dt * 7)) : want.clone();
       const gy = G.tiles.ground(this.chase.x, this.chase.z, this.chase.y);
       if (gy != null && this.chase.y < gy + 0.4) this.chase.y = gy + 0.4;
-      cam.position.copy(this.chase); cam.lookAt(p.x, p.y + 0.2, p.z);
-      fov = 70;
+      // (kept out of walls: pulled in towards the drone if a building's between)
+      if (G.tiles.insideBuilding?.(this.chase.x, this.chase.z, this.chase.y)) this.chase.lerp(p, 0.6);
+      const ahead = Math.min(1.2, sp * 0.05);
+      cam.position.copy(this.chase); cam.lookAt(p.x + this.v.x * ahead * 0.1, p.y + 0.25, p.z + this.v.z * ahead * 0.1);
+      fov = 72 + Math.min(14, sp * 0.45);
     } else {
       // from the pilot's eyes, watching it fly
       const pp = this.pilotPos(); cam.position.set(pp.x, pp.y + 0.15, pp.z); cam.lookAt(p.x, p.y, p.z);
@@ -514,6 +521,12 @@ export class Drone {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
+  // where the camera on the gimbal is pointing, and where the drone's going (the third-person markers, droneHud.js)
+  aimPoint(out, d = 30) {
+    const yaw = this.yaw, pitch = this.mode === 'MANUAL' ? Math.asin(clamp(this.fwd.y, -1, 1)) + SPEC.uptilt : this.gimbal;
+    return out.set(this.p.x - Math.sin(yaw) * Math.cos(pitch) * d, this.p.y + Math.sin(pitch) * d, this.p.z - Math.cos(yaw) * Math.cos(pitch) * d);
+  }
+  pathPoint(out, secs = 1.2) { return out.copy(this.p).addScaledVector(this.v, secs); }
   // where the world should stream around while it flies
   focus() { return this.active ? this.p : null; }
   // the drone in the save: nothing mid-flight (it goes back in the bag on load)

@@ -82,6 +82,7 @@ export class Phone {
       case 'lake': { const L = (G.fishing?.index || []).find(l => l.id === arg); if (L) { const x = L.peg1?.x ?? L.x, z = L.peg1?.z ?? L.z; G.hud.nav.set({ x, z, name: L.name }); G.hud.toast?.(`Route set: ${L.name}, ${L.place}`); this.toggle(false); } return; }
       case 'race': { const v = G.racing?.find?.(arg); if (v) { const x = v.X[v.start], z = v.Z[v.start]; G.hud.nav.set({ x, z, name: v.name + ' (start)' }); G.hud.toast?.(`Route set: ${v.name} · ${distanceLabel(Math.hypot(x - G.brothers.me.x, z - G.brothers.me.z))}`); this.toggle(false); } return; }
       // the Races app (racing.js): straight to a race's grid; your own race set out on the atlas; the car you're given on foot
+      case 'droneRace': this.toggle(false); G.droneRace?.start(arg); return;
       case 'raceGo': this.toggle(false); G.racing?.quickStart(arg, this.raceCar); return;
       case 'raceNew': this.toggle(false); G.racing?.openEditor(); return;
       case 'raceDel': G.racing?.deleteCustom(arg); return this.render(true);
@@ -139,6 +140,8 @@ export class Phone {
       <small>Camera</small><div class="phSeg">${[['normal', 'Visible'], ['thermal', 'Thermal'], ['ironbow', 'Ironbow']].map(([c, n]) => `<button data-act="dcam" data-arg="${c}" class="${D.cam === c ? 'on' : ''}">${n}</button>`).join('')}</div>
       ${why ? `<p class="phNote warn">${esc(why)}</p>` : ''}
       <button class="phGo" data-act="app" data-arg="fly" ${why ? 'disabled' : ''}>Fly</button>
+      <small>Drone races · you against four AI drones, gates in the sky through the streets</small>
+      ${(G.droneRace?.courses() || []).map(c => { const b = (me.droneRaces || {})[c.id]?.best; return `<div class="phRace"><b>${esc(c.name)}</b><span>${c.kind === 'circuit' ? c.laps + ' laps' : 'Sprint to ' + esc(c.to || '')}${b ? ' · best ' + Math.floor(b / 60) + ':' + String((b % 60).toFixed(1)).padStart(4, '0') : ''}</span><button class="phGo make" data-act="droneRace" data-arg="${c.id}" ${why && why !== 'Already flying' ? 'disabled' : ''}>Race</button></div>`; }).join('')}
       <p class="phNote">Left thumb: climb and turn. Right thumb: fly. Pad: left stick climb / turn, right stick fly, Cross take off / land, Square camera, Circle home, L1 / R1 mode.</p></div>`;
   }
   s_tech() {
@@ -171,14 +174,17 @@ export class Phone {
     const wins = Object.values(rec).reduce((a, r) => a + (r.wins || 0), 0), inCar = !!G.brothers.vehicleOf(me);
     const CARS = [['porsche911', '911'], ['audittrs', 'TT RS'], ['maseratigt', 'Maserati'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
     this.raceCar ||= 'porsche911';
-    const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${(v.total / 1000).toFixed(1)} km${v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
+    const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
         <div class="phPair"><button class="phGo" data-act="raceGo" data-arg="${v.id}">Race now</button>${own ? `<button class="phGo ghost" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phGo ghost" data-act="race" data-arg="${v.id}">Route to start</button>`}</div>`; };
     return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Street racing'}</span></div>
       <div class="phQuote"><p class="phLine">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race: traffic, people and the police are back when it's over.</p></div>
       ${inCar ? '' : `<small>On foot? You'll be given</small><div class="phSeg race">${CARS.map(([k, n]) => `<button class="${this.raceCar === k ? 'on' : ''}" data-act="raceCar" data-arg="${k}">${n}</button>`).join('')}</div>`}
       <button class="phGo make" data-act="raceNew">＋ Create a race on the map</button>
       ${C.length ? `<small>Your races</small><div class="phList">${C.map(v => row(v, true)).join('')}</div>` : ''}
-      <small>Street races</small><div class="phList">${V.map(v => row(v, false)).join('')}</div>`;
+      ${[['circuit', 'Circuits · laps round the streets'], ['sprint', 'Sprints · point to point'], ['drag', 'Drag races · a quarter mile, standing start'], ['timeattack', 'Time attack · you against the clock, gold silver bronze']].map(([k, title]) => {
+        const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
+        return list.length ? `<small>${title}</small><div class="phList">${list.map(v => row(v, false)).join('')}</div>` : '';
+      }).join('')}`;
   }
   s_bank() {
     const G = this.G, a = G.brothers.me, rides = G.taxis?.history || [];

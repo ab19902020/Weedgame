@@ -289,6 +289,8 @@ export class DevMenu {
       this.filter(); this.drawRecent();
     };
     drawRaces(); this.drawRaces = drawRaces;
+    section('Drone races', 'races');
+    row('', (G.droneRace?.courses() || []).map(c => btn(c.name, () => { if (!G.drone.kit()) G.techShop.give('drone', true); this.toggle(false); G.droneRace.start(c.id); }, 'drone-' + c.id, 'drone race sky gates ' + c.kind)), 'cards');
     section('Your own', 'races');
     row('', [btn('Set out a race on the map', () => { this.toggle(false); G.racing.openEditor(); }, 'race-new', 'create custom waypoint'),
       btn('Quit the race', () => { if (G.racing?.race) G.racing.end('abandoned'); else toast('Not in a race'); }, 'race-quit', 'end abandon'),

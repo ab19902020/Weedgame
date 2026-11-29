@@ -41,6 +41,7 @@ import { Perf } from './perf.js';
 import { Trains } from './trains.js';
 import { LampGlow } from './lampGlow.js';
 import { CarLights } from './carLights.js';
+import { DroneRaces } from './droneRace.js';
 import { Cones } from './cones.js';
 import { Haptics } from './haptics.js';
 import { Stations } from './stations.js';
@@ -185,7 +186,8 @@ G.hud = new Hud(G);
 G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (phone.js)
 // the Kestrel drone (drone.js), its screen and controls (droneHud.js), the sky and far land it flies in (droneSky.js)
 // and its thermal camera (thermal.js)
-G.drone = new Drone(G); G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Thermal(G);
+G.drone = new Drone(G); G.droneRace = new DroneRaces(G);   // drone races (droneRace.js)
+G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Thermal(G);
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
 G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
@@ -290,7 +292,7 @@ function step(dt, render) {
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
   G.world.update(dt);
   camInfo.night = G.U.night.value; camInfo.rain = G.world.cur.rain; camInfo.hour = G.world.hours();
-  if (!G._needGround) { if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) G.drone.update(dt, G.droneHud.input(dt)); else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
