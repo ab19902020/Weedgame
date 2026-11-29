@@ -5,6 +5,8 @@
 // touch zones: a tap is a small correction, a hold full lock) or tilting the phone. The right thumb works the
 // pedals: accelerator and brake, which you can rock between without lifting. Brake held at a standstill engages
 // reverse. Drag the free screen to look around. Handling assists (Easy or Realistic) are in carPhysics.js.
+import { lowPass, shapeAxis, oneEuro } from './raceFeel.js';
+
 const STICK_R = 58, WHEEL_R = 96;
 const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera',
   KeyJ: 'hit', KeyK: 'aim', KeyT: 'nextTarget', KeyR: 'reload', KeyX: 'wheel', Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', Digit5: 'weapon5', Digit6: 'weapon6', Digit7: 'weapon7', Digit8: 'weapon8', Digit9: 'weapon9', Minus: 'weapon10' };
@@ -171,7 +173,11 @@ export class Input {
     // the wheel: a light filter (about 50 ms) takes the jitter of a thumb out without making it feel late
     this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 30) : 0);
     if (this.wheel.id == null && this.wheel.x === 0 && Math.abs(this._wheel) < 0.01) this._wheel = 0;
-    let steer = this._wheel + (this.padX || 0);
+    // the pad's stick: (already past its deadzone, controller.js) a gentle curve (fine corrections near the middle, full lock at the edge),
+    // through the same short filter (raceFeel.js)
+    this._padS = lowPass(this._padS ?? 0, shapeAxis(this.padX || 0, 0, 0.35), dt, 0.035);
+    if (!this.padX && Math.abs(this._padS) < 0.01) this._padS = 0;
+    let steer = this._wheel + this._padS;
     if (this.steering === 'Buttons' || this.arrows.l || this.arrows.r) {
       // buttons ease in over about a seventh of a second, so a tap is a small correction and a hold is full lock; let
       // go and the wheel comes straight back to centre
@@ -182,8 +188,10 @@ export class Input {
       steer += this._arrow;
     }
     if (this.steering === 'Tilt' && this.tilt.live) {
-      const a = (this.tilt.raw - (this.tilt.zero || 0)) / 24, d = 0.06;
-      steer += Math.sign(a) * Math.max(0, Math.min(1, (Math.abs(a) - d) / (1 - d)));
+      // tilt: the 1-euro filter takes the sensor's jitter out while the phone is held still without lagging a quick
+      // turn, then a deadzone and a light curve so small tilts are small corrections
+      const a = oneEuro(this._tiltF ||= {}, (this.tilt.raw - (this.tilt.zero || 0)) / 24, dt, 1.4, 0.9);
+      steer += shapeAxis(Math.max(-1, Math.min(1, a)), 0.06, 0.25);
     }
     if (k.has('KeyA') || k.has('ArrowLeft')) steer -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) steer += 1;
