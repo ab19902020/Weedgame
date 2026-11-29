@@ -6,7 +6,7 @@ import { U, cloudShadow } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
 import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS } from './carModel.js';
-import { positionWorld, texture, uv, dot } from 'three/tsl';
+import { positionWorld, texture, uv, dot, uniform } from 'three/tsl';
 
 const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
@@ -98,6 +98,14 @@ function packMaterial(tex, ref, full = false) {
   const col = mix(mix(mix(paint, vec3(0.012, 0.015, 0.02), glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
   m.colorNode = col.mul(cloudShadow(positionWorld));
   m.roughnessNode = mix(mix(mix(mix(float(0.55), float(0.38), paintPart), float(0.08), glass), float(0.25), lamp), float(0.93), burnt);
+  // from the driver's seat (iState flag 128): whatever the model has inside its cabin goes, so the cockpit built for it
+  // (carInterior.js, which sets the cabin's box here: cabA back x, floor, roof, half width; cabB the windscreen's foot
+  // and top x, the scuttle's and the top's height) is all you see; the shell, the glass and the bonnet stay
+  const cabA = m.userData.cabA = uniform(new THREE.Vector4(0, 0, -1, 0)), cabB = m.userData.cabB = uniform(new THREE.Vector4(0, 0, 0, 1));
+  const seated = step(0.5, fract(floor(fl.div(128)).mul(0.5))), pg = positionGeometry;
+  const rake = cabB.x.sub(cabB.y).div(cabB.w.sub(cabB.z).max(0.05)), xFront = cabB.x.sub(0.04).sub(pg.y.sub(cabB.z).max(0).mul(rake));
+  const inCab = step(cabA.x, pg.x).mul(step(pg.x, xFront)).mul(step(cabA.y, pg.y)).mul(step(pg.y, cabA.z)).mul(step(abs(pg.z), cabA.w));
+  m.maskNode = seated.mul(inCab).lessThan(0.5);
   // headlamps (not red) at the front with the lights on; tail lamps (red) at the back, brighter on the brakes
   const brake = step(0.5, fract(st.x.mul(0.5))), lights = st.y, front = step(0, positionGeometry.x);
   const red = step(t.g.mul(1.6), t.r).mul(step(0.22, t.r));
@@ -352,18 +360,6 @@ export class VehicleRenderer {
     S.vr += ((tr - S.r) * 55 - S.vr * 8) * dt; S.r += S.vr * dt;
     S.p = Math.max(-0.14, Math.min(0.14, S.p)); S.r = Math.max(-0.16, Math.min(0.16, S.r));
   }
-  // the driver's-seat camera fixed to the car's sprung body (player.js driverCam sets v.seat, the eye in the car's
-  // frame): it rolls and pitches with the body, held part way back to the road's own lean (`lock`: the eyes keep the
-  // horizon steadier than the car does), with any shake player.js added (a crash) carried over
-  seatCamera(v) {
-    const s = v.seat, cam = this.camera, Gm = this._g, Bm = this._m, T = this._seatT ||= [0, 0, 0, 0, 0, 0].map(() => new THREE.Vector3());
-    const eye = T[0].set(s.x, s.y, s.z).applyMatrix4(Bm).add(T[1].set(cam.position.x - s.px, cam.position.y - s.py, cam.position.z - s.pz));
-    const dl = T[1].set(Math.cos(s.yaw) * s.ahead, -s.dip, Math.sin(s.yaw) * s.ahead), len = dl.length();
-    const dB = T[2].copy(dl).transformDirection(Bm).multiplyScalar(len), dG = T[3].copy(dl).transformDirection(Gm).multiplyScalar(len);
-    const up = T[4].set(Bm.elements[4], Bm.elements[5], Bm.elements[6]).lerp(T[5].set(Gm.elements[4], Gm.elements[5], Gm.elements[6]), s.lock).normalize();
-    cam.position.copy(eye); cam.up.copy(up); cam.lookAt(dB.lerp(dG, s.lock).add(eye));
-    this._seated = this._upSet = true;
-  }
   draw(vehicles, cam, maxDist = 700) {
     const counts = this._cn ||= {}, countsFar = this._cf ||= {}; for (const k in MODELS) { counts[k] = 0; countsFar[k] = 0; }
     for (const k in this.riders) this.riders[k].count = 0;
@@ -397,7 +393,12 @@ export class VehicleRenderer {
         this._e.set((v.roll || 0) + bank + S.r + fr, -v.heading, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
         this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(1, 1, 1));
       } else this._m.copy(this._g);
-      if (v.camInside && v.seat && this.camera) this.seatCamera(v);
+      // your car from the driver's seat: its cabin on the sprung body (carInterior.js; the Range Rovers and the buses
+      // bring their own), and the camera fixed to that same body, so the dash never swims against the view
+      if (v.camInside && def.wheels !== 2) {
+        if (!def.glb && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
+        if (v.seat) this.cockpit?.seatCamera(v, this._g, this._m);
+      }
       if(v.player && v.lights && !(v.dmg?.[0]>.6)){
         const lamp=this.drivingLamp, bike=def.wheels===2, high=!!v.fullBeam;
         const reach=high?(bike?68:115):(bike?32:58);
@@ -443,7 +444,7 @@ export class VehicleRenderer {
       const dmg = v.dmg, dga = mesh.geometry.attributes.iDmg.array;
       if (dmg) { dga[i * 4] = dmg[0]; dga[i * 4 + 1] = dmg[1]; dga[i * 4 + 2] = dmg[2]; dga[i * 4 + 3] = dmg[3]; } else dga.fill(0, i * 4, i * 4 + 4);
       const st = mesh.geometry.attributes.iState;
-      const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0);
+      const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0);
       st.array[i * 4] = flags; st.array[i * 4 + 1] = v.fullBeam && v.lights ? 1.35 : v.lights ? 1 : 0; st.array[i * 4 + 2] = v.siren || v.lightsOnly ? 1 : 0; st.array[i * 4 + 3] = v.heading;
       if (d2 < 90 * 90 && sn < 400) {
         this._sm.makeScale(def.L * 1.06, 1, def.W * 1.18).premultiply(this._g);
@@ -475,9 +476,7 @@ export class VehicleRenderer {
     for (const riders of this.legs) { riders.visible = riders.count > 0; if (riders.visible) riders.instanceMatrix.needsUpdate = true; }
     this.feet.visible = this.feet.count > 0; if (this.feet.visible) this.feet.instanceMatrix.needsUpdate = true;
     this.heroCars?.finish();
-    // out of the driver's seat: the camera's up back to the world's for every other view
-    if (!this._seated && this._upSet) { this.camera.up.set(0, 1, 0); this._upSet = false; }
-    this._seated = false;
+    this.cockpit?.finish();
     for (const k in MODELS) {
       if (!this.meshes[k]) continue;
       commit(this.meshes[k], counts[k]);

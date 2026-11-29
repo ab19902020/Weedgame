@@ -292,7 +292,7 @@ export class Hud {
     if(drive){
       const v=G.traffic.byId.get(me.vehicle),c=I.driveControls(0);
       const beam=this.el('bBeam'); beam.setAttribute('aria-pressed',String(!!v?.fullBeam)); beam.classList.toggle('activeBeam',!!v?.fullBeam);
-      const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=false;
+      const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;
       sp.querySelector('i').textContent=v?.ph?.gear<0?'R':v?.ph?(Math.abs(v.sp)<0.3&&!c.gas?'N':String(v.ph.gear)):'';
       I.wheelEl.style.setProperty('--steer',(c.steer*110).toFixed(1)+'deg');
