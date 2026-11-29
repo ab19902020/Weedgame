@@ -51,7 +51,7 @@ export class Landmarks {
     });
     // the flag stands at the kerb (roadDetail.js); a shelter sits a metre further back, behind the flag
     // (or where tools/roads/stops.mjs fitted it clear of roads and buildings: net.shelterPoses)
-    G.net.busStops.forEach(([x,z,,shelter],i)=>{if (!shelter) return; const fit=G.net.shelterPoses?.[i], h=fit?fit[2]:this.stopHeadings[i];
+    G.net.busStops.forEach(([x,z,,shelter],i)=>{if (!shelter || G.net.busStops[i].dropped) return; const fit=G.net.shelterPoses?.[i], h=fit?fit[2]:this.stopHeadings[i];
       const sx=fit?fit[0]:x+Math.sin(h)*0.95-Math.cos(h)*2.8, sz=fit?fit[1]:z-Math.cos(h)*0.95-Math.sin(h)*2.8;
       G.canopies.push({ x: sx, z: sz, h, l: 3.2, w: 1.4, hh: 2.4, kind: 2, y: null, built: false, bus: true });});
     this.stopSigns=new Map();this.nextSigns=0;
@@ -91,6 +91,7 @@ export class Landmarks {
   placePoles() {
     const G = this.G, m = new THREE.Matrix4(); let n = 0;
     for (const [i,[x,z]] of G.net.busStops.entries()) {
+      if (G.net.busStops[i].dropped) continue;   // (roadDetail.tidyBusStops: no road for it)
       const g = G.tiles.terrain(x, z); if (g == null) continue;
       m.makeRotationY(-this.stopHeadings[i]); m.setPosition(x,g+.17,z); this.poles.setMatrixAt(n++, m);
     }
@@ -226,7 +227,7 @@ export class Landmarks {
       this.nextSigns=this.G.time+1;
       const G=this.G,f=G.focus,keep=new Set();
       G.net.busStops.forEach(([x,z,name],i)=>{
-        if(Math.hypot(x-f.x,z-f.z)>85)return;
+        if(G.net.busStops[i].dropped || Math.hypot(x-f.x,z-f.z)>85)return;
         const y=G.tiles.terrain(x,z);if(y==null)return;
         keep.add(i);if(this.stopSigns.has(i))return;
         const sign=new TransitSign(.99,.29);

@@ -514,7 +514,11 @@ function cut(H, ox, oz, lcAt, A) {
   const low = new Float32Array(NT * NT).fill(Infinity), floor = new Float32Array(NT * NT).fill(-Infinity), on = new Uint8Array(NT * NT);
   const near = new Float32Array(NT * NT).fill(Infinity);   // the lowest road within a grid step of its carriageway
   const onY = new Float32Array(NT * NT).fill(Infinity);    // the lowest road whose carriageway it lies on
+  // (v0.59) how far beyond its kerb the floor road is, and the nearest kerb of a road well below that floor
+  const floorD = new Float32Array(NT * NT).fill(Infinity), lowD = new Float32Array(NT * NT).fill(Infinity), lowY = new Float32Array(NT * NT).fill(Infinity);
   const S = C.seg;
+  // a point on a road's carriageway or within a step of it, where the railway passes well above that road (a bridge)
+  const underRail = k => { const y = on[k] ? onY[k] : floor[k]; if (y === -Infinity) return false; const ry = railY((k % NT) * STEP + ox, Math.floor(k / NT) * STEP + oz, 8); return ry != null && ry > y + 3; };
   for (const id of ids) {
     const o = id * CUT_REC, ax = S[o] - ox, ay = S[o + 1], az = S[o + 2] - oz, bx = S[o + 3] - ox, by = S[o + 4], bz = S[o + 5] - oz, hw = S[o + 6];
     const R = hw + CUT_BAND, vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-6;
@@ -526,20 +530,26 @@ function cut(H, ox, oz, lcAt, A) {
       const y = ay + (by - ay) * t - 0.06, k = j * NT + i;
       const want = y + Math.max(0, d - hw - CUT_FULL) * CUT_SLOPE;
       if (want < low[k]) low[k] = want;
-      if (d <= hw + STEP && y > floor[k]) floor[k] = y;
+      if (d <= hw + STEP && y > floor[k]) { floor[k] = y; floorD[k] = d - hw; }
+      if (d <= hw + STEP && d - hw < lowD[k]) { lowD[k] = d - hw; lowY[k] = y; }
       if (d <= hw + STEP && y < near[k]) near[k] = y;
       if (d <= hw) { on[k] = 1; if (y < onY[k]) onY[k] = y; }
     }
   }
   for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
     // a point on a carriageway is held no higher than that road, though a higher one passes within a step of it
-    const k = j * NT + i, want = on[k] ? Math.min(Math.max(low[k], floor[k]), onY[k]) : Math.max(low[k], floor[k]);
+    // (v0.59) off the carriageways, between a road in a cutting and one at street level beside it (the Inner
+    // Distribution Road, a retaining wall between them), the nearer kerb wins: the lower road's verge is no longer
+    // held up to the upper road's level, which buried its edge
+    const k = j * NT + i, lowerNearer = !on[k] && lowY[k] < floor[k] - 1 && lowD[k] < floorD[k] - 0.5;
+    const want = on[k] ? Math.min(Math.max(low[k], floor[k]), onY[k]) : lowerNearer ? Math.max(low[k], lowY[k]) : Math.max(low[k], floor[k]);
     if (!(want < H[k])) continue;
     // off the carriageway the cut stops at buildings, water and the railway (land cover is left out on the
     // tile edge, which the neighbour shares but can't see)
     const edge = i === 0 || j === 0 || i === NT - 1 || j === NT - 1;
     // (a building's edge within a grid step of the kerb gives way: the road's own ground is drawn from it)
-    if (!on[k]) { const c = edge ? 0 : lcAt(i * STEP, j * STEP); if ((c === 3 && floor[k] === -Infinity) || c === 4 || c === 9) continue; }
+    // (v0.59: a road's verge under a railway bridge is cut although its land cover is the railway's)
+    if (!on[k]) { const c = edge ? 0 : lcAt(i * STEP, j * STEP); if ((c === 3 && floor[k] === -Infinity) || c === 4 || (c === 9 && !underRail(k))) continue; }
     H[k] = want;
   }
   // under a road deck the ground stays a little below it (DECK_CLEAR), within its width and a metre either side
@@ -576,7 +586,11 @@ function cut(H, ox, oz, lcAt, A) {
       for (let u = 0; u <= steps; u++) {
         const x = ax + (bx - ax) * u / steps, z = az + (bz - az) * u / steps;
         const i = Math.max(0, Math.min(NT - 2, Math.floor(x / STEP))), j = Math.max(0, Math.min(NT - 2, Math.floor(z / STEP)));
-        for (const k of [j * NT + i, j * NT + i + 1, (j + 1) * NT + i, (j + 1) * NT + i + 1]) H[k] = H0[k];
+        // (v0.59: not on a carriageway passing under the line, the railway well above it on a bridge)
+        for (const k of [j * NT + i, j * NT + i + 1, (j + 1) * NT + i, (j + 1) * NT + i + 1]) {
+          if (underRail(k)) continue;
+          H[k] = H0[k];
+        }
       }
     }
     ci += n;
@@ -636,8 +650,9 @@ function railBed(H, ox, oz, lcAt, roads, A) {
     for (let cz = Math.floor(oz / CUT_CELL); cz <= Math.floor((oz + TILE) / CUT_CELL); cz++) for (const id of R.grid.get(cx * 65536 + cz) || []) ids.add(id);
   if (!ids.size) return;
   const top = new Float32Array(NT * NT).fill(Infinity), bot = new Float32Array(NT * NT).fill(-Infinity), on = new Uint8Array(NT * NT), C = R.seg;
+  const nearY = new Float32Array(NT * NT), nearD = new Float32Array(NT * NT).fill(Infinity);   // the nearest line's bed
   for (const id of ids) {
-    const o = id * RAIL_REC, ax = C[o] - ox, ay = C[o + 1] - 0.32, az = C[o + 2] - oz, bx = C[o + 3] - ox, by = C[o + 4] - 0.32, bz = C[o + 5] - oz, hw = C[o + 6] - 0.6;
+    const o = id * RAIL_REC, ax = C[o] - ox, ay = C[o + 1] - 0.32, az = C[o + 2] - oz, bx = C[o + 3] - ox, by = C[o + 4] - 0.32, bz = C[o + 5] - oz, hw = Math.max(C[o + 6] - 0.6, 4);   // (v0.59: a bed at least 8 m wide where the trains run on the line itself)
     const Rr = hw + BAND, vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-6;
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - Rr) / STEP)), i1 = Math.min(NT - 1, Math.ceil((Math.max(ax, bx) + Rr) / STEP));
     const j0 = Math.max(0, Math.floor((Math.min(az, bz) - Rr) / STEP)), j1 = Math.min(NT - 1, Math.ceil((Math.max(az, bz) + Rr) / STEP));
@@ -648,10 +663,18 @@ function railBed(H, ox, oz, lcAt, roads, A) {
       top[k] = Math.min(top[k], y + beyond);
       bot[k] = Math.max(bot[k], y - beyond);
       if (d <= hw) on[k] = 1;
+      if (d < nearD[k]) { nearD[k] = d; nearY[k] = y; }
     }
   }
   for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
     const k = j * NT + i, edge = i === 0 || j === 0 || i === NT - 1 || j === NT - 1, x = i * STEP, z = j * STEP;
+    // two lines at different levels within reach of each other (Reading's high-level and low-level lines side by
+    // side): on the track the ground is the bed of the line it lies under (a retaining wall between them),
+    // rather than always the lower one, which left the upper line hanging in the air
+    if (on[k] && bot[k] > top[k] + 0.2 && nearD[k] <= 2.5) {
+      const c = edge ? 0 : lcAt(x, z);
+      if (c !== 4 && !underDeck(x, z) && !(roads.near && roads.near[k] < nearY[k] - 0.1)) { H[k] = nearY[k]; continue; }
+    }
     if (H[k] > top[k] + 0.1) {
       const c = edge || on[k] ? 0 : lcAt(x, z); if (c === 3) continue;
       // (a road well above the line where the trains run crosses it on a bridge, even where the map stops the
@@ -663,7 +686,9 @@ function railBed(H, ox, oz, lcAt, roads, A) {
       if (c === 4 || (!on[k] && c === 3)) continue;
       // a road passes under the railway here, or runs below it within a grid step (its drawn surface rests
       // on this ground): the embankment never builds up over it
-      if ((roads.low && roads.low[k] < bot[k] - 0.1) || (roads.near && roads.near[k] < bot[k] - 0.1)) continue;
+      // (v0.59: only a road whose carriageway is within a grid step counts; one a few metres off the line, below
+      // it, used to stop the whole embankment through its cut band and left the track hanging)
+      if ((roads.near && roads.near[k] < bot[k] - 0.1) || (roads.low && on[k] === 0 && roads.low[k] < bot[k] - 0.1)) continue;
       if (underDeck(x, z)) continue;                          // the trains cross on a bridge
       H[k] = bot[k];
     }
@@ -2542,7 +2567,9 @@ function buildMarkings(header, ox, oz, hAt0, deckOf = new Map(), more = null) {
         quad(B, v[0], v[1], v[2], v[3], [0, 1, 0], null, [id]);
       };
       // Tactile landings are inferred only on mapped/inferred pavement sides.
-      for (const [side,bit] of [[1,1],[-1,2]]) if (NET.pav?.[e] & bit) {
+      // (v0.59: none on a road moved onto a merged bridge pair (Shepherd's Hill): its kerbs no longer meet the
+      // drawn pavement, and the landings stood as buff patches on the old carriageway)
+      for (const [side,bit] of [[1,1],[-1,2]]) if ((NET.pav?.[e] & bit) && !NET.moved?.has(e)) {
         const o0=side*(w/2+.12), o1=side*(w/2+1.05);
         const landing=[[o0,-.9],[o1,-.9],[o1,.9],[o0,.9]].map(([o,a])=>{
           const x=p[0]+lat[0]*o+along[0]*a,z=p[2]+lat[1]*o+along[1]*a;

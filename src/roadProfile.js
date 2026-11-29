@@ -299,6 +299,24 @@ export function mergeSplitBridges(raw) {
     }
   }
   for (const m of info) m.old = old.filter(([e]) => m.moved.includes(e)).map(([e, q, hw]) => ({ e, hw, pts: q.flatMap(p => [p[0], p[2]]) }));
+  // (v0.59) the two lanes now share a carriageway: no footway between them on the side each faces the other (its
+  // tactile landings at crossings would stand in the other lane)
+  if (A.pav) {
+    const ow = [...new Set(info.flatMap(m => m.moved))].filter(e => drive(e) && (A.flags[e] & F_ONEWAY));
+    for (const e of ow) {
+      const q = pl(e);
+      for (const f of [0.25, 0.5, 0.75]) {
+        const [mx, , mz] = atFrac(q, f), i = Math.max(1, Math.min(q.length - 1, Math.round(f * (q.length - 1)))), [lx, lz] = leftOf(q, i);
+        for (const g of ow) {
+          if (g === e) continue;
+          let best = null; const r = pl(g);
+          for (let k = 0; k + 1 < r.length; k++) { const ax = r[k][0], az = r[k][2], vx = r[k + 1][0] - ax, vz = r[k + 1][2] - az, t = Math.max(0, Math.min(1, ((mx - ax) * vx + (mz - az) * vz) / (vx * vx + vz * vz || 1))), px = ax + vx * t, pz = az + vz * t, d = Math.hypot(px - mx, pz - mz); if (!best || d < best[0]) best = [d, px, pz]; }
+          if (!best || best[0] > (A.width[e] + A.width[g]) / 2 + 1) continue;
+          A.pav[e] &= (best[1] - mx) * lx + (best[2] - mz) * lz > 0 ? ~1 : ~2;
+        }
+      }
+    }
+  }
   raw.header.mergedBridges = info;
   return info;
 }
