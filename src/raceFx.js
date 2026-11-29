@@ -28,6 +28,26 @@ function fade(el, a) {
   const v = a > 0.005 ? a.toFixed(2) : '0'; if (el._fade === v) return;   // (the style reads back normalised: keep our own)
   el._fade = v; el.style.opacity = v; el.style.display = v === '0' ? 'none' : '';
 }
+// A speed line drawn once (RaceFx.lines stretches it into place): its body a strip SB px long whose alpha runs 0 to
+// mid at 70% of the way and 1 at its tail, and the round cap off the tail end, full; so a streak is two draws of the
+// same picture instead of a stroke with a gradient made new for it every frame (the head's cap is transparent).
+const SB = 240, SH = 16;
+function streakSprite(rgb, mid) {
+  const c = document.createElement('canvas'); c.width = SB + SH; c.height = SH; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, SB, 0);
+  gr.addColorStop(0, `rgba(${rgb},0)`); if (mid != null) gr.addColorStop(0.7, `rgba(${rgb},${mid})`); gr.addColorStop(1, `rgba(${rgb},1)`);
+  g.fillStyle = gr; g.fillRect(0, 0, SB, SH);
+  g.fillStyle = `rgb(${rgb})`; g.beginPath(); g.arc(SB, SH / 2, SH / 2, -Math.PI / 2, Math.PI / 2); g.fill();
+  return c;
+}
+// one streak from its head (x0, y0) to its tail (x1, y1), lw px wide, at alpha a
+function streak(g, spr, x0, y0, x1, y1, lw, a) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 0.01) return;
+  const ux = dx / L, uy = dy / L;
+  g.globalAlpha = a; g.setTransform(ux, uy, -uy, ux, x0, y0);
+  g.drawImage(spr, 0, 0, SB, SH, 0, -lw / 2, L, lw);
+  g.drawImage(spr, SB, 0, SH / 2, SH, L, -lw / 2, lw / 2, lw);
+}
 
 function chevronTexture() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
@@ -190,7 +210,7 @@ export class RaceFx {
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); this._drawn = true;
     const cx = W / 2, cy = H * 0.45, f = Math.min(W, H) * 0.42, Rm = Math.hypot(W, H) * 0.5;
-    g.lineCap = 'round';
+    const spr = this._spr ||= { air: streakSprite('255,255,255', 0.6), nitro: streakSprite('170,215,255', 0.6), wake: streakSprite('190,240,255', null) };
     const nitro = boost > 0.05, active = Math.round(this.streaks.length * clamp(0.25 + k * 0.75, 0, 1)), speed = 0.55 + k * 1.9 + kick * 2;
     for (let q = 0; q < this.streaks.length; q++) {
       const s = this.streaks[q];
@@ -203,10 +223,7 @@ export class RaceFx {
       if (r1 > 1.25) continue;
       const fade = clamp((r1 - 0.18) / 0.25, 0, 1) * clamp((1.2 - r1) / 0.3, 0, 1) * clamp((1.2 - s.z) / 0.3, 0, 1);
       const a = fade * Math.min(1, k * 1.5) * (nitro ? 0.9 : 0.8); if (a < 0.01) continue;
-      const gr = g.createLinearGradient(x0, y0, x1, y1), col = nitro ? '170,215,255' : '255,255,255';
-      gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.7, `rgba(${col},${(a * 0.6).toFixed(3)})`); gr.addColorStop(1, `rgba(${col},${a.toFixed(3)})`);
-      g.strokeStyle = gr; g.lineWidth = s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7);
-      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      streak(g, nitro ? spr.nitro : spr.air, x0, y0, x1, y1, s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7), a);
     }
     // ---- the tow: air peeling back off the car ahead, round its outline and past you
     if (draft > 0.05 && from && !from.hidden) {
@@ -217,12 +234,10 @@ export class RaceFx {
           w.t += dt * w.s * (1.4 + k); if (w.t > 1) { w.t -= 1; w.a = Math.random() * Math.PI * 2; }
           const ca = Math.cos(w.a), sa = Math.sin(w.a) * 0.55, r0 = rw * (0.6 + w.t * 3.2), r1 = rw * (0.6 + (w.t + 0.12) * 4.2);
           const a = draft * Math.sin(Math.PI * w.t) * 0.55;
-          const gr = g.createLinearGradient(px + ca * r0, py + sa * r0, px + ca * r1, py + sa * r1);
-          gr.addColorStop(0, 'rgba(190,240,255,0)'); gr.addColorStop(1, `rgba(190,240,255,${a.toFixed(3)})`);
-          g.strokeStyle = gr; g.lineWidth = w.w * (1 + w.t * 2);
-          g.beginPath(); g.moveTo(px + ca * r0, py + sa * r0); g.lineTo(px + ca * r1, py + sa * r1); g.stroke();
+          if (a > 0.001) streak(g, spr.wake, px + ca * r0, py + sa * r0, px + ca * r1, py + sa * r1, w.w * (1 + w.t * 2), a);
         }
       }
     }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
   }
 }
