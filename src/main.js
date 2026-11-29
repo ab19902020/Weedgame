@@ -21,6 +21,15 @@ import { budgetFor, outputRatio } from './perf.js';
 import { treeFar } from './vegetation.js';
 
 const Q = new URLSearchParams(location.search);
+// Instanced meshes marked userData.attrInstancing take their instance matrices as vertex attributes rather than a
+// uniform array: three.js picks the array whenever it fits the uniform limit, writing its name (with the node's own
+// id) and length into the shader, so no two such meshes ever share a shader or pipeline, and it uploads the whole array
+// every frame. The streamed tiles' trees, bushes and lamps (tiles.js) need neither: a limit of 0 sends them down the
+// attribute path, the same shader for every tile, the matrices sent only when they change.
+{
+  const P = THREE.NodeBuilder.prototype, limit = P.getUniformBufferLimit;
+  P.getUniformBufferLimit = function () { return this.object?.isInstancedMesh && this.object.userData?.attrInstancing ? 0 : limit.call(this); };
+}
 import { loading } from './loading.js';
 
 export async function boot(extra = {}) {

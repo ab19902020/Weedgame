@@ -284,6 +284,10 @@ export class VehicleRenderer {
       const dg = new THREE.InstancedBufferAttribute(new Float32Array(def.max * 4), 4); dg.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('iDmg', dg);
       const m = new THREE.InstancedMesh(g, material, def.max);
+      // (matrices as vertex attributes, main.js: every model's mesh then shares one car shader and pipeline, not one
+      // build of the 89 KB paint shader per model; and only the cars drawn go up each frame, not the whole array.
+      // 7 attributes + the instance buffer: 8 vertex buffers, within WebGPU's guaranteed 8)
+      m.userData.attrInstancing = Object.keys(g.attributes).length <= 7;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = false;
       scene.add(m); return m;
@@ -300,14 +304,14 @@ export class VehicleRenderer {
     for(const name of ['dirtbike','motorcycle','bicycle','ebike','escooter','moped']){
       const geometry=motorcycleMesh(name==='dirtbike',true,name);
       const riders=new THREE.InstancedMesh(geometry,riderMaterial,MODELS[name].max);
-      riders.count=0;riders.frustumCulled=false;riders.castShadow=shadows;
+      riders.count=0;riders.frustumCulled=false;riders.castShadow=shadows;riders.userData.attrInstancing=true;   // (one shader for all six: main.js)
       riders.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(riders);this.riders[name]=riders;
     }
     // Cycle legs follow opposite pedals. All riders share the same two limb meshes.
     this.legs = [0x324151,0x40505e].map(colour => {
       const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.059,.047,1,7),new THREE.MeshStandardMaterial({color:colour}),2*(MODELS.bicycle.max+MODELS.ebike.max));
-      mesh.count=0; mesh.frustumCulled=false; scene.add(mesh); return mesh;
+      mesh.count=0; mesh.frustumCulled=false; mesh.userData.attrInstancing=true; scene.add(mesh); return mesh;
     });
     const shoeGeometry=new THREE.BoxGeometry(.22,.085,.095).translate(.045,.025,0);
     this.feet=new THREE.InstancedMesh(shoeGeometry,new THREE.MeshStandardMaterial({color:0x2c3033}),this.legs[0].instanceMatrix.count);

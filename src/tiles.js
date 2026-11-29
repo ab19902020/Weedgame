@@ -8,6 +8,13 @@ import { buildSurfaceIndex, sampleSurfaces, chooseSurface, terrainMeshHeight } f
 
 const TILE = 256, NT = 65;
 
+// A tile's trees, bushes and lamps: instanced meshes that take their instance matrices as vertex attributes
+// (userData.attrInstancing: main.js), not three.js's uniform array. The uniform array's name and length are written
+// into the shader (NodeBuffer_<id>, array<mat4x4, n>), so every tile's meshes needed brand-new shaders, built on the
+// spot as each tile streamed in, and the whole array went up to the GPU again every frame though trees never move.
+// As attributes, every tile's trees share one shader, and the matrices go up once (and again only when one changes).
+function instances(geo, mat, n) { const im = new THREE.InstancedMesh(geo, mat, n); im.userData.attrInstancing = true; return im; }
+
 export class Tiles {
   constructor(scene, manifest, net, opts = {}) {
     this.scene = scene; this.manifest = manifest; this.net = net; this.renderer = opts.renderer || null; this.gpuReady = false;
@@ -188,8 +195,8 @@ export class Tiles {
   }
   addTrees(t, tr) {
     const n = tr.length / 4; if (!n) return;
-    const crowns = new THREE.InstancedMesh(this.crownGeo, this.mats.crown, n);
-    const trunks = new THREE.InstancedMesh(this.trunkGeo, this.mats.trunk, n);
+    const crowns = instances(this.crownGeo, this.mats.crown, n);
+    const trunks = instances(this.trunkGeo, this.mats.trunk, n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
     const PAL = [[0.48, 0.52, 0.40], [0.56, 0.58, 0.36], [0.50, 0.55, 0.42], [0.64, 0.36, 0.32], [0.30, 0.42, 0.32]];
@@ -229,7 +236,7 @@ export class Tiles {
   addBushes(t, b) {
     const n = b.length / 8, q = this.budget?.bushes ?? 1;
     const keep = q >= 1 ? n : Math.floor(n * q); if (!keep) return;
-    const im = new THREE.InstancedMesh(this.bushGeo, this.mats.crown, keep);
+    const im = instances(this.bushGeo, this.mats.crown, keep);
     t.bushMesh = im; t.bushPos = [];
     const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     // half-tints: shrub green, fresh green, dark privet/laurel (hedges), copper-leaved, gorse, flowering
@@ -256,7 +263,7 @@ export class Tiles {
   }
   addLamps(t, lp) {
     const n = lp.length / 4; if (!n) return;
-    const im = new THREE.InstancedMesh(t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
+    const im = instances(t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     t.lamps = [];
     for (let i = 0; i < n; i++) {
