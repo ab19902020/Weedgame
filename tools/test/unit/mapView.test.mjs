@@ -30,3 +30,25 @@ test('a street is joined up across junctions, the straightest way on', () => {
   assert.ok(Math.abs(high[1].len - 60) < 1);
   assert.equal(runs.filter(r => r.nm === 'Mill Lane').length, 1);
 });
+
+// The minimap's cached map (MapView.minimap / miniCache): new map data redraws it only when a tile it was missing has
+// come in; tiles streaming in elsewhere (at speed, all the time) leave it be.
+test('the minimap redraws for a tile it was missing, not for every tile that streams in', () => {
+  const any = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : any, apply: () => any, set: () => true });
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => any }) };
+  const G = { manifest: { tiles: [], districts: [] }, net: net([['High Street', [[0, 0], [50, 0]]]]) };
+  const V = new MapView(G);
+  V.data.load = () => {};   // (nothing fetched here: tiles are put in by hand below)
+  let draws = 0; const real = V.miniCache.bind(V); V.miniCache = (...a) => { draws++; return real(...a); };
+  const me = { x: 10, z: 10 }, mini = (t) => { V.mini && (V.mini.t = -1e9); V.minimap(any, 150, 1, me, 0.6, 0, () => {}); };
+  mini(); assert.equal(draws, 1, 'drawn the first time');
+  const M = V.mini; assert.ok(M.missing.includes('0_0'), 'the tile under you was missing');
+  // a tile far off arrives: no redraw
+  V.data.tiles.set('40_40', { land: () => null, used: 0 }); V.data.version++;
+  mini(); assert.equal(draws, 1, 'not redrawn for a tile off the map');
+  mini(); assert.equal(draws, 1);
+  // the missing one arrives: redrawn
+  V.data.tiles.set('0_0', { ox: 0, oz: 0, land: () => null, water: any, plaza: any, pave: any, path: any, bld: any, used: 0 }); V.data.version++;
+  mini(); assert.equal(draws, 2, 'redrawn once the tile under you is in');
+  assert.ok(!V.mini.missing.includes('0_0'));
+});

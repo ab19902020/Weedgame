@@ -502,7 +502,11 @@ export class MapView {
     // (the cache covers a disc 1.7 times the minimap's reach, so it can be turned and slid before it needs redrawing)
     const reach = R / scale, cover = reach * 1.7;
     const moved = Math.hypot(me.x - M.x, me.z - M.z), zoomed = Math.abs(Math.log(scale / (M.scale || 1)));
-    if (!M.scale || moved > (cover - reach * 1.05) * 0.8 || zoomed > 0.14 || (M.ver !== this.data.version && now - M.t > 400)) this.miniCache(M, me, scale, cover, dpr);
+    // (new map data redraws it only when a tile it was missing has come in: at speed tiles stream in all the time, and
+    // most land outside the disc, where redrawing for them was a stall for nothing)
+    let fresh = false;
+    if (M.ver !== this.data.version && now - M.t > 400) { fresh = !M.missing || M.missing.some(k => this.data.tiles.has(k)); if (!fresh) M.ver = this.data.version; }
+    if (!M.scale || moved > (cover - reach * 1.05) * 0.8 || zoomed > 0.14 || fresh) this.miniCache(M, me, scale, cover, dpr);
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, S, S);
     c.save();
     c.beginPath(); c.arc(R, R, R - 1, 0, Math.PI * 2); c.clip();
@@ -528,8 +532,11 @@ export class MapView {
     c.setTransform(f, 0, 0, f, dev / 2 - me.x * f, dev / 2 - me.z * f);
     const x0 = me.x - cover, x1 = me.x + cover, z0 = me.z - cover, z1 = me.z + cover;
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    const tiles = [];
-    for (let i = Math.floor(x0 / TILE); i <= Math.floor(x1 / TILE); i++) for (let j = Math.floor(z0 / TILE); j <= Math.floor(z1 / TILE); j++) { const t = this.data.get(i, j); if (t) tiles.push(t); }
+    const tiles = []; M.missing = [];
+    for (let i = Math.floor(x0 / TILE); i <= Math.floor(x1 / TILE); i++) for (let j = Math.floor(z0 / TILE); j <= Math.floor(z1 / TILE); j++) { const t = this.data.get(i, j); if (t) tiles.push(t); else if (this.data.wants(i, j)) M.missing.push(i + '_' + j); }
+    // (and the ring just beyond asked for now, so it's usually in by the time the map slides over it)
+    const pad = cover * 0.5;
+    for (let i = Math.floor((x0 - pad) / TILE); i <= Math.floor((x1 + pad) / TILE); i++) for (let j = Math.floor((z0 - pad) / TILE); j <= Math.floor((z1 + pad) / TILE); j++) this.data.get(i, j);
     for (const t of tiles) { const L = t.land(1); if (L) c.drawImage(L, t.ox, t.oz, TILE, TILE); }
     c.lineJoin = 'round'; c.lineWidth = 2.2 / scale; c.strokeStyle = MI.waterEdge;
     for (const t of tiles) { c.save(); c.translate(t.ox, t.oz); c.stroke(t.water); c.restore(); }
