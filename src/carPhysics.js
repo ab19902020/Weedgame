@@ -71,10 +71,17 @@ export const HANDLING = {
   escooter: { kw: 0.8, vmax: 7, drive: 'R', mu: 0.9, fw: 0.48, cg: 0.7, gears: 1, redline: 4200, assist: 1.5 },
 };
 
+// per-car handling overrides (v0.60): a car with `tune` set drives on its model's body with a tune's numbers on top,
+// e.g. the Chapter 1 banger, a tired old hatchback that's slower and rattlier than the traffic round it
+export const TUNES = {
+  banger: { kw: 46, vmax: 41, mu: 0.92, gears: 5, redline: 5600, assist: 1.15, fw: 0.62, cg: 0.55 },
+};
 const derived = new Map();
-export function params(model) {
-  let p = derived.get(model); if (p) return p;
-  const d = MODELS[model], h = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
+export function params(model, tune) {
+  const key = tune && TUNES[tune] ? model + '|' + tune : model;
+  let p = derived.get(key); if (p) return p;
+  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
+  const h = key === model ? h0 : { ...h0, ...TUNES[tune] };
   const a = d.wb * (1 - h.fw), b = d.wb * h.fw;                 // CG to front / rear axle
   const cgx = (d.wx || 0) + d.wb / 2 - a;                       // CG ahead of the body centre
   const top = h.redline * 0.94 * 2 * Math.PI / 60 * d.wr / h.vmax;  // overall ratio in top gear
@@ -82,9 +89,11 @@ export function params(model) {
   const ratios = Array.from({ length: h.gears }, (_, i) => h.gears===1 ? top : top * Math.pow(spread, 1 - i / (h.gears - 1)));
   const P = h.kw * 1000;
   p = { ...h, d, m, a, b, cgx, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
-  derived.set(model, p);
+  derived.set(key, p);
   return p;
 }
+// a car's own handling: its model's, with its tune if it has one
+export const paramsFor = v => params(v.model, v.tune);
 // the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
 // no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
 // gentler response to small inputs at speed so motorway corrections stay fine
@@ -118,7 +127,7 @@ export class CarDynamics {
   // ------------------------------------------------------------------ player-driven car
   // ctl: { throttle -1..1 (stick back = brake, then reverse), steer -1..1, handbrake bool }
   drive(v, dt, ctl) {
-    const ph = this.ph(v), P = params(v.model);
+    const ph = this.ph(v), P = paramsFor(v);
     this.surface(v, ph);
     this.gather(v, dt);
     const n = Math.min(10, Math.max(1, Math.round(dt / H)));
@@ -151,7 +160,7 @@ export class CarDynamics {
   update(dt) {
     for (const v of this.loose) {
       if (v.dead || v.player) { this.loose.delete(v); continue; }
-      const ph = this.ph(v), P = params(v.model);
+      const ph = this.ph(v), P = paramsFor(v);
       this.surface(v, ph);
       this.gather(v, dt);
       const n = Math.min(6, Math.max(1, Math.round(dt / H))), h = dt / n;
@@ -495,7 +504,7 @@ export class CarDynamics {
       const od = o.def, hit = obb(v.x, v.z, v.heading, P.L, P.W, o.x, o.z, o.heading, od.L, od.W);
       if (!hit) continue;
       const [nx, nz, depth, cx, cz] = hit;      // n points from o towards v
-      const Po = params(o.model), oph = this.ph(o);
+      const Po = paramsFor(o), oph = this.ph(o);
       const oLoose = this.loose.has(o);
       // two cars that are both driven through this physics (the player's and a police car in a pursuit, wanted.js,
       // or two police cars): a real two-body hit, each pushed by the other, neither turned into a crashed wreck
