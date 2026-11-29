@@ -48,6 +48,9 @@ const Q = arg('query', ''), QUALITY = arg('quality', 'medium'), TRACE = arg('tra
 })();
 // garbage collection and the renderer process's own work (style, layout, paint, compositing: the HTML overlays), from the trace
 function traceSummary(file) {
+  // (a long run's trace can pass what one string can hold: then it's left for a trace viewer)
+  const size = fs.statSync(file).size;
+  if (size > 400e6) return { skipped: `trace ${Math.round(size / 1e6)} MB: too big to summarise here` };
   const J = JSON.parse(fs.readFileSync(file, 'utf8')), ev = J.traceEvents || J, sum = {};
   const pick = /^(MinorGC|MajorGC|V8\.GC_SCAVENGER|V8\.GC_MARK_COMPACTOR|V8\.GCScavenger|V8\.GCFinalizeMC|Paint|PaintImage|CompositeLayers|UpdateLayerTree|Layout|RecalculateStyles|UpdateLayoutTree|PrePaint|Commit|RasterTask|GPUTask|FunctionCall|EvaluateScript|GCEvent)$/;
   for (const e of ev) if (e.ph === 'X' && pick.test(e.name)) sum[e.name] = (sum[e.name] || 0) + (e.dur || 0) / 1000;
