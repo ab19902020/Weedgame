@@ -6,6 +6,7 @@
 
 import { STYLE } from './food.js';
 import { siteBrand } from './brands.js';
+import { parody } from './brandParody.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
 const pick = (R, a) => a[Math.floor(R() * a.length) % a.length];
@@ -672,10 +673,11 @@ function office(P, s) {
 // ------------------------------------------------------------------ a shop (a convenience store)
 // the chain's colours for a shop's fittings (staff tops, the counter front, the chiller trim): by name; an
 // independent gets its own from the seed
-const CHAIN = [[/co-?op/i, 0x00a1cc], [/nisa/i, 0xd71920], [/londis/i, 0xe4002b], [/one stop/i, 0x1d4f91], [/spar/i, 0x00843d], [/premier/i, 0x6a1b9a],
-  [/budgens/i, 0x5c8a2e], [/costcutter/i, 0xe2001a], [/tesco/i, 0x00539f], [/sainsbury/i, 0xf06c00], [/best-?one/i, 0x1b3f8b], [/mace/i, 0xc8102e],
-  [/\bbp\b|bp shop/i, 0x009b3a], [/shell/i, 0xdd1d21], [/esso/i, 0x1a3c8f], [/asda/i, 0x7dc242], [/m&s|marks/i, 0x1c1c1c], [/morrisons/i, 0x00563f]];
-export const shopColour = (name, R) => CHAIN.find(([re]) => re.test(name || ''))?.[1] ?? [0x2f6fb0, 0xd84a3a, 0x3a8a6a, 0x7d3c98, 0xe08a1e, 0x1f7a7a][Math.floor(R() * 6)];
+// (parody chains: brandParody.js; their colours are the fascia's in brands.js, none of them the real chain's)
+const CHAIN = [[/coop-de-ville/i, 0x2e3a87], [/\bnada\b/i, 0x2b7a3d], [/londish/i, 0x1f4e79], [/one flop/i, 0x8e3b46], [/spork/i, 0xc2410c], [/premature/i, 0x0f5257],
+  [/budgets/i, 0x7a5c2e], [/costgutter/i, 0x3a3f8f], [/teskers/i, 0x2e6e5e], [/spendsbury/i, 0x4b2e83], [/best-ish/i, 0x6b8f2a], [/maze stores/i, 0x5a3e8c],
+  [/big pump/i, 0xc84b31], [/shill/i, 0x2b3a55], [/ozzo/i, 0xb5651d], [/bazda/i, 0xd9a520], [/l&s|larks/i, 0x2f3b2c], [/borrisons/i, 0x1f5f8b]];
+export const shopColour = (name, R) => { const n = parody(name || ''); return CHAIN.find(([re]) => re.test(n))?.[1] ?? [0x2f6fb0, 0xd84a3a, 0x3a8a6a, 0x7d3c98, 0xe08a1e, 0x1f7a7a][Math.floor(R() * 6)]; };
 function shop(P, s) {
   const R = P.R, { W, D, fh } = P;
   P.site.doorX = clamp(s.doorX, 1.5, W - 1.5); P.exit.x = P.site.doorX; P.frontW = 0.85; P.frontTop = 2.2;

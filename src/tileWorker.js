@@ -3,6 +3,7 @@
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 import { inflate, decode } from './data.js';
 import { fasciaBrand, siteBrand, signBox, normName } from './brands.js';
+import { parody, parodyList } from './brandParody.js';
 import { frontageScore, buildingStyle, nearestFrontage } from './buildingFidelity.js';
 
 const TILE = 256, NT = 65, STEP = 4;
@@ -19,7 +20,7 @@ async function loadSites(url) {
     for (const s of d.sites || []) {
       if (!/^(shop|food|pub|gadget)$/.test(s.kind) || !s.bkey || s.bi == null) continue;
       let t = M.get(s.bkey); if (!t) M.set(s.bkey, t = new Map());
-      t.set(s.bi, { name: s.name || '', kind: s.kind, food: s.food, door: s.door });
+      t.set(s.bi, { name: parody(s.name || ''), kind: s.kind, food: s.food, door: s.door });
     }
     return M;
   } catch { return new Map(); }
@@ -33,6 +34,9 @@ self.onmessage = async ev => {
       const r = await fetch(m.url);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const { header, arrays } = decode(await inflate(await r.arrayBuffer()));
+      // every chain's name becomes its parody before anything reads it (brandParody.js)
+      if (header.bn) header.bn = parodyList(header.bn);
+      if (header.sn) header.sn = parodyList(header.sn);
       // (set just before the build, which runs straight through: other tiles' messages are handled during the awaits
       // above, and set it for theirs, so a tile could be built with its neighbour's shops and lose its own shopfronts)
       TILE_SITES = SITES.get(m.key) || null;
