@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.61.1)
+# Green County · Berkshire sandbox (v0.61.2)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,14 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.61.2
+
+* **High is now 2K at 30 fps** (1440p, or the screen's own resolution where that's less; it was up to 4K).
+* **The race benchmark on screen**: Dev → Quick → *Race benchmark + GPU timing* drives three passes on its own (parked,
+  30 mph, 70 mph with nitro, about a minute and a half), then shows each pass's average and worst frame, 1% low, main
+  thread and GPU time, draw calls, and the costliest GPU passes by name, right there in Dev → Quick (kept across a
+  restart). A screenshot of it is the phone's own measurement to tune the frame rates against.
 
 ## New in v0.61.1
 
