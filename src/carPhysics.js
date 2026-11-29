@@ -130,11 +130,12 @@ export class CarDynamics {
       this.integrate(v, ph, P, h, ctl);
       impact = Math.max(impact, this.collide(v, ph, P, h, true));
     }
-    // brake assist (the player's car): an extra bite straight off the speed on top of what the tyres can do, so the
-    // brakes feel strong and immediate (fun before simulation)
+    // brake assist (driven cars): an extra bite straight off the speed on top of what the tyres can do, growing with
+    // speed (none below 22 mph, 6 m/s² at 70, 10 at 100, 14 at 130), as a racing car's brakes and downforce do: hard
+    // stops from high speed, and no snatch to a standstill from a dab at low speed (v0.61.3: 4.2 m/s² at every speed)
     if (ctl && ctl.brake > 0.05) {
-      const sp = Math.hypot(ph.vx, ph.vz);
-      if (sp > 0.3) { const k = Math.max(0, sp - Math.min(sp, ctl.brake * 4.2 * dt)) / sp; ph.vx *= k; ph.vz *= k; }
+      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * Math.min(14, Math.max(0, (sp - 10) * 0.3));
+      if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * dt)) / sp; ph.vx *= k; ph.vz *= k; }
     }
     // water resistance: a bow wave and spray while ploughing in, then the car wallows to a stop
     if (ph.water > 0.15) {
@@ -243,6 +244,9 @@ export class CarDynamics {
       // the brake pedal (separate from the accelerator): full pressure at once, and it holds a stopped car still
       if (ctl.brake > 0.02) { brk = Math.max(brk, ctl.brake); thr *= 1 - Math.min(1, ctl.brake); }
       hb = !!ctl.handbrake;
+      // (time since the handbrake was let go: the stability assists come back in over about half a second after it,
+      // so the slide it started isn't snapped straight again the moment it's released)
+      ph.hbAge = hb ? 0 : (ph.hbAge ?? 9) + h;
       // steering assist: no more lock than the front tyres can use at this speed (the angle for the tightest turn
       // the grip allows, plus their working slip), so a full-lock swipe at speed turns as hard as the car can
       // instead of scrubbing the front or snapping the tail (steerLock, shared with the racing drivers)
@@ -255,7 +259,7 @@ export class CarDynamics {
       // turn at walking pace that is geometry, and steering into it wound the lock on past full)
       if (!hb && speed > 4) {
         const arN = Math.atan2(vl - ph.w * P.b, Math.max(Math.abs(u), 0.8)), ex = Math.sign(arN) * Math.max(0, Math.abs(arN) - 0.04);
-        steerT += Math.max(-0.35, Math.min(0.35, ex * (0.5 + 0.5 * A) * P.assist * kn * Math.min(1, (speed - 4) / 4))) * Math.sign(u || 1);
+        steerT += Math.max(-0.35, Math.min(0.35, ex * (0.5 + 0.5 * A) * P.assist * kn * Math.min(1, (speed - 4) / 4) * Math.min(1, (ph.hbAge ?? 9) / 0.6))) * Math.sign(u || 1);
       }
       steerT += ((dmg[3] - dmg[2]) * 0.05 + Math.max(dmg[0] - 0.5, 0) * 0.03) * Math.min(1, speed / 10);   // bent steering pulls
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
@@ -327,7 +331,9 @@ export class CarDynamics {
     // ABS and EBD: the brakes never lock a wheel, and the rear's share stays well inside the rear's grip (it loses load
     // as the car pitches forward), so the car steers and stays straight under hard braking. Crashed cars with nobody
     // at the wheel skid on locked tyres as before.
-    const bF = brk * mg * (ctl ? 1.4 : 1.05);
+    // (a driven car brakes a little softer at walking and parking speeds, about 0.65 g at 10 mph rising to the full
+    // 1 g by 30 mph, so a dab on the pedal slows it rather than snatching it to a stop)
+    const bF = brk * mg * (ctl ? 1.4 * (0.55 + 0.45 * Math.min(1, Math.max(0, (speed - 3) / 10))) : 1.05);
     let bkF = bF * 0.64, bkR = bF * 0.36;
     if (ctl) { bkF = Math.min(bkF, capF * 1.04); bkR = Math.min(bkR, capR * (0.8 - 0.08 * Math.min(1, AS))); }
     let FxF = dF - sgnU * bkF;
@@ -335,7 +341,10 @@ export class CarDynamics {
     let gripR = 1;
     // (the handbrake locks the rear; on the throttle as well it drags less, so the car carries a drift rather than
     // scrubbing to a stop. Let go and the rear hooks up again over a third of a second, not in one step: raceFeel.js)
-    if (hb) { FxR = -sgnU * mu * Fzr * (ctl && thr > 0.3 ? 0.55 : 0.85); gripR = 0.42; }
+    // (v0.61.3: less drag than a locked wheel's, 0.5 off the throttle and 0.3 on it, so the car keeps the speed to
+    // swing on: steering a moment after pulling it still brings the tail round, instead of the car scrubbing off
+    // half its speed first)
+    if (hb) { FxR = -sgnU * mu * Fzr * (ctl && thr > 0.3 ? 0.3 : 0.5); gripR = 0.42; }
     if (ctl) { ph.hbG = handbrakeRecover(ph.hbG ?? 1, h, hb); if (!hb) gripR = ph.hbG; }
     let spin = 0;
     if (Math.abs(FxF) > capF) { spin = Math.max(spin, (Math.abs(FxF) - capF) / capF); FxF = Math.sign(FxF) * capF; }
@@ -367,14 +376,20 @@ export class CarDynamics {
       const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / 32) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
       const wRef = Math.max(-wCap, Math.min(wCap, wRef0)), over = Math.abs(ph.w) - Math.abs(wRef);
       if ((over > 0.03 && Math.sign(ph.w) === Math.sign(wRef || ph.w)) || (Math.sign(ph.w) !== Math.sign(wRef) && Math.abs(ph.w) > 0.06 && Math.abs(wRef) > 0.02)) {
-        Mz -= (ph.w - wRef) * P.Iz * 9 * AS;
+        Mz -= (ph.w - wRef) * P.Iz * 9 * AS * Math.min(1, (ph.hbAge ?? 9) / 0.6);
         ph.esc = Math.min(1, Math.abs(ph.w - wRef) * 4);
       }
+    }
+    // on the handbrake: the tail swings round at up to about 100° a second (a little less at low speed), so a
+    // handbrake turn brings the car round the corner the same way in every car rather than spinning the light ones
+    if (ctl && hb && speed > 3) {
+      const wHB = Math.min(1.75, 0.7 + speed * 0.05);
+      if (Math.abs(ph.w) > wHB) Mz -= Math.sign(ph.w) * (Math.abs(ph.w) - wHB) * P.Iz * 8;
     }
     // yaw limiter (ESP): stops a spin building beyond what the tyres can hold, unless on the handbrake
     if (ctl && !hb && speed > 6) {
       const wMax = mu * G0 / speed * 1.15 + 0.15;
-      if (Math.abs(ph.w) > wMax) Mz -= Math.sign(ph.w) * (Math.abs(ph.w) - wMax) * P.Iz * 6 * P.assist * kn;
+      if (Math.abs(ph.w) > wMax) Mz -= Math.sign(ph.w) * (Math.abs(ph.w) - wMax) * P.Iz * 6 * P.assist * kn * Math.min(1, 0.3 + 0.7 * (ph.hbAge ?? 9) / 0.6);
     }
     // ---- integrate in the world frame
     const ax = Fx / P.m, ay = Fy / P.m;

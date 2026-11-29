@@ -113,7 +113,7 @@ export class Input {
     this.pedals = { gas, brake };
     for (const el of [gas, brake]) el.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
-      if (this.pedal.id != null && this.pedal.id !== e.pointerId) { this.extra = { id: e.pointerId, on: el === gas ? 'gas' : 'brake' }; this.light(); return; }
+      if (this.pedal.id != null && this.pedal.id !== e.pointerId) { this.extra = { id: e.pointerId, on: el === gas ? 'gas' : 'brake', t: performance.now() }; this.light(); return; }
       this.pedal.id = e.pointerId; this.pedalAt(e.clientX, e.clientY);
     }, { passive: false });
     // a second thumb on the other pedal (left-foot braking) lifts when it's released
@@ -199,9 +199,10 @@ export class Input {
     if (k.has('KeyW') || k.has('ArrowUp')) gas = 1;
     if (k.has('KeyS') || k.has('ArrowDown')) brake = 1;
     const on = this.pedal.on, ex = this.extra?.on;
-    // the accelerator squeezes in over a tenth of a second or so (a quick dab is a gentler push); the brake bites at once
+    // the accelerator squeezes in over a tenth of a second or so (a quick dab is a gentler push); the brake bites at
+    // once, at 55%, and is full a quarter of a second on (a dab slows you, a press stops you: v0.61.3)
     if (on === 'gas' || ex === 'gas') gas = Math.max(gas, Math.min(1, 0.7 + (performance.now() - this.pedal.t) / 1000 * 3));
-    if (on === 'brake' || ex === 'brake') brake = 1;
+    if (on === 'brake' || ex === 'brake') brake = Math.max(brake, Math.min(1, 0.55 + (performance.now() - (on === 'brake' ? this.pedal.t : (this.extra?.t ?? this.pedal.t))) / 1000 * 1.8));
     // legacy: the stick still drives (gamepad left stick, the on-foot stick held while getting in)
     if (this.move.y < -0.2) gas = Math.max(gas, -this.move.y); else if (this.move.y > 0.2) brake = Math.max(brake, this.move.y);
     steer += this.move.x;

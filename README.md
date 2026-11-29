@@ -51,6 +51,14 @@ In menus the D-pad or left stick moves between buttons, Cross chooses and Circle
   instead of a big banner across the top middle; the split times and the slipstream meter sit just under it; the
   countdown, start lights, nitro button and wrong-way sign are smaller; the clock, road name, radio button and feed are
   put away during a race, and the sat nav shrinks to one short line.
+* **Brakes that suit the speed**: a dab at low speed slows the car rather than snatching it to a stop (about 0.65 g at
+  10 mph, full braking from 30 mph), and from high speed they bite much harder than before (about 2.4 g at the start
+  of a stop from 130 mph, 20% shorter stops from there); the touch brake pedal bites at once and builds to full over a
+  quarter of a second, so a tap slows and a press stops.
+* **A handbrake that brings the tail round every time**: it drags less, so the car keeps the speed to swing on and
+  steering a moment after pulling it still turns the car; the swing is held to about 100° a second, so every car comes
+  round the corner the same way instead of the light ones spinning; and the stability assists ease back in over half a
+  second after you let go, so the slide isn't snapped straight.
 * **A higher chase camera in races**: the Chase and Far chase views rise behind the car and look down the road over its
   roof (not the High view's look down from above), easing in as the race starts and back out when it ends.
 
