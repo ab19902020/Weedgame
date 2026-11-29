@@ -8,6 +8,7 @@ import { CarDynamics } from './carPhysics.js';
 import { TyreFx } from './skidmarks.js';
 import { Breakables } from './breakables.js';
 import { HeroCars } from './heroCars.js';
+import { Cockpit } from './carInterior.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Brothers } from './player.js';
@@ -114,6 +115,7 @@ G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene);   // the Range Rovers drawn up close (heroCars.js)
+G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's cabin from the driver's seat (carInterior.js)
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);
 G.peds = new Peds(G);
@@ -434,12 +436,14 @@ if (G.Q.get('fp') || G.Q.get('qa')) {
     const v = G.traffic.byId.get(id); if (!v) return false;
     const B = G.brothers, me = B.me;
     const other = B.vehicleOf(me);
-    if (other && other !== v) { other.player = false; other.parked = true; other.camInside = false; }
+    if (other && other !== v) { other.player = false; other.parked = true; other.camInside = false; other.seat = null; }
     me.x = v.x; me.z = v.z; me.y = v.y; me.vehicle = v.id;
     v.parked = false; v.player = true; v.free = true; v.hidden = false; v.occupied = null; v.sp = 0;
     B.cam.car = 3; B.cam.lastUser = -10; B.cam.yaw = v.heading + Math.PI;
     return true;
   };
+  // (a car of another model in its place, to look at each cabin)
+  G.swapModel = (id, m) => { const v = G.traffic.byId.get(id); if (!v || !MODELS[m]) return false; v.model = m; v.def = MODELS[m]; v.len = v.def.L; v.ph = null; v._sus = null; v._cabin = null; return true; };
 }
 if (G.Q.get('fp')) {
   const fp = G.Q.get('fp'), id = fp === 'cal' || fp === '1' ? 'cal-car' : fp;

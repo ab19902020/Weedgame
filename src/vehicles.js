@@ -385,6 +385,12 @@ export class VehicleRenderer {
         this._e.set((v.roll || 0) + bank + S.r + fr, -v.heading, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
         this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(1, 1, 1));
       } else this._m.copy(this._g);
+      // your car from the driver's seat: its cabin on the sprung body (carInterior.js; the Range Rovers and the buses
+      // bring their own), and the camera fixed to that same body, so the dash never swims against the view
+      if (v.camInside && def.wheels !== 2) {
+        if (!def.glb && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
+        if (v.seat) this.cockpit?.seatCamera(v, this._g, this._m);
+      }
       if(v.player && v.lights && !(v.dmg?.[0]>.6)){
         const lamp=this.drivingLamp, bike=def.wheels===2, high=!!v.fullBeam;
         const reach=high?(bike?68:115):(bike?32:58);
@@ -462,6 +468,7 @@ export class VehicleRenderer {
     for (const riders of this.legs) { riders.visible = riders.count > 0; if (riders.visible) riders.instanceMatrix.needsUpdate = true; }
     this.feet.visible = this.feet.count > 0; if (this.feet.visible) this.feet.instanceMatrix.needsUpdate = true;
     this.heroCars?.finish();
+    this.cockpit?.finish();
     for (const k in MODELS) {
       if (!this.meshes[k]) continue;
       commit(this.meshes[k], counts[k]);
