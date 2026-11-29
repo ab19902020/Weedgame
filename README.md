@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.62.0)
+# Green County · Berkshire sandbox (v0.62.1)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,21 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.62.1
+
+More work on every car's cabin and the view from the driver's seat:
+
+* **Slim, dark windscreen pillars.** The A pillars beside the windscreen were wide and pale. Lit by the sky, they made
+  a bright band across the view into every left-hand bend. They're now a third slimmer and in the dash's dark trim.
+* **New instruments.** The cluster and the centre screen are drawn at twice the resolution, sharp on a phone. The
+  dials have graded faces, chrome bezels, major and minor ticks with numbers and a redline. The needles glow, with a
+  lit sweep behind them. Between the dials sit a large digital speed, the gear in a ring, and fuel and temperature
+  bars. There's a flashing shift light near the redline, and an engine warning lamp when the car is badly damaged.
+* **Dashboards with texture.** Soft-touch tops and doors have a fine pebble grain and a slow mottle, so the
+  moulding reads instead of a flat black slab. A stitched seam runs along the front of the dash, in red on the sport
+  interiors. The darkest dash colours are lifted a little so their shape shows.
+* **Vans and 4x4s:** the view tips down a little more from the higher seat, so the wheel and dials stay in shot.
 
 ## New in v0.62.0
 
