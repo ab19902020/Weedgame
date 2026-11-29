@@ -32,6 +32,7 @@ import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
+const NO_DMG = [0, 0, 0, 0];
 import { wallFriction, wallBounce, handbrakeRecover } from './raceFeel.js';
 
 const G0 = 9.81, H = 1 / 120;
@@ -228,7 +229,8 @@ export class CarDynamics {
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), rx = -fz, rz = fx;
     let u = ph.vx * fx + ph.vz * fz, vl = ph.vx * rx + ph.vz * rz;
     const speed = Math.hypot(u, vl);
-    const dmg = v.dmg;
+    // (in a race the dents are only for show: a crash costs you time, not a car that pulls and loses power)
+    const dmg = v.racer && this.G.racing?.race ? NO_DMG : v.dmg;
     // ---- controls
     let thr = 0, brk = 0, hb = false, steerT = 0;
     // assists: 1 Easy .. 0 Realistic. Easy gives every car near-full help (the sports cars too); Realistic leaves the
@@ -592,7 +594,7 @@ export class CarDynamics {
     const [x, z, nx, nz] = contacts[k];
     const r0x = x - (v.x + fx * cgx), r0z = z - (v.z + fz * cgx);
     const closing = -this.pointVel(ph, r0x, r0z, nx, nz);
-    if (!breaks(b, v, closing, this.G.time || 0)) { if (closing > 4) this.G.breakables?.bump(b, closing); return; }
+    if (!breaks(b, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race))) { if (closing > 4) this.G.breakables?.bump(b, closing); return; }
     contacts.length = n0;
     const loss = this.G.breakables.smash(b, v, x, z, nx, nz, closing);
     const rn = r0x * nz - r0z * nx, j = loss / (1 / P.m + rn * rn / P.Iz * 0.35);
@@ -636,7 +638,8 @@ export class CarDynamics {
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), dx = x - v.x, dz = z - v.z;
     const lx = dx * fx + dz * fz, lz = -dx * fz + dz * fx;
     const amt = Math.min(0.45, (dv - 2.2) / 20);
-    v.eng = Math.min(1.2, (v.eng || 0) + amt * (lx > P.L * 0.2 ? 0.5 : 0.16));
+    // (engine wear half what it was: a car takes twice the punishment before it smokes and goes up; none in a race)
+    if (!(v.racer && this.G.racing?.race)) v.eng = Math.min(1.2, (v.eng || 0) + amt * (lx > P.L * 0.2 ? 0.25 : 0.08));
     const ex = Math.abs(lx) / (P.L / 2), ez = Math.abs(lz) / (P.W / 2);
     const end = Math.max(0, Math.min(1, (ex - 0.55) / 0.35)), side = Math.max(0, Math.min(1, (ez - 0.5) / 0.4));
     const wEnd = end * (1 - side * 0.4), wSide = side * (1 - end * 0.4);

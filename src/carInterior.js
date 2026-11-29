@@ -180,7 +180,7 @@ function cabinMaterial(glowP) {
   const env = mix(vec3(0.012, 0.012, 0.014), mix(vec3(U.horizon), vec3(U.zenith), R.y.max(0)), smoothstep(-0.1, 0.35, R.y)).mul(ao.mul(0.75).add(0.25));
   const fres = pow(float(1).sub(max(dot(Vd.negate(), n), 0)), 4);
   const shine = is(K.gloss).mul(fres.mul(0.85).add(0.07)).add(is(K.metal).mul(0.5)).add(is(K.leather).mul(fres.mul(0.14).add(0.03)))
-    .add(is(K.soft).mul(fres.mul(0.12).add(0.012))).add(is(K.skin).mul(fres.mul(0.18).add(0.02))).add(is(K.plastic).mul(fres.mul(0.08)));
+    .add(is(K.soft).mul(fres.mul(0.035).add(0.006))).add(is(K.skin).mul(fres.mul(0.1).add(0.015))).add(is(K.plastic).mul(fres.mul(0.03)));
   const tint = mix(vec3(1), albedo.mul(1.6).min(1), is(K.metal));
   const spec = env.mul(shine).mul(tint);
   const hi = vec3(U.sunCol).mul(pow(max(dot(R, U.sunDir), 0), 48)).mul(shine).mul(ao.mul(ao)).mul(2.5).mul(tint);
@@ -635,11 +635,29 @@ function buildCabin(Lc, T, mirrors) {
   for (const side of [1, -1]) {
     const th = side * 0.96, t = V(0, -Math.sin(th), Math.cos(th)), o = V(0, Math.cos(th), Math.sin(th)), ax = V(1, 0, 0), Gp = o.clone().multiplyScalar(wr);
     const B = new THREE.Matrix4().makeBasis(o, ax, new THREE.Vector3().crossVectors(o, ax)).setPosition(Gp), H = new Parts();   // (third axis = -t)
-    [-0.029, -0.0095, 0.0095, 0.028].forEach((off, k) => H.add(new THREE.TorusGeometry(0.0272, 0.0094 - k * 0.0005, 8, 14, 3.55 - k * 0.08).rotateZ(-1.15).translate(0, 0, off).applyMatrix4(B), K.skin, 0xb48265));
-    H.add(new THREE.SphereGeometry(1, 16, 12).scale(0.027, 0.024, 0.05).translate(0.026, -0.024, 0).applyMatrix4(B), K.skin, 0xb48265);
-    H.add(new THREE.SphereGeometry(1, 14, 10).scale(0.03, 0.04, 0.034).translate(0.028, -0.062, 0).applyMatrix4(B), K.skin, 0xb48265);
-    H.add(new THREE.CapsuleGeometry(0.0098, 0.042, 4, 10).rotateX(Math.PI / 2).rotateY(-0.25 * side).translate(-0.012, -0.018, side * 0.032).applyMatrix4(B), K.skin, 0xb48265);
-    out.hands.push({ geo: H.merge(), wrist: V(0.03, -0.085, 0).applyMatrix4(B) });
+    // (in this frame x is out from the rim's centre line, y along the column, towards the dash; z along the rim, towards
+    // the top of the wheel for both hands. The rim's tube is r 0.018 round the origin)
+    const SK = 0xb48265, knuckle = (u, a, b) => 1 + 0.07 * Math.exp(-((u - a) * (u - a)) / 0.004) + 0.06 * Math.exp(-((u - b) * (u - b)) / 0.004);
+    // the fingers: index beside the thumb, then middle, ring and little; each from its knuckle over the rim and curled
+    // round it, three joints, tapering to a rounded tip
+    [[0.021, 0.0092, 2.25], [0.0015, 0.0097, 2.45], [-0.0175, 0.009, 2.3], [-0.0345, 0.0079, 2.05]].forEach(([zo, r, end]) => {
+      const z = side * zo, path = [];
+      for (let i = 0; i <= 18; i++) {
+        const u = i / 18, a = -1.05 + (end + 1.05) * u, R = 0.0185 + r * 0.9 + 0.011 * Math.max(0, 1 - u * 3.2);
+        path.push(V(Math.cos(a) * R, Math.sin(a) * R, z * (1 - 0.08 * u)));
+      }
+      H.add(tube(path, u => { const k = knuckle(u, 0.36, 0.7) * (u > 0.86 ? Math.sqrt(Math.max(0.12, 1 - ((u - 0.86) / 0.14) ** 2)) : 1) * (1 - 0.16 * u); return [r * 0.88 * k, r * k]; }, V(0, 0, 1), 14).applyMatrix4(B), K.skin, SK);
+    });
+    // the palm and the back of the hand: from the wrist to the knuckles, wider and flatter towards the fingers
+    const hand = [];
+    for (let i = 0; i <= 8; i++) { const u = i / 8; hand.push(V(lerp(0.031, 0.0215, u), lerp(-0.088, -0.034, u), side * lerp(0.002, -0.005, u))); }
+    H.add(tube(hand, u => [lerp(0.0145, 0.0125, u) * (1 + 0.12 * Math.sin(u * Math.PI)), lerp(0.026, 0.044, Math.min(1, u * 1.25))], V(0, 0, 1), 20).applyMatrix4(B), K.skin, SK);
+    // the knuckles' line, rounding the back of the hand into the fingers
+    H.add(tube([V(0.03, -0.031, side * 0.03), V(0.031, -0.03, 0), V(0.028, -0.032, -side * 0.036)], () => [0.0105, 0.009], V(0, 1, 0), 12).applyMatrix4(B), K.skin, SK);
+    // the thumb: from the heel of the hand along the rim towards the top of the wheel, two joints, the tip over the rim
+    const thumb = [V(0.026, -0.066, side * 0.024), V(0.024, -0.05, side * 0.036), V(0.02, -0.036, side * 0.046), V(0.013, -0.025, side * 0.056), V(0.006, -0.019, side * 0.065), V(0.001, -0.016, side * 0.073)];
+    H.add(tube(thumb, u => { const k = (1 + 0.08 * Math.exp(-((u - 0.55) ** 2) / 0.006)) * (u > 0.82 ? Math.sqrt(Math.max(0.15, 1 - ((u - 0.82) / 0.18) ** 2)) : 1); return [0.0108 * k * (1 - 0.18 * u), 0.0115 * k * (1 - 0.15 * u)]; }, V(0, 1, 0), 14).applyMatrix4(B), K.skin, SK);
+    out.hands.push({ geo: H.merge(), wrist: V(0.031, -0.088, 0).applyMatrix4(B) });
   }
   return out;
 }
@@ -712,9 +730,14 @@ export class Cockpit {
     const hands = B.hands.map(h => { const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; m.userData.wrist = h.wrist; turn.add(m); return m; });
     grp.add(piv);
     // the arms: forearm (sleeve), cuff, the wrist's skin, upper arm, each a unit tapered cylinder stretched per frame
-    const limb = (rt, rb, hex, kind) => { const P = new Parts(); P.add(new THREE.CylinderGeometry(rt, rb, 1, 16, 1, true), kind, hex); const g = P.merge(); const a = g.attributes.ka; for (let i = 0; i < a.count; i++) a.setY(i, 0.62); const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; grp.add(m); return m; };
+    const limb = (rt, rb, hex, kind, bulge = 0, at = 0.5) => {
+      // (smooth and round, 28 sides, with a little swell: the forearm's muscle below the elbow, the sleeve's slack)
+      const cg = new THREE.CylinderGeometry(1, 1, 1, 28, 10, true), pa = cg.attributes.position;
+      for (let i = 0; i < pa.count; i++) { const u = pa.getY(i) + 0.5, r = lerp(rb, rt, u) * (1 + bulge * Math.exp(-((u - at) ** 2) / 0.06)); pa.setX(i, pa.getX(i) * r); pa.setZ(i, pa.getZ(i) * r); }
+      cg.computeVertexNormals();
+      const P = new Parts(); P.add(cg, kind, hex); const g = P.merge(); const a = g.attributes.ka; for (let i = 0; i < a.count; i++) a.setY(i, 0.62); const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; grp.add(m); return m; };
     // (each cylinder's top towards the elbow: the forearm narrowing to the wrist, the upper arm to the elbow)
-    const arms = [0, 1].map(() => ({ fore: limb(0.05, 0.04, 0x314958, K.cloth), cuff: limb(0.044, 0.044, 0x26394a, K.cloth), wrist: limb(0.03, 0.026, 0xb48265, K.skin), upper: limb(0.05, 0.056, 0x314958, K.cloth) }));
+    const arms = [0, 1].map(() => ({ fore: limb(0.047, 0.039, 0x314958, K.cloth, 0.1, 0.72), cuff: limb(0.042, 0.043, 0x26394a, K.cloth, 0.05), wrist: limb(0.029, 0.025, 0xb48265, K.skin, 0.04), upper: limb(0.051, 0.056, 0x314958, K.cloth, 0.07, 0.45) }));
     // the windscreen's glass and the wipers (an arm and a blade each, parked along the foot of the glass)
     const { ws0, ws1, scut, roofY, inner } = Lc;
     const gw = inner * 2 - 0.1, gl = Math.hypot(ws0 - ws1, roofY - scut);
@@ -732,7 +755,7 @@ export class Cockpit {
     this.scene.add(grp);
     if (this.G.Q?.get?.('qa')) console.log(`cabin ${model}: ${(performance.now() - t0).toFixed(0)} ms, ${B.static.index.count / 3} triangles`);
     const A = B.anchors.cluster;
-    return { grp, Lc, piv, turn, hands, arms, wipers, glowAt: V(A.x - 0.05, A.y, A.z) };
+    return { grp, Lc, piv, turn, hands, arms, wipers, glass, glowAt: V(A.x - 0.05, A.y, A.z) };
   }
   // called by VehicleRenderer for your car while you're in the driver's seat, with its sprung body matrix
   place(v, bodyM, steer) {
@@ -772,6 +795,9 @@ export class Cockpit {
     // (each blade lies along the foot of the glass, swinging up it about its pivot)
     for (const w of c.wipers) w.rotation.set(-sweep * 1.45, 0, Math.PI / 2 - w.userData.ang, 'ZYX');
     this.wipe.value = (c.wPhase % 1);
+    // the windscreen layer is only the rain on it: dry, or in a race, there's nothing between you and the road
+    // (even faint, a sheet over the whole view greyed it and took a seventh off its contrast)
+    c.glass.visible = rain > 0.03 && !this.G.racing?.race;
     // the instruments (fifteen times a second) and the centre screen (twice)
     this.frame++;
     if (this.frame % 4 === 2) this.drawCluster(v);
@@ -881,6 +907,6 @@ function glassMatReal(wipe) {
   const body = A.body.add(Bl.body.mul(0.8)).min(1), rim = A.rim.add(Bl.rim.mul(0.7)).min(1);
   const edge = mix(vec3(U.horizon).mul(0.95), vec3(1.0, 0.78, 0.52).mul(0.55), U.night.mul(0.8));
   const col = mix(mix(vec3(U.horizon).mul(0.85), vec3(0.03, 0.035, 0.04), body), edge, rim.mul(0.9));
-  m.colorNode = vec4(col, body.mul(0.16).add(rim.mul(0.38)).add(0.03));
+  m.colorNode = vec4(col, body.mul(0.16).add(rim.mul(0.38)));
   return m;
 }

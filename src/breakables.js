@@ -99,7 +99,7 @@ export class Breakables {
     const S = e.S, sp = Math.hypot(v.ph?.vx || 0, v.ph?.vz || 0) || closing;
     let dx = (v.ph?.vx || -nx) / sp, dz = (v.ph?.vz || -nz) / sp;
     if (!isFinite(dx)) { dx = -nx; dz = -nz; }
-    const loss = carLoss(e, v, closing, this.G.time || 0);
+    const loss = carLoss(e, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race));
     const after = Math.max(0, closing - loss);
     const y0 = (this.G.tiles.ground(x, z, v.y) ?? v.y);
     if (e.kind === 20) this.lamp(e, dx, dz, closing);
