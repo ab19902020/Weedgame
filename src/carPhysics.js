@@ -72,10 +72,17 @@ export const HANDLING = {
   escooter: { kw: 0.8, vmax: 7, drive: 'R', mu: 0.9, fw: 0.48, cg: 0.7, gears: 1, redline: 4200, assist: 1.5 },
 };
 
+// per-car handling overrides (v0.60): a car with `tune` set drives on its model's body with a tune's numbers on top,
+// e.g. the Chapter 1 banger, a tired old hatchback that's slower and rattlier than the traffic round it
+export const TUNES = {
+  banger: { kw: 46, vmax: 41, mu: 0.92, gears: 5, redline: 5600, assist: 1.15, fw: 0.62, cg: 0.55 },
+};
 const derived = new Map();
-export function params(model) {
-  let p = derived.get(model); if (p) return p;
-  const d = MODELS[model], h = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
+export function params(model, tune) {
+  const key = tune && TUNES[tune] ? model + '|' + tune : model;
+  let p = derived.get(key); if (p) return p;
+  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
+  const h = key === model ? h0 : { ...h0, ...TUNES[tune] };
   const a = d.wb * (1 - h.fw), b = d.wb * h.fw;                 // CG to front / rear axle
   const cgx = (d.wx || 0) + d.wb / 2 - a;                       // CG ahead of the body centre
   const top = h.redline * 0.94 * 2 * Math.PI / 60 * d.wr / h.vmax;  // overall ratio in top gear
@@ -83,9 +90,11 @@ export function params(model) {
   const ratios = Array.from({ length: h.gears }, (_, i) => h.gears===1 ? top : top * Math.pow(spread, 1 - i / (h.gears - 1)));
   const P = h.kw * 1000;
   p = { ...h, d, m, a, b, cgx, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
-  derived.set(model, p);
+  derived.set(key, p);
   return p;
 }
+// a car's own handling: its model's, with its tune if it has one
+export const paramsFor = v => params(v.model, v.tune);
 // the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
 // no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
 // gentler response to small inputs at speed so motorway corrections stay fine
@@ -119,7 +128,7 @@ export class CarDynamics {
   // ------------------------------------------------------------------ player-driven car
   // ctl: { throttle -1..1 (stick back = brake, then reverse), steer -1..1, handbrake bool }
   drive(v, dt, ctl) {
-    const ph = this.ph(v), P = params(v.model);
+    const ph = this.ph(v), P = paramsFor(v);
     this.surface(v, ph);
     this.gather(v, dt);
     const n = Math.min(10, Math.max(1, Math.round(dt / H)));
@@ -153,7 +162,7 @@ export class CarDynamics {
   update(dt) {
     for (const v of this.loose) {
       if (v.dead || v.player) { this.loose.delete(v); continue; }
-      const ph = this.ph(v), P = params(v.model);
+      const ph = this.ph(v), P = paramsFor(v);
       this.surface(v, ph);
       this.gather(v, dt);
       const n = Math.min(6, Math.max(1, Math.round(dt / H))), h = dt / n;
@@ -514,7 +523,7 @@ export class CarDynamics {
       const od = o.def, hit = obb(v.x, v.z, v.heading, P.L, P.W, o.x, o.z, o.heading, od.L, od.W);
       if (!hit) continue;
       const [nx, nz, depth, cx, cz] = hit;      // n points from o towards v
-      const Po = params(o.model), oph = this.ph(o);
+      const Po = paramsFor(o), oph = this.ph(o);
       const oLoose = this.loose.has(o);
       // two cars that are both driven through this physics (the player's and a police car in a pursuit, wanted.js,
       // or two police cars): a real two-body hit, each pushed by the other, neither turned into a crashed wreck
@@ -661,10 +670,19 @@ export class CarDynamics {
     };
     const fl=contact(a,w),fr=contact(a,-w),rl=contact(-a,w),rr=contact(-a,-w);
     const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),Math.max(0.2,a),Math.max(0.15,w),o);
-    const ty=pose.y;
-    if(ty>=v.y || v.y-ty<0.5){v.y=ty;ph.fallV=0;}
-    else {ph.fallV=Math.min(25,(ph.fallV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);}
-    v.pitch=pose.pitch;v.roll=pose.roll;
+    const ty=pose.y, y0=v.y;
+    // (v0.61.4) Off the edge of a road, half on the grass, the pose was snapped to whatever the four wheels found
+    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (down by as
+    // much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the speed it was
+    // already going down at, a small step up is taken over a few frames rather than in one, and pitch and roll ease
+    // to the ground's.
+    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.3*sp*dt;
+    if(ty>=v.y){ const up=ty-v.y; v.y = up<0.04 || up>0.6 ? ty : Math.max(ty-0.12, v.y+up*Math.min(1,dt*22)); ph.fallV=0; }
+    else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
+    else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
+    ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
+    const k=Math.min(1,dt*14);
+    v.pitch=(v.pitch??pose.pitch)+(pose.pitch-(v.pitch??pose.pitch))*k; v.roll=(v.roll??pose.roll)+(pose.roll-(v.roll??pose.roll))*k;
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;
     v.sp = u; v.v = Math.abs(u);

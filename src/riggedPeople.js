@@ -8,7 +8,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 // per-role clip names for the game's states, natural walk/run speeds (m/s) and presentation
 export const ROLES = {
   cal: {
-    idle: 'standing_relax', walk: 'walk', run: 'run', jump: 'run_upstairs', swim: 'swim', hit: 'box_01',
+    idle: 'standing_relax', walk: 'walk', run: 'run', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
     once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch'],
     fidgets: ['scratch', 'turn'],
     clips: ['standing_relax', 'walk', 'run', 'swim', 'run_upstairs', 'scratch', 'turn', 'dance_04', 'box_01', 'box_02', 'front_kick_01',

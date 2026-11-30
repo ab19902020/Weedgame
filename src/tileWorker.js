@@ -754,7 +754,7 @@ function cutPlatforms(H, ox, oz, lcAt, floor) {
 // road (coveredFrom..coveredTo, in a tunnel or under an overpass). The tile's edge vertices take only the roads
 // running over them, which the tile beyond has too, so the seams still meet. H (the heights the main thread reads)
 // is lowered by the same amounts.
-function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, H) {
+function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz) {
   const S = STEP * tstep, P = G.p, X = G.x, nV = P.length / 3, last = tn - 1;
   const want = new Float32Array(tn * tn).fill(Infinity);
   for (let v = 0; v + 2 < nV; v += 3) {
@@ -786,7 +786,10 @@ function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, H) {
   let changed = false;
   for (let k = 0; k < want.length; k++) {
     const y = tp[k * 3 + 1];
-    if (want[k] < y) { tp[k * 3 + 1] = want[k]; if (H && tstep === 1) H[k] -= y - want[k]; changed = true; }
+    if (!(want[k] < y)) continue;
+    // (never into a railway's embankment over a road the map gives no deck: the track would hang in the air)
+    const ry = railY(tp[k * 3] + ox, tp[k * 3 + 2] + oz, 8); if (ry != null && ry > want[k] + 1.5) continue;
+    tp[k * 3 + 1] = want[k]; changed = true;
   }
   return changed;
 }
@@ -1320,7 +1323,7 @@ function build(header, A, lod) {
     deckLines.push(pts.length, 0, NET.width[e]); for (const p of pts) deckLines.push(...p);
   }
   if (lod) {
-    if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, null)) terrainNormals(tp, tnor, tn, STEP * tstep);
+    if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz)) terrainNormals(tp, tnor, tn, STEP * tstep);
     out.ground = G.pack();
     out.struct = S.pack();
     return out;
@@ -1570,7 +1573,7 @@ function build(header, A, lod) {
     }
     B.col = new Float32Array(col); B.colPts = new Float32Array(pts);
   }
-  if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, H)) terrainNormals(tp, tnor, tn, STEP * tstep);
+  if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz)) terrainNormals(tp, tnor, tn, STEP * tstep);
   out.ground = G.pack();
   out.struct = S.pack();
   out.brk = new Float32Array(brk);

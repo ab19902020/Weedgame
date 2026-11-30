@@ -46,7 +46,7 @@ export class Save {
   markVehicle(v) { v.free = true; if (v.id.startsWith('p:')) this.taken.add(v.id); this.dirty = true; }
   collect() {
     const G = this.G, B = G.brothers;
-    const vehicles = G.traffic.list.filter(v => v.free || v.owner).map(v => ({ id: v.id, model: v.model, paint: v.paint, x: +v.x.toFixed(2), y: +v.y.toFixed(2), z: +v.z.toFixed(2), heading: +v.heading.toFixed(3), owner: v.owner || null, parkedBy: v.parkedBy || null, dmg: v.dmg && v.dmg.some(d => d > 0.01) ? v.dmg.map(d => +d.toFixed(2)) : undefined, fuel: v.fuel != null ? +v.fuel.toFixed(4) : undefined }));
+    const vehicles = G.traffic.list.filter(v => v.free || v.owner).map(v => ({ id: v.id, model: v.model, paint: v.paint, x: +v.x.toFixed(2), y: +v.y.toFixed(2), z: +v.z.toFixed(2), heading: +v.heading.toFixed(3), owner: v.owner || null, parkedBy: v.parkedBy || null, dmg: v.dmg && v.dmg.some(d => d > 0.01) ? v.dmg.map(d => +d.toFixed(2)) : undefined, fuel: v.fuel != null ? +v.fuel.toFixed(4) : undefined, tune: v.tune || undefined }));
     return {
       version: 1, mode: 'sandbox', savedAt: new Date().toISOString(),
       brothers: B.b.map(b => ({ ...b })), active: 0, camYaw: B.cam.yaw,
@@ -54,6 +54,8 @@ export class Save {
       // simulated traffic near the player (ids, routes, edge and position), restored on load
       fleet: G.traffic.snapshotFleet ? G.traffic.snapshotFleet(B.b.map(b => ({ x: b.x, z: b.z }))) : null,
       world: G.world.s,
+      // the story (story/story.js): Chapter 1 not started / under way (its checkpoint) / done, and each marker's state
+      story: G.story?.ready ? G.story.saveState() : this.data?.story,
     };
   }
   now() {

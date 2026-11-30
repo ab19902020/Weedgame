@@ -339,6 +339,8 @@ export class Hud {
       if (!G.racing?.race) this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       if (G.interiors?.ready) { const reach = (S / 2) / scale; for (const site of G.interiors.sites) { if (site.kiosk || Math.abs(site.dx - me.x) > reach || Math.abs(site.dz - me.z) > reach) continue; siteIcon(c, site.dx, site.dz, site.kind, 8 / scale, -rot); } }
       if (G.fuel?.ready) { const reach = (S / 2) / scale; for (const st of G.fuel.stations) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'fuel', 8 / scale, -rot); } }
+      // mission start markers (story/markers.js): the main story's and the side quests', pinned to the rim when off it
+      G.story?.markers?.drawMini(c, me, scale, (S / 2) / scale, -rot);
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
       if (RC?.race) drawRace(c, RC.race, { px: 1 / scale, rot: -rot });   // (raceMap.js: the route, numbered checkpoints, the others)
@@ -511,6 +513,7 @@ export class Hud {
           siteIcon(c, x, z, site.kind, s < 0.05 && !key ? 5.5 : key ? 10 : 8);
           if ((s >= 0.22 || (key && s >= 0.04)) && z > 70 && z < H - 82) { c.font = `${key ? 800 : 700} ${key ? 12 : 11}px system-ui`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; const t = key && s < 0.22 ? site.title.replace(/, .*/, '') : site.title; c.strokeText(t, x + 13, z); c.fillStyle = '#1d2420'; c.fillText(t, x + 13, z); }
         }
+        G.story?.markers?.drawMap(c, X, Z, s, W, H);   // mission start markers (story/markers.js)
         if(this.mapPlace){
           c.save(); c.beginPath(); c.arc(X(this.mapPlace.x),Z(this.mapPlace.z),15,0,Math.PI*2);
           c.strokeStyle='#162d29'; c.lineWidth=5; c.stroke(); c.strokeStyle='#f5d772'; c.lineWidth=3; c.stroke(); c.restore();

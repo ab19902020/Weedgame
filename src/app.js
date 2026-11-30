@@ -58,6 +58,7 @@ import { FishingHud } from './fishingHud.js';
 import { Racing } from './racing.js';
 import { Thermal } from './thermal.js';
 import { TechShop } from './techShop.js';
+import { Story } from './story/story.js';
 
 class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || []) f(e); } }
 
@@ -208,12 +209,13 @@ G.controller=new Controller(G);
 G.radio = new GameRadio(G);
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
-G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
+G.story = new Story(G);                   // the Chapter 1 opening and the mission start markers (story/story.js)
+G.people.rigs.onHero = (slot, a, dt) => { G.story?.cow.pose(slot, a); const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
 // Cal's own car is a Range Rover (very old saves had a hatch under this id). A save from the two-brother game keeps
 // Leon's white one and his road bike, now Cal's too
 const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
 for (const sv of G.save.vehicles) {
-  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint: sv.id === 'cal-car' ? 0x1e4d38 : sv.id === 'leon-car' ? 0xffffff : sv.paint, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined });
+  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint: sv.id === 'cal-car' ? 0x1e4d38 : sv.id === 'leon-car' ? 0xffffff : sv.paint, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined });
   if (sv.id.startsWith('p:')) G.save.taken.add(sv.id);
 }
 if (!G.traffic.byId.has('cal-car')) {
@@ -314,7 +316,7 @@ function step(dt, render) {
   }
   // (drivers put their lights on in rain, snow and fog alike)
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0, c.fog > 0.006 ? 1 : 0); camInfo.hour = G.world.hours(); }
-  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.story?.preUpdate(dt)) { /* a cutscene or a drop's hand-over holds him (story.js) */ } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
@@ -366,6 +368,7 @@ function step(dt, render) {
   G.atmos.updateNearLights(G.camera.position);
   G.landmarks.update();
   G.interiors.update(dt);
+  G.story?.update(dt);
   G.techShop.update(dt);
   G.fuel.update(dt);
   if ((G._treeT = (G._treeT || 0) - dt) <= 0) {
@@ -383,7 +386,7 @@ function step(dt, render) {
   G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
-  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people];
+  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people, ...(G.story?.actors || [])];
   const rigs = G.people.rigs;
   if (rigs.previewRole) {
     const heading = B.cam.yaw;
@@ -392,10 +395,13 @@ function step(dt, render) {
       look:B.actor[B.active].look });
   }
   G.combat.beginFrame();
+  G.story?.cow.begin();
   G.peds.draw(G.people, actors, cam, dt);
+  G.story?.cow.end();
   G.wildlife.draw(cam);
   G.signalRenderer.draw(cam, G._groundAt ||= (x, z) => G.tiles.ground(x, z), G.time);
   G.lampGlow.update();
+  G.story?.late(dt);
   G.hud.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);
   G.phone.update(dt);
