@@ -1,4 +1,5 @@
 // Procedural, instanced vehicles. Simulation owns vehicle state; this module only draws.
+import { measureLamps } from './lampMeasure.js';
 import * as THREE from 'three/webgpu';
 import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep } from 'three/tsl';
 import { motorcycleMesh } from './motorcycles.js';
@@ -263,6 +264,8 @@ export class VehicleRenderer {
         g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
         g.setAttribute('part', new THREE.BufferAttribute(T, 1));
         g.setIndex(new THREE.BufferAttribute(idx.slice(c.iStart, c.iStart + c.iCount), 1));
+        // (v0.66) where its lamps really are, for the glows, beams and brake pools (carLights.js)
+        const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W); if (lm) def.lamps = lm;
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
         this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full));
         PACK.loaded.add(c.name);
@@ -444,7 +447,7 @@ export class VehicleRenderer {
       }
       if (def.glb) {
         // hand-made models: contact shadow and headlight pool here, the car itself in heroCars.js
-        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * 1.06, 1, def.W * 1.18).premultiply(this._g); this._sm.elements[13] += 0.035; this.shadows.setMatrixAt(sn++, this._sm); }
+        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.035; this.shadows.setMatrixAt(sn++, this._sm); }
         this.heroCars?.place(v, this._g, this._m, d2);
         continue;
       }
@@ -458,7 +461,7 @@ export class VehicleRenderer {
       const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0);
       st.array[i * 4] = flags; st.array[i * 4 + 1] = v.fullBeam && v.lights ? 1.35 : v.lights ? 1 : 0; st.array[i * 4 + 2] = v.siren || v.lightsOnly ? 1 : 0; st.array[i * 4 + 3] = v.heading;
       if (d2 < 90 * 90 && sn < 400) {
-        this._sm.makeScale(def.L * 1.06, 1, def.W * 1.18).premultiply(this._g);
+        this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g);
         this._sm.elements[13] += 0.035;
         this.shadows.setMatrixAt(sn++, this._sm);
       }
@@ -510,15 +513,19 @@ function wheelsOf(mk, def) {
 }
 // unit quad on the ground (x along the car, z across); opacity: a soft rounded rectangle, darkest under the tyres
 function contactGeometry() { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; }
+// (v0.66) the quad is the car's own length and a touch over its width, and the shadow a soft oval (a power-2.6
+// superellipse, fading from its middle) instead of a power-6 rounded box half a metre wider than the car, whose
+// square dark ends showed past the bumpers; the tyres' darker contact patches under the four corners stay
+const SHADOW_L = 1.0, SHADOW_W = 1.05;
 function contactMaterial() {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
   const p = positionGeometry, q = vec2(abs(p.x).mul(2), abs(p.z).mul(2));
-  const d = q.x.pow(6).add(q.y.pow(6)).pow(1 / 6);
-  const body = smoothstep(1.0, 0.55, d);
-  const tyres = smoothstep(0.16, 0.0, length(vec2(abs(p.x).sub(0.31).mul(2.2), abs(p.z).sub(0.4).mul(3.0))));
+  const d = q.x.pow(2.6).add(q.y.pow(2.6)).pow(1 / 2.6);
+  const body = smoothstep(1.0, 0.25, d);
+  const tyres = smoothstep(0.13, 0.0, length(vec2(abs(p.x).sub(0.3).mul(2.4), abs(p.z).sub(0.38).mul(3.2))));
   m.colorNode = vec3(0, 0, 0);
-  m.opacityNode = body.mul(0.55).add(tyres.mul(0.35)).min(0.8).mul(float(1).sub(U.night.mul(0.35)));
+  m.opacityNode = body.mul(0.5).add(tyres.mul(0.3)).min(0.72).mul(float(1).sub(U.night.mul(0.35)));
   return m;
 }
 // headlight pool: unit quad from x 0..1 (ahead) and z -0.5..0.5; two overlapping fans, brightest a few metres out

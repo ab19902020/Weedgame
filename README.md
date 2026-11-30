@@ -45,6 +45,45 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.66.0
+
+* **Engines don't whine any more.** Pulling away in first gear sounded windy and whiny in every car, for three
+  reasons:
+  * the engine recordings were sped up as much as 2.1x as the revs climbed (the V8 sports cars' recordings stop at
+    3,400 rpm, so past that it was all stretch);
+  * the engine's tone filter opened right up to the hiss;
+  * a rush-of-wind layer came in from 40 mph.
+
+  Now the sound climbs through the recordings more slowly than the engine revs, it's never sped up past 1.45x, the
+  tone is darker, and the wind starts at 55 mph at a third of its level. Passing traffic is no longer sped up past
+  1.5x either. `tools/audio/engine_sim.py` renders a first-gear pull offline to check it: the sports V8's brightness
+  (its spectral centroid) fell from about 2,800 Hz to 2,100 Hz.
+* **Cars sound different from each other.** Every everyday car shared one engine voice. Now each kind has its own
+  pitch, tone and loudness (`src/engineVoice.js`):
+  * a city car and a hatchback higher and thinner;
+  * a saloon in the middle and an estate a touch lower;
+  * an SUV, pickup or van deeper and darker;
+  * a taxi lower and gruffer.
+* **The supplied sound packs** (`source-assets/supplied/audio`, in `www/sfx/pack`):
+  * the key turns before every engine start, and Dez's old banger doesn't always catch first time;
+  * a stall when your engine dies, and a quick rev for some throttle blips;
+  * the handbrake lever when you pull it on the move, and a tyre screech as a skid starts;
+  * a heavy collision on big crashes;
+  * a wet road's hiss under the tyres in the rain, and stones off the tarmac;
+  * a petrol station's forecourt hum;
+  * a trackside crowd at a race's start and finish, and sounds for the wrong-way warning and for losing a place.
+
+  Their notes say they were made with an AI sound generator; the engines themselves stay on the game's real
+  recordings.
+* **Lights on the lamps.** On every imported car (the car pack, the real cars, the sports cars and the new
+  supercars), the head, tail and brake light glows were placed from the hand-built cars' layout. So they floated up
+  to 35 cm off the lamps: in front of them, above or below, or out past the corners. Each car's lamps are now
+  measured from its own model when it loads (`src/lampMeasure.js`), and the glows, the headlight beams and the red
+  glow behind a braking car all come from there.
+* **Car shadows.** The soft shadow under each car was a rounded box, 6% longer and 18% wider than the car, whose
+  square dark ends showed past the bumpers. It's now a soft oval the car's own length, darkest under the middle and
+  at the tyres.
+
 ## New in v0.65.0
 
 * **New cars**, from the models you sent:

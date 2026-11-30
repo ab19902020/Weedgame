@@ -41,3 +41,11 @@ upholstery colour, the leather chair in one home in three, the Cozy coffee table
 `Trashbin.fbx` (a wheelie bin): v0.65, every wheelie bin in the streets (`src/binMesh.js`, about 100 triangles,
 tools/interiors/bin_blender.py). `Campfire_FBX.zip` (a campfire, with an animated version): not yet (nowhere in the
 map has a fire). `Basketball_Post.max.zip`: 3ds Max only, not used.
+
+## audio/
+
+`free-racing-sounds-audio.zip`, `free-vehicles-sounds-audio.zip` (moneywithjj on itch.io; royalty-free, may be
+committed to a project's repository; their notes say they were made with ElevenLabs Sound Effects): v0.66, in
+`www/sfx/pack/*.ogg` (mono Vorbis): ignition, a failed start, stall, quick rev, handbrake, tyre screech, heavy
+collision, wet road and gravel loops, petrol station ambience, trackside crowd, wrong way, position lost, a door, a
+horn. Not used: the garage roller door.

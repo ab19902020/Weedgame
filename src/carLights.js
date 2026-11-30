@@ -17,6 +17,8 @@ const MAX = 1400, MAXP = 160;
 const LAMPS = new Map();
 // where a model's lamps are: front and rear centres and heights, half the gap between each pair, one lamp or two
 export function lampsOf(model, def) {
+  // (v0.66) an imported car's own lamps, measured from its mesh when it loaded (lampMeasure.js, vehicles.js loadSet)
+  if (def?.lamps) return def.lamps;
   if (LAMPS.has(model)) return LAMPS.get(model);
   let r;
   if (def.wheels === 2) r = { fx: def.L / 2 - 0.12, fy: model === 'bicycle' || model === 'ebike' ? 0.95 : 0.98, fz: 0, rx: -def.L / 2 + 0.08, ry: 0.85, rz: 0, single: true };
