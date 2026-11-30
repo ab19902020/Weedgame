@@ -795,6 +795,35 @@ function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz) {
   return changed;
 }
 
+// (v0.68) the drawn ground round a building on a slope: where it stands above the building's floor just outside a
+// wall (its uphill side, burying the ground floor and the door), it's cut down to 10 cm over the floor within a
+// metre of the wall and banks back up at 1:1 beyond, as a house on a hillside is dug in; at most 1.2 m. Inside the
+// footprint the ground comes down to the floor too (it's hidden by the walls, but not poking through a doorway).
+// Only the drawn terrain: tile-edge vertices are left alone, so neighbouring tiles still meet.
+function carveRoundBuildings(tp, tn, tstep, B, ox, oz) {
+  const col = B?.col, P = B?.colPts; if (!col || !P) return false;
+  const S = STEP * tstep, last = tn - 1; let changed = false;
+  for (let k = 0; k < col.length; k += 4) {
+    const s0 = col[k], n = col[k + 1], top = col[k + 2], base = col[k + 3]; if (n < 3 || top - base < 1.5) continue;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < n; i++) { const x = P[(s0 + i) * 2] - ox, z = P[(s0 + i) * 2 + 1] - oz; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const R = 2.6, i0 = Math.max(1, Math.floor((x0 - R) / S)), i1 = Math.min(last - 1, Math.ceil((x1 + R) / S)), j0 = Math.max(1, Math.floor((z0 - R) / S)), j1 = Math.min(last - 1, Math.ceil((z1 + R) / S));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const vi = (j * tn + i) * 3, x = tp[vi], z = tp[vi + 2], y = tp[vi + 1];
+      if (y <= base + 0.1) continue;
+      let d = 1e9, ins = false;
+      for (let a = 0, b = n - 1; a < n; b = a++) {
+        const ax = P[(s0 + b) * 2] - ox, az = P[(s0 + b) * 2 + 1] - oz, bx = P[(s0 + a) * 2] - ox, bz = P[(s0 + a) * 2 + 1] - oz;
+        if ((bz > z) !== (az > z) && x < (ax - bx) * (z - bz) / (az - bz) + bx) ins = !ins;
+        const vx = bx - ax, vz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+        d = Math.min(d, Math.hypot(ax + vx * t - x, az + vz * t - z));
+      }
+      const want = ins ? base + 0.02 : base + 0.1 + Math.max(0, d - 1);
+      if (want < y) { tp[vi + 1] = Math.max(want, y - 1.2); changed = true; }
+    }
+  }
+  return changed;
+}
 // the terrain's normals again from its (carved) heights, as the build first worked them out from H
 function terrainNormals(tp, tnor, tn, S) {
   const last = tn - 1, y = (i, j) => tp[(j * tn + i) * 3 + 1];
@@ -1324,7 +1353,7 @@ function build(header, A, lod) {
     deckLines.push(pts.length, 0, NET.width[e]); for (const p of pts) deckLines.push(...p);
   }
   if (lod) {
-    if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz)) terrainNormals(tp, tnor, tn, STEP * tstep);
+    { const a = carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz), b = carveRoundBuildings(tp, tn, tstep, out.buildings, ox, oz); if (a || b) terrainNormals(tp, tnor, tn, STEP * tstep); }
     out.ground = G.pack();
     out.struct = S.pack();
     return out;
@@ -1574,7 +1603,7 @@ function build(header, A, lod) {
     }
     B.col = new Float32Array(col); B.colPts = new Float32Array(pts);
   }
-  if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz)) terrainNormals(tp, tnor, tn, STEP * tstep);
+  { const a = carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz), b = carveRoundBuildings(tp, tn, tstep, out.buildings, ox, oz); if (a || b) terrainNormals(tp, tnor, tn, STEP * tstep); }
   out.ground = G.pack();
   out.struct = S.pack();
   out.brk = new Float32Array(brk);
@@ -2063,7 +2092,13 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     !footprints[other].some((ring, k) => k > 0 && insideRing(ring, x, z)));
   for (let bi = 0; bi < P.length; bi++) {
     const m = M.subarray(bi * NM, bi * NM + NM), firstAttribute = B.x.length;
-    const base = m[0] + hmin, low = m[1] + hmin - 0.6, wallH = m[2], roof = m[3], rh = m[4];
+    let base = m[0] + hmin, low = m[1] + hmin - 0.6;
+    const wallH = m[2], roof = m[3], rh = m[4];
+    // (v0.68) seated on the ground as drawn: in a good many tiles the map's building bases sit on a different datum
+    // from the terrain (3.6 m low across whole tiles in Reading), so buildings were drawn with their doors and ground
+    // floors buried. The ground is read just outside the walls; a building buried all the way round comes up to the
+    // middle of the ground round it (its walls then run down past the low side), and every wall's foot reaches below the lowest ground (no gap under it on a slope).
+    { const gr = groundRound(footprints[bi][0], hAt); if (gr) { if (base < gr.min - 0.15) base = Math.max(gr.min, gr.mid - 0.15); low = Math.min(low, gr.min - 0.6); } }
     const rcx = m[5], rcz = m[6], rang = m[7], rL = m[8], rW = m[9], cls = m[10], lv = m[11], seed = m[13];
     const site = !lod && TILE_SITES ? TILE_SITES.get(bi) || null : null;
     if (site && !site.wallEntry) {
@@ -2313,6 +2348,26 @@ function roofFit(rings, cx, cz, angle, length, width) {
   for (let i=0;i<9;i++) { const mid=(lo+hi)/2; if (fits(mid)) lo=mid; else hi=mid; }
   return lo;
 }
+// the drawn ground just outside a building's outer ring (0.6 m out from every corner and every 2 m along each wall,
+// inside the tile): its lowest and highest
+function groundRound(ring, hAt) {
+  if (!ring || ring.length < 3) return null;
+  let cx = 0, cz = 0; for (const [x, z] of ring) { cx += x; cz += z; } cx /= ring.length; cz /= ring.length;
+  let min = Infinity, max = -Infinity; const ys = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 2));
+    for (let q = 0; q < m; q++) {
+      const px = ax + (bx - ax) * q / m, pz = az + (bz - az) * q / m, dx = px - cx, dz = pz - cz, dl = Math.hypot(dx, dz) || 1;
+      const x = px + dx / dl * 0.6, z = pz + dz / dl * 0.6;
+      if (x < 0 || z < 0 || x > TILE || z > TILE) continue;
+      const y = hAt(x, z); if (!(y > -1e4)) continue;
+      if (y < min) min = y; if (y > max) max = y; ys.push(y);
+    }
+  }
+  ys.sort((a, b) => a - b);
+  return min < Infinity ? { min, max, mid: ys[Math.floor(ys.length / 2)] } : null;
+}
+
 function addRoof(B, cx, cz, ang, L, W, eave, rh, type, ex, cls, seed, base = 0, coarse = false, open = [true, true]) {
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const part = k => [...ex.slice(0, 3), k];

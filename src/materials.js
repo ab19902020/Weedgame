@@ -816,15 +816,19 @@ export function buildingMaterial() {
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
   // (shop glass a touch less mirror-like than house windows, and the frames satin, not glossy)
-  m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.62), float(0.35), wet.mul(isRoof.add(isFlat).add(isWall.mul(0.4)))), float(0.42), trimAll), float(0.62), shopFrame.add(sFrame).min(1)), mix(float(0.04), float(0.16), shopFront), glass.add(isDoor.mul(0.6)).min(1));
+  m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.62), float(0.35), wet.mul(isRoof.add(isFlat).add(isWall.mul(0.4)))), float(0.42), trimAll), float(0.62), shopFrame.add(sFrame).min(1)), mix(float(0.09), float(0.18), shopFront), glass.add(isDoor.mul(0.6)).min(1));
   m.metalnessNode = float(0);
   // glass mirrors the sky map, which has no street in it: towards the horizon (a shop window seen along the
   // parade, a block's windows from below) occlude that reflection, as the buildings and trees opposite would
   const rW = reflect(viewDir().negate(), nW);
-  m.aoNode = mix(float(1), smoothstep(-0.05, 0.4, rW.y).mul(0.5).add(0.45), glass.add(doorGlass).min(1));
+  // (v0.68) seen side-on, glass mirrors the street and the fronts opposite, never open sky: the renderer's Fresnel
+  // took a window towards a full mirror of the bright sky map at a glancing angle, and the shader's own sky
+  // reflection went on top, so shop fronts along a parade flared white. Both are held down towards grazing.
+  const graze = pow(float(1).sub(max(dot(nW, viewDir()), 0)), 3);
+  m.aoNode = mix(float(1), smoothstep(-0.05, 0.4, rW.y).mul(0.5).add(0.45).mul(float(1).sub(graze.mul(0.6))), glass.add(doorGlass).min(1));
   const plain = glass.add(frame).add(isDoor).add(sill).add(trimAll).add(balRail).add(slabs).min(1);
   m.normalNode = perturb(nW, d, mix(float(1.0), float(0.7), isRender).mul(float(1).sub(plain)).mul(float(1).sub(isRoof.mul(0.8))));
-  const refl = skyReflection(p, nW, glass.mul(float(1).sub(balOcc)).mul(mix(float(0.55), float(1), h1(roomSeed.mul(17.3)).max(shopFront))).mul(mix(mix(float(0.6), float(1.0), curtainW.add(ribbon.mul(0.5))), float(0.18), shopFront)).add(wet.mul(isRoof).mul(0.25)));
+  const refl = skyReflection(p, nW, glass.mul(float(1).sub(balOcc)).mul(float(1).sub(graze.mul(0.55))).mul(mix(float(0.55), float(1), h1(roomSeed.mul(17.3)).max(shopFront))).mul(mix(mix(float(0.6), float(1.0), curtainW.add(ribbon.mul(0.5))), float(0.18), shopFront)).add(wet.mul(isRoof).mul(0.25)));
   const daylight = float(1).sub(U.night).mul(mix(float(0.07), float(0.04), U.cover));
   // ceiling light: brighter towards the top of the room and the back wall
   const pool = hy.div(fh).mul(0.6).add(0.55).mul(mix(float(0.8), float(1.15), hitBack));
