@@ -107,6 +107,8 @@ export const GRIP_BONUS = 1.13;
 // your car in a race (v0.65): 10% more grip, the wheel turning a fifth quicker at speed, and the stability control's
 // idea of a steady turn understeering much less at racing speeds (it pulled the car back to well under the turn the
 // steering asked for: 56% of it at 100 km/h, 39% at 140), so the car turns in as far as you point it
+// (v0.67) in a race, a wall scrapes off 30% less speed (a glancing touch keeps almost all of it)
+export const RACE_WALL = 0.7;
 export const RACE_FEEL = { grip: 1.1, steerRate: 1.2, usSpeed: 60 };   // a touch more grip for the player than the tyres would give: fun before simulation
 export function steerLock(P, u, surf, A) {
   let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
@@ -519,7 +521,7 @@ export class CarDynamics {
         const before = [ph.vx, ph.vz];
         // (a driven car glancing off a wall slides along it and keeps most of its speed; a square hit still stops it)
         const vt = byPlayer ? this.pointVel(ph, r0x, r0z, -nz, nx) : 0;
-        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) : 0.35));
+        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
         this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
       }
@@ -573,7 +575,10 @@ export class CarDynamics {
         const tx = -nz, tz = nx, vt = (va[0] - vb[0]) * tx + (va[1] - vb[1]) * tz;
         const rta = ra[0] * tz - ra[1] * tx, rtb = rb[0] * tz - rb[1] * tx;
         let jt = -vt / (1 / P.m + rta * rta / P.Iz + (kinematic ? 0 : 1 / mB + rtb * rtb / IB));
-        jt = Math.max(-0.3 * j, Math.min(0.3 * j, jt));
+        // (v0.67) two racers rubbing in a race slide off each other: a third of the scrape (it took the speed out of
+        // every touch, so a nudge felt like a crash)
+        const raceRub = pair && !!this.G.racing?.race && (v.racer || v.player) && (o.racer || o.player), mu = raceRub ? 0.1 : 0.3;
+        jt = Math.max(-mu * j, Math.min(mu * j, jt));
         ph.vx += jt * tx / P.m; ph.vz += jt * tz / P.m; ph.w += rta * jt / P.Iz;
         this.kick(v, (j * nx + jt * tx) / P.m, (j * nz + jt * tz) / P.m, fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, cx, cz, -vn, nx, nz, o);
@@ -581,7 +586,8 @@ export class CarDynamics {
         if (pair) {
           oph.vx -= (j * nx + jt * tx) / Po.m; oph.vz -= (j * nz + jt * tz) / Po.m; oph.w -= (rnb * j + rtb * jt) / Po.Iz;
           const pc = v.player && o.driven ? v : o.player && v.driven ? o : null;
-          if (pc && -vn > 1.2) pc.knockT = Math.max(pc.knockT || 0, 1.1);
+          // (a police PIT: the stability control can't hold the tail for a second. Not a rival's touch in a race, v0.67)
+          if (pc && -vn > 1.2 && !raceRub) pc.knockT = Math.max(pc.knockT || 0, 1.1);
           if (Math.abs(vn) > 1.5) this.G.events.emit('vehicleHit', { by: v, other: o, speed: Math.abs(vn) });
           this.damage(o, Po, cx, cz, j / Po.m);
           const ofx = Math.cos(o.heading), ofz = Math.sin(o.heading);

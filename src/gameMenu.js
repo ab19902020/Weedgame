@@ -5,6 +5,8 @@ const choices={
   colour:['Route colour','Mint','Amber','Blue'],
   steering:['Steering (touch)','Steering wheel','Buttons','Tilt'],
   handling:['Handling','Easy (assists on)','Realistic (fewer assists)'],
+  // the racing line's arrows on the road in a race (raceFx.js): all the way round, only the corners and braking zones, or none
+  raceLine:['Racing line','Full (all the way round)','Corners (braking and turns)','Off'],
   wildlife:['Wildlife','Plenty','Realistic'],
   buttons:['Touch button size','Standard','Large','Compact'],
   rumble:['Controller vibration','On','Off'],
@@ -71,6 +73,7 @@ export class GameMenu {
     if(this.settings.steering==='Tilt'){try{this.hud.G.input.calibrateTilt();}catch{}}
     if(this.hud.G.haptics)this.hud.G.haptics.on=this.settings.rumble!=='Off';
     this.hud.G.aimAssist=this.settings.aim==='Lock-on (auto aim)';
+    this.hud.G.raceLine=/^Off/.test(this.settings.raceLine||'')?'off':/^Corners/.test(this.settings.raceLine||'')?'corners':'full';
   }
   resetInput(){const i=this.hud.G.input;i.release();i.keys.clear();i.pressed.clear();i.held.clear();}
   open(){this.resetInput();this.el.hidden=false;this.el.querySelector('nav button').focus();}

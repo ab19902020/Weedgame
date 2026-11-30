@@ -66,6 +66,8 @@ const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : clamp(i, 0, R.n - 1);
 export function progress(R, r) { const s = R.S[r.i] - (R.loop ? 0 : R.S[R.start]); return r.lap * R.total + (R.loop && r.lap === 0 && r.i > R.n * 0.7 ? s - R.total : s); }
 
 // a racing driver: steering, throttle and brake for one rival on the line this frame (in the controls carPhysics takes)
+// how hard a rival plans to slow for the corners ahead (v0.67)
+export const RIVAL_BRAKE = 0.5 * G0;
 export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
   const P = params(v.model), h = v.heading, fx = Math.cos(h), fz = Math.sin(h);
   const sp = ph.vx * fx + ph.vz * fz;
@@ -102,13 +104,24 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
   const tau = Math.abs(sp) > 8 ? 0.06 : 0.02;
   r.steerF = (r.steerF ?? steer) + (steer - (r.steerF ?? steer)) * (1 - Math.exp(-dt / tau)); steer = r.steerF;
   // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver)
-  const grip = Math.sqrt(P.mu * (r.grip || 0.95)), j2 = idx(R, r.i + 2);
-  let want = Math.min(R.VMAX[r.i], R.VMAX[j2]) * grip * (r.pace || 1);
+  // (v0.67) the speed to be doing now, from every corner in the next 120 m slowed for at a comfortable 0.5 g, so a
+  // rival starts braking early and gently, as a driver does, instead of looking 8 m ahead and standing on the brakes
+  // at the last moment (peaks of 1.7 g, and the player behind went into the back of it)
+  const grip = Math.sqrt(P.mu * (r.grip || 0.95)), pace = r.pace || 1;
+  let want = R.VMAX[r.i] * grip * pace;
+  for (let k = 1, d = 0; k <= 30; k++) {
+    const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
+    const vk = R.VMAX[b] * grip * pace; want = Math.min(want, Math.sqrt(vk * vk + 2 * RIVAL_BRAKE * d));
+  }
   want = Math.min(want, P.vmax * 0.97);
-  if (block < 1e9) want = Math.min(want, blockV + Math.max(0, block - 6) * 0.6);
-  if (Math.abs(err) > 0.9 && sp > 8) want = Math.min(want, 8);                   // badly off line: slow to get back on
-  let thr = clamp((want - sp) * 0.45 + 0.05, -1, 1), brk = 0;
-  if (thr < -0.05) { brk = clamp(-thr * 1.6, 0, 1); thr = 0; }
+  // behind a slower car: ease down towards its speed over the gap, not snap to it
+  if (block < 1e9) want = Math.min(want, Math.sqrt(blockV * blockV + 2 * RIVAL_BRAKE * Math.max(0, block - 7)));
+  if (Math.abs(err) > 0.9 && sp > 8) want = Math.min(want, Math.max(8, sp - 4));    // badly off line: slow to get back on
+  let thr = clamp((want - sp) * 0.45 + 0.05, -1, 1), brkT = 0;
+  if (thr < -0.05) { brkT = clamp((sp - want) * 0.22, 0, 0.8); thr = 0; }
+  // a foot on the pedal: it goes down over about a third of a second and comes off quicker
+  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 3);
+  const brk = r.brkF > 0.03 ? r.brkF : 0;
   // stuck (against a wall, nosed into a car): back out with the wheel the other way, then on again
   if (r.revT > 0) { r.revT -= dt; return { throttle: -0.8, brake: 0, steer: -r.revSteer, handbrake: false, assists: 1 }; }
   r.stuckT = thr > 0.4 && Math.abs(sp) < 1.2 ? (r.stuckT || 0) + dt : Math.max(0, (r.stuckT || 0) - dt);

@@ -20,7 +20,7 @@ import { U } from './env.js';
 import { K_NITRO } from './fireFx.js';
 import { RaceGate, ScreenFlag, GateBurst } from './raceProps.js';
 
-const N_CHEV = 48, STEP = 3.2;
+const N_CHEV = 70, STEP = 3.2, REACH = 200;   // (v0.67: 200 m of arrows ahead, was 150)
 const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : Math.max(0, Math.min(R.n - 1, i));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // a full-screen layer's opacity, written only when it changes, and the layer out of the page while it's clear
@@ -72,7 +72,7 @@ export class RaceFx {
     m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -4;
     const tx = texture(chevronTexture(), uv());
     m.colorNode = vec3(1.4, 1.4, 1.4);   // (times the per-chevron colour: instanceColor)
-    m.opacityNode = tx.a.mul(attribute('iFade', 'float')).mul(0.85);
+    m.opacityNode = tx.a.mul(attribute('iFade', 'float')).mul(0.95);
     this.line = new THREE.InstancedMesh(g, m, N_CHEV); this.line.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.line.frustumCulled = false; this.line.count = 0; this.line.renderOrder = 3; this.lineFade = fade;
     this.line.setColorAt(0, this._c.set(1, 1, 1)); this.line.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -126,8 +126,11 @@ export class RaceFx {
     const sp = Math.max(0, car.sp || 0), grip = Math.sqrt(race.gripMe || 1);
     const brake = 0.9 * 9.81;
     let n = 0;
-    if (G.settings?.drivingLine !== false && race.state === 'racing' && me.done == null) {
-      const start = me.i + 2, end = R.loop ? start + Math.round(150 / 4) : Math.min(R.n - 2, start + Math.round(150 / 4));
+    // (v0.67) Menu → Settings → Racing line: 'full' all the way round, 'corners' only where you'll need to brake or
+    // turn (and the run-in to them), 'off'; bigger, brighter arrows reaching 200 m ahead
+    const mode = G.raceLine || 'full';
+    if (mode !== 'off' && G.settings?.drivingLine !== false && race.state === 'racing' && me.done == null) {
+      const start = me.i + 2, end = R.loop ? start + Math.round(REACH / 4) : Math.min(R.n - 2, start + Math.round(REACH / 4));
       let acc = 0, prevX = R.X[idx(R, start)], prevZ = R.Z[idx(R, start)], dist = 0;
       for (let j = start; j < end && n < N_CHEV; j++) {
         const k = idx(R, j), k2 = idx(R, j + 1), seg = Math.hypot(R.X[k] - prevX, R.Z[k] - prevZ); prevX = R.X[k]; prevZ = R.Z[k];
@@ -135,12 +138,15 @@ export class RaceFx {
         // the speed you could be doing by the time you get here braking hard, against what the corner allows
         const allow = R.VMAX[k] * grip * 1.02, need = Math.sqrt(Math.max(0, sp * sp - 2 * brake * Math.max(0, dist - 8)));
         const over = need - allow;   // > 0: you'll be too fast here unless you brake
+        // (in 'corners': a straight you can stay flat on through draws nothing; a bend, or a braking zone and the
+        // 40 m running into one, does)
+        if (mode === 'corners' && over < -6 && R.VMAX[k] > 42 && R.VMAX[idx(R, j + 10)] > 42) continue;
         if (over > 4) this._c.setRGB(1, 0.12, 0.08); else if (over > -2) this._c.setRGB(1, 0.72, 0.1); else this._c.setRGB(0.15, 0.95, 0.4);
         const hd = Math.atan2(R.Z[k2] - R.Z[k], R.X[k2] - R.X[k]), y = G.tiles.ground(R.X[k], R.Z[k], R.Y[k] + 1) ?? R.Y[k];
         this._q.setFromAxisAngle(this._y, -hd);
-        this._m.compose(this._p.set(R.X[k], y + 0.07, R.Z[k]), this._q, this._s.set(1.5, 1, 1.2));
+        this._m.compose(this._p.set(R.X[k], y + 0.07, R.Z[k]), this._q, this._s.set(2.3, 1, 1.8));
         this.line.setMatrixAt(n, this._m); this.line.setColorAt(n, this._c);
-        this.lineFade.array[n] = clamp(1 - dist / 150, 0, 1) * clamp((dist - 4) / 6, 0, 1);
+        this.lineFade.array[n] = clamp(1.25 - dist / REACH, 0, 1) * clamp((dist - 4) / 6, 0, 1);
         n++;
       }
     }
