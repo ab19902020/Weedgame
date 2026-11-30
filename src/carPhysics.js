@@ -98,7 +98,11 @@ export const paramsFor = v => params(v.model, v.tune);
 // the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
 // no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
 // gentler response to small inputs at speed so motorway corrections stay fine
-export const GRIP_BONUS = 1.13;   // a touch more grip for the player than the tyres would give: fun before simulation
+export const GRIP_BONUS = 1.13;
+// your car in a race (v0.65): 10% more grip, the wheel turning a fifth quicker at speed, and the stability control's
+// idea of a steady turn understeering much less at racing speeds (it pulled the car back to well under the turn the
+// steering asked for: 56% of it at 100 km/h, 39% at 140), so the car turns in as far as you point it
+export const RACE_FEEL = { grip: 1.1, steerRate: 1.2, usSpeed: 60 };   // a touch more grip for the player than the tyres would give: fun before simulation
 export function steerLock(P, u, surf, A) {
   let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
   if (u > 6) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + 0.1; maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
@@ -248,7 +252,9 @@ export class CarDynamics {
     // back of the car comes round as it does in a real PIT
     const kn = v.knockT > 0 ? 0.12 : 1;
     const A = ctl ? Math.max(0, Math.min(1, ctl.assists ?? 1)) : 0, AS = (A * Math.max(0.9, P.assist) + (1 - A) * 0.6 * P.assist) * kn;
-    const muS = P.mu * ph.surf * (ctl ? GRIP_BONUS : 1);
+    // (v0.65) your car in a race: a little more grip and a car that turns in as far as you point it (RACE_FEEL)
+    const RF = ctl && v.player && this.G.racing?.race ? RACE_FEEL : null;
+    const muS = P.mu * ph.surf * (ctl ? GRIP_BONUS : 1) * (RF ? RF.grip : 1);
     if (ctl) {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
       else if (ctl.throttle < -0.05) { if (u > 0.8) brk = -ctl.throttle; else { thr = -ctl.throttle; ph.gear = -1; } }
@@ -276,7 +282,7 @@ export class CarDynamics {
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
-      const rate = 4.8 / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.7 : 1);
+      const rate = 4.8 / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.7 : 1) * (RF ? RF.steerRate : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {
@@ -317,7 +323,7 @@ export class CarDynamics {
     const mg = P.m * G0, dz = P.m * ph.ax * P.cg / P.wb;
     const Fzf = Math.max(mg * 0.12, mg * P.fw - dz), Fzr = Math.max(mg * 0.12, mg * (1 - P.fw) + dz);
     // (driven cars, yours and the racers: tyres a little grippier than the book, for a car that turns and stops)
-    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1);
+    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1);
     // ---- tyre forces
     const vf = vl + ph.w * P.a, vr = vl - ph.w * P.b;
     const ufw = u * cd + vf * sd, vfw = -u * sd + vf * cd;
@@ -384,7 +390,7 @@ export class CarDynamics {
     // outside front wheel would, and the engine is eased (traction control reads ph.esc next step)
     ph.esc = 0;
     if (ctl && !hb && speed > 5 && u > 2) {
-      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / 32) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
+      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / (RF ? RF.usSpeed : 32)) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
       const wRef = Math.max(-wCap, Math.min(wCap, wRef0)), over = Math.abs(ph.w) - Math.abs(wRef);
       if ((over > 0.03 && Math.sign(ph.w) === Math.sign(wRef || ph.w)) || (Math.sign(ph.w) !== Math.sign(wRef) && Math.abs(ph.w) > 0.06 && Math.abs(wRef) > 0.02)) {
         Mz -= (ph.w - wRef) * P.Iz * 9 * AS * Math.min(1, (ph.hbAge ?? 9) / 0.6);

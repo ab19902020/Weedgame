@@ -83,3 +83,18 @@ test('the handbrake brings the tail round the same either way, steering late sti
   }
   for (const m of ['hatch', 'sports']) assert.ok(hbTurn(m, 40, 1, 0.3) > 40, `${m}: steering 0.3 s after pulling it still turns the car`);
 });
+
+test('in a race your car grips more and turns in quicker, still without spinning; free roam is unchanged', () => {
+  const turn45 = (m, race) => {
+    const dyn = world(0); if (race) dyn.G.racing = { race: {} };
+    const v = car(m); at(dyn, v, 100 / 3.6); const h0 = v.heading;
+    for (let t = 0; t < 4; t += 1 / 60) { dyn.drive(v, 1 / 60, { throttle: 0.55, steer: 1, assists: 1 }); if (Math.abs(v.heading - h0) > Math.PI / 4) return t; }
+    return 9;
+  };
+  for (const m of ['porsche911', 'jaguargt2', 'sports', 'bmwm3']) {
+    const free = turn45(m, false), race = turn45(m, true);
+    assert.ok(race < free * 0.96, `${m}: 45° in ${race.toFixed(2)} s racing vs ${free.toFixed(2)} s free`);
+    const raceWorld = wet => { const d = world(wet); d.G.racing = { race: {} }; return d; };
+    for (const wet of [0, 1]) for (const [name, f] of Object.entries(CASES)) { const worst = f(raceWorld(wet), car(m), 1); assert.ok(worst < 16, `${m} racing ${wet ? 'wet' : 'dry'}, ${name}: slid ${worst.toFixed(0)}°`); }
+  }
+});
