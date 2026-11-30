@@ -450,6 +450,10 @@ function crowdMaterial(tex = null) {
     const loft = sin(y.mul(74)).mul(.0025).add(.007).mul(quilt);
     p = p.add(n.mul(loft));
     }
+    // ---- talking (lip sync, v0.69): the lower face below the mouth drops and tucks back a little as the mouth opens
+    { const mouth = sel(iW1.z.lessThan(0.0001), iW1.w, float(0));
+      const jawW = isTorso.mul(eq(sk.z, 0)).mul(smoothstep(1.579, 1.56, y)).mul(smoothstep(1.49, 1.525, y)).mul(smoothstep(0.0, 0.05, p.z));
+      p = p.add(vec3(0, mouth.mul(jawW).mul(-0.012), mouth.mul(jawW).mul(-0.003))); }
     // ---- gait and pose angles
     const idle = float(1).sub(amp.min(1));
     const brace = eq(pose, 8).mul(iAnim.w), seated = eq(pose, 9);
@@ -996,6 +1000,7 @@ export function writeCrowdMember(S, i, a, citizen = false) {
   // wounds (gore.js): none is a zero radius
   const Wd = a.wounds, W0 = S.iW0?.array, W1 = S.iW1?.array;
   if (!W0) return;
-  if (Wd?.length) { const w = Wd[0]; W0[o] = w.a; W0[o + 1] = w.y; W0[o + 2] = w.r; W0[o + 3] = w.k; const v = Wd[1]; if (v) { W1[o] = v.a; W1[o + 1] = v.y; W1[o + 2] = v.r; W1[o + 3] = v.k; } else W1[o + 2] = 0; }
-  else { W0[o + 2] = 0; W1[o + 2] = 0; }
+  // (no second wound: its last slot carries how open the mouth is, for lip sync, v0.69)
+  if (Wd?.length) { const w = Wd[0]; W0[o] = w.a; W0[o + 1] = w.y; W0[o + 2] = w.r; W0[o + 3] = w.k; const v = Wd[1]; if (v) { W1[o] = v.a; W1[o + 1] = v.y; W1[o + 2] = v.r; W1[o + 3] = v.k; } else { W1[o + 2] = 0; W1[o + 3] = a.mouth || 0; } }
+  else { W0[o + 2] = 0; W1[o + 2] = 0; W1[o + 3] = a.mouth || 0; }
 }

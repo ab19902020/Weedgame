@@ -16,7 +16,11 @@ export function makeCowHead() {
   // +z is forward (the way he faces), +y up; sizes in metres
   add(sph, white, 0, 0.02, 0, 0.15, 0.16, 0.17);                 // skull
   add(sph, white, 0, -0.05, 0.11, 0.12, 0.11, 0.13);             // face, down towards the muzzle
-  add(sph, pink, 0, -0.1, 0.2, 0.11, 0.075, 0.075);              // muzzle
+  add(sph, pink, 0, -0.085, 0.2, 0.11, 0.06, 0.075);             // muzzle (the upper lip)
+  // the lower jaw, hinged under the face so it drops as he talks (lip sync, v0.69), and the dark of the mouth behind
+  add(sph, black, 0, -0.118, 0.205, 0.085, 0.03, 0.06);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.11, 0.1); g.add(jaw); g.userData.jaw = jaw;
+  { const m = new THREE.Mesh(sph, pink); m.position.set(0, -0.02, 0.1); m.scale.set(0.095, 0.04, 0.07); m.castShadow = true; jaw.add(m); }
   add(sph, black, 0.035, -0.09, 0.27, 0.018, 0.012, 0.01);       // nostrils
   add(sph, black, -0.035, -0.09, 0.27, 0.018, 0.012, 0.01);
   add(sph, eye, 0.075, 0.04, 0.13, 0.024, 0.028, 0.02);          // eyes
@@ -36,7 +40,7 @@ export function makeCowHead() {
 // keep the head on the rig's head bone, facing the body's way (the bone's own axes depend on the rig)
 const _p = new THREE.Vector3();
 export class CowHead {
-  constructor(scene) { this.scene = scene; this.g = null; this.on = false; }
+  constructor(scene) { this.scene = scene; this.g = null; this.on = false; this.mouth = 0; }
   set(on) { this.on = on; if (this.g) this.g.visible = on; }
   // around the people draw: hidden unless the rig was posed this frame (in a car, far off, the drone up)
   begin() { this.posed = false; }
@@ -48,6 +52,7 @@ export class CowHead {
     slot.head.getWorldPosition(_p);
     this.g.position.set(_p.x, _p.y + 0.06, _p.z);
     this.g.rotation.set(0, Math.PI / 2 - a.heading, 0);
+    this.g.userData.jaw.rotation.x = this.mouth * 0.42;   // (story.js sets mouth from Dez's line playing)
     this.g.visible = slot.root.visible !== false && a.visible !== false;
   }
 }

@@ -45,6 +45,46 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.69.0
+
+The game is voiced. Every line is generated with Fish Audio's text-to-speech (model `s2.1-pro-free`), using voices
+from its library picked for the accents in the script. The tool is `tools/audio/fish_vo.py`.
+
+* **Chapter 1 is fully voiced, with no subtitles.** All 78 lines are recorded.
+  * Dez: a young, cheeky South-East voice.
+  * Kez: a young London street (MLE) voice.
+  * Brian: a gritty older Cockney.
+  * Smudge: deep and dry.
+  * The six drop customers each have their own voice.
+  * The police come over a band-passed, crushed radio.
+  * Each line is performed to the script's direction. The delivery note ("flustered, cheerful", "whispering, jumpy" and so on) goes to the model as an S2 expression tag in square brackets, which steers how the line is said without being spoken.
+  * Subtitles are gone from cutscenes and the HUD.
+  * The phone's call screen shows who is speaking instead of the words.
+  * A line shows as text only if its recording is missing or fails to load.
+* **Lip sync.** Each recording has a mouth track: how open the mouth is, 25 times a second, measured from the speech band's level (`lipsync.json` beside the clips).
+  * Dez's cow head has a hinged lower jaw that opens with his lines.
+  * Brian, Smudge and the drop customers (the procedural people in `humans.js`) drop their jaw as they talk. The jaw opening rides in the second wound slot's spare channel, so no new vertex data is added.
+  * People in the street move their mouths with whatever they say.
+* **United Road FM has a presenter, Gaz.** Between songs he usually says what's coming next (three intros for each of the 15 songs). Before the intro he often has some chat:
+  * one of 20 short British comedy bits (potholes, the M4, the meal deal, his nan unplugging the transmitter, someone who swears they saw a cow driving a hatchback through Whitley);
+  * a station ident;
+  * something about the moment: rain, sun, late night, the morning, or a police chase if you're wanted.
+  * Links play through the station's levelling chain, and recent ones aren't repeated.
+  * Skip (⏭ / R1) jumps straight to the song.
+  * The pop-up card shows "Gaz on the mic".
+* **People in the street talk.** On foot, now and then someone near you says something:
+  * a hello as you pass;
+  * a bit of a phone call or a mutter to themselves;
+  * a grumble about the rain;
+  * during Chapter 1, a double take at the cow.
+* **People react out loud** when honked at, bumped, knocked down or caught near gunfire. Voices are matched to the speaker's sex, and 122 lines are spread over eight voices.
+* **The police are voiced in a pursuit.** You hear the loudhailer from the nearest police car ("Driver of the vehicle, pull over now!") and officers shouting on foot ("Stop! Police!"). In your car, a scanner crackles with their radio now and then.
+* **Files:**
+  * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json` and `barks.json`.
+  * The clips are mono 64 kb/s MP3s, trimmed and levelled to -16 LUFS: about 10 MB in all.
+  * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
+  * Tests: `voices.test.mjs` (new) and `chapter1.test.mjs`. 265 pass.
+
 ## New in v0.68.0
 
 Buildings:

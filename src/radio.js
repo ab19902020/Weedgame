@@ -30,7 +30,7 @@ export const gainFor = (lufs, target = TARGET_LUFS) => +Math.pow(10, (target - l
 const track = (f, target) => [T[f][0], f, gainFor(T[f][1], target), T[f][1]];
 const songs = fs => fs.map(f => track(f, TARGET_LUFS));
 export const STATIONS = [
-  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day', tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3']) },
+  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: true, tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3']) },
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
   { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },
@@ -57,6 +57,28 @@ export function advanceLive(pos, elapsed, count, durOf) {
   for (let n = 0; n < 200; n++) { const d = durOf(index) || SONG_GUESS; if (time < d - 1) break; time -= d; index = nextTrack(index, count, 1); }
   return { index, time: Math.max(0, time) };
 }
+// ---------------------------------------------------------------- the presenter (v0.69)
+// United Road FM has a host, Gaz (Fish Audio voice, tools/audio/fish_vo.py radio; the script is
+// www/data/vo/radio_dj.json, the clips www/audio/radio_dj/). Between songs he usually says what's next, and now and
+// then first has a bit of chat: a joke, a station ident, or something about the weather, the time of day or a police
+// chase going on. A link plays through the same media element and Web Audio chain as the songs.
+export const DJ_CHANCE = 0.8, DJ_CHAT = 0.45;
+export function pickLink(dj, songKey, ctx = {}, rand = Math.random, recent = []) {
+  if (!dj) return [];
+  const by = k => dj.filter(l => l.kind === k && !recent.includes(l.id));
+  const pick = a => a.length ? a[Math.floor(rand() * a.length)].id : null;
+  const out = [];
+  if (rand() < DJ_CHAT) {
+    const cond = ctx.chase ? 'chase' : ctx.rain > 0.3 ? 'rain' : ctx.hour >= 22 || ctx.hour < 5 ? 'night' : ctx.hour >= 6 && ctx.hour < 10 ? 'morning' : ctx.sunny ? 'sun' : null;
+    const r = rand(), kind = cond && r < 0.4 ? cond : r < 0.8 ? 'joke' : 'ident';
+    const c = pick(by(kind)) || pick(by('joke')); if (c) out.push(c);
+  }
+  const s = pick(dj.filter(l => l.kind === 'song' && l.song === songKey && !recent.includes(l.id))) || pick(dj.filter(l => l.kind === 'song' && l.song === songKey));
+  if (s) out.push(s);
+  return out;
+}
+const DJ_GAIN = 1.26;   // the clips are levelled to -16 LUFS; the songs play at -14
+
 // how loud the radio plays under everything else: under a story line, a phone call or a cutscene it ducks down
 export function duckFor(G) { const st = G?.story; if (!st) return 1; return st.vo?.cur || st.callState && !st.callState.ended || st.scene ? 0.22 : 1; }
 const store = { get(k, d) { try { const v = localStorage.getItem('greenCounty.radio.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('greenCounty.radio.' + k, JSON.stringify(v)); } catch { } } };
@@ -72,10 +94,12 @@ export class GameRadio {
     this.resume = this.pos;   // (older name)
     this.fade = 0; this.fadeTo = 0; this.duck = 1;
     this.audio = new Audio(); this.audio.preload = 'metadata';
-    this.audio.addEventListener('ended', () => { if (this.current !== 'off') this.skip(1); });
+    this.audio.addEventListener('ended', () => { if (this.current === 'off') return; if (this.link) this.linkNext(); else if (!this.startLink()) this.skip(1); });
+    this.recentLinks = [];
+    fetch('data/vo/radio_dj.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/radio_dj/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.dj = d.lines.filter(l => have.has(l.id)).map(({ id, kind, song }) => ({ id, kind, song })); })).catch(() => { });
     this.audio.addEventListener('error', () => { this.status = 'Audio unavailable — install the radio asset pack'; this.refresh(); });
     this.audio.addEventListener('loadedmetadata', () => {
-      const p = this.pos[this.current]; if (!p) return;
+      const p = this.pos[this.current]; if (!p || this.link) return;
       if (Number.isFinite(this.audio.duration)) this.durs.set(this.current + ':' + p.index, this.audio.duration);
       if (p.time > 0) this.audio.currentTime = Math.min(p.time, Math.max(0, this.audio.duration - .2));
     });
@@ -113,7 +137,7 @@ export class GameRadio {
   }
   trackOf(id = this.current) { const s = byId(id), p = this.pos[id]; return s && p && s.tracks.length ? s.tracks[this.order[id][p.index % s.tracks.length]] : null; }
   setVolume() {
-    const t = this.trackOf(), gain = t?.[2] ?? 1, level = this.volume * (this.attenuation ?? 1) * this.fade * this.duck;
+    const t = this.trackOf(), gain = this.link ? DJ_GAIN : t?.[2] ?? 1, level = this.volume * (this.attenuation ?? 1) * this.fade * this.duck;
     const g = this.noGraph ? null : this.graph();
     if (g) { const now = g.A.currentTime; g.trackG.gain.setTargetAtTime(gain, now, 0.05); g.vol.gain.setTargetAtTime(level * level, now, 0.04); }
     // (no Web Audio yet: the element's volume, which can't boost, so the gain is only allowed to cut)
@@ -126,7 +150,7 @@ export class GameRadio {
     if (me.vehicle) { const v = this.G.brothers.vehicleOf(me); return v && v.def?.wheels !== 2 ? 'car:' + v.id : null; }
     const IN = this.G.interiors?.at(me); return IN?.plan?.items?.some(i => i.type === 'radio') ? 'home:' + IN.site.id : null;
   }
-  savePosition() { const p = this.pos[this.current]; if (p && Number.isFinite(this.audio.currentTime) && !this.audio.error && this.audio.readyState > 0) p.time = this.audio.currentTime; }
+  savePosition() { const p = this.pos[this.current]; if (this.link) { if (p) p.time = 0; return; } if (p && Number.isFinite(this.audio.currentTime) && !this.audio.error && this.audio.readyState > 0) p.time = this.audio.currentTime; }
   leave() { if (this.current !== 'off') { this.savePosition(); this.leftAt[this.current] = performance.now(); } }
   setContext(key) {
     if (key === this.context) return; this.leave(); this.close();
@@ -163,7 +187,7 @@ export class GameRadio {
   tune(id) {
     const s = byId(id); if (!this.context || !s) return;
     if (id === this.current && id !== 'off') { this.manualPause = false; this.play(); this.refresh(); return; }
-    this.leave(); this.audio.pause(); this.stopAfterFade = false;
+    this.leave(); this.audio.pause(); this.stopAfterFade = false; this.link = null;
     this.current = id; this.selected = id; this.devices.set(this.context, id); this.last = id; store.set('last', id); this.manualPause = false; this.status = '';
     if (s.kind === 'MUSIC') { const p = this.pos[id], away = this.leftAt[id] != null ? (performance.now() - this.leftAt[id]) / 1000 : Math.random() * SONG_GUESS * s.tracks.length; Object.assign(p, advanceLive(p, away, s.tracks.length, i => this.durs.get(id + ':' + i))); }
     this.fade = 0; this.fadeTo = id === 'off' ? 0 : 1;
@@ -186,8 +210,33 @@ export class GameRadio {
     this.setVolume(); this.audio.play().catch(() => { this.status = 'Press Play to start audio'; this.refresh(); });
   }
   pauseToggle() { if (this.current === 'off') return; if (this.audio.paused) { this.manualPause = false; this.play(); } else { this.manualPause = true; this.audio.pause(); } this.refresh(); }
+  // a song finished on a station with a presenter: move on to the next song, but first Gaz's link to it
+  startLink() {
+    const s = byId(this.current), p = this.pos[this.current]; if (!s?.dj || !this.dj?.length || !p || Math.random() > DJ_CHANCE) return false;
+    p.index = nextTrack(p.index, s.tracks.length, 1); p.time = 0;
+    if (p.index === 0) this.order[s.id] = shuffleOrder(s.tracks.length);
+    const song = this.trackOf()[1].replace(/\.\w+$/, ''), W = this.G.world;
+    const ids = pickLink(this.dj, song, { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5, chase: (this.G.wanted?.level ?? 0) > 0 }, Math.random, this.recentLinks);
+    if (!ids.length) return false;
+    this.recentLinks = [...this.recentLinks, ...ids].slice(-24);
+    this.link = { ids, i: -1 }; this.linkNext(); return true;
+  }
+  linkNext() {
+    const L = this.link; if (!L) return;
+    if (++L.i >= L.ids.length) { this.link = null; this.load(); this.refresh(); return; }
+    const tok = this.loadTok = (this.loadTok || 0) + 1, url = 'audio/radio_dj/' + L.ids[L.i] + '.mp3';
+    const start = src => { if (tok !== this.loadTok || this.link !== L) return; this.audio.src = src; this.fadeTo = 1; this.setVolume(); this.play(); if (L.i === 0) this.announceDj(); };
+    fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(b => { if (this.blobUrl) URL.revokeObjectURL(this.blobUrl); this.blobUrl = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); start(this.blobUrl); }).catch(() => { if (this.link === L) { this.link = null; this.load(); } });
+  }
+  announceDj() {
+    const s = byId(this.current); if (!s) return;
+    this.now.style.setProperty('--c', s.color);
+    this.now.innerHTML = `<i>🎙</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = 'Gaz on the mic';
+    this.now.classList.add('show'); this.nowT = 3.5;
+  }
   skip(dir) {
     const s = byId(this.current), p = this.pos[this.current]; if (!s?.tracks.length || !p) return;
+    if (this.link) { this.link = null; if (dir > 0) { this.load(); this.refresh(); return; } }
     if (s.kind === 'PODCAST' && dir < 0 && this.audio.readyState > 0) { this.audio.currentTime = Math.max(0, this.audio.currentTime - 30); return; }
     p.index = nextTrack(p.index, s.tracks.length, dir); p.time = 0;
     if (s.kind === 'MUSIC' && p.index === 0 && dir > 0) this.order[s.id] = shuffleOrder(s.tracks.length);

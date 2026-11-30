@@ -47,6 +47,20 @@ used as the project owner's assets.
 
 The other supplied packs in `source-assets/incoming/` (the AmiPolyGon forest pack and the Crayon trees, too cartoon-like beside the game's trees; the Designersoup low-poly cars, fantasy and off-road styles; the rest of Crayon City) are archived there and not in the game.
 
+## Voices (v0.69)
+
+Every spoken line (`www/audio/vo/`, `www/audio/radio_dj/`, `www/audio/barks/`) was generated with Fish Audio's text-to-speech API (https://fish.audio, model `s2.1-pro-free`) on 30 November 2026 by `tools/audio/fish_vo.py`, from the scripts in `www/data/vo/`, with these voice-library models:
+
+* Dez `2dce723ccdb24788a6b982cac31f0ff1`
+* Kez `fa0e8bf1078d4e86bc86f18a2f32bb41`
+* Brian `12b9cf3b5adf4071a123c19cba476437`
+* Smudge `d33bd87d47a04c2eada3c5438047e32d`
+* police `3a0ee8957c9340b1bdeea180d72692a4`
+* Gaz `ad23ebb32d354adb86ce1cdeac331292`
+* customers and the street: `bebd3797…`, `704c5fae…`, `7c071b60…`, `8edb4df6…`, `c6c73aec…`, `6d5bb0ac…`, `a458fc68…`, `b5106807…`
+
+The full IDs are in the tool. The scripts are original to this project. Voices that name or imitate real people were avoided.
+
 ## Sound recordings
 
 `www/sfx/berkshire.ogg` holds 124 field-recording and foley cues (traffic, engines, horns, footsteps by surface, crowd, crashes). They are cut from CC0 and CC BY 3.0 recordings on OpenGameArt and Freesound. Each source, author and licence is listed in `www/sfx/CREDITS.txt`, which ships in the APK beside the bank; the CC BY items need that attribution kept. Cue offsets are in `src/soundCues.json`.

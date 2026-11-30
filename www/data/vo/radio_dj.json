@@ -1,0 +1,618 @@
+{
+ "outDir": "www/audio/radio_dj",
+ "host": "Gaz",
+ "lines": [
+  {
+   "id": "DJ_SONG_the-united-road_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's The United Road, the 2026 studio remaster. Turn it up!",
+   "kind": "song",
+   "song": "the-united-road"
+  },
+  {
+   "id": "DJ_SONG_the-united-road_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's the big one. The United Road.",
+   "kind": "song",
+   "song": "the-united-road"
+  },
+  {
+   "id": "DJ_SONG_the-united-road_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is the big one. The United Road.",
+   "kind": "song",
+   "song": "the-united-road"
+  },
+  {
+   "id": "DJ_SONG_feel-it_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Feel It. Turn it up!",
+   "kind": "song",
+   "song": "feel-it"
+  },
+  {
+   "id": "DJ_SONG_feel-it_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's a bit of Feel It.",
+   "kind": "song",
+   "song": "feel-it"
+  },
+  {
+   "id": "DJ_SONG_feel-it_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is a bit of Feel It.",
+   "kind": "song",
+   "song": "feel-it"
+  },
+  {
+   "id": "DJ_SONG_manchester-trap_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Manchester Is Red, the UK trap remix. Turn it up!",
+   "kind": "song",
+   "song": "manchester-trap"
+  },
+  {
+   "id": "DJ_SONG_manchester-trap_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Manchester Is Red, trap remix.",
+   "kind": "song",
+   "song": "manchester-trap"
+  },
+  {
+   "id": "DJ_SONG_manchester-trap_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Manchester Is Red, trap remix.",
+   "kind": "song",
+   "song": "manchester-trap"
+  },
+  {
+   "id": "DJ_SONG_red-devil_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Red Devil, Take Me Home, United Road. Turn it up!",
+   "kind": "song",
+   "song": "red-devil"
+  },
+  {
+   "id": "DJ_SONG_red-devil_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Red Devil.",
+   "kind": "song",
+   "song": "red-devil"
+  },
+  {
+   "id": "DJ_SONG_red-devil_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Red Devil.",
+   "kind": "song",
+   "song": "red-devil"
+  },
+  {
+   "id": "DJ_SONG_national-anthem_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's National Anthem. Turn it up!",
+   "kind": "song",
+   "song": "national-anthem"
+  },
+  {
+   "id": "DJ_SONG_national-anthem_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's National Anthem.",
+   "kind": "song",
+   "song": "national-anthem"
+  },
+  {
+   "id": "DJ_SONG_national-anthem_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is National Anthem.",
+   "kind": "song",
+   "song": "national-anthem"
+  },
+  {
+   "id": "DJ_SONG_rashford-remix_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Rashford Is Red, the remix. Turn it up!",
+   "kind": "song",
+   "song": "rashford-remix"
+  },
+  {
+   "id": "DJ_SONG_rashford-remix_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Rashford Is Red.",
+   "kind": "song",
+   "song": "rashford-remix"
+  },
+  {
+   "id": "DJ_SONG_rashford-remix_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Rashford Is Red.",
+   "kind": "song",
+   "song": "rashford-remix"
+  },
+  {
+   "id": "DJ_SONG_under-my-skin_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Under My Skin. Turn it up!",
+   "kind": "song",
+   "song": "under-my-skin"
+  },
+  {
+   "id": "DJ_SONG_under-my-skin_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Under My Skin.",
+   "kind": "song",
+   "song": "under-my-skin"
+  },
+  {
+   "id": "DJ_SONG_under-my-skin_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Under My Skin.",
+   "kind": "song",
+   "song": "under-my-skin"
+  },
+  {
+   "id": "DJ_SONG_manchester-is-red_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Manchester Is Red, remastered. Turn it up!",
+   "kind": "song",
+   "song": "manchester-is-red"
+  },
+  {
+   "id": "DJ_SONG_manchester-is-red_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Manchester Is Red.",
+   "kind": "song",
+   "song": "manchester-is-red"
+  },
+  {
+   "id": "DJ_SONG_manchester-is-red_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Manchester Is Red.",
+   "kind": "song",
+   "song": "manchester-is-red"
+  },
+  {
+   "id": "DJ_SONG_magic_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Magic, the remix. Turn it up!",
+   "kind": "song",
+   "song": "magic"
+  },
+  {
+   "id": "DJ_SONG_magic_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Magic.",
+   "kind": "song",
+   "song": "magic"
+  },
+  {
+   "id": "DJ_SONG_magic_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Magic.",
+   "kind": "song",
+   "song": "magic"
+  },
+  {
+   "id": "DJ_SONG_oh-ah-cantona_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Oh Ah Cantona. Turn it up!",
+   "kind": "song",
+   "song": "oh-ah-cantona"
+  },
+  {
+   "id": "DJ_SONG_oh-ah-cantona_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Oh Ah Cantona.",
+   "kind": "song",
+   "song": "oh-ah-cantona"
+  },
+  {
+   "id": "DJ_SONG_oh-ah-cantona_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Oh Ah Cantona.",
+   "kind": "song",
+   "song": "oh-ah-cantona"
+  },
+  {
+   "id": "DJ_SONG_still-holding_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Still Holding. Turn it up!",
+   "kind": "song",
+   "song": "still-holding"
+  },
+  {
+   "id": "DJ_SONG_still-holding_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Still Holding.",
+   "kind": "song",
+   "song": "still-holding"
+  },
+  {
+   "id": "DJ_SONG_still-holding_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Still Holding.",
+   "kind": "song",
+   "song": "still-holding"
+  },
+  {
+   "id": "DJ_SONG_manchester-red_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Manchester Red, remastered. Turn it up!",
+   "kind": "song",
+   "song": "manchester-red"
+  },
+  {
+   "id": "DJ_SONG_manchester-red_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Manchester Red.",
+   "kind": "song",
+   "song": "manchester-red"
+  },
+  {
+   "id": "DJ_SONG_manchester-red_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Manchester Red.",
+   "kind": "song",
+   "song": "manchester-red"
+  },
+  {
+   "id": "DJ_SONG_red-side_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Red Side, the indie anthem remix. Turn it up!",
+   "kind": "song",
+   "song": "red-side"
+  },
+  {
+   "id": "DJ_SONG_red-side_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Red Side.",
+   "kind": "song",
+   "song": "red-side"
+  },
+  {
+   "id": "DJ_SONG_red-side_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Red Side.",
+   "kind": "song",
+   "song": "red-side"
+  },
+  {
+   "id": "DJ_SONG_the-wolves_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's The Wolves, the remix. Turn it up!",
+   "kind": "song",
+   "song": "the-wolves"
+  },
+  {
+   "id": "DJ_SONG_the-wolves_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's The Wolves.",
+   "kind": "song",
+   "song": "the-wolves"
+  },
+  {
+   "id": "DJ_SONG_the-wolves_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is The Wolves.",
+   "kind": "song",
+   "song": "the-wolves"
+  },
+  {
+   "id": "DJ_SONG_dont-tap-glass_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Don't Tap the Glass. Turn it up!",
+   "kind": "song",
+   "song": "dont-tap-glass"
+  },
+  {
+   "id": "DJ_SONG_dont-tap-glass_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Don't Tap the Glass.",
+   "kind": "song",
+   "song": "dont-tap-glass"
+  },
+  {
+   "id": "DJ_SONG_dont-tap-glass_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. This is Don't Tap the Glass.",
+   "kind": "song",
+   "song": "dont-tap-glass"
+  },
+  {
+   "id": "DJ_JOKE_01",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "[laughs] I rang the council about the pothole on Oxford Road. They said, which one? I said, the one with the shopping trolley in it. They said, which one?",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_02",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Weather update. It's raining. Back to you in the studio. [pause] Oh wait, I am the studio.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_03",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Someone just texted in: Gaz, my sat nav keeps telling me to turn around. Mate, that's not the sat nav. That's your life choices.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_04",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Fun fact. The average Reading driver spends three days a year looking for a parking space at the Oracle. The other three hundred and sixty two, they're looking for their car.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_05",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "[sighs] I went for a run this morning. Well, I say a run. I walked quickly to the chippy before it shut. Still counts.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_06",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Big shout out to the bloke in the Corsa on the A33 doing forty in the outside lane. You're an inspiration, mate. To no one.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_07",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "My nan rang the show. She said, Gareth, turn it down. I said, Nan, you can't turn the radio down from your house. She said, watch me. [laughs] She's unplugged the transmitter. Love you, Nan.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_08",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "They say a cup of tea solves everything. I've had nine today and I've still got no idea where I parked.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_09",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Traffic news now. The M4 is busy. The M4 was busy yesterday. The M4 will be busy tomorrow. That's traffic.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_10",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Text line's been going mad. Kyle from Tilehurst says, Gaz, you're the best DJ in Berkshire. Thanks, Kyle. Kyle, I know that's you, Mum.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_11",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Got a lovely one in from Sharon in Woodley. She's lost a cat. Ginger, answers to Biscuit, slightly judgemental. If you see him, don't make eye contact.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_12",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "[whispers] I've just been told by the boss I'm not allowed to say what I think of Bracknell on air. [normal] So I won't. [pause] Roundabouts, though. Honestly.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_13",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Quick one. If you're the person who keeps parking across two spaces at the big Tesco, the whole county knows. We're all just too polite to say anything.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_14",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "British summer update. Yesterday, twenty eight degrees, everyone in shorts. Today, coat, scarf, and the heating on. Classic.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_15",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "I tried one of them fancy coffees today. Seven quid. Seven quid! For that I want the coffee, the cup, and the barista to come home and do my ironing.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_16",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Here's a question for you. Why is it, every single time you're running late, every single light in Reading goes red? Science can't explain it. I've asked.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_17",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Caller on line two says he's just seen a cow driving a hatchback through Whitley. [laughs] Mate, lay off the cider. It's not even lunchtime.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_18",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Me mate Dave's taken up cycling. Full lycra, the lot. Looks like a sausage that's been to the gym. Good on you, Dave.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_19",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "Reminder, the bin men are coming Thursday this week, not Wednesday, because of reasons nobody will ever explain to you.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_JOKE_20",
+   "voice": "DJ",
+   "tag": "chatty, funny British radio presenter",
+   "text": "I'm not saying the drive-thru was slow this morning, but I'm pretty sure I aged. I went in with a full head of hair.",
+   "kind": "joke"
+  },
+  {
+   "id": "DJ_ID_01",
+   "voice": "DJ",
+   "tag": "bright station ident, punchy",
+   "text": "You're locked in to United Road FM. The only station in Berkshire that's not afraid of a key change.",
+   "kind": "ident"
+  },
+  {
+   "id": "DJ_ID_02",
+   "voice": "DJ",
+   "tag": "bright station ident, punchy",
+   "text": "United Road FM. Music for people who drive like they're late. Because you are.",
+   "kind": "ident"
+  },
+  {
+   "id": "DJ_ID_03",
+   "voice": "DJ",
+   "tag": "bright station ident, punchy",
+   "text": "This is United Road FM, with me, Gaz. Keep it locked, keep it loud, and keep your eyes on the road, please.",
+   "kind": "ident"
+  },
+  {
+   "id": "DJ_ID_04",
+   "voice": "DJ",
+   "tag": "bright station ident, punchy",
+   "text": "United Road FM. Proudly playing the same fifteen songs since forever. And you love it.",
+   "kind": "ident"
+  },
+  {
+   "id": "DJ_ID_05",
+   "voice": "DJ",
+   "tag": "bright station ident, punchy",
+   "text": "Good vibes, bad parking. It's United Road FM.",
+   "kind": "ident"
+  },
+  {
+   "id": "DJ_ID_06",
+   "voice": "DJ",
+   "tag": "bright station ident, punchy",
+   "text": "United Road FM. If you can hear this, you're in range. If you can't, how are you hearing this?",
+   "kind": "ident"
+  },
+  {
+   "id": "DJ_RAIN_01",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Absolutely chucking it down out there. Wipers on, lights on, and for goodness sake, slow down at the roundabouts.",
+   "kind": "rain"
+  },
+  {
+   "id": "DJ_RAIN_02",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "It's raining again. I know. I know. I'm as shocked as you are. Here's something to cheer you up.",
+   "kind": "rain"
+  },
+  {
+   "id": "DJ_RAIN_03",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Lovely weather for ducks, as my nan says. She's not a duck. But she says it anyway.",
+   "kind": "rain"
+  },
+  {
+   "id": "DJ_SUN_01",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Sun's out over Reading! Get the windows down, get the sunnies on, and somebody, please, put some suncream on the bloke in the open top.",
+   "kind": "sun"
+  },
+  {
+   "id": "DJ_SUN_02",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Proper scorcher today. Somewhere in Caversham a man is already out in his garden with his top off. You know who you are.",
+   "kind": "sun"
+  },
+  {
+   "id": "DJ_NIGHT_01",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Late one tonight. If you're still driving about, be safe, take it easy, and grab a kebab for me.",
+   "kind": "night"
+  },
+  {
+   "id": "DJ_NIGHT_02",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Night time on United Road FM. Street lights on, roads quiet, tunes loud. This is the good bit.",
+   "kind": "night"
+  },
+  {
+   "id": "DJ_MORNING_01",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Morning, Berkshire! If you're stuck on the A4 right now, deep breaths. We're in this together.",
+   "kind": "morning"
+  },
+  {
+   "id": "DJ_MORNING_02",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Good morning, good morning. Kettle on, toast in, and let's get this day sorted.",
+   "kind": "morning"
+  },
+  {
+   "id": "DJ_CHASE_01",
+   "voice": "DJ",
+   "tag": "friendly British radio presenter",
+   "text": "Getting reports of a police chase somewhere in town. Whoever it is, mate, just pull over. It never ends well. Unless it's a film.",
+   "kind": "chase"
+  }
+ ]
+}

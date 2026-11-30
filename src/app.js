@@ -19,6 +19,7 @@ import { VehicleRenderer, MODELS } from './vehicles.js';
 import { People } from './characters.js';
 import { Neighbourhood } from './neighbourhood.js';
 import { Peds } from './peds.js';
+import { Barks } from './barks.js';
 import { Police } from './police.js';
 import { Wanted } from './wanted.js';
 import { Emergency } from './emergency.js';
@@ -133,6 +134,7 @@ G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's c
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);
 G.peds = new Peds(G);
+G.barks = new Barks(G);   // voices in the street and the police (v0.69)
 // what the camera can see (filled in each frame; the police, taxis and wildlife keep out of view when they appear)
 const camInfo = { night: 0, rain: 0, hour: 12, visible: (x, y, z, r) => { sph.center.set(x,y,z); sph.radius = r+2; return frustum.intersectsSphere(sph); } };
 G.police = new Police(G);
@@ -352,6 +354,7 @@ function step(dt, render) {
   G.breakables.update(dt);
   G.buses.update(dt, G.focus, camInfo);
   G.peds.update(dt, G.focus, camInfo);
+  G.barks.update(dt);
   G.gore.update(dt);
   G.wildlife.update(dt);
   G.police.update(dt);

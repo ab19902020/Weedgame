@@ -8,7 +8,7 @@ import { freshState, nextStep, stepIndex, dropFor, stageFor, arrived, CH1 } from
 import { markerVisible, markerTrigger } from '../../../src/story/markers.js';
 import { ChaseScript, rubberPace, chooseSpawn, policeCap } from '../../../src/story/chaseScript.js';
 import { WeatherTimeline, STAGE_ORDER, targetTime } from '../../../src/story/weatherTimeline.js';
-import { VoicePlayer, fallbackSeconds } from '../../../src/story/vo.js';
+import { VoicePlayer, fallbackSeconds, mouthAt } from '../../../src/story/vo.js';
 import { routeLength, snapRoad } from '../../../src/story/util.js';
 import { loadNet } from './world.mjs';
 
@@ -202,10 +202,32 @@ test('the VO export: every line has an id, speaker, profile, delivery and text; 
   assert.ok(fs.existsSync(new URL('../../../www/data/vo/chapter1_opening.md', import.meta.url)));
 });
 
-test('no audio ships: the recordings list is empty and no mp3 is in the build', () => {
-  const idx = J('www/audio/vo/index.json'); assert.deepEqual(idx, []);
+test('every line is recorded, with a lip-sync track (v0.69, Fish Audio)', () => {
+  const idx = J('www/audio/vo/index.json'), lips = J('www/audio/vo/lipsync.json');
+  assert.deepEqual([...idx].sort(), VO.lines.map(l => l.id).sort());
   const dir = new URL('../../../www/audio/vo/', import.meta.url);
-  assert.equal(fs.readdirSync(dir).filter(f => /\.(mp3|wav|ogg|m4a)$/i.test(f)).length, 0);
+  for (const id of idx) {
+    assert.ok(fs.statSync(new URL(id + '.mp3', dir)).size > 4000, id + '.mp3');
+    assert.match(lips[id], /^[0-9]+$/); assert.ok(lips[id].length > 10, id + ' lip sync');
+    assert.ok(/[5-9]/.test(lips[id]), id + ' mouth opens');
+  }
+});
+
+test('mouthAt: the lip-sync track read at a time, eased between frames, shut after the end', () => {
+  assert.equal(mouthAt('09', 0), 0); assert.equal(mouthAt('09', 0.04), 1);
+  assert.ok(Math.abs(mouthAt('09', 0.02) - 0.5) < 1e-9);
+  assert.equal(mouthAt('9', 5), 0); assert.equal(mouthAt(null, 1), 0);
+});
+
+test('VoicePlayer: a voiced line shows no subtitle; a line without a recording does', () => {
+  const el = { hidden: true, dataset: {}, innerHTML: '' };
+  const listeners = {};
+  const vp = new VoicePlayer({ el, makeAudio: () => ({ play() { }, pause() { }, addEventListener(k, f) { listeners[k] = f; }, duration: 2, currentTime: 0.04 }) }); vp.load(VO);
+  vp.lips = { [VO.lines[0].id]: '09' };
+  vp.play(VO.lines[0].id); listeners.loadedmetadata();
+  assert.equal(vp.cur.mode, 'audio'); assert.equal(el.hidden, true);
+  assert.equal(vp.mouth(VO.lines[0].speaker), 1); assert.equal(vp.mouth('NOBODY'), 0);
+  listeners.error(); assert.equal(el.hidden, false);
 });
 
 test('fallback timing: longer lines stay up longer, within bounds', () => {

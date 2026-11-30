@@ -1,7 +1,10 @@
 // Voiceover lines by ID (v0.60, the Chapter 1 opening). The script is www/data/vo/chapter1_opening.json (built from
 // the spec's appendix by tools/story/build_vo.mjs). A line plays its recording, www/audio/vo/<id>.mp3, when that file
 // exists; when it doesn't (no recordings ship yet: the developer generates them with their own audio API) the
-// subtitle shows for a time worked out from the length of the line. Subtitles are on by default, either way.
+// subtitle shows for a time worked out from the length of the line.
+// v0.69: every line is recorded (Fish Audio, tools/audio/fish_vo.py), so subtitles are off: a line shows as text only
+// when its recording is missing or fails. Each recording has a lip-sync track (www/audio/vo/lipsync.json: the mouth
+// opening 25 times a second, a digit 0-9 a frame); mouth() reads it at the playing time, for the speaker's face.
 
 // how long a line stays up without its recording: a speaking pace of about 2.6 words a second (a touch slower for
 // the punctuation), never less than 1.6 s, plus a beat to read it
@@ -18,7 +21,8 @@ export class VoicePlayer {
   constructor(opts = {}) {
     this.base = opts.base ?? 'audio/vo/';
     this.lines = new Map(); this.ready = false;
-    this.subtitles = opts.subtitles ?? true;
+    this.subtitles = opts.subtitles ?? false;   // (always shown for a line with no recording)
+    this.lips = {};
     this.el = opts.el || null;
     this.makeAudio = opts.makeAudio || (src => (typeof Audio !== 'undefined' ? new Audio(src) : null));
     this.missing = new Set();     // ids whose recording failed to load (not tried again)
@@ -37,9 +41,16 @@ export class VoicePlayer {
     // an optional list of the recordings there are (www/audio/vo/index.json: ["PUB_001", ...]); without it every
     // line's file is tried once
     try { const r = await fetch(this.base + 'index.json'); if (r.ok) { const ids = await r.json(); if (Array.isArray(ids)) this.available = new Set(ids); } } catch { }
+    try { const r = await fetch(this.base + 'lipsync.json'); if (r.ok) this.lips = await r.json(); } catch { }
     return this;
   }
   line(id) { return this.lines.get(id) || null; }
+  // the speaker of the line playing, and how open their mouth is (0-1) right now
+  get speaker() { return this.cur?.line?.speaker || null; }
+  mouth(speaker) {
+    const q = this.cur; if (!q || q.mode !== 'audio' || (speaker && q.line?.speaker !== speaker)) return 0;
+    return mouthAt(this.lips[q.id], q.audio && Number.isFinite(q.audio.currentTime) ? q.audio.currentTime : q.t);
+  }
   get busy() { return !!this.cur || this.queue.length > 0; }
   // play a line (or a list in order); resolves when it (the last) has finished
   play(ids) {
@@ -65,8 +76,8 @@ export class VoicePlayer {
       const a = this.makeAudio(this.base + q.id + '.mp3');
       if (a) {
         q.audio = a; a.volume = this.volume;
-        a.addEventListener?.('error', () => { this.missing.add(q.id); if (this.cur === q) { q.audio = null; } });
-        a.addEventListener?.('loadedmetadata', () => { if (this.cur === q && isFinite(a.duration) && a.duration > 0) { q.dur = a.duration + 0.15; q.mode = 'audio'; } });
+        a.addEventListener?.('error', () => { this.missing.add(q.id); if (this.cur === q) { q.audio = null; q.mode = 'subtitle'; this.show(q.line); } });
+        a.addEventListener?.('loadedmetadata', () => { if (this.cur === q && isFinite(a.duration) && a.duration > 0) { q.dur = a.duration + 0.15; q.mode = 'audio'; this.show(q.line); } });
         a.addEventListener?.('ended', () => { if (this.cur === q) q.t = q.dur; });
         const p = a.play?.(); if (p && p.catch) p.catch(() => { });
       }
@@ -84,10 +95,19 @@ export class VoicePlayer {
   }
   show(line) {
     const el = this.el; if (!el) return;
-    if (!line || !this.subtitles || !line.text) { el.hidden = true; return; }
+    // the text only when the line has no recording playing (or the player asked for subtitles)
+    const voiced = this.cur?.line === line && (this.cur.mode === 'audio' || this.cur.audio && !this.missing.has(this.cur.id));
+    if (!line || !line.text || voiced && !this.subtitles) { el.hidden = true; return; }
     el.hidden = false;
     el.innerHTML = `<b>${esc(SPEAKER_NAMES[line.speaker] || line.speaker)}</b> ${esc(line.text)}`;
     el.dataset.speaker = line.speaker;
   }
+}
+// a lip-sync track's value at time t (seconds): 25 frames a second, eased between frames
+export function mouthAt(track, t) {
+  if (!track || !(t >= 0)) return 0;
+  const f = t * 25, i = Math.floor(f); if (i >= track.length) return 0;
+  const a = (track.charCodeAt(i) - 48) / 9, b = i + 1 < track.length ? (track.charCodeAt(i + 1) - 48) / 9 : 0;
+  return Math.max(0, Math.min(1, a + (b - a) * (f - i)));
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

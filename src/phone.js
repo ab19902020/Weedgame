@@ -269,10 +269,12 @@ export class Phone {
   }
   s_call() {
     const C = this.G.story?.callState; if (!C) return this.s_home();
-    const s = Math.max(0, Math.floor(this.G.time - C.t0)), line = this.G.story.vo.cur?.line;
+    const s = Math.max(0, Math.floor(this.G.time - C.t0)), cur = this.G.story.vo.cur, line = cur?.line;
+    // a recorded line is heard, not read (v0.69): who's talking; the words only when there's no recording
+    const voiced = cur && (cur.mode === 'audio' || cur.audio);
     return `<div class="phCallScreen${C.ended ? ' ended' : ''}"><small>${C.ended ? 'Call ended' : C.incoming ? 'Incoming call' : 'Calling'}</small>
       <i style="background:${C.contact.colour}">${esc(C.contact.initials)}</i><strong>${esc(C.contact.name)}</strong><span class="phTimer">${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}</span>
-      <p class="phSubs">${line && line.text ? `<b>${esc(line.speaker === 'DEZ' ? 'Dez' : C.contact.name)}</b> ${esc(line.text)}` : '&nbsp;'}</p>
+      <p class="phSubs">${line && line.text ? `<b>${esc(line.speaker === 'DEZ' ? 'Dez' : C.contact.name)}</b> ${voiced ? '<span class="phTalk">speaking</span>' : esc(line.text)}` : '&nbsp;'}</p>
       <button class="phHang" data-act="close" ${C.ended ? '' : 'disabled'}>${ICONS.call}</button></div>`;
   }
   // per frame: the clock, and the ride screens kept up to date

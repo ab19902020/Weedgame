@@ -1,0 +1,110 @@
+// Voices in the street (v0.69): what people say as you pass, when you bump into them, honk at them, knock them
+// down or start shooting, and the police on the loudhailer and the radio in a pursuit. The lines are Fish Audio
+// recordings (tools/audio/fish_vo.py barks; the script, with each line's kind and the speaker's sex, is
+// www/data/vo/barks.json, the clips www/audio/barks/). A clip is fetched and decoded the first time it's wanted (a
+// few dozen are kept), played from the person through a panner into the outdoor sound, and while it plays their
+// mouth moves with its lip-sync track (people.draw reads p.mouth; humans.js drops the jaw).
+import { mouthAt } from './story/vo.js';
+
+// how long before another line of the same kind, and before anyone says anything unprompted
+const COOL = { greet: 5, chat: 7, rain: 25, cow: 14, horn: 2.5, bump: 2, hit: 2, flee: 3.5, police_chase: 7, police_radio: 16, police_foot: 4 };
+export const AMBIENT_GAP = [6, 13];     // seconds between unprompted lines near you on foot
+const KEEP = 40;                        // decoded clips held
+
+// a line for this kind of moment from someone of this sex, not one heard lately
+export function chooseBark(lines, cat, female, recent = [], rand = Math.random) {
+  const sex = female ? 'f' : 'm';
+  let pool = lines.filter(l => l.cat === cat && (l.sex === sex || cat.startsWith('police')) && !recent.includes(l.id));
+  if (!pool.length) pool = lines.filter(l => l.cat === cat && (l.sex === sex || cat.startsWith('police')));
+  return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
+}
+// what someone near you on foot might say unprompted
+export function ambientKind({ d, cowOn, rain }, rand = Math.random) {
+  if (cowOn && d < 12 && rand() < 0.55) return 'cow';
+  if (rain > 0.4 && rand() < 0.3) return 'rain';
+  if (d < 5.5 && rand() < 0.55) return 'greet';
+  return 'chat';
+}
+
+export class Barks {
+  constructor(G) {
+    this.G = G; this.lines = []; this.lips = {}; this.buf = new Map(); this.loading = new Map();
+    this.cool = {}; this.recent = []; this.talking = []; this.ambT = 8; this.copT = 4; this.radioT = 12;
+    fetch('data/vo/barks.json').then(r => r.ok ? r.json() : null).then(async d => {
+      if (!d) return;
+      const have = new Set(await fetch('audio/barks/index.json').then(r => r.ok ? r.json() : []).catch(() => []));
+      this.lines = d.lines.filter(l => have.has(l.id)).map(({ id, cat, sex }) => ({ id, cat, sex }));
+      this.lips = await fetch('audio/barks/lipsync.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    }).catch(() => { });
+  }
+  clip(id) {
+    if (this.buf.has(id)) { const b = this.buf.get(id); this.buf.delete(id); this.buf.set(id, b); return Promise.resolve(b); }
+    if (this.loading.has(id)) return this.loading.get(id);
+    const A = this.G.audio?.ctx; if (!A) return Promise.resolve(null);
+    const p = fetch('audio/barks/' + id + '.mp3').then(r => r.arrayBuffer()).then(b => A.decodeAudioData(b)).then(b => {
+      this.loading.delete(id); this.buf.set(id, b);
+      while (this.buf.size > KEEP) this.buf.delete(this.buf.keys().next().value);
+      return b;
+    }).catch(() => { this.loading.delete(id); return null; });
+    this.loading.set(id, p); return p;
+  }
+  // someone (a person, an officer, a police car: anything with x, y, z) says a line of this kind
+  say(who, cat, { force = false, gain = 1, radio = false } = {}) {
+    const au = this.G.audio; if (!au?.on || !this.lines.length || !who) return false;
+    if (!force && (this.cool[cat] ?? 0) > 0) return false;
+    if (this.talking.some(t => t.who === who)) return false;
+    const me = this.G.brothers?.me; if (me && Math.hypot(who.x - me.x, who.z - me.z) > 45) return false;
+    const line = chooseBark(this.lines, cat, !!who.look?.female, this.recent); if (!line) return false;
+    this.cool[cat] = COOL[cat] ?? 3; this.recent = [...this.recent, line.id].slice(-30);
+    const t = { who, id: line.id, t0: null, dur: 0 }; this.talking.push(t);
+    this.clip(line.id).then(b => {
+      if (!b || !au.ctx) { this.talking = this.talking.filter(x => x !== t); return; }
+      const A = au.ctx, s = A.createBufferSource(), g = A.createGain();
+      s.buffer = b; g.gain.value = 0.9 * gain;
+      let out;
+      if (radio) out = au.master || au.outdoors;   // the police radio in your own car: heard in the cabin
+      else {
+        const pan = A.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 4; pan.rolloffFactor = 1.1;
+        au.setPos(pan, who.x, (who.y ?? 0) + 1.6, who.z); g.connect(pan); pan.connect(au.outdoors); t.pan = pan;
+      }
+      s.connect(g); if (out) g.connect(out);
+      s.onended = () => { s.disconnect(); g.disconnect(); t.pan?.disconnect(); this.talking = this.talking.filter(x => x !== t); if (who.mouth != null) who.mouth = 0; };
+      t.t0 = A.currentTime; t.dur = b.duration; s.start();
+    });
+    return true;
+  }
+  update(dt) {
+    for (const k in this.cool) this.cool[k] -= dt;
+    const G = this.G, au = G.audio, A = au?.ctx;
+    // mouths and the moving speakers' positions
+    for (const t of this.talking) {
+      if (t.t0 == null || !A) continue;
+      const el = A.currentTime - t.t0;
+      if (t.who.look) t.who.mouth = mouthAt(this.lips[t.id], el);
+      if (t.pan) au.setPos(t.pan, t.who.x, (t.who.y ?? 0) + 1.6, t.who.z);
+    }
+    if (!au?.on || !this.lines.length) return;
+    const me = G.brothers?.me; if (!me) return;
+    const story = G.story, quiet = story?.vo?.cur || story?.scene || story?.callState && !story.callState.ended;
+    // unprompted: someone near you on foot
+    if ((this.ambT -= dt) <= 0) {
+      this.ambT = AMBIENT_GAP[0] + Math.random() * (AMBIENT_GAP[1] - AMBIENT_GAP[0]);
+      if (!me.vehicle && !me.inside && !quiet) {
+        const list = (G.peds?.list || []).filter(p => !p.dead && !p.officer && !p.impact && !p.fallT && p.reactPose !== 'flee' && !p.awaitingMedic)
+          .map(p => [p, Math.hypot(p.x - me.x, p.z - me.z)]).filter(([, d]) => d > 1.5 && d < 14);
+        if (list.length) {
+          const [p, d] = list[Math.floor(Math.random() * list.length)];
+          this.say(p, ambientKind({ d, cowOn: !!story?.cow?.on, rain: G.world?.cur?.rain ?? 0 }));
+        }
+      }
+    }
+    // the police in a pursuit: the loudhailer from a car close behind, officers on foot shouting, the radio
+    const W = G.wanted; if (!W || !(W.level > 0)) return;
+    if ((this.copT -= dt) <= 0) {
+      this.copT = 3 + Math.random() * 3;
+      if (me.vehicle) { const u = (W.units || []).filter(u => !u.dead).map(u => [u, Math.hypot(u.x - me.x, u.z - me.z)]).filter(([, d]) => d < 45).sort((a, b) => a[1] - b[1])[0]; if (u) this.say(u[0], 'police_chase', { gain: 1.6 }); }
+      else { const o = (W.foot || []).filter(o => !o.dead && !o.gone).map(o => [o, Math.hypot(o.x - me.x, o.z - me.z)]).filter(([, d]) => d < 25).sort((a, b) => a[1] - b[1])[0]; if (o) this.say(o[0], 'police_foot', { gain: 1.3 }); }
+    }
+    if (me.vehicle && (this.radioT -= dt) <= 0) { this.radioT = 14 + Math.random() * 12; if (!quiet) this.say({ x: me.x, y: me.y, z: me.z }, 'police_radio', { gain: 0.45, radio: true }); }
+  }
+}

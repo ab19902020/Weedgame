@@ -5,7 +5,7 @@
 // calls and texts through the phone, the drive to Whitley, the six drops (each a real road, its twist, its lines, its
 // weather stage), the scripted police chase (chase.js / chaseScript.js, its tuning there too) and the call after it,
 // then a fade to black, a save, the chapter's title card and back to free roam. Weather and time follow the story
-// (weatherTimeline.js), not the boot clock. Lines play by ID through vo.js (recordings if they exist, subtitles on a
+// (weatherTimeline.js), not the boot clock. Lines play by ID through vo.js (the recordings, lip-synced; subtitles only for a
 // timer if not). A save after each part and each drop; a wrecked car or a failed chase retries from the checkpoint.
 import { VoicePlayer } from './vo.js';
 import { WeatherTimeline } from './weatherTimeline.js';
@@ -124,6 +124,8 @@ export class Story {
   cast(name, look, x, z, y, heading) {
     const P = this.G.people.constructor, l = look ? { ...P.randomLook(Math.random), ...look } : { ...P.randomLook(Math.random), umbrella: 0 };
     const a = { id: 'story-' + name, name, x, y: y ?? 0, z, heading: heading ?? 0, look: l, visible: true, speed: 0, speedNow: 0, t: Math.random() * 9, phase: 0, pose: 'idle' };
+    // whose lines they speak, for lip sync (vo.js mouth): Brian, Smudge, the drop customers R1-R6
+    a.speaker = { brian: 'BRIAN', smudge: 'SMUDGE', kez: 'KEZ' }[name] || (/^recipient(\d)$/.test(name) ? 'R' + name.slice(9) : null);
     this.actors.push(a); return a;
   }
   clearCast() { this.actors = []; for (const [, o] of this.props) this.G.scene.remove(o); this.props.clear(); this.carried = []; this.walkers = []; this.dir.clear(); }
@@ -539,7 +541,8 @@ export class Story {
       a.phase = ((a.phase || 0) + w.speed * dt * 3.6) % 6.283;
       if (a === this.hero) this.syncMe();
     }
-    for (const a of this.actors) a.t += dt;
+    for (const a of this.actors) { a.t += dt; a.mouth = a.speaker ? this.vo.mouth(a.speaker) : 0; }
+    this.cow.mouth = this.vo.mouth('DEZ');
     for (const c of this.carried) { const a = c.a; c.obj.position.set(a.x + Math.cos(a.heading) * c.fwd, (a.y || 0) + c.h, a.z + Math.sin(a.heading) * c.fwd); c.obj.rotation.y = -a.heading; }
     // a scene's hero: the rig shows him walking/standing (B.update isn't running)
     // people out on the street stand on the ground as it streams in (a teleported car's height can be stale)

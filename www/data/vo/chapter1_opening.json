@@ -1,7 +1,7 @@
 {
  "version": 1,
  "source": "docs/prompts/chapter1-opening-scene.md (Appendix A and B)",
- "audio": "www/audio/vo/<id>.mp3 (not produced in this build; recorded separately later. Until a file exists the game shows the line as a timed subtitle)",
+ "audio": "www/audio/vo/<id>.mp3: Fish Audio recordings (model s2.1-pro-free) made by tools/audio/fish_vo.py chapter1, with lip-sync tracks in www/audio/vo/lipsync.json. A line whose file is missing shows as a timed subtitle.",
  "profiles": {
   "DEZ": {
    "character": "Desmond \"Dez\" Udderton, the cow, late 20s",

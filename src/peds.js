@@ -780,10 +780,13 @@ export class Peds {
   atScene(p, dt) { p.speedNow = 0; p.pose = p.scenePose || 'idle'; p.heading = Math.atan2(p.sceneZ - p.z, p.sceneX - p.x); p.sceneT -= dt; if (p.sceneT <= 0) p.mode = 'walk'; }
   // ---------------- reactions
   horn({ x, z, v }) {
+    let near = null, nd = 12;
     for (const p of this.list) {
       const d = Math.hypot(p.x - x, p.z - z); if (d > 18) continue;
+      if (d < nd && !p.dead && !p.officer && !p.impact) { near = p; nd = d; }
       p.reactT = 1.2 + this.rand(); p.reactHeading = Math.atan2(z - p.z, x - p.x); p.reactPose = d < 6 ? 'flee' : 'point';
     }
+    if (near) this.G.barks?.say(near, 'horn');
   }
   disturb(x, z, r, kind) {
     for (const p of this.list) {
@@ -798,6 +801,7 @@ export class Peds {
       if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
       // right next to the gun some freeze with their hands up rather than run (then run once it's quiet)
       if (kind === 'gun' && d < 7 && !p.officer && this.rand() < 0.35) { p.reactPose = 'hands'; p.reactT = 2.5 + this.rand() * 2; p.thenFlee = true; }
+      if (gun && d < 30) this.G.barks?.say(p, 'flee');
     }
   }
   // a blow or a round (combat.js): kind 'jab' | 'body' | 'stagger' | 'down' | 'shot'; dir the heading of the force,
@@ -865,6 +869,7 @@ export class Peds {
     p.mode = 'walk';
     p.reactT = 0;
     p.impact = {elapsed: 0, duration, knockdown, vx: Math.cos(heading)*push, vz: Math.sin(heading)*push};
+    this.G.barks?.say(p, knockdown ? 'hit' : 'bump', { force: true });
     p.heading = heading + Math.PI;
     p.fallT = duration;
   }
