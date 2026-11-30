@@ -1,8 +1,11 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {STATIONS,nextTrack,stationFromStick} from '../../../src/radio.js';
-test('15 songs, one podcast and off',()=>{assert.equal(STATIONS[0].tracks.length,15);assert.equal(STATIONS[1].tracks.length,1);assert.equal(STATIONS[2].tracks.length,0);assert.equal(new Set(STATIONS.flatMap(s=>s.tracks.map(t=>t[1]))).size,16);});
+import test from 'node:test';import assert from 'node:assert/strict';import {STATIONS,nextTrack,stationFromStick,slotAngle,gainFor,TARGET_LUFS,TALK_LUFS} from '../../../src/radio.js';
+test('three music stations from the 15 songs, the talk station and off',()=>{const by=id=>STATIONS.find(s=>s.id===id);assert.equal(by('music').tracks.length,15);assert.ok(by('remix').tracks.length>=4&&by('terrace').tracks.length>=4);assert.equal(by('podcast').tracks.length,1);assert.equal(by('off').tracks.length,0);assert.equal(new Set(STATIONS.flatMap(s=>s.tracks.map(t=>t[1]))).size,16);});
 test('every track is in www/radio, with a sensible gain',async()=>{const fs=await import('node:fs');for(const s of STATIONS)for(const [title,file,gain] of s.tracks){assert.ok(fs.existsSync(new URL('../../../www/radio/'+file,import.meta.url)),file);assert.ok(gain>0.3&&gain<1.8,title);}});
 test('playlist wraps',()=>{assert.equal(nextTrack(14,15),0);assert.equal(nextTrack(0,15,-1),14);});
-test('wheel directions',()=>{assert.equal(stationFromStick(0,-1),'music');assert.equal(stationFromStick(0,1),'podcast');assert.equal(stationFromStick(-1,0),'off');assert.equal(stationFromStick(.1,.1),null);});import {shuffleOrder,advanceLive,duckFor,SONG_GUESS} from '../../../src/radio.js';
+test('wheel directions: the stick points at the slot it is nearest',()=>{assert.equal(stationFromStick(0,-1),STATIONS[0].id,'up: the first');assert.equal(stationFromStick(.1,.1),null,'resting: none');
+  for(let i=0;i<STATIONS.length;i++){const a=slotAngle(i);assert.equal(stationFromStick(Math.cos(a)*.9,Math.sin(a)*.9),STATIONS[i].id);}});
+test('every song is levelled to -14 LUFS from its measured loudness, talk to -15',()=>{for(const s of STATIONS)for(const [title,,gain,lufs] of s.tracks){const out=lufs+20*Math.log10(gain);assert.ok(Math.abs(out-(s.kind==='PODCAST'?TALK_LUFS:TARGET_LUFS))<0.05,title+' '+out.toFixed(2));}
+  assert.equal(gainFor(-10.7),0.684);assert.ok(gainFor(-16.6)>1.3,'a quiet song is boosted (past what the media element alone could do)');});import {shuffleOrder,advanceLive,duckFor,SONG_GUESS} from '../../../src/radio.js';
 test('the music plays in a shuffled order, every song once a round',()=>{let k=1;const r=()=>((k=k*16807%2147483647)/2147483647);const o=shuffleOrder(15,r);assert.deepEqual([...o].sort((a,b)=>a-b),[...Array(15).keys()]);assert.notDeepEqual(o,[...Array(15).keys()]);});
 test('a live station plays on while you are away',()=>{const d=i=>[100,200,300][i];
   assert.deepEqual(advanceLive({index:0,time:50},30,3,d),{index:0,time:80});

@@ -45,6 +45,30 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.64.0
+
+The radio, rebuilt along the lines of GTA's:
+
+* **A station wheel.** Five slots round a ring: United Road FM (every song), Red Remix Radio (the remixes and
+  trap), Terrace FM (the anthems), Green County Talk, and Off. Each has its own colour and a short label. The middle
+  of the ring names the station you're pointing at and what it plays. Beside it you get the song now playing, how
+  far into it you are, the volume, and skip and pause.
+* **Controller, as in GTA:**
+  * tap the D-pad's **left** for the next station;
+  * **hold** it and the wheel opens, point either stick at a station, and let go to tune;
+  * in the wheel, **up and down** set the volume, **L1/R1** skip a song, **Cross** tunes and **Circle** closes.
+  * Touch: drag round the ring or tap a station. Keyboard: **U** opens the wheel, **[ ]** change station, **↑↓**
+    set the volume.
+* **Even volume.** Every song was measured (EBU R128 loudness, `ffmpeg`) and set to the same level, -14 LUFS (talk
+  -15). The gain is now applied in Web Audio, so a quiet song really is turned up: the media element's volume
+  can't go above 100%, so the quieter songs used to stay quiet. The sound then goes through a broadcast-style
+  compressor and limiter, as a real station's does. Measured through the radio over each track:
+  * the gap between the loudest and quietest songs is 2.7 dB (it was 5.2);
+  * a song's quiet and loud passages are 3.7 dB apart (they were 6.7).
+* **Volume** (0–100% in steps of 10) is kept between sessions.
+* Every music station plays live in its own shuffled order. The fades, the ducking under the story, the
+  now-playing card (in the station's colour) and the memory of your last station all carry on from v0.63.
+
 ## New in v0.63.0
 
 * **Chapter 1 is in the game**: Grok's first story mission, "Just a Few Weeks" (below), merged with this release.

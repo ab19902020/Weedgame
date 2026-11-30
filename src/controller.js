@@ -13,6 +13,7 @@
 //             D-pad the arrow keys, Options leaves
 // Rumble and the DualSense's triggers: haptics.js.
 import { Mesh, BoxGeometry, MeshStandardMaterial } from 'three/webgpu';
+import { stationFromStick } from './radio.js';
 
 const X = 0, O = 1, SQ = 2, TRI = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, SHARE = 8, OPT = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, PS = 16, PAD = 17;
 const dz = x => Math.sign(x) * Math.max(0, Math.abs(x) - 0.14) / 0.86;
@@ -55,15 +56,28 @@ export class Controller {
     if (G.drone?.active) { G.droneHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     // ---- fishing: the pad is the rod and reel (fishingHud.js)
     if (G.fishing?.active) { G.fishingHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
-    // ---- radio wheel: left D-pad opens, right stick or D-pad chooses, Cross confirms.
-    if(G.radio?.opened){
-      const x=axis(2),y=axis(3);if(Math.hypot(x,y)>.4)G.radio.select(x<-.35?'off':y<0?'music':'podcast');
-      if(tap(UP))G.radio.select('music');if(tap(DOWN))G.radio.select('podcast');if(tap(LEFT))G.radio.select('off');
-      if(tap(X)){G.radio.tune(G.radio.selected);G.radio.close();}else if(tap(O))G.radio.close();
-      if(tap(L1))G.radio.skip(-1);if(tap(R1))G.radio.skip(1);
-      this.previous=buttons;return;
+    // ---- the radio, as GTA's: tap the D-pad's left for the next station; hold it and the wheel opens, point either
+    // stick at a station and let go to tune to it. In the wheel: up and down set the volume, L1/R1 skip, Cross tunes,
+    // Circle closes (v0.64)
+    const R = G.radio;
+    if (R && (R.opened || R.device())) {
+      if (buttons[LEFT]) { this.radioHold = (this.radioHold || 0) + dt; if (this.radioHold > 0.28 && !R.opened) R.open('hold'); }
+      if (up(LEFT)) {
+        const held = this.radioHold || 0; this.radioHold = 0;
+        if (R.opened && R.openedBy === 'hold') { R.tune(R.selected); R.close(); this.previous = buttons; return; }
+        if (!R.opened && held <= 0.28) { R.cycle(1); this.previous = buttons; return; }
+      }
+    } else this.radioHold = 0;
+    if (R?.opened) {
+      const pick = (x, y) => { const id = stationFromStick(x, y); if (id) R.select(id); };
+      pick(axis(2), axis(3)); pick(axis(0), axis(1));
+      if (tap(RIGHT)) R.step(1);
+      if (tap(LEFT) && R.openedBy !== 'hold') R.step(-1);
+      if (tap(UP)) R.nudgeVolume(1); if (tap(DOWN)) R.nudgeVolume(-1);
+      if (tap(X)) { R.tune(R.selected); R.close(); } else if (tap(O)) R.close();
+      if (tap(L1)) R.skip(-1); if (tap(R1)) R.skip(1);
+      this.previous = buttons; return;
     }
-    if(tap(LEFT)&&G.radio?.device()){G.radio.toggle();this.previous=buttons;return;}
     // ---- weapon wheel: L1 held, a stick points at the weapon, let go to take it
     if (H.wheelOpen) { this.wheel(tap, up, axis, buttons); this.previous = buttons; return; }
     // ---- playing
