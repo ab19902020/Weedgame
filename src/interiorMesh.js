@@ -246,6 +246,26 @@ class GB {
     }
     return f;
   }
+  // a library piece (FURN) stretched to w x d x h in an item's frame, lit like everything else; a 'tint' piece takes
+  // col (its texture's light and shade kept), the others their own colours
+  mesh(mat, f, name, w, d, h, col) {
+    const L = FURN && FURN[name]; if (!L) return false;
+    const b = this.buf(mat), c = Math.cos(f.rot || 0), s = Math.sin(f.rot || 0), T = new THREE.Color(col ?? 0xffffff), n = [0, 0, 0], q = [0, 0, 0];
+    for (let t = 0, k = 0; t < L.c.length / 3; t++) {
+      const cr = L.c[t * 3], cg = L.c[t * 3 + 1], cb = L.c[t * 3 + 2];
+      const r = L.tint ? T.r * cr : cr, g = L.tint ? T.g * cg : cg, bl = L.tint ? T.b * cb : cb;
+      for (let j = 0; j < 3; j++, k += 3) {
+        const u = L.p[k] * w, v = L.p[k + 1] * d, hh = L.p[k + 2] * h;
+        q[0] = f.x + u * c - v * s; q[1] = (f.h || 0) + hh; q[2] = f.y + u * s + v * c;
+        const nu = L.n[k] / w, nv = L.n[k + 1] / d, nh = L.n[k + 2] / h, nl = Math.hypot(nu, nv, nh) || 1;
+        n[0] = (nu * c - nv * s) / nl; n[1] = nh / nl; n[2] = (nu * s + nv * c) / nl;
+        const sh = this.shade(n, q, {});
+        b.p.push(q[0], q[1], q[2]); b.c.push(r * sh, g * sh, bl * sh); b.u.push(0, 0);
+      }
+      this.tris++;
+    }
+    return true;
+  }
   // an axis-free box in an item's frame: centre (x, y), turned rot, u across, v depth (+v the front), h up
   box(mat, f, u0, u1, v0, v1, h0, h1, col, o = {}) {
     const c = Math.cos(f.rot || 0), s = Math.sin(f.rot || 0);
@@ -334,6 +354,16 @@ function subtract(r, holes) {
 }
 function lightOf(r, lvH, k = 1) { return { cx: (r.x0 + r.x1) / 2, cy: (r.y0 + r.y1) / 2, r: Math.max(2.2, Math.hypot(r.x1 - r.x0, r.y1 - r.y0) * 0.55), h: lvH, k }; }
 
+// the supplied furniture (v0.65): real sofas, armchairs, a leather chair, a coffee table, a floor lamp, a plant and a
+// cabinet, as a unit-box mesh library (www/interiors/furniture.json, tools/interiors/furniture_blender.py). Until it
+// has loaded (or if it can't), the hand-built pieces below are used
+let FURN = null;
+export function loadFurniture(json) {
+  const out = {};
+  for (const [k, q] of Object.entries(json.pieces || {})) out[k] = { tint: q.tint, size: q.size, p: Float32Array.from(q.p, x => x / 1000), n: Float32Array.from(q.n, x => x / 100), c: Float32Array.from(q.c, x => x / 100) };
+  FURN = out;
+}
+export const furniture = () => FURN;
 export function buildInterior(P) {
   const gb = new GB(), M = materials();
   const style = P.style, trap = style.trap;
@@ -699,6 +729,7 @@ const ITEM = {
     gb.box('plain', f, -0.15, 0.15, -0.1, 0.1, 0, 0.1, 0x161616);
   },
   sofa: (gb, it, f) => {
+    if (!it.worn && gb.mesh('plain', f, it.w >= 1.95 ? 'sofa3' : it.w >= 1.3 ? 'sofa2' : 'armchair', it.w, it.d, it.h, it.col)) return;
     // a plinth on short legs, seat cushions with plump tops and a seam, back cushions leaning back, rolled
     // arms, and a scatter cushion or two in a contrasting colour
     const w = it.w, d = it.d, col = it.col, dk = shadeK(col, 0.82), lt = shadeK(col, 1.08);
@@ -725,15 +756,17 @@ const ITEM = {
     if (it.worn) gb.box('plain', f, -0.3, 0.1, 0.0, 0.25, 0.501, 0.505, 0x2a2520);
   },
   sofaL: (gb, it, f) => { ITEM.sofa(gb, { ...it }, f); const c = Math.cos(f.rot), s = Math.sin(f.rot); const u = it.w / 2 - 0.45, v = it.d / 2 + 0.55; ITEM.sofa(gb, { ...it, w: 1.1, d: 0.9 }, { ...f, x: f.x + u * c - v * s, y: f.y + u * s + v * c, rot: f.rot + Math.PI / 2 }); },
-  armchair: (gb, it, f) => ITEM.sofa(gb, { ...it, w: 0.9 }, f),
+  // (the black leather chair in one home in three, by where it stands)
+  armchair: (gb, it, f) => { if (!it.worn && FURN && Math.abs(Math.round(f.x * 7 + f.y * 3)) % 3 === 0 && gb.mesh('plain', f, 'leatherchair', 0.85, 0.85, 0.96)) return; ITEM.sofa(gb, { ...it, w: 0.9 }, f); },
   coffeetable: (gb, it, f) => {
+    if (!it.clutter && gb.mesh('plain', f, 'coffeetable', it.w, it.d, it.h)) return;
     gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, it.h - 0.04, it.h, it.col); legs(gb, f, it.w, it.d, it.h - 0.04, shadeK(it.col, 0.8));
     if (it.clutter === 'trap') { gb.box('plain', f, -0.3, -0.1, -0.1, 0.1, it.h, it.h + 0.03, 0x2a2a2a); gb.box('glow', f, -0.27, -0.13, -0.07, 0.07, it.h + 0.03, it.h + 0.032, 0x5aff7a, { flat: 0.8 }); for (let k = 0; k < 5; k++) gb.cyl('plain', f, 0.1 + k * 0.07, (k % 2) * 0.12 - 0.05, 0.033, it.h, it.h + 0.12, [0xc0392b, 0x2f6fb0, 0xe0e0e0, 0x27ae60, 0xf1c40f][k], 6); gb.box('plain', f, -0.05, 0.05, 0.1, 0.18, it.h, it.h + 0.02, 0x7fae5a); }
     if (it.clutter === 'books') { gb.box('plain', f, -0.25, 0.05, -0.12, 0.12, it.h, it.h + 0.05, 0x7a2f2f); gb.box('plain', f, -0.22, 0.02, -0.1, 0.1, it.h + 0.05, it.h + 0.09, 0x2f4a7a); }
   },
   rug: (gb, it, f) => { gb.box('carpet', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0.003, 0.012, it.col, { skip: 'd' }); if (it.stained) gb.box('plain', f, -0.3, 0.2, -0.2, 0.25, 0.0125, 0.013, 0x3a3226, { skip: 'd' }); },
-  plant: (gb, it, f) => { gb.cyl('plain', f, 0, 0, 0.18, 0, 0.32, 0xb8643a, 8); for (let k = 0; k < 5; k++) { const a = k * 1.3; gb.box('plain', f, Math.cos(a) * 0.12 - 0.12, Math.cos(a) * 0.12 + 0.12, Math.sin(a) * 0.12 - 0.12, Math.sin(a) * 0.12 + 0.12, 0.3 + k * 0.12, 0.55 + k * 0.14, [0x3f6b35, 0x4f7f3f, 0x2f5a2a][k % 3]); } },
-  lamp: (gb, it, f) => { gb.cyl('plain', f, 0, 0, 0.14, 0, 0.03, 0x2a2a2a); gb.box('plain', f, -0.012, 0.012, -0.012, 0.012, 0.03, it.h - 0.3, 0x2a2a2a); gb.cyl('glow', f, 0, 0, 0.2, it.h - 0.32, it.h, 0xfff0d0, 10, { flat: 1.3 }); },
+  plant: (gb, it, f) => { if (gb.mesh('plain', f, 'plant', Math.max(0.42, it.w), Math.max(0.42, it.d), Math.min(1.1, it.h || 0.95))) return; gb.cyl('plain', f, 0, 0, 0.18, 0, 0.32, 0xb8643a, 8); for (let k = 0; k < 5; k++) { const a = k * 1.3; gb.box('plain', f, Math.cos(a) * 0.12 - 0.12, Math.cos(a) * 0.12 + 0.12, Math.sin(a) * 0.12 - 0.12, Math.sin(a) * 0.12 + 0.12, 0.3 + k * 0.12, 0.55 + k * 0.14, [0x3f6b35, 0x4f7f3f, 0x2f5a2a][k % 3]); } },
+  lamp: (gb, it, f) => { if ((it.h || 0) > 1 && gb.mesh('plain', f, 'floorlamp', 0.42, 0.42, it.h - 0.3)) { gb.cyl('glow', f, 0, 0, 0.2, it.h - 0.32, it.h, 0xfff0d0, 10, { flat: 1.3 }); return; } gb.cyl('plain', f, 0, 0, 0.14, 0, 0.03, 0x2a2a2a); gb.box('plain', f, -0.012, 0.012, -0.012, 0.012, 0.03, it.h - 0.3, 0x2a2a2a); gb.cyl('glow', f, 0, 0, 0.2, it.h - 0.32, it.h, 0xfff0d0, 10, { flat: 1.3 }); },
   shelves: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col, { skip: 'f' }); gb.quad('books', [f.x - Math.cos(f.rot) * (it.w / 2 - 0.03) - Math.sin(f.rot) * (it.d / 2 - 0.01), f.h + 0.05, f.y - Math.sin(f.rot) * (it.w / 2 - 0.03) + Math.cos(f.rot) * (it.d / 2 - 0.01)], [Math.cos(f.rot) * (it.w - 0.06), 0, Math.sin(f.rot) * (it.w - 0.06)], [0, it.h - 0.1, 0], 0xffffff, { uv: [[0, 0], [it.w, 0], [it.w, 1], [0, 1]] }); },
   binbags: (gb, it, f) => { for (let k = 0; k < 3; k++) { const u = (k - 1) * it.w * 0.3; gb.cyl('plain', f, u, (k % 2) * 0.1 - 0.05, 0.22, 0, 0.45 - k * 0.05, 0x1c1c1c, 7); } },
   cans: (gb, it, f) => { for (let k = 0; k < 7; k++) gb.cyl('plain', f, (k % 4) * 0.12 - 0.18, Math.floor(k / 4) * 0.15 - 0.08, 0.033, 0, 0.12, [0xc0392b, 0x2f6fb0, 0xe0e0e0, 0x27ae60][k % 4], 6); },

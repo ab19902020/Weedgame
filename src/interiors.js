@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
 import { doorParts, doorMeshes, DOOR_KIND } from './doorModel.js';
-import { buildInterior, setDaylight } from './interiorMesh.js';
+import { buildInterior, setDaylight, loadFurniture } from './interiorMesh.js';
 import { HomeTV } from './homeTV.js';
 import { Restaurants } from './restaurants.js';
 import { PubGames } from './pubGames.js';
@@ -38,6 +38,8 @@ export class Interiors {
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
     // (plus the story's own buildings, www/data/story/sites.json: the pub by Shepherd's Hill where Dez works, added in
     // v0.60 without renumbering the picked sites)
+    // the supplied furniture library, before the first room is built (a room built without it uses the hand-built pieces)
+    fetch('interiors/furniture.json').then(r => r.ok ? r.json() : null).then(j => j && loadFurniture(j)).catch(() => {});
     const story = fetch('data/story/sites.json').then(r => r.ok ? r.json() : { sites: [] }).then(j => j.sites || []).catch(() => []);
     fetch('world/interiors.json').then(r => r.json()).then(async j => { const extra = await story; this.load(j.sites.concat(extra.filter(s => !j.sites.some(q => q.id === s.id)))); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
   }
