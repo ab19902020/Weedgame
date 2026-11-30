@@ -104,7 +104,7 @@ export function cabinLayout(model, def, lines = null) {
   const L = def.L, W = def.W, H = def.H || 1.45, wb = def.wb, wx = def.wx || 0, S = CAR_SPECS[model];
   const axF = wx + wb / 2, axR = wx - wb / 2;
   const kind = def.prof === 'van' ? 'van' : /suv/.test(def.prof || '') || /suv|rangerover|evsuv/.test(def.like || '') ? 'suv'
-    : def.set === 'sportcars' || /sports|coupe/.test(def.like || '') || model === 'sports' || model === 'coupe' ? 'sport' : 'car';
+    : (def.set === 'sportcars' || def.set === 'supercars') || /sports|coupe/.test(def.like || '') || model === 'sports' || model === 'coupe' ? 'sport' : 'car';
   let roofY = H - 0.05, inner = Math.min(0.76, Math.max(0.6, (W - 0.24) / 2 - 0.08));
   let eye = H - Math.min(0.36, 0.2 + H * 0.08), ws0, ws1, belt, scut;
   if (S && S.ws0 != null && S.belt) {
@@ -365,7 +365,7 @@ const THEMES = [
 function themeFor(model, def, Lc) {
   if (Lc.kind === 'sport') return THEMES[model.length % 2 ? 3 : 0];
   if (Lc.kind === 'van') return THEMES[2];
-  if (def.set === 'realcars' || def.set === 'sportcars' || /suv|evsuv|rangerover/.test(def.like || '')) return THEMES[[...model].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 2 ? 1 : 4];
+  if (def.set === 'realcars' || def.set === 'sportcars' || def.set === 'supercars' || /suv|evsuv|rangerover/.test(def.like || '')) return THEMES[[...model].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 2 ? 1 : 4];
   return THEMES[[...model].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3 === 0 ? 2 : 0];
 }
 
@@ -883,7 +883,7 @@ export class Cockpit {
   // speedometer and rev counter either side, the gear, speed and fuel between, warning lights
   drawCluster(v) {
     const C = this.clusterC, g = C.getContext('2d'), W = 512, H = 192, ph = v.ph || {};
-    const mph = Math.abs(v.sp || 0) * 2.237, top = (v.def?.max && v.def.set === 'sportcars') || /sports|coupe/.test(v.def?.like || '') ? 200 : 160, red = 7, rpm = (ph.rpm || 800) / 1000;
+    const mph = Math.abs(v.sp || 0) * 2.237, top = (v.def?.max && (v.def.set === 'sportcars' || v.def.set === 'supercars')) || /sports|coupe/.test(v.def?.like || '') ? 200 : 160, red = 7, rpm = (ph.rpm || 800) / 1000;
     g.setTransform(C.width / W, 0, 0, C.height / H, 0, 0);
     // the dial faces, bezels, scales and lettering don't change: drawn once per scale and copied in
     const key = top + (this.sport ? 's' : '');

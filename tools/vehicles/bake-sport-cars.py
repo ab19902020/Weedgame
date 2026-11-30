@@ -15,8 +15,8 @@ import json, os, sys
 import numpy as np
 from PIL import Image
 
-WORK, SRC = sys.argv[1], sys.argv[2]
-OUT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), '..', '..', 'www', 'vehicles')
+WORK, SRC = (sys.argv + ['', ''])[1:3]
+OUT = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].startswith('-') else os.path.join(os.path.dirname(__file__), '..', '..', 'www', 'vehicles')
 NAMES = ['porsche911', 'audittrs', 'maseratigt', 'jaguargt2', 'gclass']
 CLS = {'porsche911': 'coupe', 'audittrs': 'coupe', 'maseratigt': 'coupe', 'jaguargt2': 'coupe', 'gclass': 'suv'}
 WHITE_LAMP, RED_LAMP = (0.92, 0.92, 0.86), (0.78, 0.04, 0.03)
@@ -24,7 +24,7 @@ AT, SW = 2048, 8
 FRONT = {'-y': (0.0, -1.0), '+y': (0.0, 1.0), '-x': (-1.0, 0.0), '+x': (1.0, 0.0)}
 
 
-def main():
+def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)'):
     atlas = Image.new('RGB', (AT, AT), (20, 20, 22))
     swatches = {}
 
@@ -107,11 +107,12 @@ def main():
     layout = {}; data = b''; off = 0
     for k, arr in [('position', P), ('normal', Nq), ('uv', UV), ('part', T), ('index', I)]:
         bts = arr.tobytes(); layout[k] = dict(offset=off, bytes=len(bts)); data += bts; off += len(bts); pad = (-off) % 4; data += b'\0' * pad; off += pad
-    open(os.path.join(OUT, 'sportcars.bin'), 'wb').write(data)
-    json.dump(dict(source='Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)',
-                   vertices=int(vbase), indices=int(ibase), layout=layout, cars=meta), open(os.path.join(OUT, 'sportcars.json'), 'w'), indent=1)
-    atlas.save(os.path.join(OUT, 'sportcars.jpg'), quality=86, optimize=True)
-    print('wrote', len(data) // 1024, 'KB +', os.path.getsize(os.path.join(OUT, 'sportcars.jpg')) // 1024, 'KB atlas,', len(swatches), 'swatches')
+    open(os.path.join(OUT, SET + '.bin'), 'wb').write(data)
+    json.dump(dict(source=SOURCE,
+                   vertices=int(vbase), indices=int(ibase), layout=layout, cars=meta), open(os.path.join(OUT, SET + '.json'), 'w'), indent=1)
+    atlas.save(os.path.join(OUT, SET + '.jpg'), quality=86, optimize=True)
+    print('wrote', len(data) // 1024, 'KB +', os.path.getsize(os.path.join(OUT, SET + '.jpg')) // 1024, 'KB atlas,', len(swatches), 'swatches')
 
 
-main()
+if __name__ == '__main__':
+    main()

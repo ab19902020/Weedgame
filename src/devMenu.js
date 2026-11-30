@@ -24,7 +24,7 @@ import { isElectric } from './propulsion.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
-  porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
+  porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini (wedge)', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
   bmwm3: 'BMW M3', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
   bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
   hatch: 'Hatchback', hatch2: 'Small hatchback', compact: 'City car', saloon: 'Saloon', sedan: 'Four-door saloon', estate: 'Estate', wagon: 'Sports estate',
@@ -33,7 +33,7 @@ export const VEHICLE_NAMES = {
   motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
-  ['Racing & sports cars', ['porsche911', 'audittrs', 'maseratigt', 'jaguargt2', 'gclass', 'bmwm3', 'sports', 'sport2', 'hothatch', 'coupe']],
+  ['Racing & sports cars', ['f40', 'lambo', 'porsche911', 'audittrs', 'jaguargt2', 'renegade', 'gclass', 'bmwm3', 'sports', 'sport2', 'hothatch', 'coupe']],
   ['Premium & electric', ['rangerover', 'bmwx3', 'volvos60', 'mercedeseqc', 'evsaloon', 'evsuv']],
   ['Everyday cars', ['hatch', 'hatch2', 'compact', 'saloon', 'sedan', 'estate', 'wagon', 'coupe2', 'suv', 'suv2', 'offroad', 'pickup', 'minivan']],
   ['Vans, buses & emergency', ['van', 'police', 'ambulance', 'fire', 'bus', 'busS']],
@@ -48,7 +48,7 @@ export function vehicleGroups() {
   return groups;
 }
 export const vehicleName = m => VEHICLE_NAMES[m] || m.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
-const SOURCE = { sportcars: 'sports car', realcars: 'real car' };
+const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car' };
 const PAINTS = [['red', 0xc8161d], ['yellow', 0xf2b705], ['blue', 0x1b5fd6], ['green', 0x0f8a4a], ['white', 0xf2f2f2], ['black', 0x15161a], ['orange', 0xff6a00], ['purple', 0x7a2bbf], ['teal', 0x00a6c7], ['silver', 0xc9c9c9]];
 const STOCK = { rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
 const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['story', 'Story'], ['travel', 'Travel'], ['world', 'World'],

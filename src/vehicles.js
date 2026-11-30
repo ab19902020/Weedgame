@@ -58,12 +58,19 @@ export const MODELS = {
   // grid at every race (racing.js), and handled each its own way (carPhysics.js HANDLING)
   porsche911: { L: 4.52, W: 1.98, H: 1.39, wb: 2.4, wr: 0.34, wx: 0.07, track: 1.59, prof: 'saloon', max: 8, mass: 1450, pack: 'porsche911', like: 'sports', set: 'sportcars', far: 'saloon' },
   audittrs: { L: 4.19, W: 1.98, H: 1.36, wb: 2.5, wr: 0.34, wx: -0.02, track: 1.57, prof: 'saloon', max: 8, mass: 1450, pack: 'audittrs', like: 'hothatch', set: 'sportcars', far: 'saloon' },
-  maseratigt: { L: 4.88, W: 2.15, H: 1.46, wb: 2.92, wr: 0.36, wx: 0.06, track: 1.58, prof: 'saloon', max: 8, mass: 1880, pack: 'maseratigt', like: 'sports', set: 'sportcars', far: 'saloon' },
+  // (retired in v0.65: a rough, half-modelled source; kept so a saved one still loads, but no longer in traffic, on a
+  // race grid or in the garage. The F40 takes its place)
+  maseratigt: { L: 4.88, W: 2.15, H: 1.46, wb: 2.92, wr: 0.36, wx: 0.06, track: 1.58, prof: 'saloon', max: 8, mass: 1880, pack: 'maseratigt', like: 'sports', set: 'sportcars', far: 'saloon', retired: true },
   jaguargt2: { L: 4.79, W: 1.96, H: 1.42, wb: 2.67, wr: 0.35, wx: 0.04, track: 1.61, prof: 'saloon', max: 8, mass: 1250, pack: 'jaguargt2', like: 'sports', set: 'sportcars', far: 'saloon' },
+  // v0.65 (www/vehicles/supercars.*, tools/vehicles/bake-new-cars.sh): a Ferrari F40, a Lamborghini-style wedge and a
+  // Jeep Renegade, the Jeep in its own texture
+  f40: { L: 4.36, W: 2.07, H: 1.17, wb: 2.47, wr: 0.33, wx: -0.06, track: 1.72, prof: 'saloon', max: 6, mass: 1250, pack: 'f40', like: 'sports', set: 'supercars', far: 'saloon' },
+  lambo: { L: 4.14, W: 1.96, H: 1.15, wb: 2.57, wr: 0.32, wx: -0.07, track: 1.75, prof: 'saloon', max: 6, mass: 1490, pack: 'lambo', like: 'sports', set: 'supercars', far: 'saloon' },
+  renegade: { L: 4.24, W: 1.94, H: 1.93, wb: 2.66, wr: 0.37, wx: -0.02, track: 1.53, prof: 'suv', max: 10, mass: 1400, pack: 'renegade', like: 'suv', set: 'supercars', far: 'suv' },
   gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 8, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv' },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
-export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, maseratigt: 0.06, jaguargt2: 0.03, gclass: 0.12 }, loaded: new Set() };
+export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, jaguargt2: 0.03, gclass: 0.12, f40: 0.03, lambo: 0.03, renegade: 0.8 }, loaded: new Set() };
 PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomModel picks only among loaded models: see below)
 
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
@@ -238,7 +245,7 @@ function buildModel(def, key, lod = 0) {
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); }
   async loadSet(name, full) {
     try {
       const [J, buf, tex] = await Promise.all([fetch(`vehicles/${name}.json`).then(r => r.json()), fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`vehicles/${name}.jpg`)]);

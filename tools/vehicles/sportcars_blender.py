@@ -18,8 +18,8 @@ import bpy, sys, os, re, json
 import numpy as np
 from mathutils import Matrix, Vector
 
-SRC, WORK = sys.argv[sys.argv.index('--') + 1:][:2]
-os.makedirs(WORK, exist_ok=True)
+SRC, WORK = (sys.argv[sys.argv.index('--') + 1:] + ['', ''])[:2] if '--' in sys.argv else ('', '')
+if WORK: os.makedirs(WORK, exist_ok=True)
 
 WHITE_LAMP, RED_LAMP, AMBER = (0.92, 0.92, 0.86), (0.78, 0.04, 0.03), (0.95, 0.45, 0.04)
 DARK, BLACK, CHROME, GRILLE = (0.05, 0.05, 0.055), (0.02, 0.02, 0.022), (0.72, 0.73, 0.75), (0.035, 0.035, 0.04)
@@ -73,6 +73,15 @@ def srgb(c):
 
 def load(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    # (Blender 5.1's FBX importer sets a light property Cycles no longer has, so a file with lights in it, the F40's
+    # showroom, fails to load: its lights are skipped)
+    import io_scene_fbx.import_fbx as IF
+    if not getattr(IF, '_lightsSafe', False):
+        _bl = IF.blen_read_light
+        def _safe(*a, **k):
+            try: return _bl(*a, **k)
+            except AttributeError: return None
+        IF.blen_read_light = _safe; IF._lightsSafe = True
     ext = os.path.splitext(path)[1].lower()
     if ext == '.blend': bpy.ops.wm.open_mainfile(filepath=path)
     elif ext == '.fbx': bpy.ops.import_scene.fbx(filepath=path)
@@ -126,8 +135,8 @@ def classify(rules, key):
     return 0, None
 
 
-def main():
-    for cfg in CARS:
+def main(cars=None):
+    for cfg in (cars or CARS):
         load(os.path.join(SRC, cfg['file']))
         objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
         # drop whole objects the rules say aren't the car
@@ -191,4 +200,5 @@ def main():
         print(cfg['name'], 'triangles', len(P) // 3, 'body', int((K >= 0).sum()) // 3)
 
 
-main()
+if __name__ == '__main__':
+    main()

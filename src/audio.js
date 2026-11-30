@@ -35,7 +35,7 @@ const ENGINES = { dirtbike:{url:"sfx/dirtbike.ogg",bank:dirtBank}, motorcycle:{u
 // each car's engine: its bank, and how much higher its firing note is than the bank's at the same rpm (a six-cylinder
 // on the flat-four's recording fires half as often again)
 const CAR_ENGINE = { porsche911: ['sport4', 1.5], bmwm3: ['sport4', 1.5], audittrs: ['sport4', 1.25], hothatch: ['sport4', 1], coupe2: ['sport4', 1], sport2: ['sport4', 1.12],
-  maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], sports: ['v8s', 1], coupe: ['v8s', 1] };
+  maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], f40: ['v8s', 1.12], lambo: ['v8s', 1.08], renegade: ['i4', 1.05], sports: ['v8s', 1], coupe: ['v8s', 1] };
 const ALIAS = { Car_Door_Open: ['doorOpen', 1.3], Car_Door_Close: ['doorClose', 1.3], Car_Engine_Start_Up: ['start', 1.4], Car_Engine_Turning_Off: ['stop', 1.3], Car_Parking_Brake: ['handbrake', 1] };
 const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
 const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire';

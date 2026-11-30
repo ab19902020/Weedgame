@@ -14,7 +14,7 @@ test('every vehicle is listed once, by name, with the racing cars first', () => 
   const names = seen.map(vehicleName);
   assert.equal(new Set(names).size, names.length, 'no two vehicles share a name');
   assert.equal(VEHICLE_GROUPS[0][0], 'Racing & sports cars');
-  for (const m of ['porsche911', 'audittrs', 'maseratigt', 'jaguargt2', 'gclass', 'bmwm3']) assert.ok(VEHICLE_GROUPS[0][1].includes(m), m + ' with the racing cars');
+  for (const m of ['f40', 'lambo', 'porsche911', 'audittrs', 'jaguargt2', 'gclass', 'bmwm3']) assert.ok(VEHICLE_GROUPS[0][1].includes(m), m + ' with the racing cars');
 });
 test('a vehicle added later turns up under Other', () => {
   MODELS.testcar = { L: 4, W: 1.8, H: 1.4, wb: 2.5, wr: 0.3, prof: 'hatch', max: 2, mass: 1200 };

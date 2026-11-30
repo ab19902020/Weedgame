@@ -23,7 +23,7 @@ import { rubberBand, crossedGate, clearAction, lineIndex, onLine, draftFactor } 
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
-export const CAR_NAMES = { porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
+export const CAR_NAMES = { porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
   bmwm3: 'BMW M3', bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
   sedan: 'Saloon', wagon: 'Estate', compact: 'City car', suv2: 'SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier', sports: 'Sports car', coupe: 'Coupé', hothatch: 'Hot hatch',
   saloon: 'Saloon', hatch: 'Hatchback', estate: 'Estate', suv: 'SUV' };
@@ -352,8 +352,8 @@ export class Racing {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
     // rivals like your car: the nearest in power, the supplied sports cars first when you bring something quick
     const myKw = params(car.model).kw;
-    const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
-      .map(k => ({ k, kw: params(k).kw, sport: MODELS[k].set === 'sportcars' })).filter(c => c.kw > myKw * 0.55 && c.kw < myKw * 1.6 + 60);
+    const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
+      .map(k => ({ k, kw: params(k).kw, sport: MODELS[k].set === 'sportcars' || MODELS[k].set === 'supercars' })).filter(c => c.kw > myKw * 0.55 && c.kw < myKw * 1.6 + 60);
     pool.sort((a, b) => (Math.abs(Math.log(a.kw / myKw)) - (a.sport ? 0.25 : 0)) - (Math.abs(Math.log(b.kw / myKw)) - (b.sport ? 0.25 : 0)));
     const pick = [];
     for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 7))] || { k: 'sport2' }).k);

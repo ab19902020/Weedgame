@@ -1,0 +1,92 @@
+{
+ "source": "Supplied by the project owner: Ferrari F40, a Lamborghini-style supercar, Jeep Renegade 2016 (see docs/SOURCES.md)",
+ "vertices": 29618,
+ "indices": 129591,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 355416
+  },
+  "normal": {
+   "offset": 355416,
+   "bytes": 118472
+  },
+  "uv": {
+   "offset": 473888,
+   "bytes": 118472
+  },
+  "part": {
+   "offset": 592360,
+   "bytes": 29618
+  },
+  "index": {
+   "offset": 621980,
+   "bytes": 259182
+  }
+ },
+ "cars": [
+  {
+   "name": "f40",
+   "cls": "coupe",
+   "L": 4.36,
+   "W": 2.071,
+   "H": 1.172,
+   "wb": 2.469,
+   "wr": 0.333,
+   "wx": -0.06,
+   "track": 1.722,
+   "paint": [
+    0.62,
+    0.03,
+    0.03
+   ],
+   "full": true,
+   "vStart": 0,
+   "vCount": 11852,
+   "iStart": 0,
+   "iCount": 60081
+  },
+  {
+   "name": "lambo",
+   "cls": "coupe",
+   "L": 4.14,
+   "W": 1.964,
+   "H": 1.153,
+   "wb": 2.573,
+   "wr": 0.321,
+   "wx": -0.068,
+   "track": 1.752,
+   "paint": [
+    0.95,
+    0.68,
+    0.02
+   ],
+   "full": true,
+   "vStart": 11852,
+   "vCount": 10599,
+   "iStart": 60081,
+   "iCount": 59868
+  },
+  {
+   "name": "renegade",
+   "cls": "suv",
+   "L": 4.24,
+   "W": 1.945,
+   "H": 1.934,
+   "wb": 2.657,
+   "wr": 0.371,
+   "wx": -0.018,
+   "track": 1.531,
+   "paint": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "full": true,
+   "vStart": 22451,
+   "vCount": 7167,
+   "iStart": 119949,
+   "iCount": 9642
+  }
+ ]
+}
