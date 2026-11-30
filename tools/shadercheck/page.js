@@ -7,6 +7,8 @@ import { VehicleRenderer, MODELS } from '../../src/vehicles.js';
 import { Cockpit } from '../../src/carInterior.js';
 import { HeroCars, HERO_CARS } from '../../src/heroCars.js';
 import { People } from '../../src/characters.js';
+import { AnimalRenderer, MODELS as ANIMAL_MODELS } from '../../src/wildlifeModels.js';
+import { crowdMaterial } from '../../src/humans.js';
 import { createGrass } from '../../src/grass.js';
 import { createPost, createIBL } from '../../src/post.js';
 import { createSky } from '../../src/sky.js';
@@ -63,6 +65,28 @@ window.onerror = e => log('ERR', e);
     const ppl = new People(scene, true);
     const act = (x, pose, extra = {}) => ({ x, y: 0, z: 0, heading: 0.3, visible: true, look: People.randomLook(), pose, speed: 1.2, phase: 1, t: 3, ...extra });
     ppl.draw([act(0, 'umbrella'), act(1, 'phone', { hat: true, hiVis: true }), act(60, 'walk', { fall: 0.5 })], cam.position, 1000);
+    // textured citizen crowd material (v0.70 cloth normal + AO + gait shader, interleaved like makeBatch)
+    const cTex = new THREE.DataTexture(new Uint8Array([180, 160, 140, 255]), 1, 1); cTex.needsUpdate = true;
+    const cGeo = new THREE.InstancedBufferGeometry();
+    const cSrc = new THREE.BoxGeometry(0.4, 1.7, 0.3); cSrc.translate(0, 0.85, 0);
+    cGeo.setIndex(cSrc.index);
+    cGeo.setAttribute('position', cSrc.attributes.position);
+    cGeo.setAttribute('normal', cSrc.attributes.normal);
+    cGeo.setAttribute('uv', cSrc.attributes.uv);
+    cGeo.setAttribute('skin', new THREE.BufferAttribute(new Float32Array(cSrc.attributes.position.count * 4), 4));
+    const cInstNames = ['iPos', 'iAnim', 'iCol', 'iSty', 'iExt', 'iR1', 'iR2', 'iR3', 'iW0', 'iW1'];
+    const cIb = new THREE.InstancedInterleavedBuffer(new Float32Array(cInstNames.length * 4), cInstNames.length * 4, 1);
+    cInstNames.forEach((nm, k) => cGeo.setAttribute(nm, new THREE.InterleavedBufferAttribute(cIb, 4, k * 4)));
+    cGeo.instanceCount = 1;
+    const cMesh = new THREE.Mesh(cGeo, crowdMaterial(cTex));
+    cMesh.name = 'citizen-shadercheck'; scene.add(cMesh);
+    // wildlife & pets shader (v0.70 jointed legs + fur/feather micro-detail)
+    const ar = new AnimalRenderer(scene, true);
+    ar.begin();
+    ['dogL', 'fox', 'deer', 'cow', 'pigeon'].forEach((model, i) => {
+      ar.add(model, { x: -4 + i * 2, y: 0, z: 3, heading: 0.2, phase: 1.2, amp: 0.8, mode: 1, scale: 1, coat: [0x6e4a2e, 0xd8c8b0, 0x302014, 0], seed: 0.3, drop: 0, wag: 0.5, look: 0, pitch: 0, plain: false });
+    });
+    ar.end();
     scene.add(createSky(4));
     const G = { renderer: r, scene, camera: cam, quality: 'high', Q: new URLSearchParams(''), budget: { post: true, ao: { scale: 0.5, samples: 12 }, bloom: 0.3, ibl: 128, grass: true, ssr: { scale: 0.5, quality: 0.45 }, fsr: true, outPr: 1, scale: [0.5, 0.7, 1] }, tiles: { landcover: () => 0, terrain: () => 0 }, world: { cur: { rain: 1, snow: 0 } } };
     U.night.value = 0.8; U.wet.value = 0.8;
@@ -74,7 +98,8 @@ window.onerror = e => log('ERR', e);
     // attribute a mesh carries plus its instancing buffers (an upper bound on what gets bound)
     scene.traverse(o => {
       if (!o.isMesh) return;
-      const n = Object.keys(o.geometry.attributes).length + (o.isInstancedMesh ? 1 + (o.instanceColor ? 1 : 0) : 0);
+      const bufs = new Set(Object.values(o.geometry.attributes).map(a => a.isInterleavedBufferAttribute ? a.data : a));
+      const n = bufs.size + (o.isInstancedMesh ? 1 + (o.instanceColor ? 1 : 0) : 0);
       if (n > 8) log('VBLIMIT', o.name || o.material.type, n, Object.keys(o.geometry.attributes).join(','));
     });
     await r.compileAsync(scene, cam);
