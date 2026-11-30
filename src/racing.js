@@ -376,6 +376,7 @@ export class Racing {
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08 };
     this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
+    G.audio?.packUi?.('crowd', 0.35);   // (a trackside crowd on the grid, v0.66)
     this.fx.hide();
     this.hud.el.classList.toggle('solo', type === 'timeattack');
     G.hud.toast?.(type === 'timeattack' ? `${V.name} · gold ${fmt(V.medals.gold)} · silver ${fmt(V.medals.silver)} · bronze ${fmt(V.medals.bronze)}` : type === 'drag' ? `${V.name} · a quarter mile, standing start · prize £${V.prize}` : `${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 4);
@@ -477,7 +478,9 @@ export class Racing {
       void prev;
       // going the wrong way
       const a = idx(V, me.i - 1), b = idx(V, me.i + 1), lh = Math.atan2(V.Z[b] - V.Z[a], V.X[b] - V.X[a]);
+      const wasWrong = R.wrongT > 1.2;
       R.wrongT = Math.abs(car.sp || 0) > 4 && Math.abs(wrap(car.heading - lh)) > 2.1 ? R.wrongT + dt : 0;
+      if (R.wrongT > 1.2 && !wasWrong) G.audio?.packUi?.('wrongway', 0.45);   // (the warning's sound, v0.66)
     }
     R.cpT = Math.max(0, R.cpT - dt);
     R.sweepT = (R.sweepT || 0) - dt; if (R.sweepT <= 0) { R.sweepT = 1; this.sweepStreets(); }
@@ -522,6 +525,7 @@ export class Racing {
   }
   finish() {
     const G = this.G, R = this.race, V = R.V, me = G.brothers.me;
+    G.audio?.packUi?.('crowd', 0.5);
     // the rivals still running finish at their pace (estimated from where they are)
     for (const r of R.racers) if (r.done == null && !r.dnf) { const p = progress(V, r), whole = V.laps * V.total; r.done = R.t * whole / Math.max(1, p); }
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => a.done - b.done), place = ranked.indexOf(R.me) + 1;
@@ -646,6 +650,7 @@ class RaceHud {
     // ---- the bar
     const place = R.place || 0;
     this.txt('.rcPos b', String(place || '-')); this.txt('.rcPos sup', place ? suf(place) : '');
+    if (R.place && this.lastPlace && R.place > this.lastPlace && R.state === 'racing') this.R.G.audio?.packUi?.('poslost', 0.4);   // (dropped a place, v0.66)
     if (R.place && this.lastPlace && R.place !== this.lastPlace && R.state === 'racing') { el.classList.remove('up', 'down'); void el.offsetWidth; el.classList.add(R.place < this.lastPlace ? 'up' : 'down'); clearTimeout(this._pt); this._pt = setTimeout(() => el.classList.remove('up', 'down'), 900); }
     this.lastPlace = R.place;
     this.txt('.rcPos small', 'of ' + R.racers.filter(r => !r.dnf).length);

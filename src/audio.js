@@ -9,6 +9,7 @@ import v8Bank from './rangeroverCues.json';
 import i4Bank from './inline4Cues.json';
 import sport4Bank from './sport4Cues.json';
 import v8sBank from './v8sCues.json';
+import { soundRpm, rateFor, voiceFor, engineCutoff, rushLevel } from './engineVoice.js';
 import streetCues from './streetCues.json';
 import fishCues from './fishingCues.json';
 import boomCues from './explosionCues.json';
@@ -36,6 +37,8 @@ const ENGINES = { dirtbike:{url:"sfx/dirtbike.ogg",bank:dirtBank}, motorcycle:{u
 // on the flat-four's recording fires half as often again)
 const CAR_ENGINE = { porsche911: ['sport4', 1.5], bmwm3: ['sport4', 1.5], audittrs: ['sport4', 1.25], hothatch: ['sport4', 1], coupe2: ['sport4', 1], sport2: ['sport4', 1.12],
   maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], f40: ['v8s', 1.12], lambo: ['v8s', 1.08], renegade: ['i4', 1.05], sports: ['v8s', 1], coupe: ['v8s', 1] };
+// (v0.66) the supplied sound packs, www/sfx/pack (made from source-assets/supplied/audio)
+const PACK_SFX = ['ignition', 'door', 'screech', 'horn', 'startfail', 'rev', 'gasstation', 'stall', 'crowd', 'collision', 'handbrake', 'gravel', 'wetroad', 'wrongway', 'poslost'];
 const ALIAS = { Car_Door_Open: ['doorOpen', 1.3], Car_Door_Close: ['doorClose', 1.3], Car_Engine_Start_Up: ['start', 1.4], Car_Engine_Turning_Off: ['stop', 1.3], Car_Parking_Brake: ['handbrake', 1] };
 const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
 const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire';
@@ -95,6 +98,10 @@ export class Audio {
     // the player's own car: tyre squeal, a heavier screech, road roar and metal scrape, all recorded loops
     const car = (hz = 20000) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.outdoors); return { f, g }; };
     this.squeal = car(); this.screech = car(); this.road = car(2500); this.gravel = car(3000); this.scrape = car();
+    // (v0.66, the supplied sound packs: www/sfx/pack) tyres on a wet road and stones under them off the tarmac, and a
+    // petrol station's hum near one
+    this.wetRoad = car(7000); this.gravel2 = car(5000); this.forecourt = bed(5000);
+    this.loadPack();
     this.lastCue = new Map();
     this.pedSteps = new WeakMap();
     this.engines = {};
@@ -180,6 +187,24 @@ export class Audio {
     this.squeal.src = L('squeal', this.squeal.f); this.screech.src = L('screech', this.screech.f); this.road.src = L('road', this.road.f); this.gravel.src = L('gravel', this.gravel.f); L('scrape', this.scrape.f);
     for (const voice of this.voices) voice.tyre = L('road', voice.tf);
   }
+  // the supplied sound packs (v0.66, source-assets/supplied/audio, converted to www/sfx/pack/*.ogg): one-shots and
+  // three loops, each decoded once
+  loadPack() {
+    this.packBuf = {};
+    const loops = { wetroad: this.wetRoad, gravel: this.gravel2, gasstation: this.forecourt };
+    for (const n of PACK_SFX) fetch('sfx/pack/' + n + '.ogg').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => this.ctx.decodeAudioData(b)).then(buf => {
+      this.packBuf[n] = buf;
+      if (loops[n]) loops[n].src = this.slice(buf, [0, buf.duration], loops[n].f);
+    }).catch(e => console.warn('sound pack', n, e));
+  }
+  // a pack one-shot at a place (or, with ui, at the listener: the race cues)
+  packShot(name, x, y, z, gain = 0.5, rate = 1, ui = false) {
+    const b = this.packBuf?.[name]; if (!b || !this.on) return false;
+    if (ui) { const p = this.G.camera.position; x = p.x; y = p.y; z = p.z; }
+    this.shotFrom(b, [[0, b.duration]], 'p:' + name, x, y, z, gain, 6, rate, ui ? this.master : this.outdoors);
+    return true;
+  }
+  packUi(name, gain = 0.5) { return this.packShot(name, 0, 0, 0, gain, 1, true); }
   // a looping slice of a bank, started at a random point so repeats never line up
   slice(buf, [start, length], output) {
     const source = this.ctx.createBufferSource();
@@ -246,9 +271,14 @@ export class Audio {
     s.start(t, at, secs); return true;
   }
   // engine start for the car you get into
-  engineStart(v) {
+  engineStart(v, retried) {
     if (!this.on) return;
     if (quietDrive(v.model) || heavyDiesel(v.model)) return;
+    // (v0.66) the key turned first; Dez's old banger (Chapter 1) doesn't always catch first time
+    if (!retried) {
+      if (v.tune === 'banger' && Math.random() < 0.5 && this.packShot('startfail', v.x, v.y + 0.6, v.z, 0.6)) { setTimeout(() => this.engineStart(v, true), 2300); return; }
+      if (this.packShot('ignition', v.x, v.y + 0.6, v.z, 0.45)) { setTimeout(() => this.engineStart(v, true), 380); return; }
+    }
     const kind = engineOf(v.model);
     if(isMotorbike(kind)){
       this.loadEngine(kind).then(()=>this.engineShot(kind,'start',.7)).catch(e=>console.warn(e));
@@ -263,6 +293,7 @@ export class Audio {
   play(name, x, y, z, gain = 0.4) {
     // the car's own sounds come from better recordings in the world bank (a real ignition, the Peugeot 308's doors)
     const alias = ALIAS[name];
+    if (name === 'Car_Door_Close' && Math.random() < 0.4 && this.packShot('door', x, y, z, gain * 1.1)) return;   // (v0.66: a second door to vary it)
     if (alias && this.wbank) { this.shot(alias[0], x, z, gain * alias[1], y); return; }
     if (!this.bank) return;
     const options = cues[name];
@@ -442,6 +473,7 @@ export class Audio {
   crash(x, z, k = 1) {
     const y = this.G.tiles.terrain(x,z) ?? this.G.brothers.me.y;
     this.play('crash', x, y + .5, z, .85 * k);
+    if (k > 0.6) this.packShot('collision', x, y + .5, z, 0.75 * k);   // (a big one: the heavy collision on top, v0.66)
   }
   // the horn sounds for as long as it is held: the recording's attack, then its steady note looped a whole
   // number of cycles at a time, cut off when the button is let go (at least a short honk for a tap)
@@ -531,7 +563,7 @@ export class Audio {
           vo.engine=this.slice(bank,cue,vo.f);vo.sound=sound;vo.band=band;
         } else vo.sound=null;
       }
-      vo.engine?.playbackRate.setTargetAtTime(sound==='dirtbike' ? .9 + Math.min(.38,sp*.012) : (big ? .72 : .9) + Math.min(1.5, Math.abs(sp) * .048), t, .15);
+      vo.engine?.playbackRate.setTargetAtTime(sound==='dirtbike' ? .9 + Math.min(.38,sp*.012) : (big ? .72 : .9) + Math.min(0.6, Math.abs(sp) * .022), t, .15);   // (v0.66: up to 2.4x before, a whine as traffic went by)
       vo.f.frequency.setTargetAtTime(1000 + Math.abs(sp) * 85, t, 0.1);
       vo.g.gain.setTargetAtTime(quietDrive(v.model) ? 0 : .32 * (0.4 + Math.min(1, sp / 12)), t, 0.1);
       vo.tyre?.playbackRate.setTargetAtTime(0.8 + Math.min(0.5, sp / 60), t, 0.2);
@@ -567,21 +599,24 @@ export class Audio {
       const E = kind && (this.engines[kind] || (this.loadEngine(kind).catch(e => console.warn(e)), null));
       if (E?.ready) {
         // the two nearest rpm loops, equal-power crossfade, each re-pitched to the exact rpm
-        const Lp = E.loops; let i = 0; while (i < Lp.length - 2 && rpm > Lp[i + 1].rpm) i++;
-        const a = Lp[i], b = Lp[i + 1], k = Math.max(0, Math.min(1, (rpm - a.rpm) / (b.rpm - a.rpm)));
-        const pf = pitchOf(pv.model);
+        // (v0.66, engineVoice.js: the sound climbs the loops more slowly than the engine and is stretched less, so a
+        // first-gear pull doesn't whine; each kind of car its own pitch, tone and loudness)
+        const bike = kind === 'dirtbike' || kind === 'motorcycle', srpm = bike ? rpm : soundRpm(rpm), VO = bike ? { pf: 1, tone: 1, gain: 1 } : voiceFor(pv.model, pv.def);
+        const Lp = E.loops; let i = 0; while (i < Lp.length - 2 && srpm > Lp[i + 1].rpm) i++;
+        const a = Lp[i], b = Lp[i + 1], k = Math.max(0, Math.min(1, (srpm - a.rpm) / (b.rpm - a.rpm)));
+        const pf = pitchOf(pv.model) * (CAR_ENGINE[pv.model] ? 1 : VO.pf);
         for (const l of Lp) {
           const g = l === a ? Math.cos(k * Math.PI / 2) : l === b ? Math.sin(k * Math.PI / 2) : 0;
           l.g.gain.setTargetAtTime(g, t, 0.04);
-          if (g > 0) l.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(2.1, rpm / l.rpm * pf)), t, 0.03);
+          if (g > 0) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.1, rpm / l.rpm * pf)) : rateFor(srpm, l.rpm, pf), t, 0.03);
         }
         // on throttle the engine is louder and brighter; lifting off (and braking) it drops to a quiet burble
         const v8 = kind === 'v8' || kind === 'v8s', nos = pv.boost || 0;
         // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
-        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))), t, 0.05);
-        E.out.gain.setTargetAtTime((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.5 : 0.42) + Math.min(0.15, rpm / 40000) + nos * 0.22, t, 0.06);
-        E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? 2900 + thr*6200 + rpm*.4 : (900 + thr * 5200 + rpm * 0.5)*(cockpit ? .48 : 1), t, 0.06);
-        if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
+        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))) : rateFor(srpm, l.rpm, pf * (1 + nos * 0.07)), t, 0.05);
+        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.5 : 0.42) + Math.min(0.15, rpm / 40000) + nos * 0.22) * VO.gain, t, 0.06);
+        E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? 2900 + thr*6200 + rpm*.4 : engineCutoff(thr, rpm, VO.tone) * (cockpit ? .55 : 1), t, 0.06);
+        if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); if (!(kind === 'i4' && Math.random() < 0.5 && this.packShot('rev', pv.x, pv.y + 0.5, pv.z, 0.4, VO.pf))) this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
         // a sports engine lifted off at high revs (or snatching the next gear flat out) pops and crackles on the
         // overrun; the V8 backfires
         const gear = ph.gear || 1, shifted = gear > (E.lastGear || gear) && thr > 0.6;
@@ -604,21 +639,29 @@ export class Audio {
       this.gravel.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.5, sp / 40), t, 0.1);
       this.road.g.gain.setTargetAtTime(Math.min(0.5, sp / 40) * (1 - this.offK * 0.85) * (G.world.s.wet > 0.3 ? 1.4 : 1), t, 0.08);
       // the air tearing past at speed, and swelling while the nitro burns
-      { const nos = pv.boost || 0, rk = Math.max(0, Math.min(0.55, (sp - 18) / 45)) + nos * 0.4, inside = G.brothers.cam.car === 3;
-        this.rush.g.gain.setTargetAtTime(rk * (inside ? 0.45 : 1), t, 0.12); this.rush.f.frequency.setTargetAtTime((inside ? 1800 : 6500) + nos * 3500, t, 0.15);
-        this.rush.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.7, sp / 70) + nos * 0.3, t, 0.12); }
+      // (v0.66: it was the "wind" heard through first gear in a quick car, from 40 mph at up to 0.55; now from 55 mph,
+      // at most about a third of that, darker, and stretched less: engineVoice.js rushLevel)
+      { const nos = pv.boost || 0, inside = G.brothers.cam.car === 3;
+        this.rush.g.gain.setTargetAtTime(rushLevel(sp, nos, inside), t, 0.15); this.rush.f.frequency.setTargetAtTime((inside ? 1200 : 3200) + nos * 2000, t, 0.15);
+        this.rush.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.3, sp / 150) + nos * 0.15, t, 0.12); }
       this.road.f.frequency.setTargetAtTime((ph.soft ? 900 : 1600) + sp * 40 + (G.world.s.wet > 0.3 ? 3000 : 0), t, 0.1);
       this.road.src?.playbackRate.setTargetAtTime(0.75 + Math.min(0.55, sp / 55), t, 0.1);
       const sq = slip > 0.12 ? Math.min(1, (slip - 0.12) / 0.6) : 0;
       this.squeal.g.gain.setTargetAtTime(sq * 0.55 * wetK * soft * Math.min(1, sp / 5), t, 0.05);
       this.squeal.src?.playbackRate.setTargetAtTime(0.9 + Math.min(0.25, sp / 120), t, 0.1);
       this.screech.g.gain.setTargetAtTime(Math.max(0, sq - 0.55) * 0.9 * wetK * soft * Math.min(1, sp / 8), t, 0.07);
-      if ((slip > 0.5 && this.slipWas < 0.25 && sp > 7) || (ph.hb && !this.hbWas && sp > 6)) this.shot('skid', pv.x, pv.z, 0.5 * wetK * soft, pv.y + 0.3);
+      if ((slip > 0.5 && this.slipWas < 0.25 && sp > 7) || (ph.hb && !this.hbWas && sp > 6)) { this.shot('skid', pv.x, pv.z, 0.5 * wetK * soft, pv.y + 0.3); this.packShot('screech', pv.x, pv.y + 0.3, pv.z, 0.35 * wetK * soft, 0.95 + Math.random() * 0.1); }
+      if (ph.hb && !this.hbWas && sp >= 1.5) this.packShot('handbrake', pv.x, pv.y + 0.8, pv.z, 0.4);   // (the lever pulled on the move, v0.66)
+      // (v0.66) the hiss of a wet road under the tyres; stones off the tarmac on top of the recorded gravel
+      { const wet = G.world.s.wet || 0; this.wetRoad.g.gain.setTargetAtTime(Math.min(0.42, sp / 35) * Math.max(0, (wet - 0.2) / 0.8) * (1 - this.offK), t, 0.1); this.wetRoad.src?.playbackRate.setTargetAtTime(0.85 + Math.min(0.35, sp / 80), t, 0.1);
+        this.gravel2.g.gain.setTargetAtTime(Math.min(0.38, sp / 25) * this.offK * (ph.soft ? 0.5 : 1), t, 0.08); this.gravel2.src?.playbackRate.setTargetAtTime(0.85 + Math.min(0.35, sp / 60), t, 0.1); }
+      // the engine dying (wrecked)
+      { const dead = (pv.eng || 0) >= 1; if (dead && !this.engDead) this.packShot('stall', pv.x, pv.y + 0.5, pv.z, 0.55); this.engDead = dead; }
       if (ph.hb && !this.hbWas && sp < 1.5) this.play('Car_Parking_Brake', pv.x, pv.y + 0.8, pv.z, 0.5);
       this.slipWas = slip; this.hbWas = !!ph.hb;
       this.scrape.g.gain.setTargetAtTime((ph.scrape || 0) * 0.6, t, 0.05);
     } else {
-      for (const n of [this.squeal, this.screech, this.road, this.gravel, this.scrape]) n.g.gain.setTargetAtTime(0, t, 0.15);
+      for (const n of [this.squeal, this.screech, this.road, this.gravel, this.scrape, this.wetRoad, this.gravel2]) n.g.gain.setTargetAtTime(0, t, 0.15);
       this.slipWas = 0; this.hbWas = false;
     }
     // let the horn go when the button is released
@@ -647,6 +690,9 @@ export class Audio {
     for (const c of G.signals.ctl) if (c.peds.length && c.phase === 'W') { const d = Math.hypot(c.x - cam.x, c.z - cam.z); if (d < 40 && (!cx || d < cx[1])) cx = [c, d]; }
     if (cx) this.setPos(this.crossing.p, cx[0].x, (G.tiles.terrain(cx[0].x, cx[0].z) ?? me.y) + 1.2, cx[0].z);
     this.crossing.g.gain.setTargetAtTime(cx ? 0.35 * (inCar ? 0.4 : 1) : 0, t, 0.03);
+    // a petrol station's forecourt hum within 40 m of one (v0.66)
+    { let fd = 99; for (const st of G.fuel?.stations || []) { const d = Math.hypot((st.x ?? st[0]) - cam.x, (st.z ?? st[1]) - cam.z); if (d < fd) fd = d; }
+      this.forecourt.g.gain.setTargetAtTime(fd < 40 ? 0.22 * (1 - fd / 40) * (inCar ? 0.5 : 1) : 0, t, 0.5); }
     // the nearest police siren
     let sv = null;
     for (const v of G.traffic.list) if (v.siren) { const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (d < 400 && (!sv || d < sv[1])) sv = [v, d]; }
