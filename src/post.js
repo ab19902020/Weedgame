@@ -99,18 +99,23 @@ export function createPost(G) {
   const graded = vec4(mix(g.mul(vig), th.node, th.on), 1);
   let lowA = null, lowB = null;
   if (useFSR) {
-    // grade + FXAA at the internal resolution, then FSR 1 (edge-adaptive upsampling + contrast-adaptive
-    // sharpening) to the full drawing-buffer size
+    // grade at internal resolution, then FSR 1 (edge-adaptive upsampling + contrast-adaptive sharpening) to full size.
+    // On Medium (no AO/SSR), feed graded output directly into FSR 1 to avoid an extra full-screen RTT copy and FXAA pass
+    // every frame; High keeps FXAA before FSR for maximum edge polish.
     lowA = rtt(graded, null, null, { resolutionScale: s });
-    lowB = rtt(fxaa(lowA), null, null, { resolutionScale: s });
-    pipe.outputNode = fsr1(lowB, 0.7);   // RCAS: 0 is the most sharpening; 0.3 haloed every edge
+    if (useAO || useSSR) {
+      lowB = rtt(fxaa(lowA), null, null, { resolutionScale: s });
+      pipe.outputNode = fsr1(lowB, 0.7);   // RCAS: 0 is the most sharpening; 0.3 haloed every edge
+    } else {
+      pipe.outputNode = fsr1(lowA, 0.68);
+    }
   } else pipe.outputNode = fxaa(graded);
   return {
     pipe, aoPass, ssrPass, strength, fsr: useFSR, thermal: th,
     get scale() { return s; },
     setScale(v) {
       if (!useFSR || Math.abs(v - s) < 0.005) return;
-      s = v; scenePass.setResolutionScale(v); lowA.setResolutionScale(v); lowB.setResolutionScale(v);
+      s = v; scenePass.setResolutionScale(v); lowA.setResolutionScale(v); if (lowB) lowB.setResolutionScale(v);
       if (aoPass) { aoPass.resolutionScale = B.ao.scale * v; aoBlurH.setResolutionScale(B.ao.scale * v); aoBlurV.setResolutionScale(B.ao.scale * v); }
       if (ssrPass) ssrPass.resolutionScale = (B.ssr.scale ?? 0.5) * v;
     },

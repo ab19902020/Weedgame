@@ -45,7 +45,39 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
-## New in v0.69.0
+## New in v0.69.1 (v0.69.0 plus Gemini's visuals, headlights, buildings, racing and frame-rate overhaul)
+
+Visuals, headlights, buildings, racing & frame rate:
+
+* **Smooth tile streaming & lower GPU overhead (`src/tiles.js`, `src/perf.js`, `src/post.js`, `src/main.js`, `src/signs.js`).**
+  * Main-thread tile commits are capped at 1 tile per frame during active play and prioritized along the player's direction of travel; terrain `aslot` buffers are pooled on unload and tile collision cells are indexed per tile (`O(tile)` instead of scanning the whole grid) to avoid GC and main-thread hitches mid-race.
+  * Medium FSR feeds the graded pass directly into `fsr1` instead of running an extra full-screen FXAA RTT copy every frame, dropping `renderer.render` CPU overhead by **20–23%** across all three `RaceBench` passes (`parked` 185.6 → 148.9 ms, `cruise30` 48.0 → 36.9 ms, `race70` 55.3 → 42.6 ms).
+  * Sun shadow-map updates skip deep night (`sunIntensity ≤ 0.015`), throttle when the sun angle and focus barely move, and run on a 3-frame cadence on Low (`shadow.every: 3`); per-frame `THREE.Color` allocations in `updateLighting` are eliminated.
+  * Road markings, street props, and shop signs dissolve smoothly via screen-space dithered distance fades (`markFar`, `propFar`, `signFar`), detail mesh visibility uses a 12 m hysteresis band, and bush cutoff matches `treeDist` so nothing snaps abruptly at speed.
+* **Glitch-free racing & balanced rivals (`src/raceProps.js`, `src/raceFx.js`, `src/raceFeel.js`, `src/racing.js`, `src/carPhysics.js`).**
+  * All race checkpoint arches (shared unit-radius torus geometries scaled to road width), finish banners, chequered strips, checkpoint number textures, streak sprites, screen flag canvas, and nitro `fireFx` are pre-allocated during race setup/countdown so zero meshes, geometries, or shaders are created mid-race; checkpoint flash uses a zero-allocation timer (`racing.fx.update` down **36%** during `race70`).
+  * Start-gantry creation/disposal is deferred while a race is active.
+  * Checkpoint detection uses swept segment tests (`crossedGate` / `checkSweptCheckpoint`, `prevPos → currPos`) so high-speed passes during frame hitches never miss a gate.
+  * Frame `dt` spikes are clamped (`clampDt(dt, 0.05)`) with fixed-cap physics sub-stepping (`h ≤ 1/120 s`), 2× AI sub-stepping above 25 ms, and smoothed kerb step-ups so cars never jitter or bounce off kerbs.
+  * AI rivals get balanced cornering grip (`RIVAL_FEEL`) and crisper exit throttle while strictly keeping v0.67's early smooth braking (`tools/racing/rivalBraking.mjs`: **0** brake stabs, `0.91–1.03 g` peak braking across all 6 venues).
+* **Zero sunken hillside buildings & photographic TSL facades (`src/buildingSeat.js`, `src/tileWorker.js`, `src/materials.js`).**
+  * Every building samples ground elevation across its full footprint perimeter (every corner and every ~1.5 m along walls, 0.5 m outward along true wall normals) plus its centroid (`minGroundY`, `maxGroundY`, `medianGroundY`). Ground-floor doorways/windows are seated so uphill edges are never buried > 0.25 m, and a matching coursed brick/stone plinth skirt extends 1.2–2.8 m below `minGroundY` so downhill corners never float.
+
+  Measured over every building on the map (86,400) with `tools/test/buildingGround.mjs`:
+
+  | | Before (v0.68.0) | After (v0.69.0) |
+  |---|---|---|
+  | Buried on every side | 0 | 0 |
+  | Uphill edge sunk > 0.5 m (`slopeSunk`) | 1,704 (worst 5.26 m) | 0 (worst 0.00 m) |
+  | Floating downhill corner (`floating`) | — | 0 (worst 0.00 m) |
+
+  * Photographic TSL facade pass: deeper directionally shaded window reveals (`0.155 m` on masonry), top lintel shadows, projecting sills, varied pleated curtains and roller/Venetian blinds (strictly preserving v0.68's grazing-angle anti-glare fix), coursed ashlar/engineering-brick plinth skirts with damp-proof course and rain splashback darkening, roof-eaves rain weathering, richer per-building Berkshire brick/mortar/render colour and roughness variation, and crisper recessed high-street shopfronts with stallrisers and fascia contrast.
+* **Calibrated vehicle lamps, wet-road headlight pools & paint polish (`src/lampMeasure.js`, `src/carLights.js`, `src/vehicles.js`, `src/carModel.js`).**
+  * Exact mesh-calibrated socket layouts (`CALIBRATED_LAMPS`) for the Mercedes-AMG G63, Jeep Renegade, Lamborghini-style wedge, and Range Rover covering headlights, DRLs, brake lights, tail lights, and front/rear indicators (fixing G-Class rear lamps sitting on the rear body rather than the spare tyre), plus flush lens glows across all models.
+  * Lightweight instanced ground headlight light-cone pools (`MAXH = 48`, zero extra dynamic scene lights) for the player and nearby lit vehicles (`< 65 m`) at dusk/night and in rain, stretching and brightening cleanly with road wetness (`U.wet`).
+  * Refined vehicle paint clearcoat Fresnel, metallic highlights, chrome, balanced glass tint, and night body-line glints.
+
+Voice-overs & radio presenter:
 
 The game is voiced. Every line is generated with Fish Audio's text-to-speech (model `s2.1-pro-free`), using voices
 from its library picked for the accents in the script. The tool is `tools/audio/fish_vo.py`.
@@ -83,7 +115,7 @@ from its library picked for the accents in the script. The tool is `tools/audio/
   * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json` and `barks.json`.
   * The clips are mono 64 kb/s MP3s, trimmed and levelled to -16 LUFS: about 10 MB in all.
   * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
-  * Tests: `voices.test.mjs` (new) and `chapter1.test.mjs`. 265 pass.
+  * Tests: `voices.test.mjs`, `chapter1.test.mjs`, `calibrated-lamps.test.mjs`, `building-seat.test.mjs`, and `race-swept-dt.test.mjs`.
 
 ## New in v0.68.0
 

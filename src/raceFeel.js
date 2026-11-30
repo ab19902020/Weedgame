@@ -44,19 +44,44 @@ export const handbrakeRecover = (g, dt, held) => held ? 0.42 : Math.min(1, g + d
 // grip already caps). gap: rival's progress minus yours (m).
 export const rubberBand = gap => 1 - 0.05 * Math.tanh(gap / 220);
 
+// clamp frame dt spikes so physics and racing AI never receive huge steps during a hitch
+export function clampDt(dt, maxDt = 0.05) {
+  return !(dt > 0) ? 0 : dt > maxDt ? maxDt : dt;
+}
+
 // did a car going from (px, pz) to (x, z) this frame pass through a checkpoint? A gate is the line across the road at
 // line point i (perpendicular to the line there), as wide as the road and a margin each side; crossing it forwards
-// counts wherever along the gate (at any speed: it's a segment test, not a radius), and so does being right at it.
+// counts wherever along the gate (at any speed: it's a swept segment test, not a radius), and so does being right at it.
 export function crossedGate(V, i, px, pz, x, z, margin = 6) {
   const n = V.n, a = V.loop ? (i - 1 + n) % n : Math.max(0, i - 1), b = V.loop ? (i + 1) % n : Math.min(n - 1, i + 1);
   let tx = V.X[b] - V.X[a], tz = V.Z[b] - V.Z[a]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
   const hw = (V.HW[i] || 4) + margin, gx = V.X[i], gz = V.Z[i];
+  const prox = (V.HW[i] || 4) + 3;
   const s0 = (px - gx) * tx + (pz - gz) * tz, s1 = (x - gx) * tx + (z - gz) * tz;     // along the line (behind < 0)
   const l1 = -(x - gx) * tz + (z - gz) * tx;
-  if (Math.hypot(x - gx, z - gz) < (V.HW[i] || 4) + 3) return true;
-  if (!(s0 < 0 && s1 >= 0)) return false;
-  const f = s0 / (s0 - s1), l0 = -(px - gx) * tz + (pz - gz) * tx, lc = l0 + (l1 - l0) * f;
-  return Math.abs(lc) <= hw;
+  if (Math.hypot(x - gx, z - gz) < prox) return true;
+  // Swept plane crossing: handles arbitrary high-speed frame steps (even during a hitch) and starting right on the plane
+  if (s0 <= 0 && s1 >= 0 && s1 > s0) {
+    const f = s0 / (s0 - s1), l0 = -(px - gx) * tz + (pz - gz) * tx, lc = l0 + (l1 - l0) * f;
+    if (Math.abs(lc) <= hw) return true;
+  }
+  // Swept segment-to-gate proximity: catches a high-speed pass starting on or behind the gate plane
+  // whose segment cuts through the gate disc without triggering on cars already past it or driving backwards.
+  const dx = x - px, dz = z - pz, seg2 = dx * dx + dz * dz;
+  if (seg2 > 1e-6 && (dx * tx + dz * tz) > 0 && s0 <= 0) {
+    const t = clamp(((gx - px) * dx + (gz - pz) * dz) / seg2, 0, 1);
+    const cx = px + dx * t, cz = pz + dz * t;
+    if ((cx - gx) * (cx - gx) + (cz - gz) * (cz - gz) < prox * prox) return true;
+  }
+  return false;
+}
+
+// Swept checkpoint test combining segment-gate intersection with bounded on-route pass fallback
+export function checkSweptCheckpoint(V, me, px, pz, x, z) {
+  const cpi = V.checkpoints[me.cp];
+  if (crossedGate(V, cpi, px, pz, x, z)) return true;
+  const past = V.loop ? ((me.i - cpi) % V.n + V.n) % V.n : me.i - cpi;
+  return past > 0 && past < 40 && me.off < (V.HW[me.i] || 4) + 14;
 }
 
 // a race's view of the town: what happens to each vehicle when a race clears the streets. 'keep' the racers, yours,

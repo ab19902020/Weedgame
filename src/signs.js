@@ -4,9 +4,11 @@
 // Lettering uses the device's own fonts through CSS generic families (no font files are shipped: docs/SOURCES.md);
 // condensed, rounded, outlined, extruded and neon looks are drawn procedurally on top so they read the same anywhere.
 import * as THREE from 'three/webgpu';
-import { texture, uv, float, step, mix, floor } from 'three/tsl';
+import { texture, uv, float, step, mix, floor, uniform, positionWorld, cameraPosition, length, smoothstep, screenCoordinate, interleavedGradientNoise } from 'three/tsl';
 import { U } from './env.js';
 import { fasciaBrand, brandStyle, dress } from './brands.js';
+
+export const signFar = uniform(1e5);
 
 // 336 x 42 slots, 6 x 97 = 582 of them (Reading's centre needs ~400); painted at 256 x 32 and scaled.
 // Slot 0 holds flat colours (bracket iron, lightbox rims); projecting-sign emblems pack 8 to a slot (42 x 42 each).
@@ -58,7 +60,10 @@ export class SignAtlas {
     const night = float(0.45).add(step(0.5, g).mul(0.25)).add(step(1.5, g).mul(0.9)).add(step(2.5, g).mul(1.0));
     const day = step(1.5, g).mul(0.12).add(step(2.5, g).mul(0.38));
     m.emissiveNode = c.mul(mix(day, night, U.night));
-    m.opacityNode = t.a; m.alphaTest = 0.4; m.side = THREE.DoubleSide;   // raised letters, gilding on the glass and emblems are cut out
+    const signDist = length(positionWorld.xz.sub(cameraPosition.xz));
+    const signFade = float(1).sub(smoothstep(signFar.sub(35), signFar, signDist));
+    const signDith = step(interleavedGradientNoise(screenCoordinate.xy), signFade);
+    m.opacityNode = t.a.mul(signDith); m.alphaTest = 0.4; m.side = THREE.DoubleSide;   // raised letters, gilding on the glass and emblems are cut out
     this.material = m;
     this.dirty = true; this.rows = new Set();
     // (the whole atlas goes up once; after that only the rows painted since the last flush: flush())

@@ -1,13 +1,12 @@
 // Procedural, instanced vehicles. Simulation owns vehicle state; this module only draws.
-import { measureLamps } from './lampMeasure.js';
+import { measureLamps, calibratedLamps } from './lampMeasure.js';
 import * as THREE from 'three/webgpu';
-import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep } from 'three/tsl';
+import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, texture, uv, dot, uniform } from 'three/tsl';
 import { motorcycleMesh } from './motorcycles.js';
 import { U, cloudShadow } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
 import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS } from './carModel.js';
-import { positionWorld, texture, uv, dot, uniform } from 'three/tsl';
 
 const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
@@ -76,10 +75,12 @@ PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomMo
 
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
 // keeps the texture's colours), dark glass, and lamps that light with the car's lights and brakes (front +x)
-// (full: the real cars, whose 'paint' part (3) takes the car's paint in full, keeping its light and shade)
+// (full: the real/sports/super cars, whose 'paint' part (3) takes the car's paint in full, keeping its light and shade)
 function packMaterial(tex, ref, full = false) {
-  // (satin, no clearcoat: the textures already carry the body's shading, and a clearcoat turned dark cars into mirrors)
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0 });
+  // v0.69: controlled clearcoat Fresnel on real/sports/supercars and refined satin-metallic finish on textured pack cars
+  const m = full
+    ? new THREE.MeshPhysicalNodeMaterial({ roughness: 0.34, metalness: 0.2, clearcoat: 0.72, clearcoatRoughness: 0.09 })
+    : new THREE.MeshStandardNodeMaterial({ roughness: 0.46, metalness: 0.08 });
   const part = attribute('part', 'float'), t = texture(tex, uv()).rgb, ip = attribute('iPaint', 'vec3'), st = attribute('iState', 'vec4');
   const glass = step(0.5, part).mul(step(part, 1.5)), lamp = step(1.5, part).mul(step(part, 2.5)), paintPart = step(2.5, part);
   const body = float(1).sub(glass).sub(lamp).sub(paintPart);
@@ -103,9 +104,17 @@ function packMaterial(tex, ref, full = false) {
   const fl = floor(st.x.add(0.5)), burnt = step(0.5, fract(floor(fl.div(32)).mul(0.5))), burning = step(0.5, fract(floor(fl.div(64)).mul(0.5)));
   const pw = positionGeometry, rust = fract(sin(dot(floor(pw.mul(14)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
   const charCol = mix(vec3(0.022, 0.02, 0.019), vec3(0.13, 0.065, 0.03), step(0.82, rust).mul(float(1).sub(glass)).mul(float(1).sub(lamp)));
-  const col = mix(mix(mix(paint, vec3(0.012, 0.015, 0.02), glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
+  // refined dark tinted automotive glass (rich blue-slate tint, balanced with reflections)
+  const glassTint = vec3(0.014, 0.019, 0.025);
+  const col = mix(mix(mix(paint, glassTint, glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
   m.colorNode = col.mul(cloudShadow(positionWorld));
-  m.roughnessNode = mix(mix(mix(mix(float(0.55), float(0.38), paintPart), float(0.08), glass), float(0.25), lamp), float(0.93), burnt);
+  const wetGloss = U.wet.mul(paintPart.add(body.mul(0.5))).mul(0.12);
+  m.roughnessNode = mix(mix(mix(mix(float(full ? 0.48 : 0.46), float(0.28), paintPart).sub(wetGloss).max(0.08), float(0.055), glass), float(0.16), lamp), float(0.93), burnt);
+  m.metalnessNode = mix(mix(float(full ? 0.14 : 0.12), float(0.38), paintPart), float(0.0), glass.add(lamp).min(1)).mul(float(1).sub(burnt.mul(0.85)));
+  if (full) {
+    m.clearcoatNode = paintPart.mul(0.75).add(glass.mul(0.85)).add(lamp.mul(0.65)).add(body.mul(0.22)).min(1).mul(float(1).sub(burnt));
+    m.clearcoatRoughnessNode = mix(float(0.085), float(0.045), glass.add(lamp).min(1));
+  }
   // from the driver's seat (iState flag 128): whatever the model has inside its cabin goes, so the cockpit built for it
   // (carInterior.js, which sets the cabin's box here: cabA back x, floor, roof, half width; cabB the windscreen's foot
   // and top x, the scuttle's and the top's height) is all you see; the shell, the glass and the bonnet stay
@@ -120,7 +129,12 @@ function packMaterial(tex, ref, full = false) {
   const head = lamp.mul(front).mul(float(1).sub(red)).mul(lights).mul(2.6);
   const tail = lamp.mul(float(1).sub(front)).mul(red).mul(lights.mul(0.9).add(brake.mul(2.6)));
   const flick = float(0.72).add(sin(U.t.mul(23).add(pw.x.mul(3.1))).mul(0.16)).add(sin(U.t.mul(41).add(pw.z.mul(5.3))).mul(0.12));
-  m.emissiveNode = t.mul(head.add(tail)).mul(float(1).sub(burnt)).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(lightPool(positionWorld).mul(col));
+  // subtle clearcoat Fresnel glint from streetlamps and oncoming headlights along body curves
+  const vDir = normalize(cameraPosition.sub(positionWorld));
+  const fres = pow(float(1).sub(max(dot(normalWorld, vDir), 0)), 3.2).mul(float(1).sub(burnt));
+  const lp = lightPool(positionWorld);
+  const bodyGlint = lp.mul(col.add(vec3(0.24).mul(fres).mul(paintPart.add(glass).add(body.mul(0.35)).min(1))));
+  m.emissiveNode = t.mul(head.add(tail)).mul(float(1).sub(burnt)).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(bodyGlint);
   return m;
 }
 
@@ -264,8 +278,8 @@ export class VehicleRenderer {
         g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
         g.setAttribute('part', new THREE.BufferAttribute(T, 1));
         g.setIndex(new THREE.BufferAttribute(idx.slice(c.iStart, c.iStart + c.iCount), 1));
-        // (v0.66) where its lamps really are, for the glows, beams and brake pools (carLights.js)
-        const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W); if (lm) def.lamps = lm;
+        // (v0.66/v0.69) where its lamps really are, for glows, DRLs, beams and pools (carLights.js)
+        const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W) || calibratedLamps(c.name); if (lm) def.lamps = lm;
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
         this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full));
         PACK.loaded.add(c.name);
@@ -335,44 +349,40 @@ export class VehicleRenderer {
     this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shadows.frustumCulled = false; this.shadows.count = 0; this.shadows.renderOrder = 1;
     scene.add(this.shadows);
-    // headlight pools on the road ahead of cars with their lights on (additive, one draw call)
-    this.beams = new THREE.InstancedMesh(beamGeometry(), beamMaterial(), 300);
-    this.beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.beams.frustumCulled = false; this.beams.count = 0; this.beams.renderOrder = 2;
-    scene.add(this.beams);
-    // One player spotlight lights road geometry, signs and walls as the road changes grade.
-    // (High only: a light in the scene is paid for by every pixel of every lit surface, on or off, so on Low and
-    // Medium the headlights are the light pools drawn on the road (beams) and this is a stand-in that lights nothing)
-    // (the headlights' light is carLights.js: real dipped and full beams in every surface's lighting, for your car and
-    // the nearest others; this stays a stand-in that lights nothing)
+    // (the headlights' light and wet-road ground light-cone pools live in carLights.js; this stays a stand-in)
     this.drivingLamp = { position: new THREE.Vector3(), target: { position: new THREE.Vector3() }, intensity: 0, distance: 0, angle: 0 };
     this.t0 = performance.now();
   }
   // sprung body: pitch under braking and acceleration, roll in corners, with a little overshoot
   suspension(v, dt) {
+    const sdt = Math.min(0.05, Math.max(0.001, dt));
     const S = v._sus || (v._sus = { p: 0, r: 0, vp: 0, vr: 0, s: v.v ?? Math.abs(v.sp || 0), h: v.heading, steer: 0 });
     const sp = v.v ?? Math.abs(v.sp || 0);
     let along, lat;
     if (v.ph && v.player) { along = v.ph.ax; lat = v.ph.ay; }
     else {
       let dh = v.heading - S.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-      along = Math.max(-11, Math.min(6, (sp - S.s) / dt)); lat = Math.max(-9, Math.min(9, sp * dh / dt));
+      along = Math.max(-11, Math.min(6, (sp - S.s) / sdt)); lat = Math.max(-9, Math.min(9, sp * dh / sdt));
       // AI front wheels steer with the path's curvature
-      if (!v.player && sp > 0.5) S.steer += (Math.max(-0.5, Math.min(0.5, Math.atan(dh / dt * MODELS[v.model].wb / sp))) - S.steer) * Math.min(1, dt * 6);
+      if (!v.player && sp > 0.5) S.steer += (Math.max(-0.5, Math.min(0.5, Math.atan(dh / sdt * MODELS[v.model].wb / sp))) - S.steer) * Math.min(1, sdt * 6);
       if (!v.player) v.steerVis = S.steer;
     }
     if(MODELS[v.model].wheels===2){
       const lateral=v.player && v.ph ? sp*v.ph.w : lat;
       const target=Math.max(-.58,Math.min(.58,Math.atan2(lateral,9.81)));
-      S.bank=(S.bank||0)+(target-(S.bank||0))*(1-Math.exp(-dt*7));
+      S.bank=(S.bank||0)+(target-(S.bank||0))*(1-Math.exp(-sdt*7));
     }
     S.s = sp; S.h = v.heading;
     const big = MODELS[v.model].mass > 5000 ? 0.6 : 1;
     const tp = Math.max(-0.05, Math.min(0.05, along * 0.0042 * big)), tr = Math.max(-0.065, Math.min(0.065, -lat * 0.0058 * big));
     // collisions jolt the body: a frontal hit pitches the nose down, a side hit rolls it away (carPhysics.kick)
     if (v._kick) { S.vp += v._kick[0] * 0.055 * big; S.vr -= v._kick[1] * 0.07 * big; v._kick = null; }
-    S.vp += ((tp - S.p) * 70 - S.vp * 9) * dt; S.p += S.vp * dt;
-    S.vr += ((tr - S.r) * 55 - S.vr * 8) * dt; S.r += S.vr * dt;
+    // substep spring-damper integration so frame hitches never overshoot or bounce the body
+    const steps = sdt > 0.02 ? 2 : 1, h = sdt / steps;
+    for (let k = 0; k < steps; k++) {
+      S.vp += ((tp - S.p) * 70 - S.vp * 9) * h; S.p += S.vp * h;
+      S.vr += ((tr - S.r) * 55 - S.vr * 8) * h; S.r += S.vr * h;
+    }
     S.p = Math.max(-0.14, Math.min(0.14, S.p)); S.r = Math.max(-0.16, Math.min(0.16, S.r));
   }
   draw(vehicles, cam, maxDist = 700) {
@@ -380,8 +390,8 @@ export class VehicleRenderer {
     for (const k in this.riders) this.riders[k].count = 0;
     this.feet.count=0;this.drivingLamp.intensity=0;
     for(const mesh of this.legs) mesh.count=0;
-    let wn = 0, sn = 0, bn = 0;
-    const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - this.t0) / 1000)); this.t0 = now;
+    let wn = 0, sn = 0;
+    const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - this.t0) / 1000)); this.t0 = now;
     const FAR2 = FAR_LOD * FAR_LOD;
     const md2 = maxDist * maxDist;
     for (const v of vehicles) {
@@ -491,9 +501,13 @@ export class VehicleRenderer {
       commit(this.meshes[k], counts[k]);
       if (this.far[k] !== this.meshes[k]) commit(this.far[k], countsFar[k]);
     }
-    this.wheels.count = wn; this.wheels.visible = wn > 0; this.wheels.instanceMatrix.needsUpdate = true; this.iWheel.needsUpdate = true;
-    this.shadows.count = sn; this.shadows.visible = sn > 0; this.shadows.instanceMatrix.needsUpdate = true;
-    this.beams.count = bn; this.beams.visible = bn > 0; if (bn) this.beams.instanceMatrix.needsUpdate = true;
+    this.wheels.count = wn; this.wheels.visible = wn > 0;
+    if (wn) {
+      this.wheels.instanceMatrix.clearUpdateRanges(); this.wheels.instanceMatrix.addUpdateRange(0, wn * 16); this.wheels.instanceMatrix.needsUpdate = true;
+      this.iWheel.clearUpdateRanges(); this.iWheel.addUpdateRange(0, wn * 4); this.iWheel.needsUpdate = true;
+    }
+    this.shadows.count = sn; this.shadows.visible = sn > 0;
+    if (sn) { this.shadows.instanceMatrix.clearUpdateRanges(); this.shadows.instanceMatrix.addUpdateRange(0, sn * 16); this.shadows.instanceMatrix.needsUpdate = true; }
   }
 }
 // an instanced model's count and the ranges of its per-car attributes to upload (empty ones cost a draw call: hidden)
@@ -526,20 +540,6 @@ function contactMaterial() {
   const tyres = smoothstep(0.13, 0.0, length(vec2(abs(p.x).sub(0.3).mul(2.4), abs(p.z).sub(0.38).mul(3.2))));
   m.colorNode = vec3(0, 0, 0);
   m.opacityNode = body.mul(0.5).add(tyres.mul(0.3)).min(0.72).mul(float(1).sub(U.night.mul(0.35)));
-  return m;
-}
-// headlight pool: unit quad from x 0..1 (ahead) and z -0.5..0.5; two overlapping fans, brightest a few metres out
-function beamGeometry() { const g = new THREE.PlaneGeometry(1, 1, 8, 4); g.translate(0.5, 0, 0); g.rotateX(-Math.PI / 2); return g; }
-function beamMaterial() {
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-  m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -4;
-  const p = positionGeometry, ax = p.x.max(0.001), az = abs(p.z);
-  const fan = (c) => smoothstep(1, 0.35, abs(p.z.sub(c)).div(ax.mul(0.42).add(0.035)));
-  const f = fan(0.042).add(fan(-0.042)).min(1.3);
-  const along = smoothstep(0.0, 0.12, ax).mul(smoothstep(1, 0.25, ax));
-  const I = f.mul(along).mul(U.night.mul(0.9).add(U.wet.mul(0.15))).mul(0.48).mul(float(1).sub(smoothstep(0.42, 0.5, az)));
-  m.colorNode = vec3(1, 0.9, 0.74).mul(I);
-  m.opacityNode = I;
   return m;
 }
 export const PAINTS = [0xe8e8e8, 0x1a1a1a, 0x9a9da0, 0x3a3d42, 0x6e7378, 0x8a1c1c, 0x1d3d7a, 0x234a33, 0xb8b3a6, 0x3d2b23, 0xc9c9c4, 0x0f2240, 0x5b6770, 0xd4d0c8, 0x7a1f2e, 0x2f2f33];

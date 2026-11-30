@@ -65,17 +65,18 @@ const inside = (P, s, n, x, z) => { let ins = false; for (let i = 0, j = n - 1; 
 const man = JSON.parse(fs.readFileSync(path.join(root, 'www/world/manifest.json'), 'utf8'));
 let keys = arg('tiles') ? arg('tiles').split(',') : man.tiles.map(t => typeof t === 'string' ? t : t.key || (t.i + '_' + t.j));
 const part = arg('part'); if (part) { const [i, n] = part.split('/').map(Number); keys = keys.filter((_, k) => k % n === i); }
-const T = { tiles: 0, buildings: 0, buried: 0, buried1: 0, buriedMax: 0, slopeSunk: 0, slopeSunkMax: 0, samples: 0 }, worst = [];
+const T = { tiles: 0, buildings: 0, buried: 0, buried1: 0, buriedMax: 0, slopeSunk: 0, slopeSunkMax: 0, floating: 0, floatingMax: 0, samples: 0 }, worst = [];
 for (const key of keys) {
   results.length = 0;
   await self.onmessage({ data: { type: 'tile', url: 'world/tiles/' + key + '.bin', key, lod: 0 } });
   const out = results[0]; if (!out || out.error || !out.buildings?.col) continue;
   T.tiles++;
-  const ox = out.ox, oz = out.oz, TR = out.terrain, g = bucket(TR.position, TR.index), col = out.buildings.col, P = out.buildings.colPts;
+  const ox = out.ox, oz = out.oz, TR = out.terrain, g = bucket(TR.position, TR.index), col = out.buildings.col, colLow = out.buildings.colLow, P = out.buildings.colPts;
   for (let k = 0; k < col.length; k += 4) {
     const s = col[k], n = col[k + 1], top = col[k + 2], base = col[k + 3]; if (n < 3 || top - base < 1.5) continue;
+    const low = colLow ? colLow[k >> 2] : base - 0.6;
     T.buildings++;
-    let deep = 0, lo = 1e9, at = null;
+    let deep = 0, lo = 1e9, gap = 0, at = null;
     for (let i = 0; i < n; i++) {
       const ax = P[(s + i) * 2] - ox, az = P[(s + i) * 2 + 1] - oz, bx = P[(s + (i + 1) % n) * 2] - ox, bz = P[(s + (i + 1) % n) * 2 + 1] - oz, L = Math.hypot(bx - ax, bz - az);
       if (L < 0.3) continue;
@@ -87,13 +88,16 @@ for (const key of keys) {
         if (x < 0 || z < 0 || x > 256 || z > 256) continue;
         const y = groundAt(g, TR.position, x, z); if (y == null) continue;
         T.samples++;
-        lo = Math.min(lo, y - base); if (y - base > deep) { deep = y - base; at = [Math.round(x + ox), Math.round(z + oz)]; }
+        lo = Math.min(lo, y - base);
+        if (y - base > deep) { deep = y - base; at = [Math.round(x + ox), Math.round(z + oz)]; }
+        if (low - y > gap) gap = low - y;
       }
     }
     // buried: the ground above the base all the way round (the base is wrong); on a slope: buried on the uphill side
-    // by more than the building's own fall across it explains (more than 0.5 m above its lowest side)
+    // by more than 0.5 m; floating: the plinth skirt bottom stands above the ground on the downhill side (> 0.05 m)
     if (lo > 0.15 && lo < 1e8) { T.buried++; if (lo > 1) T.buried1++; T.buriedMax = Math.max(T.buriedMax, lo); if (worst.length < 400) worst.push({ key, at, buried: +lo.toFixed(2) }); }
     else if (deep - Math.max(0, lo) > 0.5 && deep > 0.5) { T.slopeSunk++; T.slopeSunkMax = Math.max(T.slopeSunkMax, deep); }
+    if (gap > 0.05) { T.floating++; T.floatingMax = Math.max(T.floatingMax, gap); }
   }
   if (T.tiles % 200 === 0) console.log('progress', JSON.stringify(T));
 }

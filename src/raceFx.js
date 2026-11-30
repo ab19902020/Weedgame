@@ -18,7 +18,7 @@ import * as THREE from 'three/webgpu';
 import { vec3, uv, texture, attribute } from 'three/tsl';
 import { U } from './env.js';
 import { K_NITRO } from './fireFx.js';
-import { RaceGate, ScreenFlag, GateBurst } from './raceProps.js';
+import { RaceGate, ScreenFlag, GateBurst, prewarmRaceNums } from './raceProps.js';
 
 const N_CHEV = 70, STEP = 3.2, REACH = 200;   // (v0.67: 200 m of arrows ahead, was 150)
 const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : Math.max(0, Math.min(R.n - 1, i));
@@ -59,8 +59,19 @@ function chevronTexture() {
 
 export class RaceFx {
   constructor(G) {
-    this.G = G; this.built = false; this.t = 0; this.flag = new ScreenFlag();
+    this.G = G; this.built = false; this.t = 0; this.flag = new ScreenFlag(); this._flashT = 0;
     this._c = new THREE.Color(); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(); this._y = new THREE.Vector3(0, 1, 0);
+  }
+  // Pre-allocate all gates, chevrons, number textures, streak sprites, screen flag canvas, and nitro fireFx
+  // during race setup/countdown so zero meshes, textures, or shaders are created mid-race.
+  prepare(V) {
+    this.build();
+    this._spr ||= { air: streakSprite('255,255,255', 0.6), nitro: streakSprite('170,215,255', 0.6), wake: streakSprite('190,240,255', null) };
+    prewarmRaceNums(Math.max(24, (V?.checkpoints?.length || 12) * (V?.laps || 1) + 2));
+    this.flag.prepare();
+    this.G.fireFx?.build?.();
+    this._flashT = 0;
+    if (this.cpFlash) fade(this.cpFlash, 0);
   }
   build() {
     if (this.built) return; this.built = true;
@@ -117,7 +128,7 @@ export class RaceFx {
     const k = kind === 'next' || kind === 'finish' ? Math.max(1, Math.min(1.8, 1 + (d - 45) / 200)) : 1;   // (grows with distance: readable from far off)
     g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i], k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -157,8 +168,12 @@ export class RaceFx {
     if (this._cpKey != null && key > this._cpKey && race.state === 'racing') {
       const passed = cps[(me.cp - 1 + cps.length) % cps.length], w = Math.max(8, (V.HW[passed] || 4) * 2 + 4);
       this.burst.fire(V.X[passed], G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], w * 2.2, false);
-      const fl = this.cpFlash; fl.style.display = '';
-      fl.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }).onfinish = () => { fl.style.display = 'none'; };
+      this._flashT = 0.45;
+    }
+    if (this._flashT > 0) {
+      this._flashT = Math.max(0, this._flashT - dt);
+      const u = this._flashT / 0.45;
+      fade(this.cpFlash, u * u * 0.9);
     }
     this._cpKey = race.state === 'racing' ? key : null;
     this.burst.update(dt);

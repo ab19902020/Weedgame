@@ -28,7 +28,10 @@ function geos() {
   const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2);
   const beam = new THREE.CylinderGeometry(0.55, 0.85, 1, 20, 1, true); beam.translate(0, 0.5, 0);
   const ring = new THREE.PlaneGeometry(1, 1); ring.rotateX(-Math.PI / 2);
-  return (GEO = { flag, banner, strip, pole, base, pool, beam, ring });
+  // unit-radius arch geometries shared across every gate (scaled by road half-width in RaceGate.set, zero mid-race mesh rebuilds)
+  const archCore = new THREE.TorusGeometry(1, 0.048, 8, 48, Math.PI); archCore.rotateY(Math.PI / 2);
+  const archLight = new THREE.TorusGeometry(1, 0.026, 8, 48, Math.PI); archLight.rotateY(Math.PI / 2);
+  return (GEO = { flag, banner, strip, pole, base, pool, beam, ring, archCore, archLight });
 }
 // the ripple, and how the folds catch the light
 const ripple = (amp = 1) => {
@@ -148,9 +151,14 @@ function numTex(n) {
   g.lineWidth = 10; g.strokeStyle = 'rgba(0,20,30,0.9)'; g.strokeText(String(n), 64, 68); g.fillStyle = '#ffffff'; g.fillText(String(n), 64, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; NUMS.set(n, t); return t;
 }
+// Pre-build checkpoint number textures and banner texture during race setup so zero canvases are allocated mid-race
+export function prewarmRaceNums(maxN = 32) {
+  for (let i = 1; i <= maxN; i++) numTex(i);
+  bannerTexture('FINISH');
+}
 // ------------------------------------------------------------------ a gate: the flags, poles, strip, and a banner
 export class RaceGate {
-  constructor(scene) {
+  constructor(scene, defaultBanner = 'FINISH') {
     const G = geos(), M = materials();
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     this.flags = [-1, 1].map(s => { const f = new THREE.Mesh(G.flag, M.bright); f.renderOrder = 4; f.userData.s = s; this.group.add(f); return f; });
@@ -158,11 +166,20 @@ export class RaceGate {
     this.bases = [-1, 1].map(() => { const b = new THREE.Mesh(G.base, M.base); this.group.add(b); return b; });
     this.pools = [-1, 1].map(() => { const p = new THREE.Mesh(G.pool, M.pool); p.scale.set(4.5, 1, 4.5); p.renderOrder = 3; this.group.add(p); return p; });
     this.beams = [-1, 1].map(() => { const b = new THREE.Mesh(G.beam, M.beam); b.renderOrder = 4; this.group.add(b); return b; });
-    // the arch: a dark core tube with a light tube either face of it, spanning the road; the checkpoint's number on top
-    this.arch = new THREE.Group(); this.group.add(this.arch); this.archW = 0;
+    // the arch: pre-allocated shared unit-radius geometries scaled by road width (zero geometry allocation mid-race)
+    this.arch = new THREE.Group(); this.group.add(this.arch);
+    const core = new THREE.Mesh(G.archCore, M.archCore); core.renderOrder = 5; this.arch.add(core);
+    this.archLights = [0.048, -0.048].map(x => { const o = new THREE.Mesh(G.archLight, M.archNext); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; });
     this.num = new THREE.Sprite(new THREE.SpriteMaterial({ map: numTex(1), transparent: true, depthWrite: false, fog: false })); this.num.renderOrder = 6; this.group.add(this.num);
     this.strip = new THREE.Mesh(G.strip, M.strip); this.strip.renderOrder = 3; this.group.add(this.strip);
-    this.banner = null; this.kind = null;
+    this.chqMat = chequerStrip(10);
+    this.banner = null;
+    if (defaultBanner) {
+      this.banner = new THREE.Mesh(G.banner, bannerMaterial(defaultBanner));
+      this.banner.userData.words = defaultBanner; this.banner.renderOrder = 5; this.banner.visible = false;
+      this.group.add(this.banner);
+    }
+    this.kind = null;
   }
   // kind: 'next' | 'after' | 'finish' | 'start' (with the banner's words)
   // k: how much bigger the flags are drawn (the next one grows with distance so it reads from far off)
@@ -183,24 +200,18 @@ export class RaceGate {
     });
     // the strip across the road: light for a checkpoint, chequers for a start or finish
     if (chq) {
-      if (!this.chqMat) this.chqMat = chequerStrip(w);
       this.chqMat.userData.W.value = w; this.strip.material = this.chqMat; this.strip.scale.set(1.8, 1, w); this.strip.position.set(0, 0.14, 0);
     } else { this.strip.material = M.strip; this.strip.scale.set(kind === 'after' ? 0.9 : 1.6, 1, w); this.strip.position.set(0, 0.15, 0); }
     this.strip.visible = kind !== 'after';
-    // the arch: only for checkpoints (the start has its banner); rebuilt when the road's width changes
+    // the arch: scaled smoothly from shared unit geometry (zero mid-race geometry rebuilds)
     const showArch = kind === 'next' || kind === 'after' || kind === 'finish';
     this.arch.visible = showArch; this.num.visible = showArch && kind !== 'finish';
     if (showArch) {
-      if (Math.abs(this.archW - w) > 0.3) {
-        for (const o of [...this.arch.children]) { this.arch.remove(o); o.geometry.dispose(); }
-        const r = w / 2, mk = (tube, m, x) => { const g = new THREE.TorusGeometry(r, tube, 8, 48, Math.PI); g.rotateY(Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; };
-        mk(0.24, M.archCore, 0); this.archLights = [mk(0.13, M.archNext, 0.24), mk(0.13, M.archNext, -0.24)];
-        this.archW = w;
-      }
+      const r = w / 2;
       const lm = kind === 'finish' ? M.archFin : kind === 'after' ? M.archAfter : M.archNext;
       for (const l of this.archLights) l.material = lm;
-      this.arch.position.y = 0.15; this.arch.scale.set(1, kind === 'after' ? 0.9 : 1, 1);
-      this.num.position.set(0, w / 2 + 1.6, 0); this.num.scale.setScalar(kind === 'after' ? 1.6 : 2.2); this.num.material.opacity = kind === 'after' ? 0.6 : 1;
+      this.arch.position.y = 0.15; this.arch.scale.set(r, r * (kind === 'after' ? 0.9 : 1), r);
+      this.num.position.set(0, r + 1.6, 0); this.num.scale.setScalar(kind === 'after' ? 1.6 : 2.2); this.num.material.opacity = kind === 'after' ? 0.6 : 1;
     }
     // the banner over the road
     if (chq && words) {
@@ -236,12 +247,15 @@ export class GateBurst {
 // ------------------------------------------------------------------ a flag waved across the screen
 export class ScreenFlag {
   constructor() { this.t = -1; this.kind = null; this.cv = null; }
+  prepare() {
+    if (this.cv) return;
+    const cv = this.cv = document.createElement('canvas'); cv.id = 'raceFlag';
+    Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 9, display: 'none' });
+    document.body.append(cv);
+  }
   wave(kind) {
-    if (!this.cv) {
-      const cv = this.cv = document.createElement('canvas'); cv.id = 'raceFlag';
-      Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: 9 });
-      document.body.append(cv);
-    }
+    this.prepare();
+    this.cv.style.display = '';
     this.kind = kind; this.t = 0;
   }
   update(dt) {
@@ -250,7 +264,7 @@ export class ScreenFlag {
     const W = Math.round(innerWidth / 1.25), H = Math.round(innerHeight / 1.25);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
-    if (T > life) { this.t = -1; return; }
+    if (T > life) { this.t = -1; cv.style.display = 'none'; return; }
     // swung in from the right on its pole, waved, then away; the cloth shaded by how each fold faces the light
     const inn = Math.min(1, T / 0.3), out = Math.max(0, (T - (life - 0.45)) / 0.45), ease = 1 - (1 - inn) ** 3;
     const fw = Math.min(W * 0.3, H * 0.62), fh = fw * 0.64;

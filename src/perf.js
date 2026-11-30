@@ -35,7 +35,7 @@ export const BUDGETS = {
   // two-thirds, to 75 / 130 / 200, and v0.41.1 by half again, 110 / 190 / 280, so the streets look lived in).
   low: {
     r0: 220, r1: 480, tiles: 26, drawCalls: 110, tris: 250e3, people: 110, vehicles: 16, parkedMax: 3, bubble: 360, parkFill: 0.08, cloudSteps: 6,
-    outH: 720, pixelRatio: [0.8, 1.0, 1.25], shadow: { size: 1024, extent: 24, far: 400, every: 2, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
+    outH: 720, pixelRatio: [0.8, 1.0, 1.25], shadow: { size: 1024, extent: 24, far: 400, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
     treeDist: 160, treeNear: 40, lampDist: 140, signDist: 100, markDist: 200, vehicleDist: 300, peopleDist: 90,
     post: false, ao: { scale: 0, samples: 0 }, bloom: 0, ibl: 16, iblEvery: 30, grass: false, ssr: null, targetFps: 120, bushes: 0.25,
   },
@@ -215,13 +215,16 @@ export class RenderBudget {
         continue;
       }
       // LOD0 groups stay visible (they cast shadows into view from behind the camera); thin out detail
+      // with hysteresis so driving near a cutoff never flickers meshes on/off, and bushes match treeFade.
       for (const m of t.group.children) {
         let lim = 0;
-        if (m.geometry === T.crownGeo || m.geometry === T.trunkGeo) lim = B.treeDist;
-        else if (m === t.bushMesh) lim = B.treeDist * (B.bushes >= 1 ? 1 : 0.6);
+        if (m.geometry === T.crownGeo || m.geometry === T.trunkGeo || m === t.bushMesh) lim = B.treeDist;
         else if (m.material === mats.mark) lim = B.markDist;
         else if (T.signAtlas && m.material === T.signAtlas.material) lim = B.signDist;
-        if (lim) m.visible = d - 181 < lim;
+        if (lim) {
+          const edge = d - 181;
+          m.visible = m.visible ? edge < lim + 12 : edge < lim - 4;
+        }
       }
     }
     for (const c of this.clusters.values()) if (c.batch && c.batch.visible !== false) { batches++; }

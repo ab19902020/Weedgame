@@ -33,7 +33,7 @@ import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
 const NO_DMG = [0, 0, 0, 0];
-import { wallFriction, wallBounce, handbrakeRecover } from './raceFeel.js';
+import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
 const G0 = 9.81, H = 1 / 120;
 
@@ -110,6 +110,8 @@ export const GRIP_BONUS = 1.13;
 // (v0.67) in a race, a wall scrapes off 30% less speed (a glancing touch keeps almost all of it)
 export const RACE_WALL = 0.7;
 export const RACE_FEEL = { grip: 1.1, steerRate: 1.2, usSpeed: 60 };   // a touch more grip for the player than the tyres would give: fun before simulation
+// AI rivals in a race (v0.69): balanced cornering grip so races stay close against the v0.65/v0.67 player grip model
+export const RIVAL_FEEL = { grip: 1.05, steerRate: 1.12, usSpeed: 48 };
 export function steerLock(P, u, surf, A) {
   let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
   if (u > 6) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + 0.1; maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
@@ -139,11 +141,13 @@ export class CarDynamics {
   // ------------------------------------------------------------------ player-driven car
   // ctl: { throttle -1..1 (stick back = brake, then reverse), steer -1..1, handbrake bool }
   drive(v, dt, ctl) {
+    const sdt = clampDt(dt, 0.05);
+    if (sdt <= 0) return 0;
     const ph = this.ph(v), P = paramsFor(v);
     this.surface(v, ph);
-    this.gather(v, dt);
-    const n = Math.min(10, Math.max(1, Math.round(dt / H)));
-    const h = dt / n;
+    this.gather(v, sdt);
+    const n = Math.min(12, Math.max(1, Math.ceil(sdt / H)));
+    const h = sdt / n;
     let impact = 0;
     if (ph.water > 0.75) { v.flooded = true; if (ctl) ctl = { ...ctl, throttle: Math.min(0, ctl.throttle || 0) * 0.2 }; }
     else if (ph.water < 0.05) v.flooded = false;
@@ -156,29 +160,31 @@ export class CarDynamics {
     // stops from high speed, and no snatch to a standstill from a dab at low speed (v0.61.3: 4.2 m/s² at every speed)
     if (ctl && ctl.brake > 0.05) {
       const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * Math.min(14, Math.max(0, (sp - 10) * 0.3));
-      if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * dt)) / sp; ph.vx *= k; ph.vz *= k; }
+      if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * sdt)) / sp; ph.vx *= k; ph.vz *= k; }
     }
     // water resistance: a bow wave and spray while ploughing in, then the car wallows to a stop
     if (ph.water > 0.15) {
-      const k = Math.exp(-dt * ph.water * 1.8), sp = Math.hypot(ph.vx, ph.vz);
+      const k = Math.exp(-sdt * ph.water * 1.8), sp = Math.hypot(ph.vx, ph.vz);
       ph.vx *= k; ph.vz *= k; ph.w *= k;
       const bx = v.x + Math.cos(v.heading) * v.def.L / 2, bz = v.z + Math.sin(v.heading) * v.def.L / 2, wy = (v.y || 0) + ph.water;
       if (sp > 2 && Math.random() < Math.min(1, sp / 8)) this.G.breakables?.debris.burst('drop', Math.round(4 + sp), bx, wy + 0.1, bz, ph.vx * 0.5, 1.5 + sp * 0.15, ph.vz * 0.5, 1.2);
       if (v.player && this.G.U?.wake) this.G.U.wake.value.set(bx, bz, Math.min(1, 0.3 + sp * 0.12));
     }
-    this.finish(v, ph, P, dt);
+    this.finish(v, ph, P, sdt);
     return impact;
   }
   // struck cars without a driver: slide, spin and stop
   update(dt) {
+    const sdt = clampDt(dt, 0.05);
+    if (sdt <= 0) return;
     for (const v of this.loose) {
       if (v.dead || v.player) { this.loose.delete(v); continue; }
       const ph = this.ph(v), P = paramsFor(v);
       this.surface(v, ph);
-      this.gather(v, dt);
-      const n = Math.min(6, Math.max(1, Math.round(dt / H))), h = dt / n;
+      this.gather(v, sdt);
+      const n = Math.min(8, Math.max(1, Math.ceil(sdt / H))), h = sdt / n;
       for (let i = 0; i < n; i++) { this.integrate(v, ph, P, h, null); this.collide(v, ph, P, h, false); }
-      this.finish(v, ph, P, dt);
+      this.finish(v, ph, P, sdt);
       v.brake = !v.parked;
       this.flush(v);
       if (Math.hypot(ph.vx, ph.vz) < 0.15 && Math.abs(ph.w) < 0.05) {
@@ -260,7 +266,8 @@ export class CarDynamics {
     const kn = v.knockT > 0 ? 0.12 : 1;
     const A = ctl ? Math.max(0, Math.min(1, ctl.assists ?? 1)) : 0, AS = (A * Math.max(0.9, P.assist) + (1 - A) * 0.6 * P.assist) * kn;
     // (v0.65) your car in a race: a little more grip and a car that turns in as far as you point it (RACE_FEEL)
-    const RF = ctl && v.player && this.G.racing?.race ? RACE_FEEL : null;
+    // (v0.69) AI rivals get a balanced RIVAL_FEEL so races stay close and competitive
+    const RF = ctl && this.G.racing?.race ? (v.player ? RACE_FEEL : v.racer ? RIVAL_FEEL : null) : null;
     const muS = P.mu * ph.surf * (ctl ? GRIP_BONUS : 1) * (RF ? RF.grip : 1);
     if (ctl) {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
@@ -694,12 +701,13 @@ export class CarDynamics {
     // already going down at, a small step up is taken over a few frames rather than in one, and pitch and roll ease
     // to the ground's.
     const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.3*sp*dt;
-    if(ty>=v.y){ const up=ty-v.y; v.y = up<0.04 || up>0.6 ? ty : Math.max(ty-0.12, v.y+up*Math.min(1,dt*22)); ph.fallV=0; }
+    if(ty>=v.y){ const up=ty-v.y; v.y = up<0.025 || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.12, v.y+Math.max(0.012, up*Math.min(1,dt*16)))); ph.fallV=0; }
     else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
     else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
     ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
-    const k=Math.min(1,dt*14);
-    v.pitch=(v.pitch??pose.pitch)+(pose.pitch-(v.pitch??pose.pitch))*k; v.roll=(v.roll??pose.roll)+(pose.roll-(v.roll??pose.roll))*k;
+    const k=Math.min(1,dt*12);
+    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=Math.max(-0.28,Math.min(0.28,pose.roll));
+    v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k; v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;
     v.sp = u; v.v = Math.abs(u);

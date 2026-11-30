@@ -3,12 +3,14 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
-  mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, dot, normalize, length, reflect, select,
-  If, Loop, fwidth, int, cross, dFdx, dFdy,
+  mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, cos, dot, normalize, length, reflect, select,
+  If, Loop, fwidth, int, cross, dFdx, dFdy, uniform, screenCoordinate, interleavedGradientNoise,
 } from 'three/tsl';
 import { U, noiseTex, coverTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH } from './env.js';
 import { L, sAlbedo, sDetail, sAlbedoAT, perturb, perturbW, groundUV, worldToView, albedoTex } from './surfaces.js';
 import { BRAND_N, paletteBytes } from './brands.js';
+export const markFar = uniform(1e5);
+export const propFar = uniform(1e5);
 // branch-free select: plain select() compiles to if/else blocks, which breaks texture sampling
 // (WGSL uniformity) and leaks block-scoped vars (GLSL). Both sides are cheap or already computed.
 const sel = (c, a, b) => select(c, a, b).uniformFlow().toVar();   // own variable: GLSL emits the ternary unparenthesised
@@ -354,7 +356,9 @@ export function groundMaterial() {
 
 export function markingMaterial() {
   const m = std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
-  m.maskNode = indoorCut(positionWorld);
+  const mDist = length(cameraPosition.xz.sub(positionWorld.xz));
+  const mKeep = float(1).sub(smoothstep(markFar.sub(45), markFar, mDist));
+  m.maskNode = indoorCut(positionWorld).and(mKeep.greaterThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.98).add(0.01)));
   const s = attribute('surf', 'float');
   const p = positionWorld;
   // thermoplastic paint: worn by tyres, with the asphalt grain showing through
@@ -396,13 +400,15 @@ export function markingMaterial() {
 // --- structures (bridges, walls, fences, hedges, rails) ---------------------------------
 export function structMaterial() {
   const m = std();
-  m.maskNode = indoorCut(positionWorld);
   const s = attribute('surf', 'float');
   const p = positionWorld;
   const u = uv();
   // street props (ids 10..17, tile worker): 10 black bin, 11 blue lid, 12 green lid, 13 pillar-box red, 14 cable,
-  // 15 creosoted pole, 16 bench timber, 17 dark grey plastic/metal
+  // 15 creosoted pole, 16 bench timber, 17 dark grey plastic/metal — dissolve smoothly before tile LOD cutoff
   const prop = step(9.5, s), timber = step(14.5, s).mul(step(s, 16.5));
+  const pDist = length(cameraPosition.xz.sub(p.xz));
+  const pKeep = mix(float(1), float(1).sub(smoothstep(propFar.sub(40), propFar, pDist)), prop);
+  m.maskNode = indoorCut(p).and(pKeep.greaterThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.98).add(0.01)));
   const layer = sel(s.lessThan(0.5), int(L.concrete_wall), sel(s.lessThan(1.5), int(L.brick_red), sel(s.lessThan(2.5), int(L.bark), sel(s.lessThan(3.5), int(L.grass),
     sel(s.lessThan(9.5), int(L.cladding), sel(timber.greaterThan(0.5), int(L.bark), int(L.concrete_wall)))))));
   const uvm = sel(s.lessThan(0.5), vec2(u.x, u.y.add(p.y)), u.mul(sel(s.lessThan(3.5).and(s.greaterThan(2.5)), float(2.5), float(1))));
@@ -496,20 +502,39 @@ export function buildingMaterial() {
   const wallTex = mix(wallTex0, mix(texture(albedoTex, vec2(0.5)).depth(layer).level(12).rgb, wallTex0, 0.82), isWall.add(isBay).min(1));
   const isRender = sel(wallLayer.equal(int(L.render)), float(1), float(0)).mul(isWall);
   const isPeb = sel(wallLayer.equal(int(L.pebbledash)), float(1), float(0)).mul(isWall);
-  // render paint colours: magnolia, white, cream, pale grey, the odd pastel
-  // (softened: the old near-white paints glared in sunshine and made whole streets look stark)
-  const paint = sel(r1.lessThan(0.35), vec3(1.08, 1.02, 0.88), sel(r1.lessThan(0.6), vec3(1.14, 1.12, 1.06), sel(r1.lessThan(0.8), vec3(1.1, 1.02, 0.84), sel(r1.lessThan(0.93), vec3(0.96, 0.97, 0.96), vec3(0.98, 1.03, 1.06)))));
+  const isBrickW = float(1).sub(isRender).sub(isPeb).mul(sel(wallLayer.equal(int(L.cladding)), float(0), float(1))).mul(isWall);
+  // render paint colours: magnolia, white, cream, pale grey, muted sage/ochre
+  const paint = sel(r1.lessThan(0.32), vec3(1.07, 1.01, 0.87), sel(r1.lessThan(0.56), vec3(1.12, 1.1, 1.05), sel(r1.lessThan(0.76), vec3(1.08, 0.99, 0.82), sel(r1.lessThan(0.9), vec3(0.94, 0.95, 0.94), vec3(0.96, 1.01, 1.04)))));
   const cladTint = mix(vec3(0.75, 0.8, 0.85), vec3(0.45, 0.55, 0.7), r1);
-  let wallCol = wallTex.mul(mix(vec3(1), paint, isRender)).mul(mix(vec3(1), vec3(1.28), isPeb)).mul(mix(vec3(1), cladTint.mul(1.3), sel(wallLayer.equal(int(L.cladding)), float(1), float(0))));
-  wallCol = wallCol.mul(h1(seed.add(2.2)).mul(0.18).add(0.91));   // per-building weathering / batch variation
-  const streak = isRender.mul(smoothstep(0.8, 0.96, nz(vec2(u.x.mul(2.2), float(0.3)), 0.4).r)).mul(smoothstep(0.2, 4.0, u.y));
-  wallCol = wallCol.mul(float(1).sub(streak.mul(0.28)));
+  // richer per-building Berkshire brick/mortar tone & subtle plaster mottling
+  const r4 = h1(seed.add(13.7));
+  const brickShift = mix(vec3(0.92, 0.88, 0.86), vec3(1.08, 1.0, 0.92), r4);
+  const wallMottle = nz(vec2(u.x.mul(0.35), u.y.mul(0.35)), 0.5).g.sub(0.5).mul(0.11).add(1.0);
+  let wallCol = wallTex.mul(mix(vec3(1), paint, isRender)).mul(mix(vec3(1), brickShift, isBrickW)).mul(mix(vec3(1), vec3(1.26), isPeb)).mul(mix(vec3(1), cladTint.mul(1.3), sel(wallLayer.equal(int(L.cladding)), float(1), float(0))));
+  wallCol = wallCol.mul(h1(seed.add(2.2)).mul(0.2).add(0.9)).mul(wallMottle);   // per-building weathering / batch variation
+  // subtle horizontal mortar-course accent on close brick walls (fades before aliasing)
+  const fU0 = fwidth(u.x).max(1e-4), fV0 = fwidth(u.y).max(1e-4);
+  const brickMicro = float(1).sub(smoothstep(0.015, 0.055, fV0)).mul(isBrickW);
+  const mortarLine = float(1).sub(smoothstep(0.0, 0.14, min(fract(u.y.div(0.075)), float(1).sub(fract(u.y.div(0.075))))));
+  wallCol = mix(wallCol, wallCol.mul(0.84).add(vec3(0.045, 0.042, 0.038)), mortarLine.mul(brickMicro).mul(0.28));
+  const streak = isRender.mul(smoothstep(0.78, 0.96, nz(vec2(u.x.mul(2.2), float(0.3)), 0.4).r)).mul(smoothstep(0.2, 4.0, u.y));
+  wallCol = wallCol.mul(float(1).sub(streak.mul(0.3)));
   const ivyN = nz(vec2(u.x.mul(0.7), u.y), 1 / 0.2);
   const ivy = isHouse.mul(pEq(1)).mul(step(h1(seed.add(8.8)), 0.34)).mul(step(u.x, mix(float(1.4), float(6.0), r2))).mul(step(u.y, mix(float(1.1), float(4.6), r1))).mul(step(0.4, ivyN.r));
   wallCol = mix(wallCol, vec3(0.07, 0.2, 0.06).mul(ivyN.g.mul(0.55).add(0.6)), ivy);
-  // plinth course below the damp-proof line, and a rain-darkened band at the foot of the wall
-  const fV0 = fwidth(u.y).max(1e-4);
-  wallCol = wallCol.mul(mix(float(1), float(0.68), float(1).sub(smoothstep(float(0.32).sub(fV0), float(0.32).add(fV0), u.y)).mul(step(-2, u.y)))).mul(smoothstep(-0.4, 0.6, u.y).mul(0.12).add(0.88));
+  // hillside plinth skirt (u.y < 0.02: dressed engineering-brick / stone courses extending cleanly down to low),
+  // crisp damp-proof course (DPC) at u.y = 0.18 m, and rain splashback darkening at the foot of the wall
+  const plinthCourse = float(1).sub(smoothstep(float(0.30).sub(fV0), float(0.30).add(fV0), u.y));
+  const deepPlinth = float(1).sub(smoothstep(float(0.02).sub(fV0), float(0.02).add(fV0), u.y));
+  const ashlarJ = float(1).sub(smoothstep(0.0, 0.08, min(fract(u.y.div(0.24)), float(1).sub(fract(u.y.div(0.24))))).mul(float(1).sub(smoothstep(0.03, 0.1, fV0)))).mul(0.18);
+  const plinthTone = mix(vec3(0.24, 0.23, 0.22), vec3(0.32, 0.29, 0.26), r2);
+  wallCol = mix(wallCol, wallCol.mul(0.72), plinthCourse.mul(float(1).sub(deepPlinth)));
+  wallCol = mix(wallCol, mix(wallCol.mul(0.62), plinthTone, 0.48).mul(float(1).sub(ashlarJ)), deepPlinth);
+  const dpcBand = float(1).sub(smoothstep(float(0.014).sub(fV0), float(0.014).add(fV0), abs(u.y.sub(0.18)))).mul(min(float(1), float(0.018).div(fV0)));
+  wallCol = wallCol.mul(float(1).sub(dpcBand.mul(0.38)));
+  const splashN = nz(vec2(u.x.mul(1.3), u.y.mul(2.4)), 0.75).r;
+  const splash = smoothstep(0.56, -0.05, u.y).mul(step(-0.15, u.y)).mul(splashN.mul(0.55).add(0.45));
+  wallCol = wallCol.mul(float(1).sub(splash.mul(0.22)));
   // ---- windows / doors / shopfronts
   const fh = max(floorH, 2.4);
   const fi = floor(max(u.y, 0).div(fh));
@@ -520,7 +545,7 @@ export function buildingMaterial() {
   // anti-aliasing: how much wall one pixel covers (fU across, fV up, in the wall's own units), so each edge below
   // is smoothed over a pixel instead of snapping on and off as the camera moves: window frames, glazing bars,
   // sills, shop mullions and door frames are thinner than a pixel a short way off, and flickered
-  const fU = fwidth(u.x).max(1e-4), fV = fwidth(u.y).max(1e-4);
+  const fU = fU0, fV = fV0;
   const fcu = fU.div(sp).mul(0.75), ffv = fV.div(fh).mul(0.75);
   const insideU = (x, half, f) => float(1).sub(smoothstep(half.sub(f), half.add(f), abs(x.sub(0.5))));   // |x - 0.5| < half
   const between = (x, lo, hi, f) => smoothstep(lo.sub(f), lo.add(f), x).mul(float(1).sub(smoothstep(hi.sub(f), hi.add(f), x)));
@@ -556,32 +581,42 @@ export function buildingMaterial() {
   const vIn = normalize(positionWorld.sub(cameraPosition));             // ray into the building
   const rx = dot(vIn, tU), ry = vIn.y, rz = max(dot(vIn, nW.negate()), 0.05);
   const blankSide = party;
+  // roof-eaves / upper-storey overhang rain weathering along top of wall courses
+  const eavesWash = smoothstep(0.86, 0.995, fv).mul(step(0.5, fi)).mul(isWall).mul(float(1).sub(curtainW)).mul(nz(vec2(u.x.mul(0.85), float(0.42)), 0.55).r.mul(0.55).add(0.45));
+  wallCol = wallCol.mul(float(1).sub(eavesWash.mul(0.22)));
   const inWin = insideU(cu, wwS.mul(0.5), fcu).mul(between(fv, botS, topS, ffv)).mul(step(0.0, u.y)).mul(isWall).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5)))).mul(float(1).sub(blankSide));
-  // frames and glass sit 11 cm back in the opening: shift their coordinates by parallax and show the
-  // reveal (shaded brick) where the shifted opening no longer covers the pixel
-  const rev = float(0.11).div(rz).mul(float(1).sub(isInd));
+  // frames and glass sit recessed back in the opening (15 cm on masonry houses/flats, 11 cm on render/office):
+  // shift their coordinates by parallax and show the directionally shaded reveal where the shifted opening leaves
+  const revDepth = mix(float(0.11), float(0.155), isBrickW.mul(isHouse.add(isFlats).min(1)));
+  const rev = revDepth.div(rz).mul(float(1).sub(isInd)).mul(float(1).sub(curtainW));
   const cuS = cu.add(rx.mul(rev).div(sp)), fvS = fv.add(ry.mul(rev).div(fh));
   const opening = insideU(cuS, wwS.mul(0.5), fcu).mul(between(fvS, botS, topS, ffv));
   const reveal = inWin.mul(float(1).sub(opening));
+  const topReveal = reveal.mul(step(topS, fvS));
+  const botReveal = reveal.mul(step(fvS, botS));
   const fw = float(0.045).div(sp);                                 // ~6 cm uPVC frame
   const inner = insideU(cuS, wwS.mul(0.5).sub(fw), fcu).mul(between(fvS, botS.add(0.025), topS.sub(0.025), ffv)).mul(opening);
   // glazing bars: casement split for houses, transoms for offices
   const bar = isHouse.mul(lineAA(abs(cuS.sub(0.5)), fw.mul(0.5), fcu)).add(lineAA(abs(fvS.sub(mix(winBot, winTop, 0.72))), float(0.008), ffv).mul(isHouse))
     .add(isOffice.mul(lineAA(abs(fract(fvS.mul(2)).sub(0.5)), float(0.012), ffv.mul(2)))).min(1);
   const frame = inWin.mul(opening).mul(float(1).sub(inner)).add(inWin.mul(inner).mul(bar)).min(1);
-  // shop street face: one shopfront, not brick piers with black garage openings
-  const shopG = shop.mul(front).mul(step(fi, 0.5)).mul(step(-0.2, u.y));
+  // shop street face: recessed glazing behind dark metallic/timber shopfront frame, crisper stallriser & fascia
+  const shopG = shop.mul(front).mul(step(fi, 0.5)).mul(step(-0.08, u.y));
   const f0m = fh.mul(0.76);
   const f1m = fh.mul(0.92);
   const fascia0 = mix(float(0.74), f0m.div(fh), big);
   const fascia1 = mix(float(0.975), f1m.div(fh), big);
-  const gBot = mix(float(0.14), mix(mix(mix(float(0.14), float(0.02), big), float(0.32), bank), float(0.4), isPub), hasBrand);
+  const gBot = mix(float(0.15), mix(mix(mix(float(0.15), float(0.03), big), float(0.32), bank), float(0.4), isPub), hasBrand);
   const bayW = mix(float(1.7), float(3.1), big);
   const inBand = shopG.mul(between(fv, gBot, fascia0, ffv));
   const cellU = fract(u.x.div(bayW)), fcell = fU.div(bayW).mul(0.75);
-  const transom = lineAA(abs(fv.sub(mix(gBot, fascia0, 0.62))), float(0.012), ffv);
-  const shopFront = inBand.mul(between(cellU, float(0.028), float(0.972), fcell)).mul(float(1).sub(transom));
-  const shopFrame = inBand.mul(float(1).sub(shopFront));
+  const shopRev = float(0.16).div(rz);
+  const cellUS = cellU.add(rx.mul(shopRev).div(bayW)), fvShopS = fv.add(ry.mul(shopRev).div(fh));
+  const shopOpen = between(cellUS, float(0.034), float(0.966), fcell).mul(between(fvShopS, gBot.add(0.01), fascia0.sub(0.012), ffv));
+  const transom = lineAA(abs(fvShopS.sub(mix(gBot, fascia0, 0.66))), float(0.012), ffv);
+  const shopFront = inBand.mul(shopOpen).mul(float(1).sub(transom));
+  const shopReveal = inBand.mul(between(cellU, float(0.032), float(0.968), fcell)).mul(float(1).sub(shopOpen));
+  const shopFrame = inBand.mul(float(1).sub(shopFront)).mul(float(1).sub(shopReveal));
   const doorHalf = mix(float(0.48), float(0.9), big);
   const doorCol = h1(seed.add(5.5)).mul(5).floor();
   const hasDoor = isHouse.mul(front).mul(step(0.1, doorU));
@@ -652,13 +687,28 @@ export function buildingMaterial() {
   // further off, the parallax room's walls, floor and ceiling (which swap as the view angle changes) settle to
   // the room's average, so distant windows don't flicker as you move
   roomCol = mix(wallpaper.mul(0.55), roomCol, float(1).sub(smoothstep(0.05, 0.18, max(fU, fV))));
-  // curtains / nets on homes, part-drawn blinds in offices
-  const curtain = isHouse.mul(step(roomSeed, 0.55)).mul(smoothstep(halfW.mul(0.62).sub(fU), halfW.mul(0.62).add(fU), abs(x0)));
-  const nets = isHouse.mul(step(0.55, roomSeed)).mul(step(roomSeed, 0.75)).mul(0.55);
-  const blinds = isOffice.mul(step(roomSeed, 0.4)).mul(smoothstep(fh.mul(mix(float(0.45), float(0.85), h1(roomSeed.mul(7)))).sub(fV), fh.mul(mix(float(0.45), float(0.85), h1(roomSeed.mul(7)))).add(fV), y0)).mul(mix(float(0.75), step(0.35, fract(y0.mul(7))).mul(0.3).add(0.6), detail));
-  const curtainCol = mix(vec3(0.5, 0.38, 0.3), vec3(0.78, 0.74, 0.66), h1(roomSeed.mul(37)));
-  roomCol = mix(roomCol, curtainCol, curtain.max(blinds));
-  roomCol = mix(roomCol, vec3(0.8, 0.8, 0.78), nets);
+  // varied pleated/draped curtains, sheer nets, and roller/Venetian blinds per room (v0.69)
+  const rs2 = h1(roomSeed.mul(23.7)), rs3 = h1(roomSeed.mul(41.3));
+  const winFracV = fvS.sub(botS).div(max(topS.sub(botS), 0.1)).clamp(0, 1);
+  // gentle tie-back curve: fuller at the header, curved outward mid-height
+  const drapeCurve = sin(winFracV.mul(3.14159)).mul(0.12).mul(step(0.4, rs2));
+  const curtHalf = halfW.mul(mix(float(0.46), float(0.68), rs2).add(drapeCurve));
+  const pleat = sin(x0.mul(28).add(roomSeed.mul(14))).mul(0.11).mul(detail).add(0.92);
+  const curtain = isHouse.add(isFlats).min(1).mul(step(roomSeed, 0.52)).mul(smoothstep(curtHalf.sub(fU), curtHalf.add(fU), abs(x0)));
+  const nets = isHouse.add(isFlats).min(1).mul(step(0.52, roomSeed)).mul(step(roomSeed, 0.72)).mul(float(0.48).add(sin(x0.mul(38)).mul(0.06).mul(detail)));
+  const blindDrop = fh.mul(mix(float(0.42), float(0.84), h1(roomSeed.mul(7))));
+  const homeBlind = isHouse.add(isFlats).min(1).mul(step(0.72, roomSeed)).mul(step(roomSeed, 0.88));
+  const offBlind = isOffice.mul(step(roomSeed, 0.45));
+  const blindMask = homeBlind.add(offBlind).min(1).mul(smoothstep(blindDrop.sub(fV), blindDrop.add(fV), y0));
+  const blindSlats = mix(float(0.82), step(0.32, fract(y0.mul(11))).mul(0.26).add(0.66), detail);
+  const curtainCol = mix(mix(vec3(0.46, 0.34, 0.28), vec3(0.76, 0.72, 0.64), h1(roomSeed.mul(37))), vec3(0.32, 0.4, 0.46), step(0.72, rs3)).mul(pleat);
+  const blindCol = mix(vec3(0.74, 0.72, 0.67), vec3(0.58, 0.62, 0.66), isOffice).mul(blindSlats);
+  roomCol = mix(roomCol, curtainCol, curtain);
+  roomCol = mix(roomCol, blindCol, blindMask);
+  roomCol = mix(roomCol, vec3(0.78, 0.78, 0.76), nets);
+  // subtle lintel top-shadow inside the upper window opening so glass reads recessed
+  const winTopAO = smoothstep(topS.sub(0.085), topS, fvS).mul(inWin).mul(0.34);
+  roomCol = roomCol.mul(float(1).sub(winTopAO));
   roomCol = mix(roomCol, fasciaCol, shopFront.mul(hasBrand).mul(0.14));
   const lit = step(roomSeed, mix(float(0.06), float(0.55), U.night)).add(shopFront).min(1);
   const warm = mix(vec3(1.0, 0.74, 0.46), vec3(0.85, 0.9, 1.0), step(0.75, h1(roomSeed.mul(13))).max(shopFront));
@@ -701,10 +751,15 @@ export function buildingMaterial() {
   let albedo = wallCol.mul(isWall);
   const frameCol = sel(isOffice.greaterThan(0.5), vec3(0.12, 0.13, 0.14), sel(r3.lessThan(0.85), vec3(0.8, 0.79, 0.76), vec3(0.15, 0.12, 0.1)));
   albedo = mix(albedo, frameCol, frame.mul(float(1).sub(doorZone)));
-  albedo = mix(albedo, wallCol.mul(mix(float(0.55), float(0.8), step(0, ry))), reveal.mul(float(1).sub(shopFront)));
-  const sill = insideU(cu, ww.mul(0.5).add(0.06), fcu).mul(between(fv, winBot.sub(0.05), winBot, ffv)).mul(isWall).mul(float(1).sub(isInd)).mul(float(1).sub(shopFront)).mul(float(1).sub(doorZone)).mul(step(0, u.y))
+  // directionally shaded window reveals: dark soffit under lintel, medium jambs, lit sill ledge
+  const revShade = mix(mix(float(0.66), float(0.42), topReveal), float(0.86), botReveal);
+  albedo = mix(albedo, wallCol.mul(revShade), reveal.mul(float(1).sub(shopFront)));
+  const sill = insideU(cu, ww.mul(0.5).add(0.065), fcu).mul(between(fv, winBot.sub(0.055), winBot, ffv)).mul(isWall).mul(float(1).sub(isInd)).mul(float(1).sub(shopFront)).mul(float(1).sub(doorZone)).mul(step(0, u.y))
     .mul(float(1).sub(rearShop.max(blankSide))).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5)))).mul(float(1).sub(curtainW)).mul(float(1).sub(balCol)).mul(float(1).sub(stairCol));   // (only under a window that's there)
-  albedo = mix(albedo, vec3(0.64, 0.62, 0.57), sill);
+  // projecting stone sill: sunlit top bevel and slightly darker front nosing
+  const sillTopBevel = between(fv, winBot.sub(0.016), winBot, ffv);
+  const sillRGB = mix(vec3(0.58, 0.56, 0.51), vec3(0.74, 0.72, 0.67), sillTopBevel);
+  albedo = mix(albedo, sillRGB, sill);
   // the panels under flats' windows: muted (weathered render, faded GRP, dark spandrel glass), and on about a
   // third of blocks none at all, just brick
   const panelCol = sel(r1.lessThan(0.25), vec3(0.38, 0.2, 0.15), sel(r1.lessThan(0.5), vec3(0.24, 0.25, 0.27), sel(r1.lessThan(0.7), vec3(0.16, 0.24, 0.25), sel(r1.lessThan(0.85), vec3(0.62, 0.61, 0.58), vec3(0.1, 0.1, 0.11)))));
@@ -757,23 +812,30 @@ export function buildingMaterial() {
   albedo = albedo.add(boardCol.mul(isBoard)).add(vec3(0.018, 0.018, 0.02).mul(isIron)).add(awnCol.mul(scallop.mul(0.25).add(0.75)).mul(isAwn)).add(basketCol.mul(isBasket));
   // lintels over house and flat windows on brick: a soldier course of upright bricks (or a stone head on some)
   const brickWall = float(1).sub(isRender).sub(isPeb).mul(sel(wallLayer.equal(int(L.cladding)), float(0), float(1)));
-  const lintel = insideU(cu, ww.mul(0.5).add(0.045), fcu).mul(between(fv, winTop, winTop.add(float(0.2).div(fh)), ffv)).mul(isWall).mul(isHouse.add(isFlats).min(1)).mul(step(0, u.y))
+  const lintel = insideU(cu, ww.mul(0.5).add(0.05), fcu).mul(between(fv, winTop, winTop.add(float(0.21).div(fh)), ffv)).mul(isWall).mul(isHouse.add(isFlats).min(1)).mul(step(0, u.y))
     .mul(float(1).sub(blankSide)).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5)))).mul(float(1).sub(balCol)).mul(float(1).sub(stairCol)).mul(float(1).sub(doorZone)).mul(brickWall);
   const soldier = float(1).sub(lineAA(abs(fract(u.x.div(0.075)).sub(0.5)), float(0.06), fU.div(0.075)).mul(0.35).mul(float(1).sub(smoothstep(0.02, 0.05, fU))));
   const stoneHead = step(0.7, h1(seed.add(44.4)));
-  albedo = mix(albedo, mix(wallCol.mul(0.8).mul(soldier), vec3(0.5, 0.47, 0.41), stoneHead), lintel);
-  // and the shadow a stone sill throws on the brick under it
-  const sillShadow = insideU(cu, ww.mul(0.5).add(0.06), fcu).mul(between(fv, winBot.sub(0.1), winBot.sub(0.05), ffv)).mul(isWall).mul(isHouse.add(isFlats).min(1)).mul(step(0, u.y)).mul(float(1).sub(blankSide)).mul(float(1).sub(doorZone)).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5))));
-  albedo = albedo.mul(float(1).sub(sillShadow.mul(0.3)));
+  albedo = mix(albedo, mix(wallCol.mul(0.8).mul(soldier), vec3(0.52, 0.49, 0.43), stoneHead), lintel);
+  // subtle top lintel cast shadow along the underside of the lintel/head and upper window frame
+  const lintelShadow = insideU(cu, wwS.mul(0.5).add(0.02), fcu).mul(between(fv, topS.sub(0.032), topS.add(0.008), ffv)).mul(isWall).mul(step(0, u.y))
+    .mul(float(1).sub(blankSide)).mul(float(1).sub(curtainW)).mul(float(1).sub(doorZone)).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5))));
+  albedo = albedo.mul(float(1).sub(lintelShadow.mul(0.34)));
+  // and the shadow a projecting stone sill throws on the brick under it (+ soft rain-drip staining under sill corners)
+  const sillShadow = insideU(cu, ww.mul(0.5).add(0.065), fcu).mul(between(fv, winBot.sub(0.115), winBot.sub(0.052), ffv)).mul(isWall).mul(isHouse.add(isFlats).add(isOffice.mul(float(1).sub(curtainW))).min(1)).mul(step(0, u.y)).mul(float(1).sub(blankSide)).mul(float(1).sub(doorZone)).mul(float(1).sub(shop.mul(front).mul(step(fi, 0.5))));
+  const sillGrad = smoothstep(winBot.sub(0.115), winBot.sub(0.052), fv);
+  albedo = albedo.mul(float(1).sub(sillShadow.mul(sillGrad.mul(0.28).add(0.12))));
   albedo = albedo.add(isBay.mul(mix(mix(mix(vec3(0.012, 0.014, 0.016), trimCol, bFrame.add(bHead).min(1)), vec3(0.68, 0.66, 0.6), bSill), wallCol, bRiser)));
-  // ground floor of a shop is a shopfront: pale surround, stall, metal frame, brand fascia. No brick.
+  // ground floor of a shop is a sharp commercial shopfront: crisper fascia contrast, stallriser with kickplate & cill, recessed glazing
   const fascia = shopG.mul(between(fv, fascia0, fascia1, ffv));
-  const plainFascia = sel(r1.lessThan(0.5), vec3(0.09, 0.12, 0.18), vec3(0.14, 0.09, 0.09));
+  const plainFascia = sel(r1.lessThan(0.5), vec3(0.07, 0.1, 0.16), vec3(0.13, 0.07, 0.07));
   const fasciaRGB = mix(plainFascia, fasciaCol, hasBrand);
-  albedo = mix(albedo, vec3(0.86, 0.87, 0.88), shopG);
-  albedo = mix(albedo, fasciaRGB, fascia);
+  albedo = mix(albedo, vec3(0.82, 0.83, 0.84), shopG);
+  albedo = mix(albedo, fasciaRGB.mul(mix(float(0.88), float(1.06), smoothstep(fascia0, fascia1, fv))), fascia);
+  // crisp cornice & drip shadow under the fascia board
   const crown = shopG.mul(smoothstep(fascia1.sub(ffv), fascia1.add(ffv), fv));
-  albedo = mix(albedo, vec3(0.8, 0.81, 0.82), crown);
+  const fasciaDrop = shopG.mul(between(fv, fascia0.sub(0.038), fascia0, ffv));
+  albedo = mix(albedo, vec3(0.76, 0.77, 0.78), crown);
   // big stores and sheds: profiled steel cladding (vertical ribs every 30 cm) in two tones split by a
   // brand-coloured stripe, over a brick plinth with a flashing on top, rather than one flat pale slab
   // (the 30 cm ribs fade to their average once a pixel covers a third of one: they made moire that crawled)
@@ -789,17 +851,23 @@ export function buildingMaterial() {
   cladCol = mix(cladCol, wallCol.mul(0.9), below(u.y, float(2.0), fV));                            // brick plinth
   const bigTop = big.mul(front).mul(step(0.5, fi)).mul(isWall);
   albedo = mix(albedo, cladTop.mul(ribShade), bigTop);
-  const stallCol = mix(mix(mix(vec3(0.16, 0.16, 0.17), fasciaCol.mul(0.55), big), vec3(0.45, 0.43, 0.4), bank), fasciaCol.mul(0.6).max(vec3(0.02)), isPub);
-  const stall = shopG.mul(step(0.0, u.y)).mul(below(fv, gBot, ffv));
-  albedo = mix(albedo, mix(vec3(0.2, 0.2, 0.21), stallCol, hasBrand), stall);
-  const frameB = mix(vec3(0.07, 0.075, 0.08), mix(vec3(0.07, 0.075, 0.08), fasciaCol.mul(0.3), 0.3), hasBrand.mul(float(1).sub(big)));
+  const stallCol = mix(mix(mix(vec3(0.13, 0.135, 0.145), fasciaCol.mul(0.5), big), vec3(0.42, 0.4, 0.37), bank), fasciaCol.mul(0.55).max(vec3(0.02)), isPub);
+  const stall = shopG.mul(step(-0.08, u.y)).mul(below(fv, gBot, ffv));
+  const stallKick = stall.mul(below(fv, float(0.038), ffv));
+  const stallCill = stall.mul(between(fv, gBot.sub(0.022), gBot, ffv));
+  const stallPanel = stall.mul(float(1).sub(stallKick)).mul(float(1).sub(stallCill)).mul(lineAA(abs(fract(u.x.div(0.85)).sub(0.5)), float(0.025), fU.div(0.85))).mul(detail);
+  const stallBase = mix(vec3(0.16, 0.165, 0.175), stallCol, hasBrand).mul(float(1).sub(stallPanel.mul(0.22)));
+  albedo = mix(albedo, mix(mix(stallBase, vec3(0.04, 0.042, 0.046), stallKick), stallBase.mul(1.25).add(vec3(0.06)), stallCill), stall);
+  const frameB = mix(vec3(0.05, 0.055, 0.06), mix(vec3(0.05, 0.055, 0.06), fasciaCol.mul(0.26), 0.35), hasBrand.mul(float(1).sub(big)));
   const sHalf = doorHalf;
   const sDoor = shopG.mul(step(0.4, doorU)).mul(below(abs(u.x.sub(doorU)), sHalf, fU)).mul(step(0.02, u.y)).mul(below(u.y, floorH.mul(fascia0), fV));
   const sFrame = shopG.mul(step(0.4, doorU)).mul(below(abs(u.x.sub(doorU)), sHalf.add(0.08), fU)).mul(step(-0.02, u.y)).mul(below(u.y, floorH.mul(fascia0).add(0.04), fV)).mul(float(1).sub(sDoor));
   // a pub's front is painted timber in its own colours, small-paned, with etched glass in the lower lights
   const frameP = mix(frameB, fasciaCol.mul(0.72).max(vec3(0.02)), isPub);
   albedo = mix(albedo, frameP, shopFrame.add(sFrame).min(1));
-  albedo = mix(albedo, vec3(0.07, 0.08, 0.085), shopFront.add(sDoor).min(1));
+  albedo = mix(albedo, frameP.mul(0.48), shopReveal.mul(float(1).sub(sDoor)));
+  albedo = mix(albedo, vec3(0.055, 0.065, 0.072), shopFront.add(sDoor).min(1));
+  albedo = albedo.mul(float(1).sub(fasciaDrop.mul(0.36)));
   const pubV = fv.sub(gBot).div(max(fascia0.sub(gBot), 0.05));
   const pubBars = isPub.mul(shopFront).mul(max(lineAA(abs(fract(cellU.mul(3)).sub(0.5)).sub(0.5).abs(), float(0.035), fcell.mul(3)), lineAA(abs(pubV.sub(0.5)), float(0.018), ffv.mul(3)))).mul(float(1).sub(sDoor));
   const etched = isPub.mul(shopFront).mul(below(pubV, float(0.5), ffv)).mul(float(1).sub(pubBars)).mul(float(1).sub(sDoor));
@@ -815,8 +883,10 @@ export function buildingMaterial() {
   albedo = mix(albedo, SNOW, snowOn(nW, p).mul(isRoof.add(isFlat).min(1)));   // snow on the roofs
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
-  // (shop glass a touch less mirror-like than house windows, and the frames satin, not glossy)
-  m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.62), float(0.35), wet.mul(isRoof.add(isFlat).add(isWall.mul(0.4)))), float(0.42), trimAll), float(0.62), shopFrame.add(sFrame).min(1)), mix(float(0.09), float(0.18), shopFront), glass.add(isDoor.mul(0.6)).min(1));
+  // per-building roughness variation + damp splashback roughness; shop glass kept anti-glare (v0.68)
+  const bldgRoughVar = h1(seed.add(29.1)).sub(0.5).mul(0.12).mul(isWall);
+  const baseRough = d.b.mul(0.32).add(0.62).add(bldgRoughVar).add(splash.mul(0.08)).clamp(0.45, 0.96);
+  m.roughnessNode = mix(mix(mix(mix(baseRough, float(0.35), wet.mul(isRoof.add(isFlat).add(isWall.mul(0.4)))), float(0.4), trimAll), float(0.46), shopFrame.add(sFrame).add(stall).min(1)), mix(float(0.09), float(0.18), shopFront), glass.add(isDoor.mul(0.6)).min(1));
   m.metalnessNode = float(0);
   // glass mirrors the sky map, which has no street in it: towards the horizon (a shop window seen along the
   // parade, a block's windows from below) occlude that reflection, as the buildings and trees opposite would

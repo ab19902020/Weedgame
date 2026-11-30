@@ -7,6 +7,7 @@ import { inflate, decode } from './data.js';
 import { fasciaBrand, siteBrand, signBox, normName } from './brands.js';
 import { parody, parodyList } from './brandParody.js';
 import { frontageScore, buildingStyle, nearestFrontage } from './buildingFidelity.js';
+import { sampleBuildingGround, seatBuilding } from './buildingSeat.js';
 
 const TILE = 256, NT = 65, STEP = 4;
 let NET = null;
@@ -2086,6 +2087,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     return best;
   };
   const col = []; // collision: per building [ringStart, ringLen, top, base]
+  const colLow = []; // plinth bottom y aligned with col (for floating-corner audits)
   const landmarks = [], destinations = [];
   const gardens = [];
   const planters = [];
@@ -2127,11 +2129,17 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     const m = M.subarray(bi * NM, bi * NM + NM), firstAttribute = B.x.length;
     let base = m[0] + hmin, low = m[1] + hmin - 0.6;
     const wallH = m[2], roof = m[3], rh = m[4];
-    // (v0.68) seated on the ground as drawn: in a good many tiles the map's building bases sit on a different datum
-    // from the terrain (3.6 m low across whole tiles in Reading), so buildings were drawn with their doors and ground
-    // floors buried. The ground is read just outside the walls; a building buried all the way round comes up to the
-    // middle of the ground round it (its walls then run down past the low side), and every wall's foot reaches below the lowest ground (no gap under it on a slope).
-    { const gr = groundRound(footprints[bi][0], hAt); if (gr) { if (base < gr.min - 0.15) base = Math.max(gr.min, gr.mid - 0.15); low = Math.min(low, gr.min - 0.6); } }
+    // (v0.68/v0.69) Seat every building on the drawn ground using perimeter + centroid elevation samples
+    // (minGroundY, maxGroundY, medianGroundY): uphill entrances/windows stay above ground (<= 0.25 m step)
+    // and a matching brick/stone plinth skirt extends well below minGroundY so downhill corners never float.
+    {
+      const samples = sampleBuildingGround(footprints[bi][0], hAt, TILE);
+      if (samples) {
+        const seated = seatBuilding(base, low, samples);
+        base = seated.base;
+        low = seated.low;
+      }
+    }
     const rcx = m[5], rcz = m[6], rang = m[7], rL = m[8], rW = m[9], cls = m[10], lv = m[11], seed = m[13];
     const site = !lod && TILE_SITES ? TILE_SITES.get(bi) || null : null;
     if (site && !site.wallEntry) {
@@ -2163,6 +2171,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     if (m[14] > 0.5) { // hand-authored landmark: hand the footprint over, keep collision
       landmarks.push({ name: header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
       col.push(colPts.length / 2, outer.length, header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4, base);
+      colLow.push(low);
       for (const [x, z] of outer) colPts.push(x + ox, z + oz);
       continue;
     }
@@ -2274,7 +2283,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       const nF = fascias.length;
       dressings.push([nF, brand, floorH, retailBox]);
       for (const q of street) {
-        const placed = placeFascia(fascias, outer, q, m[0], floorH, brand, bi, q === front ? entryT : null);
+        const placed = placeFascia(fascias, outer, q, base - hmin, floorH, brand, bi, q === front ? entryT : null);
         if (placed && (q === front || !doorU)) doorU = placed.doorU;
       }
       if (doorU > 0.4) seedEnc = seed + 1000 * Math.round(doorU * 4);
@@ -2337,10 +2346,11 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     for(let i=firstAttribute+3;i<B.x.length;i+=4) if(B.x[i]<32) B.x[i]+=style.code*32;
     // collision ring (world coords)
     col.push(colPts.length / 2, outer.length, base + wallH + (roof ? rh : 0), base);
+    colLow.push(low);
     for (const [x, z] of outer) colPts.push(x + ox, z + oz);
   }
   const g = B.pack();
-  g.col = new Float32Array(col); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.planters = planters; g.fascias = fascias;
+  g.col = new Float32Array(col); g.colLow = new Float32Array(colLow); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.planters = planters; g.fascias = fascias;
   return g;
 }
 

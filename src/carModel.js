@@ -457,7 +457,7 @@ export function vehicleMaterial(models) {
   // police: Battenburg checks along the sides below the windows
   const livL = loft.mul(TL.w).mul(step(0.5, abs(nm.z))).mul(band(y, hs.add(0.17), belt.sub(0.035)));
   base = mix(base, batten, clamp01n(liv.add(livL)));
-  const blackPl = vec3(0.028, 0.028, 0.03), glossBlk = vec3(0.012), chrome = vec3(0.72, 0.73, 0.75);
+  const blackPl = vec3(0.028, 0.028, 0.03), glossBlk = vec3(0.012), chrome = vec3(0.78, 0.8, 0.82);
   base = mix(base, blackPl, clamp01n(sill.add(clad).add(archLip).add(splitter).add(diffuser).add(intake).add(seal)));
   base = mix(base, glossBlk, clamp01n(dloTrim.add(roofBlk).add(frit).add(rearFrit)));
   base = mix(base, vec3(0.015), archM);
@@ -474,9 +474,9 @@ export function vehicleMaterial(models) {
   base = mix(base, mix(mix(tlCol, vec3(0.45, 0.22, 0.03), indR.mul(float(1).sub(revL))), vec3(0.05), tlBroken.mul(step(0.5, dn2))), inTL);
   base = mix(base, plateCol, plate);
   base = mix(base, vec3(0.02, 0.02, 0.02), on);
-  // glass, cracked where the zone is smashed
+  // glass, cracked where the zone is smashed (refined tinted automotive glass balance)
   const crack = step(0.985, abs(sin(atan(y.sub(D.w), z.add(x.mul(0.3))).mul(13).add(dn.mul(3))))).add(step(0.99, abs(sin(length(vec2(x, y.sub(D.w))).mul(70).add(dn.mul(6)))))).min(1).mul(smoothstep(0.45, 0.7, dmg));
-  base = mix(base, mix(cabin.mul(daylight), vec3(0.2, 0.21, 0.22), crack), glassPart.mul(isCar));
+  base = mix(base, mix(cabin.mul(daylight).add(vec3(0.006, 0.01, 0.014)), vec3(0.2, 0.21, 0.22), crack), glassPart.mul(isCar));
   // buses: window pillars every ~1.2 m and a rubber frame along the glass bands
   const busGl = eqf(part, 14).mul(float(1).sub(isCar)).mul(step(0.5, abs(nm.z)));
   const pillar = step(fract(x.div(1.22).add(0.5)), 0.07);
@@ -504,19 +504,19 @@ export function vehicleMaterial(models) {
   const chromeM = clamp01n(eqf(part, 13).add(eqf(part, 17)).add(eqf(part, 15)).add(badgeF).add(badgeR).add(fog).add(inHL.mul(bowls)));
   const plastic = clamp01n(sill.add(clad).add(archLip).add(splitter).add(diffuser).add(intake).add(grille).add(seal));
   const paintE = paint.mul(float(1).sub(archM)).mul(float(1).sub(plastic)).mul(float(1).sub(lens));
-  let rough = mix(float(0.55), float(0.45), paint);   // paint gloss lives in the clearcoat (keeps SSR off the paint)
+  let rough = mix(float(0.55), float(0.36), paint);   // subtle metallic base sheen under liquid clearcoat
   rough = mix(rough, float(0.62), plastic);
-  rough = mix(rough, float(0.12), clamp01n(dloTrim.add(roofBlk)));
+  rough = mix(rough, float(0.11), clamp01n(dloTrim.add(roofBlk)));
   rough = mix(rough, float(0.85), archM);
-  rough = mix(rough, float(0.06), chromeM);
-  rough = mix(rough, float(0.055), lens);
+  rough = mix(rough, float(0.045), chromeM);
+  rough = mix(rough, float(0.045), lens);
   rough = mix(rough, float(0.7), scratch.add(grime.mul(1.5)).min(1));
-  rough = mix(rough, float(0.12), U.wet.mul(paintE).mul(0.6));
+  rough = mix(rough, float(0.1), U.wet.mul(paintE).mul(0.65));
   rough = mix(rough, float(0.93), burnt);
   mat.roughnessNode = rough;
-  mat.metalnessNode = paintE.mul(0.45).mul(float(1).sub(dmg.mul(0.5))).add(chromeM.mul(0.95)).add(scratch.mul(step(0.5, dn2)).mul(0.6)).min(1).mul(float(1).sub(burnt.mul(0.8)));
-  mat.clearcoatNode = paintE.mul(float(1).sub(dmg.mul(0.8))).add(lens.mul(0.8)).add(dloTrim.mul(0.7)).min(1).mul(float(1).sub(burnt));
-  mat.clearcoatRoughnessNode = mix(float(0.04), float(0.5), dmg.add(grime).min(1));
+  mat.metalnessNode = paintE.mul(0.52).mul(float(1).sub(dmg.mul(0.5))).add(chromeM.mul(0.96)).add(scratch.mul(step(0.5, dn2)).mul(0.6)).min(1).mul(float(1).sub(burnt.mul(0.8)));
+  mat.clearcoatNode = paintE.mul(float(1).sub(dmg.mul(0.8))).add(lens.mul(0.85)).add(dloTrim.mul(0.75)).min(1).mul(float(1).sub(burnt));
+  mat.clearcoatRoughnessNode = mix(float(0.05), float(0.48), dmg.add(grime).min(1));
   // dents and crumples bend the reflections
   const dg = vec3(vnoise(lp.mul(3.6)).sub(0.5), vnoise(lp.mul(3.3).add(3.3)).sub(0.5), vnoise(lp.mul(3.9).add(7.7)).sub(0.5));
   mat.normalNode = worldToView(normalize(normalWorld.add(dg.mul(dmg.mul(0.75)))));
@@ -534,6 +534,9 @@ export function vehicleMaterial(models) {
   const inner = clamp01n(glassPart.add(grille).add(intake).add(archM)).mul(smoothstep(-0.2, 0.6, x.add(l.mul(0.3))).mul(0.6).add(0.4));
   const fireE = vec3(1, 0.42, 0.09).mul(inner).mul(burning).mul(flick).mul(2.2);
   const dead = float(1).sub(burnt);
+  // clearcoat Fresnel reflection glint from streetlamps and headlights along car body lines
+  const fresCoat = pow(float(1).sub(max(dot(normalWorld, vw.negate()), 0)), 3.2).mul(paintE.add(chromeM).add(lens.mul(0.7)).min(1)).mul(dead);
+  const lpCar = lightPool(positionWorld).mul(base.add(vec3(0.26).mul(fresCoat)));
   mat.emissiveNode = vec3(1, 0.95, 0.85).mul(head).mul(st.y).mul(4)
     .add(vec3(1, 0.05, 0.02).mul(tail).mul(st.y.mul(0.8).add(brake.mul(4.8)).add(0.12)))
     .add(vec3(1, 0.96, 0.9).mul(beam)).add(vec3(0.85, 0.9, 1).mul(drlE))
@@ -541,7 +544,7 @@ export function vehicleMaterial(models) {
     .add(vec3(0.05, 0.2, 1).mul(bar).mul(st.z).mul(flash).mul(8))
     .add(vec3(1, 0.65, 0.05).mul(blind).mul(1.5)).mul(dead)
     .add(fireE)
-    .add(lightPool(positionWorld).mul(base));
+    .add(lpCar);
   return mat;
 }
 

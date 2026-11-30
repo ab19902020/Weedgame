@@ -11,6 +11,10 @@ import { createGrass } from '../../src/grass.js';
 import { createPost, createIBL } from '../../src/post.js';
 import { createSky } from '../../src/sky.js';
 import { Debris } from '../../src/debris.js';
+import { CarLights } from '../../src/carLights.js';
+import { SignAtlas } from '../../src/signs.js';
+import { RaceGate } from '../../src/raceProps.js';
+import { U } from '../../src/env.js';
 import { vec3 } from 'three/tsl';
 window.__wgsl = [];
 if (window.GPUDevice) { const o = GPUDevice.prototype.createShaderModule; GPUDevice.prototype.createShaderModule = function (d) { window.__wgsl.push(d.code); return o.call(this, d); }; }
@@ -39,12 +43,15 @@ window.onerror = e => log('ERR', e);
     const deb = new Debris(scene, () => 0);
     deb.burst('glass', 4, 0, 1, 0, 1, 1, 0); deb.burst('brick', 2, 1, 1, 0, 0, 1, 0, 1, [0.5, 0.2, 0.1]); deb.spark(4, 0, 1, 0, 1, 2, 0); deb.update(0.016);
     const dead = lampMaterial(); dead.emissiveNode = vec3(0); scene.add(new THREE.Mesh(geo(), dead));
+    // shop signs, race gate, and vehicle headlight pools (v0.69)
+    const sa = new SignAtlas(); sa.alloc('TEST SHOP'); scene.add(new THREE.Mesh(geo(), sa.material));
+    const rg = new RaceGate(scene); rg.group.visible = true;
     const vr = new VehicleRenderer(scene, true);
     // the hand-made Range Rover (heroCars.js): wait for its GLB, then draw one with every lamp state on
     HERO_CARS.rangerover.file = '../' + HERO_CARS.rangerover.file;   // this page lives in www/test/
     vr.heroCars = new HeroCars(scene); vr.heroCars.load('rangerover');
     for (let i = 0; i < 100 && !vr.heroCars.assets.get('rangerover'); i++) await new Promise(res => setTimeout(res, 100));
-    const rr = { id: 'rr', model: 'rangerover', x: -8, y: 0, z: 0, heading: 0.3, paint: 0, spin: 1, steer: 0.3, player: true, lights: true, brake: true, reversing: true, ind: 1, dmg: [0.4, 0.2, 0.3, 0] };
+    const rr = { id: 'rr', model: 'rangerover', def: MODELS.rangerover, x: -8, y: 0, z: 0, heading: 0.3, paint: 0, spin: 1, steer: 0.3, player: true, lights: true, brake: true, reversing: true, ind: 1, dmg: [0.4, 0.2, 0.3, 0] };
     vr.draw([rr, ...['hatch', 'hothatch', 'saloon', 'estate', 'suv', 'van', 'coupe', 'sports', 'police', 'bus'].map((model, i) => ({ model, x: i * 6, y: 0, z: 0, heading: 0.3, paint: 0xb5121b, spin: 1, lights: true, brake: i % 2 === 0, siren: model === 'police' }))], cam.position, 1000);
     log('range rover drawn', vr.heroCars.active.size);
     // a cabin from the driver's seat (carInterior.js): its one material, the dials, the wet windscreen and the live
@@ -57,7 +64,9 @@ window.onerror = e => log('ERR', e);
     const act = (x, pose, extra = {}) => ({ x, y: 0, z: 0, heading: 0.3, visible: true, look: People.randomLook(), pose, speed: 1.2, phase: 1, t: 3, ...extra });
     ppl.draw([act(0, 'umbrella'), act(1, 'phone', { hat: true, hiVis: true }), act(60, 'walk', { fall: 0.5 })], cam.position, 1000);
     scene.add(createSky(4));
-    const G = { renderer: r, scene, camera: cam, quality: 'high', Q: new URLSearchParams(''), budget: { post: true, ao: { scale: 0.5, samples: 12 }, bloom: 0.3, ibl: 128, grass: true, ssr: { scale: 0.5, quality: 0.45 }, fsr: true, outPr: 1, scale: [0.5, 0.7, 1] }, tiles: { landcover: () => 0, terrain: () => 0 } };
+    const G = { renderer: r, scene, camera: cam, quality: 'high', Q: new URLSearchParams(''), budget: { post: true, ao: { scale: 0.5, samples: 12 }, bloom: 0.3, ibl: 128, grass: true, ssr: { scale: 0.5, quality: 0.45 }, fsr: true, outPr: 1, scale: [0.5, 0.7, 1] }, tiles: { landcover: () => 0, terrain: () => 0 }, world: { cur: { rain: 1, snow: 0 } } };
+    U.night.value = 0.8; U.wet.value = 0.8;
+    const cl = new CarLights(G); cl.update([rr], cam.position);
     const grass = createGrass(G);
     const ibl = createIBL(G); ibl.update(1, true);
     const post = createPost(G);

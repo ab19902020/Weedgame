@@ -11,7 +11,8 @@ import { Stations } from './stations.js';
 import { U, lightPos, lightCol, NL } from './env.js';
 import { createSky } from './sky.js';
 import { World } from './weather.js';
-import { SignAtlas } from './signs.js';
+import { SignAtlas, signFar } from './signs.js';
+import { markFar, propFar } from './materials.js';
 import { createPost, createIBL } from './post.js';
 import { createGrass } from './grass.js';
 import { createSkyBake } from './skybake.js';
@@ -102,7 +103,7 @@ export async function boot(extra = {}) {
     // and the edge of the streamed world (budget.r1) fades into the haze over its last third, as in GTA: what's
     // further out isn't loaded at all
     // (fogEdge 0: a drone high up sees the far terrain beyond the streamed tiles instead, droneSky.js)
-    const R1 = Number(Q.get('r1')) || budget.r1, edge = smoothstep(R1 * 0.6, R1 * 0.97, d).mul(0.92).mul(hAtt.mul(0.5).add(0.5)).mul(fogEdge);
+    const R1 = Number(Q.get('r1')) || budget.r1, edge = smoothstep(R1 * 0.58, R1 * 0.95, d).mul(0.94).mul(hAtt.mul(0.5).add(0.5)).mul(fogEdge);
     const f = max(float(1).sub(exp(dd.mul(dd).mul(hAtt).negate())), edge);
     const scatter = pow(max(dot(v, normalize(U.sunDir)), 0), 6).mul(float(1).sub(U.cover.mul(0.7))).mul(float(1).sub(U.night));
     const col = mix(vec3(U.fogCol), vec3(U.sunCol).mul(0.9).add(vec3(U.fogCol).mul(0.4)), scatter.mul(0.6));
@@ -134,6 +135,9 @@ export async function boot(extra = {}) {
   tiles.signAtlas = new SignAtlas();
   tiles.budget = budget;   // bush density per quality (tiles.addBushes)
   treeFar.value = budget.treeDist;   // trees fade out short of where perf.js stops drawing them (vegetation.js)
+  markFar.value = budget.markDist;   // road markings dissolve smoothly before tile cutoff
+  propFar.value = Math.max(budget.signDist, 140);   // street props dissolve smoothly at distance
+  signFar.value = budget.signDist;   // shop signs dissolve smoothly before cutoff
   const world = new World(extra.weather);
   const G = { THREE, renderer, scene, camera, net, tiles, world, manifest, sun, hemi, sky, backend, quality, choice, device, touch, budget, Q, U, lightPos, lightCol, NL, rail, fogEdge, frame: 0 };
   window.GC = G;
@@ -144,37 +148,51 @@ export async function boot(extra = {}) {
   G.ibl = createIBL(G);
   G.grass = createGrass(G);
   G.skyBake = createSkyBake(G);
+  const _moonCol = new THREE.Color(0.6, 0.68, 0.9), _hemiTint = new THREE.Color(0.75, 0.8, 0.9);
   G.updateLighting = () => {
     sun.intensity = 4.3 * world.sunIntensity + 0.12 * U.night.value;   // AgX rolls off highlights, so daylight can run brighter
-    sun.color.copy(U.sunCol.value).lerp(new THREE.Color(0.6, 0.68, 0.9), U.night.value);
+    sun.color.copy(U.sunCol.value).lerp(_moonCol, U.night.value);
     hemi.intensity = (0.25 + world.skyIntensity * 1.1) * (G.ibl ? 0.35 + U.night.value * 0.65 : 1) + U.flash.value * 1.4;   // (a lightning flash lights everything)
     if (G.ibl) { scene.environmentIntensity = 0.35 + world.skyIntensity * 0.75; G.ibl.groundLum.value = 0.08 + world.day * 0.6; }
-    hemi.color.copy(U.zenith.value).lerp(new THREE.Color(0.75, 0.8, 0.9), 0.55);
+    hemi.color.copy(U.zenith.value).lerp(_hemiTint, 0.55);
     hemi.groundColor.setRGB(0.22, 0.22, 0.18).multiplyScalar(0.25 + world.day * 0.75);
     renderer.toneMappingExposure = (0.85 + U.night.value * 0.9 + U.cover.value * 0.25) * (renderer.toneMapping === THREE.AgXToneMapping ? 1.22 : 1);
   };
   // The shadow box follows the player in whole shadow-map texels, measured in the light's own frame, so the map
   // no longer slides under the world as you move (every shadow edge used to crawl and flicker); and it turns with
-  // the sun in quarter-degree steps (a shadow edge moves a few centimetres each time) rather than a little every
-  // frame. The light's own axes are the shadow camera's: x = up x towards-the-light, y = towards-the-light x x.
+  // the sun in discrete steps rather than a little every frame. Updates are also throttled when the sun angle
+  // barely moves and skipped completely at deep night when the sun contributes no direct light.
   const lightDir = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), lc = new THREE.Vector3(), upY = new THREE.Vector3(0, 1, 0);
-  const texel = (2 * E) / S, stepCos = Math.cos(0.25 * Math.PI / 180);
-  // (Medium redraws the shadow map every other frame: the light, and so the map's place, only moves on the frames
-  // it's redrawn, so what's drawn always matches the map)
-  const every = budget.shadow.every || 1; if (every > 1) sun.shadow.autoUpdate = false;
-  let shadowTick = 0;
+  const texel = (2 * E) / S, stepCos = Math.cos((quality === 'high' ? 0.25 : 0.45) * Math.PI / 180);
+  const every = budget.shadow.every || 1;
+  if (sun.castShadow) sun.shadow.autoUpdate = false;
+  let shadowTick = 0, lastPx = 1e9, lastPy = 1e9, shadowInit = false;
   G.placeSun = (fx, fy, fz) => {
-    if (every > 1) { if ((shadowTick++ % every) !== 0) { sky.position.copy(camera.position); return; } sun.shadow.needsUpdate = true; }
+    sky.position.copy(camera.position);
+    if (!sun.castShadow) return;
+    // Skip expensive shadow map passes at deep night when the sun is below the horizon
+    if (world.sunIntensity <= 0.015) {
+      if (!shadowInit) { shadowInit = true; sun.shadow.needsUpdate = true; }
+      return;
+    }
     const d = U.sunDir.value;
-    if (lightDir.lengthSq() === 0 || lightDir.dot(d) < stepCos * d.length()) lightDir.copy(d).normalize();
+    const sunMoved = lightDir.lengthSq() === 0 || lightDir.dot(d) < stepCos * d.length();
+    if (sunMoved) lightDir.copy(d).normalize();
     lx.crossVectors(upY, lightDir); if (lx.lengthSq() < 1e-8) lx.set(1, 0, 0); lx.normalize();
     ly.crossVectors(lightDir, lx);
     lc.set(fx, fy, fz);
     const px = Math.round(lc.dot(lx) / texel) * texel, py = Math.round(lc.dot(ly) / texel) * texel, pz = lc.dot(lightDir);
+    const focusMoved = Math.abs(px - lastPx) > texel * 0.5 || Math.abs(py - lastPy) > texel * 0.5;
+    const tick = shadowTick++;
+    // Cadence: always update on first frame or sun-angle step; otherwise follow preset cadence,
+    // and relax cadence by 1 extra frame when both the sun and camera focus are stationary on Low/Medium.
+    const cadence = (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
+    if (shadowInit && !sunMoved && (tick % cadence) !== 0) return;
+    shadowInit = true; lastPx = px; lastPy = py;
     lc.copy(lx).multiplyScalar(px).addScaledVector(ly, py).addScaledVector(lightDir, pz);
     sun.position.copy(lc).addScaledVector(lightDir, 300);
     sun.target.position.copy(lc);
-    sky.position.copy(camera.position);
+    sun.shadow.needsUpdate = true;
   };
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   return G;

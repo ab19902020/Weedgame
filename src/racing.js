@@ -19,7 +19,7 @@ import { RaceFx } from './raceFx.js';
 import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
-import { rubberBand, crossedGate, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
+import { rubberBand, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
@@ -117,7 +117,9 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
   // behind a slower car: ease down towards its speed over the gap, not snap to it
   if (block < 1e9) want = Math.min(want, Math.sqrt(blockV * blockV + 2 * RIVAL_BRAKE * Math.max(0, block - 7)));
   if (Math.abs(err) > 0.9 && sp > 8) want = Math.min(want, Math.max(8, sp - 4));    // badly off line: slow to get back on
-  let thr = clamp((want - sp) * 0.45 + 0.05, -1, 1), brkT = 0;
+  // Crisp corner-exit throttle when aligned with the road while keeping v0.67's early, smooth braking untouched
+  const exitAligned = Math.abs(err) < 0.38;
+  let thr = clamp((want - sp) * (exitAligned ? 0.68 : 0.45) + (exitAligned ? 0.12 : 0.05), -1, 1), brkT = 0;
   if (thr < -0.05) { brkT = clamp((sp - want) * 0.22, 0, 0.8); thr = 0; }
   // a foot on the pedal: it goes down over about a third of a second and comes off quicker
   r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 3);
@@ -176,12 +178,17 @@ export class Racing {
     // gantries near you (built when you come within a kilometre, taken down when you leave)
     if (!this._customLoaded && G.net) { this._customLoaded = true; this.loadCustom(); }
     if (G.net && this.ready && !this._evDone) this.genEvents();
-    for (const V of this.all()) {
-      const d = Math.hypot(V.X[V.start] - me.x, V.Z[V.start] - me.z);
-      let m = this.markers.get(V.id);
-      if (d < 1100 && !m && G.tiles?.ground?.(V.X[V.start], V.Z[V.start]) != null) this.markers.set(V.id, m = this.makeGantry(V));
-      else if (d > 1400 && m) this.dropGantry(V.id);
-      if (m) m.userData.beam.visible = !this.race;
+    // Defer creating/disposing start gantries while a race is active so driving past another venue never stutters mid-race
+    if (!this.race) {
+      for (const V of this.all()) {
+        const d = Math.hypot(V.X[V.start] - me.x, V.Z[V.start] - me.z);
+        let m = this.markers.get(V.id);
+        if (d < 1100 && !m && G.tiles?.ground?.(V.X[V.start], V.Z[V.start]) != null) this.markers.set(V.id, m = this.makeGantry(V));
+        else if (d > 1400 && m) this.dropGantry(V.id);
+        if (m) m.userData.beam.visible = true;
+      }
+    } else {
+      for (const m of this.markers.values()) m.userData.beam.visible = false;
     }
     // at a start, in a car, stopped: the race is offered
     this.offer = null;
@@ -189,8 +196,9 @@ export class Racing {
       for (const V of this.all()) { if (Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
     }
     if (G.input.consume('race')) { if (this.race) this.resetCar(); else if (this.offer) this.start(this.offer); else if (car) G.hud.toast?.('Drive to a race start (the flags on the map, or the Races app)'); }
-    if (this.race) this.tick(dt);
-    this.fx.flag.update(dt);
+    const sdt = clampDt(dt, 0.05);
+    if (this.race) this.tick(sdt);
+    this.fx.flag.update(sdt);
     this.hud.update();
   }
   // ------------------------------------------------------------------ the streets to yourselves
@@ -385,11 +393,12 @@ export class Racing {
       const model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
       v.driven = true; v.parked = false; v.racer = true; v.lights = true;
       this.placeCar(v, slot[0], slot[1], slot[2]);
-      racers.push({ v, player: false, name: nameBag[k], model, i: slot[3], lap: 0, cp: 0, done: null, grip: 0.9 + Math.random() * 0.08, skill: 0.93 + Math.random() * 0.06, pace: 1, lat: 0, latT: 0 });
+      racers.push({ v, player: false, name: nameBag[k], model, i: slot[3], lap: 0, cp: 0, done: null, grip: 0.98 + Math.random() * 0.07, skill: 0.96 + Math.random() * 0.06, pace: 1, lat: 0, latT: 0 });
     }
-    this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08 };
+    this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z };
     this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
     G.audio?.packUi?.('crowd', 0.35);   // (a trackside crowd on the grid, v0.66)
+    this.fx.prepare(V);
     this.fx.hide();
     this.hud.el.classList.toggle('solo', type === 'timeattack');
     G.hud.toast?.(type === 'timeattack' ? `${V.name} · gold ${fmt(V.medals.gold)} · silver ${fmt(V.medals.silver)} · bronze ${fmt(V.medals.bronze)}` : type === 'drag' ? `${V.name} · a quarter mile, standing start · prize £${V.prize}` : `${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 4);
@@ -401,6 +410,8 @@ export class Racing {
     if (v.player) { const me = G.brothers.me; me.x = x; me.z = z; me.heading = hd; }
   }
   tick(dt) {
+    dt = clampDt(dt, 0.05);
+    if (dt <= 0) return;
     const G = this.G, R = this.race, V = R.V;
     R.t += dt;
     this.fx.update(dt, R);
@@ -409,7 +420,7 @@ export class Racing {
       const n = Math.ceil(-R.t);
       if (n !== R.shown && n >= 0 && n <= 3) { R.shown = n; if (n > 0) { G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.7, 1); G.haptics?.rumble?.(0.15, 0.25, 80); } }
       for (const r of R.racers) { const ph = G.carDyn.ph(r.v); ph.vx = ph.vz = ph.w = 0; if (!r.player) G.carDyn.drive(r.v, dt, { throttle: 0, brake: 1, steer: 0, handbrake: true, assists: 1 }); }
-      if (R.t >= 0) { R.state = 'racing'; R.t = 0; G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.9, 1.6); G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220); this.fx.flag.wave('green'); this.navNext(); }
+      if (R.t >= 0) { R.state = 'racing'; R.t = 0; R.px = R.me.v.x; R.pz = R.me.v.z; G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.9, 1.6); G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220); this.fx.flag.wave('green'); this.navNext(); }
       return;
     }
     const others = G.traffic.list;
@@ -434,6 +445,7 @@ export class Racing {
       if (r.boostT > 0) { r.boostT -= dt; v.boost = Math.min(1, (v.boost || 0) + dt * 4); } else v.boost = Math.max(0, (v.boost || 0) - dt * 3);
     }
     if (G.input.consume('nitro')) this.nitro(R.me);
+    const aiSteps = dt > 0.025 ? 2 : 1, aiDt = dt / aiSteps;
     for (const r of R.racers) {
       if (r.player) continue;
       // a rival's nitro: on a long enough straight with most of a meter, and when you're close
@@ -460,10 +472,16 @@ export class Racing {
         v.x = V.X[r.i] + (V.X[j] - V.X[r.i]) * f; v.z = V.Z[r.i] + (V.Z[j] - V.Z[r.i]) * f; v.y = V.Y[r.i] + 0.05; v.heading = hd; v.sp = sp; ph.vx = Math.cos(hd) * sp; ph.vz = Math.sin(hd) * sp; ph.w = 0;
         this.lapCheck(V, r, prevF); continue;
       }
-      const prevI = r.i, ctl = racingDriver(V, r, v, G.carDyn.ph(v), others, dt);
-      G.carDyn.drive(v, dt, ctl); const hit = G.carDyn.flush(v); if (hit > 3) G.audio?.crash?.(v.x, v.z, Math.min(1, hit / 12));
-      v.brake = ctl.brake > 0.1; v.steerVis = ctl.steer;
-      this.lapCheck(V, r, prevI);
+      let lastCtl = null, hit = 0;
+      for (let st = 0; st < aiSteps; st++) {
+        const prevI = r.i;
+        lastCtl = racingDriver(V, r, v, G.carDyn.ph(v), others, aiDt);
+        G.carDyn.drive(v, aiDt, lastCtl);
+        hit = Math.max(hit, G.carDyn.flush(v));
+        this.lapCheck(V, r, prevI);
+      }
+      if (hit > 3) G.audio?.crash?.(v.x, v.z, Math.min(1, hit / 12));
+      if (lastCtl) { v.brake = lastCtl.brake > 0.1; v.steerVis = lastCtl.steer; }
       // well off the line (a crash, a wrong turn) or stuck for good: back on the road a little way back
       r.offT = r.off > (V.HW[r.i] || 4) + 18 || r.unstuck > 3 ? (r.offT || 0) + dt : 0;
       if (r.offT > 3) { const j = idx(V, r.i - 4), a = idx(V, j + 1); this.placeCar(v, V.X[j], V.Z[j], Math.atan2(V.Z[a] - V.Z[j], V.X[a] - V.X[j])); r.offT = 0; r.unstuck = 0; r.i = j; }
@@ -473,13 +491,10 @@ export class Racing {
     if (!G.traffic.byId.has(car.id) || G.brothers.vehicleOf(G.brothers.me) !== car) { this.end('abandoned'); return; }
     if (me.done == null) {
       const prev = me.i, loc = locate(V, me.i, car.x, car.z, 60); me.i = loc.i; me.off = loc.d;
-      const cpi = V.checkpoints[me.cp], px = R.px ?? car.x, pz = R.pz ?? car.z; R.px = car.x; R.pz = car.z;
-      // a checkpoint counts when you cross the gate's line anywhere across the road (a segment test, so no speed is
-      // too fast for it), or once you're well past it along the route and still on the road (a corner cut, a
-      // frame skipped on a slow phone): raceFeel.js crossedGate
-      const past = V.loop ? ((me.i - cpi) % V.n + V.n) % V.n : me.i - cpi;
-      if (crossedGate(V, cpi, px, pz, car.x, car.z) || (past > 0 && past < 40 && me.off < (V.HW[me.i] || 4) + 14)) {
-        me.lastCpI = cpi;
+      const px = R.px ?? car.x, pz = R.pz ?? car.z; R.px = car.x; R.pz = car.z;
+      // Swept segment checkpoint test (prevPos -> currPos) so high-speed passes never miss a gate during a hitch
+      if (checkSweptCheckpoint(V, me, px, pz, car.x, car.z)) {
+        me.lastCpI = V.checkpoints[me.cp];
         me.cp++; R.cpT = 1.2; G.audio?.checkpoint?.(me.cp >= V.checkpoints.length);
         if (me.cp >= V.checkpoints.length) {
           me.cp = 0; me.lap++; R.splits.push(R.t - (R.lapStart || 0)); R.best = Math.min(R.best ?? 1e9, R.splits.at(-1)); R.lapStart = R.t;

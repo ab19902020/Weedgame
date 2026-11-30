@@ -52,6 +52,10 @@ export class Tiles {
     this.wi = 0;
     this.base = opts.base || 'world/';
     this.loaded = 0; this.errors = 0;
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3();
+    this._p = new THREE.Vector3(); this._c = new THREE.Color(); this._up = new THREE.Vector3(0, 1, 0);
+    this._lcPos = new THREE.Vector2();
+    this._aslotPool = [];
     this.buildShared();
   }
   buildShared() {
@@ -73,7 +77,7 @@ export class Tiles {
   key(ix, iz) { return ix + '_' + iz; }
   // look: optional { x, z } camera forward (unit) and { vx, vz } travel velocity (m/s) for look-ahead priority
   update(fx, fz, look = null) {
-    this.fx = fx; this.fz = fz;
+    this.fx = fx; this.fz = fz; this._look = look;
     this.drain(this.drainMs ?? 4);
     const want = new Map();
     const r = Math.ceil(this.R1 / TILE) + 1, cx = Math.floor(fx / TILE), cz = Math.floor(fz / TILE);
@@ -107,28 +111,44 @@ export class Tiles {
   get busy() { return this.inflight > 0; }
   // A finished tile from a worker. Building it into meshes takes the main thread a few milliseconds, and several can
   // arrive within one frame when moving fast (the stutter when driving), so they wait in a queue and the frame
-  // loop adds them a few milliseconds' worth at a time, nearest first (drain()). While no frames are running (the
-  // start menu) they go straight in, as before.
+  // loop adds them at most one per frame during play, prioritized in the direction of travel (drain()).
   onResult(d) {
     this.inflight--;
     if (d.error) { if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key); this.errors++; console.error('tile', d.key, d.error); return; }
+    const w = this.want && this.want.get(d.key);
+    if (w && w[0] !== d.lod) { if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key); return; }
     if (performance.now() - (this.lastDrain || 0) > 150) { this.apply(d); return; }
-    (this.ready ||= []).push(d);
+    const q = this.ready || (this.ready = []);
+    const dup = q.findIndex(x => x.key === d.key);
+    if (dup >= 0) q[dup] = d; else q.push(d);
   }
   drain(budgetMs = 4) {
     this.lastDrain = performance.now();
     const q = this.ready; if (!q || !q.length) return;
-    const t0 = performance.now(), fx = this.fx, fz = this.fz, dist = d => Math.hypot(d.ox + 128 - fx, d.oz + 128 - fz);
-    q.sort((a, b) => (a.lod - b.lod) || dist(a) - dist(b));
-    // (all at once while the ground under you is still missing)
+    const t0 = performance.now(), fx = this.fx, fz = this.fz, look = this._look;
+    const vx = look?.vx || 0, vz = look?.vz || 0, sp = Math.hypot(vx, vz);
+    const lx = sp > 2 ? vx / sp : (look?.x || 0), lz = sp > 2 ? vz / sp : (look?.z || 0);
+    const ax = fx + vx * 3.5, az = fz + vz * 3.5;
+    const prio = d => {
+      const tx = d.ox + 128, tz = d.oz + 128, dx = tx - fx, dz = tz - fz, dist = Math.hypot(dx, dz);
+      const da = Math.hypot(tx - ax, tz - az), cos = dist > 1 ? (dx * lx + dz * lz) / dist : 1;
+      return d.lod * 2e4 + Math.min(dist, da) * (1.25 - 0.45 * cos) - (dist < 260 ? 1e5 : 0);
+    };
+    q.sort((a, b) => prio(a) - prio(b));
+    // During active play cap to 1 tile mesh commit per frame so driving fast or racing never triggers micro-stutters.
+    // While booting/loading initial ground under the player, allow fast batching.
+    const maxCommits = this.maxCommitsPerFrame ?? (this.tiles.size < 6 ? 12 : 1);
     const budget = this.tiles.size < 6 ? 60 : budgetMs;
     let n = 0;
-    while (q.length && (n === 0 || performance.now() - t0 < budget)) { this.apply(q.shift()); n++; }
+    while (q.length && n < maxCommits && (n === 0 || performance.now() - t0 < budget)) {
+      const item = q.shift();
+      if (this.apply(item)) n++;
+    }
   }
   apply(d) {
     if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key);
     const w = this.want && this.want.get(d.key);
-    if (!w || w[0] !== d.lod) return; // stale
+    if (!w || w[0] !== d.lod) return false; // stale
     const old = this.tiles.get(d.key);
     const slot = old ? old.slot : this.freeSlots.shift();
     if (old) this.disposeTile(old, true);
@@ -142,15 +162,21 @@ export class Tiles {
     if (this.renderer && this.gpuReady) {
       const sc = this._lcScratch || (this._lcScratch = Object.assign(new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat), { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }));
       sc.image.data.set(d.lc); sc.needsUpdate = true;
-      try { this.renderer.initTexture(sc); this.renderer.copyTextureToTexture(sc, atlasTex, null, new THREE.Vector2(sx, sy)); } catch (e) { atlasTex.needsUpdate = true; }
+      try { this.renderer.initTexture(sc); this.renderer.copyTextureToTexture(sc, atlasTex, null, this._lcPos.set(sx, sy)); } catch (e) { atlasTex.needsUpdate = true; }
     } else atlasTex.needsUpdate = true;
     // terrain
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(d.terrain.position, 3));
     tg.setAttribute('normal', new THREE.BufferAttribute(d.terrain.normal, 3));
-    const nv = d.terrain.position.length / 3, sl = new Float32Array(nv * 2);
-    for (let i = 0; i < nv; i++) { sl[i * 2] = slot % 16; sl[i * 2 + 1] = Math.floor(slot / 16); }
+    const nv = d.terrain.position.length / 3;
+    const pool = this._aslotPool, wantLen = nv * 2;
+    let sl = null;
+    for (let pi = pool.length - 1; pi >= 0; pi--) if (pool[pi].length === wantLen) { sl = pool.splice(pi, 1)[0]; break; }
+    if (!sl) sl = new Float32Array(wantLen);
+    const slx = slot % 16, sly = Math.floor(slot / 16);
+    for (let i = 0; i < nv; i++) { sl[i * 2] = slx; sl[i * 2 + 1] = sly; }
     tg.setAttribute('aslot', new THREE.BufferAttribute(sl, 2));
+    t._aslot = sl;
     tg.setIndex(new THREE.BufferAttribute(d.terrain.index, 1));
     tg.computeBoundingSphere();
     this.addMesh(t, tg, this.mats.terrain, { receive: true }).name = 'terrain';
@@ -161,7 +187,8 @@ export class Tiles {
     if (d.water) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.BufferAttribute(d.water.position, 3));
-      wg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(d.water.position.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+      const wn = new Float32Array(d.water.position.length); for (let i = 1; i < wn.length; i += 3) wn[i] = 1;
+      wg.setAttribute('normal', new THREE.BufferAttribute(wn, 3));
       wg.setAttribute('wDepth', new THREE.BufferAttribute(d.water.depth, 1));
       wg.setIndex(new THREE.BufferAttribute(d.water.index, 1));
       wg.computeBoundingSphere();
@@ -185,6 +212,7 @@ export class Tiles {
     this.tiles.set(d.key, t); (this.byNum ||= new Map()).set(d.ix * 100003 + d.iz, t); this._lt = null;
     this.loaded++;
     for (const f of this.listeners) f('load', t);
+    return true;
   }
   addMesh(t, geo, mat, o = {}) {
     const m = new THREE.Mesh(geo, mat);
@@ -197,7 +225,7 @@ export class Tiles {
     const n = tr.length / 4; if (!n) return;
     const crowns = instances(this.crownGeo, this.mats.crown, n);
     const trunks = instances(this.trunkGeo, this.mats.trunk, n);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
+    const m = this._m, q = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
     const PAL = [[0.48, 0.52, 0.40], [0.56, 0.58, 0.36], [0.50, 0.55, 0.42], [0.64, 0.36, 0.32], [0.30, 0.42, 0.32]];
     t.trees = [];
@@ -214,7 +242,7 @@ export class Tiles {
       const cw = H * (si === 4 ? 0.22 + r * 0.05 : 0.30 + r * 0.1);
       let sx = cw, sy = cw * (si === 4 ? 1.55 : si === 1 ? 0.86 : 1.02), sz = cw * (si === 1 ? 1.14 : 1);
       if (kind === 2) { sx *= 1.18; sy *= 0.78; sz *= 1.18; }
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r * 6.28);
+      q.setFromAxisAngle(up, r * 6.28);
       m.compose(p.set(x, y + H - sy * 0.9, z), q, s.set(sx, sy, sz)); crowns.setMatrixAt(i, m);
       const trunkH = Math.max(1.1, H - sy * (si === 4 ? 0.55 : 1.05));
       m.compose(p.set(x, y - 0.15, z), q, s.set(0.85 + H / 18, trunkH, 0.85 + H / 18)); trunks.setMatrixAt(i, m);
@@ -238,7 +266,7 @@ export class Tiles {
     const keep = q >= 1 ? n : Math.floor(n * q); if (!keep) return;
     const im = instances(this.bushGeo, this.mats.crown, keep);
     t.bushMesh = im; t.bushPos = [];
-    const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+    const m = this._m, qq = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints: shrub green, fresh green, dark privet/laurel (hedges), copper-leaved, gorse, flowering
     const PAL = [[0.46, 0.54, 0.38], [0.58, 0.64, 0.38], [0.36, 0.48, 0.32], [0.6, 0.42, 0.34], [0.72, 0.68, 0.3], [0.7, 0.46, 0.5]];   // + gorse yellow, blossom pink
     let k = 0;
@@ -264,12 +292,12 @@ export class Tiles {
   addLamps(t, lp) {
     const n = lp.length / 4; if (!n) return;
     const im = instances(t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+    const m = this._m, q = this._q, s = this._s.set(1, 1, 1), p = this._p, up = this._up;
     t.lamps = [];
     for (let i = 0; i < n; i++) {
       const x = lp[i * 4], y = lp[i * 4 + 1], z = lp[i * 4 + 2], a = lp[i * 4 + 3];
       // arm points towards the road: local -x arm; heading a = direction from lamp to road
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + Math.PI);
+      q.setFromAxisAngle(up, -a + Math.PI);
       m.compose(p.set(x, y, z), q, s); im.setMatrixAt(i, m);
       t.lamps.push([x + t.data.ox - Math.cos(a) * -1.2, y + 7.3, z + t.data.oz - Math.sin(a) * -1.2]);
     }
@@ -378,21 +406,27 @@ export class Tiles {
   registerCollision(t) {
     const b = t.data.buildings; const col = b.col, P = b.colPts;
     t.col = { col, P };
+    const cells = new Set();
     for (let i = 0; i < col.length / 4; i++) {
       const s = col[i * 4], n = col[i * 4 + 1];
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (let k = 0; k < n; k++) { const x = P[(s + k) * 2], z = P[(s + k) * 2 + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       for (let cx = Math.floor(x0 / 32); cx <= Math.floor(x1 / 32); cx++) for (let cz = Math.floor(z0 / 32); cz <= Math.floor(z1 / 32); cz++) {
         const k = cx * 65536 + cz; let l = this.colGrid.get(k); if (!l) this.colGrid.set(k, l = []); l.push(t.key, i);
+        cells.add(k);
       }
     }
+    t.colCells = cells.size ? [...cells] : null;
   }
   unregisterCollision(t) {
     if (!t.col) return;
-    for (const [k, l] of this.colGrid) {
+    const keys = t.colCells || this.colGrid.keys();
+    for (const k of keys) {
+      const l = this.colGrid.get(k); if (!l) continue;
       let j = 0; for (let i = 0; i < l.length; i += 2) if (l[i] !== t.key) { l[j++] = l[i]; l[j++] = l[i + 1]; }
       l.length = j; if (!j) this.colGrid.delete(k);
     }
+    t.colCells = null; t.col = null;
   }
   // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base)
   buildingsNear(x, z, r, cb) {
@@ -492,9 +526,11 @@ export class Tiles {
   disposeTile(t, keepSlot) {
     this.scene.remove(t.group);
     t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    if (t._aslot && this._aslotPool.length < 32) { this._aslotPool.push(t._aslot); t._aslot = null; }
     if (t.signs && this.signAtlas) for (const s of t.signs) this.signAtlas.free(s);
     this.unregisterCollision(t);
-    if (t.lod === 0 && t.data.decks && this.net && this.net.sagDeck) for (const j of t.data.decks) { const n = (this.net.sagDeck.get(j) || 0) - 1; if (n > 0) this.net.sagDeck.set(j, n); else this.net.sagDeck.delete(j); }
+    if (t.lod === 0 && t.data?.decks && this.net && this.net.sagDeck) for (const j of t.data.decks) { const n = (this.net.sagDeck.get(j) || 0) - 1; if (n > 0) this.net.sagDeck.set(j, n); else this.net.sagDeck.delete(j); }
+    t.treeMesh = null; t.bushMesh = null; t.bushPos = null; t.trees = null; t.lamps = null; t.driveSurface = null;
     if (!keepSlot && t.slot != null) this.freeSlots.push(t.slot);
   }
 }
