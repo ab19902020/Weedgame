@@ -2,4 +2,12 @@ import test from 'node:test';import assert from 'node:assert/strict';import {STA
 test('15 songs, one podcast and off',()=>{assert.equal(STATIONS[0].tracks.length,15);assert.equal(STATIONS[1].tracks.length,1);assert.equal(STATIONS[2].tracks.length,0);assert.equal(new Set(STATIONS.flatMap(s=>s.tracks.map(t=>t[1]))).size,16);});
 test('every track is in www/radio, with a sensible gain',async()=>{const fs=await import('node:fs');for(const s of STATIONS)for(const [title,file,gain] of s.tracks){assert.ok(fs.existsSync(new URL('../../../www/radio/'+file,import.meta.url)),file);assert.ok(gain>0.3&&gain<1.8,title);}});
 test('playlist wraps',()=>{assert.equal(nextTrack(14,15),0);assert.equal(nextTrack(0,15,-1),14);});
-test('wheel directions',()=>{assert.equal(stationFromStick(0,-1),'music');assert.equal(stationFromStick(0,1),'podcast');assert.equal(stationFromStick(-1,0),'off');assert.equal(stationFromStick(.1,.1),null);});
+test('wheel directions',()=>{assert.equal(stationFromStick(0,-1),'music');assert.equal(stationFromStick(0,1),'podcast');assert.equal(stationFromStick(-1,0),'off');assert.equal(stationFromStick(.1,.1),null);});import {shuffleOrder,advanceLive,duckFor,SONG_GUESS} from '../../../src/radio.js';
+test('the music plays in a shuffled order, every song once a round',()=>{let k=1;const r=()=>((k=k*16807%2147483647)/2147483647);const o=shuffleOrder(15,r);assert.deepEqual([...o].sort((a,b)=>a-b),[...Array(15).keys()]);assert.notDeepEqual(o,[...Array(15).keys()]);});
+test('a live station plays on while you are away',()=>{const d=i=>[100,200,300][i];
+  assert.deepEqual(advanceLive({index:0,time:50},30,3,d),{index:0,time:80});
+  assert.deepEqual(advanceLive({index:0,time:50},100,3,d),{index:1,time:50});
+  assert.deepEqual(advanceLive({index:2,time:0},350,3,d),{index:0,time:50},'wraps round the playlist');
+  assert.equal(advanceLive({index:0,time:0},SONG_GUESS+5,3,()=>0).index,1,'unknown lengths count as a typical song');});
+test('the radio ducks under story lines, calls and cutscenes',()=>{assert.equal(duckFor({}),1);assert.equal(duckFor({story:{vo:{cur:null}}}),1);
+  assert.ok(duckFor({story:{vo:{cur:{id:'x'}}}})<0.5);assert.ok(duckFor({story:{vo:{},callState:{ended:false}}})<0.5);assert.equal(duckFor({story:{vo:{},callState:{ended:true}}}),1);assert.ok(duckFor({story:{vo:{},scene:'lastOrders'}})<0.5);});

@@ -45,6 +45,36 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.63.0
+
+* **Chapter 1 is in the game**: Grok's first story mission, "Just a Few Weeks" (below), merged with this release.
+  Walk into the yellow **D** at The Shepherd's Crook in Woodley to start it.
+* **Every road checked and flattened.** All 2,806 tiles with roads were built as the game builds them and every
+  drivable road sampled every 2 m (`tools/test/roadClearance.mjs`, results in `perf/roads/after`). Before → after, over
+  the whole map:
+  * ground poking up through the road ("boulders"): 3,831 points, up to 5.1 m → 6, at most 0.23 m. The ground is now
+    cut just under every road surface;
+  * missing road surface: 2,932 → 0;
+  * bumps and steps in the road: 574, up to 3.3 m → 378, at most 0.72 m (half are under 0.16 m). The big ones were
+    one long triangle of road joining two levels, such as Oxford Road's end at its bridge over the IDR, the IDR under
+    Castle Hill and Windrush roundabouts, and the IDR just before the Castle Hill bridge. These are now split into
+    small pieces, each on its own road;
+  * solid things in the carriageway: 32 → 23, mostly at bridge ends.
+  * On the race routes: no gaps and nothing solid in the way. The few points left are small bumps on Reading,
+    Bracknell and Wokingham. What remains near the routes is service roads that the map runs under buildings, off the
+    race line.
+* **Dropping off the road edge doesn't make the car jolt.** With some wheels on the road and some on the grass, the
+  car used to be snapped between the two levels every frame, so it shook. It now falls off a drop, takes a small step
+  up over a few frames, and its pitch and roll ease to the ground.
+* **A better radio:**
+  * United Road FM plays live, in a shuffled order. It keeps playing while you're out of the car, so you tune in
+    mid-song. Green County Talk still picks up where you left it.
+  * The sound fades in and out when you tune, skip or get in and out, instead of cutting.
+  * It ducks under the story's voices, phone calls and cutscenes.
+  * A card shows the station and song when one starts or you get in (hidden in races and cutscenes).
+  * **[** and **]** change station without opening the wheel. The wheel shows the time into the song.
+  * Your volume is kept, and a car you haven't used yet starts on the last station you chose.
+
 ## New in v0.62.1
 
 More work on every car's cabin and the view from the driver's seat:
