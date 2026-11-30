@@ -60,6 +60,7 @@ import { Racing } from './racing.js';
 import { Thermal } from './thermal.js';
 import { TechShop } from './techShop.js';
 import { Story } from './story/story.js';
+import { START } from './spawn.js';
 
 class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || []) f(e); } }
 
@@ -85,7 +86,7 @@ function guardWebGPU() {
 }
 guardWebGPU();
 
-const START = { x: -2869, z: -2192, h: -Math.PI / 2 };  // Woodley precinct, facing north along the shops
+// the new game's start: Woodley precinct, facing north along the shops (spawn.js)
 
 const G = await boot();
 loading.set(0.42, 'Bringing the town to life…');
@@ -129,7 +130,7 @@ G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brake
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
-G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene);   // the Range Rovers drawn up close (heroCars.js)
+G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
 G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's cabin from the driver's seat (carInterior.js)
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);
