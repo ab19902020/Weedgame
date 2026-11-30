@@ -1609,7 +1609,10 @@ function build(header, A, lod) {
     const binAt = (x, y, z) => { const v0 = vtx(); litterBin(S, x, y, z); brkRec(3, v0, x, z, 0.3, 0, 0.29, 1.05); };
     const tree = (x, y, z, h) => dressTrees.push(x, y, z, 2 + 10 * h);
     const L = (x, z, ang, u, w) => [x + u * Math.cos(ang) - w * Math.sin(ang), z + u * Math.sin(ang) + w * Math.cos(ang)];
-    for (const it of planDressing(lc, ox, oz, blocked)) {
+    // (and never in a car park: the pipeline's plaza polygons include amenity=parking, laid as tarmac with bays)
+    const inPark = (x, z, r) => carParks.some(p => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]].some(([a, b]) => inPoly(p.rings, x + a, z + b)));
+    const dBlocked = (x, z, r = 0.5) => blocked(x, z, r) || inPark(x, z, Math.max(r, 2.5));
+    for (const it of planDressing(lc, ox, oz, dBlocked)) {
       const { x, z, ang, seed } = it, y = hAt(x, z) + 0.08;
       if (it.kind === 'planterBenches' || it.kind === 'planterBin') {
         const Lp = 2.8 + (seed & 3) * 0.3, Wp = 1.3;

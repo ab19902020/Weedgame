@@ -285,11 +285,11 @@ export class CarLights {
       h++;
     }
     U.hlN.value = h;
-    // ---- ground light-cone pools (v0.69), now only for the lit cars near you that didn't get a real beam above: on
-    // top of a beam they lit the same road twice, an over-bright flat-edged cone in front of your own car (v0.69.2)
+    // ---- ground light-cone pools (v0.69). For a car that also got a real beam above, the full-strength pool lit the
+    // same road twice, an over-bright flat-edged cone; it now only adds a soft fill under the beam (v0.69.2)
     for (let i = 0; i < pcands.length && hn < MAXH; i += 6) {
       const v = pcands[i], d2 = pcands[i + 1], c = pcands[i + 2], s = pcands[i + 3], L = pcands[i + 4], y0 = pcands[i + 5];
-      if (v._beamF === this._fr) continue;
+      const beamed = v._beamF === this._fr ? 0.4 : 1;
       const def = v.def, single = !!L.single, full = v.fullBeam ? 1 : 0;
       const wetBoost = 1 + wet * 0.45;
       const baseLen = (single ? (full ? 24 : 15) : (full ? 36 : 22)) * wetBoost;
@@ -299,7 +299,7 @@ export class CarLights {
       this._m.compose(this._v.set(ox, y0 + 0.06, oz), this._q, this._s.set(baseLen, 1, baseWid));
       this.headPools.setMatrixAt(hn, this._m);
       const distFade = v.player ? 1 : Math.max(0, 1 - Math.sqrt(d2) / HEAD_POOL_DIST);
-      const inten = (v.player ? 0.52 : 0.36) * Math.min(1, wetOrDusk * 1.25) * (single ? 0.65 : 1) * (full ? 1.28 : 1) * (0.75 + 0.5 * wet) * (0.3 + 0.7 * distFade);
+      const inten = (v.player ? 0.52 : 0.36) * Math.min(1, wetOrDusk * 1.25) * (single ? 0.65 : 1) * (full ? 1.28 : 1) * (0.75 + 0.5 * wet) * (0.3 + 0.7 * distFade) * beamed;
       const hi = hn * 4;
       hpArr[hi] = inten; hpArr[hi + 1] = full; hpArr[hi + 2] = wetBoost; hpArr[hi + 3] = single ? 0 : Math.min(0.24, L.fz / baseWid);
       hn++;
