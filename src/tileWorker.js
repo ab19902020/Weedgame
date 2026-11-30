@@ -742,6 +742,65 @@ function cutPlatforms(H, ox, oz, lcAt, floor) {
   }
 }
 
+// ------------------------------------------------------------------ the ground under the roads
+// The roads are laid at the network's smoothed heights, on long flat triangles between their polygon's corners; the
+// terrain under them was only sunk 25 cm, where the 2 m landcover calls the ground hard. Wherever the surveyed ground
+// stood higher than the road between those corners (a dip or a cutting, a bank, a hump the profile smooths over) it
+// came up through the tarmac: lumps of grass in the carriageway, roads not drawn full width (v0.61.4: 3,800 points
+// over 800 roads, up to 5 m on the Reading IDR). Here every terrain vertex under a road (surfaces 0, road, and 5, deck
+// and car park tarmac) is put 25 cm below it, and every vertex within one grid step outside it no higher than the
+// road, rising back to its own height across that step, so the verge meets the road as a shoulder instead of a step
+// (nor is there a drop to fall off the edge). Ground that is already lower is left; so is the ground over a covered
+// road (coveredFrom..coveredTo, in a tunnel or under an overpass). The tile's edge vertices take only the roads
+// running over them, which the tile beyond has too, so the seams still meet. H (the heights the main thread reads)
+// is lowered by the same amounts.
+function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, H) {
+  const S = STEP * tstep, P = G.p, X = G.x, nV = P.length / 3, last = tn - 1;
+  const want = new Float32Array(tn * tn).fill(Infinity);
+  for (let v = 0; v + 2 < nV; v += 3) {
+    if (v >= coveredFrom && v < coveredTo) continue;
+    const id = X[v]; if (id !== 0 && id !== 5) continue;
+    const ax = P[v * 3], ay = P[v * 3 + 1], az = P[v * 3 + 2], bx = P[v * 3 + 3], by = P[v * 3 + 4], bz = P[v * 3 + 5], cx = P[v * 3 + 6], cy = P[v * 3 + 7], cz = P[v * 3 + 8];
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(det) < 1e-8) continue;
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - S) / S)), i1 = Math.min(last, Math.floor((Math.max(ax, bx, cx) + S) / S));
+    const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - S) / S)), j1 = Math.min(last, Math.floor((Math.max(az, bz, cz) + S) / S));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = i * S, z = j * S;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
+      let d, y;
+      if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) { d = 0; y = l1 * ay + l2 * by + l3 * cy; }
+      else {
+        if (i === 0 || j === 0 || i === last || j === last) continue;   // (edge vertices: only roads over them)
+        d = Infinity;
+        for (const [px, py, pz, qx, qy, qz] of [[ax, ay, az, bx, by, bz], [bx, by, bz, cx, cy, cz], [cx, cy, cz, ax, ay, az]]) {
+          const ex = qx - px, ez = qz - pz, t = Math.max(0, Math.min(1, ((x - px) * ex + (z - pz) * ez) / (ex * ex + ez * ez || 1)));
+          const dd = Math.hypot(x - px - ex * t, z - pz - ez * t); if (dd < d) { d = dd; y = py + (qy - py) * t; }
+        }
+        if (d > S) continue;
+      }
+      const k = j * tn + i, wv = y - 0.25 * (1 - d / S);
+      if (wv < want[k]) want[k] = wv;
+    }
+  }
+  let changed = false;
+  for (let k = 0; k < want.length; k++) {
+    const y = tp[k * 3 + 1];
+    if (want[k] < y) { tp[k * 3 + 1] = want[k]; if (H && tstep === 1) H[k] -= y - want[k]; changed = true; }
+  }
+  return changed;
+}
+
+// the terrain's normals again from its (carved) heights, as the build first worked them out from H
+function terrainNormals(tp, tnor, tn, S) {
+  const last = tn - 1, y = (i, j) => tp[(j * tn + i) * 3 + 1];
+  for (let j = 0; j < tn; j++) for (let i = 0; i < tn; i++) {
+    const il = Math.max(0, i - 1), ir = Math.min(last, i + 1), ju = Math.max(0, j - 1), jd = Math.min(last, j + 1);
+    const dx = (y(ir, j) - y(il, j)) / ((ir - il) * S), dz = (y(i, jd) - y(i, ju)) / ((jd - ju) * S), l = Math.hypot(dx, 1, dz), k = (j * tn + i) * 3;
+    tnor[k] = -dx / l; tnor[k + 1] = 1 / l; tnor[k + 2] = -dz / l;
+  }
+}
+
 // ------------------------------------------------------------------ growable buffers
 const BR = 14;   // floats per breakable record (see build: brkRec)
 class Buf {
@@ -987,18 +1046,48 @@ function build(header, A, lod) {
       if (id0 !== 0) for (let q = 0; q < T3.length && !draped; q++) draped = pokes(T3[q], lift);
       if (draped) for (const tr of T3) drape(tr, lift, id);
       else for (const tr of T3) {
-        const P3 = tr.map(([x, z]) => {
+        const level = (x, z) => {
           const pr = id === 0 ? profileAt(x + ox, z + oz) : null;
-          const g = pr && pr.ground && pr.ground.d <= pr.ground.hw + 0.8 ? pr.ground : null;
+          // (v0.61.4: a corner up to 2 m beyond the road's half width, a junction's flare, a dual carriageway's
+          // wider polygon, takes the road's own height too, not the bare ground's: draped on the ground there, the
+          // surface fell away from the road's profile and met its deck or its neighbour in a step, 3.6 m on the IDR)
+          const g = pr && pr.ground && pr.ground.d <= pr.ground.hw + 2 ? pr.ground : null;
           const br = pr && pr.bridge && pr.bridge.d <= pr.bridge.hw + 0.4 ? pr.bridge : null;
           // one height from the centreline, the same all the way across, so the earcut diagonal
           // is not a kink. A point on a road under a bridge stays on that road.
-          const onGround = !!(g && g.d <= g.hw + 0.35);
-          const y = onGround ? g.y + 0.04 : hAt(x, z) + lift;
-          return { x, y, z, bridge: !!(br && !onGround) };
-        });
-        if (id === 0 && P3.filter(v => v.bridge).length >= 2) continue;
-        tri(G, [P3[0].x, P3[0].y, P3[0].z], [P3[1].x, P3[1].y, P3[1].z], [P3[2].x, P3[2].y, P3[2].z], [0, 1, 0], null, [id]);
+          const onGround = !!g;
+          return { onGround, g, br, y: onGround ? g.y + 0.04 : hAt(x, z) + lift };
+        };
+        const corner = (x, z) => {
+          const { onGround, br, y } = level(x, z);
+          return { x, z, y, bridge: !!(br && !onGround), by: br && !onGround ? br.y + 0.04 : null, gy: onGround ? y : null };
+        };
+        // a triangle steeper than any road joins two levels (a road and the one below it, where their polygons meet
+        // at a bridge's end, a slip road beside a cutting): it is split, down to 2-4 m pieces, so each piece lies on
+        // one road, and a piece still steeper is put on the level of the road under its middle, so the surface stays
+        // flat instead of sloping down into a hole (v0.61.4: Oxford Road's end at its bridge over the IDR, the IDR
+        // under Windrush Roundabout)
+        const steep = P => { for (let a = 0; a < 3; a++) { const u = P[a], v = P[(a + 1) % 3]; if (Math.abs(u.y - v.y) > 0.6 + 0.22 * Math.hypot(u.x - v.x, u.z - v.z)) return true; } return false; };
+        const emit = (P3, depth) => {
+          if (id === 0 && steep(P3)) {
+            if (depth < 3) {
+              const m = [0, 1, 2].map(a => corner((P3[a].x + P3[(a + 1) % 3].x) / 2, (P3[a].z + P3[(a + 1) % 3].z) / 2));
+              emit([P3[0], m[0], m[2]], depth + 1); emit([m[0], P3[1], m[1]], depth + 1); emit([m[2], m[1], P3[2]], depth + 1); emit([m[0], m[1], m[2]], depth + 1);
+              return;
+            }
+            const c = level((P3[0].x + P3[1].x + P3[2].x) / 3, (P3[0].z + P3[1].z + P3[2].z) / 3);
+            const cy = c.onGround ? c.y : c.br ? c.br.y + 0.04 : null;
+            if (cy != null && P3.some(v => Math.abs(v.y - cy) <= 0.6)) P3 = P3.map(v => Math.abs(v.y - cy) > 0.6 ? { ...v, y: cy, bridge: false, by: null, gy: cy } : v);
+          }
+          // (v0.61.4: a corner of the polygon that lies on the first metres of a bridge, where the at-grade road runs
+          // onto it, takes the deck's height when the rest of the triangle is road at about that level. On the bare
+          // ground there it pulled one long triangle down into the dip under the bridge: a 5 m slope across the IDR
+          // just before the Castle Hill bridge.)
+          if (id === 0) P3 = P3.map(v => v.by != null && P3.some(u => u.gy != null && Math.abs(u.gy - v.by) < 2.5) ? { ...v, y: v.by, bridge: false } : v);
+          if (id === 0 && P3.filter(v => v.bridge).length >= 2) return;
+          tri(G, [P3[0].x, P3[0].y, P3[0].z], [P3[1].x, P3[1].y, P3[1].z], [P3[2].x, P3[2].y, P3[2].z], [0, 1, 0], null, [id]);
+        };
+        emit(tr.map(([x, z]) => corner(x, z)), 0);
       }
       if (kerb) for (const ring of rings) for (let q = 0; q < ring.length; q++) {
         const [x0, z0] = ring[q], [x1, z1] = ring[(q + 1) % ring.length];
@@ -1124,6 +1213,8 @@ function build(header, A, lod) {
   };
   // Covered drivable edges are deliberately omitted from the baked asphalt polygons.
   // Use their network elevation so the lower carriageway stays separate from its overpass.
+  // (the ground over them is not carved down to them: carveUnderRoads skips these triangles)
+  const coveredFrom = G.p.length / 3;
   if (NET) for (const e of header.edges) {
     if ((NET.flags[e] & 24) !== 24 || (NET.flags[e] & 4)) continue;
     const first = NET.pstart[e], count = NET.pcount[e];
@@ -1137,6 +1228,7 @@ function build(header, A, lod) {
     }
     ribbonDeck(G, null, pts, NET.width[e], 0, hAt);
   }
+  const coveredTo = G.p.length / 3;
   const bm = A.brM, bp = A.brP, deckLines = [];   // every bridge deck as drawn: n, kind, width, then its points (out.deckLines)
   let off = 0;
   for (let k = 0; k < bm.length; k += 4) {
@@ -1228,6 +1320,7 @@ function build(header, A, lod) {
     deckLines.push(pts.length, 0, NET.width[e]); for (const p of pts) deckLines.push(...p);
   }
   if (lod) {
+    if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, null)) terrainNormals(tp, tnor, tn, STEP * tstep);
     out.ground = G.pack();
     out.struct = S.pack();
     return out;
@@ -1477,6 +1570,7 @@ function build(header, A, lod) {
     }
     B.col = new Float32Array(col); B.colPts = new Float32Array(pts);
   }
+  if (carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, H)) terrainNormals(tp, tnor, tn, STEP * tstep);
   out.ground = G.pack();
   out.struct = S.pack();
   out.brk = new Float32Array(brk);

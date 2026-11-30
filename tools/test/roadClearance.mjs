@@ -7,6 +7,9 @@
 //   plant     a tree or bush planted in the carriageway
 //   bump      a bump or dip in the road surface: more than BUMP m off the straight line between points 2 m either side
 // Every drivable edge is sampled at most every 2 m along it, on its centre line and at 30% of its width either side.
+// A deck (a bridge, an approach slab, a covered road's ribbon) is drawn once, by the tile holding its middle, and
+// reaches into its neighbours: samples on those edges are judged at the end against every tile's surfaces that reach
+// into theirs, the tiles holding them built too where a run (--part) left them out.
 // Usage: node tools/test/roadClearance.mjs [--part i/n] [--tiles a_b,c_d] [--out report.json]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +23,7 @@ import { Stations } from '../../src/stations.js';
 import { heightInTriangle } from './roadSurfaceAudit.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const BUMP = Number(arg('bump', 0.12)), TILE = 256, CELL = 4;
+const BUMP = Number(arg('bump', 0.12)), TILE = 256, CELL = 4, TRACE = new Set(String(arg('trace', '')).split(',').filter(Boolean).map(Number));
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const load = async f => { const raw = fs.readFileSync(path.join(root, f)); const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength); try { return decode(ab); } catch { return decode(await inflate(ab)); } };
 const c = await load('www/world/network.bin');
@@ -70,6 +73,9 @@ for (let e = 0; e < net.nEdges; e++) {
     along += l;
   }
 }
+// edges whose deck another tile may draw
+const slabEdges = new Set(net.slabRange ? net.slabRange.keys() : []);
+const deferEdge = e => !!(net.flags[e] & F_BRIDGE) || slabEdges.has(e) || !!net.connector?.[e] || (net.flags[e] & 24) === 24 || !!net.mergedBridges?.has?.(e) || (net.addedBridges || []).includes?.(e);
 // a mesh's triangles bucketed on a 4 m grid (tile coordinates), for point lookups
 function bucket(pos, index, pick) {
   const g = new Map(), tri = index ? i => [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3] : i => [i * 3, i * 3 + 3, i * 3 + 6];
@@ -93,6 +99,27 @@ function heights(g, pos, x, z) {
   }
   return out;
 }
+// triangles of one tile's mesh that reach out of it, in world coordinates, filed under each tile they reach into
+const spill = { road: new Map(), solid: new Map() };
+function spillOut(kind, pos, index, pick, ox, oz, own) {
+  const count = index ? index.length : pos.length / 3, tri = index ? i => [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3] : i => [i * 3, i * 3 + 3, i * 3 + 6];
+  for (let i = 0; i < count; i += 3) {
+    if (pick && !pick(index ? i : i / 3)) continue;
+    const [A, B, C] = tri(i);
+    const x0 = Math.min(pos[A], pos[B], pos[C]), x1 = Math.max(pos[A], pos[B], pos[C]), z0 = Math.min(pos[A + 2], pos[B + 2], pos[C + 2]), z1 = Math.max(pos[A + 2], pos[B + 2], pos[C + 2]);
+    if (x0 >= 0 && x1 <= TILE && z0 >= 0 && z1 <= TILE) continue;
+    const t = new Float32Array([pos[A] + ox, pos[A + 1], pos[A + 2] + oz, pos[B] + ox, pos[B + 1], pos[B + 2] + oz, pos[C] + ox, pos[C + 1], pos[C + 2] + oz]);
+    for (let tx = Math.floor((x0 + ox) / TILE); tx <= Math.floor((x1 + ox) / TILE); tx++) for (let tz = Math.floor((z0 + oz) / TILE); tz <= Math.floor((z1 + oz) / TILE); tz++) {
+      const k = tx + '_' + tz; if (k === own) continue;
+      let L = spill[kind].get(k); if (!L) spill[kind].set(k, L = []); L.push(t);
+    }
+  }
+}
+function spillHeights(kind, key, x, z) {
+  const out = [];
+  for (const t of spill[kind].get(key) || []) { const y = heightInTriangle(x, z, t, 0); if (y != null) out.push(y); }
+  return out;
+}
 function roadPolys(A) {
   const C = A.roadC, R = A.roadR, Pp = A.roadP, out = []; if (!C || !Pp) return out;
   let ci = 0, ri = 0;
@@ -112,11 +139,20 @@ const note = (kind, e, x, z, amount) => {
   r.counts[kind] = (r.counts[kind] || 0) + 1; r.max[kind] = Math.max(r.max[kind] || 0, +amount.toFixed(2));
   if (examples[kind].length < 40) examples[kind].push({ edge: e, name: r.name, x: Math.round(x), z: Math.round(z), amount: +amount.toFixed(2) });
 };
-for (const key of keys) {
-  const S = byTile.get(key); if (!S) continue;
+const built = new Set(), deferred = [];
+async function build(key) {
   results.length = 0;
   await self.onmessage({ data: { type: 'tile', url: 'world/tiles/' + key + '.bin', key, lod: 0 } });
-  const out = results[0]; if (!out || out.error) { console.log('error', key, out?.error?.slice(0, 160)); continue; }
+  const out = results[0]; if (!out || out.error) { console.log('error', key, out?.error?.slice(0, 160)); return null; }
+  built.add(key);
+  const isRoad = i => out.ground.extra[i * 3] === 0 || out.ground.extra[i * 3] === 5;
+  if (out.ground?.position) spillOut('road', out.ground.position, null, isRoad, out.ox, out.oz, key);
+  if (out.struct?.position) spillOut('solid', out.struct.position, out.struct.index || null, null, out.ox, out.oz, key);
+  return out;
+}
+for (const key of keys) {
+  const S = byTile.get(key); if (!S) continue;
+  const out = await build(key); if (!out) continue;
   T.tiles++;
   const ox = out.ox, oz = out.oz, G = out.ground, ST = out.struct, TR = out.terrain;
   const road = G?.position ? bucket(G.position, null, i => G.extra[i * 3] === 0 || G.extra[i * 3] === 5) : new Map();
@@ -135,9 +171,11 @@ for (const key of keys) {
   for (const s of S) {
     const lx = s.x - ox, lz = s.z - oz; T.samples++;
     const ys = heights(road, G.position, lx, lz);
+    if (deferEdge(s.e)) { deferred.push({ s, key, ys, sol: heights(solid, ST.position, lx, lz), bh: heights(bld, out.buildings.position, lx, lz) }); continue; }
     if (!ys.length) { T.gap++; note('gap', s.e, s.x, s.z, 0); continue; }
     const ry = ys.reduce((b, y) => Math.abs(y - s.y) < Math.abs(b - s.y) ? y : b, ys[0]);
     if (s.o === 0) { let L = line.get(s.e); if (!L) line.set(s.e, L = []); L.push([s.s, ry, s.x, s.z]); }
+    if (TRACE.has(s.e) && s.o === 0) console.log('trace', s.e, 's', s.s.toFixed(1), 'net', s.y.toFixed(2), 'road', ry.toFixed(2), 'all', ys.map(y => y.toFixed(2)).join('/'), 'terrain', heights(terr, TR.position, lx, lz).map(y => y.toFixed(2)).join('/'), Math.round(s.x), Math.round(s.z));
     if (!(net.flags[s.e] & F_BRIDGE)) {
       const ty = heights(terr, TR.position, lx, lz);
       if (ty.length) { const over = Math.max(...ty) - ry; if (over > 0.0) { T.terrain++; T.terrainMax = Math.max(T.terrainMax, over); note('terrain', s.e, s.x, s.z, over); } }
@@ -156,6 +194,33 @@ for (const key of keys) {
     }
   }
   if (T.tiles % 200 === 0) console.log('progress', T.tiles, JSON.stringify(T));
+}
+// the deck samples: first the tiles that may draw their decks, where this run left them out (a sample's own tile's
+// neighbours, while it has no surface near the network's height)
+const near = d => [...d.ys, ...spillHeights('road', d.key, d.s.x, d.s.z)].some(y => Math.abs(y - d.s.y) < 1.5);
+const extra = new Set();
+for (const d of deferred) if (!near(d)) { const [i, j] = d.key.split('_').map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = (i + a) + '_' + (j + b); if (!built.has(k) && man.tiles.some(t => (typeof t === 'string' ? t : t.key || (t.i + '_' + t.j)) === k)) extra.add(k); } }
+if (extra.size) console.log('building', extra.size, 'neighbouring tiles for their decks');
+for (const k of extra) await build(k);
+const dline = new Map();
+for (const d of deferred) {
+  const { s } = d, ys = [...d.ys, ...spillHeights('road', d.key, s.x, s.z)];
+  const close = ys.filter(y => Math.abs(y - s.y) < 1.5);
+  if (!close.length) { T.gap++; note('gap', s.e, s.x, s.z, 0); continue; }
+  const ry = close.reduce((b, y) => Math.abs(y - s.y) < Math.abs(b - s.y) ? y : b, close[0]);
+  if (s.o === 0) { let L = dline.get(s.e); if (!L) dline.set(s.e, L = []); L.push([s.s, ry, s.x, s.z]); }
+  if (TRACE.has(s.e) && s.o === 0) console.log('trace', s.e, 's', s.s.toFixed(1), 'net', s.y.toFixed(2), 'road', ry.toFixed(2), 'all', ys.map(y => y.toFixed(2)).join('/'), 'deck', Math.round(s.x), Math.round(s.z));
+  for (const y of [...d.sol, ...spillHeights('solid', d.key, s.x, s.z)]) if (y > ry + 0.25 && y < ry + 3) { T.struct++; note('struct', s.e, s.x, s.z, y - ry); break; }
+  for (const y of d.bh) if (y > ry + 0.25 && y < ry + 3) { T.building++; note('building', s.e, s.x, s.z, y - ry); break; }
+}
+for (const [e, L] of dline) {
+  L.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i + 1 < L.length; i++) {
+    const [s0, y0] = L[i - 1], [s1, y1, x1, z1] = L[i], [s2, y2] = L[i + 1];
+    if (s2 - s0 > 6 || s2 - s0 < 1) continue;
+    const off = Math.abs(y1 - (y0 + (y2 - y0) * (s1 - s0) / (s2 - s0)));
+    if (off > BUMP) { T.bump++; T.bumpMax = Math.max(T.bumpMax, off); note('bump', e, x1, z1, off); }
+  }
 }
 const edges = [...byEdge.values()].sort((a, b) => Object.values(b.counts).reduce((x, y) => x + y, 0) - Object.values(a.counts).reduce((x, y) => x + y, 0));
 const report = { totals: T, edges: edges.length, worst: edges.slice(0, 60), examples };
