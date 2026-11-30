@@ -5,7 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // (the instruments are drawn on canvases: a stand-in is enough to build the cabin)
-globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ width: 10 }) }) }) };
+// (a 2D context that takes any call and hands back something that takes any call: gradients, measureText...)
+const any = () => new Proxy(function () {}, { get: (t, k) => k === 'width' ? 10 : any(), apply: () => any(), set: () => true });
+globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => any() }) };
 const THREE = await import('three/webgpu');
 const { Cockpit, cabinLayout, bodyLines, wingMirrors, STEER_RATIO } = await import('../../../src/carInterior.js');
 const { MODELS } = await import('../../../src/vehicles.js');

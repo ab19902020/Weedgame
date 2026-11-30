@@ -288,7 +288,8 @@ export class Brothers {
       const s = v.seat ||= {};
       s.x = ex + hd.x; s.y = ey + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
       // look down enough that the wheel and the hands sit in the lower part of the view, the road ahead above them
-      s.ahead = 10; s.dip = Hd ? 2.05 : 1.1; s.lock = 0.45;
+      // (a van or a 4x4 sits you higher over a lower dash: look down a little more, so the wheel and dials stay in view)
+      s.ahead = 10; s.dip = Hd ? 2.05 : Lc?.kind === 'van' ? 1.75 : Lc?.kind === 'suv' ? 1.3 : 1.1; s.lock = 0.45;
       // (placed on the unsprung car now, for the streaming and the sound this frame; VehicleRenderer refines it)
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;

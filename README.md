@@ -1,4 +1,4 @@
-# Green County · Berkshire sandbox (v0.61.3)
+# Green County · Berkshire sandbox (v0.62.1)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
 
@@ -44,6 +44,42 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 | Touchpad / Share / Options | map / map / pause | camera / map / pause |
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+
+## New in v0.62.1
+
+More work on every car's cabin and the view from the driver's seat:
+
+* **Slim, dark windscreen pillars.** The A pillars beside the windscreen were wide and pale. Lit by the sky, they made
+  a bright band across the view into every left-hand bend. They're now a third slimmer and in the dash's dark trim.
+* **New instruments.** The cluster and the centre screen are drawn at twice the resolution, sharp on a phone. The
+  dials have graded faces, chrome bezels, major and minor ticks with numbers and a redline. The needles glow, with a
+  lit sweep behind them. Between the dials sit a large digital speed, the gear in a ring, and fuel and temperature
+  bars. There's a flashing shift light near the redline, and an engine warning lamp when the car is badly damaged.
+* **Dashboards with texture.** Soft-touch tops and doors have a fine pebble grain and a slow mottle, so the
+  moulding reads instead of a flat black slab. A stitched seam runs along the front of the dash, in red on the sport
+  interiors. The darkest dash colours are lifted a little so their shape shows.
+* **Vans and 4x4s:** the view tips down a little more from the higher seat, so the wheel and dials stay in shot.
+
+## New in v0.62.0
+
+* **A clear windscreen from the driver's seat.** The windscreen layer is now only the rain on it. In dry weather, and
+  in any race, nothing sits between you and the road. Before, a faint sheet over the whole view greyed it and took
+  about a seventh off its contrast. The dashboard top is matte now, so it no longer throws a glossy sheen at shallow
+  angles.
+* **Better hands and arms in the cabin.** Each finger is a tapered tube with knuckles, curled round the rim, with the
+  index finger beside the thumb on both hands; the old build had it on the wrong side of one. The palm and back of
+  the hand are shaped, the thumb has two joints, and the knuckles run across the back. The arms are smooth (28 sides,
+  not 16) with a forearm muscle and the sleeve's slack.
+* **Cars are twice as hard to blow up.** Crashes wear the engine half as fast, and it takes twice as many rounds into
+  the bonnet to set a car going: fourteen from a pistol, eight for a motorbike. A car dented all round smokes only
+  when badly smashed (3.6 of 4), and for sixteen seconds rather than eight before it catches.
+* **Crashing in a race doesn't wreck the car.** In a race the dents are only for show. There's no pull on the
+  steering, no lost power and no extra drag, no engine wear, and no car catches fire. In the open world, damage works
+  as before.
+* **Things break more easily and slow you less.** Lamp posts, telegraph poles, pillar boxes, garden walls, young
+  trees, benches, fences and hedges give way at lower speeds and cost less speed going through. In a race they break
+  at seven-tenths of that speed and cost half the speed again. Mature trees still stop you.
+  (`src/breakSpec.js`, `tools/test/unit/race-damage.test.mjs`)
 
 ## New in v0.61.3
 

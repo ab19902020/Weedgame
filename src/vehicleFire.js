@@ -38,7 +38,7 @@ export class VehicleFires {
     const k = (w?.damage ?? 30) / 30;
     if (v.burning) { if (v.fire && !v.fire.exploded) v.fire.fuse = Math.max(0.15, v.fire.fuse - 0.55 * k); v.fire && (v.fire.by ||= by); return; }
     // the engine: under the bonnet (on a bike, it and the tank are most of what you can hit)
-    if (zone === 0 || bike(v)) v.eng = Math.min(1.2, (v.eng || 0) + (bike(v) ? 0.26 : heavy(v) ? 0.07 : 0.15) * k);
+    if (zone === 0 || bike(v)) v.eng = Math.min(1.2, (v.eng || 0) + (bike(v) ? 0.13 : heavy(v) ? 0.035 : 0.075) * k);   // (half: twice the shots to set it going)
     // the tank: low down at the back
     if (zone === 1 && !bike(v)) v.tank = Math.min(1, (v.tank || 0) + 0.06 * k);
     if (by) v.lastHitBy = by;
@@ -135,14 +135,15 @@ export class VehicleFires {
     const G = this.G, f = G.focus;
     for (const v of G.traffic.list) {
       if (v.burning || v.burnt || v.doused || !v.dmg || pedal(v) || v.hidden) continue;
+      if (v.racer && G.racing?.race) continue;   // (no car catches fire mid-race)
       if (Math.hypot(v.x - f.x, v.z - f.z) > 260) continue;
       const d = v.dmg, total = d[0] + d[1] + d[2] + d[3], e = v.eng || 0;
       // (the one you're driving: only once the engine's completely gone)
       if (v.player) { if (e >= 1.15) this.ignite(v, { fuse: rnd(12, 15), by: null }); continue; }
       if (e >= IGNITE_AT) { this.ignite(v, { fuse: bike(v) ? rnd(5, 7) : rnd(11, 15) }); continue; }
-      if (total < 3.2) { v.smokeT = 0; continue; }
+      if (total < 3.6) { v.smokeT = 0; continue; }
       v.smoking = true; v.smokeT = (v.smokeT || 0) + dt;
-      if (v.smokeT >= 8) this.ignite(v, { fuse: rnd(12, 16) });
+      if (v.smokeT >= 16) this.ignite(v, { fuse: rnd(12, 16) });
     }
   }
   // a burn source on the vehicle: at local (ax along it, up above the ground under it), half extents hx, hz

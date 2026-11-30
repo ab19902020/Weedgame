@@ -37,13 +37,13 @@ function add(G, id, model, x, z, heading = 0) {
 const pistol = { damage: 30 };
 const run = (vf, secs, each) => { for (let t = 0; t < secs; t += 0.05) { vf.G.time += 0.05; each?.(); vf.update(0.05); } };
 
-test('seven pistol rounds into the bonnet set a car alight, and some seconds later it goes up', () => {
+test('fourteen pistol rounds into the bonnet set a car alight (twice what it took), and some seconds later it goes up', () => {
   const { G, vf, booms, calls } = world(), v = add(G, 'a', 'saloon', 0, 0);
-  for (let k = 0; k < 6; k++) vf.shot(v, 0, pistol, 'player');
-  assert.ok(!v.burning, `still only smoking after six (engine ${v.eng.toFixed(2)})`);
+  for (let k = 0; k < 13; k++) vf.shot(v, 0, pistol, 'player');
+  assert.ok(!v.burning, `still only smoking after thirteen (engine ${v.eng.toFixed(2)})`);
   assert.ok(v.eng >= 0.45, 'smoking');
   vf.shot(v, 0, pistol, 'player');
-  assert.ok(v.burning, 'alight after seven');
+  assert.ok(v.burning, 'alight after fourteen');
   assert.ok(v.fire.fuse >= 8.5 && v.fire.fuse <= 12, `fuse ${v.fire.fuse.toFixed(1)} s`);
   assert.deepEqual(calls, ['a'], 'a 999 call');
   run(vf, 4);
@@ -62,9 +62,11 @@ test('rounds into the side or the back don\'t set the engine going; a hole in th
   assert.ok(v.burning && v.fire.from === 'rear', 'the tank holed: alight from the back');
 });
 
-test('a motorbike goes up after four rounds, and quicker; a pedal bike never burns', () => {
+test('a motorbike goes up after eight rounds, and quicker; a pedal bike never burns', () => {
   const { G, vf } = world(), m = add(G, 'm', 'motorcycle', 0, 0), b = add(G, 'b', 'bicycle', 10, 0);
-  for (let k = 0; k < 4; k++) vf.shot(m, 2, pistol, 'player');
+  for (let k = 0; k < 7; k++) vf.shot(m, 2, pistol, 'player');
+  assert.ok(!m.burning, 'not yet after seven');
+  vf.shot(m, 2, pistol, 'player');
   assert.ok(m.burning, 'motorbike alight');
   assert.ok(m.fire.fuse <= 6.5, `short fuse (${m.fire.fuse.toFixed(1)} s)`);
   for (let k = 0; k < 20; k++) vf.shot(b, 0, pistol, 'player');
