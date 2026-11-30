@@ -34,22 +34,22 @@ export const BUDGETS = {
   // (the crowd is one instanced draw per level of detail, so these are cheap to draw; v0.40 raised them by about
   // two-thirds, to 75 / 130 / 200, and v0.41.1 by half again, 110 / 190 / 280, so the streets look lived in).
   low: {
-    r0: 220, r1: 480, tiles: 26, drawCalls: 110, tris: 250e3, people: 110, vehicles: 16, parkedMax: 3, bubble: 360, parkFill: 0.08, cloudSteps: 6,
-    outH: 720, pixelRatio: [0.8, 1.0, 1.25], shadow: { size: 1024, extent: 24, far: 400, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
-    treeDist: 160, treeNear: 40, lampDist: 140, signDist: 100, markDist: 200, vehicleDist: 300, peopleDist: 90,
+    r0: 210, r1: 460, tiles: 22, drawCalls: 100, tris: 220e3, people: 90, vehicles: 14, parkedMax: 3, bubble: 340, parkFill: 0.08, cloudSteps: 6,
+    outH: 720, pixelRatio: [0.75, 1.0, 1.25], shadow: { size: 1024, extent: 24, far: 400, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
+    treeDist: 145, treeNear: 40, lampDist: 125, signDist: 90, markDist: 190, vehicleDist: 280, peopleDist: 85,
     post: false, ao: { scale: 0, samples: 0 }, bloom: 0, ibl: 16, iblEvery: 30, grass: false, ssr: null, targetFps: 120, bushes: 0.25,
   },
   medium: {
-    r0: 260, r1: 650, tiles: 38, drawCalls: 170, tris: 450e3, people: 190, vehicles: 30, parkedMax: 6, bubble: 420, parkFill: 0.1, cloudSteps: 8,
-    outH: 1080, pixelRatio: [0.7, 1.15, 1.35], shadow: { size: 1024, extent: 40, far: 450, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.85],
-    treeDist: 220, treeNear: 80, lampDist: 200, signDist: 150, markDist: 300, vehicleDist: 380, peopleDist: 120,
-    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.18, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, bushes: 0.45,
+    r0: 240, r1: 620, tiles: 32, drawCalls: 155, tris: 400e3, people: 150, vehicles: 26, parkedMax: 5, bubble: 400, parkFill: 0.1, cloudSteps: 8,
+    outH: 1080, pixelRatio: [0.65, 1.1, 1.35], shadow: { size: 1024, extent: 38, far: 450, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.45, 0.60, 0.85],
+    treeDist: 200, treeNear: 80, lampDist: 175, signDist: 135, markDist: 280, vehicleDist: 360, peopleDist: 110,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.18, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, bushes: 0.4,
   },
   high: {
-    r0: 380, r1: 950, tiles: 70, drawCalls: 320, tris: 900e3, people: 280, vehicles: 50, parkedMax: 12, bubble: 540, parkFill: 0.15, cloudSteps: 16,
-    outH: 1440, pixelRatio: [0.8, 1.5, 1.5], shadow: { size: 2048, extent: 100, far: 600 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.8, 1.0],
-    treeDist: 480, treeNear: 120, lampDist: 360, signDist: 260, markDist: 480, vehicleDist: 650, peopleDist: 170,
-    post: true, ao: { scale: 0.5, samples: 10 }, bloom: 0.3, ibl: 64, iblEvery: 8, grass: true, ssr: { scale: 0.4, quality: 0.35 }, targetFps: 30, bushes: 1,
+    r0: 340, r1: 900, tiles: 58, drawCalls: 290, tris: 820e3, people: 240, vehicles: 45, parkedMax: 10, bubble: 520, parkFill: 0.15, cloudSteps: 14,
+    outH: 1440, pixelRatio: [0.75, 1.45, 1.5], shadow: { size: 2048, extent: 90, far: 600 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.50, 0.78, 1.0],
+    treeDist: 420, treeNear: 120, lampDist: 320, signDist: 230, markDist: 440, vehicleDist: 600, peopleDist: 160,
+    post: true, ao: { scale: 0.5, samples: 10 }, bloom: 0.3, ibl: 64, iblEvery: 10, grass: true, ssr: { scale: 0.4, quality: 0.35 }, targetFps: 30, bushes: 1,
   },
 };
 // the canvas pixel ratio for a budget's output height on this screen (never above the device's own)
@@ -196,8 +196,9 @@ export class RenderBudget {
   }
   update() {
     const G = this.G, B = this.B, cam = G.camera.position;
-    if (this.enabled) {
-      // at most one cluster rebuild per frame, once its membership has been stable for 0.6 s
+    const inRace = G.racing?.race?.state === 'racing';
+    if (this.enabled && !inRace) {
+      // at most one cluster rebuild per frame, once its membership has been stable for 0.6 s (deferred during races to prevent merge hitches)
       const now = performance.now(); let best = null, bd = 1e18;
       for (const c of this.clusters.values()) if (c.dirtyAt && now - c.dirtyAt > 600) { const d = (c.ox - cam.x) ** 2 + (c.oz - cam.z) ** 2; if (d < bd) { bd = d; best = c; } }
       if (best && !this.G.Q.has('nolod1batch')) this.rebuild(best);
@@ -205,24 +206,39 @@ export class RenderBudget {
     }
     this._pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pm);
     const T = G.tiles, mats = T.mats;
+    const shadowsOn = G.renderer.shadowMap.enabled && (G.world?.sunIntensity ?? 1) > 0.015;
+    const shadowReach = (B.shadow?.extent || 0) + 185;
+    // While racing or driving fast (>20 m/s), trim distant street clutter (trees, signs, lamps, fences) so heavy town centres hold 60 fps
+    const fast = inRace || (G.brothers?.speedNow || 0) > 20;
+    const clutterScale = inRace ? 0.72 : fast ? 0.84 : 1.0;
+    const treeLim = B.treeDist * clutterScale, lampLim = (B.lampDist || B.treeDist) * clutterScale;
+    const signLim = B.signDist * clutterScale, markLim = B.markDist * (inRace ? 0.85 : 1.0);
     let lod1 = 0, batches = 0;
     for (const t of T.tiles.values()) {
       const cx = t.data.ox + 128, cz = t.data.oz + 128, d = Math.hypot(cx - cam.x, cz - cam.z);
+      this._sph.center.set(cx, ((t.data.hmin || 0) + 40), cz); this._sph.radius = 200;
+      const inView = this.frustum.intersectsSphere(this._sph);
       if (t.lod === 1) {
         lod1++;
-        this._sph.center.set(cx, ((t.data.hmin || 0) + 40), cz); this._sph.radius = 200;
-        t.group.visible = this.frustum.intersectsSphere(this._sph);
+        t.group.visible = inView;
         continue;
       }
-      // LOD0 groups stay visible (they cast shadows into view from behind the camera); thin out detail
-      // with hysteresis so driving near a cutoff never flickers meshes on/off, and bushes match treeFade.
+      // LOD0 tiles completely behind the camera AND outside the sun shadow box cannot be seen or cast shadows into view
+      const inShadow = shadowsOn && d < shadowReach;
+      t.group.visible = inView || inShadow;
+      if (!t.group.visible) continue;
+      // Thin out per-tile detail with hysteresis so driving near a cutoff never flickers meshes on/off,
+      // and disable shadow casting on tiles outside the active shadow box so dense town buildings don't choke shadow passes.
+      const edge = d - 181;
       for (const m of t.group.children) {
+        if (m.userData._cast === undefined) m.userData._cast = m.castShadow;
+        if (m.userData._cast) m.castShadow = inShadow;
         let lim = 0;
-        if (m.geometry === T.crownGeo || m.geometry === T.trunkGeo || m === t.bushMesh) lim = B.treeDist;
-        else if (m.material === mats.mark) lim = B.markDist;
-        else if (T.signAtlas && m.material === T.signAtlas.material) lim = B.signDist;
+        if (m.geometry === T.crownGeo || m.geometry === T.trunkGeo || m === t.bushMesh) lim = treeLim;
+        else if (m === t.lampMesh || m === t.structMesh) lim = lampLim;
+        else if (m.material === mats.mark) lim = markLim;
+        else if (T.signAtlas && m.material === T.signAtlas.material) lim = signLim;
         if (lim) {
-          const edge = d - 181;
           m.visible = m.visible ? edge < lim + 12 : edge < lim - 4;
         }
       }

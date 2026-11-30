@@ -117,7 +117,7 @@ export class Tiles {
     if (d.error) { if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key); this.errors++; console.error('tile', d.key, d.error); return; }
     const w = this.want && this.want.get(d.key);
     if (w && w[0] !== d.lod) { if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key); return; }
-    if (performance.now() - (this.lastDrain || 0) > 150) { this.apply(d); return; }
+    if (performance.now() - (this.lastDrain || 0) > 2500) { this.apply(d); return; }
     const q = this.ready || (this.ready = []);
     const dup = q.findIndex(x => x.key === d.key);
     if (dup >= 0) q[dup] = d; else q.push(d);
