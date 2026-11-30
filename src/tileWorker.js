@@ -1442,7 +1442,7 @@ function build(header, A, lod) {
         const A0 = [ax + (bx - ax) * i / n, az + (bz - az) * i / n], B0 = [ax + (bx - ax) * (i + 1) / n, az + (bz - az) * (i + 1) / n];
         const v0 = vtx();
         // a hedge's solid core sits inside its leafy bushes (plantings), which give it its shape
-        if (id === 3) wall(S, [A0, B0], th * 0.62, h * 0.9, hAt, id); else wall(S, [A0, B0], th, h, hAt, id);
+        if (id === 3) hedgeCore(S, A0, B0, th * 0.62, h * 0.9, hAt, id); else wall(S, [A0, B0], th, h, hAt, id);
         brkRec(kind, v0, A0[0], A0[1], B0[0], B0[1], th, h);
       }
     }
@@ -1641,9 +1641,22 @@ function build(header, A, lod) {
 }
 
 // ---- street props (struct mesh; surf ids 10.. map to colours in materials.structMaterial)
+// (v0.68) a garden shrub as a rounded, lumpy bush (an eight-sided dome, each rim point pushed in or out a little)
+// rather than two boxes, and a smaller one tucked against it
 function shrub(B, x, y, z, s) {
-  box(B, x, y, z, 0.4, s * 0.48, s * 0.34, s * 0.42, 18);
-  box(B, x + s * 0.08, y + s * 0.5, z, 1.2, s * 0.32, s * 0.24, s * 0.3, 18);
+  blob(B, x, y, z, s * 0.5, s * 0.72, 0.4 + x * 0.7);
+  blob(B, x + s * 0.32, y, z + s * 0.12, s * 0.32, s * 0.48, 1.3 + z * 0.3);
+}
+function blob(B, x, y, z, r, h, seed) {
+  const N = 8, jit = k => 0.82 + 0.36 * ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+  const ring = (rr, yy) => Array.from({ length: N }, (_, k) => { const a = k / N * Math.PI * 2 + seed, j = jit(k); return [x + Math.cos(a) * rr * j, yy, z + Math.sin(a) * rr * j]; });
+  const R0 = ring(r * 0.78, y - 0.05), R1 = ring(r, y + h * 0.42), R2 = ring(r * 0.62, y + h * 0.82), top = [x, y + h, z];
+  for (let k = 0; k < N; k++) {
+    const k2 = (k + 1) % N, out = [Math.cos(k / N * Math.PI * 2 + seed), 0.2, Math.sin(k / N * Math.PI * 2 + seed)];
+    quad(B, R0[k], R0[k2], R1[k2], R1[k], out, null, [18]);
+    quad(B, R1[k], R1[k2], R2[k2], R2[k], [out[0], 0.7, out[2]], null, [18]);
+    tri(B, R2[k], R2[k2], top, [out[0] * 0.3, 1, out[2] * 0.3], null, [18]);
+  }
 }
 function bloom(B, x, y, z, ang, len, id) {
   box(B, x, y, z, ang, len * 0.5, 0.06, 0.18, 18);
@@ -1771,6 +1784,26 @@ function plantings(header, lcAt, hAt, trees, hedgeSegs, plantBlocked) {
   return { bushes: new Float32Array(bushes), trees: new Float32Array(extra) };
 }
 
+// (v0.68) a hedge section: sides that lean in a little, the top bevelled on both edges and its height wandering a
+// few centimetres along the run, so it reads as clipped privet rather than a green box
+function hedgeCore(B, a, b, th, h, hAt, id) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.05) return;
+  const ux = dx / l, uz = dz / l, nx = -uz, nz = ux, m = Math.max(1, Math.round(l / 0.9));
+  const wob = t => 0.06 * Math.sin((a[0] + dx * t) * 2.1 + (a[1] + dz * t) * 1.7);
+  for (let q = 0; q < m; q++) {
+    const t0 = q / m, t1 = (q + 1) / m, P0 = [a[0] + dx * t0, a[1] + dz * t0], P1 = [a[0] + dx * t1, a[1] + dz * t1];
+    const g0 = hAt(P0[0], P0[1]) - 0.15, g1 = hAt(P1[0], P1[1]) - 0.15, h0 = g0 + 0.15 + h + wob(t0), h1 = g1 + 0.15 + h + wob(t1);
+    const w = th / 2, wt = th * 0.36, sh = Math.min(0.18, h * 0.18);
+    // the cross-section: ground (half width), shoulder (just under the top, nearly full width), top (narrower)
+    const sec = (P, g, top, sd) => [[P[0] + nx * w * sd, g, P[1] + nz * w * sd], [P[0] + nx * w * 1.04 * sd, top - sh, P[1] + nz * w * 1.04 * sd], [P[0] + nx * wt * sd, top, P[1] + nz * wt * sd]];
+    for (const sd of [1, -1]) {
+      const A0 = sec(P0, g0, h0, sd), A1 = sec(P1, g1, h1, sd);
+      quad(B, A0[0], A1[0], A1[1], A0[1], [nx * sd, 0, nz * sd], [[0, 0], [l / m, 0], [l / m, h], [0, h]], [id]);
+      quad(B, A0[1], A1[1], A1[2], A0[2], [nx * sd, 0.8, nz * sd], null, [id]);
+    }
+    quad(B, [P0[0] + nx * wt, h0, P0[1] + nz * wt], [P1[0] + nx * wt, h1, P1[1] + nz * wt], [P1[0] - nx * wt, h1, P1[1] - nz * wt], [P0[0] - nx * wt, h0, P0[1] - nz * wt], [0, 1, 0], null, [id]);
+  }
+}
 function wall(B, pts, th, h, hAt, id) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];

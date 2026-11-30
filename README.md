@@ -45,6 +45,33 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.68.0
+
+Buildings:
+
+* **No building sunk into the ground.** Across whole tiles (Reading's centre among them), the map's building bases
+  sat on a different height datum from the terrain, about 3.6 m low, so buildings were drawn with their doors and
+  ground floors underground. Each building is now seated on the ground as drawn:
+  * one buried on every side comes up to the middle of the ground around it;
+  * every wall reaches down below the lowest ground, so there's no gap under a wall on a slope;
+  * on a hillside, the ground against the uphill wall is cut down to the floor and banks back up a metre out (only
+    the ground you see, at most 1.2 m).
+
+  Measured over every building on the map (86,400) with `tools/test/buildingGround.mjs`:
+
+  | | Before | After |
+  |---|---|---|
+  | Buried on every side | 4,711 (3,717 by more than 1 m, worst 6.9 m) | 0 |
+  | Buried on the uphill side by more than 0.5 m | 2,850 | 1,704 |
+* **Windows don't flare.** Seen along a street, glass flared white: the renderer reflected the bright sky at nearly
+  full strength at a glancing angle, and the shader added its own sky reflection on top. Both are now held down when
+  a window is seen side-on, where it would really reflect the street and the buildings opposite. Looking level,
+  windows mirror less of the sky (18% where it was 45%). The glass is a touch less mirror-smooth, so the sun's glint
+  is about 25 times less intense and spreads slightly instead of flashing.
+* **No more green cubes.** Garden shrubs are rounded, lumpy bushes (two per shrub, about 24 triangles each) instead
+  of two boxes. Hedges have sides that lean in, bevelled top edges and a top that wanders a few centimetres, like
+  clipped privet instead of a box wall.
+
 ## New in v0.67.0
 
 Racing:
