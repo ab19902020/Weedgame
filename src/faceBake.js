@@ -100,7 +100,10 @@ function drawFace(S, Hm, T, E, f, r) {
     E.save(); almond(E); E.fillStyle = 'rgb(85,85,85)'; E.fill(); E.clip();
     E.fillStyle = 'rgb(170,170,170)'; E.beginPath(); E.ellipse(ex + s * 0.0006, ey + 0.0004, 0.0056, 0.0056, 0, 0, Math.PI * 2); E.fill();
     E.fillStyle = 'rgb(255,255,255)'; E.beginPath(); E.ellipse(ex + s * 0.0006, ey + 0.0004, 0.0023, 0.0023, 0, 0, Math.PI * 2); E.fill();
+    // Subtle corneal catchlight dot so close-up faces look alive
+    E.fillStyle = 'rgb(88,88,88)'; E.beginPath(); E.ellipse(ex + s * 0.0006 + 0.0014, ey + 0.0016, 0.0011, 0.0011, 0, 0, Math.PI * 2); E.fill();
     E.restore();
+    blob(S, ex + s * 0.0006 + 0.0014, ey + 0.0016, 0.0016, 0.0016, L, 0.55);
     // lid crease, lash line (heavier with liner), lower lid
     curve(S, [ex - s * hw * 0.9, ey + 0.0035], [ex, ey + hh * 2.9], [ex + s * hw * 1.05, ey + 0.004], 0.0011, `rgba(${D},0.28)`);
     const liner = f.liner || 0;
