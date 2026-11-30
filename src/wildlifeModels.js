@@ -63,20 +63,27 @@ export function quad(o) {
     if (o.belly != null && y < cy - R * 0.42) return o.belly;
     return 0;
   };
-  ellip(k, [0, cy, 0], [W, R, L], 0, [0, 0, 0], body, 14, 9);
-  if (o.chest) ellip(k, [0, cy + R * 0.08, L * 0.55], [W * 1.02, R * o.chest, L * 0.42], 0, [0, 0, 0], body);
-  if (o.haunch) for (const s of [1, -1]) ellip(k, [s * W * 0.62, cy - R * 0.15, -L * 0.45], [W * 0.5, R * o.haunch, L * 0.45], 0, [0, 0, 0], body);
-  // legs: front pair and hind pair, swinging about the shoulder and hip
+  ellip(k, [0, cy, 0], [W, R, L], 0, [0, 0, 0], body, 16, 10);
+  if (o.chest) ellip(k, [0, cy + R * 0.08, L * 0.55], [W * 1.02, R * o.chest, L * 0.44], 0, [0, 0, 0], body, 12, 8);
+  if (o.haunch) for (const s of [1, -1]) ellip(k, [s * W * 0.62, cy - R * 0.15, -L * 0.45], [W * 0.52, R * o.haunch, L * 0.46], 0, [0, 0, 0], body, 10, 7);
+  else ellip(k, [0, cy + R * 0.04, -L * 0.52], [W * 0.94, R * 0.92, L * 0.44], 0, [0, 0, 0], body, 12, 8);
+  // legs: jointed upper leg + knee/hock + lower shin + paw/hoof for lifelike quadruped articulation
   const sock = o.sock || [0, 3];
   const legs = [[1, L * 0.62, 1], [2, L * 0.62, -1], [3, -L * 0.6, 1], [4, -L * 0.6, -1]];
   for (const [role, z, s] of legs) {
-    const top = [s * W * 0.55, cy - R * 0.15, z], foot = [s * W * 0.6, 0.02, z + (role > 2 ? -0.01 : 0.01)], piv = top;
     const hind = role > 2, r = legR * (hind && o.haunch ? 1.25 : 1);
+    const top = [s * W * 0.56, cy - R * 0.12, z], piv = top;
+    const midY = leg * (hind ? 0.52 : 0.48), midZ = z + (hind ? -r * 1.15 : r * 0.35);
+    const knee = [s * W * 0.59, midY, midZ];
+    const foot = [s * W * 0.6, 0.02, z + (hind ? -0.01 : 0.025)];
     const lr = (x, y) => (y < leg * sock[0] ? sock[1] : (o.legReg ?? 0));
-    tube(k, top, foot, r, r * 0.7, role, piv, lr, 6);
-    const th = hind ? 2.1 : 1.6, tl = Math.min(R * 0.6, leg * 0.42);
-    ellip(k, [top[0] * 0.97, top[1] - tl * 0.55, top[2] + (hind ? -r * 0.4 : r * 0.2)], [r * th * 0.85, tl, r * th], role, piv, o.legReg ?? 0, 7, 5);
-    if (o.hoof) ellip(k, [foot[0], 0.03, foot[2] + 0.01], [r * 0.8, 0.035, r * 0.95], role, piv, 3, 6, 4);
+    tube(k, top, knee, r * 1.12, r * 0.85, role, piv, lr, 7);
+    tube(k, knee, foot, r * 0.82, r * 0.68, role, piv, lr, 7);
+    ellip(k, knee, [r * 0.9, r * 0.95, r * 0.95], role, piv, lr, 6, 5);
+    const th = hind ? 2.15 : 1.65, tl = Math.min(R * 0.62, leg * 0.44);
+    ellip(k, [top[0] * 0.96, top[1] - tl * 0.52, top[2] + (hind ? -r * 0.45 : r * 0.2)], [r * th * 0.88, tl, r * th], role, piv, o.legReg ?? 0, 8, 6);
+    if (o.hoof) ellip(k, [foot[0], 0.03, foot[2] + 0.012], [r * 0.85, 0.036, r * 1.02], role, piv, 3, 7, 5);
+    else ellip(k, [foot[0], 0.022, foot[2] + r * 0.42], [r * 0.95, r * 0.52, r * 1.25], role, piv, lr, 6, 4);
   }
   // neck and head (they turn together about the base of the neck)
   const [nL, nA] = o.neck, [hR, hL] = o.head, [sL, sR] = o.snout;
@@ -432,52 +439,69 @@ export function animalMaterial() {
     let p = positionGeometry, n = normalGeometry;
     const isFL = eq(role, 1), isFR = eq(role, 2), isHL = eq(role, 3), isHR = eq(role, 4), isLeg = isFL.add(isFR).add(isHL).add(isHR);
     const lie = eq(mode, 2), fly = eq(mode, 3).add(eq(mode, 7)), swim = eq(mode, 4), curl = eq(mode, 5), perch = eq(mode, 6);
-    // legs: diagonal pairs swing with the gait; folded under to lie down; tucked up in flight
+    // legs: diagonal pairs swing with the gait + secondary knee/hock flex on the lower half; folded to lie down; tucked in flight
     // (a negative stride amplitude asks for a bound: front pair together, then the hind pair, as rabbits and squirrels)
-    const bound = step(amp, 0), aAmp = abs(amp);
-    const legPh = phase.add(mix(isFR.add(isHL), isHL.add(isHR), bound).mul(Math.PI));
-    const swing = sin(legPh).mul(aAmp).mul(float(1).sub(lie)).mul(float(1).sub(fly));
+    const bound = step(amp, 0), aAmp = abs(amp), isFront = isFL.add(isFR), isHind = isHL.add(isHR);
+    const legPh = phase.add(mix(isFR.add(isHL), isHind, bound).mul(Math.PI));
+    const activeWalk = float(1).sub(lie).mul(float(1).sub(fly));
+    const swing = sin(legPh).mul(aAmp).mul(activeWalk);
+    // Secondary knee/hock articulation below mid-leg height (no extra vertex buffers required)
+    const kneeY = piv.y.mul(0.5);
+    const lowW = smoothstep(piv.y.mul(0.62), piv.y.mul(0.28), p.y).mul(isLeg).mul(activeWalk);
+    const kneeFlex = max(cos(legPh.sub(0.35)), 0).mul(aAmp).mul(mix(float(0.68), float(-0.48), isHind)).mul(lowW);
+    const kneePiv = vec3(piv.x, kneeY, piv.z);
+    p = about(p, kneePiv, rotX, kneeFlex); n = rotX(n, kneeFlex);
     // (lying, the forelegs tuck back under the chest and the hind legs forward under the belly)
-    const fold = lie.mul(isFL.add(isFR).mul(1.45).add(isHL.add(isHR).mul(-1.35))).add(fly.add(perch).mul(0.9));
+    const fold = lie.mul(isFront.mul(1.45).add(isHind.mul(-1.35))).add(fly.add(perch).mul(0.9));
     const legA = swing.add(fold).mul(isLeg);
     p = about(p, piv, rotX, legA); n = rotX(n, legA);
     p = mix(p, piv, isLeg.mul(swim.add(curl).min(1)));
-    // head and neck: down to graze or peck, a nod with the stride, a turn to look
+    // head and neck: down to graze or peck, natural breathing & stride nod, turn to look
     const isHead = eq(role, 5);
-    const headA = eq(mode, 1).mul(0.95).add(curl.mul(0.7)).add(sin(phase.mul(2)).mul(aAmp).mul(0.07)).mul(isHead);
+    const headA = eq(mode, 1).mul(0.95).add(curl.mul(0.7)).add(cos(phase.mul(2)).mul(aAmp).mul(0.085)).add(sin(U.t.mul(2.1).add(seed.mul(11))).mul(0.025).mul(float(1).sub(aAmp.min(1)))).mul(isHead);
     p = about(p, piv, rotX, headA); n = rotX(n, headA);
     p = about(p, piv, rotY, look.mul(isHead)); n = rotY(n, look.mul(isHead));
-    // tail: wag (dogs), sway (cats, foxes), flick
+    // tail: wag (dogs), sway (cats, foxes), gentle stride bounce
     const isTail = eq(role, 6);
-    // (curled up, the tail wraps round)
-    const tailA = sin(U.t.mul(wag.mul(9).add(1.5)).add(seed.mul(7))).mul(wag.mul(0.55).add(0.08)).add(curl.mul(1.5)).mul(isTail);
+    const tailA = sin(U.t.mul(wag.mul(9).add(1.5)).add(seed.mul(7))).mul(wag.mul(0.58).add(0.09)).add(curl.mul(1.5)).mul(isTail);
+    const tailBob = sin(phase.mul(2)).mul(aAmp).mul(0.12).mul(isTail);
     p = about(p, piv, rotY, tailA); n = rotY(n, tailA);
-    // wings: modelled spread; folded they lie along the flank (span back, chord down the side, the upper
-    // surface outward); in flight they beat about the shoulder (phase) or hold out for a glide with a little dihedral
+    p = about(p, piv, rotX, tailBob); n = rotX(n, tailBob);
+    // wings: modelled spread; folded they lie along the flank; in flight they beat with supple wingtip lag
     const isWL = eq(role, 7), isWR = eq(role, 8), side = isWL.sub(isWR), isWing = isWL.add(isWR);
     const rel = p.sub(piv), ax = abs(rel.x);
     const foldP = vec3(piv.x.mul(1.3).sub(side.mul(ax).mul(0.12)), piv.y.add(rel.z.mul(0.6)).sub(ax.mul(0.08)), piv.z.sub(ax.mul(0.55)).add(rel.z.mul(0.15)));
-    const flapA = mix(sin(phase).mul(0.85).add(0.2), float(0.12), eq(mode, 7)).mul(side);
+    const tipLag = min(ax.mul(2.5), float(1)).mul(cos(phase)).mul(0.32).mul(float(1).sub(eq(mode, 7)));
+    const flapA = mix(sin(phase).mul(0.85).add(0.18).sub(tipLag), float(0.12), eq(mode, 7)).mul(side);
     const flyP = rotZ(rel, flapA).add(piv);
     p = mix(p, mix(foldP, flyP, fly), isWing);
     n = mix(n, mix(normalize(vec3(side, 0.35, 0)), rotZ(n, flapA), fly), isWing);
+    // smooth stride bob + gentle bounding pitch rock (keeps quadrupeds & hopping rabbits lively, zero sharp cusps)
+    const walkBob = cos(phase.mul(2)).mul(aAmp).mul(0.016).mul(activeWalk);
+    const boundPitch = bound.mul(sin(phase)).mul(aAmp).mul(0.24).mul(activeWalk);
     // lying down: the body drops onto its folded legs; curled up: a ball
-    p = p.add(vec3(0, lie.add(curl).mul(drop).negate(), 0));
+    p = p.add(vec3(0, walkBob.sub(lie.add(curl).mul(drop)), 0));
     p = mix(p, vec3(p.x.mul(1.1), p.y.mul(0.8), p.z.mul(0.78)), curl);
     // the whole body pitches: nose up to sit up, climb a tree trunk or climb in flight (+), down to dive (-)
-    const pitchA = iMisc.w.negate();
+    const pitchA = iMisc.w.negate().add(boundPitch);
     p = rotX(p, pitchA); n = rotX(n, pitchA);
     p = p.mul(sc);
     const yaw = float(Math.PI / 2).sub(iPos.w);
     vN.assign(rotY(n, yaw));
     return rotY(p, yaw).add(iPos.xyz);
   })();
-  m.normalNode = worldToView(normalize(vN));
+  // subtle procedural fur / feather micro-texture perturbation on the normal
+  {
+    const lp = vLoc, isCoat = step(vReg, 2.5).add(eq(vReg, 5)).min(1);
+    const furGrain = vec3(sin(lp.z.mul(130).add(lp.y.mul(80))), sin(lp.x.mul(140).sub(lp.z.mul(90))), sin(lp.y.mul(120).add(lp.x.mul(95))));
+    m.normalNode = worldToView(normalize(vN.add(furGrain.mul(isCoat.mul(0.045)))));
+  }
   m.colorNode = Fn(() => {
     const r = vReg, lp = vLoc, pat = vPat.x, seed = vPat.y;
-    // coat patterns on the main region
+    // coat patterns + fine fur/feather grain
     const n1 = sin(lp.x.mul(9.1).add(seed.mul(13))).mul(sin(lp.y.mul(7.3).add(seed.mul(5)))).mul(sin(lp.z.mul(6.7).add(seed.mul(3))));
     const n2 = sin(lp.x.mul(41).add(lp.z.mul(23)).add(seed)).mul(sin(lp.y.mul(37).sub(lp.z.mul(29))));
+    const furTex = sin(lp.z.mul(110).add(lp.x.mul(75))).mul(sin(lp.y.mul(95))).mul(0.055).add(1);
     const patches = smoothstep(0.02, 0.12, n1.add(sin(lp.z.mul(3.1).add(seed.mul(11))).mul(0.25)));
     const tabby = smoothstep(0.35, 0.65, sin(lp.z.mul(48).add(sin(lp.y.mul(30)).mul(1.5))).mul(0.5).add(0.5));
     const speck = step(0.82, n2.mul(0.5).add(0.5));
@@ -488,13 +512,18 @@ export function animalMaterial() {
     main = mix(main, vC5, speck.mul(eq(pat, 3)));
     main = mix(main, vC1, mottle.mul(eq(pat, 4)).mul(0.6));
     main = mix(main, vC3.mul(0.6).add(vC1.mul(0.4)), patches.mul(eq(pat, 5)));
-    const col0 = main.mul(eq(r, 0)).add(vC1.mul(eq(r, 1))).add(vC2.mul(eq(r, 2))).add(vC3.mul(eq(r, 3))).add(vec3(0.02, 0.018, 0.016).mul(eq(r, 4))).add(vC5.mul(eq(r, 5)));
-    // rain darkens fur and feathers a little
-    const col = col0.mul(float(1).sub(U.wet.mul(0.18).mul(step(r, 2.5))));
+    const isCoat = step(r, 2.5).add(eq(r, 5)).min(1);
+    const col0 = main.mul(eq(r, 0)).add(vC1.mul(eq(r, 1))).add(vC2.mul(eq(r, 2))).add(vC3.mul(eq(r, 3))).add(vec3(0.015, 0.013, 0.011).mul(eq(r, 4))).add(vC5.mul(eq(r, 5)));
+    // Soft anatomical under-body & ground-contact AO so fur & feathers read three-dimensionally
+    const upAO = smoothstep(-0.85, 0.65, normalize(vN).y).mul(0.24).add(0.76);
+    const wet = U.wet.mul(0.2).mul(isCoat);
+    const col = col0.mul(mix(float(1), furTex, isCoat)).mul(upAO).mul(float(1).sub(wet));
     return col.mul(cloudShadow(positionWorld));
   })();
-  // street lamps light them at night; a fox's, cat's or deer's eyes catch the light (eyeshine)
-  m.emissiveNode = lightPool(positionWorld).mul(vC0).mul(0.6).add(vec3(0.75, 0.68, 0.36).mul(eq(vReg, 4)).mul(vPat.z).mul(U.night).mul(0.55));
+  // Differentiated roughness: glossy wet eyes (0.14), wet noses/beaks/hooves (0.36), soft matte fur/feathers (0.86, glossier in rain)
+  m.roughnessNode = mix(mix(mix(float(0.86), float(0.54), U.wet), float(0.36), eq(vReg, 3)), float(0.14), eq(vReg, 4));
+  // street lamps light them at night; a fox's, cat's or deer's eyes catch the light (eyeshine) + subtle daytime eye glint
+  m.emissiveNode = lightPool(positionWorld).mul(vC0).mul(0.6).add(vec3(0.75, 0.68, 0.36).mul(eq(vReg, 4)).mul(vPat.z).mul(U.night).mul(0.55)).add(vec3(0.06).mul(eq(vReg, 4)).mul(float(1).sub(U.night)));
   return m;
 }
 

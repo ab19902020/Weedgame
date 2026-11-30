@@ -211,44 +211,16 @@
    "kind": "cutscene",
    "scene": "smudge",
    "weather": "sunny",
-   "next": "d1",
+   "next": "drops",
    "save": true
   },
   {
-   "id": "d1",
-   "kind": "drop",
-   "drop": 1,
-   "next": "d2"
-  },
-  {
-   "id": "d2",
-   "kind": "drop",
-   "drop": 2,
-   "next": "d3"
-  },
-  {
-   "id": "d3",
-   "kind": "drop",
-   "drop": 3,
-   "next": "d4"
-  },
-  {
-   "id": "d4",
-   "kind": "drop",
-   "drop": 4,
-   "next": "d5"
-  },
-  {
-   "id": "d5",
-   "kind": "drop",
-   "drop": 5,
-   "next": "d6"
-  },
-  {
-   "id": "d6",
-   "kind": "drop",
-   "drop": 6,
-   "next": "chase"
+   "id": "drops",
+   "kind": "drops",
+   "part": "Part 2 · Ten Drops",
+   "weather": "sunnyNoon",
+   "next": "chase",
+   "save": true
   },
   {
    "id": "chase",
@@ -305,13 +277,14 @@
    ],
    "recipient": "R1",
    "look": {
+    "female": true,
     "h": 0.95,
     "top": 14059170,
     "legs": 3355443,
     "hair": 13421772
    },
    "twist": "easy",
-   "objective": "Drop 1 of 6 · Dawlish Road"
+   "objective": "Dawlish Road"
   },
   {
    "n": 2,
@@ -321,7 +294,7 @@
     -7354,
     291
    ],
-   "radius": 14,
+   "radius": 15,
    "weather": "sunnyAfternoon",
    "text": "KEZ_TXT_D2",
    "lines": [
@@ -332,11 +305,11 @@
    "twist": "timed",
    "timer": 150,
    "lateLine": "D2_LATE",
-   "objective": "Drop 2 of 6 · Gillette Way · get there sharpish"
+   "objective": "Gillette Way"
   },
   {
    "n": 3,
-   "name": "Lincoln Road (round the back, Surrey Road)",
+   "name": "Surrey Road (round the back of Lincoln Road)",
    "road": "Surrey Road",
    "at": [
     -7021,
@@ -351,7 +324,7 @@
     "radius": 16,
     "line": "KEZ_TXT_D3_FRONT"
    },
-   "radius": 14,
+   "radius": 15,
    "weather": "overcast",
    "text": "KEZ_TXT_D3",
    "lines": [
@@ -360,7 +333,7 @@
    ],
    "recipient": "R3",
    "twist": "stealth",
-   "objective": "Drop 3 of 6 · park round the back, off Lincoln Road"
+   "objective": "Surrey Road (round the back)"
   },
   {
    "n": 4,
@@ -384,7 +357,7 @@
    "recipient": "R4",
    "twist": "traffic",
    "traffic": 1.6,
-   "objective": "Drop 4 of 6 · Whitley Street · rush hour"
+   "objective": "Whitley Street"
   },
   {
    "n": 5,
@@ -417,8 +390,8 @@
    ],
    "recipient": "R5",
    "twist": "redirect",
-   "objective": "Drop 5 of 6 · the shop on the corner, Upper Redlands Road",
-   "objectiveRedirect": "Drop 5 of 6 · Jase has moved: the bus stop at Christchurch Green"
+   "objective": "Upper Redlands Road",
+   "objectiveRedirect": "Bus stop at Christchurch Green (Jase moved)"
   },
   {
    "n": 6,
@@ -440,7 +413,109 @@
     "D6_002",
     "D6_003"
    ],
-   "objective": "Drop 6 of 6 · Stanhope Road · last one"
+   "objective": "Stanhope Road"
+  },
+  {
+   "n": 7,
+   "name": "Tavistock Road",
+   "road": "Tavistock Road",
+   "at": [
+    -7109,
+    -81
+   ],
+   "radius": 15,
+   "weather": "sunnyNoon",
+   "lines": [
+    "D1_001",
+    "D1_002"
+   ],
+   "recipient": "R1",
+   "look": {
+    "female": true,
+    "h": 0.94,
+    "top": 6168363,
+    "legs": 2042692,
+    "hair": 9868950
+   },
+   "twist": "quick",
+   "objective": "Tavistock Road"
+  },
+  {
+   "n": 8,
+   "name": "Blagdon Road",
+   "road": "Blagdon Road",
+   "at": [
+    -6494,
+    394
+   ],
+   "radius": 15,
+   "weather": "sunnyAfternoon",
+   "lines": [
+    "D2_001",
+    "D2_002"
+   ],
+   "recipient": "R2",
+   "look": {
+    "female": false,
+    "h": 1.0,
+    "top": 2837388,
+    "legs": 1778227,
+    "hair": 3022872,
+    "cap": true
+   },
+   "twist": "quick",
+   "objective": "Blagdon Road"
+  },
+  {
+   "n": 9,
+   "name": "Northcourt Avenue",
+   "road": "Northcourt Avenue",
+   "at": [
+    -6025,
+    -343
+   ],
+   "radius": 15,
+   "weather": "overcast",
+   "lines": [
+    "D3_001",
+    "D3_002"
+   ],
+   "recipient": "R3",
+   "look": {
+    "female": false,
+    "h": 0.98,
+    "top": 3026483,
+    "legs": 1184274,
+    "hair": 1446157,
+    "hood": true
+   },
+   "twist": "quick",
+   "objective": "Northcourt Avenue"
+  },
+  {
+   "n": 10,
+   "name": "Cintra Avenue",
+   "road": "Cintra Avenue",
+   "at": [
+    -6614,
+    -994
+   ],
+   "radius": 15,
+   "weather": "lightRain",
+   "lines": [
+    "D4_001",
+    "D4_002"
+   ],
+   "recipient": "R4",
+   "look": {
+    "female": false,
+    "h": 1.01,
+    "top": 5198642,
+    "legs": 3426923,
+    "hair": 5125668
+   },
+   "twist": "quick",
+   "objective": "Cintra Avenue"
   }
  ],
  "chase": {
