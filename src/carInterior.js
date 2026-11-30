@@ -125,7 +125,8 @@ export function cabinLayout(model, def, lines = null) {
   // (a measured sill stands, however low the roof: the door must come up to the glass)
   belt = lines?.belt != null ? Math.min(belt, eye - 0.06) : Math.min(belt, eye - 0.24);
   scut = Math.max(scut ?? belt + 0.03, belt);
-  const dashTop = Math.min(eye - ({ sport: 0.3, suv: 0.36, van: 0.42, car: 0.33 })[kind], scut + 0.02);
+  // (v0.67: the cowl lower in the sports and everyday cabins, more road over it from the seat)
+  const dashTop = Math.min(eye - ({ sport: 0.36, suv: 0.37, van: 0.42, car: 0.37 })[kind], scut + 0.02);
   const gap = ({ sport: 0.7, suv: 0.6, van: 0.55, car: 0.64 })[kind];
   let dashBack = Math.max(ws1 + 0.05, ws0 - ({ sport: 0.62, suv: 0.5, van: 0.4, car: 0.56 })[kind]);
   // the eye about 40 cm behind the top of the windscreen, as in a real car; the dash comes back to meet the wheel
@@ -139,7 +140,7 @@ export function cabinLayout(model, def, lines = null) {
   const rear = kind !== 'van' && eyeX - roofEnd > 0.8;
   const driver = Math.min(DRIVER, Math.max(0.3, inner * 0.62));
   return { kind, driver, L, W, H, roofY, eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofEnd, rear, axF, axR, measured: !!lines && !S,
-    wheel: { x: Math.min(dashBack - 0.06, eyeX + ({ sport: 0.5, suv: 0.46, van: 0.42, car: 0.49 })[kind]), y: eye - ({ sport: 0.33, suv: 0.38, van: 0.46, car: 0.36 })[kind], z: driver, tilt: ({ sport: 0.32, suv: 0.42, van: 0.62, car: 0.38 })[kind], r: kind === 'van' ? 0.2 : 0.185 } };
+    wheel: { x: Math.min(dashBack - 0.06, eyeX + ({ sport: 0.5, suv: 0.46, van: 0.42, car: 0.49 })[kind]), y: eye - ({ sport: 0.37, suv: 0.39, van: 0.46, car: 0.39 })[kind], z: driver, tilt: ({ sport: 0.32, suv: 0.42, van: 0.62, car: 0.38 })[kind], r: kind === 'van' ? 0.2 : 0.185 } };
 }
 
 // ---------------------------------------------------------------------------------------- materials

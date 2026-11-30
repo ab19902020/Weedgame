@@ -239,7 +239,7 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 66 : 58) : c.baseFov;   // (narrower from the seat: a wide view stretched the cabin at the edges of a wide screen)
+    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 66 : (G.racing?.race || G.cockpitRacing) ? 62 : 58) : c.baseFov;   // (narrower from the seat: a wide view stretched the cabin at the edges of a wide screen)
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0;
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
@@ -289,7 +289,13 @@ export class Brothers {
       s.x = ex + hd.x; s.y = ey + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
       // look down enough that the wheel and the hands sit in the lower part of the view, the road ahead above them
       // (a van or a 4x4 sits you higher over a lower dash: look down a little more, so the wheel and dials stay in view)
-      s.ahead = 10; s.dip = Hd ? 2.05 : Lc?.kind === 'van' ? 1.75 : Lc?.kind === 'suv' ? 1.3 : 1.1; s.lock = 0.45;
+      // (v0.67) racing: the gaze almost level, the road ahead filling the middle of the screen, the top of the wheel and
+      // the dials along the bottom, as a racing game's cockpit view
+      const racing = !!G.racing?.race || !!G.cockpitRacing;
+      s.ahead = 10; s.dip = Hd ? (racing ? 1.4 : 2.05) : Lc?.kind === 'van' ? (racing ? 1.2 : 1.75) : Lc?.kind === 'suv' ? (racing ? 0.85 : 1.3) : racing ? 0.55 : 1.1; s.lock = 0.45;
+      // (and sat 15 cm nearer the windscreen in a car's own cabin, 10 in a 4x4: the screen's opening fills more of the
+      // view, so a low car's dash and roof don't squeeze the road into a slot)
+      if (racing && !Hd) s.x += Lc?.kind === 'suv' || Lc?.kind === 'van' ? 0.1 : 0.15;
       // (placed on the unsprung car now, for the streaming and the sound this frame; VehicleRenderer refines it)
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;

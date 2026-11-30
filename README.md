@@ -45,6 +45,38 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.67.0
+
+Racing:
+
+* **Rivals brake like drivers.** They used to look 8 m down the road and stand on the brakes at the last moment,
+  peaking at 1.7 g, so you went into the back of them. They now look 120 m ahead, slow for each corner at a
+  comfortable 0.5 g, and press the brake pedal progressively. Their brake lights come on earlier and stay on. Over the
+  six races (`tools/racing/rivalBraking.mjs`):
+  * peak braking 1.7 g → about 0.95 g;
+  * time braking harder than 0.6 g 89 s → 36 s;
+  * sudden brake stabs 174 → 0;
+  * lap times no slower.
+* **The racing line, your way:** Menu → Settings → **Racing line**:
+  * **Full**: arrows all the way round;
+  * **Corners**: only the bends, the braking zones and the 40 m leading into them;
+  * **Off**.
+
+  The arrows are bigger and brighter and reach 200 m ahead (150 m before). They're green where you can stay flat out,
+  amber to lift and red to brake.
+* **A touch isn't a crash:**
+  * a rival's knock no longer switches your stability control off for a second (that's for the police's PIT
+    manoeuvre), so a tap doesn't snap the car sideways;
+  * rubbing doors with a rival scrapes off a third as much speed;
+  * a wall takes 30% less in a race.
+* **A cockpit view for racing:**
+  * in a race, the driver's-seat view sits 15 cm nearer the windscreen (10 in a 4x4) and looks almost level, with
+    the road filling the middle of the screen, the top of the wheel and the dials along the bottom, and a slightly
+    wider view;
+  * every sports and everyday cabin has a lower dash and wheel, in free roam too.
+
+  The low supercars (the F40 and the Lambo) gain the most.
+
 ## New in v0.66.0
 
 * **Engines don't whine any more.** Pulling away in first gear sounded windy and whiny in every car, for three
