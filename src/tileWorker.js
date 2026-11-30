@@ -1,5 +1,6 @@
 // Tile worker: fetches world tiles and turns them into GPU-ready typed arrays.
 // Everything here is plain math so the main thread never stalls on geometry.
+import { BIN } from './binMesh.js';
 import { makePlan } from './interiorPlan.js';
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 import { inflate, decode } from './data.js';
@@ -1628,10 +1629,18 @@ function box(B, x, y, z, ang, hx, hy, hz, id) {
   }
   quad(B, P(-hx, 2 * hy, -hz), P(hx, 2 * hy, -hz), P(hx, 2 * hy, hz), P(-hx, 2 * hy, hz), [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [id]);
 }
+// (v0.65: the supplied wheelie bin, src/binMesh.js, about 100 triangles: a tapered body with its rim and handle, a
+// lidded top and two wheels, in place of three boxes; each face turned outwards from the bin's middle)
 function wheelieBin(B, x, y, z, ang, lidId) {
-  box(B, x, y + 0.08, z, ang, 0.29, 0.48, 0.34, lidId === 17 ? 17 : 10);
-  box(B, x, y + 1.04, z - 0.0, ang, 0.31, 0.025, 0.37, lidId);
-  for (const sd of [-1, 1]) box(B, x - Math.sin(ang) * sd * 0.24 - Math.cos(ang) * 0.0, y, z + Math.cos(ang) * sd * 0.24, ang, 0.1, 0.1, 0.03, 17);
+  const ca = Math.cos(ang), sa = Math.sin(ang), P = (u, v, w) => [x + u * ca - w * sa, y + v, z + u * sa + w * ca];
+  const part = (T, id) => {
+    for (let k = 0; k + 8 < T.length; k += 9) {
+      const a = P(T[k], T[k + 1], T[k + 2]), b = P(T[k + 3], T[k + 4], T[k + 5]), c = P(T[k + 6], T[k + 7], T[k + 8]);
+      const mu = (T[k] + T[k + 3] + T[k + 6]) / 3, mv = (T[k + 1] + T[k + 4] + T[k + 7]) / 3 - 0.55, mw = (T[k + 2] + T[k + 5] + T[k + 8]) / 3;
+      tri(B, a, b, c, [mu * ca - mw * sa, mv, mu * sa + mw * ca], null, [id]);
+    }
+  };
+  part(BIN.body, lidId === 17 ? 17 : 10); part(BIN.lid, lidId); part(BIN.wheels, 17);
 }
 function pillarBox(B, x, y, z, ang) {
   box(B, x, y, z, ang, 0.24, 0.72, 0.24, 13);

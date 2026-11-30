@@ -45,6 +45,34 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
 
 In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
 
+## New in v0.65.0
+
+* **New cars**, from the models you sent:
+  * a **Ferrari F40** (twin-turbo, rear drive, light);
+  * a **Lamborghini-style wedge** (four-wheel drive);
+  * a **Jeep Renegade** in its own texture.
+  The supercars are on the race grids and in the phone's race garage, and turn up rarely in traffic. The Renegade is
+  a common sight. Dev → Vehicles has all three under Racing & sports cars.
+* **The Maserati is retired** from traffic, the race grids and the garage. Its source is a rough model of half a
+  car, and it couldn't be made whole. The F40 takes its place. A Maserati in a saved game still loads.
+* **Racing is easier.** In a race your car has 10% more grip, and the wheel turns a fifth quicker at speed. The
+  stability control no longer holds the car well short of the turn you ask for at racing speeds (it allowed 56% of
+  it at 100 km/h and 39% at 140). Turning 45° at 100 km/h now takes about 8% less time, and no car spins in the
+  handling tests. Free-roam driving is unchanged. The AI racers don't get the extra grip.
+* **Real furniture in the homes.** The CouchSet sofas and armchair are in each room's upholstery colour, and the
+  L-shaped sofa is built from them. One home in three has the black leather armchair. Homes also get the Cozy pack's
+  coffee table, tripod floor lamp and potted plant.
+* **Better wheelie bins.** Every wheelie bin in the streets is now the supplied model, with a tapered body, lid,
+  handle and wheels (about 100 triangles) instead of three boxes.
+* **Everything you've sent is archived** in `source-assets/supplied/` (cars, characters, furniture, props), with an
+  index of what each file is and whether it's in the game. Not used, and why:
+  * the open-door Ferrari: its doors and bonnet are modelled open;
+  * the Demon: a monster;
+  * the rat: a static mesh; the game's rats are animated;
+  * the base man rig: plainer than the game's people;
+  * the low-poly people and the Nissan GT-R: Maya and 3ds Max files only;
+  * the campfire: nowhere in the map has one yet.
+
 ## New in v0.64.0
 
 The radio, rebuilt along the lines of GTA's:

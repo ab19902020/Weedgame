@@ -36,6 +36,15 @@ The five sports cars, a classic **Porsche 911**, an **Audi TT RS**, a **Maserati
 
 The race routes in `www/world/races.json` are built from the game's own OSM road network (ODbL) by `tools/racing/build_races.mjs`.
 
+The v0.65 supplied models (all archived in `source-assets/supplied/`, with an index of what each is and where it is
+used): the **Ferrari F40**, a **Lamborghini-style supercar** ("Lambo Car", from a low-poly car pack) and a **Jeep
+Renegade 2016** (with its texture) are `www/vehicles/supercars.*`, made by `tools/vehicles/bake-new-cars.sh` (the
+Jeep's ASCII FBX read by `tools/vehicles/fbxascii2obj.py`, then the sports cars' Blender and bake stages). The
+**CouchSet01** sofas and armchair, the **Cozy Living Room** free pack's coffee table, floor lamp and plant and a
+**black leather chair** are `www/interiors/furniture.json` (`tools/interiors/furniture_blender.py`), and a **wheelie
+bin** is `src/binMesh.js` (`tools/interiors/bin_blender.py`). Their licences were not supplied with them; they are
+used as the project owner's assets.
+
 The other supplied packs in `source-assets/incoming/` (the AmiPolyGon forest pack and the Crayon trees, too cartoon-like beside the game's trees; the Designersoup low-poly cars, fantasy and off-road styles; the rest of Crayon City) are archived there and not in the game.
 
 ## Sound recordings

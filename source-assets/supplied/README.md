@@ -8,11 +8,11 @@ are used as the owner's assets.
 
 | File | What it is | In the game |
 |---|---|---|
-| `ferrarif40.fbx` | Ferrari F40 | v0.65: `f40` (tools/vehicles/newcars_blender.py) |
-| `ferrari.fbx` | Ferrari supercar, doors and bonnet modelled open | v0.65: `ferrari` |
+| `ferrarif40.fbx` | Ferrari F40 | v0.65: `f40` (tools/vehicles/bake-new-cars.sh) |
+| `ferrari.fbx` | Ferrari supercar, doors and bonnet modelled open, no materials | no: its doors and bonnet would have to be re-hung shut; the F40 is the game's Ferrari |
 | `LowPolyCarFBX.zip` | "Lambo Car", a Lamborghini-style supercar (dense, in centimetres) | v0.65: `lambo` |
 | `Jeep_Renegade_2016_fbx.zip` | Jeep Renegade 2016 with its texture (ASCII FBX) | v0.65: `renegade` |
-| `Maserati_GT_FBX.zip` | Maserati GranTurismo (half a car, mirrored on import) | v0.48: `maseratigt`, rebuilt in v0.65 |
+| `Maserati_GT_FBX.zip` | Maserati GranTurismo (half a car, mirrored on import) | v0.48 `maseratigt`; retired from traffic, races and the garage in v0.65 (a rough source), kept for saved games |
 | `porsche_blend.rar`, `AudiTTRSgame-readyfbx.rar`, `JaguarXKRGT2.rar`, `mercedes-benz_g-class_free_download.glb`, `MercedesGClass_Textures.zip` | Porsche 911, Audi TT RS, Jaguar XKR GT2, Mercedes G-Class | v0.48 sports cars |
 | `range_rover_3d_model.glb` | the brothers' Range Rover | `www/vehicles/rangerover.glb` |
 | `Nissan_GT-R_maya7.zip`, `nissan_gtr_max8.zip`, `car1.max` | Nissan GT-R, a car | no: Maya and 3ds Max scenes only |
@@ -27,15 +27,17 @@ are used as the owner's assets.
 | `Base_Man_Rig_4.1_ver01.fbx`, `Base_Man_Rig_3.3_ver01.blend`, `Base_Man_Rig_4.2_ver01.blend` | a plain rigged base man (about 1,000 vertices) | no: the game's people are more detailed |
 | `D3D-LoPolyPeopleVol1-Sample-*.zip` | a low-poly person (Maya, 3ds Max/V-Ray and Atlo scenes) | no: no format outside those programs |
 | `Demon.fbx` | a monster creature | no: nothing in a Berkshire town for it |
-| `rat.rar` | a rat | v0.65: rats by the bins (`src/rats.js`) |
+| `rat.rar` | a rat (a static 212-vertex mesh) | no: the game's rats (wildlife) are animated and already more detailed |
 
 ## furniture/
 
-`CouchSet01.blend/.fbx` (three sofas), `FreePack_CozyLivingRoom.blend/.fbx` (sofa, armchair, coffee table, rug, lamp,
-shelves, plants, pictures), `black_leather_chair.fbx` (an armchair): v0.65, in the flats and houses
-(`www/interiors/furniture.*`).
+`CouchSet01.blend/.fbx` (three-seat and two-seat sofas, an armchair), `FreePack_CozyLivingRoom.blend/.fbx` (coffee
+table, floor lamp, plants, cabinet and more), `black_leather_chair.fbx` (an armchair): v0.65, in the homes
+(`www/interiors/furniture.json`, tools/interiors/furniture_blender.py): the sofas and armchair in each room's
+upholstery colour, the leather chair in one home in three, the Cozy coffee table, floor lamp and plant.
 
 ## props/
 
-`Trashbin.fbx` (a bin), `Campfire_FBX.zip` (a campfire, with an animated version), `Basketball_Post.max.zip`
-(3ds Max only, not used).
+`Trashbin.fbx` (a wheelie bin): v0.65, every wheelie bin in the streets (`src/binMesh.js`, about 100 triangles,
+tools/interiors/bin_blender.py). `Campfire_FBX.zip` (a campfire, with an animated version): not yet (nowhere in the
+map has a fire). `Basketball_Post.max.zip`: 3ds Max only, not used.
