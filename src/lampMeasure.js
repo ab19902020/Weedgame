@@ -40,11 +40,14 @@ export const CALIBRATED_LAMPS = {
   rangerover: {
     calibrated: true,
     fx: 2.38, fy: 1.01, fz: 0.80,
-    rx: -2.38, ry: 1.06, rz: 0.88,
+    // v0.69.2: the slim rear lamp strips sit on the tailgate face (the body ends at -2.47) and
+    // inboard of the tapered rear corners; -2.38/0.88 put them 9 cm inside the corner, so the far
+    // glow hung beside the car in rear-three-quarter views and the near one was buried in the body.
+    rx: -2.45, ry: 1.06, rz: 0.80,
     drl: { x: 2.39, y: 0.96, z: 0.78 },
-    brake: { x: -2.38, y: 1.06, z: 0.88 },
+    brake: { x: -2.45, y: 1.06, z: 0.80 },
     indF: { x: 2.34, y: 1.01, z: 0.88 },
-    indR: { x: -2.36, y: 1.06, z: 0.92 },
+    indR: { x: -2.44, y: 1.06, z: 0.84 },
   },
 };
 

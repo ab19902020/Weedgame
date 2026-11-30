@@ -391,6 +391,7 @@ export class VehicleRenderer {
     this.feet.count=0;this.drivingLamp.intensity=0;
     for(const mesh of this.legs) mesh.count=0;
     let wn = 0, sn = 0;
+    this.frameNo = (this.frameNo || 0) + 1;
     const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - this.t0) / 1000)); this.t0 = now;
     const FAR2 = FAR_LOD * FAR_LOD;
     const md2 = maxDist * maxDist;
@@ -418,6 +419,10 @@ export class VehicleRenderer {
         this._e.set((v.roll || 0) + bank + S.r + fr, -v.heading, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
         this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(1, 1, 1));
       } else this._m.copy(this._g);
+      // (v0.69.2) the sprung body's pose this frame, for the lamp glows (carLights.js): they sat on the ground pose, so
+      // under braking (the nose dips, the tail rises 10 cm and more), on a hill or rolling in a corner, the brake and
+      // head lamp glows hung below or beside the lamps on the body
+      (v._bm ||= new THREE.Matrix4()).copy(this._m); v._bmF = this.frameNo;
       // your car from the driver's seat: its cabin on the sprung body (carInterior.js; the Range Rovers and the buses
       // bring their own), and the camera fixed to that same body, so the dash never swims against the view
       if (v.camInside && def.wheels !== 2) {
