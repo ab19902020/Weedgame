@@ -1,1 +1,106 @@
-PLACEHOLDER
+diff --git a/README.md b/README.md
+index 2ef7ced7..933a88ee 100644
+--- a/README.md
++++ b/README.md
+@@ -11,6 +11,14 @@ A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the
+ * `docs/PERF-CHECKLIST.md`: how to record real frame times on a phone with the perf flythrough.
+ * `docs/handoff/grok.md` and `docs/briefs/visual-overhaul-notes.md`: hand-off notes for the simulation/performance and visual work.
+ 
++## New in v0.71.0 (Living World, Zero Pop-In & FPS Overhaul)
++
++* **Zero pop-in vehicles, buses & emergency units**: `Traffic.spawnSafe()` blocks spawning inside the camera frustum, within a speed-scaled minimum bubble, and inside the player's forward driving corridor; buses (`Buses.update`), kerbside parking (`Parking.onLoad`), and emergency units (`Emergency.sendFrom`) all enforce strict out-of-sight spawn & vehicle clearance, while `VehicleRenderer.draw()` eases spawns and far-horizon draw edges smoothly instead of hard-popping.
++* **Purposeful NPC life & commuting**: pedestrians immediately adopt time-of-day routines (commuting to work, shops, stations, parks, home, and bus stops across a widened 280 m search); commuters break into a jog to catch approaching buses; waiting bus queues turn toward oncoming buses; alighting passengers head straight to new destinations; buses pull left to the kerb with left indicators and signal right before merging back into traffic.
++* **Smarter NPC cars, police, fire engines & ambulances**: all siren vehicles clear a 78 m forward corridor with NPC cars pulling cleanly to the left kerb with left blinkers on; cars brake earlier for zebra crossings and respond to player horns; police patrol arterial town hotspots with livelier natural incidents; ambient cross-town fire engine and ambulance blue-light transit runs keep Berkshire's emergency services genuinely alive.
++* **Frame-rate overhaul + richer visuals**: frustum culling behind the camera for vehicles and pedestrians, dynamic per-batch sun shadow-box gating (`castShadow` only when an actor is inside the shadow extent), distant citizen-to-far-crowd batch consolidation (cutting up to 14 citizen draw calls in town centres), budget-aware vehicle LOD & wheel distance culling, halved sky-cube cloud raymarch frequency on Medium/Low & races, and crisper AgX grading at zero extra GPU cost.
++* **Clean car bonnets & fast ground light reflections**: calibrated clearcoat roughness (`0.17–0.18`), metalness (`0.24–0.28`), IBL intensity, and restrained High-preset SSR eliminate harsh/ripped-off mirror patches on Range Rover and traffic bonnets/roofs; wet-road & water reflection loops are gated by dynamic `U.wetLightN` (`0` in daylight/dry, capped to `3 / 5 / 8` lights by preset on wet nights instead of looping 16 lights per pixel 100% of the time), and traffic-light / headlight / brake ground reflections are restrained to realistic levels.
++
+ ## Play
+ 
+ * **Android**: install `builds/Green-County-0.35.0-dev.apk`. It was built in another container from v0.21.1's compiled wrapper and signed with that container's development key (SHA-256 2e5c0581…, the key of v0.19.0, v0.21.0, v0.22.0, the Road Atlas build of v0.23.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.29.0, v0.30.0, v0.31.0, v0.32.0, v0.33.0 and v0.34.0), so those update in place. Every other build used another key: the original key of v0.20.x and v0.21.1, or the key of Grok's builds of v0.23.0, v0.24.0 and v0.25.0 (d5f3f7bb…). Coming from any of those, uninstall Green County first (saved games on the device go with it). Landscape only.
+@@ -45,8 +53,58 @@ URL options (browser): `?backend=webgl|webgpu`, `?quality=low|medium|high`, `?pe
+ 
+ In menus the D-pad or left stick moves between buttons, Cross chooses and Circle goes back. The pub games and the console games get a pointer on the left stick (Cross clicks and drags). Rumble goes to the pad through the browser or the Android app; the DualSense's trigger effects need Settings → DualSense triggers in a desktop Chrome or Edge (Android has no way for an app to drive them).
+ 
++## New in v0.70.0
++
++* **NPC realism & smooth biomechanical walking (`src/peds.js`, `src/humans.js`, `src/faceBake.js`)**:
++  * Eliminated the choppy "2 fps" / robotic street NPC gait by replacing noisy raw `distance / dt` speed spikes and hard separation teleports with exponentially smoothed locomotion speed, continuous unwrapped stride phase, framerate-independent ground/heading damping, and smooth crowd repulsion.
++  * Upgraded the vertex gait shader with asymmetric hip stride, double-peak knee flexion (swing clearance + heel-strike loading cushion), heel-to-toe ankle roll, smooth `C∞` cosine vertical bob, pelvic/shoulder counter-roll, head counter-stabilization, and softer joint blends.
++  * Upgraded the 14 supplied citizen models (`texturedLook`) with rest-pose anatomical ambient occlusion, anti-aliased cloth weave & joint-crease normal detail, differentiated skin/hair/shoe/fabric roughness, subtle skin SSS warmth, and corneal eye catchlights on procedural faces.
++* **Wildlife & pets realism (`src/wildlifeSim.js`, `src/wildlife.js`, `src/wildlifeModels.js`)**:
++  * Extended full-rate animal simulation out to 90 m and added continuous drift-free phase advancement on far LOD ticks plus display-side easing for pitch, head drop, and look so distant herds and birds never stutter.
++  * Upgraded quadruped models with multi-segment jointed upper legs, knee/hock joints, tapered shins, paws/hooves, rounder anatomical torso/haunch/chest forms, secondary lower-leg knee/hock articulation in the shader, supple bird wingtip lag, procedural fur/feather micro-texture detail, under-body AO, and glossy eyes.
++* **Chapter 1 polish — cow head removed, upgraded cutscenes, and 10 open-order drops (`src/story/cowHead.js`, `src/story/cutscene.js`, `src/story/story.js`, `src/story/markers.js`, `src/hud.js`, `www/data/story/chapter1_opening.json`)**:
++  * Permanently removed the cow-head mask from Dez in Chapter 1 so he always keeps his real human head with subtle lip-sync-driven speaking head motion.
++  * Overhauled Chapter 1 cutscenes (`lastOrders` in The Shepherd's Crook, `smudge` in Whitley, and kerbside drop handovers) with smooth FOV & look-target camera blends, handheld drift, dramatic camera jolts, warm temporary interior lighting, animated Brian walk-around (no teleport), tapered pint glasses on a swaying tray, duffel bag & taped drop parcel props, and a rear-street police ambush shot on the final drop.
++  * After picking up the bag from Smudge in Whitley, **all 10 drops** across Whitley and South Reading appear simultaneously as numbered beacons in 3D, on the minimap, and auto-framed on the Road Atlas so you can plan and complete them in any order (tap any numbered drop on the atlas or drive straight to it; nearest drop auto-routes on Sat-Nav).
++* **Heavy-area & racing frame-rate overhaul (`src/perf.js`, `src/atmos.js`, `src/post.js`, `src/main.js`, `src/raceFx.js`, `src/app.js`, `src/tiles.js`)**:
++  * Added full LOD0 tile frustum + shadow-box culling, dynamic per-tile `castShadow` gating outside the sun shadow box, missing distance culling for street lamps and fences/walls (`structMesh`), high-speed/racing clutter LOD scaling (`0.72×`), and deferred LOD1/canopy merges during active races.
++  * Eliminated dry-weather building-footprint scanline rasterization (`updateCover`), daytime light-pool rasterization (`updateLights`), and dry-road wet-reflection light scanning/sorting (`updateNearLights`).
++  * Deferred mid-race 6-face sky PMREM cubemap rebuilds, relaxed racing sun shadow-map cadence by +1 frame, cached all racing-line chevron & gate ground heights (0 ground queries/frame vs 70/frame), downscaled the 2D speed-line canvas on Low/Medium (56% less Android compositor fillrate), paused non-visible ambient world systems during races, protected the 1-tile-per-frame commit cap from single-frame hitches, and sped up dynamic-resolution down-step response in dense town centres.
++
+ ## New in v0.69.0
+ 
++Visuals, headlights, buildings, racing & frame rate:
++
++* **Smooth tile streaming & lower GPU overhead (`src/tiles.js`, `src/perf.js`, `src/post.js`, `src/main.js`, `src/signs.js`).**
++  * Main-thread tile commits are capped at 1 tile per frame during active play and prioritized along the player's direction of travel; terrain `aslot` buffers are pooled on unload and tile collision cells are indexed per tile (`O(tile)` instead of scanning the whole grid) to avoid GC and main-thread hitches mid-race.
++  * Medium FSR feeds the graded pass directly into `fsr1` instead of running an extra full-screen FXAA RTT copy every frame, dropping `renderer.render` CPU overhead by **20–23%** across all three `RaceBench` passes (`parked` 185.6 → 148.9 ms, `cruise30` 48.0 → 36.9 ms, `race70` 55.3 → 42.6 ms).
++  * Sun shadow-map updates skip deep night (`sunIntensity ≤ 0.015`), throttle when the sun angle and focus barely move, and run on a 3-frame cadence on Low (`shadow.every: 3`); per-frame `THREE.Color` allocations in `updateLighting` are eliminated.
++  * Road markings, street props, and shop signs dissolve smoothly via screen-space dithered distance fades (`markFar`, `propFar`, `signFar`), detail mesh visibility uses a 12 m hysteresis band, and bush cutoff matches `treeDist` so nothing snaps abruptly at speed.
++* **Glitch-free racing & balanced rivals (`src/raceProps.js`, `src/raceFx.js`, `src/raceFeel.js`, `src/racing.js`, `src/carPhysics.js`).**
++  * All race checkpoint arches (shared unit-radius torus geometries scaled to road width), finish banners, chequered strips, checkpoint number textures, streak sprites, screen flag canvas, and nitro `fireFx` are pre-allocated during race setup/countdown so zero meshes, geometries, or shaders are created mid-race; checkpoint flash uses a zero-allocation timer (`racing.fx.update` down **36%** during `race70`).
++  * Start-gantry creation/disposal is deferred while a race is active.
++  * Checkpoint detection uses swept segment tests (`crossedGate` / `checkSweptCheckpoint`, `prevPos → currPos`) so high-speed passes during frame hitches never miss a gate.
++  * Frame `dt` spikes are clamped (`clampDt(dt, 0.05)`) with fixed-cap physics sub-stepping (`h ≤ 1/120 s`), 2× AI sub-stepping above 25 ms, and smoothed kerb step-ups so cars never jitter or bounce off kerbs.
++  * AI rivals get balanced cornering grip (`RIVAL_FEEL`) and crisper exit throttle while strictly keeping v0.67's early smooth braking (`tools/racing/rivalBraking.mjs`: **0** brake stabs, `0.91–1.03 g` peak braking across all 6 venues).
++* **Zero sunken hillside buildings & photographic TSL facades (`src/buildingSeat.js`, `src/tileWorker.js`, `src/materials.js`).**
++  * Every building samples ground elevation across its full footprint perimeter (every corner and every ~1.5 m along walls, 0.5 m outward along true wall normals) plus its centroid (`minGroundY`, `maxGroundY`, `medianGroundY`). Ground-floor doorways/windows are seated so uphill edges are never buried > 0.25 m, and a matching coursed brick/stone plinth skirt extends 1.2–2.8 m below `minGroundY` so downhill corners never float.
++
++  Measured over every building on the map (86,400) with `tools/test/buildingGround.mjs`:
++
++  | | Before (v0.68.0) | After (v0.69.0) |
++  |---|---|---|
++  | Buried on every side | 0 | 0 |
++  | Uphill edge sunk > 0.5 m (`slopeSunk`) | 1,704 (worst 5.26 m) | 0 (worst 0.00 m) |
++  | Floating downhill corner (`floating`) | — | 0 (worst 0.00 m) |
++
++  * Photographic TSL facade pass: deeper directionally shaded window reveals (`0.155 m` on masonry), top lintel shadows, projecting sills, varied pleated curtains and roller/Venetian blinds (strictly preserving v0.68's grazing-angle anti-glare fix), coursed ashlar/engineering-brick plinth skirts with damp-proof course and rain splashback darkening, roof-eaves rain weathering, richer per-building Berkshire brick/mortar/render colour and roughness variation, and crisper recessed high-street shopfronts with stallrisers and fascia contrast.
++* **Calibrated vehicle lamps, wet-road headlight pools & paint polish (`src/lampMeasure.js`, `src/carLights.js`, `src/vehicles.js`, `src/carModel.js`).**
++  * Exact mesh-calibrated socket layouts (`CALIBRATED_LAMPS`) for the Mercedes-AMG G63, Jeep Renegade, Lamborghini-style wedge, and Range Rover covering headlights, DRLs, brake lights, tail lights, and front/rear indicators (fixing G-Class rear lamps sitting on the rear body rather than the spare tyre), plus flush lens glows across all models.
++  * Lightweight instanced ground headlight light-cone pools (`MAXH = 48`, zero extra dynamic scene lights) for the player and nearby lit vehicles (`< 65 m`) at dusk/night and in rain, stretching and brightening cleanly with road wetness (`U.wet`).
++  * Refined vehicle paint clearcoat Fresnel, metallic highlights, chrome, balanced glass tint, and night body-line glints.
++
++Voice-overs & radio presenter:
++
+ The game is voiced. Every line is generated with Fish Audio's text-to-speech (model `s2.1-pro-free`), using voices
+ from its library picked for the accents in the script. The tool is `tools/audio/fish_vo.py`.
+ 
+@@ -83,7 +141,7 @@ from its library picked for the accents in the script. The tool is `tools/audio/
+   * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json` and `barks.json`.
+   * The clips are mono 64 kb/s MP3s, trimmed and levelled to -16 LUFS: about 10 MB in all.
+   * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
+-  * Tests: `voices.test.mjs` (new) and `chapter1.test.mjs`. 265 pass.
++  * Tests: `voices.test.mjs`, `chapter1.test.mjs`, `calibrated-lamps.test.mjs`, `building-seat.test.mjs`, and `race-swept-dt.test.mjs`.
+ 
+ ## New in v0.68.0
+ 
+diff --git a/package-lock.json b/package-lock.json
+index 6b9c3a8b..48ff18d7 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "green-county-berkshire",
+-  "version": "0.9.0",
++  "version": "0.69.0",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "green-county-berkshire",
+-      "version": "0.9.0",
++      "version": "0.69.0",
+       "dependencies": {
+         "three": "0.186.1"
+       },
