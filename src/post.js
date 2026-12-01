@@ -153,6 +153,8 @@ export function createIBL(G) {
     update(dt, force = false) {
       t -= dt;
       if (t > 0 && !force) return;
+      // Avoid 6-face sky PMREM cubemap stalls mid-race once an environment already exists
+      if (!force && scene.environment && G.racing?.race?.state === 'racing') { t = 2; return; }
       t = G.budget?.iblEvery || 8;    // (each refresh renders the sky six times and filters it: a stall on a phone)
       pos.copy(G.camera.position);
       sky.position.copy(pos); ground.position.copy(pos);

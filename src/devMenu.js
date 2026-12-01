@@ -328,7 +328,7 @@ export class DevMenu {
       btn(() => 'Markers' + (S?.markers?.hideAll ? ' (hidden)' : ' (shown)'), () => S?.devJump('markers:toggle'), 'story-markers-toggle', 'show hide markers')]);
     row('Scenes', [btn('Scene 1 · Last Orders', jump('lastOrders'), 'story-last-orders', 'cutscene pub firing'), btn('Scene 2 · the call to Kez', jump('kezCall'), 'story-kez-call', 'phone call'),
       btn('Part 1 · Feet Sorted (drive)', jump('feetSorted'), 'story-feet-sorted', 'basic car whitley'), btn('Part 1 · meeting Smudge', jump('smudge'), 'story-smudge', 'cutscene whitley')]);
-    row('Drops', [1, 2, 3, 4, 5, 6].map(n => btn('Drop ' + n, jump('d' + n), 'story-drop-' + n, 'drop part 2')));
+    row('Drops', [btn('All 10 Drops (open)', jump('drops'), 'story-drops-all', 'drops open map part 2'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => btn('Drop ' + n, jump('d' + n), 'story-drop-' + n, 'drop part 2'))]);
     row('Chase', [btn('Beat 1 · spotted', jump('chase:1'), 'story-chase-1', 'police'), btn('Beat 2 · breathing room', jump('chase:2'), 'story-chase-2', 'police'),
       btn('Beat 3 · car 2', jump('chase:3'), 'story-chase-3', 'police'), btn('Beat 4 · car 3', jump('chase:4'), 'story-chase-4', 'police'), btn('Beat 5 · escape', jump('chase:5'), 'story-chase-5', 'police escape'),
       btn('Part 4 · the final call', jump('callBack'), 'story-final-call', 'phone kez')]);

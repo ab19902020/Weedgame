@@ -13,7 +13,8 @@ import { Markers } from './markers.js';
 import { Chase } from './chase.js';
 import { CowHead } from './cowHead.js';
 import { snapRoad, kerbOf } from './util.js';
-import { Director, lastOrders, smudge, handoverShot } from './cutscene.js';
+import { Director, lastOrders, smudge, handoverShot, ambushShot, makeParcel } from './cutscene.js';
+import { lerpAngle } from '../traffic.js';
 
 export const CH1 = 'ch1_opening';
 const CONTACTS = {
@@ -22,11 +23,29 @@ const CONTACTS = {
   smudge: { id: 'smudge', name: 'Smudge', sub: 'Kez\'s mate', colour: '#7d8a99', initials: 'S', noAnswer: 'Smudge doesn\'t answer the phone.' },
 };
 // the state a fresh game has: Chapter 1 not started, nothing done, every marker as its definition says
-export function freshState() { return { v: 1, ch1: 'none', step: null, cp: null, done: [], hidden: [], hideAll: false, texts: [], unread: 0, stats: { chaseAttempts: 0 } }; }
+export function freshState() { return { v: 1, ch1: 'none', step: null, cp: null, done: [], dropsDone: [], hidden: [], hideAll: false, texts: [], unread: 0, stats: { chaseAttempts: 0 } }; }
 // the step after this one, and what the chapter looks like once it's at a step (pure: tests)
 export function nextStep(D, id) { const s = D.steps.find(q => q.id === id); return s ? s.next || null : null; }
 export function stepIndex(D, id) { return D.steps.findIndex(q => q.id === id); }
-export function dropFor(D, id) { const s = D.steps.find(q => q.id === id); return s?.kind === 'drop' ? D.drops.find(d => d.n === s.drop) : null; }
+export function dropFor(D, id) {
+  const s = D.steps.find(q => q.id === id);
+  if (s?.kind === 'drop') return D.drops.find(d => d.n === s.drop) || null;
+  const m = /^d(\d+)$/.exec(String(id || ''));
+  return m ? D.drops.find(d => d.n === +m[1]) || null : null;
+}
+// weather progression across open-order drops (0..total-1 completed -> sunnyNoon through night rain on the final drop)
+const DROP_WEATHER_ARC = ['sunnyNoon', 'sunnyNoon', 'sunnyAfternoon', 'sunnyAfternoon', 'overcast', 'overcast', 'lightRain', 'steadyRain', 'dusk', 'night'];
+export function weatherForDropCount(doneCount, total = 10) {
+  if (doneCount >= total - 1) return 'night';
+  const idx = Math.min(DROP_WEATHER_ARC.length - 1, Math.max(0, Math.floor((doneCount / Math.max(1, total - 1)) * (DROP_WEATHER_ARC.length - 1))));
+  return DROP_WEATHER_ARC[idx];
+}
+export function pickNearestDrop(drops, pos) {
+  if (!drops?.length) return null;
+  let best = drops[0], bd = Infinity;
+  for (const d of drops) { const dist = Math.hypot(d.x - pos.x, d.z - pos.z); if (dist < bd) { bd = dist; best = d; } }
+  return best;
+}
 // the weather stage a step starts in (a drop's own stage, or the first of its list)
 export function stageFor(D, id) { const s = D.steps.find(q => q.id === id); if (!s) return null; if (s.weather) return s.weather; const d = dropFor(D, id); return d ? [].concat(d.weather)[0] : null; }
 // a step-by-step position check: in the marked zone, stopped (or slow), in a car
@@ -36,6 +55,7 @@ export class Story {
   constructor(G) {
     this.G = G; this.st = freshState(); this.D = null; this.ready = false;
     this.tok = 0; this.mission = null; this.scene = null; this.hold = null; this.actors = []; this.props = new Map(); this.carried = [];
+    this.activeDrops = []; this.selectedDropN = null;
     this.waits = []; this.tweens = []; this.walkers = []; this.skipping = false; this.skipHeld = 0; this.prompt = null; this.stepPrompt = null;
     this.dir = new Director(this);
     this.cow = new CowHead(G.scene);
@@ -110,7 +130,7 @@ export class Story {
   // call they make just never finishes, so a stale script can't fade the screen or move anyone afterwards
   guard(live) {
     const S = this, hang = () => new Promise(() => { });
-    const timed = new Set(['wait', 'say', 'fade', 'tween', 'walk', 'until', 'goInside', 'goOutside', 'carry', 'spill', 'place', 'cast']);
+    const timed = new Set(['wait', 'say', 'fade', 'tween', 'walk', 'turn', 'until', 'goInside', 'goOutside', 'carry', 'spill', 'place', 'cast']);
     return new Proxy(S, { get(t, k) {
       const v = t[k];
       if (typeof v !== 'function' || !timed.has(k)) return v;
@@ -119,23 +139,28 @@ export class Story {
   }
   // ---------------------------------------------------------------- the cast
   get hero() { const B = this.G.brothers; return B.actor[B.active]; }
-  place(a, x, z, y, heading) { a.x = x; a.z = z; if (y != null) a.y = y; if (heading != null) a.heading = heading; a.speed = 0; if (a === this.hero) this.syncMe(); }
+  place(a, x, z, y, heading) { a.x = x; a.z = z; if (y != null) a.y = y; if (heading != null) a.heading = heading; a.speed = 0; a.speedNow = 0; a.gaitSpeed = 0; if (a === this.hero) this.syncMe(); }
   syncMe() { const me = this.G.brothers.me, a = this.hero; me.x = a.x; me.z = a.z; me.y = a.y; me.heading = a.heading; }
-  cast(name, look, x, z, y, heading) {
+  cast(name, look, x, z, y, heading, speaker = null) {
     const P = this.G.people.constructor, l = look ? { ...P.randomLook(Math.random), ...look } : { ...P.randomLook(Math.random), umbrella: 0 };
-    const a = { id: 'story-' + name, name, x, y: y ?? 0, z, heading: heading ?? 0, look: l, visible: true, speed: 0, speedNow: 0, t: Math.random() * 9, phase: 0, pose: 'idle' };
+    const a = { id: 'story-' + name, name, x, y: y ?? 0, z, heading: heading ?? 0, look: l, visible: true, speed: 0, speedNow: 0, gaitSpeed: 0, t: Math.random() * 9, phase: 0, gaitPhase: 0, pose: 'idle' };
     // whose lines they speak, for lip sync (vo.js mouth): Brian, Smudge, the drop customers R1-R6
-    a.speaker = { brian: 'BRIAN', smudge: 'SMUDGE', kez: 'KEZ' }[name] || (/^recipient(\d)$/.test(name) ? 'R' + name.slice(9) : null);
+    a.speaker = speaker || { brian: 'BRIAN', smudge: 'SMUDGE', kez: 'KEZ' }[name] || (/^recipient(\d+)$/.test(name) ? 'R' + name.slice(9) : null);
     this.actors.push(a); return a;
   }
   clearCast() { this.actors = []; for (const [, o] of this.props) this.G.scene.remove(o); this.props.clear(); this.carried = []; this.walkers = []; this.dir.clear(); }
   prop(name, obj) { this.G.scene.add(obj); this.props.set(name, obj); return obj; }
-  carry(a, obj, fwd = 0.4, h = 1.1) { this.carried = this.carried.filter(c => c.obj !== obj); this.carried.push({ a, obj, fwd, h }); }
+  carry(a, obj, fwd = 0.4, h = 1.1, sway = false) { this.carried = this.carried.filter(c => c.obj !== obj); this.carried.push({ a, obj, fwd, h, sway }); }
+  turn(a, heading, secs = 0.4) {
+    const h0 = a.heading || 0;
+    let diff = ((heading - h0 + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    return this.tween(secs, k => { const e = k * k * (3 - 2 * k); a.heading = h0 + diff * e; if (a === this.hero) this.syncMe(); });
+  }
   walkTime(a, pts, speed) { let d = 0, x = a.x, z = a.z; for (const [px, pz] of pts) { d += Math.hypot(px - x, pz - z); x = px; z = pz; } return d / speed; }
   walk(a, pts, speed = 1.3) {
     return new Promise(res => {
-      if (this.skipping) { const [x, z] = pts[pts.length - 1]; a.x = x; a.z = z; a.speed = 0; if (a === this.hero) this.syncMe(); return res(); }
-      this.walkers = this.walkers.filter(w => w.a !== a); this.walkers.push({ a, pts: pts.slice(), speed, res });
+      if (this.skipping) { const [x, z] = pts[pts.length - 1]; a.x = x; a.z = z; a.speed = 0; a.speedNow = 0; a.gaitSpeed = 0; if (a === this.hero) this.syncMe(); return res(); }
+      this.walkers = this.walkers.filter(w => w.a !== a); this.walkers.push({ a, pts: pts.slice(), speed, curSpeed: a.gaitSpeed || 0, res });
     });
   }
   // the tray goes: three pints over Terry
@@ -246,7 +271,7 @@ export class Story {
     // a fade under way carries on into the next step, except after a jump or a checkpoint load (straight back to picture)
     this.tweens = this.tweens.filter(t => t.fn?.fade && !(opts.checkpoint || opts.jump));
     if (opts.checkpoint || opts.jump) { this.el.fade.style.opacity = '0'; this.el.fade.hidden = true; }
-    this.cow.set(true);
+    this.cow.set(false);
     if (!this.weather.active) { this.weather.begin(stageFor(this.D, id) || 'sunny', true, this.st.scale0); this.st.scale0 = this.weather.saved.scale; }
     else if (opts.checkpoint || opts.jump) this.weather.go(stageFor(this.D, id) || 'sunny', true);
     const live = () => tok === this.tok;
@@ -261,7 +286,7 @@ export class Story {
   }
   // free roam again, Chapter 1 back to not started (dev), or finished
   reset(toFree = true) {
-    this.tok++; this.vo.stop(); this.chase?.stop(); this.clearCast(); this.hold = null; this.scene = null; this.stepPrompt = null; this.side = null; document.body.classList.remove('story-cine'); this.el.bars.hidden = true; this.el.skip.hidden = true;
+    this.tok++; this.vo.stop(); this.chase?.stop(); this.clearCast(); this.clearDropZones(); this.hold = null; this.scene = null; this.stepPrompt = null; this.side = null; document.body.classList.remove('story-cine'); this.el.bars.hidden = true; this.el.skip.hidden = true;
     this.objective(null); this.el.chase.hidden = true; this.el.skip.hidden = true; this.el.bars.hidden = true; this.fade(0, 0.2); this.pulse(false);
     this.G.hud.nav?.set?.(null); this.dropZone(null); this.weather?.end(); this.cow.set(false); this.mission = null;
     if (this._traffic) { this.G.traffic.maxVehicles = this._traffic; this._traffic = null; }
@@ -316,7 +341,7 @@ export class Story {
     this.objective(step.objective2, step.part); G.hud.nav.set({ x: site.dx, z: site.dz, name: W.name });
     let driveT = 0, said = 1;
     const target = { x: site.dx, z: site.dz };
-    const ok = await this.until(() => {
+    await this.until(() => {
       if (!live()) return true;
       const car = this.car(); if (this.wrecked(car)) return true;
       if (B.vehicleOf(me)) driveT += G.dt;
@@ -333,95 +358,193 @@ export class Story {
     this.stepPrompt = null; this.dropZone(null);
     this.advance(step, live);
   }
-  async step_drop(step, live, opts) {
-    const G = this.G, B = G.brothers, me = B.me, d = dropFor(this.D, step.id);
-    if (opts.checkpoint || opts.jump) this.placeFor(step.id);
-    const stages = [].concat(d.weather);
-    this.weather.go(stages[0]);
-    if (d.n === 1) this.banner('Six Drops', 'Part 2');
-    await this.wait(opts.jump ? 0.5 : 2.2); if (!live()) return;
-    this.text(d.text);
-    if (d.traffic && !this._traffic) { this._traffic = G.traffic.maxVehicles; G.traffic.maxVehicles = Math.round(G.traffic.maxVehicles * d.traffic); }
-    let target = { x: d.at[0], z: d.at[1], r: d.radius, name: d.name }, timer = d.timer || 0, late = false, warnedFront = false, redirected = false;
-    const t0 = G.time, startDist = Math.hypot(me.x - target.x, me.z - target.z);
-    const goTo = t => { const p = snapRoad(G.net, t.x, t.z, t.road || ''); target = { ...t, x: p.x, z: p.z }; G.hud.nav.set({ x: p.x, z: p.z, name: t.name }); this.dropZone({ x: p.x, z: p.z }, '#f5c518', Math.min(4, t.r * 0.3)); };
-    goTo({ ...target, road: d.road });
-    this.objective(d.objective, this.D.title);
-    let stage = 0;
-    for (;;) {
+  // ---------------------------------------------------------------- Part 2: all 10 drops shown on the map (choose your own order!)
+  syncDropZones() {
+    const M = this.markers; if (!M) return;
+    for (const id of [...M.meshes.keys()]) if (id.startsWith('drop-')) M.drop(id);
+    for (const dr of this.activeDrops) {
+      const isSel = dr.n === this.selectedDropN;
+      M.build({
+        id: 'drop-' + dr.n,
+        type: 'main',
+        icon: String(dr.n),
+        colour: isSel ? '#5df4c2' : '#f5c518',
+        radius: Math.min(4.2, dr.r * 0.28) / 0.45,
+        pos: { x: dr.x, z: dr.z },
+      });
+    }
+  }
+  clearDropZones() {
+    const M = this.markers;
+    if (M) for (const id of [...M.meshes.keys()]) if (id.startsWith('drop-')) M.drop(id);
+    this.activeDrops = []; this.selectedDropN = null;
+  }
+  dropSig() { return this.activeDrops.length ? `${this.selectedDropN || 0}:${this.activeDrops.map(d => d.n).join(',')}` : ''; }
+  selectDrop(dr, announce = false) {
+    if (!dr) { this.selectedDropN = null; this.G.hud.nav?.set?.(null); return; }
+    this.selectedDropN = dr.n;
+    this.G.hud.nav.set({ x: dr.x, z: dr.z, name: `Drop #${dr.n} · ${dr.name}` });
+    this.syncDropZones();
+    this.updateDropsObjective();
+    if (announce) this.G.hud.toast?.(`Sat-nav set to Drop #${dr.n} · ${dr.road || dr.name}`, 3.5);
+  }
+  // Tapping a numbered drop marker on the full Road Atlas selects it as the active sat-nav route
+  pickDropAt(x, z, tol = 40) {
+    if (!this.activeDrops.length) return false;
+    let best = null, bd = tol;
+    for (const dr of this.activeDrops) {
+      const d = Math.hypot(dr.x - x, dr.z - z);
+      if (d < bd) { bd = d; best = dr; }
+    }
+    if (!best) return false;
+    this.selectDrop(best, true);
+    return true;
+  }
+  updateDropsObjective() {
+    const total = this.D?.drops?.length || 10, left = this.activeDrops.length, done = total - left;
+    const sel = this.activeDrops.find(d => d.n === this.selectedDropN) || this.activeDrops[0];
+    if (!sel) { this.objective(null); return; }
+    const title = left === 1 ? `Final drop (${done}/${total}) · ${sel.road || sel.name}` : `Drops ${done}/${total} · Choose any drop on the map`;
+    const extra = left === 1 ? 'Last drop — wrap it up' : `Sat-nav: #${sel.n} ${sel.road || sel.name} · ${left} left`;
+    this.objective(title, 'Part 2 · Ten Drops', extra);
+  }
+  async step_drops(step, live, opts = {}) {
+    const G = this.G, B = G.brothers, me = B.me, total = this.D.drops.length;
+    if (opts.checkpoint || opts.jump) this.placeFor(opts.focusDrop ? 'd' + opts.focusDrop : 'drops');
+    if (!Array.isArray(this.st.dropsDone)) this.st.dropsDone = [];
+    const doneSet = new Set(this.st.dropsDone);
+    if (doneSet.size >= total) { this.clearDropZones(); return this.advance(step, live); }
+    // Ensure story car exists outside Smudge's place (or wherever the player is)
+    if (!this.car()) { const wh = G.interiors.byId.get(this.D.whitley.site); this.ensureCar({ x: wh.dx - wh.ay[0] * 8, z: wh.dz - wh.ay[1] * 8, road: this.D.whitley.road }, null); }
+    // Resolve every remaining drop onto its real road and put ALL of them on the map & in the 3D world immediately
+    this.activeDrops = this.D.drops.filter(d => !doneSet.has(d.n)).map(d => {
+      const p = snapRoad(G.net, d.at[0], d.at[1], d.road || '');
+      return { n: d.n, name: d.name, road: d.road, x: p.x, z: p.z, r: d.radius || 15, drop: d, redirected: false, warnedFront: false };
+    });
+    this.weather.go(weatherForDropCount(doneSet.size, total), !!(opts.checkpoint || opts.jump));
+    if (!opts.retry) {
+      this.banner(doneSet.size === 0 ? 'Ten Drops' : `Ten Drops · ${doneSet.size}/${total}`, 'Part 2 · Choose your order', 3.5);
+      G.hud.toast?.(`${this.activeDrops.length} drops marked on your map — do them in any order (tap any drop on the map for sat-nav)`, 6);
+    }
+    const focus = opts.focusDrop ? this.activeDrops.find(d => d.n === opts.focusDrop) : null;
+    this.selectDrop(focus || pickNearestDrop(this.activeDrops, me));
+    if (doneSet.size === 0 && !opts.retry) { await this.wait(opts.jump ? 0.4 : 1.4); if (!live()) return; this.text('KEZ_TXT_D1'); }
+
+    while (this.activeDrops.length > 0) {
+      let arrivedDrop = null;
       const res = await this.until(() => {
         if (!live()) return 'x';
-        const car = this.car(); if (this.wrecked(car)) return 'wreck';
-        const left = timer ? timer - (G.time - t0) : 0;
-        if (timer) { this.el.obj.children[2].textContent = left > 0 ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} left` : 'late!'; if (left <= 0 && !late) { late = true; } }
-        // drop 4: the rain gets heavier on the way, dusk by the time you're there
-        if (stages.length > 1 && stage === 0 && Math.hypot(me.x - target.x, me.z - target.z) < startDist * 0.55) { stage = 1; this.weather.go(stages[1]); }
-        // drop 3: pulling up out the front
-        if (d.front && !warnedFront && B.vehicleOf(me) && arrived(me, { x: d.front.at[0], z: d.front.at[1] }, d.front.radius, car?.sp || 0, 3)) { warnedFront = true; this.text(d.front.line); }
-        return B.vehicleOf(me) === car && arrived(me, target, target.r, car.sp || 0) ? 'here' : null;
+        const car = this.car();
+        if (this.wrecked(car)) return 'wreck';
+        const v = B.vehicleOf(me);
+        for (const dr of this.activeDrops) {
+          // Drop 3 stealth warning if pulling up out the front on Lincoln Road
+          if (dr.drop.front && !dr.warnedFront && v && arrived(me, { x: dr.drop.front.at[0], z: dr.drop.front.at[1] }, dr.drop.front.radius, v.sp || 0, 3.2)) {
+            dr.warnedFront = true; this.text(dr.drop.front.line);
+          }
+          const inCarHere = v === car && arrived(me, dr, dr.r, car.sp || 0);
+          const onFootNearCar = !v && car && Math.hypot(car.x - dr.x, car.z - dr.z) < dr.r + 6 && Math.hypot(me.x - dr.x, me.z - dr.z) < 7;
+          if (inCarHere || onFootNearCar) { arrivedDrop = dr; return 'here'; }
+        }
+        return null;
       });
       if (!live()) return;
-      if (res === 'wreck') return this.retry(step, 'DROP_WRECK');
-      // drop 5: nobody there; Kez rings with the new place
-      if (d.redirect && !redirected) {
-        redirected = true; this.dropZone(null);
-        await this.say(d.arriveLines); if (!live()) return;
-        await this.wait(0.8);
-        this.ring('kez'); await this.wait(1.2); if (!live()) return;
-        await this.playCall('kez', d.redirect.call, true); if (!live()) return;
-        goTo({ x: d.redirect.at[0], z: d.redirect.at[1], r: d.redirect.radius, name: d.redirect.name, road: d.redirect.road });
-        this.objective(d.objectiveRedirect, this.D.title);
+      if (res === 'wreck') { this.clearDropZones(); return this.retry(step, 'DROP_WRECK'); }
+      if (!arrivedDrop) continue;
+
+      // Drop 5 redirect twist: nobody at the shop; Kez rings and moves Drop 5 to Christchurch Green
+      if (arrivedDrop.drop.redirect && !arrivedDrop.redirected) {
+        arrivedDrop.redirected = true;
+        await this.say(arrivedDrop.drop.arriveLines); if (!live()) return;
+        await this.wait(0.6);
+        this.ring('kez'); await this.wait(1.0); if (!live()) return;
+        await this.playCall('kez', arrivedDrop.drop.redirect.call, true); if (!live()) return;
+        const rd = arrivedDrop.drop.redirect, p = snapRoad(G.net, rd.at[0], rd.at[1], rd.road || '');
+        arrivedDrop.x = p.x; arrivedDrop.z = p.z; arrivedDrop.name = rd.name; arrivedDrop.road = rd.road; arrivedDrop.r = rd.radius || 16;
+        this.selectDrop(arrivedDrop, true);
         continue;
       }
-      break;
+
+      // If the player stepped out right next to their car, seat them for the kerbside handover shot
+      const car = this.car();
+      if (car && B.vehicleOf(me) !== car) this.seat(car);
+      const isFinal = this.activeDrops.length === 1;
+      if (isFinal) this.weather.go('night');
+      await this.handover(arrivedDrop.drop, false, live, isFinal);
+      if (!live()) return;
+
+      // Mark this drop done and remove its map pin & 3D beacon
+      doneSet.add(arrivedDrop.n);
+      this.st.dropsDone = [...doneSet];
+      this.activeDrops = this.activeDrops.filter(d => d.n !== arrivedDrop.n);
+      this.markers?.drop('drop-' + arrivedDrop.n);
+      this.save();
+
+      if (isFinal) {
+        this.clearDropZones();
+        G.hud.nav.set(null);
+        return this.run('chase', { fromDrop: true });
+      }
+      const doneCount = doneSet.size;
+      this.weather.go(weatherForDropCount(doneCount, total));
+      this.banner(`Drop ${doneCount} of ${total} done`, arrivedDrop.road || arrivedDrop.name, 2.4);
+      if (this.activeDrops.length === 1) this.text('KEZ_TXT_D6');
+      // Route sat-nav automatically to the nearest remaining drop (player can still pick any other drop on the map)
+      this.selectDrop(pickNearestDrop(this.activeDrops, me));
     }
-    if (stages.length > 1) this.weather.go(stages[stages.length - 1]);
-    this.dropZone(null); G.hud.nav.set(null); this.el.obj.children[2].textContent = '';
-    // the hand-over
-    const handed = await this.handover(d, late, live);
-    if (!live()) return;
-    if (this._traffic && d.traffic) { G.traffic.maxVehicles = this._traffic; this._traffic = null; }
-    if (d.twist === 'busted') return this.run('chase', { fromDrop: handed });
-    this.banner(`Drop ${d.n} of 6 done`, '', 2.2);
-    this.st.cp = null;
+    this.clearDropZones(); G.hud.nav.set(null);
     this.advance(step, live);
   }
-  // the recipient walks up to the passenger window, the lines, off they go (drop 6: the police roll up)
-  async handover(d, late, live) {
+  // the recipient walks up to the passenger window, parcel changes hands, off they go (final drop: police ambush!)
+  async handover(d, late, live, isFinal = false) {
     const G = this.G, car = this.car(), h = car.heading, fx = Math.cos(h), fz = Math.sin(h), lx = Math.sin(h), lz = -Math.cos(h);
     const side = car.def.W / 2;
-    const r = this.cast('recipient' + d.n, d.look || null, car.x + fx * 7 + lx * (side + 2.2), car.z + fz * 7 + lz * (side + 2.2), car.y || 0, h + Math.PI);
+    const speaker = isFinal ? 'R6' : (d.recipient || 'R1');
+    const r = this.cast('recipient' + d.n, d.look || null, car.x + fx * 6.5 + lx * (side + 2.2), car.z + fz * 6.5 + lz * (side + 2.2), car.y || 0, h + Math.PI, speaker);
     r.outdoors = true;
-    if (G.world.cur.rain > 0.2) r.look.umbrella = d.n === 5 ? 0 : 1;
+    if (G.world.cur.rain > 0.2) r.look.umbrella = d.n === 5 || isFinal ? 0 : 1;
     this.hold = { car, kind: 'handover' };
-    this.dir.cut(handoverShot(car, r));
+    this.dir.cut(handoverShot(car, r, false));
+    this.dir.blend(handoverShot(car, r, true), 3.6);
     this.el.bars.hidden = false;
-    await this.walk(r, [[car.x + fx * 0.3 + lx * (side + 0.75), car.z + fz * 0.3 + lz * (side + 0.75)]], 1.4);
+    await this.walk(r, [[car.x + fx * 0.35 + lx * (side + 0.78), car.z + fz * 0.35 + lz * (side + 0.78)]], 1.35);
     if (!live()) return;
-    r.heading = Math.atan2(car.z - r.z, car.x - r.x);
-    let lines = d.lines.slice(); if (late && d.lateLine) lines = [d.lateLine, ...lines.slice(1)];
-    if (d.twist === 'busted') {
-      await this.say(lines[0]); if (!live()) return;
-      // headlights sweep: the police car rolls up behind
+    await this.turn(r, Math.atan2(car.z - r.z, car.x - r.x), 0.3);
+    if (!live()) return;
+    if (isFinal) {
+      await this.say('D6_001'); if (!live()) return;
+      // Headlights sweep: the police car rolls up behind!
       const ch = this.chase; this.chaseOrigin = { x: car.x, z: car.z, heading: car.heading };
       ch.prepare(this.chaseOrigin);
-      await this.wait(1.2); if (!live()) return;
+      this.dir.cut(ambushShot(car, r));
+      this.dir.shake(0.06, 0.35);
+      await this.wait(1.1); if (!live()) return;
       r.pose = 'flee';
       const run = this.walk(r, [[r.x + fx * 30 + lx * 3, r.z + fz * 30 + lz * 3]], 5.5);
-      await this.say(d.spotted[0]); if (!live()) return;
-      this.say(d.spotted[1]);
+      await this.say('D6_002'); if (!live()) return;
+      this.say('D6_003');
       this.hold = null; this.dir.clear(); this.el.bars.hidden = true;
       run.then(() => { this.actors = this.actors.filter(a => a !== r); });
       return true;
     }
-    if (d.n === 1 || d.n === 5 || d.n === 3) r.pose = 'hold';
+    // Pass the parcel cleanly through the passenger window to the customer
+    const parcel = this.prop('parcel', makeParcel());
+    const wx = car.x + fx * 0.25 + lx * (side + 0.05), wz = car.z + fz * 0.25 + lz * (side + 0.05), wy = (car.y || 0) + 1.05;
+    parcel.position.set(wx, wy, wz);
+    const lines = d.lines ? d.lines.slice() : ['D1_001', 'D1_002'];
+    if (late && d.lateLine) lines[0] = d.lateLine;
+    r.pose = 'hold';
+    this.tween(0.65, k => {
+      const e = k * k * (3 - 2 * k);
+      parcel.position.set(wx + (r.x - wx) * e * 0.72, wy + (r.y + 1.0 - wy) * e, wz + (r.z - wz) * e * 0.72);
+    }).then(() => { if (this.actors.includes(r)) this.carry(r, parcel, 0.28, 0.95); });
     await this.say(lines[0]); if (!live()) return;
     r.pose = 'idle';
-    // they turn and go; Dez's line as they leave
-    const away = this.walk(r, [[r.x - fx * 12 + lx * 1.5, r.z - fz * 12 + lz * 1.5]], 1.4);
+    // They turn smoothly and walk off with the parcel; Dez reacts as they leave
+    const away = this.walk(r, [[r.x - fx * 12 + lx * 1.6, r.z - fz * 12 + lz * 1.6]], 1.35);
     this.hold = null; this.dir.clear(); this.el.bars.hidden = true;
     await this.say(lines.slice(1)); if (!live()) return;
-    away.then(() => { this.actors = this.actors.filter(a => a !== r); });
+    away.then(() => { this.actors = this.actors.filter(a => a !== r); this.carried = this.carried.filter(c => c.obj !== parcel); this.G.scene.remove(parcel); this.props.delete('parcel'); });
     return true;
   }
   ring(contact) { const P = this.G.phone; this.G.hud.toast?.(`📱 ${CONTACTS[contact].name} calling…`, 2); this.G.audio?.play?.('UI_Notification', this.G.brothers.me.x, this.G.brothers.me.y, this.G.brothers.me.z, 0.5); }
@@ -533,23 +656,46 @@ export class Story {
     // timers and conditions
     if (this.waits.length) { const w = this.waits; this.waits = []; for (const q of w) { if (q.pred ? q.pred() : (q.t -= dt) <= 0) q.res(q.pred ? true : undefined); else this.waits.push(q); } }
     if (this.tweens.length) { const t = this.tweens; this.tweens = []; for (const q of t) { q.t += dt; const k = Math.min(1, q.t / q.dur); q.fn(k, dt); if (k >= 1) q.res(); else this.tweens.push(q); } }
-    // walkers (the cast, Dez in a scene)
+    // walkers (the cast, Dez in a scene): smooth accel/decel & heading interpolation
+    const tau = Math.PI * 2;
     for (const w of this.walkers.slice()) {
-      const a = w.a, [tx, tz] = w.pts[0], dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz), step = w.speed * dt;
-      if (d <= step) { a.x = tx; a.z = tz; w.pts.shift(); if (!w.pts.length) { a.speed = 0; a.speedNow = 0; if (a.pose === 'walk') a.pose = 'idle'; this.walkers.splice(this.walkers.indexOf(w), 1); w.res(); } }
-      else { a.x += dx / d * step; a.z += dz / d * step; a.heading = Math.atan2(dz, dx); a.speed = w.speed; a.speedNow = w.speed; if (a !== this.hero && a.pose !== 'flee') a.pose = 'walk'; }
-      a.phase = ((a.phase || 0) + w.speed * dt * 3.6) % 6.283;
+      const a = w.a, [tx, tz] = w.pts[0], dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
+      const wantSp = d < 0.7 && w.pts.length === 1 ? Math.max(0.35, w.speed * (d / 0.7)) : w.speed;
+      w.curSpeed = (w.curSpeed ?? 0) + (wantSp - (w.curSpeed ?? 0)) * Math.min(1, 1 - Math.exp(-10 * dt));
+      const step = w.curSpeed * dt;
+      if (d <= Math.max(step, 0.04)) {
+        a.x = tx; a.z = tz; w.pts.shift();
+        if (!w.pts.length) {
+          a.speed = 0; a.speedNow = 0; a.gaitSpeed = 0;
+          if (a.pose === 'walk') a.pose = 'idle';
+          this.walkers.splice(this.walkers.indexOf(w), 1); w.res();
+        }
+      } else {
+        a.x += dx / d * step; a.z += dz / d * step;
+        a.heading = lerpAngle(a.heading || 0, Math.atan2(dz, dx), Math.min(1, 1 - Math.exp(-10 * dt)));
+        a.speed = w.curSpeed; a.speedNow = w.curSpeed; a.gaitSpeed = w.curSpeed;
+        if (a !== this.hero && a.pose !== 'flee') a.pose = 'walk';
+      }
+      const stride = (a.look?.h || 1) * (w.curSpeed > 2.5 ? 2.28 : 1.44);
+      a.gaitPhase = ((a.gaitPhase ?? a.phase ?? 0) + w.curSpeed * dt * tau / stride) % tau;
+      a.phase = a.gaitPhase;
       if (a === this.hero) this.syncMe();
     }
     for (const a of this.actors) { a.t += dt; a.mouth = a.speaker ? this.vo.mouth(a.speaker) : 0; }
     this.cow.mouth = this.vo.mouth('DEZ');
-    for (const c of this.carried) { const a = c.a; c.obj.position.set(a.x + Math.cos(a.heading) * c.fwd, (a.y || 0) + c.h, a.z + Math.sin(a.heading) * c.fwd); c.obj.rotation.y = -a.heading; }
+    for (const c of this.carried) {
+      const a = c.a, sp = a.gaitSpeed || a.speed || 0, ph = a.gaitPhase || a.phase || 0;
+      const bob = c.sway && sp > 0.1 ? Math.cos(ph * 2) * 0.014 : 0;
+      const tilt = c.sway && sp > 0.1 ? Math.sin(ph) * 0.05 : 0;
+      c.obj.position.set(a.x + Math.cos(a.heading) * c.fwd, (a.y || 0) + c.h + bob, a.z + Math.sin(a.heading) * c.fwd);
+      c.obj.rotation.set(tilt * 0.4, -a.heading, tilt);
+    }
     // a scene's hero: the rig shows him walking/standing (B.update isn't running)
     // people out on the street stand on the ground as it streams in (a teleported car's height can be stale)
     for (const a of this.actors) if (a.outdoors) { const y = G.tiles.ground(a.x, a.z); if (y != null) a.y = y; }
     // cutscenes and handovers: just the film on screen
     document.body.classList.toggle('story-cine', !!(this.scene || this.hold));
-    if (this.scene) { const a = this.hero; a.visible = true; if (!this.walkers.some(w => w.a === a)) a.speed = 0; }
+    if (this.scene) { const a = this.hero; a.visible = true; if (!this.walkers.some(w => w.a === a)) { a.speed = 0; a.gaitSpeed = 0; } }
     // the chase, the markers, the side quest, the prompt
     if (this.chase) { this.chase.update(dt); this.chaseHud(); }
     this.markers?.update(dt);
@@ -600,6 +746,13 @@ export class Story {
     this.reset(false); this.clearCast();
     this.st.ch1 = 'active';
     if (beat) { this.weather.begin('night', true, this.st.scale0); this.st.scale0 = this.weather.saved.scale; this.run('chase', { jump: true, beat: +beat[1] }); return; }
+    const dm = /^d(\d+)$/.exec(id);
+    if (dm || id === 'drops') {
+      this.st.dropsDone = [];
+      this.weather.begin('sunnyNoon', true, this.st.scale0); this.st.scale0 = this.weather.saved.scale;
+      this.run('drops', { jump: true, focusDrop: dm ? +dm[1] : null });
+      return;
+    }
     const step = this.D.steps.find(s => s.id === id) ? id : null; if (!step) return;
     this.weather.begin(stageFor(this.D, step) || 'sunny', true, this.st.scale0); this.st.scale0 = this.weather.saved.scale;
     if (step === 'lastOrders') { this.placeFor('lastOrders'); }

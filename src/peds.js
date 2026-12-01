@@ -148,11 +148,13 @@ export class Peds {
     const p = { id: 'p' + this.nextId++, h, s, sideSign: this.rand() < 0.5 ? 1 : -1, lane: this.rand() * 0.8 - 0.4, lat01: 0.1 + this.rand() * 0.8, look: People.randomLook(this.rand),
       speed: this.walkSpeed(), mode: 'walk', t: 0, phase: this.rand() * 6, heading: 0, y: 0, visible: true, alpha: 0 };
     if (!net.pav[e] && !net.walkCls.has(net.cls[e])) return;
-    const [x, z] = this.pos(p);
+    const [x, z, dx, dz] = this.pos(p);
     if (Math.hypot(x - focus.x, z - focus.z) > R) return;
     if (!near && info.visible(x, 1, z, 1.5) && Math.hypot(x - focus.x, z - focus.z) < (this.G.budget?.peopleDist || 170) + 10) return;   // (not where you'd see them appear)
     if (this.G.tiles.insideBuilding(x, z)) return;
-    p.x = x; p.z = z;
+    p.x = x; p.z = z; p.lastStepX = x; p.lastStepZ = z;
+    p.heading = Math.atan2(dz, dx);
+    p.gaitSpeed = p.speed; p.gaitPhase = p.phase;
     const gy = this.G.tiles.ground(x, z); if (gy == null) return;
     p.y = gy;
     this.list.push(p);
@@ -401,20 +403,32 @@ export class Peds {
       }
       this.walk(p, dt, rain);
     }
-    // Drive the gait from actual travel, including eased corners and the final step into a queue.
+    // Drive the gait smoothly from actual travel without dt-spike or separation jitter.
+    const tau = Math.PI * 2;
+    const gUp = 1 - Math.exp(-10 * Math.max(dt, 1e-4));
+    const gDn = 1 - Math.exp(-14 * Math.max(dt, 1e-4));
     for (const p of this.list) {
       if (p.mode === 'chase') { p.gaitPhase = p.gaitSpeed = undefined; continue; }
-      const travel = Math.hypot(p.x-p.lastStepX,p.z-p.lastStepZ);
-      const distance = Math.min(travel,dt*5);
-      const stride = (p.look?.h || 1) * (p.speedNow > 2.5 ? 2.35 : 1.48);
-      p.gaitPhase = ((p.gaitPhase ?? p.phase ?? 0) + distance*2*Math.PI/stride) % (2*Math.PI);
-      p.gaitSpeed = p.impact || !dt ? 0 : distance/dt;
+      const travel = Math.hypot(p.x - p.lastStepX, p.z - p.lastStepZ);
+      const distance = Math.min(travel, dt * 5.2);
+      let rawSp = p.impact || !dt ? 0 : distance / dt;
+      // Blend toward intended locomotion speed during normal walking so micro-dt wobbles never dip legs to idle
+      const wantSp = p.impact || p.fallT > 0 || p.awaitingMedic ? 0 : (p.speedNow ?? 0);
+      if (wantSp > 0.25 && rawSp > 0.15) rawSp = rawSp * 0.55 + wantSp * 0.45;
+      else if (wantSp === 0 && rawSp < 0.25) rawSp = 0;
+      const prevSp = p.gaitSpeed ?? wantSp;
+      const sp = p.gaitSpeed = prevSp + (rawSp - prevSp) * (rawSp < prevSp ? gDn : gUp);
+      const stride = (p.look?.h || 1) * (sp > 2.5 ? 2.28 : 1.44);
+      const nextPh = ((p.gaitPhase ?? p.phase ?? 0) + (sp > 0.04 ? sp * dt * tau / stride : 0)) % tau;
+      p.gaitPhase = nextPh < 0 ? nextPh + tau : nextPh;
+      p.phase = p.gaitPhase;
     }
     // Sort references along the street grid so distant pairs never reach the contact test.
     const ordered = this.separationOrder ||= [];
     ordered.length = this.list.length;
     for (let i = 0; i < ordered.length; i++) ordered[i] = this.list[i];
     ordered.sort((a,b) => a.x-b.x);
+    const sepK = Math.min(0.38, Math.max(0.06, dt * 5.5));
     for (let i=0; i<ordered.length; i++) {
       const a = ordered[i];
       for (let j=i+1; j<ordered.length; j++) {
@@ -424,7 +438,7 @@ export class Peds {
         if (d2 < 3.24 && (a.h >> 1) === (b.h >> 1)) this.giveWay(a, b);
         if (dx>.65) continue;
         if (d2>=.36 || d2<=1e-6 || a.mode==='talk' || b.mode==='talk') continue;
-        const d=Math.sqrt(d2), k=(.6-d)*.5/d;
+        const d=Math.sqrt(d2), k=(.6-d)*sepK/d;
         a.x-=dx*k; a.z-=dz*k; b.x+=dx*k; b.z+=dz*k;
       }
     }
@@ -477,7 +491,7 @@ export class Peds {
       return;
     }
   }
-  ground(p) { const g = this.G.tiles.ground(p.x, p.z, p.y + 0.3); if (g != null) p.y += (g - p.y) * 0.5; }
+  ground(p, dt = 0) { const g = this.G.tiles.ground(p.x, p.z, p.y + 0.3); if (g != null) p.y += (g - p.y) * (dt > 0 ? Math.min(1, 1 - Math.exp(-14 * dt)) : 0.5); }
   walk(p, dt, rain) {
     const net = this.net, e = p.h >> 1, L = net.len[e];
     const hurry = rain > 0.3 ? 1.35 : 1;
@@ -515,10 +529,11 @@ export class Peds {
       // the pavement side flips sign relative to travel when reversing direction
     }
     const [x, z, dx, dz] = this.pos(p);
-    p.x += (x - p.x) * Math.min(1, dt * 6); p.z += (z - p.z) * Math.min(1, dt * 6);
-    p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), Math.min(1, dt * 6));
-    this.ground(p);
-    p.speedNow = sp; p.phase = (p.phase + sp * dt * 3.6) % 6.283;
+    const kPos = 1 - Math.exp(-9 * dt), kHd = 1 - Math.exp(-8 * dt);
+    p.x += (x - p.x) * kPos; p.z += (z - p.z) * kPos;
+    p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), kHd);
+    this.ground(p, dt);
+    p.speedNow = sp; p.phase = (p.phase + sp * dt * 3.6) % (Math.PI * 2);
     p.pose = p.umb === 1 ? 'umbrella' : 'walk';
     if (p.goal) {
       const gd = Math.hypot(p.goal.x - p.x, p.goal.z - p.z);

@@ -1,6 +1,7 @@
 // Tile worker: fetches world tiles and turns them into GPU-ready typed arrays.
 // Everything here is plain math so the main thread never stalls on geometry.
 import { BIN } from './binMesh.js';
+import { planDressing, coreLevel } from './streetDressing.js';
 import { makePlan } from './interiorPlan.js';
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 import { inflate, decode } from './data.js';
@@ -868,6 +869,9 @@ function tri(B, a, b, c, hint, uvs, ex) {
 // ------------------------------------------------------------------ build
 function build(header, A, lod) {
   const ox = header.ix * TILE, oz = header.iz * TILE, hmin = header.hmin;
+  // (v0.69.2) a town centre's tiles (streetDressing.js TOWN_CORES): the pipeline never wrote header.core, so the
+  // high-street bins and benches and the double yellow lines below were never built
+  if (header.core == null) header.core = coreLevel(ox + TILE / 2, oz + TILE / 2, TILE * 0.6);
   const H = new Float32Array(NT * NT);
   for (let i = 0; i < H.length; i++) H[i] = hmin + A.h[i] / 100;
   const lc = A.lc;  // 128x128 at 2 m
@@ -1596,6 +1600,50 @@ function build(header, A, lod) {
       }
     }
   }
+  // ---------------- town-centre dressing (v0.69.2, streetDressing.js): planters, benches, street trees, bins, cycle
+  // stands, little lawns, pillar boxes, telephone boxes and bollards in the pedestrian precincts and squares
+  const dressTrees = [];
+  if (!lod && NET) {
+    const ring = (x, z, ang, L, W, h) => { const ca = Math.cos(ang), sa = Math.sin(ang), P = (u, w) => [x + u * ca - w * sa, z + u * sa + w * ca]; const c = [P(-L / 2, -W / 2), P(L / 2, -W / 2), P(L / 2, W / 2), P(-L / 2, W / 2)]; for (let q = 0; q < 4; q++) wallCol.push(c[q][0], c[q][1], c[(q + 1) % 4][0], c[(q + 1) % 4][1], h); };
+    const benchAt = (x, y, z, ang) => { const v0 = vtx(); bench(S, x, y, z, ang); brkRec(4, v0, x - Math.cos(ang) * 0.9, z - Math.sin(ang) * 0.9, x + Math.cos(ang) * 0.9, z + Math.sin(ang) * 0.9, 0.5, 0.75); };
+    const binAt = (x, y, z) => { const v0 = vtx(); litterBin(S, x, y, z); brkRec(3, v0, x, z, 0.3, 0, 0.29, 1.05); };
+    const tree = (x, y, z, h) => dressTrees.push(x, y, z, 2 + 10 * h);
+    const L = (x, z, ang, u, w) => [x + u * Math.cos(ang) - w * Math.sin(ang), z + u * Math.sin(ang) + w * Math.cos(ang)];
+    // (and never in a car park: the pipeline's plaza polygons include amenity=parking, laid as tarmac with bays)
+    const inPark = (x, z, r) => carParks.some(p => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]].some(([a, b]) => inPoly(p.rings, x + a, z + b)));
+    const dBlocked = (x, z, r = 0.5) => blocked(x, z, r) || inPark(x, z, Math.max(r, 2.5));
+    for (const it of planDressing(lc, ox, oz, dBlocked)) {
+      const { x, z, ang, seed } = it, y = hAt(x, z) + 0.08;
+      if (it.kind === 'planterBenches' || it.kind === 'planterBin') {
+        const Lp = 2.8 + (seed & 3) * 0.3, Wp = 1.3;
+        raisedPlanter(S, x, y, z, ang, Lp, Wp, seed); ring(x, z, ang, Lp, Wp, 0.55);
+        if (it.kind === 'planterBenches') for (const sd of [-1, 1]) { const [bx, bz] = L(x, z, ang, 0, sd * (Wp / 2 + 0.75)); benchAt(bx, hAt(bx, bz) + 0.08, bz, sd > 0 ? ang : ang + Math.PI); }
+        else { const [bx, bz] = L(x, z, ang, Lp / 2 + 0.6, 0); binAt(bx, hAt(bx, bz) + 0.08, bz); }
+      } else if (it.kind === 'treeSeat') {
+        treeSeat(S, x, y, z, ang); ring(x, z, ang, 1.9, 1.9, 0.45); tree(x, y, z, 6 + (seed & 3));
+      } else if (it.kind === 'treeStands') {
+        boxL(S, x, z, ang, 0, 0, y - 0.04, 0.6, 0.03, 0.6, 10); tree(x, y, z, 6 + (seed & 3));
+        { const [bx, bz] = L(x, z, ang, -1.3, 0); binAt(bx, hAt(bx, bz) + 0.08, bz); }
+        for (const u of [1.4, 2.4]) { const [sx, sz] = L(x, z, ang, u, 0), v0 = vtx(); sheffield(S, sx, hAt(sx, sz) + 0.08, sz, ang + Math.PI / 2); brkRec(3, v0, sx, sz, 0.3, 0, 0.4, 0.8); }
+      } else if (it.kind === 'green') {
+        // a little raised lawn: a stone kerb round grass, shrubs at the corners, a tree, a bench facing it
+        const Lg = 5.5, Wg = 3.4;
+        for (const sd of [-1, 1]) { boxL(S, x, z, ang, 0, sd * (Wg / 2 - 0.08), y, Lg / 2, 0.12, 0.08, 0); boxL(S, x, z, ang, sd * (Lg / 2 - 0.08), 0, y, 0.08, 0.12, Wg / 2 - 0.16, 0); }
+        boxL(S, x, z, ang, 0, 0, y, Lg / 2 - 0.16, 0.1, Wg / 2 - 0.16, 3);
+        for (const [u, w] of [[-1.9, -1], [1.9, 1], [-1.9, 1]]) { const [sx, sz] = L(x, z, ang, u, w); shrub(S, sx, y + 0.2, sz, 0.8); }
+        for (const u of [-0.6, 0.2, 1.0]) { const [fx, fz] = L(x, z, ang, u, -1.1); bloom(S, fx, y + 0.18, fz, ang, 0.6, [19, 20, 21][(seed >>> 4) % 3]); }
+        tree(...L(x, z, ang, 1.4, -0.3).flatMap((v, i) => i ? [y, v] : [v]), 7 + (seed & 1));
+        ring(x, z, ang, Lg, Wg, 0.25);
+        const [bx, bz] = L(x, z, ang, 0, Wg / 2 + 0.9); benchAt(bx, hAt(bx, bz) + 0.08, bz, ang + Math.PI);
+      } else if (it.kind === 'pillarBox') {
+        const v0 = vtx(); pillarBox(S, x, y, z, ang); brkRec(5, v0, x, z, ang, 0, 0.27, 1.56);
+      } else if (it.kind === 'phoneBox') {
+        phoneBox(S, x, y, z, ang); ring(x, z, ang, 1.06, 1.06, 2.5);
+      } else if (it.kind === 'bollard') {
+        const v0 = vtx(); bollard(S, x, y, z); brkRec(5, v0, x, z, 0, 0, 0.1, 1.0);
+      }
+    }
+  }
   if (wallCol.length) {
     const B = out.buildings, col = Array.from(B.col), pts = Array.from(B.colPts);
     for (let k = 0; k < wallCol.length; k += 5) {
@@ -1617,6 +1665,7 @@ function build(header, A, lod) {
     if (blocked(tr[k], tr[k + 1], 0.9) || onTransportDeck(tr[k], tr[k + 1], 0.9)) continue;     // never a trunk in the road (or on the line)
     trL.push(tr[k], hAt(tr[k], tr[k + 1]), tr[k + 1], tr[k + 2] + (tr[k + 3] || 0) * 10);
   }
+  for (let k = 0; k < dressTrees.length; k += 4) trL.push(dressTrees[k], dressTrees[k + 1], dressTrees[k + 2], dressTrees[k + 3]);
   const trees = new Float32Array(trL);
   out.trees = trees;
   // ---------------- planting (inferred): leafy hedges, shrubs and extra trees in open green space
@@ -1685,16 +1734,77 @@ function wheelieBin(B, x, y, z, ang, lidId) {
   };
   part(BIN.body, lidId === 17 ? 17 : 10); part(BIN.lid, lidId); part(BIN.wheels, 17);
 }
-function pillarBox(B, x, y, z, ang) {
-  box(B, x, y, z, ang, 0.24, 0.72, 0.24, 13);
-  box(B, x, y + 1.44, z, ang, 0.28, 0.06, 0.28, 13);
-  box(B, x, y + 1.25, z, ang, 0.245, 0.02, 0.18, 17);
+// (v0.69.2) street furniture as it looks in a British town: the round-shouldered red pillar box on its black plinth,
+// a black litter bin with its gold band, a park bench of timber slats on black cast ends with arms
+// a box at (u, w) in the frame of (x, z, ang) (u along ang, w to its left), its foot at height yb
+function boxL(B, x, z, ang, u, w, yb, hx, hy, hz, id, rot = 0) {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  box(B, x + u * ca - w * sa, yb, z + u * sa + w * ca, ang + rot, hx, hy, hz, id);
 }
-function litterBin(B, x, y, z) { box(B, x, y, z, 0.3, 0.26, 0.5, 0.26, 17); box(B, x, y + 1.0, z, 0.3, 0.28, 0.04, 0.28, 17); }
+// an eight-sided post (two boxes a quarter turn apart)
+function post8(B, x, y, z, r, h, id, ang = 0) { const s = r * 0.83; box(B, x, y, z, ang, s, h / 2, s, id); box(B, x, y, z, ang + Math.PI / 4, s, h / 2, s, id); }
+function pillarBox(B, x, y, z, ang) {
+  post8(B, x, y, z, 0.27, 0.1, 10, ang);              // black plinth
+  post8(B, x, y + 0.1, z, 0.25, 1.24, 13, ang);       // the red body
+  post8(B, x, y + 1.34, z, 0.28, 0.06, 13, ang);      // the cap's lip
+  post8(B, x, y + 1.4, z, 0.2, 0.12, 13, ang);        // and its crown
+  boxL(B, x, z, ang, 0.24, 0, y + 1.12, 0.02, 0.018, 0.11, 10);   // the posting slot
+  boxL(B, x, z, ang, 0.245, 0, y + 0.82, 0.012, 0.09, 0.08, 21);  // collection plate
+}
+function litterBin(B, x, y, z) {
+  post8(B, x, y, z, 0.27, 0.92, 10, 0.3);
+  post8(B, x, y + 0.7, z, 0.285, 0.05, 20, 0.3);      // gold band
+  post8(B, x, y + 0.92, z, 0.3, 0.06, 10, 0.3);       // lid
+}
 function bench(B, x, y, z, ang) {
-  box(B, x, y + 0.42, z, ang, 0.9, 0.025, 0.22, 16);
-  box(B, x - Math.sin(ang) * -0.2, y + 0.55, z + Math.cos(ang) * -0.2, ang, 0.9, 0.18, 0.025, 16);
-  for (const sd of [-0.8, 0.8]) box(B, x + Math.cos(ang) * sd, y, z + Math.sin(ang) * sd, ang, 0.03, 0.22, 0.2, 17);
+  for (const w of [-0.15, 0, 0.15]) boxL(B, x, z, ang, 0, w - 0.02, y + 0.42, 0.9, 0.018, 0.06, 16);   // seat slats
+  for (const yy of [0.56, 0.71]) boxL(B, x, z, ang, 0, -0.25, y + yy, 0.9, 0.05, 0.018, 16);           // back slats
+  for (const sd of [-0.84, 0.84]) {
+    boxL(B, x, z, ang, sd, 0, y, 0.035, 0.21, 0.24, 10);                // cast end and legs
+    boxL(B, x, z, ang, sd, -0.26, y + 0.42, 0.03, 0.2, 0.03, 10);       // back upright
+    boxL(B, x, z, ang, sd, -0.02, y + 0.62, 0.035, 0.02, 0.24, 10);     // arm
+    boxL(B, x, z, ang, sd, 0.2, y + 0.42, 0.03, 0.1, 0.03, 10);         // arm post
+  }
+}
+// Sheffield cycle stand: an inverted U of galvanised tube
+function sheffield(B, x, y, z, ang) {
+  for (const sd of [-0.35, 0.35]) boxL(B, x, z, ang, sd, 0, y, 0.025, 0.4, 0.025, 17);
+  boxL(B, x, z, ang, 0, 0, y + 0.78, 0.375, 0.025, 0.025, 17);
+}
+function bollard(B, x, y, z) { post8(B, x, y, z, 0.09, 0.95, 10); post8(B, x, y + 0.78, z, 0.1, 0.04, 20); post8(B, x, y + 0.95, z, 0.07, 0.04, 10); }
+// a raised brick planter with a stone coping, shrubs and flowers (L along ang)
+function raisedPlanter(B, x, y, z, ang, L, W, seed) {
+  const h = 0.5;
+  for (const sd of [-1, 1]) { boxL(B, x, z, ang, 0, sd * (W / 2 - 0.11), y, L / 2, h / 2, 0.11, 1); boxL(B, x, z, ang, sd * (L / 2 - 0.11), 0, y, 0.11, h / 2, W / 2 - 0.22, 1); }
+  for (const sd of [-1, 1]) { boxL(B, x, z, ang, 0, sd * (W / 2 - 0.11), y + h, L / 2 + 0.03, 0.03, 0.14, 0); boxL(B, x, z, ang, sd * (L / 2 - 0.11), 0, y + h, 0.14, 0.03, W / 2 - 0.25, 0); }
+  boxL(B, x, z, ang, 0, 0, y, L / 2 - 0.2, h / 2 - 0.04, W / 2 - 0.2, 18);   // the bed
+  const ca = Math.cos(ang), sa = Math.sin(ang), n = Math.max(2, Math.round(L / 1.1));
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n * (L - 0.6) - (L - 0.6) / 2, k = (seed >>> (i * 3)) & 7;
+    if (k < 4) shrub(B, x + u * ca, y + h - 0.1, z + u * sa, 0.7 + k * 0.08);
+    else bloom(B, x + u * ca, y + h - 0.12, z + u * sa, ang, 0.7, [19, 20, 21][k % 3]);
+  }
+}
+// a timber seat built square round a street tree, on black cast legs
+function treeSeat(B, x, y, z, ang) {
+  for (let q = 0; q < 4; q++) {
+    const a = ang + q * Math.PI / 2;
+    boxL(B, x, z, a, 0, -0.85, y + 0.42, 1.05, 0.025, 0.24, 16);
+    boxL(B, x, z, a, 0.85, -0.85, y, 0.04, 0.21, 0.04, 10);
+  }
+  boxL(B, x, z, ang, 0, 0, y - 0.04, 0.6, 0.03, 0.6, 10);   // the iron grate
+}
+// the K6 telephone kiosk: red cast iron, glazed on three sides, the crown with its TELEPHONE panels
+function phoneBox(B, x, y, z, ang) {
+  boxL(B, x, z, ang, 0, 0, y, 0.52, 0.05, 0.52, 13);             // plinth
+  for (let q = 0; q < 4; q++) {
+    const a = ang + q * Math.PI / 2;
+    boxL(B, x, z, a, 0.44, 0, y + 0.1, 0.05, 1.12, 0.44, 13);    // frame side
+    boxL(B, x, z, a, 0.47, 0, y + 0.3, 0.02, 0.85, 0.34, q === 2 ? 13 : 14);   // glazing (the back panel solid)
+    boxL(B, x, z, a, 0.47, 0, y + 2.08, 0.025, 0.07, 0.3, 21);   // TELEPHONE panel
+  }
+  boxL(B, x, z, ang, 0, 0, y + 2.34, 0.53, 0.05, 0.53, 13);      // the crown
+  boxL(B, x, z, ang, 0, 0, y + 2.44, 0.42, 0.06, 0.42, 13);
 }
 // sagging cable between two points (catenary approximated by 4 straight spans)
 function sagWire(B, a, b, sag, N = 4) {

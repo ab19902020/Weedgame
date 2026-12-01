@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Builds and signs the Android development APK without Gradle (aapt2 + javac + d8 + apksigner).
 # Needs: JDK 17+, Android SDK with platforms;android-35 and build-tools;35.0.0 (ANDROID_HOME).
+# ULTRA=1: the highest build: a fresh install starts on the High graphics preset (the richest one) instead of Auto.
 # Signing: KEYSTORE (default ~/.android/greencounty-dev.keystore, created if missing), KS_PASS.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 SDK=${ANDROID_HOME:-/opt/android-sdk}; BT=$SDK/build-tools/35.0.0; JAR=$SDK/platforms/android-35/android.jar
 VERSION=$(node -p "require('./package.json').version"); CODE=${VERSION_CODE:-6}
 W=build/android; rm -rf $W; mkdir -p $W/classes $W/assets/www $W/res/mipmap-xxxhdpi $W/res/mipmap-xxhdpi $W/res/mipmap-xhdpi $W/res/mipmap-hdpi $W/res/mipmap-mdpi
-node tools/build.mjs
+if [ "${ULTRA:-0}" = 1 ]; then GC_DEFAULT_QUALITY=high node tools/build.mjs; else node tools/build.mjs; fi
 python3 tools/android/icon.py $W/res
 cp -r tools/android/res/xml $W/res/
 # everything in www but the browser test pages

@@ -39,12 +39,17 @@ export const CALIBRATED_LAMPS = {
   // Cal's Range Rover (heroCars.js, L=4.95, W=2.02, H=1.90)
   rangerover: {
     calibrated: true,
-    fx: 2.38, fy: 1.01, fz: 0.80,
-    rx: -2.38, ry: 1.06, rz: 0.88,
-    drl: { x: 2.39, y: 0.96, z: 0.78 },
-    brake: { x: -2.38, y: 1.06, z: 0.88 },
-    indF: { x: 2.34, y: 1.01, z: 0.88 },
-    indR: { x: -2.36, y: 1.06, z: 0.92 },
+    // v0.69.2: the headlamp glow sits on the grille face (the body ends at +2.48), not 10 cm back in the wrapped
+    // corner where it hung beside the bumper in front-three-quarter views (the rear lamps below had the same fault)
+    fx: 2.44, fy: 1.01, fz: 0.72,
+    // v0.69.2: the glow sits on the tailgate face (the body ends at -2.47), inboard of the tapered,
+    // wrapped rear corners. -2.38/0.88 put it 9 cm inside the corner, so in rear-three-quarter views
+    // the far glow hung in the air beside the car and the near one was buried in the body.
+    rx: -2.45, ry: 1.06, rz: 0.74,
+    drl: { x: 2.44, y: 0.96, z: 0.70 },
+    brake: { x: -2.45, y: 1.06, z: 0.74 },
+    indF: { x: 2.42, y: 1.01, z: 0.80 },
+    indR: { x: -2.44, y: 1.06, z: 0.80 },
   },
 };
 

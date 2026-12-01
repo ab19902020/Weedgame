@@ -106,9 +106,13 @@ export class Wildlife {
         const fade = Math.min(1, (far - d) / (far * 0.08));
         let y = a.y + (a.lift || 0);
         if (a.swimming && !a.fl) y -= ((def.o.leg || 0) + (def.o.R || 0.1) * 0.75) * a.scale * bs;
+        const dt = Math.min(0.05, this.G.dt || 0.016), ek = 1 - Math.exp(-10 * dt);
+        a._drop = a._drop == null ? (a.drop || 0) : a._drop + ((a.drop || 0) - a._drop) * ek;
+        a._pitch = a._pitch == null ? (a.pitch || 0) : a._pitch + ((a.pitch || 0) - a._pitch) * ek;
+        a._look = a._look == null ? (a.look || 0) : a._look + ((a.look || 0) - a._look) * ek;
         const o = this.o || (this.o = {});
         o.x = a.x; o.y = y; o.z = a.z; o.heading = a.heading; o.phase = a.phase; o.amp = a.amp; o.mode = a.mode; o.scale = a.scale * bs * fade;
-        o.coat = coat; o.seed = a.seed; o.drop = a.drop; o.wag = a.wag; o.look = a.look; o.pitch = a.pitch; o.plain = a.plain;
+        o.coat = coat; o.seed = a.seed; o.drop = a._drop; o.wag = a.wag; o.look = a._look; o.pitch = a._pitch; o.plain = a.plain;
         R.add(model, o);
       }
       for (const n of sim.nests) {

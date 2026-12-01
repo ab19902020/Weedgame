@@ -251,11 +251,18 @@ export class WildSim {
     this.frame = (this.frame || 0) + 1;
     for (const a of this.list) {
       if (a.gone) { dead = true; continue; }
-      // the far ones less often (a herd 200 m off moves a few centimetres a frame)
+      // keep full 60 fps updates out to 90 m; beyond that, step gait phase continuously so far animals never stutter
       let d = Math.hypot(a.x - f.x, a.z - f.z);
-      const lod = a.fl || a.key === 'dog' ? 1 : d > 120 ? 4 : d > 50 ? 2 : 1;
+      const lod = a.fl || a.key === 'dog' ? 1 : d > 140 ? 4 : d > 90 ? 2 : 1;
       a.acc = (a.acc || 0) + dt;
-      if (lod === 1 || (a.id + this.frame) % lod === 0) { this.step(a, Math.min(0.25, a.acc), f); a.acc = 0; d = Math.hypot(a.x - f.x, a.z - f.z); }
+      if (lod === 1 || (a.id + this.frame) % lod === 0) {
+        if (a._phSkip) { a.phase -= a._phSkip; a._phSkip = 0; }
+        this.step(a, Math.min(0.25, a.acc), f); a.acc = 0; d = Math.hypot(a.x - f.x, a.z - f.z);
+      } else if (a.speed > 0.05) {
+        const B = BODY[a.key], leg = (B?.leg || 0.1) * a.scale;
+        const dp = a.speed * dt * TAU / Math.max(0.05, leg * 2.6);
+        a.phase += dp; a._phSkip = (a._phSkip || 0) + dp;
+      }
       if (a.gone) { dead = true; continue; }
       // gone from view and out of range (never drawn there), or finished leaving
       const far = a.S.draw * 1.1 * this.drawScale;
@@ -345,7 +352,7 @@ export class WildSim {
     }
     a.x = nx; a.z = nz; a.speed = speed; a.stuck = 0;
     if (a.swimming) { if ((a.id + ++this.tick) % 10 === 0) { const l = this.W.water(nx, nz); if (l != null) a.y = l; } }
-    else { const g = this.W.ground(nx, nz, a.y); if (g != null) a.y = g; }
+    else { const g = this.W.ground(nx, nz, a.y); if (g != null) a.y += (g - a.y) * Math.min(1, 1 - Math.exp(-14 * dt)); }
     const B = BODY[a.key], leg = (B?.leg || 0.1) * a.scale;
     a.phase += speed * dt * TAU / Math.max(0.05, leg * 2.6);
     return true;
@@ -1252,7 +1259,7 @@ export class WildSim {
     const nx = a.x + Math.cos(a.heading) * sp * dt, nz = a.z + Math.sin(a.heading) * sp * dt, lc = this.W.lc(nx, nz);
     if (lc == null || lc === LC.building || lc === LC.water) { a.speed = 0; a.x += (a.owner.x - a.x) * Math.min(1, dt * 2); a.z += (a.owner.z - a.z) * Math.min(1, dt * 2); return; }
     a.x = nx; a.z = nz; a.speed = sp;
-    const g = this.W.ground(nx, nz, a.owner.y ?? a.y); if (g != null) a.y = g;
+    const g = this.W.ground(nx, nz, a.owner.y ?? a.y); if (g != null) a.y += (g - a.y) * Math.min(1, 1 - Math.exp(-14 * dt));
     a.phase += sp * dt * TAU / (BODY.dog.leg * a.scale * 2.6);
   }
 

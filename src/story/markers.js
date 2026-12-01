@@ -101,6 +101,15 @@ export class Markers {
       ic.quaternion.copy(cam.quaternion); ic.scale.setScalar(Math.min(6, k)); ic.position.y = 3.2 + Math.sin(G.time * 2) * 0.15 + (k - 1) * 0.5;
       g.userData.ring.scale.setScalar(g.userData.r * (1 + Math.sin(G.time * 3) * 0.04));
     }
+    // Also animate dynamic story zones & numbered drop beacons (drop-1..drop-10, zone)
+    for (const [id, g] of this.meshes) {
+      if (this.defs.some(m => m.id === id)) continue;
+      const d = Math.hypot(g.position.x - me.x, g.position.z - me.z);
+      if (!g.visible) { const y = G.tiles.ground(g.position.x, g.position.z); if (y != null) { g.position.y = y; g.visible = true; } }
+      const ic = g.userData.icon, k = Math.max(1, d / 38);
+      ic.quaternion.copy(cam.quaternion); ic.scale.setScalar(Math.min(5.5, k)); ic.position.y = 3.2 + Math.sin(G.time * 2.4 + d * 0.05) * 0.16 + (k - 1) * 0.45;
+      g.userData.ring.scale.setScalar(g.userData.r * (1 + Math.sin(G.time * 3.2) * 0.05));
+    }
     // the prompt: on foot (or just stepped out) in a visible marker's ring
     this.prompt = null;
     if (!me.vehicle && me.inside == null && !this.S.busy) {
@@ -120,12 +129,54 @@ export class Markers {
       if (d > reach * 0.9) { x = me.x + dx / d * reach * 0.9; z = me.z + dz / d * reach * 0.9; }
       drawMarkerIcon(c, x, z, m, (m.type === 'main' ? 9 : 7.5) / scale, d > reach * 0.9 ? 0.8 : 1, rot);
     }
+    // Active open-order drops (1..10): draw all in-range drops + pin the selected/nearest drop to the rim
+    const drops = this.S.activeDrops;
+    if (drops?.length) {
+      const selN = this.S.selectedDropN;
+      for (const dr of drops) {
+        let x = dr.x, z = dr.z; const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz);
+        const isSel = dr.n === selN, off = d > reach * 0.9;
+        if (off && !isSel) {
+          // Rim-pin off-screen drops at slightly smaller size so you can see where every cluster lies
+          x = me.x + dx / d * reach * 0.92; z = me.z + dz / d * reach * 0.92;
+          drawMarkerIcon(c, x, z, { icon: String(dr.n), colour: '#f5c518' }, 6.5 / scale, 0.72, rot);
+          continue;
+        }
+        if (off) { x = me.x + dx / d * reach * 0.9; z = me.z + dz / d * reach * 0.9; }
+        const rad = (isSel ? 9.5 : 8) / scale;
+        if (isSel) {
+          c.save(); c.beginPath(); c.arc(x, z, rad * 1.38, 0, 7); c.strokeStyle = '#5df4c2'; c.lineWidth = 2.2 / scale; c.stroke(); c.restore();
+        }
+        drawMarkerIcon(c, x, z, { icon: String(dr.n), colour: isSel ? '#5df4c2' : '#f5c518' }, rad, off ? 0.88 : 1, rot);
+      }
+    }
   }
   drawMap(c, X, Z, s, W, H) {
     for (const m of this.visible()) {
       const x = X(m.pos.x), z = Z(m.pos.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
       drawMarkerIcon(c, x, z, m, m.type === 'main' ? 13 : 11);
       if (s >= 0.03 && m.label) { c.font = '800 12px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(10,12,16,0.85)'; c.lineWidth = 4; c.strokeText(m.label, x + 17, z); c.fillStyle = m.colour; c.fillText(m.label, x + 17, z); }
+    }
+    // Active open-order drops (1..10): all remaining drops clearly marked on the Road Atlas
+    const drops = this.S.activeDrops;
+    if (drops?.length) {
+      const selN = this.S.selectedDropN;
+      for (const dr of drops) {
+        const x = X(dr.x), z = Z(dr.z); if (x < -40 || x > W + 40 || z < -40 || z > H + 40) continue;
+        const isSel = dr.n === selN, r = isSel ? 14 : 11.5;
+        if (isSel) {
+          c.save(); c.beginPath(); c.arc(x, z, r + 5, 0, 7); c.strokeStyle = 'rgba(10,12,16,0.8)'; c.lineWidth = 5; c.stroke();
+          c.strokeStyle = '#5df4c2'; c.lineWidth = 2.6; c.stroke(); c.restore();
+        }
+        drawMarkerIcon(c, x, z, { icon: String(dr.n), colour: isSel ? '#5df4c2' : '#f5c518' }, r);
+        if (s >= 0.045 || isSel) {
+          const label = `Drop #${dr.n} · ${dr.road || dr.name}`;
+          c.font = `${isSel ? 800 : 700} ${isSel ? 12 : 11}px system-ui`;
+          c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+          c.strokeStyle = 'rgba(10,12,16,0.9)'; c.lineWidth = 4; c.strokeText(label, x + r + 5, z);
+          c.fillStyle = isSel ? '#5df4c2' : '#f5c518'; c.fillText(label, x + r + 5, z);
+        }
+      }
     }
   }
 }

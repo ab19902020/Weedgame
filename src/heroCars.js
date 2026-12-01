@@ -37,6 +37,17 @@ const STEER_RATIO = 12;
 const CABIN_DROP = 0.03;
 const hash = p => fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
 
+// the hero cars' shadow stand-in in units of the car's length, height and width (x forward): the lower body from the
+// sills to the waistline, the glasshouse from the A pillars to the tailgate, both a little inside the panels
+export function heroShadowGeometry() {
+  const lower = new THREE.BoxGeometry(0.94, 0.4, 0.9).translate(0, 0.15 + 0.2, 0);
+  const upper = new THREE.BoxGeometry(0.6, 0.36, 0.78).translate(-0.12, 0.55 + 0.18, 0);
+  const g = new THREE.BufferGeometry(), pos = [], idx = [];
+  for (const b of [lower, upper]) { const o = pos.length / 3; pos.push(...b.attributes.position.array); for (const i of b.index.array) idx.push(i + o); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return g;
+}
+
 export class HeroCars {
   constructor(scene) {
     this.scene = scene;
@@ -82,12 +93,15 @@ export class HeroCars {
     // box the car's size casts its shadow instead)
     if (!parts.body.geo.boundingSphere) parts.body.geo.computeBoundingSphere();
     parts.body.geo.boundingSphere.radius *= 1.15;   // (the damage shader moves panels a little)
-    mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = true;
+    // (v0.69.2) the body doesn't take the sun's shadow map: the only caster near it is its own stand-in below, which
+    // sits inside the body and was shading the bonnet, boot and flanks with stripes of acne (and, on the presets that
+    // redraw the map every other frame, a copy of it a metre behind the moving car). The instanced cars do the same.
+    mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = true;
     mBody.add(mesh);
     const cabin = [];
     for (const c of parts.cabin) {
       const cm = new THREE.Mesh(c.geo, cabinMaterial(c.mat));
-      cm.castShadow = true; cm.receiveShadow = true; cm.frustumCulled = false;
+      cm.castShadow = true; cm.receiveShadow = false; cm.frustumCulled = false;   // (inside the stand-in: it would be black)
       cm.position.y = -CABIN_DROP;
       mBody.add(cm); cabin.push(cm);
     }
@@ -107,8 +121,10 @@ export class HeroCars {
       const wm = new THREE.Mesh(w.geo, parts.wheelMat); wm.castShadow = true;
       piv.add(wm); mGround.add(piv); wheels[k] = { piv, mesh: wm };
     }
-    // the shadow caster: an invisible box the size of the body (on the ground group, so it doesn't sway)
-    const shadowBox = new THREE.Mesh(this.shadowGeo ||= new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), this.shadowMat ||= Object.assign(new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: false }), { name: 'heroCarShadow' }));
+    // the shadow caster: an invisible stand-in the shape of the car (on the ground group, so it doesn't sway): a lower
+    // body to the waistline and a narrower glasshouse on top, set back from the nose (v0.69.2: it was one box the full
+    // height of the roof from bumper to bumper, which cast a brick-shaped shadow with no bonnet or windows)
+    const shadowBox = new THREE.Mesh(this.shadowGeo ||= heroShadowGeometry(), this.shadowMat ||= Object.assign(new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: false }), { name: 'heroCarShadow' }));
     shadowBox.castShadow = true; shadowBox.receiveShadow = false; shadowBox.frustumCulled = false; shadowBox.renderOrder = -1;
     ground.add(shadowBox);
     this.scene.add(body, ground);
@@ -133,8 +149,10 @@ export class HeroCars {
     for (const m of c.cabin) { m.visible = near; m.castShadow = false; }
     if (c.column) c.column.visible = near;
     // the box casts the shadow (inside the sun's shadow box only); sized to the car once
-    if (!c.shadowSized && v.def) { c.shadowBox.scale.set(v.def.L * 0.95, (v.def.H || 1.8) * 0.82, v.def.W * 0.92); c.shadowBox.position.y = (v.def.H || 1.8) * 0.12; c.shadowSized = true; }
-    c.shadowBox.visible = d2 < 110 * 110;
+    if (!c.shadowSized && v.def) { c.shadowBox.scale.set(v.def.L, v.def.H || 1.8, v.def.W); c.shadowBox.position.set(0, 0, 0); c.shadowSized = true; }
+    // (only where the other cars cast sun shadows too, High: on Low and Medium every car has just its contact shadow)
+    c.shadowBox.castShadow = this.castShadows !== false;
+    c.shadowBox.visible = c.shadowBox.castShadow && d2 < 110 * 110;
     for (const w of Object.values(c.wheels)) { w.mesh.castShadow = false; w.mesh.frustumCulled = true; }
     c.body.matrix.copy(bodyM); c.ground.matrix.copy(groundM);
     c.body.matrixWorldNeedsUpdate = c.ground.matrixWorldNeedsUpdate = true;

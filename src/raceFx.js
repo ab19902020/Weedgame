@@ -126,7 +126,13 @@ export class RaceFx {
     if (i === R.start && this.G.racing?.markers?.has(R.id)) { g.hide(); return; }
     const cam = this.G.camera.position, d = Math.hypot(R.X[i] - cam.x, R.Z[i] - cam.z);
     const k = kind === 'next' || kind === 'finish' ? Math.max(1, Math.min(1.8, 1 + (d - 45) / 200)) : 1;   // (grows with distance: readable from far off)
-    g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1) ?? R.Y[i], k);
+    let gy = R._gy?.[i];
+    if (gy == null || isNaN(gy)) {
+      const q = this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1);
+      if (q != null) { (R._gy ||= new Float32Array(R.n).fill(NaN))[i] = q; gy = q; }
+      else gy = R.Y[i];
+    }
+    g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, gy, k);
   }
   hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
@@ -141,6 +147,7 @@ export class RaceFx {
     // turn (and the run-in to them), 'off'; bigger, brighter arrows reaching 200 m ahead
     const mode = G.raceLine || 'full';
     if (mode !== 'off' && G.settings?.drivingLine !== false && race.state === 'racing' && me.done == null) {
+      const gyArr = R._gy || (R._gy = new Float32Array(R.n).fill(NaN));
       const start = me.i + 2, end = R.loop ? start + Math.round(REACH / 4) : Math.min(R.n - 2, start + Math.round(REACH / 4));
       let acc = 0, prevX = R.X[idx(R, start)], prevZ = R.Z[idx(R, start)], dist = 0;
       for (let j = start; j < end && n < N_CHEV; j++) {
@@ -153,7 +160,9 @@ export class RaceFx {
         // 40 m running into one, does)
         if (mode === 'corners' && over < -6 && R.VMAX[k] > 42 && R.VMAX[idx(R, j + 10)] > 42) continue;
         if (over > 4) this._c.setRGB(1, 0.12, 0.08); else if (over > -2) this._c.setRGB(1, 0.72, 0.1); else this._c.setRGB(0.15, 0.95, 0.4);
-        const hd = Math.atan2(R.Z[k2] - R.Z[k], R.X[k2] - R.X[k]), y = G.tiles.ground(R.X[k], R.Z[k], R.Y[k] + 1) ?? R.Y[k];
+        const hd = Math.atan2(R.Z[k2] - R.Z[k], R.X[k2] - R.X[k]);
+        let y = gyArr[k];
+        if (isNaN(y)) { const q = G.tiles.ground(R.X[k], R.Z[k], R.Y[k] + 1); if (q != null) gyArr[k] = y = q; else y = R.Y[k]; }
         this._q.setFromAxisAngle(this._y, -hd);
         this._m.compose(this._p.set(R.X[k], y + 0.07, R.Z[k]), this._q, this._s.set(2.3, 1, 1.8));
         this.line.setMatrixAt(n, this._m); this.line.setColorAt(n, this._c);
@@ -216,7 +225,7 @@ export class RaceFx {
     }
     F.light(v.x - c * (L + 1), (v.y || 0) + 0.5, v.z - s * (L + 1), 0.35, 0.55, 1, 2.2 * k, 7);
   }
-  // the screen's speed lines (a 2D canvas over the game at half resolution): streaks of air in depth, projected
+  // the screen's speed lines (a 2D canvas over the game at reduced resolution): streaks of air in depth, projected
   // through a pinhole at the view's vanishing point, so they start small and faint far off and stretch and thicken as
   // they rush past; a gradient down each one (bright tail, faded head), faded out at the centre and the edges.
   // In a slipstream, air streaming back off the tail of the car ahead (projected from where it really is).
@@ -227,13 +236,15 @@ export class RaceFx {
     const sc = kick > 0.01 ? `scale(${(1 + kick * 0.06).toFixed(3)})` : ''; if (E._sc !== sc) { E._sc = sc; E.style.transform = sc; }
     if (k < 0.02 && draft < 0.05) { if (this._drawn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); this._drawn = false; cv.style.display = 'none'; } return; }
     if (!this._drawn) cv.style.display = '';
-    const W = Math.round(innerWidth / 2), H = Math.round(innerHeight / 2);
+    const q = this.G.quality, div = q === 'high' ? 2 : 3;
+    const W = Math.round(innerWidth / div), H = Math.round(innerHeight / div);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); this._drawn = true;
     const cx = W / 2, cy = H * 0.45, f = Math.min(W, H) * 0.42, Rm = Math.hypot(W, H) * 0.5;
     const spr = this._spr ||= { air: streakSprite('255,255,255', 0.6), nitro: streakSprite('170,215,255', 0.6), wake: streakSprite('190,240,255', null) };
-    const nitro = boost > 0.05, active = Math.round(this.streaks.length * clamp(0.25 + k * 0.75, 0, 1)), speed = 0.55 + k * 1.9 + kick * 2;
-    for (let q = 0; q < this.streaks.length; q++) {
+    const maxStreaks = q === 'low' ? 40 : q === 'medium' ? 56 : this.streaks.length;
+    const nitro = boost > 0.05, active = Math.round(maxStreaks * clamp(0.25 + k * 0.75, 0, 1)), speed = 0.55 + k * 1.9 + kick * 2;
+    for (let q = 0; q < maxStreaks; q++) {
       const s = this.streaks[q];
       s.z -= dt * s.v * speed;
       if (s.z < 0.06) this.newStreak(s);
@@ -244,7 +255,7 @@ export class RaceFx {
       if (r1 > 1.25) continue;
       const fade = clamp((r1 - 0.18) / 0.25, 0, 1) * clamp((1.2 - r1) / 0.3, 0, 1) * clamp((1.2 - s.z) / 0.3, 0, 1);
       const a = fade * Math.min(1, k * 1.5) * (nitro ? 0.9 : 0.8); if (a < 0.01) continue;
-      streak(g, nitro ? spr.nitro : spr.air, x0, y0, x1, y1, s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7), a);
+      streak(g, nitro ? spr.nitro : spr.air, x0, y0, x1, y1, s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7) * (2 / div), a);
     }
     // ---- the tow: air peeling back off the car ahead, round its outline and past you
     if (draft > 0.05 && from && !from.hidden) {

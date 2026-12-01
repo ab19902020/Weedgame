@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { freshState, nextStep, stepIndex, dropFor, stageFor, arrived, CH1 } from '../../../src/story/story.js';
+import { freshState, nextStep, stepIndex, dropFor, stageFor, arrived, weatherForDropCount, pickNearestDrop, CH1 } from '../../../src/story/story.js';
+import { CowHead, makeCowHead } from '../../../src/story/cowHead.js';
 import { markerVisible, markerTrigger } from '../../../src/story/markers.js';
 import { ChaseScript, rubberPace, chooseSpawn, policeCap } from '../../../src/story/chaseScript.js';
 import { WeatherTimeline, STAGE_ORDER, targetTime } from '../../../src/story/weatherTimeline.js';
@@ -21,7 +22,15 @@ const T = D.chase.tuning;
 // ------------------------------------------------------------------ free roam and markers
 test('a new game is free roam: no chapter running, nothing done', () => {
   const s = freshState();
-  assert.equal(s.ch1, 'none'); assert.equal(s.step, null); assert.deepEqual(s.done, []); assert.equal(s.hideAll, false);
+  assert.equal(s.ch1, 'none'); assert.equal(s.step, null); assert.deepEqual(s.done, []); assert.deepEqual(s.dropsDone, []); assert.equal(s.hideAll, false);
+});
+
+test('cow head mask is removed: Dez always keeps his normal human head', () => {
+  assert.equal(makeCowHead(), null);
+  const c = new CowHead({ add() { throw new Error('should not add cow head mesh'); } });
+  c.set(true);
+  assert.equal(c.on, false);
+  assert.equal(c.g, null);
 });
 
 test('the pub marker starts Chapter 1, the side markers are optional side quests', () => {
@@ -51,28 +60,36 @@ test('a marker prompts in its ring and starts only at its centre, on foot', () =
 });
 
 // ------------------------------------------------------------------ the mission's steps
-test('the steps run in the spec order and end back in free roam', () => {
+test('the steps run in order with open-order 10 drops after Whitley pickup and end back in free roam', () => {
   const order = []; let id = D.steps[0].id; const seen = new Set();
   while (id && !seen.has(id)) { seen.add(id); order.push(id); id = nextStep(D, id); }
-  assert.deepEqual(order, ['lastOrders', 'kezCall', 'feetSorted', 'smudge', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'chase', 'callBack', 'end']);
-  assert.equal(stepIndex(D, 'd1'), 4);
+  assert.deepEqual(order, ['lastOrders', 'kezCall', 'feetSorted', 'smudge', 'drops', 'chase', 'callBack', 'end']);
+  assert.equal(stepIndex(D, 'drops'), 4);
   assert.equal(D.steps.find(s => s.id === 'end').kind, 'end');
 });
 
-test('six drops, each with its own twist, a recipient line and somewhere on the map', () => {
-  assert.equal(D.drops.length, 6);
-  const twists = D.drops.map(d => d.twist);
-  assert.deepEqual(twists, ['easy', 'timed', 'stealth', 'traffic', 'redirect', 'busted']);
-  for (const d of D.drops) { assert.ok(Array.isArray(d.at) && d.at.length === 2, `drop ${d.n} at`); assert.ok(d.name); }
+test('ten open-order drops on the map, nearest selection and progressive weather arc', () => {
+  assert.equal(D.drops.length, 10);
+  for (let i = 0; i < 10; i++) {
+    const d = D.drops[i];
+    assert.equal(d.n, i + 1);
+    assert.ok(Array.isArray(d.at) && d.at.length === 2, `drop ${d.n} at`);
+    assert.ok(d.name && d.road, `drop ${d.n} named road`);
+  }
   assert.equal(dropFor(D, 'd2').timer, 150);
   assert.ok(dropFor(D, 'd5').redirect?.at, 'drop 5 moves to a new spot');
   assert.equal(dropFor(D, 'chase'), null);
+  assert.equal(weatherForDropCount(0, 10), 'sunnyNoon');
+  assert.equal(weatherForDropCount(4, 10), 'overcast');
+  assert.equal(weatherForDropCount(9, 10), 'night');
+  const nearest = pickNearestDrop([{ n: 1, x: 100, z: 0 }, { n: 2, x: 15, z: 5 }, { n: 3, x: -50, z: 40 }], { x: 0, z: 0 });
+  assert.equal(nearest.n, 2);
 });
 
 test('the weather follows the chapter: sunny → overcast → light rain → steady rain → dusk → night', () => {
-  const stages = ['feetSorted', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => stageFor(D, id));
-  assert.deepEqual(stages, ['sunny', 'sunnyNoon', 'sunnyAfternoon', 'overcast', 'lightRain', 'night', 'night']);
-  assert.deepEqual([].concat(dropFor(D, 'd4').weather), ['lightRain', 'steadyRain', 'dusk']);
+  assert.equal(stageFor(D, 'feetSorted'), 'sunny');
+  assert.equal(stageFor(D, 'drops'), 'sunnyNoon');
+  assert.equal(stageFor(D, 'chase'), 'night');
   for (const s of STAGE_ORDER) assert.ok(D.weather[s], s);
   // the hours only go forwards through the day
   const hours = STAGE_ORDER.map(s => D.weather[s].hour);
@@ -85,15 +102,21 @@ test('arrival: inside the radius and slowed right down', () => {
   assert.equal(arrived({ x: 0, z: 0 }, { x: 9, z: 0 }, 6, 0), false);
 });
 
-test('the drops are close: each 1 to 3 minutes apart in the basic car (route length at ~25-30 mph)', async () => {
+test('all 10 drops snap onto connected local Reading/Whitley roads within short driving range', async () => {
   const net = await loadNet();
-  const pts = D.drops.flatMap(d => d.redirect ? [d.at, d.redirect.at] : [d.at]);
-  for (let i = 1; i < pts.length; i++) {
-    const a = snapRoad(net, pts[i - 1][0], pts[i - 1][1]), b = snapRoad(net, pts[i][0], pts[i][1]);
-    const m = routeLength(net, a, b);
-    if (D.drops.some(d => d.redirect && d.redirect.at === pts[i])) { assert.ok(m < 900, `the redirect is a short hop (${m | 0} m)`); continue; }
-    // 60-180 s at 11-13.4 m/s with junctions: 650 m .. 2200 m of road
-    assert.ok(m > 650 && m < 2200, `leg ${i}: ${m | 0} m`);
+  const base = snapRoad(net, D.drops[0].at[0], D.drops[0].at[1], D.drops[0].road);
+  for (const d of D.drops) {
+    const a = snapRoad(net, d.at[0], d.at[1], d.road);
+    assert.ok(a && Number.isFinite(a.x), `drop ${d.n} (${d.road}) snaps to road`);
+    if (d.n > 1) {
+      const m = routeLength(net, base, a);
+      assert.ok(m > 250 && m < 3200, `drop ${d.n} (${d.road}) reachable: ${m | 0} m`);
+    }
+    if (d.redirect) {
+      const r = snapRoad(net, d.redirect.at[0], d.redirect.at[1], d.redirect.road);
+      const rm = routeLength(net, a, r);
+      assert.ok(rm > 50 && rm < 900, `drop ${d.n} redirect short hop (${rm | 0} m)`);
+    }
   }
 });
 

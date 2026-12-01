@@ -51,7 +51,7 @@ export async function boot(extra = {}) {
   const forceWebGL = Q.get('backend') === 'webgl' || !navigator.gpu;
   let saved;
   try { saved = localStorage.getItem(preferenceKey); } catch {}
-  const requested = Q.get('quality'), choice = presets.includes(requested) ? requested : presets.includes(saved) ? saved : 'auto';
+  const requested = Q.get('quality'), choice = presets.includes(requested) ? requested : presets.includes(saved) ? saved : (typeof __DEFAULT_QUALITY__ === 'string' ? __DEFAULT_QUALITY__ : 'auto');
   const device = deviceProfile(), touch = matchMedia('(pointer:coarse)').matches;
   const quality = qualityFor(choice,device,touch);
   const budget = budgetFor(quality);   // explicit low / medium / high budgets (perf.js)
@@ -185,8 +185,9 @@ export async function boot(extra = {}) {
     const focusMoved = Math.abs(px - lastPx) > texel * 0.5 || Math.abs(py - lastPy) > texel * 0.5;
     const tick = shadowTick++;
     // Cadence: always update on first frame or sun-angle step; otherwise follow preset cadence,
-    // and relax cadence by 1 extra frame when both the sun and camera focus are stationary on Low/Medium.
-    const cadence = (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
+    // relaxing by +1 frame when stationary on Low/Medium or during active high-speed racing to keep dense town corners smooth.
+    const inRace = G.racing?.race?.state === 'racing';
+    const cadence = inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
     if (shadowInit && !sunMoved && (tick % cadence) !== 0) return;
     shadowInit = true; lastPx = px; lastPy = py;
     lc.copy(lx).multiplyScalar(px).addScaledVector(ly, py).addScaledVector(lightDir, pz);

@@ -370,7 +370,7 @@ function woundBlood(rp, w0, w1) {
 }
 // darker and nearly black where it's soaked through, a brighter wet red at the edge
 const bloodColour = b => mix(vec3(0.12, 0.006, 0.005), vec3(0.04, 0.0018, 0.0013), smoothstep(0.5, 1.0, b));
-function crowdMaterial(tex = null) {
+export function crowdMaterial(tex = null) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
   if (tex) m.side = THREE.DoubleSide;   // (the pack's skirts and hair are single sheets)
   const sk = attribute('skin', 'vec4');
@@ -454,29 +454,36 @@ function crowdMaterial(tex = null) {
     { const mouth = sel(iW1.z.lessThan(0.0001), iW1.w, float(0));
       const jawW = isTorso.mul(eq(sk.z, 0)).mul(smoothstep(1.579, 1.56, y)).mul(smoothstep(1.49, 1.525, y)).mul(smoothstep(0.0, 0.05, p.z));
       p = p.add(vec3(0, mouth.mul(jawW).mul(-0.012), mouth.mul(jawW).mul(-0.003))); }
-    // ---- gait and pose angles
+    // ---- gait and pose angles (biomechanical asymmetric stride, double-peak knee, heel-toe ankle, smooth cosine bob)
     const idle = float(1).sub(amp.min(1));
     const brace = eq(pose, 8).mul(iAnim.w), seated = eq(pose, 9);
     // the leg that takes the weight at rest (the other knee eases) and the kneeling leg of a leg wound
     const restSide = step(0.5, fract(hgt.mul(37.7))).mul(2).sub(1), kneelAmt = abs(kneelS);
     const thighOf = (o, sd) => {
       const psi = phi.add(float(Math.PI).mul(float(1).sub(o))), kThis = step(0, kneelS.mul(sd)), relaxed = step(0, restSide.mul(sd)).mul(idle).mul(eq(pose, 0));
-      return seated.mul(1.48).add(brace.mul(o.mul(.2).add(.28))).add(amp.mul(sin(psi)).mul(run.mul(0.25).add(0.52)))
+      // Asymmetric human stride: quicker forward pull-through and fuller trailing extension behind the hip
+      const strideWave = sin(psi).sub(sin(psi.mul(2).sub(0.45)).mul(0.14)).sub(0.05);
+      return seated.mul(1.48).add(brace.mul(o.mul(.2).add(.28))).add(amp.mul(strideWave).mul(run.mul(0.28).add(0.48)))
         .add(rHips).add(kneelAmt.mul(mix(float(1.35), float(0.15), kThis))).add(relaxed.mul(0.07));
     };
     const thigh = thighOf(odd, side);
     const psiL = phi.add(float(Math.PI).mul(float(1).sub(odd)));
-    const kneeS = max(sin(psiL.add(1.3)), 0);
+    // Double-peak knee flexion: (1) deep swing clearance peaking near mid-swing (psiL ~ 0), (2) gentle heel-strike cushion (psiL ~ 2.0)
+    const kneeSw = max(sin(psiL.add(1.55)), 0);
+    const loadK = max(sin(psiL.sub(0.45)), 0);
+    const loadCushion = loadK.mul(loadK).mul(loadK).mul(loadK).mul(run.mul(0.14).add(0.14));
     const kThisLeg = step(0, kneelS.mul(side)), relaxedLeg = step(0, restSide.mul(side)).mul(idle).mul(eq(pose, 0));
-    const knee = amp.mul(kneeS.mul(kneeS).mul(run.mul(0.7).add(0.62)).add(0.1)).add(0.04).add(brace.mul(.67)).add(seated.mul(1.49))
+    const knee = amp.mul(kneeSw.mul(kneeSw).mul(run.mul(0.62).add(0.96)).add(loadCushion).add(0.06)).add(0.04).add(brace.mul(.67)).add(seated.mul(1.49))
       .add(rKnee).add(kneelAmt.mul(mix(float(1.3), float(1.65), kThisLeg))).add(relaxedLeg.mul(0.17));
-    const ankle = amp.mul(0.25).mul(sin(psiL.sub(0.6)));
+    // Heel-to-toe ankle roll: dorsiflex on heel strike (psiL ~ pi/2), plantarflex push-off at toe-off (psiL ~ 3pi/2)
+    const ankle = amp.mul(sin(psiL).mul(0.16).add(cos(psiL.mul(2)).mul(0.07)).sub(0.03));
     const psiA = psiL.add(Math.PI);
     const isR = float(1).sub(odd);   // the person's right arm carries the props
-    // arms while walking or standing: a natural swing (each person's own), elbows a little bent
-    const gFlex = amp.mul(sin(psiA)).mul(run.mul(0.3).add(0.35)).mul(swingK).add(idle.mul(float(0.05).add(sin(t.mul(0.9).add(side)).mul(0.03))));
-    const gElb = amp.mul(max(sin(psiA), 0).mul(0.25).add(0.15)).add(run.mul(1.15)).add(0.24);
-    const gAbd = float(.012).add(build.mul(.06)).sub(female.mul(.01));   // arms hang close to the body, not held out
+    // arms while walking or standing: natural asymmetric swing with forearm lag and relaxed elbow bend
+    const armWave = sin(psiA).sub(sin(psiA.mul(2)).mul(0.1));
+    const gFlex = amp.mul(armWave).mul(run.mul(0.38).add(0.38)).mul(swingK).add(idle.mul(float(0.04).add(sin(t.mul(0.85).add(side)).mul(0.025))));
+    const gElb = amp.mul(max(sin(psiA.sub(0.25)), 0).mul(0.36).add(0.18)).add(run.mul(1.18)).add(0.22);
+    const gAbd = float(.018).add(build.mul(.055)).sub(female.mul(.008)).add(amp.mul(0.022));   // arms hang close to the body, easing out slightly in stride
     // way of standing (pockets and texting on the move as well; folded arms only standing still)
     const pockets = eq(istyle, 1), folded = eq(istyle, 2).mul(idle), texting = eq(istyle, 3).mul(isR);
     const st = pockets.add(folded).add(texting).min(1).mul(eq(pose, 0)).mul(float(1).sub(run));
@@ -493,7 +500,8 @@ function crowdMaterial(tex = null) {
     const pElb = sel(eq(pose, 1).greaterThan(0.5), sin(t.mul(2.3)).mul(0.2).add(1.3), sel(eq(pose, 2).greaterThan(0.5), float(2.55), sel(eq(pose, 3).greaterThan(0.5), float(1.05),
       sel(eq(pose, 4).greaterThan(0.5), sin(t.mul(8)).mul(0.35).add(0.6), sel(eq(pose, 5).greaterThan(0.5), float(0.05), sel(eq(pose, 6).greaterThan(0.5), float(0.25), sel(aimP.greaterThan(0.5), float(0.12), sel(holdP.greaterThan(0.5), float(0.85), float(1.7)))))))));
     let aFlex = mix(mix(gFlex, sFlex, st), pFlex, armPose), aAbd = mix(mix(gAbd, sAbd, st), pAbd, armPose), aElb = mix(mix(gElb, sElb, st), pElb, armPose);
-    let aTw = mix(sTw.mul(st), aimP.mul(0.3).add(holdP.mul(0.35)), armPose);
+    // Subtle natural inward swing of forearm during stride
+    let aTw = mix(mix(amp.mul(max(sin(psiA), 0)).mul(0.16), sTw, st), aimP.mul(0.3).add(holdP.mul(0.35)), armPose);
     // reactions: both hands to the stomach, arms flung out (or thrown back), one arm flung by a round or holding a wound
     aFlex = mix(aFlex, float(0.36), clutch); aAbd = mix(aAbd, float(0.02), clutch); aElb = mix(aElb, float(1.4), clutch); aTw = mix(aTw, float(0.85), clutch);
     const flOut = max(flail, 0), flBack = max(flail.negate(), 0);
@@ -501,14 +509,14 @@ function crowdMaterial(tex = null) {
     const oneA = abs(armOne), hold = step(5, oneA), oneK = oneA.sub(hold.mul(10)).mul(step(0, armOne.mul(side)));
     const holdK = oneK.mul(hold), flingK = oneK.mul(float(1).sub(hold));
     aFlex = mix(aFlex, float(0.42), holdK).sub(flingK.mul(0.5)); aElb = mix(aElb, float(1.45), holdK).add(flingK.mul(0.3)); aTw = mix(aTw, float(0.95), holdK); aAbd = mix(aAbd, float(0.04), holdK).add(flingK.mul(1.2));
-    // joints of this vertex's chain
+    // joints of this vertex's chain (softened joint bands prevent creasing at shoulders, hips and knees)
     const J1 = sel(isArm.greaterThan(0.5), vec3(side.mul(0.2), 1.43, -0.01), vec3(side.mul(0.092), 0.93, 0));
     const J2 = sel(isArm.greaterThan(0.5), vec3(side.mul(0.225), 1.165, -0.03), vec3(side.mul(0.098), 0.505, 0.012));
     const J3 = sel(isArm.greaterThan(0.5), vec3(side.mul(0.235), 0.905, 0.0), vec3(side.mul(0.1), 0.085, -0.02));
-    const w1 = isLimb.mul(sel(isArm.greaterThan(0.5), smoothstep(-0.25, 0.0, s), smoothstep(-0.2, 0.05, s)));
-    const w2 = isLimb.mul(smoothstep(0.88, 1.12, s)), w3 = isLimb.mul(smoothstep(1.9, 2.1, s));
+    const w1 = isLimb.mul(sel(isArm.greaterThan(0.5), smoothstep(-0.26, 0.06, s), smoothstep(-0.22, 0.08, s)));
+    const w2 = isLimb.mul(smoothstep(0.84, 1.16, s)), w3 = isLimb.mul(smoothstep(1.88, 2.1, s));
     const th1 = sel(isArm.greaterThan(0.5), aFlex.negate(), thigh.negate()).mul(w1);
-    const be1 = sel(isArm.greaterThan(0.5), side.mul(aAbd), side.mul(0.02)).mul(w1);
+    const be1 = sel(isArm.greaterThan(0.5), side.mul(aAbd), side.mul(0.015)).mul(w1);
     const tw1 = isArm.mul(aTw).mul(side.negate()).mul(w1);
     const th2 = sel(isArm.greaterThan(0.5), aElb.negate(), knee).mul(w2);
     const th3 = sel(isArm.greaterThan(0.5), float(-0.08), ankle.negate()).mul(w3);
@@ -521,26 +529,30 @@ function crowdMaterial(tex = null) {
     { const sw = mix(thighOf(float(0), float(-1)), thighOf(float(1), float(1)), smoothstep(-0.07, 0.07, positionGeometry.x)).mul(0.82)
         .mul(smoothstep(0.97, 0.7, positionGeometry.y)).mul(isSkirt).negate();
       p = about(p, vec3(0, 0.93, 0), rotX, sw); n = rotX(n, sw); }
-    // head look / nod (+ = down), then chest counter-rotation and lean (arms and head ride on the chest)
+    // head look / nod (+ = down) with natural stabilization against torso twist; then chest counter-rotation and lean
     const isUmb = eq(tag, 11);
     const wh = isTorso.mul(smoothstep(1.5, 1.565, positionGeometry.y)).mul(float(1).sub(isUmb));
-    const look = idle.mul(0.35).mul(sin(t.mul(0.27).add(iPos.x))).mul(float(1).sub(st.mul(eq(istyle, 3)))).add(eq(pose, 2).mul(0.12));
-    const nod = amp.mul(0.035).mul(sin(phi.mul(2))).add(eq(pose, 2).mul(0.1)).add(st.mul(eq(istyle, 3)).mul(0.42)).add(stoop.mul(0.12)).add(rHead);
+    const yawP = amp.mul(run.mul(0.03).add(0.085)).mul(sin(phi));
+    const pelvRoll = amp.mul(female.mul(0.022).add(0.036)).mul(cos(phi));
+    const look = idle.mul(0.32).mul(sin(t.mul(0.27).add(iPos.x))).mul(float(1).sub(st.mul(eq(istyle, 3)))).add(eq(pose, 2).mul(0.12)).add(yawP.mul(0.55));
+    const nod = amp.mul(0.022).mul(cos(phi.mul(2))).add(eq(pose, 2).mul(0.1)).add(st.mul(eq(istyle, 3)).mul(0.42)).add(stoop.mul(0.12)).add(rHead);
     p = about(p, vec3(0, 1.53, 0), rotY, look.mul(wh)); n = rotY(n, look.mul(wh));
     p = about(p, vec3(0, 1.53, 0), rotX, nod.mul(wh)); n = rotX(n, nod.mul(wh));
-    const yawP = amp.mul(0.07).mul(sin(phi));
-    const wc = sel(isLeg.add(isSkirt).greaterThan(0.5), float(0), sel(isArm.greaterThan(0.5), float(1), smoothstep(0.98, 1.3, positionGeometry.y)));
+    const wc = sel(isLeg.add(isSkirt).greaterThan(0.5), float(0), sel(isArm.greaterThan(0.5), float(1), smoothstep(0.96, 1.32, positionGeometry.y)));
     // forward lean: into a run, a little at a walk, an older person's stoop, hunched by a blow
-    const lean = amp.mul(0.04).add(run.mul(0.16)).add(eq(pose, 7).mul(0.06)).add(brace.mul(.25)).add(stoop.mul(0.2)).add(rF);
-    const breath = sin(t.mul(1.7)).mul(0.004).mul(idle);
-    p = about(p, vec3(0, 1.0, 0), rotY, yawP.mul(-1.2).add(rTw).mul(wc)); n = rotY(n, yawP.mul(-1.2).add(rTw).mul(wc));
+    const lean = amp.mul(0.045).add(run.mul(0.17)).add(eq(pose, 7).mul(0.06)).add(brace.mul(.25)).add(stoop.mul(0.2)).add(rF);
+    const breath = sin(t.mul(1.7).add(iPos.x.mul(0.13))).mul(0.0045).mul(idle);
+    p = about(p, vec3(0, 1.0, 0), rotY, yawP.mul(-1.45).add(rTw).mul(wc)); n = rotY(n, yawP.mul(-1.45).add(rTw).mul(wc));
     p = about(p, vec3(0, 1.0, 0), rotX, lean.mul(wc)); n = rotX(n, lean.mul(wc));
-    p = about(p, vec3(0, 1.0, 0), rotZ, rS.negate().mul(wc)); n = rotZ(n, rS.negate().mul(wc));
+    // shoulders counter-roll against pelvis drop for natural human weight transfer
+    p = about(p, vec3(0, 1.0, 0), rotZ, rS.negate().sub(pelvRoll.mul(1.35)).mul(wc)); n = rotZ(n, rS.negate().sub(pelvRoll.mul(1.35)).mul(wc));
     p = p.add(vec3(0, breath.mul(wc), 0));
-    // pelvis: yaw with the stride, side sway (wider for women) and vertical bob; a contrapposto hip at rest
+    // pelvis: yaw with the stride, Trendelenburg hip roll, side sway (wider for women) and silky cosine vertical bob (no sharp V-cusp!)
     p = rotY(p, yawP); n = rotY(n, yawP);
-    const bob = amp.mul(run.mul(0.02).add(0.025)).mul(float(0.5).sub(abs(sin(phi))));
-    const sway = amp.mul(female.mul(0.012).add(0.016)).mul(sin(phi)).add(idle.mul(0.01).mul(sin(t.mul(0.6).add(iPos.z)))).add(idle.mul(eq(pose, 0)).mul(restSide).mul(-0.014));
+    p = about(p, vec3(0, 0.93, 0), rotZ, pelvRoll.mul(isLeg.mul(0.25).add(float(1).sub(isLeg))));
+    n = rotZ(n, pelvRoll.mul(isLeg.mul(0.25).add(float(1).sub(isLeg))));
+    const bob = amp.mul(run.mul(0.022).add(0.02)).mul(cos(phi.mul(2)).mul(0.5));
+    const sway = amp.mul(female.mul(0.014).add(0.018)).mul(sin(phi)).add(idle.mul(0.01).mul(sin(t.mul(0.6).add(iPos.z)))).add(idle.mul(eq(pose, 0)).mul(restSide).mul(-0.014));
     p = p.add(vec3(sway, bob.sub(drop), 0));
     // falls: down onto the ground about the feet, in whichever direction the blow (or the car) sent them
     const fa = fall.mul(Math.PI / 2 * 0.97);
@@ -695,15 +707,36 @@ function crowdMaterial(tex = null) {
   return m;
 }
 
-// the citizens' surfaces: their own textures, darkened where rain soaks clothes, cloud shadow, lamp light
+// the citizens' surfaces: their own textures, anatomical AO, subtle fabric weave/creases, rain soak, cloud shadow, lamp light
 function texturedLook(m, tex, vN, sk, blood) {
-  const region = sk.z, base = texture(tex, tslUv()).rgb;
-  const soak = U.wet.mul(step(0.5, region)).mul(0.25);
-  const col = mix(base.mul(float(1).sub(soak)), bloodColour(blood), blood.mul(0.94));
+  const region = sk.z, rp = positionGeometry, limb = sk.x, chainS = sk.y;
+  const base = texture(tex, tslUv()).rgb;
+  const cloth = step(0.5, region);
+  // Subtle rest-pose ambient occlusion (under chin, armpits, inner thighs, ground contact at shoes)
+  const isTorso = eq(limb, 0), isArm = step(2.5, limb).mul(step(limb, 4.5)), isLeg = step(0.5, limb).mul(step(limb, 2.5));
+  const armpit = isTorso.mul(smoothstep(0.11, 0.165, abs(rp.x))).mul(smoothstep(0.95, 1.12, rp.y)).mul(float(1).sub(smoothstep(1.36, 1.44, rp.y)));
+  const innerArm = isArm.mul(step(abs(rp.x), float(0.21))).mul(step(chainS, 1.9));
+  const innerLeg = isLeg.mul(step(abs(rp.x), 0.085)).mul(smoothstep(0.6, 0.9, rp.y));
+  const chin = isTorso.mul(smoothstep(1.46, 1.51, rp.y)).mul(float(1).sub(smoothstep(1.54, 1.59, rp.y)));
+  const ao = float(1).sub(armpit.mul(0.24)).sub(innerArm.mul(0.12)).sub(innerLeg.mul(0.15)).sub(chin.mul(0.22)).mul(smoothstep(-0.08, 0.52, rp.y).mul(0.16).add(0.84));
+  // Fine fabric weave & elbow/knee/waist creases (anti-aliased at distance via fwidth)
+  const px = fwidth(rp.y).add(fwidth(rp.x)).add(fwidth(rp.z));
+  const nearCloth = cloth.mul(float(1).sub(smoothstep(0.0012, 0.006, px)));
+  const weave = sin(rp.y.mul(720)).mul(sin(rp.x.add(rp.z).mul(720))).mul(nearCloth).mul(0.025).add(1);
+  const elbow = isArm.mul(smoothstep(0.24, 0.0, abs(chainS.sub(1.0))));
+  const kneeZ = isLeg.mul(smoothstep(0.09, 0.0, abs(rp.y.sub(0.5))));
+  const waist = isTorso.mul(smoothstep(0.06, 0.0, abs(rp.y.sub(0.98))));
+  const crease = elbow.add(kneeZ).add(waist).min(1).mul(cloth);
+  const ridge = cos(rp.y.mul(195).add(sin(rp.x.mul(65).add(rp.z.mul(50))).mul(2.2)));
+  const crumple = vec3(sin(rp.y.mul(91).add(rp.x.mul(49))), sin(rp.z.mul(83).add(rp.y.mul(67))), sin(rp.x.mul(79).add(rp.z.mul(59))));
+  const soak = U.wet.mul(cloth).mul(0.26);
+  const col = mix(base.mul(ao).mul(weave).mul(float(1).sub(soak)), bloodColour(blood), blood.mul(0.94));
+  const shoeZone = isLeg.mul(step(rp.y, 0.13));
+  const hairZone = eq(region, 0).mul(step(1.69, rp.y));
   m.colorNode = col.mul(cloudShadow(positionWorld));
-  m.normalNode = worldToView(normalize(vN));
-  m.roughnessNode = mix(sel(region.lessThan(0.5), float(0.62), mix(float(0.86), float(0.55), soak.mul(3))), float(0.3), blood);
-  m.emissiveNode = lightPool(positionWorld).mul(col).add(col.mul(eq(region, 0)).mul(vec3(0.03, 0.012, 0.008)));
+  m.normalNode = worldToView(normalize(vN.add(vec3(0, ridge.mul(crease).mul(0.11), 0)).add(crumple.mul(nearCloth.mul(0.02)))));
+  m.roughnessNode = mix(sel(region.lessThan(0.5), mix(float(0.58), float(0.74), hairZone), mix(mix(float(0.86), float(0.52), soak.mul(3)), float(0.46), shoeZone)), float(0.28), blood);
+  m.emissiveNode = lightPool(positionWorld).mul(col).add(col.mul(eq(region, 0)).mul(float(1).sub(hairZone)).mul(vec3(0.038, 0.015, 0.01)));
   return m;
 }
 
@@ -952,7 +985,8 @@ export function writeCrowdMember(S, i, a, citizen = false) {
   const L = a.look || NOLOOK, o = i * 4;
   const sp = a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0;
   const R = a.react, W = !R && a.wound;
-  let amp = Math.min(1, sp / 1.5), run = a.running || sp > 3.2 ? 2 : 0, pose = citizen && a.pose === 'umbrella' ? 0 : POSE[a.pose] ?? 0;
+  const spNorm = Math.min(1, Math.max(0, sp / 1.42));
+  let amp = spNorm < 0.25 ? spNorm * spNorm * 4 : spNorm, run = a.running || sp > 3.15 ? 2 : 0, pose = citizen && a.pose === 'umbrella' ? 0 : POSE[a.pose] ?? 0;
   const hd = (a.heading || 0) + (a.pose === 'flee' ? Math.PI : 0);
   let rF = 0, rS = 0, rTw = 0, rHd = 0, clutch = 0, flail = 0, one = 0, kn = 0, hp = 0, kneel = 0, fall = 0, fyaw = Math.PI, drop = 0;
   let brace = pose === 8 ? (a.brace || 0) : 0;

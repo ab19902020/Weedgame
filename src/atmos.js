@@ -146,6 +146,8 @@ export class Atmos {
     this.splash.geometry.instanceCount = Math.ceil(rain*SPLASHES*k);
     const snow = Math.min(1, Math.max(0, U.snow.value));
     this.snow.visible = snow > 0.005; this.snow.geometry.instanceCount = Math.ceil(snow * FLAKES * k);
+    // Skip expensive building-footprint scanline rasterization + GPU upload when completely dry
+    if (rain <= 0.005 && snow <= 0.005) { this._coverDirty = true; return; }
     const ox = Math.floor(x / 32) * 32 - COVER_N / 2, oz = Math.floor(z / 32) * 32 - COVER_N / 2;
     const moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
     if ((moved && (!this._cov || this._cov.ox !== ox || this._cov.oz !== oz)) || (this._coverDirty && !this._cov)) {
@@ -204,6 +206,8 @@ export class Atmos {
   }
   // night light pools: lamps + shop windows painted into a 384 m window
   updateLights(x, z) {
+    // No night light pools are visible in daylight — skip lamp/sign rasterization & GPU upload
+    if (U.night.value < 0.02) { this.lightsDirty = true; return; }
     const ox = Math.floor(x / 48) * 48 - LIGHT_N * LIGHT_RES / 2, oz = Math.floor(z / 48) * 48 - LIGHT_N * LIGHT_RES / 2;
     const now = performance.now();
     if (ox === this.lightAt.x && oz === this.lightAt.z && (!this.lightsDirty || now - (this._lightT || 0) < 700)) return;   // tile arrivals: at most ~1.4x/s
@@ -232,7 +236,20 @@ export class Atmos {
   }
   // nearest bright lights (lamp heads, vehicle lights, signal lamps) for wet reflections
   updateNearLights(cam) {
-    const G = this.G, list = [];
+    const G = this.G;
+    // Wet specular light list is only used on wet roads or near fires — zero CPU/GC cost when dry!
+    const hasFire = !!(G.fireFx && G.fireFx.near.length);
+    if (U.wet.value < 0.015 && !hasFire) {
+      if (this._nearActive) {
+        this._nearActive = false;
+        for (let i = 0; i < NL; i++) lightPos.array[i].set(0, -1000, 0, 0);
+      }
+      return;
+    }
+    this._nearTick = (this._nearTick || 0) + 1;
+    if (G.racing?.race?.state === 'racing' && (this._nearTick & 1)) return;
+    this._nearActive = true;
+    const list = this._nearList || (this._nearList = []); list.length = 0;
     const night = U.night.value;
     if (night > 0.2) {
       for (const t of G.tiles.tiles.values()) if (t.lamps && Math.abs(t.data.ox+128-cam.x)<249 && Math.abs(t.data.oz+128-cam.z)<249) for (const L of t.lamps) {

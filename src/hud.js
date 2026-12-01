@@ -415,6 +415,7 @@ export class Hud {
         const x=v.x+(e.clientX-rect.left-rect.width/2)/v.s,z=v.z+(e.clientY-rect.top-rect.height/2)/v.s;
         // (setting out your own race: the tap is its next point, racing.js)
         if(this.G.racing?.editor){this.G.racing.editTap(x,z);this.raceEditor(true);this.drawMap(true);}
+        else if(this.G.story?.pickDropAt?.(x,z,Math.max(22,30/v.s))){this.drawMap(true);}
         else this.nav.set({x,z,name:this.G.roadName(x,z)||this.G.districtName(x,z)||'Dropped pin'});
       }
       tap=null; pointers.delete(e.pointerId);
@@ -425,7 +426,17 @@ export class Hud {
   toggleMap(on) {
     const m = this.el('map'); on = on ?? m.hidden; m.hidden = !on;
     if (!on && this.G.racing?.editor) this.G.racing.editCancel();
-    if (on) { const me = this.G.brothers.me; this.mapView = { x: me.x, z: me.z, s: 0.35 }; this.selectPlaces(); this.el('mKinds').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true}); }
+    if (on) {
+      const me = this.G.brothers.me, drops = this.G.story?.activeDrops || [];
+      this.mapView = { x: me.x, z: me.z, s: 0.35 };
+      this.selectPlaces(); this.el('mKinds').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      if (drops.length) {
+        let l = me.x, r = me.x, t = me.z, b = me.z;
+        for (const d of drops) { l = Math.min(l, d.x); r = Math.max(r, d.x); t = Math.min(t, d.z); b = Math.max(b, d.z); }
+        const w = Math.max(400, (r - l) * 1.24), h = Math.max(400, (b - t) * 1.36);
+        this.mapView = { x: (l + r) / 2, z: (t + b) / 2, s: Math.max(0.08, Math.min(0.42, (innerWidth - 110) / w, (innerHeight - 170) / h)) };
+      }
+    }
   }
   // the bar over the atlas while you set out your own race (racing.js editor)
   raceEditor(on) {
@@ -461,7 +472,7 @@ export class Hud {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); force = true; }
     // redrawn when the view or what's on it changes, and four times a second for the moving markers
     const V = this.mapView, nav = this.nav, now = performance.now();
-    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x + ',' + (nav.progress | 0) : ''}`;
+    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x + ',' + (nav.progress | 0) : ''},${G.story?.dropSig?.() || ''}`;
     if (!force && !this.atlas.pending && sig === this._mapSig && now - (this._mapT || 0) < 250) return;
     this._mapSig = sig; this._mapT = now;
     const c = cv.getContext('2d');

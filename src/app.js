@@ -60,6 +60,7 @@ import { Racing } from './racing.js';
 import { Thermal } from './thermal.js';
 import { TechShop } from './techShop.js';
 import { Story } from './story/story.js';
+import { START } from './spawn.js';
 
 class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || []) f(e); } }
 
@@ -85,7 +86,7 @@ function guardWebGPU() {
 }
 guardWebGPU();
 
-const START = { x: -2869, z: -2192, h: -Math.PI / 2 };  // Woodley precinct, facing north along the shops
+// the new game's start: Woodley precinct, facing north along the shops (spawn.js)
 
 const G = await boot();
 loading.set(0.42, 'Bringing the town to life…');
@@ -129,7 +130,7 @@ G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brake
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
-G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene);   // the Range Rovers drawn up close (heroCars.js)
+G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
 G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's cabin from the driver's seat (carInterior.js)
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);
@@ -347,33 +348,40 @@ function step(dt, render) {
   { const O = G._obst ||= [{ x: 0, z: 0, r: 0, v: 0 }], o = O[0];
     if (pv) { o.x = pv.x; o.z = pv.z; o.r = pv.def.L / 2; o.v = Math.abs(pv.sp || 0); } else { o.x = me.x; o.z = me.z; o.r = 0.5; o.v = 0; }
     G.traffic.obstacles = G.transit.ride ? (G._noObst ||= []) : O; }
+  const inRace = G.racing?.race?.state === 'racing';
   G.traffic.update(dt, G.focus, camInfo);
   G.racing.update(dt);
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);
-  G.buses.update(dt, G.focus, camInfo);
-  G.peds.update(dt, G.focus, camInfo);
-  G.barks.update(dt);
-  G.gore.update(dt);
-  G.wildlife.update(dt);
-  G.police.update(dt);
-  G.cones.update(dt);
+  if (!inRace) {
+    G.buses.update(dt, G.focus, camInfo);
+    G.peds.update(dt, G.focus, camInfo);
+    G.barks.update(dt);
+    G.gore.update(dt);
+    G.wildlife.update(dt);
+    G.police.update(dt);
+    G.cones.update(dt);
+  }
   G.haptics.update(dt);
-  G.trains.update(dt);
-  G.neighbourhood.update(dt);
-  G.emergency.update(dt);
-  G.vfire.update(dt);
+  if (!inRace || (G.frame & 1) === 0) G.trains.update(inRace ? dt * 2 : dt);
+  if (!inRace) {
+    G.neighbourhood.update(dt);
+    G.emergency.update(dt);
+    G.vfire.update(dt);
+  }
   G.fireFx.update(dt);   // (after everything that keeps a fire going this frame)
-  G.taxis.update(dt);
+  if (!inRace) G.taxis.update(dt);
   G.atmos.updateCover(me.x, me.z);
   G.atmos.updateLights(me.x, me.z);
   G.atmos.updateNearLights(G.camera.position);
-  G.landmarks.update();
-  G.interiors.update(dt);
-  G.story?.update(dt);
-  G.techShop.update(dt);
-  G.fuel.update(dt);
+  if (!inRace) {
+    G.landmarks.update();
+    G.interiors.update(dt);
+    G.story?.update(dt);
+    G.techShop.update(dt);
+    G.fuel.update(dt);
+  }
   if ((G._treeT = (G._treeT || 0) - dt) <= 0) {
     G._treeT = 1; let n = 0;
     // (indexed, not destructured: `for (const [x, z] of trees)` made an iterator per tree, thousands at a time)
@@ -401,7 +409,9 @@ function step(dt, render) {
   G.story?.cow.begin();
   G.peds.draw(G.people, actors, cam, dt);
   G.story?.cow.end();
-  G.wildlife.draw(cam);
+  if (inRace) {
+    if (!G._raceWildHidden) { G._raceWildHidden = true; G.wildlife.R.begin(); G.wildlife.R.end(); G.wildlife.leads.count = 0; }
+  } else { G._raceWildHidden = false; G.wildlife.draw(cam); }
   G.signalRenderer.draw(cam, G._groundAt ||= (x, z) => G.tiles.ground(x, z), G.time);
   G.lampGlow.update();
   G.story?.late(dt);
@@ -416,15 +426,16 @@ function step(dt, render) {
   G.perf.frame(dt);
   G.perf.render.update();   // batching + distance culling within the quality budget
   // dynamic resolution. With FSR the internal render scale moves (the canvas stays at device resolution);
-  // otherwise the canvas pixel ratio does. If the frame budget can't be held at the lowest sharp scale,
-  // the target drops to 30 fps instead of pixelating further, and returns to 60 when there is headroom.
+  // otherwise the canvas pixel ratio does. Reacts faster (1.2 s window) when frames drop over budget in dense
+  // areas or races, while keeping recovery calm (3.0 s) to avoid oscillation.
   if (!G.Q.get('fixedres')) {
     const ms = Math.min(250,G._renderMs);
     if (ms > 0) {
-      G._ema = G._ema ? G._ema*.95 + ms*.05 : ms;
+      G._ema = G._ema ? G._ema*.92 + ms*.08 : ms;
       G._resT = (G._resT || 0) + ms/1000;
     }
-    if (G._resT >= 3) {
+    const overBudget = G._ema > (1000 / Math.max(1, tuning.fps)) * 1.15;
+    if (G._resT >= (overBudget ? 1.2 : 3)) {
       G._resT = 0;
       const fsr = G.post?.fsr;
       const [min,,max] = fsr ? G.budget.scale : G.budget.pixelRatio;
