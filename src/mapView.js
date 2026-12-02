@@ -37,20 +37,24 @@ const LAND = [
   ['#e7efdc', '#25312b'], ['#eef0ea', '#2a3431'], ['#f1efe9', '#2c3532'], ['#ebe7e1', '#2a3431'], ['#92cdd6', '#22506c'],
   ['#b5d5a1', '#1f3f2a'], ['#f3efd7', '#2f3429'], ['#c9e5b5', '#23452e'], ['#e9e6e1', '#2e3533'], ['#e0dadf', '#2e3131'],
   ['#e9e5da', '#2b3430'], ['#edf1e5', '#27312d'], ['#f2ede4', '#313936'], ['#bde2ab', '#24482e'], ['#d8e7c1', '#2b3e2b'],
-  ['#c8deb3', '#243e2b'], ['#cde2c2', '#283f2e'], ['#ece4ea', '#2f2e34'], ['#e7e0cd', '#32312a'], ['#f4eac6', '#393728'],
+  ['#c8deb3', '#243e2b'], ['#cde2c2', '#283f2e'], ['#ece4ea', '#2f2e34'], ['#bcb3a3', '#49453e'], ['#fadc92', '#8e7c48'],
 ];
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 // (the minimap's key is the atlas's pulled towards a dark green-grey: mid tones, so the white roads, blue water and
-// green parks stand out over any scene; greens and water keep more of their colour)
+// green parks stand out over any scene; greens, golden sand and water keep more of their colour)
 const MINI_BASE = [12, 28, 40];
 const toMini = (h, f) => rgb(h).map((v, i) => Math.round(v * (1 - f) + MINI_BASE[i] * f));
-const LAND_RGB = LAND.map(p => { const a = rgb(p[0]), green = a[1] > a[0] + 12 && a[1] > a[2] - 30; return [a, toMini(p[0], green || a[2] > a[0] + 30 ? 0.65 : 0.77)]; });
+const LAND_RGB = LAND.map((p, idx) => {
+  if (idx === 19 || idx === 18) return [rgb(p[0]), rgb(p[1])];
+  const a = rgb(p[0]), green = a[1] > a[0] + 12 && a[1] > a[2] - 30;
+  return [a, toMini(p[0], green || a[2] > a[0] + 30 ? 0.65 : 0.77)];
+});
 const AT = {   // atlas layers
-  bg: '#e7efdc', water: '#92cdd6', waterEdge: '#5ba5b3', plaza: '#f5f0e7', pave: '#f3f1eb', path: '#ebe5d8', carriage: '#ffffff', carriageEdge: '#cfc8bd',
+  bg: '#8dcfe2', water: '#8dcfe2', waterEdge: '#4f9fb5', sand: '#fadc92', plaza: '#f5f0e7', pave: '#f3f1eb', path: '#ebe5d8', carriage: '#ffffff', carriageEdge: '#cfc8bd',
   bld: '#dfd6c9', bldMid: '#d4c8b9', bldEdge: '#af9f8d', bldShadow: 'rgba(110,92,74,0.2)', text: '#2b2824', halo: 'rgba(255,255,255,0.92)', place: '#1f2a24',
 };
 const MI = {   // minimap layers
-  bg: '#344953', water: '#18799b', waterEdge: '#7fbdf0', plaza: '#7a817b', pave: '#737a75', path: '#6c736d', bld: '#70828a', bldEdge: '#384a55',
+  bg: '#133d54', water: '#18799b', waterEdge: '#7fbdf0', sand: '#8e7c48', plaza: '#7a817b', pave: '#737a75', path: '#6c736d', bld: '#70828a', bldEdge: '#384a55',
   bldShadow: 'rgba(16,22,20,0.35)', walk: '#e9dfc2', rail: '#3a3346', railTie: '#d9d3e2', casing: 'rgba(14,19,17,0.92)',
 };
 const isRef = s => /^(M\d+|A\d+(\(M\))?|B\d+)$/.test(s);
@@ -71,9 +75,9 @@ function rings(C, R, P) {
 class TileVec {
   constructor(i, j, A) {
     this.ox = i * TILE; this.oz = j * TILE; this.lc = A.lc || null; this.landC = [null, null];
-    this.water = rings(A.wtC, A.wtR, A.wtP); this.plaza = rings(A.plazaC, A.plazaR, A.plazaP);
+    this.water = A.waterPath || rings(A.wtC, A.wtR, A.wtP); this.plaza = A.plazaPath || rings(A.plazaC, A.plazaR, A.plazaP);
     this.pave = rings(A.paveC, A.paveR, A.paveP); this.path = rings(A.pathC, A.pathR, A.pathP);
-    this.road = rings(A.roadC, A.roadR, A.roadP); this.bld = rings(A.bC, A.bR, A.bP);
+    this.road = rings(A.roadC, A.roadR, A.roadP); this.bld = A.bldPath || rings(A.bC, A.bR, A.bP);
     this.used = performance.now();
   }
   // the land cover as a 128 x 128 picture in either key (2 m a pixel, drawn smoothed)
@@ -86,6 +90,38 @@ class TileVec {
     return (this.landC[k] = cv);
   }
 }
+function buildCoastTileVec(G, i, j) {
+  const isl = G.island, ox = i * TILE, oz = j * TILE, key = i + '_' + j;
+  const nearSites = isl.sitesByTile.get(key) || [];
+  const lc = new Uint8Array(LCN * LCN);
+  const waterPath = new Path2D(), plazaPath = new Path2D(), bldPath = new Path2D();
+  for (let pz = 0; pz < LCN; pz++) for (let px = 0; px < LCN; px++) {
+    const s = isl.sampleCoast(ox + (px + 0.5) * 2, oz + (pz + 0.5) * 2, nearSites);
+    lc[pz * LCN + px] = s.lc;
+  }
+  // Group contiguous sea runs per 4 m row into a clean Path2D so shoreline stroke & water fill match inland tiles
+  for (let pz = 0; pz < LCN; pz += 2) {
+    let runStart = -1;
+    for (let px = 0; px <= LCN; px += 2) {
+      const wet = px < LCN && lc[pz * LCN + px] === 4;
+      if (wet && runStart < 0) runStart = px;
+      else if (!wet && runStart >= 0) {
+        waterPath.rect(runStart * 2, pz * 2, (px - runStart) * 2, 4.2);
+        runStart = -1;
+      }
+    }
+  }
+  for (const fp of G.coastalResorts?.footprints || []) {
+    const P = fp.pts;
+    if (!P || P.length < 8) continue;
+    if (Math.max(P[0], P[2], P[4], P[6]) < ox || Math.min(P[0], P[2], P[4], P[6]) > ox + TILE) continue;
+    if (Math.max(P[1], P[3], P[5], P[7]) < oz || Math.min(P[1], P[3], P[5], P[7]) > oz + TILE) continue;
+    bldPath.moveTo(P[0] - ox, P[1] - oz);
+    for (let q = 2; q < P.length; q += 2) bldPath.lineTo(P[q] - ox, P[q + 1] - oz);
+    bldPath.closePath();
+  }
+  return new TileVec(i, j, { lc, waterPath, plazaPath, bldPath });
+}
 export class MapData {
   constructor(G) {
     this.G = G; this.tiles = new Map(); this.pending = new Set(); this.failed = new Set(); this.version = 0;
@@ -94,6 +130,11 @@ export class MapData {
   get(i, j, want = true) {
     const key = i + '_' + j, t = this.tiles.get(key);
     if (t) { t.used = performance.now(); return t; }
+    if (this.G.island?.isCoastTile(key)) {
+      const ct = buildCoastTileVec(this.G, i, j);
+      this.tiles.set(key, ct); this.trim();
+      return ct;
+    }
     if (want && !this.pending.has(key) && !this.failed.has(key) && this.pending.size < 6 && (!this.known.size || this.known.has(key))) this.load(key, i, j);
     return null;
   }
@@ -122,6 +163,7 @@ class Roads {
     this.far = {};                              // Path2D per major kind, world coordinates (zoomed right out)
     for (const k of ORDER) this.far[k] = new Path2D();
     for (let e = 0; e < E; e++) {
+      if (net.dead?.[e]) { kind[e] = null; continue; }
       const cl = net.classes[net.cls[e]];
       kind[e] = walk.has(net.cls[e]) ? 'P' : KIND[cl] || null;
       const s = net.pstart[e], n = net.pcount[e], P = net.pts;
@@ -191,7 +233,7 @@ export class MapView {
     this.pending = B.s !== s || B.ver !== this.data.version || B.partial;
     // the base, slid and scaled to the view
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = '#c9cfc2'; c.fillRect(0, 0, W, H);
+    c.fillStyle = AT.bg; c.fillRect(0, 0, W, H);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = B.s === s ? 'low' : 'medium';
     const kk = s / B.s, dx = (B.x - V.x) * s + W / 2 - BW / 2 * kk, dz = (B.z - V.z) * s + H / 2 - BH / 2 * kk;
     if (kk === 1) c.drawImage(B.cv, Math.round(dx * dpr) / dpr, Math.round(dz * dpr) / dpr, BW, BH);
@@ -210,9 +252,9 @@ export class MapView {
     const toWorld = () => c.setTransform(this.dpr * s, 0, 0, this.dpr * s, this.dpr * (W / 2 - V.x * s), this.dpr * (H / 2 - V.z * s));
     const toScreen = () => c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     toScreen();
-    c.fillStyle = '#dfe6d4'; c.fillRect(0, 0, W, H);
+    c.fillStyle = AT.bg; c.fillRect(0, 0, W, H);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    // 1. land: the overview raster everywhere; close in, each tile's own land and polygons where they have arrived
+    // 1. island shoreline halo + mapped landmass
     const tw = ov.tile * ov.mpx;
     const i0 = Math.max(0, Math.floor((x0 - ov.x0) / tw)), i1 = Math.min(Math.ceil(ov.w / ov.tile) - 1, Math.floor((x1 - ov.x0) / tw));
     const j0 = Math.max(0, Math.floor((z0 - ov.z0) / tw)), j1 = Math.min(Math.ceil(ov.h / ov.tile) - 1, Math.floor((z1 - ov.z0) / tw));
@@ -476,7 +518,7 @@ export class MapView {
     const items = [['M', 'Motorway'], ['T', 'Primary route'], ['A', 'A road'], ['B', 'B road'], ['C', 'Minor road']];
     c.font = '600 10.5px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle';
     let kw = 12; for (const [, l] of items) kw += 22 + c.measureText(l).width + 10;
-    kw += 22 + c.measureText('Railway').width + 6;
+    kw += 22 + c.measureText('Railway').width + 10 + 18 + c.measureText('Sandy beach').width + 6;
     const kx = Math.max(bx + w + 24, W - kw - 14), ky = H - 58;
     if (kx > bx + w + 16) {
       c.fillStyle = 'rgba(255,255,255,0.88)'; c.beginPath(); c.roundRect ? c.roundRect(kx, ky - 12, kw, 24, 6) : c.rect(kx, ky - 12, kw, 24); c.fill();
@@ -489,6 +531,10 @@ export class MapView {
       c.lineCap = 'butt'; c.strokeStyle = '#3c3a45'; c.lineWidth = 4; c.beginPath(); c.moveTo(x, ky); c.lineTo(x + 18, ky); c.stroke();
       c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.setLineDash([4, 4]); c.stroke(); c.setLineDash([]);
       c.fillStyle = '#26231f'; c.fillText('Railway', x + 21, ky + 0.5);
+      x += 22 + c.measureText('Railway').width + 10;
+      c.fillStyle = AT.sand; c.strokeStyle = '#c89b42'; c.lineWidth = 1.4;
+      c.fillRect(x, ky - 5, 14, 10); c.strokeRect(x, ky - 5, 14, 10);
+      c.fillStyle = '#26231f'; c.fillText('Sandy beach', x + 18, ky + 0.5);
     }
     c.restore();
   }
@@ -579,11 +625,16 @@ const MARKERS = {
   home: ['#14675e', 'M4 11L12 4l8 7 M6 10v10h5v-6h3v6h4V10'],
   nice: ['#805c18', 'M3 11l9-7 9 7 M6 10v10h12V10 M10 20v-6h4v6 M16 6V4h2v4'],
   trap: ['#a3483d', 'M3 11l9-7 9 7 M6 10v10h12V10 M13 10l-3 5h4l-3 4'],
+  beach: ['#d98818', 'M3 18q4.5-2.2 9 0t9 0 M5 12a7 6.5 0 0 1 14 0z M12 12v5.5 M18 5.5a2 2 0 1 0 0.01 0'],
+  hotel: ['#14829c', 'M4 20V6h16v14 M2 20h20 M9 20v-5h6v5 M7 9h2m3 0h2m3 0h0 M7 12h2m6 0h2 M8 3h8v3H8z'],
+  restaurant: ['#cf5c36', 'M7 4v7a2 2 0 0 1-2 2v7 M5 4v5 M9 4v5 M16 4v16 M16 4c2.5 0 3 3.5 3 6.5h-3'],
   shop: ['#28745d', 'M4 10l2-5h12l2 5-2 2-3-2-3 2-3-2-3 2z M6 13v6h12v-6'],
+  bank: ['#a8800f', 'M3 9l9-5 9 5z M5 10v7 M9.7 10v7 M14.3 10v7 M19 10v7 M3 19h18'],   // (v0.91: a pediment over columns)
   mall: ['#765794', 'M5 9h14l1 11H4z M9 10V7a3 3 0 0 1 6 0v3'],
   food: ['#ae572d', 'M5 10a7 6 0 0 1 14 0z M4 14l4 1 4-1 4 1 4-1 M5 18h14'],
   pub: ['#945629', 'M5 7h11v12H6z M16 9h3q3 4-3 6 M8 10v5 M12 10v5'],
   fuel: ['#186e8a', 'M4 20V5h10v15 M3 20h12 M7 8h4v4H7z M14 13h2v3q0 3 3 2V9l-3-4'],
+  garage: ['#0088b8', 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2-2z'],
   office: ['#476590', 'M5 20V5h10v15 M15 11h4v9 M3 20h18 M8 8h1m2 0h1m-4 4h1m2 0h1m-4 4h1m2 0h1'],
   warehouse: ['#596875', 'M3 10l9-6 9 6 M5 10v10h14V10 M8 20v-8h8v8 M8 15h8 M8 18h8'],
   church: ['#6b5f93', 'M12 3v6 M9 5h6 M5 13l7-6 7 6 M6 13v7h12v-7 M10 20v-4a2 2 0 0 1 4 0v4'],

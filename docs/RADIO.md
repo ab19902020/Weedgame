@@ -1,9 +1,14 @@
 # Green County radio
 
-`src/radio.js` (ChatGPT's radio wheel). Two stations and off:
+`src/radio.js` (ChatGPT's radio wheel). Five stations and off; every audio file lives in `www/radio/`:
 
-* **United Road FM**: 15 songs (`www/radio/*.mp3`): The United Road (2026 Studio Remaster), Feel It, Manchester Is Red (UK Trap Remix), Red Devil (Take Me Home, United Road), National Anthem, Rashford Is Red (Remix), Under My Skin, Manchester Is Red (Remastered), Magic (Remix), Oh Ah Cantona, Still Holding, Manchester Red (Remastered), Red Side Indie Anthem (Remix), The Wolves (Remix), Don't Tap the Glass.
+* **United Road FM**: 15 songs, with the presenter Gaz between them: The United Road (2026 Studio Remaster), Feel It, Manchester Is Red (UK Trap Remix), Red Devil (Take Me Home, United Road), National Anthem, Rashford Is Red (Remix), Under My Skin, Manchester Is Red (Remastered), Magic (Remix), Oh Ah Cantona, Still Holding, Manchester Red (Remastered), Red Side Indie Anthem (Remix), The Wolves (Remix), Don't Tap the Glass.
+* **Trap Daily** (v0.79): 11 songs, the `trap-*.mp3` files: Favourite Little Sin, Gold Static Century (Remix), Littlethegr8 – Calm Down (Remix), Mazza_l20 – Hardest Prison Freestyle (Remix), Patterned, Rawetugz – Real On Road (Remastered), Rawetugz – Real On Road (VIP Remix), Two Phones Anthem, Invincible Rawetugz (Remix), Invincible Rawetugz (Alt Mix), Turn Back Time (Remix). Note: `trap-invincible-rawetugz.mp3` and `trap-invincible-rawetugz-v2.mp3` are byte-identical (the same upload twice), so the "Alt Mix" currently plays the same recording.
+* **Red Remix Radio**: 5 of the United Road remixes.
+* **Terrace FM**: 6 of the United Road terrace anthems.
 * **Green County Talk**: Theo Von – Childhood Stories (20 minutes, `www/radio/theo-von.m4a`).
+
+New songs go straight into `www/radio/` with a short lowercase file name (e.g. `trap-two-phones-anthem.mp3`), never in the repository root.
 
 The tracks are the owner's, supplied for the game with the rights to include them here; they were copied in as supplied (no re-encoding), with their tags and cover art stripped. Duplicate uploads were left out: the two National Anthem files and the Iron Sky remix / Still Holding were byte-identical, and UNITEDROAD_1 is the same recording as the 2026 Studio Remaster at 128 kbps.
 

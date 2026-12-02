@@ -26,7 +26,7 @@ function world() {
     breakables: { debris: { burst() {}, spark() {} }, gather() {} },
     carjack: { knockDown(v) { v.fallenBike = true; } },
     audio: { explosion() {}, shot() {}, crash() {}, play() {} },
-    fireFx: { time: 0, burn() {}, light() {}, explosion(x, y, z, k) { booms.push([x, z, k]); }, puff() {} },
+    fireFx: { time: 0, burn() {}, light() {}, explosion(x, y, z, k, style) { if (style !== 'pop') booms.push([x, z, k]); }   /* (v0.89: secondary pops aren't explosions of their own) */, puff() {} },
   };
   return { G, vf: new VehicleFires(G), hurts, booms, calls };
 }

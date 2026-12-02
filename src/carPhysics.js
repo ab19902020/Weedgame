@@ -28,6 +28,7 @@
 // Impacts dent four damage zones per car (front, rear, left, right; v.dmg), which the vehicle
 // shader turns into crumpled panels, broken lights and cracked glass. Heavy front damage costs power
 // and pulls the steering.
+import { armourK } from './carCustom.js';
 import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
@@ -67,6 +68,7 @@ export const HANDLING = {
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
   // light town bikes: short gearing, plenty of assist so a stolen one does not spin like a car
+  bmx:{ kw:.5,vmax:10,drive:'R',mu:.95,fw:.46,cg:.72,gears:1,redline:3000,assist:1.5 },
   bicycle:{ kw:.42,vmax:9,drive:'R',mu:.9,fw:.44,cg:.81,gears:1,redline:3000,assist:1.4 },
   ebike:{ kw:.85,vmax:11,drive:'R',mu:.94,fw:.46,cg:.77,gears:1,redline:4200,assist:1.45 },
   evsaloon:{ kw:235,vmax:56,drive:'R',mu:1.06,fw:.48,cg:.45,gears:1,redline:14000,assist:1.1 },
@@ -84,22 +86,58 @@ export const TUNES = {
 };
 const derived = new Map();
 export function params(model, tune) {
-  const key = tune && TUNES[tune] ? model + '|' + tune : model;
+  const isObj = tune && typeof tune === 'object';
+  const key = isObj
+    ? `${model}|e${tune.engine|0}b${tune.brakes|0}s${tune.suspension|0}x${tune.exhaust|0}t${tune.tyres|0}g${tune.transmission|0}k${tune.turbo|0}w${tune.weight|0}a${tune.armour|0}`
+    : (tune && TUNES[tune] ? model + '|' + tune : model);
   let p = derived.get(key); if (p) return p;
-  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
-  const h = key === model ? h0 : { ...h0, ...TUNES[tune] };
+  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch);
+  // (v0.88) weight reduction takes 4% a stage off, armour plating adds 1.5% a stage
+  const m = (d.mass || 1300) * (isObj ? (1 - 0.04 * Math.max(0, Math.min(3, tune.weight | 0))) * (1 + 0.015 * Math.max(0, Math.min(5, tune.armour | 0))) : 1);
+  let h = isObj ? { ...h0 } : (key === model ? h0 : { ...h0, ...TUNES[tune] });
+  let brakeMult = 1;
+  if (isObj) {
+    const eng = Math.max(0, Math.min(5, tune.engine | 0));
+    const brk = Math.max(0, Math.min(5, tune.brakes | 0));
+    const sus = Math.max(0, Math.min(5, tune.suspension | 0));
+    const exh = Math.max(0, Math.min(5, tune.exhaust | 0));
+    const tyr = Math.max(0, Math.min(5, tune.tyres | 0));
+    const trn = Math.max(0, Math.min(4, tune.transmission | 0)), tur = Math.max(0, Math.min(1, tune.turbo | 0));
+    h.kw = h0.kw * (1 + eng * 0.09 + exh * 0.055) * (1 + tur * 0.14) * (1 + trn * 0.025);
+    h.vmax = h0.vmax * (1 + eng * 0.045 + exh * 0.02) * (1 + tur * 0.025 + trn * 0.01);
+    // (v0.88) a sequential dog-box adds a gear
+    if (trn >= 4 && h.gears < 7) h.gears = h0.gears + 1;
+    h.redline = h0.redline + eng * 150 + exh * 80;
+    h.mu = h0.mu * (1 + sus * 0.05 + tyr * 0.065);
+    h.cg = Math.max(0.32, h0.cg * (1 - sus * 0.045));
+    brakeMult = 1 + brk * 0.14 + tyr * 0.05;
+  }
   const a = d.wb * (1 - h.fw), b = d.wb * h.fw;                 // CG to front / rear axle
   const cgx = (d.wx || 0) + d.wb / 2 - a;                       // CG ahead of the body centre
   const top = h.redline * 0.94 * 2 * Math.PI / 60 * d.wr / h.vmax;  // overall ratio in top gear
   const spread = h.gears >= 7 ? 4.6 : h.gears === 6 ? 4.0 : h.gears === 5 ? 3.5 : 3.0;
   const ratios = Array.from({ length: h.gears }, (_, i) => h.gears===1 ? top : top * Math.pow(spread, 1 - i / (h.gears - 1)));
   const P = h.kw * 1000;
-  p = { ...h, d, m, a, b, cgx, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
+  p = { ...h, d, m, a, b, cgx, brakeMult, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
   derived.set(key, p);
   return p;
 }
 // a car's own handling: its model's, with its tune if it has one
 export const paramsFor = v => params(v.model, v.tune);
+
+// 0..100 performance ratings for any car + current tuning (v0.76 Garage & Showroom display)
+export function carRatings(model, tune = null) {
+  const P = params(model, tune);
+  const clamp = v => Math.max(5, Math.min(100, Math.round(v)));
+  const pwr = P.kw / Math.max(0.5, P.m / 1000); // kW per tonne
+  const speed = clamp((P.vmax - 28) / 82 * 100);
+  const accel = clamp((pwr - 35) / 365 * 100);
+  const handling = clamp(((P.mu - 0.82) / 0.72 * 72) + ((0.85 - Math.min(0.85, P.cg)) / 0.50 * 28));
+  const braking = clamp(((P.mu - 0.82) / 0.72 * 45) + (((P.brakeMult || 1) - 0.85) / 0.95 * 55));
+  const overall = clamp(speed * 0.28 + accel * 0.28 + handling * 0.26 + braking * 0.18);
+  const cls = overall >= 92 ? 'S+' : overall >= 82 ? 'S' : overall >= 68 ? 'A' : overall >= 54 ? 'B' : overall >= 40 ? 'C' : 'D';
+  return { speed, accel, handling, braking, overall, cls, vmaxMph: Math.round(P.vmax * 2.23694), hp: Math.round(P.kw * 1.341) };
+}
 // the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
 // no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
 // gentler response to small inputs at speed so motorway corrections stay fine
@@ -159,7 +197,8 @@ export class CarDynamics {
     // speed (none below 22 mph, 6 m/s² at 70, 10 at 100, 14 at 130), as a racing car's brakes and downforce do: hard
     // stops from high speed, and no snatch to a standstill from a dab at low speed (v0.61.3: 4.2 m/s² at every speed)
     if (ctl && ctl.brake > 0.05) {
-      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * Math.min(14, Math.max(0, (sp - 10) * 0.3));
+      const bm = P.brakeMult || 1;
+      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * (Math.min(14, Math.max(0, (sp - 10) * 0.3)) * bm + (bm - 1) * 4.5);
       if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * sdt)) / sp; ph.vx *= k; ph.vz *= k; }
     }
     // water resistance: a bow wave and spray while ploughing in, then the car wallows to a stop
@@ -220,6 +259,8 @@ export class CarDynamics {
     const lv = G.tiles.waterLevel ? G.tiles.waterLevel(v.x, v.z) : null;
     ph.water = lv != null ? Math.max(0, lv - (v.y || 0)) : 0;
     if (ph.water > 0.1) { ph.surf *= Math.max(0.35, 1 - ph.water * 0.5); ph.crr += Math.min(0.5, ph.water * 0.4); }
+    // GTA V Franklin-style Focus Drive: superhuman cornering bite & braking precision while slow-mo driving is active
+    if (v.player && G.special?.focusDrive) ph.surf *= 1.45;
   }
   gather(v, dt) {
     const G = this.G, c = this.cand; c.length = 0;
@@ -296,7 +337,7 @@ export class CarDynamics {
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
-      const rate = 4.8 / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.7 : 1) * (RF ? RF.steerRate : 1);
+      const rate = (5.3 + 0.9 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {
@@ -359,14 +400,15 @@ export class CarDynamics {
       if (!hb && Math.abs(ar) > 0.07) dR *= Math.max(0.15, 1 - (Math.abs(ar) - 0.07) * 9 * AS);
       if (ph.esc) { const cut = Math.max(0.2, 1 - ph.esc * 0.8 * AS); dF *= cut; dR *= cut; }
     }
-    // ABS and EBD: the brakes never lock a wheel, and the rear's share stays well inside the rear's grip (it loses load
-    // as the car pitches forward), so the car steers and stays straight under hard braking. Crashed cars with nobody
-    // at the wheel skid on locked tyres as before.
-    // (a driven car brakes a little softer at walking and parking speeds, about 0.65 g at 10 mph rising to the full
-    // 1 g by 30 mph, so a dab on the pedal slows it rather than snatching it to a stop)
+    // ABS and EBD: the brakes never lock a wheel, and when you steer while braking ABS reserves front lateral grip
+    // (~81% of the friction circle at full steer) so trail-braking turns crisply into corners instead of ploughing straight.
     const bF = brk * mg * (ctl ? 1.4 * (0.55 + 0.45 * Math.min(1, Math.max(0, (speed - 3) / 10))) : 1.05);
     let bkF = bF * 0.64, bkR = bF * 0.36;
-    if (ctl) { bkF = Math.min(bkF, capF * 1.04); bkR = Math.min(bkR, capR * (0.8 - 0.08 * Math.min(1, AS))); }
+    if (ctl) {
+      const steerDemand = brk > 0 ? Math.min(1, Math.max(Math.abs(ctl.steer || 0), Math.abs(delta) / 0.16)) : 0;
+      bkF = Math.min(bkF, capF * (1.04 - 0.42 * steerDemand));
+      bkR = Math.min(bkR, capR * Math.max(0.32, 0.8 - 0.08 * Math.min(1, AS) - 0.36 * steerDemand));
+    }
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
@@ -404,7 +446,8 @@ export class CarDynamics {
     // outside front wheel would, and the engine is eased (traction control reads ph.esc next step)
     ph.esc = 0;
     if (ctl && !hb && speed > 5 && u > 2) {
-      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / (RF ? RF.usSpeed : 32)) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
+      const usSp = (RF ? RF.usSpeed : 32) + 2 * brk;
+      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / usSp) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
       const wRef = Math.max(-wCap, Math.min(wCap, wRef0)), over = Math.abs(ph.w) - Math.abs(wRef);
       if ((over > 0.03 && Math.sign(ph.w) === Math.sign(wRef || ph.w)) || (Math.sign(ph.w) !== Math.sign(wRef) && Math.abs(ph.w) > 0.06 && Math.abs(wRef) > 0.02)) {
         Mz -= (ph.w - wRef) * P.Iz * 9 * AS * Math.min(1, (ph.hbAge ?? 9) / 0.6);
@@ -670,7 +713,7 @@ export class CarDynamics {
     const d = v.dmg || (v.dmg = [0, 0, 0, 0]);
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), dx = x - v.x, dz = z - v.z;
     const lx = dx * fx + dz * fz, lz = -dx * fz + dz * fx;
-    const amt = Math.min(0.45, (dv - 2.2) / 20);
+    const amt = Math.min(0.45, (dv - 2.2) / 20) * armourK(v);   // (armour plating takes some of it, carCustom.js)
     // (engine wear half what it was: a car takes twice the punishment before it smokes and goes up; none in a race)
     if (!(v.racer && this.G.racing?.race)) v.eng = Math.min(1.2, (v.eng || 0) + amt * (lx > P.L * 0.2 ? 0.25 : 0.08));
     const ex = Math.abs(lx) / (P.L / 2), ez = Math.abs(lz) / (P.W / 2);
@@ -683,30 +726,35 @@ export class CarDynamics {
   // ------------------------------------------------------------------ after the substeps: ground, pose, wheels
   finish(v, ph, P, dt) {
     const G = this.G, fx = Math.cos(v.heading), fz = Math.sin(v.heading), rx = -fz, rz = fx;
-    const a = P.wb / 2, w = P.W / 2 - 0.1, o = P.d.wx || 0;
+    const isBike = P.d.wheels === 2;
+    const a = Math.max(0.2, P.wb / 2);
+    const w = isBike ? 0.05 : Math.max(0.15, P.d.track ? P.d.track / 2 + 0.04 : P.W / 2 - 0.105);
+    const o = P.d.wx || 0;
     const cx = v.x + fx * o, cz = v.z + fz * o;
     const sample=(x,z,ref)=>G.tiles.vehicleGround ? G.tiles.vehicleGround(x,z,ref) : G.tiles.ground(x,z,ref);
     const contact=(f,r)=>{
       // Predict this wheel's elevation from the previous pose: a ramp and a deck
       // can overlap in plan, so all four wheels must stay on the correct level.
-      const ref=v.y+(o+f)*Math.tan(v.pitch||0)+r*Math.tan(v.roll||0);
+      // In Euler(roll, -heading, pitch, 'YXZ'), +X is forward (+pitch raises +X) and
+      // +Z is right (rx,rz; +roll lowers +Z and raises -Z).
+      const ref=v.y+(o+f)*Math.tan(v.pitch||0)-r*Math.tan(v.roll||0);
       return sample(cx+fx*f+rx*r,cz+fz*f+rz*r,ref) ?? ref;
     };
-    const fl=contact(a,w),fr=contact(a,-w),rl=contact(-a,w),rr=contact(-a,-w);
-    const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),Math.max(0.2,a),Math.max(0.15,w),o);
+    const fl=contact(a,-w),fr=contact(a,w),rl=contact(-a,-w),rr=contact(-a,w);
+    const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),a,w,o);
     const ty=pose.y, y0=v.y;
     // (v0.61.4) Off the edge of a road, half on the grass, the pose was snapped to whatever the four wheels found
-    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (down by as
-    // much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the speed it was
-    // already going down at, a small step up is taken over a few frames rather than in one, and pitch and roll ease
-    // to the ground's.
-    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.3*sp*dt;
-    if(ty>=v.y){ const up=ty-v.y; v.y = up<0.025 || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.12, v.y+Math.max(0.012, up*Math.min(1,dt*16)))); ph.fallV=0; }
+    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (up and
+    // down by as much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the
+    // speed it was already going down at, a small kerb step up is eased smoothly without sinking tyres on hills,
+    // and pitch and roll track the ground.
+    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.35*sp*dt;
+    if(ty>=v.y){ const up=ty-v.y; v.y = up<=follow || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.04, v.y+Math.max(follow, up*Math.min(1,dt*18)))); ph.fallV=0; }
     else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
     else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
     ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
-    const k=Math.min(1,dt*12);
-    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=Math.max(-0.28,Math.min(0.28,pose.roll));
+    const k=Math.min(1,dt*16);
+    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
     v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k; v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;

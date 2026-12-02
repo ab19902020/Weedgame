@@ -720,6 +720,83 @@ function chairsRound(gb, f, w, d, n, col) {
   }
 }
 const ITEM = {
+  // ---- (v0.91) a bank (interiorPlan.js bank): the tellers' counter, the vault door, deposit boxes, cash, the queue
+  // the counter: walnut, a marble top, toughened glass up to 2.35 m in steel frames, a window per teller with its
+  // deal tray and speaker, the terminal on the staff side and a lit number over each window (rot π: front to the hall)
+  bankcounter: (gb, it, f) => {
+    const w = it.w, d = it.d, n = it.n || 3, h = it.h || 1.02;
+    gb.box('wood', f, -w / 2, w / 2, -d / 2, d / 2, 0.1, h, 0x4a3326);
+    gb.box('plain', f, -w / 2, w / 2, -d / 2 + 0.04, d / 2 - 0.04, 0, 0.1, 0x1c1714);
+    gb.box('plain', f, -w / 2, w / 2, d / 2, d / 2 + 0.012, 0.78, 0.88, it.col2 ?? 0x1f4e79);
+    gb.box('marble', f, -w / 2 - 0.04, w / 2 + 0.04, -d / 2 - 0.04, d / 2 + 0.08, h, h + 0.05, 0xece8e0);
+    gb.box('glass', f, -w / 2, w / 2, d / 2 - 0.08, d / 2 - 0.06, h + 0.05, 2.35, 0xffffff);
+    gb.box('metal', f, -w / 2 - 0.03, w / 2 + 0.03, d / 2 - 0.1, d / 2 - 0.04, 2.35, 2.42, 0x8a9096);
+    for (let k = 0; k <= n; k++) { const u = -w / 2 + w * k / n; gb.box('metal', f, u - 0.03, u + 0.03, d / 2 - 0.1, d / 2 - 0.04, h + 0.05, 2.35, 0x8a9096); }
+    for (let k = 0; k < n; k++) {
+      const u = -w / 2 + w * (k + 0.5) / n;
+      gb.box('metal', f, u - 0.22, u + 0.22, d / 2 - 0.2, d / 2 + 0.06, h + 0.0, h + 0.03, 0x9aa0a6);              // the deal tray under the glass
+      gb.box('plain', f, u - 0.07, u + 0.07, d / 2 - 0.055, d / 2 - 0.045, 1.42, 1.56, 0x2a2a2a);                  // the speaker
+      gb.box('plain', f, u - 0.24, u + 0.24, -d / 2 + 0.06, -d / 2 + 0.1, h + 0.05, h + 0.42, 0x161616);          // the terminal, facing the teller
+      gb.box('glow', f, u - 0.21, u + 0.21, -d / 2 + 0.03, -d / 2 + 0.06, h + 0.09, h + 0.4, 0x3a6a9a, { flat: 0.9 });
+      gb.box('plain', f, u - 0.18, u + 0.18, d / 2 - 0.09, d / 2 - 0.05, 2.12, 2.3, 0x101418);                    // the window's number
+      gb.box('glow', f, u - 0.05, u + 0.05, d / 2 - 0.05, d / 2 - 0.04, 2.16, 2.26, 0xff5a3a, { flat: 1.4 });
+    }
+  },
+  // the vault door: a round steel door 2 m across in its square frame, the bolts round its edge, the spoked wheel and
+  // the time lock on its face (rot π: the face to the hall)
+  vaultdoor: (gb, it, f) => {
+    const R = Math.min(it.w, it.h) / 2 - 0.08, cy = R + 0.12, v0 = it.d / 2 - 0.05;
+    gb.box('metal', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2 - 0.1, 0, it.h, 0x5d636a);                      // the frame in the wall
+    const rows = 18;
+    for (let k = 0; k < rows; k++) {
+      const y0 = -R + 2 * R * k / rows, y1 = y0 + 2 * R / rows, ym = (y0 + y1) / 2, hw = Math.sqrt(Math.max(0, R * R - ym * ym));
+      gb.box('metal', f, -hw, hw, v0 - 0.12, v0, cy + y0, cy + y1, 0x9ea4aa);
+      if (hw > 0.25) gb.box('metal', f, -hw * 0.82, hw * 0.82, v0, v0 + 0.03, cy + y0, cy + y1, 0xb4b9be);
+    }
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, x = Math.cos(a) * (R - 0.09), y = Math.sin(a) * (R - 0.09); gb.box('metal', f, x - 0.05, x + 0.05, v0, v0 + 0.06, cy + y - 0.05, cy + y + 0.05, 0x6a7076); }
+    gb.box('metal', f, -0.13, 0.13, v0 + 0.03, v0 + 0.14, cy - 0.13, cy + 0.13, 0xc9ced3);                       // the hub
+    const c = Math.cos(f.rot || 0), sn = Math.sin(f.rot || 0), at = (u, v, h) => [f.x + u * c - v * sn, f.h + h, f.y + u * sn + v * c];
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; gb.beam('metal', at(-Math.cos(a) * 0.55, v0 + 0.2, cy - Math.sin(a) * 0.55), at(Math.cos(a) * 0.55, v0 + 0.2, cy + Math.sin(a) * 0.55), 0.05, 0.05, 0xd8dde2); }
+    gb.box('metal', f, -0.04, 0.04, v0 + 0.03, v0 + 0.2, cy - 0.04, cy + 0.04, 0xd8dde2);
+    gb.box('plain', f, R * 0.35, R * 0.35 + 0.28, v0 + 0.03, v0 + 0.07, cy + R * 0.4, cy + R * 0.4 + 0.2, 0x2a2d31);   // the time lock
+    gb.box('glow', f, R * 0.35 + 0.04, R * 0.35 + 0.24, v0 + 0.07, v0 + 0.08, cy + R * 0.4 + 0.05, cy + R * 0.4 + 0.15, 0x3aff7a, { flat: 1.2 });
+    gb.box('metal', f, R + 0.02, R + 0.22, v0 - 0.1, v0 + 0.04, cy - 0.5, cy + 0.5, 0x4a4f55);                   // the hinge
+  },
+  // a wall of safety deposit boxes: brushed steel doors with a pair of keyholes each
+  depositboxes: (gb, it, f) => {
+    gb.box('metal', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, 0x6a7076);
+    const cols = Math.max(2, Math.round(it.w / 0.32)), rows = Math.max(3, Math.round((it.h - 0.2) / 0.22)), cw = it.w / cols, rh = (it.h - 0.2) / rows;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      const u0 = -it.w / 2 + k * cw + 0.012, u1 = u0 + cw - 0.024, h0 = 0.1 + r * rh + 0.012, h1 = h0 + rh - 0.024;
+      gb.box('metal', f, u0, u1, it.d / 2, it.d / 2 + 0.012, h0, h1, (r + k) % 2 ? 0xb8bdc2 : 0xaab0b6);
+      gb.box('plain', f, u0 + cw * 0.3, u0 + cw * 0.36, it.d / 2 + 0.012, it.d / 2 + 0.016, (h0 + h1) / 2 - 0.02, (h0 + h1) / 2 + 0.02, 0x1a1a1a);
+      gb.box('plain', f, u1 - cw * 0.36, u1 - cw * 0.3, it.d / 2 + 0.012, it.d / 2 + 0.016, (h0 + h1) / 2 - 0.02, (h0 + h1) / 2 + 0.02, 0x1a1a1a);
+    }
+  },
+  // a cash trolley: a steel cage on castors, two shelves of banded notes
+  moneycart: (gb, it, f) => {
+    const w = it.w, d = it.d;
+    for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) { gb.box('metal', f, u - 0.02, u + 0.02, v - 0.02, v + 0.02, 0.08, it.h, 0x8a9096); gb.box('plain', f, u - 0.04, u + 0.04, v - 0.04, v + 0.04, 0, 0.08, 0x1a1a1a); }
+    for (const h of [0.15, 0.55]) {
+      gb.box('metal', f, -w / 2, w / 2, -d / 2, d / 2, h, h + 0.03, 0x9aa0a6);
+      for (let x = -w / 2 + 0.1; x < w / 2 - 0.08; x += 0.17) for (let y = -d / 2 + 0.1; y < d / 2 - 0.06; y += 0.09) {
+        const top = h + 0.03 + 0.12 + ((x * 7 + y * 13) % 0.1 + 0.1) % 0.1;
+        gb.box('plain', f, x - 0.075, x + 0.075, y - 0.035, y + 0.035, h + 0.03, top, 0x6d8a5e);
+        gb.box('plain', f, x - 0.02, x + 0.02, y - 0.036, y + 0.036, h + 0.03, top + 0.002, 0xe9e4d4);
+      }
+    }
+  },
+  // gold: a short stack of bars on a pallet
+  goldstack: (gb, it, f) => {
+    gb.box('wood', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, 0.12, 0x9a7a52);
+    for (let L = 0; L < 4; L++) for (let x = -it.w / 2 + 0.12 + L * 0.06; x < it.w / 2 - 0.1 - L * 0.06; x += 0.15) for (let y = -it.d / 2 + 0.1 + L * 0.04; y < it.d / 2 - 0.08 - L * 0.04; y += 0.09)
+      gb.box('metal', f, x - 0.06, x + 0.06, y - 0.035, y + 0.035, 0.12 + L * 0.045, 0.12 + L * 0.045 + 0.042, 0xd8a828);
+  },
+  // queue posts: chrome stanchions with a red rope between
+  queuepost: (gb, it, f) => {
+    for (const u of [-it.w / 2, it.w / 2]) { gb.cyl('metal', f, u, 0, 0.16, 0, 0.03, 0xc9ced3, 10); gb.cyl('metal', f, u, 0, 0.025, 0.03, 0.95, 0xc9ced3, 8); gb.cyl('metal', f, u, 0, 0.04, 0.95, 1.0, 0xc9ced3, 8); }
+    gb.box('plain', f, -it.w / 2, it.w / 2, -0.018, 0.018, 0.84, 0.88, 0x8a1020);
+  },
   box: (gb, it, f) => gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col ?? 0xb08a5a),
   tvunit: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0.05, it.h, it.col); gb.box('plain', f, -it.w / 2 + 0.05, it.w / 2 - 0.05, -it.d / 2 + 0.03, it.d / 2 - 0.03, 0, 0.05, 0x222222); },
   radio: (gb,it,f)=>{gb.box('plain',f,-.12,.12,-.08,.08,0,.15,0x272b30);gb.box('plain',f,-.105,-.02,.081,.085,.025,.125,0x131619);for(let i=0;i<5;i++)gb.box('plain',f,-.10,-.025,.086,.088,.035+i*.018,.04+i*.018,0x6b7073);gb.box('glow',f,.005,.103,.081,.085,.078,.125,0x4b8479,{flat:.6});gb.box('plain',f,.02,.065,.083,.099,.022,.065,0xb8b8b8);},

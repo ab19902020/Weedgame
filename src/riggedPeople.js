@@ -1,7 +1,7 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -16,11 +16,61 @@ export const ROLES = {
     // the source rig is 0.959 units tall; Cal is 1.78 m. In-place walk covers 1.16 m/s, run 4.18 m/s at this scale
     scale: 1.78 / 0.959, walkSpeed: 1.16, runSpeed: 4.18, jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
   },
+  // (v0.90) a man on the street, up close: the Drive assets' casual man (tools/characters/casual_blender.py), 75 bones,
+  // in-place walk, run, idle, sit, fall and jump; coloured per person from their look through an 8 x 1 palette
+  casual: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    // the source is 1.885 m to the crown; in-place walk and run cover about 1.3 and 3.6 m/s
+    scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
+  },
+  // (v0.90) a police officer on foot, up close: the Drive assets' "Benjamin" (shirt, tie and cap, his own textures)
+  // re-skinned on to the casual man's rig, so he has the same clips (tools/characters/officer_blender.py)
+  officer: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
+  },
+  // (v0.90) a woman on the street, up close: the Drive assets' base figure (Girl_Base) skinned on to the casual rig
+  // (tools/characters/woman_blender.py) and dressed per person from the same palette
+  woman: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.92, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
+  },
 };
 function roleOf(a) {
   if (a.previewRole) return a.previewRole;
   if (a.id === 'brother0') return 'cal';
+  if (a.rig && !a.dead && !a.impact && !a.carried && !(a.fall > 0.05) && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;   // (sat on a bench: the crowd's seated figure, humans.js)   // (down or hurt: the crowd's reactions draw them, humans.js)
   return null;
+}
+// the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes
+const SHOES = [0x1b1b1d, 0xe6e6e2, 0x4a3122, 0x23293a];
+// (v0.91) a motorbike rider's helmet: a shell and a dark visor, in metres, kept on the head's place each frame and
+// facing the way the rider faces (riggedPeople.update)
+let HELMET = null;
+function helmetOn(slot, look) {
+  if (!HELMET) {
+    const g = new SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6); g.translate(0, 0.07, -0.01);
+    const vg = new SphereGeometry(0.164, 16, 6, -Math.PI * 0.3, Math.PI * 0.6, Math.PI * 0.4, Math.PI * 0.2); vg.translate(0, 0.07, -0.008);
+    HELMET = { g, vg, shell: [0x111316, 0xc81e24, 0xf2f2f0, 0x1f4fb8, 0x2b2f36].map(c => new MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.2 })), visor: new MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.05, metalness: 0.6 }) };
+  }
+  const i = Math.abs((look?.top ?? 0) | 0) % HELMET.shell.length, grp = new Group();
+  grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
+  grp.children.forEach(m => { m.castShadow = true; });
+  slot.root.parent?.add(grp); slot.helmet = grp;
+}
+const _hp = new Vector3();
+function dress(slot, look = {}) {
+  const cols = [look.skin ?? 0xc98f6c, look.bald ? (look.skin ?? 0xc98f6c) : look.hair ?? 0x2e2018, look.top ?? 0x2b4b8c, look.legs ?? 0x1f2b44, SHOES[look.shoe | 0] ?? SHOES[0], 0x2a1c12, 0x808080, 0x808080];
+  const d = new Uint8Array(32); cols.forEach((c, i) => { d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255; });
+  const t = new DataTexture(d, 8, 1, RGBAFormat); t.colorSpace = SRGBColorSpace; t.magFilter = t.minFilter = NearestFilter; t.needsUpdate = true;
+  slot.body.traverse(n => { if (n.isMesh) { n.material = n.material.clone(); n.material.map = t; n.material.needsUpdate = true; } });
+  slot.pal = t;
 }
 
 const byDistance = (a, b) => a.distance - b.distance;
@@ -55,10 +105,27 @@ export class RiggedPeople {
   }
   // pick the clip for an actor's state; one-shots (jump, kick, fidgets) hold until they finish
   choose(slot, a, R, dt) {
-    const speed = a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0;
+    // Measure actual horizontal displacement speed so characters NEVER slide in idle pose during missions/cutscenes
+    let dispSpeed = 0;
+    if (slot.lastX != null && dt > 0.001) {
+      const ds = Math.hypot(a.x - slot.lastX, a.z - slot.lastZ) / dt;
+      if (ds < 14) dispSpeed = ds; // ignore instant teleports
+    }
+    slot.lastX = a.x; slot.lastZ = a.z;
+    const rawSpeed = Math.max(a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0, dispSpeed);
+    slot.velSmooth = (slot.velSmooth ?? rawSpeed) + (rawSpeed - (slot.velSmooth ?? rawSpeed)) * Math.min(1, dt * 16);
+    const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
+
     if(a.pose==='seated' && slot.actions.sit)return {clip:'sit',scale:1};
+    if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};
+    // (v0.91) squared up in a fist fight (brawl.js): the jab as it's thrown, the guard between
+    if(a.punchT>0 && slot.actions.punch && slot.clip!=='punch')return {clip:'punch',scale:1.25,hold:true};
+    if(a.fight && slot.actions.guard && (a.speedNow||0)<1.2 && slot.lock<=0)return {clip:'guard',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
+    if(a.pose==='ridestand')return {clip:R.idle,scale:1};
     if (a.previewClip) return { clip: slot.actions[a.previewClip] ? a.previewClip : R.idle, scale: 1 };
     slot.lock = Math.max(0, slot.lock - dt);
+    // Cancel idle fidget lock immediately if the character starts walking or running
+    if (slot.lock > 0 && speed > 0.14 && R.fidgets?.includes(slot.clip)) slot.lock = 0;
     if (a.kickT > 0 && a.kickClip && slot.actions[a.kickClip] && slot.clip !== a.kickClip) { a.kickT = 0; return { clip: a.kickClip, scale: 1.5, hold: true }; }
     if (a.jumpTime > 0 && R.jump && slot.clip !== R.jump) return { clip: R.jump, scale: R.jumpScale || 1, hold: true };
     if (a.hitTime > 0 && R.hit && slot.clip !== R.hit) return { clip: R.hit, scale: R.hitScale || 1, hold: true };
@@ -66,8 +133,8 @@ export class RiggedPeople {
     if (a.pose === 'swim' && R.swim) return { clip: R.swim, scale: speed > 0.25 ? Math.max(0.8, Math.min(1.5, speed / 1.1)) : 0.45 };   // slow strokes treading water
     if (a.pose === 'jump' && R.jump) return { clip: R.jump, scale: 1 };
     if (a.phoneT > 0 && R.phone) return { clip: R.phone, scale: 1 };
-    if (speed > 2.5) return { clip: R.run, scale: Math.max(.75, Math.min(1.5, speed / R.runSpeed)) };
-    if (speed > .1) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.6, speed / R.walkSpeed)) }; }
+    if (speed > 2.35) { slot.still = 0; return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) }; }
+    if (speed > 0.06) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.65, speed / R.walkSpeed)) }; }
     // standing: the hero fidgets now and then (nod, laugh, look round, take a call)
     slot.still += dt;
     if (R.fidgets && !a.armed && slot.still > 9 + (slot.wait ??= Math.random() * 8)) {
@@ -97,7 +164,7 @@ export class RiggedPeople {
       const R = ROLES[role];
       let slot = this.active.get(a.id);
       if (slot && slot.role !== role) { this.remove(a.id, slot); slot = null; }
-      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else slot = this.create(role,asset); this.active.set(a.id,slot); }
+      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else { slot = this.create(role,asset); if (R.palette) dress(slot, a.look); if (a.helmet) helmetOn(slot, a.look); } this.active.set(a.id,slot); }
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
@@ -113,6 +180,7 @@ export class RiggedPeople {
       if (a.previewClip && R.once.includes(pick.clip) && !action.isRunning()) action.reset().play();
       action.timeScale = slot.scale = pick.scale;
       slot.root.position.set(a.x,a.y+(a.down||0)*0.14,a.z);
+      if (!R.hero) slot.body.scale.setScalar(R.scale * (a.look?.h || 1));   // (as tall as the crowd draws them)
       slot.root.rotation.order = 'YXZ';
       slot.root.rotation.y = Math.PI/2-a.heading+(a.pose === 'flee' ? Math.PI : 0);
       slot.root.rotation.x = -(a.down || 0) * Math.PI / 2 * 0.95;   // down (wanted.js: Tasered, or wasted): flat on his back
@@ -124,7 +192,8 @@ export class RiggedPeople {
       slot.mixer.update(dt);
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
-      if (this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      if (slot.helmet && slot.head) { slot.root.updateMatrixWorld(true); slot.head.getWorldPosition(_hp); slot.helmet.position.copy(_hp); slot.helmet.quaternion.copy(slot.root.quaternion); slot.helmet.scale.setScalar(a.look?.h || 1); }
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
     return visible;
@@ -134,7 +203,8 @@ export class RiggedPeople {
   remove(id,slot) {
     this.active.delete(id);
     if (/^brother/.test(id)) { slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
-    slot.mixer.stopAllAction();
+    if (slot.helmet) { slot.helmet.parent?.remove(slot.helmet); slot.helmet = null; }
+    slot.mixer.stopAllAction(); slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });
     slot.mixer.uncacheRoot(slot.body);
     slot.body.traverse(node => { if (node.isSkinnedMesh) node.skeleton.dispose(); });
     this.scene.remove(slot.root);

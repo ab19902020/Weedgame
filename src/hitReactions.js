@@ -17,6 +17,18 @@ const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 // up quickly over `a` seconds, then back down over `d`
 const pulse = (t, a, d) => t < a ? Math.sin(t / a * Math.PI / 2) : Math.exp(-(t - a) / d);
 const ease = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+// Gravity-accelerated collapse (v0.82): accelerates like a falling body (t^2) into pavement impact with a subtle damped settle
+export function gravFall(x) {
+  x = clamp01(x);
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  if (x < 0.82) {
+    const u = x / 0.82;
+    return u * u * (1.2 - 0.2 * u);
+  }
+  const b = (x - 0.82) / 0.18;
+  return 1 - 0.045 * Math.sin(b * Math.PI) * (1 - b);
+}
 
 // the pose of a reaction at time t: per part angles about the blow's axis (+ = in the direction of the blow) and
 // the body's fall (0 upright .. 1 flat on the ground)
@@ -31,33 +43,44 @@ export function reactionPose(R, out = {}) {
     case 'stagger': { const k = pulse(t, 0.12, 0.38) * s; out.spine = 0.42 * k; out.head = 0.6 * k; out.twist = 0.35 * k * (R.side || 1); out.armsOut = 0.9 * k; out.knees = 0.25 * k; break; }
     case 'shot': {
       if (R.dead) {
-        // flinch, knees buckle, then down: a head shot drops them where they stand; a stumble carries them a
-        // couple of steps first
-        const head = R.zone === 'head', st = R.stumble ? 0.55 : 0, fl = pulse(t, head ? 0.03 : 0.06, head ? 0.1 : 0.25);
-        out.spine = (head ? 0.15 : 0.3) * fl + (st ? 0.25 * pulse(t, 0.1, 0.5) : 0); out.head = (head ? 0.8 : 0.4) * fl; out.twist = 0.45 * fl * (R.side || 1);
-        const b0 = head ? 0.02 : 0.12 + st, f0 = head ? 0.12 : 0.35 + st;
-        const buckle = ease((t - b0) / (head ? 0.18 : 0.35)); out.hips = 0.9 * buckle; out.knees = 1.5 * buckle; out.drop = 0.35 * buckle;
-        out.fall = ease((t - f0) / (head ? 0.42 : 0.55)); out.armsOut = (head ? 0.2 : 0.5) * Math.min(1, t * 4) * (1 - out.fall * 0.5); out.back = R.back ?? 1;
+        // flinch, knees unlock under gravity, then weighty collapse onto the pavement with natural limb splay
+        const head = R.zone === 'head', st = R.stumble ? 0.48 : 0, fl = pulse(t, head ? 0.025 : 0.055, head ? 0.12 : 0.24);
+        out.spine = (head ? 0.22 : 0.34) * fl + (st ? 0.26 * pulse(t, 0.1, 0.46) : 0); out.head = (head ? 0.95 : 0.45) * fl; out.twist = 0.48 * fl * (R.side || 1);
+        const b0 = head ? 0.01 : 0.10 + st, f0 = head ? 0.09 : 0.30 + st;
+        const buckle = ease((t - b0) / (head ? 0.15 : 0.32)); out.hips = 0.95 * buckle; out.knees = 1.65 * buckle; out.drop = (head ? 0.42 : 0.34) * buckle;
+        out.fall = gravFall((t - f0) / (head ? 0.38 : 0.50));
+        // Arms fling out during fall and settle relaxed/splayed on the pavement (not stiffly pinned to sides)
+        const splay = 0.28 + 0.18 * Math.abs(Math.sin((R.fallTurn || 0.5) * 3.1));
+        out.armsOut = Math.max(splay * out.fall, (head ? 0.35 : 0.62) * Math.min(1, t * 5) * (1 - out.fall * 0.42));
+        out.back = R.back ?? 1;
         out.fallTurn = (R.fallTurn || 0) * out.fall;
-        if (R.style === 'knees') {
-          // the legs go: down on to the knees, doubled over the wound a moment, then forward on to the face
-          const kn = ease((t - 0.05) / 0.3), over = ease((t - 0.8) / 0.55);
-          out.knees = 2.0 * kn; out.hips = 1.05 * kn; out.drop = 0.52 * kn; out.spine = -0.35 * kn * (1 - over) + 0.15 * fl;
-          out.head = -0.25 * kn + 0.3 * fl; out.arms = -0.7 * kn * (1 - over); out.armsOut = 0.3 * over; out.fall = over;
+        if (R.style === 'crumple') {
+          // Instant ragdoll crumple (headshot / upper-spine): knees unlock straight down, torso folds, then tips onto the pavement
+          const cr = ease((t - 0.01) / 0.22), tip = gravFall((t - 0.14) / 0.36);
+          out.knees = 2.15 * cr; out.hips = 1.15 * cr; out.drop = 0.54 * cr;
+          out.spine = 0.35 * fl - 0.42 * cr * (1 - tip * 0.6); out.head = 0.95 * fl - 0.35 * cr;
+          out.armsOut = Math.max(0.34 * tip, 0.45 * cr * (1 - tip * 0.4));
+          out.fall = tip;
+        } else if (R.style === 'knees') {
+          // the legs go: down on to the knees, doubled over the wound a moment, then gravity-accelerated forward collapse
+          const kn = ease((t - 0.04) / 0.28), over = gravFall((t - 0.72) / 0.48);
+          out.knees = 2.05 * kn; out.hips = 1.1 * kn; out.drop = 0.52 * kn; out.spine = -0.38 * kn * (1 - over) + 0.18 * fl;
+          out.head = -0.28 * kn + 0.35 * fl; out.arms = -0.75 * kn * (1 - over); out.armsOut = 0.38 * over; out.fall = over;
         } else if (R.style === 'spin') {
-          // turned round by it, arm flung out, and down sideways
-          const tw = ease(t / 0.32);
-          out.twist = 1.25 * tw * (R.side || 1); out.armSide = R.side || 1; out.armFling = 1.3 * pulse(t, 0.06, 0.45);
-          out.knees = 0.9 * ease((t - 0.1) / 0.3); out.hips = 0.5 * ease((t - 0.1) / 0.3); out.fall = ease((t - 0.28) / 0.5);
+          // turned round by the impact, arm flung out, and down sideways with weight
+          const tw = ease(t / 0.28);
+          out.twist = 1.35 * tw * (R.side || 1); out.armSide = R.side || 1; out.armFling = 1.4 * pulse(t, 0.05, 0.42);
+          out.knees = 0.95 * ease((t - 0.08) / 0.28); out.hips = 0.55 * ease((t - 0.08) / 0.28); out.fall = gravFall((t - 0.24) / 0.46);
+          out.armsOut = Math.max(0.32 * out.fall, 0.5 * tw * (1 - out.fall * 0.35));
           out.fallTurn = (R.fallTurn || 0) * Math.max(tw * 0.5, out.fall);
         } else if (R.style === 'thrown') {
-          // a shotgun at close range: off their feet backwards, arms out
-          const k = pulse(t, 0.03, 0.3);
-          out.spine = 0.55 * k; out.head = 0.75 * k; out.armsOut = 1.15 * Math.min(1, t * 8) * (1 - ease((t - 0.5) / 0.5) * 0.5);
-          out.knees = 0.35 * k; out.hips = 0.25 * k; out.drop = 0; out.fall = ease((t - 0.03) / 0.34);
+          // a shotgun or heavy round at close range: violently knocked off their feet backwards, arms flung wide
+          const k = pulse(t, 0.025, 0.28);
+          out.spine = 0.65 * k; out.head = 0.85 * k; out.armsOut = Math.max(0.42 * out.fall, 1.25 * Math.min(1, t * 9) * (1 - ease((t - 0.48) / 0.45) * 0.45));
+          out.knees = 0.4 * k; out.hips = 0.3 * k; out.drop = 0; out.fall = gravFall((t - 0.02) / 0.32);
         }
-        // a twitch or two once they're down
-        if (R.twitch && t > 1.1 && t < 2.8) { const e = Math.exp(-(t - 1.1) * 1.8); out.spine += 0.06 * Math.sin(t * 37) * e; out.armsOut += 0.08 * Math.max(0, Math.sin(t * 23)) * e; }
+        // subtle post-impact twitch once down
+        if (R.twitch && t > 1.0 && t < 2.6) { const e = Math.exp(-(t - 1.0) * 1.9); out.spine += 0.065 * Math.sin(t * 35) * e; out.armsOut += 0.085 * Math.max(0, Math.sin(t * 21)) * e; }
         if (R.jolt > 0) { out.spine += R.jolt; R.jolt = Math.max(0, R.jolt - 0.02); }
       } else { const k = pulse(t, 0.06, 0.3) * s; out.spine = 0.3 * k; out.head = 0.35 * k; out.twist = 0.5 * k * (R.side || 1); out.arms = -0.35 * k; out.knees = 0.2 * k; }
       break;

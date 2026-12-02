@@ -16,8 +16,8 @@ export class Police {
     G.events.on('vehicleHit', e => this.onVehicleHit(e));
     G.events.on('pedHit', e => this.onPedHit(e));
     G.events.on('pedKilled', e => this.onKilled(e));
-    this.crashTimer = 120 + this.rand() * 240;
-    this.breakdownTimer = 420 + this.rand() * 480;
+    this.crashTimer = 110 + this.rand() * 190;
+    this.breakdownTimer = 260 + this.rand() * 320;
   }
   init() {
     const G = this.G, net = G.net;
@@ -38,8 +38,10 @@ export class Police {
       const d = G.manifest.districts.find(x => x.name === name); if (!d) continue;
       const n = net.nearest(d.x, d.z, 300, e => net.walkable(e)); if (!n) continue;
       for (let k = 0; k < 2; k++) {
-        const o = { id: `pc-${name}-${k}`, h: n.e * 2, s: n.s, sideSign: 1, lane: k * 0.7, look: { ...People.randomLook(this.rand), top: 0x15171c, legs: 0x15171c }, hiVis: true, hat: k === 0,
+        const o = { id: `pc-${name}-${k}`, h: n.e * 2, s: n.s, sideSign: 1, lane: k * 0.7, lat01: 0.35 + k * 0.25, look: { ...People.randomLook(this.rand), top: 0x15171c, legs: 0x15171c }, hiVis: true, hat: k === 0,
           speed: 1.15, mode: 'walk', t: 0, phase: k, heading: 0, x: n.x, y: 0, z: n.z, visible: true, alpha: 1, officer: true, beat: { x: d.x, z: d.z, r: 350 }, foot: true };
+        const [px, pz, dx, dz] = G.peds.pos(o);
+        o.x = px; o.z = pz; o.heading = Math.atan2(dz, dx); o.y = G.tiles.ground(px, pz) ?? 0;
         if (k) o.leader = this.officers[this.officers.length - 1];
         this.officers.push(o); G.peds.list.push(o);
       }
@@ -47,9 +49,11 @@ export class Police {
   }
   beatNode(v) {
     const net = this.G.net;
-    for (let tries = 0; tries < 20; tries++) {
-      const a = this.rand() * 6.283, r = this.rand() * v.beat.r;
-      const n = net.nearest(v.beat.x + Math.cos(a) * r, v.beat.z + Math.sin(a) * r, 150, e => net.flags[e] & 16);
+    const preferMain = this.rand() < 0.65;
+    for (let tries = 0; tries < 24; tries++) {
+      const a = this.rand() * 6.283, r = Math.sqrt(this.rand()) * v.beat.r * (preferMain && tries < 12 ? 0.65 : 1);
+      const n = net.nearest(v.beat.x + Math.cos(a) * r, v.beat.z + Math.sin(a) * r, 160, e =>
+        (net.flags[e] & 16) && (!preferMain || tries >= 12 || /primary|secondary|tertiary|trunk/.test(net.classes[net.cls[e]])));
       if (n) return net.eb[n.e];
     }
     return null;
@@ -99,11 +103,12 @@ export class Police {
     other.crashed = true; other.v = 0; other.hazard = true;
     const inc = this.createIncident('rtc', other.x, other.z, [other.id, by.id], { byPlayer: by.player, injury: speed >= 10, trapped: speed >= 23 && other.def?.wheels !== 2, label: 'Road traffic collision' });
     if(inc.injury && other.kind==='traffic' && other.def?.wheels!==2){   // (a rider is thrown off: carjack.js has them)
-      const side=other.def.W/2+.65;
-      const patient={id:'injured-'+inc.id,look:People.randomLook(this.rand),x:other.x-Math.sin(other.heading)*side,
-        y:other.y,z:other.z+Math.cos(other.heading)*side,heading:other.heading,h:other.h,s:other.s,sideSign:1,lane:0,
-        mode:'scene',sceneX:other.x,sceneZ:other.z,sceneT:180,t:0,phase:0,speed:0,alpha:1,visible:true,awaitingMedic:true};
-      this.G.peds.list.push(patient);inc.patient=patient;inc.drivers=[patient];
+      // (v0.90) the driver stays in the car: killed outright in a big enough hit, slumped in the seat; hurt, sat
+      // there waiting for the ambulance (nobody climbs out of a wreck and lies down beside it)
+      const fatal = speed >= 19 && (this.rand ? this.rand() : Math.random()) < Math.min(0.95, 0.35 + (speed - 19) / 12);
+      let o = { id: 'injured-' + inc.id, look: People.randomLook(this.rand), dead: fatal, trapped: inc.trapped };
+      const patient = this.G.peds.seatIn ? this.G.peds.seatIn(other, o) : (this.G.peds.list.push(o = { ...o, mode: 'inCar', carId: other.id, awaitingMedic: true, x: other.x, z: other.z }), o);
+      inc.patient = patient; inc.drivers = [patient]; if (fatal) inc.label = 'Fatal collision';
     }
   }
   onPedHit({ p, v, speed, fatal }) {
@@ -137,23 +142,24 @@ export class Police {
       G.audio?.crash(inc.x, inc.z, 0.6);
       // drivers get out
       for (const v of [a, lead]) {
+        if (injury && v === lead) { const P = G.peds.seatIn(v, { id: 'drv-' + v.id, look: People.randomLook(this.rand), trapped }); inc.drivers = (inc.drivers || []).concat(P); continue; }   // (v0.90: hurt, they stay in the seat)
         const rx = -Math.sin(v.heading), rz = Math.cos(v.heading);
         const d = { id: 'drv-' + v.id, h: v.h, s: v.s, sideSign: 1, lane: 0, look: People.randomLook(this.rand), speed: 1, mode: 'scene', sceneX: inc.x, sceneZ: inc.z, sceneT: 1e9, scenePose: 'phone',
           t: 0, phase: 0, heading: 0, x: v.x - rx * (v.def.W / 2 + 0.8), y: v.y, z: v.z - rz * (v.def.W / 2 + 0.8), visible: true, alpha: 1, driverOf: v.id };
         G.peds.list.push(d); inc.drivers = (inc.drivers || []).concat(d);
       }
-      if(injury){ inc.patient=inc.drivers[1]; inc.patient.awaitingMedic=true; }
+      if(injury){ inc.patient=inc.drivers.find(d=>d.mode==='inCar')||inc.drivers[1]; inc.patient.awaitingMedic=true; }
       return inc;
     }
     return null;
   }
   update(dt) {
     const G = this.G;
-    // natural incidents: rarely, a shunt near the player
+    // natural incidents: occasional shunt or breakdown near the player
     this.crashTimer -= dt;
-    if (this.crashTimer <= 0) { this.crashTimer = 300 + this.rand() * 420; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageCollision(); }
+    if (this.crashTimer <= 0) { this.crashTimer = 180 + this.rand() * 240; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageCollision(); }
     this.breakdownTimer -= dt;
-    if (this.breakdownTimer <= 0) { this.breakdownTimer = 480 + this.rand() * 600; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
+    if (this.breakdownTimer <= 0) { this.breakdownTimer = 280 + this.rand() * 340; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
     for (const v of this.units) {
       if (v.status === 'patrol') {
         v.siren = false;
@@ -177,14 +183,34 @@ export class Police {
     for (const o of this.officers) {
       if (o.mode === 'walk' && !o.leader && Math.hypot(o.x - o.beat.x, o.z - o.beat.z) > o.beat.r) o.goal = { kind: 'beat', x: o.beat.x, z: o.beat.z };
     }
-    // yield to blue lights
-    for (const v of G.traffic.list) if (v.siren) for (const o of G.traffic.list) {
-      if (o.siren || o.parked || o.player) continue;
-      const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 50 * 50) continue;
-      const ahead = dx * Math.cos(v.heading) + dz * Math.sin(v.heading);
-      if (ahead > 0 && ahead < 50) { o.yieldTo = 3; o.slow = 0.4; }
+    // yield to blue lights (police, fire engines, ambulances): vehicles ahead pull to the left kerb and slow
+    this.yieldForSirens(G.traffic.list);
+  }
+  yieldForSirens(list) {
+    for (const v of list) {
+      if (!v.siren) continue;
+      const fx = Math.cos(v.heading), fz = Math.sin(v.heading);
+      for (const o of list) {
+        if (o === v || o.siren || o.parked || o.player) continue;
+        const dx = o.x - v.x, dz = o.z - v.z;
+        if (dx * dx + dz * dz > 78 * 78) continue;
+        const ahead = dx * fx + dz * fz;
+        const lat = Math.abs(-dx * fz + dz * fx);
+        if (ahead < -10 || ahead > 78 || lat > 12) continue;
+        // Same-direction or crossing traffic pulls over cleanly; opposing lanes across wide carriageways keep moving
+        const align = Math.cos(o.heading || 0) * fx + Math.sin(o.heading || 0) * fz;
+        if (align > 0.2 || lat < 5.5) {
+          o.yieldTo = 3.5;
+          o.slow = 0.14;
+        }
+      }
     }
-    for (const o of G.traffic.list) if (o.yieldTo <= 0 && o.slow) { o.slow = null; o.latT = o.passing ? o.latT : 0; }
+    for (const o of list) {
+      if (o.yieldTo <= 0 && o.slow) {
+        o.slow = null;
+        if (!o.passing && !o.busInd) o.latT = 0;
+      }
+    }
   }
   nearestUnit(x, z) {
     let best = null, bd = 1e9;

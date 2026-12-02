@@ -5,14 +5,22 @@ const choices={
   colour:['Route colour','Mint','Amber','Blue'],
   steering:['Steering (touch)','Steering wheel','Buttons','Tilt'],
   handling:['Handling','Easy (assists on)','Realistic (fewer assists)'],
+  // green floor guidance chevrons leading to any map waypoint (navArrows.js)
+  waypointArrows:['Waypoint arrows','On','Off'],
   // the racing line's arrows on the road in a race (raceFx.js): all the way round, only the corners and braking zones, or none
   raceLine:['Racing line','Full (all the way round)','Corners (braking and turns)','Off'],
   wildlife:['Wildlife','Plenty','Realistic'],
   buttons:['Touch button size','Standard','Large','Compact'],
   rumble:['Controller vibration','On','Off'],
   // free aim: the rounds go where the crosshair is; lock-on: aiming locks on to people (combat.js targeting)
-  aim:['Aiming','Free aim','Lock-on (auto aim)']
+  aim:['Aiming','Free aim','Lock-on (auto aim)'],
+  // calibrated audio sub-mix levels (audio.js + radio.js)
+  volMaster:['Master volume','85%','100%','70%','50%','30%','Mute'],
+  volEngine:['Engine & cars','85%','100%','70%','50%','30%','Mute'],
+  volSfx:['Effects & world','80%','100%','60%','40%','20%','Mute'],
+  volRadio:['Radio & music','75%','100%','50%','30%','15%','Mute']
 };
+const parseVol = (s, def) => s === 'Mute' ? 0 : (s && s.endsWith('%')) ? Math.max(0, Math.min(1, parseInt(s, 10) / 100)) : def;
 export class GameMenu {
   constructor(hud) {
     this.hud=hud;
@@ -73,7 +81,15 @@ export class GameMenu {
     if(this.settings.steering==='Tilt'){try{this.hud.G.input.calibrateTilt();}catch{}}
     if(this.hud.G.haptics)this.hud.G.haptics.on=this.settings.rumble!=='Off';
     this.hud.G.aimAssist=this.settings.aim==='Lock-on (auto aim)';
+    this.hud.G.waypointArrows=this.settings.waypointArrows!=='Off';
     this.hud.G.raceLine=/^Off/.test(this.settings.raceLine||'')?'off':/^Corners/.test(this.settings.raceLine||'')?'corners':'full';
+    const A = this.hud.G.audio;
+    if (A?.setMix) {
+      A.setMix('master', parseVol(this.settings.volMaster, 0.85));
+      A.setMix('engine', parseVol(this.settings.volEngine, 0.85));
+      A.setMix('sfx',    parseVol(this.settings.volSfx,    0.80));
+      A.setMix('radio',  parseVol(this.settings.volRadio,  0.75));
+    }
   }
   resetInput(){const i=this.hud.G.input;i.release();i.keys.clear();i.pressed.clear();i.held.clear();}
   open(){this.resetInput();this.el.hidden=false;this.el.querySelector('nav button').focus();}

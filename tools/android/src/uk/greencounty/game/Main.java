@@ -36,6 +36,7 @@ public class Main extends Activity {
     super.onCreate(state);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     web = new WebView(this);
+    web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     setContentView(web);
     immersive();
     WebSettings s = web.getSettings();
@@ -100,8 +101,12 @@ public class Main extends Activity {
     if (p.endsWith(".js")) return "application/javascript";
     if (p.endsWith(".css")) return "text/css";
     if (p.endsWith(".json")) return "application/json";
+    if (p.endsWith(".wasm")) return "application/wasm";
     if (p.endsWith(".png")) return "image/png";
     if (p.endsWith(".jpg")) return "image/jpeg";
+    if (p.endsWith(".svg")) return "image/svg+xml";
+    if (p.endsWith(".ogg")) return "audio/ogg";
+    if (p.endsWith(".glb")) return "model/gltf-binary";
     return "application/octet-stream";
   }
 

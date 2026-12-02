@@ -2,6 +2,7 @@
 // that run the OSM bus-route relations with stops and dwell times.
 import { randomModel, paintFor } from './vehicles.js';
 import { mulberry } from './traffic.js';
+import { seatVehiclePose } from './drivingSurface.js';
 
 export class Parking {
   constructor(G) {
@@ -33,11 +34,20 @@ export class Parking {
       if (r > occ) continue;
       const r2 = mulberry(hashStr(id) ^ 0x5bd1e995);
       const roll = r2();
-      const model = (!K[i] && roll < 0.12) ? (roll < .035 ? 'dirtbike' : roll < .07 ? 'motorcycle' : roll < .085 ? 'moped' : roll < .099 ? 'bicycle' : roll < .110 ? 'ebike' : 'escooter') : randomModel(r2());
+      const model = (!K[i] && roll < 0.12) ? (roll < .035 ? 'dirtbike' : roll < .07 ? 'motorcycle' : roll < .085 ? 'moped' : roll < .092 ? 'bicycle' : roll < .099 ? 'bmx' : roll < .110 ? 'ebike' : 'escooter') : randomModel(r2());
       const x = S[i * 4] + t.data.ox, z = S[i * 4 + 2] + t.data.oz;
       if (this.blocked(x, z)) continue;
-      const v = G.traffic.add({ id, kind: 'parked', model, paint: paintFor(model, r2()), x, y: S[i * 4 + 1], z, heading: S[i * 4 + 3], parked: true, v: 0 });
-      v.y = G.tiles.ground(x, z) ?? v.y;
+      // Never pop a parked car right beside the player or inside their forward driving lane
+      const fx = G.focus?.x, fz = G.focus?.z;
+      if (fx != null && fz != null) {
+        const dx = x - fx, dz = z - fz, d = Math.hypot(dx, dz);
+        if (d < 38) continue;
+        const info = G.camInfo, sp = info?.speed || 0;
+        if (sp > 4 && d < 85 && (dx * info.vx + dz * info.vz) / (d * sp) > 0.5) continue;
+      }
+      if (G.traffic.list.some(o => !o.parked && Math.abs(o.x - x) < 6 && Math.abs(o.z - z) < 6)) continue;
+      const v = G.traffic.add({ id, kind: 'parked', model, paint: paintFor(model, r2()), x, y: S[i * 4 + 1], z, heading: S[i * 4 + 3], parked: true, v: 0, _fade: 1 });
+      if (!seatVehiclePose(G.tiles, v, v.def)) v.y = G.tiles.ground(x, z) ?? v.y;
       t.parked.push(v); put(x, z); parked++;
     }
   }
@@ -109,23 +119,48 @@ export class Buses {
       stops.sort((a,b)=>a.d-b.d);
       return { i, ref: r.ref, name: r.name, colour: parseColour(r.colour), hs, cum, stops, len: cum[cum.length - 1] };
     }).filter(r => r.hs.length > 0 && r.len > 0);
+    // All bus stop indices served by at least one active route (used by peds.js commuter routing)
+    this.servedStops = new Set();
+    for (const r of this.routes) for (const st of r.stops) this.servedStops.add(st.si);
+  }
+  // Returns the nearest active bus approaching or dwelling at stop `stopIdx` within `maxDist` m, or null
+  approachingStop(stopIdx, maxDist = 75) {
+    const st = this.G.net.busStops?.[stopIdx]; if (!st) return null;
+    let best = null, bd = maxDist;
+    for (const v of this.G.traffic.list) {
+      if (v.kind !== 'bus' || v.notInService || !v.busData || v.nextStop == null || v.nextStop < 0) continue;
+      const ns = v.busData.stops[v.nextStop];
+      if (!ns || ns.si !== stopIdx) continue;
+      const d = Math.hypot(v.x - st[0], v.z - st[1]);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
   }
   update(dt, focus, info) {
     this.timer -= dt; if (this.timer > 0 || this.G.traffic.hold) return; this.timer = 6;
     const G = this.G, net = G.net;
     const buses = G.traffic.list.filter(v => v.kind === 'bus');
-    for (const b of buses) if ((b.notInService || (b.ri >= b.route.length - 1 && b.v < 0.1)) && !b.player && !info.visible(b.x, b.y, b.z, 4)) G.traffic.remove(b);
+    const farKill = Math.max(460, (G.budget?.vehicleDist || 360) + 80);
+    for (const b of buses) {
+      const far = Math.hypot(b.x - focus.x, b.z - focus.z) > farKill;
+      if ((b.notInService || far || (b.ri >= b.route.length - 1 && b.v < 0.1)) && !b.player && !info.visible(b.x, b.y + 2.2, b.z, 12)) G.traffic.remove(b);
+    }
     if (buses.length >= 14) return;
+    const sp = info?.speed || Math.hypot(info?.vx || 0, info?.vz || 0);
+    const minBusD = Math.max(260, sp * 6.0);
     for (let count=0;count<this.routes.length;count++) {
       const r=this.routes[this.cursor];
       this.cursor=(this.cursor+1)%this.routes.length;
       if (buses.some(b => b.busRoute === r.i && Math.hypot(b.x - focus.x, b.z - focus.z) < 900)) continue;
-      // find route points near the focus; spawn ~350-550 m upstream, out of view
+      // find route points near the focus; spawn ~260-640 m upstream, strictly out of view and outside forward corridor
       let best = null;
       for (let k = 0; k < r.hs.length; k++) {
-        net.at(r.hs[k], 0, this._t || (this._t = [0, 0, 0, 0, 0]));
-        const d = Math.hypot(this._t[0] - focus.x, this._t[2] - focus.z);
-        if (d > 320 && d < 620 && !info.visible(this._t[0], this._t[1], this._t[2], 5)) {
+        net.at(r.hs[k], 1, this._t || (this._t = [0, 0, 0, 0, 0]));
+        const bx = this._t[0], by = this._t[1], bz = this._t[2];
+        const d = Math.hypot(bx - focus.x, bz - focus.z);
+        if (d > minBusD && d < 640 && G.traffic.spawnSafe(bx, by, bz, focus, info, 11, minBusD, r.hs[k], 1)) {
+          // ensure no other vehicle is within 24 m of the spawn spot
+          if (G.traffic.list.some(o => !o.parked && Math.hypot(o.x - bx, o.z - bz) < 24)) continue;
           // only if the route later passes near the focus
           let passes = false;
           for (let j = k; j < Math.min(r.hs.length, k + 40); j++) { net.at(r.hs[j], 0, this._t); if (Math.hypot(this._t[0] - focus.x, this._t[2] - focus.z) < 200) { passes = true; break; } }
@@ -142,17 +177,37 @@ export class Buses {
       if (buses.length >= 14) break;
     }
   }
-  // called from traffic.drive through stopAtFn
+  // called from traffic.drive through stopAtFn: buses signal left and ease to the kerb on approach,
+  // hold at the stop while passengers board/alight, then signal right before pulling back out.
   stopFor(v) {
-    const r = v.busData; if (!r || v.nextStop == null || v.nextStop < 0 || v.nextStop >= r.stops.length) return 1e9;
+    const r = v.busData;
+    if (!r || v.nextStop == null || v.nextStop < 0 || v.nextStop >= r.stops.length) {
+      v.busInd = 0; if (!v.passing && !(v.yieldTo > 0)) v.latT = 0;
+      return 1e9;
+    }
     const pos = r.cum[v.ri] + v.s, st = r.stops[v.nextStop];
     const d = st.d - pos;
-    if (d < -3) { v.nextStop++; return 1e9; }
+    if (d < -3) { v.nextStop++; v.busInd = 0; if (!v.passing && !(v.yieldTo > 0)) v.latT = 0; return 1e9; }
     if (d < (v.s0 || 2) + 1.2 && v.v < 0.3) {
+      v.latT = 0.58;
       v.dwell = (v.dwell || 0) + this.G.dt;
-      if (!v.served) { v.served = true; const n = this.G.peds.board(st.si, v); v.dwellFor = 8 + n * 2.5; }
-      if (v.dwell > (v.dwellFor || 10)) { this.G.audio?.departure?.('busDepart',v.x,v.y,v.z); v.nextStop++; v.dwell = 0; v.served = false; return 1e9; }
+      if (!v.served) { v.served = true; const n = this.G.peds.board(st.si, v); v.dwellFor = 7.5 + n * 2.4; }
+      const total = v.dwellFor || 10;
+      v.busInd = v.dwell > total - 2.2 ? 2 : 0;   // signal right before pulling back into traffic
+      if (v.dwell > total) {
+        this.G.audio?.departure?.('busDepart', v.x, v.y, v.z);
+        v.nextStop++; v.dwell = 0; v.served = false; v.busInd = 0;
+        if (!v.passing && !(v.yieldTo > 0)) v.latT = 0;
+        return 1e9;
+      }
       return 0.01;
+    }
+    if (d < 35) {
+      v.busInd = 1;           // indicate left approaching the bus stop
+      if (!v.passing) v.latT = Math.max(v.latT || 0, 0.58 * (1 - d / 35));
+    } else {
+      v.busInd = 0;
+      if (!v.passing && !(v.yieldTo > 0)) v.latT = 0;
     }
     return d < 60 ? d : 1e9;
   }

@@ -8,7 +8,8 @@
 //    clear sky overhead. Coverage follows the weather's cloud cover; the same noise drives the deck you see and
 //    the in-cloud test, so a gap you see is a gap you can fly through.
 import * as THREE from 'three/webgpu';
-import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, dot, floor, max, length, exp, texture } from 'three/tsl';
+import { FarCity } from './farCity.js';
+import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, dot, floor, max, length, exp, texture, uv as uvNode, fract, sin } from 'three/tsl';
 
 // ---------------------------------------------------------------- value noise (the same in JS and in TSL)
 // Over one 256 x 256 lattice of random bytes, read here from the array and on the GPU from a texture of it, so the
@@ -105,6 +106,8 @@ export class DroneSky {
     const agl = on ? D.p.y - (D.groundY ?? D.p.y) : 0;
     if (on && agl > 25 && !this.far && !this.loading) this.loadFar();
     if (this.far) this.far.visible = on && agl > 25;
+    // (v0.88) and on it the whole map in 3D: every building and the woods, beyond the streamed tiles (farCity.js)
+    if (on || this.city) (this.city ||= new FarCity(G)).update(dt, !!this.far?.visible);
     // with the far land showing, the haze that hides the edge of the streamed tiles isn't needed (it whited out the
     // view from up high), and the camera sees to the horizon: near and far planes scale with the height
     if (G.fogEdge) G.fogEdge.value = this.far?.visible ? 0 : 1;
@@ -125,7 +128,10 @@ export class DroneSky {
     this.deck.visible = above && cover > 0.05;
     // above the deck the streamed street detail isn't wanted (the far terrain shows through the gaps): hidden, it
     // costs nothing and can't flash through the cloud as new tiles come in under the drone
-    const hide = this.deck.visible;
+    // (v0.91) and high up (above 450 m) too: from there the far terrain and far city show the whole map more crisply than
+    // the street tiles' ground (whose detail has long faded), and it's the heaviest thing in view: hidden, the frame
+    // rate and so the resolution stay up
+    const hide = this.deck.visible || (on && agl > 450 && !!this.far && !!this.city?.ready);
     if (hide || this._hidTiles) { for (const t of G.tiles.tiles.values()) if (t.group) t.group.visible = !hide; this._hidTiles = hide; }
     if (this.deck.visible) {
       this.deck.position.set(cam.x, L.deck, cam.z);
@@ -154,8 +160,11 @@ export class DroneSky {
       // high up the air is clearer: the haze is the boundary layer's, so from a few hundred metres the far land
       // shows for tens of kilometres
       const alt = cam.y - (D.home?.y ?? 0);
-      if (alt > 60) U.fogDensity.value *= Math.max(0.12, 1 - (alt - 60) / 560);
+      if (alt > 60) U.fogDensity.value *= Math.max(0.35, 1 - (alt - 60) / 900);   // (v0.91: the fog node now thins the air with height itself)
     }
+    // (v0.91) the haze's ground level, and whether the drone's high enough to drop what can't be seen from up there
+    U.fogBase.value = on ? (D.home?.y ?? 0) : (G.brothers?.me?.y ?? 0);
+    G.droneHigh = on && agl > 80;
   }
   // ---------------------------------------------------------------- the far terrain (loaded the first time it's needed)
   async loadFar() {
@@ -165,10 +174,22 @@ export class DroneSky {
       const hb = new Int16Array(await (await fetch(base + meta.height)).arrayBuffer());
       const tex = await new THREE.TextureLoader().loadAsync(base + meta.colour);
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true;
+      const island = this.G.island;
+      const seaY = island?.seaY ?? 12.0;
       const gx = meta.gx, gz = meta.gz, pos = new Float32Array(gx * gz * 3), uv = new Float32Array(gx * gz * 2);
       for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
         const k = j * gx + i;
-        pos[k * 3] = meta.x0 + i * meta.step; pos[k * 3 + 1] = hb[k] * meta.scale; pos[k * 3 + 2] = meta.z0 + j * meta.step;
+        const wx = meta.x0 + i * meta.step, wz = meta.z0 + j * meta.step;
+        let wy = hb[k] * meta.scale;
+        if (island) {
+          const tx = Math.floor(wx / 256), tz = Math.floor(wz / 256);
+          if (!island.hasLand(tx, tz)) {
+            const key = `${tx}_${tz}`;
+            // On coastal ring tiles match the smooth coastline; beyond the coast sink cleanly below the ocean
+            wy = island.isCoastTile(key) ? (island.sampleCoast(wx, wz).y - 0.8) : (seaY - 10.0);
+          }
+        }
+        pos[k * 3] = wx; pos[k * 3 + 1] = wy; pos[k * 3 + 2] = wz;
         uv[k * 2] = (i * meta.step) / meta.w; uv[k * 2 + 1] = 1 - (j * meta.step) / meta.h;
       }
       const idx = new Uint32Array((gx - 1) * (gz - 1) * 6); let o = 0;
@@ -177,9 +198,15 @@ export class DroneSky {
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
       geo.computeVertexNormals(); geo.computeBoundingSphere();
       // matte (Lambert): fields seen from a height don't glint, and a specular sheen whitened the land at a grazing view
-      const mat = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+      // (v0.91) sharpened: the texture less a blurrier mip of itself added back (an unsharp mask), and fine field and
+      // woodland grain from the world position, so 8 m pixels don't read as blur from a few hundred metres
+      const mat = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+      { const c = texture(tex, uvNode()), cb = texture(tex, uvNode()).bias(2.2), pw = positionWorld.xz;
+        const g1 = fract(sin(dot(pw.div(6).floor(), vec2(12.9898, 78.233))).mul(43758.5453)), g2 = fract(sin(dot(pw.div(23).floor(), vec2(39.35, 11.13))).mul(24634.63));
+        mat.colorNode = c.rgb.add(c.rgb.sub(cb.rgb).mul(0.85)).mul(g1.mul(0.1).add(g2.mul(0.08)).add(0.91)).clamp(0, 1); }
       this.far = new THREE.Mesh(geo, mat); this.far.name = 'farTerrain'; this.far.receiveShadow = false; this.far.castShadow = false; this.far.visible = false;
-      this.far.add(this.skirt(meta, hb));
+      // Only add the endless farmland skirt when NOT in island mode (otherwise it buries the ocean in grassland!)
+      if (!island) this.far.add(this.skirt(meta, hb));
       this.G.scene.add(this.far);
     } catch (e) { console.warn('far terrain', e); }
     this.loading = false;

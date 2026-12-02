@@ -33,29 +33,30 @@ export const BUDGETS = {
   // treeNear: the Blender-grown trees (nearTrees.js) out to this distance, the leaf-card crowns beyond.
   // (the crowd is one instanced draw per level of detail, so these are cheap to draw; v0.40 raised them by about
   // two-thirds, to 75 / 130 / 200, and v0.41.1 by half again, 110 / 190 / 280, so the streets look lived in).
+  // v0.75 quality targets: Low 480p @ 120 fps, Medium 720p @ 120 fps, High 1080p @ 60 fps.
   low: {
-    r0: 210, r1: 460, tiles: 22, drawCalls: 100, tris: 220e3, people: 90, vehicles: 14, parkedMax: 3, bubble: 340, parkFill: 0.08, cloudSteps: 6,
-    outH: 720, pixelRatio: [0.75, 1.0, 1.25], shadow: { size: 1024, extent: 24, far: 400, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
-    treeDist: 145, treeNear: 40, lampDist: 125, signDist: 90, markDist: 190, vehicleDist: 280, peopleDist: 85,
+    r0: 200, r1: 440, tiles: 20, drawCalls: 95, tris: 200e3, people: 85, vehicles: 14, parkedMax: 3, bubble: 330, parkFill: 0.08, cloudSteps: 5,
+    outH: 480, pixelRatio: [0.5, 0.85, 1.0], shadow: { size: 768, extent: 22, far: 380, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
+    treeDist: 140, treeNear: 36, lampDist: 120, signDist: 85, markDist: 180, vehicleDist: 260, peopleDist: 80,
     post: false, ao: { scale: 0, samples: 0 }, bloom: 0, ibl: 16, iblEvery: 30, grass: false, ssr: null, targetFps: 120, bushes: 0.25,
   },
   medium: {
-    r0: 240, r1: 620, tiles: 32, drawCalls: 155, tris: 400e3, people: 150, vehicles: 26, parkedMax: 5, bubble: 400, parkFill: 0.1, cloudSteps: 8,
-    outH: 1080, pixelRatio: [0.65, 1.1, 1.35], shadow: { size: 1024, extent: 38, far: 450, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.45, 0.60, 0.85],
-    treeDist: 200, treeNear: 80, lampDist: 175, signDist: 135, markDist: 280, vehicleDist: 360, peopleDist: 110,
-    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.18, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, bushes: 0.4,
+    r0: 240, r1: 600, tiles: 32, drawCalls: 150, tris: 380e3, people: 145, vehicles: 24, parkedMax: 5, bubble: 390, parkFill: 0.1, cloudSteps: 8,
+    outH: 720, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
+    treeDist: 200, treeNear: 76, lampDist: 170, signDist: 130, markDist: 270, vehicleDist: 350, peopleDist: 110,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 120, bushes: 0.4,
   },
   high: {
-    r0: 340, r1: 900, tiles: 58, drawCalls: 290, tris: 820e3, people: 240, vehicles: 45, parkedMax: 10, bubble: 520, parkFill: 0.15, cloudSteps: 14,
-    outH: 1440, pixelRatio: [0.75, 1.45, 1.5], shadow: { size: 2048, extent: 90, far: 600 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.50, 0.78, 1.0],
-    treeDist: 420, treeNear: 120, lampDist: 320, signDist: 230, markDist: 440, vehicleDist: 600, peopleDist: 160,
-    post: true, ao: { scale: 0.5, samples: 10 }, bloom: 0.3, ibl: 64, iblEvery: 10, grass: true, ssr: { scale: 0.4, quality: 0.35 }, targetFps: 30, bushes: 1,
+    r0: 320, r1: 860, tiles: 54, drawCalls: 260, tris: 740e3, people: 220, vehicles: 40, parkedMax: 9, bubble: 500, parkFill: 0.14, cloudSteps: 12,
+    outH: 1080, pixelRatio: [0.75, 1.25, 1.5], shadow: { size: 1536, extent: 72, far: 540, every: 2 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.80, 1.0],
+    treeDist: 380, treeNear: 110, lampDist: 290, signDist: 210, markDist: 400, vehicleDist: 560, peopleDist: 150,
+    post: true, ao: { scale: 0.45, samples: 8 }, bloom: 0.26, ibl: 48, iblEvery: 12, grass: true, ssr: { scale: 0.35, quality: 0.3 }, targetFps: 60, bushes: 1,
   },
 };
 // the canvas pixel ratio for a budget's output height on this screen (never above the device's own)
 export function outputRatio(budget, w = innerWidth, h = innerHeight, dpr = devicePixelRatio) {
   const short = Math.max(1, Math.min(w, h));
-  return Math.min(dpr || 1, Math.max(0.5, (budget.outH || 1080) / short));
+  return Math.min(dpr || 1, Math.max(0.35, (budget.outH || 1080) / short));
 }
 export function budgetFor(q) { return BUDGETS[q] || BUDGETS.medium; }
 

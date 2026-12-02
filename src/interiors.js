@@ -12,17 +12,20 @@ import { HomeTV } from './homeTV.js';
 import { Restaurants } from './restaurants.js';
 import { PubGames } from './pubGames.js';
 import { Robbery } from './robbery.js';
+import { Banks } from './bank.js';
 
 export const KIND_LABEL = { trap: 'Trap house', nice: 'House', terrace: 'Terraced house', semi: 'Semi-detached house', detached: 'Detached house', bungalow: 'Bungalow',
-  cottage: 'Cottage', warehouse: 'Warehouse', office: 'Offices', shop: 'Shop', pub: 'Pub', church: 'Church', mall: 'Shopping centre', food: 'Takeaway', gadget: 'TechZone' };
-export const KIND_COLOUR = { gadget: '#ff7a1a', trap: '#e5483b', nice: '#e8b33a', mall: '#8e5bd6', warehouse: '#5f7d95', office: '#2f8cff', shop: '#1fa37a', pub: '#b0703a', church: '#7c6bd1', food: '#f08a24' };
+  cottage: 'Cottage', warehouse: 'Warehouse', office: 'Offices', shop: 'Shop', pub: 'Pub', church: 'Church', mall: 'Shopping centre', food: 'Takeaway', gadget: 'TechZone',
+  hotel: 'Coastal hotel', restaurant: 'Seaside restaurant', bank: 'Bank' };
+export const KIND_COLOUR = { gadget: '#ff7a1a', trap: '#e5483b', nice: '#e8b33a', mall: '#8e5bd6', warehouse: '#5f7d95', office: '#2f8cff', shop: '#1fa37a', pub: '#b0703a', church: '#7c6bd1', food: '#f08a24',
+  hotel: '#00a8b5', restaurant: '#e85d4a', bank: '#d4a017' };
 const HOME = new Set(['terrace', 'semi', 'detached', 'bungalow', 'cottage']);
-const SHOWCASE = new Set(['shop', 'food', 'pub', 'gadget']);   // (their rooms show through their windows: showcase())
+const SHOWCASE = new Set(['shop', 'food', 'pub', 'gadget', 'restaurant', 'bank']);   // (their rooms show through their windows: showcase())
 
 export class Interiors {
   constructor(G) {
     this.G = G; this.homeTV=new HomeTV(this); this.sites = []; this.byId = new Map(); this.built = new Map();
-    this.prompt = null; this.ready = false;
+    this.prompt = null; this.ready = false; this._pendingExtra = [];
     this.group = new THREE.Group(); this.group.name = 'interiors'; G.scene.add(this.group);
     this.outside = new THREE.Group(); this.outside.name = 'interior doors'; G.scene.add(this.outside);
     this.near = new Map();          // id -> { group, ring } outside: door and marker for nearby sites
@@ -34,7 +37,8 @@ export class Interiors {
     this.ringGeo = new THREE.RingGeometry(0.55, 0.78, 40).rotateX(-Math.PI / 2);
     this.discGeo = new THREE.CircleGeometry(0.55, 32).rotateX(-Math.PI / 2);
     this.food = new Restaurants(G, this);
-    this.rob = G.robbery = new Robbery(G, this);   // the shopkeepers and their tills (robbery.js)
+    this.rob = G.robbery = new Robbery(G, this);
+    this.banks = G.banks = new Banks(G, this);   // (v0.91) the banks' staff and customers (bank.js)   // the shopkeepers and their tills (robbery.js)
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
     // (plus the story's own buildings, www/data/story/sites.json: the pub by Shepherd's Hill where Dez works, added in
     // v0.60 without renumbering the picked sites)
@@ -43,21 +47,34 @@ export class Interiors {
     const story = fetch('data/story/sites.json').then(r => r.ok ? r.json() : { sites: [] }).then(j => j.sites || []).catch(() => []);
     fetch('world/interiors.json').then(r => r.json()).then(async j => { const extra = await story; this.load(j.sites.concat(extra.filter(s => !j.sites.some(q => q.id === s.id)))); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
   }
+  _registerSite(s) {
+    if (this.byId.has(s.id)) return;
+    parodySite(s);   // a chain's real name becomes its parody (brandParody.js), before the plan or the title use it
+    // the plan is cheap (no meshes): it fixes the front door's place along the wall
+    if (s.kind === 'pub') s.food = 'pub';   // the bar's menu
+    if (s.kind === 'hotel') s.food = 'hotelbar';
+    if (s.kind === 'restaurant' && !s.food) s.food = 'seaside';
+    s.brothersHome=s.id===2 && s.district==='Woodley';
+    s.plan = makePlan(s);
+    const dx = s.plan.site.doorX, out = (s.door.wall || 0) + 0.75;
+    [s.dx, s.dz] = this.toWorld(s, dx, -out);           // where you stand to go in
+    [s.wx, s.wz] = this.toWorld(s, dx, -(s.door.wall || 0)); // the outside face of the front wall
+    s.title = this.title(s);
+    this.byId.set(s.id, s);
+    this.sites.push(s);
+  }
+  addSites(extra) {
+    if (!this.ready) { this._pendingExtra.push(...extra); return; }
+    for (const s of extra) this._registerSite(s);
+    this.G.events?.emit?.('interiors', { n: this.sites.length });
+  }
   load(sites) {
-    for (const s of sites) {
-      parodySite(s);   // a chain's real name becomes its parody (brandParody.js), before the plan or the title use it
-      // the plan is cheap (no meshes): it fixes the front door's place along the wall
-      if (s.kind === 'pub') s.food = 'pub';   // the bar's menu
-      s.brothersHome=s.id===2 && s.district==='Woodley';
-      s.plan = makePlan(s);
-      const dx = s.plan.site.doorX, out = (s.door.wall || 0) + 0.75;
-      [s.dx, s.dz] = this.toWorld(s, dx, -out);           // where you stand to go in
-      [s.wx, s.wz] = this.toWorld(s, dx, -(s.door.wall || 0)); // the outside face of the front wall
-      s.title = this.title(s);
-      this.byId.set(s.id, s);
-    }
-    this.sites = sites; this.ready = true;
-    this.G.events?.emit?.('interiors', { n: sites.length });
+    this.sites = []; this.byId.clear();
+    for (const s of sites) this._registerSite(s);
+    for (const s of this._pendingExtra) this._registerSite(s);
+    this._pendingExtra.length = 0;
+    this.ready = true;
+    this.G.events?.emit?.('interiors', { n: this.sites.length });
   }
   title(s) {
     if(s.brothersHome)return "Brothers’ home, "+s.street;
@@ -65,6 +82,7 @@ export class Interiors {
     if (s.kind === 'nice') return `The nicer house, ${s.street}`;
     if (s.kind === 'mall') return 'The Oracle';
     if (s.kind === 'gadget') return `TechZone, ${s.town || s.district}`;
+    if (s.kind === 'hotel' || s.kind === 'restaurant' || s.kind === 'bank') return `${s.name}, ${s.district}`;
     if (s.kind === 'food') return s.name + (s.street && !/^A\d|^M\d/.test(s.street) ? ', ' + s.street : ', ' + s.district);
     if (s.name && !HOME.has(s.kind)) return s.name;
     return `${KIND_LABEL[s.kind] || 'Building'}${s.street ? ', ' + s.street : ''}`;
@@ -122,6 +140,7 @@ export class Interiors {
     }
     for (const b of show) {
       if (b.site.kind === 'shop') this.rob.update(dt, b, me);
+      else if (b.site.kind === 'bank') this.banks.update(dt, b, me);
       else if (b.site.kind === 'gadget') { this.G.techShop?.decorate(b); for (const a of this.G.techShop?.people(b) || []) a.t += dt; if (b.techDemo) b.techDemo.rotation.y += dt * 0.35; }
       else this.food.update(dt, b, me, true);
     }
@@ -140,9 +159,9 @@ export class Interiors {
         if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = { text: 'Leave', act: 'leave', site: IN.site };
         else if(me.y-IN.floor0<.9 && P.items.some(i=>i.type==='radio'&&Math.hypot(lx-i.x,ly-i.y)<1.45))this.prompt={text:'Use radio',act:'radio',site:IN.site};
         else if(P.levels[0].rooms.some(r=>r.name==='living') && !this.homeTV.seated && me.y-IN.floor0<.9 && (()=>{const sofa=P.items.find(it=>it.type.startsWith('sofa'));return sofa && Math.hypot(lx-sofa.x,ly-sofa.y)<2.2;})())this.prompt={text:'Sit on sofa',act:'sit',site:IN.site};
-        else if (IN.site.kind === 'food' || IN.site.kind === 'pub') {
+        else if (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel') {
           const till = this.food.tillAt(IN, me);
-          if (till != null) this.prompt = { text: IN.site.kind === 'pub' ? 'Buy a drink' : 'Order', act: 'order', site: IN.site, till };
+          if (till != null) this.prompt = { text: IN.site.kind === 'pub' || IN.site.kind === 'hotel' ? 'Buy a drink' : 'Order', act: 'order', site: IN.site, till };
           else for (const gm of IN.plan.games || []) if (Math.hypot(lx - gm.x, ly - gm.y) < 1.1) { this.prompt = { text: { darts: 'Play darts', pool: 'Play pool', fruit: 'Fruit machine' }[gm.type], act: 'game', site: IN.site, game: gm }; break; }
         }
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
@@ -160,7 +179,8 @@ export class Interiors {
     if ((this._nearT = (this._nearT || 0) - dt) <= 0) { this._nearT = 0.5; this.refreshNear(me); }
     // the restaurant you're in: staff, your order; the menu closes when you walk off; the takeaway bag on the HUD
     if (IN && IN.site.kind === 'shop') this.rob.update(dt, IN, me); else if (this.rob.job) this.rob.job = null;
-    if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
+    if (IN && IN.site.kind === 'bank' && !show.includes(IN)) this.banks.update(dt, IN, me);
+    if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
     else if (this.food.panel) this.food.close();
     if (this.food.order && !this.food.order.done && (!IN || IN.site !== this.food.order.site) && G.time > this.food.order.readyAt + 2) { const o = this.food.order; o.ready = true; this.food.takeAway(o); }
     this.food.hud();
@@ -207,7 +227,7 @@ export class Interiors {
   }
   get people() {
     const k = b0 => b0.site.kind;
-    const of = b => k(b) === 'food' || k(b) === 'pub' ? this.food.people(b) : k(b) === 'shop' ? this.rob.people(b) : k(b) === 'gadget' || k(b) === 'mall' ? (this.G.techShop?.people(b) || []) : [];
+    const of = b => k(b) === 'food' || k(b) === 'pub' ? this.food.people(b) : k(b) === 'shop' ? this.rob.people(b) : k(b) === 'bank' ? this.banks.people(b) : k(b) === 'gadget' || k(b) === 'mall' ? (this.G.techShop?.people(b) || []) : [];
     const b = this.at(this.G.brothers.me);
     if (b) return of(b);
     // outside: the people in the rooms showing through the windows
@@ -243,6 +263,7 @@ export class Interiors {
     for (const m of doorMeshes(doorParts(DOOR_KIND(s), w, h, frontDoor(s) ?? 0x2a2d31, s.id))) door.add(m);
     this._stepGeo ??= new THREE.BoxGeometry(1, 1, 1); this._stepMat ??= new THREE.MeshStandardNodeMaterial({ color: 0x9a9690, roughness: 0.9 });
     const step = new THREE.Mesh(this._stepGeo, this._stepMat); step.scale.set(w + 0.4, lift, 0.45); step.position.set(0, lift / 2, 0.22); holder.add(step);
+    if (s.kind === 'bank') this.bankFront(s, holder, lift, h, w);
     holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     group.add(holder);
     this.outside.add(group);
@@ -252,6 +273,40 @@ export class Interiors {
     return n;
   }
 
+  // (v0.91) a bank's frontage: the lit fascia over the doors with its name and emblem in the bank's colours, a hanging
+  // blade sign, and a cash machine in the wall beside the doors
+  bankFront(s, holder, lift, h, w) {
+    const brand = s.plan.bank?.brand ?? 0x1f4e79, hex = '#' + brand.toString(16).padStart(6, '0');
+    const key = 'bankfascia:' + s.id; this._tex ||= new Map();
+    let tex = this._tex.get(key);
+    if (!tex && typeof document !== 'undefined') {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = hex; g.fillRect(0, 0, 1024, 128); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 0, 1024, 10); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 118, 1024, 10);
+      // the emblem: a stylised column-and-pediment in a ring
+      g.strokeStyle = '#f5e7b8'; g.lineWidth = 6; g.beginPath(); g.arc(80, 64, 42, 0, 7); g.stroke();
+      g.fillStyle = '#f5e7b8'; g.beginPath(); g.moveTo(52, 52); g.lineTo(80, 34); g.lineTo(108, 52); g.fill(); for (const x of [58, 74, 90]) g.fillRect(x, 56, 10, 30); g.fillRect(52, 88, 56, 6);
+      g.fillStyle = '#ffffff'; g.font = '700 64px Georgia, "Times New Roman", serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText((s.name || 'Bank').toUpperCase(), 150, 68, 850);
+      tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; this._tex.set(key, tex);
+    }
+    const fw = Math.min(Math.max(4, s.W - 1.2), 8.5), fy = lift + h + 0.55;
+    const box = (sx, sy, sz, x, y, z, m) => { const o = new THREE.Mesh(this._stepGeo, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); holder.add(o); return o; };
+    this._bankMats ||= { frame: new THREE.MeshStandardNodeMaterial({ color: 0x1c1f24, roughness: 0.4, metalness: 0.6 }), steel: new THREE.MeshStandardNodeMaterial({ color: 0x8a9096, roughness: 0.3, metalness: 0.8 }) };
+    const M = this._bankMats;
+    box(fw + 0.16, 0.9, 0.16, 0, fy, 0.08, M.frame);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(fw, 0.76), new THREE.MeshBasicNodeMaterial({ map: tex || null, color: tex ? 0xffffff : brand }));
+    face.position.set(0, fy, 0.165); holder.add(face);
+    // the blade sign, out over the pavement at the fascia's end
+    const bx = fw / 2 + 0.2; box(0.06, 0.06, 0.9, bx, fy + 0.3, 0.45, M.frame);
+    const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.62), new THREE.MeshBasicNodeMaterial({ map: tex || null, color: tex ? 0xffffff : brand, side: THREE.DoubleSide }));
+    if (tex) { blade.material.map = tex.clone(); blade.material.map.repeat.set(0.14, 1); blade.material.map.needsUpdate = true; }
+    blade.rotation.y = Math.PI / 2; blade.position.set(bx, fy - 0.12, 0.62); holder.add(blade);
+    // the cash machine in the wall beside the doors
+    const ax = Math.min(w / 2 + 1.1, s.W / 2 - 0.6);
+    box(0.78, 1.25, 0.12, ax, lift + 1.05, 0.06, M.steel);
+    box(0.78, 0.18, 0.14, ax, lift + 1.62, 0.07, new THREE.MeshStandardNodeMaterial({ color: brand, roughness: 0.5 }));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshBasicNodeMaterial({ color: 0x3a7ac8 })); scr.position.set(ax, lift + 1.28, 0.125); holder.add(scr);
+    box(0.36, 0.05, 0.12, ax, lift + 1.0, 0.14, M.frame);
+  }
   // ---------------------------------------------------------------- going in and coming out
   use() {
     const p = this.prompt; if (!p || this.fade.dir) return false;

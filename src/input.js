@@ -7,8 +7,8 @@
 // reverse. Drag the free screen to look around. Handling assists (Easy or Realistic) are in carPhysics.js.
 import { lowPass, shapeAxis, oneEuro } from './raceFeel.js';
 
-const STICK_R = 58, WHEEL_R = 96;
-const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera',
+const STICK_R = 58, WHEEL_R = 76;
+const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', KeyU: 'neon', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera', KeyQ: 'special', CapsLock: 'special',
   KeyJ: 'hit', KeyK: 'aim', KeyT: 'nextTarget', KeyR: 'reload', KeyX: 'wheel', Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', Digit5: 'weapon5', Digit6: 'weapon6', Digit7: 'weapon7', Digit8: 'weapon8', Digit9: 'weapon9', Minus: 'weapon10' };
 export class Input {
   constructor(root) {
@@ -49,7 +49,7 @@ export class Input {
   down(e) {
     if (e.target.closest('button,.panel,#map,.pedal,.arrow')) return;
     e.preventDefault();
-    const left = e.clientX < innerWidth * 0.42;
+    const left = e.clientX < innerWidth * 0.48;
     if (left && this.driving && this.steering === 'Steering wheel' && this.wheel.id == null) {
       this.wheel = { id: e.pointerId, ox: e.clientX, x: 0 };
       this.placeWheel(e.clientX, e.clientY);
@@ -77,8 +77,8 @@ export class Input {
       let dx = e.clientX - this.wheel.ox;
       if (Math.abs(dx) > WHEEL_R) { this.wheel.ox += dx - Math.sign(dx) * WHEEL_R; dx = Math.sign(dx) * WHEEL_R; }
       const n = dx / WHEEL_R;
-      // a little expo: fine corrections near the centre, full lock at the edge
-      this.wheel.x = Math.sign(n) * (0.45 * Math.abs(n) + 0.55 * n * n);
+      // responsive mid-range authority with smooth centre precision
+      this.wheel.x = Math.sign(n) * (0.58 * Math.abs(n) + 0.42 * n * n);
     } else if (e.pointerId === this.pedal.id) {
       e.preventDefault(); this.pedalAt(e.clientX, e.clientY);
     } else if (e.pointerId === this.lookId) {
@@ -171,18 +171,18 @@ export class Input {
   driveControls(dt = 1 / 60) {
     const k = this.keys;
     // the wheel: a light filter (about 50 ms) takes the jitter of a thumb out without making it feel late
-    this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 30) : 0);
+    this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 36) : 0);
     if (this.wheel.id == null && this.wheel.x === 0 && Math.abs(this._wheel) < 0.01) this._wheel = 0;
     // the pad's stick: (already past its deadzone, controller.js) a gentle curve (fine corrections near the middle, full lock at the edge),
     // through the same short filter (raceFeel.js)
-    this._padS = lowPass(this._padS ?? 0, shapeAxis(this.padX || 0, 0, 0.35), dt, 0.035);
+    this._padS = lowPass(this._padS ?? 0, shapeAxis(this.padX || 0, 0, 0.3), dt, 0.028);
     if (!this.padX && Math.abs(this._padS) < 0.01) this._padS = 0;
     let steer = this._wheel + this._padS;
     if (this.steering === 'Buttons' || this.arrows.l || this.arrows.r) {
-      // buttons ease in over about a seventh of a second, so a tap is a small correction and a hold is full lock; let
-      // go and the wheel comes straight back to centre
+      // buttons ease in quickly so a tap is a crisp correction and a hold hits full lock promptly; let
+      // go and the wheel snaps straight back to centre
       const want = (this.arrows.r ? 1 : 0) - (this.arrows.l ? 1 : 0), cur = this._arrow || 0;
-      const rate = !want || Math.sign(want) !== Math.sign(cur) ? 12 : 7;
+      const rate = !want || Math.sign(want) !== Math.sign(cur) ? 15 : 9.5;
       this._arrow = cur + Math.max(-dt * rate, Math.min(dt * rate, want - cur));
       if (!want && Math.abs(this._arrow) < 0.02) this._arrow = 0;
       steer += this._arrow;

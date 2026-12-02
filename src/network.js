@@ -13,9 +13,17 @@ export class Network {
     this.routes = header.routes;
     this.mergedBridges = header.mergedBridges || [];   // split decks merged into one (roadProfile.mergeSplitBridges)
     this.nEdges = this.ea.length;
+    this.dead = new Uint8Array(this.nEdges);   // edges removed by the island coast clip (coastClip.js)
+    this.cum = new Float32Array(this.pts.length / 3);
+    // class helpers
+    this.walkCls = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'bridleway', 'track', 'corridor'].map(c => this.classes.indexOf(c)));
+    this.clsName = e => this.classes[this.cls[e]];
+    this.reindex();
+    this._junctions();
+  }
+  // lengths, adjacency and the spatial grid; rerun after edge geometry or flags change (coastClip.js)
+  reindex() {
     this.nNodes = this.nodes.length / 3;
-    const nP = this.pts.length / 3;
-    this.cum = new Float32Array(nP);
     for (let e = 0; e < this.nEdges; e++) {
       const s = this.pstart[e], n = this.pcount[e];
       let acc = 0; this.cum[s] = 0;
@@ -26,13 +34,11 @@ export class Network {
       }
       this.len[e] = acc;
     }
-    // class helpers
-    this.walkCls = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'bridleway', 'track', 'corridor'].map(c => this.classes.indexOf(c)));
-    this.clsName = e => this.classes[this.cls[e]];
     // adjacency
     const outD = Array.from({ length: this.nNodes }, () => []);
     const outW = Array.from({ length: this.nNodes }, () => []);
     for (let e = 0; e < this.nEdges; e++) {
+      if (this.dead[e]) continue;
       const a = this.ea[e], b = this.eb[e], f = this.flags[e];
       if (f & F_DRIVE) {
         outD[a].push(e * 2);              // forward (a->b), encoded e*2+0
@@ -46,6 +52,7 @@ export class Network {
     // spatial grid of segments
     this.grid = new Map();
     for (let e = 0; e < this.nEdges; e++) {
+      if (this.dead[e]) continue;
       const s = this.pstart[e], n = this.pcount[e], pad = this.width[e] / 2 + 3;
       for (let i = 0; i < n - 1; i++) {
         const a = (s + i) * 3, b = a + 3;
@@ -59,6 +66,8 @@ export class Network {
           }
       }
     }
+  }
+  _junctions() {
     // regroup junction approaches into stages by road axis: approaches whose axes are within
     // 32 degrees share a stage (opposing arms together), so multi-arm junctions get 2-4 stages.
     const tmpP = [0, 0, 0, 0, 0];
@@ -75,6 +84,9 @@ export class Network {
       const rank = { motorway: 10, trunk: 9, primary: 8, secondary: 7, tertiary: 6, unclassified: 4, residential: 3 };
       c.green = Array.from({ length: c.groups }, (_, g) => { let r = 0; for (const a of c.approaches) if (a[3] === g) r = Math.max(r, rank[this.classes[this.cls[a[0]]].replace('_link', '')] || 3); return Math.round(14 + 3 * r); });
     }
+    this.lookups();
+  }
+  lookups() {
     // signal approach lookup: per half-edge -> [controller, group, stopDistance]
     this.stopAt = new Map();
     this.controllers.forEach((c, ci) => {
@@ -164,7 +176,7 @@ export class Network {
       const ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az, L2 = vx * vx + vz * vz || 1;
       let t = ((x - ax) * vx + (z - az) * vz) / L2; if (t < -0.05 || t > 1.05) continue; t = Math.max(0, Math.min(1, t));
       const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
-      if (d <= this.width[e] / 2 + 0.6) out.push(P[a + 1] + (P[b + 1] - P[a + 1]) * t + 0.05);
+      if (d <= this.width[e] / 2 + 0.6) out.push(P[a + 1] + (P[b + 1] - P[a + 1]) * t + ((this.flags[e] & F_DRIVE) ? 0.045 : 0.02));
     }
     return out;
   }
@@ -180,7 +192,16 @@ export class Network {
     const id = ++S.id; if (id === 0xffffffff) { S.stamp.fill(0); S.id = 1; }
     const g = S.g, came = S.came, stamp = S.stamp;
     let hc = S.hc, hn = S.hn, hl = 0;
-    const walk = !!opts.walk, out = walk ? this.outW : this.outD, svc = this._svc ??= this.classes.indexOf('service'), noSvc = !walk && opts.noService;
+    const walk = !!opts.walk, out = walk ? this.outW : this.outD, svc = this._svc ??= this.classes.indexOf('service'), noSvc = !walk && (opts.noService || opts.race);
+    let raceMult = null;
+    if (!walk && opts.race) {
+      raceMult = this._raceMult ||= this.classes.map(c =>
+        /^(motorway|trunk|primary|secondary)(_link)?$/.test(c) ? 1.0 :
+        /^tertiary(_link)?$/.test(c) ? 1.12 :
+        c === 'unclassified' ? 1.9 :
+        /^(residential|living_street)$/.test(c) ? 2.9 : 3.5
+      );
+    }
     const dist = n => { const dx = N[n * 3] - bx, dz = N[n * 3 + 2] - bz; return Math.sqrt(dx * dx + dz * dz); };
     const push = (c, n) => {
       if (hl === hc.length) { const c2 = new Float64Array(hl * 2), n2 = new Int32Array(hl * 2); c2.set(hc); n2.set(hn); S.hc = hc = c2; S.hn = hn = n2; }
@@ -210,7 +231,8 @@ export class Network {
         if (noSvc && this.cls[e] === svc) continue;
         const m = this.endNode(h);
         const sp = walk ? 1.4 : Math.max(4, this.speed[e] / 3.6) * (this.cls[e] === 13 ? 0.5 : 1);
-        const c = gn + this.len[e] / sp + (walk ? 0 : 2);
+        const mult = raceMult ? raceMult[this.cls[e]] : 1;
+        const c = gn + (this.len[e] / sp) * mult + (walk ? 0 : raceMult ? 0.5 : 2);
         if (stamp[m] !== id || c < g[m]) {
           stamp[m] = id; g[m] = c; came[m] = h;
           push(c + dist(m) / (walk ? 1.4 : 31), m);

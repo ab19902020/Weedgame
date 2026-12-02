@@ -68,29 +68,115 @@ export function progress(R, r) { const s = R.S[r.i] - (R.loop ? 0 : R.S[R.start]
 // a racing driver: steering, throttle and brake for one rival on the line this frame (in the controls carPhysics takes)
 // how hard a rival plans to slow for the corners ahead (v0.67)
 export const RIVAL_BRAKE = 0.5 * G0;
-export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
+// Distinct AI skill tiers (v0.82): top rivals push hard with late braking, high apex grip, and aggressive straight-line nitro
+export const AI_SKILLS = [
+  { tier: 'Champion',   skill: 1.12, grip: 1.16, brakeG: 0.76, nitroMin: 0.32, tuneShare: 1.0 },
+  { tier: 'Street Pro', skill: 1.07, grip: 1.11, brakeG: 0.70, nitroMin: 0.42, tuneShare: 0.8 },
+  { tier: 'Clubman',    skill: 1.02, grip: 1.06, brakeG: 0.64, nitroMin: 0.55, tuneShare: 0.5 },
+  { tier: 'Tuner',      skill: 0.97, grip: 1.01, brakeG: 0.58, nitroMin: 0.65, tuneShare: 0.25 },
+  { tier: 'Rookie',     skill: 0.92, grip: 0.97, brakeG: 0.52, nitroMin: 0.78, tuneShare: 0.0 },
+];
+// Check whether a straight-line shortcut chord from (x0,z0) to (x1,z1) is clear of buildings
+function chordClear(tiles, x0, z0, x1, z1) {
+  if (!tiles?.buildingsNear) return true;
+  const steps = 4;
+  for (let s = 1; s < steps; s++) {
+    const f = s / steps, px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f;
+    let blocked = false;
+    tiles.buildingsNear(px, pz, 2.4, () => { blocked = true; });
+    if (blocked) return false;
+  }
+  return true;
+}
+
+// (v0.89) a shortcut must stay on the road: every point of the race line it skips has to lie within its road's
+// half-width (less a metre) of the straight chord. The v0.85 shortcuts only checked for buildings, so rivals cut
+// across verges, grass and kerbs round every bend (the racing tests: 4 to 23 s a lap off the road).
+function chordOnRoad(R, i0, steps, x0, z0, x1, z1) {
+  const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1;
+  for (let s = 1; s < steps; s++) {
+    const p = idx(R, i0 + s), px = R.X[p], pz = R.Z[p];
+    const t = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / L2));
+    const d = Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
+    if (d > Math.max(0.5, (R.HW[p] || 3) - 1.0)) return false;
+  }
+  return true;
+}
+
+export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null) {
   const P = params(v.model), h = v.heading, fx = Math.cos(h), fz = Math.sin(h);
   const sp = ph.vx * fx + ph.vz * fz;
   const loc = locate(R, r.i, v.x, v.z); r.i = loc.i; r.off = loc.d;
   // the line's normal at a point (to its left), for the racer's lateral offset
   const nrm = j => { const a = idx(R, j - 1), b = idx(R, j + 1), dx = R.X[b] - R.X[a], dz = R.Z[b] - R.Z[a], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; };
-  // round slower cars ahead (the rivals, you, the traffic): over to the side with more room, or back off behind
-  let block = 1e9, blockV = 0;
+  // Clean overtaking & side-by-side spatial awareness: race hard to win without ramming or barging cars off-road
+  const hw = R.HW[r.i] || 3, maxLat = Math.max(0.65, hw - 1.15);
+  let block = 1e9, blockV = 0, sidePush = 0;
   for (const o of others) {
-    if (o === v) continue;
-    const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 60 * 60) continue;
-    const a = dx * fx + dz * fz, l = -dx * fz + dz * fx, ov = (o.ph ? o.ph.vx * fx + o.ph.vz * fz : (o.v || 0) * (Math.cos(o.heading) * fx + Math.sin(o.heading) * fz));
-    if (a < 2 || a > 14 + Math.max(0, sp - ov) * 2.2) continue;
-    if (Math.abs(l - 0) < 2.3 && ov < sp + 1) {
+    if (o === v || o.hidden) continue;
+    const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 65 * 65) continue;
+    const a = dx * fx + dz * fz, l = -dx * fz + dz * fx;
+    const ov = (o.ph ? o.ph.vx * fx + o.ph.vz * fz : (o.v || 0) * (Math.cos(o.heading) * fx + Math.sin(o.heading) * fz));
+    const pad = o.player ? 0.45 : 0; // extra courtesy margin around the player so AI overtakes cleanly instead of ramming
+    // 1. Side-by-side awareness: hold lane and give racing room when overlapped door-to-door
+    if (a >= -4.8 && a <= 3.0 && Math.abs(l) < 2.9 + pad) {
+      const away = l >= 0 ? -1 : 1;
+      const push = (2.9 + pad - Math.abs(l)) * 0.85 * away;
+      if (Math.abs(push) > Math.abs(sidePush)) sidePush = push;
+      if (a > 0.5 && Math.abs(l) < 2.1 + pad && ov < sp) { block = Math.min(block, a + 2.5); blockV = ov; }
+      continue;
+    }
+    // 2. Ahead on our line: move cleanly to the open side with room, or lift smoothly if boxed in
+    if (a < 3.0 || a > 18 + Math.max(0, sp - ov) * 2.4) continue;
+    if (Math.abs(l) < 2.6 + pad && ov < sp + 1.5) {
       if (a < block) { block = a; blockV = ov; }
-      if (!(r.passT > 0)) { const hw = R.HW[r.i] || 3; r.latT = clamp((l > 0 ? -1 : 1) * 2.6 + (r.lat || 0) * 0.3, -Math.max(0.5, hw - 1.3), Math.max(0.5, hw - 1.3)); r.passT = 2.5; }
+      if (!(r.passT > 0)) {
+        // Choose the side with more tarmac available on this road
+        const preferLeft = (r.lat || 0) < 0 ? 1 : -1;
+        const awayDir = Math.abs(l) > 0.35 ? (l > 0 ? -1 : 1) : preferLeft;
+        r.latT = clamp(awayDir * Math.min(2.85, maxLat) + (r.lat || 0) * 0.25, -maxLat, maxLat);
+        r.passT = 2.6;
+      }
     }
   }
-  r.passT = (r.passT || 0) - dt; if (r.passT <= 0 && r.latT) r.latT *= Math.max(0, 1 - dt * 0.6);
-  r.lat = (r.lat || 0) + clamp((r.latT || 0) - (r.lat || 0), -dt * 1.6, dt * 1.6);
-  // the point to steer for: a stretch down the line, offset sideways by the racer's lane
+  r.passT = (r.passT || 0) - dt; if (r.passT <= 0 && r.latT) r.latT *= Math.max(0, 1 - dt * 0.7);
+  // Racing-line apex cutting (v0.85): instead of hugging the exact floor indicator centreline, hug the inside kerb of upcoming bends
   const la = clamp(5 + Math.max(0, sp) * 0.38, 6, 30), j = idx(R, r.i + Math.round(la / 4)), [nx, nz] = nrm(j);
-  const tx = R.X[j] + nx * r.lat, tz = R.Z[j] + nz * r.lat;
+  const a0 = idx(R, j - 3), a1 = j, a2 = idx(R, j + 4);
+  const ux = R.X[a1] - R.X[a0], uz = R.Z[a1] - R.Z[a0], vx1 = R.X[a2] - R.X[a1], vz1 = R.Z[a2] - R.Z[a1];
+  const ul = Math.hypot(ux, uz) || 1, vl = Math.hypot(vx1, vz1) || 1;
+  // nrm(j) points left ([dz, -dx]); positive cross (ux*vz1 - uz*vx1) turns right, negative turns left
+  const turnSign = (ux * vz1 - uz * vx1) / (ul * vl);
+  const apexLat = Math.abs(turnSign) > 0.08 ? clamp(-Math.sign(turnSign) * maxLat * Math.min(0.95, Math.abs(turnSign) * 2.4), -maxLat, maxLat) : 0;
+  const baseLat = (r.passT > 0) ? (r.latT || 0) : apexLat;
+  const goalLat = sidePush ? clamp((r.lat || 0) + sidePush, -maxLat, maxLat) : baseLat;
+  r.lat = (r.lat || 0) + clamp(goalLat - (r.lat || 0), -dt * 1.85, dt * 1.85);
+  let tx = R.X[j] + nx * r.lat, tz = R.Z[j] + nz * r.lat;
+  let shortcutGain = 1;
+  // Direct checkpoint / chord shortcut finder (v0.85): cut straight to a faster point ahead or directly to the next checkpoint if clear of buildings
+  if (!sidePush && block >= 1e9 && r.off < 18) {
+    const cpIdx = R.checkpoints?.length ? R.checkpoints[r.cp ?? 0] : null;
+    const candidates = [];
+    for (const step of [10, 16, 22]) candidates.push(idx(R, r.i + step));
+    if (cpIdx != null) candidates.push(cpIdx);
+    let bestGain = 1.07;
+    for (const ci of candidates) {
+      let stepsAhead = ci - r.i;
+      if (R.loop && stepsAhead < 0) stepsAhead += R.n;
+      if (stepsAhead < 6 || stepsAhead > 34) continue;
+      let ribbonDist = 0;
+      for (let s = 0; s < stepsAhead; s++) {
+        const p0 = idx(R, r.i + s), p1 = idx(R, r.i + s + 1);
+        ribbonDist += Math.hypot(R.X[p1] - R.X[p0], R.Z[p1] - R.Z[p0]);
+      }
+      const cx = R.X[ci], cz = R.Z[ci], chordDist = Math.hypot(cx - v.x, cz - v.z);
+      if (chordDist < 12 || chordDist > 90) continue;
+      const ratio = ribbonDist / chordDist;
+      if (ratio > bestGain && chordOnRoad(R, r.i, stepsAhead, v.x, v.z, cx, cz) && chordClear(tiles, v.x, v.z, cx, cz)) {
+        bestGain = ratio; tx = cx; tz = cz; shortcutGain = Math.min(1.22, ratio);
+      }
+    }
+  }
   const ex = tx - v.x, ez = tz - v.z, Ld = Math.max(4, Math.hypot(ex, ez)), err = wrap(Math.atan2(ez, ex) - h);
   // the wheel angle pure pursuit wants, turned into the stick input that gets it out of carPhysics: its lock at this
   // speed (no more than the front tyres can use, with the assists on) and its gentler response to small inputs
@@ -103,26 +189,32 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60) {
   // twitching on every line point; at walking pace it's direct for getting out of trouble)
   const tau = Math.abs(sp) > 8 ? 0.06 : 0.02;
   r.steerF = (r.steerF ?? steer) + (steer - (r.steerF ?? steer)) * (1 - Math.exp(-dt / tau)); steer = r.steerF;
-  // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver)
-  // (v0.67) the speed to be doing now, from every corner in the next 120 m slowed for at a comfortable 0.5 g, so a
-  // rival starts braking early and gently, as a driver does, instead of looking 8 m ahead and standing on the brakes
-  // at the last moment (peaks of 1.7 g, and the player behind went into the back of it)
-  const grip = Math.sqrt(P.mu * (r.grip || 0.95)), pace = r.pace || 1;
-  let want = R.VMAX[r.i] * grip * pace;
-  for (let k = 1, d = 0; k <= 30; k++) {
+  // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver's skill tier)
+  const grip = Math.sqrt(P.mu * (r.grip || 1.02)), pace = r.pace || 1;
+  const rivalBrake = (r.brakeG ? r.brakeG * G0 : RIVAL_BRAKE);
+  // (v0.89) the shortcut's speed bonus eases in and out over about a second: dropped at once when a shortcut ended,
+  // the target speed fell by up to a fifth in a frame and the brake was stabbed
+  r.sg = (r.sg ?? 1) + (shortcutGain - (r.sg ?? 1)) * Math.min(1, dt * 1.2);
+  shortcutGain = r.sg;
+  let want = R.VMAX[r.i] * grip * pace * shortcutGain;
+  // (v0.89) looking ahead at least the distance it takes to brake from this speed at the planned rate, plus a margin:
+  // a fixed 30 points (~120 m) was too short from 40 m/s, so fast approaches ended in a late, hard stop
+  const lookM = Math.max(120, sp * sp / (2 * rivalBrake) + 30);
+  for (let k = 1, d = 0; k <= 90 && (k <= 30 || d < lookM); k++) {
     const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
-    const vk = R.VMAX[b] * grip * pace; want = Math.min(want, Math.sqrt(vk * vk + 2 * RIVAL_BRAKE * d));
+    const vk = R.VMAX[b] * grip * pace * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
   }
-  want = Math.min(want, P.vmax * 0.97);
-  // behind a slower car: ease down towards its speed over the gap, not snap to it
-  if (block < 1e9) want = Math.min(want, Math.sqrt(blockV * blockV + 2 * RIVAL_BRAKE * Math.max(0, block - 7)));
+  want = Math.min(want, P.vmax);
+  // behind a slower car with no room to pass: ease down cleanly over a generous gap instead of bumping
+  if (block < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, blockV * blockV) + 2 * rivalBrake * Math.max(0, block - 8.5)));
   if (Math.abs(err) > 0.9 && sp > 8) want = Math.min(want, Math.max(8, sp - 4));    // badly off line: slow to get back on
-  // Crisp corner-exit throttle when aligned with the road while keeping v0.67's early, smooth braking untouched
-  const exitAligned = Math.abs(err) < 0.38;
-  let thr = clamp((want - sp) * (exitAligned ? 0.68 : 0.45) + (exitAligned ? 0.12 : 0.05), -1, 1), brkT = 0;
-  if (thr < -0.05) { brkT = clamp((sp - want) * 0.22, 0, 0.8); thr = 0; }
-  // a foot on the pedal: it goes down over about a third of a second and comes off quicker
-  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 3);
+  // Crisp full-throttle corner exit when aligned with the road while keeping smooth late braking
+  const exitAligned = Math.abs(err) < 0.40;
+  let thr = clamp((want - sp) * (exitAligned ? 0.88 : 0.56) + (exitAligned ? 0.18 : 0.06), -1, 1), brkT = 0;
+  if (thr < -0.05) { brkT = clamp((sp - want) * 0.24, 0, 0.85); thr = 0; }
+  // a foot on the pedal: it goes down over about half a second (never past half in under a quarter: a stab) and
+  // comes off quicker
+  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 1.9);
   const brk = r.brkF > 0.03 ? r.brkF : 0;
   // stuck (against a wall, nosed into a car): back out with the wheel the other way, then on again
   if (r.revT > 0) { r.revT -= dt; return { throttle: -0.8, brake: 0, steer: -r.revSteer, handbrake: false, assists: 1 }; }
@@ -371,13 +463,13 @@ export class Racing {
   // ------------------------------------------------------------------ a race
   start(V) {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
-    // rivals like your car: the nearest in power, the supplied sports cars first when you bring something quick
-    const myKw = params(car.model).kw;
+    // rivals like your car (including garage engine tune): fast sports/supercars matched so bots genuinely challenge you
+    const myKw = params(car.model).kw * (1 + (car.tune?.engine || 0) * 0.08);
     const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
-      .map(k => ({ k, kw: params(k).kw, sport: MODELS[k].set === 'sportcars' || MODELS[k].set === 'supercars' })).filter(c => c.kw > myKw * 0.55 && c.kw < myKw * 1.6 + 60);
-    pool.sort((a, b) => (Math.abs(Math.log(a.kw / myKw)) - (a.sport ? 0.25 : 0)) - (Math.abs(Math.log(b.kw / myKw)) - (b.sport ? 0.25 : 0)));
+      .map(k => ({ k, kw: params(k).kw, sport: MODELS[k].set === 'sportcars' || MODELS[k].set === 'supercars' })).filter(c => c.kw >= myKw * 0.78 && c.kw < myKw * 1.55 + 70);
+    pool.sort((a, b) => (Math.abs(Math.log(a.kw / myKw)) - (a.sport ? 0.3 : 0)) - (Math.abs(Math.log(b.kw / myKw)) - (b.sport ? 0.3 : 0)));
     const pick = [];
-    for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 7))] || { k: 'sport2' }).k);
+    for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 6))] || { k: 'porsche911' }).k);
     // the grid: you third row, the rivals in the other places
     const type = this.typeOf(V), order = type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
@@ -392,8 +484,20 @@ export class Racing {
       }
       const model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
       v.driven = true; v.parked = false; v.racer = true; v.lights = true;
+      const tier = AI_SKILLS[Math.min(AI_SKILLS.length - 1, racers.filter(x => !x.player).length)];
+      // Top-tier AI rivals match the player's garage tuning so tuned supercars still get a real race
+      if (car.tune && tier.tuneShare > 0) {
+        v.tune = {
+          engine: Math.round((car.tune.engine || 0) * tier.tuneShare),
+          brakes: Math.round((car.tune.brakes || 0) * tier.tuneShare),
+          suspension: Math.round((car.tune.suspension || 0) * tier.tuneShare),
+          tyres: Math.round((car.tune.tyres || 0) * tier.tuneShare),
+          exhaust: 0,
+        };
+      }
       this.placeCar(v, slot[0], slot[1], slot[2]);
-      racers.push({ v, player: false, name: nameBag[k], model, i: slot[3], lap: 0, cp: 0, done: null, grip: 0.98 + Math.random() * 0.07, skill: 0.96 + Math.random() * 0.06, pace: 1, lat: 0, latT: 0 });
+      const jitter = (Math.random() - 0.5) * 0.02;
+      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: slot[3], lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter, brakeG: tier.brakeG, nitroMin: tier.nitroMin, pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z };
     this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
@@ -441,15 +545,15 @@ export class Racing {
         if (inTow && !r.tow) G.haptics?.rumble?.(0.1, 0.25, 90);
         r.tow = inTow; r.towT = inTow ? (r.towT || 0) + dt : 0;
       }
-      r.nitro = Math.min(1, (r.nitro ?? 0.35) + dt * (0.018 + v.draft * 0.1));
+      r.nitro = Math.min(1, (r.nitro ?? 0.35) + dt * ((r.player ? 0.018 : 0.025) + v.draft * 0.12));
       if (r.boostT > 0) { r.boostT -= dt; v.boost = Math.min(1, (v.boost || 0) + dt * 4); } else v.boost = Math.max(0, (v.boost || 0) - dt * 3);
     }
     if (G.input.consume('nitro')) this.nitro(R.me);
     const aiSteps = dt > 0.025 ? 2 : 1, aiDt = dt / aiSteps;
     for (const r of R.racers) {
       if (r.player) continue;
-      // a rival's nitro: on a long enough straight with most of a meter, and when you're close
-      if (!(r.boostT > 0) && r.nitro > 0.6 && r.done == null && Math.abs(r.v.sp || 0) > 18 && V.VMAX[idx(V, r.i + 25)] > Math.abs(r.v.sp) * 1.4 && V.VMAX[idx(V, r.i + 10)] > Math.abs(r.v.sp) * 1.3) this.nitro(r);
+      // a rival's nitro: deployed smartly on straights governed by skill tier
+      if (!(r.boostT > 0) && r.nitro > (r.nitroMin ?? 0.5) && r.done == null && Math.abs(r.v.sp || 0) > 15 && V.VMAX[idx(V, r.i + 20)] > Math.abs(r.v.sp) * 1.18 && V.VMAX[idx(V, r.i + 10)] > Math.abs(r.v.sp) * 1.12) this.nitro(r);
       const v = r.v; if (v.dead || v.burnt || !G.traffic.byId.has(v.id)) { r.dnf = true; continue; }
       if (r.done != null) { G.carDyn.drive(v, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v); continue; }
       // catch-up and lift: a little quicker when well behind you, a little slower when well ahead
@@ -475,7 +579,7 @@ export class Racing {
       let lastCtl = null, hit = 0;
       for (let st = 0; st < aiSteps; st++) {
         const prevI = r.i;
-        lastCtl = racingDriver(V, r, v, G.carDyn.ph(v), others, aiDt);
+        lastCtl = racingDriver(V, r, v, G.carDyn.ph(v), others, aiDt, G.tiles);
         G.carDyn.drive(v, aiDt, lastCtl);
         hit = Math.max(hit, G.carDyn.flush(v));
         this.lapCheck(V, r, prevI);
@@ -536,9 +640,9 @@ export class Racing {
   }
   nitro(r) {
     if (!r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
-    r.boostT = 0.6 + r.nitro * 3.6; r.nitro = 0;
+    r.boostT = r.boostT0 = 0.6 + r.nitro * 3.6; r.nitro = 0;
     this.G.audio?.nitro?.(r.v, r.boostT, r.player);
-    if (r.player) this.G.haptics?.rumble?.(0.6, 0.3, 300);
+    if (r.player) { this.G.haptics?.rumble?.(0.9, 0.6, 420); this.hud?.kick?.(this.hud.q?.(".rcNitro"), "fire"); }
   }
   resetCar() {
     const R = this.race; if (!R || R.state !== 'racing') return;
@@ -580,7 +684,7 @@ export class Racing {
   }
   again() { const V = this.race?.V; this.end('done'); if (V) this.start(V); }
   // (for automated runs: the racing driver's controls for a racer, yours included)
-  ai(r = this.race?.me) { return r && racingDriver(this.race.V, r, r.v, this.G.carDyn.ph(r.v), this.G.traffic.list, 1 / 60); }
+  ai(r = this.race?.me) { return r && racingDriver(this.race.V, r, r.v, this.G.carDyn.ph(r.v), this.G.traffic.list, 1 / 60, this.G.tiles); }
   // the Start / Reset button's text (hud.js)
   button() { return this.race ? (this.race.state === 'racing' ? 'Reset car' : null) : this.offer ? 'Start race' : null; }
   // for the map: the starts, and while racing the line ahead
@@ -611,6 +715,7 @@ function medalTimes(V) {
 // start lights over a big animated count (3, 2, 1, GO!), a slanted glass bar (place, lap, time, checkpoints with a
 // progress bar), a split at each checkpoint, FINAL LAP, a flashing WRONG WAY, and a results card
 const suf = n => (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+const q2 = m => m._arr || (m._arr = m.querySelector('.rcArr'));
 class RaceHud {
   constructor(racing) {
     this.R = racing;
@@ -626,6 +731,7 @@ class RaceHud {
       <div class="rcLights" hidden><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div>
       <div class="rcCount" hidden><b></b><i class="rcBurst"></i></div>
       <div class="rcTow" hidden><b>SLIPSTREAM</b><i><i></i></i></div>
+      <div class="rcMark" hidden><i class="rcArr"></i><b></b><small></small></div>
       <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
       <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>`;
     document.body.append(el);
@@ -688,16 +794,21 @@ class RaceHud {
     const C = V.checkpoints.length, done = Math.min(C, me.cp + me.lap * C), all = C * (V.loop ? V.laps : 1);
     this.txt('.rcCp', `${Math.min(C, me.cp + 1)}/${C}`);
     this.css(q('.rcProg > i'), 'width', (100 * done / all).toFixed(1) + '%');
-    // ---- a checkpoint made: the split; a lap: the lap time; the last lap called
+    // ---- a lap: the lap time and FINAL LAP (v0.76: no per-checkpoint banner clutter)
     const key = me.lap * 1000 + me.cp;
     if (this.lastCp != null && key > this.lastCp && R.state === 'racing') {
       const lapDone = me.lap > Math.floor(this.lastCp / 1000);
+      // (v0.90) every gate: its number and your split against the same gate on your best lap, small and quick
+      const cpN = me.cp === 0 ? C : me.cp, at = R.t - (this.lapT0 || 0), bestAt = this.bestSplits?.[cpN];
+      (this.curSplits ||= [])[cpN] = at;
+      if (!lapDone) this.pop(`CHECKPOINT ${cpN}/${C}`, bestAt != null ? (at <= bestAt ? '−' : '+') + Math.abs(at - bestAt).toFixed(2) : fmt(Math.max(0, R.t)), bestAt != null ? (at <= bestAt ? 'cp ahead' : 'cp behind') : 'cp');
+      if (lapDone) { const lt = at; if (this.bestLapT == null || lt < this.bestLapT) { this.bestLapT = lt; this.bestSplits = this.curSplits; } this.curSplits = []; }
       if (lapDone && me.lap < V.laps) {
         const lt = R.t - (this.lapT0 || 0); this.lapT0 = R.t;
         this.pop(me.lap === V.laps - 1 ? 'FINAL LAP' : `LAP ${me.lap + 1}/${V.laps}`, 'Lap ' + fmt(lt), me.lap === V.laps - 1 ? 'final' : '');
-      } else this.pop(`CHECKPOINT ${me.cp}/${C}`, fmt(R.t));
+      }
     }
-    if (this.lastCp == null || R.state !== 'racing') this.lapT0 = 0;
+    if (this.lastCp == null || R.state !== 'racing') { this.lapT0 = 0; if (R.state !== 'racing') { this.curSplits = []; this.bestSplits = null; this.bestLapT = null; } }
     this.lastCp = key;
     this.hide('.rcWrong', !(R.wrongT > 1.2));
     // the tow: SLIPSTREAM and how deep in it you are (the meter), while you're in one
@@ -709,21 +820,57 @@ class RaceHud {
     const nb = q('.rcNitro');
     if (me.boostT > 0 && !this._burn) this.kick(nb, 'fire');
     this._burn = me.boostT > 0;
-    this.css(nb, '--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%');
+    this.css(nb, '--n', ((me.boostT > 0 ? me.boostT / (me.boostT0 || 1) : me.nitro ?? 0) * 100).toFixed(0) + '%');   // (burning: what's left in the bottle)
+    this.marker(R);
     const ready = (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
     if (nb.hidden !== (R.state !== 'racing')) nb.hidden = R.state !== 'racing';
-    if (el.classList.contains('cp') !== R.cpT > 0) el.classList.toggle('cp', R.cpT > 0);
+  }
+  // (v0.90) the next gate on screen: a marker over it with its number and how far, pinned to the edge of the view with
+  // an arrow when it's off to the side or behind you, so you always know where the line goes
+  marker(R) {
+    const m = this.q('.rcMark'), G = this.R.G, me = R.me, V = R.V;
+    const show = R.state === 'racing' && me.done == null && this.R.G.hud.el('map').hidden;
+    if (!show) { if (!m.hidden) m.hidden = true; return; }
+    const i = V.checkpoints[me.cp], car = me.v, gy = (V._gy?.[i] ?? V.Y[i]) || 0;
+    const d = Math.hypot(V.X[i] - car.x, V.Z[i] - car.z);
+    const p = (this._mp ||= new THREE.Vector3()).set(V.X[i], gy + 7.5, V.Z[i]).project(G.camera);
+    const behind = p.z > 1; let x = behind ? -p.x : p.x, y = behind ? -1 : p.y;
+    const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.82;
+    if (off) { const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; }
+    const W = innerWidth, H = innerHeight, sx = (x * 0.5 + 0.5) * W, sy = (0.5 - y * 0.5) * H;
+    if (m.hidden) m.hidden = false;
+    const last = me.cp === V.checkpoints.length - 1 && me.lap === V.laps - 1;
+    this.txt('.rcMark b', last ? 'FINISH' : String(me.lap * V.checkpoints.length + me.cp + 1));
+    this.txt('.rcMark small', d < 1000 ? Math.round(d * 1.0936) + ' yd' : (d / 1609).toFixed(1) + ' mi');
+    this.css(m, 'transform', `translate(${sx.toFixed(0)}px, ${sy.toFixed(0)}px) translate(-50%, -100%) scale(${(off ? 0.85 : Math.max(0.75, Math.min(1.15, 1.25 - d / 400))).toFixed(2)})`);
+    const ang = off ? Math.atan2(x, y) * 180 / Math.PI : 180;   // (the arrow drawn pointing up: towards the gate when it's off the view, down onto it when it's on)
+    this.css(q2(m), 'transform', `rotate(${ang.toFixed(0)}deg)`);
+    if (m.classList.contains('off') !== off) m.classList.toggle('off', off);
+    if (m.classList.contains('fin') !== last) m.classList.toggle('fin', last);
+    const near = d < 40; if (m.classList.contains('near') !== near) m.classList.toggle('near', near);
   }
   results(R) {
     const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';
-    const head = res.medals ? `<div class="rsHead ${res.medal || ''}"><b>${res.medal ? res.medal[0].toUpperCase() : '–'}</b><div><small>${res.medal ? res.medal.toUpperCase() + ' MEDAL' : 'NO MEDAL'} · ${fmt(res.time)}</small><h3>${R.V.name}</h3></div></div>`
-      : `<div class="rsHead ${medal(res.place)}"><b>${res.place}<sup>${suf(res.place)}</sup></b><div><small>${res.place === 1 ? 'YOU WON' : 'FINISHED'}</small><h3>${R.V.name}</h3></div></div>`;
-    box.innerHTML = `${head}
-      <ol>${res.ranked.map((r, k) => `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${r.player ? 'You' : r.name}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}</b></li>`).join('')}</ol>
+    const won = res.medals ? res.medal === 'gold' : res.place === 1;
+    const podium = res.medals ? !!res.medal : res.place <= 3;
+    const confetti = won ? `<div class="rsConfetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i};--x:${(i * 19 + 7) % 94}%;--c:${['#ffd24c', '#00e5ff', '#ff3ca6', '#38f09c', '#ff7b24', '#ffffff'][i % 6]}"></i>`).join('')}</div>` : '';
+    const trophy = won ? '<span class="rsTrophy">🏆</span>' : podium ? '<span class="rsTrophy">🥈</span>' : '';
+    const banner = won ? 'CONGRATULATIONS · CHAMPION!' : podium ? 'PODIUM FINISH!' : 'RACE FINISHED';
+    const winTime = res.ranked[0]?.done;
+    const head = res.medals
+      ? `<div class="rsHead ${res.medal || ''}">${trophy}<b>${res.medal ? res.medal[0].toUpperCase() : '–'}</b><div><small>${won ? 'CONGRATULATIONS · GOLD MEDAL!' : (res.medal ? res.medal.toUpperCase() + ' MEDAL' : 'NO MEDAL')} · ${fmt(res.time)}</small><h3>${R.V.name}</h3></div></div>`
+      : `<div class="rsHead ${medal(res.place)}">${trophy}<b>${res.place}<sup>${suf(res.place)}</sup></b><div><small>${banner}</small><h3>${R.V.name}</h3></div></div>`;
+    box.classList.toggle('won', won);
+    box.innerHTML = `${confetti}${head}
+      <ol>${res.ranked.map((r, k) => {
+        const gap = k > 0 && isFinite(r.done) && isFinite(winTime) ? ` <small class="rsGap">+${(r.done - winTime).toFixed(1)}s</small>` : '';
+        const who = r.player ? 'You' : (r.tier ? `${r.name} · ${r.tier}` : r.name);
+        return `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${who}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}${gap}</b></li>`;
+      }).join('')}</ol>
       ${res.medals ? `<div class="rsMedals">${['gold', 'silver', 'bronze'].map(m => `<span class="${m}${res.medal === m ? ' won' : ''}">${m[0].toUpperCase() + m.slice(1)} ${fmt(res.medals[m])}</span>`).join('')}</div>` : ''}
-      <div class="rsPrize"><span>${res.prize ? '£' + res.prize.toLocaleString() : 'No prize this time'}</span>${res.newBest ? '<em>NEW BEST TIME</em>' : res.best ? `<small>Best ${fmt(res.best)}</small>` : ''}</div>
+      <div class="rsPrize"><span>${res.prize ? '+£' + res.prize.toLocaleString() + (won ? ' WON!' : '') : 'No prize this time'}</span>${res.newBest ? '<em>★ NEW PERSONAL BEST</em>' : res.best ? `<small>Best ${fmt(res.best)}</small>` : ''}</div>
       <div class="rcBtns"><button class="rcAgain" data-pad>Race again</button><button class="rcDone" data-pad>Done</button></div>`;
     box.hidden = false; this.kick(box, 'show');
     box.querySelector('.rcAgain').onclick = () => { box.hidden = true; this.R.again(); };

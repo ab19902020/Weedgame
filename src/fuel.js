@@ -8,7 +8,7 @@ import { parodySite } from './brandParody.js';
 import * as THREE from 'three/webgpu';
 import { cash, spend } from './food.js';
 
-const TANK = { rangerover: 90, sports: 65, coupe: 60, hothatch: 50, hatch: 45, saloon: 60, estate: 60, suv: 70, van: 75, police: 60, moped: 7, dirtbike: 9, motorcycle: 15, bicycle: 0, bus: 0, busS: 0, ...batteryCapacity };
+const TANK = { rangerover: 90, sports: 65, coupe: 60, hothatch: 50, hatch: 45, saloon: 60, estate: 60, suv: 70, van: 75, police: 60, moped: 7, dirtbike: 9, motorcycle: 15, bicycle: 0, bmx: 0, bus: 0, busS: 0, ...batteryCapacity };
 const price = v => isElectric(v.model) ? .55 : 1.45;
 const unit = v => isElectric(v.model) ? 'kWh' : 'L';
 const FILL_RATE = 0.14;   // tank fractions a second at the pump

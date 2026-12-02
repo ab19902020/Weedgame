@@ -17,7 +17,8 @@ function routeThrough(net, nodes, loop) {
   const seq = loop ? [...nodes, nodes[0]] : nodes, route = [];
   for (let i = 0; i + 1 < seq.length; i++) {
     if (seq[i] === seq[i + 1]) continue;
-    const r = net.route(seq[i], seq[i + 1], {}); if (!r || !r.length) return null; route.push(...r);
+    const r = net.route(seq[i], seq[i + 1], { race: true }) || net.route(seq[i], seq[i + 1], {});
+    if (!r || !r.length) return null; route.push(...r);
   }
   // a spur out and straight back down the same road (a waypoint just off the route) is taken out
   for (let again = true; again;) { again = false; for (let i = 0; i + 1 < route.length; i++) if ((route[i] >> 1) === (route[i + 1] >> 1)) { route.splice(i, 2); again = true; break; } }
@@ -45,6 +46,26 @@ function line(net, route) {
   for (let pass = 0; pass < 2; pass++) for (let i = 1; i + 1 < out.length; i++) for (const k of [0, 2]) out[i][k] = out[i][k] * 0.5 + (out[i - 1][k] + out[i + 1][k]) * 0.25;
   return out;
 }
+function alignLoopStart(P) {
+  const n = P.length; if (n < 30) return P;
+  const at = i => ((i % n) + n) % n;
+  let bestI = 0, bestS = -1e9;
+  for (let i = 0; i < n; i++) {
+    const a = P[i], b = P[at(i + 1)];
+    let tx = b[0] - a[0], tz = b[2] - a[2], tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    let minDot = 1, minHW = 99;
+    for (let k = -8; k <= 12; k++) {
+      const p0 = P[at(i + k)], p1 = P[at(i + k + 1)];
+      const dx = p1[0] - p0[0], dz = p1[2] - p0[2], dl = Math.hypot(dx, dz) || 1;
+      const dot = (dx * tx + dz * tz) / dl;
+      if (dot < minDot) minDot = dot;
+      if (k <= 2 && p0[3] < minHW) minHW = p0[3];
+    }
+    const s = minDot * 12 + Math.min(3.5, minHW) * 0.5;
+    if (s > bestS) { bestS = s; bestI = i; }
+  }
+  return bestI ? [...P.slice(bestI), ...P.slice(0, bestI)] : P;
+}
 function checkpoints(P, loop, start) {
   const cp = []; let acc = 0;
   for (let i = start + 1; i < P.length; i++) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]); if (acc >= 250 && P.length - i > 20) { cp.push(i); acc = 0; } }
@@ -70,8 +91,8 @@ export function buildRace(net, wp, { loop = false, laps = 2, name = 'Your race',
   if (nodes.length < 2) return { error: 'The points are all on the same spot' };
   const route = routeThrough(net, nodes, loop && nodes.length > 2); if (!route || !route.length) return { error: "There's no way through by road" };
   // (a sprint keeps a little road behind its start for the grid: routed on from a node back down the first road)
-  const P = line(net, route);
   const looped = loop && nodes.length > 2;
+  const P = looped ? alignLoopStart(line(net, route)) : line(net, route);
   let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]);
   if (len < 300) return { error: 'Too short: make it at least 300 m' };
   if (len > 30000) return { error: 'Too long: keep it under 30 km' };

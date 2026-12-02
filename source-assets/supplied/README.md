@@ -42,6 +42,18 @@ upholstery colour, the leather chair in one home in three, the Cozy coffee table
 tools/interiors/bin_blender.py). `Campfire_FBX.zip` (a campfire, with an animated version): not yet (nowhere in the
 map has a fire). `Basketball_Post.max.zip`: 3ds Max only, not used.
 
+Sent with v0.87 (not in the game yet):
+
+| File | What it is | In the game |
+|---|---|---|
+| `londonpostbox2.fbx` | a London pillar box | not yet (the streets' pillar boxes are drawn by the tile worker) |
+| `British-bus-stop_E0FDEC2B.FBX` | a British bus stop | not yet (bus stops use the supplied kit's shelters and flags) |
+| `bin_v009_LP.fbx` | a low-poly bin | not yet |
+| `3d-model.fbx.zip` | a 3ds Max scene with wooden blinds, blue mesh fencing and metal (a building / shopfront piece); its textures weren't included | not yet: needs its textures |
+| `3d-model.fbx_1.zip` | a 3ds Max scene, not yet identified (no texture names in the file) | not yet |
+| `3d-model.fbx_2.zip` | an aircraft with propeller blades and hub, airline livery (oneworld, Spanish flag); textures not included | not yet: needs its textures |
+| `Fbx_2.rar` | a RAR of FBX files (not unpacked: no RAR tool in the build environment) | not yet |
+
 ## audio/
 
 `free-racing-sounds-audio.zip`, `free-vehicles-sounds-audio.zip` (moneywithjj on itch.io; royalty-free, may be

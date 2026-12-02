@@ -24,6 +24,18 @@ const T = {
   'the-wolves.mp3': ['The Wolves (Remix)', -15.3],
   'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -15.5],
   'theo-von.m4a': ['Theo Von – Childhood Stories', -17.4],
+  // Trap Daily station tracks (v0.79)
+  'trap-favourite-little-sin.mp3': ['Favourite Little Sin', -13.5],
+  'trap-gold-static-century.mp3': ['Gold Static Century (Remix)', -13.5],
+  'trap-calm-down-remix.mp3': ['Littlethegr8 – Calm Down (Remix)', -13.8],
+  'trap-hardest-prison-freestyle.mp3': ['Mazza_l20 – Hardest Prison Freestyle (Remix)', -13.4],
+  'trap-patterned.mp3': ['Patterned', -13.5],
+  'trap-real-on-road.mp3': ['Rawetugz – Real On Road (Remastered)', -13.4],
+  'trap-real-on-road-v2.mp3': ['Rawetugz – Real On Road (VIP Remix)', -13.4],
+  'trap-two-phones-anthem.mp3': ['Two Phones Anthem', -13.5],
+  'trap-invincible-rawetugz.mp3': ['Invincible Rawetugz (Remix)', -13.5],
+  'trap-invincible-rawetugz-v2.mp3': ['Invincible Rawetugz (Alt Mix)', -13.5],
+  'trap-turn-back-time.mp3': ['Turn Back Time (Remix)', -13.6],
   // Talking History (v0.72): Dr Edmund Hale on Henry VIII, four episodes (tools/audio/fish_vo.py history)
   'history/ep1.mp3': ['Ep. 1 – The Rotting King', -16.6],
   'history/ep2.mp3': ['Ep. 2 – Divorced, Beheaded, Died', -16.5],
@@ -36,6 +48,7 @@ const track = (f, target) => [T[f][0], f, gainFor(T[f][1], target), T[f][1]];
 const songs = fs => fs.map(f => track(f, TARGET_LUFS));
 export const STATIONS = [
   { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: true, tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3']) },
+  { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-invincible-rawetugz-v2.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
   { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },
@@ -182,11 +195,19 @@ export class GameRadio {
   }
   trackOf(id = this.current) { const s = byId(id), p = this.pos[id]; return s && p && s.tracks.length ? s.tracks[this.order[id][p.index % s.tracks.length]] : null; }
   setVolume() {
-    const t = this.trackOf(), gain = this.link ? DJ_GAIN : t?.[2] ?? 1, level = this.volume * (this.attenuation ?? 1) * this.fade * this.duck;
+    const t = this.trackOf(), gain = this.link ? DJ_GAIN : t?.[2] ?? 1;
+    const master = this.G.audio?.mix?.master ?? 1;
+    const level = this.volume * master * (this.attenuation ?? 1) * this.fade * this.duck;
     const g = this.noGraph ? null : this.graph();
     if (g) { const now = g.A.currentTime; g.trackG.gain.setTargetAtTime(gain, now, 0.05); g.vol.gain.setTargetAtTime(level * level, now, 0.04); }
     // (no Web Audio yet: the element's volume, which can't boost, so the gain is only allowed to cut)
     else this.audio.volume = Math.max(0, Math.min(1, level * level * Math.min(1, gain)));
+  }
+  setExternalVolume(v) {
+    this.volume = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.75));
+    store.set('volume2', this.volume);
+    const r = this.el?.querySelector('input'); if (r) r.value = String(this.volume);
+    this.setVolume();
   }
   nudgeVolume(dir) { this.volume = Math.max(0, Math.min(1, Math.round((this.volume + dir * 0.1) * 10) / 10)); store.set('volume2', this.volume); const r = this.el.querySelector('input'); if (r) r.value = String(this.volume); this.setVolume(); this.refresh(); }
   // ---------------------------------------------------------------- where it plays

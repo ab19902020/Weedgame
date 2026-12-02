@@ -12,6 +12,7 @@
 //  - Unarmed: a jab, cross, hook and kick combo (the kick from the clips, the punches with the arms solved onto
 //    the target), with a hit-stop and a jolt of the camera when one lands; the knife slashes.
 // Police (police.js) hear about assaults and gunfire; crashing into things is left to the insurers.
+import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPONS, BY_KEY, SAMPLES, shotInterval, reloadCues, spreadDirs } from './weaponsData.js';
@@ -40,6 +41,7 @@ export class Combat {
       move: null, combo: 0, comboT: 0, guard: 0, slash: null, shake: 0 }));
     this.reported = -99;
     this.lastShotAt = -99;
+    this.projectiles = [];
   }
   key(i) { return this.G.brothers.b[i].weapon || null; }
   weapon(i) { const k = this.key(i); return k ? BY_KEY[k] : null; }
@@ -50,7 +52,7 @@ export class Combat {
     b.weapon = key || null;
     const s = this.s[i]; s.reloadT = 0; s.cues = []; s.aimT = 0; s.queued = false; s.move = null; s.slash = null;
     if (key) { this.model(key); this.sounds(); const w = BY_KEY[key]; if (s.mag[key] == null) s.mag[key] = w.mag || 0;
-      this.sample(w.melee ? null : 'rack', b.x, b.y + 1.3, b.z, 0.45); }
+      this.sample(w.melee || w.throwable ? null : 'rack', b.x, b.y + 1.3, b.z, 0.45); }
     this.G.hud?.weaponChanged?.();
   }
   status(i = this.G.brothers.active) {
@@ -58,10 +60,63 @@ export class Combat {
     const s = this.s[i];
     return { name: w.name, key: w.key, melee: !!w.melee, mag: s.mag[w.key] ?? w.mag, size: w.mag, reloading: s.reloadT > 0 };
   }
+  buildProceduralWeapon(key) {
+    const root = new THREE.Group();
+    if (key === 'grenade') {
+      const olive = new THREE.MeshStandardNodeMaterial({ color: 0x3b4d2b, roughness: 0.65, metalness: 0.25 });
+      const metal = new THREE.MeshStandardNodeMaterial({ color: 0x8e959c, roughness: 0.35, metalness: 0.8 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), olive);
+      body.scale.set(0.92, 1.22, 0.92);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.028, 8), metal);
+      neck.position.set(0, 0.056, 0);
+      const spoon = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.068, 0.016), olive);
+      spoon.position.set(0.022, 0.028, 0); spoon.rotation.z = -0.25;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0025, 6, 12), metal);
+      ring.position.set(-0.02, 0.062, 0);
+      root.add(body, neck, spoon, ring);
+    } else if (key === 'rpg') {
+      const tubeMat = new THREE.MeshStandardNodeMaterial({ color: 0x3d4732, roughness: 0.55, metalness: 0.45 });
+      const woodMat = new THREE.MeshStandardNodeMaterial({ color: 0x6b4322, roughness: 0.72, metalness: 0.05 });
+      const darkMat = new THREE.MeshStandardNodeMaterial({ color: 0x1d2024, roughness: 0.45, metalness: 0.7 });
+      const warheadMat = new THREE.MeshStandardNodeMaterial({ color: 0x2e3c24, roughness: 0.5, metalness: 0.35 });
+      // Main launch tube along +Z
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.92, 12), tubeMat);
+      tube.rotation.x = Math.PI / 2;
+      // Flared rear exhaust bell
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.032, 0.14, 12), darkMat);
+      bell.rotation.x = Math.PI / 2; bell.position.set(0, 0, -0.49);
+      // Wooden heatguard sleeve
+      const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.30, 12), woodMat);
+      guard.rotation.x = Math.PI / 2; guard.position.set(0, 0, -0.05);
+      // Pistol grip & foregrip
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.11, 0.036), darkMat);
+      grip.position.set(0, -0.085, 0.05); grip.rotation.x = 0.2;
+      const fore = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.095, 0.032), darkMat);
+      fore.position.set(0, -0.08, 0.24);
+      // Iron sight post
+      const sight = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.055, 0.014), darkMat);
+      sight.position.set(0, 0.052, 0.34);
+      // Iconic conical RPG-7 warhead protruding from front (+Z)
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 10), darkMat);
+      neck.rotation.x = Math.PI / 2; neck.position.set(0, 0, 0.50);
+      const coneA = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.022, 0.11, 12), warheadMat);
+      coneA.rotation.x = Math.PI / 2; coneA.position.set(0, 0, 0.59);
+      const coneB = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.14, 12), warheadMat);
+      coneB.rotation.x = Math.PI / 2; coneB.position.set(0, 0, 0.71);
+      root.add(tube, bell, guard, grip, fore, sight, neck, coneA, coneB);
+    }
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    return root;
+  }
   model(key) {
     if (this.templates.has(key)) return Promise.resolve(this.templates.get(key));
     if (this.loading.has(key)) return this.loading.get(key);
     const w = BY_KEY[key];
+    if (!w.file) {
+      const root = this.buildProceduralWeapon(key);
+      this.templates.set(key, root);
+      return Promise.resolve(root);
+    }
     const job = this.loader.loadAsync('weapons/' + w.file + '.glb').then(g => {
       const m = g.scene; m.getObjectByName('LS_ORIENT_YUP')?.removeFromParent();
       m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
@@ -91,7 +146,7 @@ export class Combat {
   update(dt, hitPressed, hitHeld) {
     const G = this.G, B = G.brothers, I = G.input;
     // the wheel and the number keys
-    for (let n = 0; n <= 10; n++) if (I.consume('weapon' + n)) this.select(n === 0 ? null : WEAPONS[n - 1]?.key);
+    for (let n = 0; n <= 12; n++) if (I.consume('weapon' + n)) this.select(n === 0 ? null : WEAPONS[n - 1]?.key);
     if (I.consume('wheel')) G.hud?.toggleWheel?.();
     this.tick(0, dt);
     const me = B.me, i = B.active, s = this.s[i], a = B.actor[i];
@@ -100,10 +155,19 @@ export class Combat {
     if (!busy) {
       if (I.consume('reload')) this.reload(i);
       const w = this.weapon(i);
-      if (!w) { if (hitPressed) this.punch(i); }
+      // (v0.91) unarmed: a tap punches (the combo); held on, it winds up a heavy blow that lands on its own
+      if (!w) {
+        if (hitPressed) { this.punch(i); s.holdT = 0; }
+        else if (hitHeld) { s.holdT = (s.holdT || 0) + dt; if (s.holdT > 0.42 && !s.heavyDone) { s.heavyDone = true; this.heavy(i); } }
+        else { s.holdT = 0; s.heavyDone = false; }
+      }
       else if (w.melee) { if (hitPressed) this.slash(i); }
       else this.trigger(i, w, hitPressed, hitHeld, dt);
     }
+    // Call of Duty–style First-Person viewmodel positioning when in First-Person mode on foot
+    if (B.firstPerson && !busy) this.poseFirstPerson(i, dt);
+    // Update live grenades & RPG rockets in flight
+    this.updateProjectiles(dt);
     // the shot and the blows shake the camera a little
     if (s.shake > 0.002) { const k = s.shake * 0.05, t = G.time * 41; G.camera.position.x += Math.sin(t * 1.3) * k; G.camera.position.y += Math.sin(t * 1.9 + 1) * k * 0.7; G.camera.position.z += Math.sin(t * 1.1 + 2) * k; s.shake *= Math.exp(-dt * 9); }
     // car alarms: the horn in bursts, the indicators flashing (vehicles.js reads v.alarmFlash)
@@ -168,6 +232,8 @@ export class Combat {
     if (busy || !w || w.melee) I.aimLatch = false;   // (a tapped Aim lasts until tapped again or the gun goes away)
     const held = !busy && !!w && !w.melee && (I.held.has('aim') || !!I.aimLatch || !!G.controller?.padAim);
     const was = s.aimHeld; s.aimHeld = held;
+    if (held && !was && i === B.active) G.haptics?.aimIn?.();   // (v0.89) the gun comes up
+    if (!held && was) this.scopeZoom = 1;
     // free aim: no lock, no snapping on to people, Next and swipes do nothing
     if (!G.aimAssist) { s.lock = null; s.hover = null; this.swipe = null; I.consume('nextTarget'); if (held) s.aimT = Math.max(s.aimT, 0.35); return; }
     if (!held) { s.lock = null; s.hover = this.hoverTarget(i, w, dt); return; }
@@ -193,6 +259,27 @@ export class Combat {
       else { if ((s.losT = (s.losT || 0) - dt) <= 0) { s.losT = 0.25; s.lostT = this.clearTo(_b.set(me.x, me.y + 1.45, me.z), L) ? 0 : (s.lostT || 0) + 0.25; } if (s.lostT > 1) this.acquire(i, w); }
     } else if ((s.reacq = (s.reacq || 0) - dt) <= 0) { s.reacq = 0.3; this.acquire(i, w); }
   }
+  // (v0.89) a scope's sway: the rifle moves with your breathing and heartbeat, more at 8x; hold your breath (L3 on a
+  // pad, Shift, or the scope's Hold Breath button) to steady it for about four seconds, then it shakes while you
+  // get your breath back. Returns the aim offset [yaw, pitch] in radians for this frame (player.js adds it to the
+  // scoped view, so the rounds go where the reticle has drifted to).
+  scopeSway(dt, scoped) {
+    const B = this.breath ||= { t: 0, hold: 0, tired: 0, held: false };
+    B.t += dt;
+    if (!scoped) { B.hold = 0; B.tired = Math.max(0, B.tired - dt); B.held = false; return [0, 0]; }
+    const I = this.G.input, want = !!(I.held.has('breath') || this.G.controller?.padBreath);
+    if (want && B.tired <= 0 && B.hold < 4) { if (!B.held) this.G.haptics?.select?.(); B.held = true; B.hold += dt; }
+    else { if (B.held) { B.held = false; if (B.hold >= 4) B.tired = 2.2; } B.hold = Math.max(0, B.hold - dt * 0.8); if (B.tired > 0) B.tired -= dt; }
+    const amp = (this.scopeZoom === 2 ? 0.0042 : 0.0028) * (B.held ? 0.12 : B.tired > 0 ? 2.1 : 1);
+    const t = B.t;
+    return [amp * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3 + 1.1)), amp * 0.8 * (Math.sin(t * 1.3 + 0.4) + 0.35 * Math.sin(t * 3.1))];
+  }
+  toggleScopeZoom() {
+    this.scopeZoom = this.scopeZoom === 2 ? 1 : 2;
+    this.G.audio?.tap?.('tile', 0.14, this.scopeZoom === 2 ? 2.4 : 1.8);
+    this.G.haptics?.scope?.();
+    return this.scopeZoom;
+  }
   // not locked, weapon out: whoever is close to the crosshair (the crosshair snaps to them and goes red; firing
   // pulls on to them)
   hoverTarget(i, w, dt) {
@@ -207,7 +294,10 @@ export class Combat {
   reticle(i = this.G.brothers.active) {
     const s = this.s[i], w = this.weapon(i); if (!w || w.melee) return null;
     // free aim: always the middle of the view, red while it is over someone standing
-    if (!this.G.aimAssist) { const h = s.cross?.hit; return { center: true, on: h?.kind === 'ped' && !h.ped.dead }; }
+    if (!this.G.aimAssist) {
+      const h = s.cross?.hit;
+      return { center: true, on: h?.kind === 'ped' && !h.ped.dead, dist: h?.t ?? w.range };
+    }
     const P = s.lock || s.hover;
     if (P) return { x: P.x, y: P.y + (P.dead ? 0.3 : s.lock && s.lockHead ? 1.62 : 1.25), z: P.z, lock: !!s.lock, on: true, head: !!s.lockHead };
     return null;
@@ -223,12 +313,14 @@ export class Combat {
   tick(i, dt) {
     const s = this.s[i], w = this.weapon(i), b = this.G.brothers.b[i];
     s.aimT -= dt; s.fireT -= dt; s.comboT -= dt; s.guard = Math.max(0, s.guard - dt);
-    s.aim += ((s.aimT > 0 && !b.vehicle ? 1 : 0) - s.aim) * Math.min(1, dt * (s.aimT > 0 ? 11 : 4));
-    s.recoil *= Math.exp(-dt * 13); s.pump = Math.max(0, s.pump - dt);
+    s.aim += ((s.aimT > 0 && !b.vehicle ? 1 : 0) - s.aim) * Math.min(1, dt * (s.aimT > 0 ? 20 : 6));
+    s.recoil *= Math.exp(-dt * 14); s.pump = Math.max(0, s.pump - dt);
+    s.bloom = Math.max(0, (s.bloom || 0) - dt * 0.095);
+    if (this.hitMarkerT > 0) this.hitMarkerT = Math.max(0, this.hitMarkerT - dt);
     if (s.reloadT > 0) {
       s.reloadT -= dt;
       for (const c of s.cues) if (!c.done && (w?.reload || 2) - s.reloadT >= c.at) { c.done = true; this.sample(c.name, b.x, b.y + 1.2, b.z, 0.6); }
-      if (s.reloadT <= 0 && w) s.mag[w.key] = w.mag;
+      if (s.reloadT <= 0 && w) { s.mag[w.key] = w.mag; if (i === this.G.brothers.active) this.G.haptics?.reloaded?.(); }
     }
     if (s.move) { s.move.t += dt; if (s.move.t > s.move.dur) s.move = null; }
     if (s.slash) { s.slash.t += dt; if (s.slash.t > 0.42) s.slash = null; }
@@ -244,9 +336,9 @@ export class Combat {
     if (pressed && !w.automatic) s.queued = true;
     this.aim(i, w);
     const want = w.automatic ? held || pressed : s.queued;
-    if (want && s.reloadT <= 0 && s.fireT <= 0 && s.aim >= 0.55) this.aim(i, w, true);
-    if (!want || s.reloadT > 0 || s.fireT > 0 || s.aim < 0.55) return;
-    if ((s.mag[w.key] ?? w.mag) <= 0) { this.reload(i); return; }
+    if (want && s.reloadT <= 0 && s.fireT <= 0 && s.aim >= 0.22) this.aim(i, w, true);
+    if (!want || s.reloadT > 0 || s.fireT > 0 || s.aim < 0.22) return;
+    if ((s.mag[w.key] ?? w.mag) <= 0) { if (i === this.G.brothers.active && s.reloadT <= 0) this.G.haptics?.dry?.(); this.reload(i); return; }
     s.queued = false;
     s.fireT = shotInterval(w);
     s.mag[w.key] = (s.mag[w.key] ?? w.mag) - 1;
@@ -287,6 +379,7 @@ export class Combat {
     return { p: hit.p.clone(), hit };
   }
   shoot(i, w) {
+    if (w.throwable || w.launcher) { this.fireProjectile(i, w); return; }
     const G = this.G, B = G.brothers, b = B.b[i], s = this.s[i];
     const o = s.posed ? s.muzzle.clone() : new THREE.Vector3(b.x + s.aimDir.x * 0.6, b.y + 1.4, b.z + s.aimDir.z * 0.6);
     // free aim: the rounds go down the crosshair's line, so what's under the crosshair is what's hit. (Fired from
@@ -295,7 +388,9 @@ export class Combat {
     // shooting through a wall you're pressed against.
     const line = !G.aimAssist && i === B.active ? this.camLine(b) : null;
     const from = line ? line.o : o, base = line ? line.d : s.aimDir;
-    const dirs = spreadDirs(w, [base.x, base.y, base.z], s.aim > 0.9);
+    const de = i === B.active && !!G.special?.deadeye;
+    const wEff = de ? { ...w, spread: (w.spread || 0) * 0.25 } : w;
+    const dirs = spreadDirs(wEff, [base.x, base.y, base.z], s.aim > 0.85 || de, Math.random, de ? 0 : (s.bloom || 0));
     let hitSomeone = false;
     for (const d of dirs) {
       let dir = new THREE.Vector3(...d), hit = this.trace(from, dir, w.range, i), td = dir, tt = hit.t;
@@ -321,11 +416,223 @@ export class Combat {
       this.fx.casing(_c, _b.multiplyScalar(2.2).add(_d.set((Math.random() - 0.5) * 0.6, Math.random() * 0.8, (Math.random() - 0.5) * 0.6)));
     }
     if (w.pump || w.bolt) { s.pump = w.pump ? 0.55 : 0.9; setTimeout(() => { this.sample(w.pump ? 'rack' : 'boltIn', b.x, b.y + 1.3, b.z, 0.5); if (w.pump && s.gun) { _b.set(-1, 0.4, 0).applyQuaternion(s.gunQ); this.fx.casing(s.gun.position.clone(), _b.multiplyScalar(2)); } }, w.pump ? 260 : 420); }
-    s.recoil += w.recoil; s.shake += w.recoil * (i === B.active ? 1 : 0);
+    const deMul = de ? 0.4 : 1;
+    s.recoil += w.recoil * deMul; s.shake += w.recoil * deMul * (i === B.active ? 1 : 0);
+    const ap = w.aimProfile;
+    if (ap) {
+      s.bloom = Math.min(ap.bloomMax || 0.04, (s.bloom || 0) + (ap.bloomStep || 0.008) * deMul);
+      if (i === B.active) this.recoilKick = (this.recoilKick || 0) + (ap.kick || 0.014) * (s.aimHeld ? 0.72 : 1) * deMul;
+    }
     s.aimT = Math.max(s.aimT, 1.6);
     // everyone near runs (the police only come for a killing: wanted.js)
     G.peds.disturb(b.x, b.z, w.fire?.muffle ? 14 : 55, 'gun');
+    if (i === B.active && !w.fire?.muffle) G.events.emit('gunfire', { x: b.x, z: b.z });   // (the public rings it in: wanted.js)
     this.lastShotAt = G.time; void hitSomeone;
+  }
+  // ---------------------------------------------------------------- Frag Grenades & RPG-7 Rocket Projectiles (v0.84)
+  fireProjectile(i, w) {
+    const G = this.G, B = G.brothers, b = B.b[i], s = this.s[i];
+    const line = i === B.active ? this.camLine(b) : null;
+    const dir = (line ? line.d.clone() : s.aimDir.clone()).normalize();
+    const o = s.posed ? s.muzzle.clone() : new THREE.Vector3(b.x + dir.x * 0.65, b.y + 1.48, b.z + dir.z * 0.65);
+    const grp = new THREE.Group();
+    if (w.throwable) {
+      // Frag grenade mesh with blinking red fuse LED
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardNodeMaterial({ color: 0x3b4d2b, roughness: 0.6, metalness: 0.25 }));
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), new THREE.MeshBasicNodeMaterial({ color: 0xff2211 }));
+      led.position.set(0, 0.055, 0);
+      grp.add(body, led);
+      grp.position.copy(o);
+      G.scene.add(grp);
+      const vel = dir.clone().multiplyScalar(18.5).addScaledVector(UP, 5.2);
+      this.projectiles.push({ kind: 'grenade', mesh: grp, led, pos: o.clone(), vel, fuse: w.fuse || 2.3, t: 0, radius: w.blastRadius || 9.5, dmg: w.damage || 240, shooter: i });
+      G.audio?.play?.('swing', o.x, o.y, o.z, 0.35);
+      s.recoil += 0.14;
+    } else {
+      // RPG-7 rocket projectile with glowing orange flame cone
+      const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 10), new THREE.MeshStandardNodeMaterial({ color: 0x2e3c24, roughness: 0.45, metalness: 0.4 }));
+      warhead.rotation.x = Math.PI / 2;
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 8), new THREE.MeshStandardNodeMaterial({ color: 0x26292e, roughness: 0.5, metalness: 0.7 }));
+      tail.rotation.x = Math.PI / 2; tail.position.z = -0.18;
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 8), new THREE.MeshBasicNodeMaterial({ color: 0xff8818 }));
+      flame.rotation.x = -Math.PI / 2; flame.position.z = -0.38;
+      grp.add(warhead, tail, flame);
+      grp.position.copy(o);
+      grp.lookAt(o.clone().add(dir));
+      G.scene.add(grp);
+      const sp = w.rocketSpeed || 58;
+      this.projectiles.push({ kind: 'rpg', mesh: grp, pos: o.clone(), vel: dir.clone().multiplyScalar(sp), life: 4.5, t: 0, smokeT: 0, radius: w.blastRadius || 12.5, dmg: w.damage || 360, shooter: i });
+      // Backblast smoke + launch bang
+      this.fx.flash(o, dir, 0.55);
+      this.fx.puff(o, dir.clone().multiplyScalar(-3.2), [0.75, 0.72, 0.68], 0.85, 0.22, 1.4, 1.1);
+      this.sample('20g', o.x, o.y, o.z, 1.0, 0.55);
+      if (i === B.active) { G.haptics?.shot(w); this.recoilKick = (this.recoilKick || 0) + 0.055; }
+      s.recoil += w.recoil || 0.72; s.shake += 0.65;
+      G.peds.disturb(b.x, b.z, 75, 'gun');
+      if (i === B.active) G.events.emit('gunfire', { x: b.x, z: b.z });
+    }
+    s.aimT = Math.max(s.aimT, 1.4);
+    this.lastShotAt = G.time;
+  }
+  updateProjectiles(dt) {
+    if (!this.projectiles.length) return;
+    const G = this.G;
+    for (let k = this.projectiles.length - 1; k >= 0; k--) {
+      const pr = this.projectiles[k];
+      pr.t += dt;
+      if (pr.kind === 'grenade') {
+        pr.vel.y -= 14.5 * dt;
+        const step = pr.vel.clone().multiplyScalar(dt);
+        const nx = pr.pos.x + step.x, ny = pr.pos.y + step.y, nz = pr.pos.z + step.z;
+        if (G.tiles.insideBuilding(nx, nz, ny)) {
+          pr.vel.x *= -0.45; pr.vel.z *= -0.45;
+          G.audio?.tap?.('tile', 0.16, 1.5);
+        } else {
+          pr.pos.set(nx, ny, nz);
+        }
+        const gy = G.tiles.ground(pr.pos.x, pr.pos.z, pr.pos.y + 0.4);
+        if (gy != null && pr.pos.y <= gy + 0.06) {
+          pr.pos.y = gy + 0.06;
+          if (Math.abs(pr.vel.y) > 1.2) { pr.vel.y = -pr.vel.y * 0.42; G.audio?.tap?.('tile', 0.14, 1.3); }
+          else pr.vel.y = 0;
+          pr.vel.x *= Math.exp(-3.2 * dt); pr.vel.z *= Math.exp(-3.2 * dt);
+        }
+        pr.mesh.position.copy(pr.pos);
+        pr.mesh.rotation.x += pr.vel.length() * dt * 2.5;
+        if (pr.led) pr.led.visible = Math.floor(pr.t * (pr.t > pr.fuse * 0.65 ? 14 : 5)) % 2 === 0;
+        if (pr.t >= pr.fuse) {
+          this.detonate(pr.pos, pr.radius, pr.dmg);
+          G.scene.remove(pr.mesh);
+          this.projectiles.splice(k, 1);
+        }
+      } else {
+        // RPG rocket: straight high-speed flight + thick smoke trail + impact detonation
+        const dist = pr.vel.length() * dt;
+        const dir = pr.vel.clone().normalize();
+        const hit = this.trace(pr.pos, dir, dist + 0.45, pr.shooter);
+        if (hit.kind !== 'none' || pr.t >= pr.life) {
+          this.detonate(hit.kind !== 'none' ? hit.p : pr.pos, pr.radius, pr.dmg);
+          G.scene.remove(pr.mesh);
+          this.projectiles.splice(k, 1);
+          continue;
+        }
+        pr.pos.addScaledVector(dir, dist);
+        pr.mesh.position.copy(pr.pos);
+        pr.smokeT -= dt;
+        if (pr.smokeT <= 0) {
+          pr.smokeT = 0.025;
+          this.fx.puff(pr.pos, dir.clone().multiplyScalar(-2.2), [0.82, 0.80, 0.76], 0.7, 0.14, 0.85, 0.9);
+        }
+      }
+    }
+  }
+  detonate(pos, radius, dmg) {
+    const G = this.G;
+    // Audio blast + camera shake + haptics
+    G.audio?.explosion?.(pos.x, pos.y, pos.z, 1.25);
+    const me = G.brothers.me, dMe = Math.hypot(me.x - pos.x, me.z - pos.z);
+    const s = this.s[G.brothers.active];
+    if (s) s.shake = Math.min(2.2, (s.shake || 0) + Math.max(0.2, 1.8 * (1 - dMe / 65)));
+    G.haptics?.rumble?.(0.95, 0.85, 360);
+    // Fiery blast puffs, dark smoke plume & flying debris (v0.89: the full rocket explosion, fireFx.js, and its scorch)
+    G.fireFx?.explosion?.(pos.x, pos.y, pos.z, 1.0, 'rocket');
+    { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
+    this.fx.flash(pos, UP, 2.4);
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.05 + Math.random() * 0.4;
+      const v = new THREE.Vector3(Math.cos(a) * (2.5 + Math.random() * 3), 2.5 + Math.random() * 4.5, Math.sin(a) * (2.5 + Math.random() * 3));
+      this.fx.puff(pos, v, k < 3 ? [1.0, 0.48, 0.08] : [0.16, 0.15, 0.14], 0.95, 0.45, 2.8 + Math.random() * 1.6, 1.2 + Math.random() * 0.9);
+    }
+    G.breakables?.debris?.burst?.('drop', 18, pos.x, pos.y + 0.3, pos.z, 0, 5.5, 0, 6.5, [0.22, 0.18, 0.15]);
+    G.peds?.disturb?.(pos.x, pos.z, 120, 'blaze');
+    G.events.emit('explosion', { x: pos.x, y: pos.y, z: pos.z, by: 'player' });   // (a crime: wanted.js)
+    const gy = G.tiles.ground(pos.x, pos.z, pos.y + 1);
+    if (gy != null) this.fx.hole(new THREE.Vector3(pos.x, gy + 0.02, pos.z), UP, radius * 0.28, [0.06, 0.05, 0.05]);
+    // Blast damage to NPCs (snapshot list so deaths/bails never mutate during iteration)
+    for (const p of [...(G.peds?.list || [])]) {
+      if (p.gone) continue;
+      const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz);
+      if (d > radius) continue;
+      const falloff = 1 - d / radius;
+      const dir = Math.atan2(dz, dx);
+      G.peds.hurt?.(p, dir, 'shot', dmg * (0.4 + 0.8 * falloff), { s: 1.6, push: 2.8 * (0.5 + falloff), zone: 'torso', big: true, by: 'player', how: 'explosion' });
+      G.gore?.hit?.(p, new THREE.Vector3(p.x, p.y + 1.1, p.z), new THREE.Vector3(Math.cos(dir), 0.3, Math.sin(dir)), { zone: 'torso', lethal: p.dead, big: true });
+    }
+    // Blast damage & safe staggered detonation to vehicles (snapshot & sort closest-first so multi-car blasts never crash)
+    const hitCars = [];
+    for (const v of [...(G.traffic?.list || [])]) {
+      if (v.hidden || v.dead || !v.def) continue;
+      const dx = v.x - pos.x, dz = v.z - pos.z, d = Math.hypot(dx, dz);
+      if (d > radius + 2.5) continue;
+      hitCars.push({ v, dx, dz, d, falloff: Math.max(0.2, 1 - d / (radius + 2.5)) });
+    }
+    hitCars.sort((a, b) => a.d - b.d);
+    if (hitCars.some(h => h.v.law || h.v.kind === 'police')) G.events.emit('copShot', {});   // (a rocket into a police car: wanted.js)
+    let chainIdx = 0;
+    for (const { v, dx, dz, falloff } of hitCars) {
+      if (falloff > 0.42 && !v.burnt && G.vfire) {
+        if (chainIdx === 0) {
+          G.vfire.explode(v, 'player', pos);   // (thrown away from where the round hit)
+        } else {
+          // Stagger secondary car explosions slightly for a dramatic, zero-crash chain reaction
+          const delay = 0.14 + (chainIdx - 1) * 0.16;
+          if (!v.burning) G.vfire.ignite(v, { by: 'player', fuse: delay, quiet: true });
+          else if (v.fire && !v.fire.exploded) v.fire.fuse = Math.min(v.fire.fuse, delay);
+        }
+        chainIdx++;
+      } else {
+        G.vfire?.shot?.(v, 'tank', { damage: dmg * falloff, by: 'player' }, 'player');
+      }
+      if (v.ph) {
+        const l = Math.hypot(dx, dz) || 1;
+        v.ph.vx += (dx / l) * 11 * falloff;
+        v.ph.vz += (dz / l) * 11 * falloff;
+        v._kick = [falloff * 4, (Math.random() - 0.5) * 3];
+      }
+    }
+    G.peds?.disturb?.(pos.x, pos.z, 95, 'gun');
+  }
+  // ---------------------------------------------------------------- Call of Duty First-Person Viewmodel Rigging (v0.84 / v0.85)
+  poseFirstPerson(i, dt) {
+    const G = this.G, B = G.brothers, s = this.s[i], w = this.weapon(i);
+    if (!w) { this.ensureGun(i, null); s.posed = false; return; }
+    this.ensureGun(i, w.key);
+    if (!s.gun) return;
+    const ab = B.cam.aimBlend || 0;
+    // Hide the 3D viewmodel while looking through (or zooming into) the optical sniper scope
+    if (B.scopeActive || (w.aimProfile?.scope && ab > 0.14)) { s.gun.visible = false; s.posed = false; return; }
+    s.gun.visible = true;
+    const cam = G.camera;
+    cam.updateMatrixWorld(true);
+    const sp = B.speedNow || 0, phase = B.actor[i]?.phase || 0;
+    const swayAmt = (1 - ab * 0.80) * (sp > 0.25 ? 1 : 0.20);
+    const swayX = Math.cos(phase) * 0.013 * swayAmt;
+    const swayY = Math.abs(Math.sin(phase)) * -0.011 * swayAmt + Math.sin(G.time * 1.8) * 0.0022 * (1 - ab * 0.6);
+    const isPistol = w.hold === 'pistol', isRpg = !!w.launcher, isGrenade = !!w.throwable, isSniper = !!w.aimProfile?.scope;
+    // CoD hip-fire offset (lower-right) smoothly blending to crisp eye-line ADS when holding Aim
+    const hipX = isRpg ? 0.25 : isGrenade ? 0.22 : isPistol ? 0.17 : isSniper ? 0.21 : 0.20;
+    const hipY = isRpg ? -0.16 : isGrenade ? -0.19 : isPistol ? -0.16 : isSniper ? -0.18 : -0.18;
+    const hipZ = isRpg ? -0.38 : isGrenade ? -0.34 : isPistol ? -0.38 : isSniper ? -0.44 : -0.42;
+    const adsX = isRpg ? 0.08 : isGrenade ? 0.12 : 0.0;
+    const adsY = isRpg ? -0.09 : isGrenade ? -0.14 : isPistol ? -0.082 : -0.096;
+    const adsZ = isRpg ? -0.32 : isGrenade ? -0.30 : isPistol ? -0.32 : -0.34;
+    const reloadDip = s.reloadT > 0 ? Math.sin(clamp(1 - s.reloadT / (w.reload || 1.5), 0, 1) * Math.PI) * 0.16 : 0;
+    const recZ = Math.min(0.11, s.recoil * 0.09);
+    const recPitch = Math.min(0.24, s.recoil * 0.28);
+    const lx = hipX + (adsX - hipX) * ab + swayX;
+    const ly = hipY + (adsY - hipY) * ab + swayY - reloadDip;
+    const lz = hipZ + (adsZ - hipZ) * ab + recZ;
+    // Transform from camera local space (+X right, +Y up, -Z forward) to world space; weapon bore is +Z so rotate Y by PI
+    const pos = _a.set(lx, ly, lz).applyMatrix4(cam.matrixWorld);
+    const qFlip = _q.setFromEuler(new THREE.Euler(recPitch - reloadDip * 1.4, Math.PI, reloadDip * 0.9, 'YXZ'));
+    s.gunQ.copy(cam.quaternion).multiply(qFlip);
+    s.gun.position.copy(pos);
+    s.gun.quaternion.copy(s.gunQ);
+    s.gun.updateMatrixWorld(true);
+    const mOff = w.muzzle || [0, 0, 0.25];
+    s.muzzle.set(mOff[0] * w.scale, mOff[1] * w.scale, mOff[2] * w.scale).applyQuaternion(s.gunQ).add(s.gun.position);
+    s.posed = true;
+    void dt;
   }
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }
   trace(o, d, range, shooter) {
@@ -416,6 +723,14 @@ export class Combat {
       }
       case 'car': {
         const v = hit.v;
+        // (v0.91) a round into the rider of a bike, moped or scooter: above the seat it's them it hits. They're shot off
+        // it (killed by a head shot or a heavy round, otherwise hurt and down) and the bike goes over and slides
+        if (rideable(v) && p.y - v.y > 0.72) {
+          const head = p.y - v.y > 1.42, dmg = w.damage * (head ? 4 : 1.3);
+          const rp = G.carjack?.shootRider?.(v, Math.atan2(d.z, d.x), dmg, head ? 'head' : 'torso', !!(w.damage >= 40 || head));
+          if (rp) G.gore?.hit?.(rp, p.clone ? p.clone() : p, d, { zone: head ? 'head' : 'torso', lethal: !!rp.dead, big: w.damage >= 40 });
+          break;
+        }
         D?.spark(5, p.x, p.y, p.z, -d.x * 3, 2, -d.z * 3, 3.5);
         fx.puff(p, _b.set(-d.x, 0.6, -d.z), [0.5, 0.5, 0.52], 0.4, 0.08, 0.35, 0.6);
         // glass up at window height, metal below
@@ -425,7 +740,7 @@ export class Combat {
         if (!v.dmg) v.dmg = [0, 0, 0, 0];
         const c = Math.cos(v.heading), s = Math.sin(v.heading), lx = (p.x - v.x) * c + (p.z - v.z) * s, lz = -(p.x - v.x) * s + (p.z - v.z) * c;
         const zone = Math.abs(lx) / v.def.L > Math.abs(lz) / v.def.W ? (lx > 0 ? 0 : 1) : (lz > 0 ? 3 : 2);
-        v.dmg[zone] = Math.min(1, v.dmg[zone] + 0.012 * w.damage / 30);
+        v.dmg[zone] = Math.min(1, v.dmg[zone] + 0.012 * w.damage / 30 * armourK(v));
         if (!v.player && !v.parked && v.kind === 'traffic') v.panic = 6;
         // a tyre: low down by a wheel it goes flat and that corner of the car sinks (vehicles.js)
         const L = v.def.L, Wd = v.def.W;
@@ -446,15 +761,23 @@ export class Combat {
         const fxh = Math.cos(hf), fzh = Math.sin(hf), along = d.x * fxh + d.z * fzh, lat = (p.x - ped.x) * -fzh + (p.z - ped.z) * fxh;
         const zone = ped.dead ? 'torso' : rel > 1.5 ? 'head' : rel < 0.95 ? 'leg' : Math.abs(lat) > 0.17 && rel > 1.05 ? 'arm' : 'torso';
         // a round to the head kills, whatever the gun (as in GTA)
-        const mul = { head: 99, torso: 1, arm: 0.5, leg: 0.6 }[zone];
+        const mul = { head: Math.max(99, w.headMult || 3), torso: 1, arm: 0.52, leg: 0.62 }[zone];
         const wasDead = ped.dead, lying = ped.dead || (ped.fall || 0) > 0.5, big = !!w.pellets || w.damage >= 60;
-        G.peds.hurt?.(ped, Math.atan2(d.z, d.x), 'shot', w.damage * mul, { s: Math.min(1.4, w.damage / 30), head: zone === 'head', zone, fromBack: along > 0.3, sideHit: lat > 0 ? 1 : -1, by: 'player', how: 'shot', big });
+        const push = (w.stoppingPower || 1) * (hit.t < 10 && w.pellets ? 1.35 : 1);
+        G.peds.hurt?.(ped, Math.atan2(d.z, d.x), 'shot', w.damage * mul, { s: Math.min(1.5, w.damage / 28), push, head: zone === 'head', zone, fromBack: along > 0.3, sideHit: lat > 0 ? 1 : -1, by: 'player', how: 'shot', big });
         // the blood (gore.js): the full spray for the first round or pellet to hit them, a little more for the rest
         const again = ped._goreT === G.time; ped._goreT = G.time;
         if (G.gore && !again) G.gore.hit(ped, p, d, { zone, lethal: ped.dead && !wasDead, big, lying });
         else if (G.gore) G.gore.wound(ped, p, d, { zone, big, lying });
         else D?.burst('drop', 3, p.x, p.y, p.z, d.x * 2, 0.6, d.z * 2, 0.8, [0.3, 0.01, 0.01]);
         if (!again) G.audio?.play?.('punch', p.x, p.y, p.z, 0.22);
+        // Crisp hitmarker & headshot confirmation feedback (v0.79) + Dead Eye meter refill (v0.83)
+        if (!wasDead) {
+          this.hitMarkerT = 0.22;
+          this.hitMarkerCrit = zone === 'head' || (ped.dead && !wasDead);
+          if (!again) G.audio?.tap?.('tile', this.hitMarkerCrit ? 0.22 : 0.14, this.hitMarkerCrit ? 2.6 : 1.9);
+          if (!G.special?.deadeye && !again && (zone === 'head' || ped.dead)) G.special?.reward?.(zone === 'head' ? 0.22 : 0.12);
+        }
         if (ped.officer) G.events.emit('copShot', { p: ped });   // shooting at the police brings in the armed units (wanted.js)
         break;
       }
@@ -480,15 +803,59 @@ export class Combat {
     let target = null, bd = 1e9;
     for (const p of G.peds.list) {
       if (p.dead) continue;
-      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > 2.1 || d < 0.2) continue;
-      const c = (dx * fx + dz * fz) / d; if (c < 0.35) continue;
-      if (d < bd) { bd = d; target = p; }
+      if (p.fall > 0.5 || p.react?.type === 'down') continue;   // (down: that's a stamp)
+      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > 3.2 || d < 0.2) continue;   // (v0.91: a lunge reaches 3 m)
+      const c = (dx * fx + dz * fz) / d; if (c < (d > 2 ? 0.6 : 0.35)) continue;
+      const sc = d - (p.fight ? 0.6 : 0);   // (whoever's fighting you first)
+      if (sc < bd) { bd = sc; target = p; }
     }
     if (target) { me.heading = Math.atan2(target.z - me.z, target.x - me.x); a.heading = me.heading; }
     const kick = name === 'kick';
+    // (v0.91) nobody standing in front, but someone down at your feet: a stamp
+    if (!target) { const down = this.downedNear(me, 1.7); if (down) return this.stamp(i, down); }
     s.move = { name, hand, reach, swing, reaction, dmg, t: 0, dur: kick ? 0.95 : name === 'hook' ? 0.42 : 0.34, at: kick ? 0.36 : 0.1, landed: false, target, kick };
     if (kick) { a.kickT = 0.95; a.kickClip = 'front_kick_02'; }
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.18);
+  }
+  // (v0.91) the heavy: a wound-up kick that knocks them flat
+  heavy(i) {
+    const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
+    const target = this.frontTarget(me, 3.2);
+    if (!target) { const down = this.downedNear(me, 1.7); if (down) return this.stamp(i, down); }
+    if (target) { me.heading = Math.atan2(target.z - me.z, target.x - me.x); a.heading = me.heading; }
+    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 30, t: 0, dur: 0.95, at: 0.38, landed: false, target, kick: true, heavy: true, lunge: 7 };
+    s.guard = 2.5; a.kickT = 0.95; a.kickClip = 'front_kick_01';
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.3); G.haptics?.rumble?.(0.3, 0.2, 90);
+  }
+  // a counter (brawl.js): Cal turns their punch, a hook that puts them down
+  counterMove(i, p) {
+    const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
+    me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
+    s.move = { name: 'hook', hand: 'R', reach: 0.5, swing: 0.55, reaction: 'down', dmg: 32, t: 0, dur: 0.42, at: 0.08, landed: false, target: p, kick: false, heavy: true };
+    s.combo = 2; s.comboT = 1.1; s.guard = 2.5;
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.3);
+  }
+  frontTarget(me, r) {
+    const fx = Math.cos(me.heading), fz = Math.sin(me.heading); let best = null, bd = 1e9;
+    for (const p of this.G.peds.list) {
+      if (p.dead || p.fall > 0.5 || p.react?.type === 'down') continue;
+      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > r || d < 0.2) continue;
+      if ((dx * fx + dz * fz) / d < 0.45) continue; if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  downedNear(me, r) {
+    let best = null, bd = r;
+    for (const p of this.G.peds.list) { if (p.dead || p.carried || !(p.fall > 0.5 || p.react?.type === 'down')) continue; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
+  // a stamp on someone down: it can finish them
+  stamp(i, p) {
+    const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
+    me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
+    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 28, t: 0, dur: 0.8, at: 0.3, landed: false, target: p, kick: true, stamp: true };
+    a.kickT = 0.8; a.kickClip = 'front_kick_02';
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.2);
   }
   slash(i) {
     const G = this.G, me = this.G.brothers.b[i], s = this.s[i];
@@ -498,15 +865,23 @@ export class Combat {
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.25);
   }
   // blows land part-way through the move (called each frame from update via meleeTick)
-  meleeTick(i) {
+  meleeTick(i, dt = 0.016) {
     const G = this.G, B = G.brothers, me = B.b[i], s = this.s[i];
     const m = s.move;
+    // (v0.91) a lunge on to a target a step or two off: Cal covers the gap as the blow comes in, so it connects
+    if (m && m.target && !m.landed && !m.target.dead) {
+      const dx = m.target.x - me.x, dz = m.target.z - me.z, dd = Math.hypot(dx, dz), want = m.kick ? 1.25 : 1.05;
+      if (dd > want) { const step = Math.min(dd - want, dt * (m.lunge || 5.5)); const nx = me.x + dx / dd * step, nz = me.z + dz / dd * step;
+        if (!G.tiles.insideBuilding(nx, nz)) { me.x = nx; me.z = nz; } }
+    }
     if (m && !m.landed && m.t >= m.at) {
       m.landed = true;
       const p = m.target && !m.target.dead && Math.hypot(m.target.x - me.x, m.target.z - me.z) < (m.kick ? 2.0 : 1.75) ? m.target : null;
       if (p) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
-        G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: 1, side: m.hand === 'L' ? -1 : 1, by: 'player' });
+        G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.heavy ? 2.2 : m.stamp ? 0.2 : 1, lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
+        // (v0.91) still standing: they may fight back (brawl.js); an officer: that's an assault on the police
+        if (!p.dead) { if (p.officer) G.events?.emit?.('copShot', { p }); else G.brawl?.provoke?.(p); }
         G.audio?.play?.(m.kick ? 'kick' : 'punch', p.x, p.y + 1.4, p.z, m.kick ? 0.7 : 0.6);
         if (i === G.brothers.active) G.haptics?.hit(m.kick);
         G.slowmo = Math.max(G.slowmo || 0, m.kick ? 0.12 : 0.07);
@@ -531,10 +906,15 @@ export class Combat {
   }
   // ---------------------------------------------------------------- Cal's arms (riggedPeople calls this)
   pose(slot, a, dt) {
+    const B = this.G.brothers;
+    if (B?.firstPerson || B?.scopeActive) {
+      if (slot?.root) slot.root.visible = false;
+      return;
+    }
     const i = 0, s = this.s[i], w = this.weapon(i);
     if (!slot.arms) slot.arms = new HeroArms(slot.body);
     const arms = slot.arms; if (!arms.ok) return;
-    this.meleeTick(i);
+    this.meleeTick(i, dt);
     a.armed = !!w || s.guard > 0;       // no fidgeting with a gun out (riggedPeople)
     const gunVisible = !!w && a.visible !== false;
     this.ensureGun(i, gunVisible ? w.key : null);
@@ -546,10 +926,18 @@ export class Combat {
     const wantTwist = s.aim > 0.02 ? clamp(angDiff(s.aimYaw, a.heading), -TWIST, TWIST) * s.aim : 0;
     s.twist = (s.twist || 0) + (wantTwist - (s.twist || 0)) * Math.min(1, (dt || 0.016) * 14);
     if (Math.abs(s.twist) > 0.005) {
-      for (const [n, k] of [['Spine01', 0.4], ['Spine02', 0.6]]) { const bone = g(n); if (bone) turnWorld(bone, UP, -s.twist * k); }
+      for (const [n, k] of [['Spine01', 0.35], ['Spine02', 0.55], ['Neck', 0.1]]) { const bone = g(n); if (bone) turnWorld(bone, UP, -s.twist * k); }
+    }
+    // Head/neck pitch tracking so Cal visibly looks down the sights when aiming up or down
+    if (w && !w.melee && s.aim > 0.08) {
+      const aimPitch = clamp(-Math.asin(clamp(s.aimDir.y, -0.7, 0.7)), -0.45, 0.45) * s.aim;
+      const hd = a.heading + s.twist, rightAx = _e.set(-Math.sin(hd), 0, Math.cos(hd));
+      const neck = g('Neck'), headB = g('Head');
+      if (neck) turnWorld(neck, rightAx, aimPitch * 0.45);
+      if (headB) turnWorld(headB, rightAx, aimPitch * 0.55);
     }
     // each shot rocks the shoulders back a little (more for the heavy ones), and they settle forward again
-    if (w && !w.melee && s.recoil > 0.01) { const sp = g('Spine02'), hd = a.heading + s.twist; if (sp) turnWorld(sp, _e.set(-Math.sin(hd), 0, Math.cos(hd)), s.recoil * (0.05 + (w.recoil || 0.2) * 0.12)); }
+    if (w && !w.melee && s.recoil > 0.01) { const sp = g('Spine02'), hd = a.heading + s.twist; if (sp) turnWorld(sp, _e.set(-Math.sin(hd), 0, Math.cos(hd)), s.recoil * (0.045 + (w.recoil || 0.2) * 0.11)); }
     const shR = g('R_Upperarm').getWorldPosition(new THREE.Vector3()), shL = g('L_Upperarm').getWorldPosition(new THREE.Vector3());
     const head = g('Head').getWorldPosition(new THREE.Vector3()), chest = g('Spine02').getWorldPosition(new THREE.Vector3());
     const r = new THREE.Vector3().subVectors(shR, shL).setY(0).normalize(), f = new THREE.Vector3().crossVectors(UP, r).normalize();
@@ -564,37 +952,38 @@ export class Combat {
     let grip = new THREE.Vector3();
     const reloading = s.reloadT > 0 ? Math.sin(clamp(1 - s.reloadT / w.reload, 0, 1) * Math.PI) : 0;
     if (w.hold === 'rifle') {
-      // aimed: butt in the shoulder pocket, along the aim. Low ready: muzzle down and in. Running: still low ready,
-      // a little tighter to the body (not slung across the chest, where the arms crossed over)
-      const lowDir = _a.copy(f).multiplyScalar(0.78).addScaledVector(UP, -0.5).addScaledVector(r, -0.22).normalize();
-      const runDir = _b.copy(f).multiplyScalar(0.72).addScaledVector(UP, -0.62).addScaledVector(r, -0.18).normalize();
+      // Tactical low-ready (butt seated solidly in shoulder pocket) transitioning smoothly to tight cheek-weld ADS along aimD
+      const lowDir = _a.copy(f).multiplyScalar(0.88).addScaledVector(UP, -0.30).addScaledVector(r, -0.14).normalize();
+      const runDir = _b.copy(f).multiplyScalar(0.80).addScaledVector(UP, -0.42).addScaledVector(r, -0.18).normalize();
       gF.copy(lowDir).lerp(runDir, run).lerp(aimD, raise).normalize();
-      const pocket = new THREE.Vector3().copy(shR).addScaledVector(r, -0.055).addScaledVector(f, 0.04).addScaledVector(UP, -0.035);
-      pocket.lerp(_c.copy(shR).addScaledVector(UP, -0.12).addScaledVector(f, 0.08).addScaledVector(r, -0.02), low * (1 - run)).lerp(_d.copy(shR).addScaledVector(UP, -0.16).addScaledVector(f, 0.1).addScaledVector(r, -0.03), run * low);
-      this.frame(gF, gU, gL, reloading * 0.5);
+      const pocket = new THREE.Vector3().copy(shR).addScaledVector(r, -0.042).addScaledVector(f, 0.038).addScaledVector(UP, -0.018);
+      pocket.lerp(_c.copy(shR).addScaledVector(UP, -0.08).addScaledVector(f, 0.085).addScaledVector(r, -0.02), low * (1 - run)).lerp(_d.copy(shR).addScaledVector(UP, -0.105).addScaledVector(f, 0.105).addScaledVector(r, -0.03), run * low);
+      this.frame(gF, gU, gL, reloading * 0.48);
       const origin = pocket.clone().sub(this.local(w.butt, w.scale, gF, gU, gL));
       grip.copy(origin).add(this.local(w.grip, w.scale, gF, gU, gL));
     } else {
-      // pistols and SMGs: out in front, eye-high and two-handed when aimed; low and close otherwise
+      // Pistols & SMGs: natural tactical ready stance when lowered, crisp eye-level two-handed Weaver hold when aimed
       const pistol = w.hold === 'pistol';
-      const aimed = new THREE.Vector3().copy(head).addScaledVector(UP, pistol ? -0.17 : -0.3).addScaledVector(f, pistol ? 0.5 : 0.4).addScaledVector(r, 0.04);
-      const lowered = pistol ? new THREE.Vector3().copy(shR).addScaledVector(UP, -0.5).addScaledVector(f, 0.16).addScaledVector(r, 0.05)
-        : new THREE.Vector3().copy(chest).addScaledVector(f, 0.32).addScaledVector(UP, -0.12).addScaledVector(r, 0.12);
+      const aimed = new THREE.Vector3().copy(head).addScaledVector(UP, pistol ? -0.13 : -0.22).addScaledVector(f, pistol ? 0.52 : 0.43).addScaledVector(r, pistol ? 0.025 : 0.04);
+      const lowered = pistol ? new THREE.Vector3().copy(shR).addScaledVector(UP, -0.34).addScaledVector(f, 0.25).addScaledVector(r, 0.055)
+        : new THREE.Vector3().copy(chest).addScaledVector(f, 0.35).addScaledVector(UP, -0.075).addScaledVector(r, 0.07);
       grip.copy(lowered).lerp(aimed, raise);
-      const lowDir = pistol ? _a.copy(f).multiplyScalar(0.4).addScaledVector(UP, -0.92).normalize() : _a.copy(f).multiplyScalar(0.85).addScaledVector(UP, -0.45).addScaledVector(r, -0.12).normalize();
+      const lowDir = pistol ? _a.copy(f).multiplyScalar(0.74).addScaledVector(UP, -0.66).normalize() : _a.copy(f).multiplyScalar(0.90).addScaledVector(UP, -0.28).addScaledVector(r, -0.10).normalize();
       gF.copy(lowDir).lerp(aimD, raise).normalize();
-      this.frame(gF, gU, gL, reloading * 0.6);
+      this.frame(gF, gU, gL, reloading * 0.56);
     }
-    // recoil: back and up
-    grip.addScaledVector(gF, -s.recoil * 0.07).addScaledVector(gU, s.recoil * 0.025);
-    gF.addScaledVector(gU, s.recoil * 0.35).normalize(); this.frame(gF, gU, gL, reloading * 0.5);
-    // right hand on the grip: knuckles forward round it, palm towards the gun's left
+    // recoil: back and up, plus bolt-action right-hand cycle on sniper
+    const boltCycle = w.bolt && s.pump > 0 ? Math.sin(clamp(1 - s.pump / 0.9, 0, 1) * Math.PI) : 0;
+    grip.addScaledVector(gF, -s.recoil * 0.065).addScaledVector(gU, s.recoil * 0.022);
+    gF.addScaledVector(gU, s.recoil * 0.32).normalize(); this.frame(gF, gU, gL, reloading * 0.48 + boltCycle * 0.14);
+    // right hand on the grip: knuckles forward round it, palm towards the gun's left (tucked natural elbow pole)
     const ga = this.dirLocal(w.gripAxis, gF, gU, gL);
     const Fr = _a.copy(gF).addScaledVector(ga, -gF.dot(ga)).normalize().multiplyScalar(0.94).addScaledVector(gL, 0.34).normalize().clone();
     const Nr = gL.clone();
-    const poleR = new THREE.Vector3().copy(UP).multiplyScalar(-0.75).addScaledVector(r, 0.6).addScaledVector(f, -0.25);
-    const oneHanded = w.hold === 'pistol' && raise < 0.35;
-    arms.reach('R', arms.wristFor('R', grip, Fr, Nr), Fr, Nr, poleR, 1);
+    const poleR = new THREE.Vector3().copy(UP).multiplyScalar(-0.82).addScaledVector(r, 0.50).addScaledVector(f, -0.22);
+    const oneHanded = w.hold === 'pistol' && raise < 0.32;
+    const rHandTarget = boltCycle > 0 ? grip.clone().addScaledVector(gU, 0.07 * boltCycle).addScaledVector(gF, -0.05 * boltCycle).addScaledVector(gL, -0.04 * boltCycle) : grip;
+    arms.reach('R', arms.wristFor('R', rHandTarget, Fr, Nr), Fr, Nr, poleR, 1);
     // trigger discipline: the index finger lies straight along the frame until the gun comes up to fire
     const onTrig = clamp(raise * 1.4 - 0.3, 0, 1);
     arms.curl('R', [0.08 + 0.27 * onTrig, 0.06 + 0.49 * onTrig, 0.04 + 0.31 * onTrig], [1.25, 1.35, 0.85], [0.35, 0.45, 0.4], 1);
@@ -602,25 +991,26 @@ export class Combat {
     const palm = arms.palm('R');
     const qg = new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(gL, gU, gF));
     s.gun.quaternion.copy(qg); s.gunQ.copy(qg);
-    s.gun.position.copy(palm.p).sub(this.local(w.grip, w.scale, gF, gU, gL));
+    const gunHandAnchor = boltCycle > 0 ? grip : palm.p;
+    s.gun.position.copy(gunHandAnchor).sub(this.local(w.grip, w.scale, gF, gU, gL));
     s.gun.updateMatrixWorld(true);
     s.muzzle.copy(s.gun.position).add(this.local(w.muzzle, w.scale, gF, gU, gL));
     s.posed = true;
-    // the left hand: under the handguard or pump (slid back for a pump), round the right hand on a pistol, on the
-    // magazine during a reload
+    // the left hand: under the handguard or pump (slid back for a pump), wrapped cleanly round the right hand on a pistol,
+    // or on the magazine during a reload
     const wL = oneHanded ? 0 : 1;
     if (wL > 0) {
       let target, FL, NL;
       if (w.fore) {
-        const back = w.pump && s.pump > 0 ? Math.sin(clamp(1 - s.pump / 0.55, 0, 1) * Math.PI) * 0.07 : 0;
-        target = s.gun.position.clone().add(this.local(w.fore, w.scale, gF, gU, gL)).addScaledVector(gF, -back).addScaledVector(gU, -0.018 * w.scale);
-        FL = _b.copy(gL).multiplyScalar(-0.82).addScaledVector(gF, 0.55).normalize().clone(); NL = gU.clone();
+        const back = w.pump && s.pump > 0 ? Math.sin(clamp(1 - s.pump / 0.55, 0, 1) * Math.PI) * 0.08 : 0;
+        target = s.gun.position.clone().add(this.local(w.fore, w.scale, gF, gU, gL)).addScaledVector(gF, -back).addScaledVector(gU, -0.016 * w.scale);
+        FL = _b.copy(gL).multiplyScalar(-0.80).addScaledVector(gF, 0.58).normalize().clone(); NL = gU.clone();
       } else {
-        target = palm.p.clone().addScaledVector(gL, 0.045).addScaledVector(gF, 0.01).addScaledVector(gU, -0.01);
-        FL = _b.copy(gF).multiplyScalar(0.3).addScaledVector(gU, -0.95).normalize().clone(); NL = gL.clone().negate();
+        target = palm.p.clone().addScaledVector(gL, 0.036).addScaledVector(gF, 0.018).addScaledVector(gU, -0.012);
+        FL = _b.copy(gF).multiplyScalar(0.55).addScaledVector(gU, -0.82).normalize().clone(); NL = gL.clone().negate();
       }
       if (reloading > 0) { const mag = s.gun.position.clone().add(this.local(w.grip, w.scale, gF, gU, gL)).addScaledVector(gU, -0.09).addScaledVector(gF, 0.06); target.lerp(mag, reloading); }
-      const poleL = new THREE.Vector3().copy(UP).multiplyScalar(-0.85).addScaledVector(r, -0.45).addScaledVector(f, -0.1);
+      const poleL = new THREE.Vector3().copy(UP).multiplyScalar(-0.88).addScaledVector(r, -0.40).addScaledVector(f, -0.12);
       arms.reach('L', arms.wristFor('L', target, FL, NL), FL, NL, poleL, wL);
       arms.curl('L', [1.0, 1.1, 0.7], [1.05, 1.15, 0.75], [0.3, 0.4, 0.3], wL);
     }
@@ -710,8 +1100,10 @@ function raySegment(o, d, A, B, r) {
   return Math.max(0, sc - Math.sqrt(r * r - dist2));
 }
 // ray against a vehicle's box (heading, length, width, height off its wheels)
+// a two-wheeler with someone on it (not yours, not parked, not already down)
+const rideable = v => v.def?.wheels === 2 && !v.player && !v.parked && !v.fallenBike && v.occupied !== false;
 function rayBox(o, d, v) {
-  const c = Math.cos(v.heading), s = Math.sin(v.heading), H = v.def.H || 1.45;
+  const c = Math.cos(v.heading), s = Math.sin(v.heading), H = Math.max(v.def.H || 1.45, rideable(v) ? 1.8 : 0);   // (v0.91: a rider sat up on a bike is in the box)
   const ox = o.x - v.x, oz = o.z - v.z;
   const lo = [ox * c + oz * s, o.y - v.y, -ox * s + oz * c], ld = [d.x * c + d.z * s, d.y, -d.x * s + d.z * c];
   const mn = [-v.def.L / 2, 0.15, -v.def.W / 2], mx = [v.def.L / 2, H, v.def.W / 2];

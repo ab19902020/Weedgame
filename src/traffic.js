@@ -56,7 +56,7 @@ export class Traffic {
       const type=this.rand();
       if (!town && /motorway|trunk/.test(name)) return 'motorcycle';
       if (!town) return type<.55 ? 'motorcycle' : 'moped';
-      return type<.18 ? 'dirtbike' : type<.36 ? 'motorcycle' : type<.49 ? 'moped' : type<.67 ? 'bicycle' : type<.83 ? 'ebike' : 'escooter';
+      return type<.18 ? 'dirtbike' : type<.36 ? 'motorcycle' : type<.49 ? 'moped' : type<.59 ? 'bicycle' : type<.67 ? 'bmx' : type<.83 ? 'ebike' : 'escooter';
     }
     return this.randomModel();
   }
@@ -71,7 +71,7 @@ export class Traffic {
     v.style = style;
     v.v0f = c ? 0.82 + R() * 0.1 : a ? 1.04 + R() * 0.12 : 0.9 + R() * 0.16;        // desired speed factor
     if (v.model === 'moped') v.v0f *= 0.62;
-    if (isCycle(v.model) || v.model==='escooter') { v.v0f*=.55; v.citySpeed = v.model==='bicycle'?5.3:v.model==='ebike'?7.5:6.3; v.v=Math.min(v.v,v.citySpeed); }
+    if (isCycle(v.model) || v.model==='escooter') { v.v0f*=.55; v.citySpeed = v.model==='bicycle'?5.3:v.model==='bmx'?5.8:v.model==='ebike'?7.5:6.3; v.v=Math.min(v.v,v.citySpeed); }
     v.T = c ? 1.8 + R() * 0.6 : a ? 0.95 + R() * 0.3 : 1.25 + R() * 0.45; v.s0 = c ? 2.6 + R() : a ? 1.5 + R() * 0.5 : 2 + R();
     v.amax = v.model.startsWith('bus') ? 1.0 : v.model === 'escooter' ? 1.1 : v.model === 'moped' ? 1.4 : c ? 1.2 + R() * 0.4 : a ? 2.2 + R() * 0.6 : 1.6 + R() * 0.6;
     v.bc = c ? 1.8 : a ? 2.8 : 2.2;
@@ -82,7 +82,7 @@ export class Traffic {
   }
   spawnAt(h, s, opts = {}) {
     const model = opts.model || this.pickModel(h);
-    const v = this.add({ kind: opts.kind || 'traffic', model, paint: opts.paint ?? paintFor(model, this.rand()), h, s, lane: 0, route: [h], ri: 0, v: opts.v ?? Math.min(12, this.net.speed[h >> 1] / 3.6 * 0.8) });
+    const v = this.add({ kind: opts.kind || 'traffic', model, paint: opts.paint ?? paintFor(model, this.rand()), h, s, lane: 0, route: [h], ri: 0, v: opts.v ?? Math.min(12, this.net.speed[h >> 1] / 3.6 * 0.8), _fade: opts.fade ?? 0 });
     this.driver(v);
     if (opts.route) { v.route = opts.route; v.ri = opts.ri || 0; v.h = v.route[v.ri]; }
     v.lane = Math.floor(this.rand() * this.net.laneCount(v.h));
@@ -145,12 +145,58 @@ export class Traffic {
       else { const k = Math.min(1, 0.6 / d) * 0.25; v.x += (tx - v.x) * k; v.z += (tz - v.z) * k; }
     }
     if (!v._offLane) { v.x = tx; v.z = tz; }
-    const ty = t[1] + 0.05;
-    v.y = v.y && Math.abs(v.y - ty) < 3 ? v.y + (ty - v.y) * 0.35 : ty;
-    v.heading = !dt || v.heading == null ? hd : lerpAngle(v.heading,hd,1-Math.exp(-dt*13));
-    // pitch from grade
-    const ahead = this.net.at(v.h, Math.min(this.net.len[v.h >> 1], v.s + 2), this.tmp)[1];
-    v.pitch = Math.atan2(ahead + 0.05 - ty, 2) * 0.8;
+    const baseY = t[1] + 0.045;
+    const prevHd = v.heading;
+    v.heading = !dt || v.heading == null ? hd : lerpAngle(v.heading, hd, 1 - Math.exp(-dt * 11));
+    const L = this.net.len[v.h >> 1];
+    const halfWb = Math.max(0.7, (v.def?.wb ?? 2.6) * 0.5);
+    const s0 = Math.max(0, v.s - halfWb), s1 = Math.min(L, v.s + halfWb);
+    const y0 = this.net.at(v.h, s0, this.tmp)[1], y1 = this.net.at(v.h, s1, this.tmp)[1];
+    let ty = baseY;
+    let gradePitch = Math.atan2(y1 - y0, Math.max(0.5, s1 - s0));
+    let roadRoll = 0;
+    // Nearby visible NPC cars, buses, police, ambulances, and fire engines conform directly
+    // to the rendered road/bridge triangles so tyres never sink or float on hills or cambers.
+    if (v.near && this.tiles?.vehicleGround) {
+      const refY = Number.isFinite(v.y) && Math.abs(v.y - baseY) < 1.5 ? v.y : baseY;
+      const gC = this.tiles.vehicleGround(v.x, v.z, refY);
+      if (gC != null && Math.abs(gC - baseY) < 1.2) {
+        const fx = Math.cos(v.heading), fz = Math.sin(v.heading);
+        const gF = this.tiles.vehicleGround(v.x + fx * halfWb, v.z + fz * halfWb, gC);
+        const gR = this.tiles.vehicleGround(v.x - fx * halfWb, v.z - fz * halfWb, gC);
+        if (gF != null && gR != null && Math.abs(gF - gR) < 1.4) {
+          ty = Math.max(gC, (gF + gR) * 0.5);
+          gradePitch = Math.atan2(gF - gR, halfWb * 2);
+        } else {
+          ty = gC;
+        }
+        if (v.def?.wheels !== 2) {
+          const rx = -fz, rz = fx, hw = Math.max(0.4, (v.def?.W ?? v.def?.w ?? 1.8) * 0.42);
+          const gL = this.tiles.vehicleGround(v.x - rx * hw, v.z - rz * hw, ty);
+          const gRt = this.tiles.vehicleGround(v.x + rx * hw, v.z + rz * hw, ty);
+          if (gL != null && gRt != null && Math.abs(gL - gRt) < 0.7) {
+            roadRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(gL - gRt, hw * 2)));
+            ty = Math.max(ty, (gL + gRt) * 0.5);
+          }
+        }
+      }
+    }
+    const dy = Number.isFinite(v.y) ? Math.abs(ty - v.y) : 99;
+    v.y = dy < 0.08 || dy >= 1.5 || !dt ? ty : v.y + (ty - v.y) * Math.min(1, dt * 22);
+    // pitch from actual road grade + gentle acceleration squat / braking nose-dive
+    const dive = v.accSmooth != null ? Math.max(-0.04, Math.min(0.025, -v.accSmooth * 0.0055)) : 0;
+    const targetPitch = Math.max(-0.32, Math.min(0.32, gradePitch + dive));
+    v.pitch = !dt || v.pitch == null ? targetPitch : v.pitch + (targetPitch - v.pitch) * Math.min(1, dt * 16);
+    // road camber roll + subtle cornering body roll so vehicles hug cambered hills naturally
+    let bodyRoll = 0;
+    if (dt > 0.001 && prevHd != null) {
+      let dH = v.heading - prevHd;
+      while (dH > Math.PI) dH -= Math.PI * 2;
+      while (dH < -Math.PI) dH += Math.PI * 2;
+      bodyRoll = Math.max(-0.07, Math.min(0.07, -(dH / dt) * Math.min(v.v || 0, 22) * 0.009));
+    }
+    const targetRoll = Math.max(-0.26, Math.min(0.26, roadRoll + bodyRoll));
+    v.roll = !dt || v.roll == null ? targetRoll : v.roll + (targetRoll - v.roll) * Math.min(1, dt * 10);
   }
   // ----------------------------------------------------------------- routing
   extend(v) {
@@ -266,6 +312,112 @@ export class Traffic {
     }
     return false;
   }
+  // ----------------------------------------------------------------- 2D spatial index (zero-allocation per frame)
+  buildSpatial(focus) {
+    const sp = this.spatial ||= new Map(), spare = this._spSpare ||= [];
+    for (const l of sp.values()) { l.length = 0; spare.push(l); }
+    sp.clear();
+    const R2 = 360 * 360;
+    for (let i = 0; i < this.list.length; i++) {
+      const v = this.list[i];
+      if (v.dead || v.hidden || v.raceHidden || v.x == null) continue;
+      const dx = v.x - focus.x, dz = v.z - focus.z;
+      if (dx * dx + dz * dz > R2) continue;
+      const key = (Math.floor(v.x / 16) * 65536) + Math.floor(v.z / 16);
+      let l = sp.get(key); if (!l) sp.set(key, l = spare.pop() || []);
+      l.push(v);
+    }
+    return sp;
+  }
+  vehiclePriority(v) {
+    const r = v.h != null ? (this.rank[v.h >> 1] || 0) : 0;
+    const idNum = parseInt(String(v.id || '0').replace(/\D+/g, ''), 10) || 0;
+    return (v.player ? 1e8 : 0) + (v.siren ? 1e7 : 0) + (v.kind === 'bus' ? 1e6 : 0) + r * 1e4 - (idNum % 9999);
+  }
+  // Full 2D spatial swept-box + crossing-intersection gap check across all edges, merges, roundabouts & parked cars.
+  // Prevents vehicles from ever driving through one another at junctions, bends, lane changes or merges.
+  spatialGap(v, gap, lv, lead) {
+    const sp = this.spatial;
+    if (!sp || !sp.size || v.x == null) return { gap, lv, lead };
+    const hd = v.heading || 0, c = Math.cos(hd), s = Math.sin(hd);
+    const vLen = v.len || 4.4, vW = v.def?.W || 1.9, vv = v.v || 0;
+    const look = Math.min(34, Math.max(12, vv * 2.3 + vLen));
+    const cx0 = Math.floor((Math.min(v.x, v.x + c * look) - 6) / 16);
+    const cx1 = Math.floor((Math.max(v.x, v.x + c * look) + 6) / 16);
+    const cz0 = Math.floor((Math.min(v.z, v.z + s * look) - 6) / 16);
+    const cz1 = Math.floor((Math.max(v.z, v.z + s * look) + 6) / 16);
+    const myPrio = this.vehiclePriority(v);
+    const vy = v.y || 0;
+
+    for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+      const cell = sp.get(cx * 65536 + cz); if (!cell) continue;
+      for (let i = 0; i < cell.length; i++) {
+        const o = cell[i];
+        if (o === v || o.dead || o.hidden || o.raceHidden) continue;
+        if (Math.abs(vy - (o.y || 0)) > 2.4) continue; // separate bridge/flyover level
+        const dx = o.x - v.x, dz = o.z - v.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > (look + 10) * (look + 10)) continue;
+        const ahead = dx * c + dz * s;
+        const lat = -dx * s + dz * c;
+        const oLen = o.len || 4.4, oW = o.def?.W || 1.9;
+        const ohd = o.heading || 0, oc = Math.cos(ohd), os = Math.sin(ohd);
+        const dotDir = c * oc + s * os;
+        const absCos = Math.abs(dotDir), absSin = Math.abs(-s * oc + c * os);
+        const oHalfAhead = oLen * 0.5 * absCos + oW * 0.5 * absSin;
+        const oHalfLat = oW * 0.5 * absCos + oLen * 0.5 * absSin;
+        const latMargin = o.parked ? 0.14 : 0.34;
+        const clearLat = vW * 0.5 + oHalfLat + latMargin;
+
+        // 1. Direct swept corridor ahead (same lane, merge, angled car blocking junction, or encroaching parked car)
+        if (ahead > -0.3 && ahead < look + oHalfAhead && Math.abs(lat) < clearLat) {
+          // Don't brake for oncoming vehicles cleanly in the opposite lane
+          const oncomingClean = dotDir < -0.65 && Math.abs(lat) > (vW + oW) * 0.48;
+          if (!oncomingClean) {
+            // Siren vehicles squeeze past yielding cars pulling onto the kerb
+            if (v.siren && o.yieldTo > 0 && Math.abs(lat) > (vW + oW) * 0.42) continue;
+            const g = ahead - vLen * 0.5 - oHalfAhead;
+            // Deterministic deadlock breaker: if two cars at a junction are mutually stopped facing each other at an angle
+            const bothStopped = vv < 0.45 && (o.v || 0) < 0.45 && !o.parked && !o.player && !o.crashed && !o.brokenDown && !o.atStop;
+            const deadlocked = bothStopped && (v.wait || 0) > 2.0 && (o.wait || 0) > 2.0 && dotDir < 0.55 && myPrio > this.vehiclePriority(o);
+            if (!deadlocked && g > -vLen * 0.65 && g < gap) {
+              gap = Math.max(0.01, g);
+              lv = o.parked ? 0 : Math.max(0, (o.v || 0) * Math.max(0, dotDir));
+              lead = o;
+            }
+          }
+        }
+
+        // 2. Predictive crossing-path check (vehicles intersecting at junctions/roundabouts before entering the box)
+        if (!o.parked && (o.v || 0) > 0.8 && Math.abs(dotDir) < 0.72 && ahead > 0.5 && ahead < look) {
+          const ov = o.v || 0;
+          const vvx = c * Math.max(vv, 4.5), vvz = s * Math.max(vv, 4.5);
+          const ovx = oc * ov, ovz = os * ov;
+          const rvx = ovx - vvx, rvz = ovz - vvz;
+          const rv2 = rvx * rvx + rvz * rvz;
+          if (rv2 > 0.25) {
+            const tCpa = Math.max(0, Math.min(2.6, -(dx * rvx + dz * rvz) / rv2));
+            if (tCpa > 0.05) {
+              const cx2 = dx + rvx * tCpa, cz2 = dz + rvz * tCpa;
+              const minSep = (vLen + oLen) * 0.34 + 0.85;
+              if (cx2 * cx2 + cz2 * cz2 < minSep * minSep) {
+                // Who arrives first? Yield if the other vehicle is closer/faster, is the player, or has higher priority
+                const oAheadToUs = (-dx) * oc + (-dz) * os;
+                const tMe = ahead / Math.max(vv, 3.5);
+                const tOther = Math.max(0, oAheadToUs) / Math.max(ov, 2.5);
+                const shouldYield = o.player || o.siren || (tOther < tMe + 0.35) || (Math.abs(tOther - tMe) <= 0.35 && this.vehiclePriority(o) > myPrio);
+                if (shouldYield) {
+                  const stopG = Math.max(0.05, ahead - vLen * 0.5 - oW * 0.65 - 1.8);
+                  if (stopG < gap) { gap = stopG; lv = 0; lead = o; }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return { gap, lv, lead };
+  }
   // ----------------------------------------------------------------- main update
   update(dt, focus, camInfo) {
     this.focus = focus; this.clock = (this.clock || 0) + dt;
@@ -281,6 +433,7 @@ export class Traffic {
       let l = occ.get(v.h); if (!l) occ.set(v.h, l = spare.pop() || []); l.push(v);
     }
     for (const l of occ.values()) if (l.length > 1) l.sort(byS);
+    this.buildSpatial(focus);
     const R2 = FULL_R * FULL_R;
     for (const v of this.list) {
       if (v.parked || v.player || v.h == null || v.raceHidden) continue;
@@ -291,9 +444,16 @@ export class Traffic {
       if (v.frozen || v.offroad || v.driven) continue;     // off-road police are moved by police.js, pursuit cars by wanted.js
       if (v.crashed || v.brokenDown) { v.v = 0; v.brake = true; v.hazard = true; continue; }
       v.tick=(v.tick||0)+dt;
-      if(v.near || v.tick>=.4 || v.s+v.v*dt>=net.len[v.h>>1]){
+      if(v.near || v.tick>=.35 || v.s+v.v*dt>=net.len[v.h>>1]){
         this.drive(v,v.tick,occ,dt); v.tick=0;
-      } else {v.s+=v.v*dt; this.place(v,dt);}
+      } else {
+        // Even on cheap far ticks, never telescope into a slower/stopped car ahead on the same edge
+        this.leaderGap(v, occ);
+        const step = Math.min(v.v * dt, Math.max(0, this.lgGap - 1.6));
+        v.s += step;
+        if (step < v.v * dt * 0.5) v.v = Math.min(v.v, this.lgV);
+        this.place(v, dt);
+      }
       v.spin = (v.spin + v.v * dt / v.def.wr) % (Math.PI * 2);
       v.lights = camInfo.night > 0.4 || camInfo.rain > 0.4;
     }
@@ -307,7 +467,7 @@ export class Traffic {
     const l = occ.get(v.h);
     if (l) for (const o of l) {
       if (o === v || o.s <= v.s) continue;
-      if (v.siren && o.yieldTo > 0 && o.v < 6) continue;        // blue lights squeeze past cars pulling over
+      if (v.siren && o.yieldTo > 0 && o.v < 8) continue;        // blue lights squeeze past cars pulling over
       if (o.lane !== v.lane && Math.abs(o.lat - v.lat) < 1.2 && net.laneCount(v.h) > 1) continue;
       if (v.passing && Math.abs((o.lat || 0) - (v.lat || 0)) > 1.6) continue;   // overtaking in the opposing lane
       const g = o.s - v.s - o.len / 2 - v.len / 2;
@@ -338,7 +498,24 @@ export class Traffic {
     let vmax = Math.max(4, (net.speed[e] / 3.6) * (v.v0f || 1) * (v.siren ? 1.35 : 1)) * (v.slow || 1);
     if (v.citySpeed) vmax = Math.min(vmax,v.citySpeed);
     if (v.wanderP != null && !v.siren && !v.busData) vmax *= 1 + 0.035 * Math.sin((this.clock || 0) * 0.45 + v.wanderP * 1.7);
+    // Natural mid-edge road curvature speed adaptation: ease off into bends and accelerate smoothly out
+    if (v.near && L > 18 && v.v > 5) {
+      const p0 = net.at(v.h, Math.min(L, v.s + 2), this.tmp);
+      const d0x = p0[3], d0z = p0[4];
+      const p1 = net.at(v.h, Math.min(L, v.s + 16), this.tmp2 || (this.tmp2 = [0, 0, 0, 0, 0]));
+      const cos1 = Math.max(-1, Math.min(1, d0x * p1[3] + d0z * p1[4]));
+      if (cos1 < 0.985) {
+        const ang = Math.acos(cos1);
+        const curv = ang / 14;
+        vmax = Math.min(vmax, Math.max(4.5, Math.sqrt(3.6 / Math.max(0.005, curv))));
+      }
+    }
     this.leaderGap(v, occ); let gap = this.lgGap, lv = this.lgV, lead = this.lgLead;
+    // Full 2D spatial vehicle-to-vehicle check (catches cross-traffic, merges, roundabouts, parked cars & overlapping lanes)
+    if (v.near && this.spatial?.size) {
+      const sg = this.spatialGap(v, gap, lv, lead);
+      gap = sg.gap; lv = sg.lv; lead = sg.lead;
+    }
     let stopAt = 1e9;
     const rem = L - v.s;
     const next=v.route[v.ri+1];
@@ -374,10 +551,10 @@ export class Traffic {
       v.rtWait = v.v < 0.5 ? (v.rtWait || 0) + dt : (v.rtWait || 0);
       if (this.oncoming(v, net.endNode(v.h), occ) && v.rtWait < (v.patience || 20)) stopAt = Math.min(stopAt, rem - 2);
     } else if (rem > 30) v.rtWait = 0;
-    // indicators: signal the coming turn from ~40 m out (UK left = nearside), and when pulling out to pass
+    // indicators: siren kerb pull-over, bus kerb pull-in/out, overtaking, or coming turn from ~40 m out (UK left = nearside)
     const nhI = v.route[v.ri + 1];
     if (nhI != null && (v._ih !== v.h || v._inh !== nhI)) { v._ih = v.h; v._inh = nhI; v._turn = (net.flags[e] & F_ROUNDABOUT) ? null : this.turnOf(v.h, nhI); }
-    v.ind = v.passing && Math.abs(v.lat - v.latT) > 0.3 ? 2 : nhI != null && rem < 40 && v._turn === 'left' ? 1 : nhI != null && rem < 40 && v._turn === 'right' ? 2 : 0;
+    v.ind = v.yieldTo > 0 ? 1 : v.busInd ? v.busInd : v.passing && Math.abs(v.lat - v.latT) > 0.3 ? 2 : nhI != null && rem < 40 && v._turn === 'left' ? 1 : nhI != null && rem < 40 && v._turn === 'right' ? 2 : 0;
     // demand-actuated signals: approaching vehicles register on the detector
     if (approaches && this.sig.detect) for (const [ci, g, stop] of approaches) if (stop - v.s < 60 && stop - v.s > -2) this.sig.detect(ci, g);
     // don't block the junction: next half-edge jammed at its entry
@@ -386,11 +563,11 @@ export class Traffic {
       const l2 = occ.get(nh);
       if (l2 && l2.length && l2[0].s < l2[0].len + 2 && l2[0].v < 1 && l2[0] !== v) stopAt = Math.min(stopAt, rem - 1.5);
     }
-    // zebra / crossing occupancy
+    // zebra / crossing occupancy (look 38 m ahead so drivers brake early and politely)
     const crs = net.crossByEdge.get(e);
-    if (crs) for (const c of crs) {
+    if (crs && !v.siren) for (const c of crs) {
       const cs = (v.h & 1) ? L - c.s : c.s; const d = cs - v.s;
-      if (d > 0 && d < 30 && this.zebraBusy.has(e + ':' + Math.round(c.s))) stopAt = Math.min(stopAt, d - 3);
+      if (d > 0 && d < 38 && this.zebraBusy.has(e + ':' + Math.round(c.s))) stopAt = Math.min(stopAt, d - 3);
     }
     // overtake / change lane when blocked by a stationary obstacle
     if (gap < 14 && lv < (v.siren ? 3 : 0.5) && stopAt > gap + 2 && (v.siren || this.blocking(lead))) {
@@ -418,24 +595,41 @@ export class Traffic {
         if (ahead > 0 && Math.abs(lat) < (o.r || 1) + 1.1) { const g = ahead - v.len / 2 - (o.r || 1); if (g < gap) { gap = Math.max(0.01, g); lv = o.v || 0; lead = 'obstacle'; } }
       }
     }
+    const carGap = gap, carLead = lead;
     if (stopAt < gap) { gap = Math.max(0.01, stopAt); lv = 0; lead = null; }
-    // police with sirens: others pull over
-    if (v.yieldTo > 0) { v.yieldTo -= dt; v.latT = Math.max(v.latT, 0.9); }
-    // IDM
+    // emergency sirens (police, fire, ambulance): pull cleanly to the left kerb with left indicator
+    if (v.yieldTo > 0) {
+      v.yieldTo -= dt;
+      const kerb = Math.min(1.2, Math.max(0.8, (net.width[e] || 6) * 0.2));
+      v.latT = Math.max(v.latT, kerb);
+      v.ind = 1;
+    }
+    // IDM with jerk-limited smooth pedal response (human-like braking/acceleration, urgent braking stays instant)
     const s0 = v.s0 || 2, T = v.T || 1.4, a = v.amax || 1.8, b = v.bc || 2.2;
     const dv = v.v - lv;
     const sStar = s0 + Math.max(0, v.v * T + v.v * dv / (2 * Math.sqrt(a * b)));
     let acc = a * (1 - Math.pow(v.v / vmax, 4) - Math.pow(sStar / Math.max(0.1, gap), 2));
-    acc = Math.max(-8, Math.min(a, acc));
+    acc = Math.max(-8.5, Math.min(a, acc));
     // standing: a moment's reaction before moving off once the way clears (not for blue lights)
     if (v.v < 0.3 && !v.siren && v.react) { if (acc > 0.15) { v.goT = (v.goT || 0) + dt; if (v.goT < v.react) acc = Math.min(acc, 0); } else v.goT = 0; }
     else if (v.v > 1) v.goT = 0;
-    v.v = Math.max(0, v.v + acc * dt);
-    if (gap < 0.3 && lv < 0.1) v.v = 0;
-    v.brake = acc < -0.8 || (v.v < 0.2 && gap < 20);
+    const smoothRate = acc < -3.5 || gap < 4 ? 16 : 4.5;
+    v.accSmooth = v.accSmooth == null ? acc : v.accSmooth + (acc - v.accSmooth) * Math.min(1, dt * smoothRate);
+    v.v = Math.max(0, v.v + v.accSmooth * dt);
+    if (gap < 0.35 && lv < 0.15) { v.v = 0; v.accSmooth = Math.min(0, v.accSmooth); }
+    v.brake = v.accSmooth < -0.65 || (v.v < 0.2 && gap < 20) || (v.yieldTo > 0 && v.v > 1.5);
     v.wait = v.v < 0.3 ? v.wait + dt : 0;
-    v.s += v.v * moveDt;
-    v.lat += (v.latT - v.lat) * Math.min(1, dt * 1.5);
+    // Hard anti-penetration guard: never advance physically into another vehicle's bounding box
+    let stepDist = v.v * moveDt;
+    if (carLead && carGap < 2.2) {
+      const safeAdvance = Math.max(0, carGap - 0.25);
+      if (stepDist > safeAdvance) {
+        stepDist = safeAdvance;
+        if (carGap < 0.5) v.v = Math.min(v.v, lv);
+      }
+    }
+    v.s += stepDist;
+    v.lat += (v.latT - v.lat) * Math.min(1, dt * 1.6);
     // advance across half-edges
     let guard = 0;
     while (v.s >= net.len[v.h >> 1] && guard++ < 6) {
@@ -506,6 +700,7 @@ export class Traffic {
   // compact record of one simulated vehicle (ids, route, edge and position)
   fleetRecord(v) {
     const r = { id: v.id, k: v.kind, m: v.model, p: v.paint, h: v.h, s: +v.s.toFixed(1), l: v.lane, v: +(v.v || 0).toFixed(1) };
+    if (v.custom) r.cu = v.custom;
     if (v.kind === 'bus' && v.busRoute != null && v.fixedRoute) { r.br = v.busRoute; r.ri = v.ri; r.ns = v.nextStop; r.ref = v.ref; }
     else { r.r = v.route.slice(v.ri, v.ri + 12); if (v.dest != null) r.d = v.dest; if (v.notInService) r.nis = 1; if (v.ref) r.ref = v.ref; }
     return r;
@@ -527,13 +722,13 @@ export class Traffic {
     if (!fleet || !Array.isArray(fleet.cars)) return 0;
     const net = this.net; let n = 0;
     for (const r of fleet.cars) {
-      if (this.byId.has(r.id) || !MODELS[r.m] || r.h == null || r.h >> 1 >= net.nEdges) continue;
-      const v = this.add({ id: r.id, kind: r.k, model: r.m, paint: r.p, h: r.h, s: Math.min(r.s, net.len[r.h >> 1]), lane: Math.min(r.l || 0, net.laneCount(r.h) - 1), route: [r.h], ri: 0, v: r.v || 0 });
+      if (this.byId.has(r.id) || !MODELS[r.m] || r.h == null || r.h >> 1 >= net.nEdges || net.dead?.[r.h >> 1]) continue;
+      const v = this.add({ id: r.id, kind: r.k, model: r.m, paint: r.p, custom: r.cu || undefined, h: r.h, s: Math.min(r.s, net.len[r.h >> 1]), lane: Math.min(r.l || 0, net.laneCount(r.h) - 1), route: [r.h], ri: 0, v: r.v || 0 });
       this.driver(v);
       const bd = r.br != null && busRoute ? busRoute(r.br) : null;
       if (bd && bd.hs[r.ri] === r.h) { v.route = bd.hs; v.ri = r.ri; v.fixedRoute = true; v.busRoute = r.br; v.ref = r.ref; v.persistent = true; v.v0f = 0.85; v.nextStop = r.ns; v.busData = bd; }
       else {
-        if (Array.isArray(r.r) && r.r[0] === r.h) v.route = r.r.filter(h => h >> 1 < net.nEdges);
+        if (Array.isArray(r.r) && r.r[0] === r.h) v.route = r.r.filter(h => h >> 1 < net.nEdges && !net.dead?.[h >> 1]);
         if (r.d != null) v.dest = r.d; if (r.nis) v.notInService = true; if (r.ref) v.ref = r.ref;
         if (r.k === 'bus') v.notInService = true;
       }
@@ -543,16 +738,56 @@ export class Traffic {
     if (fleet.nextId) this.nextId = Math.max(this.nextId, fleet.nextId);
     return n;
   }
+  // player horn wakes up hesitating/stalled traffic immediately ahead
+  onHorn({ x, z }) {
+    for (const v of this.list) {
+      if (v.parked || v.player || v.crashed || v.brokenDown || v.siren) continue;
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (d > 24) continue;
+      if (v.v < 1) { v.goT = (v.react || 1) + 0.5; v.stuck = Math.max(v.stuck || 0, 2.5); }
+    }
+  }
   // ----------------------------------------------------------------- density bubble
+  // Spawn-safety guard (v0.71): nothing spawns inside the camera frustum, within a speed-scaled minimum bubble,
+  // or anywhere in the player's forward driving corridor where high speed would cause an unavoidable pop-in crash.
+  spawnSafe(x, y, z, focus, info, radius = 4.5, minDist = 95, h = null, s = null) {
+    const dx = x - focus.x, dz = z - focus.z, d = Math.hypot(dx, dz);
+    const vx = info?.vx || 0, vz = info?.vz || 0, sp = info?.speed ?? Math.hypot(vx, vz);
+    const safeR = Math.max(minDist, sp * 3.8);
+    if (d < safeR) return false;
+    if (sp > 3) {
+      const fwdDot = (dx * vx + dz * vz) / (Math.max(1, d) * sp);
+      if (fwdDot > 0.45 && d < Math.max(210, sp * 6.5)) return false;
+    }
+    if (info && (info.fx || info.fz)) {
+      const camDot = (dx * info.fx + dz * info.fz) / Math.max(1, d);
+      if (camDot > 0.55 && d < Math.max(185, sp * 5.5)) return false;
+    }
+    if (info?.visible && info.visible(x, y + 1.5, z, radius) && d < 540) return false;
+    if (this.obstacles) {
+      const minObst = Math.max(30, sp * 2.0) + radius;
+      for (const o of this.obstacles) if (Math.hypot(o.x - x, o.z - z) < minObst) return false;
+    }
+    if (h != null && s != null && this.occ) {
+      const l = this.occ.get(h);
+      if (l && l.some(o => Math.abs(o.s - s) < Math.max(18, radius * 2.5))) return false;
+      const opp = this.occ.get(h ^ 1);
+      if (opp && this.net?.len) {
+        const L = this.net.len[h >> 1], myOpp = L - s;
+        if (opp.some(o => Math.abs(o.s - myOpp) < 12)) return false;
+      }
+    }
+    return true;
+  }
   maintain(focus, info) {
     if (this.hold) return;   // (a race on: no traffic till it's over, racing.js)
     const net = this.net;
-    // remove far ordinary traffic that nobody can see
+    // remove far ordinary traffic that nobody can see (generous sphere so roofs never pop out at screen edge)
     for (let i = this.list.length - 1; i >= 0; i--) {
       const v = this.list[i];
       if ((v.kind !== 'traffic' && !v.retiredCrew) || v.parked || v.player || v.crashed || v.brokenDown || v.frozen || v.towing) continue;
       const d = Math.hypot(v.x - focus.x, v.z - focus.z);
-      if ((d > KILL_R || v.deadEnd) && !info.visible(v.x, v.y, v.z, 0.6)) this.remove(v);
+      if ((d > KILL_R || v.deadEnd) && !info.visible(v.x, v.y + 1.5, v.z, 4.5)) this.remove(v);
     }
     // target count from network around the focus
     // where cars can appear: the drivable roads round you, weighted by class, lanes and length. Each road's weight
@@ -574,7 +809,7 @@ export class Traffic {
     const target = Math.min(this.maxVehicles || 130, this._edgeCache.target * tod * this.density);
     let count = 0;
     for (const v of this.list) if (!v.parked && Math.hypot(v.x - focus.x, v.z - focus.z) < BUBBLE_R) count++;
-    let tries = 6;
+    let tries = 12;
     while (count < target && tries-- > 0) {
       const EC = this._edgeCache; if (!EC.e.length) break;
       const r = this.rand() * EC.target; let lo = 0, hi = EC.cum.length - 1;
@@ -586,11 +821,9 @@ export class Traffic {
       net.at(h, s, this.tmp);
       const d = Math.hypot(this.tmp[0] - focus.x, this.tmp[2] - focus.z);
       if (d > BUBBLE_R) continue;
-      if (info.visible(this.tmp[0], this.tmp[1], this.tmp[2], 0.5) && d < 520) continue;
-      const l = this.occ.get(h);
-      if (l && l.some(o => Math.abs(o.s - s) < 14)) continue;
+      if (!this.spawnSafe(this.tmp[0], this.tmp[1], this.tmp[2], focus, info, 4.5, 95, h, s)) continue;
       const v = this.spawnAt(h, s);
-      if (this.rand() < 0.5) { v.dest = Math.floor(this.rand() * net.nNodes); }
+      if (this.rand() < 0.55) { v.dest = Math.floor(this.rand() * net.nNodes); }
       this.onSpawn?.(v);   // (taxis.js: some of them are cabs)
       count++;
     }

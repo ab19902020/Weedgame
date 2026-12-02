@@ -15,6 +15,7 @@ import { CowHead } from './cowHead.js';
 import { snapRoad, kerbOf } from './util.js';
 import { Director, lastOrders, smudge, handoverShot, ambushShot, makeParcel } from './cutscene.js';
 import { lerpAngle } from '../traffic.js';
+import { seatVehiclePose } from '../drivingSurface.js';
 
 export const CH1 = 'ch1_opening';
 const CONTACTS = {
@@ -196,6 +197,7 @@ export class Story {
     if (!v) {
       v = G.traffic.add({ id: C.id, kind: 'parked', model: C.model, paint: C.paint, tune: C.tune, x: k?.x ?? at.x, y: G.tiles.ground(k?.x ?? at.x, k?.z ?? at.z) ?? 0, z: k?.z ?? at.z, heading: k?.heading ?? heading ?? 0, parked: true, free: true, owner: 'Dez', name: C.name, plate: C.plate });
     } else if (k) { v.x = k.x; v.z = k.z; v.heading = k.heading; v.y = G.tiles.ground(k.x, k.z) ?? v.y; v.sp = 0; if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; } }
+    seatVehiclePose(G.tiles, v, v.def);
     v.tune = C.tune; v.storyCar = true; v.dmg = [0, 0, 0, 0]; v.eng = 0; v.fuel = 1;
     return v;
   }

@@ -42,8 +42,9 @@ export class Brothers {
       const sw = G.combat.swipe && G.time - G.combat.swipe.t < 0.35 ? G.combat.swipe : (G.combat.swipe = { dx: 0, dy: 0, t: G.time });
       sw.dx += look.dx; sw.dy += look.dy;
     } else if (look.dx || look.dy) {
-      // aiming (not locked): finer, so the crosshair can be put on someone
-      const aimNow = G.combat?.aiming?.(this.active), k = aimNow ? (G.combat.weapon(this.active)?.zoom ? 0.3 : 0.6) : 1;
+      // aiming (not locked): per-weapon sensitivity (ultra-fine when scoped on sniper 4x/8x)
+      const aimNow = G.combat?.aiming?.(this.active), aw = aimNow ? G.combat.weapon(this.active) : null, ap = aw?.aimProfile;
+      const k = aimNow ? (ap ? (ap.scope && G.combat.scopeZoom === 2 ? (ap.sens2 || 0.11) : ap.sens) : (aw?.zoom ? 0.22 : 0.6)) : 1;
       // (aiming, the view can tip further up: at people on a bridge or up a bank)
       this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(aimNow ? -0.55 : -0.25, Math.min(1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
     }
@@ -138,13 +139,57 @@ export class Brothers {
     // aiming: over the right shoulder, closer in and a little zoomed (the sniper's scope much more); locked on, the
     // camera swings round behind you to keep them in view
     const C = G.combat, aimK = C?.s?.[this.active]?.aim || 0, aiming = !!C?.aiming?.(this.active), w = aiming ? C.weapon(this.active) : null, L = C?.s?.[this.active]?.lock;
-    this.cam.aimBlend = (this.cam.aimBlend || 0) + ((aiming ? 1 : 0) - (this.cam.aimBlend || 0)) * Math.min(1, dt * 8);
+    const ap = w?.aimProfile;
+    const isScoped = !!(aiming && ap?.scope);
+    this.cam.aimBlend = (this.cam.aimBlend || 0) + ((aiming ? 1 : 0) - (this.cam.aimBlend || 0)) * Math.min(1, dt * (isScoped ? 11 : 10));
     const ab = this.cam.aimBlend;
-    const fov0 = this.cam.baseFov || (this.cam.baseFov = G.camera.fov), fovWant = ab > 0.002 || Math.abs(G.camera.fov - fov0) > 0.05 ? fov0 + ((w?.zoom ? 20 : 46) - fov0) * ab : null;
-    if (fovWant && Math.abs(G.camera.fov - fovWant) > 0.05) { G.camera.fov += (fovWant - G.camera.fov) * Math.min(1, dt * 6); G.camera.updateProjectionMatrix(); }
+    // Vertical camera recoil kick on shot + smooth recovery
+    if (C?.recoilKick > 0.0005) {
+      const step = C.recoilKick * Math.min(1, dt * 22);
+      this.cam.pitch = Math.max(-0.68, this.cam.pitch - step);
+      C.recoilKick = Math.max(0, C.recoilKick - step);
+    }
+    const targetFov = ap ? (ap.scope && C.scopeZoom === 2 ? (ap.fov2 || 8) : ap.fov) : (w?.zoom ? 16 : 48);
+    const fov0 = this.cam.baseFov || (this.cam.baseFov = G.camera.fov);
+    const fovWant = ab > 0.002 || Math.abs(G.camera.fov - fov0) > 0.05 ? fov0 + (targetFov - fov0) * ab : null;
+    if (fovWant && Math.abs(G.camera.fov - fovWant) > 0.05) { G.camera.fov += (fovWant - G.camera.fov) * Math.min(1, dt * (isScoped ? 10 : 8)); G.camera.updateProjectionMatrix(); }
+    // Call of Duty–style First-Person on-foot view (fm === 1) OR optical sniper scope
+    const scopeActive = isScoped && ab > 0.16;
+    const firstPerson = fm === 1 && !me.vehicle;
+    this.scopeActive = scopeActive;
+    this.firstPerson = firstPerson;
+    const hideHero = firstPerson || scopeActive || (isScoped && ab > 0.05);
+    const heroActor = this.actor[this.active];
+    if (heroActor) {
+      heroActor.visible = !hideHero;
+      // Synchronously hide rigged 3D root on the same frame so Cal's face never glitches into the camera
+      const rigSlot = G.people?.rigs?.active?.get?.(heroActor.id);
+      if (rigSlot?.root) rigSlot.root.visible = !hideHero;
+    }
     if (L) { const want = Math.atan2(me.z - L.z, me.x - L.x); this.cam.yaw = lerpAngle(this.cam.yaw, want, Math.min(1, dt * 7)); const dd = Math.hypot(L.x - me.x, L.z - me.z) || 1; this.cam.pitch += (Math.atan2(me.y + 1.6 - (L.y + 1.2), dd) * 0.6 + 0.12 - this.cam.pitch) * Math.min(1, dt * 5); this.cam.lastUser = G.time; }
-    const dist = [4.3, 7.4, 13][fm] * (1 - ab) + 2.5 * ab;
-    this.followCam(dt, me.x, me.y + 1.55 + (fm === 2 ? 0.6 : 0) * (1 - ab), me.z, dist, sp > 0.5 && forward && !aiming ? me.heading : null, 0.7, fm === 0 || aiming ? null : [0.28, 0.36, 0.85][fm], 0.62 * ab);
+    if (firstPerson || scopeActive) {
+      const c = this.cam, lookYaw = c.yaw + Math.PI, cp = Math.cos(c.pitch), spP = Math.sin(c.pitch);
+      const bobY = firstPerson && !scopeActive && sp > 0.3 ? Math.sin(a.phase * 2) * (a.running ? 0.030 : 0.014) : 0;
+      // Slight +0.12 m forward eye clearance so nothing ever clips the near plane
+      const ex = me.x + Math.cos(lookYaw) * 0.12, ey = me.y + (scopeActive ? 1.64 : 1.62) + bobY, ez = me.z + Math.sin(lookYaw) * 0.12;
+      c.x = ex; c.y = ey; c.z = ez;
+      G.camera.position.set(ex, ey, ez);
+      // (v0.89) a scope sways with the breathing; held breath steadies it (combat.scopeSway)
+      const sw = C?.scopeSway?.(dt, scopeActive) || [0, 0];
+      this.scopeSway = sw;
+      const sy = lookYaw + sw[0], spS = Math.sin(c.pitch + sw[1]), cpS = Math.cos(c.pitch + sw[1]);
+      G.camera.lookAt(ex + Math.cos(sy) * cpS * 20, ey - spS * 20, ez + Math.sin(sy) * cpS * 20);
+      this.setNear(0.06);
+      // Keep Cal's heading aligned with view direction in first-person
+      me.heading = lookYaw;
+    } else {
+      // GTA 6–style tight over-the-shoulder third-person aiming (clear unobstructed sightline right past Cal's shoulder)
+      const baseD = fm === 0 ? 4.2 : fm === 2 ? 7.2 : 12.5;
+      const aimD = ap?.reticle === 'rifle' ? 1.78 : ap?.reticle === 'smg' ? 1.85 : 1.95;
+      const dist = baseD * (1 - ab) + aimD * ab;
+      const ty = me.y + 1.56 + (fm === 3 ? 0.55 : 0) * (1 - ab);
+      this.followCam(dt, me.x, ty, me.z, dist, sp > 0.5 && forward && !aiming ? me.heading : null, 0.7, fm === 0 || aiming ? null : [0.28, 0.2, 0.36, 0.85][fm], 0.66 * ab);
+    }
     void aimK;
   }
   collideCircle(x, z, r, y) {
@@ -199,6 +244,8 @@ export class Brothers {
     v.brake = ph.brk > 0.05 || (ph.hb && Math.abs(v.sp) > 0.5);
     v.reversing = ph.gear < 0 && v.sp < -0.1;
     if (input.consume('beam')) v.fullBeam=!v.fullBeam;
+    // (v0.91) the underglow on and off: D-pad left on a pad, U on a keyboard (vehicles.js reads neonOff)
+    if (input.consume('neon') && v.custom?.neon > 0) { v.neonOff = !v.neonOff; this.G.hud?.toast?.(v.neonOff ? 'Neon off' : 'Neon on', 1.2); this.G.haptics?.rumble?.(0.15, 0.2, 60); }
     v.lights = v.fullBeam || G.world.day < 0.6 || G.world.cur.rain > 0.4 || G.world.cur.snow > 0.3 || G.world.cur.fog > 0.006;
     me.x = v.x; me.y = v.y; me.z = v.z; me.heading = v.heading;
     this.speedNow = Math.abs(v.sp);
@@ -239,14 +286,15 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 66 : (G.racing?.race || G.cockpitRacing) ? 62 : 58) : c.baseFov;   // (narrower from the seat: a wide view stretched the cabin at the edges of a wide screen)
+    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 67 : 65) : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0;
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
     if (boost > 0.05 && !(c.boostWas > 0.05)) c.nkick = 1;
     c.boostWas = boost; c.nkick = Math.max(0, (c.nkick || 0) - dt * 2.2);
-    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + boost * 11 + draft * 2.5 + c.nkick * c.nkick * 7);
+    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + draft * 2.5) + boost * (mode === 3 ? 8 : 12) + c.nkick * c.nkick * (mode === 3 ? 9 : 10);   // (v0.90: the nitro's punch in full, in the cockpit too)
     if (vel > 30 && mode !== 3) c.shake = Math.max(c.shake, Math.min(0.12, (vel - 30) * 0.0035) + boost * 0.08);
+    if (boost > 0.05) c.shake = Math.max(c.shake, (mode === 3 ? 0.07 : 0.1) * boost + c.nkick * 0.25);   // (the car shudders as the bottle dumps)
     if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * (c.nkick > 0.5 ? 9 : 2.5)); cam.updateProjectionMatrix(); }
     if (c.shake > 0.01) {
       const k = c.shake * 0.22, t = G.time * 37;
@@ -256,7 +304,7 @@ export class Brothers {
   }
   // ------------------------------------------------------------------ camera modes
   static CAR_MODES = ['Chase', 'Far chase', 'High', 'Driver', 'Cinematic'];
-  static FOOT_MODES = ['Close', 'Far', 'High'];
+  static FOOT_MODES = ['Close', 'First person', 'Far', 'High'];
   cycleCamera(inCar) {
     const c = this.cam, names = inCar ? Brothers.CAR_MODES : Brothers.FOOT_MODES;
     if (inCar) c.car = (c.car + 1) % names.length; else c.foot = (c.foot + 1) % names.length;
@@ -264,11 +312,8 @@ export class Brothers {
     try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car })); } catch (e) { /* storage blocked */ }
     this.G.hud.toast('Camera · ' + names[inCar ? c.car : c.foot], 1.6);
   }
-  // from the driver's seat (right-hand drive). In a car, the eye sits in the seat of its cabin (carInterior.js; the
-  // Range Rovers' own), and VehicleRenderer fixes the camera to the car's sprung body when it draws it (v.seat), so
-  // the cabin holds still around you as the body rolls into a bend and dives under braking. The head is alive: the
-  // g-forces push it a few centimetres (forward when you brake, out of a bend, back when you floor it), the eyes look
-  // into the bend before the car turns, and drag to look round (it eases back). Bikes and buses: a fixed eye.
+  // from the driver's seat (right-hand drive). Clean, unobstructed sightline over the cowl with the wheel and live
+  // dials framed neatly along the bottom edge, and g-force head motion + corner look-ahead.
   driverCam(v, dt = 1 / 60) {
     const c = this.cam, G = this.G, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -Math.sin(h), rz = Math.cos(h);
     const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver, bike = v.def.wheels === 2;
@@ -279,30 +324,25 @@ export class Brothers {
       const ex = Hd ? Hd.fwd : Lc.eyeX, ey = Hd ? Hd.eye : Lc.eye, ez = Hd ? Hd.side : Lc.driver;
       const ph = v.ph || {}, sp = Math.abs(v.sp || 0), hd = c.head ||= { x: 0, z: 0, y: 0, yaw: 0 }, k = Math.min(1, dt * 7);
       const clamp = (x, a) => Math.max(-a, Math.min(a, x));
-      hd.x += (clamp(-(ph.ax || 0) * 0.0055, 0.055) - hd.x) * k;     // braking: forward; accelerating: back into the seat
-      hd.z += (clamp(-(ph.ay || 0) * 0.0045, 0.05) - hd.z) * k;      // a right-hander: out to the left
-      hd.y += (clamp(-Math.abs(ph.ay || 0) * 0.0012, 0.012) - hd.y) * k;
-      // the eyes lead the car into a bend: from the steering, and the way it's actually turning (not when reversing)
+      hd.x += (clamp(-(ph.ax || 0) * 0.0045, 0.045) - hd.x) * k;
+      hd.z += (clamp(-(ph.ay || 0) * 0.004, 0.045) - hd.z) * k;
+      hd.y += (clamp(-Math.abs(ph.ay || 0) * 0.001, 0.01) - hd.y) * k;
       const into = (v.sp || 0) < -0.5 ? 0 : clamp((v.steer || 0) * 0.32 + (ph.w || 0) * 0.1 * Math.min(1, sp / 8), 0.2);
-      hd.yaw += (into - hd.yaw) * Math.min(1, dt * 3.5);
+      hd.yaw += (into - hd.yaw) * Math.min(1, dt * 3.8);
       const s = v.seat ||= {};
-      s.x = ex + hd.x; s.y = ey + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
-      // look down enough that the wheel and the hands sit in the lower part of the view, the road ahead above them
-      // (a van or a 4x4 sits you higher over a lower dash: look down a little more, so the wheel and dials stay in view)
-      // (v0.67) racing: the gaze almost level, the road ahead filling the middle of the screen, the top of the wheel and
-      // the dials along the bottom, as a racing game's cockpit view
       const racing = !!G.racing?.race || !!G.cockpitRacing;
-      s.ahead = 10; s.dip = Hd ? (racing ? 1.4 : 2.05) : Lc?.kind === 'van' ? (racing ? 1.2 : 1.75) : Lc?.kind === 'suv' ? (racing ? 0.85 : 1.3) : racing ? 0.55 : 1.1; s.lock = 0.45;
-      // (and sat 15 cm nearer the windscreen in a car's own cabin, 10 in a 4x4: the screen's opening fills more of the
-      // view, so a low car's dash and roof don't squeeze the road into a slot)
-      if (racing && !Hd) s.x += Lc?.kind === 'suv' || Lc?.kind === 'van' ? 0.1 : 0.15;
-      // (placed on the unsprung car now, for the streaming and the sound this frame; VehicleRenderer refines it)
+      const fwdBoost = Hd ? 0 : (Lc?.kind === 'suv' || Lc?.kind === 'van' ? 0.11 : 0.15);
+      const eyeLift = Hd ? 0 : Math.min(0.022, Math.max(0, (Lc.roofY - 0.125) - ey));
+      s.x = ex + fwdBoost + hd.x; s.y = ey + eyeLift + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
+      s.ahead = 12;
+      s.dip = Hd ? (racing ? 0.72 : 0.90) : Lc?.kind === 'van' ? (racing ? 0.85 : 1.05) : Lc?.kind === 'suv' ? (racing ? 0.65 : 0.80) : (racing ? 0.50 : 0.64);
+      s.lock = 0.48;
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;
       G.camera.position.set(c.x, c.y, c.z);
       G.camera.lookAt(c.x + Math.cos(lh) * s.ahead, c.y - s.dip - (v.pitch || 0) * s.ahead, c.z + Math.sin(lh) * s.ahead);
       s.px = c.x; s.py = c.y; s.pz = c.z;
-      this.setNear(0.1);
+      this.setNear(0.09);
       return;
     }
     v.seat = null;

@@ -5,6 +5,7 @@ import { boot } from './main.js';
 import { Controller } from './controller.js';
 import { GameRadio } from './radio.js';
 import { CarDynamics } from './carPhysics.js';
+import { seatVehiclePose } from './drivingSurface.js';
 import { TyreFx } from './skidmarks.js';
 import { Breakables } from './breakables.js';
 import { HeroCars } from './heroCars.js';
@@ -35,7 +36,12 @@ import { SkyFx } from './skyFx.js';
 import { loading } from './loading.js';
 import { Landmarks } from './landmarks.js';
 import { Interiors } from './interiors.js';
+import { CoastalResorts } from './coastalResorts.js';
+import { COASTAL_SITES } from './island.js';
 import { Fuel } from './fuel.js';
+import { Garage } from './garage.js';
+import { Graffiti } from './graffiti.js';
+import { sanitizeCustom } from './carCustom.js';
 import { Combat } from './combat.js';
 import { Audio } from './audio.js';
 import { Save } from './save.js';
@@ -57,7 +63,11 @@ import { DroneSky } from './droneSky.js';
 import { Fishing } from './fishing.js';
 import { FishingHud } from './fishingHud.js';
 import { Racing } from './racing.js';
+import { NavArrows } from './navArrows.js';
 import { Thermal } from './thermal.js';
+import { Brawl } from './brawl.js';
+import { Flyovers } from './flyovers.js';
+import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
 import { Story } from './story/story.js';
 import { START } from './spawn.js';
@@ -70,6 +80,15 @@ class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push
 const BACKEND_KEY = 'greenCounty.backend', APP_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 function guardWebGPU() {
   const q = new URLSearchParams(location.search);
+  // v0.80: clear any stale WebGL2 lockout once so Android phones retry WebGPU after BindGroupLayout fix
+  try {
+    if (localStorage.getItem('greenCounty.webgpuReset') !== '0.80') {
+      localStorage.removeItem('greenCounty.renderer');
+      localStorage.removeItem(BACKEND_KEY);
+      localStorage.removeItem('greenCounty.gpuFail');
+      localStorage.setItem('greenCounty.webgpuReset', '0.80');
+    }
+  } catch { }
   // (WebGL2 when you chose it in the Dev menu, kept across updates; or when WebGPU failed on this device this release)
   if (!q.get('backend')) { try { if (localStorage.getItem('greenCounty.renderer') === 'webgl' || localStorage.getItem(BACKEND_KEY) === 'webgl:' + APP_VERSION) { q.set('backend', 'webgl'); history.replaceState(null, '', '?' + q); } } catch { } }
   const bad = /Instance dropped|valid external Instance|Device lost|GPUDevice|createBuffer failed|createRenderPipeline|WGSL/i;
@@ -91,6 +110,9 @@ guardWebGPU();
 const G = await boot();
 loading.set(0.42, 'Bringing the town to life…');
 G.loading = loading;
+// (v0.91) the start's models fetched straight away, so they're in before the loading screen lifts: Cal, the street
+// people's rigs, Cal's Range Rover
+setTimeout(() => { for (const r of ['cal', 'casual', 'woman', 'officer']) G.people?.rigs?.load(r); G.heroCars?.load('rangerover'); }, 0);
 G.events = new Events();
 G.setQuality = choice => {
   if (!presets.includes(choice)) return;
@@ -123,6 +145,7 @@ if (G.Q.get('scale')) G.world.s.scale = Number(G.Q.get('scale'));
 G.input = new Input(document.body);
 G.signals = new Signals(G.net);
 G.traffic = new Traffic(G.net, G.signals, { seed: (Math.random() * 1e9) | 0 });
+G.traffic.tiles = G.tiles;   // exact road/bridge mesh heights for nearby NPC vehicles
 G.carDyn = new CarDynamics(G);   // player driving, collisions, struck cars sliding (carPhysics.js)
 G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
@@ -131,13 +154,15 @@ G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
+G.vehicleRenderer.tiles = G.tiles;   // (ground under the cars, for their neon underglow)
 G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's cabin from the driver's seat (carInterior.js)
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);
 G.peds = new Peds(G);
 G.barks = new Barks(G);   // voices in the street and the police (v0.69)
-// what the camera can see (filled in each frame; the police, taxis and wildlife keep out of view when they appear)
-const camInfo = { night: 0, rain: 0, hour: 12, visible: (x, y, z, r) => { sph.center.set(x,y,z); sph.radius = r+2; return frustum.intersectsSphere(sph); } };
+// what the camera can see (filled in each frame; the police, taxis, buses, emergency and render culling use it)
+const camInfo = { night: 0, rain: 0, hour: 12, fx: 0, fz: 0, vx: 0, vz: 0, speed: 0, visible: (x, y, z, r) => { sph.center.set(x,y,z); sph.radius = r+2; return frustum.intersectsSphere(sph); } };
+G.camInfo = camInfo;
 G.police = new Police(G);
 G.wanted = new Wanted(G, camInfo);   // coming after you, only for a killing (wanted.js; updated from police.update)
 G.cones = new Cones(G);              // traffic cones at police scenes (cones.js)
@@ -158,7 +183,10 @@ G.landmarks = new Landmarks(G);
 G.atmos = new Atmos(G);
 G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
 G.fuel = new Fuel(G);             // every car's tank, the fuel gauge and the petrol stations (fuel.js)
+G.garage = new Garage(G);         // car customisation garages in every town (garage.js)
+G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
+G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
@@ -168,8 +196,14 @@ G.audio = new Audio(G);
 // ---------------------------------------------------------------- helpers
 const districts = G.manifest.districts.map(d => ({ ...d, core: /town centre|Woodley|Wokingham/.test(d.name), coreR: d.name === 'Woodley' ? 300 : 700 }));
 G.districtAt = (x, z) => { let best = null, bd = 1e9; for (const d of districts) { const k = Math.hypot(x - d.x, z - d.z) / d.r; if (k < bd) { bd = k; best = d; } } return best; };
-// the district or village you're in, or the nearest one in open country ('near Hurst')
-G.districtName = (x, z) => { const d = G.districtAt(x, z); if (!d) return 'Berkshire'; const k = Math.hypot(x - d.x, z - d.z) / d.r; return k < 1.25 ? d.name : k < 4 ? 'near ' + d.name : 'Berkshire'; };
+// the district or village you're in, or the nearest one in open country ('near Hurst'), or coastal resort name on the shore
+G.districtName = (x, z) => {
+  for (const s of COASTAL_SITES) if (Math.hypot(x - s.cx, z - s.cz) < 260) return s.district;
+  const tx = Math.floor(x / 256), tz = Math.floor(z / 256);
+  if (G.island?.isCoastTile(`${tx}_${tz}`)) return 'Green County Coast';
+  const d = G.districtAt(x, z); if (!d) return 'Green County';
+  const k = Math.hypot(x - d.x, z - d.z) / d.r; return k < 1.25 ? d.name : k < 4 ? 'near ' + d.name : 'Green County';
+};
 G.roadName = (x, z) => { const n = G.net.nearest(x, z, 30, e => !!G.net.roadName(e)); return n ? G.net.roadName(n.e) : ''; };
 const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
 G.wildlife = new Wildlife(G, camInfo);   // wildlife, farm animals and pets: dogs out with their people, cats (wildlife.js)
@@ -182,6 +216,26 @@ function kerbPlace(x, z, filter) {
 }
 G.teleport = (x, z, heading) => {
   const B = G.brothers, me = B.me, v = B.vehicleOf(me), net = G.net;
+  // Direct placement on coastal resort promenades / beaches so jumping to a seaside hotel or beach drops you right on the coast
+  const coastKey = `${Math.floor(x / 256)}_${Math.floor(z / 256)}`;
+  const nearCoastSite = COASTAL_SITES.find(s => Math.hypot(x - s.cx, z - s.cz) < s.padR + 40);
+  if (nearCoastSite || G.island?.isCoastTile(coastKey)) {
+    let tx = x, tz = z, hd = heading ?? 0;
+    if (nearCoastSite) {
+      // Place cleanly on the sunny promenade facing the hotel/restaurant entrance
+      const d = G.coastalResorts?.resorts?.find(r => r.cfg.id === nearCoastSite.id)?.site?.door;
+      const nx = -nearCoastSite.ay[0], nz = -nearCoastSite.ay[1];
+      const off = v ? 11 : 5.5;
+      tx = (d?.x ?? nearCoastSite.cx) + nx * off;
+      tz = (d?.z ?? nearCoastSite.cz) + nz * off;
+      hd = heading ?? Math.atan2(-nz, -nx);
+    }
+    if (v) { v.x = tx; v.z = tz; v.heading = hd; v.y = 0; v.sp = 0; me.x = tx; me.z = tz; B.cam.yaw = hd + Math.PI; }
+    else { me.x = tx; me.z = tz; me.heading = hd; B.cam.yaw = hd + Math.PI; }
+    me.y = 0; G._needGround = true;
+    G.hud.fade(nearCoastSite ? nearCoastSite.name + ' · ' + nearCoastSite.district : G.districtName(tx, tz));
+    return;
+  }
   const n = net.nearest(x, z, 250, e => (net.flags[e] & 16) && !/motorway|trunk/.test(net.classes[net.cls[e]]));
   if (!n) return;
   let hd = Math.atan2(n.dz, n.dx), dir = 1;
@@ -207,10 +261,14 @@ G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Ther
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
 G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
+G.navArrows = new NavArrows(G);      // green floor guidance chevrons for map waypoints (navArrows.js)
 G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town (techShop.js)
 G.controller=new Controller(G);
 G.radio = new GameRadio(G);
+G.brawl = new Brawl(G);
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
+G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
+G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
 G.story = new Story(G);                   // the Chapter 1 opening and the mission start markers (story/story.js)
 G.people.rigs.onHero = (slot, a, dt) => { G.story?.cow.pose(slot, a); const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
@@ -218,7 +276,9 @@ G.people.rigs.onHero = (slot, a, dt) => { G.story?.cow.pose(slot, a); const r = 
 // Leon's white one and his road bike, now Cal's too
 const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
 for (const sv of G.save.vehicles) {
-  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint: sv.id === 'cal-car' ? 0x1e4d38 : sv.id === 'leon-car' ? 0xffffff : sv.paint, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined });
+  const cust = sanitizeCustom(sv.custom, sv.paint);
+  const paint = cust ? cust.paint : (sv.id === 'cal-car' ? 0x1e4d38 : sv.id === 'leon-car' ? 0xffffff : sv.paint);
+  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint, custom: cust || undefined, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined });
   if (sv.id.startsWith('p:')) G.save.taken.add(sv.id);
 }
 if (!G.traffic.byId.has('cal-car')) {
@@ -253,7 +313,7 @@ G.events.on('impact', e => {
   // a big smash in your own car plays out in slow motion for a moment (?slowmo=0 turns it off)
   if (e.v && e.v.player && e.speed > 13 && !(G.slowmo > 0) && G.Q.get('slowmo') !== '0') G.slowmo = 1.1;
 });
-G.events.on('horn', e => G.audio.horn(e.x, e.z));
+G.events.on('horn', e => { G.audio.horn(e.x, e.z); G.traffic.onHorn?.(e); });
 G.events.on('parked', () => G.save.now());
 
 G.simSteps = Number(G.Q.get('sim')) || 1;   // extra simulation substeps per rendered frame (dev/testing)
@@ -262,6 +322,9 @@ G.simSteps = Number(G.Q.get('sim')) || 1;   // extra simulation substeps per ren
 // frame through up to a third of an interval early: callbacks wobble by a millisecond or two, and the old limiter
 // (0.8 ms) threw those frames away, turning a 16.7 ms frame into a 33 ms one now and then: the jitter at any setting.
 let _hzT = [], _lastCb = 0;
+// (v0.91) the two-wheelers whose riders are drawn as rigged people up close: seat height and the hips' place along the
+// bike (from motorcycles.js's riders), a helmet on the motorbikes; the scooter's rider stands on its deck
+const RIDDEN = { moped: { seat: 0.82, hx: -0.19 }, motorcycle: { seat: 0.82, hx: -0.19, helmet: true }, dirtbike: { seat: 1.0, hx: -0.19, helmet: true }, escooter: { stand: true, deck: 0.2, hx: -0.12 } };
 function frame(time) {
   const now = time || performance.now();
   // the screen's refresh interval: the median gap between callbacks
@@ -282,7 +345,13 @@ function frame(time) {
   // a pub game on screen: the world waits (and the phone gets all its time for the game)
   if (G.interiors?.games?.open) { last = now; return; }
   if (G.Q.get('fixeddt')) dt = Number(G.Q.get('fixeddt'));
+  const rawDt = dt; G.rawDt = rawDt;
+  const spScale = G.special ? G.special.update(G, rawDt) : 1;
   if (G.slowmo > 0) { G.slowmo -= dt; dt *= G.slowmo > 0.35 ? 0.3 : 1 - 0.7 * Math.max(0, G.slowmo) / 0.35; }
+  dt *= spScale;
+  // (v0.91) the weapon wheel open: the world all but stops (3% speed) so you can choose without being shot or
+  // arrested; eased in and out over a fifth of a second so it doesn't jolt
+  { const want = G.hud.wheelOpen ? 0.03 : 1; G.wheelScale = (G.wheelScale ?? 1) + (want - (G.wheelScale ?? 1)) * Math.min(1, rawDt * 14); if (G.wheelScale > 0.995) G.wheelScale = 1; dt *= G.wheelScale; }
   G.driveSeconds = Math.min(.5,elapsed/1000)/Math.max(1,Math.ceil(G.simSteps));
   for (let k = 1; k < G.simSteps; k++) step(dt, false);
   step(dt, true);
@@ -302,9 +371,13 @@ function step(dt, render) {
     const gy = G.tiles.terrain(me.x, me.z);
     if (gy != null) {
       for (const b of B.b) { const g = G.tiles.ground(b.x, b.z); if (g != null) b.y = g; }
-      for (const v of G.traffic.list) if (v.free || v.owner) { const g = G.tiles.ground(v.x, v.z, v.y || gy + 1); if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g; }
+      for (const v of G.traffic.list) if (v.free || v.owner) {
+        if (v.parked && seatVehiclePose(G.tiles, v, v.def)) continue;
+        const g = G.tiles.ground(v.x, v.z, v.y || gy + 1);
+        if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g;
+      }
       G._needGround = false;
-      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; loading.done(); }   // (the ground is in: the world shows)
+      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; }   // (v0.91: the loading screen stays until the rest is in too)
     }
   }
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
@@ -319,7 +392,8 @@ function step(dt, render) {
   }
   // (drivers put their lights on in rain, snow and fog alike)
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0, c.fog > 0.006 ? 1 : 0); camInfo.hour = G.world.hours(); }
-  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.story?.preUpdate(dt)) { /* a cutscene or a drop's hand-over holds him (story.js) */ } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open) { /* held in customisation bay */ } else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.story?.preUpdate(dt)) { /* a cutscene or a drop's hand-over holds him (story.js) */ } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
@@ -339,6 +413,7 @@ function step(dt, render) {
     const fl = Math.hypot(fwd.x, fwd.z) || 1;
     const L = G._look ||= { x: 0, z: 0, vx: 0, vz: 0 }; L.x = fwd.x / fl; L.z = fwd.z / fl; L.vx = Math.cos(hd) * sp; L.vz = Math.sin(hd) * sp;
     if (G.drone.active) { L.vx = G.drone.v.x; L.vz = G.drone.v.z; }
+    camInfo.fx = L.x; camInfo.fz = L.z; camInfo.vx = L.vx; camInfo.vz = L.vz; camInfo.speed = Math.hypot(L.vx, L.vz);
     G.tiles.update(F.x, F.z, L);
   }
   G.nearTrees.update(dt);
@@ -378,9 +453,13 @@ function step(dt, render) {
   if (!inRace) {
     G.landmarks.update();
     G.interiors.update(dt);
+    G.coastalResorts?.update(G.camera.position, me);
     G.story?.update(dt);
     G.techShop.update(dt);
     G.fuel.update(dt);
+    G.garage.update(dt);
+    G.graffiti.update(dt);
+    G.ocean?.update?.(G.camera.position);
   }
   if ((G._treeT = (G._treeT || 0) - dt) <= 0) {
     G._treeT = 1; let n = 0;
@@ -394,7 +473,7 @@ function step(dt, render) {
   if(G.transit.ride)G.transit.riderView(dt,G.transit.riderLook||{dx:0,dy:0});
   if (G.taxis.riding) G.taxis.view(dt);   // in the back of a cab
   const cam = G.camera.position;
-  G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist);
+  G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist, camInfo, G.budget);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
   const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people, ...(G.story?.actors || [])];
@@ -407,7 +486,26 @@ function step(dt, render) {
   }
   G.combat.beginFrame();
   G.story?.cow.begin();
+  // (v0.91) the people on the nearest mopeds, motorbikes and scooters as rigged figures (riggedPeople.js 'ride'), each
+  // sat on their seat; while a rig is drawing one, the bike's own blocky rider isn't (vehicles.js _rigShown)
+  const riders = G._riders ||= []; riders.length = 0;
+  for (const v of G.traffic.list) {
+    if (!RIDDEN[v.model] || v.player || v.parked || v.fallenBike || v.hidden || v.burnt || !v.def) { if (v._rigShown) v._rigShown = false; continue; }
+    const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 < 35 * 35) riders.push([d2, v]); else if (v._rigShown) v._rigShown = false;
+  }
+  riders.sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < riders.length; i++) {
+    const v = riders[i][1]; if (i >= 4) { v._rigShown = false; continue; }
+    const R = RIDDEN[v.model], a = v._rider ||= (() => { const look = G.people.constructor.randomLook(Math.random); look.citizen = null; return { id: 'rider-' + v.id, rig: look.female ? 'woman' : 'casual', look, visible: true, speed: 0, speedNow: 0, gaitSpeed: 0, t: 0, phase: 0, helmet: R.helmet }; })();
+    const c = Math.cos(v.heading), s = Math.sin(v.heading), k = 0.95 * (a.look.h || 1);
+    // (the sit pose's hips are 0.43 m behind the rig's origin and 0.54 m up: so the origin goes that far ahead of the
+    // seat and that far below it; standing on a scooter, on its deck)
+    const fwd = R.stand ? R.hx : R.hx + 0.428 * k, up = R.stand ? R.deck : R.seat - 0.541 * k;
+    a.x = v.x + c * fwd; a.z = v.z + s * fwd; a.y = (v.y || 0) + up; a.heading = v.heading; a.pose = R.stand ? 'ridestand' : 'ride';
+    actors.push(a);
+  }
   G.peds.draw(G.people, actors, cam, dt);
+  for (let i = 0; i < Math.min(4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
   G.story?.cow.end();
   if (inRace) {
     if (!G._raceWildHidden) { G._raceWildHidden = true; G.wildlife.R.begin(); G.wildlife.R.end(); G.wildlife.leads.count = 0; }
@@ -416,8 +514,10 @@ function step(dt, render) {
   G.lampGlow.update();
   G.story?.late(dt);
   G.hud.update(dt);
+  G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);
   G.phone.update(dt);
+  G.flyovers?.update(dt);
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;
@@ -441,7 +541,10 @@ function step(dt, render) {
       const [min,,max] = fsr ? G.budget.scale : G.budget.pixelRatio;
       const hi = fsr ? max : Math.min(devicePixelRatio,max);
       const current = fsr ? G.post.scale : G.renderer.getPixelRatio();
-      const next = tuneGraphics(tuning,G._ema,target(),current,Math.min(min,hi),hi,fsr ? .06 : .1);
+      // (v0.91) a drone high up: the view is a still landscape and the street detail is shed, so the resolution holds
+      // near full (a blurred view of the whole map was the worst of it)
+      const floor = G.droneHigh ? Math.max(Math.min(min,hi), hi * 0.85) : Math.min(min,hi);
+      const next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1);
       G._fps = tuning.fps;
       if (next !== current) {
         if (fsr) G.post.setScale(next);
@@ -459,15 +562,28 @@ function step(dt, render) {
     // (behind the loading screen nothing hitches: tiles arriving are built 24 ms / up to 6 tiles a frame, not the 1-tile play cap)
     G.tiles.drainMs = 24;
     G.tiles.maxCommitsPerFrame = 6;
-    if (!G._warm) {
-      const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
-      loading.set(0.46 + 0.38 * (G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1), G._needGround ? 'Streaming the streets around you…' : 'Streaming the town…');
-    }
+    // (v0.91) everything the first minute needs, each a share of the bar: the ground, the streets round you, Cal's
+    // model and the street people's rigs and the cars (preloaded at the start, below), every shader, and then the frame
+    // rate settling (a second and a half of frames within budget) so the first thing you see isn't a stutter
+    const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
+    const tilesK = G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1;
+    const want = ['cal', 'casual', 'woman', 'officer'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
+    const carK = G.heroCars?.assets?.get('rangerover') ? 1 : 0;
+    const assetsK = rigsK * 0.8 + carK * 0.2;
+    const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;
+    const budgetMs = 1000 / Math.max(24, tuning.fps || 30);
+    G._settleT = ready && (G.Q.get('qa') || (G._ema || 99) < budgetMs * 1.35) ? (G._settleT || 0) + Math.min(0.1, G.rawDt || 0.016) : 0;
+    // (a slow phone may never quite get within budget: everything in for 6 s is enough)
+    if (ready) G._readyAt ||= now; else G._readyAt = 0;
+    if (ready && now - G._readyAt > 6000) G._settleT = Math.max(G._settleT, 1.5);
+    const settleK = Math.min(1, (G._settleT || 0) / 1.5);
+    const frac = 0.08 + 0.22 * (G._needGround ? 0 : 1) + 0.25 * tilesK + 0.2 * assetsK + 0.17 * (G._warmDone ? 1 : 0) + 0.08 * settleK;
+    loading.set(frac, G._needGround ? 'Streaming the streets around you…' : P ? 'Streaming the town…' : assetsK < 1 ? 'Loading the people and cars…' : !G._warmDone ? 'Building the shaders…' : 'Getting up to speed…');
     if (!G._needGround) G._groundAt ||= now;
     G._loadFrom ||= now;
-    // (and never for ever: 45 s after the ground is in unless the shaders are still coming steadily, 2 minutes at most)
+    // (and never for ever: 60 s after the ground is in unless the shaders are still coming steadily, 2 minutes at most)
     const building = G._warm && !G._warmDone && now - (G._warmProgressAt || 0) < 15000;
-    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000 && !building) || now - G._loadFrom > 120000) loading.done();
+    if ((ready && settleK >= 1) || (G._groundAt && now - G._groundAt > 60000 && !building) || now - G._loadFrom > 120000) loading.done();
   } else if (G.tiles.drainMs !== undefined || G.tiles.maxCommitsPerFrame !== 1) {
     G.tiles.drainMs = undefined;
     G.tiles.maxCommitsPerFrame = 1;

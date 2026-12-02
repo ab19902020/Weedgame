@@ -17,6 +17,15 @@ export const TOWN_CORES = [
   { name: 'Wokingham', x: 2051, z: 2361, r: 320, lv: 3 },
   // (the CORES disc sits 220 m east of the shopping precinct; this one takes in both)
   { name: 'Woodley', x: -2770, z: -2200, r: 260, lv: 2 },
+  // Berkshire suburban / village high-street cores (v0.74)
+  { name: 'Earley', x: -3950, z: -380, r: 240, lv: 2 },
+  { name: 'Winnersh', x: -1150, z: 420, r: 210, lv: 2 },
+  { name: 'Caversham', x: -7580, z: -3920, r: 260, lv: 2 },
+  { name: 'Whitley', x: -7350, z: -480, r: 220, lv: 2 },
+  { name: 'Shinfield', x: -5320, z: 2680, r: 200, lv: 1 },
+  { name: 'Sonning', x: -3480, z: -4250, r: 190, lv: 1 },
+  { name: 'Twyford', x: -560, z: -4180, r: 220, lv: 2 },
+  { name: 'Tilehurst', x: -11850, z: -2150, r: 250, lv: 2 },
 ];
 // the player's first spawn (spawn.js START): kept clear
 import { START } from './spawn.js';
@@ -109,4 +118,155 @@ export function planDressing(lc, ox, oz, blocked = () => false) {
     }
   }
   return items;
+}
+
+// Urban infill planner (v0.74): fills empty tarmac, hardstanding, plaza and brownfield pockets
+// (lc 8, 12, 17, 18) inside real towns/suburbs with realistic British infill buildings (shops, cafés,
+// townhouses) and smaller pocket planters/benches/lawns. Returns `{ buildings, props }` in tile coords.
+// Requires nearby real buildings AND roads (dB < 55 && dR < 48), so open countryside or uniform tiles stay empty.
+const INFILL_LC = new Set([8, 12, 17, 18]);
+const INFILL_NAMES = [
+  'Corner Bakery', 'High St News', 'Berkshire Café', 'Town Pharmacy',
+  'Green Grocer', 'Local Post', 'The Coffee House', 'Crown Barber',
+  'Mews Terrace', 'Stationery & Print', 'Clocktower Books', 'Market Deli',
+];
+
+export function planTownInfill(lc, ox, oz, blocked = () => false) {
+  const buildings = [], props = [];
+  const dB = distanceTo(lc, new Set([BUILDING]));
+  const dR = distanceTo(lc, new Set([ROAD, RAIL, WATER]));
+  const cell = (x, z) => Math.min(N - 1, Math.max(0, z >> 1)) * N + Math.min(N - 1, Math.max(0, x >> 1));
+  const nearSpawn = (x, z, r) => SPAWN_CLEAR.some(s => Math.hypot(x + ox - s.x, z + oz - s.z) < r);
+  const faceRoad = (x, z) => {
+    const g = (dx, dz) => dR[cell(x + dx, z + dz)];
+    const gx = g(6, 0) - g(-6, 0), gz = g(0, 6) - g(0, -6);
+    return Math.hypot(gx, gz) < 0.5 ? 0 : Math.atan2(gx, -gz);
+  };
+
+  // 1) Infill buildings on roomy empty tarmac/hard/brownfield patches (max 4 per tile, >= 22 m apart)
+  const STEP_B = 26;
+  for (let gz = 20; gz < 236 && buildings.length < 4; gz += STEP_B) {
+    for (let gx = 20; gx < 236 && buildings.length < 4; gx += STEP_B) {
+      const hh = h32(Math.round(gx + ox) * 2654435761 ^ Math.round(gz + oz) * 2246822519);
+      const x = gx + ((hh & 255) / 255 - 0.5) * 8;
+      const z = gz + (((hh >> 8) & 255) / 255 - 0.5) * 8;
+      if (x < 16 || z < 16 || x > 240 || z > 240) continue;
+      const k = cell(x, z);
+      if (!INFILL_LC.has(lc[k])) continue;
+      const b = dB[k], r = dR[k];
+      if (b <= 10.5 || b >= 55 || r <= 8.5 || r >= 48) continue;
+      if (nearSpawn(x, z, 36)) continue;
+      if (buildings.some(p => Math.hypot(p.x - x, p.z - z) < 22)) continue;
+      const w = 8.5 + ((hh >>> 16) & 7) * 0.65;
+      const d = 7.0 + ((hh >>> 19) & 7) * 0.45;
+      const rad = Math.hypot(w * 0.5, d * 0.5) + 1.5;
+      if (blocked(x, z, rad)) continue;
+      // verify corners are also on infill/open surface and not encroaching on roads/buildings
+      const ang = faceRoad(x, z);
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      let ok = true;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const cx = x + (sx * w * 0.5) * ca - (sz * d * 0.5) * sa;
+        const cz = z + (sx * w * 0.5) * sa + (sz * d * 0.5) * ca;
+        if (cx < 4 || cz < 4 || cx > 252 || cz > 252) { ok = false; break; }
+        const ck = cell(cx, cz);
+        if (dB[ck] < 4 || dR[ck] < 3.5) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const isCore = coreLevel(x + ox, z + oz, 120) > 0;
+      const shop = isCore || ((hh >>> 22) & 3) !== 0;
+      const lv = shop ? (isCore ? 2 + ((hh >>> 24) & 1) : 1 + ((hh >>> 24) & 1)) : 2;
+      const name = shop ? INFILL_NAMES[(hh >>> 25) % INFILL_NAMES.length] : '';
+      buildings.push({ x, z, w, d, ang, lv, shop: shop ? 1 : 0, name, seed: hh });
+    }
+  }
+
+  // 2) Pocket planters, benches & little lawns in smaller remaining tarmac/plaza spaces (max 6 per tile)
+  const STEP_P = 18;
+  for (let gz = 14; gz < 242 && props.length < 6; gz += STEP_P) {
+    for (let gx = 14; gx < 242 && props.length < 6; gx += STEP_P) {
+      const hh = h32(Math.round(gx + ox) * 1597334677 ^ Math.round(gz + oz) * 3812015801);
+      const x = gx + ((hh & 255) / 255 - 0.5) * 6;
+      const z = gz + (((hh >> 8) & 255) / 255 - 0.5) * 6;
+      if (x < 8 || z < 8 || x > 248 || z > 248) continue;
+      const k = cell(x, z);
+      if (!INFILL_LC.has(lc[k])) continue;
+      const b = dB[k], r = dR[k];
+      if (b <= 5.5 || b >= 46 || r <= 4.5 || r >= 42) continue;
+      if (nearSpawn(x, z, 18) || blocked(x, z, 2.8)) continue;
+      if (buildings.some(p => Math.hypot(p.x - x, p.z - z) < 11)) continue;
+      if (props.some(p => Math.hypot(p.x - x, p.z - z) < 15)) continue;
+      const pick = (hh >>> 16) % 3;
+      const kind = pick === 0 ? 'planterBenches' : pick === 1 ? 'green' : 'treeSeat';
+      props.push({ kind, x, z, ang: faceRoad(x, z), seed: hh });
+    }
+  }
+
+  return { buildings, props };
+}
+
+// Roundabout island detector (v0.74): groups connected F_ROUNDABOUT (flag bit 2) edges that are
+// neither bridges nor tunnels (flags & 12 === 0) and not coast-clipped (`dead`), and returns
+// `[{ cx, cz, rIn, rMin, nEdges }]` in world metres so tileWorker can plant flowerbeds, shrubs
+// and trees on every roundabout island.
+export function findRoundabouts(net) {
+  if (!net || !net.flags || !net.ea || !net.eb || !net.pts) return [];
+  const flags = net.flags, ea = net.ea, eb = net.eb, P = net.pts, pstart = net.pstart, pcount = net.pcount, width = net.width, dead = net.dead;
+  const adj = new Map();
+  const rbEdges = [];
+  for (let e = 0; e < flags.length; e++) {
+    if (dead?.[e]) continue;
+    if (!(flags[e] & 2) || (flags[e] & 12) || pcount[e] < 2) continue;
+    rbEdges.push(e);
+    const a = ea[e], b = eb[e];
+    let la = adj.get(a); if (!la) adj.set(a, la = []); la.push(e);
+    let lb = adj.get(b); if (!lb) adj.set(b, lb = []); lb.push(e);
+  }
+  const seen = new Set();
+  const out = [];
+  for (const startE of rbEdges) {
+    if (seen.has(startE)) continue;
+    const comp = [], q = [startE];
+    seen.add(startE);
+    while (q.length) {
+      const e = q.pop();
+      comp.push(e);
+      for (const n of [ea[e], eb[e]]) {
+        for (const ne of adj.get(n) || []) if (!seen.has(ne)) { seen.add(ne); q.push(ne); }
+      }
+    }
+    // must form a closed loop (either >=2 edges or a single self-loop)
+    if (comp.length === 1 && ea[comp[0]] !== eb[comp[0]]) continue;
+    // length-weighted centroid of all segments in the roundabout ring
+    let sx = 0, sz = 0, sL = 0, maxHW = 0;
+    for (const e of comp) {
+      const s = pstart[e], n = pcount[e];
+      if (width[e] * 0.5 > maxHW) maxHW = width[e] * 0.5;
+      for (let i = 0; i < n - 1; i++) {
+        const a = (s + i) * 3, b = a + 3;
+        const ax = P[a], az = P[a + 2], bx = P[b], bz = P[b + 2];
+        const L = Math.hypot(bx - ax, bz - az);
+        sx += (ax + bx) * 0.5 * L;
+        sz += (az + bz) * 0.5 * L;
+        sL += L;
+      }
+    }
+    if (sL < 18) continue;
+    const cx = sx / sL, cz = sz / sL;
+    let rMin = 1e9, rMax = 0;
+    for (const e of comp) {
+      const s = pstart[e], n = pcount[e];
+      for (let i = 0; i < n; i++) {
+        const a = (s + i) * 3;
+        const d = Math.hypot(P[a] - cx, P[a + 2] - cz);
+        if (d < rMin) rMin = d;
+        if (d > rMax) rMax = d;
+      }
+    }
+    const rIn = rMin - maxHW - 0.8;
+    if (rIn >= 2.2 && rIn <= 42 && rMax / Math.max(1, rMin) < 2.2) {
+      out.push({ cx, cz, rIn, rMin, nEdges: comp.length });
+    }
+  }
+  return out;
 }

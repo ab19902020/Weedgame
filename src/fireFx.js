@@ -235,43 +235,67 @@ export class FireFx {
       this.light(src.x, src.y + h * 0.6, src.z, 1, 0.52, 0.16, src.light * Math.min(1, heat) * fl, src.reach || 9 + 6 * Math.sqrt(area));
     }
   }
-  // a car's petrol tank going up, or a pump: the white flash, a fireball rolling out and up into a column of black
-  // smoke, a ring of dust blown out across the ground, embers raining down. k scales it (1 a car)
-  explosion(x, y, z, k = 1) {
+  // An explosion at (x, y, z), k its size (1 a car). style (v0.89), each with its own character and no two alike:
+  //   'fuel'   a car's tank or a pump: the white flash, a rolling orange-red fireball that climbs and (often) caps
+  //            in a mushroom, tongues licking up out of it, burning bits raining down, a black column of smoke
+  //   'rocket' an RPG round or a grenade: a hard white-blue flash, a fast ring of shock and grit hugging the ground,
+  //            spark streaks, a brown plume of earth and a short sharp fireball
+  //   'pop'    a tyre, a fuel line, the second bang after the first: a small sharp fireball and a puff of black
+  explosion(x, y, z, k = 1, style = 'fuel') {
     this.build();
-    // the flash
-    this.flame(K_FLASH, x, y + 0.6, z, 0, 0, 0, 0.22, 7 * k, 13 * k, 1, 6, 3, 0, 0);
-    this.flame(K_FLASH, x, y + 1, z, 0, 0, 0, 0.12, 16 * k, 22 * k, 1, 3, 2, 0, 0);
+    const W = U.wind.value, R = Math.random;
+    // this one's character: hotter or redder, bigger or tighter fireball, more or less smoke, a mushroom or not
+    const hot = R(), roll = 0.75 + R() * 0.5, smoky = 0.7 + R() * 0.6, mush = style === 'fuel' && R() < 0.6;
+    const rocket = style === 'rocket', pop = style === 'pop';
+    // the flash (whiter and harder for a rocket)
+    this.flame(K_FLASH, x, y + 0.6, z, 0, 0, 0, rocket ? 0.16 : 0.22, (rocket ? 9 : 7) * k, (rocket ? 18 : 13) * k, 1, 6, rocket ? 3 : 2.6 + hot * 0.4, 0, 0);
+    this.flame(K_FLASH, x, y + 1, z, 0, 0, 0, 0.12, 16 * k * (pop ? 0.5 : 1), 22 * k * (pop ? 0.5 : 1), 1, 3, 2, 0, 0);
     // the fireball: lobes thrown out and up, which slow, swell and rise as they burn
-    const n = Math.round(26 * k);
+    const n = Math.round((pop ? 8 : rocket ? 16 : 26) * k * roll);
     for (let j = 0; j < n; j++) {
-      const a = Math.random() * Math.PI * 2, el = Math.random() * 1.1, sp = rnd(3, 9) * k;
-      const vx = Math.cos(a) * Math.cos(el) * sp, vz = Math.sin(a) * Math.cos(el) * sp, vy = Math.sin(el) * sp + rnd(1, 4);
-      const s0 = rnd(1.2, 2.2) * k;
-      this.flame(K_BALL, x + vx * 0.05, y + 0.5 + Math.random() * 0.6, z + vz * 0.05, vx, vy, vz, rnd(0.8, 1.5), s0, s0 * rnd(2.2, 3.2), 1, 4 + (j % 2), rnd(0.8, 1.4), 2.6, -3);
+      const a = R() * Math.PI * 2, el = rocket ? R() * 0.6 : R() * 1.1, sp = rnd(3, rocket ? 12 : 9) * k * (pop ? 0.6 : 1);
+      const vx = Math.cos(a) * Math.cos(el) * sp, vz = Math.sin(a) * Math.cos(el) * sp, vy = Math.sin(el) * sp + rnd(1, 4) * (mush ? 1.5 : 1);
+      const s0 = rnd(1.2, 2.2) * k * (pop ? 0.6 : 1) * roll;
+      this.flame(K_BALL, x + vx * 0.05, y + 0.5 + R() * 0.6, z + vz * 0.05, vx, vy, vz, rnd(0.8, 1.5) * (rocket ? 0.7 : 1), s0, s0 * rnd(2.2, 3.2), 1, 4 + (j % 2), rnd(0.8, 1.4) * (0.85 + hot * 0.3), 2.6, -3);
+    }
+    if (mush) {
+      // the mushroom's cap: a second rank of fireball lobes rising fast and spreading at the top
+      for (let j = 0; j < 10 * k; j++) {
+        const a = R() * Math.PI * 2, sp = rnd(1, 3.5);
+        this.flame(K_BALL, x, y + 2.5, z, Math.cos(a) * sp, rnd(7, 11), Math.sin(a) * sp, rnd(1.1, 1.7), rnd(1.6, 2.4) * k, rnd(4, 6) * k, 1, 4 + (j % 2), 0.9, 2.2, -1);
+      }
     }
     // tongues licking up out of it
-    for (let j = 0; j < 14 * k; j++) this.flame(K_FLAME, x + rnd(-1.5, 1.5) * k, y + rnd(0, 1), z + rnd(-1.5, 1.5) * k, rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(0.5, 0.9), rnd(1.5, 2.5) * k, rnd(1, 1.6) * k, 1.6, j % 3, 1, 1.5, -2);
-    // burning bits flung out, falling in arcs
-    for (let j = 0; j < 60 * k; j++) {
-      const a = Math.random() * Math.PI * 2, sp = rnd(4, 16);
-      this.flame(K_EMBER, x, y + 0.8, z, Math.cos(a) * sp, rnd(3, 13), Math.sin(a) * sp, rnd(1, 2.6), rnd(0.06, 0.14), 0.04, 1, 3, 1.6, 0.3, 9.81);
+    if (!rocket) for (let j = 0; j < (pop ? 4 : 14) * k; j++) this.flame(K_FLAME, x + rnd(-1.5, 1.5) * k, y + rnd(0, 1), z + rnd(-1.5, 1.5) * k, rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(0.5, 0.9), rnd(1.5, 2.5) * k, rnd(1, 1.6) * k, 1.6, j % 3, 1, 1.5, -2);
+    // burning bits flung out, falling in arcs (a rocket's: fast white spark streaks, low and flat)
+    const nb = (pop ? 14 : rocket ? 90 : 60) * k;
+    for (let j = 0; j < nb; j++) {
+      const a = R() * Math.PI * 2, sp = rocket ? rnd(12, 30) : rnd(4, 16);
+      this.flame(K_EMBER, x, y + 0.8, z, Math.cos(a) * sp, rocket ? rnd(2, 9) : rnd(3, 13), Math.sin(a) * sp, rocket ? rnd(0.4, 0.9) : rnd(1, 2.6), rocket ? rnd(0.08, 0.16) : rnd(0.06, 0.14), 0.04, rocket ? 3.2 : 1, 3, rocket ? 2.6 : 1.6, 0.3, 9.81);
     }
-    // the smoke: a rolling column that the fireball turns into, and a mushroom of it over the top
-    const W = U.wind.value;
-    for (let j = 0; j < 30 * k; j++) {
-      const a = Math.random() * Math.PI * 2, r = Math.random() * 2.5 * k;
-      this.puff(x + Math.cos(a) * r, y + rnd(0.8, 3), z + Math.sin(a) * r, Math.cos(a) * rnd(0.5, 3) + W.x * 0.1, rnd(4, 9), Math.sin(a) * rnd(0.5, 3) + W.y * 0.1,
-        rnd(8, 13), rnd(2, 3.5) * k, rnd(6, 10) * k, rnd(0, 0.06), 0.9, 0.95, rnd(0.12, 0.55), 0.7);
+    // the smoke: a rolling column the fireball turns into (black off fuel; brown-grey off a rocket's earth and grit)
+    const dark = rocket ? 0.32 : 0.03;
+    for (let j = 0; j < (pop ? 6 : 30) * k * smoky; j++) {
+      const a = R() * Math.PI * 2, r = R() * 2.5 * k;
+      this.puff(x + Math.cos(a) * r, y + rnd(0.8, 3), z + Math.sin(a) * r, Math.cos(a) * rnd(0.5, 3) + W.x * 0.1, rnd(4, 9) * (mush ? 1.25 : 1), Math.sin(a) * rnd(0.5, 3) + W.y * 0.1,
+        rnd(8, 13), rnd(2, 3.5) * k, rnd(6, 10) * k * (mush ? 1.3 : 1), rnd(dark, dark + 0.06), 0.9, 0.95, rnd(0.12, 0.55), 0.7);
     }
-    // the blast's ring of dust and grit, low over the ground
-    for (let j = 0; j < 16; j++) {
-      const a = j / 16 * Math.PI * 2 + Math.random() * 0.3, sp = rnd(9, 15) * k;
+    if (rocket) {
+      // the earth thrown up: a fan of brown plumes
+      for (let j = 0; j < 12 * k; j++) {
+        const a = R() * Math.PI * 2, sp = rnd(2, 6);
+        this.puff(x, y + 0.4, z, Math.cos(a) * sp, rnd(6, 12), Math.sin(a) * sp, rnd(2.5, 4), rnd(0.8, 1.2), rnd(3, 5), 0.42, 0.05, 0.8, 0, 1.4);
+      }
+    }
+    // the blast's ring of dust and grit, low over the ground (faster and wider off a rocket)
+    const nr = pop ? 6 : rocket ? 24 : 16;
+    for (let j = 0; j < nr; j++) {
+      const a = j / nr * Math.PI * 2 + R() * 0.3, sp = rnd(9, 15) * k * (rocket ? 1.6 : 1) * (pop ? 0.5 : 1);
       this.puff(x + Math.cos(a), y + 0.25, z + Math.sin(a), Math.cos(a) * sp, rnd(0.3, 1.0), Math.sin(a) * sp, rnd(1.6, 2.6), rnd(0.9, 1.4), rnd(3, 4.5), rnd(0.38, 0.48), 0.1, 0.34, 0, 2.8);
     }
     // the light: a white flash that lights up the street, then the fireball's orange glow
-    this.flashes.push({ x, y: y + 1.5, z, t: 0, life: 0.45, i: 9 * k, reach: 40 * k, r: 1, g: 0.9, b: 0.72 });
-    this.flashes.push({ x, y: y + 2, z, t: 0, life: 1.8, i: 3.5 * k, reach: 24 * k, r: 1, g: 0.5, b: 0.14 });
+    this.flashes.push({ x, y: y + 1.5, z, t: 0, life: rocket ? 0.3 : 0.45, i: 9 * k * (pop ? 0.4 : 1), reach: 40 * k, r: 1, g: rocket ? 0.95 : 0.9, b: rocket ? 0.85 : 0.72 });
+    if (!rocket) this.flashes.push({ x, y: y + 2, z, t: 0, life: 1.8 * (pop ? 0.4 : 1), i: 3.5 * k, reach: 24 * k, r: 1, g: 0.45 + hot * 0.1, b: 0.12 });
   }
   // a firelight for this frame (the four strongest near the camera are used)
   light(x, y, z, r, g, b, i, reach) { this.lights.push([x, y, z, r, g, b, i, reach]); }
