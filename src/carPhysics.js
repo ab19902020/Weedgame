@@ -68,6 +68,7 @@ export const HANDLING = {
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
   // light town bikes: short gearing, plenty of assist so a stolen one does not spin like a car
+  bmx:{ kw:.5,vmax:10,drive:'R',mu:.95,fw:.46,cg:.72,gears:1,redline:3000,assist:1.5 },
   bicycle:{ kw:.42,vmax:9,drive:'R',mu:.9,fw:.44,cg:.81,gears:1,redline:3000,assist:1.4 },
   ebike:{ kw:.85,vmax:11,drive:'R',mu:.94,fw:.46,cg:.77,gears:1,redline:4200,assist:1.45 },
   evsaloon:{ kw:235,vmax:56,drive:'R',mu:1.06,fw:.48,cg:.45,gears:1,redline:14000,assist:1.1 },

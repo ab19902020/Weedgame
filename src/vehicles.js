@@ -14,6 +14,8 @@ const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
   evsaloon:{ L:4.77,W:1.87,H:1.49,wb:2.88,wr:.34,prof:'saloon',max:60,mass:1850 },
   evsuv:{ L:4.56,W:1.91,H:1.77,wb:2.75,wr:.36,prof:'suv',max:50,mass:2090 },
+  // (v0.90) a BMX: the supplied model (Drive Assets, bmxModel.js), a 20-inch street bike, low and quick off the mark
+  bmx:{ L:1.62,W:.66,H:.95,wb:1.11,wr:.255,prof:'cycle',max:30,mass:80,wheels:2,tyre:.055 },
   bicycle:{ L:1.79,W:.59,H:1.06,wb:1.08,wr:.35,prof:'cycle',max:45,mass:90,wheels:2,tyre:.035 },
   ebike:{ L:1.85,W:.63,H:1.10,wb:1.14,wr:.355,prof:'cycle',max:36,mass:108,wheels:2,tyre:.053 },
   hatch: { L: 4.05, W: 1.74, H: 1.47, wb: 2.5, wr: 0.31, prof: 'hatch', max: 220, mass: 1150 },
@@ -282,6 +284,7 @@ function buildModel(def, key, lod = 0) {
   return g;
 }
 
+const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, BMX_LEG = { cx: -.145, cy: .296, r: .155, hx: -.2, hy: .82, seg: .36 };
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
@@ -354,7 +357,7 @@ export class VehicleRenderer {
     }
     this.riders = {};
     const riderMaterial = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
-    for(const name of ['dirtbike','motorcycle','bicycle','ebike','escooter','moped']){
+    for(const name of ['dirtbike','motorcycle','bicycle','ebike','bmx','escooter','moped']){
       const geometry=motorcycleMesh(name==='dirtbike',true,name);
       const riders=new THREE.InstancedMesh(geometry,riderMaterial,MODELS[name].max);
       riders.count=0;riders.frustumCulled=false;riders.castShadow=shadows;riders.userData.attrInstancing=true;   // (one shader for all six: main.js)
@@ -363,7 +366,7 @@ export class VehicleRenderer {
     }
     // Cycle legs follow opposite pedals. All riders share the same two limb meshes.
     this.legs = [0x324151,0x40505e].map(colour => {
-      const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.059,.047,1,7),new THREE.MeshStandardMaterial({color:colour}),2*(MODELS.bicycle.max+MODELS.ebike.max));
+      const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.059,.047,1,7),new THREE.MeshStandardMaterial({color:colour}),2*(MODELS.bicycle.max+MODELS.ebike.max+MODELS.bmx.max));
       mesh.count=0; mesh.frustumCulled=false; mesh.userData.attrInstancing=true; scene.add(mesh); return mesh;
     });
     const shoeGeometry=new THREE.BoxGeometry(.22,.085,.095).translate(.045,.025,0);
@@ -520,15 +523,17 @@ export class VehicleRenderer {
         if(def.prof==='cycle'){
           const moving=Math.abs(v.player?v.sp||0:v.v||0)>.35 && !v.brake;
           v.pedalPhase=(v.pedalPhase||0)+(moving ? dt*Math.min(9,2+Math.abs(v.player?v.sp||0:v.v||0)) : 0);
+          // (the crank and the hip: the BMX's low cranks and seat, bmxModel.js, or the town bikes')
+          const K=mk==='bmx'?BMX_LEG:CYCLE_LEG;
           for(const side of [-1,1]){
             const phase=v.pedalPhase+(side===1?0:Math.PI);
-            const px=-.055+.15*Math.cos(phase), py=.36+.15*Math.sin(phase);
+            const px=K.cx+K.r*Math.cos(phase), py=K.cy+K.r*Math.sin(phase);
             this.legMatrix.makeTranslation(px,py-.03,side*.11).premultiply(this._m);
             this.feet.setMatrixAt(this.feet.count++,this.legMatrix);
-            const dx=px+.19, dy=py-.99, dist=Math.hypot(dx,dy), bend=Math.sqrt(Math.max(0,.43**2-dist**2/4));
-            const kx=-.19+dx/2-dy/dist*bend, ky=.99+dy/2+dx/dist*bend;
+            const dx=px-K.hx, dy=py-K.hy, dist=Math.hypot(dx,dy), bend=Math.sqrt(Math.max(0,K.seg**2-dist**2/4));
+            const kx=K.hx+dx/2-dy/dist*bend, ky=K.hy+dy/2+dx/dist*bend;
             for(let j=0;j<2;j++){
-              const x=j?kx:-.19,y=j?ky:.99, ex=j?px:kx, ey=j?py:ky;
+              const x=j?kx:K.hx,y=j?ky:K.hy, ex=j?px:kx, ey=j?py:ky;
               this.legDir.set(ex-x,ey-y,0);const len=this.legDir.length();
               this.legQuat.setFromUnitVectors(this.legUp,this.legDir.normalize());
               this.legMatrix.compose(this.legMid.set((x+ex)/2,(y+ey)/2,side*.11),this.legQuat,this.legScale.set(1,len,1)).premultiply(this._m);

@@ -56,7 +56,7 @@ export class Traffic {
       const type=this.rand();
       if (!town && /motorway|trunk/.test(name)) return 'motorcycle';
       if (!town) return type<.55 ? 'motorcycle' : 'moped';
-      return type<.18 ? 'dirtbike' : type<.36 ? 'motorcycle' : type<.49 ? 'moped' : type<.67 ? 'bicycle' : type<.83 ? 'ebike' : 'escooter';
+      return type<.18 ? 'dirtbike' : type<.36 ? 'motorcycle' : type<.49 ? 'moped' : type<.59 ? 'bicycle' : type<.67 ? 'bmx' : type<.83 ? 'ebike' : 'escooter';
     }
     return this.randomModel();
   }
@@ -71,7 +71,7 @@ export class Traffic {
     v.style = style;
     v.v0f = c ? 0.82 + R() * 0.1 : a ? 1.04 + R() * 0.12 : 0.9 + R() * 0.16;        // desired speed factor
     if (v.model === 'moped') v.v0f *= 0.62;
-    if (isCycle(v.model) || v.model==='escooter') { v.v0f*=.55; v.citySpeed = v.model==='bicycle'?5.3:v.model==='ebike'?7.5:6.3; v.v=Math.min(v.v,v.citySpeed); }
+    if (isCycle(v.model) || v.model==='escooter') { v.v0f*=.55; v.citySpeed = v.model==='bicycle'?5.3:v.model==='bmx'?5.8:v.model==='ebike'?7.5:6.3; v.v=Math.min(v.v,v.citySpeed); }
     v.T = c ? 1.8 + R() * 0.6 : a ? 0.95 + R() * 0.3 : 1.25 + R() * 0.45; v.s0 = c ? 2.6 + R() : a ? 1.5 + R() * 0.5 : 2 + R();
     v.amax = v.model.startsWith('bus') ? 1.0 : v.model === 'escooter' ? 1.1 : v.model === 'moped' ? 1.4 : c ? 1.2 + R() * 0.4 : a ? 2.2 + R() * 0.6 : 1.6 + R() * 0.6;
     v.bc = c ? 1.8 : a ? 2.8 : 2.2;

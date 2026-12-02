@@ -141,7 +141,7 @@ export class Carjack {
     const w = net.nearest(x, z, 40, e => net.walkable(e));
     const p = { id: 'p' + (G.peds.nextId++), x, y: v.y, z, heading: dir + Math.PI, look: People.randomLook(Math.random), speed: 1.3, speedNow: 0, mode: 'walk', t: 0, phase: 0, alpha: 1, visible: true,
       h: w ? w.e * 2 : v.h, s: w ? w.s : v.s, sideSign: w?.side || 1, lane: 0 };
-    if (bike && v.model !== 'bicycle' && v.model !== 'ebike') p.look.cap = true;   // (a helmet would be better; a cap reads at a distance)
+    if (bike && v.model !== 'bicycle' && v.model !== 'ebike' && v.model !== 'bmx') p.look.cap = true;   // (a helmet would be better; a cap reads at a distance)
     p.y = G.tiles.ground(x, z, v.y + 1) ?? v.y;
     if (opts.medic) p.awaitingMedic = true;          // (an ambulance is already on the way: the police have it as a collision)
     G.peds.list.push(p);
@@ -165,7 +165,7 @@ export class Carjack {
       if (hurt || kill) {
         const inc = [...(G.police?.incidents || [])].reverse().find(i => i.parties?.includes(bike.id));
         if (inc) { inc.injury = true; inc.patient = rider; inc.drivers = [...(inc.drivers || []), rider]; }
-        else G.police?.createIncident?.('rtc', bike.x, bike.z, [bike.id], { injury: true, patient: rider, byPlayer: !!car.player, label: bike.model === 'bicycle' || bike.model === 'ebike' ? 'Cyclist knocked down' : 'Rider knocked off' });
+        else G.police?.createIncident?.('rtc', bike.x, bike.z, [bike.id], { injury: true, patient: rider, byPlayer: !!car.player, label: bike.model === 'bicycle' || bike.model === 'ebike' || bike.model === 'bmx' ? 'Cyclist knocked down' : 'Rider knocked off' });
       }
       G.audio?.crash?.(bike.x, bike.z, Math.min(1, speed / 15));
       this.knockDown(bike, dir, speed);

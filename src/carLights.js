@@ -49,7 +49,7 @@ function lampsRaw(model, def) {
   if (cal) return cal;
   if (LAMPS.has(model)) return LAMPS.get(model);
   let r;
-  if (def.wheels === 2) r = { fx: def.L / 2 - 0.12, fy: model === 'bicycle' || model === 'ebike' ? 0.95 : 0.98, fz: 0, rx: -def.L / 2 + 0.08, ry: 0.85, rz: 0, single: true };
+  if (def.wheels === 2) r = { fx: def.L / 2 - 0.12, fy: model === 'bmx' ? 0.86 : model === 'bicycle' || model === 'ebike' ? 0.95 : 0.98, fz: 0, rx: -def.L / 2 + 0.08, ry: 0.85, rz: 0, single: true };
   else if (def.prof === 'decker' || def.prof === 'single') r = { fx: def.L / 2 + 0.01, fy: 0.85, fz: def.W / 2 - 0.3, rx: -def.L / 2 - 0.01, ry: 1.15, rz: def.W / 2 - 0.22 };
   else {
     const key = CAR_SPECS[model] ? model : CAR_SPECS[def.like] ? def.like : CAR_SPECS[def.far] ? def.far : def.prof === 'suv' ? 'suv' : def.prof === 'van' ? 'van' : def.prof === 'estate' ? 'estate' : 'saloon';

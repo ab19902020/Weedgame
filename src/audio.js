@@ -684,7 +684,7 @@ export class Audio {
     // the player's own car
     const pv = inCar ? G.traffic.byId.get(me.vehicle) : null;
     // an electric car: its motor whine, rising with the speed
-    if (this.ev) { const evOn = pv && quietDrive(pv.model) && pv.model !== 'bicycle' && !pv.def?.wheels, esp = evOn ? Math.abs(pv.sp || 0) : 0;
+    if (this.ev) { const evOn = pv && quietDrive(pv.model) && pv.model !== 'bicycle' && pv.model !== 'bmx' && !pv.def?.wheels, esp = evOn ? Math.abs(pv.sp || 0) : 0;
       this.ev.g.gain.setTargetAtTime(evOn ? Math.min(0.32, 0.04 + esp / 60 + (pv.ph?.thr || 0) * 0.08) : 0, t, 0.12);
       this.ev.src.playbackRate.setTargetAtTime(0.55 + Math.min(1.3, esp / 26), t, 0.1); }
     const diesel = pv && heavyDiesel(pv.model);

@@ -1,6 +1,21 @@
 // +X is forward. Each chassis and each helmeted rider is batched across the fleet.
 import * as T from 'three/webgpu';
 import {mergeGeos} from './tiles.js';
+import {BMX} from './bmxModel.js';
+
+// (v0.90) the BMX's frame, bars, cranks and seat: the supplied model (Drive Assets, bmxModel.js), paintable frame
+function bmxGeometry() {
+  const dec = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer); };
+  const P = dec(BMX.pos, Int16Array), N = dec(BMX.nor, Int8Array), C = dec(BMX.col, Uint8Array), I = dec(BMX.idx, Uint16Array), n = C.length;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) { pos[i] = P[i] / 30000; nor[i] = N[i] / 127; }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setIndex(new T.BufferAttribute(I, 1));
+  const ng = g.toNonIndexed(), m = ng.attributes.position.count, src = ng.attributes.position, colours = new Float32Array(m * 3), data = new Float32Array(m * 4);
+  const ci = new Uint8Array(m); for (let k = 0; k < I.length; k++) ci[k] = C[I[k]];
+  for (let k = 0; k < m; k++) { const c = BMX.pal[ci[k] & 0x7f]; colours[k * 3] = c[0]; colours[k * 3 + 1] = c[1]; colours[k * 3 + 2] = c[2]; data[k * 4] = ci[k] & 0x80 ? 1 : 0; }
+  void src; ng.setAttribute('color', new T.BufferAttribute(colours, 3)); ng.setAttribute('vdat', new T.BufferAttribute(data, 4));
+  return ng;
+}
 
 export function motorcycleMesh(dirt, rider=false, model='motorcycle') {
   const parts=[];
@@ -29,7 +44,8 @@ export function motorcycleMesh(dirt, rider=false, model='motorcycle') {
       bevelSize:.009,bevelThickness:.009,steps:1});
     part(geometry.translate(0,0,z),colour,paint);
   }
-  const cycle = model==='bicycle' || model==='ebike', stand = model==='escooter';
+  const cycle = model==='bicycle' || model==='ebike' || model==='bmx', stand = model==='escooter', bmx = model==='bmx';
+  if (bmx && !rider) return bmxGeometry();
   // A curved strip over a tyre, open below so the wheel and fork remain visible.
   function guard(x,y,r,width,colour,paint=0) {
     const points=[];
@@ -108,7 +124,7 @@ export function motorcycleMesh(dirt, rider=false, model='motorcycle') {
     }
     return mergeGeos(parts);
   }
-  const axle=dirt?.735:.765,radius=dirt?.335:.315,seat=cycle?.93:stand?.99:dirt?.94:.76;
+  const axle=dirt?.735:.765,radius=dirt?.335:.315,seat=bmx?.76:cycle?.93:stand?.99:dirt?.94:.76;
   if(rider){
     const hip=[-.19,seat+.06,0], shoulder=[stand?-.09:dirt?-.12:.01,seat+.48,0];
     oval(hip[0],hip[1],0,.30,.21,.30,0x29323d);
@@ -117,7 +133,7 @@ export function motorcycleMesh(dirt, rider=false, model='motorcycle') {
       const knee=[stand?-.12:.14,seat-(stand?.34:.19),sign*(stand?.10:.20)], boot=[stand?sign*.11:-.03,stand?.29:.40,sign*(stand?.075:.22)];
       if (!cycle) { tube([hip[0],hip[1],sign*.11],knee,.092,0x29323d,.073);
       tube(knee,boot,.07,0x35404b,.052);oval(boot[0]+.04,boot[1],boot[2],.23,.10,.12,rubber); }
-      const elbow=[.13,seat+.25,sign*.27], hand=[stand?.30:cycle?.32:.40,stand?.95:cycle?1.02:seat+.25,sign*.28];
+      const elbow=[.13,seat+.25,sign*.27], hand=[stand?.30:bmx?.45:cycle?.32:.40,stand?.95:bmx?.93:cycle?1.02:seat+.25,sign*(bmx?.3:.28)];
       tube([shoulder[0],shoulder[1],sign*.15],elbow,.075,0x364450,.055);
       tube(elbow,hand,.054,0x303b46,.042);oval(...hand,.12,.085,.085,rubber);
     }

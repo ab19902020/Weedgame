@@ -31,14 +31,14 @@ export const VEHICLE_NAMES = {
   hatch: 'Hatchback', hatch2: 'Small hatchback', compact: 'City car', saloon: 'Saloon', sedan: 'Four-door saloon', estate: 'Estate', wagon: 'Sports estate',
   coupe2: 'Two-door coupé', suv: 'SUV', suv2: 'Family SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier',
   van: 'Van', police: 'Police car', ambulance: 'Ambulance', fire: 'Fire engine', bus: 'Double-decker bus', busS: 'Single-decker bus',
-  motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', ebike: 'Electric bike', escooter: 'E-scooter',
+  motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', bmx: 'BMX', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
   ['Racing & sports cars', ['f40', 'lambo', 'porsche911', 'audittrs', 'jaguargt2', 'renegade', 'gclass', 'bmwm3', 'sports', 'sport2', 'hothatch', 'coupe']],
   ['Premium & electric', ['rangerover', 'bmwx3', 'volvos60', 'mercedeseqc', 'evsaloon', 'evsuv']],
   ['Everyday cars', ['hatch', 'hatch2', 'compact', 'saloon', 'sedan', 'estate', 'wagon', 'coupe2', 'suv', 'suv2', 'offroad', 'pickup', 'minivan']],
   ['Vans, buses & emergency', ['van', 'police', 'ambulance', 'fire', 'bus', 'busS']],
-  ['Bikes & scooters', ['motorcycle', 'dirtbike', 'moped', 'bicycle', 'ebike', 'escooter']],
+  ['Bikes & scooters', ['motorcycle', 'dirtbike', 'moped', 'bicycle', 'bmx', 'ebike', 'escooter']],
 ];
 // every model in a group (the ones no group names go under Other)
 export function vehicleGroups() {
