@@ -263,6 +263,27 @@ Visuals, headlights, buildings, racing & frame rate:
   * Lightweight instanced ground headlight light-cone pools (`MAXH = 48`, zero extra dynamic scene lights) for the player and nearby lit vehicles (`< 65 m`) at dusk/night and in rain, stretching and brightening cleanly with road wetness (`U.wet`).
   * Refined vehicle paint clearcoat Fresnel, metallic highlights, chrome, balanced glass tint, and night body-line glints.
 
+Audio mastering & more voices (v0.93):
+
+* **Every song at the same loudness.** All 26 tracks are mastered in the files themselves to -14 LUFS, with true peaks held under -1 dBTP (`tools/audio/master_music.py`, two-pass loudnorm, linear where the track allows). Before, they ranged over 6 dB (-10.7 to -16.6 LUFS). Talk programmes are at -16 LUFS. The supplied copies are kept in `source-assets/supplied/radio-masters`.
+* **Every sound effect calibrated.** `tools/audio/calibrate.py` meters each of the 280 loops and one-shots and writes the corrections to `src/audioCal.json`, which `audio.js` applies wherever a cue plays.
+  * Loops are metered K-weighted; one-shots by their loudest 100 ms.
+  * The variants of a cue are levelled to each other, and so are the cues of a family: the car engine banks (the four-cylinder was 4 dB louder than the V8), the tyre and road loops (wet road 14 dB over gravel), footsteps, impacts and car sounds.
+* **One mix for the whole game.** Sound goes through separate buses: engine, effects, ambience, street voices, dialogue, a dry bus straight to the master, and radio. Each bus has a set level and its own Settings control. Everything ends in one limiter: the radio and story dialogue used to bypass it.
+  * Dialogue ducks the world, and music ducks the street ambience.
+  * The engine bus has its own compressor. Measured in game, full throttle had been 13 dB over idle and 7 dB over the radio; it now sits just under the music, with idle unchanged.
+* **Voices levelled.** Short lines that came out quiet are brought back to -16 LUFS (`tools/audio/level_voices.py`).
+* **Cal talks** (`src/playerVoice.js`, `www/data/vo/cal.json`, 59 lines in a young London street voice).
+  * He reacts to the police coming, the chase going on, getting away or getting nicked.
+  * He reacts to a race starting, a crash in it, and winning or losing.
+  * He reacts to taking someone's car, robbing a till, someone squaring up and him putting them down, knocking someone over, and a heavy crash.
+  * Only Cal is voiced: Leon stays quiet.
+* **Staff and fighters are voiced.**
+  * Shopkeepers say their greetings, the pleading, the refusals and the "not again" lines, and the voice matches the caption.
+  * Bank tellers and the guard, pub bar staff and takeaway servers greet you at the counter.
+  * Anyone who squares up to Cal taunts him. Brawl had been asking for these lines, but none existed until now.
+* **Gaz introduces the Trap Daily songs**, which are now on United Road FM too.
+
 Voice-overs & radio presenter:
 
 The game is voiced. Every line is generated with Fish Audio's text-to-speech (model `s2.1-pro-free`), using voices

@@ -140,8 +140,15 @@ export class Audio {
     this.bus = {};
     for (const b of Object.keys(BUS_DB)) { const g = this.bus[b] = A.createGain(); g.gain.value = busLevel(b, this.mix); g.connect(OUTDOOR_BUS.has(b) ? this.outdoors : this.master); }
     this.engineBus = this.bus.engine; this.sfxBus = this.bus.sfx;
+    // (v0.93) the engine bus has its own compressor: measured in game, full throttle came out 13 dB over idle and
+    // 7 dB over the radio; held from -24 dBFS at 3:1, a flat-out engine sits level with the music and idle's untouched
+    { const c = this.engineComp = A.createDynamicsCompressor(); c.threshold.value = -24; c.knee.value = 8; c.ratio.value = 3; c.attack.value = 0.02; c.release.value = 0.3;
+      // (the browser's compressor adds its own make-up gain, +6.8 dB at these settings, measured: taken back off, so
+      // idle stays where it was and only the top comes down)
+      const trim = A.createGain(); trim.gain.value = dbGain(-6.8); this.engineTrim = trim;
+      this.bus.engine.disconnect(); this.bus.engine.connect(c); c.connect(trim); trim.connect(this.outdoors); }
     // (QA, ?meter or ?qa: a meter on every bus and the output)
-    if (this.G.Q?.has?.('meter') || this.G.Q?.has?.('qa')) { this.meters = {}; for (const [b, g] of [...Object.entries(this.bus), ['out', makeup]]) { const an = A.createAnalyser(); an.fftSize = 4096; g.connect(an); this.meters[b] = an; } }
+    if (this.G.Q?.has?.('meter') || this.G.Q?.has?.('qa')) { this.meters = {}; for (const [b, g] of [...Object.entries(this.bus), ['engineOut', this.engineTrim], ['out', makeup]]) { const an = A.createAnalyser(); an.fftSize = 4096; g.connect(an); this.meters[b] = an; } }
     // the street's acoustic: a little of everything outdoors through a convolver with a real impulse response
     // (recorded among houses), high-passed so the low end stays tight; it arrives with the street bank
     this.verbIn = A.createBiquadFilter(); this.verbIn.type = 'highpass'; this.verbIn.frequency.value = 280;

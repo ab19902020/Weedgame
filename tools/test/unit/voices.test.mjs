@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import { pickLink, pickNews, chaseNews, STATIONS } from '../../../src/radio.js';
 import { chooseBark, ambientKind } from '../../../src/barks.js';
 const J = p => JSON.parse(fs.readFileSync(new URL('../../../' + p, import.meta.url)));
-const DJ = J('www/data/vo/radio_dj.json'), BK = J('www/data/vo/barks.json'), NW = J('www/data/vo/news.json');
+const DJ = J('www/data/vo/radio_dj.json'), BK = J('www/data/vo/barks.json'), NW = J('www/data/vo/news.json'), CL = J('www/data/vo/cal.json');
 const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
 
-for (const [name, d] of [['radio_dj', DJ], ['barks', BK], ['news', NW]]) {
+for (const [name, d] of [['radio_dj', DJ], ['barks', BK], ['news', NW], ['cal', CL]]) {
   test(`${name}: every line recorded, with lip sync`, () => {
     const idx = J(d.outDir.replace(/^www\//, 'www/') + '/index.json'), lips = J(d.outDir + '/lipsync.json');
     assert.deepEqual([...idx].sort(), d.lines.map(l => l.id).sort());
@@ -65,4 +65,20 @@ test('pickNews: a bulletin; the player\'s crimes lead it; a flash is only those'
 test('chaseNews: a manhunt starts; it ends in an arrest, hospital, or they get away', () => {
   assert.equal(chaseNews(0, 1, null), 'killing'); assert.equal(chaseNews(2, 3, null), null);
   assert.equal(chaseNews(2, 0, 'busted'), 'busted'); assert.equal(chaseNews(2, 0, 'wasted'), 'wasted'); assert.equal(chaseNews(2, 0, 'stun'), 'escaped');
+});
+
+// v0.93: Cal's own voice, and the staff and fighters
+import { chooseLine, chaseCue } from '../../../src/playerVoice.js';
+test('Cal: a line for every moment, not repeated; the chase cues', () => {
+  for (const c of ['chase_start', 'chase', 'escaped', 'busted', 'race_start', 'race_crash', 'race_win', 'race_lose', 'carjack', 'robbery', 'fight_start', 'fight_win', 'hit_ped', 'crash']) assert.ok(CL.lines.filter(l => l.cat === c).length >= 3, c);
+  const L = CL.lines, recent = L.filter(l => l.cat === 'escaped').slice(1).map(l => l.id);
+  assert.equal(chooseLine(L, 'escaped', recent).id, L.find(l => l.cat === 'escaped').id);
+  assert.equal(chaseCue(0, 1, 'search', null), 'chase_start'); assert.equal(chaseCue(1, 2, 'active', null), 'chase');
+  assert.equal(chaseCue(2, 0, 'none', 'busted'), 'busted'); assert.equal(chaseCue(2, 0, 'none', null), 'escaped'); assert.equal(chaseCue(2, 0, 'none', 'wasted'), null);
+});
+test('staff and fighters are voiced, the staff saying what the captions say', () => {
+  const by = c => BK.lines.filter(l => l.cat === c);
+  for (const c of ['angry', 'shop_hello', 'shop_armed', 'shop_bare', 'shop_wary', 'bank_hello', 'bank_guard', 'pub_hello', 'food_hello']) { assert.ok(by(c).some(l => l.sex === 'm') && by(c).some(l => l.sex === 'f'), c); }
+  const src = fs.readFileSync(new URL('../../../src/bank.js', import.meta.url), 'utf8');
+  for (const l of by('bank_hello')) assert.ok(src.includes(l.text), l.text);
 });

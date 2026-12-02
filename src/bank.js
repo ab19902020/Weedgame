@@ -50,7 +50,7 @@ export class Banks {
         const near = inside && Math.hypot(me.x - a.x, me.z - a.z) < 3.2;
         if (near) a.heading = Math.atan2(me.z - a.z, me.x - a.x); else a.heading += (a.base - a.heading) * Math.min(1, dt * 2);
         a.pose = a.teller != null && people.some(c => c.atWindow === a.teller && !c.leaving) ? (a.t % 9 < 6 ? 'talk' : 'idle') : a.manager ? (a.t % 20 < 7 ? 'phone' : 'idle') : 'idle';
-        if (near && (a.guard || a.teller != null) && !b._greet?.has(a.id)) { (b._greet ??= new Set()).add(a.id); G.hud?.toast?.('“' + pick(a.guard ? GUARD : HELLO) + '”', 2.2); }
+        if (near && (a.guard || a.teller != null) && !b._greet?.has(a.id)) { (b._greet ??= new Set()).add(a.id); G.hud?.toast?.('“' + (G.barks?.line?.(a, a.guard ? 'bank_guard' : 'bank_hello') || pick(a.guard ? GUARD : HELLO)) + '”', 2.2); }
         continue;
       }
       // customers

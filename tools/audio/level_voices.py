@@ -3,7 +3,7 @@
 seconds properly (EBU R128's gate needs time), so some short lines came out as much as 6 dB quiet. Each clip more
 than 2 LU from -16 is re-gained (a straight gain, then a limiter at -1.5 dBFS), the lip sync is unaffected.
 
-  python3 tools/audio/level_voices.py            # www/audio/{vo,barks,radio_dj,news}
+  python3 tools/audio/level_voices.py            # www/audio/{vo,barks,radio_dj,news,cal}
 """
 import os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +28,7 @@ def fix(path):
 
 
 def main():
-    files = [os.path.join(ROOT, 'www/audio', d, f) for d in ('vo', 'barks', 'radio_dj', 'news') for f in sorted(os.listdir(os.path.join(ROOT, 'www/audio', d))) if f.endswith('.mp3')]
+    files = [os.path.join(ROOT, 'www/audio', d, f) for d in ('vo', 'barks', 'radio_dj', 'news', 'cal') for f in sorted(os.listdir(os.path.join(ROOT, 'www/audio', d))) if f.endswith('.mp3')]
     with ThreadPoolExecutor(8) as ex: done = [r for r in ex.map(fix, files) if r]
     for f, a, b in done: print(f'  {a:6.1f} -> {b:6.1f}  {f}')
     print(len(done), 'of', len(files), 're-levelled')

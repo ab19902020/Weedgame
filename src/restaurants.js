@@ -58,7 +58,11 @@ export class Restaurants {
       const near = !outside && Math.hypot(me.x - a.x, me.z - a.z) < 3.2;
       const serving = !outside && this.panel && this.panelTill === a.till && this.panelSite === b.site;
       if (a.kitchen) { a.pose = 'idle'; a.heading = a.base + Math.sin(a.t * 0.6) * 0.5; }
-      else if (serving || (near && a.till != null)) { a.heading = Math.atan2(me.z - a.z, me.x - a.x); a.pose = serving ? 'talk' : 'idle'; }
+      else if (serving || (near && a.till != null)) {
+        a.heading = Math.atan2(me.z - a.z, me.x - a.x); a.pose = serving ? 'talk' : 'idle';
+        // (v0.93) the one at the till says hello when you walk up: the bar staff in a pub, the servers in a takeaway
+        if (near && !a._greeted) { a._greeted = true; const t = G.barks?.line?.(a, b.site.kind === 'pub' ? 'pub_hello' : 'food_hello'); if (t) G.hud?.toast?.('“' + t + '”', 2); }
+      }
       else { a.heading += (a.base - a.heading) * Math.min(1, dt * 2); a.pose = 'idle'; }
     }
     // your order coming up

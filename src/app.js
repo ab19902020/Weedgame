@@ -66,6 +66,7 @@ import { Racing } from './racing.js';
 import { NavArrows } from './navArrows.js';
 import { Thermal } from './thermal.js';
 import { Brawl } from './brawl.js';
+import { PlayerVoice } from './playerVoice.js';
 import { Flyovers } from './flyovers.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -266,6 +267,7 @@ G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town
 G.controller=new Controller(G);
 G.radio = new GameRadio(G);
 G.brawl = new Brawl(G);
+G.calVoice = new PlayerVoice(G);   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
@@ -432,7 +434,7 @@ function step(dt, render) {
   if (!inRace) {
     G.buses.update(dt, G.focus, camInfo);
     G.peds.update(dt, G.focus, camInfo);
-    G.barks.update(dt);
+    G.barks.update(dt); G.calVoice.update(dt);
     G.gore.update(dt);
     G.wildlife.update(dt);
     G.police.update(dt);

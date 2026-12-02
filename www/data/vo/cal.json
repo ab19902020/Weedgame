@@ -1,0 +1,421 @@
+{
+ "outDir": "www/audio/cal",
+ "model": "s3-pro",
+ "character": "Cal Ward",
+ "note": "Cal's own lines in free roam (playerVoice.js): chases, races, fights, jobs. Fish Audio, tools/audio/fish_vo.py cal.",
+ "lines": [
+  {
+   "id": "CAL_chase_start_1",
+   "voice": "CAL",
+   "cat": "chase_start",
+   "tag": "panicked, breathless, young London street accent",
+   "text": "Oh no, oh no, feds are on me!"
+  },
+  {
+   "id": "CAL_chase_start_2",
+   "voice": "CAL",
+   "cat": "chase_start",
+   "tag": "panicked, breathless, young London street accent",
+   "text": "Allow it, man, the boys in blue are coming!"
+  },
+  {
+   "id": "CAL_chase_start_3",
+   "voice": "CAL",
+   "cat": "chase_start",
+   "tag": "panicked, breathless, young London street accent",
+   "text": "Nah, nah, I'm getting nicked if I don't move!"
+  },
+  {
+   "id": "CAL_chase_start_4",
+   "voice": "CAL",
+   "cat": "chase_start",
+   "tag": "panicked, breathless, young London street accent",
+   "text": "Five-oh! Gotta go, gotta go!"
+  },
+  {
+   "id": "CAL_chase_start_5",
+   "voice": "CAL",
+   "cat": "chase_start",
+   "tag": "panicked, breathless, young London street accent",
+   "text": "Bruv, they've clocked me. Move!"
+  },
+  {
+   "id": "CAL_chase_start_6",
+   "voice": "CAL",
+   "cat": "chase_start",
+   "tag": "panicked, breathless, young London street accent",
+   "text": "Oh my days, I'm gonna get caught!"
+  },
+  {
+   "id": "CAL_chase_1",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Shake 'em, shake 'em!"
+  },
+  {
+   "id": "CAL_chase_2",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "They're right on my back, fam!"
+  },
+  {
+   "id": "CAL_chase_3",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Come on, come on, lose 'em!"
+  },
+  {
+   "id": "CAL_chase_4",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Can't get bagged today. Not today!"
+  },
+  {
+   "id": "CAL_chase_5",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Is that a helicopter? You're joking!"
+  },
+  {
+   "id": "CAL_chase_6",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Watch the stinger! Watch the stinger!"
+  },
+  {
+   "id": "CAL_chase_7",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Feds everywhere, man. Everywhere!"
+  },
+  {
+   "id": "CAL_chase_8",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "tense, shouting, adrenaline, young London street accent",
+   "text": "Left, left, cut through here!"
+  },
+  {
+   "id": "CAL_escaped_1",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "relieved, laughing, cocky, young London street accent",
+   "text": "Easy. Too easy."
+  },
+  {
+   "id": "CAL_escaped_2",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "relieved, laughing, cocky, young London street accent",
+   "text": "Lost 'em. Feds can't keep up, innit."
+  },
+  {
+   "id": "CAL_escaped_3",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "relieved, laughing, cocky, young London street accent",
+   "text": "Phew. That was way too close, bruv."
+  },
+  {
+   "id": "CAL_escaped_4",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "relieved, laughing, cocky, young London street accent",
+   "text": "Gone. Like a ghost."
+  },
+  {
+   "id": "CAL_escaped_5",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "relieved, laughing, cocky, young London street accent",
+   "text": "Right. Keep it low-key now, Cal."
+  },
+  {
+   "id": "CAL_busted_1",
+   "voice": "CAL",
+   "cat": "busted",
+   "tag": "frustrated, defeated, young London street accent",
+   "text": "Ah, come on, man! Allow it!"
+  },
+  {
+   "id": "CAL_busted_2",
+   "voice": "CAL",
+   "cat": "busted",
+   "tag": "frustrated, defeated, young London street accent",
+   "text": "This is long, man. Proper long."
+  },
+  {
+   "id": "CAL_busted_3",
+   "voice": "CAL",
+   "cat": "busted",
+   "tag": "frustrated, defeated, young London street accent",
+   "text": "I ain't saying nothing without my brief."
+  },
+  {
+   "id": "CAL_busted_4",
+   "voice": "CAL",
+   "cat": "busted",
+   "tag": "frustrated, defeated, young London street accent",
+   "text": "Alright, alright! Hands up, hands up!"
+  },
+  {
+   "id": "CAL_race_start_1",
+   "voice": "CAL",
+   "cat": "race_start",
+   "tag": "hyped, cocky, young London street accent",
+   "text": "Let's get it!"
+  },
+  {
+   "id": "CAL_race_start_2",
+   "voice": "CAL",
+   "cat": "race_start",
+   "tag": "hyped, cocky, young London street accent",
+   "text": "Watch this, man."
+  },
+  {
+   "id": "CAL_race_start_3",
+   "voice": "CAL",
+   "cat": "race_start",
+   "tag": "hyped, cocky, young London street accent",
+   "text": "Lights out, foot down!"
+  },
+  {
+   "id": "CAL_race_start_4",
+   "voice": "CAL",
+   "cat": "race_start",
+   "tag": "hyped, cocky, young London street accent",
+   "text": "Eat my dust, you lot."
+  },
+  {
+   "id": "CAL_race_crash_1",
+   "voice": "CAL",
+   "cat": "race_crash",
+   "tag": "angry, shouting while driving, young London street accent",
+   "text": "Who taught you to drive?!"
+  },
+  {
+   "id": "CAL_race_crash_2",
+   "voice": "CAL",
+   "cat": "race_crash",
+   "tag": "angry, shouting while driving, young London street accent",
+   "text": "My paintwork, man!"
+  },
+  {
+   "id": "CAL_race_crash_3",
+   "voice": "CAL",
+   "cat": "race_crash",
+   "tag": "angry, shouting while driving, young London street accent",
+   "text": "Move, you muppet!"
+  },
+  {
+   "id": "CAL_race_win_1",
+   "voice": "CAL",
+   "cat": "race_win",
+   "tag": "buzzing, celebrating, young London street accent",
+   "text": "Yes! Who's the king of the road? Me!"
+  },
+  {
+   "id": "CAL_race_win_2",
+   "voice": "CAL",
+   "cat": "race_win",
+   "tag": "buzzing, celebrating, young London street accent",
+   "text": "Easy money!"
+  },
+  {
+   "id": "CAL_race_win_3",
+   "voice": "CAL",
+   "cat": "race_win",
+   "tag": "buzzing, celebrating, young London street accent",
+   "text": "Told you. Can't touch me."
+  },
+  {
+   "id": "CAL_race_win_4",
+   "voice": "CAL",
+   "cat": "race_win",
+   "tag": "buzzing, celebrating, young London street accent",
+   "text": "First place, baby! Get in!"
+  },
+  {
+   "id": "CAL_race_lose_1",
+   "voice": "CAL",
+   "cat": "race_lose",
+   "tag": "sulking, annoyed, young London street accent",
+   "text": "Rigged, man. That was rigged."
+  },
+  {
+   "id": "CAL_race_lose_2",
+   "voice": "CAL",
+   "cat": "race_lose",
+   "tag": "sulking, annoyed, young London street accent",
+   "text": "Nah, my car's dead, that's why."
+  },
+  {
+   "id": "CAL_race_lose_3",
+   "voice": "CAL",
+   "cat": "race_lose",
+   "tag": "sulking, annoyed, young London street accent",
+   "text": "Rematch. Right now."
+  },
+  {
+   "id": "CAL_race_lose_4",
+   "voice": "CAL",
+   "cat": "race_lose",
+   "tag": "sulking, annoyed, young London street accent",
+   "text": "Allow it. Next time, yeah."
+  },
+  {
+   "id": "CAL_carjack_1",
+   "voice": "CAL",
+   "cat": "carjack",
+   "tag": "aggressive, quick, young London street accent",
+   "text": "Sorry, mate, I need this more than you!"
+  },
+  {
+   "id": "CAL_carjack_2",
+   "voice": "CAL",
+   "cat": "carjack",
+   "tag": "aggressive, quick, young London street accent",
+   "text": "Out! Out the car!"
+  },
+  {
+   "id": "CAL_carjack_3",
+   "voice": "CAL",
+   "cat": "carjack",
+   "tag": "aggressive, quick, young London street accent",
+   "text": "Cheers for the motor, bruv!"
+  },
+  {
+   "id": "CAL_carjack_4",
+   "voice": "CAL",
+   "cat": "carjack",
+   "tag": "aggressive, quick, young London street accent",
+   "text": "This is mine now. Bye bye."
+  },
+  {
+   "id": "CAL_robbery_1",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "excited, hurried, young London street accent",
+   "text": "Pleasure doing business!"
+  },
+  {
+   "id": "CAL_robbery_2",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "excited, hurried, young London street accent",
+   "text": "Quick, quick, before the feds come!"
+  },
+  {
+   "id": "CAL_robbery_3",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "excited, hurried, young London street accent",
+   "text": "Get in! Easy money."
+  },
+  {
+   "id": "CAL_robbery_4",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "excited, hurried, young London street accent",
+   "text": "Bag it up, I'm gone."
+  },
+  {
+   "id": "CAL_fight_start_1",
+   "voice": "CAL",
+   "cat": "fight_start",
+   "tag": "aggressive, squaring up, young London street accent",
+   "text": "You want smoke? Come on then!"
+  },
+  {
+   "id": "CAL_fight_start_2",
+   "voice": "CAL",
+   "cat": "fight_start",
+   "tag": "aggressive, squaring up, young London street accent",
+   "text": "Bruv, you don't want this."
+  },
+  {
+   "id": "CAL_fight_start_3",
+   "voice": "CAL",
+   "cat": "fight_start",
+   "tag": "aggressive, squaring up, young London street accent",
+   "text": "Swing then, go on!"
+  },
+  {
+   "id": "CAL_fight_start_4",
+   "voice": "CAL",
+   "cat": "fight_start",
+   "tag": "aggressive, squaring up, young London street accent",
+   "text": "Big mistake, fam."
+  },
+  {
+   "id": "CAL_fight_win_1",
+   "voice": "CAL",
+   "cat": "fight_win",
+   "tag": "cold, cocky, young London street accent",
+   "text": "Stay down."
+  },
+  {
+   "id": "CAL_fight_win_2",
+   "voice": "CAL",
+   "cat": "fight_win",
+   "tag": "cold, cocky, young London street accent",
+   "text": "Sleep, bruv."
+  },
+  {
+   "id": "CAL_fight_win_3",
+   "voice": "CAL",
+   "cat": "fight_win",
+   "tag": "cold, cocky, young London street accent",
+   "text": "Told you, didn't I?"
+  },
+  {
+   "id": "CAL_hit_ped_1",
+   "voice": "CAL",
+   "cat": "hit_ped",
+   "tag": "startled, wincing, young London street accent",
+   "text": "Oh! My bad, my bad!"
+  },
+  {
+   "id": "CAL_hit_ped_2",
+   "voice": "CAL",
+   "cat": "hit_ped",
+   "tag": "startled, wincing, young London street accent",
+   "text": "Get out the road, man!"
+  },
+  {
+   "id": "CAL_hit_ped_3",
+   "voice": "CAL",
+   "cat": "hit_ped",
+   "tag": "startled, wincing, young London street accent",
+   "text": "Oops. Didn't see you there."
+  },
+  {
+   "id": "CAL_crash_1",
+   "voice": "CAL",
+   "cat": "crash",
+   "tag": "annoyed, shocked, young London street accent",
+   "text": "Ah, man! The motor!"
+  },
+  {
+   "id": "CAL_crash_2",
+   "voice": "CAL",
+   "cat": "crash",
+   "tag": "annoyed, shocked, young London street accent",
+   "text": "Who put that there?!"
+  },
+  {
+   "id": "CAL_crash_3",
+   "voice": "CAL",
+   "cat": "crash",
+   "tag": "annoyed, shocked, young London street accent",
+   "text": "Nah, that's gonna cost me."
+  }
+ ]
+}

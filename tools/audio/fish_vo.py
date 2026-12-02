@@ -6,6 +6,7 @@
   python3 tools/audio/fish_vo.py radio         # United Road FM's presenter (www/data/vo/radio_dj.json)
   python3 tools/audio/fish_vo.py barks         # people in the street, the police (www/data/vo/barks.json)
   python3 tools/audio/fish_vo.py news          # Green County News: bulletins, crime desk (www/data/vo/news.json)
+  python3 tools/audio/fish_vo.py cal           # Cal's own lines in free roam (www/data/vo/cal.json)
   python3 tools/audio/fish_vo.py history       # Talking History's episodes (www/data/vo/history.json -> www/radio/history)
   add --force to make lines again that already exist, --only ID[,ID] for some lines
 
@@ -47,6 +48,8 @@ VOICES = {
     'M6': '08b4100b4c3747fe84ed8b57d26a95ba', 'M7': '18906fd799f542e588f2212f0fd863d0',
     'F4': '7953996f0a7b49d8b1d1877d715f22bb', 'F5': '29509e20f1a14a8698ffb42134fc944d', 'F6': '7c578481c20447d988ef91b2bd3fef56',
     # (v0.72) the talk radio: Green County News's anchor and crime reporter, Talking History's host
+    # (v0.93) Cal Ward, the playable brother: a young London street (MLE) voice
+    'CAL': 'fa0e8bf1078d4e86bc86f18a2f32bb41',
     'ANCHOR': '8e56534cac26482d8ed5d5438ebb7b94', 'CRIME': '3d6726fccf56495a985bd0ce3686509e', 'HISTORY': '1c591f7947194c7da9f0fc76ea924bc0',
 }
 

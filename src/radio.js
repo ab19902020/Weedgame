@@ -134,7 +134,7 @@ export function chaseNews(was, level, hold) {
 }   // the clips are levelled to -16 LUFS; the songs play at -14
 
 // how loud the radio plays under everything else: under a story line, a phone call or a cutscene it ducks down
-export function duckFor(G) { const st = G?.story; if (st && (st.vo?.cur || st.callState && !st.callState.ended || st.scene)) return 0.22; return G?.calVoice?.speaking ? 0.45 : 1; }
+export function duckFor(G) { const st = G?.story; if (st && (st.vo?.cur || st.callState && !st.callState.ended || st.scene)) return 0.22; return G?.calVoice?.speaking ? 0.6 : 1; }
 const store = { get(k, d) { try { const v = localStorage.getItem('greenCounty.radio.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('greenCounty.radio.' + k, JSON.stringify(v)); } catch { } } };
 const fmt = v => Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
 
