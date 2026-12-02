@@ -15,6 +15,7 @@ import {
   PLATE_STYLES, SPOILER_STYLES, STANCE_MODES, STRIPE_MODES, HEADLIGHT_TINTS,
   formatPlateText, defaultCustom, defaultTune, sanitizeTune,
 } from './carCustom.js';
+import { GARAGE_PLOTS } from './garageSites.js';
 
 export const GARAGE_SEEDS = [
   { id: 'garage-woodley',   name: 'Woodley Mod Shop',         district: 'Woodley',         x: -2820, z: -2140, accent: 0x00d4ff },
@@ -32,9 +33,20 @@ export const GARAGE_SEEDS = [
 
 const hexCSS = h => '#' + (h & 0xffffff).toString(16).padStart(6, '0');
 
+// Each garage stands on a surveyed plot (garageSites.js, tools/world/place_garages.mjs): an empty yard beside a real
+// road in its district's industrial estate, never in the town centre. The seed point is only a fallback for a
+// garage the tool found no plot for (snapped to the nearest ordinary road, as before v0.87).
 export function resolveGarages(net) {
   const out = [];
   for (const g of GARAGE_SEEDS) {
+    const p = GARAGE_PLOTS[g.id];
+    if (p) {
+      out.push({
+        ...g, x: p.x, z: p.z, y: p.y, roadX: p.roadX, roadZ: p.roadZ, ang: p.ang,
+        nx: -Math.sin(p.ang), nz: Math.cos(p.ang), off: p.off, street: p.street || '', area: p.area || g.district, plot: true,
+      });
+      continue;
+    }
     const snap = net?.nearest?.(g.x, g.z, 260, e => !net.dead?.[e] && (net.flags[e] & F_DRIVE) && !/motorway/.test(net.clsName(e)));
     if (snap) {
       const nx = -snap.dz, nz = snap.dx;
@@ -46,10 +58,10 @@ export function resolveGarages(net) {
         ...g,
         x: bx, z: bz, y: snap.y,
         roadX: snap.x, roadZ: snap.z,
-        ang, nx, nz,
+        ang, nx, nz, off,
       });
     } else {
-      out.push({ ...g, y: 40, roadX: g.x, roadZ: g.z, ang: 0, nx: 0, nz: 1 });
+      out.push({ ...g, y: 40, roadX: g.x, roadZ: g.z, ang: 0, nx: 0, nz: 1, off: 10 });
     }
   }
   return out;
@@ -186,8 +198,11 @@ export class Garage {
     // Spacious enterable showroom hall: 14.4 m wide (x: -7.2..+7.2), 13.4 m deep (z: -6.0..+7.4), 5.2 m tall
     // Generous clearance so the zoomed-out full-car orbit camera never clips into interior walls!
     add(14.6, 0.14, 13.6, 0, 0.03, 0.7, this.mats.floorA);
-    // Exterior forecourt drive-in apron
-    add(15.2, 0.10, 4.2, 0, 0.02, -8.1, this.mats.apron);
+    // Exterior forecourt drive-in apron, running out to the kerb of the road the plot fronts (a surveyed plot sits
+    // further back than the old roadside snap, so the forecourt stretches to meet the carriageway)
+    // (plot: carriageway edge is 12.6 m in front of the workshop centre: 1.6 m pavement + 4.6 m forecourt + 6.4 m)
+    const apronFront = s.plot ? 12.3 : 10.2;
+    add(15.2, 0.10, apronFront - 6.0, 0, 0.02, -(apronFront + 6.0) / 2, this.mats.apron);
     add(0.18, 0.02, 3.6, -4.3, 0.08, -8.0, this.mats.hazard);
     add(0.18, 0.02, 3.6,  4.3, 0.08, -8.0, this.mats.hazard);
     for (let ix = -3; ix <= 3; ix++) {

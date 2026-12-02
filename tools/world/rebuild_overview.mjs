@@ -13,7 +13,12 @@ const man = JSON.parse(fs.readFileSync(W + 'manifest.json', 'utf8'));
 const ce = JSON.parse(fs.readFileSync(W + 'coast_edges.json', 'utf8'));
 const island = new IslandModel(man, ce);
 
-const OV = man.overview; // x0=-16384, z0=-9216, mpx=4, w=7168, h=3840, tile=256
+// (v0.87) the island's headlands run up to ~3.5 km beyond the mapped land: the overview covers the whole coast
+// and its shallows (33 x 20 tiles of 1024 m), and the manifest is updated to match
+man.overview = { x0: -18432, z0: -11264, mpx: 4, w: 8448, h: 5120, tile: 256 };
+{ const txt = fs.readFileSync(W + 'manifest.json', 'utf8');   // (only the overview entry changes)
+  fs.writeFileSync(W + 'manifest.json', txt.replace(/"overview":\{[^}]*\}/, '"overview":' + JSON.stringify(man.overview))); }
+const OV = man.overview;
 const OW = OV.w, OH = OV.h, MPX = OV.mpx;
 const rgb = new Uint8Array(OW * OH * 3);
 
@@ -79,10 +84,14 @@ for (let py = 0; py < OH; py++) {
       c = SEA_EDGE;
     } else if (s.lc === 12) {
       c = PAL[12];
+    } else if (s.lc === 5 || s.lc === 6 || s.lc === 15) {
+      c = PAL[s.lc];   // headland woods, fields and gorse scrub
     } else if (s.lc === 19 && s.sandy >= 0.45) {
       // Bright warm golden sandy beach with subtle contour band near the upper dune edge
       c = s.y > seaY + 6.5 ? [238, 206, 132] : [252, 223, 148];
-    } else if (s.lc === 18 || s.rocky > 0.52) {
+    } else if (s.lc === 19) {
+      c = [214, 205, 178];   // shingle cove
+    } else if (s.lc === 18) {
       // Rugged stony coastal cliffs with contour bands
       const band = Math.floor(s.y / 5) % 2 === 0;
       c = band ? [184, 175, 160] : [162, 153, 139];
@@ -143,7 +152,7 @@ for (const s of COASTAL_SITES) {
 
 const tmpRaw = '/tmp/gc_overview.rgb';
 fs.writeFileSync(tmpRaw, rgb);
-console.log('3/3 Slicing 28x15 PNG tiles into www/world/overview/...');
+console.log('3/3 Slicing', OW / OV.tile, 'x', OH / OV.tile, 'PNG tiles into www/world/overview/...');
 execFileSync('python3', ['-c', `
 from PIL import Image
 import os
@@ -152,6 +161,8 @@ raw = open('${tmpRaw}', 'rb').read()
 im = Image.frombytes('RGB', (OW, OH), raw)
 out_dir = '${W}overview'
 os.makedirs(out_dir, exist_ok=True)
+for f in os.listdir(out_dir):
+    if f.endswith('.png'): os.remove(os.path.join(out_dir, f))
 for i in range(0, OW, OT):
     for j in range(0, OH, OT):
         im.crop((i, j, i + OT, j + OT)).save(os.path.join(out_dir, f'{i // OT}_{j // OT}.png'), optimize=True)

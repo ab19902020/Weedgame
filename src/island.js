@@ -9,6 +9,8 @@ import { U, noiseTex, cloudShadow, skyColor } from './env.js';
 
 export const SEA_Y = 12.0;
 const TILE = 256, NT = 65, STEP = 4;
+// furthest a headland runs out beyond the plain coastal ring (m)
+const HEAD_MAX = 3400;
 
 // Handcrafted coastal resort & beach destinations placed right off real coastal road tiles.
 // Each gets a level, drivable promenade pad, bespoke architecture (coastalResorts.js), and a
@@ -112,8 +114,31 @@ export function coastFbm(x, z) {
     + vnoise2(x * 0.0075 - 4.7, z * 0.0075 + 13.9) * 0.15;
 }
 
+// Headland interior land cover: a patchwork of field parcels (irregular, a little rotated, like the county's own)
+// with hedged pasture between, ancient woodland in soft-edged blocks, and gorse scrub in the last stretch before a
+// cliff. `inl`: metres inland of the coastal band.
+function headlandCover(x, z, inl) {
+  // woods: two-octave, domain-warped noise so the edges wander
+  const wx = x + (vnoise2(x * 0.002 + 9, z * 0.002 - 4) - 0.5) * 260, wz = z + (vnoise2(x * 0.002 - 7, z * 0.002 + 3) - 0.5) * 260;
+  const wood = vnoise2(wx * 0.0012 + 2.4, wz * 0.0012 - 6.6) * 0.7 + vnoise2(wx * 0.0041 - 1.1, wz * 0.0041 + 8.2) * 0.3;
+  if (wood > 0.63) return 5;
+  if (inl < 70 && vnoise2(x * 0.01 + 3, z * 0.01 - 5) > 0.45) return 15;
+  // field parcels: a jittered grid turned 0.35 rad, 150-260 m a side; about half are arable
+  const r = fieldParcel(x, z);
+  return r < 0.45 ? 6 : r > 0.93 ? 15 : 0;
+}
+// the field parcel a point is in, as a stable 0..1 hash (which crop, which shade of pasture)
+export function fieldParcel(x, z) {
+  const c = Math.cos(0.35), sn = Math.sin(0.35), u = x * c + z * sn, v = -x * sn + z * c;
+  const iu = Math.floor(u / 205 + (vnoise2(v * 0.004, 1.7) - 0.5) * 0.6), iv = Math.floor(v / 175 + (vnoise2(u * 0.004, 5.3) - 0.5) * 0.6);
+  return ((Math.imul(iu, 73856093) ^ Math.imul(iv, 19349663)) >>> 0) / 4294967296;
+}
+
 const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (a, b, x) => { const t = clampN((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// a river's channel half-width `along` metres out from where it leaves the mapped land, with the shore `width` m
+// out: it widens gently for the first 500 m, then keeps its width across a headland and flares at the sea
+const mouthHalfWidth = (m, along, width) => m.hw + Math.min(Math.max(0, along), 400) * 0.06 + smooth(width - 160, width + 30, along) * 30;
 
 export class IslandModel {
   constructor(manifest, coastEdges = null) {
@@ -139,20 +164,69 @@ export class IslandModel {
       this.landGrid[(tz - this.minZ) * this.gw + (tx - this.minX)] = 1;
     }
 
-    // Build a 3-tile-deep (768 m) coastal ring around the entire outer boundary so tall hills slope gracefully to sea level
+    // Every mapped tile with an exposed side is a perimeter tile: the shoreline is measured from them.
     this.perimeter = [];
     for (const k of this.exists) {
       const [tx, tz] = k.split('_').map(Number);
-      let isPerim = false;
-      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
-        if (!dx && !dz) continue;
-        const nk = `${tx + dx}_${tz + dz}`;
-        if (!this.exists.has(nk)) {
-          this.coastTiles.add(nk);
-          if (Math.abs(dx) + Math.abs(dz) === 1) isPerim = true;
-        }
+      if (!this.exists.has(`${tx + 1}_${tz}`) || !this.exists.has(`${tx - 1}_${tz}`) ||
+          !this.exists.has(`${tx}_${tz + 1}`) || !this.exists.has(`${tx}_${tz - 1}`)) this.perimeter.push([tx, tz, k]);
+    }
+
+    // (v0.87) An organic island outline. Until v0.86 the shore sat a fixed 230-460 m off the mapped tiles, so from
+    // the air and on the map the island was the tile grid's rectangle with rounded corners. Now big headlands and
+    // peninsulas run out to sea (up to HEAD_MAX m beyond the old shore) between coves and bays, so the outline
+    // reads as a real island. No mapped land is touched: the coast only ever grows outward from it. The named
+    // beaches and resorts keep their short, sandy coves. Headland size scales with the island (a one-tile test
+    // island keeps the plain ring).
+    this.headAmp = HEAD_MAX * clampN((this.exists.size - 40) / 800, 0, 1);
+    let sx = 0, sz = 0;
+    for (const k of this.exists) { const [tx, tz] = k.split('_').map(Number); sx += (tx + 0.5) * TILE; sz += (tz + 0.5) * TILE; }
+    this.cx = sx / Math.max(1, this.exists.size); this.cz = sz / Math.max(1, this.exists.size);
+    this.anchors = [...COASTAL_SITES.map(s => [s.cx, s.cz]), ...COASTAL_BEACHES.map(b => [b.x, b.z])];
+    this.anchorPolar = this.anchors.map(([ax, az]) => [(Math.atan2(az - this.cz, ax - this.cx) + 2 * Math.PI) % (2 * Math.PI), Math.hypot(ax - this.cx, az - this.cz)]);
+    if (this.headAmp > 0) this._buildHeadRing();
+    const reach = 230 + 190 + 120 + this.headAmp + 380;   // furthest any shore (plus its surf and seabed) can sit
+    const M = Math.ceil(reach / TILE) + 1;
+    this.bMinX = minX - M; this.bMinZ = minZ - M;
+    this.bw = maxX - minX + 1 + 2 * M; this.bh = maxZ - minZ + 1 + 2 * M;
+    // Per sea tile, the perimeter tiles that can be nearest to any point in it (exact distance, no grid error):
+    // those within (nearest tile-to-tile gap + one tile diagonal).
+    const PR = this.perimeter.map(([tx, tz]) => [tx * TILE, tz * TILE]);
+    this.cand = new Array(this.bw * this.bh);
+    this.coastTiles = new Set();
+    const diag = TILE * Math.SQRT2 + 1;
+    for (let j = 0; j < this.bh; j++) for (let i = 0; i < this.bw; i++) {
+      const tx = this.bMinX + i, tz = this.bMinZ + j;
+      if (this.hasLand(tx, tz)) continue;
+      const x0 = tx * TILE, z0 = tz * TILE;
+      let dmin = 1e9;
+      const gaps = new Float64Array(PR.length);
+      for (let p = 0; p < PR.length; p++) {
+        const gx = Math.max(0, PR[p][0] - (x0 + TILE), x0 - (PR[p][0] + TILE));
+        const gz = Math.max(0, PR[p][1] - (z0 + TILE), z0 - (PR[p][1] + TILE));
+        const g = Math.hypot(gx, gz);
+        gaps[p] = g; if (g < dmin) dmin = g;
       }
-      if (isPerim) this.perimeter.push([tx, tz, k]);
+      if (dmin > reach) continue;
+      const list = [];
+      for (let p = 0; p < PR.length; p++) if (gaps[p] <= dmin + diag) list.push(p);
+      this.cand[j * this.bw + i] = list;
+    }
+    // Coastal tiles: the old 3-tile ring, plus every sea tile the new shore, surf or shelving seabed reaches
+    for (const [tx, tz] of this.perimeter) for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+      if (!this.hasLand(tx + dx, tz + dz)) this.coastTiles.add(`${tx + dx}_${tz + dz}`);
+    }
+    for (let j = 0; j < this.bh; j++) for (let i = 0; i < this.bw; i++) {
+      if (!this.cand[j * this.bw + i]) continue;
+      const tx = this.bMinX + i, tz = this.bMinZ + j, k = `${tx}_${tz}`;
+      if (this.coastTiles.has(k)) continue;
+      let near = false;
+      for (let b = 0; b <= 4 && !near; b++) for (let a = 0; a <= 4 && !near; a++) {
+        const x = tx * TILE + a * TILE / 4, z = tz * TILE + b * TILE / 4;
+        const s = this.sampleBoundary(x, z);
+        if (s.dist - this.shoreWidth(x, z, s.edgeY) < 300) near = true;
+      }
+      if (near) this.coastTiles.add(k);
     }
     // Index coastal sites by tile so coastal tiles build level resort pads cleanly
     this.sitesByTile = new Map();
@@ -168,18 +242,32 @@ export class IslandModel {
     // Index coastal river mouths (from coast_edges.json) so rivers flow smoothly into the sea instead of stopping abruptly
     this.riverMouths = coastEdges?.riverMouths || [];
     this.mouthsByTile = new Map();
+    // (v0.87) Where a headland now stands in front of a river, the river ends in a rounded lake at about the old
+    // shoreline distance (islands' rivers do); elsewhere it runs out to sea through its estuary as before.
     for (const m of this.riverMouths) {
-      const reach = 420;
-      const x0 = Math.min(m.x, m.x + m.nx * reach) - m.hw - 80;
-      const x1 = Math.max(m.x, m.x + m.nx * reach) + m.hw + 80;
-      const z0 = Math.min(m.z, m.z + m.nz * reach) - m.hw - 80;
-      const z1 = Math.max(m.z, m.z + m.nz * reach) + m.hw + 80;
-      for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++)
-        for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) {
-          const k = `${tx}_${tz}`;
-          let list = this.mouthsByTile.get(k); if (!list) this.mouthsByTile.set(k, list = []);
-          list.push(m);
-        }
+      const px = m.x + m.nx * 40, pz = m.z + m.nz * 40, sb = this.sampleBoundary(px, pz);
+      const base = this.shoreWidth(px, pz, sb.edgeY, undefined, undefined, true);
+      // walk out along the river's line to where it actually meets the sea (a headland may bulge across its path)
+      let W = this.shoreWidth(px, pz, sb.edgeY);
+      for (let a = 40; a < 4400; a += 40) {
+        const qx = m.x + m.nx * a, qz = m.z + m.nz * a, qb = this.sampleBoundary(qx, qz);
+        if (qb.dist > this.shoreWidth(qx, qz, qb.edgeY)) { W = a; break; }
+      }
+      m.lake = W > base + 260;
+      m.L = Math.max(140, base * 0.7);                      // the lake's centre, metres out from the land
+      m.lakeR = Math.min(300, m.hw * 2.1 + 60);
+      const reach = m.lake ? m.L + m.lakeR + 40 : W + 160;
+      const tiles = new Set();
+      for (let a = -20; a <= reach; a += 32) {
+        const r = (m.lake ? Math.max(m.lakeR, mouthHalfWidth(m, a, 1e9)) : mouthHalfWidth(m, a, W)) + 90;
+        const qx = m.x + m.nx * a, qz = m.z + m.nz * a;
+        for (let tx = Math.floor((qx - r) / TILE); tx <= Math.floor((qx + r) / TILE); tx++)
+          for (let tz = Math.floor((qz - r) / TILE); tz <= Math.floor((qz + r) / TILE); tz++) tiles.add(`${tx}_${tz}`);
+      }
+      for (const k of tiles) {
+        let list = this.mouthsByTile.get(k); if (!list) this.mouthsByTile.set(k, list = []);
+        list.push(m);
+      }
     }
   }
 
@@ -192,15 +280,27 @@ export class IslandModel {
     return this.coastTiles.has(key);
   }
 
+  // Is world point (x, z) open sea (not mapped land, not the coast's beaches, cliffs or headlands)?
+  isSea(x, z) {
+    const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+    if (this.hasLand(tx, tz)) return false;
+    if (!this.coastTiles.has(`${tx}_${tz}`)) return true;
+    const s = this.sampleCoast(x, z);
+    // (a headland lake or river reach stands above sea level: fresh water, not sea)
+    return s.y < this.seaY - 0.3 && !(s.riverWaterY != null && s.riverCh > 0.15 && s.riverWaterY > this.seaY + 0.08);
+  }
+
   // Exact distance (in metres) from world (x, z) to the nearest mapped land tile boundary,
   // plus the closest boundary point's interpolated elevation from coast_edges.json.
   sampleBoundary(x, z) {
     const tx0 = Math.floor(x / TILE), tz0 = Math.floor(z / TILE);
     if (this.hasLand(tx0, tz0)) return { dist: 0, edgeY: this.seaY + 25, nx: 0, nz: 0 };
+    const i = tx0 - this.bMinX, j = tz0 - this.bMinZ;
+    const list = i >= 0 && j >= 0 && i < this.bw && j < this.bh ? this.cand[j * this.bw + i] : null;
+    if (!list) return { dist: 1e5, edgeY: 42, nx: 0, nz: 0 };
     let bestD2 = 1e18, bestY = 42, bestNx = 0, bestNz = 0;
-    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
-      const tx = tx0 + dx, tz = tz0 + dz;
-      if (!this.hasLand(tx, tz)) continue;
+    for (let q = 0; q < list.length; q++) {
+      const [tx, tz] = this.perimeter[list[q]];
       const rx0 = tx * TILE, rz0 = tz * TILE, rx1 = rx0 + TILE, rz1 = rz0 + TILE;
       const cx = clampN(x, rx0, rx1), cz = clampN(z, rz0, rz1);
       const vx = x - cx, vz = z - cz, d2 = vx * vx + vz * vz;
@@ -211,6 +311,62 @@ export class IslandModel {
       bestY = this._edgeElev(tx, tz, cx - rx0, cz - rz0);
     }
     return { dist: Math.sqrt(bestD2), edgeY: bestY, nx: bestNx, nz: bestNz };
+  }
+
+  // How far out from the mapped land the shoreline sits here (m). The v0.72 ring (230-460 m, wider below tall
+  // inland hills so there is never a sudden drop) plus the headlands: a smooth, very low-frequency field, so the
+  // shore is a single clean line (its slope across the map stays under ~0.6) that swells into peninsulas and
+  // falls back into bays. Kept to the plain ring within ~0.5-1.7 km of a named beach or resort.
+  shoreWidth(x, z, edgeY, n = coastFbm(x, z), fine = vnoise2(x * 0.018 + 31, z * 0.018 - 17), baseOnly = false) {
+    const base = 230 + Math.max(0, edgeY - 35) * 2.6 + n * 190 + (fine - 0.5) * 32;
+    if (this.headAmp <= 0 || baseOnly) return base;
+    let th = Math.atan2(z - this.cz, x - this.cx);
+    if (th < 0) th += 2 * Math.PI;
+    const N = this.headRing.length, f = th / (2 * Math.PI) * N, i = Math.floor(f) % N, t = f - Math.floor(f);
+    return base + this.headRing[i] + (this.headRing[(i + 1) % N] - this.headRing[i]) * t;
+  }
+
+  // The headland profile round the island, by bearing from its centre: a few long lobes (three harmonics with
+  // fixed phases) roughened by bearing noise so no two are alike, cut back to a bay wherever a named beach or
+  // resort is (the bay opens straight out to sea), then blurred round the loop so every headland is rounded and
+  // every bay a smooth U. Being a function of bearing only, the width hardly changes moving straight out to sea,
+  // so the shoreline is always one clean line.
+  _buildHeadRing() {
+    const N = 1440, raw = new Float64Array(N), ring = new Float32Array(N);
+    const n1 = th => { const u = th / (2 * Math.PI) * 23; return vnoise2(u % 23, 4.7) * (1 - (u % 23) / 23) + vnoise2(u % 23 - 23, 4.7) * ((u % 23) / 23); };
+    const n2 = th => { const u = th / (2 * Math.PI) * 17; return vnoise2(u % 17, 9.1) * (1 - (u % 17) / 17) + vnoise2(u % 17 - 17, 9.1) * ((u % 17) / 17); };
+    for (let k = 0; k < N; k++) {
+      const th = (k / N) * 2 * Math.PI;
+      const P = 0.5 + 0.5 * (0.5 * Math.sin(3 * th + 1.3) + 0.32 * Math.sin(5 * th + 4.1) + 0.18 * Math.sin(8 * th + 0.7));
+      const F = P * 0.7 + n1(th) * 0.3, len = 0.55 + 0.45 * n2(th);
+      let keep = 0;
+      for (const [ath, ar] of this.anchorPolar) {
+        let dt = Math.abs(th - ath); if (dt > Math.PI) dt = 2 * Math.PI - dt;
+        keep = Math.max(keep, 1 - smooth(340, 1200, dt * ar));
+      }
+      raw[k] = this.headAmp * smooth(0.30, 0.64, F) * len * (1 - keep);
+    }
+    // circular Gaussian blur, sigma ~ 0.07 rad (~500 m of coast at a typical 7 km radius), then the bays cut back in
+    // at full depth (the blur would have half-filled them) and a light second blur to round the bays' shoulders
+    const blur = (src, sigRad) => {
+      const out = new Float64Array(N), sig = sigRad / (2 * Math.PI) * N, R = Math.ceil(sig * 3), w = [];
+      let ws = 0; for (let j = -R; j <= R; j++) { const v = Math.exp(-(j * j) / (2 * sig * sig)); w.push(v); ws += v; }
+      for (let k = 0; k < N; k++) { let a = 0; for (let j = -R; j <= R; j++) a += src[(k + j + N) % N] * w[j + R]; out[k] = a / ws; }
+      return out;
+    };
+    const soft = blur(raw, 0.07);
+    for (let k = 0; k < N; k++) {
+      const th = (k / N) * 2 * Math.PI;
+      let keep = 0;
+      for (const [ath, ar] of this.anchorPolar) {
+        let dt = Math.abs(th - ath); if (dt > Math.PI) dt = 2 * Math.PI - dt;
+        keep = Math.max(keep, 1 - smooth(300, 1050, dt * ar));
+      }
+      soft[k] *= 1 - keep;
+    }
+    const fin = blur(soft, 0.018);
+    for (let k = 0; k < N; k++) ring[k] = fin[k];
+    this.headRing = ring;
   }
 
   _edgeElev(tx, tz, lx, lz) {
@@ -230,8 +386,9 @@ export class IslandModel {
     return val;
   }
 
-  // Classify a coastal point: organic shoreline width + rocky vs sandy beach biome + river estuaries.
-  // Returns { y, lc, sandy, rocky, shoreDist, resortBlend, padY, riverWaterY, riverCh }
+  // Classify a coastal point: organic shoreline + rocky vs sandy biome + headland hinterland + river estuaries.
+  // Returns { y, lc, sandy, rocky, shoreDist, resortBlend, padY, edgeY, u, riverWaterY, riverCh }
+  // (u: 0 at the mapped land's edge, 1 at the waterline, > 1 offshore; shoreDist: metres inland of the waterline)
   sampleCoast(x, z, nearSites = null, nearMouths = null) {
     const b = this.sampleBoundary(x, z);
     const d = b.dist;
@@ -239,10 +396,9 @@ export class IslandModel {
     const fine = vnoise2(x * 0.018 + 31, z * 0.018 - 17);
     const crag = 1 - Math.abs(vnoise2(x * 0.011 - 9.4, z * 0.011 + 21.7) * 2 - 1); // ridged craggy headland noise
 
-    // Wide organic coastline (230 m .. 460 m, expanding further on tall inland hills so there are ZERO sudden drop-offs!)
-    const hillExtra = Math.max(0, b.edgeY - 35) * 2.6;
-    let width = 230 + hillExtra + n * 190 + (fine - 0.5) * 32;
-    // Check if near one of our coastal resorts — push shoreline gently outward so there's a gorgeous beach/terrace
+    let width = this.shoreWidth(x, z, b.edgeY, n, fine);
+    const base = 230 + Math.max(0, b.edgeY - 35) * 2.6 + n * 190 + (fine - 0.5) * 32;   // the plain ring's width
+    // Coastal resorts: keep a gorgeous beach/terrace in front of them
     let resortBlend = 0, padY = b.edgeY, forcedBiome = null;
     const sites = nearSites || COASTAL_SITES;
     for (let i = 0; i < sites.length; i++) {
@@ -260,47 +416,73 @@ export class IslandModel {
         width = Math.max(width, 285 + n * 85);
       }
     }
+    let shore = width - d;              // metres inland of the waterline (negative: offshore)
+    // Where two coasts face each other across a gap the headlands have filled in, the 'shore' measured from the
+    // nearer one runs down the middle of dry land: look out past it, and if it's still land there, this is inland
+    // (no beach or cliff stripe across a headland's neck).
+    if (shore > 0 && shore < 520 && this.headAmp > 0 && d > 0) {
+      const px = x + b.nx * (shore + 150), pz = z + b.nz * (shore + 150), pb = this.sampleBoundary(px, pz);
+      const beyond = this.shoreWidth(px, pz, pb.edgeY) - pb.dist;
+      if (beyond > 90) shore += (beyond + 150) * smooth(90, 160, beyond);
+    }
+    const u = d / Math.max(120, width);
 
-    // Rugged rocky coastline on tall headlands (> 44 m) and rocky noise zones; wide golden sandy beaches elsewhere
-    const elevRocky = smooth(42, 64, b.edgeY);
+    // Hinterland: from the mapped edge's own height (zero drop-off at the border) to rolling headland downs,
+    // woods and fields. On the plain ring this is the same gentle fall the coast always had.
+    const k = smooth(0, Math.min(420, width * 0.55), d);
+    const hills = vnoise2(x * 0.0021 + 5.3, z * 0.0021 - 3.1) * 0.55 + vnoise2(x * 0.0007 - 2.2, z * 0.0007 + 9.4) * 0.45;
+    // (on the plain ring, where no headland runs out, the land falls straight to the beach as it always did)
+    const headFrac = smooth(40, 420, width - base);
+    const inland = b.edgeY + (this.seaY + 3 + (1 + hills * 30) * headFrac - b.edgeY) * k;
+
+    // Rugged rocky coastline on tall ground (> 44 m) and rocky noise zones; wide golden sandy beaches elsewhere
+    const elevRocky = smooth(42, 64, Math.max(b.edgeY * (1 - k), inland));
     const noiseRocky = smooth(0.38, 0.65, vnoise2(x * 0.00055 + 7.2, z * 0.00055 - 3.9));
     let rocky = clampN(elevRocky * 0.75 + noiseRocky * 0.52, 0, 1);
     if (forcedBiome === 'sandy') rocky *= (1 - resortBlend * 0.92);
     else if (forcedBiome === 'rocky') rocky = Math.max(rocky, resortBlend * 0.92);
     const sandy = 1 - rocky;
 
-    // Normalized progress from mapped tile edge (0) to waterline (1) and offshore seabed (> 1)
-    const u = d / Math.max(120, width);
+    // The coastal band (sandy: a long gently shelving beach and dunes; rocky: a short steep cliff)
+    const bandS = Math.min(width * 0.84, base * 0.84 + 40), bandR = Math.min(width * 0.84, base * 0.5 + 40);
+    const band = bandS * sandy + bandR * rocky;
     let y;
-    if (u <= 0) {
+    if (d <= 0) {
       y = b.edgeY;
-    } else if (u < 1.0) {
-      // C1-smooth S-curve from u=0 (strictly ZERO vertical drop-off at the mapped road/land border!):
-      // Sandy coasts roll gently down into a wide flat golden beach; rocky coasts form dramatic terraced craggy headlands.
-      const sandyDrop = smooth(0.0, 0.84, u) * 0.88 + smooth(0.75, 1.0, u) * 0.12;
-      const cliffDrop = smooth(0.18, 0.94, u);
-      const drop = sandyDrop * sandy + cliffDrop * rocky;
-      // Rugged terraced limestone cliff strata & crags on rocky coasts; soft wind-sculpted dunes on sandy beaches
-      const strata = rocky * (Math.sin(u * 22 + fine * 4.5) * 1.15 + (crag - 0.5) * 4.8) * smooth(0.14, 0.36, u) * (1 - smooth(0.84, 1.0, u));
-      const dunes = sandy * (fine - 0.5) * 1.3 * smooth(0.18, 0.45, u) * (1 - smooth(0.74, 0.98, u));
-      y = b.edgeY + (this.seaY - b.edgeY) * drop + strata + dunes;
-      // Guarantee dry beach/headland never dips below sea level inland of the shoreline (zero water-above-beach lines)
-      y = Math.max(y, this.seaY + (1 - u) * 0.65 + 0.16);
+    } else if (shore > 0) {
+      const tS = clampN(shore / bandS, 0, 1), tR = clampN(shore / bandR, 0, 1);
+      const beachY = this.seaY + 0.16 + tS * 2.4;
+      const yS = beachY + (inland - beachY) * (smooth(0.16, 1.0, tS) * 0.9 + smooth(0.0, 1.0, tS) * 0.1);
+      const footY = this.seaY + 0.3;
+      const yR = footY + (inland - footY) * smooth(0.06, 0.62, tR);
+      y = yS * sandy + yR * rocky;
+      // Rugged terraced limestone strata & crags on cliffs; soft wind-sculpted dunes behind beaches
+      const tB = clampN(shore / Math.max(1, band), 0, 1);
+      y += rocky * (Math.sin(tB * 14 + fine * 4.5) * 1.15 + (crag - 0.5) * 4.8) * smooth(0.12, 0.3, tB) * (1 - smooth(0.7, 1.0, tB)) * smooth(0, 30, shore);
+      y += sandy * (fine - 0.5) * 1.3 * smooth(0.1, 0.3, tB) * (1 - smooth(0.6, 0.95, tB));
+      // Dry land never dips below the sea inland of the waterline (zero water-above-beach lines)
+      y = Math.max(y, this.seaY + 0.12 + Math.min(1, shore / 60) * 0.5);
     } else {
-      // Offshore seabed sloping smoothly into deep turquoise/sapphire water (always strictly below SEA_Y)
-      const off = u - 1.0;
-      const bedDepth = (2.4 + rocky * 3.8) * Math.min(2.0, off * 2.2) + (fine - 0.5) * 0.6;
-      y = Math.min(this.seaY - bedDepth, this.seaY - 0.18 - off * 2.0);
+      // Offshore seabed shelving smoothly into deep turquoise/sapphire water (always strictly below SEA_Y)
+      // (a 7.5 m wet swash slope from the waterline to -0.3 m, then the shelf)
+      const off = -shore;
+      if (off < 7.5) y = this.seaY + 0.15 - off * 0.06;
+      else {
+        const o = off - 7.5;
+        const bedDepth = (2.4 + rocky * 3.8) * Math.min(2.0, o / 110) + (fine - 0.5) * 0.6 * smooth(10, 60, o);
+        y = this.seaY - 0.3 - Math.max(0, bedDepth);
+      }
     }
 
     // Blend level coastal promenade pad around resort hotels & restaurants (leaving exact edge d < 6 m stitched!)
     if (resortBlend > 0.001 && d > 0) {
       const edgeSafe = smooth(0, 14, d);
-      const k = resortBlend * edgeSafe;
-      y = y + (padY - y) * k;
+      const kk = resortBlend * edgeSafe;
+      y = y + (padY - y) * kk;
     }
 
-    // River-mouth estuaries: carve a smooth channel from any cut-off river edge down to the sea
+    // River-mouth estuaries: carve a smooth channel from any cut-off river edge down to the sea (across a
+    // headland, the river runs on through it in its own valley)
     let riverCh = 0, riverWaterY = null;
     const mouths = nearMouths || this.mouthsByTile.get(`${Math.floor(x / TILE)}_${Math.floor(z / TILE)}`);
     if (mouths && mouths.length && resortBlend < 0.35) {
@@ -310,12 +492,28 @@ export class IslandModel {
         const along = dx * m.nx + dz * m.nz;
         if (along < -6 || along > width + 80) continue;
         const across = Math.abs(-dx * m.nz + dz * m.nx);
-        const ehw = m.hw + Math.max(0, along) * 0.14;
-        if (across > ehw + 20) continue;
-        const ch = (1 - smooth(ehw * 0.72, ehw + 14, across)) * (1 - smooth(width + 20, width + 80, along));
+        let ch;
+        if (m.lake) {
+          if (along > m.L + m.lakeR + 20) continue;
+          // the river's channel up to the lake, then the lake itself (a soft-edged round basin)
+          const ehw = mouthHalfWidth(m, Math.min(along, m.L), 1e9);
+          const chRiver = along <= m.L ? 1 - smooth(ehw * 0.72, ehw + 14, across) : 0;
+          // (an irregular, slightly elongated lake, not a disc)
+          const rr = Math.hypot((along - m.L) * 0.82, across * 1.12) * (0.82 + vnoise2(x * 0.012 + m.x * 0.001, z * 0.012 - m.z * 0.001) * 0.36);
+          ch = Math.max(chRiver, 1 - smooth(m.lakeR * 0.72, m.lakeR + 14, rr));
+          // the lake's level: just under the ground at its centre (the river steps down to it); a low rim of
+          // bank all round so the water never stands above the shore
+          if (m.lw == null) m.lw = Math.min(m.wy - 0.3, this.sampleCoast(m.x + m.nx * m.L, m.z + m.nz * m.L, null, []).y - 0.9);
+          const rim = Math.max(1 - smooth(m.lakeR + 10, m.lakeR + 80, rr), along <= m.L ? 1 - smooth(ehw + 10, ehw + 60, across) : 0);
+          y += Math.max(0, m.lw + 0.45 - y) * rim;
+        } else {
+          const ehw = mouthHalfWidth(m, along, width);
+          if (across > ehw + 20) continue;
+          ch = (1 - smooth(ehw * 0.72, ehw + 14, across)) * (1 - smooth(width + 20, width + 80, along));
+        }
         if (ch <= 0.001) continue;
         const bankCap = Math.max(this.seaY, y - 0.06);
-        const wy = Math.min(bankCap, m.wy + (this.seaY - m.wy) * smooth(0, 0.92, clampN(u, 0, 1)));
+        const wy = Math.min(bankCap, m.lake ? m.wy + (m.lw - m.wy) * smooth(0, m.L, along) : m.wy + (this.seaY - m.wy) * smooth(0, 0.92, clampN(u, 0, 1)));
         const bedY = wy - (1.8 + 0.9 * ch);
         const edgeSafe = along <= 0 ? 0.35 : smooth(0, 10, along) * 0.65 + 0.35;
         y = y + (bedY - y) * ch * edgeSafe;
@@ -327,18 +525,21 @@ export class IslandModel {
     }
 
     // Choose landcover class (matches materials.js PAL & LAYER_OF):
-    // 0 grass, 4 water, 12 plaza (coastal promenade), 18 brown/rock cliff, 19 golden sand
+    // 0 grass, 4 water, 5 wood, 6 farm, 12 plaza (coastal promenade), 15 scrub, 18 brown/rock cliff, 19 golden sand
     let lc = 0;
+    // (the plain ring's wide sands as before; out on a headland a 70-120 m beach backed by dunes and downland)
+    const sandBand = Math.min(width * 0.66, Math.max(90, base * 0.66) * (1 - headFrac) + (70 + n * 50) * headFrac);
     if (y < this.seaY - 0.15 || riverCh > 0.42) lc = 4;
     else if (riverCh > 0.15) lc = 19; // sandy/shingle river estuary bank
     else if (resortBlend > 0.55 && y > this.seaY + 2.0) lc = 12; // limestone resort promenade!
-    else if (rocky > 0.52) {
-      lc = y < this.seaY + 2.2 ? 19 : (u > 0.28 ? 18 : 0); // stony shingle cove & rugged rocky headland
-    } else {
-      // Wide golden sandy beach below +10 m above sea or past u > 0.36
-      lc = (u > 0.34 || y < this.seaY + 8.5) ? 19 : 0;
+    else if (rocky > 0.52 && shore < bandR + 25) {
+      lc = y < this.seaY + 2.2 ? 19 : (shore < bandR * 0.8 && d > 0.28 * base ? 18 : 15); // shingle cove, rock face, clifftop scrub
+    } else if (rocky <= 0.52 && (shore < sandBand || y < this.seaY + 3.2)) {
+      lc = 19; // wide golden sandy beach and dunes
+    } else if (d > 6 && shore > band + 60) {
+      lc = headlandCover(x, z, shore - band);
     }
-    return { y, lc, sandy, rocky, shoreDist: (1 - u) * width, resortBlend, padY, edgeY: b.edgeY, u, riverWaterY, riverCh };
+    return { y, lc, sandy, rocky, shoreDist: shore, resortBlend, padY, edgeY: b.edgeY, u, riverWaterY, riverCh };
   }
 
   // Generate a complete tile data object for a procedural coastal ring tile (ix, iz)
@@ -453,6 +654,9 @@ export class IslandModel {
         }
       };
 
+      // Beach life (parasols and loungers) only on the named beaches and resort fronts: the long beaches of the
+      // headlands and the far coves stay wild
+      const nearAnchor = (wx, wz) => this.anchors.some(a => Math.abs(wx - a[0]) < 900 && Math.abs(wz - a[1]) < 900);
       // Scatter organic boulders & sea stacks on rocky coasts, umbrellas & palms on sandy beaches
       for (let gz = 16; gz < TILE - 12; gz += 24) for (let gx = 16; gx < TILE - 12; gx += 24) {
         const r1 = h2(ix * 31 + gx, iz * 47 + gz);
@@ -464,24 +668,39 @@ export class IslandModel {
         if (s.resortBlend > 0.58 || s.riverCh > 0.15) continue;
 
         if (s.rocky > 0.5) {
-          // Rugged coastal boulders along cliffs & sea stacks just offshore!
-          if (s.y > this.seaY - 2.6 && s.y < this.seaY + 26 && r1 < 0.62) {
-            const bw = 2.4 + r2 * 5.2, bh = (s.y < this.seaY ? 3.5 : 1.4) + r1 * 4.2, bd = 2.0 + h2(gx, gz) * 4.5;
-            addBox(lx, s.y + bh * 0.32, lz, bw, bh, bd, r2 * Math.PI, 0); // weathered limestone rock
-            if (r2 > 0.55) addBox(lx + bw * 0.35, s.y + bh * 0.18, lz - bd * 0.25, bw * 0.65, bh * 0.6, bd * 0.7, r1 * Math.PI, 0);
+          // Rugged boulders tumbled along the cliff foot and up the face, sea stacks standing just offshore
+          const sd = s.shoreDist;
+          if (sd > -70 && sd < 95 && r1 < (sd < 0 ? 0.3 : 0.62)) {
+            const stack = sd < -8;
+            const bw = 2.4 + r2 * 5.2, bh = (stack ? 6.5 + r1 * 9 : 1.4 + r1 * 4.2), bd = 2.0 + h2(gx, gz) * 4.5;
+            const by = stack ? Math.max(s.y, this.seaY - 4) : s.y;
+            addBox(lx, by + bh * (stack ? 0.42 : 0.32), lz, bw, bh, bd, r2 * Math.PI, 0); // weathered limestone rock
+            if (r2 > 0.55) addBox(lx + bw * 0.35, by + bh * 0.18, lz - bd * 0.25, bw * 0.65, bh * 0.6, bd * 0.7, r1 * Math.PI, 0);
           }
+          // wind-bent pines along the clifftop
+          if (sd > 70 && sd < 220 && r1 > 0.8 && s.y > this.seaY + 3) trees.push(lx, s.y, lz, 3);
         } else {
-          // Golden sandy beach: colorful sun umbrellas & loungers on flat beach strip
-          if (s.y > this.seaY + 0.8 && s.y < this.seaY + 4.8 && r1 < 0.32) {
+          // Golden sandy beach: colorful sun umbrellas & loungers on the flat beach strip
+          if (s.y > this.seaY + 0.8 && s.y < this.seaY + 4.8 && r1 < 0.32 && nearAnchor(wx, wz)) {
             const colId = r2 < 0.33 ? 11 : r2 < 0.66 ? 13 : 20; // coastal blue / coral red / sun yellow
             addBox(lx, s.y + 1.15, lz, 0.1, 2.3, 0.1, 0, 16); // timber pole
             addBox(lx, s.y + 2.32, lz, 2.4, 0.16, 2.4, r2 * 1.5, colId); // sun canopy
             addBox(lx + 1.1, s.y + 0.28, lz + 0.3, 0.75, 0.24, 1.9, r2 * 0.4, 21); // white sun lounger
           }
           // Coastal pines & palms along the grassy/dune edge behind the beach
-          if (s.y > this.seaY + 3.0 && s.y < this.seaY + 22 && r1 > 0.62 && s.resortBlend < 0.4) {
+          if (s.y > this.seaY + 3.0 && s.y < this.seaY + 22 && r1 > 0.62 && s.resortBlend < 0.4 && s.lc !== 5) {
             trees.push(lx, s.y, lz, 3 + 90); // tall coastal pine/palm silhouette
           }
+        }
+      }
+      // Headland copses and hedgerow trees (the woods' landcover from sampleCoast), thinner on open downland
+      for (let gz = 8; gz < TILE - 4; gz += 14) for (let gx = 8; gx < TILE - 4; gx += 14) {
+        const r1 = h2(ix * 97 + gx * 3, iz * 61 + gz * 5), r2 = h2(ix * 13 + gx + 77, iz * 29 + gz + 41);
+        const lx = gx + (r1 - 0.5) * 10, lz = gz + (r2 - 0.5) * 10;
+        const s = this.sampleCoast(ox + lx, oz + lz, nearSites, nearMouths);
+        if (s.riverCh > 0.1 || s.resortBlend > 0.3 || s.y < this.seaY + 2.5) continue;
+        if (s.lc === 5 ? r1 < 0.78 : (s.lc === 0 || s.lc === 6) && s.shoreDist > 160 ? r1 < 0.05 : false) {
+          trees.push(lx, s.y, lz, r2 < 0.18 ? 3 : r2 < 0.3 ? 2 : 1);
         }
       }
     }
