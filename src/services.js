@@ -2,6 +2,7 @@
 // that run the OSM bus-route relations with stops and dwell times.
 import { randomModel, paintFor } from './vehicles.js';
 import { mulberry } from './traffic.js';
+import { seatVehiclePose } from './drivingSurface.js';
 
 export class Parking {
   constructor(G) {
@@ -46,7 +47,7 @@ export class Parking {
       }
       if (G.traffic.list.some(o => !o.parked && Math.abs(o.x - x) < 6 && Math.abs(o.z - z) < 6)) continue;
       const v = G.traffic.add({ id, kind: 'parked', model, paint: paintFor(model, r2()), x, y: S[i * 4 + 1], z, heading: S[i * 4 + 3], parked: true, v: 0, _fade: 1 });
-      v.y = G.tiles.ground(x, z) ?? v.y;
+      if (!seatVehiclePose(G.tiles, v, v.def)) v.y = G.tiles.ground(x, z) ?? v.y;
       t.parked.push(v); put(x, z); parked++;
     }
   }

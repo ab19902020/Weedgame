@@ -176,7 +176,7 @@ export class Network {
       const ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az, L2 = vx * vx + vz * vz || 1;
       let t = ((x - ax) * vx + (z - az) * vz) / L2; if (t < -0.05 || t > 1.05) continue; t = Math.max(0, Math.min(1, t));
       const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
-      if (d <= this.width[e] / 2 + 0.6) out.push(P[a + 1] + (P[b + 1] - P[a + 1]) * t + 0.05);
+      if (d <= this.width[e] / 2 + 0.6) out.push(P[a + 1] + (P[b + 1] - P[a + 1]) * t + ((this.flags[e] & F_DRIVE) ? 0.045 : 0.02));
     }
     return out;
   }

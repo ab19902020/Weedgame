@@ -726,30 +726,35 @@ export class CarDynamics {
   // ------------------------------------------------------------------ after the substeps: ground, pose, wheels
   finish(v, ph, P, dt) {
     const G = this.G, fx = Math.cos(v.heading), fz = Math.sin(v.heading), rx = -fz, rz = fx;
-    const a = P.wb / 2, w = P.W / 2 - 0.1, o = P.d.wx || 0;
+    const isBike = P.d.wheels === 2;
+    const a = Math.max(0.2, P.wb / 2);
+    const w = isBike ? 0.05 : Math.max(0.15, P.d.track ? P.d.track / 2 + 0.04 : P.W / 2 - 0.105);
+    const o = P.d.wx || 0;
     const cx = v.x + fx * o, cz = v.z + fz * o;
     const sample=(x,z,ref)=>G.tiles.vehicleGround ? G.tiles.vehicleGround(x,z,ref) : G.tiles.ground(x,z,ref);
     const contact=(f,r)=>{
       // Predict this wheel's elevation from the previous pose: a ramp and a deck
       // can overlap in plan, so all four wheels must stay on the correct level.
-      const ref=v.y+(o+f)*Math.tan(v.pitch||0)+r*Math.tan(v.roll||0);
+      // In Euler(roll, -heading, pitch, 'YXZ'), +X is forward (+pitch raises +X) and
+      // +Z is right (rx,rz; +roll lowers +Z and raises -Z).
+      const ref=v.y+(o+f)*Math.tan(v.pitch||0)-r*Math.tan(v.roll||0);
       return sample(cx+fx*f+rx*r,cz+fz*f+rz*r,ref) ?? ref;
     };
-    const fl=contact(a,w),fr=contact(a,-w),rl=contact(-a,w),rr=contact(-a,-w);
-    const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),Math.max(0.2,a),Math.max(0.15,w),o);
+    const fl=contact(a,-w),fr=contact(a,w),rl=contact(-a,-w),rr=contact(-a,w);
+    const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),a,w,o);
     const ty=pose.y, y0=v.y;
     // (v0.61.4) Off the edge of a road, half on the grass, the pose was snapped to whatever the four wheels found
-    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (down by as
-    // much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the speed it was
-    // already going down at, a small step up is taken over a few frames rather than in one, and pitch and roll ease
-    // to the ground's.
-    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.3*sp*dt;
-    if(ty>=v.y){ const up=ty-v.y; v.y = up<0.025 || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.12, v.y+Math.max(0.012, up*Math.min(1,dt*16)))); ph.fallV=0; }
+    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (up and
+    // down by as much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the
+    // speed it was already going down at, a small kerb step up is eased smoothly without sinking tyres on hills,
+    // and pitch and roll track the ground.
+    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.35*sp*dt;
+    if(ty>=v.y){ const up=ty-v.y; v.y = up<=follow || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.04, v.y+Math.max(follow, up*Math.min(1,dt*18)))); ph.fallV=0; }
     else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
     else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
     ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
-    const k=Math.min(1,dt*12);
-    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=Math.max(-0.28,Math.min(0.28,pose.roll));
+    const k=Math.min(1,dt*16);
+    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
     v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k; v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;

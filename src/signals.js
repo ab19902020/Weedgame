@@ -150,7 +150,7 @@ export class SignalRenderer {
     const Y = new THREE.Vector3(0, 1, 0);
     for (const h of this.heads) {
       const dx = h.x - cam.x, dz = h.z - cam.z; if (dx * dx + dz * dz > R2) continue;
-      if (h.gy == null) { const gy = ground(h.x, h.z); if (gy == null) continue; h.gy = gy + 0.17; }
+      if (h.gy == null) { const gy = ground(h.x, h.z); if (gy == null) continue; h.gy = gy; }
       this._q.setFromAxisAngle(Y, -h.face + Math.PI / 2);
       this._m.compose(this._v.set(h.x, h.gy, h.z), this._q, this._s.set(1, h.ped ? 0.72 : 1, 1));
       this.poles.setMatrixAt(np++, this._m);
@@ -170,7 +170,7 @@ export class SignalRenderer {
     }
     for (const z of this.zebras) {
       const dx = z.x - cam.x, dz = z.z - cam.z; if (dx * dx + dz * dz > R2) continue;
-      if (z.y == null) { const gy = ground(z.x, z.z); if (gy == null) continue; z.y = gy + 0.17; }
+      if (z.y == null) { const gy = ground(z.x, z.z); if (gy == null) continue; z.y = gy; }
       this._m.makeTranslation(z.x, z.y, z.z); this.beacons.setMatrixAt(nb, this._m);
       this._m.makeTranslation(z.x, z.y + 2.75, z.z); this.globes.setMatrixAt(nb, this._m);
       this.globes.setColorAt(nb, this._c.setHex(Math.floor(t * 1.4) % 2 ? 0xffb000 : 0x553300)); nb++;

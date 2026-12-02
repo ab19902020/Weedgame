@@ -145,22 +145,58 @@ export class Traffic {
       else { const k = Math.min(1, 0.6 / d) * 0.25; v.x += (tx - v.x) * k; v.z += (tz - v.z) * k; }
     }
     if (!v._offLane) { v.x = tx; v.z = tz; }
-    const ty = t[1] + 0.05;
-    v.y = v.y && Math.abs(v.y - ty) < 3 ? v.y + (ty - v.y) * 0.35 : ty;
+    const baseY = t[1] + 0.045;
     const prevHd = v.heading;
     v.heading = !dt || v.heading == null ? hd : lerpAngle(v.heading, hd, 1 - Math.exp(-dt * 11));
-    // pitch from grade + gentle acceleration squat / braking nose-dive
-    const ahead = this.net.at(v.h, Math.min(this.net.len[v.h >> 1], v.s + 2), this.tmp)[1];
+    const L = this.net.len[v.h >> 1];
+    const halfWb = Math.max(0.7, (v.def?.wb ?? 2.6) * 0.5);
+    const s0 = Math.max(0, v.s - halfWb), s1 = Math.min(L, v.s + halfWb);
+    const y0 = this.net.at(v.h, s0, this.tmp)[1], y1 = this.net.at(v.h, s1, this.tmp)[1];
+    let ty = baseY;
+    let gradePitch = Math.atan2(y1 - y0, Math.max(0.5, s1 - s0));
+    let roadRoll = 0;
+    // Nearby visible NPC cars, buses, police, ambulances, and fire engines conform directly
+    // to the rendered road/bridge triangles so tyres never sink or float on hills or cambers.
+    if (v.near && this.tiles?.vehicleGround) {
+      const refY = Number.isFinite(v.y) && Math.abs(v.y - baseY) < 1.5 ? v.y : baseY;
+      const gC = this.tiles.vehicleGround(v.x, v.z, refY);
+      if (gC != null && Math.abs(gC - baseY) < 1.2) {
+        const fx = Math.cos(v.heading), fz = Math.sin(v.heading);
+        const gF = this.tiles.vehicleGround(v.x + fx * halfWb, v.z + fz * halfWb, gC);
+        const gR = this.tiles.vehicleGround(v.x - fx * halfWb, v.z - fz * halfWb, gC);
+        if (gF != null && gR != null && Math.abs(gF - gR) < 1.4) {
+          ty = Math.max(gC, (gF + gR) * 0.5);
+          gradePitch = Math.atan2(gF - gR, halfWb * 2);
+        } else {
+          ty = gC;
+        }
+        if (v.def?.wheels !== 2) {
+          const rx = -fz, rz = fx, hw = Math.max(0.4, (v.def?.W ?? v.def?.w ?? 1.8) * 0.42);
+          const gL = this.tiles.vehicleGround(v.x - rx * hw, v.z - rz * hw, ty);
+          const gRt = this.tiles.vehicleGround(v.x + rx * hw, v.z + rz * hw, ty);
+          if (gL != null && gRt != null && Math.abs(gL - gRt) < 0.7) {
+            roadRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(gL - gRt, hw * 2)));
+            ty = Math.max(ty, (gL + gRt) * 0.5);
+          }
+        }
+      }
+    }
+    const dy = Number.isFinite(v.y) ? Math.abs(ty - v.y) : 99;
+    v.y = dy < 0.08 || dy >= 1.5 || !dt ? ty : v.y + (ty - v.y) * Math.min(1, dt * 22);
+    // pitch from actual road grade + gentle acceleration squat / braking nose-dive
     const dive = v.accSmooth != null ? Math.max(-0.04, Math.min(0.025, -v.accSmooth * 0.0055)) : 0;
-    v.pitch = Math.atan2(ahead + 0.05 - ty, 2) * 0.8 + dive;
-    // subtle body roll into bends so vehicles don't look glued on rails
+    const targetPitch = Math.max(-0.32, Math.min(0.32, gradePitch + dive));
+    v.pitch = !dt || v.pitch == null ? targetPitch : v.pitch + (targetPitch - v.pitch) * Math.min(1, dt * 16);
+    // road camber roll + subtle cornering body roll so vehicles hug cambered hills naturally
+    let bodyRoll = 0;
     if (dt > 0.001 && prevHd != null) {
       let dH = v.heading - prevHd;
       while (dH > Math.PI) dH -= Math.PI * 2;
       while (dH < -Math.PI) dH += Math.PI * 2;
-      const targetRoll = Math.max(-0.07, Math.min(0.07, -(dH / dt) * Math.min(v.v || 0, 22) * 0.009));
-      v.roll = (v.roll || 0) + (targetRoll - (v.roll || 0)) * Math.min(1, dt * 7);
+      bodyRoll = Math.max(-0.07, Math.min(0.07, -(dH / dt) * Math.min(v.v || 0, 22) * 0.009));
     }
+    const targetRoll = Math.max(-0.26, Math.min(0.26, roadRoll + bodyRoll));
+    v.roll = !dt || v.roll == null ? targetRoll : v.roll + (targetRoll - v.roll) * Math.min(1, dt * 10);
   }
   // ----------------------------------------------------------------- routing
   extend(v) {

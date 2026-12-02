@@ -5,6 +5,7 @@ import { boot } from './main.js';
 import { Controller } from './controller.js';
 import { GameRadio } from './radio.js';
 import { CarDynamics } from './carPhysics.js';
+import { seatVehiclePose } from './drivingSurface.js';
 import { TyreFx } from './skidmarks.js';
 import { Breakables } from './breakables.js';
 import { HeroCars } from './heroCars.js';
@@ -144,6 +145,7 @@ if (G.Q.get('scale')) G.world.s.scale = Number(G.Q.get('scale'));
 G.input = new Input(document.body);
 G.signals = new Signals(G.net);
 G.traffic = new Traffic(G.net, G.signals, { seed: (Math.random() * 1e9) | 0 });
+G.traffic.tiles = G.tiles;   // exact road/bridge mesh heights for nearby NPC vehicles
 G.carDyn = new CarDynamics(G);   // player driving, collisions, struck cars sliding (carPhysics.js)
 G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
@@ -369,7 +371,11 @@ function step(dt, render) {
     const gy = G.tiles.terrain(me.x, me.z);
     if (gy != null) {
       for (const b of B.b) { const g = G.tiles.ground(b.x, b.z); if (g != null) b.y = g; }
-      for (const v of G.traffic.list) if (v.free || v.owner) { const g = G.tiles.ground(v.x, v.z, v.y || gy + 1); if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g; }
+      for (const v of G.traffic.list) if (v.free || v.owner) {
+        if (v.parked && seatVehiclePose(G.tiles, v, v.def)) continue;
+        const g = G.tiles.ground(v.x, v.z, v.y || gy + 1);
+        if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g;
+      }
       G._needGround = false;
       if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; }   // (v0.91: the loading screen stays until the rest is in too)
     }

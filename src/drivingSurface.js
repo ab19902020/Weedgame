@@ -39,6 +39,18 @@ export function chooseSurface(terrain,surfaces,ref) {
     const d=Math.abs(y-ref);
     if(d<distance){best=y;distance=d;}
   }
+  // When multiple rendered surfaces overlap on the same driving level (e.g. a bridge deck
+  // or approach slab over an older road polygon, or a raised kerb/pavement lip), always
+  // support the tyre on the uppermost visible surface at that level instead of sinking through it.
+  if(best!==null){
+    let top=best;
+    for(const y of surfaces){
+      if(!Number.isFinite(y)||y<=top)continue;
+      if(y<=best+0.9 && y<=ref+1.6)top=y;
+    }
+    best=top;
+    distance=Math.abs(best-ref);
+  }
   if(!Number.isFinite(terrain))return best;
   if(best===null)return terrain;
   if(Math.abs(terrain-best)<=0.65)return Math.max(terrain,best);
@@ -67,4 +79,32 @@ export function wheelPose(fl,fr,rl,rr,centre,a,w,o=0) {
     rl-mid+a*pitchSlope-w*rollSlope,rr-mid+a*pitchSlope+w*rollSlope);
   const y=Math.max(mid+residual-o*pitchSlope,Number.isFinite(centre)?centre:-Infinity);
   return {y,pitch,roll,grade:pitchSlope};
+}
+// Seat a stationary or spawned vehicle onto the rendered ground mesh across all four tyres
+// (matching Euler(roll, -heading, pitch, 'YXZ'): +X forward, +Z right, -Z left).
+export function seatVehiclePose(tiles,v,def=v?.def) {
+  if(!tiles||!v||!Number.isFinite(v.x)||!Number.isFinite(v.z))return false;
+  const sample=(x,z,ref)=>tiles.vehicleGround?tiles.vehicleGround(x,z,ref):tiles.ground?.(x,z,ref);
+  const baseRef=Number.isFinite(v.y)&&v.y!==0?v.y:(tiles.ground?tiles.ground(v.x,v.z):tiles.terrain?.(v.x,v.z));
+  if(!Number.isFinite(baseRef))return false;
+  const c0=sample(v.x,v.z,baseRef);
+  if(!Number.isFinite(c0))return false;
+  const hd=v.heading||0,fx=Math.cos(hd),fz=Math.sin(hd),rx=-fz,rz=fx;
+  const isBike=def?.wheels===2;
+  const a=Math.max(0.2,(def?.wb??2.6)*0.5);
+  const w=isBike?0.05:Math.max(0.15,def?.track?def.track*0.5+0.04:(def?.W??def?.w??1.8)*0.5-0.105);
+  const o=def?.wx||0;
+  const cx=v.x+fx*o,cz=v.z+fz*o;
+  const probe=(f,r)=>sample(cx+fx*f+rx*r,cz+fz*f+rz*r,c0)??c0;
+  let fl=probe(a,-w),fr=probe(a,w),rl=probe(-a,-w),rr=probe(-a,w);
+  const lo=Math.min(fl,fr,rl,rr),hi=Math.max(fl,fr,rl,rr);
+  if(hi-lo>0.9){
+    const clamp=y=>Math.max(c0-0.55,Math.min(c0+0.55,y));
+    fl=clamp(fl);fr=clamp(fr);rl=clamp(rl);rr=clamp(rr);
+  }
+  const pose=wheelPose(fl,fr,rl,rr,c0,a,w,o);
+  v.y=pose.y;
+  v.pitch=Math.max(-0.32,Math.min(0.32,pose.pitch));
+  v.roll=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
+  return true;
 }

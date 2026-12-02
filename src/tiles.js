@@ -526,11 +526,14 @@ export class Tiles {
   vehicleGround(x,z,ref) {
     const t=this.tileAt(x,z); if(!t)return null;
     const candidates=this._vehicleSurfaces ||= []; candidates.length=0;
-    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
-      const q=this.byNum?.get((t.ix+dx)*100003+t.iz+dz);if(!q)continue;
-      const index=q.driveSurface ||= buildSurfaceIndex(q.data);
-      sampleSurfaces(index,x-q.data.ox,z-q.data.oz,candidates);
-    }
+    const sampleRing=(px,pz)=>{
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+        const q=this.byNum?.get((t.ix+dx)*100003+t.iz+dz);if(!q)continue;
+        const index=q.driveSurface ||= buildSurfaceIndex(q.data);
+        sampleSurfaces(index,px-q.data.ox,pz-q.data.oz,candidates);
+      }
+    };
+    sampleRing(x,z);
     // Always include analytical bridge decks, approach slabs, connectors, and sagDecks so a micro-seam at a bridge joint can never drop a wheel
     if(this.net?.decks){
       const decks=this._vDecks ||= [];
@@ -538,20 +541,63 @@ export class Tiles {
       if(this.extraDecks)this.extraDecks(x,z,decks);
       for(let i=0;i<decks.length;i++)candidates.push(decks[i]);
     }
-    const ground=terrainMeshHeight(t.data.terrain,x-t.data.ox,z-t.data.oz) ?? this.terrain(x,z);
+    // If a wheel lands on a tiny seam/gutter between road and pavement polygons (even underneath an
+    // overhead flyover deck), probe 28 cm around the contact patch so it never falls into -0.25 m sunk terrain.
+    const hasNear=()=>!Number.isFinite(ref)?candidates.length>0:candidates.some(y=>Math.abs(y-ref)<=2.0);
+    if(t.lod===0 && !hasNear()){
+      sampleRing(x+0.28,z); sampleRing(x-0.28,z); sampleRing(x,z+0.28); sampleRing(x,z-0.28);
+    }
+    const rawH=this.terrain(x,z);
+    let ground=terrainMeshHeight(t.data.terrain,x-t.data.ox,z-t.data.oz) ?? rawH;
+    if(t.lod===0 && !hasNear() && ground!=null && rawH!=null && rawH-ground>0.14){
+      const c=this.landcover(x,z);
+      if(c===1||c===2||c===3||c===8||c===10||c===12){
+        ground=rawH+(c===2||c===12?0.17:c===1?0.05:c===10?0.07:0);
+      }
+    }
     // Distant low-LOD tiles omit the detailed road polygons. Use the network only
     // as a fallback there, not over an actual kerb or rendered deck in the near ring.
     if(t.lod!==0 && !candidates.length)return this.ground(x,z,ref);
     return chooseSurface(ground,candidates,ref);
   }
-  // walkable/drivable surface height near current y (handles bridges/flyovers)
+  // walkable/drivable surface height near current y (handles pavements, roads, bridges/flyovers)
   ground(x, z, curY = null) {
+    const t = this.tileAt(x, z);
     const g = this.terrain(x, z);
     const c = this.landcover(x, z);
     const lift = c === 2 || c === 12 ? 0.17 : c === 1 ? 0.05 : c === 10 ? 0.07 : 0;
     let y = g == null ? null : g + lift;
     const decks = this.net.decks(x, z, this._decks || (this._decks = []));
     if (this.extraDecks) this.extraDecks(x, z, decks);   // station platforms (stations.js)
+    // On LOD0 tiles, read the actual rendered road/pavement/path/plaza/deck triangles so pedestrians,
+    // props, and characters stand flush on aligned kerbs, embankments, and bridge approaches.
+    if (t && t.lod === 0 && t.data?.ground) {
+      const cands = this._groundSurfaces ||= []; cands.length = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const q = this.byNum?.get((t.ix + dx) * 100003 + t.iz + dz); if (!q || q.lod !== 0) continue;
+        const index = q.driveSurface ||= buildSurfaceIndex(q.data);
+        sampleSurfaces(index, x - q.data.ox, z - q.data.oz, cands);
+      }
+      for (let i = 0; i < decks.length; i++) cands.push(decks[i]);
+      if (cands.length) {
+        const meshH = terrainMeshHeight(t.data.terrain, x - t.data.ox, z - t.data.oz) ?? y;
+        if (curY == null && y != null) {
+          // Spawn on ground level by default: accept road/pavement/embankment triangles on the
+          // ground level without jumping up onto an overhead flyover.
+          let n = 0;
+          for (let i = 0; i < cands.length; i++) {
+            const v = cands[i];
+            if (v <= y + 1.5 && v >= y - 1.5) cands[n++] = v;
+          }
+          cands.length = n;
+          if (n) return chooseSurface(meshH, cands, y);
+        } else {
+          const ref = curY == null ? (y ?? cands[0]) : curY;
+          const picked = chooseSurface(meshH, cands, ref);
+          if (picked != null) return picked;
+        }
+      }
+    }
     if (decks.length) {
       const ref = curY == null ? (y ?? 0) : curY;
       let best = y, bd = y == null ? 1e9 : Math.abs(ref - y);

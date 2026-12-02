@@ -85,8 +85,8 @@ export class Landmarks {
     const ox = t.data.ox, oz = t.data.oz;
     for (const c of G.canopies) {
       if (c.built || c.x < ox || c.x >= ox + 256 || c.z < oz || c.z >= oz + 256) continue;
-      const g = G.tiles.terrain(c.x, c.z); if (g == null) continue;
-      c.y = g + 0.17 + c.hh; c.built = true;
+      const g = G.tiles.ground(c.x, c.z); if (g == null) continue;
+      c.y = g + c.hh; c.built = true;
       this.group.add(this.canopy(c));
     }
     if(t.lod===0)this.placePoles();
@@ -95,8 +95,8 @@ export class Landmarks {
     const G = this.G, m = new THREE.Matrix4(); let n = 0;
     for (const [i,[x,z]] of G.net.busStops.entries()) {
       if (G.net.busStops[i].dropped) continue;   // (roadDetail.tidyBusStops: no road for it)
-      const g = G.tiles.terrain(x, z); if (g == null) continue;
-      m.makeRotationY(-this.stopHeadings[i]); m.setPosition(x,g+.17,z); this.poles.setMatrixAt(n++, m);
+      const g = G.tiles.ground(x, z); if (g == null) continue;
+      m.makeRotationY(-this.stopHeadings[i]); m.setPosition(x,g,z); this.poles.setMatrixAt(n++, m);
     }
     this.poles.count = n; this.poles.instanceMatrix.needsUpdate = true; this.poles.computeBoundingSphere();
   }

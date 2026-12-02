@@ -605,6 +605,43 @@ export function alignRoads(net, rail = null) {
         }
       }
     });
+    // Merged split-bridge pairs share a single deck (drawn from m.a in tileWorker.js):
+    // lock both carriageways and their abutment nodes to the same elevation profile so
+    // opposite lanes never sit at different heights on the same deck (e.g. A4 Shepherd's Hill).
+    for (const m of net.mergedBridges || []) {
+      const ciA = chainOf[m.a], ciB = chainOf[m.b];
+      if (ciA < 0 || ciB < 0) continue;
+      const chA = chains[ciA], chB = chains[ciB];
+      const na0 = ea[m.a], na1 = eb[m.a], nbA = ea[m.b], nbB = eb[m.b];
+      const dSame = Math.hypot(net.nodes[na0 * 3] - net.nodes[nbA * 3], net.nodes[na0 * 3 + 2] - net.nodes[nbA * 3 + 2]) +
+        Math.hypot(net.nodes[na1 * 3] - net.nodes[nbB * 3], net.nodes[na1 * 3 + 2] - net.nodes[nbB * 3 + 2]);
+      const dFlip = Math.hypot(net.nodes[na0 * 3] - net.nodes[nbB * 3], net.nodes[na0 * 3 + 2] - net.nodes[nbB * 3 + 2]) +
+        Math.hypot(net.nodes[na1 * 3] - net.nodes[nbA * 3], net.nodes[na1 * 3 + 2] - net.nodes[nbA * 3 + 2]);
+      const flip = dFlip < dSame;
+      const nb0 = flip ? nbB : nbA, nb1 = flip ? nbA : nbB;
+      const y0 = Math.max(chA.h.get(na0) ?? -Infinity, chB.h.get(nb0) ?? -Infinity);
+      const y1 = Math.max(chA.h.get(na1) ?? -Infinity, chB.h.get(nb1) ?? -Infinity);
+      if (!Number.isFinite(y0) || !Number.isFinite(y1)) continue;
+      chA.h.set(na0, y0); chA.h.set(na1, y1);
+      chB.h.set(nb0, y0); chB.h.set(nb1, y1);
+      if (fixedEnd[ciA].has(na0) && y0 > fixedEnd[ciA].get(na0) + 0.01) fixedEnd[ciA].set(na0, y0);
+      if (fixedEnd[ciA].has(na1) && y1 > fixedEnd[ciA].get(na1) + 0.01) fixedEnd[ciA].set(na1, y1);
+      if (fixedEnd[ciB].has(nb0) && y0 > fixedEnd[ciB].get(nb0) + 0.01) fixedEnd[ciB].set(nb0, y0);
+      if (fixedEnd[ciB].has(nb1) && y1 > fixedEnd[ciB].get(nb1) + 0.01) fixedEnd[ciB].set(nb1, y1);
+      const lifts = [
+        ...chA.lifts.filter(lf => lf.e === m.a).map(lf => ({ f: L[m.a] ? lf.at / L[m.a] : 0.5, want: lf.want })),
+        ...chB.lifts.filter(lf => lf.e === m.b).map(lf => ({ f: L[m.b] ? (flip ? 1 - lf.at / L[m.b] : lf.at / L[m.b]) : 0.5, want: lf.want })),
+      ];
+      for (const [edge, rev] of [[m.a, false], [m.b, flip]]) {
+        const s = ps[edge], c = pc[edge], Le = L[edge] || 1;
+        for (let k = 0; k < c; k++) {
+          const frac = rev ? 1 - arc[s + k] / Le : arc[s + k] / Le;
+          let y = y0 + (y1 - y0) * frac;
+          for (const lf of lifts) y = Math.max(y, lf.want - DECK_GRADE * Math.abs(frac - lf.f) * Le);
+          ynew[s + k] = y;
+        }
+      }
+    }
     // ramps: required heights spread from every chain end down the ordinary roads leaving it. A footbridge's
     // ramps (reqW) stay on footpaths: they never lift a road, its landing on a street is a flight of steps.
     req.fill(-Infinity); reqW.fill(-Infinity);
@@ -667,6 +704,29 @@ export function alignRoads(net, rail = null) {
         const a = Math.abs(arc[k] - arc[k0]);
         if (a >= 12) break;
         ynew[k] += d * (1 - a / 12);
+      }
+    }
+  }
+  // ---- tunnel portals meeting an open drivable road: ease tunnel ends onto the junction elevation
+  // so an underpass or tunnel mouth never presents a vertical step against its approach road.
+  for (let e = 0; e < nE; e++) {
+    if (!(fl[e] & F_TUNNEL) || !(fl[e] & F_DRIVE)) continue;
+    const s = ps[e], c = pc[e], span = Math.min(18, Math.max(4, L[e] * 0.5));
+    for (const [n, k0, dir] of [[ea[e], s, 1], [eb[e], s + c - 1, -1]]) {
+      let target = null;
+      for (const e2 of inc[n]) {
+        if (e2 === e || (fl[e2] & F_TUNNEL) || !(fl[e2] & F_DRIVE)) continue;
+        const j2 = ea[e2] === n ? ps[e2] : ps[e2] + pc[e2] - 1;
+        target = target == null ? ynew[j2] : Math.max(target, ynew[j2]);
+      }
+      if (target == null) continue;
+      const d = target - ynew[k0];
+      if (Math.abs(d) < 0.02) continue;
+      for (let k = k0, q = 0; q < c; q++, k += dir) {
+        const a = Math.abs(arc[k] - arc[k0]);
+        if (a >= span) break;
+        const t = 1 - a / span;
+        ynew[k] += d * t * t * (3 - 2 * t);
       }
     }
   }
