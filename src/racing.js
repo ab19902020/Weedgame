@@ -640,9 +640,9 @@ export class Racing {
   }
   nitro(r) {
     if (!r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
-    r.boostT = 0.6 + r.nitro * 3.6; r.nitro = 0;
+    r.boostT = r.boostT0 = 0.6 + r.nitro * 3.6; r.nitro = 0;
     this.G.audio?.nitro?.(r.v, r.boostT, r.player);
-    if (r.player) this.G.haptics?.rumble?.(0.6, 0.3, 300);
+    if (r.player) { this.G.haptics?.rumble?.(0.9, 0.6, 420); this.hud?.kick?.(this.hud.q?.(".rcNitro"), "fire"); }
   }
   resetCar() {
     const R = this.race; if (!R || R.state !== 'racing') return;
@@ -715,6 +715,7 @@ function medalTimes(V) {
 // start lights over a big animated count (3, 2, 1, GO!), a slanted glass bar (place, lap, time, checkpoints with a
 // progress bar), a split at each checkpoint, FINAL LAP, a flashing WRONG WAY, and a results card
 const suf = n => (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+const q2 = m => m._arr || (m._arr = m.querySelector('.rcArr'));
 class RaceHud {
   constructor(racing) {
     this.R = racing;
@@ -730,6 +731,7 @@ class RaceHud {
       <div class="rcLights" hidden><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div>
       <div class="rcCount" hidden><b></b><i class="rcBurst"></i></div>
       <div class="rcTow" hidden><b>SLIPSTREAM</b><i><i></i></i></div>
+      <div class="rcMark" hidden><i class="rcArr"></i><b></b><small></small></div>
       <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
       <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>`;
     document.body.append(el);
@@ -796,12 +798,17 @@ class RaceHud {
     const key = me.lap * 1000 + me.cp;
     if (this.lastCp != null && key > this.lastCp && R.state === 'racing') {
       const lapDone = me.lap > Math.floor(this.lastCp / 1000);
+      // (v0.90) every gate: its number and your split against the same gate on your best lap, small and quick
+      const cpN = me.cp === 0 ? C : me.cp, at = R.t - (this.lapT0 || 0), bestAt = this.bestSplits?.[cpN];
+      (this.curSplits ||= [])[cpN] = at;
+      if (!lapDone) this.pop(`CHECKPOINT ${cpN}/${C}`, bestAt != null ? (at <= bestAt ? '−' : '+') + Math.abs(at - bestAt).toFixed(2) : fmt(Math.max(0, R.t)), bestAt != null ? (at <= bestAt ? 'cp ahead' : 'cp behind') : 'cp');
+      if (lapDone) { const lt = at; if (this.bestLapT == null || lt < this.bestLapT) { this.bestLapT = lt; this.bestSplits = this.curSplits; } this.curSplits = []; }
       if (lapDone && me.lap < V.laps) {
         const lt = R.t - (this.lapT0 || 0); this.lapT0 = R.t;
         this.pop(me.lap === V.laps - 1 ? 'FINAL LAP' : `LAP ${me.lap + 1}/${V.laps}`, 'Lap ' + fmt(lt), me.lap === V.laps - 1 ? 'final' : '');
       }
     }
-    if (this.lastCp == null || R.state !== 'racing') this.lapT0 = 0;
+    if (this.lastCp == null || R.state !== 'racing') { this.lapT0 = 0; if (R.state !== 'racing') { this.curSplits = []; this.bestSplits = null; this.bestLapT = null; } }
     this.lastCp = key;
     this.hide('.rcWrong', !(R.wrongT > 1.2));
     // the tow: SLIPSTREAM and how deep in it you are (the meter), while you're in one
@@ -813,11 +820,36 @@ class RaceHud {
     const nb = q('.rcNitro');
     if (me.boostT > 0 && !this._burn) this.kick(nb, 'fire');
     this._burn = me.boostT > 0;
-    this.css(nb, '--n', ((me.nitro ?? 0) * 100).toFixed(0) + '%');
+    this.css(nb, '--n', ((me.boostT > 0 ? me.boostT / (me.boostT0 || 1) : me.nitro ?? 0) * 100).toFixed(0) + '%');   // (burning: what's left in the bottle)
+    this.marker(R);
     const ready = (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
     if (nb.hidden !== (R.state !== 'racing')) nb.hidden = R.state !== 'racing';
+  }
+  // (v0.90) the next gate on screen: a marker over it with its number and how far, pinned to the edge of the view with
+  // an arrow when it's off to the side or behind you, so you always know where the line goes
+  marker(R) {
+    const m = this.q('.rcMark'), G = this.R.G, me = R.me, V = R.V;
+    const show = R.state === 'racing' && me.done == null && this.R.G.hud.el('map').hidden;
+    if (!show) { if (!m.hidden) m.hidden = true; return; }
+    const i = V.checkpoints[me.cp], car = me.v, gy = (V._gy?.[i] ?? V.Y[i]) || 0;
+    const d = Math.hypot(V.X[i] - car.x, V.Z[i] - car.z);
+    const p = (this._mp ||= new THREE.Vector3()).set(V.X[i], gy + 7.5, V.Z[i]).project(G.camera);
+    const behind = p.z > 1; let x = behind ? -p.x : p.x, y = behind ? -1 : p.y;
+    const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.82;
+    if (off) { const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; }
+    const W = innerWidth, H = innerHeight, sx = (x * 0.5 + 0.5) * W, sy = (0.5 - y * 0.5) * H;
+    if (m.hidden) m.hidden = false;
+    const last = me.cp === V.checkpoints.length - 1 && me.lap === V.laps - 1;
+    this.txt('.rcMark b', last ? 'FINISH' : String(me.lap * V.checkpoints.length + me.cp + 1));
+    this.txt('.rcMark small', d < 1000 ? Math.round(d * 1.0936) + ' yd' : (d / 1609).toFixed(1) + ' mi');
+    this.css(m, 'transform', `translate(${sx.toFixed(0)}px, ${sy.toFixed(0)}px) translate(-50%, -100%) scale(${(off ? 0.85 : Math.max(0.75, Math.min(1.15, 1.25 - d / 400))).toFixed(2)})`);
+    const ang = off ? Math.atan2(x, y) * 180 / Math.PI : 180;   // (the arrow drawn pointing up: towards the gate when it's off the view, down onto it when it's on)
+    this.css(q2(m), 'transform', `rotate(${ang.toFixed(0)}deg)`);
+    if (m.classList.contains('off') !== off) m.classList.toggle('off', off);
+    if (m.classList.contains('fin') !== last) m.classList.toggle('fin', last);
+    const near = d < 40; if (m.classList.contains('near') !== near) m.classList.toggle('near', near);
   }
   results(R) {
     const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';

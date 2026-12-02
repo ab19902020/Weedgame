@@ -15,7 +15,7 @@
 //  * the start lights: three reds, then green; a green flag waved across the screen at the off, the chequered flag
 //    at the finish.
 import * as THREE from 'three/webgpu';
-import { vec3, uv, texture, attribute } from 'three/tsl';
+import { vec3, uv, texture, attribute, float, sin, pow, mix, smoothstep } from 'three/tsl';
 import { U } from './env.js';
 import { K_NITRO } from './fireFx.js';
 import { RaceGate, ScreenFlag, GateBurst, prewarmRaceNums } from './raceProps.js';
@@ -71,7 +71,7 @@ export class RaceFx {
     this.flag.prepare();
     this.G.fireFx?.build?.();
     this._flashT = 0;
-    if (this.cpFlash) fade(this.cpFlash, 0);
+    if (this.cpFlash) fade(this.cpFlash, 0); if (this.nflash) fade(this.nflash, 0);
   }
   build() {
     if (this.built) return; this.built = true;
@@ -88,6 +88,16 @@ export class RaceFx {
     this.line.frustumCulled = false; this.line.count = 0; this.line.renderOrder = 3; this.lineFade = fade;
     this.line.setColorAt(0, this._c.set(1, 1, 1)); this.line.instanceColor.setUsage(THREE.DynamicDrawUsage);
     G.scene.add(this.line);
+    // ---- (v0.90) nitro jets: a cone of blue fire out of each exhaust, white-hot at the pipe, shock bands down it,
+    // flickering; drawn additive so it glows against the road (the flame particles round it are fireFx.js)
+    { const jg = new THREE.ConeGeometry(0.15, 1, 14, 6, true); jg.rotateZ(Math.PI / 2); jg.translate(-0.5, 0, 0);
+      const jm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      const t = uv().y, fl = sin(U.t.mul(71)).mul(0.12).add(sin(U.t.mul(43).add(t.mul(9))).mul(0.1)).add(0.85);
+      const bands = smoothstep(0.55, 1, sin(t.mul(26).sub(U.t.mul(30))).mul(0.5).add(0.5)).mul(float(1).sub(t)).mul(0.6);
+      jm.colorNode = mix(vec3(1.2, 1.5, 2.2), mix(vec3(0.1, 0.4, 2.4), vec3(0.55, 0.15, 1.6), smoothstep(0.45, 1, t)), smoothstep(0.0, 0.12, t)).mul(fl.add(bands));
+      jm.opacityNode = pow(float(1).sub(t), float(1.3)).mul(fl);
+      this.jets = new THREE.InstancedMesh(jg, jm, 16); this.jets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.jets.frustumCulled = false; this.jets.count = 0; this.jets.renderOrder = 6; G.scene.add(this.jets); this._jn = 0; }
     // ---- the checkpoints: the next and the one after
     this.gates = [new RaceGate(G.scene), new RaceGate(G.scene)];
     this.burst = new GateBurst(G.scene);
@@ -103,8 +113,13 @@ export class RaceFx {
     const edge = this.edge = document.createElement('div'); edge.id = 'nitroEdge';
     // (the nitro's edge: a blue glow with a chromatic push, red fringing out, cyan in, that scales outward as it lights)
     Object.assign(edge.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, display: 'none',
-      background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(40,120,255,0.30) 82%, rgba(60,90,255,0.5) 100%), radial-gradient(ellipse 104% 106% at center, rgba(0,0,0,0) 60%, rgba(255,40,90,0.28) 78%, rgba(0,0,0,0) 90%), radial-gradient(ellipse 96% 94% at center, rgba(0,0,0,0) 58%, rgba(40,230,255,0.26) 74%, rgba(0,0,0,0) 86%)' });
+      background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(40,140,255,0.38) 74%, rgba(70,80,255,0.72) 100%), radial-gradient(ellipse 104% 106% at center, rgba(0,0,0,0) 60%, rgba(255,40,90,0.28) 78%, rgba(0,0,0,0) 90%), radial-gradient(ellipse 96% 94% at center, rgba(0,0,0,0) 58%, rgba(40,230,255,0.26) 74%, rgba(0,0,0,0) 86%)' });
     document.body.append(edge);
+    // (v0.90) the moment it lights: a white-blue shock out of the centre of the view, and a blur of heat round the edge
+    const nf = this.nflash = document.createElement('div'); nf.id = 'nitroFlash';
+    Object.assign(nf.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, display: 'none',
+      background: 'radial-gradient(ellipse at 50% 46%, rgba(255,255,255,0.0) 8%, rgba(190,235,255,0.55) 26%, rgba(80,160,255,0.35) 48%, rgba(0,0,0,0) 70%)' });
+    document.body.append(nf);
     // (in a slipstream: a cool tint creeping in from the top and sides)
     const tow = this.tow = document.createElement('div'); tow.id = 'towTint';
     Object.assign(tow.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 8, opacity: 0, display: 'none',
@@ -134,7 +149,7 @@ export class RaceFx {
     }
     g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, gy, k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; if (this.jets) { this.jets.count = 0; this.jets.visible = false; } this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -194,12 +209,13 @@ export class RaceFx {
       if (n2 != null) this.placeGate(this.gates[1], V, n2, me.cp + 1 === cps.length - 1 && me.lap === V.laps - 1 ? 'finish' : 'after'); else this.gates[1].hide();
     } else for (const g of this.gates) g.hide();
     // ---- nitro flames out of the exhausts of everyone using it (near you)
-    const cam = G.camera.position;
+    const cam = G.camera.position; this._jn = 0;
     for (const r of race.racers) {
       const v = r.v; if (!(v.boost > 0.05) || v.hidden) { v._nLit = false; continue; }
       if ((v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 > 160 * 160) continue;
       this.exhaust(v, dt);
     }
+    this.jets.count = this._jn; this.jets.visible = this._jn > 0; if (this._jn) this.jets.instanceMatrix.needsUpdate = true;
     // ---- your screen
     const boost = car.boost || 0, fast = clamp((sp - 44) / 36, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
     this.lines(dt, Math.max(boost, fast * 0.14), boost, draft, car.draftFrom);
@@ -214,16 +230,24 @@ export class RaceFx {
       const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, sz = 0.5 + Math.random() * 0.3;
       F.flame(K_NITRO, x, (v.y || 0) + 0.38, z, vx - c * (10 + q * 2), Math.random() * 0.5, vz - s * (10 + q * 2), 0.14 + Math.random() * 0.1, sz, sz * 3, 1, 3, 1.4, 0.5, 0); } }
     const lf = Math.max(1, dt * 30);   // (on a slow frame the flames live a little longer, so they're still at the pipes when drawn)
-    v._nx = (v._nx || 0) + dt * 70 * k;
+    v._nx = (v._nx || 0) + dt * 55 * k;
     while (v._nx >= 1) {
       v._nx -= 1;
       for (const side of [-0.38, 0.38]) {
         const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, y = (v.y || 0) + 0.38;
-        const back = 7 + Math.random() * 5, sz = (0.28 + Math.random() * 0.22) * (0.6 + 0.4 * k);
+        const back = 9 + Math.random() * 7, sz = (0.22 + Math.random() * 0.16) * (0.6 + 0.4 * k);
         F.flame(K_NITRO, x, y, z, vx - c * back + (Math.random() - 0.5), (Math.random() - 0.3) * 0.6, vz - s * back + (Math.random() - 0.5), (0.1 + Math.random() * 0.1) * lf, sz, sz * 2.4, 1, 3, 1.4, 0.5, 0);
       }
     }
-    F.light(v.x - c * (L + 1), (v.y || 0) + 0.5, v.z - s * (L + 1), 0.35, 0.55, 1, 2.2 * k, 7);
+    if (this.jets && this._jn < 15) {   // (the two jets, longer the faster you go and the fuller the burn)
+      const len = (1.3 + Math.random() * 0.45 + Math.min(1, Math.abs(v.sp || 0) / 40) * 0.9) * k, wd = 0.9 + Math.random() * 0.25;
+      this._q.setFromAxisAngle(this._y, -v.heading);
+      for (const side of [-0.38, 0.38]) {
+        this._m.compose(this._p.set(v.x - c * (L - 0.02) - s * side, (v.y || 0) + 0.38, v.z - s * (L - 0.02) + c * side), this._q, this._s.set(len, wd, wd));
+        this.jets.setMatrixAt(this._jn++, this._m);
+      }
+    }
+    F.light(v.x - c * (L + 1), (v.y || 0) + 0.5, v.z - s * (L + 1), 0.35, 0.55, 1, (3.2 + Math.sin(this.t * 40) * 0.6) * k, 10);
   }
   // the screen's speed lines (a 2D canvas over the game at reduced resolution): streaks of air in depth, projected
   // through a pinhole at the view's vanishing point, so they start small and faint far off and stretch and thicken as
@@ -232,7 +256,9 @@ export class RaceFx {
   lines(dt, k, boost, draft = 0, from = null) {
     const cv = this.speed; if (!cv) return;
     const E = this.edge, kick = this._nk = boost > 0.05 && !(this._bw > 0.05) ? 1 : Math.max(0, (this._nk || 0) - dt * 2.5); this._bw = boost;
-    fade(E, Math.min(1, boost * 0.85 + kick * 0.4));
+    fade(E, Math.min(1, boost * 0.9 + kick * 0.5 + (boost > 0.05 ? Math.sin(this.t * 22) * 0.06 : 0)));
+    if (this.nflash) { fade(this.nflash, kick * kick * 0.95); const z = `scale(${(0.6 + (1 - kick) * 1.4).toFixed(3)})`; if (this.nflash._sc !== z) { this.nflash._sc = z; this.nflash.style.transform = z; } }
+    if (boost > 0.05) k = Math.max(k, 0.7 + boost * 0.3);   // (v0.90: on nitro the air tears past whatever the speed: the burn is the show)
     const sc = kick > 0.01 ? `scale(${(1 + kick * 0.06).toFixed(3)})` : ''; if (E._sc !== sc) { E._sc = sc; E.style.transform = sc; }
     if (k < 0.02 && draft < 0.05) { if (this._drawn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); this._drawn = false; cv.style.display = 'none'; } return; }
     if (!this._drawn) cv.style.display = '';
@@ -243,7 +269,7 @@ export class RaceFx {
     const cx = W / 2, cy = H * 0.45, f = Math.min(W, H) * 0.42, Rm = Math.hypot(W, H) * 0.5;
     const spr = this._spr ||= { air: streakSprite('255,255,255', 0.6), nitro: streakSprite('170,215,255', 0.6), wake: streakSprite('190,240,255', null) };
     const maxStreaks = q === 'low' ? 40 : q === 'medium' ? 56 : this.streaks.length;
-    const nitro = boost > 0.05, active = Math.round(maxStreaks * clamp(0.25 + k * 0.75, 0, 1)), speed = 0.55 + k * 1.9 + kick * 2;
+    const nitro = boost > 0.05, active = Math.round(maxStreaks * (nitro ? 1 : clamp(0.25 + k * 0.75, 0, 1))), speed = 0.55 + k * 1.9 + kick * 2;
     for (let q = 0; q < maxStreaks; q++) {
       const s = this.streaks[q];
       s.z -= dt * s.v * speed;
@@ -255,7 +281,7 @@ export class RaceFx {
       if (r1 > 1.25) continue;
       const fade = clamp((r1 - 0.18) / 0.25, 0, 1) * clamp((1.2 - r1) / 0.3, 0, 1) * clamp((1.2 - s.z) / 0.3, 0, 1);
       const a = fade * Math.min(1, k * 1.5) * (nitro ? 0.9 : 0.8); if (a < 0.01) continue;
-      streak(g, nitro ? spr.nitro : spr.air, x0, y0, x1, y1, s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7) * (2 / div), a);
+      streak(g, nitro ? spr.nitro : spr.air, x0, y0, x1, y1, s.w * clamp(0.6 / z1, 0.5, 3.6) * (0.9 + k * 0.7) * (nitro ? 1.6 : 1) * (2 / div), Math.min(1, a * (nitro ? 1.25 : 1)));
     }
     // ---- the tow: air peeling back off the car ahead, round its outline and past you
     if (draft > 0.05 && from && !from.hidden) {

@@ -445,12 +445,50 @@ export class Audio {
     if (!this.on || !this.bank) return;
     const L = v.def?.L / 2 || 2.2, x = v.x - Math.cos(v.heading) * L, z = v.z - Math.sin(v.heading) * L, y = (v.y || 0) + 0.6, g = mine ? 1 : 0.55;
     if (cues.swing) { this.shotFrom(this.bank, cues.swing, 'n:swing', x, y, z, 0.9 * g, 6, 0.5); this.shotFrom(this.bank, cues.swing, 'n:swing2', x, y, z, 0.5 * g, 6, 0.78); }
+    if (mine && this.ctx) {   // (v0.90: the valves crack open: a short bright burst of gas before the hiss settles)
+      const A = this.ctx, t = A.currentTime, n = A.sampleRate * 0.4 | 0, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.5);
+      const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.4; g.gain.value = 0.7;
+      s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(t); s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
+    }
     if (this.boomBuf && mine) {
       const A = this.ctx, B = boomCues.blasts[1], src = A.createBufferSource(), f = A.createBiquadFilter(), gn = A.createGain();
       src.buffer = this.boomBuf; src.playbackRate.value = 0.42; f.type = 'lowpass'; f.frequency.value = 260; gn.gain.value = 0.32;
       src.connect(f); f.connect(gn); gn.connect(this.outdoors); src.start(0, B[0], Math.min(0.9, B[1]));
       src.onended = () => { src.disconnect(); f.disconnect(); gn.disconnect(); };
     }
+  }
+  // (v0.90) the nitrous itself while it burns: the hard hiss of gas through the jets, a deep roar under it that rises with
+  // the burn, and as it runs dry a blow-off 'pssht' (noise shaped by filters; the bottle has no recording of its own)
+  nosHiss(nos, t) {
+    if (!this.ctx) return;
+    const A = this.ctx;
+    if (!this._nos) {
+      if (nos < 0.02) return;
+      const n = A.sampleRate * 2, buf = A.createBuffer(1, n, A.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      const src = A.createBufferSource(); src.buffer = buf; src.loop = true;
+      const bp = A.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3400; bp.Q.value = 0.55;
+      const hg = A.createGain(); hg.gain.value = 0;
+      const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140; lp.Q.value = 1.4;
+      const rg = A.createGain(); rg.gain.value = 0;
+      src.connect(bp); bp.connect(hg); hg.connect(this.engineBus);
+      src.connect(lp); lp.connect(rg); rg.connect(this.engineBus);
+      src.start();
+      this._nos = { src, bp, hg, rg, buf, was: 0 };
+    }
+    const N = this._nos;
+    N.hg.gain.setTargetAtTime(nos * 0.34, t, nos > N.was ? 0.03 : 0.12);
+    N.rg.gain.setTargetAtTime(nos * 0.9, t, 0.08);
+    N.bp.frequency.setTargetAtTime(2600 + nos * 1800, t, 0.1);
+    if (N.was > 0.6 && nos < N.was && nos < 0.55 && !N.blown) {   // (the burn's over: the valve blows off)
+      N.blown = true;
+      const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain();
+      s.buffer = N.buf; f.type = 'highpass'; f.frequency.value = 1800; g.gain.setValueAtTime(0.42, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(t, Math.random()); s.stop(t + 0.6); s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
+    }
+    if (nos > 0.9) N.blown = false;
+    N.was = nos;
   }
   // a checkpoint: a crisp, unmistakable chime (audio-only confirmation during races); the finish line, two
   checkpoint(last) {
@@ -679,6 +717,7 @@ export class Audio {
       { const nos = pv.boost || 0, inside = G.brothers.cam.car === 3;
         this.rush.g.gain.setTargetAtTime(rushLevel(sp, nos, inside), t, 0.15); this.rush.f.frequency.setTargetAtTime((inside ? 1200 : 3200) + nos * 2000, t, 0.15);
         this.rush.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.3, sp / 150) + nos * 0.15, t, 0.12); }
+      this.nosHiss(pv.boost || 0, t);
       this.road.f.frequency.setTargetAtTime((ph.soft ? 900 : 1600) + sp * 40 + (G.world.s.wet > 0.3 ? 3000 : 0), t, 0.1);
       this.road.src?.playbackRate.setTargetAtTime(0.75 + Math.min(0.55, sp / 55), t, 0.1);
       const sq = slip > 0.12 ? Math.min(1, (slip - 0.12) / 0.6) : 0;

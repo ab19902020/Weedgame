@@ -682,7 +682,7 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcNitro span { position: relative; }
 #race .rcNitro.ready { box-shadow: 0 0 18px rgba(73,227,255,.75), 0 6px 16px rgba(0,0,0,.45); }
 #race .rcNitro.ready span { color: var(--cy); text-shadow: 0 0 8px rgba(73,227,255,.9); }
-#race .rcNitro.burn { background: conic-gradient(#ffd04a var(--n, 0%), #ff7a1e 0); box-shadow: 0 0 26px rgba(255,150,40,.95); }
+#race .rcNitro.burn { background: conic-gradient(#8ff0ff var(--n, 0%), rgba(20,40,70,.9) 0); box-shadow: 0 0 30px rgba(73,200,255,1), 0 0 60px rgba(90,120,255,.6); }
 
 /* ---- drone races (droneRace.js): the bar, the marker canvas, the count, the splits, the card */
 #droneRace { position: fixed; inset: 0; pointer-events: none; z-index: 26; color: #fff; font-family: system-ui, sans-serif; --cy: #49e3ff; --acc: #ff7a1e; --acc2: #ffd04a; }
@@ -862,3 +862,20 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #reticle .op svg{display:none;overflow:visible;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}
 #reticle.ads.w-pistol .op .rd,#reticle.ads.w-smg .op .holo,#reticle.ads.w-rifle .op .acog,#reticle.ads.w-rpg .op .ladder,#reticle.ads.w-grenade .op .rd{display:block}
 #reticle.on.ads .op svg{filter:drop-shadow(0 0 3px rgba(255,60,48,.9))}
+/* v0.90: the next checkpoint on screen (racing.js RaceHud.marker), and a quick split at each gate */
+#race .rcMark { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; transform-origin: 50% 100%; will-change: transform; }
+#race .rcMark[hidden] { display: none; }
+#race .rcMark b { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 17px; display: grid; place-items: center; font: italic 900 17px/1 system-ui; color: #fff;
+  background: radial-gradient(circle at 40% 30%, rgba(40,200,255,.95), rgba(10,90,160,.92)); border: 2px solid #c9f4ff; box-shadow: 0 0 14px rgba(73,227,255,.9), 0 3px 8px rgba(0,0,0,.5); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+#race .rcMark small { font: 800 11px/1 system-ui; letter-spacing: .06em; color: #e8fbff; padding: 2px 6px; border-radius: 6px; background: rgba(6,12,20,.62); text-shadow: 0 1px 2px #000; }
+#race .rcMark .rcArr { order: 3; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 13px solid #49e3ff; filter: drop-shadow(0 0 5px rgba(73,227,255,.9)); }
+#race .rcMark.off .rcArr { order: -1; border-bottom-color: #fff; }
+#race .rcMark.near b { animation: rcMarkPulse .5s ease-in-out infinite alternate; }
+#race .rcMark.fin b { background: repeating-conic-gradient(#111 0 25%, #f5f5f5 0 50%) 0 0 / 12px 12px; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; border-color: #ffd04a; box-shadow: 0 0 14px rgba(255,200,60,.9); }
+#race .rcMark.fin .rcArr { border-bottom-color: #ffd04a; }
+@keyframes rcMarkPulse { to { transform: scale(1.18); box-shadow: 0 0 24px rgba(73,227,255,1), 0 3px 8px rgba(0,0,0,.5); } }
+#race .rcPop.cp { padding: 3px 14px; } #race .rcPop.cp b { font-size: 15px; }
+#race .rcPop.cp.ahead b { color: #59ff9a; text-shadow: 0 0 8px rgba(60,255,140,.7); }
+#race .rcPop.cp.behind b { color: #ff6a5a; text-shadow: 0 0 8px rgba(255,80,60,.7); }
+#race .rcNitro.burn { animation: rcNosShake .08s linear infinite alternate; }
+@keyframes rcNosShake { from { translate: -1px 0; } to { translate: 1px 1px; } }
