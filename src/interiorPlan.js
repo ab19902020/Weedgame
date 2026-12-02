@@ -33,7 +33,7 @@ const DUVET = [0xf3f3f3, 0x9fb3c8, 0xd9b7b0, 0x7d8e74, 0x3e4b61, 0xe7d9b8];
 
 // the front door's colour, the same outside (interiors.js) as in (interiorMesh.js); null: a shop's glazed door
 export function frontDoor(s) {
-  if (['mall', 'office', 'shop', 'food', 'gadget', 'hotel', 'restaurant'].includes(s.kind)) return null;
+  if (['mall', 'office', 'shop', 'food', 'gadget', 'hotel', 'restaurant', 'bank'].includes(s.kind)) return null;
   return { trap: 0xe9e6dc, nice: 0x2e3d55, warehouse: 0x5f7d95, church: 0x5b3a22, pub: 0x2f4a3a }[s.kind] ?? [0x2e3d55, 0x7d1f2a, 0x3a5a3a, 0x2c2c2c, 0xe9e6dc][s.id % 5];
 }
 
@@ -1191,7 +1191,82 @@ function restaurant(P, s) {
   r.feature = st.accent;
 }
 
-const LAYOUT = { gadget, food, hotel, restaurant, trap: house, nice: house, terrace: house, semi: house, detached: house, cottage: house, bungalow, warehouse, office, shop, pub, church, mall };
+// ------------------------------------------------------------------ (v0.91) a bank branch
+// The banking hall from the doors: a roped queue, the enquiries desk and waiting sofas, the cash machines, and right
+// across the hall the tellers' counter under its glass; behind the counter the staff side, and at the back, through the
+// staff doors, the manager's office and the vault: a round steel door in the wall (shut) and behind it the strongroom,
+// deposit boxes floor to ceiling, cash trolleys and gold. P.bank holds the spots for bank.js (tellers, the guard, the
+// manager, customers) and the vault's place for the job.
+const BANK_COL = { 'Berkshire Mutual': 0x1f4e79, 'Thames Valley Bank': 0x0f6b5a, 'County & Shire': 0x6b1f3a, 'Royal Kennet Bank': 0x3a2f7a, 'Loddon Savings': 0x1c6e8c,
+  'Abbey Mills Bank': 0x7a4a1c, 'Northcourt Bank': 0x2a5a2a, 'Sterling Union': 0x1a2a4a, 'Wessex & Vale': 0x5a1a1a, 'Greyfriars Bank': 0x3a3f46 };
+export const bankColour = (name, R) => BANK_COL[name] ?? [0x1f4e79, 0x0f6b5a, 0x6b1f3a, 0x3a2f7a, 0x7a4a1c, 0x2a5a2a][Math.floor(R() * 6)];
+function bank(P, s) {
+  const R = P.R, { W, D, fh } = P;
+  P.site.doorX = clamp(s.doorX, 2, W - 2); P.exit.x = P.site.doorX; P.frontW = 1.6; P.frontTop = 2.5;
+  const ceil = clamp(fh - 0.15, 3.1, 4.0), brand = bankColour(s.name, R);
+  const g = P.level(ceil);
+  const yb = clamp(D * 0.62, 7.4, D - 4.6), yc = yb - 2.5, ox = clamp(W * 0.4, 3.6, W - 5.5);
+  const stone = pick(R, [0xe6e1d6, 0xd9d3c6, 0xece9e2]), wall = pick(R, [0xefe8da, 0xe9ece8, 0xf2efe8]);
+  P.room(g, 'hall', 0, 0, W, yb, { floor: ['tile', stone], wall: ['plaster', wall], windows: 'many', sill: 0.3, head: Math.min(2.9, ceil - 0.4), ceil: 0xf7f5f0, kind: 'shop', winW: 2.0 });
+  P.room(g, 'office', 0, yb, ox, D, { floor: ['carpet', pick(R, [0x3a4350, 0x4a3f3a, 0x2f3a4a])], wall: ['plaster', 0xe6e2da], windows: 1, ceil: 0xf2f2ee });
+  P.room(g, 'vault', ox, yb, W, D, { floor: ['concrete', 0x9a9c9e], wall: ['plaster', 0xb9bcbf], windows: 0, ceil: 0xd8dadc });
+  P.door(g, 'hall', 'office', { at: ox / 2, w: 0.95 });
+  const vx = (ox + W) / 2;
+  P.door(g, 'hall', 'vault', { at: vx, w: 1.9, top: 2.35, leaf: 'none' });
+  P.style = { bank: true, brand };
+  P.shopfront = shopfrontOf(s, ceil);
+  P.finish();
+  const hall = P.find(g, 'hall'), off = P.find(g, 'office'), vr = P.find(g, 'vault');
+  // ---- the counter, its windows, the staff side
+  const gate = 1.3, cw = W - gate, n = clamp(Math.floor((cw - 0.6) / 2.2), 2, 5);
+  P.add(g, 'bankcounter', cw / 2, yc, cw, 0.75, 1.02, { rot: Math.PI, n, col2: brand });
+  P.add(g, 'box', cw + 0.04, yc, 0.08, 0.75, 1.02, { col: 0x4a3326 });   // (the counter's end; the staff gate beside it)
+  const B = P.bank = { tellers: [], windows: [], vault: { x: vx, y: yb, w: 1.9 }, brand, yc, yb, ox };
+  for (let k = 0; k < n; k++) { const x = cw * (k + 0.5) / n; B.tellers.push({ x, y: yc + 0.9, dx: 0, dy: -1 }); B.windows.push({ x, y: yc - 0.85, dx: 0, dy: 1 }); }
+  // behind the tellers: filing, a printer, the note counter's desk along the back wall either side of the doors
+  wallItem(P, g, hall, 'y1', 'filing', 0.5, 0.62, 1.32, { at: 0.04, col: 0x8a8d90 });
+  wallItem(P, g, hall, 'y1', 'printer', 0.9, 0.6, 1.0, { at: 0.22, col: 0xe9e9e6 });
+  // ---- the hall: the queue, the enquiries desk, waiting, the cash machines, leaflets, plants, the clock
+  const dx = P.site.doorX, qx = clamp(dx + (dx > W / 2 ? -1.6 : 1.6), 1.2, W - 1.2), qy0 = 2.2, qy1 = yc - 1.8;
+  for (let y = qy0; y + 1.2 <= qy1; y += 1.4) { P.add(g, 'queuepost', qx - 0.6, y + 0.7, 1.3, 0.1, 1.0, { rot: Math.PI / 2, solid: false }); P.add(g, 'queuepost', qx + 0.6, y + 0.7, 1.3, 0.1, 1.0, { rot: Math.PI / 2, solid: false }); }   // (each a pair of posts 1.3 m apart along the queue, the rope between)
+  B.queue = []; for (let y = qy1 - 0.3; y > qy0 && B.queue.length < 4; y -= 0.9) B.queue.push({ x: qx, y, dx: 0, dy: 1 });
+  const side = dx > W / 2 ? 'x0' : 'x1', other = side === 'x0' ? 'x1' : 'x0';
+  const enq = side === 'x0' ? 1.4 : W - 1.4;
+  P.add(g, 'reception', enq, clamp(yc - 3.2, 2.6, yc - 2), 0.8, 2.0, 1.05, { col: 0xf2efe8, col2: brand, rot: side === 'x0' ? -Math.PI / 2 : Math.PI / 2 });
+  B.advisor = { x: side === 'x0' ? 0.55 : W - 0.55, y: clamp(yc - 3.2, 2.6, yc - 2), dx: side === 'x0' ? 1 : -1, dy: 0 };
+  P.seats = [];
+  const sofaX = other === 'x0' ? 0.55 : W - 0.55;
+  for (let y = 1.6; y + 1.0 < yc - 1.6 && P.seats.length < 4; y += 2.3) {
+    P.add(g, 'sofa', sofaX, y + 0.9, 1.8, 0.85, 0.82, { col: brand, rot: other === 'x0' ? -Math.PI / 2 : Math.PI / 2 });
+    P.seats.push({ x: sofaX + (other === 'x0' ? 0.35 : -0.35), y: y + 0.6, dx: other === 'x0' ? 1 : -1, dy: 0 }, { x: sofaX + (other === 'x0' ? 0.35 : -0.35), y: y + 1.25, dx: other === 'x0' ? 1 : -1, dy: 0 });
+  }
+  wallItem(P, g, hall, side, 'atm', 0.62, 0.48, 1.75, { tall: true, at: 0.08, col: brand });
+  wallItem(P, g, hall, side, 'atm', 0.62, 0.48, 1.75, { tall: true, at: 0.2, col: brand });
+  B.atms = P.items.filter(i => i.type === 'atm').map(i => ({ x: i.x + (side === 'x0' ? 0.75 : -0.75), y: i.y, dx: side === 'x0' ? -1 : 1, dy: 0 }));
+  P.add(g, 'newsstand', clamp(dx - (dx > W / 2 ? 1.6 : -1.6) * 1.3, 0.8, W - 0.8), 1.0, 0.9, 0.4, 1.3, { rot: 0, col: brand });
+  for (const px of [dx - 1.6, dx + 1.6]) if (px > 0.6 && px < W - 0.6) P.add(g, 'plant', px, 0.55, 0.5, 0.5, 1.4, {});
+  P.add(g, 'clock', W / 2, yb - 0.05, 0.5, 0.05, 0.5, { base: Math.min(ceil - 0.7, 2.75), solid: false, rot: Math.PI });
+  P.add(g, 'doormat', dx, 0.55, 1.8, 0.8, 0.01, { solid: false, col: 0x2a2a2a });
+  P.add(g, 'exitsign', dx, 0.1, 0.44, 0.06, 0.16, { base: Math.min(ceil - 0.3, 2.7), solid: false, rot: 0 });
+  B.guard = { x: clamp(dx + (dx > W / 2 ? 1.3 : -1.3), 0.7, W - 0.7), y: 1.4, dx: 0, dy: 1 };
+  // ---- the manager's office
+  P.add(g, 'deskpod', (off.x0 + off.x1) / 2, (off.y0 + off.y1) / 2 + 0.3, Math.min(2.4, off.x1 - off.x0 - 1.2), 1.4, 0.74, { col: 0x5a3e2a, col2: 0x2a2a2a, seed: 3 });
+  wallItem(P, g, off, 'y1', 'filing', 0.5, 0.62, 1.32, { at: 0.1, col: 0x55585c });
+  wallItem(P, g, off, 'y1', 'filing', 0.5, 0.62, 1.32, { at: 0.22, col: 0x55585c });
+  wallItem(P, g, off, off.x0 < 0.1 ? 'x0' : 'x1', 'plant', 0.5, 0.5, 1.3, { at: 0.9 });
+  B.manager = { x: (off.x0 + off.x1) / 2, y: (off.y0 + off.y1) / 2 + 1.25, dx: 0, dy: -1 };
+  // ---- the vault: the door in the wall, and the strongroom behind it
+  P.add(g, 'vaultdoor', vx, yb + 0.02, 2.2, 0.55, 2.4, { rot: Math.PI });
+  for (const sd of ['y1', 'x1']) wallItem(P, g, vr, sd, 'depositboxes', Math.min(sd === 'y1' ? vr.x1 - vr.x0 - 0.6 : vr.y1 - vr.y0 - 1.2, 4.6), 0.45, Math.min(2.3, ceil - 0.4), { at: 0.5, tall: true });
+  const mx = (vr.x0 + vr.x1) / 2 - 0.4, my = (vr.y0 + vr.y1) / 2 + 0.2;
+  P.add(g, 'moneycart', mx, my, 1.0, 0.6, 0.9, {});
+  P.add(g, 'moneycart', mx, my + 0.9, 1.0, 0.6, 0.9, { rot: 0.1 });
+  P.add(g, 'goldstack', mx + 1.3, my + 0.4, 0.9, 0.7, 0.4, {});
+  B.loot = [{ x: mx, y: my, kind: 'cash' }, { x: mx, y: my + 0.9, kind: 'cash' }, { x: mx + 1.3, y: my + 0.4, kind: 'gold' }];
+  P.tills = []; P.staffSpots = [];
+}
+
+const LAYOUT = { bank, gadget, food, hotel, restaurant, trap: house, nice: house, terrace: house, semi: house, detached: house, cottage: house, bungalow, warehouse, office, shop, pub, church, mall };
 export function makePlan(site) {
   const P = new Plan({ ...site });
   (LAYOUT[site.kind] || house)(P, P.site);

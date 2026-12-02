@@ -629,6 +629,7 @@ const MARKERS = {
   hotel: ['#14829c', 'M4 20V6h16v14 M2 20h20 M9 20v-5h6v5 M7 9h2m3 0h2m3 0h0 M7 12h2m6 0h2 M8 3h8v3H8z'],
   restaurant: ['#cf5c36', 'M7 4v7a2 2 0 0 1-2 2v7 M5 4v5 M9 4v5 M16 4v16 M16 4c2.5 0 3 3.5 3 6.5h-3'],
   shop: ['#28745d', 'M4 10l2-5h12l2 5-2 2-3-2-3 2-3-2-3 2z M6 13v6h12v-6'],
+  bank: ['#a8800f', 'M3 9l9-5 9 5z M5 10v7 M9.7 10v7 M14.3 10v7 M19 10v7 M3 19h18'],   // (v0.91: a pediment over columns)
   mall: ['#765794', 'M5 9h14l1 11H4z M9 10V7a3 3 0 0 1 6 0v3'],
   food: ['#ae572d', 'M5 10a7 6 0 0 1 14 0z M4 14l4 1 4-1 4 1 4-1 M5 18h14'],
   pub: ['#945629', 'M5 7h11v12H6z M16 9h3q3 4-3 6 M8 10v5 M12 10v5'],
