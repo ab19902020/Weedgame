@@ -18,6 +18,7 @@ import {
   formatPlateText, defaultCustom, defaultTune, sanitizeTune,
 } from './carCustom.js';
 import { GARAGE_PLOTS } from './garageSites.js';
+import { KIT_STYLES } from './bodyKits.js';
 
 export const GARAGE_SEEDS = [
   { id: 'garage-woodley',   name: 'Woodley Mod Shop',         district: 'Woodley',         x: -2820, z: -2140, accent: 0x00d4ff },
@@ -782,10 +783,12 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
     if (key === 'rims') return list('Rim Design', RIM_STYLES.map(r => pick(r.name, (fc.rimStyle || 0) === r.id, r.cost, () => { d.rimStyle = r.id; })), { cam: 4 });
     if (key === 'rimcol') return list('Rim Colour', WHEEL_PAINTS.map(r => pick(r.name, (fc.wheel || 0) === r.id, r.cost, () => { d.wheel = r.id; }, { swatch: sw(r.hex) })), { grid: true, cam: 4 });
     if (key === 'body') return list('Body & Aero', [
+      { label: 'Body Kits', enter: 'kits', desc: 'Lips, skirts, splitters, diffusers, widebody and rally kits, made for this car.' },
       { label: 'Spoilers', enter: 'spoiler', desc: 'Lips and wings.' },
       { label: 'Ride Height', enter: 'stance', desc: 'Drop it or lift it.' },
       { label: 'Headlights', enter: 'lights', desc: 'Xenon and coloured headlight bulbs.' },
     ], { cam: 0 });
+    if (key === 'kits') return list('Body Kits', KIT_STYLES.map(m => pick(m.name, (fc.kit || 0) === m.id, m.cost, () => { d.kit = m.id; }, { desc: `<b>${m.name}</b> · ${m.desc}` })), { cam: 1 });
     if (key === 'spoiler') return list('Spoilers', SPOILER_STYLES.map(m => pick(m.name, (fc.spoiler || 0) === m.id, m.cost, () => { d.spoiler = m.id; })), { cam: 3 });
     if (key === 'stance') return list('Ride Height', STANCE_MODES.map(m => pick(m.name, (fc.stance || 0) === m.id, m.cost, () => { d.stance = m.id; })), { cam: 1 });
     if (key === 'lights') return list('Headlights', HEADLIGHT_TINTS.map(m => pick(m.name, (fc.headlight || 0) === m.id, m.cost, () => { d.headlight = m.id; }, { swatch: sw(m.hex) })), { cam: 2 });

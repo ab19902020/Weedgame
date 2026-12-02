@@ -7,7 +7,8 @@ import { U, cloudShadow } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
 import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS, plateAnchors } from './carModel.js';
-import { customBodyNodes, resetCustomSlots, registerCustomSlot, neonGeometry, neonMaterial, NEON_COLOURS, RIM_STYLES, STANCE_MODES, makePlateTexture } from './carCustom.js';
+import { measureKit, buildKit } from './bodyKits.js';
+import { customBodyNodes, resetCustomSlots, registerCustomSlot, neonGeometry, neonMaterial, neonTubeGeometry, neonTubeMaterial, NEON_COLOURS, RIM_STYLES, STANCE_MODES, makePlateTexture } from './carCustom.js';
 
 const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
@@ -174,6 +175,7 @@ function profile(kind, L, H) {
   }
 }
 
+const stDyOf = v => (v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0);
 // wheel x offset per model (front-engined cars sit their wheels forward of the body centre)
 for (const [k, d] of Object.entries(MODELS)) if (!d.glb && !d.pack) d.wx = CAR_SPECS[k] ? (CAR_SPECS[k].wheelX || 0) * d.L / 2 : 0;
 const MODEL_LIST = Object.entries(MODELS);
@@ -303,6 +305,7 @@ export class VehicleRenderer {
         g.setIndex(new THREE.BufferAttribute(idx.slice(c.iStart, c.iStart + c.iCount), 1));
         // (v0.66/v0.69) where its lamps really are, for glows, DRLs, beams and pools (carLights.js)
         const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W) || calibratedLamps(c.name); if (lm) def.lamps = lm;
+        def.kitFit = measureKit(g.attributes.position.array, def);   // (v0.89) body kits fitted to this body
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
         let hasPart3 = false;
         for (let i = 0; i < n; i++) if (T[i] === 3) { hasPart3 = true; break; }
@@ -346,6 +349,7 @@ export class VehicleRenderer {
     for (const [name, def] of Object.entries(MODELS)) {
       if (def.glb || def.pack) continue;   // drawn by heroCars.js / loaded with the car pack
       this.meshes[name] = make(def, buildModel(def, name), shadows);
+      if (def.wheels !== 2 && this.meshes[name]?.geometry) def.kitFit = measureKit(this.meshes[name].geometry.attributes.position.array, def);   // (body kits fitted to this body, bodyKits.js)
       this.far[name] = CAR_SPECS[name] ? make(def, buildModel(def, name, 1), false) : this.meshes[name];
     }
     this.riders = {};
@@ -381,7 +385,15 @@ export class VehicleRenderer {
     this.neons = new THREE.InstancedMesh(neonGeo, neonMaterial(), 32);
     this.neons.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.neons.frustumCulled = false; this.neons.count = 0; this.neons.visible = false; this.neons.renderOrder = 2;
+    this._tm = new THREE.Matrix4(); this._ts = new THREE.Matrix4();
     scene.add(this.neons);
+    // (v0.89) the neon tubes themselves, under the sills and bumpers, riding on the sprung body
+    const tubeGeo = neonTubeGeometry();
+    tubeGeo.setAttribute('iNeon', this.iNeon);
+    this.neonTubes = new THREE.InstancedMesh(tubeGeo, neonTubeMaterial(), 32);
+    this.neonTubes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.neonTubes.frustumCulled = false; this.neonTubes.count = 0; this.neonTubes.visible = false;
+    scene.add(this.neonTubes);
     // Custom 3D number plates (v0.77): crisp canvas-textured front/rear plates for customised vehicles
     this.plateGroup = new THREE.Group();
     this.plateGroup.name = 'custom plates';
@@ -531,13 +543,17 @@ export class VehicleRenderer {
           }
         }
       }
-      // Underglow neon (v0.82): ground-flush 1.38L x 1.52W quad locked directly beneath the complete body (zero parallax drift)
+      // Underglow neon (v0.89): the light pool lies on the real road surface under the car (a plane fitted through the
+      // ground at four points round it, so it never sinks into a cambered road, a kerb or a hill and changes shape as
+      // you drive), trimmed to the car's own footprint; the tubes ride on the sprung body under the sills and bumpers.
       if (v.custom?.neon > 0 && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3) {
         const nc = NEON_COLOURS[v.custom.neon];
         if (nc && (nc.hex != null || nc.rainbow)) {
-          this._sm.makeScale(def.L * 1.38, 1, def.W * 1.52).premultiply(this._g);
-          this._sm.elements[13] += 0.022;
+          this._neonGround(v, def, this._sm);
           this.neons.setMatrixAt(nn, this._sm);
+          const clr = Math.max(0.1, (def.wr || 0.33) * 0.42) + (stDyOf(v) < 0 ? stDyOf(v) * 0.6 : 0);
+          this._tm.makeTranslation(0, clr, 0).multiply(this._ts.makeScale(def.L, 1, def.W)).premultiply(this._m);
+          this.neonTubes.setMatrixAt(nn, this._tm);
           this._c.setHex(nc.hex ?? 0xff00ff);
           const na = this.iNeon.array;
           na[nn * 4] = this._c.r; na[nn * 4 + 1] = this._c.g; na[nn * 4 + 2] = this._c.b; na[nn * 4 + 3] = nc.rainbow ? 1 : 0;
@@ -549,7 +565,7 @@ export class VehicleRenderer {
         this._placeCustomPlate(v, def, this._m);
       }
       // Custom 3D Rear Spoilers / GT Wings (v0.80)
-      if (v.custom?.spoiler > 0 && def.wheels !== 2 && !v.burnt && !v.camInside && d2 < 100 * 100 && visScale > 0.4) {
+      if ((v.custom?.spoiler > 0 || v.custom?.kit > 0) && def.wheels !== 2 && !v.burnt && !v.camInside && d2 < 100 * 100 && visScale > 0.4) {
         this._placeCustomSpoiler(v, def, this._m);
       }
       // Custom Stance / Ride Height offset (v0.80): Street Drop, Slammed, or Off-Road Lift
@@ -622,11 +638,32 @@ export class VehicleRenderer {
     this.shadows.count = sn; this.shadows.visible = sn > 0;
     if (sn) { this.shadows.instanceMatrix.clearUpdateRanges(); this.shadows.instanceMatrix.addUpdateRange(0, sn * 16); this.shadows.instanceMatrix.needsUpdate = true; }
     this.neons.count = nn; this.neons.visible = nn > 0;
+    this.neonTubes.count = nn; this.neonTubes.visible = nn > 0;
+    if (nn) { this.neonTubes.instanceMatrix.clearUpdateRanges(); this.neonTubes.instanceMatrix.addUpdateRange(0, nn * 16); this.neonTubes.instanceMatrix.needsUpdate = true; }
     if (nn) {
       this.neons.instanceMatrix.clearUpdateRanges(); this.neons.instanceMatrix.addUpdateRange(0, nn * 16); this.neons.instanceMatrix.needsUpdate = true;
       this.iNeon.clearUpdateRanges(); this.iNeon.addUpdateRange(0, nn * 4); this.iNeon.needsUpdate = true;
     }
   }
+  // the neon light pool's matrix: centred under the car's body, on a plane through the ground beneath its four
+  // corners (falls back to the car's own ground pose when the ground isn't loaded there)
+  _neonGround(v, def, out) {
+    const c = Math.cos(v.heading), sn = Math.sin(v.heading), L = def.L * 0.5, W = def.W * 0.5;
+    const cx = v.x, cz = v.z, T = this.tiles, ref = v.y + 0.5;   // (the model's origin is the body's centre)
+    const at = (lx, lz) => T?.ground?.(cx + c * lx - sn * lz, cz + sn * lx + c * lz, ref);
+    const hf = at(L, 0), hb = at(-L, 0), hl = at(0, -W), hr = at(0, W);
+    this._q.setFromEuler(this._e.set(0, -v.heading, 0, 'YXZ'));
+    if ([hf, hb, hl, hr].every(h => Number.isFinite(h) && Math.abs(h - v.y) < 1.2)) {
+      // the plane's pitch and roll, and its height at the centre
+      this._e.set(Math.atan2(hl - hr, def.W), -v.heading, Math.atan2(hf - hb, def.L), 'YXZ');   // (a +x roll lowers the +z side)
+      this._q.setFromEuler(this._e);
+      out.compose(this._v.set(cx, (hf + hb + hl + hr) / 4 + 0.035, cz), this._q, this._s.set(def.L * 1.22, 1, def.W * 1.4));
+    } else {
+      out.makeScale(def.L * 1.22, 1, def.W * 1.4).premultiply(this._g); out.elements[13] += 0.035;
+    }
+    return out;
+  }
+
   _placeCustomPlate(v, def, bodyM) {
     const key = `${v.custom.plateText || ''}|${v.custom.plateStyle || 0}`;
     let pe = this.plateEntries.get(v.id);
@@ -660,51 +697,30 @@ export class VehicleRenderer {
     if (stDy) pe.grp.matrix.elements[13] += stDy;
     pe.grp.visible = true;
   }
+  // spoilers and body kits (v0.89), fitted to the car's own measured body (bodyKits.js); one cached geometry per
+  // model, spoiler and kit, the painted parts in the car's colour
   _placeCustomSpoiler(v, def, bodyM) {
-    const style = v.custom.spoiler | 0;
-    const key = `${v.model}|${style}`;
+    const spoiler = v.custom.spoiler | 0, kit = v.custom.kit | 0;
+    // (a hand-made model is measured from its own body once it has loaded, heroCars.js)
+    if (!def.kitFit && def.glb) def.kitFit = this.heroCars?.kitFit?.(v.model) || null;
+    const fit = def.kitFit; if (!fit) return;
+    const key = `${v.model}|${spoiler}|${kit}`;
+    this._kitGeo ||= new Map();
+    let geo = this._kitGeo.get(key);
+    if (!geo) { geo = buildKit(fit, spoiler, kit); this._kitGeo.set(key, geo); }
     let se = this.spoilerEntries.get(v.id);
     if (!se || se.key !== key) {
-      if (se) this.spoilerGroup.remove(se.grp);
+      if (se) { this.spoilerGroup.remove(se.grp); se.paintMat?.dispose(); }
       const grp = new THREE.Group();
       grp.matrixAutoUpdate = false;
-      const W = (def.W || 1.8) * 0.84;
-      const L = def.L || 4.5, H = def.H || 1.45;
-      const deckX = -L * 0.43;
-      const deckY = def.prof === 'suv' || def.prof === 'van' || def.prof === 'hatch' ? H * 0.94 : H * 0.68;
-      const box = (w, h, d, x, y, z, rz = 0) => {
-        const m = new THREE.Mesh(this.spoilerBox, this.spoilerMat);
-        m.scale.set(w, h, d); m.position.set(x, y, z); if (rz) m.rotation.z = rz;
-        grp.add(m);
-      };
-      if (style === 1) {
-        // Carbon Lip Spoiler
-        box(0.14, 0.04, W * 0.92, deckX - 0.04, deckY + 0.03, 0, -0.18);
-      } else if (style === 2) {
-        // Street Sport Wing
-        box(0.22, 0.035, W, deckX - 0.02, deckY + 0.16, 0, -0.08);
-        box(0.12, 0.16, 0.04, deckX, deckY + 0.08, -W * 0.30);
-        box(0.12, 0.16, 0.04, deckX, deckY + 0.08,  W * 0.30);
-      } else if (style === 3) {
-        // Tall GT3 Track Wing with endplates
-        box(0.28, 0.035, W * 1.08, deckX - 0.04, deckY + 0.30, 0, -0.10);
-        box(0.16, 0.30, 0.035, deckX, deckY + 0.15, -W * 0.32);
-        box(0.16, 0.30, 0.035, deckX, deckY + 0.15,  W * 0.32);
-        box(0.32, 0.16, 0.025, deckX - 0.04, deckY + 0.30, -W * 0.54);
-        box(0.32, 0.16, 0.025, deckX - 0.04, deckY + 0.30,  W * 0.54);
-      } else {
-        // Twin-Blade Drift Wing
-        box(0.24, 0.03, W * 1.12, deckX - 0.03, deckY + 0.24, 0, -0.07);
-        box(0.20, 0.03, W * 1.06, deckX - 0.09, deckY + 0.36, 0, -0.14);
-        box(0.16, 0.36, 0.035, deckX - 0.02, deckY + 0.18, -W * 0.34);
-        box(0.16, 0.36, 0.035, deckX - 0.02, deckY + 0.18,  W * 0.34);
-        box(0.34, 0.22, 0.025, deckX - 0.06, deckY + 0.30, -W * 0.56);
-        box(0.34, 0.22, 0.025, deckX - 0.06, deckY + 0.30,  W * 0.56);
-      }
+      const paintMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0.35 });
+      if (geo.carbon) { const m = new THREE.Mesh(geo.carbon, this.spoilerMat); m.castShadow = true; grp.add(m); }
+      if (geo.paint) { const m = new THREE.Mesh(geo.paint, paintMat); m.castShadow = true; grp.add(m); }
       this.spoilerGroup.add(grp);
-      se = { key, grp };
+      se = { key, grp, paintMat };
       this.spoilerEntries.set(v.id, se);
     }
+    se.paintMat.color.setHex(v.paint ?? 0xe8e8e8);
     const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
     se.grp.matrix.copy(bodyM);
     if (stDy) se.grp.matrix.elements[13] += stDy;

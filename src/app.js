@@ -147,6 +147,7 @@ G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
+G.vehicleRenderer.tiles = G.tiles;   // (ground under the cars, for their neon underglow)
 G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's cabin from the driver's seat (carInterior.js)
 G.people = new People(G.scene, G.renderer.shadowMap.enabled);
 G.signalRenderer = new SignalRenderer(G.scene, G.net, G.signals);

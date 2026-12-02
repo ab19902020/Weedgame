@@ -12,9 +12,12 @@ const combatSrc = fs.readFileSync('src/combat.js', 'utf8');
 const pedsSrc = fs.readFileSync('src/peds.js', 'utf8');
 
 test('v0.82 neon underglow stays tightly flush under the complete car body without parallax drift', () => {
-  assert.match(vehiclesSrc, /makeScale\(def\.L \* 1\.38, 1, def\.W \* 1\.52\)/, 'neon quad must be tightly sized to 1.38L x 1.52W');
-  assert.match(vehiclesSrc, /elements\[13\] \+= 0\.022;/, 'neon quad must sit flush at +0.022 above ground');
-  assert.match(carCustomSrc, /halfExt = vec2\(0\.34, 0\.30\)/, 'neon SDF must cover full underbody footprint');
+  // (v0.89: the pool is fitted to the real road surface under the car's four sides and trimmed to its footprint,
+  // and the tubes ride on the sprung body)
+  assert.match(vehiclesSrc, /_neonGround\(v, def, this\._sm\)/, 'neon pool must be fitted to the ground under the car');
+  assert.match(vehiclesSrc, /this\._s\.set\(def\.L \* 1\.22, 1, def\.W \* 1\.4\)/, 'neon pool must be trimmed to the car footprint');
+  assert.match(vehiclesSrc, /neonTubes\.setMatrixAt\(nn, this\._tm\)/, 'neon tubes must be placed on the sprung body');
+  assert.match(carCustomSrc, /halfExt = vec2\(0\.36, 0\.31\)/, 'neon SDF must cover full underbody footprint');
   assert.match(carCustomSrc, /solidBody = smoothstep/, 'neon shader must stay solid across the complete underbody');
 });
 

@@ -283,6 +283,7 @@ export function defaultCustom(paintHex = 0xe8e8e8) {
     plateText: '',
     plateStyle: 0,
     spoiler: 0,
+    kit: 0,
     stance: 0,
     stripe: 0,
     headlight: 0,
@@ -305,6 +306,7 @@ export function sanitizeCustom(c, fallbackPaint = 0xe8e8e8) {
     plateText: formatPlateText(c.plateText || ''),
     plateStyle: Math.max(0, Math.min(PLATE_STYLES.length - 1, num(c.plateStyle, 0) | 0)),
     spoiler: Math.max(0, Math.min(SPOILER_STYLES.length - 1, num(c.spoiler, 0) | 0)),
+    kit: Math.max(0, Math.min(4, num(c.kit, 0) | 0)),   // (bodyKits.js KIT_STYLES)
     stance: Math.max(0, Math.min(STANCE_MODES.length - 1, num(c.stance, 0) | 0)),
     stripe: Math.max(0, Math.min(STRIPE_MODES.length - 1, num(c.stripe, 0) | 0)),
     headlight: Math.max(0, Math.min(HEADLIGHT_TINTS.length - 1, num(c.headlight, 0) | 0)),
@@ -473,7 +475,8 @@ export function neonMaterial() {
   const col = attribute('iNeon', 'vec4'); // rgb = linear neon colour, w = rainbow flag (0/1)
   // Smooth rounded-capsule SDF matching the complete car underbody inside the ground-flush 1.38L x 1.52W quad.
   // Solid saturated glow directly beneath the full chassis + smooth Gaussian spill onto the surrounding tarmac.
-  const halfExt = vec2(0.34, 0.30);
+  // (v0.89: the quad is 1.22 L x 1.4 W, so the car's footprint is 0.82 x 0.71 of it)
+  const halfExt = vec2(0.36, 0.31);
   const dVec = vec2(abs(p.x), abs(p.z)).sub(halfExt).max(0.0);
   const dist = dVec.length();
   const solidBody = smoothstep(0.055, 0.0, dist);
@@ -495,5 +498,31 @@ export function neonMaterial() {
 
   m.colorNode = finalCol.mul(boost);
   m.opacityNode = glow.mul(mix(float(0.76), float(0.96), U.night));
+  return m;
+}
+
+// ------------------------------------------------------------------ Neon tubes (v0.89)
+// The underglow kit itself: four glowing tubes under the sills and bumpers, in unit car space (length along x,
+// width along z, both 1), placed on the sprung body so they ride with it. Shares the light pool's iNeon colours.
+export function neonTubeGeometry() {
+  const parts = [];
+  const tube = (lx, lz, x, z) => { const g = new THREE.BoxGeometry(lx, 0.022, lz); g.translate(x, 0, z); parts.push(g); };
+  tube(0.78, 0.012, 0, 0.44); tube(0.78, 0.012, 0, -0.44);      // sills
+  tube(0.01, 0.66, 0.41, 0); tube(0.01, 0.66, -0.41, 0);        // under the bumpers
+  const P = [], N = [];
+  for (const g of parts) { const n = g.toNonIndexed(); P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  return out;
+}
+
+export function neonTubeMaterial() {
+  const m = new THREE.MeshBasicNodeMaterial({ fog: false });
+  const col = attribute('iNeon', 'vec4');
+  const p = positionGeometry;
+  const phase = U.t.mul(1.8).add(p.x.mul(6.0));
+  const rain = vec3(sin(phase).mul(0.5).add(0.5), sin(phase.add(2.094)).mul(0.5).add(0.5), sin(phase.add(4.188)).mul(0.5).add(0.5));
+  m.colorNode = mix(col.xyz, rain, step(0.5, col.w)).mul(2.2).min(1.0).add(0.15);
   return m;
 }
