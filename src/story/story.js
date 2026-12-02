@@ -63,7 +63,7 @@ export class Story {
     this.callState = null; this.wantCall = null;
     this.el = {};
     this.buildHud();
-    this.vo = new VoicePlayer({ el: this.el.sub });
+    this.vo = new VoicePlayer({ el: this.el.sub, route: a => G.audio?.routeMedia?.(a) });
     this.noAudio = G.Q?.get?.('vo') === '0';
     this.vo.noAudio = this.noAudio;
     this.load();

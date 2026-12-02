@@ -24,6 +24,7 @@ export class VoicePlayer {
     this.subtitles = opts.subtitles ?? false;   // (always shown for a line with no recording)
     this.lips = {};
     this.el = opts.el || null;
+    this.route = opts.route || null;   // (v0.93: the game's mixer takes each line's <audio>: audio.js routeMedia)
     this.makeAudio = opts.makeAudio || (src => (typeof Audio !== 'undefined' ? new Audio(src) : null));
     this.missing = new Set();     // ids whose recording failed to load (not tried again)
     this.cur = null;              // { id, line, t, dur, audio, done }
@@ -75,7 +76,7 @@ export class VoicePlayer {
     if (!this.missing.has(q.id) && (!this.available || this.available.has(q.id)) && !this.noAudio) {
       const a = this.makeAudio(this.base + q.id + '.mp3');
       if (a) {
-        q.audio = a; a.volume = this.volume;
+        q.audio = a; a.volume = this.volume; this.route?.(a);
         a.addEventListener?.('error', () => { this.missing.add(q.id); if (this.cur === q) { q.audio = null; q.mode = 'subtitle'; this.show(q.line); } });
         a.addEventListener?.('loadedmetadata', () => { if (this.cur === q && isFinite(a.duration) && a.duration > 0) { q.dur = a.duration + 0.15; q.mode = 'audio'; this.show(q.line); } });
         a.addEventListener?.('ended', () => { if (this.cur === q) q.t = q.dur; });

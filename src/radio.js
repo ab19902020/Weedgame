@@ -2,52 +2,55 @@
 // see load()). Independent per-device tuning; the music stations play live (they run on while you're away, in a
 // shuffled order), the talk station is picked up where you left it. Assets are local to www/radio in the APK.
 //
-// Loudness (v0.64): every track was measured with ffmpeg's EBU R128 meter (integrated loudness, LUFS), and its gain
+// Loudness (v0.64, remastered v0.93): every track was measured with ffmpeg's EBU R128 meter (integrated loudness, LUFS), and its gain
 // takes it to -14 LUFS (talk to -15). The gains are applied in a Web Audio chain, not on the media element, whose
 // volume can't go above 1 (so the quieter songs, needing more than 1, used to stay quiet), and the chain runs through
 // a broadcast-style compressor and a limiter, as a real station's does, so a song's quiet intro and loud chorus sit
 // closer together and nothing clips. Tracks: [title, file in www/radio, gain, measured LUFS].
 const T = {
-  'the-united-road.mp3': ['The United Road (2026 Studio Remaster)', -10.7],
-  'feel-it.mp3': ['Feel It', -15.7],
+  'the-united-road.mp3': ['The United Road (2026 Studio Remaster)', -14.0],
+  'feel-it.mp3': ['Feel It', -13.9],
   'manchester-trap.mp3': ['Manchester Is Red (UK Trap Remix)', -13.9],
-  'red-devil.mp3': ['Red Devil (Take Me Home, United Road)', -12.9],
-  'national-anthem.mp3': ['National Anthem', -15.3],
-  'rashford-remix.mp3': ['Rashford Is Red (Remix)', -13.1],
-  'under-my-skin.mp3': ['Under My Skin', -15.6],
-  'manchester-is-red.mp3': ['Manchester Is Red (Remastered)', -13.3],
-  'magic.mp3': ['Magic (Remix)', -16.6],
-  'oh-ah-cantona.mp3': ['Oh Ah Cantona', -14.6],
-  'still-holding.mp3': ['Still Holding', -15.4],
-  'manchester-red.mp3': ['Manchester Red (Remastered)', -13.6],
-  'red-side.mp3': ['Red Side Indie Anthem (Remix)', -13.3],
-  'the-wolves.mp3': ['The Wolves (Remix)', -15.3],
-  'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -15.5],
-  'theo-von.m4a': ['Theo Von – Childhood Stories', -17.4],
+  'red-devil.mp3': ['Red Devil (Take Me Home, United Road)', -14.0],
+  'national-anthem.mp3': ['National Anthem', -14.0],
+  'rashford-remix.mp3': ['Rashford Is Red (Remix)', -13.9],
+  'under-my-skin.mp3': ['Under My Skin', -14.0],
+  'manchester-is-red.mp3': ['Manchester Is Red (Remastered)', -14.0],
+  'magic.mp3': ['Magic (Remix)', -14.0],
+  'oh-ah-cantona.mp3': ['Oh Ah Cantona', -13.9],
+  'still-holding.mp3': ['Still Holding', -14.0],
+  'manchester-red.mp3': ['Manchester Red (Remastered)', -13.9],
+  'red-side.mp3': ['Red Side Indie Anthem (Remix)', -13.9],
+  'the-wolves.mp3': ['The Wolves (Remix)', -13.9],
+  'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -13.9],
+  'theo-von.m4a': ['Theo Von – Childhood Stories', -16.1],
   // Trap Daily station tracks (v0.79)
-  'trap-favourite-little-sin.mp3': ['Favourite Little Sin', -13.5],
-  'trap-gold-static-century.mp3': ['Gold Static Century (Remix)', -13.5],
-  'trap-calm-down-remix.mp3': ['Littlethegr8 – Calm Down (Remix)', -13.8],
-  'trap-hardest-prison-freestyle.mp3': ['Mazza_l20 – Hardest Prison Freestyle (Remix)', -13.4],
-  'trap-patterned.mp3': ['Patterned', -13.5],
-  'trap-real-on-road.mp3': ['Rawetugz – Real On Road (Remastered)', -13.4],
-  'trap-real-on-road-v2.mp3': ['Rawetugz – Real On Road (VIP Remix)', -13.4],
-  'trap-two-phones-anthem.mp3': ['Two Phones Anthem', -13.5],
-  'trap-invincible-rawetugz.mp3': ['Invincible Rawetugz (Remix)', -13.5],
-  'trap-invincible-rawetugz-v2.mp3': ['Invincible Rawetugz (Alt Mix)', -13.5],
-  'trap-turn-back-time.mp3': ['Turn Back Time (Remix)', -13.6],
+  'trap-favourite-little-sin.mp3': ['Favourite Little Sin', -14.0],
+  'trap-gold-static-century.mp3': ['Gold Static Century (Remix)', -13.9],
+  'trap-calm-down-remix.mp3': ['Littlethegr8 – Calm Down (Remix)', -14.0],
+  'trap-hardest-prison-freestyle.mp3': ['Mazza_l20 – Hardest Prison Freestyle (Remix)', -13.8],
+  'trap-patterned.mp3': ['Patterned', -14.0],
+  'trap-real-on-road.mp3': ['Rawetugz – Real On Road (Remastered)', -14.0],
+  'trap-real-on-road-v2.mp3': ['Rawetugz – Real On Road (VIP Remix)', -14.0],
+  'trap-two-phones-anthem.mp3': ['Two Phones Anthem', -14.0],
+  'trap-invincible-rawetugz.mp3': ['Invincible Rawetugz (Remix)', -13.9],
+  'trap-invincible-rawetugz-v2.mp3': ['Invincible Rawetugz (Alt Mix)', -13.9],
+  'trap-turn-back-time.mp3': ['Turn Back Time (Remix)', -13.9],
   // Talking History (v0.72): Dr Edmund Hale on Henry VIII, four episodes (tools/audio/fish_vo.py history)
-  'history/ep1.mp3': ['Ep. 1 – The Rotting King', -16.6],
-  'history/ep2.mp3': ['Ep. 2 – Divorced, Beheaded, Died', -16.5],
-  'history/ep3.mp3': ['Ep. 3 – Boiled, Hacked and Spiked', -16.5],
-  'history/ep4.mp3': ['Ep. 4 – Blood at Reading Abbey', -16.4],
+  'history/ep1.mp3': ['Ep. 1 – The Rotting King', -16.9],
+  'history/ep2.mp3': ['Ep. 2 – Divorced, Beheaded, Died', -16.9],
+  'history/ep3.mp3': ['Ep. 3 – Boiled, Hacked and Spiked', -16.9],
+  'history/ep4.mp3': ['Ep. 4 – Blood at Reading Abbey', -16.9],
 };
-export const TARGET_LUFS = -14, TALK_LUFS = -15;
+// (v0.93: every file is now mastered to these, tools/audio/master_music.py, so the gains below come out at about 1)
+export const TARGET_LUFS = -14, TALK_LUFS = -16;
 export const gainFor = (lufs, target = TARGET_LUFS) => +Math.pow(10, (target - lufs) / 20).toFixed(3);
 const track = (f, target) => [T[f][0], f, gainFor(T[f][1], target), T[f][1]];
 const songs = fs => fs.map(f => track(f, TARGET_LUFS));
 export const STATIONS = [
-  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: true, tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3']) },
+  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: true, tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3',
+    // (v0.93: and the Trap Daily songs, each with Gaz's intros; the second Invincible is the same recording as the first, so it's left to Trap Daily)
+    'trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-invincible-rawetugz-v2.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
@@ -131,7 +134,7 @@ export function chaseNews(was, level, hold) {
 }   // the clips are levelled to -16 LUFS; the songs play at -14
 
 // how loud the radio plays under everything else: under a story line, a phone call or a cutscene it ducks down
-export function duckFor(G) { const st = G?.story; if (!st) return 1; return st.vo?.cur || st.callState && !st.callState.ended || st.scene ? 0.22 : 1; }
+export function duckFor(G) { const st = G?.story; if (st && (st.vo?.cur || st.callState && !st.callState.ended || st.scene)) return 0.22; return G?.calVoice?.speaking ? 0.45 : 1; }
 const store = { get(k, d) { try { const v = localStorage.getItem('greenCounty.radio.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('greenCounty.radio.' + k, JSON.stringify(v)); } catch { } } };
 const fmt = v => Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
 
@@ -188,7 +191,8 @@ export class GameRadio {
       comp.threshold.value = -26; comp.knee.value = 12; comp.ratio.value = 3.5; comp.attack.value = 0.012; comp.release.value = 0.35;
       makeup.gain.value = 1.55;
       lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
-      src.connect(trackG); trackG.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(vol); vol.connect(A.destination);
+      // (v0.93: into the game's radio bus, so it's mixed with everything else and goes through the master limiter)
+      src.connect(trackG); trackG.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(vol); vol.connect(this.G.audio.bus?.radio || A.destination);
       this.audio.volume = 1;
       return this.g = { A, trackG, vol, comp };
     } catch (e) { console.warn('radio graph', e); this.g = null; this.noGraph = true; return null; }
@@ -196,7 +200,8 @@ export class GameRadio {
   trackOf(id = this.current) { const s = byId(id), p = this.pos[id]; return s && p && s.tracks.length ? s.tracks[this.order[id][p.index % s.tracks.length]] : null; }
   setVolume() {
     const t = this.trackOf(), gain = this.link ? DJ_GAIN : t?.[2] ?? 1;
-    const master = this.G.audio?.mix?.master ?? 1;
+    // (through the radio bus, the master volume is applied there; only without the Web Audio chain is it applied here)
+    const master = this.G.audio?.bus?.radio && this.g ? 1 : this.G.audio?.mix?.master ?? 1;
     const level = this.volume * master * (this.attenuation ?? 1) * this.fade * this.duck;
     const g = this.noGraph ? null : this.graph();
     if (g) { const now = g.A.currentTime; g.trackG.gain.setTargetAtTime(gain, now, 0.05); g.vol.gain.setTargetAtTime(level * level, now, 0.04); }

@@ -13,6 +13,40 @@ import { soundRpm, rateFor, voiceFor, engineCutoff, rushLevel } from './engineVo
 import streetCues from './streetCues.json';
 import fishCues from './fishingCues.json';
 import boomCues from './explosionCues.json';
+import CAL from './audioCal.json';
+
+// ---------------------------------------------------------------- mastering (v0.93)
+// Every cue's loudness correction (tools/audio/calibrate.py -> audioCal.json: each variant of a cue to the cue's mean,
+// each cue of a family, such as all the tyre loops or all the car engine banks, to the family's mean), keyed by the
+// cue's own [start, length] array, applied wherever the cue plays.
+const dbGain = d => Math.pow(10, d / 20);
+const CALMAP = new Map();
+function pairCal(cueSheet, cal) {
+  if (cueSheet == null || cal == null) return;
+  if (typeof cal === 'number') { if (Array.isArray(cueSheet)) CALMAP.set(cueSheet, dbGain(cal)); return; }
+  if (Array.isArray(cal)) { cal.forEach((c, i) => { if (Array.isArray(cueSheet?.[i])) CALMAP.set(cueSheet[i], dbGain(c)); }); return; }
+  for (const k in cal) pairCal(cueSheet[k], cal[k]);
+}
+export const calGain = cue => CALMAP.get(cue) ?? 1;
+// The mix (v0.93). Every sound goes to a bus; each bus has a level (dB) that sets the game's balance, times the
+// player's level for its group (Settings), times any ducking:
+//   engine: your vehicle and the traffic           sfx: one-shots, impacts, sirens, the drone, fire
+//   amb: the ambient beds (rain, wind, the street, the crowd)    voice: people in the street
+//   dry: straight to the master, not muted indoors (UI cues, indoor steps, guns, thunder)
+//   ambDry: the room tone indoors    voiceDry: the police scanner in your car    dialogue: story lines and Cal
+//   radio: the radio (its own volume is the Radio setting; this bus only places it in the mix and ducks nothing)
+export const BUS_DB = { engine: -1.5, sfx: -1, amb: -5, voice: -1, dry: -2, ambDry: -3, voiceDry: -3, dialogue: 0, radio: -1 };
+const BUS_KEY = { engine: 'engine', sfx: 'sfx', amb: 'amb', voice: 'voice', dry: 'sfx', ambDry: 'amb', voiceDry: 'voice', dialogue: 'voice', radio: null };
+const OUTDOOR_BUS = new Set(['engine', 'sfx', 'amb', 'voice']);
+// what ducks under what: someone talking to you (a story line, a phone call, Cal) pulls the world back; music
+// playing pulls the street ambience back a little, as the car's cabin and the music would
+export function duckFor({ dialogue = false, radio = false } = {}) {
+  const d = Object.fromEntries(Object.keys(BUS_DB).map(b => [b, 1]));
+  if (radio) { d.amb *= 0.7; d.voice *= 0.85; }
+  if (dialogue) { d.amb *= 0.5; d.ambDry *= 0.6; d.engine *= 0.7; d.sfx *= 0.8; d.dry *= 0.85; d.voice *= 0.5; d.voiceDry *= 0.5; }
+  return d;
+}
+export function busLevel(bus, mix, duck = 1) { const k = BUS_KEY[bus]; return dbGain(BUS_DB[bus]) * (k ? mix[k] ?? 1 : 1) * duck; }
 
 // Every sound in the game is a real recording (credits: www/sfx/CREDITS.txt):
 //  - sfx/berkshire.ogg  footsteps, doors, horn, crashes, punches, crowd, traffic engines (soundCues.json)
@@ -44,18 +78,20 @@ const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
 const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire';
 const engineOf = model => { if (CAR_ENGINE[model]) return CAR_ENGINE[model][0]; model = MODELS[model]?.like || model; return isMotorbike(model) ? model : CAR_ENGINE[model]?.[0] || (model === 'rangerover' ? 'v8' : 'i4'); };
 const pitchOf = model => CAR_ENGINE[model]?.[1] ?? CAR_ENGINE[MODELS[model]?.like]?.[1] ?? 1;
+pairCal(cues, CAL.berkshire); pairCal(world, CAL.world); pairCal(fleet, CAL.fleet); pairCal(streetCues, CAL.street); pairCal(fishCues, CAL.fishing); pairCal(boomCues, CAL.explosion);
+for (const [k, E] of Object.entries(ENGINES)) pairCal(E.bank.cues, CAL['engine:' + k]);
 
 export const AUDIO_MIX_KEY = 'greenCounty.audio';
-export const DEFAULT_AUDIO_MIX = { master: 0.85, engine: 0.85, sfx: 0.80, radio: 0.75 };
+export const DEFAULT_AUDIO_MIX = { master: 0.85, engine: 0.85, sfx: 0.80, radio: 0.75, amb: 0.75, voice: 1 };
 
 export class Audio {
   constructor(G) {
-    this.G = G; this.on = false;
+    this.G = G; this.on = false; this.calBuf = new WeakMap();
     this.mix = { ...DEFAULT_AUDIO_MIX };
     try {
       const saved = JSON.parse(localStorage.getItem(AUDIO_MIX_KEY) || 'null');
       if (saved && typeof saved === 'object') {
-        for (const k of ['master', 'engine', 'sfx', 'radio']) {
+        for (const k of Object.keys(DEFAULT_AUDIO_MIX)) {
           if (typeof saved[k] === 'number' && Number.isFinite(saved[k])) {
             this.mix[k] = Math.max(0, Math.min(1, saved[k]));
           }
@@ -75,8 +111,7 @@ export class Audio {
     try { localStorage.setItem(AUDIO_MIX_KEY, JSON.stringify(this.mix)); } catch {}
     const t = this.ctx?.currentTime ?? 0;
     if (key === 'master' && this.master) this.master.gain.setTargetAtTime(v, t, 0.04);
-    if (key === 'engine' && this.engineBus) this.engineBus.gain.setTargetAtTime(v, t, 0.04);
-    if (key === 'sfx' && this.sfxBus) this.sfxBus.gain.setTargetAtTime(v, t, 0.04);
+    // (the buses follow in updateMix, every frame)
     if (key === 'radio' && this.G?.radio?.setExternalVolume) this.G.radio.setExternalVolume(v);
     else if (key === 'master' && this.G?.radio?.setVolume) this.G.radio.setVolume();
   }
@@ -86,8 +121,10 @@ export class Audio {
     // Calibrated mastering bus: 28 Hz sub-rumble highpass -> smooth levelling compressor -> makeup -> brickwall limiter
     this.master = A.createGain(); this.master.gain.value = this.mix.master;
     const hp = A.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28; hp.Q.value = 0.7;
-    const comp = A.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 16; comp.ratio.value = 3.6; comp.attack.value = 0.005; comp.release.value = 0.18;
-    const lim = A.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.10;
+    // (v0.93: the glue a little gentler, 2.5:1, now the radio and the dialogue come through it too; the limiter a
+    // brick wall at -1.5 dBFS, so nothing can sum past it)
+    const comp = A.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 2.5; comp.attack.value = 0.008; comp.release.value = 0.22;
+    const lim = A.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.10;
     const makeup = A.createGain(); makeup.gain.value = 1.22;
     this.master.connect(hp); hp.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(A.destination);
     this.outdoors = A.createGain();
@@ -99,24 +136,28 @@ export class Audio {
     this.slowF = A.createBiquadFilter(); this.slowF.type = 'lowpass'; this.slowF.frequency.value = 20000; this.slowF.Q.value = 0.9;
     this.outdoors.connect(this.slowF); this.slowF.connect(this.master);
     // Dedicated calibrated sub-buses: Engine & Cars vs World & Effects
-    this.engineBus = A.createGain(); this.engineBus.gain.value = this.mix.engine; this.engineBus.connect(this.outdoors);
-    this.sfxBus = A.createGain(); this.sfxBus.gain.value = this.mix.sfx; this.sfxBus.connect(this.outdoors);
+    // (v0.93: and the rest of the buses: see BUS_DB)
+    this.bus = {};
+    for (const b of Object.keys(BUS_DB)) { const g = this.bus[b] = A.createGain(); g.gain.value = busLevel(b, this.mix); g.connect(OUTDOOR_BUS.has(b) ? this.outdoors : this.master); }
+    this.engineBus = this.bus.engine; this.sfxBus = this.bus.sfx;
+    // (QA, ?meter or ?qa: a meter on every bus and the output)
+    if (this.G.Q?.has?.('meter') || this.G.Q?.has?.('qa')) { this.meters = {}; for (const [b, g] of [...Object.entries(this.bus), ['out', makeup]]) { const an = A.createAnalyser(); an.fftSize = 4096; g.connect(an); this.meters[b] = an; } }
     // the street's acoustic: a little of everything outdoors through a convolver with a real impulse response
     // (recorded among houses), high-passed so the low end stays tight; it arrives with the street bank
     this.verbIn = A.createBiquadFilter(); this.verbIn.type = 'highpass'; this.verbIn.frequency.value = 280;
     this.verbSend = A.createGain(); this.verbSend.gain.value = 0.18;
     this.outdoors.connect(this.verbIn); this.verbIn.connect(this.verbSend);
     this.passing = [];
-    this.roomTone.connect(this.master);
+    this.roomTone.connect(this.bus.ambDry);
     this.listener = A.listener;
     // ambient beds: a gain and a filter each (the filter muffles them inside a car); recordings attach on load
-    const bed = (hz = 20000, bus = this.sfxBus) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = 0.5; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(bus); return { f, g }; };
+    const bed = (hz = 20000, bus = this.bus.amb) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = 0.5; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(bus); return { f, g }; };
     this.rain = bed(); this.rainRoof = bed(); this.wind = bed(); this.leaves = bed(); this.hum = bed();
     this.rush = bed(9000, this.engineBus);   // the rush of air past a fast car (the wind recording, re-pitched with speed and nitro)
-    this.murmur = { g: A.createGain() }; this.murmur.g.gain.value = 0; this.murmur.g.connect(this.sfxBus);
+    this.murmur = { g: A.createGain() }; this.murmur.g.gain.value = 0; this.murmur.g.connect(this.bus.amb);
     // positioned loops: the nearest siren and the nearest crossing that is bleeping
     const spot = (ref = 10, roll = 1.2) => { const g = A.createGain(); g.gain.value = 0; const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; g.connect(p); p.connect(this.sfxBus); return { g, p }; };
-    this.siren = spot(22, 1.15); this.crossing = spot(6, 1.4);
+    this.siren = spot(22, 1.15); this.crossing = spot(6, 1.4); this.crossing.p.disconnect(); this.crossing.p.connect(this.bus.amb);
     this.hose = spot(7, 1.3);   // a fire crew's jet: the rain recording's hiss, where the water's landing
     this.railRoll = spot(13, 1.2); this.carCabin = bed(2100, this.engineBus); this.diesel = bed(5300, this.engineBus);
     this.railPosition = new Float64Array(6);
@@ -134,7 +175,7 @@ export class Audio {
     this.squeal = car(); this.screech = car(); this.road = car(2500); this.gravel = car(3000); this.scrape = car();
     // (v0.66, the supplied sound packs: www/sfx/pack) tyres on a wet road and stones under them off the tarmac, and a
     // petrol station's hum near one
-    this.wetRoad = car(7000); this.gravel2 = car(5000); this.forecourt = bed(5000);
+    this.wetRoad = car(7000); this.gravel2 = car(5000); this.forecourt = bed(5000);   // (bed: the ambience bus)
     this.loadPack();
     this.lastCue = new Map();
     this.pedSteps = new WeakMap();
@@ -158,7 +199,21 @@ export class Audio {
   async loadClip(name) {
     const response = await fetch('sfx/' + name + '.ogg');
     if (!response.ok) throw Error(name + ' HTTP ' + response.status);
-    return this.ctx.decodeAudioData(await response.arrayBuffer());
+    const buf = await this.ctx.decodeAudioData(await response.arrayBuffer());
+    if (CAL.file?.[name] != null) this.calBuf.set(buf, dbGain(CAL.file[name]));
+    return buf;
+  }
+  // an <audio> element (a story line, Cal) played through a bus, so it sits in the mix and goes through the limiter
+  routeMedia(el, bus = 'dialogue') {
+    if (!this.ctx || this.ctx.state !== 'running' || !el || el._routed) return false;
+    try { const s = this.ctx.createMediaElementSource(el); s.connect(this.bus[bus]); el._routed = true; return true; } catch (e) { return false; }
+  }
+  // the buses' levels this frame: the mix, the player's levels and what's ducking
+  updateMix(G, t) {
+    const st = G.story, vo = st?.vo?.cur, dialogue = !!(vo && vo.mode === 'audio') || !!(st?.callState && !st.callState.ended) || !!G.calVoice?.speaking;
+    const R = G.radio, radio = !!(R && R.context && R.current !== 'off' && !R.audio?.paused);
+    const D = duckFor({ dialogue, radio });
+    for (const [b, g] of Object.entries(this.bus)) g.gain.setTargetAtTime(busLevel(b, this.mix, D[b]), t, D[b] < 1 ? 0.12 : 0.5);
   }
   setInterior(inside) {
     if (!this.ctx || this.inside === inside) return;
@@ -227,7 +282,7 @@ export class Audio {
     this.packBuf = {};
     const loops = { wetroad: this.wetRoad, gravel: this.gravel2, gasstation: this.forecourt };
     for (const n of PACK_SFX) fetch('sfx/pack/' + n + '.ogg').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => this.ctx.decodeAudioData(b)).then(buf => {
-      this.packBuf[n] = buf;
+      this.packBuf[n] = buf; if (CAL.pack?.[n] != null) this.calBuf.set(buf, dbGain(CAL.pack[n]));
       if (loops[n]) loops[n].src = this.slice(buf, [0, buf.duration], loops[n].f);
     }).catch(e => console.warn('sound pack', n, e));
   }
@@ -235,15 +290,19 @@ export class Audio {
   packShot(name, x, y, z, gain = 0.5, rate = 1, ui = false) {
     const b = this.packBuf?.[name]; if (!b || !this.on) return false;
     if (ui) { const p = this.G.camera.position; x = p.x; y = p.y; z = p.z; }
-    this.shotFrom(b, [[0, b.duration]], 'p:' + name, x, y, z, gain, 6, rate, ui ? this.master : this.outdoors);
+    this.shotFrom(b, [[0, b.duration]], 'p:' + name, x, y, z, gain, 6, rate, ui ? this.bus.dry : this.bus.sfx);
     return true;
   }
   packUi(name, gain = 0.5) { return this.packShot(name, 0, 0, 0, gain, 1, true); }
   // a looping slice of a bank, started at a random point so repeats never line up
-  slice(buf, [start, length], output) {
-    const source = this.ctx.createBufferSource();
+  slice(buf, cue, output) {
+    const [start, length] = cue, source = this.ctx.createBufferSource();
     source.buffer = buf; source.loop = true; source.loopStart = start; source.loopEnd = start + length;
-    source.connect(output); source.start(0, start + Math.random() * length);
+    // (its loudness correction, v0.93)
+    const k = CALMAP.get(cue) ?? this.calBuf.get(buf) ?? 1;
+    if (k !== 1) { const n = this.ctx.createGain(); n.gain.value = k; source.connect(n); n.connect(output); source.addEventListener('ended', () => n.disconnect()); }
+    else source.connect(output);
+    source.start(0, start + Math.random() * length);
     return source;
   }
   loop(name, output) { return this.slice(this.bank, cues[name][0], output); }
@@ -270,7 +329,7 @@ export class Audio {
   engineShot(kind, name, gain = 0.8) {
     const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
     const [start, len] = E.cues[name], s = this.ctx.createBufferSource(), g = this.ctx.createGain();
-    s.buffer = E.buf; g.gain.value = gain; s.connect(g); g.connect(this.engineBus || this.outdoors); s.start(0, start, len);
+    s.buffer = E.buf; g.gain.value = gain * calGain(E.cues[name]); s.connect(g); g.connect(this.engineBus || this.outdoors); s.start(0, start, len);
     return true;
   }
   // the street bank arrives: the reverb's impulse response, the EV whine loop
@@ -292,7 +351,7 @@ export class Audio {
     const s = A.createBufferSource(), g = A.createGain(), p = A.createPanner();
     p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1.1;
     s.buffer = this.streetBuf; s.playbackRate.value = 0.92 + Math.min(0.25, sp / 90);
-    g.gain.value = Math.min(0.75, 0.28 + sp / 38); s.connect(g); g.connect(p); p.connect(this.engineBus || this.outdoors);
+    g.gain.value = Math.min(0.75, 0.28 + sp / 38) * calGain(streetCues[name]); s.connect(g); g.connect(p); p.connect(this.engineBus || this.outdoors);
     s.start(t, start + off, len - off);
     const P = { v, p, end: t + (len - off) / s.playbackRate.value }; this.passing.push(P);
     s.onended = () => { const i = this.passing.indexOf(P); if (i >= 0) this.passing.splice(i, 1); };
@@ -302,7 +361,7 @@ export class Audio {
     const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
     const [start, len] = E.cues[name], A = this.ctx, t = A.currentTime, s = A.createBufferSource(), g = A.createGain();
     const at = start + Math.random() * Math.max(0, len - secs);
-    s.buffer = E.buf; s.connect(g); g.connect(this.engineBus || this.outdoors);
+    gain *= calGain(E.cues[name]); s.buffer = E.buf; s.connect(g); g.connect(this.engineBus || this.outdoors);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.setValueAtTime(gain, t + secs - 0.08); g.gain.linearRampToValueAtTime(0, t + secs);
     s.start(t, at, secs); return true;
   }
@@ -347,7 +406,7 @@ export class Audio {
   // tile pitched up is the click of the balls and the cue's tip)
   tap(name, gain = 0.4, rate = 1) {
     if (!this.bank || !cues[name]) return;
-    const p = this.G.camera.position; this.shotFrom(this.bank, cues[name], 't:' + name, p.x, p.y, p.z, gain, 5, rate, this.master);
+    const p = this.G.camera.position; this.shotFrom(this.bank, cues[name], 't:' + name, p.x, p.y, p.z, gain, 5, rate, this.bus.dry);
   }
   shotFrom(buf, options, key, x, y, z, gain, ref, rate = 1, output = this.sfxBus || this.outdoors) {
     let index = Math.floor(Math.random() * options.length);
@@ -356,7 +415,7 @@ export class Audio {
     const [start, length] = options[index];
     const source = this.ctx.createBufferSource(), volume = this.ctx.createGain(), pan = this.ctx.createPanner();
     source.buffer = buf; source.playbackRate.value = rate;
-    volume.gain.value = Math.min(1.15, gain);
+    volume.gain.value = Math.min(1.15, gain) * (CALMAP.get(options[index]) ?? this.calBuf.get(buf) ?? 1);
     pan.refDistance = ref;
     this.setPos(pan, x, y, z);
     source.connect(volume); volume.connect(pan); pan.connect(output);
@@ -380,7 +439,7 @@ export class Audio {
     const A = this.ctx, t = A.currentTime;
     if (!this.fishV) {
       if (!P) return;
-      const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1.2; p.connect(this.outdoors);
+      const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1.2; p.connect(this.sfxBus);
       const mk = name => { const g = A.createGain(); g.gain.value = 0; g.connect(p); return { g, src: this.slice(this.fishBuf, fishCues.loops[name], g) }; };
       this.fishV = { p, reel: mk('reel'), clutch: mk('clutch') };
     }
@@ -396,7 +455,7 @@ export class Audio {
       if (!live) return;
       const A = this.ctx, p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1.1;
       const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 12000; f.Q.value = 0.5;
-      const g = A.createGain(); g.gain.value = 0; g.connect(f); f.connect(p); p.connect(this.outdoors);
+      const g = A.createGain(); g.gain.value = 0; g.connect(f); f.connect(p); p.connect(this.sfxBus);
       const pair = [0, 3.7].map(off => { const s = A.createBufferSource(); s.buffer = this.droneBuf; s.loop = true; const pg = A.createGain(); pg.gain.value = 0.55; s.connect(pg); pg.connect(g); s.start(0, off); return s; });
       this.droneV = { p, f, g, pair };
     }
@@ -406,7 +465,7 @@ export class Audio {
     V.pair[0].playbackRate.setTargetAtTime(Math.min(1.9, Math.max(0.3, 1.1 * front / hover)), t, 0.03);
     V.pair[1].playbackRate.setTargetAtTime(Math.min(1.9, Math.max(0.3, 1.1 * rear / hover)), t, 0.03);
     const fpv = D.view === 'fpv';
-    const level = live && avg > 0.02 ? Math.min(1.6, Math.pow(avg / hover, 1.6)) * (fpv ? 0.32 : 0.9) : 0;
+    const level = (live && avg > 0.02 ? Math.min(1.6, Math.pow(avg / hover, 1.6)) * (fpv ? 0.32 : 0.9) : 0) * (this.calBuf.get(this.droneBuf) ?? 1);
     V.g.gain.setTargetAtTime(level, t, live ? 0.05 : 0.25);
     V.f.frequency.setTargetAtTime(fpv ? 4200 : 12000, t, 0.1);
     this.setPos(V.p, D.p.x, D.p.y, D.p.z);
@@ -429,7 +488,7 @@ export class Audio {
     const L = G.fireFx?.loud;
     if (!this.fireV) {
       if (!L) return;
-      const A = this.ctx, p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1.1; p.connect(this.outdoors);
+      const A = this.ctx, p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1.1; p.connect(this.sfxBus);
       const g = A.createGain(); g.gain.value = 0; g.connect(p);
       const lo = A.createBiquadFilter(); lo.type = 'lowpass'; lo.frequency.value = 420; lo.connect(g);
       const a = A.createBufferSource(); a.buffer = this.fireBuf; a.loop = true; a.connect(g); a.start(0, Math.random() * this.fireBuf.duration);
@@ -437,7 +496,7 @@ export class Audio {
       this.fireV = { p, g };
     }
     const V = this.fireV;
-    V.g.gain.setTargetAtTime(L ? Math.min(1.3, 0.3 + L[3] * 0.55) : 0, t, L ? 0.5 : 1.2);
+    V.g.gain.setTargetAtTime(L ? Math.min(1.3, 0.3 + L[3] * 0.55) * (this.calBuf.get(this.fireBuf) ?? 1) : 0, t, L ? 0.5 : 1.2);
     if (L) this.setPos(V.p, L[0], L[1], L[2]);
   }
   // ---------------------------------------------------------------- racing (racing.js), all real recordings
@@ -456,7 +515,7 @@ export class Audio {
     if (this.boomBuf && mine) {
       const A = this.ctx, B = boomCues.blasts[1], src = A.createBufferSource(), f = A.createBiquadFilter(), gn = A.createGain();
       src.buffer = this.boomBuf; src.playbackRate.value = 0.42; f.type = 'lowpass'; f.frequency.value = 260; gn.gain.value = 0.32;
-      src.connect(f); f.connect(gn); gn.connect(this.outdoors); src.start(0, B[0], Math.min(0.9, B[1]));
+      gn.gain.value *= calGain(B); src.connect(f); f.connect(gn); gn.connect(this.engineBus); src.start(0, B[0], Math.min(0.9, B[1]));
       src.onended = () => { src.disconnect(); f.disconnect(); gn.disconnect(); };
     }
   }
@@ -499,7 +558,7 @@ export class Audio {
       const A = this.ctx, n = A.sampleRate * 3, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0); let last = 0;
       for (let i = 0; i < n; i++) { last = last * 0.985 + (Math.random() * 2 - 1) * 0.15; d[i] = last; }   // (brown-ish noise: a rumble)
       const s = A.createBufferSource(); s.buffer = b; s.loop = true; const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; const g = A.createGain(); g.gain.value = 0;
-      s.connect(f); f.connect(g); g.connect(this.outdoors); s.start(); this._jet = { g, f }; }
+      s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(); this._jet = { g, f }; }
     const t = this.ctx.currentTime; this._jet.g.gain.setTargetAtTime(k * k * 0.55, t, 0.8); this._jet.f.frequency.setTargetAtTime(260 + k * 380, t, 0.8);
   }
   // (v0.90) Dead Eye and Focus Drive: the world muffled, a heartbeat under it (slower and heavier in Dead Eye), a rush in
@@ -514,7 +573,7 @@ export class Audio {
         const o = A.createOscillator(), g = A.createGain(), at = t + dt0; o.type = 'sine';
         o.frequency.setValueAtTime(de ? 62 : 74, at); o.frequency.exponentialRampToValueAtTime(34, at + 0.16);
         g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime((de ? 0.75 : 0.5) * k, at + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
-        o.connect(g); g.connect(this.master); o.start(at); o.stop(at + 0.22); o.onended = () => { o.disconnect(); g.disconnect(); };
+        o.connect(g); g.connect(this.bus.dry); o.start(at); o.stop(at + 0.22); o.onended = () => { o.disconnect(); g.disconnect(); };
       }
     }
   }
@@ -523,10 +582,10 @@ export class Audio {
     const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = b; f.type = 'bandpass'; f.Q.value = 1.6;
     f.frequency.setValueAtTime(into ? 3800 : 260, t); f.frequency.exponentialRampToValueAtTime(into ? 220 : 3600, t + 0.55);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
-    s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 0.7); s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
+    s.connect(f); f.connect(g); g.connect(this.bus.dry); s.start(t); s.stop(t + 0.7); s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
     if (into) { const o = A.createOscillator(), og = A.createGain(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.5);
       og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.6, t + 0.03); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-      o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.6); o.onended = () => { o.disconnect(); og.disconnect(); }; }
+      o.connect(og); og.connect(this.bus.dry); o.start(t); o.stop(t + 0.6); o.onended = () => { o.disconnect(); og.disconnect(); }; }
   }
   // a checkpoint: a crisp, unmistakable chime (audio-only confirmation during races); the finish line, two
   checkpoint(last) {
@@ -556,7 +615,7 @@ export class Audio {
       const B = boomCues.blasts; let i = Math.floor(Math.random() * B.length); if (i === this._boomI) i = (i + 1) % B.length; this._boomI = i;
       const [start, len] = B[i];
       const pan = A.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 16 * k; pan.rolloffFactor = 0.5;
-      this.setPos(pan, x, y, z); pan.connect(this.outdoors);
+      this.setPos(pan, x, y, z); pan.connect(this.sfxBus);
       const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(700, 17000 / (1 + d / 45)); lp.Q.value = 0.4; lp.connect(pan);
       // the echo off the buildings round about
       const echo = A.createDelay(1.5), eg = A.createGain(), ef = A.createBiquadFilter();
@@ -570,9 +629,9 @@ export class Audio {
         src.start(t0, start, len); nodes.push(src, g);
         return src;
       };
-      const r = (0.6 + Math.random() * 0.1) / Math.sqrt(Math.max(0.5, k));
-      voice(r, 1.15 * k, 0);
-      const tail = voice(r * 0.6, 1.3 * k, 240);
+      const r = (0.6 + Math.random() * 0.1) / Math.sqrt(Math.max(0.5, k)), cg = calGain(B[i]);
+      voice(r, 1.15 * k * cg, 0);
+      const tail = voice(r * 0.6, 1.3 * k * cg, 240);
       tail.onended = () => setTimeout(() => { for (const n of nodes) n.disconnect(); }, 1600);
     }
     // the car itself, and the glass, coming down
@@ -595,13 +654,13 @@ export class Audio {
     const s = A.createBufferSource(), g = A.createGain(), p = A.createPanner();
     s.buffer = this.wbank; s.loop = true; s.loopStart = la; s.loopEnd = lb;
     g.gain.value = 0.6; p.refDistance = 6; this.setPos(p, x, y, z);
-    s.connect(g); g.connect(p); p.connect(this.outdoors); s.start(0, start);
+    g.gain.value *= calGain(world.sustain.horn); s.connect(g); g.connect(p); p.connect(this.engineBus); s.start(0, start);
     s.onended = () => { s.disconnect(); g.disconnect(); p.disconnect(); };
     this.hornV = { s, g, p, t0: A.currentTime };
   }
   step(actor, run, level) {
     if (actor === this.G.brothers.me && actor.inside) {
-      if (this.bank) this.shotFrom(this.bank, cues.boots, 'indoor-step', actor.x, actor.y, actor.z, level * 0.75, 5, run ? 1.08 : 1, this.master);
+      if (this.bank) this.shotFrom(this.bank, cues.boots, 'indoor-step', actor.x, actor.y, actor.z, level * 0.75, 5, run ? 1.08 : 1, this.bus.dry);
       return;
     }
     let name = groundSounds[this.G.tiles.landcover(actor.x, actor.z)] || 'boots';
@@ -616,6 +675,7 @@ export class Audio {
     if (!this.on) return;
     const t = this.ctx.currentTime, cam = G.camera.position, me = G.brothers.me;
     this.setInterior(!!me.inside);
+    this.updateMix(G, t);
     const L = this.listener, f = G.camera.getWorldDirection(this._d || (this._d = new G.THREE.Vector3()));
     if (L.positionX) { L.positionX.value = cam.x; L.positionY.value = cam.y; L.positionZ.value = cam.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
     else { L.setPosition(cam.x, cam.y, cam.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }

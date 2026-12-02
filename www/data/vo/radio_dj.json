@@ -613,6 +613,246 @@
    "tag": "friendly British radio presenter",
    "text": "Getting reports of a police chase somewhere in town. Whoever it is, mate, just pull over. It never ends well. Unless it's a film.",
    "kind": "chase"
+  },
+  {
+   "id": "DJ_SONG_trap-favourite-little-sin_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Favourite Little Sin. Turn it up!",
+   "kind": "song",
+   "song": "trap-favourite-little-sin"
+  },
+  {
+   "id": "DJ_SONG_trap-favourite-little-sin_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Favourite Little Sin.",
+   "kind": "song",
+   "song": "trap-favourite-little-sin"
+  },
+  {
+   "id": "DJ_SONG_trap-favourite-little-sin_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Proper tune, this. Favourite Little Sin.",
+   "kind": "song",
+   "song": "trap-favourite-little-sin"
+  },
+  {
+   "id": "DJ_SONG_trap-gold-static-century_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Gold Static Century, the remix. Turn it up!",
+   "kind": "song",
+   "song": "trap-gold-static-century"
+  },
+  {
+   "id": "DJ_SONG_trap-gold-static-century_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Gold Static Century, the remix.",
+   "kind": "song",
+   "song": "trap-gold-static-century"
+  },
+  {
+   "id": "DJ_SONG_trap-gold-static-century_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Gold Static Century, the remix.",
+   "kind": "song",
+   "song": "trap-gold-static-century"
+  },
+  {
+   "id": "DJ_SONG_trap-calm-down-remix_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Calm Down, the Littlethegr8 instrumental. Turn it up!",
+   "kind": "song",
+   "song": "trap-calm-down-remix"
+  },
+  {
+   "id": "DJ_SONG_trap-calm-down-remix_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Calm Down, the Littlethegr8 instrumental.",
+   "kind": "song",
+   "song": "trap-calm-down-remix"
+  },
+  {
+   "id": "DJ_SONG_trap-calm-down-remix_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Calm Down, the instrumental. Let it breathe.",
+   "kind": "song",
+   "song": "trap-calm-down-remix"
+  },
+  {
+   "id": "DJ_SONG_trap-hardest-prison-freestyle_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Mazza L20, the Hardest Prison Freestyle. Turn it up!",
+   "kind": "song",
+   "song": "trap-hardest-prison-freestyle"
+  },
+  {
+   "id": "DJ_SONG_trap-hardest-prison-freestyle_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Mazza L20, the Hardest Prison Freestyle.",
+   "kind": "song",
+   "song": "trap-hardest-prison-freestyle"
+  },
+  {
+   "id": "DJ_SONG_trap-hardest-prison-freestyle_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Mazza L20. Hardest Prison Freestyle. Bars.",
+   "kind": "song",
+   "song": "trap-hardest-prison-freestyle"
+  },
+  {
+   "id": "DJ_SONG_trap-patterned_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Patterned. Turn it up!",
+   "kind": "song",
+   "song": "trap-patterned"
+  },
+  {
+   "id": "DJ_SONG_trap-patterned_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Patterned.",
+   "kind": "song",
+   "song": "trap-patterned"
+  },
+  {
+   "id": "DJ_SONG_trap-patterned_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Patterned. You know the vibes.",
+   "kind": "song",
+   "song": "trap-patterned"
+  },
+  {
+   "id": "DJ_SONG_trap-real-on-road_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's RepressENT and Rawetugz, Real On Road. Turn it up!",
+   "kind": "song",
+   "song": "trap-real-on-road"
+  },
+  {
+   "id": "DJ_SONG_trap-real-on-road_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's RepressENT and Rawetugz, Real On Road.",
+   "kind": "song",
+   "song": "trap-real-on-road"
+  },
+  {
+   "id": "DJ_SONG_trap-real-on-road_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. RepressENT and Rawetugz. Real On Road.",
+   "kind": "song",
+   "song": "trap-real-on-road"
+  },
+  {
+   "id": "DJ_SONG_trap-real-on-road-v2_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Real On Road, the other mix. Turn it up!",
+   "kind": "song",
+   "song": "trap-real-on-road-v2"
+  },
+  {
+   "id": "DJ_SONG_trap-real-on-road-v2_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Real On Road, the other mix.",
+   "kind": "song",
+   "song": "trap-real-on-road-v2"
+  },
+  {
+   "id": "DJ_SONG_trap-real-on-road-v2_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Real On Road again, but the other mix. Don't argue with me.",
+   "kind": "song",
+   "song": "trap-real-on-road-v2"
+  },
+  {
+   "id": "DJ_SONG_trap-two-phones-anthem_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's the Two Phones Anthem. Turn it up!",
+   "kind": "song",
+   "song": "trap-two-phones-anthem"
+  },
+  {
+   "id": "DJ_SONG_trap-two-phones-anthem_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's the Two Phones Anthem.",
+   "kind": "song",
+   "song": "trap-two-phones-anthem"
+  },
+  {
+   "id": "DJ_SONG_trap-two-phones-anthem_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. The Two Phones Anthem. Everyone's got a second phone, don't lie.",
+   "kind": "song",
+   "song": "trap-two-phones-anthem"
+  },
+  {
+   "id": "DJ_SONG_trap-invincible-rawetugz_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's bri5242 and Rawetugz, Invincible. Turn it up!",
+   "kind": "song",
+   "song": "trap-invincible-rawetugz"
+  },
+  {
+   "id": "DJ_SONG_trap-invincible-rawetugz_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's bri5242 and Rawetugz, Invincible.",
+   "kind": "song",
+   "song": "trap-invincible-rawetugz"
+  },
+  {
+   "id": "DJ_SONG_trap-invincible-rawetugz_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. bri5242 and Rawetugz. Invincible.",
+   "kind": "song",
+   "song": "trap-invincible-rawetugz"
+  },
+  {
+   "id": "DJ_SONG_trap-turn-back-time_1",
+   "voice": "DJ",
+   "tag": "upbeat radio presenter, warm, quick",
+   "text": "This is United Road FM, and up next, it's Turn Back Time, the remix. Turn it up!",
+   "kind": "song",
+   "song": "trap-turn-back-time"
+  },
+  {
+   "id": "DJ_SONG_trap-turn-back-time_2",
+   "voice": "DJ",
+   "tag": "cheeky, grinning radio presenter",
+   "text": "Right, you lot. Stop whatever you're doing. Actually no, keep driving, please. Here's Turn Back Time, the remix.",
+   "kind": "song",
+   "song": "trap-turn-back-time"
+  },
+  {
+   "id": "DJ_SONG_trap-turn-back-time_3",
+   "voice": "DJ",
+   "tag": "laid back, smooth presenter",
+   "text": "Gaz here on United Road FM. Windows down, volume up. Turn Back Time. Wish I could, mate.",
+   "kind": "song",
+   "song": "trap-turn-back-time"
   }
  ]
 }

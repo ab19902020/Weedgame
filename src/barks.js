@@ -62,10 +62,10 @@ export class Barks {
       const A = au.ctx, s = A.createBufferSource(), g = A.createGain();
       s.buffer = b; g.gain.value = 0.9 * gain;
       let out;
-      if (radio) out = au.master || au.outdoors;   // the police radio in your own car: heard in the cabin
+      if (radio) out = au.bus?.voiceDry || au.master;   // the police radio in your own car: heard in the cabin
       else {
         const pan = A.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 4; pan.rolloffFactor = 1.1;
-        au.setPos(pan, who.x, (who.y ?? 0) + 1.6, who.z); g.connect(pan); pan.connect(au.outdoors); t.pan = pan;
+        au.setPos(pan, who.x, (who.y ?? 0) + 1.6, who.z); g.connect(pan); pan.connect(au.bus?.voice || au.outdoors); t.pan = pan;
       }
       s.connect(g); if (out) g.connect(out);
       s.onended = () => { s.disconnect(); g.disconnect(); t.pan?.disconnect(); this.talking = this.talking.filter(x => x !== t); if (who.mouth != null) who.mouth = 0; };

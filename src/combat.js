@@ -138,7 +138,7 @@ export class Combat {
     g.gain.value = gain; pan.refDistance = 6; pan.rolloffFactor = 0.9; A.setPos(pan, x, y, z);
     let head = src;
     if (muffle) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = muffle; f.Q.value = 0.7; src.connect(f); head = f; }
-    head.connect(g); g.connect(pan); pan.connect(A.master);
+    head.connect(g); g.connect(pan); pan.connect(A.bus?.dry || A.master);
     src.onended = () => { src.disconnect(); g.disconnect(); pan.disconnect(); };
     src.start();
   }
