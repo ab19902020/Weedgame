@@ -163,7 +163,8 @@ export class Controller {
     const rx = axis(2), ry = axis(3);
     if (Math.abs(rx) > 0.05 || Math.abs(ry) > 0.05) { Gr.autoOrbit = false; Gr.orbitYaw -= rx * dt * 2.2; Gr.orbitPitch = Math.max(0.05, Math.min(0.58, Gr.orbitPitch + ry * dt * 1.2)); }
     const zoom = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
-    if (Math.abs(zoom) > 0.05) Gr.orbitDist = Math.max(4.2, Math.min(7.8, Gr.orbitDist + zoom * dt * 3));
+    if (Math.abs(zoom) > 0.05) Gr.orbitDist = Math.max(3.5, Math.min(13, Gr.orbitDist + zoom * dt * 4));
+    if (tap(R3) || tap(PAD)) Gr.toggleMenu();   // (v0.91) R3 / touchpad: hide the menu to see the whole car
   }
   // the panel the controller is in, if any (topmost first)
   panel() {

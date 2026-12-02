@@ -515,7 +515,15 @@ export class Garage {
   _updateCamera(v) {
     const cam = this.G.camera;
     if (!cam) return;
-    const r = this.orbitDist;
+    // (v0.91) zoom: out to 6.6 m the camera backs off; beyond that (the walls are close) the lens widens instead
+    const want = this.orbitDist, r = Math.min(want, 6.6);
+    const fov = Math.min(88, 2 * Math.atan(Math.tan((50 * Math.PI / 180) / 2) * want / r) * 180 / Math.PI);
+    // and the car is centred in the open part of the screen, right of the menu dock (and clear of the top bar), by
+    // shifting the lens; with the menu hidden it's centred on the whole screen
+    const W = innerWidth, H = innerHeight, dockW = this._menuHidden || !this._panel ? 0 : (this._panel.getBoundingClientRect().right || 0);
+    const offX = -dockW / 2, offY = this._menuHidden ? 0 : H * 0.07;   // (a positive offset lifts the car clear of the stats panel)
+    if (Math.abs(cam.fov - fov) > 0.05) cam.fov = fov;
+    cam.setViewOffset(W, H, offX, offY, W, H);
     const cy = Math.sin(this.orbitPitch) * r;
     const ch = Math.cos(this.orbitPitch) * r;
     const ang = (v.heading || 0) + this.orbitYaw;
@@ -553,7 +561,8 @@ export class Garage {
     this.autoOrbit = true;
     this.orbitYaw = 0.68;
     this.orbitPitch = 0.23;
-    this.orbitDist = Math.max(5.8, Math.min(7.2, (v.def?.L || 4.5) * 1.40));
+    this.orbitDist = Math.max(7.4, Math.min(9.5, (v.def?.L || 4.5) * 1.75));   // (v0.91: further out, the whole car in view)
+    this._fov0 = this.G.camera.fov; this._menuHidden = false; this._root?.classList.remove('menuHidden'); document.body.classList.add('inGarage');
     v.camInside = false;
     v.sp = 0;
     if (this._promptBtn) this._promptBtn.style.display = 'none';
@@ -634,6 +643,8 @@ export class Garage {
 
   close(keep = false) {
     const v = this.activeVehicle;
+    document.body.classList.remove('inGarage');
+    { const cam = this.G.camera; cam.clearViewOffset(); if (this._fov0) cam.fov = this._fov0; cam.updateProjectionMatrix(); }
     if (v) {
       if (!keep) {
         v.paint = this.origPaint;
@@ -653,12 +664,12 @@ export class Garage {
 
   _camPresets() {
     return [
-      { name: '3/4 Orbit', yaw: 0.68, pitch: 0.23, dist: 6.2, auto: true },
-      { name: 'Side',      yaw: Math.PI * 0.5, pitch: 0.14, dist: 6.0, auto: false },
-      { name: 'Front',     yaw: 0.08, pitch: 0.15, dist: 5.6, auto: false },
-      { name: 'Rear',      yaw: Math.PI - 0.30, pitch: 0.18, dist: 5.4, auto: false },
+      { name: '3/4 Orbit', yaw: 0.68, pitch: 0.23, dist: 8.2, auto: true },
+      { name: 'Side',      yaw: Math.PI * 0.5, pitch: 0.14, dist: 8.0, auto: false },
+      { name: 'Front',     yaw: 0.08, pitch: 0.15, dist: 7.0, auto: false },
+      { name: 'Rear',      yaw: Math.PI - 0.30, pitch: 0.18, dist: 7.0, auto: false },
       { name: 'Wheels',    yaw: 1.18, pitch: 0.09, dist: 4.8, auto: false },
-      { name: 'Low',       yaw: 0.9, pitch: 0.05, dist: 6.4, auto: true },
+      { name: 'Low',       yaw: 0.9, pitch: 0.05, dist: 8.4, auto: true },
     ];
   }
 
@@ -667,8 +678,10 @@ export class Garage {
     this._renderPanel();
   }
 
+  // (v0.91) hide the menu and the stats to see the whole car (the top bar stays, to bring them back)
+  toggleMenu(on = !this._menuHidden) { this._menuHidden = on; this._root?.classList.toggle('menuHidden', on); this._renderPanel(); }
   _nudgeZoom(delta) {
-    this.orbitDist = Math.max(4.2, Math.min(7.8, (this.orbitDist || 6.2) + delta));
+    this.orbitDist = Math.max(3.5, Math.min(13, (this.orbitDist || 7.4) + delta));
   }
 
   // ---------------------------------------------------------------- GTA-style Mod Shop UI (v0.88)
@@ -724,6 +737,8 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
 .ms-input{display:flex;gap:8px;align-items:center;padding:8px 12px}
 .ms-input input{flex:1;min-width:0;background:#0b0e14;border:2px solid var(--acc);border-radius:4px;color:#fff;font:900 16px/1.2 monospace;letter-spacing:2px;text-transform:uppercase;padding:7px 9px;outline:none}
 .ms-plate{padding:6px 10px;border-radius:4px;font:900 14px/1 monospace;letter-spacing:1.6px;border:2px solid rgba(0,0,0,.45);white-space:nowrap}
+body.inGarage #wheel,body.inGarage #speedo,body.inGarage #touch,body.inGarage #btns{display:none!important}
+#gc-garage-ui.menuHidden #gc-garage-dock,#gc-garage-ui.menuHidden #gc-garage-stats{display:none}
 #gc-garage-stats{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:12px;width:min(300px,34vw);pointer-events:auto;background:rgba(8,10,14,.82);border-radius:6px;padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.5);backdrop-filter:blur(10px)}
 .st-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
 .st-top b{font:italic 900 15px/1 system-ui;text-transform:uppercase}
@@ -1052,13 +1067,15 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
     const camNames = this._camPresets().map(c => c.name);
     this._topBar.innerHTML = `<span class="tp cash">£${bal.toLocaleString()}</span>`
       + `<button class="tp" data-t="cam">🎥 ${camNames[this.camPresetIdx || 0]}</button>`
-      + `<button class="tp" data-t="out">−</button><button class="tp" data-t="in">+</button>`
+      + `<button class="tp" data-t="out" aria-label="Zoom out">− Zoom</button><button class="tp" data-t="in" aria-label="Zoom in">+</button>`
+      + `<button class="tp${this._menuHidden ? ' on' : ''}" data-t="hide">${this._menuHidden ? '☰ Show menu' : '👁 View car'}</button>`
       + `<button class="tp${this.autoOrbit ? ' on' : ''}" data-t="spin">${this.autoOrbit ? '⟳ Spin: On' : '⟳ Spin: Off'}</button>`
       + `<button class="tp" data-t="x">✕</button>`;
     const T = this._topBar;
     T.querySelector('[data-t="cam"]').onclick = () => this._cycleCamPreset();
-    T.querySelector('[data-t="out"]').onclick = () => this._nudgeZoom(0.65);
-    T.querySelector('[data-t="in"]').onclick = () => this._nudgeZoom(-0.65);
+    T.querySelector('[data-t="out"]').onclick = () => this._nudgeZoom(1.1);
+    T.querySelector('[data-t="in"]').onclick = () => this._nudgeZoom(-1.1);
+    T.querySelector('[data-t="hide"]').onclick = () => this.toggleMenu();
     T.querySelector('[data-t="spin"]').onclick = () => { this.autoOrbit = !this.autoOrbit; this._renderPanel(); };
     T.querySelector('[data-t="x"]').onclick = () => this.exitShop();
   }
