@@ -84,22 +84,53 @@ export const TUNES = {
 };
 const derived = new Map();
 export function params(model, tune) {
-  const key = tune && TUNES[tune] ? model + '|' + tune : model;
+  const isObj = tune && typeof tune === 'object';
+  const key = isObj
+    ? `${model}|e${tune.engine|0}b${tune.brakes|0}s${tune.suspension|0}x${tune.exhaust|0}t${tune.tyres|0}`
+    : (tune && TUNES[tune] ? model + '|' + tune : model);
   let p = derived.get(key); if (p) return p;
   const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
-  const h = key === model ? h0 : { ...h0, ...TUNES[tune] };
+  let h = isObj ? { ...h0 } : (key === model ? h0 : { ...h0, ...TUNES[tune] });
+  let brakeMult = 1;
+  if (isObj) {
+    const eng = Math.max(0, Math.min(5, tune.engine | 0));
+    const brk = Math.max(0, Math.min(5, tune.brakes | 0));
+    const sus = Math.max(0, Math.min(5, tune.suspension | 0));
+    const exh = Math.max(0, Math.min(5, tune.exhaust | 0));
+    const tyr = Math.max(0, Math.min(5, tune.tyres | 0));
+    h.kw = h0.kw * (1 + eng * 0.09 + exh * 0.055);
+    h.vmax = h0.vmax * (1 + eng * 0.045 + exh * 0.02);
+    h.redline = h0.redline + eng * 150 + exh * 80;
+    h.mu = h0.mu * (1 + sus * 0.05 + tyr * 0.065);
+    h.cg = Math.max(0.32, h0.cg * (1 - sus * 0.045));
+    brakeMult = 1 + brk * 0.14 + tyr * 0.05;
+  }
   const a = d.wb * (1 - h.fw), b = d.wb * h.fw;                 // CG to front / rear axle
   const cgx = (d.wx || 0) + d.wb / 2 - a;                       // CG ahead of the body centre
   const top = h.redline * 0.94 * 2 * Math.PI / 60 * d.wr / h.vmax;  // overall ratio in top gear
   const spread = h.gears >= 7 ? 4.6 : h.gears === 6 ? 4.0 : h.gears === 5 ? 3.5 : 3.0;
   const ratios = Array.from({ length: h.gears }, (_, i) => h.gears===1 ? top : top * Math.pow(spread, 1 - i / (h.gears - 1)));
   const P = h.kw * 1000;
-  p = { ...h, d, m, a, b, cgx, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
+  p = { ...h, d, m, a, b, cgx, brakeMult, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
   derived.set(key, p);
   return p;
 }
 // a car's own handling: its model's, with its tune if it has one
 export const paramsFor = v => params(v.model, v.tune);
+
+// 0..100 performance ratings for any car + current tuning (v0.76 Garage & Showroom display)
+export function carRatings(model, tune = null) {
+  const P = params(model, tune);
+  const clamp = v => Math.max(5, Math.min(100, Math.round(v)));
+  const pwr = P.kw / Math.max(0.5, P.m / 1000); // kW per tonne
+  const speed = clamp((P.vmax - 28) / 82 * 100);
+  const accel = clamp((pwr - 35) / 365 * 100);
+  const handling = clamp(((P.mu - 0.82) / 0.72 * 72) + ((0.85 - Math.min(0.85, P.cg)) / 0.50 * 28));
+  const braking = clamp(((P.mu - 0.82) / 0.72 * 45) + (((P.brakeMult || 1) - 0.85) / 0.95 * 55));
+  const overall = clamp(speed * 0.28 + accel * 0.28 + handling * 0.26 + braking * 0.18);
+  const cls = overall >= 92 ? 'S+' : overall >= 82 ? 'S' : overall >= 68 ? 'A' : overall >= 54 ? 'B' : overall >= 40 ? 'C' : 'D';
+  return { speed, accel, handling, braking, overall, cls, vmaxMph: Math.round(P.vmax * 2.23694), hp: Math.round(P.kw * 1.341) };
+}
 // the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
 // no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
 // gentler response to small inputs at speed so motorway corrections stay fine
@@ -159,7 +190,8 @@ export class CarDynamics {
     // speed (none below 22 mph, 6 m/s² at 70, 10 at 100, 14 at 130), as a racing car's brakes and downforce do: hard
     // stops from high speed, and no snatch to a standstill from a dab at low speed (v0.61.3: 4.2 m/s² at every speed)
     if (ctl && ctl.brake > 0.05) {
-      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * Math.min(14, Math.max(0, (sp - 10) * 0.3));
+      const bm = P.brakeMult || 1;
+      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * (Math.min(14, Math.max(0, (sp - 10) * 0.3)) * bm + (bm - 1) * 4.5);
       if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * sdt)) / sp; ph.vx *= k; ph.vz *= k; }
     }
     // water resistance: a bow wave and spray while ploughing in, then the car wallows to a stop
@@ -220,6 +252,8 @@ export class CarDynamics {
     const lv = G.tiles.waterLevel ? G.tiles.waterLevel(v.x, v.z) : null;
     ph.water = lv != null ? Math.max(0, lv - (v.y || 0)) : 0;
     if (ph.water > 0.1) { ph.surf *= Math.max(0.35, 1 - ph.water * 0.5); ph.crr += Math.min(0.5, ph.water * 0.4); }
+    // GTA V Franklin-style Focus Drive: superhuman cornering bite & braking precision while slow-mo driving is active
+    if (v.player && G.special?.focusDrive) ph.surf *= 1.45;
   }
   gather(v, dt) {
     const G = this.G, c = this.cand; c.length = 0;
@@ -296,7 +330,7 @@ export class CarDynamics {
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
-      const rate = 4.8 / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.7 : 1) * (RF ? RF.steerRate : 1);
+      const rate = (5.3 + 0.9 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {
@@ -359,14 +393,15 @@ export class CarDynamics {
       if (!hb && Math.abs(ar) > 0.07) dR *= Math.max(0.15, 1 - (Math.abs(ar) - 0.07) * 9 * AS);
       if (ph.esc) { const cut = Math.max(0.2, 1 - ph.esc * 0.8 * AS); dF *= cut; dR *= cut; }
     }
-    // ABS and EBD: the brakes never lock a wheel, and the rear's share stays well inside the rear's grip (it loses load
-    // as the car pitches forward), so the car steers and stays straight under hard braking. Crashed cars with nobody
-    // at the wheel skid on locked tyres as before.
-    // (a driven car brakes a little softer at walking and parking speeds, about 0.65 g at 10 mph rising to the full
-    // 1 g by 30 mph, so a dab on the pedal slows it rather than snatching it to a stop)
+    // ABS and EBD: the brakes never lock a wheel, and when you steer while braking ABS reserves front lateral grip
+    // (~81% of the friction circle at full steer) so trail-braking turns crisply into corners instead of ploughing straight.
     const bF = brk * mg * (ctl ? 1.4 * (0.55 + 0.45 * Math.min(1, Math.max(0, (speed - 3) / 10))) : 1.05);
     let bkF = bF * 0.64, bkR = bF * 0.36;
-    if (ctl) { bkF = Math.min(bkF, capF * 1.04); bkR = Math.min(bkR, capR * (0.8 - 0.08 * Math.min(1, AS))); }
+    if (ctl) {
+      const steerDemand = brk > 0 ? Math.min(1, Math.max(Math.abs(ctl.steer || 0), Math.abs(delta) / 0.16)) : 0;
+      bkF = Math.min(bkF, capF * (1.04 - 0.42 * steerDemand));
+      bkR = Math.min(bkR, capR * Math.max(0.32, 0.8 - 0.08 * Math.min(1, AS) - 0.36 * steerDemand));
+    }
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
@@ -404,7 +439,8 @@ export class CarDynamics {
     // outside front wheel would, and the engine is eased (traction control reads ph.esc next step)
     ph.esc = 0;
     if (ctl && !hb && speed > 5 && u > 2) {
-      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / (RF ? RF.usSpeed : 32)) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
+      const usSp = (RF ? RF.usSpeed : 32) + 2 * brk;
+      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / usSp) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
       const wRef = Math.max(-wCap, Math.min(wCap, wRef0)), over = Math.abs(ph.w) - Math.abs(wRef);
       if ((over > 0.03 && Math.sign(ph.w) === Math.sign(wRef || ph.w)) || (Math.sign(ph.w) !== Math.sign(wRef) && Math.abs(ph.w) > 0.06 && Math.abs(wRef) > 0.02)) {
         Mz -= (ph.w - wRef) * P.Iz * 9 * AS * Math.min(1, (ph.hbAge ?? 9) / 0.6);

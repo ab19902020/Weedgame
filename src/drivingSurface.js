@@ -5,8 +5,9 @@ export function triangleHeight(P,i,x,z) {
   const ax=P[i],az=P[i+2],ux=P[i+3]-ax,uz=P[i+5]-az,vx=P[i+6]-ax,vz=P[i+8]-az;
   const det=ux*vz-uz*vx; if(Math.abs(det)<1e-8)return null;
   const u=((x-ax)*vz-(z-az)*vx)/det,v=(ux*(z-az)-uz*(x-ax))/det;
-  if(u< -1e-5||v< -1e-5||u+v>1.00001)return null;
-  return P[i+1]+u*(P[i+4]-P[i+1])+v*(P[i+7]-P[i+1]);
+  if(u< -2e-3||v< -2e-3||u+v>1.002)return null;
+  const cu=Math.max(0,Math.min(1,u)),cv=Math.max(0,Math.min(1-cu,v));
+  return P[i+1]+cu*(P[i+4]-P[i+1])+cv*(P[i+7]-P[i+1]);
 }
 export function buildSurfaceIndex(data) {
   const P=data.ground?.position, types=data.ground?.extra, grid=new Map();
@@ -34,13 +35,15 @@ export function chooseSurface(terrain,surfaces,ref) {
   if(!Number.isFinite(ref))return terrain;
   let best=null, distance=Infinity;
   for(const y of surfaces){
-    if(!Number.isFinite(y)||y>ref+1.4)continue;
+    if(!Number.isFinite(y)||y>ref+1.8)continue;
     const d=Math.abs(y-ref);
     if(d<distance){best=y;distance=d;}
   }
   if(!Number.isFinite(terrain))return best;
   if(best===null)return terrain;
   if(Math.abs(terrain-best)<=0.65)return Math.max(terrain,best);
+  // Stay locked onto an elevated bridge deck whenever the vehicle is on its level (never drop through to terrain below)
+  if(best>terrain+1.2 && distance<=2.2)return best;
   // A road triangle far below a hillside is not the driving surface unless the
   // vehicle is already on that lower level (e.g. an underpass).
   if(Math.abs(terrain-ref)+0.25<distance)return terrain;

@@ -45,46 +45,78 @@ const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'f
 const engineOf = model => { if (CAR_ENGINE[model]) return CAR_ENGINE[model][0]; model = MODELS[model]?.like || model; return isMotorbike(model) ? model : CAR_ENGINE[model]?.[0] || (model === 'rangerover' ? 'v8' : 'i4'); };
 const pitchOf = model => CAR_ENGINE[model]?.[1] ?? CAR_ENGINE[MODELS[model]?.like]?.[1] ?? 1;
 
+export const AUDIO_MIX_KEY = 'greenCounty.audio';
+export const DEFAULT_AUDIO_MIX = { master: 0.85, engine: 0.85, sfx: 0.80, radio: 0.75 };
+
 export class Audio {
   constructor(G) {
     this.G = G; this.on = false;
+    this.mix = { ...DEFAULT_AUDIO_MIX };
+    try {
+      const saved = JSON.parse(localStorage.getItem(AUDIO_MIX_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        for (const k of ['master', 'engine', 'sfx', 'radio']) {
+          if (typeof saved[k] === 'number' && Number.isFinite(saved[k])) {
+            this.mix[k] = Math.max(0, Math.min(1, saved[k]));
+          }
+        }
+      }
+    } catch {}
     const start = () => { if (!this.on) this.init(); removeEventListener('pointerdown', start); removeEventListener('keydown', start); };
-    addEventListener('pointerdown', start); addEventListener('keydown', start);
+    if (typeof addEventListener === 'function') {
+      addEventListener('pointerdown', start); addEventListener('keydown', start);
+    }
+  }
+  getMix() { return { ...this.mix }; }
+  setMix(key, value) {
+    if (!(key in DEFAULT_AUDIO_MIX)) return;
+    const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : DEFAULT_AUDIO_MIX[key]));
+    this.mix[key] = v;
+    try { localStorage.setItem(AUDIO_MIX_KEY, JSON.stringify(this.mix)); } catch {}
+    const t = this.ctx?.currentTime ?? 0;
+    if (key === 'master' && this.master) this.master.gain.setTargetAtTime(v, t, 0.04);
+    if (key === 'engine' && this.engineBus) this.engineBus.gain.setTargetAtTime(v, t, 0.04);
+    if (key === 'sfx' && this.sfxBus) this.sfxBus.gain.setTargetAtTime(v, t, 0.04);
+    if (key === 'radio' && this.G?.radio?.setExternalVolume) this.G.radio.setExternalVolume(v);
+    else if (key === 'master' && this.G?.radio?.setVolume) this.G.radio.setVolume();
   }
   init() {
     const A = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.on = true;
-    // the mix bus: a gentle compressor holds the loud and the quiet together, a limiter catches the peaks (an
-    // explosion next to a revving engine), so nothing clips and the quiet things still come through
-    this.master = A.createGain(); this.master.gain.value = 0.85;
-    const comp = A.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 3.2; comp.attack.value = 0.006; comp.release.value = 0.22;
-    const lim = A.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12;
-    const makeup = A.createGain(); makeup.gain.value = 1.35;
-    this.master.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(A.destination);
+    // Calibrated mastering bus: 28 Hz sub-rumble highpass -> smooth levelling compressor -> makeup -> brickwall limiter
+    this.master = A.createGain(); this.master.gain.value = this.mix.master;
+    const hp = A.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28; hp.Q.value = 0.7;
+    const comp = A.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 16; comp.ratio.value = 3.6; comp.attack.value = 0.005; comp.release.value = 0.18;
+    const lim = A.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.10;
+    const makeup = A.createGain(); makeup.gain.value = 1.22;
+    this.master.connect(hp); hp.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(A.destination);
     this.outdoors = A.createGain();
     this.roomTone = A.createGain();
     this.inside = !!this.G.brothers?.me?.inside;
     this.outdoors.gain.value = this.inside ? 0 : 1;
     this.roomTone.gain.value = this.inside ? 0.34 : 0;
     this.outdoors.connect(this.master);
+    // Dedicated calibrated sub-buses: Engine & Cars vs World & Effects
+    this.engineBus = A.createGain(); this.engineBus.gain.value = this.mix.engine; this.engineBus.connect(this.outdoors);
+    this.sfxBus = A.createGain(); this.sfxBus.gain.value = this.mix.sfx; this.sfxBus.connect(this.outdoors);
     // the street's acoustic: a little of everything outdoors through a convolver with a real impulse response
     // (recorded among houses), high-passed so the low end stays tight; it arrives with the street bank
     this.verbIn = A.createBiquadFilter(); this.verbIn.type = 'highpass'; this.verbIn.frequency.value = 280;
-    this.verbSend = A.createGain(); this.verbSend.gain.value = 0.2;
+    this.verbSend = A.createGain(); this.verbSend.gain.value = 0.18;
     this.outdoors.connect(this.verbIn); this.verbIn.connect(this.verbSend);
     this.passing = [];
     this.roomTone.connect(this.master);
     this.listener = A.listener;
     // ambient beds: a gain and a filter each (the filter muffles them inside a car); recordings attach on load
-    const bed = (hz = 20000) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = 0.5; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.outdoors); return { f, g }; };
+    const bed = (hz = 20000, bus = this.sfxBus) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = 0.5; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(bus); return { f, g }; };
     this.rain = bed(); this.rainRoof = bed(); this.wind = bed(); this.leaves = bed(); this.hum = bed();
-    this.rush = bed(9000);   // the rush of air past a fast car (the wind recording, re-pitched with speed and nitro)
-    this.murmur = { g: A.createGain() }; this.murmur.g.gain.value = 0; this.murmur.g.connect(this.outdoors);
+    this.rush = bed(9000, this.engineBus);   // the rush of air past a fast car (the wind recording, re-pitched with speed and nitro)
+    this.murmur = { g: A.createGain() }; this.murmur.g.gain.value = 0; this.murmur.g.connect(this.sfxBus);
     // positioned loops: the nearest siren and the nearest crossing that is bleeping
-    const spot = (ref = 10, roll = 1.2) => { const g = A.createGain(); g.gain.value = 0; const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; g.connect(p); p.connect(this.outdoors); return { g, p }; };
-    this.siren = spot(25, 1); this.crossing = spot(6, 1.4);
+    const spot = (ref = 10, roll = 1.2) => { const g = A.createGain(); g.gain.value = 0; const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; g.connect(p); p.connect(this.sfxBus); return { g, p }; };
+    this.siren = spot(22, 1.15); this.crossing = spot(6, 1.4);
     this.hose = spot(7, 1.3);   // a fire crew's jet: the rain recording's hiss, where the water's landing
-    this.railRoll = spot(13, 1.2); this.carCabin = bed(2100); this.diesel = bed(5300);
+    this.railRoll = spot(13, 1.2); this.carCabin = bed(2100, this.engineBus); this.diesel = bed(5300, this.engineBus);
     this.railPosition = new Float64Array(6);
     // per-vehicle voices for nearby traffic: a recorded engine plus recorded tyre roar on the road
     this.voices = [];
@@ -92,11 +124,11 @@ export class Audio {
       const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
       const g = A.createGain(); g.gain.value = 0; const p = A.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 6; p.rolloffFactor = 1.3;
       const tg = A.createGain(); tg.gain.value = 0; const tf = A.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 1800;
-      f.connect(g); g.connect(p); tf.connect(tg); tg.connect(p); p.connect(this.outdoors);
+      f.connect(g); g.connect(p); tf.connect(tg); tg.connect(p); p.connect(this.engineBus);
       this.voices.push({ f, g, p, tg, tf });
     }
     // the player's own car: tyre squeal, a heavier screech, road roar and metal scrape, all recorded loops
-    const car = (hz = 20000) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.outdoors); return { f, g }; };
+    const car = (hz = 20000) => { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = hz; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.engineBus); return { f, g }; };
     this.squeal = car(); this.screech = car(); this.road = car(2500); this.gravel = car(3000); this.scrape = car();
     // (v0.66, the supplied sound packs: www/sfx/pack) tyres on a wet road and stones under them off the tarmac, and a
     // petrol station's hum near one
@@ -223,10 +255,12 @@ export class Audio {
     E.loading = (async () => {
     const r = await fetch(url); if (!r.ok) throw Error(url + ' HTTP ' + r.status);
     const buf = await this.ctx.decodeAudioData(await r.arrayBuffer()), A = this.ctx;
-    const out = A.createGain(), filt = A.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 2500; filt.Q.value = 0.7;
-    out.gain.value = 0; out.connect(filt); filt.connect(this.outdoors);
+    const out = A.createGain(), warm = A.createBiquadFilter(), filt = A.createBiquadFilter();
+    warm.type = 'lowshelf'; warm.frequency.value = 165; warm.gain.value = 3.5;
+    filt.type = 'lowpass'; filt.frequency.value = 2500; filt.Q.value = 0.7;
+    out.gain.value = 0; out.connect(warm); warm.connect(filt); filt.connect(this.engineBus || this.outdoors);
     const loops = bank.rpm.map(rpm => { const g = A.createGain(); g.gain.value = 0; g.connect(out); return { rpm, g, src: this.slice(buf, bank.cues['r' + rpm], g) }; });
-    Object.assign(E, { ready: true, buf, out, filt, loops, lastThr: 0, cues: bank.cues });
+    Object.assign(E, { ready: true, buf, out, warm, filt, loops, lastThr: 0, cues: bank.cues });
     return E;
     })();
     return E.loading;
@@ -234,7 +268,7 @@ export class Audio {
   engineShot(kind, name, gain = 0.8) {
     const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
     const [start, len] = E.cues[name], s = this.ctx.createBufferSource(), g = this.ctx.createGain();
-    s.buffer = E.buf; g.gain.value = gain; s.connect(g); g.connect(this.outdoors); s.start(0, start, len);
+    s.buffer = E.buf; g.gain.value = gain; s.connect(g); g.connect(this.engineBus || this.outdoors); s.start(0, start, len);
     return true;
   }
   // the street bank arrives: the reverb's impulse response, the EV whine loop
@@ -245,7 +279,7 @@ export class Audio {
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = src[o + i + (c ? Math.min(i, 7) : 0)] || 0; }
     const conv = A.createConvolver(); conv.normalize = true; conv.buffer = ir;
     const wet = A.createGain(); wet.gain.value = 0.55; this.verbSend.connect(conv); conv.connect(wet); wet.connect(this.master);
-    const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.outdoors);
+    const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000; const g = A.createGain(); g.gain.value = 0; f.connect(g); g.connect(this.engineBus || this.outdoors);
     this.ev = { f, g, src: this.slice(buf, streetCues.evWhine, f) };
   }
   // a car passing you: a real pass-by, lined up so its loudest moment is when the car's level with you, carried
@@ -256,7 +290,7 @@ export class Audio {
     const s = A.createBufferSource(), g = A.createGain(), p = A.createPanner();
     p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1.1;
     s.buffer = this.streetBuf; s.playbackRate.value = 0.92 + Math.min(0.25, sp / 90);
-    g.gain.value = Math.min(0.85, 0.3 + sp / 35); s.connect(g); g.connect(p); p.connect(this.outdoors);
+    g.gain.value = Math.min(0.75, 0.28 + sp / 38); s.connect(g); g.connect(p); p.connect(this.engineBus || this.outdoors);
     s.start(t, start + off, len - off);
     const P = { v, p, end: t + (len - off) / s.playbackRate.value }; this.passing.push(P);
     s.onended = () => { const i = this.passing.indexOf(P); if (i >= 0) this.passing.splice(i, 1); };
@@ -266,7 +300,7 @@ export class Audio {
     const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
     const [start, len] = E.cues[name], A = this.ctx, t = A.currentTime, s = A.createBufferSource(), g = A.createGain();
     const at = start + Math.random() * Math.max(0, len - secs);
-    s.buffer = E.buf; s.connect(g); g.connect(this.outdoors);
+    s.buffer = E.buf; s.connect(g); g.connect(this.engineBus || this.outdoors);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.setValueAtTime(gain, t + secs - 0.08); g.gain.linearRampToValueAtTime(0, t + secs);
     s.start(t, at, secs); return true;
   }
@@ -313,14 +347,14 @@ export class Audio {
     if (!this.bank || !cues[name]) return;
     const p = this.G.camera.position; this.shotFrom(this.bank, cues[name], 't:' + name, p.x, p.y, p.z, gain, 5, rate, this.master);
   }
-  shotFrom(buf, options, key, x, y, z, gain, ref, rate = 1, output = this.outdoors) {
+  shotFrom(buf, options, key, x, y, z, gain, ref, rate = 1, output = this.sfxBus || this.outdoors) {
     let index = Math.floor(Math.random() * options.length);
     if (options.length > 1 && index === this.lastCue.get(key)) index = (index + 1) % options.length;
     this.lastCue.set(key, index);
     const [start, length] = options[index];
     const source = this.ctx.createBufferSource(), volume = this.ctx.createGain(), pan = this.ctx.createPanner();
     source.buffer = buf; source.playbackRate.value = rate;
-    volume.gain.value = gain;
+    volume.gain.value = Math.min(1.15, gain);
     pan.refDistance = ref;
     this.setPos(pan, x, y, z);
     source.connect(volume); volume.connect(pan); pan.connect(output);
@@ -418,11 +452,11 @@ export class Audio {
       src.onended = () => { src.disconnect(); f.disconnect(); gn.disconnect(); };
     }
   }
-  // a checkpoint: a short high bleep (the bite alarm's sounder); the finish line, two
+  // a checkpoint: a crisp, unmistakable chime (audio-only confirmation during races); the finish line, two
   checkpoint(last) {
     if (!this.on) return; const p = this.G.camera.position;
-    this.fishShot('beep', p.x, p.y, p.z, 0.45, 2.1);
-    if (last) setTimeout(() => this.fishShot('beep', p.x, p.y, p.z, 0.5, 2.5), 140);
+    this.fishShot('beep', p.x, p.y, p.z, 0.56, 2.15);
+    if (last) setTimeout(() => this.fishShot('beep', p.x, p.y, p.z, 0.6, 2.55), 130);
   }
   raceGo() { if (!this.on || !this.bank || !cues.swing) return; const p = this.G.camera.position; this.shotFrom(this.bank, cues.swing, 'n:go', p.x, p.y, p.z, 0.5, 6, 0.7); }
   // the finish: a win gets fireworks (blasts from the festival recordings, small, high and far off)
@@ -612,18 +646,19 @@ export class Audio {
         }
         // on throttle the engine is louder and brighter; lifting off (and braking) it drops to a quiet burble
         const v8 = kind === 'v8' || kind === 'v8s', nos = pv.boost || 0;
+        const exhLv = (pv.tune && typeof pv.tune === 'object') ? (pv.tune.exhaust | 0) : 0;
         // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
         if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))) : rateFor(srpm, l.rpm, pf * (1 + nos * 0.07)), t, 0.05);
-        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.5 : 0.42) + Math.min(0.15, rpm / 40000) + nos * 0.22) * VO.gain, t, 0.06);
-        E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? 2900 + thr*6200 + rpm*.4 : engineCutoff(thr, rpm, VO.tone) * (cockpit ? .55 : 1), t, 0.06);
+        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.48 : 0.40) + Math.min(0.15, rpm / 40000) + exhLv * 0.025 + nos * 0.20) * VO.gain, t, 0.06);
+        if (E.warm) E.warm.gain.setTargetAtTime(3.2 + exhLv * 0.75 + thr * 1.4, t, 0.08);
+        E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? 2900 + thr*6200 + rpm*.4 : engineCutoff(thr, rpm, VO.tone * (1 + exhLv * 0.03)) * (cockpit ? .55 : 1), t, 0.06);
         if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); if (!(kind === 'i4' && Math.random() < 0.5 && this.packShot('rev', pv.x, pv.y + 0.5, pv.z, 0.4, VO.pf))) this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
-        // a sports engine lifted off at high revs (or snatching the next gear flat out) pops and crackles on the
-        // overrun; the V8 backfires
+        // a sports engine (or Stage 3+ upgraded exhaust) lifted off at high revs pops and crackles on the overrun
         const gear = ph.gear || 1, shifted = gear > (E.lastGear || gear) && thr > 0.6;
-        if (ENGINES[kind]?.sport && ((thr < 0.15 && E.lastThr > 0.7 && rpm > 3800) || (shifted && rpm > 4000)) && performance.now() - (E.popT || 0) > 900) {
+        if ((ENGINES[kind]?.sport || exhLv >= 3) && ((thr < 0.15 && E.lastThr > 0.7 && rpm > 3800) || (shifted && rpm > 4000)) && performance.now() - (E.popT || 0) > 900) {
           E.popT = performance.now();
-          if (kind === 'v8s') this.engineShot(kind, 'backfire', 0.5 + Math.random() * 0.3);
-          else this.engineSlice(kind, 'pops', 0.45 + Math.random() * 0.6, 0.55);
+          if (kind === 'v8s') this.engineShot(kind, 'backfire', 0.48 + Math.random() * 0.25);
+          else if (E.cues?.pops) this.engineSlice(kind, 'pops', 0.45 + Math.random() * 0.6, 0.5);
         }
         E.lastThr = thr; E.lastGear = gear;
       }

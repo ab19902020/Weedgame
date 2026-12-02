@@ -73,6 +73,8 @@ export const U = {
   hlP0: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP1: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP2: uniform(new THREE.Vector4(0, -1000, 0, 0.6)),
   hlF0: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF1: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF2: uniform(new THREE.Vector4(1, 0, 0, 0)),
   hlC0: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC1: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC2: uniform(new THREE.Vector4(0, 0, 0, 50)),
+  // active count of wet ground reflection lights (0 when dry/daytime so road/water shaders skip the loop completely)
+  wetLightN: uniform(0),
 };
 export const NF = 4;   // firelights
 export const NH = 3;   // headlight pairs

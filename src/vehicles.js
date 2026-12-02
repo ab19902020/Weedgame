@@ -6,7 +6,8 @@ import { motorcycleMesh } from './motorcycles.js';
 import { U, cloudShadow } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
-import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS } from './carModel.js';
+import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS, plateAnchors } from './carModel.js';
+import { customBodyNodes, resetCustomSlots, registerCustomSlot, neonGeometry, neonMaterial, NEON_COLOURS, RIM_STYLES, STANCE_MODES, makePlateTexture } from './carCustom.js';
 
 const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
@@ -76,45 +77,67 @@ PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomMo
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
 // keeps the texture's colours), dark glass, and lamps that light with the car's lights and brakes (front +x)
 // (full: the real/sports/super cars, whose 'paint' part (3) takes the car's paint in full, keeping its light and shade)
-function packMaterial(tex, ref, full = false) {
-  // v0.69: controlled clearcoat Fresnel on real/sports/supercars and refined satin-metallic finish on textured pack cars
-  const m = full
-    ? new THREE.MeshPhysicalNodeMaterial({ roughness: 0.34, metalness: 0.2, clearcoat: 0.72, clearcoatRoughness: 0.09 })
-    : new THREE.MeshStandardNodeMaterial({ roughness: 0.46, metalness: 0.08 });
+function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
+  // v0.69/v0.75: MeshPhysicalNodeMaterial so every pack car supports Solid, Metallic, Pearlescent, Matte, Satin & Chrome
+  const m = new THREE.MeshPhysicalNodeMaterial({
+    roughness: full ? 0.34 : 0.44,
+    metalness: full ? 0.2 : 0.1,
+    clearcoat: full ? 0.72 : 0.25,
+    clearcoatRoughness: full ? 0.09 : 0.22,
+  });
   const part = attribute('part', 'float'), t = texture(tex, uv()).rgb, ip = attribute('iPaint', 'vec3'), st = attribute('iState', 'vec4');
   const glass = step(0.5, part).mul(step(part, 1.5)), lamp = step(1.5, part).mul(step(part, 2.5)), paintPart = step(2.5, part);
   const body = float(1).sub(glass).sub(lamp).sub(paintPart);
+  const custSlot = floor(st.z.add(0.5).mul(0.5));
+  const beltY = (def?.H || 1.45) * 0.62, roofY = def?.H || 1.45, halfW = (def?.W || 1.85) * 0.5;
+  const cu = customBodyNodes(custSlot, positionGeometry, normalWorld, float(beltY), float(roofY), float(halfW));
+  const targetPaint = mix(ip, cu.secCol, cu.twoToneMix);
+  const finalPaint = mix(targetPaint, cu.pearlCol, cu.pearlFactor);
+  const lum = c => c.x.mul(0.2126).add(c.y.mul(0.7152)).add(c.z.mul(0.0722));
   let paint = t;
-  if (ref && full) {
-    const P = vec3(ref[0], ref[1], ref[2]), lum = c => c.x.mul(0.2126).add(c.y.mul(0.7152)).add(c.z.mul(0.0722));
-    paint = mix(t, ip.mul(lum(t).div(lum(P).max(0.004)).clamp(0.35, 1.6)), paintPart);
-  } else if (ref) {
+  let paintMask = paintPart;
+  if (ref && full && hasPart3) {
+    const P = vec3(ref[0], ref[1], ref[2]);
+    paint = mix(t, finalPaint.mul(lum(t).div(lum(P).max(0.004)).clamp(0.35, 1.6)), paintPart);
+    paintMask = paintPart;
+  } else if (ref && !full) {
     // texels near the original paint colour (compared in display space) take the car's paint, keeping their light and
     // shade as a brightness ratio (a per-channel ratio blew dark reds up into white)
     // (by hue: the textures' tops are lighter than their sides, so a match on the colour itself missed bonnets and roofs)
-    const P = vec3(ref[0], ref[1], ref[2]), g = vec3(1 / 2.2), lum = c => c.x.mul(0.2126).add(c.y.mul(0.7152)).add(c.z.mul(0.0722));
+    const P = vec3(ref[0], ref[1], ref[2]), g = vec3(1 / 2.2);
     const tS = t.max(0).pow(g), pS = P.pow(g), mean = c => c.x.add(c.y).add(c.z).div(3);
     const cT = tS.sub(mean(tS)), cP = pS.sub(mean(pS));
     const satT = length(cT), satP = length(cP), same = cT.dot(cP).div(satT.mul(satP).max(1e-5));   // (grey texels: no hue, no NaN)
     const w = smoothstep(0.82, 0.94, same).mul(smoothstep(0.2, 0.45, satT.div(satP.max(0.01)))).mul(body);
-    paint = mix(t, ip.mul(lum(t).div(lum(P).max(0.004)).clamp(0.35, 1.8)), w);
+    paint = mix(t, finalPaint.mul(lum(t).div(lum(P).max(0.004)).clamp(0.35, 1.8)), w);
+    paintMask = w;
+  } else {
+    // Models without part=3 paint tags (gclass, renegade) or neutral-texture pack cars (offroad, suv2, wagon):
+    // mask bright body panels above dark trim/tyres so they repaint cleanly in the garage (and in traffic for gclass/renegade)
+    const brightBody = body.mul(smoothstep(0.11, 0.24, lum(t)));
+    const w = full ? brightBody : brightBody.mul(cu.isCust);
+    const refLum = ref ? Math.max(0.12, ref[0] * 0.2126 + ref[1] * 0.7152 + ref[2] * 0.0722) : 0.48;
+    paint = mix(t, finalPaint.mul(lum(t).div(float(refLum)).clamp(0.38, 1.65)), w);
+    paintMask = w;
   }
   // burnt out (iState flag 32: fireFx.js): soot black, blistered rust on the panels, the glass gone, the lamps dead;
   // on fire (64): the flames inside light the windows from within
   const fl = floor(st.x.add(0.5)), burnt = step(0.5, fract(floor(fl.div(32)).mul(0.5))), burning = step(0.5, fract(floor(fl.div(64)).mul(0.5)));
   const pw = positionGeometry, rust = fract(sin(dot(floor(pw.mul(14)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
   const charCol = mix(vec3(0.022, 0.02, 0.019), vec3(0.13, 0.065, 0.03), step(0.82, rust).mul(float(1).sub(glass)).mul(float(1).sub(lamp)));
-  // refined dark tinted automotive glass (rich blue-slate tint, balanced with reflections)
-  const glassTint = vec3(0.014, 0.019, 0.025);
+  // refined dark tinted automotive glass (rich blue-slate tint, balanced with reflections + custom tint)
+  const glassTint = mix(vec3(0.014, 0.019, 0.025), vec3(0.002, 0.003, 0.004), cu.tint);
   const col = mix(mix(mix(paint, glassTint, glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
   m.colorNode = col.mul(cloudShadow(positionWorld));
-  const wetGloss = U.wet.mul(paintPart.add(body.mul(0.5))).mul(0.12);
-  m.roughnessNode = mix(mix(mix(mix(float(full ? 0.48 : 0.46), float(0.28), paintPart).sub(wetGloss).max(0.08), float(0.055), glass), float(0.16), lamp), float(0.93), burnt);
-  m.metalnessNode = mix(mix(float(full ? 0.14 : 0.12), float(0.38), paintPart), float(0.0), glass.add(lamp).min(1)).mul(float(1).sub(burnt.mul(0.85)));
-  if (full) {
-    m.clearcoatNode = paintPart.mul(0.75).add(glass.mul(0.85)).add(lamp.mul(0.65)).add(body.mul(0.22)).min(1).mul(float(1).sub(burnt));
-    m.clearcoatRoughnessNode = mix(float(0.085), float(0.045), glass.add(lamp).min(1));
-  }
+  const wetGloss = U.wet.mul(paintMask.add(body.mul(0.5))).mul(0.08);
+  const custPaint = paintMask.mul(cu.isCust);
+  const baseRough = mix(float(full ? 0.48 : 0.46), float(0.34), paintMask);
+  m.roughnessNode = mix(mix(mix(mix(baseRough, cu.rough, custPaint).sub(wetGloss).max(0.08), float(0.10), glass), float(0.18), lamp), float(0.93), burnt);
+  const baseMetal = mix(float(full ? 0.12 : 0.10), float(0.24), paintMask);
+  m.metalnessNode = mix(mix(baseMetal, cu.metal, custPaint), float(0.0), glass.add(lamp).min(1)).mul(float(1).sub(burnt.mul(0.85)));
+  const baseCoat = full ? paintMask.mul(0.45).add(glass.mul(0.65)).add(lamp.mul(0.45)).add(body.mul(0.14)).min(1) : paintMask.mul(0.22).add(glass.mul(0.55)).min(1);
+  m.clearcoatNode = mix(baseCoat, cu.coat, custPaint).mul(float(1).sub(burnt));
+  m.clearcoatRoughnessNode = mix(mix(float(0.18), cu.coatRough, custPaint), float(0.09), glass.add(lamp).min(1));
   // from the driver's seat (iState flag 128): whatever the model has inside its cabin goes, so the cockpit built for it
   // (carInterior.js, which sets the cabin's box here: cabA back x, floor, roof, half width; cabB the windscreen's foot
   // and top x, the scuttle's and the top's height) is all you see; the shell, the glass and the bonnet stay
@@ -133,7 +156,7 @@ function packMaterial(tex, ref, full = false) {
   const vDir = normalize(cameraPosition.sub(positionWorld));
   const fres = pow(float(1).sub(max(dot(normalWorld, vDir), 0)), 3.2).mul(float(1).sub(burnt));
   const lp = lightPool(positionWorld);
-  const bodyGlint = lp.mul(col.add(vec3(0.24).mul(fres).mul(paintPart.add(glass).add(body.mul(0.35)).min(1))));
+  const bodyGlint = lp.mul(col.add(vec3(0.24).mul(fres).mul(paintMask.add(glass).add(body.mul(0.35)).min(1))));
   m.emissiveNode = t.mul(head.add(tail)).mul(float(1).sub(burnt)).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(bodyGlint);
   return m;
 }
@@ -160,7 +183,7 @@ export function randomModel(r) {
   if (PACK.ready) { const q = (r * 7.31) % 1; if (q < 0.45) { let t = ((r * 53.7) % 1) * PACK.total; for (const k of PACK.names) { t -= PACK.weights[k]; if (t <= 0) return PACK.loaded.has(k) ? k : 'hatch'; } return 'hatch'; } }
   return r < .065 ? 'evsaloon' : r < .115 ? 'evsuv' : r < 0.31 ? 'hatch' : r < 0.52 ? 'saloon' : r < 0.65 ? 'estate' : r < 0.8 ? 'suv' : r < 0.9 ? 'van' : r < 0.95 ? 'hothatch' : r < 0.985 ? 'coupe' : 'sports';
 }
-const SPORT_PAINTS = [0xb5121b, 0xe8e8e8, 0x111111, 0x1446a0, 0xf2b705, 0xe25a12, 0x2f6d3a, 0x7d8085];
+const SPORT_PAINTS = [0xc8141c, 0xf4f5f0, 0x121316, 0x1552c8, 0xf5c400, 0xf26419, 0x0d4a2b, 0x7c828a, 0x00a8e8, 0x3a145c, 0x7ce018, 0xd49b24];
 export function paintFor(model, r) { return (model === 'sports' || model === 'coupe' || model === 'hothatch') ? SPORT_PAINTS[Math.floor(r * SPORT_PAINTS.length)] : PAINTS[Math.floor(r * PAINTS.length)]; }
 
 function buildModel(def, key, lod = 0) {
@@ -281,7 +304,9 @@ export class VehicleRenderer {
         // (v0.66/v0.69) where its lamps really are, for glows, DRLs, beams and pools (carLights.js)
         const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W) || calibratedLamps(c.name); if (lm) def.lamps = lm;
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
-        this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full));
+        let hasPart3 = false;
+        for (let i = 0; i < n; i++) if (T[i] === 3) { hasPart3 = true; break; }
+        this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full, def, hasPart3));
         PACK.loaded.add(c.name);
       }
       PACK.ready = true;
@@ -349,6 +374,27 @@ export class VehicleRenderer {
     this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shadows.frustumCulled = false; this.shadows.count = 0; this.shadows.renderOrder = 1;
     scene.add(this.shadows);
+    // underglow neon lights under customised cars (v0.75: single instanced draw call, hidden when unused)
+    const neonGeo = neonGeometry();
+    this.iNeon = new THREE.InstancedBufferAttribute(new Float32Array(32 * 4), 4); this.iNeon.setUsage(THREE.DynamicDrawUsage);
+    neonGeo.setAttribute('iNeon', this.iNeon);
+    this.neons = new THREE.InstancedMesh(neonGeo, neonMaterial(), 32);
+    this.neons.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.neons.frustumCulled = false; this.neons.count = 0; this.neons.visible = false; this.neons.renderOrder = 2;
+    scene.add(this.neons);
+    // Custom 3D number plates (v0.77): crisp canvas-textured front/rear plates for customised vehicles
+    this.plateGroup = new THREE.Group();
+    this.plateGroup.name = 'custom plates';
+    this.plateGeo = new THREE.PlaneGeometry(0.52, 0.112);
+    this.plateEntries = new Map();
+    scene.add(this.plateGroup);
+    // Custom 3D rear spoilers / GT wings (v0.80)
+    this.spoilerGroup = new THREE.Group();
+    this.spoilerGroup.name = 'custom spoilers';
+    this.spoilerBox = new THREE.BoxGeometry(1, 1, 1);
+    this.spoilerMat = new THREE.MeshStandardNodeMaterial({ color: 0x161920, roughness: 0.28, metalness: 0.55 });
+    this.spoilerEntries = new Map();
+    scene.add(this.spoilerGroup);
     // (the headlights' light and wet-road ground light-cone pools live in carLights.js; this stays a stand-in)
     this.drivingLamp = { position: new THREE.Vector3(), target: { position: new THREE.Vector3() }, intensity: 0, distance: 0, angle: 0 };
     this.t0 = performance.now();
@@ -385,28 +431,52 @@ export class VehicleRenderer {
     }
     S.p = Math.max(-0.14, Math.min(0.14, S.p)); S.r = Math.max(-0.16, Math.min(0.16, S.r));
   }
-  draw(vehicles, cam, maxDist = 700) {
-    const counts = this._cn ||= {}, countsFar = this._cf ||= {}; for (const k in MODELS) { counts[k] = 0; countsFar[k] = 0; }
-    for (const k in this.riders) this.riders[k].count = 0;
+  draw(vehicles, cam, maxDist = 700, camInfo = null, budget = null) {
+    const counts = this._cn ||= {}, countsFar = this._cf ||= {}, hasShadow = this._hs ||= {}, riderShadow = this._rs ||= {};
+    for (const k in MODELS) { counts[k] = 0; countsFar[k] = 0; hasShadow[k] = false; }
+    for (const k in this.riders) { this.riders[k].count = 0; riderShadow[k] = false; }
     this.feet.count=0;this.drivingLamp.intensity=0;
     for(const mesh of this.legs) mesh.count=0;
-    let wn = 0, sn = 0;
+    let wn = 0, sn = 0, nn = 0;
+    resetCustomSlots();
+    if (this.plateEntries?.size) { for (const pe of this.plateEntries.values()) pe.grp.visible = false; }
+    if (this.spoilerEntries?.size) { for (const se of this.spoilerEntries.values()) se.grp.visible = false; }
     this.frameNo = (this.frameNo || 0) + 1;
     const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - this.t0) / 1000)); this.t0 = now;
     const FAR2 = FAR_LOD * FAR_LOD;
     const md2 = maxDist * maxDist;
+    const shadowReach = (budget?.shadow?.extent || 40) + 16, shadowReach2 = shadowReach * shadowReach;
+    const packFar = maxDist <= 300 ? 28 : maxDist <= 420 ? 36 : 48, packFar2 = packFar * packFar;
+    const wheelNear = maxDist <= 300 ? 85 : maxDist <= 420 ? 115 : 155, wheelNear2 = wheelNear * wheelNear;
+    const wheelFar = maxDist <= 300 ? 62 : maxDist <= 420 ? 82 : 110, wheelFar2 = wheelFar * wheelFar;
+    const fadeBand = 24, fadeStart = Math.max(40, maxDist - fadeBand), fadeStart2 = fadeStart * fadeStart;
+    const visFn = camInfo?.visible;
     for (const v of vehicles) {
       if (v.hidden) continue;
-      const dx = v.x - cam.x, dz = v.z - cam.z; if (dx * dx + dz * dz > md2) continue;
+      const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz;
+      const md = MODELS[v.model];
+      if (d2 > md2) { if (md?.glb) this.heroCars?.hide(v); continue; }
+      // Frustum-cull off-screen vehicles behind the camera (outside the sun shadow box) to slash CPU, wheel & GPU cost
+      if (visFn && !v.player && !v.camInside && d2 > shadowReach2 && !visFn(v.x, (v.y || 0) + 1.5, v.z, (md.L || 4.5) * 0.85)) {
+        if (md.glb) this.heroCars?.hide(v);
+        continue;
+      }
+      // Smooth spawn entry & far-horizon ease so cars/buses never hard-pop on straight roads
+      if (v._fade != null && v._fade < 1) v._fade = Math.min(1, v._fade + dt * 2.5);
+      let visScale = v._fade ?? 1;
+      if (!v.player && !v.camInside && d2 > fadeStart2) {
+        const ef = Math.max(0.01, Math.min(1, (maxDist - Math.sqrt(d2)) / fadeBand));
+        visScale *= ef * ef * (3 - 2 * ef);
+      }
       // a hand-made model (the Range Rovers, 85,000 triangles) past 35 m: the instanced SUV stands in for it,
       // as GTA swaps a car for its low-detail model at a distance
-      const md = MODELS[v.model], d2 = dx * dx + dz * dz;
-      const mk = md.glb && d2 > 35 * 35 && !v.camInside && this.meshes.suv ? 'suv' : md.far && d2 > 45 * 45 && !v.camInside && this.meshes[md.far] ? md.far : v.model;
+      const mk = md.glb && d2 > 35 * 35 && !v.camInside && this.meshes.suv ? 'suv' : md.far && d2 > packFar2 && !v.camInside && this.meshes[md.far] ? md.far : v.model;
       if (md.glb && mk !== v.model) this.heroCars?.hide(v);   // (kept, hidden: rebuilding it on the way back would stall a frame)
       const def = MODELS[mk], farM = this.far[mk], isFar = d2 > FAR2 && farM !== this.meshes[mk];
       const mesh = isFar ? farM : this.meshes[mk], C = isFar ? countsFar : counts, i = C[mk];
       if ((!mesh && !def.glb) || i >= def.max) continue;   // (the hand-made models have no instanced body: heroCars.js draws them below)
-      if (d2 < 160 * 160) this.suspension(v, dt);
+      const inShadowBox = d2 <= shadowReach2;
+      if (d2 < 140 * 140) this.suspension(v, dt);
       const S = v._sus;
       // ground pose (wheels), then the sprung body on top of it
       const bank=def.wheels===2 ? (S?.bank || 0) : 0;
@@ -414,10 +484,10 @@ export class VehicleRenderer {
       const F = v.flat, fr = F ? (F[1] + F[3] - F[0] - F[2]) * 0.045 : 0, fp = F ? (F[2] + F[3] - F[0] - F[1]) * 0.03 : 0, fy = F ? (F[0] + F[1] + F[2] + F[3]) * 0.035 : 0;
       this._e.set((v.roll || 0)+bank+fr, -v.heading, (v.pitch || 0)+fp, 'YXZ');
       this._q.setFromEuler(this._e);
-      this._g.compose(this._v.set(v.x, v.y - fy, v.z), this._q, this._s.set(1, 1, 1));
-      if (S && d2 < 160 * 160) {
+      this._g.compose(this._v.set(v.x, v.y - fy, v.z), this._q, this._s.set(visScale, visScale, visScale));
+      if (S && d2 < 140 * 140) {
         this._e.set((v.roll || 0) + bank + S.r + fr, -v.heading, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
-        this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(1, 1, 1));
+        this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(visScale, visScale, visScale));
       } else this._m.copy(this._g);
       // (v0.69.2) the sprung body's pose this frame, for the lamp glows (carLights.js): they sat on the ground pose, so
       // under braking (the nose dips, the tail rises 10 cm and more), on a hill or rolling in a corner, the brake and
@@ -440,6 +510,7 @@ export class VehicleRenderer {
       const riders=this.riders[mk];
       if(riders && !v.camInside && (!v.parked || v.occupied)){
         riders.setMatrixAt(riders.count++,this._m);
+        if (inShadowBox) riderShadow[mk] = true;
         if(def.prof==='cycle'){
           const moving=Math.abs(v.player?v.sp||0:v.v||0)>.35 && !v.brake;
           v.pedalPhase=(v.pedalPhase||0)+(moving ? dt*Math.min(9,2+Math.abs(v.player?v.sp||0:v.v||0)) : 0);
@@ -460,34 +531,65 @@ export class VehicleRenderer {
           }
         }
       }
+      // Underglow neon (v0.82): ground-flush 1.38L x 1.52W quad locked directly beneath the complete body (zero parallax drift)
+      if (v.custom?.neon > 0 && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3) {
+        const nc = NEON_COLOURS[v.custom.neon];
+        if (nc && (nc.hex != null || nc.rainbow)) {
+          this._sm.makeScale(def.L * 1.38, 1, def.W * 1.52).premultiply(this._g);
+          this._sm.elements[13] += 0.022;
+          this.neons.setMatrixAt(nn, this._sm);
+          this._c.setHex(nc.hex ?? 0xff00ff);
+          const na = this.iNeon.array;
+          na[nn * 4] = this._c.r; na[nn * 4 + 1] = this._c.g; na[nn * 4 + 2] = this._c.b; na[nn * 4 + 3] = nc.rainbow ? 1 : 0;
+          nn++;
+        }
+      }
+      // Custom 3D UK Number Plates (v0.77/v0.80): exact bumper anchor placement on every car
+      if ((v.custom?.plateText || v.custom?.plateStyle > 0) && def.wheels !== 2 && !v.burnt && !v.camInside && d2 < 85 * 85 && visScale > 0.4) {
+        this._placeCustomPlate(v, def, this._m);
+      }
+      // Custom 3D Rear Spoilers / GT Wings (v0.80)
+      if (v.custom?.spoiler > 0 && def.wheels !== 2 && !v.burnt && !v.camInside && d2 < 100 * 100 && visScale > 0.4) {
+        this._placeCustomSpoiler(v, def, this._m);
+      }
+      // Custom Stance / Ride Height offset (v0.80): Street Drop, Slammed, or Off-Road Lift
+      const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
+      if (stDy) this._m.elements[13] += stDy;
       if (def.glb) {
         // hand-made models: contact shadow and headlight pool here, the car itself in heroCars.js
-        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.035; this.shadows.setMatrixAt(sn++, this._sm); }
+        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
         this.heroCars?.place(v, this._g, this._m, d2);
         continue;
       }
+      // Ground-flush contact shadow for every car (including vehicles with active interior cabins)
+      if (d2 < 95 * 95 && sn < 400 && visScale > 0.3) {
+        this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g);
+        this._sm.elements[13] += 0.014;
+        this.shadows.setMatrixAt(sn++, this._sm);
+      }
       if (!v.hasCabin) {
       C[mk]++;
+      if (!isFar && inShadowBox) hasShadow[mk] = true;
       mesh.setMatrixAt(i, this._m);
       this._c.setHex(v.paint).toArray(mesh.geometry.attributes.iPaint.array, i * 3);
       const dmg = v.dmg, dga = mesh.geometry.attributes.iDmg.array;
       if (dmg) { dga[i * 4] = dmg[0]; dga[i * 4 + 1] = dmg[1]; dga[i * 4 + 2] = dmg[2]; dga[i * 4 + 3] = dmg[3]; } else dga.fill(0, i * 4, i * 4 + 4);
       const st = mesh.geometry.attributes.iState;
       const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0);
-      st.array[i * 4] = flags; st.array[i * 4 + 1] = v.fullBeam && v.lights ? 1.35 : v.lights ? 1 : 0; st.array[i * 4 + 2] = v.siren || v.lightsOnly ? 1 : 0; st.array[i * 4 + 3] = v.heading;
-      if (d2 < 90 * 90 && sn < 400) {
-        this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g);
-        this._sm.elements[13] += 0.035;
-        this.shadows.setMatrixAt(sn++, this._sm);
+      const custSlot = v.custom ? registerCustomSlot(v) : 0;
+      st.array[i * 4] = flags; st.array[i * 4 + 1] = v.fullBeam && v.lights ? 1.35 : v.lights ? 1 : 0; st.array[i * 4 + 2] = (v.siren || v.lightsOnly ? 1 : 0) + custSlot * 2; st.array[i * 4 + 3] = v.heading;
       }
-      }
-      // wheels: two, on the centreline, for a moped or scooter
-      if (d2 < (isFar ? 110 * 110 : 160 * 160) && wn < 1496) {
+      // wheels: two, on the centreline, for a moped or scooter (adaptive distance culling)
+      if (d2 < (isFar ? wheelFar2 : wheelNear2) && visScale > 0.35 && wn < 1496) {
         // (each model's wheel style and positions worked out once, not as fresh arrays for every car every frame)
         const W = WHEELS[mk] ||= wheelsOf(mk, def), r = def.wr, posts = W.posts, tyre = def.tyre || 0.22, spin = v.spin || 0, iw = this.iWheel.array;
+        const wPaintCode = (v.custom?.wheel || 0) * 4;
+        const rs = v.custom?.rimStyle > 0 ? RIM_STYLES[v.custom.rimStyle] : null;
+        const rimR = rs && rs.rim > 0 ? rs.rim : W.sty[0];
+        const rimDesign = rs && rs.design >= 0 ? rs.design : W.sty[1];
         for (let k = 0; k < posts.length; k += 3) {
           const wx = posts[k], wz = posts[k + 1], steer = posts[k + 2];
-          iw[wn * 4] = W.sty[0]; iw[wn * 4 + 1] = W.sty[1]; iw[wn * 4 + 2] = spin; iw[wn * 4 + 3] = v.burnt ? 2 : W.sty[3];
+          iw[wn * 4] = rimR; iw[wn * 4 + 1] = rimDesign; iw[wn * 4 + 2] = spin; iw[wn * 4 + 3] = (v.burnt ? 2 : W.sty[3]) + wPaintCode;
           this._w.makeRotationZ(-(v.spin || 0));
           const sa = v.player ? v.steer : v.steerVis;
           if (steer && sa) this._w.premultiply(this._steer.makeRotationY(-sa));
@@ -496,13 +598,19 @@ export class VehicleRenderer {
         }
       }
     }
-    for (const k in this.riders) { const riders = this.riders[k]; riders.visible = riders.count > 0; if (riders.visible) riders.instanceMatrix.needsUpdate = true; }
+    for (const k in this.riders) {
+      const riders = this.riders[k];
+      riders.visible = riders.count > 0;
+      riders.castShadow = this.shadowsOn && !!riderShadow[k];
+      if (riders.visible) riders.instanceMatrix.needsUpdate = true;
+    }
     for (const riders of this.legs) { riders.visible = riders.count > 0; if (riders.visible) riders.instanceMatrix.needsUpdate = true; }
     this.feet.visible = this.feet.count > 0; if (this.feet.visible) this.feet.instanceMatrix.needsUpdate = true;
     this.heroCars?.finish();
     this.cockpit?.finish();
     for (const k in MODELS) {
       if (!this.meshes[k]) continue;
+      this.meshes[k].castShadow = this.shadowsOn && !!hasShadow[k];
       commit(this.meshes[k], counts[k]);
       if (this.far[k] !== this.meshes[k]) commit(this.far[k], countsFar[k]);
     }
@@ -513,6 +621,94 @@ export class VehicleRenderer {
     }
     this.shadows.count = sn; this.shadows.visible = sn > 0;
     if (sn) { this.shadows.instanceMatrix.clearUpdateRanges(); this.shadows.instanceMatrix.addUpdateRange(0, sn * 16); this.shadows.instanceMatrix.needsUpdate = true; }
+    this.neons.count = nn; this.neons.visible = nn > 0;
+    if (nn) {
+      this.neons.instanceMatrix.clearUpdateRanges(); this.neons.instanceMatrix.addUpdateRange(0, nn * 16); this.neons.instanceMatrix.needsUpdate = true;
+      this.iNeon.clearUpdateRanges(); this.iNeon.addUpdateRange(0, nn * 4); this.iNeon.needsUpdate = true;
+    }
+  }
+  _placeCustomPlate(v, def, bodyM) {
+    const key = `${v.custom.plateText || ''}|${v.custom.plateStyle || 0}`;
+    let pe = this.plateEntries.get(v.id);
+    if (!pe || pe.key !== key) {
+      if (pe) {
+        this.plateGroup.remove(pe.grp);
+        pe.fMat.map?.dispose?.(); pe.fMat.dispose();
+        pe.rMat.map?.dispose?.(); pe.rMat.dispose();
+      }
+      const fTex = makePlateTexture(v.custom.plateText, v.custom.plateStyle || 0, false);
+      const rTex = makePlateTexture(v.custom.plateText, v.custom.plateStyle || 0, true);
+      if (!fTex || !rTex) return;
+      const fMat = new THREE.MeshBasicNodeMaterial({ map: fTex });
+      const rMat = new THREE.MeshBasicNodeMaterial({ map: rTex });
+      const grp = new THREE.Group();
+      grp.matrixAutoUpdate = false;
+      const fMesh = new THREE.Mesh(this.plateGeo, fMat);
+      fMesh.rotation.y = Math.PI / 2;
+      const rMesh = new THREE.Mesh(this.plateGeo, rMat);
+      rMesh.rotation.y = -Math.PI / 2;
+      grp.add(fMesh, rMesh);
+      this.plateGroup.add(grp);
+      pe = { key, grp, fMesh, rMesh, fMat, rMat };
+      this.plateEntries.set(v.id, pe);
+    }
+    const anc = plateAnchors(def, v.model);
+    const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
+    pe.fMesh.position.set(anc.fx, anc.fy, 0);
+    pe.rMesh.position.set(anc.rx, anc.ry, 0);
+    pe.grp.matrix.copy(bodyM);
+    if (stDy) pe.grp.matrix.elements[13] += stDy;
+    pe.grp.visible = true;
+  }
+  _placeCustomSpoiler(v, def, bodyM) {
+    const style = v.custom.spoiler | 0;
+    const key = `${v.model}|${style}`;
+    let se = this.spoilerEntries.get(v.id);
+    if (!se || se.key !== key) {
+      if (se) this.spoilerGroup.remove(se.grp);
+      const grp = new THREE.Group();
+      grp.matrixAutoUpdate = false;
+      const W = (def.W || 1.8) * 0.84;
+      const L = def.L || 4.5, H = def.H || 1.45;
+      const deckX = -L * 0.43;
+      const deckY = def.prof === 'suv' || def.prof === 'van' || def.prof === 'hatch' ? H * 0.94 : H * 0.68;
+      const box = (w, h, d, x, y, z, rz = 0) => {
+        const m = new THREE.Mesh(this.spoilerBox, this.spoilerMat);
+        m.scale.set(w, h, d); m.position.set(x, y, z); if (rz) m.rotation.z = rz;
+        grp.add(m);
+      };
+      if (style === 1) {
+        // Carbon Lip Spoiler
+        box(0.14, 0.04, W * 0.92, deckX - 0.04, deckY + 0.03, 0, -0.18);
+      } else if (style === 2) {
+        // Street Sport Wing
+        box(0.22, 0.035, W, deckX - 0.02, deckY + 0.16, 0, -0.08);
+        box(0.12, 0.16, 0.04, deckX, deckY + 0.08, -W * 0.30);
+        box(0.12, 0.16, 0.04, deckX, deckY + 0.08,  W * 0.30);
+      } else if (style === 3) {
+        // Tall GT3 Track Wing with endplates
+        box(0.28, 0.035, W * 1.08, deckX - 0.04, deckY + 0.30, 0, -0.10);
+        box(0.16, 0.30, 0.035, deckX, deckY + 0.15, -W * 0.32);
+        box(0.16, 0.30, 0.035, deckX, deckY + 0.15,  W * 0.32);
+        box(0.32, 0.16, 0.025, deckX - 0.04, deckY + 0.30, -W * 0.54);
+        box(0.32, 0.16, 0.025, deckX - 0.04, deckY + 0.30,  W * 0.54);
+      } else {
+        // Twin-Blade Drift Wing
+        box(0.24, 0.03, W * 1.12, deckX - 0.03, deckY + 0.24, 0, -0.07);
+        box(0.20, 0.03, W * 1.06, deckX - 0.09, deckY + 0.36, 0, -0.14);
+        box(0.16, 0.36, 0.035, deckX - 0.02, deckY + 0.18, -W * 0.34);
+        box(0.16, 0.36, 0.035, deckX - 0.02, deckY + 0.18,  W * 0.34);
+        box(0.34, 0.22, 0.025, deckX - 0.06, deckY + 0.30, -W * 0.56);
+        box(0.34, 0.22, 0.025, deckX - 0.06, deckY + 0.30,  W * 0.56);
+      }
+      this.spoilerGroup.add(grp);
+      se = { key, grp };
+      this.spoilerEntries.set(v.id, se);
+    }
+    const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
+    se.grp.matrix.copy(bodyM);
+    if (stDy) se.grp.matrix.elements[13] += stDy;
+    se.grp.visible = true;
   }
 }
 // an instanced model's count and the ranges of its per-car attributes to upload (empty ones cost a draw call: hidden)
@@ -535,16 +731,21 @@ function contactGeometry() { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(
 // (v0.66) the quad is the car's own length and a touch over its width, and the shadow a soft oval (a power-2.6
 // superellipse, fading from its middle) instead of a power-6 rounded box half a metre wider than the car, whose
 // square dark ends showed past the bumpers; the tyres' darker contact patches under the four corners stay
-const SHADOW_L = 1.0, SHADOW_W = 1.05;
+const SHADOW_L = 1.04, SHADOW_W = 1.08;
 function contactMaterial() {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
   const p = positionGeometry, q = vec2(abs(p.x).mul(2), abs(p.z).mul(2));
-  const d = q.x.pow(2.6).add(q.y.pow(2.6)).pow(1 / 2.6);
-  const body = smoothstep(1.0, 0.25, d);
-  const tyres = smoothstep(0.13, 0.0, length(vec2(abs(p.x).sub(0.3).mul(2.4), abs(p.z).sub(0.38).mul(3.2))));
+  const d = q.x.pow(2.8).add(q.y.pow(2.8)).pow(1 / 2.8);
+  const body = smoothstep(1.0, 0.34, d);
+  const core = smoothstep(0.84, 0.16, d);
+  const tyres = smoothstep(0.14, 0.0, length(vec2(abs(p.x).sub(0.32).mul(2.3), abs(p.z).sub(0.39).mul(3.1))));
   m.colorNode = vec3(0, 0, 0);
-  m.opacityNode = body.mul(0.5).add(tyres.mul(0.3)).min(0.72).mul(float(1).sub(U.night.mul(0.35)));
+  m.opacityNode = body.mul(0.46).add(core.mul(0.28)).add(tyres.mul(0.34)).min(0.86).mul(float(1).sub(U.night.mul(0.42)));
   return m;
 }
-export const PAINTS = [0xe8e8e8, 0x1a1a1a, 0x9a9da0, 0x3a3d42, 0x6e7378, 0x8a1c1c, 0x1d3d7a, 0x234a33, 0xb8b3a6, 0x3d2b23, 0xc9c9c4, 0x0f2240, 0x5b6770, 0xd4d0c8, 0x7a1f2e, 0x2f2f33];
+export const PAINTS = [
+  0xf4f5f0, 0x16171a, 0x9a9da0, 0x3a3d42, 0x6e7378, 0xa8161e, 0x154496, 0x145233,
+  0xb8b3a6, 0x4a2f22, 0xc8cdd4, 0x10254a, 0x5b6770, 0xd4d0c8, 0x7a1f2e, 0x2f2f33,
+  0x0a6c7a, 0x9e5428, 0x3a145c, 0xcfb997,
+];

@@ -34,8 +34,8 @@ const DECK_MAX = {
 };
 // steepest a road of each class may run before the ground under it counts as a hole or a lump
 const ENVELOPE = {
-  motorway: 0.05, motorway_link: 0.07, trunk: 0.06, trunk_link: 0.08, primary: 0.08, primary_link: 0.09,
-  secondary: 0.09, secondary_link: 0.1, tertiary: 0.11, busway: 0.08,
+  motorway: 0.036, motorway_link: 0.052, trunk: 0.045, trunk_link: 0.062, primary: 0.056, primary_link: 0.068,
+  secondary: 0.064, secondary_link: 0.074, tertiary: 0.072, unclassified: 0.078, residential: 0.080, busway: 0.062,
 };
 
 // ---------------------------------------------------------------------------------------------------
@@ -426,6 +426,23 @@ export function alignRoads(net, rail = null) {
       }
     }
     for (let e = 0; e < nE; e++) if (ordinary(e)) { const s = ps[e], c = pc[e]; if (!nodeBr[ea[e]]) gN[ea[e]] = gs[s]; if (!nodeBr[eb[e]]) gN[eb[e]] = gs[s + c - 1]; }
+    // Gentle interior vertical smoothing (v0.81): removes small LIDAR sawtooth dips/humps on roads & side roads
+    // without moving junction nodes or altering bridge clearances (clamped to ±0.35 m of the envelope).
+    const baseGs = Float32Array.from(gs);
+    for (let sp = 0; sp < 3; sp++) {
+      for (let e = 0; e < nE; e++) {
+        if (!ordinary(e)) continue;
+        const s = ps[e], c = pc[e];
+        if (c < 3) continue;
+        for (let k = 1; k + 1 < c; k++) {
+          const i = s + k;
+          const d0 = Math.max(0.5, arc[i] - arc[i - 1]), d1 = Math.max(0.5, arc[i + 1] - arc[i]);
+          const target = (gs[i - 1] * d1 + gs[i + 1] * d0) / (d0 + d1);
+          const next = gs[i] + (target - gs[i]) * 0.25;
+          gs[i] = Math.max(baseGs[i] - 0.15, Math.min(baseGs[i] + 0.35, next));
+        }
+      }
+    }
   }
 
   // ---- chains: bridge spans (and their connectors) joined through shared nodes
@@ -678,10 +695,10 @@ export function alignRoads(net, rail = null) {
       let reach = 0;
       for (let q = 1; q < c; q++) {
         const k = fwd ? s + q : s + c - 1 - q, d = fwd ? arc[k] : Le - arc[k];
-        if (d > 45) break;
-        if (d <= 6 || ynew[k] - g0[k] > 1.2) reach = d; else break;
+        if (d > 55) break;
+        if (d <= 8 || ynew[k] - g0[k] > 0.35) reach = d; else break;
       }
-      reach = Math.max(reach, Math.min(6, Le));
+      reach = Math.max(reach, Math.min(8, Le));
       if (!net.slabRange.has(e)) net.slabRange.set(e, []);
       net.slabRange.get(e).push(fwd ? [0, reach] : [Le - reach, Le]);
     }

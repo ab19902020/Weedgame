@@ -179,14 +179,20 @@ export class SignalRenderer {
     for (const m of [this.poles, this.lamps, this.beacons, this.globes]) m.instanceMatrix.needsUpdate = true;
     this.lamps.instanceColor.needsUpdate = true; this.globes.instanceColor.needsUpdate = true;
   }
-  // nearest lit lamps for wet-road reflections
-  nearLights(cam, out, max) {
+  // nearest lit lamps for wet-road reflections (night-weighted and restrained so junctions never flood the tarmac)
+  nearLights(cam, out, max, night = 1) {
+    if (night <= 0.15) return;
+    let added = 0;
+    const inten = 0.28 * night;
     for (const h of this.heads) {
-      if (out.length >= max) break;
-      const dx = h.x - cam.x, dz = h.z - cam.z; if (dx * dx + dz * dz > 90 * 90 || h.ped || h.gy == null) continue;
+      if (out.length >= max || added >= 4) break;
+      const dx = h.x - cam.x, dz = h.z - cam.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 45 * 45 || h.ped || h.gy == null) continue;
       const a = this.sig.aspect(h.ci, h.g);
-      const col = a === 'G' ? [0.1, 1, 0.4] : a === 'A' ? [1, 0.6, 0] : [1, 0.08, 0.03];
-      out.push([h.x, h.gy + 3, h.z, 1.2, ...col, dx * dx + dz * dz]);
+      const col = a === 'G' ? [0.1, 0.9, 0.35] : a === 'A' ? [0.95, 0.55, 0.05] : [0.95, 0.1, 0.04];
+      out.push([h.x, h.gy + 3, h.z, inten, ...col, d2 + 225]);
+      added++;
     }
   }
 }

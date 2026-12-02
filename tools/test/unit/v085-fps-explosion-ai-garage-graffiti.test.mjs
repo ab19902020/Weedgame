@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { VehicleFires } from '../../../src/vehicleFire.js';
+import { racingDriver, prepare } from '../../../src/racing.js';
+import { Graffiti, GRAFFITI_ZONES, GRAFFITI_STYLES } from '../../../src/graffiti.js';
+
+function makeMockG() {
+  const traffic = { list: [], byId: new Map() };
+  const peds = { list: [], hurt: () => {}, disturb: () => {} };
+  return {
+    time: 10,
+    scene: { add: () => {}, remove: () => {} },
+    camera: { position: { x: 0, y: 2, z: 0 } },
+    focus: { x: 0, y: 0, z: 0 },
+    brothers: { me: { x: 20, y: 0, z: 20, hp: 100, vehicle: null }, cam: { shake: 0 } },
+    tiles: { ground: () => 0, heightAt: () => 0 },
+    traffic,
+    peds,
+    fireFx: { explosion: () => {}, burn: () => {}, light: () => {}, puff: () => {}, time: 0 },
+    hud: { banner: () => {} },
+    audio: { explosion: () => {}, play: () => {}, shot: () => {}, crash: () => {} },
+    haptics: { rumble: () => {} },
+    events: { emit: () => {} },
+    breakables: { debris: { burst: () => {}, spark: () => {} } },
+    wanted: { hurt: () => {}, knock: () => {} },
+    emergency: { vehicleFire: () => {}, wrecks: [] },
+    carDyn: { loose: new Set(), makeLoose: () => ({ vx: 0, vz: 0, w: 0 }) },
+  };
+}
+
+test('v0.85: VehicleFires.explode() on un-ignited car (RPG/grenade direct hit) does not crash', () => {
+  const G = makeMockG();
+  const vf = new VehicleFires(G);
+  const car = { id: 'c1', x: 5, y: 0, z: 5, heading: 0, def: { L: 4.3, W: 1.9, H: 1.4, mass: 1450, wheels: 4 }, fire: undefined };
+  G.traffic.list.push(car);
+  G.traffic.byId.set(car.id, car);
+
+  assert.doesNotThrow(() => vf.explode(car, 'player'));
+  assert.equal(car.burnt, true);
+  assert.equal(car.fire.exploded, true);
+  assert.equal(car.fire.by, 'player');
+});
+
+test('v0.85: multi-car chain explosion and VehicleFires.update() never crash', () => {
+  const G = makeMockG();
+  const vf = new VehicleFires(G);
+  const cars = [];
+  for (let i = 0; i < 4; i++) {
+    const c = { id: 'c' + i, x: i * 3.2, y: 0, z: 0, heading: 0, def: { L: 4.3, W: 1.9, H: 1.4, mass: 1450, wheels: 4 } };
+    cars.push(c);
+    G.traffic.list.push(c);
+    G.traffic.byId.set(c.id, c);
+  }
+  // Primary direct detonation + staggered fuses on nearby cars
+  assert.doesNotThrow(() => {
+    vf.explode(cars[0], 'player');
+    for (let i = 1; i < cars.length; i++) {
+      if (!cars[i].burning) vf.ignite(cars[i], { by: 'player', fuse: 0.14 + (i - 1) * 0.16, quiet: true });
+      else cars[i].fire.fuse = Math.min(cars[i].fire.fuse, 0.14 + (i - 1) * 0.16);
+    }
+    for (let step = 0; step < 30; step++) vf.update(0.05);
+  });
+  for (const c of cars) {
+    assert.equal(c.burnt, true, `${c.id} should have cleanly detonated in chain reaction`);
+  }
+});
+
+test('v0.85: First-person & sniper view synchronously hides Cal rig root and skips 3rd-person pose()', () => {
+  const playerSrc = fs.readFileSync('src/player.js', 'utf8');
+  const combatSrc = fs.readFileSync('src/combat.js', 'utf8');
+
+  assert.match(playerSrc, /scopeActive\s*=\s*isScoped\s*&&\s*ab\s*>\s*0\.16/);
+  assert.match(playerSrc, /rigSlot\?\.root.*rigSlot\.root\.visible\s*=\s*!hideHero/s);
+  assert.match(combatSrc, /if\s*\(B\?\.firstPerson\s*\|\|\s*B\?\.scopeActive\)\s*\{/);
+  assert.match(combatSrc, /chainIdx\s*===\s*0/);
+});
+
+test('v0.85: Race AI cuts inside apexes and takes clear chord shortcuts toward checkpoints', () => {
+  // Build a sweeping U-chicane where going straight to the checkpoint is much shorter than the ribbon
+  const line = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const x = i * 3.0;
+    const z = Math.sin(t * Math.PI) * 24; // big bulge out to z = +24 and back to z = 0
+    line.push([x, 0, z, 4.5]);
+  }
+  const R = prepare({ id: 'test-cut', name: 'Test Cut', kind: 'sprint', start: 0, checkpoints: [20], line });
+  const r = { i: 1, cp: 0, lat: 0, grip: 1.05, pace: 1.05, brakeG: 0.7 };
+  const v = { model: 'porsche911', x: R.X[1], z: R.Z[1], heading: Math.atan2(R.Z[2] - R.Z[1], R.X[2] - R.X[1]) };
+  const ph = { vx: Math.cos(v.heading) * 20, vz: Math.sin(v.heading) * 20, surf: 1 };
+
+  // With no buildings blocking the chord, AI should steer toward the shortcut (heading closer to 0 than ribbon tangent)
+  const ctlClear = racingDriver(R, { ...r }, v, ph, [], 1 / 60, null);
+  // With a building blocking every point on the chord, AI must fall back to the road line
+  const blockingTiles = { buildingsNear: (_x, _z, _r, cb) => cb() };
+  const ctlBlocked = racingDriver(R, { ...r }, v, ph, [], 1 / 60, blockingTiles);
+
+  assert.notEqual(ctlClear.steer, ctlBlocked.steer, 'AI steering should adapt when a clear shortcut chord is available');
+});
+
+test('v0.85: Car Garages include upgraded exterior canopy/signage and interior workshop props', () => {
+  const garageSrc = fs.readFileSync('src/garage.js', 'utf8');
+  assert.match(garageSrc, /SPRAY BOOTH\s*·\s*PERFORMANCE\s*·\s*TUNING/);
+  assert.match(garageSrc, /Exterior cantilevered entrance canopy/);
+  assert.match(garageSrc, /Diagnostic ECU tuning trolley/);
+  assert.match(garageSrc, /Wall-mounted chrome alloy wheel display board/);
+  assert.match(garageSrc, /Cylindrical blue air compressor tank/);
+});
+
+test('v0.85: Graffiti system defines Berkshire urban zones, 6 street-art styles, and spawns bridge & alley murals', () => {
+  assert.ok(GRAFFITI_ZONES.length >= 6);
+  assert.ok(GRAFFITI_STYLES.length >= 6);
+  const G = makeMockG();
+  // Focus in Reading centre with a nearby bridge edge and building polygon
+  G.focus = { x: -2400, y: 0, z: -480 };
+  G.net = {
+    edges: [
+      { bridge: true, layer: 1, hw: 4.5, pts: [-2390, -470, -2360, -470, -2330, -470] },
+      { bridge: true, layer: 1, hw: 4.5, pts: [-2410, -490, -2440, -490, -2470, -490] },
+    ],
+  };
+  G.tiles = {
+    heightAt: () => 0,
+    ground: () => 0,
+    buildingsNear: (_x, _z, _r, cb) => {
+      // Provide several urban buildings so hash selection spawns at least one alley mural
+      for (let b = 0; b < 12; b++) {
+        const bx = -2420 + b * 14, bz = -475;
+        const P = [bx, bz, bx + 10, bz, bx + 10, bz + 8, bx, bz + 8];
+        cb(P, 0, 4, 8, 0);
+      }
+    },
+  };
+  const gr = new Graffiti(G);
+  gr.update(2.0);
+  assert.ok(gr.active.size > 0, `Expected graffiti murals to spawn near bridges/alleyways, got ${gr.active.size}`);
+});

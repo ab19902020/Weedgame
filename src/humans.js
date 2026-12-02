@@ -865,6 +865,7 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 export class People {
   constructor(scene, shadows) {
     this.list = [];
+    this.shadowsOn = !!shadows;
     this.rigs = new RiggedPeople(scene);
     // near (within LOD_NEAR: fingers, ears), mid (to LOD_MID) and far; near and mid cast shadows
     this.sets = CAP.map((max, lod) => {
@@ -874,12 +875,14 @@ export class People {
     });
     this.tris = this.sets.map(s => s.geo.index.count / 3);
     this.cnt = [0, 0, 0];
-    // the citizen pack: one batch per citizen, at every distance (each is lighter than the procedural near body)
-    this.cit = null; this.citN = [];
+    this.setShadow = [false, false, false];
+    // the citizen pack: one batch per citizen, up close (far citizens fold into the single shared far batch)
+    this.cit = null; this.citN = []; this.citShadow = [];
     loadCitizens().then(C => {
       if (!C) return;
       this.cit = C.models.map(g => { const set = makeBatch(g, C.material, CIT_CAP, shadows); scene.add(set.mesh); return set; });
       this.citN = this.cit.map(() => 0);
+      this.citShadow = this.cit.map(() => false);
     });
     // without shadow maps: a soft dark blob on the ground under everyone, as games did before them
     this.blobs = null;
@@ -933,37 +936,61 @@ export class People {
     if (citizen != null) look.h = CITIZENS[citizen].h * (0.97 + r() * 0.06);
     return look;
   }
-  draw(actors, camPos, maxDist = 160, dt = 0) {
-    const cnt = this.cnt; cnt[0] = cnt[1] = cnt[2] = 0;
+  draw(actors, camPos, maxDist = 160, dt = 0, camInfo = null, budget = null) {
+    const cnt = this.cnt, setShadow = this.setShadow;
+    cnt[0] = cnt[1] = cnt[2] = 0;
+    setShadow[0] = setShadow[1] = setShadow[2] = false;
     const detailed = this.rigs.update(actors, camPos, dt);
     const n2 = LOD_NEAR * LOD_NEAR, m2 = LOD_MID * LOD_MID, max2 = maxDist * maxDist;
-    const cit = this.cit, citN = this.citN; for (let k = 0; k < citN.length; k++) citN[k] = 0;
+    const shadowReach = (budget?.shadow?.extent || 40) + 10, shadowReach2 = shadowReach * shadowReach;
+    // Distant citizens fold into the single shared far crowd batch, saving up to 14 draw calls in town centres
+    const citMax = maxDist <= 90 ? 38 : maxDist <= 125 ? 50 : 75, citMax2 = citMax * citMax;
+    const visFn = camInfo?.visible;
+    const cit = this.cit, citN = this.citN, citShadow = this.citShadow;
+    for (let k = 0; k < citN.length; k++) { citN[k] = 0; citShadow[k] = false; }
     for (const a of actors) {
       if (!a.visible || detailed.has(a.id)) continue;
       const dx = a.x - camPos.x, dz = a.z - camPos.z, d2 = dx * dx + dz * dz;
       if (d2 > max2) continue;
-      // one of the citizens (not on duty in uniform): its own batch
+      const inShadow = d2 <= shadowReach2;
+      if (visFn && !inShadow && !visFn(a.x, (a.y || 0) + 1.0, a.z, 2.0)) continue;
+      // one of the citizens (not on duty in uniform): its own crisp batch up close, single far batch past citMax
       const ci = a.look?.citizen;
-      if (cit && ci != null && !a.hiVis && citN[ci] < CIT_CAP) { writeCrowdMember(cit[ci], citN[ci]++, a, true); continue; }
+      if (cit && ci != null && !a.hiVis && d2 < citMax2 && citN[ci] < CIT_CAP) {
+        if (inShadow) citShadow[ci] = true;
+        writeCrowdMember(cit[ci], citN[ci]++, a, true);
+        continue;
+      }
       // full levels hand over to the next one down
-      let lod = d2 < n2 ? 0 : d2 < m2 ? 1 : 2;
+      let lod = (cit && ci != null && !a.hiVis && d2 >= citMax2) ? 2 : (d2 < n2 ? 0 : d2 < m2 ? 1 : 2);
       while (lod < 2 && cnt[lod] >= this.sets[lod].max) lod++;
       if (cnt[lod] >= this.sets[lod].max) continue;
+      if (inShadow && lod < 2) setShadow[lod] = true;
       writeCrowdMember(this.sets[lod], cnt[lod]++, a);
     }
     if (this.blobs) {
       let n = 0; const B = this.blobs, m = this._bm;
       for (const a of actors) {
         if (!a.visible || n >= 300 || (a.fall || 0) > 0.5 || a.react?.dead) continue;
-        const dx = a.x - camPos.x, dz = a.z - camPos.z; if (dx * dx + dz * dz > 70 * 70) continue;
+        const dx = a.x - camPos.x, dz = a.z - camPos.z, d2 = dx * dx + dz * dz;
+        if (d2 > 65 * 65) continue;
+        if (visFn && d2 > 16 * 16 && !visFn(a.x, (a.y || 0) + 0.5, a.z, 1.5)) continue;
         m.makeScale(0.85, 1, 0.85); m.elements[12] = a.x; m.elements[13] = (a.y || 0) + 0.03; m.elements[14] = a.z;
         B.setMatrixAt(n++, m);
       }
-      B.count = n; if (n) B.instanceMatrix.needsUpdate = true;
+      B.count = n; B.visible = n > 0; if (n) B.instanceMatrix.needsUpdate = true;
     }
     let n = 0;
-    for (let k = 0; k < 3; k++) { commitBatch(this.sets[k], cnt[k]); n += cnt[k]; }
-    if (cit) for (let k = 0; k < cit.length; k++) { commitBatch(cit[k], citN[k]); n += citN[k]; }
+    for (let k = 0; k < 3; k++) {
+      this.sets[k].mesh.castShadow = this.shadowsOn && k < 2 && setShadow[k];
+      commitBatch(this.sets[k], cnt[k]);
+      n += cnt[k];
+    }
+    if (cit) for (let k = 0; k < cit.length; k++) {
+      cit[k].mesh.castShadow = this.shadowsOn && citShadow[k];
+      commitBatch(cit[k], citN[k]);
+      n += citN[k];
+    }
     return n + detailed.size;
   }
 }

@@ -87,35 +87,35 @@ export class Gore {
     const gy = G.tiles.ground(p.x, p.z, p.y + 0.5) ?? ped.y ?? p.y - 1;
     // the wall close behind them, if there is one (out of the exit side)
     const wall = this.findWall(p, d, 4.2);
-    // the exit: a cone of droplets on along the line, a mist behind
-    const n = Math.round((head ? 30 : limb ? 12 : 20) * big);
+    // the exit: a high-velocity cone of arterial droplets + fine mist along the shot line
+    const n = Math.round((head ? 44 : limb ? 16 : 28) * big);
     for (let k = 0; k < n; k++) {
-      const spread = head ? 0.5 : 0.36;
-      _d.set(d.x + rnd(-spread, spread), d.y + rnd(-0.15, spread * 0.8), d.z + rnd(-spread, spread)).normalize();
-      const sp = rnd(2.2, head ? 8.5 : 6.5) * (o.big ? 1.25 : 1);
-      this.drop(p.x + d.x * 0.12, p.y + d.y * 0.12, p.z + d.z * 0.12, _d.x * sp, _d.y * sp + rnd(0.2, 1.2), _d.z * sp, rnd(0.008, head ? 0.03 : 0.024), gy, wall);
+      const spread = head ? 0.54 : 0.38;
+      _d.set(d.x + rnd(-spread, spread), d.y + rnd(-0.18, spread * 0.85), d.z + rnd(-spread, spread)).normalize();
+      const sp = rnd(2.4, head ? 9.5 : 7.2) * (o.big ? 1.28 : 1);
+      this.drop(p.x + d.x * 0.12, p.y + d.y * 0.12, p.z + d.z * 0.12, _d.x * sp, _d.y * sp + rnd(0.25, 1.35), _d.z * sp, rnd(0.009, head ? 0.034 : 0.026), gy, wall);
     }
-    // the entry: a little blown back towards the gun
-    for (let k = 0; k < (head ? 6 : 4); k++) {
-      _d.set(-d.x + rnd(-0.5, 0.5), rnd(0, 0.6), -d.z + rnd(-0.5, 0.5)).normalize();
-      const sp = rnd(0.8, 2.4); this.drop(p.x - d.x * 0.1, p.y, p.z - d.z * 0.1, _d.x * sp, _d.y * sp, _d.z * sp, rnd(0.006, 0.014), gy, null);
+    // the entry: realistic blowback mist + fine droplets towards the shooter
+    for (let k = 0; k < (head ? 10 : 6); k++) {
+      _d.set(-d.x + rnd(-0.55, 0.55), rnd(0.05, 0.65), -d.z + rnd(-0.55, 0.55)).normalize();
+      const sp = rnd(0.9, 2.8); this.drop(p.x - d.x * 0.1, p.y, p.z - d.z * 0.1, _d.x * sp, _d.y * sp, _d.z * sp, rnd(0.007, 0.016), gy, null);
     }
     const fx = G.combat?.fx;
     if (fx) {
       _p.set(p.x + d.x * 0.2, p.y + 0.02, p.z + d.z * 0.2);
-      fx.puff(_p, _d.copy(d).multiplyScalar(head ? 2.4 : 1.7), [0.2, 0.009, 0.007], head ? 0.85 : 0.7, 0.08, (head ? 0.95 : 0.6) * (o.big ? 1.3 : 1), head ? 0.9 : 0.65);
-      fx.puff(_p.set(p.x - d.x * 0.05, p.y, p.z - d.z * 0.05), _d.copy(d).multiplyScalar(-0.5), [0.17, 0.008, 0.006], 0.5, 0.04, 0.22, 0.4);
+      fx.puff(_p, _d.copy(d).multiplyScalar(head ? 2.6 : 1.9), [0.22, 0.008, 0.006], head ? 0.92 : 0.78, 0.09, (head ? 1.1 : 0.72) * (o.big ? 1.32 : 1), head ? 0.95 : 0.72);
+      fx.puff(_p.set(p.x - d.x * 0.05, p.y, p.z - d.z * 0.05), _d.copy(d).multiplyScalar(-0.55), [0.18, 0.007, 0.005], 0.55, 0.05, 0.28, 0.48);
     }
-    // spatter: up the wall behind, or across the ground
+    // spatter: up the wall behind, or across the ground in the direction of the shot
     if (wall) {
       const hy = p.y + d.y * wall.t, tx = d.x - wall.nx * (d.x * wall.nx + d.z * wall.nz), tz = d.z - wall.nz * (d.x * wall.nx + d.z * wall.nz);
-      const size = rnd(0.5, 0.8) * (head ? 1.35 : limb ? 0.65 : 1) * (o.big ? 1.25 : 1);
-      this.decal(WALL, wall.x, Math.max(gy + 0.15, hy), wall.z, wall.nx, 0, wall.nz, tx, tz, size * 1.7, size, 0.95);
+      const size = rnd(0.6, 0.95) * (head ? 1.4 : limb ? 0.7 : 1.1) * (o.big ? 1.28 : 1);
+      this.decal(WALL, wall.x, Math.max(gy + 0.15, hy), wall.z, wall.nx, 0, wall.nz, tx, tz, size * 1.75, size, 0.96);
     } else {
-      const t = rnd(1.1, 2.2) * (head ? 1.2 : 1), sx = p.x + d.x * t, sz = p.z + d.z * t, sy = G.tiles.ground(sx, sz, gy + 1) ?? gy;
+      const t = rnd(1.0, 2.3) * (head ? 1.25 : 1), sx = p.x + d.x * t, sz = p.z + d.z * t, sy = G.tiles.ground(sx, sz, gy + 1) ?? gy;
       if (Math.abs(sy - gy) < 0.6 && !G.tiles.insideBuilding?.(sx, sz, sy + 0.3)) {
-        const size = rnd(0.45, 0.75) * (head ? 1.3 : limb ? 0.6 : 1) * (o.big ? 1.2 : 1);
-        this.decal(SPLASH, sx - d.x * size * 0.4, sy, sz - d.z * size * 0.4, 0, 1, 0, d.x, d.z, size * 2, size * 0.85, 0.92);
+        const size = rnd(0.55, 0.88) * (head ? 1.38 : limb ? 0.65 : 1.08) * (o.big ? 1.25 : 1);
+        this.decal(SPLASH, sx - d.x * size * 0.4, sy, sz - d.z * size * 0.4, 0, 1, 0, d.x, d.z, size * 2.1, size * 0.9, 0.95);
       }
     }
     this.wound(ped, p, d, o);
@@ -255,9 +255,9 @@ export class Gore {
       for (const w of p.wounds || []) { if (w.r < w.r1) { w.r = Math.min(w.r1, w.r + dt * (p.dead ? 0.03 : 0.012)); busy = true; } w.k = Math.min(1, w.k + dt * 0.05); }
       if (!busy && !(p.wound && !p.dead)) this.wounded.delete(p);
       // drips behind someone getting away hurt
-      if (!p.dead && p.wound && (p.speedNow || 0) > 0.4 && !p.carried) {
+      if (!p.dead && p.wound && (p.speedNow || 0) > 0.35 && !p.carried) {
         p._dripD = (p._dripD || 0) + p.speedNow * dt;
-        if (p._dripD > (p.wound.zone === 'leg' ? 0.55 : 0.9)) { p._dripD = 0; this.drip(p.x, (G.tiles.ground(p.x, p.z, (p.y || 0) + 0.5) ?? p.y) + 0.002, p.z); }
+        if (p._dripD > (p.wound.zone === 'leg' ? 0.42 : 0.65)) { p._dripD = 0; this.drip(p.x, (G.tiles.ground(p.x, p.z, (p.y || 0) + 0.5) ?? p.y) + 0.002, p.z); }
       }
     }
   }

@@ -21,6 +21,7 @@ import { presets } from './graphics.js';
 import { ROLES } from './riggedPeople.js';
 import { STATES } from './weather.js';
 import { isElectric } from './propulsion.js';
+import { COASTAL_SITES } from './island.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
@@ -347,11 +348,13 @@ export class DevMenu {
     // ================================================================ Travel
     section('Go to', 'travel');
     row('Home', [btn('Woodley front door', () => { const h = G.interiors.sites.find(s => s.brothersHome); if (h) { this.toggle(false); G.teleport(h.dx, h.dz); } }, 'woodley-front-door', 'home house')]);
+    row('Coastal resorts & beaches', COASTAL_SITES.map(s => btn(`${s.name} (${s.biome === 'rocky' ? 'cliffs' : 'beach'})`, () => { this.toggle(false); G.teleport(s.cx, s.cz); toast(`${s.name} · ${s.district}`); }, 'coast-' + slug(s.name), `coast beach cliff island hotel restaurant resort ${s.biome} ${s.district} ${s.kind}`)));
     row('Towns', G.manifest.districts.filter(di => !/hamlet|neighbourhood/.test(di.kind || '')).map(di => btn(di.name, () => G.teleport(di.x, di.z), 'goto-' + slug(di.name), 'town district teleport')));
     row('Test spots', this.spots.map(([n, x, z, h]) => btn(n, () => G.teleport(x, z, h), 'spot-' + slug(n), 'landmark teleport')));
     const nearest = list => { const b = me(); let best = null, bd = Infinity; for (const p of list) { const m = Math.hypot(p.x - b.x, p.z - b.z); if (m < bd) { best = p; bd = m; } } return best; };
     const goNear = (label, list, find) => btn(label, () => { const p = nearest(list()); if (!p) return toast('None found'); G.teleport(p.x, p.z); toast((p.name || p.title || label) + ''); }, 'near-' + slug(label), find);
     row('Nearest', [goNear('TechZone', () => G.techShop?.stores || [], 'shop drone fishing'),
+      goNear('Custom Garage', () => G.garage?.sites || [], 'garage paint neon custom'),
       goNear('Petrol station', () => G.fuel?.stations || [], 'fuel'),
       goNear('Train station', () => G.transit?.stations || [], 'rail'),
       goNear('Enterable building', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title })), 'interior door')]);
@@ -377,6 +380,7 @@ export class DevMenu {
     locate('Train station', () => G.transit.stations),
     locate('Bus stop', () => G.net.busStops.map(([x, z, name]) => ({ x, z, name }))),
     locate('Building entrance', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title }))),
+    locate('Custom Garage', () => G.garage?.sites || []),
     locate('Petrol station', () => G.fuel.stations || [])]);
 
     // ================================================================ World

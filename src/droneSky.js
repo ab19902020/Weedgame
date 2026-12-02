@@ -165,10 +165,22 @@ export class DroneSky {
       const hb = new Int16Array(await (await fetch(base + meta.height)).arrayBuffer());
       const tex = await new THREE.TextureLoader().loadAsync(base + meta.colour);
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true;
+      const island = this.G.island;
+      const seaY = island?.seaY ?? 12.0;
       const gx = meta.gx, gz = meta.gz, pos = new Float32Array(gx * gz * 3), uv = new Float32Array(gx * gz * 2);
       for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
         const k = j * gx + i;
-        pos[k * 3] = meta.x0 + i * meta.step; pos[k * 3 + 1] = hb[k] * meta.scale; pos[k * 3 + 2] = meta.z0 + j * meta.step;
+        const wx = meta.x0 + i * meta.step, wz = meta.z0 + j * meta.step;
+        let wy = hb[k] * meta.scale;
+        if (island) {
+          const tx = Math.floor(wx / 256), tz = Math.floor(wz / 256);
+          if (!island.hasLand(tx, tz)) {
+            const key = `${tx}_${tz}`;
+            // On coastal ring tiles match the smooth coastline; beyond the coast sink cleanly below the ocean
+            wy = island.isCoastTile(key) ? (island.sampleCoast(wx, wz).y - 0.8) : (seaY - 10.0);
+          }
+        }
+        pos[k * 3] = wx; pos[k * 3 + 1] = wy; pos[k * 3 + 2] = wz;
         uv[k * 2] = (i * meta.step) / meta.w; uv[k * 2 + 1] = 1 - (j * meta.step) / meta.h;
       }
       const idx = new Uint32Array((gx - 1) * (gz - 1) * 6); let o = 0;
@@ -179,7 +191,8 @@ export class DroneSky {
       // matte (Lambert): fields seen from a height don't glint, and a specular sheen whitened the land at a grazing view
       const mat = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
       this.far = new THREE.Mesh(geo, mat); this.far.name = 'farTerrain'; this.far.receiveShadow = false; this.far.castShadow = false; this.far.visible = false;
-      this.far.add(this.skirt(meta, hb));
+      // Only add the endless farmland skirt when NOT in island mode (otherwise it buries the ocean in grassland!)
+      if (!island) this.far.add(this.skirt(meta, hb));
       this.G.scene.add(this.far);
     } catch (e) { console.warn('far terrain', e); }
     this.loading = false;

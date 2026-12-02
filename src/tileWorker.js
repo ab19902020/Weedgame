@@ -1,7 +1,7 @@
 // Tile worker: fetches world tiles and turns them into GPU-ready typed arrays.
 // Everything here is plain math so the main thread never stalls on geometry.
 import { BIN } from './binMesh.js';
-import { planDressing, coreLevel } from './streetDressing.js';
+import { planDressing, coreLevel, planTownInfill, findRoundabouts } from './streetDressing.js';
 import { makePlan } from './interiorPlan.js';
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 import { inflate, decode } from './data.js';
@@ -103,6 +103,13 @@ function initNet(m) {
   const bays = m.bays || [];   // (NET is this message: read the flat list before replacing it with the map)
   NET.bays = new Map();
   for (let i = 0; i + 4 < bays.length; i += 5) { const e = bays[i]; if (!NET.bays.has(e)) NET.bays.set(e, []); NET.bays.get(e).push([bays[i + 1], bays[i + 2], bays[i + 3], bays[i + 4]]); }
+  NET.roundabouts = findRoundabouts(m);
+  NET.rbByTile = new Map();
+  for (const rb of NET.roundabouts) {
+    const k = `${Math.floor(rb.cx / TILE)}_${Math.floor(rb.cz / TILE)}`;
+    let list = NET.rbByTile.get(k); if (!list) NET.rbByTile.set(k, list = []);
+    list.push(rb);
+  }
 }
 
 // All driving levels, including lower flyovers and covered roads, are protected from supports.
@@ -334,7 +341,7 @@ function buildBarriers(S, ix, iz, ox, oz) {
 // Roads that climb to a bridge (net.rise, from roadProfile.js) get the ground built up under them: level
 // with the road across the carriageway and pavements, then falling away at 1:1.7. The fill stops dead at
 // a bridge end (the abutment) and never covers another road, pavement, railway, water or a building.
-const EMB_CELL = 64, EMB_SLOPE = 0.6, EMB_REC = 11;
+const EMB_CELL = 64, EMB_SLOPE = 0.52, EMB_REC = 11;
 function initEmbankments(m) {
   NET.emb = null;
   const rise = m.rise, ea = m.ea, eb = m.eb;
@@ -346,8 +353,8 @@ function initEmbankments(m) {
     if (m.flags[e] & 12) continue;   // decks and tunnels
     const s = m.pstart[e], c = m.pcount[e];
     const cn = m.classes[m.cls[e]], walk = !NET.driveCls.has(m.cls[e]);
-    const pw = m.pav[e] ? (/primary|secondary|trunk/.test(cn) ? 2.6 : 2.0) : 0.4;
-    const hw = m.width[e] / 2 + (walk ? 0.6 : pw + 0.5);
+    const pw = m.pav[e] ? (/primary|secondary|trunk/.test(cn) ? 2.8 : 2.2) : 0.6;
+    const hw = m.width[e] / 2 + (walk ? 0.65 : pw + 0.7);
     for (let k = 0; k + 1 < c; k++) {
       // next to a bridge the ground falls away under the deck, whatever the road was lifted by: always fill
       const capA = k === 0 && brNode.has(ea[e]), capB = k + 2 === c && brNode.has(eb[e]);
@@ -403,13 +410,13 @@ function embank(H, ox, oz, lcAt, edges = []) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i * STEP, z = j * STEP;
       let t = ((x - ax) * vx + (z - az) * vz) / L2, beyond = 0;
-      // at an abutment the fill runs on under the deck for one grid step as a steep spill slope, so the
+      // at an abutment the fill runs on under the deck for one grid step as a smooth spill slope, so the
       // road surface doesn't sag into the gap before the deck (never over a road, railway or water)
-      if (t < 0) { if (capA) { beyond = -t * segL; if (beyond > STEP + 0.5) continue; } t = 0; }
-      else if (t > 1) { if (capB) { beyond = (t - 1) * segL; if (beyond > STEP + 0.5) continue; } t = 1; }
+      if (t < 0) { if (capA) { beyond = -t * segL; if (beyond > STEP + 0.8) continue; } t = 0; }
+      else if (t > 1) { if (capB) { beyond = (t - 1) * segL; if (beyond > STEP + 0.8) continue; } t = 1; }
       const d = Math.hypot(x - ax - vx * t, z - az - vz * t);
       if (d > R) continue;
-      const target = ay + (by - ay) * t - 0.06 - Math.max(0, d - hw) * EMB_SLOPE - beyond * 0.6, k = j * NT + i;
+      const target = ay + (by - ay) * t - 0.05 - Math.max(0, d - hw) * EMB_SLOPE - beyond * 0.45, k = j * NT + i;
       if (target <= H[k]) continue;
       if (beyond > 0) { const cc = lcAt(x, z); if (cc === 1 || cc === 3 || cc === 4 || cc === 9) continue; }
       // (grid points on the tile edge are shared with the neighbour, which can't see this land cover: both
@@ -497,7 +504,7 @@ function profileAt(wx, wz) {
       let t = ((wx - ax) * vx + (wz - az) * vz) / L2; if (t < -0.08 || t > 1.08) continue;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const d = Math.hypot(ax + vx * t - wx, az + vz * t - wz);
-      if (d > hw + 2.2) continue;
+      if (d > hw + 4.5) continue;
       const rec = { y: ay + (by - ay) * t, d, hw };
       if (S[o + 7] & 4) { if (d < bd) { bd = d; bridge = rec; } }
       else if (d < gd) { gd = d; ground = rec; }
@@ -762,19 +769,23 @@ function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz) {
   const want = new Float32Array(tn * tn).fill(Infinity);
   for (let v = 0; v + 2 < nV; v += 3) {
     if (v >= coveredFrom && v < coveredTo) continue;
-    const id = X[v]; if (id !== 0 && id !== 5) continue;
+    const id = X[v];
+    const isRoad = id === 0 || id === 5;
+    const isWalk = id === 1 || id === 3 || id === 4;
+    if (!isRoad && !isWalk) continue;
     const ax = P[v * 3], ay = P[v * 3 + 1], az = P[v * 3 + 2], bx = P[v * 3 + 3], by = P[v * 3 + 4], bz = P[v * 3 + 5], cx = P[v * 3 + 6], cy = P[v * 3 + 7], cz = P[v * 3 + 8];
     const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (Math.abs(det) < 1e-8) continue;
-    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - S) / S)), i1 = Math.min(last, Math.floor((Math.max(ax, bx, cx) + S) / S));
-    const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - S) / S)), j1 = Math.min(last, Math.floor((Math.max(az, bz, cz) + S) / S));
+    const pad = isRoad ? S : 0;
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - pad) / S)), i1 = Math.min(last, Math.floor((Math.max(ax, bx, cx) + pad) / S));
+    const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - pad) / S)), j1 = Math.min(last, Math.floor((Math.max(az, bz, cz) + pad) / S));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i * S, z = j * S;
       const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
       let d, y;
       if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) { d = 0; y = l1 * ay + l2 * by + l3 * cy; }
       else {
-        if (i === 0 || j === 0 || i === last || j === last) continue;   // (edge vertices: only roads over them)
+        if (!isRoad || i === 0 || j === 0 || i === last || j === last) continue;   // (edge vertices: only roads over them)
         d = Infinity;
         for (const [px, py, pz, qx, qy, qz] of [[ax, ay, az, bx, by, bz], [bx, by, bz, cx, cy, cz], [cx, cy, cz, ax, ay, az]]) {
           const ex = qx - px, ez = qz - pz, t = Math.max(0, Math.min(1, ((x - px) * ex + (z - pz) * ez) / (ex * ex + ez * ez || 1)));
@@ -782,7 +793,7 @@ function carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz) {
         }
         if (d > S) continue;
       }
-      const k = j * tn + i, wv = y - 0.25 * (1 - d / S);
+      const k = j * tn + i, wv = isRoad ? (y - 0.25 * (1 - d / S)) : (y - 0.11);
       if (wv < want[k]) want[k] = wv;
     }
   }
@@ -944,8 +955,72 @@ function build(header, A, lod) {
   }
   out.terrain = { position: tp, normal: tnor, index: tidx };
 
+  // ---------------- urban infill buildings (v0.74): fill empty tarmac/hard/brownfield pockets (0 extra draw calls)
+  let infillProps = [];
+  let bHeader = header, bA = A;
+  if (NET && A.bP && A.bM) {
+    const pk = A.pk;
+    const nearPk = (x, z) => {
+      if (!pk) return false;
+      for (let k = 0; k < pk.length; k += 4) if (pk[k + 3] === 1 && Math.hypot(pk[k] - x, pk[k + 1] - z) < 15) return true;
+      return false;
+    };
+    const infillBlocked = (x, z, r) => {
+      if (blocked(x, z, r) || onTransportDeck(x, z, r) || nearPk(x, z)) return true;
+      if (inRoad(x, z, r * 0.55)) return true;
+      const y0 = hAt(x, z), y1 = hAt(x + r * 0.5, z), y2 = hAt(x - r * 0.5, z), y3 = hAt(x, z + r * 0.5), y4 = hAt(x, z - r * 0.5);
+      return Math.max(y0, y1, y2, y3, y4) - Math.min(y0, y1, y2, y3, y4) > 1.4;
+    };
+    const plan = planTownInfill(lc, ox, oz, infillBlocked);
+    infillProps = plan.props;
+    if (plan.buildings.length) {
+      const nb = plan.buildings.length, NM = 16;
+      const bP = new A.bP.constructor(A.bP.length + nb); bP.set(A.bP);
+      const bR = new A.bR.constructor(A.bR.length + nb); bR.set(A.bR);
+      const bC = new A.bC.constructor(A.bC.length + nb * 8); bC.set(A.bC);
+      const bM = new Float32Array(A.bM.length + nb * NM); bM.set(A.bM);
+      const bn = header.bn ? [...header.bn] : new Array(A.bP.length).fill('');
+      let pi = A.bP.length, ri = A.bR.length, ci = A.bC.length, mi = A.bM.length;
+      for (const b of plan.buildings) {
+        const ca = Math.cos(b.ang), sa = Math.sin(b.ang), hw = b.w * 0.5, hd = b.d * 0.5;
+        const pts = [
+          [b.x - hw * ca + hd * sa, b.z - hw * sa - hd * ca],
+          [b.x + hw * ca + hd * sa, b.z + hw * sa - hd * ca],
+          [b.x + hw * ca - hd * sa, b.z + hw * sa + hd * ca],
+          [b.x - hw * ca - hd * sa, b.z - hw * sa + hd * ca],
+        ];
+        const ys = pts.map(p => hAt(p[0], p[1]));
+        const yMin = Math.min(...ys), yMax = Math.max(...ys);
+        bP[pi++] = 1;
+        bR[ri++] = 4;
+        for (const p of pts) { bC[ci++] = Math.round(p[0] * 10); bC[ci++] = Math.round(p[1] * 10); }
+        const wallH = b.lv * 3.1 + (b.shop ? 0.65 : 0.25);
+        const roof = b.shop && b.lv >= 3 ? 0 : 1 + ((b.seed >>> 27) & 1);
+        const rh = roof ? (2.0 + ((b.seed >>> 28) & 3) * 0.25) : 0;
+        bM[mi++] = yMax - header.hmin;
+        bM[mi++] = yMin - header.hmin;
+        bM[mi++] = wallH;
+        bM[mi++] = roof;
+        bM[mi++] = rh;
+        bM[mi++] = b.x;
+        bM[mi++] = b.z;
+        bM[mi++] = b.ang;
+        bM[mi++] = b.w;
+        bM[mi++] = b.d;
+        bM[mi++] = b.shop ? 6 : 1;
+        bM[mi++] = b.lv;
+        bM[mi++] = b.shop;
+        bM[mi++] = (b.seed & 1023) + 1;
+        bM[mi++] = 0;
+        bM[mi++] = 0;
+        bn.push(b.name || '');
+      }
+      bHeader = { ...header, bn };
+      bA = { ...A, bP, bR, bC, bM };
+    }
+  }
   // ---------------- buildings (both LODs)
-  out.buildings = buildBuildings(header, A, lod, hAt, ox, oz, lcAt);
+  out.buildings = buildBuildings(bHeader, bA, lod, hAt, ox, oz, lcAt);
   // ---------------- open water (both LODs): surfaces over the carved beds, and the level grid for swimming
   if (A.wl && A.wtP && A.wtP.length) { out.water = buildWater(A, hAt); out.wl = new Int16Array(A.wl); }
   // street lamps: one standing in a carriageway (an OSM position a little off, or an inferred one at a junction
@@ -1086,26 +1161,39 @@ function build(header, A, lod) {
       else for (const tr of T3) {
         const level = (x, z) => {
           const pr = id === 0 ? profileAt(x + ox, z + oz) : null;
-          // (v0.61.4: a corner up to 2 m beyond the road's half width, a junction's flare, a dual carriageway's
-          // wider polygon, takes the road's own height too, not the bare ground's: draped on the ground there, the
-          // surface fell away from the road's profile and met its deck or its neighbour in a step, 3.6 m on the IDR)
-          const g = pr && pr.ground && pr.ground.d <= pr.ground.hw + 2 ? pr.ground : null;
-          const br = pr && pr.bridge && pr.bridge.d <= pr.bridge.hw + 0.4 ? pr.bridge : null;
-          // one height from the centreline, the same all the way across, so the earcut diagonal
-          // is not a kink. A point on a road under a bridge stays on that road.
+          // Smoothly carry road profile height across wide junction flares / laybys (hw+2 .. hw+4.2) so edges never step or dip
+          const gr = pr && pr.ground ? pr.ground : null;
+          const g = gr && gr.d <= gr.hw + 4.2 ? gr : null;
+          const br = pr && pr.bridge && pr.bridge.d <= pr.bridge.hw + 0.45 ? pr.bridge : null;
           const onGround = !!g;
-          return { onGround, g, br, y: onGround ? g.y + 0.04 : hAt(x, z) + lift };
+          let y = hAt(x, z) + lift;
+          if (onGround) {
+            const ry = g.y + 0.045;
+            if (g.d <= g.hw + 2.0) y = ry;
+            else {
+              const t = (g.d - (g.hw + 2.0)) / 2.2;
+              const s = t * t * (3 - 2 * t);
+              y = ry + (y - ry) * s;
+            }
+          }
+          return { onGround, g, br, y };
         };
         const corner = (x, z) => {
           const { onGround, br, y } = level(x, z);
-          return { x, z, y, bridge: !!(br && !onGround), by: br && !onGround ? br.y + 0.04 : null, gy: onGround ? y : null };
+          return { x, z, y, bridge: !!(br && !onGround), by: br && !onGround ? br.y + 0.045 : null, gy: onGround ? y : null };
         };
-        // a triangle steeper than any road joins two levels (a road and the one below it, where their polygons meet
-        // at a bridge's end, a slip road beside a cutting): it is split, down to 2-4 m pieces, so each piece lies on
-        // one road, and a piece still steeper is put on the level of the road under its middle, so the surface stays
-        // flat instead of sloping down into a hole (v0.61.4: Oxford Road's end at its bridge over the IDR, the IDR
-        // under Windrush Roundabout)
-        const steep = P => { for (let a = 0; a < 3; a++) { const u = P[a], v = P[(a + 1) % 3]; if (Math.abs(u.y - v.y) > 0.6 + 0.22 * Math.hypot(u.x - v.x, u.z - v.z)) return true; } return false; };
+        // Split road triangles that span a grade break, dip into terrain, or bridge two levels
+        const steep = P => {
+          for (let a = 0; a < 3; a++) {
+            const u = P[a], v = P[(a + 1) % 3], len = Math.hypot(u.x - v.x, u.z - v.z);
+            if (Math.abs(u.y - v.y) > 0.34 + 0.15 * len) return true;
+            if (len > 7.5) {
+              const my = level((u.x + v.x) * 0.5, (u.z + v.z) * 0.5).y;
+              if (Math.abs((u.y + v.y) * 0.5 - my) > 0.14) return true;
+            }
+          }
+          return false;
+        };
         const emit = (P3, depth) => {
           if (id === 0 && steep(P3)) {
             if (depth < 3) {
@@ -1114,13 +1202,9 @@ function build(header, A, lod) {
               return;
             }
             const c = level((P3[0].x + P3[1].x + P3[2].x) / 3, (P3[0].z + P3[1].z + P3[2].z) / 3);
-            const cy = c.onGround ? c.y : c.br ? c.br.y + 0.04 : null;
+            const cy = c.onGround ? c.y : c.br ? c.br.y + 0.045 : null;
             if (cy != null && P3.some(v => Math.abs(v.y - cy) <= 0.6)) P3 = P3.map(v => Math.abs(v.y - cy) > 0.6 ? { ...v, y: cy, bridge: false, by: null, gy: cy } : v);
           }
-          // (v0.61.4: a corner of the polygon that lies on the first metres of a bridge, where the at-grade road runs
-          // onto it, takes the deck's height when the rest of the triangle is road at about that level. On the bare
-          // ground there it pulled one long triangle down into the dip under the bridge: a 5 m slope across the IDR
-          // just before the Castle Hill bridge.)
           if (id === 0) P3 = P3.map(v => v.by != null && P3.some(u => u.gy != null && Math.abs(u.gy - v.by) < 2.5) ? { ...v, y: v.by, bridge: false } : v);
           if (id === 0 && P3.filter(v => v.bridge).length >= 2) return;
           tri(G, [P3[0].x, P3[0].y, P3[0].z], [P3[1].x, P3[1].y, P3[1].z], [P3[2].x, P3[2].y, P3[2].z], [0, 1, 0], null, [id]);
@@ -1133,13 +1217,12 @@ function build(header, A, lod) {
         if (cutQ && cutQ.length && inQuads(cutQ, (x0 + x1) / 2 + ox, (z0 + z1) / 2 + oz)) continue;   // (the pavement gave way to a moved road)
         if (id0 === 1 && NET?.erasePQ?.length) { const mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz; if (inQuads(NET.erasePQ, mx, mz) && !keepPave(mx, mz)) continue; }
         const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nrm = [-dz / l, 0, dx / l];
-        // the face reaches down past the sunk ground beside it (no slot of sky under a kerb), and on a draped
-        // polygon breaks where the surface does, so its top edge stays on the flags
+        // the face reaches well down past the sunk gutter beside it (no slot of sky under a kerb)
         const ts = draped ? [0, ...crossings(x0, z0, x1, z1), 1] : [0, 1];
         for (let k = 0; k + 1 < ts.length; k++) {
           const xa = x0 + dx * ts[k], za = z0 + dz * ts[k], xb = x0 + dx * ts[k + 1], zb = z0 + dz * ts[k + 1];
           const ya = hAt(xa, za), yb = hAt(xb, zb);
-          quad(G, [xa, ya - 0.28, za], [xb, yb - 0.28, zb], [xb, yb + lift, zb], [xa, ya + lift, za], nrm, null, [2]);
+          quad(G, [xa, ya - 0.42, za], [xb, yb - 0.42, zb], [xb, yb + lift, zb], [xa, ya + lift, za], nrm, null, [2]);
         }
       }
     }
@@ -1643,6 +1726,67 @@ function build(header, A, lod) {
         const v0 = vtx(); bollard(S, x, y, z); brkRec(5, v0, x, z, 0, 0, 0.1, 1.0);
       }
     }
+    // Pocket planters, benches & little lawns in empty urban tarmac/plaza spaces (v0.74)
+    for (const it of infillProps) {
+      if (dBlocked(it.x, it.z, 2.6)) continue;
+      const { x, z, ang, seed } = it, y = hAt(x, z) + 0.08;
+      if (it.kind === 'planterBenches') {
+        const Lp = 2.8 + (seed & 3) * 0.3, Wp = 1.3;
+        raisedPlanter(S, x, y, z, ang, Lp, Wp, seed); ring(x, z, ang, Lp, Wp, 0.55);
+        for (const sd of [-1, 1]) { const [bx, bz] = L(x, z, ang, 0, sd * (Wp / 2 + 0.75)); benchAt(bx, hAt(bx, bz) + 0.08, bz, sd > 0 ? ang : ang + Math.PI); }
+      } else if (it.kind === 'treeSeat') {
+        treeSeat(S, x, y, z, ang); ring(x, z, ang, 1.9, 1.9, 0.45); tree(x, y, z, 6 + (seed & 3));
+      } else if (it.kind === 'green') {
+        const Lg = 5.2, Wg = 3.2;
+        for (const sd of [-1, 1]) { boxL(S, x, z, ang, 0, sd * (Wg / 2 - 0.08), y, Lg / 2, 0.12, 0.08, 0); boxL(S, x, z, ang, sd * (Lg / 2 - 0.08), 0, y, 0.08, 0.12, Wg / 2 - 0.16, 0); }
+        boxL(S, x, z, ang, 0, 0, y, Lg / 2 - 0.16, 0.1, Wg / 2 - 0.16, 3);
+        for (const [u, w] of [[-1.7, -0.9], [1.7, 0.9], [-1.7, 0.9]]) { const [sx, sz] = L(x, z, ang, u, w); shrub(S, sx, y + 0.2, sz, 0.8); }
+        for (const u of [-0.6, 0.2, 1.0]) { const [fx, fz] = L(x, z, ang, u, -1.0); bloom(S, fx, y + 0.18, fz, ang, 0.65, [19, 20, 21][(seed >>> 4) % 3]); }
+        tree(...L(x, z, ang, 1.3, -0.2).flatMap((v, i) => i ? [y, v] : [v]), 7 + (seed & 1));
+        ring(x, z, ang, Lg, Wg, 0.25);
+        const [bx, bz] = L(x, z, ang, 0, Wg / 2 + 0.85); benchAt(bx, hAt(bx, bz) + 0.08, bz, ang + Math.PI);
+      }
+    }
+    // Landscaped roundabout islands (v0.74): stone kerb, lush turf, vibrant flowerbeds, shrubs & trees
+    const rbs = NET.rbByTile?.get(header.key);
+    if (rbs) for (const rb of rbs) {
+      const lx = rb.cx - ox, lz = rb.cz - oz;
+      if (lx < 4 || lz < 4 || lx > TILE - 4 || lz > TILE - 4) continue;
+      const r = Math.min(rb.rIn, 18);
+      if (r < 2.2) continue;
+      const y = hAt(lx, lz) + 0.08;
+      const seed = (Math.round(rb.cx) * 73856093 ^ Math.round(rb.cz) * 19349663) >>> 0;
+      // Low stone kerb + raised turf bed (two rotated squares form an octagonal island with 0 extra draw calls)
+      const turfR = Math.max(1.4, r * 0.72);
+      for (const ang of [0, Math.PI / 4]) {
+        boxL(S, lx, lz, ang, 0, 0, y, turfR, 0.18, turfR, 0);
+        boxL(S, lx, lz, ang, 0, 0, y + 0.12, turfR - 0.22, 0.14, turfR - 0.22, 3);
+      }
+      // Colourful outer flowerbed ring
+      const nF = Math.min(16, Math.max(6, Math.round(r * 1.6)));
+      const fr = Math.max(1.1, r * 0.54);
+      for (let i = 0; i < nF; i++) {
+        const a = (i / nF) * Math.PI * 2;
+        const fx = lx + Math.cos(a) * fr, fz = lz + Math.sin(a) * fr;
+        bloom(S, fx, y + 0.22, fz, a + Math.PI / 2, 0.75, [19, 20, 21][(seed + i) % 3]);
+      }
+      // Ring of evergreen shrubs
+      const nS = Math.min(10, Math.max(4, Math.round(r * 0.85)));
+      const sr = Math.max(0.9, r * 0.34);
+      for (let i = 0; i < nS; i++) {
+        const a = (i / nS) * Math.PI * 2 + 0.35;
+        const sx = lx + Math.cos(a) * sr, sz = lz + Math.sin(a) * sr;
+        shrub(S, sx, y + 0.24, sz, 0.85 + ((seed + i) & 3) * 0.14);
+      }
+      // Central ornamental tree (or trio on big roundabouts)
+      if (r >= 4.2) tree(lx, y + 0.16, lz, 7 + (seed & 3));
+      if (r >= 10.5) {
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + (seed & 7) * 0.3;
+          tree(lx + Math.cos(a) * r * 0.42, y + 0.16, lz + Math.sin(a) * r * 0.42, 6 + ((seed + i) & 3));
+        }
+      }
+    }
   }
   if (wallCol.length) {
     const B = out.buildings, col = Array.from(B.col), pts = Array.from(B.colPts);
@@ -1660,10 +1804,16 @@ function build(header, A, lod) {
     lod ? null : B => parkingBays(B, carParks, inPoly, (x, z) => hAt(x, z) + 0.09 + 0.012, inRoad));
 
   // ---------------- instances: trees, lamps, slots
+  // Keep forests (lc === 5) dense, thin excess scattered non-forest trees to ~46% so towns feel crisp & readable
   const tr = A.tr, trL = [];
   for (let k = 0; k < tr.length; k += 4) {
-    if (blocked(tr[k], tr[k + 1], 0.9) || onTransportDeck(tr[k], tr[k + 1], 0.9)) continue;     // never a trunk in the road (or on the line)
-    trL.push(tr[k], hAt(tr[k], tr[k + 1]), tr[k + 1], tr[k + 2] + (tr[k + 3] || 0) * 10);
+    const tx = tr[k], tz = tr[k + 1];
+    if (blocked(tx, tz, 0.9) || onTransportDeck(tx, tz, 0.9)) continue;     // never a trunk in the road (or on the line)
+    if (lcAt(tx, tz) !== 5) {
+      const h = (Math.imul(Math.round(tx + ox), 374761393) ^ Math.imul(Math.round(tz + oz), 668265263)) >>> 0;
+      if ((h % 100) >= 46) continue;
+    }
+    trL.push(tx, hAt(tx, tz), tz, tr[k + 2] + (tr[k + 3] || 0) * 10);
   }
   for (let k = 0; k < dressTrees.length; k += 4) trL.push(dressTrees[k], dressTrees[k + 1], dressTrees[k + 2], dressTrees[k + 3]);
   const trees = new Float32Array(trL);
@@ -1836,7 +1986,7 @@ function strip(B, pts, offset, width, yfn, id, dashOn = 0, dashOff = 0) {
 // with the tree-crown leaf material. Hedges become rows of overlapping leafy bushes over their box core;
 // grass, parks, gardens, scrub, woods, cemeteries and allotments get shrubs and a few extra trees, never
 // within 2.5 m of a road, pavement, path, car park, building, pitch or water.
-const PLANT = { 0: [0.011, 0.0024], 5: [0.03, 0], 6: [0.0015, 0.0004], 7: [0.022, 0.0042], 11: [0.022, 0.0014], 14: [0.012, 0], 15: [0.05, 0.0012], 16: [0.012, 0.002], 18: [0.012, 0.0008] };
+const PLANT = { 0: [0.011, 0.0005], 5: [0.036, 0.0018], 6: [0.0015, 0.0001], 7: [0.022, 0.001], 11: [0.024, 0.0003], 14: [0.012, 0], 15: [0.05, 0.0004], 16: [0.012, 0.0006], 18: [0.010, 0] };
 const HARD = new Set([1, 2, 3, 4, 8, 9, 10, 12, 13, 17]);
 function plantings(header, lcAt, hAt, trees, hedgeSegs, plantBlocked) {
   let seed = (header.ix * 73856093 ^ header.iz * 19349663) >>> 0;
@@ -1975,6 +2125,16 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
     const a = [x0 + left[i][0] * e0, y0 + lift, z0 + left[i][1] * e0], b = [x1 + left[i + 1][0] * e1, y1 + lift, z1 + left[i + 1][1] * e1];
     const c = [x1 - left[i + 1][0] * e1, y1 + lift, z1 - left[i + 1][1] * e1], d = [x0 - left[i][0] * e0, y0 + lift, z0 - left[i][1] * e0];
     quad(G, a, b, c, d, [0, 1, 0], null, [surfId]);
+    // Seamless approach transition apron at exposed bridge ends so tyres never see a step or seam onto/off a deck
+    const ux = dx / l, uz = dz / l;
+    if (i === 0 && (ends & 1)) {
+      const a2 = [a[0] - ux * 0.45, a[1] - 0.025, a[2] - uz * 0.45], d2 = [d[0] - ux * 0.45, d[1] - 0.025, d[2] - uz * 0.45];
+      quad(G, a2, a, d, d2, [0, 1, 0], null, [surfId]);
+    }
+    if (i === pts.length - 2 && (ends & 2)) {
+      const b2 = [b[0] + ux * 0.45, b[1] - 0.025, b[2] + uz * 0.45], c2 = [c[0] + ux * 0.45, c[1] - 0.025, c[2] + uz * 0.45];
+      quad(G, b, b2, c2, c, [0, 1, 0], null, [surfId]);
+    }
     if (!S) continue;
     // a low concrete reservation down a two-way deck, so the two directions stay on their own sides
     if (split && kind === 0) {
@@ -2010,7 +2170,7 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
     const inner = hAt(x0 + ux * Math.min(3, l), z0 + uz * Math.min(3, l));
     if (y0 - inner < 1.5) continue;
     if (site && !site.wallOk(x0 + nx * e, z0 + nz * e, x0 - nx * e, z0 - nz * e)) continue;   // never across a road or the railway
-    const g = Math.min(inner, hAt(x0 + nx * e, z0 + nz * e), hAt(x0 - nx * e, z0 - nz * e)) - 0.6;
+    const g = Math.min(inner, hAt(x0 + nx * e, z0 + nz * e), hAt(x0 - nx * e, z0 - nz * e)) - 1.1;
     if (site && !site.supportOk(x0,z0,nx,nz,e,0.15,g,y0-1.2)) continue;
     const a = [x0 + nx * e, y0 - 1.2, z0 + nz * e], b = [x0 - nx * e, y0 - 1.2, z0 - nz * e];
     quad(S, [a[0], g, a[2]], [b[0], g, b[2]], b, a, [ux, 0, uz], null, [0]);
@@ -2052,12 +2212,12 @@ function piers(S, pts, w, hAt, site) {
       if (y - g <= 3) continue;
       if (site && ((sp.free && !site.ok(x, z)) || !site.clear(x, z, y - 1.2, !!sp.free))) continue;
       const ux = sp.ux, uz = sp.uz, vx = -uz, vz = ux;
-      if (site && !site.supportOk(x,z,ux,uz,sp.along,sp.across,g-0.5,y-1.2)) continue;
-      if (site && site.piers) site.piers.push(x, z, ux, uz, sp.along, sp.across, g - 0.5, y - 1.2);
+      if (site && !site.supportOk(x,z,ux,uz,sp.along,sp.across,g-1.1,y-1.2)) continue;
+      if (site && site.piers) site.piers.push(x, z, ux, uz, sp.along, sp.across, g - 1.1, y - 1.2);
       const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + ux * a * sp.along + vx * b * sp.across, z + uz * a * sp.along + vz * b * sp.across]);
       for (let q = 0; q < 4; q++) {
         const [ax, az] = P[q], [bx, bz] = P[(q + 1) % 4];
-        quad(S, [ax, g - 0.5, az], [bx, g - 0.5, bz], [bx, y - 1.2, bz], [ax, y - 1.2, az], [(ax + bx) / 2 - x, 0, (az + bz) / 2 - z], null, [0]);
+        quad(S, [ax, g - 1.1, az], [bx, g - 1.1, bz], [bx, y - 1.2, bz], [ax, y - 1.2, az], [(ax + bx) / 2 - x, 0, (az + bz) / 2 - z], null, [0]);
       }
     }
   }
@@ -2178,6 +2338,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const segs = [];
   const walkSegs = [];
   if (NET) for (const e of header.edges) {
+    if (NET.dead?.[e]) continue;
     const drive = NET.driveCls.has(NET.cls[e]);
     const cn = NET.classes[NET.cls[e]];
     if (NET.flags[e] & 12) continue; // a tunnel or flyover is not the frontage of a house
@@ -2767,6 +2928,7 @@ function buildMarkings(header, ox, oz, hAt0, deckOf = new Map(), more = null) {
   if (!NET) return B.pack();
   const P = NET.pts, cum = NET.cum;
   for (const e of header.edges) {
+    if (NET.dead?.[e]) continue;
     const c = NET.cls[e];
     if (!NET.driveCls.has(c)) continue;
     const name = NET.classes[c];

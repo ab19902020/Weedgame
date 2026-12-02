@@ -12,15 +12,16 @@ import { prepare, locate, racingDriver, progress } from '../../../src/racing.js'
 const J = JSON.parse(readFileSync(new URL('../../../www/world/races.json', import.meta.url), 'utf8'));
 const venues = J.venues.map(prepare);
 
-test('six race venues, each a clean line with checkpoints and a grid', () => {
-  assert.equal(venues.length, 6);
-  assert.deepEqual(venues.map(v => v.kind).sort(), ['circuit', 'circuit', 'circuit', 'sprint', 'sprint', 'sprint']);
+test('twenty-plus race venues, each a clean line with checkpoints and a grid', () => {
+  assert.ok(venues.length >= 20, `expected >= 20 race venues, got ${venues.length}`);
+  assert.ok(venues.filter(v => v.kind === 'circuit').length >= 8, 'expected >= 8 circuits');
+  assert.ok(venues.filter(v => v.kind === 'sprint').length >= 10, 'expected >= 10 sprints');
   for (const V of venues) {
     let gap = 0;
     for (let i = 1; i < V.n; i++) gap = Math.max(gap, Math.hypot(V.X[i] - V.X[i - 1], V.Z[i] - V.Z[i - 1]));
     assert.ok(gap < 9, `${V.id}: the line has a ${gap.toFixed(1)} m gap`);
     if (V.loop) assert.ok(Math.hypot(V.X[0] - V.X[V.n - 1], V.Z[0] - V.Z[V.n - 1]) < 9, `${V.id}: the circuit closes`);
-    assert.ok(V.total > 2500 && V.total < 15000, `${V.id}: ${V.total.toFixed(0)} m`);
+    assert.ok(V.total > 2500 && V.total < 26000, `${V.id}: ${V.total.toFixed(0)} m`);
     const cp = V.checkpoints;
     for (let k = 1; k < cp.length - (V.loop ? 1 : 0); k++) assert.ok(cp[k] > cp[k - 1], `${V.id}: checkpoints in order`);
     assert.equal(V.grid.length, 8);

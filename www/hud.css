@@ -228,21 +228,66 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 #bAim{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*168px);bottom:calc(var(--u)*156px)}
 #bNext{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*238px);bottom:calc(var(--u)*170px);opacity:.9}
 #btns #bAim.on{background:radial-gradient(circle at 50% 30%,#7a2a22e6,#3a120ee6 75%);border-color:#ff9a7a}
-#reticle{position:fixed;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;pointer-events:none;z-index:6;transition:transform .06s linear}
+#reticle{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:6;transition:transform .05s linear;--bloom:0px}
 #reticle[hidden]{display:none}
-#reticle .c{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0009}
-#reticle .t{position:absolute;background:#fff;box-shadow:0 0 0 1px #0008}
-#reticle .n,#reticle .s{left:22px;width:2px;height:8px}#reticle .n{top:7px}#reticle .s{top:31px}
-#reticle .e,#reticle .w{top:22px;height:2px;width:8px}#reticle .w{left:7px}#reticle .e{left:31px}
+#reticle .c{position:absolute;left:50%;top:50%;width:3.5px;height:3.5px;margin:-1.75px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.2px rgba(0,0,0,.75)}
+#reticle .t{position:absolute;background:rgba(255,255,255,.82);box-shadow:0 0 0 1px rgba(0,0,0,.55);transition:transform .05s ease-out,opacity .1s ease}
+#reticle .n,#reticle .s{left:21.25px;width:1.5px;height:5px}#reticle .n{top:11px;transform:translateY(calc(-1 * var(--bloom)))}#reticle .s{bottom:11px;transform:translateY(var(--bloom))}
+#reticle .e,#reticle .w{top:21.25px;height:1.5px;width:5px}#reticle .w{left:11px;transform:translateX(calc(-1 * var(--bloom)))}#reticle .e{right:11px;transform:translateX(var(--bloom))}
+/* GTA 6 ADS: clean pinpoint dot with subtle low-opacity precision ticks */
+#reticle.ads .t{opacity:.38}
+#reticle.ads.w-pistol .t{opacity:0}
+#reticle .sgRing{display:none;position:absolute;left:50%;top:50%;width:calc(36px + var(--bloom) * 1.8);height:calc(36px + var(--bloom) * 1.8);transform:translate(-50%,-50%);border:1.6px solid rgba(255,255,255,.85);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#reticle.w-shotgun .t{display:none}#reticle.w-shotgun .sgRing{display:block}
+#reticle.w-grenade .t{opacity:.45}#reticle.w-grenade .c{width:5px;height:5px;margin:-2.5px;background:#ffd24c}
+#reticle.w-rpg .n,#reticle.w-rpg .s{height:8px}#reticle.w-rpg .e,#reticle.w-rpg .w{width:10px}#reticle.w-rpg .c{background:#ff9a2e}
+#reticle.w-rifle .c{width:3.5px;height:3.5px;margin:-1.75px;background:#fff;box-shadow:0 0 0 1.2px rgba(0,0,0,.8)}
+#reticle.w-smg .n,#reticle.w-smg .s{height:4.5px}#reticle.w-smg .e,#reticle.w-smg .w{width:4.5px}
+#reticle .hm{display:none;position:absolute;left:50%;top:50%;width:16px;height:2px;margin:-1px 0 0 -8px;background:#fff;box-shadow:0 0 3px #000}
+#reticle .hm.a{transform:rotate(45deg)}#reticle .hm.b{transform:rotate(-45deg)}
+#reticle.hit .hm{display:block}#reticle.crit .hm{background:#ff3b30;width:20px;margin-left:-10px;height:2.5px;box-shadow:0 0 6px #ff3b30}
 #reticle .b{position:absolute;width:12px;height:12px;border:3px solid #ff3b30;display:none;filter:drop-shadow(0 0 2px #000a)}
 #reticle .tl{left:0;top:0;border-right:0;border-bottom:0}#reticle .tr{right:0;top:0;border-left:0;border-bottom:0}
 #reticle .bl{left:0;bottom:0;border-right:0;border-top:0}#reticle .br{right:0;bottom:0;border-left:0;border-top:0}
-#reticle.on .c,#reticle.on .t{background:#ff3b30}
+#reticle.on .c,#reticle.on .t{background:#ff3b30}#reticle.on .sgRing{border-color:#ff3b30}
 #reticle.lock .b{display:block}
-#reticle.lock .c{background:#ff3b30}#reticle.lock .t{display:none}
+#reticle.lock .c{background:#ff3b30}#reticle.lock .t,#reticle.lock .sgRing{display:none}
 #reticle.lock{animation:lockin .18s ease-out}
 #reticle.lock.head{width:30px;height:30px;margin:-15px 0 0 -15px}
 @keyframes lockin{from{width:80px;height:80px;margin:-40px 0 0 -40px;opacity:.4}}
+/* Optical sniper scope overlay (v0.79) */
+#sniperScope{position:fixed;inset:0;z-index:7;pointer-events:none;background:radial-gradient(circle at center,transparent 0 36vh,rgba(0,0,0,.92) 38vh,#000 44vh)}
+#sniperScope[hidden]{display:none}
+#sniperScope .scLens{position:absolute;left:50%;top:50%;width:74vh;height:74vh;transform:translate(-50%,-50%);border-radius:50%;border:3px solid rgba(255,255,255,.18);box-shadow:inset 0 0 36px rgba(0,0,0,.85)}
+#sniperScope .scLine{position:absolute;background:rgba(15,20,25,.92)}
+#sniperScope .scLine.h{left:0;right:0;top:50%;height:1.5px;margin-top:-0.75px}
+#sniperScope .scLine.v{top:0;bottom:0;left:50%;width:1.5px;margin-left:-0.75px}
+#sniperScope .scDot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ff3b30;box-shadow:0 0 8px #ff3b30}
+#sniperScope.on .scDot{background:#38f09c;box-shadow:0 0 10px #38f09c}
+#sniperScope .scTicks{position:absolute;display:flex;justify-content:space-between;align-items:center}
+#sniperScope .scTicks.h{left:18%;right:18%;top:50%;height:10px;margin-top:-5px}#sniperScope .scTicks.h i{width:1.5px;height:10px;background:rgba(15,20,25,.9)}
+#sniperScope .scTicks.v{top:18%;bottom:18%;left:50%;width:10px;margin-left:-5px;flex-direction:column}#sniperScope .scTicks.v i{height:1.5px;width:10px;background:rgba(15,20,25,.9)}
+#sniperScope .scHud{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);display:flex;gap:14px;padding:4px 12px;border-radius:999px;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.18);color:#8ff5c6;font:800 12px/1 monospace;letter-spacing:.08em}
+#sniperScope .scZoomBtn{position:fixed;right:max(18px,env(safe-area-inset-right));top:46%;pointer-events:auto;padding:10px 14px;border-radius:999px;border:2px solid #00e5ff;background:rgba(10,16,26,.88);color:#fff;font:800 13px/1 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,229,255,.35);cursor:pointer}
+/* Tactical ADS optical sights (v0.80): Reflex Red-Dot, EOTech Holo, 2x ACOG */
+#opticOverlay{position:fixed;inset:0;z-index:6;pointer-events:none;display:grid;place-items:center}
+#opticOverlay[hidden]{display:none}
+#opticOverlay .opFrame{position:relative;display:grid;place-items:center;border-radius:50%;transition:transform .12s ease-out}
+#opticOverlay.optic-pistol .opFrame{width:136px;height:136px;border:2px solid rgba(255,255,255,.16);background:radial-gradient(circle,rgba(255,40,40,.04) 0 65%,rgba(0,0,0,.22) 100%)}
+#opticOverlay.optic-pistol .opRing{display:none}
+#opticOverlay.optic-pistol .opDot{width:6px;height:6px;border-radius:50%;background:#ff2a2a;box-shadow:0 0 10px #ff2a2a,0 0 4px #ff8080}
+#opticOverlay.optic-smg .opFrame{width:154px;height:154px;border-radius:22px;border:2px solid rgba(255,255,255,.18);background:radial-gradient(circle,rgba(0,230,255,.04) 0 65%,rgba(0,0,0,.26) 100%)}
+#opticOverlay.optic-smg .opRing{width:54px;height:54px;border-radius:50%;border:1.8px solid rgba(255,58,48,.85);box-shadow:0 0 8px rgba(255,58,48,.5)}
+#opticOverlay.optic-smg .opDot{position:absolute;width:4px;height:4px;border-radius:50%;background:#ff3a30;box-shadow:0 0 8px #ff3a30}
+#opticOverlay.optic-rifle .opFrame{width:236px;height:236px;border:4px solid rgba(18,24,32,.88);box-shadow:0 0 0 2px rgba(255,255,255,.14),inset 0 0 32px rgba(0,0,0,.55);background:radial-gradient(circle,rgba(56,240,156,.03) 0 72%,rgba(0,0,0,.38) 100%)}
+#opticOverlay.optic-rifle .opRing{width:76px;height:76px;border-radius:50%;border:1.5px solid rgba(56,240,156,.55)}
+#opticOverlay.optic-rifle .opDot{position:absolute;width:5px;height:5px;border-radius:50%;background:#38f09c;box-shadow:0 0 10px #38f09c}
+#opticOverlay .opTick{position:absolute;background:rgba(255,255,255,.35)}
+#opticOverlay.optic-rifle .opTick{background:rgba(56,240,156,.65)}
+#opticOverlay .opTick.n{top:14px;width:1.5px;height:18px}#opticOverlay .opTick.s{bottom:14px;width:1.5px;height:24px}
+#opticOverlay .opTick.e{right:14px;height:1.5px;width:18px}#opticOverlay .opTick.w{left:14px;height:1.5px;width:18px}
+#opticOverlay .opTag{position:absolute;bottom:-22px;font:800 10px/1 monospace;letter-spacing:.12em;color:rgba(255,255,255,.72);text-shadow:0 1px 4px #000}
+#opticOverlay.on .opDot{background:#ff2a2a;box-shadow:0 0 12px #ff2a2a}#opticOverlay.on .opRing{border-color:#ff3a30}
 #homeTV { position:fixed; z-index:80; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; gap:6px; width:max-content; max-width:92vw; max-height:46vh; overflow:auto; padding:9px; border-radius:12px; background:#12191ef2; color:white; pointer-events:auto; }
 #homeTV button { font:600 14px system-ui; color:#f4f6f4; background:#30434b; border:1px solid #567079; border-radius:7px; min-height:40px; padding:6px 14px; }
 #homeTV button:focus-visible, #homeTV button.pad-focus { outline:3px solid #f2c94c; outline-offset:1px; background:#46606a; }
@@ -526,8 +571,8 @@ body.padMode #droneHud .dStick, body.padMode #droneHud .dZone, body.padMode #dro
 body.padMode #fishHud .fZone, body.padMode #fishHud .fAimStick, body.padMode #fishHud .fReel, body.padMode #fishHud .fTension button { display: none !important; }
 body.padMode #fishHud .fMain { pointer-events: none; opacity: .85; }
 body.padMode #raceBtn:not(.reset)::after { content: ' · D-pad ↓'; opacity: .8; }
-body.padMode #race .rcNitro { pointer-events: none; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom));
-  width: 132px; height: 22px; border-radius: 11px; font-size: 11px; background: linear-gradient(90deg, var(--cy) var(--n, 0%), rgba(255,255,255,.14) 0); }
+body.padMode #race .rcNitro { pointer-events: none; left: auto !important; right: calc(16px + env(safe-area-inset-right)) !important; top: calc(56px + env(safe-area-inset-top)) !important; bottom: auto !important; transform: none;
+  width: 126px !important; height: 24px !important; border-radius: 12px; font-size: 11px; background: linear-gradient(90deg, var(--cy) var(--n, 0%), rgba(255,255,255,.14) 0); }
 body.padMode #race .rcNitro::before { inset: 3px; border-radius: 9px; background: rgba(8,12,18,.82); }
 body.padMode #race .rcNitro span::after { content: ' ○'; }
 
@@ -615,6 +660,13 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcResults li.me, #droneRace .drResults li.me { background: linear-gradient(90deg, rgba(255,122,30,.35), rgba(255,122,30,.08)); box-shadow: inset 3px 0 0 var(--acc); }
 #race .rsPrize, #droneRace .rsPrize { display: flex; align-items: baseline; gap: 10px; margin: 8px 22px 4px; font: italic 900 22px system-ui; color: var(--acc2); }
 #race .rsPrize em, #droneRace .rsPrize em { font: 800 11px system-ui; letter-spacing: .16em; font-style: normal; padding: 3px 8px; border-radius: 4px; background: #2bd45a; color: #04220e; } #race .rsPrize small { font: 700 12px system-ui; color: #fff; opacity: .7; }
+#race .rcResults.won { border: 2px solid #ffd24c; box-shadow: 0 0 42px rgba(255,210,76,.45), 0 18px 48px rgba(0,0,0,.72); overflow: hidden; }
+#race .rsTrophy { font-size: 40px; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); animation: rsTrophyPop .65s cubic-bezier(.2,1.4,.4,1) both; }
+#race .rsGap { font-size: 11px; font-weight: 600; opacity: .65; margin-left: 3px; }
+#race .rsConfetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+#race .rsConfetti i { position: absolute; top: -12px; left: var(--x); width: 7px; height: 12px; border-radius: 2px; background: var(--c); opacity: .92; animation: rsFall calc(2.1s + (var(--i) * .11s)) ease-in infinite; animation-delay: calc(var(--i) * .08s); }
+@keyframes rsTrophyPop { from { transform: scale(.2) rotate(-18deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes rsFall { 0% { transform: translateY(-10px) rotate(0deg); opacity: 1; } 100% { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 #race .rcBtns, #droneRace .rcBtns { display: flex; gap: 10px; margin: 12px 18px 0; } #race .rcBtns button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font: italic 900 15px system-ui; letter-spacing: .04em; text-transform: uppercase; background: linear-gradient(160deg, var(--acc), #c0380e); color: #fff; }
 #race .rcBtns .rcDone, #droneRace .rcBtns .rcDone { background: rgba(255,255,255,.14); }
 @media (max-height: 460px) { #race .rcCount { top: calc(150px + env(safe-area-inset-top)); } #race .rcCount b { font-size: 104px; } #race .rcCount.go b { font-size: 112px; } #race .rcIntro { top: 26%; }
@@ -676,7 +728,7 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcNitro.fire { animation: rcNFire .55s ease-out; }
 @keyframes rcNFire { 0% { filter: brightness(2.6) saturate(1.4); transform: scale(1.18); box-shadow: 0 0 46px rgba(120,200,255,1), 0 0 90px rgba(255,150,40,.8); } 100% { filter: none; transform: scale(1); } }
 body.padMode #race .rcNitro.fire { animation: rcNFirePad .55s ease-out; }
-@keyframes rcNFirePad { 0% { filter: brightness(2.6); transform: translateX(-50%) scale(1.15); } 100% { filter: none; transform: translateX(-50%) scale(1); } }
+@keyframes rcNFirePad { 0% { filter: brightness(2.6); transform: scale(1.12); } 100% { filter: none; transform: scale(1); } }
 
 /* ---- racing (v0.61.3): the screen kept clear for the road. body.racing while a race is on (racing.js RaceHud).
    The race bar is one slim strip beside the minimap instead of a big banner across the top middle; the split and the
@@ -777,4 +829,19 @@ body.racing #guidance strong { margin-top: 0; font-size: 11px; }
 #phone .phHang:disabled{opacity:.55}
 #phone .phCallScreen.ended .phTimer{color:#ff9f9f}
 /* chapter 1 cutscenes: only the film (bars, subtitles, skip) shows */
-body.story-cine #btns, body.story-cine #touch, body.story-cine #mini, body.story-cine #speedo, body.story-cine #clock, body.story-cine #ammo, body.story-cine #droneLaunch, body.story-cine #road, body.story-cine #guidance, body.story-cine #storyObj, body.story-cine #storyPrompt, body.story-cine #stickRest, body.story-cine #gcRadioButton, body.story-cine #road { display: none !important; }
+body.story-cine #btns, body.story-cine #touch, body.story-cine #mini, body.story-cine #speedo, body.story-cine #clock, body.story-cine #ammo, body.story-cine #droneLaunch, body.story-cine #road, body.story-cine #guidance, body.story-cine #storyObj, body.story-cine #storyPrompt, body.story-cine #stickRest, body.story-cine #gcRadioButton, body.story-cine #bSpecial { display: none !important; }
+/* Special Abilities (v0.83): RDR2 Dead Eye (amber) & GTA V Focus Drive (electric cyan) */
+#specialFx { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; transition: opacity 0.16s ease; }
+#specialFx.deadeye { opacity: 1; background: radial-gradient(circle at 50% 50%, rgba(255,180,60,0.03) 42%, rgba(165,68,8,0.34) 84%, rgba(75,20,0,0.62) 100%); box-shadow: inset 0 0 80px rgba(255,152,20,0.35); }
+#specialFx.focus { opacity: 1; background: radial-gradient(circle at 50% 50%, rgba(30,220,255,0.02) 45%, rgba(0,118,175,0.28) 84%, rgba(0,38,76,0.56) 100%); box-shadow: inset 0 0 80px rgba(32,225,255,0.32); }
+#bSpecial { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 168px); z-index: 16; min-width: 96px; height: 38px; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: rgba(12,16,22,0.78); color: #fff; font: 900 11px/1 system-ui; letter-spacing: 0.1em; text-transform: uppercase; overflow: hidden; backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease; }
+#bSpecial[hidden] { display: none; }
+#bSpecial .spFill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--sp, 100%); opacity: 0.42; transition: width 0.08s linear; pointer-events: none; }
+#bSpecial .spLbl { position: relative; z-index: 1; text-shadow: 0 1px 4px rgba(0,0,0,0.85); }
+#bSpecial.deadeye .spFill { background: linear-gradient(90deg, #d96400, #ffc233); }
+#bSpecial.focus .spFill { background: linear-gradient(90deg, #0088cc, #33eeff); }
+#bSpecial.dim { opacity: 0.48; }
+#bSpecial.on.deadeye { border-color: #ffcc44; box-shadow: 0 0 22px rgba(255,175,30,0.75); transform: scale(1.05); }
+#bSpecial.on.deadeye .spFill { opacity: 0.82; }
+#bSpecial.on.focus { border-color: #44eeff; box-shadow: 0 0 22px rgba(32,225,255,0.75); transform: scale(1.05); }
+#bSpecial.on.focus .spFill { opacity: 0.82; }

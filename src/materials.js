@@ -103,25 +103,26 @@ export const skyReflection = Fn(([p, n, amount]) => {
 export const wetReflection = Fn(([p, n, amount, sharp]) => {
   const v = viewDir();
   const r = reflect(v.negate(), n);
-  const fres = pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.85).add(0.05);
+  const fres = pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.82).add(0.04);
   const sky = skyColor(r).mul(fres).mul(amount).mul(float(1).sub(U.night.mul(0.75))).mul(float(1).sub(U.ibl.mul(0.8)));
   const acc = vec3(0).toVar();
-  If(amount.greaterThan(0.02), () => {
+  If(amount.greaterThan(0.06).and(U.wetLightN.greaterThan(0.5)), () => {
     const rh = normalize(r.xz.add(vec2(1e-5, 0)));
-    Loop(NL, ({ i }) => {
+    const count = int(U.wetLightN);
+    Loop(count, ({ i }) => {
       const L = lightPos.element(i), C = lightCol.element(i);
       const d = L.xyz.sub(p);
       const dist = length(d).max(0.01);
       const ld = d.div(dist);
       const hx = dot(rh, normalize(ld.xz.add(vec2(1e-5, 0))));
       const dy = r.y.sub(ld.y);
-      const streak = pow(max(hx, 0), mix(float(300), float(2500), sharp)).mul(exp(dy.mul(dy).mul(-14)));
-      acc.addAssign(C.rgb.mul(L.w).mul(streak).div(dist.mul(dist).mul(0.004).add(1)));
+      const streak = pow(max(hx, 0), mix(float(220), float(1800), sharp)).mul(exp(dy.mul(dy).mul(-16)));
+      acc.addAssign(C.rgb.mul(L.w).mul(streak).div(dist.mul(dist).mul(0.008).add(1)));
     });
   });
-  // Fresnel-weighted: steep views of the wet ground right in front of the camera reflect little
-  const streaks = acc.mul(amount).mul(fres.mul(2.4).add(0.04));
-  return sky.add(streaks.div(streaks.add(1)).mul(1.6));        // soft-clipped so close signal heads don't flood
+  // Restrained Fresnel-weighted streaks: realistic wet-asphalt sheen without neon glare flooding the ground
+  const streaks = acc.mul(amount).mul(fres.mul(0.95).add(0.02));
+  return sky.add(streaks.div(streaks.add(1)).mul(0.75));
 });
 
 function std(opts = {}) {
@@ -130,11 +131,11 @@ function std(opts = {}) {
 }
 
 // --- terrain --------------------------------------------------------------------------
-const PAL = [ // landcover class -> tint (relative colour cast applied over the photographic layer)
-  [0.42, 0.5, 0.27], [0.2, 0.2, 0.2], [0.55, 0.54, 0.52], [0.36, 0.32, 0.3], [0.08, 0.13, 0.15], [0.26, 0.31, 0.16],
-  [0.6, 0.57, 0.36], [0.40, 0.56, 0.25], [0.26, 0.26, 0.26], [0.42, 0.38, 0.33], [0.46, 0.42, 0.37], [0.38, 0.52, 0.24],
-  [0.52, 0.44, 0.38], [0.33, 0.56, 0.22], [0.44, 0.47, 0.26], [0.36, 0.41, 0.22], [0.40, 0.5, 0.28], [0.5, 0.49, 0.48],
-  [0.5, 0.44, 0.35], [0.72, 0.66, 0.52]];
+const PAL = [ // landcover class -> tint (brighter, vibrant sunlit coastal summer palette)
+  [0.44, 0.58, 0.27], [0.24, 0.25, 0.26], [0.64, 0.63, 0.60], [0.46, 0.42, 0.38], [0.06, 0.22, 0.30], [0.28, 0.38, 0.18],
+  [0.68, 0.64, 0.38], [0.42, 0.64, 0.26], [0.30, 0.31, 0.32], [0.48, 0.44, 0.39], [0.54, 0.50, 0.44], [0.40, 0.60, 0.25],
+  [0.66, 0.59, 0.50], [0.34, 0.64, 0.23], [0.48, 0.54, 0.28], [0.38, 0.48, 0.24], [0.42, 0.58, 0.29], [0.58, 0.57, 0.55],
+  [0.58, 0.53, 0.46], [0.92, 0.84, 0.62]];
 const palData = new Uint8Array(32 * 4);
 PAL.forEach((c, i) => { palData[i * 4] = c[0] * 255; palData[i * 4 + 1] = c[1] * 255; palData[i * 4 + 2] = c[2] * 255; palData[i * 4 + 3] = 255; });
 export const palTex = new THREE.DataTexture(palData, 32, 1, THREE.RGBAFormat);
@@ -164,11 +165,6 @@ export function terrainMaterial() {
     const t = slot.mul(128).add(positionLocal.xz.add(off).div(2)).div(ATLAS_N);
     return texture(atlasTex, t).r.mul(255);
   });
-  // where hard town ground (roads, pavements, car parks, hard standing, building edges) meets anything soft the
-  // edge is a smooth contour: the four 2 m cells around the point vote hard or soft, bilinearly, so a kerb line
-  // or car park edge running at an angle is a clean line, not a staircase of cells, and not the ragged blotches a
-  // jittered lookup left along every verge. Between soft classes (grass, woods, fields) the lookup is still
-  // jittered so those boundaries read as organic edges.
   const hardOf = c => step(0.5, c).mul(step(c, 3.5)).add(step(7.5, c).mul(step(c, 10.5))).add(step(11.5, c).mul(step(c, 12.5))).add(step(16.5, c).mul(step(c, 17.5))).min(1);
   const q = positionLocal.xz.div(2).sub(0.5), qi = floor(q), qf = fract(q);
   const corner = (dx, dz) => texture(atlasTex, slot.mul(128).add(clamp(qi.add(vec2(dx, dz)), 0, 127)).add(0.5).div(ATLAS_N)).r.mul(255);
@@ -179,7 +175,6 @@ export function terrainMaterial() {
   const jit = nz(p.xz, 1 / 5.3).rg.sub(0.5).mul(mix(float(2.4), float(0.45), hardG));
   const palC = Fn(([c]) => texture(palTex, vec2(c.add(0.5).div(32), 0.5)).rgb);
   const cj = cls(jit);
-  // a jittered lookup that lands on the other kind takes the nearest corner cell of the right kind instead
   const sc = (h, w) => w.add(0.01).mul(float(1).sub(abs(h.sub(hardG))));
   const s00 = sc(h00, float(1).sub(qf.x).mul(float(1).sub(qf.y))), s10 = sc(h10, qf.x.mul(float(1).sub(qf.y)));
   const s01 = sc(h01, float(1).sub(qf.x).mul(qf.y)), s11 = sc(h11, qf.x.mul(qf.y));
@@ -187,38 +182,43 @@ export function terrainMaterial() {
   const c0 = sel(abs(hardOf(cj).sub(hardG)).lessThan(0.5), cj, sel(m2.greaterThan(m1), b2, b1));
   const tintRaw = palC(c0).mul(0.5).add(palC(cls(jit.add(vec2(1.6, 0)))).mul(0.25)).add(palC(cls(jit.add(vec2(0, -1.6)))).mul(0.25));
   const isWater = step(3.5, c0).mul(step(c0, 4.5));
+  const isSand = step(18.5, c0);
+  const isCliff = step(17.5, c0).mul(step(c0, 18.5));
   const layer = classLayer(c0);
   const greenish = step(c0, 0.5).add(step(6.5, c0).mul(step(c0, 7.5))).add(step(10.5, c0).mul(step(c0, 11.5))).add(step(12.5, c0).mul(step(c0, 16.5))).min(1);
   const uvm = groundUV(p);
   const big = nz(p.xz, 1 / 41).a;
   const tex = sAlbedoAT(layer, uvm, smoothstep(0.35, 0.65, nz(p.xz, 1 / 13).g));
-  // grass and woodland floors take their colour cast from the landcover class; others stay photographic
-  const tint = mix(vec3(1), clamp(tintRaw.div(vec3(0.42, 0.5, 0.27)), 0.55, 1.6), greenish.mul(0.6));
-  // mown stripes on parks and pitches, plough lines on fields
+  const tint = mix(vec3(1), clamp(tintRaw.div(vec3(0.44, 0.56, 0.28)), 0.6, 1.65), greenish.mul(0.6));
   const stripes = step(6.5, c0).mul(step(c0, 7.5)).add(step(12.5, c0).mul(step(c0, 13.5))).mul(step(0.5, fract(p.x.mul(0.08).add(p.z.mul(0.02)))).mul(0.06));
   const rows = step(5.5, c0).mul(step(c0, 6.5)).mul(sin(p.x.mul(2.2).add(p.z.mul(0.6))).mul(0.07));
-  // lawns: keep the photo's blade detail, pull its colour to British lawn green (cast per class)
+  // lush sunlit meadow & lawn green
   const isLawn = step(c0, 0.5).add(step(6.5, c0).mul(step(c0, 7.5))).add(step(10.5, c0).mul(step(c0, 11.5))).add(step(12.5, c0).mul(step(c0, 13.5))).add(step(15.5, c0).mul(step(c0, 16.5))).min(1);
-  const lawn = vec3(luma(tex)).mul(vec3(0.62, 1.05, 0.3)).mul(tint).mul(mix(float(0.85), float(1.2), nz(p.xz, 1 / 6.1).r));
-  const base = mix(tex.mul(tint), lawn, isLawn.mul(0.8));
-  let albedo = base.mul(big.mul(0.25).add(0.88)).mul(float(1).add(stripes).add(rows));
+  const lawn = vec3(luma(tex)).mul(vec3(0.58, 1.14, 0.30)).mul(tint).mul(mix(float(0.88), float(1.22), nz(p.xz, 1 / 6.1).r));
+  let base = mix(tex.mul(tint), lawn, isLawn.mul(0.82));
+  // warm sunlit golden coastal beach sand & weathered limestone cliff rock
+  const sandTone = mix(vec3(0.86, 0.77, 0.56), vec3(0.95, 0.88, 0.68), nz(p.xz, 1 / 7.5).r).mul(luma(tex).mul(0.45).add(0.72));
+  const cliffTone = mix(vec3(0.48, 0.46, 0.42), vec3(0.64, 0.60, 0.52), nz(p.xz, 1 / 5.5).g).mul(luma(tex).mul(0.55).add(0.65));
+  base = mix(base, sandTone, isSand.mul(0.88));
+  base = mix(base, cliffTone, isCliff.mul(0.65));
+  let albedo = base.mul(big.mul(0.22).add(0.92)).mul(float(1).add(stripes).add(rows));
   const clover = isLawn.mul(step(0.72, nz(p.xz, 1 / 0.45).r)).mul(step(nz(p.xz, 1 / 0.11).g, 0.42));
-  const daisy = isLawn.mul(step(0.972, nz(p.xz, 1 / 0.16).b));
-  albedo = mix(albedo, albedo.mul(vec3(0.62, 0.95, 0.5)), clover.mul(0.4));
-  albedo = mix(albedo, vec3(0.8, 0.78, 0.64), daisy);
+  const daisy = isLawn.mul(step(0.968, nz(p.xz, 1 / 0.16).b));
+  albedo = mix(albedo, albedo.mul(vec3(0.62, 1.0, 0.5)), clover.mul(0.4));
+  albedo = mix(albedo, vec3(0.92, 0.90, 0.74), daisy);
   // a pavement cell's fringe beyond the drawn flags gets the same slab joints, so the two read as one footway
   const flagJ = smoothstep(0.012, 0.04, fract(p.x.div(0.6))).mul(smoothstep(0.012, 0.04, fract(p.z.div(0.9))));
-  albedo = mix(albedo, albedo.mul(mix(float(0.58), float(1), flagJ)), step(1.5, c0).mul(step(c0, 2.5)));
+  albedo = mix(albedo, albedo.mul(mix(float(0.68), float(1.06), flagJ)), step(1.5, c0).mul(step(c0, 2.5)));
   const sh = shelter(p);
   const wet = U.wet.mul(float(1).sub(sh));
-  albedo = albedo.mul(mix(float(1), mix(float(0.62), float(0.82), greenish), wet));
-  // water: dark, smooth and rippled by wind and rain
+  albedo = albedo.mul(mix(float(1), mix(float(0.66), float(0.84), greenish), wet));
+  // water: smooth and rippled by wind and rain
   const t = U.t;
   const w1 = nz(p.xz.add(vec2(t.mul(0.9), t.mul(0.4))), 1 / 7).rg, w2 = nz(p.xz.add(vec2(t.mul(-0.5), t.mul(0.7))), 1 / 2.3).rg;
   const rip = w1.add(w2).sub(1).mul(mix(float(0.12), float(0.35), U.rain).add(length(U.wind).mul(0.01)));
   const waterN = normalize(vec3(rip.x, 1, rip.y));
-  // under water (class 4) the terrain is the carved bed seen through the water surface: dark silt with weed
-  const silt = mix(vec3(0.07, 0.065, 0.045), vec3(0.05, 0.075, 0.035), nz(p.xz, 1 / 2.7).g);
+  // under water (class 4): clean sandy/pebble seabed visible in clear coastal & river shallows
+  const silt = mix(vec3(0.18, 0.20, 0.16), vec3(0.12, 0.18, 0.17), nz(p.xz, 1 / 2.7).g);
   albedo = mix(albedo, silt, isWater);
   const snowT = snowOn(normalWorldGeometry, p, float(1).sub(isWater)).mul(float(1).sub(sh));
   albedo = mix(albedo, SNOW, snowT);
@@ -231,18 +231,15 @@ export function terrainMaterial() {
 }
 
 // --- open water: lakes, rivers, brooks (tile worker water surfaces over carved beds) ----------------------
-// wDepth: metres of water over the bed at each vertex. Colour follows Beer-Lambert absorption (peaty green-
-// brown English water), shallows turn clear over the bed, waves are three octaves of wind-driven noise plus rain
+// wDepth: metres of water over the bed at each vertex. Colour follows Beer-Lambert absorption (clear sunlit
+// turquoise-blue water), shallows turn clear over the bed, waves are three octaves of wind-driven noise plus rain
 // rings, reflections are Fresnel-weighted sky and street lights, and a thin lapping line runs along the shore.
 export function waterMaterial() {
-  // lit by hand (unlit node material): the reflections come from the analytic sky, not the IBL cube map, whose
-  // face joins show as a hard line on a mirror-flat lake; it is also cheaper than the full light loop on phones
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide });
   const p = positionWorld, t = U.t;
   const depth = attribute('wDepth', 'float').max(0);
   const wl = length(U.wind), wd = normalize(U.wind.add(vec2(1e-4, 0)));
   const calm = clamp(wl.mul(0.08).add(0.15), 0.15, 1);
-  // height field from scrolling noise octaves (texture red channel), with its gradient by finite differences
   const hf = Fn(([q]) => {
     const a = nz(q.add(wd.mul(t.mul(0.55))), 1 / 9).r;
     const b = nz(q.add(vec2(t.mul(-0.31), t.mul(0.42))), 1 / 3.3).r;
@@ -252,13 +249,11 @@ export function waterMaterial() {
   const e = 0.35, h0 = hf(p.xz), hx = hf(p.xz.add(vec2(e, 0))), hz = hf(p.xz.add(vec2(0, e)));
   const amp = calm.mul(0.55).add(U.rain.mul(0.25));
   let gx = hx.sub(h0).div(e).mul(amp), gz = hz.sub(h0).div(e).mul(amp);
-  // rain: expanding rings from random drops on a 0.6 m lattice
   const cell = floor(p.xz.div(0.6)), f = fract(p.xz.div(0.6)).sub(0.5);
   const rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))).mul(43758.5453));
   const ph = fract(t.mul(0.9).add(rnd)), rr = length(f).sub(ph.mul(0.45));
   const ring = sin(rr.mul(40)).mul(smoothstep(0.08, 0, abs(rr))).mul(float(1).sub(ph)).mul(U.rain).mul(step(0.35, rnd));
   gx = gx.add(f.x.mul(ring).mul(3)); gz = gz.add(f.y.mul(ring).mul(3));
-  // wake: rings spreading from a swimmer (or a car wading), and churned water right around them
   const wv = p.xz.sub(vec2(U.wake.x, U.wake.y)), wdst = length(wv).max(0.05);
   const wave = sin(wdst.mul(7).sub(t.mul(6))).mul(exp(wdst.mul(-0.45))).mul(U.wake.z).mul(0.45);
   gx = gx.add(wv.x.div(wdst).mul(wave)); gz = gz.add(wv.y.div(wdst).mul(wave));
@@ -266,24 +261,21 @@ export function waterMaterial() {
   const n = normalize(vec3(gx.negate(), 1, gz.negate()));
   const v = normalize(cameraPosition.sub(p));
   const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.95).add(0.02);
-  // body: shallow water shows the bed, deep water is dark peaty green; lit by sun and sky
+  // body: clear turquoise shallows into rich sapphire-teal depth
   const absorb = float(1).sub(exp(depth.mul(-0.55)));
-  const body = mix(vec3(0.06, 0.085, 0.05), vec3(0.012, 0.03, 0.028), absorb);
+  const body = mix(vec3(0.04, 0.21, 0.28), vec3(0.015, 0.095, 0.17), absorb);
   const day = float(1).sub(U.night.mul(0.85));
-  const lit = vec3(U.sunCol).mul(max(U.sunDir.y, 0).mul(0.9)).mul(float(1).sub(U.cover.mul(0.6))).add(skyColor(vec3(0, 1, 0)).mul(0.55)).mul(day).add(0.02);
-  // shore: a narrow lapping line where the water meets the bank (depth ~0), moving with the waves
+  const lit = vec3(U.sunCol).mul(max(U.sunDir.y, 0).mul(0.95)).mul(float(1).sub(U.cover.mul(0.55))).add(skyColor(vec3(0, 1, 0)).mul(0.62)).mul(day).add(0.025);
   const lap = smoothstep(0.16, 0.02, depth).mul(smoothstep(0.45, 0.7, nz(p.xz.add(vec2(t.mul(0.2), 0)), 1 / 0.7).g.add(h0.mul(0.3))))
     .add(churn.mul(smoothstep(0.4, 0.85, nz(p.xz.add(vec2(t.mul(0.35), t.mul(-0.2))), 1 / 1.1).g.add(h0.mul(0.25)))).mul(0.5)).min(1);
-  const bodyLit = mix(body, vec3(0.42, 0.44, 0.4), lap.mul(0.55)).mul(lit).mul(cloudShadow(p)).add(lightPool(p).mul(body));
-  // reflection: the sky (plus street lights by night, from wetReflection's streaks) and the sun's glitter
+  const bodyLit = mix(body, vec3(0.62, 0.72, 0.76), lap.mul(0.55)).mul(lit).mul(cloudShadow(p)).add(lightPool(p).mul(body));
   const r = reflect(v.negate(), n);
   const sky = skyColor(r).mul(float(1).sub(U.night.mul(0.75)));
-  const sharpR = float(1).sub(calm.mul(0.6));     // calm water: long, sharp light streaks (and not a WGSL constant)
+  const sharpR = float(1).sub(calm.mul(0.6));
   const streaks = wetReflection(p, n, float(1), sharpR).sub(skyColor(r).mul(pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.85).add(0.05)).mul(float(1).sub(U.night.mul(0.75))).mul(float(1).sub(U.ibl.mul(0.8)))).max(0);
   const glint = pow(max(dot(r, U.sunDir), 0), 900).mul(30).add(pow(max(dot(r, U.sunDir), 0), 120).mul(0.6))
     .mul(vec3(U.sunCol)).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.85)));
   const alpha = clamp(absorb.mul(1.1).add(0.3).add(fres.mul(0.5)).add(lap.mul(0.3)), 0.35, 0.97);
-  // the blend scales everything by alpha: divide the reflections back up so shallows still mirror the sky
   const refl = sky.mul(fres).add(streaks).add(glint);
   m.colorNode = vec4(bodyLit.mul(float(1).sub(fres)).add(refl.div(alpha)), alpha);
   return m;
@@ -302,55 +294,49 @@ export function groundMaterial() {
   const isPlaza = step(3.5, s).mul(step(s, 4.5));
   const isBallast = step(6.5, s);
   const big = nz(p.xz, 1 / 37).a, patch = nz(p.xz, 1 / 23).g;
-  // UK pavements: concrete flags, or tarmac where the large-scale noise says so
-  const tarmacPave = isPave.mul(step(0.58, big)).mul(step(s, 1.5));
+  // Clean crisp stone pavements, warm sunlit plazas, well-maintained tarmac
+  const tarmacPave = isPave.mul(step(0.68, big)).mul(step(s, 1.5));
   const layer = sel(isRoad.add(tarmacPave).greaterThan(0.5), int(L.asphalt), sel(isPave.greaterThan(0.5), int(L.flags), sel(isKerb.greaterThan(0.5), int(L.concrete),
     sel(isPath.greaterThan(0.5), int(L.asphalt), sel(isPlaza.greaterThan(0.5), int(L.blocks), int(L.gravel))))));
   const uvm = groundUV(p).mul(sel(isPath.greaterThan(0.5), float(1.6), float(1)));
   const tex = sAlbedoAT(layer, uvm, smoothstep(0.3, 0.7, nz(p.xz, 1 / 11).g));
-  // colour casts: darker A-road asphalt, repair patches, warm block paving, lighter tarmac pavements
-  const roadTone = vec3(0.78).mul(smoothstep(0.62, 0.66, patch).mul(-0.18).add(1.04)).mul(big.mul(0.2).add(0.9));
-  const tone = sel(isRoad.greaterThan(0.5), roadTone, sel(tarmacPave.greaterThan(0.5), vec3(0.95), sel(isPlaza.greaterThan(0.5), vec3(1.06, 0.93, 0.85),
-    sel(isPath.greaterThan(0.5), vec3(0.82, 0.78, 0.72), sel(isBallast.greaterThan(0.5), vec3(0.8, 0.72, 0.66), vec3(1))))));
+  const roadTone = vec3(0.86).mul(smoothstep(0.62, 0.66, patch).mul(-0.12).add(1.03)).mul(big.mul(0.16).add(0.92));
+  const tone = sel(isRoad.greaterThan(0.5), roadTone, sel(tarmacPave.greaterThan(0.5), vec3(1.04), sel(isPlaza.greaterThan(0.5), vec3(1.16, 1.06, 0.96),
+    sel(isPath.greaterThan(0.5), vec3(0.92, 0.88, 0.82), sel(isBallast.greaterThan(0.5), vec3(0.86, 0.78, 0.72), vec3(1.12, 1.11, 1.07))))));
   let albedo = tex.mul(tone);
-  // aggregate chips, tar patches, slab joints, weeds in the cracks, mossy kerbs
   const chip = smoothstep(0.80, 0.88, nz(p.xz, 1 / 0.07).r).mul(isRoad);
   albedo = albedo.add(vec3(0.55, 0.52, 0.46).mul(chip.mul(0.16)));
   const cell = floor(p.xz.mul(0.065));
   const patchPick = h3(vec3(cell.x, cell.y, 2.2));
   const fx = fract(p.x.mul(0.065)), fz = fract(p.z.mul(0.065));
   const insetX = patchPick.mul(.24), insetZ = fract(patchPick.mul(39)).mul(.32);
-  const inPatch = step(0.88, patchPick).mul(smoothstep(insetX,insetX.add(.006),fx)).mul(step(fx, 0.86)).mul(smoothstep(insetZ,insetZ.add(.006),fz)).mul(step(fz, 0.86)).mul(isRoad);
-  albedo = mix(albedo, albedo.mul(vec3(0.58, 0.56, 0.52)), inPatch);
-  // sealed cracks ("tar snakes"): thin glossy black wavy lines over stretches of older tarmac, a pixel or so
-  // wide close to, fading out before they could shimmer in the distance
+  const inPatch = step(0.91, patchPick).mul(smoothstep(insetX,insetX.add(.006),fx)).mul(step(fx, 0.86)).mul(smoothstep(insetZ,insetZ.add(.006),fz)).mul(step(fz, 0.86)).mul(isRoad);
+  albedo = mix(albedo, albedo.mul(vec3(0.72, 0.70, 0.68)), inPatch);
   const snakeN = nz(p.xz.add(vec2(13.1, 7.7)), 1 / 6.1).r, snakeW = fwidth(snakeN).max(1e-4);
   const snake = isRoad.mul(float(1).sub(smoothstep(snakeW.mul(0.6), snakeW.mul(1.6).add(0.004), abs(snakeN.sub(0.5)))))
-    .mul(smoothstep(0.55, 0.7, nz(p.xz, 1 / 41).b)).mul(float(1).sub(smoothstep(0.01, 0.03, snakeW)));
-  albedo = mix(albedo, vec3(0.025, 0.025, 0.027), snake.mul(0.85));
+    .mul(smoothstep(0.62, 0.76, nz(p.xz, 1 / 41).b)).mul(float(1).sub(smoothstep(0.01, 0.03, snakeW)));
+  albedo = mix(albedo, vec3(0.04, 0.04, 0.045), snake.mul(0.65));
   const joint = smoothstep(0.012, 0.04, fract(p.x.div(0.6))).mul(smoothstep(0.012, 0.04, fract(p.z.div(0.9))));
   const flags = isPave.mul(float(1).sub(step(0.5, tarmacPave)));
-  albedo = mix(albedo.mul(0.58), albedo, mix(float(1), joint, flags));
-  const weed = flags.mul(step(0.986, nz(p.xz, 1 / 1.3).r)).mul(step(0.4, nz(p.xz, 1 / 0.16).g));
-  albedo = mix(albedo, vec3(0.1, 0.24, 0.06), weed);
-  albedo = mix(albedo, albedo.mul(vec3(0.72, 0.86, 0.64)), isKerb.mul(smoothstep(0.5, 0.88, nz(p.xz, 1 / 1.5).r).mul(0.6)));
-  // wetness & puddles (not under shelter)
+  albedo = mix(albedo.mul(0.72), albedo, mix(float(1), joint, flags));
+  const weed = flags.mul(step(0.992, nz(p.xz, 1 / 1.3).r)).mul(step(0.4, nz(p.xz, 1 / 0.16).g));
+  albedo = mix(albedo, vec3(0.14, 0.34, 0.08), weed);
+  albedo = mix(albedo, albedo.mul(vec3(0.84, 0.92, 0.80)), isKerb.mul(smoothstep(0.6, 0.92, nz(p.xz, 1 / 1.5).r).mul(0.35)));
   const sh = shelter(p);
   const expo = float(1).sub(sh);
   const wet = U.wet.mul(expo);
   const pmask = nz(p.xz, 1 / 9).a.mul(0.6).add(nz(p.xz, 1 / 2.7).g.mul(0.4));
   const pud = smoothstep(float(1).sub(U.puddle.mul(0.55)), float(1.02).sub(U.puddle.mul(0.55)), pmask).mul(expo).mul(isRoad.add(isPlaza).add(isPave.mul(0.6)).add(isPath).min(1));
-  albedo = albedo.mul(mix(float(1), float(0.5), wet)).mul(mix(float(1), float(0.55), pud));
-  // snow: a full sheet on pavements and paths; on the carriageway traffic churns it into grey slush and ruts
+  albedo = albedo.mul(mix(float(1), float(0.54), wet)).mul(mix(float(1), float(0.58), pud));
   const snowG = snowOn(normalWorldGeometry, p, mix(float(1), float(0.6), isRoad)).mul(expo);
   albedo = mix(albedo, mix(SNOW, SNOW.mul(vec3(0.6, 0.6, 0.58)), isRoad.mul(nz(p.xz, 1 / 1.3).b.mul(0.6).add(0.3))), snowG);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
-  m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.66), float(0.38), snake), float(0.2), wet), float(0.025), pud), float(0.7), snowG);
+  m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.66), float(0.42), snake), float(0.30), wet), float(0.05), pud), float(0.7), snowG);
   const ripple = U.rain.mul(pud).mul(nz(p.xz.add(vec2(U.t.mul(0.31), U.t.mul(-0.2))), 1 / 0.6).r.sub(0.5).mul(0.25));
   const nFlat = normalize(vec3(ripple, 1, ripple.mul(0.7)));
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, mix(float(1.0), float(0.45), wet)), nFlat, smoothstep(0.3, 0.7, pud)));
-  m.emissiveNode = lightPool(p).mul(albedo.add(0.04)).add(wetReflection(p, nFlat, max(wet.mul(0.55), pud), pud));
+  m.emissiveNode = lightPool(p).mul(albedo.add(0.04)).add(wetReflection(p, nFlat, max(wet.mul(0.32), pud.mul(0.75)), pud));
   return m;
 }
 
@@ -364,16 +350,19 @@ export function markingMaterial() {
   // thermoplastic paint: worn by tyres, with the asphalt grain showing through
   const grain = sAlbedo(int(L.asphalt), groundUV(p)).r.mul(1.6);
   const wear = nz(p.xz, 1 / 0.5).r.mul(0.35).add(0.7).mul(smoothstep(0.1, 0.4, nz(p.xz, 1 / 3.1).g).mul(0.3).add(0.7));
-  let albedo = mix(vec3(0.8, 0.8, 0.76), vec3(0.78, 0.62, 0.1), step(0.5, s)).mul(wear).mul(grain.mul(0.25).add(0.8));
+  let albedo = mix(vec3(0.88, 0.88, 0.84), vec3(0.88, 0.70, 0.14), step(0.5, s)).mul(wear).mul(grain.mul(0.22).add(0.84));
   const blister = length(fract(p.xz.mul(16)).sub(.5));
   const relief = float(1).sub(smoothstep(.18,.31,blister)).mul(float(1).sub(smoothstep(.018,.09,fwidth(p.x).add(fwidth(p.z)))));
   const tactile = mix(vec3(.37,.115,.075),vec3(.54,.39,.20),step(2.5,s)).mul(relief.mul(.22).add(.91));
   albedo = mix(albedo,tactile,step(1.5,s));
-  // road studs (cat's eyes, surf 4-7: red nearside edge, amber offside edge, white lane line, green slip
-  // road): a grey body that throws headlight back in its own colour after dark
+  // road studs (cat's eyes, surf 4-7: red nearside edge, amber offside edge, white lane line, green slip road):
+  // crisp cast-iron & lens detail in the road surface near the car, with zero hard reflection or sub-pixel
+  // horizon shimmer at high motorway speeds (prevents bright snow-like streaks ahead)
   const stud = step(3.5, s).mul(step(s, 7.5));
-  const studCol = sel(s.lessThan(4.5), vec3(1, 0.05, 0.03), sel(s.lessThan(5.5), vec3(1, 0.5, 0.04), sel(s.lessThan(6.5), vec3(1, 0.97, 0.88), vec3(0.08, 1, 0.3))));
-  albedo = mix(albedo, vec3(0.5, 0.5, 0.48), stud);
+  const studCol = sel(s.lessThan(4.5), vec3(0.95, 0.08, 0.05), sel(s.lessThan(5.5), vec3(0.95, 0.52, 0.06), sel(s.lessThan(6.5), vec3(0.92, 0.90, 0.84), vec3(0.10, 0.92, 0.32))));
+  const studNear = float(1).sub(smoothstep(18, 44, mDist)).mul(smoothstep(0.05, 0.18, max(viewDir().y, 0)));
+  const studBody = mix(vec3(0.17, 0.17, 0.18), mix(vec3(0.32, 0.32, 0.31), studCol.mul(0.55), float(0.28)), studNear);
+  albedo = mix(albedo, studBody, stud);
   // street ironwork (8 inspection cover, 9 gully grate): a worn frame, a cover's raised tread, a gully's slots;
   // the pattern settles to its average once a pixel covers more than a couple of its studs
   const iron = step(7.5, s), gully = step(8.5, s);
@@ -389,11 +378,13 @@ export function markingMaterial() {
   albedo = mix(albedo, mix(coverCol, gullyCol, gully), iron);
   const expo = float(1).sub(shelter(p));
   const wet = U.wet.mul(expo);
-  albedo = albedo.mul(mix(float(1), float(0.8), wet));
+  albedo = albedo.mul(mix(float(1), float(0.8), wet.mul(float(1).sub(stud))));
   albedo = mix(albedo, SNOW.mul(0.78), snowOn(normalWorldGeometry, p, 0.72).mul(expo));   // lines lost under the snow
   m.colorNode = albedo.mul(cloudShadow(p));
-  m.roughnessNode = mix(mix(float(0.7), float(0.5), iron), float(0.25), wet);
-  m.emissiveNode = lightPool(p).mul(albedo).add(skyReflection(p, vec3(0, 1, 0), wet.mul(mix(float(0.4), float(0.7), iron)))).add(studCol.mul(stud).mul(U.night.mul(2.2).add(0.12)));
+  m.envMapIntensity = 0.18;
+  m.roughnessNode = mix(mix(mix(float(0.74), float(0.5), iron), float(0.28), wet), float(0.9), stud);
+  const wetSky = wet.mul(float(1).sub(stud)).mul(mix(float(0.28), float(0.55), iron));
+  m.emissiveNode = lightPool(p).mul(albedo).add(skyReflection(p, vec3(0, 1, 0), wetSky)).add(studCol.mul(stud).mul(studNear).mul(U.night.mul(0.52).add(0.02)));
   return m;
 }
 
@@ -421,9 +412,9 @@ export function structMaterial() {
     sel(s.lessThan(13.5), vec3(0.52, 0.025, 0.02), sel(s.lessThan(14.5), vec3(0.015), sel(s.lessThan(15.5), vec3(0.15, 0.1, 0.065), sel(s.lessThan(16.5), vec3(0.36, 0.23, 0.13), vec3(0.08, 0.085, 0.09))))))));
   const propAlb = propCol.mul(tex.dot(vec3(0.3, 0.59, 0.11)).mul(mix(float(0.9), float(2.2), timber)).add(mix(float(0.6), float(0.2), timber)));
   const albedo0 = sel(s.lessThan(1.5), tex, sel(s.lessThan(2.5), tex.mul(fence).mul(2.2), sel(s.lessThan(3.5), hedgeCol.mul(tex.g.mul(1.4).add(0.45)), sel(s.lessThan(9.5), vec3(0.46, 0.47, 0.48), propAlb))));
-  // 18 privet shrub, 19 red flowers, 20 yellow, 21 white, 22 ivy mound
+  // 18 privet shrub, 19 red flowers, 20 golden yellow, 21 lavender-violet, 22 ivy mound
   const isPlant = step(17.5, s);
-  const plantCol = sel(s.lessThan(18.5), vec3(0.09, 0.24, 0.07), sel(s.lessThan(19.5), vec3(0.5, 0.1, 0.16), sel(s.lessThan(20.5), vec3(0.7, 0.52, 0.1), sel(s.lessThan(21.5), vec3(0.78, 0.76, 0.68), vec3(0.1, 0.28, 0.08)))));
+  const plantCol = sel(s.lessThan(18.5), vec3(0.09, 0.28, 0.08), sel(s.lessThan(19.5), vec3(0.78, 0.11, 0.20), sel(s.lessThan(20.5), vec3(0.92, 0.66, 0.08), sel(s.lessThan(21.5), vec3(0.56, 0.34, 0.86), vec3(0.11, 0.31, 0.09)))));
   const plantN = nz(p.xz.add(vec2(0, p.y)), 1 / 0.16).r.mul(0.45).add(0.65);
   const albedo = mix(albedo0, plantCol.mul(plantN), isPlant);
   const wet = U.wet.mul(float(1).sub(shelter(p)));
@@ -503,15 +494,15 @@ export function buildingMaterial() {
   const isRender = sel(wallLayer.equal(int(L.render)), float(1), float(0)).mul(isWall);
   const isPeb = sel(wallLayer.equal(int(L.pebbledash)), float(1), float(0)).mul(isWall);
   const isBrickW = float(1).sub(isRender).sub(isPeb).mul(sel(wallLayer.equal(int(L.cladding)), float(0), float(1))).mul(isWall);
-  // render paint colours: magnolia, white, cream, pale grey, muted sage/ochre
-  const paint = sel(r1.lessThan(0.32), vec3(1.07, 1.01, 0.87), sel(r1.lessThan(0.56), vec3(1.12, 1.1, 1.05), sel(r1.lessThan(0.76), vec3(1.08, 0.99, 0.82), sel(r1.lessThan(0.9), vec3(0.94, 0.95, 0.94), vec3(0.96, 1.01, 1.04)))));
-  const cladTint = mix(vec3(0.75, 0.8, 0.85), vec3(0.45, 0.55, 0.7), r1);
-  // richer per-building Berkshire brick/mortar tone & subtle plaster mottling
+  // render paint colours: warm cream, bright white, sunlit ochre, coastal pale blue, fresh sage
+  const paint = sel(r1.lessThan(0.32), vec3(1.14, 1.09, 0.96), sel(r1.lessThan(0.56), vec3(1.18, 1.16, 1.12), sel(r1.lessThan(0.76), vec3(1.16, 1.08, 0.90), sel(r1.lessThan(0.9), vec3(1.02, 1.04, 1.05), vec3(1.00, 1.08, 1.12)))));
+  const cladTint = mix(vec3(0.84, 0.89, 0.94), vec3(0.54, 0.65, 0.80), r1);
+  // richer per-building brick/mortar tone & subtle plaster mottling
   const r4 = h1(seed.add(13.7));
-  const brickShift = mix(vec3(0.92, 0.88, 0.86), vec3(1.08, 1.0, 0.92), r4);
-  const wallMottle = nz(vec2(u.x.mul(0.35), u.y.mul(0.35)), 0.5).g.sub(0.5).mul(0.11).add(1.0);
-  let wallCol = wallTex.mul(mix(vec3(1), paint, isRender)).mul(mix(vec3(1), brickShift, isBrickW)).mul(mix(vec3(1), vec3(1.26), isPeb)).mul(mix(vec3(1), cladTint.mul(1.3), sel(wallLayer.equal(int(L.cladding)), float(1), float(0))));
-  wallCol = wallCol.mul(h1(seed.add(2.2)).mul(0.2).add(0.9)).mul(wallMottle);   // per-building weathering / batch variation
+  const brickShift = mix(vec3(0.98, 0.94, 0.91), vec3(1.14, 1.06, 0.97), r4);
+  const wallMottle = nz(vec2(u.x.mul(0.35), u.y.mul(0.35)), 0.5).g.sub(0.5).mul(0.09).add(1.04);
+  let wallCol = wallTex.mul(mix(vec3(1), paint, isRender)).mul(mix(vec3(1), brickShift, isBrickW)).mul(mix(vec3(1), vec3(1.30), isPeb)).mul(mix(vec3(1), cladTint.mul(1.3), sel(wallLayer.equal(int(L.cladding)), float(1), float(0))));
+  wallCol = wallCol.mul(h1(seed.add(2.2)).mul(0.18).add(0.94)).mul(wallMottle);   // per-building weathering / batch variation
   // subtle horizontal mortar-course accent on close brick walls (fades before aliasing)
   const fU0 = fwidth(u.x).max(1e-4), fV0 = fwidth(u.y).max(1e-4);
   const brickMicro = float(1).sub(smoothstep(0.015, 0.055, fV0)).mul(isBrickW);
@@ -637,24 +628,27 @@ export function buildingMaterial() {
   const bGlass = isBay.mul(float(1).sub(bRiser)).mul(float(1).sub(bSill)).mul(float(1).sub(bHead)).mul(float(1).sub(bFrame));
   const glass = max(max(inWin.mul(inner).mul(float(1).sub(bar)), shopFront).mul(float(1).sub(isDoor)).mul(float(1).sub(doorZone)), max(bGlass, doorGlass));
   // ---- room interiors behind the glass (parallax box: back wall, side walls, floor, ceiling)
-  const depth = sel(shopFront.greaterThan(0.5), float(6), float(3.2));
+  // Upper-storey rooms use per-window column width `sp` (`cuS`, `fvS`); ground-floor shopfronts are open-plan
+  // behind their mullions so upper-storey room partitions never slice vertically through shop windows.
+  const isShopGlass = shopFront.greaterThan(0.5);
+  const depth = sel(isShopGlass, float(6), float(3.2));
   const halfW = sp.mul(0.5);
-  const x0 = cuS.sub(0.5).mul(sp), y0 = fvS.mul(fh);
+  const x0 = cuS.sub(0.5).mul(sp), y0 = sel(isShopGlass, fvShopS.mul(fh), fvS.mul(fh));
   const tBack = depth.div(rz);
-  const tSide = sel(rx.greaterThan(0), halfW.sub(x0), halfW.add(x0)).div(abs(rx).max(1e-3));
+  const tSide = sel(isShopGlass, float(1e4), sel(rx.greaterThan(0), halfW.sub(x0), halfW.add(x0)).div(abs(rx).max(1e-3)));
   const tFloor = sel(ry.lessThan(0), y0.div(ry.negate().max(1e-3)), float(1e4));
   const tCeil = sel(ry.greaterThan(0), fh.sub(y0).div(ry.max(1e-3)), float(1e4));
   const tHit = min(min(tBack, tSide), min(tFloor, tCeil));
   const hitBack = step(tBack, tHit.add(1e-4)), hitSide = step(tSide, tHit.add(1e-4)).mul(float(1).sub(hitBack));
   const hitFloor = step(tFloor, tHit.add(1e-4)).mul(float(1).sub(hitBack)).mul(float(1).sub(hitSide));
-  const roomSeed = h3(vec3(seed, fi, ci));
+  const roomSeed = sel(isShopGlass, h3(vec3(seed, float(0), float(0))), h3(vec3(seed, fi, ci)));
   const wallpaper = mix(vec3(0.55, 0.5, 0.42), vec3(0.42, 0.48, 0.5), h1(roomSeed.mul(91)));
   const room = sel(hitBack.greaterThan(0.5), wallpaper, sel(hitSide.greaterThan(0.5), wallpaper.mul(0.75), sel(hitFloor.greaterThan(0.5), vec3(0.22, 0.16, 0.12), vec3(0.75, 0.74, 0.7))));
-  // furniture silhouettes in homes; shelving with stock in shops
-  const hy = y0.add(ry.mul(tHit)), hx = x0.add(rx.mul(tHit)), hz = rz.mul(tHit);
+  // furniture silhouettes in homes; continuous open-plan shelving with stock in shops
+  const hy = y0.add(ry.mul(tHit)), hx = sel(isShopGlass, u.x.add(rx.mul(tHit)), x0.add(rx.mul(tHit))), hz = rz.mul(tHit);
   // (the room's fine detail fades to its average once a pixel covers more than a few centimetres of wall)
   const detail = float(1).sub(smoothstep(0.03, 0.1, max(fU, fV)));
-  const furniture = hitBack.mul(step(hy, mix(float(0.7), float(1.1), roomSeed))).mul(step(abs(hx.sub(roomSeed.sub(0.5).mul(sp))), sp.mul(0.25))).mul(mix(float(0.15), float(0.6), detail));
+  const furniture = hitBack.mul(float(1).sub(shopFront)).mul(step(hy, mix(float(0.7), float(1.1), roomSeed))).mul(step(abs(hx.sub(roomSeed.sub(0.5).mul(sp))), sp.mul(0.25))).mul(mix(float(0.15), float(0.6), detail));
   // what's in there, rendered in Blender (assets/shop/window.jpg, four rows from the bottom, each 4 m of wall repeating
   // and each place starting at its own point): a shop's stocked shelving 1.6 m high round its walls (tools/blender/
   // shelves.py), or the far wall 2.4 m high of a café, a takeaway or a pub, its counter or bar, staff, tables (eateries.py)
@@ -687,19 +681,20 @@ export function buildingMaterial() {
   // further off, the parallax room's walls, floor and ceiling (which swap as the view angle changes) settle to
   // the room's average, so distant windows don't flicker as you move
   roomCol = mix(wallpaper.mul(0.55), roomCol, float(1).sub(smoothstep(0.05, 0.18, max(fU, fV))));
-  // varied pleated/draped curtains, sheer nets, and roller/Venetian blinds per room (v0.69)
+  // varied pleated/draped curtains, sheer nets, and roller/Venetian blinds per upper room (never across shopfronts)
+  const notShop = float(1).sub(shopFront);
   const rs2 = h1(roomSeed.mul(23.7)), rs3 = h1(roomSeed.mul(41.3));
   const winFracV = fvS.sub(botS).div(max(topS.sub(botS), 0.1)).clamp(0, 1);
   // gentle tie-back curve: fuller at the header, curved outward mid-height
   const drapeCurve = sin(winFracV.mul(3.14159)).mul(0.12).mul(step(0.4, rs2));
   const curtHalf = halfW.mul(mix(float(0.46), float(0.68), rs2).add(drapeCurve));
   const pleat = sin(x0.mul(28).add(roomSeed.mul(14))).mul(0.11).mul(detail).add(0.92);
-  const curtain = isHouse.add(isFlats).min(1).mul(step(roomSeed, 0.52)).mul(smoothstep(curtHalf.sub(fU), curtHalf.add(fU), abs(x0)));
-  const nets = isHouse.add(isFlats).min(1).mul(step(0.52, roomSeed)).mul(step(roomSeed, 0.72)).mul(float(0.48).add(sin(x0.mul(38)).mul(0.06).mul(detail)));
+  const curtain = isHouse.add(isFlats).min(1).mul(notShop).mul(step(roomSeed, 0.52)).mul(smoothstep(curtHalf.sub(fU), curtHalf.add(fU), abs(x0)));
+  const nets = isHouse.add(isFlats).min(1).mul(notShop).mul(step(0.52, roomSeed)).mul(step(roomSeed, 0.72)).mul(float(0.48).add(sin(x0.mul(38)).mul(0.06).mul(detail)));
   const blindDrop = fh.mul(mix(float(0.42), float(0.84), h1(roomSeed.mul(7))));
   const homeBlind = isHouse.add(isFlats).min(1).mul(step(0.72, roomSeed)).mul(step(roomSeed, 0.88));
   const offBlind = isOffice.mul(step(roomSeed, 0.45));
-  const blindMask = homeBlind.add(offBlind).min(1).mul(smoothstep(blindDrop.sub(fV), blindDrop.add(fV), y0));
+  const blindMask = homeBlind.add(offBlind).min(1).mul(notShop).mul(smoothstep(blindDrop.sub(fV), blindDrop.add(fV), y0));
   const blindSlats = mix(float(0.82), step(0.32, fract(y0.mul(11))).mul(0.26).add(0.66), detail);
   const curtainCol = mix(mix(vec3(0.46, 0.34, 0.28), vec3(0.76, 0.72, 0.64), h1(roomSeed.mul(37))), vec3(0.32, 0.4, 0.46), step(0.72, rs3)).mul(pleat);
   const blindCol = mix(vec3(0.74, 0.72, 0.67), vec3(0.58, 0.62, 0.66), isOffice).mul(blindSlats);
@@ -886,34 +881,33 @@ export function buildingMaterial() {
   // per-building roughness variation + damp splashback roughness; shop glass kept anti-glare (v0.68)
   const bldgRoughVar = h1(seed.add(29.1)).sub(0.5).mul(0.12).mul(isWall);
   const baseRough = d.b.mul(0.32).add(0.62).add(bldgRoughVar).add(splash.mul(0.08)).clamp(0.45, 0.96);
-  m.roughnessNode = mix(mix(mix(mix(baseRough, float(0.35), wet.mul(isRoof.add(isFlat).add(isWall.mul(0.4)))), float(0.4), trimAll), float(0.46), shopFrame.add(sFrame).add(stall).min(1)), mix(float(0.09), float(0.18), shopFront), glass.add(isDoor.mul(0.6)).min(1));
+  m.roughnessNode = mix(mix(mix(mix(baseRough, float(0.35), wet.mul(isRoof.add(isFlat).add(isWall.mul(0.4)))), float(0.4), trimAll), float(0.46), shopFrame.add(sFrame).add(stall).min(1)), mix(float(0.18), float(0.28), shopFront), glass.add(isDoor.mul(0.6)).min(1));
   m.metalnessNode = float(0);
+  m.envMapIntensity = 0.24;
   // glass mirrors the sky map, which has no street in it: towards the horizon (a shop window seen along the
   // parade, a block's windows from below) occlude that reflection, as the buildings and trees opposite would
   const rW = reflect(viewDir().negate(), nW);
-  // (v0.68) looking level, a window mirrors the street and the houses opposite (darker than the sky: 18% of the sky
-  // reflection where it was 45%, so panes read as glass with depth, not flat pale panels); seen side-on, glass mirrors the street and the fronts opposite, never open sky: the renderer's Fresnel
-  // took a window towards a full mirror of the bright sky map at a glancing angle, and the shader's own sky
-  // reflection went on top, so shop fronts along a parade flared white. Both are held down towards grazing.
+  // (v0.68 / v0.73) looking level, a window mirrors the street and the houses opposite rather than open sky;
+  // held down further on shopfronts so plate glass shows stocked interiors cleanly without white horizon glare.
   const graze = pow(float(1).sub(max(dot(nW, viewDir()), 0)), 3);
   m.aoNode = mix(float(1), smoothstep(-0.05, 0.4, rW.y).mul(0.72).add(0.18).mul(float(1).sub(graze.mul(0.6))), glass.add(doorGlass).min(1));
   const plain = glass.add(frame).add(isDoor).add(sill).add(trimAll).add(balRail).add(slabs).min(1);
   m.normalNode = perturb(nW, d, mix(float(1.0), float(0.7), isRender).mul(float(1).sub(plain)).mul(float(1).sub(isRoof.mul(0.8))));
-  const refl = skyReflection(p, nW, glass.mul(float(1).sub(balOcc)).mul(float(1).sub(graze.mul(0.55))).mul(mix(float(0.55), float(1), h1(roomSeed.mul(17.3)).max(shopFront))).mul(mix(mix(float(0.6), float(1.0), curtainW.add(ribbon.mul(0.5))), float(0.18), shopFront)).add(wet.mul(isRoof).mul(0.25)));
+  const refl = skyReflection(p, nW, glass.mul(float(1).sub(balOcc)).mul(float(1).sub(graze.mul(0.62))).mul(mix(float(0.5), float(0.9), h1(roomSeed.mul(17.3)).max(shopFront))).mul(mix(mix(float(0.52), float(0.88), curtainW.add(ribbon.mul(0.5))), float(0.10), shopFront)).add(wet.mul(isRoof).mul(0.25)));
   const daylight = float(1).sub(U.night).mul(mix(float(0.07), float(0.04), U.cover));
   // ceiling light: brighter towards the top of the room and the back wall
   const pool = hy.div(fh).mul(0.6).add(0.55).mul(mix(float(0.8), float(1.15), hitBack));
   const lamp = lit.mul(mix(float(0.55), mix(float(0.3), float(0.85), U.night), shopFront)).mul(pool);
-  const shopDay = shopFront.add(sDoor).min(1).mul(float(1).sub(U.night)).mul(0.34);
+  const shopDay = shopFront.add(sDoor).min(1).mul(float(1).sub(U.night)).mul(0.36);
   const seeIn = max(glass, sDoor).mul(float(1).sub(balOcc));
   // glass passes less of the room behind it the more obliquely it's seen (and reflects more): a shop window
   // seen along the street is mostly reflection, not a pale wash of lit shelves
-  const transm = float(1).sub(pow(float(1).sub(max(dot(nW, viewDir()), 0)), 2).mul(0.85));
+  const transm = float(1).sub(pow(float(1).sub(max(dot(nW, viewDir()), 0)), 2).mul(0.82));
   const interior = roomCol.mul(seeIn).mul(warm.mul(lamp).add(daylight).add(shopDay)).mul(transm);
   // what glass seen side-on mirrors instead of the sky: the street, the houses and trees opposite (a mid tone, so
   // windows along a road aren't black)
-  const streetRefl = glass.mul(float(1).sub(smoothstep(-0.05, 0.35, rW.y))).mul(float(1).sub(U.night.mul(0.85))).mul(float(1).sub(shopFront.mul(0.5)));
-  m.emissiveNode = interior.add(refl).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.07).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
+  const streetRefl = glass.mul(float(1).sub(smoothstep(-0.05, 0.35, rW.y))).mul(float(1).sub(U.night.mul(0.85))).mul(float(1).sub(shopFront.mul(0.6)));
+  m.emissiveNode = interior.add(refl).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
   // the real interior of an enterable building you're stood near shows through its ground-floor windows (interiors.js
   // showcase): the panes there are cut away, so what you see from the street is what you walk into
   // A pane is cut only where the view through it goes on into the room's box (its plan, floor to ceiling): at a glancing

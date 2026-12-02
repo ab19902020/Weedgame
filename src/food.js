@@ -32,9 +32,15 @@ export const MENUS = {
   mex: { title: 'Burritos & tacos', items: [
     ['Burrito', 8.95], ['Burrito bowl', 8.95], ['Tacos (3)', 7.45], ['Quesadilla', 7.25], ['Nachos', 4.95],
     ['Chips & salsa', 2.95], ['Churros', 3.25], ['Fizzy drink', 2.45] ] },
+  seaside: { title: 'Coastal Grill & Seafood', items: [
+    ['Pan-seared sea bass', 22.50], ['Lobster linguine', 26.00], ['Grilled ribeye steak', 28.50], ['Crispy calamari', 9.50],
+    ['King prawn skewers', 15.50], ['Truffle parmesan fries', 6.50], ['Artisan tiramisu', 8.50], ['Coastal citrus spritz', 9.00, 1.5], ['Chilled prosecco', 8.50, 1.8], ['Sparkling water', 3.50, 0] ] },
+  hotelbar: { title: 'Hotel Lounge & Bar', items: [
+    ['Signature coastal cocktail', 11.50, 2.0], ['Espresso martini', 12.00, 2.2], ['Glass of champagne', 14.00, 1.8], ['Craft IPA pint', 6.20, 2.3],
+    ['Club sandwich', 13.50, 0], ['Artisan charcuterie board', 16.00, 0], ['Flat white coffee', 3.90, 0], ['Fresh orange juice', 4.20, 0] ] },
 };
 // what you'd call the main thing you ate (for the messages)
-export const FOOD_WORD = { pub: 'drink', burger: 'burger', chicken: 'chicken', piri: 'chicken', sub: 'sub', bakery: 'bake', chippy: 'fish and chips', kebab: 'kebab', pizza: 'pizza', mex: 'burrito' };
+export const FOOD_WORD = { pub: 'drink', burger: 'burger', chicken: 'chicken', piri: 'chicken', sub: 'sub', bakery: 'bake', chippy: 'fish and chips', kebab: 'kebab', pizza: 'pizza', mex: 'burrito', seaside: 'seafood meal', hotelbar: 'cocktail' };
 // the staff's uniforms and the place's colours (neutral, not any chain's)
 export const STYLE = {
   pub: { uniform: 0x1c1c1c, wall: 0xb99d6b, accent: 0x5b3a22, floor: 0x6b2f35, seat: 0x4a2f1c, board: '#2a1d14', ink: '#fff2e0', hi: '#e8c26a' },
@@ -47,6 +53,8 @@ export const STYLE = {
   kebab: { uniform: 0x1c1c1c, wall: 0xf2f1ec, accent: 0x7d1f2a, floor: 0x9a9a98, seat: 0x7d1f2a, board: '#1a1a1a', ink: '#ffffff', hi: '#ff6a5a' },
   pizza: { uniform: 0x2f4a7a, wall: 0xf2efe9, accent: 0x2f4a7a, floor: 0x9a9a98, seat: 0x2f4a7a, board: '#16243c', ink: '#ffffff', hi: '#ff5a4a' },
   mex: { uniform: 0x4a2f5a, wall: 0xe8d4b4, accent: 0xb87a3a, floor: 0x8a6a4a, seat: 0x6b3a22, board: '#2a1d14', ink: '#fff2e0', hi: '#ffc04a' },
+  seaside: { uniform: 0x1b3648, wall: 0xf7f2e8, accent: 0x1e6b8a, floor: 0xd9c39e, seat: 0x24566e, board: '#132a3b', ink: '#fdf8ef', hi: '#f2c16b' },
+  hotelbar: { uniform: 0x1d2633, wall: 0xf4efe6, accent: 0x1c6980, floor: 0xe8e2d8, seat: 0x24586c, board: '#142230', ink: '#faf4e6', hi: '#e8c46a' },
 };
 export const price = p => '£' + p.toFixed(2);
 

@@ -237,9 +237,11 @@ export class Atmos {
   // nearest bright lights (lamp heads, vehicle lights, signal lamps) for wet reflections
   updateNearLights(cam) {
     const G = this.G;
-    // Wet specular light list is only used on wet roads or near fires — zero CPU/GC cost when dry!
     const hasFire = !!(G.fireFx && G.fireFx.near.length);
-    if (U.wet.value < 0.015 && !hasFire) {
+    const night = U.night.value, wet = U.wet.value;
+    // Wet ground reflections only run on meaningfully wet roads after dusk, or near active fires — 0 GPU cost in dry/daytime!
+    if ((wet < 0.14 || night < 0.15) && !hasFire) {
+      U.wetLightN.value = 0;
       if (this._nearActive) {
         this._nearActive = false;
         for (let i = 0; i < NL; i++) lightPos.array[i].set(0, -1000, 0, 0);
@@ -249,34 +251,36 @@ export class Atmos {
     this._nearTick = (this._nearTick || 0) + 1;
     if (G.racing?.race?.state === 'racing' && (this._nearTick & 1)) return;
     this._nearActive = true;
+    const maxLights = Math.min(NL, G.quality === 'low' ? 3 : G.quality === 'medium' ? 5 : 8);
     const list = this._nearList || (this._nearList = []); list.length = 0;
-    const night = U.night.value;
-    if (night > 0.2) {
-      for (const t of G.tiles.tiles.values()) if (t.lamps && Math.abs(t.data.ox+128-cam.x)<249 && Math.abs(t.data.oz+128-cam.z)<249) for (const L of t.lamps) {
+    const wetNight = Math.min(1, wet * 1.1) * night;
+    if (wetNight > 0.08) {
+      for (const t of G.tiles.tiles.values()) if (t.lamps && Math.abs(t.data.ox+128-cam.x)<190 && Math.abs(t.data.oz+128-cam.z)<190) for (const L of t.lamps) {
         if (L.dead) continue;
         const [x, y, z] = L;
-        const d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 120 * 120) list.push([x, y, z, 1.4 * night, 1, 0.75, 0.45, d2]);
+        const d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 85 * 85) list.push([x, y, z, 0.62 * wetNight, 1, 0.78, 0.48, d2]);
       }
-    }
-    for (const v of G.traffic.list) {
-      if (!v.lights && !v.brake && !v.siren) continue;
-      const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 110 * 110) continue;
-      const c = Math.cos(v.heading), s = Math.sin(v.heading), Lp = lampsOf(v.model, v.def), y0 = v.y || 0;
-      // (each lamp its own streak in the wet road: a pair of headlights, a pair of tail lights; carLights.js positions)
-      for (const sd of Lp.single ? [0] : [-1, 1]) {
-        if (v.lights) list.push([v.x + c * Lp.fx + s * sd * Lp.fz, y0 + Lp.fy, v.z + s * Lp.fx - c * sd * Lp.fz, 1.1, 1, 0.95, 0.85, d2 - 1]);
-        if (v.lights || v.brake) list.push([v.x + c * Lp.rx + s * sd * Lp.rz, y0 + Lp.ry, v.z + s * Lp.rx - c * sd * Lp.rz, v.brake ? 0.8 : 0.3, 1, 0.08, 0.04, d2]);
+      for (const v of G.traffic.list) {
+        if (!v.lights && !v.brake && !v.siren) continue;
+        const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 75 * 75) continue;
+        const c = Math.cos(v.heading), s = Math.sin(v.heading), Lp = lampsOf(v.model, v.def), y0 = v.y || 0;
+        // One merged front/rear reflection source per car (instead of 4 separate slots) keeps wet roads clean & fast
+        if (v.lights) list.push([v.x + c * Lp.fx, y0 + Lp.fy, v.z + s * Lp.fx, 0.52 * wetNight, 1, 0.95, 0.85, d2 - 1]);
+        if (v.lights || v.brake) list.push([v.x + c * Lp.rx, y0 + Lp.ry, v.z + s * Lp.rx, (v.brake ? 0.34 : 0.14) * wetNight, 1, 0.09, 0.05, d2]);
+        if (v.siren) list.push([v.x, v.y + v.def.H + 0.1, v.z, (Math.floor(U.t.value * 2.6) % 2) * 1.1 * wetNight, 0.12, 0.35, 1, d2 - 2]);
       }
-      if (v.siren) list.push([v.x, v.y + v.def.H + 0.1, v.z, (Math.floor(U.t.value * 2.6) % 2) * 2.5, 0.1, 0.3, 1, d2 - 2]);
+      G.signalRenderer.nearLights(cam, list, 24, wetNight);
     }
-    G.signalRenderer.nearLights(cam, list, 40);
     // fires and explosion flashes (fireFx.js): always in the wet road, ahead of the lamps
-    if (G.fireFx) for (const l of G.fireFx.near) list.push([l[0], l[1], l[2], Math.min(6, l[6] * 0.8), l[3], l[4], l[5], -1]);
+    if (G.fireFx) for (const l of G.fireFx.near) list.push([l[0], l[1], l[2], Math.min(4.0, l[6] * 0.6), l[3], l[4], l[5], -1]);
     list.sort((a, b) => a[7] - b[7]);
-    for (let i = 0; i < NL; i++) {
+    const active = Math.min(list.length, maxLights);
+    U.wetLightN.value = active;
+    for (let i = 0; i < active; i++) {
       const l = list[i];
-      if (l) { lightPos.array[i].set(l[0], l[1], l[2], l[3]); lightCol.array[i].set(l[4], l[5], l[6], 1); }
-      else { lightPos.array[i].set(0, -1000, 0, 0); }
+      lightPos.array[i].set(l[0], l[1], l[2], l[3]);
+      lightCol.array[i].set(l[4], l[5], l[6], 1);
     }
+    for (let i = active; i < NL; i++) lightPos.array[i].set(0, -1000, 0, 0);
   }
 }

@@ -16,8 +16,8 @@ export class Police {
     G.events.on('vehicleHit', e => this.onVehicleHit(e));
     G.events.on('pedHit', e => this.onPedHit(e));
     G.events.on('pedKilled', e => this.onKilled(e));
-    this.crashTimer = 120 + this.rand() * 240;
-    this.breakdownTimer = 420 + this.rand() * 480;
+    this.crashTimer = 110 + this.rand() * 190;
+    this.breakdownTimer = 260 + this.rand() * 320;
   }
   init() {
     const G = this.G, net = G.net;
@@ -38,8 +38,10 @@ export class Police {
       const d = G.manifest.districts.find(x => x.name === name); if (!d) continue;
       const n = net.nearest(d.x, d.z, 300, e => net.walkable(e)); if (!n) continue;
       for (let k = 0; k < 2; k++) {
-        const o = { id: `pc-${name}-${k}`, h: n.e * 2, s: n.s, sideSign: 1, lane: k * 0.7, look: { ...People.randomLook(this.rand), top: 0x15171c, legs: 0x15171c }, hiVis: true, hat: k === 0,
+        const o = { id: `pc-${name}-${k}`, h: n.e * 2, s: n.s, sideSign: 1, lane: k * 0.7, lat01: 0.35 + k * 0.25, look: { ...People.randomLook(this.rand), top: 0x15171c, legs: 0x15171c }, hiVis: true, hat: k === 0,
           speed: 1.15, mode: 'walk', t: 0, phase: k, heading: 0, x: n.x, y: 0, z: n.z, visible: true, alpha: 1, officer: true, beat: { x: d.x, z: d.z, r: 350 }, foot: true };
+        const [px, pz, dx, dz] = G.peds.pos(o);
+        o.x = px; o.z = pz; o.heading = Math.atan2(dz, dx); o.y = G.tiles.ground(px, pz) ?? 0;
         if (k) o.leader = this.officers[this.officers.length - 1];
         this.officers.push(o); G.peds.list.push(o);
       }
@@ -47,9 +49,11 @@ export class Police {
   }
   beatNode(v) {
     const net = this.G.net;
-    for (let tries = 0; tries < 20; tries++) {
-      const a = this.rand() * 6.283, r = this.rand() * v.beat.r;
-      const n = net.nearest(v.beat.x + Math.cos(a) * r, v.beat.z + Math.sin(a) * r, 150, e => net.flags[e] & 16);
+    const preferMain = this.rand() < 0.65;
+    for (let tries = 0; tries < 24; tries++) {
+      const a = this.rand() * 6.283, r = Math.sqrt(this.rand()) * v.beat.r * (preferMain && tries < 12 ? 0.65 : 1);
+      const n = net.nearest(v.beat.x + Math.cos(a) * r, v.beat.z + Math.sin(a) * r, 160, e =>
+        (net.flags[e] & 16) && (!preferMain || tries >= 12 || /primary|secondary|tertiary|trunk/.test(net.classes[net.cls[e]])));
       if (n) return net.eb[n.e];
     }
     return null;
@@ -149,11 +153,11 @@ export class Police {
   }
   update(dt) {
     const G = this.G;
-    // natural incidents: rarely, a shunt near the player
+    // natural incidents: occasional shunt or breakdown near the player
     this.crashTimer -= dt;
-    if (this.crashTimer <= 0) { this.crashTimer = 300 + this.rand() * 420; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageCollision(); }
+    if (this.crashTimer <= 0) { this.crashTimer = 180 + this.rand() * 240; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageCollision(); }
     this.breakdownTimer -= dt;
-    if (this.breakdownTimer <= 0) { this.breakdownTimer = 480 + this.rand() * 600; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
+    if (this.breakdownTimer <= 0) { this.breakdownTimer = 280 + this.rand() * 340; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
     for (const v of this.units) {
       if (v.status === 'patrol') {
         v.siren = false;
@@ -177,14 +181,34 @@ export class Police {
     for (const o of this.officers) {
       if (o.mode === 'walk' && !o.leader && Math.hypot(o.x - o.beat.x, o.z - o.beat.z) > o.beat.r) o.goal = { kind: 'beat', x: o.beat.x, z: o.beat.z };
     }
-    // yield to blue lights
-    for (const v of G.traffic.list) if (v.siren) for (const o of G.traffic.list) {
-      if (o.siren || o.parked || o.player) continue;
-      const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 50 * 50) continue;
-      const ahead = dx * Math.cos(v.heading) + dz * Math.sin(v.heading);
-      if (ahead > 0 && ahead < 50) { o.yieldTo = 3; o.slow = 0.4; }
+    // yield to blue lights (police, fire engines, ambulances): vehicles ahead pull to the left kerb and slow
+    this.yieldForSirens(G.traffic.list);
+  }
+  yieldForSirens(list) {
+    for (const v of list) {
+      if (!v.siren) continue;
+      const fx = Math.cos(v.heading), fz = Math.sin(v.heading);
+      for (const o of list) {
+        if (o === v || o.siren || o.parked || o.player) continue;
+        const dx = o.x - v.x, dz = o.z - v.z;
+        if (dx * dx + dz * dz > 78 * 78) continue;
+        const ahead = dx * fx + dz * fz;
+        const lat = Math.abs(-dx * fz + dz * fx);
+        if (ahead < -10 || ahead > 78 || lat > 12) continue;
+        // Same-direction or crossing traffic pulls over cleanly; opposing lanes across wide carriageways keep moving
+        const align = Math.cos(o.heading || 0) * fx + Math.sin(o.heading || 0) * fz;
+        if (align > 0.2 || lat < 5.5) {
+          o.yieldTo = 3.5;
+          o.slow = 0.14;
+        }
+      }
     }
-    for (const o of G.traffic.list) if (o.yieldTo <= 0 && o.slow) { o.slow = null; o.latT = o.passing ? o.latT : 0; }
+    for (const o of list) {
+      if (o.yieldTo <= 0 && o.slow) {
+        o.slow = null;
+        if (!o.passing && !o.busInd) o.latT = 0;
+      }
+    }
   }
   nearestUnit(x, z) {
     let best = null, bd = 1e9;

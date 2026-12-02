@@ -9,9 +9,10 @@
 // broken lamps from the damage zones; and the dark glasshouse areas of the texture shaded as tinted glass.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { texture, uv, uniform, vec3, vec4, float, mix, step, smoothstep, abs, max, min, positionGeometry, positionLocal, positionWorld, normalGeometry, sin, fract, floor, dot, frontFacing } from 'three/tsl';
+import { texture, uv, uniform, vec3, vec4, float, mix, step, smoothstep, abs, max, min, positionGeometry, positionLocal, positionWorld, normalGeometry, normalWorld, cameraPosition, normalize, pow, sin, fract, floor, dot, frontFacing } from 'three/tsl';
 import { U } from './env.js';
 import { lightPool } from './materials.js';
+import { PAINT_FINISHES, WHEEL_PAINTS, WINDOW_TINTS } from './carCustom.js';
 
 // model space: +Z forward, +Y up, +X the car's left, 0.978 units long. The game's car frame is +X forward.
 export const HERO_CARS = {
@@ -20,7 +21,7 @@ export const HERO_CARS = {
     // driver's eye (right-hand drive), metres in the car frame. The seat's headrest is behind
     // z ≈ −0.55 m; the wheel centre is 0.11 m ahead and 0.85 m up. Eyes sit in front of the
     // headrest, a little above the rim, so the wheel and the hands land in the lower third.
-    driver: { fwd: -0.34, side: 0.44, eye: 1.22 },
+    driver: { fwd: -0.22, side: 0.41, eye: 1.265 },
     // lamp regions (model units) — headlights under the bonnet line, tail clusters on the rear corners
     head: { z: 0.425, x0: 0.112, x1: 0.206, y0: 0.172, y1: 0.228 },
     tail: { z: -0.425, x0: 0.143, x1: 0.212, y0: 0.158, y1: 0.262 },
@@ -87,7 +88,16 @@ export class HeroCars {
     const mBody = new THREE.Group(), mGround = new THREE.Group();
     for (const m of [mBody, mGround]) { m.rotation.y = Math.PI / 2; m.scale.setScalar(C.scale); }
     body.add(mBody); ground.add(mGround);
-    const state = { brake: uniform(0), lights: uniform(0), reverse: uniform(0), indL: uniform(0), indR: uniform(0), camIn: uniform(0), dmg: uniform(new THREE.Vector4()), paint: uniform(new THREE.Vector3(1, 1, 1)), burnt: uniform(0), burning: uniform(0) };
+    const state = {
+      brake: uniform(0), lights: uniform(0), reverse: uniform(0), indL: uniform(0), indR: uniform(0),
+      camIn: uniform(0), dmg: uniform(new THREE.Vector4()), paint: uniform(new THREE.Vector3(1, 1, 1)),
+      burnt: uniform(0), burning: uniform(0),
+      sec: uniform(new THREE.Vector4(0, 0, 0, 0)),
+      pearl: uniform(new THREE.Vector4(0, 0, 0, 0)),
+      fin: uniform(new THREE.Vector4(0.28, 0.24, 0.45, 0.18)),
+      cust: uniform(new THREE.Vector4(0, 0, 0, 0)),
+      wCol: uniform(new THREE.Vector4(0.58, 0.60, 0.63, 0)),
+    };
     const mesh = new THREE.Mesh(parts.body.geo, bodyMaterial(parts.body.mat, C, state));
     // (85,000 triangles: culled to the view like anything else, and kept out of the shadow pass, where a plain
     // box the car's size casts its shadow instead)
@@ -115,10 +125,11 @@ export class HeroCars {
       piv.add(hands);
       mBody.add(piv); column = piv;
     }
+    const wMat = wheelMaterial(parts.wheels.fl.mat, state);
     const wheels = {};
     for (const [k, w] of Object.entries(parts.wheels)) {
       const piv = new THREE.Group(); piv.position.copy(w.pos);
-      const wm = new THREE.Mesh(w.geo, parts.wheelMat); wm.castShadow = true;
+      const wm = new THREE.Mesh(w.geo, wMat); wm.castShadow = true;
       piv.add(wm); mGround.add(piv); wheels[k] = { piv, mesh: wm };
     }
     // the shadow caster: an invisible stand-in the shape of the car (on the ground group, so it doesn't sway): a lower
@@ -128,7 +139,7 @@ export class HeroCars {
     shadowBox.castShadow = true; shadowBox.receiveShadow = false; shadowBox.frustumCulled = false; shadowBox.renderOrder = -1;
     ground.add(shadowBox);
     this.scene.add(body, ground);
-    return { model, body, ground, wheels, column, cabin, state, mesh, shadowBox };
+    return { model, body, ground, wheels, wMat, column, cabin, state, mesh, shadowBox };
   }
   // called by VehicleRenderer for each visible hero car with its ground and sprung body matrices
   // far off (the instanced SUV stands in, vehicles.js): keep this car's meshes and materials, just hidden
@@ -173,8 +184,27 @@ export class HeroCars {
     }
     const s = c.state, blink = (performance.now() / 666) % 1 < 0.5 ? 1 : 0;
     s.camIn.value = v.camInside ? 1 : 0;
-    const paint = new THREE.Color(v.paint == null ? 0xffffff : v.paint);
+    const paint = this._tmpC ||= new THREE.Color();
+    paint.setHex(v.paint == null ? 0xffffff : v.paint);
     s.paint.value.set(paint.r, paint.g, paint.b);
+    if (v.custom) {
+      const cu = v.custom;
+      const f = PAINT_FINISHES[cu.finish || 0] || PAINT_FINISHES[0];
+      paint.setHex(cu.secondary ?? 0x121316);
+      s.sec.value.set(paint.r, paint.g, paint.b, cu.twoTone || 0);
+      paint.setHex(cu.pearl ?? 0x2ef2ff);
+      s.pearl.value.set(paint.r, paint.g, paint.b, cu.finish === 2 ? 1 : 0);
+      s.fin.value.set(f.rough, f.metal, f.coat, f.coatRough);
+      s.cust.value.set(1, WINDOW_TINTS[cu.tint || 0]?.val ?? 0, 0, 0);
+      const wp = WHEEL_PAINTS[cu.wheel || 0];
+      if (wp && cu.wheel > 0) s.wCol.value.set(wp.rgb[0], wp.rgb[1], wp.rgb[2], 1);
+      else s.wCol.value.set(0.58, 0.60, 0.63, 0);
+    } else {
+      s.sec.value.set(0, 0, 0, 0);
+      s.pearl.value.set(0, 0, 0, 0);
+      s.cust.value.set(0, 0, 0, 0);
+      s.wCol.value.set(0.58, 0.60, 0.63, 0);
+    }
     s.brake.value = v.brake ? 1 : 0; s.lights.value = v.lights ? (v.fullBeam ? 1.45 : 1) : 0; s.reverse.value = v.reversing ? 1 : 0;
     s.indL.value = (v.ind === 1 || v.hazard) && blink ? 1 : 0; s.indR.value = (v.ind === 2 || v.hazard) && blink ? 1 : 0;
     const d = v.dmg || [0, 0, 0, 0]; s.dmg.value.set(d[0], d[1], d[2], d[3]);
@@ -224,16 +254,33 @@ function driverHands() {
 
 function cabinMaterial(src) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  m.colorNode = src.map ? texture(src.map, uv()).rgb : vec3(src.color?.r ?? 0.4, src.color?.g ?? 0.4, src.color?.b ?? 0.4);
-  if (src.metalnessMap) { const rm = texture(src.metalnessMap, uv()); m.roughnessNode = rm.g; m.metalnessNode = rm.b; }
-  else if (src.roughnessMap) m.roughnessNode = texture(src.roughnessMap, uv()).g;
+  m.envMapIntensity = 0.25;
+  m.colorNode = src.map ? texture(src.map, uv()).rgb.mul(1.12) : vec3(src.color?.r ?? 0.4, src.color?.g ?? 0.4, src.color?.b ?? 0.4);
+  if (src.metalnessMap) {
+    const rm = texture(src.metalnessMap, uv());
+    m.roughnessNode = rm.g.max(0.42);
+    m.metalnessNode = rm.b.min(0.18);
+  } else if (src.roughnessMap) {
+    m.roughnessNode = texture(src.roughnessMap, uv()).g.max(0.42);
+    m.metalnessNode = float(0.05);
+  } else {
+    m.roughnessNode = float(0.58);
+    m.metalnessNode = float(0.05);
+  }
   if (src.normalMap) m.normalMap = src.normalMap;
   return m;
 }
 
-function wheelMaterial(src) {
+function wheelMaterial(src, s = null) {
   const m = new THREE.MeshStandardNodeMaterial();
-  m.colorNode = texture(src.map, uv()).rgb;
+  const base = texture(src.map, uv()).rgb;
+  if (s) {
+    const lum = base.dot(vec3(0.3, 0.59, 0.11));
+    const isRim = smoothstep(0.18, 0.36, lum);
+    m.colorNode = mix(base, s.wCol.xyz.mul(lum.mul(1.4).clamp(0.45, 1.35)), isRim.mul(s.wCol.w));
+  } else {
+    m.colorNode = base;
+  }
   if (src.metalnessMap) { const rm = texture(src.metalnessMap, uv()); m.roughnessNode = rm.g; m.metalnessNode = rm.b; }
   if (src.normalMap) { m.normalMap = src.normalMap; }
   return m;
@@ -272,16 +319,10 @@ function bodyMaterial(src, C, s) {
   // glass: the windscreen is a raked pane, not a box. It runs from the scuttle (low, forward) up to the
   // header (high, back). A box cut left the lower glass solid, so the dash and cowl filled the view.
   const Bk = C.backlight, Sd = C.sides;
-  // measured outer glass: y 0.24 → z 0.22, y 0.28 → z 0.14, y 0.32 → z 0.10.
-  // The shell is thick: the pane the driver actually looks at sits up to ~0.12 behind that line.
-  // The hole is a volume through both layers, not a razor cut on the outer skin (that left the
-  // inner skin in place and the cabin read as a black wall).
   const zGlass = float(0.505).sub(p.y.mul(1.28));
   const dzG = p.z.sub(zGlass);
-  const inScreen = step(0.198, p.y).mul(step(p.y, 0.348)).mul(step(ax, 0.178)).mul(step(-0.16, dzG)).mul(step(dzG, 0.06));
-  // the glass and the headlining that hangs in front of it. The lining drops to about y 0.26
-  // ahead of the driver and hides the pane; cut that lining too, and leave the outer roof (y > 0.335).
-  const screenHole = step(0.198, p.y).mul(step(p.y, 0.336)).mul(step(ax, 0.160)).mul(step(-0.08, p.z)).mul(step(p.z, 0.30));
+  const inScreen = step(0.192, p.y).mul(step(p.y, 0.352)).mul(step(ax, 0.182)).mul(step(-0.16, dzG)).mul(step(dzG, 0.06));
+  const screenHole = step(0.192, p.y).mul(step(p.y, 0.344)).mul(step(ax, 0.172)).mul(step(-0.08, p.z)).mul(step(p.z, 0.30));
   const inBack = step(p.z, Bk.z).mul(step(Bk.y0, p.y)).mul(step(p.y, Bk.y1)).mul(step(ax, Bk.x));
   const inSide = step(Sd.x, ax).mul(step(Sd.y0, p.y)).mul(step(p.y, Sd.y1)).mul(step(Sd.z0, p.z)).mul(step(p.z, Sd.z1));
   // the texture has the cabin (seats, dash) baked into the glass, so the middle of each pane is glass whatever
@@ -299,16 +340,32 @@ function bodyMaterial(src, C, s) {
   const innerGlass = back.mul(max(max(inScreenL, inBackL), inSideL)).mul(float(1).sub(s.camIn));
   const inside = back.sub(innerGlass);
   const glass = max(glass0, innerGlass);
-  // colour: the baked paint, darker and scuffed where dented
+  // colour: the baked paint, darker and scuffed where dented (+ custom window tint)
   const scuff = step(0.9, n0).mul(smoothstep(0.15, 0.5, dm)).mul(float(1).sub(glass));
-  let col = mix(base, mix(vec3(0.01, 0.013, 0.017), base.mul(0.3), 0.3), glass);   // even dark tint; reflections do the rest
+  const glassBase = mix(mix(vec3(0.01, 0.013, 0.017), base.mul(0.3), 0.3), vec3(0.002, 0.003, 0.004), s.cust.y);
+  let col = mix(base, glassBase, glass);
   col = col.mul(float(1).sub(dm.mul(n1.sub(0.3)).mul(0.35)));
   col = mix(col, vec3(0.3, 0.3, 0.29), scuff);
   col = mix(col, vec3(0.03), brokenF.mul(headLens).mul(step(0.5, n0)));
-  // body colour: bright, low-saturation panels take the car's paint, keeping the texture's shading.
-  // Glass, lamps and dark cladding stay as baked. White paint (1,1,1) leaves the shell white.
+  // body colour: bright, low-saturation panels take the car's paint, two-tone & pearlescent sheen.
   const panels = smoothstep(0.42, 0.7, lum).mul(smoothstep(0.28, 0.1, sat)).mul(float(1).sub(glass)).mul(float(1).sub(headLens)).mul(float(1).sub(tailLens));
-  col = mix(col, col.mul(s.paint), panels);
+  const mode = s.sec.w;
+  const mRoof = smoothstep(0.24, 0.28, p.y);
+  const mSplit = smoothstep(0.16, 0.13, p.y);
+  const mTop = smoothstep(0.145, 0.115, ax).mul(smoothstep(0.17, 0.21, p.y));
+  const mRear = smoothstep(0.02, -0.04, p.z);
+  const mGradZ = smoothstep(0.42, -0.42, p.z);
+  const mGradY = smoothstep(0.36, 0.06, p.y);
+  const ttMix = step(0.5, mode).mul(step(mode, 1.5)).mul(mRoof)
+    .add(step(1.5, mode).mul(step(mode, 2.5)).mul(mSplit))
+    .add(step(2.5, mode).mul(step(mode, 3.5)).mul(mTop))
+    .add(step(3.5, mode).mul(step(mode, 4.5)).mul(mRear))
+    .add(step(4.5, mode).mul(step(mode, 5.5)).mul(mGradZ))
+    .add(step(5.5, mode).mul(mGradY)).min(1).mul(s.cust.x);
+  const vDir = normalize(cameraPosition.sub(positionWorld));
+  const pearlF = pow(float(1).sub(max(dot(normalWorld, vDir), 0)), 1.85).mul(0.72).mul(s.pearl.w).mul(s.cust.x);
+  const paintRGB = mix(mix(s.paint, s.sec.xyz, ttMix), s.pearl.xyz, pearlF);
+  col = mix(col, col.mul(paintRGB), panels);
   // interior: charcoal trim and leather, a little lighter low down (seats, floor) than up at the headlining
   const trim = vec3(0.028, 0.026, 0.024).mul(float(0.8).add(base.dot(vec3(0.3, 0.59, 0.11)).mul(0.6)));
   // burnt out (fireFx.js): soot black with blistered rust on the panels, the glass gone, the cabin a black hole
@@ -322,12 +379,14 @@ function bodyMaterial(src, C, s) {
   // only while the camera sits inside this car: the windscreen is cut on both faces so the road shows through
   m.opacityNode = float(1).sub(max(max(inside, inward).mul(winRegion), screenHole).mul(s.camIn));
   m.alphaTest = 0.5;
-  // gloss: the paint and glass in the texture get a clearcoat; rubber and trim stay matt
-  const rough = rm.g, metal = rm.b;
-  m.roughnessNode = mix(mix(mix(mix(rough, float(0.04), glass), float(0.85), scuff), float(0.75), inside), float(0.93), s.burnt);
+  // gloss: clean automotive lacquer on painted panels and glass (+ custom paint finishes)
+  const cp = panels.mul(s.cust.x);
+  const rough = mix(rm.g.max(0.28), s.fin.x, cp), metal = mix(rm.b.min(0.28), s.fin.y, cp);
+  m.roughnessNode = mix(mix(mix(mix(rough, float(0.10), glass), float(0.85), scuff), float(0.75), inside), float(0.93), s.burnt);
   m.metalnessNode = metal.mul(float(1).sub(scuff)).mul(float(1).sub(glass)).mul(float(1).sub(inside)).mul(float(1).sub(s.burnt.mul(0.8)));
-  m.clearcoatNode = max(smoothstep(0.75, 0.4, rough), glass).mul(float(1).sub(dm.mul(0.8))).mul(float(1).sub(inside)).mul(float(1).sub(s.burnt));
-  m.clearcoatRoughnessNode = mix(float(0.05), float(0.5), dm);
+  const baseCoat = max(smoothstep(0.75, 0.38, rough).mul(0.45), glass.mul(0.65));
+  m.clearcoatNode = mix(baseCoat, s.fin.z, cp).mul(float(1).sub(dm.mul(0.8))).mul(float(1).sub(inside)).mul(float(1).sub(s.burnt));
+  m.clearcoatRoughnessNode = mix(mix(mix(float(0.18), s.fin.w, cp), float(0.09), glass), float(0.5), dm);
   if (src.normalMap) m.normalMap = src.normalMap;
   // emission
   const head = headLens.mul(float(1).sub(indFront)).mul(float(1).sub(brokenF));

@@ -5,6 +5,7 @@ import { MapView, siteIcon } from './mapView.js';
 import { WEAPONS, BY_KEY } from './weaponsData.js';
 import { DevMenu } from './devMenu.js';
 import { drawRace } from './raceMap.js';
+import { COASTAL_BEACHES, COASTAL_SITES } from './island.js';
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const TESTSPOTS = [
@@ -29,6 +30,8 @@ const ICON = {
   rifle: svg('<path d="M1 10h4l1-2h12v2h5v2H17l-2 1v3h-2l-1-3H8l-2 3H3l1-3H1z"/>'),
   shotgun: svg('<path d="M1 10h5l1-1h15v2.5H8l-1 1.5H4l-1 3H1zM9 11.5v2.5h6"/>'),
   sniper: svg('<path d="M1 11h4l1-2h12v2h5v1.5H17l-2 1v3h-2l-1-3H8l-2 3H3l1-3H1zM8 5h8v3H8z"/>'),
+  grenade: svg('<path d="M10 4h4v2h1.5l1 2H15a5.5 5.5 0 1 1-6 0H7.5l1-2H10V4zm4.5 1.5l2.5 1.5-1 1.5-2-1.2z"/>'),
+  rpg: svg('<path d="M1 10.5h3l1.5-1h10l3.5-2 3.5 3.5-3.5 3.5-3.5-2h-4l-1 3.5h-2l.6-3.5H5.5l-1.5-1H1z"/>'),
   knife: svg('<path d="M3 15l12-9c2-1.3 4.5-.5 5.5.5L8 16zM8 16l-3 3-2-2 2-2"/>'),
   target: svg('<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6"/>'),
   next: svg('<path d="M4 8h12l-3-3M20 16H8l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -78,7 +81,7 @@ export class Hud {
       <div id="wheel" hidden><div class="ring"></div><p class="wName"></p></div>
       <div id="speedo" hidden><b>0</b><small>MPH</small><i></i></div>
       <div id="map" hidden><canvas id="mapC"></canvas><div class="maptools"><div class="atlasTitle">Green County <em>Road Atlas</em></div><button id="mClose">Close</button></div>
-      <div class="atlasPlaces"><button id="mFit" hidden>Route</button><button id="mMe">Locate</button><button id="mOut" aria-label="Zoom out">−</button><button id="mIn" aria-label="Zoom in">+</button></div>
+      <div class="atlasPlaces"><button id="mFit" hidden>Route</button><button id="mIsland">Island</button><button id="mMe">Locate</button><button id="mOut" aria-label="Zoom out">−</button><button id="mIn" aria-label="Zoom in">+</button></div>
       <section class="mapDirectory" aria-label="Find a destination"><nav id="mKinds" aria-label="Location categories"></nav>
       <div class="placeDetail"><button id="mPrev" aria-label="Previous location">‹</button><div aria-live="polite"><small id="mDistance"></small><strong id="mName"></strong></div><button id="mNext" aria-label="Next location">›</button><button id="mGo">Set waypoint</button></div></section><div class="atlasFooter"><span id="mInfo"></span><button id="mClear">Clear waypoint</button></div></div>
       <div id="dev" class="panel" role="dialog" aria-labelledby="devTitle" hidden></div>
@@ -93,40 +96,65 @@ export class Hud {
     I.bindButton(this.el('bHit'), 'hit', true, true);   // held: an automatic keeps firing; dragged: aims as you fire
     I.bindAim(this.el('bAim'));                         // held, or tapped to stay up (combat.js targeting)
     I.bindButton(this.el('bNext'), 'nextTarget');
-    // the reticle: free-aim crosshair, red on someone, brackets when locked on
+    // the reticle: per-weapon custom sight (pistol, smg, shotgun ring, rifle holo dot), dynamic bloom, hitmarker
     this.reticleEl = document.createElement('div'); this.reticleEl.id = 'reticle'; this.reticleEl.hidden = true;
-    this.reticleEl.innerHTML = '<i class="c"></i><i class="t n"></i><i class="t s"></i><i class="t e"></i><i class="t w"></i><i class="b tl"></i><i class="b tr"></i><i class="b bl"></i><i class="b br"></i>';
+    this.reticleEl.innerHTML = '<i class="c"></i><i class="t n"></i><i class="t s"></i><i class="t e"></i><i class="t w"></i><i class="sgRing"></i><i class="b tl"></i><i class="b tr"></i><i class="b bl"></i><i class="b br"></i><i class="hm a"></i><i class="hm b"></i>';
     document.body.appendChild(this.reticleEl);
+    // full-screen optical sniper scope overlay (v0.79) with mil-dot crosshairs, rangefinder & 4x/8x zoom toggle
+    const sc = this.scopeEl = document.createElement('div'); sc.id = 'sniperScope'; sc.hidden = true;
+    sc.innerHTML = `<div class="scLens"><div class="scLine h"></div><div class="scLine v"></div><div class="scDot"></div><div class="scTicks h"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scTicks v"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scHud"><span class="scDist">--- m</span><span class="scMag">4×</span></div></div><button class="scZoomBtn" type="button" aria-label="Toggle scope zoom">ZOOM 4× / 8×</button>`;
+    sc.querySelector('.scZoomBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.G.combat?.toggleScopeZoom?.(); });
+    document.body.appendChild(sc);
+    // ADS optical sights for non-sniper guns (v0.80): Reflex Red-Dot (pistols), EOTech Holo (SMGs), 2x ACOG (rifles)
+    const op = this.opticEl = document.createElement('div'); op.id = 'opticOverlay'; op.hidden = true;
+    op.innerHTML = `<div class="opFrame"><div class="opRing"></div><div class="opDot"></div><div class="opTick n"></div><div class="opTick s"></div><div class="opTick e"></div><div class="opTick w"></div><span class="opTag"></span></div>`;
+    document.body.appendChild(op);
+    // Special Ability (v0.83): RDR2 Dead Eye (slow-mo shooting) & GTA V Focus Drive (slow-mo driving)
+    const sfx = this.specialFx = document.createElement('div'); sfx.id = 'specialFx'; sfx.hidden = true;
+    document.body.appendChild(sfx);
+    const spb = this.specialBtn = document.createElement('button'); spb.id = 'bSpecial'; spb.type = 'button'; spb.hidden = true;
+    spb.setAttribute('aria-label', 'Special slow motion');
+    spb.innerHTML = `<i class="spFill"></i><span class="spLbl">DEAD EYE</span>`;
+    spb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.G.input.pressed.add('special'); });
+    document.body.appendChild(spb);
+    addEventListener('keydown', e => { if ((e.key === 'z' || e.key === 'Z') && this.G.brothers?.scopeActive) this.G.combat?.toggleScopeZoom?.(); });
     this.el('bWeapon').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.toggleWheel(); });
     this.buildWheel();
     I.bindButton(this.el('bUse'), 'use'); I.bindButton(this.el('bRun'), 'run', true); I.bindButton(this.el('bHorn'), 'horn', true);
     I.bindButton(this.el('bBeam'),'beam'); I.bindButton(this.el('bHand'), 'brake', true); I.bindPedals(this.el('pGas'), this.el('pBrake')); I.bindArrows(this.el('sLeft'), this.el('sRight'));
     I.bindButton(this.el('bCam'), 'camera'); I.bindButton(this.el('bMap'), 'map'); I.bindButton(this.el('bPhone'), 'phone'); I.bindButton(this.el('bDev'), 'dev');
     this.el('mClose').onclick = () => this.toggleMap(false);
-    this.el('mMe').onclick = () => { const me = G.brothers.me; this.mapView.x = me.x; this.mapView.z = me.z; this.mapView.s = 1.2; };
+    this.el('mMe').onclick = () => { const me = G.brothers.me; this.mapView.x = me.x; this.mapView.z = me.z; this.mapView.s = 1.0; };
+    this.el('mIsland').onclick = () => {
+      this.mapView = { x: -2000, z: -1500, s: Math.max(0.018, Math.min((innerWidth - 48) / 28500, (innerHeight - 170) / 15500)) };
+    };
     this.mapView = { x: 0, z: 0, s: 0.25 };
     this.nav = new Navigation(G.net);
     const homes = new Set(['nice','trap','terrace','semi','detached','bungalow','cottage']);
     const sites = predicate => (G.interiors?.sites || []).filter(predicate);
     const categories = {
-      Houses: () => sites(s => homes.has(s.kind) || s.brothersHome), 'Brothers’ home': () => sites(s => s.brothersHome), Shops: () => sites(s => s.kind==='shop' || s.kind==='mall' || s.kind==='gadget'), TechZone: () => sites(s => s.kind==='gadget' || s.kind==='mall'),
+      Beaches: () => COASTAL_BEACHES,
+      'Coastal hotels': () => sites(s => s.kind === 'hotel'), 'Seaside dining': () => sites(s => s.kind === 'restaurant'),
+      Houses: () => sites(s => homes.has(s.kind) || s.brothersHome), 'Brothers’ home': () => sites(s => s.brothersHome),
+      Shops: () => sites(s => s.kind==='shop' || s.kind==='mall' || s.kind==='gadget'), TechZone: () => sites(s => s.kind==='gadget' || s.kind==='mall'),
       Food: () => sites(s => s.kind==='food'), Pubs: () => sites(s => s.kind==='pub'),
+      'Custom Garages': () => G.garage?.sites || [],
       'Petrol stations': () => G.fuel?.stations || [], Stations: () => G.transit.stations.map(s => ({...s,name:s.name+' station'})),
-      Buildings: () => sites(s => !homes.has(s.kind) && !['shop','mall','food','pub','gadget'].includes(s.kind)),
+      Buildings: () => sites(s => !homes.has(s.kind) && !['shop','mall','food','pub','gadget','hotel','restaurant'].includes(s.kind)),
       'Fishing lakes': () => (G.fishing?.index || []).map(l => ({ name: `${l.name}, ${l.place} (fishing)`, x: l.peg1?.x ?? l.x, z: l.peg1?.z ?? l.z })),
       Districts: () => G.manifest.districts, Landmarks: () => TESTSPOTS.slice(0,4).map(([name,x,z])=>({name,x,z}))
     };
     this.placeCategories = categories;   // (the phone's Kerb app offers the same places)
-    let results=[], index=0, category='Houses';
-    const showPlace = () => {
+    let results=[], index=0, category='Beaches';
+    const showPlace = (pan = true) => {
       const p=this.mapPlace=results[index];
       this.el('mName').textContent=p?.name || 'No locations available';
       this.el('mDistance').textContent=p ? [index+1+' / '+results.length, distanceLabel(p.distance)+' away', p.district].filter(Boolean).join(' · ') : category;
       this.el('mGo').disabled=!p;
       this.el('mPrev').disabled=this.el('mNext').disabled=results.length<2;
-      if(p) Object.assign(this.mapView,{x:p.x,z:p.z,s:Math.max(0.55,this.mapView.s)});
+      if(p && pan) Object.assign(this.mapView,{x:p.x,z:p.z,s:Math.max(0.45,this.mapView.s)});
     };
-    this.selectPlaces = (key=category) => {
+    this.selectPlaces = (key=category, pan=true) => {
       category=key; index=0;
       const me=G.brothers.me;
       results=categories[key]().map(s=>{
@@ -134,24 +162,24 @@ export class Hud {
         return {x,z,name:s.title||s.name,district:s.district,distance:Math.hypot(x-me.x,z-me.z)};
       }).filter(s=>Number.isFinite(s.distance)).sort((a,b)=>a.distance-b.distance);
       for(const button of this.el('mKinds').children) button.setAttribute('aria-pressed',String(button.textContent===key));
-      showPlace();
+      showPlace(pan);
     };
-    const categoryIcons = { Houses:'home', 'Brothers’ home':'nice', Shops:'shop', Food:'food', Pubs:'pub', 'Petrol stations':'fuel', Stations:'rail', Buildings:'office', Districts:'district', Landmarks:'landmark' };
+    const categoryIcons = { Beaches:'beach', 'Custom Garages':'garage', Houses:'home', 'Brothers’ home':'nice', 'Coastal hotels':'hotel', 'Seaside dining':'restaurant', Shops:'shop', TechZone:'shop', Food:'food', Pubs:'pub', 'Petrol stations':'fuel', Stations:'rail', Buildings:'office', 'Fishing lakes':'landmark', Districts:'district', Landmarks:'landmark' };
     for(const key of Object.keys(categories)){
       const button=document.createElement('button'); button.textContent=key;
       const badge=document.createElement('canvas'); badge.width=badge.height=48; badge.setAttribute('aria-hidden','true');
       siteIcon(badge.getContext('2d'),24,24,categoryIcons[key],21); button.prepend(badge);
-      button.onclick=()=>{this.selectPlaces(key);this.el('mGo').focus({preventScroll:true});}; this.el('mKinds').append(button);
+      button.onclick=()=>{this.selectPlaces(key, true);this.el('mGo').focus({preventScroll:true});}; this.el('mKinds').append(button);
     }
-    const cycle=step=>{if(results.length){index=(index+step+results.length)%results.length;showPlace();}};
+    const cycle=step=>{if(results.length){index=(index+step+results.length)%results.length;showPlace(true);}};
     this.el('mPrev').onclick=()=>cycle(-1); this.el('mNext').onclick=()=>cycle(1);
     this.el('map').addEventListener('keydown', e=>{
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault(); e.stopPropagation(); cycle(e.key === 'ArrowLeft' ? -1 : 1);
     });
-    this.el('mGo').onclick=()=>{if(this.mapPlace)this.nav.set({...this.mapPlace});};
-    G.events?.on('interiors',()=>{if(!this.el('map').hidden)this.selectPlaces();});
-    this.el('mClear').onclick=()=>this.nav.set(null);
+    this.el('mGo').onclick=()=>{if(this.mapPlace){this.nav.set({...this.mapPlace});this.nav.update(G.brothers.me);this.drawMap(true);}};
+    G.events?.on('interiors',()=>{if(!this.el('map').hidden)this.selectPlaces(category, false);});
+    this.el('mClear').onclick=()=>{this.nav.set(null);this.drawMap(true);};
     this.el('mOut').onclick=()=>this.zoomMap(.65);
     this.el('mIn').onclick=()=>this.zoomMap(1.5);
     this.el('miniC').onclick=()=>this.toggleMap(true);
@@ -159,7 +187,7 @@ export class Hud {
       const points=[G.brothers.me,this.nav.pin,...(this.nav.route?.pts || [])].filter(Boolean);
       let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
       for(const p of points){left=Math.min(left,p.x);right=Math.max(right,p.x);top=Math.min(top,p.z);bottom=Math.max(bottom,p.z);}
-      this.mapView={x:(left+right)/2,z:(top+bottom)/2,s:Math.max(.025,Math.min(2,(innerWidth-64)/Math.max(1,right-left),(innerHeight-160)/Math.max(1,bottom-top)))};
+      this.mapView={x:(left+right)/2,z:(top+bottom)/2,s:Math.max(.018,Math.min(2,(innerWidth-64)/Math.max(1,right-left),(innerHeight-160)/Math.max(1,bottom-top)))};
     };
     this.setupMap();
     this.atlas = new MapView(G);   // draws the Road Atlas and the minimap (mapView.js)
@@ -227,17 +255,35 @@ export class Hud {
     const R = gun && C.reticle(i);
     // the Aim button stays lit while a tapped aim is on (input.js bindAim)
     const ab = this.el('bAim'), lit = !!(G.input.aimLatch || G.input.held.has('aim')); if (ab && ab.classList.contains('on') !== lit) ab.classList.toggle('on', lit);
-    // whenever the gun is up (Aim held, or firing): the crosshair where the rounds go (combat.js aim())
-    const show = aiming || (gun && s.aim > 0.2);
-    let x = innerWidth / 2, y = innerHeight / 2, cls = 'free';
-    if (R?.center) cls = R.on ? 'on' : 'free';
+    // whenever the gun is up (Aim held, or firing): per-weapon custom reticle + hitmarker + optical sniper scope
+    const scopeOn = !!(gun && G.brothers?.scopeActive);
+    if (this.scopeEl) {
+      this.scopeEl.hidden = !scopeOn;
+      if (scopeOn) {
+        const distTxt = R?.dist != null ? `${Math.round(R.dist)} m` : '--- m';
+        const magTxt = C.scopeZoom === 2 ? '8×' : '4×';
+        const dEl = this.scopeEl.querySelector('.scDist'), mEl = this.scopeEl.querySelector('.scMag');
+        if (dEl && dEl.textContent !== distTxt) dEl.textContent = distTxt;
+        if (mEl && mEl.textContent !== magTxt) mEl.textContent = magTxt;
+        this.scopeEl.classList.toggle('on', !!R?.on);
+      }
+    }
+    const show = !scopeOn && (aiming || (gun && s.aim > 0.2) || (gun && G.brothers?.firstPerson));
+    const style = w?.aimProfile?.reticle || 'pistol';
+    // v0.84: never block the screen with a big ring overlay on pistols/SMGs/rifles — use a clean GTA 6 pinpoint reticle
+    if (this.opticEl && !this.opticEl.hidden) this.opticEl.hidden = true;
+    let x = innerWidth / 2, y = innerHeight / 2, cls = 'free w-' + style + (aiming ? ' ads' : '');
+    if (R?.center) cls = (R.on ? 'on' : 'free') + ' w-' + style + (aiming ? ' ads' : '');
     else if (R) {
       const v = (this._rv ||= new G.THREE.Vector3()).set(R.x, R.y, R.z).project(G.camera);
-      if (v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2) { x = (v.x + 1) / 2 * innerWidth; y = (1 - v.y) / 2 * innerHeight; cls = R.lock ? 'lock' + (R.head ? ' head' : '') : 'on'; }
+      if (v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2) { x = (v.x + 1) / 2 * innerWidth; y = (1 - v.y) / 2 * innerHeight; cls = (R.lock ? 'lock' + (R.head ? ' head' : '') : 'on') + ' w-' + style + (aiming ? ' ads' : ''); }
     }
+    if (C.hitMarkerT > 0) cls += C.hitMarkerCrit ? ' hit crit' : ' hit';
     el.hidden = !show;
     if (!show) { this.el('bNext').hidden = true; return; }
     if (el.className !== cls) el.className = cls;
+    const bloomPx = Math.round(((s.bloom || 0) * 260) + (aiming ? 0 : 3));
+    el.style.setProperty('--bloom', bloomPx + 'px');
     el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     this.el('bNext').hidden = !s.lock;
   }
@@ -306,8 +352,27 @@ export class Hud {
       const st=(c.steer*110).toFixed(1)+'deg';if(I.wheelEl._st!==st){I.wheelEl._st=st;I.wheelEl.style.setProperty('--steer',st);}   // (only when it turns)
       this.el('pBrake').classList.toggle('rev',!!(v?.ph?.gear<0&&c.brake>0));
     } else this.el('speedo').hidden=true;
+    // Special Ability HUD button & full-screen slow-mo vignette (v0.83: RDR2 Dead Eye / GTA V Focus Drive)
+    const sp = G.special;
+    if (sp && this.specialBtn && this.specialFx) {
+      const elig = sp.eligible(G), mapOpen = !this.el('map').hidden, showBtn = !!elig && !mapOpen && !G.garage?.open;
+      if (this.specialBtn.hidden !== !showBtn) this.specialBtn.hidden = !showBtn;
+      if (showBtn) {
+        const lbl = elig === 'deadeye' ? 'DEAD EYE' : 'FOCUS';
+        const lblEl = this.specialBtn.querySelector('.spLbl');
+        if (lblEl && lblEl.textContent !== lbl) lblEl.textContent = lbl;
+        this.specialBtn.classList.toggle('deadeye', elig === 'deadeye');
+        this.specialBtn.classList.toggle('focus', elig === 'focus');
+        this.specialBtn.classList.toggle('on', sp.active);
+        this.specialBtn.classList.toggle('dim', !sp.active && sp.meter < 0.22);
+        this.specialBtn.style.setProperty('--sp', `${Math.round(sp.meter * 100)}%`);
+      }
+      const fxShow = sp.active && !mapOpen;
+      if (this.specialFx.hidden !== !fxShow) this.specialFx.hidden = !fxShow;
+      this.specialFx.className = sp.deadeye ? 'deadeye' : sp.focusDrive ? 'focus' : '';
+    }
     this._acc = (this._acc || 0) + dt;
-    if (this._acc > 0.1) { this._acc = 0; const notice=this.nav.update(me); if(notice) this.toast(notice); this.miniText(); this.renderFeed(); this.drawClock(); }
+    if (this._acc > 0.1) { this._acc = 0; const notice=this.nav.update(me); if(notice && !G.racing?.race) this.toast(notice); this.miniText(); this.renderFeed(); this.drawClock(); }
     // the maps draw every frame (the minimap turns smoothly; the atlas redraws only when its view or contents change)
     if (!this.el('map').hidden) this.drawMap(); else this.drawMini();
     if(cabRide){const st=TX.status();this.el('guidance').hidden=false;this.el('guidance').firstChild.textContent=job.kind==='kerb'?'KERB':'TAXI';this.el('guidance').lastChild.textContent=job.dest?job.dest.name+(st?.eta?' · '+st.eta+' min':'')+(job.fare?' · £'+job.fare.toFixed(2):''):'Where to? Use your phone';}
@@ -337,8 +402,10 @@ export class Hud {
     const c = this.mini, R = S / 2;
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race) this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
+      { const reach = (S / 2) / scale; for (const b of COASTAL_BEACHES) { if (Math.abs(b.x - me.x) > reach || Math.abs(b.z - me.z) > reach) continue; siteIcon(c, b.x, b.z, 'beach', 8.5 / scale, -rot); } }
       if (G.interiors?.ready) { const reach = (S / 2) / scale; for (const site of G.interiors.sites) { if (site.kiosk || Math.abs(site.dx - me.x) > reach || Math.abs(site.dz - me.z) > reach) continue; siteIcon(c, site.dx, site.dz, site.kind, 8 / scale, -rot); } }
       if (G.fuel?.ready) { const reach = (S / 2) / scale; for (const st of G.fuel.stations) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'fuel', 8 / scale, -rot); } }
+      if (G.garage?.sites) { const reach = (S / 2) / scale; for (const g of G.garage.sites) { if (Math.abs(g.x - me.x) > reach || Math.abs(g.z - me.z) > reach) continue; siteIcon(c, g.x, g.z, 'garage', 8.5 / scale, -rot); } }
       // mission start markers (story/markers.js): the main story's and the side quests', pinned to the rim when off it
       G.story?.markers?.drawMini(c, me, scale, (S / 2) / scale, -rot);
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
@@ -389,7 +456,7 @@ export class Hud {
     this.el('road').textContent = `${name || G.districtName(me.x, me.z)} · ${hdg}`;
   }
   // ------------------------------------------------------------------ full map
-  zoomMap(factor) { this.mapView.s=Math.max(.025,Math.min(3,this.mapView.s*factor)); }
+  zoomMap(factor) { this.mapView.s=Math.max(.018,Math.min(3,this.mapView.s*factor)); }
   setupMap() {
     const cv=this.el('mapC'), pointers=new Map();
     let tap=null;
@@ -401,7 +468,7 @@ export class Hud {
     cv.onpointermove=e=>{
       const prev=pointers.get(e.pointerId); if(!prev)return;
       const x=e.clientX,z=e.clientY,v=this.mapView;
-      if(tap && Math.hypot(x-tap[0],z-tap[1])>6)tap=null;
+      if(tap && Math.hypot(x-tap[0],z-tap[1])>12)tap=null;
       if(pointers.size===2){
         const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1];
         const d=Math.hypot(prev[0]-other[0],prev[1]-other[1]);
@@ -416,7 +483,13 @@ export class Hud {
         // (setting out your own race: the tap is its next point, racing.js)
         if(this.G.racing?.editor){this.G.racing.editTap(x,z);this.raceEditor(true);this.drawMap(true);}
         else if(this.G.story?.pickDropAt?.(x,z,Math.max(22,30/v.s))){this.drawMap(true);}
-        else this.nav.set({x,z,name:this.G.roadName(x,z)||this.G.districtName(x,z)||'Dropped pin'});
+        else {
+          const nearBeach = COASTAL_BEACHES.find(b => Math.hypot(x - b.x, z - b.z) < 240);
+          const nearResort = COASTAL_SITES.find(s => Math.hypot(x - s.cx, z - s.cz) < 160);
+          this.nav.set({x,z,name:nearResort?.name||nearBeach?.name||this.G.roadName(x,z)||this.G.districtName(x,z)||'Dropped pin'});
+          this.nav.update(this.G.brothers.me);
+          this.drawMap(true);
+        }
       }
       tap=null; pointers.delete(e.pointerId);
     };
@@ -428,8 +501,8 @@ export class Hud {
     if (!on && this.G.racing?.editor) this.G.racing.editCancel();
     if (on) {
       const me = this.G.brothers.me, drops = this.G.story?.activeDrops || [];
-      this.mapView = { x: me.x, z: me.z, s: 0.35 };
-      this.selectPlaces(); this.el('mKinds').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      this.mapView = { x: me.x, z: me.z, s: 0.14 };
+      this.selectPlaces(undefined, false); this.el('mKinds').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
       if (drops.length) {
         let l = me.x, r = me.x, t = me.z, b = me.z;
         for (const d of drops) { l = Math.min(l, d.x); r = Math.max(r, d.x); t = Math.min(t, d.z); b = Math.max(b, d.z); }
@@ -472,7 +545,7 @@ export class Hud {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); force = true; }
     // redrawn when the view or what's on it changes, and four times a second for the moving markers
     const V = this.mapView, nav = this.nav, now = performance.now();
-    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x + ',' + (nav.progress | 0) : ''},${G.story?.dropSig?.() || ''}`;
+    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x.toFixed(1) + ',' + nav.pin.z.toFixed(1) + ',' + (nav.route ? 1 : 0) + ',' + (nav.progress | 0) : ''},${G.story?.dropSig?.() || ''}`;
     if (!force && !this.atlas.pending && sig === this._mapSig && now - (this._mapT || 0) < 250) return;
     this._mapSig = sig; this._mapT = now;
     const c = cv.getContext('2d');
@@ -480,10 +553,15 @@ export class Hud {
     const avoid = [];
     for (const q of this.el('map').querySelectorAll('.maptools,.atlasPlaces,.atlasFooter,.mapDirectory')) { const r = q.getBoundingClientRect(); if (r.width) avoid.push([r.x + r.width / 2, r.y + r.height / 2, r.width + 8, r.height + 8]); }
     for (const b of G.brothers.b) avoid.push([(b.x - V.x) * V.s + W / 2, (b.z - V.z) * V.s + H / 2 - 8, 64, 58]);
+    for (const b of COASTAL_BEACHES) {
+      const bx = (b.x - V.x) * V.s + W / 2, bz = (b.z - V.z) * V.s + H / 2;
+      if (bx < -200 || bx > W + 200 || bz < -60 || bz > H + 60) continue;
+      const bw = b.name.length * 7; avoid.push([bx, bz, 22, 22], [bx + 13 + bw / 2, bz, bw + 6, 18]);
+    }
     // and of the buildings you can go into (their marker, and the name beside the main ones)
     if (G.interiors?.ready) for (const site of G.interiors.sites) {
       const x = (site.dx - V.x) * V.s + W / 2, z = (site.dz - V.z) * V.s + H / 2; if (x < -200 || x > W + 200 || z < -60 || z > H + 60) continue;
-      const key = site.kind === 'trap' || site.kind === 'nice' || site.kind === 'mall';
+      const key = site.kind === 'trap' || site.kind === 'nice' || site.kind === 'mall' || site.kind === 'hotel' || site.kind === 'restaurant';
       avoid.push([x, z, 22, 22]);
       if (site === G.interiors.sites[0] && G.fuel?.ready) for (const st of G.fuel.stations) { const fx = (st.x - V.x) * V.s + W / 2, fz = (st.z - V.z) * V.s + H / 2; avoid.push([fx, fz, 22, 22]); if (V.s >= 0.12) avoid.push([fx + 13 + st.title.length * 3.3, fz, st.title.length * 6.6 + 6, 18]); }
       if (V.s >= 0.22 || (key && V.s >= 0.04)) { const w = site.title.length * (key ? 7.4 : 6.6); avoid.push([x + 13 + w / 2, z, w + 6, 18]); }
@@ -506,6 +584,16 @@ export class Hud {
             c.font = '800 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(first ? 'S' : last ? 'F' : String(i), x, z + 0.5);
           });
         }
+        // sandy beaches & coastal coves — visible at every zoom so players always know where beaches are
+        for (const b of COASTAL_BEACHES) {
+          const x = X(b.x), z = Z(b.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
+          siteIcon(c, x, z, 'beach', s < 0.04 ? 8.5 : 10);
+          if (z > 62 && z < H - 78) {
+            c.font = `italic 800 ${s < 0.04 ? 11 : 12}px system-ui`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+            c.strokeStyle = 'rgba(255,252,238,0.96)'; c.lineWidth = 3.5; c.strokeText(b.name, x + 13, z);
+            c.fillStyle = '#6e4208'; c.fillText(b.name, x + 13, z);
+          }
+        }
         // race starts (racing.js), named when zoomed in
         if (G.racing?.ready) for (const st of G.racing.starts()) {
           const x = X(st.x), z = Z(st.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
@@ -517,10 +605,15 @@ export class Hud {
           siteIcon(c, x, z, 'fuel', s < 0.05 ? 6 : 8.5);
           if (s >= 0.12 && z > 70 && z < H - 82) { c.font = '700 11px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(st.title, x + 13, z); c.fillStyle = '#1d2420'; c.fillText(st.title, x + 13, z); }
         }
+        if (G.garage?.sites) for (const g of G.garage.sites) {
+          const x = X(g.x), z = Z(g.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
+          siteIcon(c, x, z, 'garage', s < 0.05 ? 7.5 : 9.5);
+          if (s >= 0.04 && z > 70 && z < H - 82) { c.font = '800 11.5px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(g.name, x + 13, z); c.fillStyle = '#073c52'; c.fillText(g.name, x + 13, z); }
+        }
         if (G.interiors?.ready) for (const site of G.interiors.sites) {
           if (site.kiosk) continue;   // a petrol station's shop: the station's pump marker stands for it
           const x = X(site.dx), z = Z(site.dz); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
-          const key = site.kind === 'trap' || site.kind === 'nice' || site.kind === 'mall';
+          const key = site.kind === 'trap' || site.kind === 'nice' || site.kind === 'mall' || site.kind === 'hotel' || site.kind === 'restaurant';
           siteIcon(c, x, z, site.kind, s < 0.05 && !key ? 5.5 : key ? 10 : 8);
           if ((s >= 0.22 || (key && s >= 0.04)) && z > 70 && z < H - 82) { c.font = `${key ? 800 : 700} ${key ? 12 : 11}px system-ui`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; const t = key && s < 0.22 ? site.title.replace(/, .*/, '') : site.title; c.strokeText(t, x + 13, z); c.fillStyle = '#1d2420'; c.fillText(t, x + 13, z); }
         }
@@ -550,7 +643,7 @@ export class Hud {
         });
       },
     });
-    this.el('mInfo').textContent=nav.pin ? nav.pin.name+' · '+(nav.route ? distanceLabel(nav.route.length-nav.progress)+' remaining' : nav.instruction()) : 'Tap a street to set a waypoint · drag to explore · pinch to zoom';
+    this.el('mInfo').textContent=nav.pin ? nav.pin.name+' · '+(nav.route ? distanceLabel(nav.route.length-nav.progress)+' remaining' : nav.instruction()) : 'Tap anywhere on the map to set a waypoint · drag to explore · pinch to zoom';
     this.el('mClear').hidden=this.el('mFit').hidden=!nav.pin;
   }
   // ------------------------------------------------------------------ developer menu (devMenu.js)

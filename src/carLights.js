@@ -115,10 +115,10 @@ export class CarLights {
     const nearFade = smoothstep(0.0, 0.085, ax);
     const farFade = pow(float(1).sub(smoothstep(0.18, 1.0, ax)), mix(float(1.65), float(1.25), wet.mul(0.7).add(full.mul(0.3)).min(1)));
     const edgeFade = float(1).sub(smoothstep(0.38, 0.5, abs(az)));
-    // wet tarmac specular streak along the forward axis: subtle road-grain shimmer on rain-slicked asphalt
+    // wet tarmac specular streak along the forward axis: restrained road-grain sheen on rain-slicked asphalt
     const wetCore = exp(abs(az).div(ax.mul(0.12).add(0.03)).mul(-2.2)).mul(smoothstep(0.04, 0.25, ax)).mul(float(1).sub(smoothstep(0.45, 1.0, ax)));
-    const shimmer = sin(positionWorld.x.mul(1.7).add(positionWorld.z.mul(2.1))).mul(0.08).add(0.92);
-    const wetSheen = wetCore.mul(wet).mul(0.62).mul(shimmer);
+    const shimmer = sin(positionWorld.x.mul(1.7).add(positionWorld.z.mul(2.1))).mul(0.06).add(0.94);
+    const wetSheen = wetCore.mul(wet).mul(0.32).mul(shimmer);
     const hInt = lobes.mul(nearFade).mul(farFade).mul(edgeFade).add(wetSheen.mul(edgeFade)).mul(hp.x);
     const hCol = mix(vec3(1.0, 0.91, 0.74), vec3(0.92, 0.95, 1.0), full.mul(0.35).add(wet.mul(0.22)));
     hm.colorNode = hCol.mul(hInt);
@@ -138,15 +138,19 @@ export class CarLights {
     this._fr = (this._fr || 0) + 1;
     const G = this.G, night = U.night.value, wet = U.wet.value, t = U.t.value, blink = (t * 1.5) % 1 >= 0.5;
     const rain = G.world?.cur ? Math.max(G.world.cur.rain || 0, G.world.cur.snow || 0) : 0;
-    const wetOrDusk = Math.max(night, wet * 0.55, rain * 0.65);
+    const wetOrDusk = Math.max(night, wet * 0.45, rain * 0.5);
     const gp = this.gp, gc = this.gc, hpArr = this.hp; let n = 0, pn = 0, hn = 0;
     const add = (x, y, z, size, r, g, b, streak = 0) => { if (n >= MAX) return; const i = n * 4; gp[i] = x; gp[i + 1] = y; gp[i + 2] = z; gp[i + 3] = size; gc[i] = r; gc[i + 1] = g; gc[i + 2] = b; gc[i + 3] = streak; n++; };
     const cands = this._cands; cands.length = 0;
     const pcands = this._pcands; pcands.length = 0;
     const vr = G.vehicleRenderer;
-    const reach2 = (night > 0.05 ? 260 : 120) ** 2;
+    const reach2 = (night > 0.05 ? 240 : 110) ** 2;
     const headPoolReach2 = HEAD_POOL_DIST * HEAD_POOL_DIST;
-    const showHeadPools = night > 0.04 || wet > 0.15 || rain > 0.1;
+    const maxHeadPools = G.quality === 'low' ? 8 : G.quality === 'medium' ? 14 : MAXH;
+    const maxBrakePools = G.quality === 'low' ? 16 : G.quality === 'medium' ? 32 : MAXP;
+    const showHeadPools = night > 0.08 || (rain > 0.35 && wet > 0.35);
+    const showBrakePools = night > 0.22 || (wet > 0.45 && night > 0.08);
+    const visFn = G.camInfo?.visible;
     for (let vi = 0; vi < list.length; vi++) {
       const v = list[vi];
       if (v.hidden || v.dead || !v.def) continue;
@@ -158,6 +162,8 @@ export class CarLights {
       const def = v.def, L = lampsOf(v.model, def);
       const hasDrl = !!(L.drl && !frontBroken && (activeEngine || lit) && !inside && d2 < 90 * 90 && (lit || L.calibrated));
       if (!lit && !braking && !rev && !ind && !haz && !v.siren && !hasDrl) continue;
+      // Frustum-cull off-screen vehicles behind the camera to cut additive quad overdraw and CPU cost
+      if (visFn && !v.player && !inside && d2 > 36 * 36 && !visFn(v.x, (v.y || 0) + 1.2, v.z, (def.L || 4.5) + 6)) continue;
       const c = Math.cos(v.heading), s = Math.sin(v.heading), y0 = v.y || 0;
       const toCam = (px, py, pz) => { const ex = cam.x - px, ey = cam.y - py, ez = cam.z - pz, l = Math.hypot(ex, ey, ez) || 1; return (c * ex + s * ez) / l; };
       // (v0.69.2) a lamp at (x forward, y up, z to the left) in the car's own frame, on the sprung body as drawn this
@@ -166,7 +172,7 @@ export class CarLights {
       const at = (lx, ly, lz) => lampWorld(M, v, c, s, y0, lx, ly, lz, this._p);
       const single = !!L.single;
       // headlights & ground light-cone pools
-      if (lit && (night > 0.02 || wet > 0.15 || rain > 0.1)) {
+      if (lit && (night > 0.04 || (wet > 0.25 && rain > 0.2))) {
         if (!inside && night > 0.02) {
           const full = v.fullBeam ? 1.35 : 1;
           const kNight = Math.min(1, night * 1.4);
@@ -222,11 +228,11 @@ export class CarLights {
           const k = on * (braking ? 1.0 : 0.34 * Math.min(1, night * 1.5)) * (braking ? Math.max(0.58, night) : 1);
           if (k > 0.01) add(px, py, pz, braking ? 0.27 : 0.2, 2.1 * k, 0.12 * k, 0.06 * k);
         }
-        if (pn < MAXP && d2 < 70 * 70 && (night > 0.2 || wet > 0.35)) {
+        if (showBrakePools && pn < maxBrakePools && d2 < 55 * 55) {
           this._e.set(0, -v.heading, 0); this._q.setFromEuler(this._e);
           const bx = v.x + c * L.rx, bz = v.z + s * L.rx;
-          this._m.compose(this._v.set(bx, y0 + 0.05, bz), this._q, this._s.set((single ? 2.2 : 3.4) * (1 + wet * 0.35), 1, single ? 1.6 : def.W * 1.25));
-          this.pools.setMatrixAt(pn, this._m); this.pk.array[pn] = (braking ? 0.55 : 0.13) * Math.max(0.35, night, wet * 0.55) * (1 + wet * 0.35); pn++;
+          this._m.compose(this._v.set(bx, y0 + 0.05, bz), this._q, this._s.set((single ? 2.0 : 3.0) * (1 + wet * 0.25), 1, single ? 1.4 : def.W * 1.15));
+          this.pools.setMatrixAt(pn, this._m); this.pk.array[pn] = (braking ? 0.30 : 0.08) * Math.max(0.25, night) * (1 + wet * 0.25); pn++;
         }
       }
       if (rev) {
@@ -285,21 +291,21 @@ export class CarLights {
       h++;
     }
     U.hlN.value = h;
-    // ---- ground light-cone pools (v0.69). For a car that also got a real beam above, the full-strength pool lit the
-    // same road twice, an over-bright flat-edged cone; it now only adds a soft fill under the beam (v0.69.2)
-    for (let i = 0; i < pcands.length && hn < MAXH; i += 6) {
+    // ---- ground light-cone pools (v0.69/v0.71). For a car that also got a real beam above, the full-strength pool lit
+    // the same road twice; it adds a soft 40% fill under the beam (v0.69.2), capped by quality preset (v0.71.0)
+    for (let i = 0; i < pcands.length && hn < maxHeadPools; i += 6) {
       const v = pcands[i], d2 = pcands[i + 1], c = pcands[i + 2], s = pcands[i + 3], L = pcands[i + 4], y0 = pcands[i + 5];
       const beamed = v._beamF === this._fr ? 0.4 : 1;
       const def = v.def, single = !!L.single, full = v.fullBeam ? 1 : 0;
-      const wetBoost = 1 + wet * 0.45;
+      const wetBoost = 1 + wet * 0.28;
       const baseLen = (single ? (full ? 24 : 15) : (full ? 36 : 22)) * wetBoost;
-      const baseWid = (single ? 4.4 : Math.max(6.2, def.W * 3.8)) * (full ? 1.15 : 1) * (1 + wet * 0.12);
+      const baseWid = (single ? 4.4 : Math.max(6.2, def.W * 3.8)) * (full ? 1.15 : 1) * (1 + wet * 0.1);
       const ox = v.x + c * (L.fx + 0.08), oz = v.z + s * (L.fx + 0.08);
       this._e.set(0, -v.heading, 0); this._q.setFromEuler(this._e);
       this._m.compose(this._v.set(ox, y0 + 0.06, oz), this._q, this._s.set(baseLen, 1, baseWid));
       this.headPools.setMatrixAt(hn, this._m);
       const distFade = v.player ? 1 : Math.max(0, 1 - Math.sqrt(d2) / HEAD_POOL_DIST);
-      const inten = (v.player ? 0.52 : 0.36) * Math.min(1, wetOrDusk * 1.25) * (single ? 0.65 : 1) * (full ? 1.28 : 1) * (0.75 + 0.5 * wet) * (0.3 + 0.7 * distFade) * beamed;
+      const inten = (v.player ? 0.38 : 0.24) * Math.min(1, wetOrDusk * 1.15) * (single ? 0.65 : 1) * (full ? 1.25 : 1) * (0.78 + 0.32 * wet) * (0.3 + 0.7 * distFade) * beamed;
       const hi = hn * 4;
       hpArr[hi] = inten; hpArr[hi + 1] = full; hpArr[hi + 2] = wetBoost; hpArr[hi + 3] = single ? 0 : Math.min(0.24, L.fz / baseWid);
       hn++;

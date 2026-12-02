@@ -19,6 +19,7 @@ export class Wildlife {
       lc: (x, z) => { const t = T.tileAt(x, z); return t && t.data && t.data.lc ? T.landcover(x, z) : null; },
       ground: (x, z, y) => T.ground(x, z, y ?? null),
       water: (x, z) => T.waterLevel(x, z),
+      sea: (x, z) => !!G.island && !G.island.hasLand(Math.floor(x / TILE), Math.floor(z / TILE)),
       trees: (x, z, r) => this.trees(x, z, r),
       treesLoaded: (x, z) => { const t = T.tileAt(x, z); return !!(t && t.trees); },
       busy: (x, z) => G.peds.busy(x, z),

@@ -55,10 +55,22 @@ export class RiggedPeople {
   }
   // pick the clip for an actor's state; one-shots (jump, kick, fidgets) hold until they finish
   choose(slot, a, R, dt) {
-    const speed = a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0;
+    // Measure actual horizontal displacement speed so characters NEVER slide in idle pose during missions/cutscenes
+    let dispSpeed = 0;
+    if (slot.lastX != null && dt > 0.001) {
+      const ds = Math.hypot(a.x - slot.lastX, a.z - slot.lastZ) / dt;
+      if (ds < 14) dispSpeed = ds; // ignore instant teleports
+    }
+    slot.lastX = a.x; slot.lastZ = a.z;
+    const rawSpeed = Math.max(a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0, dispSpeed);
+    slot.velSmooth = (slot.velSmooth ?? rawSpeed) + (rawSpeed - (slot.velSmooth ?? rawSpeed)) * Math.min(1, dt * 16);
+    const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
+
     if(a.pose==='seated' && slot.actions.sit)return {clip:'sit',scale:1};
     if (a.previewClip) return { clip: slot.actions[a.previewClip] ? a.previewClip : R.idle, scale: 1 };
     slot.lock = Math.max(0, slot.lock - dt);
+    // Cancel idle fidget lock immediately if the character starts walking or running
+    if (slot.lock > 0 && speed > 0.14 && R.fidgets?.includes(slot.clip)) slot.lock = 0;
     if (a.kickT > 0 && a.kickClip && slot.actions[a.kickClip] && slot.clip !== a.kickClip) { a.kickT = 0; return { clip: a.kickClip, scale: 1.5, hold: true }; }
     if (a.jumpTime > 0 && R.jump && slot.clip !== R.jump) return { clip: R.jump, scale: R.jumpScale || 1, hold: true };
     if (a.hitTime > 0 && R.hit && slot.clip !== R.hit) return { clip: R.hit, scale: R.hitScale || 1, hold: true };
@@ -66,8 +78,8 @@ export class RiggedPeople {
     if (a.pose === 'swim' && R.swim) return { clip: R.swim, scale: speed > 0.25 ? Math.max(0.8, Math.min(1.5, speed / 1.1)) : 0.45 };   // slow strokes treading water
     if (a.pose === 'jump' && R.jump) return { clip: R.jump, scale: 1 };
     if (a.phoneT > 0 && R.phone) return { clip: R.phone, scale: 1 };
-    if (speed > 2.5) return { clip: R.run, scale: Math.max(.75, Math.min(1.5, speed / R.runSpeed)) };
-    if (speed > .1) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.6, speed / R.walkSpeed)) }; }
+    if (speed > 2.35) { slot.still = 0; return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) }; }
+    if (speed > 0.06) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.65, speed / R.walkSpeed)) }; }
     // standing: the hero fidgets now and then (nod, laugh, look round, take a call)
     slot.still += dt;
     if (R.fidgets && !a.armed && slot.still > 9 + (slot.wait ??= Math.random() * 8)) {

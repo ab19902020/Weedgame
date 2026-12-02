@@ -26,8 +26,8 @@ export function createSkyBake(G) {
   G.scene.backgroundNode = backgroundNode(rt.texture);
   const { renderer } = G;
   let face = 0, primed = false;
-  // low quality refreshes a face every other frame
-  const every = G.quality === 'low' ? 2 : 1;
+  // low refreshes every 3rd frame, medium every 2nd frame, high every frame (full 6-face cube still refreshes several times per second)
+  const every = G.quality === 'low' ? 3 : G.quality === 'medium' ? 2 : 1;
   let tick = 0;
   const renderFace = (i) => {
     const prev = renderer.getRenderTarget(), pf = renderer.getActiveCubeFace(), pm = renderer.getActiveMipmapLevel();
@@ -38,7 +38,8 @@ export function createSkyBake(G) {
   return {
     rt,
     update(dt, force = false) {
-      if (!force && primed && (++tick % every)) return;
+      const cadence = G.racing?.race?.state === 'racing' ? Math.max(every, 4) : every;
+      if (!force && primed && (++tick % cadence)) return;
       cam.position.copy(G.camera.position);
       G.sky.position.copy(G.camera.position);
       if (cam.coordinateSystem !== renderer.coordinateSystem) { cam.coordinateSystem = renderer.coordinateSystem; cam.updateCoordinateSystem(); }

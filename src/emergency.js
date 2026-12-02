@@ -38,8 +38,10 @@ const BURNABLE = new Set([...HOMES, 'shop', 'pub', 'food', 'gadget', 'office', '
 export class Emergency {
   constructor(G) {
     this.G = G; this.calls = []; this.actors = []; this.wrecks = []; this.elapsed = 0; this.scorch = [];
-    this.nextFire = 1200 + Math.random() * 1200;
-    this.nextBuilding = 900 + Math.random() * 900;   // (a house or a shop alight now and then: building fires below)
+    this.ambientUnits = [];
+    this.nextAmbient = 45 + Math.random() * 45;
+    this.nextFire = 480 + Math.random() * 480;
+    this.nextBuilding = 540 + Math.random() * 540;   // (a house or a shop alight now and then: building fires below)
     G.events?.on?.('casualty', e => this.casualty(e.p, e.label));
     const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
     this.mats = {
@@ -103,18 +105,30 @@ export class Emergency {
     return false;
   }
   sendFrom(snap, service, x, z, reason, incident) {
-    const G = this.G, net = G.net;
+    const G = this.G, net = G.net, info = G.camInfo, focus = G.focus || { x, z };
+    const tmp = [0, 0, 0, 0, 0];
+    const okSpawn = (h) => {
+      net.at(h, 0, tmp);
+      if (G.traffic.spawnSafe && info) {
+        if (!G.traffic.spawnSafe(tmp[0], tmp[1], tmp[2], focus, info, 10, 110, h, 0)) return false;
+      } else {
+        if (Math.hypot(tmp[0] - focus.x, tmp[2] - focus.z) < 95) return false;
+        if (info?.visible?.(tmp[0], tmp[1] + 2, tmp[2], 10)) return false;
+      }
+      return !G.traffic.list.some(o => !o.parked && Math.hypot(o.x - tmp[0], o.z - tmp[2]) < 18);
+    };
     for (const last of [snap.e * 2, snap.e * 2 + 1]) {
       if (!net.outD[net.startNode(last)].includes(last)) continue;
       const route = [last], seen = new Set([snap.e]); let length = 0;
-      while (length < 230) {
+      while (length < 380) {
         const h = net.inD[net.startNode(route[0])].find(edge => !seen.has(edge >> 1));
         if (h == null) break;
         seen.add(h >> 1); route.unshift(h); length += net.len[h >> 1];
+        if (length >= 165 && okSpawn(route[0])) break;
       }
-      if (length < 65) continue;
+      if (length < 90 || !okSpawn(route[0])) continue;
       const medic = service === 'ambulance';
-      const unit = G.traffic.spawnAt(route[0], 0, { kind: service, model: service, paint: medic ? 0xe9ee77 : 0xac221e, route, v: 0 });
+      const unit = G.traffic.spawnAt(route[0], 0, { kind: service, model: service, paint: medic ? 0xe9ee77 : 0xac221e, route, v: 6 });
       if (!unit) continue;
       Object.assign(unit, { siren: true, status: 'responding', target: { x, z }, persistent: true });
       this.calls.push({ unit, service, reason, incident, x, z, time: 0, stage: 'drive', t: 0, bestD: 1e9, lastH: last });
@@ -122,6 +136,50 @@ export class Emergency {
       return true;
     }
     return false;
+  }
+  // Occasional cross-town blue-light transit runs (fire engine or ambulance) spawned strictly out of view,
+  // driving through town with sirens so traffic parts cleanly and emergency services feel genuinely alive.
+  updateAmbient(dt) {
+    const G = this.G, net = G.net, info = G.camInfo, f = G.focus;
+    if (!net || !f || !info) return;
+    for (let i = this.ambientUnits.length - 1; i >= 0; i--) {
+      const a = this.ambientUnits[i], u = a.unit;
+      a.t += dt;
+      const d = Math.hypot(u.x - f.x, u.z - f.z);
+      if (u.dead || u.player || u.crashed || ((a.t > 140 || d > 440 || (u.ri >= u.route.length - 1 && u.v < 0.5)) && !info.visible(u.x, u.y + 2, u.z, 10))) {
+        if (!u.dead && !u.player) G.traffic.remove(u);
+        this.ambientUnits.splice(i, 1);
+      }
+    }
+    if (G.traffic.hold || this.ambientUnits.length >= 1 || this.calls.length >= 2) return;
+    if (this.elapsed < this.nextAmbient) return;
+    this.nextAmbient = this.elapsed + 120 + Math.random() * 90;
+    const service = Math.random() < 0.5 ? 'fire' : 'ambulance';
+    const sp = info.speed || 0, minD = Math.max(250, sp * 6);
+    const tmp = [0, 0, 0, 0, 0];
+    for (let tries = 0; tries < 10; tries++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = minD + Math.random() * 140;
+      const sx = f.x + Math.cos(ang) * dist, sz = f.z + Math.sin(ang) * dist;
+      const startSnap = net.nearest(sx, sz, 150, e => (net.flags[e] & 16) && /primary|secondary|tertiary|trunk/.test(net.classes[net.cls[e]]));
+      if (!startSnap) continue;
+      const oppAng = ang + Math.PI + (Math.random() - 0.5) * 0.65;
+      const tx = f.x + Math.cos(oppAng) * (240 + Math.random() * 180), tz = f.z + Math.sin(oppAng) * (240 + Math.random() * 180);
+      const endSnap = net.nearest(tx, tz, 180, e => (net.flags[e] & 16) && /primary|secondary|tertiary|trunk/.test(net.classes[net.cls[e]]));
+      if (!endSnap || endSnap.e === startSnap.e) continue;
+      const route = net.route(net.eb[startSnap.e], net.eb[endSnap.e], { limit: 60000 });
+      if (!route || route.length < 4) continue;
+      const h0 = route[0];
+      net.at(h0, 1, tmp);
+      if (!G.traffic.spawnSafe(tmp[0], tmp[1], tmp[2], f, info, 10, minD, h0, 1)) continue;
+      if (G.traffic.list.some(o => !o.parked && Math.hypot(o.x - tmp[0], o.z - tmp[2]) < 24)) continue;
+      const medic = service === 'ambulance';
+      const unit = G.traffic.spawnAt(h0, 1, { kind: service, model: service, paint: medic ? 0xe9ee77 : 0xac221e, route, v: 9 });
+      if (!unit) continue;
+      Object.assign(unit, { siren: true, status: 'transit', persistent: true, retiredCrew: true });
+      this.ambientUnits.push({ unit, service, t: 0 });
+      return;
+    }
   }
   // ---------------------------------------------------------------- fires
   startFire() {
@@ -147,12 +205,13 @@ export class Emergency {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const G = this.G; this.elapsed += dt;
+    this.updateAmbient(dt);
     if (this.elapsed >= this.nextFire && !G.traffic.hold) {
-      this.nextFire = this.elapsed + 1200 + Math.random() * 1200;
+      this.nextFire = this.elapsed + 520 + Math.random() * 520;
       if (!G.police.incidents.some(i => i.status !== 'cleared')) this.startFire();
     }
     if (this.elapsed >= this.nextBuilding && !G.traffic.hold) {
-      this.nextBuilding = this.elapsed + 1100 + Math.random() * 1300;
+      this.nextBuilding = this.elapsed + 620 + Math.random() * 640;
       if (!G.police.incidents.some(i => i.status !== 'cleared')) this.startBuildingFire();
     }
     // the soot over a burnt-out house's windows stays while you're about, and goes once you're well away

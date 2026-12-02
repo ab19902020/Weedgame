@@ -33,7 +33,7 @@ const DUVET = [0xf3f3f3, 0x9fb3c8, 0xd9b7b0, 0x7d8e74, 0x3e4b61, 0xe7d9b8];
 
 // the front door's colour, the same outside (interiors.js) as in (interiorMesh.js); null: a shop's glazed door
 export function frontDoor(s) {
-  if (['mall', 'office', 'shop', 'food', 'gadget'].includes(s.kind)) return null;
+  if (['mall', 'office', 'shop', 'food', 'gadget', 'hotel', 'restaurant'].includes(s.kind)) return null;
   return { trap: 0xe9e6dc, nice: 0x2e3d55, warehouse: 0x5f7d95, church: 0x5b3a22, pub: 0x2f4a3a }[s.kind] ?? [0x2e3d55, 0x7d1f2a, 0x3a5a3a, 0x2c2c2c, 0xe9e6dc][s.id % 5];
 }
 
@@ -1004,7 +1004,194 @@ function techFit(P, g, x0, y0, x1, y1, door) {
   return out;
 }
 
-const LAYOUT = { gadget, food, trap: house, nice: house, terrace: house, semi: house, detached: house, cottage: house, bungalow, warehouse, office, shop, pub, church, mall };
+// ------------------------------------------------------------------ Luxury Coastal Hotel (multi-floor)
+// Ground floor: sunlit grand marble lobby with reception desk, lounge seating on plush rugs, cocktail lounge
+// bar (interactive ordering!), potted coastal palms, framed sea views, and grand staircase up to Floor 1:
+// bright ocean-view corridor opening into luxury guest suites (king beds, TVs, wardrobes, armchairs, en-suites).
+function hotel(P, s) {
+  const { W, D, fh } = P;
+  const accent = s.accent || 0x1c7ea8;
+  const ceil0 = clamp(fh - 0.18, 2.9, 3.4);
+  P.site.doorX = clamp(s.doorX || W / 2, 2.2, W - 2.2);
+  P.exit.x = P.site.doorX; P.frontW = 1.8; P.frontTop = 2.45;
+  s.food = 'hotelbar';
+  const g = P.level(ceil0);
+  P.room(g, 'lobby', 0, 0, W, D, {
+    floor: ['marble', 0xf0ece3], wall: ['plaster', 0xf6f3ec], windows: 'many',
+    sill: 0.25, head: Math.min(2.65, ceil0 - 0.25), ceil: 0xfbf9f4, kind: 'office', winW: 2.2,
+  });
+  P.style = { nice: true, food: 'hotelbar', st: STYLE.hotelbar };
+  P.shopfront = shopfrontOf(s, ceil0);
+
+  // Grand staircase along the left rear rising to Floor 1 luxury suites
+  const st = stairsFit(P, fh, Math.min(4.6, D - 3.6));
+  const sw = 1.4, sx0 = 0.6, sy0 = clamp(D - st.len - 2.2, 2.2, D - st.len - 1.2), sy1 = sy0 + st.len;
+  P.stairs.push({ lv: 0, x0: sx0, x1: sx0 + sw, y0: sy0, y1: sy1, dir: 'y', up: +1, rise: fh, n: st.n, side: 'x1', col: 0xc9a878 });
+
+  // Upper floor: bright corridor + 3 luxury sea-view guest suites + spa bathroom
+  const f1 = P.level(clamp(fh - 0.2, 2.6, 3.1));
+  const hallD = clamp(D * 0.32, 2.6, 3.8);
+  P.room(f1, 'corridor', 0, 0, W, hallD, { floor: ['carpet', 0x2c4b5c], wall: ['plaster', 0xf5f1e8], windows: 1, winW: 1.8 });
+  const nSuites = W >= 20 ? 3 : 2;
+  const swRoom = W / nSuites;
+  for (let i = 0; i < nSuites; i++) {
+    const rx0 = i * swRoom, rx1 = (i + 1) * swRoom;
+    const rname = `suite${i + 1}`;
+    P.room(f1, rname, rx0, hallD, rx1, D, {
+      floor: ['wood', 0xdcc49c], wall: ['plaster', i === 1 ? 0xf2f5f7 : 0xf7f2e8],
+      windows: 'many', sill: 0.35, head: 2.35, winW: 2.0,
+    });
+    P.door(f1, 'corridor', rname, { at: rx0 + swRoom * 0.5 });
+  }
+  P.finish();
+
+  const lobby = P.find(g, 'lobby');
+  P.tills = []; P.staffSpots = []; P.seats = []; P.games = [];
+
+  // Entrance doormat & flanking tall coastal plants
+  P.add(g, 'doormat', P.site.doorX, 0.55, 2.0, 0.9, 0.02, { solid: false, col: accent });
+  for (const sgn of [-1, 1]) {
+    const px = P.site.doorX + sgn * 1.9;
+    if (px > 1.2 && px < W - 1.2) P.add(g, 'plant', px, 0.9, 0.65, 0.65, 1.85, {});
+  }
+
+  // Grand marble reception desk facing the entrance
+  const recX = clamp(W * 0.36, 4.5, W - 7.5), recY = D - 2.3;
+  P.add(g, 'reception', recX, recY, Math.min(4.6, W * 0.24), 0.9, 1.12, { col: 0x264454, top: 0xf2eee6 });
+  P.staffSpots.push({ x: recX, y: recY + 1.0, dx: 0, dy: -1, till: -1 });
+  P.add(g, 'plant', recX - 2.7, recY, 0.6, 0.6, 1.9, {});
+
+  // Hotel Cocktail Lounge Bar on the right rear (interactive drinks & snacks!)
+  const barW = clamp(W * 0.28, 4.0, 6.4), barX = W - barW / 2 - 1.2, barY = D - 2.2;
+  P.add(g, 'barcounter', barX, barY, barW, 0.72, 1.08, { col: 0x2b3e4f });
+  P.add(g, 'backbar', barX, D - 0.28, barW + 0.4, 0.42, 2.2, { col: 0x263544 });
+  P.tills.push({ x: barX, y: barY - 0.95 });
+  P.staffSpots.push({ x: barX, y: barY + 0.95, dx: 0, dy: -1, till: 0 });
+  for (let u = -barW / 2 + 0.5; u <= barW / 2 - 0.5; u += 0.95) {
+    if (Math.abs(u) < 0.6) continue;
+    P.add(g, 'stool', barX + u, barY - 0.85, 0.4, 0.4, 0.75, { col: accent });
+    P.seats.push({ x: barX + u, y: barY - 0.85, dx: 0, dy: 1, stool: true });
+  }
+
+  // Plush coastal lounge seating zones (rugs, sofas, coffee tables, armchairs)
+  const loungeZones = [
+    [clamp(W * 0.28, 4.2, P.site.doorX - 2.8), clamp(D * 0.36, 3.0, recY - 2.8)],
+    [clamp(W * 0.74, P.site.doorX + 3.0, W - 3.6), clamp(D * 0.38, 3.0, barY - 2.8)],
+  ];
+  for (const [lx, ly] of loungeZones) {
+    if (lx < 2.6 || lx > W - 2.6 || ly < 2.4 || ly > D - 4.0) continue;
+    P.add(g, 'rug', lx, ly, 3.4, 2.4, 0.015, { solid: false, col: 0xd9cbb4 });
+    P.add(g, 'coffeetable', lx, ly, 1.2, 0.7, 0.42, { col: 0x5c422c });
+    P.add(g, 'sofa', lx, ly - 1.15, 2.2, 0.85, 0.85, { col: accent, rot: 0 });
+    P.add(g, 'sofa', lx, ly + 1.15, 2.2, 0.85, 0.85, { col: 0xe6dfd2, rot: Math.PI });
+    P.seats.push({ x: lx - 0.5, y: ly - 1.05, dx: 0, dy: 1 }, { x: lx + 0.5, y: ly + 1.05, dx: 0, dy: -1 });
+  }
+
+  // Framed coastal artwork & wall planters
+  for (const side of ['x0', 'x1']) {
+    for (let k = 0; k < 3; k++) {
+      wallItem(P, g, lobby, side, 'picture', 1.2, 0.05, 0.85, { base: 1.55, solid: false, tall: true, seed: (s.seed + k * 5) % 16, at: 0.22 + k * 0.28, col: 0x2c3b48 });
+    }
+  }
+
+  // Furnish Floor 1 luxury sea-view guest suites
+  for (let i = 0; i < nSuites; i++) {
+    const r = P.find(f1, `suite${i + 1}`);
+    if (!r) continue;
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    const rw = r.x1 - r.x0, rd = r.y1 - r.y0;
+    P.add(f1, 'rug', cx, cy + 0.4, Math.min(3.4, rw - 1.4), Math.min(2.6, rd - 2.0), 0.015, { solid: false, col: 0xe3dacb });
+    P.add(f1, 'bed2', cx, r.y1 - 1.35, 2.0, 2.1, 0.62, { col: 0xfaf7f0, headCol: accent, rot: Math.PI });
+    P.add(f1, 'bedside', cx - 1.35, r.y1 - 0.45, 0.52, 0.46, 0.55, { col: 0x6b4c32 });
+    P.add(f1, 'bedside', cx + 1.35, r.y1 - 0.45, 0.52, 0.46, 0.55, { col: 0x6b4c32 });
+    P.add(f1, 'lamp', cx - 1.35, r.y1 - 0.45, 0.28, 0.28, 0.45, { base: 0.55, solid: false, col: 0xf7ecd4 });
+    P.add(f1, 'lamp', cx + 1.35, r.y1 - 0.45, 0.28, 0.28, 0.45, { base: 0.55, solid: false, col: 0xf7ecd4 });
+    if (rw >= 5.2) {
+      P.add(f1, 'wardrobe', r.x0 + 0.45, r.y0 + 1.3, 0.65, 1.6, 2.1, { col: 0x6b4c32, rot: Math.PI / 2 });
+      P.add(f1, 'tvunit', r.x1 - 0.45, cy, 0.55, 1.6, 0.58, { col: 0x5c422c, rot: -Math.PI / 2 });
+      P.add(f1, 'tv', r.x1 - 0.4, cy, 0.12, 1.25, 0.72, { base: 0.62, solid: false, rot: -Math.PI / 2 });
+      P.add(f1, 'armchair', r.x0 + 1.2, r.y1 - 1.4, 0.85, 0.85, 0.85, { col: accent, rot: Math.PI / 4 });
+      P.add(f1, 'plant', r.x1 - 0.8, r.y1 - 0.8, 0.5, 0.5, 1.5, {});
+    }
+    P.add(f1, 'picture', cx, r.y1 - 0.06, 1.3, 0.05, 0.8, { base: 1.5, solid: false, rot: Math.PI, seed: (s.seed + i * 3) % 16, col: 0x2c3b48 });
+  }
+}
+
+// ------------------------------------------------------------------ Upscale Seaside Fine-Dining Restaurant
+// Warm timber/sandstone interior, cocktail bar & open grill pass, plush banquettes, white-linen sea-view
+// dining tables, potted palms, framed coastal art, live staff & diners, full ordering menu.
+function restaurant(P, s) {
+  const R = P.R, { W, D } = P;
+  const cat = s.food || 'seaside', st = STYLE[cat] || STYLE.seaside;
+  const ceil = clamp(P.fh - 0.15, 3.0, 3.6);
+  P.site.doorX = clamp(s.doorX || W / 2, 1.8, W - 1.8);
+  P.exit.x = P.site.doorX; P.frontW = 1.4; P.frontTop = 2.35;
+  s.food = cat;
+  const g = P.level(ceil);
+  P.room(g, 'restaurant', 0, 0, W, D, {
+    floor: ['wood', st.floor], wall: ['plaster', st.wall], windows: 'many',
+    sill: 0.3, head: Math.min(2.6, ceil - 0.25), ceil: 0xfbf8f2, kind: 'food', winW: 2.2,
+  });
+  P.style = { food: cat, st, nice: true };
+  P.shopfront = shopfrontOf(s, ceil);
+  P.finish();
+  const r = P.find(g, 'restaurant');
+  P.tills = []; P.staffSpots = []; P.seats = []; P.games = [];
+
+  // Open chef's pass & cocktail bar along the back wall
+  const back = clamp(D * 0.32, 3.0, 4.2), yc = D - back;
+  const barW = Math.min(W * 0.42, 5.4);
+  P.add(g, 'barcounter', barW / 2 + 0.5, yc + 0.35, barW, 0.72, 1.08, { col: st.accent });
+  P.add(g, 'backbar', barW / 2 + 0.5, D - 0.3, barW, 0.42, 2.2, { col: 0x223646 });
+  const passW = Math.max(3.2, W - barW - 1.2), passX = W - passW / 2 - 0.4;
+  P.add(g, 'foodcounter', passX, yc + 0.35, passW, 0.72, 1.05, { col: 0x2d3f4d, top: 0xf0ece3, cat });
+  P.add(g, 'till', barW / 2 + 0.5, yc + 0.45, 0.42, 0.36, 0.32, { base: 1.08, solid: false, rot: Math.PI });
+  P.add(g, 'till', passX, yc + 0.45, 0.42, 0.36, 0.32, { base: 1.05, solid: false, rot: Math.PI });
+  P.tills.push({ x: barW / 2 + 0.5, y: yc - 0.7 }, { x: passX, y: yc - 0.7 });
+  P.staffSpots.push({ x: barW / 2 + 0.5, y: yc + 1.05, dx: 0, dy: -1, till: 0 }, { x: passX, y: yc + 1.05, dx: 0, dy: -1, till: 1 });
+  // Kitchen grill & wine chiller behind the pass
+  P.add(g, 'grill', passX - 0.9, D - 0.45, 1.4, 0.75, 0.95, { rot: Math.PI });
+  P.add(g, 'steel', passX + 0.9, D - 0.45, 1.3, 0.75, 0.95, { rot: Math.PI });
+  P.staffSpots.push({ x: passX - 0.6, y: D - 1.35, dx: 0, dy: 1, kitchen: true });
+
+  // Elegant menu boards over the open pass
+  P.add(g, 'menuboard', passX, yc + 0.9, Math.min(3.0, passW - 0.6), 0.06, 0.85, { rot: Math.PI, base: ceil - 1.0, solid: false, cat, panel: 0, panels: 1 });
+
+  // Plush coastal banquettes down both side walls + white-linen dining tables across the centre
+  const qy = yc - 1.6;
+  const aisle = (x, w) => Math.abs(x - P.site.doorX) < 1.05 + w / 2;
+  const seat = (x, y, hx, hy) => P.seats.push({ x, y, dx: hx, dy: hy });
+  for (const side of [0, 1]) {
+    const bx = side ? W - 0.75 : 0.75;
+    for (let y = 1.6; y + 1.6 < qy; y += 2.2) {
+      if (aisle(bx, 1.3)) continue;
+      P.add(g, 'banquette', bx, y, 1.35, 0.58, 0.96, { col: st.seat, rot: 0 });
+      P.add(g, 'table', bx, y + 0.85, 1.1, 0.75, 0.75, { col: 0xf8f5ee, chairs: 0 });
+      P.add(g, 'banquette', bx, y + 1.7, 1.35, 0.58, 0.96, { col: st.seat, rot: Math.PI });
+      seat(bx - 0.3, y + 0.05, 0, 1); seat(bx + 0.3, y + 0.05, 0, 1);
+      seat(bx - 0.3, y + 1.65, 0, -1); seat(bx + 0.3, y + 1.65, 0, -1);
+    }
+  }
+  const mx0 = 2.2, mx1 = W - 2.2;
+  for (let y = 1.9; y + 1.0 < qy; y += 2.2) for (let x = mx0 + 0.7; x + 0.7 < mx1; x += 2.3) {
+    if (aisle(x, 1.7)) continue;
+    P.add(g, 'table', x, y, 1.15, 0.85, 0.75, { col: 0xfaf7f0, chairs: 4, chairCol: st.seat });
+    for (const u of [-0.3, 0.3]) { seat(x + u, y - 0.72, 0, 1); seat(x + u, y + 0.72, 0, -1); }
+  }
+  // Potted palms, sea-view window counter & framed marine art
+  for (const sgn of [-1, 1]) {
+    const px = P.site.doorX + sgn * 1.45;
+    if (px > 0.7 && px < W - 0.7) P.add(g, 'plant', px, 0.65, 0.55, 0.55, 1.6, {});
+  }
+  for (const side of ['x0', 'x1']) {
+    for (let k = 0; k < 3; k++) {
+      wallItem(P, g, r, side, 'picture', 1.05, 0.04, 0.75, { base: 1.55, solid: false, tall: true, seed: (s.seed + k * 7) % 16, at: 0.18 + k * 0.25, col: 0x243848 });
+    }
+  }
+  r.feature = st.accent;
+}
+
+const LAYOUT = { gadget, food, hotel, restaurant, trap: house, nice: house, terrace: house, semi: house, detached: house, cottage: house, bungalow, warehouse, office, shop, pub, church, mall };
 export function makePlan(site) {
   const P = new Plan({ ...site });
   (LAYOUT[site.kind] || house)(P, P.site);

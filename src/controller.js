@@ -97,7 +97,8 @@ export class Controller {
       I.padY = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
       I.padBrake = buttons[R1] || buttons[X];
       I.padHorn = buttons[L3];
-      if (tap(L3)) I.pressed.add('horn');
+      if (tap(L3) && buttons[R3] || tap(R3)) I.pressed.add('special');   // Focus Drive slow-mo (GTA V)
+      else if (tap(L3)) I.pressed.add('horn');
       if (tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
       if (tap(RIGHT)) I.pressed.add('beam');
       if (tap(PAD)) I.pressed.add('camera');
@@ -112,6 +113,7 @@ export class Controller {
       if (tap(R2)) I.pressed.add('hit');
       this.padFire = !!buttons[R2];
       this.padAim = !!buttons[L2];
+      if (gun && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
       if (tap(L1)) { I.pressed.add('wheel'); this.wheelPick = null; }
       if (tap(R1)) I.pressed.add('pickup');
       // lock-on aiming (Settings): a flick of the right stick (or R3) moves the lock to the next target. Free aim:
@@ -119,7 +121,7 @@ export class Controller {
       const rx = axis(2), lockOn = !!G.aimAssist, flick = lockOn && this.padAim && Math.abs(rx) > 0.85 && !this.flicked;
       this.flicked = this.padAim && Math.abs(rx) > 0.5;
       if (flick || (lockOn && this.padAim && tap(R3))) I.pressed.add('nextTarget');
-      else if (tap(R3)) G.brothers.cam.yaw = G.brothers.me.heading + Math.PI;
+      else if (tap(R3) && !buttons[L3]) G.brothers.cam.yaw = G.brothers.me.heading + Math.PI;
       // D-pad right with a drone in the bag: fly it (drone.js); otherwise left / right swing the camera round
       if (tap(RIGHT) && G.drone?.kit()) G.drone.deploy();
       else if (tap(LEFT) || tap(RIGHT)) G.brothers.cam.yaw += (tap(LEFT) ? -1 : 1) * Math.PI / 2;

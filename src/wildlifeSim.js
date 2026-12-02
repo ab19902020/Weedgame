@@ -40,15 +40,15 @@ export const BODY = {
   woodpigeon: { hz: 5, len: 0.4, leg: 0.035 }, pigeon: { hz: 6, len: 0.33, leg: 0.03 }, crow: { hz: 4, len: 0.45, leg: 0.06 }, rook: { hz: 4, len: 0.45, leg: 0.06 },
   magpie: { hz: 6, len: 0.45, leg: 0.05 }, jackdaw: { hz: 5, len: 0.34, leg: 0.045 }, robin: { hz: 8, len: 0.14, leg: 0.025 }, blackbird: { hz: 8, len: 0.25, leg: 0.035 },
   bluetit: { hz: 8, len: 0.12, leg: 0.02 }, sparrow: { hz: 8, len: 0.15, leg: 0.02 }, starling: { hz: 8, len: 0.21, leg: 0.03 }, parakeet: { hz: 7, len: 0.4, leg: 0.025 },
-  pheasant: { hz: 7, len: 0.8, leg: 0.09 }, greenpecker: { hz: 7, len: 0.32, leg: 0.03 }, gull: { hz: 3.5, len: 0.38, leg: 0.06 }, heron: { hz: 2.2, len: 0.95, leg: 0.48 },
+  pheasant: { hz: 7, len: 0.8, leg: 0.09 }, greenpecker: { hz: 7, len: 0.32, leg: 0.03 }, gull: { hz: 3.5, len: 0.38, leg: 0.06 }, seagull: { hz: 3.1, len: 0.52, leg: 0.075 }, heron: { hz: 2.2, len: 0.95, leg: 0.48 },
   owl: { hz: 3.5, len: 0.38, leg: 0.03 }, swift: { hz: 8, len: 0.17 }, swallow: { hz: 7, len: 0.18 }, redkite: { hz: 2, len: 0.62 }, buzzard: { hz: 2.5, len: 0.54 }, kestrel: { hz: 8, len: 0.34 },
   mallard: { hz: 6, len: 0.58, leg: 0.06 }, coot: { hz: 6, len: 0.38, leg: 0.08 }, moorhen: { hz: 6, len: 0.33, leg: 0.08 }, grebe: { hz: 6, len: 0.5, leg: 0.05 },
   tufted: { hz: 6, len: 0.44, leg: 0.05 }, swan: { hz: 2.6, len: 1.5, leg: 0.12 }, canada: { hz: 3.5, len: 1.0, leg: 0.22 }, greylag: { hz: 3.5, len: 0.95, leg: 0.22 },
-  egyptian: { hz: 4, len: 0.7, leg: 0.24 }, bat: { hz: 9, len: 0.06 },
+  egyptian: { hz: 4, len: 0.7, leg: 0.24 }, seal: { leg: 0.12, len: 1.45 }, bat: { hz: 9, len: 0.06 },
 };
 // who a dog sets running (cows and horses ignore them; herons and owls are out of reach)
 const DOG_SCARES = new Set(['cat', 'fox', 'squirrel', 'rabbit', 'hare', 'muntjac', 'roe', 'sheep', 'hedgehog', 'rat', 'mouse', 'woodpigeon', 'pigeon', 'crow', 'rook', 'magpie', 'jackdaw',
-  'robin', 'blackbird', 'bluetit', 'sparrow', 'starling', 'parakeet', 'pheasant', 'greenpecker', 'gull', 'mallard', 'coot', 'moorhen', 'canada', 'greylag', 'egyptian', 'grebe', 'tufted']);
+  'robin', 'blackbird', 'bluetit', 'sparrow', 'starling', 'parakeet', 'pheasant', 'greenpecker', 'gull', 'seagull', 'seal', 'mallard', 'coot', 'moorhen', 'canada', 'greylag', 'egyptian', 'grebe', 'tufted']);
 const FORAGE_GROUND = new Set(['woodpigeon', 'blackbird', 'robin', 'starling', 'magpie', 'crow', 'rook', 'jackdaw', 'sparrow', 'parakeet']);
 const RANGE = 130, NS = 96, CELL = 96;
 // how many more of each to bring out on 'Plenty' (the rest: x1.8 birds, x2.5 mammals); the town fox above all
@@ -276,12 +276,14 @@ export class WildSim {
     const S = a.S;
     if (a.key === 'dog') return this.dog(a, dt);
     if (a.state === 'under') return this.underground(a, dt);
+    if (a.coastalSoar) return this.coastSoar(a, dt, f);
     if (a.fl) return this.flight(a, dt);
     switch (S.plan) {
       case 'raptor': return this.raptor(a, dt, f);
       case 'bat': return this.bat(a, dt);
       case 'aerial': return this.aerial(a, dt, f);
       case 'water': return this.waterfowl(a, dt);
+      case 'seal': return this.sealStep(a, dt);
       case 'bird': return this.bird(a, dt);
       default: return S.site === 'herd' ? this.grazer(a, dt) : this.mammal(a, dt);
     }
@@ -323,7 +325,7 @@ export class WildSim {
         let best = null, bd = 12;
         for (let k = 0; k < 16; k++) for (const r of [2, 4, 7, 10]) {
           const a = k * TAU / 16, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
-          if (r < bd && this.W.water(x, z) != null) { bd = r; best = { x, z }; }
+          if (r < bd && this.W.water(x, z) != null && !this.W.sea?.(x, z)) { bd = r; best = { x, z }; }
         }
         this.feeder = best ? { x: best.x, z: best.z, px: f.x, pz: f.z } : null;
       }
@@ -334,7 +336,7 @@ export class WildSim {
   passable(a, x, z) {
     const W = this.W, lc = W.lc(x, z);
     if (lc == null) return false;
-    if (a.swimming) return lc === LC.water;
+    if (a.swimming) return lc === LC.water && (a.key === 'seal' ? !!W.sea?.(x, z) : !W.sea?.(x, z));
     if (lc === LC.building) return false;
     if (lc === LC.water) return a.S.move === 'wade' && W.water(x, z) != null && !!a.wading;
     if (a.field) return lc === a.field.lc && (x - a.field.x) ** 2 + (z - a.field.z) ** 2 < a.field.r2;
@@ -600,7 +602,7 @@ export class WildSim {
         if (a.t <= 0) {
           a.t = 6 + this.rand() * 20;
           const r = this.rand();
-          if (S.move === 'perch' || (r < 0.12 && a.key !== 'pigeon' && a.key !== 'gull')) { if (this.toTree(a)) break; }
+          if (S.move === 'perch' || (r < 0.12 && a.key !== 'pigeon' && a.key !== 'gull' && a.key !== 'seagull')) { if (this.toTree(a)) break; }
           if (r > 0.9) this.hopTo(a);
         }
         break;
@@ -925,6 +927,7 @@ export class WildSim {
       let ang = this.rand() * TAU; if (away) ang = Math.atan2(z - away.z, x - away.x) + (this.rand() - 0.5) * 2;
       const r = r0 + this.rand() * (r1 - r0), tx = x + Math.cos(ang) * r, tz = z + Math.sin(ang) * r;
       if (this.W.lc(tx, tz) !== LC.water) continue;
+      if (a.key === 'seal' ? !this.W.sea?.(tx, tz) : !!this.W.sea?.(tx, tz)) continue;
       const l = this.W.water(tx, tz); if (l == null) continue;
       // keep off the very edge (the bank)
       let edge = false; for (let j = 0; j < 4 && !edge; j++) edge = this.W.lc(tx + Math.cos(j * 1.57) * 1.5, tz + Math.sin(j * 1.57) * 1.5) !== LC.water;
@@ -934,22 +937,133 @@ export class WildSim {
     return null;
   }
 
-  // ---------------------------------------------------------------- places: herds, lakes, warrens, setts, rookeries
+  // ---------------------------------------------------------------- UK coastal wildlife: wheeling herring gulls & marine seals
+  coastSoar(a, dt) {
+    const W = this.W, S = a.S;
+    a.t -= dt;
+    const w = (S.speed[1] * 0.72) / Math.max(18, a.R || 32);
+    a.ang = (a.ang || 0) + (a.dir || 1) * w * dt;
+    const x = a.cx + Math.cos(a.ang) * a.R, z = a.cz + Math.sin(a.ang) * a.R;
+    a.heading = Math.atan2(z - a.z, x - a.x);
+    a.x = x; a.z = z;
+    const base = W.water(x, z) ?? W.ground(x, z) ?? 12;
+    const targetY = base + a.alt + Math.sin(this.t * 0.45 + a.seed * 11) * 2.8;
+    a.y += (targetY - a.y) * Math.min(1, dt * 1.5);
+    const flap = Math.sin(this.t * 0.55 + a.seed * 19) > 0.52;
+    a.mode = flap ? 3 : 7;
+    a.phase += TAU * (BODY.seagull.hz || 3.1) * dt;
+    a.pitch = clamp((targetY - a.y) * 0.06, -0.22, 0.22);
+    a.amp = 0; a.lift = 0;
+  }
+  sealStep(a, dt) {
+    const S = a.S, W = this.W;
+    a.t -= dt;
+    const th = this.threat(a, S.flee * 2.1);
+    if (a.onLand) {
+      a.swimming = false;
+      // Hauled out basking on sandy beaches, sandbars, or coastal rocks; slips into the sea if startled
+      if ((th && th.d < S.flee * a.habit) || (a.state === 'toSea')) {
+        a.state = 'toSea';
+        const T = a.seaTarget || (a.seaTarget = this.waterSpot(a, a.x, a.z, 8, 38) || { x: a.home.x, z: a.home.z });
+        a.heading = turnTo(a.heading, Math.atan2(T.z - a.z, T.x - a.x), dt * 2.8);
+        const sp = S.speed[0] * 1.75;
+        const nx = a.x + Math.cos(a.heading) * sp * dt, nz = a.z + Math.sin(a.heading) * sp * dt;
+        const lc = W.lc(nx, nz);
+        if (lc === LC.water && W.sea?.(nx, nz) && W.water(nx, nz) != null) {
+          a.x = nx; a.z = nz; a.y = W.water(nx, nz); a.onLand = false; a.swimming = true; a.state = 'swim'; a.t = 12 + this.rand() * 25; a.seaTarget = null; a.speed = 0; return;
+        }
+        if (lc != null && lc !== LC.building && lc !== LC.road) {
+          a.x = nx; a.z = nz; a.speed = sp; a.phase += sp * dt * 9;
+          const g = W.ground(nx, nz, a.y); if (g != null) a.y = g;
+        }
+        a.mode = 0; a.amp = 0.45; a.pitch = Math.sin(a.phase) * 0.08; a.wag = 0.35; a.lift = 0;
+        if (a.t <= -15) { a.state = 'bask'; a.t = 15 + this.rand() * 35; a.seaTarget = null; }
+        return;
+      }
+      a.speed = 0; a.amp = 0; a.mode = 2; a.drop = 0.02; a.wag = 0.08;
+      // Classic UK seal basking posture: looking slowly down the shore or lifting head & tail in a relaxed arc
+      a.look = Math.sin(this.t * 0.38 + a.seed * 13) * 0.85;
+      a.pitch = Math.max(0, Math.sin(this.t * 0.22 + a.seed * 7)) * 0.16;
+      a.lift = Math.sin(this.t * 1.6 + a.seed * 5) * 0.006;
+      if (a.t <= 0) {
+        if (this.rand() < 0.22) { a.state = 'toSea'; a.t = 12; a.seaTarget = this.waterSpot(a, a.x, a.z, 10, 42); }
+        else a.t = 18 + this.rand() * 45;
+      }
+      return;
+    }
+    // Offshore seal in the sea waves: swimming, spy-hopping (head up watching the beach), and diving
+    a.swimming = true; a.drop = 0;
+    if (th && th.d < S.flee * 0.8 && a.state !== 'dive') { a.state = 'dive'; a.t = 6 + this.rand() * 8; a.hidden = true; }
+    switch (a.state) {
+      case 'dive': {
+        a.mode = 4; a.hidden = true; this.move(a, S.speed[0] * 1.4, dt);
+        if (a.t <= 0) { a.hidden = false; a.state = 'spyhop'; a.t = 5 + this.rand() * 9; }
+        break;
+      }
+      case 'spyhop': {
+        a.mode = 4; a.speed = 0; a.amp = 0; a.wag = 0.22;
+        a.look = Math.sin(this.t * 0.65 + a.seed * 11) * 1.05;
+        a.pitch = 0.28;
+        a.lift = 0.07 + Math.sin(this.t * 1.5 + a.seed * 9) * 0.04;
+        if (a.t <= 0) { a.state = 'swim'; a.t = 8 + this.rand() * 20; a.target = this.waterSpot(a, a.home.x, a.home.z, 6, 48); }
+        break;
+      }
+      default: {
+        a.mode = 4; a.amp = 0; a.wag = 0.72; a.pitch = 0;
+        a.lift = Math.sin(this.t * 1.7 + a.seed * 13) * 0.045;
+        a.look = Math.sin(this.t * 0.4 + a.seed * 5) * 0.45;
+        if (!a.target || a.t <= 0) {
+          const r = this.rand();
+          if (r < 0.28) { a.state = 'spyhop'; a.t = 4 + this.rand() * 8; break; }
+          if (r < 0.45) { a.state = 'dive'; a.t = 5 + this.rand() * 10; a.hidden = true; break; }
+          a.target = this.waterSpot(a, a.home.x, a.home.z, 6, 52);
+          a.t = 10 + this.rand() * 22;
+        }
+        if (a.target) {
+          const d = this.walkTo(a, a.target.x, a.target.z, S.speed[0] * 1.35, dt, 1.4);
+          if (d < 1.2 || a.stuck > 1.2) a.target = null;
+        }
+        break;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- places: herds, lakes, coastal gulls & seals, warrens, setts, rookeries
   // one 96 m cell's places, the same on every visit (decided by the land cover and a hash of the cell)
   cellSites(cx, cz) {
     const k = cx * 100003 + cz;
     if (this.cells.has(k)) return this.cells.get(k);
     const W = this.W, x0 = cx * CELL, z0 = cz * CELL, n = {}, pts = {};
-    let missing = 0;
+    let missing = 0, seaCells = 0;
+    const seaShorePts = [], seaWaterPts = [];
     for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
       const x = x0 + (i + 0.5) * 12, z = z0 + (j + 0.5) * 12, c = W.lc(x, z);
       if (c == null) { missing++; continue; }
       n[c] = (n[c] || 0) + 1; (pts[c] || (pts[c] = [])).push([x, z]);
+      if (W.sea?.(x, z)) {
+        seaCells++;
+        if (c === LC.water) seaWaterPts.push([x, z]);
+        else if (c === LC.sand || c === LC.brownfield || c === LC.plaza || c === LC.grass) seaShorePts.push([x, z]);
+      }
     }
     if (missing > 8) return null;   // not loaded yet: try again later
     const sites = [], h = s => hash3(cx, cz, s), pick = (arr, s) => arr[Math.floor(h(s) * arr.length) % arr.length];
     const farm = n[LC.farm] || 0, water = n[LC.water] || 0, wood = n[LC.wood] || 0, pasture = n[LC.grass] || 0, grass = pasture + (n[LC.scrub] || 0) + (n[LC.park] || 0) + (n[LC.brownfield] || 0);
     const built = (n[LC.building] || 0) + (n[LC.road] || 0) + (n[LC.pavement] || 0);
+    // UK coastal & marine habitats (never spawn freshwater geese, ducks or swans in the sea!)
+    if (seaCells > 0) {
+      if ((seaWaterPts.length >= 2 || seaShorePts.length >= 2) && h(12) < 0.72) {
+        const gn = 5 + Math.floor(h(13) * 8);
+        sites.push({ kind: 'coastGulls', key: 'seagull', x: x0 + CELL / 2, z: z0 + CELL / 2, n: gn, seed: k + 3, R: 85, draw: SPECIES.seagull.draw, shorePts: seaShorePts, waterPts: seaWaterPts });
+      }
+      if (seaWaterPts.length >= 5 && (seaShorePts.length >= 1 || seaWaterPts.length < 58) && h(15) < 0.58) {
+        const sn = 3 + Math.floor(h(16) * 5);
+        sites.push({ kind: 'sealColony', key: 'seal', x: x0 + CELL / 2, z: z0 + CELL / 2, n: sn, seed: k + 4, R: 70, draw: SPECIES.seal.draw, shorePts: seaShorePts, waterPts: seaWaterPts });
+      }
+      this.cells.set(k, sites);
+      if (this.cells.size > 6000) this.cells.delete(this.cells.keys().next().value);
+      return sites;
+    }
     // a herd in its field: dairy and beef cattle, sheep, and horses in the paddocks at the edge of town. They
     // graze pasture (meadows and grassland), not the ploughed and sown fields (farmland is arable here)
     if (pasture >= 34 && built <= 2 && h(1) < 0.22) {
@@ -962,7 +1076,7 @@ export class WildSim {
       sites.push({ kind: 'herd', key, x: c[0], z: c[1], n: S.group[0] + Math.floor(h(4) * (S.group[1] - S.group[0] + 1)), seed: k, spread: key === 'sheep' ? 30 : key === 'horse' ? 22 : 35, R: 70, draw: S.draw, beef: h(5) < 0.45, lc: LC.grass });
       }
     }
-    // waterfowl on lakes, gravel pits and rivers; more and more kinds on the bigger waters
+    // waterfowl on inland freshwater lakes, gravel pits and rivers only; more and more kinds on the bigger waters
     if (water >= 6 && (water < 24 || h(9) < 0.6)) {
       const f = water / 64, big = f > 0.45, mid = f > 0.2;
       const flock = [];
@@ -1047,7 +1161,7 @@ export class WildSim {
         }
       }
     } else if (s.kind === 'lake') {
-      const water = (x, z) => W.lc(x, z) === LC.water && W.water(x, z) != null;
+      const water = (x, z) => W.lc(x, z) === LC.water && W.water(x, z) != null && !W.sea?.(x, z);
       for (const [key, n] of s.flock) {
         const S = SPECIES[key], c = s.pts[Math.floor(R() * s.pts.length)], group = this.nextGroup++, Y = YOUNG[key];
         for (let i = 0; i < n; i++) {
@@ -1065,6 +1179,57 @@ export class WildSim {
       // a heron fishing from the bank at dawn and dusk; black-headed gulls over the bigger waters
       if (R() < 0.35 + active('dawnDusk', this.hour) * 0.4) {
         const p = this.shore(s.x, s.z, 5, 45); if (p) { const a = this.make('heron', p.x, W.ground(p.x, p.z) ?? 0, p.z, { site: s, habit: 1 }); a.state = 'wade'; a.t = 10 + R() * 30; animals.push(a); }
+      }
+    } else if (s.kind === 'coastGulls') {
+      const group = this.nextGroup++;
+      for (let i = 0; i < s.n; i++) {
+        const soar = !s.shorePts.length || i < Math.ceil(s.n * 0.55);
+        if (soar) {
+          const basePt = (s.waterPts.length ? s.waterPts : s.shorePts)[Math.floor(R() * (s.waterPts.length || s.shorePts.length))];
+          const cx = basePt[0] + (R() - 0.5) * 35, cz = basePt[1] + (R() - 0.5) * 35;
+          const alt = 10 + R() * 22, rad = 18 + R() * 32, ang = R() * TAU;
+          const by = (W.water(cx, cz) ?? W.ground(cx, cz) ?? 12) + alt;
+          const a = this.make('seagull', cx + Math.cos(ang) * rad, by, cz + Math.sin(ang) * rad, { site: s, group, habit: 0.85 });
+          a.coastalSoar = true; a.cx = cx; a.cz = cz; a.R = rad; a.ang = ang; a.dir = R() < 0.5 ? 1 : -1; a.alt = alt; a.mode = 7;
+          animals.push(a);
+        } else {
+          const sp = s.shorePts[Math.floor(R() * s.shorePts.length)];
+          const p = at(sp[0], sp[1], 14, (x, z) => { const c = W.lc(x, z); return c != null && c !== LC.water && c !== LC.building && c !== LC.road; });
+          if (!p) continue;
+          const a = this.make('seagull', p[0], W.ground(p[0], p[1]) ?? 14, p[1], { site: s, group, home: { x: sp[0], z: sp[1] }, range: 65, habit: 0.8 });
+          a.state = 'peck'; a.t = 4 + R() * 16;
+          animals.push(a);
+        }
+      }
+    } else if (s.kind === 'sealColony') {
+      const group = this.nextGroup++;
+      const seaOk = (x, z) => W.lc(x, z) === LC.water && !!W.sea?.(x, z) && W.water(x, z) != null;
+      for (let i = 0; i < s.n; i++) {
+        // Half bob & swim in coastal sea waves; half haul out to bask on low sandy beaches / sandbars near the tideline
+        const wantHaul = s.shorePts.length > 0 && i % 2 === 1;
+        if (wantHaul) {
+          const sp = s.shorePts[Math.floor(R() * s.shorePts.length)];
+          const p = at(sp[0], sp[1], 18, (x, z) => {
+            const c = W.lc(x, z); if (c !== LC.sand && c !== LC.brownfield) return false;
+            const gy = W.ground(x, z);
+            if (gy == null) return false;
+            // Must sit right near sea level (within 3.2 m above the waves) and close to the sea
+            let nearSea = false;
+            for (let q = 0; q < 8 && !nearSea; q++) nearSea = W.lc(x + Math.cos(q * 0.785) * 14, z + Math.sin(q * 0.785) * 14) === LC.water;
+            return nearSea && gy <= (W.water(s.waterPts[0][0], s.waterPts[0][1]) ?? 12) + 3.2;
+          });
+          if (p) {
+            const a = this.make('seal', p[0], W.ground(p[0], p[1]) ?? 12.5, p[1], { site: s, group, home: { x: p[0], z: p[1] }, habit: 0.85, coat: Math.floor(R() * 3) });
+            a.onLand = true; a.swimming = false; a.state = 'bask'; a.mode = 2; a.t = 15 + R() * 40;
+            animals.push(a);
+            continue;
+          }
+        }
+        const wp = s.waterPts[Math.floor(R() * s.waterPts.length)];
+        const p = at(wp[0], wp[1], 26, seaOk); if (!p) continue;
+        const a = this.make('seal', p[0], W.water(p[0], p[1]) ?? 12, p[1], { site: s, group, home: { x: wp[0], z: wp[1] }, habit: 0.85, coat: Math.floor(R() * 3) });
+        a.swimming = true; a.onLand = false; a.state = i === 0 ? 'spyhop' : 'swim'; a.mode = 4; a.t = 5 + R() * 18;
+        animals.push(a);
       }
     } else if (s.kind === 'warren' || s.kind === 'sett') {
       s.burrowY = W.ground(s.x, s.z);

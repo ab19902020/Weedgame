@@ -99,7 +99,7 @@ export class VehicleFires {
         G.fireFx.burn(S, 0.1);
       }
     }
-    for (const v of this.list) {
+    for (const v of [...this.list]) {
       const F = v.fire;
       if (!F || v.dead || !G.traffic.byId.has(v.id)) { this.list.delete(v); continue; }
       F.t += dt;
@@ -207,16 +207,24 @@ export class VehicleFires {
     G.audio?.play?.('Car_Door_Open', v.x, v.y + 1, v.z, 0.5);
   }
   // ---------------------------------------------------------------- the explosion
-  explode(v) {
-    const G = this.G, F = v.fire, B = bike(v), k = B ? 0.7 : heavy(v) ? 1.45 : 1;
-    if (F.exploded) return;
+  explode(v, by = null) {
+    if (!v?.def || pedal(v) || v.dead) return;
+    let F = v.fire;
+    if (!F) {
+      // Direct detonation (e.g. RPG / grenade) on an un-ignited vehicle: initialize fire state safely
+      if (!this.ignite(v, { by, fuse: 0, quiet: true })) return;
+      F = v.fire;
+    }
+    const G = this.G, B = bike(v), k = B ? 0.7 : heavy(v) ? 1.45 : 1;
+    if (!F || F.exploded) return;
+    if (by && !F.by) F.by = by;
     F.exploded = true; F.heat = 1; F.spread = 1; F.post = 0; F.bail = null;
     const x = v.x, z = v.z, y = G.tiles.ground(x, z, (v.y || 0) + 1) ?? v.y ?? 0;
     const back = F.from === 'rear' ? -0.6 : 0.3, cx = x + Math.cos(v.heading) * back, cz = z + Math.sin(v.heading) * back;
     this.debris(v, x, y, z, k);
     // in it: that's that
-    const wasPlayer = v.player, me = G.brothers.me;
-    if (wasPlayer || me.vehicle === v.id) G.wanted?.hurt?.(1000, x, z);
+    const wasPlayer = v.player, me = G.brothers?.me;
+    if (wasPlayer || me?.vehicle === v.id) G.wanted?.hurt?.(1000, x, z);
     this.char(v);
     if (!wasPlayer) {
       G.carDyn?.loose?.delete(v);
@@ -308,8 +316,8 @@ export class VehicleFires {
   // the blast on everything round it: people, Cal, other vehicles, street furniture
   blast(x, y, z, k, by, src) {
     const G = this.G, R = 10 * k, kill = 4.2 * k;
-    // people
-    for (const p of G.peds.list) {
+    // people (snapshot list so deaths/bails never mutate during iteration)
+    for (const p of [...(G.peds?.list || [])]) {
       if (p.carried || p.gone) continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d > R || Math.abs((p.y || 0) - y) > 6) continue;
       const dir = Math.atan2(dz, dx);
@@ -318,8 +326,8 @@ export class VehicleFires {
       } else G.peds.hurt(p, dir, 'down', 25 + 70 * (1 - (d - kill) / (R - kill)), { push: 2.2 * (1 - d / R) + 0.6, by, how: 'explosion' });
     }
     // you
-    const me = G.brothers.me, inCar = me.vehicle && me.vehicle !== src?.id;
-    if (me.vehicle !== src?.id) {
+    const me = G.brothers?.me, inCar = me?.vehicle && me.vehicle !== src?.id;
+    if (me && me.vehicle !== src?.id) {
       const d = Math.hypot(me.x - x, me.z - z);
       if (d < R && Math.abs((me.y || 0) - y) < 6) {
         const dmg = 135 * Math.pow(1 - d / R, 1.3) * (inCar ? 0.35 : 1);
@@ -328,8 +336,8 @@ export class VehicleFires {
       }
     }
     // other vehicles: shoved away, dented on the side facing it, their glass in; close ones catch (and go up in turn)
-    for (const o of G.traffic.list) {
-      if (o === src || o.dead || o.hidden) continue;
+    for (const o of [...(G.traffic?.list || [])]) {
+      if (o === src || o.dead || o.hidden || !o.def) continue;
       const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz), RV = 8.5 * k; if (d > RV || Math.abs((o.y || 0) - y) > 5) continue;
       const f = 1 - d / RV, nx = dx / (d || 1), nz = dz / (d || 1);
       if (!o.dmg) o.dmg = [0, 0, 0, 0];

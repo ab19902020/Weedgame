@@ -143,6 +143,9 @@ export const SPECIES = {
   // skimming the fields and the water for insects
   swift: { name: 'swift', plan: 'aerial', hab: { town: 1, garden: 1, verge: 0.8, park: 0.7, water: 0.7, shore: 0.7, meadow: 0.4, farm: 0.3, road: 0.6, building: 1 }, act: 'swift', shy: [0, 0], dens: 0.5, group: [3, 9], cap: 12, draw: 160, flee: 0, speed: [9, 15], move: 'aerial', alt: [14, 45], months: [4, 5, 6, 7] },
   swallow: { name: 'swallow', plan: 'aerial', hab: { farm: 1, meadow: 1, water: 1, shore: 0.9, park: 0.4 }, act: 'day', shy: [0, 0], dens: 0.5, group: [2, 6], cap: 8, draw: 90, flee: 0, speed: [7, 11], move: 'aerial', alt: [1, 6], months: [3, 4, 5, 6, 7, 8] },
+  // ---- UK coastal & marine wildlife (herring gulls wheeling over beaches & headlands; grey & harbour seals in surf & coves)
+  seagull: { name: 'herring gull', plan: 'bird', site: 'coast', hab: { shore: 1, water: 1, town: 0.4 }, act: 'day', shy: [-0.25, 0], group: [4, 14], cap: 36, draw: 300, flee: 7, speed: [0.65, 12.5], move: 'ground', alt: [10, 34] },
+  seal: { name: 'grey seal', plan: 'seal', site: 'seal', hab: { water: 1, shore: 1 }, act: 'always', shy: [0.6, 0.2], group: [2, 7], cap: 20, draw: 240, flee: 9, speed: [0.45, 2.6], move: 'swim' },
   // ---- bats over water, trees and street lights at dusk
   bat: { name: 'pipistrelle bat', plan: 'bat', hab: { shore: 1, water: 0.8, wood: 0.8, park: 0.8, garden: 0.7, verge: 0.3, meadow: 0.4 }, act: 'bat', shy: [0, 0], dens: 0.6, group: [1, 4], cap: 6, draw: 40, flee: 0, speed: [4, 7], move: 'flutter' },
 };
@@ -170,7 +173,7 @@ export const CALLS = {
   magpie: { call: 'chatter', rate: 0.8 }, jackdaw: { call: 'chack', rate: 1.5 }, robin: { call: 'robin', rate: 3, act: 'song', night: true },
   blackbird: { call: 'blackbird', rate: 2.5, act: 'song' }, bluetit: { call: 'tit', rate: 2.5, act: 'song' }, sparrow: { call: 'cheep', rate: 4 },
   starling: { call: 'starling', rate: 2 }, parakeet: { call: 'parakeet', rate: 3 }, pheasant: { call: 'pheasant', rate: 0.4 },
-  greenpecker: { call: 'yaffle', rate: 0.5 }, gull: { call: 'gull', rate: 1.5 }, heron: { call: 'heron', rate: 0.15 }, owl: { call: 'hoot', rate: 1.2, night: true },
+  greenpecker: { call: 'yaffle', rate: 0.5 }, gull: { call: 'gull', rate: 1.5 }, seagull: { call: 'gull', rate: 2.4 }, heron: { call: 'heron', rate: 0.15 }, owl: { call: 'hoot', rate: 1.2, night: true },
   redkite: { call: 'kite', rate: 0.5 }, swift: { call: 'swift', rate: 3 }, swallow: { call: 'twitter', rate: 1.5 }, buzzard: { call: 'mew', rate: 0.4 }, mallard: { call: 'quack', rate: 0.8 }, coot: { call: 'coot', rate: 0.8 },
   moorhen: { call: 'moorhen', rate: 0.5 }, canada: { call: 'honk', rate: 1 }, greylag: { call: 'honk2', rate: 0.6 }, egyptian: { call: 'egyptian', rate: 0.5 },
 };

@@ -201,8 +201,8 @@ export class RaceFx {
       this.exhaust(v, dt);
     }
     // ---- your screen
-    const boost = car.boost || 0, fast = clamp((sp - 26) / 34, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
-    this.lines(dt, Math.max(boost, fast * 0.75), boost, draft, car.draftFrom);
+    const boost = car.boost || 0, fast = clamp((sp - 44) / 36, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
+    this.lines(dt, Math.max(boost, fast * 0.14), boost, draft, car.draftFrom);
     if (this.tow) fade(this.tow, clamp((draft - 0.15) * 1.4, 0, 1));
   }
   // blue flames from the twin exhausts, blown back past the car

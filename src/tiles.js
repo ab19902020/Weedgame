@@ -18,6 +18,8 @@ function instances(geo, mat, n) { const im = new THREE.InstancedMesh(geo, mat, n
 export class Tiles {
   constructor(scene, manifest, net, opts = {}) {
     this.scene = scene; this.manifest = manifest; this.net = net; this.renderer = opts.renderer || null; this.gpuReady = false;
+    this.island = opts.island || null;
+    this.extraFootprints = null;
     this.R0 = opts.r0 ?? 400; this.R1 = opts.r1 ?? 1150;
     this.exists = new Set(manifest.tiles);
     this.tiles = new Map();      // key -> {lod, group, data, slot}
@@ -37,7 +39,7 @@ export class Tiles {
       const w = new Worker(opts.workerUrl || 'worker.js');
       w.onmessage = ev => this.onResult(ev.data);
       w.postMessage({
-        type: 'init', pts: net.pts, pstart: net.pstart, pcount: net.pcount, width: net.width, flags: net.flags, cls: net.cls,
+        type: 'init', pts: net.pts, pstart: net.pstart, pcount: net.pcount, width: net.width, flags: net.flags, cls: net.cls, dead: net.dead,
         pav: net.pav, lanesF: net.lanesF, lanesB: net.lanesB, cutA: net.cutA, cutB: net.cutB, ctrlA: net.ctrlA, ctrlB: net.ctrlB,
         classes: net.classes, crossings: net.crossings, ea: net.ea, eb: net.eb, rise: net.rise, addedBridges: net.addedBridges, merged: net.mergedBridges,
         shoulder: net.shoulder, strip: net.strip, barriers: net.barriers,
@@ -82,7 +84,7 @@ export class Tiles {
     const want = new Map();
     const r = Math.ceil(this.R1 / TILE) + 1, cx = Math.floor(fx / TILE), cz = Math.floor(fz / TILE);
     for (let ix = cx - r; ix <= cx + r; ix++) for (let iz = cz - r; iz <= cz + r; iz++) {
-      const k = this.key(ix, iz); if (!this.exists.has(k)) continue;
+      const k = this.key(ix, iz); if (!this.exists.has(k) && !this.island?.isCoastTile(k)) continue;
       const d = Math.hypot((ix + 0.5) * TILE - fx, (iz + 0.5) * TILE - fz);
       const cur = this.tiles.get(k);
       const hyst = cur ? 60 : 0;
@@ -101,7 +103,20 @@ export class Tiles {
     };
     const todo = [...want].filter(([k, [lod]]) => { const t = this.tiles.get(k); return (!t || t.lod !== lod) && this.pending.get(k) !== lod; })
       .map(e => [e[0], e[1], score(e[0], e[1][1])]).sort((a, b) => a[2] - b[2]);
+    let coastBuilt = 0;
     for (const [k, [lod]] of todo) {
+      if (!this.exists.has(k) && this.island?.isCoastTile(k)) {
+        // Generate at most 1 coastal tile per frame (or 4 while booting) so shoreline streaming never hitches
+        if (coastBuilt >= (this.tiles.size < 6 ? 4 : 1)) continue;
+        coastBuilt++;
+        const [ix, iz] = k.split('_').map(Number);
+        const d = this.island.buildTileData(ix, iz, lod);
+        this.pending.set(k, lod);
+        const q = this.ready || (this.ready = []);
+        const dup = q.findIndex(x => x.key === k);
+        if (dup >= 0) q[dup] = d; else q.push(d);
+        continue;
+      }
       if (this.inflight >= this.maxInflight) break;
       this.pending.set(k, lod); this.inflight++;
       this.workers[this.wi++ % this.workers.length].postMessage({ type: 'tile', key: k, lod, url: this.base + 'tiles/' + k + '.bin' });
@@ -227,7 +242,7 @@ export class Tiles {
     const trunks = instances(this.trunkGeo, this.mats.trunk, n);
     const m = this._m, q = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
-    const PAL = [[0.48, 0.52, 0.40], [0.56, 0.58, 0.36], [0.50, 0.55, 0.42], [0.64, 0.36, 0.32], [0.30, 0.42, 0.32]];
+    const PAL = [[0.44, 0.64, 0.34], [0.56, 0.72, 0.33], [0.48, 0.67, 0.39], [0.74, 0.38, 0.31], [0.28, 0.54, 0.32]];
     t.trees = [];
     // (per tree, tile-local, for the Blender-grown trees drawn near you, nearTrees.js: x, y, z, height, yaw, species,
     // hash, crown radius)
@@ -268,7 +283,7 @@ export class Tiles {
     t.bushMesh = im; t.bushPos = [];
     const m = this._m, qq = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints: shrub green, fresh green, dark privet/laurel (hedges), copper-leaved, gorse, flowering
-    const PAL = [[0.46, 0.54, 0.38], [0.58, 0.64, 0.38], [0.36, 0.48, 0.32], [0.6, 0.42, 0.34], [0.72, 0.68, 0.3], [0.7, 0.46, 0.5]];   // + gorse yellow, blossom pink
+    const PAL = [[0.44, 0.66, 0.34], [0.58, 0.76, 0.35], [0.34, 0.58, 0.30], [0.70, 0.43, 0.34], [0.88, 0.78, 0.24], [0.86, 0.46, 0.58]];   // + gorse yellow, blossom pink
     let k = 0;
     for (let i = 0; i < n && k < keep; i++) {
       if (q < 1 && b[i * 8 + 7] !== 2 && (i * 0.6180339887 % 1) > q) continue;
@@ -440,6 +455,15 @@ export class Tiles {
         if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3]) === false) return;
       }
     }
+    if (this.extraFootprints) {
+      const R = r + 32;
+      for (let i = 0; i < this.extraFootprints.length; i++) {
+        const f = this.extraFootprints[i], P = f.pts;
+        if (Math.abs(P[0] - x) > R && Math.abs(P[4] - x) > R) continue;
+        if (Math.abs(P[1] - z) > R && Math.abs(P[5] - z) > R) continue;
+        if (cb(P, 0, 4, f.top, f.base) === false) return;
+      }
+    }
   }
   insideBuilding(x, z, y = -1e9) {
     let hit = null;
@@ -467,7 +491,20 @@ export class Tiles {
   }
   // water surface level at (x, z) in m, or null where there is no open water (tile level grid, 4 m)
   waterLevel(x, z) {
-    const t = this.tileAt(x, z); if (!t || !t.data.wl) return null;
+    const t = this.tileAt(x, z);
+    if (!t) {
+      if (this.island) {
+        const k = this.key(Math.floor(x / TILE), Math.floor(z / TILE));
+        if (!this.exists.has(k) && !this.island.isCoastTile(k)) return this.island.seaY;
+      }
+      return null;
+    }
+    if (t.data.coastal && this.island) {
+      const g = this.terrain(x, z);
+      if (g != null && g < this.island.seaY + 0.05) return this.island.seaY;
+      return null;
+    }
+    if (!t.data.wl) return null;
     const W = t.data.wl, lx = x - t.data.ox, lz = z - t.data.oz;
     const gx = Math.max(0, Math.min(NT - 1.0001, lx / 4)), gz = Math.max(0, Math.min(NT - 1.0001, lz / 4));
     const i = Math.floor(gx), j = Math.floor(gz), fu = gx - i, fv = gz - j;
@@ -485,7 +522,7 @@ export class Tiles {
     const lx = Math.floor((x - t.data.ox) / 2), lz = Math.floor((z - t.data.oz) / 2);
     return t.data.lc[Math.min(127, Math.max(0, lz)) * 128 + Math.min(127, Math.max(0, lx))];
   }
-  // Exact vehicle contact with the streamed mesh, including decks owned by adjacent tiles.
+  // Exact vehicle contact with the streamed mesh, including decks owned by adjacent tiles and analytical bridge/ramp decks.
   vehicleGround(x,z,ref) {
     const t=this.tileAt(x,z); if(!t)return null;
     const candidates=this._vehicleSurfaces ||= []; candidates.length=0;
@@ -493,6 +530,13 @@ export class Tiles {
       const q=this.byNum?.get((t.ix+dx)*100003+t.iz+dz);if(!q)continue;
       const index=q.driveSurface ||= buildSurfaceIndex(q.data);
       sampleSurfaces(index,x-q.data.ox,z-q.data.oz,candidates);
+    }
+    // Always include analytical bridge decks, approach slabs, connectors, and sagDecks so a micro-seam at a bridge joint can never drop a wheel
+    if(this.net?.decks){
+      const decks=this._vDecks ||= [];
+      this.net.decks(x,z,decks);
+      if(this.extraDecks)this.extraDecks(x,z,decks);
+      for(let i=0;i<decks.length;i++)candidates.push(decks[i]);
     }
     const ground=terrainMeshHeight(t.data.terrain,x-t.data.ox,z-t.data.oz) ?? this.terrain(x,z);
     // Distant low-LOD tiles omit the detailed road polygons. Use the network only

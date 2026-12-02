@@ -1,0 +1,56 @@
+name: Build Green County 0.77.0 APK
+on:
+  push:
+    branches: [v0.77.0, build/android-v0.77.0, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+      - name: Install dependencies
+        run: |
+          npm ci
+          python -m pip install pillow
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Run unit tests
+        run: npm test
+      - name: Build signed APK
+        env:
+          ULTRA: '1'
+          VERSION_CODE: '86'
+          KEYSTORE_B64: ${{ secrets.GREEN_COUNTY_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GREEN_COUNTY_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            export KEYSTORE="$RUNNER_TEMP/greencounty-dev.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+            chmod 600 "$KEYSTORE"
+            export KS_PASS="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No existing signing key configured; this build will use a new development key and may require a fresh install."
+          fi
+          npm run apk
+          VERSION=$(node -p "require('./package.json').version")
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "builds/Green-County-${VERSION}-dev.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Green-County-0.77.0-dev
+          path: builds/Green-County-0.77.0-dev.apk
+          if-no-files-found: error
