@@ -6,6 +6,9 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const PROP_FILES = { backhoe: 'props/backhoe.glb' };
+// the model's glass, as the file names it (the supplied backhoe's windscreens are an opaque grey: shown as tinted glass,
+// so you can see out of the cab)
+export const PROP_GLASS = { backhoe: ['Material.001'] };
 
 export class PropVehicles {
   constructor(scene) { this.scene = scene; this.src = new Map(); this.active = new Map(); this.f = 0; this._r = new THREE.Matrix4().makeRotationY(Math.PI / 2); }
@@ -13,7 +16,14 @@ export class PropVehicles {
     if (!this.src.has(model)) {
       this.src.set(model, null);
       new GLTFLoader().load(PROP_FILES[model], g => {
-        g.scene.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = false; n.frustumCulled = false; } });
+        const glassNames = PROP_GLASS[model] || [];
+        let glass = null;
+        g.scene.traverse(n => {
+          if (!n.isMesh) return;
+          n.castShadow = true; n.receiveShadow = false; n.frustumCulled = false;
+          const swap = m => glassNames.includes(m?.name) ? (glass ||= new THREE.MeshStandardNodeMaterial({ color: 0x8fa6b4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false })) : m;
+          n.material = Array.isArray(n.material) ? n.material.map(swap) : swap(n.material);
+        });
         this.src.set(model, g.scene);
       }, undefined, e => console.warn('prop vehicle', model, e));
     }
