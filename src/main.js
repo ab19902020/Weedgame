@@ -207,7 +207,11 @@ export async function boot(extra = {}) {
   G.placeSun = (fx, fy, fz) => {
     sky.position.copy(camera.position);
     if (!sun.castShadow) return;
-    if (G.droneHigh) return;   // (v0.91: a drone high up: the shadow map's few dozen metres round the focus can't be seen from there)
+    // (v0.91: a drone high up: the shadow map's few dozen metres round the focus can't be seen from there; v0.94: and
+    // what's left in it is faded out, as a low sun's stale map striped the ground below in dark bands)
+    const want = G.droneHigh ? 0 : 1;
+    if (sun.shadow.intensity !== want) sun.shadow.intensity = sun.shadow.intensity + Math.max(-0.05, Math.min(0.05, want - sun.shadow.intensity));
+    if (G.droneHigh) return;
     // Skip expensive shadow map passes at deep night when the sun is below the horizon
     if (world.sunIntensity <= 0.015) {
       if (!shadowInit) { shadowInit = true; sun.shadow.needsUpdate = true; }

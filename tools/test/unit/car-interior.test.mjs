@@ -84,3 +84,35 @@ test('each cabin builds, light enough for a phone, and the wheel turns with the 
   assert.ok(top.z > 0, 'the top of the rim moves to the right');
   C.finish(); assert.equal(C.cur.grp.visible, true); C.finish(); assert.equal(C.cur.grp.visible, false, 'hidden once you leave the seat');
 });
+
+test('the wheel follows the steering smoothly and the hands shuffle round it (push-pull) and come home', () => {
+  const scene = new THREE.Scene(), C = new Cockpit({ scene, camera: new THREE.PerspectiveCamera() });
+  const v = { model: 'saloon', def: MODELS.saloon, sp: 0, ph: {} }, M = new THREE.Matrix4();
+  const step = (steer, dt = 1 / 60) => { if (C.cur) C.cur.tS = performance.now() / 1000 - dt; C.place(v, M, steer); C.finish(); return C.cur; };
+  let c = step(0);
+  // a sudden flick: the rim gets there over a few frames, not in one, and then settles on it
+  c = step(0.05); assert.ok(c.turn.rotation.x > 0 && c.turn.rotation.x < 0.05 * STEER_RATIO * 0.5, `one frame on: ${c.turn.rotation.x.toFixed(3)}`);
+  for (let i = 0; i < 60; i++) c = step(0.05);
+  assert.ok(Math.abs(c.turn.rotation.x - 0.05 * STEER_RATIO) < 0.02, 'settled on the steering');
+  // a jittery input (the front wheels twitching a few hundredths either way) barely moves the rim
+  let lo = 9, hi = -9; for (let i = 0; i < 120; i++) { c = step(0.05 + (i % 2 ? 0.012 : -0.012)); if (i > 30) { lo = Math.min(lo, c.turn.rotation.x); hi = Math.max(hi, c.turn.rotation.x); } }
+  assert.ok(hi - lo < 0.05, `twitch on the rim: ${(hi - lo).toFixed(3)} rad`);
+  // full lock one way and the other: the hands stay within reach, never both off the rim, never on top of each other
+  let moves = 0, wasMoving = [false, false];
+  const sweep = t => 0.55 * Math.sin(t * 1.4);
+  for (let i = 0; i < 60 * 9; i++) {
+    c = step(sweep(i / 60));
+    const H = c.hs;
+    assert.ok(!(H[0].mv && H[1].mv), 'one hand keeps hold');
+    for (let k = 0; k < 2; k++) {
+      assert.ok(H[k].a > -1.95 && H[k].a < 1.95, `hand ${k} in reach: ${H[k].a.toFixed(2)}`);
+      if (H[k].mv && !wasMoving[k]) moves++; wasMoving[k] = !!H[k].mv;
+    }
+    const pR = 0.96 + H[0].a, pL = -0.96 + H[1].a, sep = Math.abs(Math.atan2(Math.sin(pR - pL), Math.cos(pR - pL)));
+    assert.ok(sep > 0.45, `hands apart: ${sep.toFixed(2)}`);
+  }
+  assert.ok(moves >= 4, `the hands took hold again as the wheel went round (${moves})`);
+  // back on the straight: both hands home at ten to two
+  for (let i = 0; i < 240; i++) c = step(0);
+  assert.ok(Math.abs(c.hs[0].a) < 0.05 && Math.abs(c.hs[1].a) < 0.05, `home: ${c.hs[0].a.toFixed(2)} ${c.hs[1].a.toFixed(2)}`);
+});

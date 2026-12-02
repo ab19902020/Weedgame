@@ -7,7 +7,8 @@
 import { mouthAt } from './story/vo.js';
 
 // how long before another line of the same kind, and before anyone says anything unprompted
-const COOL = { greet: 5, chat: 7, rain: 25, cow: 14, horn: 2.5, bump: 2, hit: 2, flee: 3.5, police_chase: 7, police_radio: 16, police_foot: 4 };
+const COOL = { greet: 5, chat: 7, rain: 25, cow: 14, horn: 2.5, bump: 2, hit: 2, flee: 3.5, police_chase: 6, police_radio: 16, police_foot: 3.5,
+  police_shots: 4, police_hit: 1.5, shot: 1.5, fire_crew: 4, medic: 5, food_hello: 0, food_thanks: 0, food_ready: 0, pub_order: 0 };
 export const AMBIENT_GAP = [6, 13];     // seconds between unprompted lines near you on foot
 const KEEP = 40;                        // decoded clips held
 
@@ -16,6 +17,7 @@ export function chooseBark(lines, cat, female, recent = [], rand = Math.random) 
   const sex = female ? 'f' : 'm';
   let pool = lines.filter(l => l.cat === cat && (l.sex === sex || cat.startsWith('police')) && !recent.includes(l.id));
   if (!pool.length) pool = lines.filter(l => l.cat === cat && (l.sex === sex || cat.startsWith('police')));
+  if (!pool.length) pool = lines.filter(l => l.cat === cat);   // (none in this voice: anyone's)
   return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
 }
 // what someone near you on foot might say unprompted
@@ -36,6 +38,14 @@ export class Barks {
       this.lines = d.lines.filter(l => have.has(l.id)).map(({ id, cat, sex, text }) => ({ id, cat, sex, text }));
       this.lips = await fetch('audio/barks/lipsync.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
     }).catch(() => { });
+    // (v0.94) the police when it goes off: someone shooting at them or near them, one of them hit
+    const nearestCop = (x, z, not) => {
+      const W = G.wanted, c = [...(W?.foot || []).filter(o => !o.dead && !o.gone), ...(W?.units || []).filter(u => !u.dead), ...(G.peds?.list || []).filter(p => p.officer && !p.dead)]
+        .filter(o => o !== not).map(o => [o, Math.hypot(o.x - x, o.z - z)]).filter(([, d]) => d < 40).sort((a, b) => a[1] - b[1])[0];
+      return c?.[0];
+    };
+    G.events?.on('copShot', e => { const me = G.brothers?.me; if (!me) return; const o = nearestCop(me.x, me.z, e?.p); if (o) this.say(o, 'police_shots', { gain: 1.3 }); });
+    G.events?.on('gunfire', e => { if (!(G.wanted?.level > 0) || Math.random() > 0.35) return; const o = nearestCop(e.x, e.z); if (o) this.say(o, 'police_shots', { gain: 1.3 }); });
   }
   clip(id) {
     if (this.buf.has(id)) { const b = this.buf.get(id); this.buf.delete(id); this.buf.set(id, b); return Promise.resolve(b); }

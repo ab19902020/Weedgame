@@ -1057,6 +1057,7 @@ export class Peds {
     p.fallT = dur;
     if (lethal) { p.dead = true; p.deadT = 0; this.G.events?.emit('pedKilled', { p, by: o.by || null, how: o.how || kind }); }
     else if (type === 'down' && p.hp <= 0 && !p.officer) this.G.events?.emit('casualty', { p, label: 'Assault · one unconscious' });   // knocked out cold
+    else if (type === 'shot') this.G.barks?.say?.(p, p.officer ? 'police_hit' : 'shot', { force: true });   // (v0.94) they cry out
   }
   // a round that doesn't kill: how they take it depends on where it hit (o.zone head/torso/arm/leg, o.fromBack,
   // o.sideHit +1 their right) and then they run, limp or hunch off, or go down and lie there hurt for a while

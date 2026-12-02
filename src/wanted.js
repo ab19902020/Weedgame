@@ -676,7 +676,8 @@ export class Wanted {
   // knocked off your feet by a blast (vehicleFire.js): down for a moment, then up again
   knock(secs) { if (this.hold) return; this.hold = { kind: 'knocked', t: 0, secs }; }
   // ---------------------------------------------------------------- your health
-  hurt(dmg, fx, fz) {
+  // by: who did it (the police and anyone fighting Cal by default; null when it was nobody's doing, his own car going up)
+  hurt(dmg, fx, fz, by = 'someone') {
     const G = this.G, me = G.brothers.me;
     if (this.hold?.kind === 'wasted' || this.hold?.kind === 'busted') return;
     me.hp = Math.max(0, (me.hp ?? 100) - dmg);
@@ -684,7 +685,7 @@ export class Wanted {
     G.haptics?.rumble?.(0.8, 0.6, 160);
     G.combat?.fx?.puff?.(new THREE.Vector3(me.x, me.y + 1.2, me.z), new THREE.Vector3(me.x - fx, 0.3, me.z - fz).normalize(), [0.32, 0.02, 0.02], 0.7, 0.05, 0.25, 0.5);
     if (G.combat?.s) G.combat.s[G.brothers.active].shake += 0.35;
-    if (me.hp <= 0) this.wasted();
+    if (me.hp <= 0) this.wasted(by);
   }
   health(dt, me) {
     const G = this.G;
@@ -696,13 +697,14 @@ export class Wanted {
   busted(why) {
     if (this.hold?.kind === 'busted' || this.hold?.kind === 'wasted') return;
     this.hold = { kind: 'busted', t: 0, why };
-    this.G.hud.bigText?.('BUSTED', 'busted');
+    this.G.hud.bigText?.('NICKED', 'busted');
     this.G.haptics?.rumble?.(0.5, 0.3, 300);
   }
-  wasted() {
+  // (British: 'merked' when someone did for you, 'snuffed it' when nobody did)
+  wasted(by = 'someone') {
     if (this.hold?.kind === 'wasted') return;
-    this.hold = { kind: 'wasted', t: 0 };
-    this.G.hud.bigText?.('WASTED', 'wasted');
+    this.hold = { kind: 'wasted', t: 0, by };
+    this.G.hud.bigText?.(by ? 'MERKED' : 'SNUFFED IT', 'wasted');
     this.G.haptics?.rumble?.(1, 0.8, 700);
   }
   // runs while you're held (player.js asks holding() each frame and doesn't move you)
@@ -718,12 +720,12 @@ export class Wanted {
     if (H.kind === 'surrender') { a.down = 0; if (H.t > 25) this.hold = null; return; }
     if (H.kind === 'wasted') {
       a.down = Math.min(1, H.t / 0.6);
-      if (H.t > 3.6 && !H.done) { H.done = true; this.respawn(HOSPITALS, 'Wasted', 250, 'hospital bill'); }
+      if (H.t > 3.6 && !H.done) { H.done = true; this.respawn(HOSPITALS, 'Merked', 250, 'pockets'); }
       return;
     }
     if (H.kind === 'busted') {
       a.down = 0;
-      if (H.t > 3 && !H.done) { H.done = true; this.respawn(STATIONS, 'Busted', 150, 'fine'); }
+      if (H.t > 3 && !H.done) { H.done = true; this.respawn(STATIONS, 'Nicked', 150, 'fine'); }
     }
   }
   respawn(list, verb, fee, what) {
@@ -739,7 +741,7 @@ export class Wanted {
     const paid = Math.min(cash(me), fee); me.cash = Math.round((cash(me) - paid) * 100) / 100;
     me.hp = 100; a.down = 0; this.hold = null; this.hitFlash = 0;
     G.hud.fade(`${verb} · ${best[0].replace(/^the /, 'The ')}`);
-    G.hud.banner(`${verb === 'Wasted' ? 'Patched up at' : 'Released from'} ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 6);
+    G.hud.banner(verb === 'Merked' ? `Patched up at ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' gone from your pockets' : 'nothing in your pockets to lose'}` : `Let out of ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 6);
   }
   // ---------------------------------------------------------------- the end of it
   clear(msg) {

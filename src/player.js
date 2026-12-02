@@ -333,11 +333,13 @@ export class Brothers {
       hd.yaw += (into - hd.yaw) * Math.min(1, dt * 3.8);
       const s = v.seat ||= {};
       const racing = !!G.racing?.race || !!G.cockpitRacing;
-      const fwdBoost = Hd ? 0 : (Lc?.kind === 'suv' || Lc?.kind === 'van' ? 0.11 : 0.15);
+      // (v0.94: the eye back where a driver sits, about 0.6 m behind the rim, and looking a touch down the road, so the
+      // top of the wheel, both hands and the dials sit in the lower third instead of clipped at the bottom edge)
+      const fwdBoost = Hd ? 0 : Lc?.kind === 'sport' ? 0.06 : 0;
       const eyeLift = Hd ? 0 : Math.min(0.022, Math.max(0, (Lc.roofY - 0.125) - ey));
       s.x = ex + fwdBoost + hd.x; s.y = ey + eyeLift + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
       s.ahead = 12;
-      s.dip = Hd ? (racing ? 0.72 : 0.90) : Lc?.kind === 'van' ? (racing ? 0.85 : 1.05) : Lc?.kind === 'suv' ? (racing ? 0.65 : 0.80) : (racing ? 0.50 : 0.64);
+      s.dip = Hd ? (racing ? 0.72 : 0.90) : Lc?.kind === 'van' ? (racing ? 1.2 : 1.5) : Lc?.kind === 'suv' ? (racing ? 0.8 : 0.95) : Lc?.kind === 'sport' ? (racing ? 0.4 : 0.55) : (racing ? 0.75 : 0.9);
       s.lock = 0.48;
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;

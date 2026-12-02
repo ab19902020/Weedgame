@@ -552,7 +552,7 @@ function step(dt, render) {
       const current = fsr ? G.post.scale : G.renderer.getPixelRatio();
       // (v0.91) a drone high up: the view is a still landscape and the street detail is shed, so the resolution holds
       // near full (a blurred view of the whole map was the worst of it)
-      const floor = G.droneHigh ? Math.max(Math.min(min,hi), hi * 0.85) : Math.min(min,hi);
+      const floor = G.droneHigh ? hi : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
       const next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1);
       G._fps = tuning.fps;
       if (next !== current) {

@@ -230,7 +230,7 @@ export class VehicleFires {
     this.debris(v, x, y, z, k);
     // in it: that's that
     const wasPlayer = v.player, me = G.brothers?.me;
-    if (wasPlayer || me?.vehicle === v.id) G.wanted?.hurt?.(1000, x, z);
+    if (wasPlayer || me?.vehicle === v.id) G.wanted?.hurt?.(1000, x, z, F.by && F.by !== 'player' ? F.by : null);
     this.char(v);
     if (!wasPlayer) {
       G.carDyn?.loose?.delete(v);
@@ -357,7 +357,7 @@ export class VehicleFires {
       const d = Math.hypot(me.x - x, me.z - z);
       if (d < R && Math.abs((me.y || 0) - y) < 6) {
         const dmg = 135 * Math.pow(1 - d / R, 1.3) * (inCar ? 0.35 : 1);
-        if (dmg > 1) G.wanted?.hurt?.(dmg, x, z);
+        if (dmg > 1) G.wanted?.hurt?.(dmg, x, z, by && by !== 'player' ? by : null);
         if (!inCar && d < 7 * k && me.hp > 0) G.wanted?.knock?.(1.2 + (1 - d / (7 * k)) * 1.2);
       }
     }
