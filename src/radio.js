@@ -24,6 +24,11 @@ const T = {
   'the-wolves.mp3': ['The Wolves (Remix)', -15.3],
   'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -15.5],
   'theo-von.m4a': ['Theo Von – Childhood Stories', -17.4],
+  // Talking History (v0.72): Dr Edmund Hale on Henry VIII, four episodes (tools/audio/fish_vo.py history)
+  'history/ep1.mp3': ['Ep. 1 – The Rotting King', -16.6],
+  'history/ep2.mp3': ['Ep. 2 – Divorced, Beheaded, Died', -16.5],
+  'history/ep3.mp3': ['Ep. 3 – Boiled, Hacked and Spiked', -16.5],
+  'history/ep4.mp3': ['Ep. 4 – Blood at Reading Abbey', -16.4],
 };
 export const TARGET_LUFS = -14, TALK_LUFS = -15;
 export const gainFor = (lufs, target = TARGET_LUFS) => +Math.pow(10, (target - lufs) / 20).toFixed(3);
@@ -34,6 +39,8 @@ export const STATIONS = [
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
   { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },
+  { id: 'news', name: 'Green County News', short: 'NEWS', icon: '📰', color: '#ff9a3c', kind: 'NEWS', tag: 'Alan Whitlock, and Danny Rourke on the crime desk', tracks: [] },
+  { id: 'history', name: 'Talking History', short: 'HISTORY', icon: '⚔', color: '#c9a0ff', kind: 'PODCAST', tag: 'Dr Edmund Hale: Henry VIII, the gruesome bits', tracks: ['history/ep1.mp3', 'history/ep2.mp3', 'history/ep3.mp3', 'history/ep4.mp3'].map(f => track(f, TALK_LUFS)) },
   { id: 'off', name: 'Radio off', short: 'OFF', icon: '⏻', color: '#8892a0', kind: 'OFF', tag: '', tracks: [] },
 ];
 const byId = id => STATIONS.find(s => s.id === id);
@@ -77,7 +84,38 @@ export function pickLink(dj, songKey, ctx = {}, rand = Math.random, recent = [])
   if (s) out.push(s);
   return out;
 }
-const DJ_GAIN = 1.26;   // the clips are levelled to -16 LUFS; the songs play at -14
+const DJ_GAIN = 1.26;
+// ---------------------------------------------------------------- Green County News (v0.72)
+// A rolling news station: Alan Whitlock reads silly local headlines (and the weather, when it's worth a mention) and
+// hands over to Danny Rourke on the crime desk. The script is www/data/vo/news.json, the clips www/audio/news/. What
+// you get up to makes the news: a car-jacking, a till robbery, a hit and run, a killing and the hunt for whoever did it,
+// and how that ended (got away, arrested, in hospital) are reported in the next bulletin, and as a news flash between
+// songs on United Road FM.
+export const CRIME_KEEP = 15 * 60;   // seconds a crime stays newsworthy
+export const NEWS_FLASH = 0.6;       // chance a song link on the music station is preceded by a pending crime flash
+// (flash: only the crime desk's reports of the player's crimes, each with its hand-over)
+export function pickNews(news, ctx = {}, rand = Math.random, recent = [], crimes = [], flash = false) {
+  if (!news?.length) return [];
+  const by = k => news.filter(l => l.kind === k && !recent.includes(l.id)), all = k => news.filter(l => l.kind === k);
+  const pick = k => { const a = by(k).length ? by(k) : all(k); return a.length ? a[Math.floor(rand() * a.length)].id : null; };
+  const out = [], push = id => { if (id && !out.includes(id)) out.push(id); };
+  if (!flash && rand() < 0.5) push(pick('open'));
+  // the player's own handiwork leads the bulletin
+  for (const c of crimes) { push(pick('handover')); push(pick('live_' + c)); }
+  if (flash) return out;
+  push(pick('story')); if (rand() < 0.5) push(pick('story'));
+  const w = ctx.rain > 0.3 ? 'weather_rain' : ctx.hour >= 22 || ctx.hour < 5 ? 'weather_night' : ctx.sunny ? 'weather_sun' : null;
+  if (w && rand() < 0.45) push(pick(w));
+  if (!crimes.length || rand() < 0.4) { push(pick('handover')); push(pick('crime')); }
+  if (rand() < 0.35) push(pick('close'));
+  return out;
+}
+// what changed in the police chase since last time: a manhunt starting, or ending and how
+export function chaseNews(was, level, hold) {
+  if (!was && level > 0) return 'killing';
+  if (was > 0 && !level) return hold === 'busted' ? 'busted' : hold === 'wasted' ? 'wasted' : 'escaped';
+  return null;
+}   // the clips are levelled to -16 LUFS; the songs play at -14
 
 // how loud the radio plays under everything else: under a story line, a phone call or a cutscene it ducks down
 export function duckFor(G) { const st = G?.story; if (!st) return 1; return st.vo?.cur || st.callState && !st.callState.ended || st.scene ? 0.22 : 1; }
@@ -96,7 +134,14 @@ export class GameRadio {
     this.audio = new Audio(); this.audio.preload = 'metadata';
     this.audio.addEventListener('ended', () => { if (this.current === 'off') return; if (this.link) this.linkNext(); else if (!this.startLink()) this.skip(1); });
     this.recentLinks = [];
+    this.crimes = []; this.recentNews = []; this.chaseWas = 0; this.chaseHold = null;
+    fetch('data/vo/news.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/news/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.news = d.lines.filter(l => have.has(l.id)).map(({ id, kind, voice }) => ({ id, kind, voice })); if (this.current === 'news' && !this.link) this.startNews(); })).catch(() => { });
+    const ev = G.events, me = () => G.brothers?.me;
+    ev?.on('tookVehicle', e => { if (e?.jacked && e.by === me()) this.crime('carjack'); });
+    ev?.on('pedHit', e => { if (e?.v?.player) this.crime('hitrun'); });
+    ev?.on('robbery', () => this.crime('robbery'));
     fetch('data/vo/radio_dj.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/radio_dj/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.dj = d.lines.filter(l => have.has(l.id)).map(({ id, kind, song }) => ({ id, kind, song })); })).catch(() => { });
+    this.audio.addEventListener('playing', () => { if (this.status === 'Press Play to start audio') { this.status = ''; this.refresh(); } });
     this.audio.addEventListener('error', () => { this.status = 'Audio unavailable — install the radio asset pack'; this.refresh(); });
     this.audio.addEventListener('loadedmetadata', () => {
       const p = this.pos[this.current]; if (!p || this.link) return;
@@ -159,8 +204,22 @@ export class GameRadio {
     this.context = key; this.manualPause = false; this.current = 'off';
     if (key) { this.stopAfterFade = false; this.tune(this.devices.get(key) || this.last || 'off'); } else this.refresh();
   }
+  // something the player did that the news will pick up (one of a kind pending at a time)
+  crime(kind) { const t = performance.now() / 1000; this.crimes = this.crimes.filter(c => c.kind !== kind && t - c.t < CRIME_KEEP); this.crimes.push({ kind, t }); }
+  takeCrimes() { const t = performance.now() / 1000, c = this.crimes.filter(c => t - c.t < CRIME_KEEP).map(c => c.kind); this.crimes = []; return c; }
+  newsCtx() { const W = this.G.world; return { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5 }; }
+  newsClip(id) { const l = this.news?.find(l => l.id === id); return { url: 'audio/news/' + id + '.mp3', who: l?.voice === 'CRIME' ? 'Danny Rourke, crime desk' : 'Alan Whitlock' }; }
+  // the next bulletin on Green County News
+  startNews() {
+    if (!this.news?.length) { this.status = this.news ? 'Green County News is off air — install the radio asset pack' : ''; this.refresh(); return false; }
+    const ids = pickNews(this.news, this.newsCtx(), Math.random, this.recentNews, this.takeCrimes());
+    if (!ids.length) return false;
+    this.recentNews = [...this.recentNews, ...ids].slice(-40);
+    this.link = { clips: ids.map(id => this.newsClip(id)), i: -1, news: true }; this.linkNext(); return true;
+  }
   update() {
     this.setContext(this.device());
+    const W = this.G.wanted; if (W) { if (W.level > 0) this.chaseHold = W.hold?.kind ?? this.chaseHold; const c = chaseNews(this.chaseWas, W.level ?? 0, this.chaseHold); if (c) { this.crime(c); if (!W.level) this.chaseHold = null; } this.chaseWas = W.level ?? 0; }
     const H = this.G.hud, blocked = !H.menu.el.hidden || !H.el('map').hidden || !H.el('dev').hidden || H.wheelOpen || this.G.interiors?.homeTV?.seated || this.G.interiors?.games?.open || document.hidden;
     this.blocked = blocked; this.button.hidden = !this.context || blocked; if (blocked && this.opened) this.close();
     if (this.context?.startsWith('home:')) { const me = this.G.brothers.me, IN = this.G.interiors.at(me), it = IN?.plan.items.find(i => i.type === 'radio'); if (it) { const [x, z] = this.G.interiors.toLocal(IN.site, me.x, me.z); this.attenuation = Math.max(.12, 1 - Math.hypot(x - it.x, z - it.y) / 13); } } else this.attenuation = 1;
@@ -191,7 +250,7 @@ export class GameRadio {
     this.current = id; this.selected = id; this.devices.set(this.context, id); this.last = id; store.set('last', id); this.manualPause = false; this.status = '';
     if (s.kind === 'MUSIC') { const p = this.pos[id], away = this.leftAt[id] != null ? (performance.now() - this.leftAt[id]) / 1000 : Math.random() * SONG_GUESS * s.tracks.length; Object.assign(p, advanceLive(p, away, s.tracks.length, i => this.durs.get(id + ':' + i))); }
     this.fade = 0; this.fadeTo = id === 'off' ? 0 : 1;
-    if (id !== 'off') this.load(); else this.now.classList.remove('show');
+    if (s.kind === 'NEWS') this.startNews(); else if (id !== 'off') this.load(); else this.now.classList.remove('show');
     this.refresh();
   }
   // The phone's asset server (Main.java) can't serve part of a file, and a media element can't seek in a file served
@@ -207,7 +266,8 @@ export class GameRadio {
   play() {
     if (this.current === 'off' || !this.context || this.manualPause || document.hidden) return;
     const A = this.G.audio?.ctx; if (A && A.state === 'suspended') A.resume().catch(() => { });
-    this.setVolume(); this.audio.play().catch(() => { this.status = 'Press Play to start audio'; this.refresh(); });
+    // (a play() cut short by switching station isn't a blocked start: only say so when the browser refused it)
+    this.setVolume(); this.audio.play().catch(e => { if (e?.name === 'AbortError') return; this.status = 'Press Play to start audio'; this.refresh(); });
   }
   pauseToggle() { if (this.current === 'off') return; if (this.audio.paused) { this.manualPause = false; this.play(); } else { this.manualPause = true; this.audio.pause(); } this.refresh(); }
   // a song finished on a station with a presenter: move on to the next song, but first Gaz's link to it
@@ -217,24 +277,30 @@ export class GameRadio {
     if (p.index === 0) this.order[s.id] = shuffleOrder(s.tracks.length);
     const song = this.trackOf()[1].replace(/\.\w+$/, ''), W = this.G.world;
     const ids = pickLink(this.dj, song, { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5, chase: (this.G.wanted?.level ?? 0) > 0 }, Math.random, this.recentLinks);
-    if (!ids.length) return false;
-    this.recentLinks = [...this.recentLinks, ...ids].slice(-24);
-    this.link = { ids, i: -1 }; this.linkNext(); return true;
+    // a news flash first, if the player has been up to something
+    const flash = this.news?.length && this.crimes.length && Math.random() < NEWS_FLASH ? pickNews(this.news, {}, Math.random, this.recentNews, this.takeCrimes(), true) : [];
+    if (!ids.length && !flash.length) return false;
+    this.recentLinks = [...this.recentLinks, ...ids].slice(-24); this.recentNews = [...this.recentNews, ...flash].slice(-40);
+    this.link = { clips: [...flash.map(id => ({ ...this.newsClip(id), who: 'News flash · ' + this.newsClip(id).who })), ...ids.map(id => ({ url: 'audio/radio_dj/' + id + '.mp3', who: 'Gaz on the mic' }))], i: -1 }; this.linkNext(); return true;
   }
   linkNext() {
     const L = this.link; if (!L) return;
-    if (++L.i >= L.ids.length) { this.link = null; this.load(); this.refresh(); return; }
-    const tok = this.loadTok = (this.loadTok || 0) + 1, url = 'audio/radio_dj/' + L.ids[L.i] + '.mp3';
-    const start = src => { if (tok !== this.loadTok || this.link !== L) return; this.audio.src = src; this.fadeTo = 1; this.setVolume(); this.play(); if (L.i === 0) this.announceDj(); };
-    fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(b => { if (this.blobUrl) URL.revokeObjectURL(this.blobUrl); this.blobUrl = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); start(this.blobUrl); }).catch(() => { if (this.link === L) { this.link = null; this.load(); } });
+    // a crime while you're listening to the news: it's slotted in next
+    if (L.news && this.crimes.length && this.news) { const add = pickNews(this.news, {}, Math.random, this.recentNews, this.takeCrimes(), true); L.clips.splice(L.i + 1, 0, ...add.map(id => this.newsClip(id))); }
+    if (++L.i >= L.clips.length) { this.link = null; if (L.news) { if (this.current === 'news') this.startNews(); return; } this.load(); this.refresh(); return; }
+    const tok = this.loadTok = (this.loadTok || 0) + 1, clip = L.clips[L.i];
+    const start = src => { if (tok !== this.loadTok || this.link !== L) return; this.audio.src = src; this.fadeTo = 1; this.setVolume(); this.play(); if (L.i === 0 || clip.who !== L.clips[L.i - 1].who) this.announceDj(clip.who); this.refresh(); };
+    fetch(clip.url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(b => { if (this.blobUrl) URL.revokeObjectURL(this.blobUrl); this.blobUrl = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); start(this.blobUrl); })
+      .catch(() => { if (this.link !== L) return; if (L.news && (L.fails = (L.fails || 0) + 1) < 4) { this.linkNext(); return; } this.link = null; if (!L.news) this.load(); else { this.status = 'Green County News is off air — install the radio asset pack'; this.refresh(); } });
   }
-  announceDj() {
-    const s = byId(this.current); if (!s) return;
+  announceDj(who = 'Gaz on the mic') {
+    const s = byId(this.current); if (!s) return; this.onAir = who;
     this.now.style.setProperty('--c', s.color);
-    this.now.innerHTML = `<i>🎙</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = 'Gaz on the mic';
+    this.now.innerHTML = `<i>🎙</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = who;
     this.now.classList.add('show'); this.nowT = 3.5;
   }
   skip(dir) {
+    if (byId(this.current)?.kind === 'NEWS') { this.manualPause = false; if (this.link) this.linkNext(); else this.startNews(); return; }
     const s = byId(this.current), p = this.pos[this.current]; if (!s?.tracks.length || !p) return;
     if (this.link) { this.link = null; if (dir > 0) { this.load(); this.refresh(); return; } }
     if (s.kind === 'PODCAST' && dir < 0 && this.audio.readyState > 0) { this.audio.currentTime = Math.max(0, this.audio.currentTime - 30); return; }
@@ -304,7 +370,7 @@ export class GameRadio {
     const mid = this.el.querySelector('.mid'); mid.style.setProperty('--c', sel.color);
     mid.querySelector('small').textContent = sel.id === this.current ? (sel.id === 'off' ? '' : 'PLAYING') : sel.kind === 'OFF' ? '' : 'TUNE TO';
     mid.querySelector('b').textContent = sel.name; mid.querySelector('i').textContent = sel.id === this.current && t ? t[0] : sel.tag;
-    this.el.querySelector('.radio-track').textContent = this.status || (t ? s.name + ' · ' + t[0] : 'Radio off');
+    this.el.querySelector('.radio-track').textContent = this.status || (t ? s.name + ' · ' + t[0] : s.kind === 'NEWS' ? s.name + ' · ' + (this.link && this.onAir || 'Live') : 'Radio off');
     this.el.querySelector('.vol output').textContent = Math.round(this.volume * 100) + '%';
     this.refreshProgress();
   }

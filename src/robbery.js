@@ -150,6 +150,7 @@ export class Robbery {
       const take = Math.round(base * (wary ? 0.25 : 1) * (j.armed ? 1 : 0.7));
       const bro = G.brothers.me; bro.cash = Math.round((cash(bro) + take) * 100) / 100;
       this.robbed.set(b.site.id, G.time);
+      G.events?.emit('robbery', { site: b.site, take });   // it makes the news (radio.js)
       G.hud?.banner?.(`+£${take} from the till · ${bro.short} has £${bro.cash.toFixed(0)}`, 'clear', 5);
       G.audio?.play?.('Car_Trunk_Open', me.x, me.y + 1, me.z, 0.3);
       this.job = null;

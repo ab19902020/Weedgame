@@ -139,12 +139,25 @@ from its library picked for the accents in the script. The tool is `tools/audio/
   * a bit of a phone call or a mutter to themselves;
   * a grumble about the rain;
   * during Chapter 1, a double take at the cow.
-* **People react out loud** when honked at, bumped, knocked down or caught near gunfire. Voices are matched to the speaker's sex, and 122 lines are spread over eight voices.
+* **People react out loud** when honked at, bumped, knocked down or caught near gunfire. Voices are matched to the speaker's sex, and 182 lines are spread over thirteen voices (v0.72 added a young Englishman, an older Scot, a Scottish woman, an Irish woman and a Northern woman).
+* **Green County News (v0.72), a rolling news station on the wheel.** Made with model `s3-pro`.
+  * Alan Whitlock, a dry British broadcast anchor, reads silly local headlines: the listed pothole on the Oxford Road, the Caversham Bridge swan, Bracknell's roundabout to reach the other roundabouts, and so on. He also covers the weather when it's raining, sunny or late at night.
+  * He hands over to Danny Rourke, a fast South London crime reporter, for the crime round-up: the Earley gnome-theft ring, the 12 mph ice cream van chase, the Woodley loft grow found by its frost-free roof, and more.
+  * **Your crimes make the news.** A car-jacking, a till robbery, a hit and run, or a killing and the manhunt after it are reported in the next bulletin. So is how the chase ended: you got away, were arrested, or ended up in hospital. A crime is slotted in next if you're already listening.
+  * The same reports also play as a news flash between songs on United Road FM.
+  * There are 71 clips in all: 18 stories, 14 crime reports, 20 reactive reports, plus openers, hand-overs, sign-offs and weather.
+* **Talking History (v0.72): four podcast episodes on the wheel.** Dr Edmund Hale, a calm British documentary voice, on the gruesome side of Henry VIII:
+  * *The Rotting King*: the 1536 jousting fall, the leg ulcer and the winch.
+  * *Divorced, Beheaded, Died*: the six wives.
+  * *Boiled, Hacked and Spiked*: Richard Roose boiled at Smithfield, Margaret Pole, Cromwell, and the heads on London Bridge.
+  * *Blood at Reading Abbey*: the last abbot hanged, drawn and quartered at his own gateway, and the king's death and burial at Windsor.
+  * Each episode is about five minutes. Legends (the Flanders mare, Margaret Pole fleeing the block, the dogs at Syon) are flagged as legends.
+  * Like the talk station, it picks up where you left off, and ⏭ goes to the next episode.
 * **The police are voiced in a pursuit.** You hear the loudhailer from the nearest police car ("Driver of the vehicle, pull over now!") and officers shouting on foot ("Stop! Police!"). In your car, a scanner crackles with their radio now and then.
 * **Files:**
-  * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json` and `barks.json`.
+  * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json`, `barks.json`, `news.json` and `history.json`. The episodes are in `www/radio/history/`, and the news clips in `www/audio/news/`.
   * The clips are mono 64 kb/s MP3s, trimmed and levelled to -16 LUFS: about 10 MB in all.
-  * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
+  * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks|news|history [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
   * Tests: `voices.test.mjs`, `chapter1.test.mjs`, `calibrated-lamps.test.mjs`, `building-seat.test.mjs`, and `race-swept-dt.test.mjs`.
 
 ## New in v0.68.0

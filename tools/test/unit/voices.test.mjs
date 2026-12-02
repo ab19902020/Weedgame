@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { pickLink, STATIONS } from '../../../src/radio.js';
+import { pickLink, pickNews, chaseNews, STATIONS } from '../../../src/radio.js';
 import { chooseBark, ambientKind } from '../../../src/barks.js';
 const J = p => JSON.parse(fs.readFileSync(new URL('../../../' + p, import.meta.url)));
-const DJ = J('www/data/vo/radio_dj.json'), BK = J('www/data/vo/barks.json');
+const DJ = J('www/data/vo/radio_dj.json'), BK = J('www/data/vo/barks.json'), NW = J('www/data/vo/news.json');
 const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
 
-for (const [name, d] of [['radio_dj', DJ], ['barks', BK]]) {
+for (const [name, d] of [['radio_dj', DJ], ['barks', BK], ['news', NW]]) {
   test(`${name}: every line recorded, with lip sync`, () => {
     const idx = J(d.outDir.replace(/^www\//, 'www/') + '/index.json'), lips = J(d.outDir + '/lipsync.json');
     assert.deepEqual([...idx].sort(), d.lines.map(l => l.id).sort());
@@ -45,4 +45,24 @@ test('barks: matched to the speaker, not repeated, the moment picks the kind', (
   assert.equal(ambientKind({ d: 3, cowOn: false, rain: 0 }, () => 0), 'greet');
   assert.equal(ambientKind({ d: 10, cowOn: false, rain: 0 }, () => 0), 'chat');
   assert.equal(ambientKind({ d: 10, cowOn: false, rain: 1 }, () => 0), 'rain');
+});
+
+// v0.72: Green County News, and the player's crimes in it
+test('news: headlines, the crime desk, and a report for everything the player can do', () => {
+  const kinds = new Set(NW.lines.map(l => l.kind));
+  for (const k of ['open', 'story', 'handover', 'crime', 'close', 'weather_rain', 'weather_sun', 'weather_night', 'live_carjack', 'live_robbery', 'live_hitrun', 'live_killing', 'live_escaped', 'live_busted', 'live_wasted']) assert.ok(kinds.has(k), k);
+  for (const l of NW.lines) assert.equal(l.voice, /^(crime|live_)/.test(l.kind) ? 'CRIME' : 'ANCHOR', l.id);
+});
+test('pickNews: a bulletin; the player\'s crimes lead it; a flash is only those', () => {
+  const nw = NW.lines.map(({ id, kind }) => ({ id, kind }));
+  const b = pickNews(nw, {}, seq(0.9)); assert.ok(b.some(id => /_story_/.test(id))); assert.ok(!b.some(id => /_live_/.test(id)));
+  const c = pickNews(nw, { rain: 1 }, seq(0.1), [], ['robbery']);
+  assert.match(c[0], /_open_/); assert.match(c[1], /_handover_/); assert.match(c[2], /_live_robbery_/); assert.ok(c.some(id => /_weather_rain_/.test(id)));
+  const f = pickNews(nw, {}, seq(0.3), [], ['carjack', 'busted'], true);
+  assert.ok(f.every(id => /_(handover|live)_/.test(id))); assert.ok(f.some(id => /live_carjack/.test(id)) && f.some(id => /live_busted/.test(id)));
+  assert.deepEqual(pickNews(null), []);
+});
+test('chaseNews: a manhunt starts; it ends in an arrest, hospital, or they get away', () => {
+  assert.equal(chaseNews(0, 1, null), 'killing'); assert.equal(chaseNews(2, 3, null), null);
+  assert.equal(chaseNews(2, 0, 'busted'), 'busted'); assert.equal(chaseNews(2, 0, 'wasted'), 'wasted'); assert.equal(chaseNews(2, 0, 'stun'), 'escaped');
 });

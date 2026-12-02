@@ -5,6 +5,8 @@
   python3 tools/audio/fish_vo.py chapter1      # the Chapter 1 opening (www/data/vo/chapter1_opening.json)
   python3 tools/audio/fish_vo.py radio         # United Road FM's presenter (www/data/vo/radio_dj.json)
   python3 tools/audio/fish_vo.py barks         # people in the street, the police (www/data/vo/barks.json)
+  python3 tools/audio/fish_vo.py news          # Green County News: bulletins, crime desk (www/data/vo/news.json)
+  python3 tools/audio/fish_vo.py history       # Talking History's episodes (www/data/vo/history.json -> www/radio/history)
   add --force to make lines again that already exist, --only ID[,ID] for some lines
 
 The key: Authorization: Bearer $FISH_API_KEY (or a proxy that adds it). Each line's text goes to the API with its
@@ -41,15 +43,20 @@ VOICES = {
     'M1': '704c5fae399d423ab34cddfef5730b6f', 'M2': 'a458fc6851c740308317659373976025', 'M3': '8edb4df634734ed9aaf6eedb96f50879',
     'M4': 'c6c73aec89ea4058811fa2d48240eaf3', 'M5': 'b5106807aff24e78b870598961af8e93',
     'F1': '6d5bb0acab55498783ab00bacef0c700', 'F2': 'bebd3797a58b4b3d9934bf86776b7d2b', 'F3': '7c071b6011834577bd104f3ee8127011',
+    # (v0.72) more of them: a young Englishman, an older Scot, a Scottish woman, an Irish woman, a Northern woman
+    'M6': '08b4100b4c3747fe84ed8b57d26a95ba', 'M7': '18906fd799f542e588f2212f0fd863d0',
+    'F4': '7953996f0a7b49d8b1d1877d715f22bb', 'F5': '29509e20f1a14a8698ffb42134fc944d', 'F6': '7c578481c20447d988ef91b2bd3fef56',
+    # (v0.72) the talk radio: Green County News's anchor and crime reporter, Talking History's host
+    'ANCHOR': '8e56534cac26482d8ed5d5438ebb7b94', 'CRIME': '3d6726fccf56495a985bd0ce3686509e', 'HISTORY': '1c591f7947194c7da9f0fc76ea924bc0',
 }
 
 
-def tts(text, ref, out, temp=0.75):
+def tts(text, ref, out, temp=0.75, model=None):
     body = json.dumps({'text': text, 'reference_id': ref, 'format': 'mp3', 'mp3_bitrate': 128, 'normalize': True,
                        'temperature': temp, 'top_p': 0.8, 'latency': 'normal'}).encode()
     for a in range(5):
         try:
-            r = urllib.request.Request(API, data=body, headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'model': MODEL})
+            r = urllib.request.Request(API, data=body, headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'model': model or MODEL})
             d = urllib.request.urlopen(r, timeout=180).read()
             if len(d) > 2000: open(out, 'wb').write(d); return True
         except Exception as e:
@@ -92,22 +99,51 @@ def manifest(which):
             tag = l.get('tag') or l.get('delivery') or ''
             fx = 'radio' if l['speaker'] == 'POLICE' and 'loudhailer' not in tag else None
             out.append({'id': l['id'], 'voice': l['speaker'], 'text': (f'[{tag}] ' if tag else '') + l.get('say', l['text']), 'fx': fx})
-        return 'www/audio/vo', out
+        return 'www/audio/vo', out, None
     d = json.load(open(os.path.join(ROOT, f'www/data/vo/{"radio_dj" if which == "radio" else which}.json')))
-    return d['outDir'], [{'id': l['id'], 'voice': l['voice'], 'text': (f"[{l['tag']}] " if l.get('tag') else '') + l['text'], 'fx': l.get('fx')} for l in d['lines']]
+    return d['outDir'], [{'id': l['id'], 'voice': l['voice'], 'text': (f"[{l['tag']}] " if l.get('tag') else '') + l['text'], 'fx': l.get('fx')} for l in d['lines']], d.get('model')
+
+
+def history(force, only):
+    """Talking History: each episode spoken a paragraph at a time, joined with a pause, levelled as one programme"""
+    d = json.load(open(os.path.join(ROOT, 'www/data/vo/history.json')))
+    od = os.path.join(ROOT, d['outDir']); tmp = os.path.join(od, '.raw'); os.makedirs(tmp, exist_ok=True)
+    gap = os.path.join(tmp, 'gap.wav')
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', '0.7', gap], check=True)
+    for ep in d['episodes']:
+        out = os.path.join(od, ep['id'] + '.mp3')
+        if (only and ep['id'] not in only) or (os.path.exists(out) and not force): continue
+        parts = [os.path.join(tmp, f"{ep['id']}_{i:02d}") for i in range(len(ep['paragraphs']))]
+        def one(a):
+            i, text = a; raw = parts[i] + '.mp3'
+            if not tts(text, VOICES[d['voice']], raw, temp=0.7, model=d.get('model')): raise SystemExit('FAILED ' + ep['id'] + ' paragraph ' + str(i))
+            # each paragraph trimmed and brought to one level before they're joined
+            subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', raw, '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.12,areverse,loudnorm=I=-16:TP=-1.5:LRA=9',
+                            '-ar', '44100', '-ac', '1', parts[i] + '.wav'], check=True); os.remove(raw)
+        with ThreadPoolExecutor(4) as ex: list(ex.map(one, enumerate(ep['paragraphs'])))
+        lst = os.path.join(tmp, ep['id'] + '.txt')
+        open(lst, 'w').write(''.join(f"file '{p}.wav'\nfile '{gap}'\n" for p in parts))
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-af', 'loudnorm=I=-16:TP=-1.5:LRA=9', '-ar', '44100', '-ac', '1', '-b:a', '64k',
+                        '-metadata', 'title=' + ep['title'], '-metadata', 'artist=' + d['show'] + ' with ' + d['host'], out], check=True)
+        for p in parts: os.remove(p + '.wav')
+        os.remove(lst); print(' ', ep['id'], ep['title'])
+    os.remove(gap)
+    try: os.rmdir(tmp)
+    except OSError: pass
 
 
 def main():
     args = sys.argv[1:]; which = args[0]; force = '--force' in args
     only = set(args[args.index('--only') + 1].split(',')) if '--only' in args else None
-    outDir, lines = manifest(which)
+    if which == 'history': return history(force, only)
+    outDir, lines, model = manifest(which)
     od = os.path.join(ROOT, outDir); tmp = os.path.join(od, '.raw'); os.makedirs(tmp, exist_ok=True)
     todo = [l for l in lines if (only is None or l['id'] in only) and (force or not os.path.exists(os.path.join(od, l['id'] + '.mp3')))]
     print(which, len(lines), 'lines,', len(todo), 'to make')
 
     def one(l):
         raw = os.path.join(tmp, l['id'] + '.mp3')
-        if not tts(l['text'], VOICES[l['voice']], raw): print('FAILED', l['id']); return
+        if not tts(l['text'], VOICES[l['voice']], raw, model=model): print('FAILED', l['id']); return
         finish(raw, os.path.join(od, l['id'] + '.mp3'), l.get('fx')); os.remove(raw); print(' ', l['id'])
     with ThreadPoolExecutor(6) as ex: list(ex.map(one, todo))
     try: os.rmdir(tmp)
