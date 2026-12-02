@@ -21,7 +21,28 @@ const HEAD_POOL_DIST = 65;
 const LAMPS = new Map();
 // where a model's lamps are: front and rear centres and heights, half the gap between each pair, plus optional
 // calibrated DRL, brake and front/rear indicator sockets
+// (v0.90) every car's lamps put onto its own measured body (bodyKits.measureKit: the mesh's real ends, its width and
+// the height of the bodywork along it), whatever they came from: the procedural layout assumed the body ran the full
+// listed length, and on shorter meshes the headlight glows hung in front of the nose and off its corners
+const FITTED = new Map();
+function fitLamps(L, def, model) {
+  const k = def?.kitFit; if (!L || !k) return L;
+  const key = model + '|' + (L === def.lamps ? 'm' : 'c');
+  if (FITTED.has(key)) return FITTED.get(key);
+  const topAt = x => k.top[Math.max(0, Math.min(k.top.length - 1, Math.floor((x - k.xMin) / k.bin)))];
+  const fx = x => Math.min(x, k.xMax - 0.03), rx = x => Math.max(x, k.xMin + 0.03), zz = z => Math.min(z, k.half - 0.08);
+  const yy = (x, y) => Math.min(y, topAt(x) - 0.05);
+  const P = o => o && { ...o, x: o.x > 0 ? fx(o.x) : rx(o.x), z: zz(o.z), y: yy(o.x > 0 ? fx(o.x) : rx(o.x), o.y) };
+  const F = { ...L, fx: fx(L.fx), rx: rx(L.rx), fz: zz(L.fz), rz: zz(L.rz) };
+  F.fy = yy(F.fx, L.fy); F.ry = yy(F.rx, L.ry);
+  for (const n of ['drl', 'brake', 'indF', 'indR', 'rev']) if (L[n]) F[n] = P(L[n]);
+  FITTED.set(key, F);
+  return F;
+}
 export function lampsOf(model, def) {
+  return fitLamps(lampsRaw(model, def), def, model);
+}
+function lampsRaw(model, def) {
   // (v0.66/v0.69) an imported car's measured mesh lamps, or exact calibrated sockets for textured models
   if (def?.lamps) return def.lamps;
   const cal = calibratedLamps(model);
@@ -159,7 +180,9 @@ export class CarLights {
       const lit = v.lights && !frontBroken, braking = v.brake, rev = v.reversing, ind = v.ind, haz = v.hazard || v.alarmT > 0;
       const activeEngine = !v.parked || v.player || v.racer;
       const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > reach2) continue;
-      const def = v.def, L = lampsOf(v.model, def);
+      const def = v.def;
+      if (!def.kitFit && def.glb) def.kitFit = G.heroCars?.kitFit?.(v.model) || undefined;   // (a hand-made model's measured body)
+      const L = lampsOf(v.model, def);
       const hasDrl = !!(L.drl && !frontBroken && (activeEngine || lit) && !inside && d2 < 90 * 90 && (lit || L.calibrated));
       if (!lit && !braking && !rev && !ind && !haz && !v.siren && !hasDrl) continue;
       // Frustum-cull off-screen vehicles behind the camera to cut additive quad overdraw and CPU cost
@@ -186,7 +209,7 @@ export class CarLights {
             // 3 m streak from 60 degrees off the beam), the streak only looking down the beam
             const on = 0.08 + 0.92 * Math.pow(Math.max(0, Math.min(1, (f + 0.1) / 1.0)), 2.2);
             const k = on * full * kNight;
-            add(px, py, pz, 0.3, 1.75 * k, 1.68 * k, 1.5 * k);
+            add(px, py, pz, 0.22, 1.9 * k, 1.82 * k, 1.62 * k);   // (v0.90: a tighter halo, so the far lamp no longer hangs past the car's corner)
             if (f > 0.72 && d2 < 160 * 160) { const e = (f - 0.72) / 0.28; add(px, py, pz, 0.38, 0.55 * k * e, 0.62 * k * e, 0.78 * k * e, 1); }
           }
         }

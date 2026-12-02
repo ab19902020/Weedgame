@@ -473,18 +473,15 @@ export function neonMaterial() {
 
   const p = positionGeometry;
   const col = attribute('iNeon', 'vec4'); // rgb = linear neon colour, w = rainbow flag (0/1)
-  // Smooth rounded-capsule SDF matching the complete car underbody inside the ground-flush 1.38L x 1.52W quad.
-  // Solid saturated glow directly beneath the full chassis + smooth Gaussian spill onto the surrounding tarmac.
-  // (v0.89: the quad is 1.22 L x 1.4 W, so the car's footprint is 0.82 x 0.71 of it)
-  const halfExt = vec2(0.36, 0.31);
-  const dVec = vec2(abs(p.x), abs(p.z)).sub(halfExt).max(0.0);
-  const dist = dVec.length();
-  const solidBody = smoothstep(0.055, 0.0, dist);
-  const spill = exp(dist.mul(dist).mul(-42.0)).mul(0.86);
-  const halo = exp(dist.mul(-9.5)).mul(0.38);
-  // Feather smoothly to 0 well before the quad boundary so edges are never visible
-  const edgeFade = smoothstep(0.49, 0.33, max(abs(p.x), abs(p.z)));
-  const glow = max(solidBody, max(spill, halo)).min(1.0).mul(edgeFade);
+  // (v0.90) a soft oval: an elliptical Gaussian centred under the car (the quad is 1.5 L x 1.75 W, so the car's
+  // footprint is about 0.67 x 0.57 of it). Bright and even under the body, falling smoothly away round it, with no
+  // corners anywhere, and faded to nothing well inside the quad's edge.
+  const e = vec2(p.x.div(0.36), p.z.div(0.31));
+  const r2 = dot(e, e);
+  const core = exp(r2.mul(-1.6));
+  const spill = exp(r2.sqrt().mul(-2.4)).mul(0.45);
+  const edgeFade = smoothstep(0.5, 0.36, max(abs(p.x), abs(p.z)));
+  const glow = max(core, spill).min(1.0).mul(edgeFade);
 
   // Rainbow Pulse mode (w > 0.5): smooth cycling spectrum around the car
   const phase = U.t.mul(1.8).add(p.x.mul(1.2));

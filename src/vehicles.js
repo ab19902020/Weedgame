@@ -8,7 +8,7 @@ import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
 import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS, plateAnchors } from './carModel.js';
 import { measureKit, buildKit } from './bodyKits.js';
-import { customBodyNodes, resetCustomSlots, registerCustomSlot, neonGeometry, neonMaterial, neonTubeGeometry, neonTubeMaterial, NEON_COLOURS, RIM_STYLES, STANCE_MODES, makePlateTexture } from './carCustom.js';
+import { customBodyNodes, resetCustomSlots, registerCustomSlot, neonGeometry, neonMaterial, NEON_COLOURS, RIM_STYLES, STANCE_MODES, makePlateTexture } from './carCustom.js';
 
 const FAR_LOD = 70;   // metres: beyond this cars use the light body
 export const MODELS = {
@@ -387,13 +387,7 @@ export class VehicleRenderer {
     this.neons.frustumCulled = false; this.neons.count = 0; this.neons.visible = false; this.neons.renderOrder = 2;
     this._tm = new THREE.Matrix4(); this._ts = new THREE.Matrix4();
     scene.add(this.neons);
-    // (v0.89) the neon tubes themselves, under the sills and bumpers, riding on the sprung body
-    const tubeGeo = neonTubeGeometry();
-    tubeGeo.setAttribute('iNeon', this.iNeon);
-    this.neonTubes = new THREE.InstancedMesh(tubeGeo, neonTubeMaterial(), 32);
-    this.neonTubes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.neonTubes.frustumCulled = false; this.neonTubes.count = 0; this.neonTubes.visible = false;
-    scene.add(this.neonTubes);
+
     // Custom 3D number plates (v0.77): crisp canvas-textured front/rear plates for customised vehicles
     this.plateGroup = new THREE.Group();
     this.plateGroup.name = 'custom plates';
@@ -543,17 +537,15 @@ export class VehicleRenderer {
           }
         }
       }
-      // Underglow neon (v0.89): the light pool lies on the real road surface under the car (a plane fitted through the
-      // ground at four points round it, so it never sinks into a cambered road, a kerb or a hill and changes shape as
-      // you drive), trimmed to the car's own footprint; the tubes ride on the sprung body under the sills and bumpers.
+      // Underglow neon (v0.90): a soft oval of light locked under the car, on the same steady ground pose its wheels sit
+      // on (v0.89 re-fitted it to the road under it every frame, so it rocked and slid about as the car drove over
+      // bumps and camber), lifted clear of the tarmac; no tubes (they read as boxes)
       if (v.custom?.neon > 0 && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3) {
         const nc = NEON_COLOURS[v.custom.neon];
         if (nc && (nc.hex != null || nc.rainbow)) {
-          this._neonGround(v, def, this._sm);
+          this._sm.makeScale(def.L * 1.5, 1, def.W * 1.75).premultiply(this._g);
+          this._sm.elements[13] += 0.05;
           this.neons.setMatrixAt(nn, this._sm);
-          const clr = Math.max(0.1, (def.wr || 0.33) * 0.42) + (stDyOf(v) < 0 ? stDyOf(v) * 0.6 : 0);
-          this._tm.makeTranslation(0, clr, 0).multiply(this._ts.makeScale(def.L, 1, def.W)).premultiply(this._m);
-          this.neonTubes.setMatrixAt(nn, this._tm);
           this._c.setHex(nc.hex ?? 0xff00ff);
           const na = this.iNeon.array;
           na[nn * 4] = this._c.r; na[nn * 4 + 1] = this._c.g; na[nn * 4 + 2] = this._c.b; na[nn * 4 + 3] = nc.rainbow ? 1 : 0;
@@ -638,8 +630,7 @@ export class VehicleRenderer {
     this.shadows.count = sn; this.shadows.visible = sn > 0;
     if (sn) { this.shadows.instanceMatrix.clearUpdateRanges(); this.shadows.instanceMatrix.addUpdateRange(0, sn * 16); this.shadows.instanceMatrix.needsUpdate = true; }
     this.neons.count = nn; this.neons.visible = nn > 0;
-    this.neonTubes.count = nn; this.neonTubes.visible = nn > 0;
-    if (nn) { this.neonTubes.instanceMatrix.clearUpdateRanges(); this.neonTubes.instanceMatrix.addUpdateRange(0, nn * 16); this.neonTubes.instanceMatrix.needsUpdate = true; }
+
     if (nn) {
       this.neons.instanceMatrix.clearUpdateRanges(); this.neons.instanceMatrix.addUpdateRange(0, nn * 16); this.neons.instanceMatrix.needsUpdate = true;
       this.iNeon.clearUpdateRanges(); this.iNeon.addUpdateRange(0, nn * 4); this.iNeon.needsUpdate = true;
