@@ -20,7 +20,7 @@ export const ROLES = {
   // in-place walk, run, idle, sit, fall and jump; coloured per person from their look through an 8 x 1 palette
   casual: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     // the source is 1.885 m to the crown; in-place walk and run cover about 1.3 and 3.6 m/s
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
@@ -29,7 +29,7 @@ export const ROLES = {
   // re-skinned on to the casual man's rig, so he has the same clips (tools/characters/officer_blender.py)
   officer: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
@@ -37,7 +37,7 @@ export const ROLES = {
   // (tools/characters/woman_blender.py) and dressed per person from the same palette
   woman: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.92, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
   },
@@ -117,7 +117,10 @@ export class RiggedPeople {
     const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
 
     if(a.pose==='seated' && slot.actions.sit)return {clip:'sit',scale:1};
-    if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
+    if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};
+    // (v0.91) squared up in a fist fight (brawl.js): the jab as it's thrown, the guard between
+    if(a.punchT>0 && slot.actions.punch && slot.clip!=='punch')return {clip:'punch',scale:1.25,hold:true};
+    if(a.fight && slot.actions.guard && (a.speedNow||0)<1.2 && slot.lock<=0)return {clip:'guard',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
     if(a.pose==='ridestand')return {clip:R.idle,scale:1};
     if (a.previewClip) return { clip: slot.actions[a.previewClip] ? a.previewClip : R.idle, scale: 1 };
     slot.lock = Math.max(0, slot.lock - dt);

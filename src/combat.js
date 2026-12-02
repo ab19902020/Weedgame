@@ -155,7 +155,12 @@ export class Combat {
     if (!busy) {
       if (I.consume('reload')) this.reload(i);
       const w = this.weapon(i);
-      if (!w) { if (hitPressed) this.punch(i); }
+      // (v0.91) unarmed: a tap punches (the combo); held on, it winds up a heavy blow that lands on its own
+      if (!w) {
+        if (hitPressed) { this.punch(i); s.holdT = 0; }
+        else if (hitHeld) { s.holdT = (s.holdT || 0) + dt; if (s.holdT > 0.42 && !s.heavyDone) { s.heavyDone = true; this.heavy(i); } }
+        else { s.holdT = 0; s.heavyDone = false; }
+      }
       else if (w.melee) { if (hitPressed) this.slash(i); }
       else this.trigger(i, w, hitPressed, hitHeld, dt);
     }
@@ -798,15 +803,59 @@ export class Combat {
     let target = null, bd = 1e9;
     for (const p of G.peds.list) {
       if (p.dead) continue;
-      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > 2.1 || d < 0.2) continue;
-      const c = (dx * fx + dz * fz) / d; if (c < 0.35) continue;
-      if (d < bd) { bd = d; target = p; }
+      if (p.fall > 0.5 || p.react?.type === 'down') continue;   // (down: that's a stamp)
+      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > 3.2 || d < 0.2) continue;   // (v0.91: a lunge reaches 3 m)
+      const c = (dx * fx + dz * fz) / d; if (c < (d > 2 ? 0.6 : 0.35)) continue;
+      const sc = d - (p.fight ? 0.6 : 0);   // (whoever's fighting you first)
+      if (sc < bd) { bd = sc; target = p; }
     }
     if (target) { me.heading = Math.atan2(target.z - me.z, target.x - me.x); a.heading = me.heading; }
     const kick = name === 'kick';
+    // (v0.91) nobody standing in front, but someone down at your feet: a stamp
+    if (!target) { const down = this.downedNear(me, 1.7); if (down) return this.stamp(i, down); }
     s.move = { name, hand, reach, swing, reaction, dmg, t: 0, dur: kick ? 0.95 : name === 'hook' ? 0.42 : 0.34, at: kick ? 0.36 : 0.1, landed: false, target, kick };
     if (kick) { a.kickT = 0.95; a.kickClip = 'front_kick_02'; }
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.18);
+  }
+  // (v0.91) the heavy: a wound-up kick that knocks them flat
+  heavy(i) {
+    const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
+    const target = this.frontTarget(me, 3.2);
+    if (!target) { const down = this.downedNear(me, 1.7); if (down) return this.stamp(i, down); }
+    if (target) { me.heading = Math.atan2(target.z - me.z, target.x - me.x); a.heading = me.heading; }
+    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 30, t: 0, dur: 0.95, at: 0.38, landed: false, target, kick: true, heavy: true, lunge: 7 };
+    s.guard = 2.5; a.kickT = 0.95; a.kickClip = 'front_kick_01';
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.3); G.haptics?.rumble?.(0.3, 0.2, 90);
+  }
+  // a counter (brawl.js): Cal turns their punch, a hook that puts them down
+  counterMove(i, p) {
+    const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
+    me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
+    s.move = { name: 'hook', hand: 'R', reach: 0.5, swing: 0.55, reaction: 'down', dmg: 32, t: 0, dur: 0.42, at: 0.08, landed: false, target: p, kick: false, heavy: true };
+    s.combo = 2; s.comboT = 1.1; s.guard = 2.5;
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.3);
+  }
+  frontTarget(me, r) {
+    const fx = Math.cos(me.heading), fz = Math.sin(me.heading); let best = null, bd = 1e9;
+    for (const p of this.G.peds.list) {
+      if (p.dead || p.fall > 0.5 || p.react?.type === 'down') continue;
+      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > r || d < 0.2) continue;
+      if ((dx * fx + dz * fz) / d < 0.45) continue; if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  downedNear(me, r) {
+    let best = null, bd = r;
+    for (const p of this.G.peds.list) { if (p.dead || p.carried || !(p.fall > 0.5 || p.react?.type === 'down')) continue; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
+  // a stamp on someone down: it can finish them
+  stamp(i, p) {
+    const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
+    me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
+    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 28, t: 0, dur: 0.8, at: 0.3, landed: false, target: p, kick: true, stamp: true };
+    a.kickT = 0.8; a.kickClip = 'front_kick_02';
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.2);
   }
   slash(i) {
     const G = this.G, me = this.G.brothers.b[i], s = this.s[i];
@@ -816,15 +865,23 @@ export class Combat {
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.25);
   }
   // blows land part-way through the move (called each frame from update via meleeTick)
-  meleeTick(i) {
+  meleeTick(i, dt = 0.016) {
     const G = this.G, B = G.brothers, me = B.b[i], s = this.s[i];
     const m = s.move;
+    // (v0.91) a lunge on to a target a step or two off: Cal covers the gap as the blow comes in, so it connects
+    if (m && m.target && !m.landed && !m.target.dead) {
+      const dx = m.target.x - me.x, dz = m.target.z - me.z, dd = Math.hypot(dx, dz), want = m.kick ? 1.25 : 1.05;
+      if (dd > want) { const step = Math.min(dd - want, dt * (m.lunge || 5.5)); const nx = me.x + dx / dd * step, nz = me.z + dz / dd * step;
+        if (!G.tiles.insideBuilding(nx, nz)) { me.x = nx; me.z = nz; } }
+    }
     if (m && !m.landed && m.t >= m.at) {
       m.landed = true;
       const p = m.target && !m.target.dead && Math.hypot(m.target.x - me.x, m.target.z - me.z) < (m.kick ? 2.0 : 1.75) ? m.target : null;
       if (p) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
-        G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: 1, side: m.hand === 'L' ? -1 : 1, by: 'player' });
+        G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.heavy ? 2.2 : m.stamp ? 0.2 : 1, lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
+        // (v0.91) still standing: they may fight back (brawl.js); an officer: that's an assault on the police
+        if (!p.dead) { if (p.officer) G.events?.emit?.('copShot', { p }); else G.brawl?.provoke?.(p); }
         G.audio?.play?.(m.kick ? 'kick' : 'punch', p.x, p.y + 1.4, p.z, m.kick ? 0.7 : 0.6);
         if (i === G.brothers.active) G.haptics?.hit(m.kick);
         G.slowmo = Math.max(G.slowmo || 0, m.kick ? 0.12 : 0.07);
@@ -857,7 +914,7 @@ export class Combat {
     const i = 0, s = this.s[i], w = this.weapon(i);
     if (!slot.arms) slot.arms = new HeroArms(slot.body);
     const arms = slot.arms; if (!arms.ok) return;
-    this.meleeTick(i);
+    this.meleeTick(i, dt);
     a.armed = !!w || s.guard > 0;       // no fidgeting with a gun out (riggedPeople)
     const gunVisible = !!w && a.visible !== false;
     this.ensureGun(i, gunVisible ? w.key : null);

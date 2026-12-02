@@ -31,3 +31,36 @@ def add_ride(arm):
     for pb in arm.pose.bones: pb.matrix_basis = mathutils.Matrix()
     for e in targets: bpy.data.objects.remove(e)
     return ride
+
+# (v0.91) fighting clips for the street rigs (brawl.js, riggedPeople.js): 'guard', fists up by the chin, standing; and
+# 'punch', a right jab out from the guard and back. Built the same way: the idle pose, the arms put by IK, keyed.
+def _ik_pose(arm, base, frame, goals):
+    ad = arm.animation_data_create(); ad.action = base
+    bpy.context.scene.frame_set(int(base.frame_range[0]) + frame); bpy.context.view_layer.update()
+    objs = []
+    for side, (t, pole) in goals.items():
+        e = bpy.data.objects.new('t_' + side, None); bpy.context.scene.collection.objects.link(e); e.location = t
+        p = bpy.data.objects.new('p_' + side, None); bpy.context.scene.collection.objects.link(p); p.location = pole
+        c = arm.pose.bones['Lower_Arm_' + side].constraints.new('IK'); c.target = e; c.chain_count = 2; c.pole_target = p; c.pole_angle = 0
+        objs += [e, p]
+    bpy.context.view_layer.update()
+    vals = {pb.name: arm.convert_space(pose_bone=pb, matrix=pb.matrix, from_space='POSE', to_space='LOCAL') for pb in arm.pose.bones}
+    for pb in arm.pose.bones:
+        for c in list(pb.constraints): pb.constraints.remove(c)
+    for o in objs: bpy.data.objects.remove(o)
+    ad.action = None
+    return vals
+def _key(arm, act, frame, vals):
+    ad = arm.animation_data_create(); ad.action = act
+    for name, M in vals.items():
+        pb = arm.pose.bones[name]; pb.matrix_basis = M
+        pb.keyframe_insert('location', frame=frame); pb.keyframe_insert('rotation_quaternion' if pb.rotation_mode == 'QUATERNION' else 'rotation_euler', frame=frame)
+    ad.action = None
+def add_fight(arm):
+    idle = bpy.data.actions.get('idle') or [a for a in bpy.data.actions if a.name.endswith('man_idle')][0]
+    GL, GR = ((0.13, -0.27, 1.43), (0.34, -0.12, 0.55)), ((-0.13, -0.24, 1.47), (-0.34, -0.12, 0.55))   # (poles low: elbows tucked down)
+    guard = _ik_pose(arm, idle, 4, {'L': GL, 'R': GR})
+    jab = _ik_pose(arm, idle, 4, {'L': GL, 'R': ((-0.05, -0.64, 1.47), (-0.4, -0.1, 0.6))})
+    g = bpy.data.actions.new('guard'); g.use_fake_user = True; _key(arm, g, 1, guard); _key(arm, g, 9, guard)
+    p = bpy.data.actions.new('punch'); p.use_fake_user = True; _key(arm, p, 1, guard); _key(arm, p, 4, jab); _key(arm, p, 10, guard)
+    for pb in arm.pose.bones: pb.matrix_basis = mathutils.Matrix()

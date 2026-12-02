@@ -98,7 +98,7 @@ for a in list(bpy.data.actions):
     else: bpy.data.actions.remove(a)
 ad = arm.animation_data_create(); ad.action = None
 for pb in arm.pose.bones: pb.matrix_basis = mathutils.Matrix()
-exec(open(__file__.rsplit('/', 1)[0] + '/ride_pose.py').read()); add_ride(arm); arm.animation_data.action = None
+exec(open(__file__.rsplit('/', 1)[0] + '/ride_pose.py').read()); add_ride(arm); add_fight(arm); arm.animation_data.action = None
 for act in bpy.data.actions:
     tr = ad.nla_tracks.new(); tr.name = act.name; tr.strips.new(act.name, int(act.frame_range[0]), act)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True,

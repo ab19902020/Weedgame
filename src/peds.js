@@ -425,6 +425,7 @@ export class Peds {
       if (p.carried) continue;   // on a stretcher: the paramedics move them (emergency.js)
       if (p.mode === 'inCar') { this.inCarStep(p, dt); continue; }   // (v0.90) still in the seat of a crashed car
       if (p.impact) { this.updateImpact(p, dt); continue; }
+      if (p.mode === 'fight' && p.fight) continue;   // (v0.91) squared up to Cal: brawl.js moves them
       // hurt and waiting for the ambulance (a crash, knocked down): lying on the ground until the paramedics come;
       // if none can, they get up again slowly in the end
       if (p.awaitingMedic) { p.pose = 'brace'; p.brace = 0.5; p.speedNow = 0; p.medicFall = true; p.fall = Math.min(0.999, (p.fall || 0) + dt * 0.9); continue; }

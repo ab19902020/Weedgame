@@ -56,7 +56,7 @@ mesh.materials.clear(); mesh.materials.append(mat)
 # rest pose for the export
 # (each clip on an NLA track of its own: the exporter writes one animation per track)
 ad = arm.animation_data_create(); ad.action = None
-exec(open(__file__.rsplit('/', 1)[0] + '/ride_pose.py').read()); add_ride(arm); arm.animation_data.action = None
+exec(open(__file__.rsplit('/', 1)[0] + '/ride_pose.py').read()); add_ride(arm); add_fight(arm); arm.animation_data.action = None
 for act in bpy.data.actions:
     tr = ad.nla_tracks.new(); tr.name = act.name; st = tr.strips.new(act.name, int(act.frame_range[0]), act); tr.mute = False
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True,
