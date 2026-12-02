@@ -69,6 +69,12 @@ export function stationFromStick(x, y, n = STATIONS.length) {
   for (let i = 0; i < n; i++) { let d = Math.abs(a - slotAngle(i, n)) % (2 * Math.PI); d = Math.min(d, 2 * Math.PI - d); if (d < bd) { bd = d; best = i; } }
   return STATIONS[best].id;
 }
+// what a radio plays when you get to it: a car picks up the station it (or you) last had on; a home's radio is off
+// until you go over and switch it on (v0.93: it used to come on by itself as you walked in)
+export function startStation(key, devices = new Map(), last = 'off') {
+  if (String(key).startsWith('home:')) return 'off';
+  return devices.get(key) || last || 'off';
+}
 export function nextTrack(index, count, dir = 1) { return count ? ((index + dir) % count + count) % count : 0; }
 // a shuffled running order for a music station: every song once before any comes round again
 export function shuffleOrder(n, rand = Math.random) { const o = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; }
@@ -228,7 +234,7 @@ export class GameRadio {
     // (leaving the car: the sound fades out over a moment rather than stopping dead)
     if (!key && !this.audio.paused) { this.fadeTo = 0; this.stopAfterFade = true; } else this.audio.pause();
     this.context = key; this.manualPause = false; this.current = 'off';
-    if (key) { this.stopAfterFade = false; this.tune(this.devices.get(key) || this.last || 'off'); } else this.refresh();
+    if (key) { this.stopAfterFade = false; this.tune(startStation(key, this.devices, this.last)); } else this.refresh();
   }
   // something the player did that the news will pick up (one of a kind pending at a time)
   crime(kind) { const t = performance.now() / 1000; this.crimes = this.crimes.filter(c => c.kind !== kind && t - c.t < CRIME_KEEP); this.crimes.push({ kind, t }); }

@@ -16,3 +16,6 @@ test('the radio ducks under story lines, calls and cutscenes',()=>{assert.equal(
   assert.ok(duckFor({story:{vo:{cur:{id:'x'}}}})<0.5);assert.ok(duckFor({story:{vo:{},callState:{ended:false}}})<0.5);assert.equal(duckFor({story:{vo:{},callState:{ended:true}}}),1);assert.ok(duckFor({story:{vo:{},scene:'lastOrders'}})<0.5);});
 // v0.93: the files themselves are mastered (tools/audio/master_music.py), so no track needs more than a fraction of a dB at run time
 test('every track is mastered to the same loudness: songs -14, talk -16 LUFS, within 1 LU',()=>{for(const s of STATIONS)for(const [title,,gain,lufs] of s.tracks){assert.ok(Math.abs(lufs-(s.kind==='PODCAST'?TALK_LUFS:TARGET_LUFS))<=1,title+' '+lufs);assert.ok(Math.abs(20*Math.log10(gain))<=1,title+' gain '+gain);}});
+// v0.93: a home's radio is off when you walk in; a car's picks up where it was
+import { startStation } from '../../../src/radio.js';
+test('the radio at home starts off; in a car it picks up the last station',()=>{const d=new Map([['home:h1','music'],['car:c1','news']]);assert.equal(startStation('home:h1',d,'music'),'off');assert.equal(startStation('home:h2',new Map(),'trap'),'off');assert.equal(startStation('car:c1',d,'music'),'news');assert.equal(startStation('car:c2',d,'trap'),'trap');});

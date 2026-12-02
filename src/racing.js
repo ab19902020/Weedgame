@@ -463,6 +463,7 @@ export class Racing {
   // ------------------------------------------------------------------ a race
   start(V) {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
+    G.input.pressed.delete('nitro'); car.boost = 0;   // (v0.93: a fresh start, nothing left burning or queued)
     // rivals like your car (including garage engine tune): fast sports/supercars matched so bots genuinely challenge you
     const myKw = params(car.model).kw * (1 + (car.tune?.engine || 0) * 0.08);
     const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
@@ -521,6 +522,9 @@ export class Racing {
     this.fx.update(dt, R);
     // the lights: three beeps and GO (the bite alarm's real recording, higher for GO); everyone held on the line
     if (R.state === 'countdown') {
+      // (v0.93) a nitro press only counts once the race is on: one queued before (B or Circle while driving to the
+      // line, or during the lights) used to go off the moment it turned green
+      G.input.pressed.delete('nitro');
       const n = Math.ceil(-R.t);
       if (n !== R.shown && n >= 0 && n <= 3) { R.shown = n; if (n > 0) { G.audio?.fishShot?.('beep', G.camera.position.x, G.camera.position.y, G.camera.position.z, 0.7, 1); G.haptics?.rumble?.(0.15, 0.25, 80); } }
       for (const r of R.racers) { const ph = G.carDyn.ph(r.v); ph.vx = ph.vz = ph.w = 0; if (!r.player) G.carDyn.drive(r.v, dt, { throttle: 0, brake: 1, steer: 0, handbrake: true, assists: 1 }); }
@@ -553,7 +557,7 @@ export class Racing {
     for (const r of R.racers) {
       if (r.player) continue;
       // a rival's nitro: deployed smartly on straights governed by skill tier
-      if (!(r.boostT > 0) && r.nitro > (r.nitroMin ?? 0.5) && r.done == null && Math.abs(r.v.sp || 0) > 15 && V.VMAX[idx(V, r.i + 20)] > Math.abs(r.v.sp) * 1.18 && V.VMAX[idx(V, r.i + 10)] > Math.abs(r.v.sp) * 1.12) this.nitro(r);
+      if (R.t > 4 && !(r.boostT > 0) && r.nitro > (r.nitroMin ?? 0.5) && r.done == null && Math.abs(r.v.sp || 0) > 15 && V.VMAX[idx(V, r.i + 20)] > Math.abs(r.v.sp) * 1.18 && V.VMAX[idx(V, r.i + 10)] > Math.abs(r.v.sp) * 1.12) this.nitro(r);
       const v = r.v; if (v.dead || v.burnt || !G.traffic.byId.has(v.id)) { r.dnf = true; continue; }
       if (r.done != null) { G.carDyn.drive(v, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v); continue; }
       // catch-up and lift: a little quicker when well behind you, a little slower when well ahead
