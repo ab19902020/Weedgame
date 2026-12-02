@@ -75,7 +75,7 @@ const CAR_ENGINE = { porsche911: ['sport4', 1.5], bmwm3: ['sport4', 1.5], auditt
 const PACK_SFX = ['ignition', 'door', 'screech', 'horn', 'startfail', 'rev', 'gasstation', 'stall', 'crowd', 'collision', 'handbrake', 'gravel', 'wetroad', 'wrongway', 'poslost'];
 const ALIAS = { Car_Door_Open: ['doorOpen', 1.3], Car_Door_Close: ['doorClose', 1.3], Car_Engine_Start_Up: ['start', 1.4], Car_Engine_Turning_Off: ['stop', 1.3], Car_Parking_Brake: ['handbrake', 1] };
 const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
-const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire';
+const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire' || model === 'backhoe';
 const engineOf = model => { if (CAR_ENGINE[model]) return CAR_ENGINE[model][0]; model = MODELS[model]?.like || model; return isMotorbike(model) ? model : CAR_ENGINE[model]?.[0] || (model === 'rangerover' ? 'v8' : 'i4'); };
 const pitchOf = model => CAR_ENGINE[model]?.[1] ?? CAR_ENGINE[MODELS[model]?.like]?.[1] ?? 1;
 pairCal(cues, CAL.berkshire); pairCal(world, CAL.world); pairCal(fleet, CAL.fleet); pairCal(streetCues, CAL.street); pairCal(fishCues, CAL.fishing); pairCal(boomCues, CAL.explosion);

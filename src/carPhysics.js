@@ -45,6 +45,7 @@ export const HANDLING = {
   saloon: { kw: 125, vmax: 63, drive: 'F', mu: 1.02, fw: 0.58, cg: 0.52, gears: 6, redline: 6200, assist: 1 },
   estate: { kw: 115, vmax: 60, drive: 'F', mu: 1.0, fw: 0.58, cg: 0.55, gears: 6, redline: 6000, assist: 1 },
   suv: { kw: 150, vmax: 58, drive: 'A', mu: 0.98, fw: 0.56, cg: 0.68, gears: 6, redline: 5800, assist: 1.2 },
+  backhoe: { kw: 70, vmax: 11.5, drive: 'A', mu: 0.9, fw: 0.42, cg: 0.95, gears: 4, redline: 2400, assist: 1.4 },   // (v0.93: about 25 mph flat out)
   van: { kw: 100, vmax: 46, drive: 'F', mu: 0.93, fw: 0.56, cg: 0.78, gears: 6, redline: 4600, assist: 1.2 },
   police: { kw: 170, vmax: 66, drive: 'A', mu: 1.04, fw: 0.57, cg: 0.55, gears: 6, redline: 6200, assist: 0.9 },
   hothatch: { kw: 210, vmax: 70, drive: 'F', mu: 1.1, fw: 0.6, cg: 0.48, gears: 6, redline: 6800, assist: 0.8 },

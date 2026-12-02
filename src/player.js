@@ -288,7 +288,7 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 67 : 65) : c.baseFov;
+    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver || this.vehicleOf(this.me)?.def?.driver ? 67 : 65) : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0;
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
@@ -318,7 +318,7 @@ export class Brothers {
   // dials framed neatly along the bottom edge, and g-force head motion + corner look-ahead.
   driverCam(v, dt = 1 / 60) {
     const c = this.cam, G = this.G, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -Math.sin(h), rz = Math.cos(h);
-    const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver, bike = v.def.wheels === 2;
+    const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver || v.def.driver, bike = v.def.wheels === 2;   // (v0.93: the backhoe's cab, def.driver)
     const dragging = G.time - c.lastUser < 2.5, look = dragging ? c.yaw + Math.PI - h : 0;
     if (!dragging) c.yaw = h + Math.PI;
     if (!bike && !bus && !v.hasCabin) {

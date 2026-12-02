@@ -265,6 +265,9 @@ export class DevMenu {
     section('Your bag', 'items');
     row('', [btn('Give me everything', () => this.giveAll(), 'give-all', 'all items fishing drone rods bait tackle'),
       btn('Add £500', () => cash(500), 'add-500', 'money cash'), btn('Add £50,000', () => cash(50000), 'cash-50000', 'money'), btn('No cash', () => { me().cash = 0; toast('Pockets empty'); }, 'cash-0', 'money')]);
+    // (v0.93) the rare hacking gadget for cash machines, and the way to a farm's backhoe (streetAtms.js, farms.js)
+    row('Street jobs', [btn(() => 'Flapper One (hacking gadget)' + (me().items?.flapper ? ' ✓' : ''), () => { const b = me(); (b.items ||= {}).flapper = !b.items.flapper; toast(b.items.flapper ? 'Flapper One in your pocket: hack a cash machine' : 'Flapper One taken away'); }, 'give-flapper', 'hack atm cash machine gadget rare'),
+      btn('Take me to a farm (backhoe)', () => { const b = me(), f = G.farms?.nearest(b.x, b.z)?.farm; if (!f) return; this.toggle(false); G.teleport(f.rx, f.rz); toast(`${f.name}: the farmer's backhoe is in the field`); }, 'farm-backhoe', 'tractor digger backhoe ram raid atm')]);
     const owned = it => {
       const b = me(), k = G.drone?.kit(b), fk = b.items?.fishing;
       if (it.kind === 'drone') return !!k;

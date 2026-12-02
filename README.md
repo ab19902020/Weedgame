@@ -263,6 +263,17 @@ Visuals, headlights, buildings, racing & frame rate:
   * Lightweight instanced ground headlight light-cone pools (`MAXH = 48`, zero extra dynamic scene lights) for the player and nearby lit vehicles (`< 65 m`) at dusk/night and in rain, stretching and brightening cleanly with road wetness (`U.wet`).
   * Refined vehicle paint clearcoat Fresnel, metallic highlights, chrome, balanced glass tint, and night body-line glints.
 
+Cash machines, the backhoe and the farms (v0.93):
+
+* **Cash machines in the street** (`src/streetAtms.js`, the supplied model on a plinth): two outside every bank and one outside every other shop and takeaway. Each one is also your bank account's cash machine.
+* **Two ways in:**
+  * **The Flapper One**, a rare hacking gadget. You get it from the developer menu (Items → Street jobs), or about one in twenty bank vault hauls has one. Hacking takes 10 seconds at the machine and pays £1,500–4,000. Someone may ring it in, and the machine is empty for half an hour.
+  * **The ram raid.** Take the farmer's backhoe from a field (`src/farms.js`). Reverse it up to a machine until the digging arm touches it, and it hooks on. Drive off and the machine is torn out and dragged behind on a chain. The alarm brings three stars of police straight away. Get out and the machine drops where it is. Once you've lost the police, break it open on foot for £8,000–16,000. A new machine goes in an hour later.
+* **Farm fields** outside Woodley, Winnersh, Lower Earley, Wokingham, Hurst, Sonning, Arborfield and Whitley Wood. They're real farmland from the map's own land cover (`tools/props/find_farms.mjs`), each with round hay bales and the backhoe parked in it.
+  * The backhoe (`www/props/backhoe.glb`, `src/propVehicles.js`) does about 25 mph, has four-wheel drive and sounds like a diesel. A taken backhoe comes back to its field after eight minutes, once you're out of sight.
+  * It can also be spawned from the developer menu, which has a "Take me to a farm" button too.
+* **The bank manager's safe** (the supplied model): the Flapper One cracks it in 8 seconds for £3,000–7,000, and it's left standing open. Two stars.
+
 Things to do indoors (v0.93):
 
 * **Banks** (`src/bankJobs.js`):

@@ -39,7 +39,7 @@ test("each imported car's windscreen, roof and side windows are measured from it
 });
 
 test("the wing mirrors' glass is found on the cars that have them", () => {
-  const S = Object.entries(MODELS).filter(([k, d]) => d.wheels !== 2 && !d.glb && !k.startsWith('bus') && !d.pack && k !== 'fire');
+  const S = Object.entries(MODELS).filter(([k, d]) => d.wheels !== 2 && !d.glb && !d.prop && !k.startsWith('bus') && !d.pack && k !== 'fire');
   for (const [k, d] of S) assert.equal(wingMirrors(k, d, null, cabinLayout(k, d)).length, 2, k);
   let found = 0;
   for (const [k, g] of Object.entries(bodies)) {

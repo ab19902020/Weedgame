@@ -31,6 +31,9 @@ export const MODELS = {
   sports: { L: 4.52, W: 1.95, H: 1.2, wb: 2.62, wr: 0.35, prof: 'saloon', max: 12, mass: 1450 },
   // Cal's own car: a hand-made model drawn by heroCars.js (wheelbase centre 0.12 m ahead of the body centre)
   rangerover: { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42, prof: 'glb', max: 6, mass: 2450, glb: 'rangerover', wx: 0.12 },
+  // (v0.93) a farmer's backhoe loader (www/props/backhoe.glb, drawn by propVehicles.js): slow, heavy, the digging arm
+  // at the back for dragging cash machines out of walls (streetAtms.js); only found parked in farm fields (farms.js)
+  backhoe: { L: 5.9, W: 2.35, H: 3.2, wb: 2.2, wr: 0.62, prof: 'prop', prop: 'backhoe', max: 6, mass: 7600, work: true, driver: { fwd: -0.35, side: 0, eye: 2.45 } },
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
@@ -351,7 +354,7 @@ export class VehicleRenderer {
     this.make = make; this.shadowsOn = shadows; this.scene = scene;
     this.loadPack();
     for (const [name, def] of Object.entries(MODELS)) {
-      if (def.glb || def.pack) continue;   // drawn by heroCars.js / loaded with the car pack
+      if (def.glb || def.pack || def.prop) continue;   // drawn by heroCars.js / loaded with the car pack / propVehicles.js
       this.meshes[name] = make(def, buildModel(def, name), shadows);
       if (def.wheels !== 2 && this.meshes[name]?.geometry) def.kitFit = measureKit(this.meshes[name].geometry.attributes.position.array, def);   // (body kits fitted to this body, bodyKits.js)
       this.far[name] = CAR_SPECS[name] ? make(def, buildModel(def, name, 1), false) : this.meshes[name];
@@ -484,14 +487,15 @@ export class VehicleRenderer {
     const wheelFar = maxDist <= 300 ? 62 : maxDist <= 420 ? 82 : 110, wheelFar2 = wheelFar * wheelFar;
     const fadeBand = 24, fadeStart = Math.max(40, maxDist - fadeBand), fadeStart2 = fadeStart * fadeStart;
     const visFn = camInfo?.visible;
+    this.props?.begin();
     for (const v of vehicles) {
       if (v.hidden) continue;
       const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz;
       const md = MODELS[v.model];
-      if (d2 > md2) { if (md?.glb) this.heroCars?.hide(v); continue; }
+      if (d2 > md2) { if (md?.glb) this.heroCars?.hide(v); if (md?.prop) this.props?.hide(v); continue; }
       // Frustum-cull off-screen vehicles behind the camera (outside the sun shadow box) to slash CPU, wheel & GPU cost
       if (visFn && !v.player && !v.camInside && d2 > shadowReach2 && !visFn(v.x, (v.y || 0) + 1.5, v.z, (md.L || 4.5) * 0.85)) {
-        if (md.glb) this.heroCars?.hide(v);
+        if (md.glb) this.heroCars?.hide(v); if (md.prop) this.props?.hide(v);
         continue;
       }
       // Smooth spawn entry & far-horizon ease so cars/buses never hard-pop on straight roads
@@ -507,7 +511,7 @@ export class VehicleRenderer {
       if (md.glb && mk !== v.model) this.heroCars?.hide(v);   // (kept, hidden: rebuilding it on the way back would stall a frame)
       const def = MODELS[mk], farM = this.far[mk], isFar = d2 > FAR2 && farM !== this.meshes[mk];
       const mesh = isFar ? farM : this.meshes[mk], C = isFar ? countsFar : counts, i = C[mk];
-      if ((!mesh && !def.glb) || i >= def.max) continue;   // (the hand-made models have no instanced body: heroCars.js draws them below)
+      if ((!mesh && !def.glb && !def.prop) || i >= def.max) continue;   // (the hand-made models have no instanced body: heroCars.js draws them below)
       const inShadowBox = d2 <= shadowReach2;
       if (d2 < 140 * 140) this.suspension(v, dt);
       const S = v._sus;
@@ -529,7 +533,7 @@ export class VehicleRenderer {
       // your car from the driver's seat: its cabin on the sprung body (carInterior.js; the Range Rovers and the buses
       // bring their own), and the camera fixed to that same body, so the dash never swims against the view
       if (v.camInside && def.wheels !== 2) {
-        if (!def.glb && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
+        if (!def.glb && !def.prop && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
         if (v.seat) this.cockpit?.seatCamera(v, this._g, this._m);
       }
       if(v.player && v.lights && !(v.dmg?.[0]>.6)){
@@ -594,6 +598,11 @@ export class VehicleRenderer {
       // Custom Stance / Ride Height offset (v0.80): Street Drop, Slammed, or Off-Road Lift
       const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
       if (stDy) this._m.elements[13] += stDy;
+      if (def.prop) {   // (v0.93) a supplied model (the backhoe): its shadow here, the model in propVehicles.js
+        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
+        this.props?.place(v, this._m);
+        continue;
+      }
       if (def.glb) {
         // hand-made models: contact shadow and headlight pool here, the car itself in heroCars.js
         if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }

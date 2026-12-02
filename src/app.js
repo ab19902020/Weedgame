@@ -67,6 +67,9 @@ import { NavArrows } from './navArrows.js';
 import { Thermal } from './thermal.js';
 import { Brawl } from './brawl.js';
 import { PlayerVoice } from './playerVoice.js';
+import { PropVehicles } from './propVehicles.js';
+import { Farms } from './farms.js';
+import { StreetAtms } from './streetAtms.js';
 import { Flyovers } from './flyovers.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -154,6 +157,7 @@ G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brake
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
+G.vehicleRenderer.props = new PropVehicles(G.scene);   // (v0.93) the farm's backhoe (propVehicles.js)
 G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
 G.vehicleRenderer.tiles = G.tiles;   // (ground under the cars, for their neon underglow)
 G.vehicleRenderer.cockpit = G.cockpit = new Cockpit(G);   // every other car's cabin from the driver's seat (carInterior.js)
@@ -267,7 +271,9 @@ G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town
 G.controller=new Controller(G);
 G.radio = new GameRadio(G);
 G.brawl = new Brawl(G);
-G.calVoice = new PlayerVoice(G);   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
+G.calVoice = new PlayerVoice(G);
+G.farms = new Farms(G);              // (v0.93) farm fields with the farmer's backhoe (farms.js)
+G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the account, hacking, the ram raid (streetAtms.js)   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
@@ -434,7 +440,8 @@ function step(dt, render) {
   if (!inRace) {
     G.buses.update(dt, G.focus, camInfo);
     G.peds.update(dt, G.focus, camInfo);
-    G.barks.update(dt); G.calVoice.update(dt);
+    G.barks.update(dt); G.calVoice.update(dt); G.farms.update(dt);
+    if (!G.atms.atms.length && G.interiors.ready) G.atms.load(G.interiors.sites); G.atms.update(dt);
     G.gore.update(dt);
     G.wildlife.update(dt);
     G.police.update(dt);

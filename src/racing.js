@@ -466,7 +466,7 @@ export class Racing {
     G.input.pressed.delete('nitro'); car.boost = 0;   // (v0.93: a fresh start, nothing left burning or queued)
     // rivals like your car (including garage engine tune): fast sports/supercars matched so bots genuinely challenge you
     const myKw = params(car.model).kw * (1 + (car.tune?.engine || 0) * 0.08);
-    const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
+    const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !d.work && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
       .map(k => ({ k, kw: params(k).kw, sport: MODELS[k].set === 'sportcars' || MODELS[k].set === 'supercars' })).filter(c => c.kw >= myKw * 0.78 && c.kw < myKw * 1.55 + 70);
     pool.sort((a, b) => (Math.abs(Math.log(a.kw / myKw)) - (a.sport ? 0.3 : 0)) - (Math.abs(Math.log(b.kw / myKw)) - (b.sport ? 0.3 : 0)));
     const pick = [];
