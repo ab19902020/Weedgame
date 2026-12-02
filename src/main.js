@@ -1,6 +1,6 @@
 // Green County · Berkshire sandbox bootstrap.
 import * as THREE from 'three/webgpu';
-import { fog, vec3, float, positionWorld, cameraPosition, length, exp, max, dot, pow, mix, normalize, smoothstep, uniform } from 'three/tsl';
+import { fog, vec3, float, positionWorld, cameraPosition, length, exp, max, dot, pow, mix, normalize, smoothstep, uniform, select } from 'three/tsl';
 import { fetchContainer } from './data.js';
 import { Network } from './network.js';
 import { repairGaps, alignRoads } from './roadProfile.js';
@@ -127,12 +127,19 @@ export async function boot(extra = {}) {
   {
     const rel = positionWorld.sub(cameraPosition), d = length(rel), v = rel.div(d.max(0.01));
     const hAtt = exp(max(positionWorld.y.sub(cameraPosition.y).add(3), 0).mul(-0.006));
+    // (v0.91) the haze lives near the ground (a 300 m scale height above U.fogBase): along the ray the air is averaged
+    // between the camera's height and the point's, so from a drone high up the land below is seen through thin, clear
+    // air and only the far horizon fades, instead of the whole view being veiled as if at street level
+    const B = 1 / 300, hc = max(cameraPosition.y.sub(U.fogBase), 0), hp = max(positionWorld.y.sub(U.fogBase), 0);
+    const dh = hp.sub(hc), flat = dh.abs().lessThan(0.5);
+    const avg = exp(hc.mul(-B)).sub(exp(hp.mul(-B))).div(select(flat, float(1), dh.mul(B)));
+    const thin = select(flat, exp(hc.mul(-B)), avg).clamp(0, 1);
     const dd = U.fogDensity.mul(d);
     // and the edge of the streamed world (budget.r1) fades into the haze over its last third, as in GTA: what's
     // further out isn't loaded at all
     // (fogEdge 0: a drone high up sees the far terrain beyond the streamed tiles instead, droneSky.js)
     const R1 = Number(Q.get('r1')) || budget.r1, edge = smoothstep(R1 * 0.58, R1 * 0.95, d).mul(0.94).mul(hAtt.mul(0.5).add(0.5)).mul(fogEdge);
-    const f = max(float(1).sub(exp(dd.mul(dd).mul(hAtt).negate())), edge);
+    const f = max(float(1).sub(exp(dd.mul(dd).mul(hAtt.min(thin.mul(1.4))).negate())), edge);
     const scatter = pow(max(dot(v, normalize(U.sunDir)), 0), 6).mul(float(1).sub(U.cover.mul(0.7))).mul(float(1).sub(U.night));
     const col = mix(vec3(U.fogCol), vec3(U.sunCol).mul(0.9).add(vec3(U.fogCol).mul(0.4)), scatter.mul(0.6));
     scene.fogNode = fog(col, f);
@@ -200,6 +207,7 @@ export async function boot(extra = {}) {
   G.placeSun = (fx, fy, fz) => {
     sky.position.copy(camera.position);
     if (!sun.castShadow) return;
+    if (G.droneHigh) return;   // (v0.91: a drone high up: the shadow map's few dozen metres round the focus can't be seen from there)
     // Skip expensive shadow map passes at deep night when the sun is below the horizon
     if (world.sunIntensity <= 0.015) {
       if (!shadowInit) { shadowInit = true; sun.shadow.needsUpdate = true; }

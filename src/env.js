@@ -11,6 +11,7 @@ export const U = {
   horizon: uniform(new THREE.Color(0.7, 0.78, 0.86)),
   fogCol: uniform(new THREE.Color(0.7, 0.75, 0.8)),
   fogDensity: uniform(0.0012),
+  fogBase: uniform(0),          // (v0.91) the ground level the haze sits on (droneSky.js): it thins with height above it
   night: uniform(0),           // 0 day .. 1 full night (street lights on)
   deK: uniform(0), foK: uniform(0), spKick: uniform(0),   // (v0.90) Dead Eye / Focus Drive screen grade 0..1, and the punch as one starts (specialAbility.js, post.js)
   wet: uniform(0),             // surface wetness 0..1
