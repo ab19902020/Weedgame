@@ -108,6 +108,9 @@ guardWebGPU();
 const G = await boot();
 loading.set(0.42, 'Bringing the town to life…');
 G.loading = loading;
+// (v0.91) the start's models fetched straight away, so they're in before the loading screen lifts: Cal, the street
+// people's rigs, Cal's Range Rover
+setTimeout(() => { for (const r of ['cal', 'casual', 'woman', 'officer']) G.people?.rigs?.load(r); G.heroCars?.load('rangerover'); }, 0);
 G.events = new Events();
 G.setQuality = choice => {
   if (!presets.includes(choice)) return;
@@ -363,7 +366,7 @@ function step(dt, render) {
       for (const b of B.b) { const g = G.tiles.ground(b.x, b.z); if (g != null) b.y = g; }
       for (const v of G.traffic.list) if (v.free || v.owner) { const g = G.tiles.ground(v.x, v.z, v.y || gy + 1); if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g; }
       G._needGround = false;
-      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; loading.done(); }   // (the ground is in: the world shows)
+      if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; }   // (v0.91: the loading screen stays until the rest is in too)
     }
   }
   pm.multiplyMatrices(G.camera.projectionMatrix, G.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
@@ -528,15 +531,25 @@ function step(dt, render) {
     // (behind the loading screen nothing hitches: tiles arriving are built 24 ms / up to 6 tiles a frame, not the 1-tile play cap)
     G.tiles.drainMs = 24;
     G.tiles.maxCommitsPerFrame = 6;
-    if (!G._warm) {
-      const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
-      loading.set(0.46 + 0.38 * (G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1), G._needGround ? 'Streaming the streets around you…' : 'Streaming the town…');
-    }
+    // (v0.91) everything the first minute needs, each a share of the bar: the ground, the streets round you, Cal's
+    // model and the street people's rigs and the cars (preloaded at the start, below), every shader, and then the frame
+    // rate settling (a second and a half of frames within budget) so the first thing you see isn't a stutter
+    const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
+    const tilesK = G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1;
+    const want = ['cal', 'casual', 'woman', 'officer'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
+    const carK = G.heroCars?.assets?.get('rangerover') ? 1 : 0;
+    const assetsK = rigsK * 0.8 + carK * 0.2;
+    const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;
+    const budgetMs = 1000 / Math.max(24, tuning.fps || 30);
+    G._settleT = ready && (G.Q.get('qa') || (G._ema || 99) < budgetMs * 1.35) ? (G._settleT || 0) + Math.min(0.1, G.rawDt || 0.016) : 0;
+    const settleK = Math.min(1, (G._settleT || 0) / 1.5);
+    const frac = 0.08 + 0.22 * (G._needGround ? 0 : 1) + 0.25 * tilesK + 0.2 * assetsK + 0.17 * (G._warmDone ? 1 : 0) + 0.08 * settleK;
+    loading.set(frac, G._needGround ? 'Streaming the streets around you…' : P ? 'Streaming the town…' : assetsK < 1 ? 'Loading the people and cars…' : !G._warmDone ? 'Building the shaders…' : 'Getting up to speed…');
     if (!G._needGround) G._groundAt ||= now;
     G._loadFrom ||= now;
-    // (and never for ever: 45 s after the ground is in unless the shaders are still coming steadily, 2 minutes at most)
+    // (and never for ever: 60 s after the ground is in unless the shaders are still coming steadily, 2 minutes at most)
     const building = G._warm && !G._warmDone && now - (G._warmProgressAt || 0) < 15000;
-    if (G._warmDone || (G._groundAt && now - G._groundAt > 45000 && !building) || now - G._loadFrom > 120000) loading.done();
+    if ((ready && settleK >= 1) || (G._groundAt && now - G._groundAt > 60000 && !building) || now - G._loadFrom > 120000) loading.done();
   } else if (G.tiles.drainMs !== undefined || G.tiles.maxCommitsPerFrame !== 1) {
     G.tiles.drainMs = undefined;
     G.tiles.maxCommitsPerFrame = 1;
