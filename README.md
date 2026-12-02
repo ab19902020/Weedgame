@@ -265,7 +265,11 @@ Visuals, headlights, buildings, racing & frame rate:
 
 Cash machines, the backhoe and the farms (v0.93):
 
-* **Cash machines in the street** (`src/streetAtms.js`, the supplied model on a plinth): two outside every bank and one outside every other shop and takeaway. Each one is also your bank account's cash machine.
+* **Cash machines in the walls** (`src/streetAtms.js`, the supplied model in a steel surround) — 98 in all, and each one is also your bank account's cash machine:
+  * two at every bank, either side of the doors, set into a stone pier between the windows;
+  * one at every shop, takeaway and TechZone in the town and high-street centres, in a dark render pier;
+  * one at every petrol station (16), in a brick housing with a lit sign at the edge of the forecourt.
+  * A machine that's been ripped out leaves a hole in the wall until it's refitted.
 * **Two ways in:**
   * **The Flapper One**, a rare hacking gadget. You get it from the developer menu (Items → Street jobs), or about one in twenty bank vault hauls has one. Hacking takes 10 seconds at the machine and pays £1,500–4,000. Someone may ring it in, and the machine is empty for half an hour.
   * **The ram raid.** Take the farmer's backhoe from a field (`src/farms.js`). Reverse it up to a machine until the digging arm touches it, and it hooks on. Drive off and the machine is torn out and dragged behind on a chain. The alarm brings three stars of police straight away. Get out and the machine drops where it is. Once you've lost the police, break it open on foot for £8,000–16,000. A new machine goes in an hour later.
