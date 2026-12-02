@@ -227,6 +227,7 @@ export class Combat {
     if (busy || !w || w.melee) I.aimLatch = false;   // (a tapped Aim lasts until tapped again or the gun goes away)
     const held = !busy && !!w && !w.melee && (I.held.has('aim') || !!I.aimLatch || !!G.controller?.padAim);
     const was = s.aimHeld; s.aimHeld = held;
+    if (held && !was && i === B.active) G.haptics?.aimIn?.();   // (v0.89) the gun comes up
     if (!held && was) this.scopeZoom = 1;
     // free aim: no lock, no snapping on to people, Next and swipes do nothing
     if (!G.aimAssist) { s.lock = null; s.hover = null; this.swipe = null; I.consume('nextTarget'); if (held) s.aimT = Math.max(s.aimT, 0.35); return; }
@@ -253,9 +254,25 @@ export class Combat {
       else { if ((s.losT = (s.losT || 0) - dt) <= 0) { s.losT = 0.25; s.lostT = this.clearTo(_b.set(me.x, me.y + 1.45, me.z), L) ? 0 : (s.lostT || 0) + 0.25; } if (s.lostT > 1) this.acquire(i, w); }
     } else if ((s.reacq = (s.reacq || 0) - dt) <= 0) { s.reacq = 0.3; this.acquire(i, w); }
   }
+  // (v0.89) a scope's sway: the rifle moves with your breathing and heartbeat, more at 8x; hold your breath (L3 on a
+  // pad, Shift, or the scope's Hold Breath button) to steady it for about four seconds, then it shakes while you
+  // get your breath back. Returns the aim offset [yaw, pitch] in radians for this frame (player.js adds it to the
+  // scoped view, so the rounds go where the reticle has drifted to).
+  scopeSway(dt, scoped) {
+    const B = this.breath ||= { t: 0, hold: 0, tired: 0, held: false };
+    B.t += dt;
+    if (!scoped) { B.hold = 0; B.tired = Math.max(0, B.tired - dt); B.held = false; return [0, 0]; }
+    const I = this.G.input, want = !!(I.held.has('breath') || this.G.controller?.padBreath);
+    if (want && B.tired <= 0 && B.hold < 4) { if (!B.held) this.G.haptics?.select?.(); B.held = true; B.hold += dt; }
+    else { if (B.held) { B.held = false; if (B.hold >= 4) B.tired = 2.2; } B.hold = Math.max(0, B.hold - dt * 0.8); if (B.tired > 0) B.tired -= dt; }
+    const amp = (this.scopeZoom === 2 ? 0.0042 : 0.0028) * (B.held ? 0.12 : B.tired > 0 ? 2.1 : 1);
+    const t = B.t;
+    return [amp * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3 + 1.1)), amp * 0.8 * (Math.sin(t * 1.3 + 0.4) + 0.35 * Math.sin(t * 3.1))];
+  }
   toggleScopeZoom() {
     this.scopeZoom = this.scopeZoom === 2 ? 1 : 2;
     this.G.audio?.tap?.('tile', 0.14, this.scopeZoom === 2 ? 2.4 : 1.8);
+    this.G.haptics?.scope?.();
     return this.scopeZoom;
   }
   // not locked, weapon out: whoever is close to the crosshair (the crosshair snaps to them and goes red; firing
@@ -298,7 +315,7 @@ export class Combat {
     if (s.reloadT > 0) {
       s.reloadT -= dt;
       for (const c of s.cues) if (!c.done && (w?.reload || 2) - s.reloadT >= c.at) { c.done = true; this.sample(c.name, b.x, b.y + 1.2, b.z, 0.6); }
-      if (s.reloadT <= 0 && w) s.mag[w.key] = w.mag;
+      if (s.reloadT <= 0 && w) { s.mag[w.key] = w.mag; if (i === this.G.brothers.active) this.G.haptics?.reloaded?.(); }
     }
     if (s.move) { s.move.t += dt; if (s.move.t > s.move.dur) s.move = null; }
     if (s.slash) { s.slash.t += dt; if (s.slash.t > 0.42) s.slash = null; }
@@ -316,7 +333,7 @@ export class Combat {
     const want = w.automatic ? held || pressed : s.queued;
     if (want && s.reloadT <= 0 && s.fireT <= 0 && s.aim >= 0.22) this.aim(i, w, true);
     if (!want || s.reloadT > 0 || s.fireT > 0 || s.aim < 0.22) return;
-    if ((s.mag[w.key] ?? w.mag) <= 0) { this.reload(i); return; }
+    if ((s.mag[w.key] ?? w.mag) <= 0) { if (i === this.G.brothers.active && s.reloadT <= 0) this.G.haptics?.dry?.(); this.reload(i); return; }
     s.queued = false;
     s.fireT = shotInterval(w);
     s.mag[w.key] = (s.mag[w.key] ?? w.mag) - 1;

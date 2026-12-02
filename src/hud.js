@@ -98,12 +98,21 @@ export class Hud {
     I.bindButton(this.el('bNext'), 'nextTarget');
     // the reticle: per-weapon custom sight (pistol, smg, shotgun ring, rifle holo dot), dynamic bloom, hitmarker
     this.reticleEl = document.createElement('div'); this.reticleEl.id = 'reticle'; this.reticleEl.hidden = true;
-    this.reticleEl.innerHTML = '<i class="c"></i><i class="t n"></i><i class="t s"></i><i class="t e"></i><i class="t w"></i><i class="sgRing"></i><i class="b tl"></i><i class="b tr"></i><i class="b bl"></i><i class="b br"></i><i class="hm a"></i><i class="hm b"></i>';
+    this.reticleEl.innerHTML = '<i class="c"></i><i class="t n"></i><i class="t s"></i><i class="t e"></i><i class="t w"></i><i class="sgRing"></i><i class="b tl"></i><i class="b tr"></i><i class="b bl"></i><i class="b br"></i><i class="hm a"></i><i class="hm b"></i><i class="op">'
+      // (v0.89) red dot (pistols), holographic ring (SMGs), ACOG chevron with bullet-drop stadia (rifles), range ladder (RPG)
+      + '<svg class="rd" width="14" height="14" viewBox="-7 -7 14 14"><circle r="2.2" fill="#ff3324"/><circle r="4.5" fill="none" stroke="rgba(255,60,40,.35)" stroke-width="1"/></svg>'
+      + '<svg class="holo" width="64" height="64" viewBox="-32 -32 64 64"><circle r="24" fill="none" stroke="#ff3a2e" stroke-width="1.6"/><circle r="1.8" fill="#ff3a2e"/><path d="M0-24v-5M0 24v5M-24 0h-5M24 0h5" stroke="#ff3a2e" stroke-width="1.6"/></svg>'
+      + '<svg class="acog" width="60" height="70" viewBox="-30 -20 60 70"><path d="M-7 7L0 0L7 7" fill="none" stroke="#ffb020" stroke-width="2.2" stroke-linejoin="round"/><path d="M0 0v34" stroke="rgba(20,20,20,.9)" stroke-width="1.2"/><path d="M-6 14h12M-5 21h10M-4 28h8M-3 34h6" stroke="rgba(20,20,20,.9)" stroke-width="1.2"/><circle r="15" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1"/></svg>'
+      + '<svg class="ladder" width="70" height="80" viewBox="-35 -10 70 80"><path d="M0-6v6M-10 0h20" stroke="#ffb347" stroke-width="2"/><path d="M-14 16h28M-12 32h24M-10 48h20" stroke="#ffb347" stroke-width="1.4"/><text x="18" y="20" fill="#ffb347" font-size="8" font-weight="800" font-family="monospace">50</text><text x="16" y="36" fill="#ffb347" font-size="8" font-weight="800" font-family="monospace">100</text><text x="14" y="52" fill="#ffb347" font-size="8" font-weight="800" font-family="monospace">150</text></svg>'
+      + '</i>';
     document.body.appendChild(this.reticleEl);
     // full-screen optical sniper scope overlay (v0.79) with mil-dot crosshairs, rangefinder & 4x/8x zoom toggle
     const sc = this.scopeEl = document.createElement('div'); sc.id = 'sniperScope'; sc.hidden = true;
-    sc.innerHTML = `<div class="scLens"><div class="scLine h"></div><div class="scLine v"></div><div class="scDot"></div><div class="scTicks h"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scTicks v"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scHud"><span class="scDist">--- m</span><span class="scMag">4×</span></div></div><button class="scZoomBtn" type="button" aria-label="Toggle scope zoom">ZOOM 4× / 8×</button>`;
+    sc.innerHTML = `<div class="scLens"><div class="scLine h"></div><div class="scLine v"></div><div class="scDot"></div><div class="scTicks h"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scTicks v"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scHud"><span class="scDist">--- m</span><span class="scMag">4×</span></div></div><div class="scShade"></div><div class="scGlare"></div><div class="scBreath"><i></i></div><button class="scZoomBtn" type="button" aria-label="Toggle scope zoom">ZOOM 4× / 8×</button><button class="scBreathBtn" type="button" aria-label="Hold breath">HOLD BREATH</button>`;
     sc.querySelector('.scZoomBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.G.combat?.toggleScopeZoom?.(); });
+    { const bb = sc.querySelector('.scBreathBtn'), I0 = this.G.input;
+      bb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); I0.held.add('breath'); });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) bb.addEventListener(ev, () => I0.held.delete('breath')); }
     document.body.appendChild(sc);
     // ADS optical sights for non-sniper guns (v0.80): Reflex Red-Dot (pistols), EOTech Holo (SMGs), 2x ACOG (rifles)
     const op = this.opticEl = document.createElement('div'); op.id = 'opticOverlay'; op.hidden = true;
@@ -266,6 +275,11 @@ export class Hud {
         if (dEl && dEl.textContent !== distTxt) dEl.textContent = distTxt;
         if (mEl && mEl.textContent !== magTxt) mEl.textContent = magTxt;
         this.scopeEl.classList.toggle('on', !!R?.on);
+        // (v0.89) the scope's shadow follows the sway (the eye off the scope's axis); the breath meter
+        const sw = G.brothers.scopeSway || [0, 0], k = innerHeight * 6;
+        this.scopeEl.style.setProperty('--sx', (-sw[0] * k).toFixed(1) + 'px'); this.scopeEl.style.setProperty('--sy', (sw[1] * k).toFixed(1) + 'px');
+        const Bq = C.breath, left = Bq ? (Bq.tired > 0 ? 0 : 1 - Bq.hold / 4) : 1;
+        const bm = this.scopeEl.querySelector('.scBreath i'); if (bm) { bm.style.width = (left * 100).toFixed(0) + '%'; bm.style.background = Bq?.tired > 0 ? '#ff5a4a' : Bq?.held ? '#7cf0ff' : '#8ff5c6'; }
       }
     }
     const show = !scopeOn && (aiming || (gun && s.aim > 0.2) || (gun && G.brothers?.firstPerson));

@@ -174,7 +174,11 @@ export class Brothers {
       const ex = me.x + Math.cos(lookYaw) * 0.12, ey = me.y + (scopeActive ? 1.64 : 1.62) + bobY, ez = me.z + Math.sin(lookYaw) * 0.12;
       c.x = ex; c.y = ey; c.z = ez;
       G.camera.position.set(ex, ey, ez);
-      G.camera.lookAt(ex + Math.cos(lookYaw) * cp * 20, ey - spP * 20, ez + Math.sin(lookYaw) * cp * 20);
+      // (v0.89) a scope sways with the breathing; held breath steadies it (combat.scopeSway)
+      const sw = C?.scopeSway?.(dt, scopeActive) || [0, 0];
+      this.scopeSway = sw;
+      const sy = lookYaw + sw[0], spS = Math.sin(c.pitch + sw[1]), cpS = Math.cos(c.pitch + sw[1]);
+      G.camera.lookAt(ex + Math.cos(sy) * cpS * 20, ey - spS * 20, ez + Math.sin(sy) * cpS * 20);
       this.setNear(0.06);
       // Keep Cal's heading aligned with view direction in first-person
       me.heading = lookYaw;

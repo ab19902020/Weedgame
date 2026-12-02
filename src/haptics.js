@@ -8,6 +8,15 @@
 // real trigger (a heavy one for a shotgun or a rifle); driving, R2 stiffens with speed and L2 firms up under the
 // brakes. The lightbar shows the brother you're playing, and flashes red and blue in a police pursuit.
 const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+// per-weapon recoil feel (weaponsData.js keys): [delay ms, strong motor, weak motor, ms]
+const HIT = {
+  pistol: [[0, 0.3, 0.75, 55]], heavy: [[0, 0.55, 0.85, 75], [70, 0.15, 0.3, 40]],
+  uzi: [[0, 0.22, 0.55, 38]], smg: [[0, 0.16, 0.42, 34]],
+  shotgun: [[0, 1, 0.9, 110], [95, 0.55, 0.3, 120]], sawnoff: [[0, 1, 1, 130], [80, 0.7, 0.4, 140]],
+  ak: [[0, 0.45, 0.6, 50]], carbine: [[0, 0.38, 0.55, 45]],
+  sniper: [[0, 1, 0.95, 140], [150, 0.35, 0.2, 260]],
+  rpg: [[0, 0.7, 0.4, 120], [110, 1, 0.6, 420]], grenade: [[0, 0.25, 0.3, 60]],
+};
 
 export class Haptics {
   constructor(G) {
@@ -34,11 +43,23 @@ export class Haptics {
     try { window.GCNative?.rumble?.(strong, weak, ms | 0); } catch {}
   }
   // the moments
+  // (v0.89) every gun its own feel in the hands: a pistol's sharp snap, a shotgun's deep double thump, an automatic
+  // rifle's quick buzz per round, the sniper's heavy kick with an echo, the rocket launcher's long roll. On a
+  // DualSense the right trigger also thumps back on every shot (DualSenseHID kick).
   shot(w) {
-    const heavy = w.pellets ? 1 : w.hold === 'rifle' ? 0.75 : w.bolt ? 0.9 : 0.45;
-    this.rumble(0.35 + heavy * 0.6, 0.6 + heavy * 0.3, 70 + heavy * 90);
+    const k = w?.key || '', heavy = w.pellets ? 1 : w.hold === 'rifle' ? 0.75 : w.bolt ? 0.9 : 0.45;
+    const P = HIT[k] || (w.pellets ? HIT.shotgun : w.hold === 'rifle' ? HIT.ak : w.hold === 'smg' ? HIT.uzi : HIT.pistol);
+    this.pattern(P);
     this.ds?.kick(heavy);
   }
+  // a pattern of rumbles: [[delay ms, strong, weak, ms], ...]
+  pattern(P) {
+    for (const [at, a, b, ms] of P) { if (at <= 0) this.rumble(a, b, ms); else setTimeout(() => this.rumble(a, b, ms), at); }
+  }
+  aimIn() { this.rumble(0.05, 0.2, 30); }                  // the gun comes up
+  scope() { this.rumble(0, 0.25, 26); }                     // the scope's zoom clicks round
+  dry() { this.rumble(0, 0.32, 18); }                       // click: empty
+  reloaded() { this.pattern([[0, 0.25, 0.3, 40], [90, 0.4, 0.2, 50]]); }   // the magazine in, the bolt home
   hit(kick) { this.rumble(kick ? 0.7 : 0.45, kick ? 0.5 : 0.35, kick ? 120 : 80); }
   crash(speed) { const k = clamp01((speed - 1.5) / 14); if (k > 0) this.rumble(0.3 + 0.7 * k, 0.2 + 0.6 * k, 120 + 260 * k); }
   tick() { this.rumble(0, 0.18, 22); }
@@ -70,8 +91,10 @@ export class Haptics {
       const sp = Math.abs(car.sp ?? car.v ?? 0);
       R = 'gas' + Math.min(5, Math.floor(sp / 7)); L = (car.ph?.slip || 0) > 0.5 ? 'abs' : 'brake';
     }
+    // (v0.89) a shot: R2 goes rigid for a moment, a thump back into the finger, then back to its resting feel
+    if (ds.kickT > 0) R = 'kick';
     const key = R + '|' + L;
-    if (key !== this.lastTrig || ds.kickT > 0) { this.lastTrig = key; ds.triggers(R, L); }
+    if (key !== this.lastTrig) { this.lastTrig = key; ds.triggers(R, L); }
     ds.kickT = Math.max(0, ds.kickT - dt);
     // lightbar: the brother's colour; red and blue in a pursuit
     const P = G.police?.player, chase = P && P.state && P.state !== 'none';   // wanted (wanted.js): seen or searched for
@@ -103,7 +126,7 @@ function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ 
 // trigger shapes: [mode, params...]: 0x05 off, 0x01 continuous resistance (start, force), 0x02 a section of
 // resistance (start, end, force: squeezed through, it gives like a trigger breaking)
 const TRIG = {
-  off: [0x05], aim: [0x01, 40, 70], pistol: [0x02, 70, 150, 200], rifle: [0x02, 60, 140, 160], heavy: [0x02, 80, 175, 255],
+  off: [0x05], aim: [0x01, 40, 70], kick: [0x01, 0, 255], pistol: [0x02, 70, 150, 200], rifle: [0x02, 60, 140, 160], heavy: [0x02, 80, 175, 255],
   brake: [0x01, 30, 90], abs: [0x01, 30, 150],
   reel0: [0x01, 0, 10], reel1: [0x01, 0, 50], reel2: [0x01, 0, 90], reel3: [0x01, 0, 130], reel4: [0x01, 0, 180], reel5: [0x01, 0, 240],
   gas0: [0x01, 10, 20], gas1: [0x01, 10, 50], gas2: [0x01, 10, 80], gas3: [0x01, 10, 110], gas4: [0x01, 10, 140], gas5: [0x01, 10, 170],

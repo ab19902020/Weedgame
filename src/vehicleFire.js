@@ -423,7 +423,7 @@ export class VehicleFires {
         e.vy -= 9.81 * dt; e.vx *= Math.exp(-0.3 * dt); e.vz *= Math.exp(-0.3 * dt);
         e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
         // a trail: flame on it and a thread of smoke behind
-        if ((e._tr = (e._tr || 0) - dt) <= 0) { e._tr = 0.045; G.fireFx.puff(e.x, e.y, e.z, 0, 0.6, 0, 2.2, 0.25, 1.2, 0.05, 0.6, 0.7, 0, 1); G.fireFx.flame(1, e.x, e.y, e.z, 0, 0.5, 0, 0.35, 0.35, 0.15, 1, 3, 1.4, 1, 0); }
+        if ((e._tr = (e._tr || 0) - dt) <= 0) { e._tr = 0.045; G.fireFx.puff?.(e.x, e.y, e.z, 0, 0.6, 0, 2.2, 0.25, 1.2, 0.05, 0.6, 0.7, 0, 1); G.fireFx.flame?.(1, e.x, e.y, e.z, 0, 0.5, 0, 0.35, 0.35, 0.15, 1, 3, 1.4, 1, 0); }
         const g = G.tiles.ground(e.x, e.z, e.y + 1);
         if (g != null && e.y <= g + 0.1 && e.vy < 0) { e.air = false; e.y = g; e.t = 0; G.breakables?.debris?.spark?.(8, e.x, g + 0.1, e.z, e.vx * 0.2, 1, e.vz * 0.2, 3); }
         continue;

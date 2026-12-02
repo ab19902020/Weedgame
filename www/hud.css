@@ -845,3 +845,20 @@ body.story-cine #btns, body.story-cine #touch, body.story-cine #mini, body.story
 #bSpecial.on.deadeye .spFill { opacity: 0.82; }
 #bSpecial.on.focus { border-color: #44eeff; box-shadow: 0 0 22px rgba(32,225,255,0.75); transform: scale(1.05); }
 #bSpecial.on.focus .spFill { opacity: 0.82; }
+
+/* (v0.89) scope: a shadow ring that follows the sway, lens glare, the breath meter and Hold Breath button */
+#sniperScope{--sx:0px;--sy:0px}
+#sniperScope .scShade{position:absolute;inset:-20%;pointer-events:none;background:radial-gradient(circle at calc(50% + var(--sx)) calc(50% + var(--sy)),transparent 0 33vh,rgba(0,0,0,.55) 37vh,transparent 38vh)}
+#sniperScope .scGlare{position:absolute;left:50%;top:50%;width:74vh;height:74vh;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 32% 26%,rgba(170,220,255,.10),transparent 38%),radial-gradient(circle at 50% 50%,transparent 60%,rgba(60,120,160,.10) 72%,rgba(255,120,60,.06) 76%,transparent 80%)}
+#sniperScope .scBreath{position:absolute;left:50%;bottom:9%;width:160px;height:5px;margin-left:-80px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}
+#sniperScope .scBreath i{display:block;height:100%;width:100%;background:#8ff5c6;transition:width .1s linear}
+#sniperScope .scBreathBtn{position:fixed;right:max(18px,env(safe-area-inset-right));top:58%;pointer-events:auto;padding:10px 14px;border-radius:999px;border:2px solid #8ff5c6;background:rgba(10,16,26,.88);color:#fff;font:800 13px/1 system-ui,sans-serif;cursor:pointer;touch-action:none}
+body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{display:none}
+/* (v0.89) aiming down sights: a compact optic for each weapon, never a frame over the screen */
+#reticle .op{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+#reticle.ads .op{display:block}
+#reticle.ads .c,#reticle.ads .t,#reticle.ads .sgRing{opacity:0}
+#reticle.ads.w-shotgun .sgRing{opacity:1}
+#reticle .op svg{display:none;overflow:visible;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}
+#reticle.ads.w-pistol .op .rd,#reticle.ads.w-smg .op .holo,#reticle.ads.w-rifle .op .acog,#reticle.ads.w-rpg .op .ladder,#reticle.ads.w-grenade .op .rd{display:block}
+#reticle.on.ads .op svg{filter:drop-shadow(0 0 3px rgba(255,60,48,.9))}

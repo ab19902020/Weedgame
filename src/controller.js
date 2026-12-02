@@ -6,6 +6,8 @@
 //             (Kerb rides, phone.js), touchpad or Share the map, Options pause
 //   driving   R2 accelerate, L2 brake / reverse, R1 handbrake (Cross too), L3 horn, Triangle get out,
 //             D-pad right headlights / full beam, touchpad camera, D-pad down start a race / reset the car in a race
+//   mod shop  D-pad / left stick move, Cross preview then buy (or open), Circle back, Triangle camera, Square spin,
+//             right stick orbit, L2 / R2 zoom, L1 / R1 jump, Options leave (Triangle at a garage drives in)
 //   menus     D-pad or left stick move between buttons (any direction), Cross choose, Circle back, Options close;
 //             on the map: left stick pans, L1 / R1 zoom, Triangle drops a waypoint
 //   pointer   the pub games and the console games in the living room get a pointer on the left stick:
@@ -42,6 +44,8 @@ export class Controller {
     const frame = document.querySelector('#homeTV.playing iframe'), pub = document.getElementById('gamePanel');
     if (frame || pub) { this.pointer(dt, pad, tap, up, axis, frame, pub); this.previous = buttons; return; }
     this.showCursor(false);
+    // ---- the customs garage's mod shop (garage.js): its own menu, driven like GTA's
+    if (G.garage?.open) { this.garagePad(dt, pad, tap, axis, buttons); this.previous = buttons; return; }
     // ---- Options: the pause menu (it closes any other panel first)
     if (tap(OPT) || tap(PS)) {
       if(G.radio?.opened){G.radio.close();this.previous=buttons;return;}
@@ -89,9 +93,17 @@ export class Controller {
     this.edgeT = Math.abs(axis(2)) > 0.92 ? (this.edgeT || 0) + dt : 0;
     const boost = 1 + Math.min(0.6, Math.max(0, this.edgeT - 0.25) * 2);
     I.look.dx += cv(axis(2)) * dt * 260 * boost; I.look.dy += cv(axis(3)) * dt * 200;
+    // (Triangle at a customs garage, stopped in your car: drive in, garage.js)
+    if (tap(TRI) && car && G.garage?.at && !G.garage.open) { G.garage.enter(); this.previous = buttons; return; }
     if (tap(TRI)) I.pressed.add('use');
-    if (tap(DOWN)) I.pressed.add('race');   // start a race at a start line; in a race, reset the car (racing.js)
-    if (tap(UP)) G.phone?.toggle(true);
+    // (v0.89) looking through a scope: D-pad up / down zoom in / out, L3 holds your breath
+    const scoped = !car && G.brothers?.scopeActive;
+    this.padBreath = scoped && buttons[L3];
+    if (scoped && (tap(UP) || tap(DOWN))) { const z = G.combat?.scopeZoom || 1; if ((tap(UP) && z === 1) || (tap(DOWN) && z === 2)) G.combat?.toggleScopeZoom?.(); }
+    else {
+      if (tap(DOWN)) I.pressed.add('race');   // start a race at a start line; in a race, reset the car (racing.js)
+      if (tap(UP)) G.phone?.toggle(true);
+    }
     if (tap(SHARE)) H.toggleMap(true);
     if (car) {
       I.padY = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
@@ -113,7 +125,7 @@ export class Controller {
       if (tap(R2)) I.pressed.add('hit');
       this.padFire = !!buttons[R2];
       this.padAim = !!buttons[L2];
-      if (gun && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
+      if (gun && !scoped && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
       if (tap(L1)) { I.pressed.add('wheel'); this.wheelPick = null; }
       if (tap(R1)) I.pressed.add('pickup');
       // lock-on aiming (Settings): a flick of the right stick (or R3) moves the lock to the next target. Free aim:
@@ -127,6 +139,30 @@ export class Controller {
       else if (tap(LEFT) || tap(RIGHT)) G.brothers.cam.yaw += (tap(LEFT) ? -1 : 1) * Math.PI / 2;
     }
     this.previous = buttons;
+  }
+  // the mod shop (v0.89): D-pad / left stick move (held: repeat), Cross preview → buy / open, Circle back, Triangle
+  // camera angle, Square spin, right stick orbit, L2 / R2 zoom, L1 / R1 jump eight items, Options leave
+  garagePad(dt, pad, tap, axis, buttons) {
+    const Gr = this.G.garage;
+    const sx = axis(0), sy = axis(1);
+    let dir = tap(UP) ? [0, -1] : tap(DOWN) ? [0, 1] : tap(LEFT) ? [-1, 0] : tap(RIGHT) ? [1, 0] : null;
+    const held = buttons[UP] ? [0, -1] : buttons[DOWN] ? [0, 1] : buttons[LEFT] ? [-1, 0] : buttons[RIGHT] ? [1, 0] : Math.hypot(sx, sy) > 0.6 ? (Math.abs(sx) > Math.abs(sy) ? [Math.sign(sx), 0] : [0, Math.sign(sy)]) : null;
+    if (!dir && held) {
+      const key = held.join(); this.rep -= dt;
+      if (key !== this.lastDir) { dir = (buttons[UP] || buttons[DOWN] || buttons[LEFT] || buttons[RIGHT]) ? null : held; this.rep = 0.38; this.lastDir = key; }
+      else if (this.rep <= 0) { dir = held; this.rep = 0.09; }
+    } else if (!held) this.lastDir = null;
+    if (dir) Gr.padMove(dir[0], dir[1]);
+    if (tap(L1)) Gr.padMove(0, -8, true); if (tap(R1)) Gr.padMove(0, 8, true);
+    if (tap(X)) Gr._activate(Gr.hi);
+    else if (tap(O)) Gr._back();
+    else if (tap(OPT) || tap(PS)) Gr.exitShop();
+    if (tap(TRI)) Gr._cycleCamPreset();
+    if (tap(SQ)) { Gr.autoOrbit = !Gr.autoOrbit; Gr._renderPanel(); }
+    const rx = axis(2), ry = axis(3);
+    if (Math.abs(rx) > 0.05 || Math.abs(ry) > 0.05) { Gr.autoOrbit = false; Gr.orbitYaw -= rx * dt * 2.2; Gr.orbitPitch = Math.max(0.05, Math.min(0.58, Gr.orbitPitch + ry * dt * 1.2)); }
+    const zoom = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
+    if (Math.abs(zoom) > 0.05) Gr.orbitDist = Math.max(4.2, Math.min(7.8, Gr.orbitDist + zoom * dt * 3));
   }
   // the panel the controller is in, if any (topmost first)
   panel() {

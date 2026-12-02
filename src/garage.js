@@ -703,7 +703,7 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
   _updatePrompt() {
     if (!this._promptBtn) return;
     if (this.at && !this.open) {
-      this._promptBtn.textContent = `🔧 Enter Garage · ${this.at.name}`;
+      this._promptBtn.textContent = `🔧 ${this.G.padActive ? '△' : 'E'} Enter Garage · ${this.at.name}`;
       this._promptBtn.style.display = 'block';
     } else {
       this._promptBtn.style.display = 'none';
@@ -797,6 +797,8 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
       { swatch: m.rainbow ? 'linear-gradient(135deg,#ff0066,#ffcc00,#00ff88,#00aaff,#aa00ff)' : m.hex != null ? sw(m.hex) : 'repeating-linear-gradient(45deg,#333 0 4px,#222 4px 8px)' })), { grid: true, cam: 5 });
     if (key === 'plate') return list('Plates', [
       { input: true },
+      // (for a controller, with no keyboard: a fresh UK-style registration each time it's highlighted)
+      pick('Random Registration', false, 250, () => { const L = 'ABCDEFGHJKLMNOPRSTUVWXYZ', r = () => L[Math.floor(Math.random() * L.length)], dd = () => String(Math.floor(Math.random() * 10)); d.plateText = r() + r() + dd() + dd() + ' ' + r() + r() + r(); }, { desc: 'A new registration, UK style' }),
       ...PLATE_STYLES.map(st => pick(st.name, (fc.plateStyle || 0) === st.id, st.cost, () => { d.plateStyle = st.id; if (!d.plateText) d.plateText = 'GC 24 PRO'; }, { swatch: st.rearBg })),
     ], { cam: 3 });
     if (key === 'perf') return list('⚡ Performance', TUNE_UPGRADES.filter(u => u.key !== 'armour').map(u => ({
@@ -829,6 +831,19 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
     this._resetPreview();
     const it = M.items[i]; if (it.preview) { it.preview(); this._applyDraftLive(); }
     this._renderPanel();
+  }
+
+  // move the highlight by a step (controller.js): up / down a row (a grid's row), left / right along a grid's row;
+  // `jump` moves by a whole page in a list
+  padMove(dx, dy, jump = false) {
+    const M = this._menuNow; if (!M || !M.items.length) return;
+    const n = M.items.length, cols = M.grid ? Math.max(1, this._gridCols || 5) : 1;
+    const step = jump ? dy : M.grid ? (dy ? dy * cols : dx) : (dy || 0);
+    if (!step) return;
+    let i = Math.max(0, Math.min(n - 1, this.hi + step));
+    while (M.items[i]?.input && i > 0 && i < n - 1) i += Math.sign(step);
+    if (M.items[i]?.input) return;
+    this._highlight(i);
   }
 
   _activate(i) {
@@ -925,6 +940,7 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
     html += `<div class="ms-desc">${desc}</div>`;
     const canBuy = it && !it.enter && (it.preview || it.action) && !it.fit;
     const goLabel = !it ? 'Select' : it.enter ? 'Open' : it.fit ? 'Fitted' : it.action === 'repair' ? 'Repair £150' : `Buy ${it.price ? '£' + it.price.toLocaleString() : ''}`.trim();
+    if (this.G.padActive) html += `<div class="ms-desc" style="min-height:0;padding:5px 12px;font-size:11px;color:#9aa7b8">✕ Select · ○ Back · △ Camera · ▢ Spin · R-stick Orbit · L2/R2 Zoom · Options Exit</div>`;
     html += `<div class="ms-foot"><button class="ms-btn" data-a="back">${crumbs > 1 ? '‹ Back' : 'Exit'}</button><button class="ms-btn go" data-a="go" ${it && (it.enter || canBuy) ? '' : 'disabled'}>${goLabel}</button></div>`;
     p.innerHTML = html;
     p.querySelectorAll('[data-i]').forEach(el => { el.onclick = () => this._activate(+el.dataset.i); });
