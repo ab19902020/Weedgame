@@ -25,11 +25,19 @@ export const ROLES = {
     // the source is 1.885 m to the crown; in-place walk and run cover about 1.3 and 3.6 m/s
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
   },
+  // (v0.90) a police officer on foot, up close: the Drive assets' "Benjamin" (shirt, tie and cap, his own textures)
+  // re-skinned on to the casual man's rig, so he has the same clips (tools/characters/officer_blender.py)
+  officer: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
+  },
 };
 function roleOf(a) {
   if (a.previewRole) return a.previewRole;
   if (a.id === 'brother0') return 'cal';
-  if (a.rig && !a.dead && !a.impact && !a.carried && !(a.fall > 0.05) && a.mode !== 'inCar') return a.rig;   // (down or hurt: the crowd's reactions draw them, humans.js)
+  if (a.rig && !a.dead && !a.impact && !a.carried && !(a.fall > 0.05) && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;   // (sat on a bench: the crowd's seated figure, humans.js)   // (down or hurt: the crowd's reactions draw them, humans.js)
   return null;
 }
 // the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes
