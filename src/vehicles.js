@@ -284,6 +284,7 @@ function buildModel(def, key, lod = 0) {
   return g;
 }
 
+const NG_N = 2;   // (env.js NG)
 const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, BMX_LEG = { cx: -.145, cy: .296, r: .155, hx: -.2, hy: .82, seg: .36 };
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
@@ -440,6 +441,28 @@ export class VehicleRenderer {
     }
     S.p = Math.max(-0.14, Math.min(0.14, S.p)); S.r = Math.max(-0.16, Math.min(0.16, S.r));
   }
+  // (v0.90b) the underglow of the two cars with neon nearest the camera, as light on the world round them (env.js ng*)
+  neonLights(vehicles, cam) {
+    const lit = this._ngLit ||= new Set(), pick = this._ngPick ||= []; lit.clear(); pick.length = 0;
+    for (const v of vehicles) {
+      if (!(v.custom?.neon > 0) || v.burnt || v.hidden || !v.def) continue;
+      const nc = NEON_COLOURS[v.custom.neon]; if (!nc || (nc.hex == null && !nc.rainbow)) continue;
+      const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 90 * 90) continue;
+      pick.push([d2, v, nc]);
+    }
+    pick.sort((a, b) => a[0] - b[0]);
+    const n = Math.min(NG_N, pick.length), night = U.night.value, t = performance.now() / 1000;
+    for (let i = 0; i < n; i++) {
+      const [, v, nc] = pick[i], def = v.def; lit.add(v);
+      if (nc.rainbow) this._c.setHSL((t * 0.12 + i * 0.3) % 1, 1, 0.5); else this._c.setHex(nc.hex);
+      const k = 0.9 + night * 2.6;
+      U['ngP' + i].value.set(v.x, (v.y || 0) + 0.2, v.z, v.heading);
+      U['ngS' + i].value.set(def.L / 2 + 0.85, def.W / 2 + 0.8, 0, 0);
+      U['ngC' + i].value.set(this._c.r * k, this._c.g * k, this._c.b * k, 0);
+    }
+    for (let i = n; i < NG_N; i++) U['ngC' + i].value.set(0, 0, 0, 0);
+    U.ngN.value = n;
+  }
   draw(vehicles, cam, maxDist = 700, camInfo = null, budget = null) {
     const counts = this._cn ||= {}, countsFar = this._cf ||= {}, hasShadow = this._hs ||= {}, riderShadow = this._rs ||= {};
     for (const k in MODELS) { counts[k] = 0; countsFar[k] = 0; hasShadow[k] = false; }
@@ -447,6 +470,7 @@ export class VehicleRenderer {
     this.feet.count=0;this.drivingLamp.intensity=0;
     for(const mesh of this.legs) mesh.count=0;
     let wn = 0, sn = 0, nn = 0;
+    this.neonLights(vehicles, cam);
     resetCustomSlots();
     if (this.plateEntries?.size) { for (const pe of this.plateEntries.values()) pe.grp.visible = false; }
     if (this.spoilerEntries?.size) { for (const se of this.spoilerEntries.values()) se.grp.visible = false; }
@@ -545,7 +569,9 @@ export class VehicleRenderer {
       // Underglow neon (v0.90): a soft oval of light locked under the car, on the same steady ground pose its wheels sit
       // on (v0.89 re-fitted it to the road under it every frame, so it rocked and slid about as the car drove over
       // bumps and camber), lifted clear of the tarmac; no tubes (they read as boxes)
-      if (v.custom?.neon > 0 && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3) {
+      // (v0.90b) the nearest two are lit as real light on the ground instead (neonLights, materials.js lightPool), so it
+      // lies on the kerb, the pavement and every bump the way light does; the quad is for the ones further off
+      if (v.custom?.neon > 0 && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3 && !this._ngLit.has(v)) {
         const nc = NEON_COLOURS[v.custom.neon];
         if (nc && (nc.hex != null || nc.rainbow)) {
           this._sm.makeScale(def.L * 1.5, 1, def.W * 1.75).premultiply(this._g);

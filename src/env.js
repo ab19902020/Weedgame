@@ -74,11 +74,19 @@ export const U = {
   hlP0: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP1: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP2: uniform(new THREE.Vector4(0, -1000, 0, 0.6)),
   hlF0: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF1: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF2: uniform(new THREE.Vector4(1, 0, 0, 0)),
   hlC0: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC1: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC2: uniform(new THREE.Vector4(0, 0, 0, 50)),
+  // ---- underglow neon (vehicles.js): the two nearest cars with neon light the ground under and round them, whatever
+  // it is (road, kerb, pavement, a bump), and their own sills (materials.js lightPool). ngP: centre xyz, heading; ngS:
+  // the oval's half length and half width (m); ngC: colour times intensity. ngN: how many
+  ngN: uniform(0),
+  ngP0: uniform(new THREE.Vector4(0, -1000, 0, 0)), ngP1: uniform(new THREE.Vector4(0, -1000, 0, 0)),
+  ngS0: uniform(new THREE.Vector4(3, 1.8, 0, 0)), ngS1: uniform(new THREE.Vector4(3, 1.8, 0, 0)),
+  ngC0: uniform(new THREE.Vector4(0, 0, 0, 0)), ngC1: uniform(new THREE.Vector4(0, 0, 0, 0)),
   // active count of wet ground reflection lights (0 when dry/daytime so road/water shaders skip the loop completely)
   wetLightN: uniform(0),
 };
 export const NF = 4;   // firelights
 export const NH = 3;   // headlight pairs
+export const NG = 2;   // neon underglow lights
 // nearby point lights for wet reflections: xyz + intensity, rgb + radius
 export const NL = 16;
 export const lightPos = uniformArray(new Array(NL).fill(0).map(() => new THREE.Vector4(0, -1000, 0, 0)), 'vec4');

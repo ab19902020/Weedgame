@@ -6,7 +6,7 @@ import {
   mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, cos, dot, normalize, length, reflect, select,
   If, Loop, fwidth, int, cross, dFdx, dFdy, uniform, screenCoordinate, interleavedGradientNoise,
 } from 'three/tsl';
-import { U, noiseTex, coverTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH } from './env.js';
+import { U, noiseTex, coverTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH, NG } from './env.js';
 import { L, sAlbedo, sDetail, sAlbedoAT, perturb, perturbW, groundUV, worldToView, albedoTex } from './surfaces.js';
 import { BRAND_N, paletteBytes } from './brands.js';
 export const markFar = uniform(1e5);
@@ -89,7 +89,21 @@ export const lightPool = Fn(([p]) => {
       head.addAssign(C.xyz.mul(lobes.mul(vert).mul(fall)).mul(step(0.0, along)));
     }
   });
-  return pool.add(fire).add(head);
+  // underglow neon (vehicles.js): an oval of coloured light on whatever's under and round the car, brightest in the
+  // middle, falling off softly past the sills; only on surfaces from a little below the car up to its sills
+  const neon = vec3(0).toVar();
+  If(U.ngN.greaterThan(0.5), () => {
+    for (let i = 0; i < NG; i++) {
+      const P = U['ngP' + i], S = U['ngS' + i], C = U['ngC' + i];
+      const d = p.sub(P.xyz), f = vec2(cos(P.w), sin(P.w));
+      const along = dot(d.xz, f), lat = dot(d.xz, vec2(f.y.negate(), f.x));
+      const r = length(vec2(along.div(S.x), lat.div(S.y)));
+      const core = float(1).sub(smoothstep(0.2, 1.0, r));
+      const vert = smoothstep(-1.5, -0.5, d.y).mul(float(1).sub(smoothstep(0.12, 0.45, d.y)));
+      neon.addAssign(C.xyz.mul(core.mul(core).add(core.mul(0.35))).mul(vert));
+    }
+  });
+  return pool.add(fire).add(head).add(neon);
 });
 // wet reflection: fresnel-weighted sky + vertical light streaks from nearby lamps/vehicles
 export const skyReflection = Fn(([p, n, amount]) => {
