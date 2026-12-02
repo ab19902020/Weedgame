@@ -116,7 +116,8 @@ export async function boot(extra = {}) {
   // AgX: filmic highlight roll-off without ACES's hue shifts and over-saturation (?tm=aces to compare)
   renderer.toneMapping = Q.get('tm') === 'aces' ? THREE.ACESFilmicToneMapping : THREE.AgXToneMapping;
   renderer.shadowMap.enabled = budget.shadow.size > 0 && Q.get('shadows') !== '0';
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // (v0.89) soft-filtered: hard PCF on a phone-sized map drew stair-stepped shadows across the cars' bodywork
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.prepend(renderer.domElement);
   renderer.domElement.id = 'view';
   const scene = new THREE.Scene();
@@ -215,7 +216,10 @@ export async function boot(extra = {}) {
     // Cadence: always update on first frame or sun-angle step; otherwise follow preset cadence,
     // relaxing by +1 frame when stationary on Low/Medium or during active high-speed racing to keep dense town corners smooth.
     const inRace = G.racing?.race?.state === 'racing';
-    const cadence = inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
+    // (v0.89) while your car is moving the map is redrawn every frame: on a 2- or 3-frame cadence the car's own
+    // shadow was drawn where the car had been (3 m back at 30 m/s and 30 fps), a blocky shadow sliding over it
+    const myCar = G.brothers?.vehicleOf?.(G.brothers.me), driving = myCar && Math.abs(myCar.sp || 0) > 1.5;
+    const cadence = driving ? 1 : inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
     if (shadowInit && !sunMoved && (tick % cadence) !== 0) return;
     shadowInit = true; lastPx = px; lastPy = py;
     lc.copy(lx).multiplyScalar(px).addScaledVector(ly, py).addScaledVector(lightDir, pz);

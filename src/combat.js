@@ -510,7 +510,9 @@ export class Combat {
     const s = this.s[G.brothers.active];
     if (s) s.shake = Math.min(2.2, (s.shake || 0) + Math.max(0.2, 1.8 * (1 - dMe / 65)));
     G.haptics?.rumble?.(0.95, 0.85, 360);
-    // Fiery blast puffs, dark smoke plume & flying debris
+    // Fiery blast puffs, dark smoke plume & flying debris (v0.89: the full rocket explosion, fireFx.js, and its scorch)
+    G.fireFx?.explosion?.(pos.x, pos.y, pos.z, 1.0, 'rocket');
+    { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
     this.fx.flash(pos, UP, 2.4);
     for (let k = 0; k < 6; k++) {
       const a = k * 1.05 + Math.random() * 0.4;
@@ -543,7 +545,7 @@ export class Combat {
     for (const { v, dx, dz, falloff } of hitCars) {
       if (falloff > 0.42 && !v.burnt && G.vfire) {
         if (chainIdx === 0) {
-          G.vfire.explode(v, 'player');
+          G.vfire.explode(v, 'player', pos);   // (thrown away from where the round hit)
         } else {
           // Stagger secondary car explosions slightly for a dramatic, zero-crash chain reaction
           const delay = 0.14 + (chainIdx - 1) * 0.16;
