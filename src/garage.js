@@ -301,17 +301,17 @@ export class Garage {
     add(0.22, 4.45, 0.3, -4.42, 2.22, FZ - 0.3, 'trim'); add(0.22, 4.45, 0.3, 4.42, 2.22, FZ - 0.3, 'trim');
     add(9.06, 0.26, 0.3, 0, 4.5, FZ - 0.3, 'trim');
     add(0.08, 4.2, 0.12, -4.28, 2.1, FZ - 0.12, 'steel'); add(0.08, 4.2, 0.12, 4.28, 2.1, FZ - 0.12, 'steel');
-    add(8.9, 0.55, 0.62, 0, 4.86, FZ - 0.12, 'housing');
+    add(8.9, 0.55, 0.62, 0, 4.86, FZ - 0.12, 'trim');
     add(0.05, 4.3, 0.05, -4.55, 2.2, FZ - 0.47, 'accentGlow'); add(0.05, 4.3, 0.05, 4.55, 2.2, FZ - 0.47, 'accentGlow'); add(9.15, 0.05, 0.05, 0, 4.66, FZ - 0.47, 'accentGlow');
     // left panel: the reception window, framed and glazed, with a menu board lit beside it
     add(2.3, 2.1, 0.06, -5.85, 2.25, FZ - 0.24, 'window');
     add(2.45, 0.1, 0.14, -5.85, 1.15, FZ - 0.28, 'trim'); add(2.45, 0.1, 0.14, -5.85, 3.35, FZ - 0.28, 'trim');
     add(0.1, 2.3, 0.14, -7.03, 2.25, FZ - 0.28, 'trim'); add(0.1, 2.3, 0.14, -4.67, 2.25, FZ - 0.28, 'trim'); add(0.06, 2.1, 0.1, -5.85, 2.25, FZ - 0.28, 'trim');
-    add(2.3, 0.5, 0.04, -5.85, 3.75, FZ - 0.25, 'menu');
+    add(2.3, 0.5, 0.04, -5.85, 3.75, FZ - 0.25, 'graphic');
     // right panel: the side door (steel, with a vision panel), a small canopy and a lit sign over it
-    add(1.05, 2.15, 0.08, 5.85, 1.1, FZ - 0.26, 'door'); add(0.3, 0.55, 0.02, 5.85, 1.55, FZ - 0.31, 'window'); add(0.04, 0.04, 0.22, 5.5, 1.05, FZ - 0.36, 'chrome');
+    add(1.05, 2.15, 0.08, 5.85, 1.1, FZ - 0.26, 'steel'); add(0.3, 0.55, 0.02, 5.85, 1.55, FZ - 0.31, 'window'); add(0.04, 0.04, 0.22, 5.5, 1.05, FZ - 0.36, 'chrome');
     add(1.6, 0.08, 0.9, 5.85, 2.45, FZ - 0.7, 'trim'); add(1.5, 0.03, 0.04, 5.85, 2.41, FZ - 1.13, 'led');
-    add(1.6, 0.36, 0.04, 5.85, 2.82, FZ - 0.26, 'menu');
+    add(1.6, 0.36, 0.04, 5.85, 2.82, FZ - 0.26, 'graphic');
     // wall lanterns throwing light up and down the cladding
     for (const lx of [-7.0, -4.75, 4.75, 7.0]) { add(0.16, 0.36, 0.16, lx, 3.9, FZ - 0.35, 'trim'); add(0.1, 0.04, 0.1, lx, 4.1, FZ - 0.35, 'led'); add(0.1, 0.04, 0.1, lx, 3.7, FZ - 0.35, 'led'); }
     // on the roof: air-conditioning units and the access ladder up the side
@@ -324,8 +324,8 @@ export class Garage {
       const tot = new THREE.PlaneGeometry(0.78, 3.2); tot.rotateY(Math.PI); tot.translate(tx, 2.75, tz - 0.185); put('totem', tot);   // (facing the street, -z)
       const tot2 = new THREE.PlaneGeometry(0.78, 3.2); tot2.translate(tx, 2.75, tz + 0.185); put('totem', tot2);
       add(0.92, 0.06, 0.38, tx, 4.72, tz, 'accentGlow');
-      for (const fx of [-6.9, -4.9]) { addCyl(0.05, 4.2, fx, 2.1, tz + 0.4, 'steel', 0, 0, 6); const fl = new THREE.PlaneGeometry(0.62, 2.5); fl.rotateY(Math.PI); fl.translate(fx - 0.33, 2.9, tz + 0.4); put('flag', fl);   /* (read from the street) */ addCyl(0.36, 0.1, fx, 0.05, tz + 0.4, 'trim'); }
-      for (const px of [-7.0, 7.0]) { add(1.2, 0.55, 0.6, px, 0.28, FZ - 1.2, 'plinth'); add(1.1, 0.05, 0.5, px, 0.57, FZ - 1.2, 'soil'); for (let k = 0; k < 3; k++) addCyl(0.36, 0.5, px - 0.35 + k * 0.35, 0.82, FZ - 1.2, 'shrub', 0, 0, 7); }
+      for (const fx of [-6.9, -4.9]) { addCyl(0.05, 4.2, fx, 2.1, tz + 0.4, 'steel', 0, 0, 6); const fl = new THREE.PlaneGeometry(0.62, 2.5); fl.rotateY(Math.PI); fl.translate(fx - 0.33, 2.9, tz + 0.4); put('accent', fl);   /* (read from the street) */ addCyl(0.36, 0.1, fx, 0.05, tz + 0.4, 'trim'); }
+      for (const px of [-7.0, 7.0]) { add(1.2, 0.55, 0.6, px, 0.28, FZ - 1.2, 'plinth'); add(1.1, 0.05, 0.5, px, 0.57, FZ - 1.2, 'tyre'); for (let k = 0; k < 3; k++) addCyl(0.36, 0.5, px - 0.35 + k * 0.35, 0.82, FZ - 1.2, 'shrub', 0, 0, 7); }
     }
     // neon pillars beside the doors
     add(0.14, 3.6, 0.14, -W, 2.6, FZ - 0.24, 'accent'); add(0.14, 3.6, 0.14, W, 2.6, FZ - 0.24, 'accent');
