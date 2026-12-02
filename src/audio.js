@@ -492,6 +492,16 @@ export class Audio {
     if (nos > 0.9) N.blown = false;
     N.was = nos;
   }
+  // (v0.90) an airliner passing high over (flyovers.js): a deep, rolling roar, k 0..1 with how near it is
+  jet(k) {
+    if (!this.ctx || !this.on) return;
+    if (!this._jet) { if (!(k > 0.01)) return;
+      const A = this.ctx, n = A.sampleRate * 3, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0); let last = 0;
+      for (let i = 0; i < n; i++) { last = last * 0.985 + (Math.random() * 2 - 1) * 0.15; d[i] = last; }   // (brown-ish noise: a rumble)
+      const s = A.createBufferSource(); s.buffer = b; s.loop = true; const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; const g = A.createGain(); g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.outdoors); s.start(); this._jet = { g, f }; }
+    const t = this.ctx.currentTime; this._jet.g.gain.setTargetAtTime(k * k * 0.55, t, 0.8); this._jet.f.frequency.setTargetAtTime(260 + k * 380, t, 0.8);
+  }
   // (v0.90) Dead Eye and Focus Drive: the world muffled, a heartbeat under it (slower and heavier in Dead Eye), a rush in
   // as it starts and a rush back out as it ends
   updateSlowmo(G, t) {

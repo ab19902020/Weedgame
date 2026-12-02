@@ -64,6 +64,7 @@ import { FishingHud } from './fishingHud.js';
 import { Racing } from './racing.js';
 import { NavArrows } from './navArrows.js';
 import { Thermal } from './thermal.js';
+import { Flyovers } from './flyovers.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
 import { Story } from './story/story.js';
@@ -259,6 +260,7 @@ G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town
 G.controller=new Controller(G);
 G.radio = new GameRadio(G);
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
+G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
 G.story = new Story(G);                   // the Chapter 1 opening and the mission start markers (story/story.js)
@@ -478,6 +480,7 @@ function step(dt, render) {
   G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);
   G.phone.update(dt);
+  G.flyovers?.update(dt);
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;
