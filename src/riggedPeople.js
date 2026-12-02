@@ -1,7 +1,7 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -16,11 +16,30 @@ export const ROLES = {
     // the source rig is 0.959 units tall; Cal is 1.78 m. In-place walk covers 1.16 m/s, run 4.18 m/s at this scale
     scale: 1.78 / 0.959, walkSpeed: 1.16, runSpeed: 4.18, jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
   },
+  // (v0.90) a man on the street, up close: the Drive assets' casual man (tools/characters/casual_blender.py), 75 bones,
+  // in-place walk, run, idle, sit, fall and jump; coloured per person from their look through an 8 x 1 palette
+  casual: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    // the source is 1.885 m to the crown; in-place walk and run cover about 1.3 and 3.6 m/s
+    scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
+  },
 };
 function roleOf(a) {
   if (a.previewRole) return a.previewRole;
   if (a.id === 'brother0') return 'cal';
+  if (a.rig && !a.dead && !a.impact && !a.carried && !(a.fall > 0.05) && a.mode !== 'inCar') return a.rig;   // (down or hurt: the crowd's reactions draw them, humans.js)
   return null;
+}
+// the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes
+const SHOES = [0x1b1b1d, 0xe6e6e2, 0x4a3122, 0x23293a];
+function dress(slot, look = {}) {
+  const cols = [look.skin ?? 0xc98f6c, look.bald ? (look.skin ?? 0xc98f6c) : look.hair ?? 0x2e2018, look.top ?? 0x2b4b8c, look.legs ?? 0x1f2b44, SHOES[look.shoe | 0] ?? SHOES[0], 0x2a1c12, 0x808080, 0x808080];
+  const d = new Uint8Array(32); cols.forEach((c, i) => { d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255; });
+  const t = new DataTexture(d, 8, 1, RGBAFormat); t.colorSpace = SRGBColorSpace; t.magFilter = t.minFilter = NearestFilter; t.needsUpdate = true;
+  slot.body.traverse(n => { if (n.isMesh) { n.material = n.material.clone(); n.material.map = t; n.material.needsUpdate = true; } });
+  slot.pal = t;
 }
 
 const byDistance = (a, b) => a.distance - b.distance;
@@ -109,7 +128,7 @@ export class RiggedPeople {
       const R = ROLES[role];
       let slot = this.active.get(a.id);
       if (slot && slot.role !== role) { this.remove(a.id, slot); slot = null; }
-      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else slot = this.create(role,asset); this.active.set(a.id,slot); }
+      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else { slot = this.create(role,asset); if (R.palette) dress(slot, a.look); } this.active.set(a.id,slot); }
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
@@ -125,6 +144,7 @@ export class RiggedPeople {
       if (a.previewClip && R.once.includes(pick.clip) && !action.isRunning()) action.reset().play();
       action.timeScale = slot.scale = pick.scale;
       slot.root.position.set(a.x,a.y+(a.down||0)*0.14,a.z);
+      if (!R.hero) slot.body.scale.setScalar(R.scale * (a.look?.h || 1));   // (as tall as the crowd draws them)
       slot.root.rotation.order = 'YXZ';
       slot.root.rotation.y = Math.PI/2-a.heading+(a.pose === 'flee' ? Math.PI : 0);
       slot.root.rotation.x = -(a.down || 0) * Math.PI / 2 * 0.95;   // down (wanted.js: Tasered, or wasted): flat on his back
@@ -136,7 +156,7 @@ export class RiggedPeople {
       slot.mixer.update(dt);
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
-      if (this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
     return visible;
@@ -146,7 +166,7 @@ export class RiggedPeople {
   remove(id,slot) {
     this.active.delete(id);
     if (/^brother/.test(id)) { slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
-    slot.mixer.stopAllAction();
+    slot.mixer.stopAllAction(); slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });
     slot.mixer.uncacheRoot(slot.body);
     slot.body.traverse(node => { if (node.isSkinnedMesh) node.skeleton.dispose(); });
     this.scene.remove(slot.root);

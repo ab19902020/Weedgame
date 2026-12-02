@@ -416,6 +416,9 @@ export class Peds {
     }
     const rain = G.world.cur.rain;
     for (const p of this.list) {
+      // (v0.90) about a third of the men out walking are drawn up close by the rigged casual man (riggedPeople.js), so
+      // the street near you walks, runs and sits with real animation; dressed from their own look (no citizen texture)
+      if (p._rk == null) { p._rk = 1; if (p.look && !p.look.female && !p.officer && !p.hiVis && !p.look.work && !p.carried && this.rand() < 0.35) { p.rig = 'casual'; p.look.citizen = null; } }
       p.lastStepX = p.x; p.lastStepZ = p.z;
       p.t += dt;
       if (p.alpha < 1) p.alpha = Math.min(1, p.alpha + dt);
@@ -431,8 +434,8 @@ export class Peds {
         // running off (a wound to the leg makes it a limp, one to the body a hunched jog), each at their own pace:
         // most sprint, the slow walkers can only manage a trot
         const sp = p.wound?.zone === 'leg' ? 1.5 : p.wound ? 2.6 : (p.fleeSp ||= p.speed < 1.05 ? 2.3 + this.rand() * 0.5 : 3.3 + this.rand() * 1.4);
-        // (v0.90: running, they turn their back on it and run; stood watching, pointing or on the phone, they face it)
-        p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading + (p.reactPose === 'flee' ? Math.PI : 0), dt * (p.reactPose === 'flee' ? 9 : 6)); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
+        // (heading holds the way to the threat; a 'flee' figure is drawn turned round from it, humans.js and riggedPeople.js)
+        p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading, dt * 6); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
         if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
         if (p.reactPose === 'flee') {
           p.fled = true; p.phase = (p.phase + dt * sp * 2.85) % 6.283;
@@ -989,7 +992,7 @@ export class Peds {
         if (p.mode === 'boarding' || p.mode === 'park' || p.mode === 'queue' || p.mode === 'toPlatform' || p.mode === 'scene' || p.mode === 'talk') p.mode = 'walk';
         if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
         // (they run the way the runner's going, give or take, not back towards whatever it was)
-        p.reactHeading = q.heading + Math.PI + (this.rand() - 0.5) * 0.8; p.reactPose = 'flee'; p.reactT = 4 + this.rand() * 4; p.panicked = q.panicked;
+        p.reactHeading = q.reactHeading + (this.rand() - 0.5) * 0.8; p.reactPose = 'flee'; p.reactT = 4 + this.rand() * 4; p.panicked = q.panicked;
         if (this.rand() < 0.3) this.G.barks?.say?.(p, 'flee');
         break;
       }
