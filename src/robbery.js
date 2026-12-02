@@ -81,6 +81,8 @@ export class Robbery {
   prompt(b, me) {
     if (!this.tillAt(b, me)) return null;
     if (this.job && this.job.site === b.site) return { text: `Emptying the till… ${Math.round(this.job.t / this.job.dur * 100)}%`, act: 'none', site: b.site, busy: true };
+    // (v0.93) no weapon out: you're served (shopping.js; its menu still has the bare-handed robbery)
+    if (!this.G.combat?.weapon?.(this.G.brothers.active)) return { text: 'Buy something', act: 'shop', site: b.site };
     const wary = this.robbed.has(b.site.id) && this.G.time - this.robbed.get(b.site.id) < 600;
     return { text: wary ? 'Rob the till (they\'re wary)' : 'Rob the till', act: 'rob', site: b.site };
   }
@@ -93,7 +95,7 @@ export class Robbery {
     this.job = { site: s, b, t: 0, dur: wary ? 6 : armed ? 2.6 : knife ? 3.6 : 6.5, armed, knife, clerk, alarmed: false, refused: !armed && !knife && Math.random() < 0.45 };
     // the weapon comes up at the shopkeeper
     if (armed) { const st = G.combat.s[G.brothers.active]; st.aimT = 4; }
-    if (clerk) G.hud?.toast?.('“' + pick(wary ? LINES.wary : armed || knife ? LINES.armed : LINES.bare) + '”', 3);
+    if (clerk) { const cat = wary ? 'wary' : armed || knife ? 'armed' : 'bare'; G.hud?.toast?.('“' + (G.barks?.line?.(clerk, 'shop_' + cat) || pick(LINES[cat])) + '”', 3); }
     G.hud?.banner?.(`Robbing ${s.name || 'the shop'} — the alarm's gone off`, 'pursuit', 4);
     this.alarm(s);
   }
@@ -135,7 +137,7 @@ export class Robbery {
         const near = me.inside === b.site.id && Math.hypot(me.x - a.x, me.z - a.z) < 4;
         if (near) a.heading = Math.atan2(me.z - a.z, me.x - a.x); else a.heading += (a.base - a.heading) * Math.min(1, dt * 2);
         a.pose = near && this.tillAt(b, me) ? 'talk' : 'idle';
-        if (near && !this._greeted?.has(b.site.id)) { (this._greeted ??= new Set()).add(b.site.id); G.hud?.toast?.('“' + pick(LINES.hello) + '”', 2); }
+        if (near && !this._greeted?.has(b.site.id)) { (this._greeted ??= new Set()).add(b.site.id); G.hud?.toast?.('“' + (G.barks?.line?.(a, 'shop_hello') || pick(LINES.hello)) + '”', 2); }
       }
     }
     if (!j || j.site !== b.site) return;
@@ -150,6 +152,7 @@ export class Robbery {
       const take = Math.round(base * (wary ? 0.25 : 1) * (j.armed ? 1 : 0.7));
       const bro = G.brothers.me; bro.cash = Math.round((cash(bro) + take) * 100) / 100;
       this.robbed.set(b.site.id, G.time);
+      G.events?.emit('robbery', { site: b.site, take });   // it makes the news (radio.js)
       G.hud?.banner?.(`+£${take} from the till · ${bro.short} has £${bro.cash.toFixed(0)}`, 'clear', 5);
       G.audio?.play?.('Car_Trunk_Open', me.x, me.y + 1, me.z, 0.3);
       this.job = null;

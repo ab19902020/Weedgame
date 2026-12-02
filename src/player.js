@@ -230,6 +230,8 @@ export class Brothers {
     const reverse = braking && this.revHold && v.def.wheels!==2;
     // carPhysics.js: tyre model, gearbox, assists and impulse collisions
     const ctl = { throttle: c.gas > 0.05 ? c.gas : reverse ? -c.brake : 0, brake: reverse ? 0 : c.brake, steer: c.steer, handbrake: input.padBrake || input.held.has('brake'), assists: input.assists ?? 1 };
+    // (v0.93) drink-driving: from a few pints the wheel wanders under you, more the more you've had
+    { const k = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)); if (k > 0) { const t = G.time; ctl.steer = Math.max(-1, Math.min(1, ctl.steer + k * (0.32 * Math.sin(t * 0.9) + 0.14 * Math.sin(t * 3.7 + 1.3)) * Math.min(1, Math.abs(v.sp || 0) / 6))); } }
     if (G.fuel) ctl.throttle = G.fuel.drive(v, G.driveSeconds ?? dt, ctl.throttle);   // fuel.js: burns fuel; no throttle when dry
     if(v.spikeStop>0){
       v.spikeStop=Math.max(0,v.spikeStop-dt);ctl.throttle=0;ctl.brake=Math.max(ctl.brake,.58);
@@ -286,7 +288,7 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver ? 67 : 65) : c.baseFov;
+    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver || this.vehicleOf(this.me)?.def?.driver ? 67 : 65) : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0;
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
@@ -316,7 +318,7 @@ export class Brothers {
   // dials framed neatly along the bottom edge, and g-force head motion + corner look-ahead.
   driverCam(v, dt = 1 / 60) {
     const c = this.cam, G = this.G, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -Math.sin(h), rz = Math.cos(h);
-    const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver, bike = v.def.wheels === 2;
+    const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver || v.def.driver, bike = v.def.wheels === 2;   // (v0.93: the backhoe's cab, def.driver)
     const dragging = G.time - c.lastUser < 2.5, look = dragging ? c.yaw + Math.PI - h : 0;
     if (!dragging) c.yaw = h + Math.PI;
     if (!bike && !bus && !v.hasCabin) {

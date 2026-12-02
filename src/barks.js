@@ -33,7 +33,7 @@ export class Barks {
     fetch('data/vo/barks.json').then(r => r.ok ? r.json() : null).then(async d => {
       if (!d) return;
       const have = new Set(await fetch('audio/barks/index.json').then(r => r.ok ? r.json() : []).catch(() => []));
-      this.lines = d.lines.filter(l => have.has(l.id)).map(({ id, cat, sex }) => ({ id, cat, sex }));
+      this.lines = d.lines.filter(l => have.has(l.id)).map(({ id, cat, sex, text }) => ({ id, cat, sex, text }));
       this.lips = await fetch('audio/barks/lipsync.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
     }).catch(() => { });
   }
@@ -62,17 +62,20 @@ export class Barks {
       const A = au.ctx, s = A.createBufferSource(), g = A.createGain();
       s.buffer = b; g.gain.value = 0.9 * gain;
       let out;
-      if (radio) out = au.master || au.outdoors;   // the police radio in your own car: heard in the cabin
+      if (radio) out = au.bus?.voiceDry || au.master;   // the police radio in your own car: heard in the cabin
       else {
         const pan = A.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 4; pan.rolloffFactor = 1.1;
-        au.setPos(pan, who.x, (who.y ?? 0) + 1.6, who.z); g.connect(pan); pan.connect(au.outdoors); t.pan = pan;
+        au.setPos(pan, who.x, (who.y ?? 0) + 1.6, who.z); // (indoors the outdoor buses are muted: a shopkeeper or a teller goes to the dry voice bus, still placed)
+        g.connect(pan); pan.connect(this.G.brothers?.me?.inside ? au.bus?.voiceDry || au.master : au.bus?.voice || au.outdoors); t.pan = pan;
       }
       s.connect(g); if (out) g.connect(out);
       s.onended = () => { s.disconnect(); g.disconnect(); t.pan?.disconnect(); this.talking = this.talking.filter(x => x !== t); if (who.mouth != null) who.mouth = 0; };
       t.t0 = A.currentTime; t.dur = b.duration; s.start();
     });
-    return true;
+    return line;
   }
+  // (v0.93) a staff member's line, voiced: what they say (for the caption), or null if there's no recording to hand
+  line(who, cat) { const l = this.say(who, cat, { force: true }); return l ? l.text : null; }
   update(dt) {
     for (const k in this.cool) this.cool[k] -= dt;
     const G = this.G, au = G.audio, A = au?.ctx;

@@ -22,6 +22,7 @@ export class Brawl {
     p.mode = 'fight'; p.goal = null; p.corner = null; p.stopIdx = null;
     this.fighters.add(p);
     this.G.barks?.say?.(p, 'angry');
+    this.G.calVoice?.say?.('fight_start', { delay: 0.9 });   // (v0.93: and Cal squares up too)
   }
   canCounter() { const t = this.tele; return !!t && t.fight?.state === 'wind' && !t.dead && this.dist(t) < 2.4; }
   dist(p) { const me = this.G.brothers.me; return Math.hypot(p.x - me.x, p.z - me.z); }
@@ -30,6 +31,7 @@ export class Brawl {
     const G = this.G, p = this.tele; if (!this.canCounter()) return false;
     p.fight.state = 'idle'; p.fight.cool = 2.2 + Math.random(); this.tele = null;
     G.combat?.counterMove?.(0, p);
+    G.calVoice?.say?.('fight_win', { delay: 0.7, chance: 0.6 });
     G.slowmo = Math.max(G.slowmo || 0, 0.3);
     G.haptics?.rumble?.(0.9, 0.7, 180);
     return true;

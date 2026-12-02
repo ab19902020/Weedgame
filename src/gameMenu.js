@@ -18,7 +18,10 @@ const choices={
   volMaster:['Master volume','85%','100%','70%','50%','30%','Mute'],
   volEngine:['Engine & cars','85%','100%','70%','50%','30%','Mute'],
   volSfx:['Effects & world','80%','100%','60%','40%','20%','Mute'],
-  volRadio:['Radio & music','75%','100%','50%','30%','15%','Mute']
+  volRadio:['Radio & music','75%','100%','50%','30%','15%','Mute'],
+  // (v0.93) the ambient beds and the voices have their own levels too
+  volAmb:['Ambience (rain, wind, street)','75%','100%','50%','30%','15%','Mute'],
+  volVoice:['Voices & dialogue','100%','85%','70%','50%','Mute']
 };
 const parseVol = (s, def) => s === 'Mute' ? 0 : (s && s.endsWith('%')) ? Math.max(0, Math.min(1, parseInt(s, 10) / 100)) : def;
 export class GameMenu {
@@ -89,6 +92,8 @@ export class GameMenu {
       A.setMix('engine', parseVol(this.settings.volEngine, 0.85));
       A.setMix('sfx',    parseVol(this.settings.volSfx,    0.80));
       A.setMix('radio',  parseVol(this.settings.volRadio,  0.75));
+      A.setMix('amb',    parseVol(this.settings.volAmb,    0.75));
+      A.setMix('voice',  parseVol(this.settings.volVoice,  1));
     }
   }
   resetInput(){const i=this.hud.G.input;i.release();i.keys.clear();i.pressed.clear();i.held.clear();}

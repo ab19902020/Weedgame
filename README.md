@@ -263,6 +263,63 @@ Visuals, headlights, buildings, racing & frame rate:
   * Lightweight instanced ground headlight light-cone pools (`MAXH = 48`, zero extra dynamic scene lights) for the player and nearby lit vehicles (`< 65 m`) at dusk/night and in rain, stretching and brightening cleanly with road wetness (`U.wet`).
   * Refined vehicle paint clearcoat Fresnel, metallic highlights, chrome, balanced glass tint, and night body-line glints.
 
+Cash machines, the backhoe and the farms (v0.93):
+
+* **Cash machines in the walls** (`src/streetAtms.js`, the supplied model in a steel surround) — 98 in all, and each one is also your bank account's cash machine:
+  * two at every bank, either side of the doors, set into a stone pier between the windows;
+  * one at every shop, takeaway and TechZone in the town and high-street centres, in a dark render pier;
+  * one at every petrol station (16), in a brick housing with a lit sign at the edge of the forecourt.
+  * A machine that's been ripped out leaves a hole in the wall until it's refitted.
+* **Two ways in:**
+  * **The Flapper One**, a rare hacking gadget. You get it from the developer menu (Items → Street jobs), or about one in twenty bank vault hauls has one. Hacking takes 10 seconds at the machine and pays £1,500–4,000. Someone may ring it in, and the machine is empty for half an hour.
+  * **The ram raid.** Take the farmer's backhoe from a field (`src/farms.js`). Reverse it up to a machine until the digging arm touches it, and it hooks on. Drive off and the machine is torn out and dragged behind on a chain. The alarm brings three stars of police straight away. Get out and the machine drops where it is. Once you've lost the police, break it open on foot for £8,000–16,000. A new machine goes in an hour later.
+* **Farm fields** outside Woodley, Winnersh, Lower Earley, Wokingham, Hurst, Sonning, Arborfield and Whitley Wood. They're real farmland from the map's own land cover (`tools/props/find_farms.mjs`), each with round hay bales and the backhoe parked in it.
+  * The backhoe (`www/props/backhoe.glb`, `src/propVehicles.js`) does about 25 mph, has four-wheel drive and sounds like a diesel. A taken backhoe comes back to its field after eight minutes, once you're out of sight.
+  * It can also be spawned from the developer menu, which has a "Take me to a farm" button too.
+* **The bank manager's safe** (the supplied model): the Flapper One cracks it in 8 seconds for £3,000–7,000, and it's left standing open. Two stars.
+
+Things to do indoors (v0.93):
+
+* **Banks** (`src/bankJobs.js`):
+  * **An account.** The cash machines and the tellers' windows take your cash in and pay it out. Money in the bank is safe: fines when you're busted and hospital bills only come out of the cash on you.
+  * **A hold-up.** At a window with a weapon out, the teller empties the drawer (£600–1,800). It sets off two stars, and the window stays empty for 15 minutes.
+  * **The vault.** At the strongroom door with a weapon, crack it: stay put for 20 seconds, for £14,000–26,000. It sets off three stars, and the vault stays empty for an hour.
+  * The alarm goes straight to the police, who come to the bank. Staff put their hands up and customers get down.
+* **Shops** (`src/shopping.js`): without a weapon out, the till serves you.
+  * Food and drink restore health. Water and coffee also sober you up.
+  * Two scratchcards: the £2 card pays back about 88p in the pound, with a £10,000 top prize; the £5 card about 92p, with a £50,000 top prize.
+  * The till's menu still has the bare-handed robbery; with a weapon out, it's "Rob the till" as before.
+* **Pubs:**
+  * A jukebox in every pub. It plays the radio stations and stays off until you put it on.
+  * The pub's chatter indoors.
+  * Drink-driving: after a few pints, the wheel wanders under you.
+* **Homes** (`src/homeLife.js`):
+  * **Sleep.** At night you sleep until 07:00; by day you take a three-hour nap. You wake with full health, sober, and the game saves.
+  * **Raid the fridge** for health back.
+  * The radio is now off when you walk in.
+* **Races:** a nitro press queued before the start no longer fires at the green light.
+
+Audio mastering & more voices (v0.93):
+
+* **Every song at the same loudness.** All 26 tracks are mastered in the files themselves to -14 LUFS, with true peaks held under -1 dBTP (`tools/audio/master_music.py`, two-pass loudnorm, linear where the track allows). Before, they ranged over 6 dB (-10.7 to -16.6 LUFS). Talk programmes are at -16 LUFS. The supplied copies are kept in `source-assets/supplied/radio-masters`.
+* **Every sound effect calibrated.** `tools/audio/calibrate.py` meters each of the 280 loops and one-shots and writes the corrections to `src/audioCal.json`, which `audio.js` applies wherever a cue plays.
+  * Loops are metered K-weighted; one-shots by their loudest 100 ms.
+  * The variants of a cue are levelled to each other, and so are the cues of a family: the car engine banks (the four-cylinder was 4 dB louder than the V8), the tyre and road loops (wet road 14 dB over gravel), footsteps, impacts and car sounds.
+* **One mix for the whole game.** Sound goes through separate buses: engine, effects, ambience, street voices, dialogue, a dry bus straight to the master, and radio. Each bus has a set level and its own Settings control. Everything ends in one limiter: the radio and story dialogue used to bypass it.
+  * Dialogue ducks the world, and music ducks the street ambience.
+  * The engine bus has its own compressor. Measured in game, full throttle had been 13 dB over idle and 7 dB over the radio; it now sits just under the music, with idle unchanged.
+* **Voices levelled.** Short lines that came out quiet are brought back to -16 LUFS (`tools/audio/level_voices.py`).
+* **Cal talks** (`src/playerVoice.js`, `www/data/vo/cal.json`, 59 lines in a young London street voice).
+  * He reacts to the police coming, the chase going on, getting away or getting nicked.
+  * He reacts to a race starting, a crash in it, and winning or losing.
+  * He reacts to taking someone's car, robbing a till, someone squaring up and him putting them down, knocking someone over, and a heavy crash.
+  * Only Cal is voiced: Leon stays quiet.
+* **Staff and fighters are voiced.**
+  * Shopkeepers say their greetings, the pleading, the refusals and the "not again" lines, and the voice matches the caption.
+  * Bank tellers and the guard, pub bar staff and takeaway servers greet you at the counter.
+  * Anyone who squares up to Cal taunts him. Brawl had been asking for these lines, but none existed until now.
+* **Gaz introduces the Trap Daily songs**, which are now on United Road FM too.
+
 Voice-overs & radio presenter:
 
 The game is voiced. Every line is generated with Fish Audio's text-to-speech (model `s2.1-pro-free`), using voices
@@ -295,12 +352,25 @@ from its library picked for the accents in the script. The tool is `tools/audio/
   * a bit of a phone call or a mutter to themselves;
   * a grumble about the rain;
   * during Chapter 1, a double take at the cow.
-* **People react out loud** when honked at, bumped, knocked down or caught near gunfire. Voices are matched to the speaker's sex, and 122 lines are spread over eight voices.
+* **People react out loud** when honked at, bumped, knocked down or caught near gunfire. Voices are matched to the speaker's sex, and 182 lines are spread over thirteen voices (v0.72 added a young Englishman, an older Scot, a Scottish woman, an Irish woman and a Northern woman).
+* **Green County News (v0.72), a rolling news station on the wheel.** Made with model `s3-pro`.
+  * Alan Whitlock, a dry British broadcast anchor, reads silly local headlines: the listed pothole on the Oxford Road, the Caversham Bridge swan, Bracknell's roundabout to reach the other roundabouts, and so on. He also covers the weather when it's raining, sunny or late at night.
+  * He hands over to Danny Rourke, a fast South London crime reporter, for the crime round-up: the Earley gnome-theft ring, the 12 mph ice cream van chase, the Woodley loft grow found by its frost-free roof, and more.
+  * **Your crimes make the news.** A car-jacking, a till robbery, a hit and run, or a killing and the manhunt after it are reported in the next bulletin. So is how the chase ended: you got away, were arrested, or ended up in hospital. A crime is slotted in next if you're already listening.
+  * The same reports also play as a news flash between songs on United Road FM.
+  * There are 71 clips in all: 18 stories, 14 crime reports, 20 reactive reports, plus openers, hand-overs, sign-offs and weather.
+* **Talking History (v0.72): four podcast episodes on the wheel.** Dr Edmund Hale, a calm British documentary voice, on the gruesome side of Henry VIII:
+  * *The Rotting King*: the 1536 jousting fall, the leg ulcer and the winch.
+  * *Divorced, Beheaded, Died*: the six wives.
+  * *Boiled, Hacked and Spiked*: Richard Roose boiled at Smithfield, Margaret Pole, Cromwell, and the heads on London Bridge.
+  * *Blood at Reading Abbey*: the last abbot hanged, drawn and quartered at his own gateway, and the king's death and burial at Windsor.
+  * Each episode is about five minutes. Legends (the Flanders mare, Margaret Pole fleeing the block, the dogs at Syon) are flagged as legends.
+  * Like the talk station, it picks up where you left off, and ⏭ goes to the next episode.
 * **The police are voiced in a pursuit.** You hear the loudhailer from the nearest police car ("Driver of the vehicle, pull over now!") and officers shouting on foot ("Stop! Police!"). In your car, a scanner crackles with their radio now and then.
 * **Files:**
-  * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json` and `barks.json`.
+  * The scripts are `www/data/vo/chapter1_opening.json`, `radio_dj.json`, `barks.json`, `news.json` and `history.json`. The episodes are in `www/radio/history/`, and the news clips in `www/audio/news/`.
   * The clips are mono 64 kb/s MP3s, trimmed and levelled to -16 LUFS: about 10 MB in all.
-  * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
+  * To make the lines again, run `python3 tools/audio/fish_vo.py chapter1|radio|barks|news|history [--force] [--only ID,...]`. It needs `FISH_API_KEY`, or a proxy that adds the key.
   * Tests: `voices.test.mjs`, `chapter1.test.mjs`, `calibrated-lamps.test.mjs`, `building-seat.test.mjs`, and `race-swept-dt.test.mjs`.
 
 ## New in v0.68.0

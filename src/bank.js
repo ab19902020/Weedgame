@@ -44,13 +44,16 @@ export class Banks {
       const k = Math.min(d, sp * dt); a.lx += dx / d * k; a.ly += dy / d * k; a.heading = head(dx, dy); a.pose = 'walk'; a.speedNow = sp; a.phase = (a.phase + dt * 3.4) % 6.283;
       [a.x, a.z] = I.toWorld(s, a.lx, a.ly); return false;
     };
+    // (v0.93, bankJobs.js) a hold-up: hands up behind the glass, everyone else down on the floor, for two minutes
+    const held = b.robbedAt != null && G.time - b.robbedAt < 120;
     for (const a of people) {
       a.t += dt;
+      if (held && !a.gone) { a.pose = a.staff && !a.guard ? 'hands' : 'shelter'; a.speedNow = 0; if (inside) a.heading = Math.atan2(me.z - a.z, me.x - a.x); continue; }
       if (a.staff) {
         const near = inside && Math.hypot(me.x - a.x, me.z - a.z) < 3.2;
         if (near) a.heading = Math.atan2(me.z - a.z, me.x - a.x); else a.heading += (a.base - a.heading) * Math.min(1, dt * 2);
         a.pose = a.teller != null && people.some(c => c.atWindow === a.teller && !c.leaving) ? (a.t % 9 < 6 ? 'talk' : 'idle') : a.manager ? (a.t % 20 < 7 ? 'phone' : 'idle') : 'idle';
-        if (near && (a.guard || a.teller != null) && !b._greet?.has(a.id)) { (b._greet ??= new Set()).add(a.id); G.hud?.toast?.('“' + pick(a.guard ? GUARD : HELLO) + '”', 2.2); }
+        if (near && (a.guard || a.teller != null) && !b._greet?.has(a.id)) { (b._greet ??= new Set()).add(a.id); G.hud?.toast?.('“' + (G.barks?.line?.(a, a.guard ? 'bank_guard' : 'bank_hello') || pick(a.guard ? GUARD : HELLO)) + '”', 2.2); }
         continue;
       }
       // customers

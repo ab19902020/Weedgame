@@ -45,6 +45,14 @@ Jeep's ASCII FBX read by `tools/vehicles/fbxascii2obj.py`, then the sports cars'
 bin** is `src/binMesh.js` (`tools/interiors/bin_blender.py`). Their licences were not supplied with them; they are
 used as the project owner's assets.
 
+The v0.93 supplied models (archived in `source-assets/supplied/props/`):
+* A **cash machine** (`ATM.fbx`, supplied twice, identical) is `www/props/atm.glb`, cut from 19,106 to 3,000 triangles.
+* A **safe**, shut and open (`safe_close.fbx`, `safe_open.fbx`, and the same as OBJ in `safe_obj.zip`), is `www/props/safe_closed.glb` and `safe_open.glb`.
+* A **backhoe loader** (`Backhoemediumpoly.fbx`, without its ground plane and tree stumps) is `www/props/backhoe.glb`, cut from 566,556 to 24,000 triangles.
+* All were converted by `tools/props/convert_blender.py`, using Blender 5.1's Python module.
+* A 3ds Max file of the cash machine and a material texture (`grb391_f.jpg`) were also supplied; they aren't used.
+* Their licences were not supplied with them; they are used as the project owner's assets.
+
 The other supplied packs in `source-assets/incoming/` (the AmiPolyGon forest pack and the Crayon trees, too cartoon-like beside the game's trees; the Designersoup low-poly cars, fantasy and off-road styles; the rest of Crayon City) are archived there and not in the game.
 
 ## Voices (v0.69)
