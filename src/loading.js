@@ -23,6 +23,7 @@ function build() {
     st.textContent = `
 #gcLoad{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(22px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));
   background:#06090d url(county-menu.webp) center/cover no-repeat;color:#eef3f9;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .6s ease;pointer-events:auto}
+#gcLoad[hidden]{display:none}
 #gcLoad::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,7,11,.25) 0%,rgba(4,7,11,.15) 45%,rgba(4,7,11,.92) 100%)}
 #gcLoad>*{position:relative}
 #gcLoad h1{margin:0 0 2px;font:italic 900 clamp(30px,7vw,64px)/.95 system-ui,sans-serif;letter-spacing:-1px;text-transform:uppercase;text-shadow:0 4px 18px rgba(0,0,0,.6)}
@@ -45,6 +46,8 @@ function build() {
 }
 
 export const loading = {
+  // (hidden until the game says the start menu has closed: it never covers the menu, so Play can always be pressed)
+  _held: true,
   set(frac, text) {
     if (finished) return;
     const b = el(); if (b && text && b.textContent !== text) b.textContent = text;
@@ -54,7 +57,7 @@ export const loading = {
     if (text) { const t = s.querySelector('.ld-txt'); if (t.textContent !== text) t.textContent = text; }
     s.querySelector('.ld-bar i').style.width = (shown * 100).toFixed(1) + '%';
     s.querySelector('.ld-pc').textContent = Math.round(shown * 100) + '%';
-    if (s.hidden && !this._held) s.hidden = false;
+    if (s.hidden && this._held === false) s.hidden = false;
   },
   done() {
     if (finished) return; finished = true;
@@ -67,6 +70,7 @@ export const loading = {
     if (finished || this._held === on) return; this._held = on;
     const b = el(); if (b) b.style.visibility = on ? 'hidden' : '';
     if (scr) scr.hidden = on;
+    if (!on && scr && scr.hidden) scr.hidden = false;
   },
   get active() { return !finished; },
 };

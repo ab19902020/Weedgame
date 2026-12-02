@@ -567,6 +567,9 @@ function step(dt, render) {
     const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;
     const budgetMs = 1000 / Math.max(24, tuning.fps || 30);
     G._settleT = ready && (G.Q.get('qa') || (G._ema || 99) < budgetMs * 1.35) ? (G._settleT || 0) + Math.min(0.1, G.rawDt || 0.016) : 0;
+    // (a slow phone may never quite get within budget: everything in for 6 s is enough)
+    if (ready) G._readyAt ||= now; else G._readyAt = 0;
+    if (ready && now - G._readyAt > 6000) G._settleT = Math.max(G._settleT, 1.5);
     const settleK = Math.min(1, (G._settleT || 0) / 1.5);
     const frac = 0.08 + 0.22 * (G._needGround ? 0 : 1) + 0.25 * tilesK + 0.2 * assetsK + 0.17 * (G._warmDone ? 1 : 0) + 0.08 * settleK;
     loading.set(frac, G._needGround ? 'Streaming the streets around you…' : P ? 'Streaming the town…' : assetsK < 1 ? 'Loading the people and cars…' : !G._warmDone ? 'Building the shaders…' : 'Getting up to speed…');
