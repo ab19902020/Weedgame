@@ -53,7 +53,15 @@ export class Wanted {
     this.spawnT = 0; this.blockT = 30; this.fx = [];
     G.events.on('pedKilled', e => this.onKill(e));
     // shooting at the police: one more star (not more than one every ten seconds)
-    G.events.on('copShot', () => { if (this.level && this.level < 5 && G.time - (this.copShotAt ?? -99) > 10) { this.copShotAt = G.time; this.setLevel(this.level + 1, 'Shots fired at police'); } });
+    // (v0.90: when you weren't wanted, it makes you wanted: two stars, and they know where you are)
+    G.events.on('copShot', () => {
+      if (this.level >= 5 || G.time - (this.copShotAt ?? -99) <= 10) return;
+      this.copShotAt = G.time; const me = G.brothers.me;
+      this.setLevel(this.level ? this.level + 1 : 2, 'Shots fired at police'); this.spotted(me);
+    });
+    // (v0.90) the other crimes the public rings in: shots fired in the street, and anything you blow up
+    G.events.on('gunfire', e => this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'));
+    G.events.on('explosion', e => { if (e.by === 'player') this.crime(e.x, e.z, 1, 'an explosion', 140, 3, 'explosion'); });
   }
   get active() { return this.level > 0; }
   // ---------------------------------------------------------------- crimes
@@ -68,12 +76,25 @@ export class Wanted {
       this.spotted(me);
       return;
     }
-    // the public: someone who saw it rings 999
-    const w = G.peds.near(p.x, p.z, 55).filter(q => q !== p && !q.dead && !q.officer);
-    if (!w.length) return;
-    const caller = w[Math.floor(Math.random() * w.length)];
-    caller.reactT = 0; caller.phoneT = 10;
-    this.reports.push({ at: G.time + 6 + Math.random() * 6, x: p.x, z: p.z, level: next, road: G.roadName(p.x, p.z) });
+    // (v0.90) an officer killed: his radio goes quiet and his body camera saw it; they come for you, now
+    if (cop) { this.setLevel(next, `Police: ${what} — every unit is on to you`); this.spotted(me); return; }
+    // the public: someone who saw or heard it rings 999
+    this.crime(p.x, p.z, next, 'a killing', 90, 4, 'kill', p);
+  }
+  // (v0.90) a crime at (x, z) worth `level` stars: police who can see it act at once; otherwise someone within `r` m
+  // (or anyone at all about the place, a little later) rings it in after about `delay` s. Out in the empty country
+  // nobody may hear, but now and then someone does
+  crime(x, z, level, what, r, delay, kind, victim = null) {
+    const G = this.G, me = G.brothers.me;
+    if (this.level) { if (kind === 'kill' && level > this.level) this.setLevel(level, `Police: ${what} — they’re on to you`); return; }
+    if (this.policeSee(x, 1.5 + (G.tiles.ground(x, z) ?? me.y), z) || this.policeSee(me.x, me.y + 1.5, me.z)) { this.setLevel(level, `Police: ${what} — they’re on to you`); this.spotted(me); return; }
+    if (this.reports.some(q => q.level >= level && q.at > G.time)) return;   // (already being rung in)
+    if (kind !== 'kill' && G.time - (this.crimeAt?.[kind] ?? -99) < 25) return; (this.crimeAt ||= {})[kind] = G.time;
+    const w = G.peds.list.filter(q => q !== victim && !q.dead && !q.officer && !q.carried && Math.hypot(q.x - x, q.z - z) < r);
+    let at = delay + Math.random() * delay;
+    if (!w.length) { const anyone = G.peds.list.some(q => q !== victim && !q.dead && Math.hypot(q.x - x, q.z - z) < r * 2.5); if (!anyone && Math.random() > 0.35) return; at += 5 + Math.random() * 7; }
+    else { const caller = w[Math.floor(Math.random() * w.length)]; if (!caller.reactT || caller.reactPose !== 'flee') { caller.reactT = 0; caller.phoneT = 10; } }
+    this.reports.push({ at: G.time + at, x, z, level, road: G.roadName(x, z), what });
   }
   setLevel(n, msg) {
     n = clamp(n, 0, 5); if (n <= this.level) return;
@@ -96,7 +117,8 @@ export class Wanted {
       const r = this.reports[i]; if (G.time < r.at) continue;
       this.reports.splice(i, 1);
       const first = !this.level;
-      this.setLevel(Math.max(r.level, this.level + (first ? 0 : 1)), `999 call: ${r.road ? 'a killing on ' + r.road : 'a killing'} — police on the way`);
+      const what = r.what || 'a killing';
+      this.setLevel(Math.max(r.level, this.level + (first ? 0 : 1)), `999 call: ${r.road ? what + ' on ' + r.road : what} — police on the way`);
       if (first) { this.last.x = r.x; this.last.z = r.z; this.phase = 'search'; this.searchT = 0; this.unseen = 99; }
     }
     this.health(dt, me);

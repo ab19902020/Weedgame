@@ -246,7 +246,7 @@ export class VehicleFires {
       const a = Math.random() * Math.PI * 2, sp = rnd(5, 12) * (from ? 1.3 : 1);
       this.after.push({ kind: 'chunk', t: 0, life: rnd(6, 12), x, y: y + 1, z, vx: Math.cos(a) * sp, vy: rnd(6, 12), vz: Math.sin(a) * sp, air: true, src: { heat: 0.7, hx: 0.25, hz: 0.25, h: 0.6, smoke: 0.9, dark: 0.03, embers: 0.6, light: 0.25, size: 0.6 } });
     }
-    if (v.law && F.by === 'player') G.events?.emit?.('copShot', {});
+    if ((v.law || v.kind === 'police') && F.by === 'player') G.events?.emit?.('copShot', {});
   }
   // a fuel tank (or a petrol pump) going up at (x, y, z): the fireball, the blast, the bang, the scorch on the ground
   boom(x, y, z, k = 1, by = null, src = null, mark = 3.6 * k) {

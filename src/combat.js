@@ -421,6 +421,7 @@ export class Combat {
     s.aimT = Math.max(s.aimT, 1.6);
     // everyone near runs (the police only come for a killing: wanted.js)
     G.peds.disturb(b.x, b.z, w.fire?.muffle ? 14 : 55, 'gun');
+    if (i === B.active && !w.fire?.muffle) G.events.emit('gunfire', { x: b.x, z: b.z });   // (the public rings it in: wanted.js)
     this.lastShotAt = G.time; void hitSomeone;
   }
   // ---------------------------------------------------------------- Frag Grenades & RPG-7 Rocket Projectiles (v0.84)
@@ -463,6 +464,7 @@ export class Combat {
       if (i === B.active) { G.haptics?.shot(w); this.recoilKick = (this.recoilKick || 0) + 0.055; }
       s.recoil += w.recoil || 0.72; s.shake += 0.65;
       G.peds.disturb(b.x, b.z, 75, 'gun');
+      if (i === B.active) G.events.emit('gunfire', { x: b.x, z: b.z });
     }
     s.aimT = Math.max(s.aimT, 1.4);
     this.lastShotAt = G.time;
@@ -537,6 +539,8 @@ export class Combat {
       this.fx.puff(pos, v, k < 3 ? [1.0, 0.48, 0.08] : [0.16, 0.15, 0.14], 0.95, 0.45, 2.8 + Math.random() * 1.6, 1.2 + Math.random() * 0.9);
     }
     G.breakables?.debris?.burst?.('drop', 18, pos.x, pos.y + 0.3, pos.z, 0, 5.5, 0, 6.5, [0.22, 0.18, 0.15]);
+    G.peds?.disturb?.(pos.x, pos.z, 120, 'blaze');
+    G.events.emit('explosion', { x: pos.x, y: pos.y, z: pos.z, by: 'player' });   // (a crime: wanted.js)
     const gy = G.tiles.ground(pos.x, pos.z, pos.y + 1);
     if (gy != null) this.fx.hole(new THREE.Vector3(pos.x, gy + 0.02, pos.z), UP, radius * 0.28, [0.06, 0.05, 0.05]);
     // Blast damage to NPCs (snapshot list so deaths/bails never mutate during iteration)
@@ -558,6 +562,7 @@ export class Combat {
       hitCars.push({ v, dx, dz, d, falloff: Math.max(0.2, 1 - d / (radius + 2.5)) });
     }
     hitCars.sort((a, b) => a.d - b.d);
+    if (hitCars.some(h => h.v.law || h.v.kind === 'police')) G.events.emit('copShot', {});   // (a rocket into a police car: wanted.js)
     let chainIdx = 0;
     for (const { v, dx, dz, falloff } of hitCars) {
       if (falloff > 0.42 && !v.burnt && G.vfire) {
