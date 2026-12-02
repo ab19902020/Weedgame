@@ -103,11 +103,12 @@ export class Police {
     other.crashed = true; other.v = 0; other.hazard = true;
     const inc = this.createIncident('rtc', other.x, other.z, [other.id, by.id], { byPlayer: by.player, injury: speed >= 10, trapped: speed >= 23 && other.def?.wheels !== 2, label: 'Road traffic collision' });
     if(inc.injury && other.kind==='traffic' && other.def?.wheels!==2){   // (a rider is thrown off: carjack.js has them)
-      const side=other.def.W/2+.65;
-      const patient={id:'injured-'+inc.id,look:People.randomLook(this.rand),x:other.x-Math.sin(other.heading)*side,
-        y:other.y,z:other.z+Math.cos(other.heading)*side,heading:other.heading,h:other.h,s:other.s,sideSign:1,lane:0,
-        mode:'scene',sceneX:other.x,sceneZ:other.z,sceneT:180,t:0,phase:0,speed:0,alpha:1,visible:true,awaitingMedic:true};
-      this.G.peds.list.push(patient);inc.patient=patient;inc.drivers=[patient];
+      // (v0.90) the driver stays in the car: killed outright in a big enough hit, slumped in the seat; hurt, sat
+      // there waiting for the ambulance (nobody climbs out of a wreck and lies down beside it)
+      const fatal = speed >= 19 && (this.rand ? this.rand() : Math.random()) < Math.min(0.95, 0.35 + (speed - 19) / 12);
+      let o = { id: 'injured-' + inc.id, look: People.randomLook(this.rand), dead: fatal, trapped: inc.trapped };
+      const patient = this.G.peds.seatIn ? this.G.peds.seatIn(other, o) : (this.G.peds.list.push(o = { ...o, mode: 'inCar', carId: other.id, awaitingMedic: true, x: other.x, z: other.z }), o);
+      inc.patient = patient; inc.drivers = [patient]; if (fatal) inc.label = 'Fatal collision';
     }
   }
   onPedHit({ p, v, speed, fatal }) {
@@ -141,12 +142,13 @@ export class Police {
       G.audio?.crash(inc.x, inc.z, 0.6);
       // drivers get out
       for (const v of [a, lead]) {
+        if (injury && v === lead) { const P = G.peds.seatIn(v, { id: 'drv-' + v.id, look: People.randomLook(this.rand), trapped }); inc.drivers = (inc.drivers || []).concat(P); continue; }   // (v0.90: hurt, they stay in the seat)
         const rx = -Math.sin(v.heading), rz = Math.cos(v.heading);
         const d = { id: 'drv-' + v.id, h: v.h, s: v.s, sideSign: 1, lane: 0, look: People.randomLook(this.rand), speed: 1, mode: 'scene', sceneX: inc.x, sceneZ: inc.z, sceneT: 1e9, scenePose: 'phone',
           t: 0, phase: 0, heading: 0, x: v.x - rx * (v.def.W / 2 + 0.8), y: v.y, z: v.z - rz * (v.def.W / 2 + 0.8), visible: true, alpha: 1, driverOf: v.id };
         G.peds.list.push(d); inc.drivers = (inc.drivers || []).concat(d);
       }
-      if(injury){ inc.patient=inc.drivers[1]; inc.patient.awaitingMedic=true; }
+      if(injury){ inc.patient=inc.drivers.find(d=>d.mode==='inCar')||inc.drivers[1]; inc.patient.awaitingMedic=true; }
       return inc;
     }
     return null;

@@ -391,6 +391,7 @@ export class Peds {
     }
     if (this.timer <= 0 && !this.hold) {   // (a race on: nobody about till it's over, racing.js)
       this.timer = 0.3;
+      this.panicSpread();
       const target = Math.round(CROWD * Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1)));
       const startup = !!G.loading?.active && this.list.length < 18;
       for(const [id,p] of this.residents){
@@ -419,6 +420,7 @@ export class Peds {
       p.t += dt;
       if (p.alpha < 1) p.alpha = Math.min(1, p.alpha + dt);
       if (p.carried) continue;   // on a stretcher: the paramedics move them (emergency.js)
+      if (p.mode === 'inCar') { this.inCarStep(p, dt); continue; }   // (v0.90) still in the seat of a crashed car
       if (p.impact) { this.updateImpact(p, dt); continue; }
       // hurt and waiting for the ambulance (a crash, knocked down): lying on the ground until the paramedics come;
       // if none can, they get up again slowly in the end
@@ -429,7 +431,8 @@ export class Peds {
         // running off (a wound to the leg makes it a limp, one to the body a hunched jog), each at their own pace:
         // most sprint, the slow walkers can only manage a trot
         const sp = p.wound?.zone === 'leg' ? 1.5 : p.wound ? 2.6 : (p.fleeSp ||= p.speed < 1.05 ? 2.3 + this.rand() * 0.5 : 3.3 + this.rand() * 1.4);
-        p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading, dt * 6); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
+        // (v0.90: running, they turn their back on it and run; stood watching, pointing or on the phone, they face it)
+        p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading + (p.reactPose === 'flee' ? Math.PI : 0), dt * (p.reactPose === 'flee' ? 9 : 6)); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
         if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
         if (p.reactPose === 'flee') {
           p.fled = true; p.phase = (p.phase + dt * sp * 2.85) % 6.283;
@@ -956,7 +959,7 @@ export class Peds {
   }
   disturb(x, z, r, kind) {
     for (const p of this.list) {
-      const d = Math.hypot(p.x - x, p.z - z); if (d > r || p.fallT > 0 || p.mode === 'chase' || p.dead || p.officer || p.carried || p.awaitingMedic || p.impact || p.medicFall) continue;
+      const d = Math.hypot(p.x - x, p.z - z); if (d > r || p.fallT > 0 || p.mode === 'chase' || p.mode === 'inCar' || p.dead || p.officer || p.carried || p.awaitingMedic || p.impact || p.medicFall) continue;
       // gunfire (or a killing): everyone in earshot runs, a good long way, each a little off straight away from it;
       // anything else, only those close by. ('blaze': a car alight or blowing up near them, vehicleFire.js: they run as
       // from gunfire, but nobody puts their hands up to a fire)
@@ -967,7 +970,52 @@ export class Peds {
       if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
       // right next to the gun some freeze with their hands up rather than run (then run once it's quiet)
       if (kind === 'gun' && d < 7 && !p.officer && this.rand() < 0.35) { p.reactPose = 'hands'; p.reactT = 2.5 + this.rand() * 2; p.thenFlee = true; }
+      // (v0.90) others close by duck and cover their heads for a moment before they bolt; and with a gun going off
+      // nearby, the ones who stood to watch don't stand for long
+      else if (gun && d < 22 && this.rand() < 0.3) { p.reactPose = 'brace'; p.brace = 0.85; p.reactT = 0.7 + this.rand() * 0.9; p.thenFlee = true; }
+      if (gun) p.panicked = p.t;
       if (gun && d < 30) this.G.barks?.say(p, 'flee');
+    }
+  }
+  // (v0.90) panic spreads: someone walking along who sees people near them running for it runs too (a few at a time,
+  // so a crowd breaks up in waves rather than all turning at once)
+  panicSpread() {
+    const runners = []; for (const p of this.list) if (p.reactPose === 'flee' && p.reactT > 1.5 && p.panicked != null && p.t - p.panicked < 8) runners.push(p);
+    if (!runners.length) return;
+    for (const p of this.list) {
+      if (p.reactT > 0 || p.dead || p.officer || p.carried || p.awaitingMedic || p.impact || p.mode === 'inCar' || p.mode === 'chase' || p.fallT > 0) continue;
+      for (const q of runners) {
+        const dx = q.x - p.x, dz = q.z - p.z; if (dx * dx + dz * dz > 144 || this.rand() > 0.35) continue;
+        if (p.mode === 'boarding' || p.mode === 'park' || p.mode === 'queue' || p.mode === 'toPlatform' || p.mode === 'scene' || p.mode === 'talk') p.mode = 'walk';
+        if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
+        // (they run the way the runner's going, give or take, not back towards whatever it was)
+        p.reactHeading = q.heading + Math.PI + (this.rand() - 0.5) * 0.8; p.reactPose = 'flee'; p.reactT = 4 + this.rand() * 4; p.panicked = q.panicked;
+        if (this.rand() < 0.3) this.G.barks?.say?.(p, 'flee');
+        break;
+      }
+    }
+  }
+  // (v0.90) someone in the driver's seat of a crashed car (police.js): killed in it, they stay there, slumped; hurt,
+  // they wait in it for the ambulance; the paramedics lift them out (emergency.js)
+  seatIn(v, o = {}) {
+    const p = { id: o.id || 'occ-' + v.id + '-' + (this._occ = (this._occ || 0) + 1), look: o.look, h: v.h, s: v.s, sideSign: 1, lane: 0, mode: 'inCar', carId: v.id, t: 0, phase: 0, speed: 0,
+      alpha: 1, visible: true, x: v.x, y: v.y || 0, z: v.z, heading: v.heading, pose: 'seated', dead: !!o.dead, hp: o.dead ? 0 : 35, awaitingMedic: true, outT: 25 + this.rand() * 20, trapped: !!o.trapped };
+    this.inCarStep(p, 0); this.list.push(p); return p;
+  }
+  inCarStep(p, dt) {
+    const v = this.G.traffic.byId.get(p.carId);
+    if (!v || v.hidden) { p.gone = true; return; }
+    const h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -fz, rz = fx, L = v.def?.L || 4.4, W = v.def?.W || 1.8, H = v.def?.H || 1.45;
+    // (the driver's seat: a little back of the middle, on the right, sat low; slumped forward against the belt)
+    const along = -L * 0.06, side = W * 0.22;
+    p.x = v.x + fx * along + rx * side; p.z = v.z + fz * along + rz * side;
+    p.y = (v.y || 0) + Math.max(0.42, H * 0.3 + 0.12) - 0.87 * (p.look?.h || 1);
+    p.heading = h + (p.dead ? 0.12 : 0); p.pose = 'seated'; p.speedNow = 0; p.fall = 0; p.brace = 0;
+    if (v.burnt && p.dead) p.visible = false;
+    // hurt but alive and nobody came (or the crew stood down): in the end they get themselves out
+    if (!p.dead && !p.awaitingMedic && !p.trapped && (p.outT -= dt) <= 0) {
+      const d = W / 2 + 0.7; p.x = v.x + rx * d; p.z = v.z + rz * d; p.y = v.y || 0;
+      p.mode = 'scene'; p.sceneX = v.x; p.sceneZ = v.z; p.sceneT = 40; p.scenePose = 'phone';
     }
   }
   // a blow or a round (combat.js): kind 'jab' | 'body' | 'stagger' | 'down' | 'shot'; dir the heading of the force,
@@ -976,6 +1024,7 @@ export class Peds {
   // were doing, then (if they can) runs from whoever did it
   hurt(p, dir, kind, dmg = 0, o = {}) {
     if (p.carried) return;
+    if (p.mode === 'inCar') { p.hp = (p.hp ?? 100) - dmg; if (p.hp <= 0) p.dead = true; return; }   // (belted in: they don't go anywhere)
     if (p.dead) { if (p.react) p.react.jolt = 0.2; return; }
     p.hp = (p.hp ?? 100) - dmg;
     const lethal = p.hp <= 0 && (kind === 'shot' || o.lethal);
