@@ -33,6 +33,14 @@ export const ROLES = {
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
+  // (v0.90) a woman on the street, up close: the Drive assets' base figure (Girl_Base) skinned on to the casual rig
+  // (tools/characters/woman_blender.py) and dressed per person from the same palette
+  woman: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.92, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
+  },
 };
 function roleOf(a) {
   if (a.previewRole) return a.previewRole;
