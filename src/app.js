@@ -339,6 +339,9 @@ function frame(time) {
   const spScale = G.special ? G.special.update(G, rawDt) : 1;
   if (G.slowmo > 0) { G.slowmo -= dt; dt *= G.slowmo > 0.35 ? 0.3 : 1 - 0.7 * Math.max(0, G.slowmo) / 0.35; }
   dt *= spScale;
+  // (v0.91) the weapon wheel open: the world all but stops (3% speed) so you can choose without being shot or
+  // arrested; eased in and out over a fifth of a second so it doesn't jolt
+  { const want = G.hud.wheelOpen ? 0.03 : 1; G.wheelScale = (G.wheelScale ?? 1) + (want - (G.wheelScale ?? 1)) * Math.min(1, rawDt * 14); if (G.wheelScale > 0.995) G.wheelScale = 1; dt *= G.wheelScale; }
   G.driveSeconds = Math.min(.5,elapsed/1000)/Math.max(1,Math.ceil(G.simSteps));
   for (let k = 1; k < G.simSteps; k++) step(dt, false);
   step(dt, true);

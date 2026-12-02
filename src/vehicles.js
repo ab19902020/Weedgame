@@ -445,7 +445,7 @@ export class VehicleRenderer {
   neonLights(vehicles, cam) {
     const lit = this._ngLit ||= new Set(), pick = this._ngPick ||= []; lit.clear(); pick.length = 0;
     for (const v of vehicles) {
-      if (!(v.custom?.neon > 0) || v.burnt || v.hidden || !v.def) continue;
+      if (!(v.custom?.neon > 0) || v.neonOff || v.burnt || v.hidden || !v.def) continue;
       const nc = NEON_COLOURS[v.custom.neon]; if (!nc || (nc.hex == null && !nc.rainbow)) continue;
       const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 90 * 90) continue;
       pick.push([d2, v, nc]);
@@ -571,7 +571,7 @@ export class VehicleRenderer {
       // bumps and camber), lifted clear of the tarmac; no tubes (they read as boxes)
       // (v0.90b) the nearest two are lit as real light on the ground instead (neonLights, materials.js lightPool), so it
       // lies on the kerb, the pavement and every bump the way light does; the quad is for the ones further off
-      if (v.custom?.neon > 0 && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3 && !this._ngLit.has(v)) {
+      if (v.custom?.neon > 0 && !v.neonOff && !v.burnt && d2 < 120 * 120 && nn < 32 && visScale > 0.3 && !this._ngLit.has(v)) {
         const nc = NEON_COLOURS[v.custom.neon];
         if (nc && (nc.hex != null || nc.rainbow)) {
           this._sm.makeScale(def.L * 1.5, 1, def.W * 1.75).premultiply(this._g);

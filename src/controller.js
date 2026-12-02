@@ -113,6 +113,7 @@ export class Controller {
       else if (tap(L3)) I.pressed.add('horn');
       if (tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
       if (tap(RIGHT)) I.pressed.add('beam');
+      if (tap(LEFT)) I.pressed.add('neon');   // (v0.91) underglow on / off
       if (tap(PAD)) I.pressed.add('camera');
     } else {
       I.padY = axis(1);

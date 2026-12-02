@@ -505,8 +505,8 @@ export class Audio {
   // (v0.90) Dead Eye and Focus Drive: the world muffled, a heartbeat under it (slower and heavier in Dead Eye), a rush in
   // as it starts and a rush back out as it ends
   updateSlowmo(G, t) {
-    const sp = G.special, mode = sp?.mode || null, A = this.ctx;
-    if (this.slowF) this.slowF.frequency.setTargetAtTime(mode === 'deadeye' ? 700 : mode === 'focus' ? 1500 : 20000, t, mode ? 0.08 : 0.25);
+    const sp = G.special, mode = sp?.mode || null, A = this.ctx, wheel = !!G.hud?.wheelOpen;
+    if (this.slowF) this.slowF.frequency.setTargetAtTime(mode === 'deadeye' ? 700 : mode === 'focus' ? 1500 : wheel ? 900 : 20000, t, mode || wheel ? 0.08 : 0.25);
     if (mode !== this._slowWas) { if (mode || this._slowWas) this.slowSweep(!!mode); this._slowWas = mode; this._beatT = t + 0.25; }
     if (mode && t >= (this._beatT || 0)) {
       const de = mode === 'deadeye'; this._beatT = t + (de ? 0.92 : 0.7);

@@ -8,7 +8,7 @@
 import { lowPass, shapeAxis, oneEuro } from './raceFeel.js';
 
 const STICK_R = 58, WHEEL_R = 76;
-const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera', KeyQ: 'special', CapsLock: 'special',
+const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', KeyU: 'neon', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera', KeyQ: 'special', CapsLock: 'special',
   KeyJ: 'hit', KeyK: 'aim', KeyT: 'nextTarget', KeyR: 'reload', KeyX: 'wheel', Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', Digit5: 'weapon5', Digit6: 'weapon6', Digit7: 'weapon7', Digit8: 'weapon8', Digit9: 'weapon9', Minus: 'weapon10' };
 export class Input {
   constructor(root) {
