@@ -95,7 +95,9 @@ export class Audio {
     this.inside = !!this.G.brothers?.me?.inside;
     this.outdoors.gain.value = this.inside ? 0 : 1;
     this.roomTone.gain.value = this.inside ? 0.34 : 0;
-    this.outdoors.connect(this.master);
+    // (v0.90) slow motion (specialAbility.js): the world through a closing low-pass, so Dead Eye and Focus sound thick and far off
+    this.slowF = A.createBiquadFilter(); this.slowF.type = 'lowpass'; this.slowF.frequency.value = 20000; this.slowF.Q.value = 0.9;
+    this.outdoors.connect(this.slowF); this.slowF.connect(this.master);
     // Dedicated calibrated sub-buses: Engine & Cars vs World & Effects
     this.engineBus = A.createGain(); this.engineBus.gain.value = this.mix.engine; this.engineBus.connect(this.outdoors);
     this.sfxBus = A.createGain(); this.sfxBus.gain.value = this.mix.sfx; this.sfxBus.connect(this.outdoors);
@@ -490,6 +492,32 @@ export class Audio {
     if (nos > 0.9) N.blown = false;
     N.was = nos;
   }
+  // (v0.90) Dead Eye and Focus Drive: the world muffled, a heartbeat under it (slower and heavier in Dead Eye), a rush in
+  // as it starts and a rush back out as it ends
+  updateSlowmo(G, t) {
+    const sp = G.special, mode = sp?.mode || null, A = this.ctx;
+    if (this.slowF) this.slowF.frequency.setTargetAtTime(mode === 'deadeye' ? 700 : mode === 'focus' ? 1500 : 20000, t, mode ? 0.08 : 0.25);
+    if (mode !== this._slowWas) { if (mode || this._slowWas) this.slowSweep(!!mode); this._slowWas = mode; this._beatT = t + 0.25; }
+    if (mode && t >= (this._beatT || 0)) {
+      const de = mode === 'deadeye'; this._beatT = t + (de ? 0.92 : 0.7);
+      for (const [dt0, k] of [[0, 1], [0.24, 0.7]]) {   // (lub-dub)
+        const o = A.createOscillator(), g = A.createGain(), at = t + dt0; o.type = 'sine';
+        o.frequency.setValueAtTime(de ? 62 : 74, at); o.frequency.exponentialRampToValueAtTime(34, at + 0.16);
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime((de ? 0.75 : 0.5) * k, at + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+        o.connect(g); g.connect(this.master); o.start(at); o.stop(at + 0.22); o.onended = () => { o.disconnect(); g.disconnect(); };
+      }
+    }
+  }
+  slowSweep(into) {
+    const A = this.ctx, t = A.currentTime, n = A.sampleRate * 0.7 | 0, b = this._sweepBuf || (this._sweepBuf = (() => { const x = A.createBuffer(1, n, A.sampleRate), d = x.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return x; })());
+    const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = b; f.type = 'bandpass'; f.Q.value = 1.6;
+    f.frequency.setValueAtTime(into ? 3800 : 260, t); f.frequency.exponentialRampToValueAtTime(into ? 220 : 3600, t + 0.55);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 0.7); s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
+    if (into) { const o = A.createOscillator(), og = A.createGain(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.5);
+      og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.6, t + 0.03); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.6); o.onended = () => { o.disconnect(); og.disconnect(); }; }
+  }
   // a checkpoint: a crisp, unmistakable chime (audio-only confirmation during races); the finish line, two
   checkpoint(last) {
     if (!this.on) return; const p = this.G.camera.position;
@@ -584,6 +612,7 @@ export class Audio {
     this.updateRail(G,cam,t);
     this.updateDrone(G, t);
     this.updateFire(G, t);
+    this.updateSlowmo(G, t);
     const w = G.world.cur, rain = w.rain;
     const inCar = !!me.vehicle;
     if (this.bird && !me.inside && !inCar && G.treesNear > 0.35 && rain < 0.3 && t > (this.nextBird || 0)) {

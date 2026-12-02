@@ -120,6 +120,8 @@ export class Hud {
     document.body.appendChild(op);
     // Special Ability (v0.83): RDR2 Dead Eye (slow-mo shooting) & GTA V Focus Drive (slow-mo driving)
     const sfx = this.specialFx = document.createElement('div'); sfx.id = 'specialFx'; sfx.hidden = true;
+    // (v0.90) cinema bars, the heartbeat ring, focus streaks, and Dead Eye's marks on the people in front of you
+    sfx.innerHTML = '<i class="sfBar t"></i><i class="sfBar b"></i><i class="sfBeat"></i><i class="sfRush"></i><div class="sfMarks">' + '<b></b>'.repeat(8) + '</div><span class="sfTag"></span>';
     document.body.appendChild(sfx);
     const spb = this.specialBtn = document.createElement('button'); spb.id = 'bSpecial'; spb.type = 'button'; spb.hidden = true;
     spb.setAttribute('aria-label', 'Special slow motion');
@@ -227,6 +229,28 @@ export class Hud {
       });
     }
     this.el('wheel').addEventListener('pointerdown', e => { if (e.target.id === 'wheel') this.toggleWheel(false); });
+  }
+  // (v0.90) Dead Eye: a red mark on the head of each person in front of you (the nearest eight within 60 m, in view)
+  deadEyeMarks(on) {
+    const box = this._dmBox || (this._dmBox = this.specialFx?.querySelector('.sfMarks')); if (!box) return;
+    const marks = this._dm || (this._dm = [...box.children]); let n = 0;
+    if (on) {
+      const G = this.G, cam = G.camera, cp = cam.position, v = this._dv || (this._dv = cam.position.clone()), W = innerWidth, H = innerHeight;
+      const near = [];
+      for (const p of G.peds?.list || []) {
+        if (p.dead || p.gone || p.hidden) continue; const d2 = (p.x - cp.x) ** 2 + (p.z - cp.z) ** 2; if (d2 > 3600) continue;
+        near.push([d2, p]);
+      }
+      near.sort((a, b) => a[0] - b[0]);
+      for (const [d2, p] of near) {
+        if (n >= marks.length) break;
+        v.set(p.x, (p.y || 0) + 1.62, p.z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
+        const m = marks[n++], k = Math.max(0.55, Math.min(1.25, 14 / Math.sqrt(d2 + 1)));
+        m.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(0)}px, ${((0.5 - v.y * 0.5) * H).toFixed(0)}px) translate(-50%, -50%) scale(${k.toFixed(2)})`;
+        if (m.hidden) m.hidden = false;
+      }
+    }
+    for (let i = n; i < marks.length; i++) if (!marks[i].hidden) marks[i].hidden = true;
   }
   toggleWheel(open = this.el('wheel').hidden) {
     const el = this.el('wheel'); if (this.G.brothers.me.vehicle) open = false;
@@ -383,7 +407,10 @@ export class Hud {
       }
       const fxShow = sp.active && !mapOpen;
       if (this.specialFx.hidden !== !fxShow) this.specialFx.hidden = !fxShow;
-      this.specialFx.className = sp.deadeye ? 'deadeye' : sp.focusDrive ? 'focus' : '';
+      const cls = (sp.deadeye ? 'deadeye' : sp.focusDrive ? 'focus' : '') + (G.post ? ' post' : '');
+      if (this.specialFx.className !== cls) { this.specialFx.className = cls; const tg = this.specialFx.querySelector('.sfTag'); if (tg) tg.textContent = sp.deadeye ? 'DEAD EYE' : sp.focusDrive ? 'FOCUS' : ''; }
+      if (fxShow) this.specialFx.style.setProperty('--m', sp.meter.toFixed(3));
+      this.deadEyeMarks(fxShow && sp.deadeye);
     }
     this._acc = (this._acc || 0) + dt;
     if (this._acc > 0.1) { this._acc = 0; const notice=this.nav.update(me); if(notice && !G.racing?.race) this.toast(notice); this.miniText(); this.renderFeed(); this.drawClock(); }

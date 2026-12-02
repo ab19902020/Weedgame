@@ -879,3 +879,30 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #race .rcPop.cp.behind b { color: #ff6a5a; text-shadow: 0 0 8px rgba(255,80,60,.7); }
 #race .rcNitro.burn { animation: rcNosShake .08s linear infinite alternate; }
 @keyframes rcNosShake { from { translate: -1px 0; } to { translate: 1px 1px; } }
+/* v0.90 Dead Eye / Focus Drive: cinema bars, a heartbeat ring, rush streaks, marks on targets (hud.js); with post on, the
+   colour work is done in the grade (post.js) and the flat vignette here steps back */
+#specialFx { opacity: 1; overflow: hidden; }
+#specialFx[hidden] { display: none; }
+#specialFx.post { background: none !important; box-shadow: none !important; }
+#specialFx .sfBar { position: absolute; left: 0; right: 0; height: 9vh; background: #000; transform: scaleY(0); transition: transform .28s cubic-bezier(.2,.9,.25,1); }
+#specialFx .sfBar.t { top: 0; transform-origin: top; } #specialFx .sfBar.b { bottom: 0; transform-origin: bottom; }
+#specialFx.deadeye .sfBar { transform: scaleY(1); }
+#specialFx.focus .sfBar { transform: scaleY(.45); }
+#specialFx .sfBeat { position: absolute; inset: -10%; border-radius: 50%; opacity: 0; }
+#specialFx.deadeye .sfBeat { opacity: 1; box-shadow: inset 0 0 160px 40px rgba(120,20,0,.55); animation: sfBeat .92s ease-out infinite; }
+#specialFx.focus .sfBeat { opacity: 1; box-shadow: inset 0 0 140px 30px rgba(0,70,120,.45); animation: sfBeat .7s ease-out infinite; }
+@keyframes sfBeat { 0% { transform: scale(1); } 8% { transform: scale(.94); } 30% { transform: scale(.985); } 100% { transform: scale(1); } }
+#specialFx .sfRush { position: absolute; inset: 0; opacity: 0; }
+#specialFx.focus .sfRush { opacity: .55; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(170,240,255,.0) 0deg 5deg, rgba(170,240,255,.22) 5.4deg 5.8deg, rgba(170,240,255,0) 6.2deg 11deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 38%, #000 80%); mask: radial-gradient(circle at 50% 50%, transparent 38%, #000 80%); animation: sfSpin 9s linear infinite; }
+#specialFx.deadeye .sfRush { opacity: .35; background: radial-gradient(circle at 50% 50%, transparent 55%, rgba(255,150,40,.18) 80%, rgba(255,120,20,.35) 100%); animation: sfFlick .12s steps(2) infinite; }
+@keyframes sfSpin { to { transform: rotate(360deg); } }
+@keyframes sfFlick { 50% { opacity: .28; } }
+#specialFx .sfMarks b { position: absolute; left: 0; top: 0; width: 26px; height: 26px; will-change: transform; }
+#specialFx .sfMarks b::before, #specialFx .sfMarks b::after { content: ''; position: absolute; left: 50%; top: 50%; width: 26px; height: 4px; margin: -2px 0 0 -13px; border-radius: 2px; background: #e01c10;
+  box-shadow: 0 0 6px rgba(255,40,20,.9), 0 0 1px #000; transform: rotate(45deg); animation: sfMark .35s ease-out both; }
+#specialFx .sfMarks b::after { transform: rotate(-45deg); }
+@keyframes sfMark { from { width: 46px; margin-left: -23px; opacity: 0; } }
+#specialFx .sfTag { position: absolute; left: 50%; top: calc(9vh + 10px); transform: translateX(-50%); font: italic 900 13px/1 system-ui; letter-spacing: .4em; color: rgba(255,255,255,.85); text-shadow: 0 0 10px rgba(0,0,0,.8); }
+#specialFx .sfTag::after { content: ''; display: block; height: 3px; margin-top: 6px; width: calc(var(--m, 1) * 160px); max-width: 160px; border-radius: 2px; background: currentColor; margin-left: auto; margin-right: auto; }
+#specialFx.deadeye .sfTag { color: #ffc46a; } #specialFx.focus .sfTag { color: #8ff0ff; top: calc(4vh + 10px); }

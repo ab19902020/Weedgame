@@ -286,7 +286,7 @@ export class VehicleFires {
     // the blast's direction in the car's own frame: pushed from the side, it rolls; from an end, it pitches
     const rel = a - v.heading, side = Math.sin(rel), end = Math.cos(rel), spin = from ? rnd(2.2, 4.2) : 1;
     v._air = { cx: v.x + this._c.x, cy: (v.y || 0) + this._c.y, cz: v.z + this._c.z, vx: Math.cos(a) * lat, vy: up, vz: Math.sin(a) * lat,
-      wp: from ? -end * spin : rnd(-0.8, 0.8), wr: from ? side * spin * (B ? 1.6 : 1) : rnd(-1.3, 1.3) * (B ? 1.6 : 1), wy: rnd(-0.9, 0.9), bounces: 0, settle: 0 };
+      wp: from ? -end * spin : rnd(-0.8, 0.8), wr: from ? side * spin * (B ? 1.6 : 1) : rnd(-1.3, 1.3) * (B ? 1.6 : 1), wy: rnd(-0.9, 0.9), bounces: 0, settle: 0, hit: !!from };
     v.onSide = false; v.onRoof = false;
   }
   fly(v, dt) {
@@ -327,7 +327,7 @@ export class VehicleFires {
         A.settle = 0.55; A.side = Math.sign(v.roll) || 1;
         // (v0.89) it comes to rest the way it landed: on its wheels, on its side, or on its roof
         const r = Math.abs(v.roll);
-        A.rest = B ? null : r > 2.2 ? 'roof' : r > 0.9 ? 'side' : null;
+        A.rest = B || !A.hit ? null : r > 2.2 ? 'roof' : r > 0.9 ? 'side' : null;   // (its own tank going up drops it back on its wheels; a rocket can flip it)
       }
     }
   }

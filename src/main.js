@@ -173,6 +173,7 @@ export async function boot(extra = {}) {
   await surfaces;
   loading.set(0.38, 'Building the sky, ocean and streets…');
   G.ocean = new IslandOcean(G);
+  G.U = U;   // (the shared uniforms, for modules that run under node tests too: specialAbility.js)
   G.post = createPost(G);
   G.ibl = createIBL(G);
   G.grass = createGrass(G);

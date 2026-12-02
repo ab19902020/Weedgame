@@ -50,7 +50,6 @@ export class SpecialAbility {
         s.aimT = Math.max(s.aimT || 0, 2.2);
       }
     }
-    G?.audio?.tap?.('tile', 0.32, mode === 'deadeye' ? 0.62 : 0.78);
     G?.haptics?.rumble?.(0.32, 0.24, 130);
     return true;
   }
@@ -60,7 +59,7 @@ export class SpecialAbility {
     const prev = this.mode;
     this.mode = null;
     this.cooldown = 0.45;
-    G?.audio?.tap?.('tile', 0.22, prev === 'deadeye' ? 1.35 : 1.5);
+    void prev;
   }
 
   toggle(G) {
@@ -102,6 +101,14 @@ export class SpecialAbility {
 
     const target = this.mode === 'deadeye' ? DEADEYE_SCALE : this.mode === 'focus' ? FOCUS_SCALE : 1.0;
     this.scale += (target - this.scale) * Math.min(1, dt * 11);
+    // (v0.90) how far into each look the screen is (post.js grades with these; the kick is the moment it starts)
+    const U = G?.U; if (U?.deK) {
+      const de = this.mode === 'deadeye' ? 1 : 0, fo = this.mode === 'focus' ? 1 : 0;
+      U.deK.value += (de - U.deK.value) * Math.min(1, dt * (de ? 7 : 5));
+      U.foK.value += (fo - U.foK.value) * Math.min(1, dt * (fo ? 7 : 5));
+      if (this.mode !== this._was) { if (this.mode) U.spKick.value = 1; this._was = this.mode; }
+      U.spKick.value = Math.max(0, U.spKick.value - dt * 2.2);
+    }
     if (Math.abs(this.scale - target) < 0.002) this.scale = target;
     return this.scale;
   }

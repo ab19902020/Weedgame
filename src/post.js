@@ -5,7 +5,7 @@
 //         prefiltered (PMREM) as scene.environment, so every PBR surface picks up sky light
 //         and glossy reflections that follow the weather.
 import * as THREE from 'three/webgpu';
-import { pass, mrt, output, normalView, vec2, vec3, vec4, float, uniform, mix, renderOutput, screenUV, positionWorld, Fn, smoothstep, max, metalness, roughness, rtt, textureSize, cameraViewMatrix, dot } from 'three/tsl';
+import { pass, mrt, output, normalView, vec2, vec3, vec4, float, uniform, mix, renderOutput, screenUV, positionWorld, Fn, smoothstep, max, metalness, roughness, rtt, textureSize, cameraViewMatrix, dot, If, sin, fract } from 'three/tsl';
 import { depthAwareBlur } from 'three/examples/jsm/tsl/display/depthAwareBlur.js';
 import { ssr } from 'three/examples/jsm/tsl/display/SSRNode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
@@ -82,6 +82,23 @@ export function createPost(G) {
   }
   // HDR bloom: lamps, headlights, lit shopfronts, sun glints on wet roads
   if (B.bloom > 0) c = c.add(bloom(vec4(c, 1), B.bloom, 0.45, 1.6).rgb);
+  // (v0.90) Dead Eye and Focus Drive (specialAbility.js): in Focus the edges of the view smear in towards the centre
+  // like a lens zoomed mid-shot; in Dead Eye the colour splits at the edges like old film. Only sampled while one is on.
+  { const base = c;
+    c = Fn(() => {
+      const out = base.toVar(), d = screenUV.sub(0.5), r = d.mul(vec2(1.25, 1)).length();
+      If(U.foK.greaterThan(0.01), () => {
+        const z = vec3(0).toVar(), k = U.foK.mul(0.022).add(U.spKick.mul(0.03));
+        for (let i = 1; i <= 4; i++) z.addAssign(colour.sample(screenUV.sub(d.mul(k.mul(i)))).rgb);
+        out.assign(mix(out, z.mul(0.25), smoothstep(0.18, 0.62, r).mul(U.foK)));
+      });
+      If(U.deK.greaterThan(0.01), () => {
+        const o = d.mul(U.deK.mul(0.007).add(U.spKick.mul(0.012))).mul(smoothstep(0.1, 0.7, r).add(0.2));
+        out.assign(vec3(colour.sample(screenUV.add(o)).r, out.g, colour.sample(screenUV.sub(o)).b));
+      });
+      return out;
+    })();
+  }
   const pipe = new THREE.RenderPipeline(renderer);
   pipe.outputColorTransform = false;
   // subtle lens vignette after tone mapping
@@ -93,6 +110,20 @@ export function createPost(G) {
   g = g.add(g.sub(0.5).mul(0.095));
   g = g.mul(mix(vec3(0.975, 1.005, 1.05), vec3(1.045, 1.015, 0.96), smoothstep(0.18, 0.82, lum))).clamp(0, 1);
   // the drone's thermal camera (thermal.js): the scene's light as temperature, white-hot or ironbow, when it's on
+  // (v0.90) the grades: Dead Eye an old warm film, sepia with the reds kept, crushed blacks, grain, and a vignette that
+  // tightens with the heartbeat; Focus cool and clear in the middle, steel-blue and dim towards the edges
+  { const d = screenUV.sub(0.5), r = d.mul(vec2(1.25, 1)).length(), l2 = g.dot(vec3(0.2126, 0.7152, 0.0722));
+    const beat = sin(U.t.mul(6.8)).max(0).pow(8);
+    const red = smoothstep(0.08, 0.3, g.r.sub(max(g.g, g.b)));
+    let film = mix(vec3(l2).mul(vec3(1.16, 0.95, 0.68)), g, red.mul(0.85).add(0.12));
+    film = film.sub(0.5).mul(1.22).add(0.5).sub(0.03).clamp(0, 1);
+    const grain = fract(sin(dot(screenUV.mul(vec2(1731.3, 977.7)).add(U.t.mul(61.7)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5).mul(0.07);
+    film = film.add(grain).mul(float(1).sub(smoothstep(0.32, 0.95, r).mul(beat.mul(0.12).add(0.62))));
+    g = mix(g, film, U.deK);
+    const cool = mix(vec3(l2), g, 0.55).mul(vec3(0.82, 0.98, 1.14));
+    g = mix(g, mix(g.mul(vec3(0.97, 1.0, 1.04)), cool.mul(float(1).sub(smoothstep(0.3, 1.0, r).mul(0.45))), smoothstep(0.15, 0.6, r)), U.foK);
+    g = g.add(U.spKick.mul(U.spKick).mul(mix(vec3(0.35, 0.22, 0.05), vec3(0.08, 0.28, 0.4), U.foK)));   // (the flash as it lights)
+  }
   const th = thermalView(c, depth.r, U.t);
   const graded = vec4(mix(g.mul(vig), th.node, th.on), 1);
   let lowA = null, lowB = null;
