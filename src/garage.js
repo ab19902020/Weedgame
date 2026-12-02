@@ -6,7 +6,7 @@
 // 10 underglow neon colours (incl. Rainbow Pulse), and 5-stage Engine / Exhaust / Brakes / Suspension
 // tuning with live Speed / Accel / Handling / Braking / Class ratings.
 import * as THREE from 'three/webgpu';
-import { positionLocal, sin, mix, vec3 } from 'three/tsl';
+import { positionLocal, positionWorld, sin, mix, vec3, float, fract, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { F_DRIVE } from './network.js';
 import { cash, spend } from './food.js';
@@ -217,6 +217,38 @@ export class Garage {
       g.strokeStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, 40 + i * 20); g.lineTo(512, 10 + i * 24); g.stroke(); }
       g.fillStyle = '#fff'; g.font = 'italic 900 54px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('DYNO', 256, 130);
       g.font = '800 26px system-ui,sans-serif'; g.fillText('POWER RUN READY', 256, 180);
+    } else if (kind === 'apron') {
+      // (v0.90b) the forecourt: brushed concrete, entry arrows, a hatched threshold at the door, a drainage grate, the
+      // shop's name painted on the ground (the top of the apron box: x across, the far edge at the door)
+      c.width = 1024; c.height = 512;
+      g.fillStyle = '#6d6b66'; g.fillRect(0, 0, 1024, 512);
+      for (let i = 0; i < 5000; i++) { const v = 80 + Math.random() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},.25)`; g.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2); }
+      g.strokeStyle = 'rgba(40,40,40,.35)'; g.lineWidth = 2; for (let x = 0; x < 1024; x += 170) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke(); }
+      // threshold hatching and the drainage grate along the door
+      for (let x = 290; x < 734; x += 26) { g.fillStyle = '#e8b400'; g.save(); g.translate(x, 18); g.rotate(-0.6); g.fillRect(0, 0, 10, 60); g.restore(); }
+      g.fillStyle = '#2a2b2d'; g.fillRect(290, 78, 444, 18); g.fillStyle = '#4a4b4d'; for (let x = 294; x < 730; x += 9) g.fillRect(x, 80, 4, 14);
+      // the lane: white edge lines and two arrows pointing in
+      g.fillStyle = 'rgba(240,240,236,.9)'; g.fillRect(300, 100, 8, 412); g.fillRect(716, 100, 8, 412);
+      const arrow = y => { g.beginPath(); g.moveTo(512, y); g.lineTo(462, y + 60); g.lineTo(494, y + 60); g.lineTo(494, y + 140); g.lineTo(530, y + 140); g.lineTo(530, y + 60); g.lineTo(562, y + 60); g.closePath(); g.fill(); };
+      arrow(150); arrow(330);
+      g.save(); g.translate(170, 300); g.rotate(-Math.PI / 2); g.fillStyle = hex; g.globalAlpha = 0.85; g.font = 'italic 900 64px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText((s.name || 'CUSTOMS').split(' ')[0].toUpperCase(), 0, 0); g.restore();
+      g.globalAlpha = 1;
+    } else if (kind === 'menu') {
+      c.width = 512; c.height = 112;
+      g.fillStyle = '#0b0e14'; g.fillRect(0, 0, 512, 112); g.fillStyle = hex; g.fillRect(0, 0, 12, 112); g.fillRect(500, 0, 12, 112);
+      g.fillStyle = '#fff'; g.font = 'italic 900 40px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('RECEPTION', 256, 52);
+      g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '700 22px system-ui,sans-serif'; g.fillText('PAINT · WRAPS · WHEELS · TUNING · NEON', 256, 90);
+    } else if (kind === 'totem') {
+      c.width = 256; c.height = 1024;
+      g.fillStyle = '#0b0e14'; g.fillRect(0, 0, 256, 1024);
+      for (let x = 0; x < 4; x++) for (let y = 0; y < 3; y++) { g.fillStyle = (x + y) % 2 ? '#e8edf5' : '#181d28'; g.fillRect(64 + x * 32, 40 + y * 32, 32, 32); }
+      g.fillStyle = hex; g.fillRect(0, 170, 256, 10);
+      g.save(); g.translate(128, 600); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = 'italic 900 92px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText((s.name || 'CUSTOMS').toUpperCase(), 0, 30, 780); g.restore();
+      g.fillStyle = hex; g.fillRect(0, 960, 256, 64); g.fillStyle = '#0b0e14'; g.font = '900 30px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('OPEN 24/7', 128, 1002);
+    } else if (kind === 'flag') {
+      c.width = 128; c.height = 512;
+      g.fillStyle = hex; g.fillRect(0, 0, 128, 512); g.fillStyle = '#0b0e14'; g.fillRect(0, 380, 128, 132);
+      g.save(); g.translate(64, 200); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = 'italic 900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('CUSTOMS', 0, 18); g.restore();
     } else if (kind === 'peg') {
       c.width = 512; c.height = 256;
       g.fillStyle = '#3a4048'; g.fillRect(0, 0, 512, 256);
@@ -247,7 +279,9 @@ export class Garage {
     add(8.8, 0.8, 0.4, 0, H - 0.4, FZ, 'clad');
     add(2 * W + 0.6, 0.35, BZ - FZ + 0.6, 0, H + 0.12, (BZ + FZ) / 2, 'roof');
     add(2 * W + 0.7, 0.55, 0.12, 0, H + 0.45, FZ - 0.3, 'trim'); add(0.12, 0.55, BZ - FZ + 0.6, -W - 0.3, H + 0.45, (BZ + FZ) / 2, 'trim'); add(0.12, 0.55, BZ - FZ + 0.6, W + 0.3, H + 0.45, (BZ + FZ) / 2, 'trim');
-    add(2 * W + 0.32, 0.16, 0.06, 0, 1.0, FZ - 0.24, 'accent'); add(0.06, 0.16, BZ - FZ, -W - 0.17, 1.0, (BZ + FZ) / 2, 'accent'); add(0.06, 0.16, BZ - FZ, W + 0.17, 1.0, (BZ + FZ) / 2, 'accent');
+    // (v0.90b: the accent band runs along the walls and the front panels either side, never across the doorway)
+    add(2.9, 0.16, 0.06, -5.85, 1.0, FZ - 0.24, 'accent'); add(2.9, 0.16, 0.06, 5.85, 1.0, FZ - 0.24, 'accent');
+    add(0.06, 0.16, BZ - FZ, -W - 0.17, 1.0, (BZ + FZ) / 2, 'accent'); add(0.06, 0.16, BZ - FZ, W + 0.17, 1.0, (BZ + FZ) / 2, 'accent');
     // office window strip and personnel door on the side wall
     add(0.08, 1.1, 5.2, W + 0.17, 3.3, 3.2, 'window'); add(0.1, 0.12, 5.4, W + 0.2, 2.7, 3.2, 'trim');
     add(0.08, 2.2, 1.0, W + 0.17, 1.1, -3.6, 'trim'); add(0.06, 0.5, 0.4, W + 0.21, 1.9, -3.6, 'window');
@@ -257,6 +291,42 @@ export class Garage {
     for (const lx of [-5.2, -1.8, 1.8, 5.2]) add(0.85, 0.06, 0.42, lx, H - 0.31, FZ - 1.35, 'led');
     // floodlights on the corners
     for (const fx of [-W - 0.2, W + 0.2]) { add(0.12, 0.12, 0.5, fx, H - 0.6, FZ - 0.1, 'steel'); add(0.42, 0.26, 0.2, fx, H - 0.75, FZ - 0.4, 'trim'); add(0.36, 0.2, 0.02, fx, H - 0.75, FZ - 0.51, 'led'); }
+    // ---------------- (v0.90b) the frontage, done like a real customs shop
+    // a stone plinth along the front panels and the sides, capped
+    add(2.95, 0.62, 0.12, -5.85, 0.31, FZ - 0.26, 'plinth'); add(2.95, 0.62, 0.12, 5.85, 0.31, FZ - 0.26, 'plinth');
+    add(3.0, 0.05, 0.2, -5.85, 0.64, FZ - 0.28, 'steel'); add(3.0, 0.05, 0.2, 5.85, 0.64, FZ - 0.28, 'steel');
+    add(0.12, 0.62, BZ - FZ, -W - 0.2, 0.31, (BZ + FZ) / 2, 'plinth'); add(0.12, 0.62, BZ - FZ, W + 0.2, 0.31, (BZ + FZ) / 2, 'plinth');
+    // the door opening: a steel portal frame, guide rails for the shutter, the shutter's housing box above, and an
+    // LED strip in the shop's colour round the opening
+    add(0.22, 4.45, 0.3, -4.42, 2.22, FZ - 0.3, 'trim'); add(0.22, 4.45, 0.3, 4.42, 2.22, FZ - 0.3, 'trim');
+    add(9.06, 0.26, 0.3, 0, 4.5, FZ - 0.3, 'trim');
+    add(0.08, 4.2, 0.12, -4.28, 2.1, FZ - 0.12, 'steel'); add(0.08, 4.2, 0.12, 4.28, 2.1, FZ - 0.12, 'steel');
+    add(8.9, 0.55, 0.62, 0, 4.86, FZ - 0.12, 'housing');
+    add(0.05, 4.3, 0.05, -4.55, 2.2, FZ - 0.47, 'accentGlow'); add(0.05, 4.3, 0.05, 4.55, 2.2, FZ - 0.47, 'accentGlow'); add(9.15, 0.05, 0.05, 0, 4.66, FZ - 0.47, 'accentGlow');
+    // left panel: the reception window, framed and glazed, with a menu board lit beside it
+    add(2.3, 2.1, 0.06, -5.85, 2.25, FZ - 0.24, 'window');
+    add(2.45, 0.1, 0.14, -5.85, 1.15, FZ - 0.28, 'trim'); add(2.45, 0.1, 0.14, -5.85, 3.35, FZ - 0.28, 'trim');
+    add(0.1, 2.3, 0.14, -7.03, 2.25, FZ - 0.28, 'trim'); add(0.1, 2.3, 0.14, -4.67, 2.25, FZ - 0.28, 'trim'); add(0.06, 2.1, 0.1, -5.85, 2.25, FZ - 0.28, 'trim');
+    add(2.3, 0.5, 0.04, -5.85, 3.75, FZ - 0.25, 'menu');
+    // right panel: the side door (steel, with a vision panel), a small canopy and a lit sign over it
+    add(1.05, 2.15, 0.08, 5.85, 1.1, FZ - 0.26, 'door'); add(0.3, 0.55, 0.02, 5.85, 1.55, FZ - 0.31, 'window'); add(0.04, 0.04, 0.22, 5.5, 1.05, FZ - 0.36, 'chrome');
+    add(1.6, 0.08, 0.9, 5.85, 2.45, FZ - 0.7, 'trim'); add(1.5, 0.03, 0.04, 5.85, 2.41, FZ - 1.13, 'led');
+    add(1.6, 0.36, 0.04, 5.85, 2.82, FZ - 0.26, 'menu');
+    // wall lanterns throwing light up and down the cladding
+    for (const lx of [-7.0, -4.75, 4.75, 7.0]) { add(0.16, 0.36, 0.16, lx, 3.9, FZ - 0.35, 'trim'); add(0.1, 0.04, 0.1, lx, 4.1, FZ - 0.35, 'led'); add(0.1, 0.04, 0.1, lx, 3.7, FZ - 0.35, 'led'); }
+    // on the roof: air-conditioning units and the access ladder up the side
+    for (const ax of [-4.5, -2.6]) { add(1.4, 0.8, 0.9, ax, H + 0.7, 3.5, 'steel'); addCyl(0.6, 0.05, ax, H + 1.12, 3.5, 'trim'); }
+    for (let r = 0; r < 14; r++) add(0.04, 0.04, 0.46, W + 0.42, 0.4 + r * 0.38, 5.2, 'steel');
+    add(0.05, H + 1.0, 0.05, W + 0.42, (H + 1.0) / 2, 4.95, 'steel'); add(0.05, H + 1.0, 0.05, W + 0.42, (H + 1.0) / 2, 5.45, 'steel');
+    // the street: a lit totem sign at the kerb, feather flags in the shop's colour, planters
+    { const tz = -(s.plot ? 11.4 : 9.6), tx = 6.55;
+      add(1.3, 0.3, 0.7, tx, 0.15, tz, 'plinth'); add(0.9, 4.4, 0.36, tx, 2.5, tz, 'trim');
+      const tot = new THREE.PlaneGeometry(0.78, 3.2); tot.rotateY(Math.PI); tot.translate(tx, 2.75, tz - 0.185); put('totem', tot);   // (facing the street, -z)
+      const tot2 = new THREE.PlaneGeometry(0.78, 3.2); tot2.translate(tx, 2.75, tz + 0.185); put('totem', tot2);
+      add(0.92, 0.06, 0.38, tx, 4.72, tz, 'accentGlow');
+      for (const fx of [-6.9, -4.9]) { addCyl(0.05, 4.2, fx, 2.1, tz + 0.4, 'steel', 0, 0, 6); const fl = new THREE.PlaneGeometry(0.62, 2.5); fl.rotateY(Math.PI); fl.translate(fx - 0.33, 2.9, tz + 0.4); put('flag', fl);   /* (read from the street) */ addCyl(0.36, 0.1, fx, 0.05, tz + 0.4, 'trim'); }
+      for (const px of [-7.0, 7.0]) { add(1.2, 0.55, 0.6, px, 0.28, FZ - 1.2, 'plinth'); add(1.1, 0.05, 0.5, px, 0.57, FZ - 1.2, 'soil'); for (let k = 0; k < 3; k++) addCyl(0.36, 0.5, px - 0.35 + k * 0.35, 0.82, FZ - 1.2, 'shrub', 0, 0, 7); }
+    }
     // neon pillars beside the doors
     add(0.14, 3.6, 0.14, -W, 2.6, FZ - 0.24, 'accent'); add(0.14, 3.6, 0.14, W, 2.6, FZ - 0.24, 'accent');
     // forecourt: the drive-in apron out to the kerb, hazard bumpers, bollards, drums and a tyre stack
@@ -339,7 +409,7 @@ export class Garage {
       g.add(m);
     }
     // the animated roller shutter (opens smoothly as you drive up) and the illuminated sign stay separate
-    const shutter = new THREE.Mesh(this.boxGeo, this.mats.shutter);
+    this._bayMats(s); const shutter = new THREE.Mesh(this.boxGeo, this.mats.shutterSlat || this.mats.shutter);
     shutter.scale.set(8.6, 4.15, 0.16); shutter.position.set(0, 2.25, FZ + 0.08); shutter.name = 'garage:shutter';
     g.add(shutter);
     g.userData.shutter = shutter;
@@ -364,6 +434,14 @@ export class Garage {
       M.gold = new THREE.MeshStandardNodeMaterial({ color: 0xd8a828, roughness: 0.2, metalness: 0.9 });
       M.window = new THREE.MeshStandardNodeMaterial({ color: 0x1d2a36, roughness: 0.06, metalness: 0.6, emissive: 0x2b3a46 });
       M.peg0 = new THREE.MeshStandardNodeMaterial({ color: 0x3a4048, roughness: 0.6 });
+      // (v0.90b) the frontage: a stone plinth, the shutter housing, a steel door, planter soil and shrubs
+      const pl = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 }); { const q = positionLocal, blk = sin(q.y.mul(Math.PI * 2 / 0.22)).abs().pow(0.15).mul(0.25).add(0.75); pl.colorNode = vec3(0.42, 0.4, 0.37).mul(blk); } M.plinth = pl;
+      M.housing = new THREE.MeshStandardNodeMaterial({ color: 0x2b3038, roughness: 0.4, metalness: 0.55 });
+      M.door = new THREE.MeshStandardNodeMaterial({ color: 0x3b4350, roughness: 0.45, metalness: 0.5 });
+      M.soil = new THREE.MeshStandardNodeMaterial({ color: 0x2a1f16, roughness: 1 });
+      M.shrub = new THREE.MeshStandardNodeMaterial({ color: 0x2e5a26, roughness: 0.9 });
+      // the roller shutter: horizontal slats every 9 cm in the world, so they stay put as it rolls up
+      const sh = new THREE.MeshStandardNodeMaterial({ roughness: 0.38, metalness: 0.6 }); { const q = positionWorld, sl = fract(q.y.div(0.09)); sh.colorNode = vec3(0.5, 0.53, 0.58).mul(smoothstep(0.0, 0.12, sl).mul(float(1).sub(smoothstep(0.82, 1.0, sl))).mul(0.35).add(0.65)); } M.shutterSlat = sh;
     }
     this._accentMats ||= new Map();
     let A = this._accentMats.get(s.id);
@@ -377,13 +455,17 @@ export class Garage {
         graphic: new THREE.MeshStandardNodeMaterial({ map: gr || null, color: gr ? 0xffffff : 0xe6eaef, roughness: 0.6 }),
         screen: sc ? new THREE.MeshBasicNodeMaterial({ map: sc }) : M.screen,
         peg: pg ? new THREE.MeshStandardNodeMaterial({ map: pg, roughness: 0.7 }) : M.peg0,
+        apron: tex('apron') ? new THREE.MeshStandardNodeMaterial({ map: (() => { const t = tex('apron'); t.center.set(0.5, 0.5); t.rotation = Math.PI; return t; })(), roughness: 0.78 }) : M.apron,   // (turned: the box's top face runs from the street to the door)
+        menu: tex('menu') ? new THREE.MeshBasicNodeMaterial({ map: tex('menu') }) : M.led,
+        totem: tex('totem') ? new THREE.MeshBasicNodeMaterial({ map: tex('totem'), side: THREE.DoubleSide }) : M.led,
+        flag: tex('flag') ? new THREE.MeshStandardNodeMaterial({ map: tex('flag'), side: THREE.DoubleSide, roughness: 0.8 }) : M.trim,
       };
       this._accentMats.set(s.id, A);
     }
     return {
       clad: M.clad, roof: M.roof, trim: M.trim, wallIn: M.wallIn, apron: M.apron, hazard: M.hazard, led: M.led,
       steel: M.steel, chrome: M.chrome, toolRed: M.toolRed, blue: M.blue, tyre: M.tyre, bench: M.bench, lift: M.lift,
-      screenGlow: M.screen, turn: M.turn, gold: M.gold, window: M.window, ...A,
+      screenGlow: M.screen, turn: M.turn, gold: M.gold, window: M.window, plinth: M.plinth, housing: M.housing, door: M.door, soil: M.soil, shrub: M.shrub, ...A,
     };
   }
 
