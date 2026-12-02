@@ -792,6 +792,14 @@ function pub(P, s) {
     P.games.push({ type: 'fruit', x: x + dx * 0.9, y: y + dy * 0.9, look: [x, y] });
     break;
   }
+  // (v0.93) a jukebox against a wall: it plays the radio's stations, off till someone puts it on (radio.js)
+  for (const [x, y, rot] of [[left ? W - 0.5 : 0.5, 0.45, 0], [0.45, front * 0.5, -Math.PI / 2], [W - 0.45, front * 0.5, Math.PI / 2], [0.45, front - 1.8, -Math.PI / 2], [W - 0.45, front - 1.8, Math.PI / 2], [W * 0.25, 0.45, 0], [W * 0.75, 0.45, 0], [0.45, front - 0.5, -Math.PI / 2], [W - 0.45, front - 0.5, Math.PI / 2], [0.45, 1.2, -Math.PI / 2], [W - 0.45, 1.2, Math.PI / 2]]) {
+    const a = [x - 0.42, y - 0.42, x + 0.42, y + 0.42];   // (its own footprint: against a side wall it's 0.45 m out)
+    if (used.some(u => a[0] < u[2] && a[2] > u[0] && a[1] < u[3] && a[3] > u[1]) || a[0] < 0 || a[2] > W || a[1] < 0 || Math.abs(x - P.site.doorX) < 1.2 && y < 1.2) continue;
+    P.add(g, 'jukebox', x, y, 0.8, 0.55, 1.55, { rot });
+    take([x - 0.8, y - 0.8, x + 0.8, y + 0.8]);
+    break;
+  }
   // a fireplace on a side wall if there's room, a banquette, tables and chairs in what's left
   wallItem(P, g, r, R() < 0.5 ? 'x0' : 'x1', 'fireplace', 1.5, 0.45, 1.2, { at: 0.85 });
   let k = 0;

@@ -1156,6 +1156,16 @@ const ITEM = {
     for (const v of [-0.15, 0.15]) gb.box('wood', f, -L / 2 + 0.2, L / 2 - 0.3, v - 0.008, v + 0.008, h + 0.05, h + 0.066, 0xc49a68);
   },
   poollight: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, 0x1f4a30); gb.box('glow', f, -it.w / 2 + 0.05, it.w / 2 - 0.05, -it.d / 2 + 0.05, it.d / 2 - 0.05, -0.01, 0.0, 0xfff1d0, { flat: 1.5 }); for (const u of [-it.w / 3, it.w / 3]) gb.box('plain', f, u - 0.006, u + 0.006, -0.006, 0.006, it.h, it.h + 0.7, 0x2a2a2a); },
+  // (v0.93) the pub's jukebox: a cabinet with a lit arch, the record window and the selection buttons
+  jukebox: (gb, it, f) => {
+    gb.box('wood', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h - 0.25, 0x5a2e1a);
+    gb.box('glow', f, -it.w / 2 + 0.05, it.w / 2 - 0.05, -it.d / 2 + 0.05, it.d / 2 - 0.05, it.h - 0.25, it.h, 0xff9a3c, { flat: 1.3 });             // the arch
+    for (const u of [-it.w / 2 + 0.02, it.w / 2 - 0.06]) gb.box('glow', f, u, u + 0.04, it.d / 2, it.d / 2 + 0.006, 0.2, it.h - 0.25, 0xff4fa0, { flat: 1.2 });   // the bubble tubes
+    gb.box('glow', f, -it.w / 2 + 0.12, it.w / 2 - 0.12, it.d / 2, it.d / 2 + 0.005, 0.85, 1.22, 0xfff0c8, { flat: 1.1 });                       // the record window
+    gb.box('plain', f, -it.w / 2 + 0.12, it.w / 2 - 0.12, it.d / 2, it.d / 2 + 0.09, 0.68, 0.76, 0x2a2a2a);                                         // the selector deck
+    for (let q = 0; q < 5; q++) gb.box('glow', f, -0.26 + q * 0.13 - 0.04, -0.26 + q * 0.13 + 0.04, it.d / 2 + 0.03, it.d / 2 + 0.09, 0.76, 0.775, [0xff5a4a, 0xffd25a, 0x5aff8a, 0x5ab8ff, 0xd85aff][q], { flat: 1.2 });
+    gb.box('plain', f, -it.w / 2 + 0.15, it.w / 2 - 0.15, it.d / 2, it.d / 2 + 0.006, 0.12, 0.6, 0x3a1e12);                                         // the speaker grille
+  },
   fruitmachine: (gb, it, f) => {
     gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, 0x1d1d2a);
     gb.box('glow', f, -it.w / 2 + 0.04, it.w / 2 - 0.04, it.d / 2, it.d / 2 + 0.005, 1.42, it.h - 0.05, 0xd84a9a, { flat: 1.25 });          // the lit top panel

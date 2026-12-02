@@ -263,6 +263,27 @@ Visuals, headlights, buildings, racing & frame rate:
   * Lightweight instanced ground headlight light-cone pools (`MAXH = 48`, zero extra dynamic scene lights) for the player and nearby lit vehicles (`< 65 m`) at dusk/night and in rain, stretching and brightening cleanly with road wetness (`U.wet`).
   * Refined vehicle paint clearcoat Fresnel, metallic highlights, chrome, balanced glass tint, and night body-line glints.
 
+Things to do indoors (v0.93):
+
+* **Banks** (`src/bankJobs.js`):
+  * **An account.** The cash machines and the tellers' windows take your cash in and pay it out. Money in the bank is safe: fines when you're busted and hospital bills only come out of the cash on you.
+  * **A hold-up.** At a window with a weapon out, the teller empties the drawer (£600–1,800). It sets off two stars, and the window stays empty for 15 minutes.
+  * **The vault.** At the strongroom door with a weapon, crack it: stay put for 20 seconds, for £14,000–26,000. It sets off three stars, and the vault stays empty for an hour.
+  * The alarm goes straight to the police, who come to the bank. Staff put their hands up and customers get down.
+* **Shops** (`src/shopping.js`): without a weapon out, the till serves you.
+  * Food and drink restore health. Water and coffee also sober you up.
+  * Two scratchcards: the £2 card pays back about 88p in the pound, with a £10,000 top prize; the £5 card about 92p, with a £50,000 top prize.
+  * The till's menu still has the bare-handed robbery; with a weapon out, it's "Rob the till" as before.
+* **Pubs:**
+  * A jukebox in every pub. It plays the radio stations and stays off until you put it on.
+  * The pub's chatter indoors.
+  * Drink-driving: after a few pints, the wheel wanders under you.
+* **Homes** (`src/homeLife.js`):
+  * **Sleep.** At night you sleep until 07:00; by day you take a three-hour nap. You wake with full health, sober, and the game saves.
+  * **Raid the fridge** for health back.
+  * The radio is now off when you walk in.
+* **Races:** a nitro press queued before the start no longer fires at the green light.
+
 Audio mastering & more voices (v0.93):
 
 * **Every song at the same loudness.** All 26 tracks are mastered in the files themselves to -14 LUFS, with true peaks held under -1 dBTP (`tools/audio/master_music.py`, two-pass loudnorm, linear where the track allows). Before, they ranged over 6 dB (-10.7 to -16.6 LUFS). Talk programmes are at -16 LUFS. The supplied copies are kept in `source-assets/supplied/radio-masters`.

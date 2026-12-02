@@ -225,7 +225,7 @@ export class GameRadio {
   device() {
     const me = this.G.brothers?.me; if (!me) return null;
     if (me.vehicle) { const v = this.G.brothers.vehicleOf(me); return v && v.def?.wheels !== 2 ? 'car:' + v.id : null; }
-    const IN = this.G.interiors?.at(me); return IN?.plan?.items?.some(i => i.type === 'radio') ? 'home:' + IN.site.id : null;
+    const IN = this.G.interiors?.at(me); return IN?.plan?.items?.some(i => i.type === 'radio' || i.type === 'jukebox') ? 'home:' + IN.site.id : null;   // (a home's radio, a pub's jukebox: both off till you put them on)
   }
   savePosition() { const p = this.pos[this.current]; if (this.link) { if (p) p.time = 0; return; } if (p && Number.isFinite(this.audio.currentTime) && !this.audio.error && this.audio.readyState > 0) p.time = this.audio.currentTime; }
   leave() { if (this.current !== 'off') { this.savePosition(); this.leftAt[this.current] = performance.now(); } }
@@ -254,7 +254,7 @@ export class GameRadio {
     const W = this.G.wanted; if (W) { if (W.level > 0) this.chaseHold = W.hold?.kind ?? this.chaseHold; const c = chaseNews(this.chaseWas, W.level ?? 0, this.chaseHold); if (c) { this.crime(c); if (!W.level) this.chaseHold = null; } this.chaseWas = W.level ?? 0; }
     const H = this.G.hud, blocked = !H.menu.el.hidden || !H.el('map').hidden || !H.el('dev').hidden || H.wheelOpen || this.G.interiors?.homeTV?.seated || this.G.interiors?.games?.open || document.hidden;
     this.blocked = blocked; this.button.hidden = !this.context || blocked; if (blocked && this.opened) this.close();
-    if (this.context?.startsWith('home:')) { const me = this.G.brothers.me, IN = this.G.interiors.at(me), it = IN?.plan.items.find(i => i.type === 'radio'); if (it) { const [x, z] = this.G.interiors.toLocal(IN.site, me.x, me.z); this.attenuation = Math.max(.12, 1 - Math.hypot(x - it.x, z - it.y) / 13); } } else this.attenuation = 1;
+    if (this.context?.startsWith('home:')) { const me = this.G.brothers.me, IN = this.G.interiors.at(me), it = IN?.plan.items.find(i => i.type === 'radio' || i.type === 'jukebox'); if (it) { const [x, z] = this.G.interiors.toLocal(IN.site, me.x, me.z); this.attenuation = Math.max(.12, 1 - Math.hypot(x - it.x, z - it.y) / 13); } } else this.attenuation = 1;
     const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - (this._t || now)) / 1000)); this._t = now;
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt / (this.fadeTo > this.fade ? .7 : .45));
     if (this.stopAfterFade && this.fade <= 0.001) { this.audio.pause(); this.stopAfterFade = false; }

@@ -683,6 +683,9 @@ export class Audio {
     const t = this.ctx.currentTime, cam = G.camera.position, me = G.brothers.me;
     this.setInterior(!!me.inside);
     this.updateMix(G, t);
+    // (v0.93) a room's hubbub indoors: the street crowd's murmur, close and dry, loudest in a pub
+    if (this.bank && !this.indoorBuzz) { const g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.bus.ambDry); this.loop('pedestrians', g); this.indoorBuzz = g; }
+    if (this.indoorBuzz) { const k = me.inside ? G.interiors?.at?.(me)?.site.kind : null; this.indoorBuzz.gain.setTargetAtTime(({ pub: 0.32, food: 0.16, restaurant: 0.18, hotel: 0.1, bank: 0.07, mall: 0.14 })[k] || 0, t, 0.8); }
     const L = this.listener, f = G.camera.getWorldDirection(this._d || (this._d = new G.THREE.Vector3()));
     if (L.positionX) { L.positionX.value = cam.x; L.positionY.value = cam.y; L.positionZ.value = cam.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
     else { L.setPosition(cam.x, cam.y, cam.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }

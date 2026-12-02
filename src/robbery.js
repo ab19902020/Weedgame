@@ -81,6 +81,8 @@ export class Robbery {
   prompt(b, me) {
     if (!this.tillAt(b, me)) return null;
     if (this.job && this.job.site === b.site) return { text: `Emptying the till… ${Math.round(this.job.t / this.job.dur * 100)}%`, act: 'none', site: b.site, busy: true };
+    // (v0.93) no weapon out: you're served (shopping.js; its menu still has the bare-handed robbery)
+    if (!this.G.combat?.weapon?.(this.G.brothers.active)) return { text: 'Buy something', act: 'shop', site: b.site };
     const wary = this.robbed.has(b.site.id) && this.G.time - this.robbed.get(b.site.id) < 600;
     return { text: wary ? 'Rob the till (they\'re wary)' : 'Rob the till', act: 'rob', site: b.site };
   }

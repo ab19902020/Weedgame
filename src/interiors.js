@@ -13,6 +13,9 @@ import { Restaurants } from './restaurants.js';
 import { PubGames } from './pubGames.js';
 import { Robbery } from './robbery.js';
 import { Banks } from './bank.js';
+import { BankJobs } from './bankJobs.js';
+import { Shopping } from './shopping.js';
+import { HomeLife } from './homeLife.js';
 
 export const KIND_LABEL = { trap: 'Trap house', nice: 'House', terrace: 'Terraced house', semi: 'Semi-detached house', detached: 'Detached house', bungalow: 'Bungalow',
   cottage: 'Cottage', warehouse: 'Warehouse', office: 'Offices', shop: 'Shop', pub: 'Pub', church: 'Church', mall: 'Shopping centre', food: 'Takeaway', gadget: 'TechZone',
@@ -38,6 +41,8 @@ export class Interiors {
     this.discGeo = new THREE.CircleGeometry(0.55, 32).rotateX(-Math.PI / 2);
     this.food = new Restaurants(G, this);
     this.rob = G.robbery = new Robbery(G, this);
+    // (v0.93) what Cal can do: the bank's account and its jobs, buying in a shop, sleeping and the fridge at home
+    this.bankJobs = new BankJobs(G, this); this.shopping = new Shopping(G, this); this.home = new HomeLife(G, this);
     this.banks = G.banks = new Banks(G, this);   // (v0.91) the banks' staff and customers (bank.js)   // the shopkeepers and their tills (robbery.js)
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
     // (plus the story's own buildings, www/data/story/sites.json: the pub by Shepherd's Hill where Dez works, added in
@@ -157,7 +162,7 @@ export class Interiors {
       if (IN) {
         const [lx, ly] = this.toLocal(IN.site, me.x, me.z), P = IN.plan;
         if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = { text: 'Leave', act: 'leave', site: IN.site };
-        else if(me.y-IN.floor0<.9 && P.items.some(i=>i.type==='radio'&&Math.hypot(lx-i.x,ly-i.y)<1.45))this.prompt={text:'Use radio',act:'radio',site:IN.site};
+        else if(me.y-IN.floor0<.9 && P.items.some(i=>(i.type==='radio'||i.type==='jukebox')&&Math.hypot(lx-i.x,ly-i.y)<(i.type==='jukebox'?1.3:1.45)))this.prompt={text:P.items.some(i=>i.type==='jukebox')?'Jukebox':'Use radio',act:'radio',site:IN.site};
         else if(P.levels[0].rooms.some(r=>r.name==='living') && !this.homeTV.seated && me.y-IN.floor0<.9 && (()=>{const sofa=P.items.find(it=>it.type.startsWith('sofa'));return sofa && Math.hypot(lx-sofa.x,ly-sofa.y)<2.2;})())this.prompt={text:'Sit on sofa',act:'sit',site:IN.site};
         else if (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel') {
           const till = this.food.tillAt(IN, me);
@@ -165,6 +170,8 @@ export class Interiors {
           else for (const gm of IN.plan.games || []) if (Math.hypot(lx - gm.x, ly - gm.y) < 1.1) { this.prompt = { text: { darts: 'Play darts', pool: 'Play pool', fruit: 'Fruit machine' }[gm.type], act: 'game', site: IN.site, game: gm }; break; }
         }
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
+        else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
+        else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
         else if (IN.site.kind === 'gadget' || IN.site.kind === 'mall') { const pr = this.G.techShop?.prompt(IN, me); if (pr) this.prompt = pr; }
       } else {
@@ -180,6 +187,7 @@ export class Interiors {
     // the restaurant you're in: staff, your order; the menu closes when you walk off; the takeaway bag on the HUD
     if (IN && IN.site.kind === 'shop') this.rob.update(dt, IN, me); else if (this.rob.job) this.rob.job = null;
     if (IN && IN.site.kind === 'bank' && !show.includes(IN)) this.banks.update(dt, IN, me);
+    this.bankJobs.update(dt); this.shopping.counter.update();
     if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
     else if (this.food.panel) this.food.close();
     if (this.food.order && !this.food.order.done && (!IN || IN.site !== this.food.order.site) && G.time > this.food.order.readyAt + 2) { const o = this.food.order; o.ready = true; this.food.takeAway(o); }
@@ -313,6 +321,8 @@ export class Interiors {
     if (p.act === 'none') return false;
     if (p.act === 'story') return !!this.G.story?.use();
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
+    if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
+    if (this.bankJobs.act(p) || this.home.act(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

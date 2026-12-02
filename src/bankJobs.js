@@ -1,0 +1,105 @@
+// What you can do in a bank (v0.93): bank.js fills the branch with people, this is Cal's side of the counter.
+//  - an account: the cash machines and the tellers' windows take your cash in and pay it out. Money in the bank is
+//    safe: a fine when you're nicked, or the hospital's bill, only comes out of the cash on you (wanted.js).
+//  - a hold-up: at a window with a weapon out, the teller empties the drawer (a few seconds, stay at the glass)
+//  - the vault: at the strongroom door with a weapon, crack it (a long job, stay put), then the trolleys and the gold
+// Both set off the alarm, which goes straight to the police: two stars for a window, three for the vault, and they
+// come to the bank (police only came for killings before; a bank's alarm is wired to them). A branch is wary after:
+// the windows have nothing for a quarter of an hour, the vault for an hour.
+import { Counter, money } from './counter.js';
+import { cash } from './food.js';
+
+export const TELLER_TAKE = [600, 1800], VAULT_TAKE = [14000, 26000];
+export const ROB_SECS = 4, CRACK_SECS = 20;
+const WINDOW_COOL = 15 * 60, VAULT_COOL = 60 * 60;
+const rnd = ([a, b]) => Math.round(a + Math.random() * (b - a));
+// the account: deposit and withdraw (whole pounds), never more than there is
+export function deposit(me, amount) { const a = Math.min(Math.max(0, amount), cash(me)); me.cash = Math.round((cash(me) - a) * 100) / 100; me.bank = Math.round(((me.bank || 0) + a) * 100) / 100; return a; }
+export function withdraw(me, amount) { const a = Math.min(Math.max(0, amount), me.bank || 0); me.bank = Math.round(((me.bank || 0) - a) * 100) / 100; me.cash = Math.round((cash(me) + a) * 100) / 100; return a; }
+
+export class BankJobs {
+  constructor(G, interiors) {
+    this.G = G; this.I = interiors; this.counter = new Counter(G); this.robbed = new Map(); this.cracked = new Map(); this.job = null;
+  }
+  armed() { const w = this.G.combat?.weapon?.(this.G.brothers.active); return w ? (w.melee ? 'knife' : 'gun') : null; }
+  spots(IN, me) {
+    const K = IN.plan.bank; if (!K) return null;
+    const [lx, ly] = this.I.toLocal(IN.site, me.x, me.z), near = (p, r) => Math.hypot(lx - p.x, ly - p.y) < r;
+    return { K, atm: (K.atms || []).find(p => near(p, 0.9)), win: K.windows.findIndex(p => near(p, 0.85)), vault: near({ x: K.vault.x, y: K.vault.y - 0.7 }, 1.4) };
+  }
+  // the button by the counter, the cash machine or the vault door
+  prompt(IN, me) {
+    const S = this.spots(IN, me); if (!S || me.y - IN.floor0 > 0.9) return null;
+    const s = IN.site, t = this.G.time, J = this.job;
+    if (J && J.site === s) return { text: J.kind === 'vault' ? `Cracking the vault… ${Math.round(J.t / J.dur * 100)}%` : `The teller's emptying the drawer… ${Math.round(J.t / J.dur * 100)}%`, act: 'none', site: s, busy: true };
+    if (S.atm) return { text: 'Cash machine', act: 'bank', site: s };
+    if (S.win >= 0) {
+      if (this.armed()) return t - (this.robbed.get(s.id) ?? -1e9) < WINDOW_COOL ? { text: 'Rob the teller (the drawer’s empty)', act: 'none', site: s } : { text: 'Rob the teller', act: 'bankRob', site: s, win: S.win };
+      return { text: 'Bank counter', act: 'bank', site: s, teller: true };
+    }
+    if (S.vault) {
+      if (t - (this.cracked.get(s.id) ?? -1e9) < VAULT_COOL) return { text: 'The vault (cleaned out)', act: 'none', site: s };
+      return this.armed() ? { text: 'Crack the vault', act: 'vault', site: s } : { text: 'Vault (you’d need a weapon)', act: 'none', site: s };
+    }
+    return null;
+  }
+  act(p) {
+    const IN = this.I.at(this.G.brothers.me); if (!IN) return false;
+    if (p.act === 'bank') { this.account(IN, p.teller); return true; }
+    if (p.act === 'bankRob') { this.start(IN, 'window', ROB_SECS, p.win); return true; }
+    if (p.act === 'vault') { this.start(IN, 'vault', CRACK_SECS); return true; }
+    return false;
+  }
+  // ---------------------------------------------------------------- the account
+  account(IN, teller) {
+    const G = this.G, me = G.brothers.me, s = IN.site;
+    const row = (label, amount, f, sub) => ({ label, sub, price: amount, disabled: !(amount > 0), act: () => { const a = f(me, amount); return a > 0 ? `${f === deposit ? 'Paid in' : 'Took out'} ${money(a)}` : ''; } });
+    this.counter.show({
+      title: teller ? `${s.name || 'Bank'} · counter` : `${s.name || 'Bank'} · cash machine`,
+      sub: teller ? 'What can I do for you today?' : 'Please insert your card',
+      stats: () => [`On you ${money(cash(me))}`, `In the bank ${money(me.bank || 0)}`],
+      rows: () => {
+        const c = Math.floor(cash(me)), b = Math.floor(me.bank || 0);
+        return [row('Pay in everything', c, deposit, 'Safe from fines and hospital bills'), row('Take out everything', b, withdraw),
+          row('Pay in £100', c >= 100 ? 100 : 0, deposit), row('Take out £50', b >= 50 ? 50 : 0, withdraw),
+          row('Pay in £500', c >= 500 ? 500 : 0, deposit), row('Take out £200', b >= 200 ? 200 : 0, withdraw),
+          row('Pay in £1,000', c >= 1000 ? 1000 : 0, deposit), row('Take out £500', b >= 500 ? 500 : 0, withdraw)];
+      },
+      near: () => { const IN2 = this.I.at(me); return IN2 === IN && !!this.prompt(IN, me); },
+    });
+    if (teller) { const t = IN.people?.find?.(a => a.teller != null); if (t) G.barks?.say?.(t, 'bank_hello', { force: true }); }
+  }
+  // ---------------------------------------------------------------- the jobs
+  start(IN, kind, dur, win) {
+    const G = this.G, me = G.brothers.me, s = IN.site; if (this.job) return;
+    this.job = { site: s, IN, kind, dur, t: 0, win };
+    const st = G.combat?.s?.[G.brothers.active]; if (st) st.aimT = dur + 1;
+    IN.robbedAt = G.time;   // (bank.js: the staff put their hands up, the customers get down)
+    const people = this.I.banks.people(IN), teller = people.find(a => a.teller === win) || people.find(a => a.teller != null);
+    if (kind === 'window' && teller) G.barks?.say?.(teller, 'shop_armed', { force: true });
+    this.alarm(kind === 'vault' ? 3 : 2, kind === 'vault' ? 'the vault' : 'an armed hold-up');
+    G.hud?.banner?.(kind === 'vault' ? `Cracking ${s.name || 'the bank'}'s vault — the alarm's gone, stay on it` : `Robbing ${s.name || 'the bank'} — the alarm's gone off`, 'pursuit', 4);
+  }
+  // the silent alarm: straight through to the police, who come to the bank
+  alarm(level, what) {
+    const G = this.G, W = G.wanted, me = G.brothers.me; if (!W) return;
+    W.setLevel?.(level, `Bank alarm: ${what} — police are on their way`);
+    if (W.last) { W.last.x = me.x; W.last.z = me.z; }
+  }
+  update(dt) {
+    this.counter.update();
+    const J = this.job; if (!J) return;
+    const G = this.G, me = G.brothers.me, IN = this.I.at(me), S = IN === J.IN && this.spots(IN, me);
+    const there = S && (J.kind === 'vault' ? S.vault : S.win >= 0);
+    if (!there || !this.armed()) { G.hud?.toast?.(J.kind === 'vault' ? 'You left the vault — nothing taken' : 'You walked off — nothing taken', 3); this.job = null; return; }
+    J.t += dt; if (J.t < J.dur) return;
+    const take = rnd(J.kind === 'vault' ? VAULT_TAKE : TELLER_TAKE);
+    me.cash = Math.round((cash(me) + take) * 100) / 100;
+    (J.kind === 'vault' ? this.cracked : this.robbed).set(J.site.id, G.time);
+    if (J.kind === 'vault') this.robbed.set(J.site.id, G.time);
+    G.hud?.banner?.(`+${money(take)} ${J.kind === 'vault' ? 'from the vault: cash bags and gold' : 'from the drawer'} · ${me.short} has ${money(me.cash)}`, 'clear', 5);
+    G.audio?.play?.('Car_Trunk_Open', me.x, me.y + 1, me.z, 0.3);
+    G.events?.emit('robbery', { site: J.site, take, bank: true, vault: J.kind === 'vault' });
+    this.job = null;
+  }
+}
