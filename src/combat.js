@@ -18,6 +18,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPONS, BY_KEY, SAMPLES, shotInterval, reloadCues, spreadDirs } from './weaponsData.js';
 import { GunFx } from './fx.js';
 import { HeroArms } from './armIK.js';
+import { FpArms } from './fpArms.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
@@ -165,7 +166,7 @@ export class Combat {
       else this.trigger(i, w, hitPressed, hitHeld, dt);
     }
     // Call of Duty–style First-Person viewmodel positioning when in First-Person mode on foot
-    if (B.firstPerson && !busy) this.poseFirstPerson(i, dt);
+    if (B.firstPerson && !busy) this.poseFirstPerson(i, dt); else this.fpArms?.hide();
     // Update live grenades & RPG rockets in flight
     this.updateProjectiles(dt);
     // the shot and the blows shake the camera a little
@@ -595,12 +596,12 @@ export class Combat {
   // ---------------------------------------------------------------- Call of Duty First-Person Viewmodel Rigging (v0.84 / v0.85)
   poseFirstPerson(i, dt) {
     const G = this.G, B = G.brothers, s = this.s[i], w = this.weapon(i);
-    if (!w) { this.ensureGun(i, null); s.posed = false; return; }
+    if (!w) { this.ensureGun(i, null); s.posed = false; this.fpArms?.hide(); return; }
     this.ensureGun(i, w.key);
-    if (!s.gun) return;
+    if (!s.gun) { this.fpArms?.hide(); return; }
     const ab = B.cam.aimBlend || 0;
     // Hide the 3D viewmodel while looking through (or zooming into) the optical sniper scope
-    if (B.scopeActive || (w.aimProfile?.scope && ab > 0.14)) { s.gun.visible = false; s.posed = false; return; }
+    if (B.scopeActive || (w.aimProfile?.scope && ab > 0.14)) { s.gun.visible = false; s.posed = false; this.fpArms?.hide(); return; }
     s.gun.visible = true;
     const cam = G.camera;
     cam.updateMatrixWorld(true);
@@ -631,7 +632,9 @@ export class Combat {
     s.gun.updateMatrixWorld(true);
     const mOff = w.muzzle || [0, 0, 0.25];
     s.muzzle.set(mOff[0] * w.scale, mOff[1] * w.scale, mOff[2] * w.scale).applyQuaternion(s.gunQ).add(s.gun.position);
-    s.posed = true;
+    s.posed = true; s.fpKeep = true;
+    // (v0.91) Cal's own arms holding it (fpArms.js)
+    (this.fpArms ??= new FpArms(G)).pose(w, s, ab);
     void dt;
   }
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }
@@ -1033,7 +1036,9 @@ export class Combat {
     if (s.gun) s.gun.visible = !!key;
   }
   // hide guns the rig didn't pose this frame (brother out of range, in a car)
-  beginFrame() { for (const s of this.s) { if (s.gun) s.gun.visible = false; s.wasPosed = s.posed; s.posed = false; } }
+  // (a gun posed in first person this frame, which runs before this, stays: it was being hidden, so in first person
+  // you had no gun in view)
+  beginFrame() { for (const s of this.s) { if (s.fpKeep) { s.fpKeep = false; s.wasPosed = true; continue; } if (s.gun) s.gun.visible = false; s.wasPosed = s.posed; s.posed = false; } }
   poseKnife(slot, a, s, arms, B) {
     const { shR, r, f } = B;
     // slashing: the hand sweeps across in front, from high on the right to low on the left (and back)

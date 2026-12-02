@@ -418,7 +418,7 @@ export class Peds {
     for (const p of this.list) {
       // (v0.90) about a third of the people out walking are drawn up close by a rigged figure (riggedPeople.js), so
       // the street near you walks, runs and sits with real animation; dressed from their own look (no citizen texture)
-      if (p._rk == null) { p._rk = 1; if (p.officer && !p.carried) p.rig = 'officer'; else if (p.look && !p.officer && !p.hiVis && !p.look.work && !p.carried && this.rand() < 0.35) { p.rig = p.look.female ? 'woman' : 'casual'; p.look.citizen = null; } }
+      if (p._rk == null) { p._rk = 1; if (p.officer && !p.carried) p.rig = this.rand() < 0.5 ? 'officer' : 'officer2'; else if (p.look && !p.officer && !p.hiVis && !p.look.work && !p.carried && this.rand() < 0.35) { p.rig = p.look.female ? (this.rand() < 0.2 ? 'sophia' : 'woman') : 'casual'; p.look.citizen = null; } }
       p.lastStepX = p.x; p.lastStepZ = p.z;
       p.t += dt;
       if (p.alpha < 1) p.alpha = Math.min(1, p.alpha + dt);

@@ -23,7 +23,8 @@ function setWorld(bone, world, w) {
 }
 
 export class HeroArms {
-  constructor(body) {
+  // opts.palm: a world direction the palms face at rest, for rigs whose thumb doesn't say (the first-person arms)
+  constructor(body, opts = {}) {
     this.body = body;
     const g = n => body.getObjectByName(n);
     body.updateMatrixWorld(true);
@@ -44,6 +45,7 @@ export class HeroArms {
       const tip = S.hand.worldToLocal(S.thumb[2].getWorldPosition(new THREE.Vector3()));
       tip.addScaledVector(S.F, -tip.dot(S.F)).addScaledVector(S.X, -tip.dot(S.X));
       if (tip.dot(S.N) < 0) S.N.negate();
+      if (opts.palm) { const h = opts.palm.clone().applyQuaternion(S.hand.getWorldQuaternion(new THREE.Quaternion()).invert()); if (h.dot(S.N) < 0) S.N.negate(); }
       S.rest = Object.fromEntries([S.up, S.fore, S.hand, ...S.fingers.flat(), ...S.thumb].map(b => [b.name, b.quaternion.clone()]));
     }
   }

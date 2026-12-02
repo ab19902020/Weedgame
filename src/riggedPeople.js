@@ -33,6 +33,22 @@ export const ROLES = {
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
+  // (v0.91) a second officer: the user's "James 5 police" (cap, duty belt, holster, cuffs and radio) on the same rig
+  // (tools/characters/officer2_blender.py); half the foot officers are him
+  officer2: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
+  },
+  // (v0.91) a textured woman (the user's Renderpeople "Sophia" scan: white top, jeans, flats) on the same rig
+  // (tools/characters/sophia_blender.py); about one woman in five who's drawn rigged is her, in her own clothes
+  sophia: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.9, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true,
+  },
   // (v0.90) a woman on the street, up close: the Drive assets' base figure (Girl_Base) skinned on to the casual rig
   // (tools/characters/woman_blender.py) and dressed per person from the same palette
   woman: {
