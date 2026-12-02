@@ -27,6 +27,9 @@ const pedal = v => v.def?.prof === 'cycle' || v.def?.prof === 'scooter';   // (n
 const bike = v => v.def?.wheels === 2;
 const heavy = v => (v.def?.mass || 0) > 5000;
 
+// (v0.90) the ground a burning bit can set alight (wildlifeSpecies.js LC): grass, woodland, farmland, park, garden, pitch,
+// allotment, scrub, cemetery, brownfield
+const FLAMMABLE = new Set([0, 5, 6, 7, 11, 13, 14, 15, 16, 18]);
 export class VehicleFires {
   constructor(G) {
     this.G = G; this.list = new Set(); this.marks = []; this.scanT = 0; this.smokeT = 0;
@@ -180,8 +183,8 @@ export class VehicleFires {
       }
       const pool = F.exploded ? heat * (F.post < 30 ? 1 : 0.6) : rear ? heat * 0.5 : 0;
       if (pool > 0.02) {
-        const s = this.pose(v, S[3], -L * 0.08, 0.04, L * 0.46, W * 0.62);
-        Object.assign(s, { heat: pool, h: 0.75, smoke: pool * 0.3, dark: 0.03, embers: 0.3, rate: 0.8, size: 0.85 });
+        const s = this.pose(v, S[3], -L * 0.08, 0.04, L * 0.34, W * 0.36);   // (v0.90: under the car, not spread round it)
+        Object.assign(s, { heat: pool * 0.7, h: 0.6, smoke: pool * 0.3, dark: 0.03, embers: 0.3, rate: 0.8, size: 0.85 });
         G.fireFx.burn(s, dt);
       }
     }
@@ -240,7 +243,7 @@ export class VehicleFires {
     this.after ||= [];
     const pops = B ? 1 : 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < pops; i++) this.after.push({ kind: 'pop', t: rnd(0.35, 2.2) + i * 0.4, v, lx: rnd(-0.45, 0.45) * v.def.L, lz: rnd(-0.5, 0.5) * v.def.W, k: rnd(0.25, 0.45) });
-    if (!B) this.after.push({ kind: 'pool', t: 0, life: rnd(10, 18), x: x, z: z, y, heading: v.heading, src: { heat: 0.9, hx: v.def.L * 0.55, hz: v.def.W * 0.7, h: 0.55, smoke: 0.5, dark: 0.04, embers: 0.4, light: 0.6, size: 0.7 } });
+    // (v0.90: no pool of burning fuel spread over the road round it: the wreck burns, the tarmac doesn't)
     const nChunks = B ? 1 : 2 + Math.floor(Math.random() * 4);
     for (let i = 0; i < nChunks; i++) {
       const a = Math.random() * Math.PI * 2, sp = rnd(5, 12) * (from ? 1.3 : 1);
@@ -425,14 +428,22 @@ export class VehicleFires {
         // a trail: flame on it and a thread of smoke behind
         if ((e._tr = (e._tr || 0) - dt) <= 0) { e._tr = 0.045; G.fireFx.puff?.(e.x, e.y, e.z, 0, 0.6, 0, 2.2, 0.25, 1.2, 0.05, 0.6, 0.7, 0, 1); G.fireFx.flame?.(1, e.x, e.y, e.z, 0, 0.5, 0, 0.35, 0.35, 0.15, 1, 3, 1.4, 1, 0); }
         const g = G.tiles.ground(e.x, e.z, e.y + 1);
-        if (g != null && e.y <= g + 0.1 && e.vy < 0) { e.air = false; e.y = g; e.t = 0; G.breakables?.debris?.spark?.(8, e.x, g + 0.1, e.z, e.vx * 0.2, 1, e.vz * 0.2, 3); }
+        if (g != null && e.y <= g + 0.1 && e.vy < 0) {
+          e.air = false; e.y = g; e.t = 0; G.breakables?.debris?.spark?.(8, e.x, g + 0.1, e.z, e.vx * 0.2, 1, e.vz * 0.2, 3);
+          // (v0.90) where it lands decides whether anything burns: on grass, scrub, woodland or a garden the bit sets a
+          // small patch going for a while; on tarmac, paving, concrete or water it just smokes and goes out
+          const lc = G.tiles.landcover?.(e.x, e.z);
+          e.soft = FLAMMABLE.has(lc);
+          if (!e.soft) { e.life = 1.2; e.src.heat = 0; e.src.embers = 0.2; }
+          else { e.life = rnd(5, 9); e.src.hx = e.src.hz = 0.45; }
+        }
         continue;
       }
       // burning on the ground: a fuel pool or a fallen bit, dying down over its life
       const life = e.life || 8, k = Math.max(0, 1 - e.t / life);
       if (k <= 0) { L.splice(i, 1); continue; }
       const S = e.src; S.x = e.x; S.y = e.y; S.z = e.z; S.heading = e.heading || 0;
-      S.heat = (e.kind === 'pool' ? 0.95 : 0.7) * Math.min(1, k * 1.6); S.smoke = S.heat * 0.8;
+      S.heat = e.kind === 'chunk' && !e.soft ? 0 : 0.7 * Math.min(1, k * 1.6); S.smoke = e.kind === 'chunk' && !e.soft ? 0.35 * k : S.heat * 0.8;
       const cam = G.camera.position;
       if ((e.x - cam.x) ** 2 + (e.z - cam.z) ** 2 < 160 * 160) G.fireFx.burn(S, dt);
     }
