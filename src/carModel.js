@@ -581,6 +581,23 @@ export function vehicleMaterial(models) {
 
 // ------------------------------------------------------------------ wheels
 // unit wheel: radius 1, axle along z, width 1. Per instance iWheel = (rim radius fraction, design, spin, flags + wheelPaint*4)
+// (v0.91) the rim designs (carCustom.js RIM_STYLES design index): spokes, width at the hub, twist, width at the rim
+// relative to the hub (taper), split (negative: near the hub only), cross mesh 0/1, hole radius (of the rim; 0 none),
+// steel 0/1. 0-4 are the originals as they were.
+export const RIM_DESIGNS = [
+  [5, 0.36, 0, 1, 0, 0, 0, 0], [10, 0.5, 0, 1, 0, 0, 0, 0], [8, 0.75, 0, 1, 0, 0, 0, 1], [5, 0.55, 0, 1, -0.12, 0, 0, 0], [28, 0.18, 0, 1, 0, 0, 0, 0],
+  [18, 0.42, 1.6, 1, 0, 0, 0, 0],     // 5 turbine fan
+  [5, 0.5, 0, 1, 0.2, 0, 0, 0],       // 6 split 5-spoke
+  [8, 0, 0, 1, 0, 0, 0.13, 0],        // 7 aero disc
+  [10, 0.22, 0.9, 1, 0, 1, 0, 0],     // 8 cross mesh
+  [6, 0.62, 0, 0.35, 0, 0, 0, 0],     // 9 star 6 (tapering to the rim)
+  [7, 0.38, 0.55, 1, 0, 0, 0, 0],     // 10 directional 7
+  [4, 0.3, 0, 1.6, 0, 0, 0, 0],       // 11 deep dish 4 (widening to the rim)
+  [20, 0.34, 0, 0.7, 0, 0, 0, 0],     // 12 concave 20
+  [6, 0, 0, 1, 0, 0, 0.11, 1],        // 13 steelie with holes
+  [6, 0.55, 0, 1, 0.22, 0, 0, 0],     // 14 twin 6-spoke
+  [6, 0.7, 0, 0.8, 0, 0, 0, 0],       // 15 rally 6
+];
 export function wheelGeometry() {
   const V = (r, y) => new THREE.Vector2(r, y);
   const prof = [V(0.0, -0.4), V(0.25, -0.41), V(0.55, -0.36), V(0.6, -0.5), V(0.84, -0.5), V(0.95, -0.46), V(0.995, -0.33), V(1.0, 0), V(0.995, 0.33),
@@ -599,17 +616,28 @@ export function wheelMaterial() {
   const a = atan(p.y, p.x).div(Math.PI * 2).add(0.5);
   const aw = fract(a.add(iw.z.div(Math.PI * 2)));                 // angle in the non-rotating hub frame
   const face = step(0.3, abs(p.z));
-  const nSp = sel(design.greaterThan(3.5),float(28),sel(design.lessThan(0.5), float(5), sel(design.lessThan(1.5), float(10), sel(design.lessThan(2.5), float(8), float(5)))));
-  const sw = sel(design.greaterThan(3.5),float(.18),sel(design.lessThan(0.5), float(0.36), sel(design.lessThan(1.5), float(0.5), sel(design.lessThan(2.5), float(0.75), float(0.55)))));
-  const sp = abs(fract(a.mul(nSp)).sub(0.5)).mul(2);              // 0 at spoke centre
-  const ySplit = eqf(design, 3).mul(step(abs(sp.sub(0.0)), 0.12)).mul(step(r, rim.mul(0.7)));   // Y-spoke split near the hub
-  const spoke = step(sp, sw).mul(float(1).sub(ySplit));
+  // (v0.91) each design from a table (RIM_DESIGNS): spokes, their width, a twist with radius (turbine and directional),
+  // a taper (narrower or wider towards the rim), a split down each spoke (negative: only near the hub, a Y), a cross
+  // mesh (both twists at once), round holes in a solid face (disc and steelie), and plain steel
+  const RA = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[0], d[1], d[2], d[3])), 'vec4');
+  const RB = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[4], d[5], d[6], d[7])), 'vec4');
+  const di = int(design.clamp(0, RIM_DESIGNS.length - 1)), PA = RA.element(di), PB = RB.element(di);
+  const nSp = PA.x, rr = r.div(rim.max(0.05));
+  const sw = PA.y.mul(mix(float(1), PA.w, rr.clamp(0, 1)));
+  const spokeAt = tw => step(abs(fract(a.add(tw.mul(rr.sub(0.5))).mul(nSp)).sub(0.5)).mul(2), sw);
+  const sp = abs(fract(a.add(PA.z.mul(rr.sub(0.5))).mul(nSp)).sub(0.5)).mul(2);   // 0 at spoke centre
+  const splitW = abs(PB.x), ySplit = step(0.001, splitW).mul(step(sp, splitW)).mul(mix(float(1), step(r, rim.mul(0.7)), step(PB.x, 0)));
+  const meshed = spokeAt(PA.z).max(spokeAt(PA.z.negate()));
+  // holes: round, nSp of them on a circle at 62% of the rim, in an otherwise solid face
+  const arc = fract(a.mul(nSp)).sub(0.5).mul(6.2832).mul(r).div(nSp), hole = step(length(vec2(arc, r.sub(rim.mul(0.62)))), PB.z.mul(rim));
+  const solid = step(0.001, PB.z);
+  const spoke = mix(mix(step(sp, sw), meshed, PB.y).mul(float(1).sub(ySplit)), float(1).sub(hole), solid);
   const inRim = step(r, rim.mul(0.96));
   const gap = inRim.mul(face).mul(step(rim.mul(0.2), r)).mul(float(1).sub(spoke));
   // behind the spokes: brake disc, and a caliper fixed at the rear-top of the hub
   const disc = gap.mul(step(r, rim.mul(0.82)));
   const cal = disc.mul(step(abs(aw.sub(0.62)), 0.06)).mul(step(rim.mul(0.52), r));
-  const steel = eqf(design, 2);
+  const steel = PB.w;
   // Decode wheel paint index (0..7) and base flags (0..3: 1=red caliper, 2=burnt) from iw.w
   const wCode = floor(iw.w.add(0.5));
   const wPaint = floor(wCode.div(4));
@@ -630,7 +658,7 @@ export function wheelMaterial() {
   const ash = mix(vec3(0.03, 0.028, 0.026), vec3(0.085, 0.08, 0.075), step(0.72, fract(a.mul(53).add(r.mul(7)))));
   m.colorNode = mix(wheelCol, mix(ash, mix(vec3(0.035, 0.032, 0.03), vec3(0.13, 0.07, 0.035), step(0.6, fract(a.mul(9)))), inRim), burntW);
   // Open spoke gaps on cycles and dirt bikes, retaining the brake rotor near the axle.
-  m.opacityNode = float(1).sub(step(3.5,design).mul(gap).mul(step(.31,r)));
+  m.opacityNode = float(1).sub(eqf(design, 4).mul(gap).mul(step(.31,r)));   // (design 4: a cycle's open spokes)
   m.alphaTest=.45;
   const rimMetal = mix(float(0.85), wp.w, step(0.5, wPaint));
   const rimRough = mix(float(0.28), wr, step(0.5, wPaint));

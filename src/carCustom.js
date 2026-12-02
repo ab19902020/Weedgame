@@ -61,6 +61,11 @@ export const PAINT_FINISHES = [
   { id: 8,  name: 'Brushed Metal',     rough: 0.34, metal: 0.95, coat: 0.15, coatRough: 0.30, cost: 900, desc: 'Grained bare metal' },
   { id: 9,  name: 'Carbon Fibre Wrap', rough: 0.30, metal: 0.20, coat: 0.90, coatRough: 0.06, cost: 1100, desc: 'Woven carbon under gloss resin' },
   { id: 10, name: 'Frosted Metallic',  rough: 0.58, metal: 0.70, coat: 0.05, coatRough: 0.50, cost: 650, desc: 'Matte metal flake' },
+  // (v0.91)
+  { id: 11, name: 'Metal Flake',       rough: 0.20, metal: 0.74, coat: 0.95, coatRough: 0.06, cost: 750, desc: 'Big glittering flakes that catch the light' },
+  { id: 12, name: 'Liquid Metal',      rough: 0.04, metal: 0.98, coat: 0.98, coatRough: 0.03, cost: 1400, desc: 'Poured mercury: a flawless mirror in the colour' },
+  { id: 13, name: 'Satin Metallic',    rough: 0.38, metal: 0.64, coat: 0.30, coatRough: 0.34, cost: 600, desc: 'Metal flake under a soft satin lacquer' },
+  { id: 14, name: 'Holographic',       rough: 0.16, metal: 0.64, coat: 0.98, coatRough: 0.04, cost: 1600, desc: 'A rainbow that runs round the body as you move' },
 ];
 
 export const PEARL_COLOURS = [
@@ -91,6 +96,18 @@ export const RIM_STYLES = [
   { id: 3, name: '8-Spoke Deep',     design: 2,  rim: 0.70, cost: 340 },
   { id: 4, name: 'Forged Y-Spoke',   design: 3,  rim: 0.76, cost: 480 },
   { id: 5, name: 'Multi-Spoke Drift',design: 4,  rim: 0.74, cost: 520 },
+  // (v0.91) designs 5.. are described by carModel.js RIM_DESIGNS (spokes, width, twist, taper, split, mesh, holes)
+  { id: 6,  name: 'Turbine Fan',      design: 5,  rim: 0.76, cost: 560 },
+  { id: 7,  name: 'Split 5-Spoke',    design: 6,  rim: 0.75, cost: 520 },
+  { id: 8,  name: 'Aero Disc',        design: 7,  rim: 0.74, cost: 600 },
+  { id: 9,  name: 'Cross Mesh',       design: 8,  rim: 0.76, cost: 640 },
+  { id: 10, name: 'Star 6',           design: 9,  rim: 0.74, cost: 420 },
+  { id: 11, name: 'Directional 7',    design: 10, rim: 0.76, cost: 580 },
+  { id: 12, name: 'Deep Dish 4',      design: 11, rim: 0.66, cost: 500 },
+  { id: 13, name: 'Concave 20',       design: 12, rim: 0.77, cost: 700 },
+  { id: 14, name: 'Steelie',          design: 13, rim: 0.70, cost: 180 },
+  { id: 15, name: 'Twin 6-Spoke',     design: 14, rim: 0.76, cost: 560 },
+  { id: 16, name: 'Rally 6',          design: 15, rim: 0.72, cost: 460 },
 ];
 
 // Performance and protection upgrades (v0.88): every category a ladder of named parts, each with what it does.
@@ -201,6 +218,21 @@ export const WHEEL_PAINTS = [
   { id: 9, name: 'Electric Blue', hex: 0x1f6fff, rgb: [0.03, 0.16, 0.85], metal: 0.55, rough: 0.22, cost: 280 },
   { id: 10, name: 'Lime Green',  hex: 0x7ce018, rgb: [0.20, 0.75, 0.02], metal: 0.45, rough: 0.24, cost: 280 },
   { id: 11, name: 'Candy Purple', hex: 0x7a28c8, rgb: [0.19, 0.02, 0.58], metal: 0.60, rough: 0.20, cost: 300 },
+  // (v0.91)
+  { id: 12, name: 'Bronze Gold',     hex: 0xb8863a, rgb: [0.48, 0.25, 0.04], metal: 0.86, rough: 0.24, cost: 300 },
+  { id: 13, name: 'Rose Gold',       hex: 0xd49a8e, rgb: [0.66, 0.32, 0.27], metal: 0.86, rough: 0.20, cost: 320 },
+  { id: 14, name: 'Anodised Red',    hex: 0xb0101c, rgb: [0.44, 0.005, 0.012], metal: 0.80, rough: 0.18, cost: 300 },
+  { id: 15, name: 'Candy Blue',      hex: 0x1440c8, rgb: [0.007, 0.05, 0.58], metal: 0.78, rough: 0.16, cost: 300 },
+  { id: 16, name: 'Teal',            hex: 0x139a94, rgb: [0.007, 0.32, 0.29], metal: 0.55, rough: 0.22, cost: 280 },
+  { id: 17, name: 'Fluoro Orange',   hex: 0xff5f00, rgb: [1.0, 0.11, 0.0], metal: 0.30, rough: 0.24, cost: 280 },
+  { id: 18, name: 'Racing Yellow',   hex: 0xf5c400, rgb: [0.91, 0.55, 0.0], metal: 0.35, rough: 0.22, cost: 280 },
+  { id: 19, name: 'Hot Pink',        hex: 0xff2f92, rgb: [1.0, 0.03, 0.29], metal: 0.40, rough: 0.22, cost: 280 },
+  { id: 20, name: 'Polished Alloy',  hex: 0xd8dde2, rgb: [0.70, 0.73, 0.76], metal: 0.95, rough: 0.12, cost: 260 },
+  { id: 21, name: 'Satin Grey',      hex: 0x6a6f76, rgb: [0.14, 0.16, 0.18], metal: 0.55, rough: 0.48, cost: 220 },
+  { id: 22, name: 'Brushed Titanium', hex: 0x8a8f94, rgb: [0.25, 0.27, 0.29], metal: 0.90, rough: 0.34, cost: 320 },
+  { id: 23, name: 'Matte White',     hex: 0xe8eaec, rgb: [0.80, 0.82, 0.84], metal: 0.05, rough: 0.72, cost: 240 },
+  { id: 24, name: 'Black Chrome',    hex: 0x2a2d31, rgb: [0.04, 0.045, 0.05], metal: 0.98, rough: 0.08, cost: 380 },
+  { id: 25, name: 'Mint Green',      hex: 0x52d6a0, rgb: [0.08, 0.67, 0.36], metal: 0.40, rough: 0.22, cost: 280 },
 ];
 
 export const WINDOW_TINTS = [
@@ -411,14 +443,18 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
   // 8 brushed metal, 9 carbon fibre, 10 frosted metallic
   const isF = k => step(k - 0.5, fin).mul(step(fin, k + 0.5));
   const f1 = isF(1), f2 = isF(2), f3 = isF(3), f4 = isF(4), f5 = isF(5), f6 = isF(6), f7 = isF(7), f8 = isF(8), f9 = isF(9), f10 = isF(10);
+  const f11 = isF(11), f12 = isF(12), f13 = isF(13), f14 = isF(14);   // (v0.91) metal flake, liquid metal, satin metallic, holographic
 
   const rough = float(0.24).add(f1.mul(-0.02)).add(f2.mul(-0.05)).add(f3.mul(0.52)).add(f4.mul(0.20)).add(f5.mul(-0.14))
-    .add(f6.mul(-0.12)).add(f7.mul(-0.06)).add(f8.mul(0.10)).add(f9.mul(0.06)).add(f10.mul(0.34));
+    .add(f6.mul(-0.12)).add(f7.mul(-0.06)).add(f8.mul(0.10)).add(f9.mul(0.06)).add(f10.mul(0.34))
+    .add(f11.mul(-0.04)).add(f12.mul(-0.20)).add(f13.mul(0.14)).add(f14.mul(-0.08));
   const metal = float(0.14).add(f1.mul(0.40)).add(f2.mul(0.26)).add(f3.mul(-0.09)).add(f4.mul(0.14)).add(f5.mul(0.74))
-    .add(f6.mul(0.48)).add(f7.mul(0.36)).add(f8.mul(0.81)).add(f9.mul(0.06)).add(f10.mul(0.56));
+    .add(f6.mul(0.48)).add(f7.mul(0.36)).add(f8.mul(0.81)).add(f9.mul(0.06)).add(f10.mul(0.56))
+    .add(f11.mul(0.60)).add(f12.mul(0.84)).add(f13.mul(0.50)).add(f14.mul(0.50));
   const coat  = float(0.80).add(f1.mul(0.08)).add(f2.mul(0.14)).add(f3.mul(-0.80)).add(f4.mul(-0.62)).add(f5.mul(0.16))
-    .add(f6.mul(0.20)).add(f7.mul(0.15)).add(f8.mul(-0.65)).add(f9.mul(0.10)).add(f10.mul(-0.75));
-  const coatRough = float(0.08).add(f3.mul(0.52)).add(f4.mul(0.26)).add(f5.mul(-0.04)).add(f6.mul(-0.05)).add(f8.mul(0.22)).add(f10.mul(0.42));
+    .add(f6.mul(0.20)).add(f7.mul(0.15)).add(f8.mul(-0.65)).add(f9.mul(0.10)).add(f10.mul(-0.75))
+    .add(f11.mul(0.15)).add(f12.mul(0.18)).add(f13.mul(-0.50)).add(f14.mul(0.18));
+  const coatRough = float(0.08).add(f3.mul(0.52)).add(f4.mul(0.26)).add(f5.mul(-0.04)).add(f6.mul(-0.05)).add(f8.mul(0.22)).add(f10.mul(0.42)).add(f13.mul(0.26)).add(f12.mul(-0.05));
 
   // Angle-dependent colour: pearlescent shimmer at grazing angles; chameleon flips right across the body
   const vDir = normalize(cameraPosition.sub(positionWorld));
@@ -429,8 +465,16 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
   const weave = step(0.5, fract(wu.mul(0.5)).sub(fract(wv.mul(0.5))).abs()).mul(0.55).add(fract(wu).mul(0.25)).add(0.2);
   const grain = fract(sin(lp.y.mul(410.0).add(lp.z.mul(173.0))).mul(43758.5453)).mul(0.35).add(0.65);
   const carbonCol = mix(vec3(0.010, 0.011, 0.013), vec3(0.055, 0.058, 0.064), weave);
-  const pearlCol = mix(mix(B.xyz, carbonCol, f9), B.xyz.mul(grain.mul(1.2)), f8);
+  // (v0.91) metal flake: coarse flakes, a few in each patch catching the light bright white; holographic: a rainbow
+  // whose hue runs with the viewing angle and along the body
+  const fq = lp.mul(260).floor(), flk = fract(sin(dot(fq, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+  const sparkle = step(0.9, flk).mul(fract(flk.mul(91.7)).mul(0.6).add(0.4));
+  const hue = fract(graze.mul(1.4).add(lp.x.mul(0.22)).add(lp.y.mul(0.3)));
+  const rainbow = vec3(cos(hue.mul(6.2832)), cos(hue.add(0.333).mul(6.2832)), cos(hue.add(0.667).mul(6.2832))).mul(0.5).add(0.5);
+  const pearlCol = mix(mix(mix(mix(B.xyz, carbonCol, f9), B.xyz.mul(grain.mul(1.2)), f8), vec3(0.97), f11), rainbow, f14);
   const pearlFactor = pow(graze, 1.85).mul(0.72).mul(f2)
+    .add(sparkle.mul(0.75).mul(f11))
+    .add(graze.mul(0.55).add(0.35).mul(f14))
     .add(smoothstep(0.08, 0.75, graze).mul(0.96).mul(f7))
     .add(f9.mul(0.92))
     .add(f8.mul(0.55))
