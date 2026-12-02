@@ -89,6 +89,20 @@ function chordClear(tiles, x0, z0, x1, z1) {
   return true;
 }
 
+// (v0.89) a shortcut must stay on the road: every point of the race line it skips has to lie within its road's
+// half-width (less a metre) of the straight chord. The v0.85 shortcuts only checked for buildings, so rivals cut
+// across verges, grass and kerbs round every bend (the racing tests: 4 to 23 s a lap off the road).
+function chordOnRoad(R, i0, steps, x0, z0, x1, z1) {
+  const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1;
+  for (let s = 1; s < steps; s++) {
+    const p = idx(R, i0 + s), px = R.X[p], pz = R.Z[p];
+    const t = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / L2));
+    const d = Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
+    if (d > Math.max(0.5, (R.HW[p] || 3) - 1.0)) return false;
+  }
+  return true;
+}
+
 export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null) {
   const P = params(v.model), h = v.heading, fx = Math.cos(h), fz = Math.sin(h);
   const sp = ph.vx * fx + ph.vz * fz;
@@ -158,7 +172,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
       const cx = R.X[ci], cz = R.Z[ci], chordDist = Math.hypot(cx - v.x, cz - v.z);
       if (chordDist < 12 || chordDist > 90) continue;
       const ratio = ribbonDist / chordDist;
-      if (ratio > bestGain && chordClear(tiles, v.x, v.z, cx, cz)) {
+      if (ratio > bestGain && chordOnRoad(R, r.i, stepsAhead, v.x, v.z, cx, cz) && chordClear(tiles, v.x, v.z, cx, cz)) {
         bestGain = ratio; tx = cx; tz = cz; shortcutGain = Math.min(1.22, ratio);
       }
     }
@@ -178,8 +192,15 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver's skill tier)
   const grip = Math.sqrt(P.mu * (r.grip || 1.02)), pace = r.pace || 1;
   const rivalBrake = (r.brakeG ? r.brakeG * G0 : RIVAL_BRAKE);
+  // (v0.89) the shortcut's speed bonus eases in and out over about a second: dropped at once when a shortcut ended,
+  // the target speed fell by up to a fifth in a frame and the brake was stabbed
+  r.sg = (r.sg ?? 1) + (shortcutGain - (r.sg ?? 1)) * Math.min(1, dt * 1.2);
+  shortcutGain = r.sg;
   let want = R.VMAX[r.i] * grip * pace * shortcutGain;
-  for (let k = 1, d = 0; k <= 30; k++) {
+  // (v0.89) looking ahead at least the distance it takes to brake from this speed at the planned rate, plus a margin:
+  // a fixed 30 points (~120 m) was too short from 40 m/s, so fast approaches ended in a late, hard stop
+  const lookM = Math.max(120, sp * sp / (2 * rivalBrake) + 30);
+  for (let k = 1, d = 0; k <= 90 && (k <= 30 || d < lookM); k++) {
     const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
     const vk = R.VMAX[b] * grip * pace * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
   }
@@ -191,8 +212,9 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const exitAligned = Math.abs(err) < 0.40;
   let thr = clamp((want - sp) * (exitAligned ? 0.88 : 0.56) + (exitAligned ? 0.18 : 0.06), -1, 1), brkT = 0;
   if (thr < -0.05) { brkT = clamp((sp - want) * 0.24, 0, 0.85); thr = 0; }
-  // a foot on the pedal: it goes down over about a third of a second and comes off quicker
-  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 3);
+  // a foot on the pedal: it goes down over about half a second (never past half in under a quarter: a stab) and
+  // comes off quicker
+  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 1.9);
   const brk = r.brkF > 0.03 ? r.brkF : 0;
   // stuck (against a wall, nosed into a car): back out with the wheel the other way, then on again
   if (r.revT > 0) { r.revT -= dt; return { throttle: -0.8, brake: 0, steer: -r.revSteer, handbrake: false, assists: 1 }; }

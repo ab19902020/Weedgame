@@ -33,7 +33,9 @@ test('v0.78 Neon underglow uses smooth Gaussian rounded-capsule light spill (zer
   assert.ok(!customSrc.includes('const boxD ='), 'Square Chebyshev boxD must be removed from neonMaterial');
   assert.ok(customSrc.includes('exp(dist.mul(dist)') && customSrc.includes('edgeFade'), 'neonMaterial must use smooth Gaussian falloff and edgeFade');
   const vehSrc = fs.readFileSync('src/vehicles.js', 'utf8');
-  assert.ok(vehSrc.includes('def.L * 1.75, 1, def.W * 2.15'), 'Neon quad must be expanded so glow never clips into a square');
+  // (v0.89: the quad is 1.22 L x 1.4 W on the ground plane, the glow feathered to nothing before its edges)
+  assert.ok(vehSrc.includes('def.L * 1.22, 1, def.W * 1.4'), 'Neon quad must be larger than the car so its glow never clips into a square');
+  assert.ok(customSrc.includes('smoothstep(0.49, 0.33'), 'neon glow must fade out before the quad edge');
 });
 
 test('v0.78 Android APK & renderer WebGPU fixes: hardware WebView layer, adapter fallback, and stale WebGL reset', () => {

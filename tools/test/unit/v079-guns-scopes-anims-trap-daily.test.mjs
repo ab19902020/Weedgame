@@ -9,7 +9,7 @@ test('v0.79 Every firearm has a custom aimProfile and sniper has 4x/8x optical s
   assert.ok(guns.length >= 9, `Expected >=9 firearms, got ${guns.length}`);
   for (const w of guns) {
     assert.ok(w.aimProfile, `Weapon ${w.key} missing aimProfile`);
-    assert.ok(['pistol', 'smg', 'shotgun', 'rifle', 'sniper'].includes(w.aimProfile.reticle), `Unexpected reticle for ${w.key}`);
+    assert.ok(['pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade', 'rpg'].includes(w.aimProfile.reticle)   /* (grenade and rpg: v0.84) */, `Unexpected reticle for ${w.key}`);
     assert.ok(w.aimProfile.fov > 0 && w.aimProfile.fov <= 60, `Invalid ADS FOV for ${w.key}`);
     assert.ok(w.aimProfile.sens > 0 && w.aimProfile.sens < 1, `Invalid aim sens for ${w.key}`);
     assert.ok(w.aimProfile.kick > 0, `Missing recoil kick for ${w.key}`);

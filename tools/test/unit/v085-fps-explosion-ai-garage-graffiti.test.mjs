@@ -77,26 +77,26 @@ test('v0.85: First-person & sniper view synchronously hides Cal rig root and ski
 });
 
 test('v0.85: Race AI cuts inside apexes and takes clear chord shortcuts toward checkpoints', () => {
-  // Build a sweeping U-chicane where going straight to the checkpoint is much shorter than the ribbon
-  const line = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    const x = i * 3.0;
-    const z = Math.sin(t * Math.PI) * 24; // big bulge out to z = +24 and back to z = 0
-    line.push([x, 0, z, 4.5]);
-  }
-  const R = prepare({ id: 'test-cut', name: 'Test Cut', kind: 'sprint', start: 0, checkpoints: [20], line });
-  const r = { i: 1, cp: 0, lat: 0, grip: 1.05, pace: 1.05, brakeG: 0.7 };
-  const v = { model: 'porsche911', x: R.X[1], z: R.Z[1], heading: Math.atan2(R.Z[2] - R.Z[1], R.X[2] - R.X[1]) };
-  const ph = { vx: Math.cos(v.heading) * 20, vz: Math.sin(v.heading) * 20, surf: 1 };
-
-  // With no buildings blocking the chord, AI should steer toward the shortcut (heading closer to 0 than ribbon tangent)
-  const ctlClear = racingDriver(R, { ...r }, v, ph, [], 1 / 60, null);
-  // With a building blocking every point on the chord, AI must fall back to the road line
+  // (v0.89: a shortcut is only taken while the chord stays on the road: the v0.85 version cut across verges and grass)
+  const mk = (id, line) => prepare({ id, name: id, kind: 'sprint', start: 0, checkpoints: [20], line });
+  const drive = (R, tiles) => {
+    const r = { i: 1, cp: 0, lat: 0, grip: 1.05, pace: 1.05, brakeG: 0.7 };
+    const v = { model: 'porsche911', x: R.X[1], z: R.Z[1], heading: Math.atan2(R.Z[2] - R.Z[1], R.X[2] - R.X[1]) };
+    const ph = { vx: Math.cos(v.heading) * 20, vz: Math.sin(v.heading) * 20, surf: 1 };
+    return racingDriver(R, r, v, ph, [], 1 / 60, tiles).steer;
+  };
   const blockingTiles = { buildingsNear: (_x, _z, _r, cb) => cb() };
-  const ctlBlocked = racingDriver(R, { ...r }, v, ph, [], 1 / 60, blockingTiles);
-
-  assert.notEqual(ctlClear.steer, ctlBlocked.steer, 'AI steering should adapt when a clear shortcut chord is available');
+  // a line weaving +-1.5 m down a wide road (half-width 4.5 m): the straight chord stays on the tarmac, so the AI
+  // takes it (and falls back to the line when a building blocks it)
+  const weave = [];
+  for (let i = 0; i <= 40; i++) weave.push([i * 3.0, 0, (i % 2 ? 1.5 : -1.5), 4.5]);
+  const W = mk('test-weave', weave);
+  assert.notEqual(drive(W, null), drive(W, blockingTiles), 'AI steering should adapt when a clear shortcut chord is available');
+  // a 24 m bulge in a 4.5 m road: cutting straight across it would leave the road, so the AI follows the road
+  const bulge = [];
+  for (let i = 0; i <= 24; i++) { const t = i / 24; bulge.push([i * 3.0, 0, Math.sin(t * Math.PI) * 24, 4.5]); }
+  const B = mk('test-bulge', bulge);
+  assert.equal(drive(B, null), drive(B, blockingTiles), 'AI must not cut across off the road');
 });
 
 test('v0.85: Car Garages include upgraded exterior canopy/signage and interior workshop props', () => {
