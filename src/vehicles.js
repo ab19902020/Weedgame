@@ -541,7 +541,7 @@ export class VehicleRenderer {
         lamp.intensity=0;
       }
       const riders=this.riders[mk];
-      if(riders && !v.camInside && (!v.parked || v.occupied)){
+      if(riders && !v.camInside && (!v.parked || v.occupied) && !v._rigShown){   // (v0.91: or a rigged rider, app.js)
         riders.setMatrixAt(riders.count++,this._m);
         if (inShadowBox) riderShadow[mk] = true;
         if(def.prof==='cycle'){

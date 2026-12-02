@@ -1,7 +1,7 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -50,6 +50,21 @@ function roleOf(a) {
 }
 // the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes
 const SHOES = [0x1b1b1d, 0xe6e6e2, 0x4a3122, 0x23293a];
+// (v0.91) a motorbike rider's helmet: a shell and a dark visor, in metres, kept on the head's place each frame and
+// facing the way the rider faces (riggedPeople.update)
+let HELMET = null;
+function helmetOn(slot, look) {
+  if (!HELMET) {
+    const g = new SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6); g.translate(0, 0.07, -0.01);
+    const vg = new SphereGeometry(0.164, 16, 6, -Math.PI * 0.3, Math.PI * 0.6, Math.PI * 0.4, Math.PI * 0.2); vg.translate(0, 0.07, -0.008);
+    HELMET = { g, vg, shell: [0x111316, 0xc81e24, 0xf2f2f0, 0x1f4fb8, 0x2b2f36].map(c => new MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.2 })), visor: new MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.05, metalness: 0.6 }) };
+  }
+  const i = Math.abs((look?.top ?? 0) | 0) % HELMET.shell.length, grp = new Group();
+  grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
+  grp.children.forEach(m => { m.castShadow = true; });
+  slot.root.parent?.add(grp); slot.helmet = grp;
+}
+const _hp = new Vector3();
 function dress(slot, look = {}) {
   const cols = [look.skin ?? 0xc98f6c, look.bald ? (look.skin ?? 0xc98f6c) : look.hair ?? 0x2e2018, look.top ?? 0x2b4b8c, look.legs ?? 0x1f2b44, SHOES[look.shoe | 0] ?? SHOES[0], 0x2a1c12, 0x808080, 0x808080];
   const d = new Uint8Array(32); cols.forEach((c, i) => { d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255; });
@@ -102,6 +117,8 @@ export class RiggedPeople {
     const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
 
     if(a.pose==='seated' && slot.actions.sit)return {clip:'sit',scale:1};
+    if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
+    if(a.pose==='ridestand')return {clip:R.idle,scale:1};
     if (a.previewClip) return { clip: slot.actions[a.previewClip] ? a.previewClip : R.idle, scale: 1 };
     slot.lock = Math.max(0, slot.lock - dt);
     // Cancel idle fidget lock immediately if the character starts walking or running
@@ -144,7 +161,7 @@ export class RiggedPeople {
       const R = ROLES[role];
       let slot = this.active.get(a.id);
       if (slot && slot.role !== role) { this.remove(a.id, slot); slot = null; }
-      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else { slot = this.create(role,asset); if (R.palette) dress(slot, a.look); } this.active.set(a.id,slot); }
+      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else { slot = this.create(role,asset); if (R.palette) dress(slot, a.look); if (a.helmet) helmetOn(slot, a.look); } this.active.set(a.id,slot); }
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
@@ -173,6 +190,7 @@ export class RiggedPeople {
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
       if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      if (slot.helmet && slot.head) { slot.root.updateMatrixWorld(true); slot.head.getWorldPosition(_hp); slot.helmet.position.copy(_hp); slot.helmet.quaternion.copy(slot.root.quaternion); slot.helmet.scale.setScalar(a.look?.h || 1); }
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
     return visible;
@@ -182,6 +200,7 @@ export class RiggedPeople {
   remove(id,slot) {
     this.active.delete(id);
     if (/^brother/.test(id)) { slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
+    if (slot.helmet) { slot.helmet.parent?.remove(slot.helmet); slot.helmet = null; }
     slot.mixer.stopAllAction(); slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });
     slot.mixer.uncacheRoot(slot.body);
     slot.body.traverse(node => { if (node.isSkinnedMesh) node.skeleton.dispose(); });

@@ -145,8 +145,20 @@ export class Carjack {
     p.y = G.tiles.ground(x, z, v.y + 1) ?? v.y;
     if (opts.medic) p.awaitingMedic = true;          // (an ambulance is already on the way: the police have it as a collision)
     G.peds.list.push(p);
+    if (opts.noHurt) return p;
     if (opts.kill) G.peds.hurt(p, dir, 'down', 1000, { lethal: true, push: Math.min(4, speed / 2.5), by: opts.by, how: 'car' });
     else G.peds.hurt(p, dir, 'down', opts.dmg ?? 15, { push: Math.min(3.5, speed / 1.6) });
+    return p;
+  }
+  // (v0.91) the rider of a two-wheeler shot (combat.js): off it and on to the ground where they were sitting, the round's
+  // wound (or death) theirs; the bike goes over and slides on with its speed
+  shootRider(bike, dir, dmg, zone, lethal) {
+    const G = this.G, sp = Math.abs(bike.v || bike.sp || 0);
+    const p = this.eject(bike, dir, sp, { noHurt: true });
+    G.peds.hurt(p, dir, 'shot', lethal ? Math.max(dmg, 1000) : dmg, { by: 'player', how: 'shot', zone, lethal, push: 1.2 + sp * 0.12, big: lethal, s: 1.3 });
+    G.audio?.crash?.(bike.x, bike.z, Math.min(0.6, 0.2 + sp / 20));
+    this.knockDown(bike, bike.heading + (Math.random() - 0.5) * 0.4, Math.max(2, sp * 0.8));
+    G.peds.disturb?.(bike.x, bike.z, 60, 'gun');
     return p;
   }
   // ---------------------------------------------------------------- a car into a bike

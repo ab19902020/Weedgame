@@ -718,6 +718,14 @@ export class Combat {
       }
       case 'car': {
         const v = hit.v;
+        // (v0.91) a round into the rider of a bike, moped or scooter: above the seat it's them it hits. They're shot off
+        // it (killed by a head shot or a heavy round, otherwise hurt and down) and the bike goes over and slides
+        if (rideable(v) && p.y - v.y > 0.72) {
+          const head = p.y - v.y > 1.42, dmg = w.damage * (head ? 4 : 1.3);
+          const rp = G.carjack?.shootRider?.(v, Math.atan2(d.z, d.x), dmg, head ? 'head' : 'torso', !!(w.damage >= 40 || head));
+          if (rp) G.gore?.hit?.(rp, p.clone ? p.clone() : p, d, { zone: head ? 'head' : 'torso', lethal: !!rp.dead, big: w.damage >= 40 });
+          break;
+        }
         D?.spark(5, p.x, p.y, p.z, -d.x * 3, 2, -d.z * 3, 3.5);
         fx.puff(p, _b.set(-d.x, 0.6, -d.z), [0.5, 0.5, 0.52], 0.4, 0.08, 0.35, 0.6);
         // glass up at window height, metal below
@@ -1035,8 +1043,10 @@ function raySegment(o, d, A, B, r) {
   return Math.max(0, sc - Math.sqrt(r * r - dist2));
 }
 // ray against a vehicle's box (heading, length, width, height off its wheels)
+// a two-wheeler with someone on it (not yours, not parked, not already down)
+const rideable = v => v.def?.wheels === 2 && !v.player && !v.parked && !v.fallenBike && v.occupied !== false;
 function rayBox(o, d, v) {
-  const c = Math.cos(v.heading), s = Math.sin(v.heading), H = v.def.H || 1.45;
+  const c = Math.cos(v.heading), s = Math.sin(v.heading), H = Math.max(v.def.H || 1.45, rideable(v) ? 1.8 : 0);   // (v0.91: a rider sat up on a bike is in the box)
   const ox = o.x - v.x, oz = o.z - v.z;
   const lo = [ox * c + oz * s, o.y - v.y, -ox * s + oz * c], ld = [d.x * c + d.z * s, d.y, -d.x * s + d.z * c];
   const mn = [-v.def.L / 2, 0.15, -v.def.W / 2], mx = [v.def.L / 2, H, v.def.W / 2];

@@ -318,6 +318,9 @@ G.simSteps = Number(G.Q.get('sim')) || 1;   // extra simulation substeps per ren
 // frame through up to a third of an interval early: callbacks wobble by a millisecond or two, and the old limiter
 // (0.8 ms) threw those frames away, turning a 16.7 ms frame into a 33 ms one now and then: the jitter at any setting.
 let _hzT = [], _lastCb = 0;
+// (v0.91) the two-wheelers whose riders are drawn as rigged people up close: seat height and the hips' place along the
+// bike (from motorcycles.js's riders), a helmet on the motorbikes; the scooter's rider stands on its deck
+const RIDDEN = { moped: { seat: 0.82, hx: -0.19 }, motorcycle: { seat: 0.82, hx: -0.19, helmet: true }, dirtbike: { seat: 1.0, hx: -0.19, helmet: true }, escooter: { stand: true, deck: 0.2, hx: -0.12 } };
 function frame(time) {
   const now = time || performance.now();
   // the screen's refresh interval: the median gap between callbacks
@@ -474,7 +477,26 @@ function step(dt, render) {
   }
   G.combat.beginFrame();
   G.story?.cow.begin();
+  // (v0.91) the people on the nearest mopeds, motorbikes and scooters as rigged figures (riggedPeople.js 'ride'), each
+  // sat on their seat; while a rig is drawing one, the bike's own blocky rider isn't (vehicles.js _rigShown)
+  const riders = G._riders ||= []; riders.length = 0;
+  for (const v of G.traffic.list) {
+    if (!RIDDEN[v.model] || v.player || v.parked || v.fallenBike || v.hidden || v.burnt || !v.def) { if (v._rigShown) v._rigShown = false; continue; }
+    const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 < 35 * 35) riders.push([d2, v]); else if (v._rigShown) v._rigShown = false;
+  }
+  riders.sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < riders.length; i++) {
+    const v = riders[i][1]; if (i >= 4) { v._rigShown = false; continue; }
+    const R = RIDDEN[v.model], a = v._rider ||= (() => { const look = G.people.constructor.randomLook(Math.random); look.citizen = null; return { id: 'rider-' + v.id, rig: look.female ? 'woman' : 'casual', look, visible: true, speed: 0, speedNow: 0, gaitSpeed: 0, t: 0, phase: 0, helmet: R.helmet }; })();
+    const c = Math.cos(v.heading), s = Math.sin(v.heading), k = 0.95 * (a.look.h || 1);
+    // (the sit pose's hips are 0.43 m behind the rig's origin and 0.54 m up: so the origin goes that far ahead of the
+    // seat and that far below it; standing on a scooter, on its deck)
+    const fwd = R.stand ? R.hx : R.hx + 0.428 * k, up = R.stand ? R.deck : R.seat - 0.541 * k;
+    a.x = v.x + c * fwd; a.z = v.z + s * fwd; a.y = (v.y || 0) + up; a.heading = v.heading; a.pose = R.stand ? 'ridestand' : 'ride';
+    actors.push(a);
+  }
   G.peds.draw(G.people, actors, cam, dt);
+  for (let i = 0; i < Math.min(4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
   G.story?.cow.end();
   if (inRace) {
     if (!G._raceWildHidden) { G._raceWildHidden = true; G.wildlife.R.begin(); G.wildlife.R.end(); G.wildlife.leads.count = 0; }
