@@ -15,7 +15,7 @@ const man = JSON.parse(fs.readFileSync(W + 'manifest.json', 'utf8'));
 const island = new IslandModel(man, JSON.parse(fs.readFileSync(W + 'coast_edges.json', 'utf8')));
 const meta = JSON.parse(fs.readFileSync(S + 'far.json', 'utf8'));
 const OV = man.overview;
-const PX = meta.w / 3584 || 8;   // colour metres a pixel (the original texture: 3584 px over 28672 m)
+const PX = 8;   // colour metres a pixel (the far texture has always been 8 m/px)
 
 const nx0 = OV.x0, nz0 = OV.z0, nw = OV.w * OV.mpx, nh = OV.h * OV.mpx;
 if (meta.x0 === nx0 && meta.z0 === nz0 && meta.w === nw && meta.h === nh) { console.log('far grid already covers the island'); }

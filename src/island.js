@@ -9,6 +9,8 @@ import { U, noiseTex, cloudShadow, skyColor } from './env.js';
 
 export const SEA_Y = 12.0;
 const TILE = 256, NT = 65, STEP = 4;
+// how rocky a stretch of coast must be to be cliffs (rock face, shingle, boulders) rather than a sandy beach
+const CLIFF = 0.62;
 // furthest a headland runs out beyond the plain coastal ring (m)
 const HEAD_MAX = 3400;
 
@@ -183,6 +185,7 @@ export class IslandModel {
     for (const k of this.exists) { const [tx, tz] = k.split('_').map(Number); sx += (tx + 0.5) * TILE; sz += (tz + 0.5) * TILE; }
     this.cx = sx / Math.max(1, this.exists.size); this.cz = sz / Math.max(1, this.exists.size);
     this.anchors = [...COASTAL_SITES.map(s => [s.cx, s.cz]), ...COASTAL_BEACHES.map(b => [b.x, b.z])];
+    this.anchorBiome = [...COASTAL_SITES.map(s => s.biome), ...COASTAL_BEACHES.map(b => b.biome)];
     this.anchorPolar = this.anchors.map(([ax, az]) => [(Math.atan2(az - this.cz, ax - this.cx) + 2 * Math.PI) % (2 * Math.PI), Math.hypot(ax - this.cx, az - this.cz)]);
     if (this.headAmp > 0) this._buildHeadRing();
     const reach = 230 + 190 + 120 + this.headAmp + 380;   // furthest any shore (plus its surf and seabed) can sit
@@ -436,9 +439,24 @@ export class IslandModel {
     const inland = b.edgeY + (this.seaY + 3 + (1 + hills * 30) * headFrac - b.edgeY) * k;
 
     // Rugged rocky coastline on tall ground (> 44 m) and rocky noise zones; wide golden sandy beaches elsewhere
-    const elevRocky = smooth(42, 64, Math.max(b.edgeY * (1 - k), inland));
+    // (judged for the stretch of coast, the same all the way down to the sea: the height of the land meeting the
+    // coast on the plain ring, the headland's own downs out on a headland)
+    const elevRocky = smooth(42, 64, b.edgeY * (1 - headFrac) + (this.seaY + 4 + hills * 30) * headFrac);
     const noiseRocky = smooth(0.38, 0.65, vnoise2(x * 0.00055 + 7.2, z * 0.00055 - 3.9));
     let rocky = clampN(elevRocky * 0.75 + noiseRocky * 0.52, 0, 1);
+    let cove = 0;   // in a named rocky cove: a shingle beach between the crags
+    // each named beach and resort keeps its own stretch of coast's character (sands sandy, crags rocky), by
+    // bearing so it holds from the clifftop right down to the water
+    if (this.anchorPolar && this.headAmp > 0) {
+      let th = Math.atan2(z - this.cz, x - this.cx); if (th < 0) th += 2 * Math.PI;
+      for (let i = 0; i < this.anchorPolar.length; i++) {
+        const [ath, ar] = this.anchorPolar[i];
+        let dt = Math.abs(th - ath); if (dt > Math.PI) dt = 2 * Math.PI - dt;
+        const w = 1 - smooth(500, 900, dt * ar);
+        if (w > 0) rocky = rocky + ((this.anchorBiome[i] === 'rocky' ? 0.9 : 0.1) - rocky) * w;
+        if (i >= COASTAL_SITES.length && this.anchorBiome[i] === 'rocky') cove = Math.max(cove, w);
+      }
+    }
     if (forcedBiome === 'sandy') rocky *= (1 - resortBlend * 0.92);
     else if (forcedBiome === 'rocky') rocky = Math.max(rocky, resortBlend * 0.92);
     const sandy = 1 - rocky;
@@ -532,10 +550,12 @@ export class IslandModel {
     if (y < this.seaY - 0.15 || riverCh > 0.42) lc = 4;
     else if (riverCh > 0.15) lc = 19; // sandy/shingle river estuary bank
     else if (resortBlend > 0.55 && y > this.seaY + 2.0) lc = 12; // limestone resort promenade!
-    else if (rocky > 0.52 && shore < bandR + 25) {
-      lc = y < this.seaY + 2.2 ? 19 : (shore < bandR * 0.8 && d > 0.28 * base ? 18 : 15); // shingle cove, rock face, clifftop scrub
-    } else if (rocky <= 0.52 && (shore < sandBand || y < this.seaY + 3.2)) {
-      lc = 19; // wide golden sandy beach and dunes
+    else if (rocky >= CLIFF && ((y < this.seaY + 2.2 && shore < bandR) || (cove > 0.5 && shore < sandBand))) lc = 19; // shingle at the cliff foot / in a cove
+    else if (rocky >= CLIFF && shore < bandR * 0.85 && d > 6) lc = 18;       // the rock face
+    // (the sand's inland edge follows the shore at a gently wandering distance, so dune hummocks never speckle it
+    // with patches of grass)
+    else if (rocky < CLIFF && (shore < sandBand * (0.88 + vnoise2(x * 0.006 + 4.4, z * 0.006 - 2.2) * 0.24) || y < this.seaY + 1.0)) {
+      lc = 19; // wide golden sandy beach and dunes, one clean sweep of sand to where the cliffs begin
     } else if (d > 6 && shore > band + 60) {
       lc = headlandCover(x, z, shore - band);
     }
@@ -654,51 +674,79 @@ export class IslandModel {
         }
       };
 
-      // Beach life (parasols and loungers) only on the named beaches and resort fronts: the long beaches of the
-      // headlands and the far coves stay wild
-      const nearAnchor = (wx, wz) => this.anchors.some(a => Math.abs(wx - a[0]) < 900 && Math.abs(wz - a[1]) < 900);
-      // Scatter organic boulders & sea stacks on rocky coasts, umbrellas & palms on sandy beaches
+      // A natural rock: an irregular eight-faced chunk (a jittered octahedron, flattened a little, flat-shaded)
+      const addRock = (cx, cy, cz, r, h, seed) => {
+        const j = k => 0.72 + h2(seed * 7 + k, seed * 13 - k) * 0.56;
+        const a0 = h2(seed, 3) * Math.PI;
+        const V = [];
+        for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2 + (h2(seed + k, 9) - 0.5) * 0.5; V.push([cx + Math.cos(a) * r * j(k), cy + h * 0.18 * (h2(seed, k) - 0.3), cz + Math.sin(a) * r * j(k + 4)]); }
+        const top = [cx + (h2(seed, 21) - 0.5) * r * 0.4, cy + h * j(8), cz + (h2(seed, 22) - 0.5) * r * 0.4];
+        const bot = [cx, cy - h * 0.35, cz];
+        const tri = (A, B, C) => {
+          const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+          nx /= l; ny /= l; nz /= l;
+          for (const [P, u, v] of [[A, 0, 0], [B, 1, 0], [C, 0.5, 1]]) { sp.push(P[0], P[1], P[2]); sn.push(nx, ny, nz); suv.push(u, v); sx.push(0); }
+        };
+        for (let k = 0; k < 4; k++) { const A = V[k], B = V[(k + 1) % 4]; tri(A, top, B); tri(B, bot, A); }
+      };
+      // Rocks only where the coast is really cliffs: tumbled boulders on the rock face and at the cliff foot, and
+      // the odd sea stack just off it. Sandy beaches are left as clean, open sand.
       for (let gz = 16; gz < TILE - 12; gz += 24) for (let gx = 16; gx < TILE - 12; gx += 24) {
         const r1 = h2(ix * 31 + gx, iz * 47 + gz);
         const r2 = h2(ix * 73 + gx + 5, iz * 19 + gz + 11);
         const lx = gx + (r1 - 0.5) * 14, lz = gz + (r2 - 0.5) * 14;
-        const wx = ox + lx, wz = oz + lz;
-        const s = this.sampleCoast(wx, wz, nearSites, nearMouths);
-        // Keep resort building footprints and river estuary channels clean
-        if (s.resortBlend > 0.58 || s.riverCh > 0.15) continue;
-
-        if (s.rocky > 0.5) {
-          // Rugged boulders tumbled along the cliff foot and up the face, sea stacks standing just offshore
-          const sd = s.shoreDist;
-          if (sd > -70 && sd < 95 && r1 < (sd < 0 ? 0.3 : 0.62)) {
-            const stack = sd < -8;
-            const bw = 2.4 + r2 * 5.2, bh = (stack ? 6.5 + r1 * 9 : 1.4 + r1 * 4.2), bd = 2.0 + h2(gx, gz) * 4.5;
-            const by = stack ? Math.max(s.y, this.seaY - 4) : s.y;
-            addBox(lx, by + bh * (stack ? 0.42 : 0.32), lz, bw, bh, bd, r2 * Math.PI, 0); // weathered limestone rock
-            if (r2 > 0.55) addBox(lx + bw * 0.35, by + bh * 0.18, lz - bd * 0.25, bw * 0.65, bh * 0.6, bd * 0.7, r1 * Math.PI, 0);
-          }
-          // wind-bent pines along the clifftop
-          if (sd > 70 && sd < 220 && r1 > 0.8 && s.y > this.seaY + 3) trees.push(lx, s.y, lz, 3);
-        } else {
-          // Golden sandy beach: colorful sun umbrellas & loungers on the flat beach strip
-          if (s.y > this.seaY + 0.8 && s.y < this.seaY + 4.8 && r1 < 0.32 && nearAnchor(wx, wz)) {
-            const colId = r2 < 0.33 ? 11 : r2 < 0.66 ? 13 : 20; // coastal blue / coral red / sun yellow
-            addBox(lx, s.y + 1.15, lz, 0.1, 2.3, 0.1, 0, 16); // timber pole
-            addBox(lx, s.y + 2.32, lz, 2.4, 0.16, 2.4, r2 * 1.5, colId); // sun canopy
-            addBox(lx + 1.1, s.y + 0.28, lz + 0.3, 0.75, 0.24, 1.9, r2 * 0.4, 21); // white sun lounger
-          }
-          // Coastal pines & palms along the grassy/dune edge behind the beach
-          if (s.y > this.seaY + 3.0 && s.y < this.seaY + 22 && r1 > 0.62 && s.resortBlend < 0.4 && s.lc !== 5) {
-            trees.push(lx, s.y, lz, 3 + 90); // tall coastal pine/palm silhouette
-          }
+        const s = this.sampleCoast(ox + lx, oz + lz, nearSites, nearMouths);
+        if (s.resortBlend > 0.3 || s.riverCh > 0.1 || s.rocky < CLIFF + 0.04) continue;
+        const sd = s.shoreDist, seed = ix * 7919 + iz * 104729 + gx * 31 + gz;
+        if ((s.lc === 18 || (s.lc === 19 && sd > 0 && sd < 25)) && r1 < 0.5) {
+          const r = 1.0 + r2 * 2.4;
+          addRock(lx, s.y - 0.2, lz, r, r * (0.7 + r1 * 0.6), seed);
+          if (r2 > 0.6) addRock(lx + r * 1.3, s.y - 0.2, lz - r * 0.6, r * 0.55, r * 0.5, seed + 1);
+        } else if ((s.lc === 0 || s.lc === 15) && sd > 40 && sd < 360 && r1 < 0.16) {
+          // weathered crags breaking through the clifftop turf
+          const r = 0.8 + r2 * 1.8;
+          addRock(lx, s.y - 0.3, lz, r, r * (0.5 + r1 * 2), seed);
+        } else if (sd < -12 && sd > -60 && r1 < 0.1) {
+          const r = 2.5 + r2 * 3;
+          addRock(lx, Math.max(s.y, this.seaY - 4), lz, r, (this.seaY - Math.max(s.y, this.seaY - 4)) + 3 + r1 * 40, seed); // sea stack
         }
+      }
+      // Beach life only on the sand in front of the seaside hotels and restaurants: parasols and loungers in rows
+      for (const site of nearSites) {
+        if (site.biome !== 'sandy') continue;
+        const fx = -site.ay[0], fz = -site.ay[1], rx = site.ax[0], rz = site.ax[1];   // towards the sea, along the front
+        for (let row = 0; row < 2; row++) for (let k = -4; k <= 4; k++) {
+          const wx = site.cx + fx * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rx * k * 7.5;
+          const wz = site.cz + fz * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rz * k * 7.5;
+          const lx = wx - ox, lz = wz - oz;
+          if (lx < 2 || lz < 2 || lx > TILE - 2 || lz > TILE - 2) continue;
+          const s = this.sampleCoast(wx, wz, nearSites, nearMouths);
+          if (s.lc !== 19 || s.y < this.seaY + 0.6 || s.resortBlend > 0.4) continue;
+          const colId = ((k + 4 + row) % 3) === 0 ? 11 : ((k + 4 + row) % 3) === 1 ? 13 : 20; // blue / coral / yellow
+          const ang = Math.atan2(rz, rx);
+          addBox(lx, s.y + 1.15, lz, 0.1, 2.3, 0.1, 0, 16); // timber pole
+          addBox(lx, s.y + 2.32, lz, 2.4, 0.16, 2.4, ang, colId); // canopy
+          addBox(lx + fx * 1.2, s.y + 0.28, lz + fz * 1.2, 0.75, 0.24, 1.9, ang, 21); // lounger
+        }
+      }
+      // Coastal pines along the grass behind the beach and on the clifftops, never on the sand, shingle or rock
+      for (let gz = 16; gz < TILE - 12; gz += 24) for (let gx = 16; gx < TILE - 12; gx += 24) {
+        const r1 = h2(ix * 59 + gx, iz * 83 + gz), r2 = h2(ix * 11 + gx + 3, iz * 37 + gz + 7);
+        const lx = gx + (r1 - 0.5) * 14, lz = gz + (r2 - 0.5) * 14;
+        const s = this.sampleCoast(ox + lx, oz + lz, nearSites, nearMouths);
+        if (s.resortBlend > 0.3 || s.riverCh > 0.1 || (s.lc !== 0 && s.lc !== 15)) continue;
+        if (s.shoreDist < 30 || s.shoreDist > 260 || s.y < this.seaY + 3) continue;
+        // (none within a few metres of sand or rock either)
+        const edge = [[6, 0], [-6, 0], [0, 6], [0, -6]].some(([a, b]) => { const c = this.sampleCoast(ox + lx + a, oz + lz + b, nearSites, nearMouths).lc; return c === 19 || c === 18 || c === 4; });
+        if (!edge && r1 > 0.72) trees.push(lx, s.y, lz, s.rocky >= CLIFF ? 3 : 3 + 90);
       }
       // Headland copses and hedgerow trees (the woods' landcover from sampleCoast), thinner on open downland
       for (let gz = 8; gz < TILE - 4; gz += 14) for (let gx = 8; gx < TILE - 4; gx += 14) {
         const r1 = h2(ix * 97 + gx * 3, iz * 61 + gz * 5), r2 = h2(ix * 13 + gx + 77, iz * 29 + gz + 41);
         const lx = gx + (r1 - 0.5) * 10, lz = gz + (r2 - 0.5) * 10;
         const s = this.sampleCoast(ox + lx, oz + lz, nearSites, nearMouths);
-        if (s.riverCh > 0.1 || s.resortBlend > 0.3 || s.y < this.seaY + 2.5) continue;
+        if (s.riverCh > 0.1 || s.resortBlend > 0.3 || s.y < this.seaY + 2.5 || s.lc === 19 || s.lc === 18 || s.lc === 4) continue;
         if (s.lc === 5 ? r1 < 0.78 : (s.lc === 0 || s.lc === 6) && s.shoreDist > 160 ? r1 < 0.05 : false) {
           trees.push(lx, s.y, lz, r2 < 0.18 ? 3 : r2 < 0.3 ? 2 : 1);
         }

@@ -162,7 +162,9 @@ export function terrainMaterial() {
   const slot = attribute('aslot', 'vec2');
   const p = positionWorld;
   const cls = Fn(([off]) => {
-    const t = slot.mul(128).add(positionLocal.xz.add(off).div(2)).div(ATLAS_N);
+    // (clamped to the tile's own 128 x 128 block: the jittered look-up near a tile's edge used to read the next
+    // atlas slot, another tile's land cover, drawing dashed seams of grass along tile borders across beaches)
+    const t = slot.mul(128).add(clamp(positionLocal.xz.add(off).div(2), 0.5, 127.5)).div(ATLAS_N);
     return texture(atlasTex, t).r.mul(255);
   });
   const hardOf = c => step(0.5, c).mul(step(c, 3.5)).add(step(7.5, c).mul(step(c, 10.5))).add(step(11.5, c).mul(step(c, 12.5))).add(step(16.5, c).mul(step(c, 17.5))).min(1);

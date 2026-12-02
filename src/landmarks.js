@@ -38,7 +38,10 @@ export class Landmarks {
     this.canopyMat = new THREE.MeshStandardNodeMaterial({ color: 0x5a6068, roughness: 0.55 });
     G.tiles.listeners.push((ev, t) => { if (ev === 'load') this.onTile(t); });
     // canopies (manifest) — rain shelter + geometry
-    G.canopies = (G.manifest.canopies || []).map(([x0, z0, x1, z1, d, h, kind]) => {
+    // (only those on the mapped land: a handful of the map's forecourt canopies lie beyond it, where the island's
+    // beaches and sea are now, and stood about on the sand)
+    const onLand = (x, z) => !G.island || G.island.hasLand(Math.floor(x / 256), Math.floor(z / 256));
+    G.canopies = (G.manifest.canopies || []).filter(([x0, z0, x1, z1]) => onLand(x0, z0) && onLand(x1, z1)).map(([x0, z0, x1, z1, d, h, kind]) => {
       const l = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0), lx = Math.sin(a), lz = -Math.cos(a);
       return { x: (x0 + x1) / 2 + lx * d / 2, z: (z0 + z1) / 2 + lz * d / 2, h: a, l, w: d, hh: h, kind, y: null, x0, z0, built: false };
     });
