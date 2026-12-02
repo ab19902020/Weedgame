@@ -7,72 +7,71 @@
 // alongside the siren bit (`st.z = siren + slot * 2`), and shaders read `uCustA/B/C[slot]`.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, vec4, int, mix, step, smoothstep, abs, max, min, dot, pow, sin, cos, exp,
+  float, vec2, vec3, vec4, int, mix, step, smoothstep, abs, max, min, dot, pow, sin, cos, exp, fract,
   texture, attribute, positionGeometry, positionWorld, cameraPosition, normalize,
 } from 'three/tsl';
 import { U } from './env.js';
 
+// The respray palette (v0.88): ~90 named colours in hue families, shared by every paint type (Classic gloss,
+// Metallic, Matte, Pearlescent, Candy, Satin...); the type is the finish. Metals and colour-shift Chameleons have
+// their own lists below.
+const P = (cat, list) => list.map(([name, hex]) => ({ name, hex, cat }));
 export const CUSTOM_PAINTS = [
-  // Classic & OEM
-  { name: 'Championship White', hex: 0xf4f5f0, cat: 'Classic' },
-  { name: 'Obsidian Black',     hex: 0x121316, cat: 'Classic' },
-  { name: 'Nardo Grey',         hex: 0x7c828a, cat: 'Classic' },
-  { name: 'Cream Ivory',        hex: 0xe6dcc8, cat: 'Classic' },
-  { name: 'Frozen Silver',      hex: 0xc8cdd4, cat: 'Classic' },
-  { name: 'Gunmetal Titanium',  hex: 0x3b4048, cat: 'Classic' },
-  // Sport & Racing
-  { name: 'Guards Red',         hex: 0xc8141c, cat: 'Sport' },
-  { name: 'Papaya Orange',      hex: 0xf26419, cat: 'Sport' },
-  { name: 'Canary Yellow',      hex: 0xf5c400, cat: 'Sport' },
-  { name: 'Acid Lime',          hex: 0x7ce018, cat: 'Sport' },
-  { name: 'Miami Blue',         hex: 0x00a8e8, cat: 'Sport' },
-  { name: 'Bayside Blue',       hex: 0x1552c8, cat: 'Sport' },
-  { name: 'British Racing Green', hex: 0x0d4a2b, cat: 'Sport' },
-  { name: 'Candy Apple Red',    hex: 0xa80a1e, cat: 'Sport' },
-  // Luxury & Metallic
-  { name: 'Royal Navy',         hex: 0x10254a, cat: 'Metallic' },
-  { name: 'Emerald Pearl',      hex: 0x0b6e4f, cat: 'Metallic' },
-  { name: 'Ruby Wine',          hex: 0x6b0f26, cat: 'Metallic' },
-  { name: 'Sunset Gold',        hex: 0xd49b24, cat: 'Metallic' },
-  { name: 'Copper Bronze',      hex: 0x9e5428, cat: 'Metallic' },
-  { name: 'Champagne Pearl',    hex: 0xcfb997, cat: 'Metallic' },
-  { name: 'Racing Teal',        hex: 0x0a7e8c, cat: 'Metallic' },
-  { name: 'Deep Indigo',        hex: 0x1f1e5a, cat: 'Metallic' },
-  // Pearlescent & Custom
-  { name: 'Midnight Purple',    hex: 0x3a145c, cat: 'Custom' },
-  { name: 'Violet Haze',        hex: 0x7a28c8, cat: 'Custom' },
-  { name: 'Cherry Blossom',     hex: 0xe85a9c, cat: 'Custom' },
-  { name: 'Rose Gold',          hex: 0xd48a84, cat: 'Custom' },
-  { name: 'Cobalt Electric',    hex: 0x1f75fe, cat: 'Custom' },
-  { name: 'Mint Pistachio',     hex: 0x52d6a0, cat: 'Custom' },
-  { name: 'Burnt Sienna',       hex: 0x8f3218, cat: 'Custom' },
-  { name: 'Olive Drab',         hex: 0x4b5732, cat: 'Custom' },
-  { name: 'Lava Crimson',       hex: 0xe62e00, cat: 'Custom' },
-  { name: 'Arctic Ice',         hex: 0x9ed8f2, cat: 'Custom' },
+  ...P('Whites & Silvers', [['Championship White', 0xf4f5f0], ['Frost White', 0xeef2f6], ['Cream Ivory', 0xe6dcc8], ['Pearl White', 0xf2efe6], ['Frozen Silver', 0xc8cdd4], ['Moonbeam Silver', 0xaab2ba], ['Nardo Grey', 0x7c828a], ['Cement Grey', 0x9a9a94], ['Gunmetal Titanium', 0x3b4048], ['Graphite', 0x2b2e33]]),
+  ...P('Blacks', [['Obsidian Black', 0x121316], ['Jet Black', 0x08090b], ['Midnight Blue-Black', 0x0e1420], ['Black Cherry', 0x1d0a10], ['Smoked Carbon', 0x1c1e21]]),
+  ...P('Reds', [['Guards Red', 0xc8141c], ['Candy Apple Red', 0xa80a1e], ['Rosso Corsa', 0xd40000], ['Lava Crimson', 0xe62e00], ['Ruby Wine', 0x6b0f26], ['Maroon', 0x4a0d14], ['Cardinal Red', 0x9c1a26], ['Salmon Pink', 0xe8806c], ['Racing Scarlet', 0xff2a2a]]),
+  ...P('Oranges & Browns', [['Papaya Orange', 0xf26419], ['Lamborghini Arancio', 0xff7a00], ['Burnt Sienna', 0x8f3218], ['Copper Bronze', 0x9e5428], ['Saddle Brown', 0x6b3a1e], ['Chocolate', 0x3e2316], ['Desert Tan', 0xb89a6c], ['Sand Beige', 0xd6c4a0], ['Rust Orange', 0xa4461c]]),
+  ...P('Yellows & Golds', [['Canary Yellow', 0xf5c400], ['Giallo Modena', 0xffd800], ['Taxi Yellow', 0xf6b20a], ['Sunset Gold', 0xd49b24], ['Champagne Pearl', 0xcfb997], ['Mustard', 0xc99a1e], ['Lemon Zest', 0xf2f05a]]),
+  ...P('Greens', [['British Racing Green', 0x0d4a2b], ['Emerald Pearl', 0x0b6e4f], ['Acid Lime', 0x7ce018], ['Verde Mantis', 0x5ac21c], ['Mint Pistachio', 0x52d6a0], ['Olive Drab', 0x4b5732], ['Army Green', 0x3d4a2a], ['Forest Green', 0x1f4d2a], ['Sea Foam', 0x7ec8a8], ['Racing Teal', 0x0a7e8c]]),
+  ...P('Blues', [['Miami Blue', 0x00a8e8], ['Bayside Blue', 0x1552c8], ['Royal Navy', 0x10254a], ['Cobalt Electric', 0x1f75fe], ['Arctic Ice', 0x9ed8f2], ['Le Mans Blue', 0x1e3f8c], ['Petrol Blue', 0x1d4f63], ['Sky Blue', 0x6fb4ea], ['Ultramarine', 0x2a2fb8], ['Deep Indigo', 0x1f1e5a], ['Turquoise', 0x14c2c2]]),
+  ...P('Purples & Pinks', [['Midnight Purple', 0x3a145c], ['Violet Haze', 0x7a28c8], ['Plum', 0x5a1f4a], ['Lavender', 0xb49ae0], ['Cherry Blossom', 0xe85a9c], ['Rose Gold', 0xd48a84], ['Hot Pink', 0xff2f92], ['Magenta', 0xc4139a], ['Ultraviolet', 0x5b2be8]]),
+  ...P('Neon & Fluoro', [['Fluoro Yellow', 0xe6ff00], ['Fluoro Green', 0x39ff14], ['Fluoro Orange', 0xff5f00], ['Fluoro Pink', 0xff1493], ['Electric Cyan', 0x00f0ff], ['Laser Blue', 0x1e90ff]]),
+  ...P('Utility & Worn', [['Primer Grey', 0x8a8c88], ['Workshop Grey', 0x5c5f63], ['Faded Red', 0x9a4a42], ['Faded Blue', 0x5a6e88], ['Sun-bleached Green', 0x7a8a62], ['Matte Khaki', 0x8a7f5a], ['Police Blue', 0x1b2c5c], ['Ambulance Yellow', 0xd9e021]]),
 ];
 
+// Metals (GTA's "Metals"): bright metal flake / chrome-like colours, sprayed with the Brushed or Chrome finish
+export const METAL_PAINTS = [
+  { name: 'Polished Chrome', hex: 0xe6edf5 }, { name: 'Brushed Steel', hex: 0xa9b0b7 }, { name: 'Brushed Aluminium', hex: 0xc9cfd4 },
+  { name: 'Black Chrome', hex: 0x2a2d31 }, { name: 'Pure Gold', hex: 0xd8a828 }, { name: 'Brushed Gold', hex: 0xb8922e },
+  { name: 'Rose Chrome', hex: 0xd49a8e }, { name: 'Bronze', hex: 0x8f5b34 }, { name: 'Copper', hex: 0xb56a3c },
+  { name: 'Titanium', hex: 0x7d8288 }, { name: 'Blue Chrome', hex: 0x3f7fd8 }, { name: 'Red Chrome', hex: 0xc0282e },
+];
+
+// Chameleon colour-shift pairs: face-on colour and the colour it flips to at a grazing angle
+export const CHAMELEON_PAINTS = [
+  { name: 'Monochrome', hex: 0xd8dde4, shift: 0x14161a }, { name: 'Night & Day', hex: 0x1a1d40, shift: 0xffb02e },
+  { name: 'Sunset Flip', hex: 0xff4a1c, shift: 0x8a2be2 }, { name: 'Oil Slick', hex: 0x0f3d4a, shift: 0x9c27b0 },
+  { name: 'Toxic', hex: 0x39ff14, shift: 0x1a237e }, { name: 'Electric Ice', hex: 0x00e5ff, shift: 0xe040fb },
+  { name: 'Phoenix', hex: 0xffc400, shift: 0xd50000 }, { name: 'Aurora', hex: 0x00c896, shift: 0x7c4dff },
+  { name: 'Bubblegum', hex: 0xff80ab, shift: 0x40c4ff }, { name: 'Emerald Gold', hex: 0x0b6e4f, shift: 0xd4af37 },
+  { name: 'Cosmic Purple', hex: 0x4a148c, shift: 0x00e676 }, { name: 'Venom', hex: 0x1b5e20, shift: 0xc6ff00 },
+];
+
+// Paint types / finishes (the shader's finish ids, carCustom.customBodyNodes): GTA-style "Classic, Metallic, Pearlescent,
+// Matte, Metals, Chrome" plus Satin, Candy, Chameleon colour-shift, Brushed metal, Carbon fibre and Frosted metallic
 export const PAINT_FINISHES = [
-  { id: 0, name: 'Solid Gloss',  rough: 0.24, metal: 0.14, coat: 0.80, coatRough: 0.08, cost: 150 },
-  { id: 1, name: 'Metallic',     rough: 0.22, metal: 0.54, coat: 0.88, coatRough: 0.07, cost: 300 },
-  { id: 2, name: 'Pearlescent',  rough: 0.19, metal: 0.40, coat: 0.94, coatRough: 0.06, cost: 550 },
-  { id: 3, name: 'Matte',        rough: 0.76, metal: 0.05, coat: 0.00, coatRough: 0.60, cost: 350 },
-  { id: 4, name: 'Satin',        rough: 0.44, metal: 0.28, coat: 0.18, coatRough: 0.34, cost: 400 },
-  { id: 5, name: 'Chrome',       rough: 0.10, metal: 0.88, coat: 0.96, coatRough: 0.04, cost: 850 },
+  { id: 0,  name: 'Classic Gloss',     rough: 0.24, metal: 0.14, coat: 0.80, coatRough: 0.08, cost: 150, desc: 'Deep single-stage gloss' },
+  { id: 1,  name: 'Metallic',          rough: 0.22, metal: 0.54, coat: 0.88, coatRough: 0.07, cost: 300, desc: 'Fine metal flake under clear coat' },
+  { id: 2,  name: 'Pearlescent',       rough: 0.19, metal: 0.40, coat: 0.94, coatRough: 0.06, cost: 550, desc: 'A second colour shimmers at an angle' },
+  { id: 3,  name: 'Matte',             rough: 0.76, metal: 0.05, coat: 0.00, coatRough: 0.60, cost: 350, desc: 'Flat, no shine' },
+  { id: 4,  name: 'Satin',             rough: 0.44, metal: 0.28, coat: 0.18, coatRough: 0.34, cost: 400, desc: 'Soft low sheen' },
+  { id: 5,  name: 'Chrome',            rough: 0.10, metal: 0.88, coat: 0.96, coatRough: 0.04, cost: 850, desc: 'Mirror finish' },
+  { id: 6,  name: 'Candy',             rough: 0.12, metal: 0.62, coat: 1.00, coatRough: 0.03, cost: 700, desc: 'Tinted lacquer over silver: deep and wet' },
+  { id: 7,  name: 'Chameleon',         rough: 0.18, metal: 0.50, coat: 0.95, coatRough: 0.05, cost: 1200, desc: 'Colour-shift: flips colour round the body' },
+  { id: 8,  name: 'Brushed Metal',     rough: 0.34, metal: 0.95, coat: 0.15, coatRough: 0.30, cost: 900, desc: 'Grained bare metal' },
+  { id: 9,  name: 'Carbon Fibre Wrap', rough: 0.30, metal: 0.20, coat: 0.90, coatRough: 0.06, cost: 1100, desc: 'Woven carbon under gloss resin' },
+  { id: 10, name: 'Frosted Metallic',  rough: 0.58, metal: 0.70, coat: 0.05, coatRough: 0.50, cost: 650, desc: 'Matte metal flake' },
 ];
 
 export const PEARL_COLOURS = [
-  { name: 'Solar Gold',      hex: 0xffd24c },
-  { name: 'Aqua Cyan',       hex: 0x2ef2ff },
-  { name: 'Electric Violet', hex: 0xb04cff },
-  { name: 'Hot Magenta',     hex: 0xff3ca6 },
-  { name: 'Emerald',         hex: 0x22e88a },
-  { name: 'Ice Blue',        hex: 0x7ac8ff },
-  { name: 'Crimson Flame',   hex: 0xff3b30 },
-  { name: 'Liquid Silver',   hex: 0xe8eef5 },
-  { name: 'Sunset Orange',   hex: 0xff7b24 },
-  { name: 'Neon Lime',       hex: 0xa6ff2e },
-  { name: 'Rose Pearl',      hex: 0xff9ec4 },
-  { name: 'Deep Indigo',     hex: 0x4b5cff },
+  { name: 'Solar Gold',      hex: 0xffd24c }, { name: 'Aqua Cyan',       hex: 0x2ef2ff }, { name: 'Electric Violet', hex: 0xb04cff },
+  { name: 'Hot Magenta',     hex: 0xff3ca6 }, { name: 'Emerald',         hex: 0x22e88a }, { name: 'Ice Blue',        hex: 0x7ac8ff },
+  { name: 'Crimson Flame',   hex: 0xff3b30 }, { name: 'Liquid Silver',   hex: 0xe8eef5 }, { name: 'Sunset Orange',   hex: 0xff7b24 },
+  { name: 'Neon Lime',       hex: 0xa6ff2e }, { name: 'Rose Pearl',      hex: 0xff9ec4 }, { name: 'Deep Indigo',     hex: 0x4b5cff },
+  { name: 'Copper Glow',     hex: 0xe07a3c }, { name: 'Champagne',       hex: 0xf0d9a8 }, { name: 'Teal Pearl',      hex: 0x1fc7b0 },
+  { name: 'Blood Orange',    hex: 0xff4d1a }, { name: 'Lilac',           hex: 0xc9a2ff }, { name: 'Graphite Pearl',  hex: 0x6b7480 },
+  { name: 'Ocean Blue',      hex: 0x1f6fff }, { name: 'Pure Gold',       hex: 0xffc400 }, { name: 'Mint',            hex: 0x8cffd2 },
+  { name: 'Ruby',            hex: 0xd4145a }, { name: 'Bronze',          hex: 0xc08a4a }, { name: 'Snow',            hex: 0xffffff },
 ];
 
 export const TWO_TONE_MODES = [
@@ -94,13 +93,32 @@ export const RIM_STYLES = [
   { id: 5, name: 'Multi-Spoke Drift',design: 4,  rim: 0.74, cost: 520 },
 ];
 
+// Performance and protection upgrades (v0.88): every category a ladder of named parts, each with what it does.
+// `stages[0]` is the factory part. The first five keep their 0..5 levels (saved games, racing.js, carPhysics.js).
 export const TUNE_UPGRADES = [
-  { key: 'engine',     name: 'Engine',     stages: ['Stock', 'ECU Remap', 'Sport Intake', 'Forged Block', 'Twin-Turbo', 'Race Spec'],    costs: [0, 400, 850, 1500, 2400, 3800] },
-  { key: 'exhaust',    name: 'Exhaust',    stages: ['Stock', 'Sport Box', 'Cat-Back', 'Titanium Dual', 'Straight Pipe', 'Inconel Race'], costs: [0, 280, 600, 1100, 1750, 2600] },
-  { key: 'brakes',     name: 'Brakes',     stages: ['Stock', 'Grooved', 'Sport Pads', '6-Pot Brembo', 'Carbon-Ceramic', 'GT3 Track'],    costs: [0, 300, 650, 1150, 1900, 2900] },
-  { key: 'suspension', name: 'Suspension', stages: ['Stock', 'Sport Springs', 'Dampers', 'Coilovers', 'Track Swaybars', 'Active Race'],  costs: [0, 320, 700, 1250, 2000, 3100] },
-  { key: 'tyres',      name: 'Tyres',      stages: ['Stock', 'Street Grip', 'Sport Compound', 'Semi-Slick', 'Track Cup', 'Race Slicks'], costs: [0, 320, 680, 1200, 1950, 2950] },
+  { key: 'engine', name: 'Engine', icon: '⚡', tag: '+POWER', stages: ['Stock', 'ECU Remap', 'Sport Intake', 'Forged Block', 'Twin-Turbo', 'Race Spec'], costs: [0, 400, 850, 1500, 2400, 3800],
+    desc: ['Factory engine management', 'Remapped fuel and ignition: +9% power', 'Cold-air intake and ported head: +18% power', 'Forged pistons and rods take more boost: +27% power', 'Twin-turbo conversion: +36% power, revs higher', 'Fully built race engine: +45% power, 750 rpm more'] },
+  { key: 'exhaust', name: 'Exhaust', icon: '🔥', tag: '+SOUND', stages: ['Stock', 'Sport Box', 'Cat-Back', 'Titanium Dual', 'Straight Pipe', 'Inconel Race'], costs: [0, 280, 600, 1100, 1750, 2600],
+    desc: ['Quiet factory system', 'Freer-flowing back box, a deeper note', 'Stainless cat-back system: louder, +11% power', 'Lightweight titanium twin exits', 'Straight-through pipes: loud, pops and bangs', 'Inconel race manifold and pipes: +27% power'] },
+  { key: 'transmission', name: 'Transmission', icon: '⚙️', tag: '+ACCEL', stages: ['Stock', 'Street', 'Sport', 'Race', 'Sequential'], costs: [0, 500, 1100, 1900, 3200],
+    desc: ['Factory gearbox', 'Short-shift kit and uprated clutch', 'Close-ratio sport gearbox', 'Race gearbox with a lightened flywheel', 'Sequential dog-box: an extra gear, instant shifts'] },
+  { key: 'turbo', name: 'Turbo', icon: '🌀', tag: '+BOOST', stages: ['None', 'Turbo Tuning'], costs: [0, 2500],
+    desc: ['Naturally aspirated', 'Turbocharger with intercooler and blow-off valve: +14% power'] },
+  { key: 'suspension', name: 'Suspension', icon: '🔧', tag: '+HANDLING', stages: ['Stock', 'Lowered', 'Street', 'Sport', 'Competition', 'Active Race'], costs: [0, 320, 700, 1250, 2000, 3100],
+    desc: ['Factory springs and dampers', 'Lowering springs: sits lower, corners flatter', 'Uprated street dampers', 'Adjustable sport coilovers', 'Competition coilovers and anti-roll bars', 'Active race suspension: lowest and flattest'] },
+  { key: 'brakes', name: 'Brakes', icon: '🛑', tag: '+STOPPING', stages: ['Stock', 'Street', 'Sport', '6-Pot Big Brake', 'Carbon-Ceramic', 'Race'], costs: [0, 300, 650, 1150, 1900, 2900],
+    desc: ['Factory brakes', 'Grooved discs and fast-road pads', 'Sport calipers and braided lines', 'Six-piston big brake kit', 'Carbon-ceramic discs: no fade', 'Full race brakes: shortest stops'] },
+  { key: 'tyres', name: 'Tyres', icon: '🛞', tag: '+GRIP', stages: ['Stock', 'Street Grip', 'Sport Compound', 'Semi-Slick', 'Track Cup', 'Race Slicks'], costs: [0, 320, 680, 1200, 1950, 2950],
+    desc: ['Economy tyres', 'Grippier road tyres', 'Sport compound', 'Road-legal semi-slicks', 'Track-day cup tyres', 'Race slicks: most grip, shortest stops'] },
+  { key: 'weight', name: 'Weight Reduction', icon: '🪶', tag: '-KG', stages: ['Stock', 'Stripped Interior', 'Carbon Panels', 'Full Race Shell'], costs: [0, 600, 1400, 2600],
+    desc: ['Full trim and kit', 'Rear seats and sound deadening out: -4%', 'Carbon bonnet, boot and doors: -8%', 'Seam-welded race shell: -12%'] },
+  { key: 'armour', name: 'Armour', icon: '🛡️', tag: '+TOUGH', stages: ['None', 'Armour 20%', 'Armour 40%', 'Armour 60%', 'Armour 80%', 'Armour 100%'], costs: [0, 500, 1000, 1750, 2750, 4000],
+    desc: ['No armour', 'Takes 15% less damage', 'Takes 30% less damage', 'Takes 45% less damage', 'Takes 60% less damage', 'Takes 75% less damage (a little heavier)'] },
 ];
+// highest level of each upgrade
+export const TUNE_MAX = Object.fromEntries(TUNE_UPGRADES.map(u => [u.key, u.stages.length - 1]));
+// how much of a hit a car takes with its armour (1 = all of it)
+export const armourK = v => 1 - 0.15 * Math.max(0, Math.min(5, (v?.tune && typeof v.tune === 'object' ? v.tune.armour | 0 : 0)));
 
 export const PLATE_STYLES = [
   { id: 0, name: 'UK Standard',    frontBg: '#f2f3ee', rearBg: '#f0c418', fg: '#14161a', band: '#1246a8', bandText: 'UK', cost: 0 },
@@ -155,14 +173,19 @@ export function makePlateTexture(text, styleId = 0, isRear = false) {
 }
 
 export function defaultTune() {
-  return { engine: 0, brakes: 0, suspension: 0, exhaust: 0, tyres: 0 };
+  return Object.fromEntries(TUNE_UPGRADES.map(u => [u.key, 0]));
 }
 
 export function sanitizeTune(t) {
   if (!t || typeof t !== 'object') return null;
-  const lv = v => Math.max(0, Math.min(5, (typeof v === 'number' && Number.isFinite(v)) ? (v | 0) : 0));
-  const out = { engine: lv(t.engine), brakes: lv(t.brakes), suspension: lv(t.suspension), exhaust: lv(t.exhaust), tyres: lv(t.tyres) };
-  return (out.engine || out.brakes || out.suspension || out.exhaust || out.tyres) ? out : null;
+  const out = {};
+  let any = false;
+  for (const u of TUNE_UPGRADES) {
+    const v = t[u.key];
+    out[u.key] = Math.max(0, Math.min(u.stages.length - 1, (typeof v === 'number' && Number.isFinite(v)) ? (v | 0) : 0));
+    if (out[u.key]) any = true;
+  }
+  return any ? out : null;
 }
 
 export const WHEEL_PAINTS = [
@@ -174,6 +197,10 @@ export const WHEEL_PAINTS = [
   { id: 5, name: 'Pure White',   hex: 0xf0f2f5, rgb: [0.85, 0.87, 0.90], metal: 0.18, rough: 0.22, cost: 220 },
   { id: 6, name: 'Chrome',       hex: 0xe6edf5, rgb: [0.88, 0.91, 0.95], metal: 0.96, rough: 0.10, cost: 350 },
   { id: 7, name: 'Crimson Red',  hex: 0xc81822, rgb: [0.62, 0.04, 0.05], metal: 0.45, rough: 0.22, cost: 260 },
+  { id: 8, name: 'Matte Black',  hex: 0x1e1f22, rgb: [0.03, 0.03, 0.035], metal: 0.10, rough: 0.70, cost: 220 },
+  { id: 9, name: 'Electric Blue', hex: 0x1f6fff, rgb: [0.03, 0.16, 0.85], metal: 0.55, rough: 0.22, cost: 280 },
+  { id: 10, name: 'Lime Green',  hex: 0x7ce018, rgb: [0.20, 0.75, 0.02], metal: 0.45, rough: 0.24, cost: 280 },
+  { id: 11, name: 'Candy Purple', hex: 0x7a28c8, rgb: [0.19, 0.02, 0.58], metal: 0.60, rough: 0.20, cost: 300 },
 ];
 
 export const WINDOW_TINTS = [
@@ -181,6 +208,7 @@ export const WINDOW_TINTS = [
   { id: 1, name: 'Light Smoke', val: 0.35, cost: 120 },
   { id: 2, name: 'Dark Smoke',  val: 0.68, cost: 220 },
   { id: 3, name: 'Limo Black',  val: 0.96, cost: 320 },
+  { id: 4, name: 'Pure Black',  val: 0.99, cost: 380 },
 ];
 
 export const NEON_COLOURS = [
@@ -195,6 +223,11 @@ export const NEON_COLOURS = [
   { id: 8,  name: 'Aqua Cyan',      hex: 0x00f0ff, cost: 450 },
   { id: 9,  name: 'Sunset Orange',  hex: 0xff5500, cost: 450 },
   { id: 10, name: 'Rainbow Pulse',  hex: 0xff00ff, rainbow: true, cost: 750 },
+  { id: 11, name: 'Mint Glow',      hex: 0x3dffb0, cost: 450 },
+  { id: 12, name: 'Lava Orange',    hex: 0xff3d00, cost: 450 },
+  { id: 13, name: 'Royal Violet',   hex: 0x6a00ff, cost: 450 },
+  { id: 14, name: 'Lemon Yellow',   hex: 0xf5ff1a, cost: 450 },
+  { id: 15, name: 'Ultra Blue',     hex: 0x2040ff, cost: 450 },
 ];
 
 export const SPOILER_STYLES = [
@@ -212,10 +245,18 @@ export const STANCE_MODES = [
   { id: 3, name: 'Off-Road Lift',  dy: 0.095,  cost: 420 },
 ];
 
+// Liveries & stripes, sprayed in the secondary colour (shader: customBodyNodes)
 export const STRIPE_MODES = [
-  { id: 0, name: 'No Stripes',       cost: 0 },
-  { id: 1, name: 'Twin Le Mans',     cost: 340 },
-  { id: 2, name: 'Side Speed Line',  cost: 280 },
+  { id: 0, name: 'No Livery',          cost: 0 },
+  { id: 1, name: 'Twin Le Mans',       cost: 340 },
+  { id: 2, name: 'Side Speed Line',    cost: 280 },
+  { id: 3, name: 'Offset Rally Stripe', cost: 320 },
+  { id: 4, name: 'Bonnet Blackout',    cost: 260 },
+  { id: 5, name: 'Pinstripe',          cost: 220 },
+  { id: 6, name: 'Chequered Roof',     cost: 420 },
+  { id: 7, name: 'Splinter Camo',      cost: 650 },
+  { id: 8, name: 'Tiger Stripes',      cost: 600 },
+  { id: 9, name: 'Lower Fade',         cost: 380 },
 ];
 
 export const HEADLIGHT_TINTS = [
@@ -224,6 +265,8 @@ export const HEADLIGHT_TINTS = [
   { id: 2, name: 'Rally Yellow',  hex: 0xffd23a, cost: 260 },
   { id: 3, name: 'Cyber Blue',    hex: 0x38a8ff, cost: 300 },
   { id: 4, name: 'Demon Red',     hex: 0xff3040, cost: 360 },
+  { id: 5, name: 'Emerald Green', hex: 0x30ff80, cost: 320 },
+  { id: 6, name: 'Purple Haze',   hex: 0xb040ff, cost: 340 },
 ];
 
 export function defaultCustom(paintHex = 0xe8e8e8) {
@@ -338,41 +381,71 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
   const isM4 = step(3.5, mode).mul(step(mode, 4.5));
   const isM5 = step(4.5, mode).mul(step(mode, 5.5));
   const isM6 = step(5.5, mode);
-  // Racing stripes (1: Twin Le Mans bonnet/roof stripes, 2: Side speed stripe along lower doors)
+  // Liveries in the secondary colour (STRIPE_MODES): 1 twin Le Mans, 2 side speed line, 3 offset rally stripe,
+  // 4 bonnet blackout, 5 pinstripe, 6 chequered roof, 7 splinter camo, 8 tiger stripes, 9 lower fade
   const az = abs(lp.z);
-  const sLeMans = step(0.5, stripe).mul(step(stripe, 1.5)).mul(step(0.04, az)).mul(step(az, 0.22));
-  const sSide = step(1.5, stripe).mul(step(halfW.mul(0.72), az)).mul(smoothstep(0.32, 0.36, lp.y)).mul(smoothstep(0.56, 0.52, lp.y));
-  const twoToneMix = isM1.mul(mRoof).add(isM2.mul(mSplit)).add(isM3.mul(mTop)).add(isM4.mul(mRear)).add(isM5.mul(mGradX)).add(isM6.mul(mGradY)).add(sLeMans).add(sSide).min(1).mul(isCust);
+  const isS = k => step(k - 0.5, stripe).mul(step(stripe, k + 0.5));
+  const upper = smoothstep(beltY.mul(0.78), beltY.mul(0.9), lp.y);
+  const sLeMans = isS(1).mul(step(0.04, az)).mul(step(az, 0.22));
+  const sSide = isS(2).mul(step(halfW.mul(0.72), az)).mul(smoothstep(0.32, 0.36, lp.y)).mul(smoothstep(0.56, 0.52, lp.y));
+  const sRally = isS(3).mul(step(0.10, lp.z)).mul(step(lp.z, 0.36)).mul(upper);
+  const sBonnet = isS(4).mul(step(0.55, lp.x)).mul(upper).mul(step(az, halfW.mul(0.78)));
+  const sPin = isS(5).mul(step(halfW.mul(0.7), az)).mul(smoothstep(0.012, 0.0, abs(lp.y.sub(beltY.mul(0.86)))));
+  const cx = step(0.5, fract(lp.x.mul(2.2))), cz = step(0.5, fract(lp.z.mul(2.2)));
+  const chk = cx.add(cz).sub(cx.mul(cz).mul(2));   // chequers: one square wave XOR the other
+  const sChk = isS(6).mul(mRoof).mul(chk);
+  // camo: angular splinter patches from quantised value noise of the body position
+  const cell = vec2(lp.x.mul(2.6).add(lp.y.mul(1.3)), lp.z.mul(2.6).sub(lp.y.mul(0.9)));
+  const camoN = fract(sin(dot(cell.floor(), vec2(12.9898, 78.233))).mul(43758.5453));
+  const camoN2 = fract(sin(dot(cell.mul(1.9).add(3.7).floor(), vec2(39.346, 11.135))).mul(24634.6345));
+  const sCamo = isS(7).mul(step(0.55, camoN).max(step(0.72, camoN2)));
+  const tig = sin(lp.x.mul(9.0).add(sin(lp.y.mul(7.0).add(lp.z.mul(3.0))).mul(1.6)));
+  const sTiger = isS(8).mul(step(0.55, tig)).mul(step(0.18, lp.y));
+  const sFade = isS(9).mul(smoothstep(beltY.mul(0.62), beltY.mul(0.22), lp.y));
+  const livery = sLeMans.add(sSide).add(sRally).add(sBonnet).add(sPin).add(sChk).add(sCamo).add(sTiger).add(sFade);
+  const twoToneMix = isM1.mul(mRoof).add(isM2.mul(mSplit)).add(isM3.mul(mTop)).add(isM4.mul(mRear)).add(isM5.mul(mGradX)).add(isM6.mul(mGradY)).add(livery).min(1).mul(isCust);
 
-  // Finish IDs: 0 solid, 1 metallic, 2 pearlescent, 3 matte, 4 satin, 5 chrome
-  const f1 = step(0.5, fin).mul(step(fin, 1.5));
-  const f2 = step(1.5, fin).mul(step(fin, 2.5));
-  const f3 = step(2.5, fin).mul(step(fin, 3.5));
-  const f4 = step(3.5, fin).mul(step(fin, 4.5));
-  const f5 = step(4.5, fin);
+  // Finish IDs: 0 gloss, 1 metallic, 2 pearlescent, 3 matte, 4 satin, 5 chrome, 6 candy, 7 chameleon,
+  // 8 brushed metal, 9 carbon fibre, 10 frosted metallic
+  const isF = k => step(k - 0.5, fin).mul(step(fin, k + 0.5));
+  const f1 = isF(1), f2 = isF(2), f3 = isF(3), f4 = isF(4), f5 = isF(5), f6 = isF(6), f7 = isF(7), f8 = isF(8), f9 = isF(9), f10 = isF(10);
 
-  const rough = float(0.24).add(f1.mul(-0.02)).add(f2.mul(-0.05)).add(f3.mul(0.52)).add(f4.mul(0.20)).add(f5.mul(-0.14));
-  const metal = float(0.14).add(f1.mul(0.40)).add(f2.mul(0.26)).add(f3.mul(-0.09)).add(f4.mul(0.14)).add(f5.mul(0.74));
-  const coat  = float(0.80).add(f1.mul(0.08)).add(f2.mul(0.14)).add(f3.mul(-0.80)).add(f4.mul(-0.62)).add(f5.mul(0.16));
-  const coatRough = float(0.08).add(f3.mul(0.52)).add(f4.mul(0.26)).add(f5.mul(-0.04));
+  const rough = float(0.24).add(f1.mul(-0.02)).add(f2.mul(-0.05)).add(f3.mul(0.52)).add(f4.mul(0.20)).add(f5.mul(-0.14))
+    .add(f6.mul(-0.12)).add(f7.mul(-0.06)).add(f8.mul(0.10)).add(f9.mul(0.06)).add(f10.mul(0.34));
+  const metal = float(0.14).add(f1.mul(0.40)).add(f2.mul(0.26)).add(f3.mul(-0.09)).add(f4.mul(0.14)).add(f5.mul(0.74))
+    .add(f6.mul(0.48)).add(f7.mul(0.36)).add(f8.mul(0.81)).add(f9.mul(0.06)).add(f10.mul(0.56));
+  const coat  = float(0.80).add(f1.mul(0.08)).add(f2.mul(0.14)).add(f3.mul(-0.80)).add(f4.mul(-0.62)).add(f5.mul(0.16))
+    .add(f6.mul(0.20)).add(f7.mul(0.15)).add(f8.mul(-0.65)).add(f9.mul(0.10)).add(f10.mul(-0.75));
+  const coatRough = float(0.08).add(f3.mul(0.52)).add(f4.mul(0.26)).add(f5.mul(-0.04)).add(f6.mul(-0.05)).add(f8.mul(0.22)).add(f10.mul(0.42));
 
-  // Fresnel pearlescent colour shift (visible at grazing angles on finish === 2)
+  // Angle-dependent colour: pearlescent shimmer at grazing angles; chameleon flips right across the body
   const vDir = normalize(cameraPosition.sub(positionWorld));
   const ndv = max(dot(normalW, vDir), 0);
-  const pearlFactor = pow(float(1).sub(ndv), 1.85).mul(0.72).mul(f2).mul(isCust);
+  const graze = float(1).sub(ndv);
+  // carbon weave (2x2 twill from the body's own coordinates) and brushed-metal grain along the car
+  const wu = lp.x.add(lp.y).mul(38.0), wv = lp.x.sub(lp.y).add(lp.z).mul(38.0);
+  const weave = step(0.5, fract(wu.mul(0.5)).sub(fract(wv.mul(0.5))).abs()).mul(0.55).add(fract(wu).mul(0.25)).add(0.2);
+  const grain = fract(sin(lp.y.mul(410.0).add(lp.z.mul(173.0))).mul(43758.5453)).mul(0.35).add(0.65);
+  const carbonCol = mix(vec3(0.010, 0.011, 0.013), vec3(0.055, 0.058, 0.064), weave);
+  const pearlCol = mix(mix(B.xyz, carbonCol, f9), B.xyz.mul(grain.mul(1.2)), f8);
+  const pearlFactor = pow(graze, 1.85).mul(0.72).mul(f2)
+    .add(smoothstep(0.08, 0.75, graze).mul(0.96).mul(f7))
+    .add(f9.mul(0.92))
+    .add(f8.mul(0.55))
+    .mul(isCust);
 
   return {
     isCust,
     secCol: A.xyz,
     twoToneMix,
-    pearlCol: B.xyz,
+    pearlCol,
     pearlFactor,
     rough,
     metal,
     coat,
     coatRough,
     tint: C.x.mul(isCust),
-    isChrome: f5.mul(isCust),
+    isChrome: f5.max(f8.mul(0.6)).mul(isCust),
   };
 }
 

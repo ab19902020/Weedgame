@@ -15,6 +15,7 @@
 // The fire brigade comes to it (emergency.js): if they get the hose on it before it goes up, it doesn't; and they put
 // out what's left of a car that has. Left alone, a wreck burns down and smoulders out over a couple of minutes.
 // Fires, smoke and light: fireFx.js. Burnt shells: the car shaders (carModel.js, vehicles.js, heroCars.js).
+import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
 
@@ -343,7 +344,7 @@ export class VehicleFires {
       if (!o.dmg) o.dmg = [0, 0, 0, 0];
       const c = Math.cos(o.heading), s = Math.sin(o.heading), lx = -(nx * c + nz * s), lz = -(-nx * s + nz * c);
       const zone = Math.abs(lx) / o.def.L > Math.abs(lz) / o.def.W ? (lx > 0 ? 0 : 1) : (lz > 0 ? 3 : 2);
-      o.dmg[zone] = Math.min(1, o.dmg[zone] + f * 0.9);
+      o.dmg[zone] = Math.min(1, o.dmg[zone] + f * 0.9 * armourK(o));
       if (pedal(o)) { if (!o.fallenBike && !o.player) G.carjack?.knockDown?.(o, Math.atan2(nz, nx), 6 * f); continue; }
       o.eng = Math.min(1.2, (o.eng || 0) + f * 0.75);
       if (f > 0.25 && !o.burnt) G.breakables?.debris?.burst?.('glass', Math.round(10 + 20 * f), o.x, (o.y || 0) + o.def.H * 0.7, o.z, nx * 3, 1.5, nz * 3, 2);

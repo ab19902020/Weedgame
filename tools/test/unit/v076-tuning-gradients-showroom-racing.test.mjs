@@ -12,9 +12,11 @@ import { MODELS } from '../../../src/vehicles.js';
 
 test('v0.76 5-stage Engine/Exhaust/Brakes/Suspension tuning upgrades physics params and carRatings cleanly', () => {
   assert.ok(TUNE_UPGRADES.length >= 4, 'expected at least 4 tuning upgrade categories (engine, exhaust, brakes, suspension, tyres)');
+  // (v0.88: the original five keep Stock + 5 stages; the newer upgrades have their own ladders, priced part by part)
   for (const u of TUNE_UPGRADES) {
-    assert.equal(u.stages.length, 6, `${u.key} must have Stock + 5 upgrade stages`);
-    assert.equal(u.costs.length, 6, `${u.key} must have 6 stage prices`);
+    if (['engine', 'exhaust', 'brakes', 'suspension', 'tyres'].includes(u.key)) assert.equal(u.stages.length, 6, `${u.key} must have Stock + 5 upgrade stages`);
+    assert.equal(u.costs.length, u.stages.length, `${u.key} must have a price for every stage`);
+    assert.equal(u.desc.length, u.stages.length, `${u.key} must describe every stage`);
   }
 
   const stockP = params('hatch', null);
@@ -50,8 +52,14 @@ test('v0.76 Enterable 3D garage showroom builds full workshop interior and persi
   const grg = new Garage(G);
 
   // Showroom bay interior mesh has chequered floor, walls, 2-post lift, tool chests, workbench, tyres, LED bars
+  // (v0.88: the workshop's parts are merged per material, so it's checked by what's in it, not by mesh count)
   const bay = grg._buildBayMesh(grg.sites[0]);
-  assert.ok(bay.children.length >= 28, `expected rich showroom interior (>=28 meshes), got ${bay.children.length}`);
+  const names = new Set(bay.children.map(c => c.name));
+  for (const k of ['clad', 'floor', 'turn', 'lift', 'toolRed', 'tyre', 'chrome', 'steel', 'led', 'graphic', 'shutter', 'sign'])
+    assert.ok(names.has('garage:' + k), `workshop must include ${k}`);
+  let tris = 0; for (const c of bay.children) tris += (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3;
+  assert.ok(tris > 3000, `expected a detailed workshop (>3000 triangles), got ${tris}`);
+  assert.ok(bay.children.length <= 30, `workshop must stay cheap to draw (<=30 meshes), got ${bay.children.length}`);
 
   grg.at = grg.sites[0];
   assert.equal(grg.enter(), true);

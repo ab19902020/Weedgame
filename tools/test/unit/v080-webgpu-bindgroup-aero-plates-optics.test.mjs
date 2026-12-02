@@ -34,8 +34,8 @@ test('v0.80 Exact plateAnchors match procedural and GLB car bumpers cleanly', ()
 test('v0.80 Expanded car customisation: spoilers, stance, racing stripes, and xenon headlights', () => {
   assert.equal(SPOILER_STYLES.length, 5);
   assert.equal(STANCE_MODES.length, 4);
-  assert.equal(STRIPE_MODES.length, 3);
-  assert.equal(HEADLIGHT_TINTS.length, 5);
+  assert.ok(STRIPE_MODES.length >= 3);   // (v0.88: ten liveries)
+  assert.ok(HEADLIGHT_TINTS.length >= 5);
   const sc = sanitizeCustom({ paint: 0x112233, spoiler: 4, stance: 2, stripe: 1, headlight: 3 });
   assert.equal(sc.spoiler, 4);
   assert.equal(sc.stance, 2);

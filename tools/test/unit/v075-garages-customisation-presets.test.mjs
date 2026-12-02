@@ -33,7 +33,9 @@ test('v0.75 Graphics presets: High 1080p@60, Medium 720p@120, Low 480p@120', () 
 
 test('v0.75 Car customisation catalogue, sanitizer & GPU 16-slot allocator', () => {
   assert.ok(CUSTOM_PAINTS.length >= 30, `expected >=30 custom paints, got ${CUSTOM_PAINTS.length}`);
-  assert.equal(PAINT_FINISHES.length, 6, 'expected 6 paint finishes (Solid, Metallic, Pearlescent, Matte, Satin, Chrome)');
+  // (v0.88: 11 paint types; the original six keep their ids)
+  assert.ok(PAINT_FINISHES.length >= 6, 'expected at least the 6 original paint finishes');
+  assert.deepEqual(PAINT_FINISHES.slice(0, 6).map(f => f.id), [0, 1, 2, 3, 4, 5]);
   assert.ok(PEARL_COLOURS.length >= 10, 'expected >=10 pearlescent sheen colours');
   assert.ok(TWO_TONE_MODES.length >= 5, 'expected >=5 two-tone modes');
   assert.ok(WHEEL_PAINTS.length >= 8, 'expected >=8 wheel paint finishes');

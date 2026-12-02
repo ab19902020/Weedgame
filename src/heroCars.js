@@ -97,6 +97,7 @@ export class HeroCars {
       fin: uniform(new THREE.Vector4(0.28, 0.24, 0.45, 0.18)),
       cust: uniform(new THREE.Vector4(0, 0, 0, 0)),
       wCol: uniform(new THREE.Vector4(0.58, 0.60, 0.63, 0)),
+      ext: uniform(new THREE.Vector4(0, 0, 0, 0)),   // (v0.88) livery id, paint finish id
     };
     const mesh = new THREE.Mesh(parts.body.geo, bodyMaterial(parts.body.mat, C, state));
     // (85,000 triangles: culled to the view like anything else, and kept out of the shadow pass, where a plain
@@ -196,6 +197,7 @@ export class HeroCars {
       s.pearl.value.set(paint.r, paint.g, paint.b, cu.finish === 2 ? 1 : 0);
       s.fin.value.set(f.rough, f.metal, f.coat, f.coatRough);
       s.cust.value.set(1, WINDOW_TINTS[cu.tint || 0]?.val ?? 0, 0, 0);
+      s.ext.value.set(cu.stripe || 0, cu.finish || 0, 0, 0);
       const wp = WHEEL_PAINTS[cu.wheel || 0];
       if (wp && cu.wheel > 0) s.wCol.value.set(wp.rgb[0], wp.rgb[1], wp.rgb[2], 1);
       else s.wCol.value.set(0.58, 0.60, 0.63, 0);
@@ -203,6 +205,7 @@ export class HeroCars {
       s.sec.value.set(0, 0, 0, 0);
       s.pearl.value.set(0, 0, 0, 0);
       s.cust.value.set(0, 0, 0, 0);
+      s.ext.value.set(0, 0, 0, 0);
       s.wCol.value.set(0.58, 0.60, 0.63, 0);
     }
     s.brake.value = v.brake ? 1 : 0; s.lights.value = v.lights ? (v.fullBeam ? 1.45 : 1) : 0; s.reverse.value = v.reversing ? 1 : 0;
@@ -361,10 +364,19 @@ function bodyMaterial(src, C, s) {
     .add(step(2.5, mode).mul(step(mode, 3.5)).mul(mTop))
     .add(step(3.5, mode).mul(step(mode, 4.5)).mul(mRear))
     .add(step(4.5, mode).mul(step(mode, 5.5)).mul(mGradZ))
-    .add(step(5.5, mode).mul(mGradY)).min(1).mul(s.cust.x);
+    .add(step(5.5, mode).mul(mGradY))
+    .add(heroLivery(s.ext.x, p, ax, mRoof)).min(1).mul(s.cust.x);
   const vDir = normalize(cameraPosition.sub(positionWorld));
-  const pearlF = pow(float(1).sub(max(dot(normalWorld, vDir), 0)), 1.85).mul(0.72).mul(s.pearl.w).mul(s.cust.x);
-  const paintRGB = mix(mix(s.paint, s.sec.xyz, ttMix), s.pearl.xyz, pearlF);
+  // (v0.88) the garage's newer finishes: chameleon colour-shift, carbon weave, brushed grain
+  const fin = s.ext.y, isF = k => step(k - 0.5, fin).mul(step(fin, k + 0.5));
+  const graze = float(1).sub(max(dot(normalWorld, vDir), 0));
+  const weave = step(0.5, abs(fract(p.z.add(p.y).mul(160).mul(0.5)).sub(fract(p.z.sub(p.y).add(p.x).mul(160).mul(0.5))))).mul(0.55).add(0.25);
+  const carbonCol = mix(vec3(0.010, 0.011, 0.013), vec3(0.055, 0.058, 0.064), weave);
+  const grain = fract(sin(p.y.mul(1800).add(p.x.mul(700))).mul(43758.5453)).mul(0.35).add(0.65);
+  const pearlCol = mix(mix(s.pearl.xyz, carbonCol, isF(9)), s.paint.mul(grain.mul(1.2)), isF(8));
+  const pearlF = pow(graze, 1.85).mul(0.72).mul(s.pearl.w)
+    .add(smoothstep(0.08, 0.75, graze).mul(0.96).mul(isF(7))).add(isF(9).mul(0.92)).add(isF(8).mul(0.55)).min(1).mul(s.cust.x);
+  const paintRGB = mix(mix(s.paint, s.sec.xyz, ttMix), pearlCol, pearlF);
   col = mix(col, col.mul(paintRGB), panels);
   // interior: charcoal trim and leather, a little lighter low down (seats, floor) than up at the headlining
   const trim = vec3(0.028, 0.026, 0.024).mul(float(0.8).add(base.dot(vec3(0.3, 0.59, 0.11)).mul(0.6)));
@@ -402,4 +414,24 @@ function bodyMaterial(src, C, s) {
     .add(vec3(1, 0.98, 0.95).mul(rev)).add(vec3(1, 0.5, 0.05).mul(ind)).mul(float(1).sub(s.burnt))
     .add(fireE).add(lightPool(positionWorld).mul(mix(mix(col, trim, inside), charCol, s.burnt)));
   return m;
+}
+
+// (v0.88) the garage's liveries on the hero cars' body, in their model units (y 0..0.37 up, z along, x across;
+// carCustom.js STRIPE_MODES): 1 twin Le Mans, 2 side line, 3 offset rally, 4 bonnet blackout, 5 pinstripe,
+// 6 chequered roof, 7 splinter camo, 8 tiger stripes, 9 lower fade
+function heroLivery(id, p, ax, mRoof) {
+  const isS = k => step(k - 0.5, id).mul(step(id, k + 0.5));
+  const upper = smoothstep(0.2, 0.23, p.y);
+  const leMans = isS(1).mul(step(0.012, ax)).mul(step(ax, 0.06)).mul(upper);
+  const side = isS(2).mul(step(0.12, ax)).mul(smoothstep(0.1, 0.11, p.y)).mul(smoothstep(0.15, 0.14, p.y));
+  const rally = isS(3).mul(step(0.03, p.x)).mul(step(p.x, 0.09)).mul(upper);
+  const bonnet = isS(4).mul(step(0.18, p.z)).mul(upper);
+  const pin = isS(5).mul(step(0.12, ax)).mul(smoothstep(0.004, 0.0, abs(p.y.sub(0.2))));
+  const cx = step(0.5, fract(p.z.mul(14))), cz = step(0.5, fract(p.x.mul(14)));
+  const chk = isS(6).mul(mRoof).mul(cx.add(cz).sub(cx.mul(cz).mul(2)));
+  const cell = floor(vec3(p.z.mul(11).add(p.y.mul(5)), p.x.mul(11).sub(p.y.mul(4)), 0));
+  const camo = isS(7).mul(step(0.55, fract(sin(dot(cell, vec3(12.9898, 78.233, 1))).mul(43758.5453))));
+  const tiger = isS(8).mul(step(0.55, sin(p.z.mul(60).add(sin(p.y.mul(40).add(p.x.mul(20))).mul(1.6))))).mul(step(0.05, p.y));
+  const fade = isS(9).mul(smoothstep(0.16, 0.06, p.y));
+  return leMans.add(side).add(rally).add(bonnet).add(pin).add(chk).add(camo).add(tiger).add(fade);
 }

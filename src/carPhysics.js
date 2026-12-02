@@ -28,6 +28,7 @@
 // Impacts dent four damage zones per car (front, rear, left, right; v.dmg), which the vehicle
 // shader turns into crumpled panels, broken lights and cracked glass. Heavy front damage costs power
 // and pulls the steering.
+import { armourK } from './carCustom.js';
 import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
@@ -86,10 +87,12 @@ const derived = new Map();
 export function params(model, tune) {
   const isObj = tune && typeof tune === 'object';
   const key = isObj
-    ? `${model}|e${tune.engine|0}b${tune.brakes|0}s${tune.suspension|0}x${tune.exhaust|0}t${tune.tyres|0}`
+    ? `${model}|e${tune.engine|0}b${tune.brakes|0}s${tune.suspension|0}x${tune.exhaust|0}t${tune.tyres|0}g${tune.transmission|0}k${tune.turbo|0}w${tune.weight|0}a${tune.armour|0}`
     : (tune && TUNES[tune] ? model + '|' + tune : model);
   let p = derived.get(key); if (p) return p;
-  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
+  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch);
+  // (v0.88) weight reduction takes 4% a stage off, armour plating adds 1.5% a stage
+  const m = (d.mass || 1300) * (isObj ? (1 - 0.04 * Math.max(0, Math.min(3, tune.weight | 0))) * (1 + 0.015 * Math.max(0, Math.min(5, tune.armour | 0))) : 1);
   let h = isObj ? { ...h0 } : (key === model ? h0 : { ...h0, ...TUNES[tune] });
   let brakeMult = 1;
   if (isObj) {
@@ -98,8 +101,11 @@ export function params(model, tune) {
     const sus = Math.max(0, Math.min(5, tune.suspension | 0));
     const exh = Math.max(0, Math.min(5, tune.exhaust | 0));
     const tyr = Math.max(0, Math.min(5, tune.tyres | 0));
-    h.kw = h0.kw * (1 + eng * 0.09 + exh * 0.055);
-    h.vmax = h0.vmax * (1 + eng * 0.045 + exh * 0.02);
+    const trn = Math.max(0, Math.min(4, tune.transmission | 0)), tur = Math.max(0, Math.min(1, tune.turbo | 0));
+    h.kw = h0.kw * (1 + eng * 0.09 + exh * 0.055) * (1 + tur * 0.14) * (1 + trn * 0.025);
+    h.vmax = h0.vmax * (1 + eng * 0.045 + exh * 0.02) * (1 + tur * 0.025 + trn * 0.01);
+    // (v0.88) a sequential dog-box adds a gear
+    if (trn >= 4 && h.gears < 7) h.gears = h0.gears + 1;
     h.redline = h0.redline + eng * 150 + exh * 80;
     h.mu = h0.mu * (1 + sus * 0.05 + tyr * 0.065);
     h.cg = Math.max(0.32, h0.cg * (1 - sus * 0.045));
@@ -706,7 +712,7 @@ export class CarDynamics {
     const d = v.dmg || (v.dmg = [0, 0, 0, 0]);
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), dx = x - v.x, dz = z - v.z;
     const lx = dx * fx + dz * fz, lz = -dx * fz + dz * fx;
-    const amt = Math.min(0.45, (dv - 2.2) / 20);
+    const amt = Math.min(0.45, (dv - 2.2) / 20) * armourK(v);   // (armour plating takes some of it, carCustom.js)
     // (engine wear half what it was: a car takes twice the punishment before it smokes and goes up; none in a race)
     if (!(v.racer && this.G.racing?.race)) v.eng = Math.min(1.2, (v.eng || 0) + amt * (lx > P.L * 0.2 ? 0.25 : 0.08));
     const ex = Math.abs(lx) / (P.L / 2), ez = Math.abs(lz) / (P.W / 2);

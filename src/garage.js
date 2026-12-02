@@ -6,11 +6,13 @@
 // 10 underglow neon colours (incl. Rainbow Pulse), and 5-stage Engine / Exhaust / Brakes / Suspension
 // tuning with live Speed / Accel / Handling / Braking / Class ratings.
 import * as THREE from 'three/webgpu';
+import { positionLocal, sin, mix, vec3 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { F_DRIVE } from './network.js';
 import { cash, spend } from './food.js';
 import { carRatings } from './carPhysics.js';
 import {
-  CUSTOM_PAINTS, PAINT_FINISHES, PEARL_COLOURS, TWO_TONE_MODES,
+  CUSTOM_PAINTS, METAL_PAINTS, CHAMELEON_PAINTS, PAINT_FINISHES, PEARL_COLOURS, TWO_TONE_MODES,
   RIM_STYLES, WHEEL_PAINTS, WINDOW_TINTS, NEON_COLOURS, TUNE_UPGRADES,
   PLATE_STYLES, SPOILER_STYLES, STANCE_MODES, STRIPE_MODES, HEADLIGHT_TINTS,
   formatPlateText, defaultCustom, defaultTune, sanitizeTune,
@@ -174,163 +176,214 @@ export class Garage {
     }
   }
 
+  // ---------------------------------------------------------------- The workshop (v0.88)
+  // A proper customs garage inside the plot's footprint (x: -7.25..7.25 across, z: -6..7.4 front to back, the
+  // drive-in front facing the road at -z): an industrial unit in ribbed metal cladding with a lit sign, an office
+  // window strip, a personnel door and floodlights; inside, a polished epoxy floor with the shop's logo and bay lines,
+  // an LED turntable under the car with a light ring above it, a steel roof truss with LED panels, a tool wall,
+  // a tyre rack and rim display, parts shelving, a paint-mixing station with its tins, a wall screen and the shop's
+  // graphics and banners. Every static part is merged per material: ~20 draw calls a garage, built only within
+  // 260 m (refreshNear).
+  _shopTex(s, kind) {
+    const key = s.id + ':' + kind;
+    this._texCache ||= new Map();
+    if (this._texCache.has(key)) return this._texCache.get(key);
+    if (typeof document === 'undefined') { this._texCache.set(key, null); return null; }
+    const hex = '#' + (s.accent >>> 0).toString(16).padStart(6, '0');
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    if (kind === 'floor') {
+      c.width = c.height = 1024;
+      g.fillStyle = '#1b1f26'; g.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`; g.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2); }
+      // bay outline in hazard yellow and the turntable's printed ring and logo
+      g.strokeStyle = '#e8b400'; g.lineWidth = 10; g.setLineDash([46, 22]); g.strokeRect(150, 120, 724, 790); g.setLineDash([]);
+      g.strokeStyle = hex; g.lineWidth = 14; g.beginPath(); g.arc(512, 540, 330, 0, 7); g.stroke();
+      g.globalAlpha = 0.16; g.fillStyle = hex; g.font = 'italic 900 120px system-ui,sans-serif'; g.textAlign = 'center';
+      g.fillText((s.name || 'CUSTOMS').split(' ')[0].toUpperCase(), 512, 980); g.globalAlpha = 1;
+    } else if (kind === 'graphic') {
+      c.width = 1024; c.height = 256;
+      g.fillStyle = '#e6eaef'; g.fillRect(0, 0, 1024, 256);
+      g.fillStyle = hex; g.beginPath(); g.moveTo(0, 256); g.lineTo(380, 40); g.lineTo(470, 40); g.lineTo(90, 256); g.fill();
+      g.fillStyle = '#14171e'; g.beginPath(); g.moveTo(120, 256); g.lineTo(500, 40); g.lineTo(1024, 40); g.lineTo(1024, 256); g.fill();
+      g.fillStyle = hex; g.fillRect(500, 40, 524, 10);
+      g.fillStyle = '#fff'; g.font = 'italic 900 92px system-ui,sans-serif'; g.textAlign = 'right';
+      g.fillText((s.name || 'CUSTOMS').toUpperCase(), 1000, 170, 520);
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '800 30px system-ui,sans-serif'; g.fillText('PAINT · WHEELS · PERFORMANCE', 1000, 222, 520);
+    } else if (kind === 'screen') {
+      c.width = 512; c.height = 288;
+      const gr = g.createLinearGradient(0, 0, 512, 288); gr.addColorStop(0, '#05080d'); gr.addColorStop(1, hex);
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 288);
+      g.strokeStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, 40 + i * 20); g.lineTo(512, 10 + i * 24); g.stroke(); }
+      g.fillStyle = '#fff'; g.font = 'italic 900 54px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('DYNO', 256, 130);
+      g.font = '800 26px system-ui,sans-serif'; g.fillText('POWER RUN READY', 256, 180);
+    } else if (kind === 'peg') {
+      c.width = 512; c.height = 256;
+      g.fillStyle = '#3a4048'; g.fillRect(0, 0, 512, 256);
+      g.fillStyle = '#23272d'; for (let y = 8; y < 256; y += 16) for (let x = 8; x < 512; x += 16) g.fillRect(x, y, 3, 3);
+      g.strokeStyle = '#c9ced6'; g.lineWidth = 6;
+      for (let i = 0; i < 14; i++) { const x = 24 + i * 34; g.beginPath(); g.moveTo(x, 40 + (i % 3) * 10); g.lineTo(x, 120 + (i % 4) * 14); g.stroke(); }
+      g.fillStyle = '#c81e24'; for (let i = 0; i < 6; i++) g.fillRect(30 + i * 78, 170, 46, 54);
+    }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    this._texCache.set(key, tex);
+    return tex;
+  }
+
   _buildBayMesh(s) {
     const g = new THREE.Group();
-    const accentMat = new THREE.MeshBasicNodeMaterial({ color: s.accent });
-    const glowPadMat = new THREE.MeshBasicNodeMaterial({ color: s.accent, transparent: true, opacity: 0.58 });
-    const add = (w, h, d, x, y, z, mat) => {
-      const m = new THREE.Mesh(this.boxGeo, mat);
-      m.scale.set(w, h, d);
-      m.position.set(x, y, z);
-      g.add(m);
-      return m;
-    };
-    const addCyl = (dia, h, x, y, z, mat, rx = 0, rz = 0) => {
-      const m = new THREE.Mesh(this.cylGeo, mat);
-      m.scale.set(dia, h, dia);
-      m.position.set(x, y, z);
-      if (rx) m.rotation.x = rx;
-      if (rz) m.rotation.z = rz;
-      g.add(m);
-      return m;
-    };
+    const parts = new Map();   // material key -> geometries
+    const put = (key, geo) => { let l = parts.get(key); if (!l) parts.set(key, l = []); l.push(geo); };
+    const add = (w, h, d, x, y, z, key, ry = 0) => { const b = new THREE.BoxGeometry(w, h, d); if (ry) b.rotateY(ry); b.translate(x, y, z); put(key, b); };
+    const addCyl = (dia, h, x, y, z, key, rx = 0, rz = 0, seg = 14) => { const c = new THREE.CylinderGeometry(dia / 2, dia / 2, h, seg); if (rx) c.rotateX(rx); if (rz) c.rotateZ(rz); c.translate(x, y, z); put(key, c); };
+    const addRing = (r, tube, x, y, z, key) => { const t = new THREE.TorusGeometry(r, tube, 6, 48); t.rotateX(Math.PI / 2); t.translate(x, y, z); put(key, t); };
+    const W = 7.25, FZ = -6.0, BZ = 7.4, H = 5.2;
 
-    // Spacious enterable showroom hall: 14.4 m wide (x: -7.2..+7.2), 13.4 m deep (z: -6.0..+7.4), 5.2 m tall
-    // Generous clearance so the zoomed-out full-car orbit camera never clips into interior walls!
-    add(14.6, 0.14, 13.6, 0, 0.03, 0.7, this.mats.floorA);
-    // Exterior forecourt drive-in apron, running out to the kerb of the road the plot fronts (a surveyed plot sits
-    // further back than the old roadside snap, so the forecourt stretches to meet the carriageway)
-    // (plot: carriageway edge is 12.6 m in front of the workshop centre: 1.6 m pavement + 4.6 m forecourt + 6.4 m)
+    // ---------------- exterior shell: ribbed cladding, roof, parapet, office strip, sign, floodlights
+    add(0.3, H, BZ - FZ, -W, H / 2, (BZ + FZ) / 2, 'clad');
+    add(0.3, H, BZ - FZ, W, H / 2, (BZ + FZ) / 2, 'clad');
+    add(2 * W + 0.3, H, 0.3, 0, H / 2, BZ, 'clad');
+    add(2.9, H, 0.4, -5.85, H / 2, FZ, 'clad'); add(2.9, H, 0.4, 5.85, H / 2, FZ, 'clad');
+    add(8.8, 0.8, 0.4, 0, H - 0.4, FZ, 'clad');
+    add(2 * W + 0.6, 0.35, BZ - FZ + 0.6, 0, H + 0.12, (BZ + FZ) / 2, 'roof');
+    add(2 * W + 0.7, 0.55, 0.12, 0, H + 0.45, FZ - 0.3, 'trim'); add(0.12, 0.55, BZ - FZ + 0.6, -W - 0.3, H + 0.45, (BZ + FZ) / 2, 'trim'); add(0.12, 0.55, BZ - FZ + 0.6, W + 0.3, H + 0.45, (BZ + FZ) / 2, 'trim');
+    add(2 * W + 0.32, 0.16, 0.06, 0, 1.0, FZ - 0.24, 'accent'); add(0.06, 0.16, BZ - FZ, -W - 0.17, 1.0, (BZ + FZ) / 2, 'accent'); add(0.06, 0.16, BZ - FZ, W + 0.17, 1.0, (BZ + FZ) / 2, 'accent');
+    // office window strip and personnel door on the side wall
+    add(0.08, 1.1, 5.2, W + 0.17, 3.3, 3.2, 'window'); add(0.1, 0.12, 5.4, W + 0.2, 2.7, 3.2, 'trim');
+    add(0.08, 2.2, 1.0, W + 0.17, 1.1, -3.6, 'trim'); add(0.06, 0.5, 0.4, W + 0.21, 1.9, -3.6, 'window');
+    // Exterior cantilevered entrance canopy with recessed LED downlights
+    add(14.9, 0.28, 2.5, 0, H - 0.15, FZ - 1.25, 'trim');
+    add(14.95, 0.1, 0.12, 0, H - 0.24, FZ - 2.5, 'accent');
+    for (const lx of [-5.2, -1.8, 1.8, 5.2]) add(0.85, 0.06, 0.42, lx, H - 0.31, FZ - 1.35, 'led');
+    // floodlights on the corners
+    for (const fx of [-W - 0.2, W + 0.2]) { add(0.12, 0.12, 0.5, fx, H - 0.6, FZ - 0.1, 'steel'); add(0.42, 0.26, 0.2, fx, H - 0.75, FZ - 0.4, 'trim'); add(0.36, 0.2, 0.02, fx, H - 0.75, FZ - 0.51, 'led'); }
+    // neon pillars beside the doors
+    add(0.14, 3.6, 0.14, -W, 2.6, FZ - 0.24, 'accent'); add(0.14, 3.6, 0.14, W, 2.6, FZ - 0.24, 'accent');
+    // forecourt: the drive-in apron out to the kerb, hazard bumpers, bollards, drums and a tyre stack
     const apronFront = s.plot ? 12.3 : 10.2;
-    add(15.2, 0.10, apronFront - 6.0, 0, 0.02, -(apronFront + 6.0) / 2, this.mats.apron);
-    add(0.18, 0.02, 3.6, -4.3, 0.08, -8.0, this.mats.hazard);
-    add(0.18, 0.02, 3.6,  4.3, 0.08, -8.0, this.mats.hazard);
-    for (let ix = -3; ix <= 3; ix++) {
-      for (let iz = -2; iz <= 3; iz++) {
-        if ((ix + iz) & 1) add(1.9, 0.03, 1.9, ix * 1.95, 0.11, iz * 1.95 + 0.4, this.mats.floorB);
-      }
-    }
-    // Glowing drive-in showroom guide border around the turntable bay
-    add(7.6, 0.03, 0.14, 0, 0.13, -3.4, glowPadMat);
-    add(7.6, 0.03, 0.14, 0, 0.13,  3.8, glowPadMat);
-    add(0.14, 0.03, 7.3, -3.8, 0.13, 0.2, glowPadMat);
-    add(0.14, 0.03, 7.3,  3.8, 0.13, 0.2, glowPadMat);
+    add(15.2, 0.1, apronFront - 6.0, 0, 0.02, -(apronFront + 6.0) / 2, 'apron');
+    add(0.18, 0.02, 3.6, -4.3, 0.08, -8.0, 'hazard'); add(0.18, 0.02, 3.6, 4.3, 0.08, -8.0, 'hazard');
+    add(0.26, 4.4, 0.56, -4.35, 2.2, FZ + 0.02, 'hazard'); add(0.26, 4.4, 0.56, 4.35, 2.2, FZ + 0.02, 'hazard');
+    for (const bx of [-4.65, 4.65]) { addCyl(0.22, 0.95, bx, 0.52, -6.75, 'hazard'); addCyl(0.24, 0.14, bx, 0.98, -6.75, 'trim'); }
+    addCyl(0.62, 0.92, -6.1, 0.5, -6.75, 'toolRed'); addCyl(0.62, 0.92, -6.8, 0.5, -6.65, 'blue');
+    for (let k = 0; k < 3; k++) addCyl(0.74, 0.28, 6.25, 0.2 + k * 0.29, -6.72, 'tyre');
 
-    // Side & rear walls (clean light interior skin + dark exterior cladding + interior accent stripe)
-    add(0.35, 5.2, 13.4, -7.25, 2.6, 0.7, this.mats.wallOut);
-    add(0.35, 5.2, 13.4,  7.25, 2.6, 0.7, this.mats.wallOut);
-    add(14.6, 5.2, 0.35,  0,    2.6, 7.4, this.mats.wallOut);
-    // Exterior architectural ribbed pilasters & lower wainscot trim
-    for (const pz of [-4.2, 0.6, 5.4]) {
-      add(0.22, 5.2, 0.45, -7.48, 2.6, pz, this.mats.trim);
-      add(0.22, 5.2, 0.45,  7.48, 2.6, pz, this.mats.trim);
-    }
-    // Light interior wall panels so car paints & metallics reflect cleanly inside
-    add(0.08, 4.5, 12.8, -7.02, 2.3, 0.7, this.mats.wallIn);
-    add(0.08, 4.5, 12.8,  7.02, 2.3, 0.7, this.mats.wallIn);
-    add(14.0, 4.5, 0.08,  0,    2.3, 7.18, this.mats.wallIn);
-    // Neon racing stripe around interior walls
-    add(0.10, 0.20, 12.8, -6.96, 1.45, 0.7, accentMat);
-    add(0.10, 0.20, 12.8,  6.96, 1.45, 0.7, accentMat);
-    add(14.0, 0.20, 0.10,  0,    1.45, 7.12, accentMat);
+    // ---------------- inside: walls, graphics, floor, turntable
+    add(0.06, 4.6, BZ - FZ - 0.6, -W + 0.19, 2.35, (BZ + FZ) / 2, 'wallIn'); add(0.06, 4.6, BZ - FZ - 0.6, W - 0.19, 2.35, (BZ + FZ) / 2, 'wallIn');
+    add(2 * W - 0.4, 4.6, 0.06, 0, 2.35, BZ - 0.19, 'wallIn');
+    add(0.04, 0.12, BZ - FZ - 0.6, -W + 0.23, 0.12, (BZ + FZ) / 2, 'trim'); add(0.04, 0.12, BZ - FZ - 0.6, W - 0.23, 0.12, (BZ + FZ) / 2, 'trim');
+    // LED wall strips
+    add(0.04, 0.06, BZ - FZ - 0.8, -W + 0.24, 4.2, (BZ + FZ) / 2, 'accentGlow'); add(0.04, 0.06, BZ - FZ - 0.8, W - 0.24, 4.2, (BZ + FZ) / 2, 'accentGlow');
+    add(2 * W - 0.6, 0.06, 0.04, 0, 4.2, BZ - 0.24, 'accentGlow');
+    // epoxy floor (one plane with the printed logo and bay lines)
+    const floor = new THREE.PlaneGeometry(2 * W - 0.4, BZ - FZ - 0.4); floor.rotateX(-Math.PI / 2); floor.translate(0, 0.035, (BZ + FZ) / 2); put('floor', floor);
+    // the LED turntable under the car
+    addCyl(6.0, 0.05, 0, 0.06, 0.7, 'turn', 0, 0, 48);
+    addRing(3.0, 0.045, 0, 0.09, 0.7, 'accentGlow'); addRing(2.2, 0.02, 0, 0.09, 0.7, 'led');
 
-    // Front portal piers + animated full-height roller shutter door (opens smoothly as you drive up!)
-    add(3.0, 5.2, 0.45, -5.8, 2.6, -5.95, this.mats.wallOut);
-    add(3.0, 5.2, 0.45,  5.8, 2.6, -5.95, this.mats.wallOut);
-    add(0.26, 4.4, 0.56, -4.35, 2.2, -5.98, this.mats.hazard); // doorway safety bumper left
-    add(0.26, 4.4, 0.56,  4.35, 2.2, -5.98, this.mats.hazard); // doorway safety bumper right
-    add(8.8, 0.56, 0.50, 0,   4.95, -5.95, this.mats.trim); // shutter housing lintel
-    const shutter = add(8.6, 4.15, 0.16, 0, 2.25, -5.92, this.mats.shutter);
+    // ---------------- overhead: steel roof truss, LED panels, the light ring over the car, extraction ducts
+    for (const tz of [-4.2, -1.0, 2.2, 5.4]) { add(2 * W - 0.4, 0.22, 0.18, 0, H - 0.5, tz, 'steel'); add(2 * W - 0.4, 0.06, 0.06, 0, H - 0.85, tz, 'steel'); for (let tx = -6; tx <= 6; tx += 1.5) add(0.05, 0.4, 0.05, tx, H - 0.68, tz, 'steel', 0); }
+    for (const lx of [-4.6, 4.6]) for (const lz of [-3.4, 0.7, 4.6]) add(1.6, 0.06, 0.8, lx, H - 0.9, lz, 'led');
+    addRing(2.6, 0.06, 0, H - 1.0, 0.7, 'led'); addRing(2.62, 0.03, 0, H - 0.93, 0.7, 'accentGlow');
+    for (let k = 0; k < 4; k++) add(0.04, 0.9, 0.04, Math.cos(k * Math.PI / 2) * 2.6, H - 0.55, 0.7 + Math.sin(k * Math.PI / 2) * 2.6, 'steel');
+    add(0.55, 0.42, 12.2, -6.4, H - 0.4, 0.7, 'steel'); // left spray extraction duct
+    add(0.55, 0.42, 12.2, 6.4, H - 0.4, 0.7, 'steel'); // right spray extraction duct
+
+    // ---------------- 2-post lift either side of the bay
+    add(0.38, 4.2, 0.44, -4.55, 2.15, 0.4, 'lift'); add(0.38, 4.2, 0.44, 4.55, 2.15, 0.4, 'lift');
+    add(0.78, 0.1, 0.78, -4.55, 0.15, 0.4, 'hazard'); add(0.78, 0.1, 0.78, 4.55, 0.15, 0.4, 'hazard');
+    add(0.52, 0.65, 0.52, -4.55, 0.75, 0.4, 'trim'); add(0.52, 0.65, 0.52, 4.55, 0.75, 0.4, 'trim');
+    add(9.4, 0.22, 0.28, 0, 4.22, 0.4, 'lift');
+
+    // ---------------- left wall: the tool wall
+    add(0.04, 1.6, 4.6, -W + 0.24, 2.3, -2.4, 'peg');
+    add(0.76, 1.15, 1.65, -6.48, 0.68, -3.1, 'toolRed'); add(0.78, 0.08, 1.68, -6.48, 1.28, -3.1, 'chrome');
+    add(0.76, 1.45, 1.35, -6.48, 0.82, -1.5, 'toolRed'); add(0.78, 0.08, 1.38, -6.48, 1.56, -1.5, 'chrome');
+    for (let k = 0; k < 6; k++) add(0.02, 0.04, 1.2, -6.09, 0.35 + k * 0.17, -1.5, 'chrome');
+    // Cylindrical blue air compressor tank
+    addCyl(0.54, 1.25, -6.42, 0.65, 4.2, 'blue', Math.PI / 2, 0); add(0.32, 0.34, 0.42, -6.42, 1.05, 4.2, 'trim');
+    // Diagnostic ECU tuning trolley with glowing cyan screen
+    add(0.55, 1.05, 0.65, -6.35, 0.62, -4.6, 'trim'); add(0.08, 0.46, 0.62, -6.2, 1.36, -4.6, 'trim'); add(0.04, 0.38, 0.54, -6.15, 1.36, -4.6, 'screenGlow');
+    // shop graphic along the left wall
+    const gL = new THREE.PlaneGeometry(6.4, 1.6); gL.rotateY(Math.PI / 2); gL.translate(-W + 0.23, 3.25, 3.4); put('graphic', gL);
+
+    // ---------------- right wall: tyre rack, Wall-mounted chrome alloy wheel display board, parts shelving
+    add(0.5, 2.2, 2.6, 6.55, 1.1, -3.4, 'steel');
+    for (let sh = 0; sh < 3; sh++) { add(0.55, 0.05, 2.6, 6.55, 0.15 + sh * 0.75, -3.4, 'steel'); for (let k = 0; k < 4; k++) addCyl(0.66, 0.24, 6.5, 0.5 + sh * 0.75, -4.4 + k * 0.66, 'tyre', 0, Math.PI / 2, 12); }
+    add(0.1, 1.5, 4.2, W - 0.26, 2.7, 0.4, 'trim'); add(0.14, 0.08, 4.0, W - 0.3, 3.5, 0.4, 'led');
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) {
+      const rz = -0.9 + k * 0.88, ry = 2.35 + r * 0.72;
+      addCyl(0.58, 0.18, W - 0.36, ry, rz, 'tyre', 0, Math.PI / 2, 14); addCyl(0.44, 0.22, W - 0.37, ry, rz, (r + k) % 3 ? 'chrome' : 'gold', 0, Math.PI / 2, 14);
+    }
+    add(0.72, 2.25, 2.6, 6.45, 1.22, 4.4, 'steel'); for (let k = 0; k < 4; k++) add(0.5, 0.3, 0.5, 6.45, 0.4 + k * 0.55, 3.8 + (k % 2) * 0.9, k % 2 ? 'blue' : 'toolRed');
+
+    // ---------------- back wall: paint-mixing station, spray gun locker, the wall screen
+    add(5.4, 0.92, 0.88, -1.2, 0.56, 6.55, 'bench'); add(5.44, 0.07, 0.9, -1.2, 1.04, 6.55, 'chrome');
+    add(3.8, 0.52, 0.42, -1.2, 2.85, 6.85, 'toolRed'); // upper spray-gun locker
+    const tins = ['toolRed', 'blue', 'hazard', 'accent', 'gold', 'chrome'];
+    for (let row = 0; row < 3; row++) { add(3.2, 0.04, 0.32, -1.2, 1.5 + row * 0.38, 6.95, 'steel'); for (let p = 0; p < 9; p++) addCyl(0.2, 0.26, -2.6 + p * 0.35, 1.66 + row * 0.38, 6.95, tins[(p + row) % tins.length], 0, 0, 10); }
+    const scr = new THREE.PlaneGeometry(2.4, 1.35); scr.rotateY(Math.PI); scr.translate(4.1, 2.6, BZ - 0.24); put('screen', scr);
+    add(2.56, 1.5, 0.06, 4.1, 2.6, BZ - 0.2, 'trim');
+    const gB = new THREE.PlaneGeometry(6.0, 1.5); gB.rotateY(Math.PI); gB.translate(-1.2, 3.9, BZ - 0.23); put('graphic', gB);
+    // banners hanging from the truss
+    for (const bx of [-3.4, 3.4]) add(1.2, 1.7, 0.02, bx, H - 1.75, 5.4, 'accent');
+
+    // ---------------- merge per material
+    const mats = this._bayMats(s);
+    for (const [key, list] of parts) {
+      const geo = mergeGeometries(list, false);
+      list.forEach(x => x.dispose());
+      const m = new THREE.Mesh(geo, mats[key] || this.mats.trim);
+      m.name = 'garage:' + key; m.matrixAutoUpdate = true;
+      m.castShadow = key === 'clad' || key === 'roof'; m.receiveShadow = true;
+      g.add(m);
+    }
+    // the animated roller shutter (opens smoothly as you drive up) and the illuminated sign stay separate
+    const shutter = new THREE.Mesh(this.boxGeo, this.mats.shutter);
+    shutter.scale.set(8.6, 4.15, 0.16); shutter.position.set(0, 2.25, FZ + 0.08); shutter.name = 'garage:shutter';
+    g.add(shutter);
     g.userData.shutter = shutter;
     g.userData.openAmt = 0;
-
-    // Exterior cantilevered entrance canopy with recessed LED downlights
-    add(14.9, 0.28, 2.5, 0, 5.05, -7.25, this.mats.trim);
-    add(14.95, 0.10, 0.12, 0, 4.96, -8.50, accentMat);
-    for (const lx of [-5.2, -1.8, 1.8, 5.2]) {
-      add(0.85, 0.06, 0.42, lx, 4.89, -7.35, this.mats.led);
-    }
-
-    // Roof + exterior fascia + neon roof trim + illuminated canvas "CUSTOMS · SPRAY & TUNE" sign lightbox
-    add(15.0, 0.45, 14.0, 0, 5.35, 0.7, this.mats.roof);
-    add(15.1, 0.24, 14.1, 0, 5.66, 0.7, this.mats.trim);
-    add(15.15, 0.14, 0.14, 0, 5.48, -6.32, accentMat);
-    add(0.14, 0.14, 14.0, -7.52, 5.48, 0.7, accentMat);
-    add(0.14, 0.14, 14.0,  7.52, 5.48, 0.7, accentMat);
-    add(9.4, 1.48, 0.30, 0, 6.42, -6.22, this.mats.trim);
+    const back = new THREE.Mesh(this.boxGeo, this.mats.trim); back.scale.set(9.4, 1.48, 0.3); back.position.set(0, 6.42, FZ - 0.22); g.add(back);
     const signBoard = new THREE.Mesh(this.boxGeo, this._signMat(s));
-    signBoard.scale.set(9.0, 1.24, 0.06);
-    signBoard.position.set(0, 6.42, -6.39);
+    signBoard.scale.set(9.0, 1.24, 0.06); signBoard.position.set(0, 6.42, FZ - 0.39); signBoard.name = 'garage:sign';
     g.add(signBoard);
-    // Glowing neon side pillars on exterior entrance
-    add(0.14, 3.6, 0.14, -7.25, 2.6, -6.24, accentMat);
-    add(0.14, 3.6, 0.14,  7.25, 2.6, -6.24, accentMat);
-
-    // Exterior Forecourt Props (flanking entrance outside the drive-in lane)
-    // Safety bollards
-    for (const bx of [-4.65, 4.65]) {
-      addCyl(0.22, 0.95, bx, 0.52, -6.75, this.mats.hazard);
-      addCyl(0.24, 0.14, bx, 0.98, -6.75, this.mats.trim);
-    }
-    // Oil drums outside left pier
-    addCyl(0.62, 0.92, -6.1, 0.50, -6.75, this.mats.toolRed);
-    addCyl(0.62, 0.92, -6.8, 0.50, -6.65, this.mats.blue);
-    // Exterior racing slick tyre stack outside right pier
-    for (let k = 0; k < 3; k++) {
-      addCyl(0.74, 0.28, 6.25, 0.20 + k * 0.29, -6.72, this.mats.tyre);
-    }
-
-    // Real Workshop Interior Props (tucked neatly along the perimeter so the car bay stays wide open):
-    // 1) 2-post hydraulic car lift columns flanking the bay with hazard base plates & folded lift arms
-    add(0.38, 4.2, 0.44, -4.55, 2.15, 0.4, this.mats.lift);
-    add(0.38, 4.2, 0.44,  4.55, 2.15, 0.4, this.mats.lift);
-    add(0.78, 0.10, 0.78, -4.55, 0.15, 0.4, this.mats.hazard);
-    add(0.78, 0.10, 0.78,  4.55, 0.15, 0.4, this.mats.hazard);
-    add(0.52, 0.65, 0.52, -4.55, 0.75, 0.4, this.mats.trim); // left carriage
-    add(0.52, 0.65, 0.52,  4.55, 0.75, 0.4, this.mats.trim); // right carriage
-    add(9.4,  0.22, 0.28, 0,    4.22, 0.4, this.mats.lift);
-    // 2) Red rolling mechanic tool chests, air compressor & diagnostic computer trolley along left wall
-    add(0.76, 1.15, 1.65, -6.48, 0.68, -2.1, this.mats.toolRed);
-    add(0.78, 0.08, 1.68, -6.48, 1.28, -2.1, this.mats.chrome); // stainless worktop
-    add(0.76, 1.45, 1.35, -6.48, 0.82,  2.0, this.mats.toolRed);
-    add(0.78, 0.08, 1.38, -6.48, 1.56,  2.0, this.mats.chrome);
-    // Cylindrical blue air compressor tank
-    addCyl(0.54, 1.25, -6.42, 0.65, 4.2, this.mats.blue, Math.PI / 2, 0);
-    add(0.32, 0.34, 0.42, -6.42, 1.05, 4.2, this.mats.trim); // motor head
-    // Diagnostic ECU tuning trolley with glowing cyan screen
-    add(0.55, 1.05, 0.65, -6.35, 0.62, -4.2, this.mats.trim);
-    add(0.08, 0.46, 0.62, -6.20, 1.36, -4.2, this.mats.trim);
-    add(0.04, 0.38, 0.54, -6.15, 1.36, -4.2, this.mats.screen);
-    // 3) Rear workbench with steel pegboard, overhead spray cabinet & colourful metallic paint mixing tins
-    add(5.4, 0.92, 0.88, 0, 0.56, 6.55, this.mats.bench);
-    add(5.44, 0.07, 0.90, 0, 1.04, 6.55, this.mats.chrome);
-    add(5.0, 1.15, 0.08, 0, 1.85, 7.02, this.mats.steel);
-    add(3.8, 0.52, 0.42, 0, 2.85, 6.85, this.mats.toolRed); // upper spray-gun locker
-    for (let p = 0; p < 6; p++) {
-      addCyl(0.22, 0.30, -1.5 + p * 0.6, 1.22, 6.45, p % 3 === 0 ? this.mats.toolRed : p % 3 === 1 ? this.mats.blue : this.mats.hazard);
-    }
-    // 4) Stacked spare tyres, parts shelving & wall-mounted alloy rim showcase along the right wall
-    for (let k = 0; k < 3; k++) {
-      addCyl(0.72, 0.30, 6.35, 0.26 + k * 0.32, -2.0, this.mats.tyre);
-      addCyl(0.72, 0.30, 6.35, 0.26 + k * 0.32, -0.9, this.mats.tyre);
-    }
-    // Wall-mounted chrome alloy wheel display board
-    add(0.10, 1.25, 3.8, 6.92, 2.55, -1.4, this.mats.trim);
-    add(0.14, 0.08, 3.6, 6.88, 3.22, -1.4, this.mats.led);
-    for (let r = 0; r < 4; r++) {
-      const rz = -2.75 + r * 0.90;
-      addCyl(0.58, 0.20, 6.82, 2.55, rz, this.mats.tyre, 0, Math.PI / 2);
-      addCyl(0.42, 0.24, 6.80, 2.55, rz, this.mats.chrome, 0, Math.PI / 2);
-    }
-    add(0.72, 2.25, 2.6, 6.45, 1.22, 2.8, this.mats.steel); // parts shelving rack
-    // 5) Overhead bright white showroom LED strip lights + galvanized extraction ducting
-    for (const lx of [-4.2, -2.1, 0.0, 2.1, 4.2]) {
-      add(0.24, 0.09, 10.2, lx, 5.04, 0.7, this.mats.led);
-    }
-    add(0.55, 0.42, 12.2, -6.55, 4.82, 0.7, this.mats.steel); // left spray extraction duct
-    add(0.55, 0.42, 12.2,  6.55, 4.82, 0.7, this.mats.steel); // right spray extraction duct
-
     return g;
+  }
+
+  // the workshop's materials (shared by every garage, apart from the accent-coloured and printed ones)
+  _bayMats(s) {
+    const M = this.mats;
+    if (!M.clad) {
+      // ribbed metal cladding: vertical ribs every 0.3 m, from the local position (no texture)
+      const clad = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.45 });
+      const p = positionLocal, rib = sin(p.x.add(p.z).mul(Math.PI * 2 / 0.3)).mul(0.5).add(0.5);
+      clad.colorNode = mix(vec3(0.045, 0.05, 0.058), vec3(0.085, 0.09, 0.1), rib);
+      M.clad = clad;
+      M.turn = new THREE.MeshStandardNodeMaterial({ color: 0x2a2f38, roughness: 0.2, metalness: 0.65 });
+      M.gold = new THREE.MeshStandardNodeMaterial({ color: 0xd8a828, roughness: 0.2, metalness: 0.9 });
+      M.window = new THREE.MeshStandardNodeMaterial({ color: 0x1d2a36, roughness: 0.06, metalness: 0.6, emissive: 0x2b3a46 });
+      M.peg0 = new THREE.MeshStandardNodeMaterial({ color: 0x3a4048, roughness: 0.6 });
+    }
+    this._accentMats ||= new Map();
+    let A = this._accentMats.get(s.id);
+    if (!A) {
+      const tex = k => this._shopTex(s, k);
+      const fl = tex('floor'), gr = tex('graphic'), sc = tex('screen'), pg = tex('peg');
+      A = {
+        accent: new THREE.MeshStandardNodeMaterial({ color: s.accent, roughness: 0.4, metalness: 0.2 }),
+        accentGlow: new THREE.MeshBasicNodeMaterial({ color: s.accent }),
+        floor: new THREE.MeshStandardNodeMaterial({ map: fl || null, color: fl ? 0xffffff : 0x1b1f26, roughness: 0.16, metalness: 0.25 }),
+        graphic: new THREE.MeshStandardNodeMaterial({ map: gr || null, color: gr ? 0xffffff : 0xe6eaef, roughness: 0.6 }),
+        screen: sc ? new THREE.MeshBasicNodeMaterial({ map: sc }) : M.screen,
+        peg: pg ? new THREE.MeshStandardNodeMaterial({ map: pg, roughness: 0.7 }) : M.peg0,
+      };
+      this._accentMats.set(s.id, A);
+    }
+    return {
+      clad: M.clad, roof: M.roof, trim: M.trim, wallIn: M.wallIn, apron: M.apron, hazard: M.hazard, led: M.led,
+      steel: M.steel, chrome: M.chrome, toolRed: M.toolRed, blue: M.blue, tyre: M.tyre, bench: M.bench, lift: M.lift,
+      screenGlow: M.screen, turn: M.turn, gold: M.gold, window: M.window, ...A,
+    };
   }
 
   // ---------------------------------------------------------------- Per-frame update
@@ -412,6 +465,7 @@ export class Garage {
     this.draft.paint = v.paint ?? this.draft.paint;
     this.draftTune = (v.tune && typeof v.tune === 'object') ? { ...defaultTune(), ...v.tune } : defaultTune();
     this.tab = 'paint';
+    this.menuStack = [{ key: 'root', hi: 0 }]; this.hi = 0;
     this.camPresetIdx = 0;
     this.autoOrbit = true;
     this.orbitYaw = 0.68;
@@ -423,6 +477,7 @@ export class Garage {
     this._applyDraftLive();
     this._renderPanel();
     if (this._root) this._root.style.display = 'block';
+    if (typeof document !== 'undefined') document.body?.classList.add('modshop-on');   // (the game HUD steps aside)
     return true;
   }
 
@@ -510,22 +565,22 @@ export class Garage {
     this.activeVehicle = null;
     this.origPose = null;
     if (this._root) this._root.style.display = 'none';
+    if (typeof document !== 'undefined') document.body?.classList.remove('modshop-on');
   }
 
-  _cycleCamPreset() {
-    const presets = [
+  _camPresets() {
+    return [
       { name: '3/4 Orbit', yaw: 0.68, pitch: 0.23, dist: 6.2, auto: true },
       { name: 'Side',      yaw: Math.PI * 0.5, pitch: 0.14, dist: 6.0, auto: false },
       { name: 'Front',     yaw: 0.08, pitch: 0.15, dist: 5.6, auto: false },
-      { name: 'Rear Plate',yaw: Math.PI - 0.10, pitch: 0.16, dist: 4.9, auto: false },
+      { name: 'Rear',      yaw: Math.PI - 0.30, pitch: 0.18, dist: 5.4, auto: false },
       { name: 'Wheels',    yaw: 1.18, pitch: 0.09, dist: 4.8, auto: false },
+      { name: 'Low',       yaw: 0.9, pitch: 0.05, dist: 6.4, auto: true },
     ];
-    this.camPresetIdx = ((this.camPresetIdx || 0) + 1) % presets.length;
-    const p = presets[this.camPresetIdx];
-    this.orbitYaw = p.yaw;
-    this.orbitPitch = p.pitch;
-    this.orbitDist = p.dist;
-    this.autoOrbit = p.auto;
+  }
+
+  _cycleCamPreset() {
+    this._setCamPreset(((this.camPresetIdx || 0) + 1) % this._camPresets().length);
     this._renderPanel();
   }
 
@@ -533,7 +588,11 @@ export class Garage {
     this.orbitDist = Math.max(4.2, Math.min(7.8, (this.orbitDist || 6.2) + delta));
   }
 
-  // ---------------------------------------------------------------- Unobstructed Bottom-Dock Showroom UI
+  // ---------------------------------------------------------------- GTA-style Mod Shop UI (v0.88)
+  // A left-hand menu (banner, breadcrumb, list or colour grid, description, Back / Buy), a live stats panel
+  // (fitted vs. preview), and a slim top bar (cash, camera, zoom, spin, exit). Highlighting an item previews it on
+  // the car; tapping it again (or Enter / Buy) buys and fits it there and then, as in GTA. Leaving a menu puts back
+  // whatever was only being previewed. Keyboard: arrows, Enter, Backspace / Escape.
   _buildUI() {
     if (typeof document === 'undefined' || !document.body) return;
     const btn = document.createElement('button');
@@ -543,18 +602,71 @@ export class Garage {
     document.body.appendChild(btn);
     this._promptBtn = btn;
 
+    if (!document.getElementById('gc-modshop-css')) {
+      const st = document.createElement('style');
+      st.id = 'gc-modshop-css';
+      st.textContent = `
+body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,body.modshop-on .reticle,body.modshop-on #reticle{display:none!important}
+#gc-garage-ui{--acc:#00e5ff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f5fa}
+#gc-garage-ui button{font-family:inherit}
+#gc-garage-dock{position:absolute;left:max(10px,env(safe-area-inset-left));top:10px;bottom:10px;width:min(340px,42vw);display:flex;flex-direction:column;pointer-events:auto;background:rgba(8,10,14,.86);border-radius:6px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.55);backdrop-filter:blur(10px)}
+.ms-banner{position:relative;height:clamp(54px,13vh,84px);display:flex;flex-direction:column;justify-content:center;padding:0 14px;background:linear-gradient(115deg,var(--acc),#0b0e14 92%);overflow:hidden}
+.ms-banner::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 10px,transparent 10px 22px)}
+.ms-banner b{position:relative;z-index:1;font:italic 900 clamp(18px,3.4vh,26px)/1 system-ui,sans-serif;letter-spacing:-.5px;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.ms-banner small{position:relative;z-index:1;margin-top:4px;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.85}
+.ms-crumb{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#000;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#cfd8e6}
+.ms-crumb span:last-child{color:#8b98aa}
+.ms-list{flex:1;overflow-y:auto;scrollbar-width:thin;padding:2px 0}
+.ms-row{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:6px 12px;border:0;background:transparent;color:#eef2f8;font-size:13.5px;font-weight:700;text-align:left;cursor:pointer}
+.ms-row:nth-child(even){background:rgba(255,255,255,.025)}
+.ms-row .ms-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-row .ms-price{font-size:12.5px;font-weight:800;color:#9fe8b8;white-space:nowrap}
+.ms-row .ms-price.no{color:#ff6b6b}
+.ms-row .ms-tick{font-size:13px;color:var(--acc)}
+.ms-row .ms-sw{width:18px;height:18px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.ms-row.on{background:#f2f5fa!important;color:#0b0e14}
+.ms-row.on .ms-price{color:#0b6e3a}.ms-row.on .ms-price.no{color:#c0182a}.ms-row.on .ms-tick{color:#0b0e14}
+.ms-row .ms-arrow{opacity:.55;font-size:12px}
+.ms-head{padding:8px 12px 3px;font-size:10px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#7f8ea3}
+.ms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;padding:4px 12px 8px}
+.ms-cell{position:relative;aspect-ratio:1;border-radius:5px;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 2px 6px rgba(0,0,0,.4)}
+.ms-cell.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc),0 4px 14px rgba(0,0,0,.6);transform:scale(1.06)}
+.ms-cell.fit::after{content:"✓";position:absolute;right:2px;bottom:0;font:900 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000}
+.ms-desc{padding:8px 12px;min-height:38px;background:rgba(255,255,255,.05);font-size:12px;line-height:1.35;color:#c7d1df;border-top:1px solid rgba(255,255,255,.08)}
+.ms-desc b{color:#fff}
+.ms-foot{display:flex;gap:6px;padding:8px 10px;background:#000}
+.ms-btn{flex:1;padding:10px 8px;border-radius:4px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff;font-size:13px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.ms-btn.go{border:0;background:var(--acc);color:#061018}
+.ms-btn.go:disabled{background:#3b4350;color:#9aa4b2;cursor:default}
+.ms-input{display:flex;gap:8px;align-items:center;padding:8px 12px}
+.ms-input input{flex:1;min-width:0;background:#0b0e14;border:2px solid var(--acc);border-radius:4px;color:#fff;font:900 16px/1.2 monospace;letter-spacing:2px;text-transform:uppercase;padding:7px 9px;outline:none}
+.ms-plate{padding:6px 10px;border-radius:4px;font:900 14px/1 monospace;letter-spacing:1.6px;border:2px solid rgba(0,0,0,.45);white-space:nowrap}
+#gc-garage-stats{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:12px;width:min(300px,34vw);pointer-events:auto;background:rgba(8,10,14,.82);border-radius:6px;padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.5);backdrop-filter:blur(10px)}
+.st-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.st-top b{font:italic 900 15px/1 system-ui;text-transform:uppercase}
+.st-cls{font:900 12px/1 system-ui;padding:4px 7px;border-radius:3px;background:var(--acc);color:#061018}
+.st-row{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:8px;margin:5px 0;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#c6d0de}
+.st-bar{position:relative;height:7px;background:rgba(255,255,255,.13);border-radius:1px;overflow:hidden}
+.st-bar i{position:absolute;top:0;bottom:0;left:0}
+.st-sub{margin-top:6px;font-size:11px;color:#9aa7b8;font-weight:700}
+#gc-garage-top{position:absolute;top:10px;right:max(12px,env(safe-area-inset-right));display:flex;gap:6px;align-items:center;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end;max-width:54vw}
+.tp{padding:8px 11px;border-radius:4px;border:1px solid rgba(255,255,255,.18);background:rgba(8,10,14,.8);color:#fff;font-size:12px;font-weight:800;cursor:pointer;backdrop-filter:blur(8px)}
+.tp.cash{color:#7cf0a4;cursor:default}.tp.on{background:var(--acc);color:#061018;border-color:transparent}
+#gc-garage-toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:10px 18px;border-radius:4px;background:rgba(8,10,14,.9);font-weight:900;font-size:14px;letter-spacing:.04em;text-transform:uppercase;opacity:0;transition:opacity .25s;pointer-events:none}
+@media (max-height:420px){.ms-row{min-height:32px;font-size:12.5px}.ms-desc{min-height:30px;font-size:11px}#gc-garage-stats{width:min(250px,30vw);padding:8px 10px}.st-row{margin:3px 0}}
+`;
+      document.head.appendChild(st);
+    }
+
     const root = document.createElement('div');
     root.id = 'gc-garage-ui';
-    root.style.cssText = 'position:fixed;inset:0;z-index:85;display:none;pointer-events:none;font-family:system-ui,-apple-system,sans-serif;color:#f3f6fb;';
+    root.style.cssText = 'position:fixed;inset:0;z-index:85;display:none;pointer-events:none;';
 
-    // Full-screen transparent orbit drag surface behind the floating pills & bottom dock
+    // Full-screen orbit drag surface behind the panels
     const drag = document.createElement('div');
     drag.style.cssText = 'position:absolute;inset:0;pointer-events:auto;touch-action:none;cursor:grab;';
     let dragging = false, lx = 0, ly = 0;
-    drag.addEventListener('pointerdown', e => {
-      dragging = true; this.autoOrbit = false; lx = e.clientX; ly = e.clientY;
-      drag.setPointerCapture?.(e.pointerId);
-    });
+    drag.addEventListener('pointerdown', e => { dragging = true; this.autoOrbit = false; lx = e.clientX; ly = e.clientY; drag.setPointerCapture?.(e.pointerId); });
     drag.addEventListener('pointermove', e => {
       if (!dragging) return;
       this.orbitYaw -= (e.clientX - lx) * 0.008;
@@ -563,31 +675,27 @@ export class Garage {
     });
     drag.addEventListener('pointerup', () => { dragging = false; });
     drag.addEventListener('pointercancel', () => { dragging = false; });
+    drag.addEventListener('wheel', e => this._nudgeZoom(e.deltaY > 0 ? 0.4 : -0.4), { passive: true });
 
-    // Top-left compact live car ratings pill
-    const topLeft = document.createElement('div');
-    topLeft.style.cssText = 'position:absolute;top:12px;left:12px;width:min(230px,42vw);pointer-events:auto;background:rgba(10,14,22,.76);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,.42);';
-
-    // Top-right compact actions bar
-    const topRight = document.createElement('div');
-    topRight.style.cssText = 'position:absolute;top:12px;right:12px;pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;';
-
-    // Bottom slim glass dock (leaves >75% of screen completely open for the car!)
-    const dock = document.createElement('div');
-    dock.id = 'gc-garage-dock';
-    dock.style.cssText = 'position:absolute;left:12px;right:12px;bottom:10px;max-height:178px;pointer-events:auto;background:linear-gradient(180deg,rgba(14,19,30,.86),rgba(8,12,20,.92));backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.18);border-radius:16px;display:flex;flex-direction:column;box-shadow:0 14px 36px rgba(0,0,0,.6);overflow:hidden;';
-
-    root.append(drag, topLeft, topRight, dock);
+    const dock = document.createElement('div'); dock.id = 'gc-garage-dock';
+    const stats = document.createElement('div'); stats.id = 'gc-garage-stats';
+    const top = document.createElement('div'); top.id = 'gc-garage-top';
+    const toast = document.createElement('div'); toast.id = 'gc-garage-toast';
+    root.append(drag, dock, stats, top, toast);
     document.body.appendChild(root);
-    this._root = root;
-    this._topLeft = topLeft;
-    this._topRight = topRight;
-    this._panel = dock;
+    this._root = root; this._panel = dock; this._stats = stats; this._topBar = top; this._toastEl = toast;
 
     addEventListener('keydown', e => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (e.key === 'e' || e.key === 'E') { if (!this.open && this.at) this.enter(); }
-      else if (e.key === 'Escape' && this.open) this.close(false);
+      if (!this.open) { if ((e.key === 'e' || e.key === 'E') && this.at) this.enter(); return; }
+      const M = this._menuNow; if (!M) return;
+      const n = M.items.length, cols = M.grid ? this._gridCols || 5 : 1;
+      if (e.key === 'ArrowDown') { this._highlight(Math.min(n - 1, this.hi + cols)); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { this._highlight(Math.max(0, this.hi - cols)); e.preventDefault(); }
+      else if (e.key === 'ArrowRight' && M.grid) this._highlight(Math.min(n - 1, this.hi + 1));
+      else if (e.key === 'ArrowLeft' && M.grid) this._highlight(Math.max(0, this.hi - 1));
+      else if (e.key === 'Enter') this._activate(this.hi);
+      else if (e.key === 'Backspace' || e.key === 'Escape') { this._back(); e.preventDefault(); }
     });
   }
 
@@ -601,210 +709,256 @@ export class Garage {
     }
   }
 
+  _toast(msg, bad = false) {
+    const t = this._toastEl; if (!t) { this.G.hud?.toast?.(msg); return; }
+    t.textContent = msg; t.style.color = bad ? '#ff6b6b' : '#7cf0a4'; t.style.opacity = '1';
+    clearTimeout(this._toastT); this._toastT = setTimeout(() => { t.style.opacity = '0'; }, 1500);
+  }
+
+  // ---- menu model
+  _fitted() { return { c: this.origCustom || defaultCustom(this.origPaint ?? 0xe8e8e8), t: (this.origTune && typeof this.origTune === 'object') ? { ...defaultTune(), ...this.origTune } : defaultTune(), paint: this.origPaint }; }
+  _resetPreview() {
+    const f = this._fitted();
+    // (in place: the menu's preview closures hold on to these objects)
+    const nd = { ...defaultCustom(f.paint ?? 0xe8e8e8), ...f.c, paint: f.paint ?? f.c.paint };
+    if (this.draft) { for (const k of Object.keys(this.draft)) delete this.draft[k]; Object.assign(this.draft, nd); } else this.draft = nd;
+    if (this.draftTune) { for (const k of Object.keys(this.draftTune)) delete this.draftTune[k]; Object.assign(this.draftTune, f.t); } else this.draftTune = { ...f.t };
+    this._applyDraftLive();
+  }
+
+  _menu(key) {
+    const d = this.draft, f = this._fitted(), fc = f.c, ft = f.t, fpaint = f.paint ?? fc.paint;
+    const money = n => n ? `£${n.toLocaleString()}` : 'FREE';
+    const sw = hex => hexCSS(hex);
+    const pick = (label, isFit, price, preview, extra = {}) => ({ label, fit: isFit, price: isFit ? 0 : price, preview, ...extra });
+    const list = (title, items, extra = {}) => ({ title, items, ...extra });
+    if (key === 'root') {
+      const damaged = this.activeVehicle?.dmg?.some(x => x > 0.05);
+      return list(this.at?.name || 'Mod Shop', [
+        ...(damaged ? [{ label: 'Repair Bodywork', price: 150, desc: 'Panels, glass, tyres and engine back to new.', action: 'repair', icon: '🧰' }] : []),
+        { label: 'Respray', enter: 'respray', icon: '🎨', desc: 'Primary and secondary colours, paint type, pearlescent and two-tone.' },
+        { label: 'Livery', enter: 'livery', icon: '🏁', desc: 'Stripes, camo and fades in your secondary colour.' },
+        { label: 'Wheels', enter: 'wheels', icon: '🛞', desc: 'Rim designs and rim colours.' },
+        { label: 'Body & Aero', enter: 'body', icon: '🏎️', desc: 'Spoilers, ride height and headlight colour.' },
+        { label: 'Windows', enter: 'windows', icon: '🪟', desc: 'Window tint.' },
+        { label: 'Neon Underglow', enter: 'neon', icon: '💡', desc: 'Underbody neon kits.' },
+        { label: 'Plates', enter: 'plate', icon: '🪪', desc: 'Custom registration and plate style.' },
+        { label: '⚡ Performance', enter: 'perf', icon: '', desc: 'Engine, gearbox, turbo, exhaust, suspension, brakes, tyres and weight.' },
+        { label: 'Armour', enter: 'up:armour', icon: '🛡️', desc: 'Plating that soaks up crash, gunfire and blast damage.' },
+      ], { cam: 0 });
+    }
+    if (key === 'respray') return list('Respray', [
+      { label: 'Primary Colour', enter: 'p-type', desc: 'Pick a paint type, then a colour.' },
+      { label: 'Secondary Colour', enter: 's-col', desc: 'Used by two-tone styles and liveries.' },
+      { label: 'Two-Tone Style', enter: 'twotone', desc: 'Where the secondary colour goes.' },
+      ...(d.finish === 2 || fc.finish === 2 ? [{ label: 'Pearlescent Sheen', enter: 'pearl', desc: 'The colour that shimmers at an angle.' }] : []),
+    ], { cam: 0 });
+    if (key === 'p-type') return list('Paint Type', PAINT_FINISHES.map(fn => ({
+      label: fn.name, enter: fn.id === 7 ? 'p-cham' : fn.id === 9 ? 'p-carbon' : (fn.id === 5 || fn.id === 8) ? `p-metal:${fn.id}` : `p-col:${fn.id}`,
+      fitMark: fc.finish === fn.id, desc: `<b>${fn.name}</b> · ${fn.desc} · from £${fn.cost}`,
+    })), { cam: 0 });
+    if (key.startsWith('p-col:')) {
+      const id = +key.split(':')[1], fn = PAINT_FINISHES[id];
+      return list(fn.name, CUSTOM_PAINTS.map(p => pick(p.name, fpaint === p.hex && fc.finish === id, fn.cost, () => { d.paint = p.hex; d.finish = id; }, { swatch: sw(p.hex), group: p.cat })), { grid: true, cam: 0 });
+    }
+    if (key.startsWith('p-metal:')) {
+      const id = +key.split(':')[1], fn = PAINT_FINISHES[id];
+      return list(fn.name, METAL_PAINTS.map(p => pick(p.name, fpaint === p.hex && fc.finish === id, fn.cost, () => { d.paint = p.hex; d.finish = id; }, { swatch: `linear-gradient(135deg,${sw(p.hex)},#fff 48%,${sw(p.hex)})` })), { grid: true, cam: 0 });
+    }
+    if (key === 'p-cham') return list('Chameleon', CHAMELEON_PAINTS.map(p => pick(p.name, fpaint === p.hex && fc.finish === 7 && fc.pearl === p.shift, PAINT_FINISHES[7].cost, () => { d.paint = p.hex; d.pearl = p.shift; d.finish = 7; },
+      { swatch: `linear-gradient(135deg,${sw(p.hex)} 25%,${sw(p.shift)} 75%)`, desc: `<b>${p.name}</b> · flips between two colours as the light catches it` })), { grid: true, cam: 0 });
+    if (key === 'p-carbon') return list('Carbon Fibre', [
+      ['Black Carbon', 0x121316], ['Red Weave', 0x6b0f16], ['Blue Weave', 0x10254a], ['Green Weave', 0x0d3a22], ['Gold Weave', 0x6b5212]].map(([n, hex]) =>
+      pick(n, fpaint === hex && fc.finish === 9, PAINT_FINISHES[9].cost, () => { d.paint = hex; d.finish = 9; }, { swatch: `repeating-linear-gradient(45deg,#111 0 3px,${sw(hex)} 3px 6px)` })), { grid: true, cam: 0 });
+    if (key === 's-col') return list('Secondary Colour', CUSTOM_PAINTS.map(p => pick(p.name, fc.secondary === p.hex, 150, () => { d.secondary = p.hex; if (!d.twoTone && !d.stripe) d.twoTone = 1; }, { swatch: sw(p.hex), group: p.cat })), { grid: true, cam: 0 });
+    if (key === 'pearl') return list('Pearlescent Sheen', PEARL_COLOURS.map(p => pick(p.name, fc.pearl === p.hex && fc.finish === 2, 120, () => { d.pearl = p.hex; d.finish = 2; }, { swatch: `radial-gradient(circle at 30% 30%,#fff,${sw(p.hex)} 55%)` })), { grid: true, cam: 0 });
+    if (key === 'twotone') return list('Two-Tone Style', TWO_TONE_MODES.map(m => pick(m.name, (fc.twoTone || 0) === m.id, m.cost, () => { d.twoTone = m.id; })), { cam: 0 });
+    if (key === 'livery') return list('Livery', STRIPE_MODES.map(m => pick(m.name, (fc.stripe || 0) === m.id, m.cost, () => { d.stripe = m.id; },
+      { desc: m.id ? `<b>${m.name}</b> · sprayed in your secondary colour (Respray › Secondary Colour)` : 'Plain body' })), { cam: 0 });
+    if (key === 'wheels') return list('Wheels', [
+      { label: 'Rim Design', enter: 'rims', desc: 'Sport, mesh, deep, forged and drift designs.' },
+      { label: 'Rim Colour', enter: 'rimcol', desc: 'Paint and plate the rims.' },
+    ], { cam: 4 });
+    if (key === 'rims') return list('Rim Design', RIM_STYLES.map(r => pick(r.name, (fc.rimStyle || 0) === r.id, r.cost, () => { d.rimStyle = r.id; })), { cam: 4 });
+    if (key === 'rimcol') return list('Rim Colour', WHEEL_PAINTS.map(r => pick(r.name, (fc.wheel || 0) === r.id, r.cost, () => { d.wheel = r.id; }, { swatch: sw(r.hex) })), { grid: true, cam: 4 });
+    if (key === 'body') return list('Body & Aero', [
+      { label: 'Spoilers', enter: 'spoiler', desc: 'Lips and wings.' },
+      { label: 'Ride Height', enter: 'stance', desc: 'Drop it or lift it.' },
+      { label: 'Headlights', enter: 'lights', desc: 'Xenon and coloured headlight bulbs.' },
+    ], { cam: 0 });
+    if (key === 'spoiler') return list('Spoilers', SPOILER_STYLES.map(m => pick(m.name, (fc.spoiler || 0) === m.id, m.cost, () => { d.spoiler = m.id; })), { cam: 3 });
+    if (key === 'stance') return list('Ride Height', STANCE_MODES.map(m => pick(m.name, (fc.stance || 0) === m.id, m.cost, () => { d.stance = m.id; })), { cam: 1 });
+    if (key === 'lights') return list('Headlights', HEADLIGHT_TINTS.map(m => pick(m.name, (fc.headlight || 0) === m.id, m.cost, () => { d.headlight = m.id; }, { swatch: sw(m.hex) })), { cam: 2 });
+    if (key === 'windows') return list('Window Tint', WINDOW_TINTS.map(m => pick(m.name, (fc.tint || 0) === m.id, m.cost, () => { d.tint = m.id; }, { swatch: `rgba(10,12,16,${0.15 + m.val * 0.85})` })), { cam: 1 });
+    if (key === 'neon') return list('Neon Underglow', NEON_COLOURS.map(m => pick(m.name, (fc.neon || 0) === m.id, m.cost, () => { d.neon = m.id; },
+      { swatch: m.rainbow ? 'linear-gradient(135deg,#ff0066,#ffcc00,#00ff88,#00aaff,#aa00ff)' : m.hex != null ? sw(m.hex) : 'repeating-linear-gradient(45deg,#333 0 4px,#222 4px 8px)' })), { grid: true, cam: 5 });
+    if (key === 'plate') return list('Plates', [
+      { input: true },
+      ...PLATE_STYLES.map(st => pick(st.name, (fc.plateStyle || 0) === st.id, st.cost, () => { d.plateStyle = st.id; if (!d.plateText) d.plateText = 'GC 24 PRO'; }, { swatch: st.rearBg })),
+    ], { cam: 3 });
+    if (key === 'perf') return list('⚡ Performance', TUNE_UPGRADES.filter(u => u.key !== 'armour').map(u => ({
+      label: `${u.icon} ${u.name}`, enter: `up:${u.key}`, sub: u.stages[ft[u.key] | 0], desc: `<b>Fitted:</b> ${u.stages[ft[u.key] | 0]} · ${u.desc[ft[u.key] | 0]}`,
+    })), { cam: 0 });
+    if (key.startsWith('up:')) {
+      const u = TUNE_UPGRADES.find(x => x.key === key.slice(3));
+      return list(u.name, u.stages.map((sname, lv) => pick(sname, (ft[u.key] | 0) === lv, u.costs[lv], () => { this.draftTune[u.key] = lv; }, { desc: `<b>${sname}</b> · ${u.desc[lv]}` })),
+        { cam: u.key === 'exhaust' ? 3 : u.key === 'brakes' || u.key === 'tyres' ? 4 : 0 });
+    }
+    return list('Mod Shop', []);
+  }
+
+  _openMenu(key, push = true) {
+    if (push) this.menuStack.push({ key, hi: 0 });
+    const M = this._menu(key);
+    // start on the fitted item
+    const at = this.menuStack[this.menuStack.length - 1];
+    if (push) { const i = M.items.findIndex(it => it.fit || it.fitMark); at.hi = i >= 0 ? i : (M.items[0]?.input ? 1 : 0); }
+    this.hi = at.hi;
+    if (M.cam != null && M.cam !== this.camPresetIdx) this._setCamPreset(M.cam);
+    this._resetPreview();
+    const it = M.items[this.hi]; if (it?.preview) { it.preview(); this._applyDraftLive(); }
+    this._renderPanel();
+  }
+
+  _highlight(i) {
+    const M = this._menuNow; if (!M || !M.items[i] || M.items[i].input) return;
+    this.hi = i; this.menuStack[this.menuStack.length - 1].hi = i;
+    this._resetPreview();
+    const it = M.items[i]; if (it.preview) { it.preview(); this._applyDraftLive(); }
+    this._renderPanel();
+  }
+
+  _activate(i) {
+    const M = this._menuNow, it = M?.items[i]; if (!it || it.input) return;
+    if (i !== this.hi) { this._highlight(i); return; }   // first tap previews, second tap buys / opens
+    if (it.enter) { this._openMenu(it.enter); return; }
+    if (it.action === 'repair') { this._buy(150, () => this._repair(), 'Repaired'); return; }
+    if (!it.preview) return;
+    if (it.fit) { this._toast('Already fitted'); return; }
+    this._buy(it.price || 0, null, `${it.label} fitted`);
+  }
+
+  _buy(price, extra, msg) {
+    const me = this.G.brothers?.me, bal = me ? cash(me) : 0;
+    if (price > bal) { this._toast(`Need £${price.toLocaleString()}`, true); return false; }
+    if (me && price > 0) spend(me, price);
+    extra?.();
+    // what's previewed is now fitted
+    this.origPaint = this.draft.paint;
+    this.origCustom = { ...this.draft };
+    this.origTune = sanitizeTune(this.draftTune) || undefined;
+    this._applyDraftLive();
+    this.G.save?.now?.();
+    this.G.audio?.ui?.('buy');
+    this._toast(price ? `${msg} · £${price.toLocaleString()}` : msg);
+    this._renderPanel();
+    return true;
+  }
+
+  _repair() {
+    const v = this.activeVehicle; if (!v) return;
+    if (v.dmg) v.dmg = [0, 0, 0, 0];
+    if (v.flat) v.flat = null;
+    v.hp = 100; v.smoke = 0; v.eng = 0; v.burning = false; v.burnt = false;
+  }
+
+  _back() {
+    if (this.menuStack.length <= 1) { this.exitShop(); return; }
+    this.menuStack.pop();
+    this._openMenu(this.menuStack[this.menuStack.length - 1].key, false);
+  }
+
+  // leave the shop: anything only being previewed goes back to what's fitted
+  exitShop() {
+    this._resetPreview();
+    const v = this.activeVehicle;
+    if (v) { const rt = carRatings(v.model, v.tune); this.G.hud?.toast?.(`${this.at?.name || 'Garage'} · Class ${rt.cls} · ${rt.hp} HP · ${rt.vmaxMph} mph`, 3); }
+    this.close(true);
+  }
+
+  _setCamPreset(i) {
+    const presets = this._camPresets();
+    this.camPresetIdx = i;
+    const p = presets[i];
+    this.orbitYaw = p.yaw; this.orbitPitch = p.pitch; this.orbitDist = p.dist; this.autoOrbit = p.auto;
+  }
+
   _renderPanel() {
-    const p = this._panel, tl = this._topLeft, tr = this._topRight;
-    if (!p || !tl || !tr || !this.draft || !this.activeVehicle) return;
-    const d = this.draft, dtune = this.draftTune;
-    const cost = this.calcCost();
-    const bal = this.G.brothers?.me ? Math.floor(cash(this.G.brothers.me)) : 0;
-    const baseR = carRatings(this.activeVehicle.model, this.origTune);
-    const curR = carRatings(this.activeVehicle.model, sanitizeTune(dtune));
-    const camNames = ['3/4', 'Side', 'Front', 'Plate', 'Wheels'];
+    const p = this._panel;
+    if (!this.draft || !this.activeVehicle) return;
+    if (!this.menuStack?.length) this.menuStack = [{ key: 'root', hi: 0 }];
+    const M = this._menuNow = this._menu(this.menuStack[this.menuStack.length - 1].key);
+    if (!p) return;
+    const acc = '#' + ((this.at?.accent ?? 0x00e5ff) >>> 0).toString(16).padStart(6, '0');
+    this._root.style.setProperty('--acc', acc);
+    const me = this.G.brothers?.me, bal = me ? Math.floor(cash(me)) : 0;
+    const crumbs = this.menuStack.length;
+    const it = M.items[this.hi];
 
-    // --- Top-Left Compact Live Car Rating Pill ---
-    const statRow = (label, val, base) => {
-      const diff = val - base;
-      const delta = diff > 0 ? `<span style="color:#38f09c;margin-left:3px">+${diff}</span>` : '';
-      return `<div style="display:flex;align-items:center;gap:5px;margin:2px 0"><span style="width:32px;font-size:9px;color:#9cb3cc;font-weight:800">${label}</span><div style="flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden"><div style="width:${val}%;height:100%;background:linear-gradient(90deg,#00c8ff,#22e88a)"></div></div><span style="width:36px;text-align:right;font-size:9.5px;font-weight:800">${val}${delta}</span></div>`;
-    };
-    tl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px"><span style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${this.at?.name || 'Custom Garage'}</span><span style="font-size:10px;font-weight:900;color:#00e5ff;margin-left:6px">CLASS ${curR.cls}</span></div>`
-      + `<div style="font-size:10px;color:#b8cde2;margin-bottom:4px">${curR.hp} HP · ${curR.vmaxMph} mph · Drag to spin</div>`
-      + statRow('SPD', curR.speed, baseR.speed)
-      + statRow('ACC', curR.accel, baseR.accel)
-      + statRow('HND', curR.handling, baseR.handling)
-      + statRow('BRK', curR.braking, baseR.braking);
-
-    // --- Top-Right Compact Action Bar (with Zoom -/+ & Camera Presets) ---
-    tr.innerHTML = '';
-    const cashPill = document.createElement('div');
-    cashPill.style.cssText = 'padding:7px 11px;border-radius:9px;background:rgba(10,14,22,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);font-size:12px;font-weight:800;color:#5df4c2;';
-    cashPill.textContent = `£${bal.toLocaleString()}`;
-
-    const zoomOut = document.createElement('button');
-    zoomOut.textContent = '🔍−';
-    zoomOut.title = 'Zoom out';
-    zoomOut.style.cssText = 'padding:7px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(10,14,22,.78);color:#fff;font-size:12px;font-weight:700;cursor:pointer;';
-    zoomOut.onclick = () => this._nudgeZoom(0.65);
-
-    const zoomIn = document.createElement('button');
-    zoomIn.textContent = '🔍+';
-    zoomIn.title = 'Zoom in';
-    zoomIn.style.cssText = 'padding:7px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(10,14,22,.78);color:#fff;font-size:12px;font-weight:700;cursor:pointer;';
-    zoomIn.onclick = () => this._nudgeZoom(-0.65);
-
-    const spinBtn = document.createElement('button');
-    spinBtn.textContent = this.autoOrbit ? '⟳ Spin: On' : '⟳ Spin: Off';
-    spinBtn.style.cssText = `padding:7px 10px;border-radius:9px;border:1px solid ${this.autoOrbit ? '#00e5ff' : 'rgba(255,255,255,.2)'};background:${this.autoOrbit ? 'rgba(0,229,255,.22)' : 'rgba(10,14,22,.78)'};color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;`;
-    spinBtn.onclick = () => { this.autoOrbit = !this.autoOrbit; this._renderPanel(); };
-
-    const camBtn = document.createElement('button');
-    camBtn.textContent = `🎥 ${camNames[this.camPresetIdx || 0]}`;
-    camBtn.style.cssText = 'padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(10,14,22,.78);color:#fff;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(10px);';
-    camBtn.onclick = () => this._cycleCamPreset();
-
-    const resetBtn = document.createElement('button');
-    resetBtn.textContent = 'Reset';
-    resetBtn.style.cssText = 'padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(10,14,22,.78);color:#d4e0ef;font-weight:700;font-size:12px;cursor:pointer;backdrop-filter:blur(10px);';
-    resetBtn.onclick = () => this.resetStock();
-
-    const applyBtn = document.createElement('button');
-    applyBtn.textContent = cost > 0 ? `Apply (£${Math.min(cost, bal).toLocaleString()})` : 'Apply & Exit';
-    applyBtn.style.cssText = 'padding:7px 13px;border-radius:9px;border:0;background:linear-gradient(135deg,#00c8ff,#00e5a0);color:#06131c;font-weight:800;font-size:12.5px;cursor:pointer;box-shadow:0 4px 16px rgba(0,229,160,.35);';
-    applyBtn.onclick = () => this.applyAndClose();
-
-    const closeX = document.createElement('button');
-    closeX.textContent = '✕';
-    closeX.style.cssText = 'width:31px;height:31px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(10,14,22,.82);color:#fff;font-size:13px;font-weight:800;cursor:pointer;';
-    closeX.onclick = () => this.close(false);
-
-    tr.append(cashPill, zoomOut, zoomIn, spinBtn, camBtn, resetBtn, applyBtn, closeX);
-
-    // --- Bottom Slim Glass Dock (AAA Motorsport Mod Shop Style) ---
-    p.innerHTML = '';
-    const tabs = document.createElement('div');
-    tabs.style.cssText = 'display:flex;gap:6px;padding:7px 10px 6px;border-bottom:1px solid rgba(255,255,255,.10);overflow-x:auto;scrollbar-width:none;';
-    for (const [id, label] of [
-      ['paint', '🎨 Paint'], ['finish', '✨ Finish'], ['twotone', '🌗 2-Tone / Grad'],
-      ['aero', '🏎️ Body & Aero'], ['wheels', '🛞 Wheels & Tint'], ['plate', '🪪 Plate'],
-      ['neon', '💡 Neon'], ['tune', '⚡ Performance'],
-    ]) {
-      const tb = document.createElement('button');
-      tb.textContent = label;
-      const on = this.tab === id;
-      tb.style.cssText = `flex:0 0 auto;padding:6px 12px;border-radius:999px;border:1.5px solid ${on ? '#00e5ff' : 'rgba(255,255,255,.14)'};background:${on ? 'linear-gradient(135deg,rgba(0,200,255,.32),rgba(0,229,160,.22))' : 'rgba(255,255,255,.06)'};color:${on ? '#fff' : '#b7c6db'};font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;`;
-      tb.onclick = () => {
-        this.tab = id;
-        if (id === 'plate') { this.orbitYaw = Math.PI - 0.12; this.orbitPitch = 0.16; this.orbitDist = 4.9; this.autoOrbit = false; this.camPresetIdx = 3; }
-        this._renderPanel();
-      };
-      tabs.appendChild(tb);
-    }
-    p.appendChild(tabs);
-
-    // Single-row horizontal scrollable tray (compact so the whole car stays 100% visible above!)
-    const tray = document.createElement('div');
-    tray.style.cssText = 'padding:8px 10px 10px;display:flex;align-items:stretch;gap:8px;overflow-x:auto;scrollbar-width:thin;min-height:92px;';
-
-    const addSwatch = (it, sel, onPick) => {
-      const b = document.createElement('button');
-      b.title = it.name;
-      b.style.cssText = `flex:0 0 auto;width:68px;min-height:58px;border-radius:11px;border:2px solid ${sel ? '#00e5ff' : 'rgba(255,255,255,.2)'};background:${it.rainbow ? 'linear-gradient(135deg,#ff0066,#ffcc00,#00ff88,#00aaff,#aa00ff)' : (it.hex != null ? `linear-gradient(160deg,${hexCSS(it.hex)},${hexCSS(it.hex)}cc)` : '#1a1f28')};cursor:pointer;position:relative;box-shadow:${sel ? '0 0 12px rgba(0,229,255,.55)' : 'inset 0 1px 0 rgba(255,255,255,.25)'};`;
-      b.innerHTML = `<span style="position:absolute;inset:auto 3px 4px 3px;font-size:9.5px;font-weight:800;color:#fff;text-shadow:0 1px 4px #000;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${it.name.split(' ')[0]}</span>`;
-      b.onclick = () => { onPick(it); this._applyDraftLive(); this._renderPanel(); };
-      tray.appendChild(b);
-    };
-
-    const addPill = (label, sel, onPick, sub = '') => {
-      const b = document.createElement('button');
-      b.style.cssText = `flex:0 0 auto;padding:9px 13px;border-radius:11px;border:1.5px solid ${sel ? '#00e5ff' : 'rgba(255,255,255,.16)'};background:${sel ? 'linear-gradient(160deg,rgba(0,229,255,.26),rgba(0,229,160,.14))' : 'rgba(255,255,255,.06)'};color:#fff;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;text-align:left;display:flex;flex-direction:column;justify-content:center;`;
-      b.innerHTML = `<div>${label}</div>${sub ? `<div style="font-size:10px;color:${sel ? '#7ff6d4' : '#8fa6c2'};margin-top:3px;font-weight:700">${sub}</div>` : ''}`;
-      b.onclick = () => { onPick(); this._applyDraftLive(); this._renderPanel(); };
-      tray.appendChild(b);
-    };
-
-    const addDivider = (label) => {
-      const el = document.createElement('div');
-      el.style.cssText = 'flex:0 0 auto;display:flex;align-items:center;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#7fd8ff;border-left:1px solid rgba(255,255,255,.16);padding:0 4px 0 10px;margin-left:2px;white-space:nowrap;';
-      el.textContent = label;
-      tray.appendChild(el);
-    };
-
-    if (this.tab === 'paint') {
-      for (const it of CUSTOM_PAINTS) addSwatch(it, it.hex === d.paint, x => { d.paint = x.hex; });
-    } else if (this.tab === 'finish') {
-      for (const it of PAINT_FINISHES) addPill(it.name, it.id === d.finish, () => { d.finish = it.id; }, it.cost ? `£${it.cost}` : 'Stock');
-      if (d.finish === 2) {
-        addDivider('Pearl Sheen');
-        for (const it of PEARL_COLOURS) addSwatch(it, it.hex === d.pearl, x => { d.pearl = x.hex; });
-      }
-    } else if (this.tab === 'twotone') {
-      for (const it of TWO_TONE_MODES) addPill(it.name, it.id === d.twoTone, () => { d.twoTone = it.id; }, it.cost ? `£${it.cost}` : 'Single');
-      if (d.twoTone > 0) {
-        addDivider('Secondary');
-        for (const it of CUSTOM_PAINTS) addSwatch(it, it.hex === d.secondary, x => { d.secondary = x.hex; });
-      }
-    } else if (this.tab === 'aero') {
-      for (const it of SPOILER_STYLES) addPill(it.name, it.id === (d.spoiler || 0), () => { d.spoiler = it.id; }, it.cost ? `£${it.cost}` : 'Stock');
-      addDivider('Stance');
-      for (const it of STANCE_MODES) addPill(it.name, it.id === (d.stance || 0), () => { d.stance = it.id; }, it.cost ? `£${it.cost}` : 'Stock');
-      addDivider('Racing Stripes');
-      for (const it of STRIPE_MODES) addPill(it.name, it.id === (d.stripe || 0), () => { d.stripe = it.id; }, it.cost ? `£${it.cost}` : 'None');
-      addDivider('Headlights');
-      for (const it of HEADLIGHT_TINTS) addSwatch(it, it.id === (d.headlight || 0), x => { d.headlight = x.id; });
-    } else if (this.tab === 'wheels') {
-      for (const it of RIM_STYLES) addPill(it.name, it.id === (d.rimStyle || 0), () => { d.rimStyle = it.id; }, it.cost ? `£${it.cost}` : 'Stock');
-      addDivider('Rim Paint');
-      for (const it of WHEEL_PAINTS) addSwatch(it, it.id === d.wheel, x => { d.wheel = x.id; });
-      addDivider('Window Tint');
-      for (const it of WINDOW_TINTS) addPill(it.name, it.id === d.tint, () => { d.tint = it.id; }, it.cost ? `£${it.cost}` : 'Stock');
-    } else if (this.tab === 'plate') {
-      const curSt = PLATE_STYLES[d.plateStyle || 0] || PLATE_STYLES[0];
-      const inpWrap = document.createElement('div');
-      inpWrap.style.cssText = 'flex:0 0 auto;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:11px;padding:6px 10px;';
-      // Live miniature UK plate preview
-      const prev = document.createElement('div');
-      prev.style.cssText = `padding:5px 10px;border-radius:5px;background:${curSt.rearBg};color:${curSt.fg};font:900 13px/1 monospace;letter-spacing:1.4px;border:2px solid rgba(0,0,0,.45);min-width:86px;text-align:center;`;
-      prev.textContent = formatPlateText(d.plateText) || 'GC 24 PRO';
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.maxLength = 8;
-      inp.placeholder = 'GC 24 PRO';
-      inp.value = d.plateText || '';
-      inp.style.cssText = 'width:112px;background:rgba(0,0,0,.45);border:1.5px solid #00e5ff;border-radius:7px;color:#fff;font:900 14px/1.2 monospace;letter-spacing:1.5px;text-transform:uppercase;padding:6px 8px;outline:none;';
-      inp.oninput = () => {
-        d.plateText = formatPlateText(inp.value);
-        prev.textContent = d.plateText || 'GC 24 PRO';
-        this._applyDraftLive();
-      };
-      inpWrap.append(prev, inp);
-      tray.appendChild(inpWrap);
-      addDivider('Plate Style');
-      for (const st of PLATE_STYLES) addPill(st.name, st.id === (d.plateStyle || 0), () => { d.plateStyle = st.id; if (!d.plateText) d.plateText = 'GC 24 PRO'; }, st.cost ? `£${st.cost}` : 'Stock');
-    } else if (this.tab === 'neon') {
-      for (const it of NEON_COLOURS) addSwatch(it, it.id === d.neon, x => { d.neon = x.id; });
-    } else if (this.tab === 'tune') {
-      const META = {
-        engine:     { icon: '⚡', tag: '+HP / +MPH' },
-        exhaust:    { icon: '🔥', tag: '+SOUND / +HP' },
-        brakes:     { icon: '🛑', tag: '+STOPPING' },
-        suspension: { icon: '🔧', tag: '+CORNERING' },
-        tyres:      { icon: '🛞', tag: '+GRIP / +BRK' },
-      };
-      for (const u of TUNE_UPGRADES) {
-        const curLv = dtune[u.key] | 0;
-        const m = META[u.key] || { icon: '⚙️', tag: '+PERF' };
-        const card = document.createElement('div');
-        card.style.cssText = 'flex:0 0 auto;background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:1.5px solid rgba(255,255,255,.16);border-radius:12px;padding:7px 10px;min-width:228px;display:flex;flex-direction:column;justify-content:space-between;gap:5px;';
-        const nextCost = curLv < 5 ? `Next £${u.costs[curLv + 1].toLocaleString()}` : 'MAXED';
-        const segs = Array.from({ length: 5 }, (_, k) => `<i style="flex:1;height:4px;border-radius:2px;background:${k < curLv ? 'linear-gradient(90deg,#00c8ff,#22e88a)' : 'rgba(255,255,255,.14)'}"></i>`).join('');
-        card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:11.5px;font-weight:900;color:#fff">${m.icon} ${u.name}</span><span style="font-size:9px;font-weight:800;color:#38f09c;background:rgba(34,232,138,.14);padding:2px 6px;border-radius:999px">${m.tag}</span></div>`
-          + `<div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#b8cde2"><b>${u.stages[curLv]}</b><span style="color:#ffd24c;font-weight:800">${nextCost}</span></div>`
-          + `<div style="display:flex;gap:3px">${segs}</div>`;
-        const row = document.createElement('div');
-        row.style.cssText = 'display:grid;grid-template-columns:repeat(6,1fr);gap:3px;';
-        for (let lv = 0; lv <= 5; lv++) {
-          const b = document.createElement('button');
-          const sel = lv === curLv;
-          b.style.cssText = `padding:5px 2px;border-radius:6px;border:1.5px solid ${sel ? '#22e88a' : 'rgba(255,255,255,.14)'};background:${sel ? 'rgba(34,232,138,.28)' : 'rgba(255,255,255,.06)'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;`;
-          b.textContent = lv === 0 ? 'STK' : `S${lv}`;
-          b.title = `${u.stages[lv]} (£${u.costs[lv]})`;
-          b.onclick = () => { dtune[u.key] = lv; this._applyDraftLive(); this._renderPanel(); };
-          row.appendChild(b);
+    // ---- left: banner, breadcrumb, list / grid, description, back / buy
+    let html = `<div class="ms-banner"><b>${(this.at?.name || 'Customs').replace(/&/g, '&amp;')}</b><small>${this.at?.area || this.at?.district || 'Green County'}${this.at?.street ? ' · ' + this.at.street : ''}</small></div>`;
+    html += `<div class="ms-crumb"><span>${M.title}</span><span>${M.items.filter(x => !x.input).length ? (this.hi + 1 - (M.items[0]?.input ? 1 : 0)) + ' / ' + M.items.filter(x => !x.input).length : ''}</span></div>`;
+    html += `<div class="ms-list">`;
+    const priceTag = x => x.fit ? '<span class="ms-tick">✔</span>' : x.price != null && x.preview ? `<span class="ms-price${x.price > bal ? ' no' : ''}">${x.price ? '£' + x.price.toLocaleString() : 'FREE'}</span>` : '';
+    if (M.grid) {
+      let group = null, open = false;
+      M.items.forEach((x, i) => {
+        if (x.group !== group) { if (open) html += '</div>'; group = x.group; if (group) html += `<div class="ms-head">${group}</div>`; html += '<div class="ms-grid">'; open = true; }
+        html += `<div class="ms-cell${i === this.hi ? ' on' : ''}${x.fit ? ' fit' : ''}" data-i="${i}" title="${x.label}" style="background:${x.swatch}"></div>`;
+      });
+      if (open) html += '</div>';
+    } else {
+      M.items.forEach((x, i) => {
+        if (x.input) {
+          const st = PLATE_STYLES[this.draft.plateStyle || 0] || PLATE_STYLES[0];
+          html += `<div class="ms-input"><span class="ms-plate" style="background:${st.rearBg};color:${st.fg}">${formatPlateText(this.draft.plateText) || 'GC 24 PRO'}</span><input maxlength="8" placeholder="GC 24 PRO" value="${(this.draft.plateText || '').replace(/"/g, '')}"></div>`;
+          return;
         }
-        card.appendChild(row);
-        tray.appendChild(card);
-      }
+        html += `<button class="ms-row${i === this.hi ? ' on' : ''}" data-i="${i}">${x.swatch ? `<i class="ms-sw" style="background:${x.swatch}"></i>` : ''}${x.icon ? `<span>${x.icon}</span>` : ''}<span class="ms-name">${x.label}</span>${x.sub ? `<span class="ms-price" style="color:inherit;opacity:.7">${x.sub}</span>` : ''}${x.fitMark ? '<span class="ms-tick">✔</span>' : ''}${priceTag(x)}${x.enter ? '<span class="ms-arrow">›</span>' : ''}</button>`;
+      });
     }
-    p.appendChild(tray);
+    html += `</div>`;
+    const desc = it ? (it.desc || (it.preview ? `<b>${it.label}</b>${it.fit ? ' · fitted' : ''}` : '')) : '';
+    html += `<div class="ms-desc">${desc}</div>`;
+    const canBuy = it && !it.enter && (it.preview || it.action) && !it.fit;
+    const goLabel = !it ? 'Select' : it.enter ? 'Open' : it.fit ? 'Fitted' : it.action === 'repair' ? 'Repair £150' : `Buy ${it.price ? '£' + it.price.toLocaleString() : ''}`.trim();
+    html += `<div class="ms-foot"><button class="ms-btn" data-a="back">${crumbs > 1 ? '‹ Back' : 'Exit'}</button><button class="ms-btn go" data-a="go" ${it && (it.enter || canBuy) ? '' : 'disabled'}>${goLabel}</button></div>`;
+    p.innerHTML = html;
+    p.querySelectorAll('[data-i]').forEach(el => { el.onclick = () => this._activate(+el.dataset.i); });
+    p.querySelector('[data-a="back"]').onclick = () => this._back();
+    p.querySelector('[data-a="go"]').onclick = () => { if (this._menuNow.items[this.hi]?.enter) this._openMenu(this._menuNow.items[this.hi].enter); else this._activate(this.hi); };
+    const inp = p.querySelector('.ms-input input');
+    if (inp) {
+      inp.oninput = () => { this.draft.plateText = formatPlateText(inp.value); const pl = p.querySelector('.ms-plate'); if (pl) pl.textContent = this.draft.plateText || 'GC 24 PRO'; this._applyDraftLive(); };
+      inp.onchange = () => { const f = this._fitted(); if ((this.draft.plateText || '') !== (f.c.plateText || '')) this._buy(250, null, 'Plate registered'); };
+    }
+    const cur = p.querySelector('.ms-row.on, .ms-cell.on'); cur?.scrollIntoView?.({ block: 'nearest' });
+    const g = p.querySelector('.ms-grid'); if (g) { const w = g.clientWidth || 300; this._gridCols = Math.max(1, Math.floor((w + 6) / 48)); }
+
+    // ---- stats: fitted (white) vs preview (green gain / red loss)
+    const v = this.activeVehicle, f = this._fitted();
+    const R0 = carRatings(v.model, sanitizeTune(f.t)), R1 = carRatings(v.model, sanitizeTune(this.draftTune));
+    const bar = (label, a, b) => {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      return `<div class="st-row"><span>${label}</span><div class="st-bar"><i style="width:${lo}%;background:#f2f5fa"></i>${b !== a ? `<i style="left:${lo}%;width:${hi - lo}%;background:${b > a ? '#3ee08a' : '#ff4d5e'}"></i>` : ''}</div></div>`;
+    };
+    const arm = (this.draftTune.armour | 0) * 15;
+    this._stats.innerHTML = `<div class="st-top"><b>${(v.def?.name || v.model || 'Car')}</b><span class="st-cls">CLASS ${R1.cls}</span></div>`
+      + bar('Top Speed', R0.speed, R1.speed) + bar('Acceleration', R0.accel, R1.accel) + bar('Braking', R0.braking, R1.braking) + bar('Traction', R0.handling, R1.handling)
+      + `<div class="st-sub">${R1.hp} HP · ${R1.vmaxMph} mph${arm ? ` · Armour −${arm}% damage` : ''}</div>`;
+
+    // ---- top bar: cash, camera, zoom, spin, exit
+    const camNames = this._camPresets().map(c => c.name);
+    this._topBar.innerHTML = `<span class="tp cash">£${bal.toLocaleString()}</span>`
+      + `<button class="tp" data-t="cam">🎥 ${camNames[this.camPresetIdx || 0]}</button>`
+      + `<button class="tp" data-t="out">−</button><button class="tp" data-t="in">+</button>`
+      + `<button class="tp${this.autoOrbit ? ' on' : ''}" data-t="spin">${this.autoOrbit ? '⟳ Spin: On' : '⟳ Spin: Off'}</button>`
+      + `<button class="tp" data-t="x">✕</button>`;
+    const T = this._topBar;
+    T.querySelector('[data-t="cam"]').onclick = () => this._cycleCamPreset();
+    T.querySelector('[data-t="out"]').onclick = () => this._nudgeZoom(0.65);
+    T.querySelector('[data-t="in"]').onclick = () => this._nudgeZoom(-0.65);
+    T.querySelector('[data-t="spin"]').onclick = () => { this.autoOrbit = !this.autoOrbit; this._renderPanel(); };
+    T.querySelector('[data-t="x"]').onclick = () => this.exitShop();
   }
 }

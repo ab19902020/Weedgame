@@ -12,6 +12,7 @@
 //  - Unarmed: a jab, cross, hook and kick combo (the kick from the clips, the punches with the arms solved onto
 //    the target), with a hit-stop and a jolt of the camera when one lands; the knife slashes.
 // Police (police.js) hear about assaults and gunfire; crashing into things is left to the insurers.
+import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPONS, BY_KEY, SAMPLES, shotInterval, reloadCues, spreadDirs } from './weaponsData.js';
@@ -702,7 +703,7 @@ export class Combat {
         if (!v.dmg) v.dmg = [0, 0, 0, 0];
         const c = Math.cos(v.heading), s = Math.sin(v.heading), lx = (p.x - v.x) * c + (p.z - v.z) * s, lz = -(p.x - v.x) * s + (p.z - v.z) * c;
         const zone = Math.abs(lx) / v.def.L > Math.abs(lz) / v.def.W ? (lx > 0 ? 0 : 1) : (lz > 0 ? 3 : 2);
-        v.dmg[zone] = Math.min(1, v.dmg[zone] + 0.012 * w.damage / 30);
+        v.dmg[zone] = Math.min(1, v.dmg[zone] + 0.012 * w.damage / 30 * armourK(v));
         if (!v.player && !v.parked && v.kind === 'traffic') v.panic = 6;
         // a tyre: low down by a wheel it goes flat and that corner of the car sinks (vehicles.js)
         const L = v.def.L, Wd = v.def.W;
