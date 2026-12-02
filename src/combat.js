@@ -633,8 +633,8 @@ export class Combat {
     const mOff = w.muzzle || [0, 0, 0.25];
     s.muzzle.set(mOff[0] * w.scale, mOff[1] * w.scale, mOff[2] * w.scale).applyQuaternion(s.gunQ).add(s.gun.position);
     s.posed = true; s.fpKeep = true;
-    // (v0.91) Cal's own arms holding it (fpArms.js)
-    (this.fpArms ??= new FpArms(G)).pose(w, s, ab);
+    // (v0.91) Cal's own arms holding it (fpArms.js): off until the pack's hands are calibrated to the grips (?fparms=1 to try)
+    if (G.qaFpArms ??= /[?&]fparms=1/.test(globalThis.location?.search || '')) (this.fpArms ??= new FpArms(G)).pose(w, s, ab);
     void dt;
   }
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }

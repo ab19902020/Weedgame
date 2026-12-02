@@ -97,7 +97,7 @@ FAMILIES = {
     'steps': [('berkshire', k) for k in ('boots', 'grass', 'gravel', 'water', 'wood', 'metal', 'tile', 'run')],
     'hits': [('berkshire', 'punch'), ('berkshire', 'kick')],
     'impacts': [('world', 'shots', k) for k in ('lamp', 'clang', 'iron', 'can', 'wood', 'pole', 'tree', 'treefall', 'bin', 'thud', 'brick', 'glass', 'skid')] + [('pack', 'collision'), ('berkshire', 'crash')],
-    'carShots': [('world', 'shots', k) for k in ('doorOpen', 'doorClose', 'handbrake', 'start', 'stop')] + [('pack', k) for k in ('door', 'handbrake', 'ignition', 'startfail', 'stall', 'rev', 'screech')] ,
+    'carShots': [('world', 'shots', k) for k in ('doorOpen', 'doorClose', 'handbrake', 'start', 'stop')] + [('pack', k) for k in ('door', 'handbrake', 'ignition', 'startfail', 'stall', 'rev', 'screech', 'coldstart', 'rev2', 'rev3', 'screech2')] ,
     'horns': [('world', 'sustain', 'horn'), ('pack', 'horn')],
     'passes': [('street', k) for k in ('passA', 'passB', 'passWet', 'passFast')],
     'signals': [('world', 'loops', k) for k in ('crossing', 'crossing2')],

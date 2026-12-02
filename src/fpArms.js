@@ -48,7 +48,7 @@ export class FpArms {
     const ga = _v.copy(gL).multiplyScalar((w.gripAxis || [0, -1, 0])[0]).addScaledVector(gU, (w.gripAxis || [0, -1, 0])[1]).addScaledVector(gF, (w.gripAxis || [0, -1, 0])[2]).normalize();
     const Fr = gF.clone().addScaledVector(ga, -gF.dot(ga)).normalize().multiplyScalar(0.94).addScaledVector(gL, 0.34).normalize(), Nr = gL.clone();
     const poleR = cU.clone().multiplyScalar(-0.85).addScaledVector(cR, 0.5).addScaledVector(cF, -0.2);
-    arms.reach('R', arms.wristFor('R', grip, Fr, Nr), Fr, Nr, poleR, 1);
+    const rT = arms.wristFor('R', grip, Fr, Nr); arms.reach('R', rT, Fr, Nr, poleR, 1);
     arms.curl('R', [0.35, 0.55, 0.35], [1.25, 1.35, 0.85], [0.35, 0.45, 0.4], 1);
     // left hand: under the handguard (slid back on a pump), or round the right hand on a pistol; to the magazine in a reload
     const reloading = s.reloadT > 0 ? Math.sin(clamp(1 - s.reloadT / (w.reload || 1.5), 0, 1) * Math.PI) : 0;
@@ -64,7 +64,8 @@ export class FpArms {
     }
     if (reloading > 0) target.lerp(at(w.grip || [0, 0, 0]).addScaledVector(gU, -0.09).addScaledVector(gF, 0.06), reloading);
     const poleL = cU.clone().multiplyScalar(-0.88).addScaledVector(cR, -0.4).addScaledVector(cF, -0.12);
-    arms.reach('L', arms.wristFor('L', target, FL, NL), FL, NL, poleL, 1);
+    const lT = arms.wristFor('L', target, FL, NL); arms.reach('L', lT, FL, NL, poleL, 1);
+    this.last = { rT, lT };   // (where the wrists were sent: tests compare)
     arms.curl('L', [1.0, 1.1, 0.7], [1.05, 1.15, 0.75], [0.3, 0.4, 0.3], 1);
     void aim; void _m;
   }
