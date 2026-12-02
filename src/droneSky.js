@@ -8,6 +8,7 @@
 //    clear sky overhead. Coverage follows the weather's cloud cover; the same noise drives the deck you see and
 //    the in-cloud test, so a gap you see is a gap you can fly through.
 import * as THREE from 'three/webgpu';
+import { FarCity } from './farCity.js';
 import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, dot, floor, max, length, exp, texture } from 'three/tsl';
 
 // ---------------------------------------------------------------- value noise (the same in JS and in TSL)
@@ -105,6 +106,8 @@ export class DroneSky {
     const agl = on ? D.p.y - (D.groundY ?? D.p.y) : 0;
     if (on && agl > 25 && !this.far && !this.loading) this.loadFar();
     if (this.far) this.far.visible = on && agl > 25;
+    // (v0.88) and on it the whole map in 3D: every building and the woods, beyond the streamed tiles (farCity.js)
+    if (on || this.city) (this.city ||= new FarCity(G)).update(dt, !!this.far?.visible);
     // with the far land showing, the haze that hides the edge of the streamed tiles isn't needed (it whited out the
     // view from up high), and the camera sees to the horizon: near and far planes scale with the height
     if (G.fogEdge) G.fogEdge.value = this.far?.visible ? 0 : 1;

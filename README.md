@@ -11,6 +11,10 @@ A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the 
 * `docs/PERF-CHECKLIST.md`: how to record real frame times on a phone with the perf flythrough.
 * `docs/handoff/grok.md` and `docs/briefs/visual-overhaul-notes.md`: hand-off notes for the simulation/performance and visual work.
 
+## New in v0.88.0 (The Whole Map in 3D From the Drone, Proper Customs Garages & a GTA-Style Tuning Menu)
+
+* **The drone sees a real 3D map (`src/farCity.js`, `tools/world/bake_far_city.mjs`)**: beyond the streamed tiles the drone used to look down on the far terrain's painted texture lying flat. Now all 82,000 buildings on the map stand up with their real footprints, heights, roof shapes (gabled or flat) and colours (brick, render, slate and tile roofs, metal-clad sheds, office blocks; windows lit here and there at night), and the woods and hedgerow trees rise as crowns, right out to the coast. It stays cheap: one 4 MB baked file, GPU instancing (10-16 triangles a building, 8 a tree), chunks culled by view and switched by distance (houses within 2.8 / 4.5 / 7 km and trees within 1.6 / 3 / 4.5 km on Low / Medium / High; larger buildings to the horizon), nothing built until the drone first climbs, and a per-tile mask on the GPU folds the stand-ins away wherever the real streamed tiles are drawn, so they never double up.
+
 ## New in v0.87.0 (A Real Island Outline & Garages in Proper Industrial Estates)
 
 * **An island, not a rectangle (`src/island.js`)**: the coast used to sit a fixed 230-460 m off the mapped tiles, so from the air and on the map the island was the tile grid's rectangle with rounded corners. Now big headlands and peninsulas run up to ~3 km out to sea between coves and bays, laid out by bearing round the island and blurred into rounded headlands and U-shaped bays, so the shoreline is always one clean line. **No mapped land is touched and nothing is smaller**: the coast only grows outward. The eight named beaches and the coastal resorts sit at the heads of their own sandy bays; a sea lagoon fills the gap between the western lobe and the main body.
