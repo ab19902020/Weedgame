@@ -520,10 +520,10 @@ export class Garage {
     const fov = Math.min(88, 2 * Math.atan(Math.tan((50 * Math.PI / 180) / 2) * want / r) * 180 / Math.PI);
     // and the car is centred in the open part of the screen, right of the menu dock (and clear of the top bar), by
     // shifting the lens; with the menu hidden it's centred on the whole screen
-    const W = innerWidth, H = innerHeight, dockW = this._menuHidden || !this._panel ? 0 : (this._panel.getBoundingClientRect().right || 0);
+    const W = typeof innerWidth !== 'undefined' ? innerWidth : 1280, H = typeof innerHeight !== 'undefined' ? innerHeight : 720, dockW = this._menuHidden || !this._panel ? 0 : (this._panel.getBoundingClientRect().right || 0);
     const offX = -dockW / 2, offY = this._menuHidden ? 0 : H * 0.07;   // (a positive offset lifts the car clear of the stats panel)
     if (Math.abs(cam.fov - fov) > 0.05) cam.fov = fov;
-    cam.setViewOffset(W, H, offX, offY, W, H);
+    if (cam.setViewOffset) cam.setViewOffset(W, H, offX, offY, W, H);
     const cy = Math.sin(this.orbitPitch) * r;
     const ch = Math.cos(this.orbitPitch) * r;
     const ang = (v.heading || 0) + this.orbitYaw;
@@ -562,7 +562,7 @@ export class Garage {
     this.orbitYaw = 0.68;
     this.orbitPitch = 0.23;
     this.orbitDist = Math.max(7.4, Math.min(9.5, (v.def?.L || 4.5) * 1.75));   // (v0.91: further out, the whole car in view)
-    this._fov0 = this.G.camera.fov; this._menuHidden = false; this._root?.classList.remove('menuHidden'); document.body.classList.add('inGarage');
+    this._fov0 = this.G.camera?.fov; this._menuHidden = false; this._root?.classList.remove('menuHidden'); if (typeof document !== 'undefined') document.body?.classList.add('inGarage');
     v.camInside = false;
     v.sp = 0;
     if (this._promptBtn) this._promptBtn.style.display = 'none';
@@ -643,8 +643,8 @@ export class Garage {
 
   close(keep = false) {
     const v = this.activeVehicle;
-    document.body.classList.remove('inGarage');
-    { const cam = this.G.camera; cam.clearViewOffset(); if (this._fov0) cam.fov = this._fov0; cam.updateProjectionMatrix(); }
+    if (typeof document !== 'undefined') document.body?.classList.remove('inGarage');
+    { const cam = this.G.camera; if (cam?.clearViewOffset) { cam.clearViewOffset(); if (this._fov0) cam.fov = this._fov0; cam.updateProjectionMatrix(); } }
     if (v) {
       if (!keep) {
         v.paint = this.origPaint;
