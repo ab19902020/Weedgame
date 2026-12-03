@@ -4,8 +4,10 @@ import { qualityFor, frameTarget, tuneGraphics } from '../../../src/graphics.js'
 
 test('Auto honours the handset mode and manual graphics choices take priority', () => {
   const device = {chip:'SM8750-AB', mode:'standard', hz:120};
-  assert.equal(qualityFor('auto',device,true),'high');
-  assert.equal(qualityFor('auto',{...device,chip:''},true),'medium');
+  assert.equal(qualityFor('auto',device,true),'balanced', 'v1.0: phones get Balanced, even the fastest (High ran them hot)');
+  assert.equal(qualityFor('auto',{...device,chip:''},true),'balanced');
+  assert.equal(qualityFor('balanced',device,true),'balanced');
+  assert.equal(qualityFor('auto',{...device,chip:''},false),'high', 'a computer gets High');
   device.mode = 'performance';
   assert.equal(frameTarget(device),120);
   device.mode = 'battery';
@@ -37,4 +39,16 @@ test('the controller holds 60: resolution drops after two slow windows, never a 
   const high = {fps:30,quiet:0};
   for (let i=0;i<10;i++) tuneGraphics(high,33.4,30,.8,.55,1,.06);
   assert.equal(high.fps,30);
+});
+
+test('Medium (v1.0): 60, and the screen rate only as a boost while the phone is cool', () => {
+  const d = {mode:'standard', hz:120};
+  assert.equal(frameTarget(d, null, 60, false), 60);
+  assert.equal(frameTarget(d, null, 60, true), 120);
+  assert.equal(frameTarget({...d, hz:90}, null, 60, true), 90);
+  assert.equal(frameTarget({...d, hz:60}, null, 60, true), 60);
+  assert.equal(frameTarget({...d, mode:'battery'}, null, 60, true), 30);
+  // boosted to 120 and it can't hold: back to 60 without touching the resolution
+  const st = {fps:120, quiet:0};
+  assert.equal(tuneGraphics(st, 10, 120, .7, .5, .85, .06, true), .7); assert.equal(st.fps, 60);
 });

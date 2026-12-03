@@ -19,6 +19,8 @@ import { createSkyBake } from './skybake.js';
 import { loadSurfaces } from './surfaces.js';
 import { deviceProfile, presets, preferenceKey, qualityFor } from './graphics.js';
 import { budgetFor, outputRatio } from './perf.js';
+import { loadLab } from './gfxLab.js';
+import { TwoLevelShadowNode } from './sunShadow.js';
 import { treeFar } from './vegetation.js';
 import { IslandModel, IslandOcean } from './island.js';
 import { clipToIsland } from './coastClip.js';
@@ -81,6 +83,7 @@ export async function boot(extra = {}) {
   const device = deviceProfile(), touch = matchMedia('(pointer:coarse)').matches;
   const quality = qualityFor(choice,device,touch);
   const budget = budgetFor(quality);   // explicit low / medium / high budgets (perf.js)
+  const lab = loadLab(Q);   // the graphics lab's A/B switches (gfxLab.js)
   // with post-processing on, the scene renders into an offscreen pass and FXAA smooths edges, so canvas MSAA is wasted
   const msaa = budget.antialias && (!budget.post || Q.get('post') === '0');
   loading.set(0.24, 'Starting the graphics…');
@@ -171,6 +174,10 @@ export async function boot(extra = {}) {
   // and nothing shorter than 60 cm cast one; with the map snapped to its texels, two texels show no acne)
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = Math.max(0.05, (2 * E / S) * 0.9);
   scene.add(hemi, sun, sun.target);
+  // (v1.0, the graphics lab's 'cascades') a second, wider and cached sun shadow map (sunShadow.js); not on Low
+  const levels = sun.castShadow && quality !== 'low' && lab.cascades !== false && Q.get('cascades') !== '0'
+    ? new TwoLevelShadowNode(sun, { nearExtent: E, farExtent: E * 3, farSize: S }) : null;
+  if (levels) { sun.shadow.shadowNode = levels; levels.attach(scene); }
   // ---------------------------------------------------------------- world
   // station platforms: the tile worker cuts the ground under them down to the track (stations.js)
   const platforms = rail ? new Stations({ trains: Object.assign(new Trains(null).setup(rail), { ready: true }) }).footprints() : [];
@@ -186,7 +193,7 @@ export async function boot(extra = {}) {
   propFar.value = Math.max(budget.signDist, 140);   // street props dissolve smoothly at distance
   signFar.value = budget.signDist;   // shop signs dissolve smoothly before cutoff
   const world = new World(extra.weather);
-  const G = { THREE, renderer, scene, camera, net, tiles, island, world, manifest, sun, hemi, sky, backend, quality, choice, device, touch, budget, Q, U, lightPos, lightCol, NL, rail, fogEdge, frame: 0 };
+  const G = { THREE, renderer, scene, camera, net, tiles, island, world, manifest, sun, hemi, sky, backend, quality, choice, device, touch, budget, lab, Q, U, lightPos, lightCol, NL, rail, fogEdge, frame: 0 };
   window.GC = G;
   if (Q.has('dbg')) { G.TSL = await import('three/tsl'); G.SURF = await import('./surfaces.js'); }
   await surfaces;
@@ -219,6 +226,7 @@ export async function boot(extra = {}) {
   const every = budget.shadow.every || 1;
   if (sun.castShadow) sun.shadow.autoUpdate = false;
   let shadowTick = 0, lastPx = 1e9, lastPy = 1e9, shadowInit = false;
+  const farTexel = (2 * E * 3) / S, farC = new THREE.Vector3(); let farPx = 1e9, farPy = 1e9, farInit = false;
   G.placeSun = (fx, fy, fz) => {
     sky.position.copy(camera.position);
     if (!sun.castShadow) return;
@@ -226,6 +234,7 @@ export async function boot(extra = {}) {
     // what's left in it is faded out, as a low sun's stale map striped the ground below in dark bands)
     const want = G.droneHigh ? 0 : 1;
     if (sun.shadow.intensity !== want) sun.shadow.intensity = sun.shadow.intensity + Math.max(-0.05, Math.min(0.05, want - sun.shadow.intensity));
+    levels?.setIntensity(sun.shadow.intensity);
     if (G.droneHigh) return;
     // Skip expensive shadow map passes at deep night when the sun is below the horizon
     if (world.sunIntensity <= 0.015) {
@@ -248,12 +257,25 @@ export async function boot(extra = {}) {
     // shadow was drawn where the car had been (3 m back at 30 m/s and 30 fps), a blocky shadow sliding over it
     const myCar = G.brothers?.vehicleOf?.(G.brothers.me), driving = myCar && Math.abs(myCar.sp || 0) > 1.5;
     const cadence = driving ? 1 : inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
+    // the far level: snapped to its own (3x coarser) texels, redrawn when the sun steps, after you've moved one of
+    // its texels (every 2nd/6th frame, off the near map's frames), and every 24 frames regardless for what moves in it
+    if (levels) {
+      const fx2 = Math.round(lc.dot(lx) / farTexel) * farTexel, fy2 = Math.round(lc.dot(ly) / farTexel) * farTexel;
+      const farMoved = Math.abs(fx2 - farPx) > farTexel * 0.5 || Math.abs(fy2 - farPy) > farTexel * 0.5;
+      const farEvery = driving ? 2 : 6;
+      if (!farInit || sunMoved || (farMoved && tick % farEvery === 1) || tick % 24 === 13) {
+        farInit = true; farPx = fx2; farPy = fy2;
+        farC.copy(lx).multiplyScalar(fx2).addScaledVector(ly, fy2).addScaledVector(lightDir, pz);
+        levels.place(1, farC, lightDir);
+      }
+    }
     if (shadowInit && !sunMoved && (tick % cadence) !== 0) return;
     shadowInit = true; lastPx = px; lastPy = py;
     lc.copy(lx).multiplyScalar(px).addScaledVector(ly, py).addScaledVector(lightDir, pz);
     sun.position.copy(lc).addScaledVector(lightDir, 300);
     sun.target.position.copy(lc);
     sun.shadow.needsUpdate = true;
+    if (levels) { levels.place(0, lc, lightDir); levels.uC.value.copy(lc); levels.uX.value.copy(lx); levels.uY.value.copy(ly); }
   };
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   return G;

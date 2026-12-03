@@ -3,7 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { lampsOf } from './carLights.js';
 import { Fn, float, vec2, vec3, vec4, attribute, positionLocal, texture, mix, fract, step, max, min, sin, cos, abs, cameraPosition, floor, normalize, cross, length, smoothstep, uv, uniform, varyingProperty } from 'three/tsl';
-import { U, coverData, coverTex, COVER_N, lightData, lightTex, LIGHT_N, LIGHT_RES, lightPos, lightCol, NL } from './env.js';
+import { bakeContactAO } from './contactAO.js';
+import { U, coverData, coverTex, aoData, aoTex, COVER_N, lightData, lightTex, LIGHT_N, LIGHT_RES, lightPos, lightCol, NL } from './env.js';
 
 const DROPS = 9000, BOX = 36, HGT = 22, SPLASHES = 700, SPLASH_BOX = 22, FLAKES = 10000, SBOX = 26, SHGT = 14;
 const splashAt = uniform(new THREE.Vector3(0, -1000, 0));   // the active brother's ground point
@@ -130,6 +131,8 @@ export class Atmos {
     this.lightsDirty = true;
     G.tiles.listeners.push((ev, t) => { this._coverDirty = true; this.lightsDirty = true; });
   }
+  // (v1.0) the contact AO again from the shelter raster there is (the lab's switch)
+  rebakeAO() { if (this.G.lab?.vao !== false) bakeContactAO(coverData, COVER_N, aoData); else aoData.fill(255); aoTex.needsUpdate = true; }
   // rebuild the shelter raster (1 m texels, 256 m window) when we move far enough
   // Rain-shelter raster (1 m cells around the player). Rebuilt when the player crosses into a new 32 m
   // cell, by scanline-filling building footprints into a back buffer a few milliseconds per frame; the
@@ -141,13 +144,14 @@ export class Atmos {
     // Visibility thresholds are ordered, so only submit instances the rain shader can show.
     const rain = Math.min(1,Math.max(0,U.rain.value));
     // (fewer drops and flakes on the lighter graphics settings: the same look, a fraction of the overdraw)
-    const k = this.G.quality === 'low' ? 0.45 : this.G.quality === 'medium' ? 0.75 : 1;
+    const k = this.G.quality === 'low' ? 0.45 : this.G.quality === 'medium' ? 0.75 : this.G.quality === 'balanced' ? 0.85 : 1;
     this.rain.geometry.instanceCount = Math.ceil(rain*DROPS*k);
     this.splash.geometry.instanceCount = Math.ceil(rain*SPLASHES*k);
     const snow = Math.min(1, Math.max(0, U.snow.value));
     this.snow.visible = snow > 0.005; this.snow.geometry.instanceCount = Math.ceil(snow * FLAKES * k);
     // Skip expensive building-footprint scanline rasterization + GPU upload when completely dry
-    if (rain <= 0.005 && snow <= 0.005) { this._coverDirty = true; return; }
+    // (v1.0: unless contact AO is on, which is baked from it: then it's kept up dry or wet, a few ms a frame while it's built)
+    if (rain <= 0.005 && snow <= 0.005 && this.G.lab?.vao === false) { this._coverDirty = true; return; }
     const ox = Math.floor(x / 32) * 32 - COVER_N / 2, oz = Math.floor(z / 32) * 32 - COVER_N / 2;
     const moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
     if ((moved && (!this._cov || this._cov.ox !== ox || this._cov.oz !== oz)) || (this._coverDirty && !this._cov)) {
@@ -190,6 +194,9 @@ export class Atmos {
     coverData.set(buf);
     this.coverAt = { x: cx0, z: cz0 };
     coverTex.needsUpdate = true;
+    // (v1.0) and the contact AO from it (a millisecond or two, once per rebuild); the lab's switch off: open sky everywhere
+    if (this.G.lab?.vao !== false) bakeContactAO(buf, COVER_N, aoData); else aoData.fill(255);
+    aoTex.needsUpdate = true;
     U.coverOrigin.value.set(cx0, cz0);
     this._cov = null;
   }
@@ -251,7 +258,7 @@ export class Atmos {
     this._nearTick = (this._nearTick || 0) + 1;
     if (G.racing?.race?.state === 'racing' && (this._nearTick & 1)) return;
     this._nearActive = true;
-    const maxLights = Math.min(NL, G.quality === 'low' ? 3 : G.quality === 'medium' ? 5 : 8);
+    const maxLights = Math.min(NL, G.quality === 'low' ? 3 : G.quality === 'medium' ? 5 : G.quality === 'balanced' ? 6 : 8);
     const list = this._nearList || (this._nearList = []); list.length = 0;
     const wetNight = Math.min(1, wet * 1.1) * night;
     if (wetNight > 0.08) {

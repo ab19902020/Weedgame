@@ -13,10 +13,11 @@
 // with the venue's line, a grid of eight karts in different liveries, no nitro and no closed streets. You get in at the
 // door (G or D-pad down, or Race karts on the map); when it's over you're back outside by your car.
 import * as THREE from 'three/webgpu';
-import { KART_TRACKS, sampleTrack, gridSlots, radiusAt } from './kartTracks.js';
+import { KART_TRACKS, sampleTrack, gridSlots } from './kartTracks.js';
 import { KART_SITES, kartLocal } from './kartSites.js';
 import { KART_LIVERIES } from './kartModel.js';
 import { prepare } from './racing.js';
+import { trackSurface, kerbs as raisedKerbs, indoorBarriers, tyreWalls } from './kartTrackArt.js';
 
 export const KART_PRICE = { indoor: 25, outdoor: 35 };
 export const KART_BRAND = 'APEX KARTING';
@@ -279,23 +280,16 @@ function buildIndoor(v) {
   fl.position.y = F; fl.receiveShadow = true; grp.add(fl);
   // --- the track: a ribbon with white edge lines, and red-and-white kerbs on the inside of the tight corners
   const trk = new Geo(), lines = new Geo(), kerbs = new Geo(), deck = new Geo(), walls = new Geo(), led = new Geo(), posts = new Geo();
-  const tc = C(0x2a2d33), white = C(0xf4f4f4), red = C(0xd8201c), steel = C(0x41464d), under = C(0x24262a);
+  const white = C(0xf4f4f4), steel = C(0x41464d), under = C(0x24262a);
   const edge = (j, o, y = null) => { const h = L.H[j]; return [L.X[j] - Math.sin(h) * o, (y ?? F + L.Y[j]) + 0.006, L.Z[j] + Math.cos(h) * o]; };
-  const curv = new Float32Array(n); for (let j = 0; j < n; j++) { const a = (j - 3 + n) % n, b = (j + 3) % n; const d = Math.atan2(Math.sin(L.H[b] - L.H[a]), Math.cos(L.H[b] - L.H[a])); curv[j] = d; }
   for (let j = 0; j < n; j++) {
     const k = (j + 1) % n, hw = L.HW[j], hk = L.HW[k];
-    trk.quad(edge(j, -hw + 0.12), edge(k, -hk + 0.12), edge(k, hk - 0.12), edge(j, hw - 0.12), tc);
     lines.quad(edge(j, -hw, F + L.Y[j] + 0.008), edge(k, -hk, F + L.Y[k] + 0.008), edge(k, -hk + 0.12, F + L.Y[k] + 0.008), edge(j, -hw + 0.12, F + L.Y[j] + 0.008), white);
     lines.quad(edge(j, hw - 0.12, F + L.Y[j] + 0.008), edge(k, hk - 0.12, F + L.Y[k] + 0.008), edge(k, hk, F + L.Y[k] + 0.008), edge(j, hw, F + L.Y[j] + 0.008), white);
-    // kerbs: inside of a bend tighter than about 9 m, on the track's edge
-    const r = radiusAt(L, j, 3);
-    if (r < 9) {
-      const inside = curv[j] > 0 ? 1 : -1, s = inside, o0 = s * (hw - 0.55), o1 = s * (hw + 0.05), o2 = s * (hk - 0.55), o3 = s * (hk + 0.05);
-      const col = Math.floor(L.S[j] / 1.2) % 2 ? red : white, y0 = F + L.Y[j] + 0.03, y1 = F + L.Y[k] + 0.03;
-      const A = edge(j, Math.min(o0, o1), y0), B = edge(k, Math.min(o2, o3), y1), Cc = edge(k, Math.max(o2, o3), y1), Dd = edge(j, Math.max(o0, o1), y0);
-      kerbs.quad(A, B, Cc, Dd, col);
-    }
   }
+  // (v1.1) the surface, textured, the racing line rubbered in; raised kerbs on the inside of the bends under 12 m
+  grp.add(trackSurface(L, (j, o) => edge(j, o), { hw: j => L.HW[j] - 0.12, indoor: true, base: 0x5a5e66, lift: 0 }));
+  { const km = raisedKerbs(L, (j, o) => edge(j, o), { rMax: 12, width: 0.62, into: 0.5 }); if (km) grp.add(km); }
   // --- decks: steel slabs under the raised track, solid sides down to the floor where it's low, pillars where it's high
   const lowRun = j => L.Y[j] > 0.04;
   const clearOfFloorTrack = (a, b) => { const q = v.nearest(a, b, 0, 1); return !q || q.d > L.HW[q.j] + 0.9; };
@@ -328,23 +322,12 @@ function buildIndoor(v) {
       posts.beam(a[0], a[2], b[0], b[2], 0.3, yj - 0.75, yj - 0.4, steel);
     }
   }
-  // --- barriers: plastic blocks, 1.5 m long, alternating the venue's colour and white; a reflective band along the top
-  const bar = new Geo();
-  for (const l of v.barrierLines()) {
-    for (let k = 0; k + 1 < l.length; k++) {
-      const [a1, b1, y1, i1] = l[k], [a2, b2, y2] = l[k + 1];
-      const dx = a2 - a1, dz = b2 - b1, len = Math.hypot(dx, dz) || 1, px = -dz / len * 0.3, pz = dx / len * 0.3;
-      const yb1 = F + y1, yb2 = F + y2, col = Math.floor(L.S[i1] / 1.5) % 2 ? acc : white, top = 0.78;
-      const q = (o, y, a, b) => [a + px * o, y, b + pz * o];
-      bar.quad(q(1, yb1, a1, b1), q(1, yb2, a2, b2), q(1, yb2 + top, a2, b2), q(1, yb1 + top, a1, b1), col);
-      bar.quad(q(-1, yb2, a2, b2), q(-1, yb1, a1, b1), q(-1, yb1 + top, a1, b1), q(-1, yb2 + top, a2, b2), col);
-      bar.quad(q(1, yb1 + top, a1, b1), q(1, yb2 + top, a2, b2), q(-1, yb2 + top, a2, b2), q(-1, yb1 + top, a1, b1), C(0xe6e6e6));
-    }
-  }
+  // --- barriers (v1.1): moulded plastic blocks in the venue's colour and white, belted tyre walls round the hairpins
+  for (const m of indoorBarriers(L, v.barrierLines(), F, T.accent)) grp.add(m);
   const mats = { trk: vmat({ roughness: 0.32 }), lines: vmat({ roughness: 0.4 }), kerb: vmat({ roughness: 0.5 }), deck: vmat({ roughness: 0.55, metalness: 0.4 }), walls: vmat({ roughness: 0.35 }),
     led: vmat({ roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 }), posts: vmat({ roughness: 0.45, metalness: 0.6 }), bar: vmat({ roughness: 0.42 }) };
   mats.led.emissiveNode = null; mats.led.emissive = acc.clone().multiplyScalar(1.6); mats.led.emissiveIntensity = 2.2;
-  for (const [g, m, sh] of [[trk, mats.trk, false], [lines, mats.lines, false], [kerbs, mats.kerb, false], [deck, mats.deck, true], [walls, mats.walls, true], [led, mats.led, false], [posts, mats.posts, true], [bar, mats.bar, true]]) if (g.p.length) grp.add(g.mesh(m, sh));
+  for (const [g, m, sh] of [[trk, mats.trk, false], [lines, mats.lines, false], [kerbs, mats.kerb, false], [deck, mats.deck, true], [walls, mats.walls, true], [led, mats.led, false], [posts, mats.posts, true]]) if (g.p.length) grp.add(g.mesh(m, sh));
   // --- the shed: walls, roof, trusses, lights
   const shell = new Geo(), inner = new Geo(), roofG = new Geo(), truss = new Geo(), lamps = new Geo();
   const clad = C(0xc9ced4), dark = C(0x16171b), Wh = W / 2, Dh = D / 2, top = F + H;
@@ -585,14 +568,11 @@ function buildOutdoor(v) {
   const groundAt = (j, o) => { const h = L.H[j], [x, z] = v.w(L.X[j] - Math.sin(h) * o, L.Z[j] + Math.cos(h) * o); return G.tiles.terrain(x, z) ?? yAt(j, o); };
   const edge = (j, o, dy = 0.0, y = null) => { const h = L.H[j]; return [L.X[j] - Math.sin(h) * o, (y ?? yAt(j, o)) + dy, L.Z[j] + Math.cos(h) * o]; };
   const trk = new Geo(), lines = new Geo(), kerbs = new Geo(), grass = new Geo(), tyres = new Geo();
-  const tar = C(0x3b3e43), white = C(0xf2f2f2), red = C(0xd8201c), green = C(0x4f7d33);
+  const white = C(0xf2f2f2), green = C(0x4f7d33);
   v.kerbAt = new Uint8Array(n);
-  const curv = new Float32Array(n); for (let j = 0; j < n; j++) { const a = (j - 4 + n) % n, b = (j + 4) % n; curv[j] = Math.atan2(Math.sin(L.H[b] - L.H[a]), Math.cos(L.H[b] - L.H[a])); }
   for (let j = 0; j < n; j++) {
     const k = (j + 1) % n, hw = L.HW[j], hk = L.HW[k];
     // the tarmac, five strips across so it follows the land's cross-fall
-    const cuts = [-1, -0.5, 0, 0.5, 1];
-    for (let c = 0; c < 4; c++) trk.quad(edge(j, cuts[c] * hw, 0.04), edge(k, cuts[c] * hk, 0.04), edge(k, cuts[c + 1] * hk, 0.04), edge(j, cuts[c + 1] * hw, 0.04), tar);
     for (const s of [-1, 1]) {
       const a0 = s * (hw - 0.15), a1 = s * hw, b0 = s * (hk - 0.15), b1 = s * hk;
       const q = s > 0 ? [edge(j, a0, 0.047), edge(k, b0, 0.047), edge(k, b1, 0.047), edge(j, a1, 0.047)] : [edge(j, a1, 0.047), edge(k, b1, 0.047), edge(k, b0, 0.047), edge(j, a0, 0.047)];
@@ -602,30 +582,12 @@ function buildOutdoor(v) {
       const gq = [edge(j, g0, 0.03), edge(k, k0, 0.03), [...edge(k, k1, 0, groundAt(k, k1) + 0.05)], [...edge(j, g1, 0, groundAt(j, g1) + 0.05)]];
       if (s > 0) grass.quad(gq[0], gq[1], gq[2], gq[3], green); else grass.quad(gq[1], gq[0], gq[3], gq[2], green);
     }
-    // kerbs where the corner tightens past 25 m: the inside at the apex and the outside on the way out
-    const r = radiusAt(L, j, 4);
-    if (r < 26) {
-      v.kerbAt[j] = 1;
-      const s = curv[j] > 0 ? 1 : -1, col = Math.floor(L.S[j] / 1.5) % 2 ? red : white;
-      for (const side of [s, -s]) {
-        if (side === -s && r > 16) continue;
-        const o0 = side * hw, o1 = side * (hw + 0.85), p0 = side * hk, p1 = side * (hk + 0.85);
-        const q = [edge(j, Math.min(o0, o1), 0.07), edge(k, Math.min(p0, p1), 0.07), edge(k, Math.max(p0, p1), 0.07), edge(j, Math.max(o0, o1), 0.07)];
-        kerbs.quad(...q, col);
-      }
-    }
   }
-  // tyre walls: stacks of tyres behind a red-and-white belt along the barrier lines
-  for (const l of v.barrierLines()) for (let k = 0; k + 1 < l.length; k++) {
-    const [a1, b1, , i1] = l[k], [a2, b2, , i2] = l[k + 1];
-    const dx = a2 - a1, dz = b2 - b1, len = Math.hypot(dx, dz) || 1, px = -dz / len * 0.32, pz = dx / len * 0.32;
-    const [wx1, wz1] = v.w(a1, b1), [wx2, wz2] = v.w(a2, b2), y1 = (G.tiles.terrain(wx1, wz1) ?? tY[i1]), y2 = (G.tiles.terrain(wx2, wz2) ?? tY[i2]);
-    const col = Math.floor(L.S[i1] / 2) % 2 ? red : white, hgt = 0.8;
-    const q = (o, y, a, b) => [a + px * o, y, b + pz * o];
-    tyres.quad(q(1, y1 - 0.1, a1, b1), q(1, y2 - 0.1, a2, b2), q(1, y2 + hgt, a2, b2), q(1, y1 + hgt, a1, b1), col);
-    tyres.quad(q(-1, y2 - 0.1, a2, b2), q(-1, y1 - 0.1, a1, b1), q(-1, y1 + hgt, a1, b1), q(-1, y2 + hgt, a2, b2), col);
-    tyres.quad(q(1, y1 + hgt, a1, b1), q(1, y2 + hgt, a2, b2), q(-1, y2 + hgt, a2, b2), q(-1, y1 + hgt, a1, b1), C(0x1a1a1c));
-  }
+  // (v1.1) the tarmac, textured, the racing line rubbered in; raised kerbs where the corner tightens past 26 m (the
+  // inside at the apex, the outside on the way out of the tighter ones); tyre walls behind conveyor belts
+  grp.add(trackSurface(L, (j, o) => edge(j, o, 0.04), { hw: j => L.HW[j], indoor: false, base: 0x6a6d72, lift: 0 }));
+  { const km = raisedKerbs(L, (j, o) => edge(j, o, 0.04), { rMax: 26, exits: true, width: 0.95, into: 0.12, h: 0.05, flags: v.kerbAt }); if (km) grp.add(km); }
+  for (const m of tyreWalls(L, v.barrierLines(), (a, b, i) => { const [x, z] = v.w(a, b); return G.tiles.terrain(x, z) ?? tY[i]; })) grp.add(m);
   for (const [g, m, sh] of [[trk, vmat({ roughness: 0.85 }), false], [lines, vmat({ roughness: 0.6 }), false], [kerbs, vmat({ roughness: 0.55 }), false], [grass, vmat({ roughness: 0.95 }), false], [tyres, vmat({ roughness: 0.6 }), true]]) if (g.p.length) grp.add(g.mesh(m, sh));
   // the start gantry (as indoors) and the grid; the screen on a board by the start
   const lights = startGantry(v, grp, 0, C(T.accent));

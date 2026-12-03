@@ -151,6 +151,11 @@ export const COVER_N = 256;
 export const coverData = new Float32Array(COVER_N * COVER_N).fill(-1000);
 export const coverTex = new THREE.DataTexture(coverData, COVER_N, COVER_N, THREE.RedFormat, THREE.FloatType);
 coverTex.magFilter = coverTex.minFilter = THREE.NearestFilter; coverTex.needsUpdate = true;
+// (v1.0) contact AO baked from the shelter raster (contactAO.js): same window, 255 = open sky; filtered (8-bit, so
+// every GPU can filter it) for a smooth falloff
+export const aoData = new Uint8Array(COVER_N * COVER_N).fill(255);
+export const aoTex = new THREE.DataTexture(aoData, COVER_N, COVER_N, THREE.RedFormat, THREE.UnsignedByteType);
+aoTex.magFilter = aoTex.minFilter = THREE.LinearFilter; aoTex.needsUpdate = true;
 // Night light map (lamp pools / shop light), 1.5 m texels, 384 m window
 export const LIGHT_N = 256, LIGHT_RES = 1.5;
 export const lightData = new Uint8Array(LIGHT_N * LIGHT_N * 4);

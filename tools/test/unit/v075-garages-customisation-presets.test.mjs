@@ -15,11 +15,18 @@ import { GARAGE_SEEDS, resolveGarages, Garage } from '../../../src/garage.js';
 import { MODELS } from '../../../src/vehicles.js';
 import { vehicleMaterial, wheelMaterial } from '../../../src/carModel.js';
 
-test('v0.75 Graphics presets: High 1080p@60, Medium 720p@120, Low 480p@120', () => {
+test('Graphics presets: High 1080p@60, Balanced 1080p@60+ (v1.0), Medium 720p@60+ (120 flat out in v0.75), Low 480p@120', () => {
   assert.equal(BUDGETS.high.outH, 1080);
   assert.equal(BUDGETS.high.targetFps, 60);
   assert.equal(BUDGETS.medium.outH, 720);
-  assert.equal(BUDGETS.medium.targetFps, 120);
+  assert.equal(BUDGETS.medium.targetFps, 60);
+  assert.equal(BUDGETS.medium.boost, true);
+  assert.equal(BUDGETS.balanced.outH, 1080);
+  assert.equal(BUDGETS.balanced.targetFps, 60);
+  assert.ok(BUDGETS.balanced.ssr === null && BUDGETS.balanced.ao.scale === 0 && !BUDGETS.balanced.grass, 'none of the heat-heavy passes');
+  // everything that scales sits between Medium and High
+  for (const k of ['r0', 'r1', 'people', 'vehicles', 'treeDist', 'lampDist', 'vehicleDist', 'bushes'])
+    assert.ok(BUDGETS.balanced[k] >= BUDGETS.medium[k] && BUDGETS.balanced[k] <= BUDGETS.high[k], k);
   assert.equal(BUDGETS.low.outH, 480);
   assert.equal(BUDGETS.low.targetFps, 120);
   // On a 2400x1080 (dpr=2.5) phone screen, Low should scale down to true 480p (< 0.5), Medium to 720p, High to 1080p

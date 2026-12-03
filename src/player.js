@@ -321,8 +321,14 @@ export class Brothers {
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
     if (boost > 0.05 && !(c.boostWas > 0.05)) c.nkick = 1;
     c.boostWas = boost; c.nkick = Math.max(0, (c.nkick || 0) - dt * 2.2);
-    const want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + draft * 2.5) + boost * (mode === 3 ? 8 : 12) + c.nkick * c.nkick * (mode === 3 ? 9 : 10);   // (v0.90: the nitro's punch in full, in the cockpit too)
+    let want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + draft * 2.5) + boost * (mode === 3 ? 8 : 12) + c.nkick * c.nkick * (mode === 3 ? 9 : 10);   // (v0.90: the nitro's punch in full, in the cockpit too)
     if (vel > 30 && mode !== 3) c.shake = Math.max(c.shake, Math.min(0.12, (vel - 30) * 0.0035) + boost * 0.08);
+    // (v1.1) a kart: an inch off the floor at 40 mph feels fast, so the view widens from walking pace and the engine's
+    // buzz and the floor's ripples come through the seat
+    if (veh?.model === 'kart') {
+      const kw = Math.min(11, Math.max(0, vel - 3) * 0.55) * (mode === 3 ? 0.7 : 1);
+      want += kw; c.shake = Math.max(c.shake, 0.02 + Math.min(0.05, vel * 0.0022));
+    }
     if (boost > 0.05) c.shake = Math.max(c.shake, (mode === 3 ? 0.07 : 0.1) * boost + c.nkick * 0.25);   // (the car shudders as the bottle dumps)
     if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * (c.nkick > 0.5 ? 9 : 2.5)); cam.updateProjectionMatrix(); }
     if (c.shake > 0.01) {

@@ -421,7 +421,7 @@ export class DevMenu {
 
     // ================================================================ Graphics
     section('Graphics', 'graphics');
-    const TARGET = { low: ' · 720p 120', medium: ' · 1080p 60', high: ' · 2K 30' };
+    const TARGET = { low: ' · 480p 120', medium: ' · 720p 60+', balanced: ' · 1080p 60+ (phone default)', high: ' · 1080p 60, everything' };
     row('Preset · saves and restarts the renderer', presets.map(q => btn(() => q[0].toUpperCase() + q.slice(1) + (TARGET[q] || '') + (G.choice === q ? ' ✓' : ''), () => { if (G.choice !== q) G.setQuality(q); }, 'quality-' + q, 'graphics quality preset')));
     const metrics = document.createElement('p'); group.append(metrics);
     dynamic.push(() => {
@@ -437,6 +437,19 @@ export class DevMenu {
       btn(() => 'Race benchmark + GPU timing', () => { const u = new URL(location.href); u.searchParams.set('gputime', '1'); u.searchParams.set('bench', 'race'); location.href = u.toString(); }, 'race-benchmark-gpu', 'benchmark race gpu timestamp'),
       btn(G.backend === 'WebGPU' ? 'Use WebGL2' : 'Retry WebGPU', () => G.backend === 'WebGPU' ? G.useWebGL() : G.retryWebGPU(), 'backend', 'webgpu webgl')]);
     row('Sim', [1, 2, 4, 8].map(k => btn(() => '×' + k + (G.simSteps === k ? ' ✓' : ''), () => G.simSteps = k, 'sim-' + k, 'simulation steps')));
+    // (v1.0) the graphics lab (gfxLab.js): a live frame breakdown, and each new image/performance feature on or off to
+    // compare on the phone itself. The ones marked ↻ save and restart the renderer.
+    section('Lab · compare on this phone', 'graphics');
+    const LB = G.gfxLab, LS = G.lab || {}, tick = on => on ? ' ✓' : '';
+    const labSw = (label, k, vals, names, act) => row(label, vals.map((v, i) => btn(() => names[i] + tick(LS[k] === v), () => { if (LS[k] !== v) LB.set(k, v); }, act + '-' + i, 'lab ' + label.toLowerCase())));
+    row('Overlay', [btn(() => 'Frame breakdown' + tick(LB?.on), () => LB?.toggle(), 'lab-overlay', 'frame breakdown cpu gpu ms thermal'),
+      btn(() => 'GPU timing' + tick(G.renderer.backend?.trackTimestamp), () => { const u = new URL(location.href); if (G.renderer.backend?.trackTimestamp) u.searchParams.delete('gputime'); else u.searchParams.set('gputime', '1'); u.searchParams.set('lab', '1'); G.save?.now?.(); location.href = u.toString(); }, 'lab-gputime', 'gpu timestamp')]);
+    labSw('Upscaler ↻', 'upscaler', ['gsr', 'fsr1'], ['Snapdragon GSR (1 pass)', 'FSR 1 (2 passes)'], 'lab-upscaler');
+    labSw('Sun shadows ↻', 'cascades', [true, false], ['Two levels', 'One'], 'lab-cascades');
+    labSw('Contact AO', 'vao', [true, false], ['On', 'Off'], 'lab-vao');
+    labSw('Sky reflections', 'iblSlice', [true, false], ['A step a frame', 'All in one frame'], 'lab-ibl');
+    labSw('Resolution', 'dynres', ['fast', 'classic'], ['Fast controller', 'Classic'], 'lab-dynres');
+    labSw('Thermal governor', 'thermal', [true, false], ['On', 'Off'], 'lab-thermal');
 
     this.drawRecent();
   }

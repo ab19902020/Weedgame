@@ -195,8 +195,8 @@ export class CarLights {
     const vr = G.vehicleRenderer;
     const reach2 = (night > 0.05 ? 240 : 110) ** 2;
     const headPoolReach2 = HEAD_POOL_DIST * HEAD_POOL_DIST;
-    const maxHeadPools = G.quality === 'low' ? 8 : G.quality === 'medium' ? 14 : MAXH;
-    const maxBrakePools = G.quality === 'low' ? 16 : G.quality === 'medium' ? 32 : MAXP;
+    const maxHeadPools = G.quality === 'low' ? 8 : G.quality === 'medium' ? 14 : G.quality === 'balanced' ? 24 : MAXH;
+    const maxBrakePools = G.quality === 'low' ? 16 : G.quality === 'medium' ? 32 : G.quality === 'balanced' ? 64 : MAXP;
     const showHeadPools = night > 0.08 || (rain > 0.35 && wet > 0.35);
     const showBrakePools = night > 0.22 || (wet > 0.45 && night > 0.08);
     const visFn = G.camInfo?.visible;

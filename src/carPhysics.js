@@ -87,14 +87,15 @@ export const HANDLING = {
   escooter: { kw: 0.8, vmax: 7, drive: 'R', mu: 0.9, fw: 0.48, cg: 0.7, gears: 1, redline: 4200, assist: 1.5 },
   // (v0.98) a rental kart: a 270 cc four-stroke (about 9 hp) on a solid rear axle, no gearbox, 43 mph flat out indoors;
   // the weight on the back, a low seat, sticky tyres, little help (karting.js; 'kartOut' for the outdoor circuit)
-  kart: { kw: 6.8, vmax: 19.5, drive: 'R', mu: 1.28, fw: 0.42, cg: 0.28, gears: 1, redline: 3900, assist: 0.55, kart: 1 },
+  // (v1.1) grippier: a rental kart on slicks pulls 1.5 g and more on a dry floor; it was 1.25, below a sports car's
+  kart: { kw: 6.8, vmax: 19.5, drive: 'R', mu: 1.48, fw: 0.42, cg: 0.28, gears: 1, redline: 3900, assist: 0.55, kart: 1 },
 };
 
 // per-car handling overrides (v0.60): a car with `tune` set drives on its model's body with a tune's numbers on top,
 // e.g. the Chapter 1 banger, a tired old hatchback that's slower and rattlier than the traffic round it
 export const TUNES = {
   banger: { kw: 46, vmax: 41, mu: 0.92, gears: 5, redline: 5600, assist: 1.15, fw: 0.62, cg: 0.55 },
-  kartOut: { kw: 9.5, vmax: 24, mu: 1.36 },   // (v0.98) the outdoor circuit's 390 cc karts: more power, grippier tyres
+  kartOut: { kw: 9.5, vmax: 24, mu: 1.56 },   // (v0.98) the outdoor circuit's 390 cc karts: more power, grippier tyres
 };
 const derived = new Map();
 export function params(model, tune) {
@@ -164,7 +165,10 @@ export const RACE_FEEL = { grip: 1.1, steerRate: 1.2, usSpeed: 60 };   // a touc
 export const RIVAL_FEEL = { grip: 1.05, steerRate: 1.12, usSpeed: 48 };
 export function steerLock(P, u, surf, A) {
   let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
-  if (u > 6) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + 0.1; maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
+  // (v1.1: a kart from 3 m/s, its working slip less: full stick held through a corner wound the lock on as the speed
+  // fell, the front scrubbed harder, the speed fell further, and the kart bogged down to a crawl in every bend)
+  const k = P.kart ? 1 : 0, u0 = k ? 3 : 6;
+  if (u > u0) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + (k ? 0.06 : 0.1); maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
   return maxSteer;
 }
 export const steerPrecision = (speed, A) => 0.22 * Math.min(1, speed / 18) * A;
@@ -352,7 +356,8 @@ export class CarDynamics {
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
-      const rate = (5.3 + 0.9 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1);
+      // (v1.1: a kart's rack is direct, no power steering and a small wheel: it turns half as fast again)
+      const rate = (5.3 + 0.9 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1) * (P.kart ? 1.5 : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {
@@ -431,7 +436,9 @@ export class CarDynamics {
     }
     // (v0.98) a kart: one disc on the rear axle and no ABS. Stamp on it and the rears lock: the tyres squeal, the back
     // lets go and wants to come round, so you brake in a straight line and come off it to turn in, as in a real kart
-    if (P.kart) { bkF = 0; bkR = Math.min(bF * 0.78, capR * (ctl ? 1.3 : 0.9)); }
+    // (v1.1) with the assists on (Easy) you're braking at the edge of lock and no further, as a good driver does: the
+    // binary brake of a touch screen locked the rears on every stop before, and the kart slid about on each one
+    if (P.kart) { bkF = 0; bkR = Math.min(bF * 0.85, capR * (ctl ? (A >= 0.5 ? 0.9 : 1.3) : 0.9)); }
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
