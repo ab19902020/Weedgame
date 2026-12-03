@@ -190,14 +190,14 @@ export class Phone {
     const wins = Object.values(rec).reduce((a, r) => a + (r.wins || 0), 0), inCar = !!G.brothers.vehicleOf(me);
     const CARS = [['f40', 'F40'], ['lambo', 'Lambo'], ['porsche911', '911'], ['audittrs', 'TT RS'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
     this.raceCar ||= 'porsche911';
-    const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
+    const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : v.type === 'p2p' ? (v.crow / 1000).toFixed(1) + ' km as the crow flies' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
         <div class="phPair"><button class="phGo" data-act="raceGo" data-arg="${v.id}">Race now</button>${own ? `<button class="phGo ghost" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phGo ghost" data-act="race" data-arg="${v.id}">Route to start</button>`}</div>`; };
     return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Street racing'}</span></div>
       <div class="phQuote"><p class="phLine">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race: traffic, people and the police are back when it's over.</p></div>
       ${inCar ? '' : `<small>On foot? You'll be given</small><div class="phSeg race">${CARS.map(([k, n]) => `<button class="${this.raceCar === k ? 'on' : ''}" data-act="raceCar" data-arg="${k}">${n}</button>`).join('')}</div>`}
       <button class="phGo make" data-act="raceNew">＋ Create a race on the map</button>
       ${C.length ? `<small>Your races</small><div class="phList">${C.map(v => row(v, true)).join('')}</div>` : ''}
-      ${[['circuit', 'Circuits · laps round the streets'], ['sprint', 'Sprints · point to point'], ['drag', 'Drag races · a quarter mile, standing start'], ['timeattack', 'Time attack · you against the clock, gold silver bronze']].map(([k, title]) => {
+      ${[['circuit', 'Circuits · laps round the streets'], ['sprint', 'Sprints · point to point'], ['p2p', 'A to B · no set route: any roads you like, first one there wins'], ['drag', 'Drag races · a quarter mile, standing start'], ['timeattack', 'Time attack · you against the clock, gold silver bronze']].map(([k, title]) => {
         const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
         return list.length ? `<small>${title}</small><div class="phList">${list.map(v => row(v, false)).join('')}</div>` : '';
       }).join('')}`;

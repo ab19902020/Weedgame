@@ -28,6 +28,9 @@ const MODE = {
   NORMAL: { vmax: 12, up: 5, down: 4, yaw: 95, tilt: 30, kv: 1.9, smooth: 0.18 },
   SPORT: { vmax: 21, up: 7, down: 6, yaw: 160, tilt: 45, kv: 2.4, smooth: 0.08 },
   MANUAL: { vmax: 40, up: 20, down: 20, yaw: 0, tilt: 180, kv: 0, smooth: 0 },
+  // (v0.96) a drone race's tune: quicker, steeper and sharper than SPORT (droneRace.js sets it for the race; not in
+  // the Mode button's cycle)
+  RACE: { vmax: 28, up: 10, down: 9, yaw: 220, tilt: 60, kv: 2.9, smooth: 0.05 },
 };
 export const SPEC = {
   mass: 0.82, twr: 3.4, cdaH: 0.030, cdaV: 0.065, radius: 0.24, wh: 39.9, pHover: 74, pElec: 6, range: 15000,

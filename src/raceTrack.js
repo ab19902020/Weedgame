@@ -13,11 +13,11 @@ export function snapNode(net, x, z, maxD = 160) {
   const a = net.ea[n.e], b = net.eb[n.e], N = net.nodes;
   return { node: Math.hypot(N[a * 3] - x, N[a * 3 + 2] - z) < Math.hypot(N[b * 3] - x, N[b * 3 + 2] - z) ? a : b, x: n.x, z: n.z, road: net.roadName?.(n.e) || '' };
 }
-function routeThrough(net, nodes, loop) {
+function routeThrough(net, nodes, loop, limit) {
   const seq = loop ? [...nodes, nodes[0]] : nodes, route = [];
   for (let i = 0; i + 1 < seq.length; i++) {
     if (seq[i] === seq[i + 1]) continue;
-    const r = net.route(seq[i], seq[i + 1], { race: true }) || net.route(seq[i], seq[i + 1], {});
+    const r = net.route(seq[i], seq[i + 1], { race: true, limit }) || net.route(seq[i], seq[i + 1], { limit });
     if (!r || !r.length) return null; route.push(...r);
   }
   // a spur out and straight back down the same road (a waypoint just off the route) is taken out
@@ -84,21 +84,44 @@ function grid(P, loop, start) {
   return out;
 }
 // a race from waypoints [[x, z], ...]: { venue } ready for racing.js prepare(), or { error }
-export function buildRace(net, wp, { loop = false, laps = 2, name = 'Your race', id = 'custom' } = {}) {
+export function buildRace(net, wp, { loop = false, laps = 2, name = 'Your race', id = 'custom', maxLen = 30000, limit } = {}) {
   if (wp.length < 2) return { error: 'Set at least two points' };
   const nodes = [];
   for (const [x, z] of wp) { const s = snapNode(net, x, z); if (!s) return { error: 'A point is too far from any road' }; if (nodes.at(-1) !== s.node) nodes.push(s.node); }
   if (nodes.length < 2) return { error: 'The points are all on the same spot' };
-  const route = routeThrough(net, nodes, loop && nodes.length > 2); if (!route || !route.length) return { error: "There's no way through by road" };
+  const route = routeThrough(net, nodes, loop && nodes.length > 2, limit); if (!route || !route.length) return { error: "There's no way through by road" };
   // (a sprint keeps a little road behind its start for the grid: routed on from a node back down the first road)
   const looped = loop && nodes.length > 2;
   const P = looped ? alignLoopStart(line(net, route)) : line(net, route);
   let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]);
   if (len < 300) return { error: 'Too short: make it at least 300 m' };
-  if (len > 30000) return { error: 'Too long: keep it under 30 km' };
+  if (len > maxLen) return { error: `Too long: keep it under ${Math.round(maxLen / 1000)} km` };
   const start = looped ? 0 : Math.min(8, Math.floor(P.length / 6));
   const roads = []; for (const h of route) { const nm = net.roadName?.(h >> 1); if (nm && !roads.includes(nm)) roads.push(nm); }
   const venue = { id, name, kind: looped ? 'circuit' : 'sprint', laps: looped ? laps : 1, prize: 0, length: Math.round(len), roads: roads.slice(0, 8), start, line: P,
     checkpoints: checkpoints(P, looped, start), grid: grid(P, looped, start), custom: true, wp: wp.map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]), loop: looped };
   return { venue };
+}
+// (v0.96) the nodes of the main road network: the biggest part of it where you can drive from any junction to any
+// other (a beach road on its own, a bit of private road, or the far end of a one-way you can only leave, aren't on
+// it): Uint8Array, 1 on the main network
+export function mainNetwork(net) {
+  const N = net.nNodes, reach = (s, fwd) => {
+    const seen = new Uint8Array(N), stack = [s]; seen[s] = 1; let n = 0;
+    while (stack.length) {
+      const a = stack.pop(); n++;
+      for (const h of (fwd ? net.outD[a] : net.inD?.[a]) || []) { const b = fwd ? net.endNode(h) : net.startNode(h); if (!seen[b]) { seen[b] = 1; stack.push(b); } }
+    }
+    return { seen, n };
+  };
+  let best = null, bestN = 0;
+  // (tried from a few well-connected junctions; the biggest strongly connected set found wins)
+  for (let s = 0, tries = 0; s < N && tries < 6; s += Math.max(1, Math.floor(N / 23))) {
+    if ((net.outD[s]?.length || 0) < 3) continue; tries++;
+    const F = reach(s, true); if (F.n < bestN) continue;
+    const B = reach(s, false), out = new Uint8Array(N); let n = 0;
+    for (let i = 0; i < N; i++) if (F.seen[i] && B.seen[i]) { out[i] = 1; n++; }
+    if (n > bestN) { bestN = n; best = out; }
+  }
+  return best || new Uint8Array(N).fill(1);
 }

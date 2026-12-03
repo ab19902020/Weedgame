@@ -41,6 +41,15 @@ function badge(c, r, text, main, pulse) {
 // rot: the minimap's rotation (badges are drawn upright), span: how far along the route to draw (line points)
 export function drawRace(c, race, { P = (x, z) => [x, z], px = 1, rot = 0, ahead = 160, behind = 10, whole = false } = {}) {
   const V = race.V, me = race.me, n = V.n, t = performance.now() / 1000;
+  if (V.type === 'p2p') {
+    // an A to B: no set route (the sat nav's is drawn under this), just the finish flag and the others
+    const [x, z] = P(V.dest.x, V.dest.z), kk = (t / 1.1) % 1;
+    c.save(); c.translate(x, z); c.rotate(rot); c.scale(px, px);
+    c.beginPath(); c.arc(0, 0, 13 * (1 + kk * 1.3), 0, TAU); c.lineWidth = 2.6 * (1 - kk); c.strokeStyle = `rgba(255,214,80,${(0.8 * (1 - kk)).toFixed(3)})`; c.stroke();
+    c.beginPath(); c.arc(0, 0, 13, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.92)'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#08202c'; c.stroke();
+    chequerFlag(c, 8.5); c.restore();
+    cars(c, race, P, px); return;
+  }
   // ---- the route: a glowing ribbon
   const from = whole ? 0 : me.i - behind, to = whole ? (V.loop ? n : n - 1) : me.i + ahead;
   c.save(); c.lineJoin = c.lineCap = 'round';
@@ -67,7 +76,11 @@ export function drawRace(c, race, { P = (x, z) => [x, z], px = 1, rot = 0, ahead
     } else badge(c, main ? 11 : 7, String(k + 1), main, pulse);
     c.restore();
   }
-  // ---- the other cars, in their own paint
+  cars(c, race, P, px);
+}
+// the other cars, in their own paint
+function cars(c, race, P, px) {
+  const me = race.me;
   for (const r of race.racers) {
     if (r === me || !r.v || r.v.hidden) continue;
     const [x, z] = P(r.v.x, r.v.z);

@@ -443,7 +443,7 @@ export class Hud {
     const rot = this.menu.settings.orientation === 'North up' ? 0 : me.vehicle ? -me.heading-Math.PI/2 : -(G.brothers.cam.yaw + Math.PI / 2) - Math.PI; // map rotates with camera
     const c = this.mini, R = S / 2;
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
-      if (!G.racing?.race) this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
+      if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       { const reach = (S / 2) / scale; for (const b of COASTAL_BEACHES) { if (Math.abs(b.x - me.x) > reach || Math.abs(b.z - me.z) > reach) continue; siteIcon(c, b.x, b.z, 'beach', 8.5 / scale, -rot); } }
       if (G.interiors?.ready) { const reach = (S / 2) / scale; for (const site of G.interiors.sites) { if (site.kiosk || Math.abs(site.dx - me.x) > reach || Math.abs(site.dz - me.z) > reach) continue; siteIcon(c, site.dx, site.dz, site.kind, 8 / scale, -rot); } }
       if (G.fuel?.ready) { const reach = (S / 2) / scale; for (const st of G.fuel.stations) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'fuel', 8 / scale, -rot); } }
@@ -559,14 +559,14 @@ export class Hud {
     const R = this.G.racing; let bar = this._raceEd;
     if (!bar) {
       bar = this._raceEd = document.createElement('div'); bar.id = 'raceEd';
-      bar.innerHTML = `<b class="reTitle">New race</b><div class="reMsg"></div><div class="reBtns"><button data-a="undo">Undo</button><button data-a="loop" class="reLoop">Circuit: off</button>
+      bar.innerHTML = `<b class="reTitle">New race</b><div class="reMsg"></div><div class="reBtns"><button data-a="undo">Undo</button><button data-a="loop" class="reLoop">Circuit: off</button><button data-a="p2p" class="reP2P">A to B: off</button>
         <span class="reLapBox"><button data-a="lapsDown" aria-label="Fewer laps">−</button><span class="reLaps"></span><button data-a="lapsUp" aria-label="More laps">+</button></span>
         <button data-a="cancel">Cancel</button><button data-a="save">Save</button><button data-a="race" class="go">Save &amp; race</button></div>`;
       this.el('map').append(bar);
       bar.addEventListener('pointerdown', e => e.stopPropagation());
       bar.onclick = e => {
         const a = e.target.closest('button')?.dataset.a; if (!a || !R) return;
-        if (a === 'undo') R.editUndo(); else if (a === 'loop') R.editLoop(); else if (a === 'lapsDown') R.editLaps(-1); else if (a === 'lapsUp') R.editLaps(1);
+        if (a === 'undo') R.editUndo(); else if (a === 'loop') R.editLoop(); else if (a === 'p2p') R.editP2P(); else if (a === 'lapsDown') R.editLaps(-1); else if (a === 'lapsUp') R.editLaps(1);
         else if (a === 'cancel') { R.editCancel(); return; } else if (a === 'save') { R.editSave(false); return; } else if (a === 'race') { R.editSave(true); return; }
         this.raceEditor(true); this.drawMap(true);
       };
@@ -575,6 +575,7 @@ export class Hud {
     const E = R?.editor; if (!on || !E) return;
     bar.querySelector('.reMsg').textContent = E.msg;
     bar.querySelector('.reLoop').textContent = 'Circuit: ' + (E.loop ? 'on' : 'off');
+    bar.querySelector('.reP2P').textContent = 'A to B: ' + (E.p2p ? 'on' : 'off');
     bar.querySelector('.reLapBox').hidden = !E.loop;
     bar.querySelector('.reLaps').textContent = E.laps + (E.laps === 1 ? ' lap' : ' laps');
     for (const b of bar.querySelectorAll('[data-a="save"],[data-a="race"]')) b.disabled = !E.preview;
@@ -612,7 +613,7 @@ export class Hud {
     this.atlas.atlas(c, V, W, H, {
       dpr, avoid, ovTile: (i, j) => this.ovTile(i, j),
       over: (c, X, Z, s) => {
-        if (G.racing?.race) drawRace(c, G.racing.race, { P: (x, z) => [X(x), Z(z)], whole: true }); else nav.draw(c, X, Z);
+        if (G.racing?.race) { if (G.racing.race.V.type === 'p2p') nav.draw(c, X, Z); drawRace(c, G.racing.race, { P: (x, z) => [X(x), Z(z)], whole: true }); } else nav.draw(c, X, Z);
         // your race being set out (racing.js editor): the route along the roads, and the points you've tapped
         const RE = G.racing?.editor;
         if (RE) {

@@ -115,3 +115,29 @@ export function draftFactor(a, l) {
   if (Math.abs(l) > w) return 0;
   return (1 - (a - 4) / 20) * (1 - (Math.abs(l) / w) ** 2);
 }
+
+// (v0.96) keeping the field together rival against rival: a little quicker (up to 3.5%) when a long way behind the car
+// in front, so a rival dropped by the one ahead closes back up and races it. gapAhead: metres to the car in front.
+export const packBand = gapAhead => 1 + 0.035 * Math.tanh(Math.max(0, gapAhead - 30) / 160);
+
+// (v0.96) how good a generated circuit is to race (lower is better): how much of it runs back down roads it has
+// already used (head-on reuse), its about-turns, and how far its length is from about 3.2 km. line: [[x, y, z, hw]]
+export function layoutScore(line, length) {
+  const P = line, n = P.length, cell = 10, m = new Map();
+  for (let i = 0; i < n; i++) { const k = Math.floor(P[i][0] / cell) + ',' + Math.floor(P[i][2] / cell); let a = m.get(k); if (!a) m.set(k, a = []); a.push(i); }
+  let reuse = 0, probes = 0;
+  for (let i = 0; i < n; i += 2) {
+    probes++; const p = P[i], cx = Math.floor(p[0] / cell), cz = Math.floor(p[2] / cell); let hit = false;
+    for (let dx = -1; dx <= 1 && !hit; dx++) for (let dz = -1; dz <= 1 && !hit; dz++) for (const j of m.get((cx + dx) + ',' + (cz + dz)) || []) {
+      const di = Math.min(Math.abs(i - j), n - Math.abs(i - j));
+      if (di > 30 && (P[j][0] - p[0]) ** 2 + (P[j][2] - p[2]) ** 2 < 49) { hit = true; break; }
+    }
+    if (hit) reuse++;
+  }
+  let rev = 0;
+  for (let i = 3; i + 3 < n; i += 2) {
+    const h1 = Math.atan2(P[i][2] - P[i - 3][2], P[i][0] - P[i - 3][0]), h2 = Math.atan2(P[i + 3][2] - P[i][2], P[i + 3][0] - P[i][0]);
+    if (Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))) > 2.1) rev++;
+  }
+  return reuse / Math.max(1, probes) * 12 + rev * 0.8 + Math.abs(Math.log(Math.max(1, length) / 3200)) * 2;
+}
