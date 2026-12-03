@@ -24,7 +24,9 @@ export const MODELS = {
   suv: { L: 4.45, W: 1.85, H: 1.66, wb: 2.65, wr: 0.36, prof: 'suv', max: 100, mass: 1700 },
   van: { L: 5.3, W: 2.02, H: 2.35, wb: 3.3, wr: 0.34, prof: 'van', max: 60, mass: 2200 },
   ambulance: { L:5.3,W:2.02,H:2.55,wb:3.3,wr:.35,prof:"van",max:5,mass:3600,livery:3 },
-  fire: { L:7.3,W:2.38,H:3.15,wb:4.1,wr:.44,prof:"van",max:3,mass:8000,livery:2 },
+  // (v0.99.3) the fire engine: the project owner's supplied model, painted as a Green County Fire & Rescue pump
+  // (www/vehicles/fireengine.*, tools/vehicles/bake-fireengine.py): keeps its own livery; its roof lamps are blue beacons
+  fire: { L: 7.6, W: 2.35, H: 2.86, wb: 3.96, wr: 0.57, wx: 0.19, track: 1.99, prof: 'van', max: 3, mass: 8000, pack: 'fire', like: 'van', set: 'fireengine', keepTex: true, noTraffic: true },
   police: { L: 4.75, W: 1.8, H: 1.5, wb: 2.8, wr: 0.32, prof: 'estate', max: 16, mass: 1550, livery: 1 },
   hothatch: { L: 4.28, W: 1.79, H: 1.45, wb: 2.63, wr: 0.33, prof: 'hatch', max: 40, mass: 1350 },
   coupe: { L: 4.64, W: 1.83, H: 1.38, wb: 2.81, wr: 0.34, prof: 'saloon', max: 30, mass: 1550 },
@@ -105,8 +107,9 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
     clearcoatRoughness: full ? 0.09 : 0.22,
   });
   const part = attribute('part', 'float'), t = texture(tex, uv()).rgb, ip = attribute('iPaint', 'vec3'), st = attribute('iState', 'vec4');
-  const glass = step(0.5, part).mul(step(part, 1.5)), lamp = step(1.5, part).mul(step(part, 2.5)), paintPart = step(2.5, part);
-  const body = float(1).sub(glass).sub(lamp).sub(paintPart);
+  // (part 4, v0.99.3: an emergency vehicle's beacons, flashing blue with its siren)
+  const glass = step(0.5, part).mul(step(part, 1.5)), lamp = step(1.5, part).mul(step(part, 2.5)), paintPart = step(2.5, part).mul(step(part, 3.5)), beacon = step(3.5, part);
+  const body = float(1).sub(glass).sub(lamp).sub(paintPart).sub(beacon);
   const custSlot = floor(st.z.add(0.5).mul(0.5));
   const beltY = (def?.H || 1.45) * 0.62, roofY = def?.H || 1.45, halfW = (def?.W || 1.85) * 0.5;
   const cu = customBodyNodes(custSlot, positionGeometry, normalWorld, float(beltY), float(roofY), float(halfW));
@@ -116,7 +119,9 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   let paint = t;
   let paintMask = paintPart;
   // (hueMask: a low-poly textured car whose big triangles straddle paint and trim (the R8): paint by the texel's hue)
-  if (ref && full && hasPart3 && !def?.hueMask) {
+  // (keepTex: a vehicle in its own livery, the fire engine: never repainted)
+  if (def?.keepTex) { paint = t; paintMask = float(0); }
+  else if (ref && full && hasPart3 && !def?.hueMask) {
     const P = vec3(ref[0], ref[1], ref[2]);
     paint = mix(t, finalPaint.mul(lum(t).div(lum(P).max(0.004)).clamp(0.35, 1.6)), paintPart);
     paintMask = paintPart;
@@ -177,7 +182,8 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   const fres = pow(float(1).sub(max(dot(normalWorld, vDir), 0)), 3.2).mul(float(1).sub(burnt));
   const lp = lightPool(positionWorld);
   const bodyGlint = lp.mul(col.add(vec3(0.24).mul(fres).mul(paintMask.add(glass).add(body.mul(0.35)).min(1))));
-  m.emissiveNode = t.mul(head.add(tail)).mul(float(1).sub(burnt)).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(bodyGlint);
+  const siren = fract(floor(st.z.add(0.5)).mul(0.5)).mul(2), bflash = step(0.5, fract(U.t.mul(2.6).add(step(0, positionGeometry.z).mul(0.5))));
+  m.emissiveNode = t.mul(head.add(tail)).mul(float(1).sub(burnt)).add(vec3(0.12, 0.3, 1).mul(beacon).mul(siren).mul(bflash).mul(9).mul(float(1).sub(burnt))).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(bodyGlint);
   return m;
 }
 
@@ -306,7 +312,7 @@ const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, B
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); }
   async loadSet(name, full) {
     try {
       const [J, buf, tex] = await Promise.all([fetch(`vehicles/${name}.json`).then(r => r.json()), fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`vehicles/${name}.jpg`)]);

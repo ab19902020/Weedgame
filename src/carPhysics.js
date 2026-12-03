@@ -48,6 +48,7 @@ export const HANDLING = {
   suv: { kw: 150, vmax: 58, drive: 'A', mu: 0.98, fw: 0.56, cg: 0.68, gears: 6, redline: 5800, assist: 1.2 },
   backhoe: { kw: 70, vmax: 11.5, drive: 'A', mu: 0.9, fw: 0.42, cg: 0.95, gears: 4, redline: 2400, assist: 1.4 },   // (v0.93: about 25 mph flat out)
   van: { kw: 100, vmax: 46, drive: 'F', mu: 0.93, fw: 0.56, cg: 0.78, gears: 6, redline: 4600, assist: 1.2 },
+  fire: { kw: 290, vmax: 32, drive: 'R', mu: 0.98, fw: 0.55, cg: 0.95, gears: 6, redline: 2800, assist: 1.5 },   // (v0.99.3: an 8-tonne pump, rear drive, limited to about 72 mph)
   cashtruck: { kw: 320, vmax: 38, drive: 'R', mu: 1.0, fw: 0.58, cg: 0.8, gears: 6, redline: 3400, assist: 1.5 },   // (v0.95: 9.5 tonnes of armoured truck, tuned to run)
   police: { kw: 170, vmax: 66, drive: 'A', mu: 1.04, fw: 0.57, cg: 0.55, gears: 6, redline: 6200, assist: 0.9 },
   hothatch: { kw: 210, vmax: 70, drive: 'F', mu: 1.1, fw: 0.6, cg: 0.48, gears: 6, redline: 6800, assist: 0.8 },
