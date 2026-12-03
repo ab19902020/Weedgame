@@ -311,7 +311,7 @@ export class CarDynamics {
     // (in a race the dents are only for show: a crash costs you time, not a car that pulls and loses power)
     const dmg = v.racer && this.G.racing?.race ? NO_DMG : v.dmg;
     // ---- controls
-    let thr = 0, brk = 0, hb = false, steerT = 0;
+    let thr = 0, brk = 0, hb = false, steerT = 0, pedal = 0;
     // assists: 1 Easy .. 0 Realistic. Easy gives every car near-full help (the sports cars too); Realistic leaves the
     // light stability and traction control a road car of that sort has (less on the sports cars)
     // knocked by a police car (a PIT or a ram, wanted.js): for a second the stability control can't hold it, so the
@@ -326,6 +326,7 @@ export class CarDynamics {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
       else if (ctl.throttle < -0.05) { if (u > 0.8) brk = -ctl.throttle; else { thr = -ctl.throttle; ph.gear = -1; } }
       // the brake pedal (separate from the accelerator): full pressure at once, and it holds a stopped car still
+      pedal = thr;   // (the accelerator as pressed, before the brake takes it away: revving the engine standing)
       if (ctl.brake > 0.02) { brk = Math.max(brk, ctl.brake); thr *= 1 - Math.min(1, ctl.brake); }
       hb = !!ctl.handbrake;
       // (time since the handbrake was let go: the stability assists come back in over about half a second after it,
@@ -361,6 +362,7 @@ export class CarDynamics {
     // ---- engine and gearbox
     let drive = 0;
     const wheelRpm = Math.abs(u) / P.wr * 60 / (2 * Math.PI);
+    ph.rev = thr;
     ph.shiftT = Math.max(0, ph.shiftT - h);
     if (P.gears===1 && ph.gear>=1) {
       const pedalOnly = v.model==='ebike' && v.fuel===0;
@@ -374,7 +376,11 @@ export class CarDynamics {
       if (thr > 0.05 && rpm > P.redline * (thr > 0.6 ? 0.93 : 0.72) && g < P.gears && ph.shiftT <= 0) { ph.gear++; ph.shiftT = 0.18; }
       else if (g > 1 && (rpm < P.redline * (thr > 0.6 ? 0.42 : 0.28)) && ph.shiftT <= 0) { ph.gear--; ph.shiftT = 0.14; }
       rpm = wheelRpm * P.ratios[ph.gear - 1];
-      const eng = Math.max(rpm, ph.gear === 1 ? 900 + thr * P.redline * 0.42 : 900);   // clutch slip on launch
+      // clutch slip on launch; (v0.99.2) held on the brake or the handbrake, the engine revs freely with the pedal,
+      // most of the way to the redline, as a real one does when you blip it standing
+      const held = Math.abs(u) < 1.5 && (brk > 0.3 || hb) && pedal > 0;
+      const eng = Math.max(rpm, ph.gear === 1 ? 900 + (held ? pedal * P.redline * 0.78 : thr * P.redline * 0.42) : 900);
+      ph.rev = held ? pedal : thr;   // (what the engine sound answers to, audio.js)
       ph.rpm += (Math.min(P.redline * 1.02, eng) - ph.rpm) * Math.min(1, h * 14);
       if (thr > 0 && ph.shiftT <= 0 && rpm < P.redline) {
         const lim = 1 - Math.max(0, dmg[0] - 0.55) * 1.2;    // a smashed front end loses power

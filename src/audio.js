@@ -9,7 +9,7 @@ import v8Bank from './rangeroverCues.json';
 import i4Bank from './inline4Cues.json';
 import sport4Bank from './sport4Cues.json';
 import v8sBank from './v8sCues.json';
-import { soundRpm, rateFor, voiceFor, engineCutoff, rushLevel } from './engineVoice.js';
+import { loadAtSpeed, soundRpm, rateFor, voiceFor, engineCutoff, rushLevel } from './engineVoice.js';
 import streetCues from './streetCues.json';
 import fishCues from './fishingCues.json';
 import boomCues from './explosionCues.json';
@@ -340,8 +340,7 @@ export class Audio {
   packShot(name, x, y, z, gain = 0.5, rate = 1, ui = false) {
     const b = this.packBuf?.[name]; if (!b || !this.on) return false;
     if (ui) { const p = this.G.camera.position; x = p.x; y = p.y; z = p.z; }
-    this.shotFrom(b, [[0, b.duration]], 'p:' + name, x, y, z, gain, 6, rate, ui ? this.bus.dry : this.bus.sfx);
-    return true;
+    return this.shotFrom(b, [[0, b.duration]], 'p:' + name, x, y, z, gain, 6, rate, ui ? this.bus.dry : this.bus.sfx) || true;
   }
   packUi(name, gain = 0.5) { return this.packShot(name, 0, 0, 0, gain, 1, true); }
   // a looping slice of a bank, started at a random point so repeats never line up
@@ -383,7 +382,8 @@ export class Audio {
     const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
     const [start, len] = E.cues[name], s = this.ctx.createBufferSource(), g = this.ctx.createGain();
     s.buffer = E.buf; g.gain.value = gain * calGain(E.cues[name]); s.connect(g); g.connect(this.engineBus || this.outdoors); s.start(0, start, len);
-    return true;
+    s.onended = () => { s.disconnect(); g.disconnect(); };
+    return { source: s, volume: g, len };
   }
   // the street bank arrives: the reverb's impulse response, the EV whine loop
   street(buf) {
@@ -419,36 +419,46 @@ export class Audio {
     s.start(t, at, secs); return true;
   }
   // engine start for the car you get into
+  // (v0.99.2) the start is in step with you: the starter and the catch play while the car sits, the engine's own
+  // loops coming up under them as it fires; the moment you touch the throttle (or the car moves) the start is cut off
+  // in a few hundredths of a second and the running engine answers the pedal at once (update: this.starting)
   engineStart(v, retried) {
     if (!this.on) return;
     if (quietDrive(v.model) || heavyDiesel(v.model)) return;
+    const S = this.starting?.v === v ? this.starting : (this.cutStart(), this.starting = { v, t0: this.ctx?.currentTime ?? 0, shots: [], timer: 0, until: 0 });
+    const t = this.ctx?.currentTime ?? 0, add = (h, catchAt) => { if (h && h.volume) S.shots.push(h); S.until = Math.max(S.until, t + (catchAt ?? (h?.len ? Math.min(1.2, h.len * 0.6) : 0.6))); return !!h; };
+    const next = ms => { clearTimeout(S.timer); S.timer = setTimeout(() => { if (this.starting === S) this.engineStart(v, true); }, ms); };
     // (v0.66) the key turned first; Dez's old banger (Chapter 1) doesn't always catch first time
     if (!retried) {
-      if (v.tune === 'banger' && Math.random() < 0.5 && this.packShot('startfail', v.x, v.y + 0.6, v.z, 0.6)) { setTimeout(() => this.engineStart(v, true), 2300); return; }
+      if (v.tune === 'banger' && Math.random() < 0.5 && add(this.packShot('startfail', v.x, v.y + 0.6, v.z, 0.6), 2.3)) { next(2300); return; }
       // (v0.93) a sports car turns over and catches with a real one's cold start (the starter, the bark and the flare),
       // the engine's own loops taking over as it settles
-      if (ENGINES[engineOf(v.model)]?.sport && this.packShot('coldstart', v.x, v.y + 0.6, v.z, 0.6)) { setTimeout(() => this.engineStart(v, true), 1500); return; }
-      if (this.packShot('ignition', v.x, v.y + 0.6, v.z, 0.45)) { setTimeout(() => this.engineStart(v, true), 380); return; }
+      if (ENGINES[engineOf(v.model)]?.sport && add(this.packShot('coldstart', v.x, v.y + 0.6, v.z, 0.6), 1.5)) { next(1500); return; }
+      if (add(this.packShot('ignition', v.x, v.y + 0.6, v.z, 0.45), 0.38)) { next(380); return; }
     }
     const kind = engineOf(v.model);
-    if(isMotorbike(kind)){
-      this.loadEngine(kind).then(()=>this.engineShot(kind,'start',.7)).catch(e=>console.warn(e));
-      return;
-    }
+    const own = (k, gain) => this.loadEngine(k).then(() => { if (this.starting === S) add(this.engineShot(k, 'start', gain)); }).catch(e => console.warn(e));
+    if (isMotorbike(kind)) { own(kind, 0.7); return; }
     this.loadEngine(kind).catch(e => console.warn(e));
-    if (v.model === 'rangerover') { this.loadEngine('v8').then(() => this.engineShot('v8', 'start', 0.9)).catch(e => console.warn(e)); return; }
-    if (kind === 'v8s') { this.loadEngine('v8s').then(() => this.engineShot('v8s', 'start', 0.7)).catch(e => console.warn(e)); return; }
-    this.play('Car_Engine_Start_Up', v.x, v.y + 0.5, v.z, 0.5);
+    if (v.model === 'rangerover') { own('v8', 0.9); return; }
+    if (kind === 'v8s') { own('v8s', 0.7); return; }
+    add(this.play('Car_Engine_Start_Up', v.x, v.y + 0.5, v.z, 0.5));
+  }
+  // the start sound stopped short (you've pulled away, or got out): a quick fade, not a click
+  cutStart(tau = 0.025) {
+    const S = this.starting; if (!S) return; this.starting = null; clearTimeout(S.timer);
+    const t = this.ctx?.currentTime ?? 0;
+    for (const h of S.shots) { try { h.volume.gain.cancelScheduledValues(t); h.volume.gain.setTargetAtTime(0, t, tau); h.source.stop(t + tau * 6); } catch (e) { } }
   }
   // ---------------------------------------------------------------- one-shots
   play(name, x, y, z, gain = 0.4) {
     // the car's own sounds come from better recordings in the world bank (a real ignition, the Peugeot 308's doors)
     const alias = ALIAS[name];
     if (name === 'Car_Door_Close' && Math.random() < 0.4 && this.packShot('door', x, y, z, gain * 1.1)) return;   // (v0.66: a second door to vary it)
-    if (alias && this.wbank) { this.shot(alias[0], x, z, gain * alias[1], y); return; }
+    if (alias && this.wbank) return this.shot(alias[0], x, z, gain * alias[1], y);
     if (!this.bank) return;
     const options = cues[name];
-    this.shotFrom(this.bank, options, name, x, y, z, gain, 5);
+    return this.shotFrom(this.bank, options, name, x, y, z, gain, 5);
   }
   // a recorded impact from the world bank (breakables.js): lamp, clang, iron, can, pole, wood, tree, treefall,
   // leaves, bin, brick, thud, glass, skid
@@ -456,7 +466,7 @@ export class Audio {
     if (!this.wbank) return;
     const options = world.shots[name]; if (!options) return;
     const gy = y ?? (this.G.tiles.terrain?.(x, z) ?? this.G.brothers.me.y) + 0.5;
-    this.shotFrom(this.wbank, options, 'w:' + name, x, gy, z, gain, 8, 0.94 + Math.random() * 0.12);
+    return this.shotFrom(this.wbank, options, 'w:' + name, x, gy, z, gain, 8, 0.94 + Math.random() * 0.12);
   }
   // a short recording from the footstep bank played right at the listener, at `rate` (the pub games: a heel on
   // tile pitched up is the click of the balls and the cue's tip)
@@ -483,6 +493,7 @@ export class Audio {
     this.shots = (this.shots | 0) + 1;
     source.onended = () => { this.shots--; source.disconnect(); volume.disconnect(); pan.disconnect(); };
     source.start(0, start, length);
+    return { source, volume, len: length / rate };
   }
   // ---------------------------------------------------------------- the drone (drone.js)
   // A real Phantom 4 Pro hovering (tools/audio/build_drone.py), placed at the drone: two copies of the loop, the front
@@ -844,8 +855,18 @@ export class Audio {
     this.carCabin.g.gain.setTargetAtTime(cockpit ? .42 : 0,t,.13);
     if (cockpit) this.carCabin.src?.playbackRate.setTargetAtTime(Math.min(1.6,.82+(pv.rpm||900)/6200),t,.12);
     for (const [k, E] of Object.entries(this.engines)) if (E.ready && k !== kind) E.out.gain.setTargetAtTime(0, t, 0.2);
+    // (v0.99.2) the engine starting: cut short the moment you drive off (the throttle, or the car rolling), let go of
+    // gently once it's caught; until then the running engine swells in under the starter as it fires
+    let startK = 1;
+    { const S = this.starting;
+      if (S) {
+        const dthr = Math.max(pv?.ph?.thr || 0, pv?.ph?.rev || 0), dsp = Math.abs(pv?.sp || 0);
+        if (!pv || S.v !== pv || dthr > 0.12 || dsp > 1.2) this.cutStart();
+        else if (t > S.until + 0.5) this.cutStart(0.12);
+        else startK = Math.max(0, Math.min(1, 1 - (S.until - t) / 0.35));
+      } }
     if (pv && pv.ph) {
-      const ph = pv.ph, rpm = Math.max(kind==='dirtbike' ? 1500 : 700, pv.rpm || 900), thr = ph.thr || 0, sp = Math.abs(pv.sp || 0);
+      const ph = pv.ph, rpm = Math.max(kind==='dirtbike' ? 1500 : 700, pv.rpm || 900), thr = Math.max(ph.thr || 0, ph.rev || 0), sp = Math.abs(pv.sp || 0);
       const E = kind && (this.engines[kind] || (this.loadEngine(kind).catch(e => console.warn(e)), null));
       if (E?.ready) {
         // the two nearest rpm loops, equal-power crossfade, each re-pitched to the exact rpm
@@ -865,9 +886,10 @@ export class Audio {
         const exhLv = (pv.tune && typeof pv.tune === 'object') ? (pv.tune.exhaust | 0) : 0;
         // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
         if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))) : rateFor(srpm, l.rpm, pf * (1 + nos * 0.07)), t, 0.05);
-        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.48 : 0.40) + Math.min(0.15, rpm / 40000) + exhLv * 0.025 + nos * 0.20) * VO.gain, t, 0.06);
+        const hiLoad = loadAtSpeed(thr, sp);
+        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.48 : 0.40) + Math.min(0.15, rpm / 40000) + exhLv * 0.025 + nos * 0.20 + hiLoad * 0.16) * VO.gain * startK, t, 0.06);
         if (E.warm) E.warm.gain.setTargetAtTime(3.2 + exhLv * 0.75 + thr * 1.4, t, 0.08);
-        E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? (2900 + thr*6200 + rpm*.4) * (pv.model === 'kart' ? 0.55 : 1) : engineCutoff(thr, rpm, VO.tone * (1 + exhLv * 0.03)) * (cockpit ? .55 : 1), t, 0.06);
+        E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? (2900 + thr*6200 + rpm*.4) * (pv.model === 'kart' ? 0.55 : 1) : engineCutoff(thr, rpm, VO.tone * (1 + exhLv * 0.03) * (1 + hiLoad * 0.22)) * (cockpit ? .55 : 1), t, 0.06);
         if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); if (!(kind === 'i4' && Math.random() < 0.5 && this.packShot('rev', pv.x, pv.y + 0.5, pv.z, 0.4, VO.pf)) && !(ENGINES[kind]?.sport && Math.random() < 0.5 && this.packShot(Math.random() < 0.5 ? 'rev2' : 'rev3', pv.x, pv.y + 0.5, pv.z, 0.45, VO.pf))) this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
         // a sports engine (or Stage 3+ upgraded exhaust) lifted off at high revs pops and crackles on the overrun
         const gear = ph.gear || 1, shifted = gear > (E.lastGear || gear) && thr > 0.6;
@@ -891,12 +913,13 @@ export class Audio {
       this.gravel.g.gain.setTargetAtTime(Math.min(0.6, sp / 22) * this.offK * (ph.soft ? 0.7 : 1), t, 0.08);
       this.gravel.f.frequency.setTargetAtTime(ph.soft ? 1400 : 5000, t, 0.1);
       this.gravel.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.5, sp / 40), t, 0.1);
-      this.road.g.gain.setTargetAtTime(Math.min(0.5, sp / 40) * (1 - this.offK * 0.85) * (G.world.s.wet > 0.3 ? 1.4 : 1), t, 0.08);
+      const engOn = kind && this.engines[kind]?.ready ? loadAtSpeed(ph.thr || 0, sp) : 0;   // (v0.99.2: the engine on top at speed)
+      this.road.g.gain.setTargetAtTime(Math.min(0.5, sp / 40) * (1 - this.offK * 0.85) * (G.world.s.wet > 0.3 ? 1.4 : 1) * (1 - engOn * 0.3), t, 0.08);
       // the air tearing past at speed, and swelling while the nitro burns
       // (v0.66: it was the "wind" heard through first gear in a quick car, from 40 mph at up to 0.55; now from 55 mph,
       // at most about a third of that, darker, and stretched less: engineVoice.js rushLevel)
       { const nos = pv.boost || 0, inside = G.brothers.cam.car === 3;
-        this.rush.g.gain.setTargetAtTime(rushLevel(sp, nos, inside), t, 0.15); this.rush.f.frequency.setTargetAtTime((inside ? 1200 : 3200) + nos * 2000, t, 0.15);
+        this.rush.g.gain.setTargetAtTime(rushLevel(sp, nos, inside) * (1 - engOn * 0.35), t, 0.15); this.rush.f.frequency.setTargetAtTime((inside ? 1200 : 3200) + nos * 2000, t, 0.15);
         this.rush.src?.playbackRate.setTargetAtTime(0.8 + Math.min(0.3, sp / 150) + nos * 0.15, t, 0.12); }
       this.nosHiss(pv.boost || 0, t);
       this.road.f.frequency.setTargetAtTime((ph.soft ? 900 : 1600) + sp * 40 + (G.world.s.wet > 0.3 ? 3000 : 0), t, 0.1);
