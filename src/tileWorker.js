@@ -2105,8 +2105,12 @@ function build(header, A, lod) {
               yo = below(ox_, oz_);
               // (v1.2.2) and a little further out: a strip of something drawn at the edge (a kerb's apron, a verge's lip)
               // with the drop just beyond it
-              const fx = px + nx * 1.4, fz = pz + nz * 1.4;
-              if (yi - yo <= 1.0 && fx > 0.5 && fz > 0.5 && fx < TILE - 0.5 && fz < TILE - 0.5 && lcAt(fx, fz) !== 3 && !inPoly(rings, fx, fz)) yo = Math.min(yo, below(fx, fz));
+              // (v1.2.3 and to 2 m: a steep grass bank straight off the edge, a trench beside Forbury Road between the
+              // pavement and the square below it, 1.5 m down)
+              for (const reach of [1.4, 2.0]) {
+                const fx = px + nx * reach, fz = pz + nz * reach;
+                if (yi - yo <= 1.0 && fx > 0.5 && fz > 0.5 && fx < TILE - 0.5 && fz < TILE - 0.5 && lcAt(fx, fz) !== 3 && !inPoly(rings, fx, fz)) yo = Math.min(yo, below(fx, fz));
+              }
               ok = yi - yo > 1.0;
             }
             if (!ok) { runs.push(null); continue; }
