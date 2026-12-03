@@ -273,8 +273,13 @@ export class Atmos {
     }
     // fires and explosion flashes (fireFx.js): always in the wet road, ahead of the lamps
     if (G.fireFx) for (const l of G.fireFx.near) list.push([l[0], l[1], l[2], Math.min(4.0, l[6] * 0.6), l[3], l[4], l[5], -1]);
+    // (v0.98) the lights that had a slot last time keep it unless another is clearly nearer: picked afresh every frame,
+    // a lamp's reflection blinked in and out as passing cars took and gave back its slot
+    const was = this._nearKeys || (this._nearKeys = new Set()), key = l => Math.round(l[0] * 2) + ',' + Math.round(l[2] * 2);
+    for (const l of list) if (l[7] >= 0 && was.has(key(l))) l[7] *= 0.55;
     list.sort((a, b) => a[7] - b[7]);
     const active = Math.min(list.length, maxLights);
+    was.clear(); for (let i = 0; i < active; i++) if (list[i][4] !== 0.12) was.add(key(list[i]));
     U.wetLightN.value = active;
     for (let i = 0; i < active; i++) {
       const l = list[i];

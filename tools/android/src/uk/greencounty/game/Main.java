@@ -119,7 +119,7 @@ public class Main extends Activity {
     web.evaluateJavascript("window.dispatchEvent(new Event('gcdevicechange'))", null);
   } }
   @Override protected void onPause() { super.onPause(); web.evaluateJavascript("window.GC&&GC.save&&GC.save.now()", null); web.onPause(); }
-  @Override protected void onResume() { super.onResume(); web.onResume(); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); web.evaluateJavascript("window.GC&&GC.audio&&GC.audio.wake&&GC.audio.wake(true)", null); }
 
   class Bridge {
     @JavascriptInterface public String gameMode() {

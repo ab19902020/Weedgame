@@ -44,6 +44,7 @@ import { Graffiti } from './graffiti.js';
 import { StreetRaces } from './streetRace.js';
 import { sanitizeCustom } from './carCustom.js';
 import { Combat } from './combat.js';
+import { BuildingSmash } from './buildingSmash.js';
 import { Audio } from './audio.js';
 import { Save } from './save.js';
 import { deviceProfile, frameTarget, preferenceKey, presets, qualityFor, tuneGraphics } from './graphics.js';
@@ -157,7 +158,8 @@ G.carDyn = new CarDynamics(G);   // player driving, collisions, struck cars slid
 G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
-G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
+G.breakables = new Breakables(G);
+G.buildingSmash = new BuildingSmash(G);   // (v0.98) cars smashing the brickwork out of buildings and walls   // street furniture, trees, hedges and walls that give way; crash debris
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.props = new PropVehicles(G.scene);   // (v0.93) the farm's backhoe (propVehicles.js)

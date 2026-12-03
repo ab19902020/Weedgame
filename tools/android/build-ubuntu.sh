@@ -3,11 +3,11 @@
 # apksigner (apt-get install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23) and Robolectric's
 # framework jars from Maven Central (org.robolectric:android-all 15 to compile against, 13 for aapt2 to link with:
 # the Ubuntu aapt2 can't read 15's resource table), in ANDROID_ALL (default /opt/abt).
-#   VERSION_CODE=104 bash tools/android/build-ubuntu.sh
+#   VERSION_CODE=105 bash tools/android/build-ubuntu.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."; A=${ANDROID_ALL:-/opt/abt}
 BT=/usr/lib/android-sdk/build-tools/debian; JAR=$A/android-all-15.jar
-VERSION=$(node -p "require('./package.json').version"); CODE=${VERSION_CODE:-104}
+VERSION=$(node -p "require('./package.json').version"); CODE=${VERSION_CODE:-105}
 W=build/android; rm -rf $W; mkdir -p $W/classes $W/assets/www $W/res/mipmap-xxxhdpi $W/res/mipmap-xxhdpi $W/res/mipmap-xhdpi $W/res/mipmap-hdpi $W/res/mipmap-mdpi
 node tools/build.mjs
 python3 tools/android/icon.py $W/res

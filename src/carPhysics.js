@@ -269,7 +269,7 @@ export class CarDynamics {
     const r = v.def.L / 2 + 2 + Math.hypot(v.ph.vx, v.ph.vz) * dt;
     G.tiles.buildingsNear(v.x, v.z, r, (P, s, n, top, base) => {
       if (v.y > top - 0.35 || base > v.y + 1.6) return;
-      c.push({ k: n === 2 ? 'wall' : 'poly', P, s, n });
+      c.push({ k: n === 2 ? 'wall' : 'poly', P, s, n, top, base });
     });
     // lamp posts, trees, street furniture, hedges, fences and garden walls: breakables.js decides what gives way
     if (G.breakables) G.breakables.gather(v.x, v.z, v.y, r, c);
@@ -517,15 +517,15 @@ export class CarDynamics {
             if (d < best) { best = d; bx = px; bz = pz; }
           }
           const d = Math.sqrt(best) || 1e-4;
-          if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01]);
+          if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01, c]);
         }
         // building corners poking into the car's sides
         for (let i = 0; i < n; i++) {
           const x = Q[(s + i) * 2], z = Q[(s + i) * 2 + 1], [lx, lz] = local(x, z);
           if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) continue;
           const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
-          if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]);
-          else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
+          if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px, c]);
+          else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz, c]);
         }
       } else if (c.k === 'wall') {
         const { P: Q, s } = c, ax = Q[s * 2], az = Q[s * 2 + 1], ex = Q[s * 2 + 2] - ax, ez = Q[s * 2 + 3] - az, L2 = ex * ex + ez * ez || 1;
@@ -538,7 +538,7 @@ export class CarDynamics {
             // push to the side of the wall the car's centre is on
             const L = Math.sqrt(L2), nx0 = -ez / L, nz0 = ex / L, side = Math.sign((gx - ax) * nx0 + (gz - az) * nz0) || 1;
             const sd = ((x - ax) * nx0 + (z - az) * nz0) * side;
-            contacts.push([x, z, nx0 * side, nz0 * side, T - sd]);
+            contacts.push([x, z, nx0 * side, nz0 * side, T - sd, c.b ? null : c]);
           }
         }
         for (const [x, z] of [[ax, az], [ax + ex, az + ez]]) {
@@ -576,6 +576,9 @@ export class CarDynamics {
         worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
         this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
+        // (v0.98) a building or a brick wall hit hard enough knocks the brickwork in (buildingSmash.js)
+        const cc = contacts[i][5];
+        if (cc && cc.top != null && -vn > 8.5 && (v.player || v.driven || v.racer)) this.G.buildingSmash?.hit(v, x, z, -vn, nx, nz, cc.top, cc.base);
       }
       // grinding along: sparks from the contact
       if (i === 0 && this.G.breakables) { const tv = Math.abs(this.pointVel(ph, r0x, r0z, -nz, nx)); if (tv > 4) this.G.breakables.scrape(x, v.y || 0, z, ph.vx, ph.vz, tv); }

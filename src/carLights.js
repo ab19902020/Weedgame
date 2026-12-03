@@ -151,6 +151,19 @@ export class CarLights {
     this.headPools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.headPools.frustumCulled = false; this.headPools.count = 0; this.headPools.renderOrder = 2;
     G.scene.add(this.headPools);
+    // ---- (v0.98) the beams in the air: a faint shaft of light from each headlamp of the cars with real beams, the
+    // way a lamp's light shows in the damp night air; much stronger in rain and fog. ks = strength per shaft
+    const sg = new THREE.ConeGeometry(1, 1, 20, 1, true); sg.translate(0, -0.5, 0); sg.rotateZ(Math.PI / 2);
+    const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+    const sq = positionGeometry, sk = attribute('sk', 'float');
+    const sAlong = sq.x.clamp(0, 1), sRad = length(vec3(0, sq.y, sq.z)).div(sAlong.max(0.02));
+    const sFade = pow(float(1).sub(sAlong), float(1.6)).mul(smoothstep(0.0, 0.06, sAlong)).mul(float(1).sub(smoothstep(0.6, 1.0, sRad)).mul(0.6).add(0.4));
+    sm.colorNode = vec3(1.0, 0.93, 0.8).mul(sFade).mul(sk);
+    sm.opacityNode = float(1);
+    this.sk = new THREE.InstancedBufferAttribute(new Float32Array(NH * 2), 1); this.sk.setUsage(THREE.DynamicDrawUsage); sg.setAttribute('sk', this.sk);
+    this.shafts = new THREE.InstancedMesh(sg, sm, NH * 2); this.shafts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.shafts.frustumCulled = false; this.shafts.count = 0; this.shafts.renderOrder = 5;
+    G.scene.add(this.shafts);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
     this._cands = []; this._pcands = []; this._p = [0, 0, 0];
     this.beams = [];
@@ -298,7 +311,7 @@ export class CarLights {
     // ---- the beams: yours first, then the nearest others, preferring cars whose light falls where you can see it
     const fwdCam = G.camera.getWorldDirection(this._v);
     cands.sort((a, b) => (b[0].player ? 1e12 : 0) - (a[0].player ? 1e12 : 0) || a[1] - b[1]);
-    let h = 0;
+    let h = 0, sn = 0;
     const most = G.quality === 'low' ? 1 : NH;   // (Low: only your own headlights light the world)
     if (night > 0.06 || wet > 0.35) for (let ci = 0; ci < cands.length; ci++) {
       if (h >= most) break;
@@ -309,11 +322,26 @@ export class CarLights {
       P.set(v.x + c * L.fx, (v.y || 0) + L.fy, v.z + s * L.fx, L.single ? 0 : L.fz);
       F.set(c, 0, s, full ? 1 : 0);
       const k = (v.player ? 1.0 : 0.65) * Math.min(1, Math.max(night * 1.25, wet * 0.55)) * (L.single ? 0.55 : 1) * (full ? 1.35 : 1) * (1 + wet * 0.22);
-      C.set(1.5 * k, 1.38 * k, 1.12 * k, (full ? 115 : 48) * (1 + wet * 0.15));
+      // (v0.98: three and a half times what it was: against the night's ambient the beam barely showed on the road;
+      // now the road, kerbs and walls ahead are properly lit, and full beam throws light far down the road)
+      C.set(5.4 * k, 5.0 * k, 4.1 * k, (full ? 150 : 62) * (1 + wet * 0.15));
       v._beamF = this._fr;
+      // the shafts in the air (not from inside your own car, where the windscreen's in the way of seeing them)
+      if (!v.camInside && sn < NH * 2 - 1) {
+        const air = Math.min(1, night * 1.2) * (0.05 + Math.min(0.3, rain * 0.32) + Math.min(0.12, (U.fogDensity?.value || 0) * 40)) * (v.player ? 1 : 0.7) * (full ? 1.3 : 1);
+        const len = full ? 42 : 24, rad = full ? 5.5 : 4.2;
+        this._e.set(0, -v.heading, full ? -0.015 : -0.07, 'YXZ'); this._q.setFromEuler(this._e);
+        for (const side of L.single ? [0] : [-1, 1]) {
+          const lz = side * L.fz, px = v.x + c * L.fx + s * lz, pz = v.z + s * L.fx - c * lz;
+          this._m.compose(this._v.set(px, (v.y || 0) + L.fy, pz), this._q, this._s.set(len, rad, rad));
+          this.shafts.setMatrixAt(sn, this._m); this.sk.array[sn] = air; sn++;
+        }
+      }
       h++;
     }
     U.hlN.value = h;
+    this.shafts.count = sn; this.shafts.visible = sn > 0;
+    if (sn) { this.shafts.instanceMatrix.needsUpdate = true; this.sk.needsUpdate = true; }
     // ---- ground light-cone pools (v0.69/v0.71). For a car that also got a real beam above, the full-strength pool lit
     // the same road twice; it adds a soft 40% fill under the beam (v0.69.2), capped by quality preset (v0.71.0)
     for (let i = 0; i < pcands.length && hn < maxHeadPools; i += 6) {
@@ -328,7 +356,7 @@ export class CarLights {
       this._m.compose(this._v.set(ox, y0 + 0.06, oz), this._q, this._s.set(baseLen, 1, baseWid));
       this.headPools.setMatrixAt(hn, this._m);
       const distFade = v.player ? 1 : Math.max(0, 1 - Math.sqrt(d2) / HEAD_POOL_DIST);
-      const inten = (v.player ? 0.38 : 0.24) * Math.min(1, wetOrDusk * 1.15) * (single ? 0.65 : 1) * (full ? 1.25 : 1) * (0.78 + 0.32 * wet) * (0.3 + 0.7 * distFade) * beamed;
+      const inten = (v.player ? 0.62 : 0.36) * Math.min(1, wetOrDusk * 1.15) * (single ? 0.65 : 1) * (full ? 1.25 : 1) * (0.78 + 0.32 * wet) * (0.3 + 0.7 * distFade) * beamed;
       const hi = hn * 4;
       hpArr[hi] = inten; hpArr[hi + 1] = full; hpArr[hi + 2] = wetBoost; hpArr[hi + 3] = single ? 0 : Math.min(0.24, L.fz / baseWid);
       hn++;

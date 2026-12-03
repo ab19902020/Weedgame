@@ -26,7 +26,8 @@ export class LampGlow {
     const size = max(float(1.6), dist.mul(0.0055)).mul(L.w);
     m.vertexNode = cameraProjectionMatrix.mul(centre.add(vec4(positionLocal.xy.mul(size), 0, 0)));
     // fades in beyond the lamps that are really drawn (and their light pools), out into the haze at the far end
-    const near = smoothstep(this.G.budget?.lampDist ? this.G.budget.lampDist * 0.55 : 140, this.G.budget?.lampDist ? this.G.budget.lampDist * 0.95 : 240, dist);
+    // (v0.98: from 40 m, taking over from the lantern's own emissive as it gets too small to draw steadily)
+    const near = smoothstep(40, 80, dist);
     const haze = exp(dist.mul(U.fogDensity).mul(dist.mul(U.fogDensity)).mul(-0.55));
     const r = length(uv().sub(0.5)).mul(2);
     const core = float(1).sub(smoothstep(0.0, 0.25, r)), halo = float(1).sub(smoothstep(0.1, 1.0, r)).pow(2.2);

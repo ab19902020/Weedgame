@@ -951,6 +951,9 @@ export function lampMaterial() {
   const m = std({ roughness: 0.6, metalness: 0.4 });
   const head = attribute('lampHead', 'float');
   m.colorNode = mix(vec3(0.3, 0.31, 0.32), vec3(0.9, 0.85, 0.7), head);
-  m.emissiveNode = vec3(1.0, 0.78, 0.5).mul(head).mul(U.night).mul(6).mul(float(1).sub(smoothstep(425,555,length(positionWorld.xz.sub(cameraPosition.xz)))));
+  // (v0.98) the lantern lit close to; from 45 m out, where it's only a pixel or two across and its bright emissive
+  // shimmered and sparkled from frame to frame (the bloom made it worse), it hands over to the steady glow billboard
+  // (lampGlow.js), which never gets smaller than a few pixels
+  m.emissiveNode = vec3(1.0, 0.78, 0.5).mul(head).mul(U.night).mul(5).mul(float(1).sub(smoothstep(45, 85, length(positionWorld.xz.sub(cameraPosition.xz)))));
   return m;
 }

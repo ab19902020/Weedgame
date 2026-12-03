@@ -123,22 +123,33 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   let bend = 0;
   for (let k = 6; k <= 24; k += 6) { const a = idx(R, r.i + k - 6), b = idx(R, r.i + k), c = idx(R, r.i + k + 6); bend += wrap(Math.atan2(R.Z[c] - R.Z[b], R.X[c] - R.X[b]) - Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a])); }
   const inside = Math.abs(bend) > 0.3 ? -Math.sign(bend) : 0;
-  let block = 1e9, blockV = 0, sidePush = 0, threat = null, along = false;
+  let block = 1e9, blockV = 0, sidePush = 0, threat = null, along = false, yieldK = 1, ttcMin = 9, ttcV = 0, ttcA = 0, crowd = 99, nudge = 0;
   for (const o of others) {
     if (o === v || o.hidden) continue;
     const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 65 * 65) continue;
     const a = dx * fx + dz * fz, l = -dx * fz + dz * fx, oLat = -l;
-    const ov = (o.ph ? o.ph.vx * fx + o.ph.vz * fz : (o.v || 0) * (Math.cos(o.heading) * fx + Math.sin(o.heading) * fz));
-    // (a courtesy margin round you; the rivals race each other closer, the more aggressive closer still)
-    const pad = o.player ? 0.45 : -0.3 * aggr, W = 2.9 + pad;
+    if (Math.abs(l) < 5) crowd = Math.min(crowd, a > 0 ? a : -a * 1.6);   // (how much clear air there is to throw the car sideways in)
+    // (a car ahead sliding through a bend on the handbrake is about to scrub off speed: expect it, rather than be caught out)
+    const ov = (o.ph ? o.ph.vx * fx + o.ph.vz * fz : (o.v || 0) * (Math.cos(o.heading) * fx + Math.sin(o.heading) * fz)) * (o._drift ? 0.72 : 1);
+    // (a courtesy margin round you; the rivals race each other door to door, but with a car's width of air between:
+    // v0.96's negative margin had them leaning on each other, 600-odd side swipes a race weekend in tools/racing/field)
+    const pad = o.player ? 0.55 : 0.45 - 0.15 * aggr, W = 3.15 + pad;
     // 1. side by side: hold the line door to door, edging away only as much as it takes
-    if (a >= -4.8 && a <= 3.0 && Math.abs(l) < W) {
+    if (a >= -5.5 && a <= 5.0 && Math.abs(l) < W) {
       along = true;
-      const push = (W - Math.abs(l)) * (o.player ? 0.85 : 0.6) * (oLat >= 0 ? -1 : 1);
+      const push = (W - Math.abs(l)) * (o.player ? 0.95 : 0.85) * (oLat >= 0 ? -1 : 1);
       if (Math.abs(push) > Math.abs(sidePush)) sidePush = push;
+      // (v0.98) and right alongside, a flick of the wheel away now, not only a new line to drift over to: the line
+      // moves at a couple of metres a second, too slow when two cars are converging into a bend
+      if (Math.abs(l) < 2.5 && a > -4.6 && a < 4.6) { const n = -Math.sign(l) * (2.5 - Math.abs(l)) * 0.22; if (Math.abs(n) > Math.abs(nudge)) nudge = n; }
       if (a > 0.5 && Math.abs(l) < 2.1 + pad && ov < sp) { block = Math.min(block, a + 2.5); blockV = ov; }
+      // (v0.98) racing etiquette into a bend: the car on the outside that isn't clearly ahead gives way to the one on
+      // the inside (it has the line), lifting a touch so the two don't meet at the apex; the inside car keeps its foot in
+      if (inside && Math.sign(oLat) === inside && a > -2.5 && Math.abs(l) < W) yieldK = Math.min(yieldK, 0.93 - 0.03 * (1 - aggr));
       continue;
     }
+    // (v0.98) closing fast on a car in our path: how long till we touch, at this closing speed
+    if (a > 3 && a < 45 && Math.abs(l) < 2.25 && sp > ov + 0.5) { const ttc = (a - 4.7) / (sp - ov); if (ttc < ttcMin) { ttcMin = ttc; ttcV = ov; ttcA = a; } }
     // 2. a racer closing from behind: the one to defend against
     if (a < -3 && a > -24 && Math.abs(l) < 3.6 && (o.racer || o.player) && ov > sp - 1) { if (!threat || a > threat.a) threat = { a, lat: oLat }; continue; }
     // 3. ahead and slower: go for a gap, the inside of the bend coming up if they've left it open
@@ -147,9 +158,11 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
       if (a < block) { block = a; blockV = ov; }
       if (!(r.passT > 0)) {
         const theirs = Math.abs(oLat) > 0.35 ? Math.sign(oLat) : 0;
-        const side = inside && theirs !== inside ? inside : theirs ? -theirs : ((r.lat || 0) >= 0 ? 1 : -1);
-        r.latT = clamp(side * Math.min(3.2, edge(side) * 0.95) + oLat * 0.15, minLat, maxLat);
-        r.passT = 2.6;
+        let side = inside && theirs !== inside ? inside : theirs ? -theirs : ((r.lat || 0) >= 0 ? 1 : -1);
+        // (v0.98) not into a gap that isn't there: room on that side of the road, and nobody already in it
+        const room = s2 => edge(s2) > 1.6 && !others.some(q => q !== v && q !== o && !q.hidden && Math.abs((q.x - v.x) * fx + (q.z - v.z) * fz) < 9 && Math.sign((q.x - v.x) * fz - (q.z - v.z) * fx) === s2 && Math.abs(-(q.x - v.x) * fz + (q.z - v.z) * fx) < 4.2);
+        if (!room(side)) side = room(-side) ? -side : 0;
+        if (side) { r.latT = clamp(side * Math.min(3.2, edge(side) * 0.95) + oLat * 0.15, minLat, maxLat); r.passT = 2.6 + 0.6 * aggr; r.passOn = o; }
       }
     }
   }
@@ -173,8 +186,9 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const turnSign = (ux * vz1 - uz * vx1) / (ul * vl);
   const apexLat = Math.abs(turnSign) > 0.08 ? clamp(-Math.sign(turnSign) * Math.min(2.6, edge(-Math.sign(turnSign))) * Math.min(0.95, Math.abs(turnSign) * 2.4), minLat, maxLat) : 0;
   const baseLat = r.passT > 0 ? (r.latT || 0) : r.wideT > 0 ? -inside * edge(-inside) * 0.7 : r.defT > 0 ? r.defLat : apexLat;
-  const goalLat = sidePush ? clamp((r.lat || 0) + sidePush, minLat, maxLat) : baseLat;
-  r.lat = (r.lat || 0) + clamp(goalLat - (r.lat || 0), -dt * 1.85, dt * 1.85);
+  const goalLat = sidePush || along ? clamp((r.lat || 0) + sidePush, minLat, maxLat) : baseLat;
+  const latRate = sidePush ? 3.2 : 1.85;
+  r.lat = (r.lat || 0) + clamp(goalLat - (r.lat || 0), -dt * latRate, dt * latRate);
   let tx = R.X[j] + nx * r.lat, tz = R.Z[j] + nz * r.lat;
   let shortcutGain = 1;
   // Direct checkpoint / chord shortcut finder (v0.85): cut straight to a faster point ahead or directly to the next checkpoint if clear of buildings
@@ -208,7 +222,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const maxS = steerLock(P, u, ph.surf || 1, 1);
   const q = clamp(delta / maxS, -1, 1), p = steerPrecision(Math.abs(sp), 1);
   let steer = p > 1e-3 ? Math.sign(q) * (-(1 - p) + Math.sqrt((1 - p) ** 2 + 4 * p * Math.abs(q))) / (2 * p) : q;
-  steer = clamp(steer, -1, 1);
+  steer = clamp(steer + nudge * Math.min(1, 12 / Math.max(6, Math.abs(sp))), -1, 1);
   // (a driver's hands, not a servo: the wheel eased over ~60 ms at speed, so rivals turn in smoothly instead of
   // twitching on every line point; at walking pace it's direct for getting out of trouble)
   const tau = Math.abs(sp) > 8 ? 0.06 : 0.02;
@@ -232,18 +246,58 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // behind a slower car with no room to pass: ease down cleanly over a generous gap instead of bumping
   if (block < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, blockV * blockV) + 2 * rivalBrake * Math.max(0, block - 8.5)));
   if (Math.abs(err) > 0.9 && sp > 8) want = Math.min(want, Math.max(8, sp - 4));    // badly off line: slow to get back on
+  want *= yieldK;
+  // (v0.98) about to run into the back of someone: match their speed by the time the gap's gone, on the brakes now
+  let urgent = 0;
+  if (ttcMin < 1.6) { want = Math.min(want, ttcV + Math.max(0, ttcA - 7) * 0.9); if (ttcMin < 0.9) urgent = clamp((0.9 - ttcMin) * 1.6, 0.35, 1); }
   // Crisp full-throttle corner exit when aligned with the road while keeping smooth late braking
   const exitAligned = Math.abs(err) < 0.40;
   let thr = clamp((want - sp) * (exitAligned ? 0.88 : 0.56) + (exitAligned ? 0.18 : 0.06), -1, 1), brkT = 0;
   if (thr < -0.05) { brkT = clamp((sp - want) * 0.24, 0, 0.85); thr = 0; }
   // a foot on the pedal: it goes down over about half a second (never past half in under a quarter: a stab) and
   // comes off quicker
-  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * 1.9);
-  const brk = r.brkF > 0.03 ? r.brkF : 0;
+  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * (urgent || block < 1e9 ? 6 : 1.9));
+  if (urgent) { r.brkF = Math.max(r.brkF, urgent); thr = 0; }
+  let brk = r.brkF > 0.03 ? r.brkF : 0;
   // stuck (against a wall, nosed into a car): back out with the wheel the other way, then on again
   if (r.revT > 0) { r.revT -= dt; return { throttle: -0.8, brake: 0, steer: -r.revSteer, handbrake: false, assists: 1 }; }
   r.stuckT = thr > 0.4 && Math.abs(sp) < 1.2 ? (r.stuckT || 0) + dt : Math.max(0, (r.stuckT || 0) - dt);
   if (r.stuckT > 1.4) { r.stuckT = 0; r.revT = 1.1; r.revSteer = steer || 1; r.unstuck = (r.unstuck || 0) + 1; }
+  // (v0.98) handbrake turn-ins and drifts, as a street racer takes a tight corner: a pull on the handbrake just as it
+  // turns in swings the tail round, then it's back on the power with the assists eased off so the slide is held
+  // through the bend and steered out of on the throttle. Not when there's a car alongside to slide into.
+  const hd = j2 => { const a = idx(R, j2), b = idx(R, j2 + 1); return Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]); };
+  r.hbT = Math.max(0, (r.hbT || 0) - dt); r.driftT = Math.max(0, (r.driftT || 0) - dt); r.hbCool = Math.max(0, (r.hbCool || 0) - dt);
+  if (!globalThis.__noDrift && !r.hbT && !r.driftT && !r.hbCool && !along && urgent === 0 && sp > 12 && crowd > 16 && block >= 1e9) {
+    // the next corner: where the speed the line allows drops below what we're doing now, within a second or so
+    for (let k = 1, d = 0; k <= 14 && d < sp * 1.1 + 6; k++) {
+      const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
+      if (R.VMAX[b] * grip * pace > sp * 0.8) continue;
+      if (r.hbCorner === b) break;
+      let vMin = 1e9; for (let q = 0; q < 12; q++) vMin = Math.min(vMin, R.VMAX[idx(R, b + q)] * grip * pace);
+      const turn = wrap(hd(b + 10) - hd(b - 2)), ang = Math.abs(turn);
+      const tight = ang > 0.95 && vMin < sp * 0.72, flick = !tight && ang > 0.55 && vMin < sp * 0.85 && sp > 17;
+      if (!tight && !flick) break;
+      if (d > sp * (tight ? 0.38 : 0.3) + 3) break;   // (not yet: right at the turn-in)
+      r.hbCorner = b;
+      if (!tight && crowd < 28) break;
+      if (Math.random() > (tight ? 0.55 + 0.45 * aggr : 0.12 + 0.35 * aggr)) break;   // (not every driver, not every time)
+      r.hbT = tight ? 0.2 + 0.25 * Math.min(1, (ang - 0.95) / 1.2) : 0.1 + 0.06 * aggr;
+      r.driftT = r.hbT + (tight ? 0.95 : 0.7); r.hbDir = Math.sign(turn); r.hbCool = 2.2; r.drifts = (r.drifts || 0) + 1;
+      break;
+    }
+  }
+  v._drift = r.hbT > 0 || r.driftT > 0;
+  // (off the brake pedal through the slide, so it comes back on from nothing afterwards, not as a stab)
+  if (v._drift) r.brkF = Math.min(r.brkF || 0, 0.04);
+  if (r.hbT > 0) return { throttle: 0.35, brake: 0, steer: clamp(r.hbDir * 0.95, -1, 1), handbrake: true, assists: 0.4 };
+  if (r.driftT > 0) {
+    // holding the slide: the line's steering (into the slide when the tail's out), power on when pointed down the road;
+    // a slide gone past saving (the car's angle to its path over ~55°) and the assists come straight back
+    const vAng = Math.abs(wrap(Math.atan2(ph.vz, ph.vx) - h)), lost = vAng > 0.95;
+    if (lost) r.driftT = 0;
+    else return { throttle: Math.abs(err) < 0.6 ? Math.max(thr, 0.6) : Math.max(0.3, thr * 0.7), brake: 0, steer, handbrake: false, assists: 0.45 };
+  }
   return { throttle: thr, brake: brk, steer, handbrake: false, assists: 1 };
 }
 

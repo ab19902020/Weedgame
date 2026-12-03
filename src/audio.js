@@ -101,10 +101,36 @@ export class Audio {
         }
       }
     } catch {}
-    const start = () => { if (!this.on) this.init(); removeEventListener('pointerdown', start); removeEventListener('keydown', start); };
+    // (v0.98) made on the first touch or key, and woken on every one after: on a phone a pointerdown isn't a user
+    // gesture (a touchend or click is), so a context made then can start suspended; and the app going into the
+    // background (a call, the home button) suspends it again
+    const EV = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+    const kick = () => { if (!this.on) { try { this.init(); } catch (e) { console.warn('audio init', e); } } else this.wake(true); };
     if (typeof addEventListener === 'function') {
-      addEventListener('pointerdown', start); addEventListener('keydown', start);
+      for (const e of EV) addEventListener(e, kick, { passive: true });
+      addEventListener('focus', () => this.wake(true));
+      addEventListener('pageshow', () => this.wake(true));
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(true); });
     }
+  }
+  // (v0.98) the context asleep (suspended by the browser, 'interrupted' by the phone): ask it to resume, at most twice
+  // a second unless a touch or key just happened (when the browser will allow it)
+  wake(now = false) {
+    const A = this.ctx; if (!A || A.state === 'running' || A.state === 'closed') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const ms = performance.now(); if (!now && ms - (this._wakeT || 0) < 500) return; this._wakeT = ms;
+    A.resume().then(() => this.woke()).catch(() => { });
+  }
+  // back from sleep: the buses straight to their levels (no slow glide up from wherever they froze), the radio rejoined
+  woke() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    for (const [b, g] of Object.entries(this.bus || {})) { try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); } catch (e) { } }
+    try { this.G.radio?.setVolume?.(); } catch (e) { }
+  }
+  // one part of the frame's mix; an error in it is reported once and the rest of the mix carries on
+  guard(name, fn) {
+    try { fn(); } catch (e) { const E = this._errs || (this._errs = new Set()); if (!E.has(name)) { E.add(name); console.warn('audio: ' + name, e); } }
   }
   getMix() { return { ...this.mix }; }
   setMix(key, value) {
@@ -119,8 +145,10 @@ export class Audio {
     else if (key === 'master' && this.G?.radio?.setVolume) this.G.radio.setVolume();
   }
   init() {
-    const A = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const A = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     this.on = true;
+    A.onstatechange = () => { if (A.state === 'running') this.woke(); else this.wake(); };
+    if (A.state !== 'running') A.resume().catch(() => { });
     // Calibrated mastering bus: 28 Hz sub-rumble highpass -> smooth levelling compressor -> makeup -> brickwall limiter
     this.master = A.createGain(); this.master.gain.value = this.mix.master;
     const hp = A.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28; hp.Q.value = 0.7;
@@ -230,7 +258,7 @@ export class Audio {
     this.inside = inside;
     const t = this.ctx.currentTime;
     for (const [node, level] of [[this.outdoors, inside ? 0 : 1], [this.roomTone, inside ? 0.34 : 0]]) {
-      node.gain.cancelAndHoldAtTime(t);
+      if (node.gain.cancelAndHoldAtTime) node.gain.cancelAndHoldAtTime(t); else { node.gain.cancelScheduledValues(t); node.gain.setValueAtTime(node.gain.value, t); }
       node.gain.linearRampToValueAtTime(level, t + 0.12);
     }
   }
@@ -334,6 +362,9 @@ export class Audio {
     Object.assign(E, { ready: true, buf, out, warm, filt, loops, lastThr: 0, cues: bank.cues });
     return E;
     })();
+    // (v0.98) a bank that failed to arrive (a dropped fetch, the phone's asset server busy) is tried again in a few
+    // seconds rather than leaving that car silent for the rest of the session
+    E.loading.catch(e => { console.warn('engine bank', kind, e); setTimeout(() => { if (this.engines[kind] === E) delete this.engines[kind]; }, 4000); });
     return E.loading;
   }
   engineShot(kind, name, gain = 0.8) {
@@ -422,6 +453,11 @@ export class Audio {
     const p = this.G.camera.position; this.shotFrom(this.bank, cues[name], 't:' + name, p.x, p.y, p.z, gain, 5, rate, this.bus.dry);
   }
   shotFrom(buf, options, key, x, y, z, gain, ref, rate = 1, output = this.sfxBus || this.outdoors) {
+    // (v0.98) at most 40 one-shots sounding at once (a wall coming down is dozens of bricks): past that the
+    // quietest new ones are dropped rather than the mix choking; and nothing queued while the context sleeps
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if ((this.shots | 0) >= 40 && gain < 0.6) return;
+    if ((this.shots | 0) >= 56) return;
     let index = Math.floor(Math.random() * options.length);
     if (options.length > 1 && index === this.lastCue.get(key)) index = (index + 1) % options.length;
     this.lastCue.set(key, index);
@@ -432,7 +468,8 @@ export class Audio {
     pan.refDistance = ref;
     this.setPos(pan, x, y, z);
     source.connect(volume); volume.connect(pan); pan.connect(output);
-    source.onended = () => { source.disconnect(); volume.disconnect(); pan.disconnect(); };
+    this.shots = (this.shots | 0) + 1;
+    source.onended = () => { this.shots--; source.disconnect(); volume.disconnect(); pan.disconnect(); };
     source.start(0, start, length);
   }
   // ---------------------------------------------------------------- the drone (drone.js)
@@ -686,7 +723,17 @@ export class Audio {
   // ---------------------------------------------------------------- per frame
   update(dt, G) {
     if (!this.on) return;
+    // (v0.98) the context is woken whenever it is found asleep (a phone suspends it in the background, a touch
+    // that isn't a "gesture" leaves it suspended); and nothing is scheduled while it sleeps, or every frame would
+    // stack another automation event at the same frozen time and the whole lot would play out at once on waking
+    this.wake();
+    if (this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime, cam = G.camera.position, me = G.brothers.me;
+    const inCar = !!me.vehicle, wet = (G.world?.s?.wet || 0) > 0.3, pv = inCar ? G.traffic.byId.get(me.vehicle) : null;
+    let near = [];
+    // (v0.98) each part of the mix on its own: one going wrong (a system not there in some mode) no longer silences
+    // everything after it in the frame
+    this.guard('mix', () => {
     this.setInterior(!!me.inside);
     this.updateMix(G, t);
     // (v0.93) a room's hubbub indoors: the street crowd's murmur, close and dry, loudest in a pub
@@ -699,8 +746,9 @@ export class Audio {
     this.updateDrone(G, t);
     this.updateFire(G, t);
     this.updateSlowmo(G, t);
+    });
+    this.guard('ambience', () => {
     const w = G.world.cur, rain = w.rain;
-    const inCar = !!me.vehicle;
     if (this.bird && !me.inside && !inCar && G.treesNear > 0.35 && rain < 0.3 && t > (this.nextBird || 0)) {
       this.nextBird = t + 24 + Math.random() * 45;
       const hour = G.world.hours();
@@ -727,9 +775,10 @@ export class Audio {
     const crowd = Math.min(1, G.peds.list.filter(p => Math.abs(p.x - cam.x) < 25 && Math.abs(p.z - cam.z) < 25).length / 10);
     this.murmur.g.gain.setTargetAtTime(crowd * 0.05 * (inCar ? 0.2 : 1), t, 0.4);
 
+    });
+    this.guard('traffic', () => {
     // nearest vehicles get engine voices (recorded engine, re-pitched by speed) and tyre roar on the road
-    const near = G.traffic.list.filter(v => !v.parked && !v.player).map(v => [v, (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2]).filter(a => a[1] < 90 * 90).sort((a, b) => a[1] - b[1]).slice(0, this.voices.length);
-    const wet = G.world.s.wet > 0.3;
+    near = G.traffic.list.filter(v => !v.parked && !v.player).map(v => [v, (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2]).filter(a => a[1] < 90 * 90).sort((a, b) => a[1] - b[1]).slice(0, this.voices.length);
     this.voices.forEach((vo, i) => {
       const it = near[i];
       if (!it) { vo.g.gain.setTargetAtTime(0, t, 0.2); vo.tg.gain.setTargetAtTime(0, t, 0.2); return; }
@@ -767,8 +816,8 @@ export class Audio {
         if (tca > 0.3 && tca < 1.6 && Math.hypot(cx, cz) < 7) { v._passT = t; this.nextPass = t + 0.7; this.passBy(v, tca, sp, wet); break; }
       }
     }
-    // the player's own car
-    const pv = inCar ? G.traffic.byId.get(me.vehicle) : null;
+    });
+    this.guard('car', () => {
     // an electric car: its motor whine, rising with the speed
     if (this.ev) { const evOn = pv && quietDrive(pv.model) && pv.model !== 'bicycle' && pv.model !== 'bmx' && !pv.def?.wheels, esp = evOn ? Math.abs(pv.sp || 0) : 0;
       this.ev.g.gain.setTargetAtTime(evOn ? Math.min(0.32, 0.04 + esp / 60 + (pv.ph?.thr || 0) * 0.08) : 0, t, 0.12);
@@ -853,12 +902,16 @@ export class Audio {
       for (const n of [this.squeal, this.screech, this.road, this.gravel, this.scrape, this.wetRoad, this.gravel2]) n.g.gain.setTargetAtTime(0, t, 0.15);
       this.slipWas = 0; this.hbWas = false;
     }
+    });
+    this.guard('horn', () => {
     // let the horn go when the button is released
     if (this.hornV) {
       const H = this.hornV, held = G.input?.held.has('horn') || G.input?.padHorn;
       if (pv) this.setPos(H.p, pv.x, (pv.y || 0) + 0.8, pv.z);
       if (!(held && pv) && t - H.t0 > 0.28) { H.g.gain.setTargetAtTime(0, t, 0.02); H.s.stop(t + 0.15); this.hornV = null; }
     }
+    });
+    this.guard('steps', () => {
     // footsteps
     const running = G.brothers.speedNow > 3;
     if (!inCar && !G.transit.ride && !(G.brothers.actor[G.brothers.active].jumpTime > 0) && !me.swimming && !G.brothers.actor[G.brothers.active].wading && G.brothers.speedNow > .4) {
@@ -874,6 +927,8 @@ export class Audio {
         this.pedSteps.set(ped, t + (ped.speedNow > 3 ? .32 : .53));
       }
     }
+    });
+    this.guard('places', () => {
     // a pelican crossing bleeping while the green man shows (the nearest one within earshot)
     let cx = null;
     for (const c of G.signals.ctl) if (c.peds.length && c.phase === 'W') { const d = Math.hypot(c.x - cam.x, c.z - cam.z); if (d < 40 && (!cx || d < cx[1])) cx = [c, d]; }
@@ -891,5 +946,6 @@ export class Audio {
     const hs = G.emergency?.hoseAt(cam);
     if (hs) this.setPos(this.hose.p, hs[0], hs[1], hs[2]);
     this.hose.g.gain.setTargetAtTime(hs ? 0.6 * (inCar ? 0.45 : 1) : 0, t, 0.25);
+    });
   }
 }
