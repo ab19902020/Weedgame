@@ -249,10 +249,14 @@ export class Brothers {
     const ph = v.ph;
     v.brake = ph.brk > 0.05 || (ph.hb && Math.abs(v.sp) > 0.5);
     v.reversing = ph.gear < 0 && v.sp < -0.1;
-    if (input.consume('beam')) v.fullBeam=!v.fullBeam;
+    // (v0.99.4) the lights switch: Auto (on when it's dark, wet or foggy) -> On -> Full beam -> back to Auto
+    if (input.consume('beam')) {
+      v.lightMode = ((v.lightMode | 0) + 1) % 3; v.fullBeam = v.lightMode === 2;
+      this.G.hud?.toast?.(['Lights: auto', 'Headlights on', 'Full beam'][v.lightMode], 1.1); this.G.haptics?.rumble?.(0.12, 0.15, 40);
+    }
     // (v0.91) the underglow on and off: D-pad left on a pad, U on a keyboard (vehicles.js reads neonOff)
     if (input.consume('neon') && v.custom?.neon > 0) { v.neonOff = !v.neonOff; this.G.hud?.toast?.(v.neonOff ? 'Neon off' : 'Neon on', 1.2); this.G.haptics?.rumble?.(0.15, 0.2, 60); }
-    v.lights = v.fullBeam || G.world.day < 0.6 || G.world.cur.rain > 0.4 || G.world.cur.snow > 0.3 || G.world.cur.fog > 0.006;
+    v.lights = v.lightMode > 0 || v.fullBeam || G.world.day < 0.6 || G.world.cur.rain > 0.4 || G.world.cur.snow > 0.3 || G.world.cur.fog > 0.006;
     me.x = v.x; me.y = v.y; me.z = v.z; me.heading = v.heading;
     this.speedNow = Math.abs(v.sp);
     if (input.consume('horn')) G.events.emit('horn', { x: v.x, z: v.z, v });
@@ -443,7 +447,7 @@ export class Brothers {
       // (v0.99.3: out of a burning car even while it's still rolling: you bail out, it rolls to a stop)
       const bail = !!(v.fire && !v.fire.out && !v.fire.exploded);
       if (Math.abs(v.sp || 0) > (bail ? 11 : 2)) { G.hud.toast(bail ? 'Too fast to jump out — brake!' : 'Slow down to get out'); return; }
-      v.sp = 0; v.v = 0; v.player = false; v.parked = true; v.owner = v.owner || me.short; v.fullBeam=false; v.lights=false; v.brake = false; v.reversing = false; v.camInside = false; v.seat = null;
+      v.sp = 0; v.v = 0; v.player = false; v.parked = true; v.owner = v.owner || me.short; v.fullBeam=false; v.lightMode=0; v.lights=false; v.brake = false; v.reversing = false; v.camInside = false; v.seat = null;
       if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; v.ph.gear = 1; }
       v.parkedBy = me.short; v.parkedAt = G.world.time;
       const rx = -Math.sin(v.heading), rz = Math.cos(v.heading);

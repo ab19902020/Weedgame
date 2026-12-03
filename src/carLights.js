@@ -15,6 +15,18 @@ import { attribute, uv, vec3, vec4, float, length, smoothstep, cameraPosition, p
 import { U, NH } from './env.js';
 import { CAR_SPECS, carLayout } from './carModel.js';
 import { calibratedLamps } from './lampMeasure.js';
+import { HEADLIGHT_TINTS } from './carCustom.js';
+
+// (v0.99.4) the bulbs fitted in the garage (carCustom HEADLIGHT_TINTS): the lamps' glow, the light on the road and
+// the beam's real light all take their colour; stock bulbs stay the warm white they were
+const TINT = new Map();
+export function bulbOf(v) {
+  const id = v?.custom?.headlight | 0; if (!id) return null;
+  let c = TINT.get(id); if (c) return c;
+  const hex = HEADLIGHT_TINTS[id]?.hex; if (hex == null) return null;
+  const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, m = Math.max(r, g, b) || 1;
+  c = [r / m, g / m, b / m]; TINT.set(id, c); return c;
+}
 
 const MAX = 1400, MAXP = 160, MAXH = 48;
 const HEAD_POOL_DIST = 65;
@@ -141,12 +153,15 @@ export class CarLights {
     const shimmer = sin(positionWorld.x.mul(1.7).add(positionWorld.z.mul(2.1))).mul(0.06).add(0.94);
     const wetSheen = wetCore.mul(wet).mul(0.32).mul(shimmer);
     const hInt = lobes.mul(nearFade).mul(farFade).mul(edgeFade).add(wetSheen.mul(edgeFade)).mul(hp.x);
-    const hCol = mix(vec3(1.0, 0.91, 0.74), vec3(0.92, 0.95, 1.0), full.mul(0.35).add(wet.mul(0.22)));
+    const hCol = mix(vec3(1.0, 0.91, 0.74), vec3(0.92, 0.95, 1.0), full.mul(0.35).add(wet.mul(0.22))).mul(attribute('hc', 'vec3'));
     hm.colorNode = hCol.mul(hInt);
     hm.opacityNode = float(1);
     this.hp = new Float32Array(MAXH * 4);
     this.hpA = new THREE.InstancedBufferAttribute(this.hp, 4); this.hpA.setUsage(THREE.DynamicDrawUsage);
     hg.setAttribute('hp', this.hpA);
+    this.hc = new Float32Array(MAXH * 3).fill(1);
+    this.hcA = new THREE.InstancedBufferAttribute(this.hc, 3); this.hcA.setUsage(THREE.DynamicDrawUsage);
+    hg.setAttribute('hc', this.hcA);
     this.headPools = new THREE.InstancedMesh(hg, hm, MAXH);
     this.headPools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.headPools.frustumCulled = false; this.headPools.count = 0; this.headPools.renderOrder = 2;
@@ -208,10 +223,13 @@ export class CarLights {
       const at = (lx, ly, lz) => lampWorld(M, v, c, s, y0, lx, ly, lz, this._p);
       const single = !!L.single;
       // headlights & ground light-cone pools
-      if (lit && (night > 0.04 || (wet > 0.25 && rain > 0.2))) {
-        if (!inside && night > 0.02) {
+      const bulb = lit ? bulbOf(v) : null, br = bulb ? bulb[0] : 1, bg = bulb ? bulb[1] : 1, bb = bulb ? bulb[2] : 1;
+      // (v0.99.4) switched on by hand (the Beam button: On or Full) they show by day too, as a lit lamp does
+      const manual = v.player && v.lightMode > 0;
+      if (lit && (night > 0.04 || (wet > 0.25 && rain > 0.2) || manual || bulb)) {
+        if (!inside) {
           const full = v.fullBeam ? 1.35 : 1;
-          const kNight = Math.min(1, night * 1.4);
+          const kNight = Math.max(0.55, Math.min(1, night * 1.4));
           const fx = L.fx + 0.01, fy = L.fy;
           const cnt = single ? 1 : 2;
           for (let si = 0; si < cnt; si++) {
@@ -222,8 +240,9 @@ export class CarLights {
             // 3 m streak from 60 degrees off the beam), the streak only looking down the beam
             const on = 0.08 + 0.92 * Math.pow(Math.max(0, Math.min(1, (f + 0.1) / 1.0)), 2.2);
             const k = on * full * kNight;
-            add(px, py, pz, 0.22, 1.9 * k, 1.82 * k, 1.62 * k);   // (v0.90: a tighter halo, so the far lamp no longer hangs past the car's corner)
-            if (f > 0.72 && d2 < 160 * 160) { const e = (f - 0.72) / 0.28; add(px, py, pz, 0.38, 0.55 * k * e, 0.62 * k * e, 0.78 * k * e, 1); }
+            // (v0.99.4: brighter and a touch bigger; they read as headlights on a phone screen now)
+            add(px, py, pz, 0.27, 2.6 * k * br, 2.5 * k * bg, 2.25 * k * bb);   // (v0.90: a tighter halo, so the far lamp no longer hangs past the car's corner)
+            if (f > 0.72 && d2 < 160 * 160) { const e = (f - 0.72) / 0.28; add(px, py, pz, 0.42, 0.7 * k * e * br, 0.78 * k * e * bg, 0.95 * k * e * bb, 1); }
           }
         }
         // instanced ground headlight light-cone pool for player + nearby active/lit vehicles (< 65 m)
@@ -324,7 +343,8 @@ export class CarLights {
       const k = (v.player ? 1.0 : 0.65) * Math.min(1, Math.max(night * 1.25, wet * 0.55)) * (L.single ? 0.55 : 1) * (full ? 1.35 : 1) * (1 + wet * 0.22);
       // (v0.98: three and a half times what it was: against the night's ambient the beam barely showed on the road;
       // now the road, kerbs and walls ahead are properly lit, and full beam throws light far down the road)
-      C.set(5.4 * k, 5.0 * k, 4.1 * k, (full ? 150 : 62) * (1 + wet * 0.15));
+      const bu = bulbOf(v);
+      C.set(5.4 * k * (bu ? bu[0] : 1), 5.0 * k * (bu ? bu[1] : 1), 4.1 * k * (bu ? bu[2] * 1.25 : 1), (full ? 150 : 62) * (1 + wet * 0.15));
       v._beamF = this._fr;
       // the shafts in the air (not from inside your own car, where the windscreen's in the way of seeing them)
       if (!v.camInside && sn < NH * 2 - 1) {
@@ -359,12 +379,14 @@ export class CarLights {
       const inten = (v.player ? 0.62 : 0.36) * Math.min(1, wetOrDusk * 1.15) * (single ? 0.65 : 1) * (full ? 1.25 : 1) * (0.78 + 0.32 * wet) * (0.3 + 0.7 * distFade) * beamed;
       const hi = hn * 4;
       hpArr[hi] = inten; hpArr[hi + 1] = full; hpArr[hi + 2] = wetBoost; hpArr[hi + 3] = single ? 0 : Math.min(0.24, L.fz / baseWid);
+      const bu = bulbOf(v), ci = hn * 3; this.hc[ci] = bu ? bu[0] : 1; this.hc[ci + 1] = bu ? bu[1] : 1; this.hc[ci + 2] = bu ? bu[2] * 1.2 : 1;
       hn++;
     }
     this.headPools.count = hn; this.headPools.visible = hn > 0;
     if (hn) {
       this.headPools.instanceMatrix.clearUpdateRanges(); this.headPools.instanceMatrix.addUpdateRange(0, hn * 16); this.headPools.instanceMatrix.needsUpdate = true;
       this.hpA.clearUpdateRanges(); this.hpA.addUpdateRange(0, hn * 4); this.hpA.needsUpdate = true;
+      this.hcA.clearUpdateRanges(); this.hcA.addUpdateRange(0, hn * 3); this.hcA.needsUpdate = true;
     }
     for (let i = h; i < NH; i++) U['hlC' + i].value.set(0, 0, 0, 1);
   }

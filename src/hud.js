@@ -72,7 +72,7 @@ export class Hud {
           <button id="bJump" class="big" aria-label="Jump">${ICON.jump}<b>Jump</b></button>
         </div>
         <div class="drive" hidden>
-          <button id="bBeam" class="mid" aria-label="Full beam" aria-pressed="false">Beam</button><button id="bNeon" class="mid" aria-label="Neon" aria-pressed="false" hidden>Neon</button><button id="bHorn" class="mid" aria-label="Horn">${ICON.horn}<b>Horn</b></button>
+          <button id="bBeam" class="mid" aria-label="Headlights" aria-pressed="false">Lights</button><button id="bNeon" class="mid" aria-label="Neon" aria-pressed="false" hidden>Neon</button><button id="bHorn" class="mid" aria-label="Horn">${ICON.horn}<b>Horn</b></button>
           <button id="bHand" class="mid" aria-label="Handbrake">${ICON.handbrake}<b>Handbrake</b></button>
           <div id="pBrake" class="pedal brake" role="button" aria-label="Brake"><span>BRAKE</span><em>R</em></div>
           <div id="pGas" class="pedal gas" role="button" aria-label="Accelerator"><span>GAS</span></div>
@@ -360,7 +360,7 @@ export class Hud {
     if(drive!==this._wasDriving){this._wasDriving=drive;if(drive&&steer==='Tilt')I.calibrateTilt();}
     if(drive){
       const v=G.traffic.byId.get(me.vehicle),c=I.driveControls(0);
-      const beam=this.el('bBeam'); beam.setAttribute('aria-pressed',String(!!v?.fullBeam)); beam.classList.toggle('activeBeam',!!v?.fullBeam);
+      const beam=this.el('bBeam'), lm=v?.lightMode|0; if(beam._lm!==lm){ beam._lm=lm; beam.textContent=['Lights','On','Full'][lm]; beam.setAttribute('aria-pressed',String(lm>0)); beam.classList.toggle('activeBeam',lm>0); }
       const nb=this.el('bNeon'), hasN=!!(v?.custom?.neon>0); if(nb.hidden!==!hasN) nb.hidden=!hasN; if(hasN){ const on=!v.neonOff; if(nb._on!==on){ nb._on=on; nb.setAttribute('aria-pressed',String(on)); nb.classList.toggle('activeBeam',on);} }
       const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;
