@@ -63,7 +63,6 @@ export class GameMenu {
         hud.toggleMap(true);
         if (action !== 'atlas') {
           hud.selectPlaces(action === 'shops' ? 'Shops' : 'Houses');
-          hud.el('mKinds').querySelector('[aria-pressed="true"]')?.focus();
         }
       }
     };

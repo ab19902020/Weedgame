@@ -240,7 +240,8 @@ export class MapView {
     else c.drawImage(B.cv, dx, dz, BW * kk, BH * kk);
     const X = x => (x - V.x) * s + W / 2, Z = z => (z - V.z) * s + H / 2;
     extra.over?.(c, X, Z, s);
-    this.furniture(c, W, H, s);
+    this.furniture(c, W, H, s, extra.left || 0);
+    extra.top?.(c, X, Z, s);   // (over the key and the compass: the controller's cursor)
   }
   // the map proper: land, water, roads, buildings, railways and names, centred on V, W x H CSS px; false if some of
   // it hadn't arrived yet (so it's painted again shortly)
@@ -326,7 +327,7 @@ export class MapView {
     const X = x => (x - V.x) * s + W / 2, Z = z => (z - V.z) * s + H / 2;
     // 5. bus stops close in, stations, then the names
     const tr = G.transit;
-    if (tr && s > 0.8) for (const [si] of tr.services || []) {
+    if (tr && s > 0.8 && !this.blipStations) for (const [si] of tr.services || []) {
       const st = G.net.busStops[si]; if (!st) continue; const x = X(st[0]), z = Z(st[1]); if (x < -8 || x > W + 8 || z < -8 || z > H + 8) continue;
       siteIcon(c, x, z, 'bus', 7);
     }
@@ -346,7 +347,7 @@ export class MapView {
     c.lineJoin = 'round'; c.textBaseline = 'middle'; c.textAlign = 'center';
     // railway stations: a red disc, the name beside it where there's room
     const tr = this.G.transit;
-    if (tr?.stations) {
+    if (tr?.stations && !this.blipStations) {
       c.font = '700 11.5px system-ui';
       for (const st of tr.stations) {
         const x = X(st.x), z = Z(st.z); if (x < -10 || x > W + 10 || z < -10 || z > H + 10) continue;
@@ -498,7 +499,7 @@ export class MapView {
     return out.sort((a, b) => net.len[b] - net.len[a]);
   }
   // compass, scale bar and key
-  furniture(c, W, H, s) {
+  furniture(c, W, H, s, left = 0) {
     c.save();
     // compass (the atlas is always north up)
     const cx = W - 34, cz = 112;
@@ -508,7 +509,7 @@ export class MapView {
     c.fillStyle = '#f3ead2'; c.beginPath(); c.moveTo(cx, cz + 15); c.lineTo(cx + 5.5, cz); c.lineTo(cx - 5.5, cz); c.fill();
     c.fillStyle = '#ffffff'; c.font = '800 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', cx, cz - 28);
     // scale bar: alternating black and white blocks
-    const metres = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m * s >= 70) || 5000, w = metres * s, bx = 18, by = H - 66;
+    const metres = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m * s >= 70) || 5000, w = metres * s, bx = 18 + left, by = H - 66;
     c.fillStyle = 'rgba(255,255,255,0.88)'; c.fillRect(bx - 6, by - 18, w + 12, 30);
     for (let q = 0; q < 4; q++) { c.fillStyle = q % 2 ? '#ffffff' : '#1d1d1d'; c.fillRect(bx + q * w / 4, by, w / 4, 5); }
     c.strokeStyle = '#1d1d1d'; c.lineWidth = 1; c.strokeRect(bx, by, w, 5);
@@ -644,6 +645,13 @@ const MARKERS = {
   police: ['#384a9b', 'M12 3l8 3v6q-1 5-8 9-7-4-8-9V6z M8 12l3 3 5-6'],
   district: ['#48665b', 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14m6-12v14'],
   landmark: ['#8b6442', 'M5 19h14 M7 16h10 M9 15l2-11h2l2 11z'],
+  // (v0.97) the rest of what the atlas shows (mapBlips.js)
+  gadget: ['#d9621a', 'M8 3h8v18H8z M11 18h2 M10 6.5h4v6h-4z'],
+  atm: ['#1d7f6a', 'M4 5h16v9H4z M7 8.5h10 M8 14v6h8v-6 M10 17h4'],
+  cash: ['#b88a00', 'M9.5 4h5l-1.5 3h-2z M9 8q-4.5 3.5-3.5 8.5Q6.5 20 12 20t6.5-3.5Q19.5 11.5 15 8z M14.5 11.5a2.2 2.2 0 0 0-4 1.2V17 M9.5 14h4 M9 17h6'],
+  drone: ['#2a7fb8', 'M9.5 10h5v4h-5z M9.5 10L6 6.5 M14.5 10L18 6.5 M9.5 14L6 17.5 M14.5 14l3.5 3.5 M3 6.5h6 M15 6.5h6 M3 17.5h6 M15 17.5h6'],
+  fish: ['#2f7f9c', 'M3 12q5.5-6.5 12-1.5 2.5-3 6-3.5-1.5 5 0 10-3.5-.5-6-3.5Q8.5 18.5 3 12z M7.5 11.5h.1'],
+  farm: ['#7b6a2c', 'M3 11l4-5h10l4 5 M5 10v10h14V10 M9 20v-6h6v6 M9 14l6 6 M15 14l-6 6'],
 };
 const paths = new Map();
 export function siteIcon(c, x, y, kind, radius, rotation = 0, accent) {

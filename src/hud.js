@@ -2,10 +2,11 @@
 import { GameMenu } from './gameMenu.js';
 import { Navigation, distanceLabel } from './navigation.js';
 import { MapView, siteIcon } from './mapView.js';
+import { AtlasUI } from './atlasUI.js';
 import { WEAPONS, BY_KEY } from './weaponsData.js';
 import { DevMenu } from './devMenu.js';
 import { drawRace } from './raceMap.js';
-import { COASTAL_BEACHES, COASTAL_SITES } from './island.js';
+import { COASTAL_BEACHES } from './island.js';
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const TESTSPOTS = [
@@ -81,9 +82,9 @@ export class Hud {
       <div id="wheel" hidden><div class="ring"></div><p class="wName"></p></div>
       <div id="speedo" hidden><b>0</b><small>MPH</small><i></i></div>
       <div id="map" hidden><canvas id="mapC"></canvas><div class="maptools"><div class="atlasTitle">Green County <em>Road Atlas</em></div><button id="mClose">Close</button></div>
-      <div class="atlasPlaces"><button id="mFit" hidden>Route</button><button id="mIsland">Island</button><button id="mMe">Locate</button><button id="mOut" aria-label="Zoom out">−</button><button id="mIn" aria-label="Zoom in">+</button></div>
-      <section class="mapDirectory" aria-label="Find a destination"><nav id="mKinds" aria-label="Location categories"></nav>
-      <div class="placeDetail"><button id="mPrev" aria-label="Previous location">‹</button><div aria-live="polite"><small id="mDistance"></small><strong id="mName"></strong></div><button id="mNext" aria-label="Next location">›</button><button id="mGo">Set waypoint</button></div></section><div class="atlasFooter"><span id="mInfo"></span><button id="mClear">Clear waypoint</button></div></div>
+      <div class="atlasPlaces"><button id="mLegendBtn" aria-pressed="false">Legend</button><button id="mFit" hidden>Route</button><button id="mIsland">Island</button><button id="mMe">Locate</button><button id="mOut" aria-label="Zoom out">−</button><button id="mIn" aria-label="Zoom in">+</button></div>
+      <aside class="mapLegend" id="mLegend" aria-label="Map legend" hidden></aside><section class="mapCard" id="mCard" aria-live="polite" hidden></section>
+      <div class="atlasFooter"><span id="mInfo"></span><button id="mClear">Clear waypoint</button></div></div>
       <div id="dev" class="panel" role="dialog" aria-labelledby="devTitle" hidden></div>
       <div id="perf" hidden></div>`;
     this.mini = root.querySelector('#miniC').getContext('2d');
@@ -135,10 +136,9 @@ export class Hud {
     I.bindButton(this.el('bBeam'),'beam'); I.bindButton(this.el('bNeon'),'neon'); I.bindButton(this.el('bHand'), 'brake', true); I.bindPedals(this.el('pGas'), this.el('pBrake')); I.bindArrows(this.el('sLeft'), this.el('sRight'));
     I.bindButton(this.el('bCam'), 'camera'); I.bindButton(this.el('bMap'), 'map'); I.bindButton(this.el('bPhone'), 'phone'); I.bindButton(this.el('bDev'), 'dev');
     this.el('mClose').onclick = () => this.toggleMap(false);
-    this.el('mMe').onclick = () => { const me = G.brothers.me; this.mapView.x = me.x; this.mapView.z = me.z; this.mapView.s = 1.0; };
-    this.el('mIsland').onclick = () => {
-      this.mapView = { x: -2000, z: -1500, s: Math.max(0.018, Math.min((innerWidth - 48) / 28500, (innerHeight - 170) / 15500)) };
-    };
+    this.el('mMe').onclick = () => this.atlasUI.locate();
+    this.el('mIsland').onclick = () => this.atlasUI.glide(-2000, -1500, Math.max(0.018, Math.min((innerWidth - 48) / 28500, (innerHeight - 170) / 15500)));
+    this.el('mLegendBtn').onclick = () => this.atlasUI.toggleLegend();
     this.mapView = { x: 0, z: 0, s: 0.25 };
     this.nav = new Navigation(G.net);
     const homes = new Set(['nice','trap','terrace','semi','detached','bungalow','cottage']);
@@ -156,52 +156,21 @@ export class Hud {
       Districts: () => G.manifest.districts, Landmarks: () => TESTSPOTS.slice(0,4).map(([name,x,z])=>({name,x,z}))
     };
     this.placeCategories = categories;   // (the phone's Kerb app offers the same places)
-    let results=[], index=0, category='Beaches';
-    const showPlace = (pan = true) => {
-      const p=this.mapPlace=results[index];
-      this.el('mName').textContent=p?.name || 'No locations available';
-      this.el('mDistance').textContent=p ? [index+1+' / '+results.length, distanceLabel(p.distance)+' away', p.district].filter(Boolean).join(' · ') : category;
-      this.el('mGo').disabled=!p;
-      this.el('mPrev').disabled=this.el('mNext').disabled=results.length<2;
-      if(p && pan) Object.assign(this.mapView,{x:p.x,z:p.z,s:Math.max(0.45,this.mapView.s)});
-    };
-    this.selectPlaces = (key=category, pan=true) => {
-      category=key; index=0;
-      const me=G.brothers.me;
-      results=categories[key]().map(s=>{
-        const x=s.dx??s.x, z=s.dz??s.z;
-        return {x,z,name:s.title||s.name,district:s.district,distance:Math.hypot(x-me.x,z-me.z)};
-      }).filter(s=>Number.isFinite(s.distance)).sort((a,b)=>a.distance-b.distance);
-      for(const button of this.el('mKinds').children) button.setAttribute('aria-pressed',String(button.textContent===key));
-      showPlace(pan);
-    };
-    const categoryIcons = { Beaches:'beach', 'Custom Garages':'garage', Houses:'home', 'Brothers’ home':'nice', 'Coastal hotels':'hotel', 'Seaside dining':'restaurant', Shops:'shop', TechZone:'shop', Food:'food', Pubs:'pub', 'Petrol stations':'fuel', Stations:'rail', Buildings:'office', 'Fishing lakes':'landmark', Districts:'district', Landmarks:'landmark' };
-    for(const key of Object.keys(categories)){
-      const button=document.createElement('button'); button.textContent=key;
-      const badge=document.createElement('canvas'); badge.width=badge.height=48; badge.setAttribute('aria-hidden','true');
-      siteIcon(badge.getContext('2d'),24,24,categoryIcons[key],21); button.prepend(badge);
-      button.onclick=()=>{this.selectPlaces(key, true);this.el('mGo').focus({preventScroll:true});}; this.el('mKinds').append(button);
-    }
-    const cycle=step=>{if(results.length){index=(index+step+results.length)%results.length;showPlace(true);}};
-    this.el('mPrev').onclick=()=>cycle(-1); this.el('mNext').onclick=()=>cycle(1);
-    this.el('map').addEventListener('keydown', e=>{
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault(); e.stopPropagation(); cycle(e.key === 'ArrowLeft' ? -1 : 1);
-    });
-    this.el('mGo').onclick=()=>{if(this.mapPlace){this.nav.set({...this.mapPlace});this.nav.update(G.brothers.me);this.drawMap(true);}};
-    G.events?.on('interiors',()=>{if(!this.el('map').hidden)this.selectPlaces(category, false);});
-    this.el('mClear').onclick=()=>{this.nav.set(null);this.drawMap(true);};
-    this.el('mOut').onclick=()=>this.zoomMap(.65);
-    this.el('mIn').onclick=()=>this.zoomMap(1.5);
+    // (the game menu's Shops and Houses: the atlas, at the nearest one)
+    this.selectPlaces = key => { const cat = { Shops: 'shops', Houses: 'houses' }[key]; if (cat) { this.atlasUI.findIdx[cat] = -1; this.atlasUI.findNext(cat, 1); } };
+    this.el('mClear').onclick=()=>{this.nav.set(null);this.atlasUI.select(null);this.drawMap(true);};
+    this.el('mOut').onclick=()=>this.zoomMap(1/1.8);
+    this.el('mIn').onclick=()=>this.zoomMap(1.8);
     this.el('miniC').onclick=()=>this.toggleMap(true);
     this.el('mFit').onclick=()=>{
       const points=[G.brothers.me,this.nav.pin,...(this.nav.route?.pts || [])].filter(Boolean);
       let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
       for(const p of points){left=Math.min(left,p.x);right=Math.max(right,p.x);top=Math.min(top,p.z);bottom=Math.max(bottom,p.z);}
-      this.mapView={x:(left+right)/2,z:(top+bottom)/2,s:Math.max(.018,Math.min(2,(innerWidth-64)/Math.max(1,right-left),(innerHeight-160)/Math.max(1,bottom-top)))};
+      this.atlasUI.glide((left+right)/2,(top+bottom)/2,Math.max(.018,Math.min(2,(innerWidth-64)/Math.max(1,right-left),(innerHeight-160)/Math.max(1,bottom-top))));
     };
-    this.setupMap();
     this.atlas = new MapView(G);   // draws the Road Atlas and the minimap (mapView.js)
+    this.atlas.blipStations = true;   // (stations and bus stops are among the atlas's icons)
+    this.atlasUI = new AtlasUI(this);   // the atlas's controls, icons, legend and cards (atlasUI.js)
     this.menu=new GameMenu(this);
     this.overview = new Map();
     this.feedItems = [];
@@ -444,17 +413,13 @@ export class Hud {
     const c = this.mini, R = S / 2;
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
-      { const reach = (S / 2) / scale; for (const b of COASTAL_BEACHES) { if (Math.abs(b.x - me.x) > reach || Math.abs(b.z - me.z) > reach) continue; siteIcon(c, b.x, b.z, 'beach', 8.5 / scale, -rot); } }
-      if (G.interiors?.ready) { const reach = (S / 2) / scale; for (const site of G.interiors.sites) { if (site.kiosk || Math.abs(site.dx - me.x) > reach || Math.abs(site.dz - me.z) > reach) continue; siteIcon(c, site.dx, site.dz, site.kind, 8 / scale, -rot); } }
-      if (G.fuel?.ready) { const reach = (S / 2) / scale; for (const st of G.fuel.stations) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'fuel', 8 / scale, -rot); } }
-      if (G.garage?.sites) { const reach = (S / 2) / scale; for (const g of G.garage.sites) { if (Math.abs(g.x - me.x) > reach || Math.abs(g.z - me.z) > reach) continue; siteIcon(c, g.x, g.z, 'garage', 8.5 / scale, -rot); } }
+      this.atlasUI.mini(c, me, scale, (S / 2) / scale, rot);   // (v0.97) the atlas's places, never piled up (atlasUI.js)
       // mission start markers (story/markers.js): the main story's and the side quests', pinned to the rim when off it
       G.story?.markers?.drawMini(c, me, scale, (S / 2) / scale, -rot);
       G.cashVans?.drawMini(c, me, scale, (S / 2) / scale, -rot);   // (v0.95) a cash truck on its rounds: the yellow £
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
       if (RC?.race) drawRace(c, RC.race, { px: 1 / scale, rot: -rot });   // (raceMap.js: the route, numbered checkpoints, the others)
-      else if (RC?.ready) { const reach = (S / 2) / scale; for (const st of RC.starts()) { if (Math.abs(st.x - me.x) > reach || Math.abs(st.z - me.z) > reach) continue; siteIcon(c, st.x, st.z, 'race', 9 / scale, -rot); } }
       const W = G.wanted;
       if (W?.level && W.phase === 'search') {
         const f = Math.floor(performance.now() / 320) % 2; c.beginPath(); c.arc(W.last.x, W.last.z, W.searchR(), 0, 7);
@@ -479,6 +444,19 @@ export class Hud {
     c.lineJoin = 'round'; c.lineWidth = 4.5; c.strokeStyle = 'rgba(8,14,22,0.55)'; c.stroke();
     c.lineWidth = 2.4; c.strokeStyle = '#ffffff'; c.stroke(); c.fillStyle = '#2f8cff'; c.fill();
     c.restore();
+    // (v0.97) the waypoint off the disc: pinned to the rim, which way it is
+    const pin = this.nav.pin;
+    if (pin && !G.racing?.race) {
+      const dx = pin.x - me.x, dz = pin.z - me.z, d = Math.hypot(dx, dz);
+      if (d * scale > R - 12) {
+        const rx = dx * Math.cos(rot) - dz * Math.sin(rot), rz = dx * Math.sin(rot) + dz * Math.cos(rot), a = Math.atan2(rz, rx), px = R + Math.cos(a) * (R - 13), pz = R + Math.sin(a) * (R - 13);
+        c.save(); c.translate(px, pz);
+        c.beginPath(); c.moveTo(0, 2); c.bezierCurveTo(-1.5, -1, -7, -4.5, -7, -9); c.arc(0, -9, 7, Math.PI, 0); c.bezierCurveTo(7, -4.5, 1.5, -1, 0, 2);
+        c.fillStyle = '#30414f'; c.fill(); c.lineWidth = 1.8; c.strokeStyle = '#ffde88'; c.stroke();
+        c.fillStyle = '#ffde88'; c.beginPath(); c.arc(0, -9, 2.6, 0, 7); c.fill();
+        c.restore();
+      }
+    }
     const nx = R + Math.cos(rot - Math.PI / 2) * (R - 10), nz = R + Math.sin(rot - Math.PI / 2) * (R - 10);
     dot(c, nx, nz, 7.5, '#14211d', '#e8f3ec', 1.2);
     c.fillStyle = '#ff6b5a'; c.font = '800 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, nz + 0.5);
@@ -499,53 +477,14 @@ export class Hud {
     this.el('road').textContent = `${name || G.districtName(me.x, me.z)} · ${hdg}`;
   }
   // ------------------------------------------------------------------ full map
-  zoomMap(factor) { this.mapView.s=Math.max(.018,Math.min(3,this.mapView.s*factor)); }
-  setupMap() {
-    const cv=this.el('mapC'), pointers=new Map();
-    let tap=null;
-    cv.onpointerdown=e=>{
-      cv.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId,[e.clientX,e.clientY]);
-      tap=pointers.size===1 ? [e.clientX,e.clientY] : null;
-    };
-    cv.onpointermove=e=>{
-      const prev=pointers.get(e.pointerId); if(!prev)return;
-      const x=e.clientX,z=e.clientY,v=this.mapView;
-      if(tap && Math.hypot(x-tap[0],z-tap[1])>12)tap=null;
-      if(pointers.size===2){
-        const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1];
-        const d=Math.hypot(prev[0]-other[0],prev[1]-other[1]);
-        if(d>1)this.zoomMap(Math.hypot(x-other[0],z-other[1])/d);
-      } else if(!tap){v.x-=(x-prev[0])/v.s; v.z-=(z-prev[1])/v.s;}
-      pointers.set(e.pointerId,[x,z]);
-    };
-    cv.onpointerup=e=>{
-      if(tap && pointers.size===1){
-        const rect=cv.getBoundingClientRect(), v=this.mapView;
-        const x=v.x+(e.clientX-rect.left-rect.width/2)/v.s,z=v.z+(e.clientY-rect.top-rect.height/2)/v.s;
-        // (setting out your own race: the tap is its next point, racing.js)
-        if(this.G.racing?.editor){this.G.racing.editTap(x,z);this.raceEditor(true);this.drawMap(true);}
-        else if(this.G.story?.pickDropAt?.(x,z,Math.max(22,30/v.s))){this.drawMap(true);}
-        else {
-          const nearBeach = COASTAL_BEACHES.find(b => Math.hypot(x - b.x, z - b.z) < 240);
-          const nearResort = COASTAL_SITES.find(s => Math.hypot(x - s.cx, z - s.cz) < 160);
-          this.nav.set({x,z,name:nearResort?.name||nearBeach?.name||this.G.roadName(x,z)||this.G.districtName(x,z)||'Dropped pin'});
-          this.nav.update(this.G.brothers.me);
-          this.drawMap(true);
-        }
-      }
-      tap=null; pointers.delete(e.pointerId);
-    };
-    cv.onpointercancel=e=>{tap=null;pointers.delete(e.pointerId);};
-    cv.onwheel=e=>{e.preventDefault();this.zoomMap(e.deltaY<0?1.15:.87);};
-  }
+  zoomMap(factor) { this.atlasUI.zoomAt(factor); }
   toggleMap(on) {
     const m = this.el('map'); on = on ?? m.hidden; m.hidden = !on;
     if (!on && this.G.racing?.editor) this.G.racing.editCancel();
     if (on) {
       const me = this.G.brothers.me, drops = this.G.story?.activeDrops || [];
       this.mapView = { x: me.x, z: me.z, s: 0.14 };
-      this.selectPlaces(undefined, false); this.el('mKinds').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      this.atlasUI.open();
       if (drops.length) {
         let l = me.x, r = me.x, t = me.z, b = me.z;
         for (const d of drops) { l = Math.min(l, d.x); r = Math.max(r, d.x); t = Math.min(t, d.z); b = Math.max(b, d.z); }
@@ -585,33 +524,23 @@ export class Hud {
     const img = new Image(); img.src = `world/overview/${k}.png`; this.overview.set(k, img); return img;
   }
   drawMap(force = false) {
-    const G = this.G, cv = this.el('mapC'), dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    const G = this.G, cv = this.el('mapC'), dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight, UI = this.atlasUI;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); force = true; }
+    const now = performance.now(), dt = Math.min(0.1, (now - (this._mapFT || now)) / 1000); this._mapFT = now;
+    UI.frame(dt);   // (gliding, flinging, held keys)
     // redrawn when the view or what's on it changes, and four times a second for the moving markers
-    const V = this.mapView, nav = this.nav, now = performance.now();
-    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x.toFixed(1) + ',' + nav.pin.z.toFixed(1) + ',' + (nav.route ? 1 : 0) + ',' + (nav.progress | 0) : ''},${G.story?.dropSig?.() || ''}`;
+    const V = this.mapView, nav = this.nav;
+    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x.toFixed(1) + ',' + nav.pin.z.toFixed(1) + ',' + (nav.route ? 1 : 0) + ',' + (nav.progress | 0) : ''},${G.story?.dropSig?.() || ''},${UI.sig()}`;
     if (!force && !this.atlas.pending && sig === this._mapSig && now - (this._mapT || 0) < 250) return;
     this._mapSig = sig; this._mapT = now;
     const c = cv.getContext('2d');
-    // names keep clear of the controls and of your marker
-    const avoid = [];
-    for (const q of this.el('map').querySelectorAll('.maptools,.atlasPlaces,.atlasFooter,.mapDirectory')) { const r = q.getBoundingClientRect(); if (r.width) avoid.push([r.x + r.width / 2, r.y + r.height / 2, r.width + 8, r.height + 8]); }
+    // names keep clear of the controls, of your marker, and of the icons and their names
+    const avoid = UI.avoid();
+    for (const q of this.el('map').querySelectorAll('.maptools,.atlasPlaces,.atlasFooter,.mapLegend,.mapCard')) { if (q.hidden) continue; const r = q.getBoundingClientRect(); if (r.width) avoid.push([r.x + r.width / 2, r.y + r.height / 2, r.width + 8, r.height + 8]); }
     for (const b of G.brothers.b) avoid.push([(b.x - V.x) * V.s + W / 2, (b.z - V.z) * V.s + H / 2 - 8, 64, 58]);
-    for (const b of COASTAL_BEACHES) {
-      const bx = (b.x - V.x) * V.s + W / 2, bz = (b.z - V.z) * V.s + H / 2;
-      if (bx < -200 || bx > W + 200 || bz < -60 || bz > H + 60) continue;
-      const bw = b.name.length * 7; avoid.push([bx, bz, 22, 22], [bx + 13 + bw / 2, bz, bw + 6, 18]);
-    }
-    // and of the buildings you can go into (their marker, and the name beside the main ones)
-    if (G.interiors?.ready) for (const site of G.interiors.sites) {
-      const x = (site.dx - V.x) * V.s + W / 2, z = (site.dz - V.z) * V.s + H / 2; if (x < -200 || x > W + 200 || z < -60 || z > H + 60) continue;
-      const key = site.kind === 'trap' || site.kind === 'nice' || site.kind === 'mall' || site.kind === 'hotel' || site.kind === 'restaurant';
-      avoid.push([x, z, 22, 22]);
-      if (site === G.interiors.sites[0] && G.fuel?.ready) for (const st of G.fuel.stations) { const fx = (st.x - V.x) * V.s + W / 2, fz = (st.z - V.z) * V.s + H / 2; avoid.push([fx, fz, 22, 22]); if (V.s >= 0.12) avoid.push([fx + 13 + st.title.length * 3.3, fz, st.title.length * 6.6 + 6, 18]); }
-      if (V.s >= 0.22 || (key && V.s >= 0.04)) { const w = site.title.length * (key ? 7.4 : 6.6); avoid.push([x + 13 + w / 2, z, w + 6, 18]); }
-    }
+    const leg = UI.legendOpen && !this.el('mLegend').hidden ? this.el('mLegend').getBoundingClientRect() : null;
     this.atlas.atlas(c, V, W, H, {
-      dpr, avoid, ovTile: (i, j) => this.ovTile(i, j),
+      dpr, avoid, ovTile: (i, j) => this.ovTile(i, j), left: leg && leg.bottom > H - 90 ? leg.right : 0,
       over: (c, X, Z, s) => {
         if (G.racing?.race) { if (G.racing.race.V.type === 'p2p') nav.draw(c, X, Z); drawRace(c, G.racing.race, { P: (x, z) => [X(x), Z(z)], whole: true }); } else nav.draw(c, X, Z);
         // your race being set out (racing.js editor): the route along the roads, and the points you've tapped
@@ -628,67 +557,24 @@ export class Hud {
             c.font = '800 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(first ? 'S' : last ? 'F' : String(i), x, z + 0.5);
           });
         }
-        // sandy beaches & coastal coves — visible at every zoom so players always know where beaches are
-        for (const b of COASTAL_BEACHES) {
-          const x = X(b.x), z = Z(b.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
-          siteIcon(c, x, z, 'beach', s < 0.04 ? 8.5 : 10);
-          if (z > 62 && z < H - 78) {
-            c.font = `italic 800 ${s < 0.04 ? 11 : 12}px system-ui`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-            c.strokeStyle = 'rgba(255,252,238,0.96)'; c.lineWidth = 3.5; c.strokeText(b.name, x + 13, z);
-            c.fillStyle = '#6e4208'; c.fillText(b.name, x + 13, z);
-          }
-        }
-        // race starts (racing.js), named when zoomed in
-        if (G.racing?.ready) for (const st of G.racing.starts()) {
-          const x = X(st.x), z = Z(st.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
-          siteIcon(c, x, z, 'race', s < 0.05 ? 8 : 10);
-          if (s >= 0.03 && z > 70 && z < H - 82) { c.font = '800 12px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(st.name, x + 13, z); c.fillStyle = '#3a1d08'; c.fillText(st.name, x + 13, z); }
-        }
-        if (G.fuel?.ready) for (const st of G.fuel.stations) {
-          const x = X(st.x), z = Z(st.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
-          siteIcon(c, x, z, 'fuel', s < 0.05 ? 6 : 8.5);
-          if (s >= 0.12 && z > 70 && z < H - 82) { c.font = '700 11px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(st.title, x + 13, z); c.fillStyle = '#1d2420'; c.fillText(st.title, x + 13, z); }
-        }
-        if (G.garage?.sites) for (const g of G.garage.sites) {
-          const x = X(g.x), z = Z(g.z); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
-          siteIcon(c, x, z, 'garage', s < 0.05 ? 7.5 : 9.5);
-          if (s >= 0.04 && z > 70 && z < H - 82) { c.font = '800 11.5px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(g.name, x + 13, z); c.fillStyle = '#073c52'; c.fillText(g.name, x + 13, z); }
-        }
-        if (G.interiors?.ready) for (const site of G.interiors.sites) {
-          if (site.kiosk) continue;   // a petrol station's shop: the station's pump marker stands for it
-          const x = X(site.dx), z = Z(site.dz); if (x < -30 || x > W + 30 || z < -30 || z > H + 30) continue;
-          const key = site.kind === 'trap' || site.kind === 'nice' || site.kind === 'mall' || site.kind === 'hotel' || site.kind === 'restaurant';
-          siteIcon(c, x, z, site.kind, s < 0.05 && !key ? 5.5 : key ? 10 : 8);
-          if ((s >= 0.22 || (key && s >= 0.04)) && z > 70 && z < H - 82) { c.font = `${key ? 800 : 700} ${key ? 12 : 11}px system-ui`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; const t = key && s < 0.22 ? site.title.replace(/, .*/, '') : site.title; c.strokeText(t, x + 13, z); c.fillStyle = '#1d2420'; c.fillText(t, x + 13, z); }
-        }
-        G.story?.markers?.drawMap(c, X, Z, s, W, H);   // mission start markers (story/markers.js)
-        if(this.mapPlace){
-          c.save(); c.beginPath(); c.arc(X(this.mapPlace.x),Z(this.mapPlace.z),15,0,Math.PI*2);
-          c.strokeStyle='#162d29'; c.lineWidth=5; c.stroke(); c.strokeStyle='#f5d772'; c.lineWidth=3; c.stroke(); c.restore();
-        }
-        // your cars and the police
-        for (const v of G.traffic.list) {
-          const x = X(v.x), z = Z(v.z); if (x < -10 || x > W + 10 || z < -10 || z > H + 10) continue;
-          const kind = v.hidden ? null : v.kind === 'police' ? 'police' : v.owner || v.free ? 'car' : v.kind === 'bus' ? 'bus' : null;
-          if (kind) siteIcon(c, x, z, kind, s < 0.1 ? 5 : 8, 0, v.siren && (Math.floor(now/350)%2) ? '#b44751' : undefined);
-        }
+        UI.draw(c, X, Z, s, W, H, now);   // every place, mission and vehicle (atlasUI.js, mapBlips.js)
         // you, as a needle
         G.brothers.b.forEach(b => {
           const x = X(b.x), z = Z(b.z);
-          {
-            c.save(); c.translate(x, z);
-            c.fillStyle = 'rgba(47,113,212,0.18)'; c.beginPath(); c.arc(0, 0, 20, 0, 7); c.fill();
-            c.rotate(b.heading); c.beginPath(); c.moveTo(13, 0); c.lineTo(-9, -9); c.lineTo(-4.5, 0); c.lineTo(-9, 9); c.closePath();
-            c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#ffffff'; c.stroke(); c.fillStyle = '#2f71d4'; c.fill();
-            c.restore();
-          }
+          c.save(); c.translate(x, z);
+          c.fillStyle = 'rgba(47,113,212,0.18)'; c.beginPath(); c.arc(0, 0, 20, 0, 7); c.fill();
+          c.rotate(b.heading); c.beginPath(); c.moveTo(13, 0); c.lineTo(-9, -9); c.lineTo(-4.5, 0); c.lineTo(-9, 9); c.closePath();
+          c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#ffffff'; c.stroke(); c.fillStyle = b === G.brothers.me ? '#2f71d4' : '#6b8fb8'; c.fill();
+          c.restore();
           c.font = '800 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
           c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(b.short, x, z - 22); c.fillStyle = '#16211c'; c.fillText(b.short, x, z - 22);
         });
       },
+      top: (c, X, Z, s) => UI.drawTop(c, X, Z, s, W, H),   // the way to the waypoint and to you when off the map; the controller's cursor
     });
-    this.el('mInfo').textContent=nav.pin ? nav.pin.name+' · '+(nav.route ? distanceLabel(nav.route.length-nav.progress)+' remaining' : nav.instruction()) : 'Tap anywhere on the map to set a waypoint · drag to explore · pinch to zoom';
-    this.el('mClear').hidden=this.el('mFit').hidden=!nav.pin;
+    const info = nav.pin ? nav.pin.name + ' · ' + (nav.route ? distanceLabel(nav.route.length - nav.progress) + ' remaining' : nav.instruction()) : UI.hint();
+    if (this.el('mInfo').textContent !== info) this.el('mInfo').textContent = info;
+    this.el('mClear').hidden = this.el('mFit').hidden = !nav.pin;
   }
   // ------------------------------------------------------------------ developer menu (devMenu.js)
   get devMenu() { return this._dev ||= new DevMenu(this, TESTSPOTS); }

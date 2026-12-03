@@ -181,6 +181,8 @@ export class Controller {
   // move between the panel's buttons in the direction pushed (D-pad, or the left stick with repeat)
   menu(dt, panel, pad, tap, axis) {
     const G = this.G, H = G.hud, M = H.menu, isMap = panel === H.el('map');
+    // (v0.97) the Road Atlas has its own controls: a cursor, the legend, the cards (atlasUI.js)
+    if (isMap) { H.atlasUI.pad(dt, tap, axis, n => pad.buttons[n]?.value || 0); return; }
     const list = [...panel.querySelectorAll('button,select,input,[tabindex]')].filter(e => e.offsetWidth && !e.disabled);
     let el = list.includes(document.activeElement) ? document.activeElement : null;
     // a panel that has just opened (or changed its buttons) starts on its first button
@@ -192,10 +194,6 @@ export class Controller {
       this.rep -= dt;
       if (key !== this.lastDir || this.rep <= 0) { dir = d; this.rep = key !== this.lastDir ? 0.38 : 0.12; this.lastDir = key; }
     } else if (!dir) { this.lastDir = null; }
-    if (isMap && dir?.[0] && (!el || el.closest('.placeDetail'))) {
-      H.el(dir[0] < 0 ? 'mPrev' : 'mNext').click();
-      dir = null;
-    }
     if (el?.tagName === 'SELECT' && dir && dir[1] === 0) {
       el.selectedIndex = (el.selectedIndex + dir[0] + el.length) % el.length; el.dispatchEvent(new Event('change')); dir = null;
     }
@@ -207,7 +205,6 @@ export class Controller {
     if (tap(X)) { (el || list[0])?.click(); G.haptics?.select(); }
     if (tap(O)) {
       if (panel === M.el) { const back = M.el.querySelector('.preferences button'); if (back?.offsetWidth) back.click(); else M.close(); }
-      else if (isMap) H.toggleMap(false);
       else if (panel === H.el('dev')) H.toggleDev();
       else if (panel === G.interiors?.food?.panel) G.interiors.food.close();
       else {
@@ -216,13 +213,6 @@ export class Controller {
       }
     }
     if (panel === H.el('dev') && (tap(L1) || tap(R1))) H.devMenu.step(tap(L1) ? -1 : 1);   // (tabs)
-    if (isMap) {
-      if (tap(L2)) H.el('mPrev').click();
-      if (tap(R2)) H.el('mNext').click();
-      H.mapView.x += axis(0) * dt * 450 / H.mapView.s; H.mapView.z += axis(1) * dt * 450 / H.mapView.s;
-      if (tap(L1) || tap(R1)) H.zoomMap(tap(L1) ? 0.7 : 1.4);
-      if (tap(TRI)) { const { x, z } = H.mapView; H.nav.set({ x, z, name: G.roadName(x, z) || 'Dropped pin' }); }
-    }
   }
   nearest(from, list, [dx, dy]) {
     const r = from.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
