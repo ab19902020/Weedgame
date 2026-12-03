@@ -4,6 +4,7 @@
 // The building's own shell stays as the world draws it; the interior sits inside it, faces turned inwards, so
 // it can't be seen from outside and you see the street through its windows.
 import * as THREE from 'three/webgpu';
+import { atmScreenTex, atmSignTex, bankBandTex } from './atmScreen.js';
 import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
 import { doorParts, doorMeshes, DOOR_KIND } from './doorModel.js';
@@ -313,12 +314,39 @@ export class Interiors {
     const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.62), new THREE.MeshBasicNodeMaterial({ map: tex || null, color: tex ? 0xffffff : brand, side: THREE.DoubleSide }));
     if (tex) { blade.material.map = tex.clone(); blade.material.map.repeat.set(0.14, 1); blade.material.map.needsUpdate = true; }
     blade.rotation.y = Math.PI / 2; blade.position.set(bx, fy - 0.12, 0.62); holder.add(blade);
-    // the cash machine in the wall beside the doors
-    const ax = Math.min(w / 2 + 1.1, s.W / 2 - 0.6);
-    box(0.78, 1.25, 0.12, ax, lift + 1.05, 0.06, M.steel);
-    box(0.78, 0.18, 0.14, ax, lift + 1.62, 0.07, new THREE.MeshStandardNodeMaterial({ color: brand, roughness: 0.5 }));
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshBasicNodeMaterial({ color: 0x3a7ac8 })); scr.position.set(ax, lift + 1.28, 0.125); holder.add(scr);
-    box(0.36, 0.05, 0.12, ax, lift + 1.0, 0.14, M.frame);
+    // (v0.95) the grand front: a stone cornice with dentils over the fascia, brass lanterns hung from its ends, a stone
+    // threshold, a warm light washing down from under the fascia
+    const BM = this._bankMats; BM.stone ||= new THREE.MeshStandardNodeMaterial({ color: 0xe4dccb, roughness: 0.72 });
+    BM.brass ||= new THREE.MeshStandardNodeMaterial({ color: 0xb8913a, roughness: 0.28, metalness: 0.9 });
+    BM.lamp ||= new THREE.MeshBasicNodeMaterial({ color: 0xffe2a8 }); BM.led ||= new THREE.MeshBasicNodeMaterial({ color: 0xfff6e2 });
+    const px = w / 2 + 0.42;
+    // brass lanterns hung from either end of the fascia on short chains, lit
+    for (const sx of [-1, 1]) {
+      const lx = sx * (fw / 2 - 0.25), ly = fy - 0.78;
+      box(0.03, 0.3, 0.03, lx, ly + 0.28, 0.42, BM.brass); box(0.05, 0.03, 0.3, lx, fy - 0.42, 0.3, BM.brass);
+      box(0.26, 0.05, 0.26, lx, ly + 0.15, 0.42, BM.brass); box(0.2, 0.26, 0.2, lx, ly - 0.02, 0.42, BM.lamp); box(0.24, 0.04, 0.24, lx, ly - 0.17, 0.42, BM.brass);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.025, 0.28, 0.025, lx + dx * 0.105, ly - 0.02, 0.42 + dz * 0.105, BM.brass);
+    }
+    box(fw + 0.6, 0.14, 0.34, 0, fy + 0.52, 0.17, BM.stone); box(fw + 0.4, 0.06, 0.26, 0, fy + 0.62, 0.13, BM.stone);
+    for (let x = -fw / 2 - 0.2; x <= fw / 2 + 0.2; x += 0.3) box(0.12, 0.08, 0.08, x, fy + 0.41, 0.3, BM.stone);    // (dentils)
+    if (lift < 0.06) box(w + 1.5, 0.05, 0.7, 0, 0.025, 0.35, BM.stone);                                              // the threshold (or the step, raised)
+    box(fw - 0.3, 0.025, 0.05, 0, fy - 0.47, 0.2, BM.led);                                                          // the light under the fascia
+    // the window band: the bank's colour and what it does, on the glass across the window beside the doors
+    const bandTex = bankBandTex(brand), bx0 = -fw / 2 + 0.2, bx1 = -px - 0.4;
+    if (bandTex && bx1 - bx0 > 0.8) { const band = new THREE.Mesh(new THREE.PlaneGeometry(bx1 - bx0, 0.3), new THREE.MeshBasicNodeMaterial({ map: bandTex })); band.position.set((bx0 + bx1) / 2, lift + 1.1, 0.03); holder.add(band); }
+    // the cash machine in the wall beside the doors: a steel fascia, the bank's colour over it with a lit sign, the
+    // screen (lit, the bank's welcome), the keypad, the card slot and the cash slot, a canopy light over it
+    const ax = Math.min(Math.max(w / 2 + 1.25, px + 0.85), s.W / 2 - 0.6);
+    box(0.84, 1.35, 0.12, ax, lift + 1.08, 0.06, M.steel);
+    box(0.84, 0.2, 0.15, ax, lift + 1.66, 0.075, new THREE.MeshStandardNodeMaterial({ color: brand, roughness: 0.5 }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.16), new THREE.MeshBasicNodeMaterial({ map: atmSignTex() || null, color: atmSignTex() ? 0xffffff : 0x2fb86a })); sign.position.set(ax, lift + 1.66, 0.152); holder.add(sign);
+    box(0.84, 0.03, 0.3, ax, lift + 1.78, 0.15, M.frame); box(0.7, 0.012, 0.04, ax, lift + 1.763, 0.27, BM.led);
+    const st = atmScreenTex(brand, s.name), scr = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicNodeMaterial({ map: st || null, color: st ? 0xffffff : 0x3a7ac8 }));
+    box(0.48, 0.38, 0.03, ax, lift + 1.3, 0.125, M.frame); scr.position.set(ax, lift + 1.3, 0.142); holder.add(scr);
+    box(0.4, 0.05, 0.16, ax, lift + 1.04, 0.15, M.frame);                                                      // the shelf
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) box(0.045, 0.03, 0.012, ax - 0.06 + k * 0.06, lift + 1.065, 0.17 + r * 0.035, M.steel);   // the keypad
+    box(0.14, 0.03, 0.02, ax + 0.26, lift + 1.2, 0.13, M.frame); box(0.1, 0.008, 0.005, ax + 0.26, lift + 1.2, 0.141, BM.lamp);   // the card slot, lit
+    box(0.3, 0.04, 0.02, ax, lift + 0.86, 0.13, M.frame);                                                       // the cash slot
   }
   // ---------------------------------------------------------------- going in and coming out
   use() {
