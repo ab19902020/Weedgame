@@ -1,274 +1,115 @@
-// Urban street art & graffiti murals on bridge abutment/underpass walls and town-centre alleyways (v0.85).
-// Procedurally painted onto cached transparent CanvasTextures (6 distinct Berkshire street-art styles) and
-// streamed cleanly around G.focus so draw calls and memory stay tiny on mobile WebGPU / WebGL2.
+// Street art where you'd find it (v0.96, replacing the v0.85 text tags): the pieces are streetArt.js's — stencils,
+// tags, chrome throw-ups and full murals — and they go
+//   under the bridges: on the abutment walls facing into the span (tileWorker.js out.abuts), big murals where
+//     there's the wall for one, throw-ups and tags where there isn't; stencils on the piers. Under the A329(M) and
+//     the roads by the Showcase cinema at Winnersh every abutment has a mural (the best wall in Berkshire for it);
+//     elsewhere only in and around the towns, about half of them.
+//   on blank side walls in the town centres: now and then a stencil, more rarely a throw-up or a run of tags.
+// The escape stencil on Reading Gaol is part of the gaol (readingLandmarks.js).
+// Only what's within reach of the focus is in the scene; the pieces share one material each.
 import * as THREE from 'three/webgpu';
+import { PIECES, STENCILS, MURALS, artMaterial } from './streetArt.js';
+import { TOWN_CORES } from './streetDressing.js';
 
-export const GRAFFITI_ZONES = [
-  { id: 'reading',    x: -2400, z:  -480, r: 950 }, // Reading town centre & IDR underpasses
-  { id: 'woodley',    x:  2200, z:   500, r: 750 }, // Woodley precinct & alleyways
-  { id: 'caversham',  x: -2100, z: -1850, r: 650 }, // Caversham bridge & streets
-  { id: 'earley',     x:  -650, z:  1350, r: 650 }, // Earley / London Road
-  { id: 'wokingham',  x:  4400, z:  3100, r: 750 }, // Wokingham town centre
-  { id: 'bracknell',  x:  8200, z:  4200, r: 850 }, // Bracknell town centre & underpasses
-];
+// the underpasses by the Showcase cinema, Winnersh (its building in the map: -2308, -549)
+export const SHOWCASE = { x: -2308, z: -549, r: 520 };
+const RANGE = 220, MAX = 60;
+// nothing painted on the listed buildings: the abbey ruins and the gaol (whose wall has its one piece), the gateway
+export const NO_ART = [{ x: -6960, z: -2555, r: 85 }, { x: -7117, z: -2556, r: 16 }, { x: -7120, z: -2436, r: 12 }];
+const heritage = (x, z) => NO_ART.some(c => Math.hypot(x - c.x, z - c.z) < c.r);
 
-export const GRAFFITI_STYLES = [
-  { text: 'GREEN COUNTY', sub: 'BERKSHIRE CREW', c1: '#38ff7a', c2: '#00e5ff', outline: '#0b0e12', accent: '#ffdd33', crown: true },
-  { text: 'BERKS',        sub: '0118',           c1: '#ff2e93', c2: '#ffb800', outline: '#100814', accent: '#00f0ff', crown: true },
-  { text: 'RDG 0118',     sub: 'UNDERGROUND',    c1: '#ff6a00', c2: '#ffee32', outline: '#120a06', accent: '#ff2a55', crown: false },
-  { text: 'WOODLEY',      sub: 'STREET ART',     c1: '#a855f7', c2: '#22d3ee', outline: '#0e0818', accent: '#facc15', crown: false },
-  { text: 'TRAP DAILY',   sub: 'FM 107.4',       c1: '#ff2244', c2: '#ff9900', outline: '#140608', accent: '#ffffff', crown: true },
-  { text: 'NO LIMIT',     sub: 'UK · 24/7',      c1: '#00f5d4', c2: '#f15bb5', outline: '#091014', accent: '#fee440', crown: false },
-];
-
-// Deterministic integer hash for stable wall selection across streaming reloads
-function hash2(x, z) {
+export function hash2(x, z) {
   let h = (Math.imul(Math.round(x * 2), 374761393) ^ Math.imul(Math.round(z * 2), 668265263)) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
   return (h ^ (h >>> 16)) >>> 0;
 }
-
-function inUrbanZone(x, z) {
-  for (const zn of GRAFFITI_ZONES) {
-    const dx = x - zn.x, dz = z - zn.z;
-    if (dx * dx + dz * dz <= zn.r * zn.r) return true;
-  }
-  return false;
+// how much art a spot gets: 2 by the Showcase, 1 in or near a town, 0 out in the country
+export function artZone(x, z) {
+  if (Math.hypot(x - SHOWCASE.x, z - SHOWCASE.z) < SHOWCASE.r) return 2;
+  for (const c of TOWN_CORES) if (Math.hypot(x - c.x, z - c.z) < c.r + 250) return 1;
+  return 0;
+}
+// what goes on an abutment wall of this width (m) and clear height, or null
+export function abutPiece(h, zone, width, clear) {
+  if (!zone || clear < 1.4 || width < 2.5) return null;
+  if (zone === 1 && h % 100 >= 55) return null;
+  if (width >= 6 && clear >= 2.6 && (zone === 2 || h % 3 === 0)) return MURALS[(h >>> 4) % MURALS.length];
+  return ['chrome', 'tags', 'chrome', 'tags', STENCILS[(h >>> 7) % 3]][(h >>> 9) % 5];
 }
 
 export class Graffiti {
   constructor(G) {
     this.G = G;
-    this.group = new THREE.Group();
-    this.group.name = 'graffiti';
-    G.scene?.add?.(this.group);
-    this.planeGeo = new THREE.PlaneGeometry(1, 1);
-    this.mats = [];
-    this.active = new Map(); // key -> { mesh, x, z }
-    this.bridgeWalls = null;
-    this._scanT = 0;
-    this._lastX = 1e9;
-    this._lastZ = 1e9;
-    this._initMaterials();
+    this.group = new THREE.Group(); this.group.name = 'street art'; G.scene?.add?.(this.group);
+    this.spots = new Map();     // tile key -> [spot]: { key, piece, x, y, z, nx, nz, w, h }
+    this.active = new Map();    // spot key -> mesh
+    this.geo = new THREE.PlaneGeometry(1, 1);
+    this.scanT = 0; this.lastX = 1e9; this.lastZ = 1e9;
+    G.tiles?.listeners?.push((ev, t) => { if (ev === 'load' && t.lod === 0) this.onTile(t); else if (ev === 'unload') this.offTile(t); });
   }
-
-  _initMaterials() {
-    if (typeof document === 'undefined') {
-      for (const st of GRAFFITI_STYLES) {
-        this.mats.push(new THREE.MeshBasicNodeMaterial({ color: st.c1, transparent: true, opacity: 0.92 }));
-      }
-      return;
+  onTile(t) {
+    const D = t.data, ox = D.ox, oz = D.oz, out = [], terr = (x, z) => this.G.tiles.terrain?.(x, z);
+    // the bridges' end walls: (x, z, ux, uz, half width, ground at the face, deck underside), tile-local
+    const A = D.abuts || [];
+    for (let i = 0; i + 6 < A.length; i += 7) {
+      const x = A[i] + ox, z = A[i + 1] + oz, ux = A[i + 2], uz = A[i + 3], e = A[i + 4], g = A[i + 5], top = A[i + 6];
+      const h = hash2(x, z), zone = artZone(x, z), width = Math.min(16, 2 * e * 0.86), clear = top - g - 0.7;
+      const piece = abutPiece(h, zone, width, clear); if (!piece) continue;
+      const P = PIECES[piece]; let w = Math.min(width, (clear) * P.aspect), hh = w / P.aspect;
+      if (!P.mural) { w = Math.min(w, piece === 'tags' ? 9 : 6); hh = w / P.aspect; }
+      out.push({ key: 'a' + Math.round(x * 10) + ',' + Math.round(z * 10), piece, x, z, y: g + 0.35 + hh / 2, nx: ux, nz: uz, w, h: hh });
     }
-    for (let idx = 0; idx < GRAFFITI_STYLES.length; idx++) {
-      const st = GRAFFITI_STYLES[idx];
-      const c = document.createElement('canvas');
-      c.width = 512; c.height = 256;
-      const g = c.getContext('2d');
-      g.clearRect(0, 0, 512, 256);
-
-      // Soft spray-paint mist halo behind the piece
-      const halo = g.createRadialGradient(256, 128, 22, 256, 128, 220);
-      halo.addColorStop(0, st.accent + '66');
-      halo.addColorStop(0.55, st.c2 + '33');
-      halo.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = halo;
-      g.fillRect(0, 0, 512, 256);
-
-      // Dynamic diagonal street-art swoosh / splatter dots
-      g.save();
-      g.translate(256, 132);
-      g.rotate((idx % 2 === 0 ? -1 : 1) * 0.065);
-      for (let d = 0; d < 28; d++) {
-        const sx = ((d * 73 + idx * 41) % 420) - 210;
-        const sy = ((d * 53 + idx * 29) % 160) - 80;
-        const sr = 2 + (d % 5);
-        g.fillStyle = d % 2 ? st.c1 : st.accent;
-        g.globalAlpha = 0.75;
-        g.beginPath();
-        g.arc(sx, sy, sr, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.globalAlpha = 1;
-
-      // Optional 3-point graffiti crown above the piece
-      if (st.crown) {
-        g.fillStyle = st.accent;
-        g.strokeStyle = st.outline;
-        g.lineWidth = 6;
-        g.beginPath();
-        g.moveTo(-46, -62);
-        g.lineTo(-56, -96);
-        g.lineTo(-20, -76);
-        g.lineTo(0, -104);
-        g.lineTo(20, -76);
-        g.lineTo(56, -96);
-        g.lineTo(46, -62);
-        g.closePath();
-        g.fill();
-        g.stroke();
-      }
-
-      // 3D extruded wildstyle shadow + vibrant linear gradient fill + white highlights
-      const fontSize = st.text.length > 9 ? 54 : 68;
-      g.font = `900 italic ${fontSize}px Impact, "Arial Black", system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
-      for (let sh = 10; sh >= 1; sh -= 2) {
-        g.fillStyle = st.outline;
-        g.fillText(st.text, sh, sh);
-      }
-      const grad = g.createLinearGradient(0, -45, 0, 45);
-      grad.addColorStop(0, st.c1);
-      grad.addColorStop(1, st.c2);
-      g.strokeStyle = st.outline;
-      g.lineWidth = 14;
-      g.strokeText(st.text, 0, 0);
-      g.fillStyle = grad;
-      g.fillText(st.text, 0, 0);
-      g.strokeStyle = 'rgba(255,255,255,0.78)';
-      g.lineWidth = 2.2;
-      g.strokeText(st.text, -2, -3);
-
-      // Spray-paint drips hanging off the bottom of letters
-      for (let dr = 0; dr < 10; dr++) {
-        const dx = -165 + dr * 36 + ((idx * 17 + dr * 11) % 14);
-        const len = 14 + ((dr * 19 + idx * 7) % 34);
-        g.fillStyle = dr % 2 ? st.c2 : st.c1;
-        g.fillRect(dx, 26, 4.5, len);
-        g.beginPath();
-        g.arc(dx + 2.25, 26 + len, 3.2, 0, Math.PI * 2);
-        g.fill();
-      }
-
-      // Secondary stencil tag underneath
-      g.font = 'bold 20px system-ui, sans-serif';
-      g.lineWidth = 5;
-      g.strokeStyle = st.outline;
-      g.strokeText(st.sub, 0, 62);
-      g.fillStyle = st.accent;
-      g.fillText(st.sub, 0, 62);
-      g.restore();
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshStandardNodeMaterial({
-        map: tex,
-        transparent: true,
-        alphaTest: 0.08,
-        roughness: 0.85,
-        metalness: 0.02,
-        depthWrite: false,
-      });
-      mat.polygonOffset = true;
-      mat.polygonOffsetFactor = -3;
-      mat.polygonOffsetUnits = -3;
-      this.mats.push(mat);
+    // the piers: a stencil on one face of some of them, near the towns
+    const Pi = D.piers || [];
+    for (let i = 0; i + 7 < Pi.length; i += 8) {
+      const x = Pi[i] + ox, z = Pi[i + 1] + oz, h = hash2(x, z); if (!artZone(x, z) || h % 100 >= 30) continue;
+      const ux = Pi[i + 2], uz = Pi[i + 3], along = Pi[i + 4], across = Pi[i + 5], gr = terr(x, z); if (gr == null) continue;
+      const side = h & 1 ? 1 : -1, nx = -uz * side, nz = ux * side, w = Math.min(1.5, along * 2 * 0.9), hh = w / PIECES.fox.aspect;
+      out.push({ key: 'p' + Math.round(x * 10) + ',' + Math.round(z * 10), piece: STENCILS[(h >>> 5) % 3], x: x + nx * across, z: z + nz * across, y: gr + 0.5 + hh / 2, nx, nz, w, h: hh });
     }
+    this.spots.set(t.key, out);
   }
-
-  _collectBridgeWalls() {
-    const net = this.G.net;
-    if (!net?.edges) return;
-    this.bridgeWalls = [];
-    for (const e of net.edges) {
-      if (!e || (!e.bridge && !(e.layer > 0))) continue;
-      const pts = e.pts;
-      if (!pts || pts.length < 4) continue;
-      const hw = (e.hw || 4.2) + 0.42;
-      // Place graffiti murals on both abutment ends of each bridge / elevated flyover
-      for (const endIdx of [0, pts.length - 2]) {
-        const x0 = pts[endIdx], z0 = pts[endIdx + 1];
-        const x1 = endIdx === 0 ? pts[2] : pts[endIdx - 2];
-        const z1 = endIdx === 0 ? pts[3] : pts[endIdx - 1];
-        const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
-        // Outward side normal perpendicular to bridge direction
-        const nx = -dz / l, nz = dx / l;
-        for (const side of [-1, 1]) {
-          const wx = x0 + nx * hw * side, wz = z0 + nz * hw * side;
-          const h = hash2(wx, wz);
-          if ((h % 100) > 62) continue; // ~62% of bridge abutments tagged
-          this.bridgeWalls.push({
-            key: `br_${Math.round(wx)}_${Math.round(wz)}`,
-            x: wx, z: wz,
-            nx: nx * side, nz: nz * side,
-            w: 4.4, h: 2.1,
-            style: h % this.mats.length,
-          });
-        }
+  offTile(t) { this.spots.delete(t.key); }
+  // blank side walls in the town centres near (fx, fz)
+  walls(fx, fz, add) {
+    const G = this.G; if (!G.tiles?.buildingsNear) return;
+    G.tiles.buildingsNear(fx, fz, 120, (P, s, n, top, base) => {
+      if (top - base < 4.5 || n < 3) return;
+      let a2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) a2 += P[(s + j) * 2] * P[(s + i) * 2 + 1] - P[(s + i) * 2] * P[(s + j) * 2 + 1];
+      const ccw = a2 > 0 ? 1 : -1;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const ax = P[(s + j) * 2], az = P[(s + j) * 2 + 1], bx = P[(s + i) * 2], bz = P[(s + i) * 2 + 1], ex = bx - ax, ez = bz - az, len = Math.hypot(ex, ez);
+        if (len < 6 || len > 22) continue;
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2, h = hash2(mx, mz), zone = artZone(mx, mz);
+        if (zone !== 1 || h % 1000 >= 45 || heritage(mx, mz)) continue;   // one wall in twenty-odd of the qualifying ones
+        const nx = (ccw * ez) / len, nz = (-ccw * ex) / len, g = G.tiles.terrain?.(mx + nx, mz + nz); if (g == null) continue;
+        // (a wall onto a road or another building isn't a side wall: its middle needs open ground a few metres out)
+        if (G.tiles.insideBuilding?.(mx + nx * 3, mz + nz * 3)) continue;
+        const k = (h >>> 6) % 10, piece = k < 6 ? STENCILS[k % 3] : k < 8 ? 'tags' : 'chrome', art = PIECES[piece];
+        const w = Math.min(len * 0.6, piece === 'tags' ? 6 : piece === 'chrome' ? 5 : 1.8), hh = w / art.aspect;
+        add({ key: 'w' + Math.round(mx * 10) + ',' + Math.round(mz * 10), piece, x: mx, z: mz, y: g + (piece === 'tags' ? 0.9 : 0.6) + hh / 2, nx, nz, w, h: hh });
       }
-    }
+    });
   }
-
-  _spawnMural(key, x, y, z, nx, nz, w, h, styleIdx) {
-    if (this.active.has(key) || this.active.size >= 48) return;
-    const mat = this.mats[styleIdx % this.mats.length];
-    if (!mat) return;
-    const mesh = new THREE.Mesh(this.planeGeo, mat);
-    mesh.scale.set(w, h, 1);
-    mesh.position.set(x + nx * 0.06, y, z + nz * 0.06);
-    mesh.rotation.y = Math.atan2(nx, nz);
-    mesh.renderOrder = 2;
-    this.group.add(mesh);
-    this.active.set(key, { mesh, x, z });
+  show(sp) {
+    if (this.active.has(sp.key) || this.active.size >= MAX) return;
+    const m = new THREE.Mesh(this.geo, artMaterial(sp.piece));
+    m.scale.set(sp.w, sp.h, 1); m.position.set(sp.x + sp.nx * 0.06, sp.y, sp.z + sp.nz * 0.06); m.rotation.y = Math.atan2(sp.nx, sp.nz);
+    m.renderOrder = 2; m.receiveShadow = true; m.userData.spot = sp;
+    this.group.add(m); this.active.set(sp.key, m);
   }
-
   update(dt) {
-    const G = this.G;
-    const f = G.focus || G.brothers?.me;
-    if (!f) return;
-    if (!this.bridgeWalls && G.net?.edges) this._collectBridgeWalls();
-    if ((this._scanT -= dt) > 0) return;
-    this._scanT = 1.1;
-
+    const G = this.G, f = G.focus || G.brothers?.me; if (!f) return;
+    if ((this.scanT -= dt) > 0) return;
+    this.scanT = 1.0;
     const fx = f.x, fz = f.z;
-    // Prune murals further than 210 m away
-    for (const [k, item] of this.active) {
-      if (Math.hypot(item.x - fx, item.z - fz) > 210) {
-        this.group.remove(item.mesh);
-        this.active.delete(k);
-      }
-    }
-    if (Math.hypot(fx - this._lastX, fz - this._lastZ) < 18 && this.active.size > 0) return;
-    this._lastX = fx; this._lastZ = fz;
-
-    // 1) Bridge underpass & abutment murals
-    if (this.bridgeWalls) {
-      for (const bw of this.bridgeWalls) {
-        if (this.active.size >= 48) break;
-        if (Math.hypot(bw.x - fx, bw.z - fz) > 165) continue;
-        const gy = G.tiles?.heightAt?.(bw.x, bw.z) ?? G.tiles?.ground?.(bw.x, bw.z);
-        if (gy == null) continue;
-        this._spawnMural(bw.key, bw.x, gy + 1.55, bw.z, bw.nx, bw.nz, bw.w, bw.h, bw.style);
-      }
-    }
-
-    // 2) Town-centre alleyway & side-wall building murals
-    if (G.tiles?.buildingsNear && inUrbanZone(fx, fz)) {
-      G.tiles.buildingsNear(fx, fz, 130, (P, s, n, top, base) => {
-        if (this.active.size >= 48 || top - base < 3.0 || n < 3) return;
-        // Compute polygon signed area to guarantee outward-facing wall normals
-        let area2 = 0;
-        for (let i = 0, j = n - 1; i < n; j = i++) {
-          area2 += P[(s + j) * 2] * P[(s + i) * 2 + 1] - P[(s + i) * 2] * P[(s + j) * 2 + 1];
-        }
-        const ccw = area2 > 0 ? 1 : -1;
-        for (let i = 0, j = n - 1; i < n; j = i++) {
-          if (this.active.size >= 48) return;
-          const ax = P[(s + j) * 2], az = P[(s + j) * 2 + 1];
-          const bx = P[(s + i) * 2], bz = P[(s + i) * 2 + 1];
-          const ex = bx - ax, ez = bz - az, len = Math.hypot(ex, ez);
-          if (len < 4.5 || len > 24) continue;
-          const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-          const h = hash2(mx, mz);
-          if ((h % 100) >= 24) continue; // ~24% of qualifying urban alleyway walls
-          // Outward normal in (x, z)
-          const nx = (ccw * ez) / len, nz = (-ccw * ex) / len;
-          const key = `bld_${Math.round(mx)}_${Math.round(mz)}`;
-          const mw = Math.min(4.6, len * 0.68);
-          this._spawnMural(key, mx, base + 1.50, mz, nx, nz, mw, 2.0, h % this.mats.length);
-        }
-      });
-    }
+    for (const [k, m] of this.active) { const sp = m.userData.spot; if (Math.hypot(sp.x - fx, sp.z - fz) > RANGE + 20) { this.group.remove(m); this.active.delete(k); } }
+    if (Math.hypot(fx - this.lastX, fz - this.lastZ) < 15) return;
+    this.lastX = fx; this.lastZ = fz;
+    const near = [];
+    for (const list of this.spots.values()) for (const sp of list) { const d = Math.hypot(sp.x - fx, sp.z - fz); if (d < RANGE) near.push([d, sp]); }
+    if (artZone(fx, fz)) this.walls(fx, fz, sp => near.push([Math.hypot(sp.x - fx, sp.z - fz), sp]));
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, sp] of near) this.show(sp);
   }
 }

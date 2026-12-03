@@ -1418,6 +1418,7 @@ function build(header, A, lod) {
   const railSegs = []; { let ci = 0; for (const n of A.railN) { for (let q = 0; q + 1 < n; q++) railSegs.push(A.railC[(ci + q) * 2] / 10, A.railC[(ci + q) * 2 + 1] / 10, A.railC[(ci + q + 1) * 2] / 10, A.railC[(ci + q + 1) * 2 + 1] / 10); ci += n; } }
   const clearOf = c => c === 1 || c === 2 || c === 4 || c === 9 || c === 10 || c === 12;
   const site = {
+    abuts: [],   // (v0.96) every abutment wall drawn: x, z, the span's direction, half width, its foot, the deck's underside (out.abuts)
     piers: [],   // every pier drawn: x, z, its axis, half length along it and half width across, foot and top (out.piers)
     ok: (x, z) => {
       for (const [dx, dz] of [[0, 0], [0.9, 0.9], [-0.9, 0.9], [0.9, -0.9], [-0.9, -0.9]]) { const px = x + dx, pz = z + dz; if (px < 0 || pz < 0 || px >= TILE || pz >= TILE) continue; if (clearOf(lcAt(px, pz))) return false; }
@@ -1658,6 +1659,7 @@ function build(header, A, lod) {
   out.decks = new Int32Array(deckSegs);
   out.deckLines = new Float32Array(deckLines);
   out.piers = new Float32Array(site.piers);
+  out.abuts = new Float32Array(site.abuts);
   buildBarriers(S, header.ix, header.iz, ox, oz);
   // ---------------- rails
   {
@@ -2334,6 +2336,7 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
     if (site && !site.wallOk(x0 + nx * e, z0 + nz * e, x0 - nx * e, z0 - nz * e)) continue;   // never across a road or the railway
     const g = Math.min(inner, hAt(x0 + nx * e, z0 + nz * e), hAt(x0 - nx * e, z0 - nz * e)) - 1.1;
     if (site && !site.supportOk(x0,z0,nx,nz,e,0.15,g,y0-1.2)) continue;
+    if (site && site.abuts) site.abuts.push(x0, z0, ux, uz, e, inner, y0 - 1.2);
     const a = [x0 + nx * e, y0 - 1.2, z0 + nz * e], b = [x0 - nx * e, y0 - 1.2, z0 - nz * e];
     quad(S, [a[0], g, a[2]], [b[0], g, b[2]], b, a, [ux, 0, uz], null, [0]);
     quad(S, b, a, [a[0], g, a[2]], [b[0], g, b[2]], [-ux, 0, -uz], null, [0]);
@@ -2343,6 +2346,9 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
 // Piers where a deck stands well above the ground: one in the central reservation of each dual carriageway it
 // passes over, and every ~22 m elsewhere, always clear of the carriageways, railway lines, paths and water
 // beneath (site.under: what passes under a line; site.ok: the land cover at a spot)
+// (v0.96) Reading's landmarks modelled by hand (readingLandmarks.js): the map's footprint is handed over, its collision kept
+const HAND_BUILT = /^(Reading Gaol|Abbey Ruins|The Abbey Gateway|Thames Tower|The Blade|Verto|Forbury Place)$/;
+const HAND_BY_INDEX = { '-30_-11:1': 'Station Hill One', '-30_-11:2': 'Station Hill Tower' };
 function piers(S, pts, w, hAt, site) {
   const hw = w / 2;
   for (const o of (w > 8 ? [-hw * 0.6, hw * 0.6] : [0])) {
@@ -2601,8 +2607,9 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     const rings = footprints[bi];
     const outer = rings[0];
     if(cls<=3 || shop || [6,7,8,10].includes(cls))destinations.push({x:ox+outer.reduce((sum,v)=>sum+v[0],0)/outer.length,z:oz+outer.reduce((sum,v)=>sum+v[1],0)/outer.length,kind:shop||cls===7?'shop':cls<=3?'home':'work',name:header.bn[bi]||''});
-    if (m[14] > 0.5) { // hand-authored landmark: hand the footprint over, keep collision
-      landmarks.push({ name: header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
+    const handName = HAND_BUILT.test(bname) ? bname : HAND_BY_INDEX[header.ix + '_' + header.iz + ':' + bi];
+    if (m[14] > 0.5 || handName) { // hand-authored landmark: hand the footprint over, keep collision
+      landmarks.push({ name: handName || header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
       col.push(colPts.length / 2, outer.length, header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4, base);
       colLow.push(low);
       for (const [x, z] of outer) colPts.push(x + ox, z + oz);

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { VehicleFires } from '../../../src/vehicleFire.js';
 import { racingDriver, prepare } from '../../../src/racing.js';
-import { Graffiti, GRAFFITI_ZONES, GRAFFITI_STYLES } from '../../../src/graffiti.js';
+import { Graffiti, artZone, abutPiece, SHOWCASE } from '../../../src/graffiti.js';
+import { PIECES, MURALS } from '../../../src/streetArt.js';
 
 function makeMockG() {
   const traffic = { list: [], byId: new Map() };
@@ -108,31 +109,23 @@ test('v0.85: Car Garages include upgraded exterior canopy/signage and interior w
   assert.match(garageSrc, /Cylindrical blue air compressor tank/);
 });
 
-test('v0.85: Graffiti system defines Berkshire urban zones, 6 street-art styles, and spawns bridge & alley murals', () => {
-  assert.ok(GRAFFITI_ZONES.length >= 6);
-  assert.ok(GRAFFITI_STYLES.length >= 6);
-  const G = makeMockG();
-  // Focus in Reading centre with a nearby bridge edge and building polygon
-  G.focus = { x: -2400, y: 0, z: -480 };
-  G.net = {
-    edges: [
-      { bridge: true, layer: 1, hw: 4.5, pts: [-2390, -470, -2360, -470, -2330, -470] },
-      { bridge: true, layer: 1, hw: 4.5, pts: [-2410, -490, -2440, -490, -2470, -490] },
-    ],
-  };
-  G.tiles = {
-    heightAt: () => 0,
-    ground: () => 0,
-    buildingsNear: (_x, _z, _r, cb) => {
-      // Provide several urban buildings so hash selection spawns at least one alley mural
-      for (let b = 0; b < 12; b++) {
-        const bx = -2420 + b * 14, bz = -475;
-        const P = [bx, bz, bx + 10, bz, bx + 10, bz + 8, bx, bz + 8];
-        cb(P, 0, 4, 8, 0);
-      }
-    },
-  };
+test('v0.96: street art goes under the bridges by the Showcase, in the towns, and not out in the country', () => {
+  assert.equal(artZone(SHOWCASE.x + 50, SHOWCASE.z), 2);
+  assert.equal(artZone(-7425, -2449), 1);          // Reading town centre
+  assert.equal(artZone(-20000, 9000), 0);
+  // by the Showcase every wide, tall abutment gets a mural; narrow or low ones a smaller piece; none out of town
+  for (let h = 0; h < 50; h++) assert.ok(MURALS.includes(abutPiece(h * 7919, 2, 10, 4)));
+  assert.ok(PIECES[abutPiece(3, 2, 4, 2)]);
+  assert.equal(abutPiece(5, 0, 10, 4), null);
+  // spots from a tile's abutments are shown near the focus, facing into the span
+  const G = makeMockG(); G.focus = { x: SHOWCASE.x, y: 0, z: SHOWCASE.z };
+  G.tiles = { listeners: [], terrain: () => 40, buildingsNear: () => {} };
   const gr = new Graffiti(G);
+  const ox = Math.floor(SHOWCASE.x / 256) * 256, oz = Math.floor(SHOWCASE.z / 256) * 256;
+  gr.onTile({ key: 't', lod: 0, data: { ox, oz, abuts: new Float32Array([SHOWCASE.x - ox + 10, SHOWCASE.z - oz, 1, 0, 6, 40, 46]), piers: new Float32Array(0) } });
   gr.update(2.0);
-  assert.ok(gr.active.size > 0, `Expected graffiti murals to spawn near bridges/alleyways, got ${gr.active.size}`);
+  assert.equal(gr.active.size, 1);
+  const m = [...gr.active.values()][0];
+  assert.ok(Math.abs(m.rotation.y - Math.PI / 2) < 1e-6);
+  assert.ok(m.scale.y <= 46 - 40 && m.scale.x <= 12);
 });
