@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."; A=${ANDROID_ALL:-/opt/abt}
 BT=/usr/lib/android-sdk/build-tools/debian; JAR=$A/android-all-15.jar
-VERSION=$(node -p "require('./package.json').version"); CODE=${VERSION_CODE:-107}
+VERSION=$(node -p "require('./package.json').version"); CODE=${VERSION_CODE:-108}
 W=build/android; rm -rf $W; mkdir -p $W/classes $W/assets/www $W/res/mipmap-xxxhdpi $W/res/mipmap-xxhdpi $W/res/mipmap-xhdpi $W/res/mipmap-hdpi $W/res/mipmap-mdpi
 node tools/build.mjs
 python3 tools/android/icon.py $W/res
