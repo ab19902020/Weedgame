@@ -17,6 +17,7 @@ Sources (Freesound, CC0 1.0; www/sfx/CREDITS.txt):
   v8s     585215 "Car Engine: Maserati GranTurismo Switch to Sport Mode and Launch" by myeclecticself (idle, launch)
           339703 "Audi V8 Acceleration Sound" by FFKoenigsegg2001 (pulling through the gears, 2,000 to 3,500 rpm)
           385935 "S012_Engine_Backfire_Mono.wav" by Pól (a backfire)
+  (v1.2.5) turbo 496171 editboy23, 659544 mikejedw; ferrari 241083; v12 112075 cheesepuff, 564373; diesel 448217 Evilmikie
 """
 import sys, os, json, subprocess, tempfile
 import numpy as np
@@ -61,7 +62,66 @@ BANKS = {
         ],
         'shots': [('start', '585215', 7.9, 10.0), ('backfire', '385935', 0.0, 0.5)],
     },
+    # (v1.2.5) the rpm points below are where each recording's tracked frequency sits (tools/audio/engine_track.py),
+    # put on a common scale ('cyl': the factor from rpm to the tracked frequency, f = rpm * cyl / 120) so the bank
+    # spans idle to the top of what the recording reaches
+    'turbo': {      # 496171 "Import car revs on Chassis Dyno with Turbo" by editboy23 (a slow pull to the limiter)
+        'cyl': 9,
+        'loops': [
+            (1350, '496171', 1.5, 100.0, 0.8),     # (idling on the rollers)
+            (1850, '496171', 3.19, 139.0, 0.25),
+            (2200, '496171', 13.4, 167.0, 0.6),
+            (2700, '496171', 19.99, 200.0, 0.3),
+            (3200, '496171', 21.67, 238.0, 0.28),
+            (3700, '496171', 22.63, 279.0, 0.25),
+            (4300, '496171', 23.35, 324.0, 0.25),
+            (4800, '496171', 24.07, 361.0, 0.25),
+            (5400, '496171', 25.03, 403.0, 0.22),
+        ],
+        'shots': [('blip', '496171', 2.3, 5.2), ('bov', '659544', 0.0, 2.6)],   # (659544 "Turbo Spooling and Blow Off" by mikejedw)
+    },
+    'ferrari': {    # 241083 "Ferrari 360 Spider - engine sound" (revved standing: its idle and the climbs of its blips)
+        'cyl': 4.5,
+        'loops': [
+            (950, '241083', 22.0, 36.0, 0.9),
+            (1850, '241083', 11.11, 69.0, 0.22),
+            (2350, '241083', 11.59, 88.0, 0.22),
+            (2950, '241083', 13.5, 110.0, 0.6),
+            (4100, '241083', 14.95, 153.0, 0.25),
+            (4900, '241083', 7.75, 183.0, 0.3),
+            (5750, '241083', 5.35, 216.0, 0.2),
+            (7500, '241083', 8.71, 281.0, 0.18),
+        ],
+        'shots': [('blip', '241083', 14.3, 18.0), ('start', '241083', 0.0, 3.2)],
+    },
+    'v12': {        # 112075 "Lambo idle and rev" by cheesepuff; 564373 "Lambo Start Up Sound" (its start)
+        'cyl': 6.6,
+        'loops': [
+            (1000, '112075', 9.0, 55.0, 1.0),
+            (1300, '112075', 28.4, 72.0, 0.5),
+            (1450, '112075', 26.7, 80.0, 0.35),
+            (2200, '112075', 42.55, 121.0, 0.4),
+            (2550, '112075', 47.6, 140.0, 0.5),
+            (2850, '112075', 33.9, 156.0, 0.7),
+            (3550, '112075', 50.0, 194.0, 0.2),
+            (3800, '112075', 55.5, 208.0, 0.3),
+        ],
+        'shots': [('blip', '112075', 48.8, 52.6), ('start', '564373', 0.6, 5.5)],
+    },
+    'diesel': {     # 448217 "vw diesel engine" by Evilmikie (idle and revs)
+        'cyl': 7.5,
+        'loops': [
+            (950, '448217', 32.5, 60.0, 1.0),
+            (1200, '448217', 23.0, 76.0, 0.8),
+            (1300, '448217', 82.5, 81.0, 1.0),
+            (1650, '448217', 25.85, 104.0, 0.3),
+            (1850, '448217', 50.59, 115.0, 0.22),
+            (2150, '448217', 49.2, 133.0, 0.18),
+        ],
+        'shots': [('blip', '448217', 35.0, 38.0), ('start', '448217', 14.6, 17.8)],
+    },
 }
+
 
 
 def flatten(seg, f_est):
@@ -92,7 +152,11 @@ def loop(seg, f0, length):
 
 def main(raw, bank, out_ogg, out_json):
     B = BANKS[bank]; src = {}
-    get = lambda s: src.setdefault(s, load(os.path.join(raw, s + '.mp3')))
+    def path(s):
+        for f in sorted(os.listdir(raw)):
+            if f == s + '.mp3' or f.startswith(s + '_') or f.startswith(s + '.'): return os.path.join(raw, f)
+        raise FileNotFoundError(s)
+    get = lambda s: src.setdefault(s, load(path(s)))
     parts, cues, pos = [], {}, 0.0
     gap = np.zeros(int(0.05 * SR), dtype=np.float32)
     rms_target = 0.16

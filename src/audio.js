@@ -9,6 +9,10 @@ import v8Bank from './rangeroverCues.json';
 import i4Bank from './inline4Cues.json';
 import sport4Bank from './sport4Cues.json';
 import v8sBank from './v8sCues.json';
+import turboBank from './turboCues.json';
+import ferrariBank from './ferrariCues.json';
+import v12Bank from './v12Cues.json';
+import dieselBank from './dieselCues.json';
 import { soundRpm, rateFor, voiceFor, engineCutoff, rushLevel } from './engineVoice.js';
 import streetCues from './streetCues.json';
 import fishCues from './fishingCues.json';
@@ -59,6 +63,11 @@ export function busLevel(bus, mix, duck = 1) { const k = BUS_KEY[bus]; return db
 //                       (hot hatches, the TT RS, the M3, and pitched up for the 911's flat-six)
 //  - sfx/v8s.ogg        a Maserati V8's idle and launch with an Audi V8 pulling through the gears, and a backfire
 //                       (the Maserati, the Jaguar, the AMG, the sports cars) (tools/audio/build_engines.py)
+//  - (v1.2.5, the same builder) sfx/turbo.ogg a turbocharged car pulling to the limiter on a chassis dyno (the M3,
+//                       the TT RS, the coupé), sfx/ferrari.ogg a Ferrari 360's flat-plane V8 (the F40, the sports
+//                       cars), sfx/v12.ogg a Lamborghini V12 (the Lambo, the Bentley), sfx/diesel.ogg a VW diesel
+//                       (vans, pickups, the 4x4s, the ambulance and the cash truck); and sfx/pack: a turbo's blow-off
+//                       valve and a gearbox's shift (a Lotus Elise from inside)
 //  - sfx/street.ogg     cars passing you, an electric car's motor whine, and a street's impulse response for the
 //                       reverb everything outdoors goes through (tools/audio/build_street.py)
 // Loops are crossfaded and re-pitched by what the car is doing; nothing is synthesised.
@@ -66,17 +75,28 @@ export function busLevel(bus, mix, duck = 1) { const k = BUS_KEY[bus]; return db
 // These indices follow the landcover palette in the world builder.
 const groundSounds = ['grass','boots','boots','tile','water','grass','grass','grass','boots','gravel','gravel','grass','boots','grass','grass','grass','grass','boots','gravel','gravel'];
 const ENGINES = { dirtbike:{url:"sfx/dirtbike.ogg",bank:dirtBank}, motorcycle:{url:"sfx/motorcycle.ogg",bank:roadBikeBank}, v8: { url: 'sfx/rangerover.ogg', bank: v8Bank }, i4: { url: 'sfx/inline4.ogg', bank: i4Bank },
-  sport4: { url: 'sfx/sport4.ogg', bank: sport4Bank, sport: true }, v8s: { url: 'sfx/v8s.ogg', bank: v8sBank, sport: true } };
+  sport4: { url: 'sfx/sport4.ogg', bank: sport4Bank, sport: true }, v8s: { url: 'sfx/v8s.ogg', bank: v8sBank, sport: true },
+  turbo: { url: 'sfx/turbo.ogg', bank: turboBank, sport: true }, ferrari: { url: 'sfx/ferrari.ogg', bank: ferrariBank, sport: true },
+  v12: { url: 'sfx/v12.ogg', bank: v12Bank, sport: true, ownStart: true }, tdi: { url: 'sfx/diesel.ogg', bank: dieselBank, ownStart: true } };
 // each car's engine: its bank, and how much higher its firing note is than the bank's at the same rpm (a six-cylinder
 // on the flat-four's recording fires half as often again)
 // (v0.98) a rental kart's single-cylinder four-stroke on the dirt bike's single, a little lower
-const CAR_ENGINE = { kart: ['dirtbike', 0.86], audir8: ['v8s', 1.2], vwt1: ['sport4', 0.62], porsche911: ['sport4', 1.5], bmwm3: ['sport4', 1.5], audittrs: ['sport4', 1.25], hothatch: ['sport4', 1], coupe2: ['sport4', 1], sport2: ['sport4', 1.12],
-  maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], f40: ['v8s', 1.12], lambo: ['v8s', 1.08], renegade: ['i4', 1.05], sports: ['v8s', 1], coupe: ['v8s', 1] };
+const CAR_ENGINE = { kart: ['dirtbike', 0.86], audir8: ['ferrari', 1.12], vwt1: ['sport4', 0.62], porsche911: ['sport4', 1.5], bmwm3: ['turbo', 1.0], audittrs: ['turbo', 1.1], hothatch: ['sport4', 1], coupe2: ['turbo', 1.05], sport2: ['sport4', 1.12],
+  maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], renegade: ['i4', 1.05], coupe: ['v8s', 1],
+  // (v1.2.5) every performance car its own engine: the M3, the TT RS and the coupé (above) the turbo on the dyno; the
+  // F40, the sports cars and the R8 (above, its V10 higher) the Ferrari V8; the Lambo the V12 (the Bentley's W12 on it, deeper); and the vans, the pickups,
+  // the 4x4s, the ambulance and the cash truck a diesel instead of the hatchback's four with its pitch let down
+  f40: ['ferrari', 1.0], sports: ['ferrari', 0.95], lambo: ['v12', 1.0], bentley: ['v12', 0.82],
+  van: ['tdi', 0.95], minivan: ['tdi', 1.02], pickup: ['tdi', 0.9], offroad: ['tdi', 0.96], ambulance: ['tdi', 0.95], cashtruck: ['tdi', 0.85] };
+// cars with a turbo: the blow-off valve's hiss when the throttle's lifted at speed and on a hard upshift
+const TURBO = new Set(['bmwm3', 'audittrs', 'coupe2', 'hothatch', 'f40', 'porsche911']);
 // (v0.66) the supplied sound packs, www/sfx/pack (made from source-assets/supplied/audio)
 const PACK_SFX = ['ignition', 'door', 'screech', 'horn', 'startfail', 'rev', 'gasstation', 'stall', 'crowd', 'collision', 'handbrake', 'gravel', 'wetroad', 'wrongway', 'poslost',
   // (v0.93, the user's uploads, source-assets/supplied/audio/user-2026-12): a BMW M4's cold start for the sports cars,
   // two throttle blips, and a sharp tyre screech into a tight corner
-  'coldstart', 'rev2', 'rev3', 'screech2'];
+  'coldstart', 'rev2', 'rev3', 'screech2',
+  // (v1.2.5) a turbo's blow-off valve; a gearbox's lever going through the gate, heard from inside (two takes)
+  'bov', 'shift', 'shift2'];
 const ALIAS = { Car_Door_Open: ['doorOpen', 1.3], Car_Door_Close: ['doorClose', 1.3], Car_Engine_Start_Up: ['start', 1.4], Car_Engine_Turning_Off: ['stop', 1.3], Car_Parking_Brake: ['handbrake', 1] };
 const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
 const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire' || model === 'backhoe';
@@ -334,10 +354,9 @@ export class Audio {
   // fine-tuned in rate, opened up by the throttle; plus a real throttle blip
   async loadEngine(kind) {
     if (this.engines[kind] || !this.ctx) return this.engines[kind]?.loading;
-    const E = this.engines[kind] = { ready: false }, { url, bank } = ENGINES[kind];
+    const E = this.engines[kind] = { ready: false }, { bank } = ENGINES[kind];
     E.loading = (async () => {
-    const r = await fetch(url); if (!r.ok) throw Error(url + ' HTTP ' + r.status);
-    const buf = await this.ctx.decodeAudioData(await r.arrayBuffer()), A = this.ctx;
+    const buf = await this.bankBuf(kind), A = this.ctx;
     const out = A.createGain(), warm = A.createBiquadFilter(), filt = A.createBiquadFilter();
     warm.type = 'lowshelf'; warm.frequency.value = 165; warm.gain.value = 3.5;
     filt.type = 'lowpass'; filt.frequency.value = 2500; filt.Q.value = 0.7;
@@ -347,6 +366,11 @@ export class Audio {
     return E;
     })();
     return E.loading;
+  }
+  // an engine bank's recording, fetched and decoded once (the player's engine and the traffic share it)
+  bankBuf(kind) {
+    const B = this.bankBufs ||= {};
+    return B[kind] ||= (async () => { const url = ENGINES[kind].url, r = await fetch(url); if (!r.ok) throw Error(url + ' HTTP ' + r.status); const b = await this.ctx.decodeAudioData(await r.arrayBuffer()); B[kind + ':ready'] = b; return b; })();
   }
   engineShot(kind, name, gain = 0.8) {
     const E = this.engines[kind]; if (!E?.ready || !E.cues[name]) return false;
@@ -392,7 +416,10 @@ export class Audio {
     if (!this.on) return;
     if (quietDrive(v.model) || heavyDiesel(v.model)) return;
     // (v0.66) the key turned first; Dez's old banger (Chapter 1) doesn't always catch first time
+    const kind0 = engineOf(v.model);
     if (!retried) {
+      // (v1.2.5) an engine with its own recorded start (the V12, the diesel): the key, then that
+      if (ENGINES[kind0]?.ownStart) { this.loadEngine(kind0).catch(e => console.warn(e)); if (this.packShot('ignition', v.x, v.y + 0.6, v.z, 0.4)) { setTimeout(() => this.engineStart(v, true), 330); return; } }
       if (v.tune === 'banger' && Math.random() < 0.5 && this.packShot('startfail', v.x, v.y + 0.6, v.z, 0.6)) { setTimeout(() => this.engineStart(v, true), 2300); return; }
       // (v0.93) a sports car turns over and catches with a real one's cold start (the starter, the bark and the flare),
       // the engine's own loops taking over as it settles
@@ -405,6 +432,7 @@ export class Audio {
       return;
     }
     this.loadEngine(kind).catch(e => console.warn(e));
+    if (ENGINES[kind]?.ownStart) { this.loadEngine(kind).then(() => this.engineShot(kind, 'start', 0.8)).catch(e => console.warn(e)); return; }
     if (v.model === 'rangerover') { this.loadEngine('v8').then(() => this.engineShot('v8', 'start', 0.9)).catch(e => console.warn(e)); return; }
     if (kind === 'v8s') { this.loadEngine('v8s').then(() => this.engineShot('v8s', 'start', 0.7)).catch(e => console.warn(e)); return; }
     this.play('Car_Engine_Start_Up', v.x, v.y + 0.5, v.z, 0.5);
@@ -749,22 +777,26 @@ export class Audio {
       if (!it) { vo.g.gain.setTargetAtTime(0, t, 0.2); vo.tg.gain.setTargetAtTime(0, t, 0.2); return; }
       const v = it[0], sp = v.v || Math.abs(v.sp || 0), big = v.model.startsWith('bus') || v.model === 'van';
       this.setPos(vo.p, v.x, v.y + 0.6, v.z);
-      const sound = heavyDiesel(v.model) ? 'diesel' : isMotorbike(v.model) ? v.model : v.model === 'kart' ? 'dirtbike' : 'traffic';
+      // (v1.2.5) a car with an engine of its own (a supercar, a diesel van) passes with that engine's sound: a low loop
+      // of its bank, re-pitched with its speed; the everyday cars keep the recorded traffic engine
+      const ek = engineOf(v.model), own = ENGINES[ek] && ek !== 'i4' && ek !== 'v8' && !isMotorbike(ek) && !heavyDiesel(v.model) && v.model !== 'kart';
+      if (own && !this.bankBufs?.[ek]) this.bankBuf(ek).catch(e => console.warn(e));
+      const sound = heavyDiesel(v.model) ? 'diesel' : isMotorbike(v.model) ? v.model : v.model === 'kart' ? 'dirtbike' : own && this.bankBufs[ek + ':ready'] ? 'own:' + ek : 'traffic';
       // Select a recorded load band with hysteresis for the two-stroke passing the listener.
       let band = ENGINES[sound]?.bank.rpm[0];
       if (sound === 'dirtbike') {
         band = sp > (vo.band === 5700 ? 10 : 13) ? 5700 : sp > (vo.band === 3600 ? 3 : 5) ? 3600 : 1500;
       }
       if(vo.sound!==sound || vo.band!==band || (sound === 'traffic' && this.trafficIdle && vo.engine?.buffer !== this.trafficIdle)){
-        const bank = sound === 'diesel' ? this.fleetBank : sound === 'traffic' ? (this.trafficIdle || this.bank) : this.engines[sound]?.buf;
+        const bank = sound === 'diesel' ? this.fleetBank : sound === 'traffic' ? (this.trafficIdle || this.bank) : sound.startsWith('own:') ? this.bankBufs[ek + ':ready'] : this.engines[sound]?.buf;
         if(!bank && isMotorbike(sound) && !this.engines[sound]) this.loadEngine(sound).catch(e=>console.warn(e));
         if(vo.engine){ vo.engine.stop(); vo.engine.disconnect(); vo.engine=null; }
         if(bank){
-          const cue=sound==='diesel' ? fleet.dieselIdle : sound==='traffic' ? (bank === this.trafficIdle ? [0, bank.duration] : cues.engine[0]) : ENGINES[sound].bank.cues['r'+band];
+          const cue=sound==='diesel' ? fleet.dieselIdle : sound==='traffic' ? (bank === this.trafficIdle ? [0, bank.duration] : cues.engine[0]) : sound.startsWith('own:') ? ENGINES[ek].bank.cues['r' + ENGINES[ek].bank.rpm[1]] : ENGINES[sound].bank.cues['r'+band];
           vo.engine=this.slice(bank,cue,vo.f);vo.sound=sound;vo.band=band;
         } else vo.sound=null;
       }
-      vo.engine?.playbackRate.setTargetAtTime(sound==='dirtbike' ? .9 + Math.min(.38,sp*.012) : (big ? .72 : .9) + Math.min(0.6, Math.abs(sp) * .022), t, .15);   // (v0.66: up to 2.4x before, a whine as traffic went by)
+      vo.engine?.playbackRate.setTargetAtTime(sound==='dirtbike' ? .9 + Math.min(.38,sp*.012) : sound.startsWith('own:') ? (.8 + Math.min(0.9, Math.abs(sp) * .03)) * pitchOf(v.model) : (big ? .72 : .9) + Math.min(0.6, Math.abs(sp) * .022), t, .15);   // (v0.66: up to 2.4x before, a whine as traffic went by)
       vo.f.frequency.setTargetAtTime(1000 + Math.abs(sp) * 85, t, 0.1);
       vo.g.gain.setTargetAtTime(quietDrive(v.model) ? 0 : .32 * (0.4 + Math.min(1, sp / 12)), t, 0.1);
       vo.tyre?.playbackRate.setTargetAtTime(0.8 + Math.min(0.5, sp / 60), t, 0.2);
@@ -812,16 +844,29 @@ export class Audio {
           if (g > 0) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.1, rpm / l.rpm * pf)) : rateFor(srpm, l.rpm, pf), t, 0.03);
         }
         // on throttle the engine is louder and brighter; lifting off (and braking) it drops to a quiet burble
-        const v8 = kind === 'v8' || kind === 'v8s', nos = pv.boost || 0;
+        const v8 = kind === 'v8' || kind === 'v8s' || kind === 'ferrari' || kind === 'v12', nos = pv.boost || 0;
+        // (v1.2.5) the gear change, in step with the gearbox (carPhysics.js: no drive for shiftT after a change). Up a
+        // gear on the throttle the ignition's cut for that moment: the note drops away and comes back on the new gear;
+        // down a gear on the brakes a sporty engine blips to match the revs; from inside you hear the lever go through
+        // the gate; a turbo car's blow-off valve hisses on a hard upshift
+        const gearNow = ph.gear || 1, up = gearNow > (E.lastGear || gearNow), down = gearNow < (E.lastGear || gearNow) && gearNow >= 1;
+        const cut = ph.shiftT > 0 && (E.cutUp || up) && thr > 0.3 ? 0.42 : 1; if (up) E.cutUp = true; else if (!(ph.shiftT > 0)) E.cutUp = false;
+        if ((up || down) && sp > 2) {
+          if (G.brothers.cam.car === 3) this.packShot(Math.random() < 0.5 ? 'shift' : 'shift2', pv.x, pv.y + 0.6, pv.z, up ? 0.32 : 0.26, 0.95 + Math.random() * 0.1);
+          if (up && thr > 0.75 && rpm > 3800 && TURBO.has(pv.model)) this.packShot('bov', pv.x, pv.y + 0.6, pv.z, 0.26, 1.05 + Math.random() * 0.1);
+          if (down && (ph.brk || 0) > 0.2 && ENGINES[kind]?.sport && rpm > 2200 && performance.now() - (E.matchT || 0) > 600) { E.matchT = performance.now(); if (!this.engineShot(kind, 'blip', 0.22)) this.engineSlice(kind, 'pops', 0.25, 0.3); }
+        }
+        // a turbo's dump valve when the throttle's lifted at speed
+        if (TURBO.has(pv.model) && thr < 0.15 && E.lastThr > 0.75 && rpm > 3500 && performance.now() - (E.bovT || 0) > 1200) { E.bovT = performance.now(); this.packShot('bov', pv.x, pv.y + 0.6, pv.z, 0.34, 0.95 + Math.random() * 0.1); }
         const exhLv = (pv.tune && typeof pv.tune === 'object') ? (pv.tune.exhaust | 0) : 0;
         // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
         if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))) : rateFor(srpm, l.rpm, pf * (1 + nos * 0.07)), t, 0.05);
-        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.48 : 0.40) + Math.min(0.15, rpm / 40000) + exhLv * 0.025 + nos * 0.20) * VO.gain, t, 0.06);
+        E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.48 : 0.40) * cut + Math.min(0.15, rpm / 40000) + exhLv * 0.025 + nos * 0.20) * VO.gain, t, cut < 1 ? 0.018 : 0.06);
         if (E.warm) E.warm.gain.setTargetAtTime(3.2 + exhLv * 0.75 + thr * 1.4, t, 0.08);
         E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? (2900 + thr*6200 + rpm*.4) * (pv.model === 'kart' ? 0.55 : 1) : engineCutoff(thr, rpm, VO.tone * (1 + exhLv * 0.03)) * (cockpit ? .55 : 1), t, 0.06);
         if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); if (!(kind === 'i4' && Math.random() < 0.5 && this.packShot('rev', pv.x, pv.y + 0.5, pv.z, 0.4, VO.pf)) && !(ENGINES[kind]?.sport && Math.random() < 0.5 && this.packShot(Math.random() < 0.5 ? 'rev2' : 'rev3', pv.x, pv.y + 0.5, pv.z, 0.45, VO.pf))) this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
         // a sports engine (or Stage 3+ upgraded exhaust) lifted off at high revs pops and crackles on the overrun
-        const gear = ph.gear || 1, shifted = gear > (E.lastGear || gear) && thr > 0.6;
+        const gear = gearNow, shifted = up && thr > 0.6;
         if ((ENGINES[kind]?.sport || exhLv >= 3) && ((thr < 0.15 && E.lastThr > 0.7 && rpm > 3800) || (shifted && rpm > 4000)) && performance.now() - (E.popT || 0) > 900) {
           E.popT = performance.now();
           if (kind === 'v8s') this.engineShot(kind, 'backfire', 0.48 + Math.random() * 0.25);

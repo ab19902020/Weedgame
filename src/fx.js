@@ -74,7 +74,7 @@ export class GunFx {
     const NC = 60; this.NC = NC;
     const cm = new THREE.MeshStandardNodeMaterial({ color: 0xb08a3a, metalness: 0.85, roughness: 0.32 });
     this.casings = pool(new THREE.CylinderGeometry(0.0045, 0.0045, 0.02, 6).rotateX(Math.PI / 2), cm, NC, scene, { castShadow: false });
-    this.cP = new Float32Array(NC * 3); this.cV = new Float32Array(NC * 3); this.cR = new Float32Array(NC * 3); this.cW = new Float32Array(NC * 3); this.cA = new Float32Array(NC).fill(99); this.cRest = new Uint8Array(NC); this.ci = 0;
+    this.cP = new Float32Array(NC * 3); this.cV = new Float32Array(NC * 3); this.cR = new Float32Array(NC * 3); this.cW = new Float32Array(NC * 3); this.cA = new Float32Array(NC).fill(99); this.cRest = new Uint8Array(NC); this.cK = new Uint8Array(NC); this.ci = 0;
   }
   // a soft puff at p with velocity v: size from s0 to s1 over `life` seconds, colour rgb, peak opacity a
   puff(p, v, rgb, a, s0, s1, life) {
@@ -121,8 +121,9 @@ export class GunFx {
     _p.set(g.x, g.y + 0.004, g.z); _s.setScalar(g.size * k);
     _m.compose(_p, _q, _s); this.holes.setMatrixAt(g.i, _m); this.holes.instanceMatrix.needsUpdate = true;
   }
-  casing(p, v) {
-    const i = this.ci; this.ci = (i + 1) % this.NC;
+  // (kind 1: a shotgun shell, for the sound it makes landing, v1.2.5)
+  casing(p, v, kind = 0) {
+    const i = this.ci; this.ci = (i + 1) % this.NC; this.cK[i] = kind;
     this.cP.set([p.x, p.y, p.z], i * 3); this.cV.set([v.x, v.y, v.z], i * 3);
     this.cR.set([Math.random() * 6, Math.random() * 6, Math.random() * 6], i * 3); this.cW.set([(Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40], i * 3);
     this.cA[i] = 0; this.cRest[i] = 0;
@@ -174,6 +175,8 @@ export class GunFx {
         const gy = G.interiors?.at?.(G.brothers.me)?.floorAt?.(this.cP[j], this.cP[j + 2], this.cP[j + 1] + 0.3) ?? G.tiles.ground(this.cP[j], this.cP[j + 2], this.cP[j + 1] + 0.3);
         if (gy != null && this.cP[j + 1] < gy + 0.005) {
           this.cP[j + 1] = gy + 0.005;
+          // (v1.2.5) the ring of it hitting the ground, on the frame it lands (combat.js tink)
+          if (Math.abs(this.cV[j + 1]) > 0.35) G.combat?.tink?.(this.cP[j], this.cP[j + 1], this.cP[j + 2], Math.abs(this.cV[j + 1]), this.cK[i]);
           if (Math.abs(this.cV[j + 1]) < 0.6) { this.cRest[i] = 1; this.cR[j] = Math.PI / 2 * Math.round(this.cR[j] / (Math.PI / 2)); this.cR[j + 2] = 0; }
           else { this.cV[j + 1] *= -0.35; this.cV[j] *= 0.5; this.cV[j + 2] *= 0.5; for (let c = 0; c < 3; c++) this.cW[j + c] *= 0.6; }
         }

@@ -543,7 +543,7 @@ export class Wanted {
     const ty = car ? car.y + 1.0 : me.y + 1.25, tx = car ? car.x : me.x, tz = car ? car.z : me.z;
     const o = new THREE.Vector3(x, y, z), aim = new THREE.Vector3(tx, ty, tz).sub(o), L = aim.length(); aim.divideScalar(L);
     if (!hit) { const side = new THREE.Vector3(-aim.z, 0, aim.x); aim.addScaledVector(side, (Math.random() < 0.5 ? -1 : 1) * (0.03 + Math.random() * 0.05)).add(new THREE.Vector3(0, (Math.random() - 0.4) * 0.05, 0)).normalize(); }
-    C.fx.flash(o, aim, 0.18); C.sample('9mm', x, y, z, 0.85, 0.96 + Math.random() * 0.08);
+    C.fx.flash(o, aim, 0.18); C.sample('pistol', x, y, z, 0.8, 0.96 + Math.random() * 0.08);
     if (hit) {
       C.fx.tracer(o, aim, L);
       if (car) {
