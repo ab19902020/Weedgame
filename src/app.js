@@ -55,6 +55,7 @@ import { DroneRaces } from './droneRace.js';
 import { Cones } from './cones.js';
 import { Haptics } from './haptics.js';
 import { Stations } from './stations.js';
+import { Karting } from './karting.js';
 import { Wildlife } from './wildlife.js';
 import { NearTrees } from './nearTrees.js';
 import { Drone } from './drone.js';
@@ -185,6 +186,8 @@ G.transit = new Transit(G);
 G.traffic.busStop = v => G.buses.stopFor(v);
 G.trains = new Trains(G);
 G.stations = new Stations(G);   // platforms at every station of the lines passengers ride (stations.js)
+G.karting = new Karting(G);     // (v0.98) the karting centres: three indoor halls and an outdoor circuit (karting.js)
+G.karting.hook();
 G.landmarks = new Landmarks(G);
 G.atmos = new Atmos(G);
 G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
@@ -435,6 +438,7 @@ function step(dt, render) {
     G.traffic.obstacles = G.transit.ride ? (G._noObst ||= []) : O; }
   const inRace = G.racing?.race?.state === 'racing';
   G.traffic.update(dt, G.focus, camInfo);
+  G.karting.update(dt);
   G.racing.update(dt);
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);

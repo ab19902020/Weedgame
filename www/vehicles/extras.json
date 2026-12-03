@@ -1,0 +1,71 @@
+{
+ "source": "Supplied by the project owner: Audi R8 (low poly) with its textures, Volkswagen T1 camper van (see docs/SOURCES.md)",
+ "vertices": 11172,
+ "indices": 34731,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 134064
+  },
+  "normal": {
+   "offset": 134064,
+   "bytes": 44688
+  },
+  "uv": {
+   "offset": 178752,
+   "bytes": 44688
+  },
+  "part": {
+   "offset": 223440,
+   "bytes": 11172
+  },
+  "index": {
+   "offset": 234612,
+   "bytes": 69462
+  }
+ },
+ "cars": [
+  {
+   "name": "audir8",
+   "cls": "coupe",
+   "L": 4.43,
+   "W": 2.063,
+   "H": 1.263,
+   "wb": 2.613,
+   "wr": 0.339,
+   "wx": -0.111,
+   "track": 1.612,
+   "paint": [
+    0.62,
+    0.04,
+    0.03
+   ],
+   "full": true,
+   "vStart": 0,
+   "vCount": 761,
+   "iStart": 0,
+   "iCount": 1818
+  },
+  {
+   "name": "vwt1",
+   "cls": "van",
+   "L": 4.28,
+   "W": 1.889,
+   "H": 1.828,
+   "wb": 2.346,
+   "wr": 0.312,
+   "wx": -0.05,
+   "track": 1.076,
+   "paint": [
+    0.1,
+    0.42,
+    0.5
+   ],
+   "full": true,
+   "vStart": 761,
+   "vCount": 10411,
+   "iStart": 1818,
+   "iCount": 32913
+  }
+ ]
+}

@@ -232,6 +232,7 @@ export class Brothers {
     const ctl = { throttle: c.gas > 0.05 ? c.gas : reverse ? -c.brake : 0, brake: reverse ? 0 : c.brake, steer: c.steer, handbrake: input.padBrake || input.held.has('brake'), assists: input.assists ?? 1 };
     // (v0.93) drink-driving: from a few pints the wheel wanders under you, more the more you've had
     { const k = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)); if (k > 0) { const t = G.time; ctl.steer = Math.max(-1, Math.min(1, ctl.steer + k * (0.32 * Math.sin(t * 0.9) + 0.14 * Math.sin(t * 3.7 + 1.3)) * Math.min(1, Math.abs(v.sp || 0) / 6))); } }
+    if (G.qaDrive) Object.assign(ctl, G.qaDrive(v) || {});   // (automated runs: e.g. the racing driver at the wheel)
     if (G.fuel) ctl.throttle = G.fuel.drive(v, G.driveSeconds ?? dt, ctl.throttle);   // fuel.js: burns fuel; no throttle when dry
     if(v.spikeStop>0){
       v.spikeStop=Math.max(0,v.spikeStop-dt);ctl.throttle=0;ctl.brake=Math.max(ctl.brake,.58);
@@ -252,8 +253,10 @@ export class Brothers {
     me.x = v.x; me.y = v.y; me.z = v.z; me.heading = v.heading;
     this.speedNow = Math.abs(v.sp);
     if (input.consume('horn')) G.events.emit('horn', { x: v.x, z: v.z, v });
-    const big = v.model.startsWith('bus') ? 13 : v.model === 'van' ? 8.5 : 7.2;
-    const camY = v.y + (v.model.startsWith('bus') ? 3 : 1.5), mh = Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null;
+    // (v0.98: a kart is low and short, so the chase view comes in close and down to it)
+    const kart = v.model === 'kart';
+    const big = v.model.startsWith('bus') ? 13 : v.model === 'van' ? 8.5 : kart ? 3.5 : 7.2;
+    const camY = v.y + (v.model.startsWith('bus') ? 3 : kart ? 0.7 : 1.5), mh = Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null;
     const mode = this.cam.car;
     const vel = Math.hypot(ph.vx, ph.vz);
     const mhv = mh != null && vel > 4 && v.sp > 0 ? lerpAngle(v.heading, Math.atan2(ph.vz, ph.vx), 0.55) : mh;
@@ -273,7 +276,7 @@ export class Brothers {
       // in a race the chase views sit higher behind the car, looking down the road over its roof (not the High view's
       // look down from above), eased in and out as the race starts and ends so the camera never jumps
       const rk = c.raceK = (c.raceK || 0) + ((G.racing?.race && mode < 2 ? 1 : 0) - (c.raceK || 0)) * Math.min(1, dt * 1.5);
-      const lift = (mode === 1 ? 0.4 : mode === 2 ? 1 : 0) + rk * (mode === 1 ? 1.1 : 1.0), far = [1, 1.65, 2.7][mode] * (1 + rk * (mode === 1 ? 0.05 : 0.2));
+      const lift = ((mode === 1 ? 0.4 : mode === 2 ? 1 : 0) + rk * (mode === 1 ? 1.1 : 1.0)) * (kart ? 0.45 : 1), far = [1, 1.65, 2.7][mode] * (1 + rk * (mode === 1 ? 0.05 : 0.2));
       const pitch = [0.22, 0.3, 0.78][mode] + rk * (mode === 1 ? 0.05 : 0.1);
       this.followCam(dt, v.x + c.lax, camY + lift, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
     }
@@ -388,7 +391,7 @@ export class Brothers {
     // pull in when a building is between the target and the camera
     for (let s = 0.8; s <= c.dist; s += 0.5) {
       const x = tx + Math.cos(c.yaw) * cp * s, y = ty + sp * s, z = tz + Math.sin(c.yaw) * cp * s;
-      if (G.tiles.insideBuilding(x, z, y)) { d = Math.max(0.8, s - 0.6); break; }
+      if (G.tiles.insideBuilding(x, z, y) || G.karting?.camOut(tx, tz, x, z)) { d = Math.max(0.8, s - 0.6); break; }   // (v0.98: or out through a kart hall's wall)
     }
     c.x = tx + Math.cos(c.yaw) * cp * d; c.y = ty + sp * d; c.z = tz + Math.sin(c.yaw) * cp * d;
     const gy = G.tiles.ground(c.x, c.z, c.y);

@@ -138,6 +138,7 @@ def classify(rules, key):
 def main(cars=None):
     for cfg in (cars or CARS):
         load(os.path.join(SRC, cfg['file']))
+        if cfg.get('prep'): cfg['prep']()   # (v0.98: a car whose parts need sorting out first, extras_blender.py)
         objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
         # drop whole objects the rules say aren't the car
         for o in list(objs):
@@ -195,7 +196,7 @@ def main(cars=None):
             K.reshape(-1, 3)[wheel] = -1
             print(cfg['name'], 'wheel triangles cut', int(wheel.sum()), 'of', len(tri), 'front axle', round(float(front), 2))
         np.savez_compressed(os.path.join(WORK, cfg['name'] + '.npz'), P=P.astype(np.float32), N=np.array(Ns, np.float32), UV=np.array(UVs, np.float32), K=K, C=np.array(Cs, np.float32))
-        meta = {k: v for k, v in cfg.items() if k not in ('rules', 'file')}
+        meta = {k: v for k, v in cfg.items() if k not in ('rules', 'file', 'prep')}
         json.dump(meta, open(os.path.join(WORK, cfg['name'] + '.json'), 'w'))
         print(cfg['name'], 'triangles', len(P) // 3, 'body', int((K >= 0).sum()) // 3)
 

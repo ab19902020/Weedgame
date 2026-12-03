@@ -13,6 +13,7 @@ export const CATS = [
   { key: 'story', label: 'Missions', icon: 'story', pri: 100, minS: 0, label0: 0 },
   { key: 'safe', label: 'Your places', icon: 'nice', pri: 95, minS: 0, label0: 0.02 },
   { key: 'races', label: 'Street races', icon: 'race', pri: 80, minS: 0, label0: 0.03 },
+  { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
   { key: 'cash', label: 'Cash trucks', icon: 'cash', pri: 78, minS: 0, label0: 0.05, live: true },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
   { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
@@ -72,6 +73,10 @@ export function staticBlips(G) {
       sub: [kind + (V.loop && V.laps > 1 ? ' · ' + V.laps + ' laps' : ''), len, V.prize ? '£' + V.prize.toLocaleString('en-GB') + ' prize' : '', V.custom ? 'your race' : ''].filter(Boolean).join(' · '),
       act: { label: 'Start race', run: () => { G.hud.toggleMap(false); RC.quickStart(V.id); } } });
   }
+  // (v0.98) the karting centres (karting.js): there and into a kart from here
+  for (const k of G.karting?.list() || []) add({ id: 'kart' + k.id, cat: 'karting', icon: 'kart', x: k.x, z: k.z, name: 'Apex Karting · ' + k.name, big: true,
+    sub: [k.indoor ? 'Indoor karting' : 'Outdoor circuit', k.town, Math.round(k.length) + ' m · ' + k.laps + ' laps', '£' + k.price + ' a session'].filter(Boolean).join(' · '),
+    act: { label: 'Race karts', run: () => { G.hud.toggleMap(false); G.karting.quick(k.id); } } });
   const DR = G.droneRace;
   if (DR && G.net) for (const c of DR.list || []) {
     const best = (G.brothers?.me?.droneRaces || {})[c.id]?.best;

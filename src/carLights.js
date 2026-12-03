@@ -174,7 +174,7 @@ export class CarLights {
     const visFn = G.camInfo?.visible;
     for (let vi = 0; vi < list.length; vi++) {
       const v = list[vi];
-      if (v.hidden || v.dead || !v.def) continue;
+      if (v.hidden || v.dead || !v.def || v.def.open) continue;   // (a kart has no lamps)
       const inside = !!v.camInside;   // (from the driver's seat: no glows of your own lamps, but your headlights still light the road)
       const frontBroken = !!(v.dmg && v.dmg[0] > 0.6);
       const lit = v.lights && !frontBroken, braking = v.brake, rev = v.reversing, ind = v.ind, haz = v.hazard || v.alarmT > 0;

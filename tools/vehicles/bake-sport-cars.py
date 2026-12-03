@@ -86,7 +86,8 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
                 if c[0] < 0: c = WHITE_LAMP if Pl[i:i + 3, 0].mean() > 0 else RED_LAMP
                 uv[i:i + 3] = swatch(c)
         # merge corners that are the same vertex
-        key = np.c_[np.round(Pl * 2000), np.round(Nl * 60), np.round(uv * 8000)].astype(np.int64)
+        # (and of the same part: a corner shared by a paint and a trim triangle would blend the part across both)
+        key = np.c_[np.round(Pl * 2000), np.round(Nl * 60), np.round(uv * 8000), T].astype(np.int64)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         inv = inv.reshape(-1)
         Pv, Nv, UVv, Tv = Pl[first], Nl[first], uv[first], T[first]

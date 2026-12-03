@@ -191,7 +191,8 @@ export class RaceFx {
     const V = R, cps = V.checkpoints, key = me.lap * 1000 + me.cp;
     if (this._cpKey != null && key > this._cpKey && race.state === 'racing') {
       const passed = cps[(me.cp - 1 + cps.length) % cps.length], w = Math.max(8, (V.HW[passed] || 4) * 2 + 4);
-      this.burst.fire(V.X[passed], G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], w * 2.2, false);
+      // (a kart track is 7 m wide between barriers: its ring stays inside them)
+      this.burst.fire(V.X[passed], G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], V.kart ? (V.HW[passed] || 3.5) * 2 : w * 2.2, false);
       this._flashT = 0.45;
     }
     if (this._flashT > 0) {
@@ -201,7 +202,8 @@ export class RaceFx {
     }
     this._cpKey = race.state === 'racing' ? key : null;
     this.burst.update(dt);
-    if (race.state === 'racing' && me.done == null) {
+    // (karting.js: no floating gates in a kart hall, where they'd go through the decks; the venue's own start gantry)
+    if (race.state === 'racing' && me.done == null && !V.kart) {
       const last = me.cp === cps.length - 1 && me.lap === V.laps - 1;
       this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next'); this.gates[0].setNumber(me.lap * cps.length + me.cp + 1);
       this.gates[1].setNumber(me.lap * cps.length + me.cp + 2);

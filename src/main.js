@@ -191,6 +191,9 @@ export async function boot(extra = {}) {
     sun.color.copy(U.sunCol.value).lerp(_moonCol, U.night.value);
     hemi.intensity = (0.30 + world.skyIntensity * 1.18) * (G.ibl ? 0.38 + U.night.value * 0.62 : 1) + U.flash.value * 1.4;   // (a lightning flash lights everything)
     if (G.ibl) { scene.environmentIntensity = 0.34 + world.skyIntensity * 0.58; G.ibl.groundLum.value = 0.14 + world.day * 0.62; }
+    // inside a karting hall (G.karting.hall, 0..1): under a roof, no sky to reflect and little sun; its own lamps light it
+    const hall = G.karting?.hall || 0;
+    if (hall) { sun.intensity *= 1 - hall * 0.72; hemi.intensity *= 1 - hall * 0.35; if (G.ibl) scene.environmentIntensity = scene.environmentIntensity * (1 - hall * 0.6) + hall * 0.12; }
     hemi.color.copy(U.zenith.value).lerp(_hemiTint, 0.52);
     hemi.groundColor.setRGB(0.28, 0.30, 0.23).multiplyScalar(0.30 + world.day * 0.70);
     renderer.toneMappingExposure = (0.90 + U.night.value * 0.88 + U.cover.value * 0.22) * (renderer.toneMapping === THREE.AgXToneMapping ? 1.24 : 1);
