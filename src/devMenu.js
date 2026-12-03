@@ -222,7 +222,7 @@ export class DevMenu {
       if (!G.fuel.hasTank(v)) return toast('This vehicle uses no stored energy');
       v.fuel = amount; G.save.markVehicle(v); toast((isElectric(v.model) ? 'Charge' : 'Fuel') + ' set to ' + Math.round(amount * 100) + '%');
     };
-    const repair = () => { const v = car() || G.brothers.nearestVehicle(8); if (!v) return toast('No vehicle nearby'); v.dmg = [0, 0, 0, 0]; v.eng = 0; v.smoking = false; v.flat = null; G.save.markVehicle(v); toast(vehicleName(v.model) + ' repaired'); };
+    const repair = () => { const v = car() || G.brothers.nearestVehicle(8); if (!v) return toast('No vehicle nearby'); v.dmg = [0, 0, 0, 0]; v.eng = 0; v.smoking = false; v.flat = null; v.engineK = null; v.engineDead = false; G.save.markVehicle(v); toast(vehicleName(v.model) + ' repaired'); };
     const cash = n => { const b = me(); b.cash = (b.cash ?? 1500) + n; G.save?.now?.(); toast(`${b.short} has ${money(b.cash)}`); };
     row('', [btn('Heal', () => { me().hp = 100; toast('Health restored'); }, 'heal', 'health hp'),
       btn('Repair vehicle', repair, 'repair', 'fix damage car'), btn('Fill the tank', () => fuel(1), 'fill-this-car', 'fuel petrol charge battery'),

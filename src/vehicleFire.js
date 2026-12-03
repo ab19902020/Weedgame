@@ -59,11 +59,20 @@ export class VehicleFires {
     v.burning = true; v.smoking = true;
     if (!v.player) Object.assign(v, { crashed: !v.parked, v: 0, brake: true, hazard: false });
     this.list.add(v);
-    if (v.player) this.G.hud.banner('Your vehicle’s on fire — get out!', 'pursuit', 4);
+    if (v.player) { this.G.hud.banner('Your car’s on fire — the engine’s dying. Get out and run before it goes up!', 'pursuit', 5); this.G.haptics?.rumble?.(0.8, 0.6, 400); }
     if (!o.quiet) this.G.emergency?.vehicleFire?.(v);
     // people further off stop to look (and get their phones out); anyone close runs
     this.G.peds?.disturb?.(v.x, v.z, 45, 'fire'); this.G.peds?.disturb?.(v.x, v.z, 14, 'blaze');
     return true;
+  }
+  // (v0.99.3) how much of the engine's left, 0..1, for a car on fire: it stutters (catching and cutting out a few times,
+  // weaker each time) and dies in about two seconds, and stays dead (v.engineK, which the engine's sound follows too)
+  engineK(v) {
+    const F = v.fire; if (!F || F.out) return v.engineK ?? 1;
+    const t = F.t, life = 2.2;
+    if (t >= life || F.exploded) { v.engineK = 0; v.engineDead = true; return 0; }
+    const fade = 1 - t / life, cough = Math.sin(t * 17) > 0.15 - t * 0.35 ? 1 : 0.1;
+    return (v.engineK = Math.max(0, fade * cough));
   }
   // a hose on it (emergency.js): it doesn't go up while they're cooling it, and it's out when the heat's gone
   douse(v, dt, takes) {
@@ -118,6 +127,8 @@ export class VehicleFires {
           F.heat = Math.min(1, F.heat + dt * 0.11);
           F.spread = Math.min(1, F.spread + dt / Math.max(7, Math.min(F.fuse === Infinity ? 24 : F.fuse * 0.85, 24)));
           F.fuse -= dt;
+          // (v0.99.3) engulfed: the paint blisters and burns off and the glass goes before the tank does
+          if (!v.burnt && F.spread > 0.8 && F.t > 7) { this.char(v); v.burning = true; }
           if (v.player && F.fuse < 3.2 && !F.warned) { F.warned = true; G.hud.banner('It’s going to blow!', 'pursuit', 2.5); }
           if (F.fuse <= 0) this.explode(v);
           else if (F.fuse === Infinity && F.t > 150) this.out(v);   // (a fire that won't go up burns itself out)
@@ -234,6 +245,8 @@ export class VehicleFires {
     const wasPlayer = v.player, me = G.brothers?.me;
     if (wasPlayer || me?.vehicle === v.id) G.wanted?.hurt?.(1000, x, z, F.by && F.by !== 'player' ? F.by : null);
     this.char(v);
+    // (v0.99.3) and the shell's blown about: the panels bowed out, the roof and ends crumpled
+    v.dmg = v.dmg.map(d => Math.max(d, 0.72 + Math.random() * 0.28));
     if (!wasPlayer) {
       G.carDyn?.loose?.delete(v);
       Object.assign(v, { crashed: !v.parked, occupied: false, v: 0 });
@@ -244,7 +257,10 @@ export class VehicleFires {
     // burning bits thrown out that trail smoke and keep burning where they land
     this.after ||= [];
     const pops = B ? 1 : 1 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < pops; i++) this.after.push({ kind: 'pop', t: rnd(0.35, 2.2) + i * 0.4, v, lx: rnd(-0.45, 0.45) * v.def.L, lz: rnd(-0.5, 0.5) * v.def.W, k: rnd(0.25, 0.45) });
+    // (v0.99.3: t counts up from minus the delay: they were all going off with the main blast)
+    for (let i = 0; i < pops; i++) this.after.push({ kind: 'pop', t: -(rnd(0.35, 2.2) + i * 0.4), v, lx: rnd(-0.45, 0.45) * v.def.L, lz: rnd(-0.5, 0.5) * v.def.W, k: rnd(0.25, 0.45) });
+    // the fuel left in the tank and the lines going a beat after the first blast: a second, rolling fireball out of the wreck
+    if (!B) this.after.push({ kind: 'pop', t: -rnd(0.22, 0.34), v, lx: (F.from === 'rear' ? 0.3 : -0.3) * v.def.L, lz: 0, k: 0.75 * k });
     // (v0.90: no pool of burning fuel spread over the road round it: the wreck burns, the tarmac doesn't)
     const nChunks = B ? 1 : 2 + Math.floor(Math.random() * 4);
     for (let i = 0; i < nChunks; i++) {
@@ -417,7 +433,7 @@ export class VehicleFires {
       if (e.kind === 'pop') {
         if (e.t < 0) continue;
         const v = e.v, c = Math.cos(v.heading), sn = Math.sin(v.heading), x = v.x + c * e.lx - sn * e.lz, z = v.z + sn * e.lx + c * e.lz, y = (v.y || 0) + 0.6;
-        G.fireFx.explosion(x, y, z, e.k, 'pop');
+        G.fireFx.explosion(x, y, z, e.k, e.fx || 'pop');
         G.audio?.explosion?.(x, y, z, e.k * 0.6);
         const cam = G.camera.position, d = Math.hypot(x - cam.x, z - cam.z);
         G.brothers.cam.shake = Math.max(G.brothers.cam.shake || 0, clamp(0.5 - d / 60, 0, 0.4));

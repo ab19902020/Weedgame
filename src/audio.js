@@ -865,6 +865,8 @@ export class Audio {
         else if (t > S.until + 0.5) this.cutStart(0.12);
         else startK = Math.max(0, Math.min(1, 1 - (S.until - t) / 0.35));
       } }
+    // (v0.99.3) a car on fire: the engine coughs and dies (vehicleFire.js engineK)
+    if (pv && pv.engineK != null) startK *= pv.engineK;
     if (pv && pv.ph) {
       const ph = pv.ph, rpm = Math.max(kind==='dirtbike' ? 1500 : 700, pv.rpm || 900), thr = Math.max(ph.thr || 0, ph.rev || 0), sp = Math.abs(pv.sp || 0);
       const E = kind && (this.engines[kind] || (this.loadEngine(kind).catch(e => console.warn(e)), null));

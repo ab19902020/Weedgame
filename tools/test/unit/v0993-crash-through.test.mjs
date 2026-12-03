@@ -58,3 +58,13 @@ test('v0.99.3: going through slows the car; at 40 mph it gets in but not out of 
   assert.ok(v.x + v.def.L / 2 > 21 && v.x - v.def.L / 2 < 28, `in the house at ${v.x.toFixed(1)}`);
   assert.equal(G.buildingSmash.holes[0].mode, 'through');
 });
+
+test('v0.99.3: a car on fire: the engine stutters and dies within a couple of seconds, and stays dead', async () => {
+  const { VehicleFires } = await import('../../../src/vehicleFire.js');
+  const vf = new VehicleFires({}), v = { fire: { t: 0, out: false, exploded: false } };
+  assert.ok(vf.engineK(v) > 0.8, 'running when it catches');
+  let low = 1; for (let t = 0; t < 1.5; t += 0.02) { v.fire.t = t; low = Math.min(low, vf.engineK(v)); }
+  assert.ok(low < 0.2, 'coughing');
+  v.fire.t = 2.5; assert.equal(vf.engineK(v), 0); assert.ok(v.engineDead);
+  v.fire.out = true; assert.equal(vf.engineK(v), 0, 'and doesn’t come back when the fire’s out');
+});

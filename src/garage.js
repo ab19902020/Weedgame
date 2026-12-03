@@ -626,7 +626,7 @@ export class Garage {
     v.tune = sanitizeTune(this.draftTune) || undefined;
     if (v.dmg) v.dmg = [0, 0, 0, 0];
     if (v.flat) v.flat = null;
-    v.hp = 100; v.smoke = 0; v.burning = false; v.burnt = false;
+    v.hp = 100; v.smoke = 0; v.burning = false; v.burnt = false; v.engineK = null; v.engineDead = false;
     this.G.save?.now?.();
     const rt = carRatings(v.model, v.tune);
     this.G.hud?.toast?.(`${this.at?.name || 'Garage'} · Saved! Class ${rt.cls} · ${rt.hp} HP · ${rt.vmaxMph} mph`, 3.5);
@@ -974,7 +974,7 @@ body.inGarage #wheel,body.inGarage #speedo,body.inGarage #touch,body.inGarage #b
     const v = this.activeVehicle; if (!v) return;
     if (v.dmg) v.dmg = [0, 0, 0, 0];
     if (v.flat) v.flat = null;
-    v.hp = 100; v.smoke = 0; v.eng = 0; v.burning = false; v.burnt = false;
+    v.hp = 100; v.smoke = 0; v.eng = 0; v.burning = false; v.burnt = false; v.engineK = null; v.engineDead = false;
   }
 
   _back() {

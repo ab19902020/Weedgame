@@ -234,6 +234,9 @@ export class Brothers {
     { const k = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)); if (k > 0) { const t = G.time; ctl.steer = Math.max(-1, Math.min(1, ctl.steer + k * (0.32 * Math.sin(t * 0.9) + 0.14 * Math.sin(t * 3.7 + 1.3)) * Math.min(1, Math.abs(v.sp || 0) / 6))); } }
     if (G.qaDrive) Object.assign(ctl, G.qaDrive(v) || {});   // (automated runs: e.g. the racing driver at the wheel)
     if (G.fuel) ctl.throttle = G.fuel.drive(v, G.driveSeconds ?? dt, ctl.throttle);   // fuel.js: burns fuel; no throttle when dry
+    // (v0.99.3) on fire: the engine coughs, catches, coughs and dies inside a couple of seconds, and won't go again. You
+    // can coast, steer and brake it to a stop, and get out (vehicleFire.js)
+    if (G.vfire && v.fire && !v.fire.out) { const k = G.vfire.engineK(v); ctl.throttle *= k; }
     if(v.spikeStop>0){
       v.spikeStop=Math.max(0,v.spikeStop-dt);ctl.throttle=0;ctl.brake=Math.max(ctl.brake,.58);
     }
@@ -437,7 +440,9 @@ export class Brothers {
   toggleVehicle() {
     const G = this.G, me = this.me, v = this.vehicleOf(me);
     if (v) {
-      if (Math.abs(v.sp || 0) > 2) { G.hud.toast('Slow down to get out'); return; }
+      // (v0.99.3: out of a burning car even while it's still rolling: you bail out, it rolls to a stop)
+      const bail = !!(v.fire && !v.fire.out && !v.fire.exploded);
+      if (Math.abs(v.sp || 0) > (bail ? 11 : 2)) { G.hud.toast(bail ? 'Too fast to jump out — brake!' : 'Slow down to get out'); return; }
       v.sp = 0; v.v = 0; v.player = false; v.parked = true; v.owner = v.owner || me.short; v.fullBeam=false; v.lights=false; v.brake = false; v.reversing = false; v.camInside = false; v.seat = null;
       if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; v.ph.gear = 1; }
       v.parkedBy = me.short; v.parkedAt = G.world.time;
@@ -453,6 +458,8 @@ export class Brothers {
     } else {
       const n = this.nearestVehicle();
       if (!n) { G.hud.toast('No vehicle within reach'); return; }
+      // (v0.99.3) not into one that's on fire, nor a burnt-out shell
+      if (n.burning || n.burnt || n._air) { G.hud.toast(n.burnt && !n.burning ? 'It’s a burnt-out wreck' : 'It’s on fire — keep away!', 2); return; }
       const wasNpc = !n.owner && !n.free;
       if(n.def.wheels !== 2) G.audio?.play('Car_Door_Open', n.x, n.y, n.z);
       if (n.parked) { if (G.audio?.engineStart) G.audio.engineStart(n); else G.audio?.play('Car_Engine_Start_Up', n.x, n.y, n.z); }
