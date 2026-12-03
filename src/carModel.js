@@ -117,8 +117,16 @@ export function carLayout(def, key) {
 }
 
 // Exact front/rear bumper plate mount coordinates (model space: +x forward, +y up) so custom 3D plates sit flush
+// a procedural wing mirror's housing is cut flat this far behind its centre, and its glass's half-height and half-width
+// there (inside the housing's rim: the cut's own ellipse is 0.0455 by 0.076)
+export const MIRROR_BACK = 0.049, MIRROR_GLASS = [0.039, 0.066];
+
 export function plateAnchors(def, key) {
   const L = def?.L || 4.5, l = L * 0.5;
+  // (v0.99) a car whose body has been measured (every imported car and the hand-made ones, bodyKits.js plateFace):
+  // its plates go on its own front and back faces, at the flattest place at plate height, leaning as the face does
+  const P = def?.kitFit?.plates;
+  if (P?.f && P?.r && !CAR_SPECS[key]) return { fx: P.f.x, fy: P.f.y, ft: P.f.tilt, rx: P.r.x, ry: P.r.y, rt: P.r.tilt };
   if (CAR_SPECS[key]) {
     const Lo = carLayout(def, key);
     return { fx: l + 0.048, fy: Lo.pfy, rx: -l - 0.043, ry: Lo.pry };
@@ -239,8 +247,11 @@ export function buildCar(def, key, modelIndex, lod = 0) {
     // wing mirror: stalk, body-colour housing, glass facing back
     const mx = S.ws0 - 0.08, my = beltAt(mx) + 0.07, mz = sd * (widthAt(mx) + 0.06);
     const stalk = new THREE.BoxGeometry(0.05, 0.025, 0.09); stalk.translate(mx, my - 0.02, sd * (widthAt(mx) + 0.02)); parts.add(stalk, 16, 0);
-    const hous = new THREE.SphereGeometry(1, 12, 8); hous.scale(0.075, 0.06, 0.1); hous.translate(mx, my, mz); parts.add(hous, 0, 1);
-    const mg = new THREE.BoxGeometry(0.005, 0.085, 0.15); mg.translate(mx - 0.068, my, mz); parts.add(mg, 15, 0, [0.4, 0.42, 0.45]);
+    // (v0.99) the housing's back cut flat where the glass goes, and the glass set into it, inside its rim
+    const hous = new THREE.SphereGeometry(1, 16, 10); hous.scale(0.075, 0.06, 0.1);
+    { const hp = hous.attributes.position, hn = hous.attributes.normal; for (let i = 0; i < hp.count; i++) if (hp.getX(i) < -MIRROR_BACK) { hp.setX(i, -MIRROR_BACK); hn.setXYZ(i, -1, 0, 0); } }
+    hous.translate(mx, my, mz); parts.add(hous, 0, 1);
+    const mg = new THREE.CircleGeometry(1, 24); mg.rotateY(-Math.PI / 2); mg.scale(1, MIRROR_GLASS[0], MIRROR_GLASS[1]); mg.translate(mx - MIRROR_BACK - 0.002, my, mz); parts.add(mg, 15, 0, [0.4, 0.42, 0.45]);
     // door handles (near the rear edge of each door)
     const handles = S.doors[1] != null ? [S.doors[1] + 0.13, S.doors[2] + 0.13] : [S.doors[2] + 0.16];
     for (const x of handles) { const g = new THREE.BoxGeometry(S.exhaust===0?.17:.14, S.exhaust===0?.014:.022, S.exhaust===0?.012:.02); g.translate(x, beltAt(x) - 0.075, sd * (widthAt(x) + 0.002)); parts.add(g, S.wheel === 3 ? 13 : 0, S.wheel === 3 ? 0 : 1, [0.6, 0.6, 0.62]); }

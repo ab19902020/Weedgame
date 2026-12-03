@@ -153,38 +153,43 @@ export function formatPlateText(str) {
 export function makePlateTexture(text, styleId = 0, isRear = false) {
   if (typeof document === 'undefined') return null;
   const st = PLATE_STYLES[styleId] || PLATE_STYLES[0];
-  const cv = document.createElement('canvas');
-  cv.width = 256; cv.height = 64;
+  // (the plate's own shape, 520 x 112 mm, at 1 px a millimetre: the lettering isn't stretched or squashed on the car)
+  const W = 520, H = 112, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   if (!ctx) return null;
-  // Background fill
   ctx.fillStyle = isRear ? st.rearBg : st.frontBg;
-  ctx.fillRect(0, 0, 256, 64);
-  // Subtle metallic bevel border
-  ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 252, 60);
-  // Optional UK / EV / 4D side band
-  let textX = 128;
+  ctx.fillRect(0, 0, W, H);
+  // a thin dark edge, as a pressed plate's rim
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, W - 6, H - 6);
+  // the UK / EV / 4D side band
+  let x0 = 14, x1 = W - 14;
   if (st.band) {
     ctx.fillStyle = st.band;
-    ctx.fillRect(4, 4, 28, 56);
+    ctx.fillRect(6, 6, 50, H - 12);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 13px system-ui,sans-serif';
+    ctx.font = '800 22px system-ui,sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(st.bandText || 'UK', 18, 44);
-    textX = 142;
+    ctx.fillText(st.bandText || 'UK', 31, H - 30);
+    x0 = 64;
   }
-  // Plate text
+  // the registration, as big as it'll go inside the plate (shrunk to fit, never cut off at an edge)
   const label = formatPlateText(text) || 'GC 24 PRO';
   ctx.fillStyle = st.fg;
-  ctx.font = '900 36px "Arial Narrow",system-ui,sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, textX, 34, st.band ? 212 : 238);
+  let size = 80;
+  const font = s => `900 ${s}px "Arial Narrow","Roboto Condensed",system-ui,sans-serif`;
+  ctx.font = font(size);
+  const room = x1 - x0, wide = ctx.measureText(label).width;
+  if (wide > room) { size = Math.max(40, Math.floor(size * room / wide)); ctx.font = font(size); }
+  ctx.fillText(label, (x0 + x1) / 2, H / 2 + 3, room);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }

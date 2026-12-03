@@ -17,7 +17,7 @@ import { measureKit } from './bodyKits.js';
 
 // model space: +Z forward, +Y up, +X the car's left, 0.978 units long. The game's car frame is +X forward.
 // the hero models' sizes as the traffic knows them (vehicles.js MODELS), for measuring their bodies
-const MODELS_DIM = { rangerover: { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42, wx: 0.12 } };
+const MODELS_DIM = { rangerover: { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42, wx: 0.12, plateY: { f: 0.67, r: 0.945 } } };   // (plateY: over its own painted plates)
 export const HERO_CARS = {
   rangerover: {
     file: 'vehicles/rangerover.glb', scale: 5.06,
@@ -88,7 +88,7 @@ export class HeroCars {
     if (parts.body) {
       const src = parts.body.geo.attributes.position.array, out = new Float32Array(src.length), k = C.scale;
       for (let i = 0; i < src.length; i += 3) { out[i] = src[i + 2] * k; out[i + 1] = src[i + 1] * k; out[i + 2] = -src[i] * k; }
-      parts.kitFit = measureKit(out, MODELS_DIM[model] || { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42, wx: 0.12 });
+      parts.kitFit = measureKit(out, MODELS_DIM[model] || { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42, wx: 0.12 }, parts.body.geo.index?.array);
     }
     return parts;
   }

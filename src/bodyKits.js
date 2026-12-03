@@ -21,7 +21,7 @@ export const KIT_STYLES = [
 const q = (arr, f) => { if (!arr.length) return null; const s = Float64Array.from(arr).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(f * s.length)))]; };
 
 // Measure a car body mesh. `pos`: Float32Array of xyz; `def`: MODELS entry (L, W, H, wb, wr, wx).
-export function measureKit(pos, def) {
+export function measureKit(pos, def, index = null) {
   const n = pos.length / 3;
   let xMin = 1e9, xMax = -1e9;
   for (let i = 0; i < n; i++) { const x = pos[i * 3]; if (x < xMin) xMin = x; if (x > xMax) xMax = x; }
@@ -70,9 +70,63 @@ export function measureKit(pos, def) {
     return { y: Math.max(0.07, q(ys, 0.02) ?? 0.2), half: Math.min(half, q(zs, 0.92) ?? half * 0.9) };
   };
   const front = lowAt(1), rear = lowAt(-1);
-  return { xMin, xMax, L, half, deckX, deckY, deckHalf, hatch, roofY, sill, sillHalf, fA, rA, archR, wr, front, rear, topAt: null, top: Array.from(top), bin: BIN };
+  const plates = { f: plateFace(pos, 1, sill, def, index), r: plateFace(pos, -1, sill, def, index) };
+  return { xMin, xMax, L, half, deckX, deckY, deckHalf, hatch, roofY, sill, sillHalf, fA, rA, archR, wr, front, rear, plates, topAt: null, top: Array.from(top), bin: BIN };
 }
 
+// (v0.99) where a number plate goes on this body's front (sgn 1) or back (-1): the car's own face across the middle
+// half-metre (a plate's width) measured in 2 cm bands of height, the outermost point of each; the plate goes at the
+// height where that face is flattest and furthest out, near where a UK plate sits (the bumper at the front, the
+// bumper or the tailgate behind), just proud of the face and leaning with it. { x, y, tilt } or null.
+export function plateFace(pos, sgn, sill = 0.2, def = {}, index = null) {
+  const B = 0.02, y0 = 0.1, NB = 60, ZS = [-0.26, -0.13, 0, 0.13, 0.26, -0.5, 0.5], ext = new Float32Array(NB).fill(NaN), wide = new Float32Array(NB).fill(NaN);
+  // the body's surface, not just its vertices (a tailgate or a bumper's flat face is two triangles with their corners
+  // out past the plate): each triangle sampled where it crosses the plate's width, band by band
+  const nt = index ? index.length / 3 : pos.length / 9, I = t => index ? index[t] : t;
+  for (let t = 0; t < nt; t++) {
+    const a = I(t * 3) * 3, b = I(t * 3 + 1) * 3, c = I(t * 3 + 2) * 3;
+    const ay = pos[a + 1], by = pos[b + 1], cy = pos[c + 1], az = pos[a + 2], bz = pos[b + 2], cz = pos[c + 2];
+    const zl = Math.min(az, bz, cz), zh = Math.max(az, bz, cz); if (zh < -0.51 || zl > 0.51) continue;
+    const yl = Math.min(ay, by, cy), yh = Math.max(ay, by, cy); if (yh < y0 || yl > y0 + NB * B) continue;
+    const det = (by - ay) * (cz - az) - (cy - ay) * (bz - az); if (Math.abs(det) < 1e-9) continue;
+    const ax = pos[a] * sgn, bx = pos[b] * sgn, cx = pos[c] * sgn;
+    for (let k = Math.max(0, Math.floor((yl - y0) / B)); k <= Math.min(NB - 1, Math.floor((yh - y0) / B)); k++) {
+      const y = y0 + (k + 0.5) * B;
+      for (const z of ZS) {
+        if (z < zl || z > zh) continue;
+        const u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / det, w = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / det;
+        if (u < -1e-4 || w < -1e-4 || u + w > 1 + 1e-4) continue;
+        const x = ax + u * (bx - ax) + w * (cx - ax), E = Math.abs(z) > 0.3 ? wide : ext; if (!(x <= E[k])) E[k] = x;
+      }
+    }
+  }
+  // (any band with nothing across it at all, between measured ones: straight across)
+  let last = -1;
+  for (let b = 0; b < NB; b++) if (!Number.isNaN(ext[b])) { if (last >= 0 && b - last > 1) for (let k = last + 1; k < b; k++) ext[k] = ext[last] + (ext[b] - ext[last]) * (k - last) / (b - last); last = b; }
+  let xEnd = -1e9; for (let b = 0; b < NB; b++) if (ext[b] > xEnd) xEnd = ext[b];
+  if (xEnd < -1e8) return null;
+  const H = def.H || 1.45, at = def.plateY?.[sgn > 0 ? 'f' : 'r'];   // (a model with its own plate painted on: there)
+  const pref = at ?? (sgn > 0 ? 0.47 : Math.min(0.68, H * 0.42));
+  const lo = at != null ? at - 0.05 : Math.max(0.22, Math.min(sill + 0.1, 0.4)), hi = at != null ? at + 0.05 : sgn > 0 ? Math.min(0.8, H * 0.55) : Math.min(1.05, H * 0.7);
+  let best = null, bs = 1e9;
+  for (let b = 3; b < NB - 3; b++) {
+    const yc = y0 + (b + 0.5) * B; if (yc < lo || yc > hi) continue;
+    let mx = -1e9, mn = 1e9, wx = -1e9, ok = true;
+    for (let k = -2; k <= 2; k++) { const e = ext[b + k]; if (Number.isNaN(e)) { ok = false; break; } mx = Math.max(mx, e); mn = Math.min(mn, e); if (wide[b + k] > wx) wx = wide[b + k]; }
+    if (!ok) continue;
+    const slope = (ext[b + 2] - ext[b - 2]) / (4 * B), curve = (mx - mn) - Math.abs(ext[b + 2] - ext[b - 2]);
+    // flat (no bulge or dip across the plate's height), not raked back too far, out at the car's end, near the usual height
+    // ... and not on something standing out from the body in the middle only (a spare wheel on the tailgate, a towbar)
+    const stand = wx > -1e8 ? Math.max(0, mx - wx - 0.14) * 12 : 0;
+    const score = curve * 12 + Math.max(0, Math.abs(slope) - 0.35) * 2 + (xEnd - mx) * 2.2 + Math.abs(yc - pref) * 0.9 + stand;
+    if (score < bs) { bs = score; best = { b, yc, mx, slope }; }
+  }
+  if (!best) return null;
+  // (leaning with the face where it's a smooth slope; upright where the face steps, a bumper's lip or a recess)
+  let step = 0; for (let k = -2; k < 2; k++) step = Math.max(step, Math.abs(ext[best.b + k + 1] - ext[best.b + k]));
+  const tilt = step > 0.03 ? 0 : Math.max(-0.45, Math.min(0.45, Math.atan(-best.slope)));
+  return { x: sgn * (best.mx + 0.012), y: best.yc, tilt };
+}
 // a measurement scaled to another car's size (a hand-made model measured through its stand-in)
 export function scaleKit(k, sx, sy, sz) {
   return { ...k, xMin: k.xMin * sx, xMax: k.xMax * sx, L: k.L * sx, half: k.half * sz, deckX: k.deckX * sx, deckY: k.deckY * sy, deckHalf: k.deckHalf * sz,

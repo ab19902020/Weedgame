@@ -317,7 +317,7 @@ export class VehicleRenderer {
         g.setIndex(new THREE.BufferAttribute(idx.slice(c.iStart, c.iStart + c.iCount), 1));
         // (v0.66/v0.69) where its lamps really are, for glows, DRLs, beams and pools (carLights.js)
         const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W) || calibratedLamps(c.name); if (lm) def.lamps = lm;
-        def.kitFit = measureKit(g.attributes.position.array, def);   // (v0.89) body kits fitted to this body
+        def.kitFit = measureKit(g.attributes.position.array, def, g.index?.array);   // (v0.89) body kits fitted to this body
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
         let hasPart3 = false;
         for (let i = 0; i < n; i++) if (T[i] === 3) { hasPart3 = true; break; }
@@ -725,10 +725,14 @@ export class VehicleRenderer {
       pe = { key, grp, fMesh, rMesh, fMat, rMat };
       this.plateEntries.set(v.id, pe);
     }
+    if (!def.kitFit && def.glb) def.kitFit = this.heroCars?.kitFit?.(v.model) || undefined;   // (a hand-made model, once it's loaded)
     const anc = plateAnchors(def, v.model);
     const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
     pe.fMesh.position.set(anc.fx, anc.fy, 0);
     pe.rMesh.position.set(anc.rx, anc.ry, 0);
+    // (v0.99) leaning with the face it's on: the plate's normal tipped up (or down) by the face's own rake
+    pe.fMesh.rotation.set(0, Math.PI / 2, anc.ft || 0, 'ZYX');
+    pe.rMesh.rotation.set(0, -Math.PI / 2, -(anc.rt || 0), 'ZYX');
     pe.grp.matrix.copy(bodyM);
     if (stDy) pe.grp.matrix.elements[13] += stDy;
     pe.grp.visible = true;

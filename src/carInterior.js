@@ -22,7 +22,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { vec3, vec4, float, mix, smoothstep, max, dot, normalWorldGeometry, positionLocal, positionWorld, cameraPosition, texture, uv, uniform, fract, sin, step, length, vec2, floor, attribute, abs, normalize, reflect, pow } from 'three/tsl';
 import { U } from './env.js';
 import { lightPool } from './materials.js';
-import { CAR_SPECS } from './carModel.js';
+import { CAR_SPECS, MIRROR_BACK, MIRROR_GLASS } from './carModel.js';
 
 export const STEER_RATIO = 12;   // steering wheel turns per radian of front-wheel steer (about 1.2 turns to lock)
 const DRIVER = 0.37;             // the driver sits this far right of the centre line (UK: right-hand drive; less in a narrow car)
@@ -386,6 +386,103 @@ function themeFor(model, def, Lc) {
   return THEMES[[...model].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3 === 0 ? 2 : 0];
 }
 
+// (v0.99) an imported car's wing mirror housings, from its body: the side's surface as a height map out from the centre
+// line over (x along, y up), the part of it near the windscreen's foot standing more than a few centimetres out past
+// the door's own shoulder (the biggest such piece each side); the glass then fills the housing's back face, inset from
+// its rim, just behind its rearmost surface. [] if it can't tell.
+export function mirrorHousings(p, idx, Lc) {
+  const out = [], C = 0.015, x0 = Lc.ws0 - 1.1, x1 = Lc.ws0 + 0.4, y0 = Lc.belt - 0.35, y1 = Lc.belt + 0.5;
+  const NX = Math.ceil((x1 - x0) / C), NY = Math.ceil((y1 - y0) / C), nt = idx ? idx.length / 3 : p.length / 9, I = t => idx ? idx[t] : t;
+  if (NX * NY > 2e5 || NX < 4 || NY < 4) return out;
+  for (const s of [1, -1]) {
+    const G = new Float32Array(NX * NY).fill(-9);
+    for (let t = 0; t < nt; t++) {
+      const a = I(t * 3) * 3, b = I(t * 3 + 1) * 3, c = I(t * 3 + 2) * 3;
+      const az = p[a + 2] * s, bz = p[b + 2] * s, cz = p[c + 2] * s; if (Math.max(az, bz, cz) < 0.3) continue;
+      const ax = p[a], bx = p[b], cx = p[c], ay = p[a + 1], by = p[b + 1], cy = p[c + 1];
+      const lx = Math.min(ax, bx, cx), hx = Math.max(ax, bx, cx), ly = Math.min(ay, by, cy), hy = Math.max(ay, by, cy);
+      if (hx < x0 || lx > x1 || hy < y0 || ly > y1) continue;
+      const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      if (Math.abs(det) < 1e-10) {   // (edge-on from the side: its corners)
+        for (const [x, y, z] of [[ax, ay, az], [bx, by, bz], [cx, cy, cz]]) { const i = Math.floor((x - x0) / C), j = Math.floor((y - y0) / C); if (i >= 0 && i < NX && j >= 0 && j < NY && z > G[j * NX + i]) G[j * NX + i] = z; }
+        continue;
+      }
+      const i0 = Math.max(0, Math.floor((lx - x0) / C)), i1 = Math.min(NX - 1, Math.floor((hx - x0) / C)), j0 = Math.max(0, Math.floor((ly - y0) / C)), j1 = Math.min(NY - 1, Math.floor((hy - y0) / C));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = x0 + (i + 0.5) * C, y = y0 + (j + 0.5) * C;
+        const u = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det;
+        if (u < -0.02 || w < -0.02 || u + w > 1.02) continue;
+        const z = az + u * (bz - az) + w * (cz - az); if (z > G[j * NX + i]) G[j * NX + i] = z;
+      }
+    }
+    // the door's shoulder under the window at each station, and the most it comes out anywhere along
+    const jb = Math.floor((Lc.belt - y0) / C), sh = new Float32Array(NX).fill(-9); let shM = -9;
+    for (let i = 0; i < NX; i++) { for (let j = Math.max(0, jb - 14); j <= jb - 2; j++) sh[i] = Math.max(sh[i], G[j * NX + i]); shM = Math.max(shM, sh[i]); }
+    const M = new Uint8Array(NX * NY);
+    for (let j = Math.max(0, jb - 3); j < NY; j++) for (let i = 0; i < NX; i++) if (G[j * NX + i] > Math.max(sh[i], shM - 0.05) + 0.045) M[j * NX + i] = 1;
+    const seen = new Uint8Array(NX * NY); let best = null;
+    for (let k = 0; k < NX * NY; k++) {
+      if (!M[k] || seen[k]) continue;
+      const st = [k], cells = []; seen[k] = 1;
+      while (st.length) {
+        const q = st.pop(); cells.push(q); const i = q % NX, j = (q / NX) | 0;
+        if (i > 0 && M[q - 1] && !seen[q - 1]) { seen[q - 1] = 1; st.push(q - 1); }
+        if (i < NX - 1 && M[q + 1] && !seen[q + 1]) { seen[q + 1] = 1; st.push(q + 1); }
+        if (j > 0 && M[q - NX] && !seen[q - NX]) { seen[q - NX] = 1; st.push(q - NX); }
+        if (j < NY - 1 && M[q + NX] && !seen[q + NX]) { seen[q + NX] = 1; st.push(q + NX); }
+      }
+      if (!best || cells.length > best.length) best = cells;
+    }
+    if (!best || best.length < 12) continue;
+    let bx0 = 9, bx1 = -9, by0 = 9, by1 = -9, zt = -9;
+    for (const q of best) { const x = x0 + (q % NX + 0.5) * C, y = y0 + (((q / NX) | 0) + 0.5) * C; bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); zt = Math.max(zt, G[q]); }
+    // (then the whole housing, against the side just behind it, the window's glass or the door: all of what stands
+    // out from that, down to where its root meets the door, and its root's own line)
+    const iR = Math.max(0, Math.floor((bx0 - 0.09 - x0) / C)), ia = Math.max(0, Math.floor((bx0 - x0) / C) - 1), ib = Math.min(NX - 1, Math.floor((bx1 - x0) / C) + 1);
+    let zi = 9, ry0 = 9, ry1 = -9;
+    for (let j = Math.max(0, Math.floor((by0 - 0.1 - y0) / C)); j <= Math.min(NY - 1, Math.floor((by1 + 0.05 - y0) / C)); j++) {
+      const side = G[j * NX + iR]; if (side < 0) continue;
+      let hit = false; for (let i = ia; i <= ib; i++) if (G[j * NX + i] > side + 0.035) { hit = true; break; }
+      if (!hit) continue;
+      const y = y0 + (j + 0.5) * C; ry0 = Math.min(ry0, y); ry1 = Math.max(ry1, y); zi = Math.min(zi, side);
+    }
+    if (!(ry1 > ry0)) zi = Math.max(shM, zt - 0.2);
+    zi = Math.max(zi, zt - 0.26);
+    // (its height: the rows reaching most of the way out to the tip, the housing itself, not the arm under its root)
+    let hy0 = 9, hy1 = -9;
+    for (let j = Math.max(0, Math.floor((by0 - 0.1 - y0) / C)); j <= Math.min(NY - 1, Math.floor((by1 + 0.05 - y0) / C)); j++) {
+      let zr = -9; for (let i = ia; i <= ib; i++) zr = Math.max(zr, G[j * NX + i]);
+      if (zr >= zi + 0.62 * (zt - zi)) { const y = y0 + (j + 0.5) * C; hy0 = Math.min(hy0, y); hy1 = Math.max(hy1, y); }
+    }
+    if (hy1 > hy0) { by0 = hy0 - C / 2; by1 = hy1 + C / 2; }
+    if (by1 - by0 < 0.04 || bx1 - bx0 < 0.03) continue;
+    // the glass: across the housing from its root to its tip, its height less the rim; at the back face
+    const gy0 = by0 + 0.014, gy1 = by1 - 0.012, gz1 = zt - 0.014;
+    // (no wider than a mirror glass that height is: what's further in is the housing's root and arm, not glass)
+    const gz0 = Math.max(zi + 0.03, gz1 - (2.5 * (gy1 - gy0) / 2 + 0.005) * 2);
+    // (the back face's rearmost point across the glass, from its surface: a housing's back is a few big triangles)
+    let xb = 9;
+    for (let t = 0; t < nt; t++) {
+      const a = I(t * 3) * 3, b = I(t * 3 + 1) * 3, c = I(t * 3 + 2) * 3;
+      const ax = p[a], bx = p[b], cx = p[c]; if (Math.max(ax, bx, cx) < bx0 - 0.06 || Math.min(ax, bx, cx) > bx1 + 0.01) continue;
+      const ay = p[a + 1], by = p[b + 1], cy = p[c + 1], az = p[a + 2] * s, bz = p[b + 2] * s, cz = p[c + 2] * s;
+      if (Math.max(ay, by, cy) < gy0 || Math.min(ay, by, cy) > gy1 || Math.max(az, bz, cz) < gz0 || Math.min(az, bz, cz) > gz1) continue;
+      const det = (by - ay) * (cz - az) - (cy - ay) * (bz - az); if (Math.abs(det) < 1e-10) continue;
+      for (let m = 0; m < 25; m++) {
+        const y = gy0 + (gy1 - gy0) * ((m % 5) / 4), z = gz0 + (gz1 - gz0) * (((m / 5) | 0) / 4);
+        const u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / det, w = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / det;
+        if (u < -1e-3 || w < -1e-3 || u + w > 1.001) continue;
+        const x = ax + u * (bx - ax) + w * (cx - ax); if (x > bx0 - 0.06 && x < xb) xb = x;
+      }
+    }
+    if (xb > 8) xb = bx0 - C / 2;
+    if (gz1 - gz0 < 0.04 || gy1 - gy0 < 0.03) continue;
+    out.push({ x: xb - 0.004, y: (gy0 + gy1) / 2, z: s * (gz0 + gz1) / 2, hy: (gy1 - gy0) / 2, hz: (gz1 - gz0) / 2, fit: true });
+  }
+  if (out.length === 1) out.push({ ...out[0], z: -out[0].z });
+  return out;
+}
+
 // The wing mirrors' glass (car frame), for the live mirrors: the procedural cars' from their own build (carModel.js:
 // the housing's back), an imported car's measured from its body (what stands out past the side glass beside the
 // windscreen's foot)
@@ -395,9 +492,12 @@ export function wingMirrors(model, def, geo, Lc) {
     const l = def.L / 2, hw0 = def.W / 2, mx = S.ws0 - 0.08, cl = x => Math.max(0, Math.min(1, x));
     const beltAt = x => S.belt[1] + (S.belt[0] - S.belt[1]) * cl((x + l) / def.L);
     const r = S.endF, u = cl((Math.abs(mx) - (l - r)) / r), wAt = hw0 * Math.max(0.64, Math.pow(1 - u * u * u, 1 / 3));
-    return [1, -1].map(s => ({ x: mx - 0.077, y: beltAt(mx) + 0.07, z: s * (wAt + 0.06), hy: 0.04, hz: 0.068 }));
+    return [1, -1].map(s => ({ x: mx - MIRROR_BACK - 0.004, y: beltAt(mx) + 0.07, z: s * (wAt + 0.06), hy: MIRROR_GLASS[0], hz: MIRROR_GLASS[1], fit: true, oval: true }));
   }
   const p = geo?.attributes?.position?.array; if (!p) return [];
+  // (v0.99) the housing: what stands out sideways past the door's shoulder above the waist; the glass fills its back
+  const found = mirrorHousings(p, geo.index?.array, Lc);
+  if (found.length) return found;
   const out = [], edge = Math.max(Lc.inner + 0.13, def.W / 2 - 0.2);
   for (const s of [1, -1]) {
     let x0 = 9, y0 = 9, y1 = -9, z0 = 9, z1 = -9, n = 0;
@@ -592,8 +692,9 @@ function buildCabin(Lc, T, mirrors) {
   }
   // (each wing mirror's glass turned part way towards the driver, framed cleanly onto the lanes behind)
   for (const m of mirrors) {
-    const c = V(m.x - 0.01, m.y, m.z), n = V(-1, 0, 0).multiplyScalar(0.45).add(V(eyeX, eye, DZ).sub(c).setY(0).normalize().multiplyScalar(0.55)).normalize();
-    out.anchors.mirrors.push({ c, n, w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, u: m.z > 0 ? [0.36, 0.02] : [0.98, 0.64], v: [0.18, 0.78] });
+    // (a glass fitted to its housing's back faces straight back, as the housing does: it's the view that's aimed, below)
+    const c = V(m.x - (m.fit ? 0 : 0.01), m.y, m.z), n = m.fit ? V(-1, 0, 0) : V(-1, 0, 0).multiplyScalar(0.45).add(V(eyeX, eye, DZ).sub(c).setY(0).normalize().multiplyScalar(0.55)).normalize();
+    out.anchors.mirrors.push({ c, n, w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, oval: !!m.oval, u: m.z > 0 ? [0.36, 0.02] : [0.98, 0.64], v: [0.18, 0.78] });
   }
   // ---- seats: a cushion with bolsters either side of a stitched insert, a backrest shaped round your back, a
   // headrest on chrome posts; the base under it; a bench behind where there's a back seat
@@ -762,7 +863,8 @@ export class Cockpit {
     mk(B.anchors.cluster, this.clusterT); mk(B.anchors.screen, this.screenT);
     // the mirrors' glass: rounded, each mapped to its slice of the rear view, flipped
     for (const M of B.anchors.mirrors) {
-      const g = new THREE.ShapeGeometry(new THREE.Shape(roundRect(M.w, M.h, M.r).map(([a, b]) => new THREE.Vector2(a, b))));
+      const outline = M.oval ? Array.from({ length: 28 }, (_, i) => [Math.cos(i / 28 * Math.PI * 2) * M.w, Math.sin(i / 28 * Math.PI * 2) * M.h]) : roundRect(M.w, M.h, M.r);
+      const g = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))));
       const wAx = new THREE.Vector3().crossVectors(V(0, 1, 0), M.n).normalize(), hAx = new THREE.Vector3().crossVectors(M.n, wAx).normalize();
       const p = g.attributes.position, uvA = g.attributes.uv;
       for (let i = 0; i < p.count; i++) {
