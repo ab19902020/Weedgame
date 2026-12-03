@@ -21,6 +21,9 @@ const MODELS_DIM = { rangerover: { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42,
 export const HERO_CARS = {
   rangerover: {
     file: 'vehicles/rangerover.glb', scale: 5.06,
+    // (v1.1.3) the outer shell only: the model's own seats, dashboard and steering wheel are left out (a custom
+    // interior comes later); from the driver's seat it has the cabin every other car gets (carInterior.js)
+    shell: true,
     // driver's eye (right-hand drive), metres in the car frame. The seat's headrest is behind
     // z ≈ −0.55 m; the wheel centre is 0.11 m ahead and 0.85 m up. Eyes sit in front of the
     // headrest, a little above the rim, so the wheel and the hands land in the lower third.
@@ -59,6 +62,8 @@ export class HeroCars {
     this.active = new Map();
     this.seen = new Set();
   }
+  // whether a hand-made model brings its own cabin (false for a shell: carInterior.js builds one)
+  hasCabin(model) { return !HERO_CARS[model]?.shell; }
   // a hand-made model's measured body for its body kits (null until it has loaded)
   kitFit(model) { return this.assets.get(model)?.kitFit || null; }
   load(model) {
@@ -77,6 +82,8 @@ export class HeroCars {
       if (keyName) {
         const node = n.name.startsWith('wheel_') ? n : n.parent;
         parts.wheels[keyName.slice(6)] = { geo: n.geometry, mat: n.material, pos: node.position.clone() };
+      } else if (C.shell && (n.name === 'steering' || n.parent?.name === 'steering' || n.name.startsWith('cabin') || n.parent?.name?.startsWith('cabin'))) {
+        // (a shell: its interior isn't drawn)
       } else if (n.name === 'steering' || n.parent?.name === 'steering') {
         const node = n.name === 'steering' ? n : n.parent;
         parts.steering = { geo: n.geometry, mat: n.material, pos: node.position.clone() };

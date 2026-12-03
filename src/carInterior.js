@@ -914,7 +914,7 @@ export class Cockpit {
   }
   // called by VehicleRenderer for your car while you're in the driver's seat, with its sprung body matrix
   place(v, bodyM, steer) {
-    const def = v.def; if (!def || def.wheels === 2 || def.glb) return;
+    const def = v.def; if (!def || def.wheels === 2 || (def.glb && this.G.vehicleRenderer?.heroCars?.hasCabin?.(v.model) !== false)) return;   // (a hand-made shell, v1.1.3: built here)
     let c = this.cache.get(v.model);
     // (an imported car measured once its body has loaded: a cabin built before that is built again to fit)
     if (c && !c.final && this.layouts.has(v.model)) { this.scene.remove(c.grp); c.grp.traverse(o => o.geometry?.dispose()); c = null; }

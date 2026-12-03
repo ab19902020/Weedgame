@@ -554,7 +554,7 @@ export class VehicleRenderer {
       // your car from the driver's seat: its cabin on the sprung body (carInterior.js; the Range Rovers and the buses
       // bring their own), and the camera fixed to that same body, so the dash never swims against the view
       if (v.camInside && def.wheels !== 2) {
-        if (!def.glb && !def.prop && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
+        if ((!def.glb || !this.heroCars?.hasCabin?.(v.model)) && !def.prop && !v.hasCabin) this.cockpit?.place(v, this._m, v.player ? (v.steer || 0) : (v.steerVis || 0));
         if (v.seat) this.cockpit?.seatCamera(v, this._g, this._m);
       }
       if(v.player && v.lights && !(v.dmg?.[0]>.6)){
