@@ -144,6 +144,8 @@ export class BuildingDamage {
       this.build(b);
       made.push(b);
     }
+    // (v1.2.3) and the building's alight: the room behind the hole first, then window by window through the house
+    for (const b of made) this.ignite(b.P, b.s0, b.n, b, power);
     if (made.length) { this.slots(); G.events?.emit?.('buildingBreach', { x, z, speed: 30, through: made.some(b => b.through), blast: true, player: false }); }
     return made;
   }
@@ -298,6 +300,119 @@ export class BuildingDamage {
     return Math.min(0.75, 0.45 + (speed - minSpeed) * 0.02);
   }
 
+  // (v1.2.3) a building catches fire (a rocket through its wall, or the one next door well alight)
+  ignite(P, s, n, b = null, power = 1, at = null) {
+    const G = this.G; this.fires ||= [];
+    let F = this.fires.find(f => f.P === P && f.s === s);
+    if (!F) {
+      if (!n || n < 3) return null;
+      let base = b?.by, wallTop = b?.wallTop, fh = b?.fh, top = null;
+      if (base == null || !wallTop) {
+        const x0 = P[s * 2], z0 = P[s * 2 + 1];
+        G.tiles.buildingsNear(x0, z0, 2, (Q, s2, n2, tp, bs, meta, bi) => { if (Q === P && s2 === s) { base = bs; top = tp; const mo = bi * META_N; fh = meta?.[mo + 1] > 2 ? meta[mo + 1] : 2.7; wallTop = meta?.[mo + 8] > 1.5 ? meta[mo + 8] : tp - bs; return false; } });
+        if (base == null) return null;
+      }
+      if (top == null) G.tiles.buildingsNear(P[s * 2], P[s * 2 + 1], 2, (Q, s2, n2, tp) => { if (Q === P && s2 === s) { top = tp; return false; } });
+      F = new BuildingFire(P, s, n, base, wallTop, fh || 2.7, top ?? base + wallTop + 2);
+      this.fires.push(F);
+      if (this.fires.length > 4) { const i = this.fires.findIndex(f => f.done); this.fires.splice(i >= 0 ? i : 0, 1); }
+      // a 999 call: the fire brigade come (emergency.js), unless they're out already
+      const E = G.emergency;
+      if (E && !E.calls.some(c => c.service === 'fire')) {
+        const fx = F.cx + (at ? at[0] - F.cx : 0), fz = F.cz + (at ? at[1] - F.cz : 0);
+        try { if (E.sendCrew('fire', fx, fz, 'building fire', null)) { F.call = E.calls[E.calls.length - 1]; Object.assign(F.call, { heat: 1, fy: F.base + 1.4, gy: F.base, bfire: F }); } } catch (e) { /* (no road near: it burns) */ }
+      }
+    }
+    if (b) { const p = F.light(b.cx - b.nx * 0.5, b.by + (b.y0 || 0) + b.hh / 2, b.cz - b.nz * 0.5, 0.55 * power); if (p) p.blast = true; }
+    else if (at) F.light(at[0], at[2], at[1], 0.3);
+    return F;
+  }
+  updateFires(dt) {
+    if (!this.fires?.length) { if (U.bFire.value.w > 0) { U.bFire.value.set(0, -1e5, 0, 0); U.bFireHeat.value = 0; } return; }
+    const G = this.G, cam = G.camera?.position, Fx = G.fireFx;
+    let nearest = null, nd = 1e9;
+    for (let fi = this.fires.length - 1; fi >= 0; fi--) {
+      const F = this.fires[fi]; F.t += dt;
+      if (F.done) {
+        // (burnt out: only its soot left, until you're well away)
+        const dc = cam ? Math.hypot(F.cx - cam.x, F.cz - cam.z) : 0;
+        if (dc > 450) { this.fires.splice(fi, 1); continue; }
+        if (dc < nd) { nd = dc; nearest = F; }
+        continue;
+      }
+      // the brigade's jet (emergency.js firefight: call.heat runs down as they knock it down; it aims at the worst window)
+      if (F.call && (F.call.heat ?? 1) <= 0) F.put = true;            // (out: it stays out)
+      if (F.call && !G.emergency?.calls.includes(F.call)) F.call = null;
+      const doused = F.put ? 0 : F.call ? Math.max(0, Math.min(1, F.call.heat ?? 1)) : 1;
+      // spread, every second or so
+      if ((F.spreadT -= dt) <= 0) {
+        F.spreadT = 0.8 + Math.random() * 0.6;
+        for (const p of F.spots) {
+          if (p.heat < 0.55 || p.burnt > 0.6) continue;
+          for (const q of F.spots) {
+            if (q === p || q.heat > 0.05 || q.burnt > 0.3) continue;
+            const d = Math.hypot(q.x - p.x, q.z - p.z), up = q.fl - p.fl;
+            const reach = up === 0 ? 3.3 : up === 1 ? 2.2 : up === -1 ? 1.4 : 0;
+            if (d < reach && Math.random() < (up === 1 ? 0.22 : up === 0 ? 0.13 : 0.04) * doused) q.heat = 0.12;
+          }
+        }
+        // the roof, once the top floor's going
+        const topF = Math.max(...F.spots.map(p => p.fl)), topS = F.spots.filter(p => p.fl === topF), lit = topS.filter(p => p.heat > 0.5).length / Math.max(1, topS.length);
+        if (!F.roof && lit > 0.4) F.roof = { heat: 0.1, src: { x: F.cx, y: F.base + F.wallTop - 0.1, z: F.cz, heading: 0, hx: Math.min(4, F.r * 0.4), hz: Math.min(3, F.r * 0.3), h: 2.0, embers: 1.4, smokeRate: 2.0, density: 0.92, size: 1.0, rate: 0.6, glow: 0.35, light: 3, reach: 26 } };
+        // next door: a building well alight sets the one beside it going
+        const all = F.spots.filter(p => p.heat > 0.5).length / Math.max(1, F.spots.length);
+        if (all > 0.55 && Math.random() < 0.06 * doused && this.fires.filter(f => !f.done).length < 4) {
+          let other = null;
+          G.tiles.buildingsNear(F.cx, F.cz, F.r + 4, (Q, s2, n2, tp, bs, meta) => { if (other || (Q === F.P && s2 === F.s) || !meta || n2 < 3) return; if (this.fires.some(f => f.P === Q && f.s === s2)) return; const f = edgeFrame(Q, s2, n2, F.cx, F.cz, 1.4); if (f && f.d < F.r + 2.5) other = [Q, s2, n2, f]; });
+          if (other) { const [Q, s2, n2, f] = other; this.ignite(Q, s2, n2, null, 1, [f.ax + f.tx * f.al, f.az + f.tz * f.al, F.base + 1]); }
+        }
+      }
+      // each window: catching, burning, burning down to smoke
+      let live = 0, worst = null, wk = 0;
+      for (const p of F.spots) {
+        if (p.heat <= 0) continue;
+        if (p.burnt < 1) {
+          p.life -= dt;
+          const target = p.life > 0 ? 1 : 0;
+          p.heat += (target * doused - p.heat) * Math.min(1, dt * (target ? 0.09 : 0.06));
+          if (p.life <= 0 && p.heat < 0.05) { p.burnt = 1; p.heat = 0; }
+        }
+        if (doused < 0.05) p.heat = Math.max(0, p.heat - dt * 0.3);
+        if (p.heat > 0.02) live++;
+        if (p.heat > wk) { wk = p.heat; worst = p; }
+      }
+      if (F.roof) { const R = F.roof; R.heat += ((live > F.spots.length * 0.25 ? 1 : 0) * doused - R.heat) * Math.min(1, dt * 0.05); }
+      F.char = Math.min(1, F.char + dt * wk * 0.012);
+      if (F.call && worst) F.call.aimAt = [worst.x + worst.nx * 0.3, worst.y + 0.6, worst.z + worst.nz * 0.3];
+      if (!live && (!F.roof || F.roof.heat < 0.02) && F.t > 20) { F.out = (F.out || 0) + dt; if (F.out > 40) { F.done = true; continue; } }
+      if (!cam) continue;
+      const dc = Math.hypot(F.cx - cam.x, F.cz - cam.z);
+      if (dc < nd) { nd = dc; nearest = F; }
+      if (dc > 320 || !Fx) continue;
+      // the flames: the hottest dozen windows (and the roof) near the camera
+      const order = F.spots.filter(p => p.heat > 0.03 || (p.burnt && p.smokeT !== 0)).sort((a, b) => b.heat - a.heat).slice(0, dc < 120 ? 14 : 7);
+      for (const p of order) {
+        const S = p.src, k = p.heat, fl = 0.85 + 0.15 * Math.sin(F.t * 8 + p.x);
+        // (out of the window, just outside it, and up the wall; the glow inside comes from the shader)
+        Object.assign(S, { x: p.x + p.nx * 0.22, y: p.y + 0.25, z: p.z + p.nz * 0.22, heading: Math.atan2(-p.nx, p.nz), hx: 0.45, hz: 0.08, h: 0.7 + 0.8 * k,
+          heat: k * fl * 0.8, rate: 0.55, glow: 0.25, smoke: k > 0.03 ? 0.45 + k * 0.6 : Math.max(0, 0.5 - (p.cool = (p.cool || 0) + dt) / 60), dark: k > 0.2 ? 0.04 : 0.45, embers: 0.8, size: 0.55 + k * 0.3, density: 0.88, smokeRate: 0.7,
+          light: p === worst ? 2.2 : 0, reach: 18 });
+        if (k <= 0.03 && S.smoke <= 0.01) p.smokeT = 0;
+        Fx.burn(S, dt);
+      }
+      if (F.roof && F.roof.heat > 0.02) { const S = F.roof.src; S.heat = F.roof.heat * (0.9 + 0.1 * Math.sin(F.t * 5)); S.smoke = 0.6 + F.roof.heat * 1.4; S.dark = 0.03; Fx.burn(S, dt); }
+      else if (live && wk > 0.3) {
+        // smoke pouring up off the roof all the same
+        const S = F.roofSmoke ||= { x: F.cx, y: F.top, z: F.cz, hx: F.r * 0.3, hz: F.r * 0.3, h: 1, heat: 0, dark: 0.05, smokeRate: 1.6, density: 0.85 };
+        S.smoke = wk; Fx.burn(S, dt);
+      }
+    }
+    if (nearest) {
+      const heat = nearest.done ? 0 : Math.max(...nearest.spots.map(p => p.heat), nearest.roof?.heat || 0);
+      U.bFire.value.set(nearest.cx, nearest.cz, nearest.r + 0.8, nearest.char); U.bFireHeat.value = heat;
+    }
+  }
+
   // the bricks go in, the dust comes out; glass and window frames; sounds
   burst(b, v, speed, shards, al, hw, hh) {
     const G = this.G, D = G.breakables?.debris; if (!D) return;
@@ -400,6 +515,19 @@ export class BuildingDamage {
       const a = rnd(-hw * 1.1, hw * 1.1), z = -rnd(closed ? 0.35 : -0.6, Math.min(Dv - 0.3, 2.4)) * Math.sqrt(Math.random()), sz = rnd(0.08, 0.3);
       g.box(a, yF + sz * 0.3, b.exit ? -z * 1.4 : Math.min(z, closed ? -0.35 : 1), sz * rnd(1, 1.8), sz * rnd(0.5, 0.9), sz, Math.random() < 0.6 ? pick(BRICK) : Math.random() < 0.5 ? BLOCK : PLASTER, rnd(0, 3), rnd(-0.4, 0.4));
     }
+    // (v1.2.3) the heap outside: what the wall dropped at its own foot, bricks and lumps of block piled highest against
+    // it and spilling out across the pavement (more off a blast); half bricks, whole ones, broken block, plaster
+    if (!b.exit || true) {
+      const nH = b.blast ? 60 : b.through ? 30 : 16, reach = b.blast ? 2.8 : 1.6, yb = closed ? 0 : 0;
+      for (let k = 0; k < nH; k++) {
+        const a = rnd(-hw * 1.25, hw * 1.25), d = reach * Math.pow(Math.random(), 1.6), sz = rnd(0.07, 0.26), pile = Math.max(0, 1 - d / reach) * (1 - Math.abs(a) / (hw * 1.3));
+        const whole = Math.random() < 0.35;
+        g.box(a, yb + sz * 0.25 + pile * rnd(0, 0.35), d + 0.06, whole ? 0.215 : sz * rnd(1, 1.8), whole ? 0.065 : sz * rnd(0.45, 0.85), whole ? 0.1 : sz,
+          Math.random() < 0.62 ? (b.blast && Math.random() < 0.4 ? pick(BRICK).map(q => q * 0.45) : pick(BRICK)) : Math.random() < 0.5 ? BLOCK : PLASTER, rnd(0, 3.1), rnd(-0.5, 0.5));
+      }
+      // dust lying over it, a pale skin on the ground round the foot of the hole
+      g.quad([-hw * 1.4, 0.015, 0.02], [hw * 1.4, 0.015, 0.02], [hw * 1.1, 0.015, reach + 0.4], [-hw * 1.1, 0.015, reach + 0.4], b.blast ? [0.16, 0.15, 0.14] : [0.5, 0.47, 0.43]);
+    }
     // a sill of broken courses still standing across the hole's foot, if the car didn't go through
     if (!b.through && !closed) for (let k = 0; k < 6; k++) g.box(rnd(-hw * 0.8, hw * 0.8), 0.1, -WALL_T / 2, rnd(0.2, 0.4), 0.2, WALL_T, pick(BRICK), rnd(-0.2, 0.2));
     const m = g.mesh(this.roomMat);
@@ -433,6 +561,7 @@ export class BuildingDamage {
     U.bdN.value = N;
   }
   update(dt = 1 / 60) {
+    this.updateFires(dt);
     if (!this.list.length) return;
     if ((this._k = (this._k || 0) + 1) % 20 === 0) this.slots();
     // a blasted room burns for a while, its smoke pouring out of the hole
@@ -449,6 +578,43 @@ export class BuildingDamage {
   }
 }
 
+// (v1.2.3) A building on fire. It starts where the rocket went in and spreads: along each floor from window to
+// window, faster upwards than down; a floor well alight lights the one above it, and once the top floor is going the
+// roof catches, flames through it and a column of black smoke. Each window that's caught glows orange from inside,
+// then flames pour out of it and lick up the wall; after a couple of minutes of that a window burns down to smoke.
+// The wall soots black over it (materials.js, U.bFire), a building that's well alight sets the one beside it going,
+// and the fire brigade are called (emergency.js: the jet on the worst window, knocking it down).
+const FIRE_STEP = 2.6;
+class BuildingFire {
+  constructor(P, s, n, base, wallTop, fh, top) {
+    Object.assign(this, { P, s, n, base, wallTop, fh, top, t: 0, spots: [], roof: null, char: 0, call: null, spreadT: 4 });
+    let cx = 0, cz = 0, a = 0;
+    for (let i = 0; i < n; i++) { cx += P[(s + i) * 2]; cz += P[(s + i) * 2 + 1]; }
+    cx /= n; cz /= n; let r = 0;
+    for (let i = 0; i < n; i++) r = Math.max(r, Math.hypot(P[(s + i) * 2] - cx, P[(s + i) * 2 + 1] - cz));
+    Object.assign(this, { cx, cz, r });
+    const floors = Math.max(1, Math.round(wallTop / fh));
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = P[(s + j) * 2], az = P[(s + j) * 2 + 1], bx = P[(s + i) * 2], bz = P[(s + i) * 2 + 1], L = Math.hypot(bx - ax, bz - az);
+      if (L < 1.8) continue;
+      let nx = (bz - az) / L, nz = -(bx - ax) / L;
+      if (inRing(P, s, n, (ax + bx) / 2 + nx * 0.3, (az + bz) / 2 + nz * 0.3)) { nx = -nx; nz = -nz; }
+      const m = Math.max(1, Math.round(L / FIRE_STEP));
+      for (let k = 0; k < m; k++) {
+        const f = (k + 0.5) / m, x = ax + (bx - ax) * f, z = az + (bz - az) * f;
+        for (let fl = 0; fl < floors; fl++) this.spots.push({ x, z, nx, nz, fl, y: base + fl * fh + Math.min(0.9, fh * 0.33), heat: 0, burnt: 0, life: 70 + Math.random() * 70, src: {} });
+      }
+    }
+    if (this.spots.length > 60) { this.spots.sort(() => Math.random() - 0.5); this.spots.length = 60; }
+  }
+  // catch at the window nearest (x, y, z)
+  light(x, y, z, k = 0.35) {
+    let best = null, bd = 1e9;
+    for (const p of this.spots) { if (p.burnt > 0.9) continue; const d = Math.hypot(p.x - x, p.z - z) + Math.abs(p.y - y) * 0.8; if (d < bd) { bd = d; best = p; } }
+    if (best) best.heat = Math.max(best.heat, k);
+    return best;
+  }
+}
 // the wall of the outline P (s, n) nearest (x, z): its ends, its length, its outward normal and the wall's own frame
 // (breachShape.js), how far along it (x, z) is, its distance, and how deep the building is behind a point on it
 // (minL: walls shorter than that — a bay's sides, a porch's — are passed over for the next nearest)

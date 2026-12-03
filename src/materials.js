@@ -945,6 +945,12 @@ export function buildingMaterial() {
   // (v1.2.2) a rocket's soot: black at the hole's edge, streaked up the wall above it, thinning out in a ragged ring
   const sootK = BRc.w.mul(rimN.r.mul(0.6).add(0.55)).mul(isWall.add(glass).add(trimAll).min(1)).clamp(0, 1);
   albedo = mix(albedo, vec3(0.025, 0.022, 0.02), sootK.mul(0.92));
+  // (v1.2.3) a building on fire (buildingDamage.js BuildingFire): soot over its walls in plumes up from the windows,
+  // and its windows glowing orange, flickering, from the fire inside
+  const bfIn = float(1).sub(smoothstep(U.bFire.z.mul(0.8), U.bFire.z.mul(1.08), length(p.xz.sub(U.bFire.xy))));
+  const bfN = nz(vec2(p.x.add(p.z).mul(0.7), p.y.mul(0.25)), 1 / 1.6).r;
+  albedo = mix(albedo, vec3(0.02, 0.018, 0.016), bfIn.mul(U.bFire.w).mul(bfN.mul(0.7).add(0.45)).clamp(0, 0.92));
+  const bfGlow = glass.mul(bfIn).mul(U.bFireHeat).mul(step(0.3, h1(roomSeed.mul(5.1)))).mul(sin(U.t.mul(9).add(p.x.mul(1.3))).mul(0.15).add(sin(U.t.mul(23).add(p.z)).mul(0.08)).add(0.8));
   const smashed = glass.mul(bNear);
   const web = float(1).sub(smoothstep(0.0, 0.035, abs(fract(rimN.g.mul(7)).sub(0.5)).sub(0.44).abs())).mul(smashed);
   albedo = mix(mix(albedo, vec3(0.012, 0.012, 0.014), smashed.mul(0.75)), vec3(0.42, 0.45, 0.46), web.mul(0.55));
@@ -982,7 +988,7 @@ export function buildingMaterial() {
   // what glass seen side-on mirrors instead of the sky: the street, the houses and trees opposite (a mid tone, so
   // windows along a road aren't black)
   const streetRefl = glass.mul(float(1).sub(smoothstep(-0.05, 0.35, rW.y))).mul(float(1).sub(U.night.mul(0.85))).mul(float(1).sub(shopFront.mul(0.6)));
-  m.emissiveNode = interior.add(refl).mul(float(1).sub(smashed.mul(0.7))).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
+  m.emissiveNode = interior.add(refl).mul(float(1).sub(smashed.mul(0.7))).add(vec3(1.6, 0.55, 0.12).mul(bfGlow)).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
   // the real interior of an enterable building you're stood near shows through its ground-floor windows (interiors.js
   // showcase): the panes there are cut away, so what you see from the street is what you walk into
   // A pane is cut only where the view through it goes on into the room's box (its plan, floor to ceiling): at a glancing

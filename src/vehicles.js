@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, texture, uv, dot, uniform } from 'three/tsl';
 import { motorcycleMesh } from './motorcycles.js';
 import { U, cloudShadow } from './env.js';
+import { burntShell } from './burntShell.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
 import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS, plateAnchors } from './carModel.js';
@@ -144,7 +145,7 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   // on fire (64): the flames inside light the windows from within
   const fl = floor(st.x.add(0.5)), burnt = step(0.5, fract(floor(fl.div(32)).mul(0.5))), burning = step(0.5, fract(floor(fl.div(64)).mul(0.5)));
   const pw = positionGeometry, rust = fract(sin(dot(floor(pw.mul(14)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-  const charCol = mix(vec3(0.022, 0.02, 0.019), vec3(0.13, 0.065, 0.03), step(0.82, rust).mul(float(1).sub(glass)).mul(float(1).sub(lamp)));
+  const charCol = mix(vec3(0.022, 0.02, 0.019).add(rust.mul(0)), burntShell(pw, normalWorld.y, paint, float(1), pw.y.div(1.45).clamp(0, 1)), float(1).sub(glass).mul(float(1).sub(lamp)));   // (v1.2.3 burntShell.js)
   // refined dark tinted automotive glass (rich blue-slate tint, balanced with reflections + custom tint)
   const glassTint = mix(vec3(0.014, 0.019, 0.025), vec3(0.002, 0.003, 0.004), cu.tint);
   const col = mix(mix(mix(paint, glassTint, glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
@@ -651,6 +652,7 @@ export class VehicleRenderer {
         const rimR = rs && rs.rim > 0 ? rs.rim : W.sty[0];
         const rimDesign = rs && rs.design >= 0 ? rs.design : W.sty[1];
         for (let k = 0; k < posts.length; k += 3) {
+          if (v.lostW && (v.lostW >> (k / 3)) & 1) continue;   // (v1.2.3 blown off: vehicleFire.js wheelsOff)
           const wx = posts[k], wz = posts[k + 1], steer = posts[k + 2];
           iw[wn * 4] = rimR; iw[wn * 4 + 1] = rimDesign; iw[wn * 4 + 2] = spin; iw[wn * 4 + 3] = (v.burnt ? 2 : W.sty[3]) + wPaintCode;
           this._w.makeRotationZ(-(v.spin || 0));
@@ -782,6 +784,8 @@ function commit(m, n) {
 }
 // wheel style [rim, kind, (spin), caliper] and positions [x, z, steers] x n for a model
 const WHEELS = {};
+// (v1.2.3) where a vehicle's wheels are, in its own frame: [along, across, steers] for each (vehicleFire.js)
+export function wheelPosts(v) { return (WHEELS[v.model] ||= wheelsOf(v.model, v.def)).posts; }
 function wheelsOf(mk, def) {
   const sp = CAR_SPECS[mk], hw = def.track ? def.track / 2 + 0.06 : def.W / 2 - 0.105 + (sp?.flare || 0) * 0.8, a = def.wb / 2, o = def.wx || 0;
   const sty = def.prof === 'cycle' ? [.91, 4, 0, 0] : mk === 'dirtbike' ? [.77, 4, 0, 0] : mk === 'motorcycle' ? [.72, 1, 0, 1] : sp ? [sp.rim || 0.66, sp.wheel || 0, 0, sp.caliper ? 1 : 0] : [0.62, 2, 0, 0];

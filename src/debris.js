@@ -3,15 +3,15 @@
 // and skid on the ground, then lie there for a while and shrink away. Ring buffers: the oldest piece is
 // reused when the pool is full, so a big pile-up can never grow the cost.
 import * as THREE from 'three/webgpu';
-import { vec3 } from 'three/tsl';
+import { vec3, float, abs, max, min, smoothstep, positionLocal, fract, sin, dot, floor } from 'three/tsl';
 
-const MAX = 900, MAXS = 260;
+const MAX = 1500, MAXS = 260;
 // per kind: size range (x, y, z in metres), drag, bounce, lifetime on the ground (s), colour (linear)
 const KINDS = {
   glass: { s: [0.045, 0.014, 0.05], v: 0.6, drag: 0.4, bounce: 0.35, life: 18, col: [0.62, 0.72, 0.78] },
   chip: { s: [0.11, 0.01, 0.08], v: 0.8, drag: 0.6, bounce: 0.3, life: 25, col: [0.02, 0.02, 0.022] },
-  brick: { s: [0.2, 0.065, 0.1], v: 0.35, drag: 0.05, bounce: 0.18, life: 60, col: [0.36, 0.13, 0.08] },
-  rubble: { s: [0.09, 0.06, 0.08], v: 0.7, drag: 0.08, bounce: 0.2, life: 50, col: [0.3, 0.28, 0.26] },
+  brick: { s: [0.2, 0.065, 0.1], v: 0.35, drag: 0.05, bounce: 0.18, life: 200, col: [0.36, 0.13, 0.08] },
+  rubble: { s: [0.09, 0.06, 0.08], v: 0.7, drag: 0.08, bounce: 0.2, life: 160, col: [0.3, 0.28, 0.26] },
   grit: { s: [0.028, 0.02, 0.024], v: 0.6, drag: 0.15, bounce: 0.2, life: 14, col: [0.3, 0.28, 0.26] },        // a bullet's chips of brick and tarmac
   splinter: { s: [0.45, 0.025, 0.07], v: 0.6, drag: 0.2, bounce: 0.25, life: 40, col: [0.3, 0.2, 0.11] },
   leaf: { s: [0.06, 0.004, 0.045], v: 0.5, drag: 3.2, bounce: 0.05, life: 22, col: [0.09, 0.2, 0.05] },
@@ -34,6 +34,12 @@ export class Debris {
     this.groundAt = groundAt;
     const g = new THREE.BoxGeometry(1, 1, 1);
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.05 });
+    // (v1.2.3) every piece's edges darker and chipped, its faces speckled, so a brick reads as a broken brick (mortar
+    // still on it, a chipped arris) and not a smooth coloured box. On the unit box: how close to an edge, from the two
+    // largest of |x|, |y|, |z|
+    { const a = abs(positionLocal), hi = max(a.x, max(a.y, a.z)), lo = min(a.x, min(a.y, a.z)), mid = a.x.add(a.y).add(a.z).sub(hi).sub(lo);
+      const sp = fract(sin(dot(floor(positionLocal.mul(9)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+      mat.colorNode = vec3(float(1).sub(smoothstep(0.36, 0.5, mid).mul(0.38)).mul(sp.mul(0.3).add(0.82))); }
     this.mesh = new THREE.InstancedMesh(g, mat, MAX);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.receiveShadow = true;

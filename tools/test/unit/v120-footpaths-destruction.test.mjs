@@ -212,7 +212,7 @@ test('a rocket at the wall blows a round hole where it hit, sooted, the windows 
   assert.ok(r.bursts.filter(([k]) => k === 'glass').length >= 4, 'the windows along the front');
   assert.ok(r.bursts.some(([k]) => k === 'brick'));
   assert.ok(b.mesh && b.mesh.geometry.attributes.position.count > 300, 'its edge and the room are built');
-  r.bd.update(0.1); assert.ok(r.burns.length && r.burns[0] > 0.5, 'the room burns');
+  r.bd.update(0.1); assert.ok(r.burns.some(h => h > 0.5), 'the room burns');
   assert.ok(r.bd.inHole(b.cx - b.nx, b.by + b.y0 + b.hh / 2, b.cz) && !r.bd.inHole(b.cx - b.nx, b.by + b.y0 - 0.5, b.cz), 'a shot goes on in through it');
   assert.equal(r.bd.forRing(b.P, 0), null, 'cars can\'t get into a hole up the wall');
 });
@@ -237,4 +237,31 @@ test('rockets and grenades are hooked up: blast on detonation, on through holes,
   assert.ok(/!\(v\.racer && this\.G\.racing\?\.race && !v\.player\)/.test(p) && /punchOut\(/.test(p));
   const m = fs.readFileSync(path.join(root, 'src/materials.js'), 'utf8');
   assert.ok(/return vec4\(hole, rim, near, soot\)/.test(m) && /BRc\.w/.test(m));
+});
+
+// (v1.2.3) a rocket sets the building alight, and the fire spreads through it
+test('a rocket through the wall sets the house on fire: it spreads window by window, up to the roof, and the wall soots', () => {
+  const r = blastAt(9.8, 1.5, 0);
+  const bd = r.bd, F = bd.fires?.[0];
+  assert.ok(F && F.spots.length >= 8, `windows to burn (${F?.spots.length})`);
+  const lit0 = F.spots.filter(p => p.heat > 0).length;
+  assert.ok(lit0 >= 1 && lit0 <= 2, 'it starts where the rocket went in');
+  for (let i = 0; i < 90 * 10; i++) bd.update(0.1);
+  const lit = F.spots.filter(p => p.heat > 0.3).length;
+  assert.ok(lit >= F.spots.length * 0.4, `a minute and a half on, most of it's alight (${lit} of ${F.spots.length})`);
+  assert.ok(F.spots.some(p => p.fl === 1 && p.heat > 0.3), 'upstairs too');
+  assert.ok(F.roof, 'and the roof');
+  assert.ok(F.char > 0.3, `the walls sooted (${F.char.toFixed(2)})`);
+  assert.ok(r.burns.length > 500, 'flames drawn');
+  for (let i = 0; i < 400 * 10; i++) bd.update(0.1);
+  assert.ok(bd.fires.length === 1 && F.done && F.char > 0.3, 'and in the end it burns out, black');
+});
+test('exploding cars throw their wheels; burnt shells use the ash-and-rust shader; flames writhe', () => {
+  const vf = fs.readFileSync(path.join(root, 'src/vehicleFire.js'), 'utf8');
+  assert.ok(/wheelsOff\(v, y, from\)/.test(vf) && /lostW/.test(vf));
+  const vh = fs.readFileSync(path.join(root, 'src/vehicles.js'), 'utf8');
+  assert.ok(/v\.lostW && \(v\.lostW >> \(k \/ 3\)\) & 1/.test(vh));
+  for (const f of ['carModel.js', 'vehicles.js', 'heroCars.js']) assert.ok(/burntShell\(/.test(fs.readFileSync(path.join(root, 'src', f), 'utf8')), f);
+  const fx = fs.readFileSync(path.join(root, 'src/fireFx.js'), 'utf8');
+  assert.ok(/const warp = /.test(fx) && /const bb = /.test(fx));
 });

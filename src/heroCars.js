@@ -11,6 +11,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { texture, uv, uniform, vec3, vec4, float, mix, step, smoothstep, abs, max, min, positionGeometry, positionLocal, positionWorld, normalGeometry, normalWorld, cameraPosition, normalize, pow, sin, fract, floor, dot, frontFacing } from 'three/tsl';
 import { U } from './env.js';
+import { burntShell } from './burntShell.js';
 import { lightPool } from './materials.js';
 import { PAINT_FINISHES, WHEEL_PAINTS, WINDOW_TINTS } from './carCustom.js';
 import { measureKit } from './bodyKits.js';
@@ -393,7 +394,7 @@ function bodyMaterial(src, C, s) {
   const trim = vec3(0.028, 0.026, 0.024).mul(float(0.8).add(base.dot(vec3(0.3, 0.59, 0.11)).mul(0.6)));
   // burnt out (fireFx.js): soot black with blistered rust on the panels, the glass gone, the cabin a black hole
   const rustN = hash(floor(p.mul(41)).add(7.7)), ashN = hash(floor(p.mul(170)).add(1.3));
-  const charCol = mix(vec3(0.022, 0.02, 0.019).mul(float(0.65).add(ashN.mul(0.7))), mix(vec3(0.12, 0.055, 0.025), vec3(0.2, 0.12, 0.07), ashN), step(0.78, rustN).mul(panels));
+  const charCol = mix(vec3(0.022, 0.02, 0.019).mul(float(0.65).add(ashN.mul(0.7).add(rustN.mul(0)))), burntShell(positionGeometry, normalWorld.y, col, float(1), positionGeometry.y.div(1.45).clamp(0, 1)), panels);   // (v1.2.3 burntShell.js)
   m.colorNode = mix(mix(col, trim, inside), mix(charCol, vec3(0.006), max(glass, inside)), s.burnt);
   // from inside, the window openings are cut out so the driver sees the road; from outside they stay glass
   const winRegion = max(max(inScreen, inBack), inSide.mul(step(Sd.y0 + 0.008, p.y)).mul(step(p.y, Sd.y1 - 0.012)));

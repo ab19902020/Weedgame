@@ -39,6 +39,9 @@ export const U = {
   // height, through)
   bdA: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, -1e5, 0, 0))), bdB: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, 1, 0, 0))),
   bdC: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, 0, 0, 0))), bdN: uniform(0),
+  // (v1.2.3) the burning building nearest the camera (buildingDamage.js BuildingFire): its middle x z, its reach, how
+  // charred (soot over it), and how hot (its windows glow)
+  bFire: uniform(new THREE.Vector4(0, -1e5, 0, 0)), bFireHeat: uniform(0),
   shO1: uniform(new THREE.Vector2(0, 0)), shX1: uniform(new THREE.Vector2(1, 0)), shY1: uniform(new THREE.Vector2(0, 1)), shWD1: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn1: uniform(0),
   moonDir: uniform(new THREE.Vector3(-0.3, 0.5, -0.2)),
   coverOrigin: uniform(new THREE.Vector2(0, 0)), // rain shelter raster origin (world xz of texel 0)
