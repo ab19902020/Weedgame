@@ -672,16 +672,24 @@ export class Wanted {
     return this.level > 0 && !this.hold && !me.vehicle && this.foot.some(o => !o.dead && !o.gone && Math.hypot(o.x - me.x, o.z - me.z) < 30);
   }
   giveUp() { if (!this.canGiveUp()) return false; this.hold = { kind: 'surrender', t: 0 }; this.G.hud.banner('You put your hands up', 'pursuit', 3); return true; }
-  stun(secs) { if (this.hold && this.hold.kind !== 'surrender') return; this.hold = { kind: 'stun', t: 0, secs }; this.G.haptics?.rumble?.(1, 1, 900); }
-  // knocked off your feet by a blast (vehicleFire.js): down for a moment, then up again
-  knock(secs) { if (this.hold) return; this.hold = { kind: 'knocked', t: 0, secs }; }
+  stun(secs) { if (this.hold && this.hold.kind !== 'surrender') return; this.hold = { kind: 'stun', t: 0, secs }; this.G.haptics?.rumble?.(1, 1, 900); this.G.falls?.reset(); this.G.falls?.start('stun', null, null, { lie: secs }); }
+  // knocked off your feet (v1.1.3: falls.js plays it): a blast ('blast', 'close'), a heavy blow ('heavy'), a shove
+  // ('shove') or a trip ('trip'), from (x, z); down for `secs`, then up again. (A hit that already knocked him this
+  // same frame gives way to the blast that came with it.)
+  knock(secs, x = null, z = null, kind = 'blast', power = 1) {
+    if (this.hold && !(this.hold.kind === 'knocked' && this.hold.t === 0)) return;
+    this.hold = { kind: 'knocked', t: 0, secs };
+    this.G.falls?.reset(); this.G.falls?.start(kind, x, z, { lie: secs, power });
+  }
   // ---------------------------------------------------------------- your health
   // by: who did it (the police and anyone fighting Cal by default; null when it was nobody's doing, his own car going up)
   hurt(dmg, fx, fz, by = 'someone') {
     const G = this.G, me = G.brothers.me;
     if (this.hold?.kind === 'wasted' || this.hold?.kind === 'busted') return;
     me.hp = Math.max(0, (me.hp ?? 100) - dmg);
-    this.lastHurt = G.time; this.hitFlash = Math.min(1, this.hitFlash + 0.55);
+    this.lastHurt = G.time; this.hitFlash = Math.min(1, this.hitFlash + 0.55); this.lastFrom = [fx, fz];
+    // (v1.1.3) on his feet: a big hit puts him down, anything else rocks him (combat.js react())
+    if (me.hp > 0 && !me.vehicle && !this.hold) { if (dmg >= 34) this.knock(0.7 + Math.random() * 0.6, fx, fz, Math.random() < 0.7 ? 'heavy' : 'shove'); else G.combat?.react?.(dmg, fx, fz); }
     G.haptics?.rumble?.(0.8, 0.6, 160);
     G.combat?.fx?.puff?.(new THREE.Vector3(me.x, me.y + 1.2, me.z), new THREE.Vector3(me.x - fx, 0.3, me.z - fz).normalize(), [0.32, 0.02, 0.02], 0.7, 0.05, 0.25, 0.5);
     if (G.combat?.s) G.combat.s[G.brothers.active].shake += 0.35;
@@ -704,6 +712,7 @@ export class Wanted {
   wasted(by = 'someone') {
     if (this.hold?.kind === 'wasted') return;
     this.hold = { kind: 'wasted', t: 0, by };
+    if (!this.G.brothers.me.vehicle) { this.G.falls?.reset(); this.G.falls?.start('dead', this.lastFrom?.[0], this.lastFrom?.[1]); }
     this.G.hud.bigText?.(by ? 'MERKED' : 'SNUFFED IT', 'wasted');
     this.G.haptics?.rumble?.(1, 0.8, 700);
   }
@@ -712,6 +721,9 @@ export class Wanted {
   holdStep(dt, me, car) {
     const G = this.G, H = this.hold, B = G.brothers, a = B.actor[B.active];
     H.t += dt;
+    // (v1.1.3) his own fall and getting up (falls.js), when he went down on foot
+    if ((H.kind === 'stun' || H.kind === 'knocked') && G.falls?.active) { if (!G.falls.update(dt)) this.hold = null; return; }
+    if (H.kind === 'wasted' && G.falls?.active) { G.falls.update(dt); if (H.t > 3.6 && !H.done) { H.done = true; this.respawn(HOSPITALS, 'Merked', 250, 'pockets'); } return; }
     if (H.kind === 'stun' || H.kind === 'knocked') {
       a.down = H.t < H.secs ? Math.min(1, H.t / 0.35) : Math.max(0, 1 - (H.t - H.secs) / 0.8);
       if (H.t > H.secs + 0.8) { a.down = 0; this.hold = null; }
@@ -724,7 +736,7 @@ export class Wanted {
       return;
     }
     if (H.kind === 'busted') {
-      a.down = 0;
+      a.down = 0; if (G.falls?.active) G.falls.reset();
       // (v0.95) with three stars or more it's remand at HMP Shinfield (prison.js), not a station's front desk
       if (H.t > 3 && !H.done) { H.done = true; if (!(H.level >= 3 && this.G.prison?.remand(H.level))) this.respawn(STATIONS, 'Nicked', 150, 'fine'); }
     }
@@ -740,7 +752,7 @@ export class Wanted {
     this.clear(null);
     G.teleport(best[1], best[2]);
     const paid = Math.min(cash(me), fee); me.cash = Math.round((cash(me) - paid) * 100) / 100;
-    me.hp = 100; a.down = 0; this.hold = null; this.hitFlash = 0;
+    me.hp = 100; G.falls?.reset(); a.down = 0; this.hold = null; this.hitFlash = 0;
     G.hud.fade(`${verb} · ${best[0].replace(/^the /, 'The ')}`);
     G.hud.banner(verb === 'Merked' ? `Patched up at ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' gone from your pockets' : 'nothing in your pockets to lose'}` : `Let out of ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 6);
   }

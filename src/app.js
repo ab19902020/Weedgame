@@ -14,6 +14,7 @@ import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Brothers } from './player.js';
 import { Parkour } from './parkour.js';
+import { Falls } from './falls.js';
 import { isCycle } from './propulsion.js';
 import { Transit } from './transit.js';
 import { Traffic } from './traffic.js';
@@ -275,6 +276,7 @@ G.teleport = (x, z, heading) => {
 const init = G.save.initialBrothers(START);
 G.brothers = new Brothers(G, init);
 G.parkour = new Parkour(G);
+G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
 G.hud = new Hud(G);
 G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (phone.js)
 // the Kestrel drone (drone.js), its screen and controls (droneHud.js), the sky and far land it flies in (droneSky.js)

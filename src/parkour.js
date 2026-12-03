@@ -33,7 +33,7 @@ export class Parkour {
   get B() { return this.G.brothers; }
   get a() { return this.B.actor[this.B.active]; }
   play(clip, scale = 1, start = 0) { this.a.act = { clip, scale, start, id: ++this.id }; }
-  stop() { this.s = null; this.a.act = null; }
+  stop() { this.s = null; if (!this.a.act?.owner) this.a.act = null; }
   reset() { this.stop(); this.air = false; this.vy = 0; this.crouch = false; }
   // ------------------------------------------------------------------ what's around him
   // the highest roof under (x, z) at or below his feet (a step up allowed); null over open ground
@@ -189,6 +189,6 @@ export class Parkour {
       this.path('land_roll', 1.25, h, { from: ROLL_FROM });
       G.haptics?.rumble?.(0.6, 0.4, 140);
       if (drop > 8) G.wanted?.hurt?.(Math.min(100, (drop - 8) * 11), 0, 0, null);
-    } else this.a.act = null;
+    } else if (!this.a.act?.owner) this.a.act = null;
   }
 }

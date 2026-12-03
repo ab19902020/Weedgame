@@ -28,6 +28,47 @@ const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const TWIST = 1.2;   // how far (radians) the shoulders turn from the hips towards the aim before the body turns
 // the punches of a combo, then a kick: [name, which hand, reach, swing in from the side, reaction, damage]
 const COMBO = [['jab', 'L', 0.62, 0, 'jab', 9], ['cross', 'R', 0.66, 0.1, 'jab', 13], ['hook', 'L', 0.5, 0.55, 'stagger', 18], ['kick', null, 0, 0, 'down', 26]];
+// (v1.1.3) Cal boxes: real punches from his rig (Meshy's library), strung into a boxer's combinations. Each move: the
+// clip, where in it to start (its guard lead-in skipped), when the blow lands and when it's done (clip seconds), the
+// hand, the reaction it gives and its damage. Played at SPEED. Tapping Hit runs through a combination (a new one,
+// at random, each time he starts again); held, it's a kick (or a knee or an elbow up close).
+const SPEED = 1.35;
+const MOVES = {
+  jab:       { clip: 'bx_jab', start: 0.25, hit: 0.54, end: 0.95, hand: 'L', reaction: 'jab', dmg: 9 },
+  cross:     { clip: 'bx_cross', start: 0.3, hit: 0.67, end: 1.15, hand: 'R', reaction: 'jab', dmg: 13 },
+  hook:      { clip: 'bx_lhook', start: 0.05, hit: 0.33, end: 0.72, hand: 'L', reaction: 'stagger', dmg: 16 },
+  shortHook: { clip: 'bx_shorthook', start: 0.15, hit: 0.46, end: 0.92, hand: 'L', reaction: 'stagger', dmg: 14 },
+  lUpper:    { clip: 'bx_lupper', start: 0.12, hit: 0.42, end: 0.88, hand: 'L', reaction: 'stagger', dmg: 15 },
+  rUpper:    { clip: 'bx_rupper', start: 0.35, hit: 0.71, end: 1.02, hand: 'R', reaction: 'stagger', dmg: 19 },
+  overhand:  { clip: 'bx_rupperhook', start: 0.4, hit: 0.83, end: 1.3, hand: 'R', reaction: 'down', dmg: 22 },
+  flurry:    { clip: 'bx_combo5', start: 1.1, hit: [1.46, 2.04, 2.58], end: 3.0, hand: 'R', reaction: 'stagger', dmg: 9 },
+  elbow:     { clip: 'bx_elbow', start: 0.9, hit: 1.29, end: 1.8, hand: 'R', reaction: 'stagger', dmg: 20, close: true },
+  knee:      { clip: 'bx_knee', start: 0.55, hit: 0.96, end: 1.6, hand: null, reaction: 'down', dmg: 24, close: true, kick: true },
+  kickHigh:  { clip: 'kick_high', start: 0.55, hit: 1.04, end: 1.7, hand: null, reaction: 'down', dmg: 28, kick: true },
+  roundhouse:{ clip: 'kick_round', start: 0.9, hit: 1.42, end: 2.2, hand: null, reaction: 'down', dmg: 30, kick: true },
+  spartan:   { clip: 'kick_spartan', start: 0.3, hit: 0.75, end: 1.25, hand: null, reaction: 'down', dmg: 26, kick: true, push: 2.6 },
+  stepIn:    { clip: 'kick_stepin', start: 0.1, hit: 0.5, end: 1.1, hand: null, reaction: 'down', dmg: 27, kick: true, lunge: 7 },
+  frontKick: { clip: 'kick_straight', start: 0.25, hit: 0.67, end: 1.2, hand: null, reaction: 'down', dmg: 25, kick: true, push: 2.2 },
+};
+// combinations, after the counter-punchers: jab-cross-hook, doubled jabs, the left hook to the body and up, an
+// uppercut off the hook, and a flurry to finish
+const PATTERNS = [
+  ['jab', 'cross', 'hook'], ['jab', 'jab', 'cross', 'hook'], ['hook', 'rUpper', 'hook'], ['jab', 'cross', 'shortHook', 'overhand'],
+  ['lUpper', 'hook', 'cross'], ['jab', 'cross', 'flurry'], ['shortHook', 'hook', 'overhand'], ['jab', 'rUpper', 'hook', 'cross'],
+];
+const KICKS = ['kickHigh', 'roundhouse', 'spartan', 'stepIn', 'frontKick'];
+// slips and rolls (Aim with fists up; the stick says which): back, ducking under, a bob and weave, a weave, a spin out
+const DODGES = {
+  back:  { clip: 'dodge_a', start: 0.35, end: 1.3 },
+  duck:  { clip: 'dodge_b', start: 0.45, end: 1.33 },
+  bob:   { clip: 'dodge_c', start: 0.9, end: 2.2 },
+  weave: { clip: 'dodge_d', start: 0.8, end: 2.0 },
+  spin:  { clip: 'dodge_spin', start: 0, end: 1.15 },
+};
+const FEINT = { clip: 'bx_feint', start: 1.45, end: 2.45 };
+// rocked by a blow (wanted.js hurt): where to start in each and how long to let it play
+const REACTS = [{ clip: 'react_face', start: 0.15, t: 0.6 }, { clip: 'react_face1', start: 1.2, t: 0.7 }, { clip: 'react_gut', start: 0.2, t: 0.7 }, { clip: 'react_hit', start: 0.15, t: 0.6 }];
+let moveIds = 0;
 
 export class Combat {
   constructor(G) {
@@ -152,6 +193,12 @@ export class Combat {
     this.tick(0, dt);
     const me = B.me, i = B.active, s = this.s[i], a = B.actor[i];
     const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen;
+    // (v1.1.3) fists up: Aim slips a punch (or feints)
+    if (!busy && !this.weapon(i)) {
+      const aimNow = I.held.has('aim') || !!I.aimLatch || !!G.controller?.padAim;
+      if (aimNow && !s.fistAim && !G.wanted?.holding?.()) this.dodge(i);
+      s.fistAim = aimNow; I.aimLatch = false;
+    }
     this.targeting(i, dt, busy);
     if (!busy) {
       if (I.consume('reload')) this.reload(i);
@@ -324,6 +371,11 @@ export class Combat {
       if (s.reloadT <= 0 && w) { s.mag[w.key] = w.mag; if (i === this.G.brothers.active) this.G.haptics?.reloaded?.(); }
     }
     if (s.move) { s.move.t += dt; if (s.move.t > s.move.dur) s.move = null; }
+    // (v1.1.3) the clip a move or a reaction is playing ends with it
+    s.evadeT = Math.max(0, (s.evadeT || 0) - dt); s.counterT = Math.max(0, (s.counterT || 0) - dt); s.feintT = Math.max(0, (s.feintT || 0) - dt);
+    if (s.reactT > 0) s.reactT -= dt;
+    const act = this.G.brothers.actor[i]?.act;
+    if (act && ((act.owner === 'combat' && !s.move) || (act.owner === 'react' && !(s.reactT > 0)))) this.G.brothers.actor[i].act = null;
     if (s.slash) { s.slash.t += dt; if (s.slash.t > 0.42) s.slash = null; }
   }
   reload(i) {
@@ -798,9 +850,11 @@ export class Combat {
   punch(i) {
     const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
     if (s.move && s.move.t < s.move.dur * 0.55) { s.queuedHit = true; return; }
-    s.combo = s.comboT > 0 ? (s.combo + 1) % COMBO.length : 0;
+    // (v1.1.3) the boxer's combinations; a counter straight after slipping a punch; harder off a feint
+    if (s.comboT <= 0 || !s.pattern) { s.pattern = PATTERNS[Math.floor(Math.random() * PATTERNS.length)]; s.combo = -1; }
+    s.combo = (s.combo + 1) % s.pattern.length;
     s.comboT = 1.1; s.guard = 2.5;
-    const [name, hand, reach, swing, reaction, dmg] = COMBO[s.combo];
+    const key = s.counterT > 0 ? (Math.random() < 0.5 ? 'overhand' : 'hook') : s.pattern[s.combo];
     // the nearest person in front, within a step
     const fx = Math.cos(me.heading), fz = Math.sin(me.heading);
     let target = null, bd = 1e9;
@@ -813,11 +867,11 @@ export class Combat {
       if (sc < bd) { bd = sc; target = p; }
     }
     if (target) { me.heading = Math.atan2(target.z - me.z, target.x - me.x); a.heading = me.heading; }
-    const kick = name === 'kick';
     // (v0.91) nobody standing in front, but someone down at your feet: a stamp
     if (!target) { const down = this.downedNear(me, 1.7); if (down) return this.stamp(i, down); }
-    s.move = { name, hand, reach, swing, reaction, dmg, t: 0, dur: kick ? 0.95 : name === 'hook' ? 0.42 : 0.34, at: kick ? 0.36 : 0.1, landed: false, target, kick };
-    if (kick) { a.kickT = 0.95; a.kickClip = 'front_kick_02'; }
+    const bonus = (s.counterT > 0 ? 1.6 : 1) * (s.feintT > 0 ? 1.4 : 1);
+    this.clipMove(i, key, target, { bonus, heavy: s.counterT > 0 });
+    s.counterT = 0; s.feintT = 0;
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.18);
   }
   // (v0.91) the heavy: a wound-up kick that knocks them flat
@@ -826,17 +880,63 @@ export class Combat {
     const target = this.frontTarget(me, 3.2);
     if (!target) { const down = this.downedNear(me, 1.7); if (down) return this.stamp(i, down); }
     if (target) { me.heading = Math.atan2(target.z - me.z, target.x - me.x); a.heading = me.heading; }
-    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 30, t: 0, dur: 0.95, at: 0.38, landed: false, target, kick: true, heavy: true, lunge: 7 };
-    s.guard = 2.5; a.kickT = 0.95; a.kickClip = 'front_kick_01';
+    // (v1.1.3) a kick from his range (high, roundhouse, a push kick, a step-in, a front kick), a knee or an elbow up close
+    const close = target && Math.hypot(target.x - me.x, target.z - me.z) < 1.15;
+    const key = close && Math.random() < 0.6 ? (Math.random() < 0.5 ? 'knee' : 'elbow') : KICKS[Math.floor(Math.random() * KICKS.length)];
+    this.clipMove(i, key, target, { heavy: true, lunge: 7 });
+    s.guard = 2.5;
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.3); G.haptics?.rumble?.(0.3, 0.2, 90);
   }
   // a counter (brawl.js): Cal turns their punch, a hook that puts them down
   counterMove(i, p) {
     const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
     me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
-    s.move = { name: 'hook', hand: 'R', reach: 0.5, swing: 0.55, reaction: 'down', dmg: 32, t: 0, dur: 0.42, at: 0.08, landed: false, target: p, kick: false, heavy: true };
-    s.combo = 2; s.comboT = 1.1; s.guard = 2.5;
+    this.clipMove(i, Math.random() < 0.5 ? 'overhand' : 'rUpper', p, { heavy: true, dmg: 32, reaction: 'down' });
+    s.comboT = 1.1; s.guard = 2.5;
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.3);
+  }
+  // (v1.1.3) a move from MOVES: his clip plays (a.act, riggedPeople) and the blow lands when the clip says
+  clipMove(i, key, target, o = {}) {
+    const B = this.G.brothers, a = B.actor[i], s = this.s[i], M = MOVES[key];
+    const hits = (Array.isArray(M.hit) ? M.hit : [M.hit]).map(h => (h - M.start) / SPEED);
+    s.move = { name: key, hand: M.hand, reach: 0.6, swing: 0, reaction: o.reaction || M.reaction, dmg: Math.round((o.dmg || M.dmg) * (o.bonus || 1)), t: 0,
+      dur: (M.end - M.start) / SPEED, at: hits[0], hits, hitN: 0, landed: false, target, kick: !!M.kick, heavy: !!o.heavy || M.reaction === 'down', lunge: o.lunge || M.lunge, push: M.push, clip: M.clip };
+    a.act = { clip: M.clip, start: M.start, scale: SPEED, id: 'c' + (++moveIds), owner: 'combat' };
+  }
+  // Aim with no gun: a slip (the way the stick says, or a bob and weave), or a feint with the stick at whoever he's
+  // squared up to. A slip makes their punch miss (brawl.js) and sets up the counter; a feint breaks their wind-up and
+  // opens them for the next blow
+  dodge(i) {
+    const G = this.G, B = G.brothers, me = B.me, a = B.actor[i], s = this.s[i];
+    if (s.move && s.move.t < s.move.dur * 0.7) return;
+    const ax = G.input.axis(), mag = Math.hypot(ax.x, ax.y);
+    const fx0 = -Math.cos(B.cam.yaw), fz0 = -Math.sin(B.cam.yaw);
+    const dx = (-ax.y) * fx0 + ax.x * -fz0, dz = (-ax.y) * fz0 + ax.x * fx0;
+    const along = mag > 0.3 ? (dx * Math.cos(me.heading) + dz * Math.sin(me.heading)) / mag : 0;
+    const target = this.frontTarget(me, 2.6);
+    let D, feint = false;
+    if (mag > 0.3 && along > 0.6 && target) { D = FEINT; feint = true; }
+    else if (mag > 0.3 && along < -0.6) D = DODGES.back;
+    else if (mag > 0.3) D = Math.random() < 0.35 ? DODGES.spin : DODGES.weave;
+    else D = Math.random() < 0.5 ? DODGES.duck : DODGES.bob;
+    const dur = (D.end - D.start) / SPEED;
+    s.move = { name: feint ? 'feint' : 'dodge', t: 0, dur, at: 99, landed: true, target: null, dodge: !feint, clip: D.clip };
+    a.act = { clip: D.clip, start: D.start, scale: SPEED, id: 'c' + (++moveIds), owner: 'combat' };
+    if (feint) {
+      s.feintT = 1.4;
+      const F = target.fight; if (F && F.state === 'wind') { F.state = 'idle'; F.cool = 0.9 + Math.random() * 0.6; if (G.brawl?.tele === target) G.brawl.tele = null; } else if (F) F.cool += 0.6;
+    } else s.evadeT = Math.min(0.55, dur * 0.8);
+    G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.08);
+  }
+  evading(i = this.G.brothers.active) { return (this.s[i].evadeT || 0) > 0; }
+  // a punch slipped (brawl.js): a moment to counter, harder
+  slipped(p) { const s = this.s[this.G.brothers.active]; s.counterT = 0.9; this.G.slowmo = Math.max(this.G.slowmo || 0, 0.12); this.G.haptics?.rumble?.(0.2, 0.1, 60); }
+  // rocked by a blow that didn't put him down (wanted.js hurt): a short reaction, unless he's mid-move
+  react(dmg, fx, fz) {
+    const B = this.G.brothers, a = B.actor[B.active], s = this.s[B.active];
+    if (s.move || (a.act && a.act.owner !== 'react') || B.me.vehicle || B.firstPerson) return;
+    const R = REACTS[Math.floor(Math.random() * REACTS.length)];
+    a.act = { clip: R.clip, start: R.start, scale: 1.5, id: 'r' + (++moveIds), owner: 'react' }; s.reactT = R.t;
   }
   frontTarget(me, r) {
     const fx = Math.cos(me.heading), fz = Math.sin(me.heading); let best = null, bd = 1e9;
@@ -878,11 +978,12 @@ export class Combat {
         if (!G.tiles.insideBuilding(nx, nz)) { me.x = nx; me.z = nz; } }
     }
     if (m && !m.landed && m.t >= m.at) {
-      m.landed = true;
+      // (a flurry lands more than once)
+      if (m.hits && m.hitN < m.hits.length - 1) { m.hitN++; m.at = m.hits[m.hitN]; } else m.landed = true;
       const p = m.target && !m.target.dead && Math.hypot(m.target.x - me.x, m.target.z - me.z) < (m.kick ? 2.0 : 1.75) ? m.target : null;
       if (p) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
-        G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.heavy ? 2.2 : m.stamp ? 0.2 : 1, lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
+        G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.push || (m.heavy ? 2.2 : m.stamp ? 0.2 : 1), lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
         // (v0.91) still standing: they may fight back (brawl.js); an officer: that's an assault on the police
         if (!p.dead) { if (p.officer) G.events?.emit?.('copShot', { p }); else G.brawl?.provoke?.(p); }
         G.audio?.play?.(m.kick ? 'kick' : 'punch', p.x, p.y + 1.4, p.z, m.kick ? 0.7 : 0.6);
@@ -1088,6 +1189,7 @@ export class Combat {
   }
   poseFists(slot, a, s, arms, B, dt) {
     const { shR, shL, head, r, f } = B;
+    if (s.move?.clip || a.act) return;   // (v1.1.3: his own clip has the arms)
     const m = s.move, guard = clamp(s.guard, 0, 1);
     // fists up by the chin, then the punch: out to the target (or straight ahead) and back
     for (const side of ['L', 'R']) {

@@ -29,7 +29,10 @@ const byName = new Map(root.listNodes().map(n => [n.getName(), n]));
 // (the hips' height in the rest pose, to scale travel into metres in the report)
 const travelled = {}, paths = {};
 // root motion taken out whole: forward (and, for the climbs, up) is the game's to do (parkour.js PATHS)
-const ROOT = { vault: 'xz', slide: 'xz', land_roll: 'xz', wall_flip: 'xz', climb_wall: 'xyz', jump_grab: 'xyz', jump_down: 'xyz' };
+const ROOT = { vault: 'xz', slide: 'xz', land_roll: 'xz', wall_flip: 'xz', climb_wall: 'xyz', jump_grab: 'xyz', jump_down: 'xyz',
+  // (v1.1.3) knocked off his feet and up again (falls.js moves him along these, away from what hit him)
+  knock_down: 'xz', knock_down1: 'xz', blown_back: 'xz', fly_up: 'xz', falling_down: 'xz', shot_back_fall: 'xz',
+  stand_up1: 'xz', stand_up2: 'xz', stand_up3: 'xz' };
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.glb')).sort()) {
   const name = path.basename(f, '.glb');
   const src = (await io.read(path.join(dir, f))).getRoot().listAnimations()[0];

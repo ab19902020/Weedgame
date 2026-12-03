@@ -91,7 +91,7 @@ export class Brothers {
     if (run && PK?.crouch) PK.crouch = false;
     this.briskT = !run && stick > 0.9 ? (this.briskT || 0) + dt : 0;
     const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 25 ? 'injured' : hp < 50 || (hurtAgo < 4 && hp < 85) ? 'limp' : tipsy > 0.35 ? 'drunk' : this.briskT > 1.2 ? 'fast' : null;
-    const walkV = { crouch: 1.25, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 2.2 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : 5.4;
+    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 2.2 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : 5.4;
     const speed = (me.swimming ? (run ? 1.9 : 1.1) : (run && wdep < 0.6 ? runV : walkV) * (1 - wade)) * stick;
     a.gait = gait;
     const fx0 = -Math.cos(this.cam.yaw), fz0 = -Math.sin(this.cam.yaw), fx = fx0 * Math.cos(wob) - fz0 * Math.sin(wob), fz = fx0 * Math.sin(wob) + fz0 * Math.cos(wob);
@@ -134,7 +134,7 @@ export class Brothers {
     a.pose = me.swimming ? 'swim' : !IN && G.world.cur.rain > 0.35 && !a.running && !G.shelteredAt(me.x, me.y, me.z) ? 'umbrella' : 'walk';
     a.swimming = !!me.swimming; a.wading = wdep > 0.25 && !me.swimming;
     if (me.swimming) { a.jumpTime = 0; if (PK && (PK.air || PK.s)) PK.reset(); }
-    if (PK && !pk && !PK.air && a.act && !PK.s) a.act = null;
+    if (PK && !pk && !PK.air && a.act && !a.act.owner && !PK.s) a.act = null;   // (a fight move or a fall has its own owner)
     if (PK && input.consume('crouch') && !IN) PK.crouchKey();
     this.speedNow = sp;
     // splashes: a burst going in, then droplets with each stroke or stride, and a wake on the water shader

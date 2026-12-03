@@ -376,7 +376,7 @@ export class VehicleFires {
       if (d < R && Math.abs((me.y || 0) - y) < 6) {
         const dmg = 135 * Math.pow(1 - d / R, 1.3) * (inCar ? 0.35 : 1);
         if (dmg > 1) G.wanted?.hurt?.(dmg, x, z, by && by !== 'player' ? by : null);
-        if (!inCar && d < 7 * k && me.hp > 0) G.wanted?.knock?.(1.2 + (1 - d / (7 * k)) * 1.2);
+        if (!inCar && d < 7 * k && me.hp > 0) G.wanted?.knock?.(1.2 + (1 - d / (7 * k)) * 1.2, x, z, d < 2.5 * k ? 'close' : 'blast', 1.1 - d / (7 * k));
       }
     }
     // other vehicles: shoved away, dented on the side facing it, their glass in; close ones catch (and go up in turn)

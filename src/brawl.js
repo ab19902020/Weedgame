@@ -102,9 +102,9 @@ export class Brawl {
       if (F.wt <= 0) {
         F.state = 'idle'; F.cool = 1.1 + Math.random() * 1.6; if (this.tele === p) this.tele = null;
         if (d < REACH && !G.wanted?.holding?.()) {
-          const fx = Math.cos(ang), fz = Math.sin(ang);
-          G.wanted?.hurt?.(7 + Math.random() * 6, fx, fz);
-          G.audio?.play?.('punch', me.x, me.y + 1.5, me.z, 0.55);
+          // (v1.1.3) slipped it (combat.js dodge): it goes past him, and he's set for the counter
+          if (G.combat?.evading?.()) { G.combat.slipped(p); G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.3); }
+          else { G.wanted?.hurt?.(7 + Math.random() * 6, p.x, p.z); G.audio?.play?.('punch', me.x, me.y + 1.5, me.z, 0.55); }
           G.slowmo = Math.max(G.slowmo || 0, 0.05);
         } else G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.2);
       }
