@@ -70,6 +70,7 @@ import { PlayerVoice } from './playerVoice.js';
 import { PropVehicles } from './propVehicles.js';
 import { Farms } from './farms.js';
 import { StreetAtms } from './streetAtms.js';
+import { CashVans } from './cashVans.js';
 import { Flyovers } from './flyovers.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -274,6 +275,7 @@ G.brawl = new Brawl(G);
 G.calVoice = new PlayerVoice(G);
 G.farms = new Farms(G);              // (v0.93) farm fields with the farmer's backhoe (farms.js)
 G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the account, hacking, the ram raid (streetAtms.js)   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
+G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds: chase, ram, crack the back (cashVans.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
@@ -445,6 +447,7 @@ function step(dt, render) {
     G.gore.update(dt);
     G.wildlife.update(dt);
     G.police.update(dt);
+    G.cashVans.update(dt);
     G.cones.update(dt);
   }
   G.haptics.update(dt);
@@ -483,9 +486,10 @@ function step(dt, render) {
   if (G.taxis.riding) G.taxis.view(dt);   // in the back of a cab
   const cam = G.camera.position;
   G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist, camInfo, G.budget);
+  G.cashVans.sync(dt);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
-  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people, ...(G.story?.actors || [])];
+  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.cashVans.actors, ...G.interiors.people, ...(G.story?.actors || [])];
   const rigs = G.people.rigs;
   if (rigs.previewRole) {
     const heading = B.cam.yaw;

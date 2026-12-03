@@ -10,7 +10,7 @@
 // A line of a kind isn't repeated until the others have been heard, and he doesn't talk over himself or chatter: at
 // most a line every few seconds, each kind with its own cool-down.
 const COOL = { chase_start: 20, chase: 14, escaped: 10, busted: 10, race_start: 30, race_crash: 8, race_win: 10, race_lose: 10, carjack: 20, robbery: 15, fight_start: 12, fight_win: 8, hit_ped: 10, crash: 12,
-  walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15 };
+  walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15, cash_attack: 12, cash_rammed: 8, cash_stop: 20, cash_open: 20, cash_dye: 20 };
 export const GAP = 3.5;   // s between any two lines
 
 // the next line of a kind: one not heard lately

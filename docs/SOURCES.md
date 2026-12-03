@@ -45,6 +45,13 @@ Jeep's ASCII FBX read by `tools/vehicles/fbxascii2obj.py`, then the sports cars'
 bin** is `src/binMesh.js` (`tools/interiors/bin_blender.py`). Their licences were not supplied with them; they are
 used as the project owner's assets.
 
+The v0.95 supplied models (also in `source-assets/supplied/cars/`): a **Mitsubishi Fuso Canter** box truck (OBJ, no
+materials) and a **Bentley Mulsanne** (FBX, with its diffuse, body-mask and roughness textures) are
+`www/vehicles/trucks.*`, made by `tools/vehicles/bake-trucks.sh` (`tools/vehicles/trucks_blender.py`, then the sports
+cars' bake). Only the Canter's cab and chassis are used, as the armoured cash truck; its roller-shutter box is replaced
+by the steel strongbox built in `src/cashVanModel.js`. A second box truck (`box_truck_fbx.zip`) is archived but not
+yet used. Their licences were not supplied with them; they are used as the project owner's assets.
+
 The v0.93 supplied models (archived in `source-assets/supplied/props/`):
 * A **cash machine** (`ATM.fbx`, supplied twice, identical) is `www/props/atm.glb`, cut from 19,106 to 3,000 triangles.
 * A **safe**, shut and open (`safe_close.fbx`, `safe_open.fbx`, and the same as OBJ in `safe_obj.zip`), is `www/props/safe_closed.glb` and `safe_open.glb`.

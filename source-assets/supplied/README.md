@@ -18,6 +18,9 @@ are used as the owner's assets.
 | `Nissan_GT-R_maya7.zip`, `nissan_gtr_max8.zip`, `car1.max` | Nissan GT-R, a car | no: Maya and 3ds Max scenes only |
 | `Audi_R8_Textures.zip` | Audi R8 textures | no: textures without the model |
 | `MotorcycleKawasakiNinjaN211115.obj`, `Bike.fbx` | Kawasaki Ninja, a bicycle | no: the two-wheelers are drawn with their riders |
+| `canter.rar` | Mitsubishi Fuso Canter box truck (OBJ, no materials) | v0.95: the cab and chassis of the armoured cash truck `cashtruck` (tools/vehicles/bake-trucks.sh) |
+| `Bentley_Mulsanne.fbx`, `Bentley_Mulsanne_Textures.zip` | Bentley Mulsanne and its textures (diffuse, body mask, roughness) | v0.95: `bentley` |
+| `box_truck_fbx.zip` | a cutaway box truck (FBX, no textures) | not yet |
 
 ## characters/
 

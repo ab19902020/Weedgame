@@ -3225,6 +3225,132 @@
    "cat": "greet",
    "tag": "friendly, passing in the street, British",
    "text": "You alright?"
+  },
+  {
+   "id": "guard_attack_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "urgent, on the radio from the cab",
+   "text": "Sentinel control, Bravo Four is under attack! Pressing the panic button!",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "shouting, on the radio",
+   "text": "We're being rammed! Keep going, don't stop!",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "tense, radio",
+   "text": "Control, hostile vehicle on our tail. Request police.",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m04",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "panicked, radio",
+   "text": "He's shooting at the truck! Floor it!",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m05",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "gritted, radio",
+   "text": "Hold on to something. I'm taking him into the kerb.",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "urgent, radio",
+   "text": "Bravo Four, diverting. Do not stop. Repeat, do not stop.",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_flee_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "terrified, running",
+   "text": "Leave it! It's not worth it! Run!"
+  },
+  {
+   "id": "guard_flee_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "panicked, shouting",
+   "text": "Don't shoot! We can't open the safe!"
+  },
+  {
+   "id": "guard_flee_m03",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "scared, running",
+   "text": "I'm not paid enough for this!"
+  },
+  {
+   "id": "guard_flee_m04",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "panicked",
+   "text": "Get away from the truck! Go!"
+  },
+  {
+   "id": "guard_flee_m05",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "breathless, running",
+   "text": "Take it! Take it, it's insured!"
+  },
+  {
+   "id": "guard_flee_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "shouting, running",
+   "text": "It's dye-packed, you idiot! You'll be pink for a week!"
+  },
+  {
+   "id": "guard_bank_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_bank",
+   "tag": "businesslike, bored",
+   "text": "Sentinel. Delivery for the vault."
+  },
+  {
+   "id": "guard_bank_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_bank",
+   "tag": "flat, routine",
+   "text": "Box going in. Two minutes."
+  },
+  {
+   "id": "guard_bank_m03",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "guard_bank",
+   "tag": "casual, routine",
+   "text": "Mind out, mate. Cash in transit."
   }
  ]
 }
