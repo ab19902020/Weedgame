@@ -77,6 +77,14 @@ export function startStation(key, devices = new Map(), last = 'off') {
 }
 export function nextTrack(index, count, dir = 1) { return count ? ((index + dir) % count + count) % count : 0; }
 // a shuffled running order for a music station: every song once before any comes round again
+// (v0.95) a new game starts on songs you haven't heard lately: the station's shuffle with the ones played in recent
+// sessions (newest last in `recent`) moved to the back, in the order they were heard
+export function freshOrder(files, recent = [], rand = Math.random) {
+  const o = shuffleOrder(files.length, rand), heard = new Map(recent.map((f, i) => [f, i]));
+  return [...o.filter(i => !heard.has(files[i])), ...o.filter(i => heard.has(files[i])).sort((a, b) => heard.get(files[a]) - heard.get(files[b]))];
+}
+// a better random than Math.random for the shuffle, where the browser has one
+const cryptoRand = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; } catch { return Math.random(); } };
 export function shuffleOrder(n, rand = Math.random) { const o = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; }
 // a live station keeps playing while you're away: where it has got to after `elapsed` seconds (durations seen so
 // far, else about three and a half minutes a song)
@@ -150,7 +158,8 @@ export class GameRadio {
     this.volume = store.get('volume2', .7); this.last = store.get('last', 'music');
     // per station: position (index along its running order, time into the track), when it was last left, its order
     this.pos = {}; this.leftAt = {}; this.order = {}; this.durs = new Map();
-    for (const s of STATIONS) { this.pos[s.id] = { index: 0, time: 0 }; this.order[s.id] = s.kind === 'MUSIC' ? shuffleOrder(s.tracks.length) : [...s.tracks.keys()]; }
+    this.heard = store.get('heard', {});   // (v0.95) per station, the songs played in recent sessions (newest last)
+    for (const s of STATIONS) { this.pos[s.id] = { index: 0, time: 0 }; this.order[s.id] = s.kind === 'MUSIC' ? freshOrder(s.tracks.map(t => t[1]), this.heard[s.id] || [], cryptoRand) : [...s.tracks.keys()]; }
     this.resume = this.pos;   // (older name)
     this.fade = 0; this.fadeTo = 0; this.duck = 1;
     this.audio = new Audio(); this.audio.preload = 'metadata';
@@ -174,7 +183,8 @@ export class GameRadio {
     addEventListener('keydown', e => {
       if (e.repeat) return; const typing = e.target.closest?.('input,textarea,select');
       if (typing) return;
-      if (e.code === 'KeyU') { e.preventDefault(); this.toggle(); }
+      // (v0.95) U as the pad's left: a tap is the neon (input.js reads it on the key coming up), a hold opens the wheel
+      if (e.code === 'KeyU') { e.preventDefault(); clearTimeout(this._uT); if (this.opened && this.openedBy !== 'holdkey') { this.close(); this._uSkip = true; return; } this._uSkip = false; this._uT = setTimeout(() => { if (!this.opened && this.device()) this.open('holdkey'); }, 280); }
       else if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && this.context && !this.blocked) { e.preventDefault(); this.cycle(e.code === 'BracketRight' ? 1 : -1); }
       else if (this.opened) {
         if (e.code === 'Escape') this.close();
@@ -182,6 +192,12 @@ export class GameRadio {
         else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') this.nudgeVolume(e.code === 'ArrowUp' ? 1 : -1);
         else if (e.code === 'Enter' || e.code === 'Space') { this.tune(this.selected); this.close(); }
       }
+    });
+    addEventListener('keyup', e => {
+      if (e.code !== 'KeyU') return; clearTimeout(this._uT);
+      if (this.opened && this.openedBy === 'holdkey') { this.tune(this.selected); this.close(); return; }
+      if (!this._uSkip && !this.opened && this.G.brothers?.me?.vehicle) this.G.input?.pressed?.add?.('neon');   // (a tap, in a car: the underglow)
+      this._uSkip = false;
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.pause(); else if (this.context && !this.manualPause) this.play(); });
   }
@@ -280,7 +296,10 @@ export class GameRadio {
     if (id === this.current && id !== 'off') { this.manualPause = false; this.play(); this.refresh(); return; }
     this.leave(); this.audio.pause(); this.stopAfterFade = false; this.link = null;
     this.current = id; this.selected = id; this.devices.set(this.context, id); this.last = id; store.set('last', id); this.manualPause = false; this.status = '';
-    if (s.kind === 'MUSIC') { const p = this.pos[id], away = this.leftAt[id] != null ? (performance.now() - this.leftAt[id]) / 1000 : Math.random() * SONG_GUESS * s.tracks.length; Object.assign(p, advanceLive(p, away, s.tracks.length, i => this.durs.get(id + ':' + i))); }
+    // (v0.95: the first time a station's heard in a session it's joined partway through its freshest song, as you'd
+    // tune in to live radio; after that it's played on while you were away)
+    if (s.kind === 'MUSIC' && this.leftAt[id] == null && !this.pos[id].joined) { const p = this.pos[id]; p.joined = true; p.index = 0; p.time = 15 + cryptoRand() * 90; }
+    else if (s.kind === 'MUSIC') { const p = this.pos[id], away = this.leftAt[id] != null ? (performance.now() - this.leftAt[id]) / 1000 : 0; Object.assign(p, advanceLive(p, away, s.tracks.length, i => this.durs.get(id + ':' + i))); }
     this.fade = 0; this.fadeTo = id === 'off' ? 0 : 1;
     if (s.kind === 'NEWS') this.startNews(); else if (id !== 'off') this.load(); else this.now.classList.remove('show');
     this.refresh();
@@ -376,7 +395,7 @@ export class GameRadio {
       <div class="side"><h2>GREEN COUNTY RADIO</h2><div class="np"><small>Now playing</small><b class="radio-track"></b><progress max="1" value="0"></progress><div class="radio-time"></div></div>
       <label class="vol">Volume <input type="range" min="0" max="1" step=".1"><output></output></label>
       <div class="radio-transport"><button data-action="prev">⏮</button><button data-action="pause">⏯</button><button data-action="next">⏭</button></div>
-      <div class="hint">Controller: hold ◀ and point a stick, let go to tune · tap ◀ next station · ▲▼ volume · L1/R1 skip<br>Keys: U wheel · [ ] station · ↑↓ volume</div><button class="radio-close">Close</button></div></div>`;
+      <div class="hint">Controller: hold ◀ and point a stick, let go to tune · ▲▼ volume · L1/R1 skip (a tap of ◀ is the neon)<br>Keys: hold U for the wheel, let go to tune · [ ] station · ↑↓ volume (a tap of U is the neon)</div><button class="radio-close">Close</button></div></div>`;
     this.el.querySelectorAll('.slot').forEach(b => { b.onclick = () => { this.tune(b.dataset.id); this.close(); }; b.onpointerenter = () => this.select(b.dataset.id); });
     // (a finger dragged round the ring picks a station, lifting it tunes, as with the stick)
     const ring = this.el.querySelector('.ring');
@@ -391,6 +410,8 @@ export class GameRadio {
   // a card with the station and song, for a few seconds when a song starts or you get in
   announce() {
     const s = byId(this.current), t = this.trackOf(); if (!s || !t) return;
+    // (remember it: the next sessions put it at the back of the shuffle)
+    if (s.kind === 'MUSIC') { const h = (this.heard[s.id] ||= []).filter(f => f !== t[1]); h.push(t[1]); this.heard[s.id] = h.slice(-Math.max(3, Math.floor(s.tracks.length * 0.6))); store.set('heard', this.heard); }
     this.now.style.setProperty('--c', s.color);
     this.now.innerHTML = `<i>${s.icon}</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = t[0];
     this.now.classList.add('show'); this.nowT = 4.5;

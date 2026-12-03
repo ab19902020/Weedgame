@@ -19,3 +19,8 @@ test('every track is mastered to the same loudness: songs -14, talk -16 LUFS, wi
 // v0.93: a home's radio is off when you walk in; a car's picks up where it was
 import { startStation } from '../../../src/radio.js';
 test('the radio at home starts off; in a car it picks up the last station',()=>{const d=new Map([['home:h1','music'],['car:c1','news']]);assert.equal(startStation('home:h1',d,'music'),'off');assert.equal(startStation('home:h2',new Map(),'trap'),'off');assert.equal(startStation('car:c1',d,'music'),'news');assert.equal(startStation('car:c2',d,'trap'),'trap');});
+// v0.95: a new game starts on songs not heard lately
+import { freshOrder } from '../../../src/radio.js';
+test('a new session puts the recently heard songs at the back of the shuffle, oldest first',()=>{const files=['a','b','c','d','e','f'];let k=3;const r=()=>((k=k*16807%2147483647)/2147483647);
+  for(let n=0;n<20;n++){const o=freshOrder(files,['e','b'],r).map(i=>files[i]);assert.deepEqual([...o].sort(),[...files].sort());assert.deepEqual(o.slice(-2),['e','b']);}
+  const seen=new Set();for(let n=0;n<30;n++)seen.add(freshOrder(files,[],r)[0]);assert.ok(seen.size>=4,'different first songs: '+seen.size);});

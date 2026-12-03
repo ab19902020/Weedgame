@@ -60,8 +60,8 @@ export class Controller {
     if (G.drone?.active) { G.droneHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     // ---- fishing: the pad is the rod and reel (fishingHud.js)
     if (G.fishing?.active) { G.fishingHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
-    // ---- the radio, as GTA's: tap the D-pad's left for the next station; hold it and the wheel opens, point either
-    // stick at a station and let go to tune to it. In the wheel: up and down set the volume, L1/R1 skip, Cross tunes,
+    // ---- the radio, as GTA's: hold the D-pad's left and the wheel opens, point either stick at a station and let go
+    // to tune to it (v0.95: a tap of the left is only the neon, it no longer changes station). In the wheel: up and down set the volume, L1/R1 skip, Cross tunes,
     // Circle closes (v0.64)
     const R = G.radio;
     if (R && (R.opened || R.device())) {
@@ -69,7 +69,7 @@ export class Controller {
       if (up(LEFT)) {
         const held = this.radioHold || 0; this.radioHold = 0;
         if (R.opened && R.openedBy === 'hold') { R.tune(R.selected); R.close(); this.previous = buttons; return; }
-        if (!R.opened && held <= 0.28) { R.cycle(1); this.previous = buttons; return; }
+        if (!R.opened && held <= 0.28) { I.pressed.add('neon'); this.previous = buttons; return; }   // (a tap: the underglow)
       }
     } else this.radioHold = 0;
     if (R?.opened) {
@@ -113,7 +113,7 @@ export class Controller {
       else if (tap(L3)) I.pressed.add('horn');
       if (tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
       if (tap(RIGHT)) I.pressed.add('beam');
-      if (tap(LEFT)) I.pressed.add('neon');   // (v0.91) underglow on / off
+      if (tap(LEFT) && !(R && R.device())) I.pressed.add('neon');   // (v0.91) underglow on / off (with a radio, on the tap's release: above)
       if (tap(PAD)) I.pressed.add('camera');
     } else {
       I.padY = axis(1);
