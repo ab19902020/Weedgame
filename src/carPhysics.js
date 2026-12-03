@@ -564,6 +564,7 @@ export class CarDynamics {
     }
     // static contacts: resolve the deepest few
     contacts.sort((a, b) => b[4] - a[4]);
+    let smash = null;
     for (let i = 0; i < Math.min(4, contacts.length); i++) {
       const [x, z, nx, nz, depth] = contacts[i];
       const cvx = v.x + fx * cgx, cvz = v.z + fz * cgx;
@@ -577,12 +578,18 @@ export class CarDynamics {
         this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
         // (v0.98) a building or a brick wall hit hard enough knocks the brickwork in (buildingSmash.js)
+        // (v0.99: the hole goes where the car went in, the middle of its hard contacts with that wall, not one corner)
         const cc = contacts[i][5];
-        if (cc && cc.top != null && -vn > 8.5 && (v.player || v.driven || v.racer)) this.G.buildingSmash?.hit(v, x, z, -vn, nx, nz, cc.top, cc.base);
+        if (cc && cc.top != null && -vn > 8.5 && (v.player || v.driven || v.racer)) (smash ||= []).push([x, z, -vn, nx, nz, cc]);
       }
       // grinding along: sparks from the contact
       if (i === 0 && this.G.breakables) { const tv = Math.abs(this.pointVel(ph, r0x, r0z, -nz, nx)); if (tv > 4) this.G.breakables.scrape(x, v.y || 0, z, ph.vx, ph.vz, tv); }
       v.x += nx * Math.min(depth, 0.5) * 0.85; v.z += nz * Math.min(depth, 0.5) * 0.85;
+    }
+    if (smash) {
+      const c0 = smash.reduce((a, b) => b[2] > a[2] ? b : a), on = smash.filter(s => s[5] === c0[5] && s[3] * c0[3] + s[4] * c0[4] > 0.8);
+      const mx = on.reduce((a, s) => a + s[0], 0) / on.length, mz = on.reduce((a, s) => a + s[1], 0) / on.length;
+      this.G.buildingSmash?.hit(v, mx, mz, c0[2], c0[3], c0[4], c0[5].top, c0[5].base);
     }
     if (contacts.length) ph.scrape = Math.max(ph.scrape, Math.min(1, Math.hypot(ph.vx, ph.vz) / 8));
     // ---- other vehicles

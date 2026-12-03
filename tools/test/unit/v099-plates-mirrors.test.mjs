@@ -39,3 +39,21 @@ test('v0.99: a wing mirror\'s glass sits in its housing\'s back, inside the rim'
     assert.ok(m.fit);
   }
 });
+
+test('v0.99: a smash reads the wall it hits: a house\'s front door goes in as wood, a shopfront as glass, the rest brick', async () => {
+  const { facadeAt, holeSize } = await import('../../../src/buildingSmash.js');
+  // a house front (class 1, part 1) with its door 6.5 m along: seed 123 + 1000 x (6.5 x 4)
+  const house = [2.7, 123 + 1000 * 26, 1, 1];
+  assert.equal(facadeAt(house, 6.6, 1.0).kind, 'door');
+  assert.ok(facadeAt(house, 6.6, 1.0).doorRGB.length === 3);
+  assert.equal(facadeAt(house, 9.5, 1.0).kind, 'window');
+  assert.equal(facadeAt(house, 6.5, 2.4).kind, 'window');              // above the door
+  assert.equal(facadeAt([2.7, 123 + 1000 * 26, 1, 0], 6.6, 1).kind, 'window');   // a side wall has no front door
+  assert.equal(facadeAt([3.2, 55, 1 + 32, 1], 4, 1).kind, 'shop');     // a shop's ground floor front
+  assert.equal(facadeAt([3.2, 55, 1 + 32, 1], 4, 4).kind, 'window');   // its flat upstairs
+  assert.equal(facadeAt([3, 55, 8, 0], 4, 1).kind, 'wall');            // a warehouse's blank side
+  assert.equal(facadeAt(null, 0, 0).kind, 'wall');
+  // the hole: from the ground up to about the car's own height (a van's higher), wider and higher the harder it hits
+  const [, hCar] = holeSize(0, 8, 1.45), [, hVan] = holeSize(0, 8, 2.2), [, hBig] = holeSize(1, 8, 1.45);
+  assert.ok(hCar < 1.4 && hVan > hCar && hBig > hCar);
+});

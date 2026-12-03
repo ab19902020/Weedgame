@@ -625,7 +625,7 @@ export function buildingMaterial() {
   const shopReveal = inBand.mul(between(cellU, float(0.032), float(0.968), fcell)).mul(float(1).sub(shopOpen));
   const shopFrame = inBand.mul(float(1).sub(shopFront)).mul(float(1).sub(shopReveal));
   const doorHalf = mix(float(0.48), float(0.9), big);
-  const doorCol = h1(seed.add(5.5)).mul(5).floor();
+  const doorCol = fract(seed.mul(0.6180339).add(0.137)).mul(5).floor();   // (v0.99: a hash the game can repeat exactly: a smashed door's splinters are its colour, buildingSmash.js)
   const hasDoor = isHouse.mul(front).mul(step(0.1, doorU));
   const du = abs(u.x.sub(doorU));
   const isDoor = hasDoor.mul(below(du, float(0.46), fU)).mul(below(u.y, float(2.05), fV)).mul(step(0, u.y));
