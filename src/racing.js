@@ -638,6 +638,25 @@ export class Racing {
     if (type === 'p2p') G.hud.toast?.(`${V.name} · no set route: any roads you like, first to ${V.destName} wins · ${(V.crow / 1000).toFixed(1)} km as the crow flies · prize £${V.prize}`, 5); else
     G.hud.toast?.(type === 'timeattack' ? `${V.name} · gold ${fmt(V.medals.gold)} · silver ${fmt(V.medals.silver)} · bronze ${fmt(V.medals.bronze)}` : type === 'drag' ? `${V.name} · a quarter mile, standing start · prize £${V.prize}` : `${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 4);
   }
+  // (v0.97) a street race (streetRace.js): you and a car out of the traffic, rolling, from where you both are to a
+  // finish picked up the road. Nothing's cleared: the traffic, the buses and the people on the pavements carry on
+  // round you. No grid and no lights (the challenge counted you in); an A to B, any roads you like, sat nav to the flag.
+  startStreet(V, rv, { name = 'Rival', skill = 1 } = {}) {
+    const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car || this.race) return false;
+    if (G.net) V.RX ||= roadExtents(G.net, V);
+    const tier = AI_SKILLS[Math.min(AI_SKILLS.length - 1, skill)];
+    Object.assign(rv, { driven: true, parked: false, racer: true, lights: true, persistent: true, fullBeam: false });
+    const mine = { v: car, player: true, name: me.short || 'You', model: car.model, i: locate(V, 0, car.x, car.z, 80).i, lap: 0, cp: 0, done: null };
+    const them = { v: rv, player: false, keep: true, name, tier: tier.tier, model: rv.model, i: locate(V, 0, rv.x, rv.z, 80).i, line: null, lap: 0, cp: 0, done: null,
+      grip: tier.grip, skill: tier.skill, brakeG: tier.brakeG, nitroMin: tier.nitroMin, aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 0.12, pace: 1, lat: 0, latT: 0, nitro: 0.5 };
+    G.input.pressed.delete('nitro');
+    this.race = { V, racers: [mine, them], me: mine, state: 'racing', street: true, t: 0, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z };
+    this.fx.prepare(V);
+    this.hud.feed = []; this.hud.passQ = new Map(); this.hud.order = null; this.hud.el.classList.remove('solo');
+    G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220);
+    this.navNext();
+    return true;
+  }
   placeCar(v, x, z, hd) {
     const G = this.G, ph = G.carDyn.ph(v);
     v.x = x; v.z = z; v.heading = hd; v.sp = 0; v.v = 0; ph.vx = ph.vz = ph.w = 0; ph.steer = 0; ph.gear = 1;
@@ -838,7 +857,7 @@ export class Racing {
   }
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
-    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && G.traffic.byId.has(r.v.id)) G.traffic.remove(r.v); }
+    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.remove(r.v); }
     this.fx.hide(); this.dress.clear();
     this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);

@@ -17,7 +17,7 @@ import { People } from './characters.js';
 import { Counter } from './counter.js';
 
 export const PRISON = { name: 'HMP Shinfield', x: -5097, z: 3273, heading: 0, L: 170, D: 130, base: 40.4, road: [-5127, 3170] };
-const HL = PRISON.L / 2, HD = PRISON.D / 2, WALL_H = 5.2, FENCE_H = 4.5, ZONE = 8;
+const HL = PRISON.L / 2, HD = PRISON.D / 2, WALL_H = 6.5, FENCE_H = 4.5, ZONE = 8;
 // the buildings: [kind, name, u0, v0 (front-left corner), W along u, D along v, height, enterable]
 export const BUILDINGS = [
   ['prisongate', 'HMP Shinfield, gatehouse', -15, -HD, 30, 18, 7.5, true],

@@ -11,7 +11,8 @@ import { F_ONEWAY, F_ROUNDABOUT, F_DRIVE } from './network.js';
 let FULL_R = 480, BUBBLE_R = 650, KILL_R = 820;
 export const KEEP_R = 250;        // the fleet within this radius of the player is saved with the game
 const RANK = { motorway: 10, trunk: 9, primary: 8, secondary: 7, tertiary: 6, motorway_link: 8, trunk_link: 7, primary_link: 7, secondary_link: 6, tertiary_link: 5, unclassified: 4, residential: 3, living_street: 2, service: 1, busway: 3 };
-const DENS = { motorway: 1 / 120, trunk: 1 / 140, primary: 1 / 110, secondary: 1 / 160, tertiary: 1 / 220, motorway_link: 1 / 300, trunk_link: 1 / 300, primary_link: 1 / 240, secondary_link: 1 / 300, tertiary_link: 1 / 400, unclassified: 1 / 520, residential: 1 / 1040, living_street: 1 / 1800 };
+// (v0.97) the motorways and dual carriageways twice as full as they were: the M4 was all but empty
+const DENS = { motorway: 1 / 55, trunk: 1 / 70, primary: 1 / 95, secondary: 1 / 160, tertiary: 1 / 220, motorway_link: 1 / 300, trunk_link: 1 / 300, primary_link: 1 / 240, secondary_link: 1 / 300, tertiary_link: 1 / 400, unclassified: 1 / 520, residential: 1 / 1040, living_street: 1 / 1800 };
 
 const byS = (a, b) => a.s - b.s;
 // a junction arc (cubic Hermite through the lane ends) and its derivative
@@ -763,7 +764,8 @@ export class Traffic {
       const camDot = (dx * info.fx + dz * info.fz) / Math.max(1, d);
       if (camDot > 0.55 && d < Math.max(185, sp * 5.5)) return false;
     }
-    if (info?.visible && info.visible(x, y + 1.5, z, radius) && d < 540) return false;
+    // (in view, but past where cars are drawn: it can appear there unseen, so a motorway ahead fills up)
+    if (info?.visible && d < Math.min(540, (this.drawDist || 520) + 30) && info.visible(x, y + 1.5, z, radius)) return false;
     if (this.obstacles) {
       const minObst = Math.max(30, sp * 2.0) + radius;
       for (const o of this.obstacles) if (Math.hypot(o.x - x, o.z - z) < minObst) return false;
@@ -796,13 +798,13 @@ export class Traffic {
     // square every 80 m, and add the whole list up again on every try: a 10-17 ms stall every few seconds at speed.)
     if (!this._edgeCache || Math.hypot(this._edgeCache.x - focus.x, this._edgeCache.z - focus.z) > 80) {
       const CW = this.cellWeights();
-      const e = [], cum = []; let target = 0;
+      const e = [], cum = [], fe = [], fcum = []; let target = 0, ft = 0;
       const c0x = Math.floor((focus.x - BUBBLE_R) / 50), c1x = Math.floor((focus.x + BUBBLE_R) / 50), c0z = Math.floor((focus.z - BUBBLE_R) / 50), c1z = Math.floor((focus.z + BUBBLE_R) / 50);
       for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
         const c = CW.get(cx * 65536 + cz); if (!c) continue;
-        for (let k = 0; k < c.e.length; k++) { target += c.w[k]; e.push(c.e[k]); cum.push(target); }
+        for (let k = 0; k < c.e.length; k++) { target += c.w[k]; e.push(c.e[k]); cum.push(target); if (this.rank[c.e[k]] >= 9) { ft += c.w[k]; fe.push(c.e[k]); fcum.push(ft); } }
       }
-      this._edgeCache = { x: focus.x, z: focus.z, e, cum, target };
+      this._edgeCache = { x: focus.x, z: focus.z, e, cum, target, fe, fcum, ft };
     }
     const hr = info.hour;
     const tod = hr < 5 ? 0.12 : hr < 6.5 ? 0.3 : hr < 9.5 ? 1.15 : hr < 16 ? 0.85 : hr < 18.5 ? 1.15 : hr < 22 ? 0.55 : 0.25;
@@ -812,9 +814,11 @@ export class Traffic {
     let tries = 12;
     while (count < target && tries-- > 0) {
       const EC = this._edgeCache; if (!EC.e.length) break;
-      const r = this.rand() * EC.target; let lo = 0, hi = EC.cum.length - 1;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (EC.cum[mid] < r) lo = mid + 1; else hi = mid; }
-      const e = EC.e[lo];
+      // (v0.97) at speed near a motorway or dual carriageway, most of the new cars go on it: that's where you are
+      const fast = EC.fe.length && (info?.speed ?? 0) > 18 && this.rand() < 0.7, E = fast ? EC.fe : EC.e, CUM = fast ? EC.fcum : EC.cum;
+      const r = this.rand() * (fast ? EC.ft : EC.target); let lo = 0, hi = CUM.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (CUM[mid] < r) lo = mid + 1; else hi = mid; }
+      const e = E[lo];
       let h = e * 2;
       if (!(net.flags[e] & F_ONEWAY) && this.rand() < 0.5) h++;
       const s = this.rand() * net.len[e];

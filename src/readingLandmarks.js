@@ -1,7 +1,7 @@
 // Reading's landmarks, modelled by hand on their footprints in the map (v0.96). The tile worker hands these over
 // (tileWorker.js HAND_BUILT) and keeps their collision; landmarks.js calls build() for each as its tile comes in.
 //   Reading Gaol: Scott and Moffatt's red-brick gaol of 1844, empty since 2013 — castellated wings, an octagonal hub
-//     under a lantern, corner turrets, barred and boarded windows, and on its north wall facing Forbury Road a
+//     under a lantern, corner turrets, barred and boarded windows, a 7 m perimeter wall, and on that wall facing Forbury Road a
 //     black-and-white escape stencil (streetArt.js: an original in that style, not a copy of anyone's).
 //   The Abbey Ruins: the flint rubble walls of Henry I's abbey left standing between the gaol and Forbury Gardens —
 //     the south transept, the chapter house with its three tall round-headed windows, the dormitory and refectory
@@ -153,6 +153,12 @@ function obb(ring) {
 }
 const R0 = s => { let x = s >>> 0 || 1; return () => ((x = Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9 >>> 0) / 4294967296); };
 
+// Reading Gaol's perimeter wall (world x, z: from the north wing round the north and west to the south-west wing,
+// clear of Forbury Road and of the abbey ruins) and where on it the escape is painted
+// (two runs: the gateway between them is where the drive comes in off Forbury Road)
+const PERIMETER = [[[-6913, -2601.5], [-6903, -2603], [-6903, -2621.5], [-6933, -2621.5]], [[-6953, -2621.5], [-6973, -2621.5], [-6973, -2531], [-6968.7, -2530.5]]];
+const PWALL = { h: 7.2, t: 0.7 };
+const MURAL_AT = [-6963, -2621.5];
 // ------------------------------------------------------------------------------------------------ the builds
 export class ReadingLandmarks {
   constructor(G) {
@@ -183,6 +189,8 @@ export class ReadingLandmarks {
   }
   // ---------------------------------------------------------------- Reading Gaol
   gaol(lm) {
+    // (its perimeter wall reaches into the next tile north: wait for that ground)
+    for (const [x, z] of PERIMETER.flat()) if (this.G.tiles.terrain?.(x, z) == null) return null;
     const M = this.mats(), ring = lm.ring, base = lm.base - 0.4, H = 13.4, top = base + H, R = R0(1844);
     const brick = [walls(ring, base, top)], stone = [], slate = [cap(ring, top - 0.05)], dark = [], board = [], bars = [];
     // the crenellations
@@ -218,11 +226,30 @@ export class ReadingLandmarks {
       brick.push(prism(1.6, H + 3.2, p[0], base + (H + 3.2) / 2, p[1], 8)); stone.push(prism(1.8, 0.4, p[0], top + 3.2, p[1], 8));
       for (let k = 0; k < 8; k += 2) { const a = k / 8 * Math.PI * 2; brick.push(box(0.6, 0.8, 0.5, p[0] + Math.cos(a) * 1.45, top + 3.6, p[1] + Math.sin(a) * 1.45, -a)); }
     }
+    // the perimeter wall: high red brick with a stone coping, round the north and west of the site (the gaol's own
+    // wings close it to the south and east, onto the roads)
+    const G = this.G, gnd = (x, z) => G.tiles.terrain?.(x, z) ?? lm.base, foot = [];
+    // the gateway's piers, taller than the wall
+    for (const [x, z] of [PERIMETER[0].at(-1), PERIMETER[1][0]]) { brick.push(box(1.6, PWALL.h + 2.2, 1.6, x, gnd(x, z) - 0.6 + (PWALL.h + 2.2) / 2, z)); stone.push(box(1.9, 0.4, 1.9, x, gnd(x, z) + PWALL.h + 1.8, z)); }
+    for (const run of PERIMETER) for (let i = 0; i + 1 < run.length; i++) {
+      const [x0, z0] = run[i], [x1, z1] = run[i + 1], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(l / 8)), ux = (x1 - x0) / l, uz = (z1 - z0) / l;
+      for (let k = 0; k < n; k++) {
+        const a = [x0 + ux * l * k / n, z0 + uz * l * k / n], b = [x0 + ux * l * (k + 1) / n, z0 + uz * l * (k + 1) / n], g = Math.min(gnd(...a), gnd(...b)) - 0.6;
+        brick.push(along(a[0], a[1], b[0], b[1], PWALL.t, PWALL.h + 0.6, g));
+        stone.push(along(a[0], a[1], b[0], b[1], PWALL.t + 0.2, 0.3, g + PWALL.h + 0.6));
+        const nx = -uz * PWALL.t / 2, nz = ux * PWALL.t / 2;
+        foot.push({ pts: new Float32Array([a[0] + nx, a[1] + nz, b[0] + nx, b[1] + nz, b[0] - nx, b[1] - nz, a[0] - nx, a[1] - nz]), top: g + PWALL.h + 1, base: g - 1 });
+      }
+      // piers every so often down its length
+      for (let s = 0; s <= l; s += 6) { const x = x0 + ux * s, z = z0 + uz * s; brick.push(box(PWALL.t + 0.3, PWALL.h + 0.6, 0.9, x, gnd(x, z) - 0.6 + (PWALL.h + 0.6) / 2, z, -Math.atan2(uz, ux) + Math.PI / 2)); }
+    }
+    (G.tiles.extraFootprints ||= []).push(...foot);
+    void mural;
     const grp = this.group([[M.brick, brick], [M.stone, stone], [M.slate, slate], [M.dark, dark], [M.board, board], [M.bars, bars]], 'Reading Gaol');
-    // the escape: from the parapet down the west wall
-    if (mural) {
-      const P = PIECES.escape, h = 10.2, w = h * P.aspect, mx = (mural.x0 + mural.x1) / 2, mz = (mural.z0 + mural.z1) / 2;
-      const m = new THREE.Mesh(facePlane(w, h, mx, top - 0.6 - h / 2, mz, mural.nx, mural.nz), artMaterial('escape')); m.renderOrder = 2; m.name = 'escape stencil'; grp.add(m);
+    // the escape: on the outside of the perimeter wall facing Forbury Road, the sheets hanging from its top
+    {
+      const [mx, mz] = MURAL_AT, P = PIECES.escape, h = PWALL.h - 0.4, w = h * P.aspect, g = gnd(mx, mz) - 0.6;
+      const m = new THREE.Mesh(facePlane(w, h, mx, g + 0.6 + PWALL.h - 0.2 - h / 2, mz - PWALL.t / 2, 0, -1), artMaterial('escape')); m.renderOrder = 2; m.name = 'escape stencil'; grp.add(m);
     }
     return grp;
   }

@@ -41,6 +41,7 @@ import { COASTAL_SITES } from './island.js';
 import { Fuel } from './fuel.js';
 import { Garage } from './garage.js';
 import { Graffiti } from './graffiti.js';
+import { StreetRaces } from './streetRace.js';
 import { sanitizeCustom } from './carCustom.js';
 import { Combat } from './combat.js';
 import { Audio } from './audio.js';
@@ -157,7 +158,7 @@ G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
-G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
+G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.props = new PropVehicles(G.scene);   // (v0.93) the farm's backhoe (propVehicles.js)
 G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
@@ -268,6 +269,7 @@ G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Ther
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
 G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
+G.streetRaces = new StreetRaces(G);   // (v0.97) a sports car in the traffic flashes you: flash back and race it (streetRace.js)
 G.navArrows = new NavArrows(G);      // green floor guidance chevrons for map waypoints (navArrows.js)
 G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town (techShop.js)
 G.controller=new Controller(G);
@@ -438,6 +440,7 @@ function step(dt, render) {
   const inRace = G.racing?.race?.state === 'racing';
   G.traffic.update(dt, G.focus, camInfo);
   G.racing.update(dt);
+  G.streetRaces.update(dt);
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);
