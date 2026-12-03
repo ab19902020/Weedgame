@@ -1158,6 +1158,41 @@
    "cat": "kill",
    "tag": "cold, quiet, young London street accent",
    "text": "Don't make me do that again."
+  },
+  {
+   "id": "CAL_visit_1",
+   "voice": "CAL",
+   "cat": "visit",
+   "tag": "warm, joking, young London street accent, on a prison visit",
+   "text": "Course I came, you muppet. How you holding up?"
+  },
+  {
+   "id": "CAL_visit_2",
+   "voice": "CAL",
+   "cat": "visit",
+   "tag": "warm, joking, young London street accent, on a prison visit",
+   "text": "You look rough, bruv. They feeding you?"
+  },
+  {
+   "id": "CAL_visit_3",
+   "voice": "CAL",
+   "cat": "visit",
+   "tag": "warm, joking, young London street accent, on a prison visit",
+   "text": "I've put a bit on your account. Don't spend it all on noodles."
+  },
+  {
+   "id": "CAL_visit_4",
+   "voice": "CAL",
+   "cat": "visit",
+   "tag": "warm, joking, young London street accent, on a prison visit",
+   "text": "Everyone's asking about you. Just keep your head down."
+  },
+  {
+   "id": "CAL_visit_5",
+   "voice": "CAL",
+   "cat": "visit",
+   "tag": "warm, joking, young London street accent, on a prison visit",
+   "text": "Few more months, yeah? Then we're back to it."
   }
  ]
 }

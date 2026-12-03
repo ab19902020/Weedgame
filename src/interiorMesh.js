@@ -1234,6 +1234,32 @@ const ITEM = {
   },
   // ------------------------------------------------ mall
   planter: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col); gb.box('plain', f, -it.w / 2 + 0.1, it.w / 2 - 0.1, -it.d / 2 + 0.1, it.d / 2 - 0.1, it.h, it.h + 0.02, 0x4a3a2a); gb.cyl('plain', f, 0, 0, 0.1, it.h, it.h + 2.4, 0x6a4a2a, 6); for (let k = 0; k < 6; k++) { const a = k * 1.05; gb.box('plain', f, Math.cos(a) * 0.5 - 0.5, Math.cos(a) * 0.5 + 0.5, Math.sin(a) * 0.5 - 0.5, Math.sin(a) * 0.5 + 0.5, it.h + 2.0 + (k % 2) * 0.4, it.h + 3.0 + (k % 3) * 0.3, [0x3f6b35, 0x4f7f3f, 0x2f5a2a][k % 3]); } },
+  // ------------------------------------------------ HMP Shinfield (v0.95, interiorPlan.js prisongate / prisonwing)
+  // a visits table: bolted down, with four fixed stools on arms from its centre post (two a side)
+  visittable: (gb, it, f) => {
+    gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, it.h - 0.04, it.h, it.col); gb.box('plain', f, -0.06, 0.06, -0.06, 0.06, 0, it.h - 0.04, 0x55585c);
+    gb.box('plain', f, -0.25, 0.25, -0.25, 0.25, 0, 0.02, 0x55585c);
+    for (const sx of [-0.28, 0.28]) for (const sy of [-0.62, 0.62]) { gb.box('plain', f, sx - 0.03, sx + 0.03, Math.min(0, sy), Math.max(0, sy), 0.22, 0.26, 0x55585c); gb.cyl('plain', f, sx, sy, 0.17, 0.42, 0.46, it.stoolCol ?? 0x2f4f7a, 10); gb.box('plain', f, sx - 0.025, sx + 0.025, sy - 0.025, sy + 0.025, 0.24, 0.42, 0x55585c); }
+  },
+  // a bunk bed: a steel frame, two thin mattresses, a blanket on each, a ladder at the foot
+  bunk: (gb, it, f) => {
+    const w = it.w, d = it.d;
+    for (const u of [-w / 2, w / 2 - 0.05]) for (const v of [-d / 2, d / 2 - 0.05]) gb.box('metal', f, u, u + 0.05, v, v + 0.05, 0, it.h, 0x6a7078);
+    for (const h of [0.28, 1.18]) {
+      gb.box('metal', f, -w / 2, w / 2, -d / 2, d / 2, h, h + 0.05, 0x6a7078);
+      gb.box('plain', f, -w / 2 + 0.04, w / 2 - 0.04, -d / 2 + 0.04, d / 2 - 0.04, h + 0.05, h + 0.17, 0x3f5a7a);
+      gb.box('plain', f, -w / 2 + 0.03, w / 2 - 0.03, -d / 2 + 0.5, d / 2 - 0.03, h + 0.17, h + 0.2, 0x5a6a52);
+      gb.box('plain', f, -w / 2 + 0.1, w / 2 - 0.1, -d / 2 + 0.06, -d / 2 + 0.4, h + 0.17, h + 0.27, 0xe8e6de);
+    }
+    for (let k = 0; k < 4; k++) gb.box('metal', f, w / 2 - 0.05, w / 2, d / 2 - 0.4, d / 2 - 0.05, 0.4 + k * 0.25, 0.43 + k * 0.25, 0x6a7078);
+  },
+  // a cell door: a steel leaf with its observation hatch, standing open against the wall beside the doorway
+  celldoor: (gb, it, f) => {
+    gb.box('metal', f, -it.w / 2, it.w / 2, -0.03, 0.03, 0, it.h, 0x55606e);
+    gb.box('plain', f, -0.12, 0.12, 0.031, 0.04, 1.45, 1.65, 0x161a1f);              // the hatch
+    gb.box('metal', f, -0.16, 0.16, 0.03, 0.05, 1.42, 1.44, 0x3a424c);
+    gb.box('metal', f, it.w / 2 - 0.12, it.w / 2 - 0.06, 0.03, 0.08, 0.95, 1.1, 0x9aa2ac);   // the handle
+  },
   bench: (gb, it, f) => { gb.box('wood', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0.4, it.h, it.col); for (const u of [-it.w / 2 + 0.1, it.w / 2 - 0.15]) gb.box('plain', f, u, u + 0.05, -it.d / 2 + 0.05, it.d / 2 - 0.05, 0, 0.4, 0x55585c); },
   kiosk: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, 1.05, it.col); gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 2.1, it.h, it.col); gb.box('glow', f, -it.w / 2, it.w / 2, it.d / 2, it.d / 2 + 0.01, 2.15, it.h - 0.05, 0xfff3d0, { flat: 1.2 }); for (const u of [-it.w / 2, it.w / 2 - 0.08]) gb.box('plain', f, u, u + 0.08, -it.d / 2, it.d / 2, 1.05, 2.1, 0x3a3a3a); },
   escalator: (gb, it, f) => {

@@ -1274,7 +1274,106 @@ function bank(P, s) {
   P.tills = []; P.staffSpots = [];
 }
 
-const LAYOUT = { bank, gadget, food, hotel, restaurant, trap: house, nice: house, terrace: house, semi: house, detached: house, cottage: house, bungalow, warehouse, office, shop, pub, church, mall };
+// ------------------------------------------------------------------ HMP Shinfield (v0.95, prison.js)
+// The gatehouse: the visitors' entrance off the car park. The front room is visitors' reception (the desk where you
+// book a visit, lockers, benches, the rules on the wall); beside it the officers' office; behind them the visits hall
+// (tables with fixed stools, a prisoner on one side, visitors on the other, an officer watching) and the holding room
+// (steel benches, a steel toilet, a camera in the corner) where someone just brought in waits to be processed.
+// P.prison holds the spots for prison.js: the desk, the tables' seats, the holding room's bench, the officers.
+function prisongate(P, s) {
+  const { W, D } = P, ceil = 3.1;
+  P.site.doorX = 6; P.exit.x = 6; P.frontW = 1.8; P.frontTop = 2.4;
+  const g = P.level(ceil);
+  const yb = 8, xo = 14, xh = 19;
+  const lino = 0x8f9a8c, paint = 0xe9e6dc, cream = 0xefe9d8;
+  P.room(g, 'reception', 0, 0, xo, yb, { floor: ['tile', lino], wall: ['plaster', cream], windows: 2, ceil: 0xf2f2ee, kind: 'office', sill: 1.2, head: 2.3 });
+  P.room(g, 'office', xo, 0, W, yb, { floor: ['carpettile', 0x4f5866], wall: ['plaster', paint], windows: 2, ceil: 0xf2f2ee, kind: 'office', sill: 1.2, head: 2.3 });
+  P.room(g, 'visits', 0, yb, xh, D, { floor: ['tile', 0xa7ad9c], wall: ['plaster', 0xdfe6e1], windows: 0, ceil: 0xf4f4f0, kind: 'office' });
+  P.room(g, 'holding', xh, yb, W, D, { floor: ['concrete', 0x8e9092], wall: ['plaster', 0xd7d9d6], windows: 0, ceil: 0xe6e7e4, kind: 'office' });
+  P.door(g, 'reception', 'visits', { at: 7, w: 1.2 });
+  P.door(g, 'reception', 'office', { at: 4.6, w: 0.95 });
+  P.door(g, 'office', 'holding', { at: 25, w: 0.95, leaf: 'none' });
+  P.style = { office: true, brand: 0x1f2d4a, prison: true };
+  P.finish();
+  const rec = P.find(g, 'reception'), off = P.find(g, 'office'), vis = P.find(g, 'visits'), hol = P.find(g, 'holding');
+  // reception: the desk across the back, its officer behind it; lockers, benches, the visiting rules
+  P.add(g, 'reception', 9.5, 5.6, 2.6, 0.8, 1.1, { col: 0xd8d4c8, col2: 0x1f2d4a, rot: 0 });
+  wallItem(P, g, rec, 'x0', 'bench', 2.6, 0.45, 0.46, { at: 0.35, col: 0x3a4a6a });
+  wallItem(P, g, rec, 'y0', 'bench', 2.2, 0.45, 0.46, { at: 0.85, col: 0x3a4a6a });
+  for (const at of [0.08, 0.16, 0.24]) wallItem(P, g, rec, 'y1', 'filing', 0.6, 0.5, 1.8, { at, col: 0x5a6a7a });   // (visitors' lockers)
+  wallItem(P, g, rec, 'x0', 'whiteboard', 1.6, 0.05, 1.0, { base: 1.0, solid: false, tall: true, at: 0.85 });
+  wallItem(P, g, rec, 'y1', 'clock', 0.4, 0.05, 0.4, { base: 2.4, solid: false, at: 0.6 });
+  P.add(g, 'cctv', 0.4, 0.4, 0.2, 0.2, 0.2, { base: 2.6, solid: false, rot: Math.PI / 4 });
+  P.add(g, 'exitsign', 6, 0.1, 0.44, 0.06, 0.16, { base: 2.5, solid: false, rot: 0 });
+  P.add(g, 'doormat', 6, 0.55, 1.8, 0.8, 0.01, { solid: false, col: 0x2a2a2a });
+  // the officers' office: desks, filing, a monitor wall of the cameras
+  P.add(g, 'deskpod', 22, 3.6, 2.8, 1.6, 0.74, { col: 0xd8d4c8, col2: 0x2a2a2a, seed: 7 });
+  wallItem(P, g, off, 'y0', 'tvunit', 2.4, 0.4, 0.6, { at: 0.6 }); wallItem(P, g, off, 'y0', 'tv', 1.6, 0.06, 0.9, { base: 1.0, solid: false, at: 0.6 });
+  for (const at of [0.1, 0.2]) wallItem(P, g, off, 'x1', 'filing', 0.5, 0.62, 1.32, { at, col: 0x55585c });
+  // the visits hall: six tables, fixed stools, an officer's desk
+  const tables = [];
+  for (const ty of [11.2, 15.2]) for (const tx of [3.4, 9.2, 15.0]) { P.add(g, 'visittable', tx, ty, 1.1, 0.8, 0.72, { col: 0xd9d6cc, stoolCol: 0x2f4f7a }); tables.push({ x: tx, y: ty }); }
+  P.add(g, 'reception', 17.2, 9.4, 1.4, 0.6, 1.0, { col: 0xd8d4c8, col2: 0x1f2d4a, rot: Math.PI });
+  P.add(g, 'cctv', vis.x1 - 0.4, vis.y1 - 0.4, 0.2, 0.2, 0.2, { base: 2.6, solid: false, rot: Math.PI * 1.25 });
+  wallItem(P, g, vis, 'x0', 'plant', 0.5, 0.5, 1.2, { at: 0.5 });
+  // the holding room: steel benches round the walls, a steel toilet in the corner, a camera
+  wallItem(P, g, hol, 'x1', 'bench', 3.6, 0.5, 0.45, { at: 0.5, col: 0x9aa0a6 });
+  wallItem(P, g, hol, 'y1', 'bench', 3.6, 0.5, 0.45, { at: 0.35, col: 0x9aa0a6 });
+  wallItem(P, g, hol, 'y1', 'toilet', 0.5, 0.7, 0.8, { at: 0.92, col: 0xc9cdd2 });
+  P.add(g, 'cctv', hol.x0 + 0.4, hol.y1 - 0.4, 0.2, 0.2, 0.2, { base: 2.6, solid: false, rot: Math.PI * 0.75 });
+  P.add(g, 'celldoor', 25, yb + 0.06, 0.95, 0.08, 2.05, { solid: false, rot: 0 });
+  P.prison = {
+    desk: { x: 9.5, y: 6.5, dx: 0, dy: -1 }, deskVisitor: { x: 9.5, y: 4.6 },
+    tables: tables.map(t => ({ ...t, visitor: { x: t.x, y: t.y - 0.62, dx: 0, dy: 1 }, inmate: { x: t.x, y: t.y + 0.62, dx: 0, dy: -1 } })),
+    visitsOfficer: { x: 17.2, y: 10.2, dx: 0, dy: 1 }, officeOfficer: { x: 22, y: 5.0, dx: 0, dy: -1 },
+    holding: { x: 24.5, y: 13.5 }, holdingOfficer: { x: 25, y: 6.6, dx: 0, dy: 1 }, holdingBench: { x: 28.6, y: 12.5, dx: -1, dy: 0 },
+  };
+  P.tills = []; P.staffSpots = [];
+}
+// A cell wing: two landings, each a corridor down the middle with cells either side, the stairs and the officers'
+// station at the near end by the door from the yard. A cell: a bunk bed, a steel toilet and basin, a small table and
+// stool, a shelf; its steel door with the observation hatch stands open on the landing.
+function prisonwing(P, s) {
+  const { W, D, fh } = P, core = 6, yc0 = 6, yc1 = 10, cw = 3;
+  P.site.doorX = 3; P.exit.x = 3; P.frontW = 1.2; P.frontTop = 2.2;
+  const st = stairsFit(P, fh, 6.5), sy0 = D - 1.2 - st.len, sy1 = D - 1.2;
+  const cells = [];
+  for (let i = 0; i < 2; i++) {
+    const lv = P.level(fh - 0.3);
+    P.room(lv, 'core' + i, 0, 0, core, D, { floor: ['concrete', 0x9a9c9e], wall: ['plaster', 0xdcdedb], windows: 1, ceil: 0xe6e7e4, kind: 'office', sill: 1.4, head: 2.3 });
+    P.room(lv, 'landing' + i, core, yc0, W, yc1, { floor: ['concrete', 0x8c8f8a], wall: ['plaster', 0xe3e1d6], windows: 0, ceil: 0xe9e9e4, kind: 'office' });
+    for (const [side, y0, y1] of [['s', 0, yc0], ['n', yc1, D]]) for (let k = 0; core + (k + 1) * cw <= W + 0.01; k++) {
+      const name = `cell${i}${side}${k}`, x0 = core + k * cw;
+      P.room(lv, name, x0, y0, x0 + cw, y1, { floor: ['concrete', 0x9b9d98], wall: ['plaster', pick(P.R, [0xe9e4d4, 0xdfe3e6, 0xe6dfd2])], windows: 1, ceil: 0xeeeeea, kind: 'office', sill: 1.5, head: 2.2, winW: 0.6 });
+      P.door(lv, 'landing' + i, name, { at: x0 + cw / 2, w: 0.85, leaf: 'none' });
+      cells.push({ lv: i, name, side, x0, x1: x0 + cw, y0, y1 });
+    }
+    P.door(lv, 'core' + i, 'landing' + i, { at: (yc0 + yc1) / 2, w: 1.4 });
+  }
+  P.stairs.push({ lv: 0, x0: 0.4, x1: 1.6, y0: sy0, y1: sy1, dir: 'y', up: +1, rise: fh, n: st.n, side: 'x1', col: 0x8a8d90 });
+  P.style = { office: true, brand: 0x1f2d4a, prison: true };
+  P.finish();
+  for (const c of cells) {
+    const lv = P.levels[c.lv], r = P.find(lv, c.name), back = c.side === 's' ? 'y0' : 'y1', front = c.side === 's' ? c.y1 : c.y0;
+    wallItem(P, lv, r, 'x0', 'bunk', 0.9, 2.0, 1.65, { at: c.side === 's' ? 0.35 : 0.65 });
+    wallItem(P, lv, r, back, 'toilet', 0.45, 0.65, 0.8, { at: 0.85, col: 0xc9cdd2 });
+    wallItem(P, lv, r, 'x1', 'basin', 0.45, 0.35, 0.85, { at: c.side === 's' ? 0.3 : 0.7, col: 0xc9cdd2 });
+    wallItem(P, lv, r, 'x1', 'table', 0.7, 0.45, 0.74, { at: c.side === 's' ? 0.65 : 0.35, col: 0xd9d6cc });
+    P.add(lv, 'celldoor', (c.x0 + c.x1) / 2 + 0.47, front + (c.side === 's' ? -0.05 : 0.05), 0.85, 0.08, 2.05, { solid: false, rot: c.side === 's' ? 0 : Math.PI, open: true });
+    c.bed = { x: c.x0 + 0.55, y: (c.y0 + c.y1) / 2 }; c.sit = { x: c.x0 + 1.25, y: c.side === 's' ? c.y0 + 2.2 : c.y1 - 2.2, dx: 1, dy: 0 };
+  }
+  for (let i = 0; i < 2; i++) {
+    const lv = P.levels[i], L = P.find(lv, 'landing' + i), C = P.find(lv, 'core' + i);
+    P.add(lv, 'cctv', W - 0.4, yc0 + 0.4, 0.2, 0.2, 0.2, { base: 2.4, solid: false, rot: -Math.PI / 2 });
+    P.add(lv, 'cctv', core + 0.4, yc1 - 0.4, 0.2, 0.2, 0.2, { base: 2.4, solid: false, rot: Math.PI / 2 });
+    wallItem(P, lv, C, 'x1', 'whiteboard', 1.4, 0.05, 0.9, { base: 1.0, solid: false, tall: true, at: 0.15 });
+    if (!i) { P.add(lv, 'reception', 3.6, 3.4, 1.8, 0.7, 1.05, { col: 0xd8d4c8, col2: 0x1f2d4a, rot: -Math.PI / 2 }); P.add(lv, 'exitsign', 3, 0.1, 0.44, 0.06, 0.16, { base: 2.4, solid: false, rot: 0 }); }
+  }
+  P.prison = { cells, landing: (i, x) => ({ x, y: (yc0 + yc1) / 2 }), station: { x: 4.4, y: 3.4, dx: -1, dy: 0 }, len: W, yc0, yc1, core };
+  P.tills = []; P.staffSpots = [];
+}
+
+const LAYOUT = { prisongate, prisonwing, bank, gadget, food, hotel, restaurant, trap: house, nice: house, terrace: house, semi: house, detached: house, cottage: house, bungalow, warehouse, office, shop, pub, church, mall };
 export function makePlan(site) {
   const P = new Plan({ ...site });
   (LAYOUT[site.kind] || house)(P, P.site);

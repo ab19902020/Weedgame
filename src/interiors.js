@@ -161,7 +161,7 @@ export class Interiors {
     if (!this.fade.dir && !B.vehicleOf(me) && !G.transit?.ride) {
       if (IN) {
         const [lx, ly] = this.toLocal(IN.site, me.x, me.z), P = IN.plan;
-        if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = { text: 'Leave', act: 'leave', site: IN.site };
+        if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = this.G.prison?.exitLocked?.(IN) ? { text: 'The door’s locked', act: 'none', site: IN.site } : { text: 'Leave', act: 'leave', site: IN.site };
         else if(me.y-IN.floor0<.9 && P.items.some(i=>(i.type==='radio'||i.type==='jukebox')&&Math.hypot(lx-i.x,ly-i.y)<(i.type==='jukebox'?1.3:1.45)))this.prompt={text:P.items.some(i=>i.type==='jukebox')?'Jukebox':'Use radio',act:'radio',site:IN.site};
         else if(P.levels[0].rooms.some(r=>r.name==='living') && !this.homeTV.seated && me.y-IN.floor0<.9 && (()=>{const sofa=P.items.find(it=>it.type.startsWith('sofa'));return sofa && Math.hypot(lx-sofa.x,ly-sofa.y)<2.2;})())this.prompt={text:'Sit on sofa',act:'sit',site:IN.site};
         else if (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel') {
@@ -171,6 +171,7 @@ export class Interiors {
         }
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
+        else if (IN.site.prison) { const pr = this.G.prison?.prompt(IN, me); if (pr) this.prompt = pr; }   // (v0.95: HMP Shinfield, prison.js)
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
         else if (IN.site.kind === 'gadget' || IN.site.kind === 'mall') { const pr = this.G.techShop?.prompt(IN, me); if (pr) this.prompt = pr; }
@@ -191,6 +192,7 @@ export class Interiors {
     if (IN && IN.site.kind === 'shop') this.rob.update(dt, IN, me); else if (this.rob.job) this.rob.job = null;
     if (IN && IN.site.kind === 'bank' && !show.includes(IN)) this.banks.update(dt, IN, me);
     this.bankJobs.update(dt); this.shopping.counter.update();
+    if (IN?.site.prison) this.G.prison?.updateInside(dt, IN);
     if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
     else if (this.food.panel) this.food.close();
     if (this.food.order && !this.food.order.done && (!IN || IN.site !== this.food.order.site) && G.time > this.food.order.readyAt + 2) { const o = this.food.order; o.ready = true; this.food.takeAway(o); }
@@ -238,7 +240,7 @@ export class Interiors {
   }
   get people() {
     const k = b0 => b0.site.kind;
-    const of = b => k(b) === 'food' || k(b) === 'pub' ? this.food.people(b) : k(b) === 'shop' ? this.rob.people(b) : k(b) === 'bank' ? this.banks.people(b) : k(b) === 'gadget' || k(b) === 'mall' ? (this.G.techShop?.people(b) || []) : [];
+    const of = b => k(b) === 'food' || k(b) === 'pub' ? this.food.people(b) : k(b) === 'shop' ? this.rob.people(b) : k(b) === 'bank' ? this.banks.people(b) : k(b) === 'gadget' || k(b) === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
     const b = this.at(this.G.brothers.me);
     if (b) return of(b);
     // outside: the people in the rooms showing through the windows
@@ -325,7 +327,7 @@ export class Interiors {
     if (p.act === 'story') return !!this.G.story?.use();
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p)) return true;
+    if (this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

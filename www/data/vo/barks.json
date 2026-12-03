@@ -3225,6 +3225,238 @@
    "cat": "greet",
    "tag": "friendly, passing in the street, British",
    "text": "You alright?"
+  },
+  {
+   "id": "prison_desk_m01",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Name of the prisoner you're visiting?"
+  },
+  {
+   "id": "prison_desk_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Phones, keys and wallets in the lockers, please."
+  },
+  {
+   "id": "prison_desk_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Take a seat, someone'll call you through."
+  },
+  {
+   "id": "prison_desk_m04",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "ID, please. And the booking reference."
+  },
+  {
+   "id": "prison_desk_f01",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Name of the prisoner you're visiting?"
+  },
+  {
+   "id": "prison_desk_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Phones, keys and wallets in the lockers, please."
+  },
+  {
+   "id": "prison_desk_f03",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Take a seat, someone'll call you through."
+  },
+  {
+   "id": "prison_desk_f04",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "ID, please. And the booking reference."
+  },
+  {
+   "id": "visit_end_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "Time's up, folks. Say your goodbyes."
+  },
+  {
+   "id": "visit_end_m02",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "That's visiting over. Prisoners stay seated, visitors this way, please."
+  },
+  {
+   "id": "visit_end_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "Time's up, folks. Say your goodbyes."
+  },
+  {
+   "id": "visit_end_f02",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "That's visiting over. Prisoners stay seated, visitors this way, please."
+  },
+  {
+   "id": "custody_m01",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Empty your pockets and take a seat."
+  },
+  {
+   "id": "custody_m02",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Right, sit down and wait. Someone'll be with you."
+  },
+  {
+   "id": "custody_m03",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Lights out in ten minutes. Get your head down."
+  },
+  {
+   "id": "custody_f01",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Empty your pockets and take a seat."
+  },
+  {
+   "id": "custody_f02",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Right, sit down and wait. Someone'll be with you."
+  },
+  {
+   "id": "custody_f03",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Lights out in ten minutes. Get your head down."
+  },
+  {
+   "id": "prison_warn_m01",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "prison_warn",
+   "tag": "sharp, warning, dog handler, British",
+   "text": "Oi! Step away from the wall!"
+  },
+  {
+   "id": "prison_warn_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "prison_warn",
+   "tag": "sharp, warning, dog handler, British",
+   "text": "You can't hang about here, mate. Move on."
+  },
+  {
+   "id": "prison_warn_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "prison_warn",
+   "tag": "sharp, warning, dog handler, British",
+   "text": "Keep walking, or the dog decides for you."
+  },
+  {
+   "id": "visit_inmate_m01",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Alright! Didn't think you'd actually come."
+  },
+  {
+   "id": "visit_inmate_m02",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Food in here's a joke, bruv. Grey mince every day."
+  },
+  {
+   "id": "visit_inmate_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "My cellmate snores like a tractor. I'm not even joking."
+  },
+  {
+   "id": "visit_inmate_m04",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Have you sorted my canteen money? I'm down to my last noodles."
+  },
+  {
+   "id": "visit_inmate_m05",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Keep your head down out there. They've got eyes everywhere."
+  },
+  {
+   "id": "visit_inmate_m06",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Tell my mum I'm alright, yeah? Don't mention the black eye."
+  },
+  {
+   "id": "visit_inmate_m07",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Three more months and I'm out. Then we'll talk."
+  },
+  {
+   "id": "visit_inmate_m08",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Any news from the estate? What's everyone saying?"
   }
  ]
 }

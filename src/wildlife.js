@@ -98,7 +98,7 @@ export class Wildlife {
     try {
       const R = this.R, sim = this.sim, ds = sim.drawScale, info = this.camInfo;
       R.begin();
-      for (const a of sim.list) {
+      for (const a of (this.G.prison?.dogs?.length && this.G.prison.group.visible ? sim.list.concat(this.G.prison.dogs) : sim.list)) {   // (v0.95: and the prison's dogs)
         if (a.hidden || a.gone) continue;
         const dx = a.x - cam.x, dz = a.z - cam.z, dy = a.y - cam.y, d = Math.sqrt(dx * dx + dz * dz + dy * dy), far = a.S.draw * ds;
         if (d > far) continue;

@@ -696,7 +696,7 @@ export class Wanted {
   // ---------------------------------------------------------------- busted / wasted
   busted(why) {
     if (this.hold?.kind === 'busted' || this.hold?.kind === 'wasted') return;
-    this.hold = { kind: 'busted', t: 0, why };
+    this.hold = { kind: 'busted', t: 0, why, level: this.level };
     this.G.hud.bigText?.('NICKED', 'busted');
     this.G.haptics?.rumble?.(0.5, 0.3, 300);
   }
@@ -725,7 +725,8 @@ export class Wanted {
     }
     if (H.kind === 'busted') {
       a.down = 0;
-      if (H.t > 3 && !H.done) { H.done = true; this.respawn(STATIONS, 'Nicked', 150, 'fine'); }
+      // (v0.95) with three stars or more it's remand at HMP Shinfield (prison.js), not a station's front desk
+      if (H.t > 3 && !H.done) { H.done = true; if (!(H.level >= 3 && this.G.prison?.remand(H.level))) this.respawn(STATIONS, 'Nicked', 150, 'fine'); }
     }
   }
   respawn(list, verb, fee, what) {

@@ -70,6 +70,7 @@ import { PlayerVoice } from './playerVoice.js';
 import { PropVehicles } from './propVehicles.js';
 import { Farms } from './farms.js';
 import { StreetAtms } from './streetAtms.js';
+import { Prison } from './prison.js';
 import { Flyovers } from './flyovers.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -273,6 +274,7 @@ G.radio = new GameRadio(G);
 G.brawl = new Brawl(G);
 G.calVoice = new PlayerVoice(G);
 G.farms = new Farms(G);              // (v0.93) farm fields with the farmer's backhoe (farms.js)
+G.prison = new Prison(G);            // (v0.95) HMP Shinfield: the wall, the wing, officers, dogs, visits, remand (prison.js)
 G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the account, hacking, the ram raid (streetAtms.js)   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
@@ -441,7 +443,7 @@ function step(dt, render) {
     G.buses.update(dt, G.focus, camInfo);
     G.peds.update(dt, G.focus, camInfo);
     G.barks.update(dt); G.calVoice.update(dt); G.farms.update(dt);
-    if (!G.atms.atms.length && G.interiors.ready) G.atms.load(G.interiors.sites); G.atms.update(dt);
+    if (!G.atms.atms.length && G.interiors.ready) G.atms.load(G.interiors.sites); G.atms.update(dt); G.prison.update(dt);
     G.gore.update(dt);
     G.wildlife.update(dt);
     G.police.update(dt);
@@ -485,7 +487,7 @@ function step(dt, render) {
   G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist, camInfo, G.budget);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
-  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people, ...(G.story?.actors || [])];
+  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.interiors.people, ...(G.story?.actors || []), ...(G.prison.group.visible ? G.prison.people : [])];
   const rigs = G.people.rigs;
   if (rigs.previewRole) {
     const heading = B.cam.yaw;
