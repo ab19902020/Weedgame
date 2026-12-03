@@ -4,12 +4,12 @@
 // Before, past the near box there was no sun shadow at all: buildings and trees a street away stood in full sun.
 // Now the near box fades into the far one over its last few metres, and the far one reaches the end of the street.
 //
-// The shader takes one shadow lookup inside the near box and in the far ring (two only in the fade between them),
-// against the one it took before; the far map's draws are spread over the frames it's not redrawn in.
+// The shader takes one shadow lookup everywhere (in the fade between them, a dither of the two),
+// as it did before; the far map's draws are spread over the frames it's not redrawn in.
 // It replaces the sun's own shadow node (light.shadow.shadowNode), as three's CSMShadowNode does, but the levels
 // are fixed boxes round the focus point (not slices of the camera's view): they snap and cache like the old map.
 import { Object3D, ShadowBaseNode, Vector3 } from 'three/webgpu';
-import { vec4, float, uniform, abs, max, smoothstep, Fn, If, shadow, positionWorld } from 'three/tsl';
+import { vec2, vec4, float, uniform, abs, max, smoothstep, fract, dot, Fn, If, shadow, positionWorld, screenCoordinate } from 'three/tsl';
 
 class LevelLight extends Object3D {
   constructor() { super(); this.target = new Object3D(); this.castShadow = true; }
@@ -52,9 +52,13 @@ export class TwoLevelShadowNode extends ShadowBaseNode {
       const rel = positionWorld.sub(uC);
       const m = max(abs(rel.dot(uX)), abs(rel.dot(uY))).div(E);
       const fade = smoothstep(0.8, 0.96, m).toVar();
+      // (v1.1.1) one map or the other, never both: across the fade each pixel takes the far map with the fade's
+      // probability (interleaved gradient noise on the screen), so the two blend as a fine dither. Blending both
+      // lookups in one pixel came out dark (the second map's lookup spoiled the first's), a dark square ring round
+      // you wherever you went, and the whole near box dark wherever both were read
+      const n = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
       const ret = vec4(1, 1, 1, 1).toVar('shadowValue');
-      If(fade.lessThan(1), () => { ret.assign(near); });
-      If(fade.greaterThan(0), () => { ret.assign(ret.mix(vec4(far), fade)); });
+      If(fade.greaterThan(n), () => { ret.assign(far); }).Else(() => { ret.assign(near); });
       return ret;
     })();
   }
