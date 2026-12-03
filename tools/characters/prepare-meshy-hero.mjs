@@ -67,54 +67,116 @@ const RENAME = { Spine02: 'Spine', Spine: 'Spine02', neck: 'Neck', LeftShoulder:
 const nodesNow = root.listNodes();
 for (const n of nodesNow) if (RENAME[n.getName()]) n.setName('§' + RENAME[n.getName()]);
 for (const n of nodesNow) if (n.getName().startsWith('§')) n.setName(n.getName().slice(1));
-// 5. finger anchors: Meshy's hands are one bone, but the arm IK reads the hand's axes (wrist to knuckles, index to
-// little finger, the palm's side) from finger joints. Unskinned joints are added under each hand where the fingers
-// are in the rest (T) pose: knuckles 8.5 cm out along the hand, index forward, little finger back, the thumb forward
-// and below. Nothing is weighted to them, so they only steer the IK.
+// 5. (v1.1.3) fingers. Meshy's hands are one bone each, so he held every gun with a flat, open palm. His hands are
+// modelled with the four fingers side by side and the thumb apart, so real joints are added under each hand (three
+// per finger and thumb, the names armIK.js curls) and the hand's vertices are shared out to them: across the hand by
+// which finger they belong to, along it by phalanx, blended over each knuckle so the skin bends rather than creases.
+// Positions come from his own mesh in the rest (T) pose: the hand bone at the wrist, the knuckles 11 cm out, the
+// fingertips 19-22 cm out, the index forward, the thumb forward and out from the base of the palm.
 {
-  const W = n => n.getWorldMatrix();
   const pos = m => [m[12], m[13], m[14]];
   const sub = (a, b) => a.map((v, i) => v - b[i]), add = (a, b) => a.map((v, i) => v + b[i]), mul = (a, k) => a.map(v => v * k);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
-  const invAffine = m => {   // inverse of a column-major affine 4x4
-    const a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
-    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
-    const r = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map(v => v / det);
-    const t = [m[12], m[13], m[14]];
-    const tr = [-(r[0] * t[0] + r[1] * t[1] + r[2] * t[2]), -(r[3] * t[0] + r[4] * t[1] + r[5] * t[2]), -(r[6] * t[0] + r[7] * t[1] + r[8] * t[2])];
-    return p => [r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + tr[0], r[3] * p[0] + r[4] * p[1] + r[5] * p[2] + tr[1], r[6] * p[0] + r[7] * p[1] + r[8] * p[2] + tr[2]];
+  const mm = (a, b) => { const r = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) for (let k = 0; k < 4; k++) r[c * 4 + rr] += a[k * 4 + rr] * b[c * 4 + k]; return r; };
+  const xf = (m, p) => [0, 1, 2].map(i => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]);
+  const inv = m => {   // general 4x4 inverse (column-major)
+    const r = new Array(16), [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = m;
+    const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+    const d = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
+    r[0] = (a11 * b11 - a12 * b10 + a13 * b09) * d; r[1] = (a02 * b10 - a01 * b11 - a03 * b09) * d; r[2] = (a31 * b05 - a32 * b04 + a33 * b03) * d; r[3] = (a22 * b04 - a21 * b05 - a23 * b03) * d;
+    r[4] = (a12 * b08 - a10 * b11 - a13 * b07) * d; r[5] = (a00 * b11 - a02 * b08 + a03 * b07) * d; r[6] = (a32 * b02 - a30 * b05 - a33 * b01) * d; r[7] = (a20 * b05 - a22 * b02 + a23 * b01) * d;
+    r[8] = (a10 * b10 - a11 * b08 + a13 * b06) * d; r[9] = (a01 * b08 - a00 * b10 - a03 * b06) * d; r[10] = (a30 * b04 - a31 * b02 + a33 * b00) * d; r[11] = (a21 * b02 - a20 * b04 - a23 * b00) * d;
+    r[12] = (a11 * b07 - a10 * b09 - a12 * b06) * d; r[13] = (a00 * b09 - a01 * b07 + a02 * b06) * d; r[14] = (a31 * b01 - a30 * b03 - a32 * b00) * d; r[15] = (a20 * b03 - a21 * b01 + a22 * b00) * d;
+    return r;
   };
   const by = new Map(root.listNodes().map(n => [n.getName(), n]));
-  const head = pos(W(by.get('Head'))), front = pos(W(by.get('headfront')));
-  const fwd = norm([front[0] - head[0], 0, front[2] - head[2]]), down = [0, -1, 0];
-  const skinN = root.listSkins()[0];
+  const head = pos(by.get('Head').getWorldMatrix()), front = pos(by.get('headfront').getWorldMatrix());
+  const skinN = root.listSkins()[0], ibmA = skinN.getInverseBindMatrices();
+  const ibms = skinN.listJoints().map((j, i) => ibmA.getElement(i, []));
+  const prims = root.listMeshes().flatMap(m => m.listPrimitives()).filter(p => p.getAttribute('JOINTS_0'));
+  const FING = [['Index', 0.031, 0.207], ['Mid', 0.009, 0.217], ['Ring', -0.013, 0.208], ['Pinky', -0.035, 0.189]];   // across (m), tip (m)
+  const KNUCKLE = 0.112, SEG = [0.45, 0.30, 0.25];
+  const plan = [];   // per hand: the vertex weights to share out once the joints exist
   for (const s of ['L', 'R']) {
-    const hand = by.get(s + '_Hand'), fore = by.get(s + '_Forearm');
-    const hp = pos(W(hand)), out = norm(sub(hp, pos(W(fore)))), toLocal = invAffine(W(hand));
-    const add3 = (name, parent, world) => {
-      const local = toLocal(world), pw = parent === hand ? null : parent;
-      const node = doc.createNode(name).setTranslation(pw ? sub(local, toLocal(pos(W(pw)))) : local);
-      parent.addChild(node); skinN.addJoint(node); return node;
+    const hand = by.get(s + '_Hand'), fore = by.get(s + '_Forearm'), hw = hand.getWorldMatrix(), hp = pos(hw);
+    const out = norm(sub(hp, pos(fore.getWorldMatrix())));
+    let fwd = sub(front, head); fwd = norm(sub(fwd, mul(out, dot(fwd, out))));
+    let up = norm(cross(out, fwd)); if (up[1] < 0) up = mul(up, -1);
+    const at = (a, b, c) => add(hp, add(mul(out, a), add(mul(fwd, b), mul(up, c))));
+    const toLocal = inv(hw);
+    const joint = (name, parent, world) => {
+      const pw = parent.getWorldMatrix(), local = xf(inv(pw), world);
+      const node = doc.createNode(name).setTranslation(local); parent.addChild(node); skinN.addJoint(node); return node;
     };
-    // (identity inverse-bind matrices would be wrong for joints, but nothing is weighted to these; three.js still
-    // wants one per joint, so the skin's matrix list is padded below)
-    [['Index', 0.03], ['Mid', 0.01], ['Ring', -0.01], ['Pinky', -0.03]].forEach(([f, side]) => {
-      let parent = hand;
-      for (let k = 1; k <= 3; k++) {
-        const p = add(add(hp, mul(out, 0.085 + 0.028 * (k - 1))), mul(fwd, side));
-        parent = add3(`${s}_${f}${k}`, parent, p);
-      }
-    });
-    let parent = hand; const tdir = norm(add(out, mul(fwd, 0.9)));
-    const t0 = add(add(add(hp, mul(out, 0.03)), mul(fwd, 0.03)), mul(down, 0.012));
-    for (let k = 1; k <= 3; k++) parent = add3(`${s}_Thumb${k}`, parent, add(t0, mul(tdir, 0.03 * (k - 1))));
+    const chains = {};
+    for (const [f, b, tip] of FING) {
+      const len = tip - KNUCKLE; let parent = hand, a = KNUCKLE; chains[f] = [];
+      for (let k = 0; k < 3; k++) { parent = joint(`${s}_${f}${k + 1}`, parent, at(a, b, 0.012)); chains[f].push({ node: parent, a }); a += len * SEG[k]; }
+    }
+    // the thumb leaves the palm 2.5 cm from the wrist and points forward and a little out, its tip on the palm side
+    const T0 = [0.022, 0.034, -0.002], T1 = [0.082, 0.088, -0.008];
+    chains.Thumb = [];
+    { let parent = hand; for (let k = 0; k < 3; k++) { const t = [0, 0.4, 0.72][k]; const p = T0.map((v, i) => v + (T1[i] - v) * t); parent = joint(`${s}_Thumb${k + 1}`, parent, at(...p)); chains.Thumb.push({ node: parent, t }); } }
+    plan.push({ s, hand, out, fwd, up, hp, chains, T0, T1 });
   }
-  // pad the inverse-bind matrices for the added joints (identity: they deform nothing)
-  const ibm = skinN.getInverseBindMatrices(), have = ibm.getCount(), need = skinN.listJoints().length;
-  if (need > have) {
-    const arr = new Float32Array(need * 16); arr.set(ibm.getArray());
-    for (let i = have; i < need; i++) arr.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], i * 16);
-    skinN.setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(arr).setBuffer(buf));
+  // inverse-bind matrices for the new joints: at rest each moves its vertices exactly as the hand did
+  const joints = skinN.listJoints(), jIndex = new Map(joints.map((j, i) => [j, i]));
+  const arr = new Float32Array(joints.length * 16);
+  joints.forEach((j, i) => arr.set(i < ibms.length ? ibms[i] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], i * 16));
+  for (const P of plan) {
+    const hi = jIndex.get(P.hand), B = mm(P.hand.getWorldMatrix(), ibms[hi]);
+    for (const ch of Object.values(P.chains)) for (const { node } of ch) arr.set(mm(inv(node.getWorldMatrix()), B), jIndex.get(node) * 16);
+    P.hi = hi; P.B = B;
+  }
+  skinN.setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(arr).setBuffer(buf));
+  // share the hand's weight out: smoothstep across each knuckle, a soft edge between neighbouring fingers
+  const ramp = (x, c, w) => { const t = Math.max(0, Math.min(1, (x - c + w) / (2 * w))); return t * t * (3 - 2 * t); };
+  for (const prim of prims) {
+    const PA = prim.getAttribute('POSITION'), JA = prim.getAttribute('JOINTS_0'), WA = prim.getAttribute('WEIGHTS_0');
+    const Jn = new Uint16Array(JA.getCount() * 4), Wn = new Float32Array(WA.getCount() * 4);
+    let moved = 0;
+    for (let v = 0; v < PA.getCount(); v++) {
+      const j = JA.getElement(v, []), w = WA.getElement(v, []);
+      const infl = new Map(); j.forEach((x, k) => { if (w[k] > 0) infl.set(x, (infl.get(x) || 0) + w[k]); });
+      for (const P of plan) {
+        const hwt = infl.get(P.hi); if (!hwt) continue;
+        const p = xf(P.B, PA.getElement(v, [])), d = sub(p, P.hp), a = dot(d, P.out), b = dot(d, P.fwd), c = dot(d, P.up);
+        const share = new Map();   // joint -> fraction of the hand's weight
+        // the thumb: forward of the fingers' edge, short of the knuckles
+        const tAx = sub(P.T1, P.T0), tl = Math.hypot(...tAx), t = ((a - P.T0[0]) * tAx[0] + (b - P.T0[1]) * tAx[1] + (c - P.T0[2]) * tAx[2]) / (tl * tl);
+        const thumbW = ramp(b, 0.043, 0.004) * (1 - ramp(a, 0.10, 0.01)) * ramp(t, 0.12, 0.08);
+        if (thumbW > 0) {
+          const ch = P.chains.Thumb, k1 = ramp(t, 0.4, 0.06), k2 = ramp(t, 0.72, 0.05);
+          share.set(ch[0].node, thumbW * (1 - k1)); share.set(ch[1].node, thumbW * k1 * (1 - k2)); share.set(ch[2].node, thumbW * k2);
+        }
+        const fingerW = (1 - thumbW) * ramp(a, KNUCKLE, 0.014);
+        if (fingerW > 0) {
+          // which finger: nearest centre, blended over the last 3 mm before the halfway line to the next
+          const ws = FING.map(([, fb]) => Math.max(0, 0.011 + 0.003 - Math.abs(b - fb)));
+          const sum = ws.reduce((x, y) => x + y, 0) || 1;
+          FING.forEach(([f, fb, tip], i) => {
+            let wf = sum ? ws[i] / sum : 0;
+            if (!ws.some(x => x > 0)) wf = (i === (b > 0 ? 0 : 3)) ? 1 : 0;   // beyond the outer fingers
+            if (wf <= 0) return;
+            const ch = P.chains[f], k1 = ramp(a, ch[1].a, 0.009), k2 = ramp(a, ch[2].a, 0.007);
+            share.set(ch[0].node, (share.get(ch[0].node) || 0) + fingerW * wf * (1 - k1));
+            share.set(ch[1].node, (share.get(ch[1].node) || 0) + fingerW * wf * k1 * (1 - k2));
+            share.set(ch[2].node, (share.get(ch[2].node) || 0) + fingerW * wf * k2);
+          });
+        }
+        let taken = 0;
+        for (const [n, f] of share) if (f > 1e-3) { infl.set(jIndex.get(n), (infl.get(jIndex.get(n)) || 0) + hwt * f); taken += f; }
+        if (taken > 0) { infl.set(P.hi, hwt * (1 - taken)); moved++; }
+      }
+      const top = [...infl].filter(([, x]) => x > 1e-4).sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((x, y) => x + y[1], 0) || 1;
+      top.forEach(([ji, x], k) => { Jn[v * 4 + k] = ji; Wn[v * 4 + k] = x / tot; });
+    }
+    prim.setAttribute('JOINTS_0', doc.createAccessor().setType('VEC4').setArray(Jn).setBuffer(buf));
+    prim.setAttribute('WEIGHTS_0', doc.createAccessor().setType('VEC4').setArray(Wn).setBuffer(buf));
+    console.log('finger skinning: vertices moved to finger joints', moved);
   }
 }
 // 6. (v1.1.3) the textures. Meshy's atlas packs hundreds of small pieces edge to edge, so the mip levels a phone

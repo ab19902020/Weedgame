@@ -51,13 +51,21 @@ export class HeroArms {
   }
   // world length of the hand from the wrist to the knuckles
   handLen(s) { const S = this.side[s]; return S.hand.localToWorld(_a.copy(S.kn)).distanceTo(S.hand.getWorldPosition(_b)); }
+  // how far the wrist of side s can get from its shoulder, the arm straight (and where the shoulder is)
+  reachOf(s, shoulder = new THREE.Vector3()) {
+    const S = this.side[s]; S.up.getWorldPosition(shoulder);
+    const el = S.fore.getWorldPosition(new THREE.Vector3()), wr = S.hand.getWorldPosition(new THREE.Vector3());
+    return shoulder.distanceTo(el) + el.distanceTo(wr);
+  }
   // the palm now: centre (a little in from the wrist-knuckle midpoint, towards the palm) and world F, X, N
   palm(s, out = {}) {
     const S = this.side[s], q = S.hand.getWorldQuaternion(_q);
     out.F = (out.F || new THREE.Vector3()).copy(S.F).applyQuaternion(q);
     out.X = (out.X || new THREE.Vector3()).copy(S.X).applyQuaternion(q);
     out.N = (out.N || new THREE.Vector3()).copy(S.N).applyQuaternion(q);
-    const w = S.hand.getWorldPosition(_a), len = this.handLen(s);
+    // (v1.1.3) the hand's length first: handLen() uses the same scratch vectors, and measured after the wrist it
+    // overwrote it with the knuckles, which put every palm (and so every gun) a hand's length too far out
+    const len = this.handLen(s), w = S.hand.getWorldPosition(_a);
     out.p = (out.p || new THREE.Vector3()).copy(w).addScaledVector(out.F, len * 0.55).addScaledVector(out.N, len * 0.22);
     out.len = len;
     return out;

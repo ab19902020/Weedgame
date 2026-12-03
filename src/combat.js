@@ -971,6 +971,13 @@ export class Combat {
       const lowered = pistol ? new THREE.Vector3().copy(shR).addScaledVector(UP, -0.34).addScaledVector(f, 0.25).addScaledVector(r, 0.055)
         : new THREE.Vector3().copy(chest).addScaledVector(f, 0.35).addScaledVector(UP, -0.075).addScaledVector(r, 0.07);
       grip.copy(lowered).lerp(aimed, raise);
+      // (v1.1.3) both hands on it: if the left hand couldn't reach the right from its shoulder, the gun comes in
+      // towards the chest until it can (Cal's arms are shorter than the hero's the hold was set for)
+      if (raise > 0.32) {
+        const shL2 = new THREE.Vector3(), reach = (arms.reachOf('L', shL2) + arms.handLen('L') * 0.3) * 0.95;
+        const over = grip.distanceTo(shL2) - reach;
+        if (over > 0) grip.addScaledVector(_c.copy(grip).sub(shL2).setY(0).normalize(), -over * 1.1).addScaledVector(f, -over * 0.25);
+      }
       const lowDir = pistol ? _a.copy(f).multiplyScalar(0.74).addScaledVector(UP, -0.66).normalize() : _a.copy(f).multiplyScalar(0.90).addScaledVector(UP, -0.28).addScaledVector(r, -0.10).normalize();
       gF.copy(lowDir).lerp(aimD, raise).normalize();
       this.frame(gF, gU, gL, reloading * 0.56);
@@ -1007,6 +1014,15 @@ export class Combat {
       if (w.fore) {
         const back = w.pump && s.pump > 0 ? Math.sin(clamp(1 - s.pump / 0.55, 0, 1) * Math.PI) * 0.08 : 0;
         target = s.gun.position.clone().add(this.local(w.fore, w.scale, gF, gU, gL)).addScaledVector(gF, -back).addScaledVector(gU, -0.016 * w.scale);
+        // (v1.1.3) the support hand slides back along the handguard to where his arm reaches (never past the magazine)
+        // (the wrist sits a fixed offset from the palm for this grip, so the reach is the wrist's)
+        const FL0 = _b.copy(gL).multiplyScalar(-0.80).addScaledVector(gF, 0.58).normalize().clone();
+        const shL2 = new THREE.Vector3(), reach = arms.reachOf('L', shL2) * 0.985, rel = arms.wristFor('L', target, FL0, gU).sub(shL2);
+        if (rel.length() > reach) {
+          const b2 = rel.dot(gF), x = b2 - Math.sqrt(Math.max(0, b2 * b2 - (rel.lengthSq() - reach * reach)));
+          const room = Math.max(0, (w.fore[2] - w.grip[2]) * w.scale - 0.07);
+          target.addScaledVector(gF, -Math.min(room, Math.max(0, x)));
+        }
         FL = _b.copy(gL).multiplyScalar(-0.80).addScaledVector(gF, 0.58).normalize().clone(); NL = gU.clone();
       } else {
         target = palm.p.clone().addScaledVector(gL, 0.036).addScaledVector(gF, 0.018).addScaledVector(gU, -0.012);
@@ -1014,6 +1030,16 @@ export class Combat {
       }
       if (reloading > 0) { const mag = s.gun.position.clone().add(this.local(w.grip, w.scale, gF, gU, gL)).addScaledVector(gU, -0.09).addScaledVector(gF, 0.06); target.lerp(mag, reloading); }
       const poleL = new THREE.Vector3().copy(UP).multiplyScalar(-0.88).addScaledVector(r, -0.40).addScaledVector(f, -0.12);
+      // (v1.1.3) still out of reach: the shoulder comes forward to it, as a shooter's does (up to 10 cm)
+      const clav = g('L_Clavicle');
+      if (clav) {
+        const shL2 = new THREE.Vector3(), reachL = arms.reachOf('L', shL2), wt = arms.wristFor('L', target, FL, NL), over = wt.distanceTo(shL2) - reachL * 0.985;
+        if (over > 0) {
+          const root = clav.getWorldPosition(new THREE.Vector3()), arm = _c.copy(shL2).sub(root), len = arm.length();
+          const ax = _d.crossVectors(arm, _e.copy(wt).sub(root)).normalize();
+          if (len > 0.02 && ax.lengthSq() > 0.5) turnWorld(clav, ax, Math.min(over, 0.10) * wL / len);
+        }
+      }
       arms.reach('L', arms.wristFor('L', target, FL, NL), FL, NL, poleL, wL);
       arms.curl('L', [1.0, 1.1, 0.7], [1.05, 1.15, 0.75], [0.3, 0.4, 0.3], wL);
     }
