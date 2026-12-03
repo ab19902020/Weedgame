@@ -71,7 +71,7 @@ export class VehicleFires {
     const F = v.fire; if (!F || F.out) return v.engineK ?? 1;
     const t = F.t, life = 2.2;
     if (t >= life || F.exploded) { v.engineK = 0; v.engineDead = true; return 0; }
-    const fade = 1 - t / life, cough = Math.sin(t * 17) > 0.15 - t * 0.35 ? 1 : 0.1;
+    const fade = 1 - t / life, cough = t < 0.4 || Math.sin(t * 17) > 0.15 - t * 0.35 ? 1 : 0.1;
     return (v.engineK = Math.max(0, fade * cough));
   }
   // a hose on it (emergency.js): it doesn't go up while they're cooling it, and it's out when the heat's gone
