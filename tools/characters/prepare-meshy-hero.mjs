@@ -10,6 +10,9 @@
 //  1. Drops the rigged file's own placeholder clip and copies each animation's channels on to the matching bones.
 //  2. Makes travelling clips loop on the spot: the hips' net ground travel over the clip is removed linearly (the
 //     game moves the character), and reports the speed each clip covered, for ROLES.cal walkSpeed / runSpeed.
+//     Parkour clips that carry the body somewhere (a vault, a slide, a climb: ROOT below) instead have their root
+//     motion taken out entirely, the hips pinned where they start, and print the path they took (forward and up, in
+//     metres, 16 steps) for parkour.js to move the character along, so feet and hands stay where the clip puts them.
 //  3. Drops redundant keyframes and re-encodes the texture as a 1024 px JPEG.
 import { NodeIO } from '@gltf-transform/core';
 import { resample, prune, dedup, textureCompress } from '@gltf-transform/functions';
@@ -24,7 +27,9 @@ const root = doc.getRoot(), buf = root.listBuffers()[0];
 for (const a of root.listAnimations()) a.dispose();
 const byName = new Map(root.listNodes().map(n => [n.getName(), n]));
 // (the hips' height in the rest pose, to scale travel into metres in the report)
-const travelled = {};
+const travelled = {}, paths = {};
+// root motion taken out whole: forward (and, for the climbs, up) is the game's to do (parkour.js PATHS)
+const ROOT = { vault: 'xz', slide: 'xz', land_roll: 'xz', wall_flip: 'xz', climb_wall: 'xyz', jump_grab: 'xyz', jump_down: 'xyz' };
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.glb')).sort()) {
   const name = path.basename(f, '.glb');
   const src = (await io.read(path.join(dir, f))).getRoot().listAnimations()[0];
@@ -35,7 +40,14 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.glb')).sort()) {
     const s = ch.getSampler(), I = s.getInput(), O = s.getOutput();
     const inA = doc.createAccessor().setType('SCALAR').setArray(new Float32Array(I.getArray())).setBuffer(buf);
     const outA = doc.createAccessor().setType(O.getType()).setArray(new Float32Array(O.getArray())).setBuffer(buf);
-    if (ch.getTargetPath() === 'translation' && node.getName() === 'Hips') {
+    if (ch.getTargetPath() === 'translation' && node.getName() === 'Hips' && ROOT[name]) {
+      const n = inA.getCount(), t0 = inA.getScalar(0), t1 = inA.getScalar(n - 1), a = outA.getElement(0, [0, 0, 0]), v = [0, 0, 0], ys = ROOT[name].includes('y');
+      const at = t => { let i = 0; while (i < n - 2 && inA.getScalar(i + 1) < t) i++; const ta = inA.getScalar(i), tb = inA.getScalar(i + 1), k = Math.max(0, Math.min(1, (t - ta) / (tb - ta || 1))), p = outA.getElement(i, [0, 0, 0]), q = outA.getElement(i + 1, [0, 0, 0]); return p.map((x, j) => x + (q[j] - x) * k); };
+      // (rig units are centimetres; +z is the way the character faces)
+      paths[name] = { dur: +(t1 - t0).toFixed(3), f: [], y: [] };
+      for (let k = 0; k <= 16; k++) { const p = at(t0 + (t1 - t0) * k / 16); paths[name].f.push(+((p[2] - a[2]) / 100).toFixed(3)); paths[name].y.push(ys ? +((p[1] - a[1]) / 100).toFixed(3) : 0); }
+      for (let i = 0; i < n; i++) { outA.getElement(i, v); outA.setElement(i, [a[0], ys ? a[1] : v[1], a[2]]); }
+    } else if (ch.getTargetPath() === 'translation' && node.getName() === 'Hips') {
       // in place: the net ground travel taken out linearly (height kept: the bob, a crouch, a jump's arc)
       const n = inA.getCount(), t0 = inA.getScalar(0), t1 = inA.getScalar(n - 1), a = outA.getElement(0, [0, 0, 0]), b = outA.getElement(n - 1, [0, 0, 0]), v = [0, 0, 0];
       travelled[name] = { d: Math.hypot(b[0] - a[0], b[2] - a[2]), t: t1 - t0 };
@@ -110,4 +122,5 @@ await io.write(out, doc);
 const r = (await io.read(out)).getRoot();
 console.log(`clips ${r.listAnimations().length}: ${r.listAnimations().map(a => a.getName()).join(', ')}`);
 console.log('ground travel per clip (rig units / s):', Object.fromEntries(Object.entries(travelled).filter(([, v]) => v.d > 0.05).map(([k, v]) => [k, +(v.d / v.t).toFixed(3)])));
+console.log('root paths (parkour.js PATHS):', JSON.stringify(paths));
 console.log('size', fs.statSync(out).size);

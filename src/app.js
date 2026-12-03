@@ -13,6 +13,8 @@ import { Cockpit } from './carInterior.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Brothers } from './player.js';
+import { Parkour } from './parkour.js';
+import { isCycle } from './propulsion.js';
 import { Transit } from './transit.js';
 import { Traffic } from './traffic.js';
 import { Signals, SignalRenderer } from './signals.js';
@@ -265,6 +267,7 @@ G.teleport = (x, z, heading) => {
 // ---------------------------------------------------------------- Cal and his car
 const init = G.save.initialBrothers(START);
 G.brothers = new Brothers(G, init);
+G.parkour = new Parkour(G);
 G.hud = new Hud(G);
 G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (phone.js)
 // the Kestrel drone (drone.js), its screen and controls (droneHud.js), the sky and far land it flies in (droneSky.js)
@@ -508,6 +511,21 @@ function step(dt, render) {
       x:me.x - 1.7*Math.sin(heading), z:me.z + 1.7*Math.cos(heading), y:me.y, heading, visible:true,
       look:B.actor[B.active].look });
   }
+  // (v0.99.5) Cal on a two-wheeler, seen from outside: his own rig sat on it ('ride' on a motorbike or a moped,
+  // 'ride_cycle' pedalling a push bike, standing on a scooter), leant with it into bends, instead of the bike's blocky
+  // rider (vehicles.js _rigShown). The clips are posed with the bike's origin at the rig's (ride_meshy.py): hips over
+  // a motorbike seat 0.82 m up and a push bike's saddle 0.95 m, so other seats move him up or down by the difference
+  const rv = me.vehicle ? G.traffic.byId.get(me.vehicle) : null, hero = B.actor[B.active];
+  if (rv && rv.def?.wheels === 2 && !rv.camInside && !B.firstPerson) {
+    const cyc = isCycle(rv.model), stand = rv.model === 'escooter', sp = Math.abs(rv.sp || 0);
+    const lift = stand ? 0.2 : cyc ? (rv.model === 'bmx' ? -0.14 : 0) : (RIDDEN[rv.model]?.seat ?? 0.82) - 0.82;
+    const back = stand ? -0.12 : 0;
+    hero.visible = true; hero.x = rv.x + Math.cos(rv.heading) * back; hero.z = rv.z + Math.sin(rv.heading) * back; hero.y = (rv.y || 0) + lift; hero.heading = rv.heading;
+    hero.pose = stand ? 'ridestand' : cyc ? 'ride_cycle' : 'ride'; hero.bank = stand ? 0 : (rv._sus?.bank || 0); hero.act = null;
+    // (one turn of the cranks a second at time-scale 1; vehicles.js turns the blocky rider's at 2 + speed rad/s)
+    hero.pedal = sp > 0.35 && !rv.brake ? Math.min(9, 2 + sp) / (2 * Math.PI) : 0;
+    hero.speed = hero.speedNow = hero.gaitSpeed = 0; hero.ridingId = rv.id;
+  } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
   G.combat.beginFrame();
   G.story?.cow.begin();
   // (v0.91) the people on the nearest mopeds, motorbikes and scooters as rigged figures (riggedPeople.js 'ride'), each
@@ -530,6 +548,7 @@ function step(dt, render) {
   }
   G.peds.draw(G.people, actors, cam, dt);
   for (let i = 0; i < Math.min(4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
+  if (hero.ridingId && rv) rv._rigShown = G.people.rigs.active.has(hero.id);
   G.story?.cow.end();
   if (inRace) {
     if (!G._raceWildHidden) { G._raceWildHidden = true; G.wildlife.R.begin(); G.wildlife.R.end(); G.wildlife.leads.count = 0; }

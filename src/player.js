@@ -83,27 +83,41 @@ export class Brothers {
     const wdep = lvl != null && gy0 != null ? lvl - gy0 : 0;
     me.swimming = me.swimming ? wdep > 1.05 : wdep > 1.3;
     const wade = me.swimming ? 0 : Math.max(0, Math.min(0.65, wdep * 0.55));
-    const speed = (me.swimming ? (run ? 1.9 : 1.1) : (run && wdep < 0.6 ? 5.4 : 1.7) * (1 - wade)) * Math.min(1, Math.hypot(ax.x, ax.y));
     if (me.drunk > 0) me.drunk = Math.max(0, me.drunk - dt / 150);   // wears off over a few minutes
     const tipsy = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)), wob = tipsy * Math.sin(G.time * 1.3) * 0.45;
+    // (v0.99.5) how he walks: crouched (parkour.js), limping when he's hurt (and a stagger, clutching himself, when
+    // he's badly hurt), drunk, or, kept at a full push of the stick, a brisk walk; running is slower when he's hurt
+    const PK = G.parkour, stick = Math.min(1, Math.hypot(ax.x, ax.y)), hp = me.hp ?? 100, hurtAgo = G.time - (G.wanted?.lastHurt ?? -99);
+    if (run && PK?.crouch) PK.crouch = false;
+    this.briskT = !run && stick > 0.9 ? (this.briskT || 0) + dt : 0;
+    const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 25 ? 'injured' : hp < 50 || (hurtAgo < 4 && hp < 85) ? 'limp' : tipsy > 0.35 ? 'drunk' : this.briskT > 1.2 ? 'fast' : null;
+    const walkV = { crouch: 1.25, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 2.2 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : 5.4;
+    const speed = (me.swimming ? (run ? 1.9 : 1.1) : (run && wdep < 0.6 ? runV : walkV) * (1 - wade)) * stick;
+    a.gait = gait;
     const fx0 = -Math.cos(this.cam.yaw), fz0 = -Math.sin(this.cam.yaw), fx = fx0 * Math.cos(wob) - fz0 * Math.sin(wob), fz = fx0 * Math.sin(wob) + fz0 * Math.cos(wob);
     const dx = (-ax.y) * fx + ax.x * -fz, dz = (-ax.y) * fz + ax.x * fx;
     const l = Math.hypot(dx, dz);
     const tx = l > 0.01 ? dx / l * speed : 0, tz = l > 0.01 ? dz / l * speed : 0;
-    const k = Math.min(1, dt * 8);
+    const k = Math.min(1, dt * (PK?.air ? 1.2 : 8));   // (in the air, hardly any steering)
     this.vel.x += (tx - this.vel.x) * k; this.vel.z += (tz - this.vel.z) * k;
     let nx = me.x + this.vel.x * dt, nz = me.z + this.vel.z * dt;
+    // a parkour move playing (a vault, a slide, a climb): it carries him (walls still stop him)
+    const pk = !IN && !me.swimming && PK?.s;
+    if (pk) [nx, nz] = PK.move(dt, input, me, a);
+    else if (PK?.s) PK.stop();
     [nx, nz] = IN ? IN.collide(nx, nz, 0.3, me.y) : this.collideCircle(nx, nz, 0.32, me.y);
     // other people & vehicles
-    if (!IN) for (const v of G.traffic.list) {
-      const ddx = nx - v.x, ddz = nz - v.z; if (ddx * ddx + ddz * ddz > 64) continue;
+    if (!IN && !(pk && PK.s?.cars === false)) for (const v of G.traffic.list) {
+      const ddx = nx - v.x, ddz = nz - v.z; if (ddx * ddx + ddz * ddz > 64 || me.y - (v.y || 0) > 1.6) continue;
       [nx, nz] = pushFromBox(nx, nz, 0.3, v);
     }
-    const gy = IN ? IN.floorAt(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
+    const gy = IN ? IN.floorAt(nx, nz, me.y) : PK ? PK.floor(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
     if (me.swimming && lvl != null) {
       // float with the head just out of the water; climbing out happens when the bed shelves up
       const target = Math.max(gy ?? -1e9, lvl - SWIM_DEPTH);
       me.y += (target - me.y) * Math.min(1, dt * 6);
+    } else if (PK && (PK.ownsHeight || (!IN && PK.vertical(me, gy, dt)))) {
+      // (climbing, or in the air: parkour.js has his height)
     } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy > me.y ? me.y + (gy - me.y) * Math.min(1, dt * 14) : gy; }
     const mv = Math.hypot(nx - me.x, nz - me.z);
     me.x = nx; me.z = nz;
@@ -111,14 +125,17 @@ export class Brothers {
     // with a gun up the body faces the aim when standing, or when the aim is far off the way you're going (the
     // upper body twists the rest of the way, combat.js pose); otherwise it faces where you're going
     const aimH = G.combat?.aimHeading?.(this.active, sp > 0.6 ? Math.atan2(this.vel.z, this.vel.x) : null);
-    if (aimH != null) me.heading = lerpAngle(me.heading, aimH, Math.min(1, dt * 14));
+    if (pk) { /* the move faces him */ }
+    else if (aimH != null) me.heading = lerpAngle(me.heading, aimH, Math.min(1, dt * 14));
     else if (sp > 0.2) me.heading = lerpAngle(me.heading, Math.atan2(this.vel.z, this.vel.x), Math.min(1, dt * 10));
     a.x = me.x; a.y = me.y; a.z = me.z; a.heading = me.heading; a.speed = sp; a.running = run && sp > 3;
     a.phase = (a.phase + sp * dt * (a.running ? 2.6 : 3.6)) % (Math.PI * 2);
     a.t += dt;
     a.pose = me.swimming ? 'swim' : !IN && G.world.cur.rain > 0.35 && !a.running && !G.shelteredAt(me.x, me.y, me.z) ? 'umbrella' : 'walk';
     a.swimming = !!me.swimming; a.wading = wdep > 0.25 && !me.swimming;
-    if (me.swimming) a.jumpTime = 0;
+    if (me.swimming) { a.jumpTime = 0; if (PK && (PK.air || PK.s)) PK.reset(); }
+    if (PK && !pk && !PK.air && a.act && !PK.s) a.act = null;
+    if (PK && input.consume('crouch') && !IN) PK.crouchKey();
     this.speedNow = sp;
     // splashes: a burst going in, then droplets with each stroke or stride, and a wake on the water shader
     const drops = (n, up, spread) => G.breakables?.debris.burst('drop', n, me.x + Math.cos(me.heading) * 0.35, lvl + 0.15, me.z + Math.sin(me.heading) * 0.35, this.vel.x * 0.3, up, this.vel.z * 0.3, spread);
@@ -442,6 +459,7 @@ export class Brothers {
     return best;
   }
   toggleVehicle() {
+    this.G.parkour?.reset();
     const G = this.G, me = this.me, v = this.vehicleOf(me);
     if (v) {
       // (v0.99.3: out of a burning car even while it's still rolling: you bail out, it rolls to a stop)

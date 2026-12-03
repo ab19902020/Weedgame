@@ -127,6 +127,7 @@ export class Controller {
       this.padFire = !!buttons[R2];
       this.padAim = !!buttons[L2];
       if (gun && !scoped && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
+      else if (tap(L3) && !scoped && !buttons[R3]) I.pressed.add('crouch');   // (v0.99.5) crouch; running, a slide (parkour.js)
       if (tap(L1)) { I.pressed.add('wheel'); this.wheelPick = null; }
       if (tap(R1)) I.pressed.add('pickup');
       // lock-on aiming (Settings): a flick of the right stick (or R3) moves the lock to the next target. Free aim:
@@ -305,11 +306,13 @@ export class Controller {
         const box=new Mesh(geo,mat);box.position.set(me.x+offset,me.y+.12,me.z);G.scene.add(box);this.items.push(box);
       }
     }
-    const jump=I.consume('jump'),hit=I.consume('hit'),pickup=I.consume('pickup');
+    // (v0.99.5) on foot, Space jumps too (it's the handbrake in a car)
+    const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit'),pickup=I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing
     this.hitPressed=hit&&!me.vehicle;this.hitHeld=!me.vehicle&&(I.held.has('hit')||this.padFire);
     if(me.vehicle)return;
-    if(jump && !(a.jumpTime>0) && !me.swimming)a.jumpTime=.68;
+    // a real jump, a vault, a grab at a wall (parkour.js); indoors, the old hop on the spot
+    if(jump && !me.swimming && !G.parkour?.jump() && !(a.jumpTime>0))a.jumpTime=.68;
     if(a.jumpTime>0){a.jumpTime=Math.max(0,a.jumpTime-dt);const t=1-a.jumpTime/.68;a.y=me.y+3.2*t*(1-t);}
     if(pickup){
       const item=this.items.find(o=>o.visible && Math.hypot(o.position.x-me.x,o.position.z-me.z)<2.3);

@@ -99,6 +99,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 #btns .big{width:calc(var(--u)*76px);height:calc(var(--u)*76px)}
 #btns .mid{width:calc(var(--u)*58px);height:calc(var(--u)*58px)}
 #bJump{right:calc(max(14px,env(safe-area-inset-right)) + 8px);bottom:calc(var(--u)*24px)}
+#bCrouch{right:calc(max(14px,env(safe-area-inset-right)) + 16px);bottom:calc(var(--u)*114px)}
 #bRun{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*100px);bottom:calc(var(--u)*16px)}
 #bHit{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*96px);bottom:calc(var(--u)*114px)}
 #bPickup{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*170px);bottom:calc(var(--u)*86px)}

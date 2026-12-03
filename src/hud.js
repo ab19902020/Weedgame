@@ -38,6 +38,7 @@ const ICON = {
   next: svg('<path d="M4 8h12l-3-3M20 16H8l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
   fist: svg('<path d="M6 10V7.5a1.5 1.5 0 013 0V10M9 9.5V6.5a1.5 1.5 0 013 0V10M12 9.5V7a1.5 1.5 0 013 0v3M15 10V8.5a1.5 1.5 0 013 0V14c0 3.5-2.5 6-6 6H11c-3 0-5-2-5-5v-5z"/>'),
   run: svg('<circle cx="14" cy="4.5" r="2"/><path d="M5 12l3-4h5l2 4 3 1M11 8l-2 6 4 3-1 5M9 14l-3 6"/>'),
+  crouch: svg('<circle cx="14" cy="5" r="2"/><path d="M13 8l-4 4 4 2-1 6M9 12l-3 1v5M13 9l3 3"/>'),
   jump: svg('<circle cx="12" cy="4" r="2"/><path d="M12 7v7M8 10l4-2 4 2M9 21l3-7 3 7M4 17h3M17 17h3"/>'),
   horn: svg('<path d="M3 10v4h4l6 4V6L7 10z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/>'),
   handbrake: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v6M12 16v.5"/><path d="M2.5 8a11 11 0 000 8M21.5 8a11 11 0 010 8"/>'),
@@ -70,6 +71,7 @@ export class Hud {
           <div id="ammo" hidden></div>
           <button id="bRun" class="big" aria-label="Run">${ICON.run}<b>Run</b></button>
           <button id="bJump" class="big" aria-label="Jump">${ICON.jump}<b>Jump</b></button>
+          <button id="bCrouch" class="mid" aria-label="Crouch">${ICON.crouch}<b>Crouch</b></button>
         </div>
         <div class="drive" hidden>
           <button id="bBeam" class="mid" aria-label="Headlights" aria-pressed="false">Lights</button><button id="bNeon" class="mid" aria-label="Neon" aria-pressed="false" hidden>Neon</button><button id="bHorn" class="mid" aria-label="Horn">${ICON.horn}<b>Horn</b></button>
@@ -93,7 +95,7 @@ export class Hud {
     // a controller in use: the touch controls step aside (the top row stays); a touch brings them back
     this.lastTouch = 0;
     addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.lastTouch = performance.now(); }, { capture: true, passive: true });
-    for(const [id,action] of [['bJump','jump'],['bPickup','pickup']])I.bindButton(this.el(id),action);
+    for(const [id,action] of [['bJump','jump'],['bPickup','pickup'],['bCrouch','crouch']])I.bindButton(this.el(id),action);
     I.bindButton(this.el('bHit'), 'hit', true, true);   // held: an automatic keeps firing; dragged: aims as you fire
     I.bindAim(this.el('bAim'));                         // held, or tapped to stay up (combat.js targeting)
     I.bindButton(this.el('bNext'), 'nextTarget');
@@ -353,7 +355,7 @@ export class Hud {
       arrows.hidden=!(drive&&steer==='Buttons');
       I.wheelEl.hidden=!(drive&&steer==='Steering wheel');
       I.rest.hidden=drive||ride;
-      for(const id of ['bJump','bHit','bPickup','bRun','bWeapon'])this.el(id).hidden=drive||ride;
+      for(const id of ['bJump','bHit','bPickup','bRun','bWeapon','bCrouch'])this.el(id).hidden=drive||ride;
     }
     { const st = this.G.combat?.status(), h = drive || ride || !(st && !st.melee), a = this.el('bAim'); if (a.hidden !== h) a.hidden = h; }
     if(drive||ride)this.el('ammo').hidden=true; else this.updateAmmo();

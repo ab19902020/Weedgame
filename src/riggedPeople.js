@@ -9,14 +9,23 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 export const ROLES = {
   cal: {
     idle: 'standing_relax', walk: 'walk', run: 'run', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
-    once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch', 'punch', 'hit_react', 'death'],
+    once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch', 'punch', 'hit_react', 'death',
+      'jump_run', 'vault', 'vault_roll', 'slide', 'land_roll', 'wall_flip', 'backflip', 'jump_grab', 'drink'],
     fidgets: ['scratch', 'turn'],
     // (v0.99.4) the new Cal: the project owner's Meshy character (crimson track jacket), rigged by Meshy and animated
     // from its library (tools/characters/prepare-meshy-hero.mjs). Same clip names as before, plus his own jab and
     // guard for fist fights (brawl.js), a hit reaction, a death and a sprint
     clips: ['standing_relax', 'walk', 'run', 'swim', 'run_upstairs', 'scratch', 'turn', 'dance_04', 'box_01', 'box_02', 'front_kick_01',
       'front_kick_02', 'chop', 'slash', 'shovel', 'surf', 'fall', 'sit', 'make_a_call_01', 'play_mobile_game', 'play_video_game',
-      'punch', 'guard', 'hit_react', 'death', 'sprint'],
+      'punch', 'guard', 'hit_react', 'death', 'sprint',
+      // (v0.99.5) gaits (a brisk walk, a limp and a stagger when he's been shot, a drunk's stagger, a crouch), parkour
+      // (parkour.js: a running jump, vaults, a slide, a landing roll, a wall flip, a backflip, a jump to a wall and the
+      // climb up it), a drink, and riding: 'ride' on a motorbike or a moped, 'ride_cycle' pedalling a push bike (both
+      // posed on his own rig: tools/characters/ride_meshy.py)
+      'walk_fast', 'walk_injured', 'walk_limp', 'walk_drunk', 'crouch_walk', 'jump_run', 'vault', 'vault_roll', 'slide', 'land_roll',
+      'wall_flip', 'backflip', 'jump_grab', 'climb_wall', 'drink', 'ride', 'ride_cycle'],
+    // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
+    gaits: { fast: ['walk_fast', 1.37], limp: ['walk_limp', 0.75], injured: ['walk_injured', 0.47], drunk: ['walk_drunk', 0.76], crouch: ['crouch_walk', 1.2] },
     // built in metres (1.78 m); the walk's planted foot moves at 1.34 m/s, the run's at 4.9 m/s (measured from the clips)
     scale: 1, walkSpeed: 1.34, runSpeed: 4.9, jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
   },
@@ -137,6 +146,9 @@ export class RiggedPeople {
     const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
 
     if(a.pose==='seated' && slot.actions.sit)return {clip:'sit',scale:1};
+    // (v0.99.5) a move parkour.js is playing (a vault, a climb, a roll...): its clip, from where it says, at its pace
+    if (a.act && slot.actions[a.act.clip]) { const r = { clip: a.act.clip, scale: a.act.scale ?? 1, start: a.act.start, restart: slot.actId !== a.act.id }; slot.actId = a.act.id; slot.lock = 0; return r; }
+    if(a.pose==='ride_cycle' && slot.actions.ride_cycle)return {clip:'ride_cycle',scale:a.pedal ?? 1};
     if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};
     // (v0.91) squared up in a fist fight (brawl.js): the jab as it's thrown, the guard between
     if(a.punchT>0 && slot.actions.punch && slot.clip!=='punch')return {clip:'punch',scale:1.25,hold:true};
@@ -154,6 +166,8 @@ export class RiggedPeople {
     if (a.pose === 'jump' && R.jump) return { clip: R.jump, scale: 1 };
     if (a.phoneT > 0 && R.phone) return { clip: R.phone, scale: 1 };
     if (speed > 2.35) { slot.still = 0; return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) }; }
+    const gait = a.gait && R.gaits?.[a.gait];
+    if (gait && slot.actions[gait[0]] && speed <= 3.2) { slot.still = 0; return { clip: gait[0], scale: speed > 0.06 ? Math.max(.6, Math.min(2, speed / gait[1])) : a.gait === 'crouch' ? 0 : 0.6 }; }
     if (speed > 0.06) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.65, speed / R.walkSpeed)) }; }
     // standing: the hero fidgets now and then (nod, laugh, look round, take a call)
     slot.still += dt;
@@ -188,9 +202,10 @@ export class RiggedPeople {
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
-      if (slot.clip !== pick.clip) {
-        const previous = slot.actions[slot.clip];
+      if (slot.clip !== pick.clip || pick.restart) {
+        const previous = slot.clip !== pick.clip ? slot.actions[slot.clip] : null;
         action.reset().play();
+        if (pick.start) action.time = pick.start;
         if ((pick.clip === R.walk || pick.clip === R.run) && !a.previewClip)
           action.time = (a.gaitPhase ?? a.phase ?? 0) / (2*Math.PI) * action.getClip().duration;
         if (previous) action.crossFadeFrom(previous, .15, false);
@@ -204,6 +219,7 @@ export class RiggedPeople {
       slot.root.rotation.order = 'YXZ';
       slot.root.rotation.y = Math.PI/2-a.heading+(a.pose === 'flee' ? Math.PI : 0);
       slot.root.rotation.x = -(a.down || 0) * Math.PI / 2 * 0.95;   // down (wanted.js: Tasered, or wasted): flat on his back
+      slot.root.rotation.z = a.bank || 0;   // (leant into a bend with his bike: app.js)
       const swim = pick.clip === R.swim;
       slot.body.rotation.x = swim && R.swimTilt ? Math.PI*.46 : -(a.fall || 0)*Math.PI/2;
       slot.body.position.y = swim && R.swimTilt ? .5 : .15*(a.fall || 0);
