@@ -117,7 +117,18 @@ for (const n of nodesNow) if (n.getName().startsWith('§')) n.setName(n.getName(
     skinN.setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(arr).setBuffer(buf));
   }
 }
-await doc.transform(dedup(), resample({ tolerance: 1e-4 }), prune(), textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [1024, 1024], quality: 88 }));
+// 6. (v1.1.3) the textures. Meshy's atlas packs hundreds of small pieces edge to edge, so the mip levels a phone
+// samples him at blended neighbouring pieces (white trainers, the T-shirt, Meshy's silvery seam streaks) into his
+// jeans and jacket: white blotches, as if you could see through him. tools/characters/rebake-atlas.py re-packs the
+// same pieces with wide margins and bakes his colour and normal maps on to that layout (margins filled with each
+// piece's own colour), apply-atlas-uv.mjs puts the new UVs on the rigged GLB, and BASE / NORMAL (env) are the baked
+// maps: colour at 2048 px, the normal map at 1024
+if (process.env.BASE) {
+  const mat = root.listMaterials()[0], tex = mat.getBaseColorTexture();
+  tex.setImage(fs.readFileSync(process.env.BASE)).setMimeType('image/jpeg');
+  if (process.env.NORMAL) mat.setNormalTexture(doc.createTexture('normal').setImage(fs.readFileSync(process.env.NORMAL)).setMimeType('image/jpeg'));
+}
+await doc.transform(dedup(), resample({ tolerance: 1e-4 }), prune(), textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [2048, 2048], quality: 88 }));
 await io.write(out, doc);
 const r = (await io.read(out)).getRoot();
 console.log(`clips ${r.listAnimations().length}: ${r.listAnimations().map(a => a.getName()).join(', ')}`);
