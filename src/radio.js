@@ -41,6 +41,12 @@ const T = {
   'history/ep2.mp3': ['Ep. 2 – Divorced, Beheaded, Died', -16.9],
   'history/ep3.mp3': ['Ep. 3 – Boiled, Hacked and Spiked', -16.9],
   'history/ep4.mp3': ['Ep. 4 – Blood at Reading Abbey', -16.9],
+  // BLC Berkshire (v0.99.4): Clive Thorncroft and Fliss Barnaby's phone-in, five episodes (tools/audio/fish_vo.py blc)
+  'blc/ep1.mp3': ['Ep. 1 – Tax Me Harder, Daddy', -16],
+  'blc/ep2.mp3': ['Ep. 2 – The Earth Is Flat (Says Darren)', -16],
+  'blc/ep3.mp3': ['Ep. 3 – They Are Among Us (In Didcot)', -16],
+  'blc/ep4.mp3': ['Ep. 4 – Cycle Lanes of Doom', -16],
+  'blc/ep5.mp3': ['Ep. 5 – Election Special: The Hustings', -16],
 };
 // (v0.93: every file is now mastered to these, tools/audio/master_music.py, so the gains below come out at about 1)
 export const TARGET_LUFS = -14, TALK_LUFS = -16;
@@ -48,13 +54,17 @@ export const gainFor = (lufs, target = TARGET_LUFS) => +Math.pow(10, (target - l
 const track = (f, target) => [T[f][0], f, gainFor(T[f][1], target), T[f][1]];
 const songs = fs => fs.map(f => track(f, TARGET_LUFS));
 export const STATIONS = [
-  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: true, tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3',
+  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: 'radio_dj', djWho: 'Gaz on the mic', tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3',
     // (v0.93: and the Trap Daily songs, each with Gaz's intros; the second Invincible is the same recording as the first, so it's left to Trap Daily)
     'trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
+  // (v0.99.4) Shart Berkshire: the feel-good station, Kev and Tash between the songs (www/data/vo/shart_dj.json)
+  { id: 'shart', name: 'Shart Berkshire', short: 'SHART', icon: '♥', color: '#ff5c8a', kind: 'MUSIC', tag: 'Turn up the feel-good (and crack a window)', dj: 'shart_dj', djWho: 'Kev & Tash', tracks: songs(['feel-it.mp3', 'under-my-skin.mp3', 'magic.mp3', 'still-holding.mp3', 'dont-tap-glass.mp3', 'the-wolves.mp3', 'red-side.mp3', 'national-anthem.mp3', 'trap-favourite-little-sin.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-invincible-rawetugz-v2.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
   { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },
+  // (v0.99.4) BLC Berkshire: talk radio, two presenters from either side, callers, conspiracies and politicians
+  { id: 'blc', name: 'BLC Berkshire', short: 'BLC', icon: '☎', color: '#3d7bff', kind: 'PODCAST', tag: "Berkshire's Loudest Conversation: Clive & Fliss, Two Sides, No Middle", tracks: ['blc/ep1.mp3', 'blc/ep2.mp3', 'blc/ep3.mp3', 'blc/ep4.mp3', 'blc/ep5.mp3'].map(f => track(f, TALK_LUFS)) },
   { id: 'history', name: 'Talking History', short: 'HISTORY', icon: '⚔', color: '#c9a0ff', kind: 'PODCAST', tag: 'Dr Edmund Hale: Henry VIII, the gruesome bits', tracks: ['history/ep1.mp3', 'history/ep2.mp3', 'history/ep3.mp3', 'history/ep4.mp3'].map(f => track(f, TALK_LUFS)) },
   { id: 'off', name: 'Radio off', short: 'OFF', icon: '⏻', color: '#8892a0', kind: 'OFF', tag: '', tracks: [] },
 ];
@@ -109,7 +119,8 @@ export function pickLink(dj, songKey, ctx = {}, rand = Math.random, recent = [])
     const r = rand(), kind = cond && r < 0.4 ? cond : r < 0.8 ? 'joke' : 'ident';
     const c = pick(by(kind)) || pick(by('joke')); if (c) out.push(c);
   }
-  const s = pick(dj.filter(l => l.kind === 'song' && l.song === songKey && !recent.includes(l.id))) || pick(dj.filter(l => l.kind === 'song' && l.song === songKey));
+  // (v0.99.4: a presenter with no line for this song says something to bring any song in)
+  const s = pick(dj.filter(l => l.kind === 'song' && l.song === songKey && !recent.includes(l.id))) || pick(dj.filter(l => l.kind === 'song' && l.song === songKey)) || pick(by('next'));
   if (s) out.push(s);
   return out;
 }
@@ -170,7 +181,10 @@ export class GameRadio {
     ev?.on('tookVehicle', e => { if (e?.jacked && e.by === me()) this.crime('carjack'); });
     ev?.on('pedHit', e => { if (e?.v?.player) this.crime('hitrun'); });
     ev?.on('robbery', () => this.crime('robbery'));
-    fetch('data/vo/radio_dj.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/radio_dj/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.dj = d.lines.filter(l => have.has(l.id)).map(({ id, kind, song }) => ({ id, kind, song })); })).catch(() => { });
+    // each music station's presenters (v0.99.4: Gaz on United Road FM, Kev and Tash on Shart Berkshire)
+    this.djs = {};
+    for (const set of new Set(STATIONS.map(s => s.dj).filter(Boolean)))
+      fetch('data/vo/' + set + '.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/' + set + '/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.djs[set] = d.lines.filter(l => have.has(l.id)).map(({ id, kind, song }) => ({ id, kind, song })); if (set === 'radio_dj') this.dj = this.djs[set]; })).catch(() => { });
     this.audio.addEventListener('playing', () => { if (this.status === 'Press Play to start audio') { this.status = ''; this.refresh(); } });
     this.audio.addEventListener('error', () => { this.status = 'Audio unavailable — install the radio asset pack'; this.refresh(); });
     this.audio.addEventListener('loadedmetadata', () => {
@@ -322,10 +336,11 @@ export class GameRadio {
     const news = this.news?.length && newsDue(this.songsSinceNews, this.crimes.length) ? pickBulletin(this.news, this.newsCtx(), Math.random, this.recentNews, this.takeCrimes()) : [];
     if (news.length) { this.songsSinceNews = 0; this.recentNews = [...this.recentNews, ...news].slice(-40); }
     const W = this.G.world, song = this.trackOf()[1].replace(/\.\w+$/, '');
-    const ids = s.dj && this.dj?.length && Math.random() < DJ_CHANCE ? pickLink(this.dj, song, { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5, chase: (this.G.wanted?.level ?? 0) > 0 }, Math.random, this.recentLinks) : [];
+    const djl = s.dj && this.djs?.[s.dj];
+    const ids = djl?.length && Math.random() < DJ_CHANCE ? pickLink(djl, song, { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5, chase: (this.G.wanted?.level ?? 0) > 0 }, Math.random, this.recentLinks) : [];
     if (!ids.length && !news.length) { this.load(); this.refresh(); return true; }
     this.recentLinks = [...this.recentLinks, ...ids].slice(-24);
-    this.link = { clips: [...news.map(id => this.newsClip(id)), ...ids.map(id => ({ url: 'audio/radio_dj/' + id + '.mp3', who: 'Gaz on the mic' }))], i: -1 }; this.linkNext(); return true;
+    this.link = { clips: [...news.map(id => this.newsClip(id)), ...ids.map(id => ({ url: 'audio/' + s.dj + '/' + id + '.mp3', who: s.djWho || 'Gaz on the mic' }))], i: -1 }; this.linkNext(); return true;
   }
   linkNext() {
     const L = this.link; if (!L) return;

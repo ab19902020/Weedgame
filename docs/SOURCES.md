@@ -79,6 +79,8 @@ Every spoken line (`www/audio/vo/`, `www/audio/radio_dj/`, `www/audio/barks/`) w
 
 The full IDs are in the tool. The scripts are original to this project. Voices that name or imitate real people were avoided.
 
+**BLC Berkshire and Shart Berkshire (v0.99.4).** Two parody stations, written for this project and voiced with Fish Audio (tools/audio/fish_vo.py `blc` and `shart_dj`). BLC's phone-in, *Two Sides, No Middle* (scripts in tools/audio/scripts/blc_ep*.py), has a right-leaning and a left-leaning presenter, made-up callers and made-up politicians: every person in it is invented and the politicians are parodies of types, not of anyone real. Its jingle is synthesised in the script. Shart Berkshire's presenters, Kev and Tash, play between existing songs from the game's library.
+
 ## Sound recordings
 
 `www/sfx/berkshire.ogg` holds 124 field-recording and foley cues (traffic, engines, horns, footsteps by surface, crowd, crashes). They are cut from CC0 and CC BY 3.0 recordings on OpenGameArt and Freesound. Each source, author and licence is listed in `www/sfx/CREDITS.txt`, which ships in the APK beside the bank; the CC BY items need that attribution kept. Cue offsets are in `src/soundCues.json`.

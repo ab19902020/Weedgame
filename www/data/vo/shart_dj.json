@@ -1,0 +1,258 @@
+{
+ "outDir": "www/audio/shart_dj",
+ "host": "Kev and Tash",
+ "lines": [
+  {
+   "id": "SH_IDENT_1",
+   "kind": "ident",
+   "voice": "TASH",
+   "tag": "bubbly, cheesy radio host",
+   "text": "You're listening to Shart Berkshire. Turn up the feel-good! And maybe crack a window."
+  },
+  {
+   "id": "SH_IDENT_2",
+   "kind": "ident",
+   "voice": "KEV",
+   "tag": "cheesy, upbeat radio host",
+   "text": "Shart Berkshire. Berkshire's biggest feel-good station. When you think it's just a little one... it never is."
+  },
+  {
+   "id": "SH_IDENT_3",
+   "kind": "ident",
+   "voice": "TASH",
+   "tag": "bright, giggling",
+   "text": "Shart Berkshire. Feel-good hits that slip out when you least expect them."
+  },
+  {
+   "id": "SH_IDENT_4",
+   "kind": "ident",
+   "voice": "KEV",
+   "tag": "cheesy",
+   "text": "This is Shart Berkshire. More music, less talking. Well. Some talking. Quite a lot of talking actually."
+  },
+  {
+   "id": "SH_IDENT_5",
+   "kind": "ident",
+   "voice": "TASH",
+   "tag": "warm, cheesy",
+   "text": "Shart Berkshire. Keeping Reading regular since twenty nineteen."
+  },
+  {
+   "id": "SH_IDENT_6",
+   "kind": "ident",
+   "voice": "KEV",
+   "tag": "over the top",
+   "text": "You'll never guess what just came out of your speakers. It's Shart Berkshire!"
+  },
+  {
+   "id": "SH_JOKE_1",
+   "kind": "joke",
+   "voice": "KEV",
+   "tag": "laughing, chatty radio host",
+   "text": "Tash, I've just been told our station name tested really badly in focus groups. Apparently people kept laughing. I don't get it."
+  },
+  {
+   "id": "SH_JOKE_2",
+   "kind": "joke",
+   "voice": "TASH",
+   "tag": "giggling",
+   "text": "Kev, I told my nan I work at Shart Berkshire. She hasn't spoken to me since. She thinks it's a medical condition."
+  },
+  {
+   "id": "SH_JOKE_3",
+   "kind": "joke",
+   "voice": "KEV",
+   "tag": "cheesy",
+   "text": "Text in your most embarrassing moment! Already got one from Sandra in Earley. Sandra, we cannot read that out. Sandra, that is a matter for your GP."
+  },
+  {
+   "id": "SH_JOKE_4",
+   "kind": "joke",
+   "voice": "TASH",
+   "tag": "excited",
+   "text": "Coming up, the Shart Berkshire Secret Sound! Is it a duck? Is it a door? Is it Kev after a Greggs? Call now!"
+  },
+  {
+   "id": "SH_JOKE_5",
+   "kind": "joke",
+   "voice": "KEV",
+   "tag": "mock offended",
+   "text": "It was ONE steak bake, Tash. One. And it was hot inside like the surface of the sun. That's not my fault, that's alien technology."
+  },
+  {
+   "id": "SH_JOKE_6",
+   "kind": "joke",
+   "voice": "TASH",
+   "tag": "chatty",
+   "text": "Over on B L C, Clive's shouting about cycle lanes again. Here on Shart Berkshire, we're just vibing. We're the chill one. The nice one. The one you'd take home to your mum."
+  },
+  {
+   "id": "SH_JOKE_7",
+   "kind": "joke",
+   "voice": "KEV",
+   "tag": "chatty",
+   "text": "I've had a text. It says, Kev, your voice is the only thing that gets me through the M4 roadworks. Thanks, mum."
+  },
+  {
+   "id": "SH_JOKE_8",
+   "kind": "joke",
+   "voice": "TASH",
+   "tag": "cheesy",
+   "text": "Big shout out to everyone stuck on the A33 right now. We see you. We feel you. We cannot help you."
+  },
+  {
+   "id": "SH_JOKE_9",
+   "kind": "joke",
+   "voice": "KEV",
+   "tag": "serious, then cheesy",
+   "text": "Important travel news. The M4 is shut eastbound. Also westbound. Also, it's on fire. Here's a song!"
+  },
+  {
+   "id": "SH_JOKE_10",
+   "kind": "joke",
+   "voice": "TASH",
+   "tag": "giggling",
+   "text": "Kev's been banned from the office microwave. Again. We don't talk about the fish pie incident."
+  },
+  {
+   "id": "SH_JOKE_11",
+   "kind": "joke",
+   "voice": "KEV",
+   "tag": "whining",
+   "text": "It was salmon, Tash! Salmon is a healthy fish!"
+  },
+  {
+   "id": "SH_JOKE_12",
+   "kind": "joke",
+   "voice": "TASH",
+   "tag": "cheesy",
+   "text": "Competition time! Win two tickets to see absolutely nobody at the Hexagon. Just text the word SHART to eight eight four. Standard rates apply. Dignity not included."
+  },
+  {
+   "id": "SH_NEXT_1",
+   "kind": "next",
+   "voice": "KEV",
+   "tag": "upbeat",
+   "text": "Here's one to get you moving. Shart Berkshire!"
+  },
+  {
+   "id": "SH_NEXT_2",
+   "kind": "next",
+   "voice": "TASH",
+   "tag": "bubbly",
+   "text": "Ooh, I love this one. Turn it up!"
+  },
+  {
+   "id": "SH_NEXT_3",
+   "kind": "next",
+   "voice": "KEV",
+   "tag": "cheesy",
+   "text": "Back to back feel-good on Shart Berkshire. Here we go!"
+  },
+  {
+   "id": "SH_NEXT_4",
+   "kind": "next",
+   "voice": "TASH",
+   "tag": "warm",
+   "text": "This one's for everybody stuck in traffic. Have a little dance in your seat. Not too much. Watch the road."
+  },
+  {
+   "id": "SH_NEXT_5",
+   "kind": "next",
+   "voice": "KEV",
+   "tag": "excited",
+   "text": "Shart Berkshire's biggest tune right now. Let it out!"
+  },
+  {
+   "id": "SH_NEXT_6",
+   "kind": "next",
+   "voice": "TASH",
+   "tag": "giggling",
+   "text": "Here's a banger. Not like Kev's car. That's a different kind of banger."
+  },
+  {
+   "id": "SH_NEXT_7",
+   "kind": "next",
+   "voice": "KEV",
+   "tag": "cheesy",
+   "text": "No talking, just tunes. Starting... now. Oh wait, I'm still talking. Starting now!"
+  },
+  {
+   "id": "SH_NEXT_8",
+   "kind": "next",
+   "voice": "TASH",
+   "tag": "upbeat",
+   "text": "Windows down, volume up. It's Shart Berkshire."
+  },
+  {
+   "id": "SH_RAIN_1",
+   "kind": "rain",
+   "voice": "TASH",
+   "tag": "mock cheerful",
+   "text": "It's chucking it down in Reading. Perfect weather for staying in the car and pretending the rain is applause."
+  },
+  {
+   "id": "SH_RAIN_2",
+   "kind": "rain",
+   "voice": "KEV",
+   "tag": "cheesy",
+   "text": "Raining again! Don't worry, Shart Berkshire's waterproof. Your shoes are not."
+  },
+  {
+   "id": "SH_MORNING_1",
+   "kind": "morning",
+   "voice": "KEV",
+   "tag": "cheesy, energetic",
+   "text": "Good morning Berkshire! It's Kev and Tash at Breakfast. Coffee in, worries out!"
+  },
+  {
+   "id": "SH_MORNING_2",
+   "kind": "morning",
+   "voice": "TASH",
+   "tag": "bubbly",
+   "text": "Morning! If you're on the school run, say hi to the kids for us. And sorry about Kev's voice. It's early."
+  },
+  {
+   "id": "SH_NIGHT_1",
+   "kind": "night",
+   "voice": "TASH",
+   "tag": "soft, late night radio voice",
+   "text": "It's late. The roads are quiet. And Kev's gone home. Which is lovely. It's just you and me now, Berkshire."
+  },
+  {
+   "id": "SH_NIGHT_2",
+   "kind": "night",
+   "voice": "KEV",
+   "tag": "late night, cheesy",
+   "text": "Night shift Berkshire, this one's for you. Taxi drivers, nurses, and whatever you lot are doing in that car park."
+  },
+  {
+   "id": "SH_SUN_1",
+   "kind": "sun",
+   "voice": "TASH",
+   "tag": "delighted",
+   "text": "The sun is out in Reading! Get the shorts on! Not you, Kev. Put them away."
+  },
+  {
+   "id": "SH_SUN_2",
+   "kind": "sun",
+   "voice": "KEV",
+   "tag": "cheesy",
+   "text": "Beautiful day in Berkshire. Barbecue weather. Don't tell the Green Collective."
+  },
+  {
+   "id": "SH_CHASE_1",
+   "kind": "chase",
+   "voice": "KEV",
+   "tag": "alarmed, live radio",
+   "text": "We're getting reports of a police chase across Reading. If that's you, love the energy, but please. Turn us up first."
+  },
+  {
+   "id": "SH_CHASE_2",
+   "kind": "chase",
+   "voice": "TASH",
+   "tag": "excited",
+   "text": "Sirens everywhere! Whoever's being chased right now, this one's for you. Shart Berkshire, the getaway driver's favourite."
+  }
+ ]
+}
