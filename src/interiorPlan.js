@@ -1215,9 +1215,9 @@ function bank(P, s) {
   const g = P.level(ceil);
   const yb = clamp(D * 0.62, 7.4, D - 4.6), yc = yb - 2.5, ox = clamp(W * 0.4, 3.6, W - 5.5);
   const stone = pick(R, [0xe6e1d6, 0xd9d3c6, 0xece9e2]), wall = pick(R, [0xefe8da, 0xe9ece8, 0xf2efe8]);
-  P.room(g, 'hall', 0, 0, W, yb, { floor: ['tile', stone], wall: ['plaster', wall], windows: 'many', sill: 0.3, head: Math.min(2.9, ceil - 0.4), ceil: 0xf7f5f0, kind: 'shop', winW: 2.0 });
+  P.room(g, 'hall', 0, 0, W, yb, { floor: ['marble', stone], wall: ['plaster', wall], windows: 'many', sill: 0.3, head: Math.min(2.9, ceil - 0.4), ceil: 0xf7f5f0, kind: 'shop', winW: 2.0 });
   P.room(g, 'office', 0, yb, ox, D, { floor: ['carpet', pick(R, [0x3a4350, 0x4a3f3a, 0x2f3a4a])], wall: ['plaster', 0xe6e2da], windows: 1, ceil: 0xf2f2ee });
-  P.room(g, 'vault', ox, yb, W, D, { floor: ['concrete', 0x9a9c9e], wall: ['plaster', 0xb9bcbf], windows: 0, ceil: 0xd8dadc });
+  P.room(g, 'vault', ox, yb, W, D, { floor: ['concrete', 0x6e7276], wall: ['metal', 0x9aa1a8], windows: 0, ceil: 0xc9cdd1 });   // (v0.95: steel-clad)
   P.door(g, 'hall', 'office', { at: ox / 2, w: 0.95 });
   const vx = (ox + W) / 2;
   P.door(g, 'hall', 'vault', { at: vx, w: 1.9, top: 2.35, leaf: 'none' });
@@ -1254,6 +1254,10 @@ function bank(P, s) {
   P.add(g, 'newsstand', clamp(dx - (dx > W / 2 ? 1.6 : -1.6) * 1.3, 0.8, W - 0.8), 1.0, 0.9, 0.4, 1.3, { rot: 0, col: brand });
   for (const px of [dx - 1.6, dx + 1.6]) if (px > 0.6 && px < W - 0.6) P.add(g, 'plant', px, 0.55, 0.5, 0.5, 1.4, {});
   P.add(g, 'clock', W / 2, yb - 0.05, 0.5, 0.05, 0.5, { base: Math.min(ceil - 0.7, 2.75), solid: false, rot: Math.PI });
+  // (v0.95) the name wall over the counter, and a runner in the bank's colour from the doors to the queue
+  const lw = clamp(W / 2 - 1.2, 2.2, 4.2), lh = clamp(ceil - 2.55, 0.55, 1.1);
+  P.add(g, 'banklogo', clamp(W / 2 - lw / 2 - 0.5, lw / 2 + 0.2, W - lw / 2 - 0.2), yb - 0.04, lw, 0.06, lh, { base: 2.48, solid: false, rot: Math.PI, col: brand });
+  P.add(g, 'runner', dx, (1.0 + yc - 1.2) / 2, 1.5, Math.max(1, yc - 2.2), 0.01, { solid: false, col: brand });
   P.add(g, 'doormat', dx, 0.55, 1.8, 0.8, 0.01, { solid: false, col: 0x2a2a2a });
   P.add(g, 'exitsign', dx, 0.1, 0.44, 0.06, 0.16, { base: Math.min(ceil - 0.3, 2.7), solid: false, rot: 0 });
   B.guard = { x: clamp(dx + (dx > W / 2 ? 1.3 : -1.3), 0.7, W - 0.7), y: 1.4, dx: 0, dy: 1 };
@@ -1270,6 +1274,8 @@ function bank(P, s) {
   P.add(g, 'moneycart', mx, my, 1.0, 0.6, 0.9, {});
   P.add(g, 'moneycart', mx, my + 0.9, 1.0, 0.6, 0.9, { rot: 0.1 });
   P.add(g, 'goldstack', mx + 1.3, my + 0.4, 0.9, 0.7, 0.4, {});
+  P.add(g, 'goldstack', mx + 1.3, my - 0.5, 0.9, 0.7, 0.4, { rot: 0.15 });
+  wallItem(P, g, vr, vr.x0 > 0.1 && vr.x0 < W - 0.1 ? 'x0' : 'y0', 'goldshelf', Math.min(2.2, vr.y1 - vr.y0 - 1.4), 0.45, Math.min(2.2, ceil - 0.5), { at: 0.55, tall: true });
   B.loot = [{ x: mx, y: my, kind: 'cash' }, { x: mx, y: my + 0.9, kind: 'cash' }, { x: mx + 1.3, y: my + 0.4, kind: 'gold' }];
   P.tills = []; P.staffSpots = [];
 }

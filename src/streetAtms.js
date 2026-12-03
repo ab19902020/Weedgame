@@ -11,6 +11,7 @@
 //    and it's dropped where it is. Lose the police, then break it open on foot (stay at it a few seconds): £8,000–16,000.
 //    The hole in the wall's there for an hour, then there's a new machine.
 import * as THREE from 'three/webgpu';
+import { atmSignTex } from './atmScreen.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cash } from './food.js';
 import { money } from './counter.js';
@@ -52,7 +53,7 @@ export class StreetAtms {
     this.job = null; this.src = null; this.stationsIn = false;
     new GLTFLoader().load('props/atm.glb', g => { this.src = g.scene; }, undefined, e => console.warn('atm model', e));
     const M = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.6, ...o });
-    this.mat = { steel: M(0x8d939a, { roughness: 0.35, metalness: 0.7 }), hole: M(0x07080a, { roughness: 1 }), brick: M(0x8a4a36, { roughness: 0.95 }), stone: M(0xd6cfc0, { roughness: 0.85 }), render: M(0x3a3d42, { roughness: 0.8 }), cap: M(0x4a4d52), sign: new THREE.MeshBasicNodeMaterial({ color: 0x2f9e5a }) };
+    this.mat = { steel: M(0x8d939a, { roughness: 0.35, metalness: 0.7 }), hole: M(0x07080a, { roughness: 1 }), brick: M(0x8a4a36, { roughness: 0.95 }), stone: M(0xd6cfc0, { roughness: 0.85 }), render: M(0x3a3d42, { roughness: 0.8 }), cap: M(0x4a4d52), sign: new THREE.MeshBasicNodeMaterial({ color: 0x2f9e5a }), led: new THREE.MeshBasicNodeMaterial({ color: 0xfff6e2 }) };
     this.geo = { box: new THREE.BoxGeometry(1, 1, 1) };
     this.chainMat = new THREE.LineBasicNodeMaterial({ color: 0x3a3a3a });
   }
@@ -74,6 +75,10 @@ export class StreetAtms {
     // a shop's or bank's front is mostly glass: the machine's set into a solid pier of wall from the pavement to the
     // fascia (stone at a bank, dark render at a shop), so it reads as built in
     else this.box(mount, a.site.kind === 'bank' ? this.mat.stone : this.mat.render, 1.6, 2.6, 0.3, 0, 1.3, face - 0.12);
+    // (v0.95) a lit "cash machine" sign over it and a light strip washing down onto the screen
+    const st = atmSignTex(); if (st && !this.mat.signLit) this.mat.signLit = new THREE.MeshBasicNodeMaterial({ map: st });
+    if (this.mat.signLit) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.25), this.mat.signLit); sg.position.set(0, a.mount === 'pod' ? 2.05 : SILL + 1.42, face + (a.mount === 'pod' ? 0.045 : 0.04)); mount.add(sg); }
+    this.box(mount, this.mat.steel, 1.2, 0.04, 0.22, 0, SILL + 1.24, face + 0.12); this.box(mount, this.mat.led, 1.0, 0.012, 0.03, 0, SILL + 1.218, face + 0.2);
     this.box(mount, this.mat.steel, 1.2, 1.25, 0.05, 0, SILL + 0.475, face + 0.04);   // the surround
     a.hole = this.box(mount, this.mat.hole, 0.97, 0.97, 0.06, 0, SILL + 0.475, face + 0.05); a.hole.visible = false;   // (torn out: the hole)
     a.face = face; this.group.add(mount); a.mountObj = mount;
