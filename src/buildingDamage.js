@@ -210,7 +210,7 @@ export class BuildingDamage {
     }
     G.breakables.sound('brick', b.cx, b.cz, Math.min(1, speed / 16));
     G.breakables.sound('thud', b.cx, b.cz, 1);
-    G.events?.emit?.('buildingBreach', { x: b.cx, z: b.cz, speed, through: b.through });
+    G.events?.emit?.('buildingBreach', { x: b.cx, z: b.cz, speed, through: b.through, player: !!v.player });
   }
 
   // the door comes off its hinges and is thrown, spinning, into the hall (with its frame's splinters)

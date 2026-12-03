@@ -154,3 +154,22 @@ test('footpaths in the town centre: no holes, railings along the drops, few ungu
   assert.equal(t.hump || 0, 0, 'no paving that rises and falls back over a few metres');
   assert.ok((t.step || 0) < 600, `steps: ${t.step} (genuine level changes: platform edges, a bridge approach over the towpath)`);
 });
+
+// v1.2.1: Cal quotes the telly and the films (Del Boy, David Brent, Michael Caine and the rest), at the right moments
+test('Cal\'s quotes: at least 12, all recorded, and said when they fit', async () => {
+  const { chooseLine } = await import('../../../src/playerVoice.js');
+  const d = JSON.parse(fs.readFileSync(path.join(root, 'www/data/vo/cal.json'), 'utf8'));
+  const have = new Set(JSON.parse(fs.readFileSync(path.join(root, 'www/audio/cal/index.json'), 'utf8')));
+  const Q = d.lines.filter(l => l.quote);
+  assert.ok(Q.length >= 12, `${Q.length} quotes`);
+  for (const l of Q) assert.ok(have.has(l.id) && fs.existsSync(path.join(root, 'www/audio/cal', l.id + '.mp3')), `${l.id} recorded`);
+  const by = re => Q.find(l => re.test(l.text));
+  assert.equal(by(/Lovely jubbly!$/).cat, 'robbery');
+  assert.equal(by(/blow the bloody doors off/).cat, 'boom');
+  assert.ok(Q.some(l => l.cat === 'breach') && Q.some(l => /Brent/.test(l.quote)));
+  // away from the police after a robbery: Del Boy
+  const lines = d.lines.map(({ id, cat, text }) => ({ id, cat, text }));
+  for (let k = 0; k < 20; k++) assert.match(chooseLine(lines, 'robbery', [], Math.random, null, /jubbly|millionaires|Loadsamoney/).text, /jubbly|millionaires|Loadsamoney/);
+  const src = fs.readFileSync(path.join(root, 'src/playerVoice.js'), 'utf8');
+  assert.ok(/on\('explosion'/.test(src) && /on\('buildingBreach'/.test(src));
+});
