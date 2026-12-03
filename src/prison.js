@@ -34,10 +34,13 @@ export const INMATES = [
 ];
 const rnd = (a, b) => a + Math.random() * (b - a);
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+// (the uniforms: drawn as the street's procedural people, not the textured citizens, so their colours show; a man's
+// look is drawn again until it's a man's, as the look's face and hair go with it)
+const lookOf = (R, o, male) => { let L; for (let k = 0; k < 12; k++) { L = People.randomLook(R, o); if (!male || !L.female) break; } return L; };
 const LOOKS = {
-  officer: R => ({ ...People.randomLook(R, { work: true }), top: 0xf1f1ee, legs: 0x15171b, cap: false, hood: false, bag: false, umbrella: 0, carrier: false, hiVis: false }),
-  handler: R => ({ ...People.randomLook(R, { work: true }), female: false, top: 0x1f2530, legs: 0x15171b, cap: true, hood: false, bag: false, umbrella: 0, carrier: false, hiVis: false }),
-  inmate: R => ({ ...People.randomLook(R), female: false, top: 0x7d8590, legs: 0x6f7680, cap: false, hood: false, bag: false, umbrella: 0, carrier: false, hiVis: false }),
+  officer: R => ({ ...lookOf(R, { work: true }), citizen: null, top: 0xf1f1ee, legs: 0x15171b, cap: false, hood: false, bag: false, umbrella: 0, carrier: false, hiVis: false }),
+  handler: R => ({ ...lookOf(R, { work: true }, true), citizen: null, top: 0x1f2530, legs: 0x15171b, cap: true, hood: false, bag: false, umbrella: 0, carrier: false, hiVis: false }),
+  inmate: R => ({ ...lookOf(R, {}, true), citizen: null, top: 0x7d8590, legs: 0x6f7680, cap: false, hood: false, bag: false, umbrella: 0, carrier: false, hiVis: false }),
   visitor: R => ({ ...People.randomLook(R), umbrella: 0, carrier: false }),
 };
 
@@ -414,7 +417,9 @@ export class Prison {
     this.updateVisit(dt);
     this.counter.update();
     if (!this.built) return;
-    this.group.visible = d < 900;
+    // (out of sight from inside its own buildings: the rooms are the interiors', and the shell's windows showed through)
+    const inPrison = me.inside != null && G.interiors.byId.get(me.inside)?.prison;
+    this.group.visible = d < 900 && !inPrison;
     if (d > 900) return;
     this.updatePeople(dt);
     const t = G.time || 0, night = G.U?.night?.value ?? 0;
