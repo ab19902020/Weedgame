@@ -572,7 +572,7 @@ export class Story {
   onChaseFailed(ch, why) {
     const live = this.chaseLive;
     this.vo.stop(); this.vo.play(this.D.chase.lines.fail);
-    this.banner(why === 'wrecked' ? 'Wrecked' : 'Busted', 'Try again', 2.5);
+    this.banner(why === 'wrecked' ? 'Written off' : 'Nicked', 'Have another go', 2.5);
     this.wait(2.8).then(async () => {
       if (!live?.()) return;
       await this.fade(1, 0.4); if (!live()) return;
@@ -597,7 +597,7 @@ export class Story {
   retry(step, line) {
     const G = this.G;
     this.say(line);
-    this.banner('Car wrecked', 'Back to the checkpoint', 2.5);
+    this.banner('Written off', 'Back to the checkpoint', 2.5);
     this.wait(2.6).then(async () => { await this.fade(1, 0.4); this.run(step.id, { checkpoint: true, retry: true }); await this.wait(0.3); this.fade(0, 0.5); });
   }
   // ---------------------------------------------------------------- where each step starts (checkpoints, dev jumps)

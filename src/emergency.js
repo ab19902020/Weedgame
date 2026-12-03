@@ -230,6 +230,12 @@ export class Emergency {
       if (c.stage === 'drive') this.arrive(c, dt);
       else if (c.service === 'ambulance') this.ambulance(c, dt);
       else this.firefight(c, dt);
+      // (v0.94) the crew talk as they work: the fire brigade shouting over the fire, the paramedics to the patient
+      if (c.crew && c.stage !== 'drive' && (c.talkT = (c.talkT ?? 1.2) - dt) <= 0) {
+        c.talkT = 4.5 + Math.random() * 5;
+        const who = c.crew[Math.floor(Math.random() * c.crew.length)];
+        if (who && !who.gone) G.barks?.say?.(who, c.service === 'ambulance' ? 'medic' : 'fire_crew', { gain: 1.25 });
+      }
       if (c.stage === 'done') { this.end(c, false); this.calls.splice(i, 1); }
     }
     // burnt-out shells go once they're well behind you

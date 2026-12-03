@@ -116,7 +116,7 @@ loading.set(0.42, 'Bringing the town to life…');
 G.loading = loading;
 // (v0.91) the start's models fetched straight away, so they're in before the loading screen lifts: Cal, the street
 // people's rigs, Cal's Range Rover
-setTimeout(() => { for (const r of ['cal', 'casual', 'woman', 'officer']) G.people?.rigs?.load(r); G.heroCars?.load('rangerover'); }, 0);
+setTimeout(() => { for (const r of ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia']) G.people?.rigs?.load(r); G.heroCars?.load('rangerover'); }, 0);
 G.events = new Events();
 G.setQuality = choice => {
   if (!presets.includes(choice)) return;
@@ -552,7 +552,7 @@ function step(dt, render) {
       const current = fsr ? G.post.scale : G.renderer.getPixelRatio();
       // (v0.91) a drone high up: the view is a still landscape and the street detail is shed, so the resolution holds
       // near full (a blurred view of the whole map was the worst of it)
-      const floor = G.droneHigh ? Math.max(Math.min(min,hi), hi * 0.85) : Math.min(min,hi);
+      const floor = G.droneHigh ? hi : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
       const next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1);
       G._fps = tuning.fps;
       if (next !== current) {
@@ -576,7 +576,7 @@ function step(dt, render) {
     // rate settling (a second and a half of frames within budget) so the first thing you see isn't a stutter
     const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
     const tilesK = G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1;
-    const want = ['cal', 'casual', 'woman', 'officer'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
+    const want = ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
     const carK = G.heroCars?.assets?.get('rangerover') ? 1 : 0;
     const assetsK = rigsK * 0.8 + carK * 0.2;
     const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;

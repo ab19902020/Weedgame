@@ -172,7 +172,7 @@ function cabinMaterial(glowP) {
   const skyRaw = mix(vec3(U.horizon), vec3(U.zenith), n.y.mul(0.5).add(0.5));
   const sky = skyRaw.div(skyRaw.add(vec3(0.95))), grey = dot(sky, vec3(0.3, 0.5, 0.2));
   // (what faces down, the headlining and the visors, sees the cabin rather than the sky; subtle warm cabin bounce)
-  const amb = mix(vec3(grey), sky, 0.16).mul(ao.mul(1.65).add(0.08)).mul(mix(float(1), float(0.64), max(n.y.negate(), 0))).add(vec3(0.022, 0.021, 0.02));
+  const amb = mix(vec3(grey), sky, 0.16).mul(ao.mul(1.95).add(0.1)).mul(mix(float(1), float(0.64), max(n.y.negate(), 0))).add(vec3(0.022, 0.021, 0.02));
   const sunHigh = smoothstep(0.55, 0.95, U.sunDir.y);
   const sun = vec3(U.sunCol).mul(max(dot(n, U.sunDir), 0)).mul(ao.mul(ao)).mul(float(1).sub(sunHigh.mul(0.72))).mul(0.95);
   // (the street lamps' light through the glass, less of it the deeper in; at night the dials' glow on the wheel and the hands)
@@ -373,11 +373,11 @@ function bakeAO(geos, Lc, eyeP, occluders) {
 
 // colour themes: anti-glare matte dash tops paired with richer leather, stitched inserts, and brushed metal or sport crimson accents
 const THEMES = [
-  { top: 0x1e2024, trim: 0x2f333a, lower: 0x1d1f23, seat: 0x282b31, insert: 0x1e2025, accent: 0x9aa2ad, gloss: 0x07080a, roof: 0x8e8c86, carpet: 0x16171a, wheel: 0x17181b },
-  { top: 0x221f1d, trim: 0x362d26, lower: 0x201d1b, seat: 0x8a4f2b, insert: 0x723f21, accent: 0xa89b88, gloss: 0x090808, roof: 0x9c9589, carpet: 0x1c1917, wheel: 0x1c1917 },
-  { top: 0x202226, trim: 0x454950, lower: 0x292b30, seat: 0x3b3f46, insert: 0x2d3036, accent: 0x8d949e, gloss: 0x090a0c, roof: 0xa8a6a0, carpet: 0x202225, wheel: 0x1b1c1f },
-  { top: 0x191a1d, trim: 0x24262a, lower: 0x17181a, seat: 0x1f2024, insert: 0xa81e26, accent: 0xd12c2c, gloss: 0x060608, roof: 0x2f3034, carpet: 0x131416, wheel: 0x141517 },
-  { top: 0x25211c, trim: 0x7a6e5f, lower: 0x342e28, seat: 0xd2c0a2, insert: 0xbfa987, accent: 0xa39a8c, gloss: 0x0a0908, roof: 0xbcb5a8, carpet: 0x2a2520, wheel: 0x221e1a },
+  { top: 0x2b2e33, trim: 0x424750, lower: 0x2a2c32, seat: 0x282b31, insert: 0x2b2e34, accent: 0x9aa2ad, gloss: 0x07080a, roof: 0x8e8c86, carpet: 0x212226, wheel: 0x222327 },
+  { top: 0x302c2a, trim: 0x4b3f36, lower: 0x2e2a27, seat: 0x8a4f2b, insert: 0x723f21, accent: 0xa89b88, gloss: 0x090808, roof: 0x9c9589, carpet: 0x282522, wheel: 0x282522 },
+  { top: 0x2e3036, trim: 0x454950, lower: 0x3a3c43, seat: 0x3b3f46, insert: 0x3f434b, accent: 0x8d949e, gloss: 0x090a0c, roof: 0xa8a6a0, carpet: 0x2e3034, wheel: 0x27282c },
+  { top: 0x25262a, trim: 0x33363b, lower: 0x222326, seat: 0x1f2024, insert: 0xa81e26, accent: 0xd12c2c, gloss: 0x060608, roof: 0x2f3034, carpet: 0x1d1e21, wheel: 0x1e1f22 },
+  { top: 0x342f28, trim: 0x7a6e5f, lower: 0x484038, seat: 0xd2c0a2, insert: 0xbfa987, accent: 0xa39a8c, gloss: 0x0a0908, roof: 0xbcb5a8, carpet: 0x3b342e, wheel: 0x302b26 },
 ];
 function themeFor(model, def, Lc) {
   if (Lc.kind === 'sport') return THEMES[model.length % 2 ? 3 : 0];
@@ -778,7 +778,9 @@ export class Cockpit {
     const turn = new THREE.Group(); piv.add(turn);
     const wm = new THREE.Mesh(B.wheel, this.mat); wm.frustumCulled = false; turn.add(wm);
     const cm = new THREE.Mesh(B.column, this.mat); cm.frustumCulled = false; piv.add(cm);
-    const hands = B.hands.map(h => { const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; m.userData.wrist = h.wrist; turn.add(m); return m; });
+    // (v0.93) each hand on its own pivot about the column, not fixed to the rim: it rides the wheel while it holds
+    // on and lets go to grip again further round (place(): push-pull, as you're taught to steer)
+    const hands = B.hands.map(h => { const hg = new THREE.Group(); const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; hg.add(m); hg.userData.wrist = h.wrist; piv.add(hg); return hg; });
     grp.add(piv);
     // the arms: forearm (sleeve), cuff, the wrist's skin, upper arm, each a unit tapered cylinder stretched per frame
     const limb = (rt, rb, hex, kind, bulge = 0, at = 0.5) => {
@@ -823,14 +825,24 @@ export class Cockpit {
     if (this.cur && this.cur !== c) this.cur.grp.visible = false;
     this.cur = c; this.seen = true; c.grp.visible = true;
     c.grp.matrix.copy(bodyM); c.grp.matrixWorldNeedsUpdate = true;
-    c.turn.rotation.x = (steer || 0) * STEER_RATIO;   // (+ steer turns right: the rim clockwise from the seat)
+    // the wheel (+ steer turns right: the rim clockwise from the seat), v0.93: through a damped spring with a top
+    // speed, as a driver's hands turn it, not jumping to every twitch of the front wheels (it was jittery)
+    const now0 = performance.now() / 1000, sdt = Math.min(0.1, Math.max(0, now0 - (c.tS ?? now0))); c.tS = now0;
+    const want = (steer || 0) * STEER_RATIO;
+    if (c.wa == null || sdt === 0) { c.wa ??= want; c.wv = 0; }
+    else {
+      const kS = 150, n = Math.max(1, Math.ceil(sdt / 0.012)), h = sdt / n;
+      for (let i = 0; i < n; i++) { c.wv += (kS * (want - c.wa) - 2 * Math.sqrt(kS) * c.wv) * h; c.wv = Math.max(-11, Math.min(11, c.wv)); c.wa += c.wv * h; }
+    }
+    c.turn.rotation.x = c.wa;
+    this.steerHands(c, want, sdt);
     this.glowP.value.copy(c.glowAt).applyMatrix4(bodyM);
-    if (v.handSkin != null && c.skinHex !== v.handSkin) { c.skinHex = v.handSkin; for (const h of c.hands) recolour(h.geometry, v.handSkin); for (const a of c.arms) recolour(a.wrist.geometry, v.handSkin); }
+    if (v.handSkin != null && c.skinHex !== v.handSkin) { c.skinHex = v.handSkin; for (const h of c.hands) recolour(h.children[0].geometry, v.handSkin); for (const a of c.arms) recolour(a.wrist.geometry, v.handSkin); }
     if (v.handCloth != null && c.clothHex !== v.handCloth) { c.clothHex = v.handCloth; for (const a of c.arms) { recolour(a.fore.geometry, v.handCloth); recolour(a.upper.geometry, v.handCloth); recolour(a.cuff.geometry, shade(v.handCloth, 0.78)); } }
     // the arms: shoulder to elbow to the wrist on the rim (the elbow bent down and out, two bones of fixed length)
     const Lc = c.Lc; c.piv.updateMatrix(); c.turn.updateMatrix();
-    const toCar = _m.multiplyMatrices(c.piv.matrix, c.turn.matrix);
     for (let k = 0; k < 2; k++) {
+      c.hands[k].updateMatrix(); const toCar = _m.multiplyMatrices(c.piv.matrix, c.hands[k].matrix);
       const s = k ? -1 : 1, W = _a.copy(c.hands[k].userData.wrist).applyMatrix4(toCar), S = _b.set(Lc.eyeX - 0.09, Lc.eye - 0.31, Lc.driver + s * 0.19);
       const L1 = 0.31, L2 = 0.28, dir = _c.subVectors(W, S), d = Math.min(dir.length(), L1 + L2 - 0.002); dir.normalize();
       const along1 = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - along1 * along1));
@@ -853,6 +865,51 @@ export class Cockpit {
     this.frame++;
     if (this.frame % 4 === 2) this.drawCluster(v);
     if (this.frame % 30 === 0) this.drawScreen(v);
+  }
+  // (v0.93) the hands on the wheel: each holds the rim where it took hold and turns with it, until it's carried as far
+  // round as an arm will go comfortably; then it lets go and takes hold again back past ten to two, lifting off the rim
+  // a little as it goes (push-pull: the hands never cross). One hand moves at a time, the other keeps the wheel; in a
+  // fast spin the rim slips through the holding hand. Back on the straight, a hand left off its place goes home.
+  steerHands(c, want, dt) {
+    const H = c.hs ||= [{ g: 0, a: 0, mv: null }, { g: 0, a: 0, mv: null }];
+    const ease = t => t * t * t * (t * (t * 6 - 15) + 10);
+    const calm = Math.abs(c.wv) < 0.5 && Math.abs(want - c.wa) < 0.08;
+    // (a hand's place on the rim, from the top, and the angle between two places)
+    const pos = (kk, a) => (kk ? -0.96 : 0.96) + a, gap = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
+    for (let k = 0; k < 2; k++) {
+      const h = H[k], o = H[1 - k], side = k ? -1 : 1;
+      // (angles about the column from the hand's place at ten to two, + clockwise from the seat; the right hand,
+      // k 0, goes further down its side than up over the top, the left the same mirrored)
+      const lo = side > 0 ? -1.15 : -1.55, hi = side > 0 ? 1.55 : 1.15;
+      let lift = 0;
+      if (h.mv) {
+        h.mv.t += dt / h.mv.d; const e = ease(Math.min(1, h.mv.t)), was = h.a;
+        h.a = h.mv.from + (h.mv.to - h.mv.from) * e; lift = Math.sin(Math.PI * e);
+        // (the other hand carried round into its path: it takes hold short of where it was going)
+        const gNew = gap(pos(k, h.a), pos(1 - k, o.a));
+        if (gNew < 0.75 && gNew < gap(pos(k, was), pos(1 - k, o.a))) { h.a = was; h.mv.t = 1; }
+        if (h.mv.t >= 1) { h.mv = null; h.g = h.a - c.wa; }
+      } else {
+        const was = h.a; h.a = c.wa + h.g;
+        // (the wheel carrying this hand into the other one: it lets the rim run through its fingers instead)
+        const gNew = gap(pos(k, h.a), pos(1 - k, o.a));
+        if (gNew < 0.75 && gNew < gap(pos(k, was), pos(1 - k, o.a))) { h.a = was; h.g = h.a - c.wa; }
+        if (h.a > hi + 0.35) { h.a = hi + 0.35; h.g = h.a - c.wa; } else if (h.a < lo - 0.35) { h.a = lo - 0.35; h.g = h.a - c.wa; }   // (slipping)
+        const over = h.a > hi || h.a < lo, home = calm && Math.abs(c.wa) < 0.35 && Math.abs(h.a) > 0.12;
+        if ((over || home) && !o.mv) {
+          const dir = Math.sign(c.wv) || Math.sign(h.a);
+          // where to take hold: back past ten to two against the turn (or home), clear of the other hand there and on
+          // the way there (their places on the rim measured from the top; the other hand is carried on meanwhile)
+          const oNow = pos(1 - k, o.a);
+          const clear = to => { for (let i = 0; i <= 8; i++) { if (gap(pos(k, h.a + (to - h.a) * i / 8), oNow) < 0.7) return false; } return true; };
+          const cands = home ? [0, 0.3 * Math.sign(h.a)] : [-dir * 0.6, -dir * 0.35, 0, dir * 0.3, -dir * 0.9];
+          const to = cands.map(x => Math.max(lo + 0.15, Math.min(hi - 0.15, x))).find(clear);
+          if (to != null && Math.abs(to - h.a) > 0.05) h.mv = { from: h.a, to, t: 0, d: 0.16 + 0.07 * Math.abs(to - h.a) };
+          else if (to != null) h.g = to - c.wa;
+        }
+      }
+      const g = c.hands[k]; g.rotation.x = h.a; g.position.set(-0.035 * lift, 0, 0);
+    }
   }
   // aim the rear-view camera just behind the car's rear tail so the player's own roof/boot shell never blocks the mirrors
   aimMirrorCamera(L, M) {
