@@ -9,12 +9,16 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 export const ROLES = {
   cal: {
     idle: 'standing_relax', walk: 'walk', run: 'run', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
-    once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch'],
+    once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch', 'punch', 'hit_react', 'death'],
     fidgets: ['scratch', 'turn'],
+    // (v0.99.4) the new Cal: the project owner's Meshy character (crimson track jacket), rigged by Meshy and animated
+    // from its library (tools/characters/prepare-meshy-hero.mjs). Same clip names as before, plus his own jab and
+    // guard for fist fights (brawl.js), a hit reaction, a death and a sprint
     clips: ['standing_relax', 'walk', 'run', 'swim', 'run_upstairs', 'scratch', 'turn', 'dance_04', 'box_01', 'box_02', 'front_kick_01',
-      'front_kick_02', 'chop', 'slash', 'shovel', 'surf', 'fall', 'sit', 'make_a_call_01', 'play_mobile_game', 'play_video_game'],
-    // the source rig is 0.959 units tall; Cal is 1.78 m. In-place walk covers 1.16 m/s, run 4.18 m/s at this scale
-    scale: 1.78 / 0.959, walkSpeed: 1.16, runSpeed: 4.18, jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
+      'front_kick_02', 'chop', 'slash', 'shovel', 'surf', 'fall', 'sit', 'make_a_call_01', 'play_mobile_game', 'play_video_game',
+      'punch', 'guard', 'hit_react', 'death', 'sprint'],
+    // built in metres (1.78 m); the walk's planted foot moves at 1.34 m/s, the run's at 4.9 m/s (measured from the clips)
+    scale: 1, walkSpeed: 1.34, runSpeed: 4.9, jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
   },
   // (v0.90) a man on the street, up close: the Drive assets' casual man (tools/characters/casual_blender.py), 75 bones,
   // in-place walk, run, idle, sit, fall and jump; coloured per person from their look through an 8 x 1 palette
