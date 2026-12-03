@@ -90,8 +90,12 @@ export function buildRace(net, wp, { loop = false, laps = 2, name = 'Your race',
   for (const [x, z] of wp) { const s = snapNode(net, x, z); if (!s) return { error: 'A point is too far from any road' }; if (nodes.at(-1) !== s.node) nodes.push(s.node); }
   if (nodes.length < 2) return { error: 'The points are all on the same spot' };
   const route = routeThrough(net, nodes, loop && nodes.length > 2, limit); if (!route || !route.length) return { error: "There's no way through by road" };
+  return fromRoute(net, route, wp, { loop: loop && nodes.length > 2, laps, name, id, maxLen });
+}
+// (v0.97) a race along a route already found (half-edges in order): streetRace.js walks the road ahead itself
+export function fromRoute(net, route, wp, { loop = false, laps = 2, name = 'Your race', id = 'custom', maxLen = 30000 } = {}) {
   // (a sprint keeps a little road behind its start for the grid: routed on from a node back down the first road)
-  const looped = loop && nodes.length > 2;
+  const looped = loop;
   const P = looped ? alignLoopStart(line(net, route)) : line(net, route);
   let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]);
   if (len < 300) return { error: 'Too short: make it at least 300 m' };

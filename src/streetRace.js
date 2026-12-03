@@ -6,7 +6,7 @@
 // track day (racing.js startStreet). Win and there's cash in it.
 // There are more sports cars about for it: a few of the cars that turn up on the bigger roads are quick ones.
 import { MODELS } from './vehicles.js';
-import { buildRace } from './raceTrack.js';
+import { fromRoute } from './raceTrack.js';
 import { prepare, CAR_NAMES } from './racing.js';
 
 export const SPORTY = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !d.work && (d.set === 'sportcars' || d.set === 'supercars'); });
@@ -87,17 +87,38 @@ export class StreetRaces {
     this.toast(`A ${carName} flashes you: flash your lights back (Beam / L) to race`, 5);
     this.G.events?.emit?.('streetChallenge', { v: rv });
   }
-  // the finish: a couple of kilometres on, the way you're going (tried at a few distances and angles till a route is found)
+  // the finish: a couple of kilometres on down the road you're on. Followed junction by junction the way you're going
+  // (the straightest way on, now and then a turn off, never back on yourself), then routed through as a race.
+  walk(car, dist, R = Math.random) {
+    const N = this.G.net, q = N.nearest(car.x, car.z, 60, e => N.flags[e] & 16); if (!q) return null;
+    const fwd = q.dx * Math.cos(car.heading) + q.dz * Math.sin(car.heading) >= 0;
+    let h = q.e * 2 + (fwd ? 0 : 1); const nodes = [N.endNode(h)], hs = [h]; let acc = fwd ? N.len[q.e] - q.s : q.s;
+    const dirOut = h2 => { const e = h2 >> 1, s0 = N.pstart[e], n = N.pcount[e], a = (h2 & 1) ? s0 + n - 1 : s0, b = (h2 & 1) ? s0 + n - 2 : s0 + 1; return Math.atan2(N.pts[b * 3 + 2] - N.pts[a * 3 + 2], N.pts[b * 3] - N.pts[a * 3]); };
+    const dirIn = h2 => { const e = h2 >> 1, s0 = N.pstart[e], n = N.pcount[e], a = (h2 & 1) ? s0 + 1 : s0 + n - 2, b = (h2 & 1) ? s0 : s0 + n - 1; return Math.atan2(N.pts[b * 3 + 2] - N.pts[a * 3 + 2], N.pts[b * 3] - N.pts[a * 3]); };
+    for (let guard = 0; guard < 200 && acc < dist; guard++) {
+      const node = N.endNode(h), into = dirIn(h), outs = (N.outD[node] || []).filter(o => (o >> 1) !== (h >> 1) && !/service|track|living_street/.test(N.clsName(o >> 1)));
+      if (!outs.length) break;
+      const scored = outs.map(o => ({ o, turn: Math.abs(wrap(dirOut(o) - into)), rank: this.G.traffic.rank?.[o >> 1] ?? 0 })).filter(c => c.turn < 1.9);
+      if (!scored.length) break;
+      scored.sort((a, b) => (a.turn - a.rank * 0.08) - (b.turn - b.rank * 0.08));
+      const pick = scored.length > 1 && R() < 0.25 ? scored[1] : scored[0];
+      h = pick.o; acc += N.len[h >> 1]; nodes.push(N.endNode(h)); hs.push(h);
+    }
+    return acc > 500 ? hs : null;
+  }
   route(car) {
-    const G = this.G, drive = e => (G.net.flags[e] & 16) && !/service|track|path|footway|living_street|residential/.test(G.net.clsName(e));
-    const start = G.net.nearest(car.x, car.z, 60, e => G.net.flags[e] & 16); if (!start) return null;
-    for (const [d, turn] of [[1800, 0], [1500, 0.35], [1500, -0.35], [2400, 0], [1100, 0.7], [1100, -0.7], [900, 0]]) {
-      const [tx, tz] = aheadPoint(car, d, turn), q = G.net.nearest(tx, tz, 500, drive); if (!q) continue;
-      const r = buildRace(G.net, [[start.x, start.z], [q.x, q.z]], { loop: false, name: 'Street race', id: 'street-' + (++this.seq), maxLen: 9000, limit: 150000 });
-      const v = r.venue; if (!v || v.length < 700) continue;
-      // (the line has to start the way you're going, not back behind you)
-      const L = v.line, a = L[0], b = L[Math.min(L.length - 1, 6)], hd = Math.atan2(b[2] - a[2], b[0] - a[0]);
-      if (Math.abs(wrap(hd - car.heading)) > 1.2) continue;
+    const G = this.G, N = G.net, why = this.why = [];
+    for (const d of [1800, 1800, 1300, 2500, 900]) {
+      const hs = this.walk(car, d); if (!hs) { why.push('walk ' + d); continue; }
+      const r = fromRoute(N, hs, [[car.x, car.z]], { loop: false, name: 'Street race', id: 'street-' + (++this.seq), maxLen: 1e6 });
+      const v = r.venue; if (!v) { why.push('race ' + d + ' ' + r.error); continue; }
+      // (the line cut to the race: from just behind you to `d` on, a long road being one long edge)
+      let i0 = 0, bd = 1e18; v.line.forEach((p, i) => { const q2 = (p[0] - car.x) ** 2 + (p[2] - car.z) ** 2; if (q2 < bd) { bd = q2; i0 = i; } });
+      const a = Math.max(0, i0 - 10); let i1 = i0, run = 0;
+      while (i1 + 1 < v.line.length && run < d) { run += Math.hypot(v.line[i1 + 1][0] - v.line[i1][0], v.line[i1 + 1][2] - v.line[i1][2]); i1++; }
+      if (run < 500) { why.push('short ' + d + ' ' + Math.round(run)); continue; }
+      v.line = v.line.slice(a, i1 + 1); v.start = i0 - a; v.length = Math.round(run);
+      const L = v.line;
       v.type = 'p2p'; v.custom = false; v.checkpoints = [L.length - 1];
       const V = prepare(v);
       V.dest = { x: V.X[V.n - 1], z: V.Z[V.n - 1] }; V.destName = (V.roads?.at?.(-1)) || 'the flag'; V.alts = [];
