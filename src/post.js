@@ -12,6 +12,7 @@ import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { fsr1 } from 'three/examples/jsm/tsl/display/FSR1Node.js';
+import { gsr } from './gsr.js';
 import { thermalView } from './thermal.js';
 import { createSky } from './sky.js';
 import { U } from './env.js';
@@ -129,6 +130,7 @@ export function createPost(G) {
   const th = thermalView(c, depth.r, U.t);
   const graded = vec4(mix(g.mul(vig), th.node, th.on), 1);
   let lowA = null, lowB = null;
+  const useGSR = (G.Q.get('upscaler') || G.lab?.upscaler || 'gsr') !== 'fsr1';
   if (useFSR) {
     // grade at internal resolution, then FSR 1 (edge-adaptive upsampling + contrast-adaptive sharpening) to full size.
     // On Medium (no AO/SSR), feed graded output directly into FSR 1 to avoid an extra full-screen RTT copy and FXAA pass
@@ -136,13 +138,15 @@ export function createPost(G) {
     lowA = rtt(graded, null, null, { resolutionScale: s });
     if (useAO || useSSR) {
       lowB = rtt(fxaa(lowA), null, null, { resolutionScale: s });
-      pipe.outputNode = fsr1(lowB, 0.66);   // RCAS: crisp detail without haloing edges
+      pipe.outputNode = useGSR ? gsr(lowB) : fsr1(lowB, 0.66);   // RCAS: crisp detail without haloing edges
     } else {
-      pipe.outputNode = fsr1(lowA, 0.62);
+      pipe.outputNode = useGSR ? gsr(lowA) : fsr1(lowA, 0.62);
     }
   } else pipe.outputNode = fxaa(graded);
+  // (v1.0) the graphics lab's upscaler: Snapdragon GSR in the final draw (gsr.js) or FSR 1's two extra passes
+  const upscaler = useFSR ? (useGSR ? 'GSR' : 'FSR 1') : 'FXAA (native)';
   return {
-    pipe, aoPass, ssrPass, strength, fsr: useFSR, thermal: th,
+    pipe, aoPass, ssrPass, strength, fsr: useFSR, thermal: th, upscaler,
     get scale() { return s; },
     setScale(v) {
       if (!useFSR || Math.abs(v - s) < 0.005) return;
@@ -179,27 +183,72 @@ export function createIBL(G) {
   let rt = null, t = 0;
   const pos = new THREE.Vector3();
   scene.environmentIntensity = 1;
+  // (v1.0) a refresh in steps, a frame each, so no one frame pays for it (it was a hitch every 12-30 s on a phone):
+  // the sky into a second ("back") target, then its blur levels one a frame, then one copy into the target the scene
+  // reflects. The scene's reflections never see a half-made one, and its environment texture never changes (a new
+  // one would rebuild every material).
+  let back = null, step = -1, nSteps = 0;
+  const swap = () => {
+    if (scene.environment !== rt.texture) {
+      // objects drawn before the first environment existed compiled without it: rebuild their materials once,
+      // or tiles loaded in the first seconds lack sky reflections their later neighbours have (a seam on water)
+      const first = !scene.environment;
+      scene.environment = rt.texture;
+      if (first) { const seen = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.needsUpdate = true; } }); }
+    }
+    U.ibl.value = 1;
+  };
+  const sliced = () => G.lab?.iblSlice !== false && typeof pmrem._applyGGXFilter === 'function' && typeof renderer.copyTextureToTexture === 'function';
   const api = {
     groundLum,
+    get stage() { return step < 0 ? 'idle' : `${step + 1}/${nSteps + 1}`; },
     update(dt, force = false) {
+      // a refresh under way: its next step
+      if (step >= 0) { api.step(); return; }
       t -= dt;
       if (t > 0 && !force) return;
-      // Avoid 6-face sky PMREM cubemap stalls mid-race once an environment already exists
+      // Avoid sky PMREM refreshes mid-race once an environment already exists
       if (!force && scene.environment && G.racing?.race?.state === 'racing') { t = 2; return; }
-      t = G.budget?.iblEvery || 8;    // (each refresh renders the sky six times and filters it: a stall on a phone)
+      t = G.budget?.iblEvery || 8;
       pos.copy(G.camera.position);
       sky.position.copy(pos); ground.position.copy(pos);
-      const prevTM = renderer.toneMapping;
-      rt = pmrem.fromScene(envScene, 0, 1, 2500, { size, position: pos, renderTarget: rt });
-      renderer.toneMapping = prevTM;
-      if (scene.environment !== rt.texture) {
-        // objects drawn before the first environment existed compiled without it: rebuild their materials once,
-        // or tiles loaded in the first seconds lack sky reflections their later neighbours have (a seam on water)
-        const first = !scene.environment;
-        scene.environment = rt.texture;
-        if (first) { const seen = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.needsUpdate = true; } }); }
+      // the first one (nothing to reflect yet), or the lab's switch off: all in one go, as before
+      if (!rt || !sliced() || force) {
+        const prevTM = renderer.toneMapping;
+        rt = pmrem.fromScene(envScene, 0, 1, 2500, { size, position: pos, renderTarget: rt });
+        renderer.toneMapping = prevTM;
+        swap(); return;
       }
-      U.ibl.value = 1;
+      step = 0; api.step();
+    },
+    step() {
+      const P = pmrem, prev = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), prevTM = renderer.toneMapping;
+      try {
+        if (step === 0) {
+          // the sky's six faces (a few thousand pixels: cheap) into the back target
+          P._setSize(size);
+          back ||= P._allocateTarget(true);
+          back.scissorTest = true;
+          P._init(back);
+          P._sceneToCubeUV(envScene, 1, 2500, back, pos);
+          nSteps = P._lodMeshes.length;   // (blur levels 1..n-1, then the copy)
+          step = 1;
+        } else if (step < nSteps) {
+          // one roughness level's GGX filter (two small passes)
+          const a = renderer.autoClear; renderer.autoClear = false;
+          P._applyGGXFilter(back, step - 1, step);
+          renderer.autoClear = a;
+          step++;
+        } else {
+          back.scissorTest = false; P._setViewport(back, 0, 0, back.width, back.height);
+          renderer.copyTextureToTexture(back.texture, rt.texture);
+          step = -1; swap();
+        }
+      } catch (e) {
+        // anything unexpected (a three update changing its insides): back to the one-go refresh for good
+        console.warn('ibl step', e); step = -1; if (G.lab) G.lab.iblSlice = false;
+      }
+      renderer.setRenderTarget(prev, face, mip); renderer.toneMapping = prevTM;
     },
   };
   return api;

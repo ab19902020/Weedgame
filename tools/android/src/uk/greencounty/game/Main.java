@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.GameManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.view.Display;
+import android.view.WindowManager.LayoutParams;
 import android.view.View;
 import android.view.InputDevice;
 import android.os.CombinedVibration;
@@ -137,6 +140,44 @@ public class Main extends Activity {
     }
     @JavascriptInterface public String chipset() { return Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : ""; }
     @JavascriptInterface public float refreshRate() { return getWindowManager().getDefaultDisplay().getRefreshRate(); }
+    // (v1.0) how close the phone is to thermal throttling, forecast 10 s ahead: 0 cool, 1.0 where it throttles hard
+    // (PowerManager.getThermalHeadroom, Android 11+). -1 when there's no forecast. The game trims its render scale a
+    // little from about 0.6 (gfxLab.js ThermalGov) so the GPU's clock is never cut from under it.
+    @JavascriptInterface public float thermalHeadroom() {
+      if (Build.VERSION.SDK_INT < 30) return -1f;
+      try {
+        PowerManager pm = getSystemService(PowerManager.class);
+        if (pm == null) return -1f;
+        float h = pm.getThermalHeadroom(10);
+        if (Float.isNaN(h)) {
+          // (no forecast on this phone: the current thermal status, mapped onto the same scale)
+          int st = pm.getCurrentThermalStatus();
+          return st <= PowerManager.THERMAL_STATUS_NONE ? 0.2f : st == PowerManager.THERMAL_STATUS_LIGHT ? 0.7f : st == PowerManager.THERMAL_STATUS_MODERATE ? 0.9f : 1.1f;
+        }
+        return h;
+      } catch (Exception ex) { return -1f; }
+    }
+    // (v1.0) the frame rate the game is pacing to: the display switches to the lowest mode of the same size whose
+    // refresh rate is a whole multiple of it (60 fps on a 120 Hz LTPO panel: 60 Hz, even pacing and less battery; 90
+    // or 120 fps: 90 or 120 Hz). 0 hands the choice back to the system.
+    @JavascriptInterface public boolean setFrameRate(final float fps) {
+      runOnUiThread(new Runnable() { public void run() {
+        try {
+          Display d = getWindowManager().getDefaultDisplay();
+          LayoutParams lp = getWindow().getAttributes();
+          if (fps <= 0) { lp.preferredDisplayModeId = 0; lp.preferredRefreshRate = 0; getWindow().setAttributes(lp); return; }
+          Display.Mode cur = d.getMode(), best = null;
+          for (Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() != cur.getPhysicalWidth() || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
+            float r = m.getRefreshRate(), k = r / fps;
+            if (r + 0.5f < fps || Math.abs(k - Math.round(k)) > 0.03f) continue;
+            if (best == null || r < best.getRefreshRate()) best = m;
+          }
+          if (best != null) { lp.preferredDisplayModeId = best.getModeId(); lp.preferredRefreshRate = best.getRefreshRate(); getWindow().setAttributes(lp); }
+        } catch (Exception ex) { /* a display that won't switch */ }
+      } });
+      return true;
+    }
     // a game controller's own rumble motors (DualShock 4, DualSense or any pad with them, over Bluetooth or USB):
     // strong is the low, heavy motor, weak the high one, 0..1, for ms milliseconds. False when there's no pad that can
     @JavascriptInterface public boolean rumble(float strong, float weak, int ms) {

@@ -6,7 +6,7 @@ import {
   mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, cos, dot, normalize, length, reflect, select,
   If, Loop, fwidth, int, cross, dFdx, dFdy, uniform, screenCoordinate, interleavedGradientNoise,
 } from 'three/tsl';
-import { U, noiseTex, coverTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH, NG } from './env.js';
+import { U, noiseTex, coverTex, aoTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH, NG } from './env.js';
 import { L, sAlbedo, sDetail, sAlbedoAT, perturb, perturbW, groundUV, worldToView, albedoTex } from './surfaces.js';
 import { BRAND_N, paletteBytes } from './brands.js';
 export const markFar = uniform(1e5);
@@ -34,6 +34,9 @@ export const shelter = Fn(([p]) => {
   const c = texture(coverTex, p.xz.sub(U.coverOrigin).div(COVER_N)).r;
   return step(p.y.add(0.4), c);
 });
+// (v1.0) contact AO at a point (contactAO.js, baked from the shelter raster): 1 in the open, down to about 0.4 at
+// the foot of a wall, in a narrow alley or under a canopy. Used as aoNode: it darkens the sky's light only.
+export const contactAO = Fn(([p]) => texture(aoTex, p.xz.sub(U.coverOrigin).div(COVER_N)).r);
 // snow lying (weather.js snowCover): it settles on whatever faces the sky, first in patches, then a full white
 // sheet; it thaws in patches too. hold: how readily a surface keeps it (roads are churned to slush by traffic)
 export const SNOW = vec3(0.84, 0.86, 0.9);
@@ -242,6 +245,7 @@ export function terrainMaterial() {
   m.colorNode = albedo.mul(cloudShadow(p));
   m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), wet), float(0.8), isWater), float(0.78), snowT);
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, float(0.9)), mix(normalWorld, waterN, 0.3), isWater));
+  m.aoNode = contactAO(p);   // (v1.0)
   m.emissiveNode = lightPool(p).mul(albedo);
   return m;
 }
@@ -352,6 +356,7 @@ export function groundMaterial() {
   const ripple = U.rain.mul(pud).mul(nz(p.xz.add(vec2(U.t.mul(0.31), U.t.mul(-0.2))), 1 / 0.6).r.sub(0.5).mul(0.25));
   const nFlat = normalize(vec3(ripple, 1, ripple.mul(0.7)));
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, mix(float(1.0), float(0.45), wet)), nFlat, smoothstep(0.3, 0.7, pud)));
+  m.aoNode = contactAO(p);   // (v1.0)
   m.emissiveNode = lightPool(p).mul(albedo.add(0.04)).add(wetReflection(p, nFlat, max(wet.mul(0.32), pud.mul(0.75)), pud));
   return m;
 }
@@ -400,6 +405,7 @@ export function markingMaterial() {
   m.envMapIntensity = 0.18;
   m.roughnessNode = mix(mix(mix(float(0.74), float(0.5), iron), float(0.28), wet), float(0.9), stud);
   const wetSky = wet.mul(float(1).sub(stud)).mul(mix(float(0.28), float(0.55), iron));
+  m.aoNode = contactAO(p);   // (v1.0: as the road under them)
   m.emissiveNode = lightPool(p).mul(albedo).add(skyReflection(p, vec3(0, 1, 0), wetSky)).add(studCol.mul(stud).mul(studNear).mul(U.night.mul(0.52).add(0.02)));
   return m;
 }
@@ -441,6 +447,7 @@ export function structMaterial() {
   m.roughnessNode = mix(mix(mix(d.b.mul(0.3).add(0.62), float(0.45), wet), float(0.35), steel), mix(propRough, float(0.3), wet), prop);
   m.metalnessNode = steel.mul(0.6);
   const leafy = step(2.5, s).mul(step(s, 3.5)).add(isPlant).min(1);
+  m.aoNode = contactAO(p);   // (v1.0)
   m.normalNode = perturb(normalWorld, d, mix(mix(float(0.9), float(0.35), prop.mul(float(1).sub(timber))), float(1.6), leafy));
   m.emissiveNode = lightPool(p).mul(albedo);
   return m;
@@ -907,6 +914,10 @@ export function buildingMaterial() {
   // held down further on shopfronts so plate glass shows stocked interiors cleanly without white horizon glare.
   const graze = pow(float(1).sub(max(dot(nW, viewDir()), 0)), 3);
   m.aoNode = mix(float(1), smoothstep(-0.05, 0.4, rW.y).mul(0.72).add(0.18).mul(float(1).sub(graze.mul(0.6))), glass.add(doorGlass).min(1));
+  // (v1.0) contact AO up the foot of a wall: the ground's, read just outside the wall, fading out over the first 2.2 m
+  // (u.y: height above the wall's base); roofs and everything else on the building untouched
+  { const aoG = contactAO(vec3(p.x.add(nW.x.mul(0.55)), p.y, p.z.add(nW.z.mul(0.55))));
+    m.aoNode = m.aoNode.mul(mix(float(1), mix(aoG, float(1), smoothstep(0, 2.2, u.y)), isWall)); }
   const plain = glass.add(frame).add(isDoor).add(sill).add(trimAll).add(balRail).add(slabs).min(1);
   m.normalNode = perturb(nW, d, mix(float(1.0), float(0.7), isRender).mul(float(1).sub(plain)).mul(float(1).sub(isRoof.mul(0.8))));
   const refl = skyReflection(p, nW, glass.mul(float(1).sub(balOcc)).mul(float(1).sub(graze.mul(0.62))).mul(mix(float(0.5), float(0.9), h1(roomSeed.mul(17.3)).max(shopFront))).mul(mix(mix(float(0.52), float(0.88), curtainW.add(ribbon.mul(0.5))), float(0.10), shopFront)).add(wet.mul(isRoof).mul(0.25)));

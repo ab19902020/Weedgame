@@ -34,6 +34,13 @@ export const BUDGETS = {
   // (the crowd is one instanced draw per level of detail, so these are cheap to draw; v0.40 raised them by about
   // two-thirds, to 75 / 130 / 200, and v0.41.1 by half again, 110 / 190 / 280, so the streets look lived in).
   // v0.75 quality targets: Low 480p @ 120 fps, Medium 720p @ 120 fps, High 1080p @ 60 fps.
+  // v1.0: every preset ran well on the phone; each just ran it hot (Medium flat out at 120, High with GTAO, SSR and
+  // grass). Balanced, between Medium and High, is what Auto picks on a phone: High's 1080p picture (the scene drawn
+  // at 50-82% of it, about 540-885 lines, and upscaled by GSR), its sky reflections, tree shadows and fuller streets,
+  // and the cheap substitutes for its expensive passes (contact AO, gfxLab.js, instead of GTAO; the two-level sun
+  // shadow reaching down the street), at a steady 60. boost (Balanced and Medium): above 60, to the screen's 90 or
+  // 120, only while the phone is cool (Android's thermal headroom under 45%) and the frames have room; back to 60 as
+  // soon as it warms (60%), and no new try for three cool minutes. Medium keeps its v0.99 picture.
   low: {
     r0: 200, r1: 440, tiles: 20, drawCalls: 95, tris: 200e3, people: 85, vehicles: 14, parkedMax: 3, bubble: 330, parkFill: 0.08, cloudSteps: 5,
     outH: 480, pixelRatio: [0.5, 0.85, 1.0], shadow: { size: 768, extent: 22, far: 380, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
@@ -44,7 +51,13 @@ export const BUDGETS = {
     r0: 240, r1: 600, tiles: 32, drawCalls: 150, tris: 380e3, people: 145, vehicles: 24, parkedMax: 5, bubble: 390, parkFill: 0.1, cloudSteps: 8,
     outH: 720, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
     treeDist: 200, treeNear: 76, lampDist: 170, signDist: 130, markDist: 270, vehicleDist: 350, peopleDist: 110,
-    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, bloomScale: 0.25, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 120, bushes: 0.4,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, bloomScale: 0.25, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.4,
+  },
+  balanced: {
+    r0: 280, r1: 720, tiles: 42, drawCalls: 200, tris: 540e3, people: 180, vehicles: 30, parkedMax: 7, bubble: 440, parkFill: 0.12, cloudSteps: 10,
+    outH: 1080, pixelRatio: [0.7, 1.1, 1.35], shadow: { size: 1280, extent: 44, far: 480, every: 2, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.82],
+    treeDist: 290, treeNear: 92, lampDist: 230, signDist: 170, markDist: 330, vehicleDist: 450, peopleDist: 130,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.22, bloomScale: 0.25, ibl: 48, iblEvery: 14, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.7,
   },
   high: {
     r0: 320, r1: 860, tiles: 54, drawCalls: 260, tris: 740e3, people: 220, vehicles: 40, parkedMax: 9, bubble: 500, parkFill: 0.14, cloudSteps: 12,

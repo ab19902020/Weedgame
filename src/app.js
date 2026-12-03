@@ -48,6 +48,7 @@ import { Save } from './save.js';
 import { deviceProfile, frameTarget, preferenceKey, presets, qualityFor, tuneGraphics } from './graphics.js';
 import { Perf } from './perf.js';
 import { RaceBench } from './raceBench.js';
+import { GfxLab, ThermalGov } from './gfxLab.js';
 import { Trains } from './trains.js';
 import { LampGlow } from './lampGlow.js';
 import { CarLights } from './carLights.js';
@@ -129,13 +130,16 @@ G.setQuality = choice => {
   url.searchParams.set('graphicsMenu','1');
   location.replace(url.href);
 };
-const target = () => frameTarget(G.device,G.Q.get('fps'),G.budget?.targetFps);
-const tuning = {fps:target(),quiet:0};
+// (v1.0) Medium's boost above 60: only while the phone isn't warm (no thermal reading counts as cool: one try)
+const target = () => frameTarget(G.device,G.Q.get('fps'),G.budget?.targetFps,!!G.budget?.boost && G.thermalGov?.cool !== false);
+// (a boost preset starts at 60 and earns the higher rate: six quiet windows in a row)
+const startFps = () => G.budget?.boost ? Math.min(60, target()) : target();
+const tuning = {fps:startFps(),quiet:0};
 G._fps = tuning.fps;
 addEventListener('gcdevicechange', () => {
   const previous = target();
   G.device = deviceProfile();
-  if (previous !== target()) { G._fps = tuning.fps = target(); tuning.quiet = 0; }
+  if (previous !== target()) { G._fps = tuning.fps = startFps(); tuning.quiet = 0; }
   if (G.hud && qualityFor(G.choice,G.device,G.touch) !== G.quality) G.setQuality(G.choice);
 });
 G.version = APP_VERSION;
@@ -200,6 +204,9 @@ G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y,
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
 G.raceBench = new RaceBench(G);   // the race benchmark (Dev → Race benchmark, ?bench=race; raceBench.js)
+G.gfxLab = new GfxLab(G);   // the graphics lab: A/B switches and the frame breakdown (gfxLab.js)
+G.thermalGov = new ThermalGov(G);   // (Android) a little less resolution as the phone heats
+if (G.Q.get('lab') === '1') setTimeout(() => G.gfxLab.toggle(true), 2500);   // (back from the lab's GPU-timing reload: the overlay up again)
 G.audio = new Audio(G);
 
 // ---------------------------------------------------------------- helpers
@@ -548,21 +555,29 @@ function step(dt, render) {
   if (!G.Q.get('fixedres')) {
     const ms = Math.min(250,G._renderMs);
     if (ms > 0) {
-      G._ema = G._ema ? G._ema*.92 + ms*.08 : ms;
+      const fastRes = G.lab?.dynres !== 'classic';
+      G._ema = G._ema ? G._ema*(fastRes ? .85 : .92) + ms*(fastRes ? .15 : .08) : ms;
       G._resT = (G._resT || 0) + ms/1000;
     }
     const overBudget = G._ema > (1000 / Math.max(1, tuning.fps)) * 1.15;
-    if (G._resT >= (overBudget ? 1.2 : 3)) {
+    const fastRes = G.lab?.dynres !== 'classic';
+    if (G._resT >= (fastRes ? (overBudget ? 0.5 : 1.5) : (overBudget ? 1.2 : 3))) {
       G._resT = 0;
       const fsr = G.post?.fsr;
       const [min,,max] = fsr ? G.budget.scale : G.budget.pixelRatio;
-      const hi = fsr ? max : Math.min(devicePixelRatio,max);
+      // (v1.0) the thermal governor's trim: a little less resolution as the phone heats, before Android throttles it
+      const trim = G.lab?.thermal !== false ? (G.thermalGov?.trim ?? 1) : 1;
+      const hi = Math.max(fsr ? min : 0.35, (fsr ? max : Math.min(devicePixelRatio,max)) * trim);
       const current = fsr ? G.post.scale : G.renderer.getPixelRatio();
       // (v0.91) a drone high up: the view is a still landscape and the street detail is shed, so the resolution holds
       // near full (a blurred view of the whole map was the worst of it)
       const floor = G.droneHigh ? hi : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
-      const next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1);
+      let next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1,fastRes);
+      if (next > hi) next = hi;   // (a trim coming in pulls the scale down at once)
       G._fps = tuning.fps;
+      // (v1.0) the display told the frame rate the game is pacing to: a 120 Hz screen running a 60 fps game drops to
+      // 60 Hz (even frame pacing, and battery), and back up when the game goes for 90 or 120 (Main.java)
+      if (G._hzHint !== tuning.fps) { G._hzHint = tuning.fps; try { globalThis.GCNative?.setFrameRate?.(tuning.fps); } catch { } }
       if (next !== current) {
         if (fsr) G.post.setScale(next);
         else { G.renderer.setPixelRatio(next); G.renderer.setSize(innerWidth,innerHeight); }
@@ -609,6 +624,11 @@ function step(dt, render) {
   G.droneSky.update(dt); G.thermal.update(dt);
   G.skyBake?.update(dt);
   G.ibl?.update(dt);
+  G.thermalGov.update(G.rawDt || dt);
+  // (v1.0) Medium's boost: back to 60 the moment the phone warms; another try only after three cool minutes
+  { const tg = G.thermalGov;
+    if (tg.cool === false && tuning.fps > 60) { tuning.fps = G._fps = 60; tuning.noProbe = true; tuning.heat = true; tuning.quiet = 0; }
+    else if (tg.cool === true && tuning.heat && tg.coolFor > 180) { tuning.heat = false; tuning.noProbe = false; tuning.quiet = 0; } }
   G.grass?.update(G.camera.position);
   G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
   if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
