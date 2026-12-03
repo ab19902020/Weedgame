@@ -195,7 +195,7 @@ export class Brothers {
   collideCircle(x, z, r, y) {
     const G = this.G;
     G.tiles.buildingsNear(x, z, r + 2, (P, s, n, top, base) => {
-      if (y > top - 0.3) return;
+      if (y > top - 0.3 || (y != null && base > y + 1.7)) return;   // (over it, or under it: a bridge's parapet overhead)
       // inside? push to nearest edge
       let best = 1e9, bx = 0, bz = 0;
       for (let i = 0, j = n - 1; i < n; j = i++) {

@@ -34,6 +34,11 @@ export const U = {
   // up to two enterable buildings you're stood near outside (interiors.js showcase): their real rooms show through their
   // ground-floor windows, whose panes are cut out of the outside wall there (shWD: width, depth, floor height, ceiling)
   shO0: uniform(new THREE.Vector2(0, 0)), shX0: uniform(new THREE.Vector2(1, 0)), shY0: uniform(new THREE.Vector2(0, 1)), shWD0: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn0: uniform(0),
+  // (v1.2) holes cars have knocked through walls, the four nearest the camera (buildingDamage.js): A (x, y, z of the foot of
+  // the hole's middle on the wall, half width), B (outward normal x z, height, seed), C (doorway along, half width,
+  // height, through)
+  bdA: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, -1e5, 0, 0))), bdB: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, 1, 0, 0))),
+  bdC: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, 0, 0, 0))), bdN: uniform(0),
   shO1: uniform(new THREE.Vector2(0, 0)), shX1: uniform(new THREE.Vector2(1, 0)), shY1: uniform(new THREE.Vector2(0, 1)), shWD1: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn1: uniform(0),
   moonDir: uniform(new THREE.Vector3(-0.3, 0.5, -0.2)),
   coverOrigin: uniform(new THREE.Vector2(0, 0)), // rain shelter raster origin (world xz of texel 0)

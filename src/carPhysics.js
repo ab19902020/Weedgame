@@ -33,6 +33,7 @@ import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
+import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
@@ -280,9 +281,11 @@ export class CarDynamics {
   gather(v, dt) {
     const G = this.G, c = this.cand; c.length = 0;
     const r = v.def.L / 2 + 2 + Math.hypot(v.ph.vx, v.ph.vz) * dt;
-    G.tiles.buildingsNear(v.x, v.z, r, (P, s, n, top, base) => {
+    const BD = G.buildingDamage && G.buildingDamage.list.length ? G.buildingDamage : null;
+    G.tiles.buildingsNear(v.x, v.z, r, (P, s, n, top, base, meta, bi) => {
       if (v.y > top - 0.35 || base > v.y + 1.6) return;
-      c.push({ k: n === 2 ? 'wall' : 'poly', P, s, n });
+      // (with the building's details, for a crash through its wall; and the holes already in it, which a car can go into)
+      c.push({ k: n === 2 ? 'wall' : 'poly', P, s, n, top, base, meta, bi, bd: BD && n > 2 ? BD.forRing(P, s) : null });
     });
     // lamp posts, trees, street furniture, hedges, fences and garden walls: breakables.js decides what gives way
     if (G.breakables) G.breakables.gather(v.x, v.z, v.y, r, c);
@@ -530,6 +533,8 @@ export class CarDynamics {
         for (const [lx, lz] of samples) {
           const [x, z] = toWorld(lx, lz);
           if (!pointInRing(Q, s, n, x, z)) continue;
+          // (v1.2) in a hole knocked through the wall: the room behind it holds the car, not the outside wall
+          if (c.bd) { const pc = this.G.buildingDamage.pocket(c.bd, x, z); if (pc === FREE) continue; if (pc) { contacts.push([x, z, pc[0], pc[1], pc[2] + 0.01, null]); continue; } }
           let best = 1e9, bx = 0, bz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
             const ax = Q[(s + j) * 2], az = Q[(s + j) * 2 + 1], ex = Q[(s + i) * 2] - ax, ez = Q[(s + i) * 2 + 1] - az, L2 = ex * ex + ez * ez || 1;
@@ -538,16 +543,18 @@ export class CarDynamics {
             if (d < best) { best = d; bx = px; bz = pz; }
           }
           const d = Math.sqrt(best) || 1e-4;
-          if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01]);
+          if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01, c]);
         }
-        // building corners poking into the car's sides
-        for (let i = 0; i < n; i++) {
-          const x = Q[(s + i) * 2], z = Q[(s + i) * 2 + 1], [lx, lz] = local(x, z);
-          if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) continue;
+        // building corners poking into the car's sides (and the broken jambs of a hole the car's gone into)
+        const corner = (x, z) => {
+          const [lx, lz] = local(x, z);
+          if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) return;
           const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
           if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]);
           else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
-        }
+        };
+        for (let i = 0; i < n; i++) corner(Q[(s + i) * 2], Q[(s + i) * 2 + 1]);
+        if (c.bd) for (const b of c.bd) if (b.D > 0.35) for (const sg of [-1, 1]) corner(b.cx + b.tx * sg * b.hwIn, b.cz + b.tz * sg * b.hwIn);
       } else if (c.k === 'wall') {
         const { P: Q, s } = c, ax = Q[s * 2], az = Q[s * 2 + 1], ex = Q[s * 2 + 2] - ax, ez = Q[s * 2 + 3] - az, L2 = ex * ex + ez * ez || 1;
         const T = c.T || 0.16;
@@ -585,19 +592,30 @@ export class CarDynamics {
     }
     // static contacts: resolve the deepest few
     contacts.sort((a, b) => b[4] - a[4]);
+    let broke = null;
     for (let i = 0; i < Math.min(4, contacts.length); i++) {
-      const [x, z, nx, nz, depth] = contacts[i];
+      const [x, z, nx, nz, depth, cc] = contacts[i];
+      if (broke && cc === broke) continue;   // (the wall it's just gone through)
       const cvx = v.x + fx * cgx, cvz = v.z + fz * cgx;
       const r0x = x - cvx, r0z = z - cvz;
       const vn = this.pointVel(ph, r0x, r0z, nx, nz);
+      let pass = 0;
       if (vn < 0) {
+        // (v1.2) hard enough into a building's wall, the wall gives (buildingDamage.js): a hole the shape of the hit, and
+        // at speed the car goes on through into the room behind, losing most of its speed to the bricks
+        if (cc && -vn > BREACH_SPEED && this.G.buildingDamage && !(v.racer && this.G.racing?.race)) {
+          const r = this.G.buildingDamage.hit(v, x, z, -vn, nx, nz, cc);
+          if (r && r.pass > 0) { pass = r.pass; broke = cc; }
+        }
         const before = [ph.vx, ph.vz];
         // (a driven car glancing off a wall slides along it and keeps most of its speed; a square hit still stops it)
         const vt = byPlayer ? this.pointVel(ph, r0x, r0z, -nz, nx) : 0;
-        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
+        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn * (1 - pass), pass ? 0 : byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
+        if (pass) this.events.push({ x, z, speed: -vn });
         this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
       }
+      if (pass) continue;
       // grinding along: sparks from the contact
       if (i === 0 && this.G.breakables) { const tv = Math.abs(this.pointVel(ph, r0x, r0z, -nz, nx)); if (tv > 4) this.G.breakables.scrape(x, v.y || 0, z, ph.vx, ph.vz, tv); }
       v.x += nx * Math.min(depth, 0.5) * 0.85; v.z += nz * Math.min(depth, 0.5) * 0.85;
@@ -693,7 +711,7 @@ export class CarDynamics {
     const [x, z, nx, nz] = contacts[k];
     const r0x = x - (v.x + fx * cgx), r0z = z - (v.z + fz * cgx);
     const closing = -this.pointVel(ph, r0x, r0z, nx, nz);
-    if (!breaks(b, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race))) { if (closing > 4) this.G.breakables?.bump(b, closing); return; }
+    if (!breaks(b, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race))) { if (closing > 4) this.G.breakables?.bump(b, closing, nx, nz); return; }
     contacts.length = n0;
     const loss = this.G.breakables.smash(b, v, x, z, nx, nz, closing);
     const rn = r0x * nz - r0z * nx, j = loss / (1 / P.m + rn * rn / P.Iz * 0.35);

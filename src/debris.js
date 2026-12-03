@@ -22,6 +22,11 @@ const KINDS = {
   trim: { s: [0.9, 0.05, 0.12], v: 0.3, drag: 0.15, bounce: 0.25, life: 90, col: [0.025, 0.025, 0.028] },   // bumper trim / grille
   panel: { s: [0.95, 0.025, 0.62], v: 0.35, drag: 0.35, bounce: 0.22, life: 150, col: [0.03, 0.028, 0.026] }, // a bonnet, a door skin (vehicleFire.js)
   chunk: { s: [0.24, 0.15, 0.2], v: 0.5, drag: 0.04, bounce: 0.18, life: 150, col: [0.045, 0.043, 0.04] },     // lumps of the engine and the running gear
+  // (v1.2) what comes off a car in a crash
+  lens: { s: [0.07, 0.012, 0.05], v: 0.3, drag: 0.4, bounce: 0.3, life: 30, col: [0.75, 0.78, 0.8] },          // headlamp / tail-lamp lens
+  mirror: { s: [0.22, 0.13, 0.11], v: 0.2, drag: 0.15, bounce: 0.3, life: 120, col: [0.03, 0.03, 0.03] },      // a wing mirror
+  bumper: { s: [1.55, 0.24, 0.16], v: 0.15, drag: 0.12, bounce: 0.2, life: 150, col: [0.03, 0.03, 0.03] },    // a bumper cover
+  hubcap: { s: [0.36, 0.035, 0.36], v: 0.1, drag: 0.08, bounce: 0.45, life: 120, col: [0.62, 0.63, 0.65] },  // a wheel trim, rolling away
 };
 
 export class Debris {

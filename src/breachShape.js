@@ -1,0 +1,81 @@
+// (v1.2) The shape of a hole a car knocks through a building's wall, and the pocket behind it the car can drive into.
+// No three.js here: buildingDamage.js builds the hole's broken edges and the room behind it from these, carPhysics.js
+// asks pocketContact where the car may go, the building shader (materials.js buildingBreach) cuts the same outline
+// out of the façade, and the unit tests load it.
+//
+// A breach lives in its wall's frame: al along the wall (t = (nz, -nx)), vy up from the foot of the wall, ac out from
+// the wall's face (n, outward; negative inside the building). Its outline is a ragged arch: jagged sides that wander
+// in and out with height, and a broken top that sags towards the corners.
+
+// half width of the hole at height vy on one side (side: -1 left, 1 right) — the same sums as the shader
+export function jagHalfW(hw, vy, s, side) {
+  return hw * (1 + 0.12 * Math.sin(vy * 5.1 + s * 40 + side * 2.1) + 0.06 * Math.sin(vy * 13.7 + s * 90 + side * 1.3));
+}
+// the hole's top at a point al along the wall
+export function jagTop(hh, hw, al, s) {
+  const q = al / Math.max(hw, 0.1);
+  return hh * (1 + 0.08 * Math.sin(al * 4.3 + s * 17) + 0.05 * Math.sin(al * 11.9 + s * 53)) * (1 - 0.2 * Math.min(1.4, q * q));
+}
+// is the point (al, vy) on the wall inside the hole (or the doorway it took with it)?
+export function inBreach(b, al, vy) {
+  if (b.door && Math.abs(al - b.door.al) < b.door.hw && vy > -0.2 && vy < b.door.h) return true;
+  const side = al >= 0 ? 1 : -1;
+  return vy > -0.6 && Math.abs(al) < jagHalfW(b.hw, vy, b.s, side) && vy < jagTop(b.hh, b.hw, al, b.s);
+}
+// the outline as points (al, vy), up the left side, across the top and down the right, every ~step metres
+export function outline(b, step = 0.12) {
+  const pts = [], s = b.s;
+  const topAt = al => jagTop(b.hh, b.hw, al, s);
+  // the sides: where the jagged half width meets the top (solve along vy until it passes the top)
+  const side = sd => {
+    const out = [];
+    for (let vy = 0; vy < b.hh * 1.2; vy += step) {
+      const al = sd * jagHalfW(b.hw, vy, s, sd);
+      if (vy > topAt(al)) break;
+      out.push([al, vy]);
+    }
+    return out;
+  };
+  const L = side(-1), R = side(1);
+  pts.push(...L);
+  const a0 = L.length ? L[L.length - 1][0] : -b.hw, a1 = R.length ? R[R.length - 1][0] : b.hw;
+  const n = Math.max(2, Math.ceil((a1 - a0) / step));
+  for (let k = 0; k <= n; k++) { const al = a0 + (a1 - a0) * k / n; pts.push([al, topAt(al)]); }
+  pts.push(...R.reverse());
+  return pts;
+}
+
+// How big a hole: from the car (width W, length L, height H, m), how squarely it hit (cosA: 1 head on) and how fast
+// (closing speed, m/s). Below 8 m/s a wall takes it. Up to 13 m/s the bricks go in at bumper height; harder than that
+// the car goes through, the hole as wide as it is and as tall as its roof.
+export const BREACH_SPEED = 8, THROUGH_SPEED = 13;
+export function breachSize(W, L, H, cosA, speed) {
+  if (speed < BREACH_SPEED) return null;
+  const c = Math.max(0, Math.min(1, cosA)), sA = Math.sqrt(1 - c * c);
+  const eff = Math.min(W * c + L * sA * 0.55, W + 1.4);            // a glancing hit opens a longer, lower gash
+  const hw = Math.max(0.55, Math.min(2.2, eff / 2 + 0.2 + (speed - BREACH_SPEED) * 0.025));
+  const through = speed >= THROUGH_SPEED && c > 0.55;
+  const hh = through ? Math.max(1.6, Math.min(2.45, H + 0.35 + (speed - THROUGH_SPEED) * 0.02)) : Math.min(1.05, 0.62 + (speed - BREACH_SPEED) * 0.08);
+  return { hw, hh, through };
+}
+
+// Where a car may go once the hole is there. b: { cx, cz, nx, nz, tx, tz, hwIn, D } (D: how far in the pocket runs,
+// hwIn: its half width). For a point (x, z) of the car inside the building's outline: null if the pocket has nothing
+// to say about it (the building's own walls hold it), FREE if it's in the pocket, or the push [nx, nz, depth] that
+// puts it back in the pocket (or back out through the wall beside the hole).
+export const FREE = Object.freeze(['free']);
+export function pocketContact(b, x, z) {
+  const dx = x - b.cx, dz = z - b.cz, al = dx * b.tx + dz * b.tz, ac = dx * b.nx + dz * b.nz;
+  if (ac > 0.3 || -ac > b.D + 1.5 || Math.abs(al) > b.hwIn + 1.2) return null;
+  const inX = b.hwIn - Math.abs(al), inZ = b.D + ac;
+  if (inX >= 0 && inZ >= 0) return FREE;
+  let best = null;
+  const take = (nx, nz, d) => { if (!best || d < best[2]) best = [nx, nz, d]; };
+  if (inZ < 0) take(b.nx, b.nz, -inZ);                                       // the room's back wall
+  if (inX < 0) {
+    const sg = al >= 0 ? 1 : -1;
+    take(-sg * b.tx, -sg * b.tz, -inX);                                      // the jamb / the room's side wall
+    if (-ac < 0.45) take(b.nx, b.nz, Math.max(0, -ac) + 0.01);              // still in the wall beside the hole: out
+  }
+  return best;
+}

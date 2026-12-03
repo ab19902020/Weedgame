@@ -1,0 +1,156 @@
+// v1.2: footpaths (no ledges where a pavement meets its neighbours, railings where a walkway stands over a drop, parapets
+// that stop you walking off a bridge but not in the road) and crash destruction (a car knocks a hole in a house the
+// shape of the crash and drives into the room behind it; a front door in the way is thrown; garden walls break
+// where they were hit; cars shed their lamps, mirrors and bumpers).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import * as THREE from 'three/webgpu';
+import { jagHalfW, jagTop, outline, inBreach, breachSize, pocketContact, FREE, BREACH_SPEED } from '../../../src/breachShape.js';
+import { BuildingDamage } from '../../../src/buildingDamage.js';
+import { CarDynamics } from '../../../src/carPhysics.js';
+import { MODELS } from '../../../src/vehicles.js';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+test('the hole is the size of the crash: none under 8 m/s, bumper-high below 13, the whole car above', () => {
+  const { W, L, H } = MODELS.hatch ? { W: 1.74, L: 4.05, H: 1.47 } : {};
+  assert.equal(breachSize(W, L, H, 1, BREACH_SPEED - 0.5), null);
+  const low = breachSize(W, L, H, 1, 10);
+  assert.ok(low && !low.through && low.hh <= 1.05 && low.hw >= W / 2, JSON.stringify(low));
+  const big = breachSize(W, L, H, 1, 22);
+  assert.ok(big.through && big.hh >= H + 0.3 && big.hw * 2 > W + 0.4, JSON.stringify(big));
+  // a glancing blow: a longer gash, and the car doesn't go in
+  const graze = breachSize(W, L, H, 0.3, 22);
+  assert.ok(!graze.through && graze.hw > big.hw * 0.9, JSON.stringify(graze));
+});
+
+test('the hole\'s ragged outline: the points just inside it are in the hole, those just outside are wall', () => {
+  for (const s of [0.13, 0.5, 0.91]) {
+    const b = { hw: 1.2, hh: 2.0, s, door: null };
+    const pts = outline(b, 0.1);
+    assert.ok(pts.length > 30, 'a detailed outline');
+    // every outline point is on the edge: hole on one side of it, wall on the other, within 5 cm
+    for (const [al, vy] of pts) {
+      if (vy < 0.05) continue;
+      const around = Array.from({ length: 12 }, (_, k) => inBreach(b, al + 0.05 * Math.cos(k * Math.PI / 6), vy + 0.05 * Math.sin(k * Math.PI / 6)));
+      assert.ok(around.includes(true) && around.includes(false), `on the edge at (${al.toFixed(2)}, ${vy.toFixed(2)})`);
+    }
+    assert.ok(inBreach(b, 0, b.hh * 0.5) && !inBreach(b, b.hw * 1.3, 0.5) && !inBreach(b, 0, b.hh * 1.2));
+    // jagged, not a rectangle
+    const ws = [0.3, 0.7, 1.1, 1.5].map(vy => jagHalfW(b.hw, vy, s, 1));
+    assert.ok(Math.max(...ws) - Math.min(...ws) > 0.08, 'the sides wander');
+    assert.ok(jagTop(b.hh, b.hw, 0, s) > jagTop(b.hh, b.hw, b.hw, s), 'the top sags to the corners');
+  }
+  // a doorway the hole took is cut out whole
+  const d = { hw: 0.8, hh: 1.0, s: 0.3, door: { al: 1.2, hw: 0.5, h: 2.1 } };
+  assert.ok(inBreach(d, 1.2, 1.9) && !inBreach(d, 1.2, 2.2));
+});
+
+test('the pocket behind the hole: free inside, pushed back by the room\'s far wall and the jambs', () => {
+  const b = { cx: 0, cz: 0, nx: -1, nz: 0, tx: 0, tz: 1, hwIn: 1.0, D: 3 };   // wall along z at x = 0, building to +x
+  assert.equal(pocketContact(b, 1.5, 0.5), FREE);
+  const back = pocketContact(b, 3.4, 0);
+  assert.ok(back && back[0] === -1 && Math.abs(back[2] - 0.4) < 1e-9, 'the back wall pushes it out towards the hole');
+  const side = pocketContact(b, 1.5, 1.3);
+  assert.ok(side && side[1] < 0 && Math.abs(side[2] - 0.3) < 1e-9, 'the side pushes it back into the room');
+  const wall = pocketContact(b, 0.1, 1.6);
+  assert.ok(wall && wall[0] === -1 && wall[2] < 0.15, 'in the wall beside the hole: out the way it came');
+  assert.equal(pocketContact(b, 1.5, 5), null, 'far along the wall: none of its business');
+});
+
+// a house 10 m square at x 10..20, z -5..5 (its front door in the west wall, at z 0), and a car driven at it
+function crashInto(speed, model = 'hatch') {
+  const ring = new Float32Array([10, -5, 10, 5, 20, 5, 20, -5]);
+  const meta = new Float32Array([1, 2.7, 10, 0, -1, 0, 321, 0]);   // a house; storey 2.7 m; door at (10, 0) facing -x; seed; front wall 0
+  const scene = new THREE.Scene(), bursts = [];
+  const G = {
+    scene, world: { s: { wet: 0 }, cur: { rain: 0 }, day: 1 }, events: { emit: () => {} }, time: 0,
+    camera: { position: new THREE.Vector3(0, 2, 0) },
+    tiles: { listeners: [], landcover: () => 1, ground: () => 0, tileAt: () => null,
+      buildingsNear(x, z, r, cb) { cb(ring, 0, 4, 7, 0, meta, 0); } },
+    traffic: { list: [] },
+    breakables: { debris: { burst: (k, n) => bursts.push([k, n]), spark() {} }, sound() {}, moving: [], crash() {}, scrape() {}, gather() {} },
+  };
+  G.buildingDamage = new BuildingDamage(G);
+  const d = new CarDynamics(G);
+  const v = { id: 'p', model, def: MODELS[model], x: 10 - MODELS[model].L / 2 - 0.6, y: 0, z: 0, heading: 0, sp: 0, v: 0, player: true };
+  d.ph(v); v.ph.vx = speed; v.sp = speed;
+  let maxIn = -9;
+  for (let i = 0; i < 150; i++) { G.time += 1 / 60; d.drive(v, 1 / 60, { throttle: 0, brake: 0, steer: 0, assists: 1 }); maxIn = Math.max(maxIn, v.x + MODELS[model].L / 2 - 10); }
+  return { G, v, maxIn, bursts, list: G.buildingDamage.list };
+}
+
+test('a car at 20 mph knocks the bricks in at bumper height and stops at the wall', () => {
+  const r = crashInto(10);
+  assert.equal(r.list.length, 1, 'a hole');
+  const b = r.list[0];
+  assert.ok(!b.through && b.hh <= 1.05, `a low hole (${b.hh.toFixed(2)} m)`);
+  assert.ok(r.maxIn < 0.6, `the car stays out (${r.maxIn.toFixed(2)} m in)`);
+  assert.ok(r.bursts.some(([k]) => k === 'brick'), 'bricks fly');
+});
+
+test('a car at 50 mph goes through: a hole as big as the car, the door thrown, into the room and no further', () => {
+  const r = crashInto(22);
+  assert.equal(r.list.length, 1);
+  const b = r.list[0];
+  assert.ok(b.through && b.hh > MODELS.hatch.H && 2 * b.hw > MODELS.hatch.W, `hole ${(2 * b.hw).toFixed(2)} x ${b.hh.toFixed(2)} m`);
+  assert.ok(Math.abs(b.cz) < 0.3, `centred where the car hit (${b.cz.toFixed(2)})`);
+  assert.ok(b.door, 'the front door went with it');
+  assert.ok(r.maxIn > 1.2, `the car's in the room (${r.maxIn.toFixed(2)} m)`);
+  assert.ok(r.maxIn < b.D + 0.3, `but stopped by its far wall (${r.maxIn.toFixed(2)} of ${b.D.toFixed(2)} m)`);
+  assert.ok(b.mesh && b.mesh.geometry.attributes.position.count > 300, 'the broken edge and the room are built');
+  assert.ok(r.bursts.some(([k]) => k === 'glass'), "the door's glass");
+});
+
+test('garden walls break where the car went through, a car\'s width, and the rest stands', async () => {
+  const { Breakables } = await import('../../../src/breakables.js');
+  // an 8 m garden wall along x (0..8) at z 0, 0.9 m high, in one struct-mesh section
+  const geo = new THREE.BoxGeometry(8, 0.9, 0.22).translate(4, 0.45, 0).toNonIndexed();
+  geo.setAttribute('surf', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+  const n = geo.attributes.position.count;
+  const t = { key: 'k', data: { ox: 0, oz: 0, brk: new Float32Array([9, 0, n, 0, 0, 8, 0, 0.22, 0.9, 0, 0, 0, 0, 0]) }, group: new THREE.Group(), structMesh: new THREE.Mesh(geo) };
+  const G = { scene: new THREE.Scene(), time: 0, tiles: { listeners: [], tiles: new Map([['k', t]]), ground: () => 0, tileAt: () => t, mats: { struct: new THREE.MeshBasicMaterial() } } };
+  const B = new Breakables(G);
+  const e = [...t.brkGrid.values()].flat().find(o => o.kind === 9);
+  const v = { x: 3, z: -2.5, y: 0, heading: Math.PI / 2, def: MODELS.hatch, ph: { vx: 0, vz: 14 } };
+  B.smash(e, v, 3.2, -0.1, 0, -1, 14);
+  assert.ok(e.broken);
+  const stubs = [...new Set([...t.brkGrid.values()].flat())].filter(o => o.mesh);
+  assert.equal(stubs.length, 2, 'the wall either side still stands');
+  const box = o => { o.mesh.geometry.computeBoundingBox(); return o.mesh.geometry.boundingBox; };
+  const [L, R] = stubs.sort((p, q) => p.ax - q.ax);
+  assert.ok(box(L).max.x < 3 - 0.9 && box(L).max.x > 3 - 2.5, `left piece ends at ${box(L).max.x.toFixed(2)}`);
+  assert.ok(box(R).min.x > 3 + 0.9 && box(R).min.x < 3 + 2.5, `right piece starts at ${box(R).min.x.toFixed(2)}`);
+  assert.ok(Math.abs(box(L).min.x) < 1e-6 && Math.abs(box(R).max.x - 8) < 1e-6, 'to the ends of the run');
+  assert.ok(L.c && L.c.k === 'wall' && Math.abs(L.bx - box(L).max.x) < 1e-6, 'and still a wall to a car');
+  // and the piece left standing can be knocked down in its turn
+  const v2 = { x: 1, z: -2.5, y: 0, heading: Math.PI / 2, def: MODELS.hatch, ph: { vx: 0, vz: 14 } };
+  B.smash(L, v2, 1, -0.1, 0, -1, 14);
+  assert.ok(L.broken && !L.mesh);
+});
+
+test('the tile worker hands over each building\'s front door for a crash through it', () => {
+  const src = fs.readFileSync(path.join(root, 'src/tileWorker.js'), 'utf8');
+  assert.ok(/g\.colMeta = new Float32Array\(colMeta\)/.test(src));
+  assert.ok(/colMeta\.push\(clsCode, floorH, dx \+ ox, dz \+ oz, nx, nz, seed, front\)/.test(src));
+});
+
+// the footpath audit over Reading's centre (the station, Friar Street, the Oracle riverside)
+let fp = null;
+const runFootpaths = () => {
+  if (fp) return fp;
+  const out = path.join(fs.mkdtempSync('/tmp/fpaudit-'), 'a.json');
+  spawnSync(process.execPath, ['--no-warnings', path.join(root, 'tools/test/footpathAudit.mjs'), '--tiles=-30_-10,-30_-9,-31_-9,-29_-10', `--out=${out}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  return (fp = JSON.parse(fs.readFileSync(out, 'utf8')));
+};
+test('footpaths in the town centre: no holes, railings along the drops, few unguarded ones left', () => {
+  const t = runFootpaths().totals;
+  assert.equal(t.hole || 0, 0, 'nowhere to fall through');
+  assert.ok((t.railM || 0) > 400, `railings and parapets: ${Math.round(t.railM || 0)} m`);
+  assert.ok((t.drop || 0) < 40, `unguarded drops: ${t.drop}`);
+  assert.equal(t.hump || 0, 0, 'no paving that rises and falls back over a few metres');
+  assert.ok((t.step || 0) < 600, `steps: ${t.step} (genuine level changes: platform edges, a bridge approach over the towpath)`);
+});

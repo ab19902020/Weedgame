@@ -8,6 +8,7 @@ import { CarDynamics } from './carPhysics.js';
 import { seatVehiclePose } from './drivingSurface.js';
 import { TyreFx } from './skidmarks.js';
 import { Breakables } from './breakables.js';
+import { BuildingDamage } from './buildingDamage.js';
 import { HeroCars } from './heroCars.js';
 import { Cockpit } from './carInterior.js';
 import { Input } from './input.js';
@@ -161,6 +162,7 @@ G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
+G.buildingDamage = new BuildingDamage(G);   // (v1.2) cars through walls: the hole, the room behind, the door thrown
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.props = new PropVehicles(G.scene);   // (v0.93) the farm's backhoe (propVehicles.js)
@@ -450,6 +452,7 @@ function step(dt, render) {
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);
+  G.buildingDamage.update(dt);
   if (!inRace) {
     G.buses.update(dt, G.focus, camInfo);
     G.peds.update(dt, G.focus, camInfo);

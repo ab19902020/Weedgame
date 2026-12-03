@@ -35,17 +35,8 @@ export class Breakables {
   // ------------------------------------------------------------------ indexing
   index(t) {
     if (t.brkGrid || !t.data || t.data.lod) return;
-    const grid = t.brkGrid = new Map(), ox = t.data.ox, oz = t.data.oz;
-    const add = e => {
-      e.t = t;
-      const x0 = Math.min(e.ax ?? e.x, e.bx ?? e.x) - 2, x1 = Math.max(e.ax ?? e.x, e.bx ?? e.x) + 2;
-      const z0 = Math.min(e.az ?? e.z, e.bz ?? e.z) - 2, z1 = Math.max(e.az ?? e.z, e.bz ?? e.z) + 2;
-      for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
-        const k = cx * 65536 + cz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(e);
-      }
-      // the collision shape carPhysics tests: a post (circle) or a thick segment
-      e.c = e.ax != null ? { k: 'wall', P: new Float32Array([e.ax, e.az, e.bx, e.bz]), s: 0, n: 2, T: e.T, b: e } : { k: 'post', x: e.x, z: e.z, r: e.r, b: e };
-    };
+    t.brkGrid = new Map();
+    const ox = t.data.ox, oz = t.data.oz, add = e => this.add(t, e);
     const B = t.data.brk;
     if (B) for (let i = 0; i < B.length; i += BR) {
       const kind = B[i], e = { kind, S: SPEC[kind], v0: B[i + 1], vn: B[i + 2], h: B[i + 8], y: B[i + 13], w0: B[i + 9], wn: B[i + 10], s0: B[i + 11], sn: B[i + 12] };
@@ -56,6 +47,17 @@ export class Breakables {
     if (t.lamps) t.lamps.forEach((L, i) => { const lp = t.data.lamps; add({ kind: 20, S: SPEC[20], i, x: lp[i * 4] + ox, z: lp[i * 4 + 2] + oz, y: lp[i * 4 + 1], ang: lp[i * 4 + 3], r: 0.11, h: 8 }); });
     if (t.trees) t.trees.forEach(([x, z, H], i) => { const k = H < YOUNG ? 21 : 23; add({ kind: k, S: SPEC[k], i, x, z, y: t.data.trees[i * 4 + 1], r: 0.12 * (1 + H / 14), h: H }); });
     if (t.bushPos) for (let j = 0; j < t.bushPos.length; j += 4) add({ kind: 22, S: SPEC[22], i: t.bushPos[j + 3], x: t.bushPos[j], z: t.bushPos[j + 1], y: 0, r: t.bushPos[j + 2] });
+  }
+  add(t, e) {
+    const grid = t.brkGrid;
+    e.t = t;
+    const x0 = Math.min(e.ax ?? e.x, e.bx ?? e.x) - 2, x1 = Math.max(e.ax ?? e.x, e.bx ?? e.x) + 2;
+    const z0 = Math.min(e.az ?? e.z, e.bz ?? e.z) - 2, z1 = Math.max(e.az ?? e.z, e.bz ?? e.z) + 2;
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+      const k = cx * 65536 + cz; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(e);
+    }
+    // the collision shape carPhysics tests: a post (circle) or a thick segment
+    e.c = e.ax != null ? { k: 'wall', P: new Float32Array([e.ax, e.az, e.bx, e.bz]), s: 0, n: 2, T: e.T, b: e } : { k: 'post', x: e.x, z: e.z, r: e.r, b: e };
   }
   // candidates near a car for carPhysics.gather (skips broken ones and things on another level)
   gather(x, z, y, r, out) {
@@ -102,6 +104,13 @@ export class Breakables {
     const loss = carLoss(e, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race));
     const after = Math.max(0, closing - loss);
     const y0 = (this.G.tiles.ground(x, z, v.y) ?? v.y);
+    if (e.kind === 9 && e.ax != null) {
+      // (v1.2) a garden wall breaks where the car went through it, a car's width (wider on the slant), not the whole run
+      const ex = e.bx - e.ax, ez = e.bz - e.az, L = Math.hypot(ex, ez) || 1, ux = ex / L, uz = ez / L;
+      const cosA = Math.abs(dx * -uz + dz * ux), W = v.def?.W || 1.8;
+      const tCar = (v.x - e.ax) * ux + (v.z - e.az) * uz, tHit = (x - e.ax) * ux + (z - e.az) * uz;
+      e._gap = [tHit + (tCar - tHit) * cosA, Math.min(2.4, W / 2 / Math.max(0.45, cosA) + 0.3 + Math.random() * 0.3), L, ux, uz];
+    }
     if (e.kind === 20) this.lamp(e, dx, dz, closing);
     else if (e.kind === 21) this.tree(e, dx, dz, closing);
     else if (e.kind === 22) this.bush(e, dx, dz, closing);
@@ -112,13 +121,16 @@ export class Breakables {
     return loss;
   }
   // a hard hit on something that doesn't give: mature trees shed leaves
-  bump(e, closing) {
+  bump(e, closing, nx = 0, nz = 0) {
     const now = performance.now();
     if (e.kind !== 23 || closing < 4 || now - (e._bt || 0) < 900) return;
     e._bt = now;
-    this.debris.burst('leaf', Math.min(60, Math.round(closing * 4)), e.x, e.y + e.h * 0.7, e.z, 0, 0, 0, 2.2);
-    this.debris.burst('twig', Math.round(closing / 3), e.x, e.y + e.h * 0.6, e.z, 0, 0, 0, 1.5);
-    this.sound('leaves', e.x, e.z, 0.7);
+    // (v1.2) the whole tree shakes from the hit (away from the car), bark flies off the trunk where it struck
+    this.sway(e, -nx || Math.random() - 0.5, -nz || Math.random() - 0.5, closing);
+    this.debris.burst('leaf', Math.min(90, Math.round(closing * 5)), e.x, e.y + e.h * 0.7, e.z, 0, 0, 0, 2.4);
+    this.debris.burst('twig', Math.round(closing / 2.5), e.x, e.y + e.h * 0.6, e.z, 0, 0, 0, 1.6);
+    if (closing > 7) this.debris.burst('splinter', Math.min(10, Math.round(closing / 2)), e.x + nx * e.r, e.y + 0.6, e.z + nz * e.r, nx * 2, 1.4, nz * 2, 1.6, [0.2, 0.15, 0.1]);
+    this.sound(closing > 10 ? 'tree' : 'leaves', e.x, e.z, 0.7);
   }
   // ------------------------------------------------------------------ gunfire (combat.js)
   // the first unbroken thing along a shot from o in direction d (unit) within `range`: { t, e } or null. Posts are
@@ -213,7 +225,17 @@ export class Breakables {
     T.crowns.getMatrixAt(e.i, mc); T.trunks.getMatrixAt(e.i, mt);
     this.topple({ t, e, inst: [[T.crowns, mc], [T.trunks, mt]], pivot: new THREE.Vector3(e.x - t.data.ox, e.y, e.z - t.data.oz), dx, dz, h: e.h * 0.8, closing });
     this.debris.burst('leaf', 40, e.x, e.y + e.h * 0.6, e.z, dx * closing * 0.2, 0, dz * closing * 0.2, 2);
-    this.debris.burst('splinter', 5, e.x, e.y + 0.6, e.z, dx * closing * 0.3, 1.5, dz * closing * 0.3, 2);
+    this.debris.burst('splinter', 9, e.x, e.y + 0.5, e.z, dx * closing * 0.3, 1.5, dz * closing * 0.3, 2);
+    // (v1.2) the trunk snaps a little above the ground: a splintered stump stays where it stood
+    if (!this.stumpGeo) {
+      const g = new THREE.CylinderGeometry(1, 1.15, 1, 9, 1, false), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) if (P.getY(i) > 0.4) P.setY(i, 0.5 + 0.35 * Math.sin(i * 2.7) + 0.2 * Math.sin(i * 7.1));   // the snapped top
+      g.computeVertexNormals();
+      this.stumpGeo = g; this.stumpMat = new THREE.MeshStandardNodeMaterial({ color: 0x3a2c1e, roughness: 0.95 });
+    }
+    const st = new THREE.Mesh(this.stumpGeo, this.stumpMat), r = Math.max(0.06, e.r * 0.85), h = 0.35 + Math.random() * 0.25;
+    st.scale.set(r, h, r); st.position.set(e.x - t.data.ox, e.y + h / 2 - 0.05, e.z - t.data.oz); st.rotation.y = Math.random() * 6.28;
+    st.castShadow = true; t.group.add(st);
   }
   bush(e, dx, dz, closing) {
     this.flattenBush(e.t, e.i, dx, dz);
@@ -230,22 +252,37 @@ export class Breakables {
   }
   // struct-mesh props: lift the piece out of the merged tile mesh, then animate it
   prop(e, dx, dz, closing, after, hx, hz) {
-    const t = e.t, sm = t.structMesh; if (!sm) return;
+    const t = e.t, sm = t.structMesh; if (!sm && !e.mesh) return;
     const ox = t.data.ox, oz = t.data.oz, S = e.S;
-    const geo = this.extract(sm.geometry, e.v0, e.vn);
-    this.collapse(sm.geometry, e.v0, e.vn);
-    if (e.kind === 1) { if (e.wn) this.collapse(sm.geometry, e.w0, e.wn); if (e.sn) this.collapse(sm.geometry, e.s0, e.sn); }
+    let geo;
+    if (e.mesh) { geo = e.mesh.geometry; e.mesh.removeFromParent(); e.mesh = null; geo.computeBoundingBox(); }   // (a piece left standing by an earlier hit)
+    else {
+      geo = this.extract(sm.geometry, e.v0, e.vn);
+      this.collapse(sm.geometry, e.v0, e.vn);
+      if (e.kind === 1) { if (e.wn) this.collapse(sm.geometry, e.w0, e.wn); if (e.sn) this.collapse(sm.geometry, e.s0, e.sn); }
+    }
     const bb = geo.boundingBox.clone(), mid = bb.getCenter(new THREE.Vector3());   // (a copy: translate() recomputes the original)
     if (S.fall === 'rubble') {
+      // the wall either side of the gap stays standing (a piece of its own, which can be knocked down in turn)
+      let g0 = 0, g1 = Math.hypot(e.bx - e.ax, e.bz - e.az);
+      if (e._gap) {
+        const [tc, gw, L, ux, uz] = e._gap;
+        g0 = Math.max(0, tc - gw); g1 = Math.min(L, tc + gw);
+        for (const [lo, hi] of [[0, g0], [g1, L]]) {
+          if (hi - lo < 0.35) { g0 = Math.min(g0, lo); g1 = Math.max(g1, hi); continue; }
+          this.stub(e, geo, lo, hi, ux, uz);
+        }
+      }
       geo.dispose();
-      const L = Math.hypot(e.bx - e.ax, e.bz - e.az), n = Math.min(16, Math.round(L * 9));
+      const L = Math.hypot(e.bx - e.ax, e.bz - e.az), gl = Math.max(0.2, g1 - g0), n = Math.min(18, Math.round(gl * 9));
       for (let k = 0; k < n; k++) {
-        const f = (k + 0.5) / n, x = e.ax + (e.bx - e.ax) * f, z = e.az + (e.bz - e.az) * f;
+        const f = (g0 + gl * (k + 0.5) / n) / (L || 1), x = e.ax + (e.bx - e.ax) * f, z = e.az + (e.bz - e.az) * f;
         const y = (this.G.tiles.ground(x, z) ?? e.y) + Math.random() * e.h;
         const push = after * (0.35 + Math.random() * 0.4) + 1;
         this.debris.burst('brick', 1, x, y, z, dx * push, 0.8 + Math.random() * 1.6, dz * push, 1.2);
       }
       this.debris.burst('rubble', 10, hx, e.y + 0.3, hz, dx * after * 0.4, 1, dz * after * 0.4, 1.5);
+      this.debris.burst('grit', 20, hx, e.y + e.h * 0.6, hz, dx * after * 0.3, 1.2, dz * after * 0.3, 1.8, [0.6, 0.57, 0.52]);
       for (let k = 0; k < 4; k++) this.G.tyreFx?.puff(hx + dx * k * 0.6, e.y + 0.4, hz + dz * k * 0.6, dx * 2, dz * 2, 0);
       return;
     }
@@ -284,6 +321,45 @@ export class Breakables {
       if (e.kind === 2 || e.kind === 3) this.debris.burst('plastic', 8, wx, base.y + 0.5, wz, v.x * 0.8, v.y, v.z * 0.8, 2, [[0.5, 0.45, 0.35], [0.2, 0.25, 0.45], [0.7, 0.7, 0.68]][Math.floor(Math.random() * 3)]);
       if (e.kind === 4 || e.kind === 8) this.debris.burst('splinter', e.kind === 8 ? 7 : 3, wx, base.y + 0.4, wz, v.x * 0.7, 1.2, v.z * 0.7, 2);
     }
+  }
+  // the part of a wall section from lo to hi metres along it, standing on as its own piece: the section's geometry with
+  // everything past the break pulled back to it (so its coping, piers and face all end at the break), and a ragged end
+  stub(e, geo, lo, hi, ux, uz) {
+    const t = e.t, ox = t.data.ox, oz = t.data.oz, ax = e.ax - ox, az = e.az - oz;
+    const g = geo.clone(), A = g.attributes.position.array;
+    for (let i = 0; i < A.length; i += 3) {
+      const s = (A[i] - ax) * ux + (A[i + 2] - az) * uz, c = s < lo ? lo - s : s > hi ? hi - s : 0;
+      if (c) { A[i] += ux * c; A[i + 2] += uz * c; }
+    }
+    g.attributes.position.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, this.G.tiles.mats.struct); mesh.castShadow = true; mesh.receiveShadow = true;
+    t.group.add(mesh);
+    const n = { kind: e.kind, S: e.S, h: e.h, y: e.y, T: e.T, mesh, ax: e.ax + ux * lo, az: e.az + uz * lo, bx: e.ax + ux * hi, bz: e.az + uz * hi };
+    this.add(t, n);
+    // loose bricks on the broken end
+    const end = lo > 0 ? lo : hi, wx = e.ax + ux * end, wz = e.az + uz * end;
+    this.debris.burst('brick', 3, wx, e.y + e.h * 0.8, wz, 0, 0.5, 0, 0.6);
+    return n;
+  }
+  // a mature tree that took a car: it shakes, crown and all, and drops leaves and bark
+  sway(e, dx, dz, closing) {
+    const t = e.t, T = t.treeMesh; if (!T || e._sway) return;
+    const mc = new THREE.Matrix4(), mt = new THREE.Matrix4();
+    T.crowns.getMatrixAt(e.i, mc); T.trunks.getMatrixAt(e.i, mt);
+    const L = Math.hypot(dx, dz) || 1;
+    e._sway = { t, e, kind: 'sway', inst: [[T.crowns, mc], [T.trunks, mt]], base: new THREE.Vector3(e.x - t.data.ox, e.y, e.z - t.data.oz),
+      axis: new THREE.Vector3(dz / L, 0, -dx / L), amp: Math.min(0.09, 0.012 + closing * 0.004), age: 0 };
+    this.moving.push(e._sway);
+  }
+  stepSway(o, dt) {
+    const a = o.amp * Math.exp(-o.age * 1.8) * Math.sin(o.age * 7.5);
+    const R = this._m2.makeRotationFromQuaternion(this._q.setFromAxisAngle(o.axis, a)), Tp = this._mt.makeTranslation(o.base.x, o.base.y, o.base.z);
+    for (const [im, m0] of o.inst) {
+      this._m.makeTranslation(-o.base.x, -o.base.y, -o.base.z).premultiply(R).premultiply(Tp).multiply(m0);
+      im.setMatrixAt(o.e.i, this._m); im.instanceMatrix.needsUpdate = true;
+    }
+    if (o.age > 3) { for (const [im, m0] of o.inst) { im.setMatrixAt(o.e.i, m0); im.instanceMatrix.needsUpdate = true; } o.e._sway = null; return true; }
+    return false;
   }
   topple(o) {
     o.kind = 'topple'; o.th = 0; o.age = 0;
@@ -343,9 +419,23 @@ export class Breakables {
   carBits(v, x, y, z, speed, nx, nz) {
     if (speed < 4) return;
     const vx = (v.ph?.vx || 0) * 0.45, vz = (v.ph?.vz || 0) * 0.45;
-    const paint = new THREE.Color(v.paint ?? 0x777777);
-    this.debris.burst('chip', Math.min(14, Math.round(speed * 0.8)), x, y, z, vx + nx * 2, 1.2, vz + nz * 2, 2.2, [paint.r, paint.g, paint.b]);
+    const paint = new THREE.Color(v.paint ?? 0x777777), pc = [paint.r, paint.g, paint.b];
+    this.debris.burst('chip', Math.min(14, Math.round(speed * 0.8)), x, y, z, vx + nx * 2, 1.2, vz + nz * 2, 2.2, pc);
     this.debris.burst('plastic', Math.min(10, Math.round(speed * 0.5)), x, y - 0.2, z, vx + nx * 2, 1, vz + nz * 2, 2);
+    // (v1.2) which end or side took it: the lamps there burst (clear and amber at the front, red at the back), a wing
+    // mirror snaps off a side, a hard one tears a bumper cover away, knocks the bonnet open and off, flicks a wheel trim
+    const c = Math.cos(v.heading || 0), s = Math.sin(v.heading || 0), dx = x - v.x, dz = z - v.z;
+    const lx = dx * c + dz * s, lz = -dx * s + dz * c, L = (v.def?.L || 4.4) / 2, W = (v.def?.W || 1.8) / 2;
+    const end = Math.abs(lx) > L * 0.6 ? Math.sign(lx) : 0, side = !end && Math.abs(lz) > W * 0.5 ? Math.sign(lz) : 0;
+    const once = k => { const f = v._lost || (v._lost = {}); if (f[k]) return false; f[k] = 1; return true; };
+    if (end && speed > 5) {
+      this.debris.burst('lens', Math.min(30, Math.round(speed * 1.8)), x, y + 0.05, z, vx + nx * 1.6, 1.4, vz + nz * 1.6, 2.2, end > 0 ? [0.78, 0.8, 0.82] : [0.5, 0.02, 0.02]);
+      this.debris.burst('lens', Math.round(speed * 0.5), x, y + 0.05, z, vx + nx * 1.6, 1.4, vz + nz * 1.6, 2, [0.85, 0.42, 0.02]);
+    }
+    if (side && speed > 6 && once('mirror' + side)) this.debris.burst('mirror', 1, v.x + c * L * 0.35 - s * side * W, y + 0.45, v.z + s * L * 0.35 + c * side * W, vx - s * side * 2.5, 2, vz + c * side * 2.5, 1, Math.random() < 0.6 ? pc : [0.03, 0.03, 0.03]);
+    if (end && speed > 11 && once('bumper' + end)) this.debris.burst('bumper', 1, v.x + c * L * end, y - 0.2, v.z + s * L * end, vx + nx * 1.5, 1.6, vz + nz * 1.5, 1, Math.random() < 0.7 ? pc : [0.03, 0.03, 0.03]);
+    if (end > 0 && speed > 15 && (v.dmg?.[0] || 0) > 0.6 && once('bonnet')) this.debris.burst('panel', 1, v.x + c * L * 0.55, y + 0.35, v.z + s * L * 0.55, vx * 0.6, 4 + speed * 0.12, vz * 0.6, 1.5, pc);
+    if (speed > 9 && Math.random() < 0.3 && once('trim' + Math.floor(Math.random() * 4))) this.debris.burst('hubcap', 1, x, (v.y || 0) + 0.32, z, vx * 1.4 + nx, 0.6, vz * 1.4 + nz, 0.8);
     if (speed > 7) {
       this.debris.burst('glass', Math.min(60, Math.round((speed - 6) * 5)), x, y + 0.3, z, vx + nx * 1.5, 1.8, vz + nz * 1.5, 2.6);
       if (speed > 9) this.sound('glass', x, z, Math.min(1, speed / 20));
@@ -366,6 +456,7 @@ export class Breakables {
       o.age += dt;
       if (o.kind === 'topple') { if (this.stepTopple(o, dt)) this.moving.splice(k, 1); }
       else if (o.kind === 'toss') { if (this.stepToss(o, dt)) this.moving.splice(k, 1); }
+      else if (o.kind === 'sway') { if (this.stepSway(o, dt)) this.moving.splice(k, 1); }
       else if (o.kind === 'fold') {
         const f = Math.min(1, o.age / o.dur), e = 1 - (1 - f) * (1 - f);
         o.mesh.quaternion.slerpQuaternions(this._q2.identity(), o.q1, e);
