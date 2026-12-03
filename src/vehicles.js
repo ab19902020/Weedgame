@@ -34,9 +34,9 @@ export const MODELS = {
   // (v0.93) a farmer's backhoe loader (www/props/backhoe.glb, drawn by propVehicles.js): slow, heavy, the digging arm
   // at the back for dragging cash machines out of walls (streetAtms.js); only found parked in farm fields (farms.js)
   backhoe: { L: 5.9, W: 2.35, H: 3.2, wb: 2.2, wr: 0.62, prof: 'prop', prop: 'backhoe', max: 6, mass: 7600, work: true, driver: { fwd: -0.35, side: 0, eye: 2.45 } },
-  // (v0.98) a rental kart (www/vehicles/kart.glb, drawn by kartModel.js through propVehicles.js): only at the karting
+  // (v0.98, rebuilt v1.1) a rental kart (built piece by piece by kartModel.js, drawn through propVehicles.js): only at the karting
   // centres (karting.js), never in the traffic
-  kart: { L: 1.88, W: 1.28, H: 1.15, wb: 1.134, wr: 0.215, prof: 'prop', prop: 'kart', open: true, max: 16, mass: 235, noTraffic: true, driver: { fwd: -0.32, side: 0, eye: 0.98 } },
+  kart: { L: 1.88, W: 1.28, H: 1.15, wb: 1.134, wr: 0.215, prof: 'prop', prop: 'kart', open: true, max: 16, mass: 235, noTraffic: true, driver: { fwd: -0.26, side: 0, eye: 0.84 } },
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
@@ -446,7 +446,8 @@ export class VehicleRenderer {
       S.bank=(S.bank||0)+(target-(S.bank||0))*(1-Math.exp(-sdt*7));
     }
     S.s = sp; S.h = v.heading;
-    const big = MODELS[v.model].mass > 5000 ? 0.6 : 1;
+    // (v1.1: a kart has no springs: the chassis flexes a little and that's all, so it barely rolls or pitches)
+    const big = MODELS[v.model].mass > 5000 ? 0.6 : MODELS[v.model].prop === 'kart' ? 0.3 : 1;
     const tp = Math.max(-0.05, Math.min(0.05, along * 0.0042 * big)), tr = Math.max(-0.065, Math.min(0.065, -lat * 0.0058 * big));
     // collisions jolt the body: a frontal hit pitches the nose down, a side hit rolls it away (carPhysics.kick)
     if (v._kick) { S.vp += v._kick[0] * 0.055 * big; S.vr -= v._kick[1] * 0.07 * big; v._kick = null; }
