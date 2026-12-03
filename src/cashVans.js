@@ -12,6 +12,9 @@
 //    doors swing open on the strongbox; grab the bags, one at a time. One time in four a dye pack goes off in a cloud
 //    of pink and spoils some of the notes
 //  - lose it (well behind, out of sight for a while) and it gets away
+// (v0.99.3) Shoot its tyres out (aim low at the wheels): each one slows it and has it weaving on the rim in a shower of
+// sparks, and three of them stop it. Get near one and you're told how; the bar over it shows its armour and its tyres.
+// On the run it drives harder, and it'll go through anything in its way (fences, parked cars, the front of a house)
 import * as THREE from 'three/webgpu';
 import { buildParts, DOOR } from './cashVanModel.js';
 import { cash } from './food.js';
@@ -24,7 +27,8 @@ export const VAN = {
   ram: { min: 6, k: 1.7 },          // a hit over 6 m/s takes (speed - 6) x 1.7
   bullet: 0.32,                     // per round, scaled by the weapon's damage (a full rifle magazine: a tenth)
   blast: 38,                        // a rocket or a grenade on it
-  tyre: 0.05,                       // the chance a round from the side bursts a tyre
+  tyre: 0.16,                       // the chance a round into its side (not aimed at a wheel) bursts a tyre
+  tyreHit: 12,                      // (v0.99.3) armour a burst tyre takes off; three flats and it's on its rims and stops
   prise: 9, shoot: 4,               // seconds at the doors: by hand, with a gun
   grab: 1.4, bags: 6, take: [24000, 46000], dye: 0.25,
   every: [170, 290], first: 75,     // seconds between vans
@@ -166,7 +170,12 @@ export class CashVans {
     if (me.vehicle || me.inside) return null;
     const J = this.job;
     if (J) return { text: `${J.kind === 'grab' ? 'Grabbing a bag' : J.gun ? 'Shooting the locks off' : 'Prising the doors'}… ${Math.round(J.t / J.dur * 100)}%`, act: 'none', busy: true };
-    const c = this.near(me); if (!c) return null;
+    const c = this.near(me, 2.4);
+    if (!c) {
+      // (v0.99.3) close to one on foot that isn't stopped yet: how to stop it
+      const f = this.list.find(c => c.state !== 'leaving' && c.state !== 'stopped' && c.state !== 'open' && c.state !== 'empty' && Math.hypot(c.v.x - me.x, c.v.z - me.z) < 14);
+      return f ? { text: 'Cash truck — shoot its tyres out or ram it to stop it', act: 'none' } : null;
+    }
     if (c.state === 'open') return { text: `Grab the cash (${c.bagsLeft} bag${c.bagsLeft === 1 ? '' : 's'} left)`, act: 'cvGrab', cv: c };
     if (c.state === 'empty') return { text: 'The strongbox (cleaned out)', act: 'none' };
     if (c.state !== 'stopped') return { text: 'Armoured doors (stop the van first)', act: 'none' };
@@ -234,10 +243,18 @@ export class CashVans {
       // how hard the road bends further on: slow for it
       const R2 = this.roadAhead(c, look * 2, dx / d, dz / d), bend = R2 ? Math.abs(wrap(Math.atan2(R2.dz, R2.dx) - Math.atan2(R.dz, R.dx))) : 0;
       const limit = (G.net.speed[R.e] || 48) / 3.6;
-      want = clamp(limit * 1.45, 17, 37) * (1 - Math.min(0.62, bend * 0.55));
+      want = clamp(limit * 1.6, 20, 40) * (1 - Math.min(0.55, bend * 0.45));
     } else { ax = v.x + dx / d * 20; az = v.z + dz / d * 20; want = 16; }
-    want *= (0.5 + 0.5 * health) * (1 - 0.14 * flats);
+    want *= (0.55 + 0.45 * health) * (1 - 0.24 * flats);
     let err = wrap(Math.atan2(az - v.z, ax - v.x) - h), steer = clamp(err * 2.3, -1, 1);
+    // (v0.99.3) on a flat it pulls and weaves, the rim sparking on the road
+    if (flats) {
+      steer = clamp(steer + Math.sin(G.time * 7.3 + v.id.length) * 0.1 * flats + ((v.flat[1] + v.flat[3]) - (v.flat[0] + v.flat[2])) * 0.06, -1, 1);
+      if (Math.abs(sp) > 4 && Math.random() < dt * 14) {
+        const i = v.flat.findIndex(f => f), fwd = i < 2 ? 1 : -1, sd = i % 2 ? 1 : -1;
+        G.breakables?.scrape?.(v.x + fx * fwd * v.def.L * 0.32 - fz * sd * v.def.W * 0.45, (v.y || 0) + 0.1, v.z + fz * fwd * v.def.L * 0.32 + fx * sd * v.def.W * 0.45, ph.vx, ph.vz, Math.abs(sp));
+      }
+    }
     // alongside you: swing into you (a second's shove), then away
     L.ramCool -= dt;
     if (P && L.ramT <= 0 && L.ramCool <= 0 && Math.abs(along) < v.def.L * 0.7 && Math.abs(side) < 4.2 && Math.abs(side) > 1.4 && psp > 6) { L.ramT = 0.75; L.ramSide = Math.sign(side); L.ramCool = 3.2; }
@@ -313,6 +330,7 @@ export class CashVans {
     for (const c of [...this.list]) {
       const v = c.v; if (!G.traffic.list.includes(v)) { this.remove(c); continue; }
       const dMe = Math.hypot(v.x - me.x, v.z - me.z);
+      this.tyres(c, dMe);
       if (c.state === 'rounds' || c.state === 'atBank') this.rounds(c, dt);
       else if (c.state === 'leaving') { if (v.crashed) v.crashed = false; if (dMe > 500) { this.remove(c); continue; } }
       else if (c.state === 'flee') {
@@ -329,7 +347,7 @@ export class CashVans {
         }
       } else if (c.state === 'stopping') {
         c.stopT += dt;
-        G.carDyn.drive(v, dt, { throttle: 0, brake: 0.45, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v);
+        G.carDyn.drive(v, dt, { throttle: 0, brake: (c.flats || 0) >= 3 ? 0.75 : 0.45, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v);
         if (Math.abs(v.sp || 0) < 0.4 || c.stopT > 8) this.stopped(c);
       }
       if (c.state === 'open' || c.state === 'empty' || c.state === 'stopped') { if (dMe > 400 && !G.camInfo?.visible?.(v.x, (v.y || 0) + 1, v.z, 4)) { this.remove(c); continue; } }
@@ -339,6 +357,24 @@ export class CashVans {
     this.jobs(dt);
     this.hudArmour();
     this.actors = this.actors.filter(a => !a.gone);
+  }
+  // (v0.99.3) its tyres: a fresh flat (shot out: combat.js, or here) slows it, costs it armour, and three stop it; and when
+  // you first come up on one, how to take it
+  tyres(c, dMe) {
+    const G = this.G, v = c.v, n = (v.flat || []).reduce((a, b) => a + (b ? 1 : 0), 0);
+    if (n > (c.flats || 0)) {
+      c.flats = n;
+      if (c.state === 'rounds' || c.state === 'atBank') this.alert(c, 'shot');
+      const live = c.state === 'flee';
+      if (live) this.hurt(c, VAN.tyreHit, 'tyre');
+      G.audio?.shot?.('thud', v.x, v.z, 0.8, (v.y || 0) + 0.4);
+      if (live && n >= 3 && c.state === 'flee') { this.disable(c, 'tyres'); G.hud?.banner?.('It’s on its rims — the cash truck’s going nowhere', 'clear', 4); }
+      else if (live) G.hud?.banner?.(`Tyre gone — ${n} of 4. ${n === 1 ? 'Two more and it’s finished' : 'One more!'}`, 'pursuit', 2.5);
+    }
+    if (!c.hinted && dMe < 55 && (c.state === 'rounds' || c.state === 'atBank')) {
+      c.hinted = true;
+      G.hud?.banner?.('A cash truck. Shoot out its tyres (aim low at the wheels) or ram it till it stops — then break open its back doors', 'clear', 7);
+    }
   }
   // the van at a stand: the crew out of the cab doors and away
   stopped(c) {
@@ -368,7 +404,7 @@ export class CashVans {
   jobs(dt) {
     const G = this.G, me = G.brothers.me, J = this.job; if (!J) return;
     const c = J.cv, [x, z] = this.rearPoint(c.v);
-    if (me.vehicle || Math.hypot(x - me.x, z - me.z) > 2.2 || !this.list.includes(c)) { G.hud?.toast?.('You walked off', 2); this.job = null; return; }
+    if (me.vehicle || Math.hypot(x - me.x, z - me.z) > 3.2 || !this.list.includes(c)) { G.hud?.toast?.('You walked off', 2); this.job = null; return; }
     J.t += dt;
     if (J.kind === 'break') {
       // the locks: a bang and sparks every so often
@@ -446,11 +482,13 @@ export class CashVans {
     if (!el) {
       el = this.barEl = document.createElement('div');
       el.style.cssText = 'position:fixed;top:54px;left:50%;transform:translateX(-50%);width:min(320px,60vw);pointer-events:none;z-index:30;font:700 11px/1 Arial,sans-serif;letter-spacing:.12em;color:#f2b705;text-shadow:0 1px 2px #000;text-align:center';
-      el.innerHTML = '<div style="margin-bottom:4px">ARMOURED CASH TRUCK</div><div style="height:9px;border:1.5px solid rgba(242,183,5,.85);border-radius:5px;background:rgba(10,18,48,.6);overflow:hidden"><div style="height:100%;width:100%;background:linear-gradient(90deg,#f2b705,#ffd84a);transition:width .2s"></div></div>';
+      el.innerHTML = '<div style="margin-bottom:4px">ARMOURED CASH TRUCK</div><div style="height:9px;border:1.5px solid rgba(242,183,5,.85);border-radius:5px;background:rgba(10,18,48,.6);overflow:hidden"><div style="height:100%;width:100%;background:linear-gradient(90deg,#f2b705,#ffd84a);transition:width .2s"></div></div><div style="margin-top:5px;font-size:10px">TYRES <span></span></div>';
       document.body.appendChild(el);
     }
     el.style.display = 'block';
-    const k = c.armour / VAN.armour, fill = el.lastChild.firstChild;
+    const k = c.armour / VAN.armour, fill = el.children[1].firstChild;
+    const ty = (c.v.flat || [0, 0, 0, 0]).map(f => f ? '○' : '●').join(' ');
+    if (el._ty !== ty) { el._ty = ty; el.lastChild.lastChild.textContent = ty; }
     fill.style.width = (k * 100).toFixed(1) + '%';
     fill.style.background = k < 0.3 ? 'linear-gradient(90deg,#c41e1e,#ff5a3a)' : k < 0.6 ? 'linear-gradient(90deg,#e07b10,#ffb04a)' : 'linear-gradient(90deg,#f2b705,#ffd84a)';
   }
