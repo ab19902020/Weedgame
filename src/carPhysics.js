@@ -33,6 +33,7 @@ import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
+import { throughKeep } from './buildingSmash.js';
 const NO_DMG = [0, 0, 0, 0];
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
@@ -520,15 +521,20 @@ export class CarDynamics {
     const toWorld = (lx, lz) => [v.x + fx * lx + rx * lz, v.z + fz * lx + rz * lz];
     const local = (x, z) => { const dx = x - v.x, dz = z - v.z; return [dx * fx + dz * fz, dx * rx + dz * rz]; };
     const samples = [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [-hl, 0], [0, hw], [0, -hw], [hl * 0.5, hw], [hl * 0.5, -hw], [-hl * 0.5, hw], [-hl * 0.5, -hw]];
-    const contacts = [];
+    const contacts = [], BS = this.G.buildingSmash;
     for (const c of this.cand) {
       const n0 = contacts.length;
       if (c.b && c.b.broken) continue;
       if (c.k === 'poly') {
         const { P: Q, s, n } = c;
+        // (v0.99.3) a building with a way in smashed through its wall: the car goes in through the opening. Outside it,
+        // the car's corners that have got in past the wall are pushed back out, except through the opening (and, for one
+        // that only lodged in it, no deeper than its nose went); inside it, the walls keep the car in, except where
+        // they're open (buildingSmash.js)
+        const open = BS?.openings(Q, s), inside = !!open && pointInRing(Q, s, n, gx, gz);
         for (const [lx, lz] of samples) {
           const [x, z] = toWorld(lx, lz);
-          if (!pointInRing(Q, s, n, x, z)) continue;
+          if (pointInRing(Q, s, n, x, z) === inside) continue;
           let best = 1e9, bx = 0, bz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
             const ax = Q[(s + j) * 2], az = Q[(s + j) * 2 + 1], ex = Q[(s + i) * 2] - ax, ez = Q[(s + i) * 2 + 1] - az, L2 = ex * ex + ez * ez || 1;
@@ -537,23 +543,33 @@ export class CarDynamics {
             if (d < best) { best = d; bx = px; bz = pz; }
           }
           const d = Math.sqrt(best) || 1e-4;
+          if (open) {
+            const o = BS.gapAt(open, bx, bz, v.y || 0);
+            if (o) {
+              if (o.reach == null || d <= o.reach) continue;
+              contacts.push([x, z, (bx - x) / d, (bz - z) / d, d - o.reach + 0.01, c]); continue;
+            }
+            if (inside && d > 1.5) continue;
+          }
           if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01, c]);
         }
         // building corners poking into the car's sides
         for (let i = 0; i < n; i++) {
           const x = Q[(s + i) * 2], z = Q[(s + i) * 2 + 1], [lx, lz] = local(x, z);
           if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) continue;
+          if (open && BS.gapAt(open, x, z)) continue;
           const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
           if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px, c]);
           else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz, c]);
         }
       } else if (c.k === 'wall') {
         const { P: Q, s } = c, ax = Q[s * 2], az = Q[s * 2 + 1], ex = Q[s * 2 + 2] - ax, ez = Q[s * 2 + 3] - az, L2 = ex * ex + ez * ez || 1;
-        const T = c.T || 0.16;
+        const T = c.T || 0.16, wOpen = c.top != null ? BS?.openings(Q, s) : null;
         for (const [lx, lz] of samples) {
           const [x, z] = toWorld(lx, lz);
           let t = ((x - ax) * ex + (z - az) * ez) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
           const px = ax + ex * t, pz = az + ez * t, d = Math.hypot(x - px, z - pz);
+          if (d < T && wOpen && BS.gapAt(wOpen, px, pz, v.y || 0)) continue;   // (knocked through: v0.99.3)
           if (d < T) {
             // push to the side of the wall the car's centre is on
             const L = Math.sqrt(L2), nx0 = -ez / L, nz0 = ex / L, side = Math.sign((gx - ax) * nx0 + (gz - az) * nz0) || 1;
@@ -582,9 +598,35 @@ export class CarDynamics {
       }
       if (c.b && contacts.length > n0) this.giveWay(v, ph, P, c.b, contacts, n0, cgx, fx, fz, rx, rz);
     }
+    // (v0.98) a building or a brick wall hit hard enough knocks the brickwork in (buildingSmash.js); (v0.99.3) harder,
+    // the car lodges in it or goes on through it. Decided before the wall pushes back: the hole goes where the car went
+    // in, the middle of its hard contacts with that wall; a car going through loses some of its speed to it
+    if (BS && (v.player || v.driven || v.racer)) {
+      const cvx = v.x + fx * cgx, cvz = v.z + fz * cgx;
+      let hit = null;
+      for (const ct of contacts) {
+        const cc = ct[5]; if (!cc || cc.top == null) continue;
+        const sp = -this.pointVel(ph, ct[0] - cvx, ct[1] - cvz, ct[2], ct[3]);
+        if (sp > 8.5 && (!hit || sp > hit.sp + 0.5)) hit = { sp, cc, nx: ct[2], nz: ct[3] };
+      }
+      if (hit) {
+        const on = contacts.filter(ct => ct[5] === hit.cc && ct[2] * hit.nx + ct[3] * hit.nz > 0.8);
+        const mx = on.reduce((a, ct) => a + ct[0], 0) / on.length, mz = on.reduce((a, ct) => a + ct[1], 0) / on.length;
+        const o = BS.hit(v, mx, mz, hit.sp, hit.nx, hit.nz, hit.cc.top, hit.cc.base, hit.cc);
+        if (o && o !== true) {
+          // through the opening: those contacts go (the wall's gone there), and the car pays for it in speed and its nose
+          for (let i = contacts.length - 1; i >= 0; i--) if (contacts[i][5] === hit.cc && (o.reach == null || contacts[i][4] < o.reach)) contacts.splice(i, 1);
+          const keep = o.mode === 'through' ? throughKeep(hit.sp, P.m) : 0.3;
+          ph.vx *= keep; ph.vz *= keep; ph.w *= 0.5;
+          worst = Math.max(worst, hit.sp * (1 - keep) * (o.mode === 'through' ? 0.8 : 1));
+          this.G.breakables?.crash(v, mx, mz, hit.sp * (1 - keep), hit.nx, hit.nz, null);
+          this.damage(v, P, mx, mz, hit.sp * (1 - keep) * (o.mode === 'through' ? 0.75 : 0.85));   // (the nose takes it)
+          if (v.player) this.events.push({ x: mx, z: mz, speed: hit.sp * (1 - keep) });
+        }
+      }
+    }
     // static contacts: resolve the deepest few
     contacts.sort((a, b) => b[4] - a[4]);
-    let smash = null;
     for (let i = 0; i < Math.min(4, contacts.length); i++) {
       const [x, z, nx, nz, depth] = contacts[i];
       const cvx = v.x + fx * cgx, cvz = v.z + fz * cgx;
@@ -597,19 +639,10 @@ export class CarDynamics {
         worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
         this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
-        // (v0.98) a building or a brick wall hit hard enough knocks the brickwork in (buildingSmash.js)
-        // (v0.99: the hole goes where the car went in, the middle of its hard contacts with that wall, not one corner)
-        const cc = contacts[i][5];
-        if (cc && cc.top != null && -vn > 8.5 && (v.player || v.driven || v.racer)) (smash ||= []).push([x, z, -vn, nx, nz, cc]);
       }
       // grinding along: sparks from the contact
       if (i === 0 && this.G.breakables) { const tv = Math.abs(this.pointVel(ph, r0x, r0z, -nz, nx)); if (tv > 4) this.G.breakables.scrape(x, v.y || 0, z, ph.vx, ph.vz, tv); }
       v.x += nx * Math.min(depth, 0.5) * 0.85; v.z += nz * Math.min(depth, 0.5) * 0.85;
-    }
-    if (smash) {
-      const c0 = smash.reduce((a, b) => b[2] > a[2] ? b : a), on = smash.filter(s => s[5] === c0[5] && s[3] * c0[3] + s[4] * c0[4] > 0.8);
-      const mx = on.reduce((a, s) => a + s[0], 0) / on.length, mz = on.reduce((a, s) => a + s[1], 0) / on.length;
-      this.G.buildingSmash?.hit(v, mx, mz, c0[2], c0[3], c0[4], c0[5].top, c0[5].base);
     }
     if (contacts.length) ph.scrape = Math.max(ph.scrape, Math.min(1, Math.hypot(ph.vx, ph.vz) / 8));
     // ---- other vehicles

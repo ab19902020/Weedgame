@@ -388,12 +388,31 @@ export class Brothers {
     if (shoulder) { const rx = Math.sin(c.yaw), rz = -Math.cos(c.yaw); tx += rx * shoulder; tz += rz * shoulder; }
     const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
     let d = c.dist;
-    // pull in when a building is between the target and the camera
+    // pull in when a building is between the target and the camera. (v0.99.3) In a building the car's smashed into, the
+    // camera can be in there with it, up to its walls (or back out through the hole it made) and under its ceiling
+    const BS = G.buildingSmash, home = BS?.rooms?.length ? G.tiles.buildingAt?.(tx, tz, ty) : null, open = home && BS.openings(home.P, home.s);
+    let roof = Infinity;
+    if (open) { const R = BS.rooms.find(r => r.P === home.P && r.s === home.s); if (R) roof = R.foot + Math.max(2.2, Math.min(R.top - R.foot - 0.15, 3.1)) - 0.35; }
+    let out = false;
     for (let s = 0.8; s <= c.dist; s += 0.5) {
-      const x = tx + Math.cos(c.yaw) * cp * s, y = ty + sp * s, z = tz + Math.sin(c.yaw) * cp * s;
-      if (G.tiles.insideBuilding(x, z, y) || G.karting?.camOut(tx, tz, x, z)) { d = Math.max(0.8, s - 0.6); break; }   // (v0.98: or out through a kart hall's wall)
+      const x = tx + Math.cos(c.yaw) * cp * s, y = Math.min(roof, ty + sp * s), z = tz + Math.sin(c.yaw) * cp * s;
+      if (open && !out) {
+        if (pointInRing(home.P, home.s, home.n, x, z)) continue;
+        if (BS.gapAt(open, x, z) || BS.gapAt(open, (x + tx) / 2, (z + tz) / 2)) { out = true; continue; }
+        // (through the wall: is the hole on the way? look along the line for it)
+        let through = false; for (let k = 0.1; k < 1; k += 0.1) if (BS.gapAt(open, tx + (x - tx) * k, tz + (z - tz) * k)) { through = true; break; }
+        if (through) { out = true; continue; }
+        d = Math.max(0.8, s - 0.6); break;
+      }
+      if (G.tiles.insideBuilding(x, z, y) || G.karting?.camOut(tx, tz, x, z)) {
+        // (a smashed-open building the car's just come out of, or is going into: the camera can be in its room)
+        const b = BS?.rooms?.length ? G.tiles.buildingAt?.(x, z, y) : null;
+        if (b && BS.rooms.some(r => r.P === b.P && r.s === b.s) && y < (b.base ?? -1e9) + 3.0) continue;
+        d = Math.max(0.8, s - 0.6); break;   // (v0.98: or out through a kart hall's wall)
+      }
     }
     c.x = tx + Math.cos(c.yaw) * cp * d; c.y = ty + sp * d; c.z = tz + Math.sin(c.yaw) * cp * d;
+    if (open && pointInRing(home.P, home.s, home.n, c.x, c.z)) c.y = Math.min(c.y, roof);
     const gy = G.tiles.ground(c.x, c.z, c.y);
     if (gy != null && c.y < gy + 0.5) c.y = gy + 0.5;
     G.camera.position.set(c.x, c.y, c.z);

@@ -465,6 +465,12 @@ export class Tiles {
       }
     }
   }
+  // the footprint (x, z) is inside: { P, s, n, top, base } or null
+  buildingAt(x, z, y = -1e9) {
+    let hit = null;
+    this.buildingsNear(x, z, 1, (P, s, n, top, base) => { if (y > top || n === 2) return; if (pointInRing(P, s, n, x, z)) { hit = { P, s, n, top, base }; return false; } });
+    return hit;
+  }
   insideBuilding(x, z, y = -1e9) {
     let hit = null;
     this.buildingsNear(x, z, 1, (P, s, n, top, base) => {
