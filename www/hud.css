@@ -302,16 +302,6 @@ body:has(#homeTV) #btns, body:has(#homeTV) #stickRest, body:has(#homeTV) #stickB
 #padCursor[hidden]{display:none}
 .pad-focus{outline:3px solid #f2c94c!important;outline-offset:2px}
 
-#map .mapDirectory{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:calc(64px + env(safe-area-inset-bottom));width:min(440px,calc(100% - 24px));background:#122420f5;color:#faf8e9;border:1px solid #779086;border-radius:8px;box-shadow:0 4px 24px #08151050;overflow:hidden;font-family:system-ui,sans-serif}
-#mKinds{display:flex;overflow-x:auto;touch-action:pan-x;border-bottom:1px solid #677c70;scrollbar-width:thin}
-#map .mapDirectory button{min-height:40px;color:#f1f2e7;background:transparent;border:0;border-radius:0;padding:0 12px;white-space:nowrap;font-weight:650}
-#map #mKinds button[aria-pressed=true]{color:#f4d478;box-shadow:inset 0 -3px #f4d478}
-.placeDetail{display:flex;gap:4px;align-items:center;padding:6px}
-.placeDetail div{flex:1;min-width:0}.placeDetail strong,.placeDetail small{display:block}.placeDetail strong{font-size:15px;line-height:1.15}.placeDetail small{font-size:11px;color:#b8ccbd;margin-bottom:3px}
-#map .placeDetail #mGo{background:#eed185;color:#192823;border-radius:4px}
-#map .placeDetail #mPrev,#map .placeDetail #mNext{font-size:23px;padding:0 10px}
-#map .mapDirectory button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
-@media(max-height:500px){#map .mapDirectory{bottom:calc(50px + env(safe-area-inset-bottom));width:min(410px,67vw)}}
 #countyMenu .menuContent{width:min(390px,88vw)}
 #countyMenu nav{grid-template-columns:1fr 1fr;gap:6px}
 #countyMenu nav button{border:1px solid #8b9d885e;border-radius:4px;min-height:42px;background:#172923ef}
@@ -325,11 +315,6 @@ body:has(#homeTV) #btns, body:has(#homeTV) #stickRest, body:has(#homeTV) #stickB
 
 #miniC{border:2px solid #e2e6d3;box-shadow:0 0 0 3px #19313c,0 0 0 4px #6d8b8c,0 4px 14px #061820aa}
 #road,#guidance{background:linear-gradient(110deg,#132e38f7,#233c43ec);border-left-color:#8be4cf;border-radius:3px 8px 8px 3px}
-#map .mapDirectory{background:linear-gradient(120deg,#19343df7,#10252ef7);border-color:#91aaa7;border-radius:12px;box-shadow:0 6px 22px #10282f55}
-#map #mKinds button{display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 11px}
-#mKinds canvas{width:22px;height:22px}
-#map #mKinds button[aria-pressed=true]{background:#29494e;color:#fff1bc}
-#map .placeDetail #mGo{border-radius:7px;background:#ffdf92;color:#223335}
 
 /* wanted level and health (wanted.js): under the minimap */
 #lawBar{display:flex;align-items:center;gap:6px;margin-top:4px;width:var(--mini-size,150px)}
@@ -937,3 +922,46 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #droneRace .drMiss { position: absolute; top: 34%; left: 50%; transform: translateX(-50%) skewX(-12deg); padding: 6px 20px; font: italic 900 20px system-ui; letter-spacing: .06em; color: #fff; background: rgba(200,30,30,.85); border: 2px solid #ffb3a8; box-shadow: 0 0 22px rgba(255,60,40,.7); animation: drMiss .5s ease-in-out infinite alternate; }
 @keyframes drMiss { to { opacity: .55; } }
 #droneRace .drSpd b { min-width: 30px; }
+
+/* ---------------------------------------------------------------- (v0.97) the atlas's legend and place cards (atlasUI.js) */
+#map .mapLegend{position:absolute;left:max(10px,env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));bottom:calc(58px + env(safe-area-inset-bottom));width:236px;display:flex;flex-direction:column;background:linear-gradient(160deg,#17333cf7,#0f242cf7);color:#f3f1e2;border:1px solid #8fa9a5;border-radius:12px;box-shadow:0 6px 22px #0a1c2266;font-family:system-ui,sans-serif;overflow:hidden}
+#map .mapLegend[hidden]{display:none}
+#map .mapLegend header{display:flex;align-items:center;gap:4px;padding:6px 6px 6px 12px;border-bottom:1px solid #5d7a77}
+#map .mapLegend header b{flex:1;font:700 15px Georgia,serif;letter-spacing:.02em}
+#map .mapLegend header button{min-height:28px;padding:2px 7px;font-size:11px;background:#21424a;border-color:#56777a}
+#map .mapLegend header [data-l=close]{font-size:17px;line-height:1;padding:2px 9px}
+#map .lgRows{overflow-y:auto;overscroll-behavior:contain;padding:4px 0;scrollbar-width:thin}
+#map .lgRow{display:flex;align-items:center;gap:2px;padding:0 6px 0 4px}
+#map .lgRow.cur{background:#2a4d54;box-shadow:inset 3px 0 #f5d772}
+#map .lgRow button{background:transparent;border:0;border-radius:6px;min-height:34px;color:inherit}
+#map .lgEye{width:34px;padding:0;display:grid;place-items:center;flex:none}
+#map .lgEye svg{width:18px;height:18px;fill:none;stroke:#cfe3da;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#map .lgFind{flex:1;display:flex;align-items:center;gap:8px;padding:2px 6px;text-align:left;font:600 12.5px system-ui;min-width:0}
+#map .lgFind canvas{width:22px;height:22px;flex:none}
+#map .lgFind span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map .lgFind em{font:700 11px system-ui;color:#a8c4bd;font-style:normal;background:#0d1f25;border-radius:9px;padding:1px 7px;min-width:14px;text-align:center}
+#map .lgFind:hover,#map .lgEye:hover{background:#2c4f57}
+#map .lgRow.off .lgFind{opacity:.45}#map .lgRow.off .lgEye svg{stroke:#7f9590}
+#map .lgRow.empty .lgFind em{opacity:.5}
+#map .mapCard{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(60px + env(safe-area-inset-bottom));width:min(520px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:9px 10px 9px 9px;background:linear-gradient(120deg,#19343df9,#0f242cf9);color:#faf8e9;border:1px solid #9fb8b2;border-radius:12px;box-shadow:0 8px 26px #0a1c2270;font-family:system-ui,sans-serif;animation:mcIn .16s ease-out}
+#map .mapCard[hidden]{display:none}
+#map .mapCard.peek{border-style:dashed;opacity:.94}
+@keyframes mcIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+#map .mapCard canvas{width:40px;height:40px;flex:none}
+#map .mcText{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#map .mcText small{font:700 10px system-ui;letter-spacing:.09em;text-transform:uppercase;color:#9ee2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map .mcText strong{font:700 16px/1.15 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map .mcText span{font-size:12px;color:#c9d8cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map .mcText .mcDist{color:#f5d772;font-weight:650}
+#map .mcBtns{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:52%}
+#map .mcBtns button{border-radius:8px;min-height:38px}
+#map .mcBtns button.go{background:#ffdf92;color:#223335;border-color:#ffdf92;font-weight:750}
+#map .mcBtns button.act{background:#e8662a;color:#fff;border-color:#ff9a62;font-weight:750}
+#map .mcBtns [data-c=x]{font-size:18px;padding:2px 11px;background:transparent}
+#map .mcHint{font:600 11px system-ui;color:#c9d8cf;white-space:nowrap}
+#map .mcHint kbd{display:inline-block;min-width:16px;padding:1px 5px;margin:0 2px 0 6px;border:1px solid #8fa9a5;border-radius:5px;background:#0d1f25;color:#fff;font:700 11px system-ui;text-align:center}
+#map.padCursor .mcBtns button{display:none}
+#map .atlasPlaces #mLegendBtn[aria-pressed=true]{background:#f5d772;color:#1c2b26;border-color:#f5d772}
+#map.legendOpen .mapCard{left:calc(50% + 124px);width:min(520px,calc(100% - 280px))}
+@media(max-width:760px){#map .mapLegend{width:200px}#map.legendOpen .mapCard{left:50%;width:min(520px,calc(100% - 24px))}#map .mcBtns{max-width:46%}}
+@media(max-height:500px){#map .mapCard{bottom:calc(52px + env(safe-area-inset-bottom));padding:6px 8px}#map .mcBtns button{min-height:34px}#map .mapLegend{top:calc(58px + env(safe-area-inset-top));bottom:calc(52px + env(safe-area-inset-bottom))}#map .lgRow button{min-height:30px}}
