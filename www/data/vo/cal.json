@@ -1160,6 +1160,167 @@
    "text": "Don't make me do that again."
   },
   {
+   "id": "CAL_cash_attack_1",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "Cash truck! Let's have it!"
+  },
+  {
+   "id": "CAL_cash_attack_2",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "That's a lot of paper in there, you know."
+  },
+  {
+   "id": "CAL_cash_attack_3",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "Come here, you big tin box!"
+  },
+  {
+   "id": "CAL_cash_attack_4",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "Pull over, pull over, it's my payday!"
+  },
+  {
+   "id": "CAL_cash_attack_5",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "They're putting their foot down, nah!"
+  },
+  {
+   "id": "CAL_cash_attack_6",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "It's armoured, man, I need to hit it harder!"
+  },
+  {
+   "id": "CAL_cash_attack_7",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "Ram it, ram it, ram it!"
+  },
+  {
+   "id": "CAL_cash_attack_8",
+   "voice": "CAL",
+   "cat": "cash_attack",
+   "tag": "hyped, gritted teeth, adrenaline, young London street accent",
+   "text": "Bullets are bouncing off it, rah!"
+  },
+  {
+   "id": "CAL_cash_rammed_1",
+   "voice": "CAL",
+   "cat": "cash_rammed",
+   "tag": "grunting, shaken, young London street accent",
+   "text": "Oof! It's built like a tank!"
+  },
+  {
+   "id": "CAL_cash_rammed_2",
+   "voice": "CAL",
+   "cat": "cash_rammed",
+   "tag": "grunting, shaken, young London street accent",
+   "text": "He tried to put me in the wall!"
+  },
+  {
+   "id": "CAL_cash_rammed_3",
+   "voice": "CAL",
+   "cat": "cash_rammed",
+   "tag": "grunting, shaken, young London street accent",
+   "text": "Ah, my neck! This thing's a brick!"
+  },
+  {
+   "id": "CAL_cash_rammed_4",
+   "voice": "CAL",
+   "cat": "cash_rammed",
+   "tag": "grunting, shaken, young London street accent",
+   "text": "He's brake-checking me, the wasteman!"
+  },
+  {
+   "id": "CAL_cash_stop_1",
+   "voice": "CAL",
+   "cat": "cash_stop",
+   "tag": "triumphant, breathless, young London street accent",
+   "text": "It's done. It's done! Get round the back!"
+  },
+  {
+   "id": "CAL_cash_stop_2",
+   "voice": "CAL",
+   "cat": "cash_stop",
+   "tag": "triumphant, breathless, young London street accent",
+   "text": "Smoke's pouring out of it. Lovely."
+  },
+  {
+   "id": "CAL_cash_stop_3",
+   "voice": "CAL",
+   "cat": "cash_stop",
+   "tag": "triumphant, breathless, young London street accent",
+   "text": "Look at the guards leg it!"
+  },
+  {
+   "id": "CAL_cash_stop_4",
+   "voice": "CAL",
+   "cat": "cash_stop",
+   "tag": "triumphant, breathless, young London street accent",
+   "text": "Down she goes. Now the doors."
+  },
+  {
+   "id": "CAL_cash_open_1",
+   "voice": "CAL",
+   "cat": "cash_open",
+   "tag": "excited, greedy, young London street accent",
+   "text": "Oh my days. Look at all that."
+  },
+  {
+   "id": "CAL_cash_open_2",
+   "voice": "CAL",
+   "cat": "cash_open",
+   "tag": "excited, greedy, young London street accent",
+   "text": "Bags of it, bruv. Bags!"
+  },
+  {
+   "id": "CAL_cash_open_3",
+   "voice": "CAL",
+   "cat": "cash_open",
+   "tag": "excited, greedy, young London street accent",
+   "text": "Christmas has come early."
+  },
+  {
+   "id": "CAL_cash_open_4",
+   "voice": "CAL",
+   "cat": "cash_open",
+   "tag": "excited, greedy, young London street accent",
+   "text": "Grab and go, Cal. Grab and go."
+  },
+  {
+   "id": "CAL_cash_dye_1",
+   "voice": "CAL",
+   "cat": "cash_dye",
+   "tag": "disgusted, coughing, young London street accent",
+   "text": "Dye pack! Ugh, it's everywhere!"
+  },
+  {
+   "id": "CAL_cash_dye_2",
+   "voice": "CAL",
+   "cat": "cash_dye",
+   "tag": "disgusted, coughing, young London street accent",
+   "text": "Pink! Why is it pink?!"
+  },
+  {
+   "id": "CAL_cash_dye_3",
+   "voice": "CAL",
+   "cat": "cash_dye",
+   "tag": "disgusted, coughing, young London street accent",
+   "text": "Ah, man, half of it's ruined!"
+  },
+  {
    "id": "CAL_visit_1",
    "voice": "CAL",
    "cat": "visit",

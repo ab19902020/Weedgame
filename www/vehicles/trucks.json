@@ -1,0 +1,71 @@
+{
+ "source": "Supplied by the project owner: Mitsubishi Fuso Canter (cab and chassis), Bentley Mulsanne with its textures (see docs/SOURCES.md)",
+ "vertices": 41032,
+ "indices": 86958,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 492384
+  },
+  "normal": {
+   "offset": 492384,
+   "bytes": 164128
+  },
+  "uv": {
+   "offset": 656512,
+   "bytes": 164128
+  },
+  "part": {
+   "offset": 820640,
+   "bytes": 41032
+  },
+  "index": {
+   "offset": 861672,
+   "bytes": 173916
+  }
+ },
+ "cars": [
+  {
+   "name": "cashtruck",
+   "cls": "van",
+   "L": 6.522,
+   "W": 2.434,
+   "H": 2.369,
+   "wb": 3.995,
+   "wr": 0.436,
+   "wx": -0.201,
+   "track": 1.679,
+   "paint": [
+    0.23,
+    0.25,
+    0.28
+   ],
+   "full": true,
+   "vStart": 0,
+   "vCount": 34826,
+   "iStart": 0,
+   "iCount": 63228
+  },
+  {
+   "name": "bentley",
+   "cls": "saloon",
+   "L": 5.58,
+   "W": 2.328,
+   "H": 1.563,
+   "wb": 3.472,
+   "wr": 0.373,
+   "wx": 0.195,
+   "track": 1.587,
+   "paint": [
+    0.74,
+    0.6,
+    0.4
+   ],
+   "full": true,
+   "vStart": 34826,
+   "vCount": 6206,
+   "iStart": 63228,
+   "iCount": 23730
+  }
+ ]
+}

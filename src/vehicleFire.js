@@ -39,6 +39,7 @@ export class VehicleFires {
   // a round into a vehicle (combat.js). zone: 0 front, 1 rear, 2/3 sides
   shot(v, zone, w, by) {
     if (!v?.def || pedal(v) || v.burnt) return;
+    if (v.armoured) { this.G.cashVans?.shot?.(v, zone, w); return; }   // (an armoured cash van: cashVans.js)
     const k = (w?.damage ?? 30) / 30;
     if (v.burning) { if (v.fire && !v.fire.exploded) v.fire.fuse = Math.max(0.15, v.fire.fuse - 0.55 * k); v.fire && (v.fire.by ||= by); return; }
     // the engine: under the bonnet (on a bike, it and the tank are most of what you can hit)
@@ -215,6 +216,7 @@ export class VehicleFires {
   // from: the blast that set it off (a rocket, a grenade, the car next to it), if not its own tank
   explode(v, by = null, from = null) {
     if (!v?.def || pedal(v) || v.dead) return;
+    if (v.armoured) { this.G.cashVans?.blast?.(v); return; }
     let F = v.fire;
     if (!F) {
       // Direct detonation (e.g. RPG / grenade) on an un-ignited vehicle: initialize fire state safely

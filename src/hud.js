@@ -450,6 +450,7 @@ export class Hud {
       if (G.garage?.sites) { const reach = (S / 2) / scale; for (const g of G.garage.sites) { if (Math.abs(g.x - me.x) > reach || Math.abs(g.z - me.z) > reach) continue; siteIcon(c, g.x, g.z, 'garage', 8.5 / scale, -rot); } }
       // mission start markers (story/markers.js): the main story's and the side quests', pinned to the rim when off it
       G.story?.markers?.drawMini(c, me, scale, (S / 2) / scale, -rot);
+      G.cashVans?.drawMini(c, me, scale, (S / 2) / scale, -rot);   // (v0.95) a cash truck on its rounds: the yellow £
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
       if (RC?.race) drawRace(c, RC.race, { px: 1 / scale, rot: -rot });   // (raceMap.js: the route, numbered checkpoints, the others)

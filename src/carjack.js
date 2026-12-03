@@ -9,7 +9,7 @@ import { People } from './characters.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpA = (a, b, t) => a + wrap(b - a) * t;
-const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus']);
+const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus', 'cashvan']);
 
 export class Carjack {
   constructor(G) {

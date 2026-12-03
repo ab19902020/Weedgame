@@ -75,9 +75,14 @@ export const MODELS = {
   lambo: { L: 4.14, W: 1.96, H: 1.15, wb: 2.57, wr: 0.32, wx: -0.07, track: 1.75, prof: 'saloon', max: 6, mass: 1490, pack: 'lambo', like: 'sports', set: 'supercars', far: 'saloon' },
   renegade: { L: 4.24, W: 1.94, H: 1.93, wb: 2.66, wr: 0.37, wx: -0.02, track: 1.53, prof: 'suv', max: 10, mass: 1400, pack: 'renegade', like: 'suv', set: 'supercars', far: 'suv' },
   gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 8, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv' },
+  // v0.95 (www/vehicles/trucks.*, tools/vehicles/bake-trucks.sh): the Bentley Mulsanne, and the Fuso Canter's cab and
+  // chassis as Sentinel's armoured cash truck (cashVans.js; its steel strongbox body is built on in cashVanModel.js, so
+  // never in the traffic mix or the races). H is the box's roof, not the cab's
+  bentley: { L: 5.58, W: 2.0, H: 1.56, wb: 3.47, wr: 0.37, wx: 0.2, track: 1.59, prof: 'saloon', max: 6, mass: 2700, pack: 'bentley', like: 'saloon', set: 'trucks', far: 'saloon' },
+  cashtruck: { L: 6.52, W: 2.34, H: 3.05, wb: 3.99, wr: 0.44, wx: -0.2, track: 1.68, prof: 'van', max: 2, mass: 9500, pack: 'cashtruck', like: 'van', set: 'trucks', armoured: true, work: true, noTraffic: true },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
-export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, jaguargt2: 0.03, gclass: 0.12, f40: 0.03, lambo: 0.03, renegade: 0.8 }, loaded: new Set() };
+export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack && !MODELS[k].noTraffic), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, jaguargt2: 0.03, gclass: 0.12, f40: 0.03, lambo: 0.03, renegade: 0.8, bentley: 0.07, cashtruck: 0 }, loaded: new Set() };
 PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomModel picks only among loaded models: see below)
 
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
@@ -292,7 +297,7 @@ const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, B
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); }
   async loadSet(name, full) {
     try {
       const [J, buf, tex] = await Promise.all([fetch(`vehicles/${name}.json`).then(r => r.json()), fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`vehicles/${name}.jpg`)]);

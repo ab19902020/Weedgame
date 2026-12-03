@@ -179,7 +179,7 @@ export class Interiors {
         let best = null, bd = 2.3;
         for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
-        const atm = G.atms?.promptFor?.(me);
+        const atm = G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v0.95: a cash truck's back doors first)
         if (atm) this.prompt = { ...atm, d: 0 };
         else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
@@ -327,7 +327,7 @@ export class Interiors {
     if (p.act === 'story') return !!this.G.story?.use();
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.prison?.act?.(p)) return true;
+    if (this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

@@ -49,7 +49,7 @@ export function vehicleGroups() {
   return groups;
 }
 export const vehicleName = m => VEHICLE_NAMES[m] || m.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
-const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car' };
+const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car', trucks: 'supplied' };
 const PAINTS = [['red', 0xc8161d], ['yellow', 0xf2b705], ['blue', 0x1b5fd6], ['green', 0x0f8a4a], ['white', 0xf2f2f2], ['black', 0x15161a], ['orange', 0xff6a00], ['purple', 0x7a2bbf], ['teal', 0x00a6c7], ['silver', 0xc9c9c9]];
 const STOCK = { rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
 const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['story', 'Story'], ['travel', 'Travel'], ['world', 'World'],

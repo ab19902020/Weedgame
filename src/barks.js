@@ -8,7 +8,7 @@ import { mouthAt } from './story/vo.js';
 
 // how long before another line of the same kind, and before anyone says anything unprompted
 const COOL = { greet: 5, chat: 7, rain: 25, cow: 14, horn: 2.5, bump: 2, hit: 2, flee: 3.5, police_chase: 6, police_radio: 16, police_foot: 3.5,
-  police_shots: 4, police_hit: 1.5, shot: 1.5, fire_crew: 4, medic: 5, food_hello: 0, food_thanks: 0, food_ready: 0, pub_order: 0 };
+  police_shots: 4, police_hit: 1.5, shot: 1.5, fire_crew: 4, medic: 5, food_hello: 0, food_thanks: 0, food_ready: 0, pub_order: 0, guard_attack: 7, guard_flee: 2.5, guard_bank: 20 };
 export const AMBIENT_GAP = [6, 13];     // seconds between unprompted lines near you on foot
 const KEEP = 40;                        // decoded clips held
 
