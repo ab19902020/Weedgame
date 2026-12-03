@@ -49,7 +49,8 @@ test('v0.81 AI drivers have distinct skill tiers and give racing room when along
   const ph = { vx: 25, vz: 0, surf: 1 };
   const playerCar = { x: 40.5, z: 1.8, heading: 0, v: 25, player: true, ph: { vx: 25, vz: 0 } };
   racingDriver(V, r, v, ph, [v, playerCar], 1 / 60);
-  assert.ok(r.lat < 0, `AI must steer gently away from side-by-side player (got lat=${r.lat})`);
+  // (lat is to the left, along the line's normal; the player is on the right at z = +1.8: away is lat > 0)
+  assert.ok(r.lat > 0, `AI must steer gently away from side-by-side player (got lat=${r.lat})`);
 });
 
 test('v0.81 bridge deck surface lock and triangle seam tolerance prevent falling through bridges', () => {

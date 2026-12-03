@@ -161,7 +161,7 @@ export class RaceFx {
     // (v0.67) Menu → Settings → Racing line: 'full' all the way round, 'corners' only where you'll need to brake or
     // turn (and the run-in to them), 'off'; bigger, brighter arrows reaching 200 m ahead
     const mode = G.raceLine || 'full';
-    if (mode !== 'off' && G.settings?.drivingLine !== false && race.state === 'racing' && me.done == null) {
+    if (mode !== 'off' && R.type !== 'p2p' && G.settings?.drivingLine !== false && race.state === 'racing' && me.done == null) {
       const gyArr = R._gy || (R._gy = new Float32Array(R.n).fill(NaN));
       const start = me.i + 2, end = R.loop ? start + Math.round(REACH / 4) : Math.min(R.n - 2, start + Math.round(REACH / 4));
       let acc = 0, prevX = R.X[idx(R, start)], prevZ = R.Z[idx(R, start)], dist = 0;

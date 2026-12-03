@@ -182,7 +182,7 @@ export class DroneHud {
     const S = D.spec, agl = D.agl, hgt = D.p.y - D.home.y, vs = D.v.y, hs = D.speed;
     // ---- top row: mode, GPS, camera; signal, battery, time
     const L = Math.max(14, (window.visualViewport?.offsetLeft || 0) + 14);
-    c.fillStyle = D.mode === 'MANUAL' ? 'rgba(200,60,40,0.85)' : D.mode === 'SPORT' ? 'rgba(220,140,20,0.85)' : 'rgba(20,24,28,0.6)';
+    c.fillStyle = D.mode === 'MANUAL' ? 'rgba(200,60,40,0.85)' : D.mode === 'SPORT' || D.mode === 'RACE' ? 'rgba(220,140,20,0.85)' : 'rgba(20,24,28,0.6)';
     roundRect(c, L, 10, 86, 24, 6); c.fill();
     text(D.mode, L + 43, 22, 'center', '#fff', '700 13px system-ui');
     text(`GPS 18 · ${VIEWNAME[D.view]} · ${CAMNAME[D.cam]}`, L + 96, 22, 'left', dim, '600 12px system-ui');

@@ -14,12 +14,14 @@
 import * as THREE from 'three/webgpu';
 import { MODELS } from './vehicles.js';
 import { HANDLING, params, steerLock, steerPrecision } from './carPhysics.js';
-import { buildRace } from './raceTrack.js';
+import { buildRace, mainNetwork } from './raceTrack.js';
 import { RaceFx } from './raceFx.js';
 import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
-import { rubberBand, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
+import { rubberBand, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
+import { RaceDress, roadExtents } from './raceDress.js';
+import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
@@ -70,11 +72,13 @@ export function progress(R, r) { const s = R.S[r.i] - (R.loop ? 0 : R.S[R.start]
 export const RIVAL_BRAKE = 0.5 * G0;
 // Distinct AI skill tiers (v0.82): top rivals push hard with late braking, high apex grip, and aggressive straight-line nitro
 export const AI_SKILLS = [
-  { tier: 'Champion',   skill: 1.12, grip: 1.16, brakeG: 0.76, nitroMin: 0.32, tuneShare: 1.0 },
-  { tier: 'Street Pro', skill: 1.07, grip: 1.11, brakeG: 0.70, nitroMin: 0.42, tuneShare: 0.8 },
-  { tier: 'Clubman',    skill: 1.02, grip: 1.06, brakeG: 0.64, nitroMin: 0.55, tuneShare: 0.5 },
-  { tier: 'Tuner',      skill: 0.97, grip: 1.01, brakeG: 0.58, nitroMin: 0.65, tuneShare: 0.25 },
-  { tier: 'Rookie',     skill: 0.92, grip: 0.97, brakeG: 0.52, nitroMin: 0.78, tuneShare: 0.0 },
+  // (v0.96) a closer field: the middle tiers nearer the top, and each with an aggression (how close it races wheel to
+  // wheel, how late it brakes going for a gap, how hard it defends) and how often it makes a mistake (a corner run wide)
+  { tier: 'Champion',   skill: 1.12, grip: 1.16, brakeG: 0.76, nitroMin: 0.32, tuneShare: 1.0, aggr: 0.9, slip: 0.004 },
+  { tier: 'Street Pro', skill: 1.09, grip: 1.13, brakeG: 0.72, nitroMin: 0.40, tuneShare: 0.85, aggr: 0.8, slip: 0.008 },
+  { tier: 'Clubman',    skill: 1.05, grip: 1.09, brakeG: 0.67, nitroMin: 0.50, tuneShare: 0.6, aggr: 0.65, slip: 0.013 },
+  { tier: 'Tuner',      skill: 1.01, grip: 1.05, brakeG: 0.62, nitroMin: 0.58, tuneShare: 0.4, aggr: 0.75, slip: 0.018 },
+  { tier: 'Rookie',     skill: 0.93, grip: 0.99, brakeG: 0.55, nitroMin: 0.70, tuneShare: 0.15, aggr: 0.5, slip: 0.026 },
 ];
 // Check whether a straight-line shortcut chord from (x0,z0) to (x1,z1) is clear of buildings
 function chordClear(tiles, x0, z0, x1, z1) {
@@ -109,37 +113,57 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const loc = locate(R, r.i, v.x, v.z); r.i = loc.i; r.off = loc.d;
   // the line's normal at a point (to its left), for the racer's lateral offset
   const nrm = j => { const a = idx(R, j - 1), b = idx(R, j + 1), dx = R.X[b] - R.X[a], dz = R.Z[b] - R.Z[a], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; };
-  // Clean overtaking & side-by-side spatial awareness: race hard to win without ramming or barging cars off-road
-  const hw = R.HW[r.i] || 3, maxLat = Math.max(0.65, hw - 1.15);
-  let block = 1e9, blockV = 0, sidePush = 0;
+  // Racecraft (v0.96), against you and against each other. (l, from a car's own frame, is to the right; lat, along the
+  // line's normal, is to the left: the v0.81 code mixed the two up, so a rival "giving room" alongside you closed the
+  // gap instead, and went for the side a car ahead was already on.)
+  // (the road to the left of the line, and to the right: the whole road on a two-way street, raceDress.js roadExtents)
+  const hw = R.HW[r.i] || 3, maxLat = Math.max(0.65, hw - 1.15), minLat = -Math.max(0.65, (R.RX ? R.RX[r.i] : hw) - 1.15), aggr = r.aggr ?? 0.6;
+  const edge = sd => sd > 0 ? maxLat : -minLat;
+  // the next bend's way: its inside is where a pass is made and a place defended
+  let bend = 0;
+  for (let k = 6; k <= 24; k += 6) { const a = idx(R, r.i + k - 6), b = idx(R, r.i + k), c = idx(R, r.i + k + 6); bend += wrap(Math.atan2(R.Z[c] - R.Z[b], R.X[c] - R.X[b]) - Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a])); }
+  const inside = Math.abs(bend) > 0.3 ? -Math.sign(bend) : 0;
+  let block = 1e9, blockV = 0, sidePush = 0, threat = null, along = false;
   for (const o of others) {
     if (o === v || o.hidden) continue;
     const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 65 * 65) continue;
-    const a = dx * fx + dz * fz, l = -dx * fz + dz * fx;
+    const a = dx * fx + dz * fz, l = -dx * fz + dz * fx, oLat = -l;
     const ov = (o.ph ? o.ph.vx * fx + o.ph.vz * fz : (o.v || 0) * (Math.cos(o.heading) * fx + Math.sin(o.heading) * fz));
-    const pad = o.player ? 0.45 : 0; // extra courtesy margin around the player so AI overtakes cleanly instead of ramming
-    // 1. Side-by-side awareness: hold lane and give racing room when overlapped door-to-door
-    if (a >= -4.8 && a <= 3.0 && Math.abs(l) < 2.9 + pad) {
-      const away = l >= 0 ? -1 : 1;
-      const push = (2.9 + pad - Math.abs(l)) * 0.85 * away;
+    // (a courtesy margin round you; the rivals race each other closer, the more aggressive closer still)
+    const pad = o.player ? 0.45 : -0.3 * aggr, W = 2.9 + pad;
+    // 1. side by side: hold the line door to door, edging away only as much as it takes
+    if (a >= -4.8 && a <= 3.0 && Math.abs(l) < W) {
+      along = true;
+      const push = (W - Math.abs(l)) * (o.player ? 0.85 : 0.6) * (oLat >= 0 ? -1 : 1);
       if (Math.abs(push) > Math.abs(sidePush)) sidePush = push;
       if (a > 0.5 && Math.abs(l) < 2.1 + pad && ov < sp) { block = Math.min(block, a + 2.5); blockV = ov; }
       continue;
     }
-    // 2. Ahead on our line: move cleanly to the open side with room, or lift smoothly if boxed in
+    // 2. a racer closing from behind: the one to defend against
+    if (a < -3 && a > -24 && Math.abs(l) < 3.6 && (o.racer || o.player) && ov > sp - 1) { if (!threat || a > threat.a) threat = { a, lat: oLat }; continue; }
+    // 3. ahead and slower: go for a gap, the inside of the bend coming up if they've left it open
     if (a < 3.0 || a > 18 + Math.max(0, sp - ov) * 2.4) continue;
-    if (Math.abs(l) < 2.6 + pad && ov < sp + 1.5) {
+    if (Math.abs(l) < 2.6 + Math.max(0, pad) && ov < sp + 1.5) {
       if (a < block) { block = a; blockV = ov; }
       if (!(r.passT > 0)) {
-        // Choose the side with more tarmac available on this road
-        const preferLeft = (r.lat || 0) < 0 ? 1 : -1;
-        const awayDir = Math.abs(l) > 0.35 ? (l > 0 ? -1 : 1) : preferLeft;
-        r.latT = clamp(awayDir * Math.min(2.85, maxLat) + (r.lat || 0) * 0.25, -maxLat, maxLat);
+        const theirs = Math.abs(oLat) > 0.35 ? Math.sign(oLat) : 0;
+        const side = inside && theirs !== inside ? inside : theirs ? -theirs : ((r.lat || 0) >= 0 ? 1 : -1);
+        r.latT = clamp(side * Math.min(3.2, edge(side) * 0.95) + oLat * 0.15, minLat, maxLat);
         r.passT = 2.6;
       }
     }
   }
   r.passT = (r.passT || 0) - dt; if (r.passT <= 0 && r.latT) r.latT *= Math.max(0, 1 - dt * 0.7);
+  // defending: one move to cover the side a car closing from behind is going for (the inside, into a bend), held a
+  // couple of seconds, then not again for a while: no weaving
+  r.defT = Math.max(0, (r.defT || 0) - dt); r.defCool = Math.max(0, (r.defCool || 0) - dt);
+  if (threat && !(r.passT > 0) && !r.defT && !r.defCool && Math.random() < aggr * dt * 3) {
+    const side = inside || (Math.abs(threat.lat) > 0.4 ? Math.sign(threat.lat) : 0);
+    if (side) { r.defLat = side * Math.min(2.4, edge(side)) * (0.45 + 0.35 * aggr); r.defT = 1.8 + aggr; r.defCool = 5; }
+  }
+  // a mistake now and then, more for the lesser drivers: a bend run wide with a lift, a chance for whoever's behind
+  r.wideT = Math.max(0, (r.wideT || 0) - dt);
+  if (r.slip && !r.wideT && inside && sp > 14 && Math.random() < r.slip * dt * 3) r.wideT = 1.1 + Math.random() * 0.8;
   // Racing-line apex cutting (v0.85): instead of hugging the exact floor indicator centreline, hug the inside kerb of upcoming bends
   const la = clamp(5 + Math.max(0, sp) * 0.38, 6, 30), j = idx(R, r.i + Math.round(la / 4)), [nx, nz] = nrm(j);
   const a0 = idx(R, j - 3), a1 = j, a2 = idx(R, j + 4);
@@ -147,9 +171,9 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const ul = Math.hypot(ux, uz) || 1, vl = Math.hypot(vx1, vz1) || 1;
   // nrm(j) points left ([dz, -dx]); positive cross (ux*vz1 - uz*vx1) turns right, negative turns left
   const turnSign = (ux * vz1 - uz * vx1) / (ul * vl);
-  const apexLat = Math.abs(turnSign) > 0.08 ? clamp(-Math.sign(turnSign) * maxLat * Math.min(0.95, Math.abs(turnSign) * 2.4), -maxLat, maxLat) : 0;
-  const baseLat = (r.passT > 0) ? (r.latT || 0) : apexLat;
-  const goalLat = sidePush ? clamp((r.lat || 0) + sidePush, -maxLat, maxLat) : baseLat;
+  const apexLat = Math.abs(turnSign) > 0.08 ? clamp(-Math.sign(turnSign) * Math.min(2.6, edge(-Math.sign(turnSign))) * Math.min(0.95, Math.abs(turnSign) * 2.4), minLat, maxLat) : 0;
+  const baseLat = r.passT > 0 ? (r.latT || 0) : r.wideT > 0 ? -inside * edge(-inside) * 0.7 : r.defT > 0 ? r.defLat : apexLat;
+  const goalLat = sidePush ? clamp((r.lat || 0) + sidePush, minLat, maxLat) : baseLat;
   r.lat = (r.lat || 0) + clamp(goalLat - (r.lat || 0), -dt * 1.85, dt * 1.85);
   let tx = R.X[j] + nx * r.lat, tz = R.Z[j] + nz * r.lat;
   let shortcutGain = 1;
@@ -191,12 +215,12 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   r.steerF = (r.steerF ?? steer) + (steer - (r.steerF ?? steer)) * (1 - Math.exp(-dt / tau)); steer = r.steerF;
   // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver's skill tier)
   const grip = Math.sqrt(P.mu * (r.grip || 1.02)), pace = r.pace || 1;
-  const rivalBrake = (r.brakeG ? r.brakeG * G0 : RIVAL_BRAKE);
+  const rivalBrake = (r.brakeG ? r.brakeG * G0 : RIVAL_BRAKE) * (r.passT > 0 && (along || block < 1e9) ? 1 + 0.12 * aggr : 1);
   // (v0.89) the shortcut's speed bonus eases in and out over about a second: dropped at once when a shortcut ended,
   // the target speed fell by up to a fifth in a frame and the brake was stabbed
   r.sg = (r.sg ?? 1) + (shortcutGain - (r.sg ?? 1)) * Math.min(1, dt * 1.2);
   shortcutGain = r.sg;
-  let want = R.VMAX[r.i] * grip * pace * shortcutGain;
+  let want = R.VMAX[r.i] * grip * pace * shortcutGain * (r.wideT > 0 ? 0.92 : 1);
   // (v0.89) looking ahead at least the distance it takes to brake from this speed at the planned rate, plus a margin:
   // a fixed 30 points (~120 m) was too short from 40 m/s, so fast approaches ended in a late, hard stop
   const lookM = Math.max(120, sp * sp / (2 * rivalBrake) + 30);
@@ -229,6 +253,7 @@ export class Racing {
     fetch('world/races.json').then(r => r.json()).then(J => { this.venues = J.venues.map(prepare); this.ready = true; }).catch(e => console.warn('races', e));
     this.hud = new RaceHud(this);
     this.fx = new RaceFx(G);       // the driving line, the gates, nitro flames and speed lines (raceFx.js)
+    this.dress = new RaceDress(G); // the side roads closed off and the corners marked (raceDress.js)
     this.custom = [];              // your own races, from waypoints on the Road Atlas (raceTrack.js)
     this.editor = null;            // setting one out on the map
   }
@@ -368,15 +393,47 @@ export class Racing {
     const G = this.G; this.events ||= [];
     if (!this._evQ) {
       const D = (G.manifest?.districts || []).filter(d => !/hamlet|neighbourhood/.test(d.kind || '')).slice(0, 10), q = [];
+      // (v0.96) a circuit is the best of six rings of waypoints round the town (three sizes, four or five points,
+      // turned different ways), scored on running back down its own roads, about-turns and length (raceFeel.js
+      // layoutScore), the way the built-in venues are found (tools/racing/build_races.mjs)
+      const RINGS = [[360, 0, 4], [480, 0.4, 5], [620, 0.8, 4], [480, 1.2, 4], [360, 0.9, 5], [620, 0.2, 5]];
       D.forEach((d, i) => {
-        q.push({ id: 'ev-' + slugId(d.name) + '-circuit', name: `${d.name} Circuit`, loop: true, laps: 2, prize: 1800, wp: [0, 1, 2, 3].map(k => [d.x + Math.cos(k * Math.PI / 2 + i) * 420, d.z + Math.sin(k * Math.PI / 2 + i) * 420]) });
+        q.push({ id: 'ev-' + slugId(d.name) + '-circuit', name: `${d.name} Circuit`, loop: true, laps: 2, prize: 1800,
+          cands: RINGS.map(([rad, rot, k]) => Array.from({ length: k }, (_, j) => [d.x + Math.cos(j * 2 * Math.PI / k + i + rot) * rad, d.z + Math.sin(j * 2 * Math.PI / k + i + rot) * rad])) });
         let best = null, bd = 1e9; for (const e of D) { if (e === d) continue; const m = Math.hypot(e.x - d.x, e.z - d.z); if (m < bd && m > 1200) { bd = m; best = e; } }
         if (best && bd < 7500) q.push({ id: 'ev-' + slugId(d.name) + '-to-' + slugId(best.name), name: `${d.name} to ${best.name}`, loop: false, prize: 2200, wp: [[d.x, d.z], [best.x, best.z]] });
       });
+      // (v0.96) A to B: a start and a finish a long way apart and no set route (racing.js p2p): coast to coast, west
+      // to east and north to south, and runs between towns 3 to 9 km apart
+      const B = COASTAL_BEACHES, by = f => [...B].sort((p, q) => f(p) - f(q));
+      const W = by(b => b.x)[0], E = by(b => -b.x)[0], N = by(b => b.z)[0], S = by(b => -b.z)[0];
+      if (W && E) q.push({ p2p: true, id: 'p2p-coast-to-coast', name: `Coast to Coast: ${W.name} to ${E.name}`, to: E.name, wp: [[W.x, W.z], [E.x, E.z]] });
+      if (N && S && N !== S) q.push({ p2p: true, id: 'p2p-north-south', name: `North to South: ${N.name} to ${S.name}`, to: S.name, wp: [[N.x, N.z], [S.x, S.z]] });
+      const pairs = [];
+      for (const a of D) for (const b of D) { if (a === b) continue; const m = Math.hypot(a.x - b.x, a.z - b.z); if (m > 3000 && m < 9000) pairs.push({ a, b, m }); }
+      pairs.sort((p, q) => q.m - p.m);
+      const used = new Map(), runs = [];
+      for (const pr of pairs) {
+        if (runs.length >= 5) break;
+        if ((used.get(pr.a) || 0) > 0 || (used.get(pr.b) || 0) > 1 || runs.some(r => r.a === pr.b && r.b === pr.a)) continue;
+        runs.push(pr); used.set(pr.a, 1); used.set(pr.b, (used.get(pr.b) || 0) + 1);
+      }
+      for (const { a, b } of runs) q.push({ p2p: true, id: 'p2p-' + slugId(a.name) + '-' + slugId(b.name), name: `Run: ${a.name} to ${b.name}`, to: b.name, wp: [[a.x, a.z], [b.x, b.z]] });
       this._evQ = q;
     }
     for (let k = 0; k < 2 && this._evQ.length; k++) {
-      const e = this._evQ.shift(), r = buildRace(G.net, e.wp, { loop: e.loop, laps: e.laps || 2, name: e.name, id: e.id });
+      const e = this._evQ[0];
+      if (e.p2p) { this._evQ.shift(); const V = this.buildP2P(e); if (V) this.events.push(V); continue; }
+      if (e.cands) {
+        // one ring tried a frame; the best kept
+        const wp = e.cands.shift(), r = buildRace(G.net, wp, { loop: true, laps: e.laps, name: e.name, id: e.id });
+        if (r.venue && r.venue.length > 1500 && r.venue.loop) { const sc = layoutScore(r.venue.line, r.venue.length); if (!e.best || sc < e.best.sc) e.best = { sc, venue: r.venue }; }
+        if (e.cands.length) continue;
+        this._evQ.shift(); if (!e.best) continue;
+        const v = e.best.venue; v.prize = e.prize; v.type = 'circuit'; v.custom = false; this.events.push(prepare(v)); continue;
+      }
+      this._evQ.shift();
+      const r = buildRace(G.net, e.wp, { loop: e.loop, laps: e.laps || 2, name: e.name, id: e.id });
       if (r.venue && r.venue.length > 1200) { r.venue.prize = e.prize; r.venue.type = e.loop ? 'circuit' : 'sprint'; r.venue.custom = false; this.events.push(prepare(r.venue)); }
     }
     if (this._evQ.length) return;
@@ -409,18 +466,76 @@ export class Racing {
     // the starts on the map
     this.lightsDirty = true;
   }
+  // (v0.96) an A to B: the start and the finish, and no set route. The rivals still need lines to drive, so three are
+  // worked out: the router's quickest way, and the best way through a point off to each side of the straight line
+  // between (kept when it's no more than 40% longer and mostly other roads); the rivals are shared between them, so
+  // they go different ways and you can too. The sat nav routes you to the finish and reroutes when you go your own way.
+  buildP2P(e) {
+    const G = this.G, main = this._mainNet ||= mainNetwork(G.net), drive = e2 => (G.net.flags[e2] & 16) && main[G.net.ea[e2]] && main[G.net.eb[e2]] && !/service|track|path|footway/.test(G.net.clsName(e2));
+    // (the ends onto the nearest road on the main network: a beach can be a long way from one)
+    e.wp = e.wp.map(([x, z]) => { const q = G.net.nearest(x, z, 2500, drive) || G.net.nearest(x, z, 6000, drive); return q ? [q.x, q.z] : [x, z]; });
+    const r = buildRace(G.net, e.wp, { loop: false, name: e.name, id: e.id, maxLen: 60000, limit: 400000 });
+    if (!r.venue || r.venue.length < 1500) return null;
+    const v0 = r.venue; v0.type = 'p2p'; v0.custom = false; v0.checkpoints = [v0.line.length - 1];
+    const V = prepare(v0), [x0, z0] = e.wp[0], [x1, z1] = e.wp[1];
+    V.dest = { x: V.X[V.n - 1], z: V.Z[V.n - 1] }; V.destName = e.to || 'the finish';
+    V.crow = Math.hypot(V.dest.x - V.X[V.start], V.dest.z - V.Z[V.start]);
+    V.prize = e.prize || Math.round((800 + V.crow * 0.35) / 100) * 100;
+    V.alts = [];
+    const L = V._li ||= lineIndex(V), px = -(z1 - z0), pz = x1 - x0, pl = Math.hypot(px, pz) || 1;
+    for (const side of [1, -1]) {
+      const mx = (x0 + x1) / 2 + px / pl * side * 0.22 * V.crow, mz = (z0 + z1) / 2 + pz / pl * side * 0.22 * V.crow;
+      const ra = buildRace(G.net, [e.wp[0], [mx, mz], e.wp[1]], { loop: false, name: e.name, id: e.id + '-alt' + side, maxLen: 60000, limit: 400000 });
+      if (!ra.venue || ra.venue.length > V.total * 1.4) continue;
+      ra.venue.checkpoints = [ra.venue.line.length - 1];
+      const A = prepare(ra.venue);
+      let shared = 0; for (let i = 0; i < A.n; i += 3) if (onLine(V, L, A.X[i], A.Z[i], 2)) shared++;
+      if (shared / Math.ceil(A.n / 3) < 0.75) V.alts.push(A);
+    }
+    return V;
+  }
+  // how far a racer has still to go in an A to B (yours by the sat nav's route, the rivals' along their own lines)
+  remain(r) {
+    const V = this.race?.V || r.V; if (!V?.dest) return 0;
+    if (r.player) {
+      // the shortest of: the sat nav's way (the quickest, which can be the longer road), and each of the rivals' ways
+      // on from the nearest point of it (and the way over to it), never less than as the crow flies
+      const nav = this.G.hud?.nav, x = r.v.x, z = r.v.z, straight = Math.hypot(x - V.dest.x, z - V.dest.z);
+      let best = nav?.route && nav.pin ? nav.route.length - nav.progress : straight * 1.4;
+      const lines = [V, ...(V.alts || [])]; r.li ||= lines.map(() => 0); r.liT ||= 0;
+      const now = performance.now(), wide = now - r.liT > 1000; if (wide) r.liT = now;
+      lines.forEach((L, k) => {
+        let loc = locate(L, r.li[k], x, z, 60);
+        if (loc.d > 60 && wide) { let bi = 0, bd = 1e18; for (let j = 0; j < L.n; j += 4) { const d = (L.X[j] - x) ** 2 + (L.Z[j] - z) ** 2; if (d < bd) { bd = d; bi = j; } } loc = locate(L, Math.max(0, bi - 6), x, z, 14); }
+        r.li[k] = loc.i; best = Math.min(best, L.S[L.n - 1] - L.S[loc.i] + loc.d * 1.3);
+      });
+      return Math.max(straight, best);
+    }
+    const RV = r.line || V; return Math.max(0, RV.S[RV.n - 1] - RV.S[r.i]) + Math.hypot(RV.X[RV.n - 1] - V.dest.x, RV.Z[RV.n - 1] - V.dest.z);
+  }
+  // how far on a racer is, for the places and the catch-up (metres; an A to B by how little is left to go)
+  prog(r) { const V = this.race.V; return V.type === 'p2p' ? (V.total + 400) - this.remain(r) : progress(V, r); }
   // ------------------------------------------------------------------ your own races
   loadCustom() {
     const me = this.G.brothers.me; this.custom = [];
-    for (const c of me.customRaces || []) { const r = buildRace(this.G.net, c.wp, { loop: c.loop, laps: c.laps, name: c.name, id: c.id }); if (r.venue) this.custom.push(prepare(r.venue)); }
+    for (const c of me.customRaces || []) {
+      if (c.p2p) { const V = this.customP2P(c); if (V) this.custom.push(V); continue; }
+      const r = buildRace(this.G.net, c.wp, { loop: c.loop, laps: c.laps, name: c.name, id: c.id }); if (r.venue) this.custom.push(prepare(r.venue));
+    }
+  }
+  // (v0.96) your own A to B: only its start and its finish count, any route between
+  customP2P(c) {
+    const a = c.wp[0], b = c.wp.at(-1), V = this.buildP2P({ id: c.id, name: c.name, wp: [[a[0], a[1]], [b[0], b[1]]], to: this.G.roadName?.(b[0], b[1]) || 'the finish' });
+    if (V) { V.custom = true; V.prize = 0; V.wp = [[+a[0].toFixed(1), +a[1].toFixed(1)], [+b[0].toFixed(1), +b[1].toFixed(1)]]; }
+    return V;
   }
   saveCustom(spec) {
     const G = this.G, me = G.brothers.me, list = me.customRaces ||= [];
-    const r = buildRace(G.net, spec.wp, spec); if (r.error) return r;
+    const r = spec.p2p ? (() => { const V = spec.wp.length >= 2 && this.customP2P(spec); return V ? { venue: V } : { error: "There's no way there by road" }; })() : buildRace(G.net, spec.wp, spec); if (r.error) return r;
     const old = list.findIndex(c => c.id === spec.id);
-    const rec = { id: spec.id, name: spec.name, wp: r.venue.wp, loop: r.venue.loop, laps: r.venue.laps };
+    const rec = spec.p2p ? { id: spec.id, name: spec.name, wp: r.venue.wp, p2p: true } : { id: spec.id, name: spec.name, wp: r.venue.wp, loop: r.venue.loop, laps: r.venue.laps };
     if (old >= 0) list[old] = rec; else list.push(rec);
-    this.custom = this.custom.filter(v => v.id !== spec.id); const V = prepare(r.venue); this.custom.push(V);
+    this.custom = this.custom.filter(v => v.id !== spec.id); const V = spec.p2p ? r.venue : prepare(r.venue); this.custom.push(V);
     this.dropGantry(V.id);
     G.save?.now?.();
     return { venue: V };
@@ -434,7 +549,7 @@ export class Racing {
   // setting one out on the Road Atlas: tap the streets in order (hud.js sends the taps here while this is open)
   openEditor() {
     const G = this.G, me = G.brothers.me, n = (me.customRaces || []).length + 1;
-    this.editor = { wp: [], loop: false, laps: 2, name: `My race ${n}`, id: 'c' + Date.now().toString(36), preview: null, msg: 'Tap the start, then the way you want to go' };
+    this.editor = { wp: [], loop: false, p2p: false, laps: 2, name: `My race ${n}`, id: 'c' + Date.now().toString(36), preview: null, msg: 'Tap the start, then the way you want to go' };
     G.hud.toggleMap(true); G.hud.raceEditor?.(true);
   }
   editTap(x, z) {
@@ -442,11 +557,16 @@ export class Racing {
     E.wp.push([x, z]); this.preview(); return true;
   }
   editUndo() { const E = this.editor; if (E?.wp.length) { E.wp.pop(); this.preview(); } }
-  editLoop() { const E = this.editor; if (E) { E.loop = !E.loop; this.preview(); } }
+  editLoop() { const E = this.editor; if (E) { E.loop = !E.loop; if (E.loop) E.p2p = false; this.preview(); } }
+  editP2P() { const E = this.editor; if (E) { E.p2p = !E.p2p; if (E.p2p) E.loop = false; this.preview(); } }
   editLaps(d) { const E = this.editor; if (E) { E.laps = clamp(E.laps + d, 1, 9); this.preview(); } }
   preview() {
     const E = this.editor; E.preview = null;
-    if (E.wp.length < 2) { E.msg = E.wp.length ? 'Now tap where it goes next' : 'Tap the start, then the way you want to go'; return; }
+    if (E.wp.length < 2) { E.msg = E.wp.length ? (E.p2p ? 'Now tap the finish' : 'Now tap where it goes next') : E.p2p ? 'Tap the start, then the finish' : 'Tap the start, then the way you want to go'; return; }
+    if (E.p2p) {
+      const V = this.customP2P(E); if (!V) { E.msg = "There's no way there by road"; return; }
+      E.preview = V; E.msg = `A to B · ${(V.crow / 1000).toFixed(1)} km as the crow flies · any route you like (only the start and the finish count)`; return;
+    }
     const r = buildRace(this.G.net, E.wp, E);
     if (r.error) { E.msg = r.error; return; }
     E.preview = r.venue; const V = r.venue;
@@ -474,6 +594,11 @@ export class Racing {
     // the grid: you third row, the rivals in the other places
     const type = this.typeOf(V), order = type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
+    // (v0.96) the slower drivers start nearer the front and the quick ones further back (shuffled a little), so they
+    // have to come through the field: overtakes all race long, rival on rival, not a champion off into the distance
+    const tiers = AI_SKILLS.map((t, i) => ({ t, k: -i + Math.random() * 2.2 })).sort((a, b) => a.k - b.k).map(x => x.t);
+    const lines = V.type === 'p2p' ? [V, ...(V.alts || [])] : [V];
+    if (G.net) for (const L of lines) L.RX ||= roadExtents(G.net, L);
     // clear the traffic off the grid
     for (const o of [...G.traffic.list]) if (!o.player && !o.persistent && !o.owner && !o.free && o.kind !== 'police' && Math.hypot(o.x - V.X[V.start], o.z - V.Z[V.start]) < 90) G.traffic.remove(o);
     for (let k = 0; k < order.length; k++) {
@@ -485,7 +610,7 @@ export class Racing {
       }
       const model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
       v.driven = true; v.parked = false; v.racer = true; v.lights = true;
-      const tier = AI_SKILLS[Math.min(AI_SKILLS.length - 1, racers.filter(x => !x.player).length)];
+      const nAI = racers.filter(x => !x.player).length, tier = type === 'drag' ? AI_SKILLS[nAI % 3] : tiers[nAI % tiers.length];
       // Top-tier AI rivals match the player's garage tuning so tuned supercars still get a real race
       if (car.tune && tier.tuneShare > 0) {
         v.tune = {
@@ -498,14 +623,19 @@ export class Racing {
       }
       this.placeCar(v, slot[0], slot[1], slot[2]);
       const jitter = (Math.random() - 0.5) * 0.02;
-      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: slot[3], lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter, brakeG: tier.brakeG, nitroMin: tier.nitroMin, pace: 1, lat: 0, latT: 0 });
+      const line = lines[nAI % lines.length], i0 = line === V ? slot[3] : locate(line, 0, slot[0], slot[1], 60).i;
+      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter, brakeG: tier.brakeG, nitroMin: tier.nitroMin,
+        aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z };
     this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
     G.audio?.packUi?.('crowd', 0.35);   // (a trackside crowd on the grid, v0.66)
     this.fx.prepare(V);
     this.fx.hide();
+    this.dress.build(V);
+    this.hud.feed = []; this.hud.passQ = new Map(); this.hud.order = null;
     this.hud.el.classList.toggle('solo', type === 'timeattack');
+    if (type === 'p2p') G.hud.toast?.(`${V.name} · no set route: any roads you like, first to ${V.destName} wins · ${(V.crow / 1000).toFixed(1)} km as the crow flies · prize £${V.prize}`, 5); else
     G.hud.toast?.(type === 'timeattack' ? `${V.name} · gold ${fmt(V.medals.gold)} · silver ${fmt(V.medals.silver)} · bronze ${fmt(V.medals.bronze)}` : type === 'drag' ? `${V.name} · a quarter mile, standing start · prize £${V.prize}` : `${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 4);
   }
   placeCar(v, x, z, hd) {
@@ -554,50 +684,63 @@ export class Racing {
     }
     if (G.input.consume('nitro')) this.nitro(R.me);
     const aiSteps = dt > 0.025 ? 2 : 1, aiDt = dt / aiSteps;
+    const rk = R.ranked || R.racers, meP = this.prog(R.me);
     for (const r of R.racers) {
       if (r.player) continue;
+      const RV = r.line || V;   // (an A to B's rival on its own way there)
       // a rival's nitro: deployed smartly on straights governed by skill tier
-      if (R.t > 4 && !(r.boostT > 0) && r.nitro > (r.nitroMin ?? 0.5) && r.done == null && Math.abs(r.v.sp || 0) > 15 && V.VMAX[idx(V, r.i + 20)] > Math.abs(r.v.sp) * 1.18 && V.VMAX[idx(V, r.i + 10)] > Math.abs(r.v.sp) * 1.12) this.nitro(r);
+      if (R.t > 4 && !(r.boostT > 0) && r.nitro > (r.nitroMin ?? 0.5) && r.done == null && Math.abs(r.v.sp || 0) > 15 && RV.VMAX[idx(RV, r.i + 20)] > Math.abs(r.v.sp) * 1.18 && RV.VMAX[idx(RV, r.i + 10)] > Math.abs(r.v.sp) * 1.12) this.nitro(r);
       const v = r.v; if (v.dead || v.burnt || !G.traffic.byId.has(v.id)) { r.dnf = true; continue; }
       if (r.done != null) { G.carDyn.drive(v, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v); continue; }
       // catch-up and lift: a little quicker when well behind you, a little slower when well ahead
       // (smooth and fair: at most 5% either way, raceFeel.js rubberBand, and never past what the corners allow)
-      const gap = progress(V, r) - progress(V, R.me);
-      r.pace = r.skill * rubberBand(gap);
+      // (v0.96) and rival against rival: one dropped a long way by the car in front of it closes back up and races it,
+      // and each driver's form comes and goes a little over a minute or so, so the order changes on its own
+      const myP = this.prog(r), gap = myP - meP, pos = rk.indexOf(r), ahead = pos > 0 ? rk[pos - 1] : null;
+      const form = 1 + 0.015 * Math.sin(R.t * (r.formW || 0.1) + (r.formP || 0));
+      r.pace = r.skill * Math.min(1.08, rubberBand(gap) * (ahead && !ahead.player ? packBand(this.prog(ahead) - myP) : 1)) * form;
       // far from you (where the ground may not be loaded yet): along the line at the pace the corners allow
       const far = Math.hypot(v.x - R.me.v.x, v.z - R.me.v.z) > 500;
       if (far) {
-        const prevF = r.i, sp = Math.min(V.VMAX[r.i] * Math.sqrt(params(v.model).mu * r.grip) * r.pace, params(v.model).vmax * 0.97);
+        const prevF = r.i, sp = Math.min(RV.VMAX[r.i] * Math.sqrt(params(v.model).mu * r.grip) * r.pace, params(v.model).vmax * 0.97);
         let rem = (r.frac || 0) + sp * dt, seg = 1;
         for (let guard = 0; guard < 60; guard++) {
-          const k = idx(V, r.i + 1); if (k === r.i) { rem = 0; break; }
-          seg = Math.hypot(V.X[k] - V.X[r.i], V.Z[k] - V.Z[r.i]) || 1;
+          const k = idx(RV, r.i + 1); if (k === r.i) { rem = 0; break; }
+          seg = Math.hypot(RV.X[k] - RV.X[r.i], RV.Z[k] - RV.Z[r.i]) || 1;
           if (rem < seg) break;
           rem -= seg; r.i = k;
         }
         r.frac = rem;
-        const j = idx(V, r.i + 1), f = Math.min(1, rem / seg), hd = Math.atan2(V.Z[j] - V.Z[r.i], V.X[j] - V.X[r.i]), ph = G.carDyn.ph(v);
-        v.x = V.X[r.i] + (V.X[j] - V.X[r.i]) * f; v.z = V.Z[r.i] + (V.Z[j] - V.Z[r.i]) * f; v.y = V.Y[r.i] + 0.05; v.heading = hd; v.sp = sp; ph.vx = Math.cos(hd) * sp; ph.vz = Math.sin(hd) * sp; ph.w = 0;
-        this.lapCheck(V, r, prevF); continue;
+        const j = idx(RV, r.i + 1), f = Math.min(1, rem / seg), hd = Math.atan2(RV.Z[j] - RV.Z[r.i], RV.X[j] - RV.X[r.i]), ph = G.carDyn.ph(v);
+        v.x = RV.X[r.i] + (RV.X[j] - RV.X[r.i]) * f; v.z = RV.Z[r.i] + (RV.Z[j] - RV.Z[r.i]) * f; v.y = RV.Y[r.i] + 0.05; v.heading = hd; v.sp = sp; ph.vx = Math.cos(hd) * sp; ph.vz = Math.sin(hd) * sp; ph.w = 0;
+        this.lapCheck(RV, r, prevF); continue;
       }
       let lastCtl = null, hit = 0;
       for (let st = 0; st < aiSteps; st++) {
         const prevI = r.i;
-        lastCtl = racingDriver(V, r, v, G.carDyn.ph(v), others, aiDt, G.tiles);
+        lastCtl = racingDriver(RV, r, v, G.carDyn.ph(v), others, aiDt, G.tiles);
         G.carDyn.drive(v, aiDt, lastCtl);
         hit = Math.max(hit, G.carDyn.flush(v));
-        this.lapCheck(V, r, prevI);
+        this.lapCheck(RV, r, prevI);
       }
       if (hit > 3) G.audio?.crash?.(v.x, v.z, Math.min(1, hit / 12));
       if (lastCtl) { v.brake = lastCtl.brake > 0.1; v.steerVis = lastCtl.steer; }
       // well off the line (a crash, a wrong turn) or stuck for good: back on the road a little way back
-      r.offT = r.off > (V.HW[r.i] || 4) + 18 || r.unstuck > 3 ? (r.offT || 0) + dt : 0;
-      if (r.offT > 3) { const j = idx(V, r.i - 4), a = idx(V, j + 1); this.placeCar(v, V.X[j], V.Z[j], Math.atan2(V.Z[a] - V.Z[j], V.X[a] - V.X[j])); r.offT = 0; r.unstuck = 0; r.i = j; }
+      r.offT = r.off > (RV.HW[r.i] || 4) + 18 || r.unstuck > 3 ? (r.offT || 0) + dt : 0;
+      if (r.offT > 3) { const j = idx(RV, r.i - 4), a = idx(RV, j + 1); this.placeCar(v, RV.X[j], RV.Z[j], Math.atan2(RV.Z[a] - RV.Z[j], RV.X[a] - RV.X[j])); r.offT = 0; r.unstuck = 0; r.i = j; }
     }
     // you: checkpoints in order, laps, the finish
     const me = R.me, car = me.v;
     if (!G.traffic.byId.has(car.id) || G.brothers.vehicleOf(G.brothers.me) !== car) { this.end('abandoned'); return; }
-    if (me.done == null) {
+    const p2p = V.type === 'p2p';
+    if (me.done == null && p2p) {
+      // an A to B: anywhere you like, the finish within 20 m of its flag (crossed at any speed: the swept segment)
+      const px = R.px ?? car.x, pz = R.pz ?? car.z; R.px = car.x; R.pz = car.z;
+      const dx = car.x - px, dz = car.z - pz, L2 = dx * dx + dz * dz, t = L2 > 1e-6 ? clamp(((V.dest.x - px) * dx + (V.dest.z - pz) * dz) / L2, 0, 1) : 1;
+      if (Math.hypot(px + dx * t - V.dest.x, pz + dz * t - V.dest.z) < 20) { me.done = R.t; me.cp = 1; this.finish(); return; }
+      me.off = 0;
+      R.navT = (R.navT || 0) - dt; if (R.navT <= 0) { R.navT = 1; if (!G.hud.nav?.pin) this.navNext(); }
+    } else if (me.done == null) {
       const prev = me.i, loc = locate(V, me.i, car.x, car.z, 60); me.i = loc.i; me.off = loc.d;
       const px = R.px ?? car.x, pz = R.pz ?? car.z; R.px = car.x; R.pz = car.z;
       // Swept segment checkpoint test (prevPos -> currPos) so high-speed passes never miss a gate during a hitch
@@ -625,10 +768,11 @@ export class Racing {
     if (me.stuckT > 2.5 && !me.hinted) { me.hinted = true; G.hud.toast?.('Stuck? Reset car puts you back on the road', 2.5); }
     if (me.stuckT === 0) me.hinted = false;
     // places
-    const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : progress(V, b) - progress(V, a));
+    for (const r of R.racers) r._p = this.prog(r);
+    const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : b._p - a._p);
     R.place = ranked.indexOf(me) + 1; R.ranked = ranked;
     // you drove off and left it
-    R.awayT = me.off > 250 ? (R.awayT || 0) + dt : 0;
+    R.awayT = !p2p && me.off > 250 ? (R.awayT || 0) + dt : 0;
     if (R.awayT > 12) this.end('abandoned');
   }
   // a rival's lap: round past the line's end (circuits) or to the finish (sprints)
@@ -640,6 +784,7 @@ export class Racing {
   }
   navNext() {
     const R = this.race, V = R.V, i = V.checkpoints[R.me.cp];
+    if (V.type === 'p2p') { this.G.hud.nav?.set?.({ x: V.dest.x, z: V.dest.z, name: `Finish · ${V.destName}` }); this.G.hud.nav?.update?.(this.G.brothers.me); return; }
     this.G.hud.nav?.set?.({ x: V.X[i], z: V.Z[i], name: R.me.cp === V.checkpoints.length - 1 && R.me.lap === V.laps - 1 ? 'Finish' : `Checkpoint ${R.me.cp + 1}` });
   }
   nitro(r) {
@@ -652,7 +797,18 @@ export class Racing {
     const R = this.race; if (!R || R.state !== 'racing') return;
     // (back on the racing line where you are; well lost, at the last checkpoint you made. Rolling at a walking pace
     // the way the race goes)
-    const V = R.V, me = R.me, lost = (me.off || 0) > (V.HW[me.i] || 4) + 40 && me.lastCpI != null;
+    const V = R.V, me = R.me;
+    if (V.type === 'p2p') {
+      const G = this.G, car = me.v, q = G.net.nearest(car.x, car.z, 120, e => (G.net.flags[e] & 16) && !/service|track|path|footway/.test(G.net.clsName(e)));
+      if (!q) return;
+      const nxt = G.hud.nav?.route?.pts?.find(p => p.d > (G.hud.nav.progress || 0) + 25) || V.dest;
+      const fwd = (nxt.x - q.x) * q.dx + (nxt.z - q.z) * q.dz >= 0, hd = Math.atan2(fwd ? q.dz : -q.dz, fwd ? q.dx : -q.dx);
+      this.placeCar(car, q.x, q.z, hd); R.px = q.x; R.pz = q.z;
+      const ph = G.carDyn.ph(car); ph.vx = Math.cos(hd) * 6; ph.vz = Math.sin(hd) * 6; car.dmgT = 0;
+      if (G.brothers?.cam) G.brothers.cam.yaw = hd + Math.PI;
+      G.hud.toast?.('Back on the road', 1); return;
+    }
+    const lost = (me.off || 0) > (V.HW[me.i] || 4) + 40 && me.lastCpI != null;
     const j = lost ? me.lastCpI : idx(V, me.i - 2), a = idx(V, j + 1), hd = Math.atan2(V.Z[a] - V.Z[j], V.X[a] - V.X[j]);
     this.placeCar(me.v, V.X[j], V.Z[j], hd); me.i = j; R.px = V.X[j]; R.pz = V.Z[j];
     const ph = this.G.carDyn.ph(me.v); ph.vx = Math.cos(hd) * 6; ph.vz = Math.sin(hd) * 6; me.v.dmgT = 0;
@@ -663,7 +819,10 @@ export class Racing {
     const G = this.G, R = this.race, V = R.V, me = G.brothers.me;
     G.audio?.packUi?.('crowd', 0.5);
     // the rivals still running finish at their pace (estimated from where they are)
-    for (const r of R.racers) if (r.done == null && !r.dnf) { const p = progress(V, r), whole = V.laps * V.total; r.done = R.t * whole / Math.max(1, p); }
+    for (const r of R.racers) if (r.done == null && !r.dnf) {
+      const f = V.type === 'p2p' ? 1 - this.remain(r) / Math.max(1, (r.line || V).total) : progress(V, r) / (V.laps * V.total);
+      r.done = R.t / clamp(f, 0.05, 0.999);
+    }
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => a.done - b.done), place = ranked.indexOf(R.me) + 1;
     const M = V.medals, medal = M ? (R.me.done <= M.gold ? 'gold' : R.me.done <= M.silver ? 'silver' : R.me.done <= M.bronze ? 'bronze' : null) : null;
     const prize = M ? ({ gold: 1500, silver: 800, bronze: 400 })[medal] || 0 : place === 1 ? V.prize : place === 2 ? Math.round(V.prize * 0.4) : place === 3 ? Math.round(V.prize * 0.2) : 0;
@@ -680,7 +839,7 @@ export class Racing {
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
     for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && G.traffic.byId.has(r.v.id)) G.traffic.remove(r.v); }
-    this.fx.hide();
+    this.fx.hide(); this.dress.clear();
     this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);
     if (why === 'abandoned') G.hud.toast?.('Race abandoned', 2);
@@ -737,7 +896,8 @@ class RaceHud {
       <div class="rcTow" hidden><b>SLIPSTREAM</b><i><i></i></i></div>
       <div class="rcMark" hidden><i class="rcArr"></i><b></b><small></small></div>
       <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
-      <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>`;
+      <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>
+      <ol class="rcTower" hidden></ol><div class="rcFeed"></div>`;
     document.body.append(el);
     el.querySelector('.rcQuit').onclick = () => this.R.end('abandoned');
     el.querySelector('.rcNitro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('nitro'); });
@@ -774,7 +934,7 @@ class RaceHud {
     const ib = q('.rcIntro');
     if (intro) {
       if (ib.hidden) { ib.querySelector('small').textContent = V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.name;
-        ib.querySelector('p').textContent = `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
+        ib.querySelector('p').textContent = V.type === 'p2p' ? `A to B · any route you like · ${(V.crow / 1000).toFixed(1)} km as the crow flies · ${R.racers.length} cars` : `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
     } else if (!ib.hidden) { ib.classList.add('out'); setTimeout(() => { ib.hidden = true; ib.classList.remove('out'); }, 350); }
     const lights = q('.rcLights'), showLights = (counting && !intro) || (R.state === 'racing' && R.t < 1.1);
     if (lights.hidden !== !showLights) lights.hidden = !showLights;
@@ -796,8 +956,16 @@ class RaceHud {
     this.txt('.rcLap', `${Math.min(V.laps, me.lap + 1)}/${V.laps}`);
     this.txt('.rcTime', fmt(Math.max(0, R.t)));
     const C = V.checkpoints.length, done = Math.min(C, me.cp + me.lap * C), all = C * (V.loop ? V.laps : 1);
-    this.txt('.rcCp', `${Math.min(C, me.cp + 1)}/${C}`);
-    this.css(q('.rcProg > i'), 'width', (100 * done / all).toFixed(1) + '%');
+    if (V.type === 'p2p') {
+      // an A to B: what's left by the sat nav's way, and how far on you are
+      const left = this.R.remain(me);
+      this.txt('.rcCpLabel', 'TO GO'); this.txt('.rcCp', left < 1000 ? Math.round(left * 1.0936) + ' yd' : (left / 1609).toFixed(1) + ' mi');
+      this.css(q('.rcProg > i'), 'width', (100 * clamp(1 - left / Math.max(1, V.total * 1.1), 0, 1)).toFixed(1) + '%');
+    } else {
+      this.txt('.rcCpLabel', 'CHECKPOINT');
+      this.txt('.rcCp', `${Math.min(C, me.cp + 1)}/${C}`);
+      this.css(q('.rcProg > i'), 'width', (100 * done / all).toFixed(1) + '%');
+    }
     // ---- a lap: the lap time and FINAL LAP (v0.76: no per-checkpoint banner clutter)
     const key = me.lap * 1000 + me.cp;
     if (this.lastCp != null && key > this.lastCp && R.state === 'racing') {
@@ -826,6 +994,7 @@ class RaceHud {
     this._burn = me.boostT > 0;
     this.css(nb, '--n', ((me.boostT > 0 ? me.boostT / (me.boostT0 || 1) : me.nitro ?? 0) * 100).toFixed(0) + '%');   // (burning: what's left in the bottle)
     this.marker(R);
+    this.standings(R);
     const ready = (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
@@ -854,6 +1023,41 @@ class RaceHud {
     if (m.classList.contains('off') !== off) m.classList.toggle('off', off);
     if (m.classList.contains('fin') !== last) m.classList.toggle('fin', last);
     const near = d < 40; if (m.classList.contains('near') !== near) m.classList.toggle('near', near);
+  }
+  // (v0.96) the field: a standings tower down the left (place, paint, name, the gap to you in seconds) and a feed of
+  // the overtakes, rival on rival as well as on you ("Priya passes Tom for P3"), each confirmed only once it's held
+  // for most of a second so two cars side by side don't flicker it
+  standings(R) {
+    const T = this.q('.rcTower'), F = this.q('.rcFeed'), show = (R.state === 'racing' || R.state === 'countdown') && R.V.type !== 'timeattack' && this.R.G.hud.el('map').hidden;
+    if (T.hidden !== !show) T.hidden = !show;
+    if (!show) { if (F.firstChild) F.textContent = ''; return; }
+    const now = performance.now(); if (now - (this._twT || 0) < 250) return; this._twT = now;
+    const rk = (R.ranked || R.racers).filter(r => !r.dnf), me = R.me, sp = Math.max(14, Math.abs(me.v.sp || 0)), pos = new Map(rk.map((r, k) => [r, k]));
+    const hex = n => '#' + ((n ?? 0xffffff) >>> 0).toString(16).padStart(6, '0').slice(-6);
+    const html = rk.map((r, k) => {
+      const g = r === me ? '' : r.done != null ? 'FIN' : (() => { const s2 = ((me._p ?? 0) - (r._p ?? 0)) / sp; return (s2 >= 0 ? '+' : '−') + Math.abs(s2).toFixed(1); })();
+      return `<li class="${r === me ? 'me' : ''}${k === 0 ? ' lead' : ''}"><em>${k + 1}</em><i style="background:${hex(r.v.paint)}"></i><span>${r === me ? 'YOU' : r.name.toUpperCase()}</span><b>${g}</b></li>`;
+    }).join('');
+    if (this._twH !== html) { this._twH = html; T.innerHTML = html; }
+    // the overtakes
+    this.passQ ||= new Map(); this.feed ||= [];
+    if (this.order && R.state === 'racing' && R.t > 3) {
+      for (const [a, ka] of pos) { const pa = this.order.get(a); if (pa == null) continue;
+        for (const [b, kb] of pos) { if (a === b) continue; const pb = this.order.get(b); if (pb == null || a.done != null || b.done != null) continue;
+          if (pa > pb && ka < kb && kb - ka <= 2) this.passQ.set(a.name + '>' + b.name, { a, b, t: R.t }); } }
+    }
+    for (const [k, e] of this.passQ) {
+      if ((pos.get(e.a) ?? 99) > (pos.get(e.b) ?? -1)) { this.passQ.delete(k); continue; }
+      if (R.t - e.t > 0.75) {
+        this.passQ.delete(k);
+        const who = e.a === me ? 'You pass' : `${e.a.name} passes`, whom = e.b === me ? 'you' : e.b.name;
+        this.feed.push({ text: `${who} ${whom}${e.b === me ? '' : ' for P' + (pos.get(e.a) + 1)}`, cls: e.a === me ? 'up' : e.b === me ? 'down' : '', t: now });
+      }
+    }
+    this.order = pos;
+    this.feed = this.feed.filter(f => now - f.t < 3400).slice(-3);
+    const fh = this.feed.map(f => `<p class="${f.cls}">${f.text}</p>`).join('');
+    if (this._fdH !== fh) { this._fdH = fh; F.innerHTML = fh; }
   }
   results(R) {
     const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';
