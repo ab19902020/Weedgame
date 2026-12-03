@@ -7,7 +7,7 @@
 //   poke          the terrain mesh showing through the paving
 //   step          a jump between two neighbouring walkable metres of the same surface (a lip or ledge in a path)
 //   hump          up then down (or down then up) within 3 m along a path: the "pavement going up and down"
-//   steep         a path climbing more than 1 in 3 over a metre (no real pavement does)
+//   steep         a path climbing more than 1 in 4 over a metre, steadily (a ramp too steep; a sudden one is a step)
 //   drop          a walkable metre with a fall of more than 1.2 m beside it and nothing to stop you (railing wanted)
 //   wade          a footway in the network crossing open water with no deck (footbridge wanted)
 //
@@ -194,9 +194,14 @@ for (const key of keys) {
         // the walker going over: stand at k, step to k2 (ground with the current height as reference)
         const gy = T.ground(x + di, z + dj, (gnd[k] === gnd[k] ? gnd[k] : vis[k]) + 0.3);
         const jump = gy == null ? 9 : Math.abs(gy - (gnd[k] === gnd[k] ? gnd[k] : vis[k]));
-        if (typ[k] === typ[k2] && d > 0.26) hit('step', x, z, d, `ledge t${typ[k]} ` + roadName(x, z));
+        // (v1.2.2) a sudden ledge stands out from the slope either side of it; a steady climb of more than 26 cm a metre is
+        // a steep ramp (counted as steep), not a ledge
+        const kb = (j - dj) * N + (i - di), kf = (j2 + dj) * N + (i2 + di);
+        const sideD = Math.max(i - di >= 0 && j - dj >= 0 && vis[kb] === vis[kb] ? Math.abs(vis[k] - vis[kb]) : 0, i2 + di < N && j2 + dj < N && vis[kf] === vis[kf] ? Math.abs(vis[kf] - vis[k2]) : 0);
+        if (typ[k] === typ[k2] && d > 0.26 && d > sideD * 1.8 + 0.08) hit('step', x, z, d, `ledge t${typ[k]} ` + roadName(x, z));
+        else if (typ[k] === typ[k2] && d > 0.26) hit('steep', x, z, d, `ramp t${typ[k]} ` + roadName(x, z));
         else if (jump > 0.45) hit('step', x, z, jump, `walker t${typ[k]}>${typ[k2]} d${d.toFixed(2)} ` + roadName(x, z));
-        else if (d > 0.34 && typ[k] === typ[k2]) hit('steep', x, z, d, roadName(x, z));
+        else if (d > 0.34 && typ[k] === typ[k2]) hit('steep', x, z, d, roadName(x, z));   // (unreachable since the ramp test above; kept for jump-free cases)
       } else {
         // the edge of the walkway: how far down is it to whatever is beside it?
         const g2 = T.ground(x + di, z + dj, vis[k] + 0.3), drop = vis[k] - (g2 ?? ter[k2] ?? vis[k]);

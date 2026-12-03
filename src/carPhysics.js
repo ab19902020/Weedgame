@@ -534,7 +534,7 @@ export class CarDynamics {
           const [x, z] = toWorld(lx, lz);
           if (!pointInRing(Q, s, n, x, z)) continue;
           // (v1.2) in a hole knocked through the wall: the room behind it holds the car, not the outside wall
-          if (c.bd) { const pc = this.G.buildingDamage.pocket(c.bd, x, z); if (pc === FREE) continue; if (pc) { contacts.push([x, z, pc[0], pc[1], pc[2] + 0.01, null]); continue; } }
+          if (c.bd) { const pc = this.G.buildingDamage.pocket(c.bd, x, z); if (pc === FREE) continue; if (pc) { contacts.push([x, z, pc[0], pc[1], pc[2] + 0.01, pc[3] ? { back: pc[3] } : null]); continue; } }
           let best = 1e9, bx = 0, bz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
             const ax = Q[(s + j) * 2], az = Q[(s + j) * 2 + 1], ex = Q[(s + i) * 2] - ax, ez = Q[(s + i) * 2 + 1] - az, L2 = ex * ex + ez * ez || 1;
@@ -595,7 +595,7 @@ export class CarDynamics {
     let broke = null;
     for (let i = 0; i < Math.min(4, contacts.length); i++) {
       const [x, z, nx, nz, depth, cc] = contacts[i];
-      if (broke && cc === broke) continue;   // (the wall it's just gone through)
+      if (broke && cc && (cc === broke || (cc.back && cc.back === broke.back))) continue;   // (the wall it's just gone through)
       const cvx = v.x + fx * cgx, cvz = v.z + fz * cgx;
       const r0x = x - cvx, r0z = z - cvz;
       const vn = this.pointVel(ph, r0x, r0z, nx, nz);
@@ -603,9 +603,15 @@ export class CarDynamics {
       if (vn < 0) {
         // (v1.2) hard enough into a building's wall, the wall gives (buildingDamage.js): a hole the shape of the hit, and
         // at speed the car goes on through into the room behind, losing most of its speed to the bricks
-        if (cc && -vn > BREACH_SPEED && this.G.buildingDamage && !(v.racer && this.G.racing?.race)) {
-          const r = this.G.buildingDamage.hit(v, x, z, -vn, nx, nz, cc);
-          if (r && r.pass > 0) { pass = r.pass; broke = cc; }
+        // (v1.2.2) in a race too, for the player (the AI racers keep to the road); and a car that's gone into the room
+        // hard enough goes on through the house and out of its back wall
+        const raceMe = !!(this.G.racing?.race && v.player);
+        if (cc && -vn > BREACH_SPEED && this.G.buildingDamage && !(v.racer && this.G.racing?.race && !v.player)) {
+          if (cc.back) { const k = this.G.buildingDamage.punchOut(cc.back, v, -vn, raceMe ? 9 : 16); if (k > 0) { pass = raceMe ? Math.max(k, 0.7) : k; broke = cc; } }
+          else {
+            const r = this.G.buildingDamage.hit(v, x, z, -vn, nx, nz, cc);
+            if (r && r.pass > 0) { pass = raceMe ? Math.max(r.pass, 0.6) : r.pass; broke = cc; }
+          }
         }
         const before = [ph.vx, ph.vz];
         // (a driven car glancing off a wall slides along it and keeps most of its speed; a square hit still stops it)

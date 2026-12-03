@@ -613,7 +613,10 @@ function paveHeight(x, z, ox, oz, hAt, lift = 0.17, checkRail = true) {
     if (ry != null && ry > target + 1.2) railHold = 1 - smooth01(5.5, 8, railY.d);
   }
   const ad = Math.abs(target - base), FLAT = 2.6, blend = Math.min(9.4, Math.max(2.4, ad * 4));
-  const keep = (1 - railHold) * (1 - smooth01(FLAT, FLAT + blend, w.ed)) * (1 - smooth01(3.5, 5, ad) * smooth01(0.3, 1, w.ed));
+  let keep = (1 - railHold) * (1 - smooth01(FLAT, FLAT + blend, w.ed)) * (1 - smooth01(3.5, 5, ad) * smooth01(0.3, 1, w.ed));
+  // (v1.2.2) on a mapped path of its own, clear of the kerb, at a level of its own (a cycleway under a raised trunk
+  // road): the path keeps its line's level across its width rather than being pulled up the road's bank and tilted
+  if (f && w.ed > 2.5) keep *= 1 - (1 - smooth01(0.6, 2.0, f.ed)) * smooth01(0.8, 1.6, Math.abs(f.y - w.y)) * smooth01(2.5, 4.5, w.ed);
   return base + (target - base) * keep;
 }
 function cut(H, ox, oz, lcAt, A) {
@@ -2098,8 +2101,12 @@ function build(header, A, lod) {
             let yi = 0, yo = 0;
             if (ok) {
               yi = paveBase(px - nx * 0.2, pz - nz * 0.2) + lift;
-              let best = -Infinity; for (const y of drawnAt(ox_, oz_, tmp)) if (y <= yi + 0.5 && y > best) best = y;
-              yo = best > -Infinity ? Math.max(best, Math.min(hAt(ox_, oz_), yi)) : hAt(ox_, oz_);
+              const below = (qx, qz) => { let best = -Infinity; for (const y of drawnAt(qx, qz, tmp)) if (y <= yi + 0.5 && y > best) best = y; return best > -Infinity ? Math.max(best, Math.min(hAt(qx, qz), yi)) : hAt(qx, qz); };
+              yo = below(ox_, oz_);
+              // (v1.2.2) and a little further out: a strip of something drawn at the edge (a kerb's apron, a verge's lip)
+              // with the drop just beyond it
+              const fx = px + nx * 1.4, fz = pz + nz * 1.4;
+              if (yi - yo <= 1.0 && fx > 0.5 && fz > 0.5 && fx < TILE - 0.5 && fz < TILE - 0.5 && lcAt(fx, fz) !== 3 && !inPoly(rings, fx, fz)) yo = Math.min(yo, below(fx, fz));
               ok = yi - yo > 1.0;
             }
             if (!ok) { runs.push(null); continue; }
@@ -2518,7 +2525,19 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
       // soffit to its top, which the tile adds to its building outlines (build: railCol)
       // (only where the deck stands clear of the ground beside it: at its ends, where it meets the road it carries
       // at grade, a parapet line would stand across the junction's carriageway)
-      if (DECK_COL && Math.min(y0 - hAt(xA, zA), y1 - hAt(xB, zB)) > 0.9 && !deckEndInRoad(xA, y0, zA) && !deckEndInRoad(xB, y1, zB) && !deckEndInRoad((xA + xB) / 2, (y0 + y1) / 2, (zA + zB) / 2)) DECK_COL.push(xA, zA, xB, zB, Math.max(y0, y1) + 1.1, Math.min(y0, y1) - 1.2);
+      // (v1.2.2 in pieces of 1.5 m or less: a long span that comes down to a road at one end, or to the ground, used to go
+      // without a parapet line for its whole length; now only its pieces at grade do)
+      if (DECK_COL) {
+        const np = Math.max(1, Math.ceil(Math.hypot(xB - xA, zB - zA) / 1.5));
+        let on = false, run0 = 0;
+        const ok = f => { const x = xA + (xB - xA) * f, z = zA + (zB - zA) * f, y = y0 + (y1 - y0) * f; return y - hAt(x, z) > 0.9 && !deckEndInRoad(x, y, z); };
+        const emit = (fa, fb) => { const ya = y0 + (y1 - y0) * fa, yb = y0 + (y1 - y0) * fb; DECK_COL.push(xA + (xB - xA) * fa, zA + (zB - zA) * fa, xA + (xB - xA) * fb, zA + (zB - zA) * fb, Math.max(ya, yb) + 1.1, Math.min(ya, yb) - 1.2); };
+        for (let q = 0; q < np; q++) {
+          const fa = q / np, fb = (q + 1) / np, good = ok(fa) && ok(fb) && ok((fa + fb) / 2);
+          if (good && !on) { on = true; run0 = fa; } else if (!good && on) { on = false; emit(run0, fa); }
+        }
+        if (on) emit(run0, 1);
+      }
       const p0 = e - 0.3, p1 = p0;
       const iA = x0 + left[i][0] * p0 * s, izA = z0 + left[i][1] * p0 * s, iB = x1 + left[i + 1][0] * p1 * s, izB = z1 + left[i + 1][1] * p1 * s;
       quad(S, [xA, y0, zA], [xB, y1, zB], [xB, y1 + 1.1, zB], [xA, y0 + 1.1, zA], [left[i][0] * s, 0, left[i][1] * s], null, [0]);
@@ -2733,7 +2752,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const fascias = [];
   const dressings = [];   // [first fascia index, brand, storey height, supermarket?] for the building being built
   const colPts = [];
-  const colMeta = [];   // (v1.2) per collision ring: class code, storey height, front door x z (world), its outward normal, seed, front wall index
+  const colMeta = [];   // (v1.2) per collision ring: class code, storey height, front door x z (world), its outward normal, seed, front wall index, wall height to the eaves (9 a building)
   const poiOn = new Set();
   if (!lod && A.sg && header.sn) {
     const nSign = Math.min(header.sn.length, Math.floor(A.sg.length / 7));
@@ -2811,7 +2830,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     if (m[14] > 0.5) { // hand-authored landmark: hand the footprint over, keep collision
       landmarks.push({ name: header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
       col.push(colPts.length / 2, outer.length, header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4, base);
-      colLow.push(low); colMeta.push(0, 0, 0, 0, 0, 0, 0, -1);
+      colLow.push(low); colMeta.push(0, 0, 0, 0, 0, 0, 0, -1, 0);
       for (const [x, z] of outer) colPts.push(x + ox, z + oz);
       continue;
     }
@@ -2991,8 +3010,8 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     if (frontInfo) {
       const { x0, z0, x1, z1, fl, dT } = frontInfo, dx = x0 + (x1 - x0) * dT, dz = z0 + (z1 - z0) * dT;
       let nx = (z1 - z0) / fl, nz = -(x1 - x0) / fl; if (insideRing(outer, dx + nx * 0.5, dz + nz * 0.5)) { nx = -nx; nz = -nz; }
-      colMeta.push(clsCode, floorH, dx + ox, dz + oz, nx, nz, seed, front);
-    } else colMeta.push(clsCode, floorH, 0, 0, 0, 0, seed, front);
+      colMeta.push(clsCode, floorH, dx + ox, dz + oz, nx, nz, seed, front, wallH);
+    } else colMeta.push(clsCode, floorH, 0, 0, 0, 0, seed, front, wallH);
     for (const [x, z] of outer) colPts.push(x + ox, z + oz);
   }
   const g = B.pack();

@@ -485,7 +485,7 @@ export class Combat {
         pr.vel.y -= 14.5 * dt;
         const step = pr.vel.clone().multiplyScalar(dt);
         const nx = pr.pos.x + step.x, ny = pr.pos.y + step.y, nz = pr.pos.z + step.z;
-        if (G.tiles.insideBuilding(nx, nz, ny)) {
+        if (G.tiles.insideBuilding(nx, nz, ny) && !G.buildingDamage?.inHole(nx, ny, nz)) {
           pr.vel.x *= -0.45; pr.vel.z *= -0.45;
           G.audio?.tap?.('tile', 0.16, 1.5);
         } else {
@@ -537,6 +537,8 @@ export class Combat {
     G.haptics?.rumble?.(0.95, 0.85, 360);
     // Fiery blast puffs, dark smoke plume & flying debris (v0.89: the full rocket explosion, fireFx.js, and its scorch)
     G.fireFx?.explosion?.(pos.x, pos.y, pos.z, 1.0, 'rocket');
+    // (v1.2.2) beside a building: a hole blown in its wall, the windows along it gone, the room behind alight
+    G.buildingDamage?.blast?.(pos.x, pos.y, pos.z, Math.min(1.2, dmg / 360));
     { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
     this.fx.flash(pos, UP, 2.4);
     for (let k = 0; k < 6; k++) {
@@ -674,12 +676,12 @@ export class Combat {
       for (let t = 0.4; t < best.t; t += 0.45) {
         const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
         const gy = G.tiles.ground(x, z, y + 0.6);
-        const under = gy != null && y < gy, inB = !under && G.tiles.insideBuilding(x, z, y);
+        const under = gy != null && y < gy, inB = !under && G.tiles.insideBuilding(x, z, y) && !G.buildingDamage?.inHole(x, y, z);   // (v1.2.2 on through a hole)
         if (under || inB) {
           let lo = prev, hi = t;
           for (let k = 0; k < 8; k++) {
             const m = (lo + hi) / 2, mx = o.x + d.x * m, my = o.y + d.y * m, mz = o.z + d.z * m;
-            const g2 = G.tiles.ground(mx, mz, my + 0.6), hit = under ? (g2 != null && my < g2) : !!G.tiles.insideBuilding(mx, mz, my);
+            const g2 = G.tiles.ground(mx, mz, my + 0.6), hit = under ? (g2 != null && my < g2) : !!G.tiles.insideBuilding(mx, mz, my) && !G.buildingDamage?.inHole(mx, my, mz);
             if (hit) hi = m; else lo = m;
           }
           const p = new THREE.Vector3(o.x + d.x * hi, o.y + d.y * hi, o.z + d.z * hi);

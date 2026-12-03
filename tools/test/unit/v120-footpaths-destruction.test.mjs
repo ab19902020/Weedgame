@@ -62,9 +62,9 @@ test('the pocket behind the hole: free inside, pushed back by the room\'s far wa
 });
 
 // a house 10 m square at x 10..20, z -5..5 (its front door in the west wall, at z 0), and a car driven at it
-function crashInto(speed, model = 'hatch') {
+function crashInto(speed, model = 'hatch', race = false) {
   const ring = new Float32Array([10, -5, 10, 5, 20, 5, 20, -5]);
-  const meta = new Float32Array([1, 2.7, 10, 0, -1, 0, 321, 0]);   // a house; storey 2.7 m; door at (10, 0) facing -x; seed; front wall 0
+  const meta = new Float32Array([1, 2.7, 10, 0, -1, 0, 321, 0, 5.6]);   // a house; storey 2.7 m; door at (10, 0) facing -x; seed; front wall 0; eaves 5.6 m
   const scene = new THREE.Scene(), bursts = [];
   const G = {
     scene, world: { s: { wet: 0 }, cur: { rain: 0 }, day: 1 }, events: { emit: () => {} }, time: 0,
@@ -76,7 +76,8 @@ function crashInto(speed, model = 'hatch') {
   };
   G.buildingDamage = new BuildingDamage(G);
   const d = new CarDynamics(G);
-  const v = { id: 'p', model, def: MODELS[model], x: 10 - MODELS[model].L / 2 - 0.6, y: 0, z: 0, heading: 0, sp: 0, v: 0, player: true };
+  if (race) G.racing = { race: {} };
+  const v = { id: 'p', model, def: MODELS[model], x: 10 - MODELS[model].L / 2 - 0.6, y: 0, z: 0, heading: 0, sp: 0, v: 0, player: true, racer: race };
   d.ph(v); v.ph.vx = speed; v.sp = speed;
   let maxIn = -9;
   for (let i = 0; i < 150; i++) { G.time += 1 / 60; d.drive(v, 1 / 60, { throttle: 0, brake: 0, steer: 0, assists: 1 }); maxIn = Math.max(maxIn, v.x + MODELS[model].L / 2 - 10); }
@@ -135,7 +136,7 @@ test('garden walls break where the car went through, a car\'s width, and the res
 test('the tile worker hands over each building\'s front door for a crash through it', () => {
   const src = fs.readFileSync(path.join(root, 'src/tileWorker.js'), 'utf8');
   assert.ok(/g\.colMeta = new Float32Array\(colMeta\)/.test(src));
-  assert.ok(/colMeta\.push\(clsCode, floorH, dx \+ ox, dz \+ oz, nx, nz, seed, front\)/.test(src));
+  assert.ok(/colMeta\.push\(clsCode, floorH, dx \+ ox, dz \+ oz, nx, nz, seed, front, wallH\)/.test(src));
 });
 
 // the footpath audit over Reading's centre (the station, Friar Street, the Oracle riverside)
@@ -172,4 +173,68 @@ test('Cal\'s quotes: at least 12, all recorded, and said when they fit', async (
   for (let k = 0; k < 20; k++) assert.match(chooseLine(lines, 'robbery', [], Math.random, null, /jubbly|millionaires|Loadsamoney/).text, /jubbly|millionaires|Loadsamoney/);
   const src = fs.readFileSync(path.join(root, 'src/playerVoice.js'), 'utf8');
   assert.ok(/on\('explosion'/.test(src) && /on\('buildingBreach'/.test(src));
+});
+
+// (v1.2.2) races: the player can go through a house; rockets and grenades blow holes in walls
+test('in a race the player smashes through a house and out of its back wall', () => {
+  const r = crashInto(24, 'hatch', true);
+  assert.equal(r.list.length, 2, 'a hole in the front and one in the back');
+  const [a, e] = r.list;
+  assert.ok(a.tunnel && e.exit && a.out === e, 'joined by a tunnel');
+  assert.ok(Math.abs(e.cx - 20) < 0.05 && e.nx > 0.99, `the exit's in the back wall (${e.cx.toFixed(2)})`);
+  assert.ok(r.v.x - MODELS.hatch.L / 2 > 20, `the car's out the back (${r.v.x.toFixed(2)})`);
+  assert.ok(Math.hypot(r.v.ph.vx, r.v.ph.vz) > 3, 'still moving');
+  const slow = crashInto(24);
+  assert.equal(slow.list.length, 1, 'out of a race, the same crash ends in the front room');
+});
+
+function blastAt(x, y, z, power = 1, wallH = 5.6) {
+  const ring = new Float32Array([10, -5, 10, 5, 20, 5, 20, -5]);
+  const meta = new Float32Array([1, 2.7, 10, 0, -1, 0, 321, 0, wallH]);
+  const bursts = [], burns = [];
+  const G = {
+    scene: new THREE.Scene(), events: { emit: () => {} }, time: 0, camera: { position: new THREE.Vector3(0, 2, 0) },
+    tiles: { listeners: [], ground: () => 0, buildingsNear(x, z, r, cb) { cb(ring, 0, 4, wallH + 2.5, 0, meta, 0); } },
+    fireFx: { burn: (src, dt) => burns.push(src.heat) },
+    breakables: { debris: { burst: (k, n) => bursts.push([k, n]) }, sound() {}, moving: [] },
+  };
+  const bd = new BuildingDamage(G);
+  return { bd, made: bd.blast(x, y, z, power), bursts, burns, G };
+}
+test('a rocket at the wall blows a round hole where it hit, sooted, the windows gone, the room alight', () => {
+  const r = blastAt(9.8, 4.2, 2.5);
+  assert.equal(r.made.length, 1);
+  const b = r.made[0];
+  assert.equal(b.kind, 2, 'a round hole up the wall');
+  assert.ok(b.y0 > 2 && b.y0 + b.hh <= 5.6 - 0.2, `between the first floor and the eaves (${b.y0.toFixed(2)}..${(b.y0 + b.hh).toFixed(2)})`);
+  assert.ok(Math.abs(b.cz - 2.5) < 0.6 && b.hw > 1.4, `where it hit, ${(2 * b.hw).toFixed(1)} m across`);
+  assert.ok(inBreach(b, 0, b.y0 + b.hh / 2) && !inBreach(b, 0, b.y0 - 0.3), 'open in the middle, wall below');
+  assert.ok(r.bursts.filter(([k]) => k === 'glass').length >= 4, 'the windows along the front');
+  assert.ok(r.bursts.some(([k]) => k === 'brick'));
+  assert.ok(b.mesh && b.mesh.geometry.attributes.position.count > 300, 'its edge and the room are built');
+  r.bd.update(0.1); assert.ok(r.burns.length && r.burns[0] > 0.5, 'the room burns');
+  assert.ok(r.bd.inHole(b.cx - b.nx, b.by + b.y0 + b.hh / 2, b.cz) && !r.bd.inHole(b.cx - b.nx, b.by + b.y0 - 0.5, b.cz), 'a shot goes on in through it');
+  assert.equal(r.bd.forRing(b.P, 0), null, 'cars can\'t get into a hole up the wall');
+});
+test('a low blast takes the wall down to the ground: a car can get in; a second widens it; far off, nothing', () => {
+  const r = blastAt(9.7, 0.8, 0);
+  const b = r.made[0];
+  assert.ok(b.kind === 3 && b.y0 === 0 && b.through, 'to the ground, a car can go in');
+  assert.ok(b.door, 'and the front door with it');
+  assert.ok(r.bd.forRing(b.P, 0)?.length === 1);
+  const w0 = b.hw; r.bd.blast(9.7, 0.8, 1.6, 1);
+  assert.equal(r.bd.list.length, 1, 'one hole'); assert.ok(r.bd.list[0].hw > w0, 'wider');
+  assert.equal(blastAt(6, 1, 0).made.length, 0, '4 m off the wall it holds');
+  assert.equal(blastAt(9.8, 8.5, 0).made.length, 0, 'on the roof: no wall to hole');
+  const g = blastAt(9.6, 0.3, 0, 240 / 360).made[0];
+  assert.ok(g && g.hw < w0, 'a grenade\'s is smaller');
+});
+test('rockets and grenades are hooked up: blast on detonation, on through holes, in races the player breaks walls', () => {
+  const c = fs.readFileSync(path.join(root, 'src/combat.js'), 'utf8');
+  assert.ok(/buildingDamage\?\.blast\?\.\(pos\.x, pos\.y, pos\.z/.test(c));
+  assert.equal((c.match(/inHole\(/g) || []).length, 3);
+  const p = fs.readFileSync(path.join(root, 'src/carPhysics.js'), 'utf8');
+  assert.ok(/!\(v\.racer && this\.G\.racing\?\.race && !v\.player\)/.test(p) && /punchOut\(/.test(p));
+  const m = fs.readFileSync(path.join(root, 'src/materials.js'), 'utf8');
+  assert.ok(/return vec4\(hole, rim, near, soot\)/.test(m) && /BRc\.w/.test(m));
 });

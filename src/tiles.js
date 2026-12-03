@@ -444,7 +444,7 @@ export class Tiles {
     t.colCells = null; t.col = null;
   }
   // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base, meta, index)
-  // (meta: the tile's per-building Float32Array, 8 a building, tileWorker.js colMeta; null for walls and resorts)
+  // (meta: the tile's per-building Float32Array, 9 a building, tileWorker.js colMeta; null for walls and resorts)
   buildingsNear(x, z, r, cb) {
     const seen = new Set();
     for (let cx = Math.floor((x - r) / 32); cx <= Math.floor((x + r) / 32); cx++) for (let cz = Math.floor((z - r) / 32); cz <= Math.floor((z + r) / 32); cz++) {

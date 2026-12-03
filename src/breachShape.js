@@ -16,8 +16,12 @@ export function jagTop(hh, hw, al, s) {
   const q = al / Math.max(hw, 0.1);
   return hh * (1 + 0.08 * Math.sin(al * 4.3 + s * 17) + 0.05 * Math.sin(al * 11.9 + s * 53)) * (1 - 0.2 * Math.min(1.4, q * q));
 }
+// (v1.2.2) a hole blown by a rocket or a grenade, off the ground: a ragged round hole (kind 2), hw across and hh high,
+// its foot y0 up the wall. Its edge at angle th round its middle, as a share of its radius:
+export function blastR(th, s) { return 1 + 0.14 * Math.sin(th * 5 + s * 40) + 0.07 * Math.sin(th * 11 + s * 90); }
 // is the point (al, vy) on the wall inside the hole (or the doorway it took with it)?
 export function inBreach(b, al, vy) {
+  if (b.kind === 2) { const ex = al / b.hw, ey = (vy - b.y0 - b.hh / 2) / (b.hh / 2); return Math.hypot(ex, ey) < blastR(Math.atan2(ey, ex), b.s); }
   if (b.door && Math.abs(al - b.door.al) < b.door.hw && vy > -0.2 && vy < b.door.h) return true;
   const side = al >= 0 ? 1 : -1;
   return vy > -0.6 && Math.abs(al) < jagHalfW(b.hw, vy, b.s, side) && vy < jagTop(b.hh, b.hw, al, b.s);
@@ -25,6 +29,11 @@ export function inBreach(b, al, vy) {
 // the outline as points (al, vy), up the left side, across the top and down the right, every ~step metres
 export function outline(b, step = 0.12) {
   const pts = [], s = b.s;
+  if (b.kind === 2) {   // (round the blown hole, closed)
+    const n = Math.max(24, Math.ceil(Math.PI * (b.hw + b.hh / 2) / step));
+    for (let k = 0; k < n; k++) { const th = k / n * Math.PI * 2, r = blastR(th, s); pts.push([b.hw * r * Math.cos(th), b.y0 + b.hh / 2 + b.hh / 2 * r * Math.sin(th)]); }
+    return pts;
+  }
   const topAt = al => jagTop(b.hh, b.hw, al, s);
   // the sides: where the jagged half width meets the top (solve along vy until it passes the top)
   const side = sd => {
@@ -49,6 +58,8 @@ export function outline(b, step = 0.12) {
 // (closing speed, m/s). Below 8 m/s a wall takes it. Up to 13 m/s the bricks go in at bumper height; harder than that
 // the car goes through, the hole as wide as it is and as tall as its roof.
 export const BREACH_SPEED = 8, THROUGH_SPEED = 13;
+// floats a building in a tile's colMeta (tileWorker.js): class, storey height, door x z, door normal x z, seed, front wall, wall height
+export const META_N = 9;
 export function breachSize(W, L, H, cosA, speed) {
   if (speed < BREACH_SPEED) return null;
   const c = Math.max(0, Math.min(1, cosA)), sA = Math.sqrt(1 - c * c);
@@ -59,10 +70,19 @@ export function breachSize(W, L, H, cosA, speed) {
   return { hw, hh, through };
 }
 
+// How big a hole a blast at distance d (m) from a wall blows in it: power 1 a rocket, less a grenade. null if none.
+export function blastSize(power, d) {
+  const k = power * (1 - d / 3.2);
+  if (k < 0.22) return null;
+  const hw = Math.max(0.7, Math.min(2.3, 0.75 + 1.45 * k));
+  return { hw, hh: hw * 1.75 };
+}
+
 // Where a car may go once the hole is there. b: { cx, cz, nx, nz, tx, tz, hwIn, D } (D: how far in the pocket runs,
 // hwIn: its half width). For a point (x, z) of the car inside the building's outline: null if the pocket has nothing
 // to say about it (the building's own walls hold it), FREE if it's in the pocket, or the push [nx, nz, depth] that
-// puts it back in the pocket (or back out through the wall beside the hole).
+// puts it back in the pocket (or back out through the wall beside the hole); a push off the room's far side carries
+// the breach as a 4th element (buildingDamage.punchOut: a fast car goes on through the house).
 export const FREE = Object.freeze(['free']);
 export function pocketContact(b, x, z) {
   const dx = x - b.cx, dz = z - b.cz, al = dx * b.tx + dz * b.tz, ac = dx * b.nx + dz * b.nz;
@@ -70,8 +90,8 @@ export function pocketContact(b, x, z) {
   const inX = b.hwIn - Math.abs(al), inZ = b.D + ac;
   if (inX >= 0 && inZ >= 0) return FREE;
   let best = null;
-  const take = (nx, nz, d) => { if (!best || d < best[2]) best = [nx, nz, d]; };
-  if (inZ < 0) take(b.nx, b.nz, -inZ);                                       // the room's back wall
+  const take = (nx, nz, d, back) => { if (!best || d < best[2]) best = back ? [nx, nz, d, b] : [nx, nz, d]; };
+  if (inZ < 0) take(b.nx, b.nz, -inZ, true);                                 // the room's back wall (4th: the hole, a car may go on through it)
   if (inX < 0) {
     const sg = al >= 0 ? 1 : -1;
     take(-sg * b.tx, -sg * b.tz, -inX);                                      // the jamb / the room's side wall

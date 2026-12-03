@@ -2,7 +2,7 @@
 // cloud shadows, night light pools, wet reflections) flows from the shared uniforms in env.js.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
+  Fn, float, vec2, vec3, vec4, atan, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
   mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, cos, dot, normalize, length, reflect, select,
   If, Loop, fwidth, int, cross, dFdx, dFdy, uniform, screenCoordinate, interleavedGradientNoise,
 } from 'three/tsl';
@@ -30,8 +30,9 @@ const nz = (p, scale) => texture(noiseTex, p.mul(scale));
 // (v1.2) holes cars have knocked through walls (buildingDamage.js; the outline is breachShape.js's, sum for sum):
 // x 1 inside a hole (or the doorway it took), y how far outside the nearest hole's broken edge (m), z how close to
 // one (1 within a car's width of it, for the windows it cracked)
+// (v1.2.2) w: soot round a hole a rocket blew (C.w: 0 / 1 a car's, 2 a blast's round hole up the wall, 3 one to the ground)
 const breachAt = p => Fn(() => {
-  const hole = float(0).toVar(), rim = float(9).toVar(), near = float(0).toVar();
+  const hole = float(0).toVar(), rim = float(9).toVar(), near = float(0).toVar(), soot = float(0).toVar();
   If(U.bdN.greaterThan(0.5), () => {
     for (let i = 0; i < 4; i++) {
       const A = U.bdA[i], B = U.bdB[i], C = U.bdC[i];
@@ -43,12 +44,19 @@ const breachAt = p => Fn(() => {
       const plane = step(-0.5, ac).mul(step(ac, 0.9)).mul(step(0.01, hw));
       const inJ = step(abs(al), hwJ).mul(step(vy, top)).mul(step(-0.6, vy));
       const inD = step(0.01, C.y).mul(step(abs(al.sub(C.x)), C.y)).mul(step(-0.2, vy)).mul(step(vy, C.z));
-      hole.assign(max(hole, max(inJ, inD).mul(plane)));
-      rim.assign(min(rim, max(abs(al).sub(hwJ), vy.sub(top)).mul(plane).add(float(1).sub(plane).mul(9))));
-      near.assign(max(near, plane.mul(float(1).sub(smoothstep(hw.add(0.8), hw.add(2.6), length(vec2(al, vy.sub(hh.mul(0.5)))))))));
+      // a blast's round hole (breachShape.js blastR)
+      const isE = step(1.5, C.w).mul(step(C.w, 2.5)), isB = step(1.5, C.w), hh2 = max(hh.mul(0.5), 0.1);
+      const ex = al.div(max(hw, 0.1)), ey = vy.sub(hh2).div(hh2), r = length(vec2(ex, ey)), th = atan(ey, ex);
+      const rJ = sin(th.mul(5).add(s.mul(40))).mul(0.14).add(sin(th.mul(11).add(s.mul(90))).mul(0.07)).add(1);
+      const inA = max(inJ, inD), rimA = max(abs(al).sub(hwJ), vy.sub(top)), rimE = r.sub(rJ).mul(min(hw, hh2));
+      const rimV = mix(rimA, rimE, isE);
+      hole.assign(max(hole, mix(inA, step(r, rJ), isE).mul(plane)));
+      rim.assign(min(rim, rimV.mul(plane).add(float(1).sub(plane).mul(9))));
+      near.assign(max(near, plane.mul(float(1).sub(smoothstep(hw.add(0.8), hw.add(2.6).add(isB.mul(4.5)), length(vec2(al, vy.sub(hh.mul(0.5)))))))));
+      soot.assign(max(soot, isB.mul(plane).mul(float(1).sub(smoothstep(0.0, hw.mul(0.5).add(1.3), rimV)))));
     }
   });
-  return vec3(hole, rim, near);
+  return vec4(hole, rim, near, soot);
 })();
 
 // --- shared surface helpers ------------------------------------------------------------
@@ -934,6 +942,9 @@ export function buildingMaterial() {
   albedo = mix(albedo, albedo.mul(0.62).add(vec3(0.06, 0.055, 0.05)), dusty.mul(0.75));
   albedo = mix(albedo, mix(vec3(0.33, 0.15, 0.09), vec3(0.45, 0.43, 0.4), step(0.5, rimN.a)).mul(rimN.r.mul(0.5).add(0.6)), rawEdge);
   albedo = albedo.mul(float(1).sub(crack.mul(0.6)));
+  // (v1.2.2) a rocket's soot: black at the hole's edge, streaked up the wall above it, thinning out in a ragged ring
+  const sootK = BRc.w.mul(rimN.r.mul(0.6).add(0.55)).mul(isWall.add(glass).add(trimAll).min(1)).clamp(0, 1);
+  albedo = mix(albedo, vec3(0.025, 0.022, 0.02), sootK.mul(0.92));
   const smashed = glass.mul(bNear);
   const web = float(1).sub(smoothstep(0.0, 0.035, abs(fract(rimN.g.mul(7)).sub(0.5)).sub(0.44).abs())).mul(smashed);
   albedo = mix(mix(albedo, vec3(0.012, 0.012, 0.014), smashed.mul(0.75)), vec3(0.42, 0.45, 0.46), web.mul(0.55));
