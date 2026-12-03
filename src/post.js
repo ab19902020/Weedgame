@@ -81,7 +81,9 @@ export function createPost(G) {
     c = mix(c, ssrPass.rgb, w);
   }
   // HDR bloom: lamps, headlights, lit shopfronts, sun glints on wet roads
-  if (B.bloom > 0) c = c.add(bloom(vec4(c, 1), B.bloom, 0.45, 1.6).rgb);
+  // (v0.99: below High the glow is worked out at a quarter of the scene's resolution, not half: a quarter of the pixels
+  // through its eleven passes, for a soft glow that looks the same at a phone's size)
+  if (B.bloom > 0) { const bl = bloom(vec4(c, 1), B.bloom, 0.45, 1.6); if (B.bloomScale) bl.setResolutionScale?.(B.bloomScale); c = c.add(bl.rgb); }
   // (v0.90) Dead Eye and Focus Drive (specialAbility.js): in Focus the edges of the view smear in towards the centre
   // like a lens zoomed mid-shot; in Dead Eye the colour splits at the edges like old film. Only sampled while one is on.
   { const base = c;

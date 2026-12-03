@@ -642,7 +642,7 @@ export class Racing {
     this.fx.hide();
     if (!K) this.dress.build(V);
     this.hud.el.classList.toggle('kart', !!K);
-    this.hud.feed = []; this.hud.passQ = new Map(); this.hud.order = null;
+    this.hud.order = null;
     this.hud.el.classList.toggle('solo', type === 'timeattack');
     if (type === 'p2p') G.hud.toast?.(`${V.name} · no set route: any roads you like, first to ${V.destName} wins · ${(V.crow / 1000).toFixed(1)} km as the crow flies · prize £${V.prize}`, 5); else
     if (K) G.hud.toast?.(`${V.name} · ${V.laps} laps of ${Math.round(V.total)} m · eight karts · watch the lights`, 4); else
@@ -1047,9 +1047,7 @@ class RaceHud {
     if (m.classList.contains('fin') !== last) m.classList.toggle('fin', last);
     const near = d < 40; if (m.classList.contains('near') !== near) m.classList.toggle('near', near);
   }
-  // (v0.96) the field: a standings tower down the left (place, paint, name, the gap to you in seconds) and a feed of
-  // the overtakes, rival on rival as well as on you ("Priya passes Tom for P3"), each confirmed only once it's held
-  // for most of a second so two cars side by side don't flicker it
+  // (v0.96) the field: a standings tower down the left (place, paint, name, the gap to you in seconds)
   standings(R) {
     const T = this.q('.rcTower'), F = this.q('.rcFeed'), show = (R.state === 'racing' || R.state === 'countdown') && R.V.type !== 'timeattack' && this.R.G.hud.el('map').hidden;
     if (T.hidden !== !show) T.hidden = !show;
@@ -1062,25 +1060,8 @@ class RaceHud {
       return `<li class="${r === me ? 'me' : ''}${k === 0 ? ' lead' : ''}"><em>${k + 1}</em><i style="background:${hex(r.v.paint)}"></i><span>${r === me ? 'YOU' : r.name.toUpperCase()}</span><b>${g}</b></li>`;
     }).join('');
     if (this._twH !== html) { this._twH = html; T.innerHTML = html; }
-    // the overtakes
-    this.passQ ||= new Map(); this.feed ||= [];
-    if (this.order && R.state === 'racing' && R.t > 3) {
-      for (const [a, ka] of pos) { const pa = this.order.get(a); if (pa == null) continue;
-        for (const [b, kb] of pos) { if (a === b) continue; const pb = this.order.get(b); if (pb == null || a.done != null || b.done != null) continue;
-          if (pa > pb && ka < kb && kb - ka <= 2) this.passQ.set(a.name + '>' + b.name, { a, b, t: R.t }); } }
-    }
-    for (const [k, e] of this.passQ) {
-      if ((pos.get(e.a) ?? 99) > (pos.get(e.b) ?? -1)) { this.passQ.delete(k); continue; }
-      if (R.t - e.t > 0.75) {
-        this.passQ.delete(k);
-        const who = e.a === me ? 'You pass' : `${e.a.name} passes`, whom = e.b === me ? 'you' : e.b.name;
-        this.feed.push({ text: `${who} ${whom}${e.b === me ? '' : ' for P' + (pos.get(e.a) + 1)}`, cls: e.a === me ? 'up' : e.b === me ? 'down' : '', t: now });
-      }
-    }
-    this.order = pos;
-    this.feed = this.feed.filter(f => now - f.t < 3400).slice(-3);
-    const fh = this.feed.map(f => `<p class="${f.cls}">${f.text}</p>`).join('');
-    if (this._fdH !== fh) { this._fdH = fh; F.innerHTML = fh; }
+    // (v0.99: no running feed of who passed whom; the tower shows the order)
+    if (F.firstChild) F.textContent = '';
   }
   results(R) {
     const box = this.q('.rcResults'), res = R.result, medal = p => p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : '';

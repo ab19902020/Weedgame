@@ -670,7 +670,7 @@ export class CarDynamics {
         }
         this.damage(v, P, cx, cz, j / P.m);
         worst = Math.max(worst, -vn);
-        if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn });
+        if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn, car: 1 });   // (car on car: playerVoice.js)
       }
       // separate: loose and parked cars share the correction by mass, moving traffic does not budge
       const share = this.loose.has(o) || (o.parked && !o.player) || pair ? pushShare : 1;
@@ -706,7 +706,7 @@ export class CarDynamics {
     if (!this.events.length) return 0;
     let e = this.events[0]; for (const x of this.events) if (x.speed > e.speed) e = x;
     this.events.length = 0;
-    if (e.speed > 1.2) this.G.events.emit('impact', { speed: e.speed, x: e.x, z: e.z, v });
+    if (e.speed > 1.2) this.G.events.emit('impact', { speed: e.speed, x: e.x, z: e.z, v, car: !!e.car });
     return e.speed;
   }
   pointVel(ph, rx_, rz_, nx, nz) { return (ph.vx - ph.w * rz_) * nx + (ph.vz + ph.w * rx_) * nz; }

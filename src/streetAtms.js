@@ -91,7 +91,10 @@ export class StreetAtms {
     let b = null, bd = r;
     for (const a of this.atms) {
       if (a.state === 'gone' || a.state === 'dragged' || a.state === 'hooked') continue;
-      const [px, pz] = a.state === 'dropped' ? [a.x, a.z] : this.front(a, 0.75), d = Math.hypot(px - me.x, pz - me.z);
+      // (v0.99: worked out in place, not as a new [x, z] for every machine every frame)
+      let px = a.x, pz = a.z; if (a.state !== 'dropped') { const f = (a.face || (a.mount === 'pod' ? 0.55 : 0)) + 0.75; px = a.bx + a.fx * f; pz = a.bz + a.fz * f; }
+      if (Math.abs(px - me.x) > bd || Math.abs(pz - me.z) > bd) continue;
+      const d = Math.hypot(px - me.x, pz - me.z);
       if (d < bd) { bd = d; b = a; }
     }
     return b;

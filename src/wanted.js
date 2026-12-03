@@ -548,8 +548,8 @@ export class Wanted {
       C.fx.tracer(o, aim, L);
       if (car) {
         C.impact({ kind: 'car', t: L, v: car, p: new THREE.Vector3(tx, ty - 0.1 + Math.random() * 0.4, tz) }, aim, { damage: 30, by: 'police' });
-        if (Math.random() < 0.4) this.hurt(dmg * 0.8, x, z);
-      } else this.hurt(dmg, x, z);
+        if (Math.random() < 0.4) { this.shotT = G.time; this.hurt(dmg * 0.8, x, z); }
+      } else { this.shotT = G.time; this.hurt(dmg, x, z); }   // (shotT: playerVoice.js, the hurt lines are for being shot)
     } else {
       const h = C.trace(o, aim, 90, G.brothers.active);
       C.fx.tracer(o, aim, h.t);

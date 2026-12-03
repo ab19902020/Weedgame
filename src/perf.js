@@ -44,7 +44,7 @@ export const BUDGETS = {
     r0: 240, r1: 600, tiles: 32, drawCalls: 150, tris: 380e3, people: 145, vehicles: 24, parkedMax: 5, bubble: 390, parkFill: 0.1, cloudSteps: 8,
     outH: 720, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
     treeDist: 200, treeNear: 76, lampDist: 170, signDist: 130, markDist: 270, vehicleDist: 350, peopleDist: 110,
-    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 120, bushes: 0.4,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, bloomScale: 0.25, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 120, bushes: 0.4,
   },
   high: {
     r0: 320, r1: 860, tiles: 54, drawCalls: 260, tris: 740e3, people: 220, vehicles: 40, parkedMax: 9, bubble: 500, parkFill: 0.14, cloudSteps: 12,

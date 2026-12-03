@@ -314,7 +314,8 @@ export class Hud {
     this.padMode();
     this.updateReticle();
     this.updateLaw();
-    if (!this.el('btns').querySelector('.foot').hidden) this.updateAmmo();
+    const foot = this._foot ||= this.el('btns').querySelector('.foot'), driveEl = this._driveEl ||= this.el('btns').querySelector('.drive'), arrows = this._arrows ||= this.el('btns').querySelector('.arrows');
+    if (!foot.hidden) this.updateAmmo();
     const G = this.G, me = G.brothers.me, I = G.input;
     if (I.consume('map')) this.toggleMap();
     if (I.consume('dev')) this.toggleDev();
@@ -341,13 +342,17 @@ export class Hud {
     I.driving=drive; I.steering=steer;
     // handling: Easy (traction and stability control, ABS, steering assist; the default) or Realistic (carPhysics.js)
     I.assists=/^Realistic/.test(this.menu?.settings?.handling||'')?0:1;
-    this.el('btns').querySelector('.foot').classList.toggle('driving',drive||ride);
-    this.el('btns').querySelector('.drive').hidden=!drive;
-    this.el('btns').querySelector('.arrows').hidden=!(drive&&steer==='Buttons');
-    I.wheelEl.hidden=!(drive&&steer==='Steering wheel');
-    I.rest.hidden=drive||ride;
-    for(const id of ['bJump','bHit','bPickup','bRun','bWeapon'])this.el(id).hidden=drive||ride;
-    { const st = this.G.combat?.status(); this.el('bAim').hidden = drive || ride || !(st && !st.melee); }
+    // (v0.99: each written only when it changes: a write of the same value still costs the page a style pass)
+    if (this._layoutKey !== (drive ? 1 : 0) + (ride ? 2 : 0) + steer) {
+      this._layoutKey = (drive ? 1 : 0) + (ride ? 2 : 0) + steer;
+      foot.classList.toggle('driving',drive||ride);
+      driveEl.hidden=!drive;
+      arrows.hidden=!(drive&&steer==='Buttons');
+      I.wheelEl.hidden=!(drive&&steer==='Steering wheel');
+      I.rest.hidden=drive||ride;
+      for(const id of ['bJump','bHit','bPickup','bRun','bWeapon'])this.el(id).hidden=drive||ride;
+    }
+    { const st = this.G.combat?.status(), h = drive || ride || !(st && !st.melee), a = this.el('bAim'); if (a.hidden !== h) a.hidden = h; }
     if(drive||ride)this.el('ammo').hidden=true; else this.updateAmmo();
     if(drive!==this._wasDriving){this._wasDriving=drive;if(drive&&steer==='Tilt')I.calibrateTilt();}
     if(drive){
@@ -356,7 +361,7 @@ export class Hud {
       const nb=this.el('bNeon'), hasN=!!(v?.custom?.neon>0); if(nb.hidden!==!hasN) nb.hidden=!hasN; if(hasN){ const on=!v.neonOff; if(nb._on!==on){ nb._on=on; nb.setAttribute('aria-pressed',String(on)); nb.classList.toggle('activeBeam',on);} }
       const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;
-      sp.querySelector('i').textContent=v?.ph?.gear<0?'R':v?.ph?(Math.abs(v.sp)<0.3&&!c.gas?'N':String(v.ph.gear)):'';
+      { const gi = sp._gi ||= sp.querySelector('i'), g = v?.ph?.gear<0?'R':v?.ph?(Math.abs(v.sp)<0.3&&!c.gas?'N':String(v.ph.gear)):''; if (gi.textContent !== g) gi.textContent = g; }
       const st=(c.steer*110).toFixed(1)+'deg';if(I.wheelEl._st!==st){I.wheelEl._st=st;I.wheelEl.style.setProperty('--steer',st);}   // (only when it turns)
       this.el('pBrake').classList.toggle('rev',!!(v?.ph?.gear<0&&c.brake>0));
     } else this.el('speedo').hidden=true;
@@ -373,7 +378,7 @@ export class Hud {
         this.specialBtn.classList.toggle('focus', elig === 'focus');
         this.specialBtn.classList.toggle('on', sp.active);
         this.specialBtn.classList.toggle('dim', !sp.active && sp.meter < 0.22);
-        this.specialBtn.style.setProperty('--sp', `${Math.round(sp.meter * 100)}%`);
+        { const m = Math.round(sp.meter * 100); if (this._spM !== m) { this._spM = m; this.specialBtn.style.setProperty('--sp', m + '%'); } }
       }
       const fxShow = sp.active && !mapOpen;
       if (this.specialFx.hidden !== !fxShow) this.specialFx.hidden = !fxShow;
@@ -385,7 +390,9 @@ export class Hud {
     this._acc = (this._acc || 0) + dt;
     if (this._acc > 0.1) { this._acc = 0; const notice=this.nav.update(me); if(notice && !G.racing?.race) this.toast(notice); this.miniText(); this.renderFeed(); this.drawClock(); }
     // the maps draw every frame (the minimap turns smoothly; the atlas redraws only when its view or contents change)
-    if (!this.el('map').hidden) this.drawMap(); else this.drawMini();
+    // (v0.99: the minimap at about 30 frames a second, not every frame: it was the HUD's biggest cost)
+    if (!this.el('map').hidden) this.drawMap();
+    else { const t = performance.now(); if (!(t - (this._miniAt || 0) < 30)) { this._miniAt = t; this.drawMini(); } }
     if(cabRide){const st=TX.status();this.el('guidance').hidden=false;this.el('guidance').firstChild.textContent=job.kind==='kerb'?'KERB':'TAXI';this.el('guidance').lastChild.textContent=job.dest?job.dest.name+(st?.eta?' · '+st.eta+' min':'')+(job.fare?' · £'+job.fare.toFixed(2):''):'Where to? Use your phone';}
     else if(job&&!inCar&&(job.stage==='coming'||job.stage==='waiting')){this.el('guidance').hidden=false;this.el('guidance').firstChild.textContent=job.kind==='kerb'?'KERB · '+job.plate:'TAXI';this.el('guidance').lastChild.textContent=job.stage==='waiting'?'Your ride is here':(job.kind==='kerb'?job.driver+' is ':'')+'on the way · '+(TX.status()?.eta||1)+' min';}
     if(G.transit.ride){this.el('guidance').hidden=false;this.el('guidance').firstChild.textContent=G.transit.ride===G.transit?'RAIL':'BUS '+G.transit.ride.ref;this.el('guidance').lastChild.textContent='Next: '+G.transit.nextName()+(G.transit.request?' · Stop requested':'');}

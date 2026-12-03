@@ -134,7 +134,9 @@ export class Network {
   }
   // Nearest segment to (x,z). filter(e) -> bool. Returns {e, s (along a->b), d, x, y, z, dx, dz, side}
   nearest(x, z, maxD = 40, filter = null) {
-    let best = null, bd = maxD * maxD;
+    // (v0.99: the best segment kept as numbers and made into a result once at the end, not an object per
+    // improvement: this runs for every pedestrian, car and animal near a road)
+    let be = -1, bi = 0, bt = 0, bd = maxD * maxD;
     const r = Math.ceil(maxD / CELL);
     const cx0 = Math.floor(x / CELL), cz0 = Math.floor(z / CELL), P = this.pts;
     for (let cx = cx0 - r; cx <= cx0 + r; cx++) for (let cz = cz0 - r; cz <= cz0 + r; cz++) {
@@ -147,16 +149,15 @@ export class Network {
         const L2 = vx * vx + vz * vz || 1;
         let t = ((x - ax) * vx + (z - az) * vz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const px = ax + vx * t, pz = az + vz * t, d = (px - x) ** 2 + (pz - z) ** 2;
-        if (d < bd) {
-          bd = d;
-          const L = Math.sqrt(L2);
-          best = { e, i, t, d: Math.sqrt(d), x: px, z: pz, y: P[a + 1] + (P[b + 1] - P[a + 1]) * t,
-            s: this.cum[this.pstart[e] + i] + t * L, dx: vx / L, dz: vz / L,
-            side: Math.sign((x - px) * (vz / L) - (z - pz) * (vx / L)) };
-        }
+        if (d < bd) { bd = d; be = e; bi = i; bt = t; }
       }
     }
-    return best;
+    if (be < 0) return null;
+    const a = (this.pstart[be] + bi) * 3, b = a + 3, ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az;
+    const L = Math.sqrt(vx * vx + vz * vz || 1), px = ax + vx * bt, pz = az + vz * bt;
+    return { e: be, i: bi, t: bt, d: Math.sqrt(bd), x: px, z: pz, y: P[a + 1] + (P[b + 1] - P[a + 1]) * bt,
+      s: this.cum[this.pstart[be] + bi] + bt * L, dx: vx / L, dz: vz / L,
+      side: Math.sign((x - px) * (vz / L) - (z - pz) * (vx / L)) };
   }
   // Surface candidates (road decks) under (x,z): returns array of heights within half-width
   decks(x, z, out) {
