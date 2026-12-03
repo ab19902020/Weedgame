@@ -66,6 +66,10 @@ export const HANDLING = {
   f40: { kw: 352, vmax: 88, drive: 'R', mu: 1.26, fw: 0.42, cg: 0.4, gears: 5, redline: 7750, assist: 0.5 },
   lambo: { kw: 335, vmax: 82, drive: 'A', mu: 1.2, fw: 0.42, cg: 0.42, gears: 5, redline: 7500, assist: 0.6 },
   renegade: { kw: 125, vmax: 53, drive: 'F', mu: 0.98, fw: 0.6, cg: 0.62, gears: 6, redline: 6200, assist: 1.15 },
+  // (v0.98) the Audi R8 V10 (mid-engined, four-wheel drive) and the VW T1 (a 1.5 litre air-cooled flat four of about
+  // 44 hp in the back, four gears, a bus on skinny tyres: 65 mph and leaning hard)
+  audir8: { kw: 397, vmax: 87, drive: 'A', mu: 1.22, fw: 0.42, cg: 0.43, gears: 7, redline: 8500, assist: 0.6 },
+  vwt1: { kw: 33, vmax: 29, drive: 'R', mu: 0.86, fw: 0.42, cg: 0.82, gears: 4, redline: 4400, assist: 1.2 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
@@ -79,12 +83,16 @@ export const HANDLING = {
   motorcycle: { kw:49,vmax:51,drive:'R',mu:1.15,fw:.47,cg:.51,gears:5,redline:6800,assist:1.1 },
   moped: { kw: 7, vmax: 20, drive: 'R', mu: 1.05, fw: 0.46, cg: 0.55, gears: 4, redline: 8500, assist: 1.35 },
   escooter: { kw: 0.8, vmax: 7, drive: 'R', mu: 0.9, fw: 0.48, cg: 0.7, gears: 1, redline: 4200, assist: 1.5 },
+  // (v0.98) a rental kart: a 270 cc four-stroke (about 9 hp) on a solid rear axle, no gearbox, 43 mph flat out indoors;
+  // the weight on the back, a low seat, sticky tyres, little help (karting.js; 'kartOut' for the outdoor circuit)
+  kart: { kw: 6.8, vmax: 19.5, drive: 'R', mu: 1.28, fw: 0.42, cg: 0.28, gears: 1, redline: 3900, assist: 0.55, kart: 1 },
 };
 
 // per-car handling overrides (v0.60): a car with `tune` set drives on its model's body with a tune's numbers on top,
 // e.g. the Chapter 1 banger, a tired old hatchback that's slower and rattlier than the traffic round it
 export const TUNES = {
   banger: { kw: 46, vmax: 41, mu: 0.92, gears: 5, redline: 5600, assist: 1.15, fw: 0.62, cg: 0.55 },
+  kartOut: { kw: 9.5, vmax: 24, mu: 1.36 },   // (v0.98) the outdoor circuit's 390 cc karts: more power, grippier tyres
 };
 const derived = new Map();
 export function params(model, tune) {
@@ -244,6 +252,7 @@ export class CarDynamics {
   }
   // ------------------------------------------------------------------ surface and obstacles
   surface(v, ph) {
+    if (this.G.karting?.surface(v, ph)) return;   // (karting.js: the halls' polished floors, the outdoor circuit's tarmac and grass)
     const G = this.G, lc = G.tiles.landcover(v.x, v.z), wet = G.world?.s?.wet || 0;
     // landcover: 1 road, 2 pavement, 10 gravel, 7 grass, 11 gardens
     const base = lc === 1 || lc === 2 || lc === 12 ? 1 : lc === 10 ? 0.72 : lc === 7 || lc === 11 || lc === 3 || lc === 4 ? 0.58 : 0.85;
@@ -285,6 +294,7 @@ export class CarDynamics {
       if (t.trees) for (const [x, z, Ht] of t.trees) if (Math.abs(x - v.x) < r && Math.abs(z - v.z) < r) c.push({ k: 'post', x, z, r: 0.12 * (1 + Ht / 14) });
     }
     if (!G.breakables) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) { const t = G.tiles.tileAt(v.x + dx * r, v.z + dz * r); if (t) t._cSeen = null; }
+    G.karting?.gather(v, r, c);                     // (karting.js: the barriers round the kart tracks)
     // other vehicles
     this.others = [];
     for (const o of G.traffic.list) {
@@ -411,6 +421,9 @@ export class CarDynamics {
       bkF = Math.min(bkF, capF * (1.04 - 0.42 * steerDemand));
       bkR = Math.min(bkR, capR * Math.max(0.32, 0.8 - 0.08 * Math.min(1, AS) - 0.36 * steerDemand));
     }
+    // (v0.98) a kart: one disc on the rear axle and no ABS. Stamp on it and the rears lock: the tyres squeal, the back
+    // lets go and wants to come round, so you brake in a straight line and come off it to turn in, as in a real kart
+    if (P.kart) { bkF = 0; bkR = Math.min(bF * 0.78, capR * (ctl ? 1.3 : 0.9)); }
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
@@ -421,6 +434,7 @@ export class CarDynamics {
     // half its speed first)
     if (hb) { FxR = -sgnU * mu * Fzr * (ctl && thr > 0.3 ? 0.3 : 0.5); gripR = 0.42; }
     if (ctl) { ph.hbG = handbrakeRecover(ph.hbG ?? 1, h, hb); if (!hb) gripR = ph.hbG; }
+    if (P.kart) { const lk = bkR / Math.max(1, capR); ph.lock = lk > 0.92 && Math.abs(u) > 2 ? Math.min(1, (lk - 0.92) * 3) : 0; if (ph.lock) gripR = Math.min(gripR, 1 - 0.5 * ph.lock); }
     let spin = 0;
     if (Math.abs(FxF) > capF) { spin = Math.max(spin, (Math.abs(FxF) - capF) / capF); FxF = Math.sign(FxF) * capF; }
     if (Math.abs(FxR) > capR) { spin = Math.max(spin, (Math.abs(FxR) - capR) / capR); FxR = Math.sign(FxR) * capR; }
@@ -666,7 +680,7 @@ export class CarDynamics {
         }
         this.damage(v, P, cx, cz, j / P.m);
         worst = Math.max(worst, -vn);
-        if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn });
+        if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn, car: 1 });   // (car on car: playerVoice.js)
       }
       // separate: loose and parked cars share the correction by mass, moving traffic does not budge
       const share = this.loose.has(o) || (o.parked && !o.player) || pair ? pushShare : 1;
@@ -702,7 +716,7 @@ export class CarDynamics {
     if (!this.events.length) return 0;
     let e = this.events[0]; for (const x of this.events) if (x.speed > e.speed) e = x;
     this.events.length = 0;
-    if (e.speed > 1.2) this.G.events.emit('impact', { speed: e.speed, x: e.x, z: e.z, v });
+    if (e.speed > 1.2) this.G.events.emit('impact', { speed: e.speed, x: e.x, z: e.z, v, car: !!e.car });
     return e.speed;
   }
   pointVel(ph, rx_, rz_, nx, nz) { return (ph.vx - ph.w * rz_) * nx + (ph.vz + ph.w * rx_) * nz; }

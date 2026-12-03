@@ -87,6 +87,18 @@ export async function boot(extra = {}) {
   // (?gputime=1: GPU timestamp queries, for the race benchmark's per-frame GPU time where the device offers them)
   const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, ...(gpuPowerPref ? { powerPreference: gpuPowerPref } : {}), trackTimestamp: Q.get('gputime') === '1' });
   await renderer.init();
+  // (v0.99) an instanced mesh with no instances (an empty pool: no cones out, no shells on the floor) costs a whole
+  // draw call to draw nothing: its uniforms uploaded, its pipeline bound, in every pass. Left out of the lists here.
+  { const proj = renderer._projectObject;
+    // and a see-through, two-sided effect (a marker's ring, a beam, a glow card, a sign's glass) is drawn twice by
+    // three, back faces then front, to sort a closed shape against itself: an unlit or additive one is flat or
+    // order-free, so once is the same picture for half the draws
+    const fx = m => m && m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass && (m.isMeshBasicMaterial || m.blending === THREE.AdditiveBlending);
+    if (typeof proj === 'function') renderer._projectObject = function (o, ...a) {
+      if (o.isInstancedMesh && o.count === 0 && !o.children.length) return;
+      const m = o.material; if (m && !m._sp1) { m._sp1 = 1; if (fx(m)) m.forceSinglePass = true; }
+      return proj.call(this, o, ...a);
+    }; }
   // WebGPU's own errors: a pipeline or a pass the device rejects draws nothing (a black or frozen screen, not an
   // exception), and a lost device draws nothing at all. Each is kept (window.__gpuLog, shown in Dev → Quick); a lost
   // device, or three errors inside ten seconds, sends the game to WebGL2 for this release (app.js) rather than leave it
@@ -191,6 +203,9 @@ export async function boot(extra = {}) {
     sun.color.copy(U.sunCol.value).lerp(_moonCol, U.night.value);
     hemi.intensity = (0.30 + world.skyIntensity * 1.18) * (G.ibl ? 0.38 + U.night.value * 0.62 : 1) + U.flash.value * 1.4;   // (a lightning flash lights everything)
     if (G.ibl) { scene.environmentIntensity = 0.34 + world.skyIntensity * 0.58; G.ibl.groundLum.value = 0.14 + world.day * 0.62; }
+    // inside a karting hall (G.karting.hall, 0..1): under a roof, no sky to reflect and little sun; its own lamps light it
+    const hall = G.karting?.hall || 0;
+    if (hall) { sun.intensity *= 1 - hall * 0.72; hemi.intensity *= 1 - hall * 0.35; if (G.ibl) scene.environmentIntensity = scene.environmentIntensity * (1 - hall * 0.6) + hall * 0.12; }
     hemi.color.copy(U.zenith.value).lerp(_hemiTint, 0.52);
     hemi.groundColor.setRGB(0.28, 0.30, 0.23).multiplyScalar(0.30 + world.day * 0.70);
     renderer.toneMappingExposure = (0.90 + U.night.value * 0.88 + U.cover.value * 0.22) * (renderer.toneMapping === THREE.AgXToneMapping ? 1.24 : 1);

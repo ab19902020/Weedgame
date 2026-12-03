@@ -13,10 +13,27 @@ const COOL = { chase_start: 20, chase: 14, escaped: 10, busted: 10, race_start: 
   walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15, cash_attack: 12, cash_rammed: 8, cash_stop: 20, cash_open: 20, cash_dye: 20 };
 export const GAP = 3.5;   // s between any two lines
 
-// the next line of a kind: one not heard lately
-export function chooseLine(lines, cat, recent = [], rand = Math.random) {
-  let pool = lines.filter(l => l.cat === cat && !recent.includes(l.id));
-  if (!pool.length) pool = lines.filter(l => l.cat === cat);
+// (v0.99) lines that only make sense in some situations: one is picked only when it fits what's going on (`c`: on
+// foot or in something, a car or a pushbike, the weather, the time of day, the fuel, a stinger out across the road)
+export const FITS = [
+  [/helicopter/i, () => false],                                   // (there's no police helicopter)
+  [/stinger/i, c => c.stinger],
+  [/Left, left|Through the gap|Don't crash|boxing me in/i, c => c.inCar],
+  [/walk past|Don't look at them/i, c => !c.inCar],
+  [/Windows down/i, c => c.car && !c.rain],
+  [/petrol station/i, c => c.car && c.fuel < 0.4],
+  [/Nice day|peak today|Lovely day/i, c => c.day && !c.rain],
+  [/Bare people out|everyone at today/i, c => c.day],
+  [/Smells like rain/i, c => !c.rain],
+  [/Bonnet|Insurance|write-off|bent now|paintwork|Who parks|Indicators/i, c => c.car],
+  [/motor|speed cameras|she's flying|clear road|cruise|Smooth, man/i, c => c.motor],
+];
+export const fits = (line, c) => !c || FITS.every(([re, f]) => !re.test(line.text) || f(c));
+// the next line of a kind: one not heard lately, that fits
+export function chooseLine(lines, cat, recent = [], rand = Math.random, ctx = null, match = null) {
+  const ok = l => l.cat === cat && fits(l, ctx) && (!match || match.test(l.text));
+  let pool = lines.filter(l => ok(l) && !recent.includes(l.id));
+  if (!pool.length) pool = lines.filter(ok);
   return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
 }
 // what the police chase says this frame: it's started, it's going on (and he's seen), it's over and how
@@ -41,7 +58,8 @@ export class PlayerVoice {
     ev?.on('robbery', () => this.say('robbery', { delay: 0.3 }));
     ev?.on('pedHit', e => { if (e?.v?.player) this.say('hit_ped', { delay: 0.25 }); });
     ev?.on('pedKilled', e => { if (e?.by === 'player' && e.how === 'shot') this.say('kill', { delay: 0.6, chance: 0.35 }); });
-    ev?.on('impact', e => { if (e?.v?.player && e.speed > 11) this.say(G.racing?.race?.state === 'racing' ? 'race_crash' : 'crash', { delay: 0.35, chance: 0.6 }); });
+    // (in a race: a rival's car into you is "move, you muppet"; a wall is just a crash)
+    ev?.on('impact', e => { if (!e?.v?.player || e.speed <= 11) return; const racing = G.racing?.race?.state === 'racing'; this.say(racing && e.car ? 'race_crash' : 'crash', { delay: 0.35, chance: racing ? 0.5 : 0.6 }); });
   }
   get speaking() { return !!this.cur; }
   isCal() { return (this.G.brothers?.me?.short || 'Cal') === 'Cal'; }
@@ -52,11 +70,20 @@ export class PlayerVoice {
     this.buf.set(id, p); if (this.buf.size > 30) this.buf.delete(this.buf.keys().next().value);
     return p;
   }
+  // what's going on, for the lines that only fit some situations
+  ctx() {
+    const G = this.G, me = G.brothers?.me, v = me?.vehicle ? G.brothers.vehicleOf?.(me) : null, W = G.world, B = G.wanted?.block;
+    return { inCar: !!v, car: !!v && v.def?.wheels !== 2, motor: !!v && !/^(bicycle|bmx)$/.test(v.model), fuel: v?.fuel ?? 1,
+      rain: (W?.cur?.rain ?? 0) > 0.3, day: (W?.day ?? 1) > 0.5, stinger: !!(v && B?.strip && (B.out ?? 0) > 0.2) };
+  }
+  // someone else has the floor: a story scene, a line of it, a phone call
+  busy() { const st = this.G.story; return !!(st && (st.scene || st.vo?.cur || (st.callState && !st.callState.ended))); }
   // Cal says a line of this kind (if he's the one you're playing, not talking already and it's not too soon)
-  say(cat, { force = false, delay = 0, chance = 1 } = {}) {
-    const au = this.G.audio; if (!au?.on || !this.lines.length || !this.isCal()) return false;
+  say(cat, { force = false, delay = 0, chance = 1, match = null } = {}) {
+    const au = this.G.audio; if (!au?.on || !this.lines.length || !this.isCal() || this.busy()) return false;
     if (!force && ((this.cool[cat] ?? 0) > 0 || this.gap > 0 || this.cur || Math.random() > chance)) return false;
-    const line = chooseLine(this.lines, cat, this.recent); if (!line) return false;
+    if (force && this.cur) return false;   // (never over himself)
+    const line = chooseLine(this.lines, cat, this.recent, Math.random, this.ctx(), match); if (!line) return false;
     this.cool[cat] = COOL[cat] ?? 8; this.gap = GAP + delay; this.recent = [...this.recent, line.id].slice(-20);
     const cur = this.cur = { id: line.id, text: line.text };
     this.clip(line.id).then(b => {
@@ -64,12 +91,17 @@ export class PlayerVoice {
       const s = A.createBufferSource(), g = A.createGain(); s.buffer = b; g.gain.value = 1;
       s.connect(g); g.connect(au.bus?.dialogue || au.master);
       s.onended = () => { s.disconnect(); g.disconnect(); if (this.cur === cur) this.cur = null; };
-      s.start(A.currentTime + delay); cur.src = s;
+      s.start(A.currentTime + delay); cur.src = s; cur.g = g;
     });
     return true;
   }
   update(dt) {
     const G = this.G;
+    // (v0.99) a story line or a phone call starting over him: he stops (a quick fade), never talks across it
+    const c0 = this.cur; if (c0 && this.busy()) {
+      this.cur = null;
+      try { const A = G.audio?.ctx; if (c0.g && A) { c0.g.gain.setTargetAtTime(0, A.currentTime, 0.05); c0.src?.stop(A.currentTime + 0.3); } else c0.src?.stop(); } catch { }
+    }
     for (const k in this.cool) this.cool[k] -= dt;
     if (this.gap > 0) this.gap -= dt;
     // the police
@@ -86,12 +118,16 @@ export class PlayerVoice {
     const me = G.brothers?.me, racing = G.racing?.race && G.racing.race.state !== 'finished';
     if (me) {
       const hp = me.hp ?? 100;
-      if (hp < this.hp - 4 && hp > 0) this.say('hurt', { delay: 0.15, chance: 0.6 });
+      // (the hurt lines are all about being shot: a punch or a fall isn't one)
+      if (hp < this.hp - 4 && hp > 0 && G.time - (W?.shotT ?? -99) < 1) this.say('hurt', { delay: 0.15, chance: 0.6 });
+      // a stinger pulled across in front of him: said as it happens
+      const blk = W?.block; if (blk?.strip && (blk.out ?? 0) > 0.3 && this.stingerOf !== blk && me.vehicle) { this.stingerOf = blk; this.say('chase', { force: true, match: /stinger/i }); }
       this.hp = hp;
       const v = me.vehicle ? G.brothers.vehicleOf?.(me) : null;
       if (v?.fire && !v.fire.exploded && this.fireOf !== v) { this.fireOf = v; this.say('car_fire', { force: true, delay: 0.3 }); }
       if (!v?.fire) this.fireOf = null;
-      const free = !(W?.level > 0) && !racing && !me.inside && !G.story?.scene && !G.story?.vo?.cur;
+      // (v0.99: and not in a story mission, whose own lines carry the scene: no small talk between them)
+      const free = !(W?.level > 0) && !racing && !me.inside && !G.story?.scene && !G.story?.vo?.cur && !G.story?.mission && !G.phone?.open;
       if (free) {
         const sp = Math.abs(v?.sp ?? v?.v ?? 0);
         if (!v) { if ((G.brothers.speedNow ?? 1) > 0.4 && Math.random() < dt / 30) this.say('walk'); }
@@ -111,7 +147,7 @@ export class PlayerVoice {
     const R = G.racing?.race, st = R?.state ?? null;
     if (st !== this.raceState) {
       if (st === 'racing' && this.raceState === 'countdown') this.say('race_start', { force: true });
-      if (st === 'finished' && R.result) this.say(R.result.place === 1 ? 'race_win' : 'race_lose', { force: true, delay: 0.6 });
+      if (st === 'finished' && R.result) { const res = R.result, won = res.medals ? res.medal === 'gold' : res.place === 1; this.say(won ? 'race_win' : 'race_lose', { force: true, delay: 0.6 }); }
       this.raceState = st;
     }
   }

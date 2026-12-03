@@ -965,3 +965,6 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #map.legendOpen .mapCard{left:calc(50% + 124px);width:min(520px,calc(100% - 280px))}
 @media(max-width:760px){#map .mapLegend{width:200px}#map.legendOpen .mapCard{left:50%;width:min(520px,calc(100% - 24px))}#map .mcBtns{max-width:46%}}
 @media(max-height:500px){#map .mapCard{bottom:calc(52px + env(safe-area-inset-bottom));padding:6px 8px}#map .mcBtns button{min-height:34px}#map .mapLegend{top:calc(58px + env(safe-area-inset-top));bottom:calc(52px + env(safe-area-inset-bottom))}#map .lgRow button{min-height:30px}}
+
+/* (v0.98) a kart race: no nitro */
+#race.kart .rcNitro { display: none !important; }

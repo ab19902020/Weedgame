@@ -1,11 +1,12 @@
 # Green County radio
 
-`src/radio.js` (ChatGPT's radio wheel). Five stations and off; every audio file lives in `www/radio/`:
+`src/radio.js` (ChatGPT's radio wheel). The stations and off; every audio file lives in `www/radio/`:
 
 * **United Road FM**: 15 songs, with the presenter Gaz between them: The United Road (2026 Studio Remaster), Feel It, Manchester Is Red (UK Trap Remix), Red Devil (Take Me Home, United Road), National Anthem, Rashford Is Red (Remix), Under My Skin, Manchester Is Red (Remastered), Magic (Remix), Oh Ah Cantona, Still Holding, Manchester Red (Remastered), Red Side Indie Anthem (Remix), The Wolves (Remix), Don't Tap the Glass.
 * **Trap Daily** (v0.79): 11 songs, the `trap-*.mp3` files: Favourite Little Sin, Gold Static Century (Remix), Littlethegr8 – Calm Down (Remix), Mazza_l20 – Hardest Prison Freestyle (Remix), Patterned, Rawetugz – Real On Road (Remastered), Rawetugz – Real On Road (VIP Remix), Two Phones Anthem, Invincible Rawetugz (Remix), Invincible Rawetugz (Alt Mix), Turn Back Time (Remix). Note: `trap-invincible-rawetugz.mp3` and `trap-invincible-rawetugz-v2.mp3` are byte-identical (the same upload twice), so the "Alt Mix" currently plays the same recording.
 * **Red Remix Radio**: 5 of the United Road remixes.
 * **Terrace FM**: 6 of the United Road terrace anthems.
+* **The news** (v0.99): there is no news station. Every few songs (three, or sooner after you've done something newsworthy) every music station plays a short Green County News bulletin between songs: Alan Whitlock's opener, a headline, the weather when it's worth it, the hand-over, Danny Rourke on the crime desk (your own car-jackings, robberies and chases first), and the sign-off. On United Road FM, Gaz then introduces the next song.
 * **Green County Talk**: Theo Von – Childhood Stories (20 minutes, `www/radio/theo-von.m4a`).
 
 New songs go straight into `www/radio/` with a short lowercase file name (e.g. `trap-two-phones-anthem.mp3`), never in the repository root.

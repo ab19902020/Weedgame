@@ -42,6 +42,7 @@ export function coreAt(x, z) { let k = 0; for (const [cx, cz, r] of CORES) k = M
 // how many of the people the place, hour and preset call for are out: half (v0.61, asked for: the streets were too busy)
 export const CROWD = 0.5;
 
+const byX = (a, b) => a.x - b.x;
 export class Peds {
   constructor(G) {
     this.G = G; this.net = G.net; this.list = []; this.nextId = 1;
@@ -120,7 +121,7 @@ export class Peds {
   // geometric + landcover carriageway check so NPCs never spawn on road centrelines or wide junction mouths even before tile landcover decodes
   onCarriageway(x, z) {
     if (this.isRoad(x, z)) return true;
-    const hit = this.net.nearest(x, z, 10, e => !!(this.net.flags[e] & F_DRIVE));
+    const hit = this.net.nearest(x, z, 10, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
     return !!(hit && hit.d < this.net.width[hit.e] * 0.5 + 0.22);
   }
   // true when (x, z) is carriageway (1) or water (4)
@@ -129,7 +130,7 @@ export class Peds {
   keepOffRoad(p) {
     if (!this.onCarriageway(p.x, p.z)) return false;
     const net = this.net;
-    const hit = net.nearest(p.x, p.z, 18, e => !!(net.flags[e] & F_DRIVE));
+    const hit = net.nearest(p.x, p.z, 18, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
     if (!hit) return false;
     const minOff = net.width[hit.e] * 0.5 + 0.72;
     const vx = p.x - hit.x, vz = p.z - hit.z;
@@ -505,7 +506,7 @@ export class Peds {
     const ordered = this.separationOrder ||= [];
     ordered.length = this.list.length;
     for (let i = 0; i < ordered.length; i++) ordered[i] = this.list[i];
-    ordered.sort((a,b) => a.x-b.x);
+    ordered.sort(byX);   // (one comparator for good, not a new one each frame)
     const sepK = Math.min(0.38, Math.max(0.06, dt * 5.5));
     for (let i=0; i<ordered.length; i++) {
       const a = ordered[i];
@@ -524,7 +525,10 @@ export class Peds {
       }
     }
     // Safety guard: keep normal non-crossing pedestrians strictly off carriageway asphalt
-    for (let i = 0; i < this.list.length; i++) {
+    // (v0.99: each person checked every fourth frame, a quarter of them a frame: the road search was a pedestrian's
+    // biggest cost, and at a walk nobody gets 20 cm off the kerb in that time)
+    const ph = (this._kerbPh = ((this._kerbPh || 0) + 1) & 3);
+    for (let i = ph; i < this.list.length; i += 4) {
       const p = this.list[i];
       if (p.officer || p.impact || p.carried || p.awaitingMedic || p.reactT > 0 || p.corner) continue;
       if (p.mode === 'walk' || p.mode === 'talk' || p.mode === 'scene' || p.mode === 'park' || p.mode === 'queue') {

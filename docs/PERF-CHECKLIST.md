@@ -66,3 +66,13 @@ In order of payoff (all in `src/perf.js` budgets unless noted):
 ## Quality on the APK
 
 The APK opens `index.html` without query parameters, so touch devices start on **medium**. To try `low` or `high` on the phone, connect Chrome DevTools (`chrome://inspect`) to the WebView and run `location.search = '?quality=low'`. The setting lasts until the app restarts.
+
+## v0.99 pass (measured in the container: per-system timers, draw lists, GL call and allocation sampling)
+
+- **Empty instanced pools aren't drawn** (`main.js`, renderer `_projectObject`): an `InstancedMesh` with `count === 0` cost a full draw call (uniform uploads, pipeline bind) in every pass.
+- **Two-sided unlit / additive effects draw once** (`forceSinglePass`): three draws a transparent `DoubleSide` material twice, back then front. Markers, beams, glow cards and similar are flat or order-free, so once gives the same picture. Main-pass draw calls in the test scene went from 95 to 78.
+- **Bloom at quarter resolution on Medium** (`bloomScale` in the budget): its 13 passes now cover a quarter of the pixels they did. High keeps half.
+- **Minimap at about 30 Hz** (`hud.js`) instead of every frame: it was the HUD's biggest cost (about 1 ms a frame). The HUD's buttons are also written only when they change.
+- **Sky light integration twice a second** (`weather.js`), down from five times, with no new `Color` objects each frame.
+- **Pedestrian kerb check on a quarter of the crowd each frame** (`peds.js`). `network.nearest` no longer allocates a result object for each closer segment it finds.
+- Still to do on a device: three's per-draw uniform uploads (about 3 to 4 per draw) are the largest CPU cost in `renderer.render`. Fewer draw calls is the lever.

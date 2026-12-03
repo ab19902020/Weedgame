@@ -13,7 +13,7 @@ const { Cockpit, cabinLayout, bodyLines, wingMirrors, STEER_RATIO } = await impo
 const { MODELS } = await import('../../../src/vehicles.js');
 const { readFileSync } = await import('node:fs');
 
-const cars = Object.entries(MODELS).filter(([k, d]) => d.wheels !== 2 && !d.glb && !k.startsWith('bus'));
+const cars = Object.entries(MODELS).filter(([k, d]) => d.wheels !== 2 && !d.glb && !k.startsWith('bus') && !d.open);   // (an open kart has no cabin)
 // the imported cars' bodies, loaded as vehicles.js loads them (positions, the glass marked part 1, indices)
 const bodies = {};
 for (const name of ['carpack', 'realcars', 'sportcars']) {

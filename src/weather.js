@@ -230,7 +230,7 @@ export class World {
     const w = this.cur, el = this.sunEl;
     const day = smooth(-0.1, 0.12, Math.sin(el));         // 0 night .. 1 day
     this._skyT = (this._skyT ?? 0) - realDt;
-    if (this._skyT <= 0 || !this._sky) { this._skyT = 0.2; this._sky = this.skyLight(w); }
+    if (this._skyT <= 0 || !this._sky) { this._skyT = 0.5; this._sky = this.skyLight(w); }   // (v0.99: twice a second, was five times: the sky's light moves slowly)
     const S = this._sky, cover = w.cover, ov = cover * cover;
     U.sunTrue.value.copy(this.sun);
     U.moonDir.value.copy(this.moon);
@@ -245,13 +245,13 @@ export class World {
     U.sunCol.value.setRGB(S.T[0] / 0.87, S.T[1] / 0.87, S.T[2] / 0.87).multiplyScalar(day * sunUp + (1 - day) * 0.0);
     // zenith / horizon / fog: the clear sky, greyed and dimmed under cloud as the deck closes in
     const grey = S.lum(S.skyAmb) * 1.05 * (1 - w.dark * 0.5);
-    const zen = new THREE.Color(S.zen[0], S.zen[1], S.zen[2]).lerp(new THREE.Color(grey * 0.94, grey * 0.97, grey), ov * 0.95);
-    const hor = new THREE.Color(S.hor[0], S.hor[1], S.hor[2]).lerp(new THREE.Color(grey * 1.08, grey * 1.1, grey * 1.12), ov * 0.9);
+    const zen = _zen.setRGB(S.zen[0], S.zen[1], S.zen[2]).lerp(_c1.setRGB(grey * 0.94, grey * 0.97, grey), ov * 0.95);
+    const hor = _hor.setRGB(S.hor[0], S.hor[1], S.hor[2]).lerp(_c1.setRGB(grey * 1.08, grey * 1.1, grey * 1.12), ov * 0.9);
     U.zenith.value.copy(zen); U.horizon.value.copy(hor);
     const murk = Math.min(1, w.rain * 0.5 + (w.fog > 0.004 ? 0.5 : 0));
-    U.fogCol.value.copy(hor.clone().lerp(new THREE.Color(0.5, 0.52, 0.55).multiplyScalar(Math.max(0.02, grey * 0.9)), murk));
+    U.fogCol.value.copy(hor).lerp(_c1.setRGB(0.5, 0.52, 0.55).multiplyScalar(Math.max(0.02, grey * 0.9)), murk);
     // falling snow lifts the murk towards white (it scatters what light there is); a flash lights it up
-    if (w.snow > 0.01) U.fogCol.value.lerp(new THREE.Color(0.86, 0.88, 0.92).multiplyScalar(Math.max(0.03, grey * 1.15)), w.snow * 0.6);
+    if (w.snow > 0.01) U.fogCol.value.lerp(_c1.setRGB(0.86, 0.88, 0.92).multiplyScalar(Math.max(0.03, grey * 1.15)), w.snow * 0.6);
     if (this.flash > 0.001) U.fogCol.value.addScalar(this.flash * (1 - day * 0.65) * 0.06);
     U.fogDensity.value = w.fog;
     U.cover.value = cover; U.cloudDark.value = w.dark; U.rain.value = w.rain;
@@ -289,5 +289,6 @@ export class World {
     this.skyIntensity = 0.06 + day * (0.9 - w.dark * 0.25);
   }
 }
+const _zen = new THREE.Color(), _hor = new THREE.Color(), _c1 = new THREE.Color();   // (scratch: no new colours each frame)
 const SKY_E = 20;   // sky calibration: noon zenith ~0.3, matching the scene's sunlight and exposure
 function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }

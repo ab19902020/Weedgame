@@ -10,6 +10,7 @@ import { parody, parodyList } from './brandParody.js';
 import { frontageScore, buildingStyle, nearestFrontage } from './buildingFidelity.js';
 import { sampleBuildingGround, seatBuilding } from './buildingSeat.js';
 import { onGaragePlot } from './garageSites.js';
+import { onKartPlot } from './kartSites.js';
 
 const TILE = 256, NT = 65, STEP = 4;
 let NET = null;
@@ -976,13 +977,13 @@ function build(header, A, lod) {
   // ...nor on a railway or in water (2 m landcover)
   // (and nothing in a carriageway as the network has it: inCarriageway)
   // (v0.87) nothing is planted or built on a car customisation garage's plot (garageSites.js): the workshop stands there
-  const blocked = (x, z, r = 0.5) => inRoad(x, z, r) || onGaragePlot(x + ox, z + oz, r) || inCarriageway(x + ox, z + oz, hAt(x, z), r) || [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const c = lcAt(x + a, z + b); return c === 9 || c === 4; });
+  const blocked = (x, z, r = 0.5) => inRoad(x, z, r) || onGaragePlot(x + ox, z + oz, r) || onKartPlot(x + ox, z + oz, r) || inCarriageway(x + ox, z + oz, hAt(x, z), r) || [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const c = lcAt(x + a, z + b); return c === 9 || c === 4; });
   // a wall, fence or hedge line (tile coordinates) as the runs of it that keep out of the carriageways: an OSM
   // barrier drawn across a road (a gate line, a field fence the road was later built through, a garden edge a
   // little off) is not built where traffic drives
   const clearRuns = (pts, half) => {
     // (v0.87: nor across a car customisation garage's plot, which keeps its forecourt open to the road)
-    const ok = (x, z) => !inRoad(x, z, half - 0.15) && !inCarriageway(x + ox, z + oz, hAt(x, z), half) && !onGaragePlot(x + ox, z + oz, half + 0.3);
+    const ok = (x, z) => !inRoad(x, z, half - 0.15) && !inCarriageway(x + ox, z + oz, hAt(x, z), half) && !onGaragePlot(x + ox, z + oz, half + 0.3) && !onKartPlot(x + ox, z + oz, half + 0.3);
     const runs = []; let cur = null;
     const push = p => { if (!cur) cur = []; const l = cur[cur.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.01) cur.push(p); };
     const close = () => { if (cur && cur.length > 1) runs.push(cur); cur = null; };

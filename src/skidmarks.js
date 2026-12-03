@@ -63,7 +63,8 @@ export class TyreFx {
       if (L < 0.35) continue;
       if (L < 3) this.mark((x + px) / 2, v.y + 0.02, (z + pz) / 2, Math.atan2(dz, dx), L + 0.04, Math.min(1, slip) * (1 - wet * 0.6));
       last[k] = [x, z];
-      if (k < 2 && slip > 0.45 && !ph.soft && Math.random() < slip * 0.8) this.puff(x, v.y + 0.25, z, ph.vx * 0.2, ph.vz * 0.2, wet);
+      // (a kart's narrow, hard rental tyres on a sealed floor leave marks but hardly smoke: an odd wisp in a long slide)
+      if (k < 2 && slip > (P.kart ? 0.85 : 0.45) && !ph.soft && Math.random() < slip * (P.kart ? 0.06 : 0.8)) this.puff(x, v.y + 0.25, z, ph.vx * 0.2, ph.vz * 0.2, wet);
     }
   }
   mark(x, y, z, ang, len, k) {
