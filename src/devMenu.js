@@ -26,7 +26,7 @@ import { COASTAL_SITES } from './island.js';
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
   audir8: 'Audi R8', vwt1: 'VW T1 camper', kart: 'Rental kart', bentley: 'Bentley Mulsanne',
-  hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer',
+  hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', orange_super: 'Orange supercar',
   porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini (wedge)', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
   bmwm3: 'BMW M3', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
   bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
@@ -36,7 +36,7 @@ export const VEHICLE_NAMES = {
   motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', bmx: 'BMX', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
-  ['Racing & sports cars', ['hyperw16', 'f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
+  ['Racing & sports cars', ['orange_super', 'hyperw16', 'f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
   ['Premium & SUVs', ['rangerover', 'gclass', 'bentley', 'lux_saloon', 'lux_tourer', 'bmwx3', 'volvos60', 'mercedeseqc', 'renegade']],
   ['Everyday cars', ['hatch2', 'compact', 'sedan', 'wagon', 'suv2', 'offroad', 'pickup', 'minivan']],
   ['Vans, trucks & emergency', ['vwt1', 'cashtruck', 'fire', 'backhoe']],
@@ -57,7 +57,7 @@ export function vehicleGroups() {
 export const vehicleName = m => VEHICLE_NAMES[m] || m.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
 const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car', trucks: 'supplied' };
 const PAINTS = [['red', 0xc8161d], ['yellow', 0xf2b705], ['blue', 0x1b5fd6], ['green', 0x0f8a4a], ['white', 0xf2f2f2], ['black', 0x15161a], ['orange', 0xff6a00], ['purple', 0x7a2bbf], ['teal', 0x00a6c7], ['silver', 0xc9c9c9]];
-const STOCK = { rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
+const STOCK = { orange_super: 0xd84d09, rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
 const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['travel', 'Travel'], ['world', 'World'],
   ['emergency', 'Emergency'], ['character', 'Character'], ['graphics', 'Graphics']];
 const KEY = 'gc.dev';
@@ -449,7 +449,7 @@ export class DevMenu {
   paintFor(m) {
     const def = MODELS[m];
     if (def.livery || this.paint === 'stock') return STOCK[m] ?? (def.livery ? 0xe8e8e4 : 0xb5121b);
-    if (this.paint === 'random') return STOCK[m] && m === 'rangerover' ? STOCK[m] : PAINTS[Math.floor(Math.random() * PAINTS.length)][1];
+    if (this.paint === 'random') return STOCK[m] && (m === 'rangerover' || m === 'orange_super') ? STOCK[m] : PAINTS[Math.floor(Math.random() * PAINTS.length)][1];
     return (PAINTS.find(p => p[0] === this.paint) || PAINTS[0])[1];
   }
   spawn(m) {

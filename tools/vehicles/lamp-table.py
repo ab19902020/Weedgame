@@ -277,9 +277,14 @@ def main():
         pos = np.frombuffer(raw, np.float32, V * 3, Lo['position']['offset']).reshape(-1, 3).astype(np.float64)
         uv = np.frombuffer(raw, np.uint16, V * 2, Lo['uv']['offset']).reshape(-1, 2) / 65535.0
         part = np.frombuffer(raw, np.uint8, V, Lo['part']['offset'])
-        idx = np.frombuffer(raw, np.uint16, J['indices'], Lo['index']['offset'])
-        tex = np.asarray(Image.open(os.path.join(VEH, name + '.jpg')).convert('RGB'))
+        idt = np.uint32 if Lo['index'].get('type') == 'u32' else np.uint16   # (v1.3.6: the HQ Meshy set's are 32-bit)
+        idx = np.frombuffer(raw, idt, Lo['index']['bytes'] // np.dtype(idt).itemsize, Lo['index']['offset'])
+        atlas = None
         for car in J['cars']:
+            if car.get('tex'): tex = np.asarray(Image.open(os.path.join(VEH, car['tex'])).convert('RGB'))   # (a car's own map)
+            else:
+                if atlas is None: atlas = np.asarray(Image.open(os.path.join(VEH, name + '.jpg')).convert('RGB'))
+                tex = atlas
             v0, n, i0, ic = car['vStart'], car['vCount'], car['iStart'], car['iCount']
             tri = idx[i0:i0 + ic].reshape(-1, 3).astype(np.int64)
             if tri.max() >= n: tri = tri - v0

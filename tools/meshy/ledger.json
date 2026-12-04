@@ -1,0 +1,56 @@
+{
+ "hyperw16_hq": {
+  "done": true,
+  "previewed": true,
+  "tasks": [
+   {
+    "cost": 20,
+    "id": "01a2425c-7aad-7723-b1b0-955a9c1e9038",
+    "stage": "text-to-3d",
+    "status": "SUCCEEDED"
+   },
+   {
+    "cost": 10,
+    "id": "01a2425f-d23e-7082-895a-038cfb9b844f",
+    "stage": "refine",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "lux_saloon_hq": {
+  "done": true,
+  "previewed": true,
+  "tasks": [
+   {
+    "cost": 20,
+    "id": "01a2425c-84c3-7092-9840-eca91e64a586",
+    "stage": "text-to-3d",
+    "status": "SUCCEEDED"
+   },
+   {
+    "cost": 10,
+    "id": "01a2425f-e169-70f0-9032-486243d7a573",
+    "stage": "refine",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "lux_tourer_hq": {
+  "done": true,
+  "previewed": true,
+  "tasks": [
+   {
+    "cost": 20,
+    "id": "01a2425c-8ea0-7082-9ed7-74469dc6dcc4",
+    "stage": "text-to-3d",
+    "status": "SUCCEEDED"
+   },
+   {
+    "cost": 10,
+    "id": "01a2425f-f561-725f-a27a-7f708778cc37",
+    "stage": "refine",
+    "status": "SUCCEEDED"
+   }
+  ]
+ }
+}

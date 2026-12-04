@@ -1,0 +1,27 @@
+{
+ "id": "lux_saloon_hq",
+ "kind": "text-to-3d",
+ "prompt": "a large modern British ultra-luxury long-wheelbase four-door saloon car, a long bonnet, a tall upright chrome radiator grille, slim rectangular LED headlights, an elegant flowing roofline, rear-hinged coach doors, glossy black paint, chrome window surrounds and chrome lower side trim, four black tyres on large polished alloy wheels, all four wheels visible and separate from the body, dark tinted windows, realistic proportions, crisp panel lines, highly detailed, no logos, no badges, no mascot, no text, no number plates, single object, isolated",
+ "params": {
+  "ai_model": "latest",
+  "topology": "triangle",
+  "target_polycount": 300000,
+  "should_remesh": true,
+  "symmetry_mode": "on"
+ },
+ "refine": {
+  "enable_pbr": true,
+  "texture_prompt": "showroom-new luxury saloon: deep gloss black paint with a mirror clear coat, a polished chrome grille with fine vertical vanes, chrome window surrounds and side trim, dark tinted glass, crisp LED headlights, red tail lights, black rubber tyres, polished silver alloy wheels, clean and sharp, no dirt, no logos, no text"
+ },
+ "tasks": [
+  {
+   "stage": "text-to-3d",
+   "id": "01a2425c-84c3-7092-9840-eca91e64a586"
+  },
+  {
+   "stage": "refine",
+   "id": "01a2425f-e169-70f0-9032-486243d7a573"
+  }
+ ],
+ "finished": "2026-12-04T18:46:04Z"
+}

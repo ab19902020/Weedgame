@@ -21,6 +21,7 @@ are used as the owner's assets.
 | `canter.rar` | Mitsubishi Fuso Canter box truck (OBJ, no materials) | v0.95: the cab and chassis of the armoured cash truck `cashtruck` (tools/vehicles/bake-trucks.sh) |
 | `Bentley_Mulsanne.fbx`, `Bentley_Mulsanne_Textures.zip` | Bentley Mulsanne and its textures (diffuse, body mask, roughness) | v0.95: `bentley` |
 | `box_truck_fbx.zip` | a cutaway box truck (FBX, no textures) | not yet |
+| `meshy-hq/orange_super.glb` (supplied as `Orange_McLaren_Supercar_Meshy_AI.glb`) | an orange McLaren-style supercar made with Meshy AI (one mesh, one PBR material, about 734k vertices, exported at about 1.9 m long) | v1.3.6: `orange_super`, the Orange supercar (tools/vehicles/bake-meshy-cars.sh: scaled to 4.55 m, wheels cut for the game's own, brought down to 60,000 and 6,000 triangles, its windows and pale tail lamps found, the tail lamps tinted red) |
 
 ## characters/
 

@@ -437,6 +437,7 @@ export class CashVans {
   // after the traffic's drawn (app.js): its parts on the van's sprung body, the doors, the lights
   sync(dt) {
     const G = this.G, cam = G.camera.position, now = G.time;
+    this.syncStrays();
     for (const c of this.list) {
       const v = c.v, d = Math.hypot(v.x - cam.x, v.z - cam.z);
       if (d > 700 || v.hidden) { if (c.parts) c.parts.grp.visible = false; continue; }
@@ -458,6 +459,30 @@ export class CashVans {
       // a dye pack: a cloud of pink out of the back for a few seconds
       if (c.dye != null && c.dye < 4) { c.dye += dt; if ((c._puff = (c._puff || 0) - dt) <= 0) { c._puff = 0.12; const [x, z] = this.rearPoint(v, 0.2); G.combat?.fx?.puff?.(new THREE.Vector3(x, (v.y || 0) + 1.4, z), new THREE.Vector3(-Math.cos(v.heading) * 1.6, 0.7, -Math.sin(v.heading) * 1.6), [0.98, 0.22, 0.6], 0.85, 0.5, 2.6, 1.8); } }
     }
+  }
+  // (v1.3.6) a cash truck that isn't out on a job (one from the dev menu, say) has its strongbox too, shut and empty:
+  // without it the Canter's a bare cab and chassis
+  syncStrays() {
+    const G = this.G, cam = G.camera.position, list = G.traffic?.list; if (!list) return;
+    const S = (this._stray ||= new Map()), mine = this._mine || (this._mine = new Set()); mine.clear();
+    for (const c of this.list) mine.add(c.v);
+    for (const v of list) {
+      if (v.model !== 'cashtruck' || mine.has(v)) continue;
+      let P = S.get(v);
+      if (Math.hypot(v.x - cam.x, v.z - cam.z) > 700 || v.hidden) { if (P) P.grp.visible = false; continue; }
+      if (!P) {
+        P = this.parts.pop() || buildParts(v.paint); G.scene.add(P.grp); S.set(v, P);
+        for (const b of P.bags) b.visible = false;
+        for (const h of P.doors) h.rotation.y = 0;
+        P.hold.visible = false; P.lamp.intensity = 0; P.beacon.material.emissiveIntensity = 0.08;
+      }
+      const grp = P.grp; grp.visible = true;
+      if (v._bm && v._bmF === G.vehicleRenderer?.frameNo) grp.matrix.copy(v._bm);
+      else { this._e.set(v.roll || 0, -v.heading, v.pitch || 0, 'YXZ'); this._q.setFromEuler(this._e); grp.matrix.compose(this._v.set(v.x, v.y, v.z), this._q, this._s); }
+      grp.matrixWorldNeedsUpdate = true;
+      for (const t of P.tails) t.material.emissiveIntensity = v.brake ? 2.2 : 0.35;
+    }
+    for (const [v, P] of S) if (mine.has(v) || !list.includes(v)) { P.grp.removeFromParent(); this.parts.push(P); S.delete(v); }
   }
   // the minimap: a yellow £ for a van out on its rounds, red while it's on the run (pinned to the rim when off it)
   drawMini(c2, me, scale, reach, rot) {

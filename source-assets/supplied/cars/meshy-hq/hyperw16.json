@@ -1,0 +1,27 @@
+{
+ "id": "hyperw16_hq",
+ "kind": "text-to-3d",
+ "prompt": "a modern two-door mid-engined W16 hypercar, smooth muscular sculpted body, a horseshoe-shaped front grille, a sweeping C-shaped curve round each door framing a large side air intake, a roof scoop, a wide low stance, deep blue paint with exposed black carbon fibre, slim quad LED headlights, a full-width rear LED light bar, quad centre exhausts, four black tyres on multi-spoke alloy wheels, all four wheels visible and separate from the body, dark tinted windows, realistic proportions, crisp panel lines, highly detailed, no logos, no badges, no text, no number plates, single object, isolated",
+ "params": {
+  "ai_model": "latest",
+  "topology": "triangle",
+  "target_polycount": 300000,
+  "should_remesh": true,
+  "symmetry_mode": "on"
+ },
+ "refine": {
+  "enable_pbr": true,
+  "texture_prompt": "showroom-new hypercar: glossy deep metallic blue paint with a clear coat, exposed glossy black carbon fibre weave, a polished aluminium side curve and grille surround, dark tinted glass, black honeycomb mesh, crisp LED headlights, a red LED tail light bar, black rubber tyres, dark alloy wheels, blue brake calipers, clean and sharp, no dirt, no logos, no text"
+ },
+ "tasks": [
+  {
+   "stage": "text-to-3d",
+   "id": "01a2425c-7aad-7723-b1b0-955a9c1e9038"
+  },
+  {
+   "stage": "refine",
+   "id": "01a2425f-d23e-7082-895a-038cfb9b844f"
+  }
+ ],
+ "finished": "2026-12-04T18:46:04Z"
+}
