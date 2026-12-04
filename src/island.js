@@ -658,19 +658,35 @@ export class IslandModel {
 
       // A natural rock: an irregular eight-faced chunk (a jittered octahedron, flattened a little, flat-shaded)
       const addRock = (cx, cy, cz, r, h, seed) => {
-        const j = k => 0.72 + h2(seed * 7 + k, seed * 13 - k) * 0.56;
-        const a0 = h2(seed, 3) * Math.PI;
-        const V = [];
-        for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2 + (h2(seed + k, 9) - 0.5) * 0.5; V.push([cx + Math.cos(a) * r * j(k), cy + h * 0.18 * (h2(seed, k) - 0.3), cz + Math.sin(a) * r * j(k + 4)]); }
-        const top = [cx + (h2(seed, 21) - 0.5) * r * 0.4, cy + h * j(8), cz + (h2(seed, 22) - 0.5) * r * 0.4];
-        const bot = [cx, cy - h * 0.35, cz];
+        const sides = 7, rings = [];
+        const phase = h2(seed, 3) * Math.PI;
+        const lean = (h2(seed, 21) - .5) * r * .38;
+        for (const [height, radius] of [[-.26,.77],[.14,1],[.67,.80],[.94,.53]]) {
+          const ring = [];
+          for (let k = 0; k < sides; k++) {
+            const angle = phase + (k + .2 * h2(seed + k, 9)) * 2 * Math.PI / sides;
+            const span = r * radius * (.77 + .43 * h2(seed, k + 12));
+            ring.push([cx + Math.cos(angle) * span + height * lean,
+              cy + h * (height + .11 * (h2(seed + k, 37) - .5)),
+              cz + Math.sin(angle) * span]);
+          }
+          rings.push(ring);
+        }
+        const top = [cx + lean, cy + h, cz];
         const tri = (A, B, C) => {
           const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
           let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
           nx /= l; ny /= l; nz /= l;
           for (const [P, u, v] of [[A, 0, 0], [B, 1, 0], [C, 0.5, 1]]) { sp.push(P[0], P[1], P[2]); sn.push(nx, ny, nz); suv.push(u, v); sx.push(0); }
         };
-        for (let k = 0; k < 4; k++) { const A = V[k], B = V[(k + 1) % 4]; tri(A, top, B); tri(B, bot, A); }
+        for (let k = 0; k < sides; k++) {
+          const next = (k + 1) % sides;
+          for (let level = 1; level < rings.length; level++) {
+            const lo = rings[level - 1], hi = rings[level];
+            tri(lo[k], hi[k], hi[next]); tri(lo[k], hi[next], lo[next]);
+          }
+          tri(rings[3][k], top, rings[3][next]);
+        }
       };
       // Rocks only where the coast is really cliffs: tumbled boulders on the rock face and at the cliff foot, and
       // the odd sea stack just off it. Sandy beaches are left as clean, open sand.
@@ -801,7 +817,7 @@ export class IslandOcean {
     const v = normalize(cameraPosition.sub(p));
     const fres = pow(float(1).sub(max(dot(n, v), 0)), 4.2).mul(0.88).add(0.06);
 
-    // Distance from island centre (~-1800, -1400): bright turquoise coastal shallows transitioning to deep rich azure offshore
+    // Breakers advance along local depth contours, including coves facing away from the main swell.
     const duv=p.xz.sub(this.depthOrigin).div(DEPTH_SIZE);
     const valid=step(0,duv.x).mul(step(duv.x,1)).mul(step(0,duv.y)).mul(step(duv.y,1));
     const bath=texture(this.depthTex,clamp(duv,0,1));
@@ -810,8 +826,12 @@ export class IslandOcean {
     const offshore=smoothstep(.65,12,depth);
     const body=mix(vec3(.075,.32,.31),vec3(.012,.075,.14),offshore);
     const swash=smoothstep(-.15,.25,depth).mul(float(1).sub(smoothstep(2.4,4.3,depth)));
-    const breaker=pow(max(sin(depth.mul(5.2).add(t.mul(2.1)).add(h0.mul(2.4))),0),7).mul(swash);
-    const shoreFoam=breaker.mul(.75).add(swash.mul(smoothstep(.48,.78,h0)).mul(.32));
+    const breakPhase=depth.mul(4.5).add(t.mul(1.7)).add(h0.mul(2.4)).add(sin(ph2.mul(.23)).mul(.65));
+    const crestPhase=sin(breakPhase);
+    const breaker=pow(max(crestPhase,0),8).mul(swash);
+    const backwash=smoothstep(-.16,.1,depth).mul(float(1).sub(smoothstep(.18,.95,depth)))
+      .mul(smoothstep(.42,.64,h0)).mul(float(1).sub(smoothstep(-.6,.8,crestPhase)));
+    const shoreFoam=breaker.mul(.75).add(backwash.mul(.41)).add(swash.mul(smoothstep(.48,.78,h0)).mul(.21));
 
     // Animated foam whitecaps on wave crests + fine chop shimmer
     const swellCrest = smoothstep(0.32, 0.85, w1.add(w2)).mul(waveFade).mul(0.32);

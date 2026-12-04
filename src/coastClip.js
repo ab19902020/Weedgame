@@ -30,6 +30,7 @@ export function clipToIsland(net, island, opts = {}) {
   const nodes = Array.from(net.nodes);
   const stats = { removed: 0, trimmed: 0, prunedStubs: 0, newNodes: 0 };
   const head = new Map();          // edge -> points cut from the start (for crossings / slabs / bays)
+  net.coastExits = new Map();
   const cutEnd = new Map();        // edge -> { a: bool, b: bool } which ends were cut
   const zeroEnd = (e, atB) => {
     for (const k of atB ? ['ctrlB', 'sigB', 'grpB', 'cutB'] : ['ctrlA', 'sigA', 'grpA', 'cutA']) if (net[k]) net[k][e] = 0;
@@ -59,6 +60,10 @@ export function clipToIsland(net, island, opts = {}) {
     if (cutA) { net.ea[e] = newNode(s + bi); zeroEnd(e, false); head.set(e, bi); }
     if (cutB) { net.eb[e] = newNode(s + bi + bn - 1); zeroEnd(e, true); }
     net.pstart[e] = s + bi; net.pcount[e] = bn;
+    // Save the surveyed segment crossing the tile boundary. A coastal extension can
+    // follow this exact alignment from the graph node to the first procedural ground.
+    if (cutA) net.coastExits.set(net.ea[e], (s + bi - 1) * 3);
+    if (cutB) net.coastExits.set(net.eb[e], (s + bi + bn) * 3);
     cutEnd.set(e, { a: cutA, b: cutB });
     stats.trimmed++;
   }

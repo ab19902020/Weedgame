@@ -21,3 +21,5 @@ console.table(roads.report);
 for(const p of roads.paths)for(let i=1;i<p.p.length;i++){const a=p.p[i-1],b=p.p[i],L=Math.hypot(b[0]-a[0],b[2]-a[2]);if(Math.abs(a[1]-b[1])>(p.walk?.25:.14)*L+.005)throw Error('Grade exceeded');}
 console.log('Connected',roads.report.filter(r=>r.connected).length,'of',roads.report.length);
 console.log('Unresolved',roads.report.filter(r=>!r.connected||r.walkAccess===false).map(r=>r.name).join(', '));
+const missing=roads.report.filter(r=>!r.connected||r.walkAccess===false);
+if(roads.report.length!==COASTAL_SITES.length+COASTAL_BEACHES.length||missing.length)process.exitCode=1;

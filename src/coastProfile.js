@@ -6,11 +6,15 @@ export function coastSection({sea,shore,width,base,inland,rocky,fine=.5,crag=.5,
   const band=bandS*(1-blend)+bandR*blend;
   if(shore<=0){const off=-shore,depth=off<12?off*.075:.9+(off-12)*(.034+.045*blend)+smoothCoast(65,420,off)*18;return {y:sea-Math.min(65,Math.max(0,depth)),band,bandS,bandR};}
   const tS=clamp(shore/bandS,0,1),tR=clamp(shore/bandR,0,1);
-  const beachY=sea+.025+Math.min(shore*.035,2.7);
+  // Low berm above the swash zone, tapering into dry upper beach and dune.
+  const berm=smoothCoast(8,30,shore)*(1-smoothCoast(31,68,shore))*(.26+.24*fine);
+  const beachY=sea+.025+Math.min(shore*.035,2.7)+berm;
   const sandY=beachY+(Math.max(inland,beachY)-beachY)*smoothCoast(.37,1,tS);
   const toe=sea+.025+Math.min(shore*.10,1.8);
   const strata=(Math.sin(shore*.17+fine*3.5)*.66+(crag-.5)*2.6)*smoothCoast(3,15,shore)*(1-smoothCoast(.78,1,tR));
-  const rockY=toe+(Math.max(toe,inland)-toe)*smoothCoast(.13,.82,tR)+strata;
+  // A wave-cut bench at the base gives the cliff a shelf before the face rises.
+  const bench=(.3+.42*crag)*smoothCoast(.04,.10,tR)*(1-smoothCoast(.18,.29,tR));
+  const rockY=toe+bench+(Math.max(toe,inland)-toe)*smoothCoast(.13,.82,tR)+strata;
   const dune=(fine-.5)*1.15*smoothCoast(.33,.55,tS)*(1-smoothCoast(.75,1,tS));
   return {y:Math.max(sea+.025+Math.min(shore*.018,.24),sandY*(1-blend)+rockY*blend+dune*(1-blend)),band,bandS,bandR};
 }

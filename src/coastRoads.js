@@ -24,10 +24,11 @@ function sampleCurve(a,g,side){
 }
 function validateCurve(I,sites,roads,a,goal,side,walk=false){
  let p=sampleCurve(a,goal,side);if(!p)return null;
+ if(a.approach)p=a.approach.concat(p);
  let left=false,arc=0,earth=0;const half=walk?1:ROAD/2+PAVE;
  for(let i=0;i<p.length;i++){
   const q=p[i];if(i)arc+=dist(p[i-1],q);
-  if(mapped(I,q[0],q[2])){if(left||arc>64||a.generated)return null;q[1]=a.p[1];continue;}
+  if(mapped(I,q[0],q[2])){if(left||(a.approach?i>=a.approach.length:arc>64)||a.generated)return null;if(!a.approach)q[1]=a.p[1];continue;}
   left=true;const s=I.sampleCoast(q[0],q[2]);
   if(s.y<I.seaY+1.1||s.riverCh>.12||s.lc===4||!I.isCoastTile(Math.floor(q[0]/TILE)+'_'+Math.floor(q[2]/TILE)))return null;
   if(sites.some(s=>atSite(s,q[0],q[2],half+3)))return null;
@@ -45,7 +46,7 @@ function validateCurve(I,sites,roads,a,goal,side,walk=false){
   q[1]=s.y;
  }
  if(!left)return null;
- const graded=gradeProfile(p,a.p[1],goal[1],walk?.25:GRADE,walk?6:9);if(!graded)return null;
+ const graded=gradeProfile(p,a.approach?.[0][1]??a.p[1],goal[1],walk?.25:GRADE,walk?6:9);if(!graded)return null;
  for(let i=0;i<p.length;i++)earth+=Math.abs(p[i][1]-graded[i][1]);
  return {p:graded,cost:arc+earth*.9};
 }
@@ -83,10 +84,26 @@ function entries(net,I){
  const out=[],P=net.pts;
  for(let n=0;n<net.nNodes;n++){
   const h=net.outD.get(n);if(h.length!==1)continue;const e=h[0]>>1;
-  if(net.dead[e]||!(net.flags[e]&DRIVE)||(net.flags[e]&FORBIDDEN)||/motorway|trunk|primary|secondary|tertiary.*link/.test(net.classes[net.cls[e]]))continue;
+  if(net.dead[e]||!(net.flags[e]&DRIVE)||(net.flags[e]&FORBIDDEN)||/motorway|trunk|_link$/.test(net.classes[net.cls[e]]))continue;
   const s=net.pstart[e],c=net.pcount[e];if(c<2)continue;
   const rev=(h[0]&1)!==0,j=(s+(rev?c-1:0))*3,k=(s+(rev?c-2:1))*3;
   const p=[P[j],P[j+1],P[j+2]],dx=p[0]-P[k],dz=p[2]-P[k+2],l=Math.hypot(dx,dz)||1;
+  const cut=net.coastExits?.get(n);
+  if(cut!==undefined){
+   const ex=P[cut]-p[0],ez=P[cut+2]-p[2],length=Math.hypot(ex,ez);
+   const approach=[p];
+   for(let d=2;d<=length;d+=2){
+    const f=d/length,x=p[0]+f*ex,z=p[2]+f*ez;
+    const q=[x,p[1]+f*(P[cut+1]-p[1]),z];
+    if(!mapped(I,x,z)){
+     out.push({n,p:q,dx:ex/length,dz:ez/length,approach,generated:false});
+     break;
+    }
+    approach.push(q);
+   }
+   if(out.at(-1)?.n===n)continue;
+  }
+  if(/^(primary|secondary)$/.test(net.classes[net.cls[e]]))continue;
   let edge=false;for(let d=8;d<=64;d+=8)if(!mapped(I,p[0]+dx/l*d,p[2]+dz/l*d)){edge=true;break;}
   if(edge)out.push({n,p,dx:dx/l,dz:dz/l,generated:false});
  }
@@ -118,11 +135,14 @@ export function connectCoast(net,I,sites,beaches){
   if(!walk)nodes.push(b);return b;
  };
  const goals=sites.map(s=>({id:s.id,name:s.street,site:s,x:s.cx-s.ay[0]*(s.D/2+15),z:s.cz-s.ay[1]*(s.D/2+15)})).concat(beaches.map(b=>({...b,beach:true})));
- for(const goal of goals){
+ const pending=goals.slice();
+ for(let gi=0;gi<pending.length;gi++){
+  const goal=pending[gi];
   const bound=I.sampleBoundary(goal.x,goal.z),opts=[];
   const setbacks=goal.beach?[34,62,96,135,180,230]:[0,12,24];
-  for(const back of setbacks){
-   const x=goal.x-bound.nx*back,z=goal.z-bound.nz*back;if(mapped(I,x,z))continue;
+  const offsets=gi<goals.length?[0]:goal.beach?[0,-32,32,-64,64]:[0,-12,12];
+  for(const offset of offsets)for(const back of setbacks){
+   const x=goal.x-bound.nx*back-bound.nz*offset,z=goal.z-bound.nz*back+bound.nx*offset;if(mapped(I,x,z))continue;
    const s=I.sampleCoast(x,z);if(s.y<I.seaY+2||s.lc===4||s.riverCh>.1)continue;
    opts.push([x,s.y,z]);
   }
@@ -138,12 +158,23 @@ export function connectCoast(net,I,sites,beaches){
     }
    }
   }
+  if(!best&&gi<goals.length){pending.push(goal);continue;}
   if(!best){roads.report.push({id:goal.id,name:goal.name,connected:false,reason:'no safe road corridor'});continue;}
   const b=add(best.a,best.p,goal.name);
   let access=false;
   if(goal.beach){
    const q=I.sampleCoast(goal.x,goal.z),g=[goal.x,q.y,goal.z];
-   for(const side of [0,30,-30,65,-65]){const p=validateCurve(I,sites,roads,b,g,side,true);if(p){add(b,p.p,goal.name+' beach access',true);access=true;break;}}
+   // Pedestrians can leave either pavement. A vehicle's final heading need not
+   // point down the beach path, particularly where the road follows a cliff.
+   const L=dist(b.p,g)||1,dx=(g[0]-b.p[0])/L,dz=(g[2]-b.p[2])/L;
+   for(const heading of [[dx,dz],[-dz,dx],[dz,-dx],[b.dx,b.dz]]){
+    const start={...b,dx:heading[0],dz:heading[1]};
+    for(const side of [0,30,-30,65,-65,110,-110,165,-165]){
+     const path=validateCurve(I,sites,roads,start,g,side,true);
+     if(path){add(b,path.p,goal.name+' beach access',true);access=true;break;}
+    }
+    if(access)break;
+   }
   }
   // A road ending at the seafront has a proper turning head, only when its whole footprint is dry and clear.
   const radius=goal.beach?8:6.5;
