@@ -80,9 +80,24 @@ export class CoastRoadIndex{
  clear(x,z,r=0){const q=this.nearest(x,z,20),u=this.turnAt(x,z);return !!(q&&q.d<q.s.width/2+q.s.side+r||u&&u.d<u.t.r+r);}
 }
 // Only splice genuine dead-end road nodes (not arbitrary mid-edge points or motorways).
+function townRoads(net,reverse,origin){
+ const reached=new Uint8Array(net.nNodes),queue=[origin];
+ reached[origin]=1;
+ for(let i=0;i<queue.length;i++){
+  for(const h of (reverse?net.inD:net.outD).get(queue[i])){
+   const n=reverse?net.startNode(h):net.endNode(h);
+   if(!reached[n]){reached[n]=1;queue.push(n);}
+  }
+ }
+ return reached;
+}
 function entries(net,I){
  const out=[],P=net.pts;
+ const road=net.nearest(0,0,1500,e=>!net.dead[e]&&(net.flags[e]&DRIVE)&&net.classes[net.cls[e]]==='primary');
+ const fromTown=road&&townRoads(net,false,net.ea[road.e]);
+ const toTown=road&&townRoads(net,true,net.ea[road.e]);
  for(let n=0;n<net.nNodes;n++){
+  if(road&&(!fromTown[n]||!toTown[n]))continue;
   const h=net.outD.get(n);if(h.length!==1)continue;const e=h[0]>>1;
   if(net.dead[e]||!(net.flags[e]&DRIVE)||(net.flags[e]&FORBIDDEN)||/motorway|trunk|_link$/.test(net.classes[net.cls[e]]))continue;
   const s=net.pstart[e],c=net.pcount[e];if(c<2)continue;

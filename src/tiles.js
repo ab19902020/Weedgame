@@ -192,13 +192,19 @@ export class Tiles {
     const t = { key: d.key, lod: d.lod, slot, data: d, group: new THREE.Group(), ix: d.ix, iz: d.iz };
     t.group.position.set(d.ox, 0, d.oz);
     t.group.matrixAutoUpdate = false; t.group.updateMatrix();
+    // Keep gameplay landcover intact. Coastal shale and cliff faces have their own
+    // atlas colours. Roads stamped into the terrain take precedence over both.
+    const cover = d.shoreCover ? d.lc.slice() : d.lc;
+    if (d.shoreCover) for (let k = 0; k < cover.length; k++) {
+      if (d.shoreCover[k] && (cover[k] === 18 || cover[k] === 19)) cover[k] = d.shoreCover[k];
+    }
     // landcover into atlas
     const sx = (slot % 16) * 128, sy = Math.floor(slot / 16) * 128;
-    for (let r = 0; r < 128; r++) atlasData.set(d.lc.subarray(r * 128, r * 128 + 128), (sy + r) * ATLAS_N + sx);
+    for (let r = 0; r < 128; r++) atlasData.set(cover.subarray(r * 128, r * 128 + 128), (sy + r) * ATLAS_N + sx);
     // upload only this tile's 128x128 block once the atlas is on the GPU (re-uploading all 4 MB per tile caused hitches)
     if (this.renderer && this.gpuReady) {
       const sc = this._lcScratch || (this._lcScratch = Object.assign(new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat), { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }));
-      sc.image.data.set(d.lc); sc.needsUpdate = true;
+      sc.image.data.set(cover); sc.needsUpdate = true;
       try { this.renderer.initTexture(sc); this.renderer.copyTextureToTexture(sc, atlasTex, null, this._lcPos.set(sx, sy)); } catch (e) { atlasTex.needsUpdate = true; }
     } else atlasTex.needsUpdate = true;
     // terrain

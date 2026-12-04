@@ -574,9 +574,15 @@ export class IslandModel {
     }
 
     const lc = new Uint8Array(128 * 128);
+    let shoreCover = null;
     for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
       const wx = ox + i * 2 + 1, wz = oz + j * 2 + 1;
-      lc[j * 128 + i] = this.sampleCoast(wx, wz, nearSites, nearMouths).lc;
+      const cell = this.sampleCoast(wx, wz, nearSites, nearMouths), k = j * 128 + i;
+      lc[k] = cell.lc;
+      if (cell.lc === 18 || (cell.lc === 19 && cell.rocky >= CLIFF)) {
+        shoreCover ??= new Uint8Array(lc.length);
+        shoreCover[k] = cell.lc === 18 ? 21 : 20;
+      }
     }
 
     const tstep = lod ? 4 : 1;
@@ -755,7 +761,7 @@ export class IslandModel {
     return {
       key, lod, ix, iz, ox, oz, hmin,
       heights: H,
-      lc,
+      lc, shoreCover,
       wl: hasSubmerged ? wl : null,
       water,
       terrain: { position: tp, normal: tnor, index: tidx },
