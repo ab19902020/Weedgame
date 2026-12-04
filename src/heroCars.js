@@ -13,7 +13,7 @@ import { texture, uv, uniform, vec3, vec4, float, mix, step, smoothstep, abs, ma
 import { U } from './env.js';
 import { burntShell } from './burntShell.js';
 import { lightPool } from './materials.js';
-import { PAINT_FINISHES, WHEEL_PAINTS, WINDOW_TINTS } from './carCustom.js';
+import { PAINT_FINISHES, WHEEL_PAINTS, WINDOW_TINTS, paintMix } from './carCustom.js';
 import { measureKit } from './bodyKits.js';
 
 // model space: +Z forward, +Y up, +X the car's left, 0.978 units long. The game's car frame is +X forward.
@@ -218,7 +218,10 @@ export class HeroCars {
       s.cust.value.set(1, WINDOW_TINTS[cu.tint || 0]?.val ?? 0, 0, 0);
       s.ext.value.set(cu.stripe || 0, cu.finish || 0, 0, 0);
       const wp = WHEEL_PAINTS[cu.wheel || 0];
-      if (wp && cu.wheel > 0) s.wCol.value.set(wp.rgb[0], wp.rgb[1], wp.rgb[2], 1);
+      // (v1.2.6) the body-colour and two-tone rims take the car's own colours
+      if (wp && wp.mode === 3) { paint.setHex(v.paint ?? 0xffffff); s.wCol.value.set(paint.r, paint.g, paint.b, 1); }
+      else if (wp && wp.mode === 4) { paint.setHex(cu.secondary ?? 0x121316); s.wCol.value.set(paint.r, paint.g, paint.b, 1); }
+      else if (wp && cu.wheel > 0) s.wCol.value.set(wp.rgb[0], wp.rgb[1], wp.rgb[2], 1);
       else s.wCol.value.set(0.58, 0.60, 0.63, 0);
     } else {
       s.sec.value.set(0, 0, 0, 0);
@@ -376,14 +379,22 @@ function bodyMaterial(src, C, s) {
   const mSplit = smoothstep(0.16, 0.13, p.y);
   const mTop = smoothstep(0.145, 0.115, ax).mul(smoothstep(0.17, 0.21, p.y));
   const mRear = smoothstep(0.02, -0.04, p.z);
-  const mGradZ = smoothstep(0.42, -0.42, p.z);
-  const mGradY = smoothstep(0.36, 0.06, p.y);
+  // (v1.2.6) the fades eased over the whole body, dithered, and met in OKLab (carCustom.paintMix)
+  const ease = t => { const c = t.clamp(0, 1); return c.mul(c).mul(c.mul(c.mul(6).sub(15)).add(10)); };
+  const dith = fract(sin(dot(p.mul(1731.7), vec3(12.9898, 78.233, 37.719))).mul(43758.5453)).sub(0.5).mul(0.018);
+  const uz = float(0.47).sub(p.z).div(0.94).add(dith), uy = float(0.34).sub(p.y).div(0.3).add(dith);
+  const mGradZ = ease(uz.sub(0.12).div(0.76));
+  const mGradY = ease(uy.sub(0.06).div(0.9));
+  const mDiag = ease(uz.mul(0.6).add(uy.mul(0.55)).sub(0.12).div(0.95));
+  const mEnds = ease(abs(uz.sub(0.5)).mul(2).sub(0.25).div(0.75));
   const ttMix = step(0.5, mode).mul(step(mode, 1.5)).mul(mRoof)
     .add(step(1.5, mode).mul(step(mode, 2.5)).mul(mSplit))
     .add(step(2.5, mode).mul(step(mode, 3.5)).mul(mTop))
     .add(step(3.5, mode).mul(step(mode, 4.5)).mul(mRear))
     .add(step(4.5, mode).mul(step(mode, 5.5)).mul(mGradZ))
-    .add(step(5.5, mode).mul(mGradY))
+    .add(step(5.5, mode).mul(step(mode, 6.5)).mul(mGradY))
+    .add(step(6.5, mode).mul(step(mode, 7.5)).mul(mDiag))
+    .add(step(7.5, mode).mul(mEnds))
     .add(heroLivery(s.ext.x, p, ax, mRoof)).min(1).mul(s.cust.x);
   const vDir = normalize(cameraPosition.sub(positionWorld));
   // (v0.88) the garage's newer finishes: chameleon colour-shift, carbon weave, brushed grain
@@ -395,7 +406,7 @@ function bodyMaterial(src, C, s) {
   const pearlCol = mix(mix(s.pearl.xyz, carbonCol, isF(9)), s.paint.mul(grain.mul(1.2)), isF(8));
   const pearlF = pow(graze, 1.85).mul(0.72).mul(s.pearl.w)
     .add(smoothstep(0.08, 0.75, graze).mul(0.96).mul(isF(7))).add(isF(9).mul(0.92)).add(isF(8).mul(0.55)).min(1).mul(s.cust.x);
-  const paintRGB = mix(mix(s.paint, s.sec.xyz, ttMix), pearlCol, pearlF);
+  const paintRGB = mix(paintMix(s.paint, s.sec.xyz, ttMix), pearlCol, pearlF);
   col = mix(col, col.mul(paintRGB), panels);
   // interior: charcoal trim and leather, a little lighter low down (seats, floor) than up at the headlining
   const trim = vec3(0.028, 0.026, 0.024).mul(float(0.8).add(base.dot(vec3(0.3, 0.59, 0.11)).mul(0.6)));

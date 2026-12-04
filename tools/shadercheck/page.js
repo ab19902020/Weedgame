@@ -18,6 +18,7 @@ import { SignAtlas } from '../../src/signs.js';
 import { RaceGate } from '../../src/raceProps.js';
 import { U } from '../../src/env.js';
 import { vec3 } from 'three/tsl';
+import { defaultCustom } from '../../src/carCustom.js';
 window.__wgsl = [];
 if (window.GPUDevice) { const o = GPUDevice.prototype.createShaderModule; GPUDevice.prototype.createShaderModule = function (d) { window.__wgsl.push(d.code); return o.call(this, d); }; }
 const log = (...a) => { console.log(...a); document.body.append(a.join(' ') + '\n'); };
@@ -54,7 +55,9 @@ window.onerror = e => log('ERR', e);
     vr.heroCars = new HeroCars(scene); vr.heroCars.load('rangerover');
     for (let i = 0; i < 100 && !vr.heroCars.assets.get('rangerover'); i++) await new Promise(res => setTimeout(res, 100));
     const rr = { id: 'rr', model: 'rangerover', def: MODELS.rangerover, x: -8, y: 0, z: 0, heading: 0.3, paint: 0, spin: 1, steer: 0.3, player: true, lights: true, brake: true, reversing: true, ind: 1, dmg: [0.4, 0.2, 0.3, 0] };
-    vr.draw([rr, ...['hatch', 'hothatch', 'saloon', 'estate', 'suv', 'van', 'coupe', 'sports', 'police', 'bus'].map((model, i) => ({ model, x: i * 6, y: 0, z: 0, heading: 0.3, paint: 0xb5121b, spin: 1, lights: true, brake: i % 2 === 0, siren: model === 'police' }))], cam.position, 1000);
+    vr.draw([rr, ...['hatch', 'hothatch', 'saloon', 'estate', 'suv', 'van', 'coupe', 'sports', 'police', 'bus'].map((model, i) => ({ model, x: i * 6, y: 0, z: 0, heading: 0.3, paint: 0xb5121b, spin: 1, lights: true, brake: i % 2 === 0, siren: model === 'police',
+      // (v1.2.6: customised, so the kit's paint, carbon and trim materials and the wheels' special finishes are built too)
+      custom: i < 6 ? { ...defaultCustom(0xb5121b), kit: 5, spoiler: 3, kitPaint: i % 5, twoTone: 5 + (i % 4), wheel: 26 + i, rimStyle: 17 + i, rimLip: i } : undefined }))], cam.position, 1000);
     log('range rover drawn', vr.heroCars.active.size);
     // a cabin from the driver's seat (carInterior.js): its one material, the dials, the wet windscreen and the live
     // mirrors (their rear-view render included)

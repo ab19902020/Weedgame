@@ -13,7 +13,7 @@ test('v0.80 WebGPU BindGroupLayout fix: carCustom uses 16x3 DataTexture instead 
   assert.ok(!src.includes('uniformArray('), 'carCustom.js must NOT allocate extra uniformArrays that exceed Android WebGPU BindGroupLayout limits');
   assert.ok(src.includes('new THREE.DataTexture('), 'carCustom.js must pack custom slots into a single DataTexture');
   assert.equal(custTex.image.width, 16);
-  assert.equal(custTex.image.height, 3);
+  assert.equal(custTex.image.height, 4);   // (v1.2.6: a fourth row, the car's own paint, for body-colour rims)
   resetCustomSlots();
   const s1 = registerCustomSlot({ custom: { ...defaultCustom(0xff0000), twoTone: 2, finish: 3, stripe: 1 } });
   assert.equal(s1, 1);
