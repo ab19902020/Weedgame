@@ -1,0 +1,27 @@
+{
+ "id": "lux_tourer_hq",
+ "kind": "text-to-3d",
+ "prompt": "a modern luxury two-door grand tourer coupe, a long sculpted bonnet, a sleek fastback roof, wide rear haunches, a wide oval mesh grille, swept-back LED headlights, frameless doors with flush handles, slim LED tail lights, twin exhausts, glossy silver paint, a chrome window line, four black tyres on polished multi-spoke alloy wheels, all four wheels visible and separate from the body, dark tinted windows, realistic proportions, crisp panel lines, highly detailed, no logos, no badges, no text, no number plates, single object, isolated",
+ "params": {
+  "ai_model": "latest",
+  "topology": "triangle",
+  "target_polycount": 300000,
+  "should_remesh": true,
+  "symmetry_mode": "on"
+ },
+ "refine": {
+  "enable_pbr": true,
+  "texture_prompt": "showroom-new grand tourer: silver metallic paint with a mirror clear coat, a dark chrome mesh grille, a chrome window line, dark tinted glass, crisp LED headlights, red LED tail lights, polished exhaust tips, black rubber tyres, polished alloy wheels, clean and sharp, no dirt, no logos, no text"
+ },
+ "tasks": [
+  {
+   "stage": "text-to-3d",
+   "id": "01a2425c-8ea0-7082-9ed7-74469dc6dcc4"
+  },
+  {
+   "stage": "refine",
+   "id": "01a2425f-f561-725f-a27a-7f708778cc37"
+  }
+ ],
+ "finished": "2026-12-04T18:46:06Z"
+}

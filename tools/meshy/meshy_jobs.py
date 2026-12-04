@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Paid Meshy generation for the game's models (v1.3.4), run by .github/workflows/meshy-jobs.yml.
 
-The Meshy API key is the repository secret MESHY_API_KEY, so this only ever runs in GitHub Actions; what it makes is
-committed back to the branch the workflow ran on (source-assets/...), where the bake tools pick it up.
+Run it either in GitHub Actions with the Actions secret MESHY_API_KEY (what it makes is then committed back to the
+branch the workflow ran on), or from a Claude Code session on the Weedgame cloud environment, where the network proxy
+adds the saved Meshy key to every call to api.meshy.ai (so the variable only needs a placeholder) and you commit the
+results yourself:
 
-    python3 tools/meshy/meshy_jobs.py tools/meshy/jobs
+    MESHY_API_KEY=proxy-injected MESHY_NO_PUSH=1 python3 tools/meshy/meshy_jobs.py tools/meshy/jobs
 
 Every *.json in the jobs folder is a list of jobs ({"jobs": [...]}, run in file then list order). A job:
     id        unique name; also the ledger key, so a job is paid for once however many times the workflow runs
@@ -14,6 +16,8 @@ Every *.json in the jobs folder is a list of jobs ({"jobs": [...]}, run in file 
     params    passed through to the create call (ai_model, topology, target_polycount, symmetry_mode, enable_pbr...)
     refine    (text-to-3d) extra params for the refine call (enable_pbr, texture_prompt...)
     drop_on_error  params to leave out and try once more if Meshy turns the create call down (HTTP 400/422)
+    pause_after_preview  (text-to-3d) stop once the untextured preview is made, saving it as <out>_preview.glb to look
+              at, and only pay for the refine once the job also says "approved": true
     out       repo path stem for the results: <out>.glb, <out>.json (what was asked for, the task ids) and
               <out>_thumb.png
 A job file with "check": true only reports the credit balance and what the other jobs would cost.
@@ -120,7 +124,8 @@ def create(job, stage, prev=None):
     """Create a job's next task. Returns the task id."""
     p = dict(job.get('params') or {})
     if stage == 'text-to-3d':
-        body = {'mode': 'preview', 'prompt': job['prompt'], 'art_style': job.get('art_style', 'realistic'), **p}
+        body = {'mode': 'preview', 'prompt': job['prompt'], **p}
+        if job.get('art_style'): body['art_style'] = job['art_style']
     elif stage == 'refine':
         body = {'mode': 'refine', 'preview_task_id': prev, **(job.get('refine') or {})}
         if 'ai_model' in p and 'ai_model' not in body: body['ai_model'] = p['ai_model']
@@ -147,6 +152,24 @@ def create(job, stage, prev=None):
     tid = r.get('result') or r.get('id')
     if not tid: raise RuntimeError(f'no task id in {r}')
     return tid
+
+
+def held(job):
+    return job['kind'] == 'text-to-3d' and job.get('pause_after_preview') and not job.get('approved')
+
+
+def save_preview(job, tid, entry, task=None):
+    task = task or call('GET', ROUTE['text-to-3d'] + '/' + urllib.parse.quote(tid, safe=''))
+    out = ROOT / job['out']; files = []
+    glb = (task.get('model_urls') or {}).get('glb')
+    if not glb: raise RuntimeError('no glb in the preview')
+    f = out.parent / (out.name + '_preview.glb'); n = download(glb, f); files.append(f)
+    if task.get('thumbnail_url'):
+        try: f = out.parent / (out.name + '_preview.png'); download(task['thumbnail_url'], f); files.append(f)
+        except Exception as err: print('  thumbnail', err)
+    entry['previewed'] = True
+    print(f'  {job["id"]}: preview model {n / 1e6:.1f} MB', flush=True)
+    return files
 
 
 def stages(job):
@@ -176,7 +199,11 @@ def finish(job, task, entry):
 
 
 def main():
-    if not KEY: raise SystemExit('MESHY_API_KEY is not set (it is a repository secret: run this in the Meshy jobs workflow)')
+    if not KEY:
+        # (in GitHub Actions with no secret: say how to give it one, and stop without failing the run)
+        print('No Meshy key: add it as the Actions secret MESHY_API_KEY (Settings > Secrets and variables > Actions), or run this '
+              'from a Claude session on the Weedgame environment, where the proxy adds the saved key (MESHY_API_KEY=proxy-injected)')
+        raise SystemExit(0 if os.environ.get('GITHUB_ACTIONS') else 1)
     jobs, check = load_jobs(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'tools/meshy/jobs')
     ledger = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
     bal = balance()
@@ -196,6 +223,11 @@ def main():
             task = call('GET', ROUTE[ok[-1]['stage']] + '/' + urllib.parse.quote(ok[-1]['id'], safe=''))
             files = finish(j, task, e); e['done'] = True; save(); commit(f'Meshy jobs: {j["id"]} done', [LEDGER, *files]); continue
         st = stages(j)[len(ok)]
+        if st == 'refine' and held(j):
+            if not e.get('previewed'):
+                try: files = save_preview(j, ok[-1]['id'], e); save(); commit(f'Meshy jobs: {j["id"]} preview', [LEDGER, *files])
+                except (ApiError, OSError, ValueError, RuntimeError) as err: print(f'  {j["id"]}: preview download failed {err}', flush=True)
+            print(f'  {j["id"]}: preview ready, waiting for approval before the refine', flush=True); continue
         if bal is not None and bal < COST[st]: print(f'  {j["id"]}: not enough credits for {st} ({bal} left)', flush=True); continue
         try:
             tid = create(j, st, prev=ok[-1]['id'] if ok else None)
@@ -225,7 +257,11 @@ def main():
                 nxt = stages(j)[len([x for x in e['tasks'] if x.get('status') == 'SUCCEEDED']):]
                 save()
                 try:
-                    if nxt:
+                    if nxt and nxt[0] == 'refine' and held(j):
+                        files = save_preview(j, t['id'], e, task); save()
+                        print(f'  {jid}: preview ready ({j["out"]}_preview.glb), waiting for approval before the refine', flush=True)
+                        commit(f'Meshy jobs: {jid} preview', [LEDGER, *files])
+                    elif nxt:
                         tid = create(j, nxt[0], prev=t['id'])
                         e['tasks'].append({'stage': nxt[0], 'id': tid, 'status': 'PENDING', 'cost': COST[nxt[0]]}); save()
                         print(f'  {jid}: {nxt[0]} started ({tid})', flush=True)

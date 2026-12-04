@@ -1,41 +1,74 @@
 {
- "about": "v1.3.4: the three v1.3.3 Meshy cars made again from four clean renders each of the old models (tools/meshy/refs, rendered in Blender 5.1), on Meshy-6 at 200,000 triangles with PBR textures, the texture led by a prompt for clean paint, glass and chrome. Baked into the game by tools/vehicles/bake-meshy-cars.sh.",
+ "about": "v1.3.4: the three v1.3.3 Meshy cars made again from scratch at high quality. The originals were text-to-3D at 30,000 triangles (the hypercar, on Meshy-6) and 15,000 (the saloon and the tourer, on Meshy-6 Lite); these are on Meshy-6 at 300,000 triangles with symmetry, refined with PBR textures led by a clean-paint prompt. Each preview is checked before its refine is paid for. Baked into the game by tools/vehicles/bake-meshy-cars.sh.",
  "jobs": [
   {
-   "id": "hyperw16_hd",
-   "kind": "multi-image-to-3d",
-   "images": ["tools/meshy/refs/hyperw16_front34.png", "tools/meshy/refs/hyperw16_side.png", "tools/meshy/refs/hyperw16_rear34.png", "tools/meshy/refs/hyperw16_front.png"],
+   "id": "hyperw16_hq",
+   "kind": "text-to-3d",
+   "prompt": "a modern two-door mid-engined W16 hypercar, smooth muscular sculpted body, a horseshoe-shaped front grille, a sweeping C-shaped curve round each door framing a large side air intake, a roof scoop, a wide low stance, deep blue paint with exposed black carbon fibre, slim quad LED headlights, a full-width rear LED light bar, quad centre exhausts, four black tyres on multi-spoke alloy wheels, all four wheels visible and separate from the body, dark tinted windows, realistic proportions, crisp panel lines, highly detailed, no logos, no badges, no text, no number plates, single object, isolated",
    "params": {
-    "ai_model": "meshy-6", "topology": "triangle", "target_polycount": 200000, "should_remesh": true, "symmetry_mode": "on",
-    "should_texture": true, "enable_pbr": true,
-    "texture_prompt": "Showroom-new W16 hypercar. Glossy deep metallic blue paint with a mirror clearcoat on the nose, bonnet and doors; exposed glossy black carbon fibre weave on the rear bodywork, sills and roof spine; a polished aluminium C-shaped curve along each side and round the horseshoe grille; dark tinted glass; black honeycomb mesh grilles; crisp LED headlights; a full-width red LED tail light bar; black tyres; dark multi-spoke alloy wheels with blue brake calipers. Clean and sharp, no dirt, no logos, no badges, no text, no number plates."
+    "ai_model": "latest",
+    "topology": "triangle",
+    "target_polycount": 300000,
+    "should_remesh": true,
+    "symmetry_mode": "on"
    },
-   "drop_on_error": ["texture_prompt", "should_remesh", "symmetry_mode"],
-   "out": "source-assets/supplied/cars/meshy-hd/hyperw16"
+   "refine": {
+    "enable_pbr": true,
+    "texture_prompt": "showroom-new hypercar: glossy deep metallic blue paint with a clear coat, exposed glossy black carbon fibre weave, a polished aluminium side curve and grille surround, dark tinted glass, black honeycomb mesh, crisp LED headlights, a red LED tail light bar, black rubber tyres, dark alloy wheels, blue brake calipers, clean and sharp, no dirt, no logos, no text"
+   },
+   "drop_on_error": [
+    "symmetry_mode",
+    "texture_prompt"
+   ],
+   "pause_after_preview": true,
+   "out": "source-assets/supplied/cars/meshy-hq/hyperw16",
+   "approved": true
   },
   {
-   "id": "lux_saloon_hd",
-   "kind": "multi-image-to-3d",
-   "images": ["tools/meshy/refs/lux_saloon_front34.png", "tools/meshy/refs/lux_saloon_side.png", "tools/meshy/refs/lux_saloon_rear34.png", "tools/meshy/refs/lux_saloon_front.png"],
+   "id": "lux_saloon_hq",
+   "kind": "text-to-3d",
+   "prompt": "a large modern British ultra-luxury long-wheelbase four-door saloon car, a long bonnet, a tall upright chrome radiator grille, slim rectangular LED headlights, an elegant flowing roofline, rear-hinged coach doors, glossy black paint, chrome window surrounds and chrome lower side trim, four black tyres on large polished alloy wheels, all four wheels visible and separate from the body, dark tinted windows, realistic proportions, crisp panel lines, highly detailed, no logos, no badges, no mascot, no text, no number plates, single object, isolated",
    "params": {
-    "ai_model": "meshy-6", "topology": "triangle", "target_polycount": 200000, "should_remesh": true, "symmetry_mode": "on",
-    "should_texture": true, "enable_pbr": true,
-    "texture_prompt": "Showroom-new ultra-luxury long-wheelbase saloon. Deep gloss black paint with a mirror clearcoat; a tall polished chrome radiator grille with fine vertical vanes; chrome window surrounds, waistline and lower side trim; dark tinted glass; crisp rectangular LED headlights; red tail lights; black tyres; polished silver multi-spoke alloy wheels. Clean and sharp, no dirt, no logos, no badges, no mascot, no text, no number plates."
+    "ai_model": "latest",
+    "topology": "triangle",
+    "target_polycount": 300000,
+    "should_remesh": true,
+    "symmetry_mode": "on"
    },
-   "drop_on_error": ["texture_prompt", "should_remesh", "symmetry_mode"],
-   "out": "source-assets/supplied/cars/meshy-hd/lux_saloon"
+   "refine": {
+    "enable_pbr": true,
+    "texture_prompt": "showroom-new luxury saloon: deep gloss black paint with a mirror clear coat, a polished chrome grille with fine vertical vanes, chrome window surrounds and side trim, dark tinted glass, crisp LED headlights, red tail lights, black rubber tyres, polished silver alloy wheels, clean and sharp, no dirt, no logos, no text"
+   },
+   "drop_on_error": [
+    "symmetry_mode",
+    "texture_prompt"
+   ],
+   "pause_after_preview": true,
+   "out": "source-assets/supplied/cars/meshy-hq/lux_saloon",
+   "approved": true
   },
   {
-   "id": "lux_tourer_hd",
-   "kind": "multi-image-to-3d",
-   "images": ["tools/meshy/refs/lux_tourer_front34.png", "tools/meshy/refs/lux_tourer_side.png", "tools/meshy/refs/lux_tourer_rear34.png", "tools/meshy/refs/lux_tourer_front.png"],
+   "id": "lux_tourer_hq",
+   "kind": "text-to-3d",
+   "prompt": "a modern luxury two-door grand tourer coupe, a long sculpted bonnet, a sleek fastback roof, wide rear haunches, a wide oval mesh grille, swept-back LED headlights, frameless doors with flush handles, slim LED tail lights, twin exhausts, glossy silver paint, a chrome window line, four black tyres on polished multi-spoke alloy wheels, all four wheels visible and separate from the body, dark tinted windows, realistic proportions, crisp panel lines, highly detailed, no logos, no badges, no text, no number plates, single object, isolated",
    "params": {
-    "ai_model": "meshy-6", "topology": "triangle", "target_polycount": 200000, "should_remesh": true, "symmetry_mode": "on",
-    "should_texture": true, "enable_pbr": true,
-    "texture_prompt": "Showroom-new luxury grand tourer coupe. Silver metallic paint with a mirror clearcoat; a dark chrome mesh grille; a chrome window line; dark tinted glass; crisp swept-back LED headlights; slim red LED tail lights; twin polished exhaust tips; black tyres; polished multi-spoke alloy wheels. Clean and sharp, no dirt, no logos, no badges, no text, no number plates."
+    "ai_model": "latest",
+    "topology": "triangle",
+    "target_polycount": 300000,
+    "should_remesh": true,
+    "symmetry_mode": "on"
    },
-   "drop_on_error": ["texture_prompt", "should_remesh", "symmetry_mode"],
-   "out": "source-assets/supplied/cars/meshy-hd/lux_tourer"
+   "refine": {
+    "enable_pbr": true,
+    "texture_prompt": "showroom-new grand tourer: silver metallic paint with a mirror clear coat, a dark chrome mesh grille, a chrome window line, dark tinted glass, crisp LED headlights, red LED tail lights, polished exhaust tips, black rubber tyres, polished alloy wheels, clean and sharp, no dirt, no logos, no text"
+   },
+   "drop_on_error": [
+    "symmetry_mode",
+    "texture_prompt"
+   ],
+   "pause_after_preview": true,
+   "out": "source-assets/supplied/cars/meshy-hq/lux_tourer",
+   "approved": true
   }
  ]
 }
