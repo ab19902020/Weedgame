@@ -210,7 +210,11 @@ export class CarDynamics {
     if (ph.water > 0.75) { v.flooded = true; if (ctl) ctl = { ...ctl, throttle: Math.min(0, ctl.throttle || 0) * 0.2 }; }
     else if (ph.water < 0.05) v.flooded = false;
     for (let i = 0; i < n; i++) {
-      this.integrate(v, ph, P, h, ctl);
+      if(v.model==='dirtbike'&&v._mx?.air){
+        const ox=v.x,oz=v.z;v.x+=ph.vx*h;v.z+=ph.vz*h;
+        if(this.G.tiles.vehicleGround&&!this.G.tiles.tileAt(v.x,v.z)){v.x=ox;v.z=oz;ph.vx=ph.vz=0;}
+        ph.w*=Math.exp(-h*4);ph.ax*=Math.exp(-h*4);ph.ay*=Math.exp(-h*4);ph.thr=ctl?.throttle||0;ph.brk=0;ph.slip=0;
+      }else this.integrate(v, ph, P, h, ctl);
       impact = Math.max(impact, this.collide(v, ph, P, h, true));
     }
     // brake assist (driven cars): an extra bite straight off the speed on top of what the tyres can do, growing with

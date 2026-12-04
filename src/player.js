@@ -265,7 +265,7 @@ export class Brothers {
     }
     G.carDyn.drive(v, dt, ctl);
     const hit = G.carDyn.flush(v);
-    if(v.model==='dirtbike' && v._mx?.crash>2.45 && !G.racing?.active){
+    if(v.model==='dirtbike' && v._mx?.crash>3.55 && !G.racing?.race?.V?.mx){
       const hd=v.heading, speed=Math.max(3,hit), side=v._mx.side||1;
       v.player=false;v.owner=v.owner||me.short;v.free=true;v.camInside=false;v._rigShown=false;
       me.vehicle=null;me.x=v.x-Math.sin(hd)*side;me.z=v.z+Math.cos(hd)*side;me.y=G.tiles.ground(me.x,me.z,v.y)??v.y;me.heading=hd;

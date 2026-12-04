@@ -1,6 +1,6 @@
 // Fictional woodland track, surveyed against the shipped GCT1 landcover in tile -7_-13.
 // Centre: 1.2 km northeast of Woodley; sampled corridor avoids roads, buildings, rail and water.
-export const MX_SITE=Object.freeze({x:-1610,z:-3122,ang:Math.PI/6,scale:.65,half:3.7,edge:5.4,name:'Woodley Woodland MX'});
+export const MX_SITE=Object.freeze({x:-1610,z:-3122,ang:Math.PI/6,scale:.65,half:3.7,edge:4.7,name:'Woodley Woodland MX'});
 const N=[[-48,-33],[0,-33],[47,-33],[58,-12],[42,8],[10,5],[-1,20],[30,35],[6,47],[-40,42],[-61,12]];
 const S=MX_SITE,c=Math.cos(S.ang)*S.scale,s=Math.sin(S.ang)*S.scale;
 const raw=[];
@@ -42,7 +42,7 @@ export function mxNearest(x,z){
   }
   return best;
 }
-export function onMxPlot(x,z,r=0){const q=mxNearest(x,z);return !!q&&q.d<S.edge+Math.min(3,Math.max(0,r));}
+export function onMxPlot(x,z,r=0){const q=mxNearest(x,z);return !!q&&q.d<S.edge+.7+Math.min(3,Math.max(0,r));}
 // Raised dirt tabletop and three rolling whoops; smooth takeoff/landing, no discontinuity.
 function hump(s,start,len,h){const t=(s-start)/len;return t>0&&t<1?h*Math.sin(Math.PI*t)**2:0;}
 export function mxJump(s){s=wrap(s);return hump(s,5,15,1.35)+hump(s,67,12,.85)+hump(s,116,5,.25)+hump(s,122,5,.30)+hump(s,128,5,.28)+hump(s,184,12,.9);}

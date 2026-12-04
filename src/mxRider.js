@@ -46,9 +46,9 @@ export function setMxActor(a,v) {
   a.x=v.x;a.y=v.y||0;a.z=v.z;a.heading=v.heading;
   a.pose='ride';a.bank=v._sus?.bank||0;a.tiltX=-(v.pitch||0);a.speed=a.speedNow=a.gaitSpeed=0;
   const t=v._mx?.crash||0;
-  if(t>0){const side=v._mx.side||1,progress=clamp((2.6-t)/.55,0,1);
+  if(t>0){const side=v._mx.side||1,progress=clamp((3.7-t)/.55,0,1);
     a.x-=Math.sin(v.heading)*side*progress*1.25;a.z+=Math.cos(v.heading)*side*progress*1.25;
-    a.y-=Math.min(.35,progress*.35);a.bank=side*progress*(t>1.15?1.1:Math.max(0,(t-.15)));a.tiltX=0;
+    a.y=v._mx.crashGround??v.y??0;a.bank=0;a.tiltX=0;
   }
 }
 export function clearMxActor(a){a.mxBike=null;a.mxState=null;a.mxHelmet=false;a.helmet=false;a.tiltX=0;}
@@ -61,11 +61,15 @@ export function applyMxPose(slot,a,dt) {
   const root=slot.root, v=a.mxBike;
   root.updateMatrixWorld(true);
   const origin=root.getWorldPosition(V()), q=root.getWorldQuaternion(new Quaternion());
-  const at=(x,y,z)=>V(x,y,z).applyQuaternion(q).add(origin);
+  const bikeM=v._bm; // actual sprung model pose (vehicleRenderer.draw precedes rider draw)
+  const at=bikeM?(x,y,z)=>V(z,y,-x).applyMatrix4(bikeM):(x,y,z)=>V(x,y,z).applyQuaternion(q).add(origin);
+  if(bikeM){const bp=V(),bq=new Quaternion(),bs=V();bikeM.decompose(bp,bq,bs);root.quaternion.copy(bq).multiply(new Quaternion().setFromAxisAngle(V(0,1,0),Math.PI/2));root.updateMatrixWorld(true);}
   // Seat/pegs/grips are in bike metres, not scaled with the person's body.
   const hip=at(p[3],p[0],p[1]);const actual=bones.hips.getWorldPosition(V());
   root.position.add(hip.sub(actual));root.updateMatrixWorld(true);
-  const steer=clamp(v.steer??v.steerVis??0,-.48,.48);
+  // Weight shift on the chest, keeping the head from pitching with it. IK reapplies both grip contacts below.
+  if(bones.spine){const axis=V(1,0,0).applyQuaternion(root.quaternion),turn=new Quaternion().setFromAxisAngle(axis,p[2]);const pp=bones.spine.parent.getWorldQuaternion(new Quaternion());bones.spine.quaternion.premultiply(pp.clone().invert().multiply(turn).multiply(pp));bones.spine.updateWorldMatrix(false,true);}
+  const steer=clamp(v.player?(v.steer||0):(v.steerVis||0),-.48,.48);
   for(const [s,arm,leg] of [[1,bones.left,bones.lf],[-1,bones.right,bones.rf]]){
     const sx=s*.34, barZ=.39, barY=1.12;
     const gx=sx*Math.cos(steer)+barZ*Math.sin(steer), gz=barZ*Math.cos(steer)-sx*Math.sin(steer);

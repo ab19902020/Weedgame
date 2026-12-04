@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {MX_SITE as S,MX_ROWS,MX_LENGTH,mxNearest,mxJump,mxBank,mxVenue} from './mxCourse.js';
 import {prepare} from './racing.js';
-const OFF=[-5.4,-3.7,-2.4,-1.1,0,1.1,2.4,3.7,5.4];
+const OFF=[-4.7,-3.7,-2.4,-1.1,0,1.1,2.4,3.7,4.7];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function mix(a,b,t){return a+(b-a)*t;}
 export class Motocross {
@@ -34,7 +34,7 @@ export class Motocross {
       }
       if(i<n)rows.push(row);
     }
-    for(let i=0;i<n;i++)for(let k=0;k<w-1;k++){const a=i*w+k,b=a+w;indices.push(a,b,a+1,a+1,b,b+1);}
+    for(let i=0;i<n;i++)for(let k=0;k<w-1;k++){const a=i*w+k,b=a+w;indices.push(a,a+1,b,a+1,b+1,b);}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geo.setIndex(indices);geo.computeVertexNormals();
     const group=new THREE.Group();group.name=S.name;group.position.set(S.x,0,S.z);
     const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.97,side:THREE.DoubleSide});
@@ -44,7 +44,7 @@ export class Motocross {
     const count=Math.ceil(n/13)*2,posts=new THREE.InstancedMesh(g,m,count);posts.userData.attrInstancing=true;
     const matrix=new THREE.Matrix4();let j=0;
     for(let i=0;i<n;i+=13){const p=MX_ROWS[i];for(const s of [-1,1]){
-      const o=s*4.65,x=p.x-Math.sin(p.heading)*o,z=p.z+Math.cos(p.heading)*o,y=this.heightAt(x,z)??G.tiles.terrain(x,z)??47.4;
+      const o=s*4.35,x=p.x-Math.sin(p.heading)*o,z=p.z+Math.cos(p.heading)*o,y=this.heightAt(x,z)??G.tiles.terrain(x,z)??47.4;
       matrix.makeTranslation(x-S.x,y+.34,z-S.z);posts.setMatrixAt(j++,matrix);
     }}
     posts.count=j;posts.instanceMatrix.needsUpdate=true;posts.computeBoundingSphere();group.add(posts);

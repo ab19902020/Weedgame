@@ -13,8 +13,8 @@ export function mxImpact(v,impact) {
   if(v.model!=='dirtbike'||!(impact>=6.5))return false;
   const m=v._mx ||= {};
   if(m.crash>0 || m.cool>0)return false;
-  m.crash=2.6; m.cool=4; m.air=false; m.vy=0; m.land=0;
-  m.side=Math.sign(v.ph?.w||v.steer||1); return true;
+  m.crash=3.7; m.cool=5; m.air=false; m.vy=0; m.land=0;
+  m.side=Math.sign(v.ph?.w||v.steer||1); m.crashGround=m.ground??v.y??0; return true;
 }
 export function mxFlight(v,ty,grade,sp,dt) {
   const m=v._mx ||= {};
@@ -39,7 +39,7 @@ export function mxFlight(v,ty,grade,sp,dt) {
 }
 export function mxPoseState(v) {
   const m=v._mx||{}, ph=v.ph||{}, speed=Math.abs(v.sp??v.v??0), bank=v._sus?.bank||0;
-  if(m.crash>0)return m.crash>1.15?'crash':'recover';
+  if(m.crash>0)return m.crash>1.55?'crash':'recover';
   if(m.takeoff>0)return 'takeoff'; if(m.air)return 'air'; if(m.land>0)return 'land';
   if(speed<.65)return 'idle';
   if(Math.abs(bank)>.14)return bank>0?'right':'left';
