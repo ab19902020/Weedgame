@@ -101,7 +101,7 @@ export function atlas() {
   return (ATLAS = t);
 }
 // (u, v) inside cell i, from the sprite's own uv
-const cellUV = (i) => uv().add(vec2(i.mod(4), float(1).sub(floor(i.div(4))))).mul(vec2(0.25, 0.5));
+const cellUV = (i, u = uv()) => u.add(vec2(i.mod(4), float(1).sub(floor(i.div(4))))).mul(vec2(0.25, 0.5));
 
 export class FireFx {
   constructor(G) {
@@ -137,11 +137,23 @@ export class FireFx {
     fm.positionNode = P.xyz; fm.scaleNode = A.xy; fm.rotationNode = A.z;
     // (code: kind x 16 + cell x 2 + brightness / 3)
     const t = P.w, code = A.w, kind = floor(code.div(16)), cellI = floor(code.mod(16).div(2)).min(7), bright = fract(code.div(2)).mul(6);
-    const tx = texture(tex, cellUV(cellI));
+    // (v1.2.3) a tongue of flame isn't a painted shape drifting up: it writhes. Its outline is pushed sideways by two
+    // travelling waves, more towards its tip, each particle out of step with the next, and its upper part is torn into
+    // licks by a rising pattern that eats holes in it
+    const seed = A.z.mul(37.0), u0 = uv(), yT = u0.y.clamp(0, 1);
+    const fl0 = step(kind, 0.5);
+    const warp = sin(yT.mul(7.5).sub(U.t.mul(10.5)).add(seed)).mul(0.07).add(sin(yT.mul(17).sub(U.t.mul(19)).add(seed.mul(2.3))).mul(0.03)).mul(yT.mul(1.3).add(0.1)).mul(fl0);
+    const uW = vec2(u0.x.add(warp).clamp(0.02, 0.98), u0.y);
+    const tx = texture(tex, cellUV(cellI, uW));
+    const tear = sin(u0.x.mul(11).add(seed.mul(1.7)).add(sin(u0.y.mul(5).sub(U.t.mul(7)).add(seed)).mul(1.6))).mul(sin(u0.y.mul(9.5).sub(U.t.mul(13)).add(seed.mul(0.6)))).mul(0.5).add(0.5);
     const isF = step(kind, 0.5), isE = step(0.5, kind).mul(step(kind, 1.5)), isB = step(1.5, kind).mul(step(kind, 2.5)), isX = step(2.5, kind).mul(step(kind, 3.5)), isN = step(3.5, kind);
     // tongues: their own painted colour, reddening as they rise and burn out
-    const cF = tx.rgb.mul(vec3(1.15, mix(float(1.05), float(0.62), t), mix(float(1), float(0.4), t)));
-    const aF = smoothstep(0, 0.14, t).mul(smoothstep(1, 0.5, t));
+    // its colour from how hot it is, a black body's: the painted brightness, cooling with height and as it ages, run
+    // through white-yellow, yellow, orange, to a deep sooty red at the tips (and very bright at the root)
+    const heatT = tx.r.mul(0.35).add(tx.g.mul(0.55)).add(tx.b.mul(0.1)).mul(float(1.18).sub(t.mul(0.55))).sub(yT.mul(0.22)).clamp(0, 1);
+    const bb = mix(mix(mix(vec3(0.32, 0.035, 0.005), vec3(1.0, 0.27, 0.025), smoothstep(0.08, 0.38, heatT)), vec3(1.0, 0.62, 0.17), smoothstep(0.38, 0.66, heatT)), vec3(1.0, 0.93, 0.72), smoothstep(0.7, 0.98, heatT));
+    const cF = bb.mul(heatT.mul(1.4).add(0.35));
+    const aF = smoothstep(0, 0.14, t).mul(smoothstep(1, 0.5, t)).mul(float(1).sub(smoothstep(0.35, 0.95, yT).mul(smoothstep(0.42, 0.78, tear)).mul(0.85)));
     // embers: hot orange specks, twinkling
     const tw = float(0.65).add(sin(U.t.mul(31).add(A.z.mul(57))).mul(0.35));
     const cE = vec3(1, 0.55, 0.16).mul(3).mul(tw);
@@ -154,7 +166,7 @@ export class FireFx {
     const cN = mix(mix(vec3(2.4, 2.8, 3.4), vec3(0.55, 1.1, 3.2), smoothstep(0, 0.35, t)), vec3(0.9, 0.25, 1.8), smoothstep(0.35, 1, t)), aN = smoothstep(1, 0.25, t);
     const col = cF.mul(isF).mul(1.5).add(cE.mul(isE)).add(cB.mul(isB)).add(cX.mul(isX)).add(cN.mul(isN));
     const alpha = tx.a.mul(aF.mul(isF).add(aE.mul(isE)).add(aB.mul(isB)).add(aX.mul(isX)).add(aN.mul(isN))).mul(bright).min(1);
-    const occ = isF.mul(0.42).add(isB.mul(0.3).mul(smoothstep(0.1, 0.5, t)));
+    const occ = isF.mul(0.42).mul(float(1).sub(heatT.mul(0.4))).add(isB.mul(0.3).mul(smoothstep(0.1, 0.5, t)));
     fm.colorNode = col.mul(alpha); fm.opacityNode = alpha.mul(occ);
     this.flames = new THREE.Sprite(fm); this.flames.count = 0; this.flames.frustumCulled = false; this.flames.renderOrder = 6; this.flames.visible = false;
     this.scene.add(this.flames);
@@ -211,7 +223,7 @@ export class FireFx {
         0.4 + Math.random() * 0.5, sz * (0.8 + Math.random() * 0.4), sz * 0.45, 1.1 + Math.random() * 0.8, Math.floor(Math.random() * 3), 0.7 + Math.random() * 0.6, 1.4, -1.5);
     }
     // a glow through the body of the fire that fills it out between the licks
-    src._g = (src._g || 0) + dt * heat * (7 + area * 3) * (0.5 + 0.5 * Q);
+    src._g = (src._g || 0) + dt * heat * (7 + area * 3) * (0.5 + 0.5 * Q) * (src.glow ?? 1);
     while (src._g >= 1) {
       src._g -= 1; at(q); const sz = h * (0.7 + Math.random() * 0.5) * Math.min(1, heat + 0.2) * (src.size ?? 1);
       this.flame(K_BALL, q[0], src.y + 0.2 * h, q[1], wx * 0.1, 1 + Math.random() * 0.8, wz * 0.1, 0.55 + Math.random() * 0.35, sz, sz * 1.35, 1, Math.random() < 0.5 ? 4 : 5, 0.75, 1.6, -0.5);

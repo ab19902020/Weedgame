@@ -420,7 +420,7 @@ export class Tiles {
   }
   registerCollision(t) {
     const b = t.data.buildings; const col = b.col, P = b.colPts;
-    t.col = { col, P };
+    t.col = { col, P, meta: b.colMeta || null };
     const cells = new Set();
     for (let i = 0; i < col.length / 4; i++) {
       const s = col[i * 4], n = col[i * 4 + 1];
@@ -443,7 +443,8 @@ export class Tiles {
     }
     t.colCells = null; t.col = null;
   }
-  // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base)
+  // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base, meta, index)
+  // (meta: the tile's per-building Float32Array, 9 a building, tileWorker.js colMeta; null for walls and resorts)
   buildingsNear(x, z, r, cb) {
     const seen = new Set();
     for (let cx = Math.floor((x - r) / 32); cx <= Math.floor((x + r) / 32); cx++) for (let cz = Math.floor((z - r) / 32); cz <= Math.floor((z + r) / 32); cz++) {
@@ -452,7 +453,7 @@ export class Tiles {
         const id = l[i] + ':' + l[i + 1]; if (seen.has(id)) continue; seen.add(id);
         const t = this.tiles.get(l[i]); if (!t || !t.col) continue;
         const c = t.col.col, bi = l[i + 1];
-        if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3]) === false) return;
+        if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3], t.col.meta, bi) === false) return;
       }
     }
     if (this.extraFootprints) {

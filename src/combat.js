@@ -16,6 +16,8 @@ import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPONS, BY_KEY, SAMPLES, shotInterval, reloadCues, spreadDirs } from './weaponsData.js';
+import GUN_CUES from './gunCues.json';
+const OLD_SHOT = { pistol: '9mm', heavy: '9mm', uzi: '9mm', smg: '9mm', shotgun: '20g', sawnoff: '20g', ak: '308', akIn: '308', carbine: '308', sniper: '308', rpg: '20g' };
 import { GunFx } from './fx.js';
 import { HeroArms } from './armIK.js';
 import { FpArms } from './fpArms.js';
@@ -170,19 +172,54 @@ export class Combat {
   sounds() {
     if (this.bufLoading || !this.G.audio?.ctx) return;
     const ctx = this.G.audio.ctx;
-    this.bufLoading = Promise.all(Object.entries(SAMPLES).map(([k, f]) => fetch('sfx/guns/' + f + '.mp3').then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { this.buf[k] = b; }).catch(() => {})));
+    this.bufLoading = Promise.all([
+      ...Object.entries(SAMPLES).map(([k, f]) => fetch('sfx/guns/' + f + '.mp3').then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { this.buf[k] = b; }).catch(() => {})),
+      // (v1.2.5) the gun bank: every weapon's own recordings, several takes each (tools/audio/build_guns.py)
+      fetch('sfx/gunbank.ogg').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(a => ctx.decodeAudioData(a)).then(b => { this.bank = b; }).catch(e => console.warn('gun bank', e)),
+    ]);
   }
-  // one of the gun recordings, placed in the world (muffle: a low-pass corner in Hz, for the suppressor)
-  sample(name, x, y, z, gain = 1, rate = 1, muffle = 0) {
-    const A = this.G.audio; if (!name || !A?.ctx || !this.buf[name]) { if (A?.ctx && !this.bufLoading) this.sounds(); return; }
-    const ctx = A.ctx, src = ctx.createBufferSource(), g = ctx.createGain(), pan = ctx.createPanner();
-    src.buffer = this.buf[name]; src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+  // One of the gun recordings, placed in the world (muffle: a low-pass corner in Hz). A name in the gun bank plays one
+  // of its takes (never the same one twice running); indoors a weapon's indoor takes if it has them (name + 'In').
+  // (v1.2.5) Heard from further off a shot loses its top (the air takes the crack, the boom carries): a low-pass that
+  // closes with the distance from the listener. `when`: an exact start time (automatic fire is laid out evenly on the
+  // audio clock, not on the frames), `voice`: a key for the shooter, so the next round of an automatic cuts the last
+  // one's tail back instead of piling the tails up into a roar. Returns the start time.
+  sample(name, x, y, z, gain = 1, rate = 1, muffle = 0, when = 0, voice = null) {
+    const A = this.G.audio; if (!name || !A?.ctx) return 0;
+    const ctx = A.ctx, inside = !!this.G.brothers?.me?.inside;
+    let buf = null, off = 0, len = 0;
+    const cues = (inside && GUN_CUES[name + 'In']) || GUN_CUES[name];
+    if (cues && this.bank) {
+      const last = this.lastTake?.[name]; let k = Math.floor(Math.random() * cues.length);
+      if (cues.length > 1 && k === last) k = (k + 1) % cues.length;
+      (this.lastTake ||= {})[name] = k; [off, len] = cues[k]; buf = this.bank;
+    } else buf = this.buf[name] || this.buf[OLD_SHOT[name]] || null;   // (until the bank's in: the older recordings)
+    if (!buf) { if (!this.bufLoading) this.sounds(); return 0; }
+    const src = ctx.createBufferSource(), g = ctx.createGain(), pan = ctx.createPanner();
+    src.buffer = buf; src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
     g.gain.value = gain; pan.refDistance = 6; pan.rolloffFactor = 0.9; A.setPos(pan, x, y, z);
+    const cam = this.G.camera?.position, d = cam ? Math.hypot(x - cam.x, y - cam.y, z - cam.z) : 0;
+    const air = d > 18 ? Math.max(1800, 20000 / (1 + (d - 18) / 22)) : 0;
+    const corner = muffle && air ? Math.min(muffle, air) : (muffle || air);
     let head = src;
-    if (muffle) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = muffle; f.Q.value = 0.7; src.connect(f); head = f; }
+    if (corner) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = corner; f.Q.value = 0.7; src.connect(f); head = f; }
     head.connect(g); g.connect(pan); pan.connect(A.bus?.dry || A.master);
     src.onended = () => { src.disconnect(); g.disconnect(); pan.disconnect(); };
-    src.start();
+    const t = Math.max(ctx.currentTime, when || 0);
+    if (voice) {
+      const V = (this.voices ||= new Map()), prev = V.get(voice);
+      if (prev && t - prev.t < 0.5) { prev.g.gain.cancelScheduledValues(t); prev.g.gain.setValueAtTime(prev.gain, t); prev.g.gain.setTargetAtTime(prev.gain * 0.3, t, 0.035); }
+      V.set(voice, { g, t, gain });
+    }
+    if (len) src.start(t, off, len); else src.start(t);
+    return t;
+  }
+  // (v1.2.5) a spent casing landing (fx.js, as it hits the ground): brass rings on hard ground, a shotgun shell
+  // clacks; the harder it lands the louder
+  tink(x, y, z, speed, shell) {
+    const cam = this.G.camera?.position; if (!cam || Math.hypot(x - cam.x, z - cam.z) > 14) return;
+    if ((this.tinkN = (this.tinkN || 0) + 1) > 6) return;
+    this.sample(shell ? 'shell' : 'brass', x, y, z, Math.min(1, 0.35 + speed * 0.22), shell ? 1 : 0.92 + Math.random() * 0.2);
   }
   // ---------------------------------------------------------------- per frame (after Cal has moved)
   update(dt, hitPressed, hitHeld) {
@@ -190,7 +227,7 @@ export class Combat {
     // the wheel and the number keys
     for (let n = 0; n <= 12; n++) if (I.consume('weapon' + n)) this.select(n === 0 ? null : WEAPONS[n - 1]?.key);
     if (I.consume('wheel')) G.hud?.toggleWheel?.();
-    this.tick(0, dt);
+    this.tick(0, dt); this.tinkN = 0;
     const me = B.me, i = B.active, s = this.s[i], a = B.actor[i];
     const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen;
     // (v1.1.3) fists up: Aim slips a punch (or feints)
@@ -393,7 +430,14 @@ export class Combat {
     if (!want || s.reloadT > 0 || s.fireT > 0 || s.aim < 0.22) return;
     if ((s.mag[w.key] ?? w.mag) <= 0) { if (i === this.G.brothers.active && s.reloadT <= 0) this.G.haptics?.dry?.(); this.reload(i); return; }
     s.queued = false;
-    s.fireT = shotInterval(w);
+    // (v1.2.5) an automatic's rounds come at its exact rate: the time the frame was late by comes off the wait for
+    // the next one (the frames used to round every interval up, 960 rounds a minute firing at 900, unevenly), and
+    // the reports are laid out on the audio clock one interval apart while the trigger stays down, so the burst has
+    // the gun's own even rhythm rather than the frame rate's
+    const iv = shotInterval(w), A = G.audio?.ctx;
+    const going = w.automatic && s.fireT > -0.1 && A && A.currentTime - (s.lastShotT || 0) < iv * 1.6;
+    s.fireT = (going ? s.fireT : 0) + iv;
+    s.when = going ? s.lastShotT + iv : 0;
     s.mag[w.key] = (s.mag[w.key] ?? w.mag) - 1;
     this.shoot(i, w);
     if (s.mag[w.key] <= 0) setTimeout(() => this.reload(i), 250);
@@ -461,14 +505,14 @@ export class Combat {
     const big = w.hold === 'rifle' ? 0.3 : 0.2;
     if (!w.fire?.muffle) this.fx.flash(o, s.aimDir, big * (w.pellets ? 1.4 : 1)); else this.fx.flash(o, s.aimDir, 0.08);
     this.fx.puff(o, _a.copy(s.aimDir).multiplyScalar(1.5), [0.62, 0.62, 0.6], w.fire?.muffle ? 0.15 : 0.35, 0.08, 0.5, 0.9);
-    this.sample(w.fire.sample, o.x, o.y, o.z, w.fire.gain, w.fire.rate, w.fire.muffle || 0);
+    s.lastShotT = this.sample(w.fire.sample, o.x, o.y, o.z, w.fire.gain, w.fire.rate, w.fire.muffle || 0, s.when || 0, w.automatic ? 'gun' + i : null) || s.lastShotT;
     if (i === G.brothers.active) G.haptics?.shot(w);
     if (!w.pellets && !w.bolt && s.gun) {
       _b.set(-1, 0.6, -0.2).applyQuaternion(s.gunQ);
       _c.set(0, 0.03, 0.02).applyQuaternion(s.gunQ).add(s.gun.position);
       this.fx.casing(_c, _b.multiplyScalar(2.2).add(_d.set((Math.random() - 0.5) * 0.6, Math.random() * 0.8, (Math.random() - 0.5) * 0.6)));
     }
-    if (w.pump || w.bolt) { s.pump = w.pump ? 0.55 : 0.9; setTimeout(() => { this.sample(w.pump ? 'rack' : 'boltIn', b.x, b.y + 1.3, b.z, 0.5); if (w.pump && s.gun) { _b.set(-1, 0.4, 0).applyQuaternion(s.gunQ); this.fx.casing(s.gun.position.clone(), _b.multiplyScalar(2)); } }, w.pump ? 260 : 420); }
+    if (w.pump || w.bolt) { s.pump = w.pump ? 0.55 : 0.9; setTimeout(() => { this.sample(w.pump ? 'rack' : 'boltIn', b.x, b.y + 1.3, b.z, 0.5); if (w.pump && s.gun) { _b.set(-1, 0.4, 0).applyQuaternion(s.gunQ); this.fx.casing(s.gun.position.clone(), _b.multiplyScalar(2), 1); } }, w.pump ? 260 : 420); }
     const deMul = de ? 0.4 : 1;
     s.recoil += w.recoil * deMul; s.shake += w.recoil * deMul * (i === B.active ? 1 : 0);
     const ap = w.aimProfile;
@@ -518,7 +562,7 @@ export class Combat {
       // Backblast smoke + launch bang
       this.fx.flash(o, dir, 0.55);
       this.fx.puff(o, dir.clone().multiplyScalar(-3.2), [0.75, 0.72, 0.68], 0.85, 0.22, 1.4, 1.1);
-      this.sample('20g', o.x, o.y, o.z, 1.0, 0.55);
+      this.sample('rpg', o.x, o.y, o.z, w.fire?.gain ?? 1.0, 1);
       if (i === B.active) { G.haptics?.shot(w); this.recoilKick = (this.recoilKick || 0) + 0.055; }
       s.recoil += w.recoil || 0.72; s.shake += 0.65;
       G.peds.disturb(b.x, b.z, 75, 'gun');
@@ -537,7 +581,7 @@ export class Combat {
         pr.vel.y -= 14.5 * dt;
         const step = pr.vel.clone().multiplyScalar(dt);
         const nx = pr.pos.x + step.x, ny = pr.pos.y + step.y, nz = pr.pos.z + step.z;
-        if (G.tiles.insideBuilding(nx, nz, ny)) {
+        if (G.tiles.insideBuilding(nx, nz, ny) && !G.buildingDamage?.inHole(nx, ny, nz)) {
           pr.vel.x *= -0.45; pr.vel.z *= -0.45;
           G.audio?.tap?.('tile', 0.16, 1.5);
         } else {
@@ -589,6 +633,8 @@ export class Combat {
     G.haptics?.rumble?.(0.95, 0.85, 360);
     // Fiery blast puffs, dark smoke plume & flying debris (v0.89: the full rocket explosion, fireFx.js, and its scorch)
     G.fireFx?.explosion?.(pos.x, pos.y, pos.z, 1.0, 'rocket');
+    // (v1.2.2) beside a building: a hole blown in its wall, the windows along it gone, the room behind alight
+    G.buildingDamage?.blast?.(pos.x, pos.y, pos.z, Math.min(1.2, dmg / 360));
     { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
     this.fx.flash(pos, UP, 2.4);
     for (let k = 0; k < 6; k++) {
@@ -726,12 +772,12 @@ export class Combat {
       for (let t = 0.4; t < best.t; t += 0.45) {
         const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
         const gy = G.tiles.ground(x, z, y + 0.6);
-        const under = gy != null && y < gy, inB = !under && G.tiles.insideBuilding(x, z, y);
+        const under = gy != null && y < gy, inB = !under && G.tiles.insideBuilding(x, z, y) && !G.buildingDamage?.inHole(x, y, z);   // (v1.2.2 on through a hole)
         if (under || inB) {
           let lo = prev, hi = t;
           for (let k = 0; k < 8; k++) {
             const m = (lo + hi) / 2, mx = o.x + d.x * m, my = o.y + d.y * m, mz = o.z + d.z * m;
-            const g2 = G.tiles.ground(mx, mz, my + 0.6), hit = under ? (g2 != null && my < g2) : !!G.tiles.insideBuilding(mx, mz, my);
+            const g2 = G.tiles.ground(mx, mz, my + 0.6), hit = under ? (g2 != null && my < g2) : !!G.tiles.insideBuilding(mx, mz, my) && !G.buildingDamage?.inHole(mx, my, mz);
             if (hit) hi = m; else lo = m;
           }
           const p = new THREE.Vector3(o.x + d.x * hi, o.y + d.y * hi, o.z + d.z * hi);
@@ -768,6 +814,7 @@ export class Combat {
         fx.puff(_a.copy(p).addScaledVector(hit.n, 0.06), _b.copy(hit.n).multiplyScalar(1.6), [col[0] * 1.1, col[1] * 1.1, col[2] * 1.1], 0.75, 0.1, 0.7 * big, 1.1);
         D?.burst('grit', 4, p.x + hit.n.x * 0.05, p.y, p.z + hit.n.z * 0.05, hit.n.x * 2.2, 1, hit.n.z * 2.2, 0.8, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8]);
         if (Math.random() < 0.6) G.audio?.shot?.('brick', p.x, p.z, 0.25, p.y);
+        else if (!hit.inside && Math.random() < 0.3) this.sample('ricochet', p.x, p.y, p.z, 0.5);   // (v1.2.5: now and then one whines off)
         break;
       }
       case 'ground': {
@@ -791,7 +838,7 @@ export class Combat {
         // glass up at window height, metal below
         const rel = p.y - v.y, glass = rel > (v.def.H || 1.45) * 0.6;
         if (glass) { D?.burst('glass', 5, p.x, p.y, p.z, d.x * 1.5, 0.5, d.z * 1.5, 1.2); G.audio?.shot?.('glass', p.x, p.z, 0.45, p.y); }
-        else G.audio?.shot?.(Math.random() < 0.5 ? 'clang' : 'iron', p.x, p.z, 0.35, p.y);
+        else { G.audio?.shot?.(Math.random() < 0.5 ? 'clang' : 'iron', p.x, p.z, 0.3, p.y); this.sample('hitMetal', p.x, p.y, p.z, 0.55); }   // (v1.2.5: and the round's own smack into the panel)
         if (!v.dmg) v.dmg = [0, 0, 0, 0];
         const c = Math.cos(v.heading), s = Math.sin(v.heading), lx = (p.x - v.x) * c + (p.z - v.z) * s, lz = -(p.x - v.x) * s + (p.z - v.z) * c;
         const zone = Math.abs(lx) / v.def.L > Math.abs(lz) / v.def.W ? (lx > 0 ? 0 : 1) : (lz > 0 ? 3 : 2);

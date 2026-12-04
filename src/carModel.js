@@ -17,6 +17,7 @@ import {
   attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn,
 } from 'three/tsl';
 import { worldToView } from './surfaces.js';
+import { burntShell } from './burntShell.js';
 import { U } from './env.js';
 import { lightPool } from './materials.js';
 import { customBodyNodes, WHEEL_PAINTS } from './carCustom.js';
@@ -532,7 +533,8 @@ export function vehicleMaterial(models) {
   // burnt out: the paint burnt off to soot black, blistered rust-brown on the panels, the glass gone (a dark empty
   // cabin), the lamps, plates and trim all black
   const rustN = vnoise(lp.mul(9.5).add(2.3)), ashN = vnoise(lp.mul(23.7).add(8.1));
-  const charCol = mix(vec3(0.022, 0.02, 0.019).mul(float(0.65).add(ashN.mul(0.7))), mix(vec3(0.12, 0.055, 0.025), vec3(0.2, 0.12, 0.07), ashN), smoothstep(0.66, 0.86, rustN).mul(paint).mul(0.85));
+  // (v1.2.3 burntShell.js: ash-white on the top panels, soot low down, rust blooms and streaks; rustN, ashN kept for the trim)
+  const charCol = mix(vec3(0.022, 0.02, 0.019).mul(float(0.65).add(ashN.mul(0.7))), burntShell(lp, normalWorld.y, ic, float(1), y.div(1.45).clamp(0, 1)), paint.add(rustN.mul(0)).min(1));
   base = mix(base, mix(charCol, vec3(0.006), glassPart), burnt);
   const mirrorFace = eqf(part, 15);
   base = mix(base, vec3(0.045, 0.052, 0.062), mirrorFace);

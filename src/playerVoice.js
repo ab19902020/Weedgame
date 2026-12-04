@@ -5,12 +5,15 @@
 //   someone over; a heavy crash. (v0.94) And the small stuff: muttering to himself walking down the street or
 //   cruising, flat out, a police car going by when he's not wanted, getting hurt, his car catching fire, rain,
 //   ordering food, putting someone down for good.
+// (v1.2) And a few lines from the telly and the films everyone grew up on, said at the right moment: "Lovely jubbly"
+// when he's away with the money, "You were only supposed to blow the bloody doors off" when a rocket goes off or he
+// puts a car through someone's front door, "Computer says no" when he's nicked (cal.json: the lines with a `quote`).
 // Heard as the player's own voice (not placed in the world) through the dialogue bus, which ducks the rest of the mix
 // while he talks (audio.js updateMix reads `speaking`). Only Cal is voiced: switched to Leon, nothing's said.
 // A line of a kind isn't repeated until the others have been heard, and he doesn't talk over himself or chatter: at
 // most a line every few seconds, each kind with its own cool-down.
 const COOL = { chase_start: 20, chase: 14, escaped: 10, busted: 10, race_start: 30, race_crash: 8, race_win: 10, race_lose: 10, carjack: 20, robbery: 15, fight_start: 12, fight_win: 8, hit_ped: 10, crash: 12,
-  walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15, cash_attack: 12, cash_rammed: 8, cash_stop: 20, cash_open: 20, cash_dye: 20 };
+  walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15, cash_attack: 12, cash_rammed: 8, cash_stop: 20, cash_open: 20, cash_dye: 20, boom: 12, breach: 10 };
 export const GAP = 3.5;   // s between any two lines
 
 // (v0.99) lines that only make sense in some situations: one is picked only when it fits what's going on (`c`: on
@@ -55,7 +58,10 @@ export class PlayerVoice {
     }).catch(() => { });
     const ev = G.events, mine = e => e?.by === G.brothers?.me;
     ev?.on('tookVehicle', e => { if (e?.jacked && mine(e)) this.say('carjack', { delay: 0.4 }); });
-    ev?.on('robbery', () => this.say('robbery', { delay: 0.3 }));
+    ev?.on('robbery', () => { this.robT = G.time ?? 0; this.say('robbery', { delay: 0.3 }); });
+    // (v1.2) his rocket going off; his car through a building's wall
+    ev?.on('explosion', e => { if (e?.by === 'player') this.say('boom', { delay: 0.7, chance: 0.75 }); });
+    ev?.on('buildingBreach', e => { if (e?.player) this.say('breach', { force: true, delay: 0.6 }); });
     ev?.on('pedHit', e => { if (e?.v?.player) this.say('hit_ped', { delay: 0.25 }); });
     ev?.on('pedKilled', e => { if (e?.by === 'player' && e.how === 'shot') this.say('kill', { delay: 0.6, chance: 0.35 }); });
     // (in a race: a rival's car into you is "move, you muppet"; a wall is just a crash)
@@ -110,6 +116,8 @@ export class PlayerVoice {
       const level = W.level ?? 0; if (level > 0) this.chaseHold = W.hold?.kind ?? this.chaseHold;
       const c = chaseCue(this.chaseWas, level, W.phase, this.chaseHold);
       if (c === 'chase') { if (Math.random() < dt / 6) this.say('chase'); }
+      // (v1.2) away from the police with a robbery's takings: Del Boy's verdict
+      else if (c === 'escaped' && (G.time ?? 0) - (this.robT ?? -1e9) < 300) { this.robT = -1e9; this.say('robbery', { force: true, delay: 0.4, match: /jubbly|millionaires|Loadsamoney/ }); }
       else if (c) this.say(c, { force: c !== 'escaped', delay: c === 'busted' ? 0.8 : 0.2 });
       if (!level) this.chaseHold = null;
       this.chaseWas = level;

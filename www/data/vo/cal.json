@@ -1354,6 +1354,158 @@
    "cat": "visit",
    "tag": "warm, joking, young London street accent, on a prison visit",
    "text": "Few more months, yeah? Then we're back to it."
+  },
+  {
+   "id": "CAL_robbery_q1",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "delighted, cheeky market-trader impression, young London street accent",
+   "text": "Lovely jubbly!",
+   "quote": "Del Boy, Only Fools and Horses"
+  },
+  {
+   "id": "CAL_robbery_q2",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "grinning, cocky, young London street accent",
+   "text": "This time next year, we'll be millionaires!",
+   "quote": "Del Boy, Only Fools and Horses"
+  },
+  {
+   "id": "CAL_robbery_q3",
+   "voice": "CAL",
+   "cat": "robbery",
+   "tag": "shouting, waving it about, young London street accent",
+   "text": "Loadsamoney! Loadsamoney!",
+   "quote": "Harry Enfield"
+  },
+  {
+   "id": "CAL_escaped_q1",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "triumphant, laughing, young London street accent",
+   "text": "He who dares... wins!",
+   "quote": "Del Boy, Only Fools and Horses"
+  },
+  {
+   "id": "CAL_escaped_q2",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "smug, philosophical, mock-wise, young London street accent",
+   "text": "Some days you're the pigeon, some days you're the statue. Today? I'm the pigeon.",
+   "quote": "David Brent, The Office"
+  },
+  {
+   "id": "CAL_carjack_q1",
+   "voice": "CAL",
+   "cat": "carjack",
+   "tag": "pleased, cheeky, young London street accent",
+   "text": "Cushty.",
+   "quote": "Del Boy, Only Fools and Horses"
+  },
+  {
+   "id": "CAL_boom_q1",
+   "voice": "CAL",
+   "cat": "boom",
+   "tag": "shouting in mock outrage, posh Cockney Michael Caine impression, young London street accent",
+   "text": "You were only supposed to blow the bloody doors off!",
+   "quote": "Michael Caine, The Italian Job"
+  },
+  {
+   "id": "CAL_boom_q2",
+   "voice": "CAL",
+   "cat": "boom",
+   "tag": "laughing, ears ringing, young London street accent",
+   "text": "Kaboom! Lovely jubbly.",
+   "quote": "Del Boy, Only Fools and Horses"
+  },
+  {
+   "id": "CAL_breach_q1",
+   "voice": "CAL",
+   "cat": "breach",
+   "tag": "dazed, then laughing, Michael Caine impression, young London street accent",
+   "text": "I was only supposed to blow the bloody doors off!",
+   "quote": "Michael Caine, The Italian Job"
+  },
+  {
+   "id": "CAL_breach_q2",
+   "voice": "CAL",
+   "cat": "breach",
+   "tag": "calm, slow, deadpan, Michael Caine impression, young London street accent",
+   "text": "Hang on a minute, lads. I've got a great idea.",
+   "quote": "Michael Caine, The Italian Job"
+  },
+  {
+   "id": "CAL_crash_q1",
+   "voice": "CAL",
+   "cat": "crash",
+   "tag": "exasperated at himself, young London street accent",
+   "text": "Oh, you plonker!",
+   "quote": "Del Boy, Only Fools and Horses"
+  },
+  {
+   "id": "CAL_busted_q1",
+   "voice": "CAL",
+   "cat": "busted",
+   "tag": "flat, deadpan, resigned, young London street accent",
+   "text": "Computer says no.",
+   "quote": "Little Britain"
+  },
+  {
+   "id": "CAL_busted_q2",
+   "voice": "CAL",
+   "cat": "busted",
+   "tag": "calm, gravelly, resigned, young London street accent",
+   "text": "It's been emotional.",
+   "quote": "Big Chris, Lock, Stock and Two Smoking Barrels"
+  },
+  {
+   "id": "CAL_see_police_q1",
+   "voice": "CAL",
+   "cat": "see_police",
+   "tag": "teenage sulk, cocky, young London street accent",
+   "text": "Am I bovvered? Do I look bovvered?",
+   "quote": "Catherine Tate"
+  },
+  {
+   "id": "CAL_race_win_q1",
+   "voice": "CAL",
+   "cat": "race_win",
+   "tag": "buzzing, punching the air, young London street accent",
+   "text": "Back of the net!",
+   "quote": "Alan Partridge"
+  },
+  {
+   "id": "CAL_fight_win_q1",
+   "voice": "CAL",
+   "cat": "fight_win",
+   "tag": "smug, self-satisfied, young London street accent",
+   "text": "Friend first, fighter second, probably an entertainer third.",
+   "quote": "after David Brent, The Office"
+  },
+  {
+   "id": "CAL_race_start_q1",
+   "voice": "CAL",
+   "cat": "race_start",
+   "tag": "cocky, cracking knuckles, young London street accent",
+   "text": "How hard can it be?",
+   "quote": "Jeremy Clarkson, Top Gear"
+  },
+  {
+   "id": "CAL_fast_q1",
+   "voice": "CAL",
+   "cat": "fast",
+   "tag": "roaring, grinning, young London street accent",
+   "text": "Powerrrrr!",
+   "quote": "Jeremy Clarkson, Top Gear"
+  },
+  {
+   "id": "CAL_food_q1",
+   "voice": "CAL",
+   "cat": "food",
+   "tag": "shocked, delighted, young London street accent",
+   "text": "Garlic bread?!",
+   "quote": "Peter Kay"
   }
  ]
 }

@@ -3,15 +3,15 @@
 // and skid on the ground, then lie there for a while and shrink away. Ring buffers: the oldest piece is
 // reused when the pool is full, so a big pile-up can never grow the cost.
 import * as THREE from 'three/webgpu';
-import { vec3 } from 'three/tsl';
+import { vec3, float, abs, max, min, smoothstep, positionLocal, fract, sin, dot, floor } from 'three/tsl';
 
-const MAX = 900, MAXS = 260;
+const MAX = 1500, MAXS = 260;
 // per kind: size range (x, y, z in metres), drag, bounce, lifetime on the ground (s), colour (linear)
 const KINDS = {
   glass: { s: [0.045, 0.014, 0.05], v: 0.6, drag: 0.4, bounce: 0.35, life: 18, col: [0.62, 0.72, 0.78] },
   chip: { s: [0.11, 0.01, 0.08], v: 0.8, drag: 0.6, bounce: 0.3, life: 25, col: [0.02, 0.02, 0.022] },
-  brick: { s: [0.2, 0.065, 0.1], v: 0.35, drag: 0.05, bounce: 0.18, life: 60, col: [0.36, 0.13, 0.08] },
-  rubble: { s: [0.09, 0.06, 0.08], v: 0.7, drag: 0.08, bounce: 0.2, life: 50, col: [0.3, 0.28, 0.26] },
+  brick: { s: [0.2, 0.065, 0.1], v: 0.35, drag: 0.05, bounce: 0.18, life: 200, col: [0.36, 0.13, 0.08] },
+  rubble: { s: [0.09, 0.06, 0.08], v: 0.7, drag: 0.08, bounce: 0.2, life: 160, col: [0.3, 0.28, 0.26] },
   grit: { s: [0.028, 0.02, 0.024], v: 0.6, drag: 0.15, bounce: 0.2, life: 14, col: [0.3, 0.28, 0.26] },        // a bullet's chips of brick and tarmac
   splinter: { s: [0.45, 0.025, 0.07], v: 0.6, drag: 0.2, bounce: 0.25, life: 40, col: [0.3, 0.2, 0.11] },
   leaf: { s: [0.06, 0.004, 0.045], v: 0.5, drag: 3.2, bounce: 0.05, life: 22, col: [0.09, 0.2, 0.05] },
@@ -22,6 +22,11 @@ const KINDS = {
   trim: { s: [0.9, 0.05, 0.12], v: 0.3, drag: 0.15, bounce: 0.25, life: 90, col: [0.025, 0.025, 0.028] },   // bumper trim / grille
   panel: { s: [0.95, 0.025, 0.62], v: 0.35, drag: 0.35, bounce: 0.22, life: 150, col: [0.03, 0.028, 0.026] }, // a bonnet, a door skin (vehicleFire.js)
   chunk: { s: [0.24, 0.15, 0.2], v: 0.5, drag: 0.04, bounce: 0.18, life: 150, col: [0.045, 0.043, 0.04] },     // lumps of the engine and the running gear
+  // (v1.2) what comes off a car in a crash
+  lens: { s: [0.07, 0.012, 0.05], v: 0.3, drag: 0.4, bounce: 0.3, life: 30, col: [0.75, 0.78, 0.8] },          // headlamp / tail-lamp lens
+  mirror: { s: [0.22, 0.13, 0.11], v: 0.2, drag: 0.15, bounce: 0.3, life: 120, col: [0.03, 0.03, 0.03] },      // a wing mirror
+  bumper: { s: [1.55, 0.24, 0.16], v: 0.15, drag: 0.12, bounce: 0.2, life: 150, col: [0.03, 0.03, 0.03] },    // a bumper cover
+  hubcap: { s: [0.36, 0.035, 0.36], v: 0.1, drag: 0.08, bounce: 0.45, life: 120, col: [0.62, 0.63, 0.65] },  // a wheel trim, rolling away
 };
 
 export class Debris {
@@ -29,6 +34,12 @@ export class Debris {
     this.groundAt = groundAt;
     const g = new THREE.BoxGeometry(1, 1, 1);
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.05 });
+    // (v1.2.3) every piece's edges darker and chipped, its faces speckled, so a brick reads as a broken brick (mortar
+    // still on it, a chipped arris) and not a smooth coloured box. On the unit box: how close to an edge, from the two
+    // largest of |x|, |y|, |z|
+    { const a = abs(positionLocal), hi = max(a.x, max(a.y, a.z)), lo = min(a.x, min(a.y, a.z)), mid = a.x.add(a.y).add(a.z).sub(hi).sub(lo);
+      const sp = fract(sin(dot(floor(positionLocal.mul(9)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+      mat.colorNode = vec3(float(1).sub(smoothstep(0.36, 0.5, mid).mul(0.38)).mul(sp.mul(0.3).add(0.82))); }
     this.mesh = new THREE.InstancedMesh(g, mat, MAX);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.receiveShadow = true;

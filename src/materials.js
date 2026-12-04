@@ -2,7 +2,7 @@
 // cloud shadows, night light pools, wet reflections) flows from the shared uniforms in env.js.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
+  Fn, float, vec2, vec3, vec4, atan, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
   mix, smoothstep, step, clamp, fract, floor, abs, max, min, pow, exp, sin, cos, dot, normalize, length, reflect, select,
   If, Loop, fwidth, int, cross, dFdx, dFdy, uniform, screenCoordinate, interleavedGradientNoise,
 } from 'three/tsl';
@@ -26,6 +26,38 @@ brandTex.needsUpdate = true;
 const h1 = Fn(([x]) => fract(sin(x.mul(12.9898)).mul(43758.5453)));
 const h3 = Fn(([v]) => fract(sin(dot(v, vec3(12.9898, 78.233, 37.719))).mul(43758.5453)));
 const nz = (p, scale) => texture(noiseTex, p.mul(scale));
+
+// (v1.2) holes cars have knocked through walls (buildingDamage.js; the outline is breachShape.js's, sum for sum):
+// x 1 inside a hole (or the doorway it took), y how far outside the nearest hole's broken edge (m), z how close to
+// one (1 within a car's width of it, for the windows it cracked)
+// (v1.2.2) w: soot round a hole a rocket blew (C.w: 0 / 1 a car's, 2 a blast's round hole up the wall, 3 one to the ground)
+const breachAt = p => Fn(() => {
+  const hole = float(0).toVar(), rim = float(9).toVar(), near = float(0).toVar(), soot = float(0).toVar();
+  If(U.bdN.greaterThan(0.5), () => {
+    for (let i = 0; i < 4; i++) {
+      const A = U.bdA[i], B = U.bdB[i], C = U.bdC[i];
+      const d = p.sub(A.xyz), al = d.x.mul(B.y).sub(d.z.mul(B.x)), ac = d.x.mul(B.x).add(d.z.mul(B.y)), vy = d.y;
+      const s = B.w, hw = A.w, hh = B.z, side = step(0, al).mul(2).sub(1);
+      const hwJ = hw.mul(sin(vy.mul(5.1).add(s.mul(40)).add(side.mul(2.1))).mul(0.12).add(sin(vy.mul(13.7).add(s.mul(90)).add(side.mul(1.3))).mul(0.06)).add(1));
+      const q = al.div(max(hw, 0.1));
+      const top = hh.mul(sin(al.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(al.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(float(1).sub(min(q.mul(q), 1.4).mul(0.2)));
+      const plane = step(-0.5, ac).mul(step(ac, 0.9)).mul(step(0.01, hw));
+      const inJ = step(abs(al), hwJ).mul(step(vy, top)).mul(step(-0.6, vy));
+      const inD = step(0.01, C.y).mul(step(abs(al.sub(C.x)), C.y)).mul(step(-0.2, vy)).mul(step(vy, C.z));
+      // a blast's round hole (breachShape.js blastR)
+      const isE = step(1.5, C.w).mul(step(C.w, 2.5)), isB = step(1.5, C.w), hh2 = max(hh.mul(0.5), 0.1);
+      const ex = al.div(max(hw, 0.1)), ey = vy.sub(hh2).div(hh2), r = length(vec2(ex, ey)), th = atan(ey, ex);
+      const rJ = sin(th.mul(5).add(s.mul(40))).mul(0.14).add(sin(th.mul(11).add(s.mul(90))).mul(0.07)).add(1);
+      const inA = max(inJ, inD), rimA = max(abs(al).sub(hwJ), vy.sub(top)), rimE = r.sub(rJ).mul(min(hw, hh2));
+      const rimV = mix(rimA, rimE, isE);
+      hole.assign(max(hole, mix(inA, step(r, rJ), isE).mul(plane)));
+      rim.assign(min(rim, rimV.mul(plane).add(float(1).sub(plane).mul(9))));
+      near.assign(max(near, plane.mul(float(1).sub(smoothstep(hw.add(0.8), hw.add(2.6).add(isB.mul(4.5)), length(vec2(al, vy.sub(hh.mul(0.5)))))))));
+      soot.assign(max(soot, isB.mul(plane).mul(float(1).sub(smoothstep(0.0, hw.mul(0.5).add(1.3), rimV)))));
+    }
+  });
+  return vec4(hole, rim, near, soot);
+})();
 
 // --- shared surface helpers ------------------------------------------------------------
 export const viewDir = () => normalize(cameraPosition.sub(positionWorld));
@@ -900,6 +932,28 @@ export function buildingMaterial() {
   albedo = albedo.mul(mix(float(1), mix(float(0.8), float(0.6), isRoof.add(isFlat)), wet));
   albedo = mix(albedo, SNOW, snowOn(nW, p).mul(isRoof.add(isFlat).min(1)));   // snow on the roofs
   const d = sDetail(layer, uvm);
+  // (v1.2) round a hole a car's knocked in the wall: the broken masonry at its edge, brick dust and grime spreading
+  // out over the wall, cracks running off it; and the windows near it smashed (dark, crazed, no reflection)
+  const BRc = breachAt(p), bRim = BRc.y, bNear = BRc.z;
+  const rimN = nz(vec2(u.x, u.y), 1 / 0.6);
+  const rawEdge = float(1).sub(smoothstep(0.02, 0.13, bRim.add(rimN.r.sub(0.5).mul(0.1)))).mul(isWall);
+  const dusty = float(1).sub(smoothstep(0.08, 0.85, bRim.add(rimN.g.sub(0.5).mul(0.35)))).mul(isWall);
+  const crack = float(1).sub(smoothstep(0.0, 0.022, abs(rimN.b.sub(0.5)))).mul(float(1).sub(smoothstep(0.25, 1.4, bRim))).mul(isWall).mul(float(1).sub(glass));
+  albedo = mix(albedo, albedo.mul(0.62).add(vec3(0.06, 0.055, 0.05)), dusty.mul(0.75));
+  albedo = mix(albedo, mix(vec3(0.33, 0.15, 0.09), vec3(0.45, 0.43, 0.4), step(0.5, rimN.a)).mul(rimN.r.mul(0.5).add(0.6)), rawEdge);
+  albedo = albedo.mul(float(1).sub(crack.mul(0.6)));
+  // (v1.2.2) a rocket's soot: black at the hole's edge, streaked up the wall above it, thinning out in a ragged ring
+  const sootK = BRc.w.mul(rimN.r.mul(0.6).add(0.55)).mul(isWall.add(glass).add(trimAll).min(1)).clamp(0, 1);
+  albedo = mix(albedo, vec3(0.025, 0.022, 0.02), sootK.mul(0.92));
+  // (v1.2.3) a building on fire (buildingDamage.js BuildingFire): soot over its walls in plumes up from the windows,
+  // and its windows glowing orange, flickering, from the fire inside
+  const bfIn = float(1).sub(smoothstep(U.bFire.z.mul(0.8), U.bFire.z.mul(1.08), length(p.xz.sub(U.bFire.xy))));
+  const bfN = nz(vec2(p.x.add(p.z).mul(0.7), p.y.mul(0.25)), 1 / 1.6).r;
+  albedo = mix(albedo, vec3(0.02, 0.018, 0.016), bfIn.mul(U.bFire.w).mul(bfN.mul(0.7).add(0.45)).clamp(0, 0.92));
+  const bfGlow = glass.mul(bfIn).mul(U.bFireHeat).mul(step(0.3, h1(roomSeed.mul(5.1)))).mul(sin(U.t.mul(9).add(p.x.mul(1.3))).mul(0.15).add(sin(U.t.mul(23).add(p.z)).mul(0.08)).add(0.8));
+  const smashed = glass.mul(bNear);
+  const web = float(1).sub(smoothstep(0.0, 0.035, abs(fract(rimN.g.mul(7)).sub(0.5)).sub(0.44).abs())).mul(smashed);
+  albedo = mix(mix(albedo, vec3(0.012, 0.012, 0.014), smashed.mul(0.75)), vec3(0.42, 0.45, 0.46), web.mul(0.55));
   m.colorNode = albedo.mul(cloudShadow(p));
   // per-building roughness variation + damp splashback roughness; shop glass kept anti-glare (v0.68)
   const bldgRoughVar = h1(seed.add(29.1)).sub(0.5).mul(0.12).mul(isWall);
@@ -934,7 +988,7 @@ export function buildingMaterial() {
   // what glass seen side-on mirrors instead of the sky: the street, the houses and trees opposite (a mid tone, so
   // windows along a road aren't black)
   const streetRefl = glass.mul(float(1).sub(smoothstep(-0.05, 0.35, rW.y))).mul(float(1).sub(U.night.mul(0.85))).mul(float(1).sub(shopFront.mul(0.6)));
-  m.emissiveNode = interior.add(refl).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
+  m.emissiveNode = interior.add(refl).mul(float(1).sub(smashed.mul(0.7))).add(vec3(1.6, 0.55, 0.12).mul(bfGlow)).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
   // the real interior of an enterable building you're stood near shows through its ground-floor windows (interiors.js
   // showcase): the panes there are cut away, so what you see from the street is what you walk into
   // A pane is cut only where the view through it goes on into the room's box (its plan, floor to ceiling): at a glancing
@@ -950,7 +1004,7 @@ export function buildingMaterial() {
     return near.mul(step(tn, tf)).mul(step(1.02, tf));   // (the pane's at t = 1: the room's still ahead of it)
   };
   const showCut = max(showRect(U.shO0, U.shX0, U.shY0, U.shWD0, U.shOn0), showRect(U.shO1, U.shX1, U.shY1, U.shWD1, U.shOn1)).mul(step(0.5, glass));
-  m.maskNode = indoorCut(positionWorld).and(showCut.lessThan(0.5));
+  m.maskNode = indoorCut(positionWorld).and(showCut.lessThan(0.5)).and(BRc.x.lessThan(0.5));
   return m;
 }
 

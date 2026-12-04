@@ -8,6 +8,7 @@ import { CarDynamics } from './carPhysics.js';
 import { seatVehiclePose } from './drivingSurface.js';
 import { TyreFx } from './skidmarks.js';
 import { Breakables } from './breakables.js';
+import { BuildingDamage } from './buildingDamage.js';
 import { HeroCars } from './heroCars.js';
 import { Cockpit } from './carInterior.js';
 import { Input } from './input.js';
@@ -47,7 +48,6 @@ import { Graffiti } from './graffiti.js';
 import { StreetRaces } from './streetRace.js';
 import { sanitizeCustom } from './carCustom.js';
 import { Combat } from './combat.js';
-import { BuildingSmash } from './buildingSmash.js';
 import { Audio } from './audio.js';
 import { Save } from './save.js';
 import { deviceProfile, frameTarget, preferenceKey, presets, qualityFor, tuneGraphics } from './graphics.js';
@@ -170,8 +170,8 @@ G.carDyn = new CarDynamics(G);   // player driving, collisions, struck cars slid
 G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
-G.breakables = new Breakables(G);
-G.buildingSmash = new BuildingSmash(G);   // (v0.98) cars smashing the brickwork out of buildings and walls   // street furniture, trees, hedges and walls that give way; crash debris
+G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
+G.buildingDamage = new BuildingDamage(G);   // (v1.2) cars through walls: the hole, the room behind, the door thrown
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.bikes = new GlbBikes(G.scene);   // (v1.1.4) the dirt bikes' own models (glbBikes.js)
@@ -476,6 +476,7 @@ function step(dt, render) {
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);
+  G.buildingDamage.update(dt);
   if (!inRace) {
     G.buses.update(dt, G.focus, camInfo);
     G.peds.update(dt, G.focus, camInfo);

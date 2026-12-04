@@ -18,6 +18,7 @@
 import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
+import { wheelPosts } from './vehicles.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -98,6 +99,13 @@ export class VehicleFires {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const G = this.G;
+    // (v1.2.3) the blown-off wheels' tyres, burning where they lie
+    if (this.wheelFires?.length) for (let k = this.wheelFires.length - 1; k >= 0; k--) {
+      const f = this.wheelFires[k]; f.t -= dt;
+      if (f.t <= 0 || !f.m.parent) { this.wheelFires.splice(k, 1); continue; }
+      const p = f.m.position; Object.assign(f.src, { x: p.x, y: p.y - 0.2, z: p.z, heat: Math.min(0.6, f.t / 4) * 0.9, smoke: Math.min(1, f.t / 3) });
+      G.fireFx?.burn(f.src, dt);
+    }
     if ((this.scanT -= dt) <= 0) { this.scanT = 0.5; this.scan(0.5); }
     // smoking engines (not yet alight)
     if ((this.smokeT -= dt) <= 0) {
@@ -241,6 +249,7 @@ export class VehicleFires {
     const x = v.x, z = v.z, y = G.tiles.ground(x, z, (v.y || 0) + 1) ?? v.y ?? 0;
     const back = F.from === 'rear' ? -0.6 : 0.3, cx = x + Math.cos(v.heading) * back, cz = z + Math.sin(v.heading) * back;
     this.debris(v, x, y, z, k);
+    if (!B) this.wheelsOff(v, y, from);
     // in it: that's that
     const wasPlayer = v.player, me = G.brothers?.me;
     if (wasPlayer || me?.vehicle === v.id) G.wanted?.hurt?.(1000, x, z, F.by && F.by !== 'player' ? F.by : null);
@@ -296,6 +305,53 @@ export class VehicleFires {
     D.burst('plate', B ? 1 : 2, x, y + h * 0.6, z, 0, 6, 0, 5);
     D.spark(Math.round(46 * k), x, y + h, z, 0, 7, 0, 12);
   }
+  // (v1.2.3) one to three of its wheels torn off by the blast (more off a rocket), flung out spinning, the tyre alight,
+  // bouncing and rolling away down the road; the shell comes down tilted on to the corner it's lost
+  wheelsOff(v, y, from = null) {
+    const G = this.G, Bk = G.breakables; if (!Bk?.moving || !G.scene || !v.def) return;
+    let posts; try { posts = wheelPosts(v); } catch (e) { return; }
+    const nW = posts.length / 3; if (nW < 3) return;
+    const want = Math.min(nW, (from ? 2 : 1) + Math.floor(Math.random() * 2)), order = [...Array(nW).keys()].sort(() => Math.random() - 0.5);
+    if (!this.wheelGeo) {
+      // tyre: a fat cylinder; the rim inside it, wider and paler; turned so its axle runs across the car (z)
+      const tyre = new THREE.CylinderGeometry(1, 1, 1, 22, 1); tyre.rotateX(Math.PI / 2);
+      const rim = new THREE.CylinderGeometry(0.64, 0.64, 1.06, 14, 1); rim.rotateX(Math.PI / 2);
+      const col = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.toNonIndexed ? g.toNonIndexed() : g; };
+      const parts = [col(tyre, [0.03, 0.028, 0.026]), col(rim, [0.16, 0.1, 0.07])];
+      const pos = [], nor = [], cl = [];
+      for (const g of parts) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); cl.push(...g.attributes.color.array); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+      this.wheelGeo = g; this.wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.2 });
+    }
+    const c = Math.cos(v.heading), s = Math.sin(v.heading), r = v.def.wr || 0.32, tw = v.def.tyre || 0.22;
+    this.wheelFires ||= [];
+    let sagR = 0, sagP = 0;
+    for (const i of order.slice(0, want)) {
+      v.lostW = (v.lostW || 0) | (1 << i);
+      const lx = posts[i * 3], lz = posts[i * 3 + 1];
+      sagP += Math.sign(lx) * 0.07; sagR += Math.sign(lz) * 0.09;
+      const wx = v.x + c * lx - s * lz, wz = v.z + s * lx + c * lz;
+      // out from the car's middle (and away from a rocket), up, fast
+      let ox = wx - v.x, oz = wz - v.z; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+      if (from) { const fx = v.x - from.x, fz = v.z - from.z, fl = Math.hypot(fx, fz) || 1; ox = ox * 0.5 + fx / fl * 0.8; oz = oz * 0.5 + fz / fl * 0.8; }
+      const sp = rnd(7, 15) * (from ? 1.3 : 1);
+      const m = new THREE.Mesh(this.wheelGeo, this.wheelMat); m.castShadow = true;
+      m.scale.set(r, r, tw); m.position.set(wx, y + r + 0.05, wz); m.rotation.y = -v.heading;
+      G.scene.add(m);
+      // (the sixteen most recent lie about; older ones go)
+      (this.looseWheels ||= []).push(m); while (this.looseWheels.length > 16) this.looseWheels.shift().removeFromParent();
+      const corners = []; for (let q = 0; q < 10; q++) { const a = q / 10 * Math.PI * 2; for (const zz of [-0.5, 0.5]) corners.push(new THREE.Vector3(Math.cos(a), Math.sin(a), zz)); }
+      const vel = new THREE.Vector3(ox * sp, rnd(6, 11), oz * sp);
+      const w = new THREE.Vector3(rnd(-6, 6), rnd(-4, 4), rnd(-14, 14));
+      Bk.moving.push({ t: { data: { ox: 0, oz: 0 } }, e: { S: { snd: 'thud' } }, kind: 'toss', mesh: m, v: vel, w, corners, age: 0, rest: 0, keep: true });
+      this.wheelFires.push({ m, t: rnd(6, 14), src: { heat: 0.55, hx: r * 0.7, hz: tw * 0.7, h: 0.7, smoke: 0.9, dark: 0.04, embers: 0.5, light: 0.25, size: 0.55 } });
+      G.breakables?.debris?.spark?.(10, wx, y + r, wz, ox * 4, 3, oz * 4, 4);
+    }
+    v.sagR = sagR; v.sagP = sagP;
+    // (a car that's got its wheels and wasn't thrown: let it drop on to the hub now)
+    if (v.player) { v.roll = (v.roll || 0) + sagR; v.pitch = (v.pitch || 0) + sagP; }
+  }
   // thrown up and spun by the blast; it comes down on its wheels (a bike on its side)
   launch(v, k, from = null) {
     // (about 2 m up for a car, a little more for a motorbike, a bus or a fire engine barely off the ground; a rocket
@@ -318,10 +374,10 @@ export class VehicleFires {
       const want = B ? A.side * 1.42 : A.rest === 'roof' ? A.side * Math.PI : A.rest === 'side' ? A.side * Math.PI / 2 : 0, g = G.tiles.ground(A.cx, A.cz, A.cy + 1) ?? (A.cy - hc);
       // (the centre's height above the ground for how it lies: half the height on its wheels or roof, half the width on its side)
       const rest = A.rest === 'side' ? v.def.W * 0.5 : hc;
-      v.roll += (want - v.roll) * e; v.pitch += (0 - v.pitch) * e;
+      v.roll += (want + (A.rest ? 0 : v.sagR || 0) - v.roll) * e; v.pitch += ((A.rest ? 0 : v.sagP || 0) - v.pitch) * e;
       A.cy += (g + (A.rest === 'side' ? rest : hc * Math.abs(Math.cos(want))) + (B ? 0.05 : 0) - A.cy) * e;
       this.place(v, A, hc);
-      if (A.settle <= 0) { v.roll = want; v.pitch = 0; this.place(v, A, hc); v._air = null; if (B) { v.onSide = true; v.fallenBike = true; } if (A.rest === 'roof') v.onRoof = true; if (A.rest === 'side') v.onSide = true; }
+      if (A.settle <= 0) { v.roll = want + (A.rest ? 0 : v.sagR || 0); v.pitch = A.rest ? 0 : v.sagP || 0; this.place(v, A, hc); v._air = null; if (B) { v.onSide = true; v.fallenBike = true; } if (A.rest === 'roof') v.onRoof = true; if (A.rest === 'side') v.onSide = true; }
       return;
     }
     A.vy -= 9.81 * dt; A.vx *= Math.exp(-0.4 * dt); A.vz *= Math.exp(-0.4 * dt);
