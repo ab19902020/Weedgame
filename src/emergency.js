@@ -48,7 +48,8 @@ export class Emergency {
       frame: M(0x9aa1a8, { metalness: 0.6, roughness: 0.35 }), mattress: M(0x2b3d57), pillow: M(0xe9ecef), wheel: M(0x1c1c1e),
       flameA: M(0xffb02e, { emissive: 0xff8a00, emissiveIntensity: 1.6 }), flameB: M(0xf35e2e, { emissive: 0xff3b00, emissiveIntensity: 1.3 }), smoke: M(0x3f3d3b, { transparent: true, opacity: 0.72, depthWrite: false }),
       hose: M(0x7c1812, { side: THREE.DoubleSide, roughness: 0.75 }), branch: M(0x2a2a2c, { metalness: 0.7, roughness: 0.3 }),
-      water: new THREE.MeshBasicMaterial({ color: 0xdcecff, transparent: true, opacity: 0.55, depthWrite: false }),
+      water: new THREE.MeshBasicMaterial({ color: 0xe6f2ff, transparent: true, opacity: 0.72, depthWrite: false }),
+      stream: new THREE.MeshBasicMaterial({ color: 0xd8ebff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
       steam: new THREE.MeshBasicMaterial({ color: 0xe4e7ea, transparent: true, opacity: 0.22, depthWrite: false }),
       soot: null,   // (made on the first fire out: sootMaterial())
       glow: new THREE.MeshBasicMaterial({ color: 0xff6a18, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
@@ -280,7 +281,8 @@ export class Emergency {
     c.crew = Array.from({ length: n }, (_, k) => {
       const side = k % 2 ? 1 : -1, front = k < 2 ? 0.22 : -0.05, [x, z] = this.door(v, F, side, front);
       return { id: v.id + '-crew-' + k, x, y: v.y, z, heading: v.heading + side * Math.PI / 2,
-        look: fire ? uniformLook(0x1d2333, 0x1d2333) : uniformLook(0x1f5e46, 0x1d3d30), hiVis: true, uniform: fire ? 1 : 2, hat: false,
+        look: fire ? { ...uniformLook(0x1d2333, 0x1d2333), band: 0xd6e33a, band2: 0xc9ccd0, h: 1 } : uniformLook(0x1f5e46, 0x1d3d30), hiVis: true, uniform: fire ? 1 : 2, hat: false,
+        rig: fire ? 'firefighter' : undefined,   // (v1.2.9: up close, the firefighter in kit and helmet, on the hose: riggedPeople.js)
         speed: 0, speedNow: 0, t: 0, phase: k * 1.7, visible: true, alpha: 1, pose: 'idle', side, front };
     });
     const P = fire ? null : this.nextPatient(c);
@@ -759,7 +761,13 @@ export class Emergency {
     const [A, B] = c.crew;
     const ground = (x, z) => (G.tiles.ground(x, z, c.unit.y + 1) ?? c.unit.y) + 0.05;
     const hand = (p, f, up) => [p.x + Math.cos(p.heading) * f, (p.y || 0) + up, p.z + Math.sin(p.heading) * f];
-    const [ax, ay, az] = hand(A, 0.5, 1.12), [bx, by, bz] = hand(B, 0.42, 1.02);
+    let [ax, ay, az] = hand(A, 0.5, 1.12), [bx, by, bz] = hand(B, 0.42, 1.02);
+    // (v1.2.9) drawn in full (riggedPeople.js), the branch is where his hands are: the hose into the back hand, the
+    // branch from it through the front one; the second man holds the line in his
+    const rig = G.people?.rigs, fresh = p => p.gripL && rig && p.gripAt >= (rig.frameNo || 0) - 2;
+    const gA = fresh(A), gB = fresh(B);
+    if (gA) [ax, ay, az] = A.gripR;
+    if (gB) [bx, by, bz] = B.gripR;
     // a lazy bend in the line on the ground either side of the second man
     const m1x = lerp(kx, bx, 0.55), m1z = lerp(kz, bz, 0.55), m2x = lerp(bx, ax, 0.5), m2z = lerp(bz, az, 0.5);
     const ctrl = [[kx, ground(kx, kz) + 0.75, kz], [kx + (bx - kx) * 0.08, ground(kx, kz), kz + (bz - kz) * 0.08], [m1x + 0.35, ground(m1x, m1z), m1z - 0.35], [bx, by, bz], [m2x, ground(m2x, m2z) + 0.25, m2z], [ax, ay, az]];
@@ -775,6 +783,13 @@ export class Emergency {
     }
     H.mesh.geometry.attributes.position.needsUpdate = true;
     // the branch in his hands: pointing the way he faces, a little up
+    if (gA) {
+      const [lx, ly, lz] = A.gripL, d = this._d.set(lx - ax, ly - ay, lz - az).normalize();
+      H.branch.position.set(lx + d.x * 0.08, ly + d.y * 0.08, lz + d.z * 0.08);
+      H.branch.quaternion.setFromUnitVectors(this._up, d);
+      H.tip = [lx + d.x * 0.3, ly + d.y * 0.3, lz + d.z * 0.3];
+      return;
+    }
     const dirX = Math.cos(A.heading), dirZ = Math.sin(A.heading);
     H.branch.position.set(ax + dirX * 0.16, ay + 0.03, az + dirZ * 0.16);
     H.branch.quaternion.setFromUnitVectors(this._up, this._d.set(dirX, 0.18, dirZ).normalize());
@@ -784,7 +799,13 @@ export class Emergency {
   waterMesh() {
     const jet = new THREE.InstancedMesh(this.geos.drop, this.mats.water, 120), steam = new THREE.InstancedMesh(this.geos.puff, this.mats.steam, 14);
     jet.frustumCulled = steam.frustumCulled = false;
-    return { jet, steam, seed: Array.from({ length: 120 }, () => [Math.random(), Math.random() - 0.5, Math.random() - 0.5, Math.random()]) };
+    // (v1.2.9) the solid of the jet: a ribbon along the arc turned to face the camera, narrow at the branch and
+    // opening out, under the droplets breaking off it. The droplets alone were too fine to see from the street
+    const SN = 26, sg = new THREE.BufferGeometry(), sidx = [];
+    for (let i = 0; i < SN - 1; i++) { const a = i * 2; sidx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SN * 6), 3)); sg.setIndex(sidx);
+    const stream = new THREE.Mesh(sg, this.mats.stream); stream.frustumCulled = false; jet.add(stream);
+    return { jet, steam, stream, SN, seed: Array.from({ length: 120 }, () => [Math.random(), Math.random() - 0.5, Math.random() - 0.5, Math.random()]) };
   }
   spray(c, dt, fx, fy, fz, on) {
     const W = c.water, H = c.hose; if (!W || !H?.tip) return;
@@ -799,16 +820,27 @@ export class Emergency {
           // the stream, breaking up and spreading as it goes
           const u = (ph + t * 1.7) % 1, spread = 0.03 + u * u * 0.45;
           p.set(lerp(bx, tx, u) + jx * spread, lerp(by, ty, u) + arc * 4 * u * (1 - u) + jz * spread * 0.6, lerp(bz, tz, u) + jz * spread);
-          sc.setScalar(0.03 + u * 0.07 + r * 0.025);
+          sc.setScalar(0.045 + u * 0.12 + r * 0.04);
         } else {
           // the splash off the car: thrown up and out, falling back
           const u = (ph + t * 2.2) % 1, a = r * Math.PI * 2, rad = 0.3 + u * 1.5;
           p.set(tx + Math.cos(a) * rad, ty + 0.15 + Math.sin(Math.PI * u) * 1.0 - u * 0.3, tz + Math.sin(a) * rad);
-          sc.setScalar(0.04 + (1 - u) * 0.09);
+          sc.setScalar(0.06 + (1 - u) * 0.13);
         }
         m.compose(p, q, sc); W.jet.setMatrixAt(i, m);
       }
       W.jet.instanceMatrix.needsUpdate = true;
+      // the stream ribbon (its points on the same arc, a little flutter where it's opening out)
+      const S = W.stream.geometry.attributes.position.array, cam = this.G.camera.position, a = this._p, sd = this._s, vv = this._v, N = W.SN;
+      const pt = (u, o) => o.set(lerp(bx, tx, u), lerp(by, ty, u) + arc * 4 * u * (1 - u) + Math.sin(t * 23 + u * 9) * 0.03 * u, lerp(bz, tz, u));
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1) * 0.92, w = 0.035 + 0.3 * u * u;
+        const c0 = pt(Math.max(0, u - 0.02), this._d), c1x = c0.x, c1y = c0.y, c1z = c0.z, c2 = pt(Math.min(1, u + 0.02), a);
+        vv.set(c2.x - c1x, c2.y - c1y, c2.z - c1z).normalize();
+        pt(u, a); sd.set(a.x - cam.x, a.y - cam.y, a.z - cam.z); sd.crossVectors(vv, sd).normalize().multiplyScalar(w);
+        S[i * 6] = a.x + sd.x; S[i * 6 + 1] = a.y + sd.y; S[i * 6 + 2] = a.z + sd.z; S[i * 6 + 3] = a.x - sd.x; S[i * 6 + 4] = a.y - sd.y; S[i * 6 + 5] = a.z - sd.z;
+      }
+      W.stream.geometry.attributes.position.needsUpdate = true;
       if ((c.splashT = (c.splashT || 0) - dt) <= 0) { c.splashT = 0.55 + Math.random() * 0.3; this.G.audio?.play?.('water', tx, ty, tz, 0.55); }
     }
     // steam off the hot car while the water's on it, dying away after
@@ -834,7 +866,7 @@ export class Emergency {
     if (c.crew) for (const p of c.crew) p.gone = true;
     if (c.bed) G.scene.remove(c.bed);
     if (c.hose) { G.scene.remove(c.hose.mesh, c.hose.branch); c.hose.mesh.geometry.dispose(); }
-    if (c.water) { G.scene.remove(c.water.jet, c.water.steam); c.water.jet.dispose?.(); c.water.steam.dispose?.(); }
+    if (c.water) { G.scene.remove(c.water.jet, c.water.steam); c.water.jet.dispose?.(); c.water.steam.dispose?.(); c.water.stream?.geometry.dispose(); }
     if (c.fire) { G.scene.remove(c.fire); if (c.building && !c.building.burntAt) this.buildingOut(c); if (c.forecourt) c.forecourt.isl.burning = false; }
     if (c.incident && c.service === 'ambulance') { c.incident.ambulances = Math.max(0, (c.incident.ambulances || 1) - 1); c.incident.medicalBusy = this.calls.some(o => o !== c && o.service === 'ambulance' && o.incident === c.incident); for (const p of this.patientsOf(c.incident)) if (p.claimedBy === c) p.claimedBy = null; }
     const P = c.patient;

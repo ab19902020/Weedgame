@@ -10,6 +10,24 @@ import * as THREE from 'three/webgpu';
 
 const WIND = 0.5;       // s of telegraph before a punch lands
 const REACH = 1.7;      // m a punch reaches
+// (v1.2.9) what they throw: Cal's own moves on their rig (riggedPeople.js NPC_FIGHT). hit: when in the clip the blow
+// lands (tools/characters/fight_retarget.py measured it: the fist or foot furthest out); the wind-up is stretched to
+// it for the slower ones, so the telegraph still ends as it lands. w: how often, reach in m, dmg: the hurt to Cal
+const MOVES = [
+  { clip: 'bx_jab', hit: 0.5, w: 30, reach: 1.7, dmg: [5, 8] },
+  { clip: 'bx_cross', hit: 0.625, w: 22, reach: 1.75, dmg: [8, 12] },
+  { clip: 'bx_lhook', hit: 0.29, w: 16, reach: 1.5, dmg: [8, 12] },
+  { clip: 'bx_lupper', hit: 0.375, w: 10, reach: 1.45, dmg: [9, 13] },
+  { clip: 'kick_straight', hit: 0.79, w: 9, reach: 2.0, dmg: [10, 14], kick: true },
+  { clip: 'kick_round', hit: 1.42, w: 7, reach: 2.0, dmg: [12, 16], kick: true },
+  { clip: 'kick_high', hit: 1.0, w: 6, reach: 1.9, dmg: [11, 15], kick: true },
+];
+const MOVE_W = MOVES.reduce((a, m) => a + m.w, 0);
+function pickMove(womanish) {
+  let r = Math.random() * MOVE_W;
+  for (const m of MOVES) { if ((r -= m.w) <= 0) return womanish && m.kick && Math.random() < 0.5 ? MOVES[0] : m; }
+  return MOVES[0];
+}
 export class Brawl {
   constructor(G) { this.G = G; this.fighters = new Set(); this.tele = null; this.ui = null; this._v = new THREE.Vector3(); }
   // someone Cal's hit with his fists, still standing: do they fight back?
@@ -23,6 +41,21 @@ export class Brawl {
     this.fighters.add(p);
     this.G.barks?.say?.(p, 'angry');
     this.G.calVoice?.say?.('fight_start', { delay: 0.9 });   // (v0.93: and Cal squares up too)
+  }
+  // (v1.2.9) Cal's blow coming in on someone squared up to him: now and then they slip it (Cal's own slips on their
+  // rig), a step to the side, and it misses. Not while winding up their own (that's what the counter is for), not
+  // twice running, and only someone drawn in full (the crowd's figure has no slip to show)
+  tryDodge(p, me) {
+    const F = p.fight, G = this.G;
+    if (!F || !this.fighters.has(p) || F.state === 'wind' || p.impact || p.dead || (F.dodgeCool || 0) > G.time) return false;
+    if (!G.people?.rigs?.active?.has(p.id)) return false;
+    if (Math.random() > ((p.hp ?? 100) > 60 ? 0.28 : 0.16)) return false;
+    F.dodgeCool = G.time + 1.8 + Math.random();
+    p.dodgeClip = ['dodge_a', 'dodge_b', 'dodge_c'][Math.floor(Math.random() * 3)]; p.dodgeId = (p.dodgeId || 0) + 1;
+    const a = Math.atan2(p.z - me.z, p.x - me.x) + (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2, nx = p.x + Math.cos(a) * 0.45, nz = p.z + Math.sin(a) * 0.45;
+    if (!G.tiles.insideBuilding(nx, nz)) { p.x = nx; p.z = nz; }
+    F.cool = Math.min(F.cool, 0.35);   // (and straight back at him)
+    return true;
   }
   canCounter() { const t = this.tele; return !!t && t.fight?.state === 'wind' && !t.dead && this.dist(t) < 2.4; }
   dist(p) { const me = this.G.brothers.me; return Math.hypot(p.x - me.x, p.z - me.z); }
@@ -68,7 +101,7 @@ export class Brawl {
   stop(p, flee) {
     this.fighters.delete(p); if (this.tele === p) this.tele = null;
     p.fight = null; if (p.mode === 'fight') p.mode = 'walk';
-    p.punchT = 0;
+    p.punchT = 0; p.atk = null; p.dodgeClip = null;
     if (flee && !p.dead) { const me = this.G.brothers.me; p.reactT = 6 + Math.random() * 3; p.reactHeading = Math.atan2(me.z - p.z, me.x - p.x); p.reactPose = 'flee'; }
   }
   fighter(p, dt, me) {
@@ -95,16 +128,22 @@ export class Brawl {
     p.speedNow = sp; p.pose = sp > 2 ? 'walk' : 'idle';
     // the punch: wind up (telegraphed), then it lands if Cal's still in reach and didn't counter
     F.cool -= dt;
-    if (F.state === 'idle' && F.cool <= 0 && d < 1.9 && !this.tele) { F.state = 'wind'; F.wt = WIND; this.tele = p; G.haptics?.rumble?.(0.2, 0.05, 70); p.punchT = 0; }
+    if (F.state === 'idle' && F.cool <= 0 && d < 1.9 && !this.tele) {
+      // (v1.2.9) one of Cal's own moves, its clip started so the blow lands as the wind-up ends (a kick winds up longer)
+      const M = F.move = pickMove(!!p.look?.female);
+      F.state = 'wind'; F.wt = Math.max(WIND, M.hit * 0.9); this.tele = p; G.haptics?.rumble?.(0.2, 0.05, 70); p.punchT = 0;
+      p.atk = M.clip; p.atkId = (p.atkId || 0) + 1; p.atkStart = Math.max(0, M.hit - F.wt);
+    }
     if (F.state === 'wind') {
       F.wt -= dt;
-      if (F.wt <= 0.12 && !p.punchT) p.punchT = 0.42;   // (the clip's jab out, timed to land as the wind-up ends)
+      if (F.wt <= 0.12 && !p.punchT) p.punchT = 0.42;   // (the crowd figure's jab out, timed to land as the wind-up ends)
       if (F.wt <= 0) {
-        F.state = 'idle'; F.cool = 1.1 + Math.random() * 1.6; if (this.tele === p) this.tele = null;
-        if (d < REACH && !G.wanted?.holding?.()) {
+        const M = F.move || MOVES[0];
+        F.state = 'idle'; F.cool = 1.1 + Math.random() * 1.6 + (M.kick ? 0.6 : 0); if (this.tele === p) this.tele = null;
+        if (d < (M.reach || REACH) && !G.wanted?.holding?.()) {
           // (v1.1.3) slipped it (combat.js dodge): it goes past him, and he's set for the counter
           if (G.combat?.evading?.()) { G.combat.slipped(p); G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.3); }
-          else { G.wanted?.hurt?.(7 + Math.random() * 6, p.x, p.z); G.audio?.play?.('punch', me.x, me.y + 1.5, me.z, 0.55); }
+          else { G.wanted?.hurt?.(M.dmg[0] + Math.random() * (M.dmg[1] - M.dmg[0]), p.x, p.z); G.audio?.play?.(M.kick ? 'kick' : 'punch', me.x, me.y + 1.5, me.z, M.kick ? 0.7 : 0.55); }
           G.slowmo = Math.max(G.slowmo || 0, 0.05);
         } else G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.2);
       }

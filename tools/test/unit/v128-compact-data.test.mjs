@@ -39,6 +39,7 @@ test('interior plans are made on demand; the street keeps only the door details'
 
 test('characters keep only model and clips; actions made when first played', () => {
   const s = readFileSync(new URL('../../../src/riggedPeople.js', import.meta.url), 'utf8');
-  assert.ok(/this\.templates\.set\(role, \{ scene: asset\.scene, animations: asset\.animations \}\)/.test(s));
+  // (v1.2.9: with the shared fighting clips added for the street roles)
+  assert.ok(/this\.templates\.set\(role, \{ scene: asset\.scene, animations: asset\.animations\.concat\(/.test(s));
   assert.ok(!/Object\.fromEntries\(asset\.animations\.map/.test(s));
 });

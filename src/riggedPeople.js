@@ -11,6 +11,10 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 const FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_rupperhook', 'bx_shorthook', 'bx_elbow', 'bx_knee', 'bx_feint',
   'bx_combo5', 'kick_high', 'kick_round', 'kick_spartan', 'kick_stepin', 'kick_straight', 'dodge_a', 'dodge_b', 'dodge_c', 'dodge_d', 'dodge_spin',
   'react_face', 'react_face1', 'react_gut', 'react_hit'];
+// (v1.2.9) Cal's fighting clips on the street people's rig (tools/characters/fight_retarget.py: fight_rig.glb), for
+// anyone who squares up to him (brawl.js); 'bx_guard' is his stance, the rest play once
+const NPC_FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_shorthook', 'bx_feint', 'bx_elbow', 'kick_round', 'kick_straight',
+  'kick_stepin', 'kick_high', 'dodge_a', 'dodge_b', 'dodge_c', 'react_face', 'react_face1', 'react_gut', 'react_hit'];
 const BOARD = ['board_ride', 'board_tuck', 'board_push', 'board_ollie', 'board_bail', 'board_paddle'];
 const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3'];
 export const ROLES = {
@@ -47,7 +51,7 @@ export const ROLES = {
   // in-place walk, run, idle, sit, fall and jump; coloured per person from their look through an 8 x 1 palette
   casual: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     // the source is 1.885 m to the crown; in-place walk and run cover about 1.3 and 3.6 m/s
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
@@ -56,7 +60,7 @@ export const ROLES = {
   // re-skinned on to the casual man's rig, so he has the same clips (tools/characters/officer_blender.py)
   officer: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
@@ -64,7 +68,7 @@ export const ROLES = {
   // (tools/characters/officer2_blender.py); half the foot officers are him
   officer2: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
@@ -72,15 +76,24 @@ export const ROLES = {
   // (tools/characters/sophia_blender.py); about one woman in five who's drawn rigged is her, in her own clothes
   sophia: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.9, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true,
+  },
+  // (v1.2.9) a firefighter: the casual man's rig in fire kit, a helmet and reflective bands (cells 6 and 7 of the
+  // palette, look.band/band2), with his own 'hose' (braced on the branch) and 'hose_walk' clips
+  // (tools/characters/firefighter_blender.py)
+  firefighter: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup', 'hose', 'hose_walk'],
+    scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 55, hero: false, shadow: true, palette: true, grip: true,
   },
   // (v0.90) a woman on the street, up close: the Drive assets' base figure (Girl_Base) skinned on to the casual rig
   // (tools/characters/woman_blender.py) and dressed per person from the same palette
   woman: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch'], fidgets: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.92, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
   },
@@ -126,12 +139,13 @@ function bendBone(bone, body, x, y, z, ang) {
 // (v1.2.8) a figure taken back from the pool keeps its palette texture and its materials: only the eight colours are
 // written again, so nothing is compiled or bound anew
 function dress(slot, look = {}) {
-  const cols = [look.skin ?? 0xc98f6c, look.bald ? (look.skin ?? 0xc98f6c) : look.hair ?? 0x2e2018, look.top ?? 0x2b4b8c, look.legs ?? 0x1f2b44, SHOES[look.shoe | 0] ?? SHOES[0], 0x2a1c12, 0x808080, 0x808080];
+  const cols = [look.skin ?? 0xc98f6c, look.bald ? (look.skin ?? 0xc98f6c) : look.hair ?? 0x2e2018, look.top ?? 0x2b4b8c, look.legs ?? 0x1f2b44, SHOES[look.shoe | 0] ?? SHOES[0], 0x2a1c12, look.band ?? 0x808080, look.band2 ?? 0x808080];
   const old = slot.pal, d = old ? old.image.data : new Uint8Array(32);
   cols.forEach((c, i) => { d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255; });
   if (old) { old.needsUpdate = true; return; }
   const t = new DataTexture(d, 8, 1, RGBAFormat); t.colorSpace = SRGBColorSpace; t.magFilter = t.minFilter = NearestFilter; t.needsUpdate = true;
-  slot.body.traverse(n => { if (n.isMesh) { n.material = n.material.clone(); n.material.map = t; n.material.needsUpdate = true; } });
+  // (only the body, which is coloured from the palette: a helmet or the like keeps its own material)
+  slot.body.traverse(n => { if (n.isMesh && n.material.map) { n.material = n.material.clone(); n.material.map = t; n.material.needsUpdate = true; } });
   slot.pal = t;
 }
 // (v1.2.8) how many figures of one kind are kept, hidden, for the next passer-by of that kind: as many as can be shown
@@ -154,7 +168,13 @@ export class RiggedPeople {
       // (v1.2.8: only the model and its clips are kept, not the loader's whole asset: its parser held the file's JSON
       // (an object for every accessor, buffer view, channel and sampler, 56 thousand across the characters) and the
       // file's own bytes, for good)
-      new GLTFLoader().load('characters/' + role + '.glb', asset => this.templates.set(role, { scene: asset.scene, animations: asset.animations }), undefined, e => console.warn('Character load failed', role, e));
+      // (v1.2.9) a street role that can fight takes the shared fighting clips too (fight_rig.glb), before anyone's made
+      const own = new Promise((ok, no) => new GLTFLoader().load('characters/' + role + '.glb', ok, undefined, no));
+      const extra = ROLES[role]?.fight ? (this._fight ||= new Promise(ok => new GLTFLoader().load('characters/fight_rig.glb', a => ok(a.animations), undefined, e => { console.warn('Fight clips load failed', e); ok([]); }))) : Promise.resolve([]);
+      Promise.all([own, extra]).then(([asset, more]) => {
+        const have = new Set(asset.animations.map(c => c.name));
+        this.templates.set(role, { scene: asset.scene, animations: asset.animations.concat(more.filter(c => !have.has(c.name))) });
+      }, e => console.warn('Character load failed', role, e));
     }
     return this.templates.get(role);
   }
@@ -204,15 +224,27 @@ export class RiggedPeople {
     if (!R.hero && hurt(a) && slot.actions.fall) {
       const f = a.dead && !a.react ? 1 : Math.max(0, Math.min(1, a.fall || 0));
       if (f > 0.01 || slot.clip === 'fall' && f > 0.002) return { clip: 'fall', scale: 0, at: f };
-      return { clip: R.idle, scale: 1 };
+      // (v1.2.9) a punch or a kick taken on their feet: Cal's own reactions, to the face or doubled over the gut
+      const RT = a.react?.type;
+      if ((RT === 'jab' || RT === 'body' || RT === 'stagger') && slot.actions.react_face) {
+        if (slot.reactRef !== a.react) { slot.reactRef = a.react; const c = RT === 'body' ? 'react_gut' : RT === 'stagger' ? 'react_hit' : (Math.random() < 0.5 ? 'react_face' : 'react_face1'); return { clip: c, scale: 1.35, hold: true, restart: true, fade: 0.05 }; }
+        if (slot.lock > 0) { slot.lock -= dt; return { clip: slot.clip, scale: slot.scale }; }
+      }
+      return { clip: a.fight && slot.actions.bx_guard ? 'bx_guard' : R.idle, scale: 1 };
     }
     // (v0.99.5) a move parkour.js is playing (a vault, a climb, a roll...): its clip, from where it says, at its pace
     if (a.act && slot.actions[a.act.clip]) { const r = { clip: a.act.clip, scale: a.act.scale ?? 1, start: a.act.start, restart: slot.actId !== a.act.id, fade: a.act.fade }; slot.actId = a.act.id; slot.lock = 0; return r; }
     if(a.pose==='ride_cycle' && slot.actions.ride_cycle)return {clip:'ride_cycle',scale:a.pedal ?? 1};
+    // (v1.2.9) a firefighter on the hose (emergency.js carrying): braced on the branch, or walking it out
+    if (a.carrying && slot.actions.hose) return speed > 0.25 ? { clip: 'hose_walk', scale: Math.max(.6, Math.min(1.6, speed / R.walkSpeed)) } : { clip: 'hose', scale: 1 };
     if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};
-    // (v0.91) squared up in a fist fight (brawl.js): the jab as it's thrown, the guard between
-    if(a.punchT>0 && slot.actions.punch && slot.clip!=='punch')return {clip:'punch',scale:1.25,hold:true};
-    if(a.fight && slot.actions.guard && (a.speedNow||0)<1.2 && slot.lock<=0)return {clip:'guard',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
+    // (v1.2.9) squared up in a fist fight (brawl.js), with Cal's own moves: the blow brawl.js picked (started so it
+    // lands as the wind-up ends), a slip of his, and his guard between
+    if (!R.hero && a.atk && a.atkId !== slot.atkId && slot.actions[a.atk]) { slot.atkId = a.atkId; return { clip: a.atk, scale: 1, start: a.atkStart || 0, hold: true, restart: true, fade: 0.08 }; }
+    if (!R.hero && a.dodgeClip && a.dodgeId !== slot.dodgeId && slot.actions[a.dodgeClip]) { slot.dodgeId = a.dodgeId; return { clip: a.dodgeClip, scale: 1.25, hold: true, restart: true, fade: 0.06 }; }
+    // (v0.91) the jab as it's thrown, the guard between (a figure without Cal's clips)
+    if(a.punchT>0 && slot.actions.punch && !slot.actions.bx_jab && slot.clip!=='punch')return {clip:'punch',scale:1.25,hold:true};
+    if(a.fight && (slot.actions.bx_guard || slot.actions.guard) && (a.speedNow||0)<1.2 && slot.lock<=0)return {clip:slot.actions.bx_guard ? 'bx_guard' : 'guard',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
     if(a.pose==='ridestand')return {clip:R.idle,scale:1};
     if (a.previewClip) return { clip: slot.actions[a.previewClip] ? a.previewClip : R.idle, scale: 1 };
     slot.lock = Math.max(0, slot.lock - dt);
@@ -245,6 +277,7 @@ export class RiggedPeople {
     return { clip: R.idle, scale: 1 };
   }
   update(actors, cam, dt) {
+    this.frameNo = (this.frameNo || 0) + 1;
     const recs = this._recs ||= [], candidates = this._cands ||= []; candidates.length = 0;
     for (const a of actors) {
       if (!a.visible) continue;
@@ -291,7 +324,7 @@ export class RiggedPeople {
           action.time = (a.gaitPhase ?? a.phase ?? 0) / (2*Math.PI) * action.getClip().duration;
         if (previous) action.crossFadeFrom(previous, pick.fade ?? .15, false);
         slot.clip = pick.clip;
-        slot.lock = pick.hold ? action.getClip().duration / pick.scale - .15 : 0;
+        slot.lock = pick.hold ? (action.getClip().duration - (pick.start || 0)) / pick.scale - .15 : 0;
       }
       if (a.previewClip && R.once.includes(pick.clip) && !action.isRunning()) action.reset().play();
       action.timeScale = slot.scale = pick.scale;
@@ -322,7 +355,7 @@ export class RiggedPeople {
       if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
       // a passer-by rocked by a punch or a shot: the crowd figure's reaction (hitReactions.js) as bends of the spine,
       // chest and head, towards where the blow sends them, fading as they go down (the fall clip takes over)
-      if (!R.hero && a.react && slot.actions.fall) {
+      if (!R.hero && a.react && slot.actions.fall && !/^react_/.test(slot.clip)) {
         const P = reactionPose(a.react, _rp), w = 1 - Math.min(1, (a.fall || 0) * 1.6);
         if (w > 0.01) {
           const B = slot.bones ||= { sp: slot.body.getObjectByName('Spine'), s1: slot.body.getObjectByName('Spine_1') || slot.body.getObjectByName('Spine 1'), ch: slot.body.getObjectByName('Chest'), hd: slot.head };
@@ -334,6 +367,11 @@ export class RiggedPeople {
           bendBone(B.hd, slot.body, ax, 0, az, P.head * w);
           slot.extra = true;
         }
+      }
+      // (v1.2.9) where his hands are, for what he holds (emergency.js: the branch between them, the jet from it)
+      if (R.grip && a.carrying) {
+        const B = slot.hands ||= { l: slot.body.getObjectByName('hand_L'), r: slot.body.getObjectByName('hand_R') };
+        if (B.l && B.r) { slot.root.updateMatrixWorld(true); B.l.getWorldPosition(_hp); a.gripL = [_hp.x, _hp.y, _hp.z]; B.r.getWorldPosition(_hp); a.gripR = [_hp.x, _hp.y, _hp.z]; a.gripAt = this.frameNo; }
       }
       if (slot.helmet && slot.head) { slot.root.updateMatrixWorld(true); slot.head.getWorldPosition(_hp); slot.helmet.position.copy(_hp); slot.helmet.quaternion.copy(slot.root.quaternion); slot.helmet.scale.setScalar(a.look?.h || 1); }
     }
@@ -358,7 +396,7 @@ export class RiggedPeople {
       // shaders stay built)
       slot.root.visible = false; this.scene.remove(slot.root);
       slot.clip = undefined; slot.lock = 0; slot.still = 0; slot.scale = 1; slot.actId = undefined; slot.wait = undefined;
-      slot.lastX = slot.lastZ = slot.velSmooth = undefined; slot.fallHd = undefined;
+      slot.lastX = slot.lastZ = slot.velSmooth = undefined; slot.fallHd = undefined; slot.atkId = slot.dodgeId = slot.reactRef = undefined;
       list.push(slot); return;
     }
     slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });

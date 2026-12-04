@@ -1040,7 +1040,10 @@ export class Combat {
         G.audio?.play?.(m.kick ? 'kick' : 'punch', me.x, me.y + 0.6, me.z, 0.5);
         s.shake += 0.25;
       }
-      if (p) {
+      // (v1.2.9) squared up to him, they may slip it (brawl.js): it goes past
+      const dodged = p && !m.stamp && !m.heavy && G.brawl?.tryDodge?.(p, me);
+      if (dodged) G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.4);
+      if (p && !dodged) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
         G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.push || (m.heavy ? 2.2 : m.stamp ? 0.2 : 1), lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
         // (v0.91) still standing: they may fight back (brawl.js); an officer: that's an assault on the police
