@@ -1,4 +1,15 @@
 {
+ "cal_ladder_climb": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a2435e-f250-73a1-bd41-a2ee35debfa3",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
  "hyperw16_hq": {
   "done": true,
   "previewed": true,

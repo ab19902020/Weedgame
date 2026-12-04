@@ -10,7 +10,11 @@ results yourself:
 
 Every *.json in the jobs folder is a list of jobs ({"jobs": [...]}, run in file then list order). A job:
     id        unique name; also the ledger key, so a job is paid for once however many times the workflow runs
-    kind      "multi-image-to-3d" | "image-to-3d" | "text-to-3d" (preview, then refine) | "retexture"
+    kind      "multi-image-to-3d" | "image-to-3d" | "text-to-3d" (preview, then refine) | "retexture" |
+              "animation" (v1.3.7: one clip from Meshy's animation library put on a rigged character: rig_task_id, the
+              rigging task, which Meshy keeps for three days, and action_id, from GET v1/animations/library; only run
+              once the job says "approved": true; saved as <out>.glb, to be added to the character with
+              tools/characters/add-meshy-clip.mjs)
     images    (image kinds) repo paths of the reference images, sent as data URIs
     prompt    (text-to-3d) the model prompt; (retexture) the style prompt
     params    passed through to the create call (ai_model, topology, target_polycount, symmetry_mode, enable_pbr...)
@@ -33,9 +37,9 @@ KEY = os.environ.get('MESHY_API_KEY', '')
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LEDGER = ROOT / 'tools/meshy/ledger.json'
 # credits a task costs on Meshy-6 (docs.meshy.ai pricing; the balance before and after is logged too)
-COST = {'text-to-3d': 20, 'refine': 10, 'image-to-3d': 30, 'multi-image-to-3d': 30, 'retexture': 10}
+COST = {'text-to-3d': 20, 'refine': 10, 'image-to-3d': 30, 'multi-image-to-3d': 30, 'retexture': 10, 'animation': 3}
 ROUTE = {'text-to-3d': 'v2/text-to-3d', 'refine': 'v2/text-to-3d', 'image-to-3d': 'v1/image-to-3d',
-         'multi-image-to-3d': 'v1/multi-image-to-3d', 'retexture': 'v1/retexture'}
+         'multi-image-to-3d': 'v1/multi-image-to-3d', 'retexture': 'v1/retexture', 'animation': 'v1/animations'}
 BUDGET_S = float(os.environ.get('MESHY_BUDGET_S', 85 * 60))   # leave the workflow's own timeout some room
 T0 = time.monotonic()
 
@@ -136,6 +140,8 @@ def create(job, stage, prev=None):
     elif stage == 'retexture':
         body = {'input_task_id': job['input_task_id'], 'text_style_prompt': job['prompt'], **p} if job.get('input_task_id') else \
                {'model_url': job['model_url'], 'text_style_prompt': job['prompt'], **p}
+    elif stage == 'animation':
+        body = {'rig_task_id': job['rig_task_id'], 'action_id': int(job['action_id']), **p}
     else:
         raise SystemExit('unknown stage ' + stage)
     # (an optional field Meshy turns down is left out, one at a time in the order given, and the call made again: a
@@ -179,6 +185,16 @@ def stages(job):
 def finish(job, task, entry):
     out = ROOT / job['out']
     files = []
+    if job['kind'] == 'animation':
+        glb = (task.get('result') or {}).get('animation_glb_url')
+        if not glb: raise RuntimeError('no animation glb in the finished task')
+        n = download(glb, out.with_suffix('.glb')); files.append(out.with_suffix('.glb'))
+        print(f'  {job["id"]}: clip {n / 1e6:.1f} MB', flush=True)
+        meta = {k: job[k] for k in ('id', 'kind', 'action_id', 'name', 'rig_task_id') if k in job}
+        meta['tasks'] = [{'stage': t['stage'], 'id': t['id']} for t in entry['tasks']]
+        meta['finished'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        (out.parent / (out.name + '.json')).write_text(json.dumps(meta, indent=1) + '\n'); files.append(out.parent / (out.name + '.json'))
+        return files
     glb = (task.get('model_urls') or {}).get('glb')
     if not glb: raise RuntimeError('no glb in the finished task')
     n = download(glb, out.with_suffix('.glb')); files.append(out.with_suffix('.glb'))
@@ -223,6 +239,7 @@ def main():
             task = call('GET', ROUTE[ok[-1]['stage']] + '/' + urllib.parse.quote(ok[-1]['id'], safe=''))
             files = finish(j, task, e); e['done'] = True; save(); commit(f'Meshy jobs: {j["id"]} done', [LEDGER, *files]); continue
         st = stages(j)[len(ok)]
+        if st == 'animation' and not j.get('approved'): print(f'  {j["id"]}: waiting for approval', flush=True); continue
         if st == 'refine' and held(j):
             if not e.get('previewed'):
                 try: files = save_preview(j, ok[-1]['id'], e); save(); commit(f'Meshy jobs: {j["id"]} preview', [LEDGER, *files])

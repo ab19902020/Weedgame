@@ -7,6 +7,11 @@
 // somewhere had that root motion taken out when the rig was built and printed as a path; PATHS below are those paths
 // (forward and up, in metres, at 17 even steps through the clip), and a move here walks him along the same path, so
 // what the clip's feet and hands do matches where he goes.
+//
+// (v1.3.7) Walls, fences and hedges as well as buildings (obstacleAhead): a low one he vaults (on his own when he's
+// sprinting at it), a fence or a garden wall up to head height he jumps at, catches and goes over; a wall he runs at
+// on the slant he kicks off (a tic-tac: on his own at a sprint, or with the jump, in the air too), and in the air he
+// catches a ledge in reach. Ladders (ladders.js) he climbs up and down. The police on foot do the same (footChase.js).
 import { pointInRing } from './tiles.js';
 
 export const PATHS = {
@@ -21,6 +26,41 @@ const at = (arr, u) => { if (!arr) return 0; const x = Math.max(0, Math.min(1, u
 const GRAV = 19;               // a touch over g: game jumps feel floaty at 9.8
 const CLIMB_UP = 1.166 / 2;    // climb_wall's rise per second at time-scale 1
 const ROLL_FROM = 2.1;         // land_roll: the roll itself, after the run and the jump
+export const LADDER_UP = 1.0;   // m/s up a ladder (down is quicker)
+// (v1.3.7) 'ladder': Meshy's ladder climb loop on his rig (tools/characters/add-meshy-clip.mjs), which rises this
+// much a second at time-scale 1
+export const LADDER_CLIP = 0.341;
+
+// (v1.3.7) the nearest thing in the way ahead of (x, z, y) facing h, within reach: a building's wall, a wall or a tall
+// fence (tiles' two-point rings), or a breakable hedge, fence panel or garden wall (breakables.js). { d (to its line),
+// px pz (the nearest point), nx nz (out of it, towards the runner), top, base, rise (top above y), kind ('building',
+// 'wall', 'fence', 'hedge', 'lowwall'), depth (how thick), dot (how square on: 1 head on) } or null
+export function obstacleAhead(G, x, z, y, h, reach = 1.2, cone = 0.55) {
+  const fx = Math.cos(h), fz = Math.sin(h); let best = null;
+  const seg = (ax, az, bx, bz, top, base, kind, depth) => {
+    const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1; let t = ((x - ax) * vx + (z - az) * vz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = ax + vx * t, pz = az + vz * t, dx = px - x, dz = pz - z, d = Math.hypot(dx, dz), dot = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
+    if (d > reach + depth / 2 || dot < cone) return;
+    if (!best || d - depth / 2 < best.d - best.depth / 2) best = { d, px, pz, nx: -dx / (d || 1), nz: -dz / (d || 1), top, base, rise: top - y, kind, depth: Math.min(depth, 2), dot };
+  };
+  G.tiles.buildingsNear(x, z, reach + 1, (P, s, n, top, base) => {
+    if (top < y + 0.3 || base > y + 1.7) return;    // (under it, or over it: a bridge's parapet overhead)
+    if (n === 2) { seg(P[s * 2], P[s * 2 + 1], P[s * 2 + 2], P[s * 2 + 3], top, base, 'wall', 0.3); return; }
+    if (n < 3 || pointInRing(P, s, n, x, z)) return;
+    for (let i = 0, j = n - 1; i < n; j = i++) seg(P[(s + j) * 2], P[(s + j) * 2 + 1], P[(s + i) * 2], P[(s + i) * 2 + 1], top, base, 'building', 3);
+  });
+  const c = G.breakables ? (obstacleAhead._c ||= []) : null;
+  if (c) {
+    c.length = 0; G.breakables.gather(x, z, y, reach + 1, c);
+    for (const k of c) {
+      if (k.k !== 'wall') continue;
+      const e = k.b; if (e.kind === 4 || e.broken) continue;
+      const top = e.y + e.h; if (top < y + 0.3) continue;
+      seg(e.ax, e.az, e.bx, e.bz, top, e.y, e.kind === 7 ? 'hedge' : e.kind === 8 ? 'fence' : 'lowwall', e.T * 2);
+    }
+  }
+  return best;
+}
 
 export class Parkour {
   constructor(G) {
@@ -34,7 +74,7 @@ export class Parkour {
   get a() { return this.B.actor[this.B.active]; }
   play(clip, scale = 1, start = 0) { this.a.act = { clip, scale, start, id: ++this.id }; }
   stop() { this.s = null; if (!this.a.act?.owner) this.a.act = null; }
-  reset() { this.stop(); this.air = false; this.vy = 0; this.crouch = false; }
+  reset() { this.stop(); this.air = false; this.vy = 0; this.crouch = false; this.kicked = false; }
   // ------------------------------------------------------------------ what's around him
   // the highest roof under (x, z) at or below his feet (a step up allowed); null over open ground
   roofAt(x, z, y) {
@@ -78,15 +118,33 @@ export class Parkour {
   jump() {
     const G = this.G, B = this.B, me = B.me;
     if (me.vehicle || me.swimming || G.interiors?.at?.(me)) return false;
-    // on a wall: let go, kicking off it
-    if (this.s?.kind === 'climb' || this.s?.kind === 'grab') { this.letGo(); return true; }
+    // on a wall or a ladder: let go, kicking off it
+    if (this.s?.kind === 'climb' || this.s?.kind === 'grab' || this.s?.kind === 'ladder') { this.letGo(); return true; }
+    const sp = Math.hypot(B.vel.x, B.vel.z), h = sp > 0.5 ? Math.atan2(B.vel.z, B.vel.x) : me.heading;
+    // (v1.3.7) in the air: catch a ledge in reach, or kick off a wall beside him (once a jump)
+    if (this.air && !this.s) {
+      const o = obstacleAhead(G, me.x, me.z, me.y, h, 0.9, 0.2);
+      if (o && o.rise < 2.3 && o.rise > 0.4 && this.airT > 0.12) { this.grab(o); return true; }
+      if (o && !this.kicked) { this.kick(o, 4.6); return true; }
+      return true;
+    }
     if (this.s || this.air) return true;
-    const sp = Math.hypot(B.vel.x, B.vel.z), h = me.heading;
-    const w = this.wallAhead(me.x, me.z, me.y, h, sp > 2.5 ? 1.4 : 1.0);
+    // a ladder in front of him: up it
+    const L = G.ladders?.near(me.x, me.z, me.y, 0.95);
+    if (L && me.y < L.top - 1 && Math.cos(me.heading) * -L.nx + Math.sin(me.heading) * -L.nz > 0.2) { this.ladder(L, 1); return true; }
+    const w = obstacleAhead(G, me.x, me.z, me.y, me.heading, sp > 2.5 ? 1.4 : 1.0);
     if (w) {
-      // too tall to climb (a tower block): run at it and he flips off it instead
-      if (w.top - me.y > 16) { if (sp > 2) { this.path('wall_flip', 1.15, h); return true; } }
-      else { this.grab(w); return true; }
+      // low (a garden wall, a hedge, a railing): over it
+      if (w.rise <= 1.3 && sp > 1.2) { this.vaultOver(w); return true; }
+      // running at it on the slant: kick off it
+      if (w.dot < 0.8 && sp > 3 && w.rise > 1.3) { this.kick(w, 4.4); return true; }
+      // a fence or a wall to head height or so: catch the top and go over
+      if (w.kind !== 'building' && w.rise <= 2.9) { this.grab(w); return true; }
+      if (w.kind === 'building') {
+        // too tall to climb (a tower block): run at it and he flips off it instead
+        if (w.rise > 16) { if (sp > 2) { this.path('wall_flip', 1.15, me.heading); return true; } }
+        else { this.grab(w); return true; }
+      }
     }
     if (sp > 3 && this.carAhead(me.x, me.z, me.y, h)) { this.path('vault', 1.45, h, { cars: false }); return true; }
     if (this.crouch && sp < 0.6) { this.crouch = false; this.s = { kind: 'hold', t: 0, dur: 2.2 / 1.15 }; this.play('backflip', 1.15); return true; }
@@ -101,10 +159,57 @@ export class Parkour {
     const B = this.B, me = B.me;
     if (me.vehicle || me.swimming || this.s || this.air) return;
     const sp = Math.hypot(B.vel.x, B.vel.z);
+    // (v1.3.7) on a roof by the top of a ladder: down it
+    const L = this.G.ladders?.near(me.x, me.z, me.y, 1.3);
+    if (L && Math.abs(me.y - L.top) < 0.6) { this.ladder(L, -1); return; }
     if (sp > 3.4) { this.crouch = false; this.path('slide', 1, me.heading); return; }
     this.crouch = !this.crouch;
   }
+  // (v1.3.7) running flat out: low things in the way he vaults without being asked, and a wall he runs at on the
+  // slant he pushes off (player.js walk, every frame he's on his feet with nothing else going on)
+  auto(dt, run) {
+    const G = this.G, B = this.B, me = B.me;
+    this.autoT = Math.max(0, (this.autoT || 0) - dt);
+    if (this.s || this.air || this.crouch || this.autoT > 0 || !run || me.vehicle || me.swimming) return;
+    const sp = Math.hypot(B.vel.x, B.vel.z); if (sp < 4) return;
+    this.autoT = 0.08;
+    const h = Math.atan2(B.vel.z, B.vel.x), o = obstacleAhead(G, me.x, me.z, me.y, h, 1.05, 0.3);
+    if (!o) return;
+    if (o.dot > 0.75 && o.rise > 0.3 && o.rise <= 1.25 && o.d - o.depth / 2 < 1.05) { this.vaultOver(o); return; }
+    if (o.dot > 0.45 && o.dot < 0.82 && o.rise > 1.3 && o.d - Math.min(o.depth, 0.3) / 2 < 0.62) { this.kick(o, 3.2); this.autoT = 0.7; }
+  }
   // ------------------------------------------------------------------ the moves
+  // over something low (a garden wall, a hedge, a railing, a fence panel): square on to it, the vault, and while he's
+  // going over it nothing that low stops him (player.js takes his height for the walls as clear)
+  vaultOver(o) {
+    const h = Math.atan2(-o.nz, -o.nx);
+    this.path('vault', 1.45, h, { cars: false });
+    // (the clip stands a moment once it's over: cut there and he runs on)
+    this.s.clear = o.top + 0.05; this.s.clearTo = 0.85; this.s.cut = 0.7; this.s.carry = true;
+    this.B.me.heading = h;
+  }
+  // a push off a wall (a tic-tac): the speed into it turned away from it, along it and out, and a hop up
+  kick(o, up) {
+    const B = this.B, me = B.me, vn = B.vel.x * o.nx + B.vel.z * o.nz;
+    let tx = B.vel.x - vn * o.nx, tz = B.vel.z - vn * o.nz; const tl = Math.hypot(tx, tz), sp = Math.max(4, Math.hypot(B.vel.x, B.vel.z));
+    if (tl > 0.3) { tx = tx / tl * sp * 0.9; tz = tz / tl * sp * 0.9; } else { tx = 0; tz = 0; }
+    const out = tl > 0.3 ? 2.6 : 3.6;
+    B.vel.x = tx + o.nx * out; B.vel.z = tz + o.nz * out;
+    this.stop(); this.air = true; this.airT = 0; this.vy = up; this.peak = me.y; this.kicked = true;
+    me.heading = Math.atan2(B.vel.z, B.vel.x);
+    this.play('jump_run', 1.7, 0.35);
+    this.G.haptics?.rumble?.(0.3, 0.2, 60);
+    try { this.G.audio?.play?.('swing', me.x, me.y, me.z, 0.3); } catch (e) { }   // (a whoosh off the wall)
+  }
+  // on to a ladder: up it (dir 1) from the bottom, or down it (-1) from the roof
+  ladder(L, dir) {
+    const me = this.B.me, h = Math.atan2(-L.nz, -L.nx);
+    this.air = false; this.vy = 0;
+    this.s = { kind: 'ladder', L, h, x: L.x + L.nx * 0.3, z: L.z + L.nz * 0.3, dir };
+    if (dir < 0) me.y = Math.min(me.y, L.top - 1.4);
+    me.heading = h; this.B.vel.x = this.B.vel.z = 0;
+    this.play('ladder', dir * LADDER_UP / LADDER_CLIP);
+  }
   path(clip, scale, h, o = {}) {
     const me = this.B.me, P = PATHS[clip], u0 = (o.from || 0) / P.dur;
     this.s = { kind: 'path', clip, P, t: 0, u0, dur: P.dur * (1 - u0) / scale, x0: me.x, z0: me.z, hx: Math.cos(h), hz: Math.sin(h), h, f0: at(P.f, u0), cars: o.cars !== false };
@@ -119,7 +224,8 @@ export class Parkour {
   }
   letGo() {
     const s = this.s, B = this.B;
-    B.vel.x = (s.w?.nx ?? -Math.cos(B.me.heading)) * 2.4; B.vel.z = (s.w?.nz ?? -Math.sin(B.me.heading)) * 2.4;
+    const n = s.w || s.L;
+    B.vel.x = (n?.nx ?? -Math.cos(B.me.heading)) * 2.4; B.vel.z = (n?.nz ?? -Math.sin(B.me.heading)) * 2.4;
     this.stop(); this.air = true; this.vy = 2.5; this.airT = 0; this.peak = B.me.y;
     this.play('run_upstairs', 1.2);
   }
@@ -133,7 +239,7 @@ export class Parkour {
       const nx = s.x0 + s.hx * f, nz = s.z0 + s.hz * f;
       B.vel.x = (nx - me.x) / Math.max(dt, 1e-3); B.vel.z = (nz - me.z) / Math.max(dt, 1e-3);
       me.heading = s.h;
-      if (u >= 1) { this.stop(); const run = Math.hypot(input.axis().x, input.axis().y) > 0.3; B.vel.x = run ? s.hx * 2 : 0; B.vel.z = run ? s.hz * 2 : 0; }
+      if (u >= (s.cut || 1)) { this.stop(); const run = Math.hypot(input.axis().x, input.axis().y) > 0.3, v = s.carry ? 5 : 2; B.vel.x = run ? s.hx * v : 0; B.vel.z = run ? s.hz * v : 0; }
       return [nx, nz];
     }
     if (s.kind === 'grab') {
@@ -150,7 +256,23 @@ export class Parkour {
       me.y += up * dt; me.heading = s.h; B.vel.x = B.vel.z = 0;
       // hands over the top: up and on to it
       if (me.y + 1.75 >= s.w.top) {
-        this.s = { kind: 'mantle', t: 0, dur: 0.75, y0: me.y, y1: s.w.top, x0: s.x, z0: s.z, x1: s.w.px - s.w.nx * 0.55, z1: s.w.pz - s.w.nz * 0.55, h: s.h };
+        // (over a wall or a fence, on beyond it: he drops down the far side)
+        const over = s.w.kind && s.w.kind !== 'building' ? s.w.depth / 2 + 0.5 : 0.55;
+        this.s = { kind: 'mantle', t: 0, dur: s.w.kind && s.w.kind !== 'building' ? 0.55 : 0.75, y0: me.y, y1: s.w.top, x0: s.x, z0: s.z, x1: s.w.px - s.w.nx * over, z1: s.w.pz - s.w.nz * over, h: s.h };
+        this.play('run_upstairs', 1.6, 0.25);
+      }
+      return [s.x, s.z];
+    }
+    if (s.kind === 'ladder') {
+      // stick forward climbs, back goes down, nothing holds on; down at the bottom, he steps off; up at the top, over on
+      // to the roof; the jump lets go
+      const ax = input.axis(), want = ax.y < -0.3 ? 1 : ax.y > 0.3 ? -1 : 0, L = s.L;
+      const v = want > 0 ? LADDER_UP : want < 0 ? -LADDER_UP * 1.4 : 0;
+      me.y += v * dt; me.heading = s.h; B.vel.x = B.vel.z = 0;
+      if (this.a.act) this.a.act.scale = v / LADDER_CLIP;
+      if (me.y <= L.base + 0.02 && want < 0) { me.y = L.base; this.stop(); return [s.x + L.nx * 0.15, s.z + L.nz * 0.15]; }
+      if (me.y + 1.3 >= L.top) {
+        this.s = { kind: 'mantle', t: 0, dur: 0.7, y0: me.y, y1: L.top, x0: s.x, z0: s.z, x1: L.wx - L.nx * 0.7, z1: L.wz - L.nz * 0.7, h: s.h };
         this.play('run_upstairs', 1.6, 0.25);
       }
       return [s.x, s.z];
@@ -180,7 +302,7 @@ export class Parkour {
   }
   land(drop) {
     const G = this.G, B = this.B, me = B.me;
-    this.air = false; this.vy = 0;
+    this.air = false; this.vy = 0; this.kicked = false;
     if (this.s?.kind === 'path') return;
     const sp = Math.hypot(B.vel.x, B.vel.z);
     // from high up: he rolls out of it (and it hurts from very high)

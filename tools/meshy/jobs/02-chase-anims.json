@@ -1,0 +1,104 @@
+{
+ "about": "v1.3.7: Meshy library clips for foot chases, on Cal's Meshy rig (rigging task 01a23cf7-b1d9-70a7-8674-d0166574aa78, which Meshy keeps until 6 December 2026; after that he has to be rigged again, 5 credits, and rig_task_id changed). 3 credits each. The ladder climb was bought by hand and is in the ledger; the rest wait for credits and for \"approved\": true. Each one is then added to Cal with tools/characters/add-meshy-clip.mjs and to the police with tools/characters/fight_retarget.py ... chase.",
+ "jobs": [
+  {
+   "id": "cal_ladder_climb",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 438,
+   "name": "Ladder Climb Loop",
+   "out": "source-assets/supplied/characters/meshy-anims/ladder",
+   "approved": true
+  },
+  {
+   "id": "cal_ladder_mount",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 436,
+   "name": "Ladder Mount Start",
+   "out": "source-assets/supplied/characters/meshy-anims/ladder_on",
+   "approved": false
+  },
+  {
+   "id": "cal_ladder_finish",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 435,
+   "name": "Ladder Climb Finish",
+   "out": "source-assets/supplied/characters/meshy-anims/ladder_off",
+   "approved": false
+  },
+  {
+   "id": "cal_wall_run",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 445,
+   "name": "Diagonal Wall Run",
+   "out": "source-assets/supplied/characters/meshy-anims/wall_run",
+   "approved": false
+  },
+  {
+   "id": "cal_wall_push",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 407,
+   "name": "Wall Push Jump and Flip",
+   "out": "source-assets/supplied/characters/meshy-anims/wall_push",
+   "approved": false
+  },
+  {
+   "id": "cal_hop_over",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 471,
+   "name": "Jump Over Obstacle",
+   "out": "source-assets/supplied/characters/meshy-anims/hop_over",
+   "approved": false
+  },
+  {
+   "id": "cal_parkour_vault",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 429,
+   "name": "Parkour Vault",
+   "out": "source-assets/supplied/characters/meshy-anims/pk_vault",
+   "approved": false
+  },
+  {
+   "id": "cal_drop_wall",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 493,
+   "name": "Jump Down from Wall",
+   "out": "source-assets/supplied/characters/meshy-anims/drop_wall",
+   "approved": false
+  },
+  {
+   "id": "cal_climb_down",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 497,
+   "name": "Climbing Down Wall",
+   "out": "source-assets/supplied/characters/meshy-anims/climb_down",
+   "approved": false
+  },
+  {
+   "id": "cal_slide_light",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 516,
+   "name": "Slide Light",
+   "out": "source-assets/supplied/characters/meshy-anims/slide_light",
+   "approved": false
+  },
+  {
+   "id": "cal_sudden_stop",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 531,
+   "name": "Sprint and Sudden Stop",
+   "out": "source-assets/supplied/characters/meshy-anims/sprint_stop",
+   "approved": false
+  }
+ ]
+}

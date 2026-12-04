@@ -32,6 +32,7 @@ are used as the owner's assets.
 | `D3D-LoPolyPeopleVol1-Sample-*.zip` | a low-poly person (Maya, 3ds Max/V-Ray and Atlo scenes) | no: no format outside those programs |
 | `Demon.fbx` | a monster creature | no: nothing in a Berkshire town for it |
 | `rat.rar` | a rat (a static 212-vertex mesh) | no: the game's rats (wildlife) are animated and already more detailed |
+| `meshy-anims/ladder_climb.glb` | Meshy's animation library "Ladder Climb Loop" (action 438) on Cal's Meshy rig, bought v1.3.7 (3 credits) | v1.3.7: Cal's and the police's `ladder` clip (tools/characters/add-meshy-clip.mjs, then fight_retarget.py ... chase) |
 
 ## furniture/
 
