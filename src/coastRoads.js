@@ -27,11 +27,11 @@ function validateCurve(I,sites,roads,a,goal,side,walk=false){
  let left=false,arc=0,earth=0;const half=walk?1:ROAD/2+PAVE;
  for(let i=0;i<p.length;i++){
   const q=p[i];if(i)arc+=dist(p[i-1],q);
-  if(mapped(I,q[0],q[2])){if(left||arc>48||a.generated)return null;q[1]=a.p[1];continue;}
+  if(mapped(I,q[0],q[2])){if(left||arc>64||a.generated)return null;q[1]=a.p[1];continue;}
   left=true;const s=I.sampleCoast(q[0],q[2]);
   if(s.y<I.seaY+1.1||s.riverCh>.12||s.lc===4||!I.isCoastTile(Math.floor(q[0]/TILE)+'_'+Math.floor(q[2]/TILE)))return null;
   if(sites.some(s=>atSite(s,q[0],q[2],half+3)))return null;
-  if(i>4&&roads.nearest(q[0],q[2],half+3))return null;
+  if(arc>24&&roads.nearest(q[0],q[2],half+2))return null;
   const prev=p[Math.max(0,i-1)],next=p[Math.min(p.length-1,i+1)],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
   if(i>0&&i<p.length-1){
    const d1=[q[0]-prev[0],q[2]-prev[2]],d2=[next[0]-q[0],next[2]-q[2]];
@@ -45,12 +45,12 @@ function validateCurve(I,sites,roads,a,goal,side,walk=false){
   q[1]=s.y;
  }
  if(!left)return null;
- const graded=gradeProfile(p,a.p[1],goal[1],walk?.22:GRADE,walk?4:7);if(!graded)return null;
+ const graded=gradeProfile(p,a.p[1],goal[1],walk?.25:GRADE,walk?6:9);if(!graded)return null;
  for(let i=0;i<p.length;i++)earth+=Math.abs(p[i][1]-graded[i][1]);
  return {p:graded,cost:arc+earth*.9};
 }
 export class CoastRoadIndex{
- constructor(){this.segments=[];this.cells=new Map();this.tiles=new Map();this.paths=[];this.report=[];}
+ constructor(){this.segments=[];this.cells=new Map();this.tiles=new Map();this.paths=[];this.report=[];this.turns=[];this.turnCells=new Map();}
  add(p,width,walk=false){
   this.paths.push({p,width,walk});
   const side=walk?0:PAVE;
@@ -69,8 +69,13 @@ export class CoastRoadIndex{
   for(const id of ids){const s=this.segments[id],a=s.a,b=s.b,dx=b[0]-a[0],dz=b[2]-a[2],f=clamp(((x-a[0])*dx+(z-a[2])*dz)/(dx*dx+dz*dz||1),0,1),d=(x-a[0]-f*dx)**2+(z-a[2]-f*dz)**2;if(d<bd){bd=d;best={d:Math.sqrt(d),y:a[1]+(b[1]-a[1])*f,s};}}
   return best;
  }
- grade(x,z,y){const q=this.nearest(x,z);if(!q)return y;const h=q.s.width/2+q.s.side+1,t=clamp((q.d-h)/12,0,1);return q.y+(y-q.y)*t*t*(3-2*t);}
- clear(x,z,r=0){const q=this.nearest(x,z,20);return !!q&&q.d<q.s.width/2+q.s.side+r;}
+ addTurn(p,dx,dz,r=6.5){
+  const turn={p,dx,dz,r};this.turns.push(turn);
+  for(let x=Math.floor((p[0]-r-12)/32);x<=Math.floor((p[0]+r+12)/32);x++)for(let z=Math.floor((p[2]-r-12)/32);z<=Math.floor((p[2]+r+12)/32);z++){const k=x+','+z;if(!this.turnCells.has(k))this.turnCells.set(k,[]);this.turnCells.get(k).push(turn);}
+ }
+ turnAt(x,z){let best=null,bd=Infinity;for(const t of this.turnCells.get(Math.floor(x/32)+','+Math.floor(z/32))||[]){const d=Math.hypot(x-t.p[0],z-t.p[2]);if(d<bd){bd=d;best={t,d};}}return best;}
+ grade(x,z,y){const q=this.nearest(x,z);if(q){const h=q.s.width/2+q.s.side+1,t=clamp((q.d-h)/12,0,1);y=q.y+(y-q.y)*t*t*(3-2*t);}const u=this.turnAt(x,z);if(u){const t=clamp((u.d-u.t.r-1)/10,0,1);y=u.t.p[1]+(y-u.t.p[1])*t*t*(3-2*t);}return y;}
+ clear(x,z,r=0){const q=this.nearest(x,z,20),u=this.turnAt(x,z);return !!(q&&q.d<q.s.width/2+q.s.side+r||u&&u.d<u.t.r+r);}
 }
 // Only splice genuine dead-end road nodes (not arbitrary mid-edge points or motorways).
 function entries(net,I){
@@ -81,7 +86,7 @@ function entries(net,I){
   const s=net.pstart[e],c=net.pcount[e];if(c<2)continue;
   const rev=(h[0]&1)!==0,j=(s+(rev?c-1:0))*3,k=(s+(rev?c-2:1))*3;
   const p=[P[j],P[j+1],P[j+2]],dx=p[0]-P[k],dz=p[2]-P[k+2],l=Math.hypot(dx,dz)||1;
-  let edge=false;for(let d=8;d<=48;d+=8)if(!mapped(I,p[0]+dx/l*d,p[2]+dz/l*d)){edge=true;break;}
+  let edge=false;for(let d=8;d<=64;d+=8)if(!mapped(I,p[0]+dx/l*d,p[2]+dz/l*d)){edge=true;break;}
   if(edge)out.push({n,p,dx:dx/l,dz:dz/l,generated:false});
  }
  return out;
@@ -114,7 +119,7 @@ export function connectCoast(net,I,sites,beaches){
  const goals=sites.map(s=>({id:s.id,name:s.street,site:s,x:s.cx-s.ay[0]*(s.D/2+15),z:s.cz-s.ay[1]*(s.D/2+15)})).concat(beaches.map(b=>({...b,beach:true})));
  for(const goal of goals){
   const bound=I.sampleBoundary(goal.x,goal.z),opts=[];
-  const setbacks=goal.beach?[34,62,96,135,180,230]:[0];
+  const setbacks=goal.beach?[34,62,96,135,180,230]:[0,12,24];
   for(const back of setbacks){
    const x=goal.x-bound.nx*back,z=goal.z-bound.nz*back;if(mapped(I,x,z))continue;
    const s=I.sampleCoast(x,z);if(s.y<I.seaY+2||s.lc===4||s.riverCh>.1)continue;
@@ -122,10 +127,10 @@ export function connectCoast(net,I,sites,beaches){
   }
   let best=null;
   for(const g of opts){
-   const cand=nodes.filter(a=>dist(a.p,g)<850&&dist(a.p,g)>12).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,18);
+   const cand=nodes.filter(a=>dist(a.p,g)<1350&&dist(a.p,g)>12).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,28);
    for(const a of cand){
     if(!a.generated&&((g[0]-a.p[0])*a.dx+(g[2]-a.p[2])*a.dz)<-12)continue;
-    for(const side of [0,45,-45,95,-95,155,-155]){
+    for(const side of [0,25,-25,45,-45,95,-95,155,-155,230,-230]){
      const q=validateCurve(I,sites,roads,a,g,side);if(!q)continue;const cost=q.cost+Math.hypot(g[0]-goal.x,g[2]-goal.z)*2.5;
      if(!best||cost<best.cost)best={...q,a,cost};
      if(side===0)break;
@@ -139,7 +144,15 @@ export function connectCoast(net,I,sites,beaches){
    const q=I.sampleCoast(goal.x,goal.z),g=[goal.x,q.y,goal.z];
    for(const side of [0,30,-30,65,-65]){const p=validateCurve(I,sites,roads,b,g,side,true);if(p){add(b,p.p,goal.name+' beach access',true);access=true;break;}}
   }
-  roads.report.push({id:goal.id,name:goal.name,connected:true,walkAccess:goal.beach?access:null,node:b.n,length:Math.round(best.p.slice(1).reduce((l,p,i)=>l+dist(best.p[i],p),0))});
+  // A road ending at the seafront has a proper turning head, only when its whole footprint is dry and clear.
+  const radius=goal.beach?8:6.5;
+  let turnOK=true;
+  for(let k=0;k<16;k++){const a=k*Math.PI/8,x=b.p[0]+Math.cos(a)*(radius+1),z=b.p[2]+Math.sin(a)*(radius+1);
+   if(mapped(I,x,z)||sites.some(s=>atSite(s,x,z,1))){turnOK=false;break;}
+   const q=I.sampleCoast(x,z);if(q.y<I.seaY+1.4||q.riverCh>.12||Math.abs(q.y-b.p[1])>2.4){turnOK=false;break;}
+  }
+  if(turnOK)roads.addTurn(b.p,b.dx,b.dz,radius);
+  roads.report.push({id:goal.id,name:goal.name,connected:true,turnaround:turnOK,walkAccess:goal.beach?access:null,node:b.n,length:Math.round(best.p.slice(1).reduce((l,p,i)=>l+dist(best.p[i],p),0))});
  }
  append(net,links);I.coastRoads=roads;net.coastAccess=roads.report;return roads;
 }
@@ -151,7 +164,7 @@ function quad(o,a,b,c,d,type){
 function merge(old,o){if(!o.position.length)return old;const out={count:(old?.count||0)+o.position.length/3};for(const k of ['position','normal','uv','extra']){const a=old?.[k]||[],b=new Float32Array(a.length+o[k].length);b.set(a);b.set(o[k],a.length);out[k]=b;}return out;}
 export function dressCoastTile(d,roads){
  if(!roads?.tiles.has(d.key)&&!roads?.cells.has(Math.floor(d.ox/32)+','+Math.floor(d.oz/32))){
-  let hit=false;for(let i=0;i<8&&!hit;i++)for(let j=0;j<8;j++)if(roads?.cells.has((d.ox/32+i)+','+(d.oz/32+j))){hit=true;break;}if(!hit)return d;
+  let hit=false;for(let i=0;i<8&&!hit;i++)for(let j=0;j<8;j++)if(roads?.cells.has((d.ox/32+i)+','+(d.oz/32+j))||roads?.turnCells.has((d.ox/32+i)+','+(d.oz/32+j))){hit=true;break;}if(!hit)return d;
  }
  const H=d.heights,T=d.terrain,ox=d.ox,oz=d.oz;
  for(let j=0;j<65;j++)for(let i=0;i<65;i++){const k=j*65+i;H[k]=roads.grade(ox+i*4,oz+j*4,H[k]);}
@@ -159,13 +172,22 @@ export function dressCoastTile(d,roads){
   const x=T.position[i],z=T.position[i+2],ix=Math.round(x/4),iz=Math.round(z/4);if(ix<0||iz<0||ix>64||iz>64)continue;
   const k=iz*65+ix;T.position[i+1]=H[k];const a=Math.max(0,ix-1),b=Math.min(64,ix+1),c=Math.max(0,iz-1),e=Math.min(64,iz+1),dx=(H[iz*65+b]-H[iz*65+a])/((b-a)*4),dz=(H[e*65+ix]-H[c*65+ix])/((e-c)*4),l=Math.hypot(dx,1,dz);T.normal.set([-dx/l,1/l,-dz/l],i);
  }
- for(let j=0;j<128;j++)for(let i=0;i<128;i++){const q=roads.nearest(ox+i*2+1,oz+j*2+1,9);if(q&&q.d<q.s.width/2+q.s.side)d.lc[j*128+i]=q.s.walk?10:q.d<q.s.width/2?1:2;}
+ for(let j=0;j<128;j++)for(let i=0;i<128;i++){const q=roads.nearest(ox+i*2+1,oz+j*2+1,9);const u=roads.turnAt(ox+i*2+1,oz+j*2+1);if(u&&u.d<u.t.r)d.lc[j*128+i]=1;else if(q&&q.d<q.s.width/2+q.s.side)d.lc[j*128+i]=q.s.walk?10:q.d<q.s.width/2?1:2;}
  if(d.trees){const out=[];for(let i=0;i<d.trees.length;i+=4)if(!roads.clear(ox+d.trees[i],oz+d.trees[i+2],3))out.push(...d.trees.subarray(i,i+4));d.trees=new Float32Array(out);}
  const ground=mesh(),mark=mesh();
  for(const s of roads.tiles.get(d.key)||[]){
   const pt=(p,n,w,lift)=>[p[0]+n[0]*w-ox,p[1]+lift,p[2]+n[1]*w-oz],strip=(o,w1,w2,lift,type)=>quad(o,pt(s.a,s.na,w1,lift),pt(s.b,s.nb,w1,lift),pt(s.b,s.nb,w2,lift),pt(s.a,s.na,w2,lift),type);
   const h=s.width/2;strip(ground,-h,h,.075,s.walk?3:0);
   if(!s.walk){strip(ground,-h-PAVE,-h,.16,1);strip(ground,h,h+PAVE,.16,1);}
+ }
+ // Turnaround geometry shares the graded level; never block a junction with a ring of kerbs.
+ for(const t of roads.turns){
+  if(Math.floor(t.p[0]/256)+'_'+Math.floor(t.p[2]/256)!==d.key)continue;
+  const at=(a,r,y)=>[t.p[0]-ox+Math.cos(a)*r,t.p[1]+y,t.p[2]-oz+Math.sin(a)*r];
+  for(let i=0;i<24;i++){const a=i*Math.PI/12,b=(i+1)*Math.PI/12,centre=at(0,0,.08),p=at(a,t.r,.08),q=at(b,t.r,.08);
+   // Slightly above asphalt where the road meets the turning head.
+   quad(ground,centre,p,q,centre,0);
+  }
  }
  d.ground=merge(d.ground,ground);return d;
 }
