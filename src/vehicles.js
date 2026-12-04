@@ -1,7 +1,7 @@
 // Procedural, instanced vehicles. Simulation owns vehicle state; this module only draws.
 import { measureLamps, calibratedLamps } from './lampMeasure.js';
 import * as THREE from 'three/webgpu';
-import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, texture, uv, dot, uniform } from 'three/tsl';
+import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, texture, uv, dot, uniform, normalMap } from 'three/tsl';
 import { motorcycleMesh } from './motorcycles.js';
 import { BIKE_SKINS, skinFor } from './glbBikes.js';
 import { U, cloudShadow } from './env.js';
@@ -91,12 +91,14 @@ export const MODELS = {
   // its track set by hand: its wheels come as axle pairs, which the bake can't measure across)
   audir8: { L: 4.43, W: 1.94, H: 1.26, wb: 2.61, wr: 0.34, wx: -0.11, track: 1.61, prof: 'saloon', max: 8, mass: 1620, pack: 'audir8', like: 'sports', set: 'extras', hueMask: true, far: 'saloon' },
   vwt1: { L: 4.28, W: 1.75, H: 1.83, wb: 2.35, wr: 0.31, wx: -0.05, track: 1.38, prof: 'van', max: 14, mass: 1150, pack: 'vwt1', like: 'van', set: 'extras', far: 'van' },
-  // v1.3.3 (www/vehicles/meshycars.*, tools/vehicles/bake-meshy-cars.sh): three cars made with Meshy's text-to-3D, each
-  // in its own texture with its paint keyed for the respray (hueMask): a W16 hypercar (its carbon stays black), a
-  // long-wheelbase luxury saloon and a luxury grand tourer
-  hyperw16: { L: 4.46, W: 2.1, H: 1.28, wb: 2.65, wr: 0.39, wx: -0.06, track: 1.76, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars', hueMask: true, far: 'saloon' },
-  lux_saloon: { L: 5.27, W: 2.18, H: 1.62, wb: 3.24, wr: 0.4, wx: 0.24, track: 1.75, prof: 'saloon', max: 10, mass: 2600, pack: 'lux_saloon', like: 'saloon', set: 'meshycars', hueMask: true, far: 'saloon' },
-  lux_tourer: { L: 4.81, W: 2.17, H: 1.49, wb: 2.87, wr: 0.4, wx: 0.07, track: 1.84, prof: 'saloon', max: 8, mass: 2250, pack: 'lux_tourer', like: 'sports', set: 'meshycars', hueMask: true, far: 'saloon' },
+  // v1.3.3 (www/vehicles/meshycars.*, tools/vehicles/bake-meshy-cars.sh): three cars made with Meshy's text-to-3D; v1.3.4
+  // made again from scratch at 300,000 triangles with PBR maps and baked at 52,000-60,000 (6,000 beyond the far-LOD
+  // distance), each with its own colour, normal and metallic-roughness maps and its paint sorted triangle by triangle
+  // (part 3): a W16 hypercar (blue, its carbon stays black), a long-wheelbase luxury saloon (black, chrome trim) and a
+  // luxury grand tourer (silver). No stand-in model far away (def.far): each has its own light body for that
+  hyperw16: { L: 4.47, W: 2.09, H: 1.21, wb: 2.55, wr: 0.36, wx: -0.09, track: 1.72, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars' },
+  lux_saloon: { L: 5.27, W: 2.18, H: 1.64, wb: 3.37, wr: 0.43, wx: 0.16, track: 1.77, prof: 'saloon', max: 10, mass: 2600, pack: 'lux_saloon', like: 'saloon', set: 'meshycars' },
+  lux_tourer: { L: 4.81, W: 2.12, H: 1.4, wb: 2.76, wr: 0.4, wx: 0.13, track: 1.73, prof: 'saloon', max: 8, mass: 2250, pack: 'lux_tourer', like: 'sports', set: 'meshycars' },
   cashtruck: { L: 6.52, W: 2.34, H: 3.05, wb: 3.99, wr: 0.44, wx: -0.2, track: 1.68, prof: 'van', max: 2, mass: 9500, pack: 'cashtruck', like: 'van', set: 'trucks', armoured: true, work: true, noTraffic: true },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
@@ -106,7 +108,10 @@ PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomMo
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
 // keeps the texture's colours), dark glass, and lamps that light with the car's lights and brakes (front +x)
 // (full: the real/sports/super cars, whose 'paint' part (3) takes the car's paint in full, keeping its light and shade)
-function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
+// (maps, v1.3.4: a car with its own normal map and metallic-roughness map (green roughness, blue metalness, as glTF):
+// the normal map is read without tangents (three.js builds the frame from screen-space derivatives: no 9th vertex
+// buffer), and the trim takes the map's roughness and metalness, the paint keeping the game's own finishes)
+function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, maps = null) {
   // v0.69/v0.75: MeshPhysicalNodeMaterial so every pack car supports Solid, Metallic, Pearlescent, Matte, Satin & Chrome
   const m = new THREE.MeshPhysicalNodeMaterial({
     roughness: full ? 0.34 : 0.44,
@@ -164,9 +169,11 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   m.colorNode = col.mul(cloudShadow(positionWorld));
   const wetGloss = U.wet.mul(paintMask.add(body.mul(0.5))).mul(0.08);
   const custPaint = paintMask.mul(cu.isCust);
-  const baseRough = mix(float(full ? 0.48 : 0.46), float(0.34), paintMask);
+  const mr = maps?.mr ? texture(maps.mr, uv()) : null;
+  if (maps?.n) m.normalNode = normalMap(texture(maps.n, uv()), vec2(maps.nScale ?? 1));
+  const baseRough = mix(mr ? mr.g.max(0.06) : float(full ? 0.48 : 0.46), float(0.34), paintMask);
   m.roughnessNode = mix(mix(mix(mix(baseRough, cu.rough, custPaint).sub(wetGloss).max(0.08), float(0.10), glass), float(0.18), lamp), float(0.93), burnt);
-  const baseMetal = mix(float(full ? 0.12 : 0.10), float(0.24), paintMask);
+  const baseMetal = mix(mr ? mr.b : float(full ? 0.12 : 0.10), float(0.24), paintMask);
   m.metalnessNode = mix(mix(baseMetal, cu.metal, custPaint), float(0.0), glass.add(lamp).min(1)).mul(float(1).sub(burnt.mul(0.85)));
   const baseCoat = full ? paintMask.mul(0.45).add(glass.mul(0.65)).add(lamp.mul(0.45)).add(body.mul(0.14)).min(1) : paintMask.mul(0.22).add(glass.mul(0.55)).min(1);
   m.clearcoatNode = mix(baseCoat, cu.coat, custPaint).mul(float(1).sub(burnt));
@@ -329,28 +336,42 @@ export class VehicleRenderer {
   loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); this.loadSet('meshycars', true); }
   async loadSet(name, full) {
     try {
-      const [J, buf, tex] = await Promise.all([fetch(`vehicles/${name}.json`).then(r => r.json()), fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`vehicles/${name}.jpg`)]);
-      tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 4;
+      const J = await fetch(`vehicles/${name}.json`).then(r => r.json());
+      // (v1.3.4) a set's cars each in their own maps (c.tex, and c.ntex / c.mrtex: normal and metallic-roughness), or all
+      // in the set's atlas
+      const tl = new THREE.TextureLoader(), load = (f, srgb) => tl.loadAsync(`vehicles/${f}`).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = srgb ? 4 : 2; return t; });
+      const files = new Map();
+      const want = (f, srgb) => f && (files.has(f) || files.set(f, load(f, srgb)), files.get(f));
+      const atlasP = J.cars.some(c => !c.tex) ? want(`${name}.jpg`, true) : null;
+      const [buf] = await Promise.all([fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), atlasP]);
       const L = J.layout, V = J.vertices;
       const pos = new Float32Array(buf, L.position.offset, V * 3), nq = new Int8Array(buf, L.normal.offset, V * 4), uq = new Uint16Array(buf, L.uv.offset, V * 2);
-      const pt = new Uint8Array(buf, L.part.offset, V), idx = new Uint16Array(buf, L.index.offset, J.indices);
-      for (const c of J.cars) {
-        const def = MODELS[c.name]; if (!def) continue;
-        const n = c.vCount, v0 = c.vStart, N = new Float32Array(n * 3), UV = new Float32Array(n * 2), T = new Float32Array(n);
+      const pt = new Uint8Array(buf, L.part.offset, V), idx = L.index.type === 'u32' ? new Uint32Array(buf, L.index.offset, J.indices) : new Uint16Array(buf, L.index.offset, J.indices);
+      const geometry = e => {
+        const n = e.vCount, v0 = e.vStart, N = new Float32Array(n * 3), UV = new Float32Array(n * 2), T = new Float32Array(n);
         for (let i = 0; i < n; i++) { const j = v0 + i; N[i * 3] = nq[j * 4] / 127; N[i * 3 + 1] = nq[j * 4 + 1] / 127; N[i * 3 + 2] = nq[j * 4 + 2] / 127; UV[i * 2] = uq[j * 2] / 65535; UV[i * 2 + 1] = uq[j * 2 + 1] / 65535; T[i] = pt[j]; }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(pos.slice(v0 * 3, (v0 + n) * 3), 3));
         g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
         g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
         g.setAttribute('part', new THREE.BufferAttribute(T, 1));
-        g.setIndex(new THREE.BufferAttribute(idx.slice(c.iStart, c.iStart + c.iCount), 1));
+        g.setIndex(new THREE.BufferAttribute(idx.slice(e.iStart, e.iStart + e.iCount), 1));
+        return { g, T, n };
+      };
+      for (const c of J.cars) {
+        const def = MODELS[c.name]; if (!def) continue;
+        const [tex, nTex, mrTex] = await Promise.all([c.tex ? want(c.tex, true) : atlasP, want(c.ntex, false), want(c.mrtex, false)]);
+        const { g, T, n } = geometry(c);
         // (v0.66/v0.69) where its lamps really are, for glows, DRLs, beams and pools (carLights.js)
         const lm = measureLamps(g.attributes.position.array, T, c.L ?? def.L, c.W ?? def.W) || calibratedLamps(c.name); if (lm) def.lamps = lm;
         def.kitFit = measureKit(g.attributes.position.array, def, g.index?.array);   // (v0.89) body kits fitted to this body
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
         let hasPart3 = false;
         for (let i = 0; i < n; i++) if (T[i] === 3) { hasPart3 = true; break; }
-        this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full, def, hasPart3));
+        const mat = packMaterial(tex, ref && [ref.r, ref.g, ref.b], full, def, hasPart3, nTex || mrTex ? { n: nTex, mr: mrTex } : null);
+        this.meshes[c.name] = this.make(def, g, this.shadowsOn, mat);
+        // (v1.3.4) a light body of its own beyond the far-LOD distance, in the same material
+        this.far[c.name] = c.far ? this.make(def, geometry(c.far).g, false, mat) : this.meshes[c.name];
         PACK.loaded.add(c.name);
       }
       PACK.ready = true;

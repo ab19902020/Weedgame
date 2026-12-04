@@ -1,30 +1,35 @@
-"""Stage 1 of the Meshy cars' bake (v1.3.2, run inside Blender): cars made with Meshy's text-to-3D (one textured mesh
-each, wheels and all) made ready for the car pack, as sportcars_blender.py does for supplied models. Run by
-tools/vehicles/bake-meshy-cars.sh.
+"""Stage 1 of the Meshy cars' bake (v1.3.4, run inside Blender or a Python with the bpy module): the high-quality
+Meshy cars (one textured mesh each, 300,000 triangles, wheels and all, with base colour, metallic-roughness and
+normal maps) made ready for the game. Run by tools/vehicles/bake-meshy-cars.sh.
 
   blender -b --python tools/vehicles/meshycars_blender.py -- <dir with <name>.glb> <work dir>
 
-For each car: its parts joined and brought down to its triangle budget, which end is the front found from its
-texture (the tail lights are the reddest texels), and every triangle sorted by what it is from where it sits and
-the colour under it:
-  - the wheels (-1: the game draws its own, rolling and steering): the tyres are all that reaches the ground at
-    the corners; each one's width near the ground gives its axle, the biggest ring of vertices standing on the
-    ground there its size, and everything inside that wheel's cylinder near the side of the car is cut (tyre, rim,
-    the brake behind it)
-  - the lamps (2: they light with the car's lights): bright white texels across the nose, red ones across the tail
-  - the rest (0) keeps the texture; vehicles.js repaints it per car where the texture shows the original paint
-Writes <name>.npz (P, N, UV, K, C as sportcars_blender.py) and <name>.json (with the wheels' wheelbase, radius and
-track as measured from the tyres: the track 10 cm in from the tyres' outer faces), and the base colour as
-<name>_tex.png.
+For each car, at full detail first:
+  - which end is the front, from its texture (the tail lights are the reddest texels), and its size from its length
+  - the wheels cut away (the game draws its own, rolling and steering): the tyres are all that reaches the ground at
+    the corners; each one's width near the ground gives its axle, the biggest ring of vertices standing on the ground
+    there its size, and everything inside that wheel's cylinder near the side of the car goes (tyre, rim, brake)
+then the body alone is brought down to its triangle budget (and again to a light one for far away), shaded smooth
+with creases kept, and every triangle sorted by what it is from where it sits and the texture under it:
+  - 2 lamps (light with the car's lights): bright white texels at the corners of the nose, red ones across the tail
+  - 1 glass: the greenhouse's glass-coloured texels (per car: what Meshy painted its windows)
+  - 3 paint (takes the car's paint, keeping the texture's light and shade): the texels of the car's own paint
+  - 0 the rest (chrome, carbon, grille, trim) keeps its texture
+Writes, in the game's frame (+x to the nose, y up from the ground under the tyres, z to the right):
+  <name>.npz and <name>_far.npz (P, N, UV, K: three corners per triangle), <name>.json (the wheels' wheelbase,
+  radius, track and the axles' offset from the body's middle; the paint's colour), and the maps as <name>_tex.png
+  (base colour), <name>_n.png (normal) and <name>_mr.png (metallic-roughness).
 """
-import os, sys, json
+import os, sys, json, math
 import bpy
+import bmesh
 import numpy as np
 
 CARS = [
-    dict(name='hyperw16', length=4.46, tris=26000),
-    dict(name='lux_saloon', length=5.27, tris=16000),
-    dict(name='lux_tourer', length=4.81, tris=16000),
+    # tris: the body's budget near the camera (the wheels gone first); far: beyond the renderer's far-LOD distance
+    dict(name='hyperw16', length=4.46, tris=60000, far=6000, paint='blue'),
+    dict(name='lux_saloon', length=5.27, tris=52000, far=6000, paint='black'),
+    dict(name='lux_tourer', length=4.81, tris=52000, far=6000, paint='silver'),
 ]
 
 
@@ -42,16 +47,145 @@ def load(path):
     return ob
 
 
-def base_image(ob):
+def maps(ob):
+    """the images feeding the material's base colour, roughness and normal sockets"""
+    out = {}
     for m in ob.data.materials:
         if not m or not m.use_nodes: continue
-        for n in m.node_tree.nodes:
-            if n.type == 'BSDF_PRINCIPLED':
-                l = n.inputs['Base Color'].links
-                if l and l[0].from_node.type == 'TEX_IMAGE': return l[0].from_node.image
-        for n in m.node_tree.nodes:
-            if n.type == 'TEX_IMAGE': return n.image
-    return None
+        bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if not bsdf: continue
+
+        def src(sock):
+            links = sock.links
+            while links:
+                n = links[0].from_node
+                if n.type == 'TEX_IMAGE': return n.image
+                ins = [i for i in n.inputs if i.links]
+                if not ins: return None
+                links = ins[0].links
+            return None
+        for k, s in (('base', 'Base Color'), ('mr', 'Roughness'), ('normal', 'Normal')):
+            img = src(bsdf.inputs[s])
+            if img is not None and k not in out: out[k] = img
+    return out
+
+
+def pixels(img):
+    W_, H_ = img.size
+    return np.array(img.pixels[:], dtype=np.float32).reshape(H_, W_, img.channels)[:, :, :3]   # (rows bottom up, as UVs)
+
+
+def arrays(ob, smooth=False):
+    """per triangle corner: positions, split normals, UVs (the object's mesh with its modifiers)"""
+    dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg); me = ev.to_mesh(); me.calc_loop_triangles()
+    nv, nl, nt = len(me.vertices), len(me.loops), len(me.loop_triangles)
+    V = np.zeros(nv * 3); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3)
+    TV = np.zeros(nt * 3, np.int64); me.loop_triangles.foreach_get('vertices', TV)
+    TL = np.zeros(nt * 3, np.int64); me.loop_triangles.foreach_get('loops', TL)
+    SN = np.zeros(nt * 9); me.loop_triangles.foreach_get('split_normals', SN)
+    UV = np.zeros(nl * 2); me.uv_layers.active.data.foreach_get('uv', UV); UV = UV.reshape(-1, 2)
+    ev.to_mesh_clear()
+    return V[TV].reshape(-1, 3, 3), SN.reshape(-1, 3, 3), UV[TL].reshape(-1, 3, 2)
+
+
+def sample(px, uv):
+    H_, W_ = px.shape[:2]
+    ix = np.clip((uv[..., 0] % 1) * W_, 0, W_ - 1).astype(int); iy = np.clip((uv[..., 1] % 1) * H_, 0, H_ - 1).astype(int)
+    return px[iy, ix]
+
+
+def texels(px, UVs):
+    """the texel under each triangle: the median of its middle and the middles of its three halves towards each corner
+    (a triangle on a trim line takes the colour most of it shows)"""
+    c = UVs.mean(1)
+    pts = [c] + [(c + UVs[:, k]) / 2 for k in range(3)]
+    s = np.stack([sample(px, p) for p in pts], 1)
+    return np.median(s, 1)
+
+
+def classify(cfg, P, UVs, base, mr, lo_ground, Lh, halfW, Hm):
+    """the part of each triangle (game frame: P[..., 0] to the nose, 1 up, 2 to the right)"""
+    col = np.clip(texels(base, UVs), 0, 1)   # (an 8-bit image's pixels come as stored: display values)
+    m = texels(mr, UVs); rough, metal = m[:, 1], m[:, 2]
+    lum = col @ np.array([0.2126, 0.7152, 0.0722]); sat = col.max(1) - col.min(1)
+    c = P.mean(1); fa, up, side = c[:, 0], c[:, 1], c[:, 2]
+    fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12
+    K = np.zeros(len(c), np.int8)
+    red = (col[:, 0] > 0.42) & (col[:, 1] < 0.24) & (col[:, 2] < 0.24)
+    # the lamps: white at the corners of the nose (not the grille between them, nor chrome), red across the tail
+    nose = (fa > Lh * 0.8) & (up > 0.32) & (up < Hm * 0.78) & (lum > 0.8) & (sat < 0.16) & (np.abs(side) > halfW * 0.34) & (metal < 0.5)
+    tail = red & (fa < -Lh * 0.72) & (up > 0.3)
+    K[nose | tail] = 2
+    # the glass: in the greenhouse, glass-coloured
+    green = (up > Hm * 0.56) & (np.abs(fn[:, 1]) < 0.97) & (metal < 0.5)
+    kind = cfg['paint']
+    if kind == 'blue':
+        glass = green & (sat < 0.12) & (lum < 0.3) & (np.abs(fa) < Lh * 0.62)
+        paint = (sat > 0.2) & (col[:, 2] > col[:, 0] + 0.1) & (col[:, 2] > col[:, 1] + 0.04) & (metal < 0.5)
+    elif kind == 'black':
+        # (black paint and dark glass share a colour: the glass is everything in the greenhouse that is not chrome, the
+        # roof or a mirror (out at the car's full width); its black pillars go with it, blacked out as on many cars)
+        glass = green & (up > Hm * 0.63) & (fn[:, 1] < 0.86) & (np.abs(side) < halfW - 0.1)
+        # (and the lighter streaks Meshy painted into the black as reflections, above the bumpers)
+        paint = (metal < 0.5) & (sat < 0.08) & ((lum < 0.13) | ((lum < 0.45) & (up > 0.5)))
+    else:   # silver (its bonnet a darker grey, evened out with the rest of the paint: even_paint)
+        glass = green & (sat < 0.12) & (lum < 0.2)
+        paint = (lum > 0.3) & (lum < 0.9) & (sat < 0.1) & (up > 0.3) & ((metal > 0.5) | (lum > 0.33))
+    K[(K == 0) & glass] = 1
+    K[(K == 0) & paint] = 3
+    pc = col[K == 3]
+    ref = np.median(pc, 0) if len(pc) else np.array([0.5, 0.5, 0.5])
+    return K, ref
+
+
+def even_paint(img_path, UVs, K, size=None):
+    """the paint's brightness evened out across the texture (a panel Meshy painted a shade darker, the tourer's bonnet,
+    would stay a shade darker in every colour the game paints it): the paint triangles drawn into a mask in texture
+    space, and each paint texel scaled by the paint's median brightness over its neighbourhood's (a wide blur within
+    the mask), so broad shading goes and the fine detail (panel lines, vents) stays"""
+    from PIL import Image, ImageDraw
+    im = Image.open(img_path).convert('RGB'); W_, H_ = im.size
+    mask = Image.new('L', (W_, H_), 0); dr = ImageDraw.Draw(mask)
+    for t in UVs[K == 3]:
+        dr.polygon([(float(u % 1) * W_, (1 - float(v % 1)) * H_) for u, v in t], fill=255)
+    a = np.asarray(im, dtype=np.float32) / 255; M = np.asarray(mask, dtype=np.float32) / 255
+    lum = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    def box(x, r):
+        for ax_ in (0, 1):
+            c = np.cumsum(np.pad(x, [(r + 1, r) if k == ax_ else (0, 0) for k in (0, 1)], mode='edge'), axis=ax_, dtype=np.float64)
+            x = ((np.take(c, range(2 * r + 1, c.shape[ax_]), axis=ax_) - np.take(c, range(0, c.shape[ax_] - 2 * r - 1), axis=ax_)) / (2 * r + 1)).astype(np.float32)
+        return x
+    blur = lambda x: box(box(box(x, 14), 14), 14)   # (three box passes: near enough a Gaussian of 24 texels)
+    bl = blur(lum * M) / np.maximum(blur(M), 1e-3)
+    tgt = float(np.median(lum[M > 0.5])) if (M > 0.5).any() else 0.5
+    f = np.where(M > 0.5, np.clip(tgt / np.maximum(bl, 1e-3), 0.75, 2.4), 1.0)
+    out = np.clip(a * f[:, :, None], 0, 1)
+    Image.fromarray(np.round(out * 255).astype(np.uint8)).save(img_path)
+    return float((M > 0.5).mean())
+
+
+def to_game(P, N, ax, fsign, s, mid, ground):
+    """Blender (z up) to the game's frame: x to the nose, y up, z to the right"""
+    ac = 1 - ax
+    # the right-hand side: nose along +x(ax=0) with +y to the left, so right is -y (and the mirror for the others)
+    rs = -fsign if ax == 0 else fsign
+    X = (P[..., ax] - mid[ax]) * s * fsign
+    Y = (P[..., 2] - ground) * s
+    Z = (P[..., ac] - mid[ac]) * s * rs
+    NX = N[..., ax] * fsign; NY = N[..., 2]; NZ = N[..., ac] * rs
+    return np.stack([X, Y, Z], -1), np.stack([NX, NY, NZ], -1)
+
+
+def decimate(ob, tris):
+    n0 = len(ob.data.polygons)
+    if n0 > tris:
+        d = ob.modifiers.new('dec', 'DECIMATE'); d.ratio = tris / n0; d.use_collapse_triangulate = True
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.modifier_apply(modifier=d.name)
+    me = ob.data
+    me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    me.set_sharp_from_angle(angle=math.radians(42))
+    me.update()
 
 
 def main(src, work):
@@ -59,74 +193,120 @@ def main(src, work):
     for cfg in CARS:
         name = cfg['name']
         ob = load(os.path.join(src, name + '.glb'))
-        n0 = len(ob.data.polygons)
-        if n0 > cfg['tris']:
-            d = ob.modifiers.new('dec', 'DECIMATE'); d.ratio = cfg['tris'] / n0
-        img = base_image(ob)
-        W_, H_ = img.size; px = np.array(img.pixels[:], dtype=np.float32).reshape(H_, W_, img.channels)[:, :, :3]
-        img.filepath_raw = os.path.join(work, name + '_tex.png'); img.file_format = 'PNG'; img.save()
-        dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg); me = ev.to_mesh(); me.calc_loop_triangles()
-        uvl = me.uv_layers.active.data
-        V = np.array([v.co[:] for v in me.vertices], dtype=np.float64)
-        tris = me.loop_triangles
-        Ps = np.array([[V[t.vertices[k]] for k in range(3)] for t in tris])
-        Ns = np.array([[t.split_normals[k][:] for k in range(3)] for t in tris])
-        UVs = np.array([[uvl[t.loops[k]].uv[:] for k in range(3)] for t in tris])
-        ev.to_mesh_clear()
-        # the colour under each triangle (at its middle)
-        cu = UVs.mean(1); ix = np.clip((cu[:, 0] % 1) * W_, 0, W_ - 1).astype(int); iy = np.clip((cu[:, 1] % 1) * H_, 0, H_ - 1).astype(int)
-        col_s = np.clip(px[iy, ix], 0, 1)   # (an 8-bit image's pixels come as stored: display values)
-        lum = col_s @ np.array([0.2126, 0.7152, 0.0722]); sat = col_s.max(1) - col_s.min(1)
+        imgs = maps(ob)
+        base, mr = pixels(imgs['base']), pixels(imgs['mr'])
+        for k, f in (('base', '_tex'), ('mr', '_mr'), ('normal', '_n')):
+            img = imgs[k]; img.filepath_raw = os.path.join(work, name + f + '.png'); img.file_format = 'PNG'; img.save()
+        # ---- at full detail: the frame, the size and the wheels
+        Ps, Ns, UVs = arrays(ob)
+        col = np.clip(texels(base, UVs), 0, 1)
         c = Ps.mean(1); lo, hi = Ps.reshape(-1, 3).min(0), Ps.reshape(-1, 3).max(0)
         ax = 0 if hi[0] - lo[0] >= hi[1] - lo[1] else 1; ac = 1 - ax
         s = cfg['length'] / (hi[ax] - lo[ax])
         mid = (lo + hi) / 2
         along = (c[:, ax] - mid[ax]) * s; side = (c[:, ac] - mid[ac]) * s; up = (c[:, 2] - lo[2]) * s
-        halfW = (hi[ac] - lo[ac]) * s / 2; Hm = (hi[2] - lo[2]) * s; Lh = cfg['length'] / 2
+        halfW = (hi[ac] - lo[ac]) * s / 2; Lh = cfg['length'] / 2
         # which end's the tail: where the red texels are
-        red = (col_s[:, 0] > 0.45) & (col_s[:, 1] < 0.25) & (col_s[:, 2] < 0.25) & (np.abs(along) > Lh * 0.6) & (up > 0.3)
-        tail = -1.0 if along[red].mean() < 0 else 1.0 if red.any() else -1.0
+        red = (col[:, 0] > 0.45) & (col[:, 1] < 0.25) & (col[:, 2] < 0.25) & (np.abs(along) > Lh * 0.6) & (up > 0.3)
+        tail = (-1.0 if along[red].mean() < 0 else 1.0) if red.any() else -1.0
         fsign = -tail
-        front = ('+' if fsign > 0 else '-') + 'xy'[ax]
         fa = along * fsign   # + towards the nose
-        # the tyres: the only things down at the ground at the corners. Each one's width at a few heights is a chord of
-        # its circle (half-chord c at height h: r = (c^2 + h^2) / 2h), and its middle is the axle
         Pv = Ps.reshape(-1, 3); vf = ((Pv[:, ax] - mid[ax]) * s) * fsign; vs = (Pv[:, ac] - mid[ac]) * s; vu = (Pv[:, 2] - lo[2]) * s
-        K = np.zeros(len(c), np.int8); wheels = []
+        cut = np.zeros(len(c), bool); wheels = []
         for fr in (1, -1):
             for sd in (1, -1):
                 q = (np.sign(vf) == fr) & (np.sign(vs) == sd) & (np.abs(vs) > halfW - 0.5) & (np.abs(vf) > Lh * 0.25) & (np.abs(vf) < Lh * 0.9)
-                est, xs = [], []
-                for h in (0.05, 0.08, 0.11, 0.14):
+                # the axle: over the middle of the tyre's contact patch (nothing else comes within 2.5 cm of the ground; a
+                # little higher, a splitter or a steered tyre's corner can)
+                for h in (0.025, 0.04, 0.06):
                     m = q & (vu < h)
-                    if m.sum() < 6: continue
-                    a0, a1 = np.percentile(vf[m], [1, 99]); ch = (a1 - a0) / 2
-                    est.append((ch * ch + h * h) / (2 * h)); xs.append((a0 + a1) / 2)
-                if not est: continue
-                x = float(np.median(xs)); m = q & (vu < 0.14); z = float(np.percentile(np.abs(vs[m]), 90)) * sd
-                # (the chords alone read small on these meshes; the tread is the biggest circle standing on the ground
-                # whose lower half is ringed all round by vertices: the rims ring inside it, the arches only above)
-                qq = q & (np.abs(vs) > abs(z) - 0.35); r = float(np.median(est))
-                for rt in np.arange(0.26, 0.52, 0.005):
-                    d = np.hypot(vf[qq] - x, vu[qq] - rt); ang = np.degrees(np.arctan2(vu[qq] - rt, vf[qq] - x))
-                    on = (np.abs(d - rt) < 0.014) & (ang < -25) & (ang > -155)
-                    if len(np.unique(((ang[on] + 155) // 10).astype(int))) >= 12: r = float(rt)
+                    if m.sum() >= 12: break
+                a0, a1 = np.percentile(vf[m], [2, 98]); x = float((a0 + a1) / 2)
+                m = q & (vu < 0.14) & (np.abs(vf - x) < 0.3); z = float(np.percentile(np.abs(vs[m]), 90)) * sd
+                # the tread's size from its silhouette on the side towards the middle of the car (the side away from the
+                # bumpers, splitters and diffusers that come down as low): the lowest point of the tyre's outer face at
+                # dx from the axle stands h off the ground, r = (dx^2 + h^2) / 2h, taken where h is 5 to 22 cm (lower, the
+                # tyre's flattened contact patch reads too big)
+                band = q & (np.abs(vs) > abs(z) - 0.12); est = []
+                for dx in np.arange(0.1, 0.4, 0.015):
+                    mm = band & (np.abs(vf - (x - fr * dx)) < 0.008) & (vu < 0.6)
+                    if not mm.any(): continue
+                    hh = float(vu[mm].min())
+                    if 0.05 <= hh <= 0.22: est.append((dx * dx + hh * hh) / (2 * hh))
+                ch = (a1 - a0) / 2
+                r = float(np.median(est)) if len(est) >= 3 else float((ch * ch + h * h) / (2 * h))
                 wheels.append(dict(f=fr, s=sd, x=x, y=r, r=r, z=z))
-        rr = float(np.median([w['r'] for w in wheels])) if wheels else 0.36
+        assert len(wheels) == 4, f'{name}: found {len(wheels)} wheels'
+        rr = float(np.median([w['r'] for w in wheels]))
+        # each wheel's own cylinder: a triangle goes when its middle and two of its corners are inside (an arch's lip, half
+        # out, stays)
+        def in_wheel(w, pts, pad=1.03, deep=0.36):
+            pf = ((pts[..., ax] - mid[ax]) * s) * fsign; pu = (pts[..., 2] - lo[2]) * s; ps = (pts[..., ac] - mid[ac]) * s
+            return (np.hypot(pf - w['x'], pu - w['y']) < w['r'] * pad) & (np.sign(ps) == w['s']) & (np.abs(ps) > abs(w['z']) - deep)
+        # (and round it, out to a fifth more, the tyre's rubber: dark, rough and not metal; the arch's lip is paint)
+        mrs = texels(mr, UVs); lum0 = col @ np.array([0.2126, 0.7152, 0.0722])
+        rubber = (mrs[:, 1] > 0.34) & (mrs[:, 2] < 0.5) & (lum0 < 0.2)
         for w in wheels:
-            cut = (np.hypot(fa - w['x'], up - w['y']) < rr * 1.01) & (np.sign(side) == w['s']) & (np.abs(side) > abs(w['z']) - 0.36)
-            K[cut] = -1
-        # the lamps: bright and nearly white across the nose, red across the tail
-        nose = (fa > Lh * 0.8) & (up > 0.35) & (up < Hm * 0.75) & (lum > 0.78) & (sat < 0.18)
-        rear = red & (fa < -Lh * 0.75)
-        K[(K == 0) & (nose | rear)] = 2
-        P = Ps.reshape(-1, 3); N = Ns.reshape(-1, 3); UV = UVs.reshape(-1, 2); Kv = np.repeat(K, 3)
-        np.savez_compressed(os.path.join(work, name + '.npz'), P=P.astype(np.float32), N=N.astype(np.float32), UV=UV.astype(np.float32), K=Kv, C=np.zeros((len(P), 3), np.float32))
+            n_in = sum(in_wheel(w, Ps[:, k]).astype(int) for k in range(3))
+            cut |= in_wheel(w, c) & (n_in >= 2)
+            cut |= in_wheel(w, c, pad=1.2) & rubber
+        # and what that leaves loose in a wheel arch (a tyre's lip, a spoke's tip): pieces of fewer than 1,500 triangles
+        # with their middle in a wheel
+        me0 = ob.data; TV = np.zeros(len(me0.polygons) * 3, np.int64); me0.polygons.foreach_get('vertices', TV); TV = TV.reshape(-1, 3)
+        keep = ~cut; lab = np.arange(len(me0.vertices))
+        tk = TV[keep]
+        for _ in range(400):
+            mn = np.minimum(np.minimum(lab[tk[:, 0]], lab[tk[:, 1]]), lab[tk[:, 2]])
+            old = lab.copy()
+            for k in range(3): np.minimum.at(lab, tk[:, k], mn)
+            lab = lab[lab]
+            if np.array_equal(old, lab): break
+        tl = lab[TV[:, 0]]
+        ids, cnt = np.unique(tl[keep], return_counts=True)
+        small = ids[cnt < 1500]
+        if len(small):
+            sm = keep & np.isin(tl, small)
+            for w in wheels:
+                ins = in_wheel(w, c, pad=1.25, deep=0.5)
+                for comp in np.unique(tl[sm & ins]):
+                    cm = keep & (tl == comp)
+                    if ins[cm].mean() > 0.6: cut |= cm
+        n_cut = int(cut.sum())
+        # ---- the wheels gone, the body at its budgets
+        bm = bmesh.new(); bm.from_mesh(ob.data); bm.faces.ensure_lookup_table()
+        assert len(bm.faces) == len(cut), 'expected a mesh of triangles only'
+        bmesh.ops.delete(bm, geom=[f for f, k in zip(bm.faces, cut) if k], context='FACES')
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        bm.to_mesh(ob.data); bm.free(); ob.data.update()
+        body_tris = len(ob.data.polygons)
+        far = ob.copy(); far.data = ob.data.copy(); bpy.context.scene.collection.objects.link(far)
+        ground = lo[2]
         fx = [w['x'] for w in wheels if w['f'] > 0]; rx = [w['x'] for w in wheels if w['f'] < 0]
-        geo = dict(wb=round(float(np.mean(fx) - np.mean(rx)), 3), r=round(rr, 3), track=round(float(np.mean([abs(w['z']) for w in wheels])) * 2 - 0.2, 3)) if fx and rx else None
-        json.dump(dict(name=name, front=front, length=cfg['length'], textured=name + '_tex.png', wheels=geo), open(os.path.join(work, name + '.json'), 'w'))
-        print(name, 'triangles', len(c), 'front', front, 'wheels', [(w['f'], w['s'], round(w['x'], 2), round(w['y'], 2), round(w['r'], 2)) for w in wheels],
-              'cut', int((K == -1).sum()), 'lamps', int((K == 2).sum()), 'size', round(cfg['length'], 2), round(2 * halfW, 2), round(Hm, 2))
+        out = {}
+        for tag, o, budget in (('', ob, cfg['tris']), ('_far', far, cfg['far'])):
+            decimate(o, budget)
+            P, N, UV = arrays(o)
+            Pg, Ng = to_game(P, N, ax, fsign, s, mid, ground)
+            # (the body's middle along its length: the game measures the axles from it)
+            if tag == '':
+                xc = (Pg[..., 0].max() + Pg[..., 0].min()) / 2; zc = (Pg[..., 2].max() + Pg[..., 2].min()) / 2
+                Hm = float(Pg[..., 1].max()); Wd = float(np.ptp(Pg[..., 2]))
+            Pg[..., 0] -= xc; Pg[..., 2] -= zc
+            K, ref = classify(cfg, Pg, UV, base, mr, ground, Lh, Wd / 2, Hm)
+            if tag == '':
+                out['paint'] = [round(float(v), 4) for v in ref]
+                cover = even_paint(os.path.join(work, name + '_tex.png'), UV, K)
+            np.savez_compressed(os.path.join(work, name + tag + '.npz'), P=Pg.reshape(-1, 3).astype(np.float32), N=Ng.reshape(-1, 3).astype(np.float32),
+                                UV=UV.reshape(-1, 2).astype(np.float32), K=np.repeat(K, 3))
+            print(f'{name}{tag}: {len(K)} triangles; lamps {int((K == 2).sum())}, glass {int((K == 1).sum())}, paint {int((K == 3).sum())}, trim {int((K == 0).sum())}', flush=True)
+        # (fa's zero is the middle of the whole mesh: the body's middle is xc from it)
+        fxm, rxm = float(np.mean(fx)), float(np.mean(rx))
+        geo = dict(wb=round(fxm - rxm, 3), r=round(rr, 3), wx=round((fxm + rxm) / 2 - float(xc), 3),
+                   track=round(float(np.mean([abs(w['z']) for w in wheels])) * 2 - 0.2, 3))
+        json.dump(dict(name=name, length=cfg['length'], wheels=geo, paint=out['paint'], tex=name + '_tex.png', ntex=name + '_n.png', mrtex=name + '_mr.png'),
+                  open(os.path.join(work, name + '.json'), 'w'))
+        print(name, 'front', ('+' if fsign > 0 else '-') + 'xy'[ax], 'wheels', [(w['f'], w['s'], round(w['x'], 2), round(w['r'], 2), round(w['z'], 2)) for w in wheels],
+              'cut', n_cut, 'body', body_tris, 'geo', geo, 'paint', out['paint'], flush=True)
 
 
 if __name__ == '__main__':
