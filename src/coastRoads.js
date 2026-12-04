@@ -22,8 +22,8 @@ function sampleCurve(a,g,side){
  for(let i=0;i<=n;i++){const t=i/n,u=1-t;p.push([u*u*u*a.p[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*g[0],0,u*u*u*a.p[2]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*g[2]]);}
  return p;
 }
-function validateCurve(I,sites,roads,a,goal,side,walk=false){
- let p=sampleCurve(a,goal,side);if(!p)return null;
+function validateCurve(I,sites,roads,a,goal,side,walk=false,planned=null){
+ let p=planned||sampleCurve(a,goal,side);if(!p)return null;
  if(a.approach)p=a.approach.concat(p);
  let left=false,arc=0,earth=0;const half=walk?1:ROAD/2+PAVE;
  for(let i=0;i<p.length;i++){
@@ -49,6 +49,76 @@ function validateCurve(I,sites,roads,a,goal,side,walk=false){
  const graded=gradeProfile(p,a.approach?.[0][1]??a.p[1],goal[1],walk?.25:GRADE,walk?6:9);if(!graded)return null;
  for(let i=0;i<p.length;i++)earth+=Math.abs(p[i][1]-graded[i][1]);
  return {p:graded,cost:arc+earth*.9};
+}
+// Follow the coastal shelf around headlands where one cubic cannot stay on land.
+function shelfRoute(I,sites,roads,a,g){
+ const step=24, span=dist(a.p,g);
+ if(span>3200)return null;
+ const samples=new Map();
+ function sample(x,z){
+  const key=x+','+z;
+  if(samples.has(key))return samples.get(key);
+  let h=null;
+  if(!mapped(I,x,z)&&I.isCoastTile(Math.floor(x/TILE)+'_'+Math.floor(z/TILE))&&
+    !sites.some(s=>atSite(s,x,z,9))&&(!roads.clear(x,z,5)||Math.hypot(x-a.p[0],z-a.p[2])<23)){
+   const q=I.sampleCoast(x,z);
+   if(q.y>I.seaY+1.6&&q.riverCh<.10&&q.lc!==4)h=q.y;
+  }
+  samples.set(key,h);return h;
+ }
+ let start=null;
+ for(let d=12;d<=60;d+=4){
+  const x=a.p[0]+a.dx*d,z=a.p[2]+a.dz*d,h=sample(x,z);
+  if(h!==null){start=[x,h,z];break;}
+ }
+ if(!start)return null;
+ const open=[],best=new Map();
+ function push(n){
+  const key=n.x+','+n.z;
+  if(n.cost>=(best.get(key)??Infinity))return;
+  best.set(key,n.cost);let i=open.length;open.push(n);
+  while(i){const j=(i-1)>>1;if(open[j].rank<=n.rank)break;open[i]=open[j];i=j;}
+  open[i]=n;
+ }
+ function pop(){
+  const first=open[0],last=open.pop();
+  if(open.length){let i=0;
+   while(i*2+1<open.length){let j=i*2+1;if(j+1<open.length&&open[j+1].rank<open[j].rank)j++;
+    if(last.rank<=open[j].rank)break;open[i]=open[j];i=j;}
+   open[i]=last;
+  }return first;
+ }
+ push({x:0,z:0,p:start,prev:null,cost:0,rank:dist(start,g)});
+ for(let count=0;open.length&&count<12000;count++){
+  const n=pop();if(n.cost>best.get(n.x+','+n.z))continue;
+  if(dist(n.p,g)<step*1.5){
+   const guide=[g];for(let q=n;q;q=q.prev)guide.unshift(q.p);guide.unshift(a.p);
+   const line=[a.p.slice()];
+   function segment(end){const from=line.at(-1),m=Math.ceil(dist(from,end)/3);
+    for(let j=1;j<=m;j++)line.push([from[0]+(end[0]-from[0])*j/m,0,from[2]+(end[2]-from[2])*j/m]);}
+   for(let j=1;j<guide.length-1;j++){
+    const prev=guide[j-1],mid=guide[j],next=guide[j+1];
+    const enter=mid.map((v,k)=>v*.62+prev[k]*.38),leave=mid.map((v,k)=>v*.62+next[k]*.38);
+    segment(enter);
+    const steps=Math.max(2,Math.ceil((dist(enter,mid)+dist(mid,leave))/3));
+    for(let k=1;k<=steps;k++){const t=k/steps,u=1-t;line.push([u*u*enter[0]+2*u*t*mid[0]+t*t*leave[0],0,u*u*enter[2]+2*u*t*mid[2]+t*t*leave[2]]);}
+   }
+   segment(g);
+   const route=validateCurve(I,sites,roads,a,g,0,false,line);
+   if(route)return route;
+  }
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+   if(!dx&&!dz)continue;
+   const ix=n.x+dx,iz=n.z+dz,x=start[0]+ix*step,z=start[2]+iz*step;
+   const h=sample(x,z);if(h===null)continue;
+   const len=step*Math.hypot(dx,dz),rise=Math.abs(h-n.p[1]);
+   if(rise>len*.19||sample((x+n.p[0])/2,(z+n.p[2])/2)===null)continue;
+   const p=[x,h,z],cost=n.cost+len+rise*4;
+   if(cost+dist(p,g)>span*2.6+220)continue;
+   push({x:ix,z:iz,p,prev:n,cost,rank:cost+dist(p,g)});
+  }
+ }
+ return null;
 }
 export class CoastRoadIndex{
  constructor(){this.segments=[];this.cells=new Map();this.tiles=new Map();this.paths=[];this.report=[];this.turns=[];this.turnCells=new Map();}
@@ -171,6 +241,13 @@ export function connectCoast(net,I,sites,beaches){
      if(!best||cost<best.cost)best={...q,a,cost};
      if(side===0)break;
     }
+   }
+  }
+  if(!best&&gi>=goals.length){
+   for(const g of opts){
+    const candidates=nodes.filter(a=>dist(a.p,g)<3200).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,3);
+    for(const a of candidates){const route=shelfRoute(I,sites,roads,a,g);if(route){best={...route,a};break;}}
+    if(best)break;
    }
   }
   if(!best&&gi<goals.length){pending.push(goal);continue;}

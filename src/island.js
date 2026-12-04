@@ -2,7 +2,7 @@
 // and seamless procedural coastal ring tiles wrapping around the mapped Berkshire landmass.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, positionLocal, positionWorld, cameraPosition, texture,
+  Fn, float, vec2, vec3, vec4, positionLocal, positionWorld, modelPosition, cameraPosition, texture,
   mix, smoothstep, clamp, max, pow, exp, sin, cos, dot, normalize, length, reflect, uniform, step,
 } from 'three/tsl';
 import { U, noiseTex, cloudShadow, skyColor } from './env.js';
@@ -794,12 +794,19 @@ export class IslandOcean {
     const wd = normalize(U.wind.add(vec2(0.45, 0.28)));
 
     // 3 directional rolling ocean swell trains for real 3D vertex wave motion (attenuated smoothly at distance)
-    const camD = length(p.xz.sub(cameraPosition.xz));
+    const waterXZ = positionLocal.xz.add(modelPosition.xz);
+    const duv=waterXZ.sub(this.depthOrigin).div(DEPTH_SIZE);
+    const valid=step(0,duv.x).mul(step(duv.x,1)).mul(step(0,duv.y)).mul(step(duv.y,1));
+    const bath=texture(this.depthTex,clamp(duv,0,1)).level(0);
+    const depth=mix(float(20),bath.r.mul(22).sub(2),valid);
+    const camD = length(waterXZ.sub(cameraPosition.xz));
     const waveFade = float(1).sub(smoothstep(420, 2600, camD));
-    const swellAmp = float(0.52).add(U.rain.mul(0.55)).mul(waveFade);
-    const ph1 = dot(p.xz, vec2(0.085, 0.052)).add(t.mul(1.05));
-    const ph2 = dot(p.xz, vec2(-0.048, 0.105)).add(t.mul(1.35));
-    const ph3 = dot(p.xz, vec2(0.16, -0.11)).add(t.mul(1.75));
+    const shoal = smoothstep(.35,2.3,depth).mul(float(1).sub(smoothstep(2.8,7,depth)));
+    const surfHeight = mix(float(.14),float(1),smoothstep(-.15,1.8,depth)).add(shoal.mul(.16));
+    const swellAmp = float(0.52).add(U.rain.mul(0.55)).mul(waveFade).mul(surfHeight);
+    const ph1 = dot(waterXZ, vec2(0.085, 0.052)).add(t.mul(1.05));
+    const ph2 = dot(waterXZ, vec2(-0.048, 0.105)).add(t.mul(1.35));
+    const ph3 = dot(waterXZ, vec2(0.16, -0.11)).add(t.mul(1.75));
     const w1 = sin(ph1).mul(0.55);
     const w2 = sin(ph2).mul(0.30);
     const w3 = sin(ph3).mul(0.15);
@@ -824,10 +831,7 @@ export class IslandOcean {
     const fres = pow(float(1).sub(max(dot(n, v), 0)), 4.2).mul(0.88).add(0.06);
 
     // Breakers advance along local depth contours, including coves facing away from the main swell.
-    const duv=p.xz.sub(this.depthOrigin).div(DEPTH_SIZE);
-    const valid=step(0,duv.x).mul(step(duv.x,1)).mul(step(0,duv.y)).mul(step(duv.y,1));
-    const bath=texture(this.depthTex,clamp(duv,0,1));
-    const depth=mix(float(20),bath.r.mul(22).sub(2),valid);
+
     m.maskNode=bath.g.mul(valid).lessThan(.5);
     const offshore=smoothstep(.65,12,depth);
     const body=mix(vec3(.075,.32,.31),vec3(.012,.075,.14),offshore);
