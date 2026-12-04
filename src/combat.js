@@ -1067,6 +1067,7 @@ export class Combat {
     const arms = slot.arms; if (!arms.ok) return;
     this.meleeTick(i, dt);
     a.armed = !!w || s.guard > 0;       // no fidgeting with a gun out (riggedPeople)
+    a.weaponOut = !!w;                  // (v1.2.7) running with it: his armed run (riggedPeople ROLES.cal.armedRun)
     const gunVisible = !!w && a.visible !== false;
     this.ensureGun(i, gunVisible ? w.key : null);
     if (!w && !s.move && s.guard <= 0) { s.posed = false; return; }

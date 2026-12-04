@@ -93,7 +93,7 @@ export class Brothers {
     if (run && PK?.crouch) PK.crouch = false;
     this.briskT = !run && stick > 0.9 ? (this.briskT || 0) + dt : 0;
     const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 25 ? 'injured' : hp < 50 || (hurtAgo < 4 && hp < 85) ? 'limp' : tipsy > 0.35 ? 'drunk' : this.briskT > 1.2 ? 'fast' : null;
-    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 2.2 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : 5.4;
+    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 2.2 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : a.weaponOut ? 4.6 : 5.4;   // (v1.2.7: a touch slower with a weapon out)
     const speed = (me.swimming ? (run ? 1.9 : 1.1) : (run && wdep < 0.6 ? runV : walkV) * (1 - wade)) * stick;
     a.gait = gait;
     const fx0 = -Math.cos(this.cam.yaw), fz0 = -Math.sin(this.cam.yaw), fx = fx0 * Math.cos(wob) - fz0 * Math.sin(wob), fz = fx0 * Math.sin(wob) + fz0 * Math.cos(wob);
