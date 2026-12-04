@@ -216,6 +216,18 @@ export class Wildlife {
         o.drop = 0; o.wag = 0; o.look = 0; o.pitch = 0; o.plain = false;
         R.add(n.model, o);
       }
+      // (v1.2.8) behind the loading screen, while the street characters are warmed (app.js), a dog stands in front of the
+      // camera: every animal and bird shares one material, so its shaders (the scene's and the sun's shadow maps') are
+      // built then, not when the first animal of the day walks into view
+      const G = this.G, wk = G._rigWarm || 0;
+      const D = COATS.dog?.[0];
+      if (G.loading?.active && wk > 0 && wk < 12 && D && G.camera) {
+        const f = G.camera.getWorldDirection(this._wf ||= new THREE.Vector3()), fl = Math.hypot(f.x, f.z) || 1;
+        const o = this.o || (this.o = {}), x = cam.x + f.x / fl * 3.5, z = cam.z + f.z / fl * 3.5;
+        o.x = x; o.z = z; o.y = G.tiles?.ground?.(x, z, cam.y) ?? cam.y - 1.6; o.heading = 0; o.phase = 0; o.amp = 0; o.mode = 0; o.scale = 1;
+        o.coat = D.c; o.seed = 0.5; o.drop = 0; o.wag = 0; o.look = 0; o.pitch = 0; o.plain = false;
+        R.add(D.model, o);
+      }
       R.end();
       this.drawLeads(cam);
     } catch (e) { this.err++; console.warn('wildlife', e); }

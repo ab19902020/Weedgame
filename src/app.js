@@ -529,6 +529,25 @@ function step(dt, render) {
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
   const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.cashVans.actors, ...G.interiors.people, ...(G.story?.actors || []), ...(G.prison.group.visible ? G.prison.people : [])];
   const rigs = G.people.rigs;
+  // (v1.2.8) behind the loading screen, one of each street character stands in front of the camera for a few frames,
+  // so the passes they're really drawn in (the scene pass, the sun's shadow maps) build their shaders then: warmup's
+  // compile is for the screen, and each one met for the first time in play was a stall on a phone.
+  // Each figure's shaders are its own (three.js names its bone buffer after it), so two of the commonest are built:
+  // once loading ends they wait in the figures' pool (riggedPeople.remove) for the first passers-by of their kind
+  if (loading.active && (G._rigWarm || 0) < 12) {
+    const roles = ['casual', 'woman', 'officer', 'officer2', 'sophia', 'casual', 'woman'];
+    if (roles.every(r => rigs.templates.get(r))) {
+      G._rigWarm = (G._rigWarm || 0) + 1;
+      const fw = G.camera.getWorldDirection(_fwd), fl = Math.hypot(fw.x, fw.z) || 1, fx = fw.x / fl, fz = fw.z / fl, cp = G.camera.position;
+      const P = G.people.constructor;
+      roles.forEach((role, i) => {
+        const w = G._warmActors ||= {}, a = w[i] ||= { id: 'warm-' + role + i, previewRole: role, visible: true, look: P.randomLook(Math.random), speed: 0, phase: 0, t: 0 };
+        const side = (i - 3) * 0.8, x = cp.x + fx * 4 - fz * side, z = cp.z + fz * 4 + fx * side;
+        a.x = x; a.z = z; a.y = G.tiles.ground(x, z, me.y + 1) ?? me.y; a.heading = Math.atan2(-fz, -fx);
+        actors.push(a);
+      });
+    }
+  }
   if (rigs.previewRole) {
     const heading = B.cam.yaw;
     actors.push({ id:'rig-preview', previewRole:rigs.previewRole, previewClip:rigs.previewClip,

@@ -107,13 +107,21 @@ function helmetOn(slot, look) {
   slot.root.parent?.add(grp); slot.helmet = grp;
 }
 const _hp = new Vector3();
+// (v1.2.8) a figure taken back from the pool keeps its palette texture and its materials: only the eight colours are
+// written again, so nothing is compiled or bound anew
 function dress(slot, look = {}) {
   const cols = [look.skin ?? 0xc98f6c, look.bald ? (look.skin ?? 0xc98f6c) : look.hair ?? 0x2e2018, look.top ?? 0x2b4b8c, look.legs ?? 0x1f2b44, SHOES[look.shoe | 0] ?? SHOES[0], 0x2a1c12, 0x808080, 0x808080];
-  const d = new Uint8Array(32); cols.forEach((c, i) => { d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255; });
+  const old = slot.pal, d = old ? old.image.data : new Uint8Array(32);
+  cols.forEach((c, i) => { d[i * 4] = c >> 16 & 255; d[i * 4 + 1] = c >> 8 & 255; d[i * 4 + 2] = c & 255; d[i * 4 + 3] = 255; });
+  if (old) { old.needsUpdate = true; return; }
   const t = new DataTexture(d, 8, 1, RGBAFormat); t.colorSpace = SRGBColorSpace; t.magFilter = t.minFilter = NearestFilter; t.needsUpdate = true;
   slot.body.traverse(n => { if (n.isMesh) { n.material = n.material.clone(); n.material.map = t; n.material.needsUpdate = true; } });
   slot.pal = t;
 }
+// (v1.2.8) how many figures of one kind are kept, hidden, for the next passer-by of that kind: as many as can be shown
+// at once (update draws the nearest 8), so one is never thrown away. Each figure's shaders are its own (three.js
+// names the bone buffer in them after its skeleton), so a new figure means new shaders compiled mid-play
+const POOL = 8;
 
 const byDistance = (a, b) => a.distance - b.distance;
 export class RiggedPeople {
@@ -218,7 +226,17 @@ export class RiggedPeople {
       const R = ROLES[role];
       let slot = this.active.get(a.id);
       if (slot && slot.role !== role) { this.remove(a.id, slot); slot = null; }
-      if (!slot) { slot = this.kept?.get(a.id); if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; } else { slot = this.create(role,asset); if (R.palette) dress(slot, a.look); if (a.helmet) helmetOn(slot, a.look); } this.active.set(a.id,slot); }
+      if (!slot) {
+        slot = this.kept?.get(a.id);
+        if (slot && slot.role === role) { this.kept.delete(a.id); slot.root.visible = true; }
+        else {
+          slot = this.pool?.[role]?.pop();
+          if (slot) { this.scene.add(slot.root); slot.root.visible = true; } else slot = this.create(role, asset);
+          if (R.palette) dress(slot, a.look);
+          if (a.helmet) helmetOn(slot, a.look);
+        }
+        this.active.set(a.id, slot);
+      }
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
@@ -256,12 +274,27 @@ export class RiggedPeople {
     return visible;
   }
   // Cal out of range (the drone flown far off) is hidden and kept for when he's near again (building a rig clones
-  // a 78-bone skeleton: a hitch); the preview figure is thrown away
+  // a 78-bone skeleton: a hitch); the preview figure is thrown away.
+  // (v1.2.8) A passer-by out of range is hidden and pooled for the next one of the same kind, who gets their colours
+  // written into it. Before, each was thrown away and the next built from scratch: the skeleton cloned again (4 ms) and
+  // the dressed materials disposed, which let three.js free their shaders, so they were compiled again (a hitch of
+  // tens of milliseconds, on the phone more) every time someone walked into range
   remove(id,slot) {
     this.active.delete(id);
     if (/^brother/.test(id)) { slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
     if (slot.helmet) { slot.helmet.parent?.remove(slot.helmet); slot.helmet = null; }
-    slot.mixer.stopAllAction(); slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });
+    slot.mixer.stopAllAction();
+    const P = this.pool ||= {}, list = P[slot.role] ||= [];
+    if (!ROLES[slot.role]?.hero && id !== 'rig-preview' && list.length < POOL) {
+      if (slot.extra) { for (const [bone, q] of slot.base) bone.quaternion.copy(q); slot.extra = false; }
+      // (out of the scene while it waits: its 78 bones aren't walked every frame, and nothing is disposed, so its
+      // shaders stay built)
+      slot.root.visible = false; this.scene.remove(slot.root);
+      slot.clip = undefined; slot.lock = 0; slot.still = 0; slot.scale = 1; slot.actId = undefined; slot.wait = undefined;
+      slot.lastX = slot.lastZ = slot.velSmooth = undefined;
+      list.push(slot); return;
+    }
+    slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });
     slot.mixer.uncacheRoot(slot.body);
     slot.body.traverse(node => { if (node.isSkinnedMesh) node.skeleton.dispose(); });
     this.scene.remove(slot.root);
