@@ -28,6 +28,7 @@ test('every imported car with lamps has them measured at both ends, on the body'
 });
 
 test('the glows use the measured lamps once a car has them', () => {
+  // (a car the lamp table hasn't got: the table's lenses come first since v1.3.3)
   const def = { ...MODELS.sedan, lamps: { fx: 2.01, fy: 0.66, fz: 0.66, rx: -2.1, ry: 0.69, rz: 0.59 } };
-  assert.deepEqual(lampsOf('sedan', def), def.lamps);
+  assert.deepEqual(lampsOf('not-in-the-table', def), def.lamps);
 });

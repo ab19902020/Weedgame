@@ -31,8 +31,33 @@ VEH = os.path.join(ROOT, 'www', 'vehicles')
 OUT = os.path.join(ROOT, 'src', 'lampTable.js')
 STEP = 0.012          # sample spacing on the surface (m)
 CELL = 0.02           # clustering cell (m)
-# manual fixes for single cars, applied after the search: {car: {'drop': [(kind, index)], 'add': {kind: [lens...]}}}
-OVERRIDES = {}
+# manual fixes for single cars, applied after the search: 'none': kinds the car hasn't got (the bright highlights in
+# the hypercar's light bar and the saloon's tail lamps aren't reversing lamps); 'below': {kind: y}, drop that kind's
+# lenses lower down (the M3's red bumper reflectors); 'above': {kind: y}, put the lenses above it first (the 911's
+# round headlamps, not the bigger lamps in its bumper)
+OVERRIDES = {
+    'hyperw16': {'none': ['r']},
+    'lux_saloon': {'none': ['r']},
+    'bmwm3': {'below': {'t': 0.6}},
+    'porsche911': {'above': {'h': 0.55}},
+}
+# the cars with their lamps only painted on (no lamp triangles), read off their end-on views: per kind, boxes on the
+# +z side (y0, y1, z0, z1; z0 < 0 for one across the middle) at that kind's end of the car. 'c' boxes hold a lens of
+# that colour, found in the box; 'f' boxes are the lens (a lamp the texture doesn't show, or one the paint's colour
+# would hide: the R8's red, the T1's plain back)
+PAINTED = {
+    'audir8': {'h': [('f', .47, .60, .38, .74)], 't': [('f', .73, .81, .36, .74)]},
+    'bentley': {'h': [('c', .64, .88, .50, .73)], 't': [('c', .74, .96, .66, .86)], 'i': [('f', .64, .71, .87, .93)]},
+    'renegade': {'h': [('c', .86, 1.0, .46, .68)], 't': [('c', .98, 1.22, .55, .82)], 's': [('c', 1.6, 1.72, -.2, .2)],
+                 'i': [('c', .82, 1.0, .74, .88)]},
+    'lambo': {'h': [('f', .36, .42, .56, .74)], 't': [('f', .66, .78, .56, .80)]},
+    'gclass': {'h': [('f', .90, 1.02, .56, .72)], 't': [('f', .66, .82, .62, .76)], 'i': [('f', 1.12, 1.18, .68, .76)]},
+    'vwt1': {'h': [('c', .70, .88, .36, .70)], 'i': [('c', .92, 1.04, .44, .70)], 't': [('f', .88, .98, .74, .84)]},
+    'cashtruck': {'h': [('f', .72, .86, .64, .94)], 't': [('f', .44, .58, .86, 1.06)]},
+    'fire': {'h': [('f', 1.46, 1.53, .82, 1.02)], 't': [('f', .47, .60, .66, 1.05)]},
+}
+END = 0.75            # how far in from its end of the car a head, tail or reversing lamp can be (m)
+PTS = 0.11            # spacing of the points along a wide lens (a light bar), for its glows
 
 
 def colour_kind(rgb, front, tagged):
@@ -100,9 +125,19 @@ def clusters(pts):
     return [np.nonzero(roots == r)[0] for r in np.unique(roots)]
 
 
-def lens_of(p):
+def lens_of(p, all_pts=None):
     c = p.mean(0)
-    return {'c': c, 'min': p.min(0), 'max': p.max(0), 'n': len(p), 'area': len(p) * STEP * STEP}
+    # (v1.3.3) a wide lens (a light bar, a long cluster) also gets points along it every PTS, each on its surface
+    # (the mean of its samples in that slice across), so the glows follow a bar's curve instead of hanging off its ends
+    lz = {'c': c, 'min': p.min(0), 'max': p.max(0), 'n': len(p), 'area': len(p) * STEP * STEP}
+    z0, z1 = lz['min'][2], lz['max'][2]
+    if z1 - z0 > 0.22:
+        k = max(2, int(round((z1 - z0) / PTS)) + 1); pts = []
+        for zz in np.linspace(z0 + 0.04, z1 - 0.04, k):
+            m = np.abs(p[:, 2] - zz) < 0.03
+            if m.sum() >= 2: q = p[m].mean(0); pts.append([q[0], q[1], zz])
+        lz['pts'] = pts
+    return lz
 
 
 def car_lamps(P, UV, T, tri, tex, car):
@@ -124,15 +159,32 @@ def car_lamps(P, UV, T, tri, tex, car):
     kind = colour_kind(tex[py, px], pts[:, 0] > 0, tagged)
     out = {}
     min_area = 0.0004 if tagged else 0.0018
+    xf, xr = P[:, 0].max(), P[:, 0].min()
     for code in (1, 2, 4, 5):
         sel = np.nonzero(kind == code)[0]
         for g in clusters(pts[sel]):
-            lz = lens_of(pts[sel][g])
+            lz = lens_of(pts[sel][g], pts[sel][g])
             if lz['area'] < min_area: continue
-            k = code
-            centred = lz['min'][2] < -0.04 and lz['max'][2] > 0.04
-            if code == 2 and centred and lz['max'][2] - lz['min'][2] < 0.75 and lz['c'][1] > H * 0.55: k = 3   # high-level stop lamp
+            k = code; c = lz['c']
+            # (v1.3.3) a headlamp is at the front, a tail or reversing lamp at the back: further in, an amber lens is a
+            # repeater (an indicator) and anything else isn't a lamp the game lights (the X3's grey side markers)
+            if code == 1 and c[0] < xf - END: continue
+            if code in (2, 4) and c[0] > xr + END: continue
             out.setdefault(KINDS[k], []).append(lz)
+    # a red lens across the middle, narrow, high, and clear above the tail lamps is the high-level stop lamp; one at
+    # the tail lamps' height is the middle of a light bar (the EQC's, the hypercar's), which lights with them
+    ts = out.get('t', [])
+    for lz in list(ts):
+        centred = lz['min'][2] < -0.04 and lz['max'][2] > 0.04
+        others = [o['max'][1] for o in ts if o is not lz]
+        if centred and lz['max'][2] - lz['min'][2] < 0.75 and lz['c'][1] > H * 0.5 and (not others or lz['min'][1] > max(others) + 0.04):
+            ts.remove(lz); out.setdefault('s', []).append(lz)
+    # a lens across the front's middle is a grille or a badge, not a headlamp (when the car has headlamps either side)
+    hs = out.get('h', [])
+    if any(not (o['min'][2] < -0.04 and o['max'][2] > 0.04) for o in hs):
+        out['h'] = [o for o in hs if not (o['min'][2] < -0.04 and o['max'][2] > 0.04)]
+    if not tagged and car['name'] in PAINTED:
+        return painted_lamps(P, UV, tri, tex, car, PAINTED[car['name']]), tagged
     if not tagged:
         # painted lamps: keep only mirrored pairs (or centred lenses), and nothing far inside the body's ends
         for kd in list(out):
@@ -147,6 +199,43 @@ def car_lamps(P, UV, T, tri, tex, car):
     return out, tagged
 
 
+def painted_lamps(P, UV, tri, tex, car, spec):
+    """(v1.3.3) a painted car's lenses from its boxes: the lamp-coloured part of each 'c' box's outer surface, or the
+    whole of an 'f' box's"""
+    out = {}
+    th, tw = tex.shape[:2]
+    for kd, boxes in spec.items():
+        for b in boxes:
+            mode, y0, y1, z0, z1 = b
+            for end in ((1,) if kd == 'h' else (-1,) if kd in 'tsr' else (1, -1)):
+                for zs in ((1,) if z0 < 0 else (1, -1)):
+                    cx = P[tri].mean(1)
+                    near = tri[(cx[:, 0] * end > np.abs(P[:, 0]).max() - 1.2)]
+                    pts, uvs = surface_samples(P, UV, near)
+                    zz = pts[:, 2] * zs
+                    inb = (pts[:, 1] >= y0) & (pts[:, 1] <= y1) & (zz >= z0) & (zz <= z1)
+                    if inb.sum() < 4: continue
+                    q, u = pts[inb], uvs[inb]
+                    # its outer surface: the samples within 3 cm of the furthest out in each 2 cm cell across it
+                    cell = np.floor(q[:, 1:] / 0.02).astype(int); key = cell[:, 0] * 100000 + cell[:, 1]
+                    out_x = {}
+                    for kk, xv in zip(key, q[:, 0] * end): out_x[kk] = max(out_x.get(kk, -9), xv)
+                    keep = np.array([xv >= out_x[kk] - 0.03 for kk, xv in zip(key, q[:, 0] * end)])
+                    q, u = q[keep], u[keep]
+                    if mode == 'c':
+                        rgb = tex[np.clip((u[:, 1] * th).astype(int), 0, th - 1), np.clip((u[:, 0] * tw).astype(int), 0, tw - 1)]
+                        r, g, bb = (rgb[:, i].astype(np.float32) for i in range(3))
+                        mx = np.maximum(np.maximum(r, g), bb); mn = np.minimum(np.minimum(r, g), bb)
+                        want = {'h': ((mx - mn) <= 0.3 * mx) & (mx >= 150), 't': (r >= 70) & (g <= 0.55 * r), 's': (r >= 70) & (g <= 0.55 * r),
+                                'r': ((mx - mn) <= 0.3 * mx) & (mx >= 150), 'i': (r >= 120) & (g >= 0.27 * r) & (g <= 0.85 * r) & (bb <= 0.5 * g)}[kd]
+                        if want.sum() >= 6: q = q[want]
+                        elif kd == 'i': continue
+                    if end == -1 and kd == 'i' and mode == 'f': continue
+                    out.setdefault(kd, []).append(lens_of(q))
+                    if z0 < 0: break
+    return out
+
+
 def fold(lenses):
     """One side (+z) of a car's mirrored lenses, and its centred ones: [x, y, z, x0, x1, y0, y1, z0, z1]."""
     rows = []
@@ -155,18 +244,23 @@ def fold(lenses):
         if mn[2] < -0.04 and mx[2] > 0.04:
             hz = max(-mn[2], mx[2])
             row = [c[0], c[1], 0.0, mn[0], mx[0], mn[1], mx[1], -hz, hz]
+            pts = [p for p in lz.get('pts', [])]
         else:
             s = 1 if c[2] > 0 else -1
             z0, z1 = sorted((mn[2] * s, mx[2] * s))
             row = [c[0], c[1], abs(c[2]), mn[0], mx[0], mn[1], mx[1], z0, z1]
+            pts = [[p[0], p[1], p[2] * s] for p in lz.get('pts', [])]
+        if pts: row.append(pts)
         # merge with a mirror twin already in (average them)
         for r in rows:
             if all(abs(r[i] - row[i]) < 0.06 for i in (0, 1, 2)) and (r[2] > 0) == (row[2] > 0):
                 for i in range(9): r[i] = (r[i] + row[i]) / 2
+                if len(r) < 10 and len(row) > 9: r.append(row[9])
                 break
         else:
             rows.append(row)
-    return [[round(float(v), 3) for v in r] for r in rows]
+    rnd = lambda v: [rnd(x) for x in v] if isinstance(v, (list, tuple, np.ndarray)) else round(float(v), 3)
+    return [rnd(r) for r in rows]
 
 
 def main():
@@ -194,14 +288,22 @@ def main():
             if not tagged: entry['painted'] = 1
             ov = OVERRIDES.get(car['name'])
             if ov:
-                for kd, i in sorted(ov.get('drop', []), key=lambda d: -d[1]):
-                    if kd in entry and i < len(entry[kd]): entry[kd].pop(i)
-                for kd, rows in ov.get('add', {}).items(): entry.setdefault(kd, []).extend(rows)
+                for kd in ov.get('none', []): entry.pop(kd, None)
+                for kd, y in ov.get('below', {}).items():
+                    if kd in entry: entry[kd] = [r for r in entry[kd] if r[1] >= y]
+                for kd, y in ov.get('above', {}).items():
+                    if kd in entry: entry[kd].sort(key=lambda r: r[1] < y)
+            # a lens inside another of its kind's box is part of it (the F40's two round lamps inside the pair's)
+            for kd, rows in entry.items():
+                if kd == 'painted': continue
+                inside = lambda a, b: a is not b and b[3] - 0.02 <= a[0] <= b[4] + 0.02 and b[5] - 0.02 <= a[1] <= b[6] + 0.02 and b[7] - 0.02 <= a[2] <= b[8] + 0.02 and (b[8] - b[7]) > (a[8] - a[7])
+                entry[kd] = [a for a in rows if not any(inside(a, b) for b in rows)]
+            entry = {k: v for k, v in entry.items() if v}
             table[car['name']] = entry
             if check:
                 print(f"{name}/{car['name']} {'tagged' if tagged else 'painted'}")
                 for kd in 'htsri':
-                    for r in entry.get(kd, []): print(f"   {kd} c=({r[0]:+.3f},{r[1]:.3f},{r[2]:.3f}) x[{r[3]:+.3f},{r[4]:+.3f}] y[{r[5]:.3f},{r[6]:.3f}] z[{r[7]:+.3f},{r[8]:+.3f}]")
+                    for r in entry.get(kd, []): print(f"   {kd} c=({r[0]:+.3f},{r[1]:.3f},{r[2]:.3f}) x[{r[3]:+.3f},{r[4]:+.3f}] y[{r[5]:.3f},{r[6]:.3f}] z[{r[7]:+.3f},{r[8]:+.3f}]" + (f" {len(r[9])} pts" if len(r) > 9 else ''))
     if check: return
     lines = ['// Generated by tools/vehicles/lamp-table.py from www/vehicles/*: every baked car\'s lamps, lens by lens. Do not',
              '// edit by hand: rerun the tool after baking a set. Each lens is [x, y, z, x0, x1, y0, y1, z0, z1]: its centre on',

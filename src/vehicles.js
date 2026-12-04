@@ -1,7 +1,8 @@
 // Procedural, instanced vehicles. Simulation owns vehicle state; this module only draws.
 import { measureLamps, calibratedLamps } from './lampMeasure.js';
+import { LAMP_TABLE } from './lampTable.js';
 import * as THREE from 'three/webgpu';
-import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, texture, uv, dot, uniform } from 'three/tsl';
+import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, min, texture, uv, dot, uniform } from 'three/tsl';
 import { motorcycleMesh } from './motorcycles.js';
 import { BIKE_SKINS, skinFor } from './glbBikes.js';
 import { U, cloudShadow } from './env.js';
@@ -106,7 +107,7 @@ PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomMo
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
 // keeps the texture's colours), dark glass, and lamps that light with the car's lights and brakes (front +x)
 // (full: the real/sports/super cars, whose 'paint' part (3) takes the car's paint in full, keeping its light and shade)
-function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
+function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, lamps = null) {
   // v0.69/v0.75: MeshPhysicalNodeMaterial so every pack car supports Solid, Metallic, Pearlescent, Matte, Satin & Chrome
   const m = new THREE.MeshPhysicalNodeMaterial({
     roughness: full ? 0.34 : 0.44,
@@ -179,11 +180,26 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   const rake = cabB.x.sub(cabB.y).div(cabB.w.sub(cabB.z).max(0.05)), xFront = cabB.x.sub(0.04).sub(pg.y.sub(cabB.z).max(0).mul(rake));
   const inCab = step(cabA.x, pg.x).mul(step(pg.x, xFront)).mul(step(cabA.y, pg.y)).mul(step(pg.y, cabA.z)).mul(step(abs(pg.z), cabA.w));
   m.maskNode = seated.mul(inCab).lessThan(0.5);
-  // headlamps (not red) at the front with the lights on; tail lamps (red) at the back, brighter on the brakes
-  const brake = step(0.5, fract(st.x.mul(0.5))), lights = st.y, front = step(0, positionGeometry.x);
-  const red = step(t.g.mul(1.6), t.r).mul(step(0.22, t.r));
-  const head = lamp.mul(front).mul(float(1).sub(red)).mul(lights).mul(2.6);
-  const tail = lamp.mul(float(1).sub(front)).mul(red).mul(lights.mul(0.9).add(brake.mul(2.6)));
+  // the lamp lenses (part 2) by their colour, as tools/vehicles/lamp-table.py sorts them (v1.3.3): white or clear at
+  // the front, headlamps, with the lights on; red at the back, tail lamps, brighter on the brakes, lit in a fixed red
+  // scaled by the lens's own brightness (a dark-red lens, the EQC's light bar, glowed a dull brown or not at all);
+  // the high-level stop lamp (a red lens across the middle above the tail lamps: the lamp table's 's' box) on the
+  // brakes only; white at the back, reversing lamps, when reversing; amber anywhere, indicators, blinking on their
+  // side (flag 4 the left, the body's -z; 8 the right; 16 both, hazards)
+  const bit = b => step(0.5, fract(floor(fl.div(b)).mul(0.5)));
+  const brake = bit(1), reversing = bit(2), lights = st.y, front = step(0, positionGeometry.x), rear = float(1).sub(front);
+  const sC = t.max(0).pow(vec3(1 / 2.2)), sMx = max(max(sC.x, sC.y), sC.z), sMn = min(min(sC.x, sC.y), sC.z);
+  const amber = step(0.2, sC.x).mul(step(sC.x.mul(0.27), sC.y)).mul(step(sC.y, sC.x.mul(0.85))).mul(step(sC.z, sC.y.mul(0.5)));
+  const red = step(0.2, sC.x).mul(step(sC.y, sC.x.mul(0.5))).mul(step(sC.z, sC.x.mul(0.75))).mul(float(1).sub(amber));
+  const neutral = step(sMx.sub(sMn), sMx.mul(0.3).max(0.004));
+  const stopBox = lamps?.s ? step(lamps.s[0][5] - 0.03, pw.y).mul(step(abs(pw.z), lamps.s[0][8] + 0.03)).mul(step(pw.x, lamps.s[0][4] + 0.05)) : float(0);
+  const head = lamp.mul(front).mul(float(1).sub(red)).mul(float(1).sub(amber)).mul(lights).mul(2.6);
+  const redLamp = lamp.mul(rear).mul(red), stopLamp = redLamp.mul(stopBox);
+  const tail = vec3(1, 0.06, 0.03).mul(sC.x.mul(0.55).add(0.45)).mul(redLamp.sub(stopLamp).mul(lights.mul(0.7).add(brake.mul(2.0))).add(stopLamp.mul(brake).mul(2.4)));
+  const revLamp = vec3(1, 0.98, 0.94).mul(lamp.mul(rear).mul(neutral).mul(step(0.43, sMx)).mul(reversing).mul(2.2));
+  const side = step(0, positionGeometry.z), blinkOn = step(0.5, fract(U.t.mul(1.5)));
+  const indOn = bit(16).add(bit(4).mul(float(1).sub(side))).add(bit(8).mul(side)).min(1);
+  const indLamp = vec3(1, 0.45, 0.05).mul(lamp.mul(amber).mul(indOn).mul(blinkOn).mul(2.6));
   const flick = float(0.72).add(sin(U.t.mul(23).add(pw.x.mul(3.1))).mul(0.16)).add(sin(U.t.mul(41).add(pw.z.mul(5.3))).mul(0.12));
   // subtle clearcoat Fresnel glint from streetlamps and oncoming headlights along body curves
   const vDir = normalize(cameraPosition.sub(positionWorld));
@@ -191,7 +207,7 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   const lp = lightPool(positionWorld);
   const bodyGlint = lp.mul(col.add(vec3(0.24).mul(fres).mul(paintMask.add(glass).add(body.mul(0.35)).min(1))));
   const siren = fract(floor(st.z.add(0.5)).mul(0.5)).mul(2), bflash = step(0.5, fract(U.t.mul(2.6).add(step(0, positionGeometry.z).mul(0.5))));
-  m.emissiveNode = t.mul(head.add(tail)).mul(float(1).sub(burnt)).add(vec3(0.12, 0.3, 1).mul(beacon).mul(siren).mul(bflash).mul(9).mul(float(1).sub(burnt))).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(bodyGlint);
+  m.emissiveNode = t.mul(head).add(tail).add(revLamp).add(indLamp).mul(float(1).sub(burnt)).add(vec3(0.12, 0.3, 1).mul(beacon).mul(siren).mul(bflash).mul(9).mul(float(1).sub(burnt))).add(vec3(1, 0.42, 0.09).mul(glass).mul(burning).mul(flick).mul(2.2)).add(bodyGlint);
   return m;
 }
 
@@ -350,7 +366,7 @@ export class VehicleRenderer {
         const ref = c.paint ? new THREE.Color().setRGB(c.paint[0], c.paint[1], c.paint[2], THREE.SRGBColorSpace) : null;
         let hasPart3 = false;
         for (let i = 0; i < n; i++) if (T[i] === 3) { hasPart3 = true; break; }
-        this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full, def, hasPart3));
+        this.meshes[c.name] = this.far[c.name] = this.make(def, g, this.shadowsOn, packMaterial(tex, ref && [ref.r, ref.g, ref.b], full, def, hasPart3, LAMP_TABLE[c.name]));
         PACK.loaded.add(c.name);
       }
       PACK.ready = true;

@@ -115,3 +115,18 @@ Without `--check` it writes `src/lampTable.js`. That file is not generated or im
 * Set up `cal-car` with `GC.swapModel('cal-car', model)`, `parked = true`, then set `lights`, `brake`, `reversing` and `ind` as wanted.
 * Clip each screenshot to the car's projected box.
 * About 4 s per view under the software renderer.
+
+## Done (v1.3.4)
+* `lamp-table.py` has the filters, the painted cars' boxes (`PAINTED`: read off end-on views of each car), per-car
+  `OVERRIDES`, points along every wide lens (a bar), and writes `src/lampTable.js` (30 cars, the three Meshy cars too).
+  A red lens across the middle counts as a high-level stop lamp only when it sits clear above the tail lamps; at their
+  height it's the middle of a light bar (EQC, hypercar).
+* The Meshy cars' lamps were re-tagged in `meshycars_blender.py` (per-car lamp bands; the saloon's chrome grille no
+  longer lights as a headlamp; the hypercar's whole rear strip is tagged) and re-baked.
+* `carLights.js` takes the table first (`lampsFromTable`): tail and brake glows on every tail lens, a bar lit end to
+  end by a row of small, drawn-out glows (no separate brake blobs at its corners), the stop lamp on the brakes only,
+  reversing lamps and indicators on their own lenses (fallbacks: the tail lamps' inner end / the lenses' outer ends).
+* `packMaterial` sorts lamp texels by colour like the tool: dark-red lenses glow red, white rear lenses reverse, amber
+  lenses blink by side, the 's' box lights on the brakes only.
+* Not done: the code-built cars' sockets (no longer in traffic or the dev menu).
+* Baking a new car with a light bar: tag its lamp material as part 2, rerun `lamp-table.py`, and the bar lights end to end.

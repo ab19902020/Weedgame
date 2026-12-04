@@ -22,9 +22,11 @@ import bpy
 import numpy as np
 
 CARS = [
-    dict(name='hyperw16', length=4.46, tris=26000),
-    dict(name='lux_saloon', length=5.27, tris=16000),
-    dict(name='lux_tourer', length=4.81, tris=16000),
+    # (v1.3.3) nose: the headlamps' band (height from, to; the least distance out from the middle: the grilles are
+    # bright chrome too); tail: the rear lamps' band (the red reflectors low on the bumper don't light)
+    dict(name='hyperw16', length=4.46, tris=26000, nose=(0.55, 0.75, 0.25), tail=(0.6, 0.95)),
+    dict(name='lux_saloon', length=5.27, tris=16000, nose=(0.6, 0.95, 0.47), tail=(0.6, 1.1)),
+    dict(name='lux_tourer', length=4.81, tris=16000, nose=(0.6, 0.85, 0.45), tail=(0.85, 1.1)),
 ]
 
 
@@ -76,6 +78,9 @@ def main(src, work):
         # the colour under each triangle (at its middle)
         cu = UVs.mean(1); ix = np.clip((cu[:, 0] % 1) * W_, 0, W_ - 1).astype(int); iy = np.clip((cu[:, 1] % 1) * H_, 0, H_ - 1).astype(int)
         col_s = np.clip(px[iy, ix], 0, 1)   # (an 8-bit image's pixels come as stored: display values)
+        # (and at its corners: a lens's edge triangles straddle the lens and the body, and their middles miss it)
+        vx = np.clip((UVs[:, :, 0] % 1) * W_, 0, W_ - 1).astype(int); vy = np.clip((UVs[:, :, 1] % 1) * H_, 0, H_ - 1).astype(int)
+        col_v = np.clip(px[vy, vx], 0, 1)
         lum = col_s @ np.array([0.2126, 0.7152, 0.0722]); sat = col_s.max(1) - col_s.min(1)
         c = Ps.mean(1); lo, hi = Ps.reshape(-1, 3).min(0), Ps.reshape(-1, 3).max(0)
         ax = 0 if hi[0] - lo[0] >= hi[1] - lo[1] else 1; ac = 1 - ax
@@ -117,8 +122,15 @@ def main(src, work):
             cut = (np.hypot(fa - w['x'], up - w['y']) < rr * 1.01) & (np.sign(side) == w['s']) & (np.abs(side) > abs(w['z']) - 0.36)
             K[cut] = -1
         # the lamps: bright and nearly white across the nose, red across the tail
-        nose = (fa > Lh * 0.8) & (up > 0.35) & (up < Hm * 0.75) & (lum > 0.78) & (sat < 0.18)
-        rear = red & (fa < -Lh * 0.75)
+        # (v1.3.3: within each car's lamp bands, and a triangle counts if its middle or two of its corners are lamp-
+        # coloured: before, the saloon's chrome grille lit as a headlamp and only patches of the lenses lit)
+        lw = np.array([0.2126, 0.7152, 0.0722])
+        isW = lambda c: (c @ lw > 0.55) & (c.max(-1) - c.min(-1) < 0.25)
+        isR = lambda c: (c[..., 0] > 0.35) & (c[..., 1] < 0.6 * c[..., 0]) & (c[..., 2] < 0.6 * c[..., 0])   # (red, or amber)
+        whiteT = isW(col_s) | (isW(col_v).sum(1) >= 2); redT = isR(col_s) | (isR(col_v).sum(1) >= 2)
+        n0, n1, nz = cfg['nose']; t0, t1 = cfg['tail']
+        nose = (fa > Lh * 0.8) & (up > n0) & (up < n1) & (np.abs(side) > nz) & whiteT
+        rear = (fa < -Lh * 0.75) & (up > t0) & (up < t1) & redT
         K[(K == 0) & (nose | rear)] = 2
         P = Ps.reshape(-1, 3); N = Ns.reshape(-1, 3); UV = UVs.reshape(-1, 2); Kv = np.repeat(K, 3)
         np.savez_compressed(os.path.join(work, name + '.npz'), P=P.astype(np.float32), N=N.astype(np.float32), UV=UV.astype(np.float32), K=Kv, C=np.zeros((len(P), 3), np.float32))
