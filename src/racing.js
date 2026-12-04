@@ -36,6 +36,8 @@ const fmt = s => { if (!isFinite(s)) return '--:--.-'; const m = Math.floor(s / 
 
 // a venue's racing line in typed arrays, with the speed each point allows on tyres gripping at mu = 1 (the corner's
 // radius over three points 12 m apart; the braking for the corners ahead worked back along the line)
+// (v1.3.1) your place on a motorbike grid: the third row of six, third of the four at the speedway's tapes
+const mxMe = V => (V.riders || 6) >= 6 ? 4 : (V.riders || 6) - 2;
 export function prepare(V) {
   const n = V.line.length, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), HW = new Float32Array(n), S = new Float32Array(n), VMAX = new Float32Array(n);
   for (let i = 0; i < n; i++) { const p = V.line[i]; X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; HW[i] = p[3]; if (i) S[i] = S[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]); }
@@ -317,7 +319,7 @@ export class Racing {
     this.editor = null;            // setting one out on the map
   }
   // every race there is: the six built in, then your own
-  all() { return [...this.venues, ...(this.events || []), ...this.custom, ...(this.G.motocross?.venue?[this.G.motocross.venue]:[])]; }
+  all() { return [...this.venues, ...(this.events || []), ...this.custom, ...(this.G.motocross?.venues || [])]; }
   typeOf(V) { return V.type || (V.loop ? 'circuit' : 'sprint'); }
   find(id) { return this.all().find(v => v.id === id); }
   get active() { return !!this.race; }
@@ -369,7 +371,7 @@ export class Racing {
     // at a start, in a car, stopped: the race is offered
     this.offer = null;
     if (!this.race && car && !G.wanted?.level) {
-      for (const V of this.all()) { if ((!V.mx || (car.model==='dirtbike' && G.motocross?.group)) && Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
+      for (const V of this.all()) { if ((!V.mx || (car.model==='dirtbike' && G.motocross?.ready(V))) && Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
     }
     if (G.input.consume('race')) { if (this.race) this.resetCar(); else if (this.offer) this.start(this.offer); else if (G.karting?.offer) G.karting.enter(); else if (car) G.hud.toast?.('Drive to a race start (the flags on the map, or the Races app)'); }
     const sdt = clampDt(dt, 0.05);
@@ -437,7 +439,7 @@ export class Racing {
       G.audio?.engineStart?.(car);
       G.save?.markVehicle?.(car);
     }
-    const slot = this.typeOf(V) === 'drag' ? V.grid[1] : V.grid[4] || V.grid[0];   // (your place on this grid: a drag grid has four)
+    const slot = this.typeOf(V) === 'drag' ? V.grid[1] : V.mx ? V.grid[mxMe(V)] : V.grid[4] || V.grid[0];   // (your place on this grid: a drag grid has four)
     G.teleport(slot[0], slot[1], slot[2]);
     this.placeCar(car, slot[0], slot[1], slot[2]);
     B.cam.yaw = slot[2] + Math.PI;
@@ -445,10 +447,10 @@ export class Racing {
     // (the ground under the grid streamed in before the cars are put on it)
     const t0 = performance.now();
     // (and a motocross track's dirt laid over it: motocross.js builds it the frame its tiles are in)
-    await new Promise(res => { const c = () => (!G._needGround && G.tiles.pending.size === 0 && (!V.mx || G.motocross?.group)) || performance.now() - t0 > (V.mx ? 30000 : 12000) ? res() : setTimeout(c, 120); c(); });
+    await new Promise(res => { const c = () => (!G._needGround && G.tiles.pending.size === 0 && (!V.mx || G.motocross?.ready(V))) || performance.now() - t0 > (V.mx ? 30000 : 12000) ? res() : setTimeout(c, 120); c(); });
     if (this.race || B.vehicleOf(me) !== car) return;
     this.placeCar(car, slot[0], slot[1], slot[2]);
-    if(V.mx && !G.motocross?.group){G.hud.toast('Ride to Woodley Woodland MX once the terrain is loaded');return;}
+    if(V.mx && !G.motocross?.ready(V)){G.hud.toast(`Ride to ${V.name}: it's still loading`);return;}
     this.start(V);
   }
   // ------------------------------------------------------------------ more events, Forza Horizon style
@@ -653,7 +655,7 @@ export class Racing {
   // ------------------------------------------------------------------ a race
   start(V) {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
-    if(V.mx && (car.model!=='dirtbike'||!G.motocross?.group)){G.hud.toast('Bring a scrambler to the motocross start');return;}
+    if(V.mx && (car.model!=='dirtbike'||!G.motocross?.ready(V))){G.hud.toast('Bring a scrambler to the start');return;}
     G.input.pressed.delete('nitro'); car.boost = 0;   // (v0.93: a fresh start, nothing left burning or queued)
     // rivals like your car (including garage engine tune): fast sports/supercars matched so bots genuinely challenge you
     const myKw = params(car.model).kw * (1 + (car.tune?.engine || 0) * 0.08);
@@ -663,9 +665,9 @@ export class Racing {
     const pick = [];
     for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 6))] || { k: 'porsche911' }).k);
     // the grid: you third row, the rivals in the other places
-    const MX=!!V.mx; if(MX){pick.length=0;for(let k=0;k<5;k++)pick.push('dirtbike');}
+    const MX=!!V.mx, nMX=V.riders||6; if(MX){pick.length=0;for(let k=0;k<nMX-1;k++)pick.push('dirtbike');}
     const K = V.kart;   // (v0.98: a kart race at one of the karting centres, karting.js: eight karts, you sixth on the grid)
-    const type = this.typeOf(V), order = K ? [0, 1, 2, 3, 4, 6, 7, 5] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K ? 7 : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
+    const type = this.typeOf(V), order = K ? [0, 1, 2, 3, 4, 6, 7, 5] : MX ? [...Array(nMX).keys()] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K ? 7 : MX ? mxMe(V) : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     if (K) { pick.length = 0; for (let k = 0; k < 8; k++) pick.push('kart'); }
     const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
     // (v0.96) the slower drivers start nearer the front and the quick ones further back (shuffled a little), so they
@@ -962,7 +964,7 @@ export class Racing {
   // (for automated runs: the racing driver's controls for a racer, yours included)
   ai(r = this.race?.me) { return r && racingDriver(this.race.V, r, r.v, this.G.carDyn.ph(r.v), this.G.traffic.list, 1 / 60, this.G.tiles); }
   // the Start / Reset button's text (hud.js)
-  button() { return this.race ? (this.race.state === 'racing' ? (this.race.V.mx ? 'Reset bike' : this.race.kart ? 'Reset kart' : 'Reset car') : null) : this.offer ? (this.offer.mx?'Start motocross race':'Start race') : this.G.karting?.offer ? `Race karts £${this.G.karting.offer.price}` : null; }
+  button() { return this.race ? (this.race.state === 'racing' ? (this.race.V.mx ? 'Reset bike' : this.race.kart ? 'Reset kart' : 'Reset car') : null) : this.offer ? (this.offer.mx?`Start ${this.offer.mxKind === 'speedway' ? 'speedway' : this.offer.mxKind === 'supercross' ? 'supercross' : 'scramble'} race`:'Start race') : this.G.karting?.offer ? `Race karts £${this.G.karting.offer.price}` : null; }
   // for the map: the starts, and while racing the line ahead
   starts() { return this.all().map(V => ({ id: V.id, x: V.X[V.start], z: V.Z[V.start], name: V.name, custom: !!V.custom })); }
 }
@@ -1046,7 +1048,7 @@ class RaceHud {
     const counting = R.state === 'countdown', n = counting ? Math.ceil(-R.t) : 0, intro = counting && n >= 4;
     const ib = q('.rcIntro');
     if (intro) {
-      if (ib.hidden) { ib.querySelector('small').textContent = V.mx ? 'WOODLEY MOTOCROSS' : V.kart ? 'APEX KARTING' : V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.kart ? V.kart.name : V.name;
+      if (ib.hidden) { ib.querySelector('small').textContent = V.mx ? (V.label || 'MOTOCROSS') : V.kart ? 'APEX KARTING' : V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.kart ? V.kart.name : V.name;
         ib.querySelector('p').textContent = V.mx ? `${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} riders` : V.kart ? `${V.kart.indoor ? 'Indoor' : 'Outdoor'} · ${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} karts` : V.type === 'p2p' ? `A to B · any route you like · ${(V.crow / 1000).toFixed(1)} km as the crow flies · ${R.racers.length} cars` : `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
     } else if (!ib.hidden) { ib.classList.add('out'); setTimeout(() => { ib.hidden = true; ib.classList.remove('out'); }, 350); }
     const lights = q('.rcLights'), showLights = (counting && !intro) || (R.state === 'racing' && R.t < 1.1);

@@ -248,8 +248,12 @@ export class RiggedPeople {
     if(a.pose==='ride_cycle' && slot.actions.ride_cycle)return {clip:'ride_cycle',scale:a.pedal ?? 1};
     // (v1.2.9) a firefighter on the hose (emergency.js carrying): braced on the branch, or walking it out
     if (a.carrying && slot.actions.hose) return speed > 0.25 ? { clip: 'hose_walk', scale: Math.max(.6, Math.min(1.6, speed / R.walkSpeed)) } : { clip: 'hose', scale: 1 };
-    if(a.mxState==='crash')return {clip:slot.actions.knock_down?'knock_down':slot.actions.fall?'fall':R.idle,scale:1.4};
-    if(a.mxState==='recover')return {clip:slot.actions.stand_up2?'stand_up2':slot.actions.standup?'standup':R.idle,scale:2};
+    // (v1.3.1) off a scrambler (mxRider.js): thrown, a tumble down the dirt, up again, a jog back to the bike
+    if(a.mxCrash){const A=slot.actions,C=a.mxCrash;
+      if(C==='fly')return {clip:A.fly_up?'fly_up':A.blown_back?'blown_back':A.fall?'fall':R.idle,scale:A.fly_up?1.3:1.4,fade:.08};
+      if(C==='tumble')return {clip:A.knock_down1?'knock_down1':A.knock_down?'knock_down':A.fall?'fall':R.idle,scale:1.55,fade:.12};
+      if(C==='stand')return {clip:A.stand_up2?'stand_up2':A.standup?'standup':R.idle,scale:1.9,fade:.2};
+      return {clip:R.run||R.walk,scale:1,fade:.15};}
     if(a.pose==='ride')return {clip:slot.actions.ride?'ride':slot.actions.sit?'sit':R.idle,scale:1};
     // (v1.2.9) squared up in a fist fight (brawl.js), with Cal's own moves: the blow brawl.js picked (started so it
     // lands as the wind-up ends), a slip of his, and his guard between

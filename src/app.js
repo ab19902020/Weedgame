@@ -298,7 +298,7 @@ G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Ther
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
 G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
-G.motocross = new Motocross(G);      // (v1.3) Woodley Woodland MX: a dirt circuit in the woods NE of Woodley, ridden free or raced (motocross.js)
+G.motocross = new Motocross(G);      // (v1.3.1) the motorbike venues: Hollow Wood Scramble, Winnersh Supercross, Smallmead Speedway (motocross.js)
 G.streetRaces = new StreetRaces(G);   // (v0.97) a sports car in the traffic flashes you: flash back and race it (streetRace.js)
 G.navArrows = new NavArrows(G);      // green floor guidance chevrons for map waypoints (navArrows.js)
 G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town (techShop.js)
@@ -574,7 +574,7 @@ function step(dt, render) {
     // (one turn of the cranks a second at time-scale 1; vehicles.js turns the blocky rider's at 2 + speed rad/s)
     hero.pedal = sp > 0.35 && !rv.brake ? Math.min(9, 2 + sp) / (2 * Math.PI) : 0;
     hero.speed = hero.speedNow = hero.gaitSpeed = 0; hero.ridingId = rv.id;
-    if(rv.model==='dirtbike')setMxActor(hero,rv);else if(hero.mxBike)clearMxActor(hero);
+    if(rv.model==='dirtbike')setMxActor(hero,rv,G._mxGround||=(x,z)=>G.motocross?.heightAt(x,z)??G.tiles.ground(x,z));else if(hero.mxBike)clearMxActor(hero);
   } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if(hero.mxBike)clearMxActor(hero); if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
   G.combat.beginFrame();
   G.story?.cow.begin();
@@ -594,7 +594,7 @@ function step(dt, render) {
     // seat and that far below it; standing on a scooter, on its deck)
     const fwd = R.stand ? R.hx : R.hx + 0.428 * k, up = R.stand ? R.deck : R.seat - 0.541 * k;
     a.x = v.x + c * fwd; a.z = v.z + s * fwd; a.y = (v.y || 0) + up; a.heading = v.heading; a.pose = R.stand ? 'ridestand' : 'ride';
-    if(v.model==='dirtbike')setMxActor(a,v);
+    if(v.model==='dirtbike')setMxActor(a,v,G._mxGround||=(x,z)=>G.motocross?.heightAt(x,z)??G.tiles.ground(x,z));
     actors.push(a);
   }
   G.peds.draw(G.people, actors, cam, dt);

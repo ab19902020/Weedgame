@@ -96,7 +96,7 @@ for (const Tr of Object.values(MOTO_TRACKS)) {
     for (const o of OFF) {
       const t = await T(...W(r.x + ux * o, r.z + uz * o));
       const on = Math.abs(o) <= hw + 1e-6;
-      // the berm: the outside of a bend built up (left bend, kv > 0: the outside is the right, o < 0)
+      // the berm: the outside of a bend built up (a right-hander, kv > 0: the outside is the left, o < 0)
       const out = Math.max(0, -Math.sign(kv) * o / hw);
       let berm = 0;
       if (Tr.berm) berm = Tr.berm * Math.min(1, Math.abs(kv) * 14) * Math.min(1.25, out) ** 2;
@@ -110,7 +110,7 @@ for (const Tr of Object.values(MOTO_TRACKS)) {
     // how far out the skirt runs (a tall jump's sides need more room to come down)
     skirt.push(r2(hw + 1.8 + Math.max(0, feat + Math.max(row[2], row[row.length - 3]) - C[i]) * 1.1));
     ys.push(row);
-    out.push([r2(wx), r2(wz), r2(Math.atan2(Math.sin(r.h + P.ang), Math.cos(r.h + P.ang))), Math.round(r.s * 10) / 10]);
+    { const [ax, az] = W(r.x + Math.cos(r.h), r.z + Math.sin(r.h)); out.push([r2(wx), r2(wz), Math.round(Math.atan2(az - wz, ax - wx) * 1e4) / 1e4, Math.round(r.s * 10) / 10]); }
     for (const y of row) hmin.v = Math.min(hmin.v, y);
   }
   // (the skirt's width smoothed along the track: the widest within 5 m, then eased, so a jump's sides flare out and back
@@ -149,8 +149,8 @@ for (const Tr of Object.values(MOTO_TRACKS)) {
   if (Tr.kind === 'speedway') {
     // the white line round the inside, the board fence round the outside (air fence on the bends)
     for (let i = 0; i < n; i++) {
-      const kv = curvature(rows, i, 6), [x, z, h] = at(rows[i].s, hw + 0.15), [x2, z2] = at(rows[i].s, -hw - 0.5);
-      props.push({ t: 'kerb', x, z, y: yAt(rows[i].s, hw), h });
+      const kv = curvature(rows, i, 6), [x, z, h] = at(rows[i].s, -hw - 0.15), [x2, z2] = at(rows[i].s, hw + 0.5);   // (anticlockwise: the inside's the left, -)
+      props.push({ t: 'kerb', x, z, y: yAt(rows[i].s, -hw), h });
       props.push({ t: Math.abs(kv) > 0.01 ? 'airfence' : 'fence', x: x2, z: z2, y: await gy(x2, z2), h });
     }
   }

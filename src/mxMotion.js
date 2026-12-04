@@ -14,7 +14,11 @@ export function mxImpact(v,impact) {
   const m=v._mx ||= {};
   if(m.crash>0 || m.cool>0)return false;
   m.crash=3.7; m.cool=5; m.air=false; m.vy=0; m.land=0;
-  m.side=Math.sign(v.ph?.w||v.steer||1); m.crashGround=m.ground??v.y??0; return true;
+  m.side=Math.sign(v.ph?.w||v.steer||1); m.crashGround=m.ground??v.y??0;
+  // (v1.3.1) the rider's throw (mxRider.js): from where the bike was, the way it was going, as fast
+  const vx=v.ph?.vx??Math.cos(v.heading)*(v.sp||0), vz=v.ph?.vz??Math.sin(v.heading)*(v.sp||0);
+  m.thr={x:v.x,z:v.z,y:v.y??m.crashGround,h:Math.hypot(vx,vz)>1?Math.atan2(vz,vx):v.heading,sp:Math.hypot(vx,vz)};
+  return true;
 }
 export function mxFlight(v,ty,grade,sp,dt) {
   const m=v._mx ||= {};

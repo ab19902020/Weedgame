@@ -7,6 +7,7 @@ import { float, vec3, mix, sin, uv, positionLocal, positionGeometry, positionWor
 import { U, cloudShadow } from './env.js';
 import { worldToView } from './surfaces.js';
 import { onKartPlot } from './kartSites.js';
+import { onMotoPlot } from './motoPlots.js';
 
 const LAWN = new Set([0, 7, 11, 13, 16]);   // grass, park, garden, pitch, cemetery
 const R = 22, STEP = 0.36, MAXN = Math.ceil((2 * R / STEP) ** 2 * 0.55);
@@ -87,6 +88,7 @@ export function createGrass(G) {
         const dx = x - cam.x, dz = z - cam.z; if (dx * dx + dz * dz > R * R) continue;
         const c = T.landcover(x, z); if (c == null || !LAWN.has(c)) continue;
         if (onKartPlot(x, z)) continue;   // (v0.98: not through a kart hall's floor or the outdoor circuit's tarmac)
+        if (onMotoPlot(x, z)) continue;   // (v1.3.1: nor the motorbike venues' dirt)
         const y = T.terrain(x, z); if (y == null) continue;
         q.setFromAxisAngle(Yax, jx * 6.283);
         const verge = c === 0 || c === 15 ? 1.55 : c === 11 ? 0.8 : 1;

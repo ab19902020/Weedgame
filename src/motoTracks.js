@@ -54,14 +54,15 @@ export function featureH(f, s) {
 // eases: k < 0.5 eases in hard (a kicky take-off face)
 function smooth(u, k) { u = Math.max(0, Math.min(1, u)); const e = u * u * (3 - 2 * u); return e * (1 - k) + Math.sin(u * Math.PI / 2) * k; }
 
-// the stadium shape (a speedway oval): straights of length L, bends of radius R, anticlockwise from the start
+// the stadium shape (a speedway oval): straights of length L, bends of radius R, anticlockwise (left-handers) from the
+// start: the home straight along -z (the road side) heading -x, the infield on the riders' left
 function oval(L, R, step = 2) {
   const pts = [];
   const n1 = Math.round(L / step), n2 = Math.round(Math.PI * R / step);
-  for (let i = 0; i < n1; i++) pts.push([-L / 2 + i * L / n1, -R]);                                   // home straight, +x
-  for (let i = 0; i < n2; i++) { const a = -Math.PI / 2 + i * Math.PI / n2; pts.push([L / 2 + R * Math.cos(a), R * Math.sin(a)]); }   // bends 1-2
-  for (let i = 0; i < n1; i++) pts.push([L / 2 - i * L / n1, R]);                                     // back straight, -x
-  for (let i = 0; i < n2; i++) { const a = Math.PI / 2 + i * Math.PI / n2; pts.push([-L / 2 + R * Math.cos(a), R * Math.sin(a)]); }  // bends 3-4
+  for (let i = 0; i < n1; i++) pts.push([L / 2 - i * L / n1, -R]);                                    // home straight, -x
+  for (let i = 0; i < n2; i++) { const a = -Math.PI / 2 - i * Math.PI / n2; pts.push([-L / 2 + R * Math.cos(a), R * Math.sin(a)]); }  // bends 1-2
+  for (let i = 0; i < n1; i++) pts.push([-L / 2 + i * L / n1, R]);                                    // back straight, +x
+  for (let i = 0; i < n2; i++) { const a = Math.PI / 2 - i * Math.PI / n2; pts.push([L / 2 + R * Math.cos(a), R * Math.sin(a)]); }   // bends 3-4
   return pts;
 }
 
@@ -152,14 +153,14 @@ export function centreline(T, step = 1) {
   for (let i = 0; i < N; i++) { const a = out[(i - 1 + N) % N], b = out[(i + 1) % N]; out[i].h = Math.atan2(b.z - a.z, b.x - a.x); }
   return { rows: out, L };
 }
-// how hard the track turns at row i (rad/m, + left), from the headings 5 m either side
+// how hard the track turns at row i (rad/m, + to the right: the heading's atan2(z, x) grows turning right), from the headings 5 m either side
 export function curvature(rows, i, span = 5) {
   const n = rows.length, a = rows[(i - span + n) % n].h, b = rows[(i + span) % n].h;
   return Math.atan2(Math.sin(b - a), Math.cos(b - a)) / (2 * span);
 }
 // the sum of the features' heights at s
 export function featuresAt(T, s) { let y = 0; for (const f of T.features) y += featureH(f, s); return y; }
-// the offsets across the track the surface is sampled at (m from the centreline, + left of the direction of travel):
+// the offsets across the track the surface is sampled at (m from the centreline, + to the right of the direction of travel: (-sin h, cos h)):
 // the track, and a skirt each side that runs down to the ground
 export function offsets(T) {
   const hw = T.hw, k = [-1, -0.82, -0.62, -0.4, -0.2, 0, 0.2, 0.4, 0.62, 0.82, 1].map(u => u * hw);

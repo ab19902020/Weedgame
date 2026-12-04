@@ -57,3 +57,37 @@ export function onMotoPlot(x, z, r = 0) {
   }
   return false;
 }
+
+// ---------------------------------------------------------------- the race venues
+// The track's rows in the world (the same rows as www/world/moto/<id>.json, a metre apart: [x, z, heading, s]); the
+// JSON adds only their heights, so a venue's line and grid are known before it's loaded (the map, the Races app)
+export function motoWorldRows(id) {
+  const T = MOTO_TRACKS[id], s = MOTO_SITES[id]; if (!T || !s) return null;
+  const dx = Math.cos(s.ang), dz = Math.sin(s.ang), nx = -dz, nz = dx, W = (a, b) => [s.x + dx * a + nx * b, s.z + dz * a + nz * b];
+  return centreline(T, 1).rows.map(r => {
+    const [x, z] = W(r.x, r.z), [ax, az] = W(r.x + Math.cos(r.h), r.z + Math.sin(r.h));
+    return [x, z, Math.atan2(az - z, ax - x), r.s];
+  });
+}
+const KIND_LABEL = { enduro: 'ENDURO SCRAMBLE', supercross: 'SUPERCROSS', speedway: 'SPEEDWAY' };
+// The racing venue (racing.js prepare() takes it): the line every 2 m from the start line round, the grid behind or on
+// it (an enduro's rows of two, a supercross's starting gate, the speedway's four at the tapes), the checkpoints.
+// yc(i): the track's height at row i (the site's base height until the venue's loaded)
+export function motoVenue(id, yc) {
+  const T = MOTO_TRACKS[id], site = MOTO_SITES[id], R = motoWorldRows(id); if (!R) return null;
+  const n = R.length, st = Math.round(T.start) % n, N = Math.floor(n / 2), y = yc || (() => site.y0);
+  const row = k => (st + 2 * k) % n;
+  const line = Array.from({ length: N }, (_, k) => { const r = R[row(k)]; return [r[0], y(row(k)), r[1], T.hw]; });
+  // a slot `back` m behind the line, `side` m to the left
+  const slot = (back, side) => {
+    const j = (N - Math.round(back / 2)) % N, r = R[row(j)], u = [-Math.sin(r[2]), Math.cos(r[2])];
+    return [r[0] + u[0] * side, r[1] + u[1] * side, r[2], j];
+  };
+  const riders = T.riders, grid = [];
+  if (T.grid === 'gate') for (let i = 0; i < riders; i++) grid.push(slot(2, (i - (riders - 1) / 2) * 1.15));
+  else if (T.grid === 'tapes') for (let i = 0; i < riders; i++) grid.push(slot(1.5, (i - (riders - 1) / 2) * 2.2));
+  else for (let i = 0; i < riders; i++) grid.push(slot(4 + Math.floor(i / 2) * 5, (i % 2 ? 1 : -1) * 1.3));
+  return { id: 'moto-' + id, moto: id, name: T.name, label: KIND_LABEL[T.kind], mxKind: T.kind, kind: 'circuit', type: 'circuit', mx: true,
+    laps: T.laps, prize: T.prize, riders, start: 0, roads: [], line, grid,
+    checkpoints: [0.19, 0.38, 0.57, 0.76, 0.9].map(f => Math.floor(N * f)).concat(0) };
+}

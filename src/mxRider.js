@@ -41,14 +41,31 @@ function rig(slot) {
   const limb=(s,k)=>k==='arm'?[find(b,s+'Arm',s==='Left'?'L_Upperarm':'R_Upperarm','Upper_Arm_'+s[0]),find(b,s+'ForeArm',s==='Left'?'L_Forearm':'R_Forearm','Lower_Arm_'+s[0]),find(b,s+'Hand',s==='Left'?'L_Hand':'R_Hand','hand_'+s[0])]:[find(b,s+'UpLeg','Upper_Leg_'+s[0]),find(b,s+'Leg','Lower_Leg_'+s[0]),find(b,s+'Foot','Foot_'+s[0])];
   return slot.mxRig={hips:find(b,'Hips'),head:find(b,'Head'),spine:find(b,'Spine02','Chest','Spine'),left:limb('Left','arm'),right:limb('Right','arm'),lf:limb('Left','leg'),rf:limb('Right','leg')};
 }
-export function setMxActor(a,v) {
-  a.mxBike=v; a.mxState=mxPoseState(v);a.helmet=true;a.mxHelmet=true;
+// (v1.3.1) Off over the bars: thrown clear the way the bike was going (mxMotion.js mxImpact keeps where from and how
+// fast), a tumble and a slide along the ground, lying there a moment, up again and a jog back to the bike. a.mxCrash
+// says which (riggedPeople.js picks the clip: thrown, knocked down, getting up, running). ground(x, z): the height
+// under him (the track's own, or the terrain)
+export function setMxActor(a,v,ground) {
+  a.mxBike=v; a.mxState=mxPoseState(v);a.helmet=true;a.mxHelmet=true;a.mxCrash=null;
   a.x=v.x;a.y=v.y||0;a.z=v.z;a.heading=v.heading;
   a.pose='ride';a.bank=v._sus?.bank||0;a.tiltX=-(v.pitch||0);a.speed=a.speedNow=a.gaitSpeed=0;
-  const t=v._mx?.crash||0;
-  if(t>0){const side=v._mx.side||1,progress=clamp((3.7-t)/.55,0,1);
-    a.x-=Math.sin(v.heading)*side*progress*1.25;a.z+=Math.cos(v.heading)*side*progress*1.25;
-    a.y=v._mx.crashGround??v.y??0;a.bank=0;a.tiltX=0;
+  const m=v._mx, t=m?.crash||0;
+  if(t>0){
+    const T=m.thr||{x:v.x,z:v.z,y:v.y||0,h:v.heading,sp:6}, tau=3.7-t, side=m.side||1;
+    const vs=clamp(T.sp*.42,2.2,7.5), vy=1.6+Math.min(2,T.sp*.08), y0=.6, h=T.h+side*.22;
+    const tl=(vy+Math.sqrt(vy*vy+19.62*y0))/9.81, v1=vs*.55, dec=5.5, ts=Math.min(Math.max(0,tau-tl),v1/dec);
+    const d=tau<tl?vs*tau:vs*tl+v1*ts-.5*dec*ts*ts, up=tau<tl?Math.max(0,y0+vy*tau-4.9*tau*tau):0;
+    let x=T.x+Math.cos(h)*d, z=T.z+Math.sin(h)*d, hd=h;
+    a.mxCrash=tau<tl?'fly':t>1.55?'tumble':t>.62?'stand':'run';
+    if(a.mxCrash==='run'){
+      // back to the bike: from where he got up to beside its seat
+      const f=1-t/.62, e=f*f*(3-2*f), bx=v.x-Math.sin(v.heading)*side*.55, bz=v.z+Math.cos(v.heading)*side*.55;
+      hd=Math.atan2(bz-z,bx-x); x+=(bx-x)*e; z+=(bz-z)*e;
+      if(f>.8){const k=(f-.8)/.2;hd=Math.atan2(Math.sin(hd)*(1-k)+Math.sin(v.heading)*k,Math.cos(hd)*(1-k)+Math.cos(v.heading)*k);}
+      a.speed=a.speedNow=a.gaitSpeed=3.5;
+    }
+    a.x=x;a.z=z;a.heading=hd;
+    a.y=(ground?.(x,z)??m.crashGround??v.y??0)+up;a.bank=0;a.tiltX=0;
   }
 }
 export function clearMxActor(a){a.mxBike=null;a.mxState=null;a.mxHelmet=false;a.helmet=false;a.tiltX=0;}
@@ -69,13 +86,25 @@ export function applyMxPose(slot,a,dt) {
   root.position.add(hip.sub(actual));root.updateMatrixWorld(true);
   // Weight shift on the chest, keeping the head from pitching with it. IK reapplies both grip contacts below.
   if(bones.spine){const axis=V(1,0,0).applyQuaternion(root.quaternion),turn=new Quaternion().setFromAxisAngle(axis,p[2]);const pp=bones.spine.parent.getWorldQuaternion(new Quaternion());bones.spine.quaternion.premultiply(pp.clone().invert().multiply(turn).multiply(pp));bones.spine.updateWorldMatrix(false,true);}
-  const steer=clamp(v.player?(v.steer||0):(v.steerVis||0),-.48,.48);
+  // (v1.3.1) Cornering as a motocross rider does: the bike leant over under him, his body kept nearer upright (the
+  // hips on the seat, the chest and head brought back towards level), the inside foot off its peg and out forwards by
+  // the front wheel, the outside elbow up. lean: how far over the bike is (+ right), in = which side's the inside.
+  const bank=a.mxBike._sus?.bank||0, grounded=!/takeoff|air|land/.test(a.mxState);
+  const lean=grounded?clamp(bank,-.9,.9):0, k=clamp((Math.abs(lean)-.16)/.3,0,1), inS=lean>0?-1:1;
+  slot.mxLeg=(slot.mxLeg||0)+((Math.abs(v.sp||0)>3.5?k:0)-(slot.mxLeg||0))*blend*.6;
+  if(Math.abs(lean)>.02){
+    const fwd=V(0,0,1).applyQuaternion(root.quaternion), up=V(0,1,0).applyQuaternion(root.quaternion);
+    const want=V(0,1,0).addScaledVector(fwd,-fwd.y).normalize(), full=new Quaternion().setFromUnitVectors(up,want);
+    const roll=(b,f)=>{if(!b)return;const q=new Quaternion().slerp(full,f),pp=b.parent.getWorldQuaternion(new Quaternion());b.quaternion.premultiply(pp.clone().invert().multiply(q).multiply(pp));b.updateWorldMatrix(false,true);};
+    roll(bones.spine,.42);roll(bones.head,.38);
+  }
+  // (the grips are on the bars, which don't turn on the model: only the front wheel steers)
   for(const [s,arm,leg] of [[1,bones.left,bones.lf],[-1,bones.right,bones.rf]]){
-    const sx=s*.34, barZ=.39, barY=1.12;
-    const gx=sx*Math.cos(steer)+barZ*Math.sin(steer), gz=barZ*Math.cos(steer)-sx*Math.sin(steer);
-    solve(arm,at(gx,barY,gz),at(s*.68,.98,-.05+p[2]));
-    const down=a.mxState==='idle'&&s===1;
-    solve(leg,at(s*(down?.27:.22),down?.11:.44,down?-.08:-.03),at(s*.44,.70,.65));
+    const sx=s*.34, barZ=.39, barY=1.12, outside=s!==inS&&k>0?k:0;
+    solve(arm,at(sx,barY,barZ),at(s*(.68+outside*.12),.98+outside*.22,-.05+p[2]));
+    const down=a.mxState==='idle'&&s===1, out=s===inS?slot.mxLeg:0;
+    const fx=s*(down?.27:.22+out*.2), fy=down?.11:.44-out*.16, fz=down?-.08:-.03+out*.5;
+    solve(leg,at(fx,fy,fz),at(s*(.44+out*.12),.70,.65+out*.2));
   }
   root.updateMatrixWorld(true);return true;
 }

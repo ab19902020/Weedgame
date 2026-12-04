@@ -313,6 +313,7 @@ export class CarDynamics {
     }
     if (!G.breakables) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) { const t = G.tiles.tileAt(v.x + dx * r, v.z + dz * r); if (t) t._cSeen = null; }
     G.karting?.gather(v, r, c);                     // (karting.js: the barriers round the kart tracks)
+    G.motocross?.gather(v, r, c);                   // (motocross.js: the speedway's fence, the supercross's tuff blocks)
     // other vehicles
     this.others = [];
     for (const o of G.traffic.list) {

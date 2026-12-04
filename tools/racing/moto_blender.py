@@ -6,7 +6,7 @@
 # joined into one mesh (a dozen draw calls for the venue). Exports www/props/moto/<id>.glb in the venue's frame
 # (glTF x = the venue's x, z = its z, y = height above its y0).
 #   python tools/racing/moto_blender.py -- <moto_<id>_blender.json> <out.glb>
-import bpy, bmesh, sys, json, math, random, os
+import bpy, bmesh, sys, json, math, random, os, tempfile
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -15,7 +15,7 @@ D = json.load(open(A[0])); OUT = A[1]
 random.seed(hash(D['id']) & 0xffff)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
-TMP = os.path.join(os.path.dirname(os.path.abspath(OUT)), '_tex'); os.makedirs(TMP, exist_ok=True)
+TMP = os.path.join(tempfile.gettempdir(), 'moto_tex'); os.makedirs(TMP, exist_ok=True)
 
 # the venue frame -> Blender: x -> X, z -> -Y, up -> Z
 def B(x, y, z): return Vector((x, -z, y))
@@ -280,8 +280,8 @@ if kerb:
     for k, p in enumerate(fence):
         if k % 3 == 0: a = B(p['x'], p['y'], p['z']); cyl(M_DARK, a + Vector((0, 0, -0.05)), a + Vector((0, 0, 1.35)), 0.05, 5, False)
         if p['t'] == 'airfence' and k % 2 == 0:
-            ha = p['h']; inw = Vector((math.sin(ha) * 0.4, math.cos(ha) * 0.4, 0))   # towards the track (the inside, + left)
-            box(M_RED if (k // 2) % 2 else M_WHITE, B(p['x'], p['y'] + 0.6, p['z']) - inw * 0.0 + Vector((-math.sin(ha) * -0.45, -math.cos(ha) * -0.45, 0)) * -1, (2.1, 0.75, 1.15), -ha)
+            ha = p['h']   # (in from the fence, towards the track: the fence is on the right, +, so the boxes sit to its -)
+            box(M_RED if (k // 2) % 2 else M_WHITE, B(p['x'], p['y'] + 0.6, p['z']) + Vector((math.sin(ha) * 0.45, math.cos(ha) * 0.45, 0)), (2.1, 0.75, 1.15), -ha)
 
 # ---------------------------------------------------------------- the ground about the track
 area = D['area']; W2, D2 = area['W'] / 2, area['D'] / 2
@@ -291,14 +291,14 @@ if kind == 'supercross':
     patch('floor', -W2 - 4, -D2 - 4, W2 + 4, D2 + 4, 0.03, 3.0, uvscale=6.0)
 elif kind == 'speedway':
     # the infield: a fan from the middle out to the track's inside edge (the oval is convex; anticlockwise, the inside
-    # is the left, + across), just under the edge so the shale overlaps it
+    # is the left, - across), just under the edge so the shale overlaps it
     mat('infield', (0.16, 0.34, 0.11), 0.95)
-    bm = bmf('infield'); ki = len(OFF) - 2
+    bm = bmf('infield'); ki = 1
     cen = bm.verts.new(B(0, gy(0, 0) + 0.04, 0)); ring = []
     for i in range(n):
-        x, z, h, _ = rows[i]; o = OFF[ki] + 0.05
+        x, z, h, _ = rows[i]; o = OFF[ki] - 0.05
         ring.append(bm.verts.new(B(x - math.sin(h) * o, Y[i][ki] - 0.03, z + math.cos(h) * o)))
-    for i in range(n): bm.faces.new((cen, ring[(i + 1) % n], ring[i]) if True else ())
+    for i in range(n): bm.faces.new((cen, ring[i], ring[(i + 1) % n]))
 
 # ---------------------------------------------------------------- grandstands, floodlights, boards, the paddock
 def grandstand(x, z, rot, length, tiers=6, crowd=0.6):
