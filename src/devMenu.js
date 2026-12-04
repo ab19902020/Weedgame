@@ -18,7 +18,7 @@ import { MODELS, PACK } from './vehicles.js';
 import { CATALOGUE, CATEGORIES } from './techCatalogue.js';
 import { WEAPONS } from './weaponsData.js';
 import { presets } from './graphics.js';
-import { ROLES } from './riggedPeople.js';
+import { ROLES, RUN_STYLES, runStyle } from './riggedPeople.js';
 import { STATES } from './weather.js';
 import { isElectric } from './propulsion.js';
 import { COASTAL_SITES } from './island.js';
@@ -216,6 +216,8 @@ export class DevMenu {
     });
     section('Recently used', 'quick'); group.classList.add('recentSec');
     this.recentRow = row('', [], 'row recent');
+    section('Cal\'s run style (on trial: pick one, then run)', 'quick');
+    row('Run style', RUN_STYLES.map(([l, clip], i) => btn(() => l + (runStyle.i === i ? ' ✓' : ''), () => { runStyle.set(i); H.toast?.(`Run style ${l} (${clip})`, 2); }, 'quick-run-style-' + l.toLowerCase(), 'run style animation gait')));
     section('Fixes', 'quick');
     const fuel = amount => {
       const v = car(); if (!v) return toast('Get in a vehicle first');
@@ -416,6 +418,7 @@ export class DevMenu {
     // ================================================================ Character
     section('Cal', 'character');
     const rigs = G.people.rigs;
+    row('Run style · try each, then run (Shift / Cross)', RUN_STYLES.map(([l, clip], i) => btn(() => l + (runStyle.i === i ? ' ✓' : ''), () => { runStyle.set(i); H.toast?.(`Run style ${l} (${clip})`, 2); }, 'run-style-' + l.toLowerCase(), 'run style animation gait')));
     row('Preview', ['cal', 'off'].map(role => btn(role, () => { rigs.previewRole = role === 'off' ? null : role; if (ROLES[role]?.hero) rigs.previewClip = ROLES[role].idle; }, 'preview-' + role, 'character animation')));
     row('Animations', ROLES.cal.clips.map(clip => btn(clip.replace(/_0?(\d)$/, ' $1').replace(/_/g, ' '), () => { rigs.previewRole = 'cal'; rigs.previewClip = clip; }, 'cal-' + clip, 'animation clip')));
 

@@ -10,6 +10,12 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 const FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_rupperhook', 'bx_shorthook', 'bx_elbow', 'bx_knee', 'bx_feint',
   'bx_combo5', 'kick_high', 'kick_round', 'kick_spartan', 'kick_stepin', 'kick_straight', 'dodge_a', 'dodge_b', 'dodge_c', 'dodge_d', 'dodge_spin',
   'react_face', 'react_face1', 'react_gut', 'react_hit'];
+// (v1.2.6) the run styles on trial (Meshy's library, on Cal's rig): which one he runs with is picked in the dev menu
+// (Character, Run style) and kept on this device. [label, clip, the speed its planted foot covers at time-scale 1]
+export const RUN_STYLES = [['Current', 'run', 4.9], ['A', 'run_a', 3.75], ['B', 'run_b', 4.6], ['C', 'run_c', 5.5], ['D', 'run_d', 5.91],
+  ['E', 'run_e', 2.99], ['F', 'run_f', 2.36], ['G', 'run_g', 2.79], ['H', 'run_h', 4.58]];
+export const runStyle = { i: (() => { try { const v = +localStorage.getItem('gc.runStyle'); return v >= 0 && v < RUN_STYLES.length ? v : 0; } catch { return 0; } })(),
+  set(i) { this.i = i; try { localStorage.setItem('gc.runStyle', String(i)); } catch { } } };
 const BOARD = ['board_ride', 'board_tuck', 'board_push', 'board_ollie', 'board_bail', 'board_paddle'];
 const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3'];
 export const ROLES = {
@@ -35,7 +41,7 @@ export const ROLES = {
       // being rocked by a blow; knocked down, blown back, falling, and getting up (falls.js)
       'crouch_idle', ...FIGHT, ...FALLS,
       // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
-      ...BOARD],
+      ...BOARD, ...RUN_STYLES.slice(1).map(r => r[1])],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
     gaits: { fast: ['walk_fast', 1.37], limp: ['walk_limp', 0.75], injured: ['walk_injured', 0.47], drunk: ['walk_drunk', 0.76], crouch: ['crouch_walk', 0.4] },
     // built in metres (1.78 m); the walk's planted foot moves at 1.34 m/s, the run's at 4.9 m/s (measured from the clips)
@@ -177,7 +183,12 @@ export class RiggedPeople {
     if (a.pose === 'swim' && R.swim) return { clip: R.swim, scale: speed > 0.25 ? Math.max(0.8, Math.min(1.5, speed / 1.1)) : 0.45 };   // slow strokes treading water
     if (a.pose === 'jump' && R.jump) return { clip: R.jump, scale: 1 };
     if (a.phoneT > 0 && R.phone) return { clip: R.phone, scale: 1 };
-    if (speed > 2.35) { slot.still = 0; return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) }; }
+    if (speed > 2.35) {
+      slot.still = 0;
+      const rs = R.hero && runStyle.i ? RUN_STYLES[runStyle.i] : null;
+      if (rs && slot.actions[rs[1]]) return { clip: rs[1], scale: Math.max(.6, Math.min(2.2, speed / rs[2])) };
+      return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) };
+    }
     const gait = a.gait && R.gaits?.[a.gait];
     // (v1.1.3) crouched and still: his crouch idle, not a frozen step
     if (a.gait === 'crouch' && speed <= 0.06 && slot.actions.crouch_idle) { slot.still = 0; return { clip: 'crouch_idle', scale: 1 }; }
