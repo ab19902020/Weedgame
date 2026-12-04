@@ -56,7 +56,10 @@ export class Save {
       world: G.world.s,
     };
   }
+  // (v1.3.3) a new game from the title screen: the save gone, and nothing written back over it before the reload
+  wipe() { this.wiped = true; try { localStorage.removeItem(KEY); } catch {} }
   now() {
+    if (this.wiped) return false;
     try { localStorage.setItem(KEY, JSON.stringify(this.collect())); this.dirty = false; this.last = performance.now(); return true; }
     catch (e) { console.warn('save failed', e); return false; }
   }

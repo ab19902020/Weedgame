@@ -73,6 +73,11 @@ export const HANDLING = {
   // 44 hp in the back, four gears, a bus on skinny tyres: 65 mph and leaning hard)
   audir8: { kw: 397, vmax: 87, drive: 'A', mu: 1.22, fw: 0.42, cg: 0.43, gears: 7, redline: 8500, assist: 0.6 },
   vwt1: { kw: 33, vmax: 29, drive: 'R', mu: 0.86, fw: 0.42, cg: 0.82, gears: 4, redline: 4400, assist: 1.2 },
+  // (v1.3.3) the Meshy cars: the W16 hypercar (quad-turbo, four-wheel drive, heavy, 250 mph-class: geared to the game's
+  // top end), the luxury saloon (a big V12, soft, rear drive) and the grand tourer (a twin-turbo V8 on four-wheel drive)
+  hyperw16: { kw: 1100, vmax: 104, drive: 'A', mu: 1.32, fw: 0.43, cg: 0.4, gears: 7, redline: 6700, assist: 0.6 },
+  lux_saloon: { kw: 420, vmax: 70, drive: 'R', mu: 1.0, fw: 0.52, cg: 0.6, gears: 8, redline: 5800, assist: 1.0 },
+  lux_tourer: { kw: 485, vmax: 89, drive: 'A', mu: 1.16, fw: 0.53, cg: 0.47, gears: 8, redline: 6500, assist: 0.75 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },

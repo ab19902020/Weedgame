@@ -38,7 +38,7 @@ function build() {
     document.head.appendChild(st);
   }
   scr = document.createElement('div'); scr.id = 'gcLoad'; scr.hidden = true;
-  scr.innerHTML = '<h1>Green <span>County</span></h1><div class="ld-row"><span class="ld-txt">Loading…</span><b class="ld-pc">0%</b></div><div class="ld-bar"><i></i></div><div class="ld-tip"></div>';
+  scr.innerHTML = '<h1>Run the <span>County</span></h1><div class="ld-row"><span class="ld-txt">Loading…</span><b class="ld-pc">0%</b></div><div class="ld-bar"><i></i></div><div class="ld-tip"></div>';
   document.body.appendChild(scr);
   scr._tipT = setInterval(() => { const t = scr.querySelector('.ld-tip'); if (t) t.textContent = TIPS[Math.floor(Math.random() * TIPS.length)]; }, 5000);
   scr.querySelector('.ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];

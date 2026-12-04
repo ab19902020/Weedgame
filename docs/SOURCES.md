@@ -30,6 +30,10 @@ Part of the traffic is **"Generic passenger car pack"** by Comrade1280 (https://
 
 **Dirt bikes (v1.1.4).** The five dirt bikes in `www/props/bikes/` (orange, green, red and white, a blue scrambler, black and yellow) were generated from text prompts with Meshy's text-to-3D through the project owner's Meshy account, then made game ready by `tools/props/meshy_game.py` (scaled, decimated, textures shrunk, the tyres and rims split off about their axles to spin and steer). `src/glbBikes.js` draws them.
 
+**Meshy cars (v1.3.3).** The W16-style hypercar, the luxury saloon and the luxury grand tourer in `www/vehicles/meshycars.*` were generated from text prompts (no badges, logos or plates) with Meshy's text-to-3D through the project owner's Meshy account; the generated models are in `source-assets/supplied/cars/meshy/`. `tools/vehicles/bake-meshy-cars.sh` makes them game ready: the tyres and rims cut away for the game's own wheels, the lamps found, and each car's paint keyed in its texture so the game can respray it.
+
+**Title screen (v1.3.3).** The *Run the County* title artwork (`www/menu/run-the-county.webp`, from `source-assets/supplied/menu/run-the-county-home.png`) was supplied by the project owner.
+
 ## Props
 
 **Boards and the skatepark (v1.1.4).** The three skateboards and three surfboards in `www/props/boards/` and the eight skatepark pieces in `www/props/skatepark/` (a halfpipe, a mini pipe, a corner bank, a bowl, a pyramid, a stair set, a kicker and a flat bar) were generated from text prompts with Meshy's text-to-3D through the project owner's Meshy account and made game ready by `tools/props/meshy_game.py`, which also samples each piece's riding surface into the height field in `src/skateparkFields.json`. The park's slab, deck, bank and funbox are drawn in code (`src/skatepark.js`).

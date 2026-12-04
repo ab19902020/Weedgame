@@ -26,6 +26,7 @@ import { COASTAL_SITES } from './island.js';
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
   audir8: 'Audi R8', vwt1: 'VW T1 camper', kart: 'Rental kart', bentley: 'Bentley Mulsanne',
+  hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer',
   porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini (wedge)', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
   bmwm3: 'BMW M3', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
   bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
@@ -35,8 +36,8 @@ export const VEHICLE_NAMES = {
   motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', bmx: 'BMX', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
-  ['Racing & sports cars', ['f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
-  ['Premium & SUVs', ['rangerover', 'gclass', 'bentley', 'bmwx3', 'volvos60', 'mercedeseqc', 'renegade']],
+  ['Racing & sports cars', ['hyperw16', 'f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
+  ['Premium & SUVs', ['rangerover', 'gclass', 'bentley', 'lux_saloon', 'lux_tourer', 'bmwx3', 'volvos60', 'mercedeseqc', 'renegade']],
   ['Everyday cars', ['hatch2', 'compact', 'sedan', 'wagon', 'suv2', 'offroad', 'pickup', 'minivan']],
   ['Vans, trucks & emergency', ['vwt1', 'cashtruck', 'fire', 'backhoe']],
   ['Bikes', ['dirtbike', 'bmx']],

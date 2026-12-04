@@ -1,0 +1,92 @@
+{
+ "source": "Generated from text prompts with Meshy's text-to-3D through the project owner's Meshy account (see docs/SOURCES.md)",
+ "vertices": 42301,
+ "indices": 109185,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 507612
+  },
+  "normal": {
+   "offset": 507612,
+   "bytes": 169204
+  },
+  "uv": {
+   "offset": 676816,
+   "bytes": 169204
+  },
+  "part": {
+   "offset": 846020,
+   "bytes": 42301
+  },
+  "index": {
+   "offset": 888324,
+   "bytes": 218370
+  }
+ },
+ "cars": [
+  {
+   "name": "hyperw16",
+   "cls": "coupe",
+   "L": 4.46,
+   "W": 2.102,
+   "H": 1.284,
+   "wb": 2.651,
+   "wr": 0.388,
+   "wx": -0.061,
+   "track": 1.757,
+   "paint": [
+    0.048,
+    0.201,
+    0.452
+   ],
+   "full": true,
+   "vStart": 0,
+   "vCount": 31123,
+   "iStart": 0,
+   "iCount": 64605
+  },
+  {
+   "name": "lux_saloon",
+   "cls": "saloon",
+   "L": 5.27,
+   "W": 2.184,
+   "H": 1.62,
+   "wb": 3.242,
+   "wr": 0.403,
+   "wx": 0.235,
+   "track": 1.753,
+   "paint": [
+    0.18,
+    0.55,
+    0.26
+   ],
+   "full": true,
+   "vStart": 31123,
+   "vCount": 6783,
+   "iStart": 64605,
+   "iCount": 27207
+  },
+  {
+   "name": "lux_tourer",
+   "cls": "coupe",
+   "L": 4.81,
+   "W": 2.167,
+   "H": 1.49,
+   "wb": 2.872,
+   "wr": 0.4,
+   "wx": 0.072,
+   "track": 1.837,
+   "paint": [
+    0.18,
+    0.55,
+    0.26
+   ],
+   "full": true,
+   "vStart": 37906,
+   "vCount": 4395,
+   "iStart": 91812,
+   "iCount": 17373
+  }
+ ]
+}

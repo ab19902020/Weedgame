@@ -23,7 +23,7 @@ export const KIT_STYLES = [
 // riveted time-attack widebody for the hot hatches, overland armour for the 4x4s...), and within it the car's own
 // proportions, number of canards and fins, lip depth and flare width, from a seed of its name
 const FAMILY = {
-  lambo: 'super', f40: 'super', audir8: 'super', porsche911: 'super', jaguargt2: 'super', maseratigt: 'super', sport2: 'super', sports: 'super', bentley: 'super',
+  lambo: 'super', f40: 'super', audir8: 'super', porsche911: 'super', jaguargt2: 'super', maseratigt: 'super', sport2: 'super', sports: 'super', bentley: 'super', hyperw16: 'super', lux_tourer: 'super', lux_saloon: 'super',
   bmwm3: 'euro', volvos60: 'euro', sedan: 'euro', saloon: 'euro', coupe: 'euro', coupe2: 'euro', audittrs: 'euro', mercedeseqc: 'euro', police: 'euro',
   hothatch: 'jdm', hatch: 'jdm', hatch2: 'jdm', compact: 'jdm',
   suv: 'offroad', suv2: 'offroad', rangerover: 'offroad', gclass: 'offroad', renegade: 'offroad', bmwx3: 'offroad', offroad: 'offroad', pickup: 'offroad',

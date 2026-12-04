@@ -31,8 +31,31 @@ export class GameMenu {
     // (the steering options' old names)
     this.settings.steering=({'Drag wheel':'Steering wheel','Arrow buttons':'Buttons'})[this.settings.steering]||this.settings.steering;
     const menu=this.el=document.createElement('section');
-    menu.id='countyMenu';menu.setAttribute('aria-label','Green County menu');
-    menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Green<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button></nav><section class="preferences" hidden><h2>Settings</h2></section></div>`;
+    menu.id='countyMenu';menu.setAttribute('aria-label','Run the County menu');
+    menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Run the<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button></nav><section class="preferences" hidden><h2>Settings</h2></section></div>`;
+    // (v1.3.3) the title screen: the project owner's artwork, its START, CONTINUE and SETTINGS live buttons laid over
+    // the ones drawn in it (placed in the artwork's own pixels, ART, as it's scaled to cover the screen: fit()). Shown
+    // until the game is first entered; after that the menu is the pause menu below it
+    const ART={w:1672,h:941,start:[1146,452,1632,548],cont:[1160,578,1630,662],set:[1158,692,1630,776]};
+    const hasSave=!!hud.G.save?.data;
+    const title=this.title=document.createElement('div');
+    title.className='titleArt';
+    title.innerHTML=`<img src="menu/run-the-county.webp" alt="Run the County" draggable="false"><button class="hot" data-t="start" aria-label="Start"></button><button class="hot" data-t="cont" aria-label="Continue"${hasSave?'':' disabled'}></button><button class="hot" data-t="set" aria-label="Settings"></button>
+      <div class="titleAsk" hidden><b>Start a new game?</b><span>Your saved progress will be replaced.</span><div><button data-t="new">New game</button><button data-t="cancel">Cancel</button></div></div>`;
+    for(const b of title.querySelectorAll('.hot')){const [x0,y0,x1,y1]=ART[b.dataset.t];Object.assign(b.style,{left:x0/ART.w*100+'%',top:y0/ART.h*100+'%',width:(x1-x0)/ART.w*100+'%',height:(y1-y0)/ART.h*100+'%'});}
+    menu.prepend(title);menu.classList.add('titling');
+    this.fit=()=>{const W=innerWidth,H=innerHeight,s=Math.max(W/ART.w,H/ART.h),w=ART.w*s,h=ART.h*s;   // (cover, kept to the right: the logo and buttons)
+      Object.assign(title.style,{width:w+'px',height:h+'px',left:(W-w)*0.9+'px',top:(H-h)*0.4+'px'});};
+    addEventListener('resize',this.fit);this.fit();
+    const ask=title.querySelector('.titleAsk');
+    title.onclick=e=>{
+      const t=e.target.closest('button')?.dataset.t;
+      if(t==='start'){if(hasSave){ask.hidden=false;ask.querySelector('button').focus();}else this.close();}
+      else if(t==='cont')this.close();
+      else if(t==='set')page(true);
+      else if(t==='cancel')ask.hidden=true;
+      else if(t==='new'){hud.G.save?.wipe?.();location.reload();}
+    };
     document.body.append(menu);
     const prefs=menu.querySelector('.preferences');
     for(const [id,[label,...values]] of Object.entries(choices)){
@@ -52,7 +75,7 @@ export class GameMenu {
     // DualSense adaptive triggers (and lightbar) need the pad picked once in a desktop Chrome / Edge (haptics.js)
     if (navigator.hid) { const ds=document.createElement('button'); ds.textContent='DualSense triggers'; ds.onclick=()=>this.hud.G.haptics?.connectDualSense(); prefs.append(ds); }
     const back=document.createElement('button'); back.textContent='Back';prefs.append(back);
-    const page=settings=>{prefs.hidden=!settings;menu.querySelector('nav').hidden=settings;};
+    const page=settings=>{prefs.hidden=!settings;menu.querySelector('nav').hidden=settings;menu.classList.toggle('titlePrefs',settings);};
     back.onclick=()=>page(false);
     menu.querySelector('nav').onclick=e=>{
       const action=e.target.dataset.go;
@@ -96,6 +119,7 @@ export class GameMenu {
     }
   }
   resetInput(){const i=this.hud.G.input;i.release();i.keys.clear();i.pressed.clear();i.held.clear();}
-  open(){this.resetInput();this.el.hidden=false;this.el.querySelector('nav button').focus();}
-  close(){this.resetInput();this.el.hidden=true;this.el.querySelector('[data-go="play"]').textContent='Resume free roam ↗';}
+  open(){this.resetInput();this.el.hidden=false;(this.el.classList.contains('titling')?this.title.querySelector('.hot:not([disabled])'):this.el.querySelector('nav button')).focus();}
+  close(){this.resetInput();this.el.hidden=true;this.el.querySelector('[data-go="play"]').textContent='Resume free roam ↗';
+    if(this.el.classList.contains('titling')){this.el.classList.remove('titling','titlePrefs');this.title.remove();removeEventListener('resize',this.fit);}}
 }

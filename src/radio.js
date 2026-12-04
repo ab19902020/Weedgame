@@ -397,7 +397,7 @@ export class GameRadio {
     this.el = document.createElement('div'); this.el.id = 'gcRadioWheel'; this.el.hidden = true; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-label', 'Radio station wheel');
     const slots = STATIONS.map((s, i) => `<button class="slot" data-id="${s.id}" aria-label="${s.name}" style="left:${(50 + 39 * Math.cos(slotAngle(i))).toFixed(2)}%;top:${(50 + 39 * Math.sin(slotAngle(i))).toFixed(2)}%;--c:${s.color}">${s.icon}<em>${s.short}</em></button>`).join('');
     this.el.innerHTML = `<div class="rw"><div class="ring">${slots}<div class="mid"><small></small><b></b><i></i></div></div>
-      <div class="side"><h2>GREEN COUNTY RADIO</h2><div class="np"><small>Now playing</small><b class="radio-track"></b><progress max="1" value="0"></progress><div class="radio-time"></div></div>
+      <div class="side"><h2>RUN THE COUNTY RADIO</h2><div class="np"><small>Now playing</small><b class="radio-track"></b><progress max="1" value="0"></progress><div class="radio-time"></div></div>
       <label class="vol">Volume <input type="range" min="0" max="1" step=".1"><output></output></label>
       <div class="radio-transport"><button data-action="prev">⏮</button><button data-action="pause">⏯</button><button data-action="next">⏭</button></div>
       <div class="hint">Controller: hold ◀ and point a stick, let go to tune · ▲▼ volume · L1/R1 skip (a tap of ◀ is the neon)<br>Keys: hold U for the wheel, let go to tune · [ ] station · ↑↓ volume (a tap of U is the neon)</div><button class="radio-close">Close</button></div></div>`;

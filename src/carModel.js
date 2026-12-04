@@ -133,7 +133,7 @@ export function plateAnchors(def, key) {
     return { fx: l + 0.048, fy: Lo.pfy, rx: -l - 0.043, ry: Lo.pry };
   }
   const suv = def?.prof === 'suv' || def?.prof === 'van' || key === 'rangerover' || key === 'gclass' || key === 'bmwx3';
-  const low = key === 'f40' || key === 'lambo' || key === 'jaguargt2' || key === 'porsche911' || key === 'maseratigt';
+  const low = key === 'f40' || key === 'lambo' || key === 'jaguargt2' || key === 'porsche911' || key === 'maseratigt' || key === 'hyperw16';
   return {
     fx: l * (low ? 0.965 : 0.985),
     fy: suv ? 0.56 : low ? 0.34 : 0.42,

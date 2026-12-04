@@ -83,7 +83,7 @@ export class Hud {
       </div>
       <div id="wheel" hidden><div class="ring"></div><p class="wName"></p></div>
       <div id="speedo" hidden><b>0</b><small>MPH</small><i></i></div>
-      <div id="map" hidden><canvas id="mapC"></canvas><div class="maptools"><div class="atlasTitle">Green County <em>Road Atlas</em></div><button id="mClose">Close</button></div>
+      <div id="map" hidden><canvas id="mapC"></canvas><div class="maptools"><div class="atlasTitle">Berkshire <em>Road Atlas</em></div><button id="mClose">Close</button></div>
       <div class="atlasPlaces"><button id="mLegendBtn" aria-pressed="false">Legend</button><button id="mFit" hidden>Route</button><button id="mIsland">Island</button><button id="mMe">Locate</button><button id="mOut" aria-label="Zoom out">−</button><button id="mIn" aria-label="Zoom in">+</button></div>
       <aside class="mapLegend" id="mLegend" aria-label="Map legend" hidden></aside><section class="mapCard" id="mCard" aria-live="polite" hidden></section>
       <div class="atlasFooter"><span id="mInfo"></span><button id="mClear">Clear waypoint</button></div></div>

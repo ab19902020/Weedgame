@@ -91,10 +91,16 @@ export const MODELS = {
   // its track set by hand: its wheels come as axle pairs, which the bake can't measure across)
   audir8: { L: 4.43, W: 1.94, H: 1.26, wb: 2.61, wr: 0.34, wx: -0.11, track: 1.61, prof: 'saloon', max: 8, mass: 1620, pack: 'audir8', like: 'sports', set: 'extras', hueMask: true, far: 'saloon' },
   vwt1: { L: 4.28, W: 1.75, H: 1.83, wb: 2.35, wr: 0.31, wx: -0.05, track: 1.38, prof: 'van', max: 14, mass: 1150, pack: 'vwt1', like: 'van', set: 'extras', far: 'van' },
+  // v1.3.3 (www/vehicles/meshycars.*, tools/vehicles/bake-meshy-cars.sh): three cars made with Meshy's text-to-3D, each
+  // in its own texture with its paint keyed for the respray (hueMask): a W16 hypercar (its carbon stays black), a
+  // long-wheelbase luxury saloon and a luxury grand tourer
+  hyperw16: { L: 4.46, W: 2.1, H: 1.28, wb: 2.65, wr: 0.39, wx: -0.06, track: 1.76, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars', hueMask: true, far: 'saloon' },
+  lux_saloon: { L: 5.27, W: 2.18, H: 1.62, wb: 3.24, wr: 0.4, wx: 0.24, track: 1.75, prof: 'saloon', max: 10, mass: 2600, pack: 'lux_saloon', like: 'saloon', set: 'meshycars', hueMask: true, far: 'saloon' },
+  lux_tourer: { L: 4.81, W: 2.17, H: 1.49, wb: 2.87, wr: 0.4, wx: 0.07, track: 1.84, prof: 'saloon', max: 8, mass: 2250, pack: 'lux_tourer', like: 'sports', set: 'meshycars', hueMask: true, far: 'saloon' },
   cashtruck: { L: 6.52, W: 2.34, H: 3.05, wb: 3.99, wr: 0.44, wx: -0.2, track: 1.68, prof: 'van', max: 2, mass: 9500, pack: 'cashtruck', like: 'van', set: 'trucks', armoured: true, work: true, noTraffic: true },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
-export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack && !MODELS[k].noTraffic), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, jaguargt2: 0.03, gclass: 0.12, f40: 0.03, lambo: 0.03, renegade: 0.8, bentley: 0.07, audir8: 0.05, vwt1: 0.12, cashtruck: 0 }, loaded: new Set() };
+export const PACK = { ready: false, names: Object.keys(MODELS).filter(k => MODELS[k].pack && !MODELS[k].noTraffic), weights: { compact: 1, coupe2: 0.5, hatch2: 1.4, minivan: 0.8, offroad: 0.4, pickup: 0.35, sedan: 1.2, sport2: 0.15, suv2: 1, wagon: 1, bmwx3: 0.6, bmwm3: 0.35, volvos60: 0.5, mercedeseqc: 0.4, porsche911: 0.08, audittrs: 0.1, jaguargt2: 0.03, gclass: 0.12, f40: 0.03, lambo: 0.03, renegade: 0.8, bentley: 0.07, audir8: 0.05, vwt1: 0.12, hyperw16: 0.02, lux_saloon: 0.08, lux_tourer: 0.07, cashtruck: 0 }, loaded: new Set() };
 PACK.total = PACK.names.reduce((a, k) => a + PACK.weights[k], 0);   // (randomModel picks only among loaded models: see below)
 
 // a car-pack body: its own texture, repainted per car where the texture shows the original paint (ref, linear; null
@@ -320,7 +326,7 @@ const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, B
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); this.loadSet('meshycars', true); }
   async loadSet(name, full) {
     try {
       const [J, buf, tex] = await Promise.all([fetch(`vehicles/${name}.json`).then(r => r.json()), fetch(`vehicles/${name}.bin`).then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`vehicles/${name}.jpg`)]);

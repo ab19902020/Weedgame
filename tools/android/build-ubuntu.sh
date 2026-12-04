@@ -23,7 +23,7 @@ zipalign -p -f 4 $W/base.apk $W/aligned.apk
 KEYSTORE=${KEYSTORE:-$HOME/.android/greencounty-dev.keystore}; KS_PASS=${KS_PASS:-greencounty-dev}
 if [ ! -f "$KEYSTORE" ]; then mkdir -p "$(dirname "$KEYSTORE")"; keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KS_PASS" -keypass "$KS_PASS" -alias gcdev -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Green County Development, O=Green County, C=GB" >/dev/null; fi
 mkdir -p builds
-OUT=builds/Green-County-$VERSION-dev.apk
+OUT=builds/Run-the-County-$VERSION-dev.apk
 apksigner sign --ks "$KEYSTORE" --ks-pass pass:$KS_PASS --ks-key-alias gcdev --min-sdk-version 26 --out $OUT $W/aligned.apk
 apksigner verify -v $OUT | head -6
 ls -la $OUT

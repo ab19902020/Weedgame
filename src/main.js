@@ -1,4 +1,4 @@
-// Green County · Berkshire sandbox bootstrap.
+// Run the County (formerly Green County) · Berkshire sandbox bootstrap.
 import * as THREE from 'three/webgpu';
 import { fog, vec3, float, positionWorld, cameraPosition, length, exp, max, dot, pow, mix, normalize, smoothstep, uniform, select } from 'three/tsl';
 import { fetchContainer } from './data.js';
@@ -38,7 +38,7 @@ const Q = new URLSearchParams(location.search);
 import { loading } from './loading.js';
 
 export async function boot(extra = {}) {
-  loading.set(0.04, 'Loading Green County Island…');
+  loading.set(0.04, 'Loading Run the County…');
   const surfaces = loadSurfaces().catch(e => console.warn('surface textures', e));
   const manifest = await (await fetch('world/manifest.json')).json();
   // roads: rejoin dropped motorway spans, then align bridges, flyovers and their approaches (roadProfile.js)
