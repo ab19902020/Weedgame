@@ -21,9 +21,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      - name: Which secrets this workflow can see (names only, never values)
+        env:
+          ALL: ${{ toJSON(secrets) }}
+        run: python3 -c "import json,os; print('secrets visible:', ', '.join(sorted(k for k in json.loads(os.environ['ALL']) if k.lower() != 'github_token')) or 'none')"
       - name: Run the Meshy jobs
         env:
-          MESHY_API_KEY: ${{ secrets.MESHY_API_KEY }}
+          # (the key under its usual name, or one of the other names it might have been saved under)
+          MESHY_API_KEY: ${{ secrets.MESHY_API_KEY || secrets.MESHY_KEY || secrets.MESHY || secrets.MESHY_AI_KEY || secrets.MESHY_AI_API_KEY || secrets.MESHYAI_API_KEY || secrets.MESHY_TOKEN || secrets.MESHY_API || secrets.MESHY_API_TOKEN }}
         run: |
           git config user.name "meshy-jobs[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
