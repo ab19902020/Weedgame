@@ -442,7 +442,7 @@ export class Hud {
       const reach = R / scale;
       for (const v of G.traffic.list) {
         if (Math.abs(v.x - me.x) > reach || Math.abs(v.z - me.z) > reach) continue;
-        const kind = v.hidden ? null : v.kind === 'police' ? 'police' : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : v.kind === 'bus' ? 'bus' : null;
+        const kind = v.hidden ? null : v.kind === 'police' ? 'police' : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : null;   // (v1.3.1: the buses run but aren't shown)
         if (kind) siteIcon(c, v.x, v.z, kind, (v.kerb ? 9 : 7) / scale, -rot, v.siren && (Math.floor(performance.now()/350)%2) ? '#b44751' : v === G.taxis?.job?.v ? '#1fa36a' : undefined);
       }
     });

@@ -8,7 +8,7 @@ const { CATS, CAT, siteCat, staticBlips, liveBlips, declutter, zoomAbout, pick }
 test('v0.97 every category has an icon, a label and a priority; the important ones show from right out', () => {
   const keys = new Set();
   for (const c of CATS) { assert.ok(c.key && c.label && c.icon && c.pri > 0, c.key); assert.ok(!keys.has(c.key)); keys.add(c.key); }
-  for (const k of ['story', 'races', 'garage', 'beaches', 'rail', 'safe', 'cash']) assert.equal(CAT[k].minS, 0, k);
+  for (const k of ['story', 'races', 'garage', 'beaches', 'safe', 'cash']) assert.equal(CAT[k].minS, 0, k);
   assert.ok(CAT.story.pri > CAT.races.pri && CAT.races.pri > CAT.shops.pri && CAT.shops.pri > CAT.houses.pri);
 });
 
@@ -23,7 +23,7 @@ test('v0.97 the buildings you can go into land in the right part of the legend',
   assert.equal(siteCat({ kind: 'church' }), 'other');
 });
 
-test('v0.97 the blips: banks, cash machines, races with a start, drone races, fishing, farms, stations, your car', () => {
+test('v0.97 the blips: banks, cash machines, races with a start, drone races, fishing, farms, your car (no stations or bus stops)', () => {
   let started = null;
   const G = {
     interiors: { ready: true, sites: [{ id: 1, kind: 'bank', title: 'Greyfriars Bank', dx: 10, dz: 20, street: 'King St', district: 'Reading' }, { id: 2, kind: 'shop', kiosk: true, dx: 0, dz: 0 }] },
@@ -43,7 +43,7 @@ test('v0.97 the blips: banks, cash machines, races with a start, drone races, fi
   assert.equal(by('drone')[0].act.label, 'Fly race');
   assert.equal(by('fishing')[0].x, 7);
   assert.equal(by('farms').length, 8); assert.ok(by('beaches').length >= 5);
-  assert.equal(by('rail')[0].name, 'Earley station');
+  assert.equal(by('rail').length, 0, 'the trains run unmarked'); assert.equal(by('bus').length, 0);
   const L = liveBlips({ traffic: { list: [{ id: 3, x: 1, z: 2, owner: 'Cal', model: 'golf' }, { id: 4, x: 0, z: 0, kind: 'police', siren: true }, { id: 5, x: 0, z: 0 }] }, cashVans: { list: [{ id: 1, v: { x: 9, z: 9 }, state: 'flee' }] } });
   assert.deepEqual(L.map(b => b.name), ['Cal’s car', 'Police', 'Armoured cash truck']);
   assert.equal(L[2].sub, 'On the run!');

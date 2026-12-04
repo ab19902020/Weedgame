@@ -35,17 +35,21 @@ export const VEHICLE_NAMES = {
   motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', bmx: 'BMX', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
-  ['Racing & sports cars', ['audir8', 'f40', 'lambo', 'porsche911', 'audittrs', 'jaguargt2', 'renegade', 'gclass', 'bmwm3', 'sports', 'sport2', 'hothatch', 'coupe']],
-  ['Premium & electric', ['rangerover', 'bmwx3', 'volvos60', 'mercedeseqc', 'evsaloon', 'evsuv']],
-  ['Everyday cars', ['hatch', 'hatch2', 'compact', 'saloon', 'sedan', 'estate', 'wagon', 'coupe2', 'suv', 'suv2', 'offroad', 'pickup', 'minivan']],
-  ['Vans, buses & emergency', ['vwt1', 'van', 'police', 'ambulance', 'fire', 'bus', 'busS']],
-  ['Bikes & scooters', ['motorcycle', 'dirtbike', 'moped', 'bicycle', 'bmx', 'ebike', 'escooter']],
+  ['Racing & sports cars', ['f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
+  ['Premium & SUVs', ['rangerover', 'gclass', 'bentley', 'bmwx3', 'volvos60', 'mercedeseqc', 'renegade']],
+  ['Everyday cars', ['hatch2', 'compact', 'sedan', 'wagon', 'suv2', 'offroad', 'pickup', 'minivan']],
+  ['Vans, trucks & emergency', ['vwt1', 'cashtruck', 'fire', 'backhoe']],
+  ['Bikes', ['dirtbike', 'bmx']],
 ];
 // every model in a group (the ones no group names go under Other)
+// (v1.3.1) only the vehicles with a real model (the supplied and bought car sets, the hand-made and Meshy models, the
+// supplied backhoe and BMX); none of the ones built in code
+const MODELLED = new Set(['dirtbike', 'bmx', 'backhoe']);
+export const modelled = m => { const d = MODELS[m]; return !!d && !d.retired && (!!(d.pack || d.glb || d.prop) && m !== 'kart' || MODELLED.has(m)); };
 export function vehicleGroups() {
   const named = new Set(VEHICLE_GROUPS.flatMap(g => g[1]));
-  const groups = VEHICLE_GROUPS.map(([t, list]) => [t, list.filter(m => MODELS[m])]);
-  const rest = Object.keys(MODELS).filter(m => !named.has(m));
+  const groups = VEHICLE_GROUPS.map(([t, list]) => [t, list.filter(modelled)]).filter(g => g[1].length);
+  const rest = Object.keys(MODELS).filter(m => !named.has(m) && modelled(m));
   if (rest.length) groups.push(['Other', rest]);
   return groups;
 }
@@ -476,8 +480,13 @@ export class DevMenu {
   spawn(m) {
     const G = this.G, B = G.brothers, me = B.me, def = MODELS[m], name = vehicleName(m), toast = t => this.hud.toast(t);
     if (me.inside != null || G.transit?.ride) return toast('Go outside and leave public transport first');
-    if (G.racing?.race) return toast('Finish or quit the race first');
-    if (def.pack && !PACK.loaded.has(m)) return toast(`The ${name} is still loading`);
+    if (G.racing?.race) G.racing.end?.('abandoned');
+    if (def.pack && !PACK.loaded.has(m)) {
+      // (still loading on a slow phone: it's spawned as soon as it's in)
+      toast(`Fetching the ${name}…`); const t0 = performance.now();
+      const wait = () => PACK.loaded.has(m) ? this.spawn(m) : performance.now() - t0 < 30000 ? setTimeout(wait, 250) : toast(`The ${name} couldn't be loaded`);
+      return void setTimeout(wait, 250);
+    }
     // each model is drawn from a fixed pool: make room by taking away one you spawned earlier (or a stranger's)
     const same = G.traffic.list.filter(v => v.model === m);
     if (same.length >= def.max) {
@@ -486,8 +495,9 @@ export class DevMenu {
       G.traffic.remove(old);
     }
     const cur = B.vehicleOf(me), h = cur ? cur.heading : me.heading || 0;
-    const at = this.clearSpot(def, cur ? cur.x : me.x, cur ? cur.z : me.z, h, cur);
-    if (!at) return toast('No clear space nearby. Move to an open road.');
+    let at = this.clearSpot(def, cur ? cur.x : me.x, cur ? cur.z : me.z, h, cur);
+    // (nowhere clear: where you're standing, or in place of the car you're in)
+    if (!at) at = { x: cur ? cur.x : me.x, y: cur ? cur.y : me.y, z: cur ? cur.z : me.z };
     const v = G.traffic.add({ id: 'dev-' + m + '-' + Date.now(), kind: 'parked', model: m, paint: this.paintFor(m), x: at.x, y: at.y, z: at.z, heading: h, parked: true, free: true });
     if (this.mode === 'park') return toast(name + ' parked beside you');
     // in: the car you were in is parked where it is (taken away if it was one of these)

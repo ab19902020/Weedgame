@@ -19,7 +19,6 @@ export const CATS = [
   { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
   { key: 'drone', label: 'Drone races', icon: 'drone', pri: 62, minS: 0.02, label0: 0.06 },
   { key: 'banks', label: 'Banks', icon: 'bank', pri: 58, minS: 0.03, label0: 0.09 },
-  { key: 'rail', label: 'Railway stations', icon: 'rail', pri: 56, minS: 0, label0: 0.1 },
   { key: 'tech', label: 'TechZone', icon: 'gadget', pri: 52, minS: 0.03, label0: 0.09 },
   { key: 'hotels', label: 'Hotels & seaside dining', icon: 'hotel', pri: 50, minS: 0.02, label0: 0.04 },
   { key: 'beaches', label: 'Beaches', icon: 'beach', pri: 48, minS: 0, label0: 0.02 },
@@ -31,7 +30,6 @@ export const CATS = [
   { key: 'atm', label: 'Cash machines', icon: 'atm', pri: 22, minS: 0.2, label0: 0.9 },
   { key: 'other', label: 'Offices, churches & units', icon: 'office', pri: 16, minS: 0.14, label0: 0.4 },
   { key: 'houses', label: 'Houses', icon: 'home', pri: 12, minS: 0.18, label0: 0.5 },
-  { key: 'bus', label: 'Bus stops', icon: 'bus', pri: 6, minS: 0.5, label0: 1.4 },
 ];
 export const CAT = Object.fromEntries(CATS.map(c => [c.key, c]));
 
@@ -87,9 +85,7 @@ export function staticBlips(G) {
   for (const g of G.garage?.sites || []) add({ id: 'garage' + g.name, cat: 'garage', icon: 'garage', x: g.x, z: g.z, name: g.name, sub: 'Custom garage · paint, wheels, tuning', big: true });
   for (const a of G.atms?.atms || []) add({ id: 'atm' + a.id, cat: 'atm', icon: 'atm', x: a.x, z: a.z, name: 'Cash machine', sub: a.site?.name ? 'at ' + a.site.name : 'Cash machine' });
   if (G.fuel?.ready) for (const st of G.fuel.stations) add({ id: 'fuel' + (st.name || st.title) + st.x, cat: 'fuel', icon: 'fuel', x: st.x, z: st.z, name: st.title || st.name || 'Petrol station', sub: 'Petrol station · fuel, snacks' });
-  for (const st of G.transit?.stations || []) add({ id: 'rail' + st.name, cat: 'rail', icon: 'rail', x: st.x, z: st.z, name: st.name + ' station', sub: 'Railway station', big: true });
-  const stops = G.net?.busStops;
-  if (stops && G.transit?.services) for (const [si] of G.transit.services) { const st = stops[si]; if (st) add({ id: 'bus' + si, cat: 'bus', icon: 'bus', x: st[0], z: st[1], name: typeof st[2] === 'string' ? st[2] : 'Bus stop', sub: 'Bus stop' }); }
+  // (v1.3.1) the trains and buses run, but their stations and stops aren't marked on the maps
   for (const l of G.fishing?.index || []) add({ id: 'lake' + (l.id ?? l.name), cat: 'fishing', icon: 'fish', x: l.peg1?.x ?? l.x, z: l.peg1?.z ?? l.z, name: l.name, sub: where('Fishing lake', l.place) });
   for (const b of COASTAL_BEACHES) add({ id: 'beach' + b.name, cat: 'beaches', icon: 'beach', x: b.x, z: b.z, name: b.name, sub: 'Sandy beach', big: true });
   for (const f of FARMS) add({ id: 'farm' + f[0], cat: 'farms', icon: 'farm', x: f[1], z: f[2], name: f[0] + ' Farm', sub: 'Farm · a backhoe in the yard' });

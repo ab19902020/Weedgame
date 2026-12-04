@@ -51,46 +51,46 @@ export const MODELS = {
   // the supplied car pack ("Generic passenger car pack" by Comrade1280, CC-BY-4.0; tools/vehicles/bake-car-pack.py):
   // textured bodies drawn by their own material, our wheels at the measured axles and track. `like`: the fleet car
   // each one drives, sounds and fills up like (carPhysics.js HANDLING, audio.js engines, fuel.js tanks)
-  compact: { L: 3.26, W: 1.61, H: 1.32, wb: 2.08, wr: 0.24, wx: -0.07, track: 1.13, prof: 'hatch', max: 30, mass: 1050, pack: 'compact', like: 'hatch' },
-  coupe2: { L: 4.24, W: 1.88, H: 1.28, wb: 2.41, wr: 0.3, wx: -0.02, track: 1.33, prof: 'saloon', max: 30, mass: 1400, pack: 'coupe2', like: 'hothatch' },
-  hatch2: { L: 3.96, W: 1.74, H: 1.35, wb: 2.4, wr: 0.3, wx: -0.04, track: 1.38, prof: 'hatch', max: 30, mass: 1150, pack: 'hatch2', like: 'hatch' },
-  minivan: { L: 4.61, W: 1.87, H: 1.76, wb: 2.84, wr: 0.32, wx: 0.07, track: 1.41, prof: 'van', max: 30, mass: 1800, pack: 'minivan', like: 'estate' },
-  offroad: { L: 3.94, W: 1.96, H: 1.57, wb: 2.32, wr: 0.36, wx: 0.06, track: 1.47, prof: 'suv', max: 20, mass: 1900, pack: 'offroad', like: 'suv' },
-  pickup: { L: 5.18, W: 2.07, H: 1.7, wb: 3.19, wr: 0.38, wx: 0.12, track: 1.46, prof: 'suv', max: 20, mass: 2100, pack: 'pickup', like: 'suv' },
-  sedan: { L: 4.36, W: 1.94, H: 1.34, wb: 2.62, wr: 0.3, wx: 0.01, track: 1.4, prof: 'saloon', max: 30, mass: 1450, pack: 'sedan', like: 'saloon' },
-  sport2: { L: 3.91, W: 1.77, H: 1.04, wb: 2.45, wr: 0.31, wx: -0.12, track: 1.37, prof: 'saloon', max: 12, mass: 1300, pack: 'sport2', like: 'sports' },
-  suv2: { L: 4.61, W: 2.07, H: 1.73, wb: 2.73, wr: 0.38, wx: 0.07, track: 1.46, prof: 'suv', max: 30, mass: 1900, pack: 'suv2', like: 'suv' },
-  wagon: { L: 4.38, W: 1.95, H: 1.38, wb: 2.63, wr: 0.3, wx: 0.02, track: 1.4, prof: 'estate', max: 30, mass: 1500, pack: 'wagon', like: 'estate' },
+  compact: { L: 3.26, W: 1.61, H: 1.32, wb: 2.08, wr: 0.24, wx: -0.07, track: 1.13, prof: 'hatch', max: 70, mass: 1050, pack: 'compact', like: 'hatch' },
+  coupe2: { L: 4.24, W: 1.88, H: 1.28, wb: 2.41, wr: 0.3, wx: -0.02, track: 1.33, prof: 'saloon', max: 40, mass: 1400, pack: 'coupe2', like: 'hothatch' },
+  hatch2: { L: 3.96, W: 1.74, H: 1.35, wb: 2.4, wr: 0.3, wx: -0.04, track: 1.38, prof: 'hatch', max: 90, mass: 1150, pack: 'hatch2', like: 'hatch' },
+  minivan: { L: 4.61, W: 1.87, H: 1.76, wb: 2.84, wr: 0.32, wx: 0.07, track: 1.41, prof: 'van', max: 60, mass: 1800, pack: 'minivan', like: 'estate' },
+  offroad: { L: 3.94, W: 1.96, H: 1.57, wb: 2.32, wr: 0.36, wx: 0.06, track: 1.47, prof: 'suv', max: 30, mass: 1900, pack: 'offroad', like: 'suv' },
+  pickup: { L: 5.18, W: 2.07, H: 1.7, wb: 3.19, wr: 0.38, wx: 0.12, track: 1.46, prof: 'suv', max: 30, mass: 2100, pack: 'pickup', like: 'suv' },
+  sedan: { L: 4.36, W: 1.94, H: 1.34, wb: 2.62, wr: 0.3, wx: 0.01, track: 1.4, prof: 'saloon', max: 80, mass: 1450, pack: 'sedan', like: 'saloon' },
+  sport2: { L: 3.91, W: 1.77, H: 1.04, wb: 2.45, wr: 0.31, wx: -0.12, track: 1.37, prof: 'saloon', max: 16, mass: 1300, pack: 'sport2', like: 'sports' },
+  suv2: { L: 4.61, W: 2.07, H: 1.73, wb: 2.73, wr: 0.38, wx: 0.07, track: 1.46, prof: 'suv', max: 70, mass: 1900, pack: 'suv2', like: 'suv' },
+  wagon: { L: 4.38, W: 1.95, H: 1.38, wb: 2.63, wr: 0.3, wx: 0.02, track: 1.4, prof: 'estate', max: 70, mass: 1500, pack: 'wagon', like: 'estate' },
   // the supplied real cars (ActsOfDoge, Sketchfab Standard licence; tools/vehicles/bake-real-cars.py, simplified with
   // gltfpack to about 11,000 triangles): drawn in full near you, as the matching fleet body beyond 45 m (`far`)
-  bmwx3: { L: 4.64, W: 2.11, H: 1.7, wb: 2.82, wr: 0.36, wx: 0.06, track: 1.6, prof: 'suv', max: 12, mass: 1850, pack: 'bmwx3', like: 'suv', set: 'realcars', far: 'suv' },
-  bmwm3: { L: 4.62, W: 2.0, H: 1.46, wb: 2.78, wr: 0.34, wx: 0.12, track: 1.5, prof: 'saloon', max: 10, mass: 1600, pack: 'bmwm3', like: 'coupe', set: 'realcars', far: 'saloon' },
-  volvos60: { L: 4.77, W: 2.05, H: 1.47, wb: 2.88, wr: 0.34, wx: 0.07, track: 1.56, prof: 'saloon', max: 12, mass: 1700, pack: 'volvos60', like: 'saloon', set: 'realcars', far: 'saloon' },
-  mercedeseqc: { L: 4.76, W: 2.15, H: 1.65, wb: 2.88, wr: 0.4, wx: 0.03, track: 1.55, prof: 'suv', max: 10, mass: 2400, pack: 'mercedeseqc', like: 'evsuv', set: 'realcars', far: 'suv' },
+  bmwx3: { L: 4.64, W: 2.11, H: 1.7, wb: 2.82, wr: 0.36, wx: 0.06, track: 1.6, prof: 'suv', max: 40, mass: 1850, pack: 'bmwx3', like: 'suv', set: 'realcars', far: 'suv' },
+  bmwm3: { L: 4.62, W: 2.0, H: 1.46, wb: 2.78, wr: 0.34, wx: 0.12, track: 1.5, prof: 'saloon', max: 24, mass: 1600, pack: 'bmwm3', like: 'coupe', set: 'realcars', far: 'saloon' },
+  volvos60: { L: 4.77, W: 2.05, H: 1.47, wb: 2.88, wr: 0.34, wx: 0.07, track: 1.56, prof: 'saloon', max: 36, mass: 1700, pack: 'volvos60', like: 'saloon', set: 'realcars', far: 'saloon' },
+  mercedeseqc: { L: 4.76, W: 2.15, H: 1.65, wb: 2.88, wr: 0.4, wx: 0.03, track: 1.55, prof: 'suv', max: 30, mass: 2400, pack: 'mercedeseqc', like: 'evsuv', set: 'realcars', far: 'suv' },
   // the supplied sports cars (tools/vehicles/sportcars_blender.py, then bake-sport-cars.py): a classic Porsche 911, an
   // Audi TT RS, a Maserati GranTurismo, the Jaguar XKR GT2 racer and a Mercedes-AMG G63. Rare in the traffic, on the
   // grid at every race (racing.js), and handled each its own way (carPhysics.js HANDLING)
-  porsche911: { L: 4.52, W: 1.98, H: 1.39, wb: 2.4, wr: 0.34, wx: 0.07, track: 1.59, prof: 'saloon', max: 8, mass: 1450, pack: 'porsche911', like: 'sports', set: 'sportcars', far: 'saloon' },
-  audittrs: { L: 4.19, W: 1.98, H: 1.36, wb: 2.5, wr: 0.34, wx: -0.02, track: 1.57, prof: 'saloon', max: 8, mass: 1450, pack: 'audittrs', like: 'hothatch', set: 'sportcars', far: 'saloon' },
+  porsche911: { L: 4.52, W: 1.98, H: 1.39, wb: 2.4, wr: 0.34, wx: 0.07, track: 1.59, prof: 'saloon', max: 12, mass: 1450, pack: 'porsche911', like: 'sports', set: 'sportcars', far: 'saloon' },
+  audittrs: { L: 4.19, W: 1.98, H: 1.36, wb: 2.5, wr: 0.34, wx: -0.02, track: 1.57, prof: 'saloon', max: 12, mass: 1450, pack: 'audittrs', like: 'hothatch', set: 'sportcars', far: 'saloon' },
   // (retired in v0.65: a rough, half-modelled source; kept so a saved one still loads, but no longer in traffic, on a
   // race grid or in the garage. The F40 takes its place)
   maseratigt: { L: 4.88, W: 2.15, H: 1.46, wb: 2.92, wr: 0.36, wx: 0.06, track: 1.58, prof: 'saloon', max: 8, mass: 1880, pack: 'maseratigt', like: 'sports', set: 'sportcars', far: 'saloon', retired: true },
   jaguargt2: { L: 4.79, W: 1.96, H: 1.42, wb: 2.67, wr: 0.35, wx: 0.04, track: 1.61, prof: 'saloon', max: 8, mass: 1250, pack: 'jaguargt2', like: 'sports', set: 'sportcars', far: 'saloon' },
   // v0.65 (www/vehicles/supercars.*, tools/vehicles/bake-new-cars.sh): a Ferrari F40, a Lamborghini-style wedge and a
   // Jeep Renegade, the Jeep in its own texture
-  f40: { L: 4.36, W: 2.07, H: 1.17, wb: 2.47, wr: 0.33, wx: -0.06, track: 1.72, prof: 'saloon', max: 6, mass: 1250, pack: 'f40', like: 'sports', set: 'supercars', far: 'saloon' },
-  lambo: { L: 4.14, W: 1.96, H: 1.15, wb: 2.57, wr: 0.32, wx: -0.07, track: 1.75, prof: 'saloon', max: 6, mass: 1490, pack: 'lambo', like: 'sports', set: 'supercars', far: 'saloon' },
-  renegade: { L: 4.24, W: 1.94, H: 1.93, wb: 2.66, wr: 0.37, wx: -0.02, track: 1.53, prof: 'suv', max: 10, mass: 1400, pack: 'renegade', like: 'suv', set: 'supercars', far: 'suv' },
-  gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 8, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv' },
+  f40: { L: 4.36, W: 2.07, H: 1.17, wb: 2.47, wr: 0.33, wx: -0.06, track: 1.72, prof: 'saloon', max: 8, mass: 1250, pack: 'f40', like: 'sports', set: 'supercars', far: 'saloon' },
+  lambo: { L: 4.14, W: 1.96, H: 1.15, wb: 2.57, wr: 0.32, wx: -0.07, track: 1.75, prof: 'saloon', max: 8, mass: 1490, pack: 'lambo', like: 'sports', set: 'supercars', far: 'saloon' },
+  renegade: { L: 4.24, W: 1.94, H: 1.93, wb: 2.66, wr: 0.37, wx: -0.02, track: 1.53, prof: 'suv', max: 56, mass: 1400, pack: 'renegade', like: 'suv', set: 'supercars', far: 'suv' },
+  gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 14, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv' },
   // v0.95 (www/vehicles/trucks.*, tools/vehicles/bake-trucks.sh): the Bentley Mulsanne, and the Fuso Canter's cab and
   // chassis as Sentinel's armoured cash truck (cashVans.js; its steel strongbox body is built on in cashVanModel.js, so
   // never in the traffic mix or the races). H is the box's roof, not the cab's
-  bentley: { L: 5.58, W: 2.0, H: 1.56, wb: 3.47, wr: 0.37, wx: 0.2, track: 1.59, prof: 'saloon', max: 6, mass: 2700, pack: 'bentley', like: 'saloon', set: 'trucks', far: 'saloon' },
+  bentley: { L: 5.58, W: 2.0, H: 1.56, wb: 3.47, wr: 0.37, wx: 0.2, track: 1.59, prof: 'saloon', max: 10, mass: 2700, pack: 'bentley', like: 'saloon', set: 'trucks', far: 'saloon' },
   // v0.98 (www/vehicles/extras.*, tools/vehicles/bake-extras.sh): the Audi R8 (a low-poly body that keeps its own
   // texture, repainted where its paint is) and the VW T1 camper van (two-tone: cream above the waist, its paint below;
   // its track set by hand: its wheels come as axle pairs, which the bake can't measure across)
-  audir8: { L: 4.43, W: 1.94, H: 1.26, wb: 2.61, wr: 0.34, wx: -0.11, track: 1.61, prof: 'saloon', max: 6, mass: 1620, pack: 'audir8', like: 'sports', set: 'extras', hueMask: true, far: 'saloon' },
-  vwt1: { L: 4.28, W: 1.75, H: 1.83, wb: 2.35, wr: 0.31, wx: -0.05, track: 1.38, prof: 'van', max: 6, mass: 1150, pack: 'vwt1', like: 'van', set: 'extras', far: 'van' },
+  audir8: { L: 4.43, W: 1.94, H: 1.26, wb: 2.61, wr: 0.34, wx: -0.11, track: 1.61, prof: 'saloon', max: 8, mass: 1620, pack: 'audir8', like: 'sports', set: 'extras', hueMask: true, far: 'saloon' },
+  vwt1: { L: 4.28, W: 1.75, H: 1.83, wb: 2.35, wr: 0.31, wx: -0.05, track: 1.38, prof: 'van', max: 14, mass: 1150, pack: 'vwt1', like: 'van', set: 'extras', far: 'van' },
   cashtruck: { L: 6.52, W: 2.34, H: 3.05, wb: 3.99, wr: 0.44, wx: -0.2, track: 1.68, prof: 'van', max: 2, mass: 9500, pack: 'cashtruck', like: 'van', set: 'trucks', armoured: true, work: true, noTraffic: true },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
@@ -209,7 +209,13 @@ const MODEL_LIST = Object.entries(MODELS);
 // traffic mix (UK-ish), and paints: sports models get brighter colours
 export function randomModel(r) {
   // about four cars in ten from the car pack, by how common each kind is (once it's loaded)
-  if (PACK.ready) { const q = (r * 7.31) % 1; if (q < 0.45) { let t = ((r * 53.7) % 1) * PACK.total; for (const k of PACK.names) { t -= PACK.weights[k]; if (t <= 0) return PACK.loaded.has(k) ? k : 'hatch'; } return 'hatch'; } }
+  // (v1.3.1) every private car from the modelled sets once they've loaded (the cars made in code only until then)
+  if (PACK.ready) {
+    let t = ((r * 53.7) % 1) * PACK.total, pick = null;
+    for (const k of PACK.names) { t -= PACK.weights[k]; if (t <= 0) { pick = k; break; } }
+    if (pick && PACK.loaded.has(pick)) return pick;
+    for (let i = 0; i < PACK.names.length; i++) { const k = PACK.names[(Math.floor(r * 997) + i) % PACK.names.length]; if (PACK.weights[k] > 0.3 && PACK.loaded.has(k)) return k; }
+  }
   return r < .065 ? 'evsaloon' : r < .115 ? 'evsuv' : r < 0.31 ? 'hatch' : r < 0.52 ? 'saloon' : r < 0.65 ? 'estate' : r < 0.8 ? 'suv' : r < 0.9 ? 'van' : r < 0.95 ? 'hothatch' : r < 0.985 ? 'coupe' : 'sports';
 }
 const SPORT_PAINTS = [0xc8141c, 0xf4f5f0, 0x121316, 0x1552c8, 0xf5c400, 0xf26419, 0x0d4a2b, 0x7c828a, 0x00a8e8, 0x3a145c, 0x7ce018, 0xd49b24];
