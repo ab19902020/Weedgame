@@ -33,19 +33,22 @@ export class GameMenu {
     const menu=this.el=document.createElement('section');
     menu.id='countyMenu';menu.setAttribute('aria-label','Run the County menu');
     menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Run the<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button></nav><section class="preferences" hidden><h2>Settings</h2></section></div>`;
-    // (v1.3.3) the title screen: the project owner's artwork, its START, CONTINUE and SETTINGS live buttons laid over
-    // the ones drawn in it (placed in the artwork's own pixels, ART, as it's scaled to cover the screen: fit()). Shown
-    // until the game is first entered; after that the menu is the pause menu below it
-    const ART={w:1672,h:941,start:[1146,452,1632,548],cont:[1160,578,1630,662],set:[1158,692,1630,776]};
+    // (v1.3.4) the title screen: the project owner's artwork, whole (fitted inside the screen, the space round it filled
+    // with a blurred copy of it), and its START, CONTINUE and SETTINGS buttons under the logo, placed in the artwork's own
+    // pixels (ART) so they stay under it at any screen shape. Shown until the game is first entered; after that the
+    // menu is the pause menu below it
+    const ART={w:1672,h:941,btns:[1040,405,1520]};   // (the buttons' column: left, top, right)
     const hasSave=!!hud.G.save?.data;
     const title=this.title=document.createElement('div');
     title.className='titleArt';
-    title.innerHTML=`<img src="menu/run-the-county.webp" alt="Run the County" draggable="false"><button class="hot" data-t="start" aria-label="Start"></button><button class="hot" data-t="cont" aria-label="Continue"${hasSave?'':' disabled'}></button><button class="hot" data-t="set" aria-label="Settings"></button>
-      <div class="titleAsk" hidden><b>Start a new game?</b><span>Your saved progress will be replaced.</span><div><button data-t="new">New game</button><button data-t="cancel">Cancel</button></div></div>`;
-    for(const b of title.querySelectorAll('.hot')){const [x0,y0,x1,y1]=ART[b.dataset.t];Object.assign(b.style,{left:x0/ART.w*100+'%',top:y0/ART.h*100+'%',width:(x1-x0)/ART.w*100+'%',height:(y1-y0)/ART.h*100+'%'});}
+    title.innerHTML=`<div class="titleBlur"></div><div class="titleBox"><img src="menu/home.webp" alt="Run the County" draggable="false">
+      <div class="titleBtns"><button class="tBtn go" data-t="start">Start</button><button class="tBtn" data-t="cont"${hasSave?'':' disabled'}>Continue</button><button class="tBtn" data-t="set">Settings</button></div>
+      <div class="titleAsk" hidden><b>Start a new game?</b><span>Your saved progress will be replaced.</span><div><button data-t="new">New game</button><button data-t="cancel">Cancel</button></div></div></div>`;
+    const box=title.querySelector('.titleBox'), col=title.querySelector('.titleBtns');
+    Object.assign(col.style,{left:ART.btns[0]/ART.w*100+'%',top:ART.btns[1]/ART.h*100+'%',width:(ART.btns[2]-ART.btns[0])/ART.w*100+'%'});
     menu.prepend(title);menu.classList.add('titling');
-    this.fit=()=>{const W=innerWidth,H=innerHeight,s=Math.max(W/ART.w,H/ART.h),w=ART.w*s,h=ART.h*s;   // (cover, kept to the right: the logo and buttons)
-      Object.assign(title.style,{width:w+'px',height:h+'px',left:(W-w)*0.9+'px',top:(H-h)*0.4+'px'});};
+    this.fit=()=>{const W=innerWidth,H=innerHeight,s=Math.min(W/ART.w,H/ART.h),w=ART.w*s,h=ART.h*s;   // (contain: none of it cut off)
+      Object.assign(box.style,{width:w+'px',height:h+'px',left:(W-w)/2+'px',top:(H-h)/2+'px'});box.style.setProperty('--s',s);};
     addEventListener('resize',this.fit);this.fit();
     const ask=title.querySelector('.titleAsk');
     title.onclick=e=>{
@@ -119,7 +122,7 @@ export class GameMenu {
     }
   }
   resetInput(){const i=this.hud.G.input;i.release();i.keys.clear();i.pressed.clear();i.held.clear();}
-  open(){this.resetInput();this.el.hidden=false;(this.el.classList.contains('titling')?this.title.querySelector('.hot:not([disabled])'):this.el.querySelector('nav button')).focus();}
+  open(){this.resetInput();this.el.hidden=false;(this.el.classList.contains('titling')?this.title.querySelector('.tBtn:not([disabled])'):this.el.querySelector('nav button')).focus();}
   close(){this.resetInput();this.el.hidden=true;this.el.querySelector('[data-go="play"]').textContent='Resume free roam ↗';
     if(this.el.classList.contains('titling')){this.el.classList.remove('titling','titlePrefs');this.title.remove();removeEventListener('resize',this.fit);}}
 }

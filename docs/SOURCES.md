@@ -32,7 +32,7 @@ Part of the traffic is **"Generic passenger car pack"** by Comrade1280 (https://
 
 **Meshy cars (v1.3.3).** The W16-style hypercar, the luxury saloon and the luxury grand tourer in `www/vehicles/meshycars.*` were generated from text prompts (no badges, logos or plates) with Meshy's text-to-3D through the project owner's Meshy account; the generated models are in `source-assets/supplied/cars/meshy/`. `tools/vehicles/bake-meshy-cars.sh` makes them game ready: the tyres and rims cut away for the game's own wheels, the lamps found, and each car's paint keyed in its texture so the game can respray it.
 
-**Title screen (v1.3.3).** The *Run the County* title artwork (`www/menu/run-the-county.webp`, from `source-assets/supplied/menu/run-the-county-home.png`) was supplied by the project owner.
+**Title and loading screens (v1.3.5).** The *Run the County* home screen artwork (`www/menu/home.webp`, from `source-assets/supplied/menu/run-the-county-home-2.png`) and loading screen artwork (`www/menu/loading.webp`, from `source-assets/supplied/menu/run-the-county-loading.png`) were supplied by the project owner; they replace the v1.3.3 title art and the old menu backdrop (`county-menu.webp`).
 
 ## Props
 
