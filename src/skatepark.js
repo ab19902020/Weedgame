@@ -155,10 +155,13 @@ export class Skatepark {
     else if (this.built && d > 900) this.unbuild();
     this.hook();
   }
+  // the plaza and the pieces as decks, added to the tiles' deck sources once (tiles.js addDecks; v1.2.8, see karting.js)
   hook() {
-    const T = this.G.tiles; if (!T || (this._fn && T.extraDecks === this._fn)) return;
-    const prev = T.extraDecks;
-    T.extraDecks = this._fn = (x, z, out) => { if (prev) prev(x, z, out); this.decks(x, z, out); return out; };
+    const T = this.G.tiles; if (!T || this._hooked) return;
+    this._hooked = true;
+    const fn = (x, z, out) => { this.decks(x, z, out); return out; };
+    if (T.addDecks) T.addDecks(fn);
+    else { const prev = T.extraDecks; T.extraDecks = (x, z, out) => { if (prev) prev(x, z, out); return fn(x, z, out); }; }
   }
   build() {
     const G = this.G, T = G.tiles, P = this.P;

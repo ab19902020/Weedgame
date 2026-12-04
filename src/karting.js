@@ -657,12 +657,15 @@ export class Karting {
     this.byId = new Map(this.venues.map(v => [v.id, v]));
     this.offer = null; this.session = null; this.hooked = false; this._near = null; this.hall = 0;
   }
-  // the physics' hooks, chained after whatever's there (stations.js puts its platforms in extraDecks)
-  // (stations.js sets extraDecks once its platforms are built, which may be later: then it's wrapped again)
+  // the physics' hook: the venues' decks, added to the tiles' deck sources once (tiles.js addDecks). (v1.2.8: it wrapped
+  // tiles.extraDecks and wrapped it again whenever something else had wrapped it since: with the skatepark doing the
+  // same, the chain grew two layers a frame and every ground query walked it)
   hook() {
-    const T = this.G.tiles; if (!T || (this._fn && T.extraDecks === this._fn)) return;
-    const prev = T.extraDecks;
-    T.extraDecks = this._fn = (x, z, out) => { if (prev) prev(x, z, out); for (const v of this.venues) v.decks(x, z, out); return out; };
+    const T = this.G.tiles; if (!T || this._hooked) return;
+    this._hooked = true;
+    const fn = (x, z, out) => { for (const v of this.venues) v.decks(x, z, out); return out; };
+    if (T.addDecks) T.addDecks(fn);
+    else { const prev = T.extraDecks; T.extraDecks = (x, z, out) => { if (prev) prev(x, z, out); return fn(x, z, out); }; }
   }
   gather(v, r, out) { for (const ve of this.venues) ve.gather(v, r, out); }
   surface(v, ph) { if (v.model !== 'kart' && !this.session) { for (const ve of this.venues) if (ve.indoor && ve.surface(v, ph)) return true; return false; } for (const ve of this.venues) if (ve.surface(v, ph)) return true; return false; }

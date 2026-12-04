@@ -15,6 +15,12 @@ const TILE = 256, NT = 65;
 // As attributes, every tile's trees share one shader, and the matrices go up once (and again only when one changes).
 function instances(geo, mat, n) { const im = new THREE.InstancedMesh(geo, mat, n); im.userData.attrInstancing = true; return im; }
 
+// (v1.2.8) the station platforms and the added deck sources, onto out (Tiles.addDecks)
+function moreDecks(T, x, z, out) {
+  if (T.extraDecks) T.extraDecks(x, z, out);
+  const P = T.deckProviders; if (P) for (let i = 0; i < P.length; i++) P[i](x, z, out);
+  return out;
+}
 export class Tiles {
   constructor(scene, manifest, net, opts = {}) {
     this.scene = scene; this.manifest = manifest; this.net = net; this.renderer = opts.renderer || null; this.gpuReady = false;
@@ -545,7 +551,7 @@ export class Tiles {
     if(this.net?.decks){
       const decks=this._vDecks ||= [];
       this.net.decks(x,z,decks);
-      if(this.extraDecks)this.extraDecks(x,z,decks);
+      moreDecks(this,x,z,decks);
       for(let i=0;i<decks.length;i++)candidates.push(decks[i]);
     }
     // If a wheel lands on a tiny seam/gutter between road and pavement polygons (even underneath an
@@ -567,6 +573,12 @@ export class Tiles {
     if(t.lod!==0 && !candidates.length)return this.ground(x,z,ref);
     return chooseSurface(ground,candidates,ref);
   }
+  // (v1.2.8) more walkable/drivable decks: the station platforms (extraDecks, set once by stations.js) and the
+  // sources added once each by addDecks (the karting venues, the skatepark). Those two used to wrap extraDecks in
+  // turn, each wrapping it again whenever it found the other on top: two more layers every frame, so every wheel's
+  // and every foot's ground query got slower the longer the game ran (a kart race: 9 ms a frame in car physics).
+  addDecks(fn) { const P = this.deckProviders ||= []; if (!P.includes(fn)) P.push(fn); }
+  moreDecks(x, z, out) { return moreDecks(this, x, z, out); }
   // walkable/drivable surface height near current y (handles pavements, roads, bridges/flyovers)
   ground(x, z, curY = null) {
     const t = this.tileAt(x, z);
@@ -575,7 +587,7 @@ export class Tiles {
     const lift = c === 2 || c === 12 ? 0.17 : c === 1 ? 0.05 : c === 10 ? 0.07 : 0;
     let y = g == null ? null : g + lift;
     const decks = this.net.decks(x, z, this._decks || (this._decks = []));
-    if (this.extraDecks) this.extraDecks(x, z, decks);   // station platforms (stations.js)
+    moreDecks(this, x, z, decks);   // station platforms (stations.js), the karting venues, the skatepark
     // On LOD0 tiles, read the actual rendered road/pavement/path/plaza/deck triangles so pedestrians,
     // props, and characters stand flush on aligned kerbs, embankments, and bridge approaches.
     if (t && t.lod === 0 && t.data?.ground) {

@@ -123,3 +123,19 @@ test('the karting hooks chain onto the station platforms already there', () => {
   const v = K.venues[0], out = []; tiles.extraDecks(v.site.x, v.site.z, out);
   assert.ok(out.includes(-99) && out.includes(v.floorY) && out.filter(y => y === -99).length === 1);
 });
+
+// (v1.2.8) the venues join the tiles' deck sources once, however often hook() runs and whatever else joins: they used
+// to re-wrap tiles.extraDecks whenever the skatepark had wrapped it since, two layers a frame, so the ground queries
+// slowed the longer the game ran
+test('the karting decks are added once, not chained again every frame', async () => {
+  const { Tiles } = await import('../../../src/tiles.js');
+  const tiles = { extraDecks: (x, z, out) => { out.push(-99); return out; }, addDecks: Tiles.prototype.addDecks, moreDecks: Tiles.prototype.moreDecks };
+  const K = new Karting({ tiles, world: { s: {} } });
+  let other = 0; const park = (x, z, out) => { other++; return out; };
+  for (let f = 0; f < 200; f++) { K.hook(); tiles.addDecks(park); }
+  assert.equal(tiles.deckProviders.length, 2);
+  const v = K.venues[0], out = []; tiles.moreDecks(v.site.x, v.site.z, out);
+  assert.equal(other, 1);
+  assert.equal(out.filter(y => y === -99).length, 1);
+  assert.equal(out.filter(y => y === v.floorY).length, 1);
+});

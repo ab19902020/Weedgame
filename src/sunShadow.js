@@ -45,6 +45,10 @@ export class TwoLevelShadowNode extends ShadowBaseNode {
     L.shadow.needsUpdate = true;
   }
   setIntensity(v) { for (const L of this.levels) L.shadow.intensity = v; }
+  // (v1.2.8) nothing to do before a render: each level's own shadow node draws its map. ShadowBaseNode asks for this
+  // every render and its own version is abstract, so without it three.js logged 'Abstract function.' every time
+  // (half a millisecond a frame, on the phone more)
+  updateBefore() { }
   setup(builder) {
     const [near, far] = this.nodes, E = float(this.extents[0]), uC = this.uC, uX = this.uX, uY = this.uY;
     return Fn((b) => {

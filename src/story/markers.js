@@ -33,12 +33,31 @@ function iconTexture(icon, colour) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 // the icon on a 2D map (minimap and atlas)
+// (v1.2.8) each icon is drawn once into a small bitmap and stamped from then on: the minimap redraws about 30 times a
+// second, and the circles and text drawn fresh every time cost a third of a millisecond a frame
+const ICONS = new Map(), ICON_PX = 64;
+function iconBitmap(icon, colour) {
+  const key = icon + '|' + colour; let cv = ICONS.get(key); if (cv) return cv;
+  if (typeof document === 'undefined') return null;
+  cv = document.createElement('canvas'); cv.width = cv.height = ICON_PX;
+  const g = cv.getContext('2d'), R = ICON_PX / 2 - 1, r = R / 1.11;   // (the ring's stroke reaches past the radius)
+  g.beginPath(); g.arc(ICON_PX / 2, ICON_PX / 2, r, 0, 7); g.fillStyle = '#0d1014'; g.fill();
+  g.lineWidth = Math.max(1, r * 0.22); g.strokeStyle = colour; g.stroke();
+  g.fillStyle = colour; g.font = `900 ${Math.round(r * 1.25)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, ICON_PX / 2, ICON_PX / 2 + r * 0.06);
+  ICONS.set(key, cv); return cv;
+}
 export function drawMarkerIcon(c, x, z, m, r, alpha = 1, rot = 0) {
+  const bm = iconBitmap(m.icon, m.colour);
   c.save(); c.globalAlpha = alpha;
-  if (rot) { c.translate(x, z); c.rotate(rot); c.translate(-x, -z); }
-  c.beginPath(); c.arc(x, z, r, 0, 7); c.fillStyle = '#0d1014'; c.fill();
-  c.lineWidth = Math.max(1, r * 0.22); c.strokeStyle = m.colour; c.stroke();
-  c.fillStyle = m.colour; c.font = `900 ${Math.round(r * 1.25)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.icon, x, z + r * 0.06);
+  if (bm) {
+    const h = r * 1.11; c.translate(x, z); if (rot) c.rotate(rot);
+    c.drawImage(bm, -h, -h, h * 2, h * 2);
+  } else {
+    if (rot) { c.translate(x, z); c.rotate(rot); c.translate(-x, -z); }
+    c.beginPath(); c.arc(x, z, r, 0, 7); c.fillStyle = '#0d1014'; c.fill();
+    c.lineWidth = Math.max(1, r * 0.22); c.strokeStyle = m.colour; c.stroke();
+    c.fillStyle = m.colour; c.font = `900 ${Math.round(r * 1.25)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.icon, x, z + r * 0.06);
+  }
   c.restore();
 }
 
