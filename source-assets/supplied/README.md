@@ -18,6 +18,7 @@ are used as the owner's assets.
 | `Nissan_GT-R_maya7.zip`, `nissan_gtr_max8.zip`, `car1.max` | Nissan GT-R, a car | no: Maya and 3ds Max scenes only |
 | `Audi_R8_Textures.zip` | Audi R8 textures | no: textures without the model |
 | `MotorcycleKawasakiNinjaN211115.obj`, `Bike.fbx` | Kawasaki Ninja, a bicycle | no: the two-wheelers are drawn with their riders |
+| `Orange_McLaren_Supercar_Meshy_AI.glb` | Orange McLaren-style supercar made with Meshy AI (one mesh, one textured material, about 734k vertices, about 1.9 m × 0.55 m × 0.92 m as exported, so it needs scaling to car size) | not yet: needs decimating for mobile before it goes in |
 
 ## characters/
 
