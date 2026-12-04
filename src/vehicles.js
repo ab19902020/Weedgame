@@ -536,9 +536,15 @@ export class VehicleRenderer {
       }
       // a hand-made model (the Range Rovers, 85,000 triangles) past 35 m: the instanced SUV stands in for it,
       // as GTA swaps a car for its low-detail model at a distance
-      const mk = md.glb && d2 > 35 * 35 && !v.camInside && this.meshes.suv ? 'suv' : md.far && d2 > packFar2 && !v.camInside && this.meshes[md.far] ? md.far : v.model;
+      // (v1.2.9) each swap with a margin either side, so a car keeping its distance (one ahead on the motorway, one
+      // following) doesn't flick between its two models every few frames: it changes once on the way out, once back
+      const lo = v._lod | 0;
+      const glbFar = md.glb && !v.camInside && this.meshes.suv && d2 > (lo & 1 ? 32 * 32 : 38 * 38);
+      const packOut = md.far && !v.camInside && this.meshes[md.far] && d2 > (lo & 2 ? packFar2 * 0.84 : packFar2 * 1.17);
+      const mk = glbFar ? 'suv' : packOut ? md.far : v.model;
       if (md.glb && mk !== v.model) this.heroCars?.hide(v);   // (kept, hidden: rebuilding it on the way back would stall a frame)
-      const def = MODELS[mk], farM = this.far[mk], isFar = d2 > FAR2 && farM !== this.meshes[mk];
+      const def = MODELS[mk], farM = this.far[mk], isFar = d2 > (lo & 4 ? FAR2 * 0.86 : FAR2 * 1.16) && farM !== this.meshes[mk];
+      v._lod = (glbFar ? 1 : 0) | (packOut ? 2 : 0) | (isFar ? 4 : 0);
       const mesh = isFar ? farM : this.meshes[mk], C = isFar ? countsFar : counts, i = C[mk];
       if ((!mesh && !def.glb && !def.prop) || i >= def.max) continue;   // (the hand-made models have no instanced body: heroCars.js draws them below)
       const inShadowBox = d2 <= shadowReach2;

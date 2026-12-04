@@ -648,7 +648,7 @@ export class Wanted {
   clearBlock() {
     const B = this.block; if (!B) return;
     if (B.strip) { B.strip.removeFromParent(); B.strip.geometry.dispose(); B.strip.material.dispose(); }
-    for (const v of B.cars) { for (const o of v.law?.out || []) o.gone = true; this.G.traffic.remove(v); const i = this.G.police.units.indexOf(v); if (i >= 0) this.G.police.units.splice(i, 1); }
+    for (const v of B.cars) { for (const o of v.law?.out || []) o.gone = true; this.G.traffic.retire(v); const i = this.G.police.units.indexOf(v); if (i >= 0) this.G.police.units.splice(i, 1); }
     this.block = null;
   }
   // ---------------------------------------------------------------- arrest
@@ -765,7 +765,7 @@ export class Wanted {
     for (const u of this.units) {
       const L = u.law; u.law = null;
       for (const o of L?.out || []) o.gone = true;
-      if (u.driven && !this.toRoads2(u)) { u.driven = false; G.traffic.remove(u); const i = G.police.units.indexOf(u); if (i >= 0) G.police.units.splice(i, 1); continue; }
+      if (u.driven && !this.toRoads2(u)) { G.traffic.retire(u); const i = G.police.units.indexOf(u); if (i >= 0) G.police.units.splice(i, 1); continue; }
       u.parked = false; u.siren = false; u.lightsOnly = false; u.status = 'patrol'; u.dest = G.police.beatNode(u); u.occupied = false;
     }
     for (const o of this.foot) o.gone = true;

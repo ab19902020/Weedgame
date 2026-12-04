@@ -388,8 +388,11 @@ export class Racing {
     const G = this.G; if (this.cleared || !this.race) return;
     for (const c of [...(G.emergency?.calls || [])]) G.emergency.end(c, true);
     if (G.emergency) G.emergency.calls.length = 0;
-    this.cleared = { hidden: [], peds: G.peds.list.splice(0) };
-    G.traffic.hold = true; G.peds.hold = true;
+    // (v1.2.9) the people on the pavements stay, watching it go by, as they would: only anyone on the racing line
+    // itself (or crossing) is stashed (sweepStreets), and nobody steps off the kerb till it's over. Before, the
+    // pavements were emptied too and the town looked deserted for the whole race
+    this.cleared = { hidden: [], peds: [] };
+    G.traffic.hold = true; G.peds.noCross = true;
     this.sweepStreets();
   }
   sweepStreets() {
@@ -401,14 +404,19 @@ export class Racing {
       if (act === 'remove') { G.traffic.remove(o); removed++; }
       else if (act === 'hide') { o.hidden = true; o.raceHidden = true; C.hidden.push(o); }
     }
-    if (G.peds.list.length) for (const p of G.peds.list.splice(0)) C.peds.push(p);
+    const PL = G.peds.list;
+    for (let i = PL.length - 1; i >= 0; i--) { const p = PL[i]; if (p.mode === 'cross' || p.mode === 'waitCross' || onLine(V, L, p.x, p.z, 0.4)) { PL.splice(i, 1); C.peds.push(p); } }
     return removed;
   }
   restoreStreets() {
     const G = this.G, C = this.cleared; if (!C) return;
-    for (const o of C.hidden) if (!o.dead) { o.hidden = false; o.raceHidden = false; }
-    for (const p of C.peds) if (!p.gone && !G.peds.list.includes(p)) G.peds.list.push(p);
-    G.traffic.hold = false; G.peds.hold = false;
+    // (v1.2.9) what was put away comes back without popping up in front of you at the finish: a car in sight eases
+    // in (vehicles.js _fade), and someone stashed mid-crossing who'd be in sight isn't put back at all (the
+    // pavements fill again out of view as they always do)
+    const ci = G.camInfo, cam = G.camera?.position, seen = (x, y, z, r, d) => cam && Math.hypot(x - cam.x, z - cam.z) < d && ci?.visible?.(x, (y || 0) + 1, z, r);
+    for (const o of C.hidden) if (!o.dead) { o.hidden = false; o.raceHidden = false; if (seen(o.x, o.y, o.z, 3, 220)) o._fade = 0; }
+    for (const p of C.peds) if (!p.gone && !G.peds.list.includes(p) && !seen(p.x, p.y, p.z, 1, 90)) G.peds.list.push(p);
+    G.traffic.hold = false; G.peds.hold = false; G.peds.noCross = false;
     this.cleared = null;
   }
   // ------------------------------------------------------------------ straight to the start (the Races app)
@@ -927,7 +935,7 @@ export class Racing {
   }
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
-    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.remove(r.v); }
+    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.retire(r.v); }   // (v1.2.9: once out of sight, not there at the line)
     this.fx.hide(); this.dress.clear();
     this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);

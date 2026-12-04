@@ -175,7 +175,7 @@ export class Police {
         if (inc.status !== 'onscene' || !inc.parties?.length || C.sets.has('inc' + inc.id)) continue;
         const v = G.traffic.byId.get(inc.parties[0]); if (v) C.taper('inc' + inc.id, v);
       }
-      for (const key of C.sets.keys()) if (key.startsWith('inc') && !this.incidents.some(i => 'inc' + i.id === key && i.status === 'onscene')) C.clear(key);
+      for (const key of C.sets.keys()) if (key.startsWith('inc') && !this.incidents.some(i => 'inc' + i.id === key && (i.status === 'onscene' || i.status === 'clearing'))) C.clear(key);
     }
     this.G.wanted?.update(dt);   // you, if they're after you (wanted.js)
     this.trimUnits(dt);
@@ -243,8 +243,34 @@ export class Police {
     v.route = [v.h]; v.ri = 0; this.routeFails = (this.routeFails || 0) + 1;
     return false;
   }
+  // the officers back to their car, each driver to theirs (peds.js boardCar), at the end of an incident
+  boardAll(inc) {
+    const G = this.G;
+    for (const o of inc.officers || []) G.peds.boardCar(o, inc.unit);
+    for (const d of inc.drivers || []) {
+      if (d.gone || d.carried) continue;
+      if (d.mode === 'inCar') { if (d.dead) d.gone = true; continue; }   // (sat in it, alive: they drive off in it)
+      if (d.dead || d.awaitingMedic || d.react || d.impact) continue;   // (the hurt and the dead: the ambulance's, or taken away unseen, peds.js)
+      const car = d.driverOf != null ? G.traffic.byId.get(d.driverOf) : null;
+      G.peds.boardCar(d, car && !car.dead && !inc.loaded ? car : null);
+    }
+  }
+  // while they walk back: each car of the incident goes once its driver's in, the police car once both officers are
+  clearing(inc) {
+    const G = this.G, u = inc.unit;
+    for (const id of inc.parties || []) {
+      const v = G.traffic.byId.get(id); if (!v || v.player || !(v.crashed || v.hazard)) continue;
+      const drv = (inc.drivers || []).find(d => d.driverOf === id);
+      if (!drv || drv.gone || drv.mode === 'inCar' || inc.t > 45) { v.crashed = false; v.hazard = false; v.v = 0; }
+    }
+    if ((inc.officers || []).every(o => o.gone || o.mode !== 'board') || inc.t > 45) {
+      inc.status = 'cleared'; inc.t = 0;
+      if (u && !u.dead) { u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u); }
+    }
+  }
   updateIncident(inc, dt) {
     const G = this.G; inc.t += dt;
+    if (inc.status === 'clearing') { this.clearing(inc); return; }
     if (inc.medical) {
       // someone hurt (shot and down, knocked out): the call goes to the ambulance service (emergency.js), not to us
       if (inc.status === 'new' && inc.t > inc.callAt) { inc.status = 'reported'; }
@@ -288,12 +314,9 @@ export class Police {
       }
       if (inc.type === 'breakdown') { this.updateBreakdown(inc, dt); return; }
       if (!inc.medicalBusy && (inc.officers.every(o => Math.hypot(inc.x - o.x, inc.z - o.z) < 6) ? (inc.atScene = (inc.atScene || 0) + dt) > 60 : inc.t - inc.arrived > 420)) {
-        inc.status = 'cleared'; inc.t = 0;
-        const u = inc.unit;
-        for (const o of inc.officers) o.gone = true;
-        for (const d of inc.drivers || []) d.gone = true;
-        u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.dest = this.beatNode(u);
-        for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.v = 0; } }
+        // (v1.2.9) everyone walks back to their car and gets in (clearing), and only then does it drive off. Before,
+        // officers and drivers vanished where they stood, in front of you
+        inc.status = 'clearing'; inc.t = 0; this.boardAll(inc);
       }
     }
   }
@@ -337,9 +360,8 @@ export class Police {
     if (done) {
       if (car) { car.brokenDown = false; car.hazard = false; if (inc.loaded) G.traffic.remove(car); }
       if (tr && !tr.dead) { tr.fixedRoute = false; tr.status = 'leaving'; tr.hazard = false; tr.kind = 'traffic'; tr.towFor = null; }
-      for (const o of inc.officers || []) o.gone = true; for (const d of inc.drivers || []) d.gone = true;
-      inc.status = 'cleared'; inc.t = 0; inc.resolvedHow = inc.loaded ? 'towed' : 'cleared';
-      u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u);
+      inc.resolvedHow = inc.loaded ? 'towed' : 'cleared';
+      inc.status = 'clearing'; inc.t = 0; this.boardAll(inc);   // (v1.2.9: back to the car and in, then away)
     }
   }
   rejoin(u, n) {

@@ -150,6 +150,7 @@ export class StreetRaces {
     const G = this.G, v = A.v, me = G.brothers?.me; A.t += dt;
     if (!G.traffic.byId.has(v.id)) { this.after = null; return; }
     G.carDyn?.drive?.(v, dt, { throttle: 0, brake: 0.5, steer: 0, handbrake: false, assists: 1 }); G.carDyn?.flush?.(v);
-    if (A.t > 60 || (me && Math.hypot(v.x - me.x, v.z - me.z) > 150)) { G.traffic.remove(v); this.after = null; }
+    // (v1.2.9: not while you can see it)
+    if (A.t > 60 || (me && Math.hypot(v.x - me.x, v.z - me.z) > 150)) { G.traffic.retire(v); this.after = null; }
   }
 }

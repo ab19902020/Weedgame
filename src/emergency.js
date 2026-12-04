@@ -146,7 +146,10 @@ export class Emergency {
       const a = this.ambientUnits[i], u = a.unit;
       a.t += dt;
       const d = Math.hypot(u.x - f.x, u.z - f.z);
-      if (u.dead || u.player || u.crashed || ((a.t > 140 || d > 440 || (u.ri >= u.route.length - 1 && u.v < 0.5)) && !info.visible(u.x, u.y + 2, u.z, 10))) {
+      // (v1.2.9) run into, it stops and then carries on (unshunt). Before, a crashed one was taken away on the spot,
+      // in plain sight: hit a fire engine and it vanished
+      this.unshunt(u, dt);
+      if (u.dead || u.player || ((a.t > 140 || d > 440 || (u.ri >= u.route.length - 1 && u.v < 0.5) || u.crashed && u._shuntT > 30) && !info.visible(u.x, u.y + 2, u.z, 10))) {
         if (!u.dead && !u.player) G.traffic.remove(u);
         this.ambientUnits.splice(i, 1);
       }
@@ -226,6 +229,7 @@ export class Emergency {
         if (N) { c.patient = N; c.side = null; if (c.stage === 'treat') c.stage = 'wheel'; } else if (c.bed?.visible) { c.stage = 'stowEmpty'; c.t = 0; } else { c.stage = 'board'; c.t = 0; }
       }
       if (v.player || v.dead || c.time > 900) { this.end(c, true); this.calls.splice(i, 1); continue; }
+      this.unshunt(v, dt);
       if (c.fire) { if (c.building) this.burnBuilding(c, dt); else if (c.forecourt) this.burn(c, dt); }
       if (c.stage === 'drive') this.arrive(c, dt);
       else if (c.service === 'ambulance') this.ambulance(c, dt);
@@ -818,6 +822,13 @@ export class Emergency {
     W.steam.instanceMatrix.needsUpdate = true;
   }
   // ---------------------------------------------------------------- done
+  // a fire engine or an ambulance someone's run into: it stops while it's shoved about (carPhysics.js has it loose),
+  // waits a moment, and goes on its way, as a cash van does (cashVans.js). A wreck (burnt out) stays a wreck
+  unshunt(u, dt) {
+    if (!u || !u.crashed || u.dead || u.burnt || u.player) { if (u) u._shuntT = 0; return; }
+    u._shuntT = (u._shuntT || 0) + dt;
+    if (u._shuntT > 2.5 && !this.G.carDyn?.loose?.has(u) && !(u.fire && !u.fire.out)) { u.crashed = false; u.hazard = false; u._offLane = true; u._shuntT = 0; }
+  }
   end(c, abandoned) {
     const G = this.G, v = c.unit;
     if (c.crew) for (const p of c.crew) p.gone = true;

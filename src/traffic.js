@@ -46,7 +46,20 @@ export class Traffic {
     if (v.h != null) this.place(v);
     return v;
   }
-  remove(v) { const i = this.list.indexOf(v); if (i >= 0) this.list.splice(i, 1); this.byId.delete(v.id); v.dead = true; }
+  remove(v) { const i = this.list.indexOf(v); if (i >= 0) this.list.splice(i, 1); this.byId.delete(v.id); v.dead = true; this.retiring?.delete(v); }
+  // (v1.2.9) done with (a race's rivals at the finish, a roadblock once you've got away): taken away once out of sight
+  // instead of on the spot, where they vanished in front of you. One still under physics (a racer) brakes to a stop
+  // meanwhile; one you get into is yours and stays
+  retire(v) { if (v && this.byId.has(v.id) && !v.player) (this.retiring ||= new Map()).set(v, 0); }
+  retireTick(dt, focus, info) {
+    for (const [v, t] of this.retiring) {
+      if (v.dead || v.player || v.owner || v.free || !this.byId.has(v.id)) { this.retiring.delete(v); continue; }
+      const T = t + dt; this.retiring.set(v, T);
+      if (v.driven && this.dyn) { this.dyn.drive(v, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 }); this.dyn.flush(v); }
+      const d = Math.hypot(v.x - focus.x, v.z - focus.z);
+      if (d > KILL_R || (d > 25 || T > 30) && !info?.visible?.(v.x, (v.y || 0) + 1.5, v.z, 4.5)) this.remove(v);
+    }
+  }
   randomModel() {
     return randomModel(this.rand());
   }
@@ -462,6 +475,7 @@ export class Traffic {
       v.spin = (v.spin + v.v * dt / v.def.wr) % (Math.PI * 2);
       v.lights = lightsWanted(!!v.lights, camInfo.night, camInfo.rain, camInfo.fog || 0, driverThreshold(v));   // (v1.2.8: lightsOn.js)
     }
+    if (this.retiring?.size) this.retireTick(dt, focus, camInfo);
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) { this.spawnTimer = 0.4; this.maintain(focus, camInfo); }
     for (const [k, t] of this.zebraBusy) { if (t < this.sig.t) this.zebraBusy.delete(k); }

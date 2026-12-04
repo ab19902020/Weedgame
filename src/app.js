@@ -168,6 +168,7 @@ G.signals = new Signals(G.net);
 G.traffic = new Traffic(G.net, G.signals, { seed: (Math.random() * 1e9) | 0 });
 G.traffic.tiles = G.tiles;   // exact road/bridge mesh heights for nearby NPC vehicles
 G.carDyn = new CarDynamics(G);   // player driving, collisions, struck cars sliding (carPhysics.js)
+G.traffic.dyn = G.carDyn;   // (for cars retiring out of sight, traffic.retire)
 G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
@@ -478,9 +479,9 @@ function step(dt, render) {
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);
   G.buildingDamage.update(dt);
+  G.peds.update(dt, G.focus, camInfo);   // (v1.2.9: in a race too: the pavements stay peopled, racing.js)
   if (!inRace) {
     G.buses.update(dt, G.focus, camInfo);
-    G.peds.update(dt, G.focus, camInfo);
     G.barks.update(dt); G.calVoice.update(dt); G.farms.update(dt);
     if (!G.atms.atms.length && G.interiors.ready) G.atms.load(G.interiors.sites); G.atms.update(dt); G.prison.update(dt);
     G.gore.update(dt);

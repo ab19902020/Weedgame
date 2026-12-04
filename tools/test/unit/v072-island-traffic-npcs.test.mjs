@@ -156,6 +156,9 @@ test('v0.72 Peds spawnSafe blocks in-frustum & road spawns, and keepOffRoad pull
   assert.equal(peds.isRoad(stray.x, stray.z), true);
   const moved = peds.keepOffRoad(stray);
   assert.equal(moved, true, 'keepOffRoad should rescue stray pedestrian from road');
+  // (v1.2.9) a step at a time towards the kerb, not a jump: no more than 22 cm per call
+  assert.ok(Math.abs(stray.z - 1.0) <= 0.221, 'one call moves a short step, not all the way');
+  for (let k = 0; k < 40 && peds.keepOffRoad(stray); k++);
   assert.equal(peds.isRoad(stray.x, stray.z), false, 'rescued pedestrian must no longer be on carriageway');
-  assert.ok(Math.abs(stray.z) >= 3.7, `expected pavement offset >= 3.7 m, got ${Math.abs(stray.z)}`);
+  assert.ok(Math.abs(stray.z) >= 3.22 && Math.abs(stray.z) <= 3.73, `expected to stop just onto the pavement, got ${Math.abs(stray.z)}`);
 });

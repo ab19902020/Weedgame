@@ -1,7 +1,8 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion } from 'three/webgpu';
+import { reactionPose } from './hitReactions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -84,10 +85,16 @@ export const ROLES = {
     scale: 0.92, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true, palette: true,
   },
 };
-function roleOf(a) {
+// hit, shot, knocked down or dead (peds.js impact / react): a passer-by drawn in full stays in full, their own fall
+// clip run by the same fall the crowd's figure uses (riggedPeople.update)
+const hurt = a => !!(a.react || a.impact || a.dead || a.fall > 0.05);
+function roleOf(a, held = false) {
   if (a.previewRole) return a.previewRole;
   if (a.id === 'brother0') return 'cal';
-  if (a.rig && !a.dead && !a.impact && !a.carried && !(a.fall > 0.05) && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;   // (sat on a bench: the crowd's seated figure, humans.js)   // (down or hurt: the crowd's reactions draw them, humans.js)
+  // (v1.2.9) someone already drawn in full who's hit or knocked down stays the same figure. Before, the full figure was
+  // dropped for the crowd's the moment they were hurt: punch or shoot someone and they turned into somebody else
+  if (a.rig && hurt(a) && held && !a.carried && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;
+  if (a.rig && !hurt(a) && !a.carried && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;   // (sat on a bench: the crowd's seated figure, humans.js)   // (down or hurt: the crowd's reactions draw them, humans.js)
   return null;
 }
 // the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes
@@ -107,6 +114,15 @@ function helmetOn(slot, look) {
   slot.root.parent?.add(grp); slot.helmet = grp;
 }
 const _hp = new Vector3();
+const _rp = {}, _ax = new Vector3(), _bq = new Quaternion(), _pq = new Quaternion(), _rq = new Quaternion();
+// turn a bone by `ang` about an axis given in the figure's own frame (x its left, y up, z ahead), whatever the
+// bone's own axes are (the skeleton's world matrices must be current)
+function bendBone(bone, body, x, y, z, ang) {
+  if (!bone || Math.abs(ang) < 1e-4) return;
+  body.getWorldQuaternion(_bq); bone.parent.getWorldQuaternion(_pq);
+  _ax.set(x, y, z).normalize().applyQuaternion(_bq).applyQuaternion(_pq.invert());
+  bone.quaternion.premultiply(_rq.setFromAxisAngle(_ax, ang));
+}
 // (v1.2.8) a figure taken back from the pool keeps its palette texture and its materials: only the eight colours are
 // written again, so nothing is compiled or bound anew
 function dress(slot, look = {}) {
@@ -182,6 +198,14 @@ export class RiggedPeople {
     const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
 
     if(a.pose==='seated' && slot.actions.sit)return {clip:'sit',scale:1};
+    // (v1.2.9) a passer-by hit or knocked down: their fall clip held at how far down they are (peds.js a.fall, which
+    // rises as they go down and comes back as they get up); rocked by a blow on their feet, they stand (the bend is
+    // put on the bones after the clip, update)
+    if (!R.hero && hurt(a) && slot.actions.fall) {
+      const f = a.dead && !a.react ? 1 : Math.max(0, Math.min(1, a.fall || 0));
+      if (f > 0.01 || slot.clip === 'fall' && f > 0.002) return { clip: 'fall', scale: 0, at: f };
+      return { clip: R.idle, scale: 1 };
+    }
     // (v0.99.5) a move parkour.js is playing (a vault, a climb, a roll...): its clip, from where it says, at its pace
     if (a.act && slot.actions[a.act.clip]) { const r = { clip: a.act.clip, scale: a.act.scale ?? 1, start: a.act.start, restart: slot.actId !== a.act.id, fade: a.act.fade }; slot.actId = a.act.id; slot.lock = 0; return r; }
     if(a.pose==='ride_cycle' && slot.actions.ride_cycle)return {clip:'ride_cycle',scale:a.pedal ?? 1};
@@ -224,11 +248,15 @@ export class RiggedPeople {
     const recs = this._recs ||= [], candidates = this._cands ||= []; candidates.length = 0;
     for (const a of actors) {
       if (!a.visible) continue;
-      const role = roleOf(a);
+      const role = roleOf(a, this.active.has(a.id));
       if (!role || !ROLES[role]) continue;
       const distance = (a.x-cam.x)**2 + (a.z-cam.z)**2;
-      if (distance < ROLES[role].range ** 2) {
-        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = distance;
+      // (v1.2.9) someone already drawn in full keeps it a little further out and ahead of a newcomer at about the
+      // same distance: without the margin two people either side of the eighth place, or one walking about the edge
+      // of the range, swapped between the full figure and the crowd's every few frames
+      const held = this.active.has(a.id), rr = ROLES[role].range * (held ? 1.15 : 1);
+      if (distance < rr * rr) {
+        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = held ? distance * 0.6 : distance;
         candidates.push(r);
       }
     }
@@ -267,22 +295,46 @@ export class RiggedPeople {
       }
       if (a.previewClip && R.once.includes(pick.clip) && !action.isRunning()) action.reset().play();
       action.timeScale = slot.scale = pick.scale;
+      if (pick.at != null) { action.enabled = true; action.paused = false; action.time = pick.at * action.getClip().duration * 0.999; }
       const dn = a.act ? 0 : (a.down || 0);   // (v1.1.3: a clip that puts him down does it itself, falls.js)
       slot.root.position.set(a.x,a.y+dn*0.14,a.z);
       if (!R.hero) slot.body.scale.setScalar(R.scale * (a.look?.h || 1));   // (as tall as the crowd draws them)
       slot.root.rotation.order = 'YXZ';
-      slot.root.rotation.y = Math.PI/2-a.heading+(a.pose === 'flee' ? Math.PI : 0);
+      let hdg = a.heading + (a.pose === 'flee' ? Math.PI : 0);
+      if (pick.at != null) {
+        // the clip falls back the way they face: turned (quickly, as the blow turns them) so they go down the way
+        // the blow or the car sends them, as the crowd's figure does
+        const RR = a.react, want = RR ? ((RR.back ?? 1) >= 0 ? RR.dir : RR.dir + Math.PI) + (RR.fallTurn || 0) + Math.PI : a.heading;
+        let fh = slot.fallHd ?? hdg, d = want - fh; d = Math.atan2(Math.sin(d), Math.cos(d));
+        slot.fallHd = fh = fh + d * Math.min(1, dt * 14); hdg = fh;
+      } else slot.fallHd = undefined;
+      slot.root.rotation.y = Math.PI/2-hdg;
       slot.root.rotation.x = -dn * Math.PI / 2 * 0.95 + (a.tiltX || 0);   // (v1.1.4: leant with a board, boards.js)   // down (wanted.js: Tasered, or wasted): flat on his back
       slot.root.rotation.z = a.bank || 0;   // (leant into a bend with his bike: app.js)
-      const swim = pick.clip === R.swim;
-      slot.body.rotation.x = swim && R.swimTilt ? Math.PI*.46 : -(a.fall || 0)*Math.PI/2;
-      slot.body.position.y = swim && R.swimTilt ? .5 : .15*(a.fall || 0);
+      const swim = pick.clip === R.swim, clipFall = !R.hero && slot.actions.fall && hurt(a);   // (the clip lays them down)
+      slot.body.rotation.x = swim && R.swimTilt ? Math.PI*.46 : clipFall ? 0 : -(a.fall || 0)*Math.PI/2;
+      slot.body.position.y = swim && R.swimTilt ? .5 : clipFall ? 0 : .15*(a.fall || 0);
       // Restore the sampled pose before the mixer evaluates the next frame.
       if (slot.extra) { for (const [bone, q] of slot.base) bone.quaternion.copy(q); slot.extra = false; }
       slot.mixer.update(dt);
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
       if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      // a passer-by rocked by a punch or a shot: the crowd figure's reaction (hitReactions.js) as bends of the spine,
+      // chest and head, towards where the blow sends them, fading as they go down (the fall clip takes over)
+      if (!R.hero && a.react && slot.actions.fall) {
+        const P = reactionPose(a.react, _rp), w = 1 - Math.min(1, (a.fall || 0) * 1.6);
+        if (w > 0.01) {
+          const B = slot.bones ||= { sp: slot.body.getObjectByName('Spine'), s1: slot.body.getObjectByName('Spine_1') || slot.body.getObjectByName('Spine 1'), ch: slot.body.getObjectByName('Chest'), hd: slot.head };
+          slot.body.updateMatrixWorld(true);
+          const rel = a.react.dir - (slot.fallHd ?? a.heading), dz = Math.cos(rel), dx = -Math.sin(rel);
+          const spn = (P.spine + P.spineLo) * w, ax = dz, az = -dx;   // (tip the up axis towards (dx, dz): about up x d)
+          bendBone(B.sp, slot.body, ax, 0, az, spn * 0.35); bendBone(B.s1, slot.body, ax, 0, az, spn * 0.3); bendBone(B.ch, slot.body, ax, 0, az, spn * 0.35);
+          bendBone(B.ch, slot.body, 0, 1, 0, (P.twist + P.writheRoll) * w);
+          bendBone(B.hd, slot.body, ax, 0, az, P.head * w);
+          slot.extra = true;
+        }
+      }
       if (slot.helmet && slot.head) { slot.root.updateMatrixWorld(true); slot.head.getWorldPosition(_hp); slot.helmet.position.copy(_hp); slot.helmet.quaternion.copy(slot.root.quaternion); slot.helmet.scale.setScalar(a.look?.h || 1); }
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
@@ -306,7 +358,7 @@ export class RiggedPeople {
       // shaders stay built)
       slot.root.visible = false; this.scene.remove(slot.root);
       slot.clip = undefined; slot.lock = 0; slot.still = 0; slot.scale = 1; slot.actId = undefined; slot.wait = undefined;
-      slot.lastX = slot.lastZ = slot.velSmooth = undefined;
+      slot.lastX = slot.lastZ = slot.velSmooth = undefined; slot.fallHd = undefined;
       list.push(slot); return;
     }
     slot.pal?.dispose(); if (slot.pal) slot.body.traverse(n => { if (n.isMesh) n.material.dispose(); });

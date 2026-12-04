@@ -223,10 +223,13 @@ export class RenderBudget {
     const shadowsOn = G.renderer.shadowMap.enabled && (G.world?.sunIntensity ?? 1) > 0.015;
     const shadowReach = (B.shadow?.extent || 0) + 185;
     // While racing or driving fast (>20 m/s), trim distant street clutter (trees, signs, lamps, fences) so heavy town centres hold 60 fps
+    // (v1.2.9: a race is drawn as the open world is: trees, lamps, signs and markings out to the same distances. It
+    // trimmed them to 72% (85% for the markings), so the town thinned out and things popped in close ahead; at speed
+    // they now go to 92%, not 84%)
     const fast = inRace || (G.brothers?.speedNow || 0) > 20;
-    const clutterScale = inRace ? 0.72 : fast ? 0.84 : 1.0;
+    const clutterScale = fast ? 0.92 : 1.0;
     const treeLim = B.treeDist * clutterScale, lampLim = (B.lampDist || B.treeDist) * clutterScale;
-    const signLim = B.signDist * clutterScale, markLim = B.markDist * (inRace ? 0.85 : 1.0);
+    const signLim = B.signDist * clutterScale, markLim = B.markDist;
     let lod1 = 0, batches = 0;
     for (const t of T.tiles.values()) {
       const cx = t.data.ox + 128, cz = t.data.oz + 128, d = Math.hypot(cx - cam.x, cz - cam.z);

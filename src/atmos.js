@@ -256,7 +256,6 @@ export class Atmos {
       return;
     }
     this._nearTick = (this._nearTick || 0) + 1;
-    if (G.racing?.race?.state === 'racing' && (this._nearTick & 1)) return;
     this._nearActive = true;
     const maxLights = Math.min(NL, G.quality === 'low' ? 3 : G.quality === 'medium' ? 5 : G.quality === 'balanced' ? 6 : 8);
     const list = this._nearList || (this._nearList = []); list.length = 0;

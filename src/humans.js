@@ -956,16 +956,21 @@ export class People {
       if (visFn && !inShadow && !visFn(a.x, (a.y || 0) + 1.0, a.z, 2.0)) continue;
       // one of the citizens (not on duty in uniform): its own crisp batch up close, single far batch past citMax
       const ci = a.look?.citizen;
-      if (cit && ci != null && !a.hiVis && d2 < citMax2 && citN[ci] < CIT_CAP) {
+      // (v1.2.9) the hand-overs with a margin either side (as in vehicles.js), so someone walking about a boundary
+      // isn't swapped between two figures every few frames: _cl is the level they were drawn at last
+      const cl = a._cl | 0, citIn = d2 < (cl === 3 ? citMax2 * 1.17 : citMax2 * 0.86);
+      if (cit && ci != null && !a.hiVis && citIn && citN[ci] < CIT_CAP) {
+        a._cl = 3;
         if (inShadow) citShadow[ci] = true;
         writeCrowdMember(cit[ci], citN[ci]++, a, true);
         continue;
       }
       // full levels hand over to the next one down
-      let lod = (cit && ci != null && !a.hiVis && d2 >= citMax2) ? 2 : (d2 < n2 ? 0 : d2 < m2 ? 1 : 2);
+      let lod = (cit && ci != null && !a.hiVis && !citIn) ? 2 : (d2 < (cl === 0 ? n2 * 1.2 : n2 * 0.84) ? 0 : d2 < (cl === 1 ? m2 * 1.15 : m2 * 0.87) ? 1 : 2);
       while (lod < 2 && cnt[lod] >= this.sets[lod].max) lod++;
       if (cnt[lod] >= this.sets[lod].max) continue;
       if (inShadow && lod < 2) setShadow[lod] = true;
+      a._cl = lod;
       writeCrowdMember(this.sets[lod], cnt[lod]++, a);
     }
     if (this.blobs) {

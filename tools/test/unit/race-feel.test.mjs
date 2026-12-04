@@ -103,20 +103,22 @@ test('Racing.clearStreets / sweepStreets / restoreStreets round trip on a stub t
   const bus = add({ id: 'b', kind: 'bus', persistent: true, busData: {}, x: 0, z: 0 });
   const onRoute = add({ id: 'p1', kind: 'parked', parked: true, x: V.X[i], z: V.Z[i] });
   const offRoute = add({ id: 'p2', kind: 'parked', parked: true, x: V.X[i] + 900, z: V.Z[i] + 900 });
-  const G = { traffic: { list, hold: false, remove(o) { removed.push(o); list.splice(list.indexOf(o), 1); } }, peds: { list: [{ id: 'ped' }], hold: false }, emergency: { calls: [], end() {} } };
+  const crossing = { id: 'pc', mode: 'cross', x: V.X[i], z: V.Z[i] };
+  const G = { traffic: { list, hold: false, remove(o) { removed.push(o); list.splice(list.indexOf(o), 1); } }, peds: { list: [{ id: 'ped', x: V.X[i] + 900, z: V.Z[i] + 900 }, crossing], hold: false }, emergency: { calls: [], end() {} } };
   const R = Object.create(proto); R.G = G; R.race = { V, racers: [{ v: rival }] };
   R.clearStreets();
   assert.deepEqual(removed, [traffic]);
   assert.ok(bus.hidden && onRoute.hidden && !offRoute.hidden && !rival.hidden);
-  assert.ok(G.traffic.hold && G.peds.hold && G.peds.list.length === 0);
+  // (v1.2.9) people on the pavements stay to watch; only someone on the line itself is put away, and nobody crosses
+  assert.ok(G.traffic.hold && G.peds.noCross && G.peds.list.length === 1 && G.peds.list[0].id === 'ped');
   // something new streams in mid-race: swept away too
   const late = add({ id: 't2', kind: 'traffic', x: 1, z: 1 }), latePark = add({ id: 'p3', kind: 'parked', parked: true, x: V.X[i + 5], z: V.Z[i + 5] });
-  G.peds.list.push({ id: 'ped2' });
+  G.peds.list.push({ id: 'ped2', x: V.X[i + 5], z: V.Z[i + 5] });
   R.sweepStreets();
-  assert.ok(removed.includes(late) && latePark.hidden && G.peds.list.length === 0);
+  assert.ok(removed.includes(late) && latePark.hidden && G.peds.list.length === 1);
   R.restoreStreets();
-  assert.ok(!bus.hidden && !onRoute.hidden && !latePark.hidden && !G.traffic.hold && !G.peds.hold);
-  assert.equal(G.peds.list.length, 2);
+  assert.ok(!bus.hidden && !onRoute.hidden && !latePark.hidden && !G.traffic.hold && !G.peds.hold && !G.peds.noCross);
+  assert.equal(G.peds.list.length, 3);
 });
 
 test('a car glancing off a wall at 100 km/h slides along it and keeps going', () => {

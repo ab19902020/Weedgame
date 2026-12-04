@@ -140,7 +140,10 @@ export class Peds {
     else { nx = hit.dz * (p.sideSign || 1); nz = -hit.dx * (p.sideSign || 1); }
     const tx = hit.x + nx * minOff, tz = hit.z + nz * minOff;
     if (!this.G.tiles?.insideBuilding?.(tx, tz) && !this.isBlockedGround(tx, tz)) {
-      p.x = tx; p.z = tz;
+      // (v1.2.9) a step towards the kerb, not a jump to it: put straight there, someone a metre out was snapped a
+      // metre sideways, and the walk (easing back to its line) took them out again, so they jittered at the kerb
+      const mx = tx - p.x, mz = tz - p.z, md = Math.hypot(mx, mz), k = md > 0.22 ? 0.22 / md : 1;
+      p.x += mx * k; p.z += mz * k;
       p.lat01 = Math.max(p.lat01 ?? 0.5, 0.58);
       p.latT = Math.max(p.latT ?? p.lat01, 0.58);
       return true;
@@ -473,6 +476,7 @@ export class Peds {
       if (p.mode === 'cross') { this.cross(p, dt); continue; }
       if (p.mode === 'waitCross') { this.waitCross(p, dt); continue; }
       if (p.mode === 'scene') { this.atScene(p, dt); continue; }
+      if (p.mode === 'board') { this.boardStep(p, dt); continue; }
       if (p.mode === 'chase') continue;    // moved by police.js (foot chase)
       if (p.mode === 'toDoor' || p.mode === 'atDoor' || p.mode === 'fromDoor' || p.mode === 'link') { this.doorWalk(p, dt); continue; }
       if (p.corner) { this.corner(p, dt, rain); continue; }
@@ -623,7 +627,7 @@ export class Peds {
     { const k = dt * 0.25 / this.latSpan(e); p.lat01 += Math.max(-k, Math.min(k, (p.latT ?? p.lat01) - p.lat01)); }
     // crossings on this edge: maybe cross the road
     const crs = net.crossByEdge.get(e);
-    if (crs && !p.crossCool) for (const c of crs) {
+    if (crs && !p.crossCool && !this.noCross) for (const c of crs) {
       const cs = (p.h & 1) ? L - c.s : c.s; const d = cs - p.s;
       if (d > 0 && d < sp * dt + 0.05 && (this.rand() < 0.35 || this.wantsOtherSide(p))) { p.mode = 'waitCross'; p.cross = c; p.crossT = 0; this.G.signalsDemand?.(c); return; }
     }
@@ -947,6 +951,30 @@ export class Peds {
       if (d < dist && (v.v || Math.abs(v.sp || 0)) > 0.8) return false;
     }
     return true;
+  }
+  // (v1.2.9) back to a car and in (an officer to the patrol car, a driver to theirs, police.js): walked to the door
+  // on their side, and gone as the door shuts. With no car to go to they stand till nobody's looking
+  boardCar(p, v) {
+    if (!p || p.gone) return;
+    p.mode = 'board'; p.boardId = v?.id ?? null; p.boardT = 0; p.sceneT = 0;
+    if (v) { const rx = -Math.sin(v.heading), rz = Math.cos(v.heading); p.boardSide = (p.x - v.x) * rx + (p.z - v.z) * rz >= 0 ? 1 : -1; }
+  }
+  boardStep(p, dt) {
+    const v = p.boardId != null ? this.G.traffic.byId.get(p.boardId) : null;
+    p.boardT = (p.boardT || 0) + dt;
+    if (!v || v.dead || v.hidden || p.boardT > 40) {
+      p.speedNow = 0; p.pose = 'idle';
+      if (!this.info?.visible?.(p.x, (p.y || 0) + 1, p.z, 1.5) || p.boardT > 120) p.gone = true;
+      return;
+    }
+    const W = v.def?.W || 1.8, sd = p.boardSide || 1, rx = -Math.sin(v.heading) * sd, rz = Math.cos(v.heading) * sd;
+    const tx = v.x + rx * (W / 2 + 0.45), tz = v.z + rz * (W / 2 + 0.45), dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.45) { p.gone = true; this.G.audio?.play?.('Car_Door_Close', v.x, (v.y || 0) + 1, v.z, 0.35); return; }
+    const sp = 1.35, st = Math.min(d, sp * dt);
+    p.x += dx / d * st; p.z += dz / d * st;
+    p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), Math.min(1, dt * 8));
+    p.speedNow = sp; p.pose = 'walk'; p.scenePose = 'walk'; p.phase = (p.phase + sp * dt * 3.6) % (Math.PI * 2);
+    this.ground(p);
   }
   atScene(p, dt) {
     p.speedNow = 0; p.pose = p.scenePose || 'idle';
