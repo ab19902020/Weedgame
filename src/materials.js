@@ -265,7 +265,10 @@ export function terrainMaterial() {
   const strata=sin(p.y.mul(3.4).add(nz(p.xz,1/19).g.mul(2.6))).mul(.5).add(.5);
   const cliffTone=mix(vec3(.30,.31,.29),vec3(.64,.62,.56),nz(p.xz,1/5.5).g).mul(mix(float(.72),float(1.12),smoothstep(.14,.8,strata))).mul(luma(tex).mul(.35).add(.78));
   const damp=isSand.mul(float(1).sub(smoothstep(12.12,13.05,p.y)));
-  base=mix(base,sandTone.mul(mix(float(1),float(.62),damp)),isSand.mul(.94));
+  const rippleRange=float(1).sub(smoothstep(12,42,length(p.xz.sub(cameraPosition.xz))));
+  const ripple=sin(p.x.mul(13).add(p.z.mul(7)).add(big.mul(17))).mul(.027).mul(rippleRange);
+  const shoreSand=sandTone.mul(mix(float(1),float(.62),damp)).mul(float(1).add(ripple));
+  base=mix(base,shoreSand,isSand.mul(.94));
   base=mix(base,cliffTone,isCliff.mul(.88));
   let albedo = base.mul(big.mul(0.22).add(0.92)).mul(float(1).add(stripes).add(rows));
   const clover = isLawn.mul(step(0.72, nz(p.xz, 1 / 0.45).r)).mul(step(nz(p.xz, 1 / 0.11).g, 0.42));
@@ -290,7 +293,7 @@ export function terrainMaterial() {
   albedo = mix(albedo, SNOW, snowT);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
-  m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), wet), float(0.8), isWater), float(0.78), snowT);
+  m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), max(wet,damp.mul(.85))), float(0.8), isWater), float(0.78), snowT);
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, float(0.9)), mix(normalWorld, waterN, 0.3), isWater));
   m.aoNode = contactAO(p);   // (v1.0)
   m.emissiveNode = lightPool(p).mul(albedo);

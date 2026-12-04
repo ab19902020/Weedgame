@@ -148,9 +148,9 @@ export function connectCoast(net,I,sites,beaches){
   }
   let best=null;
   for(const g of opts){
-   const cand=nodes.filter(a=>dist(a.p,g)<1350&&dist(a.p,g)>12).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,28);
+   const cand=nodes.filter(a=>dist(a.p,g)<(gi<goals.length?1350:3000)&&dist(a.p,g)>12).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,28);
    for(const a of cand){
-    if(!a.generated&&((g[0]-a.p[0])*a.dx+(g[2]-a.p[2])*a.dz)<-12)continue;
+    if(gi<goals.length&&!a.generated&&((g[0]-a.p[0])*a.dx+(g[2]-a.p[2])*a.dz)<-12)continue;
     for(const side of [0,25,-25,45,-45,95,-95,155,-155,230,-230]){
      const q=validateCurve(I,sites,roads,a,g,side);if(!q)continue;const cost=q.cost+Math.hypot(g[0]-goal.x,g[2]-goal.z)*2.5;
      if(!best||cost<best.cost)best={...q,a,cost};
