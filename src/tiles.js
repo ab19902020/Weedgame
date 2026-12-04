@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { atlasData, atlasTex, ATLAS_N } from './env.js';
 import { terrainMaterial, groundMaterial, markingMaterial, structMaterial, buildingMaterial, treeMaterials, lampMaterial, waterMaterial } from './materials.js';
 import { crownGeometry, trunkGeometry } from './vegetation.js';
+import { dressCoastTile } from './coastRoads.js';
 import { buildSurfaceIndex, sampleSurfaces, chooseSurface, terrainMeshHeight } from './drivingSurface.js';
 
 const TILE = 256, NT = 65;
@@ -184,6 +185,7 @@ export class Tiles {
     if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key);
     const w = this.want && this.want.get(d.key);
     if (!w || w[0] !== d.lod) return false; // stale
+    if(this.island?.coastRoads)dressCoastTile(d,this.island.coastRoads);
     const old = this.tiles.get(d.key);
     const slot = old ? old.slot : this.freeSlots.shift();
     if (old) this.disposeTile(old, true);

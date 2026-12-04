@@ -1,0 +1,171 @@
+// Connect the real road graph to the fictional coast. One road profile drives routing,
+// terrain earthworks and the drawn asphalt; generated routes never extend into water.
+const TILE=256, DRIVE=16, FORBIDDEN=1|2|4|8, GRADE=.14, ROAD=6.4, PAVE=1.4;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
+const mapped=(I,x,z)=>I.hasLand(Math.floor(x/TILE),Math.floor(z/TILE));
+function atSite(s,x,z,pad=5){const dx=x-s.cx,dz=z-s.cz;return Math.abs(dx*s.ax[0]+dz*s.ax[1])<s.W/2+pad&&Math.abs(dx*s.ay[0]+dz*s.ay[1])<s.D/2+pad;}
+export function gradeProfile(points,startY,endY,maxGrade=GRADE,maxEarth=8){
+ const n=points.length,arc=[0];for(let i=1;i<n;i++)arc.push(arc[i-1]+dist(points[i-1],points[i]));
+ const L=arc[n-1];if(!L||Math.abs(startY-endY)>L*maxGrade)return null;
+ const h=points.map((p,i)=>clamp(p[1],Math.max(startY-arc[i]*maxGrade,endY-(L-arc[i])*maxGrade),Math.min(startY+arc[i]*maxGrade,endY+(L-arc[i])*maxGrade)));
+ h[0]=startY;h[n-1]=endY;
+ for(let k=0;k<6;k++){for(let i=1;i<n-1;i++){const d=(arc[i]-arc[i-1])*maxGrade;h[i]=clamp((h[i-1]+2*h[i]+h[i+1])*.25,h[i-1]-d,h[i-1]+d);}for(let i=n-2;i>0;i--){const d=(arc[i+1]-arc[i])*maxGrade;h[i]=clamp(h[i],h[i+1]-d,h[i+1]+d);}}
+ for(let i=0;i<n;i++)if(Math.abs(h[i]-points[i][1])>maxEarth||(i&&Math.abs(h[i]-h[i-1])>(arc[i]-arc[i-1])*maxGrade+.001))return null;
+ return points.map((p,i)=>[p[0],h[i],p[2]]);
+}
+function sampleCurve(a,g,side){
+ const dx=g[0]-a.p[0],dz=g[2]-a.p[2],L=Math.hypot(dx,dz);if(L<9)return null;
+ const nx=-dz/L,nz=dx/L,lead=Math.min(42,L*.27);
+ const c1=[a.p[0]+a.dx*lead,a.p[2]+a.dz*lead],c2=[a.p[0]+dx*.68+nx*side,a.p[2]+dz*.68+nz*side];
+ const n=Math.ceil((L+Math.abs(side)*1.4)/4),p=[];
+ for(let i=0;i<=n;i++){const t=i/n,u=1-t;p.push([u*u*u*a.p[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*g[0],0,u*u*u*a.p[2]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*g[2]]);}
+ return p;
+}
+function validateCurve(I,sites,roads,a,goal,side,walk=false){
+ let p=sampleCurve(a,goal,side);if(!p)return null;
+ let left=false,arc=0,earth=0;const half=walk?1:ROAD/2+PAVE;
+ for(let i=0;i<p.length;i++){
+  const q=p[i];if(i)arc+=dist(p[i-1],q);
+  if(mapped(I,q[0],q[2])){if(left||arc>48||a.generated)return null;q[1]=a.p[1];continue;}
+  left=true;const s=I.sampleCoast(q[0],q[2]);
+  if(s.y<I.seaY+1.1||s.riverCh>.12||s.lc===4||!I.isCoastTile(Math.floor(q[0]/TILE)+'_'+Math.floor(q[2]/TILE)))return null;
+  if(sites.some(s=>atSite(s,q[0],q[2],half+3)))return null;
+  if(i>4&&roads.nearest(q[0],q[2],half+3))return null;
+  const prev=p[Math.max(0,i-1)],next=p[Math.min(p.length-1,i+1)],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
+  if(i>0&&i<p.length-1){
+   const d1=[q[0]-prev[0],q[2]-prev[2]],d2=[next[0]-q[0],next[2]-q[2]];
+   const cos=(d1[0]*d2[0]+d1[1]*d2[1])/(Math.hypot(...d1)*Math.hypot(...d2)||1);
+   if(cos<.82)return null;
+  }
+  for(const sign of [-1,1]){
+   const x=q[0]-dz/len*half*sign,z=q[2]+dx/len*half*sign;
+   if(!mapped(I,x,z)){const k=I.sampleCoast(x,z);if(k.y<I.seaY+.8||k.riverCh>.16||Math.abs(k.y-s.y)>4)return null;}
+  }
+  q[1]=s.y;
+ }
+ if(!left)return null;
+ const graded=gradeProfile(p,a.p[1],goal[1],walk?.22:GRADE,walk?4:7);if(!graded)return null;
+ for(let i=0;i<p.length;i++)earth+=Math.abs(p[i][1]-graded[i][1]);
+ return {p:graded,cost:arc+earth*.9};
+}
+export class CoastRoadIndex{
+ constructor(){this.segments=[];this.cells=new Map();this.tiles=new Map();this.paths=[];this.report=[];}
+ add(p,width,walk=false){
+  this.paths.push({p,width,walk});
+  const side=walk?0:PAVE;
+  const normals=p.map((q,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)],d=dist(a,b)||1;return [-(b[2]-a[2])/d,(b[0]-a[0])/d];});
+  for(let i=0;i<p.length-1;i++){
+   const a=p[i],b=p[i+1],seg={a,b,na:normals[i],nb:normals[i+1],width,side,walk};
+   const id=this.segments.length;this.segments.push(seg);const r=width/2+side+14;
+   for(let x=Math.floor((Math.min(a[0],b[0])-r)/32);x<=Math.floor((Math.max(a[0],b[0])+r)/32);x++)for(let z=Math.floor((Math.min(a[2],b[2])-r)/32);z<=Math.floor((Math.max(a[2],b[2])+r)/32);z++){const k=x+','+z;if(!this.cells.has(k))this.cells.set(k,[]);this.cells.get(k).push(id);}
+   // Only one tile owns each strip segment. Neighbouring collision queries include it.
+   const k=Math.floor((a[0]+b[0])/2/TILE)+'_'+Math.floor((a[2]+b[2])/2/TILE);
+   if(!this.tiles.has(k))this.tiles.set(k,[]);this.tiles.get(k).push(seg);
+  }
+ }
+ nearest(x,z,max=20){
+  const ids=this.cells.get(Math.floor(x/32)+','+Math.floor(z/32));if(!ids)return null;let best=null,bd=max*max;
+  for(const id of ids){const s=this.segments[id],a=s.a,b=s.b,dx=b[0]-a[0],dz=b[2]-a[2],f=clamp(((x-a[0])*dx+(z-a[2])*dz)/(dx*dx+dz*dz||1),0,1),d=(x-a[0]-f*dx)**2+(z-a[2]-f*dz)**2;if(d<bd){bd=d;best={d:Math.sqrt(d),y:a[1]+(b[1]-a[1])*f,s};}}
+  return best;
+ }
+ grade(x,z,y){const q=this.nearest(x,z);if(!q)return y;const h=q.s.width/2+q.s.side+1,t=clamp((q.d-h)/12,0,1);return q.y+(y-q.y)*t*t*(3-2*t);}
+ clear(x,z,r=0){const q=this.nearest(x,z,20);return !!q&&q.d<q.s.width/2+q.s.side+r;}
+}
+// Only splice genuine dead-end road nodes (not arbitrary mid-edge points or motorways).
+function entries(net,I){
+ const out=[],P=net.pts;
+ for(let n=0;n<net.nNodes;n++){
+  const h=net.outD.get(n);if(h.length!==1)continue;const e=h[0]>>1;
+  if(net.dead[e]||!(net.flags[e]&DRIVE)||(net.flags[e]&FORBIDDEN)||/motorway|trunk|primary|secondary|tertiary.*link/.test(net.classes[net.cls[e]]))continue;
+  const s=net.pstart[e],c=net.pcount[e];if(c<2)continue;
+  const rev=(h[0]&1)!==0,j=(s+(rev?c-1:0))*3,k=(s+(rev?c-2:1))*3;
+  const p=[P[j],P[j+1],P[j+2]],dx=p[0]-P[k],dz=p[2]-P[k+2],l=Math.hypot(dx,dz)||1;
+  let edge=false;for(let d=8;d<=48;d+=8)if(!mapped(I,p[0]+dx/l*d,p[2]+dz/l*d)){edge=true;break;}
+  if(edge)out.push({n,p,dx:dx/l,dz:dz/l,generated:false});
+ }
+ return out;
+}
+function append(net,links){
+ if(!links.length)return;
+ const old=net.nEdges,oldP=net.pts.length/3,addP=links.reduce((n,l)=>n+l.p.length,0);
+ const grow=(k,n)=>{const a=net[k];if(!ArrayBuffer.isView(a))return;const b=new a.constructor(a.length+n);b.set(a);net[k]=b;};
+ for(const k of ['ea','eb','cls','flags','lanesF','lanesB','width','speed','layer','pav','name','ref','pstart','pcount','len','ctrlA','ctrlB','sigA','sigB','grpA','grpB','cutA','cutB','osm','osmway','dead','connector','shoulder','strip','psv'])grow(k,links.length);
+ grow('nodes',links.length*3);grow('pts',addP*3);grow('cum',addP);grow('rise',addP);grow('ground',addP);
+ if(!net.connector)net.connector=new Uint8Array(old+links.length);
+ let pi=oldP;const cls=net.classes.indexOf('residential'),foot=net.classes.indexOf('footway');
+ for(let i=0;i<links.length;i++){
+  const l=links[i],e=old+i,n=l.n,p=l.p,last=p.at(-1),name=net.names.length;net.names.push(l.name);
+  net.ea[e]=l.from;net.eb[e]=n;net.cls[e]=l.walk?foot:Math.max(0,cls);net.flags[e]=l.walk?0:DRIVE;net.lanesF[e]=l.walk?0:1;net.lanesB[e]=l.walk?0:1;net.width[e]=l.width;net.speed[e]=l.walk?5:32;net.pav[e]=1;net.name[e]=name;net.ref[e]=0;net.pstart[e]=pi;net.pcount[e]=p.length;net.connector[e]=1;
+  net.nodes.set(last,n*3);
+  for(const q of p){net.pts.set(q,pi*3);if(net.ground)net.ground[pi]=q[1];pi++;}
+ }
+ net.nEdges=old+links.length;net.reindex();net.lookups();
+}
+export function connectCoast(net,I,sites,beaches){
+ const roads=new CoastRoadIndex(),nodes=entries(net,I),links=[];
+ const add=(a,p,name,walk=false)=>{
+  const n=net.nNodes+links.length,width=walk?2.1:ROAD;
+  links.push({from:a.n,n,p,width,name,walk});roads.add(p,width,walk);
+  const q=p.at(-1),prev=p.at(-2),l=dist(q,prev)||1;
+  const b={n,p:q,dx:(q[0]-prev[0])/l,dz:(q[2]-prev[2])/l,generated:true};
+  if(!walk)nodes.push(b);return b;
+ };
+ const goals=sites.map(s=>({id:s.id,name:s.street,site:s,x:s.cx-s.ay[0]*(s.D/2+15),z:s.cz-s.ay[1]*(s.D/2+15)})).concat(beaches.map(b=>({...b,beach:true})));
+ for(const goal of goals){
+  const bound=I.sampleBoundary(goal.x,goal.z),opts=[];
+  const setbacks=goal.beach?[34,62,96,135,180,230]:[0];
+  for(const back of setbacks){
+   const x=goal.x-bound.nx*back,z=goal.z-bound.nz*back;if(mapped(I,x,z))continue;
+   const s=I.sampleCoast(x,z);if(s.y<I.seaY+2||s.lc===4||s.riverCh>.1)continue;
+   opts.push([x,s.y,z]);
+  }
+  let best=null;
+  for(const g of opts){
+   const cand=nodes.filter(a=>dist(a.p,g)<850&&dist(a.p,g)>12).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,18);
+   for(const a of cand){
+    if(!a.generated&&((g[0]-a.p[0])*a.dx+(g[2]-a.p[2])*a.dz)<-12)continue;
+    for(const side of [0,45,-45,95,-95,155,-155]){
+     const q=validateCurve(I,sites,roads,a,g,side);if(!q)continue;const cost=q.cost+Math.hypot(g[0]-goal.x,g[2]-goal.z)*2.5;
+     if(!best||cost<best.cost)best={...q,a,cost};
+     if(side===0)break;
+    }
+   }
+  }
+  if(!best){roads.report.push({id:goal.id,name:goal.name,connected:false,reason:'no safe road corridor'});continue;}
+  const b=add(best.a,best.p,goal.name);
+  let access=false;
+  if(goal.beach){
+   const q=I.sampleCoast(goal.x,goal.z),g=[goal.x,q.y,goal.z];
+   for(const side of [0,30,-30,65,-65]){const p=validateCurve(I,sites,roads,b,g,side,true);if(p){add(b,p.p,goal.name+' beach access',true);access=true;break;}}
+  }
+  roads.report.push({id:goal.id,name:goal.name,connected:true,walkAccess:goal.beach?access:null,node:b.n,length:Math.round(best.p.slice(1).reduce((l,p,i)=>l+dist(best.p[i],p),0))});
+ }
+ append(net,links);I.coastRoads=roads;net.coastAccess=roads.report;return roads;
+}
+function mesh(){return {position:[],normal:[],uv:[],extra:[]};}
+function quad(o,a,b,c,d,type){
+ const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;
+ for(const p of (ny>=0?[a,b,c,a,c,d]:[a,c,b,a,d,c])){o.position.push(...p);o.normal.push(nx/l*Math.sign(ny||1),Math.abs(ny)/l,nz/l*Math.sign(ny||1));o.uv.push(p[0]*.2,p[2]*.2);o.extra.push(type);}
+}
+function merge(old,o){if(!o.position.length)return old;const out={count:(old?.count||0)+o.position.length/3};for(const k of ['position','normal','uv','extra']){const a=old?.[k]||[],b=new Float32Array(a.length+o[k].length);b.set(a);b.set(o[k],a.length);out[k]=b;}return out;}
+export function dressCoastTile(d,roads){
+ if(!roads?.tiles.has(d.key)&&!roads?.cells.has(Math.floor(d.ox/32)+','+Math.floor(d.oz/32))){
+  let hit=false;for(let i=0;i<8&&!hit;i++)for(let j=0;j<8;j++)if(roads?.cells.has((d.ox/32+i)+','+(d.oz/32+j))){hit=true;break;}if(!hit)return d;
+ }
+ const H=d.heights,T=d.terrain,ox=d.ox,oz=d.oz;
+ for(let j=0;j<65;j++)for(let i=0;i<65;i++){const k=j*65+i;H[k]=roads.grade(ox+i*4,oz+j*4,H[k]);}
+ for(let i=0;i<T.position.length;i+=3){
+  const x=T.position[i],z=T.position[i+2],ix=Math.round(x/4),iz=Math.round(z/4);if(ix<0||iz<0||ix>64||iz>64)continue;
+  const k=iz*65+ix;T.position[i+1]=H[k];const a=Math.max(0,ix-1),b=Math.min(64,ix+1),c=Math.max(0,iz-1),e=Math.min(64,iz+1),dx=(H[iz*65+b]-H[iz*65+a])/((b-a)*4),dz=(H[e*65+ix]-H[c*65+ix])/((e-c)*4),l=Math.hypot(dx,1,dz);T.normal.set([-dx/l,1/l,-dz/l],i);
+ }
+ for(let j=0;j<128;j++)for(let i=0;i<128;i++){const q=roads.nearest(ox+i*2+1,oz+j*2+1,9);if(q&&q.d<q.s.width/2+q.s.side)d.lc[j*128+i]=q.s.walk?10:q.d<q.s.width/2?1:2;}
+ if(d.trees){const out=[];for(let i=0;i<d.trees.length;i+=4)if(!roads.clear(ox+d.trees[i],oz+d.trees[i+2],3))out.push(...d.trees.subarray(i,i+4));d.trees=new Float32Array(out);}
+ const ground=mesh(),mark=mesh();
+ for(const s of roads.tiles.get(d.key)||[]){
+  const pt=(p,n,w,lift)=>[p[0]+n[0]*w-ox,p[1]+lift,p[2]+n[1]*w-oz],strip=(o,w1,w2,lift,type)=>quad(o,pt(s.a,s.na,w1,lift),pt(s.b,s.nb,w1,lift),pt(s.b,s.nb,w2,lift),pt(s.a,s.na,w2,lift),type);
+  const h=s.width/2;strip(ground,-h,h,.075,s.walk?3:0);
+  if(!s.walk){strip(ground,-h-PAVE,-h,.16,1);strip(ground,h,h+PAVE,.16,1);}
+ }
+ d.ground=merge(d.ground,ground);return d;
+}

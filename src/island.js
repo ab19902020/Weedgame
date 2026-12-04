@@ -679,6 +679,7 @@ export class IslandModel {
         const r2 = h2(ix * 73 + gx + 5, iz * 19 + gz + 11);
         const lx = gx + (r1 - 0.5) * 14, lz = gz + (r2 - 0.5) * 14;
         const s = this.sampleCoast(ox + lx, oz + lz, nearSites, nearMouths);
+        if(this.coastRoads?.clear(ox+lx,oz+lz,7))continue;
         if (s.resortBlend > 0.3 || s.riverCh > 0.1 || s.rocky < CLIFF + 0.04) continue;
         const sd = s.shoreDist, seed = ix * 7919 + iz * 104729 + gx * 31 + gz;
         if ((s.lc === 18 || (s.lc === 19 && sd > 0 && sd < 25)) && r1 < 0.5) {
@@ -697,14 +698,14 @@ export class IslandModel {
       // Beach life only on the sand in front of the seaside hotels and restaurants: parasols and loungers in rows
       for (const site of nearSites) {
         if (site.biome !== 'sandy') continue;
-        const fx = -site.ay[0], fz = -site.ay[1], rx = site.ax[0], rz = site.ax[1];   // towards the sea, along the front
+        const fx = site.ay[0], fz = site.ay[1], rx = site.ax[0], rz = site.ax[1];   // towards the sea, along the front
         for (let row = 0; row < 2; row++) for (let k = -4; k <= 4; k++) {
           const wx = site.cx + fx * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rx * k * 7.5;
           const wz = site.cz + fz * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rz * k * 7.5;
           const lx = wx - ox, lz = wz - oz;
           if (lx < 2 || lz < 2 || lx > TILE - 2 || lz > TILE - 2) continue;
           const s = this.sampleCoast(wx, wz, nearSites, nearMouths);
-          if (s.lc !== 19 || s.y < this.seaY + 0.6 || s.resortBlend > 0.4) continue;
+          if (s.lc !== 19 || s.y < this.seaY + 0.6 || s.resortBlend > 0.4 || this.coastRoads?.clear(wx,wz,3)) continue;
           const colId = ((k + 4 + row) % 3) === 0 ? 11 : ((k + 4 + row) % 3) === 1 ? 13 : 20; // blue / coral / yellow
           const ang = Math.atan2(rz, rx);
           addBox(lx, s.y + 1.15, lz, 0.1, 2.3, 0.1, 0, 16); // timber pole
