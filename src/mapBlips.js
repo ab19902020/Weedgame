@@ -91,13 +91,9 @@ export function staticBlips(G) {
   for (const f of FARMS) add({ id: 'farm' + f[0], cat: 'farms', icon: 'farm', x: f[1], z: f[2], name: f[0] + ' Farm', sub: 'Farm · a backhoe in the yard' });
   return out;
 }
-// the blips that move, or come and go: missions and drop-offs (drawn by story/markers.js, so only picked here), your
-// cars, the police, the taxi you called, cash trucks on their rounds
+// the blips that move, or come and go: your cars, the police, the taxi you called, cash trucks on their rounds
 export function liveBlips(G) {
-  const out = [], S = G.story;
-  for (const m of S?.markers?.visible?.() || []) out.push({ id: 'story' + m.id, cat: 'story', icon: 'story', x: m.pos.x, z: m.pos.z, name: m.label || m.mission, sub: m.type === 'main' ? 'Story mission' : 'Side job', drawn: true, r: m.type === 'main' ? 13 : 11, colour: m.colour });
-  for (const d of S?.activeDrops || []) out.push({ id: 'drop' + d.n, cat: 'story', icon: 'story', x: d.x, z: d.z, name: 'Drop #' + d.n, sub: d.road || d.name || 'Drop-off', drawn: true, r: 12,
-    primary: () => S.pickDropAt?.(d.x, d.z, 30) });
+  const out = [];
   for (const v of G.traffic?.list || []) {
     if (v.hidden) continue;
     const taxi = v === G.taxis?.job?.v, mine = v.owner || v.free || v.kerb;

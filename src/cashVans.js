@@ -132,7 +132,7 @@ export class CashVans {
   // (o.near: metres away, seen or not: the dev menu and the tests)
   spawn(o = {}) {
     const G = this.G, net = G.net, me = G.brothers.me, cam = G.camera.position;
-    const B = this.banks(); if (!B.length || G.traffic.hold || G.story?.scene || !PACK.loaded.has('cashtruck')) return null;
+    const B = this.banks(); if (!B.length || G.traffic.hold || !PACK.loaded.has('cashtruck')) return null;
     for (let tries = 0; tries < 16; tries++) {
       const a = Math.random() * Math.PI * 2, r = o.near ? o.near * (0.7 + Math.random() * 0.6) : 230 + Math.random() * 170;
       const n = net.nearest(me.x + Math.cos(a) * r, me.z + Math.sin(a) * r, 100, e => (net.flags[e] & 16) && /primary|secondary|tertiary|trunk|unclassified/.test(net.classes[net.cls[e]]));

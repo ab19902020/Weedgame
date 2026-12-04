@@ -157,7 +157,7 @@ export function chaseNews(was, level, hold) {
 }   // the clips are levelled to -16 LUFS; the songs play at -14
 
 // how loud the radio plays under everything else: under a story line, a phone call or a cutscene it ducks down
-export function duckFor(G) { const st = G?.story; if (st && (st.vo?.cur || st.callState && !st.callState.ended || st.scene)) return 0.22; return G?.calVoice?.speaking ? 0.6 : 1; }
+export function duckFor(G) { return G?.calVoice?.speaking ? 0.6 : 1; }
 const store = { get(k, d) { try { const v = localStorage.getItem('greenCounty.radio.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('greenCounty.radio.' + k, JSON.stringify(v)); } catch { } } };
 const fmt = v => Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
 
@@ -389,7 +389,7 @@ export class GameRadio {
       #gcRadioNow{position:fixed;z-index:34;left:max(14px,env(safe-area-inset-left));bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));display:flex;gap:9px;align-items:center;max-width:min(62vw,340px);padding:7px 12px 7px 8px;border-radius:12px;background:#0d1219d9;border-left:3px solid var(--c,#e7b958);color:#fff;font:12px system-ui;pointer-events:none;opacity:0;transform:translateX(-12px);transition:opacity .35s,transform .35s}
       #gcRadioNow.show{opacity:1;transform:none}#gcRadioNow i{font-style:normal;font-size:18px;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:var(--c,#e7b958);color:#18202b}
       #gcRadioNow small{display:block;font:800 9px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--c,#e7b958)}#gcRadioNow b{display:block;font:600 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      body.racing #gcRadioNow,body.story-cine #gcRadioNow{display:none}
+      body.racing #gcRadioNow{display:none}
       @media (max-height:420px){#gcRadioWheel .ring{--R:min(33vh,140px)}#gcRadioWheel .slot{width:54px;height:54px;margin:-27px 0 0 -27px;font-size:20px}}`;
     document.head.append(style);
     this.button = document.createElement('button'); this.button.id = 'gcRadioButton'; this.button.hidden = true; this.button.textContent = '♫ Radio'; this.button.onclick = () => this.toggle(); document.body.append(this.button);

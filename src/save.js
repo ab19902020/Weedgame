@@ -54,8 +54,6 @@ export class Save {
       // simulated traffic near the player (ids, routes, edge and position), restored on load
       fleet: G.traffic.snapshotFleet ? G.traffic.snapshotFleet(B.b.map(b => ({ x: b.x, z: b.z }))) : null,
       world: G.world.s,
-      // the story (story/story.js): Chapter 1 not started / under way (its checkpoint) / done, and each marker's state
-      story: G.story?.ready ? G.story.saveState() : this.data?.story,
     };
   }
   now() {

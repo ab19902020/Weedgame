@@ -55,12 +55,9 @@ export class Interiors {
     this.bankJobs = new BankJobs(G, this); this.shopping = new Shopping(G, this); this.home = new HomeLife(G, this);
     this.banks = G.banks = new Banks(G, this);   // (v0.91) the banks' staff and customers (bank.js)   // the shopkeepers and their tills (robbery.js)
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
-    // (plus the story's own buildings, www/data/story/sites.json: the pub by Shepherd's Hill where Dez works, added in
-    // v0.60 without renumbering the picked sites)
     // the supplied furniture library, before the first room is built (a room built without it uses the hand-built pieces)
     fetch('interiors/furniture.json').then(r => r.ok ? r.json() : null).then(j => j && loadFurniture(j)).catch(() => {});
-    const story = fetch('data/story/sites.json').then(r => r.ok ? r.json() : { sites: [] }).then(j => j.sites || []).catch(() => []);
-    fetch('world/interiors.json').then(r => r.json()).then(async j => { const extra = await story; this.load(j.sites.concat(extra.filter(s => !j.sites.some(q => q.id === s.id)))); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
+    fetch('world/interiors.json').then(r => r.json()).then(j => { this.load(j.sites); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
   }
   _registerSite(s) {
     if (this.byId.has(s.id)) return;
@@ -200,8 +197,6 @@ export class Interiors {
         if (atm) this.prompt = { ...atm, d: 0 };
         else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
-      // a story prompt (a mission marker's "Start mission", "Go inside" at Smudge's) comes first (story/story.js)
-      const sp = G.story?.prompt; if (sp) this.prompt = { text: sp.text, act: 'story', d: 0 };
     }
     // doors and markers outside the buildings near you
     if ((this._nearT = (this._nearT || 0) - dt) <= 0) { this._nearT = 0.5; this.refreshNear(me); }
@@ -368,7 +363,6 @@ export class Interiors {
   use() {
     const p = this.prompt; if (!p || this.fade.dir) return false;
     if (p.act === 'none') return false;
-    if (p.act === 'story') return !!this.G.story?.use();
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
     if (this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;

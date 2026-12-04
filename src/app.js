@@ -89,7 +89,6 @@ import { CashVans } from './cashVans.js';
 import { Flyovers } from './flyovers.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
-import { Story } from './story/story.js';
 import { START } from './spawn.js';
 
 class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || []) f(e); } }
@@ -314,8 +313,7 @@ G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
-G.story = new Story(G);                   // the Chapter 1 opening and the mission start markers (story/story.js)
-G.people.rigs.onHero = (slot, a, dt) => { G.story?.cow.pose(slot, a); const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
+G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
 // Cal's own car is a Range Rover (very old saves had a hatch under this id). A save from the two-brother game keeps
 // Leon's white one and his road bike, now Cal's too
 const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
@@ -442,7 +440,7 @@ function step(dt, render) {
   // (drivers put their lights on in rain, snow and fog alike)
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0); camInfo.fog = c.fog || 0; camInfo.hour = G.world.hours(); }
   G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
-  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open) { /* held in customisation bay */ } else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.story?.preUpdate(dt)) { /* a cutscene or a drop's hand-over holds him (story.js) */ } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open) { /* held in customisation bay */ } else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
@@ -510,7 +508,6 @@ function step(dt, render) {
     G.landmarks.update();
     G.interiors.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
-    G.story?.update(dt);
     G.techShop.update(dt);
     G.fuel.update(dt);
     G.garage.update(dt);
@@ -533,7 +530,7 @@ function step(dt, render) {
   G.cashVans.sync(dt);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
-  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.cashVans.actors, ...G.interiors.people, ...(G.story?.actors || []), ...(G.prison.group.visible ? G.prison.people : [])];
+  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.cashVans.actors, ...G.interiors.people, ...(G.prison.group.visible ? G.prison.people : [])];
   const rigs = G.people.rigs;
   // (v1.2.8) behind the loading screen, one of each street character stands in front of the camera for a few frames,
   // so the passes they're really drawn in (the scene pass, the sun's shadow maps) build their shaders then: warmup's
@@ -577,7 +574,6 @@ function step(dt, render) {
     if(rv.model==='dirtbike')setMxActor(hero,rv,G._mxGround||=(x,z)=>G.motocross?.heightAt(x,z)??G.tiles.ground(x,z));else if(hero.mxBike)clearMxActor(hero);
   } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if(hero.mxBike)clearMxActor(hero); if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
   G.combat.beginFrame();
-  G.story?.cow.begin();
   // (v0.91) the people on the nearest mopeds, motorbikes and scooters as rigged figures (riggedPeople.js 'ride'), each
   // sat on their seat; while a rig is drawing one, the bike's own blocky rider isn't (vehicles.js _rigShown)
   const riders = G._riders ||= []; riders.length = 0;
@@ -600,13 +596,11 @@ function step(dt, render) {
   G.peds.draw(G.people, actors, cam, dt);
   for (let i = 0; i < Math.min(G.racing?.race?.V?.mx ? 5 : 4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
   if (hero.ridingId && rv) rv._rigShown = G.people.rigs.active.has(hero.id);
-  G.story?.cow.end();
   if (inRace) {
     if (!G._raceWildHidden) { G._raceWildHidden = true; G.wildlife.R.begin(); G.wildlife.R.end(); G.wildlife.leads.count = 0; }
   } else { G._raceWildHidden = false; G.wildlife.draw(cam); }
   G.signalRenderer.draw(cam, G._groundAt ||= (x, z) => G.tiles.ground(x, z), G.time);
   G.lampGlow.update();
-  G.story?.late(dt);
   G.hud.update(dt);
   G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);

@@ -83,7 +83,7 @@ export class PlayerVoice {
       rain: (W?.cur?.rain ?? 0) > 0.3, day: (W?.day ?? 1) > 0.5, stinger: !!(v && B?.strip && (B.out ?? 0) > 0.2) };
   }
   // someone else has the floor: a story scene, a line of it, a phone call
-  busy() { const st = this.G.story; return !!(st && (st.scene || st.vo?.cur || (st.callState && !st.callState.ended))); }
+  busy() { return false; }
   // Cal says a line of this kind (if he's the one you're playing, not talking already and it's not too soon)
   say(cat, { force = false, delay = 0, chance = 1, match = null } = {}) {
     const au = this.G.audio; if (!au?.on || !this.lines.length || !this.isCal() || this.busy()) return false;
@@ -135,7 +135,7 @@ export class PlayerVoice {
       if (v?.fire && !v.fire.exploded && this.fireOf !== v) { this.fireOf = v; this.say('car_fire', { force: true, delay: 0.3 }); }
       if (!v?.fire) this.fireOf = null;
       // (v0.99: and not in a story mission, whose own lines carry the scene: no small talk between them)
-      const free = !(W?.level > 0) && !racing && !me.inside && !G.story?.scene && !G.story?.vo?.cur && !G.story?.mission && !G.phone?.open;
+      const free = !(W?.level > 0) && !racing && !me.inside && !G.phone?.open;
       if (free) {
         const sp = Math.abs(v?.sp ?? v?.v ?? 0);
         if (!v) { if ((G.brothers.speedNow ?? 1) > 0.4 && Math.random() < dt / 30) this.say('walk'); }

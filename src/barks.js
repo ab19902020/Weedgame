@@ -4,7 +4,13 @@
 // www/data/vo/barks.json, the clips www/audio/barks/). A clip is fetched and decoded the first time it's wanted (a
 // few dozen are kept), played from the person through a panner into the outdoor sound, and while it plays their
 // mouth moves with its lip-sync track (people.draw reads p.mouth; humans.js drops the jaw).
-import { mouthAt } from './story/vo.js';
+// how open the mouth is at t seconds into a line: its lip-sync track, a digit 0-9 every 25th of a second
+export function mouthAt(track, t) {
+  if (!track || !(t >= 0)) return 0;
+  const f = t * 25, i = Math.floor(f); if (i >= track.length) return 0;
+  const a = (track.charCodeAt(i) - 48) / 9, b = i + 1 < track.length ? (track.charCodeAt(i + 1) - 48) / 9 : 0;
+  return Math.max(0, Math.min(1, a + (b - a) * (f - i)));
+}
 
 // how long before another line of the same kind, and before anyone says anything unprompted
 const COOL = { greet: 5, chat: 7, rain: 25, cow: 14, horn: 2.5, bump: 2, hit: 2, flee: 3.5, police_chase: 6, police_radio: 16, police_foot: 3.5,
@@ -98,16 +104,15 @@ export class Barks {
     }
     if (!au?.on || !this.lines.length) return;
     const me = G.brothers?.me; if (!me) return;
-    const story = G.story, quiet = story?.vo?.cur || story?.scene || story?.callState && !story.callState.ended;
     // unprompted: someone near you on foot
     if ((this.ambT -= dt) <= 0) {
       this.ambT = AMBIENT_GAP[0] + Math.random() * (AMBIENT_GAP[1] - AMBIENT_GAP[0]);
-      if (!me.vehicle && !me.inside && !quiet) {
+      if (!me.vehicle && !me.inside) {
         const list = (G.peds?.list || []).filter(p => !p.dead && !p.officer && !p.impact && !p.fallT && p.reactPose !== 'flee' && !p.awaitingMedic)
           .map(p => [p, Math.hypot(p.x - me.x, p.z - me.z)]).filter(([, d]) => d > 1.5 && d < 14);
         if (list.length) {
           const [p, d] = list[Math.floor(Math.random() * list.length)];
-          this.say(p, ambientKind({ d, cowOn: !!story?.cow?.on, rain: G.world?.cur?.rain ?? 0 }));
+          this.say(p, ambientKind({ d, rain: G.world?.cur?.rain ?? 0 }));
         }
       }
     }

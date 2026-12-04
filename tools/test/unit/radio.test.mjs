@@ -12,8 +12,7 @@ test('a live station plays on while you are away',()=>{const d=i=>[100,200,300][
   assert.deepEqual(advanceLive({index:0,time:50},100,3,d),{index:1,time:50});
   assert.deepEqual(advanceLive({index:2,time:0},350,3,d),{index:0,time:50},'wraps round the playlist');
   assert.equal(advanceLive({index:0,time:0},SONG_GUESS+5,3,()=>0).index,1,'unknown lengths count as a typical song');});
-test('the radio ducks under story lines, calls and cutscenes',()=>{assert.equal(duckFor({}),1);assert.equal(duckFor({story:{vo:{cur:null}}}),1);
-  assert.ok(duckFor({story:{vo:{cur:{id:'x'}}}})<0.5);assert.ok(duckFor({story:{vo:{},callState:{ended:false}}})<0.5);assert.equal(duckFor({story:{vo:{},callState:{ended:true}}}),1);assert.ok(duckFor({story:{vo:{},scene:'lastOrders'}})<0.5);});
+test('the radio ducks under Cal talking',()=>{assert.equal(duckFor({}),1);assert.ok(duckFor({calVoice:{speaking:true}})<1);});
 // v0.93: the files themselves are mastered (tools/audio/master_music.py), so no track needs more than a fraction of a dB at run time
 test('every track is mastered to the same loudness: songs -14, talk -16 LUFS, within 1 LU',()=>{for(const s of STATIONS)for(const [title,,gain,lufs] of s.tracks){assert.ok(Math.abs(lufs-(s.kind==='PODCAST'?TALK_LUFS:TARGET_LUFS))<=1,title+' '+lufs);assert.ok(Math.abs(20*Math.log10(gain))<=1,title+' gain '+gain);}});
 // v0.93: a home's radio is off when you walk in; a car's picks up where it was

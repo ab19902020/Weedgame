@@ -14,7 +14,6 @@
 //             Cross is a click (hold and move to drag: aim a dart, line up a cue), Triangle Enter, Circle Escape,
 //             D-pad the arrow keys, Options leaves
 // Rumble and the DualSense's triggers: haptics.js.
-import { Mesh, BoxGeometry, MeshStandardMaterial } from 'three/webgpu';
 import { stationFromStick } from './radio.js';
 
 const X = 0, O = 1, SQ = 2, TRI = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, SHARE = 8, OPT = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, PS = 16, PAD = 17;
@@ -22,7 +21,7 @@ const dz = x => Math.sign(x) * Math.max(0, Math.abs(x) - 0.14) / 0.86;
 const KEYS = { [UP]: ['ArrowUp', 38], [DOWN]: ['ArrowDown', 40], [LEFT]: ['ArrowLeft', 37], [RIGHT]: ['ArrowRight', 39], [TRI]: ['Enter', 13], [O]: ['Escape', 27] };
 
 export class Controller {
-  constructor(G) { this.G = G; this.previous = []; this.items = []; this.bags = [0, 0]; this.rep = 0; this.lastDir = null; this.cur = { x: innerWidth / 2, y: innerHeight / 2, el: null, down: false }; }
+  constructor(G) { this.G = G; this.previous = []; this.rep = 0; this.lastDir = null; this.cur = { x: innerWidth / 2, y: innerHeight / 2, el: null, down: false }; }
   pad() {
     const list = navigator.getGamepads?.() || [];
     for (const p of list) if (p && p.connected && p.mapping === 'standard') return p;
@@ -300,25 +299,15 @@ export class Controller {
   }
   actions(dt){
     const G=this.G,B=G.brothers,a=B.actor[B.active],me=B.me,I=G.input;
-    if(!this.items.length && !G._needGround){
-      const geo=new BoxGeometry(.36,.24,.28),mat=new MeshStandardMaterial({color:0xb38b5b});
-      for(const offset of [1.6,3.2]){
-        const box=new Mesh(geo,mat);box.position.set(me.x+offset,me.y+.12,me.z);G.scene.add(box);this.items.push(box);
-      }
-    }
     // (v1.1.4) on a board (boards.js) its own jump, tricks and grabs take the buttons
     if(G.boards?.riding)return;
     // (v0.99.5) on foot, Space jumps too (it's the handbrake in a car)
-    const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit'),pickup=I.consume('pickup');
+    const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit');I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing
     this.hitPressed=hit&&!me.vehicle;this.hitHeld=!me.vehicle&&(I.held.has('hit')||this.padFire);
     if(me.vehicle)return;
     // a real jump, a vault, a grab at a wall (parkour.js); indoors, the old hop on the spot
     if(jump && !me.swimming && !G.parkour?.jump() && !(a.jumpTime>0))a.jumpTime=.68;
     if(a.jumpTime>0){a.jumpTime=Math.max(0,a.jumpTime-dt);const t=1-a.jumpTime/.68;a.y=me.y+3.2*t*(1-t);}
-    if(pickup){
-      const item=this.items.find(o=>o.visible && Math.hypot(o.position.x-me.x,o.position.z-me.z)<2.3);
-      if(item){item.visible=false;this.bags[B.active]++;}G.hud.toast(item?'Parcel picked up':'No parcel within reach');
-    }
   }
 }

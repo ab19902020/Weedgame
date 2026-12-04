@@ -428,8 +428,6 @@ export class Hud {
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       this.atlasUI.mini(c, me, scale, (S / 2) / scale, rot);   // (v0.97) the atlas's places, never piled up (atlasUI.js)
-      // mission start markers (story/markers.js): the main story's and the side quests', pinned to the rim when off it
-      G.story?.markers?.drawMini(c, me, scale, (S / 2) / scale, -rot);
       G.cashVans?.drawMini(c, me, scale, (S / 2) / scale, -rot);   // (v0.95) a cash truck on its rounds: the yellow £
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
@@ -496,15 +494,9 @@ export class Hud {
     const m = this.el('map'); on = on ?? m.hidden; m.hidden = !on;
     if (!on && this.G.racing?.editor) this.G.racing.editCancel();
     if (on) {
-      const me = this.G.brothers.me, drops = this.G.story?.activeDrops || [];
+      const me = this.G.brothers.me;
       this.mapView = { x: me.x, z: me.z, s: 0.14 };
       this.atlasUI.open();
-      if (drops.length) {
-        let l = me.x, r = me.x, t = me.z, b = me.z;
-        for (const d of drops) { l = Math.min(l, d.x); r = Math.max(r, d.x); t = Math.min(t, d.z); b = Math.max(b, d.z); }
-        const w = Math.max(400, (r - l) * 1.24), h = Math.max(400, (b - t) * 1.36);
-        this.mapView = { x: (l + r) / 2, z: (t + b) / 2, s: Math.max(0.08, Math.min(0.42, (innerWidth - 110) / w, (innerHeight - 170) / h)) };
-      }
     }
   }
   // the bar over the atlas while you set out your own race (racing.js editor)
@@ -544,7 +536,7 @@ export class Hud {
     UI.frame(dt);   // (gliding, flinging, held keys)
     // redrawn when the view or what's on it changes, and four times a second for the moving markers
     const V = this.mapView, nav = this.nav;
-    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x.toFixed(1) + ',' + nav.pin.z.toFixed(1) + ',' + (nav.route ? 1 : 0) + ',' + (nav.progress | 0) : ''},${G.story?.dropSig?.() || ''},${UI.sig()}`;
+    const sig = `${V.x.toFixed(1)},${V.z.toFixed(1)},${V.s.toFixed(4)},${this.atlas.data.version},${nav.pin ? nav.pin.x.toFixed(1) + ',' + nav.pin.z.toFixed(1) + ',' + (nav.route ? 1 : 0) + ',' + (nav.progress | 0) : ''},${UI.sig()}`;
     if (!force && !this.atlas.pending && sig === this._mapSig && now - (this._mapT || 0) < 250) return;
     this._mapSig = sig; this._mapT = now;
     const c = cv.getContext('2d');

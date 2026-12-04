@@ -44,9 +44,7 @@ export class Phone {
     if (on === this.open && !screen) return;
     this.el.hidden = !on;
     this.G.haptics?.tick?.();
-    // (a story call waiting: straight to that contact's card, the Call button lit)
-    const want = this.G.story?.wantCall; if (want && !screen) this.contactId = want.contact;
-    if (on) this.go(screen || (want ? 'contact' : this.G.taxis?.job ? 'kerbRide' : 'home'), true);
+    if (on) this.go(screen || (this.G.taxis?.job ? 'kerbRide' : 'home'), true);
   }
   go(screen, reset = false) {
     if (reset) this.stack = []; else if (screen !== this.screen) this.stack.push(this.screen);
@@ -95,13 +93,6 @@ export class Phone {
       case 'kartNav': { const k = G.karting?.byId.get(arg); if (k) { G.hud.nav.set({ x: k.doorX, z: k.doorZ, name: 'Apex Karting · ' + k.name }); G.hud.toast?.(`Route set: Apex Karting · ${k.name} · ${distanceLabel(Math.hypot(k.doorX - G.brothers.me.x, k.doorZ - G.brothers.me.z))}`); this.toggle(false); } return; }
       case 'raceDel': G.racing?.deleteCustom(arg); return this.render(true);
       case 'raceCar': this.raceCar = arg; return this.render(true);
-      // Contacts, Messages and calls (the story: story/story.js)
-      case 'contact': this.contactId = arg; return this.go('contact');
-      case 'call': {
-        const r = G.story?.call(arg);
-        if (r === 'story') return;   // the call screen comes up as it connects
-        this.note = r || 'No answer.'; return this.render(true);
-      }
       case 'route': { const t = G.techShop?.nearest?.(); if (t) { G.hud.nav.set({ x: t.x, z: t.z, name: t.name }); G.hud.toast?.(`Route set: ${t.name} · ${distanceLabel(t.d)}`); this.toggle(false); } return; }
     }
   }
@@ -139,8 +130,6 @@ export class Phone {
         <button class="phApp angler" data-act="app" data-arg="angler"><i>${ICONS.angler}</i><span>Angler</span></button>
         <button class="phApp races" data-act="app" data-arg="races"><i>${ICONS.race}</i><span>Races</span></button>
         ${radio ? `<button class="phApp radio" data-act="app" data-arg="radio"><i>${ICONS.radio}</i><span>Radio</span></button>` : ''}
-        <button class="phApp contacts${G.story?.wantCall ? ' ping' : ''}" data-act="app" data-arg="contacts"><i>${ICONS.contacts}</i><span>Contacts</span></button>
-        <button class="phApp messages${G.story?.st?.unread ? ' ping' : ''}" data-act="app" data-arg="messages"><i>${ICONS.messages}</i><span>Messages${G.story?.st?.unread ? ' (' + G.story.st.unread + ')' : ''}</span></button>
         <button class="phApp bank" data-act="app" data-arg="bank"><i>${ICONS.bank}</i><span>Bank</span></button>
       </div></div>`;
   }
@@ -254,44 +243,16 @@ export class Phone {
       <div class="phFare">${money(r.paid)}<small>paid${r.driver && r.kind === 'kerb' ? ' · your driver was ' + esc(r.driver) : ''}</small></div><div class="phStars">★★★★★</div>
       <button class="phGo" data-act="done">Done</button></div>`;
   }
-  // ---------------------------------------------------------------- Contacts, Messages, a call (v0.60)
-  s_contacts() {
-    const S = this.G.story, list = S?.contacts?.() || [];
-    return `<div class="phApp-head contacts"><b>Contacts</b><span>${list.length} saved</span></div><div class="phList">${list.map(c => `<button class="phContact${S.wantCall?.contact === c.id ? ' ping' : ''}" data-act="contact" data-arg="${c.id}"><i style="background:${c.colour}">${esc(c.initials)}</i><b>${esc(c.name)}</b><small>${esc(c.sub)}</small></button>`).join('')}</div>`;
-  }
-  s_contact() {
-    const S = this.G.story, c = S?.contact?.(this.contactId); if (!c) return this.s_contacts();
-    return `<div class="phCard"><i style="background:${c.colour}">${esc(c.initials)}</i><strong>${esc(c.name)}</strong><small>${esc(c.sub)}</small>
-      ${this.note ? `<p class="phNote">${esc(this.note)}</p>` : ''}
-      <button class="phCall${S.wantCall?.contact === c.id ? ' ping' : ''}" data-act="call" data-arg="${c.id}"><i>${ICONS.call}</i>Call ${esc(c.name.split(' ')[0])}</button>
-      <button class="phGo ghost" data-act="app" data-arg="messages">Message</button></div>`;
-  }
-  s_messages() {
-    const S = this.G.story, texts = S?.st?.texts || [];
-    if (S) { S.st.unread = 0; if (!S.wantCall) S.pulse(false); }
-    if (!texts.length) return `<div class="phApp-head messages"><b>Messages</b><span>Nothing new</span></div><p class="phNote">No messages.</p>`;
-    return `<div class="phApp-head messages"><b>Kez</b><span>Cousin · old school</span></div><div class="phThread">${texts.map(t => `<div class="phBubble"><p>${esc(t.body)}</p><small>${esc(t.at)}</small></div>`).join('')}</div>`;
-  }
-  s_call() {
-    const C = this.G.story?.callState; if (!C) return this.s_home();
-    const s = Math.max(0, Math.floor(this.G.time - C.t0)), cur = this.G.story.vo.cur, line = cur?.line;
-    // a recorded line is heard, not read (v0.69): who's talking; the words only when there's no recording
-    const voiced = cur && (cur.mode === 'audio' || cur.audio);
-    return `<div class="phCallScreen${C.ended ? ' ended' : ''}"><small>${C.ended ? 'Call ended' : C.incoming ? 'Incoming call' : 'Calling'}</small>
-      <i style="background:${C.contact.colour}">${esc(C.contact.initials)}</i><strong>${esc(C.contact.name)}</strong><span class="phTimer">${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}</span>
-      <p class="phSubs">${line && line.text ? `<b>${esc(line.speaker === 'DEZ' ? 'Dez' : C.contact.name)}</b> ${voiced ? '<span class="phTalk">speaking</span>' : esc(line.text)}` : '&nbsp;'}</p>
-      <button class="phHang" data-act="close" ${C.ended ? '' : 'disabled'}>${ICONS.call}</button></div>`;
-  }
   // per frame: the clock, and the ride screens kept up to date
   update(dt) {
     const G = this.G, I = G.input;
     if (I.consume('phone')) this.toggle();
     if (!this.open) return;
     if ((this._t = (this._t || 0) - dt) > 0) return;
-    this._t = this.screen === 'call' ? 0.15 : 0.5;
+    this._t = 0.5;
     const h = G.world.hours(), t = String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
     const tm = this.el.querySelector('.phTime'); if (tm.textContent !== t) tm.textContent = t;
     const bt = this.el.querySelector('.phBatt'); if (bt) bt.dataset.p = '87';
-    if (this.screen === 'kerbRide' || this.screen === 'home' || this.screen === 'bank' || this.screen === 'drone' || this.screen === 'call') this.render();
+    if (this.screen === 'kerbRide' || this.screen === 'home' || this.screen === 'bank' || this.screen === 'drone') this.render();
   }
 }

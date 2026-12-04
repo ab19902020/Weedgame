@@ -18,8 +18,6 @@ export class Restaurants {
   }
   // ---------------------------------------------------------------- the people in a place, made when it's built
   people(b) {
-    // the story's pub during a scene: its own cast instead (story/story.js)
-    if (b.site.story && this.G.story?.scene) return this.G.story.actors.length ? [] : (b.people || []);
     if (b.people) return b.people;
     const s = b.site, P = b.plan, st = STYLE[s.food] || STYLE.burger, I = this.I, out = [];
     const R = mulberry(s.seed || 1);

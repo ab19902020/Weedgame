@@ -395,7 +395,6 @@ export class AtlasUI {
         c.fillStyle = '#162c37'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, bx, by + 0.5);
       }
     }
-    G.story?.markers?.drawMap(c, X, Z, s, W, Hh);   // the missions and drop-offs, in their own look (story/markers.js)
     // the names: the important ones as soon as there's room, the rest closer in; never on top of each other
     const boxes = this.labelBoxes = [];
     const free = (x, y, w, h) => { if (x < 4 || x + w > W - 4 || y - h / 2 < 64 || y + h / 2 > Hh - 60) return false; for (const q of boxes) if (x < q[0] + q[2] && x + w > q[0] && Math.abs(y - q[1]) * 2 < h + q[3]) return false; for (const k of kept) if (k.sx + k.r > x && k.sx - k.r < x + w && Math.abs(k.sy - y) < k.r + h / 2 - 2) return false; boxes.push([x, y, w, h]); return true; };

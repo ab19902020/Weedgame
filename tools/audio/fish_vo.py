@@ -2,7 +2,6 @@
 """Voice lines from Fish Audio (v0.69): every recorded line in the game, made with Fish Audio's text-to-speech
 (model s2.1-pro-free) from a manifest, then levelled, trimmed and given a lip-sync track.
 
-  python3 tools/audio/fish_vo.py chapter1      # the Chapter 1 opening (www/data/vo/chapter1_opening.json)
   python3 tools/audio/fish_vo.py radio         # United Road FM's presenter (www/data/vo/radio_dj.json)
   python3 tools/audio/fish_vo.py barks         # people in the street, the police (www/data/vo/barks.json)
   python3 tools/audio/fish_vo.py news          # Green County News: bulletins, crime desk (www/data/vo/news.json)
@@ -99,14 +98,6 @@ def lipsync(path, fps=25):
 
 
 def manifest(which):
-    if which == 'chapter1':
-        d = json.load(open(os.path.join(ROOT, 'www/data/vo/chapter1_opening.json')))
-        out = []
-        for l in d['lines']:
-            tag = l.get('tag') or l.get('delivery') or ''
-            fx = 'radio' if l['speaker'] == 'POLICE' and 'loudhailer' not in tag else None
-            out.append({'id': l['id'], 'voice': l['speaker'], 'text': (f'[{tag}] ' if tag else '') + l.get('say', l['text']), 'fx': fx})
-        return 'www/audio/vo', out, None
     d = json.load(open(os.path.join(ROOT, f'www/data/vo/{"radio_dj" if which == "radio" else which}.json')))
     return d['outDir'], [{'id': l['id'], 'voice': l['voice'], 'text': (f"[{l['tag']}] " if l.get('tag') else '') + l['text'], 'fx': l.get('fx')} for l in d['lines']], d.get('model')
 
