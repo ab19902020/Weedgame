@@ -110,8 +110,8 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true) {
   const body = float(1).sub(glass).sub(lamp).sub(paintPart);
   const custSlot = floor(st.z.add(0.5).mul(0.5));
   const beltY = (def?.H || 1.45) * 0.62, roofY = def?.H || 1.45, halfW = (def?.W || 1.85) * 0.5;
-  const cu = customBodyNodes(custSlot, positionGeometry, normalWorld, float(beltY), float(roofY), float(halfW));
-  const targetPaint = mix(ip, cu.secCol, cu.twoToneMix);
+  const cu = customBodyNodes(custSlot, positionGeometry, normalWorld, float(beltY), float(roofY), float(halfW), float((def?.L || 4.4) / 2), float(0.3));
+  const targetPaint = cu.mixPaint(ip);
   const finalPaint = mix(targetPaint, cu.pearlCol, cu.pearlFactor);
   const lum = c => c.x.mul(0.2126).add(c.y.mul(0.7152)).add(c.z.mul(0.0722));
   let paint = t;
@@ -421,6 +421,11 @@ export class VehicleRenderer {
     this.spoilerGroup.name = 'custom spoilers';
     this.spoilerBox = new THREE.BoxGeometry(1, 1, 1);
     this.spoilerMat = new THREE.MeshStandardNodeMaterial({ color: 0x161920, roughness: 0.28, metalness: 0.55 });
+    // (v1.2.6) the kit's shared finishes: gloss carbon weave, piano black and satin black trim (kitPaintMaterial: the
+    // car's own paint, per car)
+    this.kitCarbonMat = kitCarbonMaterial();
+    this.kitBlackMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x0b0c0e, roughness: 0.18, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+    this.kitTrimMat = new THREE.MeshStandardNodeMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide });
     this.spoilerEntries = new Map();
     scene.add(this.spoilerGroup);
     // (the headlights' light and wet-road ground light-cone pools live in carLights.js; this stays a stand-in)
@@ -640,14 +645,18 @@ export class VehicleRenderer {
       if (dmg) { dga[i * 4] = dmg[0]; dga[i * 4 + 1] = dmg[1]; dga[i * 4 + 2] = dmg[2]; dga[i * 4 + 3] = dmg[3]; } else dga.fill(0, i * 4, i * 4 + 4);
       const st = mesh.geometry.attributes.iState;
       const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0);
-      const custSlot = v.custom ? registerCustomSlot(v) : 0;
+      // (one slot a car a frame: the body kit, drawn above, and the wheels below read the same one)
+      if (v.custom && v._csF !== this.frameNo) { v._cs = registerCustomSlot(v); v._csF = this.frameNo; }
+      const custSlot = v.custom ? v._cs || 0 : 0;
       st.array[i * 4] = flags; st.array[i * 4 + 1] = v.fullBeam && v.lights ? 1.35 : v.lights ? 1 : 0; st.array[i * 4 + 2] = (v.siren || v.lightsOnly ? 1 : 0) + custSlot * 2; st.array[i * 4 + 3] = v.heading;
       }
       // wheels: two, on the centreline, for a moped or scooter (adaptive distance culling)
       if (d2 < (isFar ? wheelFar2 : wheelNear2) && visScale > 0.35 && wn < 1496) {
         // (each model's wheel style and positions worked out once, not as fresh arrays for every car every frame)
         const W = WHEELS[mk] ||= wheelsOf(mk, def), r = def.wr, posts = W.posts, tyre = def.tyre || 0.22, spin = v.spin || 0, iw = this.iWheel.array;
-        const wPaintCode = (v.custom?.wheel || 0) * 4;
+        // (v1.2.6) the car's customisation slot rides along, for body-colour rims and the lip's finish (carModel.js)
+        if (v.custom && v._csF !== this.frameNo) { v._cs = registerCustomSlot(v); v._csF = this.frameNo; }
+        const wPaintCode = (v.custom?.wheel || 0) * 4 + (v.custom ? (v._cs || 0) * 1024 : 0);
         const rs = v.custom?.rimStyle > 0 ? RIM_STYLES[v.custom.rimStyle] : null;
         const rimR = rs && rs.rim > 0 ? rs.rim : W.sty[0];
         const rimDesign = rs && rs.design >= 0 ? rs.design : W.sty[1];
@@ -746,34 +755,72 @@ export class VehicleRenderer {
     pe.grp.visible = true;
   }
   // spoilers and body kits (v0.89), fitted to the car's own measured body (bodyKits.js); one cached geometry per
-  // model, spoiler and kit, the painted parts in the car's colour
+  // model, spoiler and kit. (v1.2.6) the aero and body parts are sprayed in the car's own paint (its colour, finish,
+  // pearl and two-tone, the same shader as the body, kitPaintMaterial) or carbon, black or the two-tone colour
+  // (carCustom.KIT_PAINTS); the trim stays satin black
   _placeCustomSpoiler(v, def, bodyM) {
-    const spoiler = v.custom.spoiler | 0, kit = v.custom.kit | 0;
+    const spoiler = v.custom.spoiler | 0, kit = v.custom.kit | 0, kp = v.custom.kitPaint | 0;
     // (a hand-made model is measured from its own body once it has loaded, heroCars.js)
     if (!def.kitFit && def.glb) def.kitFit = this.heroCars?.kitFit?.(v.model) || null;
     const fit = def.kitFit; if (!fit) return;
     const key = `${v.model}|${spoiler}|${kit}`;
     this._kitGeo ||= new Map();
     let geo = this._kitGeo.get(key);
-    if (!geo) { geo = buildKit(fit, spoiler, kit); this._kitGeo.set(key, geo); }
+    if (!geo) { geo = buildKit(fit, spoiler, kit, v.model); this._kitGeo.set(key, geo); }
     let se = this.spoilerEntries.get(v.id);
-    if (!se || se.key !== key) {
+    if (!se || se.key !== key || se.kp !== kp) {
       if (se) { this.spoilerGroup.remove(se.grp); se.paintMat?.dispose(); }
       const grp = new THREE.Group();
       grp.matrixAutoUpdate = false;
-      const paintMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0.35 });
-      if (geo.carbon) { const m = new THREE.Mesh(geo.carbon, this.spoilerMat); m.castShadow = true; grp.add(m); }
-      if (geo.paint) { const m = new THREE.Mesh(geo.paint, paintMat); m.castShadow = true; grp.add(m); }
+      const paintMat = kp === 0 || kp === 1 || kp === 4 ? kitPaintMaterial(fit, kp === 4) : null;
+      const aeroMat = kp === 0 || kp === 4 ? paintMat : kp === 3 ? this.kitBlackMat : this.kitCarbonMat;
+      const bodyMat = kp === 2 ? this.kitCarbonMat : kp === 3 ? this.kitBlackMat : paintMat;
+      for (const [g, m] of [[geo.aero, aeroMat], [geo.body, bodyMat], [geo.trim, this.kitTrimMat]]) {
+        if (!g) continue;
+        const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; grp.add(mesh);
+      }
       this.spoilerGroup.add(grp);
-      se = { key, grp, paintMat };
+      se = { key, kp, grp, paintMat };
       this.spoilerEntries.set(v.id, se);
     }
-    se.paintMat.color.setHex(v.paint ?? 0xe8e8e8);
+    if (se.paintMat) {
+      const u = se.paintMat.userData;
+      if (v._csF !== this.frameNo) { v._cs = registerCustomSlot(v); v._csF = this.frameNo; }
+      u.slot.value = v._cs || 0;
+      u.paint.value.setHex(v.paint ?? 0xe8e8e8);
+    }
     const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
     se.grp.matrix.copy(bodyM);
     if (stDy) se.grp.matrix.elements[13] += stDy;
     se.grp.visible = true;
   }
+}
+// (v1.2.6) a body kit sprayed to match its car: the car body's own paint nodes (carCustom.customBodyNodes) over the
+// kit's parts, which are built in the same frame as the body, so a two-tone split or a fade runs on across them
+function kitPaintMaterial(fit, secondary) {
+  const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.35, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+  const slot = uniform(0), paint = uniform(new THREE.Color(0xe8e8e8));
+  const roof = Math.max(0.9, fit.roofY || 1.4), cu = customBodyNodes(slot, positionGeometry, normalWorld, float(roof * 0.68), float(roof), float(fit.half || 0.9), float((fit.L || 4.4) / 2), float((fit.sill || 0.25) + 0.04));
+  const base = secondary ? cu.secCol : cu.mixPaint(paint);
+  const col = mix(base, cu.pearlCol, cu.pearlFactor);
+  m.colorNode = col;
+  m.roughnessNode = mix(float(0.38), cu.rough, cu.isCust);
+  m.metalnessNode = mix(float(0.26), cu.metal, cu.isCust);
+  m.clearcoatNode = mix(float(0.5), cu.coat, cu.isCust);
+  m.clearcoatRoughnessNode = mix(float(0.17), cu.coatRough, cu.isCust);
+  m.emissiveNode = lightPool(positionWorld).mul(col);
+  m.userData = { slot, paint };
+  return m;
+}
+// gloss carbon fibre: a 2x2 twill weave from the part's own coordinates, under clear lacquer
+function kitCarbonMaterial() {
+  const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
+  const p = positionGeometry, wu = p.x.add(p.y).add(p.z.mul(0.5)).mul(55), wv = p.x.sub(p.y).add(p.z).mul(55);
+  const weave = step(0.5, abs(fract(wu.mul(0.5)).sub(fract(wv.mul(0.5))))).mul(0.55).add(fract(wu).mul(0.25)).add(0.2);
+  const col = mix(vec3(0.008, 0.009, 0.011), vec3(0.06, 0.064, 0.072), weave);
+  m.colorNode = col;
+  m.emissiveNode = lightPool(positionWorld).mul(col);
+  return m;
 }
 // an instanced model's count and the ranges of its per-car attributes to upload (empty ones cost a draw call: hidden)
 function commit(m, n) {

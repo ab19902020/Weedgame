@@ -87,6 +87,29 @@ export const TWO_TONE_MODES = [
   { id: 4, name: 'Front / Rear Split',    cost: 300 },
   { id: 5, name: 'Front → Rear Gradient', cost: 420 },
   { id: 6, name: 'Top → Bottom Gradient', cost: 420 },
+  // (v1.2.6) the fades are laid over the car's own length and height, and blended in a perceptual colour space
+  { id: 7, name: 'Diagonal Fade',         cost: 460 },
+  { id: 8, name: 'Shadow Fade (Ends)',    cost: 460 },
+];
+
+// (v1.2.6) what the body kit and the spoiler are finished in: by default the car's own paint, the same colour, finish,
+// two-tone and fade as the body (bodyKits.js, vehicles.js kitPaintMaterial)
+export const KIT_PAINTS = [
+  { id: 0, name: 'Body Colour',      cost: 0,   desc: 'Sprayed to match the car: colour, finish and two-tone' },
+  { id: 1, name: 'Carbon Accents',   cost: 350, desc: 'Body-colour panels, carbon lips, splitter and diffuser' },
+  { id: 2, name: 'Full Carbon',      cost: 650, desc: 'Every kit part in bare gloss carbon weave' },
+  { id: 3, name: 'Gloss Black',      cost: 180, desc: 'Piano black kit and wing' },
+  { id: 4, name: 'Secondary Colour', cost: 220, desc: 'Kit and wing in the two-tone colour' },
+];
+
+// (v1.2.6) the rim's outer lip, finished on its own (the barrel and step of a multi-piece wheel)
+export const RIM_LIPS = [
+  { id: 0, name: 'Matched Lip',     cost: 0 },
+  { id: 1, name: 'Polished Lip',    cost: 180 },
+  { id: 2, name: 'Gloss Black Lip', cost: 160 },
+  { id: 3, name: 'Gold Lip',        cost: 220 },
+  { id: 4, name: 'Body Colour Lip', cost: 200 },
+  { id: 5, name: 'Chrome Lip',      cost: 240 },
 ];
 
 export const RIM_STYLES = [
@@ -108,6 +131,22 @@ export const RIM_STYLES = [
   { id: 14, name: 'Steelie',          design: 13, rim: 0.70, cost: 180 },
   { id: 15, name: 'Twin 6-Spoke',     design: 14, rim: 0.76, cost: 560 },
   { id: 16, name: 'Rally 6',          design: 15, rim: 0.72, cost: 460 },
+  // (v1.2.6) custom wheels after the classics of the aftermarket (generic designs, no maker's marks): the cross-laced
+  // mesh on a bolted two-piece lip, the race turbofan disc, the wire wheel, the slotted muscle-car dish, the tapered
+  // five-spoke drag wheel, the eight-spoke rally wheel, the stepped-lip three-piece, the forged race six-spoke, and the
+  // current concave split-spoke, floating-spoke and directional forged faces
+  { id: 17, name: 'Lattice Mesh 2-Piece', design: 16, rim: 0.80, cost: 820 },
+  { id: 18, name: 'Race Turbofan',        design: 17, rim: 0.78, cost: 760 },
+  { id: 19, name: 'Laced Wire',           design: 18, rim: 0.76, cost: 900 },
+  { id: 20, name: 'Muscle 5-Slot',        design: 19, rim: 0.72, cost: 520 },
+  { id: 21, name: 'Drag Torque 5',        design: 20, rim: 0.74, cost: 560 },
+  { id: 22, name: 'Classic 8-Spoke Rally', design: 21, rim: 0.70, cost: 480 },
+  { id: 23, name: 'Stepped Lip 3-Piece',  design: 22, rim: 0.80, cost: 980 },
+  { id: 24, name: 'Forged Race 6',        design: 23, rim: 0.78, cost: 760 },
+  { id: 25, name: 'Concave Split 10',     design: 24, rim: 0.80, cost: 880 },
+  { id: 26, name: 'Floating Spoke 5',     design: 25, rim: 0.80, cost: 840 },
+  { id: 27, name: 'Directional Blade 10', design: 26, rim: 0.80, cost: 860 },
+  { id: 28, name: 'Deep Dish Banana 4',   design: 27, rim: 0.70, cost: 640 },
 ];
 
 // Performance and protection upgrades (v0.88): every category a ladder of named parts, each with what it does.
@@ -233,6 +272,21 @@ export const WHEEL_PAINTS = [
   { id: 23, name: 'Matte White',     hex: 0xe8eaec, rgb: [0.80, 0.82, 0.84], metal: 0.05, rough: 0.72, cost: 240 },
   { id: 24, name: 'Black Chrome',    hex: 0x2a2d31, rgb: [0.04, 0.045, 0.05], metal: 0.98, rough: 0.08, cost: 380 },
   { id: 25, name: 'Mint Green',      hex: 0x52d6a0, rgb: [0.08, 0.67, 0.36], metal: 0.40, rough: 0.22, cost: 280 },
+  // (v1.2.6) special finishes (`mode`, carModel.js wheelMaterial): 1 machined (a bright cut face over painted pockets
+  // and spoke sides), 2 neo-chrome (an oil-slick sweep of colour with the angle), 3 the car's own paint, 4 the car's
+  // two-tone colour, 5 candy over chrome (a deep tint with chrome under it)
+  { id: 26, name: 'Machined Black',    hex: 0x16171a, rgb: [0.02, 0.021, 0.024], metal: 0.4, rough: 0.2, cost: 360, mode: 1 },
+  { id: 27, name: 'Machined Gunmetal', hex: 0x4a4f57, rgb: [0.12, 0.13, 0.15], metal: 0.7, rough: 0.26, cost: 360, mode: 1 },
+  { id: 28, name: 'Machined Red',      hex: 0xa8121c, rgb: [0.4, 0.01, 0.015], metal: 0.5, rough: 0.2, cost: 380, mode: 1 },
+  { id: 29, name: 'Body Colour',       hex: 0xffffff, rgb: [0.8, 0.8, 0.8], metal: 0.45, rough: 0.2, cost: 320, mode: 3 },
+  { id: 30, name: 'Two-Tone Colour',   hex: 0x888888, rgb: [0.3, 0.3, 0.3], metal: 0.45, rough: 0.2, cost: 320, mode: 4 },
+  { id: 31, name: 'Neo Chrome',        hex: 0x6a3cc8, rgb: [0.5, 0.3, 0.6], metal: 0.97, rough: 0.08, cost: 520, mode: 2 },
+  { id: 32, name: 'Candy Red Chrome',  hex: 0xc0101c, rgb: [0.55, 0.004, 0.01], metal: 0.95, rough: 0.07, cost: 480, mode: 5 },
+  { id: 33, name: 'Candy Green Chrome', hex: 0x10a040, rgb: [0.006, 0.36, 0.05], metal: 0.95, rough: 0.07, cost: 480, mode: 5 },
+  { id: 34, name: 'Gold Chrome',       hex: 0xe8b84a, rgb: [0.8, 0.52, 0.12], metal: 0.98, rough: 0.06, cost: 520 },
+  { id: 35, name: 'Matte Bronze',      hex: 0x7a5030, rgb: [0.27, 0.15, 0.06], metal: 0.6, rough: 0.6, cost: 300 },
+  { id: 36, name: 'Hyper Silver',      hex: 0x9aa0a8, rgb: [0.36, 0.38, 0.41], metal: 0.92, rough: 0.16, cost: 340 },
+  { id: 37, name: 'Satin Black',       hex: 0x1a1b1e, rgb: [0.022, 0.023, 0.026], metal: 0.25, rough: 0.45, cost: 220 },
 ];
 
 export const WINDOW_TINTS = [
@@ -319,6 +373,8 @@ export function defaultCustom(paintHex = 0xe8e8e8) {
     stance: 0,
     stripe: 0,
     headlight: 0,
+    kitPaint: 0,
+    rimLip: 0,
   };
 }
 
@@ -338,10 +394,12 @@ export function sanitizeCustom(c, fallbackPaint = 0xe8e8e8) {
     plateText: formatPlateText(c.plateText || ''),
     plateStyle: Math.max(0, Math.min(PLATE_STYLES.length - 1, num(c.plateStyle, 0) | 0)),
     spoiler: Math.max(0, Math.min(SPOILER_STYLES.length - 1, num(c.spoiler, 0) | 0)),
-    kit: Math.max(0, Math.min(4, num(c.kit, 0) | 0)),   // (bodyKits.js KIT_STYLES)
+    kit: Math.max(0, Math.min(5, num(c.kit, 0) | 0)),   // (bodyKits.js KIT_STYLES; 5: the car's own signature kit)
     stance: Math.max(0, Math.min(STANCE_MODES.length - 1, num(c.stance, 0) | 0)),
     stripe: Math.max(0, Math.min(STRIPE_MODES.length - 1, num(c.stripe, 0) | 0)),
     headlight: Math.max(0, Math.min(HEADLIGHT_TINTS.length - 1, num(c.headlight, 0) | 0)),
+    kitPaint: Math.max(0, Math.min(KIT_PAINTS.length - 1, num(c.kitPaint, 0) | 0)),
+    rimLip: Math.max(0, Math.min(RIM_LIPS.length - 1, num(c.rimLip, 0) | 0)),
   };
 }
 
@@ -349,14 +407,18 @@ export function sanitizeCustom(c, fallbackPaint = 0xe8e8e8) {
 // Uses 1 tiny 16x3 RGBA8 DataTexture (192 bytes) instead of 3 uniformArrays so vehicleMaterial stays strictly
 // inside Android WebGPU's BindGroupLayout uniform/storage buffer limits!
 export const CUSTOM_SLOTS = 16;
-const custData = new Uint8Array(CUSTOM_SLOTS * 3 * 4);
-export const custTex = new THREE.DataTexture(custData, CUSTOM_SLOTS, 3, THREE.RGBAFormat, THREE.UnsignedByteType);
+// (v1.2.6) 16x4: row 0 the two-tone colour and pattern, 1 the pearl colour and finish, 2 tint, rim paint, livery and
+// rim lip, 3 the car's own paint (for body-colour rims) and its kit finish. The colours are stored as sRGB bytes and
+// decoded in the shader: stored linear (as they were), a dark colour lost nearly all its precision (0x121316 came
+// out as 2/255) and a fade into it banded and went muddy.
+export const CUSTOM_ROWS = 4;
+const custData = new Uint8Array(CUSTOM_SLOTS * CUSTOM_ROWS * 4);
+export const custTex = new THREE.DataTexture(custData, CUSTOM_SLOTS, CUSTOM_ROWS, THREE.RGBAFormat, THREE.UnsignedByteType);
 custTex.minFilter = THREE.NearestFilter;
 custTex.magFilter = THREE.NearestFilter;
 custTex.generateMipmaps = false;
 custTex.needsUpdate = true;
 
-const _col = new THREE.Color();
 let _nextSlot = 1;
 
 export function resetCustomSlots() {
@@ -364,6 +426,8 @@ export function resetCustomSlots() {
 }
 
 const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+// (a hex colour's sRGB bytes)
+export const srgbBytes = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 
 export function registerCustomSlot(v) {
   const c = v?.custom;
@@ -377,24 +441,43 @@ export function registerCustomSlot(v) {
       custTex.needsUpdate = true;
     }
   };
-  _col.setHex(c.secondary ?? 0x121316);
-  setPx(0, byte(_col.r), byte(_col.g), byte(_col.b), (c.twoTone || 0) & 255);
-  _col.setHex(c.pearl ?? 0x2ef2ff);
-  setPx(1, byte(_col.r), byte(_col.g), byte(_col.b), (c.finish || 0) & 255);
+  setPx(0, ...srgbBytes(c.secondary ?? 0x121316), (c.twoTone || 0) & 255);
+  setPx(1, ...srgbBytes(c.pearl ?? 0x2ef2ff), (c.finish || 0) & 255);
   const tintVal = WINDOW_TINTS[c.tint || 0]?.val ?? 0;
-  setPx(2, byte(tintVal), (c.wheel || 0) & 255, (c.stripe || 0) & 255, 255);
+  setPx(2, byte(tintVal), (c.wheel || 0) & 255, (c.stripe || 0) & 255, (c.rimLip || 0) & 255);
+  setPx(3, ...srgbBytes(v.paint ?? c.paint ?? 0xe8e8e8), (c.kitPaint || 0) & 255);
   return slot;
 }
+
+// sRGB to linear, in the shader (the exact curve)
+export const srgbToLinear = c => mix(c.div(12.92), pow(c.add(0.055).div(1.055).max(0), vec3(2.4)), step(vec3(0.04045), c));
+// (v1.2.6) mix two linear colours through OKLab, the way the eye sees colour: a fade from red into black or blue
+// passes through deep red and violet, not the dull brown-grey a straight RGB mix gives at its middle
+const cbrt = x => pow(x.max(0), float(1 / 3));
+function toOklab(c) {
+  const l = cbrt(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)));
+  const m = cbrt(dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)));
+  const s = cbrt(dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005)));
+  const lms = vec3(l, m, s);
+  return vec3(dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468)), dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)), dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+function fromOklab(k) {
+  const l = dot(k, vec3(1, 0.3963377774, 0.2158037573)), m = dot(k, vec3(1, -0.1055613458, -0.0638541728)), s = dot(k, vec3(1, -0.0894841775, -1.2914855480));
+  const lms = vec3(l.mul(l).mul(l), m.mul(m).mul(m), s.mul(s).mul(s));
+  return vec3(dot(lms, vec3(4.0767416621, -3.3077115913, 0.2309699292)), dot(lms, vec3(-1.2684380046, 2.6097574011, -0.3413193965)), dot(lms, vec3(-0.0041960863, -0.7034186147, 1.7076147010))).max(0);
+}
+export const paintMix = (a, b, t) => fromOklab(mix(toOklab(a), toOklab(b), t));
 
 // Shared TSL helper for two-tone mask + racing stripes + pearlescent + finish parameters on any car body.
 // `slotF`: float slot index (0 = stock, 1..15 = customised).
 // `lp`: model-space position (+x forward, +y up, z across).
-// `beltY`, `roofY`, `halfW`: approximate car dimensions in model space.
-export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
+// `beltY`, `roofY`, `halfW`: approximate car dimensions in model space; `halfL` half its length (the fades run over
+// the car's own length, v1.2.6), `sillY` the bottom of the body's side.
+export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW, halfL = float(2.25), sillY = float(0.3)) {
   const u = slotF.clamp(0, CUSTOM_SLOTS - 1).add(0.5).div(CUSTOM_SLOTS);
-  const A = texture(custTex, vec2(u, float(1 / 6)));
-  const B = texture(custTex, vec2(u, float(3 / 6)));
-  const C = texture(custTex, vec2(u, float(5 / 6)));
+  const A = texture(custTex, vec2(u, float(1 / 8)));
+  const B = texture(custTex, vec2(u, float(3 / 8)));
+  const C = texture(custTex, vec2(u, float(5 / 8)));
   const isCust = step(0.5, slotF);
   const mode = A.w.mul(255.0);
   const fin = B.w.mul(255.0);
@@ -406,15 +489,26 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
   const mSplit = smoothstep(midY.add(0.04), midY.sub(0.04), lp.y);
   const mTop = smoothstep(halfW.mul(0.68), halfW.mul(0.56), abs(lp.z)).mul(smoothstep(beltY.mul(0.65), beltY.mul(0.82), lp.y));
   const mRear = smoothstep(0.15, -0.15, lp.x);
-  const mGradX = smoothstep(1.9, -1.9, lp.x);
-  const mGradY = smoothstep(roofY, float(0.28), lp.y);
+  // (v1.2.6) the fades run over the car's own length and height (they ran over a fixed 3.8 m and from a fixed 28 cm,
+  // so a long car's nose and tail were solid colour and a short one's fade was cut off), on an eased curve with a
+  // fine dither so they don't band; the colours meet in OKLab (paintMix)
+  const dith = fract(sin(dot(lp.mul(431.7), vec3(12.9898, 78.233, 37.719))).mul(43758.5453)).sub(0.5).mul(0.018);
+  const ease = t => { const c = t.clamp(0, 1); return c.mul(c).mul(c.mul(c.mul(6).sub(15)).add(10)); };   // (smootherstep)
+  const ux = halfL.sub(lp.x).div(halfL.mul(2)).add(dith);                        // 0 at the nose, 1 at the tail
+  const uy = roofY.sub(lp.y).div(roofY.sub(sillY).max(0.3)).add(dith);           // 0 at the roof, 1 at the sills
+  const mGradX = ease(ux.sub(0.12).div(0.76));
+  const mGradY = ease(uy.sub(0.06).div(0.9));
+  const mDiag = ease(ux.mul(0.6).add(uy.mul(0.55)).sub(0.12).div(0.95));
+  const mEnds = ease(abs(ux.sub(0.5)).mul(2).sub(0.25).div(0.75));
 
   const isM1 = step(0.5, mode).mul(step(mode, 1.5));
   const isM2 = step(1.5, mode).mul(step(mode, 2.5));
   const isM3 = step(2.5, mode).mul(step(mode, 3.5));
   const isM4 = step(3.5, mode).mul(step(mode, 4.5));
   const isM5 = step(4.5, mode).mul(step(mode, 5.5));
-  const isM6 = step(5.5, mode);
+  const isM6 = step(5.5, mode).mul(step(mode, 6.5));
+  const isM7 = step(6.5, mode).mul(step(mode, 7.5));
+  const isM8 = step(7.5, mode);
   // Liveries in the secondary colour (STRIPE_MODES): 1 twin Le Mans, 2 side speed line, 3 offset rally stripe,
   // 4 bonnet blackout, 5 pinstripe, 6 chequered roof, 7 splinter camo, 8 tiger stripes, 9 lower fade
   const az = abs(lp.z);
@@ -437,7 +531,7 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
   const sTiger = isS(8).mul(step(0.55, tig)).mul(step(0.18, lp.y));
   const sFade = isS(9).mul(smoothstep(beltY.mul(0.62), beltY.mul(0.22), lp.y));
   const livery = sLeMans.add(sSide).add(sRally).add(sBonnet).add(sPin).add(sChk).add(sCamo).add(sTiger).add(sFade);
-  const twoToneMix = isM1.mul(mRoof).add(isM2.mul(mSplit)).add(isM3.mul(mTop)).add(isM4.mul(mRear)).add(isM5.mul(mGradX)).add(isM6.mul(mGradY)).add(livery).min(1).mul(isCust);
+  const twoToneMix = isM1.mul(mRoof).add(isM2.mul(mSplit)).add(isM3.mul(mTop)).add(isM4.mul(mRear)).add(isM5.mul(mGradX)).add(isM6.mul(mGradY)).add(isM7.mul(mDiag)).add(isM8.mul(mEnds)).add(livery).min(1).mul(isCust);
 
   // Finish IDs: 0 gloss, 1 metallic, 2 pearlescent, 3 matte, 4 satin, 5 chrome, 6 candy, 7 chameleon,
   // 8 brushed metal, 9 carbon fibre, 10 frosted metallic
@@ -471,7 +565,8 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
   const sparkle = step(0.9, flk).mul(fract(flk.mul(91.7)).mul(0.6).add(0.4));
   const hue = fract(graze.mul(1.4).add(lp.x.mul(0.22)).add(lp.y.mul(0.3)));
   const rainbow = vec3(cos(hue.mul(6.2832)), cos(hue.add(0.333).mul(6.2832)), cos(hue.add(0.667).mul(6.2832))).mul(0.5).add(0.5);
-  const pearlCol = mix(mix(mix(mix(B.xyz, carbonCol, f9), B.xyz.mul(grain.mul(1.2)), f8), vec3(0.97), f11), rainbow, f14);
+  const secCol = srgbToLinear(A.xyz), pearlRGB = srgbToLinear(B.xyz);
+  const pearlCol = mix(mix(mix(mix(pearlRGB, carbonCol, f9), pearlRGB.mul(grain.mul(1.2)), f8), vec3(0.97), f11), rainbow, f14);
   const pearlFactor = pow(graze, 1.85).mul(0.72).mul(f2)
     .add(sparkle.mul(0.75).mul(f11))
     .add(graze.mul(0.55).add(0.35).mul(f14))
@@ -482,8 +577,10 @@ export function customBodyNodes(slotF, lp, normalW, beltY, roofY, halfW) {
 
   return {
     isCust,
-    secCol: A.xyz,
+    secCol,
     twoToneMix,
+    // the body's colour: its own paint and the two-tone colour met in OKLab (v1.2.6)
+    mixPaint: base => paintMix(base, secCol, twoToneMix),
     pearlCol,
     pearlFactor,
     rough,

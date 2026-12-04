@@ -16,7 +16,33 @@ export const KIT_STYLES = [
   { id: 2, name: 'Sport Kit',      cost: 1400, desc: 'Front splitter, side skirts and a finned rear diffuser' },
   { id: 3, name: 'GT Widebody',    cost: 3200, desc: 'Bolt-on arch flares, canards, splitter, skirts and diffuser' },
   { id: 4, name: 'Rally Kit',      cost: 1100, desc: 'Mud flaps, sump guard and a roof light pod' },
+  { id: 5, name: 'Signature Kit',  cost: 2600, desc: 'A kit designed for this car alone' },
 ];
+
+// (v1.2.6) every car's own signature kit: a family of parts that suits the car (track aero for the supercars, a
+// riveted time-attack widebody for the hot hatches, overland armour for the 4x4s...), and within it the car's own
+// proportions, number of canards and fins, lip depth and flare width, from a seed of its name
+const FAMILY = {
+  lambo: 'super', f40: 'super', audir8: 'super', porsche911: 'super', jaguargt2: 'super', maseratigt: 'super', sport2: 'super', sports: 'super', bentley: 'super',
+  bmwm3: 'euro', volvos60: 'euro', sedan: 'euro', saloon: 'euro', coupe: 'euro', coupe2: 'euro', audittrs: 'euro', mercedeseqc: 'euro', police: 'euro',
+  hothatch: 'jdm', hatch: 'jdm', hatch2: 'jdm', compact: 'jdm',
+  suv: 'offroad', suv2: 'offroad', rangerover: 'offroad', gclass: 'offroad', renegade: 'offroad', bmwx3: 'offroad', offroad: 'offroad', pickup: 'offroad',
+  van: 'van', minivan: 'van', vwt1: 'van', wagon: 'van', estate: 'van', ambulance: 'van', cashtruck: 'van',
+};
+const FAMILY_NAMES = {
+  super: ['Track Attack Aero', 'Le Mans Aero', 'Corsa Aero', 'Hypercar Aero'],
+  euro: ['DTM Evo Aero', 'Autobahn Aero', 'Competition Aero', 'Touring Car Aero'],
+  jdm: ['Time Attack Widebody', 'Touge Riveted Widebody', 'Hill Climb Widebody'],
+  offroad: ['Overland Armour', 'Expedition Pack', 'Trail Armour'],
+  van: ['Street Van Aero', 'Slammed Van Aero', 'Show Van Aero'],
+};
+const seedOf = str => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+export function signatureKit(model) {
+  const family = FAMILY[model] || 'euro', names = FAMILY_NAMES[family], h = seedOf(model);
+  return { family, name: names[h % names.length], seed: h };
+}
+// a kit's name on a given car (the signature kit is named for the car's own design)
+export const kitName = (id, model) => id === 5 ? `Signature: ${signatureKit(model).name}` : (KIT_STYLES[id]?.name || 'Stock Body');
 
 const q = (arr, f) => { if (!arr.length) return null; const s = Float64Array.from(arr).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(f * s.length)))]; };
 
@@ -121,67 +147,153 @@ function Builder() {
   return { tri, hexa, box, wing, done };
 }
 
-// Build a car's spoiler and body kit. Returns { carbon, paint } geometries (either may be null).
-export function buildKit(k, spoiler, kit) {
-  const C = Builder(), Pn = Builder();
+// Build a car's spoiler and body kit (v1.2.6): three geometries, by what each part is finished in. `aero` (lips,
+// splitters, canards, diffusers, wings) and `body` (skirts, flares, ducktails) are sprayed the car's own colour by
+// default (or carbon, black or the two-tone colour: carCustom.KIT_PAINTS); `trim` (vents, mesh, rivets, uprights,
+// sliders, racks, flaps) stays satin black. `model` picks the signature kit's design (kit 5).
+export function buildKit(k, spoiler, kit, model = '') {
+  const Ar = Builder(), Bd = Builder(), Tr = Builder();
   const topAt = x => k.top[Math.max(0, Math.min(k.top.length - 1, Math.floor((x - k.xMin) / k.bin)))];
+  const fX = k.xMax, rX = k.xMin, fy = k.front.y, ry = k.rear.y;
+  const skL = (k.fA - k.archR) - (k.rA + k.archR), skX = (k.fA - k.archR + k.rA + k.archR) / 2;
+  // ---------- shared parts
+  const skirts = (B, h, out, drop = 0.03) => { for (const sz of [-1, 1]) B.box(skX, k.sill - drop, sz * (k.sillHalf + 0.025 + out), skL, h, 0.06); };
+  // over-fenders round each wheel arch: a round arch (12 facets) or an angular off-roader's (4), riveted or not
+  const flares = (B, wide, rivets, segs = 12) => {
+    for (const ax of [k.fA, k.rA]) for (const sz of [-1, 1]) {
+      const R = k.archR + (segs < 6 ? 0.07 : 0.04), z0 = sz * (k.half - 0.02), z1 = sz * (k.half + wide + 0.03), t = segs < 6 ? 0.11 : 0.09;
+      const a0s = segs < 6 ? -0.12 : 0, span = Math.PI - 2 * a0s;   // (an angular flare reaches a little lower at each end)
+      for (let s = 0; s < segs; s++) {
+        const a0 = a0s + span * (s / segs), a1 = a0s + span * ((s + 1) / segs);
+        const p = (a, r, z) => [ax + Math.cos(a) * r, k.wr + Math.sin(a) * r, z];
+        B.hexa([p(a0, R - t, z0), p(a1, R - t, z0), p(a1, R - t, z1), p(a0, R - t, z1), p(a0, R, z0), p(a1, R, z0), p(a1, R, z1), p(a0, R, z1)]);
+      }
+      // (riveted over-fenders: a ring of bolt heads round the flare's outer face)
+      if (rivets) for (let s = 1; s < 12; s++) { const a = Math.PI * s / 12; Tr.box(ax + Math.cos(a) * (R - 0.045), k.wr + Math.sin(a) * (R - 0.045), z1 + sz * 0.008, 0.016, 0.016, 0.014); }
+    }
+  };
+  const roundFlares = (B, wide, rivets) => flares(B, wide, rivets, 12);
+  const squareFlares = (B, wide) => flares(B, wide, false, 4);
+  const diffuser = (B, fins, len, h) => {
+    B.box(rX + len / 2, ry - 0.005, 0, len + 0.04, 0.025, k.rear.half * 1.8, 0.14);
+    for (let f = 0; f < fins; f++) { const t = fins > 1 ? f / (fins - 1) - 0.5 : 0; B.box(rX + len / 2, ry + h / 2 - 0.01, t * k.rear.half * 1.5, len, h, 0.014, 0.14); }
+  };
+  const canards = (B, n, size) => {
+    for (const sz of [-1, 1]) for (let j = 0; j < n; j++) B.box(fX - 0.2 - j * 0.1, fy + 0.13 + j * 0.09, sz * (k.front.half + 0.015), 0.2 * size, 0.014, 0.15 * size, 0.24 + j * 0.05);
+  };
+  const ducktail = (B, h) => {
+    if (k.hatch) return;
+    const x0 = k.xMin + 0.36, x1 = k.xMin + 0.05, y0 = topAt(x0) + 0.004, y1 = topAt(x1) + 0.004, hz = k.deckHalf * 0.94;
+    B.hexa([[x1, y1, hz], [x0, y0, hz], [x0, y0, -hz], [x1, y1, -hz], [x1, y1 + h, hz], [x0, y0 + 0.012, hz], [x0, y0 + 0.012, -hz], [x1, y1 + h, -hz]]);
+  };
+  const roofWing = (B, chord, ext) => { const x = k.xMin + 0.12; B.wing(x - ext * 0.5, topAt(x + 0.1) + 0.03, k.deckHalf * 2 * 0.96, chord, 0.04, 0.16); };
   // ---------- spoilers, standing on the measured deck
   if (spoiler > 0) {
     const span = k.deckHalf * 2, x0 = k.deckX, y0 = k.deckY;
     if (spoiler === 1) {
       // a lip along the boot's trailing edge (or a roof spoiler over a hatch's tailgate)
       const lipX = k.hatch ? k.xMin + 0.1 : x0 - 0.03;
-      C.wing(lipX, topAt(lipX) + 0.025, span * 0.94, k.hatch ? 0.3 : 0.16, 0.035, k.hatch ? 0.12 : -0.22);
+      Ar.wing(lipX, topAt(lipX) + 0.025, span * 0.94, k.hatch ? 0.3 : 0.16, 0.035, k.hatch ? 0.12 : -0.22);
     } else {
       const tall = spoiler === 2 ? 0.17 : spoiler === 3 ? 0.32 : 0.26, chord = spoiler === 2 ? 0.22 : 0.3;
       const wy = y0 + tall, wx = x0 - 0.04;
-      C.wing(wx, wy, span * (spoiler === 2 ? 0.98 : 1.06), chord, spoiler === 2 ? 0.04 : 0.05, spoiler === 2 ? 0.06 : 0.12);
-      if (spoiler === 4) C.wing(wx - 0.07, wy + 0.12, span * 1.02, 0.22, 0.035, 0.22);
+      Ar.wing(wx, wy, span * (spoiler === 2 ? 0.98 : 1.06), chord, spoiler === 2 ? 0.04 : 0.05, spoiler === 2 ? 0.06 : 0.12);
+      if (spoiler === 4) Ar.wing(wx - 0.07, wy + 0.12, span * 1.02, 0.22, 0.035, 0.22);
       // uprights from the deck to the wing (swan-neck for the GT3 wing)
       for (const sz of [-1, 1]) {
         const uz = sz * span * (spoiler === 2 ? 0.32 : 0.3), base = topAt(wx);
-        C.box(wx + 0.02, (base + wy) / 2, uz, 0.13, wy - base + 0.02, 0.03, spoiler === 3 ? -0.25 : 0);
+        Tr.box(wx + 0.02, (base + wy) / 2, uz, 0.13, wy - base + 0.02, 0.03, spoiler === 3 ? -0.25 : 0);
       }
       // endplates
-      if (spoiler >= 3) for (const sz of [-1, 1]) C.box(wx - 0.02, wy + 0.03, sz * span * (spoiler === 3 ? 0.53 : 0.52), chord * 1.3, spoiler === 4 ? 0.3 : 0.2, 0.02);
+      if (spoiler >= 3) for (const sz of [-1, 1]) Ar.box(wx - 0.02, wy + 0.03, sz * span * (spoiler === 3 ? 0.53 : 0.52), chord * 1.3, spoiler === 4 ? 0.3 : 0.2, 0.02);
     }
   }
   // ---------- body kits
-  if (kit > 0) {
-    const fX = k.xMax, rX = k.xMin, fy = k.front.y, ry = k.rear.y;
+  if (kit > 0 && kit < 5) {
     const wide = kit === 3 ? 0.05 : 0;
     if (kit === 1 || kit === 2 || kit === 3) {
       // front lip / splitter under the bumper, side skirts along the sills between the arches
-      if (kit === 1) C.box(fX - 0.06, fy - 0.015, 0, 0.16, 0.03, k.front.half * 1.9, -0.05);
-      else { C.box(fX - 0.1, fy - 0.02, 0, 0.3, 0.025, k.front.half * 2.02); for (const sz of [-1, 1]) C.box(fX - 0.13, fy + 0.01, sz * k.front.half * 0.98, 0.24, 0.07, 0.02); }
-      const skL = (k.fA - k.archR) - (k.rA + k.archR), skX = (k.fA - k.archR + k.rA + k.archR) / 2;
-      for (const sz of [-1, 1]) Pn.box(skX, k.sill - 0.03, sz * (k.sillHalf + 0.025 + wide), skL, 0.1, 0.06);
+      if (kit === 1) Ar.box(fX - 0.06, fy - 0.015, 0, 0.16, 0.03, k.front.half * 1.9, -0.05);
+      else { Ar.box(fX - 0.1, fy - 0.02, 0, 0.3, 0.025, k.front.half * 2.02); for (const sz of [-1, 1]) Ar.box(fX - 0.13, fy + 0.01, sz * k.front.half * 0.98, 0.24, 0.07, 0.02); }
+      skirts(Bd, 0.1, wide);
     }
-    if (kit === 2 || kit === 3) {
-      // rear diffuser with fins
-      C.box(rX + 0.12, ry - 0.01, 0, 0.3, 0.025, k.rear.half * 1.7, 0.12);
-      for (let f = -2; f <= 2; f++) C.box(rX + 0.12, ry + 0.03, f * k.rear.half * 0.32, 0.28, 0.08, 0.015);
-    }
-    if (kit === 3) {
-      // bolt-on arch flares over each wheel, painted, and canards on the front bumper's corners
-      for (const ax of [k.fA, k.rA]) for (const sz of [-1, 1]) {
-        const R = k.archR + 0.04, z0 = sz * (k.half - 0.02), z1 = sz * (k.half + wide + 0.03), segs = 10;
-        for (let s = 0; s < segs; s++) {
-          const a0 = Math.PI * (s / segs), a1 = Math.PI * ((s + 1) / segs);
-          const p = (a, r, z) => [ax + Math.cos(a) * r, k.wr + Math.sin(a) * r, z];
-          Pn.hexa([p(a0, R - 0.09, z0), p(a1, R - 0.09, z0), p(a1, R - 0.09, z1), p(a0, R - 0.09, z1), p(a0, R, z0), p(a1, R, z0), p(a1, R, z1), p(a0, R, z1)]);
-        }
-      }
-      for (const sz of [-1, 1]) C.box(fX - 0.18, fy + 0.16, sz * (k.front.half - 0.02), 0.22, 0.015, 0.12, 0.25);
-    }
+    if (kit === 2 || kit === 3) diffuser(Ar, 5, 0.28, 0.08);
+    if (kit === 3) { roundFlares(Bd, wide, false); canards(Ar, 1, 1); }
     if (kit === 4) {
       // rally: mud flaps behind each wheel, a sump guard, a roof light pod
-      for (const ax of [k.fA, k.rA]) for (const sz of [-1, 1]) C.box(ax - k.archR - 0.03, k.wr * 0.75, sz * (k.half - 0.12), 0.01, k.wr * 1.2, 0.3);
-      C.box(k.fA, Math.max(0.08, k.front.y - 0.03), 0, 0.9, 0.015, k.front.half * 1.4);
+      for (const ax of [k.fA, k.rA]) for (const sz of [-1, 1]) Tr.box(ax - k.archR - 0.03, k.wr * 0.75, sz * (k.half - 0.12), 0.01, k.wr * 1.2, 0.3);
+      Tr.box(k.fA, Math.max(0.08, k.front.y - 0.03), 0, 0.9, 0.015, k.front.half * 1.4);
       const rx = k.xMin + k.L * 0.62, ry2 = topAt(rx);
-      C.box(rx, ry2 + 0.06, 0, 0.12, 0.1, k.half * 1.1);
-      for (let l = -3; l <= 3; l += 2) C.box(rx + 0.07, ry2 + 0.06, l * k.half * 0.15, 0.04, 0.09, 0.13);
+      Tr.box(rx, ry2 + 0.06, 0, 0.12, 0.1, k.half * 1.1);
+      for (let l = -3; l <= 3; l += 2) Tr.box(rx + 0.07, ry2 + 0.06, l * k.half * 0.15, 0.04, 0.09, 0.13);
     }
   }
-  return { carbon: C.done(), paint: Pn.done() };
+  // ---------- (v1.2.6) the car's own signature kit
+  if (kit === 5) {
+    const sig = signatureKit(model);
+    let h = sig.seed;
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
+    const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
+    if (sig.family === 'super') {
+      // a deep splitter with endplates and dive planes, side blades ahead of the rear wheels, a tall finned diffuser,
+      // vents in the rear bumper's corners and a ducktail on the deck
+      const sd = 0.3 + r1 * 0.12;
+      Ar.box(fX - sd / 2 + 0.05, fy - 0.022, 0, sd, 0.022, k.front.half * 2.06);
+      for (const sz of [-1, 1]) Ar.box(fX - 0.08, fy + 0.03, sz * k.front.half * 1.03, sd * 0.85, 0.1, 0.02);
+      canards(Ar, 1 + (r2 > 0.45 ? 1 : 0), 1.1);
+      skirts(Bd, 0.11, 0.02);
+      for (const sz of [-1, 1]) Ar.box(k.rA + k.archR + 0.2, k.sill + 0.06, sz * (k.sillHalf + 0.075), 0.38, 0.16, 0.018, 0.32);
+      diffuser(Ar, r3 > 0.5 ? 7 : 5, 0.42, 0.13);
+      for (const sz of [-1, 1]) Tr.box(rX + 0.03, ry + 0.2, sz * k.rear.half * 0.76, 0.05, 0.11, 0.24);
+      ducktail(Bd, 0.05 + r4 * 0.035);
+      if (r4 > 0.5) roundFlares(Bd, 0.03, false);
+    } else if (sig.family === 'euro') {
+      // a three-piece front lip with a canard at each corner, skirts with a blade under them, a four-fin diffuser
+      // between side valances, and a boot-lip ducktail (a roof wing on a hatch)
+      const ld = 0.13 + r1 * 0.06;
+      Ar.box(fX - ld / 2, fy - 0.018, 0, ld, 0.026, k.front.half * 1.2, -0.04);
+      for (const sz of [-1, 1]) Ar.box(fX - ld / 2 - 0.06, fy - 0.01, sz * k.front.half * 0.8, ld, 0.026, k.front.half * 0.42, -0.04);
+      canards(Ar, 1, 0.85);
+      skirts(Bd, 0.09, 0.01);
+      for (const sz of [-1, 1]) Ar.box(skX, k.sill - 0.085, sz * (k.sillHalf + 0.06), skL * 0.9, 0.014, 0.08);
+      diffuser(Ar, 4, 0.3, 0.075);
+      for (const sz of [-1, 1]) Ar.box(rX + 0.12, ry + 0.02, sz * k.rear.half * 0.94, 0.22, 0.05, 0.12);
+      if (k.hatch) roofWing(Ar, 0.26, 0.04); else ducktail(Bd, 0.03 + r2 * 0.025);
+      if (r3 > 0.6) roundFlares(Bd, 0.02, false);
+    } else if (sig.family === 'jdm') {
+      // riveted over-fenders, a splitter on struts with two canards a side, wide skirts to meet the fenders, a
+      // three-fin diffuser and a big roof wing (or ducktail)
+      const wide = 0.06 + r1 * 0.04;
+      roundFlares(Bd, wide, true);
+      Ar.box(fX - 0.14, fy - 0.025, 0, 0.34, 0.022, k.front.half * 2.08);
+      for (const sz of [-1, 1]) Tr.box(fX - 0.06, fy + 0.04, sz * k.front.half * 0.5, 0.015, 0.11, 0.015, -0.4);
+      canards(Ar, 2, 1.15);
+      skirts(Bd, 0.11, wide - 0.01);
+      diffuser(Ar, 3, 0.3, 0.1);
+      if (k.hatch) roofWing(Ar, 0.34 + r2 * 0.1, 0.12); else ducktail(Bd, 0.06);
+    } else if (sig.family === 'offroad') {
+      // square fender flares, a bash plate under the nose, rock sliders on the sills, a bull bar, a roof rack with a
+      // light bar, and mud flaps
+      const wide = 0.05 + r1 * 0.04;
+      squareFlares(Bd, wide);
+      Tr.box(fX - 0.3, Math.max(0.12, fy - 0.03), 0, 0.62, 0.022, k.front.half * 1.4, -0.3);
+      for (const sz of [-1, 1]) Tr.box(skX, k.sill - 0.06, sz * (k.sillHalf + 0.08), skL * 0.95, 0.07, 0.07);
+      for (const sz of [-1, 1]) Tr.box(fX + 0.06, fy + 0.26, sz * k.front.half * 0.42, 0.05, 0.5, 0.05);
+      Tr.box(fX + 0.06, fy + 0.5, 0, 0.05, 0.05, k.front.half * 0.95); Tr.box(fX + 0.06, fy + 0.26, 0, 0.05, 0.05, k.front.half * 0.95);
+      const rx0 = k.xMin + k.L * 0.3, rx1 = k.xMin + k.L * (0.68 + r2 * 0.05), ry2 = Math.max(topAt((rx0 + rx1) / 2), k.roofY) + 0.07;
+      for (const sz of [-1, 1]) Tr.box((rx0 + rx1) / 2, ry2, sz * k.half * 0.72, rx1 - rx0, 0.04, 0.04);
+      for (let c = 0; c < 4; c++) Tr.box(rx0 + (rx1 - rx0) * c / 3, ry2 + 0.02, 0, 0.04, 0.03, k.half * 1.5);
+      Tr.box(rx1 - 0.02, ry2 + 0.07, 0, 0.08, 0.09, k.half * 1.2);
+      for (const ax of [k.fA, k.rA]) for (const sz of [-1, 1]) Tr.box(ax - k.archR - 0.04, k.wr * 0.7, sz * (k.half - 0.1), 0.012, k.wr * 1.1, 0.3);
+      Ar.box(rX + 0.1, ry - 0.01, 0, 0.2, 0.03, k.rear.half * 1.6, 0.2);
+    } else {
+      // vans and estates: a front lip, low skirts, a rear valance and a roof spoiler over the back doors
+      Ar.box(fX - 0.08, fy - 0.02, 0, 0.2, 0.03, k.front.half * 1.92, -0.05);
+      skirts(Bd, 0.12, 0.01, 0.05);
+      Ar.box(rX + 0.09, ry - 0.015, 0, 0.2, 0.05, k.rear.half * 1.9, 0.1);
+      roofWing(Ar, 0.22 + r1 * 0.08, 0.04);
+      if (r2 > 0.5) for (const sz of [-1, 1]) Tr.box(rX + 0.03, ry + 0.16, sz * k.rear.half * 0.8, 0.05, 0.08, 0.18);
+    }
+  }
+  return { aero: Ar.done(), body: Bd.done(), trim: Tr.done() };
 }

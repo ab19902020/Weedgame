@@ -55,8 +55,10 @@ test('v0.76 Enterable 3D garage showroom builds full workshop interior and persi
   // (v0.88: the workshop's parts are merged per material, so it's checked by what's in it, not by mesh count)
   const bay = grg._buildBayMesh(grg.sites[0]);
   const names = new Set(bay.children.map(c => c.name));
-  for (const k of ['clad', 'floor', 'turn', 'lift', 'toolRed', 'tyre', 'chrome', 'steel', 'led', 'graphic', 'shutter', 'sign'])
+  for (const k of ['clad', 'floor', 'turn', 'toolRed', 'tyre', 'chrome', 'steel', 'led', 'graphic', 'shutter', 'sign'])
     assert.ok(names.has('garage:' + k), `workshop must include ${k}`);
+  // (v1.2.6: the 2-post lift is gone, its posts hid the car from the side)
+  assert.ok(!names.has('garage:lift'), 'no lift posts beside the car');
   let tris = 0; for (const c of bay.children) tris += (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3;
   assert.ok(tris > 3000, `expected a detailed workshop (>3000 triangles), got ${tris}`);
   assert.ok(bay.children.length <= 30, `workshop must stay cheap to draw (<=30 meshes), got ${bay.children.length}`);

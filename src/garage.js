@@ -7,6 +7,7 @@
 // tuning with live Speed / Accel / Handling / Braking / Class ratings.
 import * as THREE from 'three/webgpu';
 import { positionLocal, positionWorld, sin, mix, vec3, float, fract, smoothstep } from 'three/tsl';
+import { lightPool } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { F_DRIVE } from './network.js';
 import { cash, spend } from './food.js';
@@ -14,11 +15,27 @@ import { carRatings } from './carPhysics.js';
 import {
   CUSTOM_PAINTS, METAL_PAINTS, CHAMELEON_PAINTS, PAINT_FINISHES, PEARL_COLOURS, TWO_TONE_MODES,
   RIM_STYLES, WHEEL_PAINTS, WINDOW_TINTS, NEON_COLOURS, TUNE_UPGRADES,
-  PLATE_STYLES, SPOILER_STYLES, STANCE_MODES, STRIPE_MODES, HEADLIGHT_TINTS,
+  PLATE_STYLES, SPOILER_STYLES, STANCE_MODES, STRIPE_MODES, HEADLIGHT_TINTS, KIT_PAINTS, RIM_LIPS,
   formatPlateText, defaultCustom, defaultTune, sanitizeTune,
 } from './carCustom.js';
 import { GARAGE_PLOTS } from './garageSites.js';
-import { KIT_STYLES } from './bodyKits.js';
+import { KIT_STYLES, kitName } from './bodyKits.js';
+
+// (v1.2.6) a rim paint's swatch: machined faces over the paint, neo-chrome's oil slick, candy over chrome, and the
+// car's own colours for the colour-matched ones
+function rimSwatch(r, paint, secondary, sw) {
+  const c = r.mode === 3 ? sw(paint) : r.mode === 4 ? sw(secondary ?? 0x121316) : sw(r.hex);
+  if (r.mode === 1) return `conic-gradient(${c} 0 12%,#c9ccd1 12% 25%,${c} 25% 37%,#c9ccd1 37% 50%,${c} 50% 62%,#c9ccd1 62% 75%,${c} 75% 87%,#c9ccd1 87%)`;
+  if (r.mode === 2) return 'linear-gradient(135deg,#6a3cc8,#2f7de0 30%,#25c4b0 55%,#e0b040 80%,#c84a8a)';
+  if (r.mode === 5) return `radial-gradient(circle at 35% 30%,#fff,${c} 35%,#000 110%)`;
+  return c;
+}
+// a two-tone style's swatch, in the car's two colours
+function twoToneSwatch(id, a, b) {
+  return [a, `linear-gradient(180deg,${b} 45%,${a} 45%)`, `linear-gradient(180deg,${a} 55%,${b} 55%)`, `linear-gradient(180deg,${b} 35%,${a} 35%)`,
+    `linear-gradient(90deg,${a} 50%,${b} 50%)`, `linear-gradient(90deg,${a},${b})`, `linear-gradient(180deg,${a},${b})`,
+    `linear-gradient(135deg,${a},${b})`, `linear-gradient(90deg,${b},${a} 35%,${a} 65%,${b})`][id] || a;
+}
 
 export const GARAGE_SEEDS = [
   { id: 'garage-woodley',   name: 'Woodley Mod Shop',         district: 'Woodley',         x: -2820, z: -2140, accent: 0x00d4ff },
@@ -35,6 +52,8 @@ export const GARAGE_SEEDS = [
 ];
 
 const hexCSS = h => '#' + (h & 0xffffff).toString(16).padStart(6, '0');
+// (v1.2.6) the turntable: its centre in the bay (local metres across, front to back) and the height of its top
+const TURNTABLE_Z = 0.7, TURNTABLE_TOP = 0.085;
 
 // Each garage stands on a surveyed plot (garageSites.js, tools/world/place_garages.mjs): an empty yard beside a real
 // road in its district's industrial estate, never in the town centre. The seed point is only a fallback for a
@@ -162,7 +181,7 @@ export class Garage {
     for (const s of this.sites) {
       const d = Math.hypot(s.x - pos.x, s.z - pos.z);
       if (d < 260 && !this.near.has(s.id)) {
-        const y = groundY(s.x, s.z, s.y);
+        const y = this._floorLevel(s, groundY(s.x, s.z, s.y));
         s.y = y;
         const grp = this._buildBayMesh(s);
         grp.position.set(s.x, y, s.z);
@@ -175,6 +194,21 @@ export class Garage {
         this.near.delete(s.id);
       }
     }
+  }
+
+  // (v1.2.6) the floor's height: the highest ground, road or car-park surface anywhere inside the building's footprint
+  // (it was the ground at the plot's centre only, so where the land or a car park's surface rose across the plot it
+  // came up through the floor and the car on the turntable looked sunk into it); a little under it is allowed for
+  _floorLevel(s, y0) {
+    const T = this.G.tiles; if (!T?.ground || !Number.isFinite(y0)) return y0;
+    const c = Math.cos(s.ang), sn = Math.sin(s.ang);
+    let top = -Infinity;
+    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+      const lx = -6.8 + 13.6 * i / 6, lz = -5.6 + 12.6 * j / 6;
+      const h = T.ground(s.x + lx * c - lz * sn, s.z + lx * sn + lz * c, y0 + 0.5);
+      if (Number.isFinite(h) && h < y0 + 1.2 && h > top) top = h;
+    }
+    return Math.max(y0, top + 0.005);
   }
 
   // ---------------------------------------------------------------- The workshop (v0.88)
@@ -347,8 +381,11 @@ export class Garage {
     add(2 * W - 0.6, 0.06, 0.04, 0, 4.2, BZ - 0.24, 'accentGlow');
     // epoxy floor (one plane with the printed logo and bay lines)
     const floor = new THREE.PlaneGeometry(2 * W - 0.4, BZ - FZ - 0.4); floor.rotateX(-Math.PI / 2); floor.translate(0, 0.035, (BZ + FZ) / 2); put('floor', floor);
+    // (v1.2.6) a concrete slab under it, down past the ground: the floor is set level with the highest ground or
+    // car-park surface in the plot (refreshNear), so nothing outside pokes up through it, and its edge shows as a step
+    add(2 * W - 0.4, 0.9, BZ - FZ - 0.4, 0, 0.03 - 0.45, (BZ + FZ) / 2, 'plinth');
     // the LED turntable under the car
-    addCyl(6.0, 0.05, 0, 0.06, 0.7, 'turn', 0, 0, 48);
+    addCyl(6.0, 0.05, 0, TURNTABLE_TOP - 0.025, TURNTABLE_Z, 'turn', 0, 0, 48);
     addRing(3.0, 0.045, 0, 0.09, 0.7, 'accentGlow'); addRing(2.2, 0.02, 0, 0.09, 0.7, 'led');
 
     // ---------------- overhead: steel roof truss, LED panels, the light ring over the car, extraction ducts
@@ -359,11 +396,7 @@ export class Garage {
     add(0.55, 0.42, 12.2, -6.4, H - 0.4, 0.7, 'steel'); // left spray extraction duct
     add(0.55, 0.42, 12.2, 6.4, H - 0.4, 0.7, 'steel'); // right spray extraction duct
 
-    // ---------------- 2-post lift either side of the bay
-    add(0.38, 4.2, 0.44, -4.55, 2.15, 0.4, 'lift'); add(0.38, 4.2, 0.44, 4.55, 2.15, 0.4, 'lift');
-    add(0.78, 0.1, 0.78, -4.55, 0.15, 0.4, 'hazard'); add(0.78, 0.1, 0.78, 4.55, 0.15, 0.4, 'hazard');
-    add(0.52, 0.65, 0.52, -4.55, 0.75, 0.4, 'trim'); add(0.52, 0.65, 0.52, 4.55, 0.75, 0.4, 'trim');
-    add(9.4, 0.22, 0.28, 0, 4.22, 0.4, 'lift');
+    // (v1.2.6) no 2-post lift either side of the bay: its posts stood right beside the car and hid it from the side
 
     // ---------------- left wall: the tool wall
     add(0.04, 1.6, 4.6, -W + 0.24, 2.3, -2.4, 'peg');
@@ -431,6 +464,8 @@ export class Garage {
       clad.colorNode = mix(vec3(0.045, 0.05, 0.058), vec3(0.085, 0.09, 0.1), rib);
       M.clad = clad;
       M.turn = new THREE.MeshStandardNodeMaterial({ color: 0x2a2f38, roughness: 0.2, metalness: 0.65 });
+      // (v1.2.6) the car's underglow lights the turntable and the floor round it, as it does the road (materials.js)
+      M.turn.emissiveNode = lightPool(positionWorld).mul(0.4);
       M.gold = new THREE.MeshStandardNodeMaterial({ color: 0xd8a828, roughness: 0.2, metalness: 0.9 });
       M.window = new THREE.MeshStandardNodeMaterial({ color: 0x1d2a36, roughness: 0.06, metalness: 0.6, emissive: 0x2b3a46 });
       M.peg0 = new THREE.MeshStandardNodeMaterial({ color: 0x3a4048, roughness: 0.6 });
@@ -451,7 +486,7 @@ export class Garage {
       A = {
         accent: new THREE.MeshStandardNodeMaterial({ color: s.accent, roughness: 0.4, metalness: 0.2 }),
         accentGlow: new THREE.MeshBasicNodeMaterial({ color: s.accent }),
-        floor: new THREE.MeshStandardNodeMaterial({ map: fl || null, color: fl ? 0xffffff : 0x1b1f26, roughness: 0.16, metalness: 0.25 }),
+        floor: (() => { const m = new THREE.MeshStandardNodeMaterial({ map: fl || null, color: fl ? 0xffffff : 0x1b1f26, roughness: 0.16, metalness: 0.25 }); m.emissiveNode = lightPool(positionWorld).mul(0.4); return m; })(),
         graphic: new THREE.MeshStandardNodeMaterial({ map: gr || null, color: gr ? 0xffffff : 0xe6eaef, roughness: 0.6 }),
         screen: sc ? new THREE.MeshBasicNodeMaterial({ map: sc }) : M.screen,
         peg: pg ? new THREE.MeshStandardNodeMaterial({ map: pg, roughness: 0.7 }) : M.peg0,
@@ -547,8 +582,12 @@ export class Garage {
 
     // Gently stage the car neatly inside the illuminated showroom bay for crisp colour/rim preview
     const s = this.at;
-    v.x = s.x; v.z = s.z;
-    if (Number.isFinite(s.y)) v.y = s.y + 0.12;
+    // (v1.2.6) re-level the floor now the ground round it is loaded in full, and stand the car on the turntable's top
+    // (8.5 cm up, where its tyres touch: v.y is the car's ground), not 3.5 cm above it, nor in the ground under it
+    const grp = this.near.get(s.id);
+    if (grp && Number.isFinite(s.y)) { const y = this._floorLevel(s, s.y); if (y > s.y + 0.004) { s.y = y; grp.position.y = y; } }
+    v.x = s.x - TURNTABLE_Z * Math.sin(s.ang); v.z = s.z + TURNTABLE_Z * Math.cos(s.ang);   // (on the turntable's centre)
+    if (Number.isFinite(s.y)) v.y = s.y + TURNTABLE_TOP;
     v.heading = s.ang + Math.PI * 0.5;
     if (v.ph) { v.ph.v = 0; v.ph.vx = 0; v.ph.vz = 0; v.ph.w = 0; }
 
@@ -602,6 +641,8 @@ export class Garage {
     if ((this.draft.stance || 0) !== (o.stance || 0)) total += STANCE_MODES[this.draft.stance]?.cost || 0;
     if ((this.draft.stripe || 0) !== (o.stripe || 0)) total += STRIPE_MODES[this.draft.stripe]?.cost || 0;
     if ((this.draft.headlight || 0) !== (o.headlight || 0)) total += HEADLIGHT_TINTS[this.draft.headlight]?.cost || 0;
+    if ((this.draft.kitPaint || 0) !== (o.kitPaint || 0)) total += KIT_PAINTS[this.draft.kitPaint]?.cost || 0;
+    if ((this.draft.rimLip || 0) !== (o.rimLip || 0)) total += RIM_LIPS[this.draft.rimLip]?.cost || 0;
     // Performance tuning upgrade costs (Engine, Exhaust, Brakes, Suspension, Tyres)
     if (this.draftTune) {
       for (const u of TUNE_UPGRADES) {
@@ -870,22 +911,32 @@ body.inGarage #wheel,body.inGarage #speedo,body.inGarage #touch,body.inGarage #b
       pick(n, fpaint === hex && fc.finish === 9, PAINT_FINISHES[9].cost, () => { d.paint = hex; d.finish = 9; }, { swatch: `repeating-linear-gradient(45deg,#111 0 3px,${sw(hex)} 3px 6px)` })), { grid: true, cam: 0 });
     if (key === 's-col') return list('Secondary Colour', CUSTOM_PAINTS.map(p => pick(p.name, fc.secondary === p.hex, 150, () => { d.secondary = p.hex; if (!d.twoTone && !d.stripe) d.twoTone = 1; }, { swatch: sw(p.hex), group: p.cat })), { grid: true, cam: 0 });
     if (key === 'pearl') return list('Pearlescent Sheen', PEARL_COLOURS.map(p => pick(p.name, fc.pearl === p.hex && fc.finish === 2, 120, () => { d.pearl = p.hex; d.finish = 2; }, { swatch: `radial-gradient(circle at 30% 30%,#fff,${sw(p.hex)} 55%)` })), { grid: true, cam: 0 });
-    if (key === 'twotone') return list('Two-Tone Style', TWO_TONE_MODES.map(m => pick(m.name, (fc.twoTone || 0) === m.id, m.cost, () => { d.twoTone = m.id; })), { cam: 0 });
+    if (key === 'twotone') return list('Two-Tone Style', TWO_TONE_MODES.map(m => pick(m.name, (fc.twoTone || 0) === m.id, m.cost, () => { d.twoTone = m.id; },
+      { swatch: twoToneSwatch(m.id, sw(d.paint ?? fpaint), sw(d.secondary ?? fc.secondary ?? 0x121316)) })), { cam: 0 });
     if (key === 'livery') return list('Livery', STRIPE_MODES.map(m => pick(m.name, (fc.stripe || 0) === m.id, m.cost, () => { d.stripe = m.id; },
       { desc: m.id ? `<b>${m.name}</b> · sprayed in your secondary colour (Respray › Secondary Colour)` : 'Plain body' })), { cam: 0 });
     if (key === 'wheels') return list('Wheels', [
-      { label: 'Rim Design', enter: 'rims', desc: 'Sport, mesh, deep, forged and drift designs.' },
-      { label: 'Rim Colour', enter: 'rimcol', desc: 'Paint and plate the rims.' },
+      { label: 'Rim Design', enter: 'rims', desc: 'Sport, mesh, forged, multi-piece, wire, turbofan, deep-dish and concave designs.' },
+      { label: 'Rim Colour', enter: 'rimcol', desc: 'Paint, machine, chrome or colour-match the rims.' },
+      { label: 'Rim Lip', enter: 'rimlip', desc: 'Finish the outer lip on its own: polished, black, gold, chrome or body colour.' },
     ], { cam: 4 });
     if (key === 'rims') return list('Rim Design', RIM_STYLES.map(r => pick(r.name, (fc.rimStyle || 0) === r.id, r.cost, () => { d.rimStyle = r.id; })), { cam: 4 });
-    if (key === 'rimcol') return list('Rim Colour', WHEEL_PAINTS.map(r => pick(r.name, (fc.wheel || 0) === r.id, r.cost, () => { d.wheel = r.id; }, { swatch: sw(r.hex) })), { grid: true, cam: 4 });
+    if (key === 'rimcol') return list('Rim Colour', WHEEL_PAINTS.map(r => pick(r.name, (fc.wheel || 0) === r.id, r.cost, () => { d.wheel = r.id; }, { swatch: rimSwatch(r, fpaint, fc.secondary, sw) })), { grid: true, cam: 4 });
+    if (key === 'rimlip') return list('Rim Lip', RIM_LIPS.map(m => pick(m.name, (fc.rimLip || 0) === m.id, m.cost, () => { d.rimLip = m.id; },
+      { swatch: [null, 'linear-gradient(135deg,#9aa0a8,#fff 50%,#9aa0a8)', '#0b0c0e', 'linear-gradient(135deg,#a86e1c,#f5d27a 50%,#a86e1c)', sw(fpaint), 'linear-gradient(135deg,#c8ccd2,#fff 45%,#8a9099)'][m.id] || 'linear-gradient(135deg,#555,#999)' })), { cam: 4 });
     if (key === 'body') return list('Body & Aero', [
-      { label: 'Body Kits', enter: 'kits', desc: 'Lips, skirts, splitters, diffusers, widebody and rally kits, made for this car.' },
+      { label: 'Body Kits', enter: 'kits', desc: 'Lips, skirts, splitters, diffusers, widebody and rally kits, and a signature kit made for this car.' },
+      { label: 'Kit & Wing Finish', enter: 'kitpaint', desc: 'Spray the kit and wing to match the car, or carbon, gloss black or the two-tone colour.' },
       { label: 'Spoilers', enter: 'spoiler', desc: 'Lips and wings.' },
       { label: 'Ride Height', enter: 'stance', desc: 'Drop it or lift it.' },
       { label: 'Headlights', enter: 'lights', desc: 'Xenon and coloured headlight bulbs.' },
     ], { cam: 0 });
-    if (key === 'kits') return list('Body Kits', KIT_STYLES.map(m => pick(m.name, (fc.kit || 0) === m.id, m.cost, () => { d.kit = m.id; }, { desc: `<b>${m.name}</b> · ${m.desc}` })), { cam: 1 });
+    if (key === 'kits') {
+      const model = this.activeVehicle?.model || '';
+      return list('Body Kits', KIT_STYLES.map(m => { const n = kitName(m.id, model); return pick(n, (fc.kit || 0) === m.id, m.cost, () => { d.kit = m.id; }, { desc: `<b>${n}</b> · ${m.desc}${m.id ? ' · sprayed to match (Kit & Wing Finish)' : ''}` }); }), { cam: 1 });
+    }
+    if (key === 'kitpaint') return list('Kit & Wing Finish', KIT_PAINTS.map(m => pick(m.name, (fc.kitPaint || 0) === m.id, m.cost, () => { d.kitPaint = m.id; },
+      { swatch: [sw(fpaint), `linear-gradient(135deg,${sw(fpaint)} 50%,#111 50%)`, 'repeating-linear-gradient(45deg,#0c0d10 0 3px,#2a2d33 3px 6px)', '#0b0c0e', sw(fc.secondary ?? 0x121316)][m.id], desc: `<b>${m.name}</b> · ${m.desc}` })), { cam: 1 });
     if (key === 'spoiler') return list('Spoilers', SPOILER_STYLES.map(m => pick(m.name, (fc.spoiler || 0) === m.id, m.cost, () => { d.spoiler = m.id; })), { cam: 3 });
     if (key === 'stance') return list('Ride Height', STANCE_MODES.map(m => pick(m.name, (fc.stance || 0) === m.id, m.cost, () => { d.stance = m.id; })), { cam: 1 });
     if (key === 'lights') return list('Headlights', HEADLIGHT_TINTS.map(m => pick(m.name, (fc.headlight || 0) === m.id, m.cost, () => { d.headlight = m.id; }, { swatch: sw(m.hex) })), { cam: 2 });

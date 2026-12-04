@@ -14,13 +14,13 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, int, mix, step, smoothstep, positionGeometry, positionWorld, positionLocal, cameraPosition, length, atan, fract, floor, abs, sin, cos,
-  attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn,
+  attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn, texture,
 } from 'three/tsl';
 import { worldToView } from './surfaces.js';
 import { burntShell } from './burntShell.js';
 import { U } from './env.js';
 import { lightPool } from './materials.js';
-import { customBodyNodes, WHEEL_PAINTS } from './carCustom.js';
+import { customBodyNodes, WHEEL_PAINTS, custTex, CUSTOM_SLOTS, srgbToLinear } from './carCustom.js';
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -474,8 +474,8 @@ export function vehicleMaterial(models) {
   // ---------------- customisation slot (v0.75: encoded in iState.z alongside siren bit, 0 extra vertex buffers)
   const siren = fract(floor(st.z.add(0.5)).mul(0.5)).mul(2);
   const custSlot = floor(st.z.add(0.5).mul(0.5));
-  const cust = customBodyNodes(custSlot, lp, normalWorld, belt, F.w, hw);
-  const paintBase = mix(ic, cust.secCol, cust.twoToneMix);
+  const cust = customBodyNodes(custSlot, lp, normalWorld, belt, F.w, hw, l, hs);
+  const paintBase = cust.mixPaint(ic);
   const paintFinal = mix(paintBase, cust.pearlCol, cust.pearlFactor);
   // ---------------- colour
   let base = mix(vc, paintFinal, paint);
@@ -599,6 +599,20 @@ export const RIM_DESIGNS = [
   [6, 0, 0, 1, 0, 0, 0.11, 1],        // 13 steelie with holes
   [6, 0.55, 0, 1, 0.22, 0, 0, 0],     // 14 twin 6-spoke
   [6, 0.7, 0, 0.8, 0, 0, 0, 0],       // 15 rally 6
+  // (v1.2.6) four more each: the lip's width (of the rim), bolts round a multi-piece lip, how long the holes run
+  // out from the hub (slots), and how concave the face is (shaded darker into the hub, the spokes' sides deeper)
+  [10, 0.3, 0.55, 1, 0, 1, 0, 0, 0.14, 24, 1, 0.3],      // 16 lattice mesh on a bolted two-piece lip
+  [16, 0.55, 0.7, 1, 0, 0, 0, 0, 0.06, 0, 1, 0.15],      // 17 race turbofan: a disc cut by curved slots
+  [16, 0.2, 1.0, 1, 0, 1, 0, 0, 0.1, 0, 1, 0],          // 18 wire wheel: thin laced spokes, crossing
+  [5, 0, 0, 1, 0, 0, 0.1, 0, 0.1, 0, 2.6, 0.2],         // 19 slotted muscle-car dish
+  [5, 0.62, 0, 0.3, 0, 0, 0, 0, 0.1, 0, 1, 0.1],        // 20 drag five-spoke, tapering hard to the rim
+  [8, 0.3, 0, 2.2, 0, 0, 0, 0, 0.06, 0, 1, 0],          // 21 classic eight-spoke rally wheel, flaring at the rim
+  [6, 0.36, 0, 0.9, 0.12, 0, 0, 0, 0.22, 20, 1, 0.55],  // 22 stepped-lip three-piece: split spokes, deep lip, bolts
+  [6, 0.4, 0, 1.35, 0, 0, 0, 0, 0.08, 0, 1, 0.35],      // 23 forged race six-spoke
+  [10, 0.5, 0, 0.75, 0.14, 0, 0, 0, 0.08, 0, 1, 0.7],   // 24 concave split ten
+  [5, 0.2, 0, 1.25, 0, 0, 0, 0, 0.07, 0, 1, 0.8],       // 25 floating five-spoke, deep concave
+  [10, 0.3, 0.75, 0.7, 0, 0, 0, 0, 0.08, 0, 1, 0.6],    // 26 directional forged blades
+  [4, 0.62, 0.35, 1.3, 0, 0, 0, 0, 0.26, 0, 1, 0.2],    // 27 deep-dish 'banana' four-spoke
 ];
 export function wheelGeometry() {
   const V = (r, y) => new THREE.Vector2(r, y);
@@ -620,40 +634,83 @@ export function wheelMaterial() {
   const face = step(0.3, abs(p.z));
   // (v0.91) each design from a table (RIM_DESIGNS): spokes, their width, a twist with radius (turbine and directional),
   // a taper (narrower or wider towards the rim), a split down each spoke (negative: only near the hub, a Y), a cross
-  // mesh (both twists at once), round holes in a solid face (disc and steelie), and plain steel
+  // mesh (both twists at once), round holes in a solid face (disc and steelie), and plain steel; (v1.2.6) the lip's
+  // width, bolts round it, slots, and a concave face
   const RA = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[0], d[1], d[2], d[3])), 'vec4');
   const RB = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[4], d[5], d[6], d[7])), 'vec4');
-  const di = int(design.clamp(0, RIM_DESIGNS.length - 1)), PA = RA.element(di), PB = RB.element(di);
+  const RC = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[8] ?? 0.07, d[9] ?? 0, d[10] ?? 1, d[11] ?? 0)), 'vec4');
+  const di = int(design.clamp(0, RIM_DESIGNS.length - 1)), PA = RA.element(di), PB = RB.element(di), PC = RC.element(di);
   const nSp = PA.x, rr = r.div(rim.max(0.05));
   const sw = PA.y.mul(mix(float(1), PA.w, rr.clamp(0, 1)));
   const spokeAt = tw => step(abs(fract(a.add(tw.mul(rr.sub(0.5))).mul(nSp)).sub(0.5)).mul(2), sw);
   const sp = abs(fract(a.add(PA.z.mul(rr.sub(0.5))).mul(nSp)).sub(0.5)).mul(2);   // 0 at spoke centre
   const splitW = abs(PB.x), ySplit = step(0.001, splitW).mul(step(sp, splitW)).mul(mix(float(1), step(r, rim.mul(0.7)), step(PB.x, 0)));
   const meshed = spokeAt(PA.z).max(spokeAt(PA.z.negate()));
-  // holes: round, nSp of them on a circle at 62% of the rim, in an otherwise solid face
-  const arc = fract(a.mul(nSp)).sub(0.5).mul(6.2832).mul(r).div(nSp), hole = step(length(vec2(arc, r.sub(rim.mul(0.62)))), PB.z.mul(rim));
+  // holes: round (or run out into slots), nSp of them on a circle at 62% of the rim, in an otherwise solid face
+  const arc = fract(a.mul(nSp)).sub(0.5).mul(6.2832).mul(r).div(nSp), hole = step(length(vec2(arc, r.sub(rim.mul(0.6)).div(PC.z))), PB.z.mul(rim));
   const solid = step(0.001, PB.z);
   const spoke = mix(mix(step(sp, sw), meshed, PB.y).mul(float(1).sub(ySplit)), float(1).sub(hole), solid);
   const inRim = step(r, rim.mul(0.96));
+  const lipIn = rim.mul(float(0.96).sub(PC.x));
   const gap = inRim.mul(face).mul(step(rim.mul(0.2), r)).mul(float(1).sub(spoke));
   // behind the spokes: brake disc, and a caliper fixed at the rear-top of the hub
   const disc = gap.mul(step(r, rim.mul(0.82)));
   const cal = disc.mul(step(abs(aw.sub(0.62)), 0.06)).mul(step(rim.mul(0.52), r));
   const steel = PB.w;
-  // Decode wheel paint index (0..7) and base flags (0..3: 1=red caliper, 2=burnt) from iw.w
+  // (v1.2.6) iWheel.w: base flags (0..3: 1 red caliper, 2 burnt) + rim paint x 4 + the car's customisation slot x 1024
   const wCode = floor(iw.w.add(0.5));
-  const wPaint = floor(wCode.div(4));
-  const wFlag = wCode.sub(wPaint.mul(4));
+  const wSlot = floor(wCode.div(1024));
+  const wRest = wCode.sub(wSlot.mul(1024));
+  const wPaint = floor(wRest.div(4));
+  const wFlag = wRest.sub(wPaint.mul(4));
   const wColArr = uniformArray(WHEEL_PAINTS.map(w => new THREE.Vector4(w.rgb[0], w.rgb[1], w.rgb[2], w.metal)), 'vec4');
-  const wRghArr = uniformArray(WHEEL_PAINTS.map(w => w.rough), 'float');
+  const wRghArr = uniformArray(WHEEL_PAINTS.map(w => new THREE.Vector4(w.rough, w.mode || 0, 0, 0)), 'vec4');
   const wp = wColArr.element(int(wPaint.clamp(0, WHEEL_PAINTS.length - 1)));
-  const wr = wRghArr.element(int(wPaint.clamp(0, WHEEL_PAINTS.length - 1)));
+  const wr4 = wRghArr.element(int(wPaint.clamp(0, WHEEL_PAINTS.length - 1))), wr = wr4.x, wMode = wr4.y;
+  const isMode = k => step(k - 0.5, wMode).mul(step(wMode, k + 0.5));
+  // the car's own colours, from its customisation slot (carCustom.js): its paint, its two-tone colour and the lip
+  const su = wSlot.clamp(0, CUSTOM_SLOTS - 1).add(0.5).div(CUSTOM_SLOTS);
+  const bodyCol = srgbToLinear(texture(custTex, vec2(su, float(7 / 8))).xyz);
+  const secCol = srgbToLinear(texture(custTex, vec2(su, float(1 / 8))).xyz);
+  const lipMode = texture(custTex, vec2(su, float(5 / 8))).w.mul(255).mul(step(0.5, wSlot));
+  const isLip = k => step(k - 0.5, lipMode).mul(step(lipMode, k + 0.5));
+  // machined face: the spokes' faces cut back to bright alloy (fine circular tool marks), their sides and the pockets
+  // between them left in the paint
+  const tool = fract(r.mul(160)).mul(0.12).add(0.88);
+  const machFace = mix(float(1).sub(smoothstep(sw.mul(0.45), sw.mul(0.75), sp)), float(1), solid).mul(step(rim.mul(0.12), r));
+  // neo-chrome: an oil-slick sweep from violet through blue and teal to gold, running with the viewing angle
+  const vD = normalize(cameraPosition.sub(positionWorld)), ndv = abs(dot(normalWorld, vD));
+  const hue = fract(ndv.mul(0.9).add(rr.mul(0.35)).add(aw.mul(0.5)));
+  const slick = vec3(cos(hue.mul(6.2832)), cos(hue.add(0.33).mul(6.2832)), cos(hue.add(0.67).mul(6.2832))).mul(0.32).add(0.42);
+  let paintCol = wp.xyz;
+  paintCol = mix(paintCol, bodyCol, isMode(3));
+  paintCol = mix(paintCol, secCol, isMode(4));
+  paintCol = mix(paintCol, slick, isMode(2));
+  paintCol = mix(paintCol, wp.xyz.mul(float(0.55).add(pow(float(1).sub(ndv), 2).mul(1.4))), isMode(5));   // (candy: deep face-on, bright at the edges)
+  paintCol = mix(paintCol, vec3(0.66, 0.67, 0.7).mul(tool), isMode(1).mul(machFace));
   const stockAlloy = mix(vec3(0.6, 0.61, 0.63), vec3(0.42), steel);
-  const alloy = mix(stockAlloy, wp.xyz, step(0.5, wPaint)).mul(float(1).sub(step(r, rim.mul(0.12)).mul(0.5)));
+  // concave: the face dishes into the hub (darker there), and the spokes' sides fall away into shadow
+  const dish = mix(float(1), smoothstep(0.1, 0.95, rr).mul(0.45).add(0.55), PC.w).mul(float(1).sub(smoothstep(sw.mul(0.7), sw, sp).mul(PC.w).mul(0.35).mul(float(1).sub(solid))));
+  // the hub: five lug nuts and a centre cap
+  const lugArc = fract(a.mul(5)).sub(0.5).mul(6.2832).mul(r).div(5);
+  const lug = step(length(vec2(lugArc, r.sub(rim.mul(0.19)))), rim.mul(0.032)).mul(float(1).sub(steel)).mul(float(1).sub(eqf(design, 4)));
+  const cap = step(r, rim.mul(0.1)).mul(float(1).sub(eqf(design, 4)));
+  const alloy0 = mix(stockAlloy, paintCol, step(0.5, wPaint)).mul(float(1).sub(step(r, rim.mul(0.12)).mul(0.5))).mul(dish);
+  const alloy = mix(mix(alloy0, vec3(0.5, 0.52, 0.55), lug), mix(vec3(0.02), vec3(0.55), step(rim.mul(0.075), r)), cap.mul(step(0.5, wPaint).add(step(0.001, PC.w)).min(1)));
   const burntW = step(1.5, wFlag);   // (a burnt-out car: vehicles.js)
-  const gapCol = mix(mix(vec3(0.015), vec3(0.18), disc), mix(vec3(0.03), vec3(0.45, 0.02, 0.02), step(0.5, wFlag).mul(float(1).sub(burntW))), cal);
-  const lip = step(rim.mul(0.93), r).mul(inRim);
-  const lipCol = mix(vec3(0.7), wp.xyz.mul(1.15).min(vec3(0.95)), step(0.5, wPaint));
+  // (v1.2.6: a steel-grey disc, darker than it was, so the spokes stand out against what's behind them)
+  const gapCol = mix(mix(vec3(0.012), vec3(0.075).mul(float(0.85).add(step(0.5, fract(r.mul(30))).mul(0.15))), disc), mix(vec3(0.03), vec3(0.45, 0.02, 0.02), step(0.5, wFlag).mul(float(1).sub(burntW))), cal);
+  const lip = step(lipIn, r).mul(inRim);
+  // bolts round a multi-piece lip
+  const bArc = fract(a.mul(PC.y.max(1))).sub(0.5).mul(6.2832).mul(r).div(PC.y.max(1));
+  const bolt = step(length(vec2(bArc, r.sub(lipIn.add(rim.mul(0.03))))), rim.mul(0.014)).mul(step(0.5, PC.y)).mul(lip);
+  let lipCol = mix(vec3(0.7), paintCol.mul(1.15).min(vec3(0.95)), step(0.5, wPaint));
+  lipCol = mix(lipCol, vec3(0.8, 0.82, 0.85).mul(tool), isLip(1).max(isMode(1).mul(isLip(0))));
+  lipCol = mix(lipCol, vec3(0.02), isLip(2));
+  lipCol = mix(lipCol, vec3(0.78, 0.52, 0.14), isLip(3));
+  lipCol = mix(lipCol, bodyCol, isLip(4));
+  lipCol = mix(lipCol, vec3(0.92, 0.93, 0.95), isLip(5));
+  lipCol = mix(lipCol, vec3(0.75, 0.76, 0.78), bolt);
   const tyre = vec3(0.022).mul(float(1).add(eqf(design,4).mul(step(.85,r)).mul(step(.52,fract(a.mul(42)))).mul(.40))).mul(float(1).add(step(0.86, r).mul(step(r, 0.9)).mul(step(0.5, fract(a.mul(36)))).mul(0.6)));
   const wheelCol = mix(tyre, mix(mix(alloy, gapCol, gap), lipCol, lip), inRim);
   // burnt: the rubber gone to grey ash and wire, the rim blackened and rusting
@@ -662,8 +719,11 @@ export function wheelMaterial() {
   // Open spoke gaps on cycles and dirt bikes, retaining the brake rotor near the axle.
   m.opacityNode = float(1).sub(eqf(design, 4).mul(gap).mul(step(.31,r)));   // (design 4: a cycle's open spokes)
   m.alphaTest=.45;
-  const rimMetal = mix(float(0.85), wp.w, step(0.5, wPaint));
-  const rimRough = mix(float(0.28), wr, step(0.5, wPaint));
+  // the lip and a machined face are bare polished alloy; chrome and gold lips mirror-bright, a black lip glossy
+  const shinyLip = lip.mul(isLip(1).add(isLip(3)).add(isLip(5)).add(isMode(1).mul(isLip(0))).min(1));
+  const machined = isMode(1).mul(machFace).mul(float(1).sub(lip));
+  const rimMetal = mix(mix(mix(float(0.85), wp.w, step(0.5, wPaint)), float(0.92), machined.max(shinyLip)), float(0.3), lip.mul(isLip(2).add(isLip(4)).min(1)));
+  const rimRough = mix(mix(mix(float(0.28), wr, step(0.5, wPaint)), float(0.16), machined), float(0.08), shinyLip);
   m.metalnessNode = inRim.mul(float(1).sub(gap.mul(0.6))).mul(rimMetal).mul(float(1).sub(burntW.mul(0.8)));
   m.roughnessNode = mix(mix(float(0.92), mix(rimRough, float(0.5), gap), inRim), float(0.95), burntW);
   return m;
