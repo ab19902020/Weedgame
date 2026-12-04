@@ -177,6 +177,8 @@ const pcurve = x => Math.max(0.12, Math.min(1, 1.55 * x - 0.55 * x * x * x));
 // lateral force fraction against slip angle (peak near 8 degrees, gentle fall-off when sliding)
 const pac = al => Math.sin(1.35 * Math.atan(9.5 * al));
 
+// (v1.2.8) a car's collision samples round its outline, as fractions of its half-length and half-width (collide)
+const SAMPLE_X = [1, 1, -1, -1, 1, -1, 0, 0, 0.5, 0.5, -0.5, -0.5], SAMPLE_Z = [1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 1, -1];
 export class CarDynamics {
   constructor(G) {
     this.G = G;
@@ -528,17 +530,27 @@ export class CarDynamics {
     const hl = P.L / 2, hw = P.W / 2;
     const cgx = P.cgx, gx = v.x + fx * cgx, gz = v.z + fz * cgx;
     let worst = 0;
-    const toWorld = (lx, lz) => [v.x + fx * lx + rx * lz, v.z + fz * lx + rz * lz];
-    const local = (x, z) => { const dx = x - v.x, dz = z - v.z; return [dx * fx + dz * fz, dx * rx + dz * rz]; };
-    const samples = [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [-hl, 0], [0, hw], [0, -hw], [hl * 0.5, hw], [hl * 0.5, -hw], [-hl * 0.5, hw], [-hl * 0.5, -hw]];
-    const contacts = [];
+    // (v1.2.8) the car's twelve sample points round its outline, in the world, worked out once (they were made again,
+    // each as a new array, for every wall and building near the car: ~110 KB of garbage a frame while driving), and
+    // the contacts list reused: nothing holds on to it after this
+    const SW = this._sw ||= new Float64Array(24), vx0 = v.x, vz0 = v.z;
+    for (let k = 0; k < 12; k++) { const lx = SAMPLE_X[k] * hl, lz = SAMPLE_Z[k] * hw; SW[k * 2] = vx0 + fx * lx + rx * lz; SW[k * 2 + 1] = vz0 + fz * lx + rz * lz; }
+    const contacts = this._contacts ||= []; contacts.length = 0;
+    // building corners poking into the car's sides (and the broken jambs of a hole the car's gone into)
+    const corner = (x, z) => {
+      const dx = x - vx0, dz = z - vz0, lx = dx * fx + dz * fz, lz = dx * rx + dz * rz;
+      if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) return;
+      const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
+      if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]);
+      else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
+    };
     for (const c of this.cand) {
       const n0 = contacts.length;
       if (c.b && c.b.broken) continue;
       if (c.k === 'poly') {
         const { P: Q, s, n } = c;
-        for (const [lx, lz] of samples) {
-          const [x, z] = toWorld(lx, lz);
+        for (let k = 0; k < 24; k += 2) {
+          const x = SW[k], z = SW[k + 1];
           if (!pointInRing(Q, s, n, x, z)) continue;
           // (v1.2) in a hole knocked through the wall: the room behind it holds the car, not the outside wall
           if (c.bd) { const pc = this.G.buildingDamage.pocket(c.bd, x, z); if (pc === FREE) continue; if (pc) { contacts.push([x, z, pc[0], pc[1], pc[2] + 0.01, pc[3] ? { back: pc[3] } : null]); continue; } }
@@ -552,21 +564,13 @@ export class CarDynamics {
           const d = Math.sqrt(best) || 1e-4;
           if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01, c]);
         }
-        // building corners poking into the car's sides (and the broken jambs of a hole the car's gone into)
-        const corner = (x, z) => {
-          const [lx, lz] = local(x, z);
-          if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) return;
-          const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
-          if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]);
-          else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
-        };
         for (let i = 0; i < n; i++) corner(Q[(s + i) * 2], Q[(s + i) * 2 + 1]);
-        if (c.bd) for (const b of c.bd) if (b.D > 0.35) for (const sg of [-1, 1]) corner(b.cx + b.tx * sg * b.hwIn, b.cz + b.tz * sg * b.hwIn);
+        if (c.bd) for (const b of c.bd) if (b.D > 0.35) for (let sg = -1; sg <= 1; sg += 2) corner(b.cx + b.tx * sg * b.hwIn, b.cz + b.tz * sg * b.hwIn);
       } else if (c.k === 'wall') {
         const { P: Q, s } = c, ax = Q[s * 2], az = Q[s * 2 + 1], ex = Q[s * 2 + 2] - ax, ez = Q[s * 2 + 3] - az, L2 = ex * ex + ez * ez || 1;
         const T = c.T || 0.16;
-        for (const [lx, lz] of samples) {
-          const [x, z] = toWorld(lx, lz);
+        for (let k = 0; k < 24; k += 2) {
+          const x = SW[k], z = SW[k + 1];
           let t = ((x - ax) * ex + (z - az) * ez) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
           const px = ax + ex * t, pz = az + ez * t, d = Math.hypot(x - px, z - pz);
           if (d < T) {
@@ -576,19 +580,15 @@ export class CarDynamics {
             contacts.push([x, z, nx0 * side, nz0 * side, T - sd]);
           }
         }
-        for (const [x, z] of [[ax, az], [ax + ex, az + ez]]) {
-          const [lx, lz] = local(x, z); if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) continue;
-          const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
-          if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]); else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
-        }
+        corner(ax, az); corner(ax + ex, az + ez);   // (the wall's two ends: the same test as a building's corners)
       } else {
         // post: circle against the car's box
-        const [lx, lz] = local(c.x, c.z);
+        const ddx = c.x - vx0, ddz = c.z - vz0, lx = ddx * fx + ddz * fz, lz = ddx * rx + ddz * rz;
         const qx = Math.max(-hl, Math.min(hl, lx)), qz = Math.max(-hw, Math.min(hw, lz));
         const dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
         if (d < c.r && d > 1e-4) {
           const nlx = -dx / d, nlz = -dz / d;     // push the car away from the post
-          const [x, z] = toWorld(qx, qz);
+          const x = vx0 + fx * qx + rx * qz, z = vz0 + fz * qx + rz * qz;
           contacts.push([x, z, fx * nlx + rx * nlz, fz * nlx + rz * nlz, c.r - d]);
         } else if (d <= 1e-4) {
           const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
@@ -620,12 +620,12 @@ export class CarDynamics {
             if (r && r.pass > 0) { pass = raceMe ? Math.max(r.pass, 0.6) : r.pass; broke = cc; }
           }
         }
-        const before = [ph.vx, ph.vz];
+        const bvx = ph.vx, bvz = ph.vz;
         // (a driven car glancing off a wall slides along it and keeps most of its speed; a square hit still stops it)
         const vt = byPlayer ? this.pointVel(ph, r0x, r0z, -nz, nx) : 0;
         worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn * (1 - pass), pass ? 0 : byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
         if (pass) this.events.push({ x, z, speed: -vn });
-        this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
+        this.kick(v, ph.vx - bvx, ph.vz - bvz, fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
       }
       if (pass) continue;

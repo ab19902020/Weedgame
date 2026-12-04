@@ -67,7 +67,8 @@ export class Skatepark {
   // world <-> plaza frame
   local(x, z) { return [x - this.P.x, z - this.P.z]; }
   world(a, b) { return [this.P.x + a, this.P.z + b]; }
-  near(x, z, pad = 0) { const [a, b] = this.local(x, z); return Math.abs(a) < this.P.W / 2 + this.P.apron + pad && Math.abs(b) < this.P.D / 2 + this.P.apron + pad; }
+  // (v1.2.8: no array made: every ground query in the county asks this)
+  near(x, z, pad = 0) { const P = this.P; return Math.abs(x - P.x) < P.W / 2 + P.apron + pad && Math.abs(z - P.z) < P.D / 2 + P.apron + pad; }
   // a piece's own frame from the plaza's (quarter turns: q=1 turns its +x to the plaza's +z)
   pieceLocal(p, a, b) {
     const da = a - p.x, db = b - p.z;

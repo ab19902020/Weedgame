@@ -24,3 +24,12 @@ test('v1.2.8 a cloned or copied texture gets its own transform, from its own val
   const d = new THREE.Texture(); d.updateMatrix(); d.copy(t); d.updateMatrix();
   assert.equal(d.matrix.elements[0], 4, 'after copy() the copied values are used');
 });
+
+test('v1.2.8 the shadow pass\'s stand-in material takes each caster\'s alphaTest without bumping its version', () => {
+  const m = new THREE.Material(); m.isShadowPassMaterial = true; const v0 = m.version;
+  m.alphaTest = 0.5; m.alphaTest = 0; m.alphaTest = 0.45;
+  assert.equal(m.version, v0); assert.equal(m.alphaTest, 0.45);
+  const n = new THREE.Material(), w0 = n.version;
+  n.alphaTest = 0.5; assert.equal(n.version, w0 + 1, 'any other material still notices alphaTest crossing zero');
+  n.alphaTest = 0.4; assert.equal(n.version, w0 + 1);
+});

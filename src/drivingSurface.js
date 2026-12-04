@@ -23,10 +23,13 @@ export function buildSurfaceIndex(data) {
   }
   return {P,types,grid};
 }
+// (v1.2.8: no empty array made for a cell without roads, and indexed loops: these run for every wheel and every
+// foot, every frame, and their garbage added up to collection pauses)
 export function sampleSurfaces(index,x,z,out) {
   const list=index.grid.get(Math.floor(x/CELL)*65536+Math.floor(z/CELL));
-  for(const i of list||[]){
-    const y=triangleHeight(index.P,i,x,z);if(y!==null)out.push(y);
+  if(!list)return;
+  for(let k=0;k<list.length;k++){
+    const y=triangleHeight(index.P,list[k],x,z);if(y!==null)out.push(y);
   }
 }
 // Prefer the uppermost surface at the current driving level. Do not climb a flyover
@@ -34,7 +37,8 @@ export function sampleSurfaces(index,x,z,out) {
 export function chooseSurface(terrain,surfaces,ref) {
   if(!Number.isFinite(ref))return terrain;
   let best=null, distance=Infinity;
-  for(const y of surfaces){
+  for(let k=0;k<surfaces.length;k++){
+    const y=surfaces[k];
     if(!Number.isFinite(y)||y>ref+1.8)continue;
     const d=Math.abs(y-ref);
     if(d<distance){best=y;distance=d;}
@@ -44,7 +48,8 @@ export function chooseSurface(terrain,surfaces,ref) {
   // support the tyre on the uppermost visible surface at that level instead of sinking through it.
   if(best!==null){
     let top=best;
-    for(const y of surfaces){
+    for(let k=0;k<surfaces.length;k++){
+      const y=surfaces[k];
       if(!Number.isFinite(y)||y<=top)continue;
       if(y<=best+0.9 && y<=ref+1.6)top=y;
     }
