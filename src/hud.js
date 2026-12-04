@@ -428,7 +428,7 @@ export class Hud {
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       this.atlasUI.mini(c, me, scale, (S / 2) / scale, rot);   // (v0.97) the atlas's places, never piled up (atlasUI.js)
-      G.cashVans?.drawMini(c, me, scale, (S / 2) / scale, -rot);   // (v0.95) a cash truck on its rounds: the yellow £
+      // (v1.3.4: cash trucks aren't tracked on the maps any more)
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
       if (RC?.race) drawRace(c, RC.race, { px: 1 / scale, rot: -rot });   // (raceMap.js: the route, numbered checkpoints, the others)
@@ -437,10 +437,12 @@ export class Hud {
         const f = Math.floor(performance.now() / 320) % 2; c.beginPath(); c.arc(W.last.x, W.last.z, W.searchR(), 0, 7);
         c.fillStyle = f ? 'rgba(255,45,45,0.14)' : 'rgba(45,95,255,0.14)'; c.fill(); c.lineWidth = 2 / scale; c.strokeStyle = f ? '#ff5050' : '#5080ff'; c.stroke();
       }
-      const reach = R / scale;
+      const reach = R / scale, chasers = W?.level ? W.units : null;
       for (const v of G.traffic.list) {
         if (Math.abs(v.x - me.x) > reach || Math.abs(v.z - me.z) > reach) continue;
-        const kind = v.hidden ? null : v.kind === 'police' ? 'police' : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : null;   // (v1.3.1: the buses run but aren't shown)
+        // (v1.3.4) the police only when they're after you and close (300 m): no patrols tracked round the county
+        const chasing = v.kind === 'police' && chasers?.includes(v) && Math.hypot(v.x - me.x, v.z - me.z) < 300;
+        const kind = v.hidden ? null : v.kind === 'police' ? (chasing ? 'police' : null) : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : null;   // (v1.3.1: the buses run but aren't shown)
         if (kind) siteIcon(c, v.x, v.z, kind, (v.kerb ? 9 : 7) / scale, -rot, v.siren && (Math.floor(performance.now()/350)%2) ? '#b44751' : v === G.taxis?.job?.v ? '#1fa36a' : undefined);
       }
     });

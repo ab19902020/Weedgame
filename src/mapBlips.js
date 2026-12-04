@@ -1,7 +1,7 @@
 // (v0.97) Everything the Road Atlas and the minimap can show, in one place: the categories of the map's legend (what
 // each is called, its icon, how important it is, from which zoom it shows), and every point of interest the game has
 // gathered into "blips" from the systems that own them (races, drone races, garages, banks and cash machines, shops,
-// food, hotels, petrol, stations, bus stops, fishing lakes, beaches, farms, houses, missions, your cars, cash trucks).
+// food, hotels, petrol, stations, bus stops, fishing lakes, beaches, farms, houses, missions, your cars).
 // Plus the pure helpers the atlas's controls use: icons kept from piling on top of each other (the more important one
 // wins and carries a count of what it hides), zooming about a point, picking what's under a finger or a cursor.
 import { COASTAL_BEACHES } from './island.js';
@@ -14,9 +14,8 @@ export const CATS = [
   { key: 'safe', label: 'Your places', icon: 'nice', pri: 95, minS: 0, label0: 0.02 },
   { key: 'races', label: 'Street races', icon: 'race', pri: 80, minS: 0, label0: 0.03 },
   { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
-  { key: 'cash', label: 'Cash trucks', icon: 'cash', pri: 78, minS: 0, label0: 0.05, live: true },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
-  { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
+  { key: 'vehicles', label: 'Your cars', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
   { key: 'drone', label: 'Drone races', icon: 'drone', pri: 62, minS: 0.02, label0: 0.06 },
   { key: 'banks', label: 'Banks', icon: 'bank', pri: 58, minS: 0.03, label0: 0.09 },
   { key: 'tech', label: 'TechZone', icon: 'gadget', pri: 52, minS: 0.03, label0: 0.09 },
@@ -91,20 +90,16 @@ export function staticBlips(G) {
   for (const f of FARMS) add({ id: 'farm' + f[0], cat: 'farms', icon: 'farm', x: f[1], z: f[2], name: f[0] + ' Farm', sub: 'Farm · a backhoe in the yard' });
   return out;
 }
-// the blips that move, or come and go: your cars, the police, the taxi you called, cash trucks on their rounds
+// the blips that move, or come and go: your cars and the taxi you called (v1.3.4: not the police, shown on the
+// minimap only when they're chasing you and close, nor the cash trucks: neither is tracked round the county)
 export function liveBlips(G) {
   const out = [];
   for (const v of G.traffic?.list || []) {
     if (v.hidden) continue;
     const taxi = v === G.taxis?.job?.v, mine = v.owner || v.free || v.kerb;
-    if (v.kind === 'police') out.push({ id: 'v' + v.id, cat: 'vehicles', icon: 'police', x: v.x, z: v.z, name: 'Police', sub: v.siren ? 'Lights on' : 'On patrol', small: true, siren: !!v.siren });
-    else if (taxi) out.push({ id: 'v' + v.id, cat: 'vehicles', icon: 'car', x: v.x, z: v.z, name: v.kerb ? 'Your Kerb ride' : 'Your taxi', sub: v.plate || '', accent: '#1fa36a' });
+    if (v.kind === 'police') continue;
+    if (taxi) out.push({ id: 'v' + v.id, cat: 'vehicles', icon: 'car', x: v.x, z: v.z, name: v.kerb ? 'Your Kerb ride' : 'Your taxi', sub: v.plate || '', accent: '#1fa36a' });
     else if (mine) out.push({ id: 'v' + v.id, cat: 'vehicles', icon: 'car', x: v.x, z: v.z, name: v.owner ? v.owner + '’s car' : 'Your car', sub: v.def?.name || v.model || '' });
-  }
-  for (const c of G.cashVans?.list || []) {
-    if (c.state === 'leaving') continue;
-    const run = c.state === 'flee' || c.state === 'stopping';
-    out.push({ id: 'van' + (c.id ?? c.v.id), cat: 'cash', icon: 'cash', x: c.v.x, z: c.v.z, name: 'Armoured cash truck', sub: run ? 'On the run!' : c.state === 'open' ? 'Back doors open' : 'On its rounds', accent: run ? '#e0262b' : undefined });
   }
   return out;
 }

@@ -191,6 +191,7 @@ export class Phone {
       ${G.karting ? `<small>Karting · Apex Karting, arrive and drive</small><div class="phList">${G.karting.list().map(k => { const r = rec['kart-' + k.id]; return `<div class="phRow"><span>${esc(k.name)}<br><small>${k.indoor ? 'Indoor' : 'Outdoor'} · ${esc(k.town)} · ${Math.round(k.length)} m · ${k.laps} laps · £${k.price}${r?.lap ? ' · best lap ' + r.lap.toFixed(2) + 's' : ''}</small></span>
         <div class="phPair"><button class="phGo" data-act="kartGo" data-arg="${k.id}">Race now</button><button class="phGo ghost" data-act="kartNav" data-arg="${k.id}">Route</button></div></div>`; }).join('')}</div>` : ''}
       ${C.length ? `<small>Your races</small><div class="phList">${C.map(v => row(v, true)).join('')}</div>` : ''}
+      ${(G.motocross?.venues || []).length ? `<small>Motocross · scramblers on dirt, you're given a bike${inCar ? ' (bring a scrambler, or come on foot)' : ''}</small><div class="phList">${G.motocross.venues.map(v => row(v, false)).join('')}</div>` : ''}
       ${[['circuit', 'Circuits · laps round the streets'], ['sprint', 'Sprints · point to point'], ['p2p', 'A to B · no set route: any roads you like, first one there wins'], ['drag', 'Drag races · a quarter mile, standing start'], ['timeattack', 'Time attack · you against the clock, gold silver bronze']].map(([k, title]) => {
         const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
         return list.length ? `<small>${title}</small><div class="phList">${list.map(v => row(v, false)).join('')}</div>` : '';
