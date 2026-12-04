@@ -7,9 +7,10 @@
 // and glass and all; windows in the hole burst into glass and their frames; the bricks themselves go in, the dust
 // comes out.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, uv, vec3, float, fract, sin, floor, step, abs, mix, select } from 'three/tsl';
+import { Fn, attribute, uv, vec3, float, fract, sin, floor, step, abs, mix, select, positionWorld } from 'three/tsl';
+import { lightPool } from './materials.js';
 import { U } from './env.js';
-import { jagHalfW, jagTop, outline, breachSize, blastSize, inBreach, pocketContact, FREE, THROUGH_SPEED, META_N } from './breachShape.js';
+import { jagHalfW, jagTop, outline, breachSize, blastSize, inBreach, blastIn, cellHash, BRICK_L, BRICK_H, CELL_JIT, pocketContact, FREE, THROUGH_SPEED, META_N } from './breachShape.js';
 
 const SLOTS = 4, MAXB = 14, WALL_T = 0.3;
 const h1 = Fn(([x]) => fract(sin(x.mul(12.9898)).mul(43758.5453)));
@@ -25,6 +26,13 @@ function doorMaterial() {
   const plate = step(abs(u.x.sub(0.5)), 0.12).mul(step(abs(u.y.sub(0.47)), 0.02));
   m.colorNode = mix(mix(rgb, vec3(0.03, 0.035, 0.04), glass), vec3(0.55, 0.42, 0.16), plate);
   m.metalnessNode = plate.mul(0.8);
+  return m;
+}
+// (v1.2.9) the inside of a room a blast opened: no sky gets in there (the standard material lit it with the sky's
+// blue, and dark colours came out navy), only what daylight comes in through the hole, and the fire's light
+function insideMaterial() {
+  const m = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.colorNode = attribute('color', 'vec3').mul(mix(float(4.4), float(0.4), U.night).add(lightPool(positionWorld).mul(1.5)));
   return m;
 }
 // the room, the broken wall and the rubble: vertex colours
@@ -50,6 +58,20 @@ class Geo {
     for (const p of [a, b, c]) { this.p.push(p[0], p[1], p[2]); this.n.push(nx, ny, nz); this.c.push(col[0], col[1], col[2]); }
   }
   quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
+  // (v1.2.9) a triangle / quad with a colour at each corner
+  triC(a, b, c, ca, cb, cc) {
+    const n0 = this.n.length; this.tri(a, b, c, ca);
+    const C = this.c; C.length = n0; for (const q of [ca, cb, cc]) C.push(q[0], q[1], q[2]);
+  }
+  quadC(a, b, c, d, ca, cb, cc, cd) { this.triC(a, b, c, ca, cb, cc); this.triC(a, c, d, ca, cc, cd); }
+  // a flat panel from o along u and v, cut nu x nv, each corner coloured by col(point)
+  panel(o, u, v, nu, nv, col) {
+    const P = (i, j) => [o[0] + u[0] * i / nu + v[0] * j / nv, o[1] + u[1] * i / nu + v[1] * j / nv, o[2] + u[2] * i / nu + v[2] * j / nv];
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1);
+      this.quadC(a, b, c, d, col(a), col(b), col(c), col(d));
+    }
+  }
   // a box centred at (x, y, z), size (w, h, d), turned ry about the vertical and rx about its own x (tumbled rubble)
   box(x, y, z, w, h, d, col, ry = 0, rx = 0) {
     const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
@@ -74,7 +96,7 @@ class Geo {
 export class BuildingDamage {
   constructor(G) {
     this.G = G; this.list = [];
-    this.roomMat = roomMaterial(); this.doorMat = doorMaterial();
+    this.roomMat = roomMaterial(); this.doorMat = doorMaterial(); this.insideMat = null;
     this.doorGeo = null;
     G.tiles.listeners.push((ev, t) => {
       if (ev !== 'unload') return;
@@ -127,6 +149,7 @@ export class BuildingDamage {
       hw = Math.min((l1 - l0) / 2 + 0.15, f.EL / 2 - 0.15, 3.6);
       al = Math.max(f.lo + hw + 0.15, Math.min(f.hi - hw - 0.15, (l0 + l1) / 2));
       const ground = v0 < 0.55, cx = f.ax + f.tx * al, cz = f.az + f.tz * al;
+      if (ground) v1 = Math.min(wallTop - 0.25, Math.max(v1, sz.hh * 1.05));   // (one to the ground: a doorway's height at least)
       const b = Object.assign(old || {}, { P: c.P, s0: c.s, n: c.n, edge: f.bj, cx, cz, by, nx: f.wnx, nz: f.wnz, tx: f.tx, tz: f.tz, hw, hh: ground ? v1 : v1 - v0, y0: ground ? 0 : v0,
         kind: ground ? 3 : 2, blast: true, wallTop, s: old ? old.s : Math.random(), fh, cls, born: now, dIn: f.dIn(cx, cz), fire: Math.max(old?.fire || 0, 22 + Math.random() * 14) });
       b.door = old?.door || null;
@@ -168,7 +191,7 @@ export class BuildingDamage {
         D.burst('glass', Math.round(8 + 22 * fall), wx, wy, wz, b.nx * (3 + 6 * fall), 2.5, b.nz * (3 + 6 * fall), 3);
       }
     }
-    D.burst('trim', 4, b.cx, cy, b.cz, b.nx * 5, 4, b.nz * 5, 3, [0.82, 0.81, 0.78]);
+    D.burst('trim', 2, b.cx, cy, b.cz, b.nx * 5, 4, b.nz * 5, 3, [0.62, 0.6, 0.57]);
     D.burst('splinter', 12, b.cx, cy, b.cz, b.nx * 7, 4, b.nz * 7, 4, [0.35, 0.25, 0.16]);
     D.burst('plastic', 10, b.cx, cy, b.cz, b.nx * 6, 4, b.nz * 6, 4, pick(SOFA));
     // a high one takes some of the roof with it
@@ -316,11 +339,11 @@ export class BuildingDamage {
       F = new BuildingFire(P, s, n, base, wallTop, fh || 2.7, top ?? base + wallTop + 2);
       this.fires.push(F);
       if (this.fires.length > 4) { const i = this.fires.findIndex(f => f.done); this.fires.splice(i >= 0 ? i : 0, 1); }
-      // a 999 call: the fire brigade come (emergency.js), unless they're out already
+      // a 999 call: on the fire brigade's board (emergency.js), every one, the one it spread to as well
       const E = G.emergency;
-      if (E && !E.calls.some(c => c.service === 'fire')) {
-        const fx = F.cx + (at ? at[0] - F.cx : 0), fz = F.cz + (at ? at[1] - F.cz : 0);
-        try { if (E.sendCrew('fire', fx, fz, 'building fire', null)) { F.call = E.calls[E.calls.length - 1]; Object.assign(F.call, { heat: 1, fy: F.base + 1.4, gy: F.base, bfire: F }); } } catch (e) { /* (no road near: it burns) */ }
+      if (E?.report) {
+        const fx = b ? b.cx + b.nx * 1.5 : at ? at[0] : F.cx, fz = b ? b.cz + b.nz * 1.5 : at ? at[1] : F.cz;
+        try { F.ef = E.report('bfire', F, fx, fz, { label: 'building fire', fy: F.base + 1.4, gy: F.base }); } catch (e) { /* (no road near: it burns) */ }
       }
     }
     if (b) { const p = F.light(b.cx - b.nx * 0.5, b.by + (b.y0 || 0) + b.hh / 2, b.cz - b.nz * 0.5, 0.55 * power); if (p) p.blast = true; }
@@ -341,9 +364,9 @@ export class BuildingDamage {
         continue;
       }
       // the brigade's jet (emergency.js firefight: call.heat runs down as they knock it down; it aims at the worst window)
-      if (F.call && (F.call.heat ?? 1) <= 0) F.put = true;            // (out: it stays out)
-      if (F.call && !G.emergency?.calls.includes(F.call)) F.call = null;
-      const doused = F.put ? 0 : F.call ? Math.max(0, Math.min(1, F.call.heat ?? 1)) : 1;
+      const ef = F.ef;
+      if (ef && (ef.heat ?? 1) <= 0) F.put = true;            // (out: it stays out)
+      const doused = F.put ? 0 : ef ? Math.max(0, Math.min(1, ef.heat ?? 1)) : 1;
       // spread, every second or so
       if ((F.spreadT -= dt) <= 0) {
         F.spreadT = 0.8 + Math.random() * 0.6;
@@ -383,7 +406,8 @@ export class BuildingDamage {
       }
       if (F.roof) { const R = F.roof; R.heat += ((live > F.spots.length * 0.25 ? 1 : 0) * doused - R.heat) * Math.min(1, dt * 0.05); }
       F.char = Math.min(1, F.char + dt * wk * 0.012);
-      if (F.call && worst) F.call.aimAt = [worst.x + worst.nx * 0.3, worst.y + 0.6, worst.z + worst.nz * 0.3];
+      // (the worst two windows: one for each crew; emergency.js)
+      if (ef && worst) ef.aims = F.spots.filter(p => p.heat > 0.05).sort((p, q) => q.heat - p.heat).slice(0, 2).map(p => [p.x + p.nx * 0.3, p.y + 0.6, p.z + p.nz * 0.3]);
       if (!live && (!F.roof || F.roof.heat < 0.02) && F.t > 20) { F.out = (F.out || 0) + dt; if (F.out > 40) { F.done = true; continue; } }
       if (!cam) continue;
       const dc = Math.hypot(F.cx - cam.x, F.cz - cam.z);
@@ -466,6 +490,7 @@ export class BuildingDamage {
 
   // the broken edge of the wall, the room behind it, its rubble
   build(b) {
+    if (b.blast) return this.buildBlast(b);
     const g = new Geo(), hw = b.hw, s = b.s;
     // the wall's broken edge, in from the face as thick as a wall: brick on the outside, block and plaster within
     const pts = outline(b, 0.11), closed = b.kind === 2, soot = b.blast ? 0.42 : 1;
@@ -530,7 +555,11 @@ export class BuildingDamage {
     }
     // a sill of broken courses still standing across the hole's foot, if the car didn't go through
     if (!b.through && !closed) for (let k = 0; k < 6; k++) g.box(rnd(-hw * 0.8, hw * 0.8), 0.1, -WALL_T / 2, rnd(0.2, 0.4), 0.2, WALL_T, pick(BRICK), rnd(-0.2, 0.2));
+    this.place(b, g);
+  }
+  place(b, g, gi = null) {
     const m = g.mesh(this.roomMat);
+    if (gi && gi.p.length) { const mi = gi.mesh(this.insideMat ||= insideMaterial()); mi.matrixAutoUpdate = false; m.add(mi); }
     m.matrixAutoUpdate = false;
     m.matrix.makeBasis(new THREE.Vector3(b.tx, 0, b.tz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(b.nx, 0, b.nz)).setPosition(b.cx, b.by, b.cz);
     m.matrixWorldNeedsUpdate = true;
@@ -538,8 +567,168 @@ export class BuildingDamage {
     this.G.scene.add(m);
     b.mesh = m;
   }
+  // (v1.2.9) a hole a rocket or a grenade blew. Before, its edge was a sawtooth ribbon of brick and white plaster
+  // round a smooth curve, and behind it a bright, bare box: it read as paper cut out of the house. Now the wall is
+  // built as it is, brick by brick round the hole (the same bricks the building shader cuts out: breachShape.js), in
+  // its layers: the outer leaf of brick, the cavity with its insulation, the inner leaf of block, the plaster, or two
+  // leaves of brick in an old solid wall; the odd brick hanging loose over the hole; all of it blackened at the edge.
+  // Behind it the room, dim and sooted (darker into its corners and towards its ceiling), floorboards charred, the
+  // furniture burnt, a doorway out at the back, the ceiling down in places with its joists showing; and where the hole
+  // crosses a floor, the floor itself broken off across it, joists snapped and sticking out, a room above and below.
+  buildBlast(b) {
+    const g = new Geo(), s = b.s, y0 = b.y0 || 0, hw = b.hw, hh = b.hh, fh = b.fh || 2.7;
+    const R = (i, j, salt) => cellHash(i, j, s * 7.3 + salt);
+    const wallTop = (b.wallTop || 6);
+    const brick0 = BRICK[Math.floor(s * 97) % 3], cavity = s > 0.38;
+    const door = (al, vy) => b.door && Math.abs(al - b.door.al) < b.door.hw && vy > -0.2 && vy < b.door.h;
+    // ---- the wall's leaves round the hole: each laid on its own grid, a cell gone if its middle is in the hole.
+    // vy here is up from the foot of the wall (b.by)
+    const leaf = (L, H, shift, salt, z0, depth, colOf, inner) => {
+      const st = c => (c & 1) ? L / 2 : 0;
+      const cellOf = (al, vy) => { const c = Math.floor((vy - y0) / H), k = Math.floor((al - shift + st(c)) / L); return [k, c]; };
+      const centre = (k, c) => [(k + 0.5) * L - st(c) + shift, y0 + (c + 0.5) * H];
+      const gone = (k, c) => { const [ca, cv] = centre(k, c); return door(ca, cv) || blastIn(b, ca, cv - y0, (cellHash(k, c, s + salt) - 0.5) * CELL_JIT); };
+      const goneAt = (al, vy) => { const [k, c] = cellOf(al, vy); return gone(k, c); };
+      const aMax = hw * 1.5 + 0.4, c0 = Math.floor(((b.kind === 3 ? 0 : Math.max(0, y0 - 0.5)) - y0) / H), c1 = Math.ceil((Math.min(wallTop - 0.05, y0 + hh * 1.3 + 0.4) - y0) / H);
+      const edges = [];
+      for (let c = c0; c < c1; c++) for (let k = Math.floor((-aMax - shift) / L); k * L - shift < aMax; k++) {
+        if (gone(k, c)) continue;
+        const [ca, cv] = centre(k, c);
+        if (cv < 0.02 || cv > wallTop) continue;
+        const e = gone(k - 1, c) || gone(k + 1, c) || goneAt(ca - L / 4, cv + H) || goneAt(ca + L / 4, cv + H) || goneAt(ca - L / 4, cv - H) || goneAt(ca + L / 4, cv - H);
+        if (!e) continue;
+        const h = R(k, c, salt), hangs = goneAt(ca, cv - H) && !goneAt(ca, cv + H);
+        // the odd one over the hole hanging loose: dropped a little, turned, pushed out
+        const loose = hangs && h > 0.72, dy = loose ? -0.012 - h * 0.02 : 0, rz = loose ? (h - 0.86) * 0.9 : 0, out = loose ? 0.015 + h * 0.03 : 0;
+        g.box(ca, cv + dy, z0 - depth / 2 + out, L - 0.012, H - 0.01, depth, colOf(h, ca, cv, inner), rz * 0.3, rz);
+        edges.push([ca, cv, h]);
+      }
+      return edges;
+    };
+    // how sooted a bit of the edge is: blacker over the top of the hole (the flames came out there) than below it
+    const sootAt = (cv, h) => 0.28 + 0.5 * h * h + (cv > y0 + hh * 0.55 ? -0.12 : 0.1);
+    const brickCol = (h, ca, cv) => { const k = sootAt(cv, h), base = h > 0.85 ? BRICK[3] : brick0; return base.map(q => q * (0.82 + h * 0.3) * k); };
+    // the outer leaf: the shader cuts the façade on this same grid (breachShape.js inBreach)
+    const outer = leaf(BRICK_L, BRICK_H, 0, 0, 0, 0.1, brickCol);
+    // the mortar the bricks were laid in, behind them
+    for (const [ca, cv] of outer) g.box(ca, cv, -0.06, BRICK_L, BRICK_H, 0.075, [0.36, 0.34, 0.31].map(q => q * 0.6));
+    let zIn;
+    if (cavity) {
+      // the cavity and the insulation in it (mineral wool, yellow, singed), patchy where it's been blown out
+      for (const [ca, cv, h] of outer) if (h > 0.22) g.box(ca + (h - 0.5) * 0.03, cv, -0.135, BRICK_L + 0.03, BRICK_H + 0.012, 0.07, [0.62, 0.5, 0.22].map(q => q * (0.22 + h * 0.3)));
+      // the inner leaf: breeze block, its own courses, the hole in it a little smaller
+      leaf(0.44, 0.215, 0.11, 3.1, -0.17, 0.1, h => BLOCK.map(q => q * (0.28 + h * 0.25)));
+      zIn = -0.27;
+    } else {
+      // an old solid wall: a second leaf of brick, laid half a brick along
+      leaf(BRICK_L, BRICK_H, BRICK_L * 0.25, 5.7, -0.1, 0.11, (h, ca, cv) => brick0.map(q => q * (0.6 + h * 0.3) * sootAt(cv, h) * 1.3));
+      zIn = -0.21;
+    }
+    // ---- the rooms: each storey the hole opens on
+    const Dv = Math.max(1.2, Math.min(4.4, (b.dIn || 4) - 0.25)), Wr = hw * 1.35 + 0.8, top = y0 + hh;
+    const storeys = [];
+    for (let k = 0; k * fh < wallTop - 0.3; k++) { const a = k * fh, c = Math.min(wallTop - 0.1, (k + 1) * fh); if (c > y0 + 0.1 && a < top - 0.1) storeys.push([a, c, k]); }
+    const gi = new Geo();
+    for (const [yF, yTop, k] of storeys) this.blastRoom(gi, b, yF + (k ? 0.02 : 0.03), yTop - (yTop < wallTop - 0.15 ? 0.24 : 0.02), Wr, Dv, zIn, k);
+    // the floor between two of them, broken off across the hole: boards, joists snapped and sticking out, the ceiling
+    // under it hanging in tatters
+    for (let i = 1; i < storeys.length; i++) {
+      const ys = storeys[i][0];
+      for (let a = -Wr + 0.2, j = 0; a < Wr; a += 0.4, j++) {
+        const h = R(j, i, 9.1), inH = Math.abs(a) < hw * 1.05;
+        const back = inH ? 0.25 + h * 0.8 : 0;     // (how far the boards have gone back from the wall)
+        gi.box(a + 0.2, ys - 0.11, zIn - Dv / 2 - back / 2 + 0.05, 0.05, 0.2, Dv - back, [0.3, 0.21, 0.13].map(q => q * (inH ? 0.45 : 0.8)));   // a joist
+        if (inH && h > 0.35) gi.box(a + 0.2 + (h - 0.6) * 0.1, ys - 0.11 - (h - 0.5) * 0.15, zIn - back + 0.35 * h, 0.05, 0.18, 0.7 * h, [0.22, 0.15, 0.09], 0, (h - 0.5) * 0.7);   // snapped, pointing out
+        gi.box(a, ys + 0.01, zIn - Dv / 2 - back / 2 + 0.05, 0.4, 0.025, Dv - back, [0.33, 0.24, 0.15].map(q => q * (inH ? 0.35 : 0.7)));   // the boards
+        gi.box(a, ys - 0.23, zIn - Dv / 2 - back / 2 - 0.1, 0.4, 0.012, Dv - back - 0.2, PLASTER.map(q => q * 0.3));   // the ceiling below
+        if (inH && h < 0.45) gi.box(a + 0.1, ys - 0.45, zIn - back - 0.2, 0.35, 0.012, 0.6, PLASTER.map(q => q * 0.25), 0.2, 0.9 + h);   // a sheet of it hanging down
+      }
+    }
+    // ---- outside: what came out of the wall lies at its foot, and dust over the ground round it
+    const nH = 70, reach = 3.2, gy = -y0 * 0;
+    for (let k = 0; k < nH; k++) {
+      const a = rnd(-hw * 1.4, hw * 1.4), d = reach * Math.pow(Math.random(), 1.7), sz = rnd(0.06, 0.24), pile = Math.max(0, 1 - d / reach) * (1 - Math.abs(a) / (hw * 1.5));
+      const whole = Math.random() < 0.45, col = Math.random() < 0.7 ? brick0.map(q => q * (Math.random() < 0.35 ? 0.45 : rnd(0.8, 1.1))) : Math.random() < 0.6 ? BLOCK : PLASTER;
+      g.box(a, gy + sz * 0.25 + pile * rnd(0, 0.3), d + 0.08, whole ? 0.215 : sz * rnd(1, 1.7), whole ? 0.065 : sz * rnd(0.45, 0.8), whole ? 0.1 : sz, col, rnd(0, 3.1), rnd(-0.4, 0.4));
+    }
+    const dustC = d => [0.17, 0.16, 0.15].map(q => q * (0.75 + d * 0.5));
+    g.panel([-hw * 1.6, 0.014, reach + 0.6], [hw * 3.2, 0, 0], [0, 0, -(reach + 0.55)], 4, 3, p => dustC(Math.min(1, Math.abs(p[0]) / (hw * 1.6) + p[2] / (reach + 0.6))));
+    this.place(b, g, gi);
+  }
+  // one room behind the hole: floor yF, ceiling yC, half width Wr, depth Dv (back from the wall's inside face z0)
+  blastRoom(g, b, yF, yC, Wr, Dv, z0, storey) {
+    const s = b.s + storey * 0.37, R = k => cellHash(k, storey, s * 11.1), hw = b.hw, y0 = b.y0 || 0;
+    const z1 = z0 - Dv, H = yC - yF;
+    const paper = PAPER[Math.floor(R(1) * PAPER.length)], floorC = FLOOR[Math.floor(R(2) * FLOOR.length)];
+    // dim inside, darker into the corners and up towards the ceiling, the soot thickest up there and near the hole
+    const lightAt = p => {
+      const dWall = Math.min(Wr - Math.abs(p[0]), yC - p[1], p[1] - yF + 0.5, p[2] - z1 + 0.3);
+      const ao = 0.55 + 0.45 * Math.min(1, Math.max(0, dWall) / 0.7);
+      const deep = 1 - 0.45 * Math.min(1, (z0 - p[2]) / Math.max(Dv, 1));
+      const sootUp = 1 - 0.62 * Math.min(1, Math.max(0, (p[1] - yF) / H) ** 0.8);
+      const nearHole = 1 - 0.5 * Math.max(0, 1 - Math.hypot(p[0] / (hw + 1.2), (p[1] - y0 - b.hh / 2) / (b.hh + 1)));
+      return 0.42 * ao * deep * sootUp * nearHole;
+    };
+    const walls = (base) => p => base.map(q => q * lightAt(p));
+    // back wall (a doorway out of the room in it), side walls, ceiling
+    const dA = (R(3) - 0.5) * Math.max(0, Wr * 2 - 1.6), dW = 0.45, dH = Math.min(2.0, H - 0.1);
+    g.panel([-Wr, yF, z1], [dA - dW + Wr, 0, 0], [0, H, 0], 3, 4, walls(paper));
+    g.panel([dA + dW, yF, z1], [Wr - dA - dW, 0, 0], [0, H, 0], 3, 4, walls(paper));
+    g.panel([dA - dW, yF + dH, z1], [dW * 2, 0, 0], [0, H - dH, 0], 1, 1, walls(paper));
+    // (the doorway: the hall beyond it dark, its lining and architrave)
+    g.quad([dA - dW, yF, z1 - 1.2], [dA + dW, yF, z1 - 1.2], [dA + dW, yF + dH, z1 - 1.2], [dA - dW, yF + dH, z1 - 1.2], [0.02, 0.018, 0.016]);
+    g.quad([dA - dW, yF, z1], [dA - dW, yF, z1 - 1.2], [dA - dW, yF + dH, z1 - 1.2], [dA - dW, yF + dH, z1], paper.map(q => q * 0.12));
+    g.quad([dA + dW, yF, z1 - 1.2], [dA + dW, yF, z1], [dA + dW, yF + dH, z1], [dA + dW, yF + dH, z1 - 1.2], paper.map(q => q * 0.12));
+    g.quad([dA - dW, yF + 0.01, z1], [dA + dW, yF + 0.01, z1], [dA + dW, yF + 0.01, z1 - 1.2], [dA - dW, yF + 0.01, z1 - 1.2], floorC.map(q => q * 0.15));
+    for (const sx of [-1, 1]) g.box(dA + sx * (dW + 0.035), yF + dH / 2, z1 + 0.012, 0.07, dH, 0.025, [0.5, 0.48, 0.44].map(q => q * 0.45));
+    g.box(dA, yF + dH + 0.035, z1 + 0.012, dW * 2 + 0.14, 0.07, 0.025, [0.5, 0.48, 0.44].map(q => q * 0.45));
+    g.panel([-Wr, yF, z0], [0, 0, -Dv], [0, H, 0], 4, 4, walls(paper.map(q => q * 0.85)));
+    g.panel([Wr, yF, z1], [0, 0, Dv], [0, H, 0], 4, 4, walls(paper.map(q => q * 0.85)));
+    g.panel([-Wr, yC, z1], [Wr * 2, 0, 0], [0, 0, Dv], 4, 3, walls(PLASTER.map(q => q * 0.7)));
+    // the inside face of the front wall, either side of and above / below the hole (the hole cut out of it in plaster)
+    const fw = p => paper.map(q => q * lightAt(p) * 0.9);
+    for (let y = yF; y < yC - 0.01; y += 0.215) for (let a = -Wr; a < Wr - 0.01; a += 0.22) {
+      const y1 = Math.min(yC, y + 0.215), a1 = Math.min(Wr, a + 0.22), ym = (y + y1) / 2, am = (a + a1) / 2;
+      if (inBreach(b, am, ym) || inBreach(b, am * 0.9, ym) || (b.kind === 2 && blastIn(b, am * 0.92, ym - y0, 0.02))) continue;
+      const P = [[a1, y, z0 - 0.005], [a, y, z0 - 0.005], [a, y1, z0 - 0.005], [a1, y1, z0 - 0.005]];
+      g.quadC(P[0], P[1], P[2], P[3], fw(P[0]), fw(P[1]), fw(P[2]), fw(P[3]));
+    }
+    // floorboards along the room, charred towards the hole, a few gone
+    for (let a = -Wr, j = 0; a < Wr - 0.01; a += 0.15, j++) {
+      const h = R(20 + j), near = Math.max(0, 1 - Math.abs(a) / (hw + 0.6)), a1 = Math.min(Wr, a + 0.145);
+      if (storey && near > 0.3 && h < 0.3) continue;
+      const k = (0.75 + h * 0.35) * (1 - near * 0.65), c = floorC.map(q => q * k);
+      const P = [[a, yF, z0], [a1, yF, z0], [a1, yF, z1], [a, yF, z1]];
+      g.quadC(P[0], P[1], P[2], P[3], ...P.map(p => c.map(q => q * lightAt(p) * 1.4)));
+    }
+    if (yF > 0.5) g.quad([-Wr, yF - 0.03, z1], [Wr, yF - 0.03, z1], [Wr, yF - 0.03, z0], [-Wr, yF - 0.03, z0], [0.02, 0.018, 0.016]);
+    // skirting
+    g.box(0, yF + 0.06, z1 + 0.012, Wr * 2, 0.12, 0.02, [0.8, 0.79, 0.75].map(q => q * 0.35));
+    // the ceiling down by the wall, the joists showing over it; a sheet of plasterboard hanging; the light on its flex
+    if (H > 1.8) {
+      for (let k = -3; k <= 3; k++) g.box(k * 0.4 + (R(30 + k) - 0.5) * 0.06, yC + 0.02, z0 - 0.7, 0.05, 0.16, 1.4, [0.26, 0.18, 0.11].map(q => q * 0.5));
+      g.quad([-hw - 0.3, yC + 0.1, z0 - 1.4], [hw + 0.3, yC + 0.1, z0 - 1.4], [hw + 0.3, yC + 0.1, z0], [-hw - 0.3, yC + 0.1, z0], [0.03, 0.025, 0.02]);
+      g.box((R(4) - 0.5) * hw, yC - 0.4, z0 - 1.2, 0.9, 0.012, 0.8, PLASTER.map(q => q * 0.22), R(5) - 0.5, 0.75 + R(6) * 0.4);
+      const lx = (R(7) - 0.5) * Wr * 0.6, lz = z0 - Dv * 0.55;
+      g.box(lx, yC - 0.3, lz, 0.012, 0.6, 0.012, [0.05, 0.05, 0.05]); g.box(lx, yC - 0.63, lz, 0.07, 0.09, 0.07, [0.2, 0.18, 0.15]);
+    }
+    // the furniture, burnt: a sofa (seat, back, arms) on its side or still standing, a cabinet, a chair over
+    const fx = (R(8) - 0.5) * Wr, fz = z1 + 0.55, so = SOFA[Math.floor(R(9) * SOFA.length)].map(q => q * 0.14), tip = R(10) > 0.6 ? 0.5 : 0;
+    g.box(fx, yF + 0.22, fz, 1.7, 0.44, 0.8, so, 0, tip); g.box(fx, yF + 0.55, fz - 0.33, 1.7, 0.5, 0.18, so.map(q => q * 0.8), 0, tip);
+    for (const sx of [-1, 1]) g.box(fx + sx * 0.8, yF + 0.35, fz, 0.16, 0.6, 0.8, so.map(q => q * 0.9), 0, tip);
+    g.box(Wr - 0.3, yF + 0.42, z1 + 0.3, 0.55, 0.84, 0.45, [0.25, 0.17, 0.1].map(q => q * 0.4));
+    const cx = -Wr + 0.6 + R(11) * 0.6, cz = z0 - 0.9 - R(12) * 0.8;
+    g.box(cx, yF + 0.22, cz, 0.45, 0.06, 0.45, [0.3, 0.2, 0.12].map(q => q * 0.45), R(13) * 3, 1.3);
+    // a picture on the back wall, knocked askew
+    g.box((R(14) - 0.5) * Wr, yF + 1.55, z1 + 0.03, 0.55, 0.4, 0.03, [0.12, 0.1, 0.08], 0, 0);
+    // rubble blown in across the floor, thickest inside the hole
+    for (let k = 0; k < 34; k++) {
+      const h = R(40 + k), h2 = R(80 + k), a = (h - 0.5) * 2 * (hw + 0.5), z = z0 - 0.1 - Math.pow(h2, 1.6) * Math.min(Dv - 0.3, 2.6), sz = 0.06 + h * h2 * 0.2;
+      g.box(a, yF + sz * 0.3, z, sz * 1.5, sz * 0.6, sz, h2 < 0.6 ? BRICK[k % 3].map(q => q * 0.55) : h2 < 0.85 ? BLOCK.map(q => q * 0.5) : PLASTER.map(q => q * 0.45), h * 3, (h2 - 0.5) * 0.8);
+    }
+  }
   drop(b, keepDoor = false) {
-    if (b.mesh) { b.mesh.removeFromParent(); b.mesh.geometry.dispose(); b.mesh = null; }
+    if (b.mesh) { b.mesh.removeFromParent(); b.mesh.geometry.dispose(); for (const c of b.mesh.children) c.geometry?.dispose(); b.mesh = null; }
     if (!keepDoor && b.doorMesh) { b.doorMesh.removeFromParent(); b.doorMesh.geometry.dispose(); b.doorMesh = null; }
   }
 
@@ -587,7 +776,7 @@ export class BuildingDamage {
 const FIRE_STEP = 2.6;
 class BuildingFire {
   constructor(P, s, n, base, wallTop, fh, top) {
-    Object.assign(this, { P, s, n, base, wallTop, fh, top, t: 0, spots: [], roof: null, char: 0, call: null, spreadT: 4 });
+    Object.assign(this, { P, s, n, base, wallTop, fh, top, t: 0, spots: [], roof: null, char: 0, ef: null, spreadT: 4 });
     let cx = 0, cz = 0, a = 0;
     for (let i = 0; i < n; i++) { cx += P[(s + i) * 2]; cz += P[(s + i) * 2 + 1]; }
     cx /= n; cz /= n; let r = 0;

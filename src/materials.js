@@ -42,18 +42,31 @@ const breachAt = p => Fn(() => {
       const q = al.div(max(hw, 0.1));
       const top = hh.mul(sin(al.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(al.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(float(1).sub(min(q.mul(q), 1.4).mul(0.2)));
       const plane = step(-0.5, ac).mul(step(ac, 0.9)).mul(step(0.01, hw));
-      const inJ = step(abs(al), hwJ).mul(step(vy, top)).mul(step(-0.6, vy));
       const inD = step(0.01, C.y).mul(step(abs(al.sub(C.x)), C.y)).mul(step(-0.2, vy)).mul(step(vy, C.z));
       // a blast's round hole (breachShape.js blastR)
       const isE = step(1.5, C.w).mul(step(C.w, 2.5)), isB = step(1.5, C.w), hh2 = max(hh.mul(0.5), 0.1);
       const ex = al.div(max(hw, 0.1)), ey = vy.sub(hh2).div(hh2), r = length(vec2(ex, ey)), th = atan(ey, ex);
       const rJ = sin(th.mul(5).add(s.mul(40))).mul(0.14).add(sin(th.mul(11).add(s.mul(90))).mul(0.07)).add(1);
-      const inA = max(inJ, inD), rimA = max(abs(al).sub(hwJ), vy.sub(top)), rimE = r.sub(rJ).mul(min(hw, hh2));
+      const rimA = max(abs(al).sub(hwJ), vy.sub(top)), rimE = r.sub(rJ).mul(min(hw, hh2));
       const rimV = mix(rimA, rimE, isE);
-      hole.assign(max(hole, mix(inA, step(r, rJ), isE).mul(plane)));
+      // (v1.2.9) a blast's hole is decided brick by brick (breachShape.js brickCell / cellHash / blastIn): the same
+      // outline, tested at the middle of the brick the point is in, give or take that brick's own luck
+      const cR = floor(vy.div(0.075)), stg = cR.sub(floor(cR.mul(0.5)).mul(2)).mul(0.1125), kB = floor(al.add(stg).div(0.225));
+      const alQ = mix(al, kB.add(0.5).mul(0.225).sub(stg), isB), vyQ = mix(vy, cR.add(0.5).mul(0.075), isB);
+      const J = isB.mul(fract(sin(kB.mul(1.731).add(cR.mul(3.117)).add(s.mul(13.37))).mul(137.53)).sub(0.5).mul(0.22));
+      const sideQ = step(0, alQ).mul(2).sub(1);
+      const hwQ = hw.mul(sin(vyQ.mul(5.1).add(s.mul(40)).add(sideQ.mul(2.1))).mul(0.12).add(sin(vyQ.mul(13.7).add(s.mul(90)).add(sideQ.mul(1.3))).mul(0.06)).add(1));
+      const qQ = alQ.div(max(hw, 0.1));
+      const topQ = hh.mul(sin(alQ.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(alQ.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(float(1).sub(min(qQ.mul(qQ), 1.4).mul(0.2)));
+      const inJ = step(abs(alQ), hwQ.mul(J.add(1))).mul(step(vyQ, topQ.mul(J.mul(0.5).add(1)))).mul(step(-0.6, vyQ));
+      const exQ = alQ.div(max(hw, 0.1)), eyQ = vyQ.sub(hh2).div(hh2), thQ = atan(eyQ, exQ);
+      const rQ = sin(thQ.mul(5).add(s.mul(40))).mul(0.14).add(sin(thQ.mul(11).add(s.mul(90))).mul(0.07)).add(1);
+      const inA = max(inJ, inD);
+      hole.assign(max(hole, max(mix(inA, step(length(vec2(exQ, eyQ)), rQ.add(J)), isE), inD).mul(plane)));
       rim.assign(min(rim, rimV.mul(plane).add(float(1).sub(plane).mul(9))));
       near.assign(max(near, plane.mul(float(1).sub(smoothstep(hw.add(0.8), hw.add(2.6).add(isB.mul(4.5)), length(vec2(al, vy.sub(hh.mul(0.5)))))))));
-      soot.assign(max(soot, isB.mul(plane).mul(float(1).sub(smoothstep(0.0, hw.mul(0.5).add(1.3), rimV)))));
+      // (soot reaching further up the wall above it than out to the sides: the smoke and the flame went up)
+      soot.assign(max(soot, isB.mul(plane).mul(float(1).sub(smoothstep(0.0, hw.mul(0.5).add(1.1).add(max(vy.sub(hh.mul(0.6)), 0).mul(0.7)), rimV)))));
     }
   });
   return vec4(hole, rim, near, soot);

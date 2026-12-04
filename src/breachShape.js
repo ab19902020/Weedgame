@@ -19,10 +19,30 @@ export function jagTop(hh, hw, al, s) {
 // (v1.2.2) a hole blown by a rocket or a grenade, off the ground: a ragged round hole (kind 2), hw across and hh high,
 // its foot y0 up the wall. Its edge at angle th round its middle, as a share of its radius:
 export function blastR(th, s) { return 1 + 0.14 * Math.sin(th * 5 + s * 40) + 0.07 * Math.sin(th * 11 + s * 90); }
+// (v1.2.9) a blast's hole is cut brick by brick, not as a smooth curve: whether a brick has gone is decided at its
+// middle (stretcher bond: courses of 75 mm, bricks 225 mm long, every other course half a brick along), with a little
+// of its own luck (cellHash), so the edge steps along the courses and the odd brick hangs on or has gone, as broken
+// brickwork does. The building shader (materials.js breachAt) does the same sums. al along the wall, vyH up from the
+// hole's foot (b.y0)
+export const BRICK_L = 0.225, BRICK_H = 0.075, CELL_JIT = 0.22;
+export function cellHash(i, j, s) { const x = Math.sin(i * 1.731 + j * 3.117 + s * 13.37) * 137.53; return x - Math.floor(x); }
+export function brickCell(al, vyH, L = BRICK_L, H = BRICK_H) {
+  const c = Math.floor(vyH / H), st = (c & 1) ? L / 2 : 0, k = Math.floor((al + st) / L);
+  return [(k + 0.5) * L - st, (c + 0.5) * H, k, c];
+}
+// the blast's outline itself, at (al, vyH), pushed out by jit (a share of its size)
+export function blastIn(b, al, vyH, jit = 0) {
+  if (b.kind === 2) { const ex = al / b.hw, ey = (vyH - b.hh / 2) / (b.hh / 2); return Math.hypot(ex, ey) < blastR(Math.atan2(ey, ex), b.s) + jit; }
+  const side = al >= 0 ? 1 : -1;
+  return vyH > -0.6 && Math.abs(al) < jagHalfW(b.hw, vyH, b.s, side) * (1 + jit) && vyH < jagTop(b.hh, b.hw, al, b.s) * (1 + jit * 0.5);
+}
 // is the point (al, vy) on the wall inside the hole (or the doorway it took with it)?
 export function inBreach(b, al, vy) {
-  if (b.kind === 2) { const ex = al / b.hw, ey = (vy - b.y0 - b.hh / 2) / (b.hh / 2); return Math.hypot(ex, ey) < blastR(Math.atan2(ey, ex), b.s); }
   if (b.door && Math.abs(al - b.door.al) < b.door.hw && vy > -0.2 && vy < b.door.h) return true;
+  if (b.kind >= 2) {
+    const [ca, cv, k, c] = brickCell(al, vy - (b.y0 || 0));
+    return blastIn(b, ca, cv, (cellHash(k, c, b.s) - 0.5) * CELL_JIT);
+  }
   const side = al >= 0 ? 1 : -1;
   return vy > -0.6 && Math.abs(al) < jagHalfW(b.hw, vy, b.s, side) && vy < jagTop(b.hh, b.hw, al, b.s);
 }
@@ -74,8 +94,10 @@ export function breachSize(W, L, H, cosA, speed) {
 export function blastSize(power, d) {
   const k = power * (1 - d / 3.2);
   if (k < 0.22) return null;
-  const hw = Math.max(0.7, Math.min(2.3, 0.75 + 1.45 * k));
-  return { hw, hh: hw * 1.75 };
+  // (v1.2.9) smaller than it was (a rocket's was near enough 4 m across and two storeys high): about the size of a
+  // window at a grenade, a doorway-and-a-half at a rocket; another on the same spot opens it up further
+  const hw = Math.max(0.6, Math.min(1.6, 0.55 + 0.95 * k));
+  return { hw, hh: hw * 1.4 };
 }
 
 // Where a car may go once the hole is there. b: { cx, cz, nx, nz, tx, tz, hwIn, D } (D: how far in the pocket runs,
