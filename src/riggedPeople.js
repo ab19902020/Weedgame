@@ -2,7 +2,7 @@
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
 import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion } from 'three/webgpu';
-import { applyMxPose } from './mxRider.js';
+import { applyMxPose, BC } from './mxRider.js';
 import { reactionPose } from './hitReactions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -17,7 +17,7 @@ const FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_r
 const NPC_FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_shorthook', 'bx_feint', 'bx_elbow', 'kick_round', 'kick_straight',
   'kick_stepin', 'kick_high', 'dodge_a', 'dodge_b', 'dodge_c', 'react_face', 'react_face1', 'react_gut', 'react_hit'];
 const BOARD = ['board_ride', 'board_tuck', 'board_push', 'board_ollie', 'board_bail', 'board_paddle'];
-const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3'];
+const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3', 'tased', 'bike_crash'];
 export const ROLES = {
   cal: {
     idle: 'standing_relax', walk: 'walk', run: 'run_a', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
@@ -43,7 +43,7 @@ export const ROLES = {
       // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
       ...BOARD],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
-    gaits: { fast: ['walk_fast', 1.37], limp: ['walk_limp', 0.75], injured: ['walk_injured', 0.47], drunk: ['walk_drunk', 0.76], crouch: ['crouch_walk', 0.4] },
+    gaits: { fast: ['walk_fast', 1.18], limp: ['walk_limp', 0.75], injured: ['walk_injured', 0.47], drunk: ['walk_drunk', 0.76], crouch: ['crouch_walk', 0.4] },
     // built in metres (1.78 m); the walk's planted foot moves at 1.34 m/s, the run's at 3.75 m/s (measured from the clips).
     // (v1.2.7) his run is Meshy's run A, chosen by the project owner from eight on trial; with a weapon out, run F
     scale: 1, walkSpeed: 1.34, runSpeed: 3.75, armedRun: ['run_f', 2.36], jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
@@ -250,9 +250,11 @@ export class RiggedPeople {
     if (a.carrying && slot.actions.hose) return speed > 0.25 ? { clip: 'hose_walk', scale: Math.max(.6, Math.min(1.6, speed / R.walkSpeed)) } : { clip: 'hose', scale: 1 };
     // (v1.3.1) off a scrambler (mxRider.js): thrown, a tumble down the dirt, up again, a jog back to the bike
     if(a.mxCrash){const A=slot.actions,C=a.mxCrash;
-      if(C==='fly')return {clip:A.fly_up?'fly_up':A.blown_back?'blown_back':A.fall?'fall':R.idle,scale:A.fly_up?1.3:1.4,fade:.08};
-      if(C==='tumble')return {clip:A.knock_down1?'knock_down1':A.knock_down?'knock_down':A.fall?'fall':R.idle,scale:1.55,fade:.12};
-      if(C==='stand')return {clip:A.stand_up2?'stand_up2':A.standup?'standup':R.idle,scale:1.9,fade:.2};
+      if(C==='throw'&&A.bike_crash)return {clip:'bike_crash',start:BC.start,scale:BC.scale,fade:.12};
+      if(C==='throw'&&(a.mxCrashT||0)<.7)return {clip:A.fly_up?'fly_up':A.blown_back?'blown_back':A.fall?'fall':R.idle,scale:A.fly_up?1.3:1.4,fade:.08};
+      if(C==='throw')return {clip:A.knock_down1?'knock_down1':A.knock_down?'knock_down':A.fall?'fall':R.idle,scale:1.55,fade:.12};
+      // (Cal ends the roll on his front, half up on his hands: stand_up2 starts from there)
+      if(C==='stand')return {clip:A.stand_up2?'stand_up2':A.standup?'standup':R.idle,scale:A.bike_crash?2.25:1.9,fade:A.bike_crash?.3:.2};
       return {clip:R.run||R.walk,scale:1,fade:.15};}
     if(a.pose==='ride')return {clip:slot.actions.ride?'ride':slot.actions.sit?'sit':R.idle,scale:1};
     // (v1.2.9) squared up in a fist fight (brawl.js), with Cal's own moves: the blow brawl.js picked (started so it
@@ -335,6 +337,7 @@ export class RiggedPeople {
       if(!a.helmet&&slot.helmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
       if(slot.helmet)slot.helmet.visible=true;
       visible.add(a.id);
+      if (R.hero) this.heroSlot = slot;   // (v1.3.1: the Taser's barbs stick in him, taser.js)
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
       if (slot.clip !== pick.clip || pick.restart) {

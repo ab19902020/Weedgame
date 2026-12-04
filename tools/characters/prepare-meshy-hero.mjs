@@ -32,7 +32,12 @@ const travelled = {}, paths = {};
 const ROOT = { vault: 'xz', slide: 'xz', land_roll: 'xz', wall_flip: 'xz', climb_wall: 'xyz', jump_grab: 'xyz', jump_down: 'xyz',
   // (v1.1.3) knocked off his feet and up again (falls.js moves him along these, away from what hit him)
   knock_down: 'xz', knock_down1: 'xz', blown_back: 'xz', fly_up: 'xz', falling_down: 'xz', shot_back_fall: 'xz',
-  stand_up1: 'xz', stand_up2: 'xz', stand_up3: 'xz' };
+  stand_up1: 'xz', stand_up2: 'xz', stand_up3: 'xz',
+  // (v1.3.1) tasered (stiffens, shakes, drops face down) and thrown off a motorbike (falls.js, mxRider.js)
+  tased: 'xz', bike_crash: 'xz' };
+// (v1.3.1) clips that sit him off the ground (text-to-motion's own floor): lowered this far, in metres (bike_crash
+// ends in its roll 12 cm up; it starts with his feet at peg height, as it should)
+const DROP = { bike_crash: 0.1 };
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.glb')).sort()) {
   const name = path.basename(f, '.glb');
   const src = (await io.read(path.join(dir, f))).getRoot().listAnimations()[0];
@@ -49,7 +54,7 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.glb')).sort()) {
       // (rig units are centimetres; +z is the way the character faces)
       paths[name] = { dur: +(t1 - t0).toFixed(3), f: [], y: [] };
       for (let k = 0; k <= 16; k++) { const p = at(t0 + (t1 - t0) * k / 16); paths[name].f.push(+((p[2] - a[2]) / 100).toFixed(3)); paths[name].y.push(ys ? +((p[1] - a[1]) / 100).toFixed(3) : 0); }
-      for (let i = 0; i < n; i++) { outA.getElement(i, v); outA.setElement(i, [a[0], ys ? a[1] : v[1], a[2]]); }
+      for (let i = 0; i < n; i++) { outA.getElement(i, v); outA.setElement(i, [a[0], (ys ? a[1] : v[1]) - (DROP[name] || 0) * 100, a[2]]); }
     } else if (ch.getTargetPath() === 'translation' && node.getName() === 'Hips') {
       // in place: the net ground travel taken out linearly (height kept: the bob, a crouch, a jump's arc)
       const n = inA.getCount(), t0 = inA.getScalar(0), t1 = inA.getScalar(n - 1), a = outA.getElement(0, [0, 0, 0]), b = outA.getElement(n - 1, [0, 0, 0]), v = [0, 0, 0];

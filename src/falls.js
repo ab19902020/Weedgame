@@ -15,7 +15,13 @@ export const PATHS = {
   shot_back_fall: {dur: 4.667, f: [0, -0.024, 0.013, 0.075, 0.142, 0.205, 0.314, 0.468, 0.61, 0.724, 0.853, 0.95, 0.891, 0.895, 0.896, 0.894, 0.895]},
   stand_up1: {dur: 8.267, f: [0, -0.001, -0.001, -0.006, 0.058, 0.104, 0.146, 0.143, 0.145, 0.34, 0.537, 0.62, 0.73, 0.745, 0.742, 0.747, 0.748]},
   stand_up2: {dur: 3.067, f: [0, 0, 0.004, 0.045, -0.038, -0.12, -0.116, -0.072, -0.047, -0.05, -0.058, -0.057, -0.059, -0.065, -0.072, -0.076, -0.076]},
-  stand_up3: {dur: 6.033, f: [0, 0, -0.01, -0.03, -0.008, 0.125, 0.231, 0.205, 0.147, 0.174, 0.152, 0.112, 0.104, 0.068, 0.066, 0.073, 0.068]}
+  stand_up3: {dur: 6.033, f: [0, 0, -0.01, -0.03, -0.008, 0.125, 0.231, 0.205, 0.147, 0.174, 0.152, 0.112, 0.104, 0.068, 0.066, 0.073, 0.068]},
+  // (v1.3.1) Tasered (Meshy text-to-motion, on his rig): locked rigid, shaking, up on his toes, then over forward on
+  // to his face
+  // (v1.3.1) thrown off a motorbike (Meshy text-to-motion): launched forward off the pegs, over on landing and a roll
+  // to a stop on his front (also mxRider.js, in a motocross race)
+  bike_crash: {dur: 3.967, f: [0, 0.145, 0.39, 1.021, 2.029, 2.497, 2.737, 2.853, 2.974, 3.109, 3.187, 3.245, 3.268, 3.254, 3.237, 3.217, 3.205]},
+  tased: {dur: 6.333, f: [0, -0.07, -0.089, -0.139, -0.205, -0.205, -0.109, -0.049, 0.036, 0.177, 0.43, 0.643, 0.957, 1.035, 0.995, 1.001, 0.999]},
 
 };
 // how each kind of fall goes: the clip, which way he faces (towards what hit him, or away), the getting up, and how
@@ -26,11 +32,17 @@ const PLAN = {
   heavy:  { fall: 'knock_down', face: 'to', up: 'stand_up1', upStart: 1.3, upScale: 1.8 },
   shove:  { fall: 'knock_down1', face: 'away', up: 'stand_up2', upStart: 0, upScale: 1.15, upFade: 0.45 },
   trip:   { fall: 'falling_down', face: 'to', up: 'stand_up3', upStart: 0.9, upScale: 1.6 },
-  stun:   { fall: 'knock_down', face: 'to', up: 'stand_up1', upStart: 1.3, upScale: 1.8 },
+  // (v1.3.1) the Taser: 'tased' a little quick (5 s of it), facing the officer, so he pitches forward towards them
+  stun:   { fall: 'tased', face: 'to', fallScale: 1.25, downFrom: 3.1, up: 'stand_up2', upStart: 0, upScale: 1.15, upFade: 0.45 },
+  // (v1.3.1) off a motorbike in a crash (player.js): facing the way he was going, the clip from as he leaves the seat,
+  // its path stretched for the speed (power: up to 2.6 times) and a higher arc the faster he was going
+  bike:   { fall: 'bike_crash', face: 'away', fallStart: 0.2, fallScale: 1.05, kMax: 2.6, lift: true, downFrom: 0.5, up: 'stand_up2', upStart: 0, upScale: 1.6, upFade: 0.35 },
   dead:   { fall: 'knock_down', face: 'to', up: null },
   deadBack: { fall: 'shot_back_fall', face: 'away', up: null },
 };
 let ids = 0;
+// how far forward the path is at time t
+export function fAt(Pt, t) { const n = Pt.f.length - 1, u = Math.max(0, Math.min(1, t / Pt.dur)) * n, i = Math.min(n - 1, Math.floor(u)); return Pt.f[i] + (Pt.f[i + 1] - Pt.f[i]) * (u - i); }
 export class Falls {
   constructor(G) { this.G = G; this.cur = null; }
   get active() { return !!this.cur; }
@@ -45,8 +57,9 @@ export class Falls {
     const src = fx == null ? me.heading : Math.atan2(fz - me.z, fx - me.x);
     me.heading = a.heading = P.face === 'away' ? src + Math.PI : src;
     G.parkour?.reset?.();
-    this.cur = { P, t: 0, phase: 'fall', lie, k: Math.max(0.35, Math.min(1, power)), x0: me.x, z0: me.z, h: me.heading, id: ++ids, done: false };
-    a.act = { clip: P.fall, start: 0, scale: 1, id: this.cur.id, owner: 'falls' };
+    this.cur = { P, t: 0, phase: 'fall', lie, k: Math.max(0.35, Math.min(P.kMax || 1, power)), x0: me.x, z0: me.z, h: me.heading, id: ++ids, done: false,
+      lift: P.lift ? Math.max(0, Math.min(0.9, (power / 0.2 - 7) * 0.07)) : 0 };
+    a.act = { clip: P.fall, start: P.fallStart || 0, scale: P.fallScale || 1, id: this.cur.id, owner: 'falls' };
     return true;
   }
   // forget it (respawned, arrested, or a cutscene took him)
@@ -56,9 +69,10 @@ export class Falls {
     const c = this.cur; if (!c) return false;
     const G = this.G, B = G.brothers, me = B.me, a = B.actor[B.active], P = c.P;
     c.t += dt;
-    let clip = P.fall, pathT = c.t, scale = 1, start = 0;
+    const fs = P.fallScale || 1, f0 = P.fallStart || 0;
+    let clip = P.fall, pathT = f0 + c.t * fs, scale = 1, start = 0;
     const fallDur = PATHS[P.fall].dur;
-    if (c.phase === 'fall' && c.t > fallDur) { c.phase = 'lie'; c.t2 = 0; }
+    if (c.phase === 'fall' && pathT > fallDur) { c.phase = 'lie'; c.t2 = 0; }
     if (c.phase === 'lie') {
       c.t2 += dt; pathT = fallDur;
       if (P.up && c.t2 > c.lie) { c.phase = 'up'; c.t3 = 0; c.ox = me.x; c.oz = me.z; a.act = { clip: P.up, start: P.upStart, scale: P.upScale, id: ++ids, owner: 'falls', fade: P.upFade }; }
@@ -71,8 +85,9 @@ export class Falls {
       if (ut >= U.dur - 0.05) { if (a.act?.owner === 'falls') a.act = null; a.down = 0; this.cur = null; return false; }
       return true;
     }
-    this.along(PATHS[P.fall], Math.min(pathT, fallDur), c.x0, c.z0, c.h, c.k, me, 0);
-    a.down = Math.min(1, pathT / Math.min(1.2, fallDur * 0.6));
+    this.along(PATHS[P.fall], Math.min(pathT, fallDur), c.x0, c.z0, c.h, c.k, me, f0 ? fAt(PATHS[P.fall], f0) : 0);
+    if (c.lift && c.phase === 'fall') me.y += c.lift * Math.sin(Math.PI * Math.min(1, c.t / 0.95));
+    a.down = Math.min(1, Math.max(0, pathT - (P.downFrom || 0)) / Math.min(1.2, fallDur * 0.6));
     return true;
   }
   // put him where the path says at time t (from x0, z0 facing h), stopping at walls

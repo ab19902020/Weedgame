@@ -2,7 +2,14 @@
 // The original ride/sit clip supplies the finger and torso pose; the bike supplies hand/foot contacts.
 // Local rig axes: +Z forward, +X left, +Y up. Model-specific calibration is kept in one place.
 import {Vector3, Quaternion} from 'three/webgpu';
-import {mxPoseState} from './mxMotion.js';
+import {mxPoseState, MX_CRASH} from './mxMotion.js';
+import {PATHS, fAt} from './falls.js';
+// (v1.3.1) Cal's bike_crash clip (Meshy, retargeted on to his rig: thrown forward off the pegs, a somersault on landing
+// and a roll to a stop on his front): where his hips went, forward in metres, at 17 even steps through it (printed by
+// tools/characters/prepare-meshy-hero.mjs; falls.js PATHS). It's played from 0.2 s (as he leaves the seat), a touch quick, until he's
+// down (BC.len seconds), then he gets up
+const PATH=PATHS.bike_crash, pathAt=t=>fAt(PATH,t);
+export const BC={start:.2,scale:1.05,len:2.35};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const V=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 const find=(b,...names)=>names.map(n=>b.getObjectByName(n)).find(Boolean);
@@ -51,21 +58,22 @@ export function setMxActor(a,v,ground) {
   a.pose='ride';a.bank=v._sus?.bank||0;a.tiltX=-(v.pitch||0);a.speed=a.speedNow=a.gaitSpeed=0;
   const m=v._mx, t=m?.crash||0;
   if(t>0){
-    const T=m.thr||{x:v.x,z:v.z,y:v.y||0,h:v.heading,sp:6}, tau=3.7-t, side=m.side||1;
-    const vs=clamp(T.sp*.42,2.2,7.5), vy=1.6+Math.min(2,T.sp*.08), y0=.6, h=T.h+side*.22;
-    const tl=(vy+Math.sqrt(vy*vy+19.62*y0))/9.81, v1=vs*.55, dec=5.5, ts=Math.min(Math.max(0,tau-tl),v1/dec);
-    const d=tau<tl?vs*tau:vs*tl+v1*ts-.5*dec*ts*ts, up=tau<tl?Math.max(0,y0+vy*tau-4.9*tau*tau):0;
-    let x=T.x+Math.cos(h)*d, z=T.z+Math.sin(h)*d, hd=h;
-    a.mxCrash=tau<tl?'fly':t>1.55?'tumble':t>.62?'stand':'run';
+    const T=m.thr||{x:v.x,z:v.z,y:v.y||0,h:v.heading,sp:6}, tau=MX_CRASH-t, side=m.side||1, h=T.h+side*.22;
+    // thrown: along the clip's own path (it carries him 3.2 m from the seat, over and down into a roll), stretched
+    // for the speed he came off at, and lifted higher the faster that was (the clip has its own hop off the pegs)
+    const k=clamp(T.sp*.2,.8,2.6), ct=Math.min(BC.start+tau*BC.scale,PATH.dur), f=(pathAt(ct)-pathAt(BC.start))*k;
+    const fly=clamp((T.sp-7)*.07,0,.9)*Math.sin(Math.PI*clamp(tau/.95,0,1));
+    let x=T.x+Math.cos(h)*f, z=T.z+Math.sin(h)*f, hd=h;
+    a.mxCrash=t>MX_CRASH-BC.len?'throw':t>.85?'stand':'run'; a.mxCrashT=tau;
     if(a.mxCrash==='run'){
       // back to the bike: from where he got up to beside its seat
-      const f=1-t/.62, e=f*f*(3-2*f), bx=v.x-Math.sin(v.heading)*side*.55, bz=v.z+Math.cos(v.heading)*side*.55;
+      const g=1-t/.85, e=g*g*(3-2*g), bx=v.x-Math.sin(v.heading)*side*.55, bz=v.z+Math.cos(v.heading)*side*.55;
       hd=Math.atan2(bz-z,bx-x); x+=(bx-x)*e; z+=(bz-z)*e;
-      if(f>.8){const k=(f-.8)/.2;hd=Math.atan2(Math.sin(hd)*(1-k)+Math.sin(v.heading)*k,Math.cos(hd)*(1-k)+Math.cos(v.heading)*k);}
+      if(g>.8){const q=(g-.8)/.2;hd=Math.atan2(Math.sin(hd)*(1-q)+Math.sin(v.heading)*q,Math.cos(hd)*(1-q)+Math.cos(v.heading)*q);}
       a.speed=a.speedNow=a.gaitSpeed=3.5;
     }
     a.x=x;a.z=z;a.heading=hd;
-    a.y=(ground?.(x,z)??m.crashGround??v.y??0)+up;a.bank=0;a.tiltX=0;
+    a.y=(ground?.(x,z)??m.crashGround??v.y??0)+fly;a.bank=0;a.tiltX=0;
   }
 }
 export function clearMxActor(a){a.mxBike=null;a.mxState=null;a.mxHelmet=false;a.helmet=false;a.tiltX=0;}

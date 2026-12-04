@@ -1082,7 +1082,7 @@ export class Combat {
     const arms = slot.arms; if (!arms.ok) return;
     this.meleeTick(i, dt);
     a.armed = !!w || s.guard > 0;       // no fidgeting with a gun out (riggedPeople)
-    a.weaponOut = !!w;                  // (v1.2.7) running with it: his armed run (riggedPeople ROLES.cal.armedRun)
+    a.weaponOut = !!w && w.hold !== 'pistol';   // (v1.2.7) running with a long gun: his armed run (riggedPeople ROLES.cal.armedRun); a handgun's carried down by his side on his own run (v1.3.1)
     const gunVisible = !!w && a.visible !== false;
     this.ensureGun(i, gunVisible ? w.key : null);
     if (!w && !s.move && s.guard <= 0) { s.posed = false; return; }
@@ -1118,7 +1118,16 @@ export class Combat {
     const aimD = i === this.G.brothers.active ? s.aimDir : f;
     let grip = new THREE.Vector3();
     const reloading = s.reloadT > 0 ? Math.sin(clamp(1 - s.reloadT / w.reload, 0, 1) * Math.PI) : 0;
-    if (w.hold === 'rifle') {
+    if (w.launcher) {
+      // (v1.3.1) the rocket launcher on his right shoulder: the tube resting on it (just behind the grip), carried
+      // pointing up and forward while he walks or runs, brought level along the aim, his head beside it, to fire
+      const carry = _a.copy(f).multiplyScalar(0.86).addScaledVector(UP, 0.5).addScaledVector(r, 0.06).normalize();
+      gF.copy(carry).lerp(aimD, raise).normalize();
+      this.frame(gF, gU, gL, reloading * 0.3);
+      const seat = new THREE.Vector3().copy(shR).addScaledVector(UP, 0.085 + 0.02 * raise).addScaledVector(r, 0.02).addScaledVector(f, -0.02);
+      const origin = seat.clone().sub(this.local([0, 0, -0.14], w.scale, gF, gU, gL));
+      grip.copy(origin).add(this.local(w.grip, w.scale, gF, gU, gL));
+    } else if (w.hold === 'rifle') {
       // Tactical low-ready (butt seated solidly in shoulder pocket) transitioning smoothly to tight cheek-weld ADS along aimD
       const lowDir = _a.copy(f).multiplyScalar(0.88).addScaledVector(UP, -0.30).addScaledVector(r, -0.14).normalize();
       const runDir = _b.copy(f).multiplyScalar(0.80).addScaledVector(UP, -0.42).addScaledVector(r, -0.18).normalize();
@@ -1128,12 +1137,31 @@ export class Combat {
       this.frame(gF, gU, gL, reloading * 0.48);
       const origin = pocket.clone().sub(this.local(w.butt, w.scale, gF, gU, gL));
       grip.copy(origin).add(this.local(w.grip, w.scale, gF, gU, gL));
+      // (v1.3.1) running with it, not aiming: held across his chest, both hands on it, the muzzle up past his left
+      // shoulder (port arms), as a soldier runs with a rifle
+      const port = run * low * (1 - reloading);
+      if (port > 0.01) {
+        // (laid out from the way he's running, not his shoulders, which twist with every stride and would swing it
+        // from upright to level and back)
+        const hd = a.heading + (s.twist || 0), fh = _e.set(Math.cos(hd), 0, Math.sin(hd)), rh = new THREE.Vector3(-Math.sin(hd), 0, Math.cos(hd));
+        const pF = _b.copy(UP).multiplyScalar(0.62).addScaledVector(rh, -0.66).addScaledVector(fh, 0.42).normalize();
+        gF.lerp(pF, port).normalize(); this.frame(gF, gU, gL, 0);
+        const pGrip = _c.copy(chest).addScaledVector(rh, 0.13).addScaledVector(fh, 0.24).addScaledVector(UP, -0.2);
+        grip.lerp(pGrip, port);
+      }
     } else {
       // Pistols & SMGs: natural tactical ready stance when lowered, crisp eye-level two-handed Weaver hold when aimed
       const pistol = w.hold === 'pistol';
       const aimed = new THREE.Vector3().copy(head).addScaledVector(UP, pistol ? -0.13 : -0.22).addScaledVector(f, pistol ? 0.52 : 0.43).addScaledVector(r, pistol ? 0.025 : 0.04);
       const lowered = pistol ? new THREE.Vector3().copy(shR).addScaledVector(UP, -0.34).addScaledVector(f, 0.25).addScaledVector(r, 0.055)
         : new THREE.Vector3().copy(chest).addScaledVector(f, 0.35).addScaledVector(UP, -0.075).addScaledVector(r, 0.07);
+      // (v1.3.1) on the move with a handgun and not aiming: carried down by his right side, the arm swinging a
+      // little with his stride, the muzzle at the ground
+      const side = pistol ? clamp((a.speed || 0) / 1.6, 0, 1) * low : 0;
+      if (side > 0.01) {
+        const swing = Math.sin(a.gaitPhase ?? a.phase ?? 0) * (0.05 + 0.08 * run);
+        lowered.lerp(_c.copy(shR).addScaledVector(UP, -0.6).addScaledVector(f, 0.05 + swing).addScaledVector(r, 0.075), side);
+      }
       grip.copy(lowered).lerp(aimed, raise);
       // (v1.1.3) both hands on it: if the left hand couldn't reach the right from its shoulder, the gun comes in
       // towards the chest until it can (Cal's arms are shorter than the hero's the hold was set for)
@@ -1143,6 +1171,7 @@ export class Combat {
         if (over > 0) grip.addScaledVector(_c.copy(grip).sub(shL2).setY(0).normalize(), -over * 1.1).addScaledVector(f, -over * 0.25);
       }
       const lowDir = pistol ? _a.copy(f).multiplyScalar(0.74).addScaledVector(UP, -0.66).normalize() : _a.copy(f).multiplyScalar(0.90).addScaledVector(UP, -0.28).addScaledVector(r, -0.10).normalize();
+      if (side > 0.01) lowDir.lerp(_b.copy(f).multiplyScalar(0.3).addScaledVector(UP, -0.95), side).normalize();
       gF.copy(lowDir).lerp(aimD, raise).normalize();
       this.frame(gF, gU, gL, reloading * 0.56);
     }

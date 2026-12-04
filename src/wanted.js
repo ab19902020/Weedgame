@@ -31,6 +31,7 @@
 import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
 import { cash } from './food.js';
+import { TaserFx } from './taser.js';
 
 const STATIONS = [['Reading police station', -7804, -2221], ['Loddon Valley police station', -4205, 932], ['Wokingham police station', 2183, 2325], ['Bracknell police station', 8301, 1991]];
 const HOSPITALS = [['the Royal Berkshire Hospital', -6540, -1816], ['Wokingham Hospital', 1410, 2771]];
@@ -562,22 +563,21 @@ export class Wanted {
     o.pose = 'aim'; o.speedNow = 0; o.heading = Math.atan2(me.z - o.z, me.x - o.x);
     const sp = G.brothers.speedNow || 0, p = (d < 4 ? 0.92 : d < 7 ? 0.78 : 0.55) * (sp > 3 ? 0.75 : 1);
     const hit = Math.random() < p;
-    // the barbs and their wires, and the crackle (a short metallic tick)
-    const a = new THREE.Vector3(o.x + Math.cos(o.heading) * 0.5, o.y + 1.35, o.z + Math.sin(o.heading) * 0.5);
-    const b = new THREE.Vector3(me.x, me.y + (hit ? 1.1 : 0.3), me.z);
-    if (!hit) b.add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6));
-    this.wires(a, b, hit ? 2.6 : 0.6);
-    G.audio?.tap?.('metal', 0.55, 2.4);
+    // (v1.3.1) the shot itself (taser.js): the darts fly out on their wires; a hit sticks them in him and the current
+    // crackles while he locks up and goes down; a miss drops them on the ground either side of him
+    let miss = null;
+    if (!hit) {
+      const h = o.heading, sx = -Math.sin(h), sz = Math.cos(h), side = Math.random() < 0.5 ? -1 : 1, gy = G.tiles?.ground?.(me.x, me.z, me.y + 1) ?? me.y;
+      const past = 1.5 + Math.random() * 2.5, off = side * (0.7 + Math.random() * 0.6);
+      miss = [0, 1].map(k => new THREE.Vector3(me.x + Math.cos(h) * (past + k * 0.4) + sx * (off + k * 0.35 * side), gy + 0.02, me.z + Math.sin(h) * (past + k * 0.4) + sz * (off + k * 0.35 * side)));
+    }
+    this.tasers ||= new TaserFx(G);
+    this.tasers.fire(o, this.tasers.muzzle({ officer: o }), hit, miss);
     G.hud.banner(hit ? 'Taser! Taser! — you’re down' : 'Taser! — missed', 'pursuit', 2);
-    if (hit) this.stun(3.2);
-  }
-  wires(a, b, life) {
-    const G = this.G, g = new THREE.BufferGeometry(), up = new THREE.Vector3(0, 0.05, 0);
-    g.setAttribute('position', new THREE.Float32BufferAttribute([a.x, a.y, a.z, b.x, b.y, b.z, a.x + up.x, a.y - 0.05, a.z, b.x, b.y - 0.12, b.z], 3));
-    const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffe14d }));
-    G.scene.add(line); this.fx.push({ obj: line, t: life });
+    if (hit) this.stun(0.9, o.x, o.z);   // (turned to face the officer: he pitches forward towards them)
   }
   effects(dt) {
+    this.tasers?.update(dt);
     for (let i = this.fx.length - 1; i >= 0; i--) { const f = this.fx[i]; f.t -= dt; if (f.t <= 0) { f.obj.removeFromParent(); f.obj.geometry.dispose(); f.obj.material.dispose(); this.fx.splice(i, 1); } }
     this.hitFlash = Math.max(0, this.hitFlash - dt * 1.6);
   }
@@ -672,7 +672,7 @@ export class Wanted {
     return this.level > 0 && !this.hold && !me.vehicle && this.foot.some(o => !o.dead && !o.gone && Math.hypot(o.x - me.x, o.z - me.z) < 30);
   }
   giveUp() { if (!this.canGiveUp()) return false; this.hold = { kind: 'surrender', t: 0 }; this.G.hud.banner('You put your hands up', 'pursuit', 3); return true; }
-  stun(secs) { if (this.hold && this.hold.kind !== 'surrender') return; this.hold = { kind: 'stun', t: 0, secs }; this.G.haptics?.rumble?.(1, 1, 900); this.G.falls?.reset(); this.G.falls?.start('stun', null, null, { lie: secs }); }
+  stun(secs, fx = null, fz = null) { if (this.hold && this.hold.kind !== 'surrender') return; this.hold = { kind: 'stun', t: 0, secs }; this.G.haptics?.rumble?.(1, 1, 900); this.G.falls?.reset(); this.G.falls?.start('stun', fx, fz, { lie: secs }); }
   // knocked off your feet (v1.1.3: falls.js plays it): a blast ('blast', 'close'), a heavy blow ('heavy'), a shove
   // ('shove') or a trip ('trip'), from (x, z); down for `secs`, then up again. (A hit that already knocked him this
   // same frame gives way to the blast that came with it.)
@@ -752,7 +752,7 @@ export class Wanted {
     this.clear(null);
     G.teleport(best[1], best[2]);
     const paid = Math.min(cash(me), fee); me.cash = Math.round((cash(me) - paid) * 100) / 100;
-    me.hp = 100; G.falls?.reset(); a.down = 0; this.hold = null; this.hitFlash = 0;
+    me.hp = 100; G.falls?.reset(); this.tasers?.clear(); a.down = 0; this.hold = null; this.hitFlash = 0;
     G.hud.fade(`${verb} · ${best[0].replace(/^the /, 'The ')}`);
     G.hud.banner(verb === 'Merked' ? `Patched up at ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' gone from your pockets' : 'nothing in your pockets to lose'}` : `Let out of ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 6);
   }

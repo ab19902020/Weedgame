@@ -9,11 +9,13 @@ export function mxControl(v,ctl) {
   // A dirt bike has no reverse gear or car-style handbrake. A rear brake is still useful on dirt.
   return {...ctl,throttle:Math.max(0,ctl.throttle||0),brake:Math.max(ctl.brake||0,ctl.handbrake?.34:0),handbrake:false};
 }
+// (v1.3.1) how long a spill lasts: thrown and tumbling (Cal's bike_crash clip), up again, a jog back to the bike
+export const MX_CRASH=4.6;
 export function mxImpact(v,impact) {
   if(v.model!=='dirtbike'||!(impact>=6.5))return false;
   const m=v._mx ||= {};
   if(m.crash>0 || m.cool>0)return false;
-  m.crash=3.7; m.cool=5; m.air=false; m.vy=0; m.land=0;
+  m.crash=MX_CRASH; m.cool=6; m.air=false; m.vy=0; m.land=0;
   m.side=Math.sign(v.ph?.w||v.steer||1); m.crashGround=m.ground??v.y??0;
   // (v1.3.1) the rider's throw (mxRider.js): from where the bike was, the way it was going, as fast
   const vx=v.ph?.vx??Math.cos(v.heading)*(v.sp||0), vz=v.ph?.vz??Math.sin(v.heading)*(v.sp||0);

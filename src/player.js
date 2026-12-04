@@ -94,7 +94,7 @@ export class Brothers {
     if (run && PK?.crouch) PK.crouch = false;
     this.briskT = !run && stick > 0.9 ? (this.briskT || 0) + dt : 0;
     const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 25 ? 'injured' : hp < 50 || (hurtAgo < 4 && hp < 85) ? 'limp' : tipsy > 0.35 ? 'drunk' : this.briskT > 1.2 ? 'fast' : null;
-    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 2.2 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : a.weaponOut ? 4.6 : 5.4;   // (v1.2.7: a touch slower with a weapon out)
+    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 1.9 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : a.weaponOut ? 4.6 : 5.4;   // (v1.2.7: a touch slower with a weapon out)
     const speed = (me.swimming ? (run ? 1.9 : 1.1) : (run && wdep < 0.6 ? runV : walkV) * (1 - wade)) * stick;
     a.gait = gait;
     const fx0 = -Math.cos(this.cam.yaw), fz0 = -Math.sin(this.cam.yaw), fx = fx0 * Math.cos(wob) - fz0 * Math.sin(wob), fz = fx0 * Math.sin(wob) + fz0 * Math.cos(wob);
@@ -266,10 +266,13 @@ export class Brothers {
     G.carDyn.drive(v, dt, ctl);
     const hit = G.carDyn.flush(v);
     if(v.model==='dirtbike' && v._mx?.crash>3.55 && !G.racing?.race?.V?.mx){
-      const hd=v.heading, speed=Math.max(3,hit), side=v._mx.side||1;
+      // (v1.3.1) thrown off over the bars, the way it was going (falls.js 'bike': his bike_crash clip from the seat,
+      // stretched for the speed), while the bike goes down and slides on its own
+      const T=v._mx.thr, hd=T?.h??v.heading, speed=Math.max(3,T?.sp??hit), side=v._mx.side||1;
       v.player=false;v.owner=v.owner||me.short;v.free=true;v.camInside=false;v._rigShown=false;
-      me.vehicle=null;me.x=v.x-Math.sin(hd)*side;me.z=v.z+Math.cos(hd)*side;me.y=G.tiles.ground(me.x,me.z,v.y)??v.y;me.heading=hd;
-      G.carjack?.knockDown(v,hd+side*.45,speed);G.wanted?.knock(.55,v.x,v.z,'shove',Math.min(1,speed/12));G.save?.markVehicle?.(v);return;
+      me.vehicle=null;me.x=v.x;me.z=v.z;me.y=G.tiles.ground(me.x,me.z,v.y)??v.y;me.heading=hd;
+      G.carjack?.knockDown(v,v.heading+side*.45,speed);
+      G.wanted?.knock(.45,v.x-Math.cos(hd),v.z-Math.sin(hd),'bike',Math.max(.8,Math.min(2.6,speed*.2)));G.save?.markVehicle?.(v);return;
     }
     if (hit > 2) this.cam.shake = Math.max(this.cam.shake || 0, Math.min(1, hit / 14));
     if (hit > 11) G.slowmo = Math.max(G.slowmo || 0, Math.min(0.3, 0.1 + (hit - 11) * 0.02));   // a big hit: the moment stretches
