@@ -96,7 +96,7 @@ export class StreetRaces {
     const dirOut = h2 => { const e = h2 >> 1, s0 = N.pstart[e], n = N.pcount[e], a = (h2 & 1) ? s0 + n - 1 : s0, b = (h2 & 1) ? s0 + n - 2 : s0 + 1; return Math.atan2(N.pts[b * 3 + 2] - N.pts[a * 3 + 2], N.pts[b * 3] - N.pts[a * 3]); };
     const dirIn = h2 => { const e = h2 >> 1, s0 = N.pstart[e], n = N.pcount[e], a = (h2 & 1) ? s0 + 1 : s0 + n - 2, b = (h2 & 1) ? s0 : s0 + n - 1; return Math.atan2(N.pts[b * 3 + 2] - N.pts[a * 3 + 2], N.pts[b * 3] - N.pts[a * 3]); };
     for (let guard = 0; guard < 200 && acc < dist; guard++) {
-      const node = N.endNode(h), into = dirIn(h), outs = (N.outD[node] || []).filter(o => (o >> 1) !== (h >> 1) && !/service|track|living_street/.test(N.clsName(o >> 1)));
+      const node = N.endNode(h), into = dirIn(h), outs = (N.outD.get(node) || []).filter(o => (o >> 1) !== (h >> 1) && !/service|track|living_street/.test(N.clsName(o >> 1)));
       if (!outs.length) break;
       const scored = outs.map(o => ({ o, turn: Math.abs(wrap(dirOut(o) - into)), rank: this.G.traffic.rank?.[o >> 1] ?? 0 })).filter(c => c.turn < 1.9);
       if (!scored.length) break;

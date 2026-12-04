@@ -92,7 +92,7 @@ export class Buses {
     const sections=[];
     for (const r of net.routes) {
       const input=r.seq.map(([e,d])=>2*e+(d===1?0:1));
-      const allowed=h=>net.outD[net.startNode(h)].includes(h) || ((net.flags[h>>1]&128) && !(h&1));
+      const allowed=h=>net.outD.get(net.startNode(h)).includes(h) || ((net.flags[h>>1]&128) && !(h&1));
       let hs=[], changed=false;
       const flush=()=>{if(hs.length)sections.push({...r,hs,stops:changed?[]:r.stops});hs=[];};
       for(let k=0;k<input.length;) {

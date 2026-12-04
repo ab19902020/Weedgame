@@ -6,6 +6,7 @@ import {isCycle} from './propulsion.js';
 import { MODELS, randomModel, paintFor } from './vehicles.js';
 import { F_ONEWAY, F_ROUNDABOUT, F_DRIVE } from './network.js';
 import { lightsWanted, driverThreshold } from './lightsOn.js';
+import { CellGrid } from './compactIndex.js';
 
 // the simulation bubble round the focus (the player, or the drone in flight): full simulation inside FULL_R, cars kept
 // up to BUBBLE_R (frozen beyond it near an anchor: Cal himself while the drone is away), removed past KILL_R. Set per quality preset (perf.js `bubble`, setRadius).
@@ -213,7 +214,7 @@ export class Traffic {
       v.dest = null;
     }
     // weighted random continuation, no U-turns
-    const outs = this.net.outD[end].filter(h => (!v.citySpeed || !/motorway|trunk/.test(this.net.clsName(h>>1))) && ((h >> 1) !== (v.h >> 1) || this.net.outD[end].length===1));
+    const outs = this.net.outD.get(end).filter(h => (!v.citySpeed || !/motorway|trunk/.test(this.net.clsName(h>>1))) && ((h >> 1) !== (v.h >> 1) || this.net.outD.get(end).length===1));
     if (!outs.length) {
       // a one-way carriageway that runs out (the motorway at the edge of the mapped area) is never driven
       // back against its traffic: the car waits at the end and is recycled as soon as nobody can see it
@@ -230,7 +231,7 @@ export class Traffic {
   planRoundabout(v) {
     const net = this.net; let h = v.route[v.route.length - 1];
     for (let k = 0; k < 12; k++) {
-      const end = net.endNode(h), outs = net.outD[end].filter(o => (o >> 1) !== (h >> 1));
+      const end = net.endNode(h), outs = net.outD.get(end).filter(o => (o >> 1) !== (h >> 1));
       const ring = outs.find(o => net.flags[o >> 1] & F_ROUNDABOUT), exits = outs.filter(o => !(net.flags[o >> 1] & F_ROUNDABOUT) && this.rank[o >> 1] > 1);
       if (exits.length && (!ring || this.rand() < 0.45)) { v.route.push(exits[Math.floor(this.rand() * exits.length)]); return; }
       if (!ring) return;
@@ -301,7 +302,9 @@ export class Traffic {
   // right turns give way to oncoming traffic going ahead or turning left (not at signals with a red for them)
   oncoming(v, node, occ) {
     const net = this.net, a = net.at(v.h, net.len[v.h >> 1] - 0.5, this.tmpO || (this.tmpO = [0, 0, 0, 0, 0])), dx = a[3], dz = a[4];
-    for (const h of net.inD[node]) {
+    const ID = net.inD;
+    for (let ii = ID.off[node], iEnd = ID.off[node + 1]; ii < iEnd; ii++) {
+      const h = ID.list[ii];
       if (h === v.h || (h >> 1) === (v.h >> 1)) continue;
       const L = net.len[h >> 1], b = net.at(h, L - 0.5, this.tmpO2 || (this.tmpO2 = [0, 0, 0, 0, 0]));
       if (b[3] * dx + b[4] * dz > -0.7) continue;             // not opposing
@@ -549,7 +552,7 @@ export class Traffic {
     if (rem < 90 && rem > 6 && !v.passing) { const wl = this.wantedLane(v); if (wl != null && wl !== v.lane) this.changeLane(v, wl, occ); }
     // right turns give way to oncoming traffic (patience runs out after ~20 s, then they nose through a gap)
     const nhT = v.route[v.ri + 1];
-    if (nhT != null && rem < 22 && !v.siren && !(net.flags[e] & F_ROUNDABOUT) && net.inD[net.endNode(v.h)].length > 2 && this.turnOf(v.h, nhT) === 'right') {
+    if (nhT != null && rem < 22 && !v.siren && !(net.flags[e] & F_ROUNDABOUT) && net.inD.get(net.endNode(v.h)).length > 2 && this.turnOf(v.h, nhT) === 'right') {
       v.rtWait = v.v < 0.5 ? (v.rtWait || 0) + dt : (v.rtWait || 0);
       if (this.oncoming(v, net.endNode(v.h), occ) && v.rtWait < (v.patience || 20)) stopAt = Math.min(stopAt, rem - 2);
     } else if (rem > 30) v.rtWait = 0;
@@ -654,7 +657,9 @@ export class Traffic {
   conflict(v, node, occ) {
     // any higher-priority approaching vehicle within 35 m of the node (or on the roundabout)
     const net = this.net;
-    for (const h of net.inD[node]) {
+    const ID = net.inD, OD = net.outD;
+    for (let ii = ID.off[node], iEnd = ID.off[node + 1]; ii < iEnd; ii++) {
+      const h = ID.list[ii];
       if (h === v.h) continue;
       const e = h >> 1;
       const ctrl = (h & 1) ? net.ctrlA[e] : net.ctrlB[e];
@@ -668,8 +673,8 @@ export class Traffic {
       }
     }
     // vehicles currently crossing the junction box
-    for (const h of net.outD[node]) {
-      const l = occ.get(h); if (!l) continue;
+    for (let ii = OD.off[node], iEnd = OD.off[node + 1]; ii < iEnd; ii++) {
+      const l = occ.get(OD.list[ii]); if (!l) continue;
       for (const o of l) { if (o.s < 6 && o !== v && o.v > 0.5 && (o.route[o.ri - 1] ?? -1) !== v.h) return true; break; }
     }
     return false;
@@ -798,12 +803,12 @@ export class Traffic {
     // builds a running total, so picking a road is a binary search. (It used to rescan every road in a 900 m
     // square every 80 m, and add the whole list up again on every try: a 10-17 ms stall every few seconds at speed.)
     if (!this._edgeCache || Math.hypot(this._edgeCache.x - focus.x, this._edgeCache.z - focus.z) > 80) {
-      const CW = this.cellWeights();
+      const CW = this.cellWeights(), CG = CW.grid, CE = CG.items, CWt = CW.w;
       const e = [], cum = [], fe = [], fcum = []; let target = 0, ft = 0;
       const c0x = Math.floor((focus.x - BUBBLE_R) / 50), c1x = Math.floor((focus.x + BUBBLE_R) / 50), c0z = Math.floor((focus.z - BUBBLE_R) / 50), c1z = Math.floor((focus.z + BUBBLE_R) / 50);
       for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
-        const c = CW.get(cx * 65536 + cz); if (!c) continue;
-        for (let k = 0; k < c.e.length; k++) { target += c.w[k]; e.push(c.e[k]); cum.push(target); if (this.rank[c.e[k]] >= 9) { ft += c.w[k]; fe.push(c.e[k]); fcum.push(ft); } }
+        const c = CG.find(cx * 65536 + cz); if (c < 0) continue;
+        for (let k = CG.off[c], kEnd = CG.off[c + 1]; k < kEnd; k++) { const ek = CE[k], wk = CWt[k]; target += wk; e.push(ek); cum.push(target); if (this.rank[ek] >= 9) { ft += wk; fe.push(ek); fcum.push(ft); } }
       }
       this._edgeCache = { x: focus.x, z: focus.z, e, cum, target, fe, fcum, ft };
     }
@@ -835,8 +840,10 @@ export class Traffic {
   }
 }
 
+// (v1.2.8: kept compact, a CellGrid of the roads with their weights alongside in one array, w[k] for grid.items[k]:
+// it was a Map of 30 thousand cells, two arrays each)
 function _cellWeights(net, DENS_, F_DRIVE_) {
-  const out = new Map(), seen = new Uint8Array(net.len.length);
+  const E = new Map(), W = [], seen = new Uint8Array(net.len.length);
   for (const [key, l] of net.grid) {
     let c = null;
     for (let k = 0; k < l.length; k += 2) {
@@ -844,11 +851,13 @@ function _cellWeights(net, DENS_, F_DRIVE_) {
       if (!(net.flags[e] & F_DRIVE_)) continue;
       const d = DENS_[net.classes[net.cls[e]]]; if (!d) continue;
       const lanes = Math.max(1, net.lanesF[e] + net.lanesB[e]);
-      if (!c) out.set(key, c = { e: [], w: [] });
-      c.e.push(e); c.w.push(d * net.len[e] * Math.min(lanes, 4) * 0.5);
+      if (!c) { E.set(key, c = []); W.push(c.w = []); }
+      c.push(e); c.w.push(d * net.len[e] * Math.min(lanes, 4) * 0.5);
     }
   }
-  return out;
+  const grid = new CellGrid(E), w = new Float64Array(grid.items.length);
+  let o = 0; for (const ws of W) for (let i = 0; i < ws.length; i++) w[o++] = ws[i];
+  return { grid, w };
 }
 export function setTrafficRadius(bubble) { BUBBLE_R = bubble; FULL_R = Math.max(250, bubble - 170); KILL_R = bubble + 170; }
 export function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }

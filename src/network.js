@@ -1,4 +1,5 @@
 // Global road / footway graph: geometry queries, junction control data and routing.
+import { Adj, CellGrid } from './compactIndex.js';
 export const F_ONEWAY = 1, F_ROUNDABOUT = 2, F_BRIDGE = 4, F_TUNNEL = 8, F_DRIVE = 16, F_BUS = 128;
 const CELL = 50;
 
@@ -34,23 +35,25 @@ export class Network {
       }
       this.len[e] = acc;
     }
-    // adjacency
-    const outD = Array.from({ length: this.nNodes }, () => []);
-    const outW = Array.from({ length: this.nNodes }, () => []);
+    // adjacency: per node, the half-edges out of it by road (outD) and on foot (outW), and into it by road (inD).
+    // (v1.2.8: as compact lists, compactIndex.js: outD.get(n) where it was outD[n])
+    const dN = new Int32Array(this.nEdges * 2), dV = new Int32Array(this.nEdges * 2), wN = new Int32Array(this.nEdges * 2), wV = new Int32Array(this.nEdges * 2);
+    let nd = 0, nw = 0;
     for (let e = 0; e < this.nEdges; e++) {
       if (this.dead[e]) continue;
       const a = this.ea[e], b = this.eb[e], f = this.flags[e];
       if (f & F_DRIVE) {
-        outD[a].push(e * 2);              // forward (a->b), encoded e*2+0
-        if (!(f & F_ONEWAY)) outD[b].push(e * 2 + 1); // backward
+        dN[nd] = a; dV[nd++] = e * 2;              // forward (a->b), encoded e*2+0
+        if (!(f & F_ONEWAY)) { dN[nd] = b; dV[nd++] = e * 2 + 1; } // backward
       }
-      if (this.walkable(e)) { outW[a].push(e * 2); outW[b].push(e * 2 + 1); }
+      if (this.walkable(e)) { wN[nw] = a; wV[nw++] = e * 2; wN[nw] = b; wV[nw++] = e * 2 + 1; }
     }
-    this.outD = outD; this.outW = outW;
-    this.inD = Array.from({ length: this.nNodes }, () => []);
-    for (let n = 0; n < this.nNodes; n++) for (const h of outD[n]) this.inD[this.endNode(h)].push(h);
-    // spatial grid of segments
-    this.grid = new Map();
+    this.outD = Adj.fromPairs(this.nNodes, dN, dV, nd); this.outW = Adj.fromPairs(this.nNodes, wN, wV, nw);
+    // into each node: in the order of the nodes they leave, then as they leave it (as the per-node arrays had it)
+    { const O = this.outD; let k = 0; for (let n = 0; n < this.nNodes; n++) for (let i = O.off[n]; i < O.off[n + 1]; i++) { const h = O.list[i]; dN[k] = this.endNode(h); dV[k++] = h; }
+      this.inD = Adj.fromPairs(this.nNodes, dN, dV, k); }
+    // spatial grid of segments (built in a Map, then kept compact: a CellGrid)
+    const grid = new Map();
     for (let e = 0; e < this.nEdges; e++) {
       if (this.dead[e]) continue;
       const s = this.pstart[e], n = this.pcount[e], pad = this.width[e] / 2 + 3;
@@ -61,11 +64,12 @@ export class Network {
         for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
           for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
             const k = cx * 65536 + cz;
-            let l = this.grid.get(k); if (!l) this.grid.set(k, l = []);
+            let l = grid.get(k); if (!l) grid.set(k, l = []);
             l.push(e, i);
           }
       }
     }
+    this.grid = new CellGrid(grid);
   }
   _junctions() {
     // regroup junction approaches into stages by road axis: approaches whose axes are within
@@ -138,11 +142,11 @@ export class Network {
     // improvement: this runs for every pedestrian, car and animal near a road)
     let be = -1, bi = 0, bt = 0, bd = maxD * maxD;
     const r = Math.ceil(maxD / CELL);
-    const cx0 = Math.floor(x / CELL), cz0 = Math.floor(z / CELL), P = this.pts;
+    const cx0 = Math.floor(x / CELL), cz0 = Math.floor(z / CELL), P = this.pts, GR = this.grid, GI = GR.items;
     for (let cx = cx0 - r; cx <= cx0 + r; cx++) for (let cz = cz0 - r; cz <= cz0 + r; cz++) {
-      const l = this.grid.get(cx * 65536 + cz); if (!l) continue;
-      for (let k = 0; k < l.length; k += 2) {
-        const e = l[k], i = l[k + 1];
+      const c = GR.find(cx * 65536 + cz); if (c < 0) continue;
+      for (let k = GR.off[c], kEnd = GR.off[c + 1]; k < kEnd; k += 2) {
+        const e = GI[k], i = GI[k + 1];
         if (filter && !filter(e)) continue;
         const a = (this.pstart[e] + i) * 3, b = a + 3;
         const ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az;
@@ -162,9 +166,9 @@ export class Network {
   // Surface candidates (road decks) under (x,z): returns array of heights within half-width
   decks(x, z, out) {
     out.length = 0;
-    const l = this.grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (!l) return out;
-    const P = this.pts;
-    for (let k = 0; k < l.length; k += 2) {
+    const GR = this.grid, c = GR.find(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (c < 0) return out;
+    const P = this.pts, l = GR.items;
+    for (let k = GR.off[c], kEnd = GR.off[c + 1]; k < kEnd; k += 2) {
       const e = l[k], i = l[k + 1];
       if (!(this.flags[e] & F_BRIDGE)) {
         // roads raised to meet a bridge (roadProfile.js) ride on their own surface, whether an embankment
@@ -226,9 +230,9 @@ export class Network {
     while (hl && iter++ < limit) {
       const n = pop();
       if (n === b) { found = true; break; }
-      const gn = g[n], outs = out[n];
-      for (let k = 0; k < outs.length; k++) {
-        const h = outs[k], e = h >> 1;
+      const gn = g[n], OL = out.list;
+      for (let k = out.off[n], kEnd = out.off[n + 1]; k < kEnd; k++) {
+        const h = OL[k], e = h >> 1;
         if (noSvc && this.cls[e] === svc) continue;
         const m = this.endNode(h);
         const sp = walk ? 1.4 : Math.max(4, this.speed[e] / 3.6) * (this.cls[e] === 13 ? 0.5 : 1);

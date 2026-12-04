@@ -17,6 +17,15 @@ import { Banks } from './bank.js';
 import { BankJobs } from './bankJobs.js';
 import { Shopping } from './shopping.js';
 import { HomeLife } from './homeLife.js';
+// (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
+// site still copies and saves as it did)
+export function lazyPlan(s) {
+  Object.defineProperty(s, 'plan', {
+    configurable: true, enumerable: false,
+    get() { const p = makePlan(this); Object.defineProperty(this, 'plan', { value: p, writable: true, configurable: true, enumerable: false }); return p; },
+    set(v) { Object.defineProperty(this, 'plan', { value: v, writable: true, configurable: true, enumerable: false }); },
+  });
+}
 
 export const KIND_LABEL = { trap: 'Trap house', nice: 'House', terrace: 'Terraced house', semi: 'Semi-detached house', detached: 'Detached house', bungalow: 'Bungalow',
   cottage: 'Cottage', warehouse: 'Warehouse', office: 'Offices', shop: 'Shop', pub: 'Pub', church: 'Church', mall: 'Shopping centre', food: 'Takeaway', gadget: 'TechZone',
@@ -61,8 +70,15 @@ export class Interiors {
     if (s.kind === 'hotel') s.food = 'hotelbar';
     if (s.kind === 'restaurant' && !s.food) s.food = 'seaside';
     s.brothersHome=s.id===2 && s.district==='Woodley';
-    s.plan = makePlan(s);
-    const dx = s.plan.site.doorX, out = (s.door.wall || 0) + 0.75;
+    // (v1.2.8) the plan is made now for the few things the street needs from it (the front door's place and size, a
+    // bank's colours), and then let go: it's made again, the same (it's all from the site's seed), the first time
+    // anything needs the inside (lazyPlan). Before, all 337 plans were kept from the start, every room, wall and
+    // piece of furniture of every building: 380 thousand objects, a fifth of what the garbage collector had to walk
+    // through on every full collection
+    const plan = makePlan(s);
+    const dx = plan.site.doorX, out = (s.door.wall || 0) + 0.75;
+    s.front = { w: plan.frontW, top: plan.frontTop, brand: plan.bank?.brand, techUnit: !!plan.techUnit };
+    lazyPlan(s);
     [s.dx, s.dz] = this.toWorld(s, dx, -out);           // where you stand to go in
     [s.wx, s.wz] = this.toWorld(s, dx, -(s.door.wall || 0)); // the outside face of the front wall
     s.title = this.title(s);
@@ -267,7 +283,7 @@ export class Interiors {
     group.add(ring, disc);
     // the front door (doorModel.js: a proper door for the kind of building, the same one you see from inside), on
     // the front wall at the floor's height, with a step up to it from the pavement
-    const w = s.plan.frontW ? s.plan.frontW * 2 : 0.94, h = s.plan.frontTop || 2.05;
+    const w = s.front.w ? s.front.w * 2 : 0.94, h = s.front.top || 2.05;
     const g = this.G.tiles.ground(s.dx, s.dz), gy = g ?? s.base;
     const lift = Math.max(0.06, Math.min(0.6, Math.max(s.base, gy) + 0.12 - gy));
     const yaw = Math.atan2(-s.ay[0], -s.ay[1]);   // facing out (-ay)
@@ -290,7 +306,7 @@ export class Interiors {
   // (v0.91) a bank's frontage: the lit fascia over the doors with its name and emblem in the bank's colours, a hanging
   // blade sign, and a cash machine in the wall beside the doors
   bankFront(s, holder, lift, h, w) {
-    const brand = s.plan.bank?.brand ?? 0x1f4e79, hex = '#' + brand.toString(16).padStart(6, '0');
+    const brand = s.front.brand ?? 0x1f4e79, hex = '#' + brand.toString(16).padStart(6, '0');
     const key = 'bankfascia:' + s.id; this._tex ||= new Map();
     let tex = this._tex.get(key);
     if (!tex && typeof document !== 'undefined') {

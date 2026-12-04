@@ -39,8 +39,8 @@ export function closures(net, V, max = 240) {
   for (const [n, c] of count) {
     if (c < 2) continue;
     const touch = new Set();
-    for (const h of net.outD[n] || []) touch.add(h >> 1);
-    for (const h of net.inD?.[n] || []) touch.add(h >> 1);
+    for (const h of net.outD.get(n) || []) touch.add(h >> 1);
+    for (const h of net.inD?.get(n) || []) touch.add(h >> 1);
     for (const e of touch) {
       if (E.has(e) || seen.has(e) || net.dead?.[e]) continue;
       if (/footway|path|track|cycleway|steps|pedestrian/.test(net.clsName(e))) continue;

@@ -207,7 +207,7 @@ export class CashVans {
       let next = c.L.turns.get(node);
       if (next == null || (next >> 1) === (h >> 1)) {
         let bs = -1e9; next = null;
-        const legal = net.outD[node], cand = [...legal, ...net.inD[node].map(x => x ^ 1)];
+        const legal = net.outD.get(node), cand = [...legal, ...net.inD.get(node).map(x => x ^ 1)];
         for (const h2 of cand) {
           if ((h2 >> 1) === (h >> 1)) continue;
           const c2 = net.classes[net.cls[h2 >> 1]]; if (/footway|path|cycle|pedestrian|steps/.test(c2)) continue;

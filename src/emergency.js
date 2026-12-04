@@ -118,10 +118,10 @@ export class Emergency {
       return !G.traffic.list.some(o => !o.parked && Math.hypot(o.x - tmp[0], o.z - tmp[2]) < 18);
     };
     for (const last of [snap.e * 2, snap.e * 2 + 1]) {
-      if (!net.outD[net.startNode(last)].includes(last)) continue;
+      if (!net.outD.get(net.startNode(last)).includes(last)) continue;
       const route = [last], seen = new Set([snap.e]); let length = 0;
       while (length < 380) {
-        const h = net.inD[net.startNode(route[0])].find(edge => !seen.has(edge >> 1));
+        const h = net.inD.get(net.startNode(route[0])).find(edge => !seen.has(edge >> 1));
         if (h == null) break;
         seen.add(h >> 1); route.unshift(h); length += net.len[h >> 1];
         if (length >= 165 && okSpawn(route[0])) break;

@@ -17,7 +17,7 @@ export class WalkGraph {
   buildLinks() {
     const net = this.net; let n = 0;
     for (let a = 0; a < net.nNodes; a++) {
-      const o = net.outW[a]; if (o.length !== 1 || !this.isFoot(o[0] >> 1)) continue;
+      const o = net.outW.get(a); if (o.length !== 1 || !this.isFoot(o[0] >> 1)) continue;
       const own = o[0] >> 1, [x, z] = this.nodeXZ(a);
       const hit = net.nearest(x, z, LINK_R, e => e !== own && net.walkable(e) && net.ea[e] !== a && net.eb[e] !== a);
       if (!hit) continue;
@@ -65,7 +65,7 @@ export class WalkGraph {
       const [, n] = pop(); if (n === b) break;
       const gn = g.get(n);
       const relax = (m, c, step) => { if (c < (g.get(m) ?? Infinity)) { g.set(m, c); came.set(m, step); const [mx, mz] = this.nodeXZ(m); push([c + Math.hypot(mx - bx, mz - bz), m]); } };
-      for (const h of net.outW[n]) relax(net.endNode(h), gn + this.cost(h), { h, from: n });
+      for (let k = net.outW.off[n], kEnd = net.outW.off[n + 1]; k < kEnd; k++) { const h = net.outW.list[k]; relax(net.endNode(h), gn + this.cost(h), { h, from: n }); }
       for (const [m, d] of this.links.get(n) || []) relax(m, gn + d * 1.2, { link: m, from: n });
     }
     if (!came.has(b)) return null;

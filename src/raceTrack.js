@@ -114,14 +114,14 @@ export function mainNetwork(net) {
     const seen = new Uint8Array(N), stack = [s]; seen[s] = 1; let n = 0;
     while (stack.length) {
       const a = stack.pop(); n++;
-      for (const h of (fwd ? net.outD[a] : net.inD?.[a]) || []) { const b = fwd ? net.endNode(h) : net.startNode(h); if (!seen[b]) { seen[b] = 1; stack.push(b); } }
+      for (const h of (fwd ? net.outD.get(a) : net.inD?.get(a)) || []) { const b = fwd ? net.endNode(h) : net.startNode(h); if (!seen[b]) { seen[b] = 1; stack.push(b); } }
     }
     return { seen, n };
   };
   let best = null, bestN = 0;
   // (tried from a few well-connected junctions; the biggest strongly connected set found wins)
   for (let s = 0, tries = 0; s < N && tries < 6; s += Math.max(1, Math.floor(N / 23))) {
-    if ((net.outD[s]?.length || 0) < 3) continue; tries++;
+    if ((net.outD.get(s)?.length || 0) < 3) continue; tries++;
     const F = reach(s, true); if (F.n < bestN) continue;
     const B = reach(s, false), out = new Uint8Array(N); let n = 0;
     for (let i = 0; i < N; i++) if (F.seen[i] && B.seen[i]) { out[i] = 1; n++; }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Adj } from '../../../src/compactIndex.js';
 import { Traffic } from '../../../src/traffic.js';
 import { Police } from '../../../src/police.js';
 import { Peds } from '../../../src/peds.js';
@@ -20,8 +21,8 @@ function makeMockTraffic() {
     ea: [0, 1],
     eb: [1, 2],
     nodes: new Float32Array([0, 0, 0, 120, 0, 0, 240, 0, 0]),
-    outD: [[0], [2, 1], [3]],
-    inD: [[1], [0, 3], [2]],
+    outD: Adj.from([[0], [2, 1], [3]]),
+    inD: Adj.from([[1], [0, 3], [2]]),
     grid: new Map(),
     stopAt: new Map(),
     crossByEdge: new Map(),
@@ -139,7 +140,7 @@ test('v0.71: Peds commuter routines hurry for approaching bus and search 280 m a
     pav: [1],
     walkCls: new Set(),
     crossByEdge: new Map(),
-    outW: [[0], [1]],
+    outW: Adj.from([[0], [1]]),
     endNode: () => 1,
     startNode: () => 0,
     at: (_h, s, out = [0, 0, 0, 0, 0]) => { out[0] = s; out[1] = 0; out[2] = 0; out[3] = 1; out[4] = 0; return out; },

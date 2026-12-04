@@ -135,7 +135,10 @@ export class RiggedPeople {
   load(role) {
     if (!this.templates.has(role)) {
       this.templates.set(role, null);
-      new GLTFLoader().load('characters/' + role + '.glb', asset => this.templates.set(role, asset), undefined, e => console.warn('Character load failed', role, e));
+      // (v1.2.8: only the model and its clips are kept, not the loader's whole asset: its parser held the file's JSON
+      // (an object for every accessor, buffer view, channel and sampler, 56 thousand across the characters) and the
+      // file's own bytes, for good)
+      new GLTFLoader().load('characters/' + role + '.glb', asset => this.templates.set(role, { scene: asset.scene, animations: asset.animations }), undefined, e => console.warn('Character load failed', role, e));
     }
     return this.templates.get(role);
   }
@@ -145,8 +148,20 @@ export class RiggedPeople {
     root.add(body);
     if (R.shadow) body.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false; } });
     const mixer = new AnimationMixer(body);
-    const actions = Object.fromEntries(asset.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
-    for (const name of R.once) if (actions[name]) { actions[name].setLoop(LoopOnce, 1); actions[name].clampWhenFinished = true; }
+    // (v1.2.8) each clip's action made the first time it's asked for (actions.walk, actions[name]), not all of them
+    // up front: an action makes an interpolator and its buffers for every track of the clip, and Cal has dozens of
+    // clips, the officers and passers-by a dozen, with eight of each kept ready in the pool: 70 thousand objects for
+    // clips most figures never play
+    const actions = {};
+    for (const clip of asset.animations) {
+      const name = clip.name;
+      Object.defineProperty(actions, name, { configurable: true, enumerable: true, get() {
+        const act = mixer.clipAction(clip);
+        if (R.once.includes(name)) { act.setLoop(LoopOnce, 1); act.clampWhenFinished = true; }
+        Object.defineProperty(actions, name, { value: act, writable: true, enumerable: true, configurable: true });
+        return act;
+      } });
+    }
     this.scene.add(root);
     // the clip's own pose, saved after each update and put back before the next whenever IK or a reaction has moved
     // bones on top of it (the mixer only writes a value when it changes, so a still clip wouldn't undo them)

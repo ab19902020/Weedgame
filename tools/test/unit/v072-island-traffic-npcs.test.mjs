@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Adj } from '../../../src/compactIndex.js';
 import fs from 'node:fs';
 import { IslandModel, COASTAL_SITES, SEA_Y } from '../../../src/island.js';
 import { makePlan } from '../../../src/interiorPlan.js';
@@ -75,7 +76,7 @@ test('v0.72 Traffic 2D spatial collision avoidance prevents cars driving through
     lanesF: new Uint8Array([1, 1]), lanesB: new Uint8Array([1, 1]),
     ctrlA: new Uint8Array([0, 0]), ctrlB: new Uint8Array([0, 0]),
     stopAt: new Map(), crossByEdge: new Map(),
-    outD: [[], [], [], []], inD: [[], [], [], []],
+    outD: Adj.from([[], [], [], []]), inD: Adj.from([[], [], [], []]),
     clsName: () => 'residential',
     laneCount: () => 1,
     endNode: h => (h >> 1) * 2 + 1,
@@ -118,7 +119,7 @@ test('v0.72 Peds spawnSafe blocks in-frustum & road spawns, and keepOffRoad pull
     classes: ['residential'], cls: new Uint8Array([0]),
     flags: new Uint8Array([16]), width: new Float32Array([6]),
     len: new Float32Array([100]), pav: new Uint8Array([1]),
-    walkCls: new Set(), outW: [[], []], crossByEdge: new Map(),
+    walkCls: new Set(), outW: Adj.from([[], []]), crossByEdge: new Map(),
     busStops: [], controllers: [],
     walkable: () => true,
     nearest: (x, z) => ({ e: 0, x, z: 0, dx: 1, dz: 0, d: Math.abs(z), side: z >= 0 ? -1 : 1 }),

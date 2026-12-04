@@ -617,7 +617,7 @@ export class Wanted {
     let left = (h & 1 ? n.s : net.len[n.e] - n.s), dist = left;
     const want = 150 + Math.random() * 80;
     for (let k = 0; k < 12 && dist < want; k++) {
-      const outs = net.outD[net.endNode(h)].filter(o => (o >> 1) !== (h >> 1));
+      const outs = net.outD.get(net.endNode(h)).filter(o => (o >> 1) !== (h >> 1));
       if (!outs.length) return;
       // straight on, as near as there is
       outs.sort((a, b) => Math.abs(wrap(this.edgeDir(a) - car.heading)) - Math.abs(wrap(this.edgeDir(b) - car.heading)));

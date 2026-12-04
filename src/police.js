@@ -320,7 +320,7 @@ export class Police {
     const G = this.G, net = G.net, car = G.traffic.byId.get(inc.parties[0]); if (!car) return null;
     // upstream of the broken-down car, out of sight, on the roads leading to it
     const back = []; let h = car.h, L = 0;
-    for (let k = 0; k < 12 && L < 380; k++) { const ins = net.inD[net.startNode(h)].filter(x => (x >> 1) !== (h >> 1)); if (!ins.length) break; h = ins[Math.floor(this.rand() * ins.length)]; back.unshift(h); L += net.len[h >> 1]; }
+    for (let k = 0; k < 12 && L < 380; k++) { const ins = net.inD.get(net.startNode(h)).filter(x => (x >> 1) !== (h >> 1)); if (!ins.length) break; h = ins[Math.floor(this.rand() * ins.length)]; back.unshift(h); L += net.len[h >> 1]; }
     const tr = G.traffic.spawnAt(back.length ? back[0] : car.h, back.length ? 1 : Math.max(0, car.s - 60), { kind: 'recovery', model: 'van', paint: 0xe0a800, route: [...back, car.h], ri: 0, v: 8 });
     tr.id = 'recovery-' + inc.id; G.traffic.byId.set(tr.id, tr); tr.fixedRoute = true; tr.persistent = true; tr.status = 'responding'; tr.hazard = true; tr.towFor = car;
     return tr;

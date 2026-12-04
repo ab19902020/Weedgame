@@ -693,7 +693,7 @@ export class Peds {
   // dangling footway ends to the pavement network, goals bias the choice
   chooseNext(p) {
     const net = this.net, e = p.h >> 1, end = net.endNode(p.h), W = this.graph;
-    let outs = net.outW[end].filter(h => (h >> 1) !== e);
+    let outs = net.outW.get(end).filter(h => (h >> 1) !== e);
     const pref = outs.filter(h => !W.hasMappedSidewalk(h >> 1)); if (pref.length) outs = pref;
     const links = W.links.get(end) || [];
     if (links.length && (!outs.length || this.rand() < 0.3)) { const [to] = links[Math.floor(this.rand() * links.length)]; const [x, z] = W.nodeXZ(to); return { link: to, x, z }; }
@@ -790,7 +790,7 @@ export class Peds {
     if (d < 0.4) {
       p.doorWalkT = 0;
       if (p.mode === 'toDoor') { p.mode = 'atDoor'; p.goal = null; return; }
-      if (p.mode === 'link') { p.mode = 'walk'; const outs = this.net.outW[p.door.link] || []; if (outs.length) { p.h = outs[Math.floor(this.rand() * outs.length)]; p.s = 0; } p.door = null; return; }
+      if (p.mode === 'link') { p.mode = 'walk'; const outs = this.net.outW.get(p.door.link) || []; if (outs.length) { p.h = outs[Math.floor(this.rand() * outs.length)]; p.s = 0; } p.door = null; return; }
       p.mode = 'walk'; p.door = null;
       if (!p.officer && !p.goal && !(p.planAfter > p.t)) { this.planDay(p); p.planAfter = p.t + 30; }
       return;
