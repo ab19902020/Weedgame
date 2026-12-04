@@ -381,7 +381,7 @@ export class Combat {
     // free aim: always the middle of the view, red while it is over someone standing
     if (!this.G.aimAssist) {
       const h = s.cross?.hit;
-      return { center: true, on: h?.kind === 'ped' && !h.ped.dead, dist: h?.t ?? w.range };
+      return { center: true, on: (h?.kind === 'ped' && !h.ped.dead) || (h?.kind === 'animal' && !h.a.dead), dist: h?.t ?? w.range };
     }
     const P = s.lock || s.hover;
     if (P) return { x: P.x, y: P.y + (P.dead ? 0.3 : s.lock && s.lockHead ? 1.62 : 1.25), z: P.z, lock: !!s.lock, on: true, head: !!s.lockHead };
@@ -523,6 +523,7 @@ export class Combat {
     s.aimT = Math.max(s.aimT, 1.6);
     // everyone near runs (the police only come for a killing: wanted.js)
     G.peds.disturb(b.x, b.z, w.fire?.muffle ? 14 : 55, 'gun');
+    G.wildlife?.sim?.bang?.(b.x, b.z, w.fire?.muffle ? 1.5 : 5, 3);   // (v1.2.8 and every animal about bolts, the birds go up)
     if (i === B.active && !w.fire?.muffle) G.events.emit('gunfire', { x: b.x, z: b.z });   // (the public rings it in: wanted.js)
     this.lastShotAt = G.time; void hitSomeone;
   }
@@ -647,6 +648,7 @@ export class Combat {
     G.events.emit('explosion', { x: pos.x, y: pos.y, z: pos.z, by: 'player' });   // (a crime: wanted.js)
     const gy = G.tiles.ground(pos.x, pos.z, pos.y + 1);
     if (gy != null) this.fx.hole(new THREE.Vector3(pos.x, gy + 0.02, pos.z), UP, radius * 0.28, [0.06, 0.05, 0.05]);
+    G.wildlife?.blast?.(pos, radius * 1.1);   // (v1.2.8 the animals too)
     // Blast damage to NPCs (snapshot list so deaths/bails never mutate during iteration)
     for (const p of [...(G.peds?.list || [])]) {
       if (p.gone) continue;
@@ -747,6 +749,8 @@ export class Combat {
       const t = raySegment(o, d, A, Bv, r);
       if (t != null && t < best.t) best = { kind: 'ped', t, ped: p };
     }
+    // (v1.2.8) animals: dogs, cats, deer, cattle, birds on the ground or on the wing
+    { const h = G.wildlife?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'animal', t: h.t, a: h.a }; }
     // vehicles
     for (const v of G.traffic.list) {
       if (v.hidden || !v.def) continue;
@@ -815,6 +819,10 @@ export class Combat {
         D?.burst('grit', 4, p.x + hit.n.x * 0.05, p.y, p.z + hit.n.z * 0.05, hit.n.x * 2.2, 1, hit.n.z * 2.2, 0.8, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8]);
         if (Math.random() < 0.6) G.audio?.shot?.('brick', p.x, p.z, 0.25, p.y);
         else if (!hit.inside && Math.random() < 0.3) this.sample('ricochet', p.x, p.y, p.z, 0.5);   // (v1.2.5: now and then one whines off)
+        break;
+      }
+      case 'animal': {
+        G.wildlife?.hurt?.(hit.a, w.damage || 30, p, d.x, d.z, 'shot');
         break;
       }
       case 'ground': {
@@ -1028,6 +1036,10 @@ export class Combat {
       // (a flurry lands more than once)
       if (m.hits && m.hitN < m.hits.length - 1) { m.hitN++; m.at = m.hits[m.hitN]; } else m.landed = true;
       const p = m.target && !m.target.dead && Math.hypot(m.target.x - me.x, m.target.z - me.z) < (m.kick ? 2.0 : 1.75) ? m.target : null;
+      if (!p && !m.stamp && G.wildlife?.melee?.(me, m.kick ? 1.9 : 1.5, m.dmg * (m.kick ? 1.5 : 1), m.kick ? 'kicked' : 'punched')) {   // (v1.2.8 a dog in front)
+        G.audio?.play?.(m.kick ? 'kick' : 'punch', me.x, me.y + 0.6, me.z, 0.5);
+        s.shake += 0.25;
+      }
       if (p) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
         G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.push || (m.heavy ? 2.2 : m.stamp ? 0.2 : 1), lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
@@ -1052,7 +1064,7 @@ export class Combat {
         G.gore?.slash(p, new THREE.Vector3(p.x, p.y + 1.15, p.z), new THREE.Vector3(Math.cos(dir), 0, Math.sin(dir)));
         G.audio?.play?.('punch', p.x, p.y + 1.2, p.z, 0.5);
         G.slowmo = Math.max(G.slowmo || 0, 0.06); s.shake += 0.25;
-      }
+      } else if (G.wildlife?.melee?.(me, 1.7, BY_KEY.knife.damage, 'stabbed')) G.audio?.play?.('punch', me.x, me.y + 0.6, me.z, 0.4);
     }
   }
   // ---------------------------------------------------------------- Cal's arms (riggedPeople calls this)

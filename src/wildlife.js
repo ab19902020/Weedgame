@@ -79,7 +79,94 @@ export class Wildlife {
     this.sim.abundance = /^Realistic/.test(this.G.hud?.menu?.settings?.wildlife || '') ? 0 : 1;
     try {
       this.sim.update(dt);
+      for (const a of this.G.prison?.dogs || []) if (a.dead && a.roll < 1) a.roll = Math.min(1, a.roll + dt * 4.5);
     } catch (e) { this.err++; console.warn('wildlife', e); }
+  }
+  // ---------------------------------------------------------------- (v1.2.8) shooting them
+  // every animal near enough to be hit: the sim's, and the prison's dogs when the prison is about
+  targets() {
+    const P = this.G.prison;
+    return P?.dogs?.length && P.group?.visible ? this.sim.list.concat(P.dogs) : this.sim.list;
+  }
+  // the body as a capsule: centre height above a.y, half length along the heading, radius (metres)
+  body(a) {
+    const [model, , bs] = this.modelOf(a), def = MODELS[model], o = def?.o || {}, sc = a.scale * bs;
+    const R = o.R || 0.05, W = o.W || R, L = o.L || 0.1, leg = o.leg || 0;
+    if (a.dead) return { c: W * sc + (a.lift || 0), h: L * sc, r: Math.max(0.1, R * sc * 1.2), sc, R, W, leg, L };
+    return { c: (leg + R) * sc + (a.lift || 0), h: L * sc, r: Math.max(0.1, R * sc * 1.25), sc, R, W, leg, L };
+  }
+  // the nearest animal along a ray from o (unit d), within maxT: { t, a } or null. hitSeg(o, d, A, B, r) -> t
+  rayHit(o, d, maxT, hitSeg) {
+    let best = null, bt = maxT;
+    const A = this._ra ||= new THREE.Vector3(), B = this._rb ||= new THREE.Vector3();
+    for (const a of this.targets()) {
+      if (a.gone || a.hidden || a.state === 'under') continue;
+      const dx = a.x - o.x, dz = a.z - o.z; if (dx * dx + dz * dz > (bt + 2) ** 2) continue;
+      const b = this.body(a), ch = Math.cos(a.heading), sh = Math.sin(a.heading), y = a.y + b.c;
+      A.set(a.x - ch * b.h, y, a.z - sh * b.h); B.set(a.x + ch * b.h, y, a.z + sh * b.h);
+      const t = hitSeg(o, d, A, B, b.r);
+      if (t != null && t < bt) { bt = t; best = a; }
+    }
+    return best ? { t: bt, a: best } : null;
+  }
+  isBird(a) { const k = MODELS[this.modelOf(a)[0]]?.kind; return k === 'bird' || k === 'raptor' || k === 'waterbird'; }
+  // hurt an animal (damage as the guns count it): small ones die of anything, a deer or dog of a round, a cow of two.
+  // p: where it was hit; dx, dz: the way the round or blow was going. Returns true if that killed it.
+  hurt(a, dmg, p, dx, dz, how = 'shot') {
+    if (!a || a.dead) { if (a && p) this.bleed(a, p, dx, dz, 0.5); return false; }
+    const b = this.body(a), size = b.L * b.sc;
+    a.hp ??= size > 0.75 ? 70 : size > 0.28 ? 30 : 1;
+    a.hp -= dmg;
+    if (p) this.bleed(a, p, dx, dz, 1);
+    if (a.hp > 0) {   // hit but up: it bolts
+      this.sim.bang(a.x - dx, a.z - dz, 4, 2);
+      return false;
+    }
+    if (a.handler !== undefined && !this.sim.list.includes(a)) this.killPrisonDog(a);
+    else this.sim.kill(a, dx, dz, how === 'blast' ? 3 : 1);
+    if (a.key === 'dog') this.sim.say?.(a, 'yelp', 1);
+    this.G.events?.emit?.('animalKilled', { key: a.key, x: a.x, z: a.z, owned: !!(a.owner || a.handler), how });
+    return true;
+  }
+  killPrisonDog(a) {
+    a.dead = true; a.mode = 8; a.amp = 0; a.speed = 0; a.wag = 0; a.look = 0; a.pitch = 0; a.roll = 0;
+    if (a.handler && a.handler.dog === a) a.handler.dog = null;
+  }
+  // blood (feathers too, for a bird) where the round went in, and a stain on the ground under it
+  bleed(a, p, dx, dz, k) {
+    const G = this.G, fx = G.combat?.fx, D = G.breakables?.debris; if (!fx) return;
+    const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, bird = this.isBird(a), small = this.body(a).L * this.body(a).sc < 0.15;
+    const v = this.v.set(ux * 1.4, 0.6, uz * 1.4);
+    fx.puff(p, v, [0.32, 0.02, 0.018], 0.85 * k, 0.05, small ? 0.22 : 0.4, 0.6);
+    D?.burst?.('grit', bird ? 2 : 4, p.x, p.y, p.z, ux * 1.6, 1.2, uz * 1.6, 0.5, [0.3, 0.02, 0.02]);
+    if (bird) {   // a burst of feathers in the bird's own colour, drifting down
+      const c = this.modelOf(a)[1], h = Array.isArray(c) && typeof c[0] === 'number' ? c[0] : 0x8a8580, col = [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
+      fx.puff(p, this.v.set(ux * 0.6, 0.9, uz * 0.6), [col[0] * 0.9 + 0.1, col[1] * 0.9 + 0.1, col[2] * 0.9 + 0.1], 0.9, 0.06, small ? 0.35 : 0.6, 1.6);
+      D?.burst?.('grit', 6, p.x, p.y, p.z, ux, 0.8, uz, 0.9, [0.6, 0.58, 0.55]);
+    }
+    const g = G.tiles.ground(a.x, a.z, a.y + 0.5);
+    if (g != null && k >= 1 && Math.abs(g - a.y) < 1.5) fx.hole(this.v.set(a.x + ux * 0.2, g + 0.02, a.z + uz * 0.2), this.up, small ? 0.12 : 0.3, [0.22, 0.015, 0.012]);
+  }
+  // a blast at pos: everything within the radius dies, everything for a long way round bolts
+  blast(pos, radius) {
+    this.sim.bang(pos.x, pos.z, 8, 5);
+    for (const a of [...this.targets()]) {
+      if (a.dead || a.gone || a.hidden) continue;
+      const dx = a.x - pos.x, dz = a.z - pos.z, d = Math.hypot(dx, dz, (a.y - pos.y) * 0.7);
+      if (d > radius) continue;
+      this.hurt(a, 300 * (1 - d / radius) + 40, this.v.set(a.x, a.y + this.body(a).c, a.z).clone(), dx, dz, 'blast');
+    }
+  }
+  // a punch, kick or knife: the nearest animal in front within reach. Returns it if one was hit
+  melee(me, reach, dmg, how) {
+    const fx = Math.cos(me.heading), fz = Math.sin(me.heading); let best = null, bd = reach;
+    for (const a of this.targets()) {
+      if (a.dead || a.gone || a.hidden || a.fl) continue;
+      const dx = a.x - me.x, dz = a.z - me.z, d = Math.hypot(dx, dz); if (d > bd || d < 0.05 || Math.abs(a.y - me.y) > 1.2) continue;
+      if ((dx * fx + dz * fz) / d < 0.4) continue; bd = d; best = a;
+    }
+    if (best) this.hurt(best, dmg, this.v.set(best.x, best.y + this.body(best).c, best.z).clone(), fx, fz, how);
+    return best;
   }
   modelOf(a) {
     if (a._m) return a._m;
@@ -115,6 +202,11 @@ export class Wildlife {
         const o = this.o || (this.o = {});
         o.x = a.x; o.y = y; o.z = a.z; o.heading = a.heading; o.phase = a.phase; o.amp = a.amp; o.mode = a.mode; o.scale = a.scale * bs * fade;
         o.coat = coat; o.seed = a.seed; o.drop = a._drop; o.wag = a.wag; o.look = a._look; o.pitch = a._pitch; o.plain = a.plain;
+        if (a.dead) {   // (v1.2.8) over on its side: the shader rolls it about its middle (drop) and lifts it by its half-width (wag)
+          const P = def.o, R0 = P.R || 0.05;
+          o.mode = 8; o.amp = 0; o.pitch = 0; o.drop = (P.leg || 0) + R0; o.wag = P.W || R0; o.look = 1.45 * (a.roll ?? 1);
+          o.y = a.y;
+        }
         R.add(model, o);
       }
       for (const n of sim.nests) {

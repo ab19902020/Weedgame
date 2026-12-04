@@ -67,7 +67,7 @@ export class WildSim {
     this.nests = [];                // nests in the trees near the player
     this.nestSites = new Map();     // tree key -> nesting pair
     this.dogs = new Map();          // ped id -> its dog, or null (no dog)
-    this.threats = []; this.calls = []; this.u = {}; this.E = {}; this.over = {}; this.uT = 0; this.planT = 0; this.t = 0; this.nextId = 1; this.nextGroup = 1; this.tick = 0;
+    this.threats = []; this.bangs = []; this.calls = []; this.u = {}; this.E = {}; this.over = {}; this.uT = 0; this.planT = 0; this.t = 0; this.nextId = 1; this.nextGroup = 1; this.tick = 0;
     this.roam = 0; this.siteN = 0; this.siteMax = opts.siteMax || 160;   // animals passing through / kept by their places
     this.feeder = null; this.stillT = 0;
     this.transient = Object.keys(SPECIES).filter(k => !SPECIES[k].site && !SPECIES[k].walked);
@@ -226,6 +226,39 @@ export class WildSim {
     this.list.push(a);
     return a;
   }
+  // ---------------------------------------------------------------- (v1.2.8) shot, blown up, beaten: dead
+  // The animal drops where it was (a bird on the wing falls out of the sky, carried on a little by the round) and
+  // lies on its side; the body stays a couple of minutes, then goes once it's out of sight. dx/dz: the push.
+  kill(a, dx = 0, dz = 0, push = 1) {
+    if (!a || a.dead) return false;
+    const air = !!a.fl || (a.state === 'perch' || a.state === 'nest' || a.climbTo != null);
+    a.dead = true; a.state = 'dead'; a.fl = null; a.coastalSoar = false; a.speed = 0; a.amp = 0; a.wag = 0; a.look = 0; a.pitch = 0; a.lift = 0;
+    a.mode = 8; a.roll = 0; a.chase = null; a.target = null; a.climbTo = null; a.wading = false; a.hidden = false;
+    a.offLead = true;   // (the lead goes slack: the walker lets go)
+    const l = Math.hypot(dx, dz) || 1;
+    a.vx = dx / l * 1.6 * push; a.vz = dz / l * 1.6 * push; a.vy = air ? 0.5 : 0;
+    a.falling = true;
+    if (a.swimming) { a.falling = false; a.vx = a.vz = 0; }
+    a.born = this.t; a.life = 150; a.leaving = false;
+    if (a.site) { a.site = null; a.range = 0; }
+    if (a.nest) a.nest = null;
+    return true;
+  }
+  corpse(a, dt) {
+    a.roll = Math.min(1, (a.roll || 0) + dt * 4.5);   // (over on to its side)
+    if (!a.falling) return;
+    a.vy -= 9.8 * dt; a.x += a.vx * dt; a.z += a.vz * dt; a.y += a.vy * dt;
+    const k = Math.exp(-3 * dt); a.vx *= k; a.vz *= k;
+    const w = this.W.water?.(a.x, a.z), g = this.W.ground(a.x, a.z, a.y + 0.5);
+    const floor = w != null && (g == null || w > g) ? w : g;
+    if (floor != null && a.y <= floor) { a.y = floor; a.falling = false; a.swimming = w != null && floor === w; }
+    else if (floor == null && a.y < -50) a.gone = true;
+  }
+  // a shot or a blast at x, z: for a few seconds it frightens everything as if it were k times closer
+  bang(x, z, k = 5, secs = 3) {
+    if (this.bangs.length > 6) this.bangs = this.bangs.filter(b => b.t > this.t);
+    this.bangs.push({ x, z, k, t: this.t + secs });
+  }
   leave(a) { if (a.leaving) return; a.leaving = true; a.range = 0; if (a.state === 'under') a.gone = true; }
 
   // ---------------------------------------------------------------- update
@@ -274,6 +307,7 @@ export class WildSim {
   }
   step(a, dt, f) {
     const S = a.S;
+    if (a.dead) return this.corpse(a, dt);
     if (a.key === 'dog') return this.dog(a, dt);
     if (a.state === 'under') return this.underground(a, dt);
     if (a.coastalSoar) return this.coastSoar(a, dt, f);
@@ -297,7 +331,8 @@ export class WildSim {
     if (f.vehicle) add(f.x, f.z, f.vspeed > 2 ? 0.8 : 0.4, 'car', f.vspeed < 0.5);
     else add(f.x, f.z, f.speed > 3 ? 1.6 : f.speed > 0.4 ? 1 : 0.65, 'player', f.speed < 0.3);
     for (const p of W.peds()) if (Math.abs(p.x - f.x) < 160 && Math.abs(p.z - f.z) < 160) add(p.x, p.z, 0.55, 'ped');
-    for (const a of this.list) if (a.key === 'dog') add(a.x, a.z, a.offLead ? 1.5 : 1.1, 'dog', false, a);
+    for (const b of this.bangs) if (b.t > this.t) add(b.x, b.z, b.k, 'gun');   // (v1.2.8 a gunshot or a blast: everything near bolts)
+    for (const a of this.list) if (a.key === 'dog' && !a.dead) add(a.x, a.z, a.offLead ? 1.5 : 1.1, 'dog', false, a);
     for (const c of W.cars()) if (Math.abs(c.x - f.x) < 160 && Math.abs(c.z - f.z) < 160 && Math.abs(c.sp || 0) > 2) add(c.x, c.z, 0.6, 'car');
   }
   // the most pressing threat: { d (distance scaled by how frightening it is), x, z, kind } or null
@@ -307,7 +342,7 @@ export class WildSim {
       if (t.dog === a) continue;
       if (t.kind === 'dog' && !DOG_SCARES.has(a.key)) continue;
       const dx = a.x - t.x, dz = a.z - t.z;
-      if (Math.abs(dx) > bq * 2 || Math.abs(dz) > bq * 2) continue;
+      const lim = bq * Math.max(2, t.k); if (Math.abs(dx) > lim || Math.abs(dz) > lim) continue;   // (a gunshot reaches further)
       const q = Math.hypot(dx, dz) / t.k;
       if (q < bq) { bq = q; best = t; }
     }
@@ -709,6 +744,7 @@ export class WildSim {
     a.gone = true;   // nowhere unseen to come from: not this time
   }
   flyTo(a, x, y, z, after) {
+    if (a.dead) return;
     const L = Math.max(1, Math.hypot(x - a.x, z - a.z));
     const peak = after === 'gone' ? 4 : after === 'perch' ? Math.max(1.5, L * 0.1) : clamp(L * 0.2, 1.5, 14);
     a.fl = { x0: a.x, y0: a.y, z0: a.z, x1: x, y1: y, z1: z, s: 0, L: Math.hypot(L, y - a.y), peak, after };
@@ -1364,7 +1400,7 @@ export class WildSim {
     const fx = Math.cos(oh), fz = Math.sin(oh), lx = Math.sin(oh), lz = -Math.cos(oh);
     const lead = 1.9;
     // something to chase (squirrels, pigeons, a cat) when off the lead
-    if (a.offLead && !a.chase && this.rand() < dt * 0.2) for (const b of this.list) if (b !== a && DOG_SCARES.has(b.key) && !b.fl && !b.hidden && b.key !== 'dog' && Math.hypot(b.x - a.x, b.z - a.z) < 15) { a.chase = b; a.state = 'chase'; a.t = 4 + this.rand() * 3; this.say(a, 'bark', 1); break; }
+    if (a.offLead && !a.chase && this.rand() < dt * 0.2) for (const b of this.list) if (b !== a && !b.dead && DOG_SCARES.has(b.key) && !b.fl && !b.hidden && b.key !== 'dog' && Math.hypot(b.x - a.x, b.z - a.z) < 15) { a.chase = b; a.state = 'chase'; a.t = 4 + this.rand() * 3; this.say(a, 'bark', 1); break; }
     const ownerStill = osp < 0.2;
     switch (a.state) {
       case 'heel': default: {
@@ -1431,7 +1467,7 @@ export class WildSim {
   // ---------------------------------------------------------------- calls
   say(a, call, gain = 1) { this.calls.push({ call, x: a.x, y: a.y, z: a.z, gain, key: a.key, size: a.scale }); }
   voice(a, dt, d) {
-    if (a.hidden || d > 110) return;
+    if (a.hidden || a.dead || d > 110) return;
     const C = CALLS[a.key]; if (!C) return;
     let rate = C.rate / 60;
     if (C.act) rate *= active(C.act, this.hour) * 1.6;

@@ -484,6 +484,7 @@ export function animalMaterial() {
     vReg.assign(reg); vLoc.assign(positionGeometry);
     let p = positionGeometry, n = normalGeometry;
     const isFL = eq(role, 1), isFR = eq(role, 2), isHL = eq(role, 3), isHR = eq(role, 4), isLeg = isFL.add(isFR).add(isHL).add(isHR);
+    const dead = eq(mode, 8), alive = float(1).sub(dead);   // (v1.2.8 mode 8: dead, over on its side)
     const lie = eq(mode, 2), fly = eq(mode, 3).add(eq(mode, 7)), swim = eq(mode, 4), curl = eq(mode, 5), perch = eq(mode, 6);
     // legs: diagonal pairs swing with the gait + secondary knee/hock flex on the lower half; folded to lie down; tucked in flight
     // (a negative stride amplitude asks for a bound: front pair together, then the hind pair, as rabbits and squirrels)
@@ -504,12 +505,13 @@ export function animalMaterial() {
     p = mix(p, piv, isLeg.mul(swim.add(curl).min(1)));
     // head and neck: down to graze or peck, natural breathing & stride nod, turn to look
     const isHead = eq(role, 5);
-    const headA = eq(mode, 1).mul(0.95).add(curl.mul(0.7)).add(cos(phase.mul(2)).mul(aAmp).mul(0.085)).add(sin(U.t.mul(2.1).add(seed.mul(11))).mul(0.025).mul(float(1).sub(aAmp.min(1)))).mul(isHead);
+    const headA = eq(mode, 1).mul(0.95).add(curl.mul(0.7)).add(cos(phase.mul(2)).mul(aAmp).mul(0.085)).add(sin(U.t.mul(2.1).add(seed.mul(11))).mul(0.025).mul(float(1).sub(aAmp.min(1))).mul(alive)).mul(isHead);
     p = about(p, piv, rotX, headA); n = rotX(n, headA);
-    p = about(p, piv, rotY, look.mul(isHead)); n = rotY(n, look.mul(isHead));
+    const lookH = look.mul(isHead).mul(alive);
+    p = about(p, piv, rotY, lookH); n = rotY(n, lookH);
     // tail: wag (dogs), sway (cats, foxes), gentle stride bounce
     const isTail = eq(role, 6);
-    const tailA = sin(U.t.mul(wag.mul(9).add(1.5)).add(seed.mul(7))).mul(wag.mul(0.58).add(0.09)).add(curl.mul(1.5)).mul(isTail);
+    const tailA = sin(U.t.mul(wag.mul(9).add(1.5)).add(seed.mul(7))).mul(wag.mul(0.58).add(0.09)).add(curl.mul(1.5)).mul(isTail).mul(alive);
     const tailBob = sin(phase.mul(2)).mul(aAmp).mul(0.12).mul(isTail);
     p = about(p, piv, rotY, tailA); n = rotY(n, tailA);
     p = about(p, piv, rotX, tailBob); n = rotX(n, tailBob);
@@ -531,6 +533,9 @@ export function animalMaterial() {
     // the whole body pitches: nose up to sit up, climb a tree trunk or climb in flight (+), down to dive (-)
     const pitchA = iMisc.w.negate().add(boundPitch);
     p = rotX(p, pitchA); n = rotX(n, pitchA);
+    // dead: rolled about its middle (drop: the centre's height) by look, and lifted to lie on its flank (wag: half its width)
+    const pDead = about(p, vec3(0, drop, 0), rotZ, look).add(vec3(0, wag.sub(drop), 0));
+    p = mix(p, pDead, dead); n = mix(n, rotZ(n, look), dead);
     p = p.mul(sc);
     const yaw = float(Math.PI / 2).sub(iPos.w);
     vN.assign(rotY(n, yaw));
