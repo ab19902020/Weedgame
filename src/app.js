@@ -1,6 +1,7 @@
 // Green County · living Berkshire sandbox. Free roam only: no missions, objectives or calls.
 import './fastmath.js';   // first: a non-allocating Math.hypot for everything after it
 import * as THREE from 'three/webgpu';
+import './threePatches.js';   // (v1.2.8) a texture's UV transform rebuilt only when it changes
 import { boot } from './main.js';
 import { Controller } from './controller.js';
 import { GameRadio } from './radio.js';
