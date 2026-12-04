@@ -18,6 +18,7 @@ Sources (Freesound, CC0 1.0; www/sfx/CREDITS.txt):
           339703 "Audi V8 Acceleration Sound" by FFKoenigsegg2001 (pulling through the gears, 2,000 to 3,500 rpm)
           385935 "S012_Engine_Backfire_Mono.wav" by Pól (a backfire)
   (v1.2.5) turbo 496171 editboy23, 659544 mikejedw; ferrari 241083; v12 112075 cheesepuff, 564373; diesel 448217 Evilmikie
+  (v1.3.3) super 457560 florianreichelt, 112076 cheesepuff, 564373 JaimeLopes, 797835 modusmogulus
 """
 import sys, os, json, subprocess, tempfile
 import numpy as np
@@ -107,6 +108,27 @@ BANKS = {
             (3800, '112075', 55.5, 208.0, 0.3),
         ],
         'shots': [('blip', '112075', 48.8, 52.6), ('start', '564373', 0.6, 5.5)],
+    },
+    # (v1.3.3) a supercar's first gear from idle to the limiter in one clean pull, so the top of the rev range is the
+    # engine's own and not a lower loop sped up: 457560 "Acceleration of a Sports Car Engine like Ferrari or
+    # Lamborghini" by florianreichelt (firing like a five: 50 Hz at a 1,200 rpm idle to 322 Hz at 7,700); a Lambo's
+    # rev (112076 cheesepuff) and start (564373), and the overrun crackle (797835)
+    'super': {
+        'cyl': 5,
+        'loops': [
+            (1200, '457560', 0.35, 50.0, 0.5),
+            (2150, '457560', 0.98, 89.0, 0.2),
+            (2950, '457560', 1.38, 124.0, 0.2),
+            (3750, '457560', 1.86, 157.0, 0.2),
+            (4350, '457560', 2.08, 181.0, 0.18),
+            (4900, '457560', 2.37, 203.0, 0.2),
+            (5400, '457560', 2.72, 225.0, 0.18),
+            (6100, '457560', 2.97, 253.0, 0.18),
+            (6650, '457560', 3.17, 277.0, 0.18),
+            (7200, '457560', 3.37, 299.0, 0.16),
+            (7700, '457560', 3.55, 320.0, 0.14),
+        ],
+        'shots': [('blip', '112076', 1.0, 4.9), ('start', '564373', 0.6, 5.5), ('pops', '797835', 0.0, 11.3)],
     },
     'diesel': {     # 448217 "vw diesel engine" by Evilmikie (idle and revs)
         'cyl': 7.5,

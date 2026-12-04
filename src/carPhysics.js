@@ -407,6 +407,7 @@ export class CarDynamics {
       const eng = Math.max(rpm, ph.gear === 1 ? 900 + (held ? pedal * P.redline * 0.78 : thr * P.redline * 0.42) : 900);
       ph.rev = held ? pedal : thr;   // (what the engine sound answers to, audio.js)
       ph.rpm += (Math.min(P.redline * 1.02, eng) - ph.rpm) * Math.min(1, h * 14);
+      ph.red = P.redline;   // (v1.3.3: audio.js fits this car's rev range to its engine bank)
       if (thr > 0 && ph.shiftT <= 0 && rpm < P.redline) {
         const lim = 1 - Math.max(0, dmg[0] - 0.55) * 1.2;    // a smashed front end loses power
         // (nitro in a race, racing.js: half as much power again while it burns)

@@ -355,6 +355,12 @@ Lambo Start Up Sound — https://freesound.org/s/564373/
 vw diesel engine — Evilmikie — https://freesound.org/s/448217/
 Shifting Lotus Elise 1-6 Interior — conicity — https://freesound.org/s/697836/
 
+Supercar engine (sfx/super.ogg, v1.3.3; all CC0 1.0)
+Acceleration of a Sports Car Engine like Ferrari or Lamborghini — florianreichelt — https://freesound.org/s/457560/
+lambo rev — cheesepuff — https://freesound.org/s/112076/
+Lambo Start Up Sound — JaimeLopes — https://freesound.org/s/564373/
+Car Antilag (No cleanup, 32float) — modusmogulus — https://freesound.org/s/797835/
+
 Guns (sfx/gunbank.ogg)
 Glock, 9mm, 1911, AK-47, M16, automatic rifle, M1 Garand, SPAS-12, suppressed handgun — serøutōnin--deprivəd —
   https://freesound.org/s/855652/ 883069 883068 855841 855842 855843 881733 882374 855654 855655 883066 883067 882375 855656

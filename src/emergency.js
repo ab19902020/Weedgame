@@ -143,7 +143,7 @@ export class Emergency {
       const medic = service === 'ambulance';
       const unit = G.traffic.spawnAt(route[0], 0, { kind: service, model: service, paint: medic ? 0xe9ee77 : 0xac221e, route, v: 6 });
       if (!unit) continue;
-      Object.assign(unit, { siren: true, status: 'responding', target: { x, z }, persistent: true });
+      Object.assign(unit, { siren: true, loud: false, status: 'responding', target: { x, z }, persistent: true });
       this.calls.push({ unit, service, reason, incident, x, z, time: 0, stage: 'drive', t: 0, bestD: 1e9, lastH: last });
       if (medic && incident) incident.medicalBusy = true;
       return true;
@@ -192,7 +192,7 @@ export class Emergency {
       const medic = service === 'ambulance';
       const unit = G.traffic.spawnAt(h0, 1, { kind: service, model: service, paint: medic ? 0xe9ee77 : 0xac221e, route, v: 9 });
       if (!unit) continue;
-      Object.assign(unit, { siren: true, status: 'transit', persistent: true, retiredCrew: true });
+      Object.assign(unit, { siren: true, loud: false, status: 'transit', persistent: true, retiredCrew: true });
       this.ambientUnits.push({ unit, service, t: 0 });
       return;
     }
@@ -204,7 +204,8 @@ export class Emergency {
     for (const car of G.traffic.list) {
       if (car.kind !== 'parked' || car.owner || car.free || car.player || car.burnt || car.burning || Math.hypot(car.x - G.focus.x, car.z - G.focus.z) > 160) continue;
       // (a crew on its way first, then the fire: an electrical fire, not one that will go up)
-      if (!this.vehicleFire(car)) continue;
+      this._ambient = true; const ok = this.vehicleFire(car); this._ambient = false;
+      if (!ok) continue;
       G.vfire?.ignite(car, { fuse: Infinity, quiet: true });
       return true;
     }
@@ -220,7 +221,8 @@ export class Emergency {
   report(kind, ref, x, z, o = {}) {
     let f = this.fires.find(e => e.ref === ref);
     if (f) return f;
-    f = { kind, ref, x, z, need: o.need ?? NEED[kind] ?? 1, units: [], heat: 1, t: 0, label: o.label || 'fire', fy: o.fy, gy: o.gy, tries: 0, retryT: 0, ...o.extra };
+    // (ambient: one of the world's own fires, startFire / startBuildingFire, not one you started: its crews go on blue lights alone)
+    f = { kind, ref, x, z, need: o.need ?? NEED[kind] ?? 1, units: [], heat: 1, t: 0, label: o.label || 'fire', fy: o.fy, gy: o.gy, tries: 0, retryT: 0, ambient: !!this._ambient, ...o.extra };
     this.fires.push(f);
     this.dispatchFires();
     return f;
@@ -267,7 +269,7 @@ export class Emergency {
     c.slot = this.live(f).indexOf(c); if (c.slot < 0) c.slot = 0;
     c.x = f.x; c.z = f.z; c.fy = f.fy; c.gy = f.gy; c.reason = f.label; c.aimAt = null;
     c.car = f.kind === 'car' ? f.ref : null; c.building = f.kind === 'site' ? f.ref : null; c.forecourt = f.kind === 'forecourt' ? f.ref : null;
-    if (c.unit) c.unit.target = { x: f.x, z: f.z };
+    if (c.unit) { c.unit.target = { x: f.x, z: f.z }; c.unit.loud = !f.ambient; }   // (v1.3.3: a siren only for a fire you started)
   }
   // every second and a half: the board kept (fires out and nobody on them come off it), and appliances sent to the
   // fires short of them, the nearest to you first
@@ -345,7 +347,7 @@ export class Emergency {
     }
     if (!best) return false;
     v.route = [v.h, ...best.route]; v.ri = 0; v.dest = null;
-    Object.assign(v, { parked: false, occupied: true, siren: true, lightsOnly: false, status: 'responding', target: { x, z }, hazard: false });
+    Object.assign(v, { parked: false, occupied: true, siren: true, loud: !!c.f && !c.f.ambient, lightsOnly: false, status: 'responding', target: { x, z }, hazard: false });
     if (c.hose) { G.scene.remove(c.hose.mesh, c.hose.branch); c.hose.mesh.geometry.dispose(); c.hose = null; }
     if (c.water) { G.scene.remove(c.water.jet, c.water.steam); c.water.jet.dispose?.(); c.water.steam.dispose?.(); c.water.stream?.geometry.dispose(); c.water = null; }
     if (c.crew) for (const p of c.crew) p.gone = true;
@@ -855,7 +857,7 @@ export class Emergency {
     const out = (s.door?.wall || 0.2) + 0.4, [fx, fz] = I.toWorld(s, s.W / 2, -out);
     const home = HOMES.has(s.kind);
     const gy = Math.max(s.base, G.tiles.ground(s.dx, s.dz) ?? s.base);
-    const f = this.report('site', s, fx, fz, { label: home ? 'house fire' : 'building fire', fy: gy + 1.4, gy, extra: { building: s } });
+    this._ambient = true; const f = this.report('site', s, fx, fz, { label: home ? 'house fire' : 'building fire', fy: gy + 1.4, gy, extra: { building: s } }); this._ambient = false;
     f.fire = this.buildingFireMesh(s, gy); G.scene.add(f.fire);
     s.burning = true;
     return true;

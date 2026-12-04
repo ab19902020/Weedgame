@@ -51,9 +51,9 @@ test('automatic fire keeps its exact rate and lays its reports out on the audio 
 
 test('the performance cars and the diesels have engine banks of their own', () => {
   const a = read('src/audio.js');
-  for (const [model, bank] of [['lambo', 'v12'], ['bentley', 'v12'], ['f40', 'ferrari'], ['audir8', 'ferrari'], ['bmwm3', 'turbo'], ['audittrs', 'turbo'], ['van', 'tdi'], ['pickup', 'tdi'], ['ambulance', 'tdi']])
+  for (const [model, bank] of [['lambo', 'super'], ['bentley', 'v12'], ['f40', 'ferrari'], ['audir8', 'super'], ['bmwm3', 'turbo'], ['audittrs', 'turbo'], ['van', 'tdi'], ['pickup', 'tdi'], ['ambulance', 'tdi']])
     assert.match(a, new RegExp(`${model}: \\['${bank}'`), `${model} on ${bank}`);
-  for (const f of ['turbo', 'ferrari', 'v12', 'diesel']) {
+  for (const f of ['turbo', 'ferrari', 'v12', 'diesel', 'super']) {
     const b = json(`src/${f}Cues.json`);
     assert.ok(fs.statSync(path.join(root, `www/sfx/${f}.ogg`)).size > 30000, f);
     assert.ok(b.rpm.length >= 6, `${f}: enough rpm points`);

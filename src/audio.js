@@ -13,6 +13,7 @@ import turboBank from './turboCues.json';
 import ferrariBank from './ferrariCues.json';
 import v12Bank from './v12Cues.json';
 import dieselBank from './dieselCues.json';
+import superBank from './superCues.json';
 import { loadAtSpeed, soundRpm, rateFor, voiceFor, engineCutoff, rushLevel } from './engineVoice.js';
 import streetCues from './streetCues.json';
 import fishCues from './fishingCues.json';
@@ -77,21 +78,22 @@ const groundSounds = ['grass','boots','boots','tile','water','grass','grass','gr
 const ENGINES = { dirtbike:{url:"sfx/dirtbike.ogg",bank:dirtBank}, motorcycle:{url:"sfx/motorcycle.ogg",bank:roadBikeBank}, v8: { url: 'sfx/rangerover.ogg', bank: v8Bank }, i4: { url: 'sfx/inline4.ogg', bank: i4Bank },
   sport4: { url: 'sfx/sport4.ogg', bank: sport4Bank, sport: true }, v8s: { url: 'sfx/v8s.ogg', bank: v8sBank, sport: true },
   turbo: { url: 'sfx/turbo.ogg', bank: turboBank, sport: true }, ferrari: { url: 'sfx/ferrari.ogg', bank: ferrariBank, sport: true },
-  v12: { url: 'sfx/v12.ogg', bank: v12Bank, sport: true, ownStart: true }, tdi: { url: 'sfx/diesel.ogg', bank: dieselBank, ownStart: true } };
+  v12: { url: 'sfx/v12.ogg', bank: v12Bank, sport: true, ownStart: true }, super: { url: 'sfx/super.ogg', bank: superBank, sport: true, ownStart: true }, tdi: { url: 'sfx/diesel.ogg', bank: dieselBank, ownStart: true } };
 // each car's engine: its bank, and how much higher its firing note is than the bank's at the same rpm (a six-cylinder
 // on the flat-four's recording fires half as often again)
 // (v0.98) a rental kart's single-cylinder four-stroke on the dirt bike's single, a little lower
-const CAR_ENGINE = { kart: ['dirtbike', 0.86], audir8: ['ferrari', 1.12], vwt1: ['sport4', 0.62], porsche911: ['sport4', 1.5], bmwm3: ['turbo', 1.0], audittrs: ['turbo', 1.1], hothatch: ['sport4', 1], coupe2: ['turbo', 1.05], sport2: ['sport4', 1.12],
+const CAR_ENGINE = { kart: ['dirtbike', 0.86], audir8: ['super', 1.06], vwt1: ['sport4', 0.62], porsche911: ['sport4', 1.5], bmwm3: ['turbo', 1.0], audittrs: ['turbo', 1.1], hothatch: ['sport4', 1], coupe2: ['turbo', 1.05], sport2: ['sport4', 1.12],
   maseratigt: ['v8s', 1], jaguargt2: ['v8s', 1.05], gclass: ['v8s', 0.96], renegade: ['i4', 1.05], coupe: ['v8s', 1],
   // (v1.2.5) every performance car its own engine: the M3, the TT RS and the coupé (above) the turbo on the dyno; the
   // F40, the sports cars and the R8 (above, its V10 higher) the Ferrari V8; the Lambo the V12 (the Bentley's W12 on it, deeper); and the vans, the pickups,
   // the 4x4s, the ambulance and the cash truck a diesel instead of the hatchback's four with its pitch let down
-  f40: ['ferrari', 1.0], sports: ['ferrari', 0.95], lambo: ['v12', 1.0], bentley: ['v12', 0.82],
-  // (v1.3.3) the W16 hypercar the V12 pitched down and the turbos on it; the saloon the Bentley's W12; the tourer the V8
-  hyperw16: ['v12', 0.88], lux_saloon: ['v12', 0.78], lux_tourer: ['v8s', 0.97],
+  f40: ['ferrari', 1.0], sports: ['ferrari', 0.95], lambo: ['super', 1.0], bentley: ['v12', 0.82],
+  // (v1.3.3) the supercar bank, idle to 7,700 rpm in one pull (build_engines.py 'super'): the Lambo and the R8 (above)
+  // on it, the W16 hypercar deeper and the grand tourer's V8 deeper still; the luxury saloon the Bentley's W12
+  hyperw16: ['super', 0.86], lux_saloon: ['v12', 0.78], lux_tourer: ['super', 0.8],
   van: ['tdi', 0.95], minivan: ['tdi', 1.02], pickup: ['tdi', 0.9], offroad: ['tdi', 0.96], ambulance: ['tdi', 0.95], cashtruck: ['tdi', 0.85] };
 // cars with a turbo: the blow-off valve's hiss when the throttle's lifted at speed and on a hard upshift
-const TURBO = new Set(['bmwm3', 'audittrs', 'coupe2', 'hothatch', 'f40', 'porsche911', 'hyperw16']);
+const TURBO = new Set(['bmwm3', 'audittrs', 'coupe2', 'hothatch', 'f40', 'porsche911', 'hyperw16', 'lux_tourer']);
 // (v0.66) the supplied sound packs, www/sfx/pack (made from source-assets/supplied/audio)
 const PACK_SFX = ['ignition', 'door', 'screech', 'horn', 'startfail', 'rev', 'gasstation', 'stall', 'crowd', 'collision', 'handbrake', 'gravel', 'wetroad', 'wrongway', 'poslost',
   // (v0.93, the user's uploads, source-assets/supplied/audio/user-2026-12): a BMW M4's cold start for the sports cars,
@@ -101,6 +103,10 @@ const PACK_SFX = ['ignition', 'door', 'screech', 'horn', 'startfail', 'rev', 'ga
   'bov', 'shift', 'shift2'];
 const ALIAS = { Car_Door_Open: ['doorOpen', 1.3], Car_Door_Close: ['doorClose', 1.3], Car_Engine_Start_Up: ['start', 1.4], Car_Engine_Turning_Off: ['stop', 1.3], Car_Parking_Brake: ['handbrake', 1] };
 const isMotorbike = model => model === 'motorcycle' || model === 'dirtbike';
+// (v1.3.3) a car's rev range fitted to its engine bank: a bank recorded to a lower top than the car's redline is
+// stretched over the car's range so the redline lands just past its top loop (at most 15% over), not the loop sped
+// to a whine; a bank that goes higher than the car is used as it is
+export const fitRpm = (srpm, sRed, lo, top) => { const cap = top * 1.15; return sRed > cap && srpm > lo ? lo + (srpm - lo) * (cap - lo) / (sRed - lo) : srpm; };
 const heavyDiesel = model => model === 'bus' || model === 'busS' || model === 'fire' || model === 'backhoe';
 const engineOf = model => { if (CAR_ENGINE[model]) return CAR_ENGINE[model][0]; model = MODELS[model]?.like || model; return isMotorbike(model) ? model : CAR_ENGINE[model]?.[0] || (model === 'rangerover' ? 'v8' : 'i4'); };
 const pitchOf = model => CAR_ENGINE[model]?.[1] ?? CAR_ENGINE[MODELS[model]?.like]?.[1] ?? 1;
@@ -390,8 +396,22 @@ export class Audio {
     warm.type = 'lowshelf'; warm.frequency.value = 165; warm.gain.value = 3.5;
     filt.type = 'lowpass'; filt.frequency.value = 2500; filt.Q.value = 0.7;
     out.gain.value = 0; out.connect(warm); warm.connect(filt); filt.connect(this.engineBus || this.outdoors);
+    // (v1.3.3) the engine in layers, all from the same rpm loops so they stay locked to the revs:
+    //  - the body (above): the exhaust note, warm and filtered by the throttle
+    //  - rasp: a soft-clipped copy under load, the exhaust's edge as it's worked, into the body's filter
+    //  - intake: the loops' top end, the induction and the valvetrain, opening up with the revs on the throttle
+    //  - overrun: lifted off at high revs, a dark burble from the pipes while the revs come down
+    const bus = this.engineBus || this.outdoors;
+    const sat = A.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 3.2) / Math.tanh(3.2); }
+    sat.curve = curve; sat.oversample = '2x';
+    const rasp = A.createGain(); rasp.gain.value = 0; out.connect(sat); sat.connect(rasp); rasp.connect(warm);
+    const hp = A.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500; hp.Q.value = 0.6;
+    const intake = A.createGain(); intake.gain.value = 0; out.connect(hp); hp.connect(intake); intake.connect(bus);
+    const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.9;
+    const overrun = A.createGain(); overrun.gain.value = 0; out.connect(lp); lp.connect(overrun); overrun.connect(bus);
     const loops = bank.rpm.map(rpm => { const g = A.createGain(); g.gain.value = 0; g.connect(out); return { rpm, g, src: this.slice(buf, bank.cues['r' + rpm], g) }; });
-    Object.assign(E, { ready: true, buf, out, warm, filt, loops, lastThr: 0, cues: bank.cues });
+    Object.assign(E, { ready: true, buf, out, warm, filt, rasp, intake, hp, overrun, loops, lastThr: 0, cues: bank.cues });
     return E;
     })();
     // (v0.98) a bank that failed to arrive (a dropped fetch, the phone's asset server busy) is tried again in a few
@@ -888,7 +908,7 @@ export class Audio {
     const cockpit = kind === 'i4' && !pv.def?.wheels && G.brothers.cam.car === 3;
     this.carCabin.g.gain.setTargetAtTime(cockpit ? .42 : 0,t,.13);
     if (cockpit) this.carCabin.src?.playbackRate.setTargetAtTime(Math.min(1.6,.82+(pv.rpm||900)/6200),t,.12);
-    for (const [k, E] of Object.entries(this.engines)) if (E.ready && k !== kind) E.out.gain.setTargetAtTime(0, t, 0.2);
+    for (const [k, E] of Object.entries(this.engines)) if (E.ready && k !== kind) for (const n of [E.out, E.rasp, E.intake, E.overrun]) n?.gain.setTargetAtTime(0, t, 0.2);
     // (v0.99.2) the engine starting: cut short the moment you drive off (the throttle, or the car rolling), let go of
     // gently once it's caught; until then the running engine swells in under the starter as it fires
     let startK = 1;
@@ -908,14 +928,15 @@ export class Audio {
         // the two nearest rpm loops, equal-power crossfade, each re-pitched to the exact rpm
         // (v0.66, engineVoice.js: the sound climbs the loops more slowly than the engine and is stretched less, so a
         // first-gear pull doesn't whine; each kind of car its own pitch, tone and loudness)
-        const bike = kind === 'dirtbike' || kind === 'motorcycle', srpm = bike ? rpm : soundRpm(rpm), VO = bike ? { pf: 1, tone: 1, gain: 1 } : voiceFor(pv.model, pv.def);
-        const Lp = E.loops; let i = 0; while (i < Lp.length - 2 && srpm > Lp[i + 1].rpm) i++;
+        const bike = kind === 'dirtbike' || kind === 'motorcycle', VO = bike ? { pf: 1, tone: 1, gain: 1 } : voiceFor(pv.model, pv.def);
+        const Lp = E.loops, red = ph.red || 6500, srpm = bike ? fitRpm(rpm, red, Lp[0].rpm, Lp[Lp.length - 1].rpm) : fitRpm(soundRpm(rpm), soundRpm(red), Lp[0].rpm, Lp[Lp.length - 1].rpm);
+        const revK = Math.max(0, Math.min(1, (rpm - 900) / Math.max(1000, red - 900))); let i = 0; while (i < Lp.length - 2 && srpm > Lp[i + 1].rpm) i++;
         const a = Lp[i], b = Lp[i + 1], k = Math.max(0, Math.min(1, (srpm - a.rpm) / (b.rpm - a.rpm)));
         const pf = pitchOf(pv.model) * (CAR_ENGINE[pv.model] ? 1 : VO.pf);
         for (const l of Lp) {
           const g = l === a ? Math.cos(k * Math.PI / 2) : l === b ? Math.sin(k * Math.PI / 2) : 0;
           l.g.gain.setTargetAtTime(g, t, 0.04);
-          if (g > 0) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.1, rpm / l.rpm * pf)) : rateFor(srpm, l.rpm, pf), t, 0.03);
+          if (g > 0) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(1.4, srpm / l.rpm * pf)) : rateFor(srpm, l.rpm, pf), t, 0.03);   // (v1.3.3: a bike's revs fitted too, never past 1.4x)
         }
         // on throttle the engine is louder and brighter; lifting off (and braking) it drops to a quiet burble
         const v8 = kind === 'v8' || kind === 'v8s' || kind === 'ferrari' || kind === 'v12', nos = pv.boost || 0;
@@ -934,9 +955,17 @@ export class Audio {
         if (TURBO.has(pv.model) && thr < 0.15 && E.lastThr > 0.75 && rpm > 3500 && performance.now() - (E.bovT || 0) > 1200) { E.bovT = performance.now(); this.packShot('bov', pv.x, pv.y + 0.6, pv.z, 0.34, 0.95 + Math.random() * 0.1); }
         const exhLv = (pv.tune && typeof pv.tune === 'object') ? (pv.tune.exhaust | 0) : 0;
         // (on nitro, racing.js: harder and a little higher, as if the engine's being pushed past itself)
-        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(2.2, rpm / l.rpm * pf * (1 + nos * 0.07))) : rateFor(srpm, l.rpm, pf * (1 + nos * 0.07)), t, 0.05);
+        if (nos > 0.02) for (const l of Lp) l.src.playbackRate.setTargetAtTime(bike ? Math.max(0.55, Math.min(1.5, srpm / l.rpm * pf * (1 + nos * 0.07))) : rateFor(srpm, l.rpm, pf * (1 + nos * 0.07)), t, 0.05);
         const hiLoad = loadAtSpeed(thr, sp);
         E.out.gain.setTargetAtTime(((v8 ? 0.32 : 0.26) + thr * (v8 ? 0.48 : 0.40) * cut + Math.min(0.15, rpm / 40000) + exhLv * 0.025 + nos * 0.20 + hiLoad * 0.16 * cut) * VO.gain * startK, t, cut < 1 ? 0.018 : 0.06);
+        // (v1.3.3) the layers (loadEngine): the rasp and the intake come in with the load and the revs, a sports engine
+        // (or a louder exhaust) more; lifted off high up, the overrun burble while the revs fall
+        { const sport = ENGINES[kind]?.sport ? 1 : 0.55, lay = VO.gain * startK * cut, inside = G.brothers.cam.car === 3;
+          E.rasp?.gain.setTargetAtTime(thr * (0.06 + 0.22 * revK) * sport * (1 + exhLv * 0.18) * lay, t, 0.05);
+          E.intake?.gain.setTargetAtTime((0.02 + 0.3 * Math.pow(revK, 1.4)) * (0.3 + 0.7 * thr) * sport * (inside ? 1.25 : 0.8) * lay, t, 0.05);
+          E.hp?.frequency.setTargetAtTime(1100 + revK * 1400, t, 0.08);
+          const over = thr < 0.15 && sp > 4 && rpm > 2200 ? Math.min(1, (rpm - 2200) / 3000) : 0;
+          E.overrun?.gain.setTargetAtTime(over * (v8 ? 0.42 : 0.26) * (1 + exhLv * 0.15) * VO.gain * startK, t, over ? 0.08 : 0.25); }
         if (E.warm) E.warm.gain.setTargetAtTime(3.2 + exhLv * 0.75 + thr * 1.4, t, 0.08);
         E.filt.frequency.setTargetAtTime(kind === 'dirtbike' ? (2900 + thr*6200 + rpm*.4) * (pv.model === 'kart' ? 0.55 : 1) : engineCutoff(thr, rpm, VO.tone * (1 + exhLv * 0.03) * (1 + hiLoad * 0.22)) * (cockpit ? .55 : 1), t, 0.06);
         if (thr > 0.85 && E.lastThr < 0.3 && sp < 2 && performance.now() - (E.blipT || 0) > 2500) { E.blipT = performance.now(); if (!(kind === 'i4' && Math.random() < 0.5 && this.packShot('rev', pv.x, pv.y + 0.5, pv.z, 0.4, VO.pf)) && !(ENGINES[kind]?.sport && Math.random() < 0.5 && this.packShot(Math.random() < 0.5 ? 'rev2' : 'rev3', pv.x, pv.y + 0.5, pv.z, 0.45, VO.pf))) this.engineShot(kind, 'blip', v8 ? 0.45 : 0.35); }
@@ -1026,9 +1055,10 @@ export class Audio {
     // a petrol station's forecourt hum within 40 m of one (v0.66)
     { let fd = 99; for (const st of G.fuel?.stations || []) { const d = Math.hypot((st.x ?? st[0]) - cam.x, (st.z ?? st[1]) - cam.z); if (d < fd) fd = d; }
       this.forecourt.g.gain.setTargetAtTime(fd < 40 ? 0.22 * (1 - fd / 40) * (inCar ? 0.5 : 1) : 0, t, 0.5); }
-    // the nearest police siren
+    // the nearest siren you'd hear: (v1.3.3) only a unit after you (wanted.js) or a fire engine on its way to a fire
+    // you started (emergency.js `loud`); the rest of the blue-light runs go by on their lights alone
     let sv = null;
-    for (const v of G.traffic.list) if (v.siren) { const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (d < 400 && (!sv || d < sv[1])) sv = [v, d]; }
+    for (const v of G.traffic.list) if (v.siren && v.loud) { const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (d < 400 && (!sv || d < sv[1])) sv = [v, d]; }
     if (sv) this.setPos(this.siren.p, sv[0].x, (sv[0].y || 0) + 1.5, sv[0].z);
     this.siren.g.gain.setTargetAtTime(sv ? 0.55 : 0, t, 0.15);
     // a fire crew's hose on (emergency.js)

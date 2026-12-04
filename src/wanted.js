@@ -216,7 +216,7 @@ export class Wanted {
   recruit(v) {
     if (!v || this.units.includes(v)) return;
     v.law = { job: JOBS[this.units.length % JOBS.length], mode: 'road', routeT: 0, stuckT: 0, revT: 0, crew: 2, out: [], side: 0, slowT: 0, blockT: 0 };
-    v.status = 'pursuit'; v.siren = true; v.lightsOnly = false; v.persistent = true; v.parked = false; v.occupied = true; v.incident = null;
+    v.status = 'pursuit'; v.siren = true; v.loud = true; v.lightsOnly = false; v.persistent = true; v.parked = false; v.occupied = true; v.incident = null;
     this.units.push(v);
   }
   unit(u, dt, T, me, car) {
@@ -235,7 +235,7 @@ export class Wanted {
     const d = Math.hypot(tx - u.x, tz - u.z);
     if (L.mode === 'stop') { this.stopped(u, dt, T, me, car, d); return; }
     if (L.mode === 'road') {
-      u.siren = true;
+      u.siren = true; u.loud = true;
       // shunted by traffic on the way in: shake it off and carry on (traffic.js would leave a crashed car standing)
       if (u.crashed || G.carDyn.loose.has(u)) { u.crashed = false; u.hazard = false; G.carDyn.loose.delete(u); }
       // you're on foot somewhere the roads don't reach (a precinct, a park, between the houses): once the car stops

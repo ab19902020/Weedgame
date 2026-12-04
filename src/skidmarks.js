@@ -50,27 +50,30 @@ export class TyreFx {
     const slip = ph.slip || 0;
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), rx = -fz, rz = fx;
     const a = P.wb / 2, o = P.d.wx || 0, w = P.W / 2 - 0.16;
-    const wheels = [[o - a, w], [o - a, -w], [o + a, w], [o + a, -w]];
+    // (v1.3.3) a bike lays one line, from its back tyre (and its front, locked or sliding, in the same line), and a
+    // narrower one: not a car's two
+    const bike = (v.def || P.d)?.wheels === 2;
+    const wheels = bike ? [[o - a, 0], [o + a, 0]] : [[o - a, w], [o - a, -w], [o + a, w], [o + a, -w]], nr = bike ? 1 : 2;
     const last = v._skid || (v._skid = [null, null, null, null]);
     const front = ph.brk > 0.9 || (!ph.thr && !v.player);   // locked or sliding fronts mark too
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < wheels.length; k++) {
       const [lx, lz] = wheels[k];
       const x = v.x + fx * lx + rx * lz, z = v.z + fz * lx + rz * lz;
-      const on = slip > 0.28 && (k < 2 || front || slip > 0.7);
+      const on = slip > 0.28 && (k < nr || front || slip > 0.7);
       if (!on) { last[k] = null; continue; }
       if (!last[k]) { last[k] = [x, z]; continue; }
       const [px, pz] = last[k], dx = x - px, dz = z - pz, L = Math.hypot(dx, dz);
       if (L < 0.35) continue;
-      if (L < 3) this.mark((x + px) / 2, v.y + 0.02, (z + pz) / 2, Math.atan2(dz, dx), L + 0.04, Math.min(1, slip) * (1 - wet * 0.6));
+      if (L < 3) this.mark((x + px) / 2, v.y + 0.02, (z + pz) / 2, Math.atan2(dz, dx), L + 0.04, Math.min(1, slip) * (1 - wet * 0.6), bike ? 0.12 : 0.21);
       last[k] = [x, z];
       // (a kart's narrow, hard rental tyres on a sealed floor leave marks but hardly smoke: an odd wisp in a long slide)
-      if (k < 2 && slip > (P.kart ? 0.85 : 0.45) && !ph.soft && Math.random() < slip * (P.kart ? 0.06 : 0.8)) this.puff(x, v.y + 0.25, z, ph.vx * 0.2, ph.vz * 0.2, wet);
+      if (k < nr && slip > (P.kart ? 0.85 : 0.45) && !ph.soft && Math.random() < slip * (P.kart ? 0.06 : bike ? 0.5 : 0.8)) this.puff(x, v.y + 0.25, z, ph.vx * 0.2, ph.vz * 0.2, wet);
     }
   }
-  mark(x, y, z, ang, len, k) {
+  mark(x, y, z, ang, len, k, wd = 0.21) {
     const i = this.mi; this.mi = (this.mi + 1) % MAXM; this.mn = Math.min(MAXM, this.mn + 1);
     this._q.setFromAxisAngle(this._y, -ang);
-    this._m.compose(this._p.set(x, y, z), this._q, this._s.set(len, 1, 0.21));
+    this._m.compose(this._p.set(x, y, z), this._q, this._s.set(len, 1, wd));
     this.marks.setMatrixAt(i, this._m);
     this.mAttr.array[i * 2] = this.time; this.mAttr.array[i * 2 + 1] = k;
     this.marks.instanceMatrix.needsUpdate = true; this.mAttr.needsUpdate = true;

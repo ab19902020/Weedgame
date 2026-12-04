@@ -162,7 +162,7 @@ export class Police {
     if (this.breakdownTimer <= 0) { this.breakdownTimer = 280 + this.rand() * 340; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
     for (const v of this.units) {
       if (v.status === 'patrol') {
-        v.siren = false;
+        v.siren = false; v.loud = false;
         if (v.dest == null || (v.route && v.ri >= v.route.length - 2 && G.net.endNode(v.h) === v.dest)) v.dest = this.beatNode(v);
       }
     }
@@ -223,7 +223,8 @@ export class Police {
     // aim for the end of the scene's road segment nearest the unit, then stop short of the scene
     const a = net.ea[n.e], b = net.eb[n.e], N = net.nodes;
     const da = Math.hypot(N[a * 3] - v.x, N[a * 3 + 2] - v.z), db = Math.hypot(N[b * 3] - v.x, N[b * 3 + 2] - v.z);
-    v.status = 'responding'; v.siren = urgent; v.dest = da < db ? a : b; v.sceneEdge = n.e;
+    v.status = 'responding'; v.siren = urgent; v.loud = false;   // (blue lights, no siren: v1.3.3, audio.js)
+    v.dest = da < db ? a : b; v.sceneEdge = n.e;
     v.target = { x, z }; v.why = why;
     this.routeTo(v);
     return true;
