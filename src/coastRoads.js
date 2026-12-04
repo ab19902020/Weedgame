@@ -210,6 +210,19 @@ function append(net,links){
  }
  net.nEdges=old+links.length;net.reindex();net.lookups();
 }
+function turningRadius(I,sites,p,beach){
+ for(const radius of beach?[8,6.5]:[6.5]){
+  let clear=true;
+  for(let k=0;k<16;k++){
+   const a=k*Math.PI/8,x=p[0]+Math.cos(a)*(radius+1),z=p[2]+Math.sin(a)*(radius+1);
+   if(mapped(I,x,z)||sites.some(s=>atSite(s,x,z,1))){clear=false;break;}
+   const q=I.sampleCoast(x,z);
+   if(q.y<I.seaY+1.4||q.riverCh>.12||Math.abs(q.y-p[1])>2.4){clear=false;break;}
+  }
+  if(clear)return radius;
+ }
+ return 0;
+}
 export function connectCoast(net,I,sites,beaches){
  const roads=new CoastRoadIndex(),nodes=entries(net,I),links=[];
  const add=(a,p,name,walk=false)=>{
@@ -229,24 +242,25 @@ export function connectCoast(net,I,sites,beaches){
   for(const offset of offsets)for(const back of setbacks){
    const x=goal.x-bound.nx*back-bound.nz*offset,z=goal.z-bound.nz*back+bound.nx*offset;if(mapped(I,x,z))continue;
    const s=I.sampleCoast(x,z);if(s.y<I.seaY+2||s.lc===4||s.riverCh>.1)continue;
-   opts.push([x,s.y,z]);
+   const g=[x,s.y,z];
+   opts.push({g,turnRadius:turningRadius(I,sites,g,goal.beach)});
   }
   let best=null;
-  for(const g of opts){
+  for(const {g,turnRadius} of opts){
    const cand=nodes.filter(a=>dist(a.p,g)<(gi<goals.length?1350:3000)&&dist(a.p,g)>12).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,28);
    for(const a of cand){
     if(gi<goals.length&&!a.generated&&((g[0]-a.p[0])*a.dx+(g[2]-a.p[2])*a.dz)<-12)continue;
     for(const side of [0,25,-25,45,-45,95,-95,155,-155,230,-230]){
      const q=validateCurve(I,sites,roads,a,g,side);if(!q)continue;const cost=q.cost+Math.hypot(g[0]-goal.x,g[2]-goal.z)*2.5;
-     if(!best||cost<best.cost)best={...q,a,cost};
+     if(!best||(turnRadius>0&&!best.turnRadius)||((turnRadius>0)===!!best.turnRadius&&cost<best.cost))best={...q,a,cost,turnRadius};
      if(side===0)break;
     }
    }
   }
   if(!best&&gi>=goals.length){
-   for(const g of opts){
+   for(const {g,turnRadius} of opts){
     const candidates=nodes.filter(a=>dist(a.p,g)<3200).sort((a,b)=>dist(a.p,g)-dist(b.p,g)).slice(0,3);
-    for(const a of candidates){const route=shelfRoute(I,sites,roads,a,g);if(route){best={...route,a};break;}}
+    for(const a of candidates){const route=shelfRoute(I,sites,roads,a,g);if(route){best={...route,a,turnRadius};break;}}
     if(best)break;
    }
   }
@@ -274,13 +288,8 @@ export function connectCoast(net,I,sites,beaches){
    }
   }
   // A road ending at the seafront has a proper turning head, only when its whole footprint is dry and clear.
-  const radius=goal.beach?8:6.5;
-  let turnOK=true;
-  for(let k=0;k<16;k++){const a=k*Math.PI/8,x=b.p[0]+Math.cos(a)*(radius+1),z=b.p[2]+Math.sin(a)*(radius+1);
-   if(mapped(I,x,z)||sites.some(s=>atSite(s,x,z,1))){turnOK=false;break;}
-   const q=I.sampleCoast(x,z);if(q.y<I.seaY+1.4||q.riverCh>.12||Math.abs(q.y-b.p[1])>2.4){turnOK=false;break;}
-  }
-  if(turnOK)roads.addTurn(b.p,b.dx,b.dz,radius);
+  const turnOK=best.turnRadius>0;
+  if(turnOK)roads.addTurn(b.p,b.dx,b.dz,best.turnRadius);
   roads.report.push({id:goal.id,name:goal.name,connected:true,turnaround:turnOK,walkAccess:goal.beach?access:null,node:b.n,length:Math.round(best.p.slice(1).reduce((l,p,i)=>l+dist(best.p[i],p),0))});
  }
  append(net,links);I.coastRoads=roads;net.coastAccess=roads.report;return roads;
