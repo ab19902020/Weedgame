@@ -42,15 +42,15 @@ export function prepare(V) {
   const loop = V.kind === 'circuit', at = i => loop ? ((i % n) + n) % n : clamp(i, 0, n - 1);
   // (a kart track's hairpins are a few metres round: the curvature from the neighbouring points, which lie on the
   // same arc; points 12 m either side would cut across the bend)
-  const w = V.kart ? 1 : 3;
+  const w = V.kart || V.mx ? 1 : 3;
   for (let i = 0; i < n; i++) {
     const a = at(i - w), b = i, c = at(i + w);
     const ab = Math.hypot(X[b] - X[a], Z[b] - Z[a]), bc = Math.hypot(X[c] - X[b], Z[c] - Z[b]), ca = Math.hypot(X[a] - X[c], Z[a] - Z[c]);
     const area2 = Math.abs((X[b] - X[a]) * (Z[c] - Z[a]) - (Z[b] - Z[a]) * (X[c] - X[a]));
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;           // curvature = 1 / circumradius
-    VMAX[i] = Math.min(95, Math.sqrt(0.88 * G0 / Math.max(k, 1e-4)));
+    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.68:.88) * G0 / Math.max(k, 1e-4)));
   }
-  const brake = (V.kart ? 0.5 : 0.72) * G0;   // (a kart brakes on its back wheels alone)
+  const brake = (V.mx ? .48 : V.kart ? 0.5 : 0.72) * G0;   // (a kart brakes on its back wheels alone)
   for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
     const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(X[j] - X[i], Z[j] - Z[i]));
     VMAX[i] = Math.min(VMAX[i], Math.sqrt(VMAX[j] * VMAX[j] + 2 * brake * ds));
@@ -121,7 +121,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // gap instead, and went for the side a car ahead was already on.)
   // (the road to the left of the line, and to the right: the whole road on a two-way street, raceDress.js roadExtents)
   // (v0.98: karts are half a car's width, on a track half a road's: everything to the side scaled down)
-  const KS = R.kart ? 0.5 : 1, mg = R.kart ? 0.8 : 1.15;
+  const KS = R.kart || R.mx ? 0.5 : 1, mg = R.kart || R.mx ? 0.8 : 1.15;
   const hw = R.HW[r.i] || 3, maxLat = Math.max(0.65 * KS, hw - mg), minLat = -Math.max(0.65 * KS, (R.RX ? R.RX[r.i] : hw) - mg), aggr = r.aggr ?? 0.6;
   const edge = sd => sd > 0 ? maxLat : -minLat;
   // the next bend's way: its inside is where a pass is made and a place defended
@@ -183,7 +183,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   r.wideT = Math.max(0, (r.wideT || 0) - dt);
   if (r.slip && !r.wideT && inside && sp > 14 && Math.random() < r.slip * dt * 3) r.wideT = 1.1 + Math.random() * 0.8;
   // Racing-line apex cutting (v0.85): instead of hugging the exact floor indicator centreline, hug the inside kerb of upcoming bends
-  const la = R.kart ? clamp(3 + Math.max(0, sp) * 0.3, 4, 12) : clamp(5 + Math.max(0, sp) * 0.38, 6, 30), j = idx(R, r.i + Math.round(la / 4)), [nx, nz] = nrm(j);
+  const la = R.kart || R.mx ? clamp(3 + Math.max(0, sp) * 0.3, 4, 12) : clamp(5 + Math.max(0, sp) * 0.38, 6, 30), j = idx(R, r.i + Math.round(la / 4)), [nx, nz] = nrm(j);
   const a0 = idx(R, j - 3), a1 = j, a2 = idx(R, j + 4);
   const ux = R.X[a1] - R.X[a0], uz = R.Z[a1] - R.Z[a0], vx1 = R.X[a2] - R.X[a1], vz1 = R.Z[a2] - R.Z[a1];
   const ul = Math.hypot(ux, uz) || 1, vl = Math.hypot(vx1, vz1) || 1;
@@ -197,7 +197,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   let tx = R.X[j] + nx * r.lat, tz = R.Z[j] + nz * r.lat;
   let shortcutGain = 1;
   // Direct checkpoint / chord shortcut finder (v0.85): cut straight to a faster point ahead or directly to the next checkpoint if clear of buildings
-  if (!sidePush && block >= 1e9 && r.off < 18 && !R.kart) {   // (none on a kart track: the barriers)
+  if (!sidePush && block >= 1e9 && r.off < 18 && !R.kart && !R.mx) {   // (none on a kart track: the barriers)
     const cpIdx = R.checkpoints?.length ? R.checkpoints[r.cp ?? 0] : null;
     const candidates = [];
     for (const step of [10, 16, 22]) candidates.push(idx(R, r.i + step));
@@ -273,7 +273,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // through the bend and steered out of on the throttle. Not when there's a car alongside to slide into.
   const hd = j2 => { const a = idx(R, j2), b = idx(R, j2 + 1); return Math.atan2(R.Z[b] - R.Z[a], R.X[b] - R.X[a]); };
   r.hbT = Math.max(0, (r.hbT || 0) - dt); r.driftT = Math.max(0, (r.driftT || 0) - dt); r.hbCool = Math.max(0, (r.hbCool || 0) - dt);
-  if (!globalThis.__noDrift && !r.hbT && !r.driftT && !r.hbCool && !along && urgent === 0 && sp > 12 && crowd > 16 && block >= 1e9) {
+  if (!R.mx && !globalThis.__noDrift && !r.hbT && !r.driftT && !r.hbCool && !along && urgent === 0 && sp > 12 && crowd > 16 && block >= 1e9) {
     // the next corner: where the speed the line allows drops below what we're doing now, within a second or so
     for (let k = 1, d = 0; k <= 14 && d < sp * 1.1 + 6; k++) {
       const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
@@ -317,7 +317,7 @@ export class Racing {
     this.editor = null;            // setting one out on the map
   }
   // every race there is: the six built in, then your own
-  all() { return [...this.venues, ...(this.events || []), ...this.custom]; }
+  all() { return [...this.venues, ...(this.events || []), ...this.custom, ...(this.G.motocross?.venue?[this.G.motocross.venue]:[])]; }
   typeOf(V) { return V.type || (V.loop ? 'circuit' : 'sprint'); }
   find(id) { return this.all().find(v => v.id === id); }
   get active() { return !!this.race; }
@@ -369,7 +369,7 @@ export class Racing {
     // at a start, in a car, stopped: the race is offered
     this.offer = null;
     if (!this.race && car && !G.wanted?.level) {
-      for (const V of this.all()) { if (Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
+      for (const V of this.all()) { if ((!V.mx || (car.model==='dirtbike' && G.motocross?.group)) && Math.hypot(V.X[V.start] - car.x, V.Z[V.start] - car.z) < 22 && Math.abs(car.sp || 0) < 4) { this.offer = V; break; } }
     }
     if (G.input.consume('race')) { if (this.race) this.resetCar(); else if (this.offer) this.start(this.offer); else if (G.karting?.offer) G.karting.enter(); else if (car) G.hud.toast?.('Drive to a race start (the flags on the map, or the Races app)'); }
     const sdt = clampDt(dt, 0.05);
@@ -428,9 +428,10 @@ export class Racing {
     if (G.wanted?.level) { G.hud.toast('Lose the police first'); return; }
     if (me.inside != null) { G.hud.toast('Go outside first'); return; }
     let car = B.vehicleOf(me);
+    if(V.mx && car && car.model!=='dirtbike'){G.hud.toast('Bring a scrambler or start on foot');return;}
     if (!car || car.def.wheels === 2 && !/dirtbike|motorcycle/.test(car.model)) {
       // on foot: the car you chose (or the one you came in), brought to the start
-      const pick = model && MODELS[model] ? model : 'porsche911';
+      const pick = V.mx ? 'dirtbike' : model && MODELS[model] ? model : 'porsche911';
       car = G.traffic.add({ id: 'mine-' + Date.now(), kind: 'parked', model: pick, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: me.x, y: me.y, z: me.z, heading: me.heading, parked: true, free: true });
       car.parked = false; car.player = true; car.free = true; car.hidden = false; me.vehicle = car.id; G.carDyn.ph(car);
       G.audio?.engineStart?.(car);
@@ -446,6 +447,7 @@ export class Racing {
     await new Promise(res => { const c = () => (!G._needGround && G.tiles.pending.size === 0) || performance.now() - t0 > 12000 ? res() : setTimeout(c, 120); c(); });
     if (this.race || B.vehicleOf(me) !== car) return;
     this.placeCar(car, slot[0], slot[1], slot[2]);
+    if(V.mx && !G.motocross?.group){G.hud.toast('Ride to Woodley Woodland MX once the terrain is loaded');return;}
     this.start(V);
   }
   // ------------------------------------------------------------------ more events, Forza Horizon style
@@ -650,6 +652,7 @@ export class Racing {
   // ------------------------------------------------------------------ a race
   start(V) {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
+    if(V.mx && (car.model!=='dirtbike'||!G.motocross?.group)){G.hud.toast('Bring a scrambler to the motocross start');return;}
     G.input.pressed.delete('nitro'); car.boost = 0;   // (v0.93: a fresh start, nothing left burning or queued)
     // rivals like your car (including garage engine tune): fast sports/supercars matched so bots genuinely challenge you
     const myKw = params(car.model).kw * (1 + (car.tune?.engine || 0) * 0.08);
@@ -659,6 +662,7 @@ export class Racing {
     const pick = [];
     for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 6))] || { k: 'porsche911' }).k);
     // the grid: you third row, the rivals in the other places
+    const MX=!!V.mx; if(MX){pick.length=0;for(let k=0;k<5;k++)pick.push('dirtbike');}
     const K = V.kart;   // (v0.98: a kart race at one of the karting centres, karting.js: eight karts, you sixth on the grid)
     const type = this.typeOf(V), order = K ? [0, 1, 2, 3, 4, 6, 7, 5] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K ? 7 : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     if (K) { pick.length = 0; for (let k = 0; k < 8; k++) pick.push('kart'); }
@@ -667,9 +671,9 @@ export class Racing {
     // have to come through the field: overtakes all race long, rival on rival, not a champion off into the distance
     const tiers = AI_SKILLS.map((t, i) => ({ t, k: -i + Math.random() * 2.2 })).sort((a, b) => a.k - b.k).map(x => x.t);
     const lines = V.type === 'p2p' ? [V, ...(V.alts || [])] : [V];
-    if (G.net && !K) for (const L of lines) L.RX ||= roadExtents(G.net, L);
+    if (G.net && !K && !MX) for (const L of lines) L.RX ||= roadExtents(G.net, L);
     // clear the traffic off the grid
-    if (!K) for (const o of [...G.traffic.list]) if (!o.player && !o.persistent && !o.owner && !o.free && o.kind !== 'police' && Math.hypot(o.x - V.X[V.start], o.z - V.Z[V.start]) < 90) G.traffic.remove(o);
+    if (!K && !MX) for (const o of [...G.traffic.list]) if (!o.player && !o.persistent && !o.owner && !o.free && o.kind !== 'police' && Math.hypot(o.x - V.X[V.start], o.z - V.Z[V.start]) < 90) G.traffic.remove(o);
     for (let k = 0; k < order.length; k++) {
       const slot = V.grid[order[k]] || V.grid[0];
       if (k === meK) {
@@ -679,6 +683,7 @@ export class Racing {
       }
       const model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: K ? V.Y[slot[3]] : G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
       v.driven = true; v.parked = false; v.racer = true; v.lights = !K;
+      if(MX){v.skin=['mx_green','mx_redwhite','mx_scrambler','mx_yellow','mx_orange'][k%5];v.fuel=1;v.lights=false;}
       if (K) { v.livery = 1 + k; v.fuel = 1; if (car.tune === 'kartOut') v.tune = 'kartOut'; }   // (each kart its own colours)
       const nAI = racers.filter(x => !x.player).length, tier = type === 'drag' ? AI_SKILLS[nAI % 3] : tiers[nAI % tiers.length];
       // Top-tier AI rivals match the player's garage tuning so tuned supercars still get a real race
@@ -698,15 +703,16 @@ export class Racing {
         aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K };
-    if (!K) this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
+    if (!K && !MX) this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
     if (!K) G.audio?.packUi?.('crowd', 0.35);   // (a trackside crowd on the grid, v0.66)
     this.fx.prepare(V);
     this.fx.hide();
-    if (!K) this.dress.build(V);
+    if (!K && !MX) this.dress.build(V);
     this.hud.el.classList.toggle('kart', !!K);
     this.hud.order = null;
     this.hud.el.classList.toggle('solo', type === 'timeattack');
     if (type === 'p2p') G.hud.toast?.(`${V.name} · no set route: any roads you like, first to ${V.destName} wins · ${(V.crow / 1000).toFixed(1)} km as the crow flies · prize £${V.prize}`, 5); else
+    if(MX)G.hud.toast?.(`${V.name} · ${V.laps} laps · six riders · watch the lights`,4);else
     if (K) G.hud.toast?.(`${V.name} · ${V.laps} laps of ${Math.round(V.total)} m · eight karts · watch the lights`, 4); else
     G.hud.toast?.(type === 'timeattack' ? `${V.name} · gold ${fmt(V.medals.gold)} · silver ${fmt(V.medals.silver)} · bronze ${fmt(V.medals.bronze)}` : type === 'drag' ? `${V.name} · a quarter mile, standing start · prize £${V.prize}` : `${V.name} · ${V.kind === 'circuit' ? V.laps + ' laps of ' + (V.total / 1000).toFixed(1) + ' km' : (V.total / 1000).toFixed(1) + ' km'} · prize £${V.prize}`, 4);
   }
@@ -733,7 +739,8 @@ export class Racing {
     const G = this.G, ph = G.carDyn.ph(v);
     v.x = x; v.z = z; v.heading = hd; v.sp = 0; v.v = 0; ph.vx = ph.vz = ph.w = 0; ph.steer = 0; ph.gear = 1;
     // (yRef: the level wanted, where there's more than one: a kart track's bridge over its own lower part)
-    const y = yRef != null ? G.tiles.ground(x, z, yRef + 0.3) : G.tiles.ground(x, z); if (y != null) v.y = y;
+    if(v.model==='dirtbike'){v._mx=null;v.pitch=0;v.roll=0;}
+    const y = G.motocross?.heightAt(x,z) ?? (yRef != null ? G.tiles.ground(x, z, yRef + 0.3) : G.tiles.ground(x, z)); if (y != null) v.y = y;
     if (v.player) { const me = G.brothers.me; me.x = x; me.z = z; me.heading = hd; }
   }
   tick(dt) {
@@ -771,10 +778,10 @@ export class Racing {
         if (inTow && !r.tow) G.haptics?.rumble?.(0.1, 0.25, 90);
         r.tow = inTow; r.towT = inTow ? (r.towT || 0) + dt : 0;
       }
-      r.nitro = R.kart ? 0 : Math.min(1, (r.nitro ?? 0.35) + dt * ((r.player ? 0.018 : 0.025) + v.draft * 0.12));
+      r.nitro = R.kart || V.mx ? 0 : Math.min(1, (r.nitro ?? 0.35) + dt * ((r.player ? 0.018 : 0.025) + v.draft * 0.12));
       if (r.boostT > 0) { r.boostT -= dt; v.boost = Math.min(1, (v.boost || 0) + dt * 4); } else v.boost = Math.max(0, (v.boost || 0) - dt * 3);
     }
-    if (G.input.consume('nitro') && !R.kart) this.nitro(R.me);
+    if (G.input.consume('nitro') && !R.kart && !V.mx) this.nitro(R.me);
     const aiSteps = dt > 0.025 ? 2 : 1, aiDt = dt / aiSteps;
     const rk = R.ranked || R.racers, meP = this.prog(R.me);
     for (const r of R.racers) {
@@ -819,6 +826,7 @@ export class Racing {
       if (lastCtl) { v.brake = lastCtl.brake > 0.1; v.steerVis = lastCtl.steer; }
       // well off the line (a crash, a wrong turn) or stuck for good: back on the road a little way back
       r.offT = r.off > (RV.HW[r.i] || 4) + 18 || r.unstuck > 3 ? (r.offT || 0) + dt : 0;
+      if(V.mx)r.offT=r.off>(RV.HW[r.i]||4)+5||r.unstuck>2?(r.offT||0)+dt:0;
       if (R.kart) r.offT = r.off > (RV.HW[r.i] || 4) + 4 || r.unstuck > 2 || Math.abs((v.y || 0) - RV.Y[r.i]) > 2.2 ? (r.offT || 0) + dt : 0;   // (over a barrier, fallen off a deck)
       if (r.offT > 3) { const j = idx(RV, r.i - 4), a = idx(RV, j + 1); this.placeCar(v, RV.X[j], RV.Z[j], Math.atan2(RV.Z[a] - RV.Z[j], RV.X[a] - RV.X[j]), R.kart ? RV.Y[j] : null); r.offT = 0; r.unstuck = 0; r.i = j; }
     }
@@ -837,7 +845,7 @@ export class Racing {
       const prev = me.i, loc = locate(V, me.i, car.x, car.z, 60); me.i = loc.i; me.off = loc.d;
       const px = R.px ?? car.x, pz = R.pz ?? car.z; R.px = car.x; R.pz = car.z;
       // Swept segment checkpoint test (prevPos -> currPos) so high-speed passes never miss a gate during a hitch
-      if (checkSweptCheckpoint(V, me, px, pz, car.x, car.z)) {
+      if (V.mx ? crossedGate(V,V.checkpoints[me.cp],px,pz,car.x,car.z,1) && me.off < (V.HW[me.i]||4)+2 : checkSweptCheckpoint(V, me, px, pz, car.x, car.z)) {
         me.lastCpI = V.checkpoints[me.cp];
         me.cp++; R.cpT = 1.2; G.audio?.checkpoint?.(me.cp >= V.checkpoints.length);
         if (me.cp >= V.checkpoints.length) {
@@ -880,11 +888,11 @@ export class Racing {
     if (V.type === 'p2p') { this.G.hud.nav?.set?.({ x: V.dest.x, z: V.dest.z, name: `Finish · ${V.destName}` }); this.G.hud.nav?.update?.(this.G.brothers.me); return; }
     // (karting: no sat-nav to a checkpoint: it routes by the streets outside, and a pin means nothing on a track that
     // passes over itself; the driving line and the barriers show the way)
-    if (V.kart) { if (this.G.hud.nav?.pin) this.G.hud.nav.set?.(null); return; }
+    if (V.kart || V.mx) { if (this.G.hud.nav?.pin) this.G.hud.nav.set?.(null); return; }
     this.G.hud.nav?.set?.({ x: V.X[i], z: V.Z[i], name: R.me.cp === V.checkpoints.length - 1 && R.me.lap === V.laps - 1 ? 'Finish' : `Checkpoint ${R.me.cp + 1}` });
   }
   nitro(r) {
-    if (!r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
+    if (this.race?.V?.mx || !r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
     r.boostT = r.boostT0 = 0.6 + r.nitro * 3.6; r.nitro = 0;
     this.G.audio?.nitro?.(r.v, r.boostT, r.player);
     if (r.player) { this.G.haptics?.rumble?.(0.9, 0.6, 420); this.hud?.kick?.(this.hud.q?.(".rcNitro"), "fire"); }
@@ -953,7 +961,7 @@ export class Racing {
   // (for automated runs: the racing driver's controls for a racer, yours included)
   ai(r = this.race?.me) { return r && racingDriver(this.race.V, r, r.v, this.G.carDyn.ph(r.v), this.G.traffic.list, 1 / 60, this.G.tiles); }
   // the Start / Reset button's text (hud.js)
-  button() { return this.race ? (this.race.state === 'racing' ? (this.race.kart ? 'Reset kart' : 'Reset car') : null) : this.offer ? 'Start race' : this.G.karting?.offer ? `Race karts £${this.G.karting.offer.price}` : null; }
+  button() { return this.race ? (this.race.state === 'racing' ? (this.race.V.mx ? 'Reset bike' : this.race.kart ? 'Reset kart' : 'Reset car') : null) : this.offer ? (this.offer.mx?'Start motocross race':'Start race') : this.G.karting?.offer ? `Race karts £${this.G.karting.offer.price}` : null; }
   // for the map: the starts, and while racing the line ahead
   starts() { return this.all().map(V => ({ id: V.id, x: V.X[V.start], z: V.Z[V.start], name: V.name, custom: !!V.custom })); }
 }
@@ -1037,8 +1045,8 @@ class RaceHud {
     const counting = R.state === 'countdown', n = counting ? Math.ceil(-R.t) : 0, intro = counting && n >= 4;
     const ib = q('.rcIntro');
     if (intro) {
-      if (ib.hidden) { ib.querySelector('small').textContent = V.kart ? 'APEX KARTING' : V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.kart ? V.kart.name : V.name;
-        ib.querySelector('p').textContent = V.kart ? `${V.kart.indoor ? 'Indoor' : 'Outdoor'} · ${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} karts` : V.type === 'p2p' ? `A to B · any route you like · ${(V.crow / 1000).toFixed(1)} km as the crow flies · ${R.racers.length} cars` : `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
+      if (ib.hidden) { ib.querySelector('small').textContent = V.mx ? 'WOODLEY MOTOCROSS' : V.kart ? 'APEX KARTING' : V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.kart ? V.kart.name : V.name;
+        ib.querySelector('p').textContent = V.mx ? `${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} riders` : V.kart ? `${V.kart.indoor ? 'Indoor' : 'Outdoor'} · ${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} karts` : V.type === 'p2p' ? `A to B · any route you like · ${(V.crow / 1000).toFixed(1)} km as the crow flies · ${R.racers.length} cars` : `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
     } else if (!ib.hidden) { ib.classList.add('out'); setTimeout(() => { ib.hidden = true; ib.classList.remove('out'); }, 350); }
     const lights = q('.rcLights'), showLights = (counting && !intro) || (R.state === 'racing' && R.t < 1.1);
     if (lights.hidden !== !showLights) lights.hidden = !showLights;
@@ -1102,7 +1110,7 @@ class RaceHud {
     const ready = (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
-    if (nb.hidden !== (R.state !== 'racing')) nb.hidden = R.state !== 'racing';
+    if (nb.hidden !== (R.state !== 'racing' || !!V.mx)) nb.hidden = R.state !== 'racing' || !!V.mx;
   }
   // (v0.90) the next gate on screen: a marker over it with its number and how far, pinned to the edge of the view with
   // an arrow when it's off to the side or behind you, so you always know where the line goes

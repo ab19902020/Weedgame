@@ -143,7 +143,7 @@ export class RaceFx {
     const k = kind === 'next' || kind === 'finish' ? Math.max(1, Math.min(1.8, 1 + (d - 45) / 200)) : 1;   // (grows with distance: readable from far off)
     let gy = R._gy?.[i];
     if (gy == null || isNaN(gy)) {
-      const q = this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1);
+      const q = R.mx ? this.G.motocross?.heightAt(R.X[i],R.Z[i]) ?? R.Y[i] : this.G.tiles?.ground?.(R.X[i], R.Z[i], R.Y[i] + 1);
       if (q != null) { (R._gy ||= new Float32Array(R.n).fill(NaN))[i] = q; gy = q; }
       else gy = R.Y[i];
     }
@@ -177,9 +177,9 @@ export class RaceFx {
         if (over > 4) this._c.setRGB(1, 0.12, 0.08); else if (over > -2) this._c.setRGB(1, 0.72, 0.1); else this._c.setRGB(0.15, 0.95, 0.4);
         const hd = Math.atan2(R.Z[k2] - R.Z[k], R.X[k2] - R.X[k]);
         let y = gyArr[k];
-        if (isNaN(y)) { const q = G.tiles.ground(R.X[k], R.Z[k], R.Y[k] + 1); if (q != null) gyArr[k] = y = q; else y = R.Y[k]; }
+        if (isNaN(y)) { const q = R.mx ? G.motocross?.heightAt(R.X[k],R.Z[k]) ?? R.Y[k] : G.tiles.ground(R.X[k], R.Z[k], R.Y[k] + 1); if (q != null) gyArr[k] = y = q; else y = R.Y[k]; }
         this._q.setFromAxisAngle(this._y, -hd);
-        this._m.compose(this._p.set(R.X[k], y + 0.07, R.Z[k]), this._q, this._s.set(2.3, 1, 1.8));
+        this._m.compose(this._p.set(R.X[k], y + 0.07, R.Z[k]), this._q, this._s.set(R.mx?1.35:2.3, 1, R.mx?1.05:1.8));
         this.line.setMatrixAt(n, this._m); this.line.setColorAt(n, this._c);
         this.lineFade.array[n] = clamp(1.25 - dist / REACH, 0, 1) * clamp((dist - 4) / 6, 0, 1);
         n++;

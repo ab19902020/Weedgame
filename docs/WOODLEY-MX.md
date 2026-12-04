@@ -1,0 +1,8 @@
+# Woodley Woodland MX — feature branch
+
+- Base: Green County v1.2.8 development line (base commit a00b0d5; its source also contains subsequent v1.2.9 comments). No version bump or APK requested.
+- Site: in-game coordinates -1610, -3122, northeast of Woodley, selected by decoding shipped world tile -7_-13. The sampled route and 6 m clearance avoid hard landcover, rail, buildings and water. The original game terrain here is roughly 47.2–47.6 m. Only the circuit corridor is excluded from generated planting; the surrounding woods remain.
+- Free roam: ride through Woodley and find the permanent race marker; the ribbon is drivable without entering race mode. Race mode: stop near the start on a dirtbike and explicitly select Start motocross race. Three laps, five NPC opponents, existing race presentation and performance mode, no nitro, no car handbrake drifts. Quick start on foot supplies a bike.
+- Cal's existing Meshy rig and pose are reused; twelve runtime states with contact IK, existing fall/recovery clips, and helmet geometry. NPCs use their existing shared skeleton and sit/fall/standup animation. Bike-specific grip/pegs are provisional measurements, not individually calibrated against every GLB.
+- Existing dedicated dirtbike engine bank retained, no external audio added. No API key in source. No Meshy API generation has been run: a stored GitHub secret has not been verified.
+- Acceptance: npm test; run a normal and a race-mode lap on Android, verify each skin's contact points, all six riders and their helmets, hard collision recovery, grid/checkpoints, no terrain/vegetation overlap, and compare device frame time. These checks are required before merging; no device test or performance claim yet.

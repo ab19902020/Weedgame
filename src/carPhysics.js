@@ -263,6 +263,7 @@ export class CarDynamics {
   }
   // ------------------------------------------------------------------ surface and obstacles
   surface(v, ph) {
+    if (this.G.motocross?.surface(v, ph)) return;
     if (this.G.karting?.surface(v, ph)) return;   // (karting.js: the halls' polished floors, the outdoor circuit's tarmac and grass)
     const G = this.G, lc = G.tiles.landcover(v.x, v.z), wet = G.world?.s?.wet || 0;
     // landcover: 1 road, 2 pavement, 10 gravel, 7 grass, 11 gardens
@@ -788,7 +789,7 @@ export class CarDynamics {
     const w = isBike ? 0.05 : Math.max(0.15, P.d.track ? P.d.track / 2 + 0.04 : P.W / 2 - 0.105);
     const o = P.d.wx || 0;
     const cx = v.x + fx * o, cz = v.z + fz * o;
-    const sample=(x,z,ref)=>G.tiles.vehicleGround ? G.tiles.vehicleGround(x,z,ref) : G.tiles.ground(x,z,ref);
+    const sample=(x,z,ref)=>G.motocross?.heightAt(x,z) ?? (G.tiles.vehicleGround ? G.tiles.vehicleGround(x,z,ref) : G.tiles.ground(x,z,ref));
     const contact=(f,r)=>{
       // Predict this wheel's elevation from the previous pose: a ramp and a deck
       // can overlap in plan, so all four wheels must stay on the correct level.

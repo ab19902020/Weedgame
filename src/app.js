@@ -5,6 +5,7 @@ import './threePatches.js';   // (v1.2.8) a texture's UV transform rebuilt only 
 import { boot } from './main.js';
 import { Controller } from './controller.js';
 import { GameRadio } from './radio.js';
+import { Motocross } from './motocross.js';
 import { setMxActor, clearMxActor } from './mxRider.js';
 import { CarDynamics } from './carPhysics.js';
 import { seatVehiclePose } from './drivingSurface.js';
@@ -296,7 +297,8 @@ G.drone = new Drone(G); G.droneRace = new DroneRaces(G);   // drone races (drone
 G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Thermal(G);
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
-G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
+G.racing = new Racing(G);
+G.motocross = new Motocross(G);            // street races on six routes round the county, against five rivals (racing.js)
 G.streetRaces = new StreetRaces(G);   // (v0.97) a sports car in the traffic flashes you: flash back and race it (streetRace.js)
 G.navArrows = new NavArrows(G);      // green floor guidance chevrons for map waypoints (navArrows.js)
 G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town (techShop.js)
@@ -474,6 +476,7 @@ function step(dt, render) {
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
   G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt);
+  G.motocross.update();
   G.racing.update(dt);
   G.streetRaces.update(dt);
   G.carDyn.update(dt);

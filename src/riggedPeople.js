@@ -115,15 +115,25 @@ function roleOf(a, held = false) {
 const SHOES = [0x1b1b1d, 0xe6e6e2, 0x4a3122, 0x23293a];
 // (v0.91) a motorbike rider's helmet: a shell and a dark visor, in metres, kept on the head's place each frame and
 // facing the way the rider faces (riggedPeople.update)
-let HELMET = null;
-function helmetOn(slot, look) {
+let HELMET = null, MX_HELMET=null;
+function helmetOn(slot, look, mx=false) {
   if (!HELMET) {
     const g = new SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6); g.translate(0, 0.07, -0.01);
     const vg = new SphereGeometry(0.164, 16, 6, -Math.PI * 0.3, Math.PI * 0.6, Math.PI * 0.4, Math.PI * 0.2); vg.translate(0, 0.07, -0.008);
     HELMET = { g, vg, shell: [0x111316, 0xc81e24, 0xf2f2f0, 0x1f4fb8, 0x2b2f36].map(c => new MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.2 })), visor: new MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.05, metalness: 0.6 }) };
   }
   const i = Math.abs((look?.top ?? 0) | 0) % HELMET.shell.length, grp = new Group();
-  grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
+  if(mx){
+    if(!MX_HELMET){
+      const shell=new SphereGeometry(.17,20,14,0,Math.PI*2,0,Math.PI*.67);shell.scale(1,1.04,1.12);shell.translate(0,.07,-.012);
+      const chin=new SphereGeometry(.11,14,9);chin.scale(1.17,.58,1.05);chin.translate(0,-.032,.125);
+      const goggles=new SphereGeometry(.148,16,9,0,Math.PI*2,0,Math.PI);goggles.scale(1.01,.37,.42);goggles.translate(0,.061,.125);
+      const peak=new SphereGeometry(.15,14,8);peak.scale(1.02,.085,.66);peak.rotateX(-.16);peak.translate(0,.155,.145);
+      MX_HELMET={shell,chin,goggles,peak};
+    }
+    grp.add(new Mesh(MX_HELMET.shell,HELMET.shell[i]),new Mesh(MX_HELMET.chin,HELMET.shell[i]),new Mesh(MX_HELMET.goggles,HELMET.visor),new Mesh(MX_HELMET.peak,HELMET.shell[i]));
+  }else grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
+  slot.mxHelmet=mx;
   grp.children.forEach(m => { m.castShadow = true; });
   slot.root.parent?.add(grp); slot.helmet = grp;
 }
@@ -312,11 +322,12 @@ export class RiggedPeople {
           slot = this.pool?.[role]?.pop();
           if (slot) { this.scene.add(slot.root); slot.root.visible = true; } else slot = this.create(role, asset);
           if (R.palette) dress(slot, a.look);
-          if (a.helmet) helmetOn(slot, a.look);
+          if (a.helmet) helmetOn(slot, a.look,!!a.mxHelmet);
         }
         this.active.set(a.id, slot);
       }
-      if(a.helmet&&!slot.helmet)helmetOn(slot,a.look);
+      if(slot.helmet&&slot.mxHelmet!==!!a.mxHelmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
+      if(a.helmet&&!slot.helmet)helmetOn(slot,a.look,!!a.mxHelmet);
       if(!a.helmet&&slot.helmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
       if(slot.helmet)slot.helmet.visible=true;
       visible.add(a.id);
