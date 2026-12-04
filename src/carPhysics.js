@@ -722,7 +722,11 @@ export class CarDynamics {
           this.kick(o, -(j * nx + jt * tx) / Po.m * 1.4, -(j * nz + jt * tz) / Po.m * 1.4, ofx, ofz, -ofz, ofx);
         }
         this.damage(v, P, cx, cz, j / P.m);
-        worst = Math.max(worst, -vn);
+        // (v1.3.6) a scrambler bumped by another rider in a race (or by a car) stays on: the knock counts for less
+        // towards being thrown off (mxMotion.js mxImpact, from 6.5 m/s), so it takes a proper hit, about 12 m/s head
+        // on into a rival (9 into anything else), to come off; walls, trees and landings count in full
+        const bikeK = v.model === 'dirtbike' ? ((o.racer || o.player) && (v.racer || v.player) && this.G.racing?.race ? 0.55 : 0.75) : 1;
+        worst = Math.max(worst, -vn * bikeK);
         if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn, car: 1 });   // (car on car: playerVoice.js)
       }
       // separate: loose and parked cars share the correction by mass, moving traffic does not budge

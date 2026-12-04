@@ -22,6 +22,10 @@ export function mxImpact(v,impact) {
   m.thr={x:v.x,z:v.z,y:v.y??m.crashGround,h:Math.hypot(vx,vz)>1?Math.atan2(vz,vx):v.heading,sp:Math.hypot(vx,vz)};
   return true;
 }
+// (v1.3.6) a landing's hardness, m/s: the bike's fall less the ground's own fall beneath it (most of it: the
+// suspension still takes a landing on a slope), and the fall it takes to come off
+export const MX_LAND=9;
+export const mxLanding=(vy,groundV)=>Math.max(0,-vy+Math.min(0,groundV)*.85);
 export function mxFlight(v,ty,grade,sp,dt) {
   const m=v._mx ||= {};
   const stale=m.x==null||Math.hypot(v.x-m.x,v.z-m.z)>Math.max(4,sp*dt*3);
@@ -36,8 +40,10 @@ export function mxFlight(v,ty,grade,sp,dt) {
   }
   if(m.air){
     m.vy-=9.81*dt; y+=m.vy*dt;
-    if(y<=ty){const hard=Math.max(0,-m.vy);m.air=false;m.vy=0;m.land=.25+Math.min(.22,hard*.025);y=ty;
-      if(hard>8.5)mxImpact(v,hard);
+    // (v1.3.6) how hard it lands is against the ground it lands on: touching down on a jump's far side, falling
+    // away under the wheels, is soft; flat (or into a face) from up high is what throws the rider (MX_LAND)
+    if(y<=ty){const hard=mxLanding(m.vy,slope);m.air=false;m.vy=0;m.land=.25+Math.min(.22,hard*.025);y=ty;
+      if(hard>MX_LAND)mxImpact(v,hard);
     }
   } else y=ty;
   m.ground=ty;m.slopeV=slope;

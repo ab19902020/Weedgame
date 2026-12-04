@@ -20,14 +20,54 @@ track as measured from the tyres: the track 10 cm in from the tyres' outer faces
 import os, sys, json
 import bpy
 import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 CARS = [
     # (v1.3.3) nose: the headlamps' band (height from, to; the least distance out from the middle: the grilles are
     # bright chrome too); tail: the rear lamps' band (the red reflectors low on the bumper don't light)
-    dict(name='hyperw16', length=4.46, tris=26000, nose=(0.55, 0.75, 0.25), tail=(0.6, 0.95)),
-    dict(name='lux_saloon', length=5.27, tris=16000, nose=(0.6, 0.95, 0.47), tail=(0.6, 1.1)),
-    dict(name='lux_tourer', length=4.81, tris=16000, nose=(0.6, 0.85, 0.45), tail=(0.85, 1.1)),
+    # (v1.3.6) glass: the windows' bottom edge (the belt, m up) and how a window texel looks (sRGB: luminance band,
+    # most saturation): Meshy paints the windows into the texture, so they're found there, inside the glasshouse
+    dict(name='hyperw16', length=4.46, tris=26000, nose=(0.55, 0.75, 0.25), tail=(0.6, 0.95), glass=dict(belt=0.75, lum=(0.0, 0.34), sat=0.2,
+         # (its glass as dark as its carbon: where the glass is, too: the side windows inside the C, the windscreen)
+         zones=[(-0.4, 0.75, 0.82, 1.22, 'side'), (0.2, 1.7, 0.75, 1.3, 'screen')])),
+    dict(name='lux_saloon', length=5.27, tris=16000, nose=(0.6, 0.95, 0.47), tail=(0.6, 1.1), glass=dict(belt=0.95, lum=(0.13, 0.5), sat=0.1)),
+    dict(name='lux_tourer', length=4.81, tris=16000, nose=(0.6, 0.85, 0.45), tail=(0.85, 1.1), glass=dict(belt=0.85, lum=(0.0, 0.2), sat=0.12)),
 ]
+GLASS_KEY = np.array([0.25, 0.0, 0.25])   # (sRGB: a purple none of these cars has; vehicles.js packMaterial texGlass)
+
+
+def find_glass(cfg, px, UVs, Ns, K, up, fa, Lh, name, work, ax, fs):
+    """(v1.3.6) the windows: Meshy paints them into the texture (no glass of their own), so the respray took grey
+    window texels for paint and the glass's outline was wherever the texture happened to change. A window texel is
+    one inside the glasshouse (above the belt, off the flat of the roof, the triangles there drawn into the texture's
+    space) of the window's colour, cleaned of specks and pinholes. Those texels are repainted a key colour the game's
+    car shader draws as its glass (vehicles.js packMaterial, def.texGlass), so the glass's outline is the texture's,
+    sharp, however the triangles fall; triangles wholly inside a window are glass outright (K 1: the cockpit's lines
+    are measured from them, carInterior.js bodyLines); the mask is saved for the paint key, which leaves it be.
+    (zones: where a car's glass is as dark as its trim, the glass's places too: along, up, which way it faces)"""
+    g = cfg['glass']; H_, W_ = px.shape[:2]
+    n = Ns.mean(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
+    cabin = (K == 0) & (up > g['belt']) & (np.abs(fa) < Lh * 0.9) & ((np.abs(n[:, 2]) < 0.93) | bool(g.get('zones')))
+    if g.get('zones'):   # (the roof's out of them: a raked screen faces nearly as far up)
+        nf, ns, nu = n[:, ax] * fs, n[:, 1 - ax], n[:, 2]
+        face = dict(side=np.abs(ns) > 0.45, screen=(nf > 0.25) & (nu > 0.3), back=(nf < -0.25) & (nu > 0.3))
+        cabin &= np.any([(fa > a0) & (fa < a1) & (up > u0) & (up < u1) & face[f] for a0, a1, u0, u1, f in g['zones']], axis=0)
+    reg = Image.new('L', (W_, H_), 0); dr = ImageDraw.Draw(reg)
+    for t in np.nonzero(cabin)[0]:
+        dr.polygon([(float((u % 1) * W_), float((v % 1) * H_)) for u, v in UVs[t]], fill=255)
+    reg = np.asarray(reg) > 127   # (rows from the bottom, as px)
+    lum = px @ np.array([0.2126, 0.7152, 0.0722]); sat = px.max(2) - px.min(2)
+    col = (lum >= g['lum'][0]) & (lum <= g['lum'][1]) & (sat <= g['sat'])
+    m = Image.fromarray(((reg & col) * 255).astype(np.uint8))
+    m = m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))   # (pinholes filled)
+    m = m.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))   # (specks gone)
+    win = (np.asarray(m) > 127) & reg
+    out = px.copy(); out[win] = GLASS_KEY
+    at = lambda uv: win[np.clip((uv[..., 1] % 1) * H_, 0, H_ - 1).astype(int), np.clip((uv[..., 0] % 1) * W_, 0, W_ - 1).astype(int)]
+    whole = at(UVs).all(1) & at(UVs.mean(1)) & (K == 0)
+    Image.fromarray(np.flipud(win).astype(np.uint8) * 255).save(os.path.join(work, name + '_glass.png'))
+    return out, whole
+
 
 
 def load(path):
@@ -66,7 +106,6 @@ def main(src, work):
             d = ob.modifiers.new('dec', 'DECIMATE'); d.ratio = cfg['tris'] / n0
         img = base_image(ob)
         W_, H_ = img.size; px = np.array(img.pixels[:], dtype=np.float32).reshape(H_, W_, img.channels)[:, :, :3]
-        img.filepath_raw = os.path.join(work, name + '_tex.png'); img.file_format = 'PNG'; img.save()
         dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg); me = ev.to_mesh(); me.calc_loop_triangles()
         uvl = me.uv_layers.active.data
         V = np.array([v.co[:] for v in me.vertices], dtype=np.float64)
@@ -132,13 +171,18 @@ def main(src, work):
         nose = (fa > Lh * 0.8) & (up > n0) & (up < n1) & (np.abs(side) > nz) & whiteT
         rear = (fa < -Lh * 0.75) & (up > t0) & (up < t1) & redT
         K[(K == 0) & (nose | rear)] = 2
+        if os.environ.get('MESHY_DUMP'):
+            np.savez_compressed(os.path.join(work, name + '_dump.npz'), fa=fa, up=up, side=side, n=Ns.mean(1), col=col_s, K=K)
+        tex, glass = find_glass(cfg, px, UVs, Ns, K, up, fa, Lh, name, work, ax, fsign)
+        K[glass] = 1
+        Image.fromarray(np.clip(np.round(np.flipud(tex) * 255), 0, 255).astype(np.uint8)).save(os.path.join(work, name + '_tex.png'))
         P = Ps.reshape(-1, 3); N = Ns.reshape(-1, 3); UV = UVs.reshape(-1, 2); Kv = np.repeat(K, 3)
         np.savez_compressed(os.path.join(work, name + '.npz'), P=P.astype(np.float32), N=N.astype(np.float32), UV=UV.astype(np.float32), K=Kv, C=np.zeros((len(P), 3), np.float32))
         fx = [w['x'] for w in wheels if w['f'] > 0]; rx = [w['x'] for w in wheels if w['f'] < 0]
         geo = dict(wb=round(float(np.mean(fx) - np.mean(rx)), 3), r=round(rr, 3), track=round(float(np.mean([abs(w['z']) for w in wheels])) * 2 - 0.2, 3)) if fx and rx else None
-        json.dump(dict(name=name, front=front, length=cfg['length'], textured=name + '_tex.png', wheels=geo), open(os.path.join(work, name + '.json'), 'w'))
+        json.dump(dict(name=name, front=front, length=cfg['length'], textured=name + '_tex.png', glass=name + '_glass.png', wheels=geo), open(os.path.join(work, name + '.json'), 'w'))
         print(name, 'triangles', len(c), 'front', front, 'wheels', [(w['f'], w['s'], round(w['x'], 2), round(w['y'], 2), round(w['r'], 2)) for w in wheels],
-              'cut', int((K == -1).sum()), 'lamps', int((K == 2).sum()), 'size', round(cfg['length'], 2), round(2 * halfW, 2), round(Hm, 2))
+              'cut', int((K == -1).sum()), 'lamps', int((K == 2).sum()), 'glass', int((K == 1).sum()), 'size', round(cfg['length'], 2), round(2 * halfW, 2), round(Hm, 2))
 
 
 if __name__ == '__main__':

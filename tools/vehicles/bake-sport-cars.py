@@ -24,13 +24,14 @@ AT, SW = 2048, 8
 FRONT = {'-y': (0.0, -1.0), '+y': (0.0, 1.0), '-x': (-1.0, 0.0), '+x': (1.0, 0.0)}
 
 
-def key_paint(img, lo, hi, key):
+def key_paint(img, lo, hi, key, keep=None):
     """(v1.3.3) a textured car whose paint has no hue of its own (black, silver): its paint's texels, the near-grey
     ones between luminances lo and hi, turned to a key colour (keeping their light and shade as a brightness ratio),
     so vehicles.js's hue mask (def.hueMask, with the key as the car's paint reference) repaints just those."""
     a = np.asarray(img, dtype=np.float64) / 255; lum = a @ np.array([0.2126, 0.7152, 0.0722]); sat = a.max(2) - a.min(2)
     ss = lambda e0, e1, x: np.clip((x - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / (e1 - e0), 0, 1))
     w = ss(lo - 0.03, lo + 0.02, lum) * (1 - ss(hi - 0.02, hi + 0.03, lum)) * (1 - ss(0.06, 0.12, sat))
+    if keep is not None: w = w * (1 - keep)   # (v1.3.6: the windows, meshycars_blender.py find_glass, aren't paint)
     w = (w > 0.5).astype(np.float64)   # (hard edged: a half-keyed texel keeps a tint of the key the respray then misses)
     ml = lum[w > 0.5].mean()
     kc = np.array(key)[None, None, :] * np.clip(lum / ml, 0.45, 1.7)[:, :, None]
@@ -38,7 +39,7 @@ def key_paint(img, lo, hi, key):
     return Image.fromarray(np.clip(np.round(out * 255), 0, 255).astype(np.uint8))
 
 
-def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)', KEYS=None):
+def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)', KEYS=None, SUB=None):
     # (KEYS, v1.3.3: per textured car, (lo, hi, key) for key_paint, or (None, None, ref): a car whose paint has a hue
     # of its own, ref its paint colour)
     KEYS = KEYS or {}
@@ -97,7 +98,8 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
             img = Image.open(os.path.join(SRC, cfg['textured'])).convert('RGB').resize((1024, 1024), Image.LANCZOS)
             if name in KEYS:
                 lo_, hi_, key = KEYS[name]; cfg['paint'] = list(key)
-                if lo_ is not None: img = key_paint(img, lo_, hi_, key)
+                keep = np.asarray(Image.open(os.path.join(SRC, cfg['glass'])).convert('L').resize((1024, 1024), Image.NEAREST), dtype=np.float64) / 255 if cfg.get('glass') else None
+                if lo_ is not None: img = key_paint(img, lo_, hi_, key, keep)
             sx, sy = slots.pop(0)
             atlas.paste(img, (sx, sy))
             uv = np.c_[(sx + np.clip(UVb[:, 0] % 1.0, 0.001, 0.999) * 1024) / AT, (sy + np.clip(1 - UVb[:, 1] % 1.0, 0.001, 0.999) * 1024) / AT]
@@ -133,7 +135,8 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
     open(os.path.join(OUT, SET + '.bin'), 'wb').write(data)
     json.dump(dict(source=SOURCE,
                    vertices=int(vbase), indices=int(ibase), layout=layout, cars=meta), open(os.path.join(OUT, SET + '.json'), 'w'), indent=1)
-    atlas.save(os.path.join(OUT, SET + '.jpg'), quality=86, optimize=True)
+    # (SUB 0, v1.3.6: colour kept at full resolution, so a key colour's edge, the Meshy cars' glass, stays sharp)
+    atlas.save(os.path.join(OUT, SET + '.jpg'), quality=86, optimize=True, **({} if SUB is None else dict(subsampling=SUB)))
     print('wrote', len(data) // 1024, 'KB +', os.path.getsize(os.path.join(OUT, SET + '.jpg')) // 1024, 'KB atlas,', len(swatches), 'swatches')
 
 

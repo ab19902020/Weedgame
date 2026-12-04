@@ -1,26 +1,26 @@
 {
  "source": "Generated from text prompts with Meshy's text-to-3D through the project owner's Meshy account (see docs/SOURCES.md)",
- "vertices": 42200,
+ "vertices": 42899,
  "indices": 109185,
  "layout": {
   "position": {
    "offset": 0,
-   "bytes": 506400
+   "bytes": 514788
   },
   "normal": {
-   "offset": 506400,
-   "bytes": 168800
+   "offset": 514788,
+   "bytes": 171596
   },
   "uv": {
-   "offset": 675200,
-   "bytes": 168800
+   "offset": 686384,
+   "bytes": 171596
   },
   "part": {
-   "offset": 844000,
-   "bytes": 42200
+   "offset": 857980,
+   "bytes": 42899
   },
   "index": {
-   "offset": 886200,
+   "offset": 900880,
    "bytes": 218370
   }
  },
@@ -42,7 +42,7 @@
    ],
    "full": true,
    "vStart": 0,
-   "vCount": 31139,
+   "vCount": 31471,
    "iStart": 0,
    "iCount": 64605
   },
@@ -62,8 +62,8 @@
     0.26
    ],
    "full": true,
-   "vStart": 31139,
-   "vCount": 6654,
+   "vStart": 31471,
+   "vCount": 6729,
    "iStart": 64605,
    "iCount": 27207
   },
@@ -83,8 +83,8 @@
     0.26
    ],
    "full": true,
-   "vStart": 37793,
-   "vCount": 4407,
+   "vStart": 38200,
+   "vCount": 4699,
    "iStart": 91812,
    "iCount": 17373
   }

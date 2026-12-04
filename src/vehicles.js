@@ -95,9 +95,9 @@ export const MODELS = {
   // v1.3.3 (www/vehicles/meshycars.*, tools/vehicles/bake-meshy-cars.sh): three cars made with Meshy's text-to-3D, each
   // in its own texture with its paint keyed for the respray (hueMask): a W16 hypercar (its carbon stays black), a
   // long-wheelbase luxury saloon and a luxury grand tourer
-  hyperw16: { L: 4.46, W: 2.1, H: 1.28, wb: 2.65, wr: 0.39, wx: -0.06, track: 1.76, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars', hueMask: true, far: 'saloon' },
-  lux_saloon: { L: 5.27, W: 2.18, H: 1.62, wb: 3.24, wr: 0.4, wx: 0.24, track: 1.75, prof: 'saloon', max: 10, mass: 2600, pack: 'lux_saloon', like: 'saloon', set: 'meshycars', hueMask: true, far: 'saloon' },
-  lux_tourer: { L: 4.81, W: 2.17, H: 1.49, wb: 2.87, wr: 0.4, wx: 0.07, track: 1.84, prof: 'saloon', max: 8, mass: 2250, pack: 'lux_tourer', like: 'sports', set: 'meshycars', hueMask: true, far: 'saloon' },
+  hyperw16: { L: 4.46, W: 2.1, H: 1.28, wb: 2.65, wr: 0.39, wx: -0.06, track: 1.76, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars', hueMask: true, texGlass: true, far: 'saloon' },
+  lux_saloon: { L: 5.27, W: 2.18, H: 1.62, wb: 3.24, wr: 0.4, wx: 0.24, track: 1.75, prof: 'saloon', max: 10, mass: 2600, pack: 'lux_saloon', like: 'saloon', set: 'meshycars', hueMask: true, texGlass: true, far: 'saloon' },
+  lux_tourer: { L: 4.81, W: 2.17, H: 1.49, wb: 2.87, wr: 0.4, wx: 0.07, track: 1.84, prof: 'saloon', max: 8, mass: 2250, pack: 'lux_tourer', like: 'sports', set: 'meshycars', hueMask: true, texGlass: true, far: 'saloon' },
   cashtruck: { L: 6.52, W: 2.34, H: 3.05, wb: 3.99, wr: 0.44, wx: -0.2, track: 1.68, prof: 'van', max: 2, mass: 9500, pack: 'cashtruck', like: 'van', set: 'trucks', armoured: true, work: true, noTraffic: true },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)
@@ -117,8 +117,12 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, lamps
   });
   const part = attribute('part', 'float'), t = texture(tex, uv()).rgb, ip = attribute('iPaint', 'vec3'), st = attribute('iState', 'vec4');
   // (part 4, v0.99.3: an emergency vehicle's beacons, flashing blue with its siren)
-  const glass = step(0.5, part).mul(step(part, 1.5)), lamp = step(1.5, part).mul(step(part, 2.5)), paintPart = step(2.5, part).mul(step(part, 3.5)), beacon = step(3.5, part);
-  const body = float(1).sub(glass).sub(lamp).sub(paintPart).sub(beacon);
+  const glassPart = step(0.5, part).mul(step(part, 1.5)), lamp = step(1.5, part).mul(step(part, 2.5)), paintPart = step(2.5, part).mul(step(part, 3.5)), beacon = step(3.5, part);
+  // (texGlass, v1.3.6: a Meshy car's windows are painted into its texture, keyed purple by the bake
+  // (tools/vehicles/meshycars_blender.py find_glass): those texels are the glass, its outline the texture's)
+  const tG = t.max(0).pow(vec3(1 / 2.2)), keyG = def?.texGlass ? smoothstep(0.07, 0.15, min(tG.x, tG.z).sub(tG.y)).mul(float(1).sub(smoothstep(0.03, 0.1, abs(tG.x.sub(tG.z))))) : float(0);
+  const glass = glassPart.add(keyG.mul(float(1).sub(glassPart).sub(lamp).sub(beacon).max(0))).min(1);
+  const body = float(1).sub(glass).sub(lamp).sub(paintPart).sub(beacon).max(0);
   const custSlot = floor(st.z.add(0.5).mul(0.5));
   const beltY = (def?.H || 1.45) * 0.62, roofY = def?.H || 1.45, halfW = (def?.W || 1.85) * 0.5;
   const cu = customBodyNodes(custSlot, positionGeometry, normalWorld, float(beltY), float(roofY), float(halfW), float((def?.L || 4.4) / 2), float(0.3));
