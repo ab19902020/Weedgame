@@ -159,7 +159,12 @@ export function connectCoast(net,I,sites,beaches){
    }
   }
   if(!best&&gi<goals.length){pending.push(goal);continue;}
-  if(!best){roads.report.push({id:goal.id,name:goal.name,connected:false,reason:'no safe road corridor'});continue;}
+  if(!best){
+   const nearest=nodes.slice().sort((a,b)=>dist(a.p,[goal.x,0,goal.z])-dist(b.p,[goal.x,0,goal.z])).slice(0,3);
+   roads.report.push({id:goal.id,name:goal.name,connected:false,reason:'no safe road corridor',
+    approaches:nearest.map(a=>[...a.p,a.dx,a.dz].map(v=>Math.round(v*100)/100))});
+   continue;
+  }
   const b=add(best.a,best.p,goal.name);
   let access=false;
   if(goal.beach){

@@ -22,4 +22,5 @@ for(const p of roads.paths)for(let i=1;i<p.p.length;i++){const a=p.p[i-1],b=p.p[
 console.log('Connected',roads.report.filter(r=>r.connected).length,'of',roads.report.length);
 console.log('Unresolved',roads.report.filter(r=>!r.connected||r.walkAccess===false).map(r=>r.name).join(', '));
 const missing=roads.report.filter(r=>!r.connected||r.walkAccess===false);
+for(const r of missing)console.log('Approaches',r.name,JSON.stringify(r.approaches));
 if(roads.report.length!==COASTAL_SITES.length+COASTAL_BEACHES.length||missing.length)process.exitCode=1;
