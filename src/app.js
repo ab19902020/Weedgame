@@ -436,7 +436,7 @@ function step(dt, render) {
     if (G.camera.far !== far) { G.camera.far = far; G.camera.updateProjectionMatrix(); }
   }
   // (drivers put their lights on in rain, snow and fog alike)
-  { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0, c.fog > 0.006 ? 1 : 0); camInfo.hour = G.world.hours(); }
+  { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0); camInfo.fog = c.fog || 0; camInfo.hour = G.world.hours(); }
   G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
   if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open) { /* held in customisation bay */ } else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.story?.preUpdate(dt)) { /* a cutscene or a drop's hand-over holds him (story.js) */ } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal

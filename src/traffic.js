@@ -5,6 +5,7 @@ import {isCycle} from './propulsion.js';
 // at a streaming boundary.
 import { MODELS, randomModel, paintFor } from './vehicles.js';
 import { F_ONEWAY, F_ROUNDABOUT, F_DRIVE } from './network.js';
+import { lightsWanted, driverThreshold } from './lightsOn.js';
 
 // the simulation bubble round the focus (the player, or the drone in flight): full simulation inside FULL_R, cars kept
 // up to BUBBLE_R (frozen beyond it near an anchor: Cal himself while the drone is away), removed past KILL_R. Set per quality preset (perf.js `bubble`, setRadius).
@@ -456,7 +457,7 @@ export class Traffic {
         this.place(v, dt);
       }
       v.spin = (v.spin + v.v * dt / v.def.wr) % (Math.PI * 2);
-      v.lights = camInfo.night > 0.4 || camInfo.rain > 0.4;
+      v.lights = lightsWanted(!!v.lights, camInfo.night, camInfo.rain, camInfo.fog || 0, driverThreshold(v));   // (v1.2.8: lightsOn.js)
     }
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) { this.spawnTimer = 0.4; this.maintain(focus, camInfo); }

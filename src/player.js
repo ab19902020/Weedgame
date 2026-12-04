@@ -11,6 +11,7 @@ const JACKETS = [0x314958, 0x765741, 0x294735, 0x653143], SKINS = [0xb48265, 0x8
 
 import { HERO_CARS } from './heroCars.js';
 import { cabinLayout } from './carInterior.js';
+import { lightsWanted } from './lightsOn.js';
 const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
   constructor(G, saved) {
@@ -278,7 +279,9 @@ export class Brothers {
     }
     // (v0.91) the underglow on and off: D-pad left on a pad, U on a keyboard (vehicles.js reads neonOff)
     if (input.consume('neon') && v.custom?.neon > 0) { v.neonOff = !v.neonOff; this.G.hud?.toast?.(v.neonOff ? 'Neon off' : 'Neon on', 1.2); this.G.haptics?.rumble?.(0.15, 0.2, 60); }
-    v.lights = v.lightMode > 0 || v.fullBeam || G.world.day < 0.6 || G.world.cur.rain > 0.4 || G.world.cur.snow > 0.3 || G.world.cur.fog > 0.006;
+    // (v1.2.8: on at the first of dusk, by the same darkness the beams and glows go by, and kept on until it's clearly
+    // lighter: lightsOn.js. It waited for daylight below 0.6 before, by when it had been dark a while)
+    { const c = G.world.cur; v.lights = v.lightMode > 0 || v.fullBeam || lightsWanted(!!v.lights, G.U.night.value, Math.max(c.rain || 0, (c.snow || 0) * 1.33), c.fog || 0); }
     me.x = v.x; me.y = v.y; me.z = v.z; me.heading = v.heading;
     this.speedNow = Math.abs(v.sp);
     if (input.consume('horn')) G.events.emit('horn', { x: v.x, z: v.z, v });

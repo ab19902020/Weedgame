@@ -180,7 +180,9 @@ export class CarLights {
     this.shafts.frustumCulled = false; this.shafts.count = 0; this.shafts.renderOrder = 5;
     G.scene.add(this.shafts);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
-    this._cands = []; this._pcands = []; this._p = [0, 0, 0];
+    this._cands = []; this._pcands = []; this._p = [0, 0, 0]; this._pidx = [];
+    // (v1.2.8) the real-light beam slots, each held by one car and faded in and out: see update()
+    this.slots = Array.from({ length: NH }, () => ({ v: null, k: 0, L: null }));
     this.beams = [];
   }
   update(list, cam) {
@@ -188,12 +190,16 @@ export class CarLights {
     const G = this.G, night = U.night.value, wet = U.wet.value, t = U.t.value, blink = (t * 1.5) % 1 >= 0.5;
     const rain = G.world?.cur ? Math.max(G.world.cur.rain || 0, G.world.cur.snow || 0) : 0;
     const wetOrDusk = Math.max(night, wet * 0.45, rain * 0.5);
-    const gp = this.gp, gc = this.gc, hpArr = this.hp; let n = 0, pn = 0, hn = 0;
-    const add = (x, y, z, size, r, g, b, streak = 0) => { if (n >= MAX) return; const i = n * 4; gp[i] = x; gp[i + 1] = y; gp[i + 2] = z; gp[i + 3] = size; gc[i] = r; gc[i + 1] = g; gc[i + 2] = b; gc[i + 3] = streak; n++; };
+    const gp = this.gp, gc = this.gc, hpArr = this.hp; let n = 0, pn = 0, hn = 0, gf = 1;
+    const dt = Math.min(0.1, G.dt || 1 / 60), fr = this._fr;
+    // (gf: this car's fade at the edge of the glows' reach, so a car's lamps come up out of the distance instead of
+    // switching on at the 240 m line)
+    const add = (x, y, z, size, r, g, b, streak = 0) => { if (n >= MAX) return; const i = n * 4; gp[i] = x; gp[i + 1] = y; gp[i + 2] = z; gp[i + 3] = size; gc[i] = r * gf; gc[i + 1] = g * gf; gc[i + 2] = b * gf; gc[i + 3] = streak; n++; };
     const cands = this._cands; cands.length = 0;
     const pcands = this._pcands; pcands.length = 0;
     const vr = G.vehicleRenderer;
-    const reach2 = (night > 0.05 ? 240 : 110) ** 2;
+    // (v1.2.8: the glows' reach grows with the dusk instead of jumping from 110 m to 240 m all at once)
+    const reach = 110 + 130 * Math.min(1, Math.max(0, (night - 0.02) / 0.06)), reach2 = reach * reach;
     const headPoolReach2 = HEAD_POOL_DIST * HEAD_POOL_DIST;
     const maxHeadPools = G.quality === 'low' ? 8 : G.quality === 'medium' ? 14 : G.quality === 'balanced' ? 24 : MAXH;
     const maxBrakePools = G.quality === 'low' ? 16 : G.quality === 'medium' ? 32 : G.quality === 'balanced' ? 64 : MAXP;
@@ -208,10 +214,17 @@ export class CarLights {
       const lit = v.lights && !frontBroken, braking = v.brake, rev = v.reversing, ind = v.ind, haz = v.hazard || v.alarmT > 0;
       const activeEngine = !v.parked || v.player || v.racer;
       const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > reach2) continue;
+      const dist = Math.sqrt(d2);
+      // (v1.2.8) a lamp switched on comes up over a sixth of a second (lk), as a bulb does; and fades out over the
+      // last fifth of the reach
+      if (!lit) v._lk = 0; else if (!(v._lk >= 1)) v._lk = Math.min(1, (v._lk || 0) + dt * 6);
+      gf = Math.min(1, (reach - dist) / (reach * 0.2));
       const def = v.def;
       if (!def.kitFit && def.glb) def.kitFit = G.heroCars?.kitFit?.(v.model) || undefined;   // (a hand-made model's measured body)
       const L = lampsOf(v.model, def);
-      const hasDrl = !!(L.drl && !frontBroken && (activeEngine || lit) && !inside && d2 < 90 * 90 && (lit || L.calibrated));
+      // (DRLs fade out between 70 and 90 m, and as the headlights take over at nightfall, instead of switching off)
+      const drlK = L.drl ? Math.min(1, (90 - dist) / 20) * (lit ? Math.min(1, Math.max(0, (0.35 - night) / 0.08)) : 1) : 0;
+      const hasDrl = !!(L.drl && !frontBroken && (activeEngine || lit) && !inside && drlK > 0.01 && (lit || L.calibrated));
       if (!lit && !braking && !rev && !ind && !haz && !v.siren && !hasDrl) continue;
       // Frustum-cull off-screen vehicles behind the camera to cut additive quad overdraw and CPU cost
       if (visFn && !v.player && !inside && d2 > 36 * 36 && !visFn(v.x, (v.y || 0) + 1.2, v.z, (def.L || 4.5) + 6)) continue;
@@ -239,7 +252,7 @@ export class CarLights {
             // (v0.69.2) a lamp-sized hot core and a modest halo, near-neutral white (an 88 cm warm blob before, with a
             // 3 m streak from 60 degrees off the beam), the streak only looking down the beam
             const on = 0.08 + 0.92 * Math.pow(Math.max(0, Math.min(1, (f + 0.1) / 1.0)), 2.2);
-            const k = on * full * kNight;
+            const k = on * full * kNight * v._lk;
             // (v0.99.4: brighter and a touch bigger; they read as headlights on a phone screen now)
             add(px, py, pz, 0.27, 2.6 * k * br, 2.5 * k * bg, 2.25 * k * bb);   // (v0.90: a tighter halo, so the far lamp no longer hangs past the car's corner)
             if (f > 0.72 && d2 < 160 * 160) { const e = (f - 0.72) / 0.28; add(px, py, pz, 0.42, 0.7 * k * e * br, 0.78 * k * e * bg, 0.95 * k * e * bb, 1); }
@@ -247,14 +260,15 @@ export class CarLights {
         }
         // instanced ground headlight light-cone pool for player + nearby active/lit vehicles (< 65 m)
         if (showHeadPools && (v.player || d2 < headPoolReach2)) pcands.push(v, d2, c, s, L, y0);
-        // the light on the road and the walls: a candidate for a real-surface lightPool beam
-        cands.push([v, d2, c, s, L]);
+        // the light on the road and the walls: a candidate for a real-surface lightPool beam (flat, 6 a car: no
+        // array a car a frame)
+        v._ci = cands.length; v._cF = fr; cands.push(v, d2, c, s, L, 0);
       }
       if (inside) continue;
       // DRLs: crisp cool-white daytime/dusk signature on calibrated and measured vehicles (at night with the
       // headlights on they're part of the headlamp's glow, not a second cold blob beside it)
-      if (hasDrl && !(lit && night > 0.35)) {
-        const d = L.drl, dk = lit ? Math.min(1, 0.42 + night * 0.35) : 0.36;
+      if (hasDrl) {
+        const d = L.drl, dk = (lit ? Math.min(1, 0.42 + night * 0.35) : 0.36) * drlK;
         const dxL = d.x + 0.015;
         for (let si = 0; si < 2; si++) {
           const lz = si === 0 ? -d.z : d.z;
@@ -287,7 +301,7 @@ export class CarLights {
           this._e.set(0, -v.heading, 0); this._q.setFromEuler(this._e);
           const bx = v.x + c * L.rx, bz = v.z + s * L.rx;
           this._m.compose(this._v.set(bx, y0 + 0.05, bz), this._q, this._s.set((single ? 2.0 : 3.0) * (1 + wet * 0.25), 1, single ? 1.4 : def.W * 1.15));
-          this.pools.setMatrixAt(pn, this._m); this.pk.array[pn] = (braking ? 0.30 : 0.08) * Math.max(0.25, night) * (1 + wet * 0.25); pn++;
+          this.pools.setMatrixAt(pn, this._m); this.pk.array[pn] = (braking ? 0.30 : 0.08) * Math.max(0.25, night) * (1 + wet * 0.25) * Math.min(1, (55 - dist) / 8); pn++;
         }
       }
       if (rev) {
@@ -327,46 +341,94 @@ export class CarLights {
       this.pools.instanceMatrix.clearUpdateRanges(); this.pools.instanceMatrix.addUpdateRange(0, pn * 16); this.pools.instanceMatrix.needsUpdate = true;
       this.pk.clearUpdateRanges(); this.pk.addUpdateRange(0, pn); this.pk.needsUpdate = true;
     }
-    // ---- the beams: yours first, then the nearest others, preferring cars whose light falls where you can see it
-    const fwdCam = G.camera.getWorldDirection(this._v);
-    cands.sort((a, b) => (b[0].player ? 1e12 : 0) - (a[0].player ? 1e12 : 0) || a[1] - b[1]);
-    let h = 0, sn = 0;
+    // ---- the beams (v1.2.8). NH slots, each held by one car and faded in and out, instead of re-picked from scratch
+    // every frame: before, as cars passed each other, crossed 90 m or went behind the camera's line, the light on the
+    // road jumped from car to car, other cars' beams blinking on and off as you drove. Now a car that holds a slot keeps
+    // it a little further out and a little further behind (a margin), and a new car takes a slot only once the beam in
+    // it has faded out; yours first, always, then the nearest whose light falls where you can see it
+    const fwdCam = G.camera.getWorldDirection(this._v), camP = G.camera.position, slots = this.slots;
     const most = G.quality === 'low' ? 1 : NH;   // (Low: only your own headlights light the world)
-    if (night > 0.06 || wet > 0.35) for (let ci = 0; ci < cands.length; ci++) {
-      if (h >= most) break;
-      const [v, d2, c, s, L] = cands[ci];
-      if (!v.player && d2 > 90 * 90) continue;
-      if (!v.player) { const ax = v.x + c * 15 - G.camera.position.x, az = v.z + s * 15 - G.camera.position.z; if (ax * fwdCam.x + az * fwdCam.z < -10) continue; }   // (its light's behind you)
-      const P = U['hlP' + h].value, F = U['hlF' + h].value, C = U['hlC' + h].value, full = !!v.fullBeam;
+    const beamsOn = night > 0.05 || wet > 0.35;
+    for (let i = 0; i < cands.length; i += 6) {
+      const v = cands[i], d2 = cands[i + 1], held = slots[v._beamSlot]?.v === v;
+      let score = v.player ? -1 : d2 * (held ? 0.55 : 1);
+      if (!v.player) {
+        const lim = held ? 100 : 90;
+        if (d2 > lim * lim) score = Infinity;
+        else { const ax = v.x + cands[i + 2] * 15 - camP.x, az = v.z + cands[i + 3] * 15 - camP.z; if (ax * fwdCam.x + az * fwdCam.z < (held ? -18 : -10)) score = Infinity; }   // (its light's behind you)
+      }
+      cands[i + 5] = score;
+    }
+    // the cars that want a beam this frame (the best `most` of them: a pick, not a sort)
+    if (beamsOn) for (let r = 0; r < most; r++) {
+      let bi = -1, bs = Infinity;
+      for (let i = 0; i < cands.length; i += 6) if (cands[i + 5] < bs && cands[i]._wantF !== fr) { bs = cands[i + 5]; bi = i; }
+      if (bi < 0) break;
+      cands[bi]._wantF = fr;
+    }
+    // a wanted car with no slot takes a free one (empty, or faded right out); yours takes the dimmest if none is free
+    if (beamsOn) for (let i = 0; i < cands.length; i += 6) {
+      const v = cands[i];
+      if (v._wantF !== fr || slots[v._beamSlot]?.v === v) continue;
+      let si = -1;
+      for (let j = 0; j < most; j++) { const S = slots[j]; if (!S.v || (S.k <= 0 && S.v._wantF !== fr)) { si = j; break; } }
+      if (si < 0 && v.player) { let lo = 2; for (let j = 0; j < most; j++) if (slots[j].k < lo && !slots[j].v.player) { lo = slots[j].k; si = j; } }
+      if (si < 0) continue;
+      const S = slots[si];
+      if (S.v && S.v._beamSlot === si) S.v._beamSlot = undefined;
+      S.v = v; S.k = 0; S.L = cands[i + 4]; v._beamSlot = si;
+    }
+    let active = 0, sn = 0;
+    for (let si = 0; si < NH; si++) {
+      const S = slots[si], v = S.v, C = U['hlC' + si].value;
+      if (v) {
+        const on = si < most && v._wantF === fr && !v.dead && !v.hidden;
+        S.k = on ? Math.min(1, S.k + dt / (v.player ? 0.12 : 0.35)) : Math.max(0, S.k - dt / (v.player ? 0.12 : 0.45));
+        if (v.dead || v.hidden || si >= most) S.k = 0;
+        if (S.k <= 0 && !on) { if (v._beamSlot === si) v._beamSlot = undefined; S.v = null; }
+      }
+      if (!S.v || S.k <= 0) { C.set(0, 0, 0, 1); continue; }
+      active++;
+      let c, s, L;
+      if (v._cF === fr) { const j = v._ci; c = cands[j + 2]; s = cands[j + 3]; L = S.L = cands[j + 4]; }
+      else { c = Math.cos(v.heading); s = Math.sin(v.heading); L = S.L || (S.L = lampsOf(v.model, v.def)); }
+      const ek = S.k * S.k * (3 - 2 * S.k);   // (eased)
+      const P = U['hlP' + si].value, F = U['hlF' + si].value, full = !!v.fullBeam;
       P.set(v.x + c * L.fx, (v.y || 0) + L.fy, v.z + s * L.fx, L.single ? 0 : L.fz);
       F.set(c, 0, s, full ? 1 : 0);
-      const k = (v.player ? 1.0 : 0.65) * Math.min(1, Math.max(night * 1.25, wet * 0.55)) * (L.single ? 0.55 : 1) * (full ? 1.35 : 1) * (1 + wet * 0.22);
+      const k = ek * (v.player ? 1.0 : 0.65) * Math.min(1, Math.max(night * 1.25, wet * 0.55)) * (L.single ? 0.55 : 1) * (full ? 1.35 : 1) * (1 + wet * 0.22);
       // (v0.98: three and a half times what it was: against the night's ambient the beam barely showed on the road;
       // now the road, kerbs and walls ahead are properly lit, and full beam throws light far down the road)
       const bu = bulbOf(v);
       C.set(5.4 * k * (bu ? bu[0] : 1), 5.0 * k * (bu ? bu[1] : 1), 4.1 * k * (bu ? bu[2] * 1.25 : 1), (full ? 150 : 62) * (1 + wet * 0.15));
-      v._beamF = this._fr;
+      v._beamK = ek; v._beamKF = fr;
       // the shafts in the air (not from inside your own car, where the windscreen's in the way of seeing them)
       if (!v.camInside && sn < NH * 2 - 1) {
-        const air = Math.min(1, night * 1.2) * (0.05 + Math.min(0.3, rain * 0.32) + Math.min(0.12, (U.fogDensity?.value || 0) * 40)) * (v.player ? 1 : 0.7) * (full ? 1.3 : 1);
+        const air = ek * Math.min(1, night * 1.2) * (0.05 + Math.min(0.3, rain * 0.32) + Math.min(0.12, (U.fogDensity?.value || 0) * 40)) * (v.player ? 1 : 0.7) * (full ? 1.3 : 1);
         const len = full ? 42 : 24, rad = full ? 5.5 : 4.2;
         this._e.set(0, -v.heading, full ? -0.015 : -0.07, 'YXZ'); this._q.setFromEuler(this._e);
-        for (const side of L.single ? [0] : [-1, 1]) {
+        for (let side = L.single ? 0 : -1; side <= (L.single ? 0 : 1); side += 2) {
           const lz = side * L.fz, px = v.x + c * L.fx + s * lz, pz = v.z + s * L.fx - c * lz;
           this._m.compose(this._v.set(px, (v.y || 0) + L.fy, pz), this._q, this._s.set(len, rad, rad));
           this.shafts.setMatrixAt(sn, this._m); this.sk.array[sn] = air; sn++;
+          if (L.single) break;
         }
       }
-      h++;
     }
-    U.hlN.value = h;
+    U.hlN.value = active;
     this.shafts.count = sn; this.shafts.visible = sn > 0;
     if (sn) { this.shafts.instanceMatrix.needsUpdate = true; this.sk.needsUpdate = true; }
     // ---- ground light-cone pools (v0.69/v0.71). For a car that also got a real beam above, the full-strength pool lit
     // the same road twice; it adds a soft 40% fill under the beam (v0.69.2), capped by quality preset (v0.71.0)
-    for (let i = 0; i < pcands.length && hn < maxHeadPools; i += 6) {
+    // (v1.2.8: over the cap, the nearest (yours first), not the first in the traffic list: before, which cars had a
+    // pool changed as cars were added and removed, a pool vanishing under a car near you)
+    const pidx = this._pidx; pidx.length = 0;
+    for (let i = 0; i < pcands.length; i += 6) pidx.push(i);
+    if (pidx.length > maxHeadPools) pidx.sort((a, b) => (pcands[a].player ? -1 : pcands[a + 1]) - (pcands[b].player ? -1 : pcands[b + 1]));
+    for (let pi = 0; pi < pidx.length && hn < maxHeadPools; pi++) {
+      const i = pidx[pi];
       const v = pcands[i], d2 = pcands[i + 1], c = pcands[i + 2], s = pcands[i + 3], L = pcands[i + 4], y0 = pcands[i + 5];
-      const beamed = v._beamF === this._fr ? 0.4 : 1;
+      const beamed = v._beamKF === fr ? 1 - 0.6 * v._beamK : 1;   // (a soft fill under a real beam, faded with it)
       const def = v.def, single = !!L.single, full = v.fullBeam ? 1 : 0;
       const wetBoost = 1 + wet * 0.28;
       const baseLen = (single ? (full ? 24 : 15) : (full ? 36 : 22)) * wetBoost;
@@ -375,8 +437,9 @@ export class CarLights {
       this._e.set(0, -v.heading, 0); this._q.setFromEuler(this._e);
       this._m.compose(this._v.set(ox, y0 + 0.06, oz), this._q, this._s.set(baseLen, 1, baseWid));
       this.headPools.setMatrixAt(hn, this._m);
-      const distFade = v.player ? 1 : Math.max(0, 1 - Math.sqrt(d2) / HEAD_POOL_DIST);
-      const inten = (v.player ? 0.62 : 0.36) * Math.min(1, wetOrDusk * 1.15) * (single ? 0.65 : 1) * (full ? 1.25 : 1) * (0.78 + 0.32 * wet) * (0.3 + 0.7 * distFade) * beamed;
+      const dd = Math.sqrt(d2), distFade = v.player ? 1 : Math.max(0, 1 - dd / HEAD_POOL_DIST);
+      const inten = (v.player ? 0.62 : 0.36) * Math.min(1, wetOrDusk * 1.15) * (single ? 0.65 : 1) * (full ? 1.25 : 1) * (0.78 + 0.32 * wet) * (0.3 + 0.7 * distFade) * beamed
+        * (v.player ? 1 : Math.min(1, (HEAD_POOL_DIST - dd) / 10)) * (v._lk ?? 1);   // (v1.2.8: faded at the edge of its reach, not cut at 30%)
       const hi = hn * 4;
       hpArr[hi] = inten; hpArr[hi + 1] = full; hpArr[hi + 2] = wetBoost; hpArr[hi + 3] = single ? 0 : Math.min(0.24, L.fz / baseWid);
       const bu = bulbOf(v), ci = hn * 3; this.hc[ci] = bu ? bu[0] : 1; this.hc[ci + 1] = bu ? bu[1] : 1; this.hc[ci + 2] = bu ? bu[2] * 1.2 : 1;
@@ -388,7 +451,6 @@ export class CarLights {
       this.hpA.clearUpdateRanges(); this.hpA.addUpdateRange(0, hn * 4); this.hpA.needsUpdate = true;
       this.hcA.clearUpdateRanges(); this.hcA.addUpdateRange(0, hn * 3); this.hcA.needsUpdate = true;
     }
-    for (let i = h; i < NH; i++) U['hlC' + i].value.set(0, 0, 0, 1);
   }
 }
 
