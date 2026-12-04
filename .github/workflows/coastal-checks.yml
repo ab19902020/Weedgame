@@ -17,3 +17,4 @@ jobs:
       - run: node --test tools/test/unit/coast-*.test.mjs
       - run: npm run build
       - run: node tools/test/coast-audit.mjs
+      - run: node tools/test/coast-render.mjs
