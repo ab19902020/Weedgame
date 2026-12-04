@@ -166,6 +166,20 @@ export class DroneSky {
     // (v0.91) the haze's ground level, and whether the drone's high enough to drop what can't be seen from up there
     U.fogBase.value = on ? (D.home?.y ?? 0) : (G.brothers?.me?.y ?? 0);
     G.droneHigh = on && agl > 80;
+    // (v1.3.1) High's screen-space passes are street-scale: GTAO looks a metre round each pixel, SSR finds puddles. From
+    // a drone a few dozen metres up each pixel is a metre or more of ground and the near plane has moved out with the
+    // height, so both turned to a grainy, fuzzy veil over the whole view (worst at the far edge of the streamed land),
+    // and High looked worse up there than Balanced, which has neither. They fade out as it climbs.
+    const P = G.post;
+    if (P && (P.aoPass || P.ssrPass)) {
+      const k = on ? Math.min(1, Math.max(0, (agl - 30) / 40)) : 0;
+      if (P._aoBase == null) { P._aoBase = P.strength.value; P._ssrBase = P.ssrPass?.intensity.value ?? 0; }
+      if (P._droneK !== k) {
+        P._droneK = k;
+        if (P.aoPass) P.strength.value = P._aoBase * (1 - k);
+        if (P.ssrPass) P.ssrPass.intensity.value = P._ssrBase * (1 - k);
+      }
+    }
   }
   // ---------------------------------------------------------------- the far terrain (loaded the first time it's needed)
   async loadFar() {
