@@ -455,7 +455,8 @@ export class VehicleRenderer {
     }
     if(MODELS[v.model].wheels===2){
       const lateral=v.player && v.ph ? sp*v.ph.w : lat;
-      const target=Math.max(-.58,Math.min(.58,Math.atan2(lateral,9.81)));
+      const limit=v.model==='dirtbike'?.72:.58;
+      const target=v.model==='dirtbike'&&v._mx?.crash>0 ? (v._mx.side||1)*Math.min(1.25,v._mx.crash*1.1) : v.model==='dirtbike'&&v._mx?.air ? (S.bank||0)*.96 : Math.max(-limit,Math.min(limit,Math.atan2(lateral,9.81)));
       S.bank=(S.bank||0)+(target-(S.bank||0))*(1-Math.exp(-sdt*7));
     }
     S.s = sp; S.h = v.heading;

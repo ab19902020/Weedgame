@@ -5,6 +5,8 @@ import './threePatches.js';   // (v1.2.8) a texture's UV transform rebuilt only 
 import { boot } from './main.js';
 import { Controller } from './controller.js';
 import { GameRadio } from './radio.js';
+import { Motocross } from './motocross.js';
+import { setMxActor, clearMxActor } from './mxRider.js';
 import { CarDynamics } from './carPhysics.js';
 import { seatVehiclePose } from './drivingSurface.js';
 import { TyreFx } from './skidmarks.js';
@@ -296,6 +298,7 @@ G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Ther
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
 G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
+G.motocross = new Motocross(G);      // (v1.3) Woodley Woodland MX: a dirt circuit in the woods NE of Woodley, ridden free or raced (motocross.js)
 G.streetRaces = new StreetRaces(G);   // (v0.97) a sports car in the traffic flashes you: flash back and race it (streetRace.js)
 G.navArrows = new NavArrows(G);      // green floor guidance chevrons for map waypoints (navArrows.js)
 G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town (techShop.js)
@@ -473,6 +476,7 @@ function step(dt, render) {
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
   G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt);
+  G.motocross.update();
   G.racing.update(dt);
   G.streetRaces.update(dt);
   G.carDyn.update(dt);
@@ -570,7 +574,8 @@ function step(dt, render) {
     // (one turn of the cranks a second at time-scale 1; vehicles.js turns the blocky rider's at 2 + speed rad/s)
     hero.pedal = sp > 0.35 && !rv.brake ? Math.min(9, 2 + sp) / (2 * Math.PI) : 0;
     hero.speed = hero.speedNow = hero.gaitSpeed = 0; hero.ridingId = rv.id;
-  } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
+    if(rv.model==='dirtbike')setMxActor(hero,rv);else if(hero.mxBike)clearMxActor(hero);
+  } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if(hero.mxBike)clearMxActor(hero); if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
   G.combat.beginFrame();
   G.story?.cow.begin();
   // (v0.91) the people on the nearest mopeds, motorbikes and scooters as rigged figures (riggedPeople.js 'ride'), each
@@ -578,21 +583,22 @@ function step(dt, render) {
   const riders = G._riders ||= []; riders.length = 0;
   for (const v of G.traffic.list) {
     if (!RIDDEN[v.model] || v.player || v.parked || v.fallenBike || v.hidden || v.burnt || !v.def) { if (v._rigShown) v._rigShown = false; continue; }
-    const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 < 35 * 35) riders.push([d2, v]); else if (v._rigShown) v._rigShown = false;
+    const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 < (v.racer && v.model==='dirtbike' ? 70*70 : 35*35)) riders.push([d2, v]); else if (v._rigShown) v._rigShown = false;
   }
   riders.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < riders.length; i++) {
-    const v = riders[i][1]; if (i >= 4) { v._rigShown = false; continue; }
+    const v = riders[i][1]; if (i >= (G.racing?.race?.V?.mx ? 5 : 4)) { v._rigShown = false; continue; }
     const R = RIDDEN[v.model], a = v._rider ||= (() => { const look = G.people.constructor.randomLook(Math.random); look.citizen = null; return { id: 'rider-' + v.id, rig: look.female ? 'woman' : 'casual', look, visible: true, speed: 0, speedNow: 0, gaitSpeed: 0, t: 0, phase: 0, helmet: R.helmet }; })();
     const c = Math.cos(v.heading), s = Math.sin(v.heading), k = 0.95 * (a.look.h || 1);
     // (the sit pose's hips are 0.43 m behind the rig's origin and 0.54 m up: so the origin goes that far ahead of the
     // seat and that far below it; standing on a scooter, on its deck)
     const fwd = R.stand ? R.hx : R.hx + 0.428 * k, up = R.stand ? R.deck : R.seat - 0.541 * k;
     a.x = v.x + c * fwd; a.z = v.z + s * fwd; a.y = (v.y || 0) + up; a.heading = v.heading; a.pose = R.stand ? 'ridestand' : 'ride';
+    if(v.model==='dirtbike')setMxActor(a,v);
     actors.push(a);
   }
   G.peds.draw(G.people, actors, cam, dt);
-  for (let i = 0; i < Math.min(4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
+  for (let i = 0; i < Math.min(G.racing?.race?.V?.mx ? 5 : 4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
   if (hero.ridingId && rv) rv._rigShown = G.people.rigs.active.has(hero.id);
   G.story?.cow.end();
   if (inRace) {

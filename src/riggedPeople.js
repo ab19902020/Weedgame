@@ -2,6 +2,7 @@
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
 import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion } from 'three/webgpu';
+import { applyMxPose } from './mxRider.js';
 import { reactionPose } from './hitReactions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -114,15 +115,25 @@ function roleOf(a, held = false) {
 const SHOES = [0x1b1b1d, 0xe6e6e2, 0x4a3122, 0x23293a];
 // (v0.91) a motorbike rider's helmet: a shell and a dark visor, in metres, kept on the head's place each frame and
 // facing the way the rider faces (riggedPeople.update)
-let HELMET = null;
-function helmetOn(slot, look) {
+let HELMET = null, MX_HELMET=null;
+function helmetOn(slot, look, mx=false) {
   if (!HELMET) {
     const g = new SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6); g.translate(0, 0.07, -0.01);
     const vg = new SphereGeometry(0.164, 16, 6, -Math.PI * 0.3, Math.PI * 0.6, Math.PI * 0.4, Math.PI * 0.2); vg.translate(0, 0.07, -0.008);
     HELMET = { g, vg, shell: [0x111316, 0xc81e24, 0xf2f2f0, 0x1f4fb8, 0x2b2f36].map(c => new MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.2 })), visor: new MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.05, metalness: 0.6 }) };
   }
   const i = Math.abs((look?.top ?? 0) | 0) % HELMET.shell.length, grp = new Group();
-  grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
+  if(mx){
+    if(!MX_HELMET){
+      const shell=new SphereGeometry(.17,20,14,0,Math.PI*2,0,Math.PI*.67);shell.scale(1,1.04,1.12);shell.translate(0,.07,-.012);
+      const chin=new SphereGeometry(.11,14,9);chin.scale(1.17,.58,1.05);chin.translate(0,-.032,.125);
+      const goggles=new SphereGeometry(.148,16,9,0,Math.PI*2,0,Math.PI);goggles.scale(1.01,.37,.42);goggles.translate(0,.061,.125);
+      const peak=new SphereGeometry(.15,14,8);peak.scale(1.02,.085,.66);peak.rotateX(-.16);peak.translate(0,.155,.145);
+      MX_HELMET={shell,chin,goggles,peak};
+    }
+    grp.add(new Mesh(MX_HELMET.shell,HELMET.shell[i]),new Mesh(MX_HELMET.chin,HELMET.shell[i]),new Mesh(MX_HELMET.goggles,HELMET.visor),new Mesh(MX_HELMET.peak,HELMET.shell[i]));
+  }else grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
+  slot.mxHelmet=mx;
   grp.children.forEach(m => { m.castShadow = true; });
   slot.root.parent?.add(grp); slot.helmet = grp;
 }
@@ -237,7 +248,9 @@ export class RiggedPeople {
     if(a.pose==='ride_cycle' && slot.actions.ride_cycle)return {clip:'ride_cycle',scale:a.pedal ?? 1};
     // (v1.2.9) a firefighter on the hose (emergency.js carrying): braced on the branch, or walking it out
     if (a.carrying && slot.actions.hose) return speed > 0.25 ? { clip: 'hose_walk', scale: Math.max(.6, Math.min(1.6, speed / R.walkSpeed)) } : { clip: 'hose', scale: 1 };
-    if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};
+    if(a.mxState==='crash')return {clip:slot.actions.knock_down?'knock_down':slot.actions.fall?'fall':R.idle,scale:1.4};
+    if(a.mxState==='recover')return {clip:slot.actions.stand_up2?'stand_up2':slot.actions.standup?'standup':R.idle,scale:2};
+    if(a.pose==='ride')return {clip:slot.actions.ride?'ride':slot.actions.sit?'sit':R.idle,scale:1};
     // (v1.2.9) squared up in a fist fight (brawl.js), with Cal's own moves: the blow brawl.js picked (started so it
     // lands as the wind-up ends), a slip of his, and his guard between
     if (!R.hero && a.atk && a.atkId !== slot.atkId && slot.actions[a.atk]) { slot.atkId = a.atkId; return { clip: a.atk, scale: 1, start: a.atkStart || 0, hold: true, restart: true, fade: 0.08 }; }
@@ -288,8 +301,8 @@ export class RiggedPeople {
       // same distance: without the margin two people either side of the eighth place, or one walking about the edge
       // of the range, swapped between the full figure and the crowd's every few frames
       const held = this.active.has(a.id), rr = ROLES[role].range * (held ? 1.15 : 1);
-      if (distance < rr * rr) {
-        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = held ? distance * 0.6 : distance;
+      if (distance < (a.mxBike?.racer ? Math.max(rr,70) : rr) ** 2) {
+        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.mxBike?.racer || a.id==='brother0' ? -1 : held ? distance * 0.6 : distance;
         candidates.push(r);
       }
     }
@@ -309,10 +322,14 @@ export class RiggedPeople {
           slot = this.pool?.[role]?.pop();
           if (slot) { this.scene.add(slot.root); slot.root.visible = true; } else slot = this.create(role, asset);
           if (R.palette) dress(slot, a.look);
-          if (a.helmet) helmetOn(slot, a.look);
+          if (a.helmet) helmetOn(slot, a.look,!!a.mxHelmet);
         }
         this.active.set(a.id, slot);
       }
+      if(slot.helmet&&slot.mxHelmet!==!!a.mxHelmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
+      if(a.helmet&&!slot.helmet)helmetOn(slot,a.look,!!a.mxHelmet);
+      if(!a.helmet&&slot.helmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
+      if(slot.helmet)slot.helmet.visible=true;
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
@@ -352,7 +369,8 @@ export class RiggedPeople {
       slot.mixer.update(dt);
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
-      if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      if (a.mxBike) { if(applyMxPose(slot,a,dt))slot.extra=true; }
+      else if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
       // a passer-by rocked by a punch or a shot: the crowd figure's reaction (hitReactions.js) as bends of the spine,
       // chest and head, towards where the blow sends them, fading as they go down (the fall clip takes over)
       if (!R.hero && a.react && slot.actions.fall && !/^react_/.test(slot.clip)) {
@@ -386,7 +404,7 @@ export class RiggedPeople {
   // tens of milliseconds, on the phone more) every time someone walked into range
   remove(id,slot) {
     this.active.delete(id);
-    if (/^brother/.test(id)) { slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
+    if (/^brother/.test(id)) { if(slot.helmet)slot.helmet.visible=false; slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
     if (slot.helmet) { slot.helmet.parent?.remove(slot.helmet); slot.helmet = null; }
     slot.mixer.stopAllAction();
     const P = this.pool ||= {}, list = P[slot.role] ||= [];

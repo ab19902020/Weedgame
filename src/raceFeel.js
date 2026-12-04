@@ -59,7 +59,7 @@ export function crossedGate(V, i, px, pz, x, z, margin = 6) {
   const prox = (V.HW[i] || 4) + 3;
   const s0 = (px - gx) * tx + (pz - gz) * tz, s1 = (x - gx) * tx + (z - gz) * tz;     // along the line (behind < 0)
   const l1 = -(x - gx) * tz + (z - gz) * tx;
-  if (Math.hypot(x - gx, z - gz) < prox) return true;
+  if (!V.mx && Math.hypot(x - gx, z - gz) < prox) return true;
   // Swept plane crossing: handles arbitrary high-speed frame steps (even during a hitch) and starting right on the plane
   if (s0 <= 0 && s1 >= 0 && s1 > s0) {
     const f = s0 / (s0 - s1), l0 = -(px - gx) * tz + (pz - gz) * tx, lc = l0 + (l1 - l0) * f;
@@ -68,7 +68,7 @@ export function crossedGate(V, i, px, pz, x, z, margin = 6) {
   // Swept segment-to-gate proximity: catches a high-speed pass starting on or behind the gate plane
   // whose segment cuts through the gate disc without triggering on cars already past it or driving backwards.
   const dx = x - px, dz = z - pz, seg2 = dx * dx + dz * dz;
-  if (seg2 > 1e-6 && (dx * tx + dz * tz) > 0 && s0 <= 0) {
+  if (!V.mx && seg2 > 1e-6 && (dx * tx + dz * tz) > 0 && s0 <= 0) {
     const t = clamp(((gx - px) * dx + (gz - pz) * dz) / seg2, 0, 1);
     const cx = px + dx * t, cz = pz + dz * t;
     if ((cx - gx) * (cx - gx) + (cz - gz) * (cz - gz) < prox * prox) return true;

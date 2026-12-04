@@ -1,0 +1,55 @@
+name: Scrambler validation and Meshy
+on:
+  push:
+    branches: [feature/meshy-scrambler-animations]
+  workflow_dispatch:
+    inputs:
+      generate:
+        description: Generate paid Meshy clips (otherwise only tests and free key check)
+        type: boolean
+        default: false
+      rig_task_id:
+        description: Confirmed existing Cal Meshy rig task ID (required for generation)
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Check configured Meshy key (free, no key or balance printed)
+        env:
+          MESHY_API_KEY: ${{ secrets.MESHY_API_KEY }}
+        run: |
+          if [ -z "$MESHY_API_KEY" ]; then echo "::warning::MESHY_API_KEY not configured in this workflow"; exit 0; fi
+          if curl --silent --fail --max-time 20 -o /dev/null -H "Authorization: Bearer $MESHY_API_KEY" https://api.meshy.ai/openapi/v2/balance; then
+            echo "Meshy authentication succeeded"
+          else
+            echo "::warning::Meshy authentication could not be verified"
+          fi
+  generate:
+    if: github.event_name == 'workflow_dispatch' && inputs.generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate up to twelve reference clips on the confirmed Cal rig
+        env:
+          MESHY_API_KEY: ${{ secrets.MESHY_API_KEY }}
+          MESHY_CAL_RIG_ID: ${{ inputs.rig_task_id }}
+        run: python3 tools/characters/mx_meshy_motion.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cal-motocross-meshy-reference
+          path: mx-meshy-output/
+          if-no-files-found: ignore
