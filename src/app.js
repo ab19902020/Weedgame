@@ -62,6 +62,9 @@ import { Cones } from './cones.js';
 import { Haptics } from './haptics.js';
 import { Stations } from './stations.js';
 import { Karting } from './karting.js';
+import { Skatepark, PARK } from './skatepark.js';
+import { SurfWaves } from './surfWaves.js';
+import { Boards } from './boards.js';
 import { Wildlife } from './wildlife.js';
 import { NearTrees } from './nearTrees.js';
 import { Drone } from './drone.js';
@@ -75,6 +78,7 @@ import { Thermal } from './thermal.js';
 import { Brawl } from './brawl.js';
 import { PlayerVoice } from './playerVoice.js';
 import { PropVehicles } from './propVehicles.js';
+import { GlbBikes, BIKE_SKINS } from './glbBikes.js';
 import { Farms } from './farms.js';
 import { StreetAtms } from './streetAtms.js';
 import { Prison } from './prison.js';
@@ -170,6 +174,7 @@ G.breakables = new Breakables(G);
 G.buildingSmash = new BuildingSmash(G);   // (v0.98) cars smashing the brickwork out of buildings and walls   // street furniture, trees, hedges and walls that give way; crash debris
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
+G.vehicleRenderer.bikes = new GlbBikes(G.scene);   // (v1.1.4) the dirt bikes' own models (glbBikes.js)
 G.vehicleRenderer.props = new PropVehicles(G.scene);   // (v0.93) the farm's backhoe (propVehicles.js)
 G.vehicleRenderer.heroCars = G.heroCars = new HeroCars(G.scene); G.heroCars.castShadows = G.vehicleRenderer.shadowsOn;   // the Range Rovers drawn up close (heroCars.js)
 G.vehicleRenderer.tiles = G.tiles;   // (ground under the cars, for their neon underglow)
@@ -276,6 +281,9 @@ G.teleport = (x, z, heading) => {
 const init = G.save.initialBrothers(START);
 G.brothers = new Brothers(G, init);
 G.parkour = new Parkour(G);
+G.skatepark = new Skatepark(G);   // (v1.1.4) Sonning Bay Skatepark (skatepark.js)
+G.surf = new SurfWaves(G);         // (v1.1.4) surf on the surf beaches (surfWaves.js)
+G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards.js)
 G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
 G.hud = new Hud(G);
 G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (phone.js)
@@ -322,9 +330,14 @@ if (!G.traffic.byId.has('cal-bike')) {
   const c = G.traffic.byId.get('cal-car');
   if (c) {
     const k = kerbPlace(c.x + Math.cos(c.heading) * 12, c.z + Math.sin(c.heading) * 12);
-    G.traffic.add({ id: 'cal-bike', kind: 'parked', model: 'dirtbike', paint: 0xd0632a, x: k.x, y: 0, z: k.z, heading: k.heading + 0.25, parked: true, free: true, owner: 'Cal' });
+    G.traffic.add({ id: 'cal-bike', kind: 'parked', model: 'dirtbike', skin: 'mx_orange', paint: 0xe0601c, x: k.x, y: 0, z: k.z, heading: k.heading + 0.25, parked: true, free: true, owner: 'Cal' });
   }
 }
+// (v1.1.4) four more of the Meshy dirt bikes, free to ride, in a row on the sand behind Sonning Bay Skatepark
+['mx_green', 'mx_redwhite', 'mx_scrambler', 'mx_yellow'].forEach((skin, i) => {
+  const id = 'park-bike-' + skin; if (G.traffic.byId.has(id)) return;
+  G.traffic.add({ id, kind: 'parked', model: 'dirtbike', skin, paint: BIKE_SKINS[skin].paint, x: PARK.x - 6 + i * 4, y: 0, z: PARK.z + PARK.D / 2 + PARK.apron + 2.5, heading: -Math.PI / 2 + 0.3, parked: true, free: true });
+});
 // the simulated fleet that was around him comes back with the same ids
 G.traffic.anchors = G.brothers.b;
 G.traffic.restoreFleet(G.save.fleet, i => G.buses.routes.find(r => r.i === i));
@@ -457,6 +470,7 @@ function step(dt, render) {
   const inRace = G.racing?.race?.state === 'racing';
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
+  G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt);
   G.racing.update(dt);
   G.streetRaces.update(dt);
   G.carDyn.update(dt);

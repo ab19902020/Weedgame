@@ -3,6 +3,7 @@ import { measureLamps, calibratedLamps } from './lampMeasure.js';
 import * as THREE from 'three/webgpu';
 import { attribute, vec2, vec3, float, mix, step, sin, fract, floor, positionGeometry, abs, length, smoothstep, positionWorld, normalWorld, cameraPosition, normalize, pow, max, texture, uv, dot, uniform } from 'three/tsl';
 import { motorcycleMesh } from './motorcycles.js';
+import { BIKE_SKINS, skinFor } from './glbBikes.js';
 import { U, cloudShadow } from './env.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
@@ -508,11 +509,12 @@ export class VehicleRenderer {
     const wheelFar = maxDist <= 300 ? 62 : maxDist <= 420 ? 82 : 110, wheelFar2 = wheelFar * wheelFar;
     const fadeBand = 24, fadeStart = Math.max(40, maxDist - fadeBand), fadeStart2 = fadeStart * fadeStart;
     const visFn = camInfo?.visible;
-    this.props?.begin();
+    this.props?.begin(); this.bikes?.begin();
     for (const v of vehicles) {
       if (v.hidden) continue;
       const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz;
       const md = MODELS[v.model];
+      if (v.model === 'dirtbike' && v.skin === undefined && this.bikes) { v.skin = skinFor(v.id); v.paint = BIKE_SKINS[v.skin].paint; }   // (v1.1.4: glbBikes.js)
       if (d2 > md2) { if (md?.glb) this.heroCars?.hide(v); if (md?.prop) this.props?.hide(v); continue; }
       // Frustum-cull off-screen vehicles behind the camera (outside the sun shadow box) to slash CPU, wheel & GPU cost
       if (visFn && !v.player && !v.camInside && d2 > shadowReach2 && !visFn(v.x, (v.y || 0) + 1.5, v.z, (md.L || 4.5) * 0.85)) {
@@ -619,6 +621,12 @@ export class VehicleRenderer {
       // Custom Stance / Ride Height offset (v0.80): Street Drop, Slammed, or Off-Road Lift
       const stDy = v.custom?.stance > 0 ? (STANCE_MODES[v.custom.stance]?.dy || 0) : 0;
       if (stDy) this._m.elements[13] += stDy;
+      // (v1.1.4) a dirt bike with its own model (glbBikes.js) up close: its shadow here, the bike there; the rider was
+      // placed above. Further off (or until it has loaded) the instanced stand-in in its colour
+      if (v.skin && mk === 'dirtbike' && d2 < 120 * 120 && !v.burnt && this.bikes?.place(v, this._m)) {
+        if (sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
+        continue;
+      } else if (v.skin) this.bikes?.hide(v);
       if (def.prop) {   // (v0.93) a supplied model (the backhoe): its shadow here, the model in propVehicles.js
         if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
         this.props?.place(v, this._m);

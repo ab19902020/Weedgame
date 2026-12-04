@@ -65,10 +65,12 @@ export class Brothers {
       }
       return;
     }
-    if (veh) this.drive(dt, input, veh); else this.walk(dt, input);
+    // (v1.1.4) on a skateboard or a surfboard, boards.js moves him
+    if (veh) this.drive(dt, input, veh); else if (!G.boards?.control(dt, input)) this.walk(dt, input);
     if (input.consume('camera')) this.cycleCamera(!!veh);
     if (input.consume('use')) {
-      if (!veh && G.wanted?.canGiveUp() && !this.nearestVehicle()) G.wanted.giveUp();
+      if (!veh && G.boards?.use()) { /* took, rode, stepped off or put down a board */ }
+      else if (!veh && G.wanted?.canGiveUp() && !this.nearestVehicle()) G.wanted.giveUp();
       else if(!G.interiors?.use())this.toggleVehicle();
     }
     const a = this.actor[0]; a.look = this.lookFor(); a.visible = !me.vehicle;
@@ -106,6 +108,9 @@ export class Brothers {
     if (pk) [nx, nz] = PK.move(dt, input, me, a);
     else if (PK?.s) PK.stop();
     [nx, nz] = IN ? IN.collide(nx, nz, 0.3, me.y) : this.collideCircle(nx, nz, 0.32, me.y);
+    // (v1.1.4) the skatepark's walls: the side of a ramp or the bowl, more than a step up (slide along it)
+    const SP = !IN && G.skatepark;
+    if (SP?.blocks(nx, nz, me.y)) { if (!SP.blocks(nx, me.z, me.y)) nz = me.z; else if (!SP.blocks(me.x, nz, me.y)) nx = me.x; else { nx = me.x; nz = me.z; } }
     // other people & vehicles
     if (!IN && !(pk && PK.s?.cars === false)) for (const v of G.traffic.list) {
       const ddx = nx - v.x, ddz = nz - v.z; if (ddx * ddx + ddz * ddz > 64 || me.y - (v.y || 0) > 1.6) continue;

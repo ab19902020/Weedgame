@@ -335,11 +335,12 @@ export class Hud {
     const TX=G.taxis, job=TX?.job, cabRide=!!TX?.riding, cabHere=!inCar&&job?.stage==='waiting'&&Math.hypot(job.v.x-me.x,job.v.z-me.z)<job.v.def.W/2+3.2, hail=!inCar&&!near&&!door&&!boardable&&TX?.hailCab;
     // someone's car or bike to take (carjack.js)
     const jack=!inCar&&!near&&!door&&!boardable&&!hail&&!cabHere&&G.carjack?.near, jackText=jack?({escooter:'Take scooter',moped:'Take moped',bicycle:'Take bike',bmx:'Take BMX',ebike:'Take bike',motorcycle:'Take motorbike',dirtbike:'Take motorbike'}[jack.model]||'Steal car'):'';
-    const useText=cabRide?'Stop here':cabHere?(job.kind==='kerb'?'Get in (Kerb)':'Get in (taxi)'):hail?'Hail taxi':jack?jackText:giveUp?'Give up':G.transit.ride?(G.transit.currentStop()?'Alight':'Request stop'):door&&!near?door.text:fishAt?fishAt.text:boardable?'Board':waiting||(inCar?(burningCar?'Get out!':'Exit'):near&&(near.burning||near.burnt)?(near.burning?'On fire!':'Burnt out'):near?.owner?'Get in ('+near.owner+"'s)":near?'Get in':me.inside?'Indoors':'Get in');
+    const brd=!inCar?G.boards?.prompt?.():null;   // (v1.1.4) a skateboard or a surfboard (boards.js)
+    const useText=brd?brd.text:cabRide?'Stop here':cabHere?(job.kind==='kerb'?'Get in (Kerb)':'Get in (taxi)'):hail?'Hail taxi':jack?jackText:giveUp?'Give up':G.transit.ride?(G.transit.currentStop()?'Alight':'Request stop'):door&&!near?door.text:fishAt?fishAt.text:boardable?'Board':waiting||(inCar?(burningCar?'Get out!':'Exit'):near&&(near.burning||near.burnt)?(near.burning?'On fire!':'Burnt out'):near?.owner?'Get in ('+near.owner+"'s)":near?'Get in':me.inside?'Indoors':'Get in');
     const use=this.el('bUse');
     if(use.lastChild.textContent!==useText){use.lastChild.textContent=useText;use.firstChild.innerHTML=inCar||G.transit.ride&&G.transit.currentStop()?ICON.exit:boardable||G.transit.ride?ICON.bus:ICON.door;}
-    use.disabled=!!waiting&&!cabHere&&!hail&&!cabRide&&!jack;
-    const ready=giveUp||inCar||near||G.transit.ride||boardable||door||cabHere||hail||cabRide||jack||fishAt;
+    use.disabled=!!waiting&&!cabHere&&!hail&&!cabRide&&!jack&&!brd;
+    const ready=brd||giveUp||inCar||near||G.transit.ride||boardable||door||cabHere||hail||cabRide||jack||fishAt;
     use.classList.toggle('dim',!ready); use.classList.toggle('ready',!!(near||boardable||door)&&!inCar);
     if (use._burn !== burningCar) { use._burn = burningCar; use.classList.toggle('burn', burningCar); }
     // on foot: stick and actions; driving: wheel (or arrows) and pedals; riding a bus or train: just the stop button

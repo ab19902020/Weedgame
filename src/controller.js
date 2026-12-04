@@ -306,6 +306,8 @@ export class Controller {
         const box=new Mesh(geo,mat);box.position.set(me.x+offset,me.y+.12,me.z);G.scene.add(box);this.items.push(box);
       }
     }
+    // (v1.1.4) on a board (boards.js) its own jump, tricks and grabs take the buttons
+    if(G.boards?.riding)return;
     // (v0.99.5) on foot, Space jumps too (it's the handbrake in a car)
     const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit'),pickup=I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing

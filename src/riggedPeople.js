@@ -10,13 +10,14 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 const FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_rupperhook', 'bx_shorthook', 'bx_elbow', 'bx_knee', 'bx_feint',
   'bx_combo5', 'kick_high', 'kick_round', 'kick_spartan', 'kick_stepin', 'kick_straight', 'dodge_a', 'dodge_b', 'dodge_c', 'dodge_d', 'dodge_spin',
   'react_face', 'react_face1', 'react_gut', 'react_hit'];
+const BOARD = ['board_ride', 'board_tuck', 'board_push', 'board_ollie', 'board_bail', 'board_paddle'];
 const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3'];
 export const ROLES = {
   cal: {
     idle: 'standing_relax', walk: 'walk', run: 'run', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
     once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch', 'punch', 'hit_react', 'death',
       'jump_run', 'vault', 'vault_roll', 'slide', 'land_roll', 'wall_flip', 'backflip', 'jump_grab', 'drink',
-      ...FIGHT, ...FALLS],
+      ...FIGHT, ...FALLS, 'board_ollie', 'board_bail'],
     fidgets: ['scratch', 'turn'],
     // (v0.99.4) the new Cal: the project owner's Meshy character (crimson track jacket), rigged by Meshy and animated
     // from its library (tools/characters/prepare-meshy-hero.mjs). Same clip names as before, plus his own jab and
@@ -32,7 +33,9 @@ export const ROLES = {
       'wall_flip', 'backflip', 'jump_grab', 'climb_wall', 'drink', 'ride', 'ride_cycle',
       // (v1.1.3) a sneaking crouch and a crouch to stand still in; a boxer's punches, kicks, slips and a feint (combat.js);
       // being rocked by a blow; knocked down, blown back, falling, and getting up (falls.js)
-      'crouch_idle', ...FIGHT, ...FALLS],
+      'crouch_idle', ...FIGHT, ...FALLS,
+      // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
+      ...BOARD],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
     gaits: { fast: ['walk_fast', 1.37], limp: ['walk_limp', 0.75], injured: ['walk_injured', 0.47], drunk: ['walk_drunk', 0.76], crouch: ['crouch_walk', 0.4] },
     // built in metres (1.78 m); the walk's planted foot moves at 1.34 m/s, the run's at 4.9 m/s (measured from the clips)
@@ -230,7 +233,7 @@ export class RiggedPeople {
       if (!R.hero) slot.body.scale.setScalar(R.scale * (a.look?.h || 1));   // (as tall as the crowd draws them)
       slot.root.rotation.order = 'YXZ';
       slot.root.rotation.y = Math.PI/2-a.heading+(a.pose === 'flee' ? Math.PI : 0);
-      slot.root.rotation.x = -dn * Math.PI / 2 * 0.95;   // down (wanted.js: Tasered, or wasted): flat on his back
+      slot.root.rotation.x = -dn * Math.PI / 2 * 0.95 + (a.tiltX || 0);   // (v1.1.4: leant with a board, boards.js)   // down (wanted.js: Tasered, or wasted): flat on his back
       slot.root.rotation.z = a.bank || 0;   // (leant into a bend with his bike: app.js)
       const swim = pick.clip === R.swim;
       slot.body.rotation.x = swim && R.swimTilt ? Math.PI*.46 : -(a.fall || 0)*Math.PI/2;
