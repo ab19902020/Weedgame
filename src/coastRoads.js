@@ -55,8 +55,9 @@ export class CoastRoadIndex{
   this.paths.push({p,width,walk});
   const side=walk?0:PAVE;
   const normals=p.map((q,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)],d=dist(a,b)||1;return [-(b[2]-a[2])/d,(b[0]-a[0])/d];});
+  const arc=[0];for(let i=1;i<p.length;i++)arc.push(arc[i-1]+dist(p[i-1],p[i]));
   for(let i=0;i<p.length-1;i++){
-   const a=p[i],b=p[i+1],seg={a,b,na:normals[i],nb:normals[i+1],width,side,walk};
+   const a=p[i],b=p[i+1],seg={a,b,na:normals[i],nb:normals[i+1],width,side,walk,s0:arc[i],s1:arc[i+1],total:arc.at(-1)};
    const id=this.segments.length;this.segments.push(seg);const r=width/2+side+14;
    for(let x=Math.floor((Math.min(a[0],b[0])-r)/32);x<=Math.floor((Math.max(a[0],b[0])+r)/32);x++)for(let z=Math.floor((Math.min(a[2],b[2])-r)/32);z<=Math.floor((Math.max(a[2],b[2])+r)/32);z++){const k=x+','+z;if(!this.cells.has(k))this.cells.set(k,[]);this.cells.get(k).push(id);}
    // Only one tile owns each strip segment. Neighbouring collision queries include it.
@@ -178,7 +179,15 @@ export function dressCoastTile(d,roads){
  for(const s of roads.tiles.get(d.key)||[]){
   const pt=(p,n,w,lift)=>[p[0]+n[0]*w-ox,p[1]+lift,p[2]+n[1]*w-oz],strip=(o,w1,w2,lift,type)=>quad(o,pt(s.a,s.na,w1,lift),pt(s.b,s.nb,w1,lift),pt(s.b,s.nb,w2,lift),pt(s.a,s.na,w2,lift),type);
   const h=s.width/2;strip(ground,-h,h,.075,s.walk?3:0);
-  if(!s.walk){strip(ground,-h-PAVE,-h,.16,1);strip(ground,h,h+PAVE,.16,1);}
+  if(!s.walk){
+   strip(ground,-h-PAVE,-h,.16,1);strip(ground,h,h+PAVE,.16,1);
+   if(!d.lod){
+    // UK broken white centre line (3 m paint, 6 m gap), no paint across turning heads.
+    const limit=Math.min(s.s1,s.total-9),start=Math.max(6,s.s0),L=s.s1-s.s0;
+    const at=(q,w)=>{const t=(q-s.s0)/Math.max(.001,L),p=s.a.map((v,i)=>v+(s.b[i]-v)*t),n=s.na.map((v,i)=>v+(s.nb[i]-v)*t);return pt(p,n,w,.089);};
+    for(let q=Math.floor(start/9)*9;q<limit;q+=9){const a=Math.max(start,q),b=Math.min(limit,q+3);if(b-a>.08)quad(mark,at(a,-.06),at(b,-.06),at(b,.06),at(a,.06),0);}
+   }
+  }
  }
  // Turnaround geometry shares the graded level; never block a junction with a ring of kerbs.
  for(const t of roads.turns){
@@ -189,5 +198,5 @@ export function dressCoastTile(d,roads){
    quad(ground,centre,p,q,centre,0);
   }
  }
- d.ground=merge(d.ground,ground);return d;
+ d.ground=merge(d.ground,ground);if(!d.lod)d.markings=merge(d.markings,mark);return d;
 }
