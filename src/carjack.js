@@ -166,7 +166,7 @@ export class Carjack {
   onHit({ by, other, speed }) {
     const G = this.G;
     for (const [bike, car] of [[other, by], [by, other]]) {
-      if (!bike?.def || !car?.def || bike.def.wheels !== 2 || bike.player || bike.fallenBike || (bike.parked && !bike.occupied) || (car.def.wheels === 2 && !car.player)) continue;
+      if (!bike?.def || !car?.def || bike.def.wheels !== 2 || bike.player || (bike.model==='dirtbike' && bike.racer) || bike.fallenBike || (bike.parked && !bike.occupied) || (car.def.wheels === 2 && !car.player)) continue;
       if (speed < 2.5) continue;
       // thrown the way the car was going (and away from it)
       const away = Math.atan2(bike.z - car.z, bike.x - car.x), along = car.heading ?? away;

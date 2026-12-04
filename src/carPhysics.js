@@ -35,6 +35,7 @@ import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
 import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
+import { mxControl, mxFlight, mxImpact } from './mxMotion.js';
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
 const G0 = 9.81, H = 1 / 120;
@@ -200,6 +201,7 @@ export class CarDynamics {
     const sdt = clampDt(dt, 0.05);
     if (sdt <= 0) return 0;
     const ph = this.ph(v), P = paramsFor(v);
+    ctl = mxControl(v, ctl);
     this.surface(v, ph);
     this.gather(v, sdt);
     const n = Math.min(12, Math.max(1, Math.ceil(sdt / H)));
@@ -214,7 +216,7 @@ export class CarDynamics {
     // brake assist (driven cars): an extra bite straight off the speed on top of what the tyres can do, growing with
     // speed (none below 22 mph, 6 m/s² at 70, 10 at 100, 14 at 130), as a racing car's brakes and downforce do: hard
     // stops from high speed, and no snatch to a standstill from a dab at low speed (v0.61.3: 4.2 m/s² at every speed)
-    if (ctl && ctl.brake > 0.05) {
+    if (v.model !== 'dirtbike' && ctl && ctl.brake > 0.05) {
       const bm = P.brakeMult || 1;
       const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * (Math.min(14, Math.max(0, (sp - 10) * 0.3)) * bm + (bm - 1) * 4.5);
       if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * sdt)) / sp; ph.vx *= k; ph.vz *= k; }
@@ -228,6 +230,7 @@ export class CarDynamics {
       if (v.player && this.G.U?.wake) this.G.U.wake.value.set(bx, bz, Math.min(1, 0.3 + sp * 0.12));
     }
     this.finish(v, ph, P, sdt);
+    if(v.model==='dirtbike' && mxImpact(v,impact)){ph.vx*=.25;ph.vz*=.25;ph.w*=.25;}
     return impact;
   }
   // struck cars without a driver: slide, spin and stop
@@ -803,12 +806,13 @@ export class CarDynamics {
     // speed it was already going down at, a small kerb step up is eased smoothly without sinking tyres on hills,
     // and pitch and roll track the ground.
     const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.35*sp*dt;
-    if(ty>=v.y){ const up=ty-v.y; v.y = up<=follow || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.04, v.y+Math.max(follow, up*Math.min(1,dt*18)))); ph.fallV=0; }
+    if(v.model==='dirtbike' && (v.player||v.racer) && !v.fallenBike) { v.y=mxFlight(v,ty,pose.grade,sp,dt); }
+    else if(ty>=v.y){ const up=ty-v.y; v.y = up<=follow || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.04, v.y+Math.max(follow, up*Math.min(1,dt*18)))); ph.fallV=0; }
     else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
     else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
     ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
     const k=Math.min(1,dt*16);
-    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
+    const pGoal=v.model==='dirtbike' && v._mx?.air ? Math.max(-.38,Math.min(.38,(v._mx.vy||0)/Math.max(7,sp))) : Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
     v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k; v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;

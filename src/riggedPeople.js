@@ -2,6 +2,7 @@
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
 import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion } from 'three/webgpu';
+import { applyMxPose } from './mxRider.js';
 import { reactionPose } from './hitReactions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -237,7 +238,9 @@ export class RiggedPeople {
     if(a.pose==='ride_cycle' && slot.actions.ride_cycle)return {clip:'ride_cycle',scale:a.pedal ?? 1};
     // (v1.2.9) a firefighter on the hose (emergency.js carrying): braced on the branch, or walking it out
     if (a.carrying && slot.actions.hose) return speed > 0.25 ? { clip: 'hose_walk', scale: Math.max(.6, Math.min(1.6, speed / R.walkSpeed)) } : { clip: 'hose', scale: 1 };
-    if(a.pose==='ride' && slot.actions.ride)return {clip:'ride',scale:1};
+    if(a.mxState==='crash')return {clip:slot.actions.knock_down?'knock_down':slot.actions.fall?'fall':R.idle,scale:1.4};
+    if(a.mxState==='recover')return {clip:slot.actions.stand_up2?'stand_up2':slot.actions.standup?'standup':R.idle,scale:2};
+    if(a.pose==='ride')return {clip:slot.actions.ride?'ride':slot.actions.sit?'sit':R.idle,scale:1};
     // (v1.2.9) squared up in a fist fight (brawl.js), with Cal's own moves: the blow brawl.js picked (started so it
     // lands as the wind-up ends), a slip of his, and his guard between
     if (!R.hero && a.atk && a.atkId !== slot.atkId && slot.actions[a.atk]) { slot.atkId = a.atkId; return { clip: a.atk, scale: 1, start: a.atkStart || 0, hold: true, restart: true, fade: 0.08 }; }
@@ -288,8 +291,8 @@ export class RiggedPeople {
       // same distance: without the margin two people either side of the eighth place, or one walking about the edge
       // of the range, swapped between the full figure and the crowd's every few frames
       const held = this.active.has(a.id), rr = ROLES[role].range * (held ? 1.15 : 1);
-      if (distance < rr * rr) {
-        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = held ? distance * 0.6 : distance;
+      if (distance < (a.mxBike?.racer ? Math.max(rr,70) : rr) ** 2) {
+        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.mxBike?.racer || a.id==='brother0' ? -1 : held ? distance * 0.6 : distance;
         candidates.push(r);
       }
     }
@@ -313,6 +316,9 @@ export class RiggedPeople {
         }
         this.active.set(a.id, slot);
       }
+      if(a.helmet&&!slot.helmet)helmetOn(slot,a.look);
+      if(!a.helmet&&slot.helmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
+      if(slot.helmet)slot.helmet.visible=true;
       visible.add(a.id);
       const pick = this.choose(slot, a, R, dt);
       const action = slot.actions[pick.clip] || slot.actions[R.idle];
@@ -352,7 +358,8 @@ export class RiggedPeople {
       slot.mixer.update(dt);
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
-      if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
+      if (a.mxBike) { if(applyMxPose(slot,a,dt))slot.extra=true; }
+      else if (R.hero && this.onHero?.(slot, a, dt) !== false) slot.extra = true;
       // a passer-by rocked by a punch or a shot: the crowd figure's reaction (hitReactions.js) as bends of the spine,
       // chest and head, towards where the blow sends them, fading as they go down (the fall clip takes over)
       if (!R.hero && a.react && slot.actions.fall && !/^react_/.test(slot.clip)) {
@@ -386,7 +393,7 @@ export class RiggedPeople {
   // tens of milliseconds, on the phone more) every time someone walked into range
   remove(id,slot) {
     this.active.delete(id);
-    if (/^brother/.test(id)) { slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
+    if (/^brother/.test(id)) { if(slot.helmet)slot.helmet.visible=false; slot.root.visible = false; (this.kept ||= new Map()).set(id, slot); return; }
     if (slot.helmet) { slot.helmet.parent?.remove(slot.helmet); slot.helmet = null; }
     slot.mixer.stopAllAction();
     const P = this.pool ||= {}, list = P[slot.role] ||= [];

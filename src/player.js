@@ -265,6 +265,12 @@ export class Brothers {
     }
     G.carDyn.drive(v, dt, ctl);
     const hit = G.carDyn.flush(v);
+    if(v.model==='dirtbike' && v._mx?.crash>2.45 && !G.racing?.active){
+      const hd=v.heading, speed=Math.max(3,hit), side=v._mx.side||1;
+      v.player=false;v.owner=v.owner||me.short;v.free=true;v.camInside=false;v._rigShown=false;
+      me.vehicle=null;me.x=v.x-Math.sin(hd)*side;me.z=v.z+Math.cos(hd)*side;me.y=G.tiles.ground(me.x,me.z,v.y)??v.y;me.heading=hd;
+      G.carjack?.knockDown(v,hd+side*.45,speed);G.wanted?.knock(.55,v.x,v.z,'shove',Math.min(1,speed/12));G.save?.markVehicle?.(v);return;
+    }
     if (hit > 2) this.cam.shake = Math.max(this.cam.shake || 0, Math.min(1, hit / 14));
     if (hit > 11) G.slowmo = Math.max(G.slowmo || 0, Math.min(0.3, 0.1 + (hit - 11) * 0.02));   // a big hit: the moment stretches
     // pedestrians
@@ -287,7 +293,7 @@ export class Brothers {
     if (input.consume('horn')) G.events.emit('horn', { x: v.x, z: v.z, v });
     // (v0.98: a kart is low and short, so the chase view comes in close and down to it)
     const kart = v.model === 'kart';
-    const big = v.model.startsWith('bus') ? 13 : v.model === 'van' ? 8.5 : kart ? 3.5 : 7.2;
+    const big = v.model.startsWith('bus') ? 13 : v.model === 'van' ? 8.5 : kart ? 3.5 : v.model==='dirtbike'?5.4:7.2;
     const camY = v.y + (v.model.startsWith('bus') ? 3 : kart ? 0.7 : 1.5), mh = Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null;
     const mode = this.cam.car;
     const vel = Math.hypot(ph.vx, ph.vz);
@@ -481,6 +487,7 @@ export class Brothers {
       if(n.def.wheels !== 2) G.audio?.play('Car_Door_Open', n.x, n.y, n.z);
       if (n.parked) { if (G.audio?.engineStart) G.audio.engineStart(n); else G.audio?.play('Car_Engine_Start_Up', n.x, n.y, n.z); }
       n.parked = false; n.player = true; n.free = true; n.hidden = false;
+      if(n.model==='dirtbike')n._mx=null;
       me.vehicle = n.id; n.sp = 0;
       G.carDyn.loose.delete(n); if (n.ph) { n.ph.vx = n.ph.vz = n.ph.w = 0; n.ph.gear = 1; n.ph.rpm = 900; }
       if (wasNpc) G.events.emit('tookVehicle', { v: n, by: me });
