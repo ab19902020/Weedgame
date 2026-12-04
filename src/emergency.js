@@ -41,7 +41,9 @@ const uniformLook = (top, legs) => ({ ...People.randomLook(Math.random, { work: 
 // and two at one fire set up apart and each take their own part of it. A house or a building alight brings an
 // ambulance to stand by and the police to close the road.
 const NEED = { car: 1, site: 2, forecourt: 2, bfire: 2 };
-const MAX_ENGINES = 4, RETASK = 320, WALK_ON = 26;
+// (cars burning together in one area, however many (a pile-up, a car park gone up), get three appliances between
+// them at most, and those crews go round them one after another: CAR_AREA metres is one area)
+const MAX_ENGINES = 5, RETASK = 320, WALK_ON = 26, CAR_CREWS = 3, CAR_AREA = 140, CAR_WALK = 40;
 const HOMES = new Set(['terrace', 'semi', 'detached', 'bungalow', 'cottage', 'nice']);   // (never the trap house or Cal's own)
 const BURNABLE = new Set([...HOMES, 'shop', 'pub', 'food', 'gadget', 'office', 'warehouse']);
 
@@ -234,13 +236,25 @@ export class Emergency {
     }
   }
   live(f) { return f.units.filter(c => this.calls.includes(c)); }
+  // the appliances working (or on their way to) car fires in the area round (x, z), but for `but`
+  carCrews(x, z, but = null) {
+    let n = 0;
+    for (const c of this.calls) if (c !== but && c.service === 'fire' && c.f?.kind === 'car' && Math.hypot(c.f.x - x, c.f.z - z) < CAR_AREA) n++;
+    return n;
+  }
+  // may c take on the car fire f? (it's one of the area's crews already, or the area has fewer than three)
+  carRoom(f, c = null) {
+    if (f.kind !== 'car') return true;
+    if (c?.f?.kind === 'car' && Math.hypot(c.f.x - f.x, c.f.z - f.z) < CAR_AREA) return true;
+    return this.carCrews(f.x, f.z, c) < CAR_CREWS;
+  }
   // the nearest fire still wanting an appliance, for a crew that's done with theirs (one nobody's on before one that
   // has someone; none further than RETASK)
   nearestFire(c, within = RETASK) {
     const v = c.unit; let best = null, bd = 1e9;
     for (const f of this.fires) {
       if (f === c.f || !this.alive(f)) continue;
-      const have = this.live(f).filter(u => u !== c).length; if (have >= f.need) continue;
+      const have = this.live(f).filter(u => u !== c).length; if (have >= f.need || !this.carRoom(f, c)) continue;
       const d = Math.hypot(f.x - v.x, f.z - v.z); if (d > within) continue;
       const score = d + have * 80;
       if (score < bd) { bd = score; best = f; }
@@ -280,7 +294,7 @@ export class Emergency {
       .sort((a, b) => (a.units.length - b.units.length) * 400 + Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z));
     for (const f of want) {
       // a crew finishing up near it takes it first (firefight: the board below); otherwise a fresh appliance
-      while (f.units.length < f.need && this.engines() < MAX_ENGINES) {
+      while (f.units.length < f.need && this.engines() < MAX_ENGINES && this.carRoom(f)) {
         if (!this.sendCrew('fire', f.x, f.z, f.label, null)) { f.tries++; f.retryT = this.elapsed + 6; break; }
         const c = this.calls[this.calls.length - 1]; this.assignFire(c, f); f.units = this.live(f);
       }
@@ -290,7 +304,7 @@ export class Emergency {
         let best = null, gain = 40;
         const df0 = Math.hypot(f.x - focus.x, f.z - focus.z);
         for (const c of this.calls) {
-          if (c.service !== 'fire' || c.stage !== 'drive' || !c.f || c.f === f) continue;
+          if (c.service !== 'fire' || c.stage !== 'drive' || !c.f || c.f === f || !this.carRoom(f, c)) continue;
           const g = c.f, v = c.unit, dg = Math.hypot(g.x - v.x, g.z - v.z), df = Math.hypot(f.x - v.x, f.z - v.z);
           if (!(this.live(g).length > 1 || (df < dg * 0.5 && df0 < Math.hypot(g.x - focus.x, g.z - focus.z)))) continue;
           if (dg - df > gain) { gain = dg - df; best = c; }
@@ -763,7 +777,7 @@ export class Emergency {
           // out: the nearest fire still wanting a crew, the hose walked over to it if it's close by (a car alight in
           // front of the house), or made up and driven on to it
           const next = this.nearestFire(c);
-          if (next && Math.hypot(next.x - v.x, next.z - v.z) < WALK_ON) { this.assignFire(c, next); c.stage = 'runOut'; c.t = 0; c.water.jet.visible = false; }
+          if (next && Math.hypot(next.x - v.x, next.z - v.z) < (next.kind === 'car' && f?.kind === 'car' ? CAR_WALK : WALK_ON)) { this.assignFire(c, next); c.stage = 'runOut'; c.t = 0; c.water.jet.visible = false; }
           else { c.next = next; c.stage = 'makeUp'; c.t = 0; c.water.jet.visible = false; }
         }
         break;

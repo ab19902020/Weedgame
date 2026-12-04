@@ -421,7 +421,8 @@ export class Hud {
     const S = this._miniS, dpr = Math.min(3, devicePixelRatio || 1), dev = Math.round(S * dpr);
     if (cv.width !== dev) { cv.width = cv.height = dev; }
     // (the zoom was tuned for a 220 px disc: keep the same reach at any size)
-    const scale = (me.vehicle ? Math.max(.35, .92 - (G.brothers.speedNow || 0) * .018) : 1.6) * S / 220; // px per metre
+    // (v1.2.9) a quarter closer in than it was, on foot and driving (it still pulls out as you speed up)
+    const scale = (me.vehicle ? Math.max(.44, 1.15 - (G.brothers.speedNow || 0) * .0225) : 2.0) * S / 220; // px per metre
     const rot = this.menu.settings.orientation === 'North up' ? 0 : me.vehicle ? -me.heading-Math.PI/2 : -(G.brothers.cam.yaw + Math.PI / 2) - Math.PI; // map rotates with camera
     const c = this.mini, R = S / 2;
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {

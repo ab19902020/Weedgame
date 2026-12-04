@@ -35,6 +35,7 @@ const HINT = {
   keys: 'Arrows/WASD move · +/− zoom · Enter waypoint · F action · [ ] next place · L legend · C find me',
 };
 
+const MINI_NEAR = 28;   // (how close a place has to be to come up on the minimap, metres)
 export class AtlasUI {
   constructor(hud) {
     this.H = hud; this.G = hud.G;
@@ -452,15 +453,23 @@ export class AtlasUI {
     this.syncLegend();
   }
   // ------------------------------------------------------------ the minimap's icons (world units, already turned)
+  // (v1.2.9) the minimap shows the roads, not every place there is: a place comes up on it only once you're right by
+  // it (MINI_NEAR metres; the atlas and the full map still show them all). Before, every place in reach was looked
+  // through and drawn some thirty times a second, which cost frame rate for a disc too small to read them on. The few
+  // nearby are picked out twice a second, from the list as it was last made (remade every ten seconds, not three)
   mini(c, me, scale, reach, rot) {
-    if (performance.now() - this.cacheT > 3000) this.refresh();
-    const items = [], lim = reach * 1.05, racing = !!this.G.racing?.race, droning = !!this.G.droneRace?.race;
-    for (const b of this.cache) {
-      if (b.cat === 'houses' || b.cat === 'other' || b.cat === 'bus' || this.isHidden(b.cat) || (b.cat === 'races' && racing) || (b.cat === 'drone' && droning)) continue;
-      const dx = b.x - me.x, dz = b.z - me.z; if (Math.abs(dx) > lim || Math.abs(dz) > lim) continue;
-      if (b.cat === 'atm' && scale < 1.2) continue;
-      const cat = CAT[b.cat]; items.push({ b, sx: dx * scale, sy: dz * scale, r: cat.pri >= 56 ? 9 : 7.5, pri: cat.pri });
+    const now = performance.now();
+    if (now - this.cacheT > 10000) this.refresh(true);
+    const M = this._mini || (this._mini = { t: -1e9, x: 0, z: 0, list: [] });
+    if (now - M.t > 500 || Math.hypot(me.x - M.x, me.z - M.z) > 6) {
+      M.t = now; M.x = me.x; M.z = me.z; M.list.length = 0;
+      const racing = !!this.G.racing?.race, droning = !!this.G.droneRace?.race, r = MINI_NEAR;
+      for (const b of this.cache) {
+        const dx = b.x - me.x, dz = b.z - me.z; if (dx > r || dx < -r || dz > r || dz < -r || dx * dx + dz * dz > r * r) continue;
+        if (b.cat === 'houses' || b.cat === 'other' || b.cat === 'bus' || this.isHidden(b.cat) || (b.cat === 'races' && racing) || (b.cat === 'drone' && droning)) continue;
+        M.list.push(b);
+      }
     }
-    for (const k of declutter(items, 0.9)) siteIcon(c, k.b.x, k.b.z, k.b.icon, k.r / scale, -rot);
+    for (const b of M.list) { const cat = CAT[b.cat]; siteIcon(c, b.x, b.z, b.icon, (cat.pri >= 56 ? 9 : 7.5) / scale, -rot); }
   }
 }

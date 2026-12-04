@@ -584,22 +584,12 @@ export class MapView {
     // (and the ring just beyond asked for now, so it's usually in by the time the map slides over it)
     const pad = cover * 0.5;
     for (let i = Math.floor((x0 - pad) / TILE); i <= Math.floor((x1 + pad) / TILE); i++) for (let j = Math.floor((z0 - pad) / TILE); j <= Math.floor((z1 + pad) / TILE); j++) this.data.get(i, j);
+    // (v1.2.9) mostly the roads: the land, the water, the railways and the roads, no more. The buildings (each with a
+    // shadow and an outline), pavements, squares and footpaths were most of the work of redrawing it, and on a disc
+    // this size they were clutter
     for (const t of tiles) { const L = t.land(1); if (L) c.drawImage(L, t.ox, t.oz, TILE, TILE); }
-    c.lineJoin = 'round'; c.lineWidth = 2.2 / scale; c.strokeStyle = MI.waterEdge;
-    for (const t of tiles) { c.save(); c.translate(t.ox, t.oz); c.stroke(t.water); c.restore(); }
-    for (const t of tiles) {
-      c.save(); c.translate(t.ox, t.oz);
-      c.fillStyle = MI.water; c.fill(t.water);
-      c.fillStyle = MI.plaza; c.fill(t.plaza); c.fillStyle = MI.pave; c.fill(t.pave); c.fillStyle = MI.path; c.fill(t.path);
-      c.restore();
-    }
-    // buildings: raised a touch off the ground with a soft shadow and a dark edge
-    for (const t of tiles) {
-      c.save(); c.translate(t.ox, t.oz);
-      c.save(); c.translate(0.8 / scale, 1.2 / scale); c.fillStyle = MI.bldShadow; c.fill(t.bld); c.restore();
-      c.fillStyle = MI.bld; c.fill(t.bld); c.lineWidth = 0.7 / scale; c.strokeStyle = MI.bldEdge; c.stroke(t.bld);
-      c.restore();
-    }
+    c.fillStyle = MI.water;
+    for (const t of tiles) { c.save(); c.translate(t.ox, t.oz); c.fill(t.water); c.restore(); }
     // railways: a dark line with pale ties
     const T = G.trains; if (T?.ready) {
       const rail = new Path2D(); for (const L of T.lines) for (let q = 0; q < L.n; q++) { const x = L.P[q * 3], z = L.P[q * 3 + 2]; q ? rail.lineTo(x, z) : rail.moveTo(x, z); }
@@ -610,7 +600,6 @@ export class MapView {
     const E = R.near(x0, z0, x1, z1), by = {};
     for (const e of E) { const kd = R.kind[e]; if (kd) (by[kd] || (by[kd] = [])).push(e); }
     c.lineJoin = c.lineCap = 'round';
-    if (by.P) { c.strokeStyle = MI.walk; c.lineWidth = 1.1 / scale; c.setLineDash([2.5 / scale, 2 / scale]); c.beginPath(); for (const e of by.P) R.trace(c, e); c.stroke(); c.setLineDash([]); }
     const w = kd => Math.max(ROAD[kd].w * 1.1, ROAD[kd].real * 0.8 * scale) / scale;
     const paths = {};
     for (const kd of ORDER) if (by[kd]) { const p = paths[kd] = new Path2D(); for (const e of by[kd]) R.trace(p, e); }

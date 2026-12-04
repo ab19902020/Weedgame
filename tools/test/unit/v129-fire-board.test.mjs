@@ -28,17 +28,28 @@ test('every fire is on the board: a car gets one appliance, a house two', () => 
   E.vehicleFire(car); assert.equal(E.fires.length, 2);
 });
 
-test('four appliances at most: the rest wait on the board; one still on its way is turned to a much nearer fire', () => {
+test('twenty cars alight in one area get three appliances between them; a house close by still gets its two', () => {
   const G = world(), E = G.emergency;
-  for (const x of [400, 300, 200, 100, 50]) E.vehicleFire(burningCar(G, x, 0));
-  assert.equal(E.engines(), 4);
-  assert.equal(E.fires.filter(f => !E.live(f).length).length, 1, 'one waits');
-  // a house far off with two on the way, one of them still out here: a car catches close to it
-  const H = world(), F = H.emergency; F.redeploy = (c, x, z) => { c.unit = { x: c.unit.x, z: c.unit.z }; return true; };
-  F.report('site', { id: 'far house' }, 500, 0, { label: 'house fire' });
-  for (const x of [560, 530]) F.vehicleFire(burningCar(H, x, 0));
+  for (let i = 0; i < 20; i++) E.vehicleFire(burningCar(G, 100 + (i % 5) * 12, (i / 5 | 0) * 10));
+  assert.equal(E.engines(), 3, 'three for the lot');
+  E.report('site', { id: 'house' }, 160, 60, { label: 'house fire' });
+  assert.equal(E.live(E.fires.at(-1)).length, 2, 'the house its own two');
+  // a car alight in another part of town gets its own (within the five out at once)
+  const G2 = world(), F = G2.emergency;
+  for (let i = 0; i < 6; i++) F.vehicleFire(burningCar(G2, 50 + i * 8, 0));
+  F.vehicleFire(burningCar(G2, -400, 0));
   assert.equal(F.engines(), 4);
-  F.calls[0].unit = { x: 0, z: 0 };   // (the first for the house, still out here)
+  // a crew done with one car of the area takes the next car of it, never one beyond the three
+  const c = F.calls.find(k => k.f.x === 50); c.f.ref.burning = false; c.f.ref.fire.out = true;
+  const n = F.nearestFire(c); assert.ok(n && n.kind === 'car' && Math.abs(n.x - 50) < 60, 'the next car along');
+});
+test('five appliances out at most; one still on its way is turned to a much nearer fire nobody is on', () => {
+  const H = world(), F = H.emergency; F.redeploy = (c, x, z) => true;
+  F.report('site', { id: 'far house' }, 500, 0, { label: 'house fire' });
+  F.report('site', { id: 'other house' }, -500, 0, { label: 'house fire' });
+  F.vehicleFire(burningCar(H, 0, 500));
+  assert.equal(F.engines(), 5);
+  F.calls[0].unit = { x: 0, z: 0 };   // (the first for the far house, still out here)
   const near = burningCar(H, 30, 0); F.vehicleFire(near);
   const nf = F.fires.find(f => f.ref === near);
   assert.equal(F.live(nf).length, 1, 'turned to the car on its way');

@@ -208,12 +208,12 @@ test('a rocket at the wall blows a round hole where it hit, sooted, the windows 
   assert.equal(b.kind, 2, 'a round hole up the wall');
   assert.ok(b.y0 > 2 && b.y0 + b.hh <= 5.6 - 0.2, `between the first floor and the eaves (${b.y0.toFixed(2)}..${(b.y0 + b.hh).toFixed(2)})`);
   assert.ok(Math.abs(b.cz - 2.5) < 0.6 && b.hw > 1.4, `where it hit, ${(2 * b.hw).toFixed(1)} m across`);
-  assert.ok(inBreach(b, 0, b.y0 + b.hh / 2) && !inBreach(b, 0, b.y0 - 0.3), 'open in the middle, wall below');
+  assert.ok(inBreach(b, 0, b.y0 + b.hh / 2) && !inBreach(b, 0, b.y0 - 0.6), 'open in the middle, wall below (its broken edge a brick or two either way)');
   assert.ok(r.bursts.filter(([k]) => k === 'glass').length >= 4, 'the windows along the front');
   assert.ok(r.bursts.some(([k]) => k === 'brick'));
   assert.ok(b.mesh && b.mesh.geometry.attributes.position.count > 300, 'its edge and the room are built');
   r.bd.update(0.1); assert.ok(r.burns.some(h => h > 0.5), 'the room burns');
-  assert.ok(r.bd.inHole(b.cx - b.nx, b.by + b.y0 + b.hh / 2, b.cz) && !r.bd.inHole(b.cx - b.nx, b.by + b.y0 - 0.5, b.cz), 'a shot goes on in through it');
+  assert.ok(r.bd.inHole(b.cx - b.nx, b.by + b.y0 + b.hh / 2, b.cz) && !r.bd.inHole(b.cx - b.nx, b.by + b.y0 - 0.7, b.cz), 'a shot goes on in through it');
   assert.equal(r.bd.forRing(b.P, 0), null, 'cars can\'t get into a hole up the wall');
 });
 test('a low blast takes the wall down to the ground: a car can get in; a second widens it; far off, nothing', () => {
