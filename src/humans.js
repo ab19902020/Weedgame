@@ -532,6 +532,10 @@ export function crowdMaterial(tex = null) {
     // head look / nod (+ = down) with natural stabilization against torso twist; then chest counter-rotation and lean
     const isUmb = eq(tag, 11);
     const wh = isTorso.mul(smoothstep(1.5, 1.565, positionGeometry.y)).mul(float(1).sub(isUmb));
+    // Collapse the skull and worn headgear at the neck before applying the fall pose.
+    const headGear = hairOn.add(eq(tag, 10)).add(eq(tag, 13)).add(eq(tag, 15)).add(eq(tag, 16)).add(eq(tag, 19)).min(1);
+    const removeHead = bit(acc,12).mul(max(headGear, wh));
+    p = mix(p, vec3(0,1.53,0), removeHead);
     const yawP = amp.mul(run.mul(0.03).add(0.085)).mul(sin(phi));
     const pelvRoll = amp.mul(female.mul(0.022).add(0.036)).mul(cos(phi));
     const look = idle.mul(0.32).mul(sin(t.mul(0.27).add(iPos.x))).mul(float(1).sub(st.mul(eq(istyle, 3)))).add(eq(pose, 2).mul(0.12)).add(yawP.mul(0.55));
@@ -817,7 +821,7 @@ function packExtras(L, a, reacting, out, o) {
     if (L.denim) acc |= ACC.denim;
   }
   const istyle = reacting || a.hiVis && (L.idle === 3) ? 0 : (L.idle ?? 0);
-  out[o] = acc; out[o + 1] = L._acc ?? (L._acc = L.top2 ?? ACCENTS[0]); out[o + 2] = istyle * 16 + (L.swing ?? 4) + (L.stoop ? 128 : 0);
+  out[o] = acc | (a.headLost ? 4096 : 0); out[o + 1] = L._acc ?? (L._acc = L.top2 ?? ACCENTS[0]); out[o + 2] = istyle * 16 + (L.swing ?? 4) + (L.stoop ? 128 : 0);
 }
 const legDrop = (hips, knees) => Math.max(0, 0.845 - (0.425 * Math.cos(hips) + 0.42 * Math.cos(hips - knees)));
 

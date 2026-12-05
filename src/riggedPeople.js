@@ -357,7 +357,7 @@ export class RiggedPeople {
       if(slot.helmet&&slot.mxHelmet!==!!a.mxHelmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
       if(a.helmet&&!slot.helmet)helmetOn(slot,a,!!a.mxHelmet);
       if(!a.helmet&&slot.helmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
-      if(slot.helmet)slot.helmet.visible=true;
+      if(slot.helmet)slot.helmet.visible=!a.headLost;
       visible.add(a.id);
       if (R.hero) this.heroSlot = slot;   // (v1.3.1: the Taser's barbs stick in him, taser.js)
       const pick = this.choose(slot, a, R, dt);
@@ -395,7 +395,12 @@ export class RiggedPeople {
       slot.body.position.y = swim && R.swimTilt ? .5 : clipFall ? 0 : .15*(a.fall || 0);
       // Restore the sampled pose before the mixer evaluates the next frame.
       if (slot.extra) { for (const [bone, q] of slot.base) bone.quaternion.copy(q); slot.extra = false; }
+      if (slot.fullHeadScale) slot.head.scale.copy(slot.fullHeadScale);
       slot.mixer.update(dt);
+      if (slot.head && a.headLost) {
+        (slot.fullHeadScale ||= slot.head.scale.clone()).copy(slot.head.scale);
+        slot.head.scale.multiplyScalar(0.001);
+      } else slot.fullHeadScale = null;
       for (const e of slot.base) e[1].copy(e[0].quaternion);
       // Cal's arms (weapons, fists: combat.js)
       if (a.mxBike) { if(applyMxPose(slot,a,dt))slot.extra=true; }
