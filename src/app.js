@@ -73,6 +73,9 @@ import { Karting } from './karting.js';
 import { Skatepark, PARK } from './skatepark.js';
 import { SurfWaves } from './surfWaves.js';
 import { Boards } from './boards.js';
+import { Boat } from './boat.js';   // (v1.4.9) the speedboat off the beaches
+import { DistantBoats } from './distantBoats.js';   // (v1.4.9) ships and yachts out at sea
+import { BeachProps } from './beachProps.js';   // (v1.4.9) deckchairs, parasols, windbreaks
 import { Wildlife } from './wildlife.js';
 import { NearTrees } from './nearTrees.js';
 import { Drone } from './drone.js';
@@ -299,6 +302,8 @@ G.footChase = new FootChase(G);   // (v1.3.7) the police on foot over walls, fen
 G.skatepark = new Skatepark(G);   // (v1.1.4) Sonning Bay Skatepark (skatepark.js)
 G.surf = new SurfWaves(G);         // (v1.1.4) surf on the surf beaches (surfWaves.js)
 G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards.js)
+G.boat = new Boat(G);             // (v1.4.9) the speedboat you can drive (boat.js)
+G.distantBoats = new DistantBoats(G); G.beachProps = new BeachProps(G);   // (v1.4.9) boats out at sea, deckchairs on the sand
 G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
 G.hud = new Hud(G);
 G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (phone.js)
@@ -487,7 +492,7 @@ function step(dt, render) {
   const inRace = G.racing?.race?.state === 'racing', fullRace = inRace && !!G.racing.race.full;   // (v1.4.3 fullRace: street races at open-world fidelity too)
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
-  G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt);
+  G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt); G.boat.update(dt); G.distantBoats.update(dt); G.beachProps.update();
   G.motocross.update(dt);
   G.racing.update(dt);
   G.streetRaces.update(dt);

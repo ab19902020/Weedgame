@@ -253,13 +253,26 @@ export class Tiles {
     const bg = geoFrom(d.buildings, 'bA', 4);
     if (bg) this.addMesh(t, bg, this.mats.building, { cast: d.lod === 0 && this.budget?.shadow?.buildings !== false, receive: true }).name = 'buildings';
     // open water: a surface over the carved bed (lakes, rivers, brooks), drawn after the opaque world
-    if (d.water) {
+    // (v1.4.9) off the mainland (the island's coast tiles), the old map's water over a bed below sea level is in the
+    // sea: the ocean (island.js IslandOcean) draws it there, with its waves, surf and the boat's wake, so it's left out
+    // here (its surface, at the old river's levels, stood up to 2 m over the sea in places, hiding the surf and, in the
+    // shallows, a boat). Water over a bed above the sea (a river on the land) stays; swimming still uses the level grid.
+    let wIdx = d.water?.index;
+    if (wIdx && this.island) {
+      const [ix, iz] = d.key.split('_').map(Number), sea = this.island.seaY, P = d.water.position, D = d.water.depth;
+      if (!this.island.hasLand(ix, iz)) {
+        const keep = [], under = v => P[v * 3 + 1] - D[v] < sea - 0.05;
+        for (let i = 0; i < wIdx.length; i += 3) if (!(under(wIdx[i]) && under(wIdx[i + 1]) && under(wIdx[i + 2]))) keep.push(wIdx[i], wIdx[i + 1], wIdx[i + 2]);
+        wIdx = keep.length ? new Uint32Array(keep) : null;
+      }
+    }
+    if (d.water && wIdx) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.BufferAttribute(d.water.position, 3));
       const wn = new Float32Array(d.water.position.length); for (let i = 1; i < wn.length; i += 3) wn[i] = 1;
       wg.setAttribute('normal', new THREE.BufferAttribute(wn, 3));
       wg.setAttribute('wDepth', new THREE.BufferAttribute(d.water.depth, 1));
-      wg.setIndex(new THREE.BufferAttribute(d.water.index, 1));
+      wg.setIndex(new THREE.BufferAttribute(wIdx, 1));
       wg.computeBoundingSphere();
       const wm = this.addMesh(t, wg, this.mats.water, { receive: true });
       wm.renderOrder = 1;

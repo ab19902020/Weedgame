@@ -335,7 +335,7 @@ export class Controller {
   actions(dt){
     const G=this.G,B=G.brothers,a=B.actor[B.active],me=B.me,I=G.input;
     // (v1.1.4) on a board (boards.js) its own jump, tricks and grabs take the buttons
-    if(G.boards?.riding)return;
+    if(G.boards?.riding||G.boat?.driving)return;   // (v1.4.9: at a boat's helm, the pedals and the wheel only)
     // (v0.99.5) on foot, Space jumps too (it's the handbrake in a car)
     const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit');I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing

@@ -1,0 +1,349 @@
+// (v1.4.9) A boat you can take out: the 7.6 m centre-console sports boat (tools/boats/boats_blender.py, modelled in
+// Blender: www/props/boats/speedboat.glb), moored off the sandy beaches. Wade out to it and Use: you're at the
+// helm, stood at the leaning post behind the console. The pedals are the twin outboards' throttles (the brake
+// pedal, held at a standstill, goes astern), the wheel steers them.
+//
+// How it handles: a planing hull. From rest it ploughs, bow up and slow, the stern squatting, until it climbs over
+// its bow wave (about 6-9 m/s) and gets up on the plane, levels off and runs on to some 46 knots flat out. The
+// outboards steer by turning their thrust, so it turns sharpest with the power on; it banks into a turn and slides
+// out of a hard one at speed. It rides the same swell the sea's shader draws (seaHeight below is island.js's waveY
+// on the CPU), pitching and rolling over it, and off a crest at speed it leaves the water and slams back down.
+// The shallows stop it: run it up the beach and it grounds (reverse off). It leaves a wake (white water churned
+// up behind the props, the two arms of the V spreading out behind it), throws spray off the bow, and the engines
+// note rises and falls with the throttle (audio.js boatEngine).
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { U } from './env.js';
+import { COASTAL_BEACHES } from './island.js';
+import { WAKE, WAKE_CELL, WAKE_SIZE, wakeSplat } from './wakeMap.js';
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerpA = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+// the hull (speedboat.glb, in its own metres: the bow along +X, the water line at 0)
+export const BOAT = {
+  file: 'props/boats/speedboat.glb', stern: -3.6, bow: 4.0, beam: 2.5, draft: 0.42,
+  helm: { x: -0.98, y: 0.62 - 0.34 },   // where Cal stands, leant on the post: on the sole (0.62 over the keel; the water line's 0.34)
+  thrust: 9.6,          // m/s² flat out (two 300 hp outboards on 2.4 t)
+  drag: 0.0162,         // the planing hull's drag (s²/m): 9.6 m/s² of thrust against it settles at ~24 m/s
+  hump: 2.4,            // the extra drag of climbing over the bow wave, peaking at HUMP_U
+  astern: 0.35,         // astern is gentler
+};
+const HUMP_U = 6.5;
+const _qw = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0);
+// the beaches with a boat moored off them (the sandy ones)
+export const MOORINGS = ['beach-palmpoint', 'beach-sonning', 'beach-coral', 'beach-sunset', 'beach-twyford', 'beach-shurlock', 'beach-arborfield'];
+
+// the open sea's swell at (x, z) (island.js IslandOcean waveY, the same three trains), damped in the shallows as the
+// shader damps it; depth null: deep water
+export function seaHeight(x, z, t, rain = 0, depth = null) {
+  const p1 = x * 0.085 + z * 0.052 + t * 1.05, p2 = -x * 0.048 + z * 0.105 + t * 1.35, p3 = x * 0.16 - z * 0.11 + t * 1.75;
+  let amp = 0.52 + rain * 0.55;
+  if (depth != null) {
+    const ss = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    const shoal = ss(0.35, 2.3, depth) * (1 - ss(2.8, 7, depth));
+    amp *= 0.14 + 0.86 * ss(-0.15, 1.8, depth) + shoal * 0.16;
+  }
+  return (Math.sin(p1) * 0.55 + Math.sin(p2) * 0.3 + Math.sin(p3) * 0.15 + Math.sin(p1 * 2) * 0.1) * amp;
+}
+
+// ---------------------------------------------------------------- the wake: the boat's track, painted into the sea
+const WN = 96;   // points along it (one every 0.12 s: some 11 s of it)
+class Wake {
+  constructor(G) { this.G = G; this.pts = []; this.acc = 0; this.clean = true; }
+  // a point dropped behind the transom: where, the way the boat was going, how fast
+  add(x, z, dx, dz, u) { this.pts.unshift({ x, z, dx, dz, u, t: 0 }); if (this.pts.length > WN) this.pts.pop(); }
+  update(dt, b) {
+    const P = this.pts;
+    for (const q of P) q.t += dt;
+    while (P.length && P[P.length - 1].t > 11.5) P.pop();
+    if (b) {
+      this.acc += dt;
+      const u = Math.hypot(b.vx, b.vz);
+      if (this.acc > 0.12 && u > 1.2) {
+        this.acc = 0; const c = Math.cos(b.h), s = Math.sin(b.h);
+        this.add(b.x + c * (BOAT.stern - 0.3), b.z + s * (BOAT.stern - 0.3), c, s, u);
+      }
+    }
+    if (!P.length) { if (!this.clean) { WAKE.data.fill(0); WAKE.tex.needsUpdate = true; this.clean = true; } return; }
+    // the square follows the boat (in whole cells, so the foam doesn't swim)
+    const fx = b ? b.x : P[0].x, fz = b ? b.z : P[0].z, o = WAKE.origin.value;
+    o.set(Math.round(fx / WAKE_CELL) * WAKE_CELL - WAKE_SIZE / 2, Math.round(fz / WAKE_CELL) * WAKE_CELL - WAKE_SIZE / 2);
+    WAKE.data.fill(0);
+    // each point: the props' wash down the middle (widening, fading in a few seconds), and the V's arms either side,
+    // spreading at about a third of the boat's speed (the Kelvin angle, 19.5°) and fading slower; filled in between
+    // the points so the lines run on
+    for (let i = 0; i < P.length; i++) {
+      const q = P[i], nq = P[i + 1] || q, steps = Math.max(1, Math.ceil(Math.hypot(nq.x - q.x, nq.z - q.z) / 1.5));
+      for (let k = 0; k < steps; k++) {
+        const f = k / steps, x = q.x + (nq.x - q.x) * f, z = q.z + (nq.z - q.z) * f, age = q.t + (nq.t - q.t) * f;
+        const wash = (1 - Math.min(1, Math.max(0, (age - 0.4) / 4.2))) * Math.min(1, q.u / 4);
+        if (wash > 0.02) wakeSplat(x, z, 1.15 + age * 0.3, wash);
+        const arm = (1 - Math.min(1, Math.max(0, (age - 2.5) / 7.5))) * Math.min(1, (q.u - 2) / 7);
+        if (arm > 0.02) {
+          const w = 1.3 + Math.min(32, age * q.u * 0.36), px = -q.dz, pz = q.dx;
+          wakeSplat(x + px * w, z + pz * w, 1.3, arm * 0.8); wakeSplat(x - px * w, z - pz * w, 1.3, arm * 0.8);
+        }
+      }
+    }
+    WAKE.tex.needsUpdate = true; this.clean = false;
+  }
+}
+
+// ---------------------------------------------------------------- the boats
+export class Boat {
+  constructor(G) {
+    this.G = G; this.boats = []; this.placed = new Set(); this.tries = {}; this.src = null; this.loading = false; this.cur = null; this.t = 0;
+    this.wake = new Wake(G); this.wakeMap = WAKE;
+    this._ctl = { gas: 0, brake: 0, steer: 0 };
+  }
+  get driving() { return !!this.cur; }
+  load() {
+    if (this.src || this.loading) return this.src;
+    this.loading = true;
+    new GLTFLoader().load(BOAT.file, g => {
+      g.scene.traverse(n => {
+        if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; if (n.material?.transparent) { n.castShadow = false; n.material.side = THREE.DoubleSide; } }
+      });
+      this.src = g.scene;
+    }, undefined, e => { console.warn('boat', e); });
+    return null;
+  }
+  // a boat moored off each sandy beach (once the coast round it has loaded): the way out to sea, then out until the
+  // water's 2.8 m deep (out past where the waves stand up and break: you swim the last of the way out to it)
+  placeBoats() {
+    const G = this.G, T = G.tiles, sea = G.island?.seaY ?? 12, cam = G.camera.position;
+    for (const id of MOORINGS) {
+      if (this.placed.has(id)) continue;
+      const b = COASTAL_BEACHES.find(c => c.id === id); if (!b || Math.hypot(b.x - cam.x, b.z - cam.z) > 700) continue;
+      let best = null;
+      for (let k = 0; k < 16; k++) {
+        const a = k / 16 * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+        for (let s = 0; s < 400; s += 4) { const g = T.terrain(b.x + dx * s, b.z + dz * s); if (g == null) break; if (g < sea - 0.3) { if (!best || s < best.s) best = { s, dx, dz }; break; } }
+      }
+      if (!best) continue;
+      // out past the break (2.8 m of water), or, if the coast that far out hasn't loaded after some seconds of
+      // trying, where it's 1.1 m deep
+      let at = null, shallow = null, unknown = false;
+      for (let s = 0; s < 500; s += 1) {
+        const x = b.x + best.dx * s, z = b.z + best.dz * s, g = T.terrain(x, z); if (g == null) { unknown = true; break; }
+        if (!shallow && sea - g > 1.1) shallow = { x, z };
+        if (sea - g > 2.8) { at = { x, z }; break; }
+      }
+      const tries = this.tries[id] = (this.tries[id] || 0) + 1;
+      if (!at && unknown && tries < 600) continue;
+      at = at || shallow;
+      this.placed.add(id);
+      if (!at) continue;
+      // bow out to sea (open the throttle and you're away from the beach), a little way along from the beach's centre
+      // (out of the surf spot's way)
+      const h = Math.atan2(best.dz, best.dx);
+      const x = at.x - best.dz * 14, z = at.z + best.dx * 14;
+      this.boats.push({ id: 'boat-' + id, x, z, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x, z, h }, obj: null, wheel: null, props: [], spin: 0 });
+    }
+  }
+  objOf(b) {
+    if (b.obj) return b.obj;
+    const src = this.load(); if (!src) return null;
+    b.obj = src.clone(true); b.obj.rotation.order = 'YXZ';
+    b.wheel = b.obj.getObjectByName('wheel'); b.props = ['prop_L', 'prop_R'].map(n => b.obj.getObjectByName(n)).filter(Boolean);
+    if (b.wheel) b.wheel.userData.q0 = b.wheel.quaternion.clone();
+    this.G.scene.add(b.obj); return b.obj;
+  }
+  depth(x, z) { const g = this.G.tiles.terrain(x, z), sea = this.G.island?.seaY ?? 12; return g == null ? 30 : sea - g; }
+  // how far you are from the boat's hull (a line from its stern to its bow)
+  reach(b, x, z) {
+    const c = Math.cos(b.h), s = Math.sin(b.h), dx = x - b.x, dz = z - b.z;
+    const along = clamp(dx * c + dz * s, BOAT.stern, BOAT.bow);
+    return Math.hypot(dx - c * along, dz - s * along);
+  }
+  near(me) {
+    let best = null, bd = BOAT.beam / 2 + 1.6;
+    for (const b of this.boats) { const d = this.reach(b, me.x, me.z); if (d < bd && Math.abs(me.y - b.y) < 2.5) { bd = d; best = b; } }
+    return best;
+  }
+  // ---------------------------------------------------------------- the use button
+  prompt() {
+    const me = this.G.brothers.me; if (me.vehicle) return null;
+    if (this.cur) return { text: 'Leave boat' };
+    if (this.G.boards?.mode) return null;
+    return this.near(me) ? { text: 'Drive boat' } : null;
+  }
+  use() {
+    const G = this.G, me = G.brothers.me; if (me.vehicle) return false;
+    if (this.cur) { this.leave(); return true; }
+    if (G.boards?.mode) return false;
+    const b = this.near(me); if (!b) return false;
+    this.cur = b; me.swimming = false;
+    G.hud?.toast?.('At the helm: throttle to go, the brake held at a stop goes astern', 3);
+    G.audio?.boatEngine?.(0.05, 0, true);
+    return true;
+  }
+  leave() {
+    const G = this.G, B = G.brothers, me = B.me, b = this.cur; if (!b) return;
+    // over the side (the side nearer the shore if it's shallow): you're in the water beside it
+    const c = Math.cos(b.h), s = Math.sin(b.h);
+    let best = null;
+    for (const side of [1, -1]) {
+      const x = b.x - s * side * (BOAT.beam / 2 + 0.9) + c * -1, z = b.z + c * side * (BOAT.beam / 2 + 0.9) + s * -1, d = this.depth(x, z);
+      if (!best || d < best.d) best = { x, z, d };
+    }
+    me.x = best.x; me.z = best.z; me.y = G.tiles.ground(best.x, best.z, b.y + 1) ?? b.y; me.heading = b.h;
+    const a = B.actor[0]; a.pose = 'walk'; a.bank = 0; a.tiltX = 0; a.boardY = 0;
+    this.cur = null;
+    G.audio?.boatEngine?.(0, 0, false);
+  }
+  // ---------------------------------------------------------------- per frame
+  // (player.js) at the helm: this moves Cal; false when he isn't
+  control(dt, input) {
+    if (!this.cur) return false;
+    const c = input.driveControls(dt);
+    const ctl = this._ctl; ctl.gas = c.gas; ctl.brake = c.brake; ctl.steer = c.steer;
+    this.drive(this.cur, dt, ctl);
+    this.seat(dt);
+    return true;
+  }
+  drive(b, dt, ctl) {
+    const G = this.G, sea = G.island?.seaY ?? 12, t = U.t?.value ?? G.time, rain = U.rain?.value ?? 0;
+    const c = Math.cos(b.h), s = Math.sin(b.h), mine = b === this.cur;
+    let u = b.vx * c + b.vz * s, v = -b.vx * s + b.vz * c;
+    // the throttle: ahead with the accelerator; the brake slows, and held at a standstill goes astern
+    if (ctl.brake < 0.05 || Math.abs(u) > 1.2) b.asternHold = ctl.brake > 0.05 && b.astern ? b.asternHold : 0;
+    if (ctl.brake > 0.05 && Math.abs(u) < 1.2) b.asternHold = (b.asternHold || 0) + dt;
+    b.astern = ctl.brake > 0.05 && (b.asternHold > 0.35 || u < -0.3);
+    const thr = ctl.gas > 0.05 ? ctl.gas : b.astern ? -ctl.brake * BOAT.astern : 0;
+    b.thr = (b.thr || 0) + (thr - (b.thr || 0)) * Math.min(1, dt * 2.6);   // (the outboards' revs come up, not instant)
+    const air = b.air > 0;
+    // drag: the hull's (quadratic), the hump climbing over the bow wave, and the displacement hull's wash at low speed
+    // (gone once it's planing: off the throttle it settles and stops quickly); reversing ploughs the transom
+    const hump = BOAT.hump * Math.exp(-(((u - HUMP_U) / 3.2) ** 2));
+    // (the props slip at low speed: they bite properly once it's moving)
+    let a = air ? 0 : b.thr * BOAT.thrust * (0.6 + 0.4 * clamp(Math.abs(u) / 16, 0, 1));
+    const lin = 0.05 + 0.3 * (1 - clamp((Math.abs(u) - 4) / 6, 0, 1));
+    a -= Math.sign(u) * (BOAT.drag * u * u * (u < 0 ? 3 : 1) + (u > 0 ? hump : 0) + lin * Math.abs(u));
+    if (!air && ctl.brake > 0.05 && !b.astern && u > 0) a -= ctl.brake * 1.6;   // (pulled back to neutral: the hull settles hard)
+    u += a * dt;
+    // steering: the outboards turn their thrust, so it bites hardest with the power on; at speed the grip of the hull
+    // caps the turn (about 0.6 g)
+    const sp = Math.abs(u), steer = clamp(ctl.steer, -1, 1);
+    const bite = Math.min(1, 0.25 + sp / 5) * (0.55 + 0.45 * Math.abs(b.thr)) * Math.sign(u || 1);
+    const rMax = Math.min(0.75, 6.2 / Math.max(1, sp));
+    const rT = air ? b.r : steer * rMax * bite;
+    b.r += (rT - b.r) * Math.min(1, dt * (sp > 4 ? 3.2 : 1.8));
+    b.h += b.r * dt;
+    // sideways: the hull's grip holds it (less when it's light on the plane, none in the air); hard over, it slides
+    const grip = air ? 0.2 : sp > 9 ? 2.4 : 1.4;
+    v *= Math.exp(-grip * dt);
+    const c2 = Math.cos(b.h), s2 = Math.sin(b.h);
+    b.vx = u * c2 - v * s2; b.vz = u * s2 + v * c2;
+    // the shallows: the bow (or the stern, astern) can't go where the bottom's above the hull's draft
+    let nx = b.x + b.vx * dt, nz = b.z + b.vz * dt;
+    const ahead = u >= 0 ? BOAT.bow - 0.4 : BOAT.stern, tipX = nx + c2 * ahead, tipZ = nz + s2 * ahead;
+    const dTip = this.depth(tipX, tipZ);
+    if (dTip < BOAT.draft) {
+      const k = Math.abs(u);
+      b.vx *= -0.15; b.vz *= -0.15; nx = b.x; nz = b.z; b.r *= 0.3;
+      if (mine && k > 2.5 && !b.bumpT) { G.haptics?.crash?.(k); G.audio?.crash?.(b.x, b.z, Math.min(1, k / 12)); G.hud?.toast?.('Aground: reverse off', 1.5); }
+      b.bumpT = 0.6;
+    }
+    b.bumpT = Math.max(0, (b.bumpT || 0) - dt);
+    b.x = nx; b.z = nz;
+    // on the water: it heaves to the swell under its middle and pitches and rolls to it, sampled at its ends and its
+    // sides; the hull lifts and trims bow up climbing the hump, then settles flatter on the plane
+    const dep = this.depth(b.x, b.z);
+    const hw = k => seaHeight(b.x + c2 * k, b.z + s2 * k, t, rain, dep);
+    const hBow = hw(3.0), hStern = hw(-3.0), hMid = (hBow + hStern) / 2;
+    // (its right, starboard, is (-sin h, cos h): the game's +z is to the right looking along +x)
+    const hR = seaHeight(b.x - s2 * 1.1, b.z + c2 * 1.1, t, rain, dep), hL = seaHeight(b.x + s2 * 1.1, b.z - c2 * 1.1, t, rain, dep);
+    const plane = clamp((sp - 5) / 7, 0, 1);
+    const trimT = 0.13 * Math.exp(-(((u - HUMP_U) / 3.0) ** 2)) * Math.min(1, Math.abs(b.thr) * 1.6) + 0.035 * plane + (u < -0.5 ? -0.03 : 0);
+    b.trim += (trimT - b.trim) * Math.min(1, dt * 1.6);
+    const lift = plane * 0.16 - (1 - plane) * Math.min(0.12, Math.max(0, b.thr) * 0.14);   // (squats at the stern ploughing, rises planing)
+    const target = sea + hMid + lift;
+    // a spring to the water under it, gravity once it's off it (at speed it can leave a crest and come down hard)
+    if (b.y <= target + 0.02) {
+      if (mine && b.air > 0.25) { const k = Math.min(1, -b.vy / 6); G.haptics?.rumble?.(0.4 + 0.5 * k, 0.5 + 0.4 * k, 90 + 160 * k); this.splash(b, 0.6 + k, sea); }
+      b.air = 0;
+      b.vy += ((target - b.y) * 38 - b.vy * 7.5) * dt;
+    } else {
+      b.air = (b.air || 0) + dt;
+      b.vy -= 9.8 * dt;
+    }
+    b.y += b.vy * dt;
+    // its ends follow the water (planing, it bridges the shorter swell: the pitch eased), bow up as it trims
+    // (roll + is starboard down: the high side lifts it the other way)
+    const pitchW = Math.atan2(hBow - hStern, 6) * (1 - plane * 0.45), rollW = Math.atan2(hL - hR, 2.2) * 0.7;
+    const bank = clamp(b.r * sp * 0.022, -0.22, 0.22);   // (banked into the turn: + h turns to starboard)
+    const kp = Math.min(1, dt * (b.air ? 0.8 : 4));
+    b.pitch += (pitchW + b.trim - b.pitch) * kp;
+    b.roll += (rollW + bank - b.roll) * Math.min(1, dt * 3);
+    b.spin += b.thr * dt * 60;
+    b.steerVis = (b.steerVis || 0) + (steer - (b.steerVis || 0)) * Math.min(1, dt * 8);
+    // the spray off the bow and the props' wash, faster the more
+    const p = Math.random();
+    if (!b.air && sp > 4 && p < dt * (4 + sp * 0.6)) {
+      const side = Math.random() < 0.5 ? -1 : 1, bx = b.x + c2 * 1.6, bz = b.z + s2 * 1.6, ox = -s2 * side * 1.1, oz = c2 * side * 1.1;
+      G.breakables?.debris?.burst?.('drop', Math.round(3 + sp * 0.3), bx + ox, sea + hMid + 0.25, bz + oz, ox * (1.5 + sp * 0.12) + b.vx * 0.5, 1.4 + sp * 0.08, oz * (1.5 + sp * 0.12) + b.vz * 0.5, 0.8);
+      if (sp > 10 && Math.random() < 0.4) G.ocean?.spray?.emit(bx + ox * 1.5, sea + hMid + 0.4, bz + oz * 1.5, ox * 2 + b.vx * 0.4, 1.2, oz * 2 + b.vz * 0.4, 0.6, 2.4 + sp * 0.06, 0.9, 0.35);
+    }
+    if (!b.air && Math.abs(b.thr) > 0.15 && Math.random() < dt * 10) {
+      const sx = b.x + c2 * (BOAT.stern - 0.5), sz = b.z + s2 * (BOAT.stern - 0.5);
+      G.ocean?.spray?.emit(sx + (Math.random() - 0.5) * 1.2, sea + hMid + 0.15, sz + (Math.random() - 0.5) * 1.2, -c2 * 1.5 + b.vx * 0.3, 0.6, -s2 * 1.5 + b.vz * 0.3, 0.7, 2.2, 0.9, 0.25 * Math.abs(b.thr));
+    }
+    if (b !== this.cur) return;
+    G.U?.wake?.value.set(b.x, b.z, Math.min(1, 0.3 + sp * 0.1));
+    // the engines: revs with the throttle (and running free in the air), load with the speed
+    b.rev = clamp(0.12 + Math.abs(b.thr) * (b.air ? 1.05 : 0.8) + sp / 120, 0, 1.1);
+    G.audio?.boatEngine?.(b.rev, sp, true);
+    const H = G.haptics; if (H && Math.random() < dt * 4) H.rumble?.(0.04 + Math.abs(b.thr) * 0.12 + (b.bumpT ? 0.2 : 0), 0.06 + sp * 0.006, 120);
+  }
+  splash(b, k, sea) {
+    const G = this.G, c = Math.cos(b.h), s = Math.sin(b.h);
+    for (let i = 0; i < 3; i++) {
+      const along = 1 - i * 1.6, x = b.x + c * along, z = b.z + s * along;
+      for (const side of [-1, 1]) G.breakables?.debris?.burst?.('drop', Math.round(6 + 10 * k), x - s * side * 1.2, sea + 0.2, z + c * side * 1.2, -s * side * 2.5 * k, 2 + 2.5 * k, c * side * 2.5 * k, 1.4);
+      G.ocean?.spray?.emit(x, sea + 0.3, z, b.vx * 0.3, 1.5 * k, b.vz * 0.3, 1.2, 4 + 3 * k, 1.4, 0.45);
+    }
+  }
+  // Cal at the helm: stood at the leaning post, hands on the wheel ('ride' pose), swaying with the boat
+  seat(dt) {
+    const G = this.G, B = G.brothers, me = B.me, a = B.actor[0], b = this.cur;
+    const c = Math.cos(b.h), s = Math.sin(b.h), hx = BOAT.helm.x, hz = 0;
+    // (the helm's point on the pitched deck: its height, and how far along it now is)
+    const hy = BOAT.helm.y, cp = Math.cos(b.pitch), sp0 = Math.sin(b.pitch), along = hx * cp - hy * sp0;
+    const wx = b.x + c * along - s * hz, wz = b.z + s * along + c * hz, wy = b.y + hx * sp0 + hy * cp;
+    me.x = wx; me.z = wz; me.heading = b.h; me.swimming = false; me.y = wy;
+    a.x = wx; a.z = wz; a.y = wy; a.heading = b.h;
+    a.pose = 'ride'; a.act = null; a.bank = b.roll * 0.7; a.tiltX = -b.pitch * 0.6;
+    a.speed = 0; a.speedNow = 0; a.gaitSpeed = 0; a.running = false; a.t += dt;
+    const sp = Math.hypot(b.vx, b.vz); B.speedNow = sp;
+    // the camera: low behind it, further back and looking along its track the faster it goes
+    const mh = sp > 1 ? Math.atan2(b.vz, b.vx) : null;
+    B.followCam(dt, b.x, b.y + 2.3, b.z, 9.5 + Math.min(4, sp * 0.16), mh, 1.4 + Math.min(1.4, sp / 14), 0.2);
+  }
+  update(dt) {
+    const G = this.G, B = G.brothers; if (!B) return;
+    this.t += dt;
+    this.placeBoats();
+    const sea = G.island?.seaY ?? 12, t = U.t?.value ?? G.time, rain = U.rain?.value ?? 0, cam = G.camera.position, me = B.me;
+    // at the helm: a car, a hold by the police or being knocked down ends it
+    if (this.cur && (me.vehicle || G.wanted?.holding?.())) this.leave();
+    for (const b of this.boats) {
+      const d = Math.hypot(b.x - cam.x, b.z - cam.z);
+      if (b !== this.cur) {
+        // moored: it drifts back to its mooring and rides the swell; a boat left out at sea goes home once you're away
+        if (Math.hypot(b.x - b.home.x, b.z - b.home.z) > 40 && d > 400) Object.assign(b, { x: b.home.x, z: b.home.z, h: b.home.h, vx: 0, vz: 0, r: 0 });
+        if (d < 450) this.drive(b, dt, { gas: 0, brake: 0, steer: 0 });
+      }
+      if (d > 600) { if (b.obj) b.obj.visible = false; continue; }
+      const o = this.objOf(b); if (!o) continue;
+      o.visible = true;
+      o.position.set(b.x, b.y, b.z);
+      o.rotation.set(b.roll, -b.h, b.pitch, 'YXZ');
+      if (b.wheel) b.wheel.quaternion.copy(b.wheel.userData.q0).multiply(_qw.setFromAxisAngle(_X, -(b.steerVis || 0) * 2.2));   // (about its column)
+      for (const p of b.props) p.rotation.x = b.spin;
+    }
+    // (the engine sound is only the boat you're driving; drive() above on a moored one doesn't play it)
+    if (!this.cur) G.audio?.boatEngine?.(0, 0, false);
+    this.wake.update(dt, this.cur);
+  }
+}

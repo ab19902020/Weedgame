@@ -686,6 +686,32 @@ export class Audio {
       s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(); this._jet = { g, f }; }
     const t = this.ctx.currentTime; this._jet.g.gain.setTargetAtTime(k * k * 0.55, t, 0.8); this._jet.f.frequency.setTargetAtTime(260 + k * 380, t, 0.8);
   }
+  // (v1.4.9) the boat's twin outboards (boat.js): two V8s a touch out of step (the beat between them), a sub an octave
+  // down, through a low pass that opens with the revs; under them the hull's rush through the water, louder with the
+  // speed. rev 0..1.1 (idle to flat out), sp m/s; on false fades it out
+  boatEngine(rev, sp, on) {
+    if (!this.ctx || !this.on) return;
+    if (!this._boat) {
+      if (!on) return;
+      const A = this.ctx, mk = (type, g0) => { const o = A.createOscillator(); o.type = type; const g = A.createGain(); g.gain.value = g0; o.connect(g); o.start(); return { o, g }; };
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; f.Q.value = 2.2;
+      const out = A.createGain(); out.gain.value = 0; f.connect(out); out.connect(this.engineBus);
+      const e1 = mk('sawtooth', 0.32), e2 = mk('sawtooth', 0.28), sub = mk('triangle', 0.5);
+      for (const e of [e1, e2, sub]) e.g.connect(f);
+      const n = A.sampleRate * 2, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0); let last = 0;
+      for (let i = 0; i < n; i++) { last = last * 0.6 + (Math.random() * 2 - 1) * 0.4; d[i] = last; }
+      const ns = A.createBufferSource(); ns.buffer = b; ns.loop = true; const nf = A.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 900; nf.Q.value = 0.6;
+      const ng = A.createGain(); ng.gain.value = 0; ns.connect(nf); nf.connect(ng); ng.connect(this.engineBus); ns.start();
+      this._boat = { f, out, e1, e2, sub, ng, nf };
+    }
+    const B = this._boat, t = this.ctx.currentTime, r = Math.max(0, Math.min(1.1, rev));
+    // a V8 fires four times a revolution: 650 rpm at idle (43 Hz) to 6000 flat out (400 Hz)
+    const hz = (650 + r * 5000) / 60 * 4;
+    B.e1.o.frequency.setTargetAtTime(hz, t, 0.08); B.e2.o.frequency.setTargetAtTime(hz * 1.012, t, 0.08); B.sub.o.frequency.setTargetAtTime(hz / 2, t, 0.08);
+    B.f.frequency.setTargetAtTime(240 + r * 1500, t, 0.1);
+    B.out.gain.setTargetAtTime(on ? 0.1 + r * 0.16 : 0, t, on ? 0.15 : 0.4);
+    B.ng.gain.setTargetAtTime(on ? Math.min(0.35, sp * 0.016) : 0, t, 0.3); B.nf.frequency.setTargetAtTime(600 + sp * 40, t, 0.3);
+  }
   // (v0.90) Dead Eye and Focus Drive: the world muffled, a heartbeat under it (slower and heavier in Dead Eye), a rush in
   // as it starts and a rush back out as it ends
   updateSlowmo(G, t) {

@@ -354,7 +354,7 @@ export class Hud {
     const TX=G.taxis, job=TX?.job, cabRide=!!TX?.riding, cabHere=!inCar&&job?.stage==='waiting'&&Math.hypot(job.v.x-me.x,job.v.z-me.z)<job.v.def.W/2+3.2, hail=!inCar&&!near&&!door&&!boardable&&TX?.hailCab;
     // someone's car or bike to take (carjack.js)
     const jack=!inCar&&!near&&!door&&!boardable&&!hail&&!cabHere&&G.carjack?.near, jackText=jack?({escooter:'Take scooter',moped:'Take moped',bicycle:'Take bike',bmx:'Take BMX',ebike:'Take bike',motorcycle:'Take motorbike',dirtbike:'Take motorbike'}[jack.model]||'Steal car'):'';
-    const brd=!inCar?G.boards?.prompt?.():null;   // (v1.1.4) a skateboard or a surfboard (boards.js)
+    const brd=!inCar?(G.boat?.prompt?.()||G.boards?.prompt?.()):null;   // (v1.4.9: or a boat, boat.js)   // (v1.1.4) a skateboard or a surfboard (boards.js)
     const deal=!inCar&&!brd&&!door&&!!G.dealers?.claims?.(near);   // (v1.3.4) a car for sale in front of you (dealers.js)
     const useText=brd?brd.text:deal?'View car':cabRide?'Stop here':cabHere?(job.kind==='kerb'?'Get in (Kerb)':'Get in (taxi)'):hail?'Hail taxi':jack?jackText:giveUp?'Give up':G.transit.ride?(G.transit.currentStop()?'Alight':'Request stop'):door&&!near?door.text:fishAt?fishAt.text:boardable?'Board':waiting||(inCar?(burningCar?'Get out!':'Exit'):near&&(near.burning||near.burnt)?(near.burning?'On fire!':'Burnt out'):near?.owner?'Get in ('+near.owner+"'s)":near?'Get in':me.inside?'Indoors':'Get in');
     const use=this.el('bUse');
@@ -364,7 +364,7 @@ export class Hud {
     use.classList.toggle('dim',!ready); use.classList.toggle('ready',!!(near||boardable||door||deal)&&!inCar);
     if (use._burn !== burningCar) { use._burn = burningCar; use.classList.toggle('burn', burningCar); }
     // on foot: stick and actions; driving: wheel (or arrows) and pedals; riding a bus or train: just the stop button
-    const ride=!!G.transit.ride||cabRide, drive=inCar&&!ride, steer=this.menu?.settings?.steering||'Steering wheel';
+    const ride=!!G.transit.ride||cabRide, drive=(inCar&&!ride)||!!G.boat?.driving, steer=this.menu?.settings?.steering||'Steering wheel';
     I.driving=drive; I.steering=steer;
     // handling: Easy (traction and stability control, ABS, steering assist; the default) or Realistic (carPhysics.js)
     I.assists=/^Realistic/.test(this.menu?.settings?.handling||'')?0:1;
@@ -387,7 +387,9 @@ export class Hud {
       // (v1.3.5) on a dirt bike: the lean and trick buttons; the handbrake moves down by the brake, where the horn was
       { const mx=v?.model==='dirtbike'; if(driveEl._mx!==mx){ driveEl._mx=mx; driveEl.classList.toggle('mx',mx); for(const id of ['bLeanF','bLeanB','bTrick'])this.el(id).hidden=!mx; this.el('bHorn').hidden=mx; if(mx)this.mxTip(); } }
       const nb=this.el('bNeon'), hasN=!!(v?.custom?.neon>0); if(nb.hidden!==!hasN) nb.hidden=!hasN; if(hasN){ const on=!v.neonOff; if(nb._on!==on){ nb._on=on; nb.setAttribute('aria-pressed',String(on)); nb.classList.toggle('activeBeam',on);} }
-      const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
+      // (v1.4.9: at a boat's helm, in knots)
+      const bt=G.boat?.cur,mph=Math.round(bt?Math.hypot(bt.vx,bt.vz)*1.944:Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');
+      { const u=bt?'KNOTS':'MPH', sm=sp._sm ||= sp.querySelector('small'); if(sm.textContent!==u)sm.textContent=u; }sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;
       { const gi = sp._gi ||= sp.querySelector('i'), g = v?.ph?.gear<0?'R':v?.ph?(Math.abs(v.sp)<0.3&&!c.gas?'N':String(v.ph.gear)):''; if (gi.textContent !== g) gi.textContent = g; }
       const st=(c.steer*110).toFixed(1)+'deg';if(I.wheelEl._st!==st){I.wheelEl._st=st;I.wheelEl.style.setProperty('--steer',st);}   // (only when it turns)

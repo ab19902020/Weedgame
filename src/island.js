@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { swashSize, swashFront, swashPhase, swashRun } from './seaSwash.js';
 import { SeaSpray } from './seaSpray.js';
+import { WAKE, WAKE_N, WAKE_SIZE } from './wakeMap.js';
 import { U, noiseTex, cloudShadow, skyColor } from './env.js';
 import { coastSection } from './coastProfile.js';
 import { CoastDepthGrid, DEPTH_N, DEPTH_SIZE } from './coastDepth.js';
@@ -881,7 +882,13 @@ export class IslandOcean {
     // Animated foam whitecaps on wave crests + fine chop shimmer
     const swellCrest = smoothstep(0.45, 0.85, w1.add(w2)).mul(waveFade).mul(0.16).mul(smoothstep(.45,.7,tear2));
     const foamNoise = smoothstep(0.74, 0.9, h0).mul(0.3).mul(smoothstep(.4,.75,tear2));
-    const crest=clamp(swellCrest.add(foamNoise.mul(smoothstep(1,8,depth))).add(shoreFoam),0,.92);
+    // (v1.4.9) the boat's wake (wakeMap.js, boat.js): its foam, four texels mixed by hand as the depth is, torn up
+    const wuv=p.xz.sub(WAKE.origin).div(WAKE_SIZE), wIn=step(0,wuv.x).mul(step(wuv.x,1)).mul(step(0,wuv.y)).mul(step(wuv.y,1));
+    const wc=clamp(wuv,0,1).mul(WAKE_N).sub(.5), wc0=floor(wc), wf=fract(wc);
+    const wt=o=>texture(WAKE.tex,clamp(wc0.add(o).add(.5).div(WAKE_N),0,1)).r;
+    const wakeF=mix(mix(wt(vec2(0,0)),wt(vec2(1,0)),wf.x),mix(wt(vec2(0,1)),wt(vec2(1,1)),wf.x),wf.y).mul(wIn);
+    const wakeFoam=wakeF.mul(smoothstep(.12,.5,tear.mul(.5).add(tear2.mul(.5)).add(wakeF.mul(.5)).sub(.1))).mul(1.1);   // (solid by the props, torn at the edges)
+    const crest=clamp(swellCrest.add(foamNoise.mul(smoothstep(1,8,depth))).add(shoreFoam).add(wakeFoam),0,.92);
     const day = float(1).sub(U.night.mul(0.85));
     const lit = vec3(U.sunCol).mul(max(U.sunDir.y, 0).mul(0.95)).mul(float(1).sub(U.cover.mul(0.5))).add(skyColor(vec3(0, 1, 0)).mul(0.65)).mul(day).add(0.03);
     // (v1.4.9) the light through a wave as it stands up: the crest goes a clear green-blue, looking towards the sun most

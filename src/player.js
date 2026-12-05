@@ -67,10 +67,12 @@ export class Brothers {
       return;
     }
     // (v1.1.4) on a skateboard or a surfboard, boards.js moves him
-    if (veh) this.drive(dt, input, veh); else if (!G.boards?.control(dt, input)) this.walk(dt, input);
+    // (v1.4.9) at a boat's helm, boat.js does
+    if (veh) this.drive(dt, input, veh); else if (!G.boat?.control(dt, input) && !G.boards?.control(dt, input)) this.walk(dt, input);
     if (input.consume('camera')) this.cycleCamera(!!veh);
     if (input.consume('use')) {
-      if (!veh && G.boards?.use()) { /* took, rode, stepped off or put down a board */ }
+      if (!veh && G.boat?.use()) { /* took the helm of a boat, or left it */ }
+      else if (!veh && G.boards?.use()) { /* took, rode, stepped off or put down a board */ }
       else if (!veh && G.wanted?.canGiveUp() && !this.nearestVehicle()) G.wanted.giveUp();
       else if (!veh && G.dealers?.use()) { /* (v1.3.4) a car for sale on a dealer's forecourt: its listing (dealers.js) */ }
       else if(!G.interiors?.use())this.toggleVehicle();
