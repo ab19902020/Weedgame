@@ -109,7 +109,8 @@ function build(list) {
         pos.push(cx + ux * a * hw + nx * d * hd, cy + yv * hh, cz + uz * a * hw + nz * d * hd);
         nrm.push(ux * f[4] + nx * f[6], f[5], uz * f[4] + nz * f[6]);
       }
-      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      if (ux * nz - uz * nx < 0) idx.push(k, k+2, k+1, k, k+3, k+2);
+      else idx.push(k, k+1, k+2, k, k+2, k+3);
     }
     void b;
   };

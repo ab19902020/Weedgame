@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import {Ladders} from '../../../src/ladders.js';
 import {Parkour} from '../../../src/parkour.js';
 import {Tiles} from '../../../src/tiles.js';
 import {planTownInfill} from '../../../src/streetDressing.js';
@@ -61,4 +63,24 @@ test('running jump lands on the opposite shop and walking off lands on the alley
   me.x=8;
   for(let i=0;i<100;i++)pk.vertical(me,pk.floor(me.x,0,me.y),dt);
   assert.equal(me.y,0);
+});
+
+test('ladder faces point outwards and streamed replacements release the old ladder',()=>{
+  const scene=new THREE.Scene(), tiles={tiles:new Map(),listeners:[],
+    insideBuilding:()=>null,ground:()=>12};
+  const ladders=new Ladders({scene,tiles});
+  for(const P of [[0,0,8,0,8,6,0,6],[0,0,0,6,8,6,8,0]]){
+    const tile={key:'0_0',lod:0,col:{P,col:[0,4,19,12],meta:[6,3,0,0,0,0,6,0,7]}};
+    ladders.onLoad(tile);
+    assert.equal(ladders.count,1);
+    const geo=scene.children[0].geometry, tri=geo.index.array;
+    const pt=i=>new THREE.Vector3().fromBufferAttribute(geo.attributes.position,i);
+    for(let i=0;i<tri.length;i+=3){
+      const a=pt(tri[i]),b=pt(tri[i+1]),c=pt(tri[i+2]);
+      const normal=new THREE.Vector3().fromBufferAttribute(geo.attributes.normal,tri[i]);
+      assert.ok(b.sub(a).cross(c.sub(a)).dot(normal)>0);
+    }
+    ladders.onLoad({key:tile.key,lod:1});
+    assert.equal(scene.children.length,0);assert.equal(ladders.count,0);
+  }
 });
