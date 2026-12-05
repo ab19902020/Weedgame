@@ -12,6 +12,7 @@
 // The places' own code (robbery.js, bank.js, restaurants.js, techShop.js, prison.js) goes on moving its people; this
 // runs after it each frame and has the last word on anyone hurt or frightened (where they are, how they stand).
 const RUN = 3.4;
+const FORGET = ['dead', 'deadT', 'react', 'impact', 'hp', 'fall', 'brace', 'fallT', 'wound', 'scared', 'scareT', 'run', 'runBest', 'runT', 'onPhone', 'indoor', 'floorY', '_x', '_z', 'reactT', 'reactPose', 'reactHeading', 'thenFlee', 'fled', '_goreT'];
 
 export class IndoorHurt {
   constructor(G, interiors) { this.G = G; this.I = interiors; this.list = new Set(); this.hot = new Set(); }
@@ -109,8 +110,8 @@ export class IndoorHurt {
   // out of the door, or the body taken away: gone, and nothing of it left on them (the bank sends the same figure back
   // in later as a new customer, bank.js)
   forget(a) {
-    for (const k of ['dead', 'deadT', 'react', 'impact', 'hp', 'fall', 'brace', 'fallT', 'wound', 'scared', 'scareT', 'run', 'runBest', 'runT', 'onPhone', 'indoor', 'floorY', '_x', '_z', 'reactT', 'reactPose', 'reactHeading', 'thenFlee', 'fled', '_goreT']) delete a[k];
-    if (!a.kind) delete a.officer;
+    for (const k of FORGET) a[k] = undefined;   // (v1.4.8: cleared, not deleted: delete turns the object into a slow dictionary)
+    if (!a.kind) a.officer = undefined;
     a.gone = true; a.visible = false; a.pose = 'idle'; a.speedNow = 0;
     this.list.delete(a);
   }

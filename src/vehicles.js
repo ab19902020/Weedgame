@@ -769,11 +769,26 @@ export class VehicleRenderer {
     this.feet.visible = this.feet.count > 0; if (this.feet.visible) this.feet.instanceMatrix.needsUpdate = true;
     this.heroCars?.finish();
     this.cockpit?.finish();
+    // (v1.4.8) three.js builds an instanced mesh's shader for that mesh alone (its uuid is in the cache key), on the frame
+    // it's first drawn: a car model loaded after the warm-up (warmup, app.js), or its far body, was built the moment
+    // the first one came into view (50-110 ms on a desktop). Each one not drawn yet is drawn once, one a frame, as a
+    // single car shrunk to nothing (no triangle has any area: nothing on screen or in the shadows), so it's built then
+    const primed = this._primed ||= new WeakSet();
+    let prime = 1;
     for (const k in MODELS) {
       if (!this.meshes[k]) continue;
       this.meshes[k].castShadow = this.shadowsOn && !!hasShadow[k];
       commit(this.meshes[k], counts[k]);
       if (this.far[k] !== this.meshes[k]) commit(this.far[k], countsFar[k]);
+      for (let j = 0; j < 2; j++) {
+        const m = j ? this.far[k] : this.meshes[k];
+        if (!m || (j && m === this.meshes[k]) || primed.has(m)) continue;
+        if (m.count) { primed.add(m); continue; }
+        if (!prime) continue;
+        prime--; primed.add(m);
+        m.instanceMatrix.array.fill(0, 0, 16); commit(m, 1);
+        if (!j) m.castShadow = this.shadowsOn;
+      }
     }
     this.wheels.count = wn; this.wheels.visible = wn > 0;
     if (wn) {

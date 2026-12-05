@@ -453,6 +453,9 @@ export class Breakables {
     const G = this.G;
     for (let k = this.moving.length - 1; k >= 0; k--) {
       const o = this.moving[k];
+      // (v1.4.8) its tile replaced (a nearer or farther level of detail) or gone: its trees' and bushes' meshes may be
+      // another tile's now (tiles.js takeInstances), so nothing more is written into them
+      if ((o.inst || o.im) && o.t && G.tiles.tiles.get(o.t.key) !== o.t) { this.moving.splice(k, 1); continue; }
       o.age += dt;
       if (o.kind === 'topple') { if (this.stepTopple(o, dt)) this.moving.splice(k, 1); }
       else if (o.kind === 'toss') { if (this.stepToss(o, dt)) this.moving.splice(k, 1); }

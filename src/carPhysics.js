@@ -311,10 +311,15 @@ export class CarDynamics {
     const G = this.G, c = this.cand; c.length = 0;
     const r = v.def.L / 2 + 2 + Math.hypot(v.ph.vx, v.ph.vz) * dt;
     const BD = G.buildingDamage && G.buildingDamage.list.length ? G.buildingDamage : null;
+    // (v1.4.8) the building records from a pool, refilled each call: a new object for every wall near every driven car,
+    // every frame, was the physics' garbage. (Read only in this frame's collide(); nothing keeps one.)
+    const pool = this._bPool ||= []; let pi = 0;
     G.tiles.buildingsNear(v.x, v.z, r, (P, s, n, top, base, meta, bi) => {
       if (v.y > top - 0.35 || base > v.y + 1.6) return;
       // (with the building's details, for a crash through its wall; and the holes already in it, which a car can go into)
-      c.push({ k: n === 2 ? 'wall' : 'poly', P, s, n, top, base, meta, bi, bd: BD && n > 2 ? BD.forRing(P, s) : null });
+      const o = pool[pi] || (pool[pi] = { k: '', P: null, s: 0, n: 0, top: 0, base: 0, meta: null, bi: 0, bd: null }); pi++;
+      o.k = n === 2 ? 'wall' : 'poly'; o.P = P; o.s = s; o.n = n; o.top = top; o.base = base; o.meta = meta; o.bi = bi; o.bd = BD && n > 2 ? BD.forRing(P, s) : null;
+      c.push(o);
     });
     // lamp posts, trees, street furniture, hedges, fences and garden walls: breakables.js decides what gives way
     if (G.breakables) G.breakables.gather(v.x, v.z, v.y, r, c);

@@ -343,7 +343,7 @@ export class CashVans {
           const ctl = this.driver(c, dt);
           G.carDyn.drive(v, dt, ctl); G.carDyn.flush(v);
           v.steerVis = v.steer; v.brake = ctl.brake > 0.1; v.reversing = v.sp < -0.5;
-          G.events.emit('vehicleSweep', { v, x: v.x, z: v.z, speed: Math.abs(v.sp) });
+          { const e = this._sweepE ||= { v: null, x: 0, z: 0, speed: 0 }; e.v = v; e.x = v.x; e.z = v.z; e.speed = Math.abs(v.sp); G.events.emit('vehicleSweep', e); }   // (v1.4.8: one payload, reused)
         }
       } else if (c.state === 'stopping') {
         c.stopT += dt;

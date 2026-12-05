@@ -316,8 +316,10 @@ class GB {
     this.tris++;
   }
   // geometry per material
-  meshes() {
-    const M = materials(), out = [];
+  meshes() { return [...this.meshSteps()]; }
+  // (v1.4.8) one mesh at a time (buildInteriorSteps)
+  *meshSteps() {
+    const M = materials();
     for (const [mat, b] of this.bufs) {
       if (!b.p.length) continue;
       const g = new THREE.BufferGeometry();
@@ -328,9 +330,8 @@ class GB {
       const m = new THREE.Mesh(g, M[mat] || M.plain);
       m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
       if (mat === 'glass' || mat === 'frosted') m.renderOrder = 2;
-      out.push(m);
+      yield m;
     }
-    return out;
   }
 }
 
@@ -365,6 +366,13 @@ export function loadFurniture(json) {
 }
 export const furniture = () => FURN;
 export function buildInterior(P) {
+  const it = buildInteriorSteps(P); let r;
+  while (!(r = it.next()).done);
+  return r.value;
+}
+// (v1.4.8) the same, a piece at a time (a room's floor and ceiling, a level's walls, the stairs, a few pieces of
+// furniture): interiors.js builds the rooms you see through a shop window over a few frames, not 10-40 ms in one
+export function* buildInteriorSteps(P) {
   const gb = new GB(), M = materials();
   const style = P.style, trap = style.trap;
   const dim = trap ? 0.8 : 1;
@@ -389,22 +397,28 @@ export function buildInterior(P) {
         gb.quad('plain', [x0, top, y1], [0, 0, y0 - y1], [0, hh, 0], r.ceil); gb.quad('plain', [x1, top, y0], [0, 0, y1 - y0], [0, hh, 0], r.ceil);
       }
       lights(gb, r, lv, top, style);
+      yield 'room';
     }
     // walls
     for (const s of lv.walls) drawWall(gb, P, lv, s, H, top);
     // stair rails up here
     for (const rl of lv.rails) if (rl.top) rail(gb, rl, H, 0.92, style);
+    yield 'walls';
   }
   for (const st of P.stairs) stairs(gb, P, st);
+  yield 'stairs';
+  let n = 0;
   for (const it of P.items) {
+    if (++n % 3 === 0) yield 'items';
     const lv = P.levels[it.lv];
     const r = lv.rooms.find(q => it.x >= q.x0 && it.x <= q.x1 && it.y >= q.y0 && it.y <= q.y1) || lv.rooms[0];
     gb.ctx = lightOf(r, lv.h, dim * (r.light ?? 1));
     const f = { x: it.x, y: it.y, rot: it.rot || 0, h: lv.h + (it.base || 0) };
     (ITEM[it.type] || ITEM.box)(gb, it, f, P);
   }
+  yield 'items';
   const group = new THREE.Group();
-  for (const m of gb.meshes()) group.add(m);
+  for (const m of gb.meshSteps()) { group.add(m); yield 'mesh'; }
   group.userData.tris = gb.tris;
   return group;
 }

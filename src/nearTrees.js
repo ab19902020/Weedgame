@@ -87,7 +87,8 @@ export class NearTrees {
   follow() {
     let dirty = null;
     for (const e of this.list) {
-      const A = e.t.treeMesh.trunks.instanceMatrix.array, o = e.i * 16;
+      const T = e.t.treeMesh; if (!T) continue;   // (its tile gone: the next rebuild drops it)
+      const A = T.trunks.instanceMatrix.array, o = e.i * 16;
       if (A[o] + A[o + 1] * 3 + A[o + 5] * 5 + A[o + 12] * 7 + A[o + 13] * 11 === e.sig) continue;
       this.place(e); (dirty ||= new Set()).add(e.im);
     }

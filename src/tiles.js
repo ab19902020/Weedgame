@@ -15,6 +15,31 @@ const TILE = 256, NT = 65;
 // spot as each tile streamed in, and the whole array went up to the GPU again every frame though trees never move.
 // As attributes, every tile's trees share one shader, and the matrices go up once (and again only when one changes).
 function instances(geo, mat, n) { const im = new THREE.InstancedMesh(geo, mat, n); im.userData.attrInstancing = true; return im; }
+// (v1.4.8) ...and kept when their tile goes, for the next tile in: three.js keys an instanced mesh's built shader to the
+// mesh itself (RenderObject.getMaterialCacheKey adds the object's uuid), so every new tile's trees, bushes and lamps
+// had their node graphs built again on the frame the tile came in (15-35 ms each on a desktop, more on a phone; the
+// GPU program itself was shared). A mesh taken from the pool is already built. Pooled by geometry and material, in
+// power-of-two sizes (a mesh draws only its count; the rest of its buffer is unused)
+const POOL_MAX = 24;
+function poolKey(geo, mat, cap) { return geo.id + ':' + mat.id + ':' + cap; }
+export function takeInstances(pool, geo, mat, n) {
+  let cap = 16; while (cap < n) cap *= 2;
+  const im = pool.get(poolKey(geo, mat, cap))?.pop();
+  if (!im) { const m = instances(geo, mat, cap); m.userData.poolCap = cap; m.count = n; return m; }
+  im.count = n; im.visible = true; im.castShadow = false; im.receiveShadow = false;
+  im.userData._cast = undefined;   // (perf.js: what it casts, read afresh)
+  im.boundingBox = null; im.boundingSphere = null;
+  im.instanceMatrix.needsUpdate = true;   // (all of it written again by the new tile)
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  return im;
+}
+export function giveInstances(pool, im) {
+  const cap = im.userData.poolCap; if (!cap) return false;
+  const k = poolKey(im.geometry, im.material, cap), l = pool.get(k) || (pool.set(k, []), pool.get(k));
+  if (l.length >= POOL_MAX) return false;
+  im.removeFromParent(); l.push(im);
+  return true;
+}
 
 // (v1.2.8) the station platforms and the added deck sources, onto out (Tiles.addDecks)
 // the rendered road/pavement/deck heights under (px, pz) from tile t and the eight round it (vehicleGround)
@@ -44,6 +69,7 @@ export class Tiles {
     this.R0 = opts.r0 ?? 400; this.R1 = opts.r1 ?? 1150;
     this.exists = new Set(manifest.tiles);
     this.tiles = new Map();      // key -> {lod, group, data, slot}
+    this.imPool = new Map();     // (v1.4.8) trees, bushes and lamps of tiles gone, for tiles coming (takeInstances)
     this.pending = new Map();    // key -> lod requested
     this.inflight = 0; this.maxInflight = opts.inflight ?? 3;
     this.freeSlots = Array.from({ length: 256 }, (_, i) => i);
@@ -266,8 +292,8 @@ export class Tiles {
   }
   addTrees(t, tr) {
     const n = tr.length / 4; if (!n) return;
-    const crowns = instances(this.crownGeo, this.mats.crown, n);
-    const trunks = instances(this.trunkGeo, this.mats.trunk, n);
+    const crowns = takeInstances(this.imPool, this.crownGeo, this.mats.crown, n);
+    const trunks = takeInstances(this.imPool, this.trunkGeo, this.mats.trunk, n);
     const m = this._m, q = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
     const PAL = [[0.44, 0.64, 0.34], [0.56, 0.72, 0.33], [0.48, 0.67, 0.39], [0.74, 0.38, 0.31], [0.28, 0.54, 0.32]];
@@ -307,7 +333,7 @@ export class Tiles {
   addBushes(t, b) {
     const n = b.length / 8, q = this.budget?.bushes ?? 1;
     const keep = q >= 1 ? n : Math.floor(n * q); if (!keep) return;
-    const im = instances(this.bushGeo, this.mats.crown, keep);
+    const im = takeInstances(this.imPool, this.bushGeo, this.mats.crown, keep);
     t.bushMesh = im; t.bushPos = [];
     const m = this._m, qq = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints: shrub green, fresh green, dark privet/laurel (hedges), copper-leaved, gorse, flowering
@@ -334,7 +360,7 @@ export class Tiles {
   }
   addLamps(t, lp) {
     const n = lp.length / 4; if (!n) return;
-    const im = instances(t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
+    const im = takeInstances(this.imPool, t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
     const m = this._m, q = this._q, s = this._s.set(1, 1, 1), p = this._p, up = this._up;
     t.lamps = [];
     for (let i = 0; i < n; i++) {
@@ -660,12 +686,15 @@ export class Tiles {
   }
   disposeTile(t, keepSlot) {
     this.scene.remove(t.group);
-    t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    const kept = this._kept ||= []; kept.length = 0;
+    t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) { if (o.userData.poolCap) kept.push(o); else o.dispose(); } });
+    for (const o of kept) if (!giveInstances(this.imPool, o)) o.dispose();   // (pooled for the next tile: takeInstances)
+    kept.length = 0;
     if (t._aslot && this._aslotPool.length < 32) { this._aslotPool.push(t._aslot); t._aslot = null; }
     if (t.signs && this.signAtlas) for (const s of t.signs) this.signAtlas.free(s);
     this.unregisterCollision(t);
     if (t.lod === 0 && t.data?.decks && this.net && this.net.sagDeck) for (const j of t.data.decks) { const n = (this.net.sagDeck.get(j) || 0) - 1; if (n > 0) this.net.sagDeck.set(j, n); else this.net.sagDeck.delete(j); }
-    t.treeMesh = null; t.bushMesh = null; t.bushPos = null; t.trees = null; t.lamps = null; t.driveSurface = null;
+    t.treeMesh = null; t.bushMesh = null; t.lampMesh = null; t.bushPos = null; t.trees = null; t.lamps = null; t.driveSurface = null;
     if (!keepSlot && t.slot != null) this.freeSlots.push(t.slot);
   }
 }

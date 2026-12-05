@@ -292,7 +292,7 @@ export class Brothers {
     if (hit > 2) this.cam.shake = Math.max(this.cam.shake || 0, Math.min(1, hit / 14));
     if (hit > 11) G.slowmo = Math.max(G.slowmo || 0, Math.min(0.3, 0.1 + (hit - 11) * 0.02));   // a big hit: the moment stretches
     // pedestrians
-    G.events.emit('vehicleSweep', { v, x: v.x, z: v.z, speed: Math.abs(v.sp) });
+    { const e = this._sweepE ||= { v: null, x: 0, z: 0, speed: 0 }; e.v = v; e.x = v.x; e.z = v.z; e.speed = Math.abs(v.sp); G.events.emit('vehicleSweep', e); }   // (v1.4.8: one payload, reused)
     const ph = v.ph;
     v.brake = ph.brk > 0.05 || (ph.hb && Math.abs(v.sp) > 0.5);
     v.reversing = ph.gear < 0 && v.sp < -0.1;

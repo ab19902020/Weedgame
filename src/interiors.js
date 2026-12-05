@@ -8,7 +8,7 @@ import { atmScreenTex, atmSignTex, bankBandTex } from './atmScreen.js';
 import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
 import { doorParts, doorMeshes, DOOR_KIND } from './doorModel.js';
-import { buildInterior, setDaylight, loadFurniture } from './interiorMesh.js';
+import { buildInterior, buildInteriorSteps, setDaylight, loadFurniture } from './interiorMesh.js';
 import { HomeTV } from './homeTV.js';
 import { Restaurants } from './restaurants.js';
 import { PubGames } from './pubGames.js';
@@ -118,7 +118,10 @@ export class Interiors {
     if (b) { b.used = performance.now(); return b; }
     const g = this.G.tiles.ground(s.dx, s.dz);
     const floor0 = Math.max(s.base, g ?? s.base) + 0.12;
-    const group = buildInterior(s.plan);
+    // (v1.4.8) built ahead a piece a frame (prebuild), or here and now (walking in)
+    const J = this._job; let group;
+    if (J?.s === s) { this._job = null; if (J.group) group = J.group; else { let r; while (!(r = J.it.next()).done); group = r.value; } }
+    else group = buildInterior(s.plan);
     // the plan's frame: x along ax, up, y along ay (right-handed, so faces keep their facing)
     group.matrixAutoUpdate = false;
     group.matrix.set(s.ax[0], 0, s.ay[0], s.o[0], 0, 1, 0, floor0, s.ax[1], 0, s.ay[1], s.o[1], 0, 0, 0, 1);
@@ -134,6 +137,17 @@ export class Interiors {
     if (this.built.size > 4) { const old = [...this.built.values()].sort((p, q) => p.used - q.used)[0]; if (old !== b) this.drop(old); }
     return b;
   }
+  // (v1.4.8) a building's rooms built ahead, a few milliseconds a frame (update), for the shop windows (showcase):
+  // true once they're ready for ensure
+  prebuild(s) {
+    if (this._job?.s !== s) this._job = { s, it: buildInteriorSteps(s.plan), group: null };
+    return !!this._job.group;
+  }
+  stepJob(ms = 3) {
+    const J = this._job; if (!J || J.group) return;
+    const t0 = performance.now();
+    do { const r = J.it.next(); if (r.done) { J.group = r.value; this._showT = 0; return; } } while (performance.now() - t0 < ms);
+  }
   drop(b) { this.group.remove(b.group); b.group.traverse(o => o.geometry?.dispose()); this.built.delete(b.site.id); }
   // the built interior a brother is in (for walking and the camera), or null
   at(bro) {
@@ -147,6 +161,7 @@ export class Interiors {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     if (!this.ready) return;
+    this.stepJob();
     const G = this.G, B = G.brothers, me = B.me;
     this.fadeStep(dt);
     const IN = this.at(me);
@@ -251,6 +266,7 @@ export class Interiors {
         const inView = d < 10 || ((s.dx - c.x) * fwd.x + (s.dz - c.z) * fwd.z) / d > 0.35;
         if (builtOne || pace > 3.2 || !inView) continue;
         builtOne = true;
+        if (!this.prebuild(s)) continue;   // (v1.4.8: over the next few frames, then shown)
       }
       out.push(this.ensure(s));
     }
@@ -260,13 +276,16 @@ export class Interiors {
     const k = b.site.kind;
     return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
   }
+  // (v1.4.8) made once a frame into the same list (it was read several times a frame, a new filtered array each time)
   get people() {
-    const of = b => this.peopleOf(b).filter(a => !a.gone);   // (v1.4.6: not those who've run out of the door)
+    const out = this._people ||= [], f = this.G.frame;
+    if (this._peopleF === f) return out;
+    this._peopleF = f; out.length = 0;
+    const add = b => { for (const a of this.peopleOf(b)) if (!a.gone) out.push(a); };   // (v1.4.6: not those who've run out of the door)
     const b = this.at(this.G.brothers.me);
-    if (b) return of(b);
-    // outside: the people in the rooms showing through the windows
-    const show = this._show || [];
-    return show.length === 0 ? [] : show.length === 1 ? of(show[0]) : of(show[0]).concat(of(show[1]));
+    if (b) add(b);
+    else for (const s of this._show || []) add(s);   // outside: the people in the rooms showing through the windows
+    return out;
   }
   refreshNear(me) {
     const R = 140;
@@ -387,12 +406,12 @@ export class Interiors {
     const inRect = (x, z, r) => { const [lx, ly] = this.toLocal(s, x, z); return lx > -r && lx < s.W + r && ly > -r && ly < s.D + r; };
     for (const t of T.tiles.values()) {
       if (Math.abs(t.data.ox + 128 - cx) > 128 + R0 || Math.abs(t.data.oz + 128 - cz) > 128 + R0) continue;
-      if (t.treeMesh && t.trees) t.trees.forEach(([x, z, H], i) => { if (!inRect(x, z, H * 0.42)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { im.getMatrixAt(i, m); hidden.push([im, i, m.clone()]); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
-      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!inRect(t.bushPos[q], t.bushPos[q + 1], t.bushPos[q + 2])) continue; const i = t.bushPos[q + 3]; t.bushMesh.getMatrixAt(i, m); hidden.push([t.bushMesh, i, m.clone()]); t.bushMesh.setMatrixAt(i, zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
+      if (t.treeMesh && t.trees) t.trees.forEach(([x, z, H], i) => { if (!inRect(x, z, H * 0.42)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { im.getMatrixAt(i, m); hidden.push([im, i, m.clone(), t]); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
+      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!inRect(t.bushPos[q], t.bushPos[q + 1], t.bushPos[q + 2])) continue; const i = t.bushPos[q + 3]; t.bushMesh.getMatrixAt(i, m); hidden.push([t.bushMesh, i, m.clone(), t]); t.bushMesh.setMatrixAt(i, zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
     }
     this.hidden = hidden;
   }
-  showVeg() { for (const [im, i, m] of this.hidden || []) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } this.hidden = []; }
+  showVeg() { for (const [im, i, m, t] of this.hidden || []) { if (t && t.treeMesh?.crowns !== im && t.treeMesh?.trunks !== im && t.bushMesh !== im) continue; im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } this.hidden = []; }   // (v1.4.8: not into a tile gone since: its meshes are another tile's now, tiles.js takeInstances)
   enter(s) {
     const G = this.G, B = G.brothers, me = B.me;
     G.audio?.play?.('Car_Door_Close', s.dx, me.y, s.dz, 0.25);

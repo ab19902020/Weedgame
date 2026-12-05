@@ -72,7 +72,17 @@ export class HeroCars {
       this.assets.set(model, null);
       new GLTFLoader().load(HERO_CARS[model].file, g => this.assets.set(model, this.prepare(model, g)), undefined, e => console.warn('Car model failed', model, e));
     }
-    return this.assets.get(model);
+    const a = this.assets.get(model);
+    return a && !a.uploading ? a : null;   // (v1.4.8: and its textures up on the GPU: upload)
+  }
+  // (v1.4.8) a model's textures (2048 square, several per car) went up to the GPU all at once on the frame its first car
+  // was drawn. They go up one a frame as soon as it has loaded (app.js frame), the car drawn once they're all up (until
+  // then the instanced stand-in, as while it was loading)
+  upload(renderer) {
+    const q = this._up; if (!q?.length || !renderer?.initTexture) return;
+    const [tex, parts] = q.shift();
+    try { renderer.initTexture(tex); } catch (e) { console.warn('car texture', e); }
+    parts.uploading--;
   }
   // one-time: find parts, keep the source textures for per-car materials, build the glass geometry
   prepare(model, gltf) {
@@ -98,6 +108,10 @@ export class HeroCars {
       for (let i = 0; i < src.length; i += 3) { out[i] = src[i + 2] * k; out[i + 1] = src[i + 1] * k; out[i + 2] = -src[i] * k; }
       parts.kitFit = measureKit(out, MODELS_DIM[model] || { L: 4.95, W: 2.02, H: 1.9, wb: 2.91, wr: 0.42, wx: 0.12 }, parts.body.geo.index?.array);
     }
+    // (v1.4.8) its textures, for upload
+    const seen = new Set(), mats = [parts.body?.mat, parts.steering?.mat, ...parts.cabin.map(c => c.mat), ...Object.values(parts.wheels).map(w => w.mat)];
+    for (const m of mats.flat()) if (m) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap']) { const t = m[k]; if (t?.isTexture && t.image && !seen.has(t)) seen.add(t); }
+    if (seen.size) { parts.uploading = seen.size; (this._up ||= []).push(...[...seen].map(t => [t, parts])); }
     return parts;
   }
   create(model, parts) {
@@ -171,7 +185,9 @@ export class HeroCars {
     const parts = this.load(v.model); if (!parts) return;
     const id = v.id || v.model + ':' + this.seen.size;
     let c = this.active.get(id);
-    if (!c) { c = this.create(v.model, parts); this.active.set(id, c); }
+    // (v1.4.8) one of this model that went out of view earlier, kept with its materials built: no new shaders to make
+    // (a new body material is a full shader graph to build: a hitch each time a hero car came into view)
+    if (!c) { c = this.spare?.get(v.model)?.pop() || this.create(v.model, parts); this.active.set(id, c); }
     this.seen.add(id);
     c.body.visible = c.ground.visible = true;
     // the cabin (seats, dash, wheel) only close to or inside it, and never in the shadow pass (the body casts it);
@@ -226,6 +242,7 @@ export class HeroCars {
     } else {
       s.sec.value.set(0, 0, 0, 0);
       s.pearl.value.set(0, 0, 0, 0);
+      s.fin.value.set(0.28, 0.24, 0.45, 0.18);   // (its first value: a reused car may have been a customised one)
       s.cust.value.set(0, 0, 0, 0);
       s.ext.value.set(0, 0, 0, 0);
       s.wCol.value.set(0.58, 0.60, 0.63, 0);
@@ -237,6 +254,9 @@ export class HeroCars {
   }
   finish() {
     for (const [id, c] of this.active) if (!this.seen.has(id)) {
+      // (v1.4.8) kept for the next of the model to come along (a couple of each), hidden: place() sets everything again
+      const sp = (this.spare ||= new Map()), list = sp.get(c.model) || (sp.set(c.model, []), sp.get(c.model));
+      if (list.length < 2) { c.body.visible = c.ground.visible = false; list.push(c); this.active.delete(id); continue; }
       this.scene.remove(c.body, c.ground);
       c.mesh.material.dispose();
       for (const m of c.cabin) m.material.dispose();

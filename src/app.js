@@ -96,7 +96,10 @@ import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
 import { START } from './spawn.js';
 
-class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || []) f(e); } }
+// (v1.4.8: an event nobody listens for no longer makes a new empty array each time it's sent)
+const NO_HANDLERS = Object.freeze([]);
+const _actors = [], pushAll = (out, l) => { for (let i = 0; i < l.length; i++) out.push(l[i]); };
+class Events { constructor() { this.h = {}; } on(n, f) { (this.h[n] ||= []).push(f); } emit(n, e) { for (const f of this.h[n] || NO_HANDLERS) f(e); } }
 
 // WebGPU devices that fail at runtime fall back to the WebGL2 backend (remembered per device, for this release: the
 // next one tries WebGPU again, so a failure that release fixed doesn't keep a phone on WebGL2 for good; up to
@@ -541,7 +544,10 @@ function step(dt, render) {
   G.cashVans.sync(dt);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
-  const actors = [B.actor[B.active], ...G.transit.people, ...G.neighbourhood.actors, ...G.emergency.actors, ...G.cashVans.actors, ...G.interiors.people, ...(G.prison.group.visible ? G.prison.people : [])];
+  // (v1.4.8) one list, refilled each frame: it was a new array built from seven spreads every frame
+  const actors = _actors; actors.length = 0; actors.push(B.actor[B.active]);
+  pushAll(actors, G.transit.people); pushAll(actors, G.neighbourhood.actors); pushAll(actors, G.emergency.actors); pushAll(actors, G.cashVans.actors); pushAll(actors, G.interiors.people);
+  if (G.prison.group.visible) pushAll(actors, G.prison.people);
   const rigs = G.people.rigs;
   // (v1.2.8) behind the loading screen, one of each street character stands in front of the camera for a few frames,
   // so the passes they're really drawn in (the scene pass, the sun's shadow maps) build their shaders then: warmup's
@@ -681,7 +687,7 @@ function step(dt, render) {
     const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
     const tilesK = G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1;
     const want = ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
-    const carK = G.heroCars?.assets?.get('rangerover') ? 1 : 0;
+    const hero = G.heroCars?.assets?.get('rangerover'), carK = hero && !hero.uploading ? 1 : 0;
     const assetsK = rigsK * 0.8 + carK * 0.2;
     const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;
     const budgetMs = 1000 / Math.max(24, tuning.fps || 30);
@@ -711,6 +717,7 @@ function step(dt, render) {
     if (tg.cool === false && tuning.fps > 60) { tuning.fps = G._fps = 60; tuning.noProbe = true; tuning.heat = true; tuning.quiet = 0; }
     else if (tg.cool === true && tuning.heat && tg.coolFor > 180) { tuning.heat = false; tuning.noProbe = false; tuning.quiet = 0; } }
   G.grass?.update(G.camera.position);
+  G.heroCars?.upload?.(G.renderer);   // (v1.4.8: a loaded car model's textures, one a frame: heroCars.js upload)
   G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
   if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
   G.frame++;

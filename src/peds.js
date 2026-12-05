@@ -43,6 +43,11 @@ export function coreAt(x, z) { let k = 0; for (const [cx, cz, r] of CORES) k = M
 export const CROWD = 0.5;
 
 const byX = (a, b) => a.x - b.x;
+// (v1.4.8) every field a person in the street picks up as they go, there from the start (undefined, as before): a
+// person given them one at a time, in whatever order their day went, was a different kind of object to the JS engine
+// from the next, and the code that walks, draws and hurts them slowed down for it
+const PED_FIELDS = ["x", "z", "y", "lastStepX", "lastStepZ", "gaitSpeed", "gaitPhase", "goal", "reactT", "reactPose", "reactHeading", "door", "activity", "gone", "dayPath", "brace", "stopIdx", "planAfter", "fall", "partner", "leader", "impact", "fallT", "corner", "nextH", "latT", "doorWalkT", "sceneT", "react", "park", "umb", "timer", "thenFlee", "scenePose", "phoneT", "hp", "bus", "wound", "sceneZ", "sceneX", "rig", "plat", "panicked", "medicFall", "fleeSp", "fled", "doorT", "deadT", "dead", "crossT", "crossProg", "crossCool", "boardT", "boardDelay", "awayFrom", "sheltered", "shelterUntil", "outT", "latAt", "job", "hurryUntil", "fleeTurn", "cross", "cdz", "cdx", "callAfter", "briskUntil", "boardTo", "boardSide", "boardId", "awaySince", "speedNow", "pose", "_rk", "_busChk"];
+const shapePed = p => { for (const k of PED_FIELDS) if (!(k in p)) p[k] = undefined; return p; };
 export class Peds {
   constructor(G) {
     this.G = G; this.net = G.net; this.list = []; this.nextId = 1;
@@ -200,6 +205,7 @@ export class Peds {
     const s = this.rand() * net.len[e];
     const p = { id: 'p' + this.nextId++, h, s, sideSign: this.rand() < 0.5 ? 1 : -1, lane: this.rand() * 0.8 - 0.4, lat01: 0.1 + this.rand() * 0.8, look: People.randomLook(this.rand),
       speed: this.walkSpeed(), mode: 'walk', t: 0, phase: this.rand() * 6, heading: 0, y: 0, visible: true, alpha: 0 };
+    shapePed(p);
     if (!net.pav[e] && !net.walkCls.has(net.cls[e])) return;
     const [x, z, dx, dz] = this.pos(p);
     const gy = this.G.tiles.ground(x, z); if (gy == null) return;
@@ -302,6 +308,7 @@ export class Peds {
   adopt(a) {
     const p = { id: 'p' + this.nextId++, h: 0, s: 0, sideSign: 1, lane: 0, lat01: 0.5, look: a.look, speed: this.walkSpeed(), mode: 'walk', t: 0, phase: a.phase || 0,
       heading: a.heading || 0, x: a.x, y: a.y, z: a.z, visible: true, alpha: 1 };
+    shapePed(p);
     this.list.push(p); this.reattach(p);
     return p;
   }
@@ -775,6 +782,7 @@ export class Peds {
     const h = hit.e * 2 + (this.rand() < 0.5 ? 1 : 0), s = (h & 1) ? this.net.len[hit.e] - hit.s : hit.s;
     const p = { id: 'p' + this.nextId++, h, s, sideSign: hit.side >= 0 ? ((h & 1) ? -1 : 1) : ((h & 1) ? 1 : -1), lane: this.rand() * 0.8 - 0.4, lat01: 0.15 + this.rand() * 0.75, look: People.randomLook(this.rand),
       speed: this.walkSpeed(), mode: 'fromDoor', t: 0, phase: this.rand() * 6, heading: 0, x: door.x, y: gy, z: door.z, visible: true, alpha: 0, planAfter: 0 };
+    shapePed(p);
     const [tx, tz] = this.pos(p); p.door = { x: tx, z: tz };
     this.list.push(p);
   }

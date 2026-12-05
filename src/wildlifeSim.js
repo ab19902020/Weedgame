@@ -106,7 +106,12 @@ export class WildSim {
     const radius = i % 4 === 0 ? 36 : RANGE;
     const r = 8 + Math.pow(this.rand(), 0.75) * (radius - 8), a = this.rand() * TAU;
     const x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r, h = this.habitat(x, z);
-    this.samples[i] = h ? { x, z, h, w: {} } : null;
+    // (v1.4.8) the slot's old record reused, its weights (one per species, written each plan()) kept: a new {} grown a
+    // key at a time for every species was the wildlife's main garbage
+    if (!h) { this.samples[i] = null; return; }
+    const o = this.samples[i] || this.spareSample?.[i];
+    if (o) { o.x = x; o.z = z; o.h = h; this.samples[i] = o; }
+    else { const w = {}; for (const k of this.transient) w[k] = 0; this.samples[i] = { x, z, h, w }; (this.spareSample ||= [])[i] = this.samples[i]; }
   }
 
   // ---------------------------------------------------------------- how many of each are about, and where

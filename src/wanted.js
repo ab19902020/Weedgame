@@ -357,7 +357,7 @@ export class Wanted {
     const hit = G.carDyn.flush(u);
     if (hit > 3) G.audio?.crash?.(u.x, u.z, Math.min(1, hit / 12));
     u.steerVis = u.steer; u.brake = ctl.brake > 0.1; u.reversing = u.sp < -0.5;
-    G.events.emit('vehicleSweep', { v: u, x: u.x, z: u.z, speed: Math.abs(u.sp) });
+    { const e = this._sweepE ||= { v: null, x: 0, z: 0, speed: 0 }; e.v = u; e.x = u.x; e.z = u.z; e.speed = Math.abs(u.sp); G.events.emit('vehicleSweep', e); }   // (v1.4.8: one payload, reused)
     // you've stopped (or you're on foot) and they're on you: pull up and the crew gets out. On foot somewhere the
     // car can't get to (between buildings, across a park): they get out and come on foot
     if (this.phase === 'active') {

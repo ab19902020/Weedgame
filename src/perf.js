@@ -292,13 +292,19 @@ export class Perf {
     // read draw calls / triangles of the previous frame, then reset by hand (three's auto reset runs
     // before our frame code, so the counters would always read 0 here)
     G.renderer.info.autoReset = false; this.lastInfo = { calls: 0, tris: 0 };
+    // (v1.4.8) garbage collections, seen as the JS heap shrinking from one frame to the next (Chrome/WebView with
+    // performance.memory): how many, and how many of them came with a slow frame (a hitch the collector caused)
+    this.gc = 0; this.gcStalls = 0; this._heap = 0; this.fi = 0;
   }
   info() { return this.lastInfo; }
   frame(dt) {
     const now = performance.now(), ms = now - this.last; this.last = now;
-    const R = this.G.renderer.info; this.lastInfo = { calls: R.render.drawCalls, tris: Math.round(R.render.triangles) }; R.reset();
-    this.frames.push(ms); if (this.frames.length > 240) this.frames.shift();
+    const R = this.G.renderer.info, L = this.lastInfo; L.calls = R.render.drawCalls; L.tris = Math.round(R.render.triangles); R.reset();   // (v1.4.8: one object, not a new one a frame)
+    // (the last 240 frame times, as a ring: shift() moved the whole array along every frame)
+    if (this.frames.length < 240) this.frames.push(ms); else { this.frames[this.fi] = ms; this.fi = (this.fi + 1) % 240; }
     if (ms > 100) this.stalls++;
+    const pm = performance.memory;
+    if (pm) { const h = pm.usedJSHeapSize; if (this._heap && h < this._heap - 524288) { this.gc++; if (ms > 34) this.gcStalls++; } this._heap = h; }
     this.fly.record(ms);
     this.acc += dt;
     if (this.acc > 2) {
@@ -306,7 +312,7 @@ export class Perf {
       const G = this.G, f = [...this.frames].sort((a, b) => a - b);
       const me = G.brothers?.me, ri = this.info();
       this.samples.push({ t: +((now - this.t0) / 1000).toFixed(1), fps: +(1000 / avg(this.frames)).toFixed(1), p50: +pct(f, 0.5).toFixed(1), p95: +pct(f, 0.95).toFixed(1),
-        stalls: this.stalls, calls: ri.calls, tris: ri.tris, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+        stalls: this.stalls, gc: this.gc, gcStalls: this.gcStalls, calls: ri.calls, tris: ri.tris, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
         pr: +G.renderer.getPixelRatio().toFixed(2), tiles: G.tiles.tiles.size, vehicles: G.traffic?.list.length, peds: G.peds?.list.length, x: me ? Math.round(me.x) : null, z: me ? Math.round(me.z) : null, speed: G.brothers ? +(G.brothers.speedNow || 0).toFixed(1) : null });
       if (this.samples.length > 1800) this.samples.shift();
     }
@@ -314,7 +320,7 @@ export class Perf {
   text() {
     const s = this.samples[this.samples.length - 1] || {}; const G = this.G, b = this.budget;
     const fly = this.fly.active ? ` · flythrough ${(this.fly.progress() * 100).toFixed(0)}%` : '';
-    return `${G.backend} · ${G.quality} · ${s.fps ?? '–'} fps · p95 ${s.p95 ?? '–'} ms · stalls ${this.stalls} · draws ${s.calls ?? '–'}/${b.drawCalls} · tris ${s.tris != null ? Math.round(s.tris / 1000) + 'k' : '–'}/${Math.round(b.tris / 1000)}k · heap ${s.heapMB ?? 'n/a'} MB · px ${s.pr ?? '–'} · tiles ${s.tiles ?? '–'} · cars ${s.vehicles ?? '–'} · people ${s.peds ?? '–'}${fly}`;
+    return `${G.backend} · ${G.quality} · ${s.fps ?? '–'} fps · p95 ${s.p95 ?? '–'} ms · stalls ${this.stalls} · gc ${this.gc}${this.gcStalls ? ` (${this.gcStalls} slow)` : ''} · draws ${s.calls ?? '–'}/${b.drawCalls} · tris ${s.tris != null ? Math.round(s.tris / 1000) + 'k' : '–'}/${Math.round(b.tris / 1000)}k · heap ${s.heapMB ?? 'n/a'} MB · px ${s.pr ?? '–'} · tiles ${s.tiles ?? '–'} · cars ${s.vehicles ?? '–'} · people ${s.peds ?? '–'}${fly}`;
   }
   device() { const G = this.G; return { userAgent: navigator.userAgent, backend: G.backend, gpu: gpuName(G), quality: G.quality, graphicsPreference: G.choice, gameMode: G.device?.mode, chipset: G.device?.chip, budget: this.budget, devicePixelRatio: devicePixelRatio, screen: [screen.width, screen.height], viewport: [innerWidth, innerHeight], cores: navigator.hardwareConcurrency, memoryGB: navigator.deviceMemory ?? null, version: G.version }; }
   report() { return { kind: 'session', ...this.device(), samples: this.samples, stalls: this.stalls }; }
