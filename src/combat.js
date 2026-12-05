@@ -1056,6 +1056,7 @@ export class Combat {
       if (p && !dodged) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
         G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.push || (m.heavy ? 2.2 : m.stamp ? 0.2 : 1), lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
+        G.gore?.melee(p, dir, m);
         // (v0.91) still standing: they may fight back (brawl.js); an officer: that's an assault on the police
         if (!p.dead) { if (p.officer) G.events?.emit?.('copShot', { p }); else G.brawl?.provoke?.(p); }
         G.audio?.play?.(m.kick ? 'kick' : 'punch', p.x, p.y + 1.4, p.z, m.kick ? 0.7 : 0.6);
@@ -1073,8 +1074,7 @@ export class Combat {
       if (p) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
         G.peds.hurt?.(p, dir, 'shot', BY_KEY.knife.damage, { s: 0.8, side: k.side, by: 'player', how: 'stabbed' });
-        this.fx.puff(new THREE.Vector3(p.x, p.y + 1.2, p.z), new THREE.Vector3(Math.cos(dir), 0.4, Math.sin(dir)), [0.3, 0.016, 0.014], 0.8, 0.06, 0.35, 0.55);
-        G.gore?.slash(p, new THREE.Vector3(p.x, p.y + 1.15, p.z), new THREE.Vector3(Math.cos(dir), 0, Math.sin(dir)));
+        G.gore?.melee(p, dir, {name:'blade', side:k.side});
         G.audio?.play?.('punch', p.x, p.y + 1.2, p.z, 0.5);
         G.slowmo = Math.max(G.slowmo || 0, 0.06); s.shake += 0.25;
       } else if (G.wildlife?.melee?.(me, 1.7, BY_KEY.knife.damage, 'stabbed')) G.audio?.play?.('punch', me.x, me.y + 0.6, me.z, 0.4);

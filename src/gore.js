@@ -88,9 +88,13 @@ export class Gore {
     const sever = impact.zone === 'head' && impact.lethal && !ped.headLost &&
       (heavy || (scatter && impact.distance <= 12));
     if (sever) ped.headLost = true;
-    const size = scatter ? 0.72 : heavy ? 1.05 : w.hold === 'rifle' ? 0.56 : 0.36;
-    const o = { ...impact, markScale: size, sprayScale: sever ? 1.3 : scatter ? 0.95 : size, sever };
-    if (repeat && !sever) this.wound(ped, p, d, o);
+    const size = scatter ? 0.92 : heavy ? 1.28 : w.hold === 'rifle' ? 0.76 : 0.48;
+    const o = { ...impact, markScale: size, sprayScale: sever ? 1.5 : scatter ? 1.14 : size * 1.2, sever };
+    if (repeat && !sever) {
+      const gy = this.G.tiles.ground(p.x, p.z, p.y + 0.5) ?? ped.y;
+      for (let i=0; i<3; i++) this.drop(p.x,p.y,p.z,d.x*rnd(1.2,2.4)+rnd(-0.4,0.4),d.y+ rnd(0.25,1.1),d.z*rnd(1.2,2.4)+rnd(-0.4,0.4),rnd(0.01,0.022),gy,null);
+      this.wound(ped, p, d, o);
+    }
     else this.hit(ped, p, d, o);
   }
   hit(ped, p, d, o = {}) {
@@ -135,11 +139,27 @@ export class Gore {
     }
     this.wound(ped, p, d, o);
   }
-  // a blade: a short arc of blood off the cut and a wound
-  slash(ped, p, d) {
-    const gy = this.G.tiles.ground(p.x, p.z, p.y + 0.5) ?? ped.y;
-    for (let k = 0; k < 10; k++) { _d.set(d.x + rnd(-0.6, 0.6), rnd(0.1, 0.7), d.z + rnd(-0.6, 0.6)).normalize(); const sp = rnd(1.2, 3.5); this.drop(p.x, p.y, p.z, _d.x * sp, _d.y * sp, _d.z * sp, rnd(0.008, 0.02), gy, null); }
-    this.wound(ped, p, d, { zone: 'torso' });
+  // Blunt hits throw short sprays; a blade sweeps droplets across the contact.
+  melee(ped, dir, move) {
+    const blade = move.name === 'blade', side = move.side ?? (move.hand === 'L' ? -1 : 1);
+    const head = !blade && !move.stamp && (move.kick ? /high|round/.test(move.clip || '') : move.name !== 'shortHook');
+    const strength = blade ? 1.3 : move.heavy || move.stamp ? 1 : move.kick ? 0.82 : 0.48;
+    const h = ped.look?.h || 1, dx = Math.cos(dir), dz = Math.sin(dir);
+    const y = ped.y + (move.stamp ? 0.22 : head ? 1.62 : 1.18) * h;
+    const x = ped.x - dx*0.15 - dz*side*0.06, z = ped.z - dz*0.15 + dx*side*0.06;
+    const gy = this.G.tiles.ground(x,z,y+0.4) ?? ped.y;
+    const tangent = side*(blade ? 0.95 : head ? 0.5 : 0.18);
+    const flight = new THREE.Vector3(dx-dz*tangent,move.stamp ? -0.45 : 0.15,dz+dx*tangent).normalize();
+    const point = new THREE.Vector3(x,y,z), wall = this.findWall(point,flight,2);
+    const count = Math.round((blade ? 19 : 14)*strength);
+    for (let k=0; k<count; k++) {
+      const sweep = blade ? (k/(count-1)-0.5)*side : 0;
+      const speed = rnd(0.65,2.3)*(0.7+strength);
+      this.drop(x-dz*sweep*0.17,y+sweep*0.07,z+dx*sweep*0.17,
+        (flight.x-dz*sweep+rnd(-0.24,0.24))*speed,flight.y*speed+rnd(0.1,1.25),
+        (flight.z+dx*sweep+rnd(-0.24,0.24))*speed,rnd(0.009,0.028)*strength,gy,wall);
+    }
+    this.wound(ped, point, flight, {zone:head?'head':'torso', markScale:strength, lying:!!move.stamp});
   }
   // the wall the spray from p along d meets within `range` m (buildings only): where, its normal, how far
   findWall(p, d, range) {
@@ -177,7 +197,7 @@ export class Gore {
     const W = ped.wounds ||= [];
     // close to one they've got: that one spreads; otherwise a second (or the smaller of two moves here)
     const near = W.find(w => Math.abs(w.y - y) < 0.18 && Math.abs(Math.atan2(Math.sin(w.a - ang), Math.cos(w.a - ang))) < 0.8);
-    if (near) { near.r1 = Math.min(0.36, near.r1 + r1 * 0.5); near.k = 1; }
+    if (near) { near.r1 = Math.max(near.r1, Math.min(0.44, near.r1 + r1 * 0.5)); near.r = Math.min(near.r1, near.r + r1 * 0.18); near.k = 1; }
     else if (W.length < 2) W.push({ a: ang, y, r: r1 * 0.3, r1, k: 0.85 });
     else { const w = W[0].r1 < W[1].r1 ? W[0] : W[1]; Object.assign(w, { a: ang, y, r: r1 * 0.3, r1, k: 0.85 }); }
     this.wounded.add(ped);

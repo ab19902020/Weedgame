@@ -143,7 +143,12 @@ export class Brawl {
         if (d < (M.reach || REACH) && !G.wanted?.holding?.()) {
           // (v1.1.3) slipped it (combat.js dodge): it goes past him, and he's set for the counter
           if (G.combat?.evading?.()) { G.combat.slipped(p); G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.3); }
-          else { G.wanted?.hurt?.(M.dmg[0] + Math.random() * (M.dmg[1] - M.dmg[0]), p.x, p.z); G.audio?.play?.(M.kick ? 'kick' : 'punch', me.x, me.y + 1.5, me.z, M.kick ? 0.7 : 0.55); }
+          else {
+            const hp = me.hp ?? 100;
+            G.wanted?.hurt?.(M.dmg[0] + Math.random() * (M.dmg[1] - M.dmg[0]), p.x, p.z);
+            if (me.hp < hp) G.gore?.melee(G.brothers.actor[G.brothers.active], Math.atan2(me.z-p.z,me.x-p.x), M);
+            G.audio?.play?.(M.kick ? 'kick' : 'punch', me.x, me.y + 1.5, me.z, M.kick ? 0.7 : 0.55);
+          }
           G.slowmo = Math.max(G.slowmo || 0, 0.05);
         } else G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.2);
       }

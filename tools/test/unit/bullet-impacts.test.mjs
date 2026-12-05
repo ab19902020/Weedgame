@@ -9,6 +9,7 @@ const weapons = { pistol:{key:'pistol',damage:30}, shotgun:{key:'shotgun',pellet
 function effects() {
   const events = [];
   const gore = Object.assign(Object.create(Gore.prototype), {
+    G:{tiles:{ground:()=>0}}, drop(){},
     hit(p,at,dir,o) { events.push(['burst',o]); }, wound(p,at,dir,o) { events.push(['mark',o]); }
   });
   return {gore,events};
@@ -51,4 +52,20 @@ test('the head volume scales with the NPC, follows a settled fall, and clears af
   assert.equal(shoot(1.65*0.9,0.15*0.9,-2,0,0,1).head,true);
   ped.headLost=true;
   assert.equal(shoot(1.65*0.9,0.15*0.9,-2,0,0,1).kind,'none');
+});
+
+test('blunt, blade and ground strikes emit bounded sprays at distinct contact heights',()=>{
+  const testMove=move=>{
+    const drops=[], wounds=[];
+    const gore=Object.assign(Object.create(Gore.prototype),{G:{tiles:{ground:()=>0}},findWall:()=>null,
+      drop(...args){drops.push(args)},wound(p,at,d,o){wounds.push({at,d,o})}});
+    gore.melee({x:0,y:0,z:0},0,move);
+    return {drops,w:wounds[0]};
+  };
+  const jab=testMove({name:'jab'}), heavy=testMove({name:'overhand',heavy:true});
+  const left=testMove({name:'blade',side:-1}), right=testMove({name:'blade',side:1}), stamp=testMove({stamp:true});
+  assert.ok(jab.drops.length<heavy.drops.length && heavy.drops.length<left.drops.length && left.drops.length<=25);
+  assert.equal(jab.w.o.zone,'head');
+  assert.ok(stamp.w.at.y < left.w.at.y && left.w.at.y < jab.w.at.y);
+  assert.ok(left.w.d.z < 0 && right.w.d.z > 0);
 });
