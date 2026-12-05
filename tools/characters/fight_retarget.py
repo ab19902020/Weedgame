@@ -28,7 +28,8 @@ CLIPS = {   # Cal's clip -> its name on the street rig (their own 'guard' and 'p
 if CHASE:
     CLIPS = {'sprint': 'sprint', 'vault': 'vault', 'vault_roll': 'vault_roll', 'jump_run': 'jump_run', 'jump_grab': 'jump_grab',
              'climb_wall': 'climb_wall', 'land_roll': 'land_roll', 'slide': 'slide', 'run_upstairs': 'hop',
-             'falling_down': 'falling_down', 'knock_down': 'knock_down', 'stand_up1': 'stand_up1', 'tased': 'tased_c', 'ladder': 'ladder'}
+             'falling_down': 'falling_down', 'knock_down': 'knock_down', 'stand_up1': 'stand_up1', 'tased': 'tased_c', 'ladder': 'ladder',
+             'climb_up': 'climb_up', 'jump_down': 'jump_down'}   # (v1.3.8: from the tracksuit man, tripo_to_cal.py)
 STRIKE = {'bx_jab': 'hand_L', 'bx_cross': 'hand_R', 'bx_lhook': 'hand_L', 'bx_lupper': 'hand_L', 'bx_rupper': 'hand_R',
           'bx_shorthook': 'hand_R', 'bx_feint': 'hand_L', 'bx_elbow': 'Lower_Arm_R', 'kick_round': 'Foot_R',
           'kick_straight': 'Foot_R', 'kick_stepin': 'Foot_R', 'kick_high': 'Foot_R'}

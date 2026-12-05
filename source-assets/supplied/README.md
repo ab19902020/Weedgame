@@ -27,7 +27,7 @@ are used as the owner's assets.
 
 | File | What it is | In the game |
 |---|---|---|
-| `man_in_jacket_3d_model.glb`, `man_in_tracksuit_3d_model1.glb` | Cal and Leon (Tripo) | Cal: `www/characters/cal.glb` |
+| `man_in_jacket_3d_model.glb`, `man_in_tracksuit_3d_model1.glb` | Cal and Leon (Tripo) | Cal: `www/characters/cal.glb`; v1.3.8: the tracksuit model's climb, jump down and flip on Cal's rig (`tools/characters/tripo_to_cal.py`) as `climb_up`, `jump_down`, `flip_front` |
 | `Base_Man_Rig_4.1_ver01.fbx`, `Base_Man_Rig_3.3_ver01.blend`, `Base_Man_Rig_4.2_ver01.blend` | a plain rigged base man (about 1,000 vertices) | no: the game's people are more detailed |
 | `D3D-LoPolyPeopleVol1-Sample-*.zip` | a low-poly person (Maya, 3ds Max/V-Ray and Atlo scenes) | no: no format outside those programs |
 | `Demon.fbx` | a monster creature | no: nothing in a Berkshire town for it |

@@ -18,7 +18,8 @@ const NPC_FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', '
   'kick_stepin', 'kick_high', 'dodge_a', 'dodge_b', 'dodge_c', 'react_face', 'react_face1', 'react_gut', 'react_hit'];
 // (v1.3.7) Cal's running and parkour clips on the street rig (fight_retarget.py ... chase: chase_rig.glb), for the
 // police on foot (footChase.js): a sprint, vaults, a running jump, a jump to a wall and the climb, a roll, a slide
-const CHASE = ['vault', 'vault_roll', 'jump_run', 'jump_grab', 'land_roll', 'slide', 'hop', 'falling_down', 'knock_down', 'stand_up1', 'tased_c'];
+const CHASE = ['vault', 'vault_roll', 'jump_run', 'jump_grab', 'land_roll', 'slide', 'hop', 'falling_down', 'knock_down', 'stand_up1', 'tased_c',
+  'climb_up', 'jump_down'];
 const BOARD = ['board_ride', 'board_tuck', 'board_push', 'board_ollie', 'board_bail', 'board_paddle'];
 const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3', 'tased', 'bike_crash'];
 export const ROLES = {
@@ -26,7 +27,7 @@ export const ROLES = {
     idle: 'standing_relax', walk: 'walk', run: 'run_a', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
     once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch', 'punch', 'hit_react', 'death',
       'jump_run', 'vault', 'vault_roll', 'slide', 'land_roll', 'wall_flip', 'backflip', 'jump_grab', 'drink',
-      ...FIGHT, ...FALLS, 'board_ollie', 'board_bail'],
+      'climb_up', 'jump_down', 'flip_front', ...FIGHT, ...FALLS, 'board_ollie', 'board_bail'],
     fidgets: ['scratch', 'turn'],
     // (v0.99.4) the new Cal: the project owner's Meshy character (crimson track jacket), rigged by Meshy and animated
     // from its library (tools/characters/prepare-meshy-hero.mjs). Same clip names as before, plus his own jab and
@@ -45,6 +46,9 @@ export const ROLES = {
       'crouch_idle', ...FIGHT, ...FALLS,
       // (v1.3.7) up and down a ladder (Meshy's ladder climb loop: parkour.js)
       'ladder',
+      // (v1.3.8) a run up a low wall and on to the top, a hop down off a ledge to land crouched, a front handspring:
+      // the man in the tracksuit's clips from source-assets on to his rig (tools/characters/tripo_to_cal.py)
+      'climb_up', 'jump_down', 'flip_front',
       // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
       ...BOARD],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)

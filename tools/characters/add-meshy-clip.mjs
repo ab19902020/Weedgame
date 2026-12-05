@@ -4,6 +4,7 @@
 //
 //   npm i --no-save @gltf-transform/core@4.1.1 @gltf-transform/functions@4.1.1
 //   node tools/characters/add-meshy-clip.mjs www/characters/cal.glb <clip.glb> <name> <root>
+// (v1.3.8) <clip.glb>#<clip> takes that clip out of a file with several (tripo_to_cal.py's), otherwise its first.
 //
 // root: 'xyz' (the hips pinned where they start; prints the path forward and up, in metres, at 17 even steps, for
 // parkour.js to move him along: a climb), 'xz' (forward only taken out) or 'loop' (travel taken out linearly, so it
@@ -21,7 +22,8 @@ const byName = new Map(root.listNodes().map(n => [n.getName(), n]));
 // (his arms and neck were renamed when the fingers were added: Meshy's names on the left)
 const RENAME = { neck: 'Neck', LeftShoulder: 'L_Clavicle', LeftArm: 'L_Upperarm', LeftForeArm: 'L_Forearm', LeftHand: 'L_Hand',
   RightShoulder: 'R_Clavicle', RightArm: 'R_Upperarm', RightForeArm: 'R_Forearm', RightHand: 'R_Hand' };
-const src = (await io.read(clip)).getRoot().listAnimations()[0];
+const [file, pick] = clip.split('#');
+const all = (await io.read(file)).getRoot().listAnimations(), src = pick ? all.find(a => a.getName() === pick) : all[0];
 if (!src) throw new Error('no clip in ' + clip);
 const anim = doc.createAnimation(name);
 let report = null;

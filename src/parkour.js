@@ -20,9 +20,15 @@ export const PATHS = {
   land_roll: { dur: 3.433, f: [0, 0.058, 0.203, 0.58, 0.931, 1.259, 1.63, 2.035, 2.135, 2.321, 2.869, 3.324, 3.446, 3.607, 3.848, 4.041, 4.115] },
   slide: { dur: 1.5, f: [0, 0.54, 1.038, 1.519, 1.997, 2.462, 2.904, 3.319, 3.698, 4.034, 4.325, 4.599, 4.848, 5.092, 5.356, 5.669, 6.039] },
   vault: { dur: 2.667, f: [0, 0.326, 0.767, 1.031, 1.25, 1.498, 1.811, 2.239, 2.408, 2.512, 2.703, 2.829, 2.831, 2.81, 2.806, 2.807, 2.807] },
+  // (v1.3.8) the man in the tracksuit's clips (source-assets) on Cal's rig (tools/characters/tripo_to_cal.py): a run up a
+  // wall on to the top (2 m), a hop down off a ledge landing crouched (0.83 m), a front handspring. air: the part of
+  // the clip he's off the ground, where a ledge higher or lower than the clip's is made up (pathHeight)
+  climb_up: { dur: 3.458, air: [0.3, 0.8], f: [0, 0.032, 0.26, 0.672, 1.248, 1.784, 2.077, 2.311, 2.415, 2.442, 2.496, 2.484, 2.467, 2.565, 2.73, 2.906, 3.017], y: [0, -0.049, -0.093, -0.097, -0.109, 0.046, 0.507, 0.791, 1.007, 1.278, 1.406, 1.545, 1.725, 1.839, 1.98, 2.031, 2.041] },
+  jump_down: { dur: 3.708, air: [0.5, 0.63], f: [0, 0.005, 0.026, 0.048, 0.151, 0.37, 0.724, 0.958, 1.337, 1.723, 1.84, 1.888, 1.914, 2.012, 2.071, 2.07, 2.066], y: [0, 0.004, 0.005, -0.077, -0.182, -0.114, 0.188, 0.186, -0.117, -0.734, -1.332, -1.313, -0.99, -0.81, -0.827, -0.829, -0.826] },
+  flip_front: { dur: 4.458, f: [0, 0.01, 0.038, 0.136, 0.322, 0.64, 1.138, 1.542, 1.938, 2.495, 2.873, 3.029, 3.119, 3.16, 3.179, 3.189, 3.199] },
   wall_flip: { dur: 2, f: [0, 0.387, 0.907, 1.187, 1.407, 1.499, 1.598, 1.664, 1.649, 1.634, 1.497, 1.384, 1.4, 1.35, 1.284, 1.25, 1.245] },
 };
-const at = (arr, u) => { if (!arr) return 0; const x = Math.max(0, Math.min(1, u)) * 16, i = Math.min(15, Math.floor(x)); return arr[i] + (arr[i + 1] - arr[i]) * (x - i); };
+export const at = (arr, u) => { if (!arr) return 0; const x = Math.max(0, Math.min(1, u)) * 16, i = Math.min(15, Math.floor(x)); return arr[i] + (arr[i + 1] - arr[i]) * (x - i); };
 const GRAV = 19;               // a touch over g: game jumps feel floaty at 9.8
 const CLIMB_UP = 1.166 / 2;    // climb_wall's rise per second at time-scale 1
 const ROLL_FROM = 2.1;         // land_roll: the roll itself, after the run and the jump
@@ -31,6 +37,19 @@ export const LADDER_UP = 1.0;   // m/s up a ladder (down is quicker)
 // much a second at time-scale 1
 export const LADDER_CLIP = 0.341;
 
+// (v1.3.8) a path move that carries him up or down as well (climb_up on to a roof, jump_down off a ledge): his height
+// at k through the clip, from y0 where it started (at u0) to yTo where it ends: the clip's own rise and fall (times sc,
+// a shorter rig's), and what the ledge is higher or lower than the clip's made up while he's in the air
+export function pathHeight(P, u0, k, y0, yTo, sc = 1) {
+  const c0 = at(P.y, u0), extra = (yTo - y0) - (at(P.y, 1) - c0) * sc;
+  const e = Math.max(0, Math.min(1, (k - P.air[0]) / (P.air[1] - P.air[0])));
+  return y0 + (at(P.y, k) - c0) * sc + extra * e * e * (3 - 2 * e);
+}
+// where to start a clip so that, at its forward distance f, he's come to fwd (the first u from lo to hi it gets there)
+export function startFor(P, fwd, lo = 0, hi = 1) {
+  for (let u = lo; u <= hi; u += 0.01) if (at(P.f, u) >= fwd) return u;
+  return hi;
+}
 // (v1.3.7) the nearest thing in the way ahead of (x, z, y) facing h, within reach: a building's wall, a wall or a tall
 // fence (tiles' two-point rings), or a breakable hedge, fence panel or garden wall (breakables.js). { d (to its line),
 // px pz (the nearest point), nx nz (out of it, towards the runner), top, base, rise (top above y), kind ('building',
@@ -140,6 +159,8 @@ export class Parkour {
       if (w.dot < 0.8 && sp > 3 && w.rise > 1.3) { this.kick(w, 4.4); return true; }
       // a fence or a wall to head height or so: catch the top and go over
       if (w.kind !== 'building' && w.rise <= 2.9) { this.grab(w); return true; }
+      // (v1.3.8) a low roof (a garage, a shed, a wall with a top to stand on) run at: up the face and on to it in one
+      if (this.climbUp(w, sp)) return true;
       if (w.kind === 'building') {
         // too tall to climb (a tower block): run at it and he flips off it instead
         if (w.rise > 16) { if (sp > 2) { this.path('wall_flip', 1.15, me.heading); return true; } }
@@ -147,6 +168,8 @@ export class Parkour {
       }
     }
     if (sp > 3 && this.carAhead(me.x, me.z, me.y, h)) { this.path('vault', 1.45, h, { cars: false }); return true; }
+    // (v1.3.8) crouched and on the move: a front handspring (still, it's the backflip)
+    if (this.crouch && sp >= 0.6) { this.crouch = false; this.path('flip_front', 1.35, me.heading, { from: 0.6 }); this.s.cut = 0.72; this.s.carry = true; return true; }
     if (this.crouch && sp < 0.6) { this.crouch = false; this.s = { kind: 'hold', t: 0, dur: 2.2 / 1.15 }; this.play('backflip', 1.15); return true; }
     // a jump: up, and over a gap if he's running
     this.crouch = false;
@@ -176,6 +199,7 @@ export class Parkour {
     const h = Math.atan2(B.vel.z, B.vel.x), o = obstacleAhead(G, me.x, me.z, me.y, h, 1.05, 0.3);
     if (!o) return;
     if (o.dot > 0.75 && o.rise > 0.3 && o.rise <= 1.25 && o.d - o.depth / 2 < 1.05) { this.vaultOver(o); return; }
+    if (o.dot > 0.88 && this.climbUp(o, sp, 1.0)) return;
     if (o.dot > 0.45 && o.dot < 0.82 && o.rise > 1.3 && o.d - Math.min(o.depth, 0.3) / 2 < 0.62) { this.kick(o, 3.2); this.autoT = 0.7; }
   }
   // ------------------------------------------------------------------ the moves
@@ -211,9 +235,34 @@ export class Parkour {
     this.play('ladder', dir * LADDER_UP / LADDER_CLIP);
   }
   path(clip, scale, h, o = {}) {
-    const me = this.B.me, P = PATHS[clip], u0 = (o.from || 0) / P.dur;
+    const me = this.B.me, P = PATHS[clip], u0 = o.u0 ?? (o.from || 0) / P.dur;
     this.s = { kind: 'path', clip, P, t: 0, u0, dur: P.dur * (1 - u0) / scale, x0: me.x, z0: me.z, hx: Math.cos(h), hz: Math.sin(h), h, f0: at(P.f, u0), cars: o.cars !== false };
-    this.play(clip, scale, o.from || 0);
+    // (v1.3.8) up or down as it goes: to yTo
+    if (o.yTo != null) { this.s.y0 = me.y; this.s.yTo = o.yTo; }
+    this.play(clip, scale, u0 * P.dur);
+  }
+  // (v1.3.8) a low roof or a wall with a top to stand on, 1.4 to 2.6 m up, square on and a run at it: up the face and on
+  // to the top in the one move (the tracksuit man's climb), started where it puts him at the wall when he gets there
+  climbUp(w, sp, most = 2.2) {
+    const me = this.B.me;
+    if (w.kind !== 'building' || w.rise < 1.4 || w.rise > 2.6 || sp < 1.5 || w.dot < 0.6) return false;
+    const gap = w.d; if (gap > most) return false;
+    const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (gap - 0.35))), 0, 0.32), h = Math.atan2(-w.nz, -w.nx);
+    this.path('climb_up', 1.35, h, { u0, yTo: w.top });
+    this.s.clear = w.top + 0.05; this.s.clearTo = 1; this.s.cut = 0.95; this.s.carry = true;
+    me.heading = h; this.air = false;
+    return true;
+  }
+  // (v1.3.8) off a ledge 0.8 to 3.5 m high, not flat out: a hop down to land crouched where the clip puts him (from
+  // where his feet leave the edge), not a fall; true when it's started
+  jumpDown(me, h) {
+    const P = PATHS.jump_down, u0 = 0.36, ahead = at(P.f, 0.7) - at(P.f, u0);
+    const fx = me.x + Math.cos(h) * ahead, fz = me.z + Math.sin(h) * ahead, gy = this.floor(fx, fz, me.y - 0.5);
+    if (gy == null || me.y - gy < 0.8 || me.y - gy > 3.5) return false;
+    if (obstacleAhead(this.G, me.x, me.z, gy, h, ahead, 0.7)?.top > gy + 0.6) return false;   // (a wall below him in the way)
+    this.path('jump_down', 1.3, h, { u0, yTo: gy });
+    this.s.cut = 0.84; this.s.carry = true;
+    return true;
   }
   grab(w) {
     const me = this.B.me, h = Math.atan2(-w.nz, -w.nx);
@@ -239,7 +288,8 @@ export class Parkour {
       const nx = s.x0 + s.hx * f, nz = s.z0 + s.hz * f;
       B.vel.x = (nx - me.x) / Math.max(dt, 1e-3); B.vel.z = (nz - me.z) / Math.max(dt, 1e-3);
       me.heading = s.h;
-      if (u >= (s.cut || 1)) { this.stop(); const run = Math.hypot(input.axis().x, input.axis().y) > 0.3, v = s.carry ? 5 : 2; B.vel.x = run ? s.hx * v : 0; B.vel.z = run ? s.hz * v : 0; }
+      if (s.yTo != null) me.y = pathHeight(s.P, s.u0, k, s.y0, s.yTo);
+      if (u >= (s.cut || 1)) { if (s.yTo != null) me.y = s.yTo; this.stop(); const run = Math.hypot(input.axis().x, input.axis().y) > 0.3, v = s.carry ? 5 : 2; B.vel.x = run ? s.hx * v : 0; B.vel.z = run ? s.hz * v : 0; }
       return [nx, nz];
     }
     if (s.kind === 'grab') {
@@ -287,13 +337,16 @@ export class Parkour {
     this.stop(); return [me.x, me.z];
   }
   // does the move have his height? (a climb does; a vault or a slide runs along the ground)
-  get ownsHeight() { return this.s && this.s.kind !== 'path' && this.s.kind !== 'hold'; }
+  get ownsHeight() { return this.s && (this.s.kind !== 'path' || this.s.yTo != null) && this.s.kind !== 'hold'; }
   // ------------------------------------------------------------------ up and down
   // his height, off the ground: true when it's been dealt with (in the air, or just landed)
   vertical(me, gy, dt) {
     if (!this.air) {
       // off an edge (a roof, a wall, a bridge): he falls rather than snapping down to the ground
       if (gy == null || gy >= me.y - 0.45) return false;
+      // (v1.3.8) not flat out, and not too far down: he hops down off it
+      const sp = Math.hypot(this.B.vel.x, this.B.vel.z);
+      if (!this.s && sp > 0.4 && sp < 4.3 && this.jumpDown(me, Math.atan2(this.B.vel.z, this.B.vel.x))) return true;
       this.air = true; this.vy = 0; this.airT = 0; this.peak = me.y;
     }
     this.airT += dt; this.vy -= GRAV * dt; me.y += this.vy * dt; this.peak = Math.max(this.peak, me.y);

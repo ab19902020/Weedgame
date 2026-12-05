@@ -8,7 +8,7 @@
 // They're a little slower at it than he is (the vault, the climb, the ladder), and they tire after half a minute flat
 // out, so a run over the rooftops can lose them; and a roof with no ladder that's too high to climb, they can only
 // stand under and call it in.
-import { PATHS, obstacleAhead, LADDER_UP, LADDER_CLIP } from './parkour.js';
+import { PATHS, obstacleAhead, LADDER_UP, LADDER_CLIP, pathHeight, startFor, at as atP } from './parkour.js';
 import { pointInRing } from './tiles.js';
 
 const GRAV = 19, K = 0.82;          // (the street rig's clips cover 0.82 of Cal's ground: shorter legs, scaled down)
@@ -111,7 +111,13 @@ export class FootChase {
   // up and down: falling off an edge, landing (a roll from high up), or stepping on the ground or a roof
   vertical(o, k, dt) {
     const g = this.floor(o.x, o.z, o.y);
-    if (!k.air && g != null && g < o.y - 0.45) { k.air = true; k.vy = 0; k.peak = o.y; }
+    if (!k.air && g != null && g < o.y - 0.45) {
+      // (v1.3.8) off a ledge 0.8 to 3.5 m up, not in the middle of a move: a hop down, landing crouched (jump_down)
+      const sp = Math.hypot(o.vx || 0, o.vz || 0), h = Math.atan2(o.vz || 0, o.vx || 0), P = PATHS.jump_down;
+      const ahead = (atP(P.f, 0.7) - atP(P.f, 0.36)) * K, gy = sp > 0.4 && !k.s ? this.floor(o.x + Math.cos(h) * ahead, o.z + Math.sin(h) * ahead, o.y - 0.5) : null;
+      if (gy != null && o.y - gy >= 0.8 && o.y - gy <= 3.5) { this.path(o, k, 'jump_down', 1.3, h, 0.36 * P.dur, gy); k.s.cut = 0.84; return; }
+      k.air = true; k.vy = 0; k.peak = o.y;
+    }
     if (k.air) {
       k.vy -= GRAV * dt; o.y += k.vy * dt;
       if (g != null && o.y <= g && k.vy <= 0) {
@@ -140,12 +146,21 @@ export class FootChase {
     if (ob.rise <= 1.3) { this.path(o, k, 'vault', 1.2, head); k.s.clear = ob.top + 0.05; k.s.cut = 0.7; return true; }
     if (ob.kind !== 'building' && ob.rise <= 2.9) { this.grab(o, k, ob); return true; }
     // a building: only when he's up on it and it's low enough to climb
-    if (ob.kind === 'building' && goal?.how === 'wall' && ob.rise < 5.8) { this.grab(o, k, ob); return true; }
+    if (ob.kind === 'building' && goal?.how === 'wall' && ob.rise < 5.8) {
+      // (v1.3.8) a low one: up the face and on to it in one, as he does (climb_up)
+      if (ob.rise >= 1.4 && ob.rise <= 2.6 && ob.d < 2) {
+        const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (ob.d - 0.3) / K)), 0, 0.32);
+        this.path(o, k, 'climb_up', 1.25, head, u0 * P.dur, ob.top); k.s.clear = ob.top + 0.05; k.s.clearTo = 1; k.s.cut = 0.95;
+        return true;
+      }
+      this.grab(o, k, ob); return true;
+    }
     return false;
   }
-  path(o, k, clip, scale, h, from = 0) {
+  path(o, k, clip, scale, h, from = 0, yTo = null) {
     const P = PATHS[clip], u0 = from / P.dur;
     k.s = { kind: 'path', P, t: 0, u0, dur: P.dur * (1 - u0) / scale, x0: o.x, z0: o.z, hx: Math.cos(h), hz: Math.sin(h), h, f0: at(P.f, u0) };
+    if (yTo != null) { k.s.y0 = o.y; k.s.yTo = yTo; }   // (v1.3.8: up or down as it goes)
     this.play(o, clip, scale, from);
   }
   grab(o, k, w) {
@@ -168,10 +183,11 @@ export class FootChase {
     if (s.kind === 'path') {
       const kk = s.u0 + (1 - s.u0) * Math.min(1, u), f = (at(s.P.f, kk) - s.f0) * K;
       let nx = s.x0 + s.hx * f, nz = s.z0 + s.hz * f;
-      [nx, nz] = this.G.brothers.collideCircle(nx, nz, 0.32, s.clear != null && u < 0.85 ? Math.max(o.y, s.clear) : o.y);
+      [nx, nz] = this.G.brothers.collideCircle(nx, nz, 0.32, s.clear != null && u < (s.clearTo || 0.85) ? Math.max(o.y, s.clear) : o.y);
       o.speedNow = Math.hypot(nx - o.x, nz - o.z) / Math.max(dt, 1e-3); o.x = nx; o.z = nz; o.heading = s.h;
-      this.vertical(o, k, dt);
-      if (u >= (s.cut || 1)) { k.s = null; o.act = null; }
+      if (s.yTo != null) o.y = pathHeight(s.P, s.u0, kk, s.y0, s.yTo, K);
+      else this.vertical(o, k, dt);
+      if (u >= (s.cut || 1)) { if (s.yTo != null) o.y = s.yTo; k.s = null; o.act = null; }
       return;
     }
     if (s.kind === 'grab') {
