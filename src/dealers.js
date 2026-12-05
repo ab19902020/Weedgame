@@ -795,8 +795,16 @@ export class Dealers {
     }
     this.cards(S);
     G.hud?.banner?.(`SOLD · ${L.item.name} · ${money(price)}`, 'clear', 4);
-    G.hud?.toast?.(slot.inside ? 'It’s yours. They’ve brought it round to the front: the keys are in it' : 'It’s yours: the keys are in it', 5);
     this.closePanel();
+    // (v1.4.6) handed the keys and sat straight in it, engine running: drive it away. (Before, you walked to it
+    // yourself, and it was easy to end up at the wrong car)
+    const B = G.brothers;
+    if (B?.toggleVehicle && !me.vehicle && !me.inside) {
+      v.free = true; v.parked = true; v.occupied = false; v.hidden = false;
+      B.toggleVehicle(v);
+      if (me.vehicle === v.id) { v.paidFor = true; G.hud?.toast?.(slot.inside ? 'It’s yours: they brought it round to the front. Drive it away' : 'It’s yours: keys in, engine running. Drive it away', 5); return; }
+    }
+    G.hud?.toast?.(slot.inside ? 'It’s yours. They’ve brought it round to the front: the keys are in it' : 'It’s yours: the keys are in it', 5);
   }
   haggle() {
     const v = this.sel, S = this.siteOf(v), L = v?.forSale; if (!S || !L || S.tier !== 'lot') return;

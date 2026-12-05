@@ -119,7 +119,7 @@ export class Police {
   // someone killed (by gun or knife: a car's are onPedHit's): a scene the police attend, and an ambulance for them
   // (emergency.js sends it; the paramedics take the body away)
   onKilled({ p, how }) {
-    if (how === 'car' || p.awaitingMedic) return;
+    if (how === 'car' || p.awaitingMedic || p.indoor) return;   // (v1.4.6: not indoors: indoorHurt.js)
     p.awaitingMedic = true;
     this.createIncident('fatal', p.x, p.z, [], { injury: true, patient: p, label: p.officer ? 'Officer down' : how === 'stabbed' ? 'Stabbing · one dead' : 'Shooting · one dead' });
   }

@@ -67,7 +67,7 @@ export class Wanted {
     // (v0.90) the other crimes the public rings in: shots fired in the street, and anything you blow up. (v1.4.5) A gun
     // going off out in the country, a wood or the fields, is nobody's business (it's shooting season): only in a
     // built-up place, with someone there to hear it, does it get rung in
-    G.events.on('gunfire', e => { if (this.builtUp(e.x, e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); else if (this.policeSee(e.x, 1.5 + (G.tiles.ground(e.x, e.z) ?? 0), e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); });
+    G.events.on('gunfire', e => { if (G.interiors?.at?.(G.brothers.me)) return; if (this.builtUp(e.x, e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); else if (this.policeSee(e.x, 1.5 + (G.tiles.ground(e.x, e.z) ?? 0), e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); });
     // (v1.4.5) a firefighter or a paramedic shot at their work: their crewmates radio it in at once
     G.events.on('crewShot', e => {
       if (e.by !== 'player') return;
@@ -81,6 +81,7 @@ export class Wanted {
   // ---------------------------------------------------------------- crimes
   onKill({ p, by }) {
     if (by !== 'player') return;
+    if (p.indoor && !p.officer) return;   // (v1.4.6: indoors, the people in there ring it in: indoorHurt.js reportIn)
     const G = this.G, me = G.brothers.me, cop = !!p.officer;
     const next = this.level + (cop ? 2 : 1);
     const what = cop ? 'an officer has been killed' : 'a killing';
@@ -137,6 +138,13 @@ export class Wanted {
     const caller = w[Math.floor(Math.random() * w.length)]; if (!caller.reactT || caller.reactPose !== 'flee') { caller.reactT = 0; caller.phoneT = 10; }
     if (Math.hypot(caller.x - x, caller.z - z) > r) at += 4 + Math.random() * 5;   // (heard it, not saw it: a little longer)
     this.reports.push({ at: G.time + at, x, z, level, road: G.roadName(x, z), what });
+  }
+  // (v1.4.6) rung in from indoors (indoorHurt.js): the people in the shop, the bank, the pub saw it themselves
+  reportIn(x, z, level, what, delay = 4) {
+    const G = this.G;
+    if (this.level) { if (level > this.level) this.setLevel(level, `Police: ${what} — they’re on to you`); return; }
+    if (this.reports.some(q => q.level >= level && q.at > G.time)) return;
+    this.reports.push({ at: G.time + delay + Math.random() * delay * 0.6, x, z, level, road: G.roadName(x, z), what });
   }
   // (v1.4.5) a body nobody saw fall: once someone comes by and sees it (a few minutes at most; it's taken away or
   // left far behind), they ring it in, and the police come to where it lies, not to you

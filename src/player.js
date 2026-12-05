@@ -485,7 +485,8 @@ export class Brothers {
     }
     return best;
   }
-  toggleVehicle() {
+  // (v1.4.6: into a given car: the one you've just bought at a dealer's, dealers.js)
+  toggleVehicle(into = null) {
     this.G.parkour?.reset();
     const G = this.G, me = this.me, v = this.vehicleOf(me);
     if (v) {
@@ -505,7 +506,7 @@ export class Brothers {
       G.hud.toast(`${me.short} parked on ${G.roadName(v.x, v.z) || 'the street'}`);
       G.save.markVehicle(v);
     } else {
-      const n = this.nearestVehicle();
+      const n = into || this.nearestVehicle();
       if (!n) { G.hud.toast('No vehicle within reach'); return; }
       // (v0.99.3) not into one that's on fire, nor a burnt-out shell
       if (n.burning || n.burnt || n._air) { G.hud.toast(n.burnt && !n.burning ? 'It’s a burnt-out wreck' : 'It’s on fire — keep away!', 2); return; }

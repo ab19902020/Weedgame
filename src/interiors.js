@@ -17,6 +17,7 @@ import { Banks } from './bank.js';
 import { BankJobs } from './bankJobs.js';
 import { Shopping } from './shopping.js';
 import { HomeLife } from './homeLife.js';
+import { IndoorHurt } from './indoorHurt.js';
 // (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
 // site still copies and saves as it did)
 export function lazyPlan(s) {
@@ -54,6 +55,8 @@ export class Interiors {
     // (v0.93) what Cal can do: the bank's account and its jobs, buying in a shop, sleeping and the fridge at home
     this.bankJobs = new BankJobs(G, this); this.shopping = new Shopping(G, this); this.home = new HomeLife(G, this);
     this.banks = G.banks = new Banks(G, this);   // (v0.91) the banks' staff and customers (bank.js)   // the shopkeepers and their tills (robbery.js)
+    this.hurt = new IndoorHurt(G, this);   // (v1.4.6) the people in here can be shot (indoorHurt.js)
+    G.events?.on?.('gunfire', e => this.hurt.gunfire(e.x, e.z));
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
     // the supplied furniture library, before the first room is built (a room built without it uses the hand-built pieces)
     fetch('interiors/furniture.json').then(r => r.ok ? r.json() : null).then(j => j && loadFurniture(j)).catch(() => {});
@@ -178,6 +181,8 @@ export class Interiors {
         if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = this.G.prison?.exitLocked?.(IN) ? { text: 'The door’s locked', act: 'none', site: IN.site } : { text: 'Leave', act: 'leave', site: IN.site };
         else if(me.y-IN.floor0<.9 && P.items.some(i=>(i.type==='radio'||i.type==='jukebox')&&Math.hypot(lx-i.x,ly-i.y)<(i.type==='jukebox'?1.3:1.45)))this.prompt={text:P.items.some(i=>i.type==='jukebox')?'Jukebox':'Use radio',act:'radio',site:IN.site};
         else if(P.levels[0].rooms.some(r=>r.name==='living') && !this.homeTV.seated && me.y-IN.floor0<.9 && (()=>{const sofa=P.items.find(it=>it.type.startsWith('sofa'));return sofa && Math.hypot(lx-sofa.x,ly-sofa.y)<2.2;})())this.prompt={text:'Sit on sofa',act:'sit',site:IN.site};
+        // (v1.4.6) shots fired in here: nobody's serving, selling or banking for a while
+        else if (IN.panic && G.time - IN.panic < 240 && !IN.site.prison && !HOME.has(IN.site.kind) && (IN.site.kind !== 'shop' || !this.rob.prompt(IN, me) || this.rob.prompt(IN, me).act !== 'rob')) this.prompt = { text: 'Nobody’s serving', act: 'none', site: IN.site };
         else if (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel') {
           const till = this.food.tillAt(IN, me);
           if (till != null) this.prompt = { text: IN.site.kind === 'pub' || IN.site.kind === 'hotel' ? 'Buy a drink' : 'Order', act: 'order', site: IN.site, till };
@@ -217,6 +222,7 @@ export class Interiors {
       const k = 1 + 0.08 * Math.sin(t * 2.4 + id);
       n.ring.scale.set(k, 1, k); n.ring.visible = n.disc.visible = !IN;
     });
+    this.hurt.update(dt);   // (v1.4.6: after the places' own code: the hurt and the frightened)
   }
   // the people inside the place you're in (staff, diners), drawn with the street's crowd
   // the enterable shops, takeaways, pubs and TechZones near the camera outside whose real rooms show through their windows
@@ -250,9 +256,12 @@ export class Interiors {
     }
     return (this._show = out);
   }
+  peopleOf(b) {
+    const k = b.site.kind;
+    return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
+  }
   get people() {
-    const k = b0 => b0.site.kind;
-    const of = b => k(b) === 'food' || k(b) === 'pub' ? this.food.people(b) : k(b) === 'shop' ? this.rob.people(b) : k(b) === 'bank' ? this.banks.people(b) : k(b) === 'gadget' || k(b) === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
+    const of = b => this.peopleOf(b).filter(a => !a.gone);   // (v1.4.6: not those who've run out of the door)
     const b = this.at(this.G.brothers.me);
     if (b) return of(b);
     // outside: the people in the rooms showing through the windows

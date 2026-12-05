@@ -103,7 +103,7 @@ export class Emergency {
   }
   // someone who has gone down hurt and stays down (peds.js: shot, knocked out): a 999 call, an ambulance for them
   casualty(p, label = 'Casualty') {
-    if (!p || p.awaitingMedic || p.dead || p.carried || !this.G.police) return;
+    if (!p || p.awaitingMedic || p.dead || p.carried || p.indoor || !this.G.police) return;   // (v1.4.6: not indoors)
     p.awaitingMedic = true;
     this.G.police.createIncident('casualty', p.x, p.z, [], { injury: true, patient: p, label, medical: true });
   }

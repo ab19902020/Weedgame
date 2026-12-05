@@ -95,7 +95,7 @@ export class Robbery {
     this.job = { site: s, b, t: 0, dur: wary ? 6 : armed ? 2.6 : knife ? 3.6 : 6.5, armed, knife, clerk, alarmed: false, refused: !armed && !knife && Math.random() < 0.45 };
     // the weapon comes up at the shopkeeper
     if (armed) { const st = G.combat.s[G.brothers.active]; st.aimT = 4; }
-    if (clerk) { const cat = wary ? 'wary' : armed || knife ? 'armed' : 'bare'; G.hud?.toast?.('“' + (G.barks?.line?.(clerk, 'shop_' + cat) || pick(LINES[cat])) + '”', 3); }
+    if (clerk && !clerk.dead && !clerk.gone) { const cat = wary ? 'wary' : armed || knife ? 'armed' : 'bare'; G.hud?.toast?.('“' + (G.barks?.line?.(clerk, 'shop_' + cat) || pick(LINES[cat])) + '”', 3); }
     G.hud?.banner?.(`Robbing ${s.name || 'the shop'} — the alarm's gone off`, 'pursuit', 4);
     this.alarm(s);
   }
