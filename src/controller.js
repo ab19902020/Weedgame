@@ -2,10 +2,12 @@
 //   on foot   left stick move (L3 —), right stick camera (R3 camera behind), Cross sprint, Square jump,
 //             Triangle enter / exit a vehicle and every interaction, Circle reload (melee with no gun), R2 fire /
 //             attack, L2 aim (free aim; with Lock-on aiming in Settings, flick the right stick to switch target),
-//             L1 weapon wheel (hold, point a stick, let go), R1 pick up, D-pad up the phone, D-pad down start a race (at a start line)
+//             L1 weapon wheel (hold, point a stick, let go), R1 or D-pad right pick up / grab, D-pad up the phone, D-pad down start a race (at a start line)
 //             (Kerb rides, phone.js), touchpad or Share the map, Options pause
-//   driving   R2 accelerate, L2 brake / reverse, R1 handbrake (Cross too), L3 horn, Triangle get out,
-//             D-pad right headlights / full beam, touchpad camera, D-pad down start a race / reset the car in a race
+//   driving   R2 accelerate, L2 brake / reverse, R1 handbrake (Cross too), L3 horn, R3 look behind (held), L3 + R3 the
+//             special (Focus Drive), Triangle get out, D-pad left radio (tap: next station, hold: the wheel), D-pad right
+//             headlights / full beam (held: the neon), touchpad camera, D-pad up the phone, D-pad down start a race /
+//             reset the car in a race, Circle nitro in a race
 //   dirt bike as driving, and the left stick leans the rider: pulled back on a jump's face and let go at the lip it
 //             pops, pushed forward with steering it scrubs; in the air back / forward pitch the bike (all the way
 //             round: a flip), sideways whips it, and Square / Circle / Cross / R1 / L1 throw a Superman / Heel Clicker /
@@ -29,9 +31,12 @@ const KEYS = { [UP]: ['ArrowUp', 38], [DOWN]: ['ArrowDown', 40], [LEFT]: ['Arrow
 export class Controller {
   constructor(G) { this.G = G; this.previous = []; this.rep = 0; this.lastDir = null; this.cur = { x: innerWidth / 2, y: innerHeight / 2, el: null, down: false }; }
   pad() {
+    // (v1.4.1) a pad with the standard mapping (every DualShock / DualSense, Xbox and most others), else any pad at all:
+    // one that names no mapping still reports its buttons in the same order on Android and in Chrome
     const list = navigator.getGamepads?.() || [];
-    for (const p of list) if (p && p.connected && p.mapping === 'standard') return p;
-    return null;
+    let any = null;
+    for (const p of list) if (p && p.connected) { if (p.mapping === 'standard') return p; if (!any && p.buttons.length >= 12 && p.axes.length >= 2) any = p; }
+    return any;
   }
   poll(dt) {
     const G = this.G, I = G.input, H = G.hud, M = H.menu;
@@ -39,7 +44,7 @@ export class Controller {
     const buttons = pad ? pad.buttons.map(b => b.pressed) : [], tap = n => buttons[n] && !this.previous[n], up = n => !buttons[n] && this.previous[n];
     const axis = n => dz(pad?.axes[n] || 0);
     const car = !!G.brothers.me.vehicle;
-    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padTricks = 0; this.padFire = false; this.padAim = false;
+    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padTricks = 0; I.padLookBack = false; this.padFire = false; this.padAim = false;
     G.padActive = !!pad;
     if (!pad) { this.showCursor(false); this.previous = []; this.had = false; return; }
     // (the pad in use: a pad just connected, or any button or stick moved; hud.js hides the touch controls)
@@ -76,7 +81,7 @@ export class Controller {
       if (up(LEFT)) {
         const held = this.radioHold || 0; this.radioHold = 0;
         if (R.opened && R.openedBy === 'hold') { R.tune(R.selected); R.close(); this.previous = buttons; return; }
-        if (!R.opened && held <= 0.28) { I.pressed.add('neon'); this.previous = buttons; return; }   // (a tap: the underglow)
+        if (!R.opened && held <= 0.28) { R.cycle(1); this.previous = buttons; return; }   // (v1.4.1: a tap, the next station, as GTA V)
       }
     } else this.radioHold = 0;
     if (R?.opened) {
@@ -120,12 +125,17 @@ export class Controller {
       const bike = G.traffic?.byId?.get(G.brothers?.me?.vehicle)?.model === 'dirtbike';
       I.padLean = bike ? axis(1) : 0;
       I.padTricks = bike ? (buttons[SQ] ? 1 : 0) | (buttons[O] ? 2 : 0) | (buttons[X] ? 4 : 0) | (buttons[R1] ? 8 : 0) | (buttons[L1] ? 16 : 0) : 0;
-      I.padHorn = buttons[L3];
-      if (tap(L3) && buttons[R3] || tap(R3)) I.pressed.add('special');   // Focus Drive slow-mo (GTA V)
+      I.padHorn = buttons[L3] && !buttons[R3];
+      // (v1.4.1, as GTA V) R3 held looks behind; both sticks clicked together, the special (Focus Drive slow-mo)
+      I.padLookBack = buttons[R3] && !buttons[L3];
+      if ((tap(L3) && buttons[R3]) || (tap(R3) && buttons[L3])) I.pressed.add('special');
       else if (tap(L3)) I.pressed.add('horn');
       if (tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
-      if (tap(RIGHT)) I.pressed.add('beam');
-      if (tap(LEFT) && !(R && R.device())) I.pressed.add('neon');   // (v0.91) underglow on / off (with a radio, on the tap's release: above)
+      // (v1.4.1) D-pad right: a tap the headlights / full beam (GTA V), held the underglow; with no radio in the car, a
+      // tap of the left is the underglow too
+      if (buttons[RIGHT]) { this.beamHold = (this.beamHold || 0) + dt; if (this.beamHold > 0.35 && !this.beamHeld) { this.beamHeld = true; I.pressed.add('neon'); } }
+      else { if (up(RIGHT) && !this.beamHeld) I.pressed.add('beam'); this.beamHold = 0; this.beamHeld = false; }
+      if (tap(LEFT) && !(R && R.device())) I.pressed.add('neon');
       if (tap(PAD)) I.pressed.add('camera');
     } else {
       I.padY = axis(1); I.padLean = 0; I.padTricks = 0;
@@ -149,8 +159,10 @@ export class Controller {
       if (flick || (lockOn && this.padAim && tap(R3))) I.pressed.add('nextTarget');
       else if (tap(R3) && !buttons[L3]) G.brothers.cam.yaw = G.brothers.me.heading + Math.PI;
       // D-pad right with a drone in the bag: fly it (drone.js); otherwise left / right swing the camera round
+      // (v1.4.1) otherwise D-pad right picks up / grabs (GTA V's interact) and the left swings the camera round
       if (tap(RIGHT) && G.drone?.kit()) G.drone.deploy();
-      else if (tap(LEFT) || tap(RIGHT)) G.brothers.cam.yaw += (tap(LEFT) ? -1 : 1) * Math.PI / 2;
+      else if (tap(RIGHT)) I.pressed.add('pickup');
+      else if (tap(LEFT)) G.brothers.cam.yaw -= Math.PI / 2;
     }
     this.previous = buttons;
   }
@@ -217,7 +229,7 @@ export class Controller {
     el = list.includes(document.activeElement) ? document.activeElement : null;
     if (tap(X)) { (el || list[0])?.click(); G.haptics?.select(); }
     if (tap(O)) {
-      if (panel === M.el) { const back = M.el.querySelector('.preferences button'); if (back?.offsetWidth) back.click(); else M.close(); }
+      if (panel === M.el) { const back = [...M.el.querySelectorAll('.menuBack')].find(b => b.offsetWidth); if (back) back.click(); else M.close(); }   // (v1.4.1: the open page's Back, not its first button)
       else if (panel === H.el('dev')) H.toggleDev();
       else if (panel === G.interiors?.food?.panel) G.interiors.food.close();
       else {
@@ -226,6 +238,9 @@ export class Controller {
       }
     }
     if (panel === H.el('dev') && (tap(L1) || tap(R1))) H.devMenu.step(tap(L1) ? -1 : 1);   // (tabs)
+    // (v1.4.1) the right stick scrolls a long page (the Controls list, settings): the panel, or what scrolls inside it
+    const ry = axis(3);
+    if (Math.abs(ry) > 0.25) { let s = el || panel; while (s && s !== panel && !(s.scrollHeight > s.clientHeight + 4)) s = s.parentElement; (s && s.scrollHeight > s.clientHeight + 4 ? s : panel).scrollBy?.(0, Math.sign(ry) * (Math.abs(ry) - 0.25) * 1400 * dt); }
   }
   nearest(from, list, [dx, dy]) {
     const r = from.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;

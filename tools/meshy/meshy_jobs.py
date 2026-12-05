@@ -239,6 +239,7 @@ def main():
             task = call('GET', ROUTE[ok[-1]['stage']] + '/' + urllib.parse.quote(ok[-1]['id'], safe=''))
             files = finish(j, task, e); e['done'] = True; save(); commit(f'Meshy jobs: {j["id"]} done', [LEDGER, *files]); continue
         st = stages(j)[len(ok)]
+        if st == 'animation' and j.get('supplied'): continue   # (v1.3.8: the owner made it themselves)
         if st == 'animation' and not j.get('approved'): print(f'  {j["id"]}: waiting for approval', flush=True); continue
         if st == 'refine' and held(j):
             if not e.get('previewed'):

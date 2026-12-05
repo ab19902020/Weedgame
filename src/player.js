@@ -114,7 +114,7 @@ export class Brothers {
     const cy = pk && PK.s?.clear != null && PK.s.t / PK.s.dur < PK.s.clearTo ? Math.max(me.y, PK.s.clear) : me.y;
     [nx, nz] = IN ? IN.collide(nx, nz, 0.3, me.y) : this.collideCircle(nx, nz, 0.32, cy);
     // (v1.1.4) the skatepark's walls: the side of a ramp or the bowl, more than a step up (slide along it)
-    const SP = !IN && G.skatepark;
+    const SP = IN ? null : G.skatepark;   // (null indoors, not false: false?.blocks() throws, and every frame inside a building did, a black screen)
     if (SP?.blocks(nx, nz, me.y)) { if (!SP.blocks(nx, me.z, me.y)) nz = me.z; else if (!SP.blocks(me.x, nz, me.y)) nx = me.x; else { nx = me.x; nz = me.z; } }
     // other people & vehicles
     if (!IN && !(pk && PK.s?.cars === false)) for (const v of G.traffic.list) {
@@ -335,7 +335,12 @@ export class Brothers {
       // (v1.3.5) a dirt bike in the air: the view pulls back and up to frame the jump and the landing (mxFx.js camAir)
       const ak = v.model === 'dirtbike' && mode < 2 ? (G.mxFx?.camAir || 0) : 0;
       const pitch = [0.22, 0.3, 0.78][mode] + rk * (mode === 1 ? 0.05 : 0.1) + ak * 0.07;
-      this.followCam(dt, v.x + c.lax, camY + lift + ak * 1.1, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)) * (1 + ak * 0.32), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
+      // (v1.4.1) R3 held: look behind (GTA V), the view swung round to the front of the car looking back down the road
+      const back = !!G.input?.padLookBack, hd = back ? v.heading + Math.PI : mhv;
+      // (held: the view put there at once whatever the right stick's done; let go, the chase view takes over again
+      // straight away rather than after the stick's 1.4 s hold)
+      if (back) { c.yaw = lerpAngle(c.yaw, v.heading, Math.min(1, dt * 18)); c.wasBack = true; } else if (c.wasBack) { c.wasBack = false; c.lastUser = -99; c.yaw = lerpAngle(c.yaw, (mhv ?? v.heading) + Math.PI, 0.6); }
+      this.followCam(dt, v.x + c.lax, camY + lift + ak * 1.1, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)) * (1 + ak * 0.32), hd, back ? 40 : mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
     }
     this.cameraFx(dt, vel, mode);
   }

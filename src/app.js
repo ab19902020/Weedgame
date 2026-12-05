@@ -479,7 +479,7 @@ function step(dt, render) {
   { const O = G._obst ||= [{ x: 0, z: 0, r: 0, v: 0 }], o = O[0];
     if (pv) { o.x = pv.x; o.z = pv.z; o.r = pv.def.L / 2; o.v = Math.abs(pv.sp || 0); } else { o.x = me.x; o.z = me.z; o.r = 0.5; o.v = 0; }
     G.traffic.obstacles = G.transit.ride ? (G._noObst ||= []) : O; }
-  const inRace = G.racing?.race?.state === 'racing';
+  const inRace = G.racing?.race?.state === 'racing', mxRace = inRace && !!G.racing.race.V?.mx;
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
   G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt);
@@ -500,7 +500,7 @@ function step(dt, render) {
     G.police.update(dt);
     G.cashVans.update(dt);
     G.cones.update(dt);
-  }
+  } else if (mxRace) G.wildlife.update(dt);   // (v1.4.0: the woods and fields round a scramble stay alive)
   G.haptics.update(dt);
   if (!inRace || (G.frame & 1) === 0) G.trains.update(inRace ? dt * 2 : dt);
   if (!inRace) {
@@ -606,7 +606,7 @@ function step(dt, render) {
   G.peds.draw(G.people, actors, cam, dt);
   for (let i = 0; i < Math.min(G.racing?.race?.V?.mx ? 5 : 4, riders.length); i++) { const v = riders[i][1]; v._rigShown = G.people.rigs.active.has('rider-' + v.id); }
   if (hero.ridingId && rv) rv._rigShown = G.people.rigs.active.has(hero.id);
-  if (inRace) {
+  if (inRace && !mxRace) {
     if (!G._raceWildHidden) { G._raceWildHidden = true; G.wildlife.R.begin(); G.wildlife.R.end(); G.wildlife.leads.count = 0; }
   } else { G._raceWildHidden = false; G.wildlife.draw(cam); }
   G.signalRenderer.draw(cam, G._groundAt ||= (x, z) => G.tiles.ground(x, z), G.time);
@@ -645,7 +645,11 @@ function step(dt, render) {
       const current = fsr ? G.post.scale : G.renderer.getPixelRatio();
       // (v0.91) a drone high up: the view is a still landscape and the street detail is shed, so the resolution holds
       // near full (a blurred view of the whole map was the worst of it)
-      const floor = G.droneHigh ? hi : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
+      // (v1.4.0) a motocross race: the resolution held at least at the quality's starting point (the middle of its
+      // range), so the dirt, the riders and the crowd stay sharp; it went down to the bottom of the range there, the
+      // biggest part of a race looking worse than riding the same track free
+      const mid = fsr ? G.budget.scale[1] : G.budget.pixelRatio[1];
+      const floor = G.droneHigh ? hi : G.racing?.race?.V?.mx && G.racing.race.state === 'racing' ? Math.min(mid,hi) : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
       let next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1,fastRes);
       if (next > hi) next = hi;   // (a trim coming in pulls the scale down at once)
       G._fps = tuning.fps;

@@ -26,6 +26,11 @@ export const PATHS = {
   climb_up: { dur: 3.458, air: [0.3, 0.8], f: [0, 0.032, 0.26, 0.672, 1.248, 1.784, 2.077, 2.311, 2.415, 2.442, 2.496, 2.484, 2.467, 2.565, 2.73, 2.906, 3.017], y: [0, -0.049, -0.093, -0.097, -0.109, 0.046, 0.507, 0.791, 1.007, 1.278, 1.406, 1.545, 1.725, 1.839, 1.98, 2.031, 2.041] },
   jump_down: { dur: 3.708, air: [0.5, 0.63], f: [0, 0.005, 0.026, 0.048, 0.151, 0.37, 0.724, 0.958, 1.337, 1.723, 1.84, 1.888, 1.914, 2.012, 2.071, 2.07, 2.066], y: [0, 0.004, 0.005, -0.077, -0.182, -0.114, 0.188, 0.186, -0.117, -0.734, -1.332, -1.313, -0.99, -0.81, -0.827, -0.829, -0.826] },
   flip_front: { dur: 4.458, f: [0, 0.01, 0.038, 0.136, 0.322, 0.64, 1.138, 1.542, 1.938, 2.495, 2.873, 3.029, 3.119, 3.16, 3.179, 3.189, 3.199] },
+  // (v1.3.8) from the owner's upload of Meshy's library clips on Cal (5 Dec 2026; tools/characters/tripo_to_cal.py): a
+  // running hurdle over something low, a quicker one, and stepping on to a ladder
+  hurdle: { dur: 1.958, f: [0, 0.527, 0.982, 1.368, 1.72, 2.102, 2.505, 2.816, 3.069, 3.389, 3.679, 4.013, 4.373, 4.586, 4.796, 5.086, 5.429] },
+  hurdle_quick: { dur: 0.833, f: [0, 0.195, 0.386, 0.563, 0.726, 0.887, 1.053, 1.234, 1.427, 1.63, 1.841, 2.056, 2.273, 2.503, 2.74, 2.964, 3.177] },
+  ladder_on: { dur: 1.958, air: [0, 1], f: [0, 0.01, 0.006, -0.031, -0.057, -0.023, 0.103, 0.206, 0.273, 0.401, 0.461, 0.498, 0.488, 0.446, 0.404, 0.406, 0.416], y: [0, -0.003, -0.004, -0.034, -0.105, -0.124, -0.086, -0.056, -0.03, 0.013, 0.156, 0.309, 0.381, 0.448, 0.568, 0.701, 0.739] },
   wall_flip: { dur: 2, f: [0, 0.387, 0.907, 1.187, 1.407, 1.499, 1.598, 1.664, 1.649, 1.634, 1.497, 1.384, 1.4, 1.35, 1.284, 1.25, 1.245] },
 };
 export const at = (arr, u) => { if (!arr) return 0; const x = Math.max(0, Math.min(1, u)) * 16, i = Math.min(15, Math.floor(x)); return arr[i] + (arr[i + 1] - arr[i]) * (x - i); };
@@ -36,6 +41,8 @@ export const LADDER_UP = 1.0;   // m/s up a ladder (down is quicker)
 // (v1.3.7) 'ladder': Meshy's ladder climb loop on his rig (tools/characters/add-meshy-clip.mjs), which rises this
 // much a second at time-scale 1
 export const LADDER_CLIP = 0.341;
+// (v1.3.8) 'climb_down': down a wall hand under hand, this far a second at time-scale 1 (Meshy's climbing down wall)
+export const WALL_DOWN_CLIP = 0.483;
 
 // (v1.3.8) a path move that carries him up or down as well (climb_up on to a roof, jump_down off a ledge): his height
 // at k through the clip, from y0 where it started (at u0) to yTo where it ends: the clip's own rise and fall (times sc,
@@ -154,7 +161,7 @@ export class Parkour {
     const w = obstacleAhead(G, me.x, me.z, me.y, me.heading, sp > 2.5 ? 1.4 : 1.0);
     if (w) {
       // low (a garden wall, a hedge, a railing): over it
-      if (w.rise <= 1.3 && sp > 1.2) { this.vaultOver(w); return true; }
+      if (w.rise <= 1.3 && sp > 1.2) { this.vaultOver(w, sp); return true; }
       // running at it on the slant: kick off it
       if (w.dot < 0.8 && sp > 3 && w.rise > 1.3) { this.kick(w, 4.4); return true; }
       // a fence or a wall to head height or so: catch the top and go over
@@ -185,6 +192,8 @@ export class Parkour {
     // (v1.3.7) on a roof by the top of a ladder: down it
     const L = this.G.ladders?.near(me.x, me.z, me.y, 1.3);
     if (L && Math.abs(me.y - L.top) < 0.6) { this.ladder(L, -1); return; }
+    // (v1.3.8) at the edge of a roof, a long way down and no ladder: over the edge and down the wall
+    if (sp < 2 && this.wallDown(me)) return;
     if (sp > 3.4) { this.crouch = false; this.path('slide', 1, me.heading); return; }
     this.crouch = !this.crouch;
   }
@@ -198,15 +207,22 @@ export class Parkour {
     this.autoT = 0.08;
     const h = Math.atan2(B.vel.z, B.vel.x), o = obstacleAhead(G, me.x, me.z, me.y, h, 1.05, 0.3);
     if (!o) return;
-    if (o.dot > 0.75 && o.rise > 0.3 && o.rise <= 1.25 && o.d - o.depth / 2 < 1.05) { this.vaultOver(o); return; }
+    if (o.dot > 0.75 && o.rise > 0.3 && o.rise <= 1.25 && o.d - o.depth / 2 < 1.05) { this.vaultOver(o, sp); return; }
     if (o.dot > 0.88 && this.climbUp(o, sp, 1.0)) return;
     if (o.dot > 0.45 && o.dot < 0.82 && o.rise > 1.3 && o.d - Math.min(o.depth, 0.3) / 2 < 0.62) { this.kick(o, 3.2); this.autoT = 0.7; }
   }
   // ------------------------------------------------------------------ the moves
   // over something low (a garden wall, a hedge, a railing, a fence panel): square on to it, the vault, and while he's
   // going over it nothing that low stops him (player.js takes his height for the walls as clear)
-  vaultOver(o) {
+  vaultOver(o, sp = 0) {
     const h = Math.atan2(-o.nz, -o.nx);
+    // (v1.3.8) low enough and running: a hurdle over it at his pace (Meshy's jump over obstacle), not a hand on it
+    if (o.rise <= 1.0 && sp > 3.5) {
+      const big = sp < 4.8 && o.rise > 0.7;
+      this.path(big ? 'hurdle' : 'hurdle_quick', big ? 1.2 : Math.max(1.2, sp / 3.8), h, { cars: false, from: big ? 0.35 : 0.05 });
+      this.s.clear = o.top + 0.05; this.s.clearTo = 0.85; this.s.cut = big ? 0.85 : 0.92; this.s.carry = true;
+      this.B.me.heading = h; return;
+    }
     this.path('vault', 1.45, h, { cars: false });
     // (the clip stands a moment once it's over: cut there and he runs on)
     this.s.clear = o.top + 0.05; this.s.clearTo = 0.85; this.s.cut = 0.7; this.s.carry = true;
@@ -221,7 +237,7 @@ export class Parkour {
     B.vel.x = tx + o.nx * out; B.vel.z = tz + o.nz * out;
     this.stop(); this.air = true; this.airT = 0; this.vy = up; this.peak = me.y; this.kicked = true;
     me.heading = Math.atan2(B.vel.z, B.vel.x);
-    this.play('jump_run', 1.7, 0.35);
+    this.play('wall_run', 2.1, 0.2);   // (v1.3.8: Meshy's diagonal wall run, up along it and off)
     this.G.haptics?.rumble?.(0.3, 0.2, 60);
     try { this.G.audio?.play?.('swing', me.x, me.y, me.z, 0.3); } catch (e) { }   // (a whoosh off the wall)
   }
@@ -232,6 +248,8 @@ export class Parkour {
     this.s = { kind: 'ladder', L, h, x: L.x + L.nx * 0.3, z: L.z + L.nz * 0.3, dir };
     if (dir < 0) me.y = Math.min(me.y, L.top - 1.4);
     me.heading = h; this.B.vel.x = this.B.vel.z = 0;
+    // (v1.3.8) from the bottom: a step on to it first (Meshy's ladder mount), then the climb
+    if (dir > 0 && me.y < L.base + 0.3) { Object.assign(this.s, { mount: 0, mx: me.x, mz: me.z, my: me.y }); this.play('ladder_on', 1.8, 0.35); return; }
     this.play('ladder', dir * LADDER_UP / LADDER_CLIP);
   }
   path(clip, scale, h, o = {}) {
@@ -251,6 +269,24 @@ export class Parkour {
     this.path('climb_up', 1.35, h, { u0, yTo: w.top });
     this.s.clear = w.top + 0.05; this.s.clearTo = 1; this.s.cut = 0.95; this.s.carry = true;
     me.heading = h; this.air = false;
+    return true;
+  }
+  // (v1.3.8) at the edge of a roof or a wall top he's facing (within 0.9 m), 2.5 to 14 m down: turn round, over the
+  // edge and down the face hand under hand (Meshy's climbing down wall); near the bottom he pushes off and drops
+  wallDown(me) {
+    const h = me.heading, fx = Math.cos(h), fz = Math.sin(h);
+    let edge = null;
+    for (let d = 0.2; d <= 0.9; d += 0.1) {
+      const g = this.floor(me.x + fx * d, me.z + fz * d, me.y);
+      if (g != null && g >= me.y - 0.4) continue;
+      edge = d; break;
+    }
+    if (edge == null) return false;
+    const x = me.x + fx * (edge + 0.35), z = me.z + fz * (edge + 0.35), below = this.floor(x, z, me.y - 0.5);
+    if (below == null || me.y - below < 2.5 || me.y - below > 14) return false;
+    this.crouch = false; this.air = false; this.vy = 0;
+    this.s = { kind: 'wallDown', h: h + Math.PI, x, z, x0: me.x, z0: me.z, y0: me.y, below, t: 0, nx: fx, nz: fz };
+    this.play('climb_down', 0);
     return true;
   }
   // (v1.3.8) off a ledge 0.8 to 3.5 m high, not flat out: a hop down to land crouched where the clip puts him (from
@@ -276,7 +312,7 @@ export class Parkour {
     const n = s.w || s.L;
     B.vel.x = (n?.nx ?? -Math.cos(B.me.heading)) * 2.4; B.vel.z = (n?.nz ?? -Math.sin(B.me.heading)) * 2.4;
     this.stop(); this.air = true; this.vy = 2.5; this.airT = 0; this.peak = B.me.y;
-    this.play('run_upstairs', 1.2);
+    this.play('drop_wall', 1.3, 0.1);   // (v1.3.8: Meshy's jump down from a wall, pushing off it)
   }
   // a move playing: where it puts him this frame ([x, z]; it sets his height and heading itself)
   move(dt, input, me, a) {
@@ -316,7 +352,16 @@ export class Parkour {
     if (s.kind === 'ladder') {
       // stick forward climbs, back goes down, nothing holds on; down at the bottom, he steps off; up at the top, over on
       // to the roof; the jump lets go
-      const ax = input.axis(), want = ax.y < -0.3 ? 1 : ax.y > 0.3 ? -1 : 0, L = s.L;
+      const L = s.L;
+      if (s.mount != null) {
+        // (stepping on: up on to the bottom rungs, in to the ladder)
+        const P = PATHS.ladder_on, u0 = 0.35 / P.dur; s.mount += dt / (P.dur * (1 - u0) / 1.8);
+        const kk = u0 + (1 - u0) * Math.min(1, s.mount), e = Math.min(1, s.mount * 1.6);
+        me.y = s.my + at(P.y, kk) - at(P.y, u0); me.heading = s.h; B.vel.x = B.vel.z = 0;
+        if (s.mount >= 1) { s.mount = null; this.play('ladder', 0); }
+        return [s.mx + (s.x - s.mx) * e, s.mz + (s.z - s.mz) * e];
+      }
+      const ax = input.axis(), want = ax.y < -0.3 ? 1 : ax.y > 0.3 ? -1 : 0;
       const v = want > 0 ? LADDER_UP : want < 0 ? -LADDER_UP * 1.4 : 0;
       me.y += v * dt; me.heading = s.h; B.vel.x = B.vel.z = 0;
       if (this.a.act) this.a.act.scale = v / LADDER_CLIP;
@@ -325,6 +370,17 @@ export class Parkour {
         this.s = { kind: 'mantle', t: 0, dur: 0.7, y0: me.y, y1: L.top, x0: s.x, z0: s.z, x1: L.wx - L.nx * 0.7, z1: L.wz - L.nz * 0.7, h: s.h };
         this.play('run_upstairs', 1.6, 0.25);
       }
+      return [s.x, s.z];
+    }
+    if (s.kind === 'wallDown') {
+      // over the edge first (half a second), then down: stick back (towards him, the way he faces the wall... the
+      // stick pulled) or nothing goes down, pushed away holds; the jump lets go
+      B.vel.x = B.vel.z = 0; me.heading = s.h;
+      if (s.t < 0.5) { const e = s.t / 0.5; me.y = s.y0 - 1.2 * e * e; if (this.a.act) this.a.act.scale = 0.6; return [s.x0 + (s.x - s.x0) * e, s.z0 + (s.z - s.z0) * e]; }
+      const hold = input.axis().y < -0.6, v = hold ? 0 : WALL_DOWN_CLIP * 1.6;
+      me.y -= v * dt; if (this.a.act) this.a.act.scale = v / WALL_DOWN_CLIP;
+      // (near the bottom: off the wall, a push and a drop)
+      if (me.y - s.below < 1.4) { this.s = { kind: 'climb', w: { nx: s.nx, nz: s.nz }, h: s.h }; this.letGo(); }
       return [s.x, s.z];
     }
     if (s.kind === 'mantle') {

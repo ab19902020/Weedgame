@@ -142,6 +142,11 @@ export class MxFx {
       const late = TRICK_LIST.some(k => m.tr?.[k]?.p > 0.3) && (m.pred?.t ?? 9) < 0.55;
       if (late) live = live ? live + ' · PULL IT IN!' : 'PULL IT IN!';
       $.live.classList.toggle('warn', late);
+      // (v1.4.0) the first few big jumps: how to flip (lean all the way: the stick, Shift / Ctrl, or the lean buttons)
+      if (!live && Number.isFinite(m.pred?.t) && m.pred.t > 0.75 && m.airT < 0.7 && ((this.flipHints || 0) < 5 || m.hint)) {
+        if (!m.hint) { m.hint = 1; this.flipHints = (this.flipHints || 0) + 1; }
+        live = 'LEAN BACK: BACKFLIP · LEAN FORWARD: FRONT FLIP';
+      }
     }
     if (live !== this.liveTxt) { this.liveTxt = live; $.live.textContent = live; }
     this.approach(v, m, air);

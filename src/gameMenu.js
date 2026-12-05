@@ -23,6 +23,12 @@ const choices={
   volAmb:['Ambience (rain, wind, street)','75%','100%','50%','30%','15%','Mute'],
   volVoice:['Voices & dialogue','100%','85%','70%','50%','Mute']
 };
+// (v1.4.1) the controller's layout (DualShock / DualSense names; an Xbox pad's are in brackets where they differ)
+const PAD_MAP=[
+  ['On foot',[['Left stick','Move · click (L3): crouch, running: slide'],['Right stick','Camera · click (R3): look behind'],['✕ Cross (A)','Sprint (hold)'],['□ Square (X)','Jump, vault, climb'],['△ Triangle (Y)','Enter a vehicle · use, talk, shop'],['○ Circle (B)','Reload · melee with no gun'],['R2 (RT)','Fire / attack'],['L2 (LT)','Aim'],['L1 (LB)','Weapon wheel (hold)'],['R1 (RB) or D-pad →','Pick up · grab'],['D-pad ↑','Phone'],['D-pad ↓','Start a race at a start line'],['D-pad ←','Swing the camera'],['L3 + R3','Special: Dead Eye (aiming)'],['Touchpad (View)','Map'],['Options (Menu)','Pause']]],
+  ['Driving',[['R2 (RT)','Accelerate'],['L2 (LT)','Brake / reverse'],['R1 (RB) or ✕','Handbrake'],['Left stick','Steer'],['Right stick','Look round · hold R3: look behind'],['L3','Horn'],['L3 + R3','Special: Focus Drive slow-mo'],['△ Triangle (Y)','Get out'],['○ Circle (B)','Nitro (races)'],['D-pad ←','Radio: tap next station, hold the wheel'],['D-pad →','Headlights / full beam · hold: neon'],['D-pad ↑','Phone'],['D-pad ↓','Start a race · in a race, reset'],['Touchpad (View)','Camera view'],['Options (Menu)','Pause']]],
+  ['Dirt bike (as driving, plus)',[['Left stick ↑ ↓','Lean: pull back on a jump face and let go at the lip to pop · in the air, pitch · all the way: backflip / front flip'],['Left stick ← → in the air','Whip'],['□ ○ ✕ R1 L1 in the air','Superman · Heel Clicker · Can-Can · Nac-Nac · No-Hander (hold)']]],
+];
 const parseVol = (s, def) => s === 'Mute' ? 0 : (s && s.endsWith('%')) ? Math.max(0, Math.min(1, parseInt(s, 10) / 100)) : def;
 export class GameMenu {
   constructor(hud) {
@@ -32,7 +38,7 @@ export class GameMenu {
     this.settings.steering=({'Drag wheel':'Steering wheel','Arrow buttons':'Buttons'})[this.settings.steering]||this.settings.steering;
     const menu=this.el=document.createElement('section');
     menu.id='countyMenu';menu.setAttribute('aria-label','Run the County menu');
-    menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Run the<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button></nav><section class="preferences" hidden><h2>Settings</h2></section></div>`;
+    menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Run the<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button><button data-go="controls">Controls</button></nav><section class="preferences" hidden><h2>Settings</h2></section><section class="padMap" hidden><h2 tabindex="0">Controls</h2></section></div>`;
     // (v1.3.4) the title screen: the project owner's artwork, whole (fitted inside the screen, the space round it filled
     // with a blurred copy of it), and its START, CONTINUE and SETTINGS buttons under the logo, placed in the artwork's own
     // pixels (ART) so they stay under it at any screen shape. Shown until the game is first entered; after that the
@@ -77,12 +83,17 @@ export class GameMenu {
     prefs.append(credits);
     // DualSense adaptive triggers (and lightbar) need the pad picked once in a desktop Chrome / Edge (haptics.js)
     if (navigator.hid) { const ds=document.createElement('button'); ds.textContent='DualSense triggers'; ds.onclick=()=>this.hud.G.haptics?.connectDualSense(); prefs.append(ds); }
-    const back=document.createElement('button'); back.textContent='Back';prefs.append(back);
-    const page=settings=>{prefs.hidden=!settings;menu.querySelector('nav').hidden=settings;menu.classList.toggle('titlePrefs',settings);};
-    back.onclick=()=>page(false);
+    const back=document.createElement('button'); back.textContent='Back'; back.className='menuBack'; prefs.append(back);
+    // (v1.4.1) the controller's layout, as GTA V's (controller.js): a page of its own, like GTA's Settings › Controls
+    const pads=menu.querySelector('.padMap');
+    pads.insertAdjacentHTML('beforeend', PAD_MAP.map(([h,rows])=>`<h3>${h}</h3><dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`).join('')
+      +'<p>Keyboard: WASD move, Space jump / handbrake, Shift sprint, F or Enter use · get in / out, J attack, K aim, R reload, X weapon wheel, Z crouch, N phone, M map, G race, L lights, H horn, B nitro, C camera, Q special, Esc pause. Touch: the on-screen buttons.</p>');
+    const back2=document.createElement('button'); back2.textContent='Back'; back2.className='menuBack'; pads.append(back2);
+    const page=which=>{const w=which===true?'settings':which||null;prefs.hidden=w!=='settings';pads.hidden=w!=='controls';menu.querySelector('nav').hidden=!!w;menu.classList.toggle('titlePrefs',!!w);};
+    back.onclick=()=>page(false); back2.onclick=()=>page(false);
     menu.querySelector('nav').onclick=e=>{
       const action=e.target.dataset.go;
-      if(action==='settings'){page(true);return;}
+      if(action==='settings'||action==='controls'){page(action);return;}
       if(!action)return;
       this.close();
       if (['atlas','shops','houses'].includes(action)) {
@@ -95,7 +106,7 @@ export class GameMenu {
     hud.el('bMenu').onclick=()=>this.open();
     addEventListener('keydown',e=>{
       if(e.key==='Escape'&&!e.repeat){
-        if(!menu.hidden && !prefs.hidden)page(false);
+        if(!menu.hidden && (!prefs.hidden||!pads.hidden))page(false);
         else if(!hud.el('map').hidden)hud.toggleMap(false);
         else if(menu.hidden)this.open();else this.close();
       }

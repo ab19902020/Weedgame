@@ -10,6 +10,7 @@ import { JUMP_ASSIST } from './mxTricks.js';
 import { MOTO_SITES } from './motoSites.js';
 import { motoVenue } from './motoPlots.js';
 import { prepare } from './racing.js';
+import { dressDirt } from './mxDirt.js';
 
 const CELL = 8, NEAR = 650, FAR = 1000;
 // grip on each dirt (a scrambler's knobblies; anything else slithers about), rolling resistance
@@ -40,6 +41,7 @@ class MotoVenue {
         o.receiveShadow = true; o.castShadow = !flat;
         const m = o.material; if (m?.map) { m.map.anisotropy = 8; m.map.needsUpdate = true; }
       });
+      dressDirt(g, this.G.renderer);   // (v1.4.0: the dirt's surface catches the sun: mxDirt.js)
       g.updateMatrixWorld(true);
       this.group = g; this.G.scene.add(g);
       this.buildWalls();

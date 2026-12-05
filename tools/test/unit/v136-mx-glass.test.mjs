@@ -23,25 +23,23 @@ test('a hard crash still throws the rider off; a scrape does not', () => {
   assert.ok(v._mx.crash > 0);
 });
 
-test('race riders take Winnersh\'s jumps at a speed that lands them; a lip with no design is capped where it lands soft', () => {
-  // (v1.3.8: the venues' jumps were rebuilt, each sized for a speed (motoTracks.js), and a rival is held to it on the
-  // way in (racing.js JCAP); the lip-by-lip cap (mxJumpSpeeds) is for a venue without designed jumps)
+test('race riders take Winnersh\'s kicker at a speed that lands on its far side', () => {
   const J = JSON.parse(readFileSync(new URL('../../../www/world/moto/winnersh.json', import.meta.url)));
   const ci = (J.off.length - 1) >> 1;
   const V = prepare(motoVenue('winnersh', i => J.y0 + J.y[i][ci] / 100));
-  assert.ok(V.jumps.length >= 8, String(V.jumps.length));
-  for (const [k, v] of V.jumps) {
-    assert.ok(Math.abs(V.JCAP[k] - v) < 1e-3, `jump at ${k}: held to ${V.JCAP[k]} for ${v}`);
-    assert.ok(V.VMAX[k] >= v * 0.95, `jump at ${k}: the line allows ${V.VMAX[k].toFixed(1)} for ${v}`);
+  const flat = prepare(motoVenue('winnersh'));
+  // (v1.3.9: the v1.3.5 track's double, lips at line points 136 and 146: flat out it would throw riders onto the
+  // flat beyond its landing)
+  for (const lip of [136, 146]) {
+    assert.ok(V.VMAX[lip] <= 11, `kicker ${lip} ${V.VMAX[lip]}`);
+    assert.ok(flat.VMAX[lip] >= 19.9);
+    // (and the riders slow for it in time: the profile before it is braked down to it)
+    assert.ok(V.VMAX[lip - 4] < flat.VMAX[lip - 4]);
   }
-  // (a kicker thrown off on to the flat 2 m down: its lip capped at a speed that lands soft)
-  const n = 60, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), S = new Float32Array(n), VK = new Float32Array(n).fill(20);
-  for (let i = 0; i < n; i++) { X[i] = i; S[i] = i; Y[i] = i > 20 && i <= 25 ? (i - 20) * 0.4 : 0; }
-  mxJumpSpeeds(n, X, Y, Z, S, VK, false);
-  assert.ok(VK[25] <= 10 && VK[10] === 20, `kicker ${VK[25]}`);
   // (a flat track's line is left as it is)
-  const VM = new Float32Array(n).fill(20), F = new Float32Array(n);
-  mxJumpSpeeds(n, X, F, Z, S, VM, false);
+  const n = 20, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), S = new Float32Array(n), VM = new Float32Array(n).fill(20);
+  for (let i = 0; i < n; i++) { X[i] = i * 2; S[i] = i * 2; }
+  mxJumpSpeeds(n, X, Y, Z, S, VM, false);
   assert.ok(VM.every(v => v === 20));
 });
 

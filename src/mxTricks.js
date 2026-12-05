@@ -51,7 +51,7 @@ export const LAND = {
 // a fresh air state on the bike's own (v._mx)
 function airReset(m) {
   m.pw = 0; m.rot = 0; m.airT = 0; m.whip = 0; m.whipMax = 0; m.yaw = 0; m.tr = {}; m.done = []; m.trickPts = 0; m.hi = 0; m.y0 = 0;
-  m.pop = 0; m.scrub = false;
+  m.pop = 0; m.scrub = false; m.hint = 0;
 }
 
 // every frame on the ground (the dirt bike): the suspension loaded by pulling back, for the pop off the next lip
@@ -114,19 +114,31 @@ export function mxAir(m, inp, dt, aim, toLand) {
   // the pitch: the stick sets the rate the rider wants it turning at (harder over, faster, for the flips). The rear
   // wheel: blip the throttle and it spins up and lifts the nose, dab the brake and it stops and drops it. What counts
   // is the change: a throttle held pinned through the air doesn't loop it, and a wheel already stopped drops nothing
-  const want = -lean * (2.3 + 2.9 * Math.abs(lean) ** 3);
+  // (v1.4.0: a full stick turns it at 7.5 rad/s, a flip in about a second: at 5.2 a venue jump's 1.3 s of air never
+  // got it all the way round. A touch of stick still pitches it gently: the cube keeps the fast end for the flips)
+  const want = -lean * (2.3 + 5.2 * Math.abs(lean) ** 3);
   const blip = thr - (m.thrF ?? thr); m.thrF = (m.thrF ?? thr) + blip * Math.min(1, dt * 2.5);
   const spin = m.spin ?? 1; m.spin = clamp(spin - brk * dt * 2.5 + thr * dt * 0.8, 0, 1);
   let acc = 6 * (want - m.pw) * (Math.abs(lean) > 0.12 ? 1 : 0.35) + Math.max(0, blip) * 5 - (spin > 0 ? brk * 2.6 : 0);
   // the assist (with the stick let go): the rider brings the bike round to land with the ground, a little nose high
   // (bias: safe, a good landing; a perfect one is yours to line up. The rivals' riders aim truer, by their skill)
-  const as = clamp(inp?.assist ?? 0.7, 0, 1);
-  if (Math.abs(lean) < 0.2 && as > 0 && Number.isFinite(aim)) {
+  const as = clamp(inp?.assist ?? 0.7, 0, 1); m.as = as;
+  // (v1.4.0) a flip: past half way round (and the stick let go, or the ground coming), the rider finishes it, round to
+  // the landing's pitch at the moment it touches (the nearest whole turn on, the way it's going), at the rate that gets
+  // there in the time left: let go of the stick on the far side of a backflip and it comes round to land
+  const turned = Math.abs(m.rot || 0), flipping = as > 0 && turned > Math.PI * 0.6 && Number.isFinite(aim) && Number.isFinite(toLand);
+  if (flipping && (Math.abs(lean) < 0.2 || toLand < 0.4)) {
+    // (aimed square at the landing, not nose high: coming out of a flip the rider is still turning, the bias' safety margin
+    // is the turn itself)
+    const dir = Math.sign(m.rot), aimP = clamp(aim, -0.8, 0.12) + LAND.ideal, d = (m.pitch - aimP) * dir;
+    const tgt = aimP + dir * TAU * Math.max(1, Math.round(d / TAU)), need = clamp((tgt - m.pitch) / Math.max(0.06, toLand), -8, 8);
+    acc += clamp(as / 0.75, 0, 1) * 26 * (need - m.pw);
+  } else if (Math.abs(lean) < 0.2 && as > 0 && Number.isFinite(aim)) {
     // (never nose up to meet the face of a jump it's going to case: level, and take the knock)
     const e = wrapPi(clamp(aim, -0.8, 0.12) + LAND.ideal + (inp?.bias ?? LAND.bias) - m.pitch), urgency = Number.isFinite(toLand) ? clamp(1.8 - toLand, 0.8, 1.6) : 0.8;
     acc += as * (e * 10 * urgency - m.pw * 2.8);
   }
-  m.pw = clamp(m.pw + acc * dt, -6.5, 6.5);
+  m.pw = clamp(m.pw + acc * dt, -8, 8);
   m.pitch += m.pw * dt; m.rot = (m.rot || 0) + m.pw * dt;
   // the whip: the bike laid over sideways under him, its front swung out
   // (the assist: held on into the landing, the whip is brought back straight over its last moments, by about the time
@@ -145,7 +157,9 @@ export function mxAir(m, inp, dt, aim, toLand) {
       if (T.uses === 'legs') for (const o of TRICK_LIST) if (o !== k && TRICKS[o].uses === 'legs' && m.tr[o]) m.tr[o].on = false;
       m.tr[k] = { p: 0, on: true, full: 0, t: 0 };
     } else if (s) {
-      s.on = s.on && held; s.t += dt;
+      // (v1.4.0: with the assists on the rider pulls it in by himself in time for the ground)
+      const auto = as > 0 && Number.isFinite(toLand) && toLand < T.out + 0.1;
+      s.on = s.on && held && !auto; s.t += dt;
       s.p = clamp(s.p + (s.on ? dt / T.in : -dt / T.out), 0, 1);
       if (s.p > 0.95) s.full += dt;
       if (!s.on && s.p <= 0) { if (s.p <= 0 && s.full > 0.05) { m.done.push(k); m.trickPts += T.base + T.rate * s.full; } delete m.tr[k]; }
@@ -183,6 +197,9 @@ export function mxLand(m, slope, vy, sp) {
   // (a little hop off a bump, a whoop or a roller, never more than a bike's height off the ground and nothing pulled:
   // it bounces on, not judged)
   const small = (m.hi ?? 9) < 0.9 && !(m.done?.length) && !(m.rot && Math.abs(m.rot) > 2);
+  // (v1.4.0) with the assists on (Easy handling) the good and sketchy windows are wider: landing a flip or a trick is
+  // for anyone (a perfect landing's window is as it was)
+  const ez = 1 + 0.45 * clamp((m.as ?? 0) / 0.75, 0, 1);
   const cased = slope > 0.1 && !small, ref = cased ? Math.min(slope, 0.12) : slope;
   const e0 = wrapPi(m.pitch - ref - LAND.ideal), e = e0 > 0 ? e0 / LAND.noseHigh : -e0;
   const c = Math.cos(slope), s = Math.sin(slope);
@@ -193,13 +210,13 @@ export function mxLand(m, slope, vy, sp) {
   const flips = Math.floor((Math.abs(m.rot || 0) + 0.9) / TAU), dir = (m.rot || 0) > 0 ? 'back' : 'front';
   const labels = [], P = LAND;
   let grade, why = '';
-  if (worst > 0.3) { grade = 'crash'; why = 'trick'; }
-  else if (e > (small ? 1 : P.sketchy.pitch)) { grade = 'crash'; why = e0 > 0 ? 'looped' : 'nosed'; }
-  else if (vn > P.sketchy.vn * (cased ? 1.3 : 1)) { grade = 'crash'; why = cased ? 'cased' : 'hard'; }
-  else if (whip > P.sketchy.whip) { grade = 'crash'; why = 'whip'; }
+  if (worst > 0.3 * ez) { grade = 'crash'; why = 'trick'; }
+  else if (e > (small ? 1 : P.sketchy.pitch * ez)) { grade = 'crash'; why = e0 > 0 ? 'looped' : 'nosed'; }
+  else if (vn > P.sketchy.vn * (cased ? 1.3 : 1) * (1 + (ez - 1) * 0.5)) { grade = 'crash'; why = cased ? 'cased' : 'hard'; }
+  else if (whip > P.sketchy.whip * ez) { grade = 'crash'; why = 'whip'; }
   else if ((airT < 0.32 || small) && !flips) grade = 'hop';
-  else if (cased || worst > 0 || e > P.good.pitch || vn > P.good.vn || whip > P.good.whip) grade = 'sketchy';
-  else if (e <= P.perfect.pitch && vn <= P.perfect.vn && whip <= P.perfect.whip && airT > 0.45) grade = 'perfect';
+  else if (cased || worst > 0 || e > P.good.pitch * ez || vn > P.good.vn || whip > P.good.whip * ez) grade = 'sketchy';
+  else if (e <= P.perfect.pitch && vn <= P.perfect.vn && whip <= P.perfect.whip && airT > 0.45) grade = 'perfect';   // (a perfect one still yours to line up)
   else grade = 'good';
   // the points: the tricks pulled, the flips, the whip, the scrub, the air time, then for how it was landed
   let pts = m.trickPts || 0;

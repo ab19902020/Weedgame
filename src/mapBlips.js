@@ -16,7 +16,7 @@ export const CATS = [
   { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
   { key: 'dealers', label: 'Car dealers', icon: 'dealer', pri: 70, minS: 0, label0: 0.04 },
-  { key: 'vehicles', label: 'Your cars', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
+  { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
   { key: 'drone', label: 'Drone races', icon: 'drone', pri: 62, minS: 0.02, label0: 0.06 },
   { key: 'banks', label: 'Banks', icon: 'bank', pri: 58, minS: 0.03, label0: 0.09 },
   { key: 'tech', label: 'TechZone', icon: 'gadget', pri: 52, minS: 0.03, label0: 0.09 },

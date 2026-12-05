@@ -1,6 +1,6 @@
 # Run the County — orange supercar asset handoff
 
-Status (v1.3.9): in the game. The supplied Meshy model (`source-assets/supplied/cars/Orange_McLaren_Supercar_Meshy_AI.glb`, the same file as `meshy-hq/orange_super.glb`) was baked in v1.3.6 as `orange_super`, the Orange supercar: its own textures, lamps, engine sound, specs and names (see `docs/SOURCES.md`). The checklist below was the brief.
+Status (v1.3.9): done another way. The owner supplied a Meshy model of the orange supercar, which is in the game as `orange_super` (dev menu "Orange supercar"), its source in `source-assets/supplied/cars/meshy-hq/orange_super.glb`; see docs/SOURCES.md. The brief below is kept for reference.
 
 The owner-approved concept is a fictional mid-engine British-style supercar in metallic orange with a black roof, carbon-style aero, dark wheels, orange calipers, sculpted air intakes, slim LED lamps, rear spoiler and twin central exhausts. No real manufacturer marks. Temporary working name: Apex R (subject to owner approval).
 
