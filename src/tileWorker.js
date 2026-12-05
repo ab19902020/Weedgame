@@ -1051,7 +1051,11 @@ function build(header, A, lod) {
   // exact carriageway test (the tile's road polygons): no lamp post, tree or street furniture stands in a road
   const inRoad = roadIndex(A);
   const inPath = roadIndex(A, 'path'), inPavement = roadIndex(A, 'pave');
-  const onWalk = (x, z, radius) => inPath(x, z, radius) || inPavement(x, z, radius);
+  const onWalk = (x, z, radius) => {
+    if (inPath(x, z, radius) || inPavement(x, z, radius)) return true;
+    const route = NET?.walkLines && walkProfile(x + ox, z + oz, radius, NET.walkLines, _fStamp1);
+    return !!route && Math.abs(route.y - hAt(x, z)) < 1.7;
+  };
   // ...nor on a railway or in water (2 m landcover)
   // (and nothing in a carriageway as the network has it: inCarriageway)
   // (v0.87) nothing is planted or built on a car customisation garage's plot (garageSites.js): the workshop stands there
@@ -1580,7 +1584,17 @@ function build(header, A, lod) {
       if (roads && NET && NET.cut && near(NET.cut.seg, CUT_REC, NET.cut.grid.get(k), 2.0)) return false;
       return true;
     },
-    supportOk: (x,z,ux,uz,along,across,bottom,top) => supportClear(x+ox,z+oz,ux,uz,along,across,bottom,top),
+    supportOk: (x,z,ux,uz,along,across,bottom,top) => {
+      if (!supportClear(x+ox,z+oz,ux,uz,along,across,bottom,top)) return false;
+      // Cover the whole rotated footing, including the ends of wide abutments.
+      const nu = Math.max(1, Math.ceil(2 * along)), nv = Math.max(1, Math.ceil(2 * across));
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+        const u = along * (2 * i / nu - 1), v = across * (2 * j / nv - 1);
+        const px = x + ux * u - uz * v, pz = z + uz * u + ux * v;
+        if (onWalk(px, pz, 0.72) || inRoad(px, pz, 0.72)) return false;
+      }
+      return true;
+    },
     wallOk: (ax, az, bx, bz) => { for (let q = 0; q <= 8; q++) { const px = ax + (bx - ax) * q / 8, pz = az + (bz - az) * q / 8; if (px < 0 || pz < 0 || px >= TILE || pz >= TILE) continue; const c = lcAt(px, pz); if (c === 1 || c === 9 || onWalk(px, pz, 0.5) || inRoad(px, pz, 0.5)) return false; } return true; },
     under: (line, cum) => {
       const out = [];
@@ -1968,7 +1982,7 @@ function build(header, A, lod) {
       if (seed % 4 !== 0) {
         const sv = Math.min(l - 0.35, Math.max(0.35, drive ? gs + gw + 0.55 : l * 0.5));
         const [sx, sz] = P(sv, 0.45);
-        bloom(S, sx, hAt(sx, sz), sz, Math.atan2(uz, ux), drive ? 0.75 : 1.2, [19, 20, 21][seed % 3]);
+        if (!blocked(sx, sz, 1.2)) bloom(S, sx, hAt(sx, sz), sz, Math.atan2(uz, ux), drive ? 0.75 : 1.2, [19, 20, 21][seed % 3]);
       }
     }
   }
