@@ -14,11 +14,16 @@ export function jagHalfW(hw, vy, s, side) {
 // the hole's top at a point al along the wall
 export function jagTop(hh, hw, al, s) {
   const q = al / Math.max(hw, 0.1);
-  return hh * (1 + 0.08 * Math.sin(al * 4.3 + s * 17) + 0.05 * Math.sin(al * 11.9 + s * 53)) * (1 - 0.2 * Math.min(1.4, q * q));
+  // An arched lintel, a diagonal shear, or a centre section collapsed in steps.
+  const profile = s < 1/3 ? 1 - 0.24 * Math.min(1.4, q*q)
+    : s < 2/3 ? 0.91 + Math.max(-1, Math.min(1, q)) * 0.19
+    : Math.abs(q) < 0.42 ? 0.76 : 0.99;
+  return hh * profile * (1 + 0.08 * Math.sin(al * 4.3 + s * 17) + 0.05 * Math.sin(al * 11.9 + s * 53));
 }
 // (v1.2.2) a hole blown by a rocket or a grenade, off the ground: a ragged round hole (kind 2), hw across and hh high,
 // its foot y0 up the wall. Its edge at angle th round its middle, as a share of its radius:
-export function blastR(th, s) { return 1 + 0.14 * Math.sin(th * 5 + s * 40) + 0.07 * Math.sin(th * 11 + s * 90); }
+export function blastR(th, s) { const lobes = s < 1/3 ? 2 : s < 2/3 ? 3 : 4;
+  return 0.97 + 0.19 * Math.cos(th * lobes + s * 8) + 0.065 * Math.sin(th * 11 + s * 90); }
 // (v1.2.9) a blast's hole is cut brick by brick, not as a smooth curve: whether a brick has gone is decided at its
 // middle (stretcher bond: courses of 75 mm, bricks 225 mm long, every other course half a brick along), with a little
 // of its own luck (cellHash), so the edge steps along the courses and the odd brick hangs on or has gone, as broken
@@ -54,23 +59,47 @@ export function outline(b, step = 0.12) {
     for (let k = 0; k < n; k++) { const th = k / n * Math.PI * 2, r = blastR(th, s); pts.push([b.hw * r * Math.cos(th), b.y0 + b.hh / 2 + b.hh / 2 * r * Math.sin(th)]); }
     return pts;
   }
-  const topAt = al => jagTop(b.hh, b.hw, al, s);
-  // the sides: where the jagged half width meets the top (solve along vy until it passes the top)
-  const side = sd => {
-    const out = [];
-    for (let vy = 0; vy < b.hh * 1.2; vy += step) {
-      const al = sd * jagHalfW(b.hw, vy, s, sd);
-      if (vy > topAt(al)) break;
-      out.push([al, vy]);
+  // Trace the boundary used by collision and the façade, including overhangs at
+  // a stepped lintel. Intersections are shared by the two neighbouring cells.
+  const nx = Math.ceil(b.hw * 2.5 / step), ny = Math.ceil(b.hh * 1.32 / step);
+  const vertex = (i,j) => [b.hw * 2.5 * (i/nx - 0.5), b.hh * 1.32 * j/ny];
+  const open = (p) => Math.abs(p[0]) < jagHalfW(b.hw,p[1],s,p[0]>=0?1:-1) && p[1] < jagTop(b.hh,b.hw,p[0],s);
+  const grid = Array.from({length:ny+1}, (_,j) => Array.from({length:nx+1}, (_,i) => open(vertex(i,j))));
+  const points = new Map(), links = new Map();
+  const edge = (i,j,di,dj) => {
+    const key = (j*(nx+1)+i)*2 + dj;
+    if (!points.has(key)) {
+      const start = grid[j][i];
+      let a=vertex(i,j), b=vertex(i+di,j+dj);
+      for (let n=0; n<10; n++) {
+        const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        if (open(mid) === start) a=mid; else b=mid;
+      }
+      points.set(key, [(a[0]+b[0])/2,(a[1]+b[1])/2]);
     }
-    return out;
+    return key;
   };
-  const L = side(-1), R = side(1);
-  pts.push(...L);
-  const a0 = L.length ? L[L.length - 1][0] : -b.hw, a1 = R.length ? R[R.length - 1][0] : b.hw;
-  const n = Math.max(2, Math.ceil((a1 - a0) / step));
-  for (let k = 0; k <= n; k++) { const al = a0 + (a1 - a0) * k / n; pts.push([al, topAt(al)]); }
-  pts.push(...R.reverse());
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) {
+    const a=grid[j][i], b=grid[j][i+1], c=grid[j+1][i+1], d=grid[j+1][i], ends=[];
+    if(a!==b) ends.push(edge(i,j,1,0));
+    if(b!==c) ends.push(edge(i+1,j,0,1));
+    if(c!==d) ends.push(edge(i,j+1,1,0));
+    if(d!==a) ends.push(edge(i,j,0,1));
+    for(let k=0;k<ends.length;k+=2) {
+      const u=ends[k], v=ends[k+1];
+      if(!links.has(u)) links.set(u,[]);
+      if(!links.has(v)) links.set(v,[]);
+      links.get(u).push(v); links.get(v).push(u);
+    }
+  }
+  // Start at the left jamb on the ground and follow the connected opening.
+  let id = [...links.keys()].filter(k=>points.get(k)[1]===0).sort((a,b)=>points.get(a)[0]-points.get(b)[0])[0];
+  let previous;
+  while(id !== undefined) {
+    pts.push(points.get(id));
+    const next=links.get(id).find(k=>k!==previous);
+    previous=id; id=next;
+  }
   return pts;
 }
 
