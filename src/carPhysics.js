@@ -36,6 +36,7 @@ import { pointInRing } from './tiles.js';
 import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
 import { mxControl, mxFlight, mxImpact } from './mxMotion.js';
+import { wrapPi } from './mxTricks.js';
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
 const G0 = 9.81, H = 1 / 120;
@@ -208,6 +209,9 @@ export class CarDynamics {
     const sdt = clampDt(dt, 0.05);
     if (sdt <= 0) return 0;
     const ph = this.ph(v), P = paramsFor(v);
+    // (v1.3.5) the rider's hands and weight for the flight (mxMotion.js, mxTricks.js): the lean on the stick, the
+    // throttle and brake as pressed (the air has its own uses for them), the tricks held, the assist
+    if (v.model === 'dirtbike' && ctl) { const m = v._mx ||= {}; m.inp = { lean: ctl.lean || 0, steer: ctl.steer || 0, throttle: Math.max(0, ctl.throttle || 0), brake: ctl.brake || 0, tricks: ctl.tricks | 0, assist: 0.75 * (ctl.assists ?? 1), jump: ctl.assists ?? 1 }; }
     ctl = mxControl(v, ctl);
     this.surface(v, ph);
     this.gather(v, sdt);
@@ -221,7 +225,14 @@ export class CarDynamics {
         const ox=v.x,oz=v.z;v.x+=ph.vx*h;v.z+=ph.vz*h;
         if(this.G.tiles.vehicleGround&&!this.G.tiles.tileAt(v.x,v.z)){v.x=ox;v.z=oz;ph.vx=ph.vz=0;}
         ph.w*=Math.exp(-h*4);ph.ax*=Math.exp(-h*4);ph.ay*=Math.exp(-h*4);ph.thr=ctl?.throttle||0;ph.brk=0;ph.slip=0;
-      }else this.integrate(v, ph, P, h, ctl);
+        // (v1.3.5) the engine free in the air, the rear wheel off the ground: it revs to what the throttle asks
+        const want=900+((v._mx.inp?.throttle)||0)*((P.redline||8000)*1.02-900);
+        ph.rpm+=(want-ph.rpm)*Math.min(1,h*(want>ph.rpm?9:5)); ph.red=P.redline;
+      }else{
+        this.integrate(v, ph, P, h, ctl);
+        // (v1.3.5) a perfect landing's push: on with the speed for a moment after it touches down
+        const m=v.model==='dirtbike'&&v._mx; if(m&&m.pushT>0){const k=Math.min(h,m.pushT);m.pushT-=h;ph.vx+=Math.cos(v.heading)*m.push*k;ph.vz+=Math.sin(v.heading)*m.push*k;}
+      }
       impact = Math.max(impact, this.collide(v, ph, P, h, true));
     }
     // brake assist (driven cars): an extra bite straight off the speed on top of what the tyres can do, growing with
@@ -824,14 +835,29 @@ export class CarDynamics {
     // speed it was already going down at, a small kerb step up is eased smoothly without sinking tyres on hills,
     // and pitch and roll track the ground.
     const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.35*sp*dt;
-    if(v.model==='dirtbike' && (v.player||v.racer) && !v.fallenBike) { v.y=mxFlight(v,ty,pose.grade,sp,dt); }
+    let mxEv=null;
+    if(v.model==='dirtbike' && (v.player||v.racer) && !v.fallenBike) {
+      v.y=mxFlight(v,ty,pose.grade,sp,dt,{slope:pose.pitch,probe:(x,z)=>sample(x,z,v.y),jump:y=>G.motocross?.jumpAt?.(v.x,v.z,y)});
+      // (v1.3.5) touched down: the speed it rides away at (a landing on the ramp keeps it; flat, it's lost), a perfect
+      // one's push on top; the pitch it flew at brought back to the ground's (a flip's full turns taken off)
+      const m=v._mx; mxEv=m.ev;
+      if(mxEv?.type==='land'){
+        v.pitch=wrapPi(v.pitch||0);
+        if(mxEv.grade!=='crash'){const s=Math.hypot(ph.vx,ph.vz);if(s>0.1){const k=Math.min(mxEv.speed,s*1.25)/s;ph.vx*=k;ph.vz*=k;}if(mxEv.boost>0){m.push=mxEv.boost/0.7;m.pushT=0.7;}}
+        else{ph.vx*=.25;ph.vz*=.25;ph.w*=.25;}
+      }
+    }
     else if(ty>=v.y){ const up=ty-v.y; v.y = up<=follow || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.04, v.y+Math.max(follow, up*Math.min(1,dt*18)))); ph.fallV=0; }
     else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
     else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
     ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
     const k=Math.min(1,dt*16);
-    const pGoal=v.model==='dirtbike' && v._mx?.air ? Math.max(-.38,Math.min(.38,(v._mx.vy||0)/Math.max(7,sp))) : Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
-    v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k; v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
+    const mxAir=v.model==='dirtbike' && v._mx?.air, pl=v.model==='dirtbike'?0.62:0.32;
+    const pGoal=Math.max(-pl,Math.min(pl,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
+    // (v1.3.5) in the air the bike's pitch is the rider's (mxTricks.js: the stick, the throttle and brake, flips)
+    if(mxAir) v.pitch=v._mx.pitch; else v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k;
+    v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
+    if(mxEv) G.mxFx?.event(v, mxEv);
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;
     v.sp = u; v.v = Math.abs(u);

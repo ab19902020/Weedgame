@@ -7,6 +7,7 @@ import { WEAPONS, BY_KEY } from './weaponsData.js';
 import { DevMenu } from './devMenu.js';
 import { drawRace } from './raceMap.js';
 import { COASTAL_BEACHES } from './island.js';
+import { TRICKS, TRICK_LIST } from './mxTricks.js';
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const TESTSPOTS = [
@@ -37,6 +38,9 @@ const ICON = {
   target: svg('<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6"/>'),
   next: svg('<path d="M4 8h12l-3-3M20 16H8l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
   fist: svg('<path d="M6 10V7.5a1.5 1.5 0 013 0V10M9 9.5V6.5a1.5 1.5 0 013 0V10M12 9.5V7a1.5 1.5 0 013 0v3M15 10V8.5a1.5 1.5 0 013 0V14c0 3.5-2.5 6-6 6H11c-3 0-5-2-5-5v-5z"/>'),
+  trick: svg('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4l-5.3 3 1.2-6-4.5-4.1 6-.7z"/>'),
+  leanF: svg('<path d="M5 15l7-7 7 7"/>'),
+  leanB: svg('<path d="M5 9l7 7 7-7"/>'),
   run: svg('<circle cx="14" cy="4.5" r="2"/><path d="M5 12l3-4h5l2 4 3 1M11 8l-2 6 4 3-1 5M9 14l-3 6"/>'),
   crouch: svg('<circle cx="14" cy="5" r="2"/><path d="M13 8l-4 4 4 2-1 6M9 12l-3 1v5M13 9l3 3"/>'),
   jump: svg('<circle cx="12" cy="4" r="2"/><path d="M12 7v7M8 10l4-2 4 2M9 21l3-7 3 7M4 17h3M17 17h3"/>'),
@@ -76,6 +80,8 @@ export class Hud {
         <div class="drive" hidden>
           <button id="bBeam" class="mid" aria-label="Headlights" aria-pressed="false">Lights</button><button id="bNeon" class="mid" aria-label="Neon" aria-pressed="false" hidden>Neon</button><button id="bHorn" class="mid" aria-label="Horn">${ICON.horn}<b>Horn</b></button>
           <button id="bHand" class="mid" aria-label="Handbrake">${ICON.handbrake}<b>Handbrake</b></button>
+          <button id="bTrick" class="big" aria-label="Trick: hold for a Superman, slide up, left, right or down for another" hidden>${ICON.trick}<b>Trick</b><span class="tkRing" aria-hidden="true"><em class="u">Can-Can</em><em class="l">Heel</em><em class="r">Nac-Nac</em><em class="d">No-Hander</em></span></button>
+          <button id="bLeanF" class="mid" aria-label="Lean forward" hidden>${ICON.leanF}<b>Lean fwd</b></button><button id="bLeanB" class="mid" aria-label="Lean back" hidden>${ICON.leanB}<b>Lean back</b></button>
           <div id="pBrake" class="pedal brake" role="button" aria-label="Brake"><span>BRAKE</span><em>R</em></div>
           <div id="pGas" class="pedal gas" role="button" aria-label="Accelerator"><span>GAS</span></div>
         </div>
@@ -135,7 +141,11 @@ export class Hud {
     this.el('bWeapon').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.toggleWheel(); });
     this.buildWheel();
     I.bindButton(this.el('bUse'), 'use'); I.bindButton(this.el('bRun'), 'run', true); I.bindButton(this.el('bHorn'), 'horn', true);
-    I.bindButton(this.el('bBeam'),'beam'); I.bindButton(this.el('bNeon'),'neon'); I.bindButton(this.el('bHand'), 'brake', true); I.bindPedals(this.el('pGas'), this.el('pBrake')); I.bindArrows(this.el('sLeft'), this.el('sRight'));
+    I.bindButton(this.el('bBeam'),'beam'); I.bindButton(this.el('bNeon'),'neon'); I.bindButton(this.el('bHand'), 'brake', true);
+    // (v1.3.5) the dirt bike: lean forward and back, and the trick button (input.js bindTrick: its label says the trick)
+    I.bindButton(this.el('bLeanF'), 'leanF', true); I.bindButton(this.el('bLeanB'), 'leanB', true);
+    { const lb = this.el('bTrick').querySelector('b'); I.bindTrick(this.el('bTrick'), b => { lb.textContent = b ? TRICKS[TRICK_LIST[31 - Math.clz32(b)]]?.name || 'Trick' : 'Trick'; }); }
+    I.bindPedals(this.el('pGas'), this.el('pBrake')); I.bindArrows(this.el('sLeft'), this.el('sRight'));
     I.bindButton(this.el('bCam'), 'camera'); I.bindButton(this.el('bMap'), 'map'); I.bindButton(this.el('bPhone'), 'phone'); I.bindButton(this.el('bDev'), 'dev');
     this.el('mClose').onclick = () => this.toggleMap(false);
     this.el('mMe').onclick = () => this.atlasUI.locate();
@@ -151,7 +161,7 @@ export class Hud {
       Houses: () => sites(s => homes.has(s.kind) || s.brothersHome), 'Brothers’ home': () => sites(s => s.brothersHome),
       Shops: () => sites(s => s.kind==='shop' || s.kind==='mall' || s.kind==='gadget'), TechZone: () => sites(s => s.kind==='gadget' || s.kind==='mall'),
       Food: () => sites(s => s.kind==='food'), Pubs: () => sites(s => s.kind==='pub'),
-      'Custom Garages': () => G.garage?.sites || [],
+      'Custom Garages': () => G.garage?.sites || [], 'Car dealers': () => G.dealers?.list() || [],
       'Petrol stations': () => G.fuel?.stations || [], Stations: () => G.transit.stations.map(s => ({...s,name:s.name+' station'})),
       Buildings: () => sites(s => !homes.has(s.kind) && !['shop','mall','food','pub','gadget','hotel','restaurant'].includes(s.kind)),
       'Fishing lakes': () => (G.fishing?.index || []).map(l => ({ name: `${l.name}, ${l.place} (fishing)`, x: l.peg1?.x ?? l.x, z: l.peg1?.z ?? l.z })),
@@ -306,6 +316,15 @@ export class Hud {
     const o = W.hitFlash.toFixed(2), hurt = this.el('hurt'); if (hurt._o !== o) { hurt._o = o; hurt.style.opacity = o; }
   }
   bigText(t, cls) { const e = this.el('bigText'); e.textContent = t; e.className = cls || ''; e.hidden = false; clearTimeout(this._bigT); this._bigT = setTimeout(() => { e.hidden = true; }, 4200); }
+  // (v1.3.5) the first time on a dirt bike: how to ride its jumps, once, for the controls in hand
+  mxTip() {
+    let seen = true; try { seen = !!localStorage.getItem('greenCounty.mxTip'); localStorage.setItem('greenCounty.mxTip', '1'); } catch { /* storage blocked */ }
+    if (seen) return;
+    const touch = !this._pad && matchMedia('(pointer:coarse)').matches;
+    setTimeout(() => this.toast(this._pad ? 'Dirt bike: pull the left stick back up a jump and let go at the lip to pop · in the air the stick pitches and whips, ▢ ◯ ✕ R1 L1 are tricks'
+      : touch ? 'Dirt bike: hold Lean back up a jump and let go at the lip to pop · in the air lean to pitch, steer to whip · hold Trick for a Superman, slide it for the others'
+      : 'Dirt bike: hold Shift up a jump and let go at the lip to pop · in the air Shift and Ctrl pitch, steer to whip, 1 to 5 are tricks', 7), 1200);
+  }
   padMode() {
     const on = !!this.G.padActive && (this.G.padInputT || 0) >= this.lastTouch;
     if (on === this._pad) return;
@@ -336,12 +355,13 @@ export class Hud {
     // someone's car or bike to take (carjack.js)
     const jack=!inCar&&!near&&!door&&!boardable&&!hail&&!cabHere&&G.carjack?.near, jackText=jack?({escooter:'Take scooter',moped:'Take moped',bicycle:'Take bike',bmx:'Take BMX',ebike:'Take bike',motorcycle:'Take motorbike',dirtbike:'Take motorbike'}[jack.model]||'Steal car'):'';
     const brd=!inCar?G.boards?.prompt?.():null;   // (v1.1.4) a skateboard or a surfboard (boards.js)
-    const useText=brd?brd.text:cabRide?'Stop here':cabHere?(job.kind==='kerb'?'Get in (Kerb)':'Get in (taxi)'):hail?'Hail taxi':jack?jackText:giveUp?'Give up':G.transit.ride?(G.transit.currentStop()?'Alight':'Request stop'):door&&!near?door.text:fishAt?fishAt.text:boardable?'Board':waiting||(inCar?(burningCar?'Get out!':'Exit'):near&&(near.burning||near.burnt)?(near.burning?'On fire!':'Burnt out'):near?.owner?'Get in ('+near.owner+"'s)":near?'Get in':me.inside?'Indoors':'Get in');
+    const deal=!inCar&&!brd&&!door&&!!G.dealers?.claims?.(near);   // (v1.3.4) a car for sale in front of you (dealers.js)
+    const useText=brd?brd.text:deal?'View car':cabRide?'Stop here':cabHere?(job.kind==='kerb'?'Get in (Kerb)':'Get in (taxi)'):hail?'Hail taxi':jack?jackText:giveUp?'Give up':G.transit.ride?(G.transit.currentStop()?'Alight':'Request stop'):door&&!near?door.text:fishAt?fishAt.text:boardable?'Board':waiting||(inCar?(burningCar?'Get out!':'Exit'):near&&(near.burning||near.burnt)?(near.burning?'On fire!':'Burnt out'):near?.owner?'Get in ('+near.owner+"'s)":near?'Get in':me.inside?'Indoors':'Get in');
     const use=this.el('bUse');
     if(use.lastChild.textContent!==useText){use.lastChild.textContent=useText;use.firstChild.innerHTML=inCar||G.transit.ride&&G.transit.currentStop()?ICON.exit:boardable||G.transit.ride?ICON.bus:ICON.door;}
     use.disabled=!!waiting&&!cabHere&&!hail&&!cabRide&&!jack&&!brd;
-    const ready=brd||giveUp||inCar||near||G.transit.ride||boardable||door||cabHere||hail||cabRide||jack||fishAt;
-    use.classList.toggle('dim',!ready); use.classList.toggle('ready',!!(near||boardable||door)&&!inCar);
+    const ready=brd||deal||giveUp||inCar||near||G.transit.ride||boardable||door||cabHere||hail||cabRide||jack||fishAt;
+    use.classList.toggle('dim',!ready); use.classList.toggle('ready',!!(near||boardable||door||deal)&&!inCar);
     if (use._burn !== burningCar) { use._burn = burningCar; use.classList.toggle('burn', burningCar); }
     // on foot: stick and actions; driving: wheel (or arrows) and pedals; riding a bus or train: just the stop button
     const ride=!!G.transit.ride||cabRide, drive=inCar&&!ride, steer=this.menu?.settings?.steering||'Steering wheel';
@@ -364,6 +384,8 @@ export class Hud {
     if(drive){
       const v=G.traffic.byId.get(me.vehicle),c=I.driveControls(0);
       const beam=this.el('bBeam'), lm=v?.lightMode|0; if(beam._lm!==lm){ beam._lm=lm; beam.textContent=['Lights','On','Full'][lm]; beam.setAttribute('aria-pressed',String(lm>0)); beam.classList.toggle('activeBeam',lm>0); }
+      // (v1.3.5) on a dirt bike: the lean and trick buttons; the handbrake moves down by the brake, where the horn was
+      { const mx=v?.model==='dirtbike'; if(driveEl._mx!==mx){ driveEl._mx=mx; driveEl.classList.toggle('mx',mx); for(const id of ['bLeanF','bLeanB','bTrick'])this.el(id).hidden=!mx; this.el('bHorn').hidden=mx; if(mx)this.mxTip(); } }
       const nb=this.el('bNeon'), hasN=!!(v?.custom?.neon>0); if(nb.hidden!==!hasN) nb.hidden=!hasN; if(hasN){ const on=!v.neonOff; if(nb._on!==on){ nb._on=on; nb.setAttribute('aria-pressed',String(on)); nb.classList.toggle('activeBeam',on);} }
       const mph=Math.round(Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;

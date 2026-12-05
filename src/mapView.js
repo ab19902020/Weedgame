@@ -625,6 +625,10 @@ const MARKERS = {
   pub: ['#945629', 'M5 7h11v12H6z M16 9h3q3 4-3 6 M8 10v5 M12 10v5'],
   fuel: ['#186e8a', 'M4 20V5h10v15 M3 20h12 M7 8h4v4H7z M14 13h2v3q0 3 3 2V9l-3-4'],
   garage: ['#0088b8', 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2-2z'],
+  // (v1.3.4) the car dealers (dealers.js): a car with a price tag, gold for prestige, blue for approved used, orange for the lots
+  dealer: ['#a07a16', 'M2.5 16.5l1.8-1.8 1.9-4.2h7.2l1.9 4.2 1.8 1.8v3H2.5z M5 14.5h9.8 M5 19.5v1.5m9.8-1.5v1.5 M14.5 3.5h6v6l-4 4-6-6z M18 6h.1'],
+  dealer2: ['#2a62c4', 'M2.5 16.5l1.8-1.8 1.9-4.2h7.2l1.9 4.2 1.8 1.8v3H2.5z M5 14.5h9.8 M5 19.5v1.5m9.8-1.5v1.5 M14.5 3.5h6v6l-4 4-6-6z M18 6h.1'],
+  dealer3: ['#c0601c', 'M2.5 16.5l1.8-1.8 1.9-4.2h7.2l1.9 4.2 1.8 1.8v3H2.5z M5 14.5h9.8 M5 19.5v1.5m9.8-1.5v1.5 M14.5 3.5h6v6l-4 4-6-6z M18 6h.1'],
   office: ['#476590', 'M5 20V5h10v15 M15 11h4v9 M3 20h18 M8 8h1m2 0h1m-4 4h1m2 0h1m-4 4h1m2 0h1'],
   warehouse: ['#596875', 'M3 10l9-6 9 6 M5 10v10h14V10 M8 20v-8h8v8 M8 15h8 M8 18h8'],
   church: ['#6b5f93', 'M12 3v6 M9 5h6 M5 13l7-6 7 6 M6 13v7h12v-7 M10 20v-4a2 2 0 0 1 4 0v4'],

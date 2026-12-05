@@ -610,12 +610,18 @@ export class VehicleRenderer {
       const bank=def.wheels===2 ? (S?.bank || 0) : 0;
       // shot-out tyres (combat.js): that corner sits down on its rim (0 front-left, 1 front-right, 2 rear-left, 3 rear-right)
       const F = v.flat, fr = F ? (F[1] + F[3] - F[0] - F[2]) * 0.045 : 0, fp = F ? (F[2] + F[3] - F[0] - F[1]) * 0.03 : 0, fy = F ? (F[0] + F[1] + F[2] + F[3]) * 0.035 : 0;
-      this._e.set((v.roll || 0)+bank+fr, -v.heading, (v.pitch || 0)+fp, 'YXZ');
+      // (v1.3.5) a dirt bike in the air: whipped (laid over, its front swung out), turned about its middle rather than
+      // its tyres (a flip goes round the rider, not the ground it left), and wobbling after a sketchy landing
+      const mx = v.model === 'dirtbike' ? v._mx : null, air = !!mx?.air;
+      const wob = mx?.wobble > 0 ? Math.sin(performance.now() * 0.019) * 0.11 * Math.min(1, mx.wobble / 0.6) : 0;
+      const wr = (mx?.whip || 0) + wob, wy = mx?.yaw || 0;
+      const at = (y, q) => { if (!air) return this._v.set(v.x, y, v.z); const c = (this._cm ||= new THREE.Vector3()).set(0, 0.62, 0).applyQuaternion(q); return this._v.set(v.x - c.x, y + 0.62 - c.y, v.z - c.z); };
+      this._e.set((v.roll || 0)+bank+fr+wr, -v.heading - wy, (v.pitch || 0)+fp, 'YXZ');
       this._q.setFromEuler(this._e);
-      this._g.compose(this._v.set(v.x, v.y - fy, v.z), this._q, this._s.set(visScale, visScale, visScale));
+      this._g.compose(at(v.y - fy, this._q), this._q, this._s.set(visScale, visScale, visScale));
       if (S && d2 < 140 * 140) {
-        this._e.set((v.roll || 0) + bank + S.r + fr, -v.heading, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
-        this._m.compose(this._v.set(v.x, v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, v.z), this._q, this._s.set(visScale, visScale, visScale));
+        this._e.set((v.roll || 0) + bank + S.r + fr + wr, -v.heading - wy, (v.pitch || 0) + S.p + fp, 'YXZ'); this._q.setFromEuler(this._e);
+        this._m.compose(at(v.y - fy - Math.abs(S.r) * 0.25 - Math.abs(S.p) * 0.4, this._q), this._q, this._s.set(visScale, visScale, visScale));
       } else this._m.copy(this._g);
       // (v0.69.2) the sprung body's pose this frame, for the lamp glows (carLights.js): they sat on the ground pose, so
       // under braking (the nose dips, the tail rises 10 cm and more), on a hill or rolling in a corner, the brake and

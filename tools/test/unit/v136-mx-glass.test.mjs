@@ -28,11 +28,14 @@ test('race riders take Winnersh\'s kicker at a speed that lands on its far side'
   const ci = (J.off.length - 1) >> 1;
   const V = prepare(motoVenue('winnersh', i => J.y0 + J.y[i][ci] / 100));
   const flat = prepare(motoVenue('winnersh'));
-  // (the lip at line point 140: flat out it threw riders onto the flat beyond its landing)
-  assert.ok(V.VMAX[140] <= 10, `kicker ${V.VMAX[140]}`);
-  assert.ok(flat.VMAX[140] >= 19.9);
-  // (and the riders slow for it in time: the profile before it is braked down to it)
-  assert.ok(V.VMAX[135] < flat.VMAX[135]);
+  // (v1.3.9: the v1.3.5 track's double, lips at line points 136 and 146: flat out it would throw riders onto the
+  // flat beyond its landing)
+  for (const lip of [136, 146]) {
+    assert.ok(V.VMAX[lip] <= 11, `kicker ${lip} ${V.VMAX[lip]}`);
+    assert.ok(flat.VMAX[lip] >= 19.9);
+    // (and the riders slow for it in time: the profile before it is braked down to it)
+    assert.ok(V.VMAX[lip - 4] < flat.VMAX[lip - 4]);
+  }
   // (a flat track's line is left as it is)
   const n = 20, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), S = new Float32Array(n), VM = new Float32Array(n).fill(20);
   for (let i = 0; i < n; i++) { X[i] = i * 2; S[i] = i * 2; }

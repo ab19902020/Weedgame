@@ -87,7 +87,14 @@ export function prepare(V) {
     const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(X[j] - X[i], Z[j] - Z[i]));
     VMAX[i] = Math.min(VMAX[i], Math.sqrt(VMAX[j] * VMAX[j] + 2 * brake * ds));
   }
-  return { ...V, n, X, Y, Z, HW, S, VMAX, loop, total: loop ? S[n - 1] + Math.hypot(X[0] - X[n - 1], Z[0] - Z[n - 1]) : S[n - 1] - S[V.start] };
+  // (v1.3.5) a motocross track's jumps: the speed each is built for, held from 16 m out to its lip (racingDriver: a
+  // rival rides into it at that, whatever its pace, so it comes down on the landing)
+  let JCAP = null;
+  if (V.jumps?.length) {
+    JCAP = new Float32Array(n).fill(1e9);
+    for (const [k, v] of V.jumps) for (let d = 0; d <= 8; d++) { const i = at(k - d); JCAP[i] = Math.min(JCAP[i], v); }
+  }
+  return { ...V, n, X, Y, Z, HW, S, VMAX, JCAP, loop, total: loop ? S[n - 1] + Math.hypot(X[0] - X[n - 1], Z[0] - Z[n - 1]) : S[n - 1] - S[V.start] };
 }
 // the nearest line point to (x, z) searching forwards from i (a little back too), and how far off the line
 export function locate(R, i, x, z, ahead = 40) {
@@ -280,6 +287,14 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
     const vk = R.VMAX[b] * grip * pace * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
   }
   want = Math.min(want, P.vmax);
+  // (v1.3.5) a jump coming: its speed, braked down to in time (not scaled by pace: it's the jump's, not the driver's)
+  if (R.JCAP) {
+    want = Math.min(want, R.JCAP[r.i]);
+    for (let k = 1, d = 0; k <= 24; k++) {
+      const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
+      if (R.JCAP[b] < 1e8) { want = Math.min(want, Math.sqrt(R.JCAP[b] ** 2 + 2 * rivalBrake * d)); break; }
+    }
+  }
   // behind a slower car with no room to pass: ease down cleanly over a generous gap instead of bumping
   if (block < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, blockV * blockV) + 2 * rivalBrake * Math.max(0, block - 8.5 * KS)));
   if (Math.abs(err) > 0.9 && sp > 8) want = Math.min(want, Math.max(8, sp - 4));    // badly off line: slow to get back on
@@ -731,8 +746,12 @@ export class Racing {
       }
       this.placeCar(v, slot[0], slot[1], slot[2], K ? V.Y[slot[3]] : null);
       const jitter = (Math.random() - 0.5) * 0.02;
+      // (v1.3.5) a rider's skill in the air (mxMotion.js: how true it lands, how often it whips): from its tier
+      if (MX) v._mxSkill = clamp((tier.skill + jitter - 0.9) / 0.24, 0.1, 1);
+      // (and on the dirt it plans its braking a little gentler, so earlier: a bike in the air over whoops or a jump's
+      // landing can't brake at all, and one that left it late arrives at the bend too fast)
       const line = lines[nAI % lines.length], i0 = line === V ? slot[3] : locate(line, 0, slot[0], slot[1], 60).i;
-      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter, brakeG: K ? tier.brakeG * 0.72 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
+      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter, brakeG: K ? tier.brakeG * 0.72 : MX ? tier.brakeG * 0.82 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
         aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K };
@@ -905,6 +924,8 @@ export class Racing {
     for (const r of R.racers) r._p = this.prog(r);
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : b._p - a._p);
     R.place = ranked.indexOf(me) + 1; R.ranked = ranked;
+    // (v1.3.5) a motocross start: first into the first bend off the gate is the holeshot
+    if (V.mx && !R.holeshot && me._p > 70) { R.holeshot = true; if (R.place === 1 && me.lap === 0) { G.hud.toast?.('HOLESHOT!', 2); G.haptics?.rumble?.(0.3, 0.5, 160); G.audio?.checkpoint?.(false); } }
     // you drove off and left it
     R.awayT = !p2p && me.off > (R.kart ? 60 : 250) ? (R.awayT || 0) + dt : 0;
     if (R.awayT > 12) this.end('abandoned');

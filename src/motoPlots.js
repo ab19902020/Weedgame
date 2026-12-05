@@ -2,7 +2,7 @@
 // no grass grows through the dirt. The supercross and the speedway take their whole arena (and the stand, vans and
 // floodlights round it); the woodland scramble only its track and run-off through the trees, its paddock by the start
 // and the lane in to it from the road, so the wood stands right up to the tape.
-import { MOTO_TRACKS, centreline } from './motoTracks.js';
+import { MOTO_TRACKS, centreline, jumpParts } from './motoTracks.js';
 import { MOTO_SITES } from './motoSites.js';
 
 const CELL = 8;
@@ -87,7 +87,13 @@ export function motoVenue(id, yc) {
   if (T.grid === 'gate') for (let i = 0; i < riders; i++) grid.push(slot(2, (i - (riders - 1) / 2) * 1.15));
   else if (T.grid === 'tapes') for (let i = 0; i < riders; i++) grid.push(slot(1.5, (i - (riders - 1) / 2) * 2.2));
   else for (let i = 0; i < riders; i++) grid.push(slot(4 + Math.floor(i / 2) * 5, (i % 2 ? 1 : -1) * 1.3));
+  // (v1.3.5) the jumps: the line point at each one's lip and the speed it's built for (racing.js holds rivals to it)
+  const jumps = T.features.filter(f => f.v).map(f => {
+    const s = f.s + jumpParts(f).lipT; let i = 0, bd = 1e9;
+    for (let k = 0; k < n; k++) { const d = Math.abs(R[k][3] - s); if (d < bd) { bd = d; i = k; } }
+    return [Math.floor(((i - st + n) % n) / 2) % N, f.v * 0.99];
+  });
   return { id: 'moto-' + id, moto: id, name: T.name, label: KIND_LABEL[T.kind], mxKind: T.kind, kind: 'circuit', type: 'circuit', mx: true,
-    laps: T.laps, prize: T.prize, riders, start: 0, roads: [], line, grid,
+    laps: T.laps, prize: T.prize, riders, start: 0, roads: [], line, grid, jumps,
     checkpoints: [0.19, 0.38, 0.57, 0.76, 0.9].map(f => Math.floor(N * f)).concat(0) };
 }

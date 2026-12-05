@@ -622,6 +622,8 @@ export class Audio {
     V.g.gain.setTargetAtTime(L ? Math.min(1.3, 0.3 + L[3] * 0.55) * (this.calBuf.get(this.fireBuf) ?? 1) : 0, t, L ? 0.5 : 1.2);
     if (L) this.setPos(V.p, L[0], L[1], L[2]);
   }
+  // (v1.3.5) a dirt bike landing (mxFx.js): the thud of it coming down on its springs, louder the harder (k 0..1)
+  mxLand(x, y, z, k) { if (!this.on) return; this.shot('thud', x, z, Math.min(1, 0.22 + k * 0.7), y); if (k > 0.55) this.shot('bin', x, z, 0.12 + k * 0.2, y); }
   // ---------------------------------------------------------------- racing (racing.js), all real recordings
   // nitro: the deep end of a real whoosh (played slow) as the shot goes in, and a thump under it from a blast played
   // very low and far down; the engine and the rush of air take it from there (update())

@@ -6,6 +6,12 @@
 //             (Kerb rides, phone.js), touchpad or Share the map, Options pause
 //   driving   R2 accelerate, L2 brake / reverse, R1 handbrake (Cross too), L3 horn, Triangle get out,
 //             D-pad right headlights / full beam, touchpad camera, D-pad down start a race / reset the car in a race
+//   dirt bike as driving, and the left stick leans the rider: pulled back on a jump's face and let go at the lip it
+//             pops, pushed forward with steering it scrubs; in the air back / forward pitch the bike (all the way
+//             round: a flip), sideways whips it, and Square / Circle / Cross / R1 / L1 throw a Superman / Heel Clicker /
+//             Can-Can / Nac-Nac / No-Hander, held as long as the button (mxTricks.js). (Keyboard: Shift leans back,
+//             Ctrl or Z forward, 1 to 5 the tricks; touch: the Lean fwd / Lean back buttons, and the Trick button,
+//             held a Superman, slid up / left / right / down for the others: hud.js, input.js bindTrick)
 //   mod shop  D-pad / left stick move, Cross preview then buy (or open), Circle back, Triangle camera, Square spin,
 //             right stick orbit, L2 / R2 zoom, L1 / R1 jump, Options leave (Triangle at a garage drives in)
 //   menus     D-pad or left stick move between buttons (any direction), Cross choose, Circle back, Options close;
@@ -33,7 +39,7 @@ export class Controller {
     const buttons = pad ? pad.buttons.map(b => b.pressed) : [], tap = n => buttons[n] && !this.previous[n], up = n => !buttons[n] && this.previous[n];
     const axis = n => dz(pad?.axes[n] || 0);
     const car = !!G.brothers.me.vehicle;
-    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; this.padFire = false; this.padAim = false;
+    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padTricks = 0; this.padFire = false; this.padAim = false;
     G.padActive = !!pad;
     if (!pad) { this.showCursor(false); this.previous = []; this.had = false; return; }
     // (the pad in use: a pad just connected, or any button or stick moved; hud.js hides the touch controls)
@@ -45,6 +51,8 @@ export class Controller {
     this.showCursor(false);
     // ---- the customs garage's mod shop (garage.js): its own menu, driven like GTA's
     if (G.garage?.open) { this.garagePad(dt, pad, tap, axis, buttons); this.previous = buttons; return; }
+    // ---- (v1.3.4) a car dealer's listing (dealers.js): D-pad / L1 R1 browse, Cross buys, Square haggles, Circle leaves
+    if (G.dealers?.open) { G.dealers.pad(tap, { X, O, SQ, TRI, LEFT, RIGHT, L1, R1 }); this.previous = buttons; return; }
     // ---- Options: the pause menu (it closes any other panel first)
     if (tap(OPT) || tap(PS)) {
       if(G.radio?.opened){G.radio.close();this.previous=buttons;return;}
@@ -107,6 +115,11 @@ export class Controller {
     if (car) {
       I.padY = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
       I.padBrake = buttons[R1] || buttons[X];
+      // (v1.3.5) on a dirt bike the left stick also leans the rider (forward and back: the pop off a lip, the bike's
+      // pitch in the air), and in the air Square, Circle, Cross, R1 and L1 are tricks (mxTricks.js)
+      const bike = G.traffic?.byId?.get(G.brothers?.me?.vehicle)?.model === 'dirtbike';
+      I.padLean = bike ? axis(1) : 0;
+      I.padTricks = bike ? (buttons[SQ] ? 1 : 0) | (buttons[O] ? 2 : 0) | (buttons[X] ? 4 : 0) | (buttons[R1] ? 8 : 0) | (buttons[L1] ? 16 : 0) : 0;
       I.padHorn = buttons[L3];
       if (tap(L3) && buttons[R3] || tap(R3)) I.pressed.add('special');   // Focus Drive slow-mo (GTA V)
       else if (tap(L3)) I.pressed.add('horn');
@@ -115,7 +128,7 @@ export class Controller {
       if (tap(LEFT) && !(R && R.device())) I.pressed.add('neon');   // (v0.91) underglow on / off (with a radio, on the tap's release: above)
       if (tap(PAD)) I.pressed.add('camera');
     } else {
-      I.padY = axis(1);
+      I.padY = axis(1); I.padLean = 0; I.padTricks = 0;
       I.padRun = buttons[X];
       if (tap(PAD)) H.toggleMap(true);
       if (tap(SQ)) I.pressed.add('jump');
