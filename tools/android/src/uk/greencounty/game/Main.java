@@ -9,6 +9,7 @@ import android.view.Display;
 import android.view.WindowManager.LayoutParams;
 import android.view.View;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.os.CombinedVibration;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -72,6 +73,25 @@ public class Main extends Activity {
       }
     });
     web.loadUrl(ORIGIN + "index.html");
+  }
+
+  // (v1.4.1) a game controller's buttons are the game's (the Gamepad API in the page reads them): handed to the
+  // WebView and kept there. Left unhandled, Android turns a pad's B button (Circle on a DualShock, the one for back,
+  // reload and melee) into Back, and Back closed the game. A pad that sends Back itself is treated the same.
+  static boolean fromPad(KeyEvent e) {
+    int s = e.getSource();
+    return KeyEvent.isGamepadButton(e.getKeyCode()) || (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+  }
+  @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    if (web != null && fromPad(e)) { web.dispatchKeyEvent(e); return true; }
+    return super.dispatchKeyEvent(e);
+  }
+  // the phone's own Back: the pause menu (or out of whatever's open), as the pad's Options does, never out of the game
+  @Override public void onBackPressed() {
+    if (web == null) { super.onBackPressed(); return; }
+    web.evaluateJavascript("(function(){try{var G=window.GC;if(!G||!G.hud||!G.hud.menu)return;var M=G.hud.menu,H=G.hud;"
+      + "if(G.radio&&G.radio.opened){G.radio.close();return;}if(G.phone&&G.phone.open){G.phone.toggle(false);return;}"
+      + "if(!M.el.hidden)M.close();else if(!H.el('map').hidden)H.toggleMap(false);else M.open();}catch(e){}})()", null);
   }
 
   private WebResourceResponse episode(String path, String range) throws java.io.IOException {
