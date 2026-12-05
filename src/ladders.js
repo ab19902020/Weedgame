@@ -2,7 +2,7 @@
 // ladder bolted to a side or back wall, its rails carried up over the parapet as hoops to hold on to at the top. Cal
 // climbs them (parkour.js), and the police on foot use them to come up after him and to get down again (footChase.js).
 //
-// Each loaded tile picks its own, the same ones every time (from the building's seed): about one flat roof in three
+// Each loaded tile picks its own, the same ones every time (from the building's seed): eligible low flat roofs and about one taller roof in three
 // between 4 and 24 m up, on a wall at least 4 m long that isn't the shop front. Made into one mesh a tile.
 import * as THREE from 'three/webgpu';
 
@@ -18,13 +18,16 @@ export class Ladders {
     for (const t of G.tiles.tiles.values()) this.onLoad(t);
   }
   onLoad(t) {
-    if (this.byTile.has(t) || !t.col || t.lod) return;
+    const previous = this.byTile.get(t.key);
+    if (previous?.tile === t) return;
+    if (previous) this.onUnload(previous.tile);
+    if (!t.col || t.lod) return;
     const { P, col: C, meta: M } = t.col, list = [];
     for (let bi = 0; bi < C.length / 4; bi++) {
       const s = C[bi * 4], n = C[bi * 4 + 1], top = C[bi * 4 + 2], base = C[bi * 4 + 3];
       if (n < 3 || !M) continue;
       const cls = M[bi * 9] % 32, seed = M[bi * 9 + 6] | 0, front = M[bi * 9 + 7], wallH = M[bi * 9 + 8], rise = top - base;
-      if (!FLAT.has(cls) || rise < 4 || rise > 24 || Math.abs(rise - wallH) > 0.4 || seed % 3 !== 1) continue;
+      if (!FLAT.has(cls) || rise < 4 || rise > 24 || Math.abs(rise - wallH) > 0.4 || (rise > 12 && seed % 3 !== 1)) continue;
       // the longest wall that isn't the front (a side or the back) with open ground in front of it (not an alley
       // or a yard shut in by the next building: the police have to be able to get to its foot), a third of the way along
       const cand = [];
@@ -50,16 +53,16 @@ export class Ladders {
       const gy = this.G.tiles.ground(mx + nx * 0.6, mz + nz * 0.6, base + 1) ?? base;
       list.push({ x: mx + nx * OFF, z: mz + nz * OFF, wx: mx, wz: mz, nx, nz, ux, uz, base: gy, top, P, s, n, bi, t });
     }
-    if (!list.length) { this.byTile.set(t, { list, mesh: null }); return; }
+    if (!list.length) { this.byTile.set(t.key, { tile: t, list, mesh: null }); return; }
     const mesh = new THREE.Mesh(build(list), this.mat);
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'ladders';
     this.G.scene.add(mesh);
-    this.byTile.set(t, { list, mesh });
+    this.byTile.set(t.key, { tile: t, list, mesh });
   }
   onUnload(t) {
-    const e = this.byTile.get(t); if (!e) return;
+    const e = this.byTile.get(t.key); if (!e || e.tile !== t) return;
     if (e.mesh) { e.mesh.removeFromParent(); e.mesh.geometry.dispose(); }
-    this.byTile.delete(t);
+    this.byTile.delete(t.key);
   }
   // the nearest ladder within r of (x, z) that reaches height y (from its foot to the roof); null if none
   near(x, z, y, r = 1) {
@@ -128,3 +131,4 @@ function build(list) {
   g.computeBoundingSphere();
   return g;
 }
+

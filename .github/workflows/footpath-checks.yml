@@ -1,0 +1,35 @@
+name: Footpath and parkour checks
+on:
+  push:
+    branches: [feature/footpaths-and-parkour]
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www/world
+            www/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - if: matrix.shard == 1
+        run: |
+          npm run build
+          node --test tools/test/unit/pedestrian-surfaces.test.mjs
+      - run: node --max-old-space-size=4096 tools/test/footpathAudit.mjs --shard=${{ matrix.shard }}/8 --out=/tmp/walk.json --show=1
+      - run: node -e "const m=require('/tmp/walk.json').totals; console.log(m); if (!m.tiles || m.hole) process.exit(1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: footpaths-${{ matrix.shard }}
+          path: /tmp/walk.json

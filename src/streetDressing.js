@@ -177,7 +177,14 @@ export function planTownInfill(lc, ox, oz, blocked = () => false) {
       const shop = isCore || ((hh >>> 22) & 3) !== 0;
       const lv = shop ? (isCore ? 2 + ((hh >>> 24) & 1) : 1 + ((hh >>> 24) & 1)) : 2;
       const name = shop ? INFILL_NAMES[(hh >>> 25) % INFILL_NAMES.length] : '';
-      buildings.push({ x, z, w, d, ang, lv, shop: shop ? 1 : 0, name, seed: hh });
+      const plot = { x, z, w, d, ang, lv, shop: shop ? 1 : 0, name, seed: hh };
+      if (shop && w >= 12 && buildings.length <= 2 && !(hh & 1)) {
+        // Divide a single cleared plot into two shops with a pedestrian alley.
+        // A 1.8 m gap leaves room to walk below and land a running jump above.
+        const width = (w - 1.8) / 2, offset = (width + 1.8) / 2;
+        for (const side of [-1, 1]) buildings.push({ ...plot, paired: true, alley: side < 0 ? {x,z,d,ang} : null, w: width,
+          x: x + side * offset * ca, z: z + side * offset * sa, seed: hh + (side > 0 ? 1 : 0) });
+      } else buildings.push(plot);
     }
   }
 
@@ -270,3 +277,4 @@ export function findRoundabouts(net) {
   }
   return out;
 }
+

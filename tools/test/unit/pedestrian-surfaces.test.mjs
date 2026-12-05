@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Parkour} from '../../../src/parkour.js';
+import {Tiles} from '../../../src/tiles.js';
+import {planTownInfill} from '../../../src/streetDressing.js';
+
+test('gravity waits for streamed support and resumes over a real drop',()=>{
+  const pk=new Parkour({}),me={y:12};
+  pk.air=true; pk.vy=-2; pk.peak=12;
+  for(let i=0;i<100;i++)pk.vertical(me,null,1/60);
+  assert.equal(me.y,12);
+  assert.equal(pk.vy,-2);
+  pk.vertical(me,0,1/60);
+  assert.ok(me.y<12);
+});
+
+test('pavement from an adjoining tile supports feet over a bare tile',()=>{
+  const here={ix:1,iz:0,lod:0,data:{ox:256,oz:0}};
+  const next={ix:0,iz:0,lod:0,data:{ox:0,oz:0,ground:{
+    position:new Float32Array([250,5,0,265,5,0,265,5,10]),
+    extra:new Float32Array([1,1,1])}}};
+  const world={tileAt:()=>here,terrain:()=>0,landcover:()=>0,net:{decks:()=>[]},
+    byNum:new Map([[100003,here],[0,next]])};
+  assert.equal(Tiles.prototype.ground.call(world,260,2,5.3),5);
+});
+
+test('paired infill roofs share a storey count and a runnable alley gap',()=>{
+  const lc=new Uint8Array(128*128).fill(17);
+  for(let j=0;j<128;j++)for(let i=0;i<128;i++){
+    if(i%32===0)lc[j*128+i]=3;
+    else if(j%32===0)lc[j*128+i]=1;
+  }
+  let pairs=0;
+  for(let i=0;i<100;i++){
+    const {buildings}=planTownInfill(lc,i*256,0);
+    for(let j=0;j<buildings.length;j++)if(buildings[j].alley){
+      const a=buildings[j],b=buildings[j+1];
+      assert.ok(b.paired);assert.equal(a.lv,b.lv);
+      assert.ok(Math.abs(Math.hypot(a.x-b.x,a.z-b.z)-(a.w+b.w)/2-1.8)<0.001);pairs++;
+    }
+  }
+  assert.ok(pairs>0);
+});

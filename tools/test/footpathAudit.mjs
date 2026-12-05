@@ -61,6 +61,14 @@ else if (arg('near')) { const [x, z, r] = arg('near').split(',').map(Number); ke
 else if (arg('sample')) { const n = +arg('sample'); keys = allKeys.filter((_, i) => i % n === 0); }
 keys = [...keys].sort((a, b) => { const [ai, aj] = a.split('_').map(Number), [bi, bj] = b.split('_').map(Number); return ai - bi || aj - bj; });
 
+if (arg('shard')) {
+  const [index,count] = arg('shard').split('/').map(Number);
+  if (!Number.isInteger(index) || !Number.isInteger(count) || index < 1 || index > count)
+    throw Error('Expected --shard=index/count');
+  const size = Math.ceil(keys.length / count);
+  keys = keys.slice((index-1)*size,index*size);
+}
+
 // ---- tiles, built by the real worker, kept in a small LRU
 const cache = new Map();
 async function tile(key) {
@@ -69,7 +77,7 @@ async function tile(key) {
   results.length = 0;
   await self.onmessage({ data: { type: 'tile', url: `world/tiles/${key}.bin`, key, lod: 0 } });
   const o = results[0];
-  if (!o || o.error) { cache.set(key, null); return null; }
+  if (!o || o.error) throw Error('Failed to build mapped tile '+key+': '+(o?.error || 'empty result'));
   const [ix, iz] = key.split('_').map(Number);
   const data = { ix, iz, ox: o.ox, oz: o.oz, heights: o.heights, lc: o.lc, terrain: { position: o.terrain.position }, ground: o.ground, decks: o.decks };
   const rec = { key, ix, iz, lod: 0, data, rails: o.rails || null, fb: o.footbridges || [] };
@@ -176,7 +184,7 @@ for (const key of keys) {
     vis[k] = top; typ[k] = w.t; M.walkM++;
     const g = T.ground(x, z, top + 0.3);
     gnd[k] = g ?? NaN;
-    if (g == null) { hit('hole', x, z, 9, 'no ground'); continue; }
+    if (!Number.isFinite(g)) { hit('hole', x, z, 9, 'no ground'); continue; }
     if (top - g > 0.12) hit('sink', x, z, top - g, roadName(x, z));
     else if (g - top > 0.12) hit('float', x, z, g - top, roadName(x, z));
     if (w.t !== 6 && tm > top + 0.04) hit('poke', x, z, tm - top, roadName(x, z));
@@ -258,3 +266,4 @@ const S = {}; for (const k of KINDS) S[k] = list.filter(s => s.kind === k).lengt
 console.log(JSON.stringify({ ...M, spots: S, secs: Math.round((Date.now() - t0) / 1000) }));
 for (const k of KINDS) for (const s of list.filter(s => s.kind === k).slice(0, +arg('show', 6))) console.log(JSON.stringify(s));
 if (arg('out')) fs.writeFileSync(arg('out'), JSON.stringify({ totals: M, spots: list }, null, 1));
+

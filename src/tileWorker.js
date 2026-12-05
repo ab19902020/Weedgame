@@ -494,13 +494,27 @@ function initProfile(m) {
   NET.profile = seg.length ? { seg: new Float32Array(seg), grid } : null;
   // (v1.2) the mapped footpaths, pedestrian streets, cycleways and steps on the ground (not bridges or tunnels): a
   // path's paving lies level across its width at the line's height, rather than on the lumpy 4 m terrain grid
-  const wseg = [], wgrid = new Map(), walkRe = /^(footway|path|pedestrian|steps|cycleway|bridleway)$/;
+  const wseg = [], wgrid = new Map(), walkRe = /^(footway|path|pedestrian|steps|cycleway|bridleway|corridor)$/;
   for (let e = 0; e < m.flags.length; e++) {
     if ((m.flags[e] & 12) || NET.driveCls.has(m.cls[e]) || !walkRe.test(m.classes[m.cls[e]])) continue;
     const s = m.pstart[e], c = m.pcount[e], hw = Math.min(2.5, m.width[e] / 2);
+    // Replace isolated survey spikes on short runs. Keep stairs, junction
+    // endpoints and sustained hill grades at their mapped elevations.
+    const heights = new Float32Array(c);
+    for (let k = 0; k < c; k++) {
+      const i = (s + k) * 3, y = P[i + 1];
+      heights[k] = y;
+      if (!k || k + 1 === c || m.classes[m.cls[e]] === 'steps') continue;
+      const before = Math.hypot(P[i] - P[i-3], P[i+2] - P[i-1]);
+      const after = Math.hypot(P[i+3] - P[i], P[i+5] - P[i+2]);
+      const left = P[i-2], right = P[i+4], span = before + after;
+      if (span > 16 || span < 0.1 || Math.abs(right-left) > 0.25*span) continue;
+      if ((y-left)*(y-right) > 0 && Math.min(Math.abs(y-left), Math.abs(y-right)) > 0.25)
+        heights[k] = left + (right-left) * before/span;
+    }
     for (let k = 0; k + 1 < c; k++) {
       const a = (s + k) * 3, b = a + 3, id = wseg.length / 8;
-      wseg.push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], hw, 0);
+      wseg.push(P[a], heights[k], P[a + 2], P[b], heights[k + 1], P[b + 2], hw, 0);
       for (let cx = Math.floor((Math.min(P[a], P[b]) - 6) / CELL); cx <= Math.floor((Math.max(P[a], P[b]) + 6) / CELL); cx++)
         for (let cz = Math.floor((Math.min(P[a + 2], P[b + 2]) - 6) / CELL); cz <= Math.floor((Math.max(P[a + 2], P[b + 2]) + 6) / CELL); cz++) {
           const key = cx * 65536 + cz; let l = wgrid.get(key); if (!l) wgrid.set(key, l = []); l.push(id);
@@ -1042,9 +1056,15 @@ function build(header, A, lod) {
   // a wall, fence or hedge line (tile coordinates) as the runs of it that keep out of the carriageways: an OSM
   // barrier drawn across a road (a gate line, a field fence the road was later built through, a garden edge a
   // little off) is not built where traffic drives
-  const clearRuns = (pts, half) => {
+  const pedestrianSpace = (x, z, radius) => {
+    const cover = lcAt(x, z);
+    if (cover === 2 || cover === 10 || cover === 12) return true;
+    const path = walkProfile(x + ox, z + oz, radius, NET?.walkLines, _fStamp1);
+    return !!path && Math.abs(path.y - hAt(x, z)) < 1.7;
+  };
+  const clearRuns = (pts, half, keepPath = false) => {
     // (v0.87: nor across a car customisation garage's plot, which keeps its forecourt open to the road)
-    const ok = (x, z) => !inRoad(x, z, half - 0.15) && !inCarriageway(x + ox, z + oz, hAt(x, z), half) && !onGaragePlot(x + ox, z + oz, half + 0.3) && !onKartPlot(x + ox, z + oz, half + 0.3) && !onMotoPlot(x + ox, z + oz, half + 0.3);
+    const ok = (x, z) => (!keepPath || !pedestrianSpace(x, z, half + 0.65)) && !inRoad(x, z, half - 0.15) && !inCarriageway(x + ox, z + oz, hAt(x, z), half) && !onGaragePlot(x + ox, z + oz, half + 0.3) && !onKartPlot(x + ox, z + oz, half + 0.3) && !onMotoPlot(x + ox, z + oz, half + 0.3);
     const runs = []; let cur = null;
     const push = p => { if (!cur) cur = []; const l = cur[cur.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.01) cur.push(p); };
     const close = () => { if (cur && cur.length > 1) runs.push(cur); cur = null; };
@@ -1093,6 +1113,7 @@ function build(header, A, lod) {
 
   // ---------------- urban infill buildings (v0.74): fill empty tarmac/hard/brownfield pockets (0 extra draw calls)
   let infillProps = [];
+  const alleys = [];
   let bHeader = header, bA = A;
   if (NET && A.bP && A.bM) {
     const pk = A.pk;
@@ -1118,6 +1139,7 @@ function build(header, A, lod) {
       const bn = header.bn ? [...header.bn] : new Array(A.bP.length).fill('');
       let pi = A.bP.length, ri = A.bR.length, ci = A.bC.length, mi = A.bM.length;
       for (const b of plan.buildings) {
+        if (b.alley) alleys.push(b.alley);
         const ca = Math.cos(b.ang), sa = Math.sin(b.ang), hw = b.w * 0.5, hd = b.d * 0.5;
         const pts = [
           [b.x - hw * ca + hd * sa, b.z - hw * sa - hd * ca],
@@ -1131,7 +1153,7 @@ function build(header, A, lod) {
         bR[ri++] = 4;
         for (const p of pts) { bC[ci++] = Math.round(p[0] * 10); bC[ci++] = Math.round(p[1] * 10); }
         const wallH = b.lv * 3.1 + (b.shop ? 0.65 : 0.25);
-        const roof = b.shop && b.lv >= 3 ? 0 : 1 + ((b.seed >>> 27) & 1);
+        const roof = b.paired || b.shop && b.lv >= 3 ? 0 : 1 + ((b.seed >>> 27) & 1);
         const rh = roof ? (2.0 + ((b.seed >>> 28) & 3) * 0.25) : 0;
         bM[mi++] = yMax - header.hmin;
         bM[mi++] = yMin - header.hmin;
@@ -1169,7 +1191,10 @@ function build(header, A, lod) {
   const paveGrid = new Float32Array(NT * NT).fill(NaN);
   const paveCache = new Map();
   const paveBase = (x, z) => {
-    const k = Math.round(x * 16) * 8192 + Math.round(z * 16);
+    // Sample at the cache coordinate too: adjacent polygons and tiles must get
+    // the same answer regardless of which near-identical vertex was built first.
+    x = Math.round(x * 16) / 16; z = Math.round(z * 16) / 16;
+    const k = x * 16 * 8192 + z * 16;
     const hit = paveCache.get(k);
     if (hit !== undefined) return hit;
     const v = paveHeight(x, z, ox, oz, hAt, 0, tileHasRail);
@@ -1450,6 +1475,13 @@ function build(header, A, lod) {
   surf('plaza', 4, 0.09, false);
   surf('path', 3, 0.07, false);
   surf('pave', 1, 0.17, true);
+  for (const {x,z,d,ang} of alleys) {
+    const ux=Math.cos(ang), uz=Math.sin(ang);
+    const corners=[[-0.90,-d/2],[0.90,-d/2],[0.90,d/2],[-0.90,d/2]]
+      .map(([w,l])=>[x+ux*w-uz*l,z+uz*w+ux*l]);
+    drape([corners[0],corners[1],corners[2]],0.07,3);
+    drape([corners[0],corners[2],corners[3]],0.07,3);
+  }
   // the roads a merged split deck moved (initMerged), laid along their new line just above the old surfaces
   if (NET && NET.moved) for (const e of NET.moved) {
     if (!(NET.flags[e] & 16) || (NET.flags[e] & 12) || !NET.driveCls.has(NET.cls[e])) continue;   // (decks are drawn as decks)
@@ -1801,7 +1833,7 @@ function build(header, A, lod) {
       if (kind === 6) continue; // tree rows handled as trees by the pipeline
       const th = kind === 2 ? 0.8 : kind === 1 ? 0.06 : kind === 5 ? 0.1 : 0.25;
       const id = kind === 2 ? 3 : kind === 1 ? 2 : kind === 5 ? 4 : 1;
-      for (const run of clearRuns(pts, th / 2)) {
+      for (const run of clearRuns(pts, th / 2, kind === 1 || kind === 2)) {
         if (id === 3) for (let q = 0; q < run.length - 1; q++) hedgeSegs.push(run[q][0], run[q][1], run[q + 1][0], run[q + 1][1], h, th);
         // hedges, fences and low walls give way to a car; walls, retaining walls and guard rails don't
         const bk = lod ? 0 : kind === 2 ? 7 : kind === 1 && h <= 2.2 ? 8 : kind === 0 && h <= 1.1 ? 9 : 0;
@@ -1811,6 +1843,16 @@ function build(header, A, lod) {
         for (let q = 0; q < run.length - 1; q++) wallCol.push(run[q][0], run[q][1], run[q + 1][0], run[q + 1][1], h);
       }
     }
+  }
+  for (const [a, b] of out.buildings.rearFences || []) {
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
+    let clear = true;
+    for (let i = 0; i <= steps && clear; i++) {
+      const x = a[0] + (b[0] - a[0]) * i / steps, z = a[1] + (b[1] - a[1]) * i / steps;
+      clear = x > 1 && z > 1 && x < TILE - 1 && z < TILE - 1 &&
+        lcAt(x, z) === 11 && !blocked(x, z, 0.7) && !pedestrianSpace(x, z, 1);
+    }
+    if (clear) breakWall([a, b], 0.10, 1.18, 2, 8, 1.8);
   }
   // ---------------- front gardens: boundary hedge / low wall with a driveway or path gap (inferred)
   for (const [x0, z0, x1, z1, nx, nz, t, seed, cls] of out.buildings.gardens || []) {
@@ -1822,7 +1864,7 @@ function build(header, A, lod) {
     const P = (s_, o) => [x0 + ux * s_ + nx * o, z0 + uz * s_ + nz * o];
     if (style !== 'open') {
       const h = style === 'hedge' ? 0.95 + r * 0.5 : 0.62, th = style === 'hedge' ? 0.6 : 0.24, id = style === 'hedge' ? 3 : 1;
-      for (const [a, b] of [[-0.2, gs], [gs + gw, l + 0.2]]) if (b - a > 0.4) for (const [A0, B0] of clearRuns([P(a, t), P(b, t)], th / 2).map(r => [r[0], r[r.length - 1]])) {
+      for (const [a, b] of [[-0.2, gs], [gs + gw, l + 0.2]]) if (b - a > 0.4) for (const [A0, B0] of clearRuns([P(a, t), P(b, t)], th / 2, true).map(r => [r[0], r[r.length - 1]])) {
         if (id === 3) hedgeSegs.push(A0[0], A0[1], B0[0], B0[1], h, th);
         if (!lod) { breakWall([A0, B0], th, h, id, id === 3 ? 7 : 9, id === 3 ? 1.6 : 1.2); continue; }
         wall(S, [A0, B0], th, h, hAt, id); if (id === 3) wall(S, [A0, B0], th * 0.62, h * 0.36, (x, z) => hAt(x, z) + h * 0.72, id);
@@ -1831,9 +1873,21 @@ function build(header, A, lod) {
     }
     // driveway (block paving or tarmac) or front path (flags) from the gap to the house
     const surfId = drive ? (seed % 5 < 3 ? 4 : 0) : 1, lift = drive ? 0.08 : 0.09;
-    const a = P(gs, t + 0.3), b = P(gs + gw, t + 0.3), c = P(gs + gw, 0.05), d = P(gs, 0.05);
-    const q = [a, b, c, d].map(([x, z]) => [x, hAt(x, z) + lift, z]);
-    quad(G, q[0], q[1], q[2], q[3], [0, 1, 0], null, [surfId]);
+    // Follow the terrain from the door to the pavement. Blend into its actual
+    // kerb height at the street end, including on sloping front gardens.
+    const rows = Math.max(1, Math.ceil(t / 1.5));
+    const sidePoint = (along, f) => {
+      const [x, z] = P(along, 0.05 + f * (t + 0.25));
+      const door = hAt(x, z) + lift;
+      const blend = smooth01(0.4, 1, f);
+      return [x, door + (paveY(x, z) - door) * blend, z];
+    };
+    let left = sidePoint(gs, 0), right = sidePoint(gs + gw, 0);
+    for (let j = 1; j <= rows; j++) {
+      const nextLeft = sidePoint(gs, j / rows), nextRight = sidePoint(gs + gw, j / rows);
+      quad(G, left, right, nextRight, nextLeft, [0, 1, 0], null, [surfId]);
+      left = nextLeft; right = nextRight;
+    }
     // wheelie bins by the house, away from the path (general waste black/grey, recycling blue or green)
     if (!lod && seed % 7 !== 0 && l > 3.5) {
       const sb = gs > l / 2 ? 0.45 : l - 1.35, ang = Math.atan2(uz, ux);
@@ -2758,7 +2812,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const col = []; // collision: per building [ringStart, ringLen, top, base]
   const colLow = []; // plinth bottom y aligned with col (for floating-corner audits)
   const landmarks = [], destinations = [];
-  const gardens = [];
+  const gardens = [], rearFences = [];
   const planters = [];
   const fascias = [];
   const dressings = [];   // [first fascia index, brand, storey height, supermarket?] for the building being built
@@ -2940,6 +2994,19 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     if (front >= 0 && (cls === 1 || cls === 2) && !shop) {
       const fr = edgeFrame(outer, front);
       if (fr && fr.L >= 4) {
+        if (!lod && seed % 4 === 0) {
+          // Use the opposing wall of the house to locate its back garden.
+          const rear = outer.map((_, q) => edgeFrame(outer, q))
+            .filter(w => w && w.L >= 4 && w.nx * fr.nx + w.nz * fr.nz < -0.85)
+            .sort((a, b) => b.L - a.L)[0];
+          if (rear) {
+            const depth = 4 + seed % 5;
+            const cx = rear.mx + rear.nx * depth, cz = rear.mz + rear.nz * depth;
+            const ux = (rear.x1 - rear.x0) / rear.L, uz = (rear.z1 - rear.z0) / rear.L;
+            const half = Math.min(4, rear.L / 2 - 0.9);
+            rearFences.push([[cx - ux * half, cz - uz * half], [cx + ux * half, cz + uz * half]]);
+          }
+        }
         const ce = segDist(fr.mx, fr.mz, segs, true);
         const t = ce - 2.1;
         if (t >= 1.6 && t <= 14) gardens.push([fr.x0, fr.z0, fr.x1, fr.z1, fr.nx, fr.nz, t, seed, cls, base + wallH]);
@@ -3027,7 +3094,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     for (const [x, z] of outer) colPts.push(x + ox, z + oz);
   }
   const g = B.pack();
-  g.col = new Float32Array(col); g.colLow = new Float32Array(colLow); g.colMeta = new Float32Array(colMeta); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.planters = planters; g.fascias = fascias;
+  g.col = new Float32Array(col); g.colLow = new Float32Array(colLow); g.colMeta = new Float32Array(colMeta); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.rearFences = rearFences; g.planters = planters; g.fascias = fascias;
   return g;
 }
 

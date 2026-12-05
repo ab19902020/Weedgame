@@ -597,7 +597,7 @@ export class Tiles {
     moreDecks(this, x, z, decks);   // station platforms (stations.js), the karting venues, the skatepark
     // On LOD0 tiles, read the actual rendered road/pavement/path/plaza/deck triangles so pedestrians,
     // props, and characters stand flush on aligned kerbs, embankments, and bridge approaches.
-    if (t && t.lod === 0 && t.data?.ground) {
+    if (t && t.lod === 0) {
       const cands = this._groundSurfaces ||= []; cands.length = 0;
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
         const q = this.byNum?.get((t.ix + dx) * 100003 + t.iz + dz); if (!q || q.lod !== 0) continue;
@@ -681,3 +681,4 @@ export function mergeGeos(list) {
   out.computeBoundingSphere();
   return out;
 }
+
