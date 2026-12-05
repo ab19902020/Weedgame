@@ -1050,10 +1050,16 @@ function build(header, A, lod) {
   const out = { ix: header.ix, iz: header.iz, ox, oz, hmin, heights: H, lc: new Uint8Array(lc) };
   // exact carriageway test (the tile's road polygons): no lamp post, tree or street furniture stands in a road
   const inRoad = roadIndex(A);
+  const inPath = roadIndex(A, 'path'), inPavement = roadIndex(A, 'pave');
+  const onWalk = (x, z, radius) => {
+    if (inPath(x, z, radius) || inPavement(x, z, radius)) return true;
+    const route = NET?.walkLines && walkProfile(x + ox, z + oz, radius, NET.walkLines, _fStamp1);
+    return !!route && Math.abs(route.y - hAt(x, z)) < 1.7;
+  };
   // ...nor on a railway or in water (2 m landcover)
   // (and nothing in a carriageway as the network has it: inCarriageway)
   // (v0.87) nothing is planted or built on a car customisation garage's plot (garageSites.js): the workshop stands there
-  const blocked = (x, z, r = 0.5) => inRoad(x, z, r) || onGaragePlot(x + ox, z + oz, r) || onKartPlot(x + ox, z + oz, r) || onMotoPlot(x + ox, z + oz, r) || onDealerPlot(x + ox, z + oz, r) || inCarriageway(x + ox, z + oz, hAt(x, z), r) || [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const c = lcAt(x + a, z + b); return c === 9 || c === 4; });
+  const blocked = (x, z, r = 0.5) => inRoad(x, z, r) || onWalk(x, z, r) || onGaragePlot(x + ox, z + oz, r) || onKartPlot(x + ox, z + oz, r) || onMotoPlot(x + ox, z + oz, r) || onDealerPlot(x + ox, z + oz, r) || inCarriageway(x + ox, z + oz, hAt(x, z), r) || [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const c = lcAt(x + a, z + b); return c === 9 || c === 4; });
   // a wall, fence or hedge line (tile coordinates) as the runs of it that keep out of the carriageways: an OSM
   // barrier drawn across a road (a gate line, a field fence the road was later built through, a garden edge a
   // little off) is not built where traffic drives
@@ -1065,7 +1071,7 @@ function build(header, A, lod) {
   };
   const clearRuns = (pts, half, keepPath = false) => {
     // (v0.87: nor across a car customisation garage's plot, which keeps its forecourt open to the road)
-    const ok = (x, z) => (!keepPath || !pedestrianSpace(x, z, half + 0.65)) && !inRoad(x, z, half - 0.15) && !inCarriageway(x + ox, z + oz, hAt(x, z), half) && !onGaragePlot(x + ox, z + oz, half + 0.3) && !onKartPlot(x + ox, z + oz, half + 0.3) && !onMotoPlot(x + ox, z + oz, half + 0.3) && !onDealerPlot(x + ox, z + oz, half + 0.3);
+    const ok = (x, z) => (!keepPath || !pedestrianSpace(x, z, half + 0.65)) && !onWalk(x, z, half + 0.4) && !inRoad(x, z, half + 0.4) && !inCarriageway(x + ox, z + oz, hAt(x, z), half) && !onGaragePlot(x + ox, z + oz, half + 0.3) && !onKartPlot(x + ox, z + oz, half + 0.3) && !onMotoPlot(x + ox, z + oz, half + 0.3) && !onDealerPlot(x + ox, z + oz, half + 0.3);
     const runs = []; let cur = null;
     const push = p => { if (!cur) cur = []; const l = cur[cur.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.01) cur.push(p); };
     const close = () => { if (cur && cur.length > 1) runs.push(cur); cur = null; };
@@ -1253,6 +1259,24 @@ function build(header, A, lod) {
       const q = outOfCarriageway(x + ox, z + oz, hAt(x, z), 0.35); if (!q) continue;
       const nx = q[0] - ox, nz = q[1] - oz; if (nx < 0 || nz < 0 || nx >= 256 || nz >= 256) continue;
       a = Math.atan2(z - nz, x - nx); x = nx; z = nz;
+    }
+    if (onWalk(x, z, 0.35)) {
+      // Search towards the verge first. Keep the footing on this tile and at street level.
+      const baseY = hAt(x, z);
+      let footing;
+      for (let distance = 0.75; distance <= 5.25 && !footing; distance += 0.75) {
+        for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+          const angle = a + Math.PI + turn * Math.PI / 4;
+          const nx = x + distance * Math.cos(angle), nz = z + distance * Math.sin(angle);
+          if (nx < 0.35 || nz < 0.35 || nx >= TILE - 0.35 || nz >= TILE - 0.35) continue;
+          if (lcAt(nx, nz) === 3 || blocked(nx, nz, 0.35) || onTransportDeck(nx, nz, 0.35) || Math.abs(hAt(nx, nz) - baseY) > 0.65) continue;
+          footing = [nx, nz];
+          break;
+        }
+      }
+      if (!footing) continue;
+      a = Math.atan2(z + 4 * Math.sin(a) - footing[1], x + 4 * Math.cos(a) - footing[0]);
+      [x, z] = footing;
     }
     if (blocked(x, z, 0.35) || onTransportDeck(x, z, 0.35)) continue;
     lampL.push(x, paveY(x, z, 0.17), z, a);
@@ -1543,7 +1567,7 @@ function build(header, A, lod) {
     abuts: [],   // (v0.96) every abutment wall drawn: x, z, the span's direction, half width, its foot, the deck's underside (out.abuts)
     piers: [],   // every pier drawn: x, z, its axis, half length along it and half width across, foot and top (out.piers)
     ok: (x, z) => {
-      for (const [dx, dz] of [[0, 0], [0.9, 0.9], [-0.9, 0.9], [0.9, -0.9], [-0.9, -0.9]]) { const px = x + dx, pz = z + dz; if (px < 0 || pz < 0 || px >= TILE || pz >= TILE) continue; if (clearOf(lcAt(px, pz))) return false; }
+      for (const [dx, dz] of [[0, 0], [0.9, 0.9], [-0.9, 0.9], [0.9, -0.9], [-0.9, -0.9]]) { const px = x + dx, pz = z + dz; if (px < 0 || pz < 0 || px >= TILE || pz >= TILE) continue; if (clearOf(lcAt(px, pz)) || onWalk(px, pz, 0.5) || inRoad(px, pz, 0.5)) return false; }
       for (const P of NET && NET.plat || []) if (x + ox > P.x0 - 1.5 && x + ox < P.x1 + 1.5 && z + oz > P.z0 - 1.5 && z + oz < P.z1 + 1.5) return false;   // nor on a station platform
       return true;
     },
@@ -1560,8 +1584,18 @@ function build(header, A, lod) {
       if (roads && NET && NET.cut && near(NET.cut.seg, CUT_REC, NET.cut.grid.get(k), 2.0)) return false;
       return true;
     },
-    supportOk: (x,z,ux,uz,along,across,bottom,top) => supportClear(x+ox,z+oz,ux,uz,along,across,bottom,top),
-    wallOk: (ax, az, bx, bz) => { for (let q = 0; q <= 8; q++) { const px = ax + (bx - ax) * q / 8, pz = az + (bz - az) * q / 8; if (px < 0 || pz < 0 || px >= TILE || pz >= TILE) continue; const c = lcAt(px, pz); if (c === 1 || c === 9) return false; } return true; },
+    supportOk: (x,z,ux,uz,along,across,bottom,top) => {
+      if (!supportClear(x+ox,z+oz,ux,uz,along,across,bottom,top)) return false;
+      // Cover the whole rotated footing, including the ends of wide abutments.
+      const nu = Math.max(1, Math.ceil(2 * along)), nv = Math.max(1, Math.ceil(2 * across));
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+        const u = along * (2 * i / nu - 1), v = across * (2 * j / nv - 1);
+        const px = x + ux * u - uz * v, pz = z + uz * u + ux * v;
+        if (onWalk(px, pz, 0.72) || inRoad(px, pz, 0.72)) return false;
+      }
+      return true;
+    },
+    wallOk: (ax, az, bx, bz) => { for (let q = 0; q <= 8; q++) { const px = ax + (bx - ax) * q / 8, pz = az + (bz - az) * q / 8; if (px < 0 || pz < 0 || px >= TILE || pz >= TILE) continue; const c = lcAt(px, pz); if (c === 1 || c === 9 || onWalk(px, pz, 0.5) || inRoad(px, pz, 0.5)) return false; } return true; },
     under: (line, cum) => {
       const out = [];
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -1948,7 +1982,7 @@ function build(header, A, lod) {
       if (seed % 4 !== 0) {
         const sv = Math.min(l - 0.35, Math.max(0.35, drive ? gs + gw + 0.55 : l * 0.5));
         const [sx, sz] = P(sv, 0.45);
-        bloom(S, sx, hAt(sx, sz), sz, Math.atan2(uz, ux), drive ? 0.75 : 1.2, [19, 20, 21][seed % 3]);
+        if (!blocked(sx, sz, 1.2)) bloom(S, sx, hAt(sx, sz), sz, Math.atan2(uz, ux), drive ? 0.75 : 1.2, [19, 20, 21][seed % 3]);
       }
     }
   }
@@ -2005,7 +2039,7 @@ function build(header, A, lod) {
       if (header.core && /^(primary|secondary|tertiary)$/.test(cn)) {
         // high-street furniture on the pavement edge: litter bins, the odd bench
         for (let sv = 10 + (hh % 25); sv < cum - 6; sv += 42) {
-          const sd = (Math.round(sv) & 1) ? 1 : -1, [x, z, ang] = at(sv, sd * (w / 2 + 0.55)); if (!inTile(x, z) || blocked(x, z, 0.9)) continue;
+          const sd = (Math.round(sv) & 1) ? 1 : -1, [x, z, ang] = at(sv, sd * (w / 2 + 0.55)); if (!inTile(x, z) || blocked(x, z, 1.2)) continue;
           const y = paveY(x, z, 0.17) - 0.01, v0 = vtx();
           if ((h32i(e * 17 + Math.round(sv)) % 5) === 0) { bench(S, x, y, z, ang + (sd > 0 ? 0 : Math.PI)); brkRec(4, v0, x - Math.cos(ang) * 0.9, z - Math.sin(ang) * 0.9, x + Math.cos(ang) * 0.9, z + Math.sin(ang) * 0.9, 0.5, 0.75); }
           else { litterBin(S, x, y, z); brkRec(3, v0, x, z, 0.3, 0, 0.29, 1.05); }
@@ -2013,7 +2047,7 @@ function build(header, A, lod) {
       }
       if (/^(pedestrian|footway)$/.test(cn) && (header.core || /pedestrian/.test(cn))) {
         for (let sv = 8 + (hh % 20); sv < cum - 3; sv += 32) {
-          const [x, z, ang] = at(sv, (hh & 2 ? 1 : -1) * (w / 2 + 0.5)); if (!inTile(x, z) || blocked(x, z, 0.9)) continue;
+          const [x, z, ang] = at(sv, (hh & 2 ? 1 : -1) * (w / 2 + 0.5)); if (!inTile(x, z) || blocked(x, z, 1.2)) continue;
           const y = paveY(x, z, 0.10), v0 = vtx();
           if ((h32i(e * 31 + Math.round(sv)) & 3) === 0) { bench(S, x, y, z, ang); brkRec(4, v0, x - Math.cos(ang) * 0.9, z - Math.sin(ang) * 0.9, x + Math.cos(ang) * 0.9, z + Math.sin(ang) * 0.9, 0.5, 0.75); }
           else { litterBin(S, x, y, z); brkRec(3, v0, x, z, 0.3, 0, 0.29, 1.05); }
@@ -2037,12 +2071,13 @@ function build(header, A, lod) {
     const ring = (x, z, ang, L, W, h) => { const ca = Math.cos(ang), sa = Math.sin(ang), P = (u, w) => [x + u * ca - w * sa, z + u * sa + w * ca]; const c = [P(-L / 2, -W / 2), P(L / 2, -W / 2), P(L / 2, W / 2), P(-L / 2, W / 2)]; for (let q = 0; q < 4; q++) wallCol.push(c[q][0], c[q][1], c[(q + 1) % 4][0], c[(q + 1) % 4][1], h); };
     const benchAt = (x, y, z, ang) => { const v0 = vtx(); bench(S, x, y, z, ang); brkRec(4, v0, x - Math.cos(ang) * 0.9, z - Math.sin(ang) * 0.9, x + Math.cos(ang) * 0.9, z + Math.sin(ang) * 0.9, 0.5, 0.75); };
     const binAt = (x, y, z) => { const v0 = vtx(); litterBin(S, x, y, z); brkRec(3, v0, x, z, 0.3, 0, 0.29, 1.05); };
-    const tree = (x, y, z, h) => dressTrees.push(x, y, z, 2 + 10 * h);
+    const tree = (x, y, z, h) => { if (!blocked(x, z, 0.6)) dressTrees.push(x, y, z, 2 + 10 * h); };
     const L = (x, z, ang, u, w) => [x + u * Math.cos(ang) - w * Math.sin(ang), z + u * Math.sin(ang) + w * Math.cos(ang)];
     // (and never in a car park: the pipeline's plaza polygons include amenity=parking, laid as tarmac with bays)
     const inPark = (x, z, r) => carParks.some(p => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]].some(([a, b]) => inPoly(p.rings, x + a, z + b)));
     const dBlocked = (x, z, r = 0.5) => blocked(x, z, r) || inPark(x, z, Math.max(r, 2.5));
     for (const it of planDressing(lc, ox, oz, dBlocked)) {
+      if (dBlocked(it.x, it.z, 3.8)) continue;
       const { x, z, ang, seed } = it, y = hAt(x, z) + 0.08;
       if (it.kind === 'planterBenches' || it.kind === 'planterBin') {
         const Lp = 2.8 + (seed & 3) * 0.3, Wp = 1.3;
@@ -2075,7 +2110,7 @@ function build(header, A, lod) {
     }
     // Pocket planters, benches & little lawns in empty urban tarmac/plaza spaces (v0.74)
     for (const it of infillProps) {
-      if (dBlocked(it.x, it.z, 2.6)) continue;
+      if (dBlocked(it.x, it.z, 3.8)) continue;
       const { x, z, ang, seed } = it, y = hAt(x, z) + 0.08;
       if (it.kind === 'planterBenches') {
         const Lp = 2.8 + (seed & 3) * 0.3, Wp = 1.3;
@@ -2286,9 +2321,14 @@ function build(header, A, lod) {
   const pkL = [], kindL = [];
   for (let k = 0; k < A.pk.length; k += 4) {
     const x = A.pk[k], z = A.pk[k + 1], hd = A.pk[k + 2], y = hAt(x, z);
-    if (inCarriageway(x + ox, z + oz, y, 0.9, 0.5)) continue;
     // Reject slots hanging over a steep retaining wall or bank where tyres would dangle in mid-air
     const fx = Math.cos(hd), fz = Math.sin(hd);
+    // Overlapping discs cover both bumpers and both sides of a parked car.
+    if ([-1.6, -0.8, 0, 0.8, 1.6].some(offset => {
+      const px = x + fx * offset, pz = z + fz * offset;
+      return px < 1.1 || pz < 1.1 || px >= TILE - 1.1 || pz >= TILE - 1.1 ||
+        inRoad(px, pz, 1.1) || onWalk(px, pz, 1.1) || inCarriageway(px + ox, pz + oz, y, 1.1, 0.5);
+    })) continue;
     if (Math.abs(hAt(x + fx * 1.4, z + fz * 1.4) - hAt(x - fx * 1.4, z - fz * 1.4)) > 1.1 ||
         Math.abs(hAt(x - fz * 0.85, z + fx * 0.85) - hAt(x + fz * 0.85, z - fx * 0.85)) > 0.85) continue;
     const pr = profileAt(x + ox, z + oz, y + 0.05), g = pr && pr.ground;
@@ -3761,8 +3801,8 @@ function buildWater(A, hAt) {
 // cells, so a point only needs the polygons of its own cell and the neighbours). inRoad(x, z, margin) is true
 // inside a carriageway or within `margin` of one; inRoad.outside(x, z, gap) gives the nearest point `gap` metres
 // beyond the kerb.
-function roadIndex(A) {
-  const C = A.roadC, R = A.roadR, P = A.roadP, cells = new Map(), rings = [];
+function roadIndex(A, layer = 'road') {
+  const C = A[layer + 'C'], R = A[layer + 'R'], P = A[layer + 'P'], cells = new Map(), rings = [];
   if (C && P) {
     let ci = 0, ri = 0;
     for (let pi = 0; pi < P.length; pi++) {
