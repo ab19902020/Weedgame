@@ -397,6 +397,7 @@ export class Parkour {
   // ------------------------------------------------------------------ up and down
   // his height, off the ground: true when it's been dealt with (in the air, or just landed)
   vertical(me, gy, dt) {
+    if (!Number.isFinite(gy)) return this.air;
     if (!this.air) {
       // off an edge (a roof, a wall, a bridge): he falls rather than snapping down to the ground
       if (gy == null || gy >= me.y - 0.45) return false;
@@ -423,3 +424,4 @@ export class Parkour {
     } else if (!this.a.act?.owner) this.a.act = null;
   }
 }
+
