@@ -38,8 +38,8 @@ self.onmessage({ data: {
   platforms: stations.footprints(), railLines: rail.lines.map(L => ({ p: L.p, off: L.off })),
 } });
 // exact road polygons of a tile for the audit (independent of the worker's own index)
-function roadPolys(A) {
-  const C = A.roadC, R = A.roadR, P = A.roadP, out = []; if (!C || !P) return out;
+function roadPolys(A, layer = 'road') {
+  const C = A[layer+'C'], R = A[layer+'R'], P = A[layer+'P'], out = []; if (!C || !P) return out;
   let ci = 0, ri = 0;
   for (let pi = 0; pi < P.length; pi++) { const poly = []; for (let k = 0; k < P[pi]; k++) { const n = R[ri++], ring = []; for (let q = 0; q < n; q++) ring.push([C[(ci + q) * 2] / 10, C[(ci + q) * 2 + 1] / 10]); ci += n; poly.push(ring); } out.push(poly); }
   return out;
@@ -49,18 +49,22 @@ const depthIn = (polys, x, z) => { for (const poly of polys) if (pip(poly, x, z)
 const man = JSON.parse(fs.readFileSync(path.join(root, 'www/world/manifest.json'), 'utf8'));
 const keys = process.env.TILES ? process.env.TILES.split(',') : man.tiles.slice(0, Number(process.argv[2]) || man.tiles.length);
 const surface = process.env.ROAD_SURFACE === '1' ? new RoadSurfaceAudit(net, keys) : null;
-const S = { tiles: 0, tileErrors: 0, lamps: 0, lampsInRoad: 0, trees: 0, treesInRoad: 0, props: 0, propsInRoad: 0, piers: 0, piersInRoad: 0 }, ex = [];
+const S = { parking: 0, parkingInRoad: 0, walkObstructions: 0, tiles: 0, tileErrors: 0, lamps: 0, lampsInRoad: 0, trees: 0, treesInRoad: 0, props: 0, propsInRoad: 0, piers: 0, piersInRoad: 0 }, ex = [];
 for (const key of keys) {
   results.length = 0;
   await self.onmessage({ data: { type: 'tile', url: 'world/tiles/' + key + '.bin', key, lod: 0 } });
   const out = results[0]; if (!out || out.error) { S.tileErrors++; console.log('error', key, out?.error?.slice(0, 200)); continue; }
   const { arrays: A } = await load('www/world/tiles/' + key + '.bin');
-  const polys = roadPolys(A); S.tiles++; surface?.consume(out);
-  const chk = (kind, x, z, r, sub = '') => { S[kind]++; const d = depthIn(polys, x, z); if (d > r) { S[kind + 'InRoad']++; if (ex.length < 20) ex.push([kind + sub, key, Math.round(x + out.ox), Math.round(z + out.oz), +d.toFixed(2)]); } };
+  const polys = roadPolys(A), walk = [...roadPolys(A,'path'), ...roadPolys(A,'pave')]; S.tiles++; surface?.consume(out);
+  const chk = (kind, x, z, r, sub = '') => { S[kind]++; const w = depthIn(walk,x,z); if (w > r) { S.walkObstructions++; if(ex.length < 20) ex.push(['walk '+kind+sub,key,x,z,w]); } const d = depthIn(polys, x, z); if (d > r) { S[kind + 'InRoad']++; if (ex.length < 20) ex.push([kind + sub, key, Math.round(x + out.ox), Math.round(z + out.oz), +d.toFixed(2)]); } };
   for (let k = 0; k < out.lamps.length; k += 4) chk('lamps', out.lamps[k], out.lamps[k + 2], 0.25);
   for (let k = 0; k < out.trees.length; k += 4) chk('trees', out.trees[k], out.trees[k + 2], 0.25);
   const B = out.brk, BR = 14;
   for (let k = 0; k < B.length; k += BR) { if ([1, 2, 3, 5].includes(B[k])) chk('props', B[k + 3], B[k + 4], 0.2, ':' + B[k]); else if (B[k] === 4) chk('props', (B[k + 3] + B[k + 5]) / 2, (B[k + 4] + B[k + 6]) / 2, 0.2, ':4'); }
+  for (let k = 0; k < out.slots.length; k += 4) {
+    const [x,,z,heading] = out.slots.subarray(k,k+4), dx = Math.cos(heading), dz = Math.sin(heading);
+    for(const u of [-2,0,2]) for(const v of [-0.8,0,0.8]) chk('parking', x+dx*u-dz*v,z+dz*u+dx*v,0.05);
+  }
   const PR = out.piers || []; for (let k = 0; k < PR.length; k += 8) {
     S.piers++;
     const [x,z,ux,uz,al,ac] = PR.subarray(k,k+6);
@@ -77,7 +81,7 @@ for (const key of keys) {
 }
 console.log(JSON.stringify(S)); for (const e of ex) console.log(JSON.stringify(e));
 
-if (S.tileErrors || S.tiles !== keys.length || S.piersInRoad || S.lampsInRoad || S.treesInRoad || S.propsInRoad) process.exitCode = 1;
+if (S.parkingInRoad || S.walkObstructions || S.tileErrors || S.tiles !== keys.length || S.piersInRoad || S.lampsInRoad || S.treesInRoad || S.propsInRoad) process.exitCode = 1;
 
 if (surface) {
   const report=surface.report();
