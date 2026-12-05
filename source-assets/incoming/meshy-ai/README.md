@@ -24,6 +24,8 @@ files are ignored by git (`.gitignore`), so they will not be committed by accide
 | `Meshy_AI_Police_Van_On_Patrol_20261118_texture.glb` | police van | 61 MB | 746,021 |
 | `Meshy_AI_Police_Patrol_at_the_Construction_Site_20260920_texture.glb` | police vehicle at a construction site (may include scenery) | 65 MB | 1,019,160 |
 | `Meshy_AI_Yellow_Rescue_Helicopter_20261109_texture.glb` | yellow rescue helicopter | 8 MB | 40,196 |
+| `Meshy_AI_Stealth_Fighter_Jet_20261130_image-to-3d-texture.glb` | stealth fighter jet | 41 MB | 417,239 |
+| `Meshy_AI_Cartoon_Plane_Closed_Cabin_20261120_image-to-3d-texture.glb` | cartoon plane with a closed cabin | 28 MB | 86,779 |
 | `Meshy_AI_Rainbow_Container_Ship_20260730_texture.glb` | container ship | 36 MB | 91,059 |
 | `Meshy_AI_Rusty_Red_Shipping_Container_20261127_texture.glb` | rusty red shipping container | 93 MB | 1,238,897 |
 | `Meshy_AI_Rustic_Yellow_Container_20260206_texture.glb` | yellow shipping container | 24 MB | 325,158 |
