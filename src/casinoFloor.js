@@ -25,6 +25,16 @@ function cards(title,list,hidden=false,hold=false){
   });
 }
 function act(a){view=session.action(a);draw();}
+const wheelOrder=[0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+function rouletteWheel(number){
+  const dial=node('div',null,'roulette-dial'),step=360/37;
+  const colours=wheelOrder.map((n,i)=>(n===0?'#29705c':RED.includes(n)?'#983d4b':'#26282c')+' '+(i*step)+'deg '+((i+1)*step)+'deg');
+  dial.style.background='conic-gradient(from '+(-step/2)+'deg,'+colours.join(',')+')';
+  wheelOrder.forEach((n,i)=>{const label=node('span',String(n),'pocket',dial);label.style.setProperty('--angle',i*step+'deg');});
+  const hub=node('div',null,'wheel-hub',dial);node('b','K & C',null,hub);
+  if(number!==null){const track=node('div',null,'ball-track',dial);
+    track.style.setProperty('--stop',(wheelOrder.indexOf(number)*step)+'deg');node('i',null,'ball',track);}
+}
 function draw(){
   games.replaceChildren();const top=node('div',null,'top');node('strong',session.credits+' play chips',null,top);
   button(session.round?'Forfeit & stand up':'Stand up',closeTable,top);
@@ -37,9 +47,10 @@ function draw(){
     if(playing==='poker'&&!view.done)node('p','Dealer hand face down','hint');
     else cards('Dealer',view.dealer,playing==='blackjack'&&!view.done);
   }
+  if(playing==='roulette')rouletteWheel(view?.done?Number(view.message.split(' ')[0]):null);
   if(view?.done){
     if(!rules[playing]){const row=node('div',null,'reels');for(const sym of view.message.split('   ·   '))node('span',sym,'reel settle',row);}
-    if(playing==='roulette'){const wheel=node('div',null,'wheel settle');node('span',view.message.split(' ')[0],null,wheel);}
+
     node('p',(rules[playing]?view.message+' · ':view.feature?view.feature+' · ':'')+(view.payout?'Returned '+view.payout+' chips':'No return'),'result');
   }
   const line=node('div',null,'buttons');
@@ -109,6 +120,16 @@ async function boot(){
   scene.add(new THREE.HemisphereLight(0xffecd2,0xba8594,2.4));
   const key=new THREE.DirectionalLight(0xffdbaf,2.25);key.position.set(6,10,12);scene.add(key);
   const [model,data]=await Promise.all([new GLTFLoader().loadAsync('assets/casino/hall.glb'),fetch('assets/casino/floor.json').then(r=>{if(!r.ok)throw Error('Missing floor layout');return r.json();})]);
+  // One baked contact-shadow layer grounds all the furniture without shadow maps.
+  const sheet=document.createElement('canvas');sheet.width=1024;sheet.height=704;
+  const ctx=sheet.getContext('2d');
+  for(const [x,z,hw,hd] of data.obstacles){
+    ctx.save();ctx.translate((x+31)*1024/62,(z+21)*704/42);ctx.scale((hw+.46)*1024/62,(hd+.44)*704/42);
+    const g=ctx.createRadialGradient(0,0,.12,0,0,1.15);g.addColorStop(0,'rgba(15,7,9,.68)');g.addColorStop(.65,'rgba(18,8,10,.46)');g.addColorStop(1,'rgba(18,8,10,0)');
+    ctx.fillStyle=g;ctx.fillRect(-1.15,-1.15,2.3,2.3);ctx.restore();
+  }
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(62,42),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sheet),transparent:true,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2;shadow.position.y=.012;scene.add(shadow);
   layout=data;layout.stations.push({kind:'exit',x:0,z:19.8});scene.add(model.scene);camera.position.set(0,1.65,17.6);
   $('loading').hidden=true;renderer.setAnimationLoop(frame);
 }

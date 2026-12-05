@@ -105,7 +105,15 @@ def obstacle(x,z,w,d): solids.append([x,z,w/2,d/2])
 def chair(x,z,back=1):
     disk('onyx',x,.08,z,.38,.38,.12,12);disk('brass',x,.4,z,.075,.075,.6,10)
     disk('brass',x,.47,z,.25,.25,.035,12,.84);disk('wine',x,.77,z,.37,.37,.14,16)
-    box('wine',x,1.04,z+back*.3,.59,.48,.12)
+    # Curved upholstered back, stitched horizontal channels and brass piping.
+    for j in range(12):
+        a,b=(j/12-.5)*1.96,( (j+1)/12-.5)*1.96
+        def arc(t,r,h):return (x+r*sin(t),h,z+back*r*cos(t))
+        for lo,hi,m in [(.78,.81,'brass'),(.81,.98,'wine'),(.98,.994,'walnut'),(.994,1.16,'wine'),(1.16,1.19,'brass')]:
+            for radius in [.34,.42]:face(m,[arc(a,radius,lo),arc(a,radius,hi),arc(b,radius,hi),arc(b,radius,lo)])
+            face(m,[arc(a,.34,hi),arc(a,.42,hi),arc(b,.42,hi),arc(b,.34,hi)])
+        for t in ([a] if j==0 else [b] if j==11 else []):
+            face('brass',[arc(t,.34,.79),arc(t,.42,.79),arc(t,.42,1.19),arc(t,.34,1.19)])
 def station(kind,x,z):stations.append(dict(kind=kind,x=x,z=z))
 def cabinet(x,z,kind):
     box('onyx',x,.55,z,1.14,1.1,.86);box('brass',x,.13,z,1.18,.09,.9)

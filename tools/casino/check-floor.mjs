@@ -14,7 +14,7 @@ try{
   await page.click('#use');await page.getByRole('button',{name:/Deal|Spin/}).click();
   const stand=page.getByRole('button',{name:'Stand',exact:true});if(await stand.count())await stand.click();
   assert.ok(await page.locator('.result').count());
-  await page.screenshot({path:'/tmp/kiln-table.png'});
+  await page.screenshot({path:'/tmp/kiln-table.png',animations:'disabled'});
   await page.getByRole('button',{name:'Stand up',exact:true}).click();
   assert.equal(await page.locator('dialog[open]').count(),0);
   assert.deepEqual(errors,[]);fs.writeFileSync('/tmp/kiln-browser-ok','ok');
