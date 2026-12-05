@@ -1,7 +1,8 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion, Matrix4 } from 'three/webgpu';
+import { makeHelmet } from './helmets.js';
 import { applyMxPose, BC } from './mxRider.js';
 import { reactionPose } from './hitReactions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -129,29 +130,32 @@ function roleOf(a, held = false) {
 }
 // the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes
 const SHOES = [0x1b1b1d, 0xe6e6e2, 0x4a3122, 0x23293a];
-// (v0.91) a motorbike rider's helmet: a shell and a dark visor, in metres, kept on the head's place each frame and
-// facing the way the rider faces (riggedPeople.update)
-let HELMET = null, MX_HELMET=null;
-function helmetOn(slot, look, mx=false) {
-  if (!HELMET) {
-    const g = new SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6); g.translate(0, 0.07, -0.01);
-    const vg = new SphereGeometry(0.164, 16, 6, -Math.PI * 0.3, Math.PI * 0.6, Math.PI * 0.4, Math.PI * 0.2); vg.translate(0, 0.07, -0.008);
-    HELMET = { g, vg, shell: [0x111316, 0xc81e24, 0xf2f2f0, 0x1f4fb8, 0x2b2f36].map(c => new MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.2 })), visor: new MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.05, metalness: 0.6 }) };
-  }
-  const i = Math.abs((look?.top ?? 0) | 0) % HELMET.shell.length, grp = new Group();
-  if(mx){
-    if(!MX_HELMET){
-      const shell=new SphereGeometry(.17,20,14,0,Math.PI*2,0,Math.PI*.67);shell.scale(1,1.04,1.12);shell.translate(0,.07,-.012);
-      const chin=new SphereGeometry(.11,14,9);chin.scale(1.17,.58,1.05);chin.translate(0,-.032,.125);
-      const goggles=new SphereGeometry(.148,16,9,0,Math.PI*2,0,Math.PI);goggles.scale(1.01,.37,.42);goggles.translate(0,.061,.125);
-      const peak=new SphereGeometry(.15,14,8);peak.scale(1.02,.085,.66);peak.rotateX(-.16);peak.translate(0,.155,.145);
-      MX_HELMET={shell,chin,goggles,peak};
-    }
-    grp.add(new Mesh(MX_HELMET.shell,HELMET.shell[i]),new Mesh(MX_HELMET.chin,HELMET.shell[i]),new Mesh(MX_HELMET.goggles,HELMET.visor),new Mesh(MX_HELMET.peak,HELMET.shell[i]));
-  }else grp.add(new Mesh(HELMET.g, HELMET.shell[i]), new Mesh(HELMET.vg, HELMET.visor));
-  slot.mxHelmet=mx;
-  grp.children.forEach(m => { m.castShadow = true; });
+// (v0.91) a motorbike rider's helmet, kept on the head each frame (riggedPeople.update). (v1.4.8) helmets.js: made to
+// the head's size, a full-face helmet on the road and a motocross helmet (chin bar, peak, goggles) on a dirt bike, and
+// turned with the head itself, not just the way the body faces (helmetPlace)
+function helmetOn(slot, a, mx = false) {
+  // Cal's own colours (white and red); everyone else's picked by who they are
+  let h = 0; for (const ch of String(a.id || '')) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const grp = makeHelmet(mx ? 'mx' : 'road', a.id === 'brother0' ? 0 : 1 + (Math.abs(h) % 5));
+  slot.mxHelmet = mx; slot.helmFit = undefined;
   slot.root.parent?.add(grp); slot.helmet = grp;
+}
+// the head bone's turn in the pose it was modelled in, and the skinned body's turn within the figure: so that
+// head (now) x bind^-1 x mesh^-1 x figure is the helmet's turn (the figure's own when the head is as modelled)
+const _hq = new Quaternion(), _mq = new Quaternion(), _fq = new Quaternion(), _m4 = new Matrix4(), _sv = new Vector3();
+function helmetPlace(slot, a) {
+  const H = slot.head, G = slot.helmet;
+  if (slot.helmFit === undefined) {
+    let mesh = null; slot.body.traverse(o => { if (o.isSkinnedMesh && o.skeleton.bones.includes(H)) mesh = o; });
+    if (mesh) { const bind = new Quaternion(); _m4.copy(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(H)]).invert().decompose(_sv, bind, _hp); slot.helmFit = { mesh, binv: bind.invert() }; }
+    else slot.helmFit = null;
+  }
+  slot.root.updateMatrixWorld(true);
+  H.getWorldPosition(_hp); G.position.copy(_hp);
+  const F = slot.helmFit;
+  if (F) { H.getWorldQuaternion(_hq); F.mesh.getWorldQuaternion(_mq); slot.root.getWorldQuaternion(_fq); G.quaternion.copy(_hq).multiply(F.binv).multiply(_mq.invert()).multiply(_fq); }
+  else G.quaternion.copy(slot.root.quaternion);
+  G.scale.setScalar(a.look?.h || 1);
 }
 const _hp = new Vector3();
 const _rp = {}, _ax = new Vector3(), _bq = new Quaternion(), _pq = new Quaternion(), _rq = new Quaternion();
@@ -346,12 +350,12 @@ export class RiggedPeople {
           slot = this.pool?.[role]?.pop();
           if (slot) { this.scene.add(slot.root); slot.root.visible = true; } else slot = this.create(role, asset);
           if (R.palette) dress(slot, a.look);
-          if (a.helmet) helmetOn(slot, a.look,!!a.mxHelmet);
+          if (a.helmet) helmetOn(slot, a, !!a.mxHelmet);
         }
         this.active.set(a.id, slot);
       }
       if(slot.helmet&&slot.mxHelmet!==!!a.mxHelmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
-      if(a.helmet&&!slot.helmet)helmetOn(slot,a.look,!!a.mxHelmet);
+      if(a.helmet&&!slot.helmet)helmetOn(slot,a,!!a.mxHelmet);
       if(!a.helmet&&slot.helmet){slot.helmet.parent?.remove(slot.helmet);slot.helmet=null;}
       if(slot.helmet)slot.helmet.visible=true;
       visible.add(a.id);
@@ -416,7 +420,7 @@ export class RiggedPeople {
         const B = slot.hands ||= { l: slot.body.getObjectByName('hand_L'), r: slot.body.getObjectByName('hand_R') };
         if (B.l && B.r) { slot.root.updateMatrixWorld(true); B.l.getWorldPosition(_hp); a.gripL = [_hp.x, _hp.y, _hp.z]; B.r.getWorldPosition(_hp); a.gripR = [_hp.x, _hp.y, _hp.z]; a.gripAt = this.frameNo; }
       }
-      if (slot.helmet && slot.head) { slot.root.updateMatrixWorld(true); slot.head.getWorldPosition(_hp); slot.helmet.position.copy(_hp); slot.helmet.quaternion.copy(slot.root.quaternion); slot.helmet.scale.setScalar(a.look?.h || 1); }
+      if (slot.helmet && slot.head) helmetPlace(slot, a);
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
     return visible;

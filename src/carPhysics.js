@@ -35,7 +35,7 @@ import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
 import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
-import { mxControl, mxFlight, mxImpact } from './mxMotion.js';
+import { mxControl, mxFlight, mxImpact, mxRearSlide, mxClutch } from './mxMotion.js';
 import { wrapPi } from './mxTricks.js';
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
@@ -211,8 +211,10 @@ export class CarDynamics {
     const ph = this.ph(v), P = paramsFor(v);
     // (v1.3.5) the rider's hands and weight for the flight (mxMotion.js, mxTricks.js): the lean on the stick, the
     // throttle and brake as pressed (the air has its own uses for them), the tricks held, the assist
-    if (v.model === 'dirtbike' && ctl) { const m = v._mx ||= {}; m.inp = { lean: ctl.lean || 0, steer: ctl.steer || 0, throttle: Math.max(0, ctl.throttle || 0), brake: ctl.brake || 0, tricks: ctl.tricks | 0, assist: 0.75 * (ctl.assists ?? 1), jump: ctl.assists ?? 1 }; }
+    if (v.model === 'dirtbike' && ctl) { const m = v._mx ||= {}; m.inp = { lean: ctl.lean || 0, body: ctl.body || 0, steer: ctl.steer || 0, throttle: Math.max(0, ctl.throttle || 0), brake: ctl.brake || 0, tricks: ctl.tricks | 0, assist: 0.75 * (ctl.assists ?? 1), jump: ctl.assists ?? 1 }; }
     ctl = mxControl(v, ctl);
+    // (v1.4.8) the clutch let go on the revs: a launch (the same push as a perfect landing's, below)
+    if (v.model === 'dirtbike' && ctl && v._mx) { const m = v._mx, push = mxClutch(m, !!ctl.clutch, m.inp?.throttle || 0, Math.hypot(ph.vx, ph.vz), sdt); if (push > 0) { m.push = push; m.pushT = 0.6; v._launch = this.G.time; } }
     this.surface(v, ph);
     this.gather(v, sdt);
     const n = Math.min(12, Math.max(1, Math.ceil(sdt / H)));
@@ -231,6 +233,8 @@ export class CarDynamics {
       }else{
         this.integrate(v, ph, P, h, ctl);
         // (v1.3.5) a perfect landing's push: on with the speed for a moment after it touches down
+        // (v1.4.8) the rear brake's slide (mxMotion.js mxRearSlide)
+        if(v.model==='dirtbike'&&ctl?.rear)ph.w+=mxRearSlide(ctl.steer||0,Math.hypot(ph.vx,ph.vz))*h;
         const m=v.model==='dirtbike'&&v._mx; if(m&&m.pushT>0){const k=Math.min(h,m.pushT);m.pushT-=h;ph.vx+=Math.cos(v.heading)*m.push*k;ph.vz+=Math.sin(v.heading)*m.push*k;}
       }
       impact = Math.max(impact, this.collide(v, ph, P, h, true));

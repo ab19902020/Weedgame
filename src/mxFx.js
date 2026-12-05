@@ -105,7 +105,8 @@ export class MxFx {
   update(dt) {
     const G = this.G, B = G.brothers, me = B?.me, v = me?.vehicle ? G.traffic.byId.get(me.vehicle) : null;
     const on = v?.model === 'dirtbike' && !v.camInside;
-    if (this.el.hidden === on) this.el.hidden = !on;
+    if (this.el.hidden === on) { this.el.hidden = !on; document.body.classList.toggle('mxOn', on); }   // (v1.4.8: the toasts up out of the way: hud.css)
+    { const r = !!this.G.racing?.race; if (this._race !== r) { this._race = r; this.el.classList.toggle('race', r); } }   // (the meters below the race's bar)
     this.roost(dt);
     const m = on ? v._mx : null, air = !!m?.air;
     this.camAir += ((air && (m.airT > 0.25 || (m.pred?.t ?? 0) > 0.6) ? 1 : 0) - this.camAir) * Math.min(1, dt * (air ? 2.5 : 4));

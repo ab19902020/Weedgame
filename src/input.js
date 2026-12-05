@@ -215,7 +215,9 @@ export class Input {
     if (k.has('ControlLeft') || k.has('KeyZ')) lean += 1;
     let tricks = (this.padTricks | 0) | (this.touchTricks | 0);
     for (let i = 0; i < 5; i++) if (k.has('Digit' + (i + 1))) tricks |= 1 << i;
-    return { steer: Math.max(-1, Math.min(1, steer)), gas: Math.min(1, gas), brake: Math.min(1, brake), lean: Math.max(-1, Math.min(1, lean)), tricks };
+    // (v1.4.8) the rider's weight side to side (the pad's right stick) and the clutch (L1)
+    const body = Math.max(-1, Math.min(1, shapeAxis(this.padBody || 0, 0.12, 0.2)));
+    return { steer: Math.max(-1, Math.min(1, steer)), gas: Math.min(1, gas), brake: Math.min(1, brake), lean: Math.max(-1, Math.min(1, lean)), body, clutch: !!this.padClutch, tricks };
   }
   takeLook() { const d = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = this.look.dy = 0; if (this.keys.has('KeyQ')) d.dx -= 6; if (this.keys.has('KeyE')) d.dx += 6; return d; }
   consume(name) { const has = this.pressed.has(name); this.pressed.delete(name); return has; }

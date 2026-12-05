@@ -267,7 +267,7 @@ export class Brothers {
     // carPhysics.js: tyre model, gearbox, assists and impulse collisions
     const ctl = { throttle: c.gas > 0.05 ? c.gas : reverse ? -c.brake : 0, brake: reverse ? 0 : c.brake, steer: c.steer, handbrake: input.padBrake || input.held.has('brake'), assists: input.assists ?? 1 };
     // (v1.3.5) a dirt bike: the rider's lean and the tricks (mxTricks.js); the number keys are its tricks, not weapons
-    if (v.model === 'dirtbike') { ctl.lean = c.lean || 0; ctl.tricks = c.tricks | 0; for (let n = 1; n <= 5; n++) input.pressed.delete('weapon' + n); }
+    if (v.model === 'dirtbike') { ctl.lean = c.lean || 0; ctl.body = c.body || 0; ctl.clutch = !!c.clutch; ctl.tricks = c.tricks | 0; for (let n = 1; n <= 5; n++) input.pressed.delete('weapon' + n); }
     // (v0.93) drink-driving: from a few pints the wheel wanders under you, more the more you've had
     { const k = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)); if (k > 0) { const t = G.time; ctl.steer = Math.max(-1, Math.min(1, ctl.steer + k * (0.32 * Math.sin(t * 0.9) + 0.14 * Math.sin(t * 3.7 + 1.3)) * Math.min(1, Math.abs(v.sp || 0) / 6))); } }
     if (G.qaDrive) Object.assign(ctl, G.qaDrive(v) || {});   // (automated runs: e.g. the racing driver at the wheel)

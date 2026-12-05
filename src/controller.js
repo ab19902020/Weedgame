@@ -44,7 +44,7 @@ export class Controller {
     const buttons = pad ? pad.buttons.map(b => b.pressed) : [], tap = n => buttons[n] && !this.previous[n], up = n => !buttons[n] && this.previous[n];
     const axis = n => dz(pad?.axes[n] || 0);
     const car = !!G.brothers.me.vehicle;
-    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padTricks = 0; I.padLookBack = false; this.padFire = false; this.padAim = false;
+    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padBody = 0; I.padClutch = false; I.padTricks = 0; I.padLookBack = false; this.padFire = false; this.padAim = false;
     G.padActive = !!pad;
     if (!pad) { this.showCursor(false); this.previous = []; this.had = false; return; }
     // (the pad in use: a pad just connected, or any button or stick moved; hud.js hides the touch controls)
@@ -102,9 +102,11 @@ export class Controller {
     // curve so the crosshair can be laid on someone precisely (player.js slows it further while aiming)
     // Held hard over for a moment, the turn speeds up (by up to 60%), so swinging round to someone behind is quick.
     const ex = !car && buttons[L2] ? 2.2 : 1.5, cv = x => Math.sign(x) * Math.pow(Math.abs(x), ex);
+    // (v1.4.8) on a dirt bike the right stick is the rider's weight (below), not the view: the camera follows the bike
+    const bike = car && G.traffic?.byId?.get(G.brothers?.me?.vehicle)?.model === 'dirtbike';
     this.edgeT = Math.abs(axis(2)) > 0.92 ? (this.edgeT || 0) + dt : 0;
     const boost = 1 + Math.min(0.6, Math.max(0, this.edgeT - 0.25) * 2);
-    I.look.dx += cv(axis(2)) * dt * 260 * boost; I.look.dy += cv(axis(3)) * dt * 200;
+    if (!bike) { I.look.dx += cv(axis(2)) * dt * 260 * boost; I.look.dy += cv(axis(3)) * dt * 200; }
     // (Triangle at a customs garage, stopped in your car: drive in, garage.js)
     if (tap(TRI) && car && G.garage?.at && !G.garage.open) { G.garage.enter(); this.previous = buttons; return; }
     if (tap(TRI)) I.pressed.add('use');
@@ -120,10 +122,15 @@ export class Controller {
     if (car) {
       I.padY = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
       I.padBrake = buttons[R1] || buttons[X];
-      // (v1.3.5) on a dirt bike the left stick also leans the rider (forward and back: the pop off a lip, the bike's
-      // pitch in the air), and in the air Square, Circle, Cross, R1 and L1 are tricks (mxTricks.js)
-      const bike = G.traffic?.byId?.get(G.brothers?.me?.vehicle)?.model === 'dirtbike';
-      I.padLean = bike ? axis(1) : 0;
+      // (v1.3.5) on a dirt bike, in the air Square, Circle, Cross, R1 and L1 are tricks (mxTricks.js).
+      // (v1.4.8, the way the console motocross games ride) the left stick steers the bike and the right stick is the
+      // rider's weight, on its own: back and forward (pull back up a face and push at the lip to pop it; the bike's
+      // pitch in the air), side to side (into a corner, the bike turns in tighter; at the lip a scrub, in the air a
+      // whip). R2 throttle, L2 the front brake, R1 the rear (the back slides round), L1 the clutch (held, the engine
+      // revs free; let go on the revs, a launch)
+      I.padLean = bike ? axis(3) : 0;
+      I.padBody = bike ? axis(2) : 0;
+      I.padClutch = bike && buttons[L1];
       I.padTricks = bike ? (buttons[SQ] ? 1 : 0) | (buttons[O] ? 2 : 0) | (buttons[X] ? 4 : 0) | (buttons[R1] ? 8 : 0) | (buttons[L1] ? 16 : 0) : 0;
       I.padHorn = buttons[L3] && !buttons[R3];
       // (v1.4.1, as GTA V) R3 held looks behind; both sticks clicked together, the special (Focus Drive slow-mo)
@@ -138,7 +145,7 @@ export class Controller {
       if (tap(LEFT) && !(R && R.device())) I.pressed.add('neon');
       if (tap(PAD)) I.pressed.add('camera');
     } else {
-      I.padY = axis(1); I.padLean = 0; I.padTricks = 0;
+      I.padY = axis(1); I.padLean = 0; I.padBody = 0; I.padClutch = false; I.padTricks = 0;
       I.padRun = buttons[X];
       if (tap(PAD)) H.toggleMap(true);
       if (tap(SQ)) I.pressed.add('jump');

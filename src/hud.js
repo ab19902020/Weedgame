@@ -318,10 +318,10 @@ export class Hud {
   bigText(t, cls) { const e = this.el('bigText'); e.textContent = t; e.className = cls || ''; e.hidden = false; clearTimeout(this._bigT); this._bigT = setTimeout(() => { e.hidden = true; }, 4200); }
   // (v1.3.5) the first time on a dirt bike: how to ride its jumps, once, for the controls in hand
   mxTip() {
-    let seen = true; try { seen = !!localStorage.getItem('greenCounty.mxTip'); localStorage.setItem('greenCounty.mxTip', '1'); } catch { /* storage blocked */ }
+    let seen = true; try { seen = !!localStorage.getItem('greenCounty.mxTip2'); localStorage.setItem('greenCounty.mxTip2', '1'); /* (v1.4.8: the new pad controls, shown again once) */ } catch { /* storage blocked */ }
     if (seen) return;
     const touch = !this._pad && matchMedia('(pointer:coarse)').matches;
-    setTimeout(() => this.toast(this._pad ? 'Dirt bike: pull the left stick back up a jump and let go at the lip to pop · in the air the stick pitches and whips, ▢ ◯ ✕ R1 L1 are tricks'
+    setTimeout(() => this.toast(this._pad ? 'Dirt bike: left stick steers, right stick is your weight · pull it back up a jump, push at the lip to pop · R1 rear brake slides, L1 clutch launches · in the air ▢ ◯ ✕ R1 L1 are tricks'
       : touch ? 'Dirt bike: hold Lean back up a jump and let go at the lip to pop · in the air lean to pitch, steer to whip · hold Trick for a Superman, slide it for the others'
       : 'Dirt bike: hold Shift up a jump and let go at the lip to pop · in the air Shift and Ctrl pitch, steer to whip, 1 to 5 are tricks', 7), 1200);
   }

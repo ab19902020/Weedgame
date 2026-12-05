@@ -383,7 +383,8 @@ G.simSteps = Number(G.Q.get('sim')) || 1;   // extra simulation substeps per ren
 let _hzT = [], _lastCb = 0;
 // (v0.91) the two-wheelers whose riders are drawn as rigged people up close: seat height and the hips' place along the
 // bike (from motorcycles.js's riders), a helmet on the motorbikes; the scooter's rider stands on its deck
-const RIDDEN = { moped: { seat: 0.82, hx: -0.19 }, motorcycle: { seat: 0.82, hx: -0.19, helmet: true }, dirtbike: { seat: 1.0, hx: -0.19, helmet: true }, escooter: { stand: true, deck: 0.2, hx: -0.12 } };
+// (v1.4.8: a helmet on the mopeds too, and on Cal on any of them, his own clothes on underneath)
+const RIDDEN = { moped: { seat: 0.82, hx: -0.19, helmet: true }, motorcycle: { seat: 0.82, hx: -0.19, helmet: true }, dirtbike: { seat: 1.0, hx: -0.19, helmet: true }, escooter: { stand: true, deck: 0.2, hx: -0.12 } };
 function frame(time) {
   const now = time || performance.now();
   // the screen's refresh interval: the median gap between callbacks
@@ -588,8 +589,8 @@ function step(dt, render) {
     // (one turn of the cranks a second at time-scale 1; vehicles.js turns the blocky rider's at 2 + speed rad/s)
     hero.pedal = sp > 0.35 && !rv.brake && !rv.reversing ? Math.min(9, 2 + sp) / (2 * Math.PI) : 0;
     hero.speed = hero.speedNow = hero.gaitSpeed = 0; hero.ridingId = rv.id;
-    if(rv.model==='dirtbike')setMxActor(hero,rv,G._mxGround||=(x,z)=>G.motocross?.heightAt(x,z)??G.tiles.ground(x,z));else if(hero.mxBike)clearMxActor(hero);
-  } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if(hero.mxBike)clearMxActor(hero); if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
+    if(rv.model==='dirtbike')setMxActor(hero,rv,G._mxGround||=(x,z)=>G.motocross?.heightAt(x,z)??G.tiles.ground(x,z));else { if(hero.mxBike)clearMxActor(hero); hero.helmet = !!RIDDEN[rv.model]?.helmet; }
+  } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; hero.helmet = false; if(hero.mxBike)clearMxActor(hero); if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }
   G.combat.beginFrame();
   // (v0.91) the people on the nearest mopeds, motorbikes and scooters as rigged figures (riggedPeople.js 'ride'), each
   // sat on their seat; while a rig is drawing one, the bike's own blocky rider isn't (vehicles.js _rigShown)

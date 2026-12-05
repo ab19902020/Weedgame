@@ -142,7 +142,7 @@ export function motorcycleMesh(dirt, rider=false, model='motorcycle') {
       oval(shoulder[0]+.05,seat+.75,0,.256,.13,.218,0x7696a0,0,0,-.08);
       for(const z of [-.055,0,.055])oval(shoulder[0]+.05,seat+.805,z,.119,.015,.014,rubber);
     }else{
-    oval(shoulder[0]+.06,seat+.68,0,.27,.31,.24,0xd9dbd6);
+    oval(shoulder[0]+.06,seat+.685,0,.29,.27,.25,0xd9dbd6);   // (v1.4.8: a helmet's proportions, helmets.js: not a tall egg)
     oval(shoulder[0]+.116,seat+.70,0,.176,.112,.238,0x253745);
     oval(shoulder[0]+.14,seat+.637,0,.12,.067,.197,0xb6b8b3);
     if(dirt)oval(shoulder[0]+.16,seat+.798,0,.21,.027,.25,0x495059);

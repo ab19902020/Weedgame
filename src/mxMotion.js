@@ -9,7 +9,26 @@ export function mxControl(v,ctl) {
   if (m?.air) return {...ctl,throttle:Math.max(0,ctl.throttle||0)*.1,brake:0,steer:(ctl.steer||0)*.08,handbrake:false};
   // A dirt bike has no reverse gear or car-style handbrake. A rear brake is still useful on dirt. (v1.4.3: held on the
   // brake at a standstill, the rider puts his feet down and walks it backwards: carPhysics.js's walk-back)
-  return {...ctl,throttle:(ctl.throttle||0)<0?ctl.throttle:Math.max(0,ctl.throttle||0),brake:Math.max(ctl.brake||0,ctl.handbrake?.34:0),handbrake:false};
+  // (v1.4.8) the rider's weight on the ground, as the console motocross games have it: forward on the bars the front
+  // bites and it turns in harder, sat back it pushes on wide; leant to the inside it turns tighter (even with the bars
+  // straight: steered with the body). The rear brake (R1) is kept apart from the front, for the slide (carPhysics.js),
+  // and the clutch held (L1) takes the drive off the back wheel (the engine revs free: carPhysics.js the launch)
+  const lean=clamp(ctl.lean||0,-1,1), body=clamp(ctl.body||0,-1,1);
+  const steer=clamp((ctl.steer||0)*(1+.28*Math.max(0,lean)-.3*Math.max(0,-lean))+body*.38,-1,1);
+  const thr=(ctl.throttle||0)<0?ctl.throttle:ctl.clutch?0:Math.max(0,ctl.throttle||0);
+  return {...ctl,steer,throttle:thr,brake:Math.max(ctl.brake||0,ctl.handbrake?.34:0),handbrake:false,rear:!!ctl.handbrake};
+}
+// (v1.4.8) the rear brake's slide: the back wheel locked and the bars turned, it steps out and the bike pivots round
+// (yaw rate added, rad/s per second, fading in with the speed)
+export const mxRearSlide=(steer,sp)=>sp>3?clamp(steer,-1,1)*2.6*Math.min(1,(sp-3)/6):0;
+// (v1.4.8) the clutch: held while the throttle's open the engine revs free; let go on the revs (held a quarter of a
+// second or more, throttle three quarters or more) it drives hard for a moment: a launch off the gate or out of a turn.
+// Returns the push (m/s2) for pushT seconds, or 0
+export function mxClutch(m,clutch,thr,sp,dt){
+  if(clutch){m.clT=(m.clT||0)+dt;m.clRev=Math.max(m.clRev||0,thr);return 0;}
+  const held=m.clT||0,rev=m.clRev||0;m.clT=0;m.clRev=0;
+  if(held<.25||rev<.75||sp>16||m.air)return 0;
+  return 7.5*(1-sp/16)+1.5;
 }
 // (v1.3.1) how long a spill lasts: thrown and tumbling (Cal's bike_crash clip), up again, a jog back to the bike
 export const MX_CRASH=4.6;

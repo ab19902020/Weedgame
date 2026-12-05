@@ -93,7 +93,9 @@ export function mxTakeoff(m, vy, sp, pitch, inp, win) {
     else if (m.held) q = (m.load || 0) * 0.3;
   }
   let scrub = false;
-  if (vy > 2.2 && q < 0.2 && lean > 0.5 && Math.abs(steer) > 0.3) { scrub = true; vy *= 0.62; m.whip = Math.sign(steer) * 0.55; }
+  // (v1.4.8: the rider's weight thrown sideways at the lip scrubs it as well as the bars: the right stick up and over)
+  const side = Math.abs(inp?.body || 0) > Math.abs(steer) ? inp.body : steer;
+  if (vy > 2.2 && q < 0.2 && lean > 0.4 && Math.abs(side) > 0.3) { scrub = true; vy *= 0.62; m.whip = Math.sign(side) * 0.55; }
   if (q > 0) vy = vy * (1 + 0.1 * q) + 0.6 * q;
   // (the assist: the rider's own judgement of the lip, as much as the assists are on; a pop's height mostly kept)
   const v0 = vy, share = clamp(inp?.jump ?? inp?.assist ?? 0.7, 0, 1) * JUMP_ASSIST;
@@ -143,7 +145,8 @@ export function mxAir(m, inp, dt, aim, toLand) {
   // the whip: the bike laid over sideways under him, its front swung out
   // (the assist: held on into the landing, the whip is brought back straight over its last moments, by about the time
   // it touches; Realistic leaves that to you, and a whip still out lands sideways)
-  let wt = m.airT > 0.12 ? steer * 1.05 : m.whip;
+  // (v1.4.8: thrown with the rider's weight, the right stick sideways, or the bars)
+  let wt = m.airT > 0.12 ? clamp(steer + clamp(inp?.body || 0, -1, 1), -1, 1) * 1.05 : m.whip;
   if (as > 0 && Number.isFinite(toLand) && toLand < 0.42) wt *= 1 - clamp(as / 0.75, 0, 1) * clamp((0.42 - toLand) / 0.2, 0, 1);
   m.whip += (wt - m.whip) * Math.min(1, dt * (Math.abs(wt) > Math.abs(m.whip) ? 4.5 : 6));
   m.yaw = m.whip * 0.45;
