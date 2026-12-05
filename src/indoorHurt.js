@@ -12,7 +12,7 @@
 // The places' own code (robbery.js, bank.js, restaurants.js, techShop.js, prison.js) goes on moving its people; this
 // runs after it each frame and has the last word on anyone hurt or frightened (where they are, how they stand).
 const RUN = 3.4;
-const FORGET = ['dead', 'deadT', 'react', 'impact', 'hp', 'fall', 'brace', 'fallT', 'wound', 'scared', 'scareT', 'run', 'runBest', 'runT', 'onPhone', 'indoor', 'floorY', '_x', '_z', 'reactT', 'reactPose', 'reactHeading', 'thenFlee', 'fled', '_goreT'];
+const FORGET = ['dead', 'deadT', 'react', 'impact', 'hp', 'fall', 'brace', 'fallT', 'wound', 'scared', 'scareT', 'run', 'runBest', 'runT', 'onPhone', 'indoor', 'floorY', '_x', '_z', 'reactT', 'reactPose', 'reactHeading', 'thenFlee', 'fled', '_goreT', 'headLost'];
 
 export class IndoorHurt {
   constructor(G, interiors) { this.G = G; this.I = interiors; this.list = new Set(); this.hot = new Set(); }
