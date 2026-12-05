@@ -9,7 +9,7 @@
 // vents with their slats, climate dials and buttons, the hazard switch, a glovebox, a gear selector in its gaiter,
 // cupholders, the armrest, the overhead console and sun visors, grab handles, seatbelts, a speaker grille in the dash.
 // The steering wheel has a stitched rim with thumb grips, a padded centre, three spokes with buttons, the column and
-// its stalks; it turns with the front wheels (about twelve to one) with your hands curled round it at ten to two and
+// its stalks; it turns with the front wheels (about twelve to one) with your hands curled round it at a quarter to three (push-pull in a big turn) and
 // your arms bent back to your shoulders. The dials and the centre screen are live; the mirrors (the rear-view and
 // the wing mirrors) show the road behind, drawn from a camera over the roof. The windscreen beads with rain for the
 // wipers to sweep. Right-hand drive.
@@ -24,6 +24,9 @@ import { U } from './env.js';
 import { lightPool } from './materials.js';
 import { CAR_SPECS, MIRROR_BACK, MIRROR_GLASS } from './carModel.js';
 
+// (v1.4.4) where each hand rests on the rim, radians from the top: just above a quarter to three (in sight over the
+// dash, the arms relaxed)
+export const HAND_REST = 1.22;
 export const STEER_RATIO = 12;   // steering wheel turns per radian of front-wheel steer (about 1.2 turns to lock)
 const DRIVER = 0.37;             // the driver sits this far right of the centre line (UK: right-hand drive; less in a narrow car)
 
@@ -58,6 +61,9 @@ export function bodyLines(geo, def) {
   const P = geo?.attributes?.position;
   if (!P || P.itemSize !== 3 || P.isInterleavedBufferAttribute) return null;
   const G = []; if (geo.attributes.part) section(geo, true, 2, 0, (x, y) => G.push(x, y));
+  // (v1.4.4) a split windscreen (the VW camper's: a pillar down the middle, no glass on the centre line) measured on the
+  // driver's line instead; before, its rear windows were taken for the windscreen and the cabin sat a metre back
+  if (geo.attributes.part && !G.some((x, i) => i % 2 === 0 && x > 0)) { G.length = 0; section(geo, true, 2, DRIVER, (x, y) => G.push(x, y)); }
   // no glass of its own (one textured mesh): from the outline down the middle, the roof, the front of it (the
   // windscreen's top), and down the screen to where it meets the bonnet (its foot: the slope eases off)
   if (G.length < 4) {
@@ -237,7 +243,10 @@ function mirrorMaterial(tex) {
   const edge = smoothstep(0.0, 0.06, u).mul(smoothstep(1.0, 0.94, u)).mul(smoothstep(0.0, 0.1, v)).mul(smoothstep(1.0, 0.9, v));
   const vig = edge.mul(0.2).add(0.8);
   if (tex) {
-    const raw = texture(tex, uv()).rgb;
+    // (v1.4.4) a render target's rows run top-down on both backends (three.js samples them as WebGPU lays them out, the
+    // WebGL backend flipped to match): the glass's v runs up, so the view is read with v turned over. Before, every
+    // mirror showed the road behind upside down.
+    const raw = texture(tex, vec2(u, float(1).sub(v))).rgb;
     const ldr = raw.div(raw.add(vec3(0.85)));
     m.colorNode = ldr.mul(vec3(0.76, 0.80, 0.84)).mul(vig);
   } else {
@@ -683,12 +692,12 @@ function buildCabin(Lc, T, mirrors) {
       P.add(place(rbox(0.15, 0.01, 0.31, 0.005), ws1 - 0.095, roofY - 0.013, s * 0.385, 0, 0, -0.02), K.fabric, shade(T.roof, 0.93));
       P.add(place(new THREE.CylinderGeometry(0.0035, 0.0035, 0.045, 8), ws1 - 0.04, roofY - 0.018, s * 0.2, Math.PI / 2, 0, 0), K.plastic, shade(T.roof, 0.6));
     }
-    const tanA = (roofY - scut) / Math.max(0.05, ws0 - ws1), mx = ws1 + 0.035, my = roofY - 0.025 * tanA - 0.04;
+    const tanA = (roofY - scut) / Math.max(0.05, ws0 - ws1), mx = ws1 + 0.035, my = roofY - 0.025 * tanA - 0.048;
     const dirX = eyeX - mx, dirZ = DZ - 0.02, ry = Math.atan2(dirZ, -dirX), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, -0.08, 'YXZ'));
-    P.add(rbox(0.024, 0.048, 0.21, 0.018, 4).applyMatrix4(new THREE.Matrix4().compose(V(mx, my, 0.02), q, _s)), K.plastic, 0x111215);
-    { const a = V(mx + 0.006, my + 0.02, 0.02), b = V(mx + 0.024, my + 0.044, 0.02); P.add(along(cyl(0.005, 0.007, a, b), a, b), K.plastic, 0x111215); }
-    const nrm = V(-1, 0, 0).applyQuaternion(q), cen = V(mx, my, 0.02).addScaledVector(nrm, 0.013);
-    out.anchors.mirrors = [{ c: cen, n: nrm, w: 0.098, h: 0.02, r: 0.014, u: [0.66, 0.34], v: [0.22, 0.78] }];
+    P.add(rbox(0.026, 0.064, 0.25, 0.022, 4).applyMatrix4(new THREE.Matrix4().compose(V(mx, my, 0.02), q, _s)), K.plastic, 0x111215);
+    { const a = V(mx + 0.006, my + 0.026, 0.02), b = V(mx + 0.026, my + 0.052, 0.02); P.add(along(cyl(0.005, 0.007, a, b), a, b), K.plastic, 0x111215); }
+    const nrm = V(-1, 0, 0).applyQuaternion(q), cen = V(mx, my, 0.02).addScaledVector(nrm, 0.0142);
+    out.anchors.mirrors = [{ c: cen, n: nrm, w: 0.117, h: 0.028, r: 0.02, u: [0.7, 0.3], v: [0.2, 0.8] }];
   }
   // (each wing mirror's glass turned part way towards the driver, framed cleanly onto the lanes behind)
   for (const m of mirrors) {
@@ -780,11 +789,11 @@ function buildCabin(Lc, T, mirrors) {
     Cp.add(place(new THREE.CylinderGeometry(0.0092, 0.0092, 0.006, 12), b.x, b.y, b.z - s * 0.012, Math.PI / 2, 0, 0), K.metal, T.accent);
   }
   out.column = Cp.merge();
-  // ---- the hands, gripping the rim at ten to two: each finger curled round the rim, the palm and the back of the hand
+  // ---- the hands, gripping the rim just above a quarter to three (v1.4.4: where they're taught to go): each finger curled round the rim, the palm and the back of the hand
   // behind it, the thumb along the rim towards the top; the wrist where the sleeve begins (`wrist`, wheel frame)
   out.hands = [];
   for (const side of [1, -1]) {
-    const th = side * 0.96, t = V(0, -Math.sin(th), Math.cos(th)), o = V(0, Math.cos(th), Math.sin(th)), ax = V(1, 0, 0), Gp = o.clone().multiplyScalar(wr);
+    const th = side * HAND_REST, t = V(0, -Math.sin(th), Math.cos(th)), o = V(0, Math.cos(th), Math.sin(th)), ax = V(1, 0, 0), Gp = o.clone().multiplyScalar(wr);
     const B = new THREE.Matrix4().makeBasis(o, ax, new THREE.Vector3().crossVectors(o, ax)).setPosition(Gp), H = new Parts();   // (third axis = -t)
     // (in this frame x is out from the rim's centre line, y along the column, towards the dash; z along the rim, towards
     // the top of the wheel for both hands. The rim's tube is r 0.018 round the origin)
@@ -828,7 +837,7 @@ export class Cockpit {
     this.mirrorEvery = q === 'low' || G.Q?.get?.('mirrors') === '0' ? 0 : q === 'high' ? 2 : 3;
     this.mcam = new THREE.PerspectiveCamera(50, 3.0, 0.3, 220);
     if (this.mirrorEvery && typeof document !== 'undefined' && G.renderer) {
-      this.mrt = new THREE.RenderTarget(384, 128, { type: THREE.HalfFloatType });
+      this.mrt = q === 'high' ? new THREE.RenderTarget(576, 192, { type: THREE.HalfFloatType }) : new THREE.RenderTarget(384, 128, { type: THREE.HalfFloatType });   // (v1.4.4: sharper on high)
     }
     this.mirrorMat = mirrorMaterial(this.mrt?.texture);
   }
@@ -968,49 +977,48 @@ export class Cockpit {
     if (this.frame % 4 === 2) this.drawCluster(v);
     if (this.frame % 30 === 0) this.drawScreen(v);
   }
-  // (v0.93) the hands on the wheel: each holds the rim where it took hold and turns with it, until it's carried as far
-  // round as an arm will go comfortably; then it lets go and takes hold again back past ten to two, lifting off the rim
-  // a little as it goes (push-pull: the hands never cross). One hand moves at a time, the other keeps the wheel; in a
-  // fast spin the rim slips through the holding hand. Back on the straight, a hand left off its place goes home.
+  // (v1.4.4) the hands on the wheel, as a driver's are. Each rests at a quarter to three and holds the rim, turning with
+  // it, through the small turns of ordinary driving (both hands on). A bigger turn is push-pull, as it's taught: the hand
+  // carried up towards the top lets the rim slide through its loosened fingers back down its own side while the other
+  // pulls; then that one slides back up while the first pushes. Neither crosses the top or the other hand, so an arm
+  // never sweeps up across your view (before, a hand was carried right over the top, the arm filling the screen, and
+  // they let go and jumped about at ten to two). Unwinding fast on a corner's exit, the wheel spins back through both
+  // hands, which settle back to their places once it's straight.
   steerHands(c, want, dt) {
-    const H = c.hs ||= [{ g: 0, a: 0, mv: null }, { g: 0, a: 0, mv: null }];
-    const ease = t => t * t * t * (t * (t * 6 - 15) + 10);
-    const calm = Math.abs(c.wv) < 0.5 && Math.abs(want - c.wa) < 0.08;
-    // (a hand's place on the rim, from the top, and the angle between two places)
-    const pos = (kk, a) => (kk ? -0.96 : 0.96) + a, gap = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
+    const H = c.hs ||= [{ a: 0, g: 0, mv: null }, { a: 0, g: 0, mv: null }];
+    const ease = t => t * t * (3 - 2 * t);
+    // (a hand's place on the rim is its rest, side * HAND_REST, plus h.a, + clockwise from the seat; each keeps to its
+    // own side, from about one o'clock down to about four, the left mirrored: never over the top, never past the bottom
+    // into the other)
+    const TOP = 0.4, BOT = 2.35;
+    const range = side => side > 0 ? [TOP - HAND_REST, BOT - HAND_REST] : [HAND_REST - BOT, HAND_REST - TOP];
+    const calm = Math.abs(c.wv) < 0.6 && Math.abs(want - c.wa) < 0.1;
+    const unwind = Math.abs(c.wv) > 4.5 && Math.sign(c.wv) === -Math.sign(c.wa) && Math.abs(want) < Math.abs(c.wa);
     for (let k = 0; k < 2; k++) {
-      const h = H[k], o = H[1 - k], side = k ? -1 : 1;
-      // (angles about the column from the hand's place at ten to two, + clockwise from the seat; the right hand,
-      // k 0, goes further down its side than up over the top, the left the same mirrored)
-      const lo = side > 0 ? -1.15 : -1.55, hi = side > 0 ? 1.55 : 1.15;
+      const h = H[k], o = H[1 - k], side = k ? -1 : 1, [lo, hi] = range(side);
       let lift = 0;
       if (h.mv) {
-        h.mv.t += dt / h.mv.d; const e = ease(Math.min(1, h.mv.t)), was = h.a;
-        h.a = h.mv.from + (h.mv.to - h.mv.from) * e; lift = Math.sin(Math.PI * e);
-        // (the other hand carried round into its path: it takes hold short of where it was going)
-        const gNew = gap(pos(k, h.a), pos(1 - k, o.a));
-        if (gNew < 0.75 && gNew < gap(pos(k, was), pos(1 - k, o.a))) { h.a = was; h.mv.t = 1; }
+        // sliding along the rim to a new hold (the place it's going to is fixed in the car, as a hand reaches for it)
+        h.mv.t += dt / h.mv.d; const e = ease(Math.min(1, h.mv.t));
+        h.a = h.mv.from + (h.mv.to - h.mv.from) * e; lift = Math.sin(Math.PI * Math.min(1, h.mv.t));
         if (h.mv.t >= 1) { h.mv = null; h.g = h.a - c.wa; }
       } else {
-        const was = h.a; h.a = c.wa + h.g;
-        // (the wheel carrying this hand into the other one: it lets the rim run through its fingers instead)
-        const gNew = gap(pos(k, h.a), pos(1 - k, o.a));
-        if (gNew < 0.75 && gNew < gap(pos(k, was), pos(1 - k, o.a))) { h.a = was; h.g = h.a - c.wa; }
-        if (h.a > hi + 0.35) { h.a = hi + 0.35; h.g = h.a - c.wa; } else if (h.a < lo - 0.35) { h.a = lo - 0.35; h.g = h.a - c.wa; }   // (slipping)
-        const over = h.a > hi || h.a < lo, home = calm && Math.abs(c.wa) < 0.35 && Math.abs(h.a) > 0.12;
-        if ((over || home) && !o.mv) {
-          const dir = Math.sign(c.wv) || Math.sign(h.a);
-          // where to take hold: back past ten to two against the turn (or home), clear of the other hand there and on
-          // the way there (their places on the rim measured from the top; the other hand is carried on meanwhile)
-          const oNow = pos(1 - k, o.a);
-          const clear = to => { for (let i = 0; i <= 8; i++) { if (gap(pos(k, h.a + (to - h.a) * i / 8), oNow) < 0.7) return false; } return true; };
-          const cands = home ? [0, 0.3 * Math.sign(h.a)] : [-dir * 0.6, -dir * 0.35, 0, dir * 0.3, -dir * 0.9];
-          const to = cands.map(x => Math.max(lo + 0.15, Math.min(hi - 0.15, x))).find(clear);
-          if (to != null && Math.abs(to - h.a) > 0.05) h.mv = { from: h.a, to, t: 0, d: 0.16 + 0.07 * Math.abs(to - h.a) };
-          else if (to != null) h.g = to - c.wa;
+        // holding: turned with the rim (or, unwinding, the rim spinning through it), and where an arm can't follow, slipping
+        if (unwind) h.g = h.a - c.wa; else h.a = c.wa + h.g;
+        if (h.a > hi + 0.12) { h.a = hi + 0.12; h.g = h.a - c.wa; } else if (h.a < lo - 0.12) { h.a = lo - 0.12; h.g = h.a - c.wa; }
+        if (!o.mv) {
+          const dir = Math.sign(c.wv), atEnd = dir > 0 ? h.a >= hi - 0.02 : dir < 0 ? h.a <= lo + 0.02 : false;
+          // (and a turn held steady, or straight again: each hand in turn takes hold back at its place, the wheel where it is)
+          const home = calm && Math.abs(h.a) > 0.1 && Math.abs(h.a) >= Math.abs(o.a);
+          if (atEnd && !unwind) {
+            // push-pull: back down (or up) its own side, against the turn, most of the way to the far end of its reach
+            const to = dir > 0 ? lo + 0.3 : hi - 0.3, d = Math.abs(to - h.a);
+            if (d > 0.25) h.mv = { from: h.a, to, t: 0, d: 0.15 + 0.08 * d };
+          } else if (home) h.mv = { from: h.a, to: 0, t: 0, d: 0.2 + 0.1 * Math.abs(h.a) };
         }
       }
-      const g = c.hands[k]; g.rotation.x = h.a; g.position.set(-0.035 * lift, 0, 0);
+      // (sliding, the hand eases off the rim a centimetre or so, towards you)
+      const g = c.hands[k]; g.rotation.x = h.a; g.position.set(-0.012 * lift, 0, 0);
     }
   }
   // aim the rear-view camera just behind the car's rear tail so the player's own roof/boot shell never blocks the mirrors

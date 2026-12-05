@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const any = () => new Proxy(function () {}, { get: (t, k) => k === 'width' ? 10 : any(), apply: () => any(), set: () => true });
 globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => any() }) };
 const THREE = await import('three/webgpu');
-const { Cockpit, cabinLayout, bodyLines, wingMirrors, STEER_RATIO } = await import('../../../src/carInterior.js');
+const { Cockpit, cabinLayout, bodyLines, wingMirrors, STEER_RATIO, HAND_REST } = await import('../../../src/carInterior.js');
 const { MODELS } = await import('../../../src/vehicles.js');
 const { readFileSync } = await import('node:fs');
 
@@ -97,22 +97,47 @@ test('the wheel follows the steering smoothly and the hands shuffle round it (pu
   // a jittery input (the front wheels twitching a few hundredths either way) barely moves the rim
   let lo = 9, hi = -9; for (let i = 0; i < 120; i++) { c = step(0.05 + (i % 2 ? 0.012 : -0.012)); if (i > 30) { lo = Math.min(lo, c.turn.rotation.x); hi = Math.max(hi, c.turn.rotation.x); } }
   assert.ok(hi - lo < 0.05, `twitch on the rim: ${(hi - lo).toFixed(3)} rad`);
-  // full lock one way and the other: the hands stay within reach, never both off the rim, never on top of each other
+  // full lock one way and the other (v1.4.4): each hand keeps to its own side of the rim, never over the top (where the
+  // arm would come up across your view) nor past the bottom into the other; one always keeps hold
   let moves = 0, wasMoving = [false, false];
   const sweep = t => 0.55 * Math.sin(t * 1.4);
   for (let i = 0; i < 60 * 9; i++) {
     c = step(sweep(i / 60));
     const H = c.hs;
     assert.ok(!(H[0].mv && H[1].mv), 'one hand keeps hold');
-    for (let k = 0; k < 2; k++) {
-      assert.ok(H[k].a > -1.95 && H[k].a < 1.95, `hand ${k} in reach: ${H[k].a.toFixed(2)}`);
-      if (H[k].mv && !wasMoving[k]) moves++; wasMoving[k] = !!H[k].mv;
-    }
-    const pR = 0.96 + H[0].a, pL = -0.96 + H[1].a, sep = Math.abs(Math.atan2(Math.sin(pR - pL), Math.cos(pR - pL)));
-    assert.ok(sep > 0.45, `hands apart: ${sep.toFixed(2)}`);
+    const pR = HAND_REST + H[0].a, pL = -HAND_REST + H[1].a;
+    assert.ok(pR > 0.25 && pR < 2.5, `right hand on its side: ${pR.toFixed(2)}`);
+    assert.ok(pL < -0.25 && pL > -2.5, `left hand on its side: ${pL.toFixed(2)}`);
+    for (let k = 0; k < 2; k++) { if (H[k].mv && !wasMoving[k]) moves++; wasMoving[k] = !!H[k].mv; }
   }
-  assert.ok(moves >= 4, `the hands took hold again as the wheel went round (${moves})`);
-  // back on the straight: both hands home at ten to two
+  assert.ok(moves >= 6, `push-pull: the hands slid round to take hold again as the wheel went round (${moves})`);
+  // a turn held at full lock: the hands settle back at their places on the rim, the wheel where it is
+  for (let i = 0; i < 240; i++) c = step(0.55);
+  assert.ok(Math.abs(c.turn.rotation.x - 0.55 * STEER_RATIO) < 0.05, 'held at lock');
+  assert.ok(Math.abs(c.hs[0].a) < 0.1 && Math.abs(c.hs[1].a) < 0.1, `settled in the turn: ${c.hs[0].a.toFixed(2)} ${c.hs[1].a.toFixed(2)}`);
+  // back on the straight (the wheel spinning back through the hands): both hands home, just above a quarter to three
   for (let i = 0; i < 240; i++) c = step(0);
   assert.ok(Math.abs(c.hs[0].a) < 0.05 && Math.abs(c.hs[1].a) < 0.05, `home: ${c.hs[0].a.toFixed(2)} ${c.hs[1].a.toFixed(2)}`);
+});
+
+test("the mirrors show the road behind the right way up (v1.4.4)", () => {
+  // (a render target's rows run top-down as three.js samples them on both backends: the glass's v, which runs up, is
+  // turned over to read it)
+  const src = readFileSync(new URL('../../../src/carInterior.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('function mirrorMaterial'), src.indexOf('// ----', src.indexOf('function mirrorMaterial')));
+  assert.match(fn, /texture\(tex, vec2\(u, float\(1\)\.sub\(v\)\)\)/);
+  assert.doesNotMatch(fn, /texture\(tex, uv\(\)\)/);
+});
+
+test("a split windscreen is measured on the driver's line (the VW camper)", () => {
+  const J = JSON.parse(readFileSync(new URL('../../../www/vehicles/extras.json', import.meta.url))), b = readFileSync(new URL('../../../www/vehicles/extras.bin', import.meta.url));
+  const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), L = J.layout, c = J.cars.find(x => x.name === 'vwt1');
+  const pos = new Float32Array(buf, L.position.offset, J.vertices * 3), pt = new Uint8Array(buf, L.part.offset, J.vertices), idx = new Uint16Array(buf, L.index.offset, J.indices);
+  const g = new THREE.BufferGeometry(), T = new Float32Array(c.vCount); for (let i = 0; i < c.vCount; i++) T[i] = pt[c.vStart + i];
+  g.setAttribute('position', new THREE.BufferAttribute(pos.slice(c.vStart * 3, (c.vStart + c.vCount) * 3), 3)); g.setAttribute('part', new THREE.BufferAttribute(T, 1));
+  g.setIndex(new THREE.BufferAttribute(idx.slice(c.iStart, c.iStart + c.iCount), 1));
+  const ln = bodyLines(g, MODELS.vwt1);
+  assert.ok(ln && ln.ws0 > 1.75 && ln.ws1 > 1.55, `the camper's windscreen at its flat front: ${ln?.ws0.toFixed(2)} to ${ln?.ws1.toFixed(2)}`);
+  const Lc = cabinLayout('vwt1', MODELS.vwt1, ln);
+  assert.ok(Lc.eyeX > 1.1, `the driver up behind it: ${Lc.eyeX.toFixed(2)}`);
 });

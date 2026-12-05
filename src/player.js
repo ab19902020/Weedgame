@@ -411,7 +411,8 @@ export class Brothers {
       const eyeLift = Hd ? 0 : Math.min(0.022, Math.max(0, (Lc.roofY - 0.125) - ey));
       s.x = ex + fwdBoost + hd.x; s.y = ey + eyeLift + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
       s.ahead = 12;
-      s.dip = Hd ? (racing ? 0.72 : 0.90) : Lc?.kind === 'van' ? (racing ? 1.2 : 1.5) : Lc?.kind === 'suv' ? (racing ? 0.8 : 0.95) : Lc?.kind === 'sport' ? (racing ? 0.4 : 0.55) : (racing ? 0.75 : 0.9);
+      // (v1.4.4: a touch further down, so the dials sit whole above the bottom edge, seen through the wheel)
+      s.dip = Hd ? (racing ? 0.8 : 1.05) : Lc?.kind === 'van' ? (racing ? 1.3 : 1.6) : Lc?.kind === 'suv' ? (racing ? 0.95 : 1.2) : Lc?.kind === 'sport' ? (racing ? 0.55 : 0.8) : (racing ? 0.9 : 1.2);
       s.lock = 0.48;
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;

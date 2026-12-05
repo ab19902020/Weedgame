@@ -192,7 +192,11 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, lamps
   const seated = step(0.5, fract(floor(fl.div(128)).mul(0.5))), pg = positionGeometry;
   const rake = cabB.x.sub(cabB.y).div(cabB.w.sub(cabB.z).max(0.05)), xFront = cabB.x.sub(0.04).sub(pg.y.sub(cabB.z).max(0).mul(rake));
   const inCab = step(cabA.x, pg.x).mul(step(pg.x, xFront)).mul(step(cabA.y, pg.y)).mul(step(pg.y, cabA.z)).mul(step(abs(pg.z), cabA.w));
-  m.maskNode = seated.mul(inCab).lessThan(0.5);
+  // (v1.4.4) and its glass round the cabin, the windscreen and the side windows: from inside, only an inner layer facing
+  // in is ever drawn (some models have one), opaque dark tint that blacked out half the windscreen (the Lamborghini's,
+  // the F40's, the W16's); the outer glass faces away from you anyway
+  const glassCab = step(0.5, glass).mul(step(cabA.x.sub(0.35), pg.x)).mul(step(pg.x, cabB.x.add(0.2))).mul(step(cabB.z.sub(0.15), pg.y)).mul(step(abs(pg.z), cabA.w.add(0.25)));
+  m.maskNode = seated.mul(inCab.add(glassCab).min(1)).lessThan(0.5);
   // the lamp lenses (part 2) by their colour, as tools/vehicles/lamp-table.py sorts them (v1.3.3): white or clear at
   // the front, headlamps, with the lights on; red at the back, tail lamps, brighter on the brakes, lit in a fixed red
   // scaled by the lens's own brightness (a dark-red lens, the EQC's light bar, glowed a dull brown or not at all);

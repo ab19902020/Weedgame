@@ -1,8 +1,6 @@
-name: Build Run the County 1.4.3 APK
+name: Build Run the County APK
 on:
-  push:
-    branches: [ccr-315b9f50-iamsfm]
-    paths-ignore: ['meshy/**']
+  # (by hand only: the repository's artifact storage is full, so a build on every push can't be uploaded)
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,7 +39,7 @@ jobs:
       - name: Build signed APK
         env:
           ULTRA: '1'
-          VERSION_CODE: '10403'
+          VERSION_CODE: '10404'
           KEYSTORE_B64: ${{ secrets.GREEN_COUNTY_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.GREEN_COUNTY_KEYSTORE_PASSWORD }}
         run: |
@@ -54,9 +52,9 @@ jobs:
             echo "::warning::No existing signing key configured; this build will use a new development key and may require a fresh install."
           fi
           npm run apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose builds/Run-the-County-1.4.3-dev.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose builds/Run-the-County-*-dev.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Run-the-County-1.4.3
-          path: builds/Run-the-County-1.4.3-dev.apk
+          name: Run-the-County-dev
+          path: builds/Run-the-County-*-dev.apk
           if-no-files-found: error
