@@ -208,7 +208,8 @@ export function createIBL(G) {
       t -= dt;
       if (t > 0 && !force) return;
       // Avoid sky PMREM refreshes mid-race once an environment already exists
-      if (!force && scene.environment && G.racing?.race?.state === 'racing') { t = 2; return; }
+      // (v1.4.0: not in a motocross race: its light follows the sky as the open world's does)
+      if (!force && scene.environment && G.racing?.race?.state === 'racing' && !G.racing.race.V?.mx) { t = 2; return; }
       t = G.budget?.iblEvery || 8;
       pos.copy(G.camera.position);
       sky.position.copy(pos); ground.position.copy(pos);

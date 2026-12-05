@@ -114,7 +114,7 @@ export class Brothers {
     const cy = pk && PK.s?.clear != null && PK.s.t / PK.s.dur < PK.s.clearTo ? Math.max(me.y, PK.s.clear) : me.y;
     [nx, nz] = IN ? IN.collide(nx, nz, 0.3, me.y) : this.collideCircle(nx, nz, 0.32, cy);
     // (v1.1.4) the skatepark's walls: the side of a ramp or the bowl, more than a step up (slide along it)
-    const SP = !IN && G.skatepark;
+    const SP = IN ? null : G.skatepark;   // (null indoors, not false: false?.blocks() throws, and every frame inside a building did, a black screen)
     if (SP?.blocks(nx, nz, me.y)) { if (!SP.blocks(nx, me.z, me.y)) nz = me.z; else if (!SP.blocks(me.x, nz, me.y)) nx = me.x; else { nx = me.x; nz = me.z; } }
     // other people & vehicles
     if (!IN && !(pk && PK.s?.cars === false)) for (const v of G.traffic.list) {
