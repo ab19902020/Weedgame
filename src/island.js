@@ -2,10 +2,12 @@
 // and seamless procedural coastal ring tiles wrapping around the mapped Berkshire landmass.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, positionLocal, positionWorld, cameraPosition, texture,
-  mix, smoothstep, clamp, max, pow, exp, sin, cos, dot, normalize, length, reflect,
+  Fn, float, vec2, vec3, vec4, positionLocal, positionWorld, modelPosition, cameraPosition, texture,
+  mix, smoothstep, clamp, max, pow, exp, sin, cos, dot, normalize, length, reflect, uniform, step,
 } from 'three/tsl';
 import { U, noiseTex, cloudShadow, skyColor } from './env.js';
+import { coastSection } from './coastProfile.js';
+import { CoastDepthGrid, DEPTH_N, DEPTH_SIZE } from './coastDepth.js';
 
 export const SEA_Y = 12.0;
 const TILE = 256, NT = 65, STEP = 4;
@@ -232,10 +234,10 @@ export class IslandModel {
       if (near) this.coastTiles.add(k);
     }
     // Index coastal sites by tile so coastal tiles build level resort pads cleanly
-    this.sitesByTile = new Map();
+    this.sitesByTile = new Map(); this.padHeights=new Map();
     for (const s of COASTAL_SITES) {
-      const tx0 = Math.floor((s.cx - s.padR - 40) / TILE), tx1 = Math.floor((s.cx + s.padR + 40) / TILE);
-      const tz0 = Math.floor((s.cz - s.padR - 40) / TILE), tz1 = Math.floor((s.cz + s.padR + 40) / TILE);
+      const tx0 = Math.floor((s.cx - s.padR - 90) / TILE), tx1 = Math.floor((s.cx + s.padR + 90) / TILE);
+      const tz0 = Math.floor((s.cz - s.padR - 90) / TILE), tz1 = Math.floor((s.cz + s.padR + 90) / TILE);
       for (let tx = tx0; tx <= tx1; tx++) for (let tz = tz0; tz <= tz1; tz++) {
         const k = `${tx}_${tz}`;
         let list = this.sitesByTile.get(k); if (!list) this.sitesByTile.set(k, list = []);
@@ -297,7 +299,11 @@ export class IslandModel {
   // plus the closest boundary point's interpolated elevation from coast_edges.json.
   sampleBoundary(x, z) {
     const tx0 = Math.floor(x / TILE), tz0 = Math.floor(z / TILE);
-    if (this.hasLand(tx0, tz0)) return { dist: 0, edgeY: this.seaY + 25, nx: 0, nz: 0 };
+    if (this.hasLand(tx0,tz0)) {
+      const lx=x-tx0*TILE,lz=z-tz0*TILE,rec=this.edges[`${tx0}_${tz0}`];
+      if(rec&&((lx<1e-6&&rec.w)||(lz<1e-6&&rec.n)))return {dist:0,edgeY:this._edgeElev(tx0,tz0,lx,lz),nx:lx<1e-6&&rec.w?-1:0,nz:lz<1e-6&&rec.n?-1:0};
+      return {dist:0,edgeY:this.seaY+25,nx:0,nz:0};
+    }
     const i = tx0 - this.bMinX, j = tz0 - this.bMinZ;
     const list = i >= 0 && j >= 0 && i < this.bw && j < this.bh ? this.cand[j * this.bw + i] : null;
     if (!list) return { dist: 1e5, edgeY: 42, nx: 0, nz: 0 };
@@ -412,8 +418,8 @@ export class IslandModel {
         if (w > resortBlend) {
           resortBlend = w;
           // Anchor the resort pad at the road-side boundary height (clamped comfortably above sea level)
-          if (s._padY == null) s._padY = Math.max(this.seaY + 6.5, this.sampleBoundary(s.cx, s.cz).edgeY - 1.5);
-          padY = s._padY;
+          if (!this.padHeights.has(s.id))this.padHeights.set(s.id,Math.max(this.seaY+6.5,this.sampleBoundary(s.cx,s.cz).edgeY-1.5));
+          padY=this.padHeights.get(s.id);
           forcedBiome = s.biome;
         }
         width = Math.max(width, 285 + n * 85);
@@ -436,7 +442,8 @@ export class IslandModel {
     const hills = vnoise2(x * 0.0021 + 5.3, z * 0.0021 - 3.1) * 0.55 + vnoise2(x * 0.0007 - 2.2, z * 0.0007 + 9.4) * 0.45;
     // (on the plain ring, where no headland runs out, the land falls straight to the beach as it always did)
     const headFrac = smooth(40, 420, width - base);
-    const inland = b.edgeY + (this.seaY + 3 + (1 + hills * 30) * headFrac - b.edgeY) * k;
+    const plateau=this.seaY+Math.max(8,(b.edgeY-this.seaY)*.76)*(1-headFrac)+(8+hills*34)*headFrac;
+    const inland=b.edgeY+(plateau-b.edgeY)*k;
 
     // Rugged rocky coastline on tall ground (> 44 m) and rocky noise zones; wide golden sandy beaches elsewhere
     // (judged for the stretch of coast, the same all the way down to the sea: the height of the land meeting the
@@ -462,35 +469,10 @@ export class IslandModel {
     const sandy = 1 - rocky;
 
     // The coastal band (sandy: a long gently shelving beach and dunes; rocky: a short steep cliff)
-    const bandS = Math.min(width * 0.84, base * 0.84 + 40), bandR = Math.min(width * 0.84, base * 0.5 + 40);
-    const band = bandS * sandy + bandR * rocky;
-    let y;
-    if (d <= 0) {
-      y = b.edgeY;
-    } else if (shore > 0) {
-      const tS = clampN(shore / bandS, 0, 1), tR = clampN(shore / bandR, 0, 1);
-      const beachY = this.seaY + 0.16 + tS * 2.4;
-      const yS = beachY + (inland - beachY) * (smooth(0.16, 1.0, tS) * 0.9 + smooth(0.0, 1.0, tS) * 0.1);
-      const footY = this.seaY + 0.3;
-      const yR = footY + (inland - footY) * smooth(0.06, 0.62, tR);
-      y = yS * sandy + yR * rocky;
-      // Rugged terraced limestone strata & crags on cliffs; soft wind-sculpted dunes behind beaches
-      const tB = clampN(shore / Math.max(1, band), 0, 1);
-      y += rocky * (Math.sin(tB * 14 + fine * 4.5) * 1.15 + (crag - 0.5) * 4.8) * smooth(0.12, 0.3, tB) * (1 - smooth(0.7, 1.0, tB)) * smooth(0, 30, shore);
-      y += sandy * (fine - 0.5) * 1.3 * smooth(0.1, 0.3, tB) * (1 - smooth(0.6, 0.95, tB));
-      // Dry land never dips below the sea inland of the waterline (zero water-above-beach lines)
-      y = Math.max(y, this.seaY + 0.12 + Math.min(1, shore / 60) * 0.5);
-    } else {
-      // Offshore seabed shelving smoothly into deep turquoise/sapphire water (always strictly below SEA_Y)
-      // (a 7.5 m wet swash slope from the waterline to -0.3 m, then the shelf)
-      const off = -shore;
-      if (off < 7.5) y = this.seaY + 0.15 - off * 0.06;
-      else {
-        const o = off - 7.5;
-        const bedDepth = (2.4 + rocky * 3.8) * Math.min(2.0, o / 110) + (fine - 0.5) * 0.6 * smooth(10, 60, o);
-        y = this.seaY - 0.3 - Math.max(0, bedDepth);
-      }
-    }
+    const section=coastSection({sea:this.seaY,shore,width,base,inland,rocky,fine,crag,cove});
+    const {bandS,bandR,band}=section;
+    let y=d<=0?b.edgeY:section.y;
+    if(d>0&&shore>0)y=b.edgeY+(y-b.edgeY)*smooth(0,24,d);
 
     // Blend level coastal promenade pad around resort hotels & restaurants (leaving exact edge d < 6 m stitched!)
     if (resortBlend > 0.001 && d > 0) {
@@ -551,7 +533,7 @@ export class IslandModel {
     else if (riverCh > 0.15) lc = 19; // sandy/shingle river estuary bank
     else if (resortBlend > 0.55 && y > this.seaY + 2.0) lc = 12; // limestone resort promenade!
     else if (rocky >= CLIFF && ((y < this.seaY + 2.2 && shore < bandR) || (cove > 0.5 && shore < sandBand))) lc = 19; // shingle at the cliff foot / in a cove
-    else if (rocky >= CLIFF && shore < bandR * 0.85 && d > 6) lc = 18;       // the rock face
+    else if (rocky >= CLIFF && shore < bandR * 1.04 && d > 6) lc = 18;       // the rock face
     // (the sand's inland edge follows the shore at a gently wandering distance, so dune hummocks never speckle it
     // with patches of grass)
     else if (rocky < CLIFF && (shore < sandBand * (0.88 + vnoise2(x * 0.006 + 4.4, z * 0.006 - 2.2) * 0.24) || y < this.seaY + 1.0)) {
@@ -592,9 +574,15 @@ export class IslandModel {
     }
 
     const lc = new Uint8Array(128 * 128);
+    let shoreCover = null;
     for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
       const wx = ox + i * 2 + 1, wz = oz + j * 2 + 1;
-      lc[j * 128 + i] = this.sampleCoast(wx, wz, nearSites, nearMouths).lc;
+      const cell = this.sampleCoast(wx, wz, nearSites, nearMouths), k = j * 128 + i;
+      lc[k] = cell.lc;
+      if (cell.lc === 18 || (cell.lc === 19 && cell.rocky >= CLIFF)) {
+        shoreCover ??= new Uint8Array(lc.length);
+        shoreCover[k] = cell.lc === 18 ? 21 : 20;
+      }
     }
 
     const tstep = lod ? 4 : 1;
@@ -676,19 +664,35 @@ export class IslandModel {
 
       // A natural rock: an irregular eight-faced chunk (a jittered octahedron, flattened a little, flat-shaded)
       const addRock = (cx, cy, cz, r, h, seed) => {
-        const j = k => 0.72 + h2(seed * 7 + k, seed * 13 - k) * 0.56;
-        const a0 = h2(seed, 3) * Math.PI;
-        const V = [];
-        for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2 + (h2(seed + k, 9) - 0.5) * 0.5; V.push([cx + Math.cos(a) * r * j(k), cy + h * 0.18 * (h2(seed, k) - 0.3), cz + Math.sin(a) * r * j(k + 4)]); }
-        const top = [cx + (h2(seed, 21) - 0.5) * r * 0.4, cy + h * j(8), cz + (h2(seed, 22) - 0.5) * r * 0.4];
-        const bot = [cx, cy - h * 0.35, cz];
+        const sides = 7, rings = [];
+        const phase = h2(seed, 3) * Math.PI;
+        const lean = (h2(seed, 21) - .5) * r * .38;
+        for (const [height, radius] of [[-.26,.77],[.14,1],[.67,.80],[.94,.53]]) {
+          const ring = [];
+          for (let k = 0; k < sides; k++) {
+            const angle = phase + (k + .2 * h2(seed + k, 9)) * 2 * Math.PI / sides;
+            const span = r * radius * (.77 + .43 * h2(seed, k + 12));
+            ring.push([cx + Math.cos(angle) * span + height * lean,
+              cy + h * (height + .11 * (h2(seed + k, 37) - .5)),
+              cz + Math.sin(angle) * span]);
+          }
+          rings.push(ring);
+        }
+        const top = [cx + lean, cy + h, cz];
         const tri = (A, B, C) => {
           const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
           let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
           nx /= l; ny /= l; nz /= l;
           for (const [P, u, v] of [[A, 0, 0], [B, 1, 0], [C, 0.5, 1]]) { sp.push(P[0], P[1], P[2]); sn.push(nx, ny, nz); suv.push(u, v); sx.push(0); }
         };
-        for (let k = 0; k < 4; k++) { const A = V[k], B = V[(k + 1) % 4]; tri(A, top, B); tri(B, bot, A); }
+        for (let k = 0; k < sides; k++) {
+          const next = (k + 1) % sides;
+          for (let level = 1; level < rings.length; level++) {
+            const lo = rings[level - 1], hi = rings[level];
+            tri(lo[k], hi[k], hi[next]); tri(lo[k], hi[next], lo[next]);
+          }
+          tri(rings[3][k], top, rings[3][next]);
+        }
       };
       // Rocks only where the coast is really cliffs: tumbled boulders on the rock face and at the cliff foot, and
       // the odd sea stack just off it. Sandy beaches are left as clean, open sand.
@@ -697,6 +701,7 @@ export class IslandModel {
         const r2 = h2(ix * 73 + gx + 5, iz * 19 + gz + 11);
         const lx = gx + (r1 - 0.5) * 14, lz = gz + (r2 - 0.5) * 14;
         const s = this.sampleCoast(ox + lx, oz + lz, nearSites, nearMouths);
+        if(this.coastRoads?.clear(ox+lx,oz+lz,7))continue;
         if (s.resortBlend > 0.3 || s.riverCh > 0.1 || s.rocky < CLIFF + 0.04) continue;
         const sd = s.shoreDist, seed = ix * 7919 + iz * 104729 + gx * 31 + gz;
         if ((s.lc === 18 || (s.lc === 19 && sd > 0 && sd < 25)) && r1 < 0.5) {
@@ -715,14 +720,14 @@ export class IslandModel {
       // Beach life only on the sand in front of the seaside hotels and restaurants: parasols and loungers in rows
       for (const site of nearSites) {
         if (site.biome !== 'sandy') continue;
-        const fx = -site.ay[0], fz = -site.ay[1], rx = site.ax[0], rz = site.ax[1];   // towards the sea, along the front
+        const fx = site.ay[0], fz = site.ay[1], rx = site.ax[0], rz = site.ax[1];   // towards the sea, along the front
         for (let row = 0; row < 2; row++) for (let k = -4; k <= 4; k++) {
           const wx = site.cx + fx * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rx * k * 7.5;
           const wz = site.cz + fz * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rz * k * 7.5;
           const lx = wx - ox, lz = wz - oz;
           if (lx < 2 || lz < 2 || lx > TILE - 2 || lz > TILE - 2) continue;
           const s = this.sampleCoast(wx, wz, nearSites, nearMouths);
-          if (s.lc !== 19 || s.y < this.seaY + 0.6 || s.resortBlend > 0.4) continue;
+          if (s.lc !== 19 || s.y < this.seaY + 0.6 || s.resortBlend > 0.4 || this.coastRoads?.clear(wx,wz,3)) continue;
           const colId = ((k + 4 + row) % 3) === 0 ? 11 : ((k + 4 + row) % 3) === 1 ? 13 : 20; // blue / coral / yellow
           const ang = Math.atan2(rz, rx);
           addBox(lx, s.y + 1.15, lz, 0.1, 2.3, 0.1, 0, 16); // timber pole
@@ -756,7 +761,7 @@ export class IslandModel {
     return {
       key, lod, ix, iz, ox, oz, hmin,
       heights: H,
-      lc,
+      lc, shoreCover,
       wl: hasSubmerged ? wl : null,
       water,
       terrain: { position: tp, normal: tnor, index: tidx },
@@ -781,20 +786,31 @@ export class IslandOcean {
   constructor(G) {
     this.G = G;
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.FrontSide });
+    this.depthGrid=new CoastDepthGrid();
+    this.depthTex=new THREE.DataTexture(this.depthGrid.data,DEPTH_N,DEPTH_N,THREE.RGBAFormat);
+    this.depthTex.minFilter=this.depthTex.magFilter=THREE.LinearFilter;this.depthTex.generateMipmaps=false;this.depthTex.needsUpdate=true;
+    this.depthOrigin=uniform(new THREE.Vector2(1e9,1e9));
     const p = positionWorld, t = U.t;
     const wd = normalize(U.wind.add(vec2(0.45, 0.28)));
 
     // 3 directional rolling ocean swell trains for real 3D vertex wave motion (attenuated smoothly at distance)
-    const camD = length(p.xz.sub(cameraPosition.xz));
+    const waterXZ = positionLocal.xz.add(modelPosition.xz);
+    const duv=waterXZ.sub(this.depthOrigin).div(DEPTH_SIZE);
+    const valid=step(0,duv.x).mul(step(duv.x,1)).mul(step(0,duv.y)).mul(step(duv.y,1));
+    const bath=texture(this.depthTex,clamp(duv,0,1)).level(0);
+    const depth=mix(float(20),bath.r.mul(22).sub(2),valid);
+    const camD = length(waterXZ.sub(cameraPosition.xz));
     const waveFade = float(1).sub(smoothstep(420, 2600, camD));
-    const swellAmp = float(0.42).add(U.rain.mul(0.28)).mul(waveFade);
-    const ph1 = dot(p.xz, vec2(0.085, 0.052)).add(t.mul(1.65));
-    const ph2 = dot(p.xz, vec2(-0.048, 0.105)).add(t.mul(2.15));
-    const ph3 = dot(p.xz, vec2(0.16, -0.11)).add(t.mul(2.85));
+    const shoal = smoothstep(.35,2.3,depth).mul(float(1).sub(smoothstep(2.8,7,depth)));
+    const surfHeight = mix(float(.14),float(1),smoothstep(-.15,1.8,depth)).add(shoal.mul(.16));
+    const swellAmp = float(0.52).add(U.rain.mul(0.55)).mul(waveFade).mul(surfHeight);
+    const ph1 = dot(waterXZ, vec2(0.085, 0.052)).add(t.mul(1.05));
+    const ph2 = dot(waterXZ, vec2(-0.048, 0.105)).add(t.mul(1.35));
+    const ph3 = dot(waterXZ, vec2(0.16, -0.11)).add(t.mul(1.75));
     const w1 = sin(ph1).mul(0.55);
     const w2 = sin(ph2).mul(0.30);
     const w3 = sin(ph3).mul(0.15);
-    const waveY = w1.add(w2).add(w3).mul(swellAmp);
+    const waveY=w1.add(w2).add(w3).add(sin(ph1.mul(2)).mul(.10)).mul(swellAmp);
     m.positionNode = vec3(positionLocal.x, positionLocal.y.add(waveY), positionLocal.z);
 
     // Analytic wave slope + high-frequency wind-ripple normal perturbation for crisp ocean reflections & foam crests
@@ -814,17 +830,23 @@ export class IslandOcean {
     const v = normalize(cameraPosition.sub(p));
     const fres = pow(float(1).sub(max(dot(n, v), 0)), 4.2).mul(0.88).add(0.06);
 
-    // Distance from island centre (~-1800, -1400): bright turquoise coastal shallows transitioning to deep rich azure offshore
-    const rad = length(p.xz.sub(vec2(-1800, -1400)));
-    const offshore = smoothstep(5200, 12800, rad);
-    const shallowCol = vec3(0.05, 0.38, 0.46);
-    const deepCol = vec3(0.012, 0.10, 0.24);
-    const body = mix(shallowCol, deepCol, offshore);
+    // Breakers advance along local depth contours, including coves facing away from the main swell.
+
+    m.maskNode=bath.g.mul(valid).lessThan(.5);
+    const offshore=smoothstep(.65,12,depth);
+    const body=mix(vec3(.075,.32,.31),vec3(.012,.075,.14),offshore);
+    const swash=smoothstep(-.15,.25,depth).mul(float(1).sub(smoothstep(2.4,4.3,depth)));
+    const breakPhase=depth.mul(4.5).add(t.mul(1.7)).add(h0.mul(2.4)).add(sin(ph2.mul(.23)).mul(.65));
+    const crestPhase=sin(breakPhase);
+    const breaker=pow(max(crestPhase,0),8).mul(swash);
+    const backwash=smoothstep(-.16,.1,depth).mul(float(1).sub(smoothstep(.18,.95,depth)))
+      .mul(smoothstep(.42,.64,h0)).mul(float(1).sub(smoothstep(-.6,.8,crestPhase)));
+    const shoreFoam=breaker.mul(.75).add(backwash.mul(.41)).add(swash.mul(smoothstep(.48,.78,h0)).mul(.21));
 
     // Animated foam whitecaps on wave crests + fine chop shimmer
     const swellCrest = smoothstep(0.32, 0.85, w1.add(w2)).mul(waveFade).mul(0.32);
     const foamNoise = smoothstep(0.62, 0.84, h0).mul(0.36);
-    const crest = clamp(swellCrest.add(foamNoise), 0, 0.55);
+    const crest=clamp(swellCrest.add(foamNoise.mul(smoothstep(1,8,depth))).add(shoreFoam),0,.92);
     const day = float(1).sub(U.night.mul(0.85));
     const lit = vec3(U.sunCol).mul(max(U.sunDir.y, 0).mul(0.95)).mul(float(1).sub(U.cover.mul(0.5))).add(skyColor(vec3(0, 1, 0)).mul(0.65)).mul(day).add(0.03);
     const bodyLit = mix(body, vec3(0.88, 0.94, 0.98), crest).mul(lit).mul(cloudShadow(p));
@@ -838,7 +860,8 @@ export class IslandOcean {
     const fogK = float(1).sub(exp(camD.mul(U.fogDensity.add(0.00014)).negate()));
     const waterCol = bodyLit.mul(float(1).sub(fres)).add(sky.mul(fres)).add(glint);
     const finalCol = mix(waterCol, U.horizon, clamp(fogK, 0, 0.90));
-    m.colorNode = vec4(finalCol, float(0.97));
+    const opacity=mix(float(.58),float(.99),smoothstep(.05,3.8,depth));
+    m.colorNode=vec4(finalCol,mix(opacity,float(.98),crest));
 
     // Radially-warped 112x112 grid: dense (~3.5 m) near camera for real 3D wave geometry, expanding to ±34 km at edges
     const SEG = 112, HALF = 34000;
@@ -854,7 +877,7 @@ export class IslandOcean {
     geo.computeBoundingSphere();
 
     this.mesh = new THREE.Mesh(geo, m);
-    this.mesh.position.set(-1800, SEA_Y, -1400);
+    this.mesh.position.set(-1800,G.island?.seaY??SEA_Y,-1400);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 0;
     G.scene.add(this.mesh);
@@ -863,10 +886,11 @@ export class IslandOcean {
   // Keep the high-resolution wave center snapped near the camera/drone (16 m steps avoid vertex swimming)
   update(camPos) {
     if (!camPos) return;
+    if(this.G.tiles&&this.G.island&&this.depthGrid.update(this.G.tiles,this.G.island,camPos.x,camPos.z)){this.depthTex.needsUpdate=true;this.depthOrigin.value.set(this.depthGrid.x,this.depthGrid.z);}
     const sx = Math.round(camPos.x / 16) * 16;
     const sz = Math.round(camPos.z / 16) * 16;
     if (this.mesh.position.x !== sx || this.mesh.position.z !== sz) {
-      this.mesh.position.set(sx, SEA_Y, sz);
+      this.mesh.position.set(sx,this.G.island?.seaY??SEA_Y,sz);
     }
   }
 }

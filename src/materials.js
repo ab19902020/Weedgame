@@ -197,7 +197,7 @@ const PAL = [ // landcover class -> tint (brighter, vibrant sunlit coastal summe
   [0.44, 0.58, 0.27], [0.24, 0.25, 0.26], [0.64, 0.63, 0.60], [0.46, 0.42, 0.38], [0.06, 0.22, 0.30], [0.28, 0.38, 0.18],
   [0.68, 0.64, 0.38], [0.42, 0.64, 0.26], [0.30, 0.31, 0.32], [0.48, 0.44, 0.39], [0.54, 0.50, 0.44], [0.40, 0.60, 0.25],
   [0.66, 0.59, 0.50], [0.34, 0.64, 0.23], [0.48, 0.54, 0.28], [0.38, 0.48, 0.24], [0.42, 0.58, 0.29], [0.58, 0.57, 0.55],
-  [0.58, 0.53, 0.46], [0.92, 0.84, 0.62]];
+  [0.58, 0.53, 0.46], [0.92, 0.84, 0.62], [0.48,0.46,0.42], [0.60,0.58,0.54]];
 const palData = new Uint8Array(32 * 4);
 PAL.forEach((c, i) => { palData[i * 4] = c[0] * 255; palData[i * 4 + 1] = c[1] * 255; palData[i * 4 + 2] = c[2] * 255; palData[i * 4 + 3] = 255; });
 export const palTex = new THREE.DataTexture(palData, 32, 1, THREE.RGBAFormat);
@@ -209,7 +209,7 @@ palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.colorSpace = T
 const LAYER_OF = [L.grass, L.asphalt, L.flags, L.flags, L.soil, L.forest, L.soil, L.grass, L.asphalt, L.gravel,
   L.asphalt, L.grass, L.blocks, L.grass, L.soil, L.forest, L.grass, L.asphalt, L.soil, L.gravel];
 const classLayer = (c) => {
-  let n = int(LAYER_OF[19]);
+  let n = sel(c.greaterThan(19.5),int(L.gravel),int(LAYER_OF[19]));
   for (let i = 18; i >= 0; i--) n = sel(c.lessThan(i + 0.5), int(LAYER_OF[i]), n);
   return n;
 };
@@ -246,8 +246,9 @@ export function terrainMaterial() {
   const c0 = sel(abs(hardOf(cj).sub(hardG)).lessThan(0.5), cj, sel(m2.greaterThan(m1), b2, b1));
   const tintRaw = palC(c0).mul(0.5).add(palC(cls(jit.add(vec2(1.6, 0)))).mul(0.25)).add(palC(cls(jit.add(vec2(0, -1.6)))).mul(0.25));
   const isWater = step(3.5, c0).mul(step(c0, 4.5));
-  const isSand = step(18.5, c0);
-  const isCliff = step(17.5, c0).mul(step(c0, 18.5));
+  const isSand = step(18.5, c0).mul(step(c0,19.5));
+  const isShingle = step(19.5,c0).mul(step(c0,20.5));
+  const isCliff = step(20.5, c0).mul(step(c0,21.5));
   const layer = classLayer(c0);
   const greenish = step(c0, 0.5).add(step(6.5, c0).mul(step(c0, 7.5))).add(step(10.5, c0).mul(step(c0, 11.5))).add(step(12.5, c0).mul(step(c0, 16.5))).min(1);
   const uvm = groundUV(p);
@@ -262,9 +263,16 @@ export function terrainMaterial() {
   let base = mix(tex.mul(tint), lawn, isLawn.mul(0.82));
   // warm sunlit golden coastal beach sand & weathered limestone cliff rock
   const sandTone = mix(vec3(0.86, 0.77, 0.56), vec3(0.95, 0.88, 0.68), nz(p.xz, 1 / 7.5).r).mul(luma(tex).mul(0.45).add(0.72));
-  const cliffTone = mix(vec3(0.48, 0.46, 0.42), vec3(0.64, 0.60, 0.52), nz(p.xz, 1 / 5.5).g).mul(luma(tex).mul(0.55).add(0.65));
-  base = mix(base, sandTone, isSand.mul(0.88));
-  base = mix(base, cliffTone, isCliff.mul(0.65));
+  const strata=sin(p.y.mul(3.4).add(nz(p.xz,1/19).g.mul(2.6))).mul(.5).add(.5);
+  const cliffTone=mix(vec3(.30,.31,.29),vec3(.64,.62,.56),nz(p.xz,1/5.5).g).mul(mix(float(.72),float(1.12),smoothstep(.14,.8,strata))).mul(luma(tex).mul(.35).add(.78));
+  const damp=isSand.add(isShingle).mul(float(1).sub(smoothstep(12.12,13.05,p.y)));
+  const rippleRange=float(1).sub(smoothstep(12,42,length(p.xz.sub(cameraPosition.xz))));
+  const ripple=sin(p.x.mul(13).add(p.z.mul(7)).add(big.mul(17))).mul(.027).mul(rippleRange);
+  const shoreSand=sandTone.mul(mix(float(1),float(.62),damp)).mul(float(1).add(ripple));
+  base=mix(base,shoreSand,isSand.mul(.94));
+  const stones=mix(vec3(.27,.26,.24),vec3(.60,.57,.52),luma(tex));
+  base=mix(base,stones.mul(mix(float(1),float(.64),damp)),isShingle);
+  base=mix(base,cliffTone,isCliff.mul(.88));
   let albedo = base.mul(big.mul(0.22).add(0.92)).mul(float(1).add(stripes).add(rows));
   const clover = isLawn.mul(step(0.72, nz(p.xz, 1 / 0.45).r)).mul(step(nz(p.xz, 1 / 0.11).g, 0.42));
   const daisy = isLawn.mul(step(0.968, nz(p.xz, 1 / 0.16).b));
@@ -288,7 +296,7 @@ export function terrainMaterial() {
   albedo = mix(albedo, SNOW, snowT);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
-  m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), wet), float(0.8), isWater), float(0.78), snowT);
+  m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), max(wet,damp.mul(.85))), float(0.8), isWater), float(0.78), snowT);
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, float(0.9)), mix(normalWorld, waterN, 0.3), isWater));
   m.aoNode = contactAO(p);   // (v1.0)
   m.emissiveNode = lightPool(p).mul(albedo);
