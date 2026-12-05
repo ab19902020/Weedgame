@@ -76,10 +76,10 @@ test('with the assists on a trick held into the ground is pulled in in time; on 
   const real = jump(1.2, 0, { tricks: TRICK_BIT.superman, holdAll: true, assist: 0 });
   assert.equal(real.grade, 'crash');
 });
-test('the commentary sits under the minimap, not over the riding; the rivals are quicker on the dirt', () => {
+test('the commentary sits on the right under the reset button, not over the riding or the standings; the rivals are quicker on the dirt', () => {
   const css = src('www/hud.css');
-  assert.match(css, /#mxHud \.mxLive \{ position: absolute; top: calc\(var\(--mini-size/);
-  assert.match(css, /#mxHud \.mxPop \{ position: absolute; top: calc\(var\(--mini-size/);
+  assert.match(css, /#mxHud \.mxLive \{ position: absolute; top: calc\(128px[^}]*right: max\(14px/);
+  assert.match(css, /#mxHud \.mxPop \{ position: absolute; top: calc\(128px[^}]*right: max\(14px/);
   const r = src('src/racing.js');
   assert.match(r, /V\.mx\?\.76:\.88/); assert.match(r, /V\.mx \? \.54/); assert.match(r, /MX \? tier\.brakeG \* 0\.9/);
 });
