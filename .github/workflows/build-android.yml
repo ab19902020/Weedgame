@@ -39,7 +39,7 @@ jobs:
       - name: Build signed APK
         env:
           ULTRA: '1'
-          VERSION_CODE: '10407'
+          VERSION_CODE: '10408'
           KEYSTORE_B64: ${{ secrets.GREEN_COUNTY_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.GREEN_COUNTY_KEYSTORE_PASSWORD }}
         run: |

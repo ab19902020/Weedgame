@@ -82,5 +82,5 @@ test('the commentary sits on the right under the reset button, not over the ridi
   assert.match(css, /#mxHud \.mxLive \{ position: absolute; top: calc\(104px[^}]*right: max\(14px/);
   assert.match(css, /#mxHud \.mxPop \{ position: absolute; top: calc\(104px[^}]*right: max\(14px/);
   const r = src('src/racing.js');
-  assert.match(r, /V\.mx\?\.76:\.88/); assert.match(r, /V\.mx \? \.54/); assert.match(r, /MX \? tier\.brakeG \* 0\.9/);
+  assert.match(r, /V\.mx\?\.82:\.88/); assert.match(r, /V\.mx \? \.54/); assert.match(r, /MX \? tier\.brakeG \* 0\.9/);
 });

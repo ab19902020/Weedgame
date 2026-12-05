@@ -74,7 +74,16 @@ export class Haptics {
       this.cont = 0.11;
       const ph = car.ph || {}, sp = Math.abs(car.sp ?? car.v ?? 0), thr = ph.thr || 0;
       // a low hum pulling hard from slow, a buzz on gravel and grass, a judder when the tyres let go
-      const engine = thr > 0.6 && sp < 14 ? 0.08 + 0.1 * thr : 0, rough = ph.soft ? clamp01(sp / 20) * 0.22 : 0, slip = clamp01((ph.slip || 0) - 0.3) * 0.35;
+      let engine = thr > 0.6 && sp < 14 ? 0.08 + 0.1 * thr : 0, rough = ph.soft ? clamp01(sp / 20) * 0.22 : 0, slip = clamp01((ph.slip || 0) - 0.3) * 0.35;
+      // (v1.4.8) a motorbike: the engine's buzz through the bars with the revs, the berm loading the bike up as it
+      // carves round, the back stepping out on the gas or the rear brake, and the kick of a clutch launch
+      if ((car.model === 'dirtbike' || car.model === 'motorcycle') && !car._mx?.air) {
+        const rev = clamp01((ph.rpm || 0) / (ph.red || 8000));
+        engine = Math.max(engine, 0.02 + 0.05 * rev * rev); rough += 0.06 * rev * rev * rev;
+        engine += clamp01(Math.abs(ph.across || 0) * Math.abs(ph.w || 0) * 0.9) * 0.3;
+        slip = Math.max(slip, clamp01(Math.abs(ph.w || 0) * sp / 9.81 - 0.75) * 0.3);
+        if (car._launch && (G.time || 0) - car._launch < 0.12) { this.rumble(0.7, 0.5, 160); car._launch = 0; engine = rough = slip = 0; }
+      }
       if (engine + rough + slip > 0.04) this.rumble(engine + slip, rough + slip * 0.6, 140);
     }
     const ds = this.ds; if (!ds) return;

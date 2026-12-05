@@ -35,7 +35,7 @@ import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
 import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
-import { mxControl, mxFlight, mxImpact, mxRearSlide, mxClutch } from './mxMotion.js';
+import { mxControl, mxFlight, mxImpact, mxRearSlide, mxClutch, mxLean, mxStandUp, mxPowerSlide } from './mxMotion.js';
 import { wrapPi } from './mxTricks.js';
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
@@ -235,6 +235,8 @@ export class CarDynamics {
         // (v1.3.5) a perfect landing's push: on with the speed for a moment after it touches down
         // (v1.4.8) the rear brake's slide (mxMotion.js mxRearSlide)
         if(v.model==='dirtbike'&&ctl?.rear)ph.w+=mxRearSlide(ctl.steer||0,Math.hypot(ph.vx,ph.vz))*h;
+        // (v1.4.8) the throttle held open through a turn on the dirt: the back steps out (mxPowerSlide)
+        else if(v.model==='dirtbike'&&ctl)ph.w+=mxPowerSlide(ctl.steer||0,ctl.throttle||0,Math.hypot(ph.vx,ph.vz),!!ph.soft)*h;
         const m=v.model==='dirtbike'&&v._mx; if(m&&m.pushT>0){const k=Math.min(h,m.pushT);m.pushT-=h;ph.vx+=Math.cos(v.heading)*m.push*k;ph.vz+=Math.sin(v.heading)*m.push*k;}
       }
       impact = Math.max(impact, this.collide(v, ph, P, h, true));
@@ -384,7 +386,11 @@ export class CarDynamics {
       const maxSteer = steerLock(P, u, ph.surf, A);
       // Preserve parking lock while making small motorway corrections more progressive.
       const precision = steerPrecision(speed, A);
-      steerT = ctl.steer * (1 - precision + precision * Math.abs(ctl.steer)) * maxSteer;
+      // (v1.4.8) your motorbike leans into a turn before it turns, and stands up out of it (mxMotion.js mxLean); a road
+      // bike's front brake squeezed hard leant over stands it up and it runs wide (mxStandUp)
+      let st = ctl.steer;
+      if (v.player && P.d?.wheels === 2 && P.kw > 5) { st = mxLean(ph, v.model, st, u, h); if (v.model === 'motorcycle') st *= mxStandUp(brk, speed); }
+      steerT = st * (1 - precision + precision * Math.abs(st)) * maxSteer;
       // counter-steer assist: steer into a slide (not while the handbrake is held, so handbrake turns still work). The
       // slide is the rear tyres' own slip beyond their working angle, not the body's angle to its path (in a tight
       // turn at walking pace that is geometry, and steering into it wound the lock on past full)

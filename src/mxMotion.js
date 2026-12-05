@@ -103,3 +103,27 @@ export function mxPoseState(v) {
   if(speed>5&&(ph.soft||Math.abs(v.pitch||0)>.09))return 'stand';
   return 'ride';
 }
+// ---------------------------------------------------------------- (v1.4.8) the handling, as the console bike games ride
+// A motorbike doesn't turn the instant the bars do: it has to lean over first, and come up again out of it. The steering
+// the player asks for is followed at the rate a bike tips in (quick at walking pace, slower and weightier at speed; a
+// dirt bike flicks over faster than a road bike), and it stands back up a half quicker than it goes down. rad/s of the
+// stick's -1..1 (carPhysics.js integrate, for your bike)
+export const mxLeanRate=(model,u,back)=>(model==='dirtbike'?9/(1+Math.max(0,u)/14):7/(1+Math.max(0,u)/10))*(back?1.5:1);
+export function mxLean(ph,model,steer,u,dt){
+  const l=ph.lean||0, back=Math.abs(steer)<Math.abs(l)-1e-3||steer*l<0, r=mxLeanRate(model,u,back)*dt;
+  return ph.lean=l+clamp(steer-l,-r,r);
+}
+// a berm: the track banked up round the outside of the turn pushes the tyres into it as a wall would, so the bike holds
+// a far tighter, faster line round it (up to 1.6 times the grip); off-camber, leaning the wrong way, it slides out
+// sooner. across: the rise of the ground per metre to the bike's right; turn: which way it's turning (+ right)
+export function mxBerm(across,turn){
+  if(!turn)return 1;
+  const t=clamp(-across*Math.sign(turn),-1,1);   // (+: the ground rises on the outside of the turn)
+  return t>0?1+Math.min(.6,t*1.5):Math.max(.78,1+t*.55);
+}
+// the throttle held open through a turn on the dirt: the back wheel spins up and steps out, and the bike comes round on
+// it (a power slide: steered with the throttle, caught with the bars). Yaw added, rad/s per second
+export const mxPowerSlide=(steer,thr,sp,soft)=>soft&&thr>.55&&sp>5&&sp<24?clamp(steer,-1,1)*(thr-.55)/.45*1.5*Math.min(1,(sp-5)/4)*Math.min(1,(24-sp)/6):0;
+// the road bike's front brake squeezed hard while it's leant over: it wants to stand up and run wide. The share of the
+// lean it keeps (1 when off the brake or slow)
+export const mxStandUp=(brk,sp)=>1-.3*clamp(brk,0,1)*clamp((sp-6)/12,0,1);

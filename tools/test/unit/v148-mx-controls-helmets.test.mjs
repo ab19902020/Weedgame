@@ -3,7 +3,7 @@
 // (helmets.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mxControl, mxClutch, mxRearSlide } from '../../../src/mxMotion.js';
+import { mxControl, mxClutch, mxRearSlide, mxLean, mxLeanRate, mxBerm, mxPowerSlide, mxStandUp } from '../../../src/mxMotion.js';
 import { mxTakeoff, mxAir } from '../../../src/mxTricks.js';
 import { makeHelmet } from '../../../src/helmets.js';
 
@@ -54,4 +54,22 @@ test('helmets: the size of a helmet round a head 0.19 m across and 0.26 m tall, 
   // the motocross helmet's chin bar and peak reach out in front; the road helmet stays round
   const z = k => { const s = makeHelmet(k, 1).children[0].geometry; s.computeBoundingBox(); return s.boundingBox.max.z; };
   assert.ok(z('mx') > z('road') + 0.02 && z('mx') < 0.3, `${z('mx')} ${z('road')}`);
+});
+
+test('a motorbike leans into a turn before it turns: quick slow, weightier fast, a dirt bike quicker than a road bike', () => {
+  assert.ok(mxLeanRate('motorcycle', 30) < mxLeanRate('motorcycle', 5));
+  assert.ok(mxLeanRate('dirtbike', 15) > mxLeanRate('motorcycle', 15));
+  const ph = {}; let t = 0; while (mxLean(ph, 'motorcycle', 1, 30, 1 / 120) < 0.999) t += 1 / 120;
+  assert.ok(t > 0.4 && t < 0.8, 'full lean at 30 m/s in ' + t);
+  const back = { lean: 1 }; mxLean(back, 'motorcycle', 0, 30, 0.1); assert.ok(back.lean < 1 - 0.25);   // (stands up quicker)
+});
+
+test('a berm banked round the outside grips harder, off-camber slides sooner; the gas on the dirt slides the back round', () => {
+  assert.ok(mxBerm(-0.4, 1) > 1.5 && mxBerm(0.4, -1) > 1.5);   // (turning right, the ground rising on the left; and the mirror)
+  assert.ok(mxBerm(0.3, 1) < 1 && mxBerm(0.3, 1) >= 0.78);
+  assert.equal(mxBerm(0.5, 0), 1);
+  assert.equal(mxPowerSlide(1, 1, 12, false), 0);
+  assert.equal(mxPowerSlide(1, 0.3, 12, true), 0);
+  assert.ok(mxPowerSlide(1, 1, 12, true) > 1 && mxPowerSlide(-1, 1, 12, true) < -1);
+  assert.equal(mxStandUp(0, 30), 1); assert.ok(mxStandUp(1, 30) < 0.75); assert.equal(mxStandUp(1, 4), 1);
 });

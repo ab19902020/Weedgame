@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOTO_TRACKS, jumpParts, jumpWindow } from './motoTracks.js';
 import { JUMP_ASSIST } from './mxTricks.js';
+import { mxBerm } from './mxMotion.js';
 import { MOTO_SITES } from './motoSites.js';
 import { motoVenue } from './motoPlots.js';
 import { prepare } from './racing.js';
@@ -244,6 +245,13 @@ export class Motocross {
     const wet = this.G.world?.s?.wet || 0, snow = this.G.world?.s?.snowCover || 0, [mu, crr] = SURF[m.T.surface] || SURF.loam;
     ph.surf = (v.model === 'dirtbike' ? mu : mu * 0.7) * (1 - 0.32 * wet) * (1 - 0.36 * snow);
     ph.crr = v.model === 'dirtbike' ? crr : crr * 1.9; ph.soft = true; ph.water = 0;
+    // (v1.4.8) the berms: the ground's rise across the bike, a metre either side, and the grip it gives round the turn
+    // (mxMotion.js mxBerm: banked up round the outside it holds a tight, fast line; off-camber it slides out sooner)
+    ph.across = 0;
+    if (v.model === 'dirtbike' && Math.abs(v.sp || 0) > 4) {
+      const rx = -Math.sin(v.heading), rz = Math.cos(v.heading), r = m.heightAt(v.x + rx, v.z + rz), l = m.heightAt(v.x - rx, v.z - rz);
+      if (r != null && l != null) { ph.across = Math.max(-1, Math.min(1, (r - l) / 2)); ph.surf *= mxBerm(ph.across, Math.abs(ph.w || 0) > 0.05 ? ph.w : 0); }
+    }
     return true;
   }
 }

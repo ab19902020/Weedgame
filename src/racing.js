@@ -80,7 +80,7 @@ export function prepare(V) {
     const area2 = Math.abs((X[b] - X[a]) * (Z[c] - Z[a]) - (Z[b] - Z[a]) * (X[c] - X[a]));
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;           // curvature = 1 / circumradius
     // (v1.4.0: a motocross line at 0.76 g round its berms, not 0.68: the rivals lean into the dirt as you can)
-    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.76:.88) * G0 / Math.max(k, 1e-4)));
+    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.82:.88) * G0 / Math.max(k, 1e-4)));   // (v1.4.8: .76 to .82: the rivals carve the berms too, mxMotion.js mxBerm)
   }
   if (V.mx) mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop);
   const brake = (V.mx ? .54 : V.kart ? 0.5 : 0.72) * G0;   // (v1.4.0: a scrambler's .48 to .54: later into the berms)   // (a kart brakes on its back wheels alone)
