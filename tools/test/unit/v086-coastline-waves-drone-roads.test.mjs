@@ -23,7 +23,7 @@ test('v0.86: IslandOcean uses radially-warped 3D vertex waves and follows the ca
   const islandSrc = fs.readFileSync('src/island.js', 'utf8');
   const appSrc = fs.readFileSync('src/app.js', 'utf8');
   assert.match(islandSrc, /m\.positionNode\s*=\s*vec3\(positionLocal\.x,\s*positionLocal\.y\.add\(waveY\)/);
-  assert.match(islandSrc, /const SEG = 112,\s*HALF = 34000/);
+  assert.match(islandSrc, /const SEG = 192,\s*HALF = 34000/);   // (v1.4.9: 192, 2 m squares round the camera for the surf)
   assert.match(islandSrc, /update\(camPos\)/);
   assert.match(appSrc, /G\.ocean\?\.update\?\.\(G\.camera\.position\)/);
 });

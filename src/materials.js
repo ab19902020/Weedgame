@@ -1,5 +1,6 @@
 // TSL materials for the streamed world. All weather response (wetness, puddles, shelter,
 // cloud shadows, night light pools, wet reflections) flows from the shared uniforms in env.js.
+import { swashPhase, swashSize, swashWetTo } from './seaSwash.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, atan, attribute, positionWorld, positionLocal, normalWorld, normalWorldGeometry, cameraPosition, texture, uv,
@@ -272,11 +273,18 @@ export function terrainMaterial() {
   const sandTone = mix(vec3(0.86, 0.77, 0.56), vec3(0.95, 0.88, 0.68), nz(p.xz, 1 / 7.5).r).mul(luma(tex).mul(0.45).add(0.72));
   const strata=sin(p.y.mul(3.4).add(nz(p.xz,1/19).g.mul(2.6))).mul(.5).add(.5);
   const cliffTone=mix(vec3(.30,.31,.29),vec3(.64,.62,.56),nz(p.xz,1/5.5).g).mul(mix(float(.72),float(1.12),smoothstep(.14,.8,strata))).mul(luma(tex).mul(.35).add(.78));
-  const damp=isSand.add(isShingle).mul(float(1).sub(smoothstep(12.12,13.05,p.y)));
+  // (v1.4.9) the sand wet as far as the last wave ran up it, drying as the next comes in (seaSwash.js: the sea's own
+  // timing, so the dark line is where the water was), a line of foam left at the top as it drains back
+  const swF=fract(swashPhase(U.t,p.xz)), swS=swashSize(U.t,p.xz), hs=p.y.sub(12), wetTo=swashWetTo(swF,swS);
+  const shoreDamp=float(1).sub(smoothstep(wetTo.sub(.02),wetTo.add(.05),hs)).max(float(1).sub(smoothstep(.02,.12,hs)));
+  const damp=isSand.add(isShingle).min(1).mul(shoreDamp).mul(float(1).sub(smoothstep(.8,1.2,hs)));
+  const foamLine=isSand.mul(smoothstep(wetTo.sub(.035),wetTo.sub(.012),hs)).mul(float(1).sub(smoothstep(wetTo.sub(.008),wetTo.add(.004),hs)))
+    .mul(smoothstep(.22,.32,swF)).mul(float(1).sub(smoothstep(.55,.85,swF))).mul(smoothstep(.45,.7,nz(p.xz,1/1.7).b)).mul(float(1).sub(smoothstep(.8,1.2,hs)));
   const rippleRange=float(1).sub(smoothstep(12,42,length(p.xz.sub(cameraPosition.xz))));
   const ripple=sin(p.x.mul(13).add(p.z.mul(7)).add(big.mul(17))).mul(.027).mul(rippleRange);
   const shoreSand=sandTone.mul(mix(float(1),float(.62),damp)).mul(float(1).add(ripple));
   base=mix(base,shoreSand,isSand.mul(.94));
+  base=mix(base,vec3(.93,.94,.92),foamLine.mul(.85));
   const stones=mix(vec3(.27,.26,.24),vec3(.60,.57,.52),luma(tex));
   base=mix(base,stones.mul(mix(float(1),float(.64),damp)),isShingle);
   base=mix(base,cliffTone,isCliff.mul(.88));
