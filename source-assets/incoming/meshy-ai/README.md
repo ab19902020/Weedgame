@@ -5,9 +5,10 @@ in the game yet. Every one is far too dense for a phone, and each is scaled so i
 every one needs scaling to real size and decimating (plus its textures shrinking) before it can be baked in, the same
 way the F40 and the Lambo were (`tools/vehicles/bake-new-cars.sh`).
 
-Two files are over GitHub's 100 MB limit and are stored with Git LFS (`.gitattributes`): `Meshy_AI_Police_20261127_texture.glb`
-and `Meshy_AI_Radical_Ride_20260819_texture.glb`. Run `git lfs install` and `git lfs pull` after cloning, or they will
-be small text pointer files instead of models. A shallow clone needs `git lfs pull` too.
+Two files are over GitHub's 100 MB limit, so they are stored as byte-exact parts (`*.glb.part00`, `*.glb.part01`):
+`Meshy_AI_Police_20261127_texture.glb` and `Meshy_AI_Radical_Ride_20260819_texture.glb`. Join them with
+`./join-parts.sh`, which rebuilds each `.glb` and checks it against the SHA-256 in `SHA256SUMS`. The rebuilt `.glb`
+files are ignored by git (`.gitignore`), so they will not be committed by accident.
 
 "What it is" comes from the file name only. Nobody has opened these in a viewer yet, so check each one before using it.
 
@@ -15,11 +16,11 @@ be small text pointer files instead of models. A shallow clone needs `git lfs pu
 |---|---|---|---|
 | `Meshy_AI_Orange_McLaren_Supercar.glb` | orange McLaren-style supercar | 47 MB | 733,633 |
 | `Meshy_AI_Azure_Odyssey_20261130_texture.glb` | name doesn't say; long and low, so probably a vehicle | 80 MB | 1,043,305 |
-| `Meshy_AI_Radical_Ride_20260819_texture.glb` | name doesn't say; long and low, so probably a vehicle (LFS) | 141 MB | 1,676,415 |
+| `Meshy_AI_Radical_Ride_20260819_texture.glb` | name doesn't say; long and low, so probably a vehicle (in parts) | 141 MB | 1,676,415 |
 | `Meshy_AI_Midnight_Glide_20261130_texture.glb` | name doesn't say; long and low, so probably a vehicle | 50 MB | 286,702 |
 | `Meshy_AI_Leonida_Nexus_20260720_texture.glb` | name doesn't say; long and low, so probably a vehicle | 18 MB | 196,262 |
 | `Meshy_AI_Modern_Box_Ambulance_20261120_image-to-3d-texture.glb` | box ambulance | 44 MB | 411,105 |
-| `Meshy_AI_Police_20261127_texture.glb` | police vehicle (LFS) | 167 MB | 2,605,392 |
+| `Meshy_AI_Police_20261127_texture.glb` | police vehicle (in parts) | 167 MB | 2,605,392 |
 | `Meshy_AI_Police_Van_On_Patrol_20261118_texture.glb` | police van | 61 MB | 746,021 |
 | `Meshy_AI_Police_Patrol_at_the_Construction_Site_20260920_texture.glb` | police vehicle at a construction site (may include scenery) | 65 MB | 1,019,160 |
 | `Meshy_AI_Yellow_Rescue_Helicopter_20261109_texture.glb` | yellow rescue helicopter | 8 MB | 40,196 |
