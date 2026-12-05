@@ -82,13 +82,32 @@ export class Gore {
   }
   // ---------------------------------------------------------------- a round through someone
   // p where it hit them, d the line of the shot (unit), o: { zone, lethal, big (shotgun/rifle), ped }
+  bullet(ped, p, d, impact, repeat = false) {
+    const w = impact.weapon;
+    const scatter = !!w.pellets, heavy = w.key === 'sniper';
+    const sever = impact.zone === 'head' && impact.lethal && !ped.headLost &&
+      (heavy || (scatter && impact.distance <= 12));
+    if (sever) ped.headLost = true;
+    const size = scatter ? 0.92 : heavy ? 1.28 : w.hold === 'rifle' ? 0.76 : 0.48;
+    const o = { ...impact, markScale: size, sprayScale: sever ? 1.5 : scatter ? 1.14 : size * 1.2, sever };
+    if (repeat && !sever) {
+      const gy = this.G.tiles.ground(p.x, p.z, p.y + 0.5) ?? ped.y;
+      for (let i=0; i<3; i++) this.drop(p.x,p.y,p.z,d.x*rnd(1.2,2.4)+rnd(-0.4,0.4),d.y+ rnd(0.25,1.1),d.z*rnd(1.2,2.4)+rnd(-0.4,0.4),rnd(0.01,0.022),gy,null);
+      this.wound(ped, p, d, o);
+    }
+    else this.hit(ped, p, d, o);
+  }
   hit(ped, p, d, o = {}) {
     const G = this.G, head = o.zone === 'head', big = o.big ? 1.6 : 1, limb = o.zone === 'arm' || o.zone === 'leg';
     const gy = G.tiles.ground(p.x, p.z, p.y + 0.5) ?? ped.y ?? p.y - 1;
     // the wall close behind them, if there is one (out of the exit side)
     const wall = this.findWall(p, d, 4.2);
     // the exit: a high-velocity cone of arterial droplets + fine mist along the shot line
-    const n = Math.round((head ? 44 : limb ? 16 : 28) * big);
+    const scale = o.sprayScale ?? 1;
+    const n = Math.round((head ? 44 : limb ? 16 : 28) * big * scale);
+    if (o.sever) {
+      for (let i = 0; i < 5; i++) this.drop(p.x, p.y, p.z, d.x*3+rnd(-1,1), d.y*2+rnd(1,3), d.z*3+rnd(-1,1), rnd(0.034,0.066), gy, wall);
+    }
     for (let k = 0; k < n; k++) {
       const spread = head ? 0.54 : 0.38;
       _d.set(d.x + rnd(-spread, spread), d.y + rnd(-0.18, spread * 0.85), d.z + rnd(-spread, spread)).normalize();
@@ -96,35 +115,51 @@ export class Gore {
       this.drop(p.x + d.x * 0.12, p.y + d.y * 0.12, p.z + d.z * 0.12, _d.x * sp, _d.y * sp + rnd(0.25, 1.35), _d.z * sp, rnd(0.009, head ? 0.034 : 0.026), gy, wall);
     }
     // the entry: realistic blowback mist + fine droplets towards the shooter
-    for (let k = 0; k < (head ? 10 : 6); k++) {
+    for (let k = 0; k < Math.ceil((head ? 10 : 6) * scale); k++) {
       _d.set(-d.x + rnd(-0.55, 0.55), rnd(0.05, 0.65), -d.z + rnd(-0.55, 0.55)).normalize();
       const sp = rnd(0.9, 2.8); this.drop(p.x - d.x * 0.1, p.y, p.z - d.z * 0.1, _d.x * sp, _d.y * sp, _d.z * sp, rnd(0.007, 0.016), gy, null);
     }
     const fx = G.combat?.fx;
     if (fx) {
       _p.set(p.x + d.x * 0.2, p.y + 0.02, p.z + d.z * 0.2);
-      fx.puff(_p, _d.copy(d).multiplyScalar(head ? 2.6 : 1.9), [0.22, 0.008, 0.006], head ? 0.92 : 0.78, 0.09, (head ? 1.1 : 0.72) * (o.big ? 1.32 : 1), head ? 0.95 : 0.72);
+      fx.puff(_p, _d.copy(d).multiplyScalar(head ? 2.6 : 1.9), [0.22, 0.008, 0.006], (head ? 0.92 : 0.78)*scale, 0.09*scale, scale*(head ? 1.1 : 0.72) * (o.big ? 1.32 : 1), head ? 0.95 : 0.72);
       fx.puff(_p.set(p.x - d.x * 0.05, p.y, p.z - d.z * 0.05), _d.copy(d).multiplyScalar(-0.55), [0.18, 0.007, 0.005], 0.55, 0.05, 0.28, 0.48);
     }
     // spatter: up the wall behind, or across the ground in the direction of the shot
     if (wall) {
       const hy = p.y + d.y * wall.t, tx = d.x - wall.nx * (d.x * wall.nx + d.z * wall.nz), tz = d.z - wall.nz * (d.x * wall.nx + d.z * wall.nz);
-      const size = rnd(0.6, 0.95) * (head ? 1.4 : limb ? 0.7 : 1.1) * (o.big ? 1.28 : 1);
+      const size = scale * rnd(0.6, 0.95) * (head ? 1.4 : limb ? 0.7 : 1.1) * (o.big ? 1.28 : 1);
       this.decal(WALL, wall.x, Math.max(gy + 0.15, hy), wall.z, wall.nx, 0, wall.nz, tx, tz, size * 1.75, size, 0.96);
     } else {
       const t = rnd(1.0, 2.3) * (head ? 1.25 : 1), sx = p.x + d.x * t, sz = p.z + d.z * t, sy = G.tiles.ground(sx, sz, gy + 1) ?? gy;
       if (Math.abs(sy - gy) < 0.6 && !G.tiles.insideBuilding?.(sx, sz, sy + 0.3)) {
-        const size = rnd(0.55, 0.88) * (head ? 1.38 : limb ? 0.65 : 1.08) * (o.big ? 1.25 : 1);
+        const size = scale * rnd(0.55, 0.88) * (head ? 1.38 : limb ? 0.65 : 1.08) * (o.big ? 1.25 : 1);
         this.decal(SPLASH, sx - d.x * size * 0.4, sy, sz - d.z * size * 0.4, 0, 1, 0, d.x, d.z, size * 2.1, size * 0.9, 0.95);
       }
     }
     this.wound(ped, p, d, o);
   }
-  // a blade: a short arc of blood off the cut and a wound
-  slash(ped, p, d) {
-    const gy = this.G.tiles.ground(p.x, p.z, p.y + 0.5) ?? ped.y;
-    for (let k = 0; k < 10; k++) { _d.set(d.x + rnd(-0.6, 0.6), rnd(0.1, 0.7), d.z + rnd(-0.6, 0.6)).normalize(); const sp = rnd(1.2, 3.5); this.drop(p.x, p.y, p.z, _d.x * sp, _d.y * sp, _d.z * sp, rnd(0.008, 0.02), gy, null); }
-    this.wound(ped, p, d, { zone: 'torso' });
+  // Blunt hits throw short sprays; a blade sweeps droplets across the contact.
+  melee(ped, dir, move) {
+    const blade = move.name === 'blade', side = move.side ?? (move.hand === 'L' ? -1 : 1);
+    const head = !blade && !move.stamp && (move.kick ? /high|round/.test(move.clip || '') : move.name !== 'shortHook');
+    const strength = blade ? 1.3 : move.heavy || move.stamp ? 1 : move.kick ? 0.82 : 0.48;
+    const h = ped.look?.h || 1, dx = Math.cos(dir), dz = Math.sin(dir);
+    const y = ped.y + (move.stamp ? 0.22 : head ? 1.62 : 1.18) * h;
+    const x = ped.x - dx*0.15 - dz*side*0.06, z = ped.z - dz*0.15 + dx*side*0.06;
+    const gy = this.G.tiles.ground(x,z,y+0.4) ?? ped.y;
+    const tangent = side*(blade ? 0.95 : head ? 0.5 : 0.18);
+    const flight = new THREE.Vector3(dx-dz*tangent,move.stamp ? -0.45 : 0.15,dz+dx*tangent).normalize();
+    const point = new THREE.Vector3(x,y,z), wall = this.findWall(point,flight,2);
+    const count = Math.round((blade ? 19 : 14)*strength);
+    for (let k=0; k<count; k++) {
+      const sweep = blade ? (k/(count-1)-0.5)*side : 0;
+      const speed = rnd(0.65,2.3)*(0.7+strength);
+      this.drop(x-dz*sweep*0.17,y+sweep*0.07,z+dx*sweep*0.17,
+        (flight.x-dz*sweep+rnd(-0.24,0.24))*speed,flight.y*speed+rnd(0.1,1.25),
+        (flight.z+dx*sweep+rnd(-0.24,0.24))*speed,rnd(0.009,0.028)*strength,gy,wall);
+    }
+    this.wound(ped, point, flight, {zone:head?'head':'torso', markScale:strength, lying:!!move.stamp});
   }
   // the wall the spray from p along d meets within `range` m (buildings only): where, its normal, how far
   findWall(p, d, range) {
@@ -148,7 +183,8 @@ export class Gore {
   wound(ped, p, d, o) {
     const L = ped.look || {}, hgt = L.h || 1, hf = (ped.heading || 0) + (ped.pose === 'flee' ? Math.PI : 0);
     let ang, y;
-    if (o.lying ?? (ped.dead || ped.fall > 0.5)) {
+    if (o.sever) { ang = 0; y = 1.53; }
+    else if (o.lying ?? (ped.dead || ped.fall > 0.5)) {
       // a body on the ground: the chest, the side facing up
       ang = (Math.random() - 0.5) * 0.8; y = 1.1 + Math.random() * 0.2;
     } else {
@@ -157,11 +193,11 @@ export class Gore {
       ang = Math.atan2(lx, lz); y = Math.max(0.15, Math.min(1.68, (p.y - (ped.y || 0)) / hgt));
     }
     const head = o.zone === 'head', limb = o.zone === 'arm' || o.zone === 'leg';
-    const r1 = (head ? 0.11 : limb ? 0.13 : 0.24) * (o.lethal || ped.dead ? 1.25 : 1) * (o.big ? 1.25 : 1);
+    const r1 = (o.markScale ?? 1) * (head ? 0.11 : limb ? 0.13 : 0.24) * (o.lethal || ped.dead ? 1.25 : 1) * (o.big ? 1.25 : 1);
     const W = ped.wounds ||= [];
     // close to one they've got: that one spreads; otherwise a second (or the smaller of two moves here)
     const near = W.find(w => Math.abs(w.y - y) < 0.18 && Math.abs(Math.atan2(Math.sin(w.a - ang), Math.cos(w.a - ang))) < 0.8);
-    if (near) { near.r1 = Math.min(0.36, near.r1 + r1 * 0.5); near.k = 1; }
+    if (near) { near.r1 = Math.max(near.r1, Math.min(0.44, near.r1 + r1 * 0.5)); near.r = Math.min(near.r1, near.r + r1 * 0.18); near.k = 1; }
     else if (W.length < 2) W.push({ a: ang, y, r: r1 * 0.3, r1, k: 0.85 });
     else { const w = W[0].r1 < W[1].r1 ? W[0] : W[1]; Object.assign(w, { a: ang, y, r: r1 * 0.3, r1, k: 0.85 }); }
     this.wounded.add(ped);

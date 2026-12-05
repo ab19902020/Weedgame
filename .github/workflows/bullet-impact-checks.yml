@@ -1,0 +1,22 @@
+name: Bullet impact checks
+on:
+  push:
+    branches: [feature/character-bullet-impacts]
+permissions:
+  contents: read
+jobs:
+  effects:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tools/test/unit/bullet-impacts.test.mjs tools/test/unit/v082-neon-shadows-ai-guns-gore.test.mjs
