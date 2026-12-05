@@ -41,3 +41,14 @@ test('two separate pistol shots in the same tick each play an impact',()=>{
   for(let i=0;i<2;i++) Combat.prototype.impact.call(combat,hit,direction,weapons.pistol);
   assert.deepEqual(events.map(e=>e[0]),['burst','burst']);
 });
+
+test('the head volume scales with the NPC, follows a settled fall, and clears after destruction',()=>{
+  const ped={x:0,y:0,z:0,look:{h:0.9}}, combat={G:{peds:{list:[ped]},traffic:{list:[]},tiles:{ground:()=>0,insideBuilding:()=>false}}};
+  const shoot=(x,y,z,dx,dy,dz)=>Combat.prototype.trace.call(combat,new Vector3(x,y,z),new Vector3(dx,dy,dz),10,0);
+  assert.equal(shoot(-2,1.65*0.9,0,1,0,0).head,true);
+  assert.equal(shoot(-2,1.2*0.9,0,1,0,0).head,false);
+  Object.assign(ped,{dead:true,fall:1,react:{t:2,dir:0,back:1}});
+  assert.equal(shoot(1.65*0.9,0.15*0.9,-2,0,0,1).head,true);
+  ped.headLost=true;
+  assert.equal(shoot(1.65*0.9,0.15*0.9,-2,0,0,1).kind,'none');
+});

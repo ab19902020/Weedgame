@@ -16,7 +16,7 @@ import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPONS, BY_KEY, SAMPLES, shotInterval, reloadCues, spreadDirs } from './weaponsData.js';
-import GUN_CUES from './gunCues.json';
+import GUN_CUES from './gunCues.json' with { type: 'json' };
 const OLD_SHOT = { pistol: '9mm', heavy: '9mm', uzi: '9mm', smg: '9mm', shotgun: '20g', sawnoff: '20g', ak: '308', akIn: '308', carbine: '308', sniper: '308', rpg: '20g' };
 import { GunFx } from './fx.js';
 import { HeroArms } from './armIK.js';
