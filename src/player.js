@@ -254,6 +254,8 @@ export class Brothers {
     const reverse = braking && this.revHold && v.def.wheels!==2;
     // carPhysics.js: tyre model, gearbox, assists and impulse collisions
     const ctl = { throttle: c.gas > 0.05 ? c.gas : reverse ? -c.brake : 0, brake: reverse ? 0 : c.brake, steer: c.steer, handbrake: input.padBrake || input.held.has('brake'), assists: input.assists ?? 1 };
+    // (v1.3.5) a dirt bike: the rider's lean and the tricks (mxTricks.js); the number keys are its tricks, not weapons
+    if (v.model === 'dirtbike') { ctl.lean = c.lean || 0; ctl.tricks = c.tricks | 0; for (let n = 1; n <= 5; n++) input.pressed.delete('weapon' + n); }
     // (v0.93) drink-driving: from a few pints the wheel wanders under you, more the more you've had
     { const k = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)); if (k > 0) { const t = G.time; ctl.steer = Math.max(-1, Math.min(1, ctl.steer + k * (0.32 * Math.sin(t * 0.9) + 0.14 * Math.sin(t * 3.7 + 1.3)) * Math.min(1, Math.abs(v.sp || 0) / 6))); } }
     if (G.qaDrive) Object.assign(ctl, G.qaDrive(v) || {});   // (automated runs: e.g. the racing driver at the wheel)
@@ -319,8 +321,10 @@ export class Brothers {
       // look down from above), eased in and out as the race starts and ends so the camera never jumps
       const rk = c.raceK = (c.raceK || 0) + ((G.racing?.race && mode < 2 ? 1 : 0) - (c.raceK || 0)) * Math.min(1, dt * 1.5);
       const lift = ((mode === 1 ? 0.4 : mode === 2 ? 1 : 0) + rk * (mode === 1 ? 1.1 : 1.0)) * (kart ? 0.45 : 1), far = [1, 1.65, 2.7][mode] * (1 + rk * (mode === 1 ? 0.05 : 0.2));
-      const pitch = [0.22, 0.3, 0.78][mode] + rk * (mode === 1 ? 0.05 : 0.1);
-      this.followCam(dt, v.x + c.lax, camY + lift, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
+      // (v1.3.5) a dirt bike in the air: the view pulls back and up to frame the jump and the landing (mxFx.js camAir)
+      const ak = v.model === 'dirtbike' && mode < 2 ? (G.mxFx?.camAir || 0) : 0;
+      const pitch = [0.22, 0.3, 0.78][mode] + rk * (mode === 1 ? 0.05 : 0.1) + ak * 0.07;
+      this.followCam(dt, v.x + c.lax, camY + lift + ak * 1.1, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)) * (1 + ak * 0.32), mhv, mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
     }
     this.cameraFx(dt, vel, mode);
   }

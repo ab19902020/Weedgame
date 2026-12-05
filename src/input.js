@@ -206,7 +206,16 @@ export class Input {
     // legacy: the stick still drives (gamepad left stick, the on-foot stick held while getting in)
     if (this.move.y < -0.2) gas = Math.max(gas, -this.move.y); else if (this.move.y > 0.2) brake = Math.max(brake, this.move.y);
     steer += this.move.x;
-    return { steer: Math.max(-1, Math.min(1, steer)), gas: Math.min(1, gas), brake: Math.min(1, brake) };
+    // (v1.3.5) a dirt bike's rider: the lean (+ forward, - back: the pad's left stick, Shift back and Ctrl or Z forward
+    // on a keyboard, the on-screen lean buttons) and the tricks held in the air (the pad's Square, Circle, Cross, R1,
+    // L1; keys 1 to 5; mxTricks.js TRICK_LIST order)
+    let lean = -(this.padLean || 0) + (this.held.has('leanF') ? 1 : 0) - (this.held.has('leanB') ? 1 : 0);
+    this.pressed.delete('leanF'); this.pressed.delete('leanB');   // (held, not pressed: nothing else wants them)
+    if (k.has('ShiftLeft') || k.has('ShiftRight')) lean -= 1;
+    if (k.has('ControlLeft') || k.has('KeyZ')) lean += 1;
+    let tricks = (this.padTricks | 0) | (this.touchTricks | 0);
+    for (let i = 0; i < 5; i++) if (k.has('Digit' + (i + 1))) tricks |= 1 << i;
+    return { steer: Math.max(-1, Math.min(1, steer)), gas: Math.min(1, gas), brake: Math.min(1, brake), lean: Math.max(-1, Math.min(1, lean)), tricks };
   }
   takeLook() { const d = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = this.look.dy = 0; if (this.keys.has('KeyQ')) d.dx -= 6; if (this.keys.has('KeyE')) d.dx += 6; return d; }
   consume(name) { const has = this.pressed.has(name); this.pressed.delete(name); return has; }
@@ -220,6 +229,29 @@ export class Input {
       try { navigator.vibrate?.(6); } catch { /* no haptics */ }
     });
     const off = e => { if (hold) this.held.delete(name); btn.classList.remove('on'); if (this.btnLook?.id === e.pointerId) this.btnLook = null; };
+    btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('lostpointercapture', off);
+  }
+  // (v1.3.5) a dirt bike's trick button: held, a Superman; slid while held, the trick that way (up a Can-Can, left a
+  // Heel Clicker, right a Nac-Nac, down a No-Hander: the bits of mxTricks.js TRICK_LIST); let go, back on the bike.
+  // onPick(bits) hears each change (0 when let go)
+  bindTrick(btn, onPick) {
+    let id = null, x0 = 0, y0 = 0;
+    const set = b => {
+      if (b === (this.touchTricks | 0)) return;
+      this.touchTricks = b; btn.dataset.t = String(b); onPick?.(b);
+      if (b) try { navigator.vibrate?.(5); } catch { /* no haptics */ }
+    };
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); id = e.pointerId; x0 = e.clientX; y0 = e.clientY; btn.classList.add('on');
+      try { btn.setPointerCapture?.(e.pointerId); } catch { /* not a live pointer */ }
+      set(1);
+    });
+    btn.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      set(Math.hypot(dx, dy) < 16 ? 1 : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 8) : (dy < 0 ? 4 : 16));
+    });
+    const off = e => { if (e.pointerId !== id) return; id = null; btn.classList.remove('on'); set(0); };
     btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('lostpointercapture', off);
   }
   // Aim (touch): held, the gun is up while the thumb stays on it (and sliding it aims); a quick tap keeps it up

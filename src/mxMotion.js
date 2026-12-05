@@ -1,4 +1,5 @@
 // Dirt-bike-only motion and 12 rider states. Metres, seconds, radians.
+import {MX_G,MX_VY_MAX,MX_TAKEOFF_K,mxGround,mxTakeoff,mxAir,mxLand,mxPredict,mxAiAir} from './mxTricks.js';
 export const MX_STATES = Object.freeze(['idle','ride','accelerate','brake','left','right','stand','takeoff','air','land','crash','recover']);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function mxControl(v,ctl) {
@@ -22,24 +23,47 @@ export function mxImpact(v,impact) {
   m.thr={x:v.x,z:v.z,y:v.y??m.crashGround,h:Math.hypot(vx,vz)>1?Math.atan2(vz,vx):v.heading,sp:Math.hypot(vx,vz)};
   return true;
 }
-export function mxFlight(v,ty,grade,sp,dt) {
+// (v1.3.5) The flight: off a lip the bike is thrown up by the face it rode (the pop and the scrub, mxTricks.js), flies
+// under a touch less than gravity while the rider pitches it, whips it and throws tricks, and the landing is judged.
+// env: { slope (the ground's pitch under it now), probe(x, z) (the ground's height anywhere, for where it'll come
+// down), jump(y) (the venue's jump it's leaving, if it is: motocross.js jumpAt, its lip and its landing) }. m.ev is this frame's moment, if it had one: { type: 'takeoff' | 'land', ... } (carPhysics.js acts on the
+// landing's speed, mxFx.js shows and sounds it). A rival's rider (not v.player) flies by mxAiAir and lands true.
+export function mxFlight(v,ty,grade,sp,dt,env) {
   const m=v._mx ||= {};
   const stale=m.x==null||Math.hypot(v.x-m.x,v.z-m.z)>Math.max(4,sp*dt*3);
-  if(stale){m.ground=ty;m.vy=0;m.air=false;m.slopeV=0;m.land=0;m.takeoff=0;}
-  m.x=v.x;m.z=v.z;
+  if(stale){m.ground=ty;m.vy=0;m.air=false;m.slopeV=0;m.land=0;m.takeoff=0;m.tr={};m.whip=0;m.yaw=0;}
+  m.x=v.x;m.z=v.z;m.ev=null;
   m.crash=Math.max(0,(m.crash||0)-dt);m.cool=Math.max(0,(m.cool||0)-dt);
-  m.land=Math.max(0,(m.land||0)-dt);m.takeoff=Math.max(0,(m.takeoff||0)-dt);
-  const slope=clamp((ty-(m.ground??ty))/Math.max(.001,dt),-12,12), old=m.slopeV||0;
+  m.land=Math.max(0,(m.land||0)-dt);m.takeoff=Math.max(0,(m.takeoff||0)-dt);m.wobble=Math.max(0,(m.wobble||0)-dt);
+  const inp=m.inp||{}, slope=clamp((ty-(m.ground??ty))/Math.max(.001,dt),-14,14), old=m.slopeV||0;
   let y=v.y;
-  if(!m.air&&!stale&&sp>6&&!m.crash && ((old>1.4&&slope<old-1.35&&grade<.13)||y-ty>.18+sp*dt*.15)){
-    m.air=true;m.vy=clamp(old,0,6.5);m.takeoff=.16;
+  if(!m.air&&!stale&&sp>6&&!m.crash && ((old>1.4&&slope<old-1.35&&grade<.13)||y-ty>.18+sp*dt*.15+Math.max(0,-old)*dt)){
+    // (the jump it's leaving, if it's one of a venue's: thrown off at its lip's angle, whatever the frame rate caught
+    // of the face, and the landing it's built for, for the take-off assist; anything else, as the ground was rising)
+    const W=env?.jump?.(y), vy0=W?MX_TAKEOFF_K*sp*Math.tan(W.jump.f.lip??.44):old;
+    const T=mxTakeoff(m,clamp(vy0,0,MX_VY_MAX),sp,v.pitch||0,inp,W&&{lo:W.lo,hi:W.hi});
+    m.air=true;m.vy=T.vy;m.takeoff=.16;m.y0=y;m.ev={type:'takeoff',pop:T.pop,scrub:T.scrub,vy:T.vy,assist:T.assist,jump:W?.jump?.name||''};
+    if(!v.player)m.ai=null;
   }
   if(m.air){
-    m.vy-=9.81*dt; y+=m.vy*dt;
-    if(y<=ty){const hard=Math.max(0,-m.vy);m.air=false;m.vy=0;m.land=.25+Math.min(.22,hard*.025);y=ty;
-      if(hard>8.5)mxImpact(v,hard);
+    // where it'll come down (the assist's aim, the landing gauge, a rival's whip): every frame for you, every third for them
+    const vx=v.ph?.vx??Math.cos(v.heading)*sp, vz=v.ph?.vz??Math.sin(v.heading)*sp;
+    if(env?.probe&&(v.player||!m.pred||(m.predN=(m.predN||0)+1)%3===0)) m.pred=mxPredict(v.x,y,v.z,vx,m.vy,vz,env.probe,v.heading);
+    else if(m.pred) m.pred.t-=dt;
+    const toLand=m.pred?.t??Infinity, aim=m.pred?.slope??0;
+    let use=inp;
+    if(!v.player){const a=mxAiAir(m,v._mxSkill??.8,toLand,Math.random,!!v.racer);use={steer:a.steer,tricks:a.tricks,throttle:inp.throttle||0,brake:0,lean:0,assist:1,bias:m.aiBias??(m.aiBias=(Math.random()-.5)*.3*(1-(v._mxSkill??.8)))};}
+    mxAir(m,use,dt,aim,toLand);
+    // (the fall stepped exactly: the mean of the vertical speed over the frame, so the flight is the same parabola at any frame rate)
+    const vyA=m.vy; m.vy-=MX_G*dt; y+=(vyA+m.vy)*.5*dt; m.hi=Math.max(m.hi||0,y-ty);
+    if(y<=ty){
+      const L=mxLand(m,env?.slope??Math.atan(grade||0),m.vy,sp);
+      m.air=false;m.vy=0;y=ty;m.pred=null;m.aiBias=null;
+      m.land=.25+Math.min(.22,L.vn*.025);m.wobble=L.wobble;
+      m.ev={type:'land',...L};
+      if(L.grade==='crash')mxImpact(v,Math.max(9,L.vn+6));
     }
-  } else y=ty;
+  } else { y=ty; mxGround(m,inp,dt); }
   m.ground=ty;m.slopeV=slope;
   return y;
 }

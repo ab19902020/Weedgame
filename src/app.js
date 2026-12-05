@@ -48,6 +48,7 @@ import { COASTAL_SITES } from './island.js';
 import { Fuel } from './fuel.js';
 import { Garage } from './garage.js';
 import { Dealers } from './dealers.js';
+import { MxFx } from './mxFx.js';
 import { Graffiti } from './graffiti.js';
 import { StreetRaces } from './streetRace.js';
 import { sanitizeCustom } from './carCustom.js';
@@ -214,6 +215,7 @@ G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
 G.fuel = new Fuel(G);             // every car's tank, the fuel gauge and the petrol stations (fuel.js)
 G.garage = new Garage(G);         // car customisation garages in every town (garage.js)
 G.dealers = new Dealers(G);       // (v1.3.4) the car dealerships: prestige showrooms, approved used, back-street lots (dealers.js)
+G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-outs, the landing gauge, rumble, dust and roost (mxFx.js)
 G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
 G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
@@ -446,6 +448,7 @@ function step(dt, render) {
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
+  G.mxFx.update(dt);   // (v1.3.5: in races too)
   // standing at a signalised crossing presses the button (calls the pedestrian stage)
   // (four times a second, squared distances: it ran over every signal head in the loaded world every frame)
   if (!me.vehicle && (G.brothers.speedNow || 0) < 0.3 && ((G._xingT = (G._xingT || 0) - dt) <= 0)) {
@@ -476,7 +479,7 @@ function step(dt, render) {
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
   G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt);
-  G.motocross.update();
+  G.motocross.update(dt);
   G.racing.update(dt);
   G.streetRaces.update(dt);
   G.carDyn.update(dt);

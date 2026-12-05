@@ -11,35 +11,111 @@
 //  - Smallmead Speedway: an oval of shale in south Reading (the Racers rode at Smallmead), four riders, four laps
 //    anticlockwise, a white board fence and an air fence round the bends, the start tapes on the home straight.
 
+// ---------------------------------------------------------------- the jumps
+// (v1.3.5) Built to be flown (mxTricks.js): a take-off face that steepens all the way to its lip (y = h (t/up)^1.7, flat
+// at its foot), so a bike leaves at the lip's angle; a landing with a steep front, a rounded knuckle, a straight run down
+// at its own angle and an easy transition at its foot. Each jump says the speed it's built for (v, m/s at the lip) and its
+// gap (a tabletop's top, a step-up's gap) is sized from that: a bike at that speed with no pop comes down a fifth of the
+// way down the landing's straight. Slower, it's short (cased, or on the table); faster or popped, it lands deeper. The
+// race's riders hold that speed into it (racing.js), and the HUD shows you the window as you come up to it (mxFx.js).
+import { MX_G, MX_TAKEOFF_K, mxAssistVy } from './mxTricks.js';
+export const MX_AIR_G = MX_G;
+export { MX_TAKEOFF_K };
+const JUMPS = new Set(['table', 'double', 'step']);
+const FACE_P = 1.7, BACK = 1.15, FRONT = 1.25, LIPTOP = 0.4, LANDTOP = 0.8, AIM = 0.22;
+const REAR = 1.0;   // (a landing's first good metre: far enough on that the back wheel's over it too, not the gap)
+// a landing ramp h2 high at angle ang: its knuckle (k1), straight (Lm) and transition (k2), and the drop t m into it
+function ramp(h2, ang) {
+  const m = Math.tan(ang), run = h2 / m, k1 = Math.min(2.4, run * 0.32), k2 = Math.min(3, run * 0.4);
+  return { m, k1, k2, Lm: run - (k1 + k2) / 2, len: k1 + run - (k1 + k2) / 2 + k2 };
+}
+function rampDrop(r, t) {
+  const { m, k1, k2, Lm } = r;
+  if (t < k1) return m * t * t / (2 * k1);
+  if (t < k1 + Lm) return m * (t - k1 / 2);
+  const u = Math.min(k2, t - k1 - Lm); return m * (k1 / 2 + Lm + u - u * u / (2 * k2));
+}
+// how far beyond the lip (m) a bike leaving it at v m/s comes down to height y (above the jump's foot), with `pop` m/s
+// more upwards (its centre is behind the lip and below it as the front wheel leaves)
+export function flightTo(f, v, y, pop = 0) {
+  const tl = Math.tan(f.lip ?? 0.44), vy = MX_TAKEOFF_K * v * tl + pop, y0 = f.h - 0.8 * tl, d = vy * vy + 2 * MX_AIR_G * (y0 - y);
+  return d < 0 ? null : -0.8 + v * (vy + Math.sqrt(d)) / MX_AIR_G;
+}
+// a jump's parts, worked out once from its numbers: the face (up), the gap or top for its speed, the landing ramp (r),
+// where its lip is (lipT, into it), where it's meant to be landed (aimT, aimY), the good landing's first metre and its
+// last (loT, loY; hiT, hiY: a tabletop's top and a step-up's plateau count; a double's gap and faces don't), its length
+const PARTS = new WeakMap();
+export function jumpParts(f) {
+  let p = PARTS.get(f); if (p) return p;
+  const lip = f.lip ?? 0.44, h = f.h, h2 = f.h2 ?? h, up = FACE_P * h / Math.tan(lip);
+  p = { lip, h, h2, up, lipT: up, top: 0, gap: 0 };
+  const g = { h, lip };
+  let rampT = 0;
+  if (f.type === 'table') {
+    p.r = ramp(h, f.land ?? 0.38);
+    const into = p.r.k1 + p.r.Lm * AIM; p.aimY = h - rampDrop(p.r, into);
+    p.top = f.top ?? Math.max(4, flightTo(g, f.v, p.aimY) - into);
+    p.aimT = up + p.top + into; p.len = up + p.top + p.r.len; rampT = up + p.top;
+    p.loT = up + Math.max(2, p.top * 0.45); p.loY = h;
+  } else if (f.type === 'double') {
+    p.r = ramp(h2, f.land ?? 0.38);
+    const into = p.r.k1 + p.r.Lm * AIM, pre = LIPTOP + h / BACK, post = h2 / FRONT + LANDTOP + into; p.aimY = h2 - rampDrop(p.r, into);
+    p.gap = f.gap ?? Math.max(2, flightTo(g, f.v, p.aimY) - pre - post);
+    p.aimT = up + pre + p.gap + post; p.len = up + pre + p.gap + h2 / FRONT + LANDTOP + p.r.len; rampT = p.len - p.r.len;
+    p.loT = up + pre + p.gap + h2 / FRONT + REAR; p.loY = h2;
+  } else if (f.type === 'step') {
+    p.r = ramp(h2, f.land ?? 0.42); p.top = f.top ?? 7;
+    const pre = LIPTOP + h / BACK, post = h2 / FRONT + 2.5; p.aimY = h2;
+    p.gap = f.gap ?? Math.max(1.5, flightTo(g, f.v, h2) - pre - post);
+    p.aimT = up + pre + p.gap + post; p.len = up + pre + p.gap + h2 / FRONT + p.top + p.r.len; rampT = p.len - p.r.len;
+    p.loT = up + pre + p.gap + h2 / FRONT + REAR; p.loY = h2;
+  }
+  const into = p.r.k1 + p.r.Lm + p.r.k2 * 0.4;
+  p.hiT = rampT + into; p.hiY = p.h2 - rampDrop(p.r, into);
+  PARTS.set(f, p); return p;
+}
+// the speeds (m/s at the lip) a jump's landing is made at: slower it's cased, faster it's flown to the flat, with the
+// take-off assist's share (mxAssistVy) helping. Worked out once for each share asked: [lo, hi]
+const WIN = new WeakMap();
+export function jumpWindow(f, share = 0) {
+  let c = WIN.get(f); if (!c) WIN.set(f, c = {});
+  const key = share.toFixed(2); if (c[key]) return c[key];
+  const p = jumpParts(f), tl = Math.tan(p.lip), x0 = p.up - 0.8, y0 = p.h - 0.8 * tl;
+  const lands = v => {
+    const win = { lo: [p.loT - x0, p.loY - y0], hi: [p.hiT - x0, p.hiY - y0] };
+    let vy = mxAssistVy(MX_TAKEOFF_K * v * tl, v, win, share), x = x0, y = y0;
+    for (let t = 0; t < 4; t += 0.01) {
+      x += v * 0.01; vy -= MX_AIR_G * 0.01; y += vy * 0.01;
+      if (t > 0.1 && y <= featureH(f, f.s + x)) return x >= p.loT - 0.3 && x <= p.hiT + 0.3;
+    }
+    return false;
+  };
+  let lo = f.v, hi = f.v;
+  if (lands(f.v)) { while (lo > f.v * 0.5 && lands(lo - 0.1)) lo -= 0.1; while (hi < f.v * 1.8 && lands(hi + 0.1)) hi += 0.1; }
+  return (c[key] = [Math.round(lo * 10) / 10, Math.round(hi * 10) / 10]);
+}
+const face = (p, t) => p.h * (t / p.up) ** FACE_P;
+
 // a feature's height (m) a distance s into it (all across the track's width)
 export function featureH(f, s) {
   const t = s - f.s;
   if (t < 0 || t > f.len) return 0;
   switch (f.type) {
-    case 'table': {   // a tabletop: up a steep face, along the top, down a long landing
-      const { up, top, h } = f, down = f.len - up - top;
-      if (t < up) return h * smooth(t / up, 0.65);
-      if (t < up + top) return h;
-      return h * (1 - smooth((t - up - top) / down, 0.45));
+    case 'table': {   // a tabletop: up the face, along the top, down the landing
+      const p = jumpParts(f);
+      if (t < p.up) return face(p, t);
+      if (t < p.up + p.top) return p.h;
+      return Math.max(0, p.h - rampDrop(p.r, t - p.up - p.top));
     }
-    case 'double': {  // a take-off, a gap, a landing: up, a short back face, the gap, the landing's front face and its ramp down
-      const { up, h, gap, h2 = h } = f, back = 1.6, front = 1.4, down = f.len - up - back - gap - front;
-      if (t < up) return h * smooth(t / up, 0.65);
-      if (t < up + back) return h * (1 - (t - up) / back);
-      if (t < up + back + gap) return 0;
-      const t2 = t - up - back - gap;
-      if (t2 < front) return h2 * t2 / front;
-      return h2 * (1 - smooth((t2 - front) / down, 0.45));
-    }
-    case 'step': {    // a step-up: a take-off, onto a higher plateau, down its back
-      const { up, h, gap, h2, top } = f, down = f.len - up - 1.2 - gap - 1.6 - top;
-      if (t < up) return h * smooth(t / up, 0.65);
-      if (t < up + 1.2) return h * (1 - (t - up) / 1.2);
-      if (t < up + 1.2 + gap) return 0;
-      const t2 = t - up - 1.2 - gap;
-      if (t2 < 1.6) return h2 * t2 / 1.6;
-      if (t2 < 1.6 + top) return h2;
-      return h2 * (1 - smooth((t2 - 1.6 - top) / down, 0.5));
+    case 'double': case 'step': {   // a take-off, a gap, a landing (a step-up's higher, with a flat top to land on)
+      const p = jumpParts(f); let u = t;
+      if (u < p.up) return face(p, u); u -= p.up;
+      if (u < LIPTOP) return p.h; u -= LIPTOP;
+      const bk = p.h / BACK; if (u < bk) return p.h - BACK * u; u -= bk;
+      if (u < p.gap) return 0; u -= p.gap;
+      const fr = p.h2 / FRONT; if (u < fr) return FRONT * u; u -= fr;
+      const top = f.type === 'step' ? p.top : LANDTOP; if (u < top) return p.h2; u -= top;
+      return Math.max(0, p.h2 - rampDrop(p.r, u));
     }
     case 'whoops': case 'rollers': {   // a run of bumps: sharp whoops, broad rollers
       const n = f.n, p = f.len / n, u = (t % p) / p;
@@ -51,8 +127,6 @@ export function featureH(f, s) {
     default: return 0;
   }
 }
-// eases: k < 0.5 eases in hard (a kicky take-off face)
-function smooth(u, k) { u = Math.max(0, Math.min(1, u)); const e = u * u * (3 - 2 * u); return e * (1 - k) + Math.sin(u * Math.PI / 2) * k; }
 
 // the stadium shape (a speedway oval): straights of length L, bends of radius R, anticlockwise (left-handers) from the
 // start: the home straight along -z (the road side) heading -x, the infield on the riders' left
@@ -78,20 +152,19 @@ export const MOTO_TRACKS = {
     // (all on the straights: a jump in a bend throws you off the side; the start straight's first 40 m kept for the grid)
     start: 34, grid: 'rows',
     features: [
-      { type: 'rollers', s: 46, len: 22, n: 4, h: 0.45 },
-      { type: 'table', s: 74, len: 24, up: 6, top: 7, h: 1.5 },
-      { type: 'double', s: 104, len: 26, up: 6, h: 1.6, gap: 6 },
-      { type: 'whoops', s: 133, len: 24, n: 8, h: 0.4 },
+      { type: 'rollers', s: 44, len: 20, n: 4, h: 0.45 },
+      { type: 'table', s: 68, h: 1.8, lip: 0.44, land: 0.36, v: 16 },
+      { type: 'double', s: 106, h: 2.3, h2: 2.8, lip: 0.47, land: 0.37, v: 16.5 },
       { type: 'log', s: 214, len: 0.9, h: 0.38, prop: 'log' },
-      { type: 'step', s: 224, len: 25, up: 5, h: 1.2, gap: 4, h2: 1.9, top: 5 },
-      { type: 'table', s: 362, len: 24, up: 6, top: 6, h: 1.7 },
-      { type: 'double', s: 487, len: 26, up: 6, h: 1.8, gap: 7 },
+      { type: 'step', s: 218, h: 1.2, h2: 2.1, lip: 0.47, v: 14, top: 4 },
+      { type: 'table', s: 358, h: 1.5, lip: 0.44, land: 0.36, v: 14 },
+      { type: 'double', s: 466, h: 2.1, h2: 2.6, lip: 0.47, land: 0.37, v: 15.5 },
       { type: 'log', s: 532, len: 0.9, h: 0.38, prop: 'log' },
       { type: 'rollers', s: 540, len: 25, n: 5, h: 0.55 },
-      { type: 'table', s: 613, len: 22, up: 5, top: 6, h: 1.4 },
-      { type: 'whoops', s: 646, len: 25, n: 8, h: 0.45 },
+      { type: 'table', s: 610, h: 1.7, lip: 0.44, land: 0.36, v: 15.5 },
+      { type: 'whoops', s: 648, len: 23, n: 7, h: 0.45 },
       { type: 'mound', s: 751, len: 13, h: 0.9 },
-      { type: 'double', s: 844, len: 26, up: 6, h: 1.7, gap: 6 },
+      { type: 'double', s: 842, h: 2.3, h2: 2.8, lip: 0.47, land: 0.37, v: 16 },
     ],
     berm: 0.9,
   },
@@ -105,16 +178,17 @@ export const MOTO_TRACKS = {
     // (all on the lanes, none in the hairpins; the six go off the gate side by side)
     start: 9, grid: 'gate',
     features: [
-      { type: 'table', s: 28, len: 18, up: 5, top: 5, h: 1.3 },
-      { type: 'double', s: 60, len: 26, up: 5, h: 1.5, gap: 6, h2: 1.6 },
-      { type: 'whoops', s: 140, len: 40, n: 12, h: 0.55 },
-      { type: 'rollers', s: 185, len: 30, n: 5, h: 0.75 },
-      { type: 'double', s: 268, len: 34, up: 6, h: 2.0, gap: 11, h2: 2.0 },   // (the triple: all three in one)
-      { type: 'step', s: 309, len: 28, up: 5, h: 1.3, gap: 3.5, h2: 2.1, top: 5 },
-      { type: 'rollers', s: 385, len: 24, n: 4, h: 0.7 },
-      { type: 'table', s: 418, len: 20, up: 5, top: 6, h: 1.2 },
-      { type: 'double', s: 444, len: 23, up: 5, h: 1.5, gap: 5 },
-      { type: 'table', s: 508, len: 22, up: 5, top: 7, h: 1.4 },
+      { type: 'table', s: 20, h: 1.6, lip: 0.44, land: 0.36, v: 14 },               // off the gate: a tabletop
+      { type: 'double', s: 56, h: 2.2, h2: 2.7, lip: 0.47, land: 0.37, v: 14 },
+      // (the triple first on the back straight, with the run out of the bend to come up to its speed; the whoops after it)
+      { type: 'double', s: 158, h: 2.7, h2: 3.2, lip: 0.49, land: 0.37, v: 16 },     // the triple
+      { type: 'whoops', s: 204, len: 17, n: 5, h: 0.5 },
+      // (a run out of the hairpin before the double: a slow rider gets up to its speed)
+      { type: 'double', s: 275, h: 2.2, h2: 2.7, lip: 0.47, land: 0.37, v: 14.5 },
+      { type: 'step', s: 312, h: 1.4, h2: 2.5, lip: 0.47, v: 14.5, top: 4 },
+      { type: 'table', s: 386, h: 1.7, lip: 0.44, land: 0.36, v: 14.5 },
+      { type: 'double', s: 424, h: 2.2, h2: 2.7, lip: 0.47, land: 0.37, v: 15 },
+      { type: 'table', s: 498, h: 1.8, lip: 0.44, land: 0.36, v: 15.5 },
     ],
     berm: 1.25,
   },
@@ -127,6 +201,9 @@ export const MOTO_TRACKS = {
     bank: 0.045,   // the bends' gentle banking (rise per metre across)
   },
 };
+
+// (a jump's length from its parts)
+for (const T of Object.values(MOTO_TRACKS)) for (const f of T.features) if (JUMPS.has(f.type)) f.len = Math.ceil(jumpParts(f).len * 10) / 10;
 
 // ---------------------------------------------------------------- the centreline
 // Catmull-Rom through the control points (closed), resampled every `step` m: [{x, z, h (heading), s}], length

@@ -218,13 +218,11 @@ def arch(p):
     c = B(x, y + 4.1, z); rot = -h + math.pi / 2
     banner_board(c, rot, w + 0.4, 0.95, D['name'].upper(), M_GREEN, M_WHITE, 0.5)
 def gate(p):
-    # the supercross start gate: a steel frame across the start, a drop gate for each rider, and the banner over it
-    x, z, h, w = p['x'], p['z'], p['h'], p['w']; y = p['y']; ux, uz = -math.sin(h), math.cos(h)
+    # the supercross start gate: a steel frame across the start and the banner over it (its drop gates, one for each
+    # rider, are the game's own: up for the countdown, down on GO: motocross.js buildGate)
+    x, z, h, w = p['x'], p['z'], p['h'], p['w']; y = p['y']
     rot = -h + math.pi / 2
     box(M_METAL, B(x - math.cos(h) * 0.5, y + 0.06, z - math.sin(h) * 0.5), (w, 0.9, 0.12), rot)
-    for k in range(8):
-        o = -w / 2 + (k + 0.5) * w / 8
-        box(M_YELLOW if k % 2 else M_WHITE, B(x + ux * o, y + 0.32, z + uz * o), (w / 8 - 0.06, 0.05, 0.5), rot)
     arch(p)
 def tapes(p):
     x, z, h, w = p['x'], p['z'], p['h'], p['w']; y = p['y']; ux, uz = -math.sin(h), math.cos(h)

@@ -5,7 +5,8 @@
 // while you're racing there). Ridden free or raced (racing.js: each venue's line, grid, laps and riders).
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MOTO_TRACKS } from './motoTracks.js';
+import { MOTO_TRACKS, jumpParts, jumpWindow } from './motoTracks.js';
+import { JUMP_ASSIST } from './mxTricks.js';
 import { MOTO_SITES } from './motoSites.js';
 import { motoVenue } from './motoPlots.js';
 import { prepare } from './racing.js';
@@ -42,6 +43,7 @@ class MotoVenue {
       g.updateMatrixWorld(true);
       this.group = g; this.G.scene.add(g);
       this.buildWalls();
+      if (this.T.kind === 'supercross') this.buildGate(J);
       // the race venue's heights from the track's own (the same object: the phone, the map and racing hold it)
       const ci = (J.off.length - 1) >> 1;
       Object.assign(this.V, prepare(motoVenue(this.id, i => this.Y[i * this.K + ci])));
@@ -51,10 +53,30 @@ class MotoVenue {
   }
   dispose() {
     this.loading = false;
+    if (this.gate) { this.G.scene.remove(this.gate.group); this.gate.geo.dispose(); for (const m of this.gate.mats) m.dispose(); this.gate = null; }
     if (!this.group) return;
     this.G.scene.remove(this.group);
     this.group.traverse(n => { if (n.isMesh) { n.geometry?.dispose(); const m = n.material; if (m) { m.map?.dispose(); m.dispose(); } } });
     this.group = null; this.data = null; this.walls = []; this.wallCell = null;
+  }
+  // (v1.3.5) a supercross's drop gates: one across the start for each rider's place, hinged at the foot of the front
+  // edge. Flat on the ground while the track's quiet, raised behind the riders through the countdown, and down on GO
+  // (Motocross.update: fast, as a gate on its springs does; back up slowly)
+  buildGate(J) {
+    const n = J.rows.length, i = ((this.T.start | 0) % n + n) % n, [x, z, h] = J.rows[i], K = J.off.length, ci = (K - 1) >> 1;
+    const y = J.y0 + J.y[i][ci] / 100 + 0.1, w = J.hw * 2 + 0.6, N = 8, pw = w / N - 0.06;
+    const geo = new THREE.BoxGeometry(pw, 0.5, 0.05).translate(0, 0.25, -0.025);
+    const mats = [new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.55, metalness: 0.3 }), new THREE.MeshStandardMaterial({ color: 0xf2c21b, roughness: 0.55, metalness: 0.3 })];
+    const group = new THREE.Group(), pivots = [], ux = -Math.sin(h), uz = Math.cos(h);
+    group.name = 'startGate';
+    for (let k = 0; k < N; k++) {
+      const o = -w / 2 + (k + 0.5) * w / N, p = new THREE.Object3D();
+      p.position.set(x + ux * o, y, z + uz * o); p.rotation.order = 'YXZ'; p.rotation.y = Math.PI / 2 - h; p.rotation.x = Math.PI / 2;
+      const m = new THREE.Mesh(geo, mats[k % 2]); m.castShadow = true; m.receiveShadow = true;
+      p.add(m); group.add(p); pivots.push(p);
+    }
+    this.G.scene.add(group);
+    this.gate = { group, geo, mats, pivots, a: Math.PI / 2 };
   }
   // the rows in a grid of cells (each row's segment in every cell its skirt reaches)
   index(J) {
@@ -72,6 +94,44 @@ class MotoVenue {
     }
     this.n = n; this.K = K; this.Y = Y; this.X = X; this.Z = Z; this.off = J.off; this.skirt = J.skirt; this.grid = grid;
     this.box = [x0, x1, z0, z1]; this.data = J;
+    this.buildJumps(J);
+  }
+  // (v1.3.5) the jumps in the world (motoTracks.js jumpParts): each one's lip, the landing it's built to come down on
+  // (its first and last good metre, for the take-off assist), the speed it's made for and the speeds it's landed at
+  // (the HUD's meter, with the assists and without)
+  buildJumps(J) {
+    const n = this.n, L = J.L, ci = (this.K - 1) >> 1, S = J.rows.map(r => r[3]);
+    // a point on the centreline s m round the track: its x, z and height (between the rows either side)
+    const at = s => {
+      s = ((s % L) + L) % L; let i = Math.min(n - 1, Math.floor(s * n / L)); while (i > 0 && S[i] > s) i--; while (i < n - 1 && S[i + 1] <= s) i++;
+      const j = (i + 1) % n, d = (j ? S[j] : L) - S[i], f = d > 0 ? Math.max(0, Math.min(1, (s - S[i]) / d)) : 0;
+      const y = k => this.Y[k * this.K + ci];
+      return { x: this.X[i] + (this.X[j] - this.X[i]) * f, z: this.Z[i] + (this.Z[j] - this.Z[i]) * f, y: y(i) + (y(j) - y(i)) * f, s };
+    };
+    this.jumps = this.T.features.filter(f => f.v).map((f, k) => {
+      const p = jumpParts(f);
+      const name = f.name || (f.type === 'table' ? 'TABLETOP' : f.type === 'step' ? 'STEP-UP' : p.gap > 16.5 ? 'TRIPLE' : 'DOUBLE');
+      return { key: this.id + k, f, name, v: f.v, win: jumpWindow(f, JUMP_ASSIST), win0: jumpWindow(f, 0),
+        lip: at(f.s + p.lipT), lo: at(f.s + p.loT), hi: at(f.s + p.hiT), len: p.hiT - p.lipT };
+    });
+  }
+  // the jump a bike's leaving (its lip within a few metres): its landing's first and last good metre as [distance ahead,
+  // height above y] for the take-off assist (mxTricks.js mxAssistVy)
+  jumpAt(x, z, y) {
+    for (const J of this.jumps || []) {
+      const d = Math.hypot(x - J.lip.x, z - J.lip.z); if (d > 3.2) continue;
+      return { jump: J, lo: [Math.hypot(J.lo.x - x, J.lo.z - z), J.lo.y - y], hi: [Math.hypot(J.hi.x - x, J.hi.z - z), J.hi.y - y] };
+    }
+    return null;
+  }
+  // the next jump along the track from (x, z) (within `range` m of its lip): it, and how far to its lip
+  jumpAhead(x, z, range = 60) {
+    if (!this.jumps?.length) return null;
+    const q = this.nearest(x, z); if (!q || Math.abs(q.off) > this.T.hw + 1.5) return null;
+    const L = this.data.L, s = this.data.rows[q.i][3] + q.t * (L / this.n);
+    let best = null, bd = range;
+    for (const J of this.jumps) { const d = ((J.lip.s - s) % L + L) % L; if (d < bd) { bd = d; best = J; } }
+    return best ? { ...best, d: bd } : null;
   }
   // the nearest row segment to (x, z): its row, how far along it (0-1), and the offset across (+ right)
   nearest(x, z) {
@@ -155,13 +215,18 @@ export class Motocross {
   ready(V) { return !!this.of(V)?.ready; }
   // (any venue built: the old single-venue flag)
   get group() { return this.list.find(m => m.group)?.group || null; }
-  update() {
+  update(dt = 0) {
     const G = this.G, p = G.brothers?.me; if (!p) return;
-    const racing = G.racing?.race?.V;
+    const race = G.racing?.race, racing = race?.V;
     for (const m of this.list) {
       const d = Math.hypot(p.x - m.site.x, p.z - m.site.z);
       if (d < NEAR && !m.group) m.load();
       else if (d > FAR && (m.group || m.loading) && racing !== m.V) m.dispose();
+      // (the start gate: up through a race's countdown here, dropped on GO in about a tenth of a second)
+      const gt = m.gate; if (!gt) continue;
+      const want = race?.state === 'countdown' && this.of(racing) === m ? 0 : Math.PI / 2, a = gt.a;
+      gt.a = want > a ? Math.min(want, a + dt * 14) : Math.max(want, a - dt * 1.6);
+      if (gt.a !== a) for (const q of gt.pivots) q.rotation.x = gt.a;
     }
   }
   heightAt(x, z) {
@@ -169,6 +234,8 @@ export class Motocross {
     return null;
   }
   venueAt(x, z, pad = 0) { for (const m of this.list) if (m.data && m.onTrack(x, z, pad)) return m; return null; }
+  jumpAt(x, z, y) { for (const m of this.list) if (m.data) { const j = m.jumpAt(x, z, y); if (j) return j; } return null; }
+  jumpAhead(x, z, range) { for (const m of this.list) if (m.data) { const j = m.jumpAhead(x, z, range); if (j) return j; } return null; }
   gather(v, r, out) { for (const m of this.list) m.gather(v, r, out); }
   surface(v, ph) {
     const m = this.venueAt(v.x, v.z, 2.5); if (!m) return false;

@@ -121,6 +121,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 #pBrake.rev em{display:block}
 #bHand{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*114px);bottom:calc(var(--u)*124px)}
 #bHorn{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*206px);bottom:calc(var(--u)*22px)}
+/* (v1.3.5) the dirt bike: lean forward and back beside the steering; the trick button over the brake (held a Superman,
+   slid for the others, the ring showing which way is which); the handbrake down by the brake in the horn's place */
+#bLeanF,#bLeanB{left:calc(max(14px,env(safe-area-inset-left)) + var(--u)*214px)}
+#bLeanF{bottom:calc(var(--u)*104px)}#bLeanB{bottom:calc(var(--u)*22px)}
+#bTrick{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*106px);bottom:calc(var(--u)*120px);border-color:#ffd36b8c}
+#btns #bTrick b{top:auto;bottom:100%;margin:0 0 3px}
+#btns #bTrick.on{background:radial-gradient(circle at 50% 32%,#ffd36bc0,#8a5a12e6 72%);border-color:#ffe7a8}
+#bTrick .tkRing{display:none;position:absolute;inset:calc(var(--u)*-26px);border-radius:50%;border:1.5px dashed #ffffff47;pointer-events:none}
+#bTrick.on .tkRing{display:block}
+#bTrick .tkRing em{position:absolute;font:800 9px system-ui;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#ffffffb8;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;background:#0b0f12b8;padding:1px 5px;border-radius:6px}
+#bTrick .tkRing .u{top:-3px;left:50%;transform:translate(-50%,-100%)}#bTrick .tkRing .d{bottom:-3px;left:50%;transform:translate(-50%,100%)}
+#bTrick .tkRing .l{left:-3px;top:50%;transform:translate(-100%,-50%)}#bTrick .tkRing .r{right:-3px;top:50%;transform:translate(100%,-50%)}
+#bTrick[data-t="4"] .u,#bTrick[data-t="16"] .d,#bTrick[data-t="2"] .l,#bTrick[data-t="8"] .r{color:#ffd36b}
+.drive.mx #bHand{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*206px);bottom:calc(var(--u)*22px)}
 #btns .arrows .arrow{position:absolute;bottom:calc(var(--u)*22px);width:calc(var(--u)*84px);height:calc(var(--u)*84px);border-radius:22px;display:grid;place-items:center;color:#fff;border:1.5px solid #ffffff52;
   background:radial-gradient(circle at 50% 32%,#3d464ed9,#13181ce0 72%);box-shadow:0 3px 10px #0008}
 #btns .arrows .arrow svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
@@ -921,3 +935,49 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 .titleAsk button{flex:1;min-height:40px;border-radius:6px;border:1px solid #8dff2c;background:#151c17;color:#fff;font:800 italic 15px system-ui;text-transform:uppercase}
 .titleAsk button:first-child{background:#8dff2c;color:#0b0f0b}
 .titleAsk button:focus-visible,.titleAsk button.pad-focus{outline:2px solid #fff;outline-offset:2px}
+/* (v1.3.5) motocross: the trick score, the call-outs, the landing gauge in the air, the load before a lip (mxFx.js) */
+#mxHud { position: fixed; inset: 0; pointer-events: none; z-index: 24; font-family: system-ui, sans-serif; color: #fff; --acc: #ff7a1e; --acc2: #ffd04a; --cy: #49e3ff; }
+#mxHud[hidden], #mxHud [hidden] { display: none !important; }
+#mxHud .mxScore { position: absolute; top: calc(58px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) skewX(-14deg); display: flex; align-items: baseline; gap: 10px; padding: 4px 18px 5px;
+  background: linear-gradient(180deg, rgba(22,30,42,.9), rgba(8,12,18,.84)); border-top: 2px solid var(--acc2); box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+#mxHud .mxScore.race { top: calc(146px + env(safe-area-inset-top)); }
+#mxHud .mxScore > * { transform: skewX(14deg); }
+#mxHud .mxScore em { font: 800 9px/1 system-ui; letter-spacing: .16em; color: rgba(255,255,255,.62); font-style: normal; }
+#mxHud .mxScore b { font: italic 900 20px/1.05 system-ui; font-variant-numeric: tabular-nums; }
+#mxHud .mxScore i { font: italic 900 16px/1 system-ui; color: var(--acc2); }
+#mxHud .mxLive { position: absolute; top: 24%; left: 0; right: 0; text-align: center; font: italic 900 22px/1.1 system-ui; letter-spacing: .04em; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+#mxHud .mxLive.warn { color: #ff6a52; animation: mxBlink .25s steps(2) infinite; }
+@keyframes mxBlink { 50% { opacity: .45; } }
+#mxHud .mxPop { position: absolute; top: 31%; left: 0; right: 0; text-align: center; opacity: 0; }
+#mxHud .mxPop b { display: block; font: italic 900 clamp(26px, 4.6vw, 46px)/1.05 system-ui; letter-spacing: .02em; text-shadow: 0 3px 0 rgba(0,0,0,.28), 0 0 22px rgba(0,0,0,.35); }
+#mxHud .mxPop small { display: block; margin-top: 2px; font: italic 900 22px/1.1 system-ui; font-variant-numeric: tabular-nums; color: var(--acc2); text-shadow: 0 2px 4px rgba(0,0,0,.5); }
+#mxHud .mxPop em { display: inline-block; margin-top: 6px; padding: 3px 14px; font: 800 12px/1.3 system-ui; letter-spacing: .22em; font-style: normal; transform: skewX(-14deg); background: rgba(8,12,18,.72); border-top: 2px solid rgba(255,255,255,.3); }
+#mxHud .mxPop em:empty { display: none; }
+#mxHud .mxPop.pf b { color: #ffe38a; } #mxHud .mxPop.pf em { border-top-color: var(--acc2); color: var(--acc2); }
+#mxHud .mxPop.gd em { border-top-color: #7dffb0; color: #b9ffd4; }
+#mxHud .mxPop.sk b { color: #ffb066; } #mxHud .mxPop.sk em { border-top-color: var(--acc); color: #ffc08a; }
+#mxHud .mxPop.cr b { color: #ff5a45; } #mxHud .mxPop.cr small { color: #ffd2cc; font-size: 16px; }
+#mxHud .mxPop.pp b { color: var(--cy); font-size: clamp(22px, 3.4vw, 34px); }
+#mxHud .mxPop.show { animation: mxPopIn 2s ease both; }
+@keyframes mxPopIn { 0% { opacity: 0; transform: scale(1.35); } 9% { opacity: 1; transform: scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+#mxHud .mxGauge { position: absolute; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); width: min(300px, 62vw); height: 34px; transform: translateX(-50%); }
+#mxHud .mxGauge .bar { position: absolute; left: 0; right: 0; top: 8px; height: 10px; transform: skewX(-14deg); background: linear-gradient(90deg, rgba(255,70,50,.85), rgba(255,70,50,.35) 25%, rgba(255,70,50,.35) 75%, rgba(255,70,50,.85)); box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+#mxHud .mxGauge .bar i { position: absolute; top: 0; bottom: 0; }
+#mxHud .mxGauge .bar .z1 { background: rgba(125,255,176,.55); } #mxHud .mxGauge .bar .z0 { background: var(--acc2); box-shadow: 0 0 12px rgba(255,208,74,.8); }
+#mxHud .mxGauge b { position: absolute; top: 2px; width: 4px; height: 22px; margin-left: -2px; background: #fff; box-shadow: 0 0 6px #000; border-radius: 2px; }
+#mxHud .mxGauge.pf b { background: #fff6c8; box-shadow: 0 0 10px var(--acc2); } #mxHud .mxGauge.bad b { background: #ff5a45; }
+#mxHud .mxGauge span { position: absolute; left: 0; right: 0; top: 23px; text-align: center; font: 800 9px/1 system-ui; letter-spacing: .3em; color: rgba(255,255,255,.7); text-shadow: 0 1px 3px #000; }
+#mxHud .mxLoad { position: absolute; left: 50%; bottom: calc(146px + env(safe-area-inset-bottom)); width: min(220px, 50vw); transform: translateX(-50%); text-align: center; }
+#mxHud .mxLoad::before { content: ''; display: block; height: 8px; transform: skewX(-14deg); background: rgba(8,12,18,.7); }
+#mxHud .mxLoad i { position: absolute; left: 0; top: 0; height: 8px; transform: skewX(-14deg); background: linear-gradient(90deg, var(--cy), #fff); box-shadow: 0 0 10px rgba(73,227,255,.6); }
+#mxHud .mxLoad span { display: block; margin-top: 5px; font: 800 9px/1 system-ui; letter-spacing: .24em; color: rgba(255,255,255,.75); text-shadow: 0 1px 3px #000; }
+#mxHud .mxSpeed { position: absolute; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); width: min(300px, 62vw); height: 34px; transform: translateX(-50%); }
+#mxHud .mxSpeed .hd { display: flex; justify-content: space-between; gap: 10px; font: 800 9px/1 system-ui; letter-spacing: .2em; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+#mxHud .mxSpeed .hd em { font-style: normal; color: rgba(255,255,255,.82); }
+#mxHud .mxSpeed .hd span { color: #9dffc4; }
+#mxHud .mxSpeed.slow .hd span, #mxHud .mxSpeed.fast .hd span { color: #ff8a6a; }
+#mxHud .mxSpeed .bar { position: absolute; left: 0; right: 0; top: 16px; height: 8px; transform: skewX(-14deg); background: linear-gradient(90deg, rgba(255,70,50,.8), rgba(255,70,50,.35) 30%, rgba(255,70,50,.35) 70%, rgba(255,70,50,.8)); box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+#mxHud .mxSpeed .bar i { position: absolute; top: 0; bottom: 0; }
+#mxHud .mxSpeed .bar .z1 { background: rgba(125,255,176,.6); } #mxHud .mxSpeed .bar .z0 { background: var(--acc2); box-shadow: 0 0 10px rgba(255,208,74,.75); }
+#mxHud .mxSpeed b { position: absolute; top: 11px; width: 4px; height: 18px; margin-left: -2px; background: #fff; box-shadow: 0 0 6px #000; border-radius: 2px; }
+#mxHud .mxSpeed.ok b { box-shadow: 0 0 8px #7dffb0; }

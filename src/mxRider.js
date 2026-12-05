@@ -19,6 +19,17 @@ const profiles={
  stand:[1.19,-.10,.12,0],takeoff:[1.12,-.13,.16,0],air:[1.17,-.16,.13,0],
  land:[1.03,-.15,.20,0],crash:[.96,-.19,0,0],recover:[.96,-.19,0,0]
 };
+// (v1.3.5) the tricks (mxTricks.js) on the same contacts, at full stretch, in bike metres (x left, y up, z forward):
+// where the hips go (added to the ride pose), how far the chest pitches (+ forward), where each foot goes (L, R; null
+// stays on its peg) and its knee's pole, where the hands go (null: on the grips)
+const TRICK_POSE={
+ superman:{hip:[0,.34,-.44],lean:.38,feet:[[.15,1.14,-1.34],[-.15,1.14,-1.34]],knee:[[.3,.35,-.9],[-.3,.35,-.9]]},
+ heel:{hip:[0,.12,-.12],lean:-.3,feet:[[.07,1.02,.95],[-.07,1.02,.95]],knee:[[.4,1.55,.7],[-.4,1.55,.7]]},
+ cancan:{hip:[.06,.1,-.05],lean:-.05,feet:[null,[.46,.72,.22]],knee:[null,[.62,1.05,.62]]},
+ nacnac:{hip:[.12,.15,-.08],lean:.08,feet:[null,[.44,1.0,-.98]],knee:[null,[.52,.62,-1.2]]},
+ nohander:{hip:[0,.06,-.06],lean:-.12,hands:[[.96,1.62,.02],[-.96,1.62,.02]],elbow:[[.62,1.25,-.4],[-.62,1.25,-.4]]},
+};
+const ease=x=>x*x*(3-2*x), mixV=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
 // Move a bone so its child points in the desired world direction, without changing bone lengths.
 function aim(b,child,dir) {
   const a=b.getWorldPosition(V()), c=child.getWorldPosition(V()).sub(a);
@@ -84,21 +95,27 @@ export function applyMxPose(slot,a,dt) {
   const p=slot.mxBlend ||= goal.slice();const blend=1-Math.exp(-Math.max(0,dt)*12);
   for(let i=0;i<p.length;i++)p[i]+=(goal[i]-p[i])*blend;
   const root=slot.root, v=a.mxBike;
+  // (v1.3.5) how far out each trick is (eased; the bike's own record of it, m.tr, kept smooth here as it ends)
+  const tr=v._mx?.air?v._mx.tr:null, W=slot.mxTrick ||= {};
+  for(const k in TRICK_POSE){const want=tr?.[k]?ease(tr[k].p):0;W[k]=(W[k]||0)+(want-(W[k]||0))*Math.min(1,dt*(want>(W[k]||0)?30:14));}
+  let dh=[0,0,0],dl=0;
+  for(const k in TRICK_POSE){const w=W[k];if(w<.002)continue;const T=TRICK_POSE[k];dh=dh.map((x,i)=>x+T.hip[i]*w);dl+=T.lean*w;}
   root.updateMatrixWorld(true);
   const origin=root.getWorldPosition(V()), q=root.getWorldQuaternion(new Quaternion());
   const bikeM=v._bm; // actual sprung model pose (vehicleRenderer.draw precedes rider draw)
   const at=bikeM?(x,y,z)=>V(z,y,-x).applyMatrix4(bikeM):(x,y,z)=>V(x,y,z).applyQuaternion(q).add(origin);
   if(bikeM){const bp=V(),bq=new Quaternion(),bs=V();bikeM.decompose(bp,bq,bs);root.quaternion.copy(bq).multiply(new Quaternion().setFromAxisAngle(V(0,1,0),Math.PI/2));root.updateMatrixWorld(true);}
   // Seat/pegs/grips are in bike metres, not scaled with the person's body.
-  const hip=at(p[3],p[0],p[1]);const actual=bones.hips.getWorldPosition(V());
+  const hip=at(p[3]+dh[0],p[0]+dh[1],p[1]+dh[2]);const actual=bones.hips.getWorldPosition(V());
   root.position.add(hip.sub(actual));root.updateMatrixWorld(true);
   // Weight shift on the chest, keeping the head from pitching with it. IK reapplies both grip contacts below.
-  if(bones.spine){const axis=V(1,0,0).applyQuaternion(root.quaternion),turn=new Quaternion().setFromAxisAngle(axis,p[2]);const pp=bones.spine.parent.getWorldQuaternion(new Quaternion());bones.spine.quaternion.premultiply(pp.clone().invert().multiply(turn).multiply(pp));bones.spine.updateWorldMatrix(false,true);}
+  if(bones.spine){const axis=V(1,0,0).applyQuaternion(root.quaternion),turn=new Quaternion().setFromAxisAngle(axis,p[2]+dl);const pp=bones.spine.parent.getWorldQuaternion(new Quaternion());bones.spine.quaternion.premultiply(pp.clone().invert().multiply(turn).multiply(pp));bones.spine.updateWorldMatrix(false,true);}
   // (v1.3.1) Cornering as a motocross rider does: the bike leant over under him, his body kept nearer upright (the
   // hips on the seat, the chest and head brought back towards level), the inside foot off its peg and out forwards by
   // the front wheel, the outside elbow up. lean: how far over the bike is (+ right), in = which side's the inside.
   const bank=a.mxBike._sus?.bank||0, grounded=!/takeoff|air|land/.test(a.mxState);
-  const lean=grounded?clamp(bank,-.9,.9):0, k=clamp((Math.abs(lean)-.16)/.3,0,1), inS=lean>0?-1:1;
+  // (v1.3.5: whipped in the air, he stays nearer upright over the bike laid out under him, as in a corner)
+  const lean=grounded?clamp(bank,-.9,.9):clamp((v._mx?.whip||0)*.8,-.9,.9), k=grounded?clamp((Math.abs(lean)-.16)/.3,0,1):0, inS=lean>0?-1:1;
   slot.mxLeg=(slot.mxLeg||0)+((Math.abs(v.sp||0)>3.5?k:0)-(slot.mxLeg||0))*blend*.6;
   if(Math.abs(lean)>.02){
     const fwd=V(0,0,1).applyQuaternion(root.quaternion), up=V(0,1,0).applyQuaternion(root.quaternion);
@@ -108,11 +125,18 @@ export function applyMxPose(slot,a,dt) {
   }
   // (the grips are on the bars, which don't turn on the model: only the front wheel steers)
   for(const [s,arm,leg] of [[1,bones.left,bones.lf],[-1,bones.right,bones.rf]]){
-    const sx=s*.34, barZ=.39, barY=1.12, outside=s!==inS&&k>0?k:0;
-    solve(arm,at(sx,barY,barZ),at(s*(.68+outside*.12),.98+outside*.22,-.05+p[2]));
+    const sx=s*.34, barZ=.39, barY=1.12, outside=s!==inS&&k>0?k:0, si=s===1?0:1;
+    let hand=[sx,barY,barZ], elbow=[s*(.68+outside*.12),.98+outside*.22,-.05+p[2]];
     const down=a.mxState==='idle'&&s===1, out=s===inS?slot.mxLeg:0;
-    const fx=s*(down?.27:.22+out*.2), fy=down?.11:.44-out*.16, fz=down?-.08:-.03+out*.5;
-    solve(leg,at(fx,fy,fz),at(s*(.44+out*.12),.70,.65+out*.2));
+    let foot=[s*(down?.27:.22+out*.2), down?.11:.44-out*.16, down?-.08:-.03+out*.5], knee=[s*(.44+out*.12),.70,.65+out*.2];
+    // (v1.3.5) the tricks: each foot and hand moved off its peg or grip as far as its trick is out
+    for(const kk in TRICK_POSE){
+      const w=W[kk];if(w<.002)continue;const T=TRICK_POSE[kk];
+      if(T.feet?.[si]){foot=mixV(foot,T.feet[si],w);knee=mixV(knee,T.knee[si],w);}
+      if(T.hands?.[si]){hand=mixV(hand,T.hands[si],w);elbow=mixV(elbow,T.elbow[si],w);}
+    }
+    solve(arm,at(...hand),at(...elbow));
+    solve(leg,at(...foot),at(...knee));
   }
   root.updateMatrixWorld(true);return true;
 }
