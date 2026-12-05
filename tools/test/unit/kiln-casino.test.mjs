@@ -33,3 +33,14 @@ test('aces can be soft or hard and held draw cards stay in place',()=>{
   s.action(2);assert.equal(s.action('Draw').player[2],keep);
 });
 
+
+test('each reel bank settles its advertised feature exactly once',()=>{
+  for(const [kind,stops,payout,feature] of [
+    ['prism',[0,.25,.9],10,'Rainbow scatter'],['corsair',[0,.25,0],50,'Wild compass'],
+    ['lunar',[0,0,.3,0],100,'Orbit re-spin'],['orchard',[0,.25,.55],10,'Cherry return']]){
+    let calls=0;
+    const session=new CasinoSession(()=>calls++<51?0:stops.shift());
+    const r=session.start(kind);assert.equal(r.feature,feature);assert.equal(r.payout,payout);
+    assert.equal(session.credits,490+payout);assert.equal(stops.length,0);
+  }
+});

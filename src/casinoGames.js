@@ -44,8 +44,19 @@ export class CasinoSession {
     const cards=deck(this.random),r=this.round={kind,bet,cards,player:[],dealer:[],stake:STAKE,held:[]};
     if(reels[kind]){
       const symbols=reels[kind], picks=Array.from({length:3},()=>symbols[Math.floor(this.random()*symbols.length)]);
-      const count=new Set(picks).size, mult=count===1?(picks[0]===symbols[4]?25:10):picks[0]===picks[1]?2:0;
-      return this.finish(mult*STAKE,picks.join('   ·   '));
+      // Each cabinet has its own feature and pays once for its final reels.
+      let feature='';
+      if(kind==='lunar' && picks[0]===picks[1] && picks[2]!==picks[0]){
+        picks[2]=symbols[Math.floor(this.random()*symbols.length)]; feature='Orbit re-spin';
+      }
+      const triple=picks.every(v=>v===picks[0]);
+      let mult=triple?(picks[0]===symbols[4]?25:10):picks[0]===picks[1]?2:0;
+      if(kind==='corsair' && !triple && picks.includes('Compass') && new Set(picks.filter(v=>v!=='Compass')).size===1){
+        mult=5;feature='Wild compass';
+      }
+      if(kind==='prism' && new Set(picks).size===3 && picks.includes('Rainbow')){mult=1;feature='Rainbow scatter';}
+      if(kind==='orchard' && !mult && picks[0]==='Cherry'){mult=1;feature='Cherry return';}
+      const result=this.finish(mult*STAKE,picks.join('   ·   '));result.feature=feature;return result;
     }
     if(kind==='roulette'){
       const n=Math.floor(this.random()*37),red=RED.includes(n);

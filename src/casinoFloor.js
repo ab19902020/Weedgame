@@ -28,7 +28,10 @@ function act(a){view=session.action(a);draw();}
 function draw(){
   games.replaceChildren();const top=node('div',null,'top');node('strong',session.credits+' play chips',null,top);
   button(session.round?'Forfeit & stand up':'Stand up',closeTable,top);
-  node('h1',GAMES[playing]);node('p',rules[playing]||'Three matching reels return 10×, or 25× for the top symbol. A matching left pair returns 2×.','hint');
+  if (['prism','corsair','lunar','orchard','draw'].includes(playing)) {
+    const art=node('img',null,'cabinet-art');art.src='assets/casino/'+playing+'.png';art.alt='';
+  }
+  node('h1',GAMES[playing]);node('p',rules[playing]||'Three alike return 10× (top symbol 25×). Left pair 2×. '+({prism:'Three different symbols including Rainbow return the stake.',corsair:'Compass wild completes a matching set for 5×.',lunar:'A matching left pair grants one automatic re-spin of the last reel.',orchard:'A single leading Cherry returns the stake.'}[playing]||''),'hint');
   if(view?.player?.length)cards('Your cards',view.player,false,playing==='draw'&&!view.done);
   if(view?.dealer?.length){
     if(playing==='poker'&&!view.done)node('p','Dealer hand face down','hint');
@@ -37,7 +40,7 @@ function draw(){
   if(view?.done){
     if(!rules[playing]){const row=node('div',null,'reels');for(const sym of view.message.split('   ·   '))node('span',sym,'reel settle',row);}
     if(playing==='roulette'){const wheel=node('div',null,'wheel settle');node('span',view.message.split(' ')[0],null,wheel);}
-    node('p',(rules[playing]?view.message+' · ':'')+(view.payout?'Returned '+view.payout+' chips':'No return'),'result');
+    node('p',(rules[playing]?view.message+' · ':view.feature?view.feature+' · ':'')+(view.payout?'Returned '+view.payout+' chips':'No return'),'result');
   }
   const line=node('div',null,'buttons');
   if(session.round){

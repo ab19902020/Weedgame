@@ -1,5 +1,5 @@
 """Blender 5.1+ authoring source. Coordinates below are game metres, Y up."""
-import bpy, json, math, os
+import bpy, json, math, os, shutil
 from pathlib import Path
 from math import cos,sin,pi
 from collections import defaultdict
@@ -53,6 +53,11 @@ def finish(name):
             layer=mesh.uv_layers.new()
             for i,xy in enumerate(uv):layer.data[i].uv=xy
         obj=bpy.data.objects.new(m,mesh);bpy.context.collection.objects.link(obj)
+    source=ROOT/'art/casino'
+    source.mkdir(parents=True,exist_ok=True)
+    bpy.ops.file.pack_all()
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(source/(name+'.blend')),compress=True,copy=True)
     bpy.ops.object.select_all(action='SELECT')
     bpy.context.view_layer.objects.active=next(iter(bpy.context.scene.objects))
     bpy.ops.object.convert(target='MESH')
@@ -73,6 +78,12 @@ box('wine',0,5.84,21.25,23,2.48,.27)
 lettering('K I L N   &   C R O W N',0,6.18,21.44,1.13);lettering('R E A D I N G    •    C A S I N O',0,5.17,21.44,.43,'ivory')
 for x in [-22,22]:
     box('brass',x,3.14,21.26,4.3,4.2,.13);screen('corsair' if x<0 else 'prism',x,3.14,21.35,4.06,3.96)
+for x in [-13.8,13.8]:
+    for j,h in enumerate([.5,.9,1.25,.9,.5]):
+        box('brass',x+(j-2)*.29,5.35+h/2,21.36,.21,h,.09)
+    box('goldlight',x,5.22,21.39,1.58,.065,.09)
+for x in [-5.8,-3.8,3.8,5.8]:
+    disk('onyx',x,.36,23.25,.13,.13,.72,16);disk('goldlight',x,.72,23.25,.12,.12,.06,16)
 for x in range(-27,29,7):
     box('onyx',x,7.88,-12,3.4,.9,2.3)
     for k in range(7):box('stone',x,8.34,-12+k*.24-.72,3.2,.04,.08)
@@ -113,7 +124,8 @@ for flank in [-1,1]:
 def table(x,z,k):
     w=4.5 if k=='roulette' else 3.7
     box('onyx',x,.45,z,w*.62,.86,1.05);box('brass',x,.17,z,w*.7,.09,1.2)
-    box('walnut',x,.97,z,w,.24,1.95);cloth(k,x,1.101,z,w-.15,1.77)
+    box('walnut',x,.97,z,w,.24,1.95)
+    cloth(k,x+.55 if k=='roulette' else x,1.101,z,w-1.28 if k=='roulette' else w-.15,1.77)
     for end in [-1,1]:box('brass',x,1.01,z+end*.968,w,.06,.06)
     if k=='roulette':
         wx=x-w*.31;disk('walnut',wx,1.18,z,.52,.52,.13,48);disk('brass',wx,1.27,z,.45,.45,.07,48,.87)
@@ -141,14 +153,34 @@ for x in [-22,22]:
         box('brass',x,h,-20,8.8,.075,.52)
         for j in range(19):
             bx=x-4+j*.44;disk(['glass','wine','brass'][j%3],bx,h+.21,-20,.085,.085,.34,10);disk('glass',bx,h+.42,-20,.04,.04,.13,8)
-    for j in range(5):chair(x-3.6+j*1.8,-15.5)
+    for j in range(5):
+        chair(x-3.6+j*1.8,-15.5);obstacle(x-3.6+j*1.8,-15.5,.8,.8)
 for x in [-22,22]:
     box('wine',x,.5,16.9,7.8,.75,1.35);box('wine',x,1.0,17.52,7.9,1.15,.24);obstacle(x,17,8,1.65)
     for i in [-2.6,0,2.6]:disk('brass',x+i,.55,15.4,.53,.53,.09);disk('onyx',x+i,.27,15.4,.12,.12,.52);obstacle(x+i,15.4,1.1,1.1)
 for x in [-9,9]:
     box('onyx',x,.65,17.4,4.0,1.3,1.0);box('brass',x,1.34,17.4,4.15,.08,1.15);obstacle(x,17.4,4.2,1.2)
 for x in range(-2,3):box('glass',x*1.05,1.5,20.68,.98,3,.15)
-lettering('K I L N   &   C R O W N',0,4.35,-14.9,.65)
+for x,name in [(-22,'J U N I P E R   B A R'),(22,'T H E   R E S E R V E')]:
+    lettering(name,x,3.85,-20.2,.57)
+for x,name in [(-9,'C A S H I E R'),(9,'R E C E P T I O N')]:
+    for j in range(11):box('brass',x-1.8+j*.36,2.1,17.88,.035,1.45,.045)
+    box('onyx',x,3,17.82,4.5,.56,.25);lettering(name,x,3,18,.31)
+for x in [-6.5,6.5]:
+    box('onyx',x,3,-15.35,.16,5.9,.16)
+    for j in range(3):box('onyx',x,3.8+j*.45,-15.22,.65,.42,.52)
+box('onyx',0,4.35,-15.17,13,.94,.4);lettering('K I L N   &   C R O W N',0,4.35,-14.94,.65)
+for x in [-5,-3,0,3,5]:
+    disk('onyx',x,5.6,-16.6,.24,.24,.35);disk('goldlight',x,5.4,-16.6,.18,.18,.03)
+disk('onyx',-2,.99,-17.5,1.58,.95,.25)
+for px,pz in [(-3,-17.7),(-1,-17.75),(-2,-16.85)]:box('onyx',px,.72,pz,.12,.65,.12)
+box('onyx',-2,1.05,-16.65,2.5,.16,.46)
+for i in range(35):
+    box('ivory',-3.16+i*.068,1.16,-16.55,.062,.055,.28)
+    if i%7 not in (2,6):box('onyx',-3.13+i*.068,1.2,-16.62,.035,.07,.15)
+for x in [2,2.68,3.36]:
+    disk('brass',x,.46,-17.5,.22,.22,.09);box('onyx',x,1.08,-17.5,.045,1.2,.045);box('onyx',x,1.69,-17.5,.2,.075,.075)
 finish('hall')
+for theme in titles: shutil.copyfile(Path(__file__).parent/'textures'/(theme+'.png'),OUT/(theme+'.png'))
 (OUT/'floor.json').write_text(json.dumps(dict(stations=stations,obstacles=solids),separators=(',',':'))+'\n')
 
