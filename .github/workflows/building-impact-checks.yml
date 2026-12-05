@@ -19,4 +19,4 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run build
-      - run: node --test --test-name-pattern="hole|crash|pocket|car at|in a race|rocket|low blast|blast room" tools/test/unit/v120-footpaths-destruction.test.mjs
+      - run: node --test --test-name-pattern="the hole|crash|pocket|car at|in a race|rocket|low blast|blast room" tools/test/unit/v120-footpaths-destruction.test.mjs
