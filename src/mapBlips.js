@@ -5,6 +5,7 @@
 // Plus the pure helpers the atlas's controls use: icons kept from piling on top of each other (the more important one
 // wins and carries a count of what it hides), zooming about a point, picking what's under a finger or a cursor.
 import { COASTAL_BEACHES } from './island.js';
+import { CASINO } from './casino.js';
 import { FARMS } from './farms.js';
 
 // pri: the more important wins where icons would overlap, and is labelled sooner; minS: shown from this zoom (px a
@@ -13,6 +14,7 @@ export const CATS = [
   { key: 'story', label: 'Missions', icon: 'story', pri: 100, minS: 0, label0: 0 },
   { key: 'safe', label: 'Your places', icon: 'nice', pri: 95, minS: 0, label0: 0.02 },
   { key: 'races', label: 'Street races', icon: 'race', pri: 80, minS: 0, label0: 0.03 },
+  { key: 'casino', label: 'Casino', icon: 'casino', pri: 78, minS: 0, label0: 0.03 },
   { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
   { key: 'dealers', label: 'Car dealers', icon: 'dealer', pri: 70, minS: 0, label0: 0.04 },
@@ -71,6 +73,7 @@ export function staticBlips(G) {
       sub: [kind + (V.loop && V.laps > 1 ? ' · ' + V.laps + ' laps' : ''), len, V.prize ? '£' + V.prize.toLocaleString('en-GB') + ' prize' : '', V.custom ? 'your race' : ''].filter(Boolean).join(' · '),
       act: { label: 'Start race', run: () => { G.hud.toggleMap(false); RC.quickStart(V.id); } } });
   }
+  add({id:'kiln-crown',cat:'casino',icon:'casino',...CASINO,big:true,sub:'Rose Kiln Lane · Reading South',act:{label:'Test casino floor',run:()=>{G.hud.toggleMap(false);G.casino.enter();}}});
   // (v0.98) the karting centres (karting.js): there and into a kart from here
   for (const k of G.karting?.list() || []) add({ id: 'kart' + k.id, cat: 'karting', icon: 'kart', x: k.x, z: k.z, name: 'Apex Karting · ' + k.name, big: true,
     sub: [k.indoor ? 'Indoor karting' : 'Outdoor circuit', k.town, Math.round(k.length) + ' m · ' + k.laps + ' laps', '£' + k.price + ' a session'].filter(Boolean).join(' · '),
