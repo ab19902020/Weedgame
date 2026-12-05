@@ -16,6 +16,7 @@ export const CATS = [
   { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
   { key: 'cash', label: 'Cash trucks', icon: 'cash', pri: 78, minS: 0, label0: 0.05, live: true },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
+  { key: 'dealers', label: 'Car dealers', icon: 'dealer', pri: 70, minS: 0, label0: 0.04 },
   { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
   { key: 'drone', label: 'Drone races', icon: 'drone', pri: 62, minS: 0.02, label0: 0.06 },
   { key: 'banks', label: 'Banks', icon: 'bank', pri: 58, minS: 0.03, label0: 0.09 },
@@ -82,6 +83,9 @@ export function staticBlips(G) {
       sub: [c.kind === 'circuit' ? c.laps + ' laps' : 'Sprint to ' + (c.to || 'the next town'), c.prize ? '£' + c.prize + ' prize' : '', best ? 'best ' + Math.floor(best / 60) + ':' + String((best % 60).toFixed(1)).padStart(4, '0') : ''].filter(Boolean).join(' · '),
       act: { label: 'Fly race', run: () => { const why = G.drone?.canDeploy?.(); if (why && why !== 'Already flying') { G.hud.toast(why); return; } G.hud.toggleMap(false); DR.start(c.id); } } });
   }
+  // (v1.3.4) the car dealers (dealers.js): prestige showrooms, approved used, back-street lots
+  for (const d of G.dealers?.list() || []) add({ id: 'dealer' + d.id, cat: 'dealers', icon: { prestige: 'dealer', motors: 'dealer2', lot: 'dealer3' }[d.tier], x: d.x, z: d.z, name: d.name,
+    sub: where(d.kind, d.street, d.area), big: d.tier === 'prestige' });
   for (const g of G.garage?.sites || []) add({ id: 'garage' + g.name, cat: 'garage', icon: 'garage', x: g.x, z: g.z, name: g.name, sub: 'Custom garage · paint, wheels, tuning', big: true });
   for (const a of G.atms?.atms || []) add({ id: 'atm' + a.id, cat: 'atm', icon: 'atm', x: a.x, z: a.z, name: 'Cash machine', sub: a.site?.name ? 'at ' + a.site.name : 'Cash machine' });
   if (G.fuel?.ready) for (const st of G.fuel.stations) add({ id: 'fuel' + (st.name || st.title) + st.x, cat: 'fuel', icon: 'fuel', x: st.x, z: st.z, name: st.title || st.name || 'Petrol station', sub: 'Petrol station · fuel, snacks' });

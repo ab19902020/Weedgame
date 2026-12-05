@@ -72,6 +72,7 @@ export class Brothers {
     if (input.consume('use')) {
       if (!veh && G.boards?.use()) { /* took, rode, stepped off or put down a board */ }
       else if (!veh && G.wanted?.canGiveUp() && !this.nearestVehicle()) G.wanted.giveUp();
+      else if (!veh && G.dealers?.use()) { /* (v1.3.4) a car for sale on a dealer's forecourt: its listing (dealers.js) */ }
       else if(!G.interiors?.use())this.toggleVehicle();
     }
     const a = this.actor[0]; a.look = this.lookFor(); a.visible = !me.vehicle;
@@ -455,7 +456,7 @@ export class Brothers {
     // a front door closer than any car wins the button
     const door = this.G.interiors?.prompt; if (door && door.act === 'enter') bd = Math.min(bd, door.d + 0.5);
     for (const v of this.G.traffic.list) {
-      if (!v.parked || v.hidden || v.occupied) continue;
+      if (!v.parked || v.hidden || v.occupied || v.forSale) continue;   // (v1.3.4: a dealer's car isn't yours till it's paid for)
       // a brother's own car wins when it is within reach
       const d = Math.hypot(v.x - me.x, v.z - me.z) - v.def.W / 2 - (v.owner === me.short ? 3 : 0);
       if (d < bd) { bd = d; best = v; }

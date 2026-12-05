@@ -341,6 +341,7 @@ export class DevMenu {
     const goNear = (label, list, find) => btn(label, () => { const p = nearest(list()); if (!p) return toast('None found'); G.teleport(p.x, p.z); toast((p.name || p.title || label) + ''); }, 'near-' + slug(label), find);
     row('Nearest', [goNear('TechZone', () => G.techShop?.stores || [], 'shop drone fishing'),
       goNear('Custom Garage', () => G.garage?.sites || [], 'garage paint neon custom'),
+      goNear('Car dealer', () => G.dealers?.list() || [], 'dealer showroom forecourt buy car ferrari'),
       goNear('Petrol station', () => G.fuel?.stations || [], 'fuel'),
       goNear('Train station', () => G.transit?.stations || [], 'rail'),
       goNear('Enterable building', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title })), 'interior door')]);
@@ -367,6 +368,7 @@ export class DevMenu {
     locate('Bus stop', () => G.net.busStops.map(([x, z, name]) => ({ x, z, name }))),
     locate('Building entrance', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title }))),
     locate('Custom Garage', () => G.garage?.sites || []),
+    locate('Car dealer', () => G.dealers?.list() || []),
     locate('Petrol station', () => G.fuel.stations || [])]);
 
     // ================================================================ World
