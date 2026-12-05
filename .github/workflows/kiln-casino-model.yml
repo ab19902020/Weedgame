@@ -37,14 +37,14 @@ jobs:
           node --test tools/test/unit/kiln-casino.test.mjs
           python -m http.server 8080 --directory www >/tmp/kiln-http.log 2>&1 &
           CHROME_BIN=$(which google-chrome) node tools/casino/check-floor.mjs
+          CHROME_BIN=$(which google-chrome) node tools/casino/check-entrance.mjs
           mkdir -p docs/casino
-          cp /tmp/kiln-{hall,table}.png docs/casino
+          cp /tmp/kiln-{hall,table,frontage}.png docs/casino
       - name: Commit game assets
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f www/assets/casino art/casino docs/casino
+          git add -f www/assets/casino art/casino docs/casino www/app.js www/worker.js www/kiln-crown.js
           git diff --cached --quiet && exit 0
           git commit -m "Bake Kiln and Crown models with Blender 5.1"
-          git pull --rebase origin feature/kiln-crown-casino
           git push origin HEAD:feature/kiln-crown-casino
