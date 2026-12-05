@@ -203,10 +203,11 @@ export class Emergency {
     const G = this.G;
     for (const car of G.traffic.list) {
       if (car.kind !== 'parked' || car.owner || car.free || car.player || car.burnt || car.burning || Math.hypot(car.x - G.focus.x, car.z - G.focus.z) > 160) continue;
-      // (a crew on its way first, then the fire: an electrical fire, not one that will go up)
-      this._ambient = true; const ok = this.vehicleFire(car); this._ambient = false;
-      if (!ok) continue;
-      G.vfire?.ignite(car, { fuse: Infinity, quiet: true });
+      // (an electrical fire, not one that will go up; v1.4.5: alight first, then rung in. Rung in first, the board
+      // found nothing burning and took it off again: the world's own car fires never got an appliance)
+      if (!G.vfire?.ignite) return false;
+      G.vfire.ignite(car, { fuse: Infinity, quiet: true });
+      this._ambient = true; this.vehicleFire(car); this._ambient = false;
       return true;
     }
     return false;
@@ -1082,6 +1083,27 @@ export class Emergency {
     if (!u || !u.crashed || u.dead || u.burnt || u.player) { if (u) u._shuntT = 0; return; }
     u._shuntT = (u._shuntT || 0) + dt;
     if (u._shuntT > 2.5 && !this.G.carDyn?.loose?.has(u) && !(u.fire && !u.fire.out)) { u.crashed = false; u.hazard = false; u._offLane = true; u._shuntT = 0; }
+  }
+  // (v1.4.5) a crew member shot, or caught in a blast (combat.js): from then on one of the crowd (peds.js), to be hurt,
+  // killed and seen to like anyone else. Their call is dropped where it stands: the rest of the crew run for it, the
+  // appliance is left with its blue lights going, and the attack is radioed in (wanted.js 'crewShot'). Before, the
+  // crews were drawn figures nothing could touch: rounds went through firefighters and paramedics.
+  toPed(a, by = 'player') {
+    if (a._ped) return a._ped;
+    const G = this.G, c = this.calls.find(o => o.crew?.includes(a));
+    const mk = o => { const q = G.peds.adopt(o); Object.assign(q, { y: o.y, hiVis: o.hiVis, uniform: o.uniform, hat: o.hat, crew: c?.service || 'crew', hp: 100 }); o.gone = true; o._ped = q; return q; };
+    const p = mk(a);
+    if (c && !c.attacked) {
+      c.attacked = true;
+      for (const o of c.crew) if (!o.gone) mk(o);
+      const v = c.unit, i = this.calls.indexOf(c);
+      this.end(c, true); if (i >= 0) this.calls.splice(i, 1);
+      if (v && !v.player && !v.dead) Object.assign(v, { parked: true, v: 0, target: null, siren: false, lightsOnly: true, occupied: false, status: 'abandoned', retiredCrew: true, persistent: false });
+      G.peds.disturb?.(a.x, a.z, 45, 'gun');
+      G.events?.emit?.('crewShot', { p, x: a.x, z: a.z, service: c.service, by });
+    }
+    this.actors = this.actors.filter(o => !o.gone);
+    return p;
   }
   end(c, abandoned) {
     const G = this.G, v = c.unit;

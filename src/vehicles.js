@@ -26,10 +26,11 @@ export const MODELS = {
   estate: { L: 4.75, W: 1.8, H: 1.5, wb: 2.8, wr: 0.32, prof: 'estate', max: 120, mass: 1500 },
   suv: { L: 4.45, W: 1.85, H: 1.66, wb: 2.65, wr: 0.36, prof: 'suv', max: 100, mass: 1700 },
   van: { L: 5.3, W: 2.02, H: 2.35, wb: 3.3, wr: 0.34, prof: 'van', max: 60, mass: 2200 },
-  ambulance: { L:5.3,W:2.02,H:2.55,wb:3.3,wr:.35,prof:"van",max:5,mass:3600,livery:3 },
+  ambulance: { L:5.3,W:2.02,H:2.55,wb:3.3,wr:.35,prof:"van",max:10,mass:3600,livery:3 },   // (v1.4.5: room for every crew out at once, and parked ones)
   // (v0.99.3) the fire engine: the project owner's supplied model, painted as a Green County Fire & Rescue pump
   // (www/vehicles/fireengine.*, tools/vehicles/bake-fireengine.py): keeps its own livery; its roof lamps are blue beacons
-  fire: { L: 7.6, W: 2.35, H: 2.86, wb: 3.96, wr: 0.57, wx: 0.19, track: 1.99, prof: 'van', max: 3, mass: 8000, pack: 'fire', like: 'van', set: 'fireengine', keepTex: true, noTraffic: true },
+  // (v1.4.5: the brigade sends up to five; at three, the fourth and fifth came with only their blue lights drawn)
+  fire: { L: 7.6, W: 2.35, H: 2.86, wb: 3.96, wr: 0.57, wx: 0.19, track: 1.99, prof: 'van', max: 9, mass: 8000, pack: 'fire', like: 'van', set: 'fireengine', keepTex: true, noTraffic: true },
   police: { L: 4.75, W: 1.8, H: 1.5, wb: 2.8, wr: 0.32, prof: 'estate', max: 16, mass: 1550, livery: 1 },
   hothatch: { L: 4.28, W: 1.79, H: 1.45, wb: 2.63, wr: 0.33, prof: 'hatch', max: 40, mass: 1350 },
   coupe: { L: 4.64, W: 1.83, H: 1.38, wb: 2.81, wr: 0.34, prof: 'saloon', max: 30, mass: 1550 },

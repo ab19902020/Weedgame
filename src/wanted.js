@@ -1,6 +1,9 @@
 // The police after you, at the level of GTA V's wanted system (Thames Valley-flavoured).
 //
-// What brings them: only killing someone. Gunfire, a fight, a robbery, a nicked car or a knock with the car doesn't.
+// What brings them: killing someone, shooting a firefighter or a paramedic, shots fired or an explosion in a built-up
+// place, and only when someone sees it (or hears it close by in town) and rings it in, or police see it themselves;
+// a body nobody saw fall is rung in when someone comes across it (v1.4.5). A gun going off in the woods or the fields
+// is nobody's business. A fight, a robbery, a nicked car or a knock with the car doesn't bring them.
 // A killing seen by an officer or a police car puts them straight on to you; one seen by the public is phoned in
 // (999) a few seconds later and they come to where it happened. Stars: one for a killing and one more for each after
 // (two for an officer); shooting at the police adds one. Up to four stars they're out to stop you, not kill you:
@@ -36,7 +39,8 @@ import { TaserFx } from './taser.js';
 const STATIONS = [['Reading police station', -7804, -2221], ['Loddon Valley police station', -4205, 932], ['Wokingham police station', 2183, 2325], ['Bracknell police station', 8301, 1991]];
 const HOSPITALS = [['the Royal Berkshire Hospital', -6540, -1816], ['Wokingham Hospital', 1410, 2771]];
 const SEE_CAR = 110, SEE_FOOT = 75;      // how far a car crew / an officer on foot sees you, with a clear line (m)
-const DRIVE_R = 75, ROAD_R = 220;        // closer than this (with a clear line) a car drives straight at you; further, back to the roads
+// (v1.4.5: 75 → 110 m: a car with a clear line takes the wheel sooner, rather than trailing round the lanes behind you)
+const DRIVE_R = 110, ROAD_R = 240;       // closer than this (with a clear line) a car drives straight at you; further, back to the roads
 const CARS = [0, 1, 2, 3, 4, 7];         // cars in the operation, by stars (five: everything they've got)
 const JOBS = ['pit', 'block', 'tail', 'pit', 'ram', 'block'];
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -60,8 +64,17 @@ export class Wanted {
       this.copShotAt = G.time; const me = G.brothers.me;
       this.setLevel(this.level ? this.level + 1 : 2, 'Shots fired at police'); this.spotted(me);
     });
-    // (v0.90) the other crimes the public rings in: shots fired in the street, and anything you blow up
-    G.events.on('gunfire', e => this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'));
+    // (v0.90) the other crimes the public rings in: shots fired in the street, and anything you blow up. (v1.4.5) A gun
+    // going off out in the country, a wood or the fields, is nobody's business (it's shooting season): only in a
+    // built-up place, with someone there to hear it, does it get rung in
+    G.events.on('gunfire', e => { if (this.builtUp(e.x, e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); else if (this.policeSee(e.x, 1.5 + (G.tiles.ground(e.x, e.z) ?? 0), e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); });
+    // (v1.4.5) a firefighter or a paramedic shot at their work: their crewmates radio it in at once
+    G.events.on('crewShot', e => {
+      if (e.by !== 'player') return;
+      const what = e.service === 'fire' ? 'a firefighter shot' : 'a paramedic shot';
+      if (this.level) { this.setLevel(this.level + 1, `Police: ${what} — every unit is on to you`); this.spotted(G.brothers.me); return; }
+      this.reports.push({ at: G.time + 2 + Math.random() * 2, x: e.x, z: e.z, level: 2, road: G.roadName(e.x, e.z), what });
+    });
     G.events.on('explosion', e => { if (e.by === 'player') this.crime(e.x, e.z, 1, 'an explosion', 140, 3, 'explosion'); });
   }
   get active() { return this.level > 0; }
@@ -82,6 +95,27 @@ export class Wanted {
     // the public: someone who saw or heard it rings 999
     this.crime(p.x, p.z, next, 'a killing', 90, 4, 'kill', p);
   }
+  // (v1.4.5) a built-up place (houses, shops, streets with pavements round about), where a shot is heard and rung in;
+  // anywhere else (woods, fields, the moor) it's taken for someone out shooting
+  builtUp(x, z) {
+    const T = this.G.tiles; if (!T?.landcover) return true;
+    let town = 0;
+    for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8, r = k % 2 ? 35 : 70, c = T.landcover(x + Math.cos(a) * r, z + Math.sin(a) * r);
+      if (c === 3 || c === 2 || c === 8 || c === 11 || c === 12) town++;
+    }
+    return town >= 3;
+  }
+  // (v1.4.5) a witness: someone about (not hurt, not the victim) close enough, and with a clear line to it (or, in a
+  // built-up place, close enough to hear the shots)
+  witnesses(x, z, r, victim, hear = 0) {
+    const G = this.G, gy = G.tiles.ground(x, z) ?? 0;
+    return G.peds.list.filter(q => {
+      if (q === victim || q.dead || q.officer || q.carried || q.gone || q.mode === 'inCar') return false;
+      const d = Math.hypot(q.x - x, q.z - z);
+      return d < hear || (d < r && this.los(q.x, q.y + 1.6, q.z, x, gy + 1.2, z));
+    });
+  }
   // (v0.90) a crime at (x, z) worth `level` stars: police who can see it act at once; otherwise someone within `r` m
   // (or anyone at all about the place, a little later) rings it in after about `delay` s. Out in the empty country
   // nobody may hear, but now and then someone does
@@ -91,11 +125,34 @@ export class Wanted {
     if (this.policeSee(x, 1.5 + (G.tiles.ground(x, z) ?? me.y), z) || this.policeSee(me.x, me.y + 1.5, me.z)) { this.setLevel(level, `Police: ${what} — they’re on to you`); this.spotted(me); return; }
     if (this.reports.some(q => q.level >= level && q.at > G.time)) return;   // (already being rung in)
     if (kind !== 'kill' && G.time - (this.crimeAt?.[kind] ?? -99) < 25) return; (this.crimeAt ||= {})[kind] = G.time;
-    const w = G.peds.list.filter(q => q !== victim && !q.dead && !q.officer && !q.carried && Math.hypot(q.x - x, q.z - z) < r);
+    // (v1.4.5) only a real witness rings it in: someone who saw it, or (in a built-up place) heard the shots near by.
+    // Before, with nobody about, an unseen someone rang it in one time in three wherever you were: a shot in a wood
+    // brought the police. A killing nobody saw is found later, when someone comes across the body (bodies())
+    const town = this.builtUp(x, z), w = this.witnesses(x, z, r, victim, town && kind !== 'explosion' ? r * 1.6 : town ? r * 2.5 : 0);
     let at = delay + Math.random() * delay;
-    if (!w.length) { const anyone = G.peds.list.some(q => q !== victim && !q.dead && Math.hypot(q.x - x, q.z - z) < r * 2.5); if (!anyone && Math.random() > 0.35) return; at += 5 + Math.random() * 7; }
-    else { const caller = w[Math.floor(Math.random() * w.length)]; if (!caller.reactT || caller.reactPose !== 'flee') { caller.reactT = 0; caller.phoneT = 10; } }
+    if (!w.length) {
+      if (kind === 'kill' && victim) (this.found ||= []).push({ p: victim, x, z, level, what, t: G.time });
+      return;
+    }
+    const caller = w[Math.floor(Math.random() * w.length)]; if (!caller.reactT || caller.reactPose !== 'flee') { caller.reactT = 0; caller.phoneT = 10; }
+    if (Math.hypot(caller.x - x, caller.z - z) > r) at += 4 + Math.random() * 5;   // (heard it, not saw it: a little longer)
     this.reports.push({ at: G.time + at, x, z, level, road: G.roadName(x, z), what });
+  }
+  // (v1.4.5) a body nobody saw fall: once someone comes by and sees it (a few minutes at most; it's taken away or
+  // left far behind), they ring it in, and the police come to where it lies, not to you
+  bodies(dt) {
+    const G = this.G, F = this.found; if (!F?.length || (this.bodyT = (this.bodyT || 0) - dt) > 0) return;
+    this.bodyT = 1;
+    for (let i = F.length - 1; i >= 0; i--) {
+      const b = F[i];
+      if (b.p.gone || b.p.carried || G.time - b.t > 300 || this.level) { F.splice(i, 1); continue; }
+      if (G.time - b.t < 8) continue;
+      const w = this.witnesses(b.p.x, b.p.z, 22, b.p);
+      if (!w.length) continue;
+      F.splice(i, 1);
+      const q = w[0]; q.reactT = 0; q.phoneT = 10;
+      this.reports.push({ at: G.time + 6 + Math.random() * 6, x: b.p.x, z: b.p.z, level: b.level, road: G.roadName(b.p.x, b.p.z), what: 'a body found' });
+    }
   }
   setLevel(n, msg) {
     n = clamp(n, 0, 5); if (n <= this.level) return;
@@ -122,6 +179,7 @@ export class Wanted {
       this.setLevel(Math.max(r.level, this.level + (first ? 0 : 1)), `999 call: ${r.road ? what + ' on ' + r.road : what} — police on the way`);
       if (first) { this.last.x = r.x; this.last.z = r.z; this.phase = 'search'; this.searchT = 0; this.unseen = 99; }
     }
+    this.bodies(dt);
     this.health(dt, me);
     if (this.hold) this.holdStep(dt, me, car);
     this.effects(dt);
@@ -141,9 +199,10 @@ export class Wanted {
     }
     if (!this.hold || this.hold.kind === 'stun' || this.hold.kind === 'surrender') {
       this.bringIn(dt, me, car);
-      const T = this.targetOf(me, car);
+      const T = this.lastT = this.targetOf(me, car);
       this.watch(dt, T); if ((this.planT = (this.planT || 0) - dt) <= 0) { this.planT = 0.5; this.plan(T); }
       for (const u of this.units.slice()) this.unit(u, dt, T, me, car);
+      this.relieve(dt, T);
       for (const o of this.foot.slice()) this.officer(o, dt, T, me, car);
       this.stingers(dt, T, car);
       this.arrest(dt, me, car);
@@ -202,11 +261,33 @@ export class Wanted {
     const v = free[0] || this.spawnCar(ax, az);
     if (v) this.recruit(v);
   }
-  // a response car on a road 200-380 m away, somewhere you can't see it arrive
+  // (v1.4.5) a car left far behind (you outran it, or it's stuck on the far side of the river) stands down, out of
+  // sight, and control sends one from up the road instead: a chase you can stretch, but not one you win by speed alone
+  relieve(dt, T) {
+    if (this.phase !== 'active' || (this.reliefT = (this.reliefT || 0) - dt) > 0) return;
+    this.reliefT = 1;
+    const G = this.G;
+    for (const u of this.units.slice()) {
+      if (!u.law || u.law.mode === 'stop' || u.law.out?.length) continue;
+      const d = Math.hypot(u.x - T.x, u.z - T.z);
+      u.law.farT = d > 520 ? (u.law.farT || 0) + 1 : 0;
+      if (u.law.farT < 6) continue;
+      if (this.cam?.visible(u.x, (u.y || 0) + 1, u.z, 3) && Math.hypot(u.x - G.camera.position.x, u.z - G.camera.position.z) < 300) continue;
+      u.siren = false; u.loud = false; u.boost = 0; u.chase = 1; u.law = null; u.status = 'standdown';
+      G.traffic.retire(u);
+      const i = this.units.indexOf(u); if (i >= 0) this.units.splice(i, 1);
+      const j = G.police.units.indexOf(u); if (j >= 0) G.police.units.splice(j, 1);
+      this.spawnT = Math.min(this.spawnT || 0, 1);
+      break;
+    }
+  }
+  // a response car on a road 200-380 m away, somewhere you can't see it arrive (v1.4.5: when you're going quickly,
+  // mostly somewhere up the road ahead of you, so it comes the other way to meet you rather than chasing from behind)
   spawnCar(x, z) {
-    const G = this.G, net = G.net;
+    const G = this.G, net = G.net, T = this.lastT;
+    const fast = this.phase === 'active' && T && T.sp > 12, ha = fast ? Math.atan2(T.vz, T.vx) : 0;
     for (let tries = 0; tries < 14; tries++) {
-      const a = Math.random() * Math.PI * 2, r = 200 + Math.random() * 180;
+      const a = fast && tries < 9 ? ha + (Math.random() - 0.5) * 1.6 : Math.random() * Math.PI * 2, r = (fast ? 260 : 200) + Math.random() * 180;
       const n = net.nearest(x + Math.cos(a) * r, z + Math.sin(a) * r, 120, e => (net.flags[e] & 16) && !/motorway|service|track|footway|path|cycle|pedestrian|steps/.test(net.classes[net.cls[e]]));
       if (!n) continue;
       const gy = G.tiles.ground(n.x, n.z, 60); if (gy == null) continue;
@@ -238,7 +319,9 @@ export class Wanted {
     const d = Math.hypot(tx - u.x, tz - u.z);
     if (L.mode === 'stop') { this.stopped(u, dt, T, me, car, d); return; }
     if (L.mode === 'road') {
-      u.siren = true; u.loud = true;
+      u.siren = true; u.loud = true; u.boost = 0;
+      // (v1.4.5) on the roads to you: a response driver pushes harder the further off it is (traffic.js reads this)
+      u.chase = this.phase === 'active' ? (d > 260 ? 1.25 : d > 120 ? 1.12 : 1) : 0.85;
       // shunted by traffic on the way in: shake it off and carry on (traffic.js would leave a crashed car standing)
       if (u.crashed || G.carDyn.loose.has(u)) { u.crashed = false; u.hazard = false; G.carDyn.loose.delete(u); }
       // you're on foot somewhere the roads don't reach (a precinct, a park, between the houses): once the car stops
@@ -396,6 +479,13 @@ export class Wanted {
     } else {
       want = d > 40 ? 20 : 11;
     }
+    // (v1.4.5) a long way back from you: drive it like they mean it, flat out to close the gap (a hard-driven,
+    // lightly-loaded response car has more go in it than the cruise in its spec sheet: a little extra shove)
+    u.boost = 0;
+    if (T.car && !T.search && d > 40) {
+      want = Math.max(want, T.sp + clamp((d - 40) * 0.3, 4, 18));
+      if (d > 70 && Math.abs(sp) > 8) u.boost = clamp((d - 70) / 120, 0.2, 0.6);
+    } else if (!T.car && !T.search && d > 60) want = Math.max(want, clamp(d * 0.4, 0, 30));
     void hb;
     // steer for the aim point; feel ahead for walls; ease off for sharp turns
     let err = wrap(Math.atan2(az - u.z, ax - u.x) - h);
@@ -426,7 +516,7 @@ export class Wanted {
       if (a < 1 || a > reachV || Math.abs(l) > (v.def?.W || 2) / 2 + u.def.W / 2 + 0.6) continue;
       out.slow = Math.min(out.slow, Math.max(2, (a - 4) * 0.7)); out.steer += l > 0 ? -0.35 : 0.35;
     }
-    const reach = clamp(Math.abs(sp) * 0.9, 6, 22);
+    const reach = clamp(Math.abs(sp) * 0.9, 6, 32);   // (v1.4.5: further ahead at pursuit speeds)
     const blocked = (a, r) => { const x = u.x + Math.cos(h + a) * r, z = u.z + Math.sin(h + a) * r; return G.tiles.insideBuilding(x, z, u.y + 1); };
     const c = blocked(0, reach * 0.6) || blocked(0, reach), l = blocked(-0.42, reach * 0.8), r = blocked(0.42, reach * 0.8);
     if (l && !r) out.steer += 0.6; else if (r && !l) out.steer -= 0.6;
@@ -436,7 +526,7 @@ export class Wanted {
   // ---------------------------------------------------------------- officers
   deploy(u) {
     const G = this.G, L = u.law;
-    L.mode = 'stop'; u.parked = true; u.driven = false; u.v = 0; u.sp = 0; u.lightsOnly = true; u.siren = false;
+    L.mode = 'stop'; u.parked = true; u.driven = false; u.v = 0; u.sp = 0; u.boost = 0; u.lightsOnly = true; u.siren = false;
     if (u.ph) { u.ph.vx = u.ph.vz = u.ph.w = 0; }
     G.audio?.play?.('Car_Door_Open', u.x, u.y + 1, u.z, 0.4);
     const rx = -Math.sin(u.heading), rz = Math.cos(u.heading);
@@ -790,7 +880,7 @@ export class Wanted {
     if (this.hold && (this.hold.kind === 'surrender' || this.hold.kind === 'stun')) { G.brothers.actor[G.brothers.active].down = 0; this.hold = null; }
     this.clearBlock();
     for (const u of this.units) {
-      const L = u.law; u.law = null;
+      const L = u.law; u.law = null; u.boost = 0; u.chase = 1;
       for (const o of L?.out || []) o.gone = true;
       if (u.driven && !this.toRoads2(u)) { G.traffic.retire(u); const i = G.police.units.indexOf(u); if (i >= 0) G.police.units.splice(i, 1); continue; }
       u.parked = false; u.siren = false; u.lightsOnly = false; u.status = 'patrol'; u.dest = G.police.beatNode(u); u.occupied = false;

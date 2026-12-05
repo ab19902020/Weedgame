@@ -277,7 +277,7 @@ export class Combat {
   aiming(i = this.G.brothers.active) { const s = this.s[i]; return !!s.aimHeld; }
   candidates(i, range) {
     const G = this.G, B = G.brothers, me = B.b[i], yaw = B.cam.yaw + Math.PI, fx = Math.cos(yaw), fz = Math.sin(yaw), out = [];
-    for (const p of G.peds.list) {
+    for (const p of G.emergency?.actors?.length ? [...G.peds.list, ...G.emergency.actors] : G.peds.list) {   // (v1.4.5: the crews at work too)
       if (p.dead || p.gone || p.alpha < 0.5) continue;
       const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d < 0.8 || d > range || Math.abs(p.y - me.y) > 8) continue;
       const ang = Math.acos(clamp((dx * fx + dz * fz) / d, -1, 1)); if (ang > 1.1) continue;
@@ -339,7 +339,8 @@ export class Combat {
       s.lockT += dt;
       const range = Math.min(w.range, w.zoom ? 160 : 70), d = Math.hypot(L.x - me.x, L.z - me.z);
       // gone, out of range, or out of sight for a second: on to the next. Down and dead: a moment, then the next
-      if (L.gone || !G.peds.list.includes(L) || d > range) this.acquire(i, w);
+      if (L.gone && L._ped && !L._ped.gone) s.lock = L._ped;   // (a crew member shot: now one of the crowd, still locked on)
+      else if (L.gone || (!G.peds.list.includes(L) && !G.emergency?.actors?.includes(L)) || d > range) this.acquire(i, w);
       else if (L.dead) { s.deadT = (s.deadT || 0) + dt; if (s.deadT > 0.45) { s.deadT = 0; this.acquire(i, w); } }
       else { if ((s.losT = (s.losT || 0) - dt) <= 0) { s.losT = 0.25; s.lostT = this.clearTo(_b.set(me.x, me.y + 1.45, me.z), L) ? 0 : (s.lostT || 0) + 0.25; } if (s.lostT > 1) this.acquire(i, w); }
     } else if ((s.reacq = (s.reacq || 0) - dt) <= 0) { s.reacq = 0.3; this.acquire(i, w); }
@@ -649,6 +650,8 @@ export class Combat {
     const gy = G.tiles.ground(pos.x, pos.z, pos.y + 1);
     if (gy != null) this.fx.hole(new THREE.Vector3(pos.x, gy + 0.02, pos.z), UP, radius * 0.28, [0.06, 0.05, 0.05]);
     G.wildlife?.blast?.(pos, radius * 1.1);   // (v1.2.8 the animals too)
+    // (v1.4.5) the fire and ambulance crews caught in it are in the crowd from now on, hurt with everyone else
+    for (const a of [...(G.emergency?.actors || [])]) if (!a.gone && Math.hypot(a.x - pos.x, a.z - pos.z) < radius) G.emergency.toPed(a);
     // Blast damage to NPCs (snapshot list so deaths/bails never mutate during iteration)
     for (const p of [...(G.peds?.list || [])]) {
       if (p.gone) continue;
@@ -748,6 +751,13 @@ export class Combat {
       else { A = _a.set(p.x, p.y + 0.2, p.z); Bv = _b.set(p.x, p.y + 1.62, p.z); }
       const t = raySegment(o, d, A, Bv, r);
       if (t != null && t < best.t) best = { kind: 'ped', t, ped: p };
+    }
+    // (v1.4.5) the fire and ambulance crews at work (emergency.js): hit, they become one of the crowd (impact)
+    for (const p of G.emergency?.actors || []) {
+      if (p.gone || p.visible === false) continue;
+      const dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz > (best.t + 1) ** 2) continue;
+      const t = raySegment(o, d, _a.set(p.x, p.y + 0.2, p.z), _b.set(p.x, p.y + 1.62 * (p.look?.h || 1), p.z), 0.28);
+      if (t != null && t < best.t) best = { kind: 'ped', t, ped: p, crew: true };
     }
     // (v1.2.8) animals: dogs, cats, deer, cattle, birds on the ground or on the wing
     { const h = G.wildlife?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'animal', t: h.t, a: h.a }; }
@@ -865,6 +875,7 @@ export class Combat {
         break;
       }
       case 'ped': {
+        if (hit.crew) { const q = G.emergency?.toPed?.(hit.ped, w.by ?? 'player'); if (!q) break; hit.ped = q; }
         // where it hit them: the head, the body, an arm (out to the side at chest height) or the legs; and
         // whether it came from behind (the round travelling the way they face)
         const ped = hit.ped, rel = p.y - ped.y, hf = (ped.heading || 0) + (ped.pose === 'flee' ? Math.PI : 0);

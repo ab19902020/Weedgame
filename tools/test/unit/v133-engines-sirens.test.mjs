@@ -40,7 +40,7 @@ test('sirens are heard only from units after you or headed to a fire you started
   assert.match(read('src/wanted.js'), /v\.siren = true; v\.loud = true;/);
   const e = read('src/emergency.js');
   assert.match(e, /c\.unit\.loud = !f\.ambient/);
-  assert.match(e, /this\._ambient = true; const ok = this\.vehicleFire\(car\)/);
+  assert.match(e, /this\._ambient = true; this\.vehicleFire\(car\); this\._ambient = false/);
   assert.match(read('src/police.js'), /v\.siren = urgent; v\.loud = false;/);
 });
 

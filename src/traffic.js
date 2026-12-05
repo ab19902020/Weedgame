@@ -515,7 +515,10 @@ export class Traffic {
     const net = this.net, e = v.h >> 1, L = net.len[e];
     this.extend(v);
     let vmax = Math.max(4, (net.speed[e] / 3.6) * (v.v0f || 1) * (v.siren ? 1.35 : 1)) * (v.slow || 1);
-    if (v.citySpeed) vmax = Math.min(vmax,v.citySpeed);
+    // (v1.4.5) a police car in pursuit on the lanes isn't held to a 35% margin over the limit: it goes as fast as the
+    // road allows (bends still slow it, below), and faster the further it is from you (wanted.js sets v.chase)
+    if (v.siren && v.law?.mode === 'road') vmax = Math.max(vmax * 1.45, 22 * (v.slow || 1)) * (v.chase || 1);
+    else if (v.citySpeed) vmax = Math.min(vmax,v.citySpeed);
     if (v.wanderP != null && !v.siren && !v.busData) vmax *= 1 + 0.035 * Math.sin((this.clock || 0) * 0.45 + v.wanderP * 1.7);
     // Natural mid-edge road curvature speed adaptation: ease off into bends and accelerate smoothly out
     if (v.near && L > 18 && v.v > 5) {
