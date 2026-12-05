@@ -121,6 +121,14 @@ export class Brothers {
       const ddx = nx - v.x, ddz = nz - v.z; if (ddx * ddx + ddz * ddz > 64 || me.y - (v.y || 0) > 1.6) continue;
       [nx, nz] = pushFromBox(nx, nz, 0.3, v);
     }
+    // Stay on the loaded side of a streaming boundary. Open water has its own
+    // surface; an outstanding mapped tile has neither a reliable roof nor a floor.
+    if (!IN && !me.swimming && G.tiles.exists && !G.tiles.tileAt(nx, nz)) {
+      const key = G.tiles.key(Math.floor(nx / 256), Math.floor(nz / 256));
+      if (G.tiles.exists.has(key) || G.tiles.island?.isCoastTile(key)) {
+        nx = me.x; nz = me.z;
+      }
+    }
     const gy = IN ? IN.floorAt(nx, nz, me.y) : PK ? PK.floor(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
     if (me.swimming && lvl != null) {
       // float with the head just out of the water; climbing out happens when the bed shelves up
@@ -128,7 +136,7 @@ export class Brothers {
       me.y += (target - me.y) * Math.min(1, dt * 6);
     } else if (PK && (PK.ownsHeight || (!IN && PK.vertical(me, gy, dt)))) {
       // (climbing, or in the air: parkour.js has his height)
-    } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy > me.y ? me.y + (gy - me.y) * Math.min(1, dt * 14) : gy; }
+    } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy; }
     const mv = Math.hypot(nx - me.x, nz - me.z);
     me.x = nx; me.z = nz;
     const sp = mv / Math.max(dt, 1e-3);
@@ -521,3 +529,4 @@ function pushFromBox(x, z, r, v) {
   if (px < pz) ox = Math.sign(lx) * px; else oz = Math.sign(lz) * pz;
   return [x + ox * c - oz * s, z + ox * s + oz * c];
 }
+
