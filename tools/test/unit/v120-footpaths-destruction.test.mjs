@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three/webgpu';
-import { jagHalfW, jagTop, outline, inBreach, breachSize, pocketContact, FREE, BREACH_SPEED } from '../../../src/breachShape.js';
+import { blastR, jagHalfW, jagTop, outline, inBreach, breachSize, pocketContact, FREE, BREACH_SPEED } from '../../../src/breachShape.js';
 import { BuildingDamage } from '../../../src/buildingDamage.js';
 import { CarDynamics } from '../../../src/carPhysics.js';
 import { MODELS } from '../../../src/vehicles.js';
@@ -278,5 +278,22 @@ test('blast room geometry stays behind the walls near a corner', () => {
     const al = pos.getX(i), ac = pos.getZ(i);
     const x = b.cx + b.tx * al + b.nx * ac, z = b.cz + b.tz * al + b.nz * ac;
     assert.ok(x > 10 && x < 20 && z > -5 && z < 5 && pos.getY(i) < 5.6);
+  }
+});
+
+test('rocket blast profiles have distinct dominant fracture patterns', () => {
+  for (const [seed, expected] of [[0.15,2], [0.5,3], [0.85,4]]) {
+    const amplitude = frequency => {
+      let x = 0, y = 0;
+      for (let i=0; i<128; i++) {
+        const angle = 2*Math.PI*i/128, r = blastR(angle,seed)-1;
+        x += r*Math.cos(frequency*angle);
+        y += r*Math.sin(frequency*angle);
+      }
+      return Math.hypot(x,y);
+    };
+    for (const frequency of [2,3,4]) {
+      if (frequency !== expected) assert.ok(amplitude(expected) > 2*amplitude(frequency));
+    }
   }
 });

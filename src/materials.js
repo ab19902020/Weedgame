@@ -32,10 +32,10 @@ const nz = (p, scale) => texture(noiseTex, p.mul(scale));
 // one (1 within a car's width of it, for the windows it cracked)
 // (v1.2.2) w: soot round a hole a rocket blew (C.w: 0 / 1 a car's, 2 a blast's round hole up the wall, 3 one to the ground)
 // Mirror jagTop and blastR in breachShape.js for both the rim and the brick cutout.
-const lintelProfile = (q, s) => select(s.lessThan(1/3), float(1).sub(min(q.mul(q), 1.4).mul(0.24)),
-  select(s.lessThan(2/3), clamp(q, -1, 1).mul(0.19).add(0.91), select(abs(q).lessThan(0.42), float(0.76), float(0.99))));
+const lintelProfile = (q, s) => sel(s.lessThan(1/3), float(1).sub(min(q.mul(q), 1.4).mul(0.24)),
+  sel(s.lessThan(2/3), clamp(q, -1, 1).mul(0.19).add(0.91), sel(abs(q).lessThan(0.42), float(0.76), float(0.99))));
 const blastRadius = (th, s) => {
-  const lobes = select(s.lessThan(1/3), float(2), select(s.lessThan(2/3), float(3), float(4)));
+  const lobes = sel(s.lessThan(1/3), float(2), sel(s.lessThan(2/3), float(3), float(4)));
   return cos(th.mul(lobes).add(s.mul(8))).mul(0.19).add(sin(th.mul(11).add(s.mul(90))).mul(0.065)).add(0.97);
 };
 const breachAt = p => Fn(() => {
