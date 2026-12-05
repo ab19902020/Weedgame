@@ -14,6 +14,8 @@
 //     motion taken out entirely, the hips pinned where they start, and print the path they took (forward and up, in
 //     metres, 16 steps) for parkour.js to move the character along, so feet and hands stay where the clip puts them.
 //  3. Drops redundant keyframes and re-encodes the texture as a 1024 px JPEG.
+// Then run tools/characters/settle-shoulders.mjs on the result (v1.3.5): it takes the shrug out of the brisk walk
+// (walk_fast), its clavicles lowered and its neck and head carried as in the walk.
 import { NodeIO } from '@gltf-transform/core';
 import { resample, prune, dedup, textureCompress } from '@gltf-transform/functions';
 import sharp from 'sharp';
