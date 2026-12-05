@@ -47,3 +47,39 @@ test('walking indoors: the skatepark check is skipped with null, not false (fals
   assert.doesNotMatch(p, /const SP = !IN && G\.skatepark/);
   assert.match(p, /const SP = IN \? null : G\.skatepark/);
 });
+
+// ---- (v1.4.0) flips you can land, tricks pulled in for you, the commentary out of the way, quicker rivals
+import { mxTakeoff, mxAir, mxLand, MX_G, TRICK_BIT } from '../../../src/mxTricks.js';
+// a jump with T seconds of air: stick held (lean) until the flip's past half way, then let go (or held all the way)
+function jump(T, lean, { assist = 0.75, holdAll = false, tricks = 0 } = {}) {
+  const m = {}, vy0 = MX_G * T / 2, dt = 1 / 60;
+  mxTakeoff(m, vy0, 13, 0.4, { throttle: 1, assist, jump: 1 }, null);
+  let t = 0, vy = vy0;
+  while (t < T) {
+    const toLand = T - t, go = holdAll || Math.abs(m.rot || 0) < Math.PI * 0.75;
+    mxAir(m, { lean: go ? lean : 0, throttle: 1, assist, tricks }, dt, 0, toLand);
+    vy -= MX_G * dt; t += dt;
+  }
+  return mxLand(m, 0, vy, 13);
+}
+test('a backflip and a front flip go all the way round on a venue jump\'s air, and land', () => {
+  for (const T of [1.15, 1.3, 1.5]) {
+    const b = jump(T, -1), f = jump(T, 1);
+    assert.equal(b.flips, 1, `backflip ${T}`); assert.notEqual(b.grade, 'crash', `backflip ${T} ${b.why} ${b.e}`); assert.ok(b.labels.includes('Backflip'));
+    assert.equal(f.flips, 1, `front flip ${T}`); assert.notEqual(f.grade, 'crash', `front flip ${T} ${f.why} ${f.e}`); assert.ok(f.labels.includes('Front Flip'));
+    assert.ok(b.points >= 500 && f.points >= 650);
+  }
+});
+test('with the assists on a trick held into the ground is pulled in in time; on Realistic it is still yours to', () => {
+  const easy = jump(1.2, 0, { tricks: TRICK_BIT.superman, holdAll: true });
+  assert.notEqual(easy.grade, 'crash'); assert.ok(easy.labels.includes('Superman'));
+  const real = jump(1.2, 0, { tricks: TRICK_BIT.superman, holdAll: true, assist: 0 });
+  assert.equal(real.grade, 'crash');
+});
+test('the commentary sits under the minimap, not over the riding; the rivals are quicker on the dirt', () => {
+  const css = src('www/hud.css');
+  assert.match(css, /#mxHud \.mxLive \{ position: absolute; top: calc\(var\(--mini-size/);
+  assert.match(css, /#mxHud \.mxPop \{ position: absolute; top: calc\(var\(--mini-size/);
+  const r = src('src/racing.js');
+  assert.match(r, /V\.mx\?\.76:\.88/); assert.match(r, /V\.mx \? \.54/); assert.match(r, /MX \? tier\.brakeG \* 0\.9/);
+});

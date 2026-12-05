@@ -79,10 +79,11 @@ export function prepare(V) {
     const ab = Math.hypot(X[b] - X[a], Z[b] - Z[a]), bc = Math.hypot(X[c] - X[b], Z[c] - Z[b]), ca = Math.hypot(X[a] - X[c], Z[a] - Z[c]);
     const area2 = Math.abs((X[b] - X[a]) * (Z[c] - Z[a]) - (Z[b] - Z[a]) * (X[c] - X[a]));
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;           // curvature = 1 / circumradius
-    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.68:.88) * G0 / Math.max(k, 1e-4)));
+    // (v1.4.0: a motocross line at 0.76 g round its berms, not 0.68: the rivals lean into the dirt as you can)
+    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.76:.88) * G0 / Math.max(k, 1e-4)));
   }
   if (V.mx) mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop);
-  const brake = (V.mx ? .48 : V.kart ? 0.5 : 0.72) * G0;   // (a kart brakes on its back wheels alone)
+  const brake = (V.mx ? .54 : V.kart ? 0.5 : 0.72) * G0;   // (v1.4.0: a scrambler's .48 to .54: later into the berms)   // (a kart brakes on its back wheels alone)
   for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
     const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(X[j] - X[i], Z[j] - Z[i]));
     VMAX[i] = Math.min(VMAX[i], Math.sqrt(VMAX[j] * VMAX[j] + 2 * brake * ds));
@@ -747,11 +748,11 @@ export class Racing {
       this.placeCar(v, slot[0], slot[1], slot[2], K ? V.Y[slot[3]] : null);
       const jitter = (Math.random() - 0.5) * 0.02;
       // (v1.3.5) a rider's skill in the air (mxMotion.js: how true it lands, how often it whips): from its tier
-      if (MX) v._mxSkill = clamp((tier.skill + jitter - 0.9) / 0.24, 0.1, 1);
+      if (MX) v._mxSkill = clamp((tier.skill + jitter + 0.04 - 0.9) / 0.24, 0.25, 1);   // (v1.4.0: a step up on the dirt)
       // (and on the dirt it plans its braking a little gentler, so earlier: a bike in the air over whoops or a jump's
       // landing can't brake at all, and one that left it late arrives at the bend too fast)
       const line = lines[nAI % lines.length], i0 = line === V ? slot[3] : locate(line, 0, slot[0], slot[1], 60).i;
-      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter, brakeG: K ? tier.brakeG * 0.72 : MX ? tier.brakeG * 0.82 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
+      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter + (MX ? 0.04 : 0), brakeG: K ? tier.brakeG * 0.72 : MX ? tier.brakeG * 0.9 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
         aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K };
