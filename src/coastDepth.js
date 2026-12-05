@@ -15,13 +15,39 @@ export function coastDepthAt(tiles,island,x,z){
  const y=a>=b?h[k]+a*(h[k+1]-h[k])+b*(h[k+66]-h[k+1]):h[k]+b*(h[k+65]-h[k])+a*(h[k+66]-h[k+65]);
  return [island.seaY-y,0];
 }
+// (v1.4.9) rock at the water: the cliff face, or the boulders and shingle at its foot (island.js shoreCover: 21, 20)
+export function rockAt(tiles,x,z){
+ const t=tiles.tileAt?.(x,z),sc=t?.data?.shoreCover;if(!sc)return false;
+ const lx=Math.floor((x-t.data.ox)/2),lz=Math.floor((z-t.data.oz)/2),v=sc[Math.min(127,Math.max(0,lz))*128+Math.min(127,Math.max(0,lx))];
+ return v===20||v===21;
+}
 export class CoastDepthGrid{
- constructor(){this.data=new Uint8Array(DEPTH_N*DEPTH_N*4);this.data.fill(255);for(let i=0;i<this.data.length;i+=4)this.data[i+1]=0;this.work=new Uint8Array(this.data.length);this.job=null;this.x=1e9;this.z=1e9;this.rev=-1;}
+ constructor(){this.data=new Uint8Array(DEPTH_N*DEPTH_N*4);this.data.fill(255);for(let i=0;i<this.data.length;i+=4){this.data[i+1]=0;this.data[i+3]=0;}this.cliffs=[];this.work=new Uint8Array(this.data.length);this.job=null;this.x=1e9;this.z=1e9;this.rev=-1;}
  update(tiles,island,x,z){
   const ox=Math.floor(x/96)*96-DEPTH_SIZE/2,oz=Math.floor(z/96)*96-DEPTH_SIZE/2,rev=tiles.loaded||0;
   if(!this.job&&(ox!==this.x||oz!==this.z||rev!==this.rev))this.job={x:ox,z:oz,row:0,rev};
   const job=this.job;if(!job)return false;const end=Math.min(DEPTH_N,job.row+16);
-  for(let j=job.row;j<end;j++)for(let i=0;i<DEPTH_N;i++){const [dep,land]=coastDepthAt(tiles,island,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP),k=(j*DEPTH_N+i)*4;const e=encodeDepth16(dep);this.work[k]=e>>8;this.work[k+1]=land;this.work[k+2]=e&255;this.work[k+3]=255;}
-  job.row=end;if(end<DEPTH_N)return false;this.data.set(this.work);this.x=job.x;this.z=job.z;this.rev=job.rev;this.job=null;return true;
+  for(let j=job.row;j<end;j++)for(let i=0;i<DEPTH_N;i++){const [dep,land]=coastDepthAt(tiles,island,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP),k=(j*DEPTH_N+i)*4;const e=encodeDepth16(dep);this.work[k]=e>>8;this.work[k+1]=land;this.work[k+2]=e&255;this.work[k+3]=land?0:rockAt(tiles,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP)?255:0;}
+  job.row=end;if(end<DEPTH_N)return false;this.rocks(job.x,job.z);this.data.set(this.work);this.x=job.x;this.z=job.z;this.rev=job.rev;this.job=null;return true;
+ }
+ // (v1.4.9) the rock: the cliffs and the rock at their feet (rockAt) in the alpha, spread 16 m out into the water and fading, for the
+ // surge round them (island.js IslandOcean); and the feet of the cliffs, where the waves break against them, for the
+ // spray thrown up the face (seaSpray.js): water from 0 to 2.5 m deep with rock within 8 m, one every 12 m or so, with
+ // the way to the rock
+ rocks(ox,oz){
+  const N=DEPTH_N,W=this.work,raw=new Uint8Array(N*N);let any=0;
+  for(let k=0;k<N*N;k++)if(W[k*4+3]){raw[k]=1;any=1;}
+  const cl=this.cliffs=[];if(!any)return;
+  const dep=k=>decodeDepth16(W[k*4],W[k*4+2]),taken=new Set();
+  for(let j=2;j<N-2;j++)for(let i=2;i<N-2;i++){
+   const k=j*N+i,d=dep(k);if(d<0||d>2.5||W[k*4+1])continue;
+   let rx=0,rz=0,n=0;for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++)if(raw[(j+b)*N+i+a]){rx+=a;rz+=b;n++;}
+   if(!n)continue;const key=((i/3)|0)+'_'+((j/3)|0);if(taken.has(key))continue;taken.add(key);
+   const l=Math.hypot(rx,rz)||1;cl.push({x:ox+(i+.5)*DEPTH_STEP,z:oz+(j+.5)*DEPTH_STEP,d,nx:rx/l,nz:rz/l,g:1});
+  }
+  // the alpha spread out: four cells (16 m) round each rock cell, fading
+  const A=new Float32Array(N*N),B=new Float32Array(N*N);for(let k=0;k<N*N;k++)A[k]=raw[k];
+  for(let pass=0;pass<2;pass++){const S=pass?B:A,D=pass?A:B;for(let j=0;j<N;j++)for(let i=0;i<N;i++){let m=0;for(let o=-4;o<=4;o++){const q=pass?j+o:i+o;if(q<0||q>=N)continue;const v=S[pass?q*N+i:j*N+q]*(1-Math.abs(o)/5);if(v>m)m=v;}D[j*N+i]=m;}}
+  for(let k=0;k<N*N;k++)W[k*4+3]=Math.round(A[k]*255);
  }
 }

@@ -26,3 +26,7 @@ export const swashRun = (f, size) => smoothstep(0, 0.2, f).mul(pow(float(1).sub(
 export const swashWetTo = (f, size) => max(swashRun(f, size), size.mul(SWASH_R).mul(float(1).sub(smoothstep(0.35, 1.0, f).mul(0.55))));
 // out in the water: how far behind the nearest wave front this point is (0 at the front, cycles, seaward)
 export const swashFront = (t, xz, depth) => fract(swashPhase(t, xz).add(depth.mul(SWASH_K)));
+// the same on the CPU, for what's thrown up off the rocks (seaSpray.js)
+export const swashJitterJS = (x, z) => Math.sin(x * 0.011 + z * 0.007) * 0.35 + Math.sin(-x * 0.006 + z * 0.017 + 1.3) * 0.3 + Math.sin((x + z) * 0.023) * 0.15;
+export const swashSizeJS = (t, x) => Math.sin(t / (SWASH_T * 7) * 6.2832 + x * 0.0021) * 0.225 + 0.775;
+export const swashFrontJS = (t, x, z, depth) => { const f = t / SWASH_T + swashJitterJS(x, z) + depth * SWASH_K; return f - Math.floor(f); };

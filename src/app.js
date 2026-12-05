@@ -527,7 +527,7 @@ function step(dt, render) {
     G.garage.update(dt);
     G.dealers.update(dt);
     G.graffiti.update(dt);
-    G.ocean?.update?.(G.camera.position);
+    G.ocean?.update?.(G.camera.position, dt, G.camera);
   }
   if ((G._treeT = (G._treeT || 0) - dt) <= 0) {
     G._treeT = 1; let n = 0;

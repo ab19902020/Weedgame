@@ -3,9 +3,10 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, positionLocal, positionWorld, modelPosition, cameraPosition, texture,
-  mix, smoothstep, clamp, max, pow, exp, sin, cos, dot, normalize, length, reflect, uniform, step, fract,
+  mix, smoothstep, clamp, max, pow, exp, sin, cos, dot, normalize, length, reflect, uniform, step, fract, floor,
 } from 'three/tsl';
 import { swashSize, swashFront, swashPhase, swashRun } from './seaSwash.js';
+import { SeaSpray } from './seaSpray.js';
 import { U, noiseTex, cloudShadow, skyColor } from './env.js';
 import { coastSection } from './coastProfile.js';
 import { CoastDepthGrid, DEPTH_N, DEPTH_SIZE } from './coastDepth.js';
@@ -798,7 +799,11 @@ export class IslandOcean {
     const waterXZ = positionLocal.xz.add(modelPosition.xz);
     const duv=waterXZ.sub(this.depthOrigin).div(DEPTH_SIZE);
     const valid=step(0,duv.x).mul(step(duv.x,1)).mul(step(0,duv.y)).mul(step(duv.y,1));
-    const bath=texture(this.depthTex,clamp(duv,0,1)).level(0);
+    // (v1.4.9) filtered by hand, four texels mixed: the hardware filter wasn't always applied (on some backends the
+    // depth came back in 4 m steps, and the surf and the rock's foam in squares and terraces along them)
+    const tc=clamp(duv,0,1).mul(DEPTH_N).sub(.5), tc0=floor(tc), tf=fract(tc);
+    const tx=o=>texture(this.depthTex,clamp(tc0.add(o).add(.5).div(DEPTH_N),0,1)).level(0);
+    const bath=mix(mix(tx(vec2(0,0)),tx(vec2(1,0)),tf.x),mix(tx(vec2(0,1)),tx(vec2(1,1)),tf.x),tf.y);
     const depth=mix(float(20),bath.r.mul(255*256).add(bath.b.mul(255)).mul(22/65535).sub(2),valid);   // (coastDepth.js: 16 bits)
     const camD = length(waterXZ.sub(cameraPosition.xz));
     const waveFade = float(1).sub(smoothstep(420, 2600, camD));
@@ -819,7 +824,8 @@ export class IslandOcean {
     const crestV=smoothstep(0,.18,gV).mul(pow(float(1).sub(gV),1.8)).mul(float(1).sub(smoothstep(45,110,camD)));
     const standV=float(1).sub(smoothstep(2,4.5,depth)).mul(smoothstep(-.1,.9,depth)).mul(mix(float(.3),float(.62),smoothstep(.8,1.7,depth)));
     // (not over the mainland's own tiles, where the sea's masked off: there the swash would end in a straight edge)
-    const runV=swashRun(fV,sizeV).mul(float(1).sub(smoothstep(1.2,3.5,depth))).mul(float(1).sub(smoothstep(.02,.4,bath.g.mul(valid))));
+    const rockV=bath.a.mul(valid);   // (coastDepth.js rocks: the cliffs, spread into the water: the sea surges up them)
+    const runV=swashRun(fV,sizeV).mul(rockV.mul(1.6).add(1)).mul(float(1).sub(smoothstep(1.2,3.5,depth))).mul(float(1).sub(smoothstep(.02,.4,bath.g.mul(valid))));
     m.positionNode = vec3(positionLocal.x, positionLocal.y.add(waveY).add(crestV.mul(standV).mul(sizeV)).add(runV), positionLocal.z);
 
     // Analytic wave slope + high-frequency wind-ripple normal perturbation for crisp ocean reflections & foam crests
@@ -856,7 +862,7 @@ export class IslandOcean {
     // the noise; up the sand the thin sheet of the swash, a lace of foam along its edge; the backwash streaked
     const size=swashSize(t,p.xz), g=swashFront(t,p.xz,depth), f=fract(swashPhase(t,p.xz));
     const tear=texture(noiseTex,p.xz.mul(1/7).add(vec2(t.mul(.05),0))).g, tear2=texture(noiseTex,p.xz.mul(1/2.2)).b;
-    const lip=float(1).sub(smoothstep(1.6,2.8,depth)).mul(smoothstep(.5,1.2,depth)).mul(smoothstep(0,.015,g)).mul(float(1).sub(smoothstep(.06,.17,g)));
+    const lip=float(1).sub(smoothstep(1.6,2.8,depth)).mul(smoothstep(.5,1.2,depth)).mul(smoothstep(0,.015,g)).mul(float(1).sub(smoothstep(.03,.1,g))).mul(smoothstep(.25,.6,tear.mul(.7).add(tear2.mul(.3)).add(.12)));
     const bore=float(1).sub(smoothstep(1.0,2.0,depth)).mul(smoothstep(-.4,.05,depth)).mul(exp(g.mul(-2.3))).mul(smoothstep(.15,.5,tear.add(float(.62).sub(g.mul(1.25)))));
     // (the surf zone's churned water between the waves: patches and streaks of old foam drifting in)
     const churn=texture(noiseTex,p.xz.mul(1/11).add(vec2(t.mul(-.03),t.mul(.02)))).r;
@@ -866,7 +872,11 @@ export class IslandOcean {
     const sheet=float(1).sub(smoothstep(-.05,.2,depth)).mul(smoothstep(-.05,.02,thin));
     const lace=sheet.mul(float(1).sub(smoothstep(.0,.06,thin))).mul(smoothstep(.3,.6,tear2).mul(.6).add(.4));
     const back=sheet.mul(smoothstep(.3,.9,f)).mul(smoothstep(.55,.75,tear2)).mul(.45);
-    const shoreFoam=clamp(lip.add(bore).add(field).add(lace).add(back).add(sheet.mul(.18)),0,1).mul(size.mul(.4).add(.6));
+    // (v1.4.9) round the foot of a cliff: each wave bursting white against it, the water left churned and streaked
+    // with foam between them, further out than on a beach
+    const rock=bath.a.mul(valid), surge=rock.mul(exp(g.mul(-2.6))).mul(float(1).sub(smoothstep(1.2,3.2,depth))).mul(smoothstep(.1,.5,tear.add(float(.6).sub(g))));
+    const rockChurn=rock.mul(float(1).sub(smoothstep(2,7,depth))).mul(smoothstep(.45,.7,churn.mul(.6).add(churn2.mul(.4)))).mul(.7);
+    const shoreFoam=clamp(lip.add(bore).add(field).add(lace).add(back).add(sheet.mul(.18)).add(surge).add(rockChurn),0,1).mul(size.mul(.4).add(.6));
     const swash=sheet;
     // Animated foam whitecaps on wave crests + fine chop shimmer
     const swellCrest = smoothstep(0.45, 0.85, w1.add(w2)).mul(waveFade).mul(0.16).mul(smoothstep(.45,.7,tear2));
@@ -907,11 +917,13 @@ export class IslandOcean {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 0;
     G.scene.add(this.mesh);
+    this.spray = new SeaSpray(G, this.depthGrid);   // (v1.4.9: the waves bursting against the cliffs)
   }
 
   // Keep the high-resolution wave center snapped near the camera/drone (16 m steps avoid vertex swimming)
-  update(camPos) {
+  update(camPos, dt = 0, cam = null) {
     if (!camPos) return;
+    this.spray?.update(dt, cam);
     if(this.G.tiles&&this.G.island&&this.depthGrid.update(this.G.tiles,this.G.island,camPos.x,camPos.z)){this.depthTex.needsUpdate=true;this.depthOrigin.value.set(this.depthGrid.x,this.depthGrid.z);}
     const sx = Math.round(camPos.x / 16) * 16;
     const sz = Math.round(camPos.z / 16) * 16;
