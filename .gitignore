@@ -16,3 +16,7 @@ builds/Green-County-*-dev.apk
 # raw measurement output (tools/perf/*): only the written-up report is kept
 perf/*
 !perf/*.md
+
+# Meshy models rebuilt from their parts (source-assets/incoming/meshy-ai/join-parts.sh)
+source-assets/incoming/meshy-ai/Meshy_AI_Police_20261127_texture.glb
+source-assets/incoming/meshy-ai/Meshy_AI_Radical_Ride_20260819_texture.glb
