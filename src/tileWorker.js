@@ -1591,7 +1591,7 @@ function build(header, A, lod) {
       for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
         const u = along * (2 * i / nu - 1), v = across * (2 * j / nv - 1);
         const px = x + ux * u - uz * v, pz = z + uz * u + ux * v;
-        if (onWalk(px, pz, 0.72) || inRoad(px, pz, 0.72)) return false;
+        if (onWalk(px, pz, 0.72)) return false;   // (the carriageways: supportClear; a pier in a central reservation is right)
       }
       return true;
     },
@@ -2323,11 +2323,12 @@ function build(header, A, lod) {
     const x = A.pk[k], z = A.pk[k + 1], hd = A.pk[k + 2], y = hAt(x, z);
     // Reject slots hanging over a steep retaining wall or bank where tyres would dangle in mid-air
     const fx = Math.cos(hd), fz = Math.sin(hd);
-    // Overlapping discs cover both bumpers and both sides of a parked car.
+    if (inCarriageway(x + ox, z + oz, y, 0.9, 0.5)) continue;
+    // Overlapping discs along the car, bumper to bumper: none of it over a footway or the pavement. (v1.4.6: not the
+    // road polygons as well: a kerbside bay is beside the road by definition, and that took two parked cars in three)
     if ([-1.6, -0.8, 0, 0.8, 1.6].some(offset => {
       const px = x + fx * offset, pz = z + fz * offset;
-      return px < 1.1 || pz < 1.1 || px >= TILE - 1.1 || pz >= TILE - 1.1 ||
-        inRoad(px, pz, 1.1) || onWalk(px, pz, 1.1) || inCarriageway(px + ox, pz + oz, y, 1.1, 0.5);
+      return px < 1.1 || pz < 1.1 || px >= TILE - 1.1 || pz >= TILE - 1.1 || onWalk(px, pz, 0.6);
     })) continue;
     if (Math.abs(hAt(x + fx * 1.4, z + fz * 1.4) - hAt(x - fx * 1.4, z - fz * 1.4)) > 1.1 ||
         Math.abs(hAt(x - fz * 0.85, z + fx * 0.85) - hAt(x + fz * 0.85, z - fx * 0.85)) > 0.85) continue;
