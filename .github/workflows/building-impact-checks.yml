@@ -1,0 +1,22 @@
+name: Building impact checks
+on:
+  push:
+    branches: [feature/building-impact-variants]
+permissions:
+  contents: read
+jobs:
+  destruction:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: node --test --test-name-pattern="hole|crash|pocket|car at|in a race|rocket|low blast|blast room" tools/test/unit/v120-footpaths-destruction.test.mjs

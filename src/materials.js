@@ -31,6 +31,13 @@ const nz = (p, scale) => texture(noiseTex, p.mul(scale));
 // x 1 inside a hole (or the doorway it took), y how far outside the nearest hole's broken edge (m), z how close to
 // one (1 within a car's width of it, for the windows it cracked)
 // (v1.2.2) w: soot round a hole a rocket blew (C.w: 0 / 1 a car's, 2 a blast's round hole up the wall, 3 one to the ground)
+// Mirror jagTop and blastR in breachShape.js for both the rim and the brick cutout.
+const lintelProfile = (q, s) => select(s.lessThan(1/3), float(1).sub(min(q.mul(q), 1.4).mul(0.24)),
+  select(s.lessThan(2/3), clamp(q, -1, 1).mul(0.19).add(0.91), select(abs(q).lessThan(0.42), float(0.76), float(0.99))));
+const blastRadius = (th, s) => {
+  const lobes = select(s.lessThan(1/3), float(2), select(s.lessThan(2/3), float(3), float(4)));
+  return cos(th.mul(lobes).add(s.mul(8))).mul(0.19).add(sin(th.mul(11).add(s.mul(90))).mul(0.065)).add(0.97);
+};
 const breachAt = p => Fn(() => {
   const hole = float(0).toVar(), rim = float(9).toVar(), near = float(0).toVar(), soot = float(0).toVar();
   If(U.bdN.greaterThan(0.5), () => {
@@ -40,13 +47,13 @@ const breachAt = p => Fn(() => {
       const s = B.w, hw = A.w, hh = B.z, side = step(0, al).mul(2).sub(1);
       const hwJ = hw.mul(sin(vy.mul(5.1).add(s.mul(40)).add(side.mul(2.1))).mul(0.12).add(sin(vy.mul(13.7).add(s.mul(90)).add(side.mul(1.3))).mul(0.06)).add(1));
       const q = al.div(max(hw, 0.1));
-      const top = hh.mul(sin(al.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(al.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(float(1).sub(min(q.mul(q), 1.4).mul(0.2)));
+      const top = hh.mul(sin(al.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(al.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(lintelProfile(q, s));
       const plane = step(-0.5, ac).mul(step(ac, 0.9)).mul(step(0.01, hw));
       const inD = step(0.01, C.y).mul(step(abs(al.sub(C.x)), C.y)).mul(step(-0.2, vy)).mul(step(vy, C.z));
       // a blast's round hole (breachShape.js blastR)
       const isE = step(1.5, C.w).mul(step(C.w, 2.5)), isB = step(1.5, C.w), hh2 = max(hh.mul(0.5), 0.1);
       const ex = al.div(max(hw, 0.1)), ey = vy.sub(hh2).div(hh2), r = length(vec2(ex, ey)), th = atan(ey, ex);
-      const rJ = sin(th.mul(5).add(s.mul(40))).mul(0.14).add(sin(th.mul(11).add(s.mul(90))).mul(0.07)).add(1);
+      const rJ = blastRadius(th, s);
       const rimA = max(abs(al).sub(hwJ), vy.sub(top)), rimE = r.sub(rJ).mul(min(hw, hh2));
       const rimV = mix(rimA, rimE, isE);
       // (v1.2.9) a blast's hole is decided brick by brick (breachShape.js brickCell / cellHash / blastIn): the same
@@ -57,10 +64,10 @@ const breachAt = p => Fn(() => {
       const sideQ = step(0, alQ).mul(2).sub(1);
       const hwQ = hw.mul(sin(vyQ.mul(5.1).add(s.mul(40)).add(sideQ.mul(2.1))).mul(0.12).add(sin(vyQ.mul(13.7).add(s.mul(90)).add(sideQ.mul(1.3))).mul(0.06)).add(1));
       const qQ = alQ.div(max(hw, 0.1));
-      const topQ = hh.mul(sin(alQ.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(alQ.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(float(1).sub(min(qQ.mul(qQ), 1.4).mul(0.2)));
+      const topQ = hh.mul(sin(alQ.mul(4.3).add(s.mul(17))).mul(0.08).add(sin(alQ.mul(11.9).add(s.mul(53))).mul(0.05)).add(1)).mul(lintelProfile(qQ, s));
       const inJ = step(abs(alQ), hwQ.mul(J.add(1))).mul(step(vyQ, topQ.mul(J.mul(0.5).add(1)))).mul(step(-0.6, vyQ));
       const exQ = alQ.div(max(hw, 0.1)), eyQ = vyQ.sub(hh2).div(hh2), thQ = atan(eyQ, exQ);
-      const rQ = sin(thQ.mul(5).add(s.mul(40))).mul(0.14).add(sin(thQ.mul(11).add(s.mul(90))).mul(0.07)).add(1);
+      const rQ = blastRadius(thQ, s);
       const inA = max(inJ, inD);
       hole.assign(max(hole, max(mix(inA, step(length(vec2(exQ, eyQ)), rQ.add(J)), isE), inD).mul(plane)));
       rim.assign(min(rim, rimV.mul(plane).add(float(1).sub(plane).mul(9))));

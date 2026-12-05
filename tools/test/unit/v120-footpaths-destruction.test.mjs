@@ -42,7 +42,10 @@ test('the hole\'s ragged outline: the points just inside it are in the hole, tho
     // jagged, not a rectangle
     const ws = [0.3, 0.7, 1.1, 1.5].map(vy => jagHalfW(b.hw, vy, s, 1));
     assert.ok(Math.max(...ws) - Math.min(...ws) > 0.08, 'the sides wander');
-    assert.ok(jagTop(b.hh, b.hw, 0, s) > jagTop(b.hh, b.hw, b.hw, s), 'the top sags to the corners');
+    const top = x => jagTop(b.hh, b.hw, x * b.hw, s);
+    if (s < 1/3) assert.ok(top(0) > top(1), 'arched lintel');
+    else if (s < 2/3) assert.ok(top(0.9) > top(-0.9), 'diagonal break');
+    else assert.ok(top(0.6) > top(0), 'collapsed centre');
   }
   // a doorway the hole took is cut out whole
   const d = { hw: 0.8, hh: 1.0, s: 0.3, door: { al: 1.2, hw: 0.5, h: 2.1 } };
@@ -264,4 +267,16 @@ test('exploding cars throw their wheels; burnt shells use the ash-and-rust shade
   for (const f of ['carModel.js', 'vehicles.js', 'heroCars.js']) assert.ok(/burntShell\(/.test(fs.readFileSync(path.join(root, 'src', f), 'utf8')), f);
   const fx = fs.readFileSync(path.join(root, 'src/fireFx.js'), 'utf8');
   assert.ok(/const warp = /.test(fx) && /const bb = /.test(fx));
+});
+
+test('blast room geometry stays behind the walls near a corner', () => {
+  const { made } = blastAt(9.8, 3.8, 4.7);
+  const b = made[0];
+  const pos = b.mesh.children[0].geometry.attributes.position;
+  assert.ok(pos.count > 30);
+  for (let i = 0; i < pos.count; i++) {
+    const al = pos.getX(i), ac = pos.getZ(i);
+    const x = b.cx + b.tx * al + b.nx * ac, z = b.cz + b.tz * al + b.nz * ac;
+    assert.ok(x > 10 && x < 20 && z > -5 && z < 5 && pos.getY(i) < 5.6);
+  }
 });

@@ -14,11 +14,16 @@ export function jagHalfW(hw, vy, s, side) {
 // the hole's top at a point al along the wall
 export function jagTop(hh, hw, al, s) {
   const q = al / Math.max(hw, 0.1);
-  return hh * (1 + 0.08 * Math.sin(al * 4.3 + s * 17) + 0.05 * Math.sin(al * 11.9 + s * 53)) * (1 - 0.2 * Math.min(1.4, q * q));
+  // An arched lintel, a diagonal shear, or a centre section collapsed in steps.
+  const profile = s < 1/3 ? 1 - 0.24 * Math.min(1.4, q*q)
+    : s < 2/3 ? 0.91 + Math.max(-1, Math.min(1, q)) * 0.19
+    : Math.abs(q) < 0.42 ? 0.76 : 0.99;
+  return hh * profile * (1 + 0.08 * Math.sin(al * 4.3 + s * 17) + 0.05 * Math.sin(al * 11.9 + s * 53));
 }
 // (v1.2.2) a hole blown by a rocket or a grenade, off the ground: a ragged round hole (kind 2), hw across and hh high,
 // its foot y0 up the wall. Its edge at angle th round its middle, as a share of its radius:
-export function blastR(th, s) { return 1 + 0.14 * Math.sin(th * 5 + s * 40) + 0.07 * Math.sin(th * 11 + s * 90); }
+export function blastR(th, s) { const lobes = s < 1/3 ? 2 : s < 2/3 ? 3 : 4;
+  return 0.97 + 0.19 * Math.cos(th * lobes + s * 8) + 0.065 * Math.sin(th * 11 + s * 90); }
 // (v1.2.9) a blast's hole is cut brick by brick, not as a smooth curve: whether a brick has gone is decided at its
 // middle (stretcher bond: courses of 75 mm, bricks 225 mm long, every other course half a brick along), with a little
 // of its own luck (cellHash), so the edge steps along the courses and the odd brick hangs on or has gone, as broken

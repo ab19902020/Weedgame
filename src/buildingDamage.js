@@ -93,6 +93,51 @@ class Geo {
   }
 }
 
+// Clip room triangles in the wall's local frame. A depth measurement at the impact
+// centre alone misses side walls, shallow wings and re-entrant corners.
+function clipRoom(room, b) {
+  const clipped = new Geo(), ring = [];
+  for (let i = 0; i < b.n; i++) {
+    const k = 2 * (b.s0 + i), x = b.P[k] - b.cx, z = b.P[k+1] - b.cz;
+    ring.push(new THREE.Vector2(x*b.tx + z*b.tz, x*b.nx + z*b.nz));
+  }
+  const cut = (vertices, distance) => {
+    const result = [];
+    if (!vertices.length) return result;
+    let prev = vertices.at(-1), dp = distance(prev);
+    for (const v of vertices) {
+      const dv = distance(v);
+      if ((dv >= 0) !== (dp >= 0)) {
+        const t = dp / (dp - dv);
+        result.push(prev.map((a, i) => a + (v[i] - a) * t));
+      }
+      if (dv >= 0) result.push(v);
+      prev = v; dp = dv;
+    }
+    return result;
+  };
+  const regions = THREE.ShapeUtils.triangulateShape(ring, []).map(ids => ids.map((id, j) => {
+    const next = ids[(j+1)%3], a = ring[id], d = ring[next].clone().sub(a);
+    const third = ring[ids[(j+2)%3]], side = Math.sign(d.x*(third.y-a.y) - d.y*(third.x-a.x));
+    const exterior = Math.abs(id-next) === 1 || Math.abs(id-next) === ring.length-1;
+    const inset = exterior ? 0.025*d.length() : 0;
+    return v => side*(d.x*(v[2]-a.y) - d.y*(v[0]-a.x)) - inset;
+  }));
+  for (let k = 0; k < room.p.length; k += 9) {
+    let tri = [k,k+3,k+6].map(i => [...room.p.slice(i,i+3), ...room.c.slice(i,i+3)]);
+    if (b.wallTop) tri = cut(tri, v => b.wallTop - 0.03 - v[1]);
+    for (const edges of regions) {
+      let poly = tri;
+      for (const distance of edges) poly = cut(poly, distance);
+      for (let i=1; i+1<poly.length; i++) {
+        const corners = [poly[0],poly[i],poly[i+1]];
+        clipped.triC(...corners.map(v=>v.slice(0,3)), ...corners.map(v=>v.slice(3)));
+      }
+    }
+  }
+  return clipped;
+}
+
 export class BuildingDamage {
   constructor(G) {
     this.G = G; this.list = [];
@@ -266,7 +311,7 @@ export class BuildingDamage {
       hw = nhw; al = nal; hh = b.hh;
       this.drop(b, true);
     } else {
-      b = { P: Q, s0, n, edge: bj, cx, cz, by, nx: wnx, nz: wnz, tx, tz, hw, hh, s: seed, door: null, fh, cls, born: now, dIn };
+      b = { P: Q, s0, n, edge: bj, cx, cz, by, nx: wnx, nz: wnz, tx, tz, hw, hh, s: seed, door: null, fh, cls, wallTop: mo >= 0 ? M[mo+8] : undefined, born: now, dIn };
       this.list.push(b);
       if (this.list.length > MAXB) this.drop(this.list.shift());
     }
@@ -311,7 +356,7 @@ export class BuildingDamage {
     const W = v.def?.W || 1.8, hw = Math.min(b.hw, f.EL / 2 - 0.15); if (2 * (hw - 0.12) < W + 0.25) return 0;
     const al = Math.max(f.lo + hw + 0.15, Math.min(f.hi - hw - 0.15, f.al)), cx = f.ax + f.tx * al, cz = f.az + f.tz * al;
     const gy = G.tiles.ground(cx + f.wnx * 0.7, cz + f.wnz * 0.7, b.by + 1.5), by = gy != null && Math.abs(gy - b.by) < 1.2 ? Math.min(gy, b.by + 0.2) : b.by;
-    const e = { P: Q, s0, n, edge: f.bj, cx, cz, by, nx: f.wnx, nz: f.wnz, tx: f.tx, tz: f.tz, hw, hh: b.hh, s: Math.random(), door: null, fh: b.fh, cls: b.cls,
+    const e = { P: Q, s0, n, edge: f.bj, cx, cz, by, nx: f.wnx, nz: f.wnz, tx: f.tx, tz: f.tz, hw, hh: b.hh, s: Math.random(), door: null, fh: b.fh, cls: b.cls, wallTop: b.wallTop,
       born: G.time || 0, dIn: f.dIn(cx, cz), through: true, exit: true, kind: b.kind === 3 ? 3 : undefined };
     e.hwIn = Math.max(0.3, hw - 0.12); e.D = e.dIn + 0.5;
     b.D = b.dIn + 0.5; b.tunnel = true; b.out = e; e.out = b;
@@ -510,30 +555,31 @@ export class BuildingDamage {
     if (b.wallTop) yC = Math.max(y0h + b.hh + 0.05, Math.min(yC, b.wallTop - 0.05));
     const paper = burnt(pick(PAPER)), dark = paper.map(q => q * 0.72), flo = burnt(pick(FLOOR));
     const z0 = -WALL_T, z1 = -Dv;
+    const room = new Geo();
     if (!b.exit) {
-    if (!b.tunnel) g.quad([-Wr, yF, z1], [Wr, yF, z1], [Wr, yC, z1], [-Wr, yC, z1], paper);
-    g.quad([-Wr, yF, z0], [-Wr, yF, z1], [-Wr, yC, z1], [-Wr, yC, z0], dark);
-    g.quad([Wr, yF, z1], [Wr, yF, z0], [Wr, yC, z0], [Wr, yC, z1], dark);
-    g.quad([-Wr, yF + 0.02, z0], [Wr, yF + 0.02, z0], [Wr, yF + 0.02, z1], [-Wr, yF + 0.02, z1], flo);
-    g.quad([-Wr, yC, z1], [Wr, yC, z1], [Wr, yC, z0], [-Wr, yC, z0], burnt(PLASTER.map(q => q * 0.8)));
+    if (!b.tunnel) room.quad([-Wr, yF, z1], [Wr, yF, z1], [Wr, yC, z1], [-Wr, yC, z1], paper);
+    room.quad([-Wr, yF, z0], [-Wr, yF, z1], [-Wr, yC, z1], [-Wr, yC, z0], dark);
+    room.quad([Wr, yF, z1], [Wr, yF, z0], [Wr, yC, z0], [Wr, yC, z1], dark);
+    room.quad([-Wr, yF + 0.02, z0], [Wr, yF + 0.02, z0], [Wr, yF + 0.02, z1], [-Wr, yF + 0.02, z1], flo);
+    room.quad([-Wr, yC, z1], [Wr, yC, z1], [Wr, yC, z0], [-Wr, yC, z0], burnt(PLASTER.map(q => q * 0.8)));
     // the inside face of the wall round the hole (seen from in the room), a plain plastered band
     const hwB = hw * (b.blast ? 1.25 : 1.05), yTop = y0h + b.hh * 1.15;
-    g.quad([-Wr, yF, z0], [-hwB, yF, z0], [-hwB, yC, z0], [-Wr, yC, z0], paper);
-    g.quad([hwB, yF, z0], [Wr, yF, z0], [Wr, yC, z0], [hwB, yC, z0], paper);
-    if (yTop < yC) g.quad([-hwB, yTop, z0], [hwB, yTop, z0], [hwB, yC, z0], [-hwB, yC, z0], paper);
-    if (closed && y0h - 0.15 > yF) g.quad([-hwB, yF, z0], [hwB, yF, z0], [hwB, y0h - 0.15, z0], [-hwB, y0h - 0.15, z0], paper);
+    room.quad([-Wr, yF, z0], [-hwB, yF, z0], [-hwB, yC, z0], [-Wr, yC, z0], paper);
+    room.quad([hwB, yF, z0], [Wr, yF, z0], [Wr, yC, z0], [hwB, yC, z0], paper);
+    if (yTop < yC) room.quad([-hwB, yTop, z0], [hwB, yTop, z0], [hwB, yC, z0], [-hwB, yC, z0], paper);
+    if (closed && y0h - 0.15 > yF) room.quad([-hwB, yF, z0], [hwB, yF, z0], [hwB, y0h - 0.15, z0], [-hwB, y0h - 0.15, z0], paper);
     // skirting, a picture knocked askew, a light switch
-    g.box(0, yF + 0.06, z1 + 0.012, Wr * 2, 0.12, 0.02, [0.85, 0.84, 0.8].map(q => q * soot));
-    g.box(rnd(-hw * 0.6, hw * 0.6), yF + 1.55, z1 + 0.02, 0.55, 0.4, 0.03, [0.15, 0.12, 0.1], 0, 0);
+    room.box(0, yF + 0.06, z1 + 0.012, Wr * 2, 0.12, 0.02, [0.85, 0.84, 0.8].map(q => q * soot));
+    room.box(rnd(-hw * 0.6, hw * 0.6), yF + 1.55, z1 + 0.02, 0.55, 0.4, 0.03, [0.15, 0.12, 0.1], 0, 0);
     if (b.hh > 1.4) {
       // the ceiling's plaster down in a strip by the wall, the joists above it showing; one hanging
-      for (let k = -2; k <= 2; k++) g.box(k * 0.42 + rnd(-0.05, 0.05), yC - 0.09, -WALL_T - 0.6, 0.06, 0.16, 1.2, burnt([0.32, 0.22, 0.13]));
-      g.box(rnd(-0.5, 0.5), yC - 0.5, -WALL_T - 0.35, 0.06, 0.12, 1.1, burnt([0.36, 0.25, 0.15]), rnd(-0.5, 0.5), 0.7);
+      for (let k = -2; k <= 2; k++) room.box(k * 0.42 + rnd(-0.05, 0.05), yC - 0.09, -WALL_T - 0.6, 0.06, 0.16, 1.2, burnt([0.32, 0.22, 0.13]));
+      room.box(rnd(-0.5, 0.5), yC - 0.5, -WALL_T - 0.35, 0.06, 0.12, 1.1, burnt([0.36, 0.25, 0.15]), rnd(-0.5, 0.5), 0.7);
     }
     // the furniture: a chair or sofa tipped over, a cabinet (a blast's are charred)
     const so = burnt(pick(SOFA));
-    g.box(rnd(-hw, hw) * 0.7, yF + 0.4, z1 + 0.6 + Math.random() * 0.4, rnd(0.9, 1.7), 0.8, 0.8, so, rnd(-0.5, 0.5), rnd(0, 0.5));
-    g.box(Wr - 0.35, yF + 0.45, z1 + 0.35, 0.6, 0.9, 0.5, burnt([0.3, 0.22, 0.15]), rnd(-0.2, 0.2));
+    room.box(rnd(-hw, hw) * 0.7, yF + 0.4, z1 + 0.6 + Math.random() * 0.4, rnd(0.9, 1.7), 0.8, 0.8, so, rnd(-0.5, 0.5), rnd(0, 0.5));
+    room.box(Wr - 0.35, yF + 0.45, z1 + 0.35, 0.6, 0.9, 0.5, burnt([0.3, 0.22, 0.15]), rnd(-0.2, 0.2));
     }
     // rubble: a spill of brick and block over the threshold and on into the room (out on the ground, through an exit)
     for (let k = 0; k < 26; k++) {
@@ -550,11 +596,12 @@ export class BuildingDamage {
         g.box(a, yb + sz * 0.25 + pile * rnd(0, 0.35), d + 0.06, whole ? 0.215 : sz * rnd(1, 1.8), whole ? 0.065 : sz * rnd(0.45, 0.85), whole ? 0.1 : sz,
           Math.random() < 0.62 ? (b.blast && Math.random() < 0.4 ? pick(BRICK).map(q => q * 0.45) : pick(BRICK)) : Math.random() < 0.5 ? BLOCK : PLASTER, rnd(0, 3.1), rnd(-0.5, 0.5));
       }
-      // dust lying over it, a pale skin on the ground round the foot of the hole
-      g.quad([-hw * 1.4, 0.015, 0.02], [hw * 1.4, 0.015, 0.02], [hw * 1.1, 0.015, reach + 0.4], [-hw * 1.1, 0.015, reach + 0.4], b.blast ? [0.16, 0.15, 0.14] : [0.5, 0.47, 0.43]);
     }
     // a sill of broken courses still standing across the hole's foot, if the car didn't go through
     if (!b.through && !closed) for (let k = 0; k < 6; k++) g.box(rnd(-hw * 0.8, hw * 0.8), 0.1, -WALL_T / 2, rnd(0.2, 0.4), 0.2, WALL_T, pick(BRICK), rnd(-0.2, 0.2));
+    const inside = clipRoom(room, b);
+    // Preserve the crash room's original lighting and its single draw call.
+    for (const key of ['p','n','c']) for (const v of inside[key]) g[key].push(v);
     this.place(b, g);
   }
   place(b, g, gi = null) {
@@ -651,9 +698,7 @@ export class BuildingDamage {
       const whole = Math.random() < 0.45, col = Math.random() < 0.7 ? brick0.map(q => q * (Math.random() < 0.35 ? 0.45 : rnd(0.8, 1.1))) : Math.random() < 0.6 ? BLOCK : PLASTER;
       g.box(a, gy + sz * 0.25 + pile * rnd(0, 0.3), d + 0.08, whole ? 0.215 : sz * rnd(1, 1.7), whole ? 0.065 : sz * rnd(0.45, 0.8), whole ? 0.1 : sz, col, rnd(0, 3.1), rnd(-0.4, 0.4));
     }
-    const dustC = d => [0.17, 0.16, 0.15].map(q => q * (0.75 + d * 0.5));
-    g.panel([-hw * 1.6, 0.014, reach + 0.6], [hw * 3.2, 0, 0], [0, 0, -(reach + 0.55)], 4, 3, p => dustC(Math.min(1, Math.abs(p[0]) / (hw * 1.6) + p[2] / (reach + 0.6))));
-    this.place(b, g, gi);
+    this.place(b, g, clipRoom(gi, b));
   }
   // one room behind the hole: floor yF, ceiling yC, half width Wr, depth Dv (back from the wall's inside face z0)
   blastRoom(g, b, yF, yC, Wr, Dv, z0, storey) {
