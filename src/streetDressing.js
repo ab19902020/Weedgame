@@ -182,7 +182,7 @@ export function planTownInfill(lc, ox, oz, blocked = () => false) {
         // Divide a single cleared plot into two shops with a pedestrian alley.
         // A 1.8 m gap leaves room to walk below and land a running jump above.
         const width = (w - 1.8) / 2, offset = (width + 1.8) / 2;
-        for (const side of [-1, 1]) buildings.push({ ...plot, paired: true, alley: side < 0 ? {x,z,d,ang} : null, w: width,
+        for (const side of [-1, 1]) buildings.push({ ...plot, lv: Math.max(2, lv), paired: true, alley: side < 0 ? {x,z,d,ang} : null, w: width,
           x: x + side * offset * ca, z: z + side * offset * sa, seed: hh + (side > 0 ? 1 : 0) });
       } else buildings.push(plot);
     }

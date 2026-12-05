@@ -41,3 +41,24 @@ test('paired infill roofs share a storey count and a runnable alley gap',()=>{
   }
   assert.ok(pairs>0);
 });
+
+test('running jump lands on the opposite shop and walking off lands on the alley',()=>{
+  const me={x:0,z:0,y:7,heading:0},actor={},speed=5.4,dt=1/60;
+  const G={brothers:{me,vel:{x:speed,z:0},active:0,actor:[actor]},traffic:{list:[]},tiles:{
+    buildingsNear(x,z,r,visit){
+      for(const [a,b] of [[-7,0],[1.8,7]])visit([a,-3,b,-3,b,3,a,3],0,4,7,0);
+    }, ground:()=>0
+  }};
+  const pk=new Parkour(G);
+  assert.equal(pk.jump(),true);
+  let frames=0;
+  do {
+    me.x+=speed*dt;
+    pk.vertical(me,pk.floor(me.x,0,me.y),dt);
+  } while(pk.air && ++frames<100);
+  assert.ok(me.x>1.8 && me.x<7);
+  assert.equal(me.y,7);
+  me.x=8;
+  for(let i=0;i<100;i++)pk.vertical(me,pk.floor(me.x,0,me.y),dt);
+  assert.equal(me.y,0);
+});

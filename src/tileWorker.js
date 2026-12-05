@@ -1192,11 +1192,25 @@ function build(header, A, lod) {
   // Every clipped path triangle and every adjoining polygon samples the same
   // continuous surface. Interpolating on the terrain's diagonals avoids
   // metre-high steps where a long polygon edge meets a finely divided one.
-  const paveAtGrid = (i, j) => {
+  const rawPaveGrid = (i, j) => {
     const k = j * NT + i;
     if (Number.isNaN(paveGrid[k]))
       paveGrid[k] = paveHeight(i * STEP, j * STEP, ox, oz, hAt, 0, tileHasRail);
     return paveGrid[k];
+  };
+  const gradedGrid = new Float32Array(NT * NT).fill(NaN);
+  const paveAtGrid = (i,j) => {
+    const k = j*NT+i;
+    if (!Number.isNaN(gradedGrid[k])) return gradedGrid[k];
+    const y = rawPaveGrid(i,j);
+    if (i === 0 || j === 0 || i === NT-1 || j === NT-1) return y;
+    // A symmetric stencil leaves a steady uphill path alone. Limit corrections
+    // around kerbs so paving keeps its junction with the carriageway.
+    const mean = (rawPaveGrid(i-1,j) + rawPaveGrid(i+1,j) +
+      rawPaveGrid(i,j-1) + rawPaveGrid(i,j+1)) * 0.25;
+    const road = profileAt(ox+i*STEP,oz+j*STEP,y)?.ground;
+    const limit = road && road.edgeD < 1.5 ? 0.06 : 0.45;
+    return gradedGrid[k] = y + Math.max(-limit,Math.min(limit,(mean-y)*0.65));
   };
   const paveBase = (x, z) => {
     const gx = Math.max(0, Math.min(NT - 1, x / STEP));
@@ -1703,9 +1717,14 @@ function build(header, A, lod) {
       const side = [1, -1].every(sg => { for (const d of [2.5, 4]) { const x = mid[0] - mid[4] * d * sg, z = mid[2] + mid[3] * d * sg; if (x < 0 || z < 0 || x >= TILE || z >= TILE || lcAt(x, z) !== 4) return false; } return true; });
       if (!side) continue;
       // level with the banks, never lower than the path's own ends, and clear of the water by 60 cm
-      const yA = smp[a][1], yB = smp[b][1];
+      const yA = paveY(smp[a][0], smp[a][2], 0.07), yB = paveY(smp[b][0], smp[b][2], 0.07);
       let top = Math.max(yA, yB);
-      for (let k = a; k <= b; k++) top = Math.max(top, hAt(smp[k][0], smp[k][2]) + 0.6);
+      for (let k = a; k <= b; k++) {
+        const [x,,z] = smp[k], ix = Math.round(x / STEP), iz = Math.round(z / STEP);
+        const water = ix >= 0 && iz >= 0 && ix < NT && iz < NT ? A.wl?.[iz * NT + ix] : null;
+        const surface = water != null && water !== 32767 ? water / 100 : hAt(x,z);
+        top = Math.max(top, surface + 0.6);
+      }
       const pts = [];
       for (let k = a; k <= b; k++) { const f = (k - a) / (len || 1), arch = Math.sin(f * Math.PI) * Math.min(0.5, len * 0.02); pts.push([smp[k][0], yA + (top - yA) * Math.min(1, f * 4) + (yB - top) * Math.max(0, f * 4 - 3) + arch, smp[k][2]]); }
       ribbonDeck(G, S, pts, 2.2, 1, hAt, true, 0, site);
