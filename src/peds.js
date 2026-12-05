@@ -396,7 +396,7 @@ export class Peds {
     if (this.timer <= 0 && !this.hold) {   // (a race on: nobody about till it's over, racing.js)
       this.timer = 0.3;
       this.panicSpread();
-      const target = Math.round(CROWD * Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1)));
+      const target = Math.round(CROWD * Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1)) * (this.raceScale ?? 1));   // (v1.4.3 raceScale: a race with a few people about, racing.js)
       const startup = !!G.loading?.active && this.list.length < 18;
       for(const [id,p] of this.residents){
         if(this.list.length>=target)break;

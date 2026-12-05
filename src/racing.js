@@ -20,7 +20,7 @@ import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
 import { rubberBand, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
-import { RaceDress, roadExtents } from './raceDress.js';
+import { RaceDress, roadExtents, buildCrowd, cheerCrowd } from './raceDress.js';
 import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
@@ -439,21 +439,31 @@ export class Racing {
     // (v1.2.9) the people on the pavements stay, watching it go by, as they would: only anyone on the racing line
     // itself (or crossing) is stashed (sweepStreets), and nobody steps off the kerb till it's over. Before, the
     // pavements were emptied too and the town looked deserted for the whole race
+    // (v1.4.3) what's left about is the race's own choice (raceOptions, the Races app): no traffic and nobody on the
+    // pavements by default, the town to yourselves; or light traffic (a handful of cars going about their business,
+    // the rivals and you round them) and a few people about (a quarter of the usual, kept off the road)
+    const O = this.opts = raceOptions();
     this.cleared = { hidden: [], peds: [] };
-    G.traffic.hold = true; G.peds.noCross = true;
+    G.traffic.hold = O.traffic !== 'light'; G.traffic.raceCap = O.traffic === 'light' ? this.race.racers.length + LIGHT_TRAFFIC : null;
+    G.peds.noCross = true; G.peds.hold = O.people !== 'light'; G.peds.raceScale = O.people === 'light' ? 0.25 : null;
     this.sweepStreets();
   }
   sweepStreets() {
     const G = this.G, C = this.cleared, R = this.race; if (!C || !R) return;
     const keep = new Set(R.racers.map(r => r.v)), V = R.V, L = V._li ||= lineIndex(V);
     let removed = 0;
+    // (v1.4.3 light traffic: the nearest few moving cars stay, the rest go; anything stopped on the line goes too)
+    const O = this.opts || {}, me = R.me?.v, spare = new Set();
+    if (O.traffic === 'light' && me) G.traffic.list.filter(o => o.kind === 'traffic' && !o.parked && !o.crashed && !o.brokenDown && !keep.has(o))
+      .sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).slice(0, LIGHT_TRAFFIC).forEach(o => spare.add(o));
     for (const o of [...G.traffic.list]) {
-      const act = clearAction(o, keep, o.parked && onLine(V, L, o.x, o.z, 1.2));
+      const act = spare.has(o) ? 'keep' : clearAction(o, keep, o.parked && onLine(V, L, o.x, o.z, 1.2));
       if (act === 'remove') { G.traffic.remove(o); removed++; }
       else if (act === 'hide') { o.hidden = true; o.raceHidden = true; C.hidden.push(o); }
     }
     const PL = G.peds.list;
-    for (let i = PL.length - 1; i >= 0; i--) { const p = PL[i]; if (p.mode === 'cross' || p.mode === 'waitCross' || onLine(V, L, p.x, p.z, 0.4)) { PL.splice(i, 1); C.peds.push(p); } }
+    const allPeds = O.people !== 'light';   // (v1.4.3: nobody about unless the race asked for a few)
+    for (let i = PL.length - 1; i >= 0; i--) { const p = PL[i]; if (allPeds || p.mode === 'cross' || p.mode === 'waitCross' || onLine(V, L, p.x, p.z, 0.4)) { PL.splice(i, 1); C.peds.push(p); } }
     return removed;
   }
   restoreStreets() {
@@ -464,7 +474,7 @@ export class Racing {
     const ci = G.camInfo, cam = G.camera?.position, seen = (x, y, z, r, d) => cam && Math.hypot(x - cam.x, z - cam.z) < d && ci?.visible?.(x, (y || 0) + 1, z, r);
     for (const o of C.hidden) if (!o.dead) { o.hidden = false; o.raceHidden = false; if (seen(o.x, o.y, o.z, 3, 220)) o._fade = 0; }
     for (const p of C.peds) if (!p.gone && !G.peds.list.includes(p) && !seen(p.x, p.y, p.z, 1, 90)) G.peds.list.push(p);
-    G.traffic.hold = false; G.peds.hold = false; G.peds.noCross = false;
+    G.traffic.hold = false; G.peds.hold = false; G.peds.noCross = false; G.traffic.raceCap = null; G.peds.raceScale = null;
     this.cleared = null;
   }
   // ------------------------------------------------------------------ straight to the start (the Races app)
@@ -755,12 +765,15 @@ export class Racing {
       racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter + (MX ? 0.04 : 0), brakeG: K ? tier.brakeG * 0.72 : MX ? tier.brakeG * 0.9 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
         aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
-    this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K };
+    this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K,
+      full: !K };   // (v1.4.3 full: drawn at the open world's fidelity, as v1.4.0 did for motocross: app.js, perf.js, post.js, main.js, skybake.js)
     if (!K && !MX) this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
     if (!K) G.audio?.packUi?.('crowd', 0.35);   // (a trackside crowd on the grid, v0.66)
     this.fx.prepare(V);
     this.fx.hide();
     if (!K && !MX) this.dress.build(V);
+    // (v1.4.3) a crowd at the start/finish and a couple of checkpoints, cheering the cars by (raceDress.js buildCrowd)
+    this.crowd = !K && !MX && V.type !== 'p2p' && G.people ? buildCrowd(V, { ground: (x, z, y) => G.tiles.ground(x, z, y), inside: (x, z, y) => !!G.tiles.insideBuilding?.(x, z, y), look: r => { const l = G.people.constructor.randomLook(r); l.citizen = null; return l; }, max: Math.round((G.budget?.people || 170) * 0.7) }) : null;
     this.hud.el.classList.toggle('kart', !!K);
     this.hud.order = null;
     this.hud.el.classList.toggle('solo', type === 'timeattack');
@@ -999,7 +1012,7 @@ export class Racing {
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
     for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.retire(r.v); }   // (v1.2.9: once out of sight, not there at the line)
-    this.fx.hide(); this.dress.clear();
+    this.fx.hide(); this.dress.clear(); this.crowd = null;
     this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);
     if (why === 'abandoned') G.hud.toast?.('Race abandoned', 2);
@@ -1233,4 +1246,17 @@ class RaceHud {
     box.querySelector('.rcDone').onclick = () => { box.hidden = true; this.R.end('done'); };
   }
   close() { this.q('.rcResults').hidden = true; this.el.hidden = true; }
+}
+
+// (v1.4.3) a race's streets (the Races app, kept on this device): traffic 'off' | 'light', people 'off' | 'light'
+export const LIGHT_TRAFFIC = 6;
+const RACE_OPTS = 'greenCounty.raceOpts';
+export function raceOptions() {
+  let o = null; try { o = JSON.parse(localStorage.getItem(RACE_OPTS) || 'null'); } catch { }
+  return { traffic: o?.traffic === 'light' ? 'light' : 'off', people: o?.people === 'light' ? 'light' : 'off' };
+}
+export function setRaceOption(k, v) {
+  const o = raceOptions(); if (k in o) o[k] = v === 'light' ? 'light' : 'off';
+  try { localStorage.setItem(RACE_OPTS, JSON.stringify(o)); } catch { }
+  return o;
 }

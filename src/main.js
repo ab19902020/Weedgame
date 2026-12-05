@@ -257,7 +257,7 @@ export async function boot(extra = {}) {
     // Cadence: always update on first frame or sun-angle step; otherwise follow preset cadence,
     // relaxing by +1 frame when stationary on Low/Medium or during active high-speed racing to keep dense town corners smooth.
     // (v1.4.0: not a motocross race: its shadows keep the open world's cadence, riders and bikes moving in them)
-    const inRace = G.racing?.race?.state === 'racing' && !G.racing.race.V?.mx;
+    const inRace = G.racing?.race?.state === 'racing' && !G.racing.race.full;   // (v1.4.3 full: street races too)
     // (v0.89) while your car is moving the map is redrawn every frame: on a 2- or 3-frame cadence the car's own
     // shadow was drawn where the car had been (3 m back at 30 m/s and 30 fps), a blocky shadow sliding over it
     const myCar = G.brothers?.vehicleOf?.(G.brothers.me), driving = myCar && Math.abs(myCar.sp || 0) > 1.5;

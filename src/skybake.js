@@ -38,7 +38,7 @@ export function createSkyBake(G) {
   return {
     rt,
     update(dt, force = false) {
-      const cadence = G.racing?.race?.state === 'racing' && !G.racing.race.V?.mx ? Math.max(every, 4) : every;   // (v1.4.0: a motocross race's sky as the open world's)
+      const cadence = G.racing?.race?.state === 'racing' && !G.racing.race.full ? Math.max(every, 4) : every;   // (v1.4.3 full: street races too)   // (v1.4.0: a motocross race's sky as the open world's)
       if (!force && primed && (++tick % cadence)) return;
       cam.position.copy(G.camera.position);
       G.sky.position.copy(G.camera.position);

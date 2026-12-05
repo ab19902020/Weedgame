@@ -152,3 +152,39 @@ export class RaceDress {
   add(geo, mat) { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.receiveShadow = true; this.G.scene.add(m); this.meshes.push(m); }
   clear() { for (const m of this.meshes) { this.G.scene.remove(m); m.geometry.dispose(); } this.meshes = []; }
 }
+
+// (v1.4.3) the crowd: people stood two deep on the pavements either side of the start/finish line and at a couple of
+// the checkpoints, facing the road, cheering (waving: humans.js 'wave') as the cars come by. They're drawn by the
+// people renderer as extra actors (app.js), not citizens: nobody walks off, nobody steps out. Somewhere a spot would
+// be inside a building, off the edge of the streamed ground or well above or below the road, it's left empty.
+//   env: { ground(x, z, y) -> height | null, inside(x, z, y) -> bool, look(rand) -> a person's look, rand }
+export function buildCrowd(V, env, spots = null) {
+  const R = env.rand || Math.random, out = [];
+  const at = spots || [V.start, ...(V.checkpoints || []).filter((_, k, a) => k === Math.floor(a.length / 3) || k === Math.floor(a.length * 2 / 3))];
+  for (const [si, s0] of at.entries()) {
+    const big = si === 0, half = big ? 13 : 7;
+    for (const side of [-1, 1]) for (let row = 0; row < 2; row++) for (let d = -half; d <= half; d += 1.15 + R() * 0.35) {
+      // the point along the line d metres from the spot (the line's points are about a metre apart), and its heading
+      const i = idx(V, s0 + Math.round(d)), j = idx(V, i + 1), h = Math.atan2(V.Z[j] - V.Z[i], V.X[j] - V.X[i]);
+      const rx = -Math.sin(h), rz = Math.cos(h);   // (to the right of the way the race goes, in the game's x/z)
+      const edge = side > 0 ? (V.RX?.[i] ?? V.HW[i] ?? 3) : (V.HW[i] ?? 3), off = side * (edge + 1.5 + row * 0.85 + R() * 0.3);
+      const x = V.X[i] + rx * off + (R() - 0.5) * 0.3, z = V.Z[i] + rz * off + (R() - 0.5) * 0.3;
+      const y0 = V.Y?.[i] ?? 0, y = env.ground(x, z, y0 + 2);
+      if (y == null || Math.abs(y - y0) > 1.6 || env.inside?.(x, z, y + 0.5)) continue;
+      out.push({ id: 'crowd-' + out.length, x, y, z, heading: Math.atan2(-rz * side, -rx * side) + (R() - 0.5) * 0.5, visible: true, look: env.look(R), pose: 'idle', speed: 0, speedNow: 0, gaitSpeed: 0, t: R() * 10, phase: R() * 6.28, crowd: true, cheerT: 0, keen: 0.5 + R() * 0.5 });
+    }
+  }
+  // (no more than the quality's people budget allows: thinned evenly, so every spot keeps its share)
+  const max = env.max ?? Infinity;
+  if (out.length > max) { const keep = []; for (let k = 0; k < max; k++) keep.push(out[Math.floor(k * out.length / max)]); keep.forEach((c, k) => { c.id = 'crowd-' + k; }); return keep; }
+  return out;
+}
+// each frame: anyone with a car going by within 30 m waves (the keen ones longer and further), then stands again
+export function cheerCrowd(crowd, cars, dt) {
+  for (const c of crowd) {
+    let near = false;
+    for (const v of cars) { const dx = v.x - c.x, dz = v.z - c.z; if (dx * dx + dz * dz < 900 * c.keen && Math.abs(v.sp || 0) > 4) { near = true; break; } }
+    c.cheerT = near ? 1.2 + c.keen * 1.6 : Math.max(0, c.cheerT - dt);
+    c.pose = c.cheerT > 0 ? 'wave' : 'idle'; c.t += dt;
+  }
+}

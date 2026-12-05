@@ -2,6 +2,7 @@
 // Apps: Kerb (book a ride: taxis.js), the Road Atlas, the radio when there's one to hand, and your money.
 // The screens are plain buttons, so the controller moves between them like any other panel (data-pad="menu"):
 // the D-pad or stick to move, Cross to choose, Circle Back.
+import { raceOptions, setRaceOption } from './racing.js';
 import { cash } from './food.js';
 import { distanceLabel } from './navigation.js';
 
@@ -93,6 +94,8 @@ export class Phone {
       case 'kartNav': { const k = G.karting?.byId.get(arg); if (k) { G.hud.nav.set({ x: k.doorX, z: k.doorZ, name: 'Apex Karting · ' + k.name }); G.hud.toast?.(`Route set: Apex Karting · ${k.name} · ${distanceLabel(Math.hypot(k.doorX - G.brothers.me.x, k.doorZ - G.brothers.me.z))}`); this.toggle(false); } return; }
       case 'raceDel': G.racing?.deleteCustom(arg); return this.render(true);
       case 'raceCar': this.raceCar = arg; return this.render(true);
+      // (v1.4.3) what's left on the streets in a race: traffic and people, off or light (racing.js raceOptions)
+      case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'route': { const t = G.techShop?.nearest?.(); if (t) { G.hud.nav.set({ x: t.x, z: t.z, name: t.name }); G.hud.toast?.(`Route set: ${t.name} · ${distanceLabel(t.d)}`); this.toggle(false); } return; }
     }
   }
@@ -185,7 +188,8 @@ export class Phone {
     const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : v.type === 'p2p' ? (v.crow / 1000).toFixed(1) + ' km as the crow flies' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
         <div class="phPair"><button class="phGo" data-act="raceGo" data-arg="${v.id}">Race now</button>${own ? `<button class="phGo ghost" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phGo ghost" data-act="race" data-arg="${v.id}">Route to start</button>`}</div>`; };
     return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Street racing'}</span></div>
-      <div class="phQuote"><p class="phLine">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race: traffic, people and the police are back when it's over.</p></div>
+      <div class="phQuote"><p class="phLine">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race (the police too), and drawn at full detail; everything's back when it's over.</p></div>
+      ${(() => { const O = raceOptions(), seg = (k, label) => `<small>${label}</small><div class="phSeg race">${[['off', 'None'], ['light', 'A few']].map(([v, n]) => `<button class="${O[k] === v ? 'on' : ''}" data-act="raceOpt" data-arg="${k}:${v}">${n}</button>`).join('')}</div>`; return seg('traffic', 'Traffic in street races') + seg('people', 'People on the pavements'); })()}
       ${inCar ? '' : `<small>On foot? You'll be given</small><div class="phSeg race">${CARS.map(([k, n]) => `<button class="${this.raceCar === k ? 'on' : ''}" data-act="raceCar" data-arg="${k}">${n}</button>`).join('')}</div>`}
       <button class="phGo make" data-act="raceNew">＋ Create a race on the map</button>
       ${G.karting ? `<small>Karting · Apex Karting, arrive and drive</small><div class="phList">${G.karting.list().map(k => { const r = rec['kart-' + k.id]; return `<div class="phRow"><span>${esc(k.name)}<br><small>${k.indoor ? 'Indoor' : 'Outdoor'} · ${esc(k.town)} · ${Math.round(k.length)} m · ${k.laps} laps · £${k.price}${r?.lap ? ' · best lap ' + r.lap.toFixed(2) + 's' : ''}</small></span>

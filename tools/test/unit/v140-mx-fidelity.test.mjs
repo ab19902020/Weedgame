@@ -30,15 +30,16 @@ test('the height comes from the dirt\'s colour: dark low, pale high, over 0..1',
   assert.equal(H[far], lo);
 });
 
-test('a motocross race keeps the open world\'s graphics; other races are as they were', () => {
+test('a motocross race keeps the open world\'s graphics; (v1.4.3) so does a street race, a kart race as it was', () => {
   assert.match(src('src/motocross.js'), /dressDirt\(g, this\.G\.renderer\)/);
-  assert.match(src('src/perf.js'), /inRace && !G\.racing\.race\.V\?\.mx/);
-  assert.match(src('src/main.js'), /'racing' && !G\.racing\.race\.V\?\.mx/);
-  assert.match(src('src/skybake.js'), /!G\.racing\.race\.V\?\.mx/);
-  assert.match(src('src/post.js'), /!G\.racing\.race\.V\?\.mx/);
+  assert.match(src('src/racing.js'), /full: !K \}/);
+  assert.match(src('src/perf.js'), /inRace && !G\.racing\.race\.full/);
+  assert.match(src('src/main.js'), /'racing' && !G\.racing\.race\.full/);
+  assert.match(src('src/skybake.js'), /!G\.racing\.race\.full/);
+  assert.match(src('src/post.js'), /!G\.racing\.race\.full/);
   const app = src('src/app.js');
-  assert.match(app, /else if \(mxRace\) G\.wildlife\.update\(dt\)/);
-  assert.match(app, /if \(inRace && !mxRace\)/);
+  assert.match(app, /else if \(fullRace\) G\.wildlife\.update\(dt\)/);
+  assert.match(app, /if \(inRace && !fullRace\)/);
   assert.match(app, /G\.budget\.scale\[1\] : G\.budget\.pixelRatio\[1\]/);
 });
 
