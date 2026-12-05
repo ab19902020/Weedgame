@@ -79,6 +79,8 @@ export const HANDLING = {
   hyperw16: { kw: 1100, vmax: 104, drive: 'A', mu: 1.32, fw: 0.43, cg: 0.4, gears: 7, redline: 6700, assist: 0.6 },
   lux_saloon: { kw: 420, vmax: 70, drive: 'R', mu: 1.0, fw: 0.52, cg: 0.6, gears: 8, redline: 5800, assist: 1.0 },
   lux_tourer: { kw: 485, vmax: 89, drive: 'A', mu: 1.16, fw: 0.53, cg: 0.47, gears: 8, redline: 6500, assist: 0.75 },
+  // (v1.3.6) the owner's orange supercar: a mid-engined twin-turbo V8 grand tourer, rear drive, light and quick
+  orange_super: { kw: 456, vmax: 91, drive: 'R', mu: 1.22, fw: 0.42, cg: 0.42, gears: 7, redline: 8100, assist: 0.7 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
@@ -733,7 +735,11 @@ export class CarDynamics {
           this.kick(o, -(j * nx + jt * tx) / Po.m * 1.4, -(j * nz + jt * tz) / Po.m * 1.4, ofx, ofz, -ofz, ofx);
         }
         this.damage(v, P, cx, cz, j / P.m);
-        worst = Math.max(worst, -vn);
+        // (v1.3.6) a scrambler bumped by another rider in a race (or by a car) stays on: the knock counts for less
+        // towards being thrown off (mxMotion.js mxImpact, from 6.5 m/s), so it takes a proper hit, about 12 m/s head
+        // on into a rival (9 into anything else), to come off; walls, trees and landings count in full
+        const bikeK = v.model === 'dirtbike' ? ((o.racer || o.player) && (v.racer || v.player) && this.G.racing?.race ? 0.55 : 0.75) : 1;
+        worst = Math.max(worst, -vn * bikeK);
         if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn, car: 1 });   // (car on car: playerVoice.js)
       }
       // separate: loose and parked cars share the correction by mass, moving traffic does not budge

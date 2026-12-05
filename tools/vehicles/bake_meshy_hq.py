@@ -4,7 +4,7 @@ game's frame) into www/vehicles/meshycars.bin / .json, the same layout as the ot
 with each car's own maps beside them instead of a quarter of a shared atlas:
   meshycars_<name>.jpg     base colour, 2048
   meshycars_<name>_n.jpg   normal map (tangent space, read without tangents: vehicles.js), 1024
-  meshycars_<name>_mr.jpg  metallic-roughness (green roughness, blue metalness, as glTF), 1024
+  meshycars_<name>_mr.jpg  metallic-roughness (green roughness, blue metalness, as glTF; red the windows, v1.3.6), 1024
 and a light body for each car (its 'far' entry) that the renderer draws beyond its far-LOD distance. A car with more
 than 65,535 vertices makes the set's indices 32-bit (layout.index.type 'u32').
 
@@ -17,9 +17,9 @@ from PIL import Image
 WORK = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', '..', 'www', 'vehicles')
 SET = 'meshycars'
-NAMES = ['hyperw16', 'lux_saloon', 'lux_tourer']
-CLS = {'hyperw16': 'coupe', 'lux_saloon': 'saloon', 'lux_tourer': 'coupe'}
-SOURCE = "Generated from text prompts with Meshy's text-to-3D (Meshy-6, 300,000 triangles, PBR textures) through the project owner's Meshy account (see docs/SOURCES.md)"
+NAMES = ['hyperw16', 'lux_saloon', 'lux_tourer', 'orange_super']
+CLS = {'hyperw16': 'coupe', 'lux_saloon': 'saloon', 'lux_tourer': 'coupe', 'orange_super': 'coupe'}
+SOURCE = "Generated with Meshy (Meshy-6, PBR textures) through the project owner's Meshy account: three from text prompts, the orange supercar supplied by the owner (see docs/SOURCES.md)"
 
 
 def merge(P, N, UV, T):
@@ -61,7 +61,7 @@ def main():
         Image.open(os.path.join(WORK, cfg['ntex'])).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, ntex), quality=92, subsampling=0, optimize=True)
         Image.open(os.path.join(WORK, cfg['mrtex'])).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, mrtex), quality=92, subsampling=0, optimize=True)
         meta.append(dict(name=name, cls=CLS[name], L=round(L, 3), W=round(Wd, 3), H=round(H, 3), wb=g['wb'], wr=g['r'], wx=g['wx'], track=g['track'],
-                         paint=cfg['paint'], full=True, tex=tex, ntex=ntex, mrtex=mrtex, **near, far=far))
+                         paint=cfg['paint'], full=True, tex=tex, ntex=ntex, mrtex=mrtex, glassMap=True, **near, far=far))
         print('%-11s L %.2f W %.2f H %.2f wb %.2f wr %.2f wx %+.2f track %.2f  near %d tris %d verts, far %d tris' % (
             name, L, Wd, H, g['wb'], g['r'], g['wx'], g['track'], near['iCount'] // 3, near['vCount'], far['iCount'] // 3))
     P = np.concatenate(out_P).astype(np.float32); N = np.concatenate(out_N); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12

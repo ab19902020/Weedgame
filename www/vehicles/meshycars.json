@@ -1,27 +1,27 @@
 {
- "source": "Generated from text prompts with Meshy's text-to-3D (Meshy-6, 300,000 triangles, PBR textures) through the project owner's Meshy account (see docs/SOURCES.md)",
- "vertices": 204626,
- "indices": 546000,
+ "source": "Generated with Meshy (Meshy-6, PBR textures) through the project owner's Meshy account: three from text prompts, the orange supercar supplied by the owner (see docs/SOURCES.md)",
+ "vertices": 271969,
+ "indices": 743997,
  "layout": {
   "position": {
    "offset": 0,
-   "bytes": 2455512
+   "bytes": 3263628
   },
   "normal": {
-   "offset": 2455512,
-   "bytes": 818504
+   "offset": 3263628,
+   "bytes": 1087876
   },
   "uv": {
-   "offset": 3274016,
-   "bytes": 818504
+   "offset": 4351504,
+   "bytes": 1087876
   },
   "part": {
-   "offset": 4092520,
-   "bytes": 204626
+   "offset": 5439380,
+   "bytes": 271969
   },
   "index": {
-   "offset": 4297148,
-   "bytes": 2184000,
+   "offset": 5711352,
+   "bytes": 2975988,
    "type": "u32"
   }
  },
@@ -45,13 +45,14 @@
    "tex": "meshycars_hyperw16.jpg",
    "ntex": "meshycars_hyperw16_n.jpg",
    "mrtex": "meshycars_hyperw16_mr.jpg",
+   "glassMap": true,
    "vStart": 0,
-   "vCount": 78979,
+   "vCount": 77618,
    "iStart": 0,
    "iCount": 180000,
    "far": {
-    "vStart": 78979,
-    "vCount": 11247,
+    "vStart": 77618,
+    "vCount": 10972,
     "iStart": 180000,
     "iCount": 18000
    }
@@ -75,13 +76,14 @@
    "tex": "meshycars_lux_saloon.jpg",
    "ntex": "meshycars_lux_saloon_n.jpg",
    "mrtex": "meshycars_lux_saloon_mr.jpg",
-   "vStart": 90226,
-   "vCount": 43461,
+   "glassMap": true,
+   "vStart": 88590,
+   "vCount": 42436,
    "iStart": 198000,
    "iCount": 156000,
    "far": {
-    "vStart": 133687,
-    "vCount": 7837,
+    "vStart": 131026,
+    "vCount": 7624,
     "iStart": 354000,
     "iCount": 18000
    }
@@ -105,15 +107,47 @@
    "tex": "meshycars_lux_tourer.jpg",
    "ntex": "meshycars_lux_tourer_n.jpg",
    "mrtex": "meshycars_lux_tourer_mr.jpg",
-   "vStart": 141524,
-   "vCount": 54398,
+   "glassMap": true,
+   "vStart": 138650,
+   "vCount": 53701,
    "iStart": 372000,
    "iCount": 156000,
    "far": {
-    "vStart": 195922,
-    "vCount": 8704,
+    "vStart": 192351,
+    "vCount": 8614,
     "iStart": 528000,
     "iCount": 18000
+   }
+  },
+  {
+   "name": "orange_super",
+   "cls": "coupe",
+   "L": 4.551,
+   "W": 2.199,
+   "H": 1.308,
+   "wb": 2.712,
+   "wr": 0.379,
+   "wx": -0.084,
+   "track": 1.822,
+   "paint": [
+    0.8451,
+    0.3039,
+    0.0373
+   ],
+   "full": true,
+   "tex": "meshycars_orange_super.jpg",
+   "ntex": "meshycars_orange_super_n.jpg",
+   "mrtex": "meshycars_orange_super_mr.jpg",
+   "glassMap": true,
+   "vStart": 200965,
+   "vCount": 62821,
+   "iStart": 546000,
+   "iCount": 180000,
+   "far": {
+    "vStart": 263786,
+    "vCount": 8183,
+    "iStart": 726000,
+    "iCount": 17997
    }
   }
  ]

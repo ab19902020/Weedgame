@@ -18,6 +18,8 @@ import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Brothers } from './player.js';
 import { Parkour } from './parkour.js';
+import { Ladders } from './ladders.js';
+import { FootChase } from './footChase.js';
 import { Falls } from './falls.js';
 import { isCycle } from './propulsion.js';
 import { Transit } from './transit.js';
@@ -288,6 +290,8 @@ G.teleport = (x, z, heading) => {
 const init = G.save.initialBrothers(START);
 G.brothers = new Brothers(G, init);
 G.parkour = new Parkour(G);
+G.ladders = new Ladders(G);
+G.footChase = new FootChase(G);   // (v1.3.7) the police on foot over walls, fences, roofs and ladders   // (v1.3.7) access ladders up flat roofs: Cal and the police climb them
 G.skatepark = new Skatepark(G);   // (v1.1.4) Sonning Bay Skatepark (skatepark.js)
 G.surf = new SurfWaves(G);         // (v1.1.4) surf on the surf beaches (surfWaves.js)
 G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards.js)

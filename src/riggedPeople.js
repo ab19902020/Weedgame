@@ -16,6 +16,10 @@ const FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_r
 // anyone who squares up to him (brawl.js); 'bx_guard' is his stance, the rest play once
 const NPC_FIGHT = ['bx_jab', 'bx_cross', 'bx_lhook', 'bx_lupper', 'bx_rupper', 'bx_shorthook', 'bx_feint', 'bx_elbow', 'kick_round', 'kick_straight',
   'kick_stepin', 'kick_high', 'dodge_a', 'dodge_b', 'dodge_c', 'react_face', 'react_face1', 'react_gut', 'react_hit'];
+// (v1.3.7) Cal's running and parkour clips on the street rig (fight_retarget.py ... chase: chase_rig.glb), for the
+// police on foot (footChase.js): a sprint, vaults, a running jump, a jump to a wall and the climb, a roll, a slide
+const CHASE = ['vault', 'vault_roll', 'jump_run', 'jump_grab', 'land_roll', 'slide', 'hop', 'falling_down', 'knock_down', 'stand_up1', 'tased_c',
+  'climb_up', 'jump_down'];
 const BOARD = ['board_ride', 'board_tuck', 'board_push', 'board_ollie', 'board_bail', 'board_paddle'];
 const FALLS = ['knock_down', 'knock_down1', 'blown_back', 'fly_up', 'falling_down', 'shot_back_fall', 'stand_up1', 'stand_up2', 'stand_up3', 'tased', 'bike_crash'];
 export const ROLES = {
@@ -23,7 +27,7 @@ export const ROLES = {
     idle: 'standing_relax', walk: 'walk', run: 'run_a', jump: 'run_upstairs', swim: 'swim', hit: 'box_01', phone: 'make_a_call_01',
     once: ['run_upstairs', 'front_kick_01', 'front_kick_02', 'box_01', 'box_02', 'turn', 'fall', 'scratch', 'punch', 'hit_react', 'death',
       'jump_run', 'vault', 'vault_roll', 'slide', 'land_roll', 'wall_flip', 'backflip', 'jump_grab', 'drink',
-      ...FIGHT, ...FALLS, 'board_ollie', 'board_bail'],
+      'climb_up', 'jump_down', 'flip_front', ...FIGHT, ...FALLS, 'board_ollie', 'board_bail'],
     fidgets: ['scratch', 'turn'],
     // (v0.99.4) the new Cal: the project owner's Meshy character (crimson track jacket), rigged by Meshy and animated
     // from its library (tools/characters/prepare-meshy-hero.mjs). Same clip names as before, plus his own jab and
@@ -40,6 +44,11 @@ export const ROLES = {
       // (v1.1.3) a sneaking crouch and a crouch to stand still in; a boxer's punches, kicks, slips and a feint (combat.js);
       // being rocked by a blow; knocked down, blown back, falling, and getting up (falls.js)
       'crouch_idle', ...FIGHT, ...FALLS,
+      // (v1.3.7) up and down a ladder (Meshy's ladder climb loop: parkour.js)
+      'ladder',
+      // (v1.3.8) a run up a low wall and on to the top, a hop down off a ledge to land crouched, a front handspring:
+      // the man in the tracksuit's clips from source-assets on to his rig (tools/characters/tripo_to_cal.py)
+      'climb_up', 'jump_down', 'flip_front',
       // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
       ...BOARD],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
@@ -61,16 +70,20 @@ export const ROLES = {
   // re-skinned on to the casual man's rig, so he has the same clips (tools/characters/officer_blender.py)
   officer: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT, ...CHASE], fidgets: null, fight: true, chase: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    // (v1.3.7) flat out after someone, Cal's sprint (its feet cover about 4.9 m/s on this rig)
+    sprint: ['sprint', 4.9, 4.4],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
   // (v0.91) a second officer: the user's "James 5 police" (cap, duty belt, holster, cuffs and radio) on the same rig
   // (tools/characters/officer2_blender.py); half the foot officers are him
   officer2: {
     idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
-    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT, ...CHASE], fidgets: null, fight: true, chase: true,
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    // (v1.3.7) flat out after someone, Cal's sprint (its feet cover about 4.9 m/s on this rig)
+    sprint: ['sprint', 4.9, 4.4],
     scale: 0.95, walkSpeed: 1.3, runSpeed: 3.6, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 45, hero: false, shadow: true,
   },
   // (v0.91) a textured woman (the user's Renderpeople "Sophia" scan: white top, jeans, flats) on the same rig
@@ -182,7 +195,8 @@ export class RiggedPeople {
       // (v1.2.9) a street role that can fight takes the shared fighting clips too (fight_rig.glb), before anyone's made
       const own = new Promise((ok, no) => new GLTFLoader().load('characters/' + role + '.glb', ok, undefined, no));
       const extra = ROLES[role]?.fight ? (this._fight ||= new Promise(ok => new GLTFLoader().load('characters/fight_rig.glb', a => ok(a.animations), undefined, e => { console.warn('Fight clips load failed', e); ok([]); }))) : Promise.resolve([]);
-      Promise.all([own, extra]).then(([asset, more]) => {
+      const chase = ROLES[role]?.chase ? (this._chase ||= new Promise(ok => new GLTFLoader().load('characters/chase_rig.glb', a => ok(a.animations), undefined, e => { console.warn('Chase clips load failed', e); ok([]); }))) : Promise.resolve([]);
+      Promise.all([own, extra, chase]).then(([asset, more, more2]) => { more = more.concat(more2);
         const have = new Set(asset.animations.map(c => c.name));
         this.templates.set(role, { scene: asset.scene, animations: asset.animations.concat(more.filter(c => !have.has(c.name))) });
       }, e => console.warn('Character load failed', role, e));
@@ -280,6 +294,7 @@ export class RiggedPeople {
       slot.still = 0;
       const ar = a.weaponOut && R.armedRun;
       if (ar && slot.actions[ar[0]]) return { clip: ar[0], scale: Math.max(.6, Math.min(2.0, speed / ar[1])) };
+      if (R.sprint && speed > R.sprint[2] && slot.actions[R.sprint[0]]) return { clip: R.sprint[0], scale: Math.max(.8, Math.min(1.5, speed / R.sprint[1])) };
       return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) };
     }
     const gait = a.gait && R.gaits?.[a.gait];

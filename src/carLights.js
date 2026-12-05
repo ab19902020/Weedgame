@@ -15,6 +15,7 @@ import { attribute, uv, vec3, vec4, float, length, smoothstep, cameraPosition, p
 import { U, NH } from './env.js';
 import { CAR_SPECS, carLayout } from './carModel.js';
 import { calibratedLamps } from './lampMeasure.js';
+import { LAMP_TABLE } from './lampTable.js';
 import { HEADLIGHT_TINTS } from './carCustom.js';
 
 // (v0.99.4) the bulbs fitted in the garage (carCustom HEADLIGHT_TINTS): the lamps' glow, the light on the road and
@@ -38,7 +39,7 @@ const LAMPS = new Map();
 // listed length, and on shorter meshes the headlight glows hung in front of the nose and off its corners
 const FITTED = new Map();
 function fitLamps(L, def, model) {
-  const k = def?.kitFit; if (!L || !k) return L;
+  const k = def?.kitFit; if (!L || !k || L.tab) return L;   // (v1.3.3: the lamp table's lenses are on the body already)
   const key = model + '|' + (L === def.lamps ? 'm' : 'c');
   if (FITTED.has(key)) return FITTED.get(key);
   const topAt = x => k.top[Math.max(0, Math.min(k.top.length - 1, Math.floor((x - k.xMin) / k.bin)))];
@@ -54,7 +55,54 @@ function fitLamps(L, def, model) {
 export function lampsOf(model, def) {
   return fitLamps(lampsRaw(model, def), def, model);
 }
+// (v1.3.3) a baked car's lamps from the lamp table (tools/vehicles/lamp-table.py: every lens found on the body), as
+// sockets in the glows' frame (x forward, y up, lz to the LEFT: the table's +z is the car's right): every lens gets its
+// glows on it, a light bar a row of small ones along its length, so the brake lights are where the car's lenses are
+// and a car with a light strip shows the strip lit, not two blobs at its corners
+const TABLED = new Map();
+function lampsFromTable(model) {
+  if (TABLED.has(model)) return TABLED.get(model);
+  const T = LAMP_TABLE[model]; if (!T || !T.h || !(T.t || T.s)) { TABLED.set(model, null); return null; }
+  const centred = r => r[7] < 0;
+  // a lens's glow points: along it (a bar or a long cluster), or its centre; mirrored to the other side unless it
+  // runs across the middle. Each: [x, y, lz, size factor]
+  const pointsOf = (r, out, k = 1) => {
+    const P = r[9] && r[9].length > 1 ? r[9] : [[r[0], r[1], r[2]]], f = P.length > 1 ? 0.62 : 1;
+    for (const p of P) { out.push([p[0], p[1], -p[2], f * k]); if (!centred(r)) out.push([p[0], p[1], p[2], f * k]); }
+    return out;
+  };
+  const head = T.h[0], tails = T.t || [], main = tails.find(r => !centred(r)) || tails[0] || T.s[0];
+  const tail = []; for (const r of tails) pointsOf(r, tail);
+  const stop = []; for (const r of T.s || []) pointsOf(r, stop, 0.8);
+  // reversing lamps: the car's own; without, the inner end of its tail lamps (in the middle of a bar, either side)
+  const rev = [];
+  if (T.r) for (const r of T.r) pointsOf(r, rev, 0.8);
+  else if (centred(main)) { const z = Math.min(0.3, main[8] * 0.4); rev.push([main[0], main[1], -z, 0.7], [main[0], main[1], z, 0.7]); }
+  else { const z = main[7] + 0.05; rev.push([main[0], main[1], -z, 0.7], [main[0], main[1], z, 0.7]); }
+  // indicators by side (lz > 0 the left): the car's amber lenses (front, back and the repeaters); without, the outer
+  // end of its headlamps / tail lamps
+  const xf = head[4], xr = Math.min(...tails.map(r => r[3]).concat(T.s ? T.s.map(r => r[3]) : []));
+  const ind = [];
+  for (const r of T.i || []) pointsOf([r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]], ind, r[0] > xf - 0.75 || r[0] < xr + 0.75 ? 1 : 0.6);
+  if (!(T.i || []).some(r => r[0] > xf - 0.75)) { const z = head[8] - 0.03; ind.push([head[0], head[1], -z, 1], [head[0], head[1], z, 1]); }
+  if (!(T.i || []).some(r => r[0] < xr + 0.75)) {
+    const z = centred(main) ? main[8] - 0.05 : main[8] - 0.03, P = main[9] && main[9].length > 1 ? main[9] : null;
+    const at = P ? P[P.length - 1] : main;   // (a bar's end)
+    ind.push([at[0], at[1], -z, 1], [at[0], at[1], z, 1]);
+  }
+  const L = {
+    tab: true, calibrated: !!T.painted,
+    fx: head[0], fy: head[1], fz: head[2],
+    rx: main[0], ry: main[1], rz: centred(main) ? Math.min(0.62, main[8] * 0.8) : main[2],
+    drl: { x: head[0], y: head[1] - 0.02, z: Math.max(0.2, head[7] + 0.03) },
+    brake: { x: main[0], y: main[1], z: centred(main) ? Math.min(0.62, main[8] * 0.8) : main[2] },
+    indF: null, indR: null,
+    tail, stop, rev, ind,
+  };
+  TABLED.set(model, L); return L;
+}
 function lampsRaw(model, def) {
+  const tab = lampsFromTable(model); if (tab) return tab;
   // (v0.66/v0.69) an imported car's measured mesh lamps, or exact calibrated sockets for textured models
   if (def?.lamps) return def.lamps;
   const cal = calibratedLamps(model);
@@ -281,7 +329,18 @@ export class CarLights {
         }
       }
       // tail and brake lights, reversing lamps
-      if (lit || braking) {
+      if ((lit || braking) && L.tab) {
+        // (v1.3.3) on every tail lens (along a bar), the high-level stop lamp on the brakes only
+        const kT = braking ? Math.max(0.58, night) : 0.34 * Math.min(1, night * 1.5);
+        for (const S of (braking && L.stop.length ? [L.tail, L.stop] : [L.tail])) for (const p of S) {
+          if (S === L.stop && !braking) continue;
+          const [px, py, pz] = at(p[0] - 0.02, p[1], p[2]);
+          const f = -toCam(px, py, pz), on = 0.08 + 0.92 * Math.max(0, Math.min(1, (f + 0.05) / 0.85)), k = on * kT * p[3];
+          // (a bar's glows drawn a little drawn out sideways, so side by side they run together into one strip of light)
+          if (k > 0.01) add(px, py, pz, (braking ? 0.27 : 0.2) * (p[3] < 1 ? 0.5 : 1), 2.1 * k, 0.12 * k, 0.06 * k, p[3] < 1 ? 0.4 : 0);
+        }
+      }
+      if ((lit || braking) && (L.tab ? showBrakePools && pn < maxBrakePools && d2 < 55 * 55 : true)) {
         const brkS = L.brake;
         const rx = (braking && brkS ? brkS.x : L.rx) - 0.02;
         const ry = braking && brkS ? brkS.y : L.ry;
@@ -290,6 +349,7 @@ export class CarLights {
         for (let si = 0; si < cnt; si++) {
           const lz = single ? 0 : (si === 0 ? -rz : rz);
           const [px, py, pz] = at(rx, ry, lz);
+          if (L.tab) break;
           const f = -toCam(px, py, pz);
           // (v0.69.2) the size of a rear lamp cluster rather than a 76 cm red blob reaching past the car's corners, and
           // fading out as the lamp turns away from you (from the side it's the lens on the body you see, not a glow)
@@ -304,7 +364,8 @@ export class CarLights {
           this.pools.setMatrixAt(pn, this._m); this.pk.array[pn] = (braking ? 0.30 : 0.08) * Math.max(0.25, night) * (1 + wet * 0.25) * Math.min(1, (55 - dist) / 8); pn++;
         }
       }
-      if (rev) {
+      if (rev && L.tab) for (const p of L.rev) { const [px, py, pz] = at(p[0] - 0.02, p[1], p[2]); add(px, py, pz, 0.22 * Math.min(1, p[3] + 0.2), 1.6, 1.55, 1.45); }
+      else if (rev) {
         const rx = L.rx - 0.02, ry = L.ry - 0.05, rz = L.rz * 0.6;
         const cnt = single ? 1 : 2;
         for (let si = 0; si < cnt; si++) {
@@ -313,7 +374,12 @@ export class CarLights {
         }
       }
       // indicators and hazards, in step with the body's lamps (ind 1 left, 2 right)
-      if ((ind || haz) && blink) {
+      if ((ind || haz) && blink && L.tab) {
+        for (const p of L.ind) {
+          if (!haz && !((ind === 1 && p[2] > 0) || (ind === 2 && p[2] < 0))) continue;
+          const [px, py, pz] = at(p[0] + (p[0] > 0 ? 0.015 : -0.015), p[1], p[2]); add(px, py, pz, 0.2 * Math.min(1, p[3] + 0.2), 2.0, 0.9, 0.1);
+        }
+      } else if ((ind || haz) && blink) {
         const hwMax = def.W * 0.47;
         const iFx = L.indF ? L.indF.x + 0.015 : L.fx + 0.015;
         const iFy = L.indF ? L.indF.y : L.fy - 0.02;

@@ -8,9 +8,16 @@
 # is scaled to the shorter legs. Fingers curl into fists. Prints each clip's length and when its blow lands (the
 # striking hand or foot furthest out ahead), for brawl.js.
 #   python tools/characters/fight_retarget.py -- www/characters/cal.glb www/characters/casual.glb www/characters/fight_rig.glb
+#
+# (v1.3.7) With 'chase' after the three paths, his running and parkour clips instead (a sprint, vaults, a running
+# jump, a jump to a wall and the climb up it, a landing roll, a slide, a fall and getting up), hands open, for the
+# police on foot (wanted.js, parkour.js chasers): www/characters/chase_rig.glb.
+#   python tools/characters/fight_retarget.py -- www/characters/cal.glb www/characters/casual.glb www/characters/chase_rig.glb chase
 import bpy, sys, math, json
 from mathutils import Vector, Matrix, Quaternion
-CAL, TGT, OUT = sys.argv[sys.argv.index('--') + 1:][:3]
+ARGS = sys.argv[sys.argv.index('--') + 1:]
+CAL, TGT, OUT = ARGS[:3]
+CHASE = len(ARGS) > 3 and ARGS[3] == 'chase'
 CLIPS = {   # Cal's clip -> its name on the street rig (their own 'guard' and 'punch' stay)
     'guard': 'bx_guard', 'bx_jab': 'bx_jab', 'bx_cross': 'bx_cross', 'bx_lhook': 'bx_lhook', 'bx_lupper': 'bx_lupper',
     'bx_rupper': 'bx_rupper', 'bx_shorthook': 'bx_shorthook', 'bx_feint': 'bx_feint', 'bx_elbow': 'bx_elbow',
@@ -18,6 +25,11 @@ CLIPS = {   # Cal's clip -> its name on the street rig (their own 'guard' and 'p
     'dodge_a': 'dodge_a', 'dodge_b': 'dodge_b', 'dodge_c': 'dodge_c',
     'react_face': 'react_face', 'react_face1': 'react_face1', 'react_gut': 'react_gut', 'react_hit': 'react_hit',
 }
+if CHASE:
+    CLIPS = {'sprint': 'sprint', 'vault': 'vault', 'vault_roll': 'vault_roll', 'jump_run': 'jump_run', 'jump_grab': 'jump_grab',
+             'climb_wall': 'climb_wall', 'land_roll': 'land_roll', 'slide': 'slide', 'run_upstairs': 'hop',
+             'falling_down': 'falling_down', 'knock_down': 'knock_down', 'stand_up1': 'stand_up1', 'tased': 'tased_c', 'ladder': 'ladder',
+             'climb_up': 'climb_up', 'jump_down': 'jump_down'}   # (v1.3.8: from the tracksuit man, tripo_to_cal.py)
 STRIKE = {'bx_jab': 'hand_L', 'bx_cross': 'hand_R', 'bx_lhook': 'hand_L', 'bx_lupper': 'hand_L', 'bx_rupper': 'hand_R',
           'bx_shorthook': 'hand_R', 'bx_feint': 'hand_L', 'bx_elbow': 'Lower_Arm_R', 'kick_round': 'Foot_R',
           'kick_straight': 'Foot_R', 'kick_stepin': 'Foot_R', 'kick_high': 'Foot_R'}
@@ -80,7 +92,8 @@ def retarget_frame(f):
             head = T.matrix_world @ TP[t].head
         M = Matrix.Translation(head) @ Wt.to_matrix().to_4x4()
         TP[t].matrix = T.matrix_world.inverted() @ M; upd()
-    for n, q in curl.items(): TP[n].rotation_quaternion = q
+    if not CHASE:
+        for n, q in curl.items(): TP[n].rotation_quaternion = q
     upd()
     return {pb.name: (pb.location.copy(), pb.rotation_quaternion.copy()) for pb in TP if pb.name in curl or any(pb.name == m[1] for m in MAP)}
 info = {}
@@ -115,4 +128,4 @@ for a in [a for a in bpy.data.actions if a.name.startswith('cal:')]: bpy.data.ac
 bpy.ops.object.select_all(action='DESELECT'); T.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_optimize_animation_size=True, export_yup=True)
-print('INFO', json.dumps(info))
+print('INFO', json.dumps(info), 'hips ratio', round(ratio, 3))

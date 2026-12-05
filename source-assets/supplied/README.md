@@ -21,16 +21,18 @@ are used as the owner's assets.
 | `canter.rar` | Mitsubishi Fuso Canter box truck (OBJ, no materials) | v0.95: the cab and chassis of the armoured cash truck `cashtruck` (tools/vehicles/bake-trucks.sh) |
 | `Bentley_Mulsanne.fbx`, `Bentley_Mulsanne_Textures.zip` | Bentley Mulsanne and its textures (diffuse, body mask, roughness) | v0.95: `bentley` |
 | `box_truck_fbx.zip` | a cutaway box truck (FBX, no textures) | not yet |
+| `meshy-hq/orange_super.glb` (supplied as `Orange_McLaren_Supercar_Meshy_AI.glb`) | an orange McLaren-style supercar made with Meshy AI (one mesh, one PBR material, about 734k vertices, exported at about 1.9 m long) | v1.3.6: `orange_super`, the Orange supercar (tools/vehicles/bake-meshy-cars.sh: scaled to 4.55 m, wheels cut for the game's own, brought down to 60,000 and 6,000 triangles, its windows and pale tail lamps found, the tail lamps tinted red) |
 
 ## characters/
 
 | File | What it is | In the game |
 |---|---|---|
-| `man_in_jacket_3d_model.glb`, `man_in_tracksuit_3d_model1.glb` | Cal and Leon (Tripo) | Cal: `www/characters/cal.glb` |
+| `man_in_jacket_3d_model.glb`, `man_in_tracksuit_3d_model1.glb` | Cal and Leon (Tripo) | Cal: `www/characters/cal.glb`; v1.3.8: the tracksuit model's climb, jump down and flip on Cal's rig (`tools/characters/tripo_to_cal.py`) as `climb_up`, `jump_down`, `flip_front` |
 | `Base_Man_Rig_4.1_ver01.fbx`, `Base_Man_Rig_3.3_ver01.blend`, `Base_Man_Rig_4.2_ver01.blend` | a plain rigged base man (about 1,000 vertices) | no: the game's people are more detailed |
 | `D3D-LoPolyPeopleVol1-Sample-*.zip` | a low-poly person (Maya, 3ds Max/V-Ray and Atlo scenes) | no: no format outside those programs |
 | `Demon.fbx` | a monster creature | no: nothing in a Berkshire town for it |
 | `rat.rar` | a rat (a static 212-vertex mesh) | no: the game's rats (wildlife) are animated and already more detailed |
+| `meshy-anims/ladder_climb.glb` | Meshy's animation library "Ladder Climb Loop" (action 438) on Cal's Meshy rig, bought v1.3.7 (3 credits) | v1.3.7: Cal's and the police's `ladder` clip (tools/characters/add-meshy-clip.mjs, then fight_retarget.py ... chase) |
 
 ## furniture/
 

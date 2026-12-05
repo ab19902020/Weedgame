@@ -90,10 +90,10 @@ const CAR_ENGINE = { kart: ['dirtbike', 0.86], audir8: ['super', 1.06], vwt1: ['
   f40: ['ferrari', 1.0], sports: ['ferrari', 0.95], lambo: ['super', 1.0], bentley: ['v12', 0.82],
   // (v1.3.3) the supercar bank, idle to 7,700 rpm in one pull (build_engines.py 'super'): the Lambo and the R8 (above)
   // on it, the W16 hypercar deeper and the grand tourer's V8 deeper still; the luxury saloon the Bentley's W12
-  hyperw16: ['super', 0.86], lux_saloon: ['v12', 0.78], lux_tourer: ['super', 0.8],
+  hyperw16: ['super', 0.86], lux_saloon: ['v12', 0.78], lux_tourer: ['super', 0.8], orange_super: ['super', 0.9],
   van: ['tdi', 0.95], minivan: ['tdi', 1.02], pickup: ['tdi', 0.9], offroad: ['tdi', 0.96], ambulance: ['tdi', 0.95], cashtruck: ['tdi', 0.85] };
 // cars with a turbo: the blow-off valve's hiss when the throttle's lifted at speed and on a hard upshift
-const TURBO = new Set(['bmwm3', 'audittrs', 'coupe2', 'hothatch', 'f40', 'porsche911', 'hyperw16', 'lux_tourer']);
+const TURBO = new Set(['bmwm3', 'audittrs', 'coupe2', 'hothatch', 'f40', 'porsche911', 'hyperw16', 'lux_tourer', 'orange_super']);
 // (v0.66) the supplied sound packs, www/sfx/pack (made from source-assets/supplied/audio)
 const PACK_SFX = ['ignition', 'door', 'screech', 'horn', 'startfail', 'rev', 'gasstation', 'stall', 'crowd', 'collision', 'handbrake', 'gravel', 'wetroad', 'wrongway', 'poslost',
   // (v0.93, the user's uploads, source-assets/supplied/audio/user-2026-12): a BMW M4's cold start for the sports cars,

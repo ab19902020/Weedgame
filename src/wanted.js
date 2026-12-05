@@ -174,7 +174,10 @@ export class Wanted {
   seesPlayer(me, car) {
     const y = car ? car.y + 1.1 : me.y + 1.5, x = car ? car.x : me.x, z = car ? car.z : me.z;
     for (const v of this.units) { if (v.dead) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < 18 || d < SEE_CAR && this.los(v.x, v.y + 1.4, v.z, x, y, z)) return true; }
-    for (const o of this.foot) { if (o.dead || o.gone) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < 8 || d < SEE_FOOT && this.los(o.x, o.y + 1.6, o.z, x, y, z)) return true; }
+    for (const o of this.foot) { if (o.dead || o.gone) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < 8 || d < SEE_FOOT && this.los(o.x, o.y + 1.6, o.z, x, y, z)) return true;
+      // (v1.3.7) up on a roof out of their sight, but they saw him go up and they're on their way up after him (the
+      // ladder, the wall: footChase.js): they know where he is. A roof they can't get up to, they lose him
+      const how = o.law?.route?.how; if (!car && (how === 'ladder' || how === 'wall' || o.pk?.s) && d < 35) return true; }
     // any other patrol that sees you joins in
     const w = this.policeSee(x, y, z);
     if (w && w.def && w.status === 'patrol') this.recruit(w);
@@ -463,16 +466,29 @@ export class Wanted {
   // one officer on foot
   officer(o, dt, T, me, car) {
     const G = this.G, W = o.law;
-    if (o.gone || o.dead) { this.foot.splice(this.foot.indexOf(o), 1); return; }
+    if (o.gone || o.dead) { G.footChase?.reset(o); this.foot.splice(this.foot.indexOf(o), 1); return; }
     o.reactT = 0;        // (an officer knocked down gets up and carries on, not running off like the public)
-    if (o.impact || o.fallT > 0) return;
+    if (o.impact || o.fallT > 0) { G.footChase?.reset(o); return; }
     const tx = car ? car.x : me.x, tz = car ? car.z : me.z, ty = car ? car.y : me.y;
     const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz);
+    // (v1.3.7) a vault, a climb, a ladder or a drop under way (footChase.js) goes on to its end; a slide in at his legs
+    // that reaches him takes him down
+    const FC = G.footChase;
+    if (FC?.busy(o)) {
+      const s = o.pk.s;
+      if (s?.tackle && s.t > s.dur * 0.15 && s.t < s.dur * 0.75 && !car && !this.hold && Math.hypot(me.x - o.x, me.z - o.z) < 1.25 && Math.abs(me.y - o.y) < 0.6) {
+        s.tackle = false; this.stun(2.6, o.x, o.z, 'trip'); if (this.hold) this.hold.tackle = true;
+        G.hud.banner('Tackled! — he’s got your legs', 'pursuit', 2.5);
+      }
+      FC.step(o, 0, 0, 0, dt, null); return;
+    }
+    W.route = null;
     // lost you: back to the car (or off)
     if (this.phase !== 'active' && this.unseen > 6 || me.inside) {
       const c = W.car; if (!c || c.dead || Math.hypot(c.x - o.x, c.z - o.z) < 2.5) { o.gone = true; return; }
       this.chase(o, c.x, c.z, 4.2, dt, Math.hypot(c.x - o.x, c.z - o.z) < 20); return;
     }
+    W.route = !car && FC ? FC.route(o, tx, ty, tz) : null;
     const sightLine = d < 60 && this.los(o.x, o.y + 1.6, o.z, tx, ty + 1.2, tz);
     const armed = this.level >= 5;   // guns at five stars only; below that, Tasers
     const hold = this.hold?.kind;
@@ -495,15 +511,25 @@ export class Wanted {
     // up to four stars: run you down and Taser you
     if (car) { this.chase(o, tx, tz, 5, dt, sightLine); return; }
     if (!W.shouted && d < 30) { W.shouted = true; G.hud.banner('Police! Stop!', 'pursuit', 2.5); }
-    if (d < 9 && d > 1.6 && sightLine && G.time > W.taserAt) { this.taser(o, me, d); return; }
+    if (W.route?.how === 'below' && Math.abs(ty - o.y) > 2 && !W.calledUp) { W.calledUp = true; G.hud.banner('“He’s up on the roof!”', 'pursuit', 2.5); }
+    // (v1.3.7) right behind him on the same level, and he's running: a slide in at his legs
+    if (FC && d < 2.3 && d > 0.5 && Math.abs(o.y - me.y) < 0.5 && G.time > (W.tackleAt || 0) && (G.brothers.speedNow || 0) > 1.5 && !G.parkour?.s && !G.parkour?.air) {
+      W.tackleAt = G.time + 3 + Math.random() * 2;
+      if (Math.random() < 0.6) { FC.tackle(o, Math.atan2(dz, dx)); return; }
+    }
+    if (d < 9 && d > 1.6 && sightLine && G.time > W.taserAt && !G.parkour?.s && Math.abs(ty - o.y) < 3) { this.taser(o, me, d); return; }
     if (W.aimT > 0) { W.aimT -= dt; o.pose = 'aim'; o.speedNow = 0; o.heading = Math.atan2(dz, dx); return; }
-    this.chase(o, tx, tz, d > 12 ? 5.7 : d > 3 ? 5.1 : 2, dt, sightLine);
+    const via = W.route && (W.route.how === 'ladder' || W.route.how === 'ladderDown' || W.route.how === 'wall');
+    this.chase(o, tx, tz, d > 12 || via ? 5.7 : d > 3 ? 5.1 : 2, dt, sightLine);
   }
   // run at (tx, tz): straight at it with a clear line; otherwise along the pavements and footpaths round the
   // buildings (the pedestrians' walk graph, walkgraph.js), the route worked out again every few seconds
   chase(o, tx, tz, sp, dt, line) {
-    const W = o.law, d = Math.hypot(tx - o.x, tz - o.z);
-    if (line || d < 6 || !this.G.walkGraph) { W.path = null; this.move(o, tx - o.x, tz - o.z, sp, dt); return; }
+    const W = o.law;
+    // (v1.3.7) up to a roof by its ladder, or down off one (footChase.js route): there first
+    if (W.route && W.route.how !== 'go' && W.route.how !== 'wall' && W.route.how !== 'below') { tx = W.route.x; tz = W.route.z; line = Math.hypot(tx - o.x, tz - o.z) < 6 || this.los(o.x, o.y + 1, o.z, tx, o.y + 1, tz); }
+    const d = Math.hypot(tx - o.x, tz - o.z), close = W.route && W.route.how !== 'go' && W.route.how !== 'wall' && W.route.how !== 'below' ? 2.5 : 6;
+    if (line || d < close || !this.G.walkGraph) { W.path = null; this.move(o, tx - o.x, tz - o.z, sp, dt); return; }
     if (!W.path || (W.pathT -= dt) <= 0 || Math.hypot(W.goal[0] - tx, W.goal[1] - tz) > 15) {
       W.pathT = 3; W.goal = [tx, tz]; W.path = this.G.walkGraph.path(o.x, o.z, tx, tz)?.pts || null; W.pi = 1;
       if (!W.path) W.pathT = 1;
@@ -515,6 +541,7 @@ export class Wanted {
   }
   move(o, dx, dz, sp, dt) {
     const G = this.G, d = Math.hypot(dx, dz) || 1;
+    if (G.footChase) { G.footChase.step(o, dx, dz, sp, dt, o.law?.route); return; }
     let nx = o.x + dx / d * sp * dt, nz = o.z + dz / d * sp * dt;
     [nx, nz] = G.brothers.collideCircle(nx, nz, 0.32, o.y);
     // round a car in the way
@@ -655,7 +682,7 @@ export class Wanted {
   arrest(dt, me, car) {
     const G = this.G, H = this.hold;
     if (H && (H.kind === 'busted' || H.kind === 'wasted')) return;
-    const near = (r) => this.foot.some(o => !o.dead && !o.gone && !o.impact && Math.hypot(o.x - (car ? car.x : me.x), o.z - (car ? car.z : me.z)) < r);
+    const near = (r) => this.foot.some(o => !o.dead && !o.gone && !o.impact && Math.hypot(o.x - (car ? car.x : me.x), o.z - (car ? car.z : me.z)) < r && Math.abs(o.y - (car ? car.y : me.y)) < 1.6);
     if (car) {
       const sp = Math.abs(car.sp || 0);
       const boxed = this.units.filter(u => u.law && Math.hypot(u.x - car.x, u.z - car.z) < 8).length;
@@ -665,14 +692,14 @@ export class Wanted {
     }
     const sp = G.brothers.speedNow || 0;
     this.stillT = (sp < 0.6 && !this.armedNow()) || H ? (this.stillT || 0) + dt : 0;
-    if (near(1.4) && (H?.kind === 'stun' || H?.kind === 'surrender' || this.stillT > 1.2)) this.busted(H?.kind === 'stun' ? 'Cuffed while you were down' : 'Arrested');
+    if (near(1.4) && (H?.kind === 'stun' || H?.kind === 'surrender' || this.stillT > 1.2)) this.busted(H?.tackle ? 'Tackled and cuffed' : H?.kind === 'stun' ? 'Cuffed while you were down' : 'Arrested');
   }
   canGiveUp() {
     const G = this.G, me = G.brothers.me;
     return this.level > 0 && !this.hold && !me.vehicle && this.foot.some(o => !o.dead && !o.gone && Math.hypot(o.x - me.x, o.z - me.z) < 30);
   }
   giveUp() { if (!this.canGiveUp()) return false; this.hold = { kind: 'surrender', t: 0 }; this.G.hud.banner('You put your hands up', 'pursuit', 3); return true; }
-  stun(secs, fx = null, fz = null) { if (this.hold && this.hold.kind !== 'surrender') return; this.hold = { kind: 'stun', t: 0, secs }; this.G.haptics?.rumble?.(1, 1, 900); this.G.falls?.reset(); this.G.falls?.start('stun', fx, fz, { lie: secs }); }
+  stun(secs, fx = null, fz = null, plan = 'stun') { if (this.hold && this.hold.kind !== 'surrender') return; this.hold = { kind: 'stun', t: 0, secs }; this.G.haptics?.rumble?.(1, 1, 900); this.G.parkour?.reset?.(); this.G.falls?.reset(); this.G.falls?.start(plan, fx, fz, { lie: secs }); }
   // knocked off your feet (v1.1.3: falls.js plays it): a blast ('blast', 'close'), a heavy blow ('heavy'), a shove
   // ('shove') or a trip ('trip'), from (x, z); down for `secs`, then up again. (A hit that already knocked him this
   // same frame gives way to the blast that came with it.)

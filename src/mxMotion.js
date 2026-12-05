@@ -23,6 +23,11 @@ export function mxImpact(v,impact) {
   m.thr={x:v.x,z:v.z,y:v.y??m.crashGround,h:Math.hypot(vx,vz)>1?Math.atan2(vz,vx):v.heading,sp:Math.hypot(vx,vz)};
   return true;
 }
+// (v1.3.6) a landing's hardness, m/s: the bike's fall less the ground's own fall beneath it (most of it: the
+// suspension still takes a landing on a slope), and the fall it takes to come off. (v1.3.8: the flight's landings are
+// judged by mxTricks.js mxLand, against the ground the same way; these stay for anything that asks)
+export const MX_LAND=9;
+export const mxLanding=(vy,groundV)=>Math.max(0,-vy+Math.min(0,groundV)*.85);
 // (v1.3.5) The flight: off a lip the bike is thrown up by the face it rode (the pop and the scrub, mxTricks.js), flies
 // under a touch less than gravity while the rider pitches it, whips it and throws tricks, and the landing is judged.
 // env: { slope (the ground's pitch under it now), probe(x, z) (the ground's height anywhere, for where it'll come

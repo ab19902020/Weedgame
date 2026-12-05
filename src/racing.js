@@ -25,7 +25,7 @@ import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
-export const CAR_NAMES = { hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Audi R8', vwt1: 'VW T1', kart: 'Kart', porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
+export const CAR_NAMES = { orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Audi R8', vwt1: 'VW T1', kart: 'Kart', porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
   bmwm3: 'BMW M3', bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
   sedan: 'Saloon', wagon: 'Estate', compact: 'City car', suv2: 'SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier', sports: 'Sports car', coupe: 'Coupé', hothatch: 'Hot hatch',
   saloon: 'Saloon', hatch: 'Hatchback', estate: 'Estate', suv: 'SUV' };
@@ -38,6 +38,35 @@ const fmt = s => { if (!isFinite(s)) return '--:--.-'; const m = Math.floor(s / 
 // radius over three points 12 m apart; the braking for the corners ahead worked back along the line)
 // (v1.3.1) your place on a motorbike grid: the third row of six, third of the four at the speedway's tapes
 const mxMe = V => (V.riders || 6) >= 6 ? 4 : (V.riders || 6) - 2;
+// (v1.3.6) a scramble's jumps, taken at a speed that lands them: from each lip on the line (the ground rising into
+// it, falling away after: mxMotion.js mxFlight's take-off) the flight at each speed is followed down to where it
+// meets the track, and the line's top speed there is the fastest whose landing (mxLanding) is well short of a spill.
+// Taken flat out, Winnersh's kicker threw riders clean over its landing onto the flat beyond, 1.8 m down.
+export function mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop, soft = 7) {
+  const at = i => loop ? ((i % n) + n) % n : clamp(i, 0, n - 1);
+  const seg = i => Math.max(0.5, Math.hypot(X[at(i + 1)] - X[at(i)], Z[at(i + 1)] - Z[at(i)]));
+  let flat = true; for (let i = 1; i < n && flat; i++) flat = Math.abs(Y[i] - Y[0]) < 0.05;
+  if (flat) return;
+  for (let i = 0; i < n; i++) {
+    const g1 = (Y[i] - Y[at(i - 1)]) / seg(i - 1), g2 = (Y[at(i + 1)] - Y[i]) / seg(i);
+    if (!(g1 > 0.1 && g2 < g1 - 0.1)) continue;
+    // (from walking pace up: the fastest it lands soft at, and at every speed below it, so a rider held up on the way
+    // in lands on the jump's far side too, not on the flat between it and the next: clearing that is no target)
+    let cap = VMAX[i];
+    for (let s = 5; s <= VMAX[i]; s += 0.5) {
+      if (!(s > 6 && g1 * s > 1.4 && (g2 - g1) * s < -1.35 && g2 < 0.13)) continue;   // (no take-off at this speed)
+      let vy = Math.min(6.5, g1 * s), y = Y[i], j = i, d = 0, hard = 99;
+      for (let t = 0; t < 4; t += 0.02) {
+        vy -= G0 * 0.02; y += vy * 0.02; d += s * 0.02;
+        while (d > seg(j) && j - i < n) { d -= seg(j); j++; }
+        const L = seg(j), gy = Y[at(j)] + (Y[at(j + 1)] - Y[at(j)]) * Math.min(1, d / L);
+        if (y <= gy) { hard = Math.max(0, -vy + Math.min(0, (Y[at(j + 1)] - Y[at(j)]) / L * s) * 0.85); break; }
+      }
+      if (hard >= soft) { cap = s - 0.5; break; }
+    }
+    VMAX[i] = Math.min(VMAX[i], Math.max(cap, 6));
+  }
+}
 export function prepare(V) {
   const n = V.line.length, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), HW = new Float32Array(n), S = new Float32Array(n), VMAX = new Float32Array(n);
   for (let i = 0; i < n; i++) { const p = V.line[i]; X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; HW[i] = p[3]; if (i) S[i] = S[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]); }
@@ -52,6 +81,7 @@ export function prepare(V) {
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;           // curvature = 1 / circumradius
     VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.68:.88) * G0 / Math.max(k, 1e-4)));
   }
+  if (V.mx && !V.jumps?.length) mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop);   // (v1.3.8: a venue with designed jumps holds each to its own speed: JCAP below)
   const brake = (V.mx ? .48 : V.kart ? 0.5 : 0.72) * G0;   // (a kart brakes on its back wheels alone)
   for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
     const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(X[j] - X[i], Z[j] - Z[i]));

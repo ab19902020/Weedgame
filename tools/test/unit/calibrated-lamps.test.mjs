@@ -40,9 +40,11 @@ test('G-Class, Jeep Renegade, and Lambo wedge have exact calibrated lamp layouts
       assert.ok(L[sock] && typeof L[sock] === 'object', `${model}.${sock} must be {x, y, z}`);
       for (const axis of ['x', 'y', 'z']) assert.ok(Number.isFinite(L[sock][axis]), `${model}.${sock}.${axis} must be finite`);
     }
-    // lampsOf must return the calibrated layout even before baked mesh measurement runs
+    // (v1.3.3) the glows now come from the lamp table's lenses, read off these painted cars' own views: still marked
+    // calibrated (their DRLs show by day), and within a few cm of the hand calibration's front socket
     const resolved = lampsOf(model, { ...MODELS[model], lamps: undefined });
-    assert.deepEqual(resolved, L, `lampsOf(${model}) should return calibrated layout`);
+    assert.equal(resolved.tab, true); assert.equal(resolved.calibrated, true);
+    assert.ok(Math.abs(resolved.fz - L.fz) < 0.12 && Math.abs(resolved.fx - L.fx) < 0.12, `${model} head lamps near the calibration`);
   }
 });
 

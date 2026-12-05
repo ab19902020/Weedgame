@@ -180,7 +180,7 @@ export class Phone {
     const G = this.G, me = G.brothers.me, RC = G.racing, V = RC?.venues || [], C = RC?.custom || [], rec = me.races || {};
     const t = s => { if (s == null) return '—'; const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
     const wins = Object.values(rec).reduce((a, r) => a + (r.wins || 0), 0), inCar = !!G.brothers.vehicleOf(me);
-    const CARS = [['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R8'], ['f40', 'F40'], ['lambo', 'Lambo'], ['porsche911', '911'], ['audittrs', 'TT RS'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
+    const CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R8'], ['f40', 'F40'], ['lambo', 'Lambo'], ['porsche911', '911'], ['audittrs', 'TT RS'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
     this.raceCar ||= 'porsche911';
     const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : v.type === 'p2p' ? (v.crow / 1000).toFixed(1) + ' km as the crow flies' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
         <div class="phPair"><button class="phGo" data-act="raceGo" data-arg="${v.id}">Race now</button>${own ? `<button class="phGo ghost" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phGo ghost" data-act="race" data-arg="${v.id}">Route to start</button>`}</div>`; };
@@ -191,6 +191,7 @@ export class Phone {
       ${G.karting ? `<small>Karting · Apex Karting, arrive and drive</small><div class="phList">${G.karting.list().map(k => { const r = rec['kart-' + k.id]; return `<div class="phRow"><span>${esc(k.name)}<br><small>${k.indoor ? 'Indoor' : 'Outdoor'} · ${esc(k.town)} · ${Math.round(k.length)} m · ${k.laps} laps · £${k.price}${r?.lap ? ' · best lap ' + r.lap.toFixed(2) + 's' : ''}</small></span>
         <div class="phPair"><button class="phGo" data-act="kartGo" data-arg="${k.id}">Race now</button><button class="phGo ghost" data-act="kartNav" data-arg="${k.id}">Route</button></div></div>`; }).join('')}</div>` : ''}
       ${C.length ? `<small>Your races</small><div class="phList">${C.map(v => row(v, true)).join('')}</div>` : ''}
+      ${(G.motocross?.venues || []).length ? `<small>Motocross · scramblers on dirt, you're given a bike${inCar ? ' (bring a scrambler, or come on foot)' : ''}</small><div class="phList">${G.motocross.venues.map(v => row(v, false)).join('')}</div>` : ''}
       ${[['circuit', 'Circuits · laps round the streets'], ['sprint', 'Sprints · point to point'], ['p2p', 'A to B · no set route: any roads you like, first one there wins'], ['drag', 'Drag races · a quarter mile, standing start'], ['timeattack', 'Time attack · you against the clock, gold silver bronze']].map(([k, title]) => {
         const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
         return list.length ? `<small>${title}</small><div class="phList">${list.map(v => row(v, false)).join('')}</div>` : '';

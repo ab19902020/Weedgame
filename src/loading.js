@@ -20,26 +20,33 @@ function build() {
   if (scr || typeof document === 'undefined' || !document.body) return scr;
   if (!document.getElementById('gc-load-css')) {
     const st = document.createElement('style'); st.id = 'gc-load-css';
+    // (v1.3.4) the project owner's loading artwork, whole (fitted inside the screen, the space round it its own blurred
+    // copy); its "Loading..." is drawn in it, and the bar sits just under that (in the artwork's own pixels); what's
+    // being done, how far, and a tip in the bottom corner
     st.textContent = `
-#gcLoad{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(22px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));
-  background:#06090d url(county-menu.webp) center/cover no-repeat;color:#eef3f9;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .6s ease;pointer-events:auto}
+#gcLoad{position:fixed;inset:0;z-index:100000;overflow:hidden;background:#05060a;color:#eef3f9;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .6s ease;pointer-events:auto}
 #gcLoad[hidden]{display:none}
-#gcLoad::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,7,11,.25) 0%,rgba(4,7,11,.15) 45%,rgba(4,7,11,.92) 100%)}
-#gcLoad>*{position:relative}
-#gcLoad h1{margin:0 0 2px;font:italic 900 clamp(30px,7vw,64px)/.95 system-ui,sans-serif;letter-spacing:-1px;text-transform:uppercase;text-shadow:0 4px 18px rgba(0,0,0,.6)}
-#gcLoad h1 span{color:#3ee08a}
-#gcLoad .ld-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:14px 0 8px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-#gcLoad .ld-row b{font-variant-numeric:tabular-nums;color:#3ee08a}
-#gcLoad .ld-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
-#gcLoad .ld-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1fa85f,#3ee08a);box-shadow:0 0 12px #3ee08a;transition:width .35s ease}
-#gcLoad .ld-tip{margin-top:12px;font-size:13px;opacity:.78;min-height:1.3em}
-#gcLoad .ld-tip::before{content:"TIP  ";font-weight:900;color:#3ee08a;letter-spacing:.1em}
+#gcLoad .ld-blur{position:absolute;inset:-40px;background:url(menu/loading.webp) center/cover;filter:blur(22px) brightness(.55)}
+#gcLoad .ld-box{position:absolute;left:0;top:0;width:100%;height:100%;background:url(menu/loading.webp) center/contain no-repeat}
+#gcLoad .ld-bar{position:absolute;height:max(4px,.8%);border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;box-shadow:0 0 0 1px #0008}
+#gcLoad .ld-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6fd61a,#a6ff4d);box-shadow:0 0 12px #8dff2c;transition:width .35s ease}
+#gcLoad .ld-info{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));max-width:34vw;font-size:12px;text-shadow:0 1px 3px #000}
+#gcLoad .ld-row{display:flex;gap:10px;align-items:baseline;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
+#gcLoad .ld-row b{font-variant-numeric:tabular-nums;color:#a6ff4d}
+#gcLoad .ld-tip{margin-top:4px;opacity:.75;min-height:1.3em}
+#gcLoad .ld-tip::before{content:"TIP  ";font-weight:900;color:#a6ff4d;letter-spacing:.1em}
 #gcLoad.out{opacity:0;pointer-events:none}`;
     document.head.appendChild(st);
   }
   scr = document.createElement('div'); scr.id = 'gcLoad'; scr.hidden = true;
-  scr.innerHTML = '<h1>Run the <span>County</span></h1><div class="ld-row"><span class="ld-txt">Loading…</span><b class="ld-pc">0%</b></div><div class="ld-bar"><i></i></div><div class="ld-tip"></div>';
+  scr.innerHTML = '<div class="ld-blur"></div><div class="ld-box"></div><div class="ld-bar"><i></i></div><div class="ld-info"><div class="ld-row"><span class="ld-txt">Loading…</span><b class="ld-pc">0%</b></div><div class="ld-tip"></div></div>';
   document.body.appendChild(scr);
+  // the bar under the artwork's "Loading..." (art 1672 x 941: x 723-983, y 898), wherever the fitted artwork lands
+  const fit = () => {
+    const W = innerWidth, H = innerHeight, k = Math.min(W / 1672, H / 941), x0 = (W - 1672 * k) / 2, y0 = (H - 941 * k) / 2;
+    Object.assign(scr.querySelector('.ld-bar').style, { left: x0 + 723 * k + 'px', width: 260 * k + 'px', top: y0 + 898 * k + 'px' });
+  };
+  fit(); addEventListener('resize', fit); scr._fit = fit;
   scr._tipT = setInterval(() => { const t = scr.querySelector('.ld-tip'); if (t) t.textContent = TIPS[Math.floor(Math.random() * TIPS.length)]; }, 5000);
   scr.querySelector('.ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
   return scr;
@@ -63,7 +70,7 @@ export const loading = {
     if (finished) return; finished = true;
     this.seconds = (performance.now() - t0) / 1000;
     const b = el(); if (b) b.textContent = '';
-    if (scr) { scr.querySelector('.ld-bar i').style.width = '100%'; scr.querySelector('.ld-pc').textContent = '100%'; scr.classList.add('out'); clearInterval(scr._tipT); setTimeout(() => scr?.remove(), 700); }
+    if (scr) { scr.querySelector('.ld-bar i').style.width = '100%'; scr.querySelector('.ld-pc').textContent = '100%'; scr.classList.add('out'); clearInterval(scr._tipT); removeEventListener('resize', scr._fit); setTimeout(() => scr?.remove(), 700); }
   },
   // the start menu covers it while it's open
   hold(on) {

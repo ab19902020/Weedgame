@@ -62,7 +62,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20262b;color:#eee;fon
 @media(max-width:660px){.atlasPlaces{top:70px;left:10px;right:auto}.atlasPlaces select{max-width:48vw}}
 #mini,#miniC{width:var(--mini-size,150px)}
 #miniC{height:var(--mini-size,150px)}
-#countyMenu{position:fixed;inset:0;z-index:30;background:linear-gradient(90deg,#101e18ef 0%,#18261bd9 22%,#16211926 78%),url(county-menu.webp) center 58%/cover;color:#fff1d3;display:flex;align-items:center;overflow:auto}
+#countyMenu{position:fixed;inset:0;z-index:30;background:linear-gradient(90deg,#101e18ef 0%,#18261bd9 22%,#16211926 78%),url(menu/home.webp) center 40%/cover;color:#fff1d3;display:flex;align-items:center;overflow:auto}
 #countyMenu[hidden],#countyMenu [hidden]{display:none}
 .menuContent{margin:auto 6vw;padding:16px 0;width:min(325px,85vw)}
 .menuContent small{color:#f1c57e;letter-spacing:.24em;font:bold 11px system-ui}
@@ -920,14 +920,22 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #countyMenu.titling .menuContent{display:none}
 #countyMenu.titling.titlePrefs .menuContent{display:block;position:relative;z-index:2;margin:auto 4vw;padding:14px 18px;max-height:92vh;overflow:auto;background:#090d0bf0;border:1px solid #8dff2c66;border-radius:10px;box-shadow:0 10px 40px #000c}
 #countyMenu.titling.titlePrefs .menuContent>small,#countyMenu.titling.titlePrefs .menuContent>h1{display:none}
-#countyMenu.titling.titlePrefs .hot{visibility:hidden}
-.titleArt{position:absolute}
-.titleArt img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
-.titleArt .hot{position:absolute;padding:0;border:0;background:transparent;cursor:pointer;clip-path:polygon(3.5% 0,100% 0,96.5% 100%,0 100%);transition:background .12s}
-.titleArt .hot:hover,.titleArt .hot:focus-visible,.titleArt .hot.pad-focus{background:#ffffff30;outline:none}
-.titleArt .hot:active{background:#ffffff5c}
-.titleArt .hot[disabled]{background:#000000a8;cursor:default}
-.titleAsk{position:absolute;right:2.4%;top:49%;width:29%;padding:16px 18px;display:grid;gap:6px;background:#0a0f0cf2;border:2px solid #8dff2c;border-radius:10px;box-shadow:0 0 30px #8dff2c55;color:#fff;font:15px system-ui;z-index:3}
+#countyMenu.titling.titlePrefs .titleBtns{visibility:hidden}
+/* (v1.3.4) the title screen: the artwork whole, the space round it its own blurred copy, the buttons under the logo */
+.titleArt{position:absolute;inset:0;overflow:hidden}
+.titleBlur{position:absolute;inset:-40px;background:url(menu/home.webp) center/cover;filter:blur(22px) brightness(.55)}
+.titleBox{position:absolute;--s:1}
+.titleBox img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.titleBtns{position:absolute;display:flex;flex-direction:column;gap:calc(var(--s)*18px)}
+.tBtn{position:relative;height:calc(var(--s)*86px);min-height:34px;padding:0 6%;border:calc(var(--s)*4px + 1px) solid #8dff2c;border-radius:0;
+  clip-path:polygon(4% 0,100% 0,96% 100%,0 100%);background:linear-gradient(180deg,#141a16e6,#070a08f0);color:#fff;cursor:pointer;
+  font:italic 900 max(15px,calc(var(--s)*44px))/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.04em;text-transform:uppercase;
+  text-shadow:0 2px 0 #000,0 0 14px #000a;box-shadow:inset 0 0 calc(var(--s)*30px) #8dff2c33;transition:transform .1s,background .12s,color .12s}
+.tBtn.go{background:linear-gradient(180deg,#a6ff4d,#6fd61a);color:#0b120b;text-shadow:none;border-color:#e9ffd6}
+.tBtn:hover,.tBtn:focus-visible,.tBtn.pad-focus{outline:none;transform:translateX(calc(var(--s)*-10px));background:#8dff2c;color:#0b120b;text-shadow:none;box-shadow:0 0 calc(var(--s)*40px) #8dff2caa}
+.tBtn:active{transform:translateX(calc(var(--s)*-10px)) scale(.97)}
+.tBtn[disabled]{cursor:default;transform:none;background:linear-gradient(180deg,#141a16f2,#070a08f8);color:#ffffff59;border-color:#8dff2c4d;box-shadow:none;text-shadow:none}
+.titleAsk{position:absolute;right:7%;top:43%;width:31%;padding:16px 18px;display:grid;gap:6px;background:#0a0f0cf2;border:2px solid #8dff2c;border-radius:10px;box-shadow:0 0 30px #8dff2c55;color:#fff;font:15px system-ui;z-index:3}
 .titleAsk[hidden]{display:none}
 .titleAsk b{font:900 italic 21px system-ui;text-transform:uppercase;letter-spacing:.02em}
 .titleAsk span{color:#cfd8cf}

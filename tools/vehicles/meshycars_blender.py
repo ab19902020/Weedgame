@@ -12,7 +12,8 @@ For each car, at full detail first:
 then the body alone is brought down to its triangle budget (and again to a light one for far away), shaded smooth
 with creases kept, and every triangle sorted by what it is from where it sits and the texture under it:
   - 2 lamps (light with the car's lights): bright white texels at the corners of the nose, red ones across the tail
-  - 1 glass: the greenhouse's glass-coloured texels (per car: what Meshy painted its windows)
+  - 1 glass: the windows Meshy painted, found texel by texel in the texture inside the glasshouse (glass_of); the
+    texel mask goes in the red of <name>_mr.png, and the game cuts each window's edge by it
   - 3 paint (takes the car's paint, keeping the texture's light and shade): the texels of the car's own paint
   - 0 the rest (chrome, carbon, grille, trim) keeps its texture
 Writes, in the game's frame (+x to the nose, y up from the ground under the tyres, z to the right):
@@ -27,9 +28,19 @@ import numpy as np
 
 CARS = [
     # tris: the body's budget near the camera (the wheels gone first); far: beyond the renderer's far-LOD distance
-    dict(name='hyperw16', length=4.46, tris=60000, far=6000, paint='blue'),
-    dict(name='lux_saloon', length=5.27, tris=52000, far=6000, paint='black'),
-    dict(name='lux_tourer', length=4.81, tris=52000, far=6000, paint='silver'),
+    # glass (v1.3.6): where the windows are (up: from this share of the car's height; along: the glasshouse's length,
+    # nose +; flat: the roof too, a glass roof) and what Meshy painted in them (luminance band, most saturation)
+    dict(name='hyperw16', length=4.46, tris=60000, far=6000, paint='blue', head=(0.54, 0.7, 0.4, 0.9),
+         glass=dict(up=0.6, along=(-0.7, 1.08), lum=(0.03, 0.36), sat=0.12, flat=True, not_=[(-1.0, 0.32, 0.3)])),   # (not the carbon spine)
+    dict(name='lux_saloon', length=5.27, tris=52000, far=6000, paint='black',
+         glass=dict(up=0.6, along=(-2.4, 1.35), lum=(0.16, 0.68), sat=0.09, flat=True)),
+    dict(name='lux_tourer', length=4.81, tris=52000, far=6000, paint='silver', head=(0.64, 0.8, 0.5, 1.0),
+         glass=dict(up=0.55, along=(-2.1, 1.25), lum=(0.0, 0.16), sat=0.1, flat=True)),   # (its roof is glass)
+    # (v1.3.6) the project owner's orange supercar (a Meshy model, 1.28 million triangles: Orange_McLaren_Supercar_Meshy_AI.glb
+    # as supplied, no badges): front given (its tail lamps are painted pale, no red to find the tail by: tinted red here
+    # so they light as tail and stop lamps); its windows grey, the rear glass black, the roof black and not glass
+    dict(name='orange_super', length=4.55, tris=60000, far=6000, paint='orange', front=-1, red_tail=True,
+         glass=dict(up=0.55, along=(-1.9, 1.3), lum=(0.08, 0.42), sat=0.12, flat=True, not_=[(-0.72, 0.36, 0.6)])),   # (its black roof)
 ]
 
 
@@ -103,6 +114,64 @@ def texels(px, UVs):
     return np.median(s, 1)
 
 
+def posmap(P, tris, UVs, W_, H_):
+    """each texel's place on the car (game frame), for the triangles given: their texels, by barycentric weights (rows
+    bottom-up, as Blender's pixels); NaN where none of them is drawn"""
+    F = np.full((H_, W_, 3), np.nan, np.float32)
+    for t in tris:
+        uv = UVs[t] % 1; x = uv[:, 0] * W_; y = uv[:, 1] * H_
+        x0, x1 = max(int(x.min()), 0), min(int(np.ceil(x.max())) + 1, W_); y0, y1 = max(int(y.min()), 0), min(int(np.ceil(y.max())) + 1, H_)
+        d = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+        if x1 <= x0 or y1 <= y0 or abs(d) < 1e-9: continue
+        gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+        l0 = ((y[1] - y[2]) * (gx - x[2]) + (x[2] - x[1]) * (gy - y[2])) / d
+        l1 = ((y[2] - y[0]) * (gx - x[2]) + (x[0] - x[2]) * (gy - y[2])) / d
+        l2 = 1 - l0 - l1; ins = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)
+        if ins.any():
+            p = l0[..., None] * P[t, 0] + l1[..., None] * P[t, 1] + l2[..., None] * P[t, 2]
+            F[y0:y1, x0:x1][ins] = p[ins]
+    return F
+
+
+def glass_of(cfg, P, UVs, base, mr, fn, Hm):
+    """(v1.3.6) the windows, as Meshy painted them, texel by texel: the texels of the glasshouse (each texel's own place
+    on the car: above the belt, along the cabin, in from the body's sides, not metal, out of the boxes a car's dark roof
+    or spine is in; on triangles in from the mirrors and not a mirror's back) that are window-coloured, specks dropped
+    and pinholes (a seat, a reflection) filled. Returns the triangles wholly in them (part 1) and the texel mask, which
+    goes in the red of the car's metal-rough map for the shader to cut each window's edge by (the decimated mesh's
+    triangles are too big to follow it: v1.3.4/5 took whole triangles, in teeth along the door tops and the roof)."""
+    from PIL import Image, ImageFilter
+    g = cfg['glass']; H_, W_ = base.shape[:2]
+    c = P.mean(1); fa, up, side = c[:, 0], c[:, 1], c[:, 2]
+    body = np.percentile(np.abs(side[(up > Hm * 0.3) & (up < Hm * 0.55)]), 99)
+    out = np.abs(P[..., 2]).max(1)
+    cand = (P[..., 1].max(1) > Hm * g['up']) & (out < body - 0.06) & ~((fn[:, 0] < -0.6) & (fa > 0.2))
+    if not g['flat']: cand &= np.abs(fn[:, 1]) < 0.97
+    # (and not a triangle the decimation stretched across a seam in the texture: its texels per square metre far off the
+    # rest's, its texels anywhere; at the hypercar's windscreen foot they went in as glass, in teeth)
+    a3 = 0.5 * np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+    du, dv = UVs[:, 1] - UVs[:, 0], UVs[:, 2] - UVs[:, 0]
+    dens = 0.5 * np.abs(du[:, 0] * dv[:, 1] - du[:, 1] * dv[:, 0]) / np.maximum(a3, 1e-9)
+    med = np.median(dens[cand & (a3 > 1e-6)])
+    cand &= (dens < med * 2.5) & (dens > med / 2.5)
+    F = posmap(P, np.nonzero(cand)[0], UVs, W_, H_)
+    pf, pu, ps = F[..., 0], F[..., 1], F[..., 2]
+    mh, mw = mr.shape[:2]
+    metal = mr[(np.arange(H_) * mh // H_)[:, None], (np.arange(W_) * mw // W_)[None, :], 2]
+    with np.errstate(invalid='ignore'):
+        R = (metal < 0.5) & (np.abs(ps) < body - 0.12) & (pu > Hm * g['up']) & (pf > g['along'][0]) & (pf < g['along'][1])
+        for f0, f1, smax in g.get('not_', ()): R &= ~((pf > f0) & (pf < f1) & (np.abs(ps) < smax))
+    lum = base @ np.array([0.2126, 0.7152, 0.0722]); sat = base.max(2) - base.min(2)
+    m = Image.fromarray(((R & (lum >= g['lum'][0]) & (lum <= g['lum'][1]) & (sat <= g['sat'])) * 255).astype(np.uint8))
+    m = m.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.MinFilter(7))   # (pinholes filled)
+    m = m.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))   # (specks gone)
+    M = (np.asarray(m) > 127) & R
+    at = lambda uv: M[np.clip((uv[..., 1] % 1) * H_, 0, H_ - 1).astype(int), np.clip((uv[..., 0] % 1) * W_, 0, W_ - 1).astype(int)]
+    cu = UVs.mean(1); whole = at(cu)
+    for k in range(3): whole &= at(cu + (UVs[:, k] - cu) * 0.8)
+    return cand & whole, M
+
+
 def classify(cfg, P, UVs, base, mr, lo_ground, Lh, halfW, Hm):
     """the part of each triangle (game frame: P[..., 0] to the nose, 1 up, 2 to the right)"""
     col = np.clip(texels(base, UVs), 0, 1)   # (an 8-bit image's pixels come as stored: display values)
@@ -115,27 +184,33 @@ def classify(cfg, P, UVs, base, mr, lo_ground, Lh, halfW, Hm):
     # the lamps: white at the corners of the nose (not the grille between them, nor chrome), red across the tail
     nose = (fa > Lh * 0.8) & (up > 0.32) & (up < Hm * 0.78) & (lum > 0.8) & (sat < 0.16) & (np.abs(side) > halfW * 0.34) & (metal < 0.5)
     tail = red & (fa < -Lh * 0.72) & (up > 0.3)
+    if cfg.get('red_tail'):   # (lenses painted pale: the bright ones out at the tail's corners, not the plate between)
+        at_back = (fa < -Lh * 0.8) & (up > 0.35) & (up < Hm * 0.75) & (np.abs(side) > halfW * 0.35) & (metal < 0.5)
+        tail = at_back & (lum > 0.5) & (sat < 0.25)
+        # (and each lens's twin across the car: the supercar's left one is painted dimmer, and went unfound)
+        q = lambda i, sd: zip(*(np.round(v[i] / 0.03).astype(int) for v in (fa, up, side * sd)))
+        twin = set(q(np.nonzero(tail)[0], -1)); cand = np.nonzero(at_back & ~tail & (lum > 0.25))[0]
+        tail[cand[np.array([k in twin for k in q(cand, 1)], bool)]] = True
     K[nose | tail] = 2
-    # the glass: in the greenhouse, glass-coloured
-    green = (up > Hm * 0.56) & (np.abs(fn[:, 1]) < 0.97) & (metal < 0.5)
     kind = cfg['paint']
+    glass, M = glass_of(cfg, P, UVs, base, mr, fn, Hm)
     if kind == 'blue':
-        glass = green & (sat < 0.12) & (lum < 0.3) & (np.abs(fa) < Lh * 0.62)
         paint = (sat > 0.2) & (col[:, 2] > col[:, 0] + 0.1) & (col[:, 2] > col[:, 1] + 0.04) & (metal < 0.5)
     elif kind == 'black':
-        # (black paint and dark glass share a colour: the glass is everything in the greenhouse that is not chrome, the
-        # roof or a mirror (out at the car's full width); its black pillars go with it, blacked out as on many cars)
-        glass = green & (up > Hm * 0.63) & (fn[:, 1] < 0.86) & (np.abs(side) < halfW - 0.1)
         # (and the lighter streaks Meshy painted into the black as reflections, above the bumpers)
         paint = (metal < 0.5) & (sat < 0.08) & ((lum < 0.13) | ((lum < 0.45) & (up > 0.5)))
+    elif kind == 'orange':
+        paint = (sat > 0.3) & (col[:, 0] > col[:, 1] + 0.18) & (col[:, 1] > col[:, 2]) & (metal < 0.5)
     else:   # silver (its bonnet a darker grey, evened out with the rest of the paint: even_paint)
-        glass = green & (sat < 0.12) & (lum < 0.2)
         paint = (lum > 0.3) & (lum < 0.9) & (sat < 0.1) & (up > 0.3) & ((metal > 0.5) | (lum > 0.33))
     K[(K == 0) & glass] = 1
     K[(K == 0) & paint] = 3
+    if cfg.get('head'):   # (v1.3.6: headlamps not white enough to find by colour, in a box on the nose: y, out to the side)
+        y0, y1, s0, s1 = cfg['head']
+        K[(K == 0) & (fa > Lh * 0.75) & (up > y0) & (up < y1) & (np.abs(side) > s0) & (np.abs(side) < s1) & (lum > 0.3) & (sat < 0.15)] = 2
     pc = col[K == 3]
     ref = np.median(pc, 0) if len(pc) else np.array([0.5, 0.5, 0.5])
-    return K, ref
+    return K, ref, M
 
 
 def even_paint(img_path, UVs, K, size=None):
@@ -162,6 +237,26 @@ def even_paint(img_path, UVs, K, size=None):
     out = np.clip(a * f[:, :, None], 0, 1)
     Image.fromarray(np.round(out * 255).astype(np.uint8)).save(img_path)
     return float((M > 0.5).mean())
+
+
+def tint_tail(img_path, P, UVs, K, rgb):
+    """(v1.3.6) a car's pale tail lamps made red: the texels on the back of the car inside the box round its lamp
+    triangles, mirrored so both lenses get it (the supercar's left one is painted dimmer, and fewer of its triangles are
+    found), but not its paint; each keeps its light and shade"""
+    from PIL import Image
+    im = Image.open(img_path).convert('RGB'); W_, H_ = im.size
+    c = P.mean(1); rear = (K == 2) & (c[:, 0] < 0); cr = c[rear]
+    f0, y0, y1 = cr[:, 0].min() - 0.02, cr[:, 1].min() - 0.02, cr[:, 1].max() + 0.02
+    s0, s1 = np.abs(cr[:, 2]).min() - 0.02, np.abs(cr[:, 2]).max() + 0.02
+    F = posmap(P, np.nonzero(c[:, 0] < cr[:, 0].max() + 0.1)[0], UVs, W_, H_)[::-1]   # (rows top-down, as the image)
+    a = np.asarray(im, dtype=np.float32) / 255
+    with np.errstate(invalid='ignore'):
+        M = (F[..., 0] < cr[:, 0].max() + 0.02) & (F[..., 0] > f0) & (F[..., 1] > y0) & (F[..., 1] < y1) & (np.abs(F[..., 2]) > s0) & (np.abs(F[..., 2]) < s1)
+    M &= ~((a[..., 0] > a[..., 1] + 0.18) & (a[..., 1] > a[..., 2]) & (a.max(2) - a.min(2) > 0.3))   # (not the orange paint)
+    lum = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    a[M] = np.array(rgb, dtype=np.float32)[None, :] * (0.35 + 0.65 * lum[M])[:, None]
+    Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)).save(img_path)
+    return int(M.sum())
 
 
 def to_game(P, N, ax, fsign, s, mid, ground):
@@ -209,7 +304,7 @@ def main(src, work):
         # which end's the tail: where the red texels are
         red = (col[:, 0] > 0.45) & (col[:, 1] < 0.25) & (col[:, 2] < 0.25) & (np.abs(along) > Lh * 0.6) & (up > 0.3)
         tail = (-1.0 if along[red].mean() < 0 else 1.0) if red.any() else -1.0
-        fsign = -tail
+        fsign = cfg.get('front') or -tail
         fa = along * fsign   # + towards the nose
         Pv = Ps.reshape(-1, 3); vf = ((Pv[:, ax] - mid[ax]) * s) * fsign; vs = (Pv[:, ac] - mid[ac]) * s; vu = (Pv[:, 2] - lo[2]) * s
         cut = np.zeros(len(c), bool); wheels = []
@@ -292,10 +387,17 @@ def main(src, work):
                 xc = (Pg[..., 0].max() + Pg[..., 0].min()) / 2; zc = (Pg[..., 2].max() + Pg[..., 2].min()) / 2
                 Hm = float(Pg[..., 1].max()); Wd = float(np.ptp(Pg[..., 2]))
             Pg[..., 0] -= xc; Pg[..., 2] -= zc
-            K, ref = classify(cfg, Pg, UV, base, mr, ground, Lh, Wd / 2, Hm)
+            K, ref, M = classify(cfg, Pg, UV, base, mr, ground, Lh, Wd / 2, Hm)
             if tag == '':
                 out['paint'] = [round(float(v), 4) for v in ref]
                 cover = even_paint(os.path.join(work, name + '_tex.png'), UV, K)
+                if cfg.get('red_tail'): print(name, 'tail texels tinted', tint_tail(os.path.join(work, name + '_tex.png'), Pg, UV, K, (0.86, 0.05, 0.03)), flush=True)
+                # (the windows' texels in the metal-rough map's red, unused by glTF: the shader's glass)
+                from PIL import Image
+                mp = os.path.join(work, name + '_mr.png'); im = np.array(Image.open(mp).convert('RGB'))
+                gm = np.asarray(Image.fromarray((M[::-1] * 255).astype(np.uint8)).resize((im.shape[1], im.shape[0]), Image.BILINEAR))
+                im[..., 0] = gm; Image.fromarray(im).save(mp)
+                out['glass_texels'] = int(M.sum())
             np.savez_compressed(os.path.join(work, name + tag + '.npz'), P=Pg.reshape(-1, 3).astype(np.float32), N=Ng.reshape(-1, 3).astype(np.float32),
                                 UV=UV.reshape(-1, 2).astype(np.float32), K=np.repeat(K, 3))
             print(f'{name}{tag}: {len(K)} triangles; lamps {int((K == 2).sum())}, glass {int((K == 1).sum())}, paint {int((K == 3).sum())}, trim {int((K == 0).sum())}', flush=True)
@@ -303,7 +405,7 @@ def main(src, work):
         fxm, rxm = float(np.mean(fx)), float(np.mean(rx))
         geo = dict(wb=round(fxm - rxm, 3), r=round(rr, 3), wx=round((fxm + rxm) / 2 - float(xc), 3),
                    track=round(float(np.mean([abs(w['z']) for w in wheels])) * 2 - 0.2, 3))
-        json.dump(dict(name=name, length=cfg['length'], wheels=geo, paint=out['paint'], tex=name + '_tex.png', ntex=name + '_n.png', mrtex=name + '_mr.png'),
+        json.dump(dict(name=name, length=cfg['length'], wheels=geo, paint=out['paint'], glass_texels=out['glass_texels'], tex=name + '_tex.png', ntex=name + '_n.png', mrtex=name + '_mr.png'),
                   open(os.path.join(work, name + '.json'), 'w'))
         print(name, 'front', ('+' if fsign > 0 else '-') + 'xy'[ax], 'wheels', [(w['f'], w['s'], round(w['x'], 2), round(w['r'], 2), round(w['z'], 2)) for w in wheels],
               'cut', n_cut, 'body', body_tris, 'geo', geo, 'paint', out['paint'], flush=True)

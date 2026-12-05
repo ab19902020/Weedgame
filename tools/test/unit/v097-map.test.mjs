@@ -8,7 +8,7 @@ const { CATS, CAT, siteCat, staticBlips, liveBlips, declutter, zoomAbout, pick }
 test('v0.97 every category has an icon, a label and a priority; the important ones show from right out', () => {
   const keys = new Set();
   for (const c of CATS) { assert.ok(c.key && c.label && c.icon && c.pri > 0, c.key); assert.ok(!keys.has(c.key)); keys.add(c.key); }
-  for (const k of ['story', 'races', 'garage', 'beaches', 'safe', 'cash']) assert.equal(CAT[k].minS, 0, k);
+  for (const k of ['story', 'races', 'garage', 'beaches', 'safe']) assert.equal(CAT[k].minS, 0, k);
   assert.ok(CAT.story.pri > CAT.races.pri && CAT.races.pri > CAT.shops.pri && CAT.shops.pri > CAT.houses.pri);
 });
 
@@ -45,8 +45,7 @@ test('v0.97 the blips: banks, cash machines, races with a start, drone races, fi
   assert.equal(by('farms').length, 8); assert.ok(by('beaches').length >= 5);
   assert.equal(by('rail').length, 0, 'the trains run unmarked'); assert.equal(by('bus').length, 0);
   const L = liveBlips({ traffic: { list: [{ id: 3, x: 1, z: 2, owner: 'Cal', model: 'golf' }, { id: 4, x: 0, z: 0, kind: 'police', siren: true }, { id: 5, x: 0, z: 0 }] }, cashVans: { list: [{ id: 1, v: { x: 9, z: 9 }, state: 'flee' }] } });
-  assert.deepEqual(L.map(b => b.name), ['Cal’s car', 'Police', 'Armoured cash truck']);
-  assert.equal(L[2].sub, 'On the run!');
+  assert.deepEqual(L.map(b => b.name), ['Cal’s car']);   // (v1.3.4: police and cash trucks aren't tracked on the atlas)
 });
 
 test('v0.97 icons never pile up: the more important one wins and counts what it hides', () => {
