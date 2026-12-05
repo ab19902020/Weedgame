@@ -29,7 +29,3 @@ jobs:
           node --test tools/test/unit/pedestrian-surfaces.test.mjs
       - run: node --max-old-space-size=4096 tools/test/footpathAudit.mjs --shard=${{ matrix.shard }}/8 --out=/tmp/walk.json --show=1
       - run: node -e "const m=require('/tmp/walk.json').totals; console.log(m); if (!m.tiles || m.hole) process.exit(1)"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: footpaths-${{ matrix.shard }}
-          path: /tmp/walk.json

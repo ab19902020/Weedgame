@@ -81,6 +81,8 @@ async function tile(key) {
   const [ix, iz] = key.split('_').map(Number);
   const data = { ix, iz, ox: o.ox, oz: o.oz, heights: o.heights, lc: o.lc, terrain: { position: o.terrain.position }, ground: o.ground, decks: o.decks };
   const rec = { key, ix, iz, lod: 0, data, rails: o.rails || null, fb: o.footbridges || [] };
+  rec.rearFences = o.buildings?.rearFencesPlaced || 0;
+  rec.roofAlleys = o.roofAlleys || 0;
   rec.driveSurface = buildSurfaceIndex(data);
   rec.walk = walkIndex(data);
   cache.set(key, rec);
@@ -166,7 +168,9 @@ for (const key of keys) {
   T.byNum.clear();
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const r = await tile(`${ix + dx}_${iz + dz}`); if (r) T.byNum.set((ix + dx) * 100003 + iz + dz, r); }
   const me = T.byNum.get(ix * 100003 + iz); if (!me) continue;
-  M.tiles++; M.footbridges = (M.footbridges || 0) + ((me.fb?.length || 0) / 3);
+  M.tiles++; M.rearFences = (M.rearFences || 0) + me.rearFences;
+  M.roofAlleys = (M.roofAlleys || 0) + me.roofAlleys;
+  M.footbridges = (M.footbridges || 0) + ((me.fb?.length || 0) / 3);
   if (me.rails) for (let k = 0; k < me.rails.length; k += 6) M.railM += Math.hypot(me.rails[k + 2] - me.rails[k], me.rails[k + 3] - me.rails[k + 1]);
   const ox = me.data.ox, oz = me.data.oz;
   // a 1 m lattice: the walk surface and where the walker stands at every point

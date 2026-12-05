@@ -1189,25 +1189,23 @@ function build(header, A, lod) {
         if (g.has(cx * 65536 + cz)) tileHasRail = true;
   }
   const paveGrid = new Float32Array(NT * NT).fill(NaN);
-  const paveCache = new Map();
-  const paveBase = (x, z) => {
-    // Sample at the cache coordinate too: adjacent polygons and tiles must get
-    // the same answer regardless of which near-identical vertex was built first.
-    x = Math.round(x * 16) / 16; z = Math.round(z * 16) / 16;
-    const k = x * 16 * 8192 + z * 16;
-    const hit = paveCache.get(k);
-    if (hit !== undefined) return hit;
-    const v = paveHeight(x, z, ox, oz, hAt, 0, tileHasRail);
-    paveCache.set(k, v);
-    return v;
-  };
+  // Every clipped path triangle and every adjoining polygon samples the same
+  // continuous surface. Interpolating on the terrain's diagonals avoids
+  // metre-high steps where a long polygon edge meets a finely divided one.
   const paveAtGrid = (i, j) => {
     const k = j * NT + i;
-    let v = paveGrid[k];
-    if (v === v) return v;
-    v = paveBase(i * STEP, j * STEP);
-    paveGrid[k] = v;
-    return v;
+    if (Number.isNaN(paveGrid[k]))
+      paveGrid[k] = paveHeight(i * STEP, j * STEP, ox, oz, hAt, 0, tileHasRail);
+    return paveGrid[k];
+  };
+  const paveBase = (x, z) => {
+    const gx = Math.max(0, Math.min(NT - 1, x / STEP));
+    const gz = Math.max(0, Math.min(NT - 1, z / STEP));
+    const i = Math.min(NT - 2, Math.floor(gx)), j = Math.min(NT - 2, Math.floor(gz));
+    const u = gx - i, v = gz - j;
+    const a = paveAtGrid(i,j), d = paveAtGrid(i+1,j+1);
+    if (u >= v) return a*(1-u) + paveAtGrid(i+1,j)*(u-v) + d*v;
+    return a*(1-v) + paveAtGrid(i,j+1)*(v-u) + d*u;
   };
   const paveY = (x, z, lift = 0.17) => paveBase(x, z) + lift;
   // street lamps: one standing in a carriageway (an OSM position a little off, or an inferred one at a junction
@@ -1475,6 +1473,7 @@ function build(header, A, lod) {
   surf('plaza', 4, 0.09, false);
   surf('path', 3, 0.07, false);
   surf('pave', 1, 0.17, true);
+  out.roofAlleys = alleys.length;
   for (const {x,z,d,ang} of alleys) {
     const ux=Math.cos(ang), uz=Math.sin(ang);
     const corners=[[-0.90,-d/2],[0.90,-d/2],[0.90,d/2],[-0.90,d/2]]
@@ -1852,7 +1851,10 @@ function build(header, A, lod) {
       clear = x > 1 && z > 1 && x < TILE - 1 && z < TILE - 1 &&
         lcAt(x, z) === 11 && !blocked(x, z, 0.7) && !pedestrianSpace(x, z, 1);
     }
-    if (clear) breakWall([a, b], 0.10, 1.18, 2, 8, 1.8);
+    if (clear) {
+      breakWall([a, b], 0.10, 1.18, 2, 8, 1.8);
+      out.buildings.rearFencesPlaced = (out.buildings.rearFencesPlaced || 0) + 1;
+    }
   }
   // ---------------- front gardens: boundary hedge / low wall with a driveway or path gap (inferred)
   for (const [x0, z0, x1, z1, nx, nz, t, seed, cls] of out.buildings.gardens || []) {

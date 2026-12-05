@@ -122,9 +122,11 @@ export class Brothers {
     }
     // Stay on the loaded side of a streaming boundary. Open water has its own
     // surface; an outstanding mapped tile has neither a reliable roof nor a floor.
-    if (!IN && !me.swimming && !G.tiles.tileAt(nx, nz) &&
-        G.tiles.exists.has(G.tiles.key(Math.floor(nx / 256), Math.floor(nz / 256)))) {
-      nx = me.x; nz = me.z;
+    if (!IN && !me.swimming && G.tiles.exists && !G.tiles.tileAt(nx, nz)) {
+      const key = G.tiles.key(Math.floor(nx / 256), Math.floor(nz / 256));
+      if (G.tiles.exists.has(key) || G.tiles.island?.isCoastTile(key)) {
+        nx = me.x; nz = me.z;
+      }
     }
     const gy = IN ? IN.floorAt(nx, nz, me.y) : PK ? PK.floor(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
     if (me.swimming && lvl != null) {
