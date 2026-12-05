@@ -3,7 +3,9 @@ its textures) rebuilt as the game loads it and rendered from four sides, its gla
 (part 2) yellow over the texture, so a window cut wrong, glass on the paint or a lamp in the wrong place shows.
 
   python -m bpy-or-blender tools/vehicles/check_cars_blender.py -- <out dir> [set ...]
-  (CHECK_SPLIT=1 draws a glass map's texels magenta, apart from the glass triangles)
+  (CHECK_SPLIT=1 draws a glass map's texels magenta, apart from the glass triangles; v1.4.3: CHECK_PAINT=1 draws the
+  paint triangles (part 3, the ones the game repaints) blue, so a patch of the original paint left as texture, or trim
+  taken for paint, shows; CHECK_ROOT=<dir> reads the sets from another folder, e.g. a copy from before a rebake)
 
 Writes <out>/<car>.png (a 2x2 sheet). Needs a Blender that can render (EGL, or a display).
 """
@@ -11,7 +13,7 @@ import json, math, os, sys
 import bpy, mathutils
 import numpy as np
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'www', 'vehicles')
+ROOT = os.environ.get('CHECK_ROOT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'www', 'vehicles')
 VIEWS = [(90, 10), (30, 22), (150, 22), (0, 70)]   # (side, front three-quarter, rear three-quarter, above)
 
 
@@ -30,7 +32,7 @@ def car_mesh(c, P, UV, T, I, tex):
     me.from_pydata([(x, -z, y) for x, y, z in p], [], [tuple(f) for f in tris])
     lu = me.uv_layers.new(); lu.data.foreach_set('uv', np.c_[uv[tris.reshape(-1), 0], 1 - uv[tris.reshape(-1), 1]].reshape(-1))
     mats = []
-    for k, col in enumerate([None, (0, 0.9, 1, 1), (1, 0.85, 0, 1)]):
+    for k, col in enumerate([None, (0, 0.9, 1, 1), (1, 0.85, 0, 1), (0.05, 0.2, 0.9, 1)]):
         m = bpy.data.materials.new(f'{c["name"]}{k}'); m.use_nodes = True
         bs = m.node_tree.nodes['Principled BSDF']
         if col: bs.inputs['Base Color'].default_value = col; m.diffuse_color = col
@@ -38,7 +40,8 @@ def car_mesh(c, P, UV, T, I, tex):
             tn = m.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = tex; m.node_tree.links.new(tn.outputs[0], bs.inputs['Base Color'])
         me.materials.append(m); mats.append(m)
     part = t[tris[:, 0]]
-    me.polygons.foreach_set('material_index', np.where(part == 1, 1, np.where(part == 2, 2, 0)).astype(np.int32))
+    paintK = 3 if os.environ.get('CHECK_PAINT') else 0
+    me.polygons.foreach_set('material_index', np.where(part == 1, 1, np.where(part == 2, 2, np.where(part == 3, paintK, 0))).astype(np.int32))
     ob = bpy.data.objects.new(c['name'], me); bpy.context.scene.collection.objects.link(ob)
     return ob, p
 

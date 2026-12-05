@@ -123,12 +123,16 @@ export function applyMxPose(slot,a,dt) {
     const roll=(b,f)=>{if(!b)return;const q=new Quaternion().slerp(full,f),pp=b.parent.getWorldQuaternion(new Quaternion());b.quaternion.premultiply(pp.clone().invert().multiply(q).multiply(pp));b.updateWorldMatrix(false,true);};
     roll(bones.spine,.42);roll(bones.head,.38);
   }
+  // (v1.4.3) walked backwards on the rider's feet (player.js reverse): a step cycle by the ground covered
+  const back=!!v.reversing&&grounded; slot.mxWalk=((slot.mxWalk||0)+(back?Math.abs(v.sp||0)*Math.max(0,dt)*4.2:0))%(Math.PI*2);
   // (the grips are on the bars, which don't turn on the model: only the front wheel steers)
   for(const [s,arm,leg] of [[1,bones.left,bones.lf],[-1,bones.right,bones.rf]]){
     const sx=s*.34, barZ=.39, barY=1.12, outside=s!==inS&&k>0?k:0, si=s===1?0:1;
     let hand=[sx,barY,barZ], elbow=[s*(.68+outside*.12),.98+outside*.22,-.05+p[2]];
-    const down=a.mxState==='idle'&&s===1, out=s===inS?slot.mxLeg:0;
+    const down=(a.mxState==='idle'&&s===1)||back, out=s===inS?slot.mxLeg:0;
     let foot=[s*(down?.27:.22+out*.2), down?.11:.44-out*.16, down?-.08:-.03+out*.5], knee=[s*(.44+out*.12),.70,.65+out*.2];
+    // (v1.4.3) walking it backwards: both feet down, stepping back in turn, the planted one pushing on the ground
+    if(back){const ph=slot.mxWalk+(s===1?0:Math.PI), c=Math.cos(ph), lift=Math.max(0,Math.sin(ph));foot=[s*.3,.11+lift*.09,.06+c*.2];knee=[s*.42,.62+lift*.06,.42+c*.12];}
     // (v1.3.5) the tricks: each foot and hand moved off its peg or grip as far as its trick is out
     for(const kk in TRICK_POSE){
       const w=W[kk];if(w<.002)continue;const T=TRICK_POSE[kk];

@@ -130,6 +130,9 @@ def mirror_halves(objs, span):
 
 
 def classify(rules, key):
+    # (v1.4.3) a mirrored half (mirror_halves: '<part>_mirror') is sorted as the part it copies: before, the Maserati's
+    # far side matched no rule, its doors, wing and half its bonnet came out as dark trim, never repainted
+    key = re.sub(r'_mirror(?=\|)', '', key)
     for rx, kind, col in rules:
         if re.search(rx, key): return kind, col
     return 0, None

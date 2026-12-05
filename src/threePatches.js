@@ -24,3 +24,19 @@ if (alphaTest?.set && alphaTest.get) Object.defineProperty(Material.prototype, '
   configurable: true, enumerable: alphaTest.enumerable, get: alphaTest.get,
   set(v) { if (this.isShadowPassMaterial === true) this._alphaTest = v; else alphaTest.set.call(this, v); },
 });
+
+// (v1.4.3) Every new render pipeline built in the background, not in the middle of a frame. three.js builds a pipeline
+// the first frame something new is drawn with it, synchronously: a rocket into a car brings ~20 at once (debris, the
+// wheels torn off, scorch marks, their shadows, the smoke sprites), and a phone's GPU driver can take seconds over
+// them, the screen frozen or black, or the GPU process killed outright (the same thing v0.61.1 took out of the
+// loading screen). Now each is asked for asynchronously (WebGPU createRenderPipelineAsync; WebGL with
+// KHR_parallel_shader_compile where the browser has it) and what needs it isn't drawn until it's ready, a frame or a
+// few later; three.js already skips a draw whose pipeline is still building (Renderer._renderObjectDirect isReady).
+// ?syncpipes=1 puts it back as it was.
+export function asyncPipelines(renderer) {
+  const P = renderer?._pipelines;
+  if (!P || typeof P.getForRender !== 'function' || new URLSearchParams(location.search).get('syncpipes') === '1') return false;
+  const pending = [];
+  P.updateForRender = function (renderObject) { this.getForRender(renderObject, pending); pending.length = 0; };
+  return true;
+}

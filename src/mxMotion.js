@@ -7,8 +7,9 @@ export function mxControl(v,ctl) {
   const m=v._mx;
   if (m?.crash>0) return {...ctl,throttle:0,brake:1,steer:0,handbrake:false};
   if (m?.air) return {...ctl,throttle:Math.max(0,ctl.throttle||0)*.1,brake:0,steer:(ctl.steer||0)*.08,handbrake:false};
-  // A dirt bike has no reverse gear or car-style handbrake. A rear brake is still useful on dirt.
-  return {...ctl,throttle:Math.max(0,ctl.throttle||0),brake:Math.max(ctl.brake||0,ctl.handbrake?.34:0),handbrake:false};
+  // A dirt bike has no reverse gear or car-style handbrake. A rear brake is still useful on dirt. (v1.4.3: held on the
+  // brake at a standstill, the rider puts his feet down and walks it backwards: carPhysics.js's walk-back)
+  return {...ctl,throttle:(ctl.throttle||0)<0?ctl.throttle:Math.max(0,ctl.throttle||0),brake:Math.max(ctl.brake||0,ctl.handbrake?.34:0),handbrake:false};
 }
 // (v1.3.1) how long a spill lasts: thrown and tumbling (Cal's bike_crash clip), up again, a jog back to the bike
 export const MX_CRASH=4.6;
@@ -76,7 +77,7 @@ export function mxPoseState(v) {
   const m=v._mx||{}, ph=v.ph||{}, speed=Math.abs(v.sp??v.v??0), bank=v._sus?.bank||0;
   if(m.crash>0)return m.crash>1.55?'crash':'recover';
   if(m.takeoff>0)return 'takeoff'; if(m.air)return 'air'; if(m.land>0)return 'land';
-  if(speed<.65)return 'idle';
+  if(speed<.65||v.reversing)return 'idle';   // (v1.4.3: walking it backwards, sat up, feet down: mxRider.js)
   if(Math.abs(bank)>.14)return bank>0?'right':'left';
   if((ph.brk||0)>.32)return 'brake';
   if((ph.thr||0)>.64 && (ph.ax||0)>1.2)return 'accelerate';

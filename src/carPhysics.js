@@ -429,7 +429,9 @@ export class CarDynamics {
       if (thr <= 0.05 && u > 1) drive = -P.m * G0 * 0.035 * Math.min(1, ph.rpm / 3000);  // engine braking
     } else {
       ph.rpm += (900 + wheelRpm * P.ratios[0] - ph.rpm) * Math.min(1, h * 10);
-      if (thr > 0) drive = -thr * P.m * G0 * 0.35 * Math.max(0, 1 - Math.max(0, -u) / 8);
+      // (v1.4.3) a two-wheeler has no reverse gear: the rider's feet down, walking it back, to a slow walk at most
+      const walk = P.d?.wheels === 2;
+      if (thr > 0) drive = -thr * P.m * G0 * (walk ? 0.24 : 0.35) * Math.max(0, 1 - Math.max(0, -u) / (walk ? 1.9 : 8));
     }
     // ---- loads (longitudinal transfer from last step's acceleration)
     const mg = P.m * G0, dz = P.m * ph.ax * P.cg / P.wb;

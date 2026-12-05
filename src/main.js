@@ -1,6 +1,7 @@
 // Run the County (formerly Green County) · Berkshire sandbox bootstrap.
 import * as THREE from 'three/webgpu';
 import { fog, vec3, float, positionWorld, cameraPosition, length, exp, max, dot, pow, mix, normalize, smoothstep, uniform, select } from 'three/tsl';
+import { asyncPipelines } from './threePatches.js';
 import { fetchContainer } from './data.js';
 import { Network } from './network.js';
 import { repairGaps, alignRoads } from './roadProfile.js';
@@ -92,6 +93,7 @@ export async function boot(extra = {}) {
   // (?gputime=1: GPU timestamp queries, for the race benchmark's per-frame GPU time where the device offers them)
   const renderer = new THREE.WebGPURenderer({ antialias: msaa, forceWebGL, ...(gpuPowerPref ? { powerPreference: gpuPowerPref } : {}), trackTimestamp: Q.get('gputime') === '1' });
   await renderer.init();
+  asyncPipelines(renderer);   // (v1.4.3 threePatches.js: new pipelines built off the frame: a rocket into a car no longer freezes a phone)
   // (v0.99) an instanced mesh with no instances (an empty pool: no cones out, no shells on the floor) costs a whole
   // draw call to draw nothing: its uniforms uploaded, its pipeline bound, in every pass. Left out of the lists here.
   { const proj = renderer._projectObject;

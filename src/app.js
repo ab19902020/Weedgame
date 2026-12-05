@@ -579,7 +579,7 @@ function step(dt, render) {
     hero.visible = true; hero.x = rv.x + Math.cos(rv.heading) * back; hero.z = rv.z + Math.sin(rv.heading) * back; hero.y = (rv.y || 0) + lift; hero.heading = rv.heading;
     hero.pose = stand ? 'ridestand' : cyc ? 'ride_cycle' : 'ride'; hero.bank = stand ? 0 : (rv._sus?.bank || 0); hero.act = null;
     // (one turn of the cranks a second at time-scale 1; vehicles.js turns the blocky rider's at 2 + speed rad/s)
-    hero.pedal = sp > 0.35 && !rv.brake ? Math.min(9, 2 + sp) / (2 * Math.PI) : 0;
+    hero.pedal = sp > 0.35 && !rv.brake && !rv.reversing ? Math.min(9, 2 + sp) / (2 * Math.PI) : 0;
     hero.speed = hero.speedNow = hero.gaitSpeed = 0; hero.ridingId = rv.id;
     if(rv.model==='dirtbike')setMxActor(hero,rv,G._mxGround||=(x,z)=>G.motocross?.heightAt(x,z)??G.tiles.ground(x,z));else if(hero.mxBike)clearMxActor(hero);
   } else if (hero.ridingId) { const ov = G.traffic.byId.get(hero.ridingId); if (ov) ov._rigShown = false; hero.ridingId = null; hero.bank = 0; if(hero.mxBike)clearMxActor(hero); if (hero.pose === 'ride' || hero.pose === 'ride_cycle' || hero.pose === 'ridestand') hero.pose = 'walk'; }

@@ -262,7 +262,8 @@ export class Brothers {
     const braking = c.brake > 0.05 && c.gas < 0.05;
     if (!braking) { this.stillT = 0; this.revHold = false; } else if (Math.abs(u) < 0.8) this.stillT = (this.stillT || 0) + dt;
     if (braking && this.stillT > 0.45) this.revHold = true;
-    const reverse = braking && this.revHold && v.def.wheels!==2;
+    // (v1.4.3: a bike too: the rider's feet down, walking it back a step at a time, carPhysics.js)
+    const reverse = braking && this.revHold;
     // carPhysics.js: tyre model, gearbox, assists and impulse collisions
     const ctl = { throttle: c.gas > 0.05 ? c.gas : reverse ? -c.brake : 0, brake: reverse ? 0 : c.brake, steer: c.steer, handbrake: input.padBrake || input.held.has('brake'), assists: input.assists ?? 1 };
     // (v1.3.5) a dirt bike: the rider's lean and the tricks (mxTricks.js); the number keys are its tricks, not weapons
