@@ -682,7 +682,7 @@ export class Wanted {
   arrest(dt, me, car) {
     const G = this.G, H = this.hold;
     if (H && (H.kind === 'busted' || H.kind === 'wasted')) return;
-    const near = (r) => this.foot.some(o => !o.dead && !o.gone && !o.impact && Math.hypot(o.x - (car ? car.x : me.x), o.z - (car ? car.z : me.z)) < r && Math.abs(o.y - (car ? car.y : me.y)) < 1.6);
+    const near = (r) => this.foot.some(o => !o.dead && !o.gone && !o.impact && !(o.pk?.s && (o.pk.s.kind !== 'path' || o.pk.s.yTo != null)) && Math.hypot(o.x - (car ? car.x : me.x), o.z - (car ? car.z : me.z)) < r && Math.abs(o.y - (car ? car.y : me.y)) < 1.6);
     if (car) {
       const sp = Math.abs(car.sp || 0);
       const boxed = this.units.filter(u => u.law && Math.hypot(u.x - car.x, u.z - car.z) < 8).length;

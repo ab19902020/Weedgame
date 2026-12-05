@@ -8,7 +8,7 @@
 // They're a little slower at it than he is (the vault, the climb, the ladder), and they tire after half a minute flat
 // out, so a run over the rooftops can lose them; and a roof with no ladder that's too high to climb, they can only
 // stand under and call it in.
-import { PATHS, obstacleAhead, LADDER_UP, LADDER_CLIP, pathHeight, startFor, at as atP } from './parkour.js';
+import { PATHS, obstacleAhead, LADDER_UP, LADDER_CLIP, WALL_DOWN_CLIP, pathHeight, startFor, at as atP } from './parkour.js';
 import { pointInRing } from './tiles.js';
 
 const GRAV = 19, K = 0.82;          // (the street rig's clips cover 0.82 of Cal's ground: shorter legs, scaled down)
@@ -95,7 +95,11 @@ export class FootChase {
     // on a roof: not off an edge that's too high to drop (unless it's where he went and it's not so far)
     if (!k.air) {
       const g = this.floor(nx, nz, o.y);
-      if (g == null || o.y - g > 7.5) { nx = o.x; nz = o.z; }
+      if (g == null || o.y - g > 7.5) {
+        // (v1.3.8) he's down there and there's no ladder: over the edge and down the wall after him
+        if (g != null && o.y - g <= 14 && G.brothers.me.y < o.y - 2 && goal?.how !== 'ladderDown') { this.wallDown(o, k, ux, uz, g); return; }
+        nx = o.x; nz = o.z;
+      }
     }
     o.vx = (nx - o.x) / Math.max(dt, 1e-3); o.vz = (nz - o.z) / Math.max(dt, 1e-3);
     // (round the wall the same way each time it stops them, for a while: not back and forth)
@@ -143,12 +147,15 @@ export class FootChase {
   // a wall, a fence or a hedge in the way: over it, or up it (true when they've started)
   over(o, k, ob, goal) {
     const head = Math.atan2(-ob.nz, -ob.nx);
+    // (v1.3.8) low, and running: over it in a stride (Meshy's quick hurdle); otherwise a hand on it and over
+    if (ob.rise <= 1.0 && Math.hypot(o.vx || 0, o.vz || 0) > 3) { this.path(o, k, 'hurdle_quick', 1.3, head, 0.04); k.s.clear = ob.top + 0.05; k.s.cut = 0.92; return true; }
     if (ob.rise <= 1.3) { this.path(o, k, 'vault', 1.2, head); k.s.clear = ob.top + 0.05; k.s.cut = 0.7; return true; }
     if (ob.kind !== 'building' && ob.rise <= 2.9) { this.grab(o, k, ob); return true; }
     // a building: only when he's up on it and it's low enough to climb
     if (ob.kind === 'building' && goal?.how === 'wall' && ob.rise < 5.8) {
       // (v1.3.8) a low one: up the face and on to it in one, as he does (climb_up)
-      if (ob.rise >= 1.4 && ob.rise <= 2.6 && ob.d < 2) {
+      if (ob.rise >= 1.4 && ob.rise <= 2.6) {
+        if (ob.d > 1.6) return false;   // (on in closer first)
         const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (ob.d - 0.3) / K)), 0, 0.32);
         this.path(o, k, 'climb_up', 1.25, head, u0 * P.dur, ob.top); k.s.clear = ob.top + 0.05; k.s.clearTo = 1; k.s.cut = 0.95;
         return true;
@@ -173,7 +180,17 @@ export class FootChase {
     k.air = false; k.vy = 0;
     k.s = { kind: 'ladder', L, h, x: L.x + L.nx * 0.3, z: L.z + L.nz * 0.3, dir };
     if (dir < 0) o.y = Math.min(o.y, L.top - 1.4);
-    o.heading = h; this.play(o, 'ladder', dir * LADDER_UP * (dir > 0 ? 0.85 : 1.2) / (LADDER_CLIP * K));
+    o.heading = h;
+    // (v1.3.8) from the bottom: a step on to it first (Meshy's ladder mount)
+    if (dir > 0 && o.y < L.base + 0.3) { Object.assign(k.s, { mount: 0, mx: o.x, mz: o.z, my: o.y }); this.play(o, 'ladder_on', 1.7, 0.35); return; }
+    this.play(o, 'ladder', dir * LADDER_UP * (dir > 0 ? 0.85 : 1.2) / (LADDER_CLIP * K));
+  }
+  // (v1.3.8) over the edge of a roof and down its wall hand under hand (Meshy's climbing down wall), facing it; near the
+  // bottom a push off and a drop
+  wallDown(o, k, ux, uz, below) {
+    const x = o.x + ux * 0.55, z = o.z + uz * 0.55;
+    k.s = { kind: 'wallDown', t: 0, h: Math.atan2(-uz, -ux), x, z, x0: o.x, z0: o.z, y0: o.y, below, nx: ux, nz: uz };
+    o.heading = k.s.h; this.play(o, 'climb_down', 0.6);
   }
   // tackle: a slide in at his legs from close behind (wanted.js says when)
   tackle(o, h) { const k = this.st(o); this.path(o, k, 'slide', 1.25, h); k.s.tackle = true; }
@@ -206,8 +223,24 @@ export class FootChase {
       }
       o.x = s.x; o.z = s.z; return;
     }
+    if (s.kind === 'wallDown') {
+      o.heading = s.h;
+      if (s.t < 0.5) { const e = s.t / 0.5; o.y = s.y0 - 1.1 * e * e; o.x = s.x0 + (s.x - s.x0) * e; o.z = s.z0 + (s.z - s.z0) * e; return; }
+      const v = WALL_DOWN_CLIP * K * 1.5; o.y -= v * dt; o.x = s.x; o.z = s.z;
+      if (o.act) o.act.scale = 1.5;
+      if (o.y - s.below < 1.4) { k.s = null; k.air = true; k.vy = 2; k.peak = o.y; o.vx = s.nx * 2.2; o.vz = s.nz * 2.2; this.play(o, 'drop_wall', 1.3, 0.1); }
+      return;
+    }
     if (s.kind === 'ladder') {
       const L = s.L;
+      if (s.mount != null) {
+        const P = PATHS.ladder_on, u0 = 0.35 / P.dur; s.mount += dt / (P.dur * (1 - u0) / 1.7);
+        const kk = u0 + (1 - u0) * Math.min(1, s.mount), e = Math.min(1, s.mount * 1.6);
+        o.y = s.my + (atP(P.y, kk) - atP(P.y, u0)) * K; o.heading = s.h;
+        o.x = s.mx + (s.x - s.mx) * e; o.z = s.mz + (s.z - s.mz) * e;
+        if (s.mount >= 1) { s.mount = null; this.play(o, 'ladder', LADDER_UP * 0.85 / (LADDER_CLIP * K)); }
+        return;
+      }
       o.y += s.dir * LADDER_UP * (s.dir > 0 ? 0.85 : 1.2) * dt; o.heading = s.h; o.x = s.x; o.z = s.z;
       if (s.dir < 0 && o.y <= L.base) { o.y = L.base; k.s = null; o.act = null; o.x += L.nx * 0.2; o.z += L.nz * 0.2; return; }
       if (s.dir > 0 && o.y + 1.3 >= L.top) {
