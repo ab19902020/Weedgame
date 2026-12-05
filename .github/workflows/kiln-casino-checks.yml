@@ -1,0 +1,33 @@
+name: Kiln and Crown playtest
+on:
+  push:
+    branches: [feature/kiln-crown-casino]
+    paths-ignore: ['docs/casino/*.png']
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /package.json
+            /package-lock.json
+            src
+            tools
+            www/assets/casino
+            www/kiln-crown.html
+            www/kiln-crown.css
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tools/test/unit/kiln-casino.test.mjs
+      - name: Walk in, sit and play in Chromium
+        run: |
+          python -m http.server 8080 --directory www >/tmp/kiln-http.log 2>&1 &
+          CHROME_BIN=$(which google-chrome) node tools/casino/check-floor.mjs
+
