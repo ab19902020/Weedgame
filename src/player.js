@@ -135,7 +135,7 @@ export class Brothers {
       me.y += (target - me.y) * Math.min(1, dt * 6);
     } else if (PK && (PK.ownsHeight || (!IN && PK.vertical(me, gy, dt)))) {
       // (climbing, or in the air: parkour.js has his height)
-    } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy > me.y ? me.y + (gy - me.y) * Math.min(1, dt * 14) : gy; }
+    } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy; }
     const mv = Math.hypot(nx - me.x, nz - me.z);
     me.x = nx; me.z = nz;
     const sp = mv / Math.max(dt, 1e-3);

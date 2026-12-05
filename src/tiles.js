@@ -594,6 +594,7 @@ export class Tiles {
     const lift = c === 2 || c === 12 ? 0.17 : c === 1 ? 0.05 : c === 10 ? 0.07 : 0;
     let y = g == null ? null : g + lift;
     const decks = this.net.decks(x, z, this._decks || (this._decks = []));
+    const inferredDecks = decks.length;
     moreDecks(this, x, z, decks);   // station platforms (stations.js), the karting venues, the skatepark
     // On LOD0 tiles, read the actual rendered road/pavement/path/plaza/deck triangles so pedestrians,
     // props, and characters stand flush on aligned kerbs, embankments, and bridge approaches.
@@ -604,7 +605,17 @@ export class Tiles {
         const index = q.driveSurface ||= buildSurfaceIndex(q.data);
         sampleSurfaces(index, x - q.data.ox, z - q.data.oz, cands);
       }
-      for (let i = 0; i < decks.length; i++) cands.push(decks[i]);
+      const drawnCount = cands.length;
+      for (let i = 0; i < decks.length; i++) {
+        // Width-based network decks extend beyond some actual bridge edges.
+        // Keep the drawn pavement as support there, while retaining separate
+        // levels and explicit platform/skatepark surfaces.
+        let matched = false;
+        if (i < inferredDecks) for (let j = 0; j < drawnCount; j++) {
+          if (Math.abs(cands[j] - decks[i]) < 1.1) { matched = true; break; }
+        }
+        if (!matched) cands.push(decks[i]);
+      }
       if (cands.length) {
         const meshH = terrainMeshHeight(t.data.terrain, x - t.data.ox, z - t.data.oz) ?? y;
         if (curY == null && y != null) {
@@ -619,7 +630,7 @@ export class Tiles {
           if (n) return chooseSurface(meshH, cands, y);
         } else {
           const ref = curY == null ? (y ?? cands[0]) : curY;
-          const picked = chooseSurface(meshH, cands, ref);
+          const picked = chooseSurface(meshH, cands, ref, 0.25);
           if (picked != null) return picked;
         }
       }

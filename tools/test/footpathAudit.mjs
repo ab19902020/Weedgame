@@ -193,6 +193,22 @@ for (const key of keys) {
     else if (g - top > 0.12) hit('float', x, z, g - top, roadName(x, z));
     if (w.t !== 6 && tm > top + 0.04) hit('poke', x, z, tm - top, roadName(x, z));
   }
+  // A tile's last metre and the first metre of its neighbour are walked by
+  // the same character. Count these joins separately from interior samples.
+  for (const [di,dj] of [[1,0],[0,1]]) {
+    if (!T.byNum.has((ix+di)*100003+iz+dj)) continue;
+    for (let q=0;q<N;q++) {
+      const i=di ? N-1 : q, j=dj ? N-1 : q, k=j*N+i;
+      if (!Number.isFinite(vis[k])) continue;
+      const x=ox+i+0.5+di, z=oz+j+0.5+dj;
+      const other=drawn(x,z).filter(s=>s.t===typ[k] && Math.abs(s.y-vis[k])<1.5);
+      if (!other.length) continue;
+      const ground=T.ground(x,z,gnd[k]+0.3);
+      M.walkJoins=(M.walkJoins||0)+1;
+      if (!Number.isFinite(ground)) hit('hole',x,z,9,'tile boundary');
+      else if (Math.abs(ground-gnd[k])>0.45) M.joinSteps=(M.joinSteps||0)+1;
+    }
+  }
   // neighbours: steps, steep climbs, drops off the edge
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i; if (!(vis[k] === vis[k])) continue;

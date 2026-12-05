@@ -34,7 +34,7 @@ export function sampleSurfaces(index,x,z,out) {
 }
 // Prefer the uppermost surface at the current driving level. Do not climb a flyover
 // from the road underneath it, or fall onto a lower level when the deck is still present.
-export function chooseSurface(terrain,surfaces,ref) {
+export function chooseSurface(terrain,surfaces,ref,stepUp=0.9) {
   if(!Number.isFinite(ref))return terrain;
   let best=null, distance=Infinity;
   for(let k=0;k<surfaces.length;k++){
@@ -51,7 +51,7 @@ export function chooseSurface(terrain,surfaces,ref) {
     for(let k=0;k<surfaces.length;k++){
       const y=surfaces[k];
       if(!Number.isFinite(y)||y<=top)continue;
-      if(y<=best+0.9 && y<=ref+1.6)top=y;
+      if(y<=best+stepUp && y<=ref+1.6)top=y;
     }
     best=top;
     distance=Math.abs(best-ref);
@@ -113,3 +113,4 @@ export function seatVehiclePose(tiles,v,def=v?.def) {
   v.roll=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
   return true;
 }
+

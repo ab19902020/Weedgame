@@ -1212,7 +1212,7 @@ function build(header, A, lod) {
     const limit = road && road.edgeD < 1.5 ? 0.06 : 0.45;
     return gradedGrid[k] = y + Math.max(-limit,Math.min(limit,(mean-y)*0.65));
   };
-  const paveBase = (x, z) => {
+  const gridPaving = (x, z) => {
     const gx = Math.max(0, Math.min(NT - 1, x / STEP));
     const gz = Math.max(0, Math.min(NT - 1, z / STEP));
     const i = Math.min(NT - 2, Math.floor(gx)), j = Math.min(NT - 2, Math.floor(gz));
@@ -1220,6 +1220,20 @@ function build(header, A, lod) {
     const a = paveAtGrid(i,j), d = paveAtGrid(i+1,j+1);
     if (u >= v) return a*(1-u) + paveAtGrid(i+1,j)*(u-v) + d*v;
     return a*(1-v) + paveAtGrid(i,j+1)*(v-u) + d*u;
+  };
+  const pavingSamples = new Map();
+  const paveBase = (x,z) => {
+    const ix=Math.round(x*16), iz=Math.round(z*16), key=ix*8192+iz;
+    if (pavingSamples.has(key)) return pavingSamples.get(key);
+    x=ix/16; z=iz/16;
+    const grade=gridPaving(x,z);
+    // Sample the actual kerb in its own coordinates. On a diagonal bank a
+    // coarse grid alone can put a pavement a metre above the adjacent road.
+    const road=profileAt(x+ox,z+oz,grade)?.ground;
+    const influence=road ? 1-smooth01(1.8,4.3,road.edgeD) : 0;
+    const y=influence ? grade+(paveHeight(x,z,ox,oz,hAt,0,tileHasRail)-grade)*influence : grade;
+    pavingSamples.set(key,y);
+    return y;
   };
   const paveY = (x, z, lift = 0.17) => paveBase(x, z) + lift;
   // street lamps: one standing in a carriageway (an OSM position a little off, or an inferred one at a junction
@@ -1288,7 +1302,7 @@ function build(header, A, lod) {
     const j0 = Math.ceil(Math.min(az, bz, cz) / STEP), j1 = Math.floor(Math.max(az, bz, cz) / STEP);
     for (let j = Math.max(0, j0); j <= Math.min(NT - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NT - 1, i1); i++) {
       const [y, inside] = plane(i * STEP, j * STEP);
-      if (inside >= -1e-6 && (Hm[j * NT + i] > y + lift - 0.03 || Math.abs(paveAtGrid(i, j) - y) > 0.045)) return true;
+      if (inside >= -1e-6 && (Hm[j * NT + i] > y + lift - 0.03 || Math.abs(paveBase(i*STEP, j*STEP) - y) > 0.045)) return true;
     }
     for (const [[x0, z0, y0], [x1, z1, y1]] of [[[ax, az, ya], [bx, bz, yb]], [[bx, bz, yb], [cx, cz, yc]], [[cx, cz, yc], [ax, az, ya]]]) {
       if ((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0) > 20.25) {
