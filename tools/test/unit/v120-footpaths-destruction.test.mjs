@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three/webgpu';
-import { jagHalfW, jagTop, outline, inBreach, breachSize, pocketContact, FREE, BREACH_SPEED } from '../../../src/breachShape.js';
+import { blastR, jagHalfW, jagTop, outline, inBreach, breachSize, pocketContact, FREE, BREACH_SPEED } from '../../../src/breachShape.js';
 import { BuildingDamage } from '../../../src/buildingDamage.js';
 import { CarDynamics } from '../../../src/carPhysics.js';
 import { MODELS } from '../../../src/vehicles.js';
@@ -42,7 +42,10 @@ test('the hole\'s ragged outline: the points just inside it are in the hole, tho
     // jagged, not a rectangle
     const ws = [0.3, 0.7, 1.1, 1.5].map(vy => jagHalfW(b.hw, vy, s, 1));
     assert.ok(Math.max(...ws) - Math.min(...ws) > 0.08, 'the sides wander');
-    assert.ok(jagTop(b.hh, b.hw, 0, s) > jagTop(b.hh, b.hw, b.hw, s), 'the top sags to the corners');
+    const top = x => jagTop(b.hh, b.hw, x * b.hw, s);
+    if (s < 1/3) assert.ok(top(0) > top(1), 'arched lintel');
+    else if (s < 2/3) assert.ok(top(0.9) > top(-0.9), 'diagonal break');
+    else assert.ok(top(0.6) > top(0), 'collapsed centre');
   }
   // a doorway the hole took is cut out whole
   const d = { hw: 0.8, hh: 1.0, s: 0.3, door: { al: 1.2, hw: 0.5, h: 2.1 } };
@@ -264,4 +267,33 @@ test('exploding cars throw their wheels; burnt shells use the ash-and-rust shade
   for (const f of ['carModel.js', 'vehicles.js', 'heroCars.js']) assert.ok(/burntShell\(/.test(fs.readFileSync(path.join(root, 'src', f), 'utf8')), f);
   const fx = fs.readFileSync(path.join(root, 'src/fireFx.js'), 'utf8');
   assert.ok(/const warp = /.test(fx) && /const bb = /.test(fx));
+});
+
+test('blast room geometry stays behind the walls near a corner', () => {
+  const { made } = blastAt(9.8, 3.8, 4.7);
+  const b = made[0];
+  const pos = b.mesh.children[0].geometry.attributes.position;
+  assert.ok(pos.count > 30);
+  for (let i = 0; i < pos.count; i++) {
+    const al = pos.getX(i), ac = pos.getZ(i);
+    const x = b.cx + b.tx * al + b.nx * ac, z = b.cz + b.tz * al + b.nz * ac;
+    assert.ok(x > 10 && x < 20 && z > -5 && z < 5 && pos.getY(i) < 5.6);
+  }
+});
+
+test('rocket blast profiles have distinct dominant fracture patterns', () => {
+  for (const [seed, expected] of [[0.15,2], [0.5,3], [0.85,4]]) {
+    const amplitude = frequency => {
+      let x = 0, y = 0;
+      for (let i=0; i<128; i++) {
+        const angle = 2*Math.PI*i/128, r = blastR(angle,seed)-1;
+        x += r*Math.cos(frequency*angle);
+        y += r*Math.sin(frequency*angle);
+      }
+      return Math.hypot(x,y);
+    };
+    for (const frequency of [2,3,4]) {
+      if (frequency !== expected) assert.ok(amplitude(expected) > 2*amplitude(frequency));
+    }
+  }
 });
