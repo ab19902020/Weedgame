@@ -1,0 +1,33 @@
+name: Build Kiln and Crown assets
+on:
+  push:
+    branches: [feature/kiln-crown-casino]
+    paths: ['tools/casino/**', '.github/workflows/kiln-casino-model.yml']
+permissions:
+  contents: write
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/casino
+            www/assets/casino
+      - name: Install Blender 5.1 and generate original artwork
+        run: |
+          curl -fL --retry 3 https://download.blender.org/release/Blender5.1/blender-5.1.0-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          python -m pip install Pillow
+          python tools/casino/art.py
+      - name: Export venue
+        run: /tmp/blender-5.1.0-linux-x64/blender -b -t 2 --python-exit-code 1 -P tools/casino/model.py
+      - name: Commit game assets
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f www/assets/casino/{frontage.glb,hall.glb,floor.json}
+          git diff --cached --quiet && exit 0
+          git commit -m "Bake Kiln and Crown models with Blender 5.1"
+          git pull --rebase origin feature/kiln-crown-casino
+          git push origin HEAD:feature/kiln-crown-casino
