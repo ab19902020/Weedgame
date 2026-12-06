@@ -192,7 +192,7 @@ export class Flight {
     const v = st.v.clone(); if (type === 'jet') v.y += 20;   // (the jet: the ejection seat fires him up and clear)
     // the aircraft flies on without him: a plane glides on and down (a gentle bank, the throttle closed), a helicopter
     // with the collective dropped comes down fast, turning
-    this.derelict = { type, st, R, t: 0, ctl: { pitch: type === 'heli' ? 0.1 : -0.05, roll: type === 'heli' ? 0.25 : 0.12, yaw: type === 'heli' ? 0.3 : 0, throttle: type === 'heli' ? 0.12 : 0, brake: 0, ab: false } };
+    this.derelict = { type, st, R, t: 0, ctl: { pitch: type === 'heli' ? 0.1 : -0.05, roll: type === 'heli' ? 0.25 : 0.12, yaw: type === 'heli' ? 0.3 : 0, throttle: type === 'heli' ? -0.75 : 0, brake: 0, ab: false } };   // (the heli's collective is a climb rate: -0.75 sinks it)
     if (type === 'jet') G.fireFx?.explosion?.(p.x, p.y - 1.5, p.z, 0.35, 'pop');   // (the canopy blowing off)
     this.where[type] = null;
     this.end();
@@ -207,7 +207,8 @@ export class Flight {
     this._lastG = D.lastG ?? this.groundY;
     step(st, D.ctl, this.env(), dt);
     const cam = G.camera.position, far = Math.hypot(st.p.x - cam.x, st.p.z - cam.z) > 6000;
-    if (st.crashed || far || D.t > 180) { this.wreck(D, !st.crashed); return; }
+    // (with nobody flying it, any arrival is a crash)
+    if (st.crashed || st.onGround || far || D.t > 180) { this.wreck(D, far || D.t > 180); return; }
     const m = D.R.m; m.visible = true; m.position.copy(st.p); m.quaternion.copy(st.q);
     if (D.type === 'heli') { if (D.R.spin) D.R.spin.rotation.y += dt * 40 * st.rpm; if (D.R.tail) D.R.tail.rotation.z += dt * 180 * st.rpm; }
     else if (D.R.spin) D.R.spin.rotation.x += dt * 90 * st.rpm;
