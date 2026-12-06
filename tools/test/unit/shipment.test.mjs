@@ -54,3 +54,30 @@ test('the soldier: one skinned body, the carbine in his right hand, every clip t
   assert.ok(rifle >= 0 && hand >= 0 && j.nodes[hand].children?.includes(rifle), 'the rifle hangs from the right hand');
   assert.ok(j.nodes.some(n => /Spine1$/.test(n.name || '')), 'the spine bone the aim bends');
 });
+
+test('bots prefer an open side lane and can still use the only passage', () => {
+  const yard = new YardGrid([], (x, z) => [x, z]);
+  const occupied = new Set();
+  yard.fill(-4, 4, -1, 1, c => occupied.add(c));
+  const route = yard.path(-8, 0, 8, 0, occupied);
+  assert.ok(route.some(([, v]) => Math.abs(v) > 1));
+  const row = Math.floor(yard.cell(0, 0) / yard.nu);
+  yard.block.fill(1);
+  yard.block.fill(0, row * yard.nu + 1, (row + 1) * yard.nu - 1);
+  const narrow = yard.path(-8, 0, 8, 0, occupied);
+  assert.ok(narrow?.length);
+  assert.equal(yard.cell(...narrow.at(-1)), yard.cell(8, 0));
+});
+
+test('a planted bomb immediately redirects the nearest defending bot', () => {
+  const match = new Shipment({ time: 1 });
+  match.grid = new YardGrid([], (x, z) => [x, z]);
+  match.mode = MODES.snd; match.attack = 0;
+  const defender = { team: 1, u: -4, v: 0, repathT: 4, routeBomb: null };
+  const other = { team: 1, u: -10, v: 0, repathT: 4, routeBomb: null };
+  match.bots = [defender, other];
+  match.bomb = { u: 0, v: 0 };
+  match.objective(defender); match.objective(other);
+  assert.deepEqual(defender.goal, match.grid.nearestFree(0, 0));
+  assert.ok(Math.hypot(...other.goal) > 5);
+});
