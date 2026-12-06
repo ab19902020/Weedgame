@@ -28,3 +28,24 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Build playable Shipment update'
           git push
+  reading-pursuit:
+    if: github.ref == 'refs/heads/feature/airfield-combat-controls'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && node tools/build.mjs
+      - name: Exercise the Reading police encounter in Chrome
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          python3 -m http.server 8080 --directory www >/tmp/reading-http.log 2>&1 &
+          node tools/test/reading-pursuit-camera.mjs
