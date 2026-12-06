@@ -5,9 +5,9 @@
 // Shot (combat.js trace: the nearest of them along the line), they take it as anyone in the street does (peds.js
 // hurt: the hit reactions, the fall, the blood, a cry), and lie where they fall. Everyone else in the place panics:
 // the ones with a clear run to the door run out of it; the rest get down and cower, turned away from you; somebody gets
-// on the phone. A shot fired in there at all does the same. Whoever's left alive rings it in (the police come to the
-// door a few seconds later); with nobody left, the next customer through the door finds them, a minute or two on. In
-// the prison the officers are police: a shot fired in front of them is seen, and they come for you there and then.
+// on the phone. A shot fired in there at all does the same. Someone killed (v1.5.3: only a killing), whoever's left
+// alive rings it in (the police come to the door a few seconds later); with nobody left, the next customer through the
+// door finds them, a minute or two on. In the prison the officers are police: a killing in front of them is seen.
 //
 // The places' own code (robbery.js, bank.js, restaurants.js, techShop.js, prison.js) goes on moving its people; this
 // runs after it each frame and has the last word on anyone hurt or frightened (where they are, how they stand).
@@ -89,17 +89,21 @@ export class IndoorHurt {
         G.barks?.say?.(a, 'shot', { force: false });
       }
     }
-    if (!first && !victim) return;
-    // who saw it: police officers in here (the prison) see you there and then; the public ring it in
+    // (v1.5.3) the police only come for a killing: a shot fired or someone wounded in here is no call to them. The
+    // round lands before peds.js marks them dead, so whether this one is a killing is looked at in a moment (update)
+    if (victim) (this.pending ||= []).push({ b, victim, t: 0 });
+  }
+  // (v1.5.3) a shooting in here that killed: who saw it, and it's rung in (or seen, in the prison)
+  report(b, victim) {
+    const G = this.G, me = G.brothers.me, people = this.I.peopleOf?.(b) || this.I.people;
     const W = G.wanted; if (!W) return;
     const seenByPolice = people.some(a => a.officer && !a.dead && !a.gone && a !== victim);
     const [dx, dz] = this.I.toWorld(b.site, b.plan.exit?.x ?? b.site.W / 2, b.plan.exit?.y ?? 0);
     const name = b.site.name || ({ shop: 'a shop', bank: 'a bank', food: 'a takeaway', pub: 'a pub', restaurant: 'a restaurant', gadget: 'TechZone' }[b.site.kind] || 'a building');
-    if (seenByPolice) { W.setLevel?.(Math.max(2, W.level || 0), `Police: shots fired in ${name} — they’re on to you`); W.spotted?.(me); return; }
+    if (seenByPolice) { W.setLevel?.(Math.max(2, W.level || 0), `Police: a killing in ${name} — they’re on to you`); W.spotted?.(me); return; }
     const alive = people.some(a => a !== victim && !a.dead && !a.gone);
-    const level = victim ? 2 : 1, what = victim ? `a shooting in ${name}` : `shots fired in ${name}`;
     // with nobody left to ring it in, whoever comes through the door next finds them
-    W.reportIn?.(dx, dz, level, what, alive ? 4 : 60 + Math.random() * 60);
+    W.reportIn?.(dx, dz, 2, `a shooting in ${name}`, alive ? 4 : 60 + Math.random() * 60);
   }
   // nothing between them and the front door (on the ground floor)
   clearRun(b, a) {
@@ -117,6 +121,11 @@ export class IndoorHurt {
   }
   // per frame, after the places' own code
   update(dt) {
+    if (this.pending?.length) for (let i = this.pending.length - 1; i >= 0; i--) {
+      const q = this.pending[i]; q.t += dt;
+      if (q.victim.dead) { this.pending.splice(i, 1); this.report(q.b, q.victim); }
+      else if (q.t > 1.5) this.pending.splice(i, 1);
+    }
     const G = this.G, me = G.brothers.me;
     // a place still in uproar: anyone new coming in (a customer at the door) turns round and goes straight back out
     for (const b of this.hot) {

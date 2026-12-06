@@ -93,8 +93,7 @@ export class CashVans {
     if (c.state === 'atBank') { c.guard && (c.guard.run = true); v.parked = false; }
     c.state = 'flee'; c.fleeT = 0; c.blindT = 0; c.L = { stuckT: 0, revT: 0, ramT: 0, ramCool: 0, brakeT: 0, brakeCool: 3, turns: new Map() };
     this.takeWheel(v);
-    G.wanted?.setLevel?.(Math.max(2, G.wanted.level || 0), 'Cash truck under attack — the crew have called it in');
-    if (G.wanted?.last) { G.wanted.last.x = me.x; G.wanted.last.z = me.z; }
+    // (v1.5.3) the crew no longer bring the police for an attack: only the break-in's alarm does (and a killing)
     G.hud?.banner?.(why === 'shot' ? 'The cash truck’s armoured — keep at it, or ram it' : 'The cash truck’s making a run for it — it’s armoured and it fights back', 'pursuit', 4);
     G.calVoice?.say?.('cash_attack', { delay: 0.3, force: true });
     G.barks?.say?.(this.cab(c), 'guard_attack', { force: true });

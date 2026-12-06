@@ -113,7 +113,7 @@ export class StreetAtms {
     const G = this.G;
     if (p.act === 'atmUse') { const me = G.brothers.me, a = p.atm; G.interiors?.bankJobs?.account({ site: { name: 'Cash machine' } }, false, () => !me.vehicle && this.near(me, 1.8) === a); return true; }
     if (p.act === 'atmHack') { this.job = { kind: 'hack', atm: p.atm, t: 0, dur: HACK.secs }; G.hud?.toast?.(`The ${FLAPPER} goes to work on the machine…`, 2.5);
-      const me = G.brothers.me; G.wanted?.crime?.(me.x, me.z, 1, 'someone tampering with a cash machine', 35, 10, 'atm'); return true; }
+      return true; }   // (v1.5.3: no longer rung in to the police: only a killing is)
     if (p.act === 'atmBreak') { this.job = { kind: 'break', atm: p.atm, t: 0, dur: BREAK.secs }; G.audio?.shot?.('iron', p.atm.x, p.atm.z, 0.8); return true; }
     return false;
   }

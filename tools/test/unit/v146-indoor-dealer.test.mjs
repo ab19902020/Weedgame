@@ -42,9 +42,11 @@ test('a round indoors finds the person on its line (the people inside are no lon
   assert.equal(H.ray(o, new V().set(0, 1, 0), 60, seg, new V(), new V()), null);
 });
 
-test('shot: the place panics, a seated diner is stood on the floor, and it is rung in', () => {
+test('shot: the place panics, a seated diner is stood on the floor, and a killing is rung in', () => {
   const { H, people, reports } = world();
   H.shot(people[0]);
+  H.update(0.1); assert.equal(reports.length, 0, '(v1.5.3) not until they die: a wounding is no call to the police');
+  people[0].dead = true; H.update(0.1);
   assert.equal(people[0].indoor?.site.id, 7);
   assert.ok(people[1].scared && people[2].scared, 'the others are frightened');
   assert.ok(Math.abs(people[2].floorY - 0.02) < 0.01, 'the diner is on the floor');
@@ -56,14 +58,16 @@ test('shot: the place panics, a seated diner is stood on the floor, and it is ru
 test('with nobody left alive, it is found later', () => {
   const { H, people, reports } = world();
   people[1].dead = true; people[2].dead = true;
-  H.shot(people[0]);
+  H.shot(people[0]); people[0].dead = true; H.update(0.1);
   assert.ok(reports[0].delay >= 60);
 });
 
 test('in the prison, the officers see it: straight on to you', () => {
   const { H, people, levels } = world('prisonwing', true);
   people[0].kind = 'officer';
-  H.gunfire(0, 0);
+  H.gunfire(0, 0); H.update(0.1);
+  assert.equal(levels.length, 0, '(v1.5.3) a shot fired is no crime to them; a killing is');
+  H.shot(people[1]); people[1].dead = true; H.update(0.1);
   assert.ok(levels.length && levels[0] >= 2);
 });
 

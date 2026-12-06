@@ -33,13 +33,12 @@ test('a gun fired in the woods is never rung in, however many times', () => {
   assert.equal(W.reports.length, 0);
 });
 
-test('shots fired in town are rung in by someone who heard them, and not with nobody about', () => {
+test('(v1.5.3) shots fired in town are not rung in at all: only a killing brings the police', () => {
   const { G, W, peds } = world();
-  G.time = 100; G.events.emit('gunfire', { x: 500, z: 0 });
-  assert.equal(W.reports.length, 0, 'nobody about: nobody rings');
-  peds.push(walker(540, 0));
-  G.time = 200; G.events.emit('gunfire', { x: 500, z: 0 });
-  assert.equal(W.reports.length, 1);
+  peds.push(walker(540, 0), walker(510, 5));
+  for (let i = 0; i < 10; i++) { G.time += 30; G.events.emit('gunfire', { x: 500, z: 0 }); G.events.emit('explosion', { x: 500, y: 0, z: 0, by: 'player' }); }
+  assert.equal(W.reports.length, 0);
+  assert.equal(W.level, 0);
 });
 
 test('a killing nobody saw is rung in when someone comes across the body', () => {

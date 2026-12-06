@@ -1,9 +1,9 @@
 // The police after you, at the level of GTA V's wanted system (Thames Valley-flavoured).
 //
-// What brings them: killing someone, shooting a firefighter or a paramedic, shots fired or an explosion in a built-up
-// place, and only when someone sees it (or hears it close by in town) and rings it in, or police see it themselves;
-// a body nobody saw fall is rung in when someone comes across it (v1.4.5). A gun going off in the woods or the fields
-// is nobody's business. A fight, a robbery, a nicked car or a knock with the car doesn't bring them.
+// What brings them (v1.5.3: only this): killing someone, shooting at the police, shooting a firefighter or a paramedic,
+// and a killing only when someone sees it (or hears it close by in town) and rings it in, or police see it themselves;
+// a body nobody saw fall is rung in when someone comes across it (v1.4.5). Shots fired, a blast that hurts nobody, a
+// fight, a robbery, a nicked car or a knock with the car doesn't bring them.
 // A killing seen by an officer or a police car puts them straight on to you; one seen by the public is phoned in
 // (999) a few seconds later and they come to where it happened. Stars: one for a killing and one more for each after
 // (two for an officer); shooting at the police adds one. Up to four stars they're out to stop you, not kill you:
@@ -64,10 +64,8 @@ export class Wanted {
       this.copShotAt = G.time; const me = G.brothers.me;
       this.setLevel(this.level ? this.level + 1 : 2, 'Shots fired at police'); this.spotted(me);
     });
-    // (v0.90) the other crimes the public rings in: shots fired in the street, and anything you blow up. (v1.4.5) A gun
-    // going off out in the country, a wood or the fields, is nobody's business (it's shooting season): only in a
-    // built-up place, with someone there to hear it, does it get rung in
-    G.events.on('gunfire', e => { if (G.interiors?.at?.(G.brothers.me)) return; if (this.builtUp(e.x, e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); else if (this.policeSee(e.x, 1.5 + (G.tiles.ground(e.x, e.z) ?? 0), e.z)) this.crime(e.x, e.z, 1, 'shots fired', 70, 5, 'gunfire'); });
+    // (v1.5.3) only a killing brings them (and an attack on the police or the crews): shots fired in the street, a
+    // blast that hurt nobody, a cash machine tampered with, are no longer rung in (they were: v0.90 to v1.5.2)
     // (v1.4.5) a firefighter or a paramedic shot at their work: their crewmates radio it in at once
     G.events.on('crewShot', e => {
       if (e.by !== 'player') return;
@@ -75,7 +73,6 @@ export class Wanted {
       if (this.level) { this.setLevel(this.level + 1, `Police: ${what} — every unit is on to you`); this.spotted(G.brothers.me); return; }
       this.reports.push({ at: G.time + 2 + Math.random() * 2, x: e.x, z: e.z, level: 2, road: G.roadName(e.x, e.z), what });
     });
-    G.events.on('explosion', e => { if (e.by === 'player') this.crime(e.x, e.z, 1, 'an explosion', 140, 3, 'explosion'); });
   }
   get active() { return this.level > 0; }
   // ---------------------------------------------------------------- crimes
