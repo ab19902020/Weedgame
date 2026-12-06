@@ -56,7 +56,9 @@ export class Wreckage {
     T.buildingsNear?.(x, z, 14, (P, s, n, top, base, meta, bi) => {
       if (n < 3 || y > top + 3 || !meta) return;
       const inside = pointInRing(P, s, n, x, z), f = footprint(P, s, n);
-      const d = inside ? 0 : Math.hypot(x - f.cx, z - f.cz) - Math.max(f.hx, f.hz);
+      // (the one it's inside first; otherwise the nearest, by how far outside its box the point is)
+      const dx = x - f.cx, dz = z - f.cz, ox = Math.max(0, Math.abs(dx * f.ax + dz * f.az) - f.hx), oz = Math.max(0, Math.abs(-dx * f.az + dz * f.ax) - f.hz);
+      const d = inside ? -1 : Math.hypot(ox, oz);
       if (d < 6 && (!hit || d < hit.d)) hit = { P, s, n, top, base, f, d, inside };
     });
     if (!hit) return null;
