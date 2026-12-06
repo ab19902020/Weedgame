@@ -37,9 +37,11 @@ export class Casino {
   enter(){
     if(this.frame)return;
     this.enterButton.hidden=true;
-    const f=this.frame=document.createElement('iframe');f.title=CASINO.name;f.src='kiln-crown.html';f.allow='gamepad';
+    const f=this.frame=document.createElement('iframe');f.title=CASINO.name;f.src='kiln-crown.html?view='+(this.G.brothers?.firstPerson?'fp':'tp');f.allow='gamepad';
     Object.assign(f.style,{position:'fixed',inset:0,width:'100%',height:'100%',border:0,zIndex:2147483646,background:'#211923'});
     document.body.append(f);f.focus();
   }
-  leave(){this.frame?.remove();this.frame=null;this.G.input.consume('use');this.G.renderer.domElement.focus?.();}
+  // (v1.5.8: the button that left, still held, isn't a fresh press out here: the pause menu doesn't open on it)
+  leave(){this.frame?.remove();this.frame=null;this.G.input.consume('use');this.G.renderer.domElement.focus?.();
+    const C=this.G.controller,p=C?.pad?.();if(C)C.previous=p?p.buttons.map(b=>b.pressed):[];}
 }

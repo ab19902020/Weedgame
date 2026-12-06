@@ -11,6 +11,10 @@ const $=id=>document.getElementById(id), canvas=document.querySelector('canvas')
 const session=new CasinoSession(), held=new Set(),camera=new THREE.PerspectiveCamera(62,1,.08,140);
 const scene=new THREE.Scene();
 let renderer,layout,station=null,playing=null,view=null,bet='Red',stake=STAKE,reveal=true,yaw=0,last=0,drag=null,lastButtons=[],shown=500;
+// (v1.5.8) where Cal stands (his feet), how the camera looks (pitch), first or third person (from the game: ?view=tp),
+// and Cal himself for the third-person view (www/characters/cal.glb, his own idle, walk, run, sprint)
+const me=new THREE.Vector3(0,0,17.6),Q=new URLSearchParams(location.search);
+let pitch=0,third=Q.get('view')==='tp',sprint=false,cal=null,mixer=null,acts={},curAct=null,facing=Math.PI,speedNow=0,camPos=null,navT=0,padSeen=false;
 const history=[],seen=new Set();
 const SLOTS=['prism','corsair','lunar','orchard'],CABS=[...SLOTS,'draw'];
 const rules={roulette:'Single zero. Red, black, odd and even pay evens; a single number pays 35 to 1.',
@@ -41,9 +45,9 @@ function purse(value,force){
   const t0=performance.now(),run=t=>{const k=Math.min(1,(t-t0)/600);const v=from+(to-from)*(1-(1-k)**3);el.textContent=fmt(v);for(const p of games.querySelectorAll('.purse b'))p.textContent=fmt(v);if(k<1)requestAnimationFrame(run);};
   requestAnimationFrame(run);
 }
-function leave(){if(playing){closeTable();return;}if(window.parent!==window)window.parent.postMessage('kiln-exit',location.origin);else{camera.position.set(0,1.65,18.5);yaw=0;}}
+function leave(){if(playing){closeTable();return;}if(window.parent!==window)window.parent.postMessage('kiln-exit',location.origin);else{me.set(0,0,18.5);yaw=0;}}
 $('exit').onclick=leave;
-function closeTable(){if(session.round){session.finish(0,'Left table');}playing=null;view=null;reveal=true;panel.close();camera.position.y=1.65;camera.rotation.x=0;held.clear();purse(session.credits);}
+function closeTable(){if(session.round){session.finish(0,'Left table');}playing=null;view=null;reveal=true;panel.close();camPos=null;held.clear();purse(session.credits);}
 panel.addEventListener('cancel',e=>{e.preventDefault();closeTable();});
 
 // --- cards ------------------------------------------------------------------------------------------------------------
@@ -160,6 +164,7 @@ function draw(){
     const play=button(verb+' · '+stake+' chips',start,line,'primary');play.disabled=session.credits<stake;
     if(session.credits<STAKES[0])button('Refill practice chips',()=>{session.credits=500;view=null;purse(500);draw();},line);
   }
+  if(document.body.classList.contains('pad'))node('p','✕ select · △ / R2 '+(playing==='roulette'||SLOTS.includes(playing)?'spin':'deal')+(playing==='blackjack'?' · □ stand':playing==='poker'?' · □ fold':'')+' · L1 / R1 stake · D-pad move · ○ stand up','hint').style.cssText='margin-top:10px;opacity:.8;font-size:12px';
   (games.querySelector('.buttons .primary:not(:disabled)')||games.querySelector('.buttons button'))?.focus({preventScroll:true});
 }
 function start(){
@@ -192,40 +197,120 @@ $('use').onclick=use;
 for(const b of document.querySelectorAll('[data-m]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.add(b.dataset.m);};b.onlostpointercapture=()=>held.delete(b.dataset.m);
 }
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e.clientX;};
-canvas.onpointermove=e=>{if(drag!==null){yaw+=(e.clientX-drag)*.006;drag=e.clientX;}};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
+canvas.onpointermove=e=>{if(drag!==null){yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(-1.1,Math.min(1.1,pitch-(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY];}};
 canvas.onlostpointercapture=()=>{drag=null;};
-const keys={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'left',KeyD:'right',ArrowLeft:'turnLeft',ArrowRight:'turnRight'};
+const keys={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'left',KeyD:'right',ArrowLeft:'turnLeft',ArrowRight:'turnRight',ShiftLeft:'run',ShiftRight:'run'};
 window.onkeydown=e=>{if(playing)return;if(keys[e.code]){e.preventDefault();held.add(keys[e.code]);}
-  if(!e.repeat&&(e.code==='KeyE'||e.code==='Enter')){e.preventDefault();use();}if(e.code==='Escape')leave();};
+  if(!e.repeat&&(e.code==='KeyE'||e.code==='Enter')){e.preventDefault();use();}if(!e.repeat&&(e.code==='KeyV'||e.code==='KeyC'))toggleView();if(e.code==='Escape')leave();};
 window.onkeyup=e=>held.delete(keys[e.code]);window.onblur=()=>held.clear();
 function walkable(x,z){return Math.abs(x)<30.4 && Math.abs(z)<20.35 && !layout.obstacles.some(([a,b,hw,hd])=>Math.abs(x-a)<hw+.29&&Math.abs(z-b)<hd+.29);}
+// (v1.5.8) the pad: inside the game's frame on Android the page's own navigator.getGamepads() comes back empty or
+// stale, so read the game's first (the same origin), the same pad the rest of the game is played with
+function readPad(){
+  const pick=list=>{let any=null;for(const p of list||[])if(p&&p.connected){if(p.mapping==='standard')return p;if(!any&&p.buttons.length>=12)any=p;}return any;};
+  let gp=null;if(window.parent!==window){try{gp=pick(window.parent.navigator.getGamepads?.());}catch(e){}}
+  if(!gp){try{gp=pick(navigator.getGamepads?.());}catch(e){}}
+  return gp;
+}
+function toggleView(){third=!third;if(cal)cal.visible=third&&!playing;try{window.parent.postMessage({kilnView:third?'tp':'fp'},location.origin);}catch(e){}prompt(station);}
+// at a table: the stick or the D-pad moves between the buttons on the panel, the nearest one that way
+function nav(dx,dy){
+  const items=[...games.querySelectorAll('button:not(:disabled)')];if(!items.length)return;
+  const cur=document.activeElement&&items.includes(document.activeElement)?document.activeElement:null;
+  if(!cur){items[0].focus();return;}
+  const a=cur.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;let best=null,bs=1e9;
+  for(const b of items){if(b===cur)continue;const r=b.getBoundingClientRect(),x=r.left+r.width/2-ax,y=r.top+r.height/2-ay;
+    const along=x*dx+y*dy,across=Math.abs(x*dy-y*dx);if(along<=4)continue;const sc=along+across*2.2;if(sc<bs){bs=sc;best=b;}}
+  (best||cur).focus();best?.scrollIntoView?.({block:'nearest'});
+}
+function stakeStep(d){const chips=[...games.querySelectorAll('.stakes button.chip:not(:disabled)')];if(!chips.length)return;const vs=chips.map(c=>+c.dataset.v);let i=vs.indexOf(stake);i=Math.max(0,Math.min(vs.length-1,(i<0?0:i)+d));stake=vs[i];draw();}
 let lastStation;
 function frame(t){
   const dt=Math.min(.05,(t-last)/1000);last=t;
-  const gp=Array.from(navigator.getGamepads?.()||[]).find(Boolean),axis=i=>Math.abs(gp?.axes[i]||0)>.17?gp.axes[i]:0;
-  const buttons=gp?.buttons.map(b=>b.pressed)||[],tap=i=>buttons[i]&&!lastButtons[i];
+  const gp=readPad(),dz=v=>Math.abs(v)>.17?Math.sign(v)*(Math.abs(v)-.17)/.83:0,axis=i=>dz(gp?.axes[i]||0);
+  const buttons=gp?gp.buttons.map(b=>b.pressed):[],tap=i=>buttons[i]&&!lastButtons[i];
+  if(gp&&!padSeen&&(buttons.some(Boolean)||gp.axes.some(a=>Math.abs(a)>.4))){padSeen=true;document.body.classList.add('pad');prompt(station);}
   if(playing){
-    if(tap(1))closeTable();
-    else if(tap(12)||tap(13)||tap(14)||tap(15)){
-      const items=[...games.querySelectorAll('button:not(:disabled)')],d=tap(12)||tap(14)?-1:1;
-      items[(items.indexOf(document.activeElement)+d+items.length)%items.length]?.focus();
-    }else if(tap(0))document.activeElement?.click();
+    // Cross presses, Circle / Options stand up, Triangle / R2 spin or deal (the main button), Square the other one
+    // (Stand, Fold), L1 / R1 the stake, the D-pad or the left stick move between the buttons
+    if(tap(1)||tap(9))closeTable();
+    else if(tap(3)||tap(7))(games.querySelector('.buttons .primary:not(:disabled)'))?.click();
+    else if(tap(2)){const bs=[...games.querySelectorAll('.buttons button:not(:disabled)')];(bs.find(b=>!b.classList.contains('primary')))?.click();}
+    else if(tap(4)||tap(5))stakeStep(tap(5)?1:-1);
+    else if(tap(0))document.activeElement?.click();
+    else{
+      const sx=axis(0),sy=axis(1),dir=tap(12)?[0,-1]:tap(13)?[0,1]:tap(14)?[-1,0]:tap(15)?[1,0]:null;
+      if(dir){nav(...dir);navT=.35;}
+      else if(Math.hypot(sx,sy)>.6){navT-=dt;if(navT<=0){nav(...(Math.abs(sx)>Math.abs(sy)?[Math.sign(sx),0]:[0,Math.sign(sy)]));navT=navT<-1?.16:.3;}}
+      else navT=0;
+      const ry=axis(3);if(Math.abs(ry)>.2)games.scrollBy?.(0,ry*dt*600);
+    }
+    if(cal)cal.visible=false;
   }else{
+    // the left stick walks (pushed right over, a run; L3 or Shift, a sprint), the right stick looks, Cross sits down,
+    // the touchpad (or Share, V) swaps first and third person, Options leaves
+    if(tap(10))sprint=!sprint;
+    if(tap(17)||tap(8)||tap(11))toggleView();
+    if(tap(9)){leave();lastButtons=buttons;return;}
     let ahead=Number(held.has('forward'))-Number(held.has('back'))-axis(1),right=Number(held.has('right'))-Number(held.has('left'))+axis(0);
-    yaw+=dt*2.25*(Number(held.has('turnLeft'))-Number(held.has('turnRight'))-axis(2));
-    const k=dt*4.2/Math.max(1,Math.hypot(ahead,right)),p=camera.position,cs=Math.cos(yaw),sn=Math.sin(yaw);
-    const x=p.x+k*(right*cs-ahead*sn),z=p.z+k*(-ahead*cs-right*sn);
-    if(walkable(x,p.z))p.x=x;if(walkable(p.x,z))p.z=z;
-    // a gentle step bob while walking
-    const moving=Math.hypot(ahead,right)>.1;bob+=moving?dt*8.5:0;p.y=1.65+(moving?Math.sin(bob)*.025:0);
-    camera.rotation.set(0,yaw,0,'YXZ');
+    const mag=Math.min(1,Math.hypot(ahead,right));
+    if(mag<.1)sprint=false;
+    yaw+=dt*2.25*(Number(held.has('turnLeft'))-Number(held.has('turnRight')));
+    const lx=axis(2),ly=axis(3),curve=v=>Math.sign(v)*v*v;
+    yaw-=curve(lx)*dt*3.2;pitch=Math.max(-1.1,Math.min(1.1,pitch-curve(ly)*dt*2.2));
+    const run=held.has('run')||sprint,want=mag<.1?0:run?5.4:mag>.82?4.0:1.9*Math.max(.45,mag/.82);
+    speedNow+=(want-speedNow)*Math.min(1,dt*9);
+    const k=dt*speedNow/Math.max(.001,Math.hypot(ahead,right)),cs=Math.cos(yaw),sn=Math.sin(yaw);
+    const mx=k*(right*cs-ahead*sn),mz=k*(-ahead*cs-right*sn),x=me.x+mx,z=me.z+mz;
+    if(walkable(x,me.z))me.x=x;if(walkable(me.x,z))me.z=z;
+    if(mag>.1){const f=Math.atan2(mx,mz);facing+=Math.atan2(Math.sin(f-facing),Math.cos(f-facing))*Math.min(1,dt*10);}
+    place(dt,mag>.1);
     let best=1.85;station=null;
-    for(const s of layout.stations){const d=Math.hypot(s.x-p.x,s.z-p.z);if(d<best){best=d;station=s;}}
+    for(const s of layout.stations){const d=Math.hypot(s.x-me.x,s.z-me.z);if(d<best){best=d;station=s;}}
     if(station!==lastStation){lastStation=station;prompt(station);}
     if(tap(0))use();
   }
+  if(mixer)mixer.update(dt);
   lastButtons=buttons;animate(t,dt);composer.render();
+}
+// the camera: at his eyes (first person, a gentle step bob) or behind and above his shoulder (third person, pulled
+// in short of the walls and the tables)
+function place(dt,moving){
+  bob+=moving?dt*(speedNow>3?11:8.5):0;
+  if(cal){cal.visible=third;cal.position.set(me.x,0,me.z);cal.rotation.y=facing;animCal();}
+  if(!third){
+    camera.position.set(me.x,1.65+(moving?Math.sin(bob)*(speedNow>3?.035:.025):0),me.z);
+    camera.rotation.set(pitch,yaw,0,'YXZ');return;
+  }
+  const cp=Math.cos(pitch*.8),dist=2.7,look=new THREE.Vector3(me.x,1.45,me.z);
+  const back=new THREE.Vector3(Math.sin(yaw)*cp,-Math.sin(pitch*.8)+.18,Math.cos(yaw)*cp).normalize();
+  let d=dist;for(;d>.6;d-=.15){const q=look.clone().addScaledVector(back,d);if(walkable(q.x,q.z)&&q.y>.3&&q.y<4.2)break;}
+  const want=look.clone().addScaledVector(back,d).add(new THREE.Vector3(Math.cos(yaw)*.35,0,-Math.sin(yaw)*.35));
+  camPos=camPos?camPos.lerp(want,Math.min(1,dt*12)):want;
+  camera.position.copy(camPos);camera.lookAt(look.x+Math.cos(yaw)*.35,look.y,look.z-Math.sin(yaw)*.35);
+}
+function animCal(){
+  if(!mixer)return;
+  const name=speedNow<.25?'standing_relax':speedNow<2.8?'walk':speedNow<4.7?'run_a':'sprint',a=acts[name]||acts.walk;
+  if(!a)return;
+  a.timeScale=name==='walk'?speedNow/1.35:name==='run_a'?speedNow/3.8:name==='sprint'?speedNow/5.2:1;
+  if(curAct!==a){a.reset().play();if(curAct)curAct.crossFadeTo(a,.22,false);curAct=a;}
+}
+async function loadCal(){
+  try{
+    const g=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('characters/cal.glb');
+    cal=g.scene;cal.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material){o.material.envMapIntensity=.6;}}});
+    // (his height: the game's Cal is 1.8 m)
+    const box=new THREE.Box3().setFromObject(cal),h=box.max.y-box.min.y||1.8;cal.scale.setScalar(1.8/h);
+    mixer=new THREE.AnimationMixer(cal);
+    for(const c of g.animations)if(/^(standing_relax|walk|run_a|sprint)$/.test(c.name)){
+      // (in place: the walk's forward travel comes off the root, the stick moves him)
+      for(const tr of c.tracks)if(/\.position$/.test(tr.name)&&/hips|root|pelvis/i.test(tr.name)){const v=tr.values;for(let i=0;i<v.length;i+=3){v[i]=v[0];v[i+2]=v[2];}}
+      acts[c.name]=mixer.clipAction(c);
+    }
+    cal.visible=third&&!playing;scene.add(cal);
+  }catch(e){console.warn('Cal for the third-person view',e);}
 }
 let bob=0;
 function prompt(s){
@@ -233,7 +318,8 @@ function prompt(s){
   $('use').hidden=!s;$('use').innerHTML=exit?'<kbd>E</kbd> Leave':'<kbd>E</kbd> Sit &amp; play';
   $('kind').textContent=s?(exit?'Exit':KIND[s.kind]):'Gaming floor';
   $('title').textContent=s?(exit?'Rose Kiln Lane':GAMES[s.kind]):'Walk to a seat';
-  $('sub').textContent=s?(exit?'Back out to the street':TAG[s.kind]+' · stakes 5–100'):'WASD or the arrows to walk · drag to look';
+  const pad=document.body.classList.contains('pad');
+  $('sub').textContent=s?(exit?'Back out to the street':TAG[s.kind]+' · stakes 5–100')+(pad?' · ✕ '+(exit?'leave':'sit down'):''):pad?'Left stick walk · right stick look · L3 sprint · touchpad '+(third?'first':'third')+' person · Options leaves':'WASD or the arrows to walk · drag to look · V changes the view';
   $('prompt').classList.toggle('near',!!s);
 }
 // --- the room ---------------------------------------------------------------------------------------------------------
@@ -289,9 +375,9 @@ async function boot(){
   bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),TUNE.bloom,.4,TUNE.thr);composer.addPass(bloom);composer.addPass(new OutputPass());
   const resize=()=>{renderer.setSize(innerWidth,innerHeight,false);composer.setSize(innerWidth,innerHeight);composer.setPixelRatio(dpr);bloom.resolution.set(innerWidth*dpr/2,innerHeight*dpr/2);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();};
   resize();window.addEventListener('resize',resize);
-  camera.position.set(0,1.65,17.6);
-  $('loading').hidden=true;renderer.setAnimationLoop(frame);
-  window.kilnView={camera,look:(x,z,y)=>{camera.position.set(x,1.65,z);yaw=y;}};   // test hook: stand somewhere and look
+  me.set(0,0,17.6);yaw=0;facing=Math.PI;
+  $('loading').hidden=true;renderer.setAnimationLoop(frame);loadCal();
+  window.kilnView={camera,look:(x,z,y,p=0)=>{me.set(x,0,z);yaw=y;pitch=p;},view:v=>{if((v==='tp')!==third)toggleView();},state:()=>({third,cal:!!cal,acts:Object.keys(acts),me:me.toArray(),playing,station:station?.kind})};   // test hook: stand somewhere and look
 }
 // the roulette rotors turn slowly all night; the one at your table spins up with the ball and settles with it
 function animate(t,dt){

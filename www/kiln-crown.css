@@ -157,3 +157,5 @@ button.card.held::before{content:'HELD';position:absolute;left:50%;bottom:-17px;
 @media (prefers-reduced-motion:reduce){.card.deal,.reel.spin .strip,.roulette-dial.spin .rotor,.roulette-dial.spin .ball-track{animation:none}}
 dialog{max-width:none}
 @media (max-width:560px){.brand small{display:none}.brand b{font-size:14px;letter-spacing:.1em}.purse small{display:none}#prompt{max-width:calc(100vw - 190px)}#prompt span{display:none}}
+body.pad button:focus,body.pad .card:focus{outline:3px solid #6de0c2;outline-offset:2px;box-shadow:0 0 0 6px rgba(109,224,194,.25)}
+body.pad #pad{display:none}
