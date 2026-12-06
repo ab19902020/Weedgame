@@ -92,7 +92,8 @@ class Wake {
         this.add(b.x + c * ((b.def || BOAT).stern - 0.3), b.z + s * ((b.def || BOAT).stern - 0.3), c, s, u);
       }
     }
-    if (!P.length) { if (!this.clean) { WAKE.data.fill(0); WAKE.tex.needsUpdate = true; this.clean = true; } return; }
+    const bu = b ? Math.hypot(b.vx, b.vz) : 0;
+    if (!P.length && !(bu > 0.4)) { if (!this.clean) { WAKE.data.fill(0); WAKE.tex.needsUpdate = true; this.clean = true; } return; }
     // the square follows the boat (in whole cells, so the foam doesn't swim)
     const fx = b ? b.x : P[0].x, fz = b ? b.z : P[0].z, o = WAKE.origin.value;
     o.set(Math.round(fx / WAKE_CELL) * WAKE_CELL - WAKE_SIZE / 2, Math.round(fz / WAKE_CELL) * WAKE_CELL - WAKE_SIZE / 2);
@@ -112,6 +113,15 @@ class Wake {
           wakeSplat(x + px * w, z + pz * w, 1.3, arm * 0.8); wakeSplat(x - px * w, z - pz * w, 1.3, arm * 0.8);
         }
       }
+    }
+    // (v1.6.1) the hull pushing the water aside: white water along its sides from the bow, more the faster it goes
+    if (b && bu > 0.4) {
+      const D = b.def || BOAT, c = Math.cos(b.h), s = Math.sin(b.h), k = Math.min(1, bu / 9), half = D.beam / 2 + 0.25;
+      for (let a = D.bow - 0.6; a > D.stern; a -= 1.1) {
+        const f = (a - D.stern) / (D.bow - D.stern), w = 0.55 * k * (0.35 + 0.65 * f), r = 0.9 + k * 0.9;
+        for (const side of [-1, 1]) wakeSplat(b.x + c * a - s * side * half, b.z + s * a + c * side * half, r, w);
+      }
+      wakeSplat(b.x + c * D.bow, b.z + s * D.bow, 1 + k, 0.6 * k);
     }
     WAKE.tex.needsUpdate = true; this.clean = false;
   }
@@ -192,7 +202,21 @@ export class Boat {
     this.G.craftPaint?.add(b.obj, D.kind);   // (v1.5.5) the colour you've had it sprayed (craftPaint.js)
     b.wheel = b.obj.getObjectByName('wheel'); b.props = ['prop_L', 'prop_R'].map(n => b.obj.getObjectByName(n)).filter(Boolean);
     if (b.wheel) b.wheel.userData.q0 = b.wheel.quaternion.clone();
+    b.obj.add(this.hullMask(D));
     this.G.scene.add(b.obj); return b.obj;
+  }
+  // (v1.6.1) the sea isn't drawn inside the hull: a lid over the cockpit at the gunwale that writes only depth, drawn
+  // before the sea (both are in the transparent pass, the lid first), so the water stops at the hull's sides instead of
+  // filling the boat to its waterline. Inset from the hull's sides so no open water outside is hidden.
+  hullMask(D) {
+    const st = D.stern + 0.35, bw = D.bow - 0.7, hb = D.beam * 0.41, mid = st + (bw - st) * 0.45, sh = new THREE.Shape();
+    sh.moveTo(st, -hb * 0.92); sh.lineTo(mid, -hb); sh.quadraticCurveTo(bw - (bw - mid) * 0.25, -hb * 0.82, bw, 0);
+    sh.quadraticCurveTo(bw - (bw - mid) * 0.25, hb * 0.82, mid, hb); sh.lineTo(st, hb * 0.92); sh.closePath();
+    const g = new THREE.ShapeGeometry(sh, 6); g.rotateX(Math.PI / 2);   // (shape's y onto the hull's z)
+    const m = new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide });
+    const lid = new THREE.Mesh(g, m); lid.renderOrder = -1; lid.frustumCulled = false; lid.name = 'seaMask';
+    lid.position.y = Math.min(D.helm.y, 1.4) + 0.42;
+    return lid;
   }
   depth(x, z) { const g = this.G.tiles.terrain(x, z), sea = this.G.island?.seaY ?? 12; return g == null ? 30 : sea - g; }
   // how far you are from the boat's hull (a line from its stern to its bow)
@@ -219,7 +243,7 @@ export class Boat {
     if (this.cur) { this.leave(); return true; }
     if (G.boards?.mode) return false;
     const b = this.near(me); if (!b) return false;
-    this.cur = b; me.swimming = false;
+    this.cur = b; me.swimming = false; this.camY = null; G.brothers.cam.yaw = b.h + Math.PI; G.brothers.cam.lastUser = -9;
     G.hud?.toast?.('At the helm: throttle to go, the brake held at a stop goes astern', 3);
     G.audio?.boatEngine?.(0.05, 0, true);
     return true;
@@ -363,9 +387,12 @@ export class Boat {
     a.speed = 0; a.speedNow = 0; a.gaitSpeed = 0; a.running = false; a.t += dt;
     const sp = Math.hypot(b.vx, b.vz); B.speedNow = sp;
     // the camera: low behind it, further back and looking along its track the faster it goes
-    const mh = sp > 1 ? Math.atan2(b.vz, b.vx) : null;
-    const k = (b.def || BOAT).cam || 1;
-    B.followCam(dt, b.x, b.y + 2.3 * k, b.z, (9.5 + Math.min(4, sp * 0.16)) * k, mh, 1.4 + Math.min(1.4, sp / 14), 0.2);
+    // (v1.6.1) behind the way the hull points (not its drift, so a slide or going astern doesn't swing it round), its
+    // height eased so the swell rocks the boat, not the camera, and a little further back as it gets going
+    const k = (b.def || BOAT).cam || 1, mh = sp > 0.8 && !b.astern ? b.h : null;
+    this.camY = this.camY == null || Math.abs(this.camY - b.y) > 4 ? b.y : this.camY + (b.y - this.camY) * Math.min(1, dt * 2.2);
+    const ax = Math.cos(b.h) * 1.2 * k, az = Math.sin(b.h) * 1.2 * k;
+    B.followCam(dt, b.x + ax, this.camY + 1.9 * k, b.z + az, (9.4 + Math.min(4.5, sp * 0.18)) * k, mh, 2.4 + Math.min(1.6, sp / 12), 0.17 - Math.min(0.05, sp * 0.002));
   }
   update(dt) {
     const G = this.G, B = G.brothers; if (!B) return;

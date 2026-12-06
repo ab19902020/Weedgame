@@ -1327,6 +1327,8 @@ export class Combat {
       return;
     }
     const i = 0, s = this.s[i], w = this.weapon(i);
+    // (v1.6.1) at a boat's helm or flying: both hands on the controls, the gun put away
+    if (this.G.boat?.driving || this.G.flight?.active) { this.ensureGun(i, null); s.posed = false; a.armed = false; a.weaponOut = false; return; }
     if (!slot.arms) slot.arms = new HeroArms(slot.body);
     const arms = slot.arms; if (!arms.ok) return;
     this.meleeTick(i, dt);

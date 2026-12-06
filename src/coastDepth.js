@@ -10,7 +10,7 @@ export const decodeDepth16=(hi,lo)=>(hi*256+lo)*22/65535-2;
 export function coastDepthAt(tiles,island,x,z){
  const ix=Math.floor(x/256),iz=Math.floor(z/256),t=tiles.tiles.get(ix+'_'+iz);
  if(island.hasLand(ix,iz))return [-2,255];
- if(!t?.data?.heights)return [20,0];
+ if(!t?.data?.heights)return [20,0,1];   // (unknown: open sea with no tile loaded; the grid shelves it from its known neighbours, below)
  const h=t.data.heights,gx=Math.min(63.99999,Math.max(0,(x-ix*256)/4)),gz=Math.min(63.99999,Math.max(0,(z-iz*256)/4)),i=gx|0,j=gz|0,a=gx-i,b=gz-j,k=j*65+i;
  const y=a>=b?h[k]+a*(h[k+1]-h[k])+b*(h[k+66]-h[k+1]):h[k]+b*(h[k+65]-h[k])+a*(h[k+66]-h[k+65]);
  return [island.seaY-y,0];
@@ -27,8 +27,21 @@ export class CoastDepthGrid{
   const ox=Math.floor(x/96)*96-DEPTH_SIZE/2,oz=Math.floor(z/96)*96-DEPTH_SIZE/2,rev=tiles.loaded||0;
   if(!this.job&&(ox!==this.x||oz!==this.z||rev!==this.rev))this.job={x:ox,z:oz,row:0,rev};
   const job=this.job;if(!job)return false;const end=Math.min(DEPTH_N,job.row+16);
-  for(let j=job.row;j<end;j++)for(let i=0;i<DEPTH_N;i++){const [dep,land]=coastDepthAt(tiles,island,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP),k=(j*DEPTH_N+i)*4;const e=encodeDepth16(dep);this.work[k]=e>>8;this.work[k+1]=land;this.work[k+2]=e&255;this.work[k+3]=land?0:rockAt(tiles,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP)?255:0;}
-  job.row=end;if(end<DEPTH_N)return false;this.rocks(job.x,job.z);this.data.set(this.work);this.x=job.x;this.z=job.z;this.rev=job.rev;this.job=null;return true;
+  for(let j=job.row;j<end;j++)for(let i=0;i<DEPTH_N;i++){const [dep,land,unk]=coastDepthAt(tiles,island,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP),k=(j*DEPTH_N+i)*4;if(!this.unk)this.unk=new Uint8Array(DEPTH_N*DEPTH_N);this.unk[j*DEPTH_N+i]=unk?1:0;const e=encodeDepth16(dep);this.work[k]=e>>8;this.work[k+1]=land;this.work[k+2]=e&255;this.work[k+3]=land?0:rockAt(tiles,job.x+(i+.5)*DEPTH_STEP,job.z+(j+.5)*DEPTH_STEP)?255:0;}
+  job.row=end;if(end<DEPTH_N)return false;this.shelve();this.rocks(job.x,job.z);this.data.set(this.work);this.x=job.x;this.z=job.z;this.rev=job.rev;this.job=null;return true;
+ }
+ // (v1.6.1) where no tile's loaded the sea was taken as 20 m deep, so the water's colour and swell changed at a hard,
+ // straight edge beside the shallows that were loaded. Instead the unknown water shelves away from the nearest known
+ // depth, about 1 in 11 (a chamfer distance pass each way over the grid: cheap, once per refresh)
+ shelve(){
+  const N=DEPTH_N,W=this.work,U=this.unk;if(!U)return;let any=0;for(let k=0;k<N*N;k++)if(U[k]){any=1;break;}if(!any)return;
+  const D=new Float32Array(N*N);for(let k=0;k<N*N;k++)D[k]=U[k]?99:decodeDepth16(W[k*4],W[k*4+2]);
+  const s1=.36,s2=.51;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i;if(!U[k])continue;let v=D[k];
+   if(i>0)v=Math.min(v,D[k-1]+s1);if(j>0){v=Math.min(v,D[k-N]+s1);if(i>0)v=Math.min(v,D[k-N-1]+s2);if(i<N-1)v=Math.min(v,D[k-N+1]+s2);}D[k]=v;}
+  for(let j=N-1;j>=0;j--)for(let i=N-1;i>=0;i--){const k=j*N+i;if(!U[k])continue;let v=D[k];
+   if(i<N-1)v=Math.min(v,D[k+1]+s1);if(j<N-1){v=Math.min(v,D[k+N]+s1);if(i<N-1)v=Math.min(v,D[k+N+1]+s2);if(i>0)v=Math.min(v,D[k+N-1]+s2);}D[k]=v;}
+  for(let k=0;k<N*N;k++)if(U[k]){const e=encodeDepth16(Math.min(20,Math.max(D[k],.5)));W[k*4]=e>>8;W[k*4+2]=e&255;}
  }
  // (v1.4.9) the rock: the cliffs and the rock at their feet (rockAt) in the alpha, spread 16 m out into the water and fading, for the
  // surge round them (island.js IslandOcean); and the feet of the cliffs, where the waves break against them, for the
