@@ -6,6 +6,7 @@
 // axles and turn about X; the front one steers.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // the five, and the paint the far stand-in and the map get for each
 export const BIKE_SKINS = {
@@ -27,7 +28,7 @@ export class GlbBikes {
   load(skin) {
     if (!this.src.has(skin)) {
       this.src.set(skin, null);
-      new GLTFLoader().load(BIKE_SKINS[skin].file, g => {
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(BIKE_SKINS[skin].file, g => {
         g.scene.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false; } });
         this.src.set(skin, g.scene);
       }, undefined, e => console.warn('bike model', skin, e));

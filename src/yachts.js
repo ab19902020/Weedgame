@@ -5,6 +5,7 @@
 // drive bump off them (blocks below, boat.js). One model, cloned: drawn within 3 km of the camera.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COASTAL_BEACHES, COASTAL_SITES } from './island.js';
 import { seaHeight } from './boat.js';
 import { U } from './env.js';
@@ -20,7 +21,7 @@ export class Yachts {
   load() {
     if (this.src || this.loading) return this.src;
     this.loading = true;
-    new GLTFLoader().load(YACHT.file, g => {
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(YACHT.file, g => {
       g.scene.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
       this.src = g.scene;
     }, undefined, e => console.warn('yacht', e));
@@ -32,15 +33,18 @@ export class Yachts {
     for (const id of ANCHORAGES) {
       const s = COASTAL_SITES.find(c => String(c.id) === id), b = COASTAL_BEACHES.find(c => c.id === id);
       const ax = s ? s.cx : b?.x, az = s ? s.cz : b?.z; if (ax == null) continue;
+      // each way round: how far to the water's edge, and how much open sea beyond it (the hotels stand back from it)
       let best = null;
       for (let k = 0; k < 32; k++) {
         const a = k / 32 * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
-        let ok = 0; for (const r of [150, 230, 320, 450, 650, 900]) { if (I.isSea(ax + dx * r, az + dz * r)) ok++; else break; }
-        if (!best || ok > best.ok) best = { ok, dx, dz };
+        let shore = null; for (let r = 0; r <= 700; r += 20) if (I.isSea(ax + dx * r, az + dz * r)) { shore = r; break; }
+        if (shore == null) continue;
+        let ok = 0; for (const r of [100, 230, 350, 500, 750, 1000]) { if (I.isSea(ax + dx * (shore + r), az + dz * (shore + r))) ok++; else break; }
+        if (!best || ok > best.ok || ok === best.ok && shore < best.shore) best = { ok, dx, dz, shore };
       }
       if (!best || best.ok < 4) continue;
-      // (along the shore a little, so it isn't dead in line with the hotel's beach)
-      const x = ax + best.dx * 230 - best.dz * 40, z = az + best.dz * 230 + best.dx * 40;
+      // 230 m out from the water's edge (along the shore a little, so it isn't dead in line with the beach)
+      const off = best.shore + 230, x = ax + best.dx * off - best.dz * 40, z = az + best.dz * off + best.dx * 40;
       if (!I.isSea(x, z)) continue;
       out.push({ id, x, z, h: Math.atan2(best.dz, best.dx) + Math.PI * 0.6, ax: x, az: z, obj: null, seed: out.length * 1.7 });
     }

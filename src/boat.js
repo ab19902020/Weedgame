@@ -13,6 +13,7 @@
 // note rises and falls with the throttle (audio.js boatEngine).
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { U } from './env.js';
 import { COASTAL_BEACHES } from './island.js';
 import { WAKE, WAKE_CELL, WAKE_SIZE, wakeSplat } from './wakeMap.js';
@@ -115,7 +116,7 @@ export class Boat {
     const f = def.file;
     if (this.src[f] || this.loading[f]) return this.src[f] || null;
     this.loading[f] = true;
-    new GLTFLoader().load(f, g => {
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(f, g => {
       g.scene.traverse(n => {
         if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; if (n.material?.transparent) { n.castShadow = false; n.material.side = THREE.DoubleSide; } }
       });
@@ -155,8 +156,11 @@ export class Boat {
       const x = at.x - best.dz * 14, z = at.z + best.dx * 14;
       this.boats.push({ id: 'boat-' + id, def: BOAT, x, z, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x, z, h }, obj: null, wheel: null, props: [], spin: 0 });
       // (v1.5.4) the Leonida the other side of the beach's centre
-      const lx = at.x + best.dz * 16, lz = at.z - best.dx * 16;
-      if (LEONIDA_AT.includes(id) && this.depth(lx, lz) > 1.4) {
+      // (the other side of the beach's centre, or further along this side, or further out: wherever it's deep enough)
+      const spot = !LEONIDA_AT.includes(id) ? null : [[16, 0], [-44, 0], [16, 25], [-44, 25], [-14, 30]]
+        .map(([a, o]) => ({ x: at.x + best.dz * a + best.dx * o, z: at.z - best.dx * a + best.dz * o })).find(q => this.depth(q.x, q.z) > 1.4);
+      const lx = spot?.x, lz = spot?.z;
+      if (spot) {
         this.boats.push({ id: 'leonida-' + id, def: LEONIDA, x: lx, z: lz, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x: lx, z: lz, h }, obj: null, wheel: null, props: [], spin: 0 });
       }
     }

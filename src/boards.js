@@ -22,6 +22,7 @@
 // board_paddle (lying on the board, arms paddling in turn).
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { lerpAngle } from './traffic.js';
 
 export const BOARDS = {
@@ -73,7 +74,7 @@ export class Boards {
   load(type) {
     if (!this.src.has(type)) {
       this.src.set(type, null);
-      new GLTFLoader().load(BOARDS[type].file, g => { g.scene.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } }); this.src.set(type, g.scene); }, undefined, e => console.warn('board', type, e));
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(BOARDS[type].file, g => { g.scene.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } }); this.src.set(type, g.scene); }, undefined, e => console.warn('board', type, e));
     }
     return this.src.get(type);
   }
