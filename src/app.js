@@ -642,6 +642,7 @@ function step(dt, render) {
   G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);
   G.phone.update(dt);
+  G.combat?.updateAircraftCrashes(dt);
   G.flyovers?.update(dt); G.heli?.update(dt); G.shipment?.update(dt);
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);

@@ -597,8 +597,17 @@ export class Shipment {
   chopper() {
     const G = this.G; this.pop('ATTACK HELICOPTER', true);
     const s = { kind: 'heli', at: G.time, until: G.time + 32, a: 0, fireT: 2 };
-    this.loader.load('props/aircraft/heli.glb', g => { s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); G.scene.add(g.scene); });
+    this.loader.load('props/aircraft/heli.glb', g => { if (!this.active || !this.strikes.includes(s)) return; s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); G.scene.add(g.scene); });
     this.strikes.push(s);
+  }
+  takeDown(model) {
+    const i = this.strikes.findIndex(s => s.heli === model);
+    if (i < 0 || !model.visible) return null;
+    const strike = this.strikes.splice(i, 1)[0];
+    const [x, z] = this.toWorld(Math.cos(strike.a) * 34, Math.sin(strike.a) * 20);
+    const [nextX, nextZ] = this.toWorld(Math.cos(strike.a + 0.022) * 34, Math.sin(strike.a + 0.022) * 20);
+    this.G.scene.remove(model); model.visible = false;
+    return new THREE.Vector3((nextX - x) * 10, 0, (nextZ - z) * 10);
   }
   updateStrikes(dt) {
     const G = this.G;

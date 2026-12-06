@@ -165,3 +165,53 @@ test('overhead shots intersect the visible helicopter and respect range and cove
   G.tiles.insideBuilding = (x, z, y) => y > 6 && y < 7;
   assert.equal(ray(120).kind, 'wall');
 });
+
+test('a rocket downs a passing plane and the wreck lands or splashes at the contact location', async () => {
+  const { Combat } = await import('../../../src/combat.js');
+  const { Flyovers } = await import('../../../src/flyovers.js');
+  const { Group, Mesh, BoxGeometry, MeshBasicMaterial, Vector3 } = await import('three/webgpu');
+  for (const wet of [false, true]) {
+    const events = [], scene = new Group(), ground = wet ? -9 : 3;
+    const G = { scene, tiles: { ground: () => ground, waterLevel: () => wet ? 1 : null, insideBuilding: () => false },
+      peds: { list: [] }, traffic: { list: [] }, fireFx: { explosion: () => events.push('airburst') },
+      audio: { fishShot: () => events.push('splash') } };
+    const flights = G.flyovers = new Flyovers(G);
+    const model = new Group(), hull = new Mesh(new BoxGeometry(6, 2, 2), new MeshBasicMaterial());
+    model.add(hull); model.position.set(0, 42, 0); scene.add(model);
+    flights.models.jet = { m: model, hullMeshes: [hull] };
+    flights.plane = { kind: 'jet', dx: 1, dz: 0 };
+    const rocket = { kind: 'rpg', pos: new Vector3(0, 39, 0), vel: new Vector3(0, 58, 0),
+      mesh: new Group(), smokeT: 2, life: 4.5, t: 0, shooter: 0 };
+    const combat = G.combat = Object.assign(Object.create(Combat.prototype), { G, projectiles: [rocket],
+      detonate: () => events.push('ground blast') });
+    combat.updateProjectiles(0.05);
+    assert.equal(flights.plane, null);
+    assert.equal(model.visible, false);
+    assert.equal(combat.projectiles.length, 0);
+    assert.equal(flights.takeDown(model), null);
+    const wreck = combat.aircraftCrashes[0];
+    for (let i = 0; i < 1000 && !wreck.surface; i++) combat.updateAircraftCrashes(1/60);
+    assert.equal(wreck.surface, wet ? 'water' : 'land');
+    assert.equal(wreck.model.position.y, wet ? 1 : ground);
+    assert.ok(wreck.model.position.x > 20);
+    assert.deepEqual(events, ['airburst', wet ? 'splash' : 'ground blast']);
+    for (let i = 0; i < 700; i++) combat.updateAircraftCrashes(1/60);
+    assert.equal(wreck.model.parent, null); assert.equal(combat.aircraftCrashes.length, 0);
+    hull.geometry.dispose(); hull.material.dispose();
+  }
+});
+
+test('downed patrol and Shipment helicopters relinquish flight and stop attacking', async () => {
+  const { Heli } = await import('../../../src/heli.js');
+  const { Group, Vector3 } = await import('three/webgpu');
+  const G = { scene: new Group() }, patrol = new Heli(G);
+  const model = patrol.model = new Group(); patrol.mode = 'police';
+  patrol.beam = new Group(); patrol.pool = new Group(); patrol.v.set(4, 1, 2);
+  assert.deepEqual(patrol.takeDown(model).toArray(), [4, 1, 2]);
+  assert.equal(patrol.up, false); assert.equal(patrol.beam.visible, false);
+  assert.equal(patrol.takeDown(model), null);
+  const match = new Shipment(G), chopper = new Group(); G.scene.add(chopper);
+  match.strikes = [{ heli: chopper, a: 0 }, { kind: 'bomb' }];
+  assert.ok(match.takeDown(chopper) instanceof Vector3);
+  assert.deepEqual(match.strikes, [{ kind: 'bomb' }]); assert.equal(chopper.parent, null);
+});

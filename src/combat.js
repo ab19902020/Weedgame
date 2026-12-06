@@ -1,3 +1,4 @@
+import { AircraftCrash } from './aircraftCrash.js';
 // Fighting and firearms for Cal.
 //  - Weapons (weaponsData.js): picked on the weapon wheel (hud.js), drawn and held for real: the gun is placed
 //    from the body (rifle butt in the right shoulder, handguns and SMGs out in front of the chest) and both arms
@@ -26,6 +27,7 @@ import { fitOptic, lensMode, sightOf, LENS } from './optics.js';
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 // The two helicopter modes use the same local-space airframe. Exclude the lights and search beam.
+const planeRay = new THREE.Raycaster(), planeHits = [];
 const heliHull = new THREE.Box3(new THREE.Vector3(-3.6, 0.35, -1.25), new THREE.Vector3(4.2, 2.95, 1.25));
 const heliRay = new THREE.Ray(), heliInverse = new THREE.Matrix4(), heliContact = new THREE.Vector3();
 function helicopterDistance(model, origin, direction, limit) {
@@ -593,7 +595,7 @@ export class Combat {
       grp.lookAt(o.clone().add(dir));
       G.scene.add(grp);
       const sp = w.rocketSpeed || 58;
-      this.projectiles.push({ kind: 'rpg', mesh: grp, pos: o.clone(), vel: dir.clone().multiplyScalar(sp), life: 4.5, t: 0, smokeT: 0, radius: w.blastRadius || 12.5, dmg: w.damage || 360, shooter: i });
+      this.projectiles.push({ kind: 'rpg', mesh: grp, pos: o.clone(), vel: dir.clone().multiplyScalar(sp), life: dir.y > 0.35 ? 30 : 4.5, t: 0, smokeT: 0, radius: w.blastRadius || 12.5, dmg: w.damage || 360, shooter: i });
       // Backblast smoke + launch bang
       this.fx.flash(o, dir, 0.55);
       this.fx.puff(o, dir.clone().multiplyScalar(-3.2), [0.75, 0.72, 0.68], 0.85, 0.22, 1.4, 1.1);
@@ -643,7 +645,10 @@ export class Combat {
         const dir = pr.vel.clone().normalize();
         const hit = this.trace(pr.pos, dir, dist + 0.45, pr.shooter);
         if (hit.kind !== 'none' || pr.t >= pr.life) {
-          this.detonate(hit.kind !== 'none' ? hit.p : pr.pos, pr.radius, pr.dmg);
+          const velocity = hit.owner?.takeDown?.(hit.model);
+          if (velocity) {
+            (this.aircraftCrashes ??= []).push(new AircraftCrash(G, hit.model, velocity, hit.p));
+          } else this.detonate(hit.kind !== 'none' ? hit.p : pr.pos, pr.radius, pr.dmg);
           G.scene.remove(pr.mesh);
           this.projectiles.splice(k, 1);
           continue;
@@ -656,6 +661,15 @@ export class Combat {
           this.fx.puff(pr.pos, dir.clone().multiplyScalar(-2.2), [0.82, 0.80, 0.76], 0.7, 0.14, 0.85, 0.9);
         }
       }
+    }
+  }
+  updateAircraftCrashes(dt) {
+    if (!(dt > 0) || !this.aircraftCrashes?.length) return;
+    for (let i = this.aircraftCrashes.length - 1; i >= 0; i--) {
+      const crash = this.aircraftCrashes[i];
+      if (crash.update(dt)) continue;
+      this.G.scene.remove(crash.model);
+      this.aircraftCrashes.splice(i, 1);
     }
   }
   detonate(pos, radius, dmg) {
@@ -854,12 +868,20 @@ export class Combat {
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }
   trace(o, d, range, shooter) {
     const G = this.G; let best = { kind: 'none', t: range };
-    const checkHeli = model => {
+    const checkHeli = (model, owner) => {
       const t = helicopterDistance(model, o, d, best.t);
-      if (t != null && t < best.t) best = { kind: 'helicopter', t };
+      if (t != null && t < best.t) best = { kind: 'helicopter', t, model, owner };
     };
-    if (G.heli?.model?.visible) checkHeli(G.heli.model);
-    if (G.shipment?.active) for (const strike of G.shipment.strikes) if (strike.heli) checkHeli(strike.heli);
+    if (G.heli?.model?.visible) checkHeli(G.heli.model, G.heli);
+    if (G.shipment?.active) for (const strike of G.shipment.strikes) if (strike.heli) checkHeli(strike.heli, G.shipment);
+    const flights = G.flyovers, plane = flights?.plane && flights.models[flights.plane.kind];
+    if (plane?.m.visible && plane.m.position.distanceTo(o) <= best.t + 60) {
+      plane.m.updateWorldMatrix(true, true);
+      planeRay.set(o, d); planeRay.far = best.t; planeHits.length = 0;
+      planeRay.intersectObjects(plane.hullMeshes, false, planeHits);
+      if (planeHits.length && planeHits[0].distance < best.t)
+        best = { kind: 'plane', t: planeHits[0].distance, model: plane.m, owner: flights };
+    }
     // people
     for (const p of G.peds.list) {
       const dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz > (best.t + 1) ** 2) continue;
@@ -959,7 +981,7 @@ export class Combat {
         else if (!hit.inside && Math.random() < 0.3) this.sample('ricochet', p.x, p.y, p.z, 0.5);   // (v1.2.5: now and then one whines off)
         break;
       }
-      case 'helicopter': {
+      case 'plane': case 'helicopter': {
         D?.spark(5, p.x, p.y, p.z, -d.x * 2, -d.y * 2, -d.z * 2, 3);
         fx.puff(p, _b.copy(d).multiplyScalar(-1), [0.52, 0.53, 0.55], 0.45, 0.1, 0.45, 0.55);
         break;

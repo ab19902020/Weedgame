@@ -36,7 +36,9 @@ export class Flyovers {
       const m = g.scene; m.visible = false;
       m.traverse(n => { if (n.isMesh) { n.frustumCulled = false; n.castShadow = false; n.receiveShadow = false; } });
       const dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
-      const rec = { m, spin: m.getObjectByName('spin'), lights: null };
+      const hullMeshes = [];
+      m.traverse(node => { if (node.isMesh) hullMeshes.push(node); });
+      const rec = { m, hullMeshes, spin: m.getObjectByName('spin'), lights: null };
       if (kind === 'airliner') {
         // nav lights: red port wingtip, green starboard, white strobes and a red beacon (sprites, bright at night)
         rec.lights = { port: dot(0xff2020, -1, 0.6, -17, 3), star: dot(0x20ff40, -1, 0.6, 17, 3), strobeA: dot(0xffffff, -1.5, 0.6, -17.2, 5), strobeB: dot(0xffffff, -1.5, 0.6, 17.2, 5), beacon: dot(0xff3010, 2, 3.4, 0, 4) };
@@ -53,6 +55,15 @@ export class Flyovers {
     const dx = Math.cos(a), dz = Math.sin(a), nx = -dz, nz = dx;
     const y = K.y[0] + Math.random() * (K.y[1] - K.y[0]) + (K.agl ? (G.tiles?.ground?.(f.x, f.z) ?? 0) : 0);
     this.plane = { kind, x: f.x - dx * K.half + nx * off, z: f.z - dz * K.half + nz * off, y, dx, dz, s: 0, h: a, roll: Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) : 0 };
+  }
+  takeDown(model) {
+    const flight = this.plane;
+    if (!flight || this.models[flight.kind].m !== model || !model.visible) return null;
+    const type = KINDS[flight.kind];
+    this.sound(type.sound, 0);
+    this.plane = null; model.visible = false;
+    this.t = type.gap[0] + Math.random() * (type.gap[1] - type.gap[0]);
+    return new THREE.Vector3(flight.dx * type.speed, 0, flight.dz * type.speed);
   }
   sound(name, k) { const A = this.G.audio; if (name === 'jet') A?.jet?.(k); else if (name === 'fighter') A?.fighter?.(k); else A?.prop?.(k); }
   update(dt) {
