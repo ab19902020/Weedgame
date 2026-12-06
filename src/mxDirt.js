@@ -46,7 +46,9 @@ export function dirtNormalMap(tex) {
   const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n);
   const px = g.getImageData(0, 0, n, n);
-  px.data.set(heightToNormal(dirtHeight(px.data, n), n, n / 128));
+  // (the bumps' strength per texel: the v1.6.1 textures are 1024 px over 6.4 m, the same texel as the 512 over 3.2 m
+  // before them, so the same strength, not twice it)
+  px.data.set(heightToNormal(dirtHeight(px.data, n), n, 4 * Math.min(1, n / 512)));
   g.putImageData(px, 0, 0);
   const nm = new THREE.CanvasTexture(c);
   nm.colorSpace = THREE.NoColorSpace; nm.wrapS = tex.wrapS; nm.wrapT = tex.wrapT; nm.flipY = tex.flipY;
