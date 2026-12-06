@@ -21,7 +21,9 @@ import { presets } from './graphics.js';
 import { ROLES } from './riggedPeople.js';
 import { STATES } from './weather.js';
 import { isElectric } from './propulsion.js';
-import { COASTAL_SITES, COASTAL_YARDS } from './island.js';
+import { COASTAL_SITES, COASTAL_YARDS, COASTAL_BEACHES } from './island.js';
+import { CASINO } from './casino.js';
+import { MOORINGS, LEONIDA_AT, YACHT_AT } from './boat.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
@@ -352,6 +354,36 @@ export class DevMenu {
       goNear('Petrol station', () => G.fuel?.stations || [], 'fuel'),
       goNear('Train station', () => G.transit?.stations || [], 'rail'),
       goNear('Enterable building', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title })), 'interior door')]);
+    // (v1.5.6) quick travel: the casino, the airfield, each aircraft on its stand and each boat at its mooring
+    section('Quick travel', 'travel');
+    const onFoot = () => { const v = G.brothers.vehicleOf(me()); if (v) { v.player = false; v.parked = true; v.sp = 0; v.v = 0; v.camInside = false; if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; } me().vehicle = null; } if (G.boat?.cur) G.boat.leave(); if (G.flight?.active) G.flight.end(); };
+    const place = (x, z, h) => { const b = me(); b.x = x; b.z = z; b.y = 0; b.heading = h; b.swimming = false; G.brothers.cam.yaw = h + Math.PI; G._needGround = true; };
+    // wait (up to 40 s) for something to stream in, then act on it
+    const when = (get, act, wait) => { if (wait) toast(wait, 3); let n = 0; const t = setInterval(() => { const r = get(); if (r) { clearInterval(t); act(r); } else if (++n > 160) { clearInterval(t); toast('It hasn\u2019t loaded yet: try again'); } }, 250); };
+    const goCasino = () => { this.toggle(false); onFoot(); const a = Math.atan2(CASINO.x + 7845.9, CASINO.z + 1027.575), dx = Math.sin(a), dz = Math.cos(a); place(CASINO.x + dx * 2.5, CASINO.z + dz * 2.5, Math.atan2(-dz, -dx)); toast(CASINO.name + ': the doors are in front of you'); };
+    const AIR = [['lightplane', 'Skylark 172 (plane)'], ['heli', 'Kingfisher H-5 (helicopter)'], ['jet', 'Kestrel F-9 (jet)']];
+    const goAircraft = (t, name) => () => {
+      this.toggle(false); onFoot(); G.flight.goAirfield();
+      when(() => G.flight.spot(t), s => { const off = t === 'jet' ? 7 : t === 'heli' ? 6 : 5, x = s.x - Math.sin(s.h) * off, z = s.z + Math.cos(s.h) * off; place(x, z, Math.atan2(s.z - z, s.x - x)); toast(name + (G.flight.owned(t) ? ': press Use to fly it' : ': press Use to buy it (or Fly now, free)')); }, 'Going to the ' + name + '\u2026');
+    };
+    row('Places', [btn('Casino', goCasino, 'qt-casino', 'casino kiln crown gamble teleport quick travel'),
+      btn('Airfield', () => { this.toggle(false); onFoot(); G.flight.goAirfield(); toast('Loddon Vale Airfield'); }, 'qt-airfield', 'airfield airport runway quick travel'),
+      btn('Shipment terminal', () => { this.toggle(false); onFoot(); const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); }, 'qt-ship', 'port shipment quick travel')]);
+    row('Aircraft', AIR.map(([t, n]) => btn(n, goAircraft(t, n), 'qt-air-' + t, 'aircraft plane helicopter jet quick travel stand')));
+    const HULL = { boat: 'Sports boat', leonida: 'Leonida', yacht: 'Azure Odyssey' };
+    const goBoat = (kind, id) => () => {
+      const beach = COASTAL_BEACHES.find(c => c.id === id); if (!beach) return;
+      this.toggle(false); onFoot(); place(beach.x, beach.z, 0);
+      when(() => G.boat.placed.has(id) && (G.boat.boats.find(b => b.id === kind + '-' + id) || 'none'), b => {
+        if (b === 'none') return toast('No ' + HULL[kind] + ' moored here');
+        const m = me(); m.x = b.x; m.z = b.z; m.y = b.y; m.heading = b.h; G.brothers.cam.yaw = b.h + Math.PI; G._needGround = false;
+        G.boat.use(); toast(HULL[kind] + ' \u00b7 ' + beach.name);
+      }, 'Going to ' + beach.name + '\u2026');
+    };
+    const bname = id => COASTAL_BEACHES.find(c => c.id === id)?.name || id;
+    row('Sports boats', MOORINGS.map(id => btn(bname(id), goBoat('boat', id), 'qt-boat-' + id, 'boat speedboat quick travel sea')));
+    row('Leonidas', LEONIDA_AT.map(id => btn(bname(id), goBoat('leonida', id), 'qt-leonida-' + id, 'boat leonida quick travel sea')));
+    row('Yachts', YACHT_AT.map(id => btn(bname(id), goBoat('yacht', id), 'qt-yacht-' + id, 'boat yacht azure quick travel sea')));
     section('Mark on the map', 'travel');
     const pin = (label, candidates) => {
       const b = me(); let near, dist = Infinity;
