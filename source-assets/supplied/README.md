@@ -28,6 +28,7 @@ are used as the owner's assets.
 | `D3D-LoPolyPeopleVol1-Sample-*.zip` | a low-poly person (Maya, 3ds Max/V-Ray and Atlo scenes) | no: no format outside those programs |
 | `Demon.fbx` | a monster creature | no: nothing in a Berkshire town for it |
 | `rat.rar` | a rat (a static 212-vertex mesh) | no: the game's rats (wildlife) are animated and already more detailed |
+| `man_in_puffer_jacket_meshy.glb` | a man in a black puffer jacket, dark trousers and trainers, T-pose (Meshy AI export, 6 Dec 2026; 1.85 units tall, faces +Z, +Y up; 7 parts, about 620,000 vertices and 1.06 M triangles on one material with 4096 px base colour, normal and roughness/metal maps; 57 MB) | not yet: it has no skeleton or clips, so it needs rigging and an animation set (as Cal's Tripo export has) before `tools/characters/prepare-hero.mjs` can take it, and decimating hard for Android |
 
 ## furniture/
 
