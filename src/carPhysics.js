@@ -444,7 +444,7 @@ export class CarDynamics {
       if (thr > 0 && ph.shiftT <= 0 && rpm < P.redline) {
         const lim = 1 - Math.max(0, dmg[0] - 0.55) * 1.2;    // a smashed front end loses power
         // (nitro in a race, racing.js: half as much power again while it burns)
-        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (1 + 0.5 * (v.boost || 0));
+        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (1 + 0.5 * (v.boost || 0) + 0.16 * (v.sling || 0) * Math.min(1, (v.slingT || 0) / 0.6));   // (v1.6.1 the tow's slingshot: racing.js)
       }
       if (thr <= 0.05 && u > 1) drive = -P.m * G0 * 0.035 * Math.min(1, ph.rpm / 3000);  // engine braking
     } else {

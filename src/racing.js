@@ -19,7 +19,7 @@ import { RaceFx } from './raceFx.js';
 import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
-import { rubberBand, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor } from './raceFeel.js';
+import { rubberBand, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor, slingOut, SLING_T } from './raceFeel.js';
 import { RaceDress, roadExtents, buildCrowd, cheerCrowd } from './raceDress.js';
 import { COASTAL_BEACHES } from './island.js';
 
@@ -839,6 +839,16 @@ export class Racing {
         const d = draftFactor(dx * fx + dz * fz, -dx * fz + dz * fx); if (d > draft) { draft = d; from = o; }
       }
       v.draft = (v.draft || 0) + (draft - (v.draft || 0)) * Math.min(1, dt * 3); v.draftFrom = draft > 0 ? from : v.draft > 0.05 ? v.draftFrom : null;
+      // (v1.6.1) the slingshot (raceFeel.js slingOut): the tow charges it, pulling out alongside pays it out, a second
+      // and a half of extra pull (carPhysics.js) easing off at the end
+      const ch = r.towCh = v.draft > 0.35 ? Math.min(1, (r.towCh || 0) + dt * 0.6) : Math.max(0, (r.towCh || 0) - dt * 0.35);
+      if (v.draft > 0.35) r.towFrom = v.draftFrom;
+      else if (r.towFrom && v.draft < 0.15) {
+        const o = r.towFrom, dx = o.x - v.x, dz = o.z - v.z, k = R.kart || V.mx || o.hidden ? 0 : slingOut(dx * fx + dz * fz, -dx * fz + dz * fx, ch);
+        r.towFrom = null;
+        if (k > 0) { v.sling = k; v.slingT = SLING_T; r.towCh = 0; if (r.player) G.haptics?.rumble?.(0.35, 0.55, 160); }
+      }
+      if (v.slingT > 0) v.slingT = Math.max(0, v.slingT - dt); else v.sling = 0;
       if (r.player) {
         const inTow = v.draft > 0.35;
         if (inTow && !r.tow) G.haptics?.rumble?.(0.1, 0.25, 90);
@@ -1164,8 +1174,11 @@ class RaceHud {
     this.lastCp = key;
     this.hide('.rcWrong', !(R.wrongT > 1.2));
     // the tow: SLIPSTREAM and how deep in it you are (the meter), while you're in one
-    const tw = q('.rcTow'), dr = R.state === 'racing' && Math.abs(me.v.sp || 0) > 15 ? (me.v.draft || 0) : 0;
-    if (dr > 0.2) { if (tw.hidden) { tw.hidden = false; this.kick(tw, 'show'); } this.css(q('.rcTow i > i'), 'width', (Math.min(1, dr / 0.9) * 100).toFixed(0) + '%'); }
+    // (v1.6.1) and SLINGSHOT while the tow's paying out, its bar running down
+    const tw = q('.rcTow'), dr = R.state === 'racing' && Math.abs(me.v.sp || 0) > 15 ? (me.v.draft || 0) : 0, sl = R.state === 'racing' ? me.v.slingT || 0 : 0;
+    if ((sl > 0) !== tw.classList.contains('sling')) { tw.classList.toggle('sling', sl > 0); this.txt('.rcTow b', sl > 0 ? 'SLINGSHOT' : 'SLIPSTREAM'); if (sl > 0) { tw.hidden = false; this.kick(tw, 'show'); } }
+    if (sl > 0) this.css(q('.rcTow i > i'), 'width', (sl / SLING_T * 100).toFixed(0) + '%');
+    else if (dr > 0.2) { if (tw.hidden) { tw.hidden = false; this.kick(tw, 'show'); } this.css(q('.rcTow i > i'), 'width', (Math.min(1, dr / 0.9) * 100).toFixed(0) + '%'); }
     else if (!tw.hidden && dr < 0.1) tw.hidden = true;
     // best lap so far (circuits)
     this.hide('.rcBest', !(V.loop && R.best != null)); if (V.loop && R.best != null) this.txt('.rcBest', 'BEST ' + fmt(R.best));

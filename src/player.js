@@ -392,11 +392,11 @@ export class Brothers {
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
     const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver || this.vehicleOf(this.me)?.def?.driver ? 67 : 65) : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
-    const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0;
+    const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0, slg = (veh?.sling || 0) * Math.min(1, (veh?.slingT || 0) / 0.6);   // (v1.6.1 slg: the tow's slingshot, racing.js)
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
     if (boost > 0.05 && !(c.boostWas > 0.05)) c.nkick = 1;
     c.boostWas = boost; c.nkick = Math.max(0, (c.nkick || 0) - dt * 2.2);
-    let want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + draft * 2.5) + boost * (mode === 3 ? 8 : 12) + c.nkick * c.nkick * (mode === 3 ? 9 : 10);   // (v0.90: the nitro's punch in full, in the cockpit too)
+    let want = rest + (mode === 3 ? 0.35 : 1) * (Math.min(10, Math.max(0, vel - 8) * 0.28) + Math.min(6, Math.max(0, vel - 45) * 0.25) + draft * 2.5 + slg * 5) + boost * (mode === 3 ? 8 : 12) + c.nkick * c.nkick * (mode === 3 ? 9 : 10);   // (v0.90: the nitro's punch in full, in the cockpit too)
     if (vel > 30 && mode !== 3) c.shake = Math.max(c.shake, Math.min(0.12, (vel - 30) * 0.0035) + boost * 0.08);
     // (v1.1) a kart: an inch off the floor at 40 mph feels fast, so the view widens from walking pace and the engine's
     // buzz and the floor's ripples come through the seat

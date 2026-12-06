@@ -12,9 +12,10 @@
 //    nitro lights with a punch (the view kicks wide, a red-blue chromatic push round the edge, a pop of flame from the
 //    pipes, the nitro button flashes); in another car's slipstream the air streams back off its tail at you, the view
 //    takes a cool tint and the race bar shows SLIPSTREAM with how deep in the tow you are;
-//  * v1.6.1: the tow's air is drawn in the world (raceAir.js): lines peeling off the outline of the car ahead and
-//    curling back round yours; nitro burns in two layers with shock diamonds out of each car's own tailpipes, and
-//    leaves a trail of blue light hanging in the air behind it;
+//  * v1.6.1: the tow's air is drawn in the world (raceAir.js): lines peeling off the outline of the car ahead, curling,
+//    opening round the nose of yours and streaming back past its flanks and roof; nitro is blue flame licking out of
+//    each car's own tailpipes (tongues that face the camera, so it reads from the chase view behind) round a white-hot
+//    core with shock diamonds, and leaves a trail of light, a white-hot line in a blue glow, hanging in the air behind;
 //  * the start lights: three reds, then green; a green flag waved across the screen at the off, the chequered flag
 //    at the finish.
 import * as THREE from 'three/webgpu';
@@ -93,10 +94,10 @@ export class RaceFx {
     this.line.setColorAt(0, this._c.set(1, 1, 1)); this.line.instanceColor.setUsage(THREE.DynamicDrawUsage);
     G.scene.add(this.line);
     // ---- (v0.90, v1.6.1) nitro jets out of each tailpipe (raceAir.js exhaustOf: where this car's pipes really are),
-    // drawn additive so they glow against the road: an outer sheath of blue fire going violet down its length, and a
-    // white-hot core inside it, with the bright shock diamonds a jet's exhaust shows, standing still in the flame while
-    // it flickers and the core's length pulses. Seen side on, each layer's edges are soft (it reads as a body of flame,
-    // not a cone); the flame particles round it are fireFx.js, the light trail behind it raceAir.js
+    // drawn additive so they glow against the road: a white-hot core with the bright shock diamonds a jet's exhaust
+    // shows, standing still in the flame while it flickers and the core's length pulses. The body of the flame round
+    // it is tongues that face the camera (raceAir.js flame: a cone seen end on from the chase view behind was all but
+    // invisible), a few sparks of flame are fireFx.js, the light trail behind it raceAir.js
     { const jet = (r, core) => {
         const g = new THREE.ConeGeometry(r, 1, 16, 8, true); g.rotateZ(Math.PI / 2); g.translate(-0.5, 0, 0);
         const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
@@ -110,7 +111,7 @@ export class RaceFx {
         const mesh = new THREE.InstancedMesh(g, m, 16); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 6; G.scene.add(mesh); return mesh;
       };
-      this.jets = jet(0.16, false); this.jetCore = jet(0.065, true); this._jn = 0; }
+      this.jetCore = jet(0.065, true); this._jn = 0; }
     // ---- (v1.6.1) the tow's lines of air and the nitro's light trails, in the world (raceAir.js)
     this.air = new RaceAir(G);
     // ---- the checkpoints: the next and the one after
@@ -163,7 +164,7 @@ export class RaceFx {
     }
     g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, gy, k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; if (this.jets) { this.jets.count = 0; this.jets.visible = false; this.jetCore.count = 0; this.jetCore.visible = false; } this.air?.hide(); this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; if (this.jetCore) { this.jetCore.count = 0; this.jetCore.visible = false; } this.air?.hide(); this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -234,10 +235,11 @@ export class RaceFx {
       if (!near) continue;
       this.exhaust(v, dt);
     }
-    for (const J of [this.jets, this.jetCore]) { J.count = this._jn; J.visible = this._jn > 0; if (this._jn) J.instanceMatrix.needsUpdate = true; }
+    { const J = this.jetCore; J.count = this._jn; J.visible = this._jn > 0; if (this._jn) J.instanceMatrix.needsUpdate = true; }
     // ---- your screen
     const boost = car.boost || 0, fast = clamp((sp - 44) / 36, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
-    this.lines(dt, Math.max(boost, fast * 0.14), boost);
+    // (v1.6.1: the slingshot out of a tow, racing.js, rushes the air past too)
+    this.lines(dt, Math.max(boost, fast * 0.14, (car.slingT > 0 ? car.sling || 0 : 0) * 0.55), boost);
     // (v1.6.1) the tow's air in the world, streaming back off the car ahead and round yours; the screen's cool tint
     // only a touch now, under it
     if (race.state === 'racing' && !car.camInside) this.air.tow(car.draftFrom, car, draft);
@@ -250,24 +252,26 @@ export class RaceFx {
     const c = Math.cos(v.heading), s = Math.sin(v.heading), ex = exhaustOf(v.def), L = -ex.x, ey = ex.y, pz = ex.z, vx = v.ph?.vx || c * (v.sp || 0), vz = v.ph?.vz || s * (v.sp || 0), k = v.boost;
     // (lighting up: a pop of bigger, longer flame out of both pipes before the steady plume)
     if (!v._nLit) { v._nLit = true; for (const side of [-pz, pz]) for (let q = 0; q < 6; q++) {
-      const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, sz = 0.5 + Math.random() * 0.3;
-      F.flame(K_NITRO, x, (v.y || 0) + ey, z, vx - c * (10 + q * 2), Math.random() * 0.5, vz - s * (10 + q * 2), 0.14 + Math.random() * 0.1, sz, sz * 3, 1, 3, 1.4, 0.5, 0); } }
+      const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, sz = 0.36 + Math.random() * 0.22;
+      F.flame(K_NITRO, x, (v.y || 0) + ey, z, vx - c * (10 + q * 2), Math.random() * 0.5, vz - s * (10 + q * 2), 0.14 + Math.random() * 0.1, sz, sz * 2.6, 1, 3, 1.4, 0.5, 0); } }
     const lf = Math.max(1, dt * 30);   // (on a slow frame the flames live a little longer, so they're still at the pipes when drawn)
-    v._nx = (v._nx || 0) + dt * 55 * k;
+    v._nx = (v._nx || 0) + dt * 34 * k;
     while (v._nx >= 1) {
       v._nx -= 1;
       for (const side of [-pz, pz]) {
         const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, y = (v.y || 0) + ey;
-        const back = 9 + Math.random() * 7, sz = (0.22 + Math.random() * 0.16) * (0.6 + 0.4 * k);
-        F.flame(K_NITRO, x, y, z, vx - c * back + (Math.random() - 0.5), (Math.random() - 0.3) * 0.6, vz - s * back + (Math.random() - 0.5), (0.1 + Math.random() * 0.1) * lf, sz, sz * 2.4, 1, 3, 1.4, 0.5, 0);
+        const back = 12 + Math.random() * 8, sz = (0.12 + Math.random() * 0.1) * (0.6 + 0.4 * k);
+        F.flame(K_NITRO, x, y, z, vx - c * back + (Math.random() - 0.5) * 1.5, (Math.random() - 0.3) * 0.8, vz - s * back + (Math.random() - 0.5) * 1.5, (0.1 + Math.random() * 0.12) * lf, sz, sz * 1.8, 1, 3, 1.4, 0.5, 0);
       }
     }
-    if (this.jets && this._jn < 15) {   // (the two jets, longer the faster you go and the fuller the burn; the core's length pulses)
-      const len = (1.5 + Math.random() * 0.4 + Math.min(1, Math.abs(v.sp || 0) / 40) * 1.0) * k, wd = 0.95 + Math.random() * 0.2;
+    // the flames, longer the faster you go and the fuller the burn: the tongues round each pipe, and inside them the
+    // core jet, whose length pulses
+    const len = (1.5 + Math.random() * 0.4 + Math.min(1, Math.abs(v.sp || 0) / 40) * 1.0) * k;
+    for (const side of [-pz, pz]) this.air.flame(v.x - c * (L - 0.04) - s * side, (v.y || 0) + ey, v.z - s * (L - 0.04) + c * side, -c, -s, len, k);
+    if (this.jetCore && this._jn < 15) {
       this._q.setFromAxisAngle(this._y, -v.heading);
       for (const side of [-pz, pz]) {
-        this._m.compose(this._p.set(v.x - c * (L - 0.02) - s * side, (v.y || 0) + ey, v.z - s * (L - 0.02) + c * side), this._q, this._s.set(len, wd, wd));
-        this.jets.setMatrixAt(this._jn, this._m);
+        this._p.set(v.x - c * (L - 0.02) - s * side, (v.y || 0) + ey, v.z - s * (L - 0.02) + c * side);
         this._s.set(len * (0.55 + 0.12 * Math.sin(this.t * 37 + side * 9)), 1, 1); this._m.compose(this._p, this._q, this._s);
         this.jetCore.setMatrixAt(this._jn++, this._m);
       }

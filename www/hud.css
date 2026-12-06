@@ -817,6 +817,10 @@ body.padMode #race .rcNitro span::after { content: ' ○'; }
 #race .rcTow > i { display: block; height: 4px; margin-top: 4px; width: 120px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
 #race .rcTow > i > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #49e3ff, #e8fbff); box-shadow: 0 0 8px #49e3ff; transition: width .12s linear; }
 #race .rcTow.show { animation: rcTowIn .28s cubic-bezier(.2,1.4,.4,1); }
+/* v1.6.1: the slingshot, paying out (violet, brighter) */
+#race .rcTow.sling { background: linear-gradient(90deg, rgba(44,18,86,.84), rgba(104,46,170,.78)); border-color: rgba(226,190,255,.9); box-shadow: 0 0 24px rgba(196,130,255,.65); }
+#race .rcTow.sling b { color: #f6ecff; text-shadow: 0 0 10px rgba(206,150,255,1); }
+#race .rcTow.sling > i > i { background: linear-gradient(90deg, #b57cff, #fbf4ff); box-shadow: 0 0 10px #c08cff; transition: none; }
 @keyframes rcTowIn { from { opacity: 0; transform: translateX(-50%) skewX(-14deg) scale(.7); } to { opacity: 1; transform: translateX(-50%) skewX(-14deg) scale(1); } }
 #race .rcNitro.fire { animation: rcNFire .55s ease-out; }
 @keyframes rcNFire { 0% { filter: brightness(2.6) saturate(1.4); transform: scale(1.18); box-shadow: 0 0 46px rgba(120,200,255,1), 0 0 90px rgba(255,150,40,.8); } 100% { filter: none; transform: scale(1); } }

@@ -28,18 +28,51 @@ def noise(n, falloff, seed):
     k = np.sqrt(kx * kx + ky * ky); k[0, 0] = 1
     a = np.real(np.fft.ifft2(f / k ** falloff))
     return (a - a.mean()) / (a.std() + 1e-9)
+def streaks(n, across, along, seed):
+    """noise drawn out along the texture's v (down the track): long thin grooves, `across` and `along` in pixels"""
+    rng = np.random.default_rng(seed); f = np.fft.fft2(rng.standard_normal((n, n)))
+    ky = np.fft.fftfreq(n)[:, None]; kx = np.fft.fftfreq(n)[None, :]
+    a = np.real(np.fft.ifft2(f * np.exp(-(kx * across) ** 2 - (ky * along) ** 2)))
+    return (a - a.mean()) / (a.std() + 1e-9)
+def blur(a, r):
+    n = a.shape[0]; ky = np.fft.fftfreq(n)[:, None]; kx = np.fft.fftfreq(n)[None, :]
+    return np.real(np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * (np.pi * r) ** 2 * (kx * kx + ky * ky))))
+def relief(h, k):
+    """a height field lit from the upper left (baked: it reads as lumps however the venue's lit, and the game's
+    normal map, made from the texture's brightness, sees the same lumps)"""
+    return 1 + k * (np.roll(h, 1, 1) - np.roll(h, -1, 1) + np.roll(h, 1, 0) - np.roll(h, -1, 0))
+# (v1.6.1) 1024 px over 6.4 m (was 512 over 3.2: half the repeats down a straight), with what a ridden track shows: the
+# grooves the tyres cut along it, clods thrown up and lit on their tops, stones with a shadow under them, damp patches
+# in the woods and a groomed finish on the arena's clay, the shale's fine grit
+TEX_N, TEX_M = 1024, 6.4
 def dirt_image(kind):
-    n = 512
+    n = TEX_N
     big, mid, fine = noise(n, 1.6, 1), noise(n, 1.0, 2), noise(n, 0.3, 3)
-    if kind == 'loam':   base, var, fleck = np.array([0.31, 0.215, 0.135]), 0.22, np.array([0.30, 0.22, 0.10])
-    elif kind == 'clay': base, var, fleck = np.array([0.36, 0.24, 0.15]), 0.18, np.array([0.45, 0.33, 0.22])
-    else:                base, var, fleck = np.array([0.50, 0.22, 0.10]), 0.13, np.array([0.62, 0.34, 0.18])   # shale
-    v = 1 + var * (0.6 * big + 0.3 * mid + 0.25 * fine)
+    if kind == 'loam':   base, var, fleck = np.array([0.31, 0.215, 0.135]), 0.2, np.array([0.42, 0.36, 0.28])
+    elif kind == 'clay': base, var, fleck = np.array([0.36, 0.24, 0.15]), 0.15, np.array([0.5, 0.4, 0.3])
+    else:                base, var, fleck = np.array([0.50, 0.22, 0.10]), 0.11, np.array([0.66, 0.38, 0.2])   # shale
+    sh = kind == 'shale'
+    # (the broadest blotches kept faint: they're what shows a texture repeating; the track's own colouring does the
+    # big changes, damp to dry, down its length)
+    v = 1 + var * (0.3 * big + 0.45 * mid + 0.15 * fine)
+    # the crumb of it: small lumps everywhere, lit from one side
+    cr = blur(np.random.default_rng(7).standard_normal((n, n)), 1.6 if not sh else 0.9); cr /= cr.std()
+    v *= relief(cr, 0.07 if not sh else 0.05) * (1 + 0.05 * cr)
+    # clods: lumps of loose dirt thrown up, standing proud and lit on top, more of them in patches
+    cl = np.clip(blur(noise(n, 0.5, 6), 2.2) * (1 + 0.6 * np.clip(mid, 0, 2)) - (0.95 if not sh else 1.6), 0, 1.5)
+    v *= relief(cl, 1.1 if not sh else 0.6) * (1 + 0.1 * cl)
+    # the grooves the tyres cut down the track: broken, in patches, faint
+    g = streaks(n, 4.0, 45.0, 4) * np.clip(noise(n, 1.2, 8) * 0.8 + 0.2, 0, 1)
+    v *= 1 - (0.07 if not sh else 0.03) * np.clip(g - 0.5, 0, 2)
     img = base[None, None, :] * v[:, :, None]
-    # stones / leaf litter: the brightest of the fine noise
-    m = (fine > 2.1)[:, :, None]; img = np.where(m, fleck[None, None, :] * (1 + 0.2 * mid[:, :, None]), img)
-    if kind == 'loam':   # dark damp patches
-        img *= (1 - 0.25 * np.clip(big - 0.8, 0, 1))[:, :, None]
+    # stones: the brightest of the fine noise, each with a shadow under it to the lower right
+    st = (fine > (2.15 if kind != 'clay' else 2.5)).astype(np.float64)
+    shd = np.clip(blur(np.roll(np.roll(st, 2, 0), 2, 1), 1.0) * 1.8, 0, 1)
+    img *= (1 - 0.35 * shd)[:, :, None]
+    img = np.where(st[:, :, None] > 0, fleck[None, None, :] * (1 + 0.25 * mid[:, :, None]), img)
+    if kind == 'loam':   # dark damp patches, a touch richer in colour
+        d = np.clip(0.6 * mid + 0.3 * big - 0.8, 0, 1)
+        img *= (1 - 0.2 * d)[:, :, None]; img[:, :, 2] *= 1 - 0.08 * d
     return np.clip(img, 0, 1)
 def to_image(name, arr):
     n = arr.shape[0]; im = bpy.data.images.new(name, n, n)
@@ -114,6 +147,12 @@ def lateral(i, k):
     if k == 0: return -skirt[i]
     if k == len(OFF) - 1: return skirt[i]
     return o
+# (v1.6.1) the track's colouring, over the texture: worn into it by the riding (the two lines everyone takes, dark and
+# packed; the jump faces scraped pale; the landings churned dark; berms loose and pale along their tops, dark where
+# they're ridden), damp and dry in long stretches, and at its edges the loose skirt meeting the ground round it
+# (moss and grass in the woods)
+def slope_at(i, k):
+    return (Y[(i + 1) % n][k] - Y[(i - 1) % n][k]) / 2
 def track():
     me = bpy.data.meshes.new('track'); bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap'); col = bm.loops.layers.color.new('Col')
@@ -121,16 +160,36 @@ def track():
     for i in range(n):
         x, z, h, s = rows[i]; ux, uz = -math.sin(h), math.cos(h)
         V.append([bm.verts.new(B(x + ux * lateral(i, k), Y[i][k], z + uz * lateral(i, k))) for k in range(len(OFF))])
+    mid = len(OFF) // 2
+    # the faces and landings: the centre's slope, eased over a few metres
+    sl = [slope_at(i, mid) for i in range(n)]
+    sl = [sum(sl[(i + d) % n] for d in range(-2, 3)) / 5 for i in range(n)]
+    # which way each stretch turns (the outside of a corner is where its berm is)
+    turn = [math.atan2(math.sin(rows[(i + 4) % n][2] - rows[(i - 4) % n][2]), math.cos(rows[(i + 4) % n][2] - rows[(i - 4) % n][2])) for i in range(n)]
     def shade(i, k):
-        o = OFF[k]; a = abs(o) / hw
-        c = 1.0
+        o = lateral(i, k); a = abs(o) / hw; s = rows[i][3]
+        c = np.array([1.0, 1.0, 1.0])
+        # long damp and dry stretches, and a slower wander in the colour across
+        c *= 0.9 + 0.1 * math.sin(s * 0.031 + 1.7) * math.sin(s * 0.0071 + o * 0.21 + 0.4)
         if surf != 'shale':
-            for rr in (-0.36, 0.36):   # two ruts worn along the racing line
-                c -= 0.13 * math.exp(-((o / hw - rr) / 0.12) ** 2)
-        else: c -= 0.1 * math.exp(-((o / hw + 0.55) / 0.25) ** 2)   # the speedway's dark line, near the inside
-        if a > 1.0: c *= 0.78                                         # the skirt, loose and darker
-        c *= 0.92 + 0.08 * math.sin(rows[i][3] * 0.37 + k)
-        return (c, c * 0.98, c * 0.95, 1)
+            for rr in (-0.36, 0.36):   # the two lines worn along the track
+                c *= 1 - 0.16 * math.exp(-((o / hw - rr) / 0.13) ** 2)
+            f = sl[i]
+            if f > 0.12: c *= 1 + min(0.16, (f - 0.12) * 0.35) * (1 - min(1, a))       # a face, scraped pale
+            elif f < -0.12: c *= 1 - min(0.14, (-f - 0.12) * 0.3)                       # a landing, churned
+            # a berm: the outside of a turn, its top loose and pale, its foot ridden dark
+            t = turn[i]
+            if abs(t) > 0.18:
+                out = o * (1 if t < 0 else -1)   # (+: towards the outside)
+                if out > 0: c *= 1 + 0.12 * min(1, abs(t) * 1.5) * math.exp(-((out / hw - 1.0) / 0.25) ** 2) - 0.1 * min(1, abs(t) * 1.5) * math.exp(-((out / hw - 0.55) / 0.15) ** 2)
+        else:
+            c *= 1 - 0.14 * math.exp(-((o / hw + 0.55) / 0.25) ** 2)   # the speedway's dark line, near the inside
+            c *= 1 + 0.08 * math.exp(-((o / hw - 0.75) / 0.2) ** 2)    # and the loose shale thrown wide
+        if a > 1.0:   # the skirt: loose and darker, and in the woods going over to moss and grass at its foot
+            e = min(1, (abs(o) - hw) / max(0.5, skirt[i] - hw))
+            c *= 1 - 0.18 * e
+            if surf == 'loam': c *= np.array([1 - 0.42 * e, 1 - 0.02 * e, 1 - 0.45 * e])
+        return (*np.clip(c, 0, 1), 1)
     for i in range(n):
         j = (i + 1) % n
         for k in range(len(OFF) - 1):
@@ -138,7 +197,7 @@ def track():
             f.smooth = True
             for l, (ii, kk) in zip(f.loops, ((i, k), (j, k), (j, k + 1), (i, k + 1))):
                 s = rows[ii][3] if not (ii == 0 and i == n - 1) else D['L']
-                l[uv].uv = (lateral(ii, kk) / 3.2, s / 3.2); l[col] = shade(ii, kk)
+                l[uv].uv = (lateral(ii, kk) / TEX_M, s / TEX_M); l[col] = shade(ii, kk)
     bm.to_mesh(me); bm.free()
     me.materials.append(MATS[M_TRACK]); ob = bpy.data.objects.new('track', me); sc.collection.objects.link(ob)
 track()
@@ -193,6 +252,9 @@ M_LAMP = mat('lamp', (1, 1, 0.95), 0.3, emit=(1, 0.97, 0.88))
 M_CROWD = mat('crowd', vcol=True, rough=0.8)
 M_SEAT = mat('seats', (0.07, 0.22, 0.55), 0.5)
 M_CONC = mat('concrete', (0.55, 0.55, 0.53), 0.9)
+M_TYRE = mat('tyre', (0.035, 0.035, 0.038), 0.92)
+M_PUDDLE = mat('puddle', (0.05, 0.04, 0.03), 0.05)
+M_SCREEN = mat('screen', (0.1, 0.2, 0.4), 0.4, emit=(0.18, 0.42, 1.0))
 
 def at(s, o):
     i = int(round(s)) % n; x, z, h, _ = rows[i]
@@ -286,7 +348,7 @@ area = D['area']; W2, D2 = area['W'] / 2, area['D'] / 2
 kind = D['kind']
 if kind == 'supercross':
     mat('floor', image=dirt, rough=0.97)
-    patch('floor', -W2 - 4, -D2 - 4, W2 + 4, D2 + 4, 0.03, 3.0, uvscale=6.0)
+    patch('floor', -W2 - 4, -D2 - 4, W2 + 4, D2 + 4, 0.03, 3.0, uvscale=TEX_M * 1.5)
 elif kind == 'speedway':
     # the infield: a fan from the middle out to the track's inside edge (the oval is convex; anticlockwise, the inside
     # is the left, - across), just under the edge so the shale overlaps it
@@ -314,10 +376,15 @@ def grandstand(x, z, rot, length, tiers=6, crowd=0.6):
             col = random.choice([(0.8, 0.1, 0.1), (0.1, 0.2, 0.7), (0.9, 0.9, 0.9), (0.1, 0.1, 0.12), (0.95, 0.75, 0.1), (0.2, 0.5, 0.2), (0.5, 0.3, 0.6)])
             skin = random.choice([(0.85, 0.66, 0.52), (0.6, 0.42, 0.3), (0.35, 0.24, 0.17)])
             before = len(cm.faces)
-            box(M_CROWD, p, (0.4, 0.3, 0.55), rot); box(M_CROWD, p + Vector((0, 0, 0.42)), (0.2, 0.2, 0.22), rot)
+            tall = 0.9 + random.random() * 0.2
+            box(M_CROWD, p, (0.4, 0.3, 0.55 * tall), rot); box(M_CROWD, p + Vector((0, 0, 0.42 * tall)), (0.2, 0.2, 0.22), rot)
+            up = random.random() < 0.3   # (on their feet, arms up)
+            if up:
+                for ax in (-0.2, 0.2): box(M_CROWD, p + R @ Vector((ax, 0, 0.52 * tall)), (0.08, 0.08, 0.42), rot)
             cm.faces.ensure_lookup_table()
             for fi in range(before, len(cm.faces)):
-                for l in cm.faces[fi].loops: l[colL] = (*(col if fi - before < 6 else skin), 1)
+                q = fi - before
+                for l in cm.faces[fi].loops: l[colL] = (*(skin if 6 <= q < 12 else col), 1)
     # back wall and roof
     top = org + R @ Vector((0, -(0.45 + tiers * 0.85), 0.25 + tiers * 0.48))
     box(M_CONC, top + Vector((0, 0, 1.2)), (length, 0.25, 3.0), rot)
@@ -346,6 +413,118 @@ def boards_along(s0, s1, o, every, hgt=0.9):
         x, z, h = at(s, o); c = B(x, gy(x, z) + hgt / 2 + 0.05, z)
         col = [M_BLUE, M_RED, M_GREEN, M_DARK][k % 4]
         banner_board(c, -h, every - 0.4, hgt, SPONSORS[k % len(SPONSORS)], col, M_WHITE if col != M_YELLOW else M_DARK, hgt * 0.45)
+
+# ---------------------------------------------------------------- (v1.6.1) the track's dressing
+# where its corners and jumps are, from the rows: how far each stretch turns, and where a face ends at a crest
+mid = len(OFF) // 2
+TURN = [math.atan2(math.sin(rows[(i + 5) % n][2] - rows[(i - 5) % n][2]), math.cos(rows[(i + 5) % n][2] - rows[(i - 5) % n][2])) for i in range(n)]
+SL = [(Y[(i + 1) % n][mid] - Y[(i - 1) % n][mid]) / 2 for i in range(n)]
+def apexes(lim, gap):
+    out = []
+    for i in range(n):
+        t = abs(TURN[i])
+        if t > lim and all(t >= abs(TURN[(i + d) % n]) for d in range(-6, 7)) and all(abs(i - j) > gap and abs(i - j) < n - gap for j in out): out.append(i)
+    return out
+def crests(gap):
+    out = []
+    for i in range(n):
+        if SL[(i - 2) % n] > 0.3 and SL[(i + 1) % n] < 0.05 and all(abs(i - j) > gap and abs(i - j) < n - gap for j in out): out.append(i)
+    return out
+def clear(x, z, i, pad=1.0):
+    # (not on another part of the track: a snaking arena track's next lane can be just past this one's outside)
+    for j in range(0, n, 2):
+        d = abs(j - i); d = min(d, n - d)
+        if d > 22 and math.hypot(rows[j][0] - x, rows[j][1] - z) < skirt[j] + pad: return False
+    return True
+def side_out(i):   # (+1: the right of the track is the outside of this corner)
+    return -1 if TURN[i] > 0 else 1
+def tyre_stack(x, z, hgt, band):
+    g = gy(x, z) if kind != 'enduro' else hgt
+    for k in range(3 if random.random() < 0.6 else 4):
+        a = B(x, g + k * 0.21, z); cyl(M_TYRE, a, a + Vector((0, 0, 0.2)), 0.33, 10)
+    a = B(x, g + 0.62, z); cyl(band, a, a + Vector((0, 0, 0.05)), 0.335, 10, False)
+def chevrons(x, z, y, h, sgn):
+    # a board facing the riders coming into the corner, its chevrons pointing the way it goes
+    rot = -h + math.pi / 2; R = Matrix.Rotation(rot, 4, 'Z'); c = B(x, y + 0.85, z)
+    for lx in (-0.55, 0.55): cyl(M_METAL, c + R @ Vector((lx, 0, -0.85)), c + R @ Vector((lx, 0, -0.3)), 0.03, 5, False)
+    box(M_DARK, c, (1.5, 0.05, 0.62), rot)
+    for f in (-1, 1):   # (both faces: it reads from either way round)
+        y0 = f * 0.03
+        for cx in (-0.42, 0.0, 0.42):
+            cx *= sgn
+            for zz in (1, -1):
+                P = [(cx - 0.14 * sgn, 0.22 * zz), (cx - 0.04 * sgn, 0.22 * zz), (cx + 0.16 * sgn, 0), (cx + 0.06 * sgn, 0)]
+                quad(M_YELLOW, *[c + R @ Vector((px, y0, pz)) for px, pz in P])
+def marshal(x, z, y, h):
+    a = B(x, y, z); cyl(M_ORANGE, a, a + Vector((0, 0, 1.7)), 0.035, 6, False)
+    box(M_WOOD, a + Vector((0, 0, 0.12)), (0.9, 0.9, 0.24), -h)
+    R = Matrix.Rotation(-h, 4, 'Z'); t = a + Vector((0, 0, 1.68))
+    quad(M_YELLOW, t, t + R @ Vector((0.52, 0, 0)), t + R @ Vector((0.52, 0, -0.36)), t + R @ Vector((0, 0, -0.36)))
+def feather(x, z, y, h, m):
+    a = B(x, y, z); cyl(M_METAL, a, a + Vector((0, 0, 4.3)), 0.03, 5, False)
+    R = Matrix.Rotation(-h + math.pi / 2, 4, 'Z')
+    zs = [0.9 + 3.3 * q / 8 for q in range(9)]
+    w = [0.72 * (1 if zz < 3.5 else math.sqrt(max(0.0, 1 - ((zz - 3.5) / 0.75) ** 2))) for zz in zs]
+    for q in range(8):
+        quad(m, a + R @ Vector((0, 0, zs[q])), a + R @ Vector((w[q], 0, zs[q] - 0.05 * q / 8)), a + R @ Vector((w[q + 1], 0, zs[q + 1] - 0.05 * (q + 1) / 8)), a + R @ Vector((0, 0, zs[q + 1])))
+def puddle(si, o, r):
+    x, z, h = at(si, o); ux, uz = -math.sin(h), math.cos(h); fx, fz = math.cos(h), math.sin(h)
+    bm = bmf(M_PUDDLE); P = []
+    for q in range(14):
+        a = q / 14 * 2 * math.pi; rr = r * (0.75 + 0.25 * math.sin(a * 3 + si) + 0.1 * random.random())
+        da, dl = math.cos(a) * rr * 1.5, math.sin(a) * rr   # (drawn out along the track, as water lies in a rut)
+        P.append(bm.verts.new(B(x + fx * da + ux * dl, yat(si + da, o + dl) + 0.02, z + fz * da + uz * dl)))
+    try: bm.faces.new(P)
+    except ValueError: pass
+def chequer(p):
+    # the start and finish: a chequered strip across the track, two rows of squares, on its surface
+    x, z, h, w = p['x'], p['z'], p['h'], p['w']; ux, uz = -math.sin(h), math.cos(h); fx, fz = math.cos(h), math.sin(h)
+    si = min(range(n), key=lambda i: (rows[i][0] - x) ** 2 + (rows[i][1] - z) ** 2)
+    nq = max(6, int(w / 0.5)); q = w / nq
+    for r in range(2):
+        for k in range(nq):
+            o0, o1 = -w / 2 + k * q, -w / 2 + (k + 1) * q; a0, a1 = 0.6 + r * q, 0.6 + (r + 1) * q
+            pts = [(a0, o0), (a1, o0), (a1, o1), (a0, o1)]
+            quad(M_WHITE if (k + r) % 2 else M_DARK, *[B(x + fx * da + ux * dl, yat(si + da, dl) + 0.025, z + fz * da + uz * dl) for da, dl in pts])
+
+for p in D['props']:
+    if p['t'] in ('arch', 'gate', 'tapes'): chequer(p)
+if kind != 'speedway':
+    # tyre stacks round the outside of the tightest corners, and a chevron board as you come into them
+    bands = [M_RED, M_WHITE, M_YELLOW, M_BLUE]
+    for q, i in enumerate(apexes(0.55 if kind == 'enduro' else 0.7, 14)):
+        so = side_out(i)
+        for d in (-3, 0, 3):
+            j = (i + d) % n; o = so * (skirt[j] + 0.9); x, z, _ = at(j, o)
+            if clear(x, z, j): tyre_stack(x, z, yat(j, so * skirt[j]) - 0.05, bands[q % 4])
+        j = (i - 9) % n; o = so * (skirt[j] + 1.4); x, z, h = at(j, o)
+        if clear(x, z, j): chevrons(x, z, yat(j, so * skirt[j]) - 0.05 if kind == 'enduro' else gy(x, z), rows[(i - 14) % n][2], -so)
+    # a marshal at each jump, beside its crest with a yellow flag
+    for q, i in enumerate(crests(25)):
+        so = 1 if q % 2 else -1; o = so * (skirt[i] + 1.6); x, z, h = at(i, o)
+        if not clear(x, z, i): so = -so; o = -o; x, z, h = at(i, o)
+        if clear(x, z, i): marshal(x, z, yat(i, so * skirt[i]) - 0.08 if kind == 'enduro' else gy(x, z), h)
+    # feather flags down the start straight, both sides
+    st0 = D['start']; fm = [M_BLUE, M_RED, M_GREEN, M_ORANGE, M_YELLOW]
+    for q, d in enumerate(range(-26, 18, 7)):
+        for so in (-1, 1):
+            j = (st0 + d) % n; o = so * (skirt[j] + (1.2 if kind == 'enduro' else 2.0)); x, z, h = at(j, o)
+            if clear(x, z, j): feather(x, z, (yat(j, so * skirt[j]) - 0.05) if kind == 'enduro' else gy(x, z), h, fm[(q + (so > 0)) % len(fm)])
+if surf == 'loam':
+    # water lying in the dips, in the ruts
+    for i in range(n):
+        yc = Y[i][mid]
+        if all(yc <= Y[(i + d) % n][mid] for d in range(-6, 7)) and max(Y[(i - 6) % n][mid], Y[(i + 6) % n][mid]) - yc > 0.12 and random.random() < 0.8:
+            puddle(i, random.choice((-0.36, 0.36)) * hw + random.uniform(-0.3, 0.3), random.uniform(0.5, 0.9))
+
+if kind == 'supercross':
+    # the screen at the end of the arena, over the floor, facing the stand's end of it
+    sx0 = W2 + 1.5; g0 = gy(sx0, 0)
+    for lz in (-5, 5): cyl(M_METAL, B(sx0, g0, lz), B(sx0, g0 + 9.5, lz), 0.18, 8)
+    box(M_DARK, B(sx0 + 0.2, g0 + 9.2, 0), (0.5, 13, 7.2), 0)
+    quad(M_SCREEN, B(sx0 - 0.07, g0 + 6.0, -6.2), B(sx0 - 0.07, g0 + 6.0, 6.2), B(sx0 - 0.07, g0 + 12.4, 6.2), B(sx0 - 0.07, g0 + 12.4, -6.2))
+    text(M_LAMP, D['name'].upper(), B(sx0 - 0.1, g0 + 9.6, 0), 1.0, -math.pi / 2)
+    text(M_WHITE, 'LIVE', B(sx0 - 0.1, g0 + 7.4, 0), 1.3, -math.pi / 2)
 
 if kind == 'supercross':
     # the stand along the start straight (the south side), floodlights at the corners, boards on the far side

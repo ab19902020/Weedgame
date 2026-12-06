@@ -109,6 +109,12 @@ export function onLine(V, L, x, z, margin = 1.5) {
 }
 
 // slipstream strength 0..1 behind a car: within 4..24 m behind it and inside its wake (wider further back)
+// (v1.6.1) the slingshot: tucked into a tow long enough to charge it (`charge`, 0..1), pull out of it with the car still
+// close (`a` metres ahead of you along your heading, `l` across: alongside or just behind it, out of its wake to one
+// side) and it pays out, as strong as the charge; dropping back out of the tow pays nothing
+export const SLING_T = 1.6;
+export function slingOut(a, l, charge) { return charge > 0.45 && a > -3 && a < 14 && Math.abs(l) > 1.1 ? charge : 0; }
+
 export function draftFactor(a, l) {
   if (a < 4 || a > 24) return 0;
   const w = 1.2 + (a - 4) * 0.045;
