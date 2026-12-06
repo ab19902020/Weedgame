@@ -1,0 +1,23 @@
+{
+ "about": "v1.6.2: Meshy library swim clips on Cal's rig. The 6 December 2026 rig had expired, so he was rigged again from his own mesh (task 01a24d07-05a1-770b-8cd0-fd126b4242f3, 5 credits, kept three days; ledger entry cal_rig_v162). 3 credits each; bought from a Claude Code session (the proxy adds the key). Swim Idle is the tread at the surface, Swim Forward the stroke (played faster for the sprint).",
+ "jobs": [
+  {
+   "id": "cal162_swim_idle",
+   "kind": "animation",
+   "rig_task_id": "01a24d07-05a1-770b-8cd0-fd126b4242f3",
+   "action_id": 568,
+   "name": "Swim Idle",
+   "out": "source-assets/supplied/characters/meshy-anims/swim_idle",
+   "approved": true
+  },
+  {
+   "id": "cal162_swim_forward",
+   "kind": "animation",
+   "rig_task_id": "01a24d07-05a1-770b-8cd0-fd126b4242f3",
+   "action_id": 569,
+   "name": "Swim Forward",
+   "out": "source-assets/supplied/characters/meshy-anims/swim_forward",
+   "approved": true
+  }
+ ]
+}

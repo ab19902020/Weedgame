@@ -87,6 +87,28 @@
    }
   ]
  },
+ "cal162_swim_forward": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24d07-d30b-7780-91d9-54306b3535fa",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal162_swim_idle": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24d07-d1c2-704d-999f-53a27d36d465",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
  "cal_climb_down": {
   "tasks": []
  },
@@ -115,6 +137,17 @@
  },
  "cal_parkour_vault": {
   "tasks": []
+ },
+ "cal_rig_v162": {
+  "about": "v1.6.2: Cal rigged again (the 6 December 2026 rig had expired), from his own mesh in Meshy's rig pose, for the swim clips",
+  "tasks": [
+   {
+    "cost": 5,
+    "id": "01a24d07-05a1-770b-8cd0-fd126b4242f3",
+    "stage": "rigging",
+    "status": "SUCCEEDED"
+   }
+  ]
  },
  "cal_slide_light": {
   "tasks": []
@@ -181,5 +214,27 @@
     "status": "SUCCEEDED"
    }
   ]
+ },
+ "cal162_swim_under_motion": {
+  "tasks": [
+   {
+    "stage": "text-to-motion",
+    "id": "01a24d09-25bb-7121-8dcc-ac3229e7a694",
+    "cost": 10,
+    "status": "SUCCEEDED"
+   }
+  ],
+  "about": "v1.6.2: underwater breaststroke, text-to-motion (prime, 3 s), to go on the rig cal_rig_v162"
+ },
+ "cal162_swim_under": {
+  "tasks": [
+   {
+    "stage": "animation",
+    "id": "01a24d09-7cce-7126-b575-30febcd2386c",
+    "cost": 3,
+    "status": "SUCCEEDED"
+   }
+  ],
+  "about": "v1.6.2: the underwater breaststroke motion put on the rig cal_rig_v162"
  }
 }

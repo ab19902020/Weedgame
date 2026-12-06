@@ -367,6 +367,11 @@ body:has(#homeTV) #btns, body:has(#homeTV) #stickRest, body:has(#homeTV) #stickB
 #hpBar{flex:1;min-width:40px;height:6px;background:#0009;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px #000a}
 #hpBar i{display:block;height:100%;width:100%;background:#5bd16b;transition:width .25s}
 #hpBar.low i{background:#e0453a;animation:pulse .5s infinite alternate}
+/* (v1.6.2) breath under the water (swim.js) */
+#airBar{flex:.62;min-width:28px;height:6px;background:#0009;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px #000a}
+#airBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3aa6e8,#7fd4ff);transition:width .25s}
+#airBar.low i{background:#e8a33a;animation:pulse .4s infinite alternate}
+#btns .swimHide{display:none!important}
 #stars{font-size:15px;line-height:1;letter-spacing:1px;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 6px #000}
 #stars b{color:#ffd34d;font-weight:400}#stars s{color:#ffffff40;text-decoration:none}
 #stars.flash b{animation:starflash .55s steps(2) infinite}

@@ -10,6 +10,7 @@ import {
 import { U, noiseTex, coverTex, aoTex, COVER_N, lightTex, LIGHT_N, LIGHT_RES, atlasTex, ATLAS_N, cloudShadow, skyColor, lightPos, lightCol, NL, NF, NH, NG } from './env.js';
 import { L, sAlbedo, sDetail, sAlbedoAT, perturb, perturbW, groundUV, worldToView, albedoTex } from './surfaces.js';
 import { BRAND_N, paletteBytes } from './brands.js';
+import { caustic } from './caustics.js';
 export const markFar = uniform(1e5);
 export const propFar = uniform(1e5);
 // branch-free select: plain select() compiles to if/else blocks, which breaks texture sampling
@@ -318,6 +319,12 @@ export function terrainMaterial() {
   albedo = mix(albedo, silt, isWater);
   const snowT = snowOn(normalWorldGeometry, p, float(1).sub(isWater)).mul(float(1).sub(sh));
   albedo = mix(albedo, SNOW, snowT);
+  // (v1.6.2) under the water: the sun's caustics rippling over the bed (caustics.js), bright in the shallows and fading
+  // with depth, stronger seen from down there (underwater.js) than through the surface from above
+  const under = max(isWater, smoothstep(11.95, 11.55, p.y));
+  const sunK = max(U.sunDir.y, 0).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.6)));
+  const cau = caustic(p.xz, U.t).mul(under).mul(exp(max(float(12).sub(p.y), 0).mul(-0.085))).mul(sunK).mul(mix(float(0.4), float(1.5), U.uw));
+  albedo = albedo.mul(float(1).add(cau));
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
   m.roughnessNode = mix(mix(mix(d.b.mul(0.35).add(0.62), float(0.32), max(wet,damp.mul(.85))), float(0.8), isWater), float(0.78), snowT);

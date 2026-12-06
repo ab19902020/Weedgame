@@ -17,6 +17,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { U } from './env.js';
 import { COASTAL_BEACHES } from './island.js';
 import { WAKE, WAKE_CELL, WAKE_SIZE, wakeSplat } from './wakeMap.js';
+import { seaHeight } from './seaSwell.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lerpA = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
@@ -63,16 +64,7 @@ export const YACHT_AT = ['beach-palmpoint', 'beach-coral', 'beach-sunset'];
 
 // the open sea's swell at (x, z) (island.js IslandOcean waveY, the same three trains), damped in the shallows as the
 // shader damps it; depth null: deep water
-export function seaHeight(x, z, t, rain = 0, depth = null) {
-  const p1 = x * 0.085 + z * 0.052 + t * 1.05, p2 = -x * 0.048 + z * 0.105 + t * 1.35, p3 = x * 0.16 - z * 0.11 + t * 1.75;
-  let amp = 0.52 + rain * 0.55;
-  if (depth != null) {
-    const ss = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-    const shoal = ss(0.35, 2.3, depth) * (1 - ss(2.8, 7, depth));
-    amp *= 0.14 + 0.86 * ss(-0.15, 1.8, depth) + shoal * 0.16;
-  }
-  return (Math.sin(p1) * 0.55 + Math.sin(p2) * 0.3 + Math.sin(p3) * 0.15 + Math.sin(p1 * 2) * 0.1) * amp;
-}
+export { seaHeight };   // (v1.6.2: seaSwell.js, shared with the swimmer)
 
 // ---------------------------------------------------------------- the wake: the boat's track, painted into the sea
 const WN = 96;   // points along it (one every 0.12 s: some 11 s of it)
