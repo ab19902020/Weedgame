@@ -89,6 +89,20 @@ export const COASTAL_SITES = [
   },
 ];
 
+// (v1.5.2) Working harbours: a level concrete quay at a set height right on the waterline, with a dredged berth in
+// front for a ship to lie alongside. Unlike the resorts they don't bend the coastline (no bay is cut for them):
+// the site is chosen where the plain ring's beach already runs close to the road network. Built by port.js.
+export const COASTAL_YARDS = [
+  {
+    id: 951, kind: 'docks', name: 'North Bay Container Port', district: 'North Bay',
+    street: 'Quayside Road', biome: 'sandy',
+    cx: 3120, cz: -6214, W: 112, D: 72,
+    ax: [1, 0], ay: [0, -1], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9511,
+  },
+];
+// every site that levels the ground: the resorts' pads and the harbours' quays
+export const PAD_SITES = [...COASTAL_SITES, ...COASTAL_YARDS];
+
 // Named sandy beaches & coastal coves around the 360° island for the Road Atlas, Minimap & Sat-Nav.
 export const COASTAL_BEACHES = [
   { id: 'beach-sonning', kind: 'beach', name: 'Sonning Golden Sands', district: 'Sonning Bay Riviera', biome: 'sandy', x: -4285, z: -6075 },
@@ -238,7 +252,7 @@ export class IslandModel {
     }
     // Index coastal sites by tile so coastal tiles build level resort pads cleanly
     this.sitesByTile = new Map(); this.padHeights=new Map();
-    for (const s of COASTAL_SITES) {
+    for (const s of PAD_SITES) {
       const tx0 = Math.floor((s.cx - s.padR - 90) / TILE), tx1 = Math.floor((s.cx + s.padR + 90) / TILE);
       const tz0 = Math.floor((s.cz - s.padR - 90) / TILE), tz1 = Math.floor((s.cz + s.padR + 90) / TILE);
       for (let tx = tx0; tx <= tx1; tx++) for (let tz = tz0; tz <= tz1; tz++) {
@@ -411,15 +425,27 @@ export class IslandModel {
     let width = this.shoreWidth(x, z, b.edgeY, n, fine);
     const base = 230 + Math.max(0, b.edgeY - 35) * 2.6 + n * 190 + (fine - 0.5) * 32;   // the plain ring's width
     // Coastal resorts: keep a gorgeous beach/terrace in front of them
-    let resortBlend = 0, padY = b.edgeY, forcedBiome = null;
-    const sites = nearSites || COASTAL_SITES;
+    let resortBlend = 0, padY = b.edgeY, forcedBiome = null, berth = 0, paved = true;
+    const sites = nearSites || PAD_SITES;
     for (let i = 0; i < sites.length; i++) {
       const s = sites[i];
+      if (s.kind === 'docks') {
+        // a harbour: a rectangle of quay, a gentle apron up to it from the beach behind and to the sides, a sheer
+        // quay face to seaward (falling away inside the line, so the quay wall hides it), then the berth
+        const dx = x - s.cx, dz = z - s.cz, lx = Math.abs(dx * s.ax[0] + dz * s.ax[1]), ly = dx * s.ay[0] + dz * s.ay[1];
+        const ex = Math.max(0, lx - s.W / 2), sea = ly - s.D / 2;
+        if (ex > 120 || sea > s.berth + 60 || -sea > s.D + 120) continue;
+        const w = (1 - smooth(0, 30, Math.hypot(ex, Math.max(0, -ly - s.D / 2)))) * (1 - smooth(-3, 1, sea));
+        // (only the quay itself is paved: the apron round it is the beach brought up to its level)
+        if (w > resortBlend) { resortBlend = w; padY = s.padY; forcedBiome = s.biome; paved = ex < 0.5 && -ly - s.D / 2 < 0.5; }
+        berth = Math.max(berth, (1 - smooth(s.W / 2, s.W / 2 + 30, lx)) * smooth(0.5, 5, sea) * (1 - smooth(s.berth, s.berth + 40, sea)));
+        continue;
+      }
       const sd = Math.hypot(x - s.cx, z - s.cz);
       if (sd < s.padR + 90) {
         const w = 1 - smooth(s.padR * 0.72, s.padR + 42, sd);
         if (w > resortBlend) {
-          resortBlend = w;
+          resortBlend = w; paved = true;
           // Anchor the resort pad at the road-side boundary height (clamped comfortably above sea level)
           if (!this.padHeights.has(s.id))this.padHeights.set(s.id,Math.max(this.seaY+6.5,this.sampleBoundary(s.cx,s.cz).edgeY-1.5));
           padY=this.padHeights.get(s.id);
@@ -483,6 +509,8 @@ export class IslandModel {
       const kk = resortBlend * edgeSafe;
       y = y + (padY - y) * kk;
     }
+    // a harbour's berth: dredged to 9 m below the sea so a ship's hull lies clear of the bottom
+    if (berth > 0.001) y += (Math.min(y, this.seaY - 9) - y) * berth;
 
     // River-mouth estuaries: carve a smooth channel from any cut-off river edge down to the sea (across a
     // headland, the river runs on through it in its own valley)
@@ -534,7 +562,7 @@ export class IslandModel {
     const sandBand = Math.min(width * 0.66, Math.max(90, base * 0.66) * (1 - headFrac) + (70 + n * 50) * headFrac);
     if (y < this.seaY - 0.15 || riverCh > 0.42) lc = 4;
     else if (riverCh > 0.15) lc = 19; // sandy/shingle river estuary bank
-    else if (resortBlend > 0.55 && y > this.seaY + 2.0) lc = 12; // limestone resort promenade!
+    else if (resortBlend > 0.55 && y > this.seaY + 2.0 && paved) lc = 12; // limestone resort promenade!
     else if (rocky >= CLIFF && ((y < this.seaY + 2.2 && shore < bandR) || (cove > 0.5 && shore < sandBand))) lc = 19; // shingle at the cliff foot / in a cove
     else if (rocky >= CLIFF && shore < bandR * 1.04 && d > 6) lc = 18;       // the rock face
     // (the sand's inland edge follows the shore at a gently wandering distance, so dune hummocks never speckle it
@@ -722,7 +750,7 @@ export class IslandModel {
       }
       // Beach life only on the sand in front of the seaside hotels and restaurants: parasols and loungers in rows
       for (const site of nearSites) {
-        if (site.biome !== 'sandy') continue;
+        if (site.biome !== 'sandy' || site.kind === 'docks') continue;
         const fx = site.ay[0], fz = site.ay[1], rx = site.ax[0], rz = site.ax[1];   // towards the sea, along the front
         for (let row = 0; row < 2; row++) for (let k = -4; k <= 4; k++) {
           const wx = site.cx + fx * (site.D / 2 + site.padR * 0.55 + 16 + row * 9) + rx * k * 7.5;

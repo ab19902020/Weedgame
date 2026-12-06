@@ -5,7 +5,7 @@ import {decode} from '../../src/data.js';
 import {Network} from '../../src/network.js';
 import {repairGaps,alignRoads} from '../../src/roadProfile.js';
 import {cleanSignals,motorwayLayout,kerbBusStops,applyStops,barriers,applyWidths} from '../../src/roadDetail.js';
-import {IslandModel,COASTAL_SITES,COASTAL_BEACHES} from '../../src/island.js';
+import {IslandModel,PAD_SITES as COASTAL_SITES,COASTAL_BEACHES} from '../../src/island.js';
 import {clipToIsland} from '../../src/coastClip.js';
 import {connectCoast} from '../../src/coastRoads.js';
 const read=p=>JSON.parse(fs.readFileSync(new URL('../../www/world/'+p,import.meta.url),'utf8'));

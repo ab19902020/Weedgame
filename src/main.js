@@ -23,7 +23,7 @@ import { budgetFor, outputRatio } from './perf.js';
 import { loadLab } from './gfxLab.js';
 import { TwoLevelShadowNode } from './sunShadow.js';
 import { treeFar } from './vegetation.js';
-import { IslandModel, IslandOcean, COASTAL_SITES, COASTAL_BEACHES } from './island.js';
+import { IslandModel, IslandOcean, PAD_SITES, COASTAL_BEACHES } from './island.js';
 import { clipToIsland } from './coastClip.js';
 import { connectCoast } from './coastRoads.js';
 
@@ -57,7 +57,7 @@ export async function boot(extra = {}) {
   motorwayLayout(net); kerbBusStops(net); applyStops(net, stops); barriers(net); applyWidths(net, widths);
   const island = new IslandModel(manifest, coastEdges);
   clipToIsland(net, island);
-  connectCoast(net,island,COASTAL_SITES,COASTAL_BEACHES);
+  connectCoast(net,island,PAD_SITES,COASTAL_BEACHES);   // (the resorts' and the harbours' roads)
   // ---------------------------------------------------------------- renderer
   const wantWebGL = Q.get('backend') === 'webgl';
   let forceWebGL = wantWebGL || !navigator.gpu;

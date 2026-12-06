@@ -47,7 +47,8 @@ import { loading } from './loading.js';
 import { Landmarks } from './landmarks.js';
 import { Interiors } from './interiors.js';
 import { CoastalResorts } from './coastalResorts.js';
-import { COASTAL_SITES } from './island.js';
+import { COASTAL_SITES, COASTAL_YARDS } from './island.js';
+import { Port } from './port.js';
 import { Fuel } from './fuel.js';
 import { Garage } from './garage.js';
 import { Casino } from './casino.js';
@@ -230,6 +231,7 @@ G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-
 G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
 G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
+G.port = new Port(G);   // (v1.5.2) North Bay Container Port: the quay, the ship, cranes and the container maze (port.js)
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
@@ -245,6 +247,7 @@ G.districtAt = (x, z) => { let best = null, bd = 1e9; for (const d of districts)
 // the district or village you're in, or the nearest one in open country ('near Hurst'), or coastal resort name on the shore
 G.districtName = (x, z) => {
   for (const s of COASTAL_SITES) if (Math.hypot(x - s.cx, z - s.cz) < 260) return s.district;
+  for (const s of COASTAL_YARDS) if (Math.hypot(x - s.cx, z - s.cz) < 160) return s.name;
   const tx = Math.floor(x / 256), tz = Math.floor(z / 256);
   if (G.island?.isCoastTile(`${tx}_${tz}`)) return 'Green County Coast';
   const d = G.districtAt(x, z); if (!d) return 'Green County';
@@ -531,6 +534,7 @@ function step(dt, render) {
     G.landmarks.update();
     G.interiors.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
+    G.port?.update(G.camera.position);
     G.techShop.update(dt);
     G.fuel.update(dt);
     G.garage.update(dt);

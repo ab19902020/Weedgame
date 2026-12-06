@@ -4,7 +4,7 @@
 // food, hotels, petrol, stations, bus stops, fishing lakes, beaches, farms, houses, missions, your cars).
 // Plus the pure helpers the atlas's controls use: icons kept from piling on top of each other (the more important one
 // wins and carries a count of what it hides), zooming about a point, picking what's under a finger or a cursor.
-import { COASTAL_BEACHES } from './island.js';
+import { COASTAL_BEACHES, COASTAL_YARDS } from './island.js';
 import { CASINO } from './casino.js';
 import { FARMS } from './farms.js';
 
@@ -24,6 +24,7 @@ export const CATS = [
   { key: 'tech', label: 'TechZone', icon: 'gadget', pri: 52, minS: 0.03, label0: 0.09 },
   { key: 'hotels', label: 'Hotels & seaside dining', icon: 'hotel', pri: 50, minS: 0.02, label0: 0.04 },
   { key: 'beaches', label: 'Beaches', icon: 'beach', pri: 48, minS: 0, label0: 0.02 },
+  { key: 'port', label: 'Container port', icon: 'port', pri: 49, minS: 0, label0: 0.03 },
   { key: 'fuel', label: 'Petrol stations', icon: 'fuel', pri: 46, minS: 0.03, label0: 0.12 },
   { key: 'fishing', label: 'Fishing lakes', icon: 'fish', pri: 44, minS: 0.025, label0: 0.08 },
   { key: 'shops', label: 'Shops', icon: 'shop', pri: 40, minS: 0.06, label0: 0.22 },
@@ -93,6 +94,7 @@ export function staticBlips(G) {
   if (G.fuel?.ready) for (const st of G.fuel.stations) add({ id: 'fuel' + (st.name || st.title) + st.x, cat: 'fuel', icon: 'fuel', x: st.x, z: st.z, name: st.title || st.name || 'Petrol station', sub: 'Petrol station · fuel, snacks' });
   // (v1.3.1) the trains and buses run, but their stations and stops aren't marked on the maps
   for (const l of G.fishing?.index || []) add({ id: 'lake' + (l.id ?? l.name), cat: 'fishing', icon: 'fish', x: l.peg1?.x ?? l.x, z: l.peg1?.z ?? l.z, name: l.name, sub: where('Fishing lake', l.place) });
+  for (const y of COASTAL_YARDS) add({ id: 'port' + y.id, cat: 'port', icon: 'port', x: y.cx, z: y.cz, name: y.name, sub: 'Container port · the ship, the cranes and the container yard', big: true });
   for (const b of COASTAL_BEACHES) add({ id: 'beach' + b.name, cat: 'beaches', icon: 'beach', x: b.x, z: b.z, name: b.name, sub: 'Sandy beach', big: true });
   for (const f of FARMS) add({ id: 'farm' + f[0], cat: 'farms', icon: 'farm', x: f[1], z: f[2], name: f[0] + ' Farm', sub: 'Farm · a backhoe in the yard' });
   return out;

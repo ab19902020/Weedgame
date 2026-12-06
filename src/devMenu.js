@@ -21,7 +21,7 @@ import { presets } from './graphics.js';
 import { ROLES } from './riggedPeople.js';
 import { STATES } from './weather.js';
 import { isElectric } from './propulsion.js';
-import { COASTAL_SITES } from './island.js';
+import { COASTAL_SITES, COASTAL_YARDS } from './island.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
@@ -335,6 +335,7 @@ export class DevMenu {
     section('Go to', 'travel');
     row('Home', [btn('Woodley front door', () => { const h = G.interiors.sites.find(s => s.brothersHome); if (h) { this.toggle(false); G.teleport(h.dx, h.dz); } }, 'woodley-front-door', 'home house')]);
     row('Coastal resorts & beaches', COASTAL_SITES.map(s => btn(`${s.name} (${s.biome === 'rocky' ? 'cliffs' : 'beach'})`, () => { this.toggle(false); G.teleport(s.cx, s.cz); toast(`${s.name} · ${s.district}`); }, 'coast-' + slug(s.name), `coast beach cliff island hotel restaurant resort ${s.biome} ${s.district} ${s.kind}`)));
+    row('Harbour', COASTAL_YARDS.map(s => btn(s.name, () => { this.toggle(false); G.teleport(s.cx, s.cz + 30); toast(`${s.name} · ${s.district}`); }, 'port-' + slug(s.name), 'harbour port docks containers ship shipment coast')));
     row('Towns', G.manifest.districts.filter(di => !/hamlet|neighbourhood/.test(di.kind || '')).map(di => btn(di.name, () => G.teleport(di.x, di.z), 'goto-' + slug(di.name), 'town district teleport')));
     row('Test spots', this.spots.map(([n, x, z, h]) => btn(n, () => G.teleport(x, z, h), 'spot-' + slug(n), 'landmark teleport')));
     const nearest = list => { const b = me(); let best = null, bd = Infinity; for (const p of list) { const m = Math.hypot(p.x - b.x, p.z - b.z); if (m < bd) { best = p; bd = m; } } return best; };
