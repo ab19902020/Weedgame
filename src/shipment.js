@@ -26,6 +26,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { PORT } from './port.js';
 import { ShipStreaks, STREAKS } from './shipStreaks.js';
+import { ShipAI } from './shipAI.js';
 
 export const MODES = {
   tdm: { name: 'Team Deathmatch', short: 'TDM', goal: 40, time: 600, respawn: 3, blurb: 'First squad to 40 kills' },
@@ -239,6 +240,8 @@ export class Shipment {
 #shipHud .msg small{display:block;font:700 16px Arial,sans-serif;letter-spacing:1px;color:#cfd6dc;margin-top:6px}
 #shipHud .prog{position:absolute;top:64%;left:50%;transform:translateX(-50%);width:240px;height:12px;background:rgba(0,0,0,.6);border:1px solid #ffb020}
 #shipHud .prog i{display:block;height:100%;background:#ffb020;width:0}
+#shipHud .snd{position:absolute;left:50%;top:50%;width:0;height:0}
+#shipHud .snd i{position:absolute;left:-26px;top:-16px;width:52px;height:32px;filter:drop-shadow(0 0 4px rgba(255,40,20,.9));background:radial-gradient(ellipse at 50% 100%,rgba(255,60,40,.95),rgba(255,60,40,0) 70%);clip-path:polygon(0 100%,50% 0,100% 100%,50% 70%);transform-origin:26px 16px}
 #shipHud .streak{position:absolute;top:244px;left:12px;font:700 13px Arial,sans-serif;background:rgba(8,10,12,.55);padding:4px 8px;line-height:1.5}
 #shipHud .streak b{color:#ffb020}
 #shipHud .btns{position:absolute;top:206px;left:12px;display:flex;gap:6px;pointer-events:auto}
@@ -336,6 +339,7 @@ export class Shipment {
     this.saved.mag = C.s[B.active].mag;
     C.s[B.active].mag = { ...this.saved.mag, pistol: 15 };
     C.select('carbine'); B.cam.foot = 1; { const st = C.s[B.active]; st.mag.carbine = 30; st.reloadT = 0; }
+    this.roles();
     this.streaks.reset();
     this.hudBuild();
     if (this.mode === MODES.snd) this.newRound(); else { for (const b of this.bots) this.spawn(b, true); this.spawnMe(true); }
@@ -400,7 +404,7 @@ export class Shipment {
     const [u, v] = this.pickSpawn(b.team, first);
     this.place(b, u, v); b.hp = 100; b.dead = false; b.gone = false; b.deadT = 0; b.path = null; b.target = null; b.react = 0; b.streak = 0; b.spawnT = 2; b.plantT = 0;
     b.fireT = 0; b.burst = 0; b.lostT = 0; b.repathT = 0; b.routeBomb = null;
-    b.siteGo = null; b.hitT = 0; b.firedT = 0; b.crouchFight = undefined; b.facingWant = undefined;
+    b.siteGo = null; b.hitT = 0; b.firedT = 0; b.crouchFight = undefined; b.facingWant = undefined; b.cover = null; b.phase = null; b.supp = 0; b.ammo = 30; b.reloadT = 0; b.holdAt = null; b.seenAt = null;
     b.heading = Math.atan2(-v, -u); b.body.root.visible = true; this.play(b, 'idle', 0);
   }
   spawnMe(first) {
@@ -489,6 +493,7 @@ export class Shipment {
   // (combat.js) a round from the player: where along it a soldier is hit
   rayHit(o, d, maxT, seg) {
     if (!this.active) return null;
+    if (maxT > 3) this.nearMiss(o, d, maxT);
     let best = null, bt = maxT;
     for (const b of this.bots) {
       if (b.dead) continue;
@@ -512,8 +517,9 @@ export class Shipment {
   }
   damage(b, dmg, by, head, w) {
     if (b.dead || b.spawnT > 0) return;
-    b.hp -= dmg; b.hitT = 0.35; b.lastHitBy = by;
-    if (b.react <= 0 && !b.target) { b.target = by; b.react = this.skill.react * 0.5; }   // (hit: he turns on whoever did it)
+    b.hp -= dmg; b.hitT = 0.35; b.lastHitBy = by; b.hurtAt = this.G.time; b.supp = Math.min(1, (b.supp || 0) + 0.4);
+    // (hit: he turns on whoever did it, and gets into cover from that side)
+    if (by && !b.target) { const U = by === this.me ? this.meUnit() : by; b.target = by; b.lostT = 0.5; b.seenAt = [U.u, U.v]; b.react = this.skill.react * 0.5; b.coverLook = 0; }
     if (by === this.me) { const C = this.G.combat; C.hitMarkerT = 0.22; C.hitMarkerCrit = head || b.hp <= 0; this.G.audio?.tap?.('tile', head || b.hp <= 0 ? 0.24 : 0.15, head ? 2.6 : 1.9); }
     if (b.hp <= 0) this.kill(b, by, head);
     else if (b.hp < 60 && !b.crouch && Math.random() < 0.4) this.play(b, 'hit', 0.05, true);
@@ -666,33 +672,6 @@ export class Shipment {
     if (B.cur && B.acts[B.cur] && B.acts[B.cur] !== a) { if (fade) B.acts[B.cur].crossFadeTo(a, fade, false); else B.acts[B.cur].stop(); }
     B.cur = name;
   }
-  // can soldier s see unit e (a clear line, in front of him or very near)?
-  canSee(s, e) {
-    const du = e.u - s.u, dv = e.v - s.v, d = Math.hypot(du, dv);
-    if (d > SEE) return false;
-    if (d > 3) { const fx = Math.cos(s.facing ?? 0), fz = Math.sin(s.facing ?? 0); if ((du * fx + dv * fz) / d < FOV) return false; }
-    return this.grid.sight(s.u, s.v, s.crouch ? 1.1 : 1.6, e.u, e.v, e.crouch ? 1.0 : 1.4);
-  }
-  think(b) {
-    const g = this.grid, E = this.enemiesOf(b.team), M = this.me;
-    // who he can see (the nearest), or hear (a shot within earshot; footsteps up close)
-    let vis = null, vd = 1e9;
-    for (const e of E) {
-      const d = Math.hypot(e.u - b.u, e.v - b.v);
-      const speed = e === M ? this.G.brothers.speedNow : e.speed;
-      const heard = (d < HEAR_STEP && speed > 1) || (e === M && this.G.time - (this.G.combat.lastShotAt ?? -9) < 0.6 && d < HEAR_SHOT) || (e.firedT > 0 && d < HEAR_SHOT);
-      if (heard) { this.know[b.team] = { u: e.u, v: e.v, t: this.G.time }; b.facingWant = Math.atan2(e.v - b.v, e.u - b.u); }
-      if (d < vd && this.canSee(b, e)) { vis = e; vd = d; }
-    }
-    if (this.uav[b.team] > 0 && !vis) { const e = E[0]; if (e) this.know[b.team] = { u: e.u, v: e.v, t: this.G.time }; }
-    if (vis) {
-      this.know[b.team] = { u: vis.u, v: vis.v, t: this.G.time };
-      if (b.target !== vis || b.lostT > 0.3) { b.target = vis; b.react = this.skill.react * (0.7 + Math.random() * 0.6); }
-      b.lostT = 0;
-    } else if (b.target) { b.lostT = (b.lostT || 0) + 0.15; if (b.lostT > 1.2 || b.target.dead || b.target.alive === false) b.target = null; }
-    // where to go when there's nobody to shoot
-    if (!b.target || b.lostT > 0) this.objective(b);
-  }
   occupiedLanes(b) {
     const cells = this.laneCells ??= new Set();
     cells.clear();
@@ -711,42 +690,10 @@ export class Shipment {
     }
     return cells;
   }
-  objective(b) {
-    const g = this.grid, G = this.G, sd = this.mode === MODES.snd;
-    if ((b.repathT -= 0.15) > 0 && (!sd || b.routeBomb === this.bomb)) return;
-    b.routeBomb = this.bomb;
-    let goal = null;
-    if (sd) {
-      const att = b.team === this.attack, B = this.bomb;
-      if (att && !B) goal = SITES[b.siteGo || this.siteGo];
-      else if (att && B) { const a = Math.random() * 6.283, r = 9 + Math.random() * 8; goal = [B.u + Math.cos(a) * r, B.v + Math.sin(a) * r]; }   // (guarding it from cover, clear of the blast)
-      else if (!att && B && !B.defused) {
-        // Only one bot needs the interaction point. The others take nearby open lanes.
-        const defenders = this.bots.filter(mate => mate.team === b.team && !mate.dead);
-        const nearest = defenders.reduce((best, mate) =>
-          Math.hypot(mate.u - B.u, mate.v - B.v) < Math.hypot(best.u - B.u, best.v - B.v) ? mate : best, b);
-        if (b === nearest) goal = [B.u, B.v];
-        else {
-          const angle = 2 * Math.PI * defenders.indexOf(b) / defenders.length;
-          goal = [B.u + 7 * Math.cos(angle), B.v + 7 * Math.sin(angle)];
-        }
-      }
-      else { b.siteGo ||= Math.random() < 0.5 ? 'A' : 'B'; const s = SITES[b.siteGo]; goal = [s[0] + (Math.random() - 0.5) * 16, s[1] + (Math.random() - 0.5) * 12]; }
-    } else {
-      // Kill Confirmed: a tag near enough to go for
-      if (this.mode === MODES.kc) { let bt = null, bd = 22; for (const t of this.tags) { const d = Math.hypot(t.u - b.u, t.v - b.v); if (d < bd) { bd = d; bt = t; } } if (bt) goal = [bt.u, bt.v]; }
-      // hunt: where his squad last knew the enemy to be (now and then a flank off it), or the enemy's end
-      const K = this.know[b.team];
-      if (!goal && K && G.time - K.t < 12) goal = [K.u + (Math.random() - 0.5) * 18, K.v + (Math.random() - 0.5) * 18];
-      if (!goal) goal = [(b.team === 0 ? 20 : -20) + (Math.random() - 0.5) * 70, (Math.random() - 0.5) * 50];
-    }
-    const [gu, gv] = g.nearestFree(goal[0], goal[1]);
-    b.path = g.path(b.u, b.v, gu, gv, this.occupiedLanes(b)); b.pi = 0; b.goal = [gu, gv];
-    b.repathT = b.path ? 2 + Math.random() * 2 : 0.45;
-  }
   // a soldier fires at unit e
-  fire(b, e) {
+  fire(b, e, accK = 1) {
     const G = this.G, d = Math.hypot(e.u - b.u, e.v - b.v);
+    if (b.team !== this.me.team) this.heard(b);
     b.firedT = 1.5;
     // the muzzle (the rifle's own: its local muzzle point, scaled with it)
     const R = b.body.rifle; let o;
@@ -756,8 +703,11 @@ export class Shipment {
     // hit or miss: falls off with range; harder if they're moving or crouched
     const moving = e === this.me ? (G.brothers.speedNow || 0) > 2 : e.speed > 1.5;
     let p = clamp(0.62 - d * 0.0085, 0.1, 0.62) * this.skill.acc * (moving ? 0.72 : 1) * (e.crouch ? 0.85 : 1) * (b.crouch ? 1.1 : 1);
-    if (b.hitT > 0) p *= 0.5;
+    p *= accK;
+    // (v1.5.9) behind cover, he's harder to hit: only the top of him shows
+    if (e === this.me ? this.coverFor(this.meUnit(), b) : e.phase === 'out' || e.phase === 'in') p *= 0.7;
     const hit = Math.random() < p;
+    if (!hit && e !== this.me) { e.supp = Math.min(1, (e.supp || 0) + 0.15); }
     const miss = hit ? 0 : 0.6 + Math.random() * 1.2, ma = Math.random() * Math.PI * 2;
     _d.set(ex + Math.cos(ma) * miss - o.x, ty + (hit ? 0 : (Math.random() - 0.3) * 0.8) - o.y, ez + Math.sin(ma) * miss - o.z);
     const L = _d.length(); _d.divideScalar(L);
@@ -769,74 +719,30 @@ export class Shipment {
     if (e === this.me) this.hurtMe(dmg, b);
     else { G.combat.fx.puff(_v.set(e.x, ty, e.z), _w.set(-_d.x, 0.3, -_d.z), [0.42, 0.02, 0.02], 0.8, 0.05, 0.3, 0.5); this.damage(e, dmg, b, head); }
   }
-  botStep(b, dt) {
-    const g = this.grid;
-    b.spawnT = Math.max(0, b.spawnT - dt); b.hitT = Math.max(0, b.hitT - dt); b.firedT = Math.max(0, (b.firedT || 0) - dt);
-    if (b.dead) {
-      b.deadT += dt;
-      if (b.deadT > 6) b.body.root.visible = false;
-      if (this.mode.respawn && b.deadT > this.mode.respawn && this.state === 'live') this.spawn(b, false);
-      return;
+  // (v1.5.9) is e's lower half behind something, seen from the shooter?
+  coverFor(e, b) { return !this.grid.sight(b.u, b.v, 1.5, e.u, e.v, 0.6); }
+  // (v1.5.9) an enemy's shot you heard: a marker round the crosshair points at it (if he's off the screen)
+  heard(b) {
+    const me = this.G.brothers.me, d = Math.hypot(b.x - me.x, b.z - me.z); if (d > 50 || !this.me.alive) return;
+    const L = this.sounds ||= []; const prev = L.find(s => s.b === b); if (prev) { prev.t = 1.2; return; }
+    L.push({ b, t: 1.2 }); if (L.length > 6) L.shift();
+  }
+  hudSound(dt) {
+    const h = this.hud; if (!h) return;
+    let box = h.querySelector('.snd'); if (!box) { box = document.createElement('div'); box.className = 'snd'; h.appendChild(box); }
+    const L = this.sounds || [], cam = this.G.camera, me = this.G.brothers.me;
+    cam.getWorldDirection(_w); const fl = Math.hypot(_w.x, _w.z) || 1, fx = _w.x / fl, fz = _w.z / fl, n = [];
+    for (let i = L.length - 1; i >= 0; i--) {
+      const S = L[i]; S.t -= dt; if (S.t <= 0 || S.b.dead) { L.splice(i, 1); continue; }
+      _v.set(S.b.x, this.gy + 1.2, S.b.z).project(cam);
+      if (_v.z < 1 && Math.abs(_v.x) < 0.85 && Math.abs(_v.y) < 0.85) continue;   // (on the screen: you can see where)
+      // the direction of the shot round the view: straight ahead is up, to the right is right
+      const wx = S.b.x - me.x, wz = S.b.z - me.z;
+      n.push([Math.atan2(fx * wz - fz * wx, fx * wx + fz * wz), Math.min(1, S.t)]);
     }
-    if ((b.thinkT -= dt) <= 0) { b.thinkT = 0.15; this.think(b); }
-    let want = 0, face = b.facingWant ?? b.heading, crouchWant = false;
-    const T = b.target;
-    if (T && !(T.dead || T.alive === false) && b.lostT <= 0) {
-      // in a fight: turn on them, settle (crouch or stand), fire in bursts once he's reacted
-      face = Math.atan2(T.v - b.v, T.u - b.u);
-      b.react -= dt;
-      const d = Math.hypot(T.u - b.u, T.v - b.v);
-      crouchWant = b.crouchFight ??= Math.random() < 0.4;
-      // strafe a little side to side when standing
-      if (!crouchWant) { b.strafeT = (b.strafeT || 0) - dt; if (b.strafeT <= 0) { b.strafeT = 0.6 + Math.random() * 0.9; b.strafe = Math.random() < 0.5 ? -1 : 1; } }
-      if (b.react <= 0 && Math.abs(wrap(face - b.heading)) < 0.35) {
-        b.fireT -= dt;
-        if (b.fireT <= 0 && this.canSee(b, T)) {
-          if (b.burst <= 0) { b.burst = Math.round((3 + Math.random() * 4) * this.skill.burst); }
-          this.fire(b, T); b.burst--;
-          b.fireT = b.burst > 0 ? 60 / RPM : 0.28 + Math.random() * 0.5;
-        }
-      }
-      if (!crouchWant && b.strafe) {
-        const su = -Math.sin(face) * b.strafe, sv = Math.cos(face) * b.strafe, nu = b.u + su * WALK * dt, nv = b.v + sv * WALK * dt;
-        if (g.free(nu, nv)) { b.u = nu; b.v = nv; want = WALK; } else b.strafe = -b.strafe;
-      }
-      if (d < 5 && !crouchWant) crouchWant = false;
-    } else {
-      b.crouchFight = undefined;
-      // S&D: at the site with nobody about, plant; at the bomb, defuse
-      if (this.mode === MODES.snd && this.state === 'live') {
-        const att = b.team === this.attack, B = this.bomb;
-        let job = null;
-        if (att && !B) { for (const [k, [su, sv]] of Object.entries(SITES)) if (Math.hypot(b.u - su, b.v - sv) < 2.6) job = k; }
-        else if (!att && B && !B.defused && Math.hypot(b.u - B.u, b.v - B.v) < 1.8) job = 'defuse';
-        if (job) {
-          b.plantT += dt; crouchWant = true;
-          if (job === 'defuse' ? b.plantT >= DEFUSE : b.plantT >= PLANT) { if (job === 'defuse') this.defuse(b); else this.plantBomb(b, job, b.u, b.v); b.plantT = 0; }
-          this.anim(b, 0, true); b.heading += wrap(face - b.heading) * Math.min(1, dt * 6); this.pose(b); return;
-        } else b.plantT = 0;
-      }
-      // on the way: along the path, running, walking the last bit
-      const P = b.path;
-      if (P && b.pi < P.length) {
-        const [tu, tv] = P[b.pi], du = tu - b.u, dv = tv - b.v, d = Math.hypot(du, dv);
-        if (d < 0.35) b.pi++;
-        else {
-          const K = this.know[b.team], near = K && this.G.time - K.t < 5 && Math.hypot(K.u - b.u, K.v - b.v) < 18;
-          const sp = near ? WALK : (b.sprintOk ??= Math.random() < 0.3) && !near ? SPRINT : RUN;
-          b.u += du / d * Math.min(d, sp * dt); b.v += dv / d * Math.min(d, sp * dt); want = sp;
-          face = Math.atan2(dv, du);
-        }
-      } else if (P) { b.path = null; b.repathT = 0.5 + Math.random(); b.sprintOk = undefined; }
-    }
-    // keep apart from the others
-    for (const o of this.bots) if (o !== b && !o.dead) { const du = b.u - o.u, dv = b.v - o.v, d = Math.hypot(du, dv); if (d < 0.75 && d > 1e-3) { const k = (0.75 - d) * 0.5; const nu = b.u + du / d * k, nv = b.v + dv / d * k; if (g.free(nu, nv)) { b.u = nu; b.v = nv; } } }
-    if (!g.free(b.u, b.v)) { const [fu, fv] = g.nearestFree(b.u, b.v); b.u = fu; b.v = fv; }
-    b.crouch = crouchWant; b.speed = want;
-    b.heading += wrap(face - b.heading) * Math.min(1, dt * (T ? 10 : 6));
-    b.facing = b.heading;
-    this.anim(b, want, crouchWant);
-    this.pose(b);
+    while (box.children.length < n.length) box.appendChild(document.createElement('i'));
+    while (box.children.length > n.length) box.lastChild.remove();
+    n.forEach(([a, o], k) => { const el = box.children[k]; el.style.transform = `rotate(${a * 180 / Math.PI}deg) translateY(-118px)`; el.style.opacity = o; });
   }
   anim(b, sp, crouch) {
     let name = crouch ? (sp > 0.2 ? 'crouch_walk' : 'crouch') : sp > 4.9 ? 'sprint' : sp > 2.6 ? 'run' : sp > 0.2 ? 'walk' : 'idle';
@@ -906,7 +812,7 @@ export class Shipment {
         this.roundOver(this.attack, 'The bomb went off');
       }
     }
-    this.hudUpdate(dt);
+    this.hudSound(dt); this.hudUpdate(dt);
   }
   rules(dt) {
     const mode = this.mode;
@@ -1042,3 +948,5 @@ export class Shipment {
   // (combat.js) the enemy, for the lock-on
   enemies() { return this.bots.filter(b => !b.dead && b.team !== this.me.team); }
 }
+// (v1.5.9) the soldiers' minds: cover, suppression, squad roles, senses (shipAI.js)
+Object.assign(Shipment.prototype, ShipAI, { SITES, PLANT, DEFUSE });
