@@ -288,7 +288,7 @@ export class RiggedPeople {
     // (v0.91) the jab as it's thrown, the guard between (a figure without Cal's clips)
     if(a.punchT>0 && slot.actions.punch && !slot.actions.bx_jab && slot.clip!=='punch')return {clip:'punch',scale:1.25,hold:true};
     if(a.fight && (slot.actions.bx_guard || slot.actions.guard) && (a.speedNow||0)<1.2 && slot.lock<=0)return {clip:slot.actions.bx_guard ? 'bx_guard' : 'guard',scale:1};   // (v0.91: on a moped or a motorbike, app.js)
-    if(a.pose==='ridestand')return {clip:R.idle,scale:1};
+    if(a.pose==='ridestand'||a.pose==='hang')return {clip:R.idle,scale:1};   // (v1.6.1 'hang': under a parachute, parachute.js)
     if (a.previewClip) return { clip: slot.actions[a.previewClip] ? a.previewClip : R.idle, scale: 1 };
     slot.lock = Math.max(0, slot.lock - dt);
     // Cancel idle fidget lock immediately if the character starts walking or running

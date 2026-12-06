@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { Parachute, wingPoint, pillow, topH, botH, brakeAt } from '../../../src/parachute.js';
+import { RiggedPeople, ROLES } from '../../../src/riggedPeople.js';
 
 function world() {
   const me = { x: 0, y: 600, z: 0 };
@@ -110,6 +111,20 @@ test('in a turn the canopy swings out with him to that side; the toggles pull it
   const pos = P.c.cm.g.attributes.position.array, base = P.c.cm.base, M = P.c.cm.meta;
   let te = 0; for (const i of P.c.cm.aft) if (M[i * 3 + 1] > 0.99) te = Math.max(te, base[i * 3 + 1] - pos[i * 3 + 1]);
   assert.ok(te > 0.4, `the trailing edge pulled ${te.toFixed(2)} m down`);
+});
+
+test('hanging under the canopy he is not running: his idle clip at 10 m/s, his legs posed on it', () => {
+  const G = world(), P = new Parachute(G), a = G.brothers.actor[0];
+  P.start({ x: 0, y: 600, z: 0 }, new THREE.Vector3(40, 0, 0), 0, 'plane');
+  step(P, 60, input()); P.control(1 / 60, input(0, 0, true)); step(P, 120, input());
+  assert.equal(a.pose, 'hang'); assert.equal(a.act, null);
+  // the clip the rig picks for him, going along at the canopy's 10 m/s (it ran before: his speed over the ground)
+  const R = new RiggedPeople(new THREE.Group()), C = ROLES.cal;
+  const slot = { actions: Object.fromEntries(C.clips.map(c => [c, {}])), lock: 0, still: 0 };
+  let pick; for (let i = 0; i < 5; i++) { a.x += 10 / 60; pick = R.choose(slot, a, C, 1 / 60); }
+  assert.equal(pick.clip, C.idle);
+  a.pose = 'walk'; for (let i = 0; i < 5; i++) { a.x += 10 / 60; pick = R.choose(slot, a, C, 1 / 60); }
+  assert.notEqual(pick.clip, C.idle, '(walking that fast, he runs)');
 });
 
 test('landed: the canopy comes down and is packed away, the container with it', () => {

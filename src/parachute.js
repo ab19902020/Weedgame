@@ -17,6 +17,13 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerpA = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+// a bone turned about an axis in the world, on top of its clip
+function turnBone(bone, axis, ang) {
+  if (!bone?.parent || Math.abs(ang) < 1e-4) return;
+  bone.parent.getWorldQuaternion(_q1); _q2.setFromAxisAngle(axis, ang);
+  bone.quaternion.premultiply(_q3.copy(_q1).invert().multiply(_q2).multiply(_q1));
+}
 
 // ---------------------------------------------------------------- (v1.6.1) the rig, as a real one is
 // A seven-cell ram-air canopy: a wing 9 m across and 3.2 m front to back, arched across its span, its cells pillowed
@@ -257,7 +264,7 @@ export class Parachute {
     const G = this.G, B = G.brothers, me = B.me, a = B.actor[B.active], C = this.c;
     if (a && this.state) {
       a.visible = true; a.x = me.x; a.y = me.y; a.z = me.z; a.heading = this.h; a.speed = 0; a.speedNow = 0; a.gaitSpeed = 0; a.running = false; a.t += dt;
-      a.pose = 'idle';
+      a.pose = this.state === 'canopy' ? 'hang' : 'idle';   // (riggedPeople: his idle clip, however fast he's going)
       a.tiltX = 0; a.bank = this.state === 'canopy' ? this.bank : 0;
     }
     if (!C) return;
@@ -278,7 +285,8 @@ export class Parachute {
   rig(slot, a, arms) {
     if (!this.c || !(this.state || this.drop) || a.id !== 'brother' + this.G.brothers.active) return;
     const g = n => slot.body.getObjectByName(n);
-    const K = slot.chute ||= { cl: g('L_Clavicle'), cr: g('R_Clavicle'), ul: g('L_Upperarm'), ur: g('R_Upperarm'), nk: g('Neck'), s2: g('Spine02'), hp: g('Hips') };
+    const K = slot.chute ||= { cl: g('L_Clavicle'), cr: g('R_Clavicle'), ul: g('L_Upperarm'), ur: g('R_Upperarm'), nk: g('Neck'), s2: g('Spine02'), hp: g('Hips'),
+      leg: [[g('LeftUpLeg'), g('LeftLeg'), g('LeftFoot')], [g('RightUpLeg'), g('RightLeg'), g('RightFoot')]] };
     if (!(K.cl && K.cr && K.ul && K.ur && K.nk && K.s2 && K.hp)) return;
     slot.root.updateMatrixWorld(true);
     this.place(K, arms?.ok ? arms : null, slot);
@@ -300,6 +308,17 @@ export class Parachute {
       // (the three-rings: on the harness's main lift web, between the collarbone and the shoulder, a little up)
       t.hl.lerp(t.cl, 0.45).addScaledVector(t.bu, 0.05).addScaledVector(t.bk, 0.02);
       t.hr.lerp(t.cr, 0.45).addScaledVector(t.bu, 0.05).addScaledVector(t.bk, 0.02);
+      // hanging in the harness: his legs down from the leg straps, a little bent at the hip and the knee, the feet
+      // hanging, swinging a little; brought up in front of him in the flare, ready for the ground
+      if (st === 'canopy') {
+        const w = Math.min(1, this.open * 1.6), fl = this.flare, sw = Math.sin(this.t * 1.3) * 0.05;
+        for (let q = 0; q < 2; q++) {
+          const [th, sh, ft] = K.leg[q], k = q ? 0.82 : 1;
+          turnBone(th, t.br, w * ((0.34 + 0.42 * fl) * k + sw));
+          turnBone(sh, t.br, -w * (0.52 + 0.12 * fl) * k);
+          turnBone(ft, t.br, -w * 0.4);
+        }
+      }
     } else {
       t.bu.copy(t.up); t.br.copy(t.rt); t.bk.copy(t.f).negate();
       t.sp.set(me.x, me.y, me.z).addScaledVector(t.up, 1.28);
@@ -308,7 +327,7 @@ export class Parachute {
     }
     // the container, on his upper back
     const cg = C.cg;
-    if (st || this.drop) { cg.visible = true; cg.position.copy(t.sp).addScaledVector(t.bk, 0.15).addScaledVector(t.bu, 0.03); _m.makeBasis(t.br, t.bu, t.bk); cg.quaternion.setFromRotationMatrix(_m); }
+    if (st || this.drop) { cg.visible = true; cg.position.copy(t.sp).addScaledVector(t.bk, 0.15).addScaledVector(t.bu, -0.03); _m.makeBasis(t.br, t.bu, t.bk); cg.quaternion.setFromRotationMatrix(_m); }
     if (st !== 'canopy' && !this.drop) { C.grp.visible = false; C.pc.visible = false; C.strips.hide(); return; }
     const S = C.strips, cam = G.camera;
     S.begin(cam.position, 2 * Math.tan((cam.fov || 60) * Math.PI / 360) / Math.max(240, (typeof innerHeight !== 'undefined' ? innerHeight : 720)));
