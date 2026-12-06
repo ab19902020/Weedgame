@@ -75,7 +75,17 @@ export class Wreckage {
   raze(h, k) {
     const G = this.G, T = G.tiles, f = h.f, ht = h.top - h.base;
     let set = T.razed.get(h.P); if (!set) T.razed.set(h.P, set = new Set()); set.add(h.s);
-    const R = { P: h.P, s: h.s, f, base: h.base, top: h.top, pile: this.pile(f, h.base, ht), t: 0 };
+    // (a building can be more than one footprint: a back extension, a porch, a garage on the side; every one inside
+    // the flattened area goes with it)
+    const extra = [];
+    T.buildingsNear(f.cx, f.cz, Math.max(f.hx, f.hz) + 2, (P, s, n, top) => {
+      if (n < 3 || top > h.top + 1.5) return;
+      let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += P[(s + i) * 2]; mz += P[(s + i) * 2 + 1]; } mx /= n; mz /= n;
+      const dx = mx - f.cx, dz = mz - f.cz;
+      if (Math.abs(dx * f.ax + dz * f.az) < f.hx + 0.3 && Math.abs(-dx * f.az + dz * f.ax) < f.hz + 0.3) extra.push([P, s]);
+    });
+    for (const [P, s] of extra) { let q = T.razed.get(P); if (!q) T.razed.set(P, q = new Set()); q.add(s); }
+    const R = { P: h.P, s: h.s, extra, f, base: h.base, top: h.top, pile: this.pile(f, h.base, ht), t: 0 };
     this.razed.push(R);
     while (this.razed.length > 6) this.clear(this.razed.shift());
     // the dust: it comes down in a cloud that rolls out over the street, the brick and the timber thrown out
@@ -123,6 +133,7 @@ export class Wreckage {
   }
   clear(R) {
     this.G.tiles.razed.get(R.P)?.delete(R.s);
+    for (const [P, s] of R.extra || []) this.G.tiles.razed.get(P)?.delete(s);
     if (R.pile) { this.G.scene.remove(R.pile); R.pile.dispose(); }
     this.slots();
   }
