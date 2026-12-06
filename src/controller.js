@@ -290,15 +290,14 @@ export class Controller {
   }
   // the weapon wheel: whichever weapon the stick points at lights up; letting go of L1 (or Cross) takes it
   wheel(tap, up, axis, buttons) {
-    const G = this.G, H = G.hud, ring = H.el('wheel').querySelector('.ring'), btns = [...ring.querySelectorAll('button')];
+    const G = this.G, H = G.hud, ring = H.el('wpnWheel').querySelector('.ring'), btns = [...ring.querySelectorAll('button')];
     let x = axis(2), y = axis(3); if (Math.hypot(x, y) < 0.5) { x = axis(0); y = axis(1); }
     if (Math.hypot(x, y) > 0.5) {
       const a = Math.atan2(y, x), r = ring.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       let best = null, bd = 9;
       for (const b of btns) { const q = b.getBoundingClientRect(), ba = Math.atan2(q.top + q.height / 2 - cy, q.left + q.width / 2 - cx), d = Math.abs(Math.atan2(Math.sin(ba - a), Math.cos(ba - a))); if (d < bd) { bd = d; best = b; } }
       if (best && best !== this.wheelPick) {
-        this.wheelPick = best; btns.forEach(b => b.classList.toggle('on', b === best));
-        H.el('wheel').querySelector('.wName').textContent = best.querySelector('b').textContent; G.haptics?.tick();
+        this.wheelPick = best; H.wheelFocus(best); G.haptics?.tick();
       }
     }
     const take = () => { if (this.wheelPick) { G.combat?.select(this.wheelPick.dataset.k || null); G.haptics?.select(); } H.toggleWheel(false); this.wheelPick = null; };

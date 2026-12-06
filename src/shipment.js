@@ -719,6 +719,15 @@ export class Shipment {
     if (e === this.me) this.hurtMe(dmg, b);
     else { G.combat.fx.puff(_v.set(e.x, ty, e.z), _w.set(-_d.x, 0.3, -_d.z), [0.42, 0.02, 0.02], 0.8, 0.05, 0.3, 0.5); this.damage(e, dmg, b, head); }
   }
+  // (v1.6.0) an explosion of yours (a sticky bomb, the drone's bomb, a grenade, a rocket): the enemy caught in it
+  blast(pos, radius, dmg) {
+    if (!this.active) return;
+    for (const b of this.bots) {
+      if (b.dead || b.team === this.me.team) continue;
+      const d = Math.hypot(b.x - pos.x, this.gy + 1 - pos.y, b.z - pos.z); if (d > radius) continue;
+      this.damage(b, dmg * (1 - d / radius) * 1.1 + 25, this.me, false);
+    }
+  }
   // (v1.5.9) is e's lower half behind something, seen from the shooter?
   coverFor(e, b) { return !this.grid.sight(b.u, b.v, 1.5, e.u, e.v, 0.6); }
   // (v1.5.9) an enemy's shot you heard: a marker round the crosshair points at it (if he's off the screen)

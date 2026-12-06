@@ -21,6 +21,7 @@ const ICON = {
   home: svg('<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/>'),
   cam: svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>'),
   mode: svg('<path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.2"/>'),
+  bomb: svg('<circle cx="11" cy="14" r="6"/><path d="M15 10l3-3M17 5l2-2M20 7l2-1M18 3l1 2"/>'),
   view: svg('<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   exit: svg('<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>'),
 };
@@ -42,7 +43,7 @@ export class DroneHud {
       <div class="dZone l"></div><div class="dZone r"></div>
       <div class="dStick l rest"><i></i></div><div class="dStick r rest"><i></i></div>
       <div class="dTop">
-        <button data-d="rth">${ICON.home}<b>Home</b></button><button data-d="cam">${ICON.cam}<b>Camera</b></button><button data-d="mode">${ICON.mode}<b>Mode</b></button><button data-d="view">${ICON.view}<b>View</b></button><button data-d="exit">${ICON.exit}<b>Exit</b></button>
+        <button data-d="rth">${ICON.home}<b>Home</b></button><button data-d="cam">${ICON.cam}<b>Camera</b></button><button data-d="mode">${ICON.mode}<b>Mode</b></button><button data-d="view">${ICON.view}<b>View</b></button><button data-d="bomb" class="dBomb">${ICON.bomb}<b>Bomb <i>3</i></b></button><button data-d="exit">${ICON.exit}<b>Exit</b></button>
       </div>
       <button class="dTO" data-d="to">${ICON.up}<span>Take off</span></button>
       <div class="dGimbal"><div class="track"><i></i></div><b>Tilt</b></div>
@@ -85,10 +86,12 @@ export class DroneHud {
     else if (a === 'mode') { D.cycleMode(1); G.hud?.toast?.(`${D.mode} mode${D.mode === 'MANUAL' ? ' · full acro: nothing levels it' : D.mode === 'SPORT' ? ' · fast' : D.mode === 'CINE' ? ' · slow and smooth' : ''}`, 1.8); }
     else if (a === 'view') D.cycleView();
     else if (a === 'exit') D.exit();
+    else if (a === 'bomb') D.dropBomb();
   }
   key(code) {
     if (code === 'Space') this.act('to'); else if (code === 'KeyR') this.act('rth'); else if (code === 'KeyT') this.act('cam');
     else if (code === 'KeyM') this.act('mode'); else if (code === 'KeyV') this.act('view'); else if (code === 'KeyG' || code === 'Escape') this.act('exit');
+    else if (code === 'KeyB' || code === 'KeyF') this.act('bomb');
   }
   gimbalAt(y) { const r = this.gimbalEl.querySelector('.track').getBoundingClientRect(), t = clamp((y - r.top) / r.height, 0, 1); this.D.gimbalWant = (25 - t * 115) * Math.PI / 180; }
   // ---------------------------------------------------------------- touch sticks
@@ -140,7 +143,8 @@ export class DroneHud {
     if (tap(3)) this.act('exit');          // Triangle: exit
     if (tap(4)) { D.cycleMode(-1); this.G.hud?.toast?.(D.mode + ' mode', 1.2); }   // L1 / R1: mode down / up
     if (tap(5)) { D.cycleMode(1); this.G.hud?.toast?.(D.mode + ' mode', 1.2); }
-    if (tap(14) || tap(15)) this.act('view'); // D-pad left / right: view
+    if (tap(14)) this.act('view');           // D-pad left: view
+    if (tap(15) || tap(10)) this.act('bomb'); // D-pad right / L3: drop a bomb (v1.6.0)
     if (tap(12)) D.gimbalWant = 0; if (tap(13)) D.gimbalWant = -Math.PI / 2;      // D-pad up / down: level / straight down
     if (tap(11)) D.gimbalWant = -12 * Math.PI / 180;                              // R3: back to the usual tilt
     // a light buzz in the hands at high throttle, a thump on a bump or crash
@@ -158,6 +162,8 @@ export class DroneHud {
     // pad input is cleared each frame unless the controller sets it
     if (!G.padActive || !D.active) { this.pad.lx = this.pad.ly = this.pad.rx = this.pad.ry = this.pad.gimbal = 0; }
     if (!D.active) { D.events.length = 0; return; }
+    if (!this.bombEl) { this.bombEl = this.el.querySelector('.dBomb'); this.bombN = this.bombEl?.querySelector('i'); }
+    if (this.bombN && this.bombN.textContent !== String(D.bombs ?? 0)) { this.bombN.textContent = String(D.bombs ?? 0); this.bombEl.classList.toggle('empty', !(D.bombs > 0)); }
     const label = D.state === 'flying' ? 'Land' : D.state === 'crashed' ? (D.up.y < 0.3 ? 'Flip over' : 'Take off') : 'Take off';
     if (label !== this._label) { this._label = label; this.toBtn.innerHTML = `${label === 'Land' ? ICON.down : ICON.up}<span>${label}</span>`; }
     this.toBtn.classList.toggle('dim', D.state === 'ditched');

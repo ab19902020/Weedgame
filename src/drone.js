@@ -101,6 +101,7 @@ export class Drone {
     // facing where the brother faces
     this.q.setFromAxisAngle(YAXIS, -me.heading - Math.PI / 2); this.yawWant = this.yaw;
     this.home.copy(this.p); this.state = 'landed'; this.armed = false; this.T = this.Tcmd = 0; this.rth = null;
+    this.bombs = this.streak ? 2 : 3; this.bombT = 0;   // (v1.6.0) bombs under the belly
     this.battery = k.battery ?? 1; this.flightT = 0; this.maxAlt = 0; this.crashT = 0; this.turtleT = 0;
     this.gimbal = this.gimbalWant = -12 * DEG; this.windI.set(0, 0);
     this.ensureModel(); this.model.visible = true;
@@ -108,6 +109,18 @@ export class Drone {
     this.camSaved = { fov: G.camera.fov, near: G.camera.near, far: G.camera.far };
     this.emit('deploy');
     G.hud?.toast?.(`${me.short} sets the Kestrel down · ${this.mode} mode · Take off when ready`, 3.5);
+    return true;
+  }
+  // (v1.6.0) let go of a bomb: it falls from under the drone with the drone's own speed, and goes off on whatever it hits
+  dropBomb() {
+    const G = this.G;
+    if (!this.active || this.state !== 'flying') { G.hud?.toast?.('Take off first: the bomb drops from the air', 1.6); return false; }
+    if (!(this.bombs > 0)) { G.hud?.toast?.('No bombs left', 1.4); return false; }
+    if (G.time - (this.bombT || -9) < 0.6) return false;
+    this.bombT = G.time; this.bombs--;
+    G.combat?.dropBomb?.(this.p.clone().add(new THREE.Vector3(0, -0.14, 0)), this.v.clone().add(new THREE.Vector3(0, -1, 0)));
+    G.haptics?.select?.();
+    G.hud?.toast?.(this.bombs ? `Bomb away · ${this.bombs} left` : 'Bomb away · that was the last', 1.4);
     return true;
   }
   // back to the brother. Landed near him: packed away at once. In the air: it flies itself home (press again to

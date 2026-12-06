@@ -257,8 +257,9 @@ export class Combat {
       s.fistAim = aimNow; I.aimLatch = false;
     }
     this.targeting(i, dt, busy);
+    if (busy && me.vehicle && this.stickies(i) && I.consume('reload')) this.detonateSticky(i);   // (v1.6.0: set them off from the car)
     if (!busy) {
-      if (I.consume('reload')) this.reload(i);
+      if (I.consume('reload')) { if (this.stickies(i)) this.detonateSticky(i); else this.reload(i); }   // (v1.6.0: sticky bombs out: Reload sets them off)
       const w = this.weapon(i);
       // (v0.91) unarmed: a tap punches (the combo); held on, it winds up a heavy blow that lands on its own
       if (!w) {
@@ -576,7 +577,19 @@ export class Combat {
       dir.copy(target).sub(o).normalize();
     }
     const grp = new THREE.Group();
-    if (w.throwable) {
+    if (w.sticky) {
+      // (v1.6.0) a brick of plastic explosive, taped, a red light on its detonator
+      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.085), new THREE.MeshStandardNodeMaterial({ color: 0x6b6a4e, roughness: 0.8 }));
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.052, 0.02), new THREE.MeshStandardNodeMaterial({ color: 0x2a2a2a, roughness: 0.6 }));
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), new THREE.MeshBasicNodeMaterial({ color: 0xff2211 }));
+      led.position.set(0.035, 0.03, 0); grp.add(brick, tape, led);
+      grp.position.copy(o); G.scene.add(grp);
+      const vel = dir.clone().multiplyScalar(16).addScaledVector(UP, 3.6);
+      this.projectiles.push({ kind: 'sticky', mesh: grp, led, pos: o.clone(), vel, t: 0, radius: w.blastRadius || 10.5, dmg: w.damage || 320, shooter: i, stuck: null });
+      G.audio?.play?.('swing', o.x, o.y, o.z, 0.35);
+      s.recoil += 0.12; s.shotAt = G.time; if (i === B.active && B.firstPerson) this.fpKick(s, w);
+      if (i === B.active && this.stickies(i) === 1) G.hud?.toast?.('Sticky bomb placed · Reload (Circle / R / Detonate) sets them off', 3);
+    } else if (w.throwable) {
       // Frag grenade mesh with blinking red fuse LED
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardNodeMaterial({ color: 0x3b4d2b, roughness: 0.6, metalness: 0.25 }));
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), new THREE.MeshBasicNodeMaterial({ color: 0xff2211 }));
@@ -615,11 +628,13 @@ export class Combat {
     this.lastShotAt = G.time;
   }
   updateProjectiles(dt) {
+    this._projAt = this.G.time;
     if (!this.projectiles.length) return;
     const G = this.G;
     for (let k = this.projectiles.length - 1; k >= 0; k--) {
       const pr = this.projectiles[k];
       pr.t += dt;
+      if (pr.kind === 'sticky') { this.updateSticky(pr, dt); continue; }
       if (pr.kind === 'grenade') {
         pr.vel.y -= 14.5 * dt;
         const step = pr.vel.clone().multiplyScalar(dt);
@@ -647,6 +662,8 @@ export class Combat {
         }
       } else {
         // RPG rocket: straight high-speed flight + thick smoke trail + impact detonation
+        // ((v1.6.0) a drone's bomb: the same, but it falls)
+        if (pr.grav) { pr.vel.y -= 9.8 * dt; pr.mesh.lookAt(_e.copy(pr.pos).add(pr.vel)); }
         const dist = pr.vel.length() * dt;
         const dir = pr.vel.clone().normalize();
         const hit = this.trace(pr.pos, dir, dist + 0.45, pr.shooter);
@@ -662,12 +679,59 @@ export class Combat {
         pr.pos.addScaledVector(dir, dist);
         pr.mesh.position.copy(pr.pos);
         pr.smokeT -= dt;
-        if (pr.smokeT <= 0) {
+        if (pr.smokeT <= 0 && !pr.grav) {
           pr.smokeT = 0.025;
           this.fx.puff(pr.pos, dir.clone().multiplyScalar(-2.2), [0.82, 0.80, 0.76], 0.7, 0.14, 0.85, 0.9);
         }
       }
     }
+  }
+  // ---------------------------------------------------------------- (v1.6.0) sticky bombs
+  stickies(i = this.G.brothers.active) { let n = 0; for (const p of this.projectiles) if (p.kind === 'sticky' && p.shooter === i) n++; return n; }
+  updateSticky(pr, dt) {
+    const G = this.G;
+    pr.t += dt;
+    if (pr.led) pr.led.visible = Math.floor(pr.t * (pr.stuck ? 1.6 : 6)) % 2 === 0;
+    const S = pr.stuck;
+    if (S) {
+      // riding along on whatever it stuck to
+      if (S.v) { const v = S.v; if (v.gone || v.dead) { pr.stuck = { at: pr.pos.clone() }; return; } const c = Math.cos(v.heading || 0), sn = Math.sin(v.heading || 0); pr.pos.set(v.x + S.lx * c - S.lz * sn, (v.y || 0) + S.ly, v.z + S.lx * sn + S.lz * c); }
+      else if (S.ped) { const p = S.ped; if (p.gone) { pr.stuck = { at: pr.pos.clone() }; return; } pr.pos.set(p.x + S.lx, (p.y || 0) + S.ly, p.z + S.lz); }
+      pr.mesh.position.copy(pr.pos); return;
+    }
+    pr.vel.y -= 14.5 * dt;
+    const L = pr.vel.length() * dt, dir = _e.copy(pr.vel).normalize().clone();
+    const hit = this.trace(pr.pos, dir, L + 0.08, pr.shooter);
+    const gy = G.tiles.ground(pr.pos.x, pr.pos.z, pr.pos.y + 0.4);
+    if (hit.kind !== 'none' && hit.p) {
+      pr.pos.copy(hit.p).addScaledVector(dir, -0.04);
+      if (hit.kind === 'car' && hit.v) { const v = hit.v, c = Math.cos(-(v.heading || 0)), sn = Math.sin(-(v.heading || 0)), dx = pr.pos.x - v.x, dz = pr.pos.z - v.z; pr.stuck = { v, lx: dx * c - dz * sn, lz: dx * sn + dz * c, ly: pr.pos.y - (v.y || 0) }; }
+      else if (hit.kind === 'ped' && hit.ped && !hit.indoor) { const p = hit.ped; pr.stuck = { ped: p, lx: pr.pos.x - p.x, ly: pr.pos.y - (p.y || 0), lz: pr.pos.z - p.z }; }
+      else pr.stuck = { at: pr.pos.clone() };
+      G.audio?.tap?.('tile', 0.18, 2.2);
+    } else if (gy != null && pr.pos.y + pr.vel.y * dt <= gy + 0.03) { pr.pos.set(pr.pos.x + pr.vel.x * dt, gy + 0.03, pr.pos.z + pr.vel.z * dt); pr.stuck = { at: pr.pos.clone() }; G.audio?.tap?.('tile', 0.18, 2.2); }
+    else pr.pos.addScaledVector(pr.vel, dt);
+    pr.mesh.position.copy(pr.pos); pr.mesh.rotation.x += dt * 9;
+  }
+  detonateSticky(i = this.G.brothers.active) {
+    let k = 0;
+    for (let n = this.projectiles.length - 1; n >= 0; n--) {
+      const pr = this.projectiles[n]; if (pr.kind !== 'sticky' || pr.shooter !== i) continue;
+      this.projectiles.splice(n, 1);
+      setTimeout(() => { this.detonate(pr.pos, pr.radius, pr.dmg); this.G.scene.remove(pr.mesh); }, 60 + k++ * 110);
+    }
+    if (k) { this.G.audio?.tap?.('tile', 0.3, 3.4); this.G.haptics?.select?.(); }
+  }
+  // (v1.6.0) a bomb dropped from the drone: falls, goes off on whatever it hits
+  dropBomb(o, v) {
+    const G = this.G, grp = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.1, 4, 8), new THREE.MeshStandardNodeMaterial({ color: 0x3a4030, roughness: 0.5, metalness: 0.4 }));
+    body.rotation.x = Math.PI / 2; grp.add(body);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.004, 0.04), new THREE.MeshStandardNodeMaterial({ color: 0x222222 })); fin.position.z = -0.08; grp.add(fin);
+    const fin2 = fin.clone(); fin2.rotation.z = Math.PI / 2; grp.add(fin2);
+    grp.position.copy(o); G.scene.add(grp);
+    this.projectiles.push({ kind: 'rpg', grav: true, mesh: grp, pos: o.clone(), vel: v.clone(), life: 25, t: 0, smokeT: 0, radius: 9.5, dmg: 300, shooter: G.brothers.active });
+    G.audio?.tap?.('tile', 0.2, 2.8);
   }
   updateAircraftCrashes(dt) {
     if (!(dt > 0) || !this.aircraftCrashes?.length) return;
@@ -692,6 +756,7 @@ export class Combat {
     G.buildingDamage?.blast?.(pos.x, pos.y, pos.z, Math.min(1.2, dmg / 360));
     { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null && Math.abs(pos.y - gy0) < radius) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
     this.fx.flash(pos, UP, 2.4);
+    G.shipment?.blast?.(pos, radius, dmg);   // (v1.6.0: the soldiers in Shipment)
     for (let k = 0; k < 6; k++) {
       const a = k * 1.05 + Math.random() * 0.4;
       const v = new THREE.Vector3(Math.cos(a) * (2.5 + Math.random() * 3), 2.5 + Math.random() * 4.5, Math.sin(a) * (2.5 + Math.random() * 3));

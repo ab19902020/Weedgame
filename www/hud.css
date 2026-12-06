@@ -240,15 +240,33 @@ body.mxOn #toast{bottom:auto;top:calc(96px + env(safe-area-inset-top));max-width
 #btns #bHit.fire{background:radial-gradient(circle at 50% 30%,#7a2a22e6,#3a120ee6 75%);border-color:#ff9a7a}
 #ammo{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*24px);bottom:calc(var(--u)*178px);background:#0d1512d0;color:#fcf5db;border:1px solid #6d8a7d;border-radius:12px;padding:3px 10px;font:700 13px system-ui;font-variant-numeric:tabular-nums;pointer-events:none}
 #ammo.empty{color:#ff9a7a;border-color:#ff9a7a}
-#wheel{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:radial-gradient(circle,#0008 0,#000a 70%);pointer-events:auto}
-#wheel[hidden]{display:none}
-#wheel .ring{position:relative;width:min(78vh,78vw,420px);height:min(78vh,78vw,420px);border-radius:50%;background:radial-gradient(circle,#10201ae0 0 30%,#0c1813d8 31% 70%,#0000 71%);border:2px solid #6d8a7d66}
-#wheel .ring button{position:absolute;transform:translate(-50%,-50%);width:22%;height:22%;border-radius:50%;border:1px solid #6d8a7d;background:#17332ce8;color:#fcf5db;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:600 9px system-ui;padding:2px;touch-action:none}
-#wheel .ring button svg{width:58%;height:40%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-#wheel .ring button b{font-size:8.5px;line-height:1.05;text-align:center;max-width:95%}
-#wheel .ring button em{position:absolute;top:4px;right:9px;font:700 8px system-ui;opacity:.6;font-style:normal}
-#wheel .ring button.on{background:#2f7a5aee;border-color:#9de8b5;box-shadow:0 0 0 3px #9de8b544}
-#wheel .wName{position:absolute;color:#fcf5db;font:700 16px system-ui;text-shadow:0 1px 4px #000;pointer-events:none}
+/* (v1.6.0) the weapon wheel: centred on the screen, slices round a hub */
+#wpnWheel{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:radial-gradient(circle at 50% 50%,#0007 0,#000c 75%);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);pointer-events:auto;animation:wpnIn .14s ease-out}
+#wpnWheel[hidden]{display:none}
+@keyframes wpnIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+#wpnWheel .ring{--at:0deg;--band:radial-gradient(circle closest-side,#0000 0 50%,#000 50.5% 99%,#0000 99.5%);position:relative;width:min(86vmin,520px);height:min(86vmin,520px);border-radius:50%;touch-action:none}
+#wpnWheel .ring::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from calc(var(--slice) / -2),#ffffff26 0 .7deg,#0000 .7deg var(--slice)),radial-gradient(circle closest-side,#0d1714ea 0 88%,#09110ff2 88% 100%);
+  -webkit-mask:var(--band);mask:var(--band);box-shadow:0 10px 40px #000a}
+#wpnWheel .ring::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 2px #9de8b533;pointer-events:none}
+#wpnWheel .wedge{position:absolute;inset:0;border-radius:50%;pointer-events:none;transform:rotate(var(--at));transition:transform .12s ease-out;
+  background:conic-gradient(from calc(var(--slice) / -2),#4fd69a 0 var(--slice),#0000 var(--slice));opacity:.34;-webkit-mask:var(--band);mask:var(--band)}
+#wpnWheel .ring button{position:absolute;transform:translate(-50%,-50%);width:14%;height:14%;border-radius:14px;border:0;background:none;color:#e7f2ea;display:grid;place-items:center;padding:0;touch-action:none;transition:transform .1s,color .1s}
+#wpnWheel .ring button svg{width:70%;height:70%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #000)}
+#wpnWheel .ring button em{position:absolute;bottom:-2px;right:2px;font:700 9px system-ui;opacity:.5;font-style:normal}
+#wpnWheel .ring button.on{color:#fff;transform:translate(-50%,-50%) scale(1.22)}
+#wpnWheel .ring button.on svg{stroke:#b6ffd6;filter:drop-shadow(0 0 6px #4fd69a)}
+#wpnWheel .hub{position:absolute;left:50%;top:50%;width:46%;height:46%;transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;pointer-events:none;
+  background:radial-gradient(circle,#13231ef2 0 60%,#0d1714f0 61% 100%);box-shadow:0 0 0 2px #9de8b555,0 8px 30px #0009}
+#wpnWheel .wSlot{font:700 10px system-ui;letter-spacing:.16em;text-transform:uppercase;color:#7fd6a8}
+#wpnWheel .wName{margin:0;font:800 clamp(15px,3.4vmin,22px) system-ui;color:#fcf5db;text-shadow:0 1px 4px #000;max-width:88%}
+#wpnWheel .wHint{font:500 11px system-ui;color:#c9d6cd;opacity:.85;max-width:80%}
+#bDetonate{position:fixed;right:calc(max(14px,env(safe-area-inset-right)) + 120px);bottom:calc(var(--u,1px)*232px);z-index:7;padding:9px 14px;border-radius:12px;border:2px solid #ff7a5a;background:linear-gradient(#b3261ee8,#6e120ce8);color:#fff;font:800 13px system-ui;letter-spacing:.08em;box-shadow:0 0 14px #ff3a1a66;pointer-events:auto;animation:detPulse 1s infinite}
+#bDetonate i{font-style:normal;background:#0006;border-radius:8px;padding:0 6px;margin-left:4px}
+#bDetonate[hidden]{display:none}
+@keyframes detPulse{50%{box-shadow:0 0 22px #ff3a1aaa}}
+#droneHud .dBomb b i{font-style:normal;color:#ffb36b}
+#droneHud .dBomb.empty{opacity:.4}
 
 /* aiming (v0.33): the Aim button left of Fire, Next while locked on, and the reticle */
 #bAim{right:calc(max(14px,env(safe-area-inset-right)) + var(--u)*168px);bottom:calc(var(--u)*156px)}

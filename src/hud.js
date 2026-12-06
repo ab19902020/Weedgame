@@ -33,6 +33,7 @@ const ICON = {
   rifle: svg('<path d="M1 10h4l1-2h12v2h5v2H17l-2 1v3h-2l-1-3H8l-2 3H3l1-3H1z"/>'),
   shotgun: svg('<path d="M1 10h5l1-1h15v2.5H8l-1 1.5H4l-1 3H1zM9 11.5v2.5h6"/>'),
   sniper: svg('<path d="M1 11h4l1-2h12v2h5v1.5H17l-2 1v3h-2l-1-3H8l-2 3H3l1-3H1zM8 5h8v3H8z"/>'),
+  sticky: svg('<rect x="3" y="8" width="14" height="9" rx="1.5"/><path d="M7 8v9M13 8v9M17 11h2.5l1.5-2M17 14h3"/><circle cx="10" cy="5.5" r="1.4" fill="currentColor"/>'),
   grenade: svg('<path d="M10 4h4v2h1.5l1 2H15a5.5 5.5 0 1 1-6 0H7.5l1-2H10V4zm4.5 1.5l2.5 1.5-1 1.5-2-1.2z"/>'),
   rpg: svg('<path d="M1 10.5h3l1.5-1h10l3.5-2 3.5 3.5-3.5 3.5-3.5-2h-4l-1 3.5h-2l.6-3.5H5.5l-1.5-1H1z"/>'),
   knife: svg('<path d="M3 15l12-9c2-1.3 4.5-.5 5.5.5L8 16zM8 16l-3 3-2-2 2-2"/>'),
@@ -88,7 +89,7 @@ export class Hud {
         </div>
         <div class="arrows" hidden><div id="sLeft" class="arrow" role="button" aria-label="Steer left">${ICON.left}</div><div id="sRight" class="arrow" role="button" aria-label="Steer right">${ICON.right}</div></div>
       </div>
-      <div id="wheel" hidden><div class="ring"></div><p class="wName"></p></div>
+      <div id="wpnWheel" hidden><div class="ring"><i class="wedge"></i><div class="hub"><small class="wSlot"></small><p class="wName"></p><span class="wHint"></span></div></div></div><button id="bDetonate" hidden>DETONATE <i></i></button>
       <div id="speedo" hidden><b>0</b><small>MPH</small><i></i></div>
       <div id="map" hidden><canvas id="mapC"></canvas><div class="maptools"><div class="atlasTitle">Berkshire <em>Road Atlas</em></div><button id="mClose">Close</button></div>
       <div class="atlasPlaces"><button id="mLegendBtn" aria-pressed="false">Legend</button><button id="mFit" hidden>Route</button><button id="mIsland">Island</button><button id="mMe">Locate</button><button id="mOut" aria-label="Zoom out">−</button><button id="mIn" aria-label="Zoom in">+</button></div>
@@ -198,19 +199,40 @@ export class Hud {
   // ------------------------------------------------------------------ per frame
   // ---------------------------------------------------------------- weapon wheel (combat.js)
   buildWheel() {
-    const ring = this.el('wheel').querySelector('.ring'), G = this.G;
-    {
-      const items = [{ key: null, name: 'Fists', icon: 'fist' }, ...WEAPONS];
-      ring.innerHTML = items.map((w, k) => {
-        const a = (k / items.length) * Math.PI * 2 - Math.PI / 2, r = 41;
-        return `<button data-k="${w.key ?? ''}" style="left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%">${ICON[w.icon] || ICON.gun}<b>${w.name}</b><em>${k}</em></button>`;
-      }).join('');
-      ring.querySelectorAll('button').forEach(b => {
-        b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); G.combat?.select(b.dataset.k || null); this.toggleWheel(false); });
-        b.addEventListener('pointerenter', () => { this.el('wheel').querySelector('.wName').textContent = b.querySelector('b').textContent; });
-      });
-    }
-    this.el('wheel').addEventListener('pointerdown', e => { if (e.target.id === 'wheel') this.toggleWheel(false); });
+    { const dB = this.el('bDetonate'); if (dB && !dB._wired) { dB._wired = true; dB.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.G.combat?.detonateSticky?.(); }); } }
+    // (v1.6.0) the weapon wheel: centred, a ring of slices with the weapon's icon on each, a lit wedge pointing at the
+    // one you're on, its name in the hub
+    const wh = this.el('wpnWheel'), ring = wh.querySelector('.ring'), G = this.G;
+    const items = [{ key: null, name: 'Fists', icon: 'fist' }, ...WEAPONS], n = items.length;
+    ring.style.setProperty('--n', n); ring.style.setProperty('--slice', (360 / n) + 'deg');
+    ring.querySelectorAll('button').forEach(b => b.remove());
+    items.forEach((w, k) => {
+      const deg = (k / n) * 360, a = deg * Math.PI / 180 - Math.PI / 2, r = 37.5;
+      const b = document.createElement('button');
+      b.dataset.k = w.key ?? ''; b.dataset.deg = deg; b.style.left = (50 + Math.cos(a) * r) + '%'; b.style.top = (50 + Math.sin(a) * r) + '%';
+      b.innerHTML = `${ICON[w.icon] || ICON.gun}<em>${k}</em>`; b.dataset.name = w.name;
+      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); G.combat?.select(b.dataset.k || null); this.toggleWheel(false); });
+      b.addEventListener('pointerenter', () => this.wheelFocus(b));
+      ring.append(b);
+    });
+    // a finger dragged round the ring picks by angle
+    ring.addEventListener('pointermove', e => {
+      const r = ring.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+      if (Math.hypot(x, y) < r.width * 0.18) return;
+      const deg = ((Math.atan2(y, x) * 180 / Math.PI + 90) % 360 + 360) % 360, k = Math.round(deg / (360 / n)) % n;
+      this.wheelFocus(ring.querySelectorAll('button')[k]);
+    });
+    wh.addEventListener('pointerdown', e => { if (e.target === wh) this.toggleWheel(false); });
+  }
+  wheelFocus(b) {
+    if (!b || b === this._wFocus) return; this._wFocus = b;
+    const wh = this.el('wpnWheel'), ring = wh.querySelector('.ring');
+    ring.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    ring.style.setProperty('--at', b.dataset.deg + 'deg');
+    const w = b.dataset.k ? BY_KEY[b.dataset.k] : null;
+    wh.querySelector('.wName').textContent = b.dataset.name;
+    wh.querySelector('.wSlot').textContent = !w ? 'Melee' : w.sticky ? 'Explosive · remote' : w.throwable ? 'Throwable' : w.launcher ? 'Heavy' : w.melee ? 'Melee' : w.automatic ? 'Automatic' : 'Firearm';
+    wh.querySelector('.wHint').textContent = !w ? 'Tap to punch · hold for a heavy blow' : w.sticky ? 'Throw it on · Reload sets them all off' : w.melee ? 'Close quarters' : `${w.mag} per ${w.throwable ? 'carry' : 'mag'}${w.damage ? ' · dmg ' + w.damage : ''}`;
   }
   // (v0.90) Dead Eye: a red mark on the head of each person in front of you (the nearest eight within 60 m, in view)
   deadEyeMarks(on) {
@@ -234,10 +256,10 @@ export class Hud {
     }
     for (let i = n; i < marks.length; i++) if (!marks[i].hidden) marks[i].hidden = true;
   }
-  toggleWheel(open = this.el('wheel').hidden) {
-    const el = this.el('wheel'); if (this.G.brothers.me.vehicle) open = false;
-    el.hidden = !open; this.wheelOpen = open;
-    if (open) { const k = this.G.brothers.me.weapon || ''; el.querySelectorAll('.ring button').forEach(b => b.classList.toggle('on', b.dataset.k === k)); el.querySelector('.wName').textContent = this.G.combat?.status()?.name || 'Fists'; }
+  toggleWheel(open = this.el('wpnWheel').hidden) {
+    const el = this.el('wpnWheel'); if (this.G.brothers.me.vehicle) open = false;
+    el.hidden = !open; this.wheelOpen = open; document.body.classList.toggle('wheel-open', open);
+    if (open) { const k = this.G.brothers.me.weapon || ''; this._wFocus = null; this.wheelFocus([...el.querySelectorAll('.ring button')].find(b => b.dataset.k === k)); }
   }
   weaponChanged() {
     const st = this.G.combat?.status(), hit = this.el('bHit');
@@ -384,6 +406,8 @@ export class Hud {
     }
     { const st = this.G.combat?.status(), h = drive || ride || !(st && !st.melee), a = this.el('bAim'); if (a.hidden !== h) a.hidden = h; }
     if(drive||ride)this.el('ammo').hidden=true; else this.updateAmmo();
+    { const nS=(!ride&&!G.drone?.active)?(G.combat?.stickies?.()||0):0, dB=this.el('bDetonate');   // (v1.6.0) sticky bombs out: the Detonate button
+      if(dB._n!==nS){dB._n=nS;dB.hidden=!nS;dB.querySelector('i').textContent=nS;} }
     if(drive!==this._wasDriving){this._wasDriving=drive;if(drive&&steer==='Tilt')I.calibrateTilt();}
     if(drive){
       const v=G.traffic.byId.get(me.vehicle),c=I.driveControls(0);

@@ -68,6 +68,13 @@ export const WEAPONS = [
     throwable: true, automatic: false, rpm: 55, mag: 5, reload: 1.2, reloadKind: 'pistol', damage: 240, headMult: 2.0, stoppingPower: 3.0, blastRadius: 9.5, fuse: 2.3, spread: 0.01, range: 36, recoil: 0.12,
     aimProfile: { reticle: 'grenade', fov: 56, sens: 0.72, bloomStep: 0, bloomMax: 0.01, kick: 0.008 },
     fire: { sample: '9mm', rate: 0.6, gain: 0.2 } },
+  // (v1.6.0) a sticky bomb: thrown, it sticks to whatever it hits (a wall, the road, a car, a person); Reload
+  // (Circle, R, the Detonate button) sets off every one you've placed
+  { key: 'sticky', name: 'Sticky bomb', file: null, hold: 'pistol', icon: 'sticky', scale: 1.0,
+    grip: [0, 0, 0], gripAxis: [0, -1, 0], muzzle: [0, 0.04, 0.08],
+    throwable: true, sticky: true, automatic: false, rpm: 70, mag: 5, reload: 1.0, reloadKind: 'pistol', damage: 320, headMult: 2.0, stoppingPower: 3.2, blastRadius: 10.5, spread: 0.01, range: 30, recoil: 0.1,
+    aimProfile: { reticle: 'grenade', fov: 56, sens: 0.72, bloomStep: 0, bloomMax: 0.01, kick: 0.006 },
+    fire: { sample: '9mm', rate: 0.6, gain: 0.2 } },
   { key: 'rpg', name: 'Rocket launcher', file: null, hold: 'rifle', icon: 'rpg', scale: 1.0,
     grip: [0, -0.10, 0.04], gripAxis: [0, -0.95, 0.3], fore: [0, -0.09, 0.24], butt: [0, 0.0, -0.45], muzzle: [0, 0.0, 0.66], sight: [0, 0.07, 0.0],
     launcher: true, automatic: false, rpm: 32, mag: 1, reload: 2.3, reloadKind: 'bolt', damage: 360, headMult: 2.0, stoppingPower: 3.5, blastRadius: 12.5, rocketSpeed: 58, spread: 0.004, range: 240, recoil: 0.72,
