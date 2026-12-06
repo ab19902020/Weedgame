@@ -89,7 +89,7 @@ export class Flight {
   }
   // where each aircraft is when it isn't flying: on its stand, or where you left it
   spot(type) {
-    if (!this.pendingDev && this.where[type]) return this.where[type];
+    if (this.where[type]) return this.where[type];
     const s = AF.stands[type], y = this.G.tiles?.terrain?.(s.x, s.z);
     return y == null ? null : { x: s.x, z: s.z, h: s.h, y: y + 0.05, stand: true };
   }
@@ -267,7 +267,11 @@ export class Flight {
   update(dt) {
     const G = this.G, cam = G.camera.position;
     if (this.pendingDev && !G._needGround) {
-      const type = this.pendingDev, s = this.spot(type);
+      const type = this.pendingDev;
+      const runway = AF.runway;
+      const point = type === 'heli' ? AF.stands.heli : { x: runway.x0 + 25, z: (runway.z0 + runway.z1) / 2, h: 0 };
+      const ground = G.tiles.terrain(point.x, point.z);
+      const s = ground == null ? null : { ...point, y: ground + 0.06, stand: type === 'heli' };
       if (s && this.objOf(type)) { this.pendingDev = null; this.board(type, s); }
     }
     if (this.derelict) this.updateDerelict(dt);

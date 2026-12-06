@@ -586,7 +586,10 @@ export class Wanted {
       this.chase(o, c.x, c.z, 4.2, dt, Math.hypot(c.x - o.x, c.z - o.z) < 20); return;
     }
     const sightLine = d < 60 && this.los(o.x, o.y + 1.6, o.z, tx, ty + 1.2, tz);
-    if (sightLine) W.contact = { x: tx, y: ty, z: tz };
+    if (sightLine) {
+      const seen = W.contact ??= {};
+      seen.x = tx; seen.y = ty; seen.z = tz;
+    }
     const contact = sightLine ? W.contact : W.contact || this.last;
     if (!sightLine && contact) {
       const y = contact.y ?? o.y;

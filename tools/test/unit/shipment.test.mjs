@@ -272,3 +272,39 @@ test('detention clears the scope, restores field of view and resumes a visible c
   assert.equal(b.scopeActive, false); assert.equal(b.firstPerson, false);
   assert.equal(camera.fov, 60); assert.equal(actor.visible, true);
 });
+
+test('Shipment strafing favours the open side away from teammates', () => {
+  const m = new Shipment({}), b = { u: 0, v: 0, team: 0 };
+  m.bots = [b, { u: 0, v: 2.2, team: 0 }];
+  m.grid = { free: () => true, walkLine: () => true };
+  assert.equal(m.strafeSide(b, 0), -1);
+  m.grid.walkLine = () => false; assert.equal(m.strafeSide(b, 0), 0);
+});
+
+test('one dev aircraft selection waits for streaming and boards the runway exactly once', async () => {
+  const { Flight } = await import('../../../src/flight.js');
+  const { AIRFIELD } = await import('../../../src/airfieldSite.js');
+  const G = { camera: { position: { x: 0, z: 0 } }, brothers: { me: {}, cam: {}, vehicleOf: () => null },
+    tiles: { terrain: () => 9 } };
+  const flight = new Flight(G), calls = [];
+  flight.load = () => null; flight.objOf = () => null; flight.spot = () => null;
+  flight.board = (type, position) => { calls.push([type, position]); return true; };
+  flight.devFly('jet'); flight.update(0.1); assert.equal(calls.length, 0);
+  G._needGround = false; flight.update(0.1); assert.equal(calls.length, 0);
+  flight.objOf = () => ({}); flight.update(0.1); flight.update(0.1);
+  assert.equal(calls.length, 1); assert.equal(calls[0][0], 'jet');
+  assert.equal(calls[0][1].x, AIRFIELD.runway.x0 + 25);
+});
+
+test('Taser cleanup preserves shared sprite geometry after a police contact', async () => {
+  const { TaserFx } = await import('../../../src/taser.js');
+  const { Group, Sprite, SpriteMaterial } = await import('three/webgpu');
+  const group = new Group(), spark = new Sprite(new SpriteMaterial());
+  group.add(spark);
+  let freed = false;
+  const observe = () => { freed = true; };
+  spark.geometry.addEventListener('dispose', observe);
+  new TaserFx({}).drop({ grp: group });
+  spark.geometry.removeEventListener('dispose', observe);
+  assert.equal(freed, false);
+});

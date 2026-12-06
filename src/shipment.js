@@ -678,6 +678,22 @@ export class Shipment {
     // where to go when there's nobody to shoot
     if (!b.target || b.lostT > 0) this.objective(b);
   }
+  strafeSide(b, face) {
+    const du = -Math.sin(face), dv = Math.cos(face);
+    const score = side => {
+      const u = b.u + du * side * 2.4, v = b.v + dv * side * 2.4;
+      if (!this.grid.free(u, v) || !this.grid.walkLine(b.u, b.v, u, v)) return -1;
+      let space = 9;
+      for (const mate of this.bots) {
+        if (mate === b || mate.dead || mate.team !== b.team) continue;
+        space = Math.min(space, (mate.u - u) ** 2 + (mate.v - v) ** 2);
+      }
+      return space;
+    };
+    const left = score(-1), right = score(1);
+    if (left < 0 && right < 0) return 0;
+    return left === right ? (Math.random() < 0.5 ? -1 : 1) : left > right ? -1 : 1;
+  }
   occupiedLanes(b) {
     const cells = this.laneCells ??= new Set();
     cells.clear();
@@ -773,7 +789,7 @@ export class Shipment {
       const d = Math.hypot(T.u - b.u, T.v - b.v);
       crouchWant = b.crouchFight ??= Math.random() < 0.4;
       // strafe a little side to side when standing
-      if (!crouchWant) { b.strafeT = (b.strafeT || 0) - dt; if (b.strafeT <= 0) { b.strafeT = 0.6 + Math.random() * 0.9; b.strafe = Math.random() < 0.5 ? -1 : 1; } }
+      if (!crouchWant) { b.strafeT = (b.strafeT || 0) - dt; if (b.strafeT <= 0) { b.strafeT = 0.6 + Math.random() * 0.9; b.strafe = this.strafeSide(b, face); } }
       if (b.react <= 0 && Math.abs(wrap(face - b.heading)) < 0.35) {
         b.fireT -= dt;
         if (b.fireT <= 0 && this.canSee(b, T)) {
@@ -784,7 +800,7 @@ export class Shipment {
       }
       if (!crouchWant && b.strafe) {
         const su = -Math.sin(face) * b.strafe, sv = Math.cos(face) * b.strafe, nu = b.u + su * WALK * dt, nv = b.v + sv * WALK * dt;
-        if (g.free(nu, nv)) { b.u = nu; b.v = nv; want = WALK; } else b.strafe = -b.strafe;
+        if (g.free(nu, nv)) { b.u = nu; b.v = nv; want = WALK; } else { b.strafe = 0; b.strafeT = 0; }
       }
       if (d < 5 && !crouchWant) crouchWant = false;
     } else {

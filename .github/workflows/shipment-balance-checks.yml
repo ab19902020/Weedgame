@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node --test tools/test/unit/shipment.test.mjs
+      - run: node --test tools/test/unit/shipment.test.mjs tools/test/unit/flight.test.mjs tools/test/unit/v137-foot-chase.test.mjs
       - run: node tools/build.mjs
       - name: Update playable bundle
         run: |
