@@ -2968,8 +2968,9 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       : Math.max(2.4, Math.min(5, wallH / Math.max(1, lv || 1)));
     const rings = footprints[bi];
     const outer = rings[0];
-    if(cls<=3 || shop || [6,7,8,10].includes(cls))destinations.push({x:ox+outer.reduce((sum,v)=>sum+v[0],0)/outer.length,z:oz+outer.reduce((sum,v)=>sum+v[1],0)/outer.length,kind:shop||cls===7?'shop':cls<=3?'home':'work',name:header.bn[bi]||''});
-    const handName = HAND_BUILT.test(bname) ? bname : HAND_BY_INDEX[header.ix + '_' + header.iz + ':' + bi];
+    if(cls<=3 || shop || [6,7,8,10].includes(cls))destinations.push({x:ox+outer.reduce((sum,v)=>sum+v[0],0)/outer.length,z:oz+outer.reduce((sum,v)=>sum+v[1],0)/outer.length,kind:shop||cls===7?'shop':cls<=3?'home':'work',name:header.ix === -31 && header.iz === -5 && header.bn[bi] === 'Grosvenor Casino' ? 'Kiln & Crown Casino' : header.bn[bi]||''});
+    const casino = header.ix === -31 && header.iz === -5 && header.bn[bi] === 'Grosvenor Casino';
+    const handName = casino ? 'Kiln & Crown Casino' : HAND_BUILT.test(bname) ? bname : HAND_BY_INDEX[header.ix + '_' + header.iz + ':' + bi];
     if (m[14] > 0.5 || handName) { // hand-authored landmark: hand the footprint over, keep collision
       landmarks.push({ name: handName || header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
       col.push(colPts.length / 2, outer.length, header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4, base);

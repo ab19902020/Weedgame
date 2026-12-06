@@ -50,6 +50,7 @@ import { CoastalResorts } from './coastalResorts.js';
 import { COASTAL_SITES } from './island.js';
 import { Fuel } from './fuel.js';
 import { Garage } from './garage.js';
+import { Casino } from './casino.js';
 import { Dealers } from './dealers.js';
 import { MxFx } from './mxFx.js';
 import { Graffiti } from './graffiti.js';
@@ -218,6 +219,7 @@ G.trains = new Trains(G);
 G.stations = new Stations(G);   // platforms at every station of the lines passengers ride (stations.js)
 G.karting = new Karting(G);     // (v0.98) the karting centres: three indoor halls and an outdoor circuit (karting.js)
 G.karting.hook();
+G.casino = new Casino(G);
 G.landmarks = new Landmarks(G);
 G.atmos = new Atmos(G);
 G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
@@ -403,6 +405,7 @@ function frame(time) {
   const elapsed = now-last;
   let dt = Math.min(0.05,elapsed/1000); last = now;
   G._renderMs = elapsed;
+  if (G.casino.frame) return;
   G.radio.update();
   G.controller.poll(dt);
   if (loading.active) loading.hold(G.radio.opened || !G.hud.menu.el.hidden);
@@ -458,6 +461,7 @@ function step(dt, render) {
   // (drivers put their lights on in rain, snow and fog alike)
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0); camInfo.fog = c.fog || 0; camInfo.hour = G.world.hours(); }
   G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
+  if (!G._needGround && G.casino.approach()) return;
   if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;

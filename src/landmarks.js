@@ -81,7 +81,7 @@ export class Landmarks {
     for (const lm of [...(t.data.buildings.landmarks || []), ...(this.waiting || [])]) {
       if (this.built.has(lm.name)) continue;
       if (lm.name === 'Abbey Ruins' || lm.name === 'Reading Gaol') (this.waiting ||= new Set()).add(lm);
-      const obj = lm.name === 'Cemetery Arch' ? this.cemeteryArch(lm) : lm.name === 'Reading Town Hall' ? this.townHall(lm) : this.reading.build(lm);
+      const obj = lm.name === 'Kiln & Crown Casino' ? G.casino.frontage(lm) : lm.name === 'Cemetery Arch' ? this.cemeteryArch(lm) : lm.name === 'Reading Town Hall' ? this.townHall(lm) : this.reading.build(lm);
       if (obj) { this.group.add(obj); this.built.set(lm.name, obj); this.waiting?.delete(lm); }
     }
     // canopies and bus stop poles inside this tile once its ground is known
