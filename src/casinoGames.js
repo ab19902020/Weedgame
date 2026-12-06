@@ -8,6 +8,7 @@ const reels = {
 };
 export const RED = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
 export const STAKE = 10;
+export const STAKES = [5, 10, 25, 50, 100];
 const rank = card => card%13+2;
 export const label = c => ('23456789TJQKA'[c%13].replace('T','10'))+'♣♦♥♠'[Math.floor(c/13)];
 function deck(random) {
@@ -36,12 +37,14 @@ const bac=cards=>cards.reduce((s,c)=>s+bacValue(c),0)%10;
 // All balances are session-only play chips. Resolve each round exactly once.
 export class CasinoSession {
   constructor(random=Math.random){this.random=random;this.credits=500;this.round=null;}
-  start(kind,bet){
+  start(kind,bet,stake=STAKE){
+    if(!Number.isInteger(stake) || stake<1) return null;
+    const STAKE=stake;
     if(this.round || !Object.hasOwn(GAMES,kind) || this.credits<STAKE) return null;
     if(kind==='roulette' && !['Red','Black','Odd','Even'].includes(bet) && !(Number.isInteger(bet)&&bet>=0&&bet<=36)) return null;
     if(kind==='baccarat' && !['Player','Banker','Tie'].includes(bet))return null;
     this.credits-=STAKE;
-    const cards=deck(this.random),r=this.round={kind,bet,cards,player:[],dealer:[],stake:STAKE,held:[]};
+    const cards=deck(this.random),r=this.round={kind,bet,cards,player:[],dealer:[],stake:STAKE,ante:STAKE,held:[]};
     if(reels[kind]){
       const symbols=reels[kind], picks=Array.from({length:3},()=>symbols[Math.floor(this.random()*symbols.length)]);
       // Each cabinet has its own feature and pays once for its final reels.
@@ -84,6 +87,7 @@ export class CasinoSession {
   finish(payout,message){const r=this.round;this.credits+=payout;this.round=null;return {...r,cards:undefined,done:true,payout,message};}
   action(action){
     const r=this.round;if(!r)return null;
+    const STAKE=r.ante||r.stake;
     if(r.kind==='blackjack'){
       if(action==='Hit'){r.player.push(r.cards.pop());if(total(r.player)>21)return this.finish(0,'Bust');return r;}
       if(action!=='Stand')return r;

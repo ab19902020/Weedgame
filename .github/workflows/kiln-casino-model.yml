@@ -21,7 +21,7 @@ jobs:
         run: |
           curl -fL --retry 3 https://download.blender.org/release/Blender5.1/blender-5.1.0-linux-x64.tar.xz -o /tmp/blender.tar.xz
           tar -xf /tmp/blender.tar.xz -C /tmp
-          python -m pip install Pillow
+          python -m pip install Pillow numpy
           python tools/casino/art.py
       - name: Export venue
         run: /tmp/blender-5.1.0-linux-x64/blender -b -t 2 --python-exit-code 1 -P tools/casino/model.py

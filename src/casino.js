@@ -9,8 +9,12 @@ export class Casino {
   constructor(G){
     this.G=G;
     this.enterButton=document.createElement('button');
-    Object.assign(this.enterButton.style,{position:'fixed',bottom:'24%',left:'50%',transform:'translateX(-50%)',zIndex:50,background:'#332431',border:'1px solid #d5ae78',color:'#fff0d3',borderRadius:'8px',padding:'12px 18px'});
-    this.enterButton.textContent='Enter Kiln & Crown';this.enterButton.hidden=true;
+    Object.assign(this.enterButton.style,{position:'fixed',bottom:'22%',left:'50%',transform:'translateX(-50%)',zIndex:50,
+      background:'linear-gradient(rgba(34,22,28,.92),rgba(18,11,15,.92))',border:'1px solid #e6c07c',color:'#f7ecd6',borderRadius:'14px',padding:'10px 18px 10px 14px',
+      font:'600 14px Inter,system-ui,sans-serif',boxShadow:'0 10px 30px rgba(0,0,0,.45),0 0 18px rgba(230,192,124,.25)',backdropFilter:'blur(8px)',cursor:'pointer'});
+    this.enterButton.innerHTML='<span style="display:flex;align-items:center;gap:12px"><span style="width:28px;height:22px;background:linear-gradient(160deg,#fff1c9,#e6c07c 40%,#8e6230);clip-path:polygon(0 100%,0 22%,24% 58%,50% 0,76% 58%,100% 22%,100% 100%)"></span>'+
+      '<span style="display:grid;text-align:left;line-height:1.2"><b style="font:700 16px Caladea,Georgia,serif;letter-spacing:.08em">Enter Kiln &amp; Crown</b><small style="font-size:11px;color:#d9bb8a;letter-spacing:.06em">Casino · roulette, cards and slots</small></span></span>';
+    this.enterButton.setAttribute('aria-label','Enter Kiln & Crown');this.enterButton.hidden=true;
     this.enterButton.onclick=()=>this.enter();document.body.append(this.enterButton);
     window.addEventListener('message',e=>{if(this.frame&&e.source===this.frame.contentWindow&&e.origin===location.origin&&e.data==='kiln-exit')this.leave();});
   }

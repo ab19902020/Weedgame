@@ -44,3 +44,21 @@ test('each reel bank settles its advertised feature exactly once',()=>{
     assert.equal(session.credits,490+payout);assert.equal(stops.length,0);
   }
 });
+
+test('stakes scale every payout, and a stake the purse cannot cover is refused',()=>{
+  const s=new CasinoSession(()=>0);assert.equal(s.start('roulette',0,25).payout,900);assert.equal(s.credits,500-25+900);
+  assert.equal(s.start('roulette','Red',2000),null);assert.equal(s.start('roulette','Red',0),null);assert.equal(s.start('roulette','Red',2.5),null);
+  const p=new CasinoSession(()=>.4),r=p.start('poker',undefined,50);assert.equal(r.ante,50);
+  const done=p.action('Play');assert.ok(done.done);assert.equal(done.stake,100);assert.equal(p.credits,500-100+done.payout);
+});
+
+test('the hall is a compressed, light-baked Blender model with turning roulette wheels',()=>{
+  const b=fs.readFileSync(new URL('../../../www/assets/casino/hall.glb',import.meta.url)),j=JSON.parse(b.slice(20,20+b.readUInt32LE(12)));
+  assert.ok(j.extensionsUsed.includes('EXT_meshopt_compression'));
+  const names=j.nodes.map(n=>n.name);for(const k of [0,1,2])assert.ok(names.includes('kiln_wheel_'+k),'wheel '+k);
+  assert.ok(j.meshes.every(m=>m.primitives.every(p=>'COLOR_0' in p.attributes)),'every surface carries baked light');
+  for(const m of ['carpet','marble','walnut','silk','brass','goldlight','roulette','blackjack','baccarat','poker'])assert.ok(j.materials.some(x=>x.name===m),m);
+  assert.ok(floor.light>0);
+  const src=fs.readFileSync(new URL('../../../src/casinoFloor.js',import.meta.url),'utf8');
+  assert.match(src,/setMeshoptDecoder\(MeshoptDecoder\)/);assert.match(src,/pmrem\.fromScene/);assert.match(src,/UnrealBloomPass/);
+});

@@ -1,4 +1,15 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Kiln &amp; Crown · Reading</title><link rel="stylesheet" href="kiln-crown.css"></head><body>
-<canvas aria-label="Casino floor"></canvas><header><div><b>KILN <i>&amp;</i> CROWN</b><small>ROSE KILN LANE · READING</small></div><button id="exit">Leave casino</button></header>
-<output id="loading">Opening the gaming floor…</output><footer><div id="pad" aria-label="Move"><button data-m="forward">▲</button><button data-m="left">◀</button><button data-m="back">▼</button><button data-m="right">▶</button></div><div id="prompt"><span>WASD to walk · Drag to look</span><button id="use" hidden>Play</button></div></footer>
-<dialog id="panel"><div id="games"></div></dialog><script type="module" src="kiln-crown.js"></script></body></html>
+<canvas aria-label="Casino floor"></canvas>
+<div id="vignette"></div>
+<header>
+  <div class="brand"><span class="crown" aria-hidden="true"></span><div><b>KILN <i>&amp;</i> CROWN</b><small>ROSE KILN LANE · READING</small></div></div>
+  <div class="right"><div class="purse" aria-live="polite"><span class="chip-icon" aria-hidden="true"></span><b id="credits">500</b><small>play chips</small></div><button id="exit">Leave casino</button></div>
+</header>
+<div id="loading" role="status"><div class="logo"><span class="crown big" aria-hidden="true"></span><h2>KILN <i>&amp;</i> CROWN</h2><p>Rose Kiln Lane · Reading</p></div><div class="track"><i id="bar"></i></div><output>Opening the gaming floor…</output></div>
+<i id="reticle" aria-hidden="true"></i>
+<footer>
+  <div id="pad" aria-label="Move"><button data-m="forward" aria-label="Forward">▲</button><button data-m="left" aria-label="Left">◀</button><button data-m="back" aria-label="Back">▼</button><button data-m="right" aria-label="Right">▶</button></div>
+  <div id="prompt"><div class="where"><small id="kind">Gaming floor</small><b id="title">Walk to a seat</b><span id="sub">WASD or the arrows to walk · drag to look</span></div><button id="use" hidden><kbd>E</kbd> Sit &amp; play</button></div>
+</footer>
+<dialog id="panel"><div id="games"></div></dialog>
+<script type="module" src="kiln-crown.js"></script></body></html>
