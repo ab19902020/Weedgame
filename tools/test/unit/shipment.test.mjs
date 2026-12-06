@@ -147,7 +147,7 @@ test('overhead shots intersect the visible helicopter and respect range and cove
   const { Group, Vector3 } = await import('three/webgpu');
   const model = new Group(); model.position.y = 80;
   const G = { heli: { model }, peds: { list: [] }, traffic: { list: [] },
-    tiles: { ground: () => 0, insideBuilding: () => false } };
+    tiles: { ground: () => 0, insideBuilding: () => false, buildingsNear() {} } };
   const combat = Object.assign(Object.create(Combat.prototype), { G });
   const ray = range => combat.trace(new Vector3(0, 1.6, 0), new Vector3(0, 1, 0), range, 0);
   assert.equal(ray(50).kind, 'none');
@@ -155,6 +155,13 @@ test('overhead shots intersect the visible helicopter and respect range and cove
   model.visible = false; assert.equal(ray(120).kind, 'none');
   model.visible = true; G.heli.model = null; G.shipment = { active: true, strikes: [{ heli: model }] };
   assert.equal(ray(120).kind, 'helicopter');
+  const rocket = { kind: 'rpg', pos: new Vector3(0, 1.6, 0), vel: new Vector3(0, 58, 0),
+    mesh: new Group(), smokeT: 10, life: 4.5, t: 0, shooter: 0 };
+  G.scene = new Group(); combat.projectiles = [rocket];
+  let impact;
+  combat.detonate = point => { impact = point.clone(); };
+  for (let frame = 0; frame < 100 && combat.projectiles.length; frame++) combat.updateProjectiles(1/60);
+  assert.ok(impact && impact.y >= 80 && impact.y < 81);
   G.tiles.insideBuilding = (x, z, y) => y > 6 && y < 7;
   assert.equal(ray(120).kind, 'wall');
 });
