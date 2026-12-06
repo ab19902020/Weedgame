@@ -686,6 +686,46 @@ export class Audio {
       s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(); this._jet = { g, f }; }
     const t = this.ctx.currentTime; this._jet.g.gain.setTargetAtTime(k * k * 0.55, t, 0.8); this._jet.f.frequency.setTargetAtTime(260 + k * 380, t, 0.8);
   }
+  // (v1.5.3) a looped noise bed (made once), shared by the aircraft below
+  noiseBuf(secs, keep) {
+    const A = this.ctx; if (this._nb?.[keep]) return this._nb[keep];
+    const n = A.sampleRate * secs | 0, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0); let last = 0;
+    for (let i = 0; i < n; i++) { last = last * keep + (Math.random() * 2 - 1) * Math.sqrt(1 - keep * keep) * 0.7; d[i] = Math.max(-1, Math.min(1, last)); }
+    return ((this._nb ||= {})[keep] = b);
+  }
+  // (v1.5.3) the helicopter (heli.js): the blades' chop, noise beaten at ~17 Hz (four blades going past), over the
+  // turbine's whine; k 0..1 with how near it is
+  heli(k) {
+    if (!this.ctx || !this.on) return;
+    if (!this._heli) { if (!(k > 0.01)) return;
+      const A = this.ctx, s = A.createBufferSource(); s.buffer = this.noiseBuf(2, 0.96); s.loop = true;
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 1.2;
+      const beat = A.createGain(); beat.gain.value = 0.45;                         // (the chop rides on this)
+      const lfo = A.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 17; const depth = A.createGain(); depth.gain.value = 0.55; lfo.connect(depth); depth.connect(beat.gain);
+      const w = A.createOscillator(); w.type = 'sine'; w.frequency.value = 2150; const wg = A.createGain(); wg.gain.value = 0.018;
+      const g = A.createGain(); g.gain.value = 0;
+      s.connect(f); f.connect(beat); beat.connect(g); w.connect(wg); wg.connect(g); g.connect(this.engineBus);
+      s.start(); lfo.start(); w.start(); this._heli = { g, f }; }
+    const t = this.ctx.currentTime; this._heli.g.gain.setTargetAtTime(k * k * 0.7, t, 0.5); this._heli.f.frequency.setTargetAtTime(300 + k * 520, t, 0.5);
+  }
+  // (v1.5.3) the flyovers' fighter jet (a tearing roar, brighter close by) and light aircraft (a buzzing four-cylinder
+  // and its propeller), flyovers.js; k 0..1 with how near
+  fighter(k) {
+    if (!this.ctx || !this.on) return;
+    if (!this._fighter) { if (!(k > 0.01)) return;
+      const A = this.ctx, s = A.createBufferSource(); s.buffer = this.noiseBuf(3, 0.9); s.loop = true;
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; const g = A.createGain(); g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(); this._fighter = { g, f }; }
+    const t = this.ctx.currentTime; this._fighter.g.gain.setTargetAtTime(k * k * 0.9, t, 0.25); this._fighter.f.frequency.setTargetAtTime(380 + k * k * 2600, t, 0.25);
+  }
+  prop(k) {
+    if (!this.ctx || !this.on) return;
+    if (!this._prop) { if (!(k > 0.01)) return;
+      const A = this.ctx, o = A.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 82; const o2 = A.createOscillator(); o2.type = 'square'; o2.frequency.value = 41.5;
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 3; const g = A.createGain(); g.gain.value = 0; const g2 = A.createGain(); g2.gain.value = 0.35;
+      o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(this.engineBus); o.start(); o2.start(); this._prop = { g, f, o }; }
+    const t = this.ctx.currentTime; this._prop.g.gain.setTargetAtTime(k * k * 0.16, t, 0.6); this._prop.f.frequency.setTargetAtTime(280 + k * 600, t, 0.6);
+  }
   // (v1.4.9) the boat's twin outboards (boat.js): two V8s a touch out of step (the beat between them), a sub an octave
   // down, through a low pass that opens with the revs; under them the hull's rush through the water, louder with the
   // speed. rev 0..1.1 (idle to flat out), sp m/s; on false fades it out

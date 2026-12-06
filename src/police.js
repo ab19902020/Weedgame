@@ -27,7 +27,7 @@ export class Police {
       const n = net.nearest(d.x, d.z, 400, e => (net.flags[e] & 16) && /primary|secondary|tertiary/.test(net.classes[net.cls[e]]));
       if (!n) return;
       const h = n.e * 2 + (this.rand() < 0.5 ? 0 : (net.flags[n.e] & 1 ? 0 : 1));
-      const v = G.traffic.spawnAt(h, Math.min(n.s, net.len[n.e] - 1), { kind: 'police', model: 'police', paint: 0xf2f2f2 });
+      const v = G.traffic.spawnAt(h, Math.min(n.s, net.len[n.e] - 1), { kind: 'police', model: Math.random() < 0.22 ? 'policevan' : 'police', paint: 0xf2f2f2 });
       v.id = 'police-' + (i + 1); G.traffic.byId.set(v.id, v);
       v.beat = { x: d.x, z: d.z, r }; v.persistent = true; v.status = 'patrol';
       v.dest = this.beatNode(v);
@@ -376,7 +376,7 @@ export class Police {
     if (this.G.traffic.hold) return null;   // (a race on: racing.js)
     const G = this.G, net = G.net;
     const h = n.e * 2 + (net.flags[n.e] & 1 ? 0 : (this.rand() < 0.5 ? 0 : 1));
-    const v = G.traffic.spawnAt(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), { kind: 'police', model: 'police', paint: 0xf2f2f2 });
+    const v = G.traffic.spawnAt(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), { kind: 'police', model: Math.random() < 0.22 ? 'policevan' : 'police', paint: 0xf2f2f2 });
     if (!v) return null;
     v.id = 'police-r' + (this._resp = (this._resp || 0) + 1); G.traffic.byId.set(v.id, v);
     v.beat = { x, z, r: 600 }; v.persistent = true; v.status = 'patrol'; v.dest = this.beatNode(v); v.extra = true;

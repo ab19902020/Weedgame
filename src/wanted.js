@@ -245,6 +245,8 @@ export class Wanted {
       // (v1.3.7) up on a roof out of their sight, but they saw him go up and they're on their way up after him (the
       // ladder, the wall: footChase.js): they know where he is. A roof they can't get up to, they lose him
       const how = o.law?.route?.how; if (!car && (how === 'ladder' || how === 'wall' || o.pk?.s) && d < 35) return true; }
+    // (v1.5.3) the helicopter overhead (heli.js), from three stars
+    if (this.G.heli?.sees(x, y, z)) return true;
     // any other patrol that sees you joins in
     const w = this.policeSee(x, y, z);
     if (w && w.def && w.status === 'patrol') this.recruit(w);
@@ -763,7 +765,7 @@ export class Wanted {
     // four stars: two cars across the road beyond it, crews out and aiming
     if (this.level >= 4) for (const s of [-1, 1]) {
       const cx = x + Math.cos(angle) * 9 - Math.sin(angle) * s * 2.6, cz = z + Math.sin(angle) * 9 + Math.cos(angle) * s * 2.6;
-      const v = G.traffic.add({ id: 'roadblock-' + Math.round(this.t * 10) + (s > 0 ? 'a' : 'b'), kind: 'police', model: 'police', paint: 0xf2f2f2, x: cx, y, z: cz, heading: angle + Math.PI / 2 + s * 0.25, parked: true, persistent: true });
+      const v = G.traffic.add({ id: 'roadblock-' + Math.round(this.t * 10) + (s > 0 ? 'a' : 'b'), kind: 'police', model: s > 0 ? 'policevan' : 'police', paint: 0xf2f2f2, x: cx, y, z: cz, heading: angle + Math.PI / 2 + s * 0.25, parked: true, persistent: true });
       v.lightsOnly = true; v.status = 'roadblock'; v.law = { job: 'block', mode: 'stop', out: [], crew: 2 };
       G.police.units.push(v); B.cars.push(v); this.deploy(v); v.law.mode = 'stop'; v.law.fixed = true;
     }

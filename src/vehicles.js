@@ -26,12 +26,18 @@ export const MODELS = {
   estate: { L: 4.75, W: 1.8, H: 1.5, wb: 2.8, wr: 0.32, prof: 'estate', max: 120, mass: 1500 },
   suv: { L: 4.45, W: 1.85, H: 1.66, wb: 2.65, wr: 0.36, prof: 'suv', max: 100, mass: 1700 },
   van: { L: 5.3, W: 2.02, H: 2.35, wb: 3.3, wr: 0.34, prof: 'van', max: 60, mass: 2200 },
-  ambulance: { L:5.3,W:2.02,H:2.55,wb:3.3,wr:.35,prof:"van",max:10,mass:3600,livery:3 },   // (v1.4.5: room for every crew out at once, and parked ones)
+  // (v1.5.3) the emergency services in the owner's Meshy models (www/vehicles/services.*, tools/vehicles/bake-services.sh),
+  // each in its own livery with its blue roof lights as beacons: a box ambulance, a police SUV and a police van. Until
+  // the set has loaded, the hand-built ones stand in (`stand`)
+  ambulance: { L: 6.3, W: 2.68, H: 2.78, wb: 3.93, wr: 0.37, wx: 0.34, track: 1.95, prof: 'van', max: 10, mass: 3800, pack: 'ambulance', like: 'van', set: 'services', keepTex: true, noTraffic: true, stand: 'ambulance_std' },
+  ambulance_std: { L:5.3,W:2.02,H:2.55,wb:3.3,wr:.35,prof:"van",max:10,mass:3600,livery:3,noTraffic:true },   // (v1.4.5: room for every crew out at once, and parked ones)
   // (v0.99.3) the fire engine: the project owner's supplied model, painted as a Green County Fire & Rescue pump
   // (www/vehicles/fireengine.*, tools/vehicles/bake-fireengine.py): keeps its own livery; its roof lamps are blue beacons
   // (v1.4.5: the brigade sends up to five; at three, the fourth and fifth came with only their blue lights drawn)
   fire: { L: 7.6, W: 2.35, H: 2.86, wb: 3.96, wr: 0.57, wx: 0.19, track: 1.99, prof: 'van', max: 9, mass: 8000, pack: 'fire', like: 'van', set: 'fireengine', keepTex: true, noTraffic: true },
-  police: { L: 4.75, W: 1.8, H: 1.5, wb: 2.8, wr: 0.32, prof: 'estate', max: 16, mass: 1550, livery: 1 },
+  police: { L: 4.95, W: 2.05, H: 1.74, wb: 2.9, wr: 0.39, wx: 0.09, track: 1.6, prof: 'suv', max: 16, mass: 2100, pack: 'police', like: 'suv', set: 'services', keepTex: true, noTraffic: true, stand: 'police_std' },
+  policevan: { L: 5.94, W: 2.48, H: 2.66, wb: 3.64, wr: 0.38, wx: 0.09, track: 1.82, prof: 'van', max: 6, mass: 2900, pack: 'policevan', like: 'van', set: 'services', keepTex: true, noTraffic: true, stand: 'police_std' },
+  police_std: { L: 4.75, W: 1.8, H: 1.5, wb: 2.8, wr: 0.32, prof: 'estate', max: 16, mass: 1550, livery: 1, noTraffic: true },
   hothatch: { L: 4.28, W: 1.79, H: 1.45, wb: 2.63, wr: 0.33, prof: 'hatch', max: 40, mass: 1350 },
   coupe: { L: 4.64, W: 1.83, H: 1.38, wb: 2.81, wr: 0.34, prof: 'saloon', max: 30, mass: 1550 },
   sports: { L: 4.52, W: 1.95, H: 1.2, wb: 2.62, wr: 0.35, prof: 'saloon', max: 12, mass: 1450 },
@@ -360,7 +366,7 @@ const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, B
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); this.loadSet('meshycars', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); this.loadSet('meshycars', true); this.loadSet('services', true); }
   async loadSet(name, full) {
     try {
       const J = await fetch(`vehicles/${name}.json`).then(r => r.json());
@@ -602,7 +608,7 @@ export class VehicleRenderer {
       const lo = v._lod | 0;
       const glbFar = md.glb && !v.camInside && this.meshes.suv && d2 > (lo & 1 ? 32 * 32 : 38 * 38);
       const packOut = md.far && !v.camInside && this.meshes[md.far] && d2 > (lo & 2 ? packFar2 * 0.84 : packFar2 * 1.17);
-      const mk = glbFar ? 'suv' : packOut ? md.far : v.model;
+      const mk = glbFar ? 'suv' : packOut ? md.far : md.stand && !this.meshes[v.model] ? md.stand : v.model;   // (stand: a stand-in until its set has loaded)
       if (md.glb && mk !== v.model) this.heroCars?.hide(v);   // (kept, hidden: rebuilding it on the way back would stall a frame)
       const def = MODELS[mk], farM = this.far[mk], isFar = d2 > (lo & 4 ? FAR2 * 0.86 : FAR2 * 1.16) && farM !== this.meshes[mk];
       v._lod = (glbFar ? 1 : 0) | (packOut ? 2 : 0) | (isFar ? 4 : 0);

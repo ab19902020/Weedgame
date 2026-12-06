@@ -85,13 +85,13 @@ test('staff and fighters are voiced, the staff saying what the captions say', ()
 });
 // v0.99: Cal's lines only where they fit
 import { fits } from '../../../src/playerVoice.js';
-test('Cal says what fits: on foot or driving, day or night, rain, fuel, a stinger, no helicopter', () => {
+test('Cal says what fits: on foot or driving, day or night, rain, fuel, a stinger, the helicopter only when it is up (v1.5.3)', () => {
   const L = CL.lines, line = re => L.find(l => re.test(l.text));
   const foot = { inCar: false, car: false, motor: false, fuel: 1, rain: false, day: true, stinger: false };
   const car = { ...foot, inCar: true, car: true, motor: true }, bike = { ...foot, inCar: true, car: false, motor: false };
   assert.ok(fits(line(/walk past/), foot) && !fits(line(/walk past/), car));
   assert.ok(!fits(line(/Through the gap/), foot) && fits(line(/Through the gap/), car));
-  assert.ok(!fits(line(/helicopter/), car));
+  assert.ok(!fits(line(/helicopter/), car) && fits(line(/helicopter/), { ...car, heli: true }));
   assert.ok(!fits(line(/stinger/i), car) && fits(line(/stinger/i), { ...car, stinger: true }));
   assert.ok(!fits(line(/Windows down/), bike) && !fits(line(/Windows down/), { ...car, rain: true }) && fits(line(/Windows down/), car));
   assert.ok(!fits(line(/petrol station/), car) && fits(line(/petrol station/), { ...car, fuel: 0.2 }));

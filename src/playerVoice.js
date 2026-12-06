@@ -19,7 +19,7 @@ export const GAP = 3.5;   // s between any two lines
 // (v0.99) lines that only make sense in some situations: one is picked only when it fits what's going on (`c`: on
 // foot or in something, a car or a pushbike, the weather, the time of day, the fuel, a stinger out across the road)
 export const FITS = [
-  [/helicopter/i, () => false],                                   // (there's no police helicopter)
+  [/helicopter/i, c => c.heli],                                   // (v1.5.3: the police helicopter's up, heli.js)
   [/stinger/i, c => c.stinger],
   [/Left, left|Through the gap|Don't crash|boxing me in/i, c => c.inCar],
   [/walk past|Don't look at them/i, c => !c.inCar],
@@ -80,7 +80,7 @@ export class PlayerVoice {
   ctx() {
     const G = this.G, me = G.brothers?.me, v = me?.vehicle ? G.brothers.vehicleOf?.(me) : null, W = G.world, B = G.wanted?.block;
     return { inCar: !!v, car: !!v && v.def?.wheels !== 2, motor: !!v && !/^(bicycle|bmx)$/.test(v.model), fuel: v?.fuel ?? 1,
-      rain: (W?.cur?.rain ?? 0) > 0.3, day: (W?.day ?? 1) > 0.5, stinger: !!(v && B?.strip && (B.out ?? 0) > 0.2) };
+      rain: (W?.cur?.rain ?? 0) > 0.3, day: (W?.day ?? 1) > 0.5, stinger: !!(v && B?.strip && (B.out ?? 0) > 0.2), heli: !!G.heli?.up && G.heli.dist() < 600 };
   }
   // someone else has the floor: a story scene, a line of it, a phone call
   busy() { return false; }

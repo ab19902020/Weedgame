@@ -51,8 +51,8 @@ export const CAR_SPECS = {
     wing: 1, exhaust: 4, caliper: 1, intake: 2, lightBar: 1, sideIntake: 1 },
   evsaloon: { inherit:'saloon', ws0:.98, ws1:.13, rr0:-1.22, gl:[.88,-1.37], doors:[.93,-.24,-1.33], lightBar:1, wheel:3, exhaust:0, top:[[-1,.49],[-.97,.91],[-.76,1.07],[-.48,1.4],[-.21,1.49],[.02,1.46],[.43,.92],[.75,.78],[1,.66]] },
   evsuv: { inherit:'suv', ws0:.91, ws1:.32, rr0:-1.76, gl:[.87,-1.85], doors:[.91,-.21,-1.52], lightBar:1, wheel:2, exhaust:0, top:[[-1,.54],[-.98,1.43],[-.81,1.74],[-.59,1.77],[.12,1.77],[.4,1.23],[.87,1.15],[1,.92]] },
-  ambulance: { inherit: 'van' },
-  police: { inherit: 'estate', rails: 0 },
+  ambulance_std: { inherit: 'van' },
+  police_std: { inherit: 'estate', rails: 0 },
 };
 for (const k in CAR_SPECS) if (CAR_SPECS[k].inherit) CAR_SPECS[k] = { ...CAR_SPECS[CAR_SPECS[k].inherit], ...CAR_SPECS[k] };
 

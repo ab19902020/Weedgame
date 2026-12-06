@@ -44,6 +44,21 @@ CARS = [
 ]
 
 
+# (v1.5.3) the emergency services, from the owner's Meshy uploads (source-assets/incoming/meshy-ai): a police SUV
+# (Police_Patrol_at_the_Construction_Site), a police van (Police_Van_On_Patrol) and a box ambulance
+# (Modern_Box_Ambulance). They keep their own liveries (paint 'none': no part 3); their blue roof lights are beacons
+# (part 4, flashing with the siren): the bright blue texels above `beacon` of the vehicle's height. Lighter budgets:
+# several are out at once in a chase. Baked into www/vehicles/services.* (tools/vehicles/bake-services.sh)
+SERVICES = [
+    dict(name='police', length=4.95, tris=26000, far=3500, paint='none', beacon=0.86,
+         glass=dict(up=0.55, along=(-2.2, 1.05), lum=(0.0, 0.3), sat=0.14, flat=False)),
+    dict(name='policevan', length=5.93, tris=24000, far=3500, paint='none', beacon=0.88,
+         glass=dict(up=0.5, along=(1.2, 2.7), lum=(0.0, 0.3), sat=0.14, flat=False)),
+    dict(name='ambulance', length=6.3, tris=24000, far=3500, paint='none', beacon=0.84,
+         glass=dict(up=0.5, along=(1.6, 3.0), lum=(0.0, 0.3), sat=0.14, flat=False)),
+]
+
+
 def load(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=path)
@@ -201,10 +216,15 @@ def classify(cfg, P, UVs, base, mr, lo_ground, Lh, halfW, Hm):
         paint = (metal < 0.5) & (sat < 0.08) & ((lum < 0.13) | ((lum < 0.45) & (up > 0.5)))
     elif kind == 'orange':
         paint = (sat > 0.3) & (col[:, 0] > col[:, 1] + 0.18) & (col[:, 1] > col[:, 2]) & (metal < 0.5)
+    elif kind == 'none':   # (a livery kept as it is: no paint part)
+        paint = np.zeros(len(c), bool)
     else:   # silver (its bonnet a darker grey, evened out with the rest of the paint: even_paint)
         paint = (lum > 0.3) & (lum < 0.9) & (sat < 0.1) & (up > 0.3) & ((metal > 0.5) | (lum > 0.33))
     K[(K == 0) & glass] = 1
     K[(K == 0) & paint] = 3
+    if cfg.get('beacon'):   # (the blue roof lights: beacons, part 4)
+        blue = (col[:, 2] > col[:, 0] + 0.18) & (col[:, 2] > col[:, 1] + 0.08) & (lum > 0.12)
+        K[(K != 2) & blue & (up > Hm * cfg['beacon'])] = 4
     if cfg.get('head'):   # (v1.3.6: headlamps not white enough to find by colour, in a box on the nose: y, out to the side)
         y0, y1, s0, s1 = cfg['head']
         K[(K == 0) & (fa > Lh * 0.75) & (up > y0) & (up < y1) & (np.abs(side) > s0) & (np.abs(side) < s1) & (lum > 0.3) & (sat < 0.15)] = 2
@@ -283,9 +303,9 @@ def decimate(ob, tris):
     me.update()
 
 
-def main(src, work):
+def main(src, work, cars=None):
     os.makedirs(work, exist_ok=True)
-    for cfg in CARS:
+    for cfg in cars or CARS:
         name = cfg['name']
         ob = load(os.path.join(src, name + '.glb'))
         imgs = maps(ob)
@@ -400,7 +420,7 @@ def main(src, work):
                 out['glass_texels'] = int(M.sum())
             np.savez_compressed(os.path.join(work, name + tag + '.npz'), P=Pg.reshape(-1, 3).astype(np.float32), N=Ng.reshape(-1, 3).astype(np.float32),
                                 UV=UV.reshape(-1, 2).astype(np.float32), K=np.repeat(K, 3))
-            print(f'{name}{tag}: {len(K)} triangles; lamps {int((K == 2).sum())}, glass {int((K == 1).sum())}, paint {int((K == 3).sum())}, trim {int((K == 0).sum())}', flush=True)
+            print(f'{name}{tag}: {len(K)} triangles; lamps {int((K == 2).sum())}, glass {int((K == 1).sum())}, paint {int((K == 3).sum())}, beacons {int((K == 4).sum())}, trim {int((K == 0).sum())}', flush=True)
         # (fa's zero is the middle of the whole mesh: the body's middle is xc from it)
         fxm, rxm = float(np.mean(fx)), float(np.mean(rx))
         geo = dict(wb=round(fxm - rxm, 3), r=round(rr, 3), wx=round((fxm + rxm) / 2 - float(xc), 3),
@@ -413,4 +433,4 @@ def main(src, work):
 
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:]
-    main(a[0], a[1])
+    main(a[0], a[1], SERVICES if len(a) > 2 and a[2] == 'services' else None)

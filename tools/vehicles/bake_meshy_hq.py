@@ -20,6 +20,12 @@ SET = 'meshycars'
 NAMES = ['hyperw16', 'lux_saloon', 'lux_tourer', 'orange_super']
 CLS = {'hyperw16': 'coupe', 'lux_saloon': 'saloon', 'lux_tourer': 'coupe', 'orange_super': 'coupe'}
 SOURCE = "Generated with Meshy (Meshy-6, PBR textures) through the project owner's Meshy account: three from text prompts, the orange supercar supplied by the owner (see docs/SOURCES.md)"
+# (v1.5.3) the emergency services' set: python3 bake_meshy_hq.py <work> <out> services
+if len(sys.argv) > 3 and sys.argv[3] == 'services':
+    SET = 'services'
+    NAMES = ['police', 'policevan', 'ambulance']
+    CLS = {'police': 'suv', 'policevan': 'van', 'ambulance': 'van'}
+    SOURCE = "The project owner's Meshy AI models (source-assets/incoming/meshy-ai): a police SUV, a police van and a box ambulance, in their own liveries"
 
 
 def merge(P, N, UV, T):
@@ -57,11 +63,13 @@ def main():
         L = float(np.ptp(Pv[:, 0])); Wd = float(np.ptp(Pv[:, 2])); H = float(Pv[:, 1].max())
         g = cfg['wheels']
         tex = f'{SET}_{name}.jpg'; ntex = f'{SET}_{name}_n.jpg'; mrtex = f'{SET}_{name}_mr.jpg'
-        Image.open(os.path.join(WORK, cfg['tex'])).convert('RGB').save(os.path.join(OUT, tex), quality=88, optimize=True)
+        im = Image.open(os.path.join(WORK, cfg['tex'])).convert('RGB')
+        if max(im.size) > 2048: im = im.resize((2048, 2048), Image.LANCZOS)   # (the services' 4096 maps: 2048 is plenty)
+        im.save(os.path.join(OUT, tex), quality=88, optimize=True)
         Image.open(os.path.join(WORK, cfg['ntex'])).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, ntex), quality=92, subsampling=0, optimize=True)
         Image.open(os.path.join(WORK, cfg['mrtex'])).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, mrtex), quality=92, subsampling=0, optimize=True)
         meta.append(dict(name=name, cls=CLS[name], L=round(L, 3), W=round(Wd, 3), H=round(H, 3), wb=g['wb'], wr=g['r'], wx=g['wx'], track=g['track'],
-                         paint=cfg['paint'], full=True, tex=tex, ntex=ntex, mrtex=mrtex, glassMap=True, **near, far=far))
+                         paint=cfg['paint'], full=SET != 'services', tex=tex, ntex=ntex, mrtex=mrtex, glassMap=True, **near, far=far))
         print('%-11s L %.2f W %.2f H %.2f wb %.2f wr %.2f wx %+.2f track %.2f  near %d tris %d verts, far %d tris' % (
             name, L, Wd, H, g['wb'], g['r'], g['wx'], g['track'], near['iCount'] // 3, near['vCount'], far['iCount'] // 3))
     P = np.concatenate(out_P).astype(np.float32); N = np.concatenate(out_N); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12

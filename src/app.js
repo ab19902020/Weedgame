@@ -97,6 +97,7 @@ import { StreetAtms } from './streetAtms.js';
 import { Prison } from './prison.js';
 import { CashVans } from './cashVans.js';
 import { Flyovers } from './flyovers.js';
+import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
 import { START } from './spawn.js';
@@ -333,6 +334,7 @@ G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the
 G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds: chase, ram, crack the back (cashVans.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
+G.heli = new Heli(G);                   // (v1.5.3) police air support from three stars; the air ambulance now and then (heli.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
 G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
@@ -638,7 +640,7 @@ function step(dt, render) {
   G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);
   G.phone.update(dt);
-  G.flyovers?.update(dt);
+  G.flyovers?.update(dt); G.heli?.update(dt);
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;
