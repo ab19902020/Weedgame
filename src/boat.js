@@ -28,7 +28,7 @@ export const BOAT = {
   drag: 0.0162,         // the planing hull's drag (s²/m): 9.6 m/s² of thrust against it settles at ~24 m/s
   hump: 2.4,            // the extra drag of climbing over the bow wave, peaking at HUMP_U
   astern: 0.35,         // astern is gentler
-  name: 'boat', keel: 0,
+  name: 'boat', keel: 0, kind: 'speedboat',
 };
 // (v1.5.4) the Leonida Nexus: an 8.4 m black bowrider with twin outboards (the owner's Meshy model, tools/vehicles/
 // meshy_extras_blender.py: www/props/boats/leonida.glb, its keel at 0). Heavier and a touch quicker flat out; you stand
@@ -38,15 +38,28 @@ export const LEONIDA = {
   keel: 0.16,           // the water line over its keel (the model's drawn this much lower; its sole's 0.24 over the keel)
   helm: { x: -1.0, y: 0.26 - 0.16, z: -0.5 },
   thrust: 10.4, drag: 0.0166, hump: 2.7, astern: 0.32,
-  name: 'Leonida',
+  name: 'Leonida', kind: 'leonida',
 };
-export const HULLS = { speedboat: BOAT, leonida: LEONIDA };
+// (v1.5.5) and the Azure Odyssey you can take out: the same 18 m flybridge yacht that lies at anchor off the resorts
+// (yachts.js), moored off three of the resort beaches. You're up on the flybridge at its helm under the hardtop; twin
+// diesels push 40 t to some 35 knots, it turns wide and slow, and it rides through the swell the small boats pitch in
+export const YACHT_HULL = {
+  file: 'props/boats/azure_yacht.glb', stern: -9, bow: 9, beam: 4.9, draft: 1.1,
+  keel: 1.05,           // (yachts.js YACHT.keel: the water line over its keel)
+  helm: { x: -1.7, y: 4.1 - 1.05, z: -0.6 },   // on the flybridge under the hardtop (its sole 4.1 over the keel), the wheel to port
+  thrust: 3.4, drag: 0.0105, hump: 0.9, astern: 0.3,
+  turn: 0.45, span: 7, cam: 1.9,   // (a slower turn; the swell sampled along its length; the camera further back)
+  name: 'Azure Odyssey', kind: 'yacht',
+};
+export const HULLS = { speedboat: BOAT, leonida: LEONIDA, yacht: YACHT_HULL };
 const HUMP_U = 6.5;
 const _qw = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0);
 // the beaches with a boat moored off them (the sandy ones)
 export const MOORINGS = ['beach-palmpoint', 'beach-sonning', 'beach-coral', 'beach-sunset', 'beach-twyford', 'beach-shurlock', 'beach-arborfield'];
 // (v1.5.4) and a Leonida moored beside it off these (the resort beaches)
 export const LEONIDA_AT = ['beach-palmpoint', 'beach-sonning', 'beach-coral', 'beach-sunset'];
+// (v1.5.5) and an Azure Odyssey further out off these (it wants deeper water)
+export const YACHT_AT = ['beach-palmpoint', 'beach-coral', 'beach-sunset'];
 
 // the open sea's swell at (x, z) (island.js IslandOcean waveY, the same three trains), damped in the shallows as the
 // shader damps it; depth null: deep water
@@ -163,6 +176,11 @@ export class Boat {
       if (spot) {
         this.boats.push({ id: 'leonida-' + id, def: LEONIDA, x: lx, z: lz, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x: lx, z: lz, h }, obj: null, wheel: null, props: [], spin: 0 });
       }
+      // (v1.5.5) the yacht: further out, the far side, where there's water enough under all of it
+      const ys = !YACHT_AT.includes(id) ? null : [[-30, 35], [40, 40], [-30, 60], [40, 70], [5, 90]]
+        .map(([a, o]) => ({ x: at.x + best.dz * a + best.dx * o, z: at.z - best.dx * a + best.dz * o }))
+        .find(q => [-9, 0, 9].every(k => this.depth(q.x + best.dx * k, q.z + best.dz * k) > 2.4));
+      if (ys) this.boats.push({ id: 'yacht-' + id, def: YACHT_HULL, x: ys.x, z: ys.z, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x: ys.x, z: ys.z, h }, obj: null, wheel: null, props: [], spin: 0 });
     }
   }
   objOf(b) {
@@ -171,6 +189,7 @@ export class Boat {
     if (D.keel) { b.obj = new THREE.Group(); const m = src.clone(true); m.position.y = -D.keel; b.obj.add(m); }   // (drawn from its keel: the water line at the group's 0)
     else b.obj = src.clone(true);
     b.obj.rotation.order = 'YXZ';
+    this.G.craftPaint?.add(b.obj, D.kind);   // (v1.5.5) the colour you've had it sprayed (craftPaint.js)
     b.wheel = b.obj.getObjectByName('wheel'); b.props = ['prop_L', 'prop_R'].map(n => b.obj.getObjectByName(n)).filter(Boolean);
     if (b.wheel) b.wheel.userData.q0 = b.wheel.quaternion.clone();
     this.G.scene.add(b.obj); return b.obj;
@@ -193,7 +212,7 @@ export class Boat {
     if (this.cur) return { text: 'Leave boat' };
     if (this.G.boards?.mode) return null;
     const b = this.near(me);
-    return b ? { text: b.def === LEONIDA ? 'Drive the Leonida' : 'Drive boat' } : null;
+    return b ? { text: b.def === LEONIDA ? 'Drive the Leonida' : b.def === YACHT_HULL ? 'Take the helm: Azure Odyssey' : 'Drive boat' } : null;
   }
   use() {
     const G = this.G, me = G.brothers.me; if (me.vehicle) return false;
@@ -253,7 +272,7 @@ export class Boat {
     // caps the turn (about 0.6 g)
     const sp = Math.abs(u), steer = clamp(ctl.steer, -1, 1);
     const bite = Math.min(1, 0.25 + sp / 5) * (0.55 + 0.45 * Math.abs(b.thr)) * Math.sign(u || 1);
-    const rMax = Math.min(0.75, 6.2 / Math.max(1, sp));
+    const rMax = Math.min(0.75, 6.2 / Math.max(1, sp)) * (D.turn || 1);
     const rT = air ? b.r : steer * rMax * bite;
     b.r += (rT - b.r) * Math.min(1, dt * (sp > 4 ? 3.2 : 1.8));
     b.h += b.r * dt;
@@ -278,7 +297,7 @@ export class Boat {
     // sides; the hull lifts and trims bow up climbing the hump, then settles flatter on the plane
     const dep = this.depth(b.x, b.z);
     const hw = k => seaHeight(b.x + c2 * k, b.z + s2 * k, t, rain, dep);
-    const hBow = hw(3.0), hStern = hw(-3.0), hMid = (hBow + hStern) / 2;
+    const L2 = D.span || 3.0, hBow = hw(L2), hStern = hw(-L2), hMid = (hBow + hStern) / 2;
     // (its right, starboard, is (-sin h, cos h): the game's +z is to the right looking along +x)
     const hR = seaHeight(b.x - s2 * 1.1, b.z + c2 * 1.1, t, rain, dep), hL = seaHeight(b.x + s2 * 1.1, b.z - c2 * 1.1, t, rain, dep);
     const plane = clamp((sp - 5) / 7, 0, 1);
@@ -298,7 +317,7 @@ export class Boat {
     b.y += b.vy * dt;
     // its ends follow the water (planing, it bridges the shorter swell: the pitch eased), bow up as it trims
     // (roll + is starboard down: the high side lifts it the other way)
-    const pitchW = Math.atan2(hBow - hStern, 6) * (1 - plane * 0.45), rollW = Math.atan2(hL - hR, 2.2) * 0.7;
+    const pitchW = Math.atan2(hBow - hStern, L2 * 2) * (1 - plane * 0.45), rollW = Math.atan2(hL - hR, 2.2) * 0.7;
     const bank = clamp(b.r * sp * 0.022, -0.22, 0.22);   // (banked into the turn: + h turns to starboard)
     const kp = Math.min(1, dt * (b.air ? 0.8 : 4));
     b.pitch += (pitchW + b.trim - b.pitch) * kp;
@@ -345,7 +364,8 @@ export class Boat {
     const sp = Math.hypot(b.vx, b.vz); B.speedNow = sp;
     // the camera: low behind it, further back and looking along its track the faster it goes
     const mh = sp > 1 ? Math.atan2(b.vz, b.vx) : null;
-    B.followCam(dt, b.x, b.y + 2.3, b.z, 9.5 + Math.min(4, sp * 0.16), mh, 1.4 + Math.min(1.4, sp / 14), 0.2);
+    const k = (b.def || BOAT).cam || 1;
+    B.followCam(dt, b.x, b.y + 2.3 * k, b.z, (9.5 + Math.min(4, sp * 0.16)) * k, mh, 1.4 + Math.min(1.4, sp / 14), 0.2);
   }
   update(dt) {
     const G = this.G, B = G.brothers; if (!B) return;

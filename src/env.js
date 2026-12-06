@@ -42,6 +42,9 @@ export const U = {
   // (v1.2.3) the burning building nearest the camera (buildingDamage.js BuildingFire): its middle x z, its reach, how
   // charred (soot over it), and how hot (its windows glow)
   bFire: uniform(new THREE.Vector4(0, -1e5, 0, 0)), bFireHeat: uniform(0),
+  // (v1.5.5) buildings flattened by a crashing aircraft (wreckage.js), the two nearest the camera: A (middle x z, its
+  // axis cos sin), B (half length, half width, the top, on). Everything of the building inside is cut away
+  rzA: [0, 1].map(() => uniform(new THREE.Vector4(0, -1e5, 1, 0))), rzB: [0, 1].map(() => uniform(new THREE.Vector4(0, 0, 0, 0))),
   shO1: uniform(new THREE.Vector2(0, 0)), shX1: uniform(new THREE.Vector2(1, 0)), shY1: uniform(new THREE.Vector2(0, 1)), shWD1: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn1: uniform(0),
   moonDir: uniform(new THREE.Vector3(-0.3, 0.5, -0.2)),
   coverOrigin: uniform(new THREE.Vector2(0, 0)), // rain shelter raster origin (world xz of texel 0)

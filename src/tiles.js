@@ -520,6 +520,7 @@ export class Tiles {
         const id = l[i] + ':' + l[i + 1]; if (seen.has(id)) continue; seen.add(id);
         const t = this.tiles.get(l[i]); if (!t || !t.col) continue;
         const c = t.col.col, bi = l[i + 1];
+        if (this.razed && this.razed.get(t.col.P)?.has(c[bi * 4])) continue;   // (v1.5.5: flattened by a crashing aircraft, wreckage.js)
         if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3], t.col.meta, bi) === false) return;
       }
     }

@@ -4,6 +4,7 @@
 // the D-pad or stick to move, Cross to choose, Circle Back.
 import { raceOptions, setRaceOption } from './racing.js';
 import { cash } from './food.js';
+import { CRAFT_NAMES, PAINT_PRICE, paintName } from './craftPaint.js';
 import { distanceLabel } from './navigation.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -16,6 +17,7 @@ const ICONS = {
   race: '<svg viewBox="0 0 24 24"><path d="M6 21V4M6 5h12v8H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 5h4v4H6zM14 5h4v4h-4zM10 9h4v4h-4z" fill="currentColor"/></svg>',
   angler: '<svg viewBox="0 0 24 24"><path d="M3 12c3-4 8-5 12-2l4-3v10l-4-3c-4 3-9 2-12-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/></svg>',
   radio: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 8l9-4" stroke="currentColor" stroke-width="1.6"/><circle cx="15.5" cy="14" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 12h4M6 15h4" stroke="currentColor" stroke-width="1.6"/></svg>',
+  paint: '<svg viewBox="0 0 24 24"><path d="M18 4V3a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6h1v4H9v11a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-9h8V4z"/></svg>',
   bank: '<svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5zM5 10h2v7H5zm4 0h2v7H9zm4 0h2v7h-2zm4 0h2v7h-2zM3 18h18v2H3z"/></svg>',
   drone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>',
   contacts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/></svg>',
@@ -96,6 +98,7 @@ export class Phone {
       case 'raceCar': this.raceCar = arg; return this.render(true);
       // (v1.4.3) what's left on the streets in a race: traffic and people, off or light (racing.js raceOptions)
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
+      case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
       case 'route': { const t = G.techShop?.nearest?.(); if (t) { G.hud.nav.set({ x: t.x, z: t.z, name: t.name }); G.hud.toast?.(`Route set: ${t.name} · ${distanceLabel(t.d)}`); this.toggle(false); } return; }
     }
   }
@@ -134,6 +137,7 @@ export class Phone {
         <button class="phApp races" data-act="app" data-arg="races"><i>${ICONS.race}</i><span>Races</span></button>
         ${radio ? `<button class="phApp radio" data-act="app" data-arg="radio"><i>${ICONS.radio}</i><span>Radio</span></button>` : ''}
         <button class="phApp bank" data-act="app" data-arg="bank"><i>${ICONS.bank}</i><span>Bank</span></button>
+        <button class="phApp paint" data-act="app" data-arg="paint"><i>${ICONS.paint}</i><span>Respray</span></button>
       </div></div>`;
   }
   // the drone: fly it from here (the phone becomes its screen and sticks), its state, its settings
@@ -200,6 +204,14 @@ export class Phone {
         const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
         return list.length ? `<small>${title}</small><div class="phList">${list.map(v => row(v, false)).join('')}</div>` : '';
       }).join('')}`;
+  }
+  // (v1.5.5) Respray (craftPaint.js): every car colour, for your aircraft and the boats; a mobile sprayer comes to it
+  s_paint() {
+    const C = this.G.craftPaint; if (!C) return '';
+    const sw = h => h == null ? '<i class="phSw fac"></i>' : `<i class="phSw" style="background:#${h.toString(16).padStart(6, '0')}"></i>`;
+    return `<div class="phApp-head paint"><b>Respray</b><span>Aircraft and boats · mobile paint crew</span></div>
+      <div class="phQuote">${C.list().map(k => `<div class="phRace">${sw(C.colour(k))}<b>${esc(CRAFT_NAMES[k])}</b><span>${esc(paintName(C.colour(k)))} · £${PAINT_PRICE[k].toLocaleString('en-GB')}</span><button class="phGo make" data-act="craftPaint" data-arg="${k}">Paint</button></div>`).join('')}
+      <p class="phNote">Buy an aircraft at Loddon Vale Airfield and it's here too. The car colours are all here, the metals included.</p></div>`;
   }
   s_bank() {
     const G = this.G, a = G.brothers.me, rides = G.taxis?.history || [];

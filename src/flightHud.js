@@ -6,7 +6,7 @@
 //          and down the collective (climb and descend; centred holds the height), left and right the pedals.
 //          Buttons: Engine, View (chase / cockpit), Brake (held), Exit. Rudder buttons in the aeroplanes.
 //   Keyboard: W / S nose down / up (or the arrows), A / D roll, Q / E rudder, Shift / Ctrl throttle (or collective) up
-//          and down, B or Space brakes, F afterburner, I engine, V view, G or Esc exit.
+//          and down, B or Space brakes, F afterburner, I engine, V view, G or Esc exit (in the air: bail out, v1.5.5).
 //   Controller (controller.js hands the pad over): left stick pitch and roll, right stick left / right rudder (and up
 //          / down the collective in the helicopter), R2 / L2 throttle up / down (the collective's up / down in the
 //          helicopter), R1 afterburner, Cross brakes (held), Square engine, D-pad view, Triangle exit.
@@ -143,6 +143,9 @@ export class FlightHud {
     if (!G.padActive || !F.active) { const P = this.pad; P.lx = P.ly = P.rx = P.ry = P.r2 = P.l2 = P.brake = 0; }
     if (!F.active) return;
     this.el.dataset.kind = F.type;
+    // (v1.5.5) up in the air, Exit is Bail out (parachute.js)
+    const bail = !!F.canBail?.(), xb = this.exitB ||= this.el.querySelector('[data-f="exit"] b');
+    if (xb && this._bail !== bail) { this._bail = bail; xb.textContent = bail ? 'Bail out' : 'Exit'; this.el.querySelector('[data-f="exit"]').classList.toggle('bail', bail); }
     if (F.type !== 'heli') { this.knob.style.bottom = (this.throttle * 100) + '%'; this.leverEl.classList.toggle('ab', F.type === 'jet' && this.throttle > 0.97); }
     this.draw();
   }

@@ -226,6 +226,15 @@ const luma = (c) => dot(c, vec3(0.2126, 0.7152, 0.0722));
 // inside a building (U.in*): true where the world's own surfaces should go (within the footprint, above its floor)
 const indoorCut = p => { const d = p.xz.sub(U.inO), lx = dot(d, U.inX), ly = dot(d, U.inY);
   return U.inOn.mul(step(0.08, lx)).mul(step(lx, U.inWD.x.sub(0.08))).mul(step(0.08, ly)).mul(step(ly, U.inWD.y.sub(0.08))).mul(step(U.inWD.z.sub(0.3), p.y)).lessThan(0.5); };
+// (v1.5.5) inside a flattened building (U.rz*, wreckage.js): true where the building still stands
+const razeCut = p => {
+  let k = float(0);
+  for (let i = 0; i < 2; i++) {
+    const A = U.rzA[i], B = U.rzB[i], d = p.xz.sub(A.xy), lx = dot(d, A.zw), lz = dot(d, vec2(A.w.negate(), A.z));
+    k = max(k, B.w.mul(step(abs(lx), B.x)).mul(step(abs(lz), B.y)).mul(step(p.y, B.z)));
+  }
+  return k.lessThan(0.5);
+};
 export function terrainMaterial() {
   const m = std();
   m.maskNode = indoorCut(positionWorld);
@@ -533,7 +542,7 @@ function shopShelvesTex() {
 export function buildingMaterial() {
   const shopShelves = shopShelvesTex();
   const m = std();
-  m.maskNode = indoorCut(positionWorld);   // (a shell lower than the rooms inside it showed its roof upstairs)
+  m.maskNode = indoorCut(positionWorld).and(razeCut(positionWorld));   // (a shell lower than the rooms inside it showed its roof upstairs)
   const A = attribute('bA', 'vec4');
   // the tile worker places front doors and passes their position along the wall in the seed: seed + 1000 * (u * 4)
   const seedRaw = floor(A.y.add(0.5)), doorU = floor(seedRaw.div(1000)).mul(0.25);
@@ -1040,7 +1049,7 @@ export function buildingMaterial() {
     return near.mul(step(tn, tf)).mul(step(1.02, tf));   // (the pane's at t = 1: the room's still ahead of it)
   };
   const showCut = max(showRect(U.shO0, U.shX0, U.shY0, U.shWD0, U.shOn0), showRect(U.shO1, U.shX1, U.shY1, U.shWD1, U.shOn1)).mul(step(0.5, glass));
-  m.maskNode = indoorCut(positionWorld).and(showCut.lessThan(0.5)).and(BRc.x.lessThan(0.5));
+  m.maskNode = indoorCut(positionWorld).and(showCut.lessThan(0.5)).and(BRc.x.lessThan(0.5)).and(razeCut(positionWorld));
   return m;
 }
 

@@ -1,0 +1,132 @@
+// (v1.5.5) Paint for the aircraft and the boats: every colour the car resprays have (carCustom.js CUSTOM_PAINTS and
+// the metals), on the helicopter, the two planes, the Leonida, the yacht and the speedboat.
+//
+// The Meshy models are one texture each, its body colour baked in among the glass, the tyres, the decals and the
+// trim. The paint goes on in the shader: a texel is body if its colour's close to the model's own body colour
+// (BODY below, sampled from each texture: its hue, and a brightness not too far off it); those texels take the paint,
+// kept as light or dark as they were against the body colour (so the panel lines, the shading and the dirt stay),
+// and everything else is left as it was. The speedboat (modelled in Blender, tools/boats/boats_blender.py) has named
+// materials: its gelcoat takes the paint. One uniform per painted craft: a new colour costs nothing.
+import * as THREE from 'three/webgpu';
+import { uniform, vec3, vec4, float, dot, mix, smoothstep, materialColor, length } from 'three/tsl';
+import { CUSTOM_PAINTS, METAL_PAINTS } from './carCustom.js';
+
+export const CRAFT_PAINTS = [...CUSTOM_PAINTS, ...METAL_PAINTS.map(p => ({ ...p, cat: 'Metals' }))];
+// each Meshy model's body colour (sRGB), how close in hue a texel must be (the colour's share of each channel), and
+// the brightness either side of it that still counts as body
+export const BODY = {
+  heli: { ref: [0.99, 0.84, 0.03], tol: 0.13, lo: 0.2, hi: 1.8 },
+  jet: { ref: [0.18, 0.22, 0.31], tol: 0.05, lo: 0.45, hi: 1.9 },
+  lightplane: { ref: [1, 1, 0.99], tol: 0.035, lo: 0.5, hi: 1.3 },
+  leonida: { ref: [0.06, 0.11, 0.14], tol: 0.08, lo: 0.35, hi: 2.6 },
+  yacht: { ref: [0.94, 0.94, 0.94], tol: 0.035, lo: 0.45, hi: 1.3 },
+};
+// the materials of the speedboat's that are its paint
+const NAMED = { speedboat: ['gelcoat'] };
+export const PAINT_PRICE = { lightplane: 4500, heli: 6500, jet: 9500, speedboat: 1800, leonida: 2200, yacht: 12000 };
+
+const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const LUM = vec3(0.2126, 0.7152, 0.0722);
+
+// the body test and the recolour, on the material's own colour (its colour times its map)
+function painted(B, col, on) {
+  const r = B.ref.map(lin), lr = r[0] * 0.2126 + r[1] * 0.7152 + r[2] * 0.0722, s = r[0] + r[1] + r[2] + 1e-3;
+  const base = materialColor, c = base.rgb;
+  const l = dot(c, LUM), q = l.div(Math.max(lr, 1e-4));
+  const cn = c.div(c.r.add(c.g).add(c.b).add(1e-3)), d = length(cn.sub(vec3(r[0] / s, r[1] / s, r[2] / s)));
+  const w = float(1).sub(smoothstep(B.tol, B.tol * 1.8, d)).mul(smoothstep(B.lo * 0.8, B.lo, q)).mul(float(1).sub(smoothstep(B.hi, B.hi * 1.15, q))).mul(on);
+  return vec4(mix(c, col.mul(q.min(1.3)), w), base.a);
+}
+// a node material in place of a loaded one, its maps and settings carried over
+function nodeCopy(m) {
+  const n = new THREE.MeshStandardNodeMaterial();
+  for (const k of ['name', 'map', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'aoMap', 'aoMapIntensity',
+    'emissive', 'emissiveMap', 'emissiveIntensity', 'transparent', 'opacity', 'alphaTest', 'side', 'vertexColors', 'depthWrite', 'envMapIntensity']) {
+    const v = m[k]; if (v === undefined) continue;
+    if (v && typeof v.clone === 'function' && !v.isTexture) n[k] = v.clone(); else n[k] = v;
+  }
+  n.color.copy(m.color || new THREE.Color(1, 1, 1));
+  return n;
+}
+
+// make a model (cloned for this one craft) paintable: { set(hex or null) } (null: as it came from the yard)
+export function paintable(root, kind) {
+  const col = uniform(new THREE.Color(1, 1, 1)), on = uniform(0), B = BODY[kind], names = NAMED[kind];
+  const named = [], done = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const swap = m => {
+      if (done.has(m)) return done.get(m);
+      let out = m;
+      if (B && m.map) { out = nodeCopy(m); out.colorNode = painted(B, col, on); }
+      else if (names?.includes(m.name)) { out = m.clone(); named.push({ m: out, c0: m.color.clone() }); }
+      done.set(m, out); return out;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+  });
+  const _c = new THREE.Color();
+  return {
+    kind, hex: null,
+    set(hex) {
+      this.hex = hex ?? null;
+      if (hex == null) { on.value = 0; for (const n of named) n.m.color.copy(n.c0); return; }
+      _c.setHex(hex);   // (Color.setHex takes sRGB and stores it linear: the shader's working space)
+      col.value.copy(_c); on.value = 1;
+      for (const n of named) n.m.color.copy(_c);
+    },
+  };
+}
+export const paintName = hex => hex == null ? 'Factory finish' : CRAFT_PAINTS.find(p => p.hex === hex)?.name || '#' + hex.toString(16).padStart(6, '0');
+
+// the paint picker: a panel of swatches in their families (the respray shop's), Factory first; pick(hex|null)
+export function paintPanel(title, cur, price, pick, close) {
+  const el = document.createElement('div');
+  el.className = 'craftPaint'; el.dataset.pad = 'menu'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', title);
+  const cats = [...new Set(CRAFT_PAINTS.map(p => p.cat))];
+  const sw = p => `<button class="cpSw${p.hex === cur ? ' on' : ''}" data-hex="${p.hex}" title="${p.name}" aria-label="${p.name}" style="background:#${p.hex.toString(16).padStart(6, '0')}"></button>`;
+  el.innerHTML = `<div class="cpHead"><b>${title}</b><span>£${price.toLocaleString('en-GB')} a respray</span><button data-close>Close</button></div>
+    <div class="cpBody"><button class="cpFactory${cur == null ? ' on' : ''}" data-hex="">Factory finish</button>
+    ${cats.map(c => `<h4>${c}</h4><div class="cpRow">${CRAFT_PAINTS.filter(p => p.cat === c).map(sw).join('')}</div>`).join('')}</div>
+    <div class="cpFoot">${paintName(cur)}</div>`;
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.close != null) { close(); return; }
+    if (b.dataset.hex == null) return;
+    const hex = b.dataset.hex === '' ? null : +b.dataset.hex;
+    if (pick(hex) === false) return;
+    el.querySelectorAll('.on').forEach(x => x.classList.remove('on')); b.classList.add('on');
+    el.querySelector('.cpFoot').textContent = paintName(hex);
+  });
+  for (const t of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel']) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
+  (document.getElementById('hud') || document.body).append(el);
+  return el;
+}
+
+// the colours you've chosen (saved on the brother: items.craftPaint), and every painted model to keep in step
+export const CRAFT_NAMES = { lightplane: 'Skylark 172', heli: 'Kingfisher H-5', jet: 'Kestrel F-9', speedboat: 'Sports boat', leonida: 'Leonida Nexus', yacht: 'Azure Odyssey' };
+export class CraftPaint {
+  constructor(G) { this.G = G; this.handles = []; this.panel = null; }
+  colour(kind, b = this.G.brothers?.me) { return b?.items?.craftPaint?.[kind] ?? null; }
+  // a model's been made for one of them: paint it the colour that one is
+  add(root, kind) { const h = paintable(root, kind); h.set(this.colour(kind)); this.handles.push(h); return h; }
+  apply(kind) { const c = this.colour(kind); for (const h of this.handles) if (h.kind === kind) h.set(c); }
+  // which can be painted: the aircraft you own, and the boats (anyone's to take out)
+  list() {
+    const F = this.G.flight, out = [];
+    for (const t of ['lightplane', 'heli', 'jet']) if (F?.owned?.(t)) out.push(t);
+    out.push('speedboat', 'leonida', 'yacht');
+    return out;
+  }
+  open(kind) {
+    this.close();
+    const G = this.G, me = G.brothers.me, price = PAINT_PRICE[kind] || 2000;
+    this.panel = paintPanel(`Respray · ${CRAFT_NAMES[kind]}`, this.colour(kind), price, hex => {
+      if (hex === this.colour(kind)) return;
+      if (!G.flight?.pay?.(price)) { G.hud?.toast?.('Not enough money'); return false; }
+      me.items ??= {}; (me.items.craftPaint ??= {})[kind] = hex;
+      this.apply(kind); G.haptics?.select?.(); G.save?.now?.();
+      G.hud?.toast?.(`${CRAFT_NAMES[kind]}: ${paintName(hex)}`, 2);
+    }, () => this.close());
+  }
+  close() { this.panel?.remove(); this.panel = null; }
+}

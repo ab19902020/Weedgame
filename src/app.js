@@ -77,6 +77,8 @@ import { SurfWaves } from './surfWaves.js';
 import { Boards } from './boards.js';
 import { Boat } from './boat.js';   // (v1.4.9) the speedboat off the beaches
 import { Yachts } from './yachts.js';
+import { CraftPaint } from './craftPaint.js';
+import { Wreckage } from './wreckage.js';
 import { Airfield } from './airfield.js'; import { Flight } from './flight.js'; import { FlightHud } from './flightHud.js';   // (v1.5.4) the aircraft you fly
 import { DistantBoats } from './distantBoats.js';   // (v1.4.9) ships and yachts out at sea
 import { BeachProps } from './beachProps.js';   // (v1.4.9) deckchairs, parasols, windbreaks
@@ -192,7 +194,8 @@ G.tyreFx = new TyreFx(G.scene);   // skid marks and tyre smoke
 G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
-G.buildingDamage = new BuildingDamage(G);   // (v1.2) cars through walls: the hole, the room behind, the door thrown
+G.buildingDamage = new BuildingDamage(G); G.wreckage = new Wreckage(G);   // (v1.5.5) aircraft crashing on buildings (wreckage.js)
+   // (v1.2) cars through walls: the hole, the room behind, the door thrown
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);
 G.vehicleRenderer.bikes = new GlbBikes(G.scene);   // (v1.1.4) the dirt bikes' own models (glbBikes.js)
@@ -314,6 +317,7 @@ G.surf = new SurfWaves(G);         // (v1.1.4) surf on the surf beaches (surfWav
 G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards.js)
 G.boat = new Boat(G);             // (v1.4.9) the speedboat you can drive (boat.js)
 G.yachts = new Yachts(G);         // (v1.5.4) motor yachts at anchor off the resorts (yachts.js)
+G.craftPaint = new CraftPaint(G);   // (v1.5.5) paint for the aircraft and the boats (craftPaint.js)
 G.airfield = new Airfield(G); G.flight = new Flight(G); G.flightHud = new FlightHud(G);   // (v1.5.4) Loddon Vale Airfield and the aircraft you fly
 G.distantBoats = new DistantBoats(G); G.beachProps = new BeachProps(G);   // (v1.4.9) boats out at sea, deckchairs on the sand
 G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
@@ -522,7 +526,7 @@ function step(dt, render) {
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);
   G.breakables.update(dt);
-  G.buildingDamage.update(dt);
+  G.buildingDamage.update(dt); G.wreckage.update(dt);
   G.peds.update(dt, G.focus, camInfo);   // (v1.2.9: in a race too: the pavements stay peopled, racing.js)
   if (!inRace) {
     G.buses.update(dt, G.focus, camInfo);

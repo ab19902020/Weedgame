@@ -56,6 +56,7 @@ export class Flight {
     const src = this.load(type); if (!src) return null;
     const m = src.clone(true); m.rotation.order = 'YXZ';
     m.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+    this.G.craftPaint?.add(m, type);   // (v1.5.5) the colour you've had it sprayed (craftPaint.js)
     const R = { m, type, spin: m.getObjectByName('spin'), tail: m.getObjectByName('tail'), discs: [], flames: [], lights: null, spinA: 0 };
     m.updateMatrixWorld(true);
     const at = n => m.worldToLocal(n.getWorldPosition(new THREE.Vector3()));
@@ -130,7 +131,7 @@ export class Flight {
     const el = this.panel = document.createElement('div');
     el.id = 'airPanel'; el.dataset.pad = 'menu'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Loddon Vale Aviation');
     (document.getElementById('hud') || document.body).append(el);
-    el.addEventListener('click', e => { const b = e.target.closest('button[data-buy],button[data-close]'); if (!b) return; e.stopPropagation(); if (b.dataset.close != null) this.closeShop(); else this.buy(b.dataset.buy); });
+    el.addEventListener('click', e => { const b = e.target.closest('button[data-buy],button[data-close],button[data-paint]'); if (!b) return; e.stopPropagation(); if (b.dataset.close != null) this.closeShop(); else if (b.dataset.paint) { this.closeShop(); this.G.craftPaint?.open(b.dataset.paint); } else this.buy(b.dataset.buy); });
     for (const t of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
     this.focus = focus; this.renderShop(); this.G.haptics?.select?.();
   }
@@ -146,10 +147,10 @@ export class Flight {
     const rows = ORDER.map(t => {
       const S = SPECS[t], have = this.owned(t), poor = c + b + 1e-6 < S.price;
       return `<div class="apItem${this.focus === t ? ' hero' : ''}"><div><b>${esc(S.name)}</b><small>${esc(blurb[t])}</small><em>${money(S.price)}</em></div>
-        <button data-buy="${t}" ${have || poor ? 'disabled' : ''}>${have ? 'Owned' : poor ? 'Not enough money' : 'Buy'}</button></div>`;
+        ${have ? `<button data-paint="${t}">Paint</button>` : `<button data-buy="${t}" ${poor ? 'disabled' : ''}>${poor ? 'Not enough money' : 'Buy'}</button>`}</div>`;
     }).join('');
     el.innerHTML = `<div class="apHead"><b>Loddon Vale Aviation</b><span>${money(b)} in the bank · ${money(c)} on you</span><button data-close>Close</button></div>
-      <div class="apBody">${rows}<p class="apNote">Bought aircraft wait on their stands on the apron: walk up to one and Use to fly. Insurance included: crash one and a new one is on its stand.</p></div>`;
+      <div class="apBody">${rows}<p class="apNote">Bought aircraft wait on their stands on the apron: walk up to one and Use to fly. Insurance included: crash one and a new one is on its stand. Paint any you own (or from the phone: Respray).</p></div>`;
   }
   buy(t) {
     const S = SPECS[t]; if (!S || this.owned(t)) return;
