@@ -51,6 +51,9 @@ export class Brothers {
       const k = aimNow ? (ap ? (ap.scope && G.combat.scopeZoom === 2 ? (ap.sens2 || 0.11) : ap.sens) : (aw?.zoom ? 0.22 : 0.6)) * (mag ? A.scope ?? 1 : A.ads ?? 1) : 1;
       // (aiming, the view can tip further up: at people on a bridge or up a bank)
       this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(me.vehicle ? -0.25 : SKY_PITCH, Math.min(G.shipment?.active ? 1.38 : 1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
+      // (v1.5.7) pulling down against the recoil uses up what would have settled back on its own
+      const C0 = G.combat; if (C0?.recoilDebtP > 0 && look.dy > 0) C0.recoilDebtP = Math.max(0, C0.recoilDebtP - look.dy * 0.0045 * k);
+      if (C0?.recoilDebtY && Math.sign(look.dx) === -Math.sign(C0.recoilDebtY)) { const d = look.dx * 0.0062 * k; C0.recoilDebtY = Math.abs(d) > Math.abs(C0.recoilDebtY) ? 0 : C0.recoilDebtY + d; }
     }
     const veh = this.vehicleOf(me);
     if(G.interiors?.homeTV?.seated){G.interiors.homeTV.updateSeat(dt);return;}
@@ -204,6 +207,11 @@ export class Brothers {
       C.recoilKick = Math.max(0, C.recoilKick - step);
     }
     if (Math.abs(C?.recoilYaw || 0) > 0.0002) { const step = C.recoilYaw * Math.min(1, dt * 20); this.cam.yaw += step; C.recoilYaw -= step; }
+    // (v1.5.7) a moment after the last shot the view settles back most of the way to where it was aimed
+    if (C && G.time - (C.s[this.active]?.sprayT ?? -9) > 0.13 && (C.recoilDebtP > 1e-4 || Math.abs(C.recoilDebtY || 0) > 1e-4)) {
+      const k = 1 - Math.exp(-dt * 8), p = (C.recoilDebtP || 0) * k, y = (C.recoilDebtY || 0) * k;
+      this.cam.pitch += p; this.cam.yaw -= y; C.recoilDebtP -= p; C.recoilDebtY -= y;
+    }
     const targetFov = fpView && sight?.fov && !ap?.scope ? sight.fov : ap ? (ap.scope && C.scopeZoom === 2 ? (ap.fov2 || 8) : ap.fov) : (w?.zoom ? 16 : 48);
     const fov0 = this.cam.baseFov || (this.cam.baseFov = G.camera.fov);
     // (a scope in first person: the view holds while it comes up to the eye, then zooms as you go into it)

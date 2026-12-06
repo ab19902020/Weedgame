@@ -542,14 +542,20 @@ export class Combat {
     if (w.pump || w.bolt) { s.pump = w.pump ? 0.55 : 0.9; setTimeout(() => { this.sample(w.pump ? 'rack' : 'boltIn', b.x, b.y + 1.3, b.z, 0.5); if (w.pump && s.gun) { _b.set(-1, 0.4, 0).applyQuaternion(s.gunQ); this.fx.casing(s.gun.position.clone(), _b.multiplyScalar(2), 1); } }, w.pump ? 260 : 420); }
     const deMul = de ? 0.4 : 1;
     s.shotAt = G.time; if (i === B.active && B.firstPerson) this.fpKick(s, w);
-    s.recoil += w.recoil * deMul; s.shake += w.recoil * deMul * (i === B.active ? 1 : 0);
+    s.recoil += w.recoil * deMul; s.shake += w.recoil * deMul * (i === B.active ? (w.automatic ? 0.35 : 0.8) : 0);
     const ap = w.aimProfile;
     if (ap) {
       s.bloom = Math.min(ap.bloomMax || 0.04, (s.bloom || 0) + (ap.bloomStep || 0.008) * deMul);
       if (i === B.active) {
-        this.recoilKick = (this.recoilKick || 0) + (ap.kick || 0.014) * (s.aimHeld ? 0.72 : 1) * deMul;
-        // (v1.5.0) and a little sideways, drifting right more often than left (more of it the longer you hold it down)
-        if (w.automatic) this.recoilYaw = (this.recoilYaw || 0) + (Math.random() - 0.38) * (ap.kick || 0.014) * 0.55 * (s.aimHeld ? 0.7 : 1) * deMul;
+        // (v1.5.7) a console shooter's recoil: the first shot kicks most, then a spray settles into a pattern that
+        // climbs gently and wanders in a lazy S (the same for each gun, so it can be learnt and pulled down against);
+        // let go and the view settles most of the way back (player.js: recoilDebt, less whatever you pulled down)
+        const run = s.sprayN = G.time - (s.sprayT ?? -9) < 0.22 ? (s.sprayN || 0) + 1 : 0; s.sprayT = G.time;
+        const base = (ap.kick || 0.014) * (s.aimHeld ? 0.6 : 0.82) * deMul, seed = (w.key || '').length * 0.9;
+        const up = w.automatic ? base * (run < 1 ? 1 : run < 5 ? 0.6 : 0.42) : base;
+        const side = w.automatic ? base * (0.34 * Math.sin(run * 0.5 + seed) + (Math.random() - 0.5) * 0.3) : base * (Math.random() - 0.5) * 0.22;
+        this.recoilKick = (this.recoilKick || 0) + up; this.recoilYaw = (this.recoilYaw || 0) + side;
+        this.recoilDebtP = Math.min(0.2, (this.recoilDebtP || 0) + up * 0.75); this.recoilDebtY = (this.recoilDebtY || 0) + side * 0.75;
       }
     }
     s.aimT = Math.max(s.aimT, 1.6);
@@ -860,9 +866,10 @@ export class Combat {
     const V = s.vm; if (!V) return;
     const r = w.recoil || 0.2, ab = s.fpAds || 0, auto = w.automatic ? 1 : 0, run = clamp((this.G.time - (s.lastKickT ?? -9)) < 0.25 ? (s.kickRun || 0) + 1 : 0, 0, 12);
     s.kickRun = run; s.lastKickT = this.G.time;
-    V.rzv += (0.35 + r * 1.9) * (1 - ab * 0.25);
-    V.kpv += (1.4 + r * 9) * (1 - ab * 0.45);
-    V.kyv += (Math.random() - 0.5) * (0.6 + r * 3) * (1 + run * 0.08 * auto) * (1 - ab * 0.5);
+    const soft = 1 - auto * 0.35;   // (v1.5.7: a spray kicks the gun less each shot)
+    V.rzv += (0.35 + r * 1.9) * (1 - ab * 0.25) * soft;
+    V.kpv += (1.4 + r * 9) * (1 - ab * 0.45) * soft;
+    V.kyv += (Math.random() - 0.5) * (0.6 + r * 3) * (1 + run * 0.04 * auto) * (1 - ab * 0.5) * soft;
     V.krv += (Math.random() - 0.45) * (0.8 + r * 3.5) * (1 - ab * 0.4);
   }
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }

@@ -75,6 +75,7 @@ export class Controller {
     // ---- flying the drone: the pad is its remote (Mode 2, droneHud.js); the touchpad still opens the map
     // (v1.5.4) flying an aircraft: the pad is its controls (flightHud.js)
     if (G.flight?.active) { G.flightHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
+    if (G.shipment?.streaks?.cam) { G.shipment.streaks.padInput(pad, tap, axis, buttons); this.previous = buttons; return; }   // (v1.5.7: the airstrike map, the chopper gunner)
     if (G.drone?.active) { G.droneHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     // ---- fishing: the pad is the rod and reel (fishingHud.js)
     if (G.fishing?.active) { G.fishingHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
@@ -185,7 +186,8 @@ export class Controller {
       else if (tap(R3) && !buttons[L3]) G.brothers.cam.yaw = G.brothers.me.heading + Math.PI;
       // D-pad right with a drone in the bag: fly it (drone.js); otherwise left / right swing the camera round
       // (v1.4.1) otherwise D-pad right picks up / grabs (GTA V's interact) and the left swings the camera round
-      if (tap(RIGHT) && G.drone?.kit()) G.drone.deploy();
+      if (tap(RIGHT) && G.shipment?.active && G.shipment.streaks?.ready.length) G.shipment.streaks.use();   // (v1.5.7: a killstreak)
+      else if (tap(RIGHT) && G.drone?.kit()) G.drone.deploy();
       else if (tap(RIGHT)) I.pressed.add('pickup');
       else if (tap(LEFT)) G.brothers.cam.yaw -= Math.PI / 2;
     }

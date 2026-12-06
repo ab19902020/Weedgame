@@ -70,7 +70,7 @@ export class Drone {
     this.model = null;
   }
   // ---------------------------------------------------------------- ownership (on the brother, saved with him)
-  kit(b = this.G.brothers.me) { return b.items?.drone || null; }
+  kit(b = this.G.brothers.me) { return this.streak?.kit || b.items?.drone || null; }   // (v1.5.7: Shipment's recon drone, shipStreaks.js)
   give(b) { b.items ??= {}; b.items.drone ??= { model: 'kestrel-t3', props: 2, battery: 1, upgrades: {} }; return b.items.drone; }
   upgrade(b, id) { const k = this.give(b); if (id === 'props') k.props = (k.props || 0) + 4; else k.upgrades[id] = true; }
   // the drone as kitted out (upgrades from TechZone), worked out once a frame
@@ -114,6 +114,7 @@ export class Drone {
   // skip the flight: it comes straight back).
   exit(force) {
     if (!this.active) return;
+    if (this.streak) { this.pack(''); return; }   // (Shipment's recon drone: straight back)
     const G = this.G, near = this.p.distanceTo(this.pilotPos()) < 6;
     if (!force && this.state === 'flying' && !(this.rth && this.rth.exitAfter)) { this.startRTH('Returning home'); this.rth.exitAfter = true; G.hud?.toast?.('Flying home to land · press Exit again to bring it straight back', 3); return; }
     if (!force && this.state === 'landed' && !near && !this.rth) { this.startRTH('Returning home'); this.rth.exitAfter = true; G.hud?.toast?.('Flying back to you · press Exit again to bring it straight back', 3); return; }
@@ -122,6 +123,7 @@ export class Drone {
   pack(msg) {
     const G = this.G, k = this.kit(this.pilot || G.brothers.me);
     if (k) k.battery = 1;     // a fresh battery from the case for next time
+    this.streak = null;
     this.state = 'packed'; this.active = false; this.armed = false; this.rth = null; this.T = 0;
     if (this.model) this.model.visible = false;
     if (this.camSaved) { G.camera.fov = this.camSaved.fov; G.camera.near = this.camSaved.near; G.camera.far = this.camSaved.far; G.camera.updateProjectionMatrix(); }

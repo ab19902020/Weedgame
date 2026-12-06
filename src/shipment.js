@@ -25,6 +25,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { PORT } from './port.js';
+import { ShipStreaks, STREAKS } from './shipStreaks.js';
 
 export const MODES = {
   tdm: { name: 'Team Deathmatch', short: 'TDM', goal: 40, time: 600, respawn: 3, blurb: 'First squad to 40 kills' },
@@ -159,6 +160,7 @@ export class Shipment {
     this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     this.opts = { mode: 'tdm', team: 0, skill: 'regular' };
     this.terminal = null;
+    this.streaks = new ShipStreaks(this);   // (v1.5.7) the killstreaks you fly (shipStreaks.js)
   }
   // port frame <-> the world
   toWorld(u, v) { const s = PORT; return [s.cx + s.ax[0] * u - s.ay[0] * v, s.cz + s.ax[1] * u - s.ay[1] * v]; }
@@ -334,6 +336,7 @@ export class Shipment {
     this.saved.mag = C.s[B.active].mag;
     C.s[B.active].mag = { ...this.saved.mag, pistol: 15 };
     C.select('carbine'); B.cam.foot = 1; { const st = C.s[B.active]; st.mag.carbine = 30; st.reloadT = 0; }
+    this.streaks.reset();
     this.hudBuild();
     if (this.mode === MODES.snd) this.newRound(); else { for (const b of this.bots) this.spawn(b, true); this.spawnMe(true); }
     this.banner(this.mode.name.toUpperCase(), `${TEAMS[o.team].name} · ${this.mode.blurb}`, 3.5);
@@ -342,6 +345,7 @@ export class Shipment {
   end(silent = false) {
     const G = this.G, B = G.brothers, me = B.me, S = this.saved;
     if (!this.active) return;
+    this.streaks.reset();
     this.active = false; this.state = 'off';
     for (const b of this.bots) G.scene.remove(b.body.root);
     for (const t of this.tags) G.scene.remove(t.m);
@@ -559,9 +563,8 @@ export class Shipment {
     if (M.lastHitBy === victim && M.revengeOk) { this.pop('REVENGE', true); M.revengeOk = false; }
     M.multi = now - (M.lastKillT ?? -9) < 4 ? (M.multi || 1) + 1 : 1; M.lastKillT = now;
     if (M.multi === 2) this.pop('DOUBLE KILL', true); else if (M.multi === 3) this.pop('TRIPLE KILL', true); else if (M.multi >= 4) this.pop('MULTI KILL', true);
-    if (M.streak === 3) { this.uav[M.team] = 30; this.pop('UAV ONLINE', true); }
-    if (M.streak === 5) this.airstrike();
-    if (M.streak === 7) this.chopper();
+    // (v1.5.7) earned, they wait until you call them in and fly them (shipStreaks.js)
+    for (const [k, S] of Object.entries(STREAKS)) if (M.streak === S.at) this.streaks.earn(k);
   }
   // ---------------------------------------------------------------- Kill Confirmed's dog tags
   dropTag(victim, u, v) {
@@ -593,11 +596,25 @@ export class Shipment {
     setTimeout(go, 600);
     targets.forEach(([u, v], i) => { for (let k = 0; k < 3; k++) this.strikes.push({ at: G.time + 3 + i * 0.35 + k * 0.18, u: u + (Math.random() - 0.5) * 5, v: v + (Math.random() - 0.5) * 5, kind: 'bomb' }); });
   }
-  chopper() {
-    const G = this.G; this.pop('ATTACK HELICOPTER', true);
-    const s = { kind: 'heli', at: G.time, until: G.time + 32, a: 0, fireT: 2 };
+  // (v1.5.7) the jet along a line you chose: from (u, v), heading (du, dv) in the yard's frame
+  flyJet(u, v, du, dv) {
+    const F = this.G.flyovers; F?.load?.('jet');
+    const go = () => {
+      if (!F?.models?.jet) return;
+      F.plane = null; F.launch('jet'); const P = F.plane;
+      const [x0, z0] = this.toWorld(u, v), [x1, z1] = this.toWorld(u + du, v + dv), dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
+      P.dx = dx / l; P.dz = dz / l; P.h = Math.atan2(P.dz, P.dx); P.roll = 0;
+      const [cx, cz] = this.toWorld(u + du * 400, v + dv * 400);
+      P.x = cx - P.dx * 760; P.z = cz - P.dz * 760; P.y = this.gy + 75; P.s = 0;
+    };
+    setTimeout(go, 400);
+  }
+  chopper(gunner = false) {
+    const G = this.G; if (!gunner) this.pop('ATTACK HELICOPTER', true);
+    const s = { kind: 'heli', at: G.time, until: G.time + (gunner ? 35 : 32), a: 0, fireT: 2, gunner };
     this.loader.load('props/aircraft/heli.glb', g => { if (!this.active || !this.strikes.includes(s)) return; s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); s.tail = g.scene.getObjectByName('tail'); G.scene.add(g.scene); });
     this.strikes.push(s);
+    return s;
   }
   takeDown(model) {
     const i = this.strikes.findIndex(s => s.heli === model);
@@ -628,7 +645,7 @@ export class Shipment {
       const [x, z] = this.toWorld(Math.cos(S.a) * 34, Math.sin(S.a) * 20);
       if (S.heli) { S.heli.position.set(x, this.gy + 42, z); S.heli.rotation.set(0, -(S.a + Math.PI / 2) + Math.PI, -0.12); if (S.rotor) S.rotor.rotation.y += dt * 26; if (S.tail) S.tail.rotation.z += dt * 120; }
       G.audio?.heli?.(0.7);
-      if ((S.fireT -= dt) <= 0) {
+      if (!S.gunner && (S.fireT -= dt) <= 0) {
         S.fireT = 1.6;
         const E = this.bots.filter(b => b.team !== this.me.team && !b.dead);
         if (E.length) {
@@ -859,11 +876,13 @@ export class Shipment {
     if (this.state === 'live' || this.state === 'pre') {
       for (const b of this.bots) { if (this.state === 'pre') { this.anim(b, 0, false); this.pose(b); } else this.botStep(b, dt); }
       this.updatePlantJob(dt); this.updateTags(dt); this.updateStrikes(dt);
+      const yk = !!G.input?.keys?.has('KeyY'); if (yk && !this._yk) this.streaks.use(); this._yk = yk;
       this.rules(dt);
     } else if (this.state === 'roundEnd') {
       for (const b of this.bots) if (!b.dead) { this.anim(b, 0, false); this.pose(b); }
       if ((this.endT -= dt) <= 0) { if (this.matchWinner != null) this.finish(this.matchWinner); else this.newRound(); }
     }
+    this.streaks.update(dt);
     for (const b of this.bots) b.body.mixer.update(dt);
     // aim up or down at the target (the upper body)
     for (const b of this.bots) {
@@ -951,7 +970,14 @@ export class Shipment {
       if (sd) { const a = [0, 1].map(t => this.friendsOf(t).length); al.hidden = false; al.innerHTML = `<span style="color:${TEAMS[mine].color}">${'●'.repeat(a[mine])}${'○'.repeat(4 - a[mine])}</span> · ROUND ${this.round} · ${mine === this.attack ? 'ATTACK' : 'DEFEND'} · <span style="color:${TEAMS[other].color}">${'●'.repeat(a[other])}${'○'.repeat(4 - a[other])}</span>`; }
       else al.innerHTML = `${mode.short} · FIRST TO ${mode.goal}${this.uav[mine] > 0 ? ' · <b style="color:#ffb020">UAV</b>' : ''}${this.uav[other] > 0 ? ' · <b style="color:#ff5340">ENEMY UAV</b>' : ''}`;
       const st = this.me.streak;
-      h.querySelector('.streak').innerHTML = `STREAK <b>${st}</b><br>${[[3, 'UAV'], [5, 'Airstrike'], [7, 'Attack heli']].map(([n, l]) => st >= n ? `<b>✔ ${l}</b>` : `${n} · ${l}`).join('<br>')}<br>K ${this.me.kills} · D ${this.me.deaths}`;
+      const R = this.streaks.ready, key = `${st}|${R.join()}|${this.me.kills}|${this.me.deaths}`;
+      if (key !== this._stKey) {
+        this._stKey = key;
+        const el = h.querySelector('.streak');
+        el.innerHTML = `STREAK <b>${st}</b><br>${Object.values(STREAKS).map(S => st >= S.at ? `<b>✔ ${S.name}</b>` : `${S.at} · ${S.name}`).join('<br>')}<br>K ${this.me.kills} · D ${this.me.deaths}`
+          + R.map(k => `<button class="use" data-k="${k}">▶ ${STREAKS[k].name.toUpperCase()}</button>`).join('');
+        for (const b of el.querySelectorAll('button.use')) b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); this.streaks.use(b.dataset.k); });
+      }
     }
     if (this._feedDirty || this.feed.some(f => (f.t -= dt) <= 0)) { this.feed = this.feed.filter(f => f.t > 0); h.querySelector('.feed').innerHTML = this.feed.map(f => `<div>${f.html}</div>`).join(''); this._feedDirty = false; }
     const J = this.plantJob, pr = h.querySelector('.prog'), bp = this.bots.find(b => b.plantT > 0 && !b.dead && b.team === this.me.team);
@@ -1007,7 +1033,7 @@ export class Shipment {
     for (const b of this.bots) {
       if (b.dead) continue;
       if (b.team === M.team) dot(b.u, b.v, b.heading, TEAMS[b.team].color, true);
-      else if (b.firedT > 0 || this.uav[M.team] > 0) dot(b.u, b.v, 0, TEAMS[b.team].color, false);
+      else if (b.firedT > 0 || this.uav[M.team] > 0 || b.markT > 0) dot(b.u, b.v, 0, TEAMS[b.team].color, false);
     }
     dot(mu, mv, ang, '#ffffff', true);
     c.restore();
