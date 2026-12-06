@@ -60,6 +60,7 @@ export class Heli {
   }
   update(dt) {
     const G = this.G; if (!dt) return;
+    if (this.returnDelay > 0) { this.returnDelay -= dt; return; }
     const W = G.wanted, want = W && W.level >= STARS && !G.racing?.race;
     if (want && this.mode !== 'police') {
       if (!this.model) { this.load(); return; }
@@ -78,6 +79,14 @@ export class Heli {
     else if (this.mode === 'ambient') { const A = this.amb; this.flyTo(A.x + A.dx * 9000, A.z + A.dz * 9000, A.y, 62, dt); }
     if ((this.mode === 'leave' || this.mode === 'ambient') && this.dist() > (this.mode === 'leave' ? 2400 : 4200) && this.away()) { this.mode = 'off'; this.ambT = 300 + Math.random() * 300; }
     this.place(dt);
+  }
+  takeDown(model) {
+    if (model !== this.model || !model.visible || this.mode === 'off') return null;
+    this.mode = 'off'; this.seen = this.spotOn = false;
+    model.visible = this.beam.visible = this.pool.visible = false;
+    this.returnDelay = 60; this.ambT = 300;
+    this.G.audio?.heli?.(0);
+    return this.v.clone();
   }
   away() { const c = this.G.camera.position; return (this.p.x - c.x) * this.v.x + (this.p.z - c.z) * this.v.z > 0; }
   dist() { const c = this.G.camera.position; return Math.hypot(this.p.x - c.x, this.p.z - c.z); }

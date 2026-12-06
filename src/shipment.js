@@ -96,9 +96,9 @@ export class YardGrid {
     return [u, v];
   }
   // a clear line across the ground (walkable: no blocked cell on it)
-  walkLine(u0, v0, u1, v1) {
+  walkLine(u0, v0, u1, v1, occupied) {
     const L = Math.hypot(u1 - u0, v1 - v0), n = Math.ceil(L / (CELL * 0.5));
-    for (let k = 1; k < n; k++) { const t = k / n, c = this.cell(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t); if (c < 0 || this.block[c]) return false; }
+    for (let k = 1; k < n; k++) { const t = k / n, c = this.cell(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t); if (c < 0 || this.block[c] || occupied?.has(c)) return false; }
     return true;
   }
   // a clear line of sight from a height h0 to h1 (above the quay): nothing taller than the line on the way
@@ -111,7 +111,7 @@ export class YardGrid {
     return true;
   }
   // A* from one point to another; the path pulled straight; [[u, v], ...] or null
-  path(u0, v0, u1, v1) {
+  path(u0, v0, u1, v1, occupied) {
     const s = this.cell(...this.nearestFree(u0, v0)), e = this.cell(...this.nearestFree(u1, v1));
     if (s < 0 || e < 0) return null;
     if (s === e) return [this.center(e)];
@@ -133,7 +133,7 @@ export class YardGrid {
         const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= nu || j >= this.nv) continue;
         const q = j * nu + i; if (this.block[q] || C[q] === gen) continue;
         if (di && dj && (this.block[cj * nu + i] || this.block[j * nu + ci])) continue;   // (no cutting a corner)
-        const g = G[c] + (di && dj ? 1.4142 : 1);
+        const g = G[c] + (di && dj ? 1.4142 : 1) + (occupied?.has(q) ? 2 : 0);
         if (M[q] !== gen || g < G[q]) { M[q] = gen; G[q] = g; F[q] = c; fv[q] = g + hf(q); push(q); }
       }
     }
@@ -144,7 +144,7 @@ export class YardGrid {
     const out = []; let k = 0;
     while (k < raw.length - 1) {
       let best = k + 1;
-      for (let m = Math.min(raw.length - 1, k + 40); m > k + 1; m--) if (this.walkLine(raw[k][0], raw[k][1], raw[m][0], raw[m][1])) { best = m; break; }
+      for (let m = Math.min(raw.length - 1, k + 40); m > k + 1; m--) if (this.walkLine(raw[k][0], raw[k][1], raw[m][0], raw[m][1], occupied)) { best = m; break; }
       out.push(raw[best]); k = best;
     }
     return out;
@@ -330,6 +330,9 @@ export class Shipment {
       b.body = this.makeBody(team);
       this.bots.push(b);
     }
+    this.swapPrimary = 'carbine';
+    this.saved.mag = C.s[B.active].mag;
+    C.s[B.active].mag = { ...this.saved.mag, pistol: 15 };
     C.select('carbine'); B.cam.foot = 1; { const st = C.s[B.active]; st.mag.carbine = 30; st.reloadT = 0; }
     this.hudBuild();
     if (this.mode === MODES.snd) this.newRound(); else { for (const b of this.bots) this.spawn(b, true); this.spawnMe(true); }
@@ -348,7 +351,7 @@ export class Shipment {
     { const ck = document.getElementById('clock'); if (ck) ck.style.visibility = ''; }
     if (G.wanted?.hold?.kind === 'match') G.wanted.hold = null;
     G.falls?.reset?.(); B.actor[B.active].down = 0;
-    if (S) { B.cam.foot = S.foot; G.combat.select(S.weapon); }
+    if (S) { G.combat.s[B.active].mag = S.mag; B.cam.foot = S.foot; G.combat.select(S.weapon); }
     me.hp = 100;
     const [x, z] = this.toWorld(10, PORT.D / 2 + 4);
     me.x = x; me.z = z; me.y = G.tiles.ground(x, z) ?? me.y; me.heading = Math.PI / 2;
@@ -392,6 +395,8 @@ export class Shipment {
   spawn(b, first) {
     const [u, v] = this.pickSpawn(b.team, first);
     this.place(b, u, v); b.hp = 100; b.dead = false; b.gone = false; b.deadT = 0; b.path = null; b.target = null; b.react = 0; b.streak = 0; b.spawnT = 2; b.plantT = 0;
+    b.fireT = 0; b.burst = 0; b.lostT = 0; b.repathT = 0; b.routeBomb = null;
+    b.siteGo = null; b.hitT = 0; b.firedT = 0; b.crouchFight = undefined; b.facingWant = undefined;
     b.heading = Math.atan2(-v, -u); b.body.root.visible = true; this.play(b, 'idle', 0);
   }
   spawnMe(first) {
@@ -424,6 +429,15 @@ export class Shipment {
     if (this.rounds[winner] >= this.mode.goal) { this.endT = 3; this.matchWinner = winner; }
   }
   // ---------------------------------------------------------------- the bomb
+  quickSwap() {
+    if (!this.active || this.state !== 'live' || !this.me.alive || this.plantJob) return;
+    const combat = this.G.combat, current = combat.status();
+    if (current?.key === 'pistol') combat.select(this.swapPrimary);
+    else {
+      if (current && !current.melee) this.swapPrimary = current.key;
+      combat.select('pistol');
+    }
+  }
   plantPrompt(me) {
     if (this.mode !== MODES.snd || this.state !== 'live' || !this.me.alive || this.plantJob) return null;
     const [u, v] = this.toUV(me.x, me.z);
@@ -582,8 +596,17 @@ export class Shipment {
   chopper() {
     const G = this.G; this.pop('ATTACK HELICOPTER', true);
     const s = { kind: 'heli', at: G.time, until: G.time + 32, a: 0, fireT: 2 };
-    this.loader.load('props/aircraft/heli.glb', g => { s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); G.scene.add(g.scene); });
+    this.loader.load('props/aircraft/heli.glb', g => { if (!this.active || !this.strikes.includes(s)) return; s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); G.scene.add(g.scene); });
     this.strikes.push(s);
+  }
+  takeDown(model) {
+    const i = this.strikes.findIndex(s => s.heli === model);
+    if (i < 0 || !model.visible) return null;
+    const strike = this.strikes.splice(i, 1)[0];
+    const [x, z] = this.toWorld(Math.cos(strike.a) * 34, Math.sin(strike.a) * 20);
+    const [nextX, nextZ] = this.toWorld(Math.cos(strike.a + 0.022) * 34, Math.sin(strike.a + 0.022) * 20);
+    this.G.scene.remove(model); model.visible = false;
+    return new THREE.Vector3((nextX - x) * 10, 0, (nextZ - z) * 10);
   }
   updateStrikes(dt) {
     const G = this.G;
@@ -639,28 +662,58 @@ export class Shipment {
     let vis = null, vd = 1e9;
     for (const e of E) {
       const d = Math.hypot(e.u - b.u, e.v - b.v);
-      const heard = d < HEAR_STEP || (e === M && this.G.time - (this.G.combat.lastShotAt ?? -9) < 0.6 && d < HEAR_SHOT) || (e.firedT > 0 && d < HEAR_SHOT);
+      const speed = e === M ? this.G.brothers.speedNow : e.speed;
+      const heard = (d < HEAR_STEP && speed > 1) || (e === M && this.G.time - (this.G.combat.lastShotAt ?? -9) < 0.6 && d < HEAR_SHOT) || (e.firedT > 0 && d < HEAR_SHOT);
       if (heard) { this.know[b.team] = { u: e.u, v: e.v, t: this.G.time }; b.facingWant = Math.atan2(e.v - b.v, e.u - b.u); }
       if (d < vd && this.canSee(b, e)) { vis = e; vd = d; }
     }
     if (this.uav[b.team] > 0 && !vis) { const e = E[0]; if (e) this.know[b.team] = { u: e.u, v: e.v, t: this.G.time }; }
     if (vis) {
       this.know[b.team] = { u: vis.u, v: vis.v, t: this.G.time };
-      if (b.target !== vis) { b.target = vis; b.react = this.skill.react * (0.7 + Math.random() * 0.6); }
+      if (b.target !== vis || b.lostT > 0.3) { b.target = vis; b.react = this.skill.react * (0.7 + Math.random() * 0.6); }
       b.lostT = 0;
     } else if (b.target) { b.lostT = (b.lostT || 0) + 0.15; if (b.lostT > 1.2 || b.target.dead || b.target.alive === false) b.target = null; }
     // where to go when there's nobody to shoot
     if (!b.target || b.lostT > 0) this.objective(b);
   }
+  occupiedLanes(b) {
+    const cells = this.laneCells ??= new Set();
+    cells.clear();
+    const mark = (u, v) => this.grid.fill(u - 1, u + 1, v - 1, v + 1, c => cells.add(c));
+    for (const mate of this.bots) {
+      if (mate === b || mate.dead || mate.team !== b.team) continue;
+      let u = mate.u, v = mate.v, remaining = 12;
+      mark(u, v);
+      if (mate.target && !mate.lostT) continue;
+      for (let i = mate.pi; i < (mate.path?.length ?? 0) && remaining > 0; i++) {
+        const [x, y] = mate.path[i], length = Math.hypot(x - u, y - v);
+        const span = Math.min(remaining, length);
+        for (let d = 0.5; d <= span; d += 0.5) mark(u + (x - u) * d / length, v + (y - v) * d / length);
+        remaining -= span; u = x; v = y;
+      }
+    }
+    return cells;
+  }
   objective(b) {
     const g = this.grid, G = this.G, sd = this.mode === MODES.snd;
-    if ((b.repathT -= 0.15) > 0 && b.path) return;
+    if ((b.repathT -= 0.15) > 0 && (!sd || b.routeBomb === this.bomb)) return;
+    b.routeBomb = this.bomb;
     let goal = null;
     if (sd) {
       const att = b.team === this.attack, B = this.bomb;
       if (att && !B) goal = SITES[b.siteGo || this.siteGo];
       else if (att && B) { const a = Math.random() * 6.283, r = 9 + Math.random() * 8; goal = [B.u + Math.cos(a) * r, B.v + Math.sin(a) * r]; }   // (guarding it from cover, clear of the blast)
-      else if (!att && B && !B.defused) goal = [B.u, B.v];
+      else if (!att && B && !B.defused) {
+        // Only one bot needs the interaction point. The others take nearby open lanes.
+        const defenders = this.bots.filter(mate => mate.team === b.team && !mate.dead);
+        const nearest = defenders.reduce((best, mate) =>
+          Math.hypot(mate.u - B.u, mate.v - B.v) < Math.hypot(best.u - B.u, best.v - B.v) ? mate : best, b);
+        if (b === nearest) goal = [B.u, B.v];
+        else {
+          const angle = 2 * Math.PI * defenders.indexOf(b) / defenders.length;
+          goal = [B.u + 7 * Math.cos(angle), B.v + 7 * Math.sin(angle)];
+        }
+      }
       else { b.siteGo ||= Math.random() < 0.5 ? 'A' : 'B'; const s = SITES[b.siteGo]; goal = [s[0] + (Math.random() - 0.5) * 16, s[1] + (Math.random() - 0.5) * 12]; }
     } else {
       // Kill Confirmed: a tag near enough to go for
@@ -671,8 +724,8 @@ export class Shipment {
       if (!goal) goal = [(b.team === 0 ? 20 : -20) + (Math.random() - 0.5) * 70, (Math.random() - 0.5) * 50];
     }
     const [gu, gv] = g.nearestFree(goal[0], goal[1]);
-    b.path = g.path(b.u, b.v, gu, gv); b.pi = 0; b.goal = [gu, gv];
-    b.repathT = 3 + Math.random() * 3;
+    b.path = g.path(b.u, b.v, gu, gv, this.occupiedLanes(b)); b.pi = 0; b.goal = [gu, gv];
+    b.repathT = b.path ? 2 + Math.random() * 2 : 0.45;
   }
   // a soldier fires at unit e
   fire(b, e) {
@@ -721,7 +774,7 @@ export class Shipment {
       if (!crouchWant) { b.strafeT = (b.strafeT || 0) - dt; if (b.strafeT <= 0) { b.strafeT = 0.6 + Math.random() * 0.9; b.strafe = Math.random() < 0.5 ? -1 : 1; } }
       if (b.react <= 0 && Math.abs(wrap(face - b.heading)) < 0.35) {
         b.fireT -= dt;
-        if (b.fireT <= 0) {
+        if (b.fireT <= 0 && this.canSee(b, T)) {
           if (b.burst <= 0) { b.burst = Math.round((3 + Math.random() * 4) * this.skill.burst); }
           this.fire(b, T); b.burst--;
           b.fireT = b.burst > 0 ? 60 / RPM : 0.28 + Math.random() * 0.5;
@@ -870,7 +923,8 @@ export class Shipment {
     const h = document.createElement('div'); h.id = 'shipHud';
     h.innerHTML = `<div class="bar"><div class="s0"></div><div class="t"></div><div class="s1"></div></div><div class="alive"></div>
       <div class="feed"></div><div class="pops"></div><div class="msg" hidden></div><div class="prog" hidden><i></i></div>
-      <div class="streak"></div><div class="btns"><button class="sc">SCORES</button><button class="lv">LEAVE</button></div>`;
+      <div class="streak"></div><div class="btns"><button class="swap">SWAP</button><button class="sc">SCORES</button><button class="lv">LEAVE</button></div>`;
+    h.querySelector('.swap').onclick = () => this.quickSwap();
     h.querySelector('.sc').onclick = () => { if (document.getElementById('shipBoard')) document.getElementById('shipBoard').remove(); else this.board(false); };
     h.querySelector('.lv').onclick = () => this.end();
     document.body.appendChild(h); this.hud = h;

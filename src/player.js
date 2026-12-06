@@ -13,6 +13,7 @@ import { HERO_CARS } from './heroCars.js';
 import { cabinLayout } from './carInterior.js';
 import { lightsWanted } from './lightsOn.js';
 import { sightOf, ADS_TIME } from './optics.js';
+const SKY_PITCH = -Math.PI / 2 + 0.001; // Keep yaw defined when looking straight overhead.
 const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
   constructor(G, saved) {
@@ -48,7 +49,7 @@ export class Brothers {
       const aimNow = G.combat?.aiming?.(this.active), aw = aimNow ? G.combat.weapon(this.active) : null, ap = aw?.aimProfile;
       const k = aimNow ? (ap ? (ap.scope && G.combat.scopeZoom === 2 ? (ap.sens2 || 0.11) : ap.sens) : (aw?.zoom ? 0.22 : 0.6)) : 1;
       // (aiming, the view can tip further up: at people on a bridge or up a bank)
-      this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(aimNow ? -0.55 : -0.25, Math.min(1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
+      this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(me.vehicle ? -0.25 : SKY_PITCH, Math.min(G.shipment?.active ? 1.38 : 1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
     }
     const veh = this.vehicleOf(me);
     if(G.interiors?.homeTV?.seated){G.interiors.homeTV.updateSeat(dt);return;}
@@ -83,7 +84,9 @@ export class Brothers {
   walk(dt, input) {
     const G = this.G, me = this.me, a = this.actor[this.active];
     const ax = input.axis();
-    const run = input.padRun || input.held.has('run') || Math.hypot(ax.x, ax.y) > 0.92 && input.held.has('run');
+    const inMatch = !!G.shipment?.active;
+    const matchAim = inMatch && G.combat.aiming(this.active);
+    const run = (input.padRun || input.held.has('run')) && (!inMatch || (ax.y < -0.25 && !matchAim));
     // water: wade (slower the deeper it gets) and swim where it's over chest height
     const IN = G.interiors?.at(me);     // inside an enterable building (interiors.js)
     const lvl = IN ? null : G.tiles.waterLevel ? G.tiles.waterLevel(me.x, me.z) : null, gy0 = IN ? me.y : G.tiles.ground(me.x, me.z, me.y + 0.3);
@@ -99,13 +102,15 @@ export class Brothers {
     this.briskT = !run && stick > 0.9 ? (this.briskT || 0) + dt : 0;
     const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 25 ? 'injured' : hp < 50 || (hurtAgo < 4 && hp < 85) ? 'limp' : tipsy > 0.35 ? 'drunk' : this.briskT > 1.2 ? 'fast' : null;
     const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 1.9 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : a.weaponOut ? 4.6 : 5.4;   // (v1.2.7: a touch slower with a weapon out)
-    const speed = (me.swimming ? (run ? 1.9 : 1.1) : (run && wdep < 0.6 ? runV : walkV) * (1 - wade)) * stick;
+    const matchWalk = PK?.crouch ? 1.45 : matchAim ? 2.05 : ax.y > 0.25 ? 2.75 : 3.35;
+    const groundSpeed = inMatch ? (run ? 5.7 : matchWalk) : (run && wdep < 0.6 ? runV : walkV);
+    const speed = (me.swimming ? (run ? 1.9 : 1.1) : groundSpeed * (1 - wade)) * stick;
     a.gait = gait;
     const fx0 = -Math.cos(this.cam.yaw), fz0 = -Math.sin(this.cam.yaw), fx = fx0 * Math.cos(wob) - fz0 * Math.sin(wob), fz = fx0 * Math.sin(wob) + fz0 * Math.cos(wob);
     const dx = (-ax.y) * fx + ax.x * -fz, dz = (-ax.y) * fz + ax.x * fx;
     const l = Math.hypot(dx, dz);
     const tx = l > 0.01 ? dx / l * speed : 0, tz = l > 0.01 ? dz / l * speed : 0;
-    const k = Math.min(1, dt * (PK?.air ? 1.2 : 8));   // (in the air, hardly any steering)
+    const k = Math.min(1, dt * (PK?.air ? 1.2 : inMatch ? 17 : 8));   // (in the air, hardly any steering)
     this.vel.x += (tx - this.vel.x) * k; this.vel.z += (tz - this.vel.z) * k;
     let nx = me.x + this.vel.x * dt, nz = me.z + this.vel.z * dt;
     // a parkour move playing (a vault, a slide, a climb): it carries him (walls still stop him)
@@ -189,7 +194,7 @@ export class Brothers {
     // Vertical camera recoil kick on shot + smooth recovery
     if (C?.recoilKick > 0.0005) {
       const step = C.recoilKick * Math.min(1, dt * 22);
-      this.cam.pitch = Math.max(-0.68, this.cam.pitch - step);
+      this.cam.pitch = Math.max(SKY_PITCH, this.cam.pitch - step);
       C.recoilKick = Math.max(0, C.recoilKick - step);
     }
     if (Math.abs(C?.recoilYaw || 0) > 0.0002) { const step = C.recoilYaw * Math.min(1, dt * 20); this.cam.yaw += step; C.recoilYaw -= step; }
@@ -217,7 +222,9 @@ export class Brothers {
       const c = this.cam, lookYaw = c.yaw + Math.PI, cp = Math.cos(c.pitch), spP = Math.sin(c.pitch);
       const bobY = firstPerson && !scopeActive && sp > 0.3 ? Math.sin(a.phase * 2) * (a.running ? 0.030 : 0.014) : 0;
       // Slight +0.12 m forward eye clearance so nothing ever clips the near plane
-      const ex = me.x + Math.cos(lookYaw) * 0.12, ey = me.y + (scopeActive ? 1.64 : 1.62) + bobY, ez = me.z + Math.sin(lookYaw) * 0.12;
+      const low = G.shipment?.active && (G.parkour?.crouch || G.parkour?.s?.clip === 'slide');
+      c.stanceDrop = (c.stanceDrop || 0) + ((low ? 0.52 : 0) - (c.stanceDrop || 0)) * Math.min(1, dt * 16);
+      const ex = me.x + Math.cos(lookYaw) * 0.12, ey = me.y + (scopeActive ? 1.64 : 1.62) - c.stanceDrop + bobY, ez = me.z + Math.sin(lookYaw) * 0.12;
       c.x = ex; c.y = ey; c.z = ez;
       G.camera.position.set(ex, ey, ez);
       // (v0.89) a scope sways with the breathing; held breath steadies it (combat.scopeSway)
@@ -476,7 +483,12 @@ export class Brothers {
     }
     c.x = tx + Math.cos(c.yaw) * cp * d; c.y = ty + sp * d; c.z = tz + Math.sin(c.yaw) * cp * d;
     const gy = G.tiles.ground(c.x, c.z, c.y);
-    if (gy != null && c.y < gy + 0.5) c.y = gy + 0.5;
+    if (gy != null && c.y < gy + 0.5) {
+      const lift = gy + 0.5 - c.y;
+      c.y += lift;
+      // Terrain can lift the shoulder camera at steep elevation. Lift its sightline with it.
+      if (!this.me.vehicle && c.pitch < 0) ty += lift;
+    }
     G.camera.position.set(c.x, c.y, c.z);
     const sway = Math.max(0, Math.min(1, ((this.me.drunk || 0) - 2) / 7)) * 0.35;
     G.camera.lookAt(tx + Math.sin(G.time * 0.9) * sway, ty + Math.sin(G.time * 1.4) * sway * 0.4, tz + Math.cos(G.time * 0.7) * sway);

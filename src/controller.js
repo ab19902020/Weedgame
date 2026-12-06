@@ -46,6 +46,8 @@ export class Controller {
     const car = !!G.brothers.me.vehicle;
     I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padBody = 0; I.padClutch = false; I.padTricks = 0; I.padLookBack = false; this.padFire = false; this.padAim = false;
     G.padActive = !!pad;
+    const continuingSprint = this.stickRunning;
+    this.stickRunning = false;
     if (!pad) { this.showCursor(false); this.previous = []; this.had = false; return; }
     // (the pad in use: a pad just connected, or any button or stick moved; hud.js hides the touch controls)
     if (!this.had || buttons.some(Boolean) || pad.axes.some(a => Math.abs(a) > 0.35)) G.padInputT = performance.now();
@@ -109,7 +111,11 @@ export class Controller {
     if (!bike) { I.look.dx += cv(axis(2)) * dt * 260 * boost; I.look.dy += cv(axis(3)) * dt * 200; }
     // (Triangle at a customs garage, stopped in your car: drive in, garage.js)
     if (tap(TRI) && car && G.garage?.at && !G.garage.open) { G.garage.enter(); this.previous = buttons; return; }
-    if (tap(TRI)) I.pressed.add('use');
+    if (tap(TRI)) {
+      const match = G.shipment;
+      if (!car && match?.active && !match.plantPrompt(G.brothers.me)) match.quickSwap();
+      else I.pressed.add('use');
+    }
     // (v0.89) looking through a scope: D-pad up / down zoom in / out, L3 holds your breath
     const scoped = !car && G.brothers?.scopeActive;
     this.padBreath = scoped && buttons[L3];
@@ -146,7 +152,10 @@ export class Controller {
       if (tap(PAD)) I.pressed.add('camera');
     } else {
       I.padY = axis(1); I.padLean = 0; I.padBody = 0; I.padClutch = false; I.padTricks = 0;
-      I.padRun = buttons[X];
+      const stickSprint = !!G.stickSprint;
+      this.stickRunning = stickSprint && I.padY < -0.25 && !buttons[L2] && !buttons[R3] &&
+        !tap(X) && (tap(L3) || continuingSprint);
+      I.padRun = stickSprint ? this.stickRunning : buttons[X];
       if (tap(PAD)) H.toggleMap(true);
       if (tap(SQ)) I.pressed.add('jump');
       const w = G.combat?.status?.(), gun = w && !w.melee;
@@ -156,7 +165,7 @@ export class Controller {
       this.padFire = !!buttons[R2];
       this.padAim = !!buttons[L2];
       if (gun && !scoped && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
-      else if (tap(L3) && !scoped && !buttons[R3]) I.pressed.add('crouch');   // (v0.99.5) crouch; running, a slide (parkour.js)
+      else if ((stickSprint ? tap(X) : tap(L3)) && !scoped && !buttons[R3]) I.pressed.add('crouch');   // (v0.99.5) crouch; running, a slide (parkour.js)
       if (tap(L1)) { I.pressed.add('wheel'); this.wheelPick = null; }
       if (tap(R1)) I.pressed.add('pickup');
       // lock-on aiming (Settings): a flick of the right stick (or R3) moves the lock to the next target. Free aim:

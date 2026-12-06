@@ -1,0 +1,30 @@
+name: Shipment balance checks
+on:
+  push:
+    branches: [feature/shipment-ai-and-recoil]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www/characters
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test tools/test/unit/shipment.test.mjs
+      - run: node tools/build.mjs
+      - name: Update playable bundle
+        run: |
+          git add --sparse -f www/app.js
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Build playable Shipment update'
+          git push

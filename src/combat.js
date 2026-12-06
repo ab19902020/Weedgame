@@ -1,3 +1,4 @@
+import { AircraftCrash } from './aircraftCrash.js';
 // Fighting and firearms for Cal.
 //  - Weapons (weaponsData.js): picked on the weapon wheel (hud.js), drawn and held for real: the gun is placed
 //    from the body (rifle butt in the right shoulder, handguns and SMGs out in front of the chest) and both arms
@@ -25,6 +26,19 @@ import { fitOptic, lensMode, sightOf, LENS } from './optics.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
+// The two helicopter modes use the same local-space airframe. Exclude the lights and search beam.
+const planeRay = new THREE.Raycaster(), planeHits = [];
+const heliHull = new THREE.Box3(new THREE.Vector3(-3.6, 0.35, -1.25), new THREE.Vector3(4.2, 2.95, 1.25));
+const heliRay = new THREE.Ray(), heliInverse = new THREE.Matrix4(), heliContact = new THREE.Vector3();
+function helicopterDistance(model, origin, direction, limit) {
+  if (!model?.visible) return null;
+  model.updateWorldMatrix(true, false);
+  heliInverse.copy(model.matrixWorld).invert();
+  heliRay.set(origin, direction).applyMatrix4(heliInverse);
+  if (!heliRay.intersectBox(heliHull, heliContact)) return null;
+  const distance = heliContact.applyMatrix4(model.matrixWorld).distanceTo(origin);
+  return distance <= limit ? distance : null;
+}
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -551,6 +565,10 @@ export class Combat {
     const line = i === B.active ? this.camLine(b) : null;
     const dir = (line ? line.d.clone() : s.aimDir.clone()).normalize();
     const o = s.posed ? s.muzzle.clone() : new THREE.Vector3(b.x + dir.x * 0.65, b.y + 1.48, b.z + dir.z * 0.65);
+    if (line && w.launcher) {
+      const target = this.trace(line.o, line.d, w.range, i).p;
+      dir.copy(target).sub(o).normalize();
+    }
     const grp = new THREE.Group();
     if (w.throwable) {
       // Frag grenade mesh with blinking red fuse LED
@@ -577,7 +595,7 @@ export class Combat {
       grp.lookAt(o.clone().add(dir));
       G.scene.add(grp);
       const sp = w.rocketSpeed || 58;
-      this.projectiles.push({ kind: 'rpg', mesh: grp, pos: o.clone(), vel: dir.clone().multiplyScalar(sp), life: 4.5, t: 0, smokeT: 0, radius: w.blastRadius || 12.5, dmg: w.damage || 360, shooter: i });
+      this.projectiles.push({ kind: 'rpg', mesh: grp, pos: o.clone(), vel: dir.clone().multiplyScalar(sp), life: dir.y > 0.35 ? 30 : 4.5, t: 0, smokeT: 0, radius: w.blastRadius || 12.5, dmg: w.damage || 360, shooter: i });
       // Backblast smoke + launch bang
       this.fx.flash(o, dir, 0.55);
       this.fx.puff(o, dir.clone().multiplyScalar(-3.2), [0.75, 0.72, 0.68], 0.85, 0.22, 1.4, 1.1);
@@ -627,7 +645,10 @@ export class Combat {
         const dir = pr.vel.clone().normalize();
         const hit = this.trace(pr.pos, dir, dist + 0.45, pr.shooter);
         if (hit.kind !== 'none' || pr.t >= pr.life) {
-          this.detonate(hit.kind !== 'none' ? hit.p : pr.pos, pr.radius, pr.dmg);
+          const velocity = hit.owner?.takeDown?.(hit.model);
+          if (velocity) {
+            (this.aircraftCrashes ??= []).push(new AircraftCrash(G, hit.model, velocity, hit.p));
+          } else this.detonate(hit.kind !== 'none' ? hit.p : pr.pos, pr.radius, pr.dmg);
           G.scene.remove(pr.mesh);
           this.projectiles.splice(k, 1);
           continue;
@@ -642,11 +663,20 @@ export class Combat {
       }
     }
   }
+  updateAircraftCrashes(dt) {
+    if (!(dt > 0) || !this.aircraftCrashes?.length) return;
+    for (let i = this.aircraftCrashes.length - 1; i >= 0; i--) {
+      const crash = this.aircraftCrashes[i];
+      if (crash.update(dt)) continue;
+      this.G.scene.remove(crash.model);
+      this.aircraftCrashes.splice(i, 1);
+    }
+  }
   detonate(pos, radius, dmg) {
     const G = this.G;
     // Audio blast + camera shake + haptics
     G.audio?.explosion?.(pos.x, pos.y, pos.z, 1.25);
-    const me = G.brothers.me, dMe = Math.hypot(me.x - pos.x, me.z - pos.z);
+    const me = G.brothers.me, dMe = Math.hypot(me.x - pos.x, me.y + 1 - pos.y, me.z - pos.z);
     const s = this.s[G.brothers.active];
     if (s) s.shake = Math.min(2.2, (s.shake || 0) + Math.max(0.2, 1.8 * (1 - dMe / 65)));
     G.haptics?.rumble?.(0.95, 0.85, 360);
@@ -654,7 +684,7 @@ export class Combat {
     G.fireFx?.explosion?.(pos.x, pos.y, pos.z, 1.0, 'rocket');
     // (v1.2.2) beside a building: a hole blown in its wall, the windows along it gone, the room behind alight
     G.buildingDamage?.blast?.(pos.x, pos.y, pos.z, Math.min(1.2, dmg / 360));
-    { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
+    { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null && Math.abs(pos.y - gy0) < radius) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
     this.fx.flash(pos, UP, 2.4);
     for (let k = 0; k < 6; k++) {
       const a = k * 1.05 + Math.random() * 0.4;
@@ -665,15 +695,15 @@ export class Combat {
     G.peds?.disturb?.(pos.x, pos.z, 120, 'blaze');
     G.events.emit('explosion', { x: pos.x, y: pos.y, z: pos.z, by: 'player' });   // (a crime: wanted.js)
     const gy = G.tiles.ground(pos.x, pos.z, pos.y + 1);
-    if (gy != null) this.fx.hole(new THREE.Vector3(pos.x, gy + 0.02, pos.z), UP, radius * 0.28, [0.06, 0.05, 0.05]);
+    if (gy != null && Math.abs(pos.y - gy) < radius) this.fx.hole(new THREE.Vector3(pos.x, gy + 0.02, pos.z), UP, radius * 0.28, [0.06, 0.05, 0.05]);
     G.wildlife?.blast?.(pos, radius * 1.1);   // (v1.2.8 the animals too)
     // (v1.4.5) the fire and ambulance crews caught in it are in the crowd from now on, hurt with everyone else
-    for (const a of [...(G.emergency?.actors || [])]) if (!a.gone && Math.hypot(a.x - pos.x, a.z - pos.z) < radius) G.emergency.toPed(a);
+    for (const a of [...(G.emergency?.actors || [])]) if (!a.gone && Math.hypot(a.x - pos.x, a.y + 1 - pos.y, a.z - pos.z) < radius) G.emergency.toPed(a);
     G.interiors?.hurt?.blast?.(pos, radius, dmg);   // (v1.4.6 and the people indoors)
     // Blast damage to NPCs (snapshot list so deaths/bails never mutate during iteration)
     for (const p of [...(G.peds?.list || [])]) {
       if (p.gone) continue;
-      const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz);
+      const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, p.y + 1 - pos.y, dz);
       if (d > radius) continue;
       const falloff = 1 - d / radius;
       const dir = Math.atan2(dz, dx);
@@ -684,7 +714,7 @@ export class Combat {
     const hitCars = [];
     for (const v of [...(G.traffic?.list || [])]) {
       if (v.hidden || v.dead || !v.def) continue;
-      const dx = v.x - pos.x, dz = v.z - pos.z, d = Math.hypot(dx, dz);
+      const dx = v.x - pos.x, dz = v.z - pos.z, d = Math.hypot(dx, v.y + (v.def.H || 1.5) / 2 - pos.y, dz);
       if (d > radius + 2.5) continue;
       hitCars.push({ v, dx, dz, d, falloff: Math.max(0.2, 1 - d / (radius + 2.5)) });
     }
@@ -838,6 +868,27 @@ export class Combat {
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }
   trace(o, d, range, shooter) {
     const G = this.G; let best = { kind: 'none', t: range };
+    const checkHeli = (model, owner) => {
+      const t = helicopterDistance(model, o, d, best.t);
+      if (t != null && t < best.t) best = { kind: 'helicopter', t, model, owner };
+    };
+    if (G.heli?.model?.visible) checkHeli(G.heli.model, G.heli);
+    if (G.shipment?.active) for (const strike of G.shipment.strikes) if (strike.heli) checkHeli(strike.heli, G.shipment);
+    const flights = G.flyovers;
+    if (flights) {
+      const checkPlane = flight => {
+        if (!flight) return;
+        const plane = flights.models[flight.kind];
+        if (!plane?.m.visible || plane.m.position.distanceTo(o) > best.t + 60) return;
+        plane.m.updateWorldMatrix(true, true);
+        planeRay.set(o, d); planeRay.far = best.t; planeHits.length = 0;
+        planeRay.intersectObjects(plane.hullMeshes, false, planeHits);
+        if (planeHits.length && planeHits[0].distance < best.t)
+          best = { kind: 'plane', t: planeHits[0].distance, model: plane.m, owner: flights };
+      };
+      checkPlane(flights.plane);
+      checkPlane(flights.service);
+    }
     // people
     for (const p of G.peds.list) {
       const dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz > (best.t + 1) ** 2) continue;
@@ -935,6 +986,11 @@ export class Combat {
         D?.burst('grit', 4, p.x + hit.n.x * 0.05, p.y, p.z + hit.n.z * 0.05, hit.n.x * 2.2, 1, hit.n.z * 2.2, 0.8, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8]);
         if (Math.random() < 0.6) G.audio?.shot?.('brick', p.x, p.z, 0.25, p.y);
         else if (!hit.inside && Math.random() < 0.3) this.sample('ricochet', p.x, p.y, p.z, 0.5);   // (v1.2.5: now and then one whines off)
+        break;
+      }
+      case 'plane': case 'helicopter': {
+        D?.spark(5, p.x, p.y, p.z, -d.x * 2, -d.y * 2, -d.z * 2, 3);
+        fx.puff(p, _b.copy(d).multiplyScalar(-1), [0.52, 0.53, 0.55], 0.45, 0.1, 0.45, 0.55);
         break;
       }
       case 'animal': {
