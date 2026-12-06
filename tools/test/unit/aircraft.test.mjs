@@ -15,6 +15,11 @@ test('the aircraft are meshopt-packed, small, and the rotor and propeller are th
     assert.equal(!!s, spin, f + ' spin node');
     if (s) assert.ok(s.translation && Math.hypot(...s.translation) > 1, f + ' spin node placed at its hub');
   }
+  // (v1.5.4) the helicopter's tail rotor is its own node at the end of the boom; the jet has its three nozzles marked
+  const h = glb('props/aircraft/heli.glb').j, t = h.nodes.find(n => n.name === 'tail');
+  assert.ok(t && t.translation && t.translation[0] < -4, 'heli tail rotor node at the tail');
+  const jn = glb('props/aircraft/jet.glb').j.nodes.map(n => n.name);
+  for (const e of ['exhaust_c', 'exhaust_l', 'exhaust_r']) assert.ok(jn.includes(e), 'jet ' + e);
   for (const k of Object.values(KINDS)) assert.ok(fs.existsSync(new URL('../../../www/' + k.file, import.meta.url)), k.file);
 });
 

@@ -8,6 +8,7 @@ import { U, cloudShadow } from './env.js';
 import { worldToView } from './surfaces.js';
 import { onKartPlot } from './kartSites.js';
 import { onMotoPlot } from './motoPlots.js';
+import { onAirfield } from './airfieldSite.js';
 import { onDealerPlot } from './dealerSites.js';
 
 const LAWN = new Set([0, 7, 11, 13, 16]);   // grass, park, garden, pitch, cemetery
@@ -89,7 +90,7 @@ export function createGrass(G) {
         const dx = x - cam.x, dz = z - cam.z; if (dx * dx + dz * dz > R * R) continue;
         const c = T.landcover(x, z); if (c == null || !LAWN.has(c)) continue;
         if (onKartPlot(x, z)) continue;   // (v0.98: not through a kart hall's floor or the outdoor circuit's tarmac)
-        if (onMotoPlot(x, z)) continue;   // (v1.3.1: nor the motorbike venues' dirt)
+        if (onMotoPlot(x, z) || onAirfield(x, z)) continue;   // (v1.3.1: nor the motorbike venues' dirt; v1.5.4: nor the airfield's tarmac)
         if (onDealerPlot(x, z, 1)) continue;   // (v1.3.4: nor the car dealers' forecourts)
         const y = T.terrain(x, z); if (y == null) continue;
         q.setFromAxisAngle(Yax, jx * 6.283);

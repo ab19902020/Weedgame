@@ -596,7 +596,7 @@ export class Shipment {
   chopper() {
     const G = this.G; this.pop('ATTACK HELICOPTER', true);
     const s = { kind: 'heli', at: G.time, until: G.time + 32, a: 0, fireT: 2 };
-    this.loader.load('props/aircraft/heli.glb', g => { if (!this.active || !this.strikes.includes(s)) return; s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); G.scene.add(g.scene); });
+    this.loader.load('props/aircraft/heli.glb', g => { if (!this.active || !this.strikes.includes(s)) return; s.heli = g.scene; s.rotor = g.scene.getObjectByName('spin'); s.tail = g.scene.getObjectByName('tail'); G.scene.add(g.scene); });
     this.strikes.push(s);
   }
   takeDown(model) {
@@ -626,7 +626,7 @@ export class Shipment {
       if (G.time > S.until) { if (S.heli) G.scene.remove(S.heli); this.strikes.splice(i, 1); continue; }
       S.a += dt * 0.22;
       const [x, z] = this.toWorld(Math.cos(S.a) * 34, Math.sin(S.a) * 20);
-      if (S.heli) { S.heli.position.set(x, this.gy + 42, z); S.heli.rotation.set(0, -(S.a + Math.PI / 2) + Math.PI, -0.12); if (S.rotor) S.rotor.rotation.y += dt * 26; }
+      if (S.heli) { S.heli.position.set(x, this.gy + 42, z); S.heli.rotation.set(0, -(S.a + Math.PI / 2) + Math.PI, -0.12); if (S.rotor) S.rotor.rotation.y += dt * 26; if (S.tail) S.tail.rotation.z += dt * 120; }
       G.audio?.heli?.(0.7);
       if ((S.fireT -= dt) <= 0) {
         S.fireT = 1.6;

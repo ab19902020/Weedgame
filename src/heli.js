@@ -33,7 +33,7 @@ export class Heli {
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('props/aircraft/heli.glb', g => {
       const m = this.model = g.scene; m.visible = false;
       m.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = false; } });
-      this.rotor = m.getObjectByName('spin');
+      this.rotor = m.getObjectByName('spin'); this.tailRotor = m.getObjectByName('tail');   // (v1.5.4: the tail rotor turns too)
       const dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
       // a red beacon on the tail boom, a white strobe under the belly, the lamp under the nose
       this.lights = { beacon: dot(0xff2a10, -3.2, 2.9, 0, 1.6), strobe: dot(0xffffff, 0.6, 0.35, 0, 2.2), lamp: dot(0xfff2d0, 4.2, 0.9, 0, 1.4) };
@@ -140,6 +140,7 @@ export class Heli {
     m.visible = true; m.position.copy(this.p);
     m.rotation.set(0, 0, 0); m.rotateY(-this.h); m.rotateZ(this.pitch); m.rotateX(this.bank);
     if (this.rotor) this.rotor.rotation.y += dt * 26;
+    if (this.tailRotor) this.tailRotor.rotation.z += dt * 120;
     const n = G.U?.night?.value ?? 0, t = G.time || 0, L = this.lights;
     L.beacon.material.opacity = (t % 1.1) < 0.5 ? 0.35 + n * 0.65 : 0;
     L.strobe.material.opacity = (t % 1.4) < 0.06 ? 1 : 0;
