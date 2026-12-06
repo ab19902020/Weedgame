@@ -58,7 +58,7 @@ export const vehicleName = m => VEHICLE_NAMES[m] || m.replace(/([a-z])([A-Z0-9])
 const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car', trucks: 'supplied' };
 const PAINTS = [['red', 0xc8161d], ['yellow', 0xf2b705], ['blue', 0x1b5fd6], ['green', 0x0f8a4a], ['white', 0xf2f2f2], ['black', 0x15161a], ['orange', 0xff6a00], ['purple', 0x7a2bbf], ['teal', 0x00a6c7], ['silver', 0xc9c9c9]];
 const STOCK = { orange_super: 0xd84d09, rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
-const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['travel', 'Travel'], ['world', 'World'],
+const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['airfield', 'Airfield'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['travel', 'Travel'], ['world', 'World'],
   ['emergency', 'Emergency'], ['character', 'Character'], ['graphics', 'Graphics']];
 const KEY = 'gc.dev';
 export const slug = s => String(s).toLowerCase().replace(/[✓×★🔒]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -339,6 +339,7 @@ export class DevMenu {
 
     // ================================================================ Travel
     section('Go to', 'travel');
+    row('Airfield', [btn('Loddon Vale Airfield · aircraft selection', () => this.show('airfield'), 'travel-airfield', 'fly helicopter plane runway')]);
     row('Home', [btn('Woodley front door', () => { const h = G.interiors.sites.find(s => s.brothersHome); if (h) { this.toggle(false); G.teleport(h.dx, h.dz); } }, 'woodley-front-door', 'home house')]);
     row('Coastal resorts & beaches', COASTAL_SITES.map(s => btn(`${s.name} (${s.biome === 'rocky' ? 'cliffs' : 'beach'})`, () => { this.toggle(false); G.teleport(s.cx, s.cz); toast(`${s.name} · ${s.district}`); }, 'coast-' + slug(s.name), `coast beach cliff island hotel restaurant resort ${s.biome} ${s.district} ${s.kind}`)));
     row('Harbour', COASTAL_YARDS.map(s => btn(s.name, () => { this.toggle(false); G.teleport(s.cx, s.cz + 30); toast(`${s.name} · ${s.district}`); }, 'port-' + slug(s.name), 'harbour port docks containers ship shipment coast')));
@@ -404,7 +405,7 @@ export class DevMenu {
     const fly = k => () => { const F = G.flyovers; F.load(k); const go = () => { if (!F.models[k]) return setTimeout(go, 300); F.plane = null; F.launch(k); toast(k === 'jet' ? 'Fighter jet inbound · low and fast' : k === 'lightplane' ? 'Light aircraft overhead' : 'Airliner overhead'); }; go(); };
     row('', [btn('Police helicopter (★★★★★)', () => { const W = G.wanted; W.setLevel(5, 'Dev: police on to you'); W.spotted(me()); }, 'heli-police', 'helicopter air support searchlight chopper'),
       btn('Air ambulance pass', () => { const H = G.heli; H.load(); const go = () => { if (!H.model) return setTimeout(go, 300); if (H.mode === 'off') H.launchAmbient(); toast('Air ambulance crossing'); }; go(); }, 'heli-ambient', 'helicopter air ambulance'),
-      btn('Fighter jet pass', fly('jet'), 'fly-jet', 'jet plane flyover aircraft'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
+      btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
 
     section('Shipment 4v4', 'emergency');   // (v1.5.3) the mini-game at the container port (shipment.js)
     const ship = mode => () => { const S = G.shipment, P = G.port; if (!P?.footprints) { const [x, z] = S.termPos(); G.teleport(x, z, Math.PI / 2); toast('Going to the port… press again once it’s loaded'); return; } S.start({ ...S.opts, mode }); };
@@ -413,7 +414,7 @@ export class DevMenu {
       btn('Leave match', () => G.shipment.end(), 'ship-end', 'shipment')]);
 
     // (v1.5.4) the aircraft you fly (flight.js): free, and straight into one
-    section('Aircraft', 'emergency');
+    section('Loddon Vale Airfield', 'airfield');
     const flyNow = t => () => { this.toggle(false); G.flight.devFly(t); };
     row('Fly now (free)', [btn('Light plane', flyNow('lightplane'), 'fly-plane', 'aircraft aeroplane cessna skylark fly free'), btn('Helicopter', flyNow('heli'), 'fly-heli', 'aircraft chopper kingfisher fly free'),
       btn('Fighter jet', flyNow('jet'), 'fly-jet', 'aircraft jet kestrel fly free afterburner')]);

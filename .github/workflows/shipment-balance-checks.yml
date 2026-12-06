@@ -1,7 +1,7 @@
 name: Shipment balance checks
 on:
   push:
-    branches: [feature/shipment-ai-and-recoil]
+    branches: [feature/shipment-ai-and-recoil, feature/airfield-combat-controls]
 permissions:
   contents: write
 jobs:

@@ -17,7 +17,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { SPECS, ORDER, makeState, step, fwdOf, upOf, heading, pitchAngle, bankAngle } from './flightModel.js';
-import { AIRFIELD as AF, onAirfield } from './airfieldSite.js';
+import { AIRFIELD as AF } from './airfieldSite.js';
 import { glowTex } from './flyovers.js';
 import { cash, spend } from './food.js';
 
@@ -51,7 +51,7 @@ export class Flight {
   load(type) {
     if (this.src[type] || this.loading[type]) return this.src[type] || null;
     this.loading[type] = true;
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(FILES[type], g => { this.src[type] = g.scene; }, undefined, e => { this.loading[type] = false; console.warn('aircraft ' + type, e); });
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(FILES[type], g => { this.src[type] = g.scene; }, undefined, e => { this.loading[type] = false; if (this.pendingDev === type) { this.pendingDev = null; this.G.hud?.toast?.('Aircraft could not load. Select it again to retry.'); } console.warn('aircraft ' + type, e); });
     return null;
   }
   objOf(type) {
@@ -89,7 +89,7 @@ export class Flight {
   }
   // where each aircraft is when it isn't flying: on its stand, or where you left it
   spot(type) {
-    if (this.where[type]) return this.where[type];
+    if (!this.pendingDev && this.where[type]) return this.where[type];
     const s = AF.stands[type], y = this.G.tiles?.terrain?.(s.x, s.z);
     return y == null ? null : { x: s.x, z: s.z, h: s.h, y: y + 0.05, stand: true };
   }
@@ -266,6 +266,10 @@ export class Flight {
   // ---------------------------------------------------------------- per frame (always): the parked aircraft
   update(dt) {
     const G = this.G, cam = G.camera.position;
+    if (this.pendingDev && !G._needGround) {
+      const type = this.pendingDev, s = this.spot(type);
+      if (s && this.objOf(type)) { this.pendingDev = null; this.board(type, s); }
+    }
     if (this.derelict) this.updateDerelict(dt);
     const nearAF = Math.hypot(cam.x - AF.cx, cam.z - AF.cz) < 2200;
     for (const t of ORDER) {
@@ -402,6 +406,7 @@ export class Flight {
   // you're in, held until the ground has streamed in (app.js _needGround)
   goAirfield() {
     const G = this.G, B = G.brothers, me = B.me, v = B.vehicleOf(me);
+    this.pendingDev = null;
     if (this.active) this.end();
     const x = AF.desk.x, z = AF.desk.z + 4.5, h = -Math.PI / 2;
     if (v) { v.x = x + 6; v.z = z + 8; v.heading = 0; v.y = 0; v.sp = 0; if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; } me.x = v.x; me.z = v.z; B.cam.yaw = Math.PI; }
@@ -412,13 +417,11 @@ export class Flight {
     const G = this.G, me = G.brothers.me;
     if (this.active) this.end();
     this.give(type, me, true);
-    if (type === 'heli' && !onAirfield(me.x, me.z) && Math.hypot(me.x - AF.cx, me.z - AF.cz) > 1500) {
-      const h = me.heading, x = me.x + Math.cos(h) * 9, z = me.z + Math.sin(h) * 9, y = G.tiles.ground(x, z, me.y + 2) ?? me.y;
-      return this.board(type, { x, z, y, h, stand: false });
-    }
-    if (type === 'heli') { const s = this.spot('heli'); if (s) return this.board('heli', s); }
-    const R = AF.runway, x = R.x0 + 25, z = (R.z0 + R.z1) / 2, y = G.tiles.terrain(x, z);
-    if (y == null) { this.goAirfield(); G.hud?.toast?.('Going to Loddon Vale Airfield… press again once it has loaded', 3); return false; }
-    return this.board(type, { x, z, y: y + 0.06, h: 0, stand: false });
+    if (me.vehicle) G.brothers.toggleVehicle();
+    if (me.vehicle) { G.hud?.toast?.('Stop and get out before boarding'); return false; }
+    this.goAirfield();
+    this.pendingDev = type; this.load(type);
+    G.hud?.toast?.('Preparing your aircraft at Loddon Vale Airfield', 2);
+    return true;
   }
 }

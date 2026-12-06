@@ -116,10 +116,18 @@ export class Combat {
       this.sample(w.melee || w.throwable ? null : 'rack', b.x, b.y + 1.3, b.z, 0.45); }
     this.G.hud?.weaponChanged?.();
   }
+  toggleFireMode() {
+    const i = this.G.brothers.active, w = this.weapon(i);
+    if (!w?.automatic) return;
+    const s = this.s[i], modes = s.fireModes ??= {};
+    modes[w.key] = modes[w.key] === 'Single' ? 'Auto' : 'Single';
+    s.queued = false;
+    this.G.hud?.toast?.(w.name + ' · ' + modes[w.key]);
+  }
   status(i = this.G.brothers.active) {
     const w = this.weapon(i); if (!w) return null;
     const s = this.s[i];
-    return { name: w.name, key: w.key, melee: !!w.melee, mag: s.mag[w.key] ?? w.mag, size: w.mag, reloading: s.reloadT > 0 };
+    return { name: w.name, key: w.key, mode: w.automatic ? (s.fireModes?.[w.key] || 'Auto') : null, melee: !!w.melee, mag: s.mag[w.key] ?? w.mag, size: w.mag, reloading: s.reloadT > 0 };
   }
   buildProceduralWeapon(key) {
     const root = new THREE.Group();
@@ -249,7 +257,7 @@ export class Combat {
     if (I.consume('wheel')) G.hud?.toggleWheel?.();
     this.tick(0, dt); this.tinkN = 0;
     const me = B.me, i = B.active, s = this.s[i], a = B.actor[i];
-    const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen;
+    const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen || G.wanted?.holding?.();
     // (v1.1.3) fists up: Aim slips a punch (or feints)
     if (!busy && !this.weapon(i)) {
       const aimNow = I.held.has('aim') || !!I.aimLatch || !!G.controller?.padAim;
@@ -258,6 +266,7 @@ export class Combat {
     }
     this.targeting(i, dt, busy);
     if (!busy) {
+      if (I.consume('fireMode')) this.toggleFireMode();
       if (I.consume('reload')) this.reload(i);
       const w = this.weapon(i);
       // (v0.91) unarmed: a tap punches (the combo); held on, it winds up a heavy blow that lands on its own
@@ -445,10 +454,11 @@ export class Combat {
   // ---------------------------------------------------------------- guns
   trigger(i, w, pressed, held, dt) {
     const G = this.G, s = this.s[i];
-    if (pressed || (held && w.automatic)) s.aimT = Math.max(s.aimT, 1.6);
-    if (pressed && !w.automatic) s.queued = true;
+    const auto = w.automatic && s.fireModes?.[w.key] !== 'Single';
+    if (pressed || (held && auto)) s.aimT = Math.max(s.aimT, 1.6);
+    if (pressed && !auto) s.queued = true;
     this.aim(i, w);
-    const want = w.automatic ? held || pressed : s.queued;
+    const want = auto ? held || pressed : s.queued;
     if (want && s.reloadT <= 0 && s.fireT <= 0 && s.aim >= 0.22) this.aim(i, w, true);
     if (!want || s.reloadT > 0 || s.fireT > 0 || s.aim < 0.22) return;
     if ((s.mag[w.key] ?? w.mag) <= 0) { if (i === this.G.brothers.active && s.reloadT <= 0) this.G.haptics?.dry?.(); this.reload(i); return; }
@@ -458,7 +468,7 @@ export class Combat {
     // the reports are laid out on the audio clock one interval apart while the trigger stays down, so the burst has
     // the gun's own even rhythm rather than the frame rate's
     const iv = shotInterval(w), A = G.audio?.ctx;
-    const going = w.automatic && s.fireT > -0.1 && A && A.currentTime - (s.lastShotT || 0) < iv * 1.6;
+    const going = auto && s.fireT > -0.1 && A && A.currentTime - (s.lastShotT || 0) < iv * 1.6;
     s.fireT = (going ? s.fireT : 0) + iv;
     s.when = going ? s.lastShotT + iv : 0;
     s.mag[w.key] = (s.mag[w.key] ?? w.mag) - 1;
@@ -861,8 +871,8 @@ export class Combat {
     const r = w.recoil || 0.2, ab = s.fpAds || 0, auto = w.automatic ? 1 : 0, run = clamp((this.G.time - (s.lastKickT ?? -9)) < 0.25 ? (s.kickRun || 0) + 1 : 0, 0, 12);
     s.kickRun = run; s.lastKickT = this.G.time;
     V.rzv += (0.35 + r * 1.9) * (1 - ab * 0.25);
-    V.kpv += (1.4 + r * 9) * (1 - ab * 0.45);
-    V.kyv += (Math.random() - 0.5) * (0.6 + r * 3) * (1 + run * 0.08 * auto) * (1 - ab * 0.5);
+    V.kpv += (auto ? 0.85 + r * 6 : 1.4 + r * 9) * (1 - ab * 0.45);
+    V.kyv += (Math.random() - 0.5) * (0.6 + r * 3) * (1 + run * 0.025 * auto) * (1 - ab * 0.5);
     V.krv += (Math.random() - 0.45) * (0.8 + r * 3.5) * (1 - ab * 0.4);
   }
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }

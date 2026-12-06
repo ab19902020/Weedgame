@@ -396,7 +396,7 @@ export class Shipment {
     const [u, v] = this.pickSpawn(b.team, first);
     this.place(b, u, v); b.hp = 100; b.dead = false; b.gone = false; b.deadT = 0; b.path = null; b.target = null; b.react = 0; b.streak = 0; b.spawnT = 2; b.plantT = 0;
     b.fireT = 0; b.burst = 0; b.lostT = 0; b.repathT = 0; b.routeBomb = null;
-    b.siteGo = null; b.hitT = 0; b.firedT = 0; b.crouchFight = undefined; b.facingWant = undefined;
+    b.spotted = null; b.shotUV = null; b.siteGo = null; b.hitT = 0; b.firedT = 0; b.crouchFight = undefined; b.facingWant = undefined;
     b.heading = Math.atan2(-v, -u); b.body.root.visible = true; this.play(b, 'idle', 0);
   }
   spawnMe(first) {
@@ -665,10 +665,12 @@ export class Shipment {
       const speed = e === M ? this.G.brothers.speedNow : e.speed;
       const heard = (d < HEAR_STEP && speed > 1) || (e === M && this.G.time - (this.G.combat.lastShotAt ?? -9) < 0.6 && d < HEAR_SHOT) || (e.firedT > 0 && d < HEAR_SHOT);
       if (heard) { this.know[b.team] = { u: e.u, v: e.v, t: this.G.time }; b.facingWant = Math.atan2(e.v - b.v, e.u - b.u); }
-      if (d < vd && this.canSee(b, e)) { vis = e; vd = d; }
+      const priority = e === b.target ? d * 0.78 : d;
+      if (priority < vd && this.canSee(b, e)) { vis = e; vd = priority; }
     }
     if (this.uav[b.team] > 0 && !vis) { const e = E[0]; if (e) this.know[b.team] = { u: e.u, v: e.v, t: this.G.time }; }
     if (vis) {
+      if (b.team === M.team && vis !== M) vis.spotted = { u: vis.u, v: vis.v, t: this.G.time };
       this.know[b.team] = { u: vis.u, v: vis.v, t: this.G.time };
       if (b.target !== vis || b.lostT > 0.3) { b.target = vis; b.react = this.skill.react * (0.7 + Math.random() * 0.6); }
       b.lostT = 0;
@@ -730,7 +732,7 @@ export class Shipment {
   // a soldier fires at unit e
   fire(b, e) {
     const G = this.G, d = Math.hypot(e.u - b.u, e.v - b.v);
-    b.firedT = 1.5;
+    b.firedT = 1.5; b.shotUV = [b.u, b.v];
     // the muzzle (the rifle's own: its local muzzle point, scaled with it)
     const R = b.body.rifle; let o;
     if (R) { R.updateWorldMatrix(true, false); o = _o.set(0, 0, 0.345).applyMatrix4(R.matrixWorld); } else o = _o.set(b.x, this.gy + 1.4, b.z);
@@ -1007,7 +1009,9 @@ export class Shipment {
     for (const b of this.bots) {
       if (b.dead) continue;
       if (b.team === M.team) dot(b.u, b.v, b.heading, TEAMS[b.team].color, true);
-      else if (b.firedT > 0 || this.uav[M.team] > 0) dot(b.u, b.v, 0, TEAMS[b.team].color, false);
+      else if (this.uav[M.team] > 0) dot(b.u, b.v, 0, TEAMS[b.team].color, false);
+      else if (b.spotted && G.time - b.spotted.t < 1.6) dot(b.spotted.u, b.spotted.v, 0, TEAMS[b.team].color, false);
+      else if (b.firedT > 0 && b.shotUV) dot(b.shotUV[0], b.shotUV[1], 0, TEAMS[b.team].color, false);
     }
     dot(mu, mv, ang, '#ffffff', true);
     c.restore();

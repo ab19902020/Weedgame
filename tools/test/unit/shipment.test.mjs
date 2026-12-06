@@ -216,7 +216,7 @@ test('downed patrol and Shipment helicopters relinquish flight and stop attackin
   assert.deepEqual(match.strikes, [{ kind: 'bomb' }]); assert.equal(chopper.parent, null);
 });
 
-test('Heathrow service crosses Reading once per game hour independently of ambient flights', async () => {
+test('Heathrow service crosses Woodley once per game hour independently of ambient flights', async () => {
   const { Flyovers } = await import('../../../src/flyovers.js');
   const { Group } = await import('three/webgpu');
   const G = { world: { time: 23 * 3600, s: { scale: 30 } }, camera: new Group() };
@@ -227,11 +227,13 @@ test('Heathrow service crosses Reading once per game hour independently of ambie
   const ambient = flights.plane;
   flights.update(1/60);
   const first = flights.service, overhead = airliner.m.position.clone();
-  assert.deepEqual(overhead.toArray(), [-6933, 920, -2603]);
+  assert.deepEqual(overhead.toArray(), [-2141, 920, -965]);
   flights.update(1/60);
   assert.equal(flights.service, first); assert.ok(airliner.m.position.equals(overhead));
   G.world.time += 600; flights.update(1/60);
-  assert.ok(airliner.m.position.x > overhead.x);
+  const travel = airliner.m.position.clone().sub(overhead).normalize();
+  const nose = travel.clone().set(-1, 0, 0).applyQuaternion(airliner.m.quaternion);
+  assert.ok(travel.dot(nose) > 0.999);
   assert.ok(flights.takeDown(airliner.m)); flights.update(1/60);
   assert.equal(flights.service, null); assert.equal(flights.plane, ambient);
   const resumed = new Flyovers(G); resumed.models.airliner = airliner;
@@ -241,4 +243,32 @@ test('Heathrow service crosses Reading once per game hour independently of ambie
   assert.ok(airliner.m.position.equals(overhead)); assert.equal(flights.service.hour, 24);
   assert.equal(flights.plane, ambient);
   G.world.time += 8 * 3600; flights.update(1/60); assert.equal(flights.service.hour, 32);
+});
+
+test('single fires once for a held trigger and each automatic remembers its setting', async () => {
+  const { Combat } = await import('../../../src/combat.js');
+  const { BY_KEY } = await import('../../../src/weaponsData.js');
+  const state = { mag: { ak: 30 }, fireT: 0, aimT: 1, aim: 1, reloadT: 0 };
+  let weapon = BY_KEY.ak, shots = 0;
+  const combat = Object.assign(Object.create(Combat.prototype), { G: { brothers: { active: 0 } },
+    s: [state], weapon: () => weapon, aim() {}, shoot() { shots++; } });
+  combat.toggleFireMode();
+  for (let i = 0; i < 8; i++) { state.fireT = 0; combat.trigger(0, weapon, i === 0, true, 1/60); }
+  assert.equal(shots, 1);
+  weapon = BY_KEY.carbine; assert.equal(combat.status().mode, 'Auto');
+  weapon = BY_KEY.ak; assert.equal(combat.status().mode, 'Single');
+  combat.toggleFireMode(); state.fireT = 0; combat.trigger(0, weapon, false, true, 1/60);
+  assert.equal(shots, 2);
+});
+
+test('detention clears the scope, restores field of view and resumes a visible character', async () => {
+  const { Brothers } = await import('../../../src/player.js');
+  const { PerspectiveCamera } = await import('three/webgpu');
+  const camera = new PerspectiveCamera(8), actor = { visible: false, t: 0 };
+  const G = { camera, wanted: { holding: () => true, hold: { kind: 'stun' } } };
+  const b = Object.assign(Object.create(Brothers.prototype), { G, b: [{ x: 2,y: 1,z: 3 }], active: 0,
+    actor: [actor], cam: { baseFov: 60, aimBlend: 1 }, firstPerson: true, scopeActive: true, followCam() {} });
+  b.update(1/60, { takeLook: () => ({ dx: 0, dy: 0 }) });
+  assert.equal(b.scopeActive, false); assert.equal(b.firstPerson, false);
+  assert.equal(camera.fov, 60); assert.equal(actor.visible, true);
 });
