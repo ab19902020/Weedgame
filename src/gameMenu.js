@@ -16,6 +16,8 @@ const choices={
   // and slides at a run). The other: hold Cross to sprint, L3 crouches
   sprint:['Controller sprint','L3 (click while moving)','A / Cross (hold)'],
   rumble:['Controller vibration','On','Off'],
+  // (v1.6.1) how the planes fly: arcade (the nose points where you go, easy take-offs and landings) or the full flight model
+  flightModel:['Plane handling','Arcade','Realistic'],
   // free aim: the rounds go where the crosshair is; lock-on: aiming locks on to people (combat.js targeting)
   aim:['Aiming','Free aim','Lock-on (auto aim)'],
   // calibrated audio sub-mix levels (audio.js + radio.js)
