@@ -1,5 +1,5 @@
 // Dirt-bike-only motion and 12 rider states. Metres, seconds, radians.
-import {MX_G,MX_VY_MAX,MX_TAKEOFF_K,mxGround,mxTakeoff,mxAir,mxLand,mxPredict,mxAiAir} from './mxTricks.js';
+import {MX_G,MX_VY_MAX,MX_TAKEOFF_K,JUMP_ASSIST,mxGround,mxTakeoff,mxAir,mxLand,mxPredict,mxAiAir} from './mxTricks.js';
 export const MX_STATES = Object.freeze(['idle','ride','accelerate','brake','left','right','stand','takeoff','air','land','crash','recover']);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function mxControl(v,ctl) {
@@ -53,22 +53,57 @@ export const mxLanding=(vy,groundV)=>Math.max(0,-vy+Math.min(0,groundV)*.85);
 // env: { slope (the ground's pitch under it now), probe(x, z) (the ground's height anywhere, for where it'll come
 // down), jump(y) (the venue's jump it's leaving, if it is: motocross.js jumpAt, its lip and its landing) }. m.ev is this frame's moment, if it had one: { type: 'takeoff' | 'land', ... } (carPhysics.js acts on the
 // landing's speed, mxFx.js shows and sounds it). A rival's rider (not v.player) flies by mxAiAir and lands true.
+// (v1.6.1) the springs. Off a bump (not one of a venue's jumps) the bike leaves the ground at the crest only if the
+// face it came up was a real one, MX_SKIM_H high or more (a mound, a ramp), and the body's still rising on its springs
+// (the ground's rise smoothed over MX_SPRING s) at more than MX_SKIM m/s: whoops, rollers, logs and braking bumps (half a
+// metre or less) are ridden over, the body skimming the tops on its springs (below), the wheels on the dirt, steering
+// and driving, as a rider takes whoops flat out. Before, the bike was thrown off every one: at 18 m/s off Winnersh's
+// whoops a second and a half in the air, steering and throttle gone, into the tuff blocks of the bend after them
+export const MX_SPRING=.12, MX_SKIM=1.6, MX_SKIM_H=.62, MX_REACH=.24;
+// (v1.6.1) a venue jump's flight aimed at its landing: the track bends on under a long jump (a triple's 30 m of air
+// round a gentle curve came down 5 m off the side of its landing). The turn (rad, at most MX_AIM) from the way it's
+// flying to the landing's middle, as far across it as the bike was across the lip (its lane kept), for the share of it
+// the assist takes (`share`: yours with the assists on, every rival's); spread over the start of the flight by
+// carPhysics.js
+export const MX_AIM=.26;
+export function mxAimTurn(v,J,share){
+  if(!J?.lo||!J?.hi||!J?.lip||!(share>0))return 0;
+  const vx=v.ph?.vx??Math.cos(v.heading), vz=v.ph?.vz??Math.sin(v.heading);
+  let fx=J.lo.x-J.lip.x, fz=J.lo.z-J.lip.z; const fl=Math.hypot(fx,fz)||1; fx/=fl; fz/=fl;
+  let dx=J.hi.x-J.lo.x, dz=J.hi.z-J.lo.z; const dl=Math.hypot(dx,dz)||1; dx/=dl; dz/=dl;
+  const off=clamp(-fz*(v.x-J.lip.x)+fx*(v.z-J.lip.z),-4,4);
+  const tx=(J.lo.x+J.hi.x)/2-dz*off, tz=(J.lo.z+J.hi.z)/2+dx*off;
+  let e=Math.atan2(tz-v.z,tx-v.x)-Math.atan2(vz,vx); e=Math.atan2(Math.sin(e),Math.cos(e));
+  return clamp(e,-MX_AIM,MX_AIM)*clamp(share,0,1);
+}
+// (v1.6.1) the rider's weight in the air: a whip laid out to one side carries the bike's flight round that way a
+// little (rad/s at a full whip), so you can steer for a landing that bends away; the assist straightens the whip
+// before it lands, as before
+export const MX_AIR_TURN=.3;
 export function mxFlight(v,ty,grade,sp,dt,env) {
   const m=v._mx ||= {};
   const stale=m.x==null||Math.hypot(v.x-m.x,v.z-m.z)>Math.max(4,sp*dt*3);
-  if(stale){m.ground=ty;m.vy=0;m.air=false;m.slopeV=0;m.land=0;m.takeoff=0;m.tr={};m.whip=0;m.yaw=0;}
+  if(stale){m.ground=ty;m.vy=0;m.air=false;m.slopeV=0;m.bvy=0;m.sy=ty;m.svy=0;m.land=0;m.takeoff=0;m.tr={};m.whip=0;m.yaw=0;m.aimTurn=0;}
   m.x=v.x;m.z=v.z;m.ev=null;
   m.crash=Math.max(0,(m.crash||0)-dt);m.cool=Math.max(0,(m.cool||0)-dt);
   m.land=Math.max(0,(m.land||0)-dt);m.takeoff=Math.max(0,(m.takeoff||0)-dt);m.wobble=Math.max(0,(m.wobble||0)-dt);
-  const inp=m.inp||{}, slope=clamp((ty-(m.ground??ty))/Math.max(.001,dt),-14,14), old=m.slopeV||0;
+  const inp=m.inp||{}, slope=clamp((ty-(m.ground??ty))/Math.max(.001,dt),-14,14), old=m.slopeV||0, bvy=m.bvy??old;
   let y=v.y;
-  if(!m.air&&!stale&&sp>6&&!m.crash && ((old>1.4&&slope<old-1.35&&grade<.13)||y-ty>.18+sp*dt*.15+Math.max(0,-old)*dt)){
+  // (the ground falling away under it: from where it was, not from the body skimming above it)
+  const crest=old>1.4&&slope<old-1.35&&grade<.13, drop=(m.air?y:m.ground??y)-ty>.18+sp*dt*.15+Math.max(0,-old)*dt;
+  if(!m.air&&!stale&&sp>6&&!m.crash&&(crest||drop)){
     // (the jump it's leaving, if it's one of a venue's: thrown off at its lip's angle, whatever the frame rate caught
-    // of the face, and the landing it's built for, for the take-off assist; anything else, as the ground was rising)
-    const W=env?.jump?.(y), vy0=W?MX_TAKEOFF_K*sp*Math.tan(W.jump.f.lip??.44):old;
-    const T=mxTakeoff(m,clamp(vy0,0,MX_VY_MAX),sp,v.pitch||0,inp,W&&{lo:W.lo,hi:W.hi});
-    m.air=true;m.vy=T.vy;m.takeoff=.16;m.y0=y;m.ev={type:'takeoff',pop:T.pop,scrub:T.scrub,vy:T.vy,assist:T.assist,jump:W?.jump?.name||''};
-    if(!v.player)m.ai=null;
+    // of the face, and the landing it's built for, for the take-off assist; anything else, as the ground was rising,
+    // or (v1.6.1) off a bump's crest as the body was, on its springs)
+    const W=env?.jump?.(y), popped=(m.relT??9)<.35&&(m.relLoad||0)>.15;
+    const vy0=W?MX_TAKEOFF_K*sp*Math.tan(W.jump.f.lip??.44):drop?old:Math.min(old,bvy);
+    // (a bump's crest: ridden over if it's a small one, unless the rider pumped the springs and let them go for it: the pop)
+    if(W||drop||(vy0>MX_SKIM&&((m.riseH||0)>=MX_SKIM_H||popped))){
+      const T=mxTakeoff(m,clamp(vy0,0,MX_VY_MAX),sp,v.pitch||0,inp,W&&{lo:W.lo,hi:W.hi});
+      m.air=true;m.vy=T.vy;m.takeoff=.16;m.y0=y;m.ev={type:'takeoff',pop:T.pop,scrub:T.scrub,vy:T.vy,assist:T.assist,jump:W?.jump?.name||''};
+      m.aimTurn=W?mxAimTurn(v,W.jump,clamp(inp.jump??1,0,1)*(v.player?JUMP_ASSIST:1)):0;
+      if(!v.player)m.ai=null;
+    }
   }
   if(m.air){
     // where it'll come down (the assist's aim, the landing gauge, a rival's whip): every frame for you, every third for them
@@ -83,12 +118,26 @@ export function mxFlight(v,ty,grade,sp,dt,env) {
     const vyA=m.vy; m.vy-=MX_G*dt; y+=(vyA+m.vy)*.5*dt; m.hi=Math.max(m.hi||0,y-ty);
     if(y<=ty){
       const L=mxLand(m,env?.slope??Math.atan(grade||0),m.vy,sp);
-      m.air=false;m.vy=0;y=ty;m.pred=null;m.aiBias=null;
+      m.air=false;m.vy=0;y=ty;m.pred=null;m.aiBias=null;m.aimTurn=0;m.sy=ty;m.svy=slope;
       m.land=.25+Math.min(.22,L.vn*.025);m.wobble=L.wobble;
       m.ev={type:'land',...L};
       if(L.grade==='crash')mxImpact(v,Math.max(9,L.vn+6));
     }
-  } else { y=ty; mxGround(m,inp,dt); }
+  } else {
+    // (v1.6.1) skimming: the body on its springs carries on over the dip after a sharp bump's top (falling as it
+    // would), the forks reaching down into it as far as MX_REACH, and is caught by the next one: across whoops the
+    // body rides the tops, the wheels pumping below it, instead of the whole bike dropping into every hollow
+    // (never below the ground: the forks reach down, the body falls back onto them under gravity)
+    let sy=m.sy??ty, svy=m.svy??0;
+    if(sp<4||m.crash>0){sy=ty;svy=slope;}
+    else{svy-=9.81*dt;sy+=svy*dt;if(sy<=ty){sy=ty;svy=Math.max(svy,slope);}else if(sy>ty+MX_REACH){sy=ty+MX_REACH;svy=Math.min(svy,slope);}}
+    m.sy=sy;m.svy=svy;y=sy;
+    mxGround(m,inp,dt);
+  }
+  // (the body's rise on its springs: the ground's, smoothed; in the air, its own. And how far the ground's risen since
+  // it last levelled or fell: the height of the face it's on)
+  m.bvy=m.air?m.vy:bvy+(slope-bvy)*(1-Math.exp(-dt/MX_SPRING));
+  m.riseH=!m.air&&slope>.3?(m.riseH||0)+slope*dt:0;
   m.ground=ty;m.slopeV=slope;
   return y;
 }

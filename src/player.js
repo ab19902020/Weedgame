@@ -13,6 +13,7 @@ import { HERO_CARS } from './heroCars.js';
 import { cabinLayout } from './carInterior.js';
 import { lightsWanted } from './lightsOn.js';
 import { sightOf, ADS_TIME } from './optics.js';
+import { groundUnder } from './carjack.js';
 const SKY_PITCH = -Math.PI / 2 + 0.001; // Keep yaw defined when looking straight overhead.
 const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
@@ -317,7 +318,7 @@ export class Brothers {
       // stretched for the speed), while the bike goes down and slides on its own
       const T=v._mx.thr, hd=T?.h??v.heading, speed=Math.max(3,T?.sp??hit), side=v._mx.side||1;
       v.player=false;v.owner=v.owner||me.short;v.free=true;v.camInside=false;v._rigShown=false;
-      me.vehicle=null;me.x=v.x;me.z=v.z;me.y=G.tiles.ground(me.x,me.z,v.y)??v.y;me.heading=hd;
+      me.vehicle=null;me.x=v.x;me.z=v.z;me.y=groundUnder(G,me.x,me.z,v.y+.3)??v.y;me.heading=hd;
       G.carjack?.knockDown(v,v.heading+side*.45,speed);
       G.wanted?.knock(.45,v.x-Math.cos(hd),v.z-Math.sin(hd),'bike',Math.max(.8,Math.min(2.6,speed*.2)));G.save?.markVehicle?.(v);return;
     }
@@ -344,7 +345,10 @@ export class Brothers {
     // (v0.98: a kart is low and short, so the chase view comes in close and down to it)
     const kart = v.model === 'kart';
     const big = v.model.startsWith('bus') ? 13 : v.model === 'van' ? 8.5 : kart ? 3.5 : v.model==='dirtbike'?5.4:7.2;
-    const camY = v.y + (v.model.startsWith('bus') ? 3 : kart ? 0.7 : 1.5), mh = Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null;
+    let camY = v.y + (v.model.startsWith('bus') ? 3 : kart ? 0.7 : 1.5); const mh = Math.abs(v.sp) > 1 ? (v.sp > 0 ? v.heading : v.heading + Math.PI) : null;
+    // (v1.6.1) on a dirt bike the view rides the dirt on its own springs: eased up and down over about a tenth of a
+    // second, so whoops, ruts and braking bumps shake the bike under you, not the whole picture (a jump's still followed)
+    if (v.model === 'dirtbike') { const c = this.cam; c.bikeY = c.bikeY == null || Math.abs(camY - c.bikeY) > 4 ? camY : c.bikeY + (camY - c.bikeY) * Math.min(1, dt * 9); camY = c.bikeY; } else this.cam.bikeY = null;
     const mode = this.cam.car;
     const vel = Math.hypot(ph.vx, ph.vz);
     const mhv = mh != null && vel > 4 && v.sp > 0 ? lerpAngle(v.heading, Math.atan2(ph.vz, ph.vx), 0.55) : mh;

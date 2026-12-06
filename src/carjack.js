@@ -7,6 +7,12 @@
 // Also here: someone thrown off a bike when a car hits it, and the bike going down on its side and sliding.
 import { People } from './characters.js';
 
+// (v1.6.1) the surface a fallen bike or a thrown rider lies on: a motocross venue's track where there is one, else the
+// level of the world (roads, decks, bridges, the land) nearest ref
+export function groundUnder(G, x, z, ref) {
+  return G.motocross?.heightAt?.(x, z) ?? G.tiles.ground(x, z, ref);
+}
+
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpA = (a, b, t) => a + wrap(b - a) * t;
 const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus', 'cashvan']);
@@ -212,7 +218,12 @@ export class Carjack {
       v.x += f.vx * dt; v.z += f.vz * dt; v.heading += f.spin * dt;
       const over = Math.min(1, f.t / 0.45);
       v.roll = f.side * (Math.PI / 2 - 0.12) * over * over;
-      v.y = (G.tiles.ground(v.x, v.z, f.y0 + 1) ?? f.y0) + Math.sin(Math.abs(v.roll)) * v.def.W * 0.42;
+      // (v1.6.1) the ground under it where it's sliding now: a motocross track's own surface first (its jumps, berms
+      // and banking stand metres over the land under them, and a bike sliding up a jump's face from a crash at its foot
+      // was put on the land underneath: it went into the track), then the level nearest the one it's on, followed as
+      // it goes (not the height it went down at, a metre over which a deck was passed over for the ground below)
+      const gy = groundUnder(G, v.x, v.z, (f.gy ?? f.y0) + 0.6) ?? f.gy ?? f.y0; f.gy = gy;
+      v.y = gy + Math.sin(Math.abs(v.roll)) * v.def.W * 0.42;
       const sp = Math.hypot(f.vx, f.vz);
       if (sp > 1.5 && Math.random() < dt * 14) G.breakables?.debris?.spark?.(2, v.x, v.y, v.z, -f.vx * 0.3, 0.6, -f.vz * 0.3, 1.5);
       if (sp < 0.05 && f.t > 1) this.fallen.splice(i, 1);

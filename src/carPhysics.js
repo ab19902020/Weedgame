@@ -35,7 +35,7 @@ import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
 import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
-import { mxControl, mxFlight, mxImpact, mxRearSlide, mxClutch, mxLean, mxStandUp, mxPowerSlide } from './mxMotion.js';
+import { mxControl, mxFlight, mxImpact, mxRearSlide, mxClutch, mxLean, mxStandUp, mxPowerSlide, MX_AIR_TURN } from './mxMotion.js';
 import { wrapPi } from './mxTricks.js';
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
@@ -224,6 +224,11 @@ export class CarDynamics {
     else if (ph.water < 0.05) v.flooded = false;
     for (let i = 0; i < n; i++) {
       if(v.model==='dirtbike'&&v._mx?.air){
+        // (v1.6.1) the flight turned: a venue jump's aimed at its landing over its first moments (mxMotion.js
+        // mxAimTurn, at up to 1.1 rad/s), and your whip carries it round a little (MX_AIR_TURN)
+        { const m=v._mx, a=m.aimTurn||0, ra=a>0?Math.min(a,1.1*h):Math.max(a,-1.1*h); m.aimTurn=a-ra;
+          const r=ra+(v.player?(m.whip||0)*MX_AIR_TURN*h:0);
+          if(r){const c=Math.cos(r),s=Math.sin(r),vx=ph.vx;ph.vx=vx*c-ph.vz*s;ph.vz=vx*s+ph.vz*c;v.heading+=r;} }
         const ox=v.x,oz=v.z;v.x+=ph.vx*h;v.z+=ph.vz*h;
         if(this.G.tiles.vehicleGround&&!this.G.tiles.tileAt(v.x,v.z)){v.x=ox;v.z=oz;ph.vx=ph.vz=0;}
         ph.w*=Math.exp(-h*4);ph.ax*=Math.exp(-h*4);ph.ay*=Math.exp(-h*4);ph.thr=ctl?.throttle||0;ph.brk=0;ph.slip=0;
