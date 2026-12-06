@@ -215,3 +215,30 @@ test('downed patrol and Shipment helicopters relinquish flight and stop attackin
   assert.ok(match.takeDown(chopper) instanceof Vector3);
   assert.deepEqual(match.strikes, [{ kind: 'bomb' }]); assert.equal(chopper.parent, null);
 });
+
+test('Heathrow service crosses Reading once per game hour independently of ambient flights', async () => {
+  const { Flyovers } = await import('../../../src/flyovers.js');
+  const { Group } = await import('three/webgpu');
+  const G = { world: { time: 23 * 3600, s: { scale: 30 } }, camera: new Group() };
+  const flights = new Flyovers(G);
+  const airliner = flights.models.airliner = { m: new Group() };
+  flights.models.jet = { m: new Group() };
+  flights.launch('jet');
+  const ambient = flights.plane;
+  flights.update(1/60);
+  const first = flights.service, overhead = airliner.m.position.clone();
+  assert.deepEqual(overhead.toArray(), [-6933, 920, -2603]);
+  flights.update(1/60);
+  assert.equal(flights.service, first); assert.ok(airliner.m.position.equals(overhead));
+  G.world.time += 600; flights.update(1/60);
+  assert.ok(airliner.m.position.x > overhead.x);
+  assert.ok(flights.takeDown(airliner.m)); flights.update(1/60);
+  assert.equal(flights.service, null); assert.equal(flights.plane, ambient);
+  const resumed = new Flyovers(G); resumed.models.airliner = airliner;
+  resumed.update(1/60); assert.equal(resumed.service, null);
+  G.world.time = 23.5 * 3600; flights.update(1/60); assert.equal(airliner.m.visible, false);
+  G.world.time = 24 * 3600; flights.update(1/60);
+  assert.ok(airliner.m.position.equals(overhead)); assert.equal(flights.service.hour, 24);
+  assert.equal(flights.plane, ambient);
+  G.world.time += 8 * 3600; flights.update(1/60); assert.equal(flights.service.hour, 32);
+});

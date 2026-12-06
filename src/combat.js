@@ -874,13 +874,20 @@ export class Combat {
     };
     if (G.heli?.model?.visible) checkHeli(G.heli.model, G.heli);
     if (G.shipment?.active) for (const strike of G.shipment.strikes) if (strike.heli) checkHeli(strike.heli, G.shipment);
-    const flights = G.flyovers, plane = flights?.plane && flights.models[flights.plane.kind];
-    if (plane?.m.visible && plane.m.position.distanceTo(o) <= best.t + 60) {
-      plane.m.updateWorldMatrix(true, true);
-      planeRay.set(o, d); planeRay.far = best.t; planeHits.length = 0;
-      planeRay.intersectObjects(plane.hullMeshes, false, planeHits);
-      if (planeHits.length && planeHits[0].distance < best.t)
-        best = { kind: 'plane', t: planeHits[0].distance, model: plane.m, owner: flights };
+    const flights = G.flyovers;
+    if (flights) {
+      const checkPlane = flight => {
+        if (!flight) return;
+        const plane = flights.models[flight.kind];
+        if (!plane?.m.visible || plane.m.position.distanceTo(o) > best.t + 60) return;
+        plane.m.updateWorldMatrix(true, true);
+        planeRay.set(o, d); planeRay.far = best.t; planeHits.length = 0;
+        planeRay.intersectObjects(plane.hullMeshes, false, planeHits);
+        if (planeHits.length && planeHits[0].distance < best.t)
+          best = { kind: 'plane', t: planeHits[0].distance, model: plane.m, owner: flights };
+      };
+      checkPlane(flights.plane);
+      checkPlane(flights.service);
     }
     // people
     for (const p of G.peds.list) {

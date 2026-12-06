@@ -1,9 +1,5 @@
-// (v0.90) Airliners over the county: every few minutes one crosses the sky high up, on a straight line across the map
-// (the A320 from the Drive assets, tools/vehicles/airliner_blender.py), its navigation lights and strobes blinking,
-// a contrail-free cruise at 750 to 1,150 m; you hear it as a low roar that swells and fades as it passes over.
-// (v1.5.3) and now and then something else, from the owner's Meshy aircraft (tools/vehicles/aircraft_blender.py): a
-// fighter jet tearing across low and fast (rolling through a bank as it goes), or a light aircraft droning over slowly,
-// its propeller turning. Each model loads the first time it's wanted.
+// A scheduled commercial flight crosses central Reading on the hour. Fighters and light aircraft
+// continue to use their own ambient timer and may be visible during the same pass.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -26,11 +22,11 @@ export function glowTex() {
 const SOUND = { jet: [2600, 1900], fighter: [2400, 2100], prop: [1300, 1100] };   // (heard from, and fully at that much nearer)
 
 export class Flyovers {
-  constructor(G) { this.G = G; this.t = 40 + Math.random() * 60; this.plane = null; this.models = {}; this.loading = {}; this.next = 'airliner'; }
+  constructor(G) { this.G = G; this.t = 40 + Math.random() * 60; this.plane = null; this.models = {}; this.loading = {}; this.next = this.pick(); this.service = null; this.retryAt = {}; }
   get model() { return this.models.airliner || null; }
-  pick() { let r = Math.random(); for (const [k, d] of Object.entries(KINDS)) { if ((r -= d.w) <= 0) return k; } return 'airliner'; }
+  pick() { return Math.random() < KINDS.jet.w / (KINDS.jet.w + KINDS.lightplane.w) ? 'jet' : 'lightplane'; }
   load(kind) {
-    if (this.loading[kind]) return; this.loading[kind] = true;
+    if (this.loading[kind] || (this.G.time || 0) < (this.retryAt[kind] || 0)) return; this.loading[kind] = true;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.load(KINDS[kind].file, g => {
       const m = g.scene; m.visible = false;
@@ -48,7 +44,10 @@ export class Flyovers {
         rec.lights = { port: dot(0xff2020, x, y, b.min.z, s), star: dot(0x20ff40, x, y, b.max.z, s), strobeA: dot(0xffffff, x - 0.2, y, b.min.z - 0.1, s * 1.5), strobeB: dot(0xffffff, x - 0.2, y, b.max.z + 0.1, s * 1.5), beacon: dot(0xff3010, b.min.x + 1, b.max.y, 0, s) };
       }
       this.models[kind] = rec; this.G.scene.add(m);
-    }, undefined, e => console.warn('Aircraft load failed: ' + kind, e));
+    }, undefined, e => {
+      this.loading[kind] = false; this.retryAt[kind] = (this.G.time || 0) + 15;
+      console.warn('Aircraft load failed: ' + kind, e);
+    });
   }
   launch(kind) {
     const G = this.G, K = KINDS[kind], f = G.focus || G.camera.position, a = Math.random() * Math.PI * 2, off = (Math.random() - 0.5) * (kind === 'airliner' ? 3000 : 1200);
@@ -57,6 +56,13 @@ export class Flyovers {
     this.plane = { kind, x: f.x - dx * K.half + nx * off, z: f.z - dz * K.half + nz * off, y, dx, dz, s: 0, h: a, roll: Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) : 0 };
   }
   takeDown(model) {
+    if (this.service && this.models.airliner?.m === model && model.visible) {
+      const flight = this.service;
+      this.G.world.s.downedAirlinerHour = flight.hour;
+      this.service = null; model.visible = false; this.sound('jet', 0);
+      const speed = KINDS.airliner.speed * this.G.world.s.scale / 30;
+      return new THREE.Vector3(flight.dx * speed, 0, flight.dz * speed);
+    }
     const flight = this.plane;
     if (!flight || this.models[flight.kind].m !== model || !model.visible) return null;
     const type = KINDS[flight.kind];
@@ -68,17 +74,39 @@ export class Flyovers {
   sound(name, k) { const A = this.G.audio; if (name === 'jet') A?.jet?.(k); else if (name === 'fighter') A?.fighter?.(k); else A?.prop?.(k); }
   update(dt) {
     const G = this.G; if (!dt) return;
+    this.updateService(dt);
     const P = this.plane;
     if (!P) {
-      for (const r of Object.values(this.models)) r.m.visible = false;
-      for (const s of ['jet', 'fighter', 'prop']) this.sound(s, 0);
+      for (const s of ['fighter', 'prop']) this.sound(s, 0);
       this.t -= dt;
       if (this.t < 20) this.load(this.next);
       if (this.t <= 0 && !G.racing?.race && this.models[this.next]) { this.launch(this.next); this.next = this.pick(); }
       return;
     }
     const K = KINDS[P.kind], R = this.models[P.kind], m = R.m;
-    P.s += K.speed * dt; const x = P.x + P.dx * P.s, z = P.z + P.dz * P.s;
+    P.s += K.speed * dt;
+    this.place(P, R, dt);
+    if (P.s > K.half * 2) { this.plane = null; m.visible = false; this.sound(K.sound, 0); this.t = K.gap[0] + Math.random() * (K.gap[1] - K.gap[0]); }
+  }
+  updateService(dt) {
+    const world = this.G.world;
+    if (!Number.isFinite(world?.time)) return;
+    const hour = Math.round(world.time / 3600), offset = world.time - hour * 3600;
+    const rec = this.models.airliner;
+    if (Math.abs(offset) > 1500 || world.s.downedAirlinerHour === hour) {
+      if (this.service) { this.service = null; rec.m.visible = false; this.sound('jet', 0); }
+      return;
+    }
+    if (!rec) { this.load('airliner'); return; }
+    // Reading Gaol is the central Reading anchor in readingLandmarks.js. +X is east, +Z south.
+    const heading = 0.08, dx = Math.cos(heading), dz = Math.sin(heading);
+    if (this.service?.hour !== hour) this.service = { kind: 'airliner', hour, x: -6933, z: -2603,
+      y: 920, dx, dz, h: heading, s: 0, roll: 0 };
+    this.service.s = offset * KINDS.airliner.speed / 30;
+    this.place(this.service, rec, dt);
+  }
+  place(P, R, dt) {
+    const G = this.G, m = R.m, K = KINDS[P.kind], x = P.x + P.dx * P.s, z = P.z + P.dz * P.s;
     m.visible = true; m.position.set(x, P.y, z);
     // the jet: a barrel of a bank as it passes the middle of its run
     const u = P.s / (K.half * 2), roll = P.kind === 'jet' && P.roll ? P.roll * Math.max(0, Math.sin((u - 0.35) / 0.3 * Math.PI)) * (u > 0.35 && u < 0.65 ? 1 : 0) * 1.2 : 0;
@@ -89,6 +117,5 @@ export class Flyovers {
       const st = (t % 1.2) < 0.06 ? 1 : 0; L.strobeA.material.opacity = L.strobeB.material.opacity = st; L.beacon.material.opacity = (t % 1.0) < 0.5 ? 0.3 + n * 0.7 : 0; }
     const c = G.camera.position, d = Math.hypot(x - c.x, P.y - c.y, z - c.z), [far, span] = SOUND[K.sound];
     this.sound(K.sound, Math.max(0, Math.min(1, (far - d) / span)));
-    if (P.s > K.half * 2) { this.plane = null; m.visible = false; this.sound(K.sound, 0); this.t = K.gap[0] + Math.random() * (K.gap[1] - K.gap[0]); }
   }
 }
