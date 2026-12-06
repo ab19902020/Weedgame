@@ -101,6 +101,7 @@ import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
 import { START } from './spawn.js';
+import { Shipment } from './shipment.js';
 
 // (v1.4.8: an event nobody listens for no longer makes a new empty array each time it's sent)
 const NO_HANDLERS = Object.freeze([]);
@@ -334,6 +335,7 @@ G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the
 G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds: chase, ram, crack the back (cashVans.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
+G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the container port (shipment.js)
 G.heli = new Heli(G);                   // (v1.5.3) police air support from three stars; the air ambulance now and then (heli.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
@@ -640,7 +642,7 @@ function step(dt, render) {
   G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt);
   G.phone.update(dt);
-  G.flyovers?.update(dt); G.heli?.update(dt);
+  G.flyovers?.update(dt); G.heli?.update(dt); G.shipment?.update(dt);
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;

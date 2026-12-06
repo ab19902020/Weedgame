@@ -448,6 +448,7 @@ export class Hud {
     if (this._miniS == null) { this._miniS = cv.clientWidth || 150; if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this._miniS = cv.clientWidth || 150; }).observe(cv); }
     const S = this._miniS, dpr = Math.min(3, devicePixelRatio || 1), dev = Math.round(S * dpr);
     if (cv.width !== dev) { cv.width = cv.height = dev; }
+    if (G.shipment?.active) { G.shipment.drawMini(this.mini, S, dpr); return; }   // (v1.5.3: the Shipment mini-game's own map)
     // (the zoom was tuned for a 220 px disc: keep the same reach at any size)
     // (v1.2.9) a quarter closer in than it was, on foot and driving (it still pulls out as you speed up)
     const scale = (me.vehicle ? Math.max(.44, 1.15 - (G.brothers.speedNow || 0) * .0225) : 2.0) * S / 220; // px per metre

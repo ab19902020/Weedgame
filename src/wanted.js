@@ -813,7 +813,7 @@ export class Wanted {
     me.hp = Math.max(0, (me.hp ?? 100) - dmg);
     this.lastHurt = G.time; this.hitFlash = Math.min(1, this.hitFlash + 0.55); this.lastFrom = [fx, fz];
     // (v1.1.3) on his feet: a big hit puts him down, anything else rocks him (combat.js react())
-    if (me.hp > 0 && !me.vehicle && !this.hold) { if (dmg >= 34) this.knock(0.7 + Math.random() * 0.6, fx, fz, Math.random() < 0.7 ? 'heavy' : 'shove'); else G.combat?.react?.(dmg, fx, fz); }
+    if (me.hp > 0 && !me.vehicle && !this.hold) { if (dmg >= 34 && !G.shipment?.active) this.knock(0.7 + Math.random() * 0.6, fx, fz, Math.random() < 0.7 ? 'heavy' : 'shove'); else G.combat?.react?.(dmg, fx, fz); }
     G.haptics?.rumble?.(0.8, 0.6, 160);
     G.combat?.fx?.puff?.(new THREE.Vector3(me.x, me.y + 1.2, me.z), new THREE.Vector3(me.x - fx, 0.3, me.z - fz).normalize(), [0.32, 0.02, 0.02], 0.7, 0.05, 0.25, 0.5);
     if (G.combat?.s) G.combat.s[G.brothers.active].shake += 0.35;
@@ -823,7 +823,7 @@ export class Wanted {
     const G = this.G;
     if (me.hp == null) me.hp = 100;
     // it comes back slowly once nothing's hit you for a while
-    if (me.hp > 0 && me.hp < 100 && G.time - this.lastHurt > 8 && !this.hold) me.hp = Math.min(100, me.hp + dt * 2.5);
+    if (me.hp > 0 && me.hp < 100 && G.time - this.lastHurt > 8 && !this.hold && !G.shipment?.active) me.hp = Math.min(100, me.hp + dt * 2.5);
   }
   // ---------------------------------------------------------------- busted / wasted
   busted(why) {
@@ -835,6 +835,7 @@ export class Wanted {
   // (British: 'merked' when someone did for you, 'snuffed it' when nobody did)
   wasted(by = 'someone') {
     if (this.hold?.kind === 'wasted') return;
+    if (this.G.shipment?.active) { this.G.shipment.playerDied(by); return; }   // (v1.5.3: down in the Shipment mini-game: it respawns you)
     this.hold = { kind: 'wasted', t: 0, by };
     if (!this.G.brothers.me.vehicle) { this.G.falls?.reset(); this.G.falls?.start('dead', this.lastFrom?.[0], this.lastFrom?.[1]); }
     this.G.hud.bigText?.(by ? 'MERKED' : 'SNUFFED IT', 'wasted');
@@ -845,6 +846,7 @@ export class Wanted {
   holdStep(dt, me, car) {
     const G = this.G, H = this.hold, B = G.brothers, a = B.actor[B.active];
     H.t += dt;
+    if (H.kind === 'match') { if (G.falls?.active) G.falls.update(dt); return; }   // (v1.5.3: shipment.js puts you back)
     // (v1.1.3) his own fall and getting up (falls.js), when he went down on foot
     if ((H.kind === 'stun' || H.kind === 'knocked') && G.falls?.active) { if (!G.falls.update(dt)) this.hold = null; return; }
     if (H.kind === 'wasted' && G.falls?.active) { G.falls.update(dt); if (H.t > 3.6 && !H.done) { H.done = true; this.respawn(HOSPITALS, 'Merked', 250, 'pockets'); } return; }

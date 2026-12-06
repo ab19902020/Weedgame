@@ -1,0 +1,56 @@
+// (v1.5.3) the Shipment 4v4 mini-game (src/shipment.js): the yard's grid, the paths through the maze, the soldier
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { Port, PORT } from '../../../src/port.js';
+import { YardGrid, Shipment, MODES, SKILL, TEAMS } from '../../../src/shipment.js';
+
+const port = new Port({ scene: { add() {} } });
+const S = new Shipment({});
+const grid = new YardGrid(port.footprints, (x, z) => S.toUV(x, z));
+
+test('the port frame goes there and back', () => {
+  for (const [u, v] of [[0, 0], [30, -12], [-50, 20]]) {
+    const [x, z] = S.toWorld(u, v), [u2, v2] = S.toUV(x, z);
+    assert.ok(Math.abs(u2 - u) < 1e-6 && Math.abs(v2 - v) < 1e-6, `${u},${v} -> ${u2},${v2}`);
+  }
+});
+
+test('the containers block the grid and the lines of sight; the lanes are open', () => {
+  const blocked = grid.block.reduce((a, b) => a + b, 0) / grid.block.length;
+  assert.ok(blocked > 0.12 && blocked < 0.6, 'share of the yard blocked: ' + blocked.toFixed(2));
+  // the storage blocks (three high): no seeing through
+  assert.equal(grid.sight(10, -10, 1.6, 50, -10, 1.6), false, 'through the storage blocks');
+  assert.equal(grid.free(22, -12), false); assert.equal(grid.free(30, -2.6), true, "site B's lane");
+});
+
+test('every squad end and both bomb sites can be reached from the spawns', () => {
+  const ends = [[-51, 0], [52, 0], [2, 30], [2, -27]];
+  for (const [a, b] of ends) for (const [c, d] of [...ends, [-23, 8], [30, -2.6]]) {
+    if (a === c && b === d) continue;
+    const p = grid.path(a, b, c, d);
+    assert.ok(p && p.length, `no path ${a},${b} -> ${c},${d}`);
+    const [eu, ev] = p[p.length - 1], [gu, gv] = grid.nearestFree(c, d);
+    assert.ok(Math.hypot(eu - gu, ev - gv) < 0.8, 'ends at the goal');
+    let prev = grid.nearestFree(a, b);
+    for (const q of p) { assert.ok(grid.walkLine(prev[0], prev[1], q[0], q[1]), 'each leg is clear'); prev = q; }
+  }
+});
+
+test('the modes, skills and teams are set out, the names original', () => {
+  assert.deepEqual(Object.keys(MODES), ['tdm', 'snd', 'kc']);
+  assert.ok(SKILL.veteran.react < SKILL.regular.react && SKILL.regular.react < SKILL.recruit.react);
+  assert.equal(TEAMS.length, 2);
+});
+
+test('the soldier: one skinned body, the carbine in his right hand, every clip the game plays', () => {
+  const b = fs.readFileSync(new URL('../../../www/characters/soldier.glb', import.meta.url));
+  const j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12)));
+  assert.ok(b.length < 900e3, 'size ' + b.length);
+  assert.ok(j.extensionsUsed.includes('EXT_meshopt_compression'));
+  const clips = j.animations.map(a => a.name).sort();
+  for (const c of ['idle', 'walk', 'run', 'sprint', 'crouch', 'crouch_walk', 'hit', 'death', 'death_back']) assert.ok(clips.includes(c), c);
+  const rifle = j.nodes.findIndex(n => n.name === 'rifle'), hand = j.nodes.findIndex(n => /RightHand$/.test(n.name || ''));
+  assert.ok(rifle >= 0 && hand >= 0 && j.nodes[hand].children?.includes(rifle), 'the rifle hangs from the right hand');
+  assert.ok(j.nodes.some(n => /Spine1$/.test(n.name || '')), 'the spine bone the aim bends');
+});

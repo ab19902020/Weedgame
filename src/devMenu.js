@@ -400,6 +400,12 @@ export class DevMenu {
       btn('Air ambulance pass', () => { const H = G.heli; H.load(); const go = () => { if (!H.model) return setTimeout(go, 300); if (H.mode === 'off') H.launchAmbient(); toast('Air ambulance crossing'); }; go(); }, 'heli-ambient', 'helicopter air ambulance'),
       btn('Fighter jet pass', fly('jet'), 'fly-jet', 'jet plane flyover aircraft'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
 
+    section('Shipment 4v4', 'emergency');   // (v1.5.3) the mini-game at the container port (shipment.js)
+    const ship = mode => () => { const S = G.shipment, P = G.port; if (!P?.footprints) { const [x, z] = S.termPos(); G.teleport(x, z, Math.PI / 2); toast('Going to the port… press again once it’s loaded'); return; } S.start({ ...S.opts, mode }); };
+    row('', [btn('Team Deathmatch', ship('tdm'), 'ship-tdm', 'shipment mini game 4v4 soldiers'), btn('Search & Destroy', ship('snd'), 'ship-snd', 'shipment bomb mini game'),
+      btn('Kill Confirmed', ship('kc'), 'ship-kc', 'shipment dog tags mini game'), btn('Go to the terminal', () => { const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); toast('Shipment terminal · North Bay Container Port'); }, 'ship-go', 'shipment teleport port'),
+      btn('Leave match', () => G.shipment.end(), 'ship-end', 'shipment')]);
+
     // ================================================================ Character
     section('Cal', 'character');
     const rigs = G.people.rigs;
