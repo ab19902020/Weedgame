@@ -57,7 +57,7 @@ function canopy() {
 }
 
 export class Parachute {
-  constructor(G) { this.G = G; this.state = null; this.v = new THREE.Vector3(); this.c = null; this.t = 0; this.id = 1e6; }
+  constructor(G) { this.G = G; this.state = null; this.v = new THREE.Vector3(); this.c = null; this.t = 0; this.id = 1e6; this.open = 0; this.bank = 0; this.h = 0; }
   get active() { return !!this.state; }
   // out of an aircraft at p, going v, its heading h ('jet': on the ejection seat)
   start(p, v, h, kind) {
