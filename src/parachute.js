@@ -63,7 +63,7 @@ export class Parachute {
   start(p, v, h, kind) {
     const G = this.G, B = G.brothers, me = B.me, a = B.actor[B.active];
     if (!this.c) { this.c = canopy(); G.scene.add(this.c.grp); }
-    this.state = 'leap'; this.t = 0; this.h = h; this.open = 0; this.bank = 0; this.kind = kind;
+    this.state = 'leap'; this.t = 0; this.h = h; this.lastG = G.tiles.terrain(p.x, p.z) ?? null; this.open = 0; this.bank = 0; this.kind = kind;
     this.v.copy(v);
     me.x = p.x; me.y = p.y; me.z = p.z; me.heading = h; me.swimming = false; me.vehicle = null;
     if (a) { a.visible = true; a.x = me.x; a.y = me.y; a.z = me.z; a.heading = h; a.act = { clip: kind === 'jet' ? 'skydive' : 'bail_out', scale: 1.2, start: kind === 'jet' ? 0 : 0.4, id: ++this.id, owner: 'chute' }; }
@@ -71,9 +71,13 @@ export class Parachute {
     G.hud?.toast?.('Bailed out! Use or Jump to pull the cord (it opens itself at 70 m)', 3.5);
     G.haptics?.rumble?.(0.6, 0.8, 300);
   }
+  // the ground under him (a roof will do), and water over it; where the world hasn't streamed in yet, the last ground
+  // he knew (or the sea's level, out at sea)
   ground(x, z, y) {
-    const T = this.G.tiles, g = T.ground(x, z, y + 1) ?? T.terrain(x, z), w = T.waterLevel?.(x, z);
-    return { g: g ?? -1e9, w: w != null && g != null && w > g ? w : null };
+    const G = this.G, T = G.tiles, g = T.ground(x, z, y + 1) ?? T.terrain(x, z), w = T.waterLevel?.(x, z);
+    if (g == null) { const sea = G.island?.isSea?.(x, z); return { g: sea ? -1e9 : this.lastG ?? -1e9, w: sea ? G.island.seaY ?? 12 : null }; }
+    this.lastG = g;
+    return { g, w: w != null && w > g ? w : null };
   }
   // (player.js) while he's in the air on this: it moves him; false when he isn't
   control(dt, input) {

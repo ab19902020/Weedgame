@@ -202,9 +202,12 @@ export class Flight {
   updateDerelict(dt) {
     const D = this.derelict, G = this.G, st = D.st;
     D.t += dt;
+    // (out past the world that's loaded, it comes down on the last ground it knew, or the sea)
+    const gk = G.tiles.terrain(st.p.x, st.p.z); if (gk != null) D.lastG = gk; else if (G.island?.isSea?.(st.p.x, st.p.z)) D.lastG = G.island.seaY ?? 12;
+    this._lastG = D.lastG ?? this.groundY;
     step(st, D.ctl, this.env(), dt);
-    const cam = G.camera.position, far = Math.hypot(st.p.x - cam.x, st.p.z - cam.z) > 2500 || G.tiles.terrain(st.p.x, st.p.z) == null;
-    if (st.crashed || (far && D.t > 4) || D.t > 150) { this.wreck(D, !st.crashed); return; }
+    const cam = G.camera.position, far = Math.hypot(st.p.x - cam.x, st.p.z - cam.z) > 6000;
+    if (st.crashed || far || D.t > 180) { this.wreck(D, !st.crashed); return; }
     const m = D.R.m; m.visible = true; m.position.copy(st.p); m.quaternion.copy(st.q);
     if (D.type === 'heli') { if (D.R.spin) D.R.spin.rotation.y += dt * 40 * st.rpm; if (D.R.tail) D.R.tail.rotation.z += dt * 180 * st.rpm; }
     else if (D.R.spin) D.R.spin.rotation.x += dt * 90 * st.rpm;
