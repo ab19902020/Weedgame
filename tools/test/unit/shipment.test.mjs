@@ -81,3 +81,44 @@ test('a planted bomb immediately redirects the nearest defending bot', () => {
   assert.deepEqual(defender.goal, match.grid.nearestFree(0, 0));
   assert.ok(Math.hypot(...other.goal) > 5);
 });
+
+test('quick swap remembers the selected primary and respects match state', () => {
+  let key = 'shotgun';
+  const match = new Shipment({ combat: { status: () => ({ key }), select: id => { key = id; } } });
+  Object.assign(match, { active: true, state: 'live', me: { alive: true } });
+  match.quickSwap(); assert.equal(key, 'pistol');
+  match.quickSwap(); assert.equal(key, 'shotgun');
+  match.plantJob = {}; match.quickSwap(); assert.equal(key, 'shotgun');
+  match.plantJob = null; match.me.alive = false; match.quickSwap(); assert.equal(key, 'shotgun');
+});
+
+test('controller sprint supports held Cross and latched L3 across on-foot modes', async () => {
+  const { Controller } = await import('../../../src/controller.js');
+  const input = { look: { dx: 0, dy: 0 }, pressed: new Set() };
+  const pad = { axes: [0, -1, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false })) };
+  const G = { input, hud: {}, brothers: { me: {} } };
+  const controller = Object.assign(Object.create(Controller.prototype), {
+    G, previous: [], pad: () => pad, panel: () => null, showCursor() {}
+  });
+  const previousDocument = globalThis.document;
+  globalThis.document = { querySelector: () => null, getElementById: () => null };
+  function poll(...held) {
+    pad.buttons.forEach((button, index) => { button.pressed = held.includes(index); });
+    input.pressed.clear(); controller.poll(1 / 60); return !!input.padRun;
+  }
+  try {
+    assert.equal(poll(0), true); assert.equal(poll(), false);
+    G.stickSprint = true;
+    for (const active of [false, true]) {
+      G.shipment = { active };
+      assert.equal(poll(10), true); assert.equal(input.pressed.has('crouch'), false);
+      assert.equal(poll(), true); assert.equal(poll(6), false); assert.equal(poll(), false);
+      assert.equal(poll(0), false); assert.ok(input.pressed.has('crouch')); poll();
+      assert.equal(poll(10), true); pad.axes[1] = 0; assert.equal(poll(), false);
+      pad.axes[1] = -1; assert.equal(poll(), false);
+    }
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});

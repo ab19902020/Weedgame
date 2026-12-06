@@ -330,6 +330,9 @@ export class Shipment {
       b.body = this.makeBody(team);
       this.bots.push(b);
     }
+    this.swapPrimary = 'carbine';
+    this.saved.mag = C.s[B.active].mag;
+    C.s[B.active].mag = { ...this.saved.mag, pistol: 15 };
     C.select('carbine'); B.cam.foot = 1; { const st = C.s[B.active]; st.mag.carbine = 30; st.reloadT = 0; }
     this.hudBuild();
     if (this.mode === MODES.snd) this.newRound(); else { for (const b of this.bots) this.spawn(b, true); this.spawnMe(true); }
@@ -348,7 +351,7 @@ export class Shipment {
     { const ck = document.getElementById('clock'); if (ck) ck.style.visibility = ''; }
     if (G.wanted?.hold?.kind === 'match') G.wanted.hold = null;
     G.falls?.reset?.(); B.actor[B.active].down = 0;
-    if (S) { B.cam.foot = S.foot; G.combat.select(S.weapon); }
+    if (S) { G.combat.s[B.active].mag = S.mag; B.cam.foot = S.foot; G.combat.select(S.weapon); }
     me.hp = 100;
     const [x, z] = this.toWorld(10, PORT.D / 2 + 4);
     me.x = x; me.z = z; me.y = G.tiles.ground(x, z) ?? me.y; me.heading = Math.PI / 2;
@@ -426,6 +429,15 @@ export class Shipment {
     if (this.rounds[winner] >= this.mode.goal) { this.endT = 3; this.matchWinner = winner; }
   }
   // ---------------------------------------------------------------- the bomb
+  quickSwap() {
+    if (!this.active || this.state !== 'live' || !this.me.alive || this.plantJob) return;
+    const combat = this.G.combat, current = combat.status();
+    if (current?.key === 'pistol') combat.select(this.swapPrimary);
+    else {
+      if (current && !current.melee) this.swapPrimary = current.key;
+      combat.select('pistol');
+    }
+  }
   plantPrompt(me) {
     if (this.mode !== MODES.snd || this.state !== 'live' || !this.me.alive || this.plantJob) return null;
     const [u, v] = this.toUV(me.x, me.z);
@@ -903,7 +915,8 @@ export class Shipment {
     const h = document.createElement('div'); h.id = 'shipHud';
     h.innerHTML = `<div class="bar"><div class="s0"></div><div class="t"></div><div class="s1"></div></div><div class="alive"></div>
       <div class="feed"></div><div class="pops"></div><div class="msg" hidden></div><div class="prog" hidden><i></i></div>
-      <div class="streak"></div><div class="btns"><button class="sc">SCORES</button><button class="lv">LEAVE</button></div>`;
+      <div class="streak"></div><div class="btns"><button class="swap">SWAP</button><button class="sc">SCORES</button><button class="lv">LEAVE</button></div>`;
+    h.querySelector('.swap').onclick = () => this.quickSwap();
     h.querySelector('.sc').onclick = () => { if (document.getElementById('shipBoard')) document.getElementById('shipBoard').remove(); else this.board(false); };
     h.querySelector('.lv').onclick = () => this.end();
     document.body.appendChild(h); this.hud = h;
