@@ -504,9 +504,8 @@ export class Shipment {
   hurtMe(dmg, from) {
     const G = this.G, me = G.brothers.me;
     if (!this.me.alive || this.me.spawnT > 0) return;
-    const [fx, fz] = [from.x - me.x, from.z - me.z];
     this.me.lastHitBy = from;
-    G.wanted.hurt(dmg, fx, fz, from.name);
+    G.wanted.hurt(dmg, from.x, from.z, from.name);   // (where it came from: the hit marker points there)
     if (me.hp <= 0) this.kill(this.me, from, false);
   }
   // (wanted.js asks: the player down in a match)
@@ -518,7 +517,7 @@ export class Shipment {
       this.me.alive = false; this.me.deaths++; this.me.deadT = 0; this.me.streak = 0;
       const me = G.brothers.me; me.hp = 0;
       G.wanted.hold = { kind: 'match', t: 0 };
-      G.falls?.reset?.(); G.falls?.start?.('dead', (by?.x ?? me.x + 1) - me.x, (by?.z ?? me.z) - me.z);
+      G.falls?.reset?.(); G.falls?.start?.('dead', by?.x ?? me.x + 1, by?.z ?? me.z);
       this.plantJob = null;
       this.banner('KILLED', by ? `by ${by.name}` : '', 2.5);
     } else {

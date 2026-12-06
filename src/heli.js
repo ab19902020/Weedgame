@@ -1,6 +1,6 @@
 // (v1.5.3) The helicopter (the owner's Meshy yellow rescue helicopter, tools/vehicles/aircraft_blender.py, rotor split
 // off so it turns). Two jobs:
-//  · police air support: from three stars it comes in from a few kilometres off and circles over you at 80-odd metres,
+//  · police air support: (v1.5.4: only at five stars) it comes in from a few kilometres off and circles over you at 80-odd metres,
 //    nose tipped down, banked into the turn. It sees you from up there (a clear line, within ~90 m across the ground)
 //    as well as any car crew does (wanted.js asks it), so it keeps the chase on you; out of sight, it sweeps round the
 //    search circle. At night its searchlight (a beam and a pool of light, faked: no real light, so no cost on a phone)
@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { glowTex } from './flyovers.js';
 
-const STARS = 3;                    // police air support from this many stars
+const STARS = 5;                    // police air support from this many stars (v1.5.4: only at five)
 const ORBIT_R = 70, ORBIT_H = 85;   // its circle over you (m), and its height above the ground
 const SEE_R = 90;                   // how far across the ground it sees you from up there (m)
 const FAST = 48, SLOW = 20;         // flying in, and circling (m/s)

@@ -812,6 +812,7 @@ export class Wanted {
     if (this.hold?.kind === 'wasted' || this.hold?.kind === 'busted') return;
     me.hp = Math.max(0, (me.hp ?? 100) - dmg);
     this.lastHurt = G.time; this.hitFlash = Math.min(1, this.hitFlash + 0.55); this.lastFrom = [fx, fz];
+    G.threats?.hit(fx, fz);   // (v1.5.4: a red wedge round the crosshair points to where it came from, threats.js)
     // (v1.1.3) on his feet: a big hit puts him down, anything else rocks him (combat.js react())
     if (me.hp > 0 && !me.vehicle && !this.hold) { if (dmg >= 34 && !G.shipment?.active) this.knock(0.7 + Math.random() * 0.6, fx, fz, Math.random() < 0.7 ? 'heavy' : 'shove'); else G.combat?.react?.(dmg, fx, fz); }
     G.haptics?.rumble?.(0.8, 0.6, 160);

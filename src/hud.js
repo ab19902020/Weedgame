@@ -470,9 +470,28 @@ export class Hud {
       for (const v of G.traffic.list) {
         if (Math.abs(v.x - me.x) > reach || Math.abs(v.z - me.z) > reach) continue;
         // (v1.3.4) the police only when they're after you and close (300 m): no patrols tracked round the county
-        const chasing = v.kind === 'police' && chasers?.includes(v) && Math.hypot(v.x - me.x, v.z - me.z) < 300;
+        const chasing = v.kind === 'police' && chasers?.includes(v);   // (v1.5.4: every car after you, however far)
         const kind = v.hidden ? null : v.kind === 'police' ? (chasing ? 'police' : null) : v.owner || v.free || v.kerb || (v === G.taxis?.job?.v) ? 'car' : null;   // (v1.3.1: the buses run but aren't shown)
         if (kind) siteIcon(c, v.x, v.z, kind, (v.kerb ? 9 : 7) / scale, -rot, v.siren && (Math.floor(performance.now()/350)%2) ? '#b44751' : v === G.taxis?.job?.v ? '#1fa36a' : undefined);
+      }
+      // (v1.5.4) the officers on foot after you (blinking red and blue; solid red with a gun on you), and the helicopter
+      // with the pool of its searchlight
+      if (W?.level) {
+        const bl = Math.floor(performance.now() / 300) % 2;
+        for (const o of W.foot) {
+          if (o.dead || o.gone || Math.abs(o.x - me.x) > reach || Math.abs(o.z - me.z) > reach) continue;
+          const aim = o.pose === 'aim';
+          c.beginPath(); c.arc(o.x, o.z, (aim ? 4.6 : 3.6) / scale, 0, 7); c.fillStyle = aim ? '#ff2a1e' : bl ? '#ff4d4d' : '#4d7dff'; c.fill();
+          c.lineWidth = 1.4 / scale; c.strokeStyle = '#0b1016'; c.stroke();
+        }
+        const H = G.heli;
+        if (H?.up && H.mode === 'police') {
+          const sees = H.sees?.(me.x, me.y + 1.5, me.z);
+          c.beginPath(); c.arc(H.p.x, H.p.z, 22, 0, 7); c.fillStyle = sees ? 'rgba(255,240,170,.22)' : 'rgba(255,240,170,.1)'; c.fill();
+          c.save(); c.translate(H.p.x, H.p.z); c.rotate(performance.now() / 90); c.strokeStyle = '#e8eef4'; c.lineWidth = 2.2 / scale;
+          const r = 8 / scale; c.beginPath(); c.moveTo(-r, 0); c.lineTo(r, 0); c.moveTo(0, -r); c.lineTo(0, r); c.stroke(); c.restore();
+          c.beginPath(); c.arc(H.p.x, H.p.z, 3.4 / scale, 0, 7); c.fillStyle = bl ? '#ff4d4d' : '#4d7dff'; c.fill();
+        }
       }
     });
     // screen space: the needle, north
@@ -503,6 +522,24 @@ export class Hud {
     const nx = R + Math.cos(rot - Math.PI / 2) * (R - 10), nz = R + Math.sin(rot - Math.PI / 2) * (R - 10);
     dot(c, nx, nz, 7.5, '#14211d', '#e8f3ec', 1.2);
     c.fillStyle = '#ff6b5a'; c.font = '800 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, nz + 0.5);
+    // (v1.5.4) the police after you beyond the disc: arrows on the rim, which way they are (the cars, the helicopter)
+    const W = G.wanted;
+    if (W?.level) {
+      const bl = Math.floor(performance.now() / 300) % 2, rim = [];
+      for (const v of W.units) if (!v.hidden && !v.dead) rim.push([v.x, v.z, 0]);
+      for (const o of W.foot) if (!o.dead && !o.gone) rim.push([o.x, o.z, 2]);
+      if (G.heli?.up && G.heli.mode === 'police') rim.push([G.heli.p.x, G.heli.p.z, 1]);
+      for (const [x, z, k] of rim) {
+        const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz);
+        if (d * scale < R - 8 || d > 1500) continue;
+        const rx = dx * Math.cos(rot) - dz * Math.sin(rot), rz = dx * Math.sin(rot) + dz * Math.cos(rot), a = Math.atan2(rz, rx);
+        c.save(); c.translate(R + Math.cos(a) * (R - 7), R + Math.sin(a) * (R - 7)); c.rotate(a);
+        const s = k === 2 ? 4.5 : 6.5;
+        c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.8, -s * 0.8); c.lineTo(-s * 0.8, s * 0.8); c.closePath();
+        c.fillStyle = k === 1 ? '#f2f5f8' : bl ? '#ff4d4d' : '#4d7dff'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#0b1016'; c.stroke();
+        c.restore();
+      }
+    }
   }
   // the guidance panel and the road you're on (ten times a second)
   miniText() {
