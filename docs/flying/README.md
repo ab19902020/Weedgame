@@ -8,6 +8,7 @@ office with the **Aircraft sales** desk inside the door. Find it on the map, or 
 airfield*.
 
 ![The jet on the runway](jet-takeoff.jpg)
+![The helicopter in forward flight](heli.jpg)
 
 ## The three aircraft
 
@@ -87,6 +88,7 @@ run `bash tools/vehicles/bake-meshy-extras.sh <meshy dir> [blender] [gltfpack]`.
 | **Midnight Glide** and **Radical Ride** | Two more skateboards on the Sonning Bay Skatepark rack (`boards.js`), which now holds five. The Radical Ride is a cruiser on big soft wheels and the quickest of the five. |
 | **Police motorbike** | A big white tourer with blue and yellow battenberg panels, used as a skin on the road motorcycle (`glbBikes.js`). Its tyres are separate parts so they spin. One is parked on the kerb outside each of the four police stations, and Dev → Vehicles → Bikes has a **Police motorbike** button. |
 
-![The Leonida](leonida.jpg)
-![The yacht at anchor](yacht.jpg)
-![The police motorbike](police-bike.jpg)
+![The Leonida under way](leonida.jpg)
+![A Leonida moored off Palm Point, with a yacht at anchor beyond it](yacht.jpg)
+![The skatepark rack, with five boards](skate-rack.jpg)
+![The police motorbike outside Reading police station](police-bike.jpg)
