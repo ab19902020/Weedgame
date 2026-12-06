@@ -62,7 +62,8 @@ function canopyMesh() {
     // the top skin and the bottom skin (its own vertices each cell, so the colours meet sharp at the ribs)
     for (const top of [true, false]) {
       const base = P.length / 3, v0 = top ? 0 : VB0;
-      for (let i = 0; i <= NC; i++) { const u = u0 + (u1 - u0) * i / NC; for (let j = 0; j <= NV; j++) { const v = vs(v0, j); put(u, v, top ? skinTop(u, v) : skinBot(u, v), col, top ? 1 : 0.74, top ? 0 : 1); } }
+      // (a little darker down each rib's seam, where the cells pinch in, so they read as cells from a way off)
+      for (let i = 0; i <= NC; i++) { const u = u0 + (u1 - u0) * i / NC, pk = pillow(u); for (let j = 0; j <= NV; j++) { const v = vs(v0, j); put(u, v, top ? skinTop(u, v) : skinBot(u, v), col, top ? 0.84 + 0.16 * pk : 0.74 * (0.88 + 0.12 * pk), top ? 0 : 1); } }
       for (let i = 0; i < NC; i++) for (let j = 0; j < NV; j++) { const a = base + i * (NV + 1) + j, b = a + NV + 1; if (top) I.push(a, b, a + 1, b, b + 1, a + 1); else I.push(a, a + 1, b, b, a + 1, b + 1); }
     }
     // the cell's mouth: the dark of its inside, a little back from the front
