@@ -13,6 +13,7 @@ import { HERO_CARS } from './heroCars.js';
 import { cabinLayout } from './carInterior.js';
 import { lightsWanted } from './lightsOn.js';
 import { sightOf, ADS_TIME } from './optics.js';
+const SKY_PITCH = -Math.PI / 2 + 0.001; // Keep yaw defined when looking straight overhead.
 const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
   constructor(G, saved) {
@@ -48,7 +49,7 @@ export class Brothers {
       const aimNow = G.combat?.aiming?.(this.active), aw = aimNow ? G.combat.weapon(this.active) : null, ap = aw?.aimProfile;
       const k = aimNow ? (ap ? (ap.scope && G.combat.scopeZoom === 2 ? (ap.sens2 || 0.11) : ap.sens) : (aw?.zoom ? 0.22 : 0.6)) : 1;
       // (aiming, the view can tip further up: at people on a bridge or up a bank)
-      this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(G.shipment?.active ? -1.38 : aimNow ? -0.55 : -0.25, Math.min(G.shipment?.active ? 1.38 : 1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
+      this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(me.vehicle ? -0.25 : SKY_PITCH, Math.min(G.shipment?.active ? 1.38 : 1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
     }
     const veh = this.vehicleOf(me);
     if(G.interiors?.homeTV?.seated){G.interiors.homeTV.updateSeat(dt);return;}
@@ -193,7 +194,7 @@ export class Brothers {
     // Vertical camera recoil kick on shot + smooth recovery
     if (C?.recoilKick > 0.0005) {
       const step = C.recoilKick * Math.min(1, dt * 22);
-      this.cam.pitch = Math.max(G.shipment?.active ? -1.38 : -0.68, this.cam.pitch - step);
+      this.cam.pitch = Math.max(SKY_PITCH, this.cam.pitch - step);
       C.recoilKick = Math.max(0, C.recoilKick - step);
     }
     if (Math.abs(C?.recoilYaw || 0) > 0.0002) { const step = C.recoilYaw * Math.min(1, dt * 20); this.cam.yaw += step; C.recoilYaw -= step; }
@@ -482,7 +483,12 @@ export class Brothers {
     }
     c.x = tx + Math.cos(c.yaw) * cp * d; c.y = ty + sp * d; c.z = tz + Math.sin(c.yaw) * cp * d;
     const gy = G.tiles.ground(c.x, c.z, c.y);
-    if (gy != null && c.y < gy + 0.5) c.y = gy + 0.5;
+    if (gy != null && c.y < gy + 0.5) {
+      const lift = gy + 0.5 - c.y;
+      c.y += lift;
+      // Terrain can lift the shoulder camera at steep elevation. Lift its sightline with it.
+      if (!this.me.vehicle && c.pitch < 0) ty += lift;
+    }
     G.camera.position.set(c.x, c.y, c.z);
     const sway = Math.max(0, Math.min(1, ((this.me.drunk || 0) - 2) / 7)) * 0.35;
     G.camera.lookAt(tx + Math.sin(G.time * 0.9) * sway, ty + Math.sin(G.time * 1.4) * sway * 0.4, tz + Math.cos(G.time * 0.7) * sway);

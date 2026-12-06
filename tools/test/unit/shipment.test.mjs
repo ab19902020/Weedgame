@@ -122,3 +122,39 @@ test('controller sprint supports held Cross and latched L3 across on-foot modes'
     else globalThis.document = previousDocument;
   }
 });
+
+test('on-foot look and the ground-limited shoulder camera can point overhead', async () => {
+  const { Brothers } = await import('../../../src/player.js');
+  const { PerspectiveCamera, Vector3 } = await import('three/webgpu');
+  const camera = new PerspectiveCamera();
+  const G = { time: 1, camera, tiles: { ground: () => 0, insideBuilding: () => false },
+    interiors: { homeTV: { seated: true, updateSeat() {} }, at: () => null } };
+  const player = Object.assign(Object.create(Brothers.prototype), {
+    G, active: 0, b: [{ x: 0, y: 0, z: 0 }], cam: { yaw: 0, pitch: 0, dist: 4, lastUser: 1 }, setNear() {}
+  });
+  for (const active of [false, true]) {
+    G.shipment = { active };
+    player.cam.pitch = 0;
+    player.update(1/60, { takeLook: () => ({ dx: 0, dy: -1000 }) });
+    player.followCam(1/60, 0, 1.6, 0, 4, null, 1, null, 0.66);
+    assert.ok(camera.position.y >= 0.5);
+    assert.ok(camera.getWorldDirection(new Vector3()).y > 0.9999);
+  }
+});
+
+test('overhead shots intersect the visible helicopter and respect range and cover', async () => {
+  const { Combat } = await import('../../../src/combat.js');
+  const { Group, Vector3 } = await import('three/webgpu');
+  const model = new Group(); model.position.y = 80;
+  const G = { heli: { model }, peds: { list: [] }, traffic: { list: [] },
+    tiles: { ground: () => 0, insideBuilding: () => false } };
+  const combat = Object.assign(Object.create(Combat.prototype), { G });
+  const ray = range => combat.trace(new Vector3(0, 1.6, 0), new Vector3(0, 1, 0), range, 0);
+  assert.equal(ray(50).kind, 'none');
+  assert.equal(ray(120).kind, 'helicopter');
+  model.visible = false; assert.equal(ray(120).kind, 'none');
+  model.visible = true; G.heli.model = null; G.shipment = { active: true, strikes: [{ heli: model }] };
+  assert.equal(ray(120).kind, 'helicopter');
+  G.tiles.insideBuilding = (x, z, y) => y > 6 && y < 7;
+  assert.equal(ray(120).kind, 'wall');
+});
