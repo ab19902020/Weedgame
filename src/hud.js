@@ -358,7 +358,7 @@ export class Hud {
     const TX=G.taxis, job=TX?.job, cabRide=!!TX?.riding, cabHere=!inCar&&job?.stage==='waiting'&&Math.hypot(job.v.x-me.x,job.v.z-me.z)<job.v.def.W/2+3.2, hail=!inCar&&!near&&!door&&!boardable&&TX?.hailCab;
     // someone's car or bike to take (carjack.js)
     const jack=!inCar&&!near&&!door&&!boardable&&!hail&&!cabHere&&G.carjack?.near, jackText=jack?({escooter:'Take scooter',moped:'Take moped',bicycle:'Take bike',bmx:'Take BMX',ebike:'Take bike',motorcycle:'Take motorbike',dirtbike:'Take motorbike'}[jack.model]||'Steal car'):'';
-    const brd=!inCar?(G.boat?.prompt?.()||G.boards?.prompt?.()):null;   // (v1.4.9: or a boat, boat.js)   // (v1.1.4) a skateboard or a surfboard (boards.js)
+    const brd=!inCar?(G.flight?.prompt?.()||G.boat?.prompt?.()||G.boards?.prompt?.()):null;   // (v1.5.4: or an aircraft, or the airfield's sales desk: flight.js)   // (v1.4.9: or a boat, boat.js)   // (v1.1.4) a skateboard or a surfboard (boards.js)
     const deal=!inCar&&!brd&&!door&&!!G.dealers?.claims?.(near);   // (v1.3.4) a car for sale in front of you (dealers.js)
     const useText=brd?brd.text:deal?'View car':cabRide?'Stop here':cabHere?(job.kind==='kerb'?'Get in (Kerb)':'Get in (taxi)'):hail?'Hail taxi':jack?jackText:giveUp?'Give up':G.transit.ride?(G.transit.currentStop()?'Alight':'Request stop'):door&&!near?door.text:fishAt?fishAt.text:boardable?'Board':waiting||(inCar?(burningCar?'Get out!':'Exit'):near&&(near.burning||near.burnt)?(near.burning?'On fire!':'Burnt out'):near?.owner?'Get in ('+near.owner+"'s)":near?'Get in':me.inside?'Indoors':'Get in');
     const use=this.el('bUse');

@@ -432,6 +432,54 @@ body.drone-on #btns, body.drone-on #touch, body.drone-on #mini, body.drone-on #s
 #droneLaunch[hidden] { display: none; }
 #droneLaunch svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 
+/* ---------------------------------------------------------------- (v1.5.4) flying (flightHud.js) and the airfield's sales desk (flight.js) */
+body.flight-on #btns, body.flight-on #touch, body.flight-on #speedo, body.flight-on #clock, body.flight-on #ammo, body.flight-on #droneLaunch, body.flight-on #road, body.flight-on #guidance { display: none !important; }
+#flightHud { position: fixed; inset: 0; z-index: 6; pointer-events: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+#flightHud[hidden] { display: none; }
+#fOSD { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#flightHud .fZone { position: absolute; bottom: 0; top: 34%; pointer-events: auto; touch-action: none; }
+#flightHud .fZone.l { left: 0; width: 46%; } #flightHud .fZone.r { right: 0; width: 42%; }
+#flightHud:not([data-kind="heli"]) .fZone.r, #flightHud:not([data-kind="heli"]) .dStick.fr { display: none; }
+#flightHud[data-kind="heli"] .fLever, #flightHud[data-kind="heli"] .fRud { display: none; }
+#flightHud .dStick { position: fixed; width: 140px; height: 140px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #ffffff10 0 30%, #ffffff06 60%, #0000 71%); border: 2px solid #ffffff59; box-shadow: 0 0 0 1px #0004, inset 0 0 18px #0005; }
+#flightHud .dStick i { position: absolute; left: 44px; top: 44px; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fffffff0, #c7d0d8d0 70%); box-shadow: 0 2px 8px #0009; }
+#flightHud .dStick::before, #flightHud .dStick::after { content: ''; position: absolute; background: #ffffff38; }
+#flightHud .dStick::before { left: 69px; top: 12px; width: 2px; height: 116px; } #flightHud .dStick::after { top: 69px; left: 12px; height: 2px; width: 116px; }
+#flightHud .dStick.rest { opacity: .55; bottom: 26px; }
+#flightHud .dStick.fl.rest { left: calc(max(14px, env(safe-area-inset-left)) + 30px); } #flightHud .dStick.fr.rest { right: calc(max(14px, env(safe-area-inset-right)) + 30px); }
+#flightHud button { pointer-events: auto; touch-action: none; color: #fff; border: 1.5px solid #ffffff59; background: radial-gradient(circle at 50% 32%, #3d464ed0, #13181cd8 72%); box-shadow: 0 3px 10px #0008; }
+#flightHud button svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#flightHud .fTop { position: absolute; top: 74px; right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; }
+#flightHud .fTop button { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; }
+#flightHud .fTop button b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font: 700 8.5px system-ui; letter-spacing: .08em; text-transform: uppercase; color: #ffffffd0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+#flightHud button:active, #flightHud button.on { transform: scale(.94); background: radial-gradient(circle at 50% 32%, #8eb4ffb3, #24467fe6 72%); }
+#flightHud .fBrake { position: absolute; right: calc(max(14px, env(safe-area-inset-right)) + 96px); bottom: 34px; height: 50px; border-radius: 26px; padding: 0 16px 0 10px; display: flex; gap: 6px; align-items: center; font: 700 13px system-ui; }
+#flightHud[data-kind="heli"] .fBrake { display: none; }
+#flightHud .fBrake svg { width: 24px; height: 24px; }
+#flightHud .fRud { position: absolute; right: calc(max(14px, env(safe-area-inset-right)) + 96px); bottom: 96px; display: flex; gap: 8px; }
+#flightHud .fRud button { height: 40px; border-radius: 20px; padding: 0 12px; font: 700 11.5px system-ui; }
+#flightHud .fLever { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 26px; height: min(260px, 46vh); width: 64px; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#flightHud .fLever .track { position: relative; flex: 1; width: 22px; border-radius: 11px; background: linear-gradient(#ffffff40, #ffffff14); border: 1.5px solid #ffffff55; touch-action: none; box-shadow: 0 0 0 20px #0000; }
+#flightHud .fLever .track b { position: absolute; left: 50%; width: 56px; height: 26px; margin: 0 0 -13px -28px; border-radius: 8px; background: linear-gradient(#f4f6f8, #b9c2cb); box-shadow: 0 2px 8px #000a; }
+#flightHud .fLever .track i.ab { position: absolute; left: -3px; right: -3px; top: 0; height: 3%; border-radius: 11px 11px 0 0; background: #ff8a3a; display: none; }
+#flightHud[data-kind="jet"] .fLever .track i.ab { display: block; }
+#flightHud .fLever.ab .track b { background: linear-gradient(#ffc890, #ff7a2a); }
+#flightHud .fLever span { font: 700 8.5px system-ui; letter-spacing: .08em; text-transform: uppercase; color: #ffffffd0; text-shadow: 0 1px 3px #000; }
+#airPanel { position: fixed; right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 9; width: min(460px, 62vw);
+  display: flex; flex-direction: column; pointer-events: auto; color: #eef1f6; font: 14px system-ui, sans-serif; background: #0d1520f2; border: 1px solid #263445; border-radius: 16px; box-shadow: 0 12px 34px #000b; overflow: hidden; }
+#airPanel .apHead { display: flex; align-items: center; gap: 10px; padding: 12px; background: linear-gradient(90deg, #12304f, #183c62); border-bottom: 3px solid #f2c230; }
+#airPanel .apHead b { font: 800 15px system-ui; } #airPanel .apHead span { flex: 1; text-align: right; font: 600 12px system-ui; color: #cfe0f2; }
+#airPanel .apHead button { background: #223247; color: #fff; border: 1px solid #3c5068; border-radius: 10px; padding: 6px 12px; font: 600 13px system-ui; min-height: 34px; }
+#airPanel .apBody { overflow: auto; padding: 10px 12px 14px; }
+#airPanel .apItem { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 8px; border-radius: 12px; background: #15202d; border: 1px solid #24364a; }
+#airPanel .apItem.hero { background: linear-gradient(135deg, #1c3350, #2a2410); border-color: #f2c23088; }
+#airPanel .apItem div { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+#airPanel .apItem b { font: 700 15px system-ui; } #airPanel .apItem small { color: #a9b8c8; font-size: 12px; line-height: 1.4; } #airPanel .apItem em { color: #f2c230; font: 800 14px system-ui; font-style: normal; }
+#airPanel .apItem button { min-width: 112px; min-height: 42px; border-radius: 11px; border: 0; background: #f2c230; color: #1a1300; font: 800 13px system-ui; }
+#airPanel .apItem button:disabled { background: #223247; color: #8193a8; }
+#airPanel .apNote { color: #7f90a3; font-size: 12px; text-align: center; margin-top: 10px; }
+
 /* ---------------------------------------------------------------- the phone: an Honor Magic7 Pro (phone.js) */
 #phone.magic { width: min(262px, 46vw); filter: drop-shadow(0 14px 30px #000c); }
 #phone.magic .phFrame { position: relative; background: #050607; border: 0; border-radius: 38px; padding: 7px 6px 6px;

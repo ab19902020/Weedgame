@@ -1,0 +1,373 @@
+// (v1.5.4) The aircraft you can own and fly: the Skylark 172 light plane (£250,000), the Kingfisher H-5 helicopter
+// (£650,000) and the Kestrel F-9 fighter jet (£1,000,000), bought at Loddon Vale Aviation's desk (airfield.js) and
+// parked on the apron there. Walk up to one you own and Use: you're in, the engine starting. Each flies on its own
+// physics (flightModel.js); flightHud.js has the controls and the instruments; the sounds are audio.js flight().
+//
+// While you fly, the view and the controls are the aircraft's (the way the drone's are: app.js hands this the frame in
+// place of walking): the camera chases it (or sits in the cockpit: View), the world streams round it, the far
+// land and the clouds come in high up (droneSky.js). Cal goes with it (hidden in the cabin). On the ground and stopped,
+// Exit gets you out and the aircraft stays where you left it. A crash is a fireball: you're dead (wanted.js wasted),
+// and the insurers have a new one on its stand.
+//
+// What moves on the models (tools/vehicles/aircraft_blender.py): the helicopter's main and tail rotors and the light
+// plane's propeller spin with the engine (a soft disc where the blades blur at speed); the jet's three nozzles glow
+// and, with the afterburner lit, throw out long orange and blue flames. A helicopter low over the ground kicks up
+// dust; at night the nav lights and the strobes are on.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { SPECS, ORDER, makeState, step, fwdOf, upOf, heading, pitchAngle, bankAngle } from './flightModel.js';
+import { AIRFIELD as AF, onAirfield } from './airfieldSite.js';
+import { glowTex } from './flyovers.js';
+import { cash, spend } from './food.js';
+
+export const FILES = { lightplane: 'props/aircraft/lightplane.glb', jet: 'props/aircraft/jet.glb', heli: 'props/aircraft/heli.glb' };
+const SHORT = { lightplane: 'Skylark', jet: 'Kestrel jet', heli: 'Kingfisher' };
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const money = n => '£' + Math.round(n).toLocaleString('en-GB');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qc = new THREE.Quaternion();
+const CAMQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);   // a camera looking along +x
+const YAX = new THREE.Vector3(0, 1, 0);
+
+export class Flight {
+  constructor(G) {
+    this.G = G; this.active = false; this.st = null; this.type = null; this.view = 'chase';
+    this.src = {}; this.loading = {}; this.obj = {}; this.where = {};
+    this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.home = new THREE.Vector3(AF.cx, 0, AF.cz); this.groundY = 0;
+    this.camQ = new THREE.Quaternion(); this.camP = new THREE.Vector3(); this.panel = null; this.dustT = 0; this.events = [];
+  }
+  // ---------------------------------------------------------------- ownership (on the brother, saved with him)
+  owned(type, b = this.G.brothers.me) { return !!b?.items?.aircraft?.[type]; }
+  give(type, b = this.G.brothers.me, quiet) {
+    b.items ??= {}; (b.items.aircraft ??= {})[type] = true;
+    if (!quiet) this.G.hud?.toast?.(`${SPECS[type].name} is yours: she's on the apron at Loddon Vale Airfield`, 4);
+    this.G.save?.now?.();
+  }
+  // ---------------------------------------------------------------- the models
+  load(type) {
+    if (this.src[type] || this.loading[type]) return this.src[type] || null;
+    this.loading[type] = true;
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(FILES[type], g => { this.src[type] = g.scene; }, undefined, e => { this.loading[type] = false; console.warn('aircraft ' + type, e); });
+    return null;
+  }
+  objOf(type) {
+    if (this.obj[type]) return this.obj[type];
+    const src = this.load(type); if (!src) return null;
+    const m = src.clone(true); m.rotation.order = 'YXZ';
+    m.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+    const R = { m, type, spin: m.getObjectByName('spin'), tail: m.getObjectByName('tail'), discs: [], flames: [], lights: null, spinA: 0 };
+    m.updateMatrixWorld(true);
+    const at = n => m.worldToLocal(n.getWorldPosition(new THREE.Vector3()));
+    // the blur discs where the blades go round
+    const discMat = () => new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    if (type === 'heli' && R.spin) { const d = new THREE.Mesh(new THREE.CircleGeometry(5.9, 40).rotateX(-Math.PI / 2), discMat()); d.position.copy(at(R.spin)).y += 0.12; m.add(d); R.discs.push([d, 0.16]); }
+    if (type === 'heli' && R.tail) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 20), discMat()); d.position.copy(at(R.tail)); m.add(d); R.discs.push([d, 0.2]); }
+    if (type === 'lightplane' && R.spin) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24).rotateY(Math.PI / 2), discMat()); d.position.copy(at(R.spin)).x += 0.08; m.add(d); R.discs.push([d, 0.22]); }
+    // the jet's nozzles: a glow and two flames each (the outer orange, the core blue-white), pointing back along -x
+    if (type === 'jet') {
+      for (const name of ['exhaust_c', 'exhaust_l', 'exhaust_r']) {
+        const e = m.getObjectByName(name); if (!e) continue;
+        const p = at(e), cone = (r, c) => { const g = new THREE.ConeGeometry(r, 1, 14, 1, true); g.translate(0, -0.5, 0); g.rotateZ(-Math.PI / 2); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); };
+        const outer = cone(0.42, 0xff7a2a), core = cone(0.24, 0x9fc4ff);
+        outer.rotation.y = core.rotation.y = Math.PI; outer.position.copy(p); core.position.copy(p); outer.renderOrder = core.renderOrder = 6;
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff9a50, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        glow.position.copy(p); glow.scale.setScalar(1.6);
+        m.add(outer, core, glow); R.flames.push({ outer, core, glow });
+      }
+    }
+    // nav lights: red on the left wingtip, green on the right, white strobes, a red beacon (from the model's box)
+    const b = new THREE.Box3().setFromObject(m), dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
+    const wy = type === 'heli' ? b.max.y * 0.45 : b.min.y + (b.max.y - b.min.y) * 0.4, wx = type === 'heli' ? -1.5 : (b.min.x + b.max.x) / 2 - 0.4, zl = type === 'heli' ? -1.2 : b.min.z, zr = type === 'heli' ? 1.2 : b.max.z;
+    R.lights = { port: dot(0xff2020, wx, wy, zl, 0.6), star: dot(0x20ff40, wx, wy, zr, 0.6), strobe: dot(0xffffff, wx - 0.2, wy, zl - 0.05, 1.4), strobe2: dot(0xffffff, wx - 0.2, wy, zr + 0.05, 1.4), beacon: dot(0xff3010, type === 'heli' ? -3.2 : b.min.x + 1, b.max.y * (type === 'heli' ? 0.7 : 1), 0, 1.1) };
+    this.G.scene.add(m);
+    return (this.obj[type] = R);
+  }
+  // where each aircraft is when it isn't flying: on its stand, or where you left it
+  spot(type) {
+    if (this.where[type]) return this.where[type];
+    const s = AF.stands[type], y = this.G.tiles?.terrain?.(s.x, s.z);
+    return y == null ? null : { x: s.x, z: s.z, h: s.h, y: y + 0.05, stand: true };
+  }
+  // the parked aircraft to show: what you own, and (on their stands) the ones the desk is selling
+  parked() { return ORDER.filter(t => !(this.active && t === this.type)); }
+  // ---------------------------------------------------------------- the use button
+  near() {
+    const me = this.G.brothers.me; if (me.vehicle || this.active) return null;
+    let best = null;
+    for (const t of this.parked()) {
+      const s = this.spot(t); if (!s) continue;
+      if (!s.stand && !this.owned(t)) continue;
+      const r = t === 'jet' ? 8.5 : t === 'heli' ? 7 : 6, d = Math.hypot(me.x - s.x, me.z - s.z);
+      if (d < r && Math.abs(me.y - s.y) < 3 && (!best || d < best.d)) best = { type: t, d };
+    }
+    return best;
+  }
+  atDesk() { const me = this.G.brothers.me; return !me.vehicle && !this.active && Math.hypot(me.x - AF.desk.x, me.z - AF.desk.z) < 3.2; }
+  prompt() {
+    if (this.panel) return null;
+    if (this.atDesk()) return { text: 'Aircraft sales' };
+    const n = this.near(); if (!n) return null;
+    return this.owned(n.type) ? { text: 'Fly ' + SHORT[n.type] } : { text: `Buy ${SHORT[n.type]} ${money(SPECS[n.type].price)}` };
+  }
+  use() {
+    if (this.active) return false;
+    if (this.atDesk()) { this.openShop(); return true; }
+    const n = this.near(); if (!n) return false;
+    if (this.owned(n.type)) this.board(n.type); else this.openShop(n.type);
+    return true;
+  }
+  // ---------------------------------------------------------------- the sales desk
+  pay(price) {
+    const me = this.G.brothers.me, have = cash(me) + (me.bank || 0);
+    if (have + 1e-6 < price) return false;
+    const fromBank = Math.min(me.bank || 0, price); me.bank = Math.round(((me.bank || 0) - fromBank) * 100) / 100;
+    if (price - fromBank > 0) spend(me, price - fromBank);
+    return true;
+  }
+  openShop(focus) {
+    if (this.panel) return;
+    const el = this.panel = document.createElement('div');
+    el.id = 'airPanel'; el.dataset.pad = 'menu'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Loddon Vale Aviation');
+    (document.getElementById('hud') || document.body).append(el);
+    el.addEventListener('click', e => { const b = e.target.closest('button[data-buy],button[data-close]'); if (!b) return; e.stopPropagation(); if (b.dataset.close != null) this.closeShop(); else this.buy(b.dataset.buy); });
+    for (const t of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    this.focus = focus; this.renderShop(); this.G.haptics?.select?.();
+  }
+  closeShop() { this.panel?.remove(); this.panel = null; }
+  renderShop() {
+    const el = this.panel; if (!el) return;
+    const me = this.G.brothers.me, c = cash(me), b = me.bank || 0;
+    const blurb = {
+      lightplane: 'Four seats, one flat-four and a fixed-pitch prop. Gentle, forgiving, happy on grass. Lifts off at about 60 knots, cruises at 110; stalls near 50, and lets you know.',
+      heli: 'Single turbine, four blades. Hovers on a sixpence: let go of the cyclic and she holds herself still. 125 knots flat out. Hard landings and rotor strikes are not covered.',
+      jet: 'A single-seat fighter with a fly-by-wire limiter, 9 g and an afterburner. Takes off in 450 m on reheat; tops out around 640 knots low down. Not for beginners.',
+    };
+    const rows = ORDER.map(t => {
+      const S = SPECS[t], have = this.owned(t), poor = c + b + 1e-6 < S.price;
+      return `<div class="apItem${this.focus === t ? ' hero' : ''}"><div><b>${esc(S.name)}</b><small>${esc(blurb[t])}</small><em>${money(S.price)}</em></div>
+        <button data-buy="${t}" ${have || poor ? 'disabled' : ''}>${have ? 'Owned' : poor ? 'Not enough money' : 'Buy'}</button></div>`;
+    }).join('');
+    el.innerHTML = `<div class="apHead"><b>Loddon Vale Aviation</b><span>${money(b)} in the bank · ${money(c)} on you</span><button data-close>Close</button></div>
+      <div class="apBody">${rows}<p class="apNote">Bought aircraft wait on their stands on the apron: walk up to one and Use to fly. Insurance included: crash one and a new one is on its stand.</p></div>`;
+  }
+  buy(t) {
+    const S = SPECS[t]; if (!S || this.owned(t)) return;
+    if (!this.pay(S.price)) { this.G.hud?.toast?.('Not enough money'); return; }
+    this.give(t); this.G.haptics?.select?.(); this.renderShop();
+  }
+  // ---------------------------------------------------------------- in and out
+  board(type, at) {
+    const G = this.G, B = G.brothers, me = B.me;
+    if (this.active) return false;
+    if (me.vehicle) { G.hud?.toast?.('Get out first'); return false; }
+    if (G.drone?.active) G.drone.pack('');
+    const R = this.objOf(type); if (!R) { G.hud?.toast?.('Loading the aircraft…', 1.5); return false; }
+    const s = at || this.spot(type); if (!s) return false;
+    this.type = type; this.st = makeState(type, s.x, s.y, s.z, s.h);
+    if (s.air) { this.st.onGround = false; this.st.v.copy(s.air); this.st.engine = true; this.st.rpm = 1; this.st.throttle = 0.8; }
+    this.st.engine = true;
+    this.active = true; this.view = 'chase'; this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: s.air ? 0.8 : 0, brake: 0, ab: false };
+    this.camQ.copy(this.st.q); this.camP.set(NaN, 0, 0);
+    this.camSaved = { fov: G.camera.fov, near: G.camera.near, far: G.camera.far };
+    this.home.y = this.G.tiles?.terrain?.(AF.cx, AF.cz) ?? s.y;
+    this.where[type] = null;
+    me.swimming = false;
+    this.events.push({ kind: 'start' });
+    const S = SPECS[type];
+    G.hud?.toast?.(type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle to full (afterburner at the top), back on the stick at 140 knots` : `${S.name}: throttle up, keep her straight, back on the stick at 55 knots`, 5);
+    return true;
+  }
+  // stopped on the ground: out you get, beside it
+  exit(force) {
+    const G = this.G, st = this.st; if (!this.active) return;
+    const sp = st.v.length();
+    if (!force && (!st.onGround || sp > 2.5)) { G.hud?.toast?.(st.onGround ? 'Stop first' : 'Land first', 1.5); return; }
+    const me = G.brothers.me, h = heading(st), side = this.type === 'jet' ? 3.8 : this.type === 'heli' ? 2.6 : 2.2;
+    const x = st.p.x - Math.sin(h) * side, z = st.p.z + Math.cos(h) * side;
+    me.x = x; me.z = z; me.y = G.tiles.ground(x, z, st.p.y + 1) ?? st.p.y; me.heading = h + Math.PI / 2;
+    const a = G.brothers.actor[G.brothers.active]; if (a) { a.visible = true; a.pose = 'walk'; a.x = me.x; a.y = me.y; a.z = me.z; }
+    if (!force) this.where[this.type] = { x: st.p.x, z: st.p.z, h, y: st.p.y, stand: false };
+    this.end();
+  }
+  end() {
+    const G = this.G; this.active = false;
+    if (this.camSaved) { G.camera.fov = this.camSaved.fov; G.camera.near = this.camSaved.near; G.camera.far = this.camSaved.far; G.camera.updateProjectionMatrix(); }
+    if (G.fogEdge) G.fogEdge.value = 1;
+    G.audio?.flight?.({ kind: this.type, on: false, rpm: 0, load: 0, ab: 0, speed: 0 });
+    const R = this.obj[this.type]; if (R) this.idle(R, 0);
+    G.brothers.cam && (G.brothers.cam.yaw = (this.st ? heading(this.st) : 0) + Math.PI);
+    this.st = null;
+  }
+  crash(reason) {
+    const G = this.G, st = this.st, p = st.p, type = this.type, R = this.obj[type];
+    G.fireFx?.explosion?.(p.x, p.y + 1, p.z, type === 'jet' ? 2.2 : 1.6, 'fuel');
+    G.audio?.explosion?.(p.x, p.y, p.z, 1);
+    G.haptics?.crash?.(10);
+    if (R) R.m.visible = false;
+    const me = G.brothers.me, gy = G.tiles.ground(p.x, p.z, p.y + 2) ?? p.y;
+    me.x = p.x; me.z = p.z; me.y = Math.max(gy, G.tiles.waterLevel?.(p.x, p.z) ?? -1e9);
+    const a = G.brothers.actor[G.brothers.active]; if (a) { a.visible = true; a.x = me.x; a.y = me.y; a.z = me.z; }
+    this.where[type] = null;   // (the insurers: a new one on its stand)
+    this.end();
+    G.hud?.toast?.({ hard: 'Too hard a landing', wingtip: 'A wingtip caught the ground', nose: 'Nosed in', rotor: 'Rotor strike', skid: 'Landed far too fast', building: 'Flew into a building', water: 'Ditched in the water', pilot: 'The pilot was hit' }[reason] || 'Crashed', 3);
+    G.wanted?.wasted?.(null);
+  }
+  // ---------------------------------------------------------------- per frame (always): the parked aircraft
+  update(dt) {
+    const G = this.G, cam = G.camera.position;
+    const nearAF = Math.hypot(cam.x - AF.cx, cam.z - AF.cz) < 2200;
+    for (const t of ORDER) {
+      if (this.active && t === this.type) continue;
+      const s = this.where[t] || (nearAF ? this.spot(t) : null);
+      const R = this.obj[t];
+      if (!s || Math.hypot(cam.x - s.x, cam.z - s.z) > 1800) { if (R) R.m.visible = false; if (!s && nearAF) this.load(t); continue; }
+      const o = this.objOf(t); if (!o) continue;
+      o.m.visible = true; o.m.position.set(s.x, s.y, s.z); o.m.rotation.set(0, -s.h, 0); this.idle(o, dt);
+    }
+    if (this.panel && (!this.atDesk() && !this.near())) this.closeShop();
+  }
+  // a parked aircraft: still, lights off
+  idle(R, dt) {
+    for (const [d] of R.discs) d.material.opacity = 0;
+    for (const f of R.flames) { f.outer.material.opacity = f.core.material.opacity = f.glow.material.opacity = 0; }
+    const L = R.lights; if (L) for (const k in L) L[k].material.opacity = 0;
+    void dt;
+  }
+  // ---------------------------------------------------------------- flying (app.js calls this in place of walking)
+  env() {
+    if (this._env) return this._env;
+    const T = this.G.tiles, HG = AF.hangar;
+    return (this._env = {
+      ground: (x, z, y) => { const g = T.ground(x, z, y + 1); return g ?? T.terrain(x, z) ?? this._lastG ?? 0; },
+      water: (x, z) => { const w = T.waterLevel?.(x, z); if (w == null) return null; const g = T.terrain(x, z); return g != null && w > g + 0.3 ? w : null; },
+      // a building; or the hangar's shell (its arched roof and walls: you can taxi in through the open north end)
+      solid: (x, z, y) => {
+        if (T.insideBuilding?.(x, z, y)) return true;
+        const dx = Math.abs(x - HG.x), dz = z - HG.z; if (dx > HG.w / 2 || Math.abs(dz) > HG.d / 2) return false;
+        const gy = T.terrain(x, z) ?? 0, roof = gy + HG.h * Math.sqrt(Math.max(0, 1 - (dx / (HG.w / 2)) ** 2));
+        return y < roof + 0.4 && (y > roof - 1.2 || dx > HG.w / 2 - 1.2 || dz < -HG.d / 2 + 0.8);
+      },
+    });
+  }
+  fly(dt, input) {
+    const G = this.G, st = this.st, S = st.spec, B = G.brothers, me = B.me;
+    // the controls (flightHud.js), smoothed a touch so a thumb's jerk isn't a jerk in the airframe
+    const c = this.ctl, k = Math.min(1, dt * 12);
+    c.pitch += ((input.pitch || 0) - c.pitch) * k; c.roll += ((input.roll || 0) - c.roll) * k; c.yaw += ((input.yaw || 0) - c.yaw) * k;
+    c.throttle = input.throttle; c.brake = input.brake || 0; c.ab = !!input.ab;
+    if (input.engine) { st.engine = !st.engine; G.hud?.toast?.(st.engine ? 'Engine start' : 'Engine off', 1.2); }
+    if (input.view) { this.view = this.view === 'chase' ? 'cockpit' : 'chase'; }
+    if (input.exit) { this.exit(); if (!this.active) return; }
+    if (G.wanted?.holding?.()) { this.crash('pilot'); return; }   // (shot in the cockpit, or knocked out: down she goes)
+    this._lastG = this.groundY;
+    step(st, c, this.env(), dt);
+    if (st.crashed) { this.crash(st.crashed); return; }
+    // keep it on the map
+    const T = G.tiles; this.groundY = T.ground(st.p.x, st.p.z, st.p.y + 1) ?? T.terrain(st.p.x, st.p.z) ?? this.groundY;
+    this.p.copy(st.p); this.v.copy(st.v);
+    // Cal goes with it, out of sight in the cockpit
+    me.x = st.p.x; me.z = st.p.z; me.y = st.p.y; me.heading = heading(st); me.swimming = false;
+    const a = B.actor[B.active]; if (a) { a.visible = false; a.x = me.x; a.y = me.y; a.z = me.z; a.speed = 0; }
+    B.speedNow = st.v.length();
+    this.draw(dt);
+    this.placeCamera(dt);
+    // the sound: the engine as the rpm and the load have it
+    const load = S.kind === 'heli' ? clamp(st.thrustN / (S.mass * 9.81 * S.twr), 0, 1) : st.throttle;
+    G.audio?.flight?.({ kind: this.type, on: true, rpm: st.rpm, load, ab: st.ab, speed: st.v.length(), inside: this.view === 'cockpit' });
+    // a light buzz in the hands with the engine, a jolt on a hard landing
+    if (st.onGround && !this._wasGround && st.v.y < -1.5) G.haptics?.hit?.(false);
+    this._wasGround = st.onGround;
+  }
+  draw(dt) {
+    const G = this.G, st = this.st, R = this.obj[this.type]; if (!R) return;
+    const m = R.m; m.visible = this.view !== 'cockpit';
+    m.position.copy(st.p); m.quaternion.copy(st.q);
+    const r = st.rpm;
+    if (this.type === 'heli') { if (R.spin) R.spin.rotation.y += dt * 40 * r; if (R.tail) R.tail.rotation.z += dt * 180 * r; }
+    else if (R.spin) R.spin.rotation.x += dt * 90 * r;
+    for (const [d, a] of R.discs) d.material.opacity = a * clamp((r - 0.35) / 0.4, 0, 1);
+    for (const f of R.flames) {
+      const th = st.throttle * r, ab = st.ab, flick = 0.85 + Math.random() * 0.3;
+      f.glow.material.opacity = clamp(0.25 + th * 0.4 + ab * 0.6, 0, 1) * (r > 0.2 ? 1 : 0);
+      f.glow.scale.setScalar(1.3 + ab * 1.6);
+      f.outer.material.opacity = ab * 0.55 * flick; f.outer.scale.set(1 + ab * 0.15, (1.5 + ab * 6.5) * flick, 1 + ab * 0.15);
+      f.core.material.opacity = (0.12 * th + ab * 0.7) * flick; f.core.scale.set(1, (0.8 + th * 1.2 + ab * 3.2) * flick, 1);
+    }
+    // nav lights and strobes
+    const n = G.U?.night?.value ?? 0, t = G.time || 0, L = R.lights;
+    if (L) { const on = st.engine ? 1 : 0; L.port.material.opacity = L.star.material.opacity = on * Math.min(1, 0.12 + n);
+      L.strobe.material.opacity = L.strobe2.material.opacity = on && (t % 1.3) < 0.06 ? 1 : 0; L.beacon.material.opacity = on && (t % 1.0) < 0.45 ? 0.35 + n * 0.65 : 0; }
+    // the helicopter's downwash: dust off the ground under it
+    if (this.type === 'heli' && r > 0.6) {
+      const agl = st.p.y - this.groundY;
+      if (agl < 14 && (this.dustT -= dt) <= 0) {
+        this.dustT = 0.07;
+        const k = (1 - agl / 14) * clamp(st.thrustN / (st.spec.mass * 9.81), 0.3, 1.3), a = Math.random() * Math.PI * 2, rr = 3 + Math.random() * 4;
+        G.fireFx?.puff?.(st.p.x + Math.cos(a) * rr, this.groundY + 0.3, st.p.z + Math.sin(a) * rr, Math.cos(a) * 9 * k, 0.6, Math.sin(a) * 9 * k, 1.8, 1.4, 5, 0.25, 0, 0.35 * k, 0, 0.9);
+      }
+    }
+  }
+  placeCamera(dt) {
+    const G = this.G, cam = G.camera, st = this.st, S = st.spec;
+    let fov = 70;
+    if (this.view === 'cockpit') {
+      const s = S.seat; cam.position.copy(st.p).add(_v.set(s.x, s.y, s.z).applyQuaternion(st.q));
+      cam.quaternion.copy(st.q).multiply(CAMQ);
+      fov = 74;
+    } else {
+      // behind and above, swung round after it: the helicopter by its heading only; the aeroplanes by their whole
+      // attitude (through a loop and a roll), the roll followed only part of the way
+      const sp = st.v.length();
+      if (this.type === 'heli') _qc.setFromAxisAngle(YAX, -heading(st));
+      else {
+        const h = heading(st), p = pitchAngle(st), b = bankAngle(st);
+        const f = fwdOf(st, _v), up = upOf(st, _v2);
+        if (Math.abs(f.y) < 0.85) { _qc.setFromAxisAngle(YAX, -h); _q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), p); _qc.multiply(_q); _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), b * 0.45); _qc.multiply(_q); }
+        else _qc.copy(st.q);
+        void up;
+      }
+      if (Number.isNaN(this.camP.x)) this.camQ.copy(_qc);
+      this.camQ.slerp(_qc, Math.min(1, dt * (this.type === 'jet' ? 5 : 3.5)));
+      const d = S.cam.d + Math.min(S.cam.d * 0.4, sp * 0.04), hgt = S.cam.h;
+      const want = _v.set(-d, hgt, 0).applyQuaternion(this.camQ).add(st.p);
+      if (Number.isNaN(this.camP.x)) this.camP.copy(want); else this.camP.lerp(want, Math.min(1, dt * 10));
+      const gy = G.tiles.ground(this.camP.x, this.camP.z, this.camP.y) ?? -1e9;
+      if (this.camP.y < gy + 1.2) this.camP.y = gy + 1.2;
+      cam.position.copy(this.camP);
+      const look = _v2.set(S.cam.d * 0.5, hgt * 0.35, 0).applyQuaternion(this.camQ).add(st.p);
+      cam.up.set(0, 1, 0).applyQuaternion(this.camQ);
+      cam.lookAt(look);
+      cam.up.set(0, 1, 0);
+      fov = 68 + Math.min(14, sp * (this.type === 'jet' ? 0.04 : 0.12));
+    }
+    if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  focus() { return this.active ? this.p : null; }
+  get agl() { return this.p.y - this.groundY; }
+  // the developer menu: in one now, ready to go (on the runway's west end facing east; the helicopter beside you)
+  // (G.teleport wants a road within 250 m and there's none here) straight onto the apron by the office, or in the car
+  // you're in, held until the ground has streamed in (app.js _needGround)
+  goAirfield() {
+    const G = this.G, B = G.brothers, me = B.me, v = B.vehicleOf(me);
+    if (this.active) this.end();
+    const x = AF.desk.x, z = AF.desk.z + 4.5, h = -Math.PI / 2;
+    if (v) { v.x = x + 6; v.z = z + 8; v.heading = 0; v.y = 0; v.sp = 0; if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; } me.x = v.x; me.z = v.z; B.cam.yaw = Math.PI; }
+    else { me.x = x; me.z = z; me.heading = h; B.cam.yaw = h + Math.PI; }
+    me.y = 0; G._needGround = true;
+  }
+  devFly(type) {
+    const G = this.G, me = G.brothers.me;
+    if (this.active) this.end();
+    this.give(type, me, true);
+    if (type === 'heli' && !onAirfield(me.x, me.z) && Math.hypot(me.x - AF.cx, me.z - AF.cz) > 1500) {
+      const h = me.heading, x = me.x + Math.cos(h) * 9, z = me.z + Math.sin(h) * 9, y = G.tiles.ground(x, z, me.y + 2) ?? me.y;
+      return this.board(type, { x, z, y, h, stand: false });
+    }
+    if (type === 'heli') { const s = this.spot('heli'); if (s) return this.board('heli', s); }
+    const R = AF.runway, x = R.x0 + 25, z = (R.z0 + R.z1) / 2, y = G.tiles.terrain(x, z);
+    if (y == null) { this.goAirfield(); G.hud?.toast?.('Going to Loddon Vale Airfield… press again once it has loaded', 3); return false; }
+    return this.board(type, { x, z, y: y + 0.06, h: 0, stand: false });
+  }
+}

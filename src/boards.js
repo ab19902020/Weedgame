@@ -28,10 +28,14 @@ export const BOARDS = {
   skate_flame: { file: 'props/boards/skate_flame.glb', kind: 'skate', name: 'flame skateboard', deck: 0.10, len: 0.8, top: 6.8 },
   skate_maple: { file: 'props/boards/skate_maple.glb', kind: 'skate', name: 'maple skateboard', deck: 0.072, len: 0.81, top: 6.4 },
   skate_cruiser: { file: 'props/boards/skate_cruiser.glb', kind: 'skate', name: 'cruiser', deck: 0.112, len: 0.72, top: 7.4 },
+  // (v1.5.4) the Midnight Glide (a black popsicle deck) and the Radical Ride (a glossy black cruiser on big soft wheels)
+  skate_midnight: { file: 'props/boards/skate_midnight.glb', kind: 'skate', name: 'Midnight Glide', deck: 0.09, len: 0.81, top: 6.6 },
+  skate_radical: { file: 'props/boards/skate_radical.glb', kind: 'skate', name: 'Radical Ride', deck: 0.112, len: 0.92, top: 7.7 },
   surf_short: { file: 'props/boards/surf_short.glb', kind: 'surf', name: 'shortboard', deck: 0.28, hull: 0.156, len: 1.85, paddle: 1.0, carve: 1.25 },
   surf_long: { file: 'props/boards/surf_long.glb', kind: 'surf', name: 'longboard', deck: 0.33, hull: 0.128, len: 2.75, paddle: 1.3, carve: 0.75 },
   surf_fish: { file: 'props/boards/surf_fish.glb', kind: 'surf', name: 'fish', deck: 0.14, hull: 0.052, len: 1.65, paddle: 1.1, carve: 1.05 },
 };
+export const SKATES = Object.keys(BOARDS).filter(t => BOARDS[t].kind === 'skate');   // (laid out along the skatepark's edge)
 const GRAV = 9.8;
 // the ollie clip's tuck (0.8 s: knees up from 0.3 to 0.75 s): the board comes up under the feet by this
 const TUCK = t => (t > 0.24 && t < 0.6 ? Math.sin(Math.PI * (t - 0.24) / 0.36) * 0.26 : 0);
@@ -49,8 +53,8 @@ export class Boards {
     const G = this.G, P = G.skatepark;
     if (P?.built && !this.placed.has('park')) {
       this.placed.add('park');
-      ['skate_flame', 'skate_maple', 'skate_cruiser'].forEach((t, i) => {
-        const [x, z] = P.world(-1.6 + i * 1.6, P.P.D / 2 - 1.6);
+      SKATES.forEach((t, i) => {
+        const [x, z] = P.world(-3.2 + i * 1.6, P.P.D / 2 - 1.6);
         this.items.push({ id: 'b-' + t, type: t, x, z, y: P.y, h: Math.PI / 2, home: { x, z, y: P.y, h: Math.PI / 2 }, upright: false });
       });
     }

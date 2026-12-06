@@ -1,6 +1,7 @@
 // (v1.1.4) The dirt bikes' own models: five Meshy text-to-3D bikes (tools/props/meshy_game.py: decimated, textures
 // shrunk, the tyres and rims split off to spin). A dirt bike (vehicles.js 'dirtbike') with a skin is drawn from its
 // model up close and from the instanced stand-in beyond that; the physics, the sound and the rider are the dirt bike's.
+// (v1.5.4: and the police motorbike, a skin for the road motorcycle.)
 // Each model faces +Z on y = 0 (the game's +X is forward: turned a quarter round); wheel_f and wheel_r sit at their
 // axles and turn about X; the front one steers.
 import * as THREE from 'three/webgpu';
@@ -13,8 +14,11 @@ export const BIKE_SKINS = {
   mx_redwhite: { file: 'props/bikes/mx_redwhite.glb', paint: 0xd8262a, name: 'red and white motocross' },
   mx_scrambler: { file: 'props/bikes/mx_scrambler.glb', paint: 0x2f6f9a, name: 'blue scrambler' },
   mx_yellow: { file: 'props/bikes/mx_yellow.glb', paint: 0xe2c21c, name: 'black and yellow trail bike' },
+  // (v1.5.4) the police motorbike, a big tourer in white with blue and yellow battenberg panels: a road motorcycle's skin
+  // (vehicles.js 'motorcycle'), parked at the police stations; road: never handed out to traffic's dirt bikes
+  police_bike: { file: 'props/bikes/police_bike.glb', paint: 0xeef0f2, name: 'police motorbike', road: true },
 };
-export const SKIN_LIST = Object.keys(BIKE_SKINS);
+export const SKIN_LIST = Object.keys(BIKE_SKINS).filter(k => !BIKE_SKINS[k].road);
 // a skin for a bike that hasn't got one (traffic): from its id, so it keeps it
 export function skinFor(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return SKIN_LIST[Math.abs(h) % SKIN_LIST.length]; }
 

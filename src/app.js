@@ -32,7 +32,7 @@ import { Neighbourhood } from './neighbourhood.js';
 import { Peds } from './peds.js';
 import { Barks } from './barks.js';
 import { Police } from './police.js';
-import { Wanted } from './wanted.js';
+import { Wanted, STATIONS } from './wanted.js';
 import { Emergency } from './emergency.js';
 import { FireFx } from './fireFx.js';
 import { VehicleFires } from './vehicleFire.js';
@@ -76,6 +76,8 @@ import { Skatepark, PARK } from './skatepark.js';
 import { SurfWaves } from './surfWaves.js';
 import { Boards } from './boards.js';
 import { Boat } from './boat.js';   // (v1.4.9) the speedboat off the beaches
+import { Yachts } from './yachts.js';
+import { Airfield } from './airfield.js'; import { Flight } from './flight.js'; import { FlightHud } from './flightHud.js';   // (v1.5.4) the aircraft you fly
 import { DistantBoats } from './distantBoats.js';   // (v1.4.9) ships and yachts out at sea
 import { BeachProps } from './beachProps.js';   // (v1.4.9) deckchairs, parasols, windbreaks
 import { Wildlife } from './wildlife.js';
@@ -311,6 +313,8 @@ G.skatepark = new Skatepark(G);   // (v1.1.4) Sonning Bay Skatepark (skatepark.j
 G.surf = new SurfWaves(G);         // (v1.1.4) surf on the surf beaches (surfWaves.js)
 G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards.js)
 G.boat = new Boat(G);             // (v1.4.9) the speedboat you can drive (boat.js)
+G.yachts = new Yachts(G);         // (v1.5.4) motor yachts at anchor off the resorts (yachts.js)
+G.airfield = new Airfield(G); G.flight = new Flight(G); G.flightHud = new FlightHud(G);   // (v1.5.4) Loddon Vale Airfield and the aircraft you fly
 G.distantBoats = new DistantBoats(G); G.beachProps = new BeachProps(G);   // (v1.4.9) boats out at sea, deckchairs on the sand
 G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
 G.hud = new Hud(G);
@@ -348,7 +352,7 @@ const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
 for (const sv of G.save.vehicles) {
   const cust = sanitizeCustom(sv.custom, sv.paint);
   const paint = cust ? cust.paint : (sv.id === 'cal-car' ? 0x1e4d38 : sv.id === 'leon-car' ? 0xffffff : sv.paint);
-  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint, custom: cust || undefined, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined });
+  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint, custom: cust || undefined, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined, skin: BIKE_SKINS[sv.skin] ? sv.skin : undefined });
   if (sv.id.startsWith('p:')) G.save.taken.add(sv.id);
 }
 if (!G.traffic.byId.has('cal-car')) {
@@ -368,6 +372,12 @@ if (!G.traffic.byId.has('cal-bike')) {
 ['mx_green', 'mx_redwhite', 'mx_scrambler', 'mx_yellow'].forEach((skin, i) => {
   const id = 'park-bike-' + skin; if (G.traffic.byId.has(id)) return;
   G.traffic.add({ id, kind: 'parked', model: 'dirtbike', skin, paint: BIKE_SKINS[skin].paint, x: PARK.x - 6 + i * 4, y: 0, z: PARK.z + PARK.D / 2 + PARK.apron + 2.5, heading: -Math.PI / 2 + 0.3, parked: true, free: true });
+});
+// (v1.5.4) a police motorbike (glbBikes.js 'police_bike', a road motorcycle) on the kerb outside each police station
+STATIONS.forEach(([, x, z], i) => {
+  const id = 'police-bike-' + i; if (G.traffic.byId.has(id)) return;
+  const k = kerbPlace(x, z);
+  G.traffic.add({ id, kind: 'parked', model: 'motorcycle', skin: 'police_bike', paint: BIKE_SKINS.police_bike.paint, x: k.x, y: 0, z: k.z, heading: k.heading + 0.3, parked: true, free: true });
 });
 // the simulated fleet that was around him comes back with the same ids
 G.traffic.anchors = G.brothers.b;
@@ -463,7 +473,7 @@ function step(dt, render) {
   // in fog, snow and heavy rain nothing much past the visibility is seen at all: pull the camera's far plane in to
   // it (squared-exponential fog is all but solid by 3.2 / density), so the far streets aren't drawn for nothing.
   // (The drone sets its own far plane up high; the sky is the background and isn't clipped.)
-  if (!G.drone.active) {
+  if (!G.drone.active && !G.flight.active) {
     const far = Math.round(Math.min(2600, Math.max(380, 3.2 / Math.max(1e-5, G.U.fogDensity.value))) / 20) * 20;
     if (G.camera.far !== far) { G.camera.far = far; G.camera.updateProjectionMatrix(); }
   }
@@ -471,7 +481,7 @@ function step(dt, render) {
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0); camInfo.fog = c.fog || 0; camInfo.hour = G.world.hours(); }
   G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
   if (!G._needGround && G.casino.approach()) return;
-  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.flight.active) G.flight.fly(dt, G.flightHud.input(dt)); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
   G.focus.x = F.x; G.focus.z = F.z;
@@ -491,7 +501,7 @@ function step(dt, render) {
     const sp = v ? (v.sp || 0) : (G.brothers.speedNow || 0), hd = v ? v.heading : me.heading;
     const fl = Math.hypot(fwd.x, fwd.z) || 1;
     const L = G._look ||= { x: 0, z: 0, vx: 0, vz: 0 }; L.x = fwd.x / fl; L.z = fwd.z / fl; L.vx = Math.cos(hd) * sp; L.vz = Math.sin(hd) * sp;
-    if (G.drone.active) { L.vx = G.drone.v.x; L.vz = G.drone.v.z; }
+    if (G.drone.active) { L.vx = G.drone.v.x; L.vz = G.drone.v.z; } else if (G.flight.active) { L.vx = G.flight.v.x; L.vz = G.flight.v.z; }
     camInfo.fx = L.x; camInfo.fz = L.z; camInfo.vx = L.vx; camInfo.vz = L.vz; camInfo.speed = Math.hypot(L.vx, L.vz);
     G.tiles.update(F.x, F.z, L);
   }
@@ -505,7 +515,7 @@ function step(dt, render) {
   const inRace = G.racing?.race?.state === 'racing', fullRace = inRace && !!G.racing.race.full;   // (v1.4.3 fullRace: street races at open-world fidelity too)
   G.traffic.update(dt, G.focus, camInfo);
   G.karting.update(dt);
-  G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt); G.boat.update(dt); G.distantBoats.update(dt); G.beachProps.update();
+  G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt); G.boat.update(dt); G.yachts.update(dt); G.distantBoats.update(dt); G.beachProps.update();
   G.motocross.update(dt);
   G.racing.update(dt);
   G.streetRaces.update(dt);
@@ -642,10 +652,10 @@ function step(dt, render) {
   G.lampGlow.update();
   G.hud.update(dt);
   G.navArrows.update(dt);
-  G.droneHud.update(dt); G.fishingHud.update(dt);
+  G.droneHud.update(dt); G.fishingHud.update(dt); G.flightHud.update(dt);
   G.phone.update(dt);
   G.combat?.updateAircraftCrashes(dt);
-  G.flyovers?.update(dt); G.heli?.update(dt); G.shipment?.update(dt); G.threats?.update();
+  G.flyovers?.update(dt); G.heli?.update(dt); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;

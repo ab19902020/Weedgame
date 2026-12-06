@@ -96,12 +96,12 @@ export class DroneSky {
   }
   // the layer's base and the deck's height (m above the sea), from the weather (heights above the street)
   layer() {
-    const U = this.G.U, ref = this.G.drone?.home?.y ?? 50;
+    const U = this.G.U, ref = (this.G.flight?.active ? this.G.flight.home?.y : this.G.drone?.home?.y) ?? 50;
     const base = ref + U.cloudBase.value, thick = U.cloudThick.value;
     return { base, deck: base + Math.min(thick * 0.35, 700), top: base + thick };
   }
   update(dt) {
-    const G = this.G, D = G.drone, U = G.U, cam = G.camera.position;
+    const G = this.G, D = G.flight?.active ? G.flight : G.drone, U = G.U, cam = G.camera.position;   // (v1.5.4: or the aircraft you're flying)
     const on = !!D?.active;
     // ---- far terrain: wanted when the drone is up high
     const agl = on ? D.p.y - (D.groundY ?? D.p.y) : 0;

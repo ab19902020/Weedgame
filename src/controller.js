@@ -72,6 +72,8 @@ export class Controller {
     const panel = this.panel();
     if (panel) { this.menu(dt, panel, pad, tap, axis); this.previous = buttons; return; }
     // ---- flying the drone: the pad is its remote (Mode 2, droneHud.js); the touchpad still opens the map
+    // (v1.5.4) flying an aircraft: the pad is its controls (flightHud.js)
+    if (G.flight?.active) { G.flightHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     if (G.drone?.active) { G.droneHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     // ---- fishing: the pad is the rod and reel (fishingHud.js)
     if (G.fishing?.active) { G.fishingHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }

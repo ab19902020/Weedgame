@@ -708,7 +708,7 @@ export class VehicleRenderer {
       if (stDy) this._m.elements[13] += stDy;
       // (v1.1.4) a dirt bike with its own model (glbBikes.js) up close: its shadow here, the bike there; the rider was
       // placed above. Further off (or until it has loaded) the instanced stand-in in its colour
-      if (v.skin && mk === 'dirtbike' && d2 < 120 * 120 && !v.burnt && this.bikes?.place(v, this._m)) {
+      if (v.skin && (mk === 'dirtbike' || mk === 'motorcycle') && d2 < 120 * 120 && !v.burnt && this.bikes?.place(v, this._m)) {
         if (sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
         continue;
       } else if (v.skin) this.bikes?.hide(v);

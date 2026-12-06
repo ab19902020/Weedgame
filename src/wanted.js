@@ -36,7 +36,7 @@ import { People } from './characters.js';
 import { cash } from './food.js';
 import { TaserFx } from './taser.js';
 
-const STATIONS = [['Reading police station', -7804, -2221], ['Loddon Valley police station', -4205, 932], ['Wokingham police station', 2183, 2325], ['Bracknell police station', 8301, 1991]];
+export const STATIONS = [['Reading police station', -7804, -2221], ['Loddon Valley police station', -4205, 932], ['Wokingham police station', 2183, 2325], ['Bracknell police station', 8301, 1991]];
 const HOSPITALS = [['the Royal Berkshire Hospital', -6540, -1816], ['Wokingham Hospital', 1410, 2771]];
 const SEE_CAR = 110, SEE_FOOT = 75;      // how far a car crew / an officer on foot sees you, with a clear line (m)
 // (v1.4.5: 75 → 110 m: a car with a clear line takes the wheel sooner, rather than trailing round the lanes behind you)

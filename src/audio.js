@@ -726,6 +726,80 @@ export class Audio {
       o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(this.engineBus); o.start(); o2.start(); this._prop = { g, f, o }; }
     const t = this.ctx.currentTime; this._prop.g.gain.setTargetAtTime(k * k * 0.16, t, 0.6); this._prop.f.frequency.setTargetAtTime(280 + k * 600, t, 0.6);
   }
+  // (v1.5.4) the aircraft you fly (flight.js), each its own engine, built from oscillators and noise:
+  //   heli        the blades' slap (noise beaten at the blade-pass rate, four blades at ~6.4 rev/s: ~26 Hz, sharper
+  //               and louder under load), the turbine's whine rising with the rotor, the tail rotor's buzz
+  //   lightplane  a flat-four piston engine (firing at twice the crank's speed: 700-2700 rpm, 23-90 Hz) through a
+  //               low pass that opens with the throttle, the two-blade propeller's rasp an octave up
+  //   jet         the turbofan's whine (two spools, 1.5-4 kHz), its roar (noise, brighter with thrust), and with
+  //               the afterburner lit a deep rumble and crackle
+  // and the wind past the airframe, rising with the airspeed. s: { kind, rpm 0..1, load 0..1, ab 0..1, speed m/s,
+  // inside (the cockpit view: muffled), on }. Called every frame while flying; on false fades it out.
+  flight(s) {
+    if (!this.ctx || !this.on) return;
+    const A = this.ctx, t = A.currentTime;
+    if (this._fl && this._fl.kind !== s.kind) { const F = this._fl; F.out.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { for (const n of F.nodes) { try { n.stop?.(); } catch { /* stopped */ } n.disconnect(); } }, 400); this._fl = null; }
+    if (!this._fl) {
+      if (!s.on) return;
+      const out = A.createGain(); out.gain.value = 0; const muff = A.createBiquadFilter(); muff.type = 'lowpass'; muff.frequency.value = 20000;
+      out.connect(muff); muff.connect(this.engineBus);
+      const nodes = [out, muff], F = { kind: s.kind, out, muff, nodes };
+      const osc = (type, hz, g0, dest = out) => { const o = A.createOscillator(); o.type = type; o.frequency.value = hz; const g = A.createGain(); g.gain.value = g0; o.connect(g); g.connect(dest); o.start(); nodes.push(o, g); return { o, g }; };
+      const noise = (keep, dest, type = 'lowpass', hz = 1000, q = 0.7) => { const n = A.createBufferSource(); n.buffer = this.noiseBuf(3, keep); n.loop = true; n.loopStart = Math.random(); const f = A.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; const g = A.createGain(); g.gain.value = 0; n.connect(f); f.connect(g); g.connect(dest); n.start(0, Math.random() * 2); nodes.push(n, f, g); return { n, f, g }; };
+      if (s.kind === 'heli') {
+        // the slap: noise through a gain that a pulse train (the blade passes) opens and shuts
+        const beat = A.createGain(); beat.gain.value = 0; beat.connect(out); nodes.push(beat);
+        F.slap = noise(0.95, beat, 'lowpass', 600, 1.1); F.slap.g.gain.value = 1;
+        const lfo = A.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 26; const lg = A.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(beat.gain); lfo.start(); nodes.push(lfo, lg);
+        F.beat = beat; F.lfo = lfo; F.lg = lg;
+        F.thump = osc('sine', 26, 0.0); F.whine = osc('sine', 2000, 0); F.whine2 = osc('sine', 3150, 0);
+        const tb = A.createBiquadFilter(); tb.type = 'bandpass'; tb.frequency.value = 100; tb.Q.value = 3; tb.connect(out); nodes.push(tb);
+        F.tail = osc('sawtooth', 95, 0, tb);
+      } else if (s.kind === 'lightplane') {
+        const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400; lp.Q.value = 2.5; lp.connect(out); nodes.push(lp);
+        F.lp = lp; F.e1 = osc('sawtooth', 40, 0.3, lp); F.e2 = osc('square', 20, 0.22, lp); F.e3 = osc('sawtooth', 40.6, 0.18, lp);
+        const pb = A.createBiquadFilter(); pb.type = 'bandpass'; pb.frequency.value = 160; pb.Q.value = 1.6; pb.connect(out); nodes.push(pb);
+        F.prop = osc('sawtooth', 80, 0, pb); F.pb = pb;
+        F.exh = noise(0.7, lp, 'bandpass', 220, 0.8);
+      } else {
+        F.w1 = osc('sine', 1500, 0); F.w2 = osc('sine', 2400, 0); F.w3 = osc('triangle', 780, 0);
+        F.roar = noise(0.82, out, 'lowpass', 500, 0.6);
+        F.ab = noise(0.985, out, 'lowpass', 140, 0.9);
+        F.crack = noise(0.4, out, 'bandpass', 1800, 0.6);
+      }
+      F.wind = noise(0.6, out, 'bandpass', 700, 0.5);
+      this._fl = F;
+    }
+    const F = this._fl, r = Math.max(0, Math.min(1, s.rpm)), L = Math.max(0, Math.min(1, s.load)), sp = s.speed || 0, T = 0.08;
+    F.out.gain.setTargetAtTime(s.on ? 1 : 0, t, s.on ? 0.2 : 0.6);
+    F.muff.frequency.setTargetAtTime(s.inside ? 1400 : 20000, t, 0.2);
+    if (s.kind === 'heli') {
+      const bp = 26 * r;   // blade passes a second
+      F.lfo.frequency.setTargetAtTime(Math.max(0.5, bp), t, T);
+      F.beat.gain.setTargetAtTime(r * (0.18 + 0.32 * L), t, 0.15); F.lg.gain.setTargetAtTime(r * (0.25 + 0.45 * L), t, 0.15);
+      F.slap.f.frequency.setTargetAtTime(220 + 520 * r + 500 * L, t, 0.15);
+      F.thump.o.frequency.setTargetAtTime(Math.max(5, bp), t, T); F.thump.g.gain.setTargetAtTime(0.1 * r * (0.5 + L), t, 0.15);
+      F.whine.o.frequency.setTargetAtTime(900 + 1500 * r, t, 0.3); F.whine.g.gain.setTargetAtTime(0.022 * Math.min(1, r * 3), t, 0.3);
+      F.whine2.o.frequency.setTargetAtTime(1500 + 2300 * r, t, 0.3); F.whine2.g.gain.setTargetAtTime(0.01 * r, t, 0.3);
+      F.tail.o.frequency.setTargetAtTime(20 + 85 * r, t, T); F.tail.g.gain.setTargetAtTime(0.05 * r, t, 0.2);
+    } else if (s.kind === 'lightplane') {
+      const rpm = 650 + 2050 * r, fire = rpm / 60 * 2;   // a flat four fires twice a crank revolution
+      F.e1.o.frequency.setTargetAtTime(fire, t, T); F.e3.o.frequency.setTargetAtTime(fire * 1.013, t, T); F.e2.o.frequency.setTargetAtTime(fire / 2, t, T);
+      F.lp.frequency.setTargetAtTime(160 + 900 * L + 300 * r, t, 0.1);
+      F.prop.o.frequency.setTargetAtTime(rpm / 60 * 2, t, T); F.pb.frequency.setTargetAtTime(120 + rpm / 60 * 4, t, T); F.prop.g.gain.setTargetAtTime(0.06 + 0.12 * L * r, t, 0.15);
+      F.exh.g.gain.setTargetAtTime(0.15 + 0.25 * L, t, 0.1); F.exh.f.frequency.setTargetAtTime(150 + 250 * r, t, 0.1);
+      F.out.gain.setTargetAtTime(s.on ? 0.35 + 0.55 * Math.max(r, L) : 0, t, s.on ? 0.2 : 0.6);
+    } else {
+      const ab = Math.max(0, Math.min(1, s.ab || 0));
+      F.w1.o.frequency.setTargetAtTime(1300 + 2700 * r, t, 0.4); F.w1.g.gain.setTargetAtTime(0.03 * r, t, 0.3);
+      F.w2.o.frequency.setTargetAtTime(2100 + 2000 * r, t, 0.5); F.w2.g.gain.setTargetAtTime(0.018 * r, t, 0.3);
+      F.w3.o.frequency.setTargetAtTime(420 + 650 * r, t, 0.5); F.w3.g.gain.setTargetAtTime(0.03 * r, t, 0.3);
+      F.roar.g.gain.setTargetAtTime(0.12 + 0.55 * L * r, t, 0.25); F.roar.f.frequency.setTargetAtTime(300 + 2200 * L * r, t, 0.25);
+      F.ab.g.gain.setTargetAtTime(1.1 * ab, t, 0.2); F.crack.g.gain.setTargetAtTime(0.2 * ab * (0.6 + 0.4 * Math.random()), t, 0.05);
+    }
+    // the wind over the airframe
+    F.wind.g.gain.setTargetAtTime(Math.min(0.6, sp * sp / 9000), t, 0.3); F.wind.f.frequency.setTargetAtTime(400 + sp * 9, t, 0.3);
+  }
   // (v1.4.9) the boat's twin outboards (boat.js): two V8s a touch out of step (the beat between them), a sub an octave
   // down, through a low pass that opens with the revs; under them the hull's rush through the water, louder with the
   // speed. rev 0..1.1 (idle to flat out), sp m/s; on false fades it out

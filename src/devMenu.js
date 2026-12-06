@@ -259,6 +259,12 @@ export class DevMenu {
         dynamic.push(() => { b.querySelector('small').textContent = sub(); b.classList.toggle('on', car()?.model === m); });
         return b;
       });
+      // (v1.5.4) the police motorbike: a road motorcycle in its own model (glbBikes.js)
+      if (title === 'Bikes') {
+        const b = btn('Police motorbike', () => this.spawn('motorcycle', { skin: 'police_bike' }), 'spawn-police-bike', 'motorcycle police bike two wheels');
+        b.innerHTML = '<b>Police motorbike</b><small>Meshy · 295 kg</small>';
+        cards.push(b);
+      }
       row('', cards, 'cards');
     }
     section('This vehicle', 'vehicles');
@@ -406,6 +412,15 @@ export class DevMenu {
       btn('Kill Confirmed', ship('kc'), 'ship-kc', 'shipment dog tags mini game'), btn('Go to the terminal', () => { const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); toast('Shipment terminal · North Bay Container Port'); }, 'ship-go', 'shipment teleport port'),
       btn('Leave match', () => G.shipment.end(), 'ship-end', 'shipment')]);
 
+    // (v1.5.4) the aircraft you fly (flight.js): free, and straight into one
+    section('Aircraft', 'emergency');
+    const flyNow = t => () => { this.toggle(false); G.flight.devFly(t); };
+    row('Fly now (free)', [btn('Light plane', flyNow('lightplane'), 'fly-plane', 'aircraft aeroplane cessna skylark fly free'), btn('Helicopter', flyNow('heli'), 'fly-heli', 'aircraft chopper kingfisher fly free'),
+      btn('Fighter jet', flyNow('jet'), 'fly-jet', 'aircraft jet kestrel fly free afterburner')]);
+    row('', [btn('Give all three', () => { for (const t of ['lightplane', 'heli', 'jet']) G.flight.give(t, me(), true); toast('Light plane, helicopter and fighter jet: all yours, on the apron at Loddon Vale Airfield'); }, 'fly-give', 'aircraft own free hangar'),
+      btn('Go to the airfield', () => { this.toggle(false); G.flight.goAirfield(); toast('Loddon Vale Airfield · the sales desk is in the office'); }, 'fly-go', 'airfield airport runway teleport twyford'),
+      btn('Land / get out', () => { if (G.flight.active) G.flight.exit(true); }, 'fly-out', 'aircraft exit')]);
+
     // ================================================================ Character
     section('Cal', 'character');
     const rigs = G.people.rigs;
@@ -466,14 +481,14 @@ export class DevMenu {
     if (this.paint === 'random') return STOCK[m] && (m === 'rangerover' || m === 'orange_super') ? STOCK[m] : PAINTS[Math.floor(Math.random() * PAINTS.length)][1];
     return (PAINTS.find(p => p[0] === this.paint) || PAINTS[0])[1];
   }
-  spawn(m) {
-    const G = this.G, B = G.brothers, me = B.me, def = MODELS[m], name = vehicleName(m), toast = t => this.hud.toast(t);
+  spawn(m, extra) {
+    const G = this.G, B = G.brothers, me = B.me, def = MODELS[m], name = extra?.skin === 'police_bike' ? 'Police motorbike' : vehicleName(m), toast = t => this.hud.toast(t);
     if (me.inside != null || G.transit?.ride) return toast('Go outside and leave public transport first');
     if (G.racing?.race) G.racing.end?.('abandoned');
     if (def.pack && !PACK.loaded.has(m)) {
       // (still loading on a slow phone: it's spawned as soon as it's in)
       toast(`Fetching the ${name}…`); const t0 = performance.now();
-      const wait = () => PACK.loaded.has(m) ? this.spawn(m) : performance.now() - t0 < 30000 ? setTimeout(wait, 250) : toast(`The ${name} couldn't be loaded`);
+      const wait = () => PACK.loaded.has(m) ? this.spawn(m, extra) : performance.now() - t0 < 30000 ? setTimeout(wait, 250) : toast(`The ${name} couldn't be loaded`);
       return void setTimeout(wait, 250);
     }
     // each model is drawn from a fixed pool: make room by taking away one you spawned earlier (or a stranger's)
@@ -487,7 +502,7 @@ export class DevMenu {
     let at = this.clearSpot(def, cur ? cur.x : me.x, cur ? cur.z : me.z, h, cur);
     // (nowhere clear: where you're standing, or in place of the car you're in)
     if (!at) at = { x: cur ? cur.x : me.x, y: cur ? cur.y : me.y, z: cur ? cur.z : me.z };
-    const v = G.traffic.add({ id: 'dev-' + m + '-' + Date.now(), kind: 'parked', model: m, paint: this.paintFor(m), x: at.x, y: at.y, z: at.z, heading: h, parked: true, free: true });
+    const v = G.traffic.add({ id: 'dev-' + m + '-' + Date.now(), kind: 'parked', model: m, paint: this.paintFor(m), x: at.x, y: at.y, z: at.z, heading: h, parked: true, free: true, ...extra });
     if (this.mode === 'park') return toast(name + ' parked beside you');
     // in: the car you were in is parked where it is (taken away if it was one of these)
     if (cur) {
