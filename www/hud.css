@@ -284,6 +284,8 @@ body.mxOn #toast{bottom:auto;top:calc(96px + env(safe-area-inset-top));max-width
 /* Optical sniper scope overlay (v0.79) */
 #sniperScope{position:fixed;inset:0;z-index:7;pointer-events:none;background:radial-gradient(circle at center,transparent 0 36vh,rgba(0,0,0,.92) 38vh,#000 44vh)}
 #sniperScope[hidden]{display:none}
+#sniperScope:not([hidden]){animation:scopeIn .17s ease-out}
+@keyframes scopeIn{from{opacity:0;transform:scale(1.35)}to{opacity:1;transform:none}}
 #sniperScope .scLens{position:absolute;left:50%;top:50%;width:74vh;height:74vh;transform:translate(-50%,-50%);border-radius:50%;border:3px solid rgba(255,255,255,.18);box-shadow:inset 0 0 36px rgba(0,0,0,.85)}
 #sniperScope .scLine{position:absolute;background:rgba(15,20,25,.92)}
 #sniperScope .scLine.h{left:0;right:0;top:50%;height:1.5px;margin-top:-0.75px}
@@ -790,7 +792,7 @@ body.racing #guidance strong { margin-top: 0; font-size: 11px; }
 /* (v0.89) scope: a shadow ring that follows the sway, lens glare, the breath meter and Hold Breath button */
 #sniperScope{--sx:0px;--sy:0px}
 #sniperScope .scShade{position:absolute;inset:-20%;pointer-events:none;background:radial-gradient(circle at calc(50% + var(--sx)) calc(50% + var(--sy)),transparent 0 33vh,rgba(0,0,0,.55) 37vh,transparent 38vh)}
-#sniperScope .scGlare{position:absolute;left:50%;top:50%;width:74vh;height:74vh;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 32% 26%,rgba(170,220,255,.10),transparent 38%),radial-gradient(circle at 50% 50%,transparent 60%,rgba(60,120,160,.10) 72%,rgba(255,120,60,.06) 76%,transparent 80%)}
+#sniperScope .scGlare{position:absolute;left:50%;top:50%;width:74vh;height:74vh;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(ellipse 58% 34% at calc(36% + var(--sx,0px) * .45) calc(21% + var(--sy,0px) * .45),rgba(195,228,255,.15),transparent 70%),linear-gradient(to bottom,rgba(150,200,255,.07),transparent 46%,rgba(0,0,0,.1)),radial-gradient(circle at 50% 50%,transparent 61%,rgba(96,52,170,.13) 70%,rgba(40,170,120,.11) 74.5%,rgba(255,120,60,.05) 77%,transparent 80%)}
 #sniperScope .scBreath{position:absolute;left:50%;bottom:9%;width:160px;height:5px;margin-left:-80px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}
 #sniperScope .scBreath i{display:block;height:100%;width:100%;background:#8ff5c6;transition:width .1s linear}
 #sniperScope .scBreathBtn{position:fixed;right:max(18px,env(safe-area-inset-right));top:58%;pointer-events:auto;padding:10px 14px;border-radius:999px;border:2px solid #8ff5c6;background:rgba(10,16,26,.88);color:#fff;font:800 13px/1 system-ui,sans-serif;cursor:pointer;touch-action:none}
@@ -1004,3 +1006,4 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #mxHud .mxSpeed .bar .z1 { background: rgba(125,255,176,.6); } #mxHud .mxSpeed .bar .z0 { background: var(--acc2); box-shadow: 0 0 10px rgba(255,208,74,.75); }
 #mxHud .mxSpeed b { position: absolute; top: 10px; width: 3px; height: 11px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 6px #000; border-radius: 2px; }
 #mxHud .mxSpeed.ok b { box-shadow: 0 0 8px #7dffb0; }
+#reticle.fpo .c,#reticle.fpo .t,#reticle.fpo .sgRing,#reticle.fpo .op{display:none!important}

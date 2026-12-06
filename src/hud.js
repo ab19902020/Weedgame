@@ -1,4 +1,5 @@
 // HUD: minimap, full map, buttons, notices and performance overlay (the developer menu: devMenu.js).
+import { sightOf } from './optics.js';
 import { GameMenu } from './gameMenu.js';
 import { Navigation, distanceLabel } from './navigation.js';
 import { MapView, siteIcon } from './mapView.js';
@@ -298,6 +299,9 @@ export class Hud {
       if (v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2) { x = (v.x + 1) / 2 * innerWidth; y = (1 - v.y) / 2 * innerHeight; cls = (R.lock ? 'lock' + (R.head ? ' head' : '') : 'on') + ' w-' + style + (aiming ? ' ads' : ''); }
     }
     if (C.hitMarkerT > 0) cls += C.hitMarkerCrit ? ' hit crit' : ' hit';
+    // (v1.5.0) first person: aimed down a sight, the sight's own reticle is the crosshair (optics.js), and sprinting
+    // the gun's down: just the hit markers (and a lock-on's brackets) are left
+    if (G.brothers?.firstPerson && s.posed && ((s.fpAds || 0) > 0.45 && sightOf(w) || (s.fpSprint || 0) > 0.5)) cls += ' fpo';
     el.hidden = !show;
     if (!show) { this.el('bNext').hidden = true; return; }
     if (el.className !== cls) el.className = cls;

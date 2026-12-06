@@ -15,3 +15,9 @@ Firing and handling recordings (www/sfx/guns/*.mp3)
 Real recordings supplied by the repository owner to the Lost Signal and Silo repositories: 9 mm, .308 and
 20-gauge reports; magazine out and in (9 mm, AK, AR, bolt gun), pistol slide racks and reloads, and a
 shotgun shell going in. Copied unchanged from the Silo repository.
+
+Sights (www/weapons/optics.glb)
+
+Made for this game in Blender (tools/weapons/optics_blender.py): a mini red dot, a holographic sight, a micro red dot,
+a 4x prism sight and a 3-12x56 rifle scope. When a gun loads, src/optics.js cuts away the iron sights its optic
+stands over (and the sniper rifle's own scope, which the new one replaces); the files above stay unchanged.

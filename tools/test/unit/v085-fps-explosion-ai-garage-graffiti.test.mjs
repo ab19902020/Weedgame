@@ -71,7 +71,8 @@ test('v0.85: First-person & sniper view synchronously hides Cal rig root and ski
   const playerSrc = fs.readFileSync('src/player.js', 'utf8');
   const combatSrc = fs.readFileSync('src/combat.js', 'utf8');
 
-  assert.match(playerSrc, /scopeActive\s*=\s*isScoped\s*&&\s*ab\s*>\s*0\.16/);
+  // (v1.5.0: in first person the scope takes over once its eyepiece is near the eye, 0.7 of the way up; 0.16 over the shoulder)
+  assert.match(playerSrc, /scopeActive\s*=\s*isScoped\s*&&\s*ab\s*>\s*\(fpView \? 0\.7 : 0\.16\)/);
   assert.match(playerSrc, /rigSlot\?\.root.*rigSlot\.root\.visible\s*=\s*!hideHero/s);
   assert.match(combatSrc, /if\s*\(B\?\.firstPerson\s*\|\|\s*B\?\.scopeActive\)\s*\{/);
   assert.match(combatSrc, /chainIdx\s*===\s*0/);

@@ -12,6 +12,7 @@ const JACKETS = [0x314958, 0x765741, 0x294735, 0x653143], SKINS = [0xb48265, 0x8
 import { HERO_CARS } from './heroCars.js';
 import { cabinLayout } from './carInterior.js';
 import { lightsWanted } from './lightsOn.js';
+import { sightOf, ADS_TIME } from './optics.js';
 const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
   constructor(G, saved) {
@@ -178,20 +179,28 @@ export class Brothers {
     const C = G.combat, aimK = C?.s?.[this.active]?.aim || 0, aiming = !!C?.aiming?.(this.active), w = aiming ? C.weapon(this.active) : null, L = C?.s?.[this.active]?.lock;
     const ap = w?.aimProfile;
     const isScoped = !!(aiming && ap?.scope);
-    this.cam.aimBlend = (this.cam.aimBlend || 0) + ((aiming ? 1 : 0) - (this.cam.aimBlend || 0)) * Math.min(1, dt * (isScoped ? 11 : 10));
-    const ab = this.cam.aimBlend;
+    // (v1.5.0) in first person the gun comes up at its own pace (optics.js: a pistol quickest, a scope slowest),
+    // evenly, eased where it's used; over the shoulder as before
+    const fpView = fm === 1 && !me.vehicle, wNow = fpView ? C?.weapon?.(this.active) : null, sight = wNow ? sightOf(wNow) : null;
+    if (fpView) { const T = sight?.ads || ADS_TIME[wNow?.hold] || 0.22; this.cam.aimBlend = Math.max(0, Math.min(1, (this.cam.aimBlend || 0) + (aiming ? dt : -dt * 1.25) / T)); }
+    else this.cam.aimBlend = (this.cam.aimBlend || 0) + ((aiming ? 1 : 0) - (this.cam.aimBlend || 0)) * Math.min(1, dt * (isScoped ? 11 : 10));
+    if (G.qaAds != null) this.cam.aimBlend = G.qaAds;   // (automated runs: the gun held part way up)
+    const ab = this.cam.aimBlend, abE = fpView ? ab * ab * (3 - 2 * ab) : ab;
     // Vertical camera recoil kick on shot + smooth recovery
     if (C?.recoilKick > 0.0005) {
       const step = C.recoilKick * Math.min(1, dt * 22);
       this.cam.pitch = Math.max(-0.68, this.cam.pitch - step);
       C.recoilKick = Math.max(0, C.recoilKick - step);
     }
-    const targetFov = ap ? (ap.scope && C.scopeZoom === 2 ? (ap.fov2 || 8) : ap.fov) : (w?.zoom ? 16 : 48);
+    if (Math.abs(C?.recoilYaw || 0) > 0.0002) { const step = C.recoilYaw * Math.min(1, dt * 20); this.cam.yaw += step; C.recoilYaw -= step; }
+    const targetFov = fpView && sight?.fov && !ap?.scope ? sight.fov : ap ? (ap.scope && C.scopeZoom === 2 ? (ap.fov2 || 8) : ap.fov) : (w?.zoom ? 16 : 48);
     const fov0 = this.cam.baseFov || (this.cam.baseFov = G.camera.fov);
-    const fovWant = ab > 0.002 || Math.abs(G.camera.fov - fov0) > 0.05 ? fov0 + (targetFov - fov0) * ab : null;
+    // (a scope in first person: the view holds while it comes up to the eye, then zooms as you go into it)
+    const fovK = fpView && isScoped ? Math.max(0, Math.min(1, (ab - 0.55) / 0.45)) ** 2 : abE;
+    const fovWant = ab > 0.002 || Math.abs(G.camera.fov - fov0) > 0.05 ? fov0 + (targetFov - fov0) * fovK : null;
     if (fovWant && Math.abs(G.camera.fov - fovWant) > 0.05) { G.camera.fov += (fovWant - G.camera.fov) * Math.min(1, dt * (isScoped ? 10 : 8)); G.camera.updateProjectionMatrix(); }
     // Call of Duty–style First-Person on-foot view (fm === 1) OR optical sniper scope
-    const scopeActive = isScoped && ab > 0.16;
+    const scopeActive = isScoped && ab > (fpView ? 0.7 : 0.16);   // (first person: as the eyepiece comes to the eye)
     const firstPerson = fm === 1 && !me.vehicle;
     this.scopeActive = scopeActive;
     this.firstPerson = firstPerson;

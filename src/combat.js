@@ -21,12 +21,15 @@ const OLD_SHOT = { pistol: '9mm', heavy: '9mm', uzi: '9mm', smg: '9mm', shotgun:
 import { GunFx } from './fx.js';
 import { HeroArms } from './armIK.js';
 import { FpArms } from './fpArms.js';
+import { fitOptic, lensMode, sightOf, LENS } from './optics.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const smooth01 = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+const _eul = new THREE.Euler(), FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const TWIST = 1.2;   // how far (radians) the shoulders turn from the hips towards the aim before the body turns
 // the punches of a combo, then a kick: [name, which hand, reach, swing in from the side, reaction, damage]
 const COMBO = [['jab', 'L', 0.62, 0, 'jab', 9], ['cross', 'R', 0.66, 0.1, 'jab', 13], ['hook', 'L', 0.5, 0.55, 'stagger', 18], ['kick', null, 0, 0, 'down', 26]];
@@ -161,14 +164,17 @@ export class Combat {
       this.templates.set(key, root);
       return Promise.resolve(root);
     }
-    const job = this.loader.loadAsync('weapons/' + w.file + '.glb').then(g => {
+    const job = Promise.all([this.loader.loadAsync('weapons/' + w.file + '.glb'), this.optics()]).then(([g, os]) => {
       const m = g.scene; m.getObjectByName('LS_ORIENT_YUP')?.removeFromParent();
       m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
-      const root = new THREE.Group(); root.add(m); root.scale.setScalar(w.scale);
+      // (v1.5.0) its sight (optics.js): the iron sights or old scope it stands over cut away, the optic on the rail
+      const root = new THREE.Group(); fitOptic(w, m, root, os); root.add(m); root.scale.setScalar(w.scale);
       this.templates.set(key, root); this.loading.delete(key); return root;
     }).catch(e => { console.warn('weapon load', key, e); this.loading.delete(key); return null; });
     this.loading.set(key, job); return job;
   }
+  // (v1.5.0) the sights for the guns (www/weapons/optics.glb), loaded once
+  optics() { return this._optics ||= this.loader.loadAsync('weapons/optics.glb').then(g => g.scene).catch(e => { console.warn('optics', e); return null; }); }
   sounds() {
     if (this.bufLoading || !this.G.audio?.ctx) return;
     const ctx = this.G.audio.ctx;
@@ -250,7 +256,7 @@ export class Combat {
       else this.trigger(i, w, hitPressed, hitHeld, dt);
     }
     // Call of Duty–style First-Person viewmodel positioning when in First-Person mode on foot
-    if (B.firstPerson && !busy) this.poseFirstPerson(i, dt); else this.fpArms?.hide();
+    if (B.firstPerson && !busy) this.poseFirstPerson(i, dt); else { this.fpArms?.hide(); lensMode(s.gun, false); }
     // Update live grenades & RPG rockets in flight
     this.updateProjectiles(dt);
     // the shot and the blows shake the camera a little
@@ -486,6 +492,9 @@ export class Combat {
     // leaves the muzzle, and anything in the first couple of metres in front of the gun stops the round: no
     // shooting through a wall you're pressed against.
     const line = !G.aimAssist && i === B.active ? this.camLine(b) : null;
+    // (v1.5.0) aimed down the sight in first person: down the sight's line (the gun's bore, where its reticle is), so
+    // the kick and the sway the reticle shows are where the round goes
+    if (line && B.firstPerson && s.posed && (s.fpAds || 0) > 0.6 && s.gunQ) { line.d.set(0, 0, 1).applyQuaternion(s.gunQ).normalize(); line.o.copy(this.G.camera.position).addScaledVector(line.d, 0.7); }
     const from = line ? line.o : o, base = line ? line.d : s.aimDir;
     const de = i === B.active && !!G.special?.deadeye;
     const wEff = de ? { ...w, spread: (w.spread || 0) * 0.25 } : w;
@@ -517,11 +526,16 @@ export class Combat {
     }
     if (w.pump || w.bolt) { s.pump = w.pump ? 0.55 : 0.9; setTimeout(() => { this.sample(w.pump ? 'rack' : 'boltIn', b.x, b.y + 1.3, b.z, 0.5); if (w.pump && s.gun) { _b.set(-1, 0.4, 0).applyQuaternion(s.gunQ); this.fx.casing(s.gun.position.clone(), _b.multiplyScalar(2), 1); } }, w.pump ? 260 : 420); }
     const deMul = de ? 0.4 : 1;
+    s.shotAt = G.time; if (i === B.active && B.firstPerson) this.fpKick(s, w);
     s.recoil += w.recoil * deMul; s.shake += w.recoil * deMul * (i === B.active ? 1 : 0);
     const ap = w.aimProfile;
     if (ap) {
       s.bloom = Math.min(ap.bloomMax || 0.04, (s.bloom || 0) + (ap.bloomStep || 0.008) * deMul);
-      if (i === B.active) this.recoilKick = (this.recoilKick || 0) + (ap.kick || 0.014) * (s.aimHeld ? 0.72 : 1) * deMul;
+      if (i === B.active) {
+        this.recoilKick = (this.recoilKick || 0) + (ap.kick || 0.014) * (s.aimHeld ? 0.72 : 1) * deMul;
+        // (v1.5.0) and a little sideways, drifting right more often than left (more of it the longer you hold it down)
+        if (w.automatic) this.recoilYaw = (this.recoilYaw || 0) + (Math.random() - 0.38) * (ap.kick || 0.014) * 0.55 * (s.aimHeld ? 0.7 : 1) * deMul;
+      }
     }
     s.aimT = Math.max(s.aimT, 1.6);
     // everyone near runs (the police only come for a killing: wanted.js)
@@ -548,7 +562,7 @@ export class Combat {
       const vel = dir.clone().multiplyScalar(18.5).addScaledVector(UP, 5.2);
       this.projectiles.push({ kind: 'grenade', mesh: grp, led, pos: o.clone(), vel, fuse: w.fuse || 2.3, t: 0, radius: w.blastRadius || 9.5, dmg: w.damage || 240, shooter: i });
       G.audio?.play?.('swing', o.x, o.y, o.z, 0.35);
-      s.recoil += 0.14;
+      s.recoil += 0.14; s.shotAt = G.time; if (i === B.active && B.firstPerson) this.fpKick(s, w);
     } else {
       // RPG-7 rocket projectile with glowing orange flame cone
       const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 10), new THREE.MeshStandardNodeMaterial({ color: 0x2e3c24, roughness: 0.45, metalness: 0.4 }));
@@ -568,7 +582,7 @@ export class Combat {
       this.fx.puff(o, dir.clone().multiplyScalar(-3.2), [0.75, 0.72, 0.68], 0.85, 0.22, 1.4, 1.1);
       this.sample('rpg', o.x, o.y, o.z, w.fire?.gain ?? 1.0, 1);
       if (i === B.active) { G.haptics?.shot(w); this.recoilKick = (this.recoilKick || 0) + 0.055; }
-      s.recoil += w.recoil || 0.72; s.shake += 0.65;
+      s.recoil += w.recoil || 0.72; s.shake += 0.65; s.shotAt = G.time; if (i === B.active && B.firstPerson) this.fpKick(s, w);
       G.peds.disturb(b.x, b.z, 75, 'gun');
       if (i === B.active) G.events.emit('gunfire', { x: b.x, z: b.z });
     }
@@ -699,49 +713,126 @@ export class Combat {
     }
     G.peds?.disturb?.(pos.x, pos.z, 95, 'gun');
   }
-  // ---------------------------------------------------------------- Call of Duty First-Person Viewmodel Rigging (v0.84 / v0.85)
+  // ---------------------------------------------------------------- the gun in first person (v0.84; v1.5.0)
+  // (v1.5.0) Where it sits and how it moves, as in Call of Duty and Battlefield: brought up to the eye at the aim in
+  // the time the gun takes (a pistol quicker than a rifle, a scope slowest), and at full aim its sight's axis is the
+  // eye's (optics.js sightOf: the red dot, holo ring, chevron or crosshair is on the point of aim). It lags the view
+  // as you turn (and swings back), bobs with your steps in a figure of eight and tilts as you strafe; sprinting, it's
+  // carried canted across the chest (a pistol down at the side); each shot kicks it back and up on springs that
+  // settle, with a twist of yaw and roll that grows on full auto; a landing drops it and it bounces back; drawn, it
+  // comes up from below; reloading, it rolls over to the mag well and jolts as the mag comes out, goes in and the
+  // bolt's run; a bolt or pump between shots rocks it. All of it eases off at full aim but the kick.
   poseFirstPerson(i, dt) {
     const G = this.G, B = G.brothers, s = this.s[i], w = this.weapon(i);
     if (!w) { this.ensureGun(i, null); s.posed = false; this.fpArms?.hide(); return; }
     this.ensureGun(i, w.key);
     if (!s.gun) { this.fpArms?.hide(); return; }
-    const ab = B.cam.aimBlend || 0;
-    // Hide the 3D viewmodel while looking through (or zooming into) the optical sniper scope
-    if (B.scopeActive || (w.aimProfile?.scope && ab > 0.14)) { s.gun.visible = false; s.posed = false; this.fpArms?.hide(); return; }
-    s.gun.visible = true;
-    const cam = G.camera;
-    cam.updateMatrixWorld(true);
-    const sp = B.speedNow || 0, phase = B.actor[i]?.phase || 0;
-    const swayAmt = (1 - ab * 0.80) * (sp > 0.25 ? 1 : 0.20);
-    const swayX = Math.cos(phase) * 0.013 * swayAmt;
-    const swayY = Math.abs(Math.sin(phase)) * -0.011 * swayAmt + Math.sin(G.time * 1.8) * 0.0022 * (1 - ab * 0.6);
+    const V = s.vm ||= { key: null, draw: 1, sp: 0, spv: 0, lx: 0, lxv: 0, ly: 0, lyv: 0, ry: 0, ryv: 0, rp: 0, rpv: 0, rr: 0, rrv: 0, rz: 0, rzv: 0, kp: 0, kpv: 0, ky: 0, kyv: 0, kr: 0, krv: 0, tl: 0, tlv: 0, dy: 0, dyv: 0, relT: -1, yaw0: null, pitch0: null, px: null, py: 0, pz: 0, vy: 0 };
+    if (V.key !== w.key) { V.key = w.key; V.draw = 0; V.relT = -1; }
+    const abRaw = B.cam.aimBlend || 0, ab = abRaw * abRaw * (3 - 2 * abRaw);
+    // looking through the sniper's scope: the full-screen scope (hud.js) has the view; the gun's out of the way
+    if (B.scopeActive) { s.gun.visible = false; s.posed = false; this.fpArms?.hide(); return; }
+    s.gun.visible = true; lensMode(s.gun, true);
+    dt = Math.min(dt || 0.016, 0.05);
+    const cam = G.camera; cam.updateMatrixWorld(true);
+    LENS.zoom.value = Math.tan(cam.fov * Math.PI / 360) / Math.tan((B.cam.baseFov || 60) * Math.PI / 360);
+    LENS.glow.value = 0.45 + 0.55 * clamp(G.world?.day ?? 1, 0, 1);
+    const a = B.actor[i], me = B.b[i], sp = B.speedNow || 0, phase = a?.phase || 0, t = G.time;
     const isPistol = w.hold === 'pistol', isRpg = !!w.launcher, isGrenade = !!w.throwable, isSniper = !!w.aimProfile?.scope;
-    // CoD hip-fire offset (lower-right) smoothly blending to crisp eye-line ADS when holding Aim
-    const hipX = isRpg ? 0.25 : isGrenade ? 0.22 : isPistol ? 0.17 : isSniper ? 0.21 : 0.20;
-    const hipY = isRpg ? -0.16 : isGrenade ? -0.19 : isPistol ? -0.16 : isSniper ? -0.18 : -0.18;
-    const hipZ = isRpg ? -0.38 : isGrenade ? -0.34 : isPistol ? -0.38 : isSniper ? -0.44 : -0.42;
-    const adsX = isRpg ? 0.08 : isGrenade ? 0.12 : 0.0;
-    const adsY = isRpg ? -0.09 : isGrenade ? -0.14 : isPistol ? -0.082 : -0.096;
-    const adsZ = isRpg ? -0.32 : isGrenade ? -0.30 : isPistol ? -0.32 : -0.34;
-    const reloadDip = s.reloadT > 0 ? Math.sin(clamp(1 - s.reloadT / (w.reload || 1.5), 0, 1) * Math.PI) * 0.16 : 0;
-    const recZ = Math.min(0.11, s.recoil * 0.09);
-    const recPitch = Math.min(0.24, s.recoil * 0.28);
-    const lx = hipX + (adsX - hipX) * ab + swayX;
-    const ly = hipY + (adsY - hipY) * ab + swayY - reloadDip;
-    const lz = hipZ + (adsZ - hipZ) * ab + recZ;
-    // Transform from camera local space (+X right, +Y up, -Z forward) to world space; weapon bore is +Z so rotate Y by PI
+    const sight = sightOf(w);
+    // hip (lower right) and full aim
+    const hipX = isRpg ? 0.25 : isGrenade ? 0.22 : isPistol ? 0.165 : isSniper ? 0.155 : 0.19;
+    const hipY = isRpg ? -0.16 : isGrenade ? -0.19 : isPistol ? -0.15 : isSniper ? -0.165 : -0.17;
+    const hipZ = isRpg ? -0.38 : isGrenade ? -0.34 : isPistol ? -0.36 : isSniper ? -0.47 : -0.40;
+    let adsX, adsY, adsZ;
+    if (sight) { adsX = 0; adsY = -sight.axisY; adsZ = sight.lensZ - sight.er; }
+    else { adsX = isRpg ? 0.08 : isGrenade ? 0.12 : 0.0; adsY = isRpg ? -0.09 : isGrenade ? -0.14 : isPistol ? -0.082 : -0.096; adsZ = isRpg ? -0.32 : isGrenade ? -0.30 : isPistol ? -0.32 : -0.34; }
+    // how the view's turning (rad/s) and how he's moving: for the lag, the strafe tilt, landings
+    const yaw = B.cam.yaw, pitch = B.cam.pitch;
+    const dYaw = V.yaw0 == null ? 0 : angDiff(yaw, V.yaw0) / dt, dPitch = V.pitch0 == null ? 0 : (pitch - V.pitch0) / dt;
+    V.yaw0 = yaw; V.pitch0 = pitch;
+    let lat = 0, vy = 0;
+    if (V.px != null && Math.abs(me.x - V.px) + Math.abs(me.z - V.pz) < 3 && Math.abs(me.y - V.py) < 2) {
+      const lookYaw = yaw + Math.PI; lat = ((me.x - V.px) * -Math.sin(lookYaw) + (me.z - V.pz) * Math.cos(lookYaw)) / dt; vy = (me.y - V.py) / dt;
+    }
+    if (V.vy < -3.2 && vy > -0.8) V.dyv -= Math.min(0.9, -V.vy * 0.09);           // (landed: it drops, then bounces back)
+    else if (vy > 2.6 && V.vy < 1) V.dyv -= 0.22;                                 // (jumped)
+    V.px = me.x; V.py = me.y; V.pz = me.z; V.vy = vy;
+    // sprinting: carried across the chest, until he aims, fires or reloads
+    const sprint = !!a?.running && sp > 3.2 && abRaw < 0.15 && t - (s.shotAt ?? -9) > 0.3 && !(s.reloadT > 0) ? 1 : 0;
+    const free = 1 - ab * 0.85;
+    // the springs, stepped finely (stiff ones aren't stable at a long frame otherwise)
+    const lagY = clamp(dYaw * 0.016, -0.085, 0.085) * free, lagP = clamp(dPitch * 0.013, -0.065, 0.065) * free;
+    const tilt = clamp(-lat * 0.011, -0.075, 0.075) * (1 - ab * 0.7);
+    for (let n = Math.max(1, Math.ceil(dt / 0.0084)), h = dt / n; n > 0; n--) {
+      const S = (k, z, x, target) => { const v = x + 'v'; V[v] += (k * (target - V[x]) - 2 * z * Math.sqrt(k) * V[v]) * h; V[x] += V[v] * h; };
+      S(150, 0.62, 'ry', lagY); S(150, 0.62, 'rp', lagP); S(120, 0.8, 'tl', tilt); S(110, 0.95, 'sp', sprint);
+      S(170, 0.5, 'dy', 0);
+      S(380, 0.58, 'rz', 0); S(300, 0.55, 'kp', 0); S(260, 0.6, 'ky', 0); S(260, 0.6, 'kr', 0);
+    }
+    const spr = clamp(V.sp, 0, 1.15);
+    // steps: a figure of eight (bigger sprinting), barely there aimed; breathing at rest
+    const walkK = (sp > 0.25 ? 1 : 0.15) * free * (1 - spr * 0.4), runK = spr;
+    let x = Math.cos(phase) * 0.010 * walkK + Math.sin(phase) * 0.017 * runK;
+    let y = -Math.abs(Math.sin(phase)) * 0.009 * walkK - Math.abs(Math.cos(phase)) * 0.016 * runK;
+    let rollB = Math.sin(phase) * 0.012 * walkK + Math.sin(phase) * 0.05 * runK, yawB = Math.cos(phase) * 0.006 * walkK + Math.sin(phase) * 0.028 * runK;
+    x += Math.sin(t * 0.9) * 0.0018 * (1 - ab * 0.65); y += Math.sin(t * 1.7 + 0.6) * 0.0014 * (1 - ab * 0.65);
+    // the sprint carry
+    const SP = isPistol ? [-0.045, 0.005, 0.03, -0.36, 0.36, 0.26] : isRpg ? [0, -0.05, 0.05, -0.2, 0.15, 0.05] : isSniper ? [-0.02, -0.03, 0.03, -0.2, 0.3, 0.22] : [-0.035, -0.045, 0.05, -0.26, 0.68, 0.36];
+    x += SP[0] * spr; y += SP[1] * spr; let z = SP[2] * spr;
+    let rp = SP[3] * spr, ry = SP[4] * spr, rr = SP[5] * spr;
+    // drawn: up from below
+    V.draw = Math.min(1, V.draw + dt / 0.42);
+    const drawE = Math.pow(1 - V.draw, 2.2);
+    y -= drawE * 0.24; rp -= drawE * 0.95; rr += drawE * 0.35;
+    // reloading: rolled over to the mag well, jolting with each step of it
+    if (s.reloadT > 0 && w.reload) {
+      const el = w.reload - s.reloadT, rt = clamp(el / w.reload, 0, 1);
+      if (V.relT < 0 || el < V.relT) V.relT = 0;
+      for (const [cue, ct] of reloadCues(w)) if (ct > V.relT && ct <= el) {
+        if (/Out$/.test(cue)) { V.dyv -= 0.35; V.krv += 0.8; }
+        else if (/In$/.test(cue) || cue === 'shell') { V.dyv += 0.45; V.kpv += 0.9; }
+        else if (cue === 'rack') { V.rzv += 0.55; V.kpv += 1.6; V.krv -= 0.9; }
+        else { V.dyv -= 0.15; }
+      }
+      V.relT = el;
+      const env = smooth01(rt / 0.16) * (1 - smooth01((rt - 0.8) / 0.2)), kk = isPistol ? 0.8 : 1;
+      rr += env * 0.62 * kk; ry += env * 0.16; rp += env * 0.18; x -= env * 0.05; y -= env * 0.035; z += env * 0.025;
+    } else V.relT = -1;
+    // a bolt worked, a pump racked
+    if (s.pump > 0 && (w.bolt || w.pump)) {
+      const env = Math.sin(clamp(1 - s.pump / (w.pump ? 0.55 : 0.9), 0, 1) * Math.PI);
+      if (w.bolt) { rr += env * 0.32; rp += env * 0.08; y -= env * 0.025; x -= env * 0.01; } else { z += env * 0.035; rp += env * 0.05; }
+    }
+    // the shot: kicked back and up (springs), the turn's lag, the strafe tilt
+    z += V.rz; rp += V.kp * (1 - ab * 0.35) - V.rp; ry += V.ky + V.ry; rr += V.kr + rollB + V.tl; ry += yawB;
+    x -= V.ry * 0.12; y += V.rp * 0.10 + V.dy;
+    const lx = hipX + (adsX - hipX) * ab + x;
+    const ly = hipY + (adsY - hipY) * ab + y;
+    const lz = hipZ + (adsZ - hipZ) * ab + z;
+    // camera space (+X right, +Y up, -Z forward) to the world: turned in the camera's frame (pitch + muzzle up, yaw
+    // + muzzle left, roll + top to the left), then about Y by a half turn (the gun's bore is its +Z)
     const pos = _a.set(lx, ly, lz).applyMatrix4(cam.matrixWorld);
-    const qFlip = _q.setFromEuler(new THREE.Euler(recPitch - reloadDip * 1.4, Math.PI, reloadDip * 0.9, 'YXZ'));
-    s.gunQ.copy(cam.quaternion).multiply(qFlip);
+    _q.setFromEuler(_eul.set(rp, ry, rr, 'YXZ'));
+    s.gunQ.copy(cam.quaternion).multiply(_q).multiply(FLIP_Y);
     s.gun.position.copy(pos);
     s.gun.quaternion.copy(s.gunQ);
     s.gun.updateMatrixWorld(true);
     const mOff = w.muzzle || [0, 0, 0.25];
     s.muzzle.set(mOff[0] * w.scale, mOff[1] * w.scale, mOff[2] * w.scale).applyQuaternion(s.gunQ).add(s.gun.position);
-    s.posed = true; s.fpKeep = true;
+    s.posed = true; s.fpKeep = true; s.fpAds = ab; s.fpSprint = spr;
     // (v0.91) Cal's own arms holding it (fpArms.js): off until the pack's hands are calibrated to the grips (?fparms=1 to try)
     if (G.qaFpArms ??= /[?&]fparms=1/.test(globalThis.location?.search || '')) (this.fpArms ??= new FpArms(G)).pose(w, s, ab);
-    void dt;
+  }
+  // (v1.5.0) a shot's kick on the first-person gun: back, up, a twist (more of it on full auto, less aimed)
+  fpKick(s, w) {
+    const V = s.vm; if (!V) return;
+    const r = w.recoil || 0.2, ab = s.fpAds || 0, auto = w.automatic ? 1 : 0, run = clamp((this.G.time - (s.lastKickT ?? -9)) < 0.25 ? (s.kickRun || 0) + 1 : 0, 0, 12);
+    s.kickRun = run; s.lastKickT = this.G.time;
+    V.rzv += (0.35 + r * 1.9) * (1 - ab * 0.25);
+    V.kpv += (1.4 + r * 9) * (1 - ab * 0.45);
+    V.kyv += (Math.random() - 0.5) * (0.6 + r * 3) * (1 + run * 0.08 * auto) * (1 - ab * 0.5);
+    V.krv += (Math.random() - 0.45) * (0.8 + r * 3.5) * (1 - ab * 0.4);
   }
   // the first thing along o + t*d (t up to range): { kind: 'ped'|'car'|'wall'|'ground'|'none', t, p, n, ... }
   trace(o, d, range, shooter) {
