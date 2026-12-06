@@ -80,12 +80,39 @@ export class Flight {
         m.add(outer, core, glow); R.flames.push({ outer, core, glow });
       }
     }
+    // (v1.6.1) the jet's undercarriage: a nose leg and two main legs under the wings, each a strut, a drag brace and
+    // its wheels (the model has none: it sat on its belly). It folds up into the airframe once airborne and comes back
+    // down low on the approach (draw below)
+    if (type === 'jet') R.gear = this.makeGear(SPECS.jet.gear);
+    if (R.gear) m.add(R.gear.grp);
     // nav lights: red on the left wingtip, green on the right, white strobes, a red beacon (from the model's box)
     const b = new THREE.Box3().setFromObject(m), dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
     const wy = type === 'heli' ? b.max.y * 0.45 : b.min.y + (b.max.y - b.min.y) * 0.4, wx = type === 'heli' ? -1.5 : (b.min.x + b.max.x) / 2 - 0.4, zl = type === 'heli' ? -1.2 : b.min.z, zr = type === 'heli' ? 1.2 : b.max.z;
     R.lights = { port: dot(0xff2020, wx, wy, zl, 0.6), star: dot(0x20ff40, wx, wy, zr, 0.6), strobe: dot(0xffffff, wx - 0.2, wy, zl - 0.05, 1.4), strobe2: dot(0xffffff, wx - 0.2, wy, zr + 0.05, 1.4), beacon: dot(0xff3010, type === 'heli' ? -3.2 : b.min.x + 1, b.max.y * (type === 'heli' ? 0.7 : 1), 0, 1.1) };
     this.G.scene.add(m);
     return (this.obj[type] = R);
+  }
+  makeGear(H) {
+    const grp = new THREE.Group(), legs = [];
+    const metal = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.8, roughness: 0.35 }), dark = new THREE.MeshStandardMaterial({ color: 0x2b2d31, metalness: 0.5, roughness: 0.5 });
+    const tyre = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }), hubM = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.7, roughness: 0.4 });
+    const leg = (x, z, r, w, twin) => {
+      const g = new THREE.Group(); g.position.set(x, 0.32, z);
+      const len = H + 0.32 - r;
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, len, 10), metal); strut.position.y = -len / 2; g.add(strut);
+      const oleo = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, len * 0.35, 10), dark); oleo.position.y = -len * 0.25; g.add(oleo);
+      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, len * 0.8, 6), dark); brace.position.set(-0.28, -len * 0.42, 0); brace.rotation.z = -0.42; g.add(brace);
+      const wheel = new THREE.Group(); wheel.position.y = -len;
+      const tg = new THREE.CylinderGeometry(r, r, w, 18); tg.rotateX(Math.PI / 2);
+      const hg = new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 12); hg.rotateX(Math.PI / 2);
+      for (const dz of twin ? [-w * 0.6, w * 0.6] : [0]) { const t = new THREE.Mesh(tg, tyre), hb = new THREE.Mesh(hg, hubM); t.position.z = hb.position.z = dz; t.castShadow = true; wheel.add(t, hb); }
+      g.add(wheel); g.traverse(n => { if (n.isMesh) n.castShadow = true; });
+      grp.add(g); legs.push(g);
+    };
+    leg(4.6, 0, 0.27, 0.2, true);       // nose leg, twin wheels
+    leg(-1.6, -1.75, 0.38, 0.28, false); // mains under the wings
+    leg(-1.6, 1.75, 0.38, 0.28, false);
+    return { grp, legs, down: 1 };
   }
   // where each aircraft is when it isn't flying: on its stand, or where you left it
   spot(type) {
@@ -179,7 +206,7 @@ export class Flight {
     me.swimming = false;
     this.events.push({ kind: 'start' });
     const S = SPECS[type];
-    G.hud?.toast?.((type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle to full (afterburner at the top), back on the stick at 140 knots` : `${S.name}: throttle up, keep her straight, back on the stick at 55 knots`) + '. Exit up high bails out', 5);
+    G.hud?.toast?.((type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle up (afterburner at the top), back on the stick past 100 knots` : `${S.name}: throttle up, back on the stick past 47 knots`) + '. Exit up high bails out', 5);
     return true;
   }
   // stopped on the ground: out you get, beside it
@@ -236,7 +263,7 @@ export class Flight {
     const x = st.p.x - Math.sin(h) * side, z = st.p.z + Math.cos(h) * side;
     me.x = x; me.z = z; me.y = G.tiles.ground(x, z, st.p.y + 1) ?? st.p.y; me.heading = h + Math.PI / 2;
     const a = G.brothers.actor[G.brothers.active]; if (a) { a.visible = true; a.pose = 'walk'; a.x = me.x; a.y = me.y; a.z = me.z; }
-    if (!force) this.where[this.type] = { x: st.p.x, z: st.p.z, h, y: st.p.y, stand: false };
+    if (!force) this.where[this.type] = { x: st.p.x, z: st.p.z, h, y: st.p.y - (st.spec.gear || 0), stand: false };
     this.end();
   }
   end() {
@@ -274,11 +301,17 @@ export class Flight {
       const R = this.obj[t];
       if (!s || Math.hypot(cam.x - s.x, cam.z - s.z) > 1800) { if (R) R.m.visible = false; if (!s && nearAF) this.load(t); continue; }
       const o = this.objOf(t); if (!o) continue;
-      o.m.visible = true; o.m.position.set(s.x, s.y, s.z); o.m.rotation.set(0, -s.h, 0); this.idle(o, dt);
+      o.m.visible = true; o.m.position.set(s.x, s.y + (SPECS[t].gear || 0), s.z); o.m.rotation.set(0, -s.h, 0); this.idle(o, dt);
+      if (o.gear && o.gear.down < 1) this.gearTo(o, 1);
     }
     if (this.panel && (!this.atDesk() && !this.near())) this.closeShop();
   }
   // a parked aircraft: still, lights off
+  // the legs folding forward into the wells: swung up about their tops, and hidden once they're in
+  gearTo(R, d) {
+    const g = R.gear; g.down = d;
+    for (const L of g.legs) { L.rotation.z = (1 - d) * 1.5; L.visible = d > 0.02; }
+  }
   idle(R, dt) {
     for (const [d] of R.discs) d.material.opacity = 0;
     for (const f of R.flames) { f.outer.material.opacity = f.core.material.opacity = f.glow.material.opacity = 0; }
@@ -289,7 +322,9 @@ export class Flight {
   env() {
     if (this._env) return this._env;
     const T = this.G.tiles, HG = AF.hangar;
+    const set = () => this.G.hud?.menu?.settings?.flightModel || this.G.menu?.settings?.flightModel;
     return (this._env = {
+      get arcade() { return set() !== 'Realistic'; },   // (v1.6.1: arcade handling unless Realistic is chosen in the settings)
       ground: (x, z, y) => { const g = T.ground(x, z, y + 1); return g ?? T.terrain(x, z) ?? this._lastG ?? 0; },
       water: (x, z) => { const w = T.waterLevel?.(x, z); if (w == null) return null; const g = T.terrain(x, z); return g != null && w > g + 0.3 ? w : null; },
       // a building; or the hangar's shell (its arched roof and walls: you can taxi in through the open north end)
@@ -334,6 +369,11 @@ export class Flight {
     const G = this.G, st = this.st, R = this.obj[this.type]; if (!R) return;
     const m = R.m; m.visible = this.view !== 'cockpit';
     m.position.copy(st.p); m.quaternion.copy(st.q);
+    if (R.gear) {
+      // up once it's flying and climbing away; down when it's low and slow (or on the ground)
+      const agl = st.p.y - this.groundY, sp = st.v.length(), want = st.onGround || (agl < 45 && (sp < 95 || st.v.y < -1)) ? 1 : agl > 12 ? 0 : R.gear.down;
+      if (want !== R.gear.down) { const nd = clamp(R.gear.down + Math.sign(want - R.gear.down) * dt / 2.2, 0, 1); if ((nd === 0 || nd === 1) && nd !== R.gear.down) G.hud?.toast?.(nd ? 'Gear down' : 'Gear up', 1); this.gearTo(R, nd); }
+    }
     const r = st.rpm;
     if (this.type === 'heli') { if (R.spin) R.spin.rotation.y += dt * 40 * r; if (R.tail) R.tail.rotation.z += dt * 180 * r; }
     else if (R.spin) R.spin.rotation.x += dt * 90 * r;
