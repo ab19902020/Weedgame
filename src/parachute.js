@@ -152,7 +152,9 @@ export class Parachute {
       const o = this.open, s = 0.25 + 0.75 * (1 - (1 - o) ** 3);
       C.grp.visible = true; C.mat.opacity = 1; C.lines.material.opacity = 0.8;
       C.grp.scale.set(s, 0.6 + 0.4 * s, s);
-      C.grp.position.set(me.x - Math.sin(this.bank) * Math.sin(this.h) * LINES * 0.5, me.y + 1.5 + LINES * (0.4 + 0.6 * o) * Math.cos(this.bank), me.z + Math.sin(this.bank) * Math.cos(this.h) * LINES * 0.5);
+      // (the risers, LINES - 0.2 under the canopy as it's scaled, come down to his shoulders)
+      const up = 1.55 + (LINES - 0.2) * (0.6 + 0.4 * s);
+      C.grp.position.set(me.x - Math.sin(this.bank) * Math.sin(this.h) * up * 0.5, me.y + up * Math.cos(this.bank), me.z + Math.sin(this.bank) * Math.cos(this.h) * up * 0.5);
       C.grp.rotation.set(-this.bank, -this.h, 0.12, 'YXZ');
     } else if (this.drop) {
       // landed: the canopy collapses down behind him and is gone
