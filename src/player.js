@@ -47,7 +47,8 @@ export class Brothers {
     } else if (look.dx || look.dy) {
       // aiming (not locked): per-weapon sensitivity (ultra-fine when scoped on sniper 4x/8x)
       const aimNow = G.combat?.aiming?.(this.active), aw = aimNow ? G.combat.weapon(this.active) : null, ap = aw?.aimProfile;
-      const k = aimNow ? (ap ? (ap.scope && G.combat.scopeZoom === 2 ? (ap.sens2 || 0.11) : ap.sens) : (aw?.zoom ? 0.22 : 0.6)) : 1;
+      const A = G.aim || {}, mag = !!(ap?.scope || aw?.zoom);   // (v1.5.4: Settings › Aim & look, the ADS multipliers)
+      const k = aimNow ? (ap ? (ap.scope && G.combat.scopeZoom === 2 ? (ap.sens2 || 0.11) : ap.sens) : (aw?.zoom ? 0.22 : 0.6)) * (mag ? A.scope ?? 1 : A.ads ?? 1) : 1;
       // (aiming, the view can tip further up: at people on a bridge or up a bank)
       this.cam.yaw += look.dx * 0.0062 * k; this.cam.pitch = Math.max(me.vehicle ? -0.25 : SKY_PITCH, Math.min(G.shipment?.active ? 1.38 : 1.1, this.cam.pitch + look.dy * 0.0045 * k)); this.cam.lastUser = G.time;
     }

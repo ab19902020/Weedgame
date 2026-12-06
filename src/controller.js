@@ -23,6 +23,7 @@
 //             D-pad the arrow keys, Options leaves
 // Rumble and the DualSense's triggers: haptics.js.
 import { stationFromStick } from './radio.js';
+import { aimFrom, stickCurve, deadzone } from './aimSettings.js';
 
 const X = 0, O = 1, SQ = 2, TRI = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, SHARE = 8, OPT = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, PS = 16, PAD = 17;
 const dz = x => Math.sign(x) * Math.max(0, Math.abs(x) - 0.14) / 0.86;
@@ -103,12 +104,14 @@ export class Controller {
     // the right stick turns the view on a curve: fine near the middle, full speed at the edge; aiming (L2), a steeper
     // curve so the crosshair can be laid on someone precisely (player.js slows it further while aiming)
     // Held hard over for a moment, the turn speeds up (by up to 60%), so swinging round to someone behind is quick.
-    const ex = !car && buttons[L2] ? 2.2 : 1.5, cv = x => Math.sign(x) * Math.pow(Math.abs(x), ex);
+    // (v1.5.4) Settings › Aim & look (aimSettings.js): the deadzone, the response curve, horizontal and vertical
+    // sensitivity and invert, as a console shooter's
+    const A = G.aim || aimFrom(), aimingNow = !car && buttons[L2], look = n => stickCurve(deadzone(pad?.axes[n] || 0, A.dead), A.curve, aimingNow);
     // (v1.4.8) on a dirt bike the right stick is the rider's weight (below), not the view: the camera follows the bike
     const bike = car && G.traffic?.byId?.get(G.brothers?.me?.vehicle)?.model === 'dirtbike';
-    this.edgeT = Math.abs(axis(2)) > 0.92 ? (this.edgeT || 0) + dt : 0;
+    this.edgeT = Math.abs(look(2)) > 0.92 ? (this.edgeT || 0) + dt : 0;
     const boost = 1 + Math.min(0.6, Math.max(0, this.edgeT - 0.25) * 2);
-    if (!bike) { I.look.dx += cv(axis(2)) * dt * 260 * boost; I.look.dy += cv(axis(3)) * dt * 200; }
+    if (!bike) { I.look.dx += look(2) * dt * 260 * boost * A.padH; I.look.dy += look(3) * dt * 200 * A.padV * (A.invert ? -1 : 1); }
     // (Triangle at a customs garage, stopped in your car: drive in, garage.js)
     if (tap(TRI) && car && G.garage?.at && !G.garage.open) { G.garage.enter(); this.previous = buttons; return; }
     if (tap(TRI)) {

@@ -1,3 +1,4 @@
+import { AIM_DEFAULTS, AIM_SLIDERS, AIM_CURVES, aimFrom } from './aimSettings.js';
 const key='green-county-interface-v1';
 const choices={
   orientation:['Minimap orientation','Heading up','North up'],
@@ -75,6 +76,27 @@ export class GameMenu {
       select.value=values.includes(this.settings[id])?this.settings[id]:values[0];
       select.onchange=()=>{this.settings[id]=select.value;this.apply();try{localStorage.setItem(key,JSON.stringify(this.settings));}catch{}};
     }
+    // (v1.5.4) Aim & look: sliders as a console shooter's (aimSettings.js), the response curve, invert, and a reset
+    const aimHead=document.createElement('h3'); aimHead.textContent='Aim & look'; aimHead.className='prefHead'; prefs.append(aimHead);
+    const save=()=>{this.apply();try{localStorage.setItem(key,JSON.stringify(this.settings));}catch{}};
+    const sliders=[];
+    for(const [id,label,min,max,step,fmt] of AIM_SLIDERS){
+      const field=document.createElement('label'); field.className='prefSlider';
+      const r=document.createElement('input'); r.type='range'; r.min=min; r.max=max; r.step=step;
+      const out=document.createElement('output');
+      const set=v=>{r.value=v;out.textContent=fmt(+v);};
+      set(this.settings[id]??AIM_DEFAULTS[id]);
+      r.oninput=()=>{out.textContent=fmt(+r.value);this.settings[id]=+r.value;save();};
+      const box=document.createElement('span'); box.append(r,out); field.append(label,box); prefs.append(field);
+      sliders.push([id,set]);
+    }
+    const pick=(id,label,values,from,to)=>{const field=document.createElement('label'), sel=document.createElement('select');
+      values.forEach(v=>sel.add(new Option(v,v))); sel.value=from(); sel.onchange=()=>{to(sel.value);save();}; field.append(label,sel); prefs.append(field); return sel;};
+    const curveSel=pick('curve','Stick response curve',AIM_CURVES,()=>this.settings.curve||AIM_DEFAULTS.curve,v=>this.settings.curve=v);
+    const invSel=pick('invert','Invert look (vertical)',['Off','On'],()=>this.settings.invert==='On'?'On':'Off',v=>this.settings.invert=v);
+    const reset=document.createElement('button'); reset.textContent='Reset aim & look to defaults';
+    reset.onclick=()=>{for(const [id,set] of sliders){delete this.settings[id];set(AIM_DEFAULTS[id]);} delete this.settings.curve; delete this.settings.invert; curveSel.value=AIM_DEFAULTS.curve; invSel.value='Off'; save();};
+    prefs.append(reset);
     const credits = document.createElement('a');
     credits.textContent = 'Sound recording credits';
     credits.href = 'sfx/CREDITS.txt';
@@ -115,6 +137,7 @@ export class GameMenu {
     this.apply();this.open();
   }
   apply(){
+    { const G=this.hud.G; G.aim=aimFrom(this.settings); if(G.input)G.input.aim=G.aim; }   // (v1.5.4: Aim & look)
     this.hud.nav.colour=({Amber:'#ffbd4a',Blue:'#79bdff'})[this.settings.colour] || '#5df4c2';
     document.documentElement.style.setProperty('--mini-size',({Compact:'112px',Large:'174px'})[this.settings.size] || '150px');
     document.documentElement.style.setProperty('--u',({Large:'1.18',Compact:'.84'})[this.settings.buttons] || '1');

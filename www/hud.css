@@ -1007,3 +1007,8 @@ body.padMode #sniperScope .scZoomBtn,body.padMode #sniperScope .scBreathBtn{disp
 #mxHud .mxSpeed b { position: absolute; top: 10px; width: 3px; height: 11px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 6px #000; border-radius: 2px; }
 #mxHud .mxSpeed.ok b { box-shadow: 0 0 8px #7dffb0; }
 #reticle.fpo .c,#reticle.fpo .t,#reticle.fpo .sgRing,#reticle.fpo .op{display:none!important}
+/* (v1.5.4) Settings › Aim & look */
+.preferences .prefHead{margin:10px 0 2px;font:700 12px system-ui;letter-spacing:2px;text-transform:uppercase;color:#cbb78d}
+.preferences .prefSlider span{display:flex;align-items:center;gap:8px;min-width:46%}
+.preferences .prefSlider input[type=range]{flex:1;accent-color:#cbb78d;min-width:110px}
+.preferences .prefSlider output{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;color:#fff1d3}

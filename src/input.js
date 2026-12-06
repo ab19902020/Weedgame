@@ -83,13 +83,14 @@ export class Input {
       e.preventDefault(); this.pedalAt(e.clientX, e.clientY);
     } else if (e.pointerId === this.lookId) {
       e.preventDefault();
-      this.look.dx += e.clientX - this.lx; this.look.dy += e.clientY - this.ly;
+      const A = this.aim || {}, k = A.touch ?? 1;   // (v1.5.4: Settings › Aim & look, aimSettings.js)
+      this.look.dx += (e.clientX - this.lx) * k; this.look.dy += (e.clientY - this.ly) * k * (A.invert ? -1 : 1);
       this.lx = e.clientX; this.ly = e.clientY; this.lastLook = performance.now();
     } else if (this.btnLook && e.pointerId === this.btnLook.id) {
       // a thumb sliding on Fire or Aim (bindButton, bindAim): past 9 px it turns the view
       const L = this.btnLook;
       if (!L.live && Math.hypot(e.clientX - L.x0, e.clientY - L.y0) > 9) { L.live = true; L.x = e.clientX; L.y = e.clientY; }
-      if (L.live) { this.look.dx += e.clientX - L.x; this.look.dy += e.clientY - L.y; L.x = e.clientX; L.y = e.clientY; this.lastLook = performance.now(); }
+      if (L.live) { const A = this.aim || {}, k = A.touch ?? 1; this.look.dx += (e.clientX - L.x) * k; this.look.dy += (e.clientY - L.y) * k * (A.invert ? -1 : 1); L.x = e.clientX; L.y = e.clientY; this.lastLook = performance.now(); }
     }
   }
   up(e) {
