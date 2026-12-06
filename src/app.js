@@ -351,7 +351,7 @@ G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the cont
 G.heli = new Heli(G);                   // (v1.5.3) police air support from three stars; the air ambulance now and then (heli.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
-G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); if (G.parachute?.state === 'canopy') G.parachute.poseArms(slot, a, slot.arms); return r; };
+G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); if (G.parachute?.state || G.parachute?.drop) G.parachute.rig(slot, a, slot.arms); return r; };
 // Cal's own car is a Range Rover (very old saves had a hatch under this id). A save from the two-brother game keeps
 // Leon's white one and his road bike, now Cal's too
 const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
