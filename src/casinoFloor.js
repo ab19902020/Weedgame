@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import * as SFX from './casinoAudio.js';
 import {CasinoSession,GAMES,RED,label,STAKE,STAKES,total} from './casinoGames.js';
 
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas'), panel=$('panel'), games=$('games');
@@ -14,7 +16,8 @@ let renderer,layout,station=null,playing=null,view=null,bet='Red',stake=STAKE,re
 // (v1.5.8) where Cal stands (his feet), how the camera looks (pitch), first or third person (from the game: ?view=tp),
 // and Cal himself for the third-person view (www/characters/cal.glb, his own idle, walk, run, sprint)
 const me=new THREE.Vector3(0,0,17.6),Q=new URLSearchParams(location.search);
-let pitch=0,third=Q.get('view')==='tp',sprint=false,cal=null,mixer=null,acts={},curAct=null,facing=Math.PI,speedNow=0,camPos=null,navT=0,padSeen=false;
+const savedView=(()=>{try{return localStorage.getItem('kilnView');}catch(e){return null;}})();
+let pitch=0,third=(savedView||'tp')==='tp',sprint=false,cal=null,mixer=null,acts={},curAct=null,facing=Math.PI,speedNow=0,camPos=null,navT=0,padSeen=false;
 const history=[],seen=new Set();
 const SLOTS=['prism','corsair','lunar','orchard'],CABS=[...SLOTS,'draw'];
 const rules={roulette:'Single zero. Red, black, odd and even pay evens; a single number pays 35 to 1.',
@@ -47,7 +50,7 @@ function purse(value,force){
 }
 function leave(){if(playing){closeTable();return;}if(window.parent!==window)window.parent.postMessage('kiln-exit',location.origin);else{me.set(0,0,18.5);yaw=0;}}
 $('exit').onclick=leave;
-function closeTable(){if(session.round){session.finish(0,'Left table');}playing=null;view=null;reveal=true;panel.close();camPos=null;held.clear();purse(session.credits);}
+function closeTable(){SFX.click();if(session.round){session.finish(0,'Left table');}playing=null;view=null;reveal=true;panel.close();camPos=null;held.clear();purse(session.credits);}
 panel.addEventListener('cancel',e=>{e.preventDefault();closeTable();});
 
 // --- cards ------------------------------------------------------------------------------------------------------------
@@ -69,7 +72,13 @@ function hand(title,list,{hide=[],totalText=null,hold=false}={}){
   return h;
 }
 const bjTotal=cs=>total(cs),bacVal=c=>{const r=c%13+2;return r===14?1:Math.min(r,10)%10;},bacTotal=cs=>cs.reduce((s,c)=>s+bacVal(c),0)%10;
-function act(a){view=session.action(a);if(view?.done)purse(session.credits);draw();}
+function act(a){SFX.click();const before=view?.player?.length||0;view=session.action(a);if((view?.player?.length||0)>before)SFX.card();if(view?.done){purse(session.credits);outcome(view);}draw();}
+// (v1.6.1) how a round ended: a sound, and on the slots a shower of coins and a banner for a big one
+function outcome(r){if(!r)return;const m=r.payout/(r.stake||1);if(r.payout>r.stake){SFX.win(m);if(SLOTS.includes(playing)||playing==='draw')setTimeout(()=>coins(m),60);}else if(r.payout>0)SFX.push();else SFX.lose();}
+function coins(m){const box=document.createElement('div');box.className='coins';const n=m>=20?70:m>=5?40:18;
+  for(let i=0;i<n;i++){const c=document.createElement('i');c.style.left=(Math.random()*100)+'%';c.style.animationDelay=(Math.random()*(m>=5?1.4:.8))+'s';c.style.setProperty('--dx',(Math.random()*80-40)+'px');c.style.setProperty('--r',(Math.random()*720-360)+'deg');box.append(c);}
+  if(m>=5){const b=document.createElement('b');b.className='bigwin'+(m>=20?' mega':'');b.textContent=m>=20?'MEGA WIN':'BIG WIN';box.append(b);}
+  panel.append(box);setTimeout(()=>box.remove(),3200);}
 
 // --- roulette -----------------------------------------------------------------------------------------------------------
 function rouletteWheel(parent,number,spin){
@@ -90,16 +99,19 @@ function rouletteBoard(parent,result){
 
 // --- slots ----------------------------------------------------------------------------------------------------------------
 function reels(parent,kind,picks,spin){
-  const box=node('div',null,'reels payline',parent),syms=REELS[kind];
+  // (v1.6.1) a window of three rows on each reel, the middle row on the payline; spinning, a blurred strip that runs
+  // long and settles with a little bounce, the reels stopping left to right
+  const box=node('div',null,'reels payline',parent),syms=REELS[kind],L=syms.length;
   picks.forEach((p,i)=>{
     const reel=node('div',null,'reel'+(spin?' spin':''),box),strip=node('div',null,'strip',reel);
-    const list=spin?[...Array.from({length:14+i*5},(_,k)=>syms[(k*3+i*7+p.length)%syms.length]),p]:[p];
-    for(const s of list){const sy=node('div',null,'sym',strip);node('i',SYM[s]||s,null,sy);node('small',s,null,sy);}
-    if(spin){strip.style.setProperty('--end',-(list.length-1)/list.length*100+'%');strip.style.setProperty('--t',(1.0+i*.32)+'s');}
+    const at=Math.max(0,syms.indexOf(p)),above=syms[(at+L-1)%L],below=syms[(at+1)%L];
+    const list=spin?[...Array.from({length:18+i*7},(_,k)=>syms[(k*3+i*7+p.length)%L]),above,p,below]:[above,p,below];
+    list.forEach((s,k)=>{const sy=node('div',null,'sym'+(k===list.length-2?' mid':''),strip);node('i',SYM[s]||s,null,sy);node('small',s,null,sy);});
+    strip.style.setProperty('--n',list.length);
+    if(spin){strip.style.setProperty('--end',-(list.length-3)/list.length*100+'%');strip.style.setProperty('--t',(1.0+i*.32)+'s');}
   });
   return box;
 }
-
 // --- the panel ------------------------------------------------------------------------------------------------------------
 function draw(){
   games.replaceChildren();
@@ -150,7 +162,7 @@ function draw(){
   }
   if(!session.round&&reveal){
     const st=node('div',null,'stakes');node('small','Stake',null,st);
-    for(const v of STAKES){const c=button(String(v),()=>{stake=v;draw();},st,'chip');c.dataset.v=v;c.setAttribute('aria-pressed',String(stake===v));c.disabled=v>session.credits;c.setAttribute('aria-label',v+' chips');}
+    for(const v of STAKES){const c=button(String(v),()=>{stake=v;SFX.chip(2);draw();},st,'chip');c.dataset.v=v;c.setAttribute('aria-pressed',String(stake===v));c.disabled=v>session.credits;c.setAttribute('aria-label',v+' chips');}
   }
   const line=node('div',null,'buttons');
   if(!reveal){button(playing==='roulette'?'No more bets…':'Spinning…',null,line).disabled=true;}
@@ -169,12 +181,13 @@ function draw(){
 }
 function start(){
   const before=session.credits,r=session.start(playing,bet,stake);if(!r)return;
-  seen.clear();view=r;purse(before-stake);
+  seen.clear();view=r;purse(before-stake);SFX.chip(Math.ceil(stake/20));
+  if(SLOTS.includes(playing))SFX.reelSpin([1.0,1.32,1.64]);else if(playing==='roulette')SFX.roulette(3.0);else{SFX.card();setTimeout(SFX.card,140);setTimeout(SFX.card,280);}
   if(playing==='roulette'||SLOTS.includes(playing)){
     reveal=false;draw();
     if(playing==='roulette'){const w=nearestWheel();if(w)spinning={wheel:w,at:performance.now()};}
-    setTimeout(()=>{if(view!==r)return;reveal=true;if(playing==='roulette')history.unshift(Number(r.message.split(' ')[0]));purse(session.credits);draw();},playing==='roulette'?3100:1800);
-  }else{if(r.done)purse(session.credits);draw();}
+    setTimeout(()=>{if(view!==r)return;reveal=true;if(playing==='roulette')history.unshift(Number(r.message.split(' ')[0]));purse(session.credits);draw();outcome(r);},playing==='roulette'?3100:1800);
+  }else{if(r.done){purse(session.credits);outcome(r);}draw();}
 }
 // seated: above your stool, looking at the felt (or the screen), the table framed in the room left by the panel
 function seat(st){
@@ -188,7 +201,7 @@ function seat(st){
   yaw=yw;camera.rotation.set(pt,yw,0,'YXZ');
 }
 function nearestWheel(){let best=null,d=1e9;const v=new THREE.Vector3();for(const w of wheels){w.getWorldPosition(v);const k=v.distanceTo(camera.position);if(k<d){d=k;best=w;}}return best;}
-function use(){if(!station||playing)return;
+function use(){if(!station||playing)return;SFX.click();
   if(station.kind==='exit'){leave();return;}
   playing=station.kind;bet=playing==='baccarat'?'Player':'Red';view=null;reveal=true;held.clear();seen.clear();
   panel.showModal();draw();seat(station);
@@ -197,9 +210,19 @@ $('use').onclick=use;
 for(const b of document.querySelectorAll('[data-m]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.add(b.dataset.m);};b.onlostpointercapture=()=>held.delete(b.dataset.m);
 }
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
-canvas.onpointermove=e=>{if(drag!==null){yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(-1.1,Math.min(1.1,pitch-(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY];}};
-canvas.onlostpointercapture=()=>{drag=null;};
+// (v1.6.1) touch: the left third of the screen is a stick that appears where the thumb lands, the rest drags the view
+const joy={id:null,ox:0,oy:0,x:0,y:0},joyEl=document.createElement('div');joyEl.id='joy';joyEl.innerHTML='<i></i>';joyEl.hidden=true;document.body.append(joyEl);
+canvas.onpointerdown=e=>{
+  if(!playing&&e.pointerType!=='mouse'&&e.clientX<innerWidth*.38&&joy.id===null){canvas.setPointerCapture(e.pointerId);joy.id=e.pointerId;joy.ox=e.clientX;joy.oy=e.clientY;joy.x=joy.y=0;joyEl.hidden=false;joyEl.style.left=e.clientX+'px';joyEl.style.top=e.clientY+'px';joyEl.firstChild.style.transform='';return;}
+  canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,e.pointerId];};
+canvas.addEventListener('pointermove',e=>{if(e.pointerId!==joy.id)return;let dx=e.clientX-joy.ox,dy=e.clientY-joy.oy;const r=Math.hypot(dx,dy),R=56;if(r>R){dx*=R/r;dy*=R/r;}joy.x=dx/R;joy.y=dy/R;joyEl.firstChild.style.transform=`translate(${dx}px,${dy}px)`;});
+canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;joyEl.hidden=true;}});
+canvas.onpointermove=e=>{if(e.pointerId===joy.id)return;if(drag!==null){yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(-1.1,Math.min(1.1,pitch-(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY,e.pointerId];}};
+canvas.onlostpointercapture=e=>{if(drag&&(drag[2]===undefined||drag[2]===e.pointerId))drag=null;};
+// (v1.6.1) the view button: first or third person, on screen for touch
+const vb=document.createElement('button');vb.id='viewBtn';document.querySelector('header .right').prepend(vb);vb.onclick=()=>toggleView();
+function viewBtn(){vb.textContent=third?'👁 First person':'👁 Third person';}viewBtn();
+for(const ev of ['pointerdown','keydown','touchstart'])window.addEventListener(ev,()=>SFX.unlock(),{capture:true,passive:true});
 const keys={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'left',KeyD:'right',ArrowLeft:'turnLeft',ArrowRight:'turnRight',ShiftLeft:'run',ShiftRight:'run'};
 window.onkeydown=e=>{if(playing)return;if(keys[e.code]){e.preventDefault();held.add(keys[e.code]);}
   if(!e.repeat&&(e.code==='KeyE'||e.code==='Enter')){e.preventDefault();use();}if(!e.repeat&&(e.code==='KeyV'||e.code==='KeyC'))toggleView();if(e.code==='Escape')leave();};
@@ -213,7 +236,7 @@ function readPad(){
   if(!gp){try{gp=pick(navigator.getGamepads?.());}catch(e){}}
   return gp;
 }
-function toggleView(){third=!third;if(cal)cal.visible=third&&!playing;try{window.parent.postMessage({kilnView:third?'tp':'fp'},location.origin);}catch(e){}prompt(station);}
+function toggleView(){third=!third;try{localStorage.setItem('kilnView',third?'tp':'fp');}catch(e){}viewBtn();if(cal)cal.visible=third&&!playing;try{window.parent.postMessage({kilnView:third?'tp':'fp'},location.origin);}catch(e){}prompt(station);}
 // at a table: the stick or the D-pad moves between the buttons on the panel, the nearest one that way
 function nav(dx,dy){
   const items=[...games.querySelectorAll('button:not(:disabled)')];if(!items.length)return;
@@ -230,6 +253,7 @@ function frame(t){
   const dt=Math.min(.05,(t-last)/1000);last=t;
   const gp=readPad(),dz=v=>Math.abs(v)>.17?Math.sign(v)*(Math.abs(v)-.17)/.83:0,axis=i=>dz(gp?.axes[i]||0);
   const buttons=gp?gp.buttons.map(b=>b.pressed):[],tap=i=>buttons[i]&&!lastButtons[i];
+  if(gp&&buttons.some(Boolean))SFX.unlock();
   if(gp&&!padSeen&&(buttons.some(Boolean)||gp.axes.some(a=>Math.abs(a)>.4))){padSeen=true;document.body.classList.add('pad');prompt(station);}
   if(playing){
     // Cross presses, Circle / Options stand up, Triangle / R2 spin or deal (the main button), Square the other one
@@ -251,9 +275,9 @@ function frame(t){
     // the left stick walks (pushed right over, a run; L3 or Shift, a sprint), the right stick looks, Cross sits down,
     // the touchpad (or Share, V) swaps first and third person, Options leaves
     if(tap(10))sprint=!sprint;
-    if(tap(17)||tap(8)||tap(11))toggleView();
+    if(tap(17)||tap(8)||tap(11)||tap(3)||tap(13))toggleView();
     if(tap(9)){leave();lastButtons=buttons;return;}
-    let ahead=Number(held.has('forward'))-Number(held.has('back'))-axis(1),right=Number(held.has('right'))-Number(held.has('left'))+axis(0);
+    let ahead=Number(held.has('forward'))-Number(held.has('back'))-axis(1)-joy.y,right=Number(held.has('right'))-Number(held.has('left'))+axis(0)+joy.x;
     const mag=Math.min(1,Math.hypot(ahead,right));
     if(mag<.1)sprint=false;
     yaw+=dt*2.25*(Number(held.has('turnLeft'))-Number(held.has('turnRight')));
@@ -266,12 +290,14 @@ function frame(t){
     if(walkable(x,me.z))me.x=x;if(walkable(me.x,z))me.z=z;
     if(mag>.1){const f=Math.atan2(mx,mz);facing+=Math.atan2(Math.sin(f-facing),Math.cos(f-facing))*Math.min(1,dt*10);}
     place(dt,mag>.1);
+    if(mag>.1){stepT-=dt*speedNow;if(stepT<=0){stepT=.78;SFX.footstep();}}
     let best=1.85;station=null;
     for(const s of layout.stations){const d=Math.hypot(s.x-me.x,s.z-me.z);if(d<best){best=d;station=s;}}
     if(station!==lastStation){lastStation=station;prompt(station);}
     if(tap(0))use();
   }
   if(mixer)mixer.update(dt);
+  updateGuests(dt);
   lastButtons=buttons;animate(t,dt);composer.render();
 }
 // the camera: at his eyes (first person, a gentle step bob) or behind and above his shoulder (third person, pulled
@@ -312,14 +338,83 @@ async function loadCal(){
     cal.visible=third&&!playing;scene.add(cal);
   }catch(e){console.warn('Cal for the third-person view',e);}
 }
-let bob=0;
+let bob=0,stepT=0;
+// ---------------------------------------------------------------------------------------------------------------------
+// (v1.6.1) guests: people on the floor. Some stand at the slots and the tables playing (they step away when you come
+// to that seat), the rest stroll between them. Three of the game's townsfolk, cloned, each at their own height.
+const guests=[];
+function lineClear(ax,az,bx,bz){const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.4);for(let i=1;i<=n;i++){const k=i/n;if(!walkable(ax+(bx-ax)*k,az+(bz-az)*k))return false;}return true;}
+function faceStation(s){let best=null,bd=9;for(const [a,b,hw,hd] of layout.obstacles){const dx=Math.max(Math.abs(s.x-a)-hw,0),dz=Math.max(Math.abs(s.z-b)-hd,0),d=Math.hypot(dx,dz);if(d<bd){bd=d;best=[a,b,hw,hd];}}
+  if(!best)return 0;const [a,b,hw,hd]=best,px=Math.max(a-hw,Math.min(a+hw,s.x)),pz=Math.max(b-hd,Math.min(b+hd,s.z));return Math.atan2(px-s.x,pz-s.z);}
+function freeStation(){const list=layout.stations.filter(s=>s.kind!=='exit'&&!guests.some(g=>g.st===s)&&Math.hypot(s.x-me.x,s.z-me.z)>3);return list[Math.floor(Math.random()*list.length)];}
+function walkTo(g,x,z){g.tx=x;g.tz=z;g.mode='walk';}
+function wander(g){
+  for(let i=0;i<14;i++){
+    if(Math.random()<.5){const s=freeStation();if(s&&lineClear(g.x,g.z,s.x,s.z)){g.st=s;walkTo(g,s.x,s.z);return;}}
+    const x=(Math.random()*2-1)*28,z=(Math.random()*2-1)*18;if(walkable(x,z)&&lineClear(g.x,g.z,x,z)&&Math.hypot(x-g.x,z-g.z)>4){g.st=null;walkTo(g,x,z);return;}
+  }
+  g.mode='idle';g.t=2;
+}
+async function loadGuests(){
+  try{
+    const L=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const src=(await Promise.all(['casual','woman','sophia'].map(n=>L.loadAsync('characters/'+n+'.glb').catch(()=>null)))).filter(Boolean);
+    if(!src.length)return;
+    for(const g of src)for(const c of g.animations)if(c.name==='walk')for(const tr of c.tracks)if(/\.position$/.test(tr.name)&&/hips|root|pelvis/i.test(tr.name)){const v=tr.values;for(let i=0;i<v.length;i+=3){v[i]=v[0];v[i+2]=v[2];}}
+    const N=matchMedia('(pointer:coarse)').matches?12:16;
+    for(let i=0;i<N;i++){
+      const S=src[i%src.length],o=SkeletonUtils.clone(S.scene);
+      o.traverse(m=>{if(m.isMesh){m.frustumCulled=false;if(m.material)m.material.envMapIntensity=.6;}});
+      // the townsfolk are coloured from an 8 x 1 palette (skin, hair, top, trousers, shoes, eyes, trim): dressed for a night out
+      if(S!==src[2]||src.length<3){const SK=[0xf1c6a8,0xd9a07c,0xb47a56,0x8a5636,0x5e3a24],HA=[0x1a1410,0x3b2618,0x7a5230,0xc9a36a,0x6b6b6b],TOP=[0x1c1c22,0x7a1222,0xe8e2d6,0x1e2c4c,0x2e4a3a,0x5a2a5e,0xb08a3c],LEG=[0x15151a,0x24242c,0x2b2b38,0x3a2c22];
+        const pk=a=>a[Math.floor(Math.random()*a.length)],cols=[pk(SK),pk(HA),pk(TOP),pk(LEG),pk([0x111111,0x2a1a12,0xdddddd]),0x2a1c12,0xc9a35a,0x808080],d=new Uint8Array(32);
+        cols.forEach((c,k)=>{d[k*4]=c>>16&255;d[k*4+1]=c>>8&255;d[k*4+2]=c&255;d[k*4+3]=255;});
+        const t=new THREE.DataTexture(d,8,1,THREE.RGBAFormat);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=t.minFilter=THREE.NearestFilter;t.needsUpdate=true;
+        o.traverse(m=>{if(m.isMesh&&m.material?.map){m.material=m.material.clone();m.material.map=t;}});}
+      const box=new THREE.Box3().setFromObject(o),h=box.max.y-box.min.y||1.75;o.scale.setScalar((1.66+Math.random()*.2)/h);
+      const mixer=new THREE.AnimationMixer(o),acts={};
+      for(const c of S.animations)if(/^(idle|walk|guard)$/.test(c.name))acts[c.name]=mixer.clipAction(c);
+      const g={o,mixer,acts,cur:null,x:0,z:0,face:0,mode:'idle',t:Math.random()*3,st:null,tx:0,tz:0,sp:1.15+Math.random()*.3};
+      // half of them start at a game, the rest somewhere on the carpet
+      const s=i%2===0?freeStation():null;
+      if(s){g.st=s;g.x=s.x;g.z=s.z;g.mode='play';g.t=8+Math.random()*25;g.face=faceStation(s);}
+      else{for(let k=0;k<30;k++){const x=(Math.random()*2-1)*27,z=(Math.random()*2-1)*16;if(walkable(x,z)){g.x=x;g.z=z;break;}}g.face=Math.random()*6.28;}
+      mixer.timeScale=.9+Math.random()*.2;mixer.update(Math.random()*4);
+      scene.add(o);guests.push(g);
+    }
+  }catch(e){console.warn('Casino guests',e);}
+}
+function guestAct(g,name){const a=g.acts[name]||g.acts.idle;if(!a||g.cur===a)return;a.reset().play();if(g.cur)g.cur.crossFadeTo(a,.3,false);g.cur=a;}
+function updateGuests(dt){
+  for(const g of guests){
+    const dMe=Math.hypot(g.x-me.x,g.z-me.z);
+    if(g.mode==='play'||g.mode==='idle'){
+      g.t-=dt;
+      // you've come for this seat: they pick up their chips and go
+      if(g.mode==='play'&&(dMe<1.1||(playing&&station===g.st)))g.t=0;
+      if(g.t<=0)wander(g);
+      guestAct(g,'idle');
+    }else{
+      const dx=g.tx-g.x,dz=g.tz-g.z,d=Math.hypot(dx,dz);
+      if(d<.12){if(g.st){g.mode='play';g.t=10+Math.random()*30;}else{g.mode='idle';g.t=1.5+Math.random()*4;}}
+      else{
+        // wait for you to pass rather than walk through you
+        const block=dMe<.85&&((me.x-g.x)*dx+(me.z-g.z)*dz)>0;
+        if(block){guestAct(g,'idle');}
+        else{const k=Math.min(d,g.sp*dt)/d;g.x+=dx*k;g.z+=dz*k;g.face+=Math.atan2(Math.sin(Math.atan2(dx,dz)-g.face),Math.cos(Math.atan2(dx,dz)-g.face))*Math.min(1,dt*7);guestAct(g,'walk');if(g.acts.walk)g.acts.walk.timeScale=g.sp/1.2;}
+      }
+    }
+    if(g.mode==='play'&&g.st){const f=faceStation(g.st);g.face+=Math.atan2(Math.sin(f-g.face),Math.cos(f-g.face))*Math.min(1,dt*5);}
+    g.o.position.set(g.x,0,g.z);g.o.rotation.y=g.face;g.mixer.update(dt);
+  }
+}
 function prompt(s){
   const exit=s?.kind==='exit';
   $('use').hidden=!s;$('use').innerHTML=exit?'<kbd>E</kbd> Leave':'<kbd>E</kbd> Sit &amp; play';
   $('kind').textContent=s?(exit?'Exit':KIND[s.kind]):'Gaming floor';
   $('title').textContent=s?(exit?'Rose Kiln Lane':GAMES[s.kind]):'Walk to a seat';
   const pad=document.body.classList.contains('pad');
-  $('sub').textContent=s?(exit?'Back out to the street':TAG[s.kind]+' · stakes 5–100')+(pad?' · ✕ '+(exit?'leave':'sit down'):''):pad?'Left stick walk · right stick look · L3 sprint · touchpad '+(third?'first':'third')+' person · Options leaves':'WASD or the arrows to walk · drag to look · V changes the view';
+  $('sub').textContent=s?(exit?'Back out to the street':TAG[s.kind]+' · stakes 5–100')+(pad?' · ✕ '+(exit?'leave':'sit down'):''):pad?'Left stick walk · right stick look · L3 sprint · △ '+(third?'first':'third')+' person · Options leaves':'Left thumb walks · drag to look · WASD and V on a keyboard';
   $('prompt').classList.toggle('near',!!s);
 }
 // --- the room ---------------------------------------------------------------------------------------------------------
@@ -376,7 +471,7 @@ async function boot(){
   const resize=()=>{renderer.setSize(innerWidth,innerHeight,false);composer.setSize(innerWidth,innerHeight);composer.setPixelRatio(dpr);bloom.resolution.set(innerWidth*dpr/2,innerHeight*dpr/2);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();};
   resize();window.addEventListener('resize',resize);
   me.set(0,0,17.6);yaw=0;facing=Math.PI;
-  $('loading').hidden=true;renderer.setAnimationLoop(frame);loadCal();
+  $('loading').hidden=true;renderer.setAnimationLoop(frame);loadCal().then(loadGuests);
   window.kilnView={camera,look:(x,z,y,p=0)=>{me.set(x,0,z);yaw=y;pitch=p;},view:v=>{if((v==='tp')!==third)toggleView();},state:()=>({third,cal:!!cal,acts:Object.keys(acts),me:me.toArray(),playing,station:station?.kind})};   // test hook: stand somewhere and look
 }
 // the roulette rotors turn slowly all night; the one at your table spins up with the ball and settles with it

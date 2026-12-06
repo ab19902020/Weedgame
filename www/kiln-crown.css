@@ -142,12 +142,15 @@ button.card.held::before{content:'HELD';position:absolute;left:50%;bottom:-17px;
 .cab{display:flex;gap:12px;align-items:center}
 .cab img{width:clamp(70px,15vh,108px);border-radius:10px;box-shadow:0 0 0 1px var(--gold2),0 0 20px rgba(120,200,220,.25)}
 .reels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:14px;background:linear-gradient(#0b070a,#22161d 50%,#0b070a);box-shadow:inset 0 0 0 2px var(--gold2),inset 0 0 26px rgba(0,0,0,.8)}
-.reel{position:relative;height:clamp(78px,16vh,112px);overflow:hidden;border-radius:10px;background:linear-gradient(#cdb995,#fff7e4 30%,#fff7e4 70%,#cdb995);box-shadow:inset 0 8px 14px rgba(0,0,0,.35),inset 0 -8px 14px rgba(0,0,0,.35)}
+.reel{position:relative;height:clamp(126px,27vh,186px);overflow:hidden;border-radius:10px;background:linear-gradient(#cdb995,#fff7e4 30%,#fff7e4 70%,#cdb995);box-shadow:inset 0 8px 14px rgba(0,0,0,.35),inset 0 -8px 14px rgba(0,0,0,.35)}
 .strip{position:absolute;left:0;right:0;top:0;display:grid}
-.sym{height:clamp(78px,16vh,112px);display:grid;place-content:center;justify-items:center;gap:2px}
-.sym i{font-style:normal;font-size:clamp(30px,6.5vh,48px);line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.sym{height:calc(clamp(126px,27vh,186px) / 3);display:grid;place-content:center;justify-items:center;gap:0;opacity:.55;transform:scale(.82)}
+.sym.mid{opacity:1;transform:none}
+.sym i{font-style:normal;font-size:clamp(24px,5.4vh,40px);line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
 .sym small{font:800 9px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#5e3a2a}
-.reel.spin .strip{animation:reel var(--t,1.4s) cubic-bezier(.3,.05,.2,1) both}
+.reel.spin .strip{animation:reel var(--t,1.4s) cubic-bezier(.32,.02,.22,1.06) both,reelblur var(--t,1.4s) linear both}
+.reel.spin .sym{opacity:1;transform:none}
+@keyframes reelblur{0%{filter:blur(0)}12%,78%{filter:blur(2.4px)}100%{filter:blur(0)}}
 @keyframes reel{from{transform:translateY(0)}to{transform:translateY(var(--end))}}
 .reels.win .reel{box-shadow:inset 0 0 0 3px #ffd77a,0 0 18px rgba(255,210,120,.6)}
 .payline{position:relative}.payline::after{content:'';position:absolute;left:4px;right:4px;top:50%;height:2px;background:rgba(200,40,50,.5);pointer-events:none}
@@ -159,3 +162,26 @@ dialog{max-width:none}
 @media (max-width:560px){.brand small{display:none}.brand b{font-size:14px;letter-spacing:.1em}.purse small{display:none}#prompt{max-width:calc(100vw - 190px)}#prompt span{display:none}}
 body.pad button:focus,body.pad .card:focus{outline:3px solid #6de0c2;outline-offset:2px;box-shadow:0 0 0 6px rgba(109,224,194,.25)}
 body.pad #pad{display:none}
+
+/* (v1.6.1) the touch stick, the view button */
+#joy{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(230,192,124,.5);background:rgba(18,11,15,.35);pointer-events:none;z-index:3}
+#joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff1c9,#c99b55);box-shadow:0 4px 14px #0008}
+#joy[hidden]{display:none}
+#viewBtn{margin-right:8px}
+@media (pointer:coarse){#pad{display:none}}
+
+/* (v1.6.1) the slot cabinet: the reel window, the payline, the win */
+.reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:22%;z-index:1;pointer-events:none}
+.reel::before{top:0;background:linear-gradient(rgba(40,26,20,.55),transparent)}.reel::after{bottom:0;background:linear-gradient(transparent,rgba(40,26,20,.55))}
+.payline::after{height:3px;background:linear-gradient(90deg,transparent,#e83a4a 8%,#ff6a72 50%,#e83a4a 92%,transparent);box-shadow:0 0 8px rgba(255,60,70,.7);z-index:2}
+.reels.win .sym.mid i{animation:symwin .55s ease-in-out 4}
+@keyframes symwin{50%{transform:scale(1.28);filter:drop-shadow(0 0 10px #ffd77a)}}
+.reels.win{animation:cabflash .3s steps(2) 6}
+@keyframes cabflash{50%{box-shadow:inset 0 0 0 3px #ffe9a8,0 0 30px rgba(255,215,120,.8)}}
+.coins{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+.coins i{position:absolute;top:-30px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6c8,#f2c14e 45%,#a87420);box-shadow:inset 0 0 0 2px #d9a33a,0 2px 4px #0006;animation:coin 1.6s cubic-bezier(.3,.1,.7,1) both}
+@keyframes coin{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+.bigwin{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:900 clamp(34px,9vw,68px)/1 var(--serif,Georgia),serif;letter-spacing:.06em;color:#ffe28a;
+  text-shadow:0 0 18px #ffb52e,0 4px 0 #8a5a14,0 8px 18px #000;animation:bigwin 2.6s ease-out both;white-space:nowrap}
+.bigwin.mega{color:#fff1c9;text-shadow:0 0 24px #ff5ad1,0 0 40px #ffb52e,0 4px 0 #8a1458,0 8px 18px #000}
+@keyframes bigwin{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}15%{transform:translate(-50%,-50%) scale(1.15);opacity:1}25%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
