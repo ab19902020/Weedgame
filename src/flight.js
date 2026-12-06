@@ -21,6 +21,9 @@ import { AIRFIELD as AF, onAirfield } from './airfieldSite.js';
 import { glowTex } from './flyovers.js';
 import { cash, spend } from './food.js';
 
+// (v1.5.5) how big a fireball, and how much damage on the ground, each makes coming down (wreckage.js)
+const WRECK = { lightplane: 1, heli: 1.4, jet: 1.8 };
+
 export const FILES = { lightplane: 'props/aircraft/lightplane.glb', jet: 'props/aircraft/jet.glb', heli: 'props/aircraft/heli.glb' };
 const SHORT = { lightplane: 'Skylark', jet: 'Kestrel jet', heli: 'Kingfisher' };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -91,7 +94,7 @@ export class Flight {
     return y == null ? null : { x: s.x, z: s.z, h: s.h, y: y + 0.05, stand: true };
   }
   // the parked aircraft to show: what you own, and (on their stands) the ones the desk is selling
-  parked() { return ORDER.filter(t => !(this.active && t === this.type)); }
+  parked() { return ORDER.filter(t => !(this.active && t === this.type) && this.derelict?.type !== t); }
   // ---------------------------------------------------------------- the use button
   near() {
     const me = this.G.brothers.me; if (me.vehicle || this.active) return null;
@@ -176,12 +179,53 @@ export class Flight {
     me.swimming = false;
     this.events.push({ kind: 'start' });
     const S = SPECS[type];
-    G.hud?.toast?.(type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle to full (afterburner at the top), back on the stick at 140 knots` : `${S.name}: throttle up, keep her straight, back on the stick at 55 knots`, 5);
+    G.hud?.toast?.((type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle to full (afterburner at the top), back on the stick at 140 knots` : `${S.name}: throttle up, keep her straight, back on the stick at 55 knots`) + '. Exit up high bails out', 5);
     return true;
   }
   // stopped on the ground: out you get, beside it
+  // (v1.5.5) high enough up to jump: Exit's Bail out (flightHud.js shows it)
+  canBail() { return this.active && !!this.st && !this.st.onGround && this.agl > 30; }
+  bail() {
+    const G = this.G, st = this.st, type = this.type, R = this.obj[type];
+    const h = heading(st), side = type === 'jet' ? 0 : type === 'heli' ? 2.2 : 2.6;
+    const p = new THREE.Vector3(st.p.x - Math.sin(h) * side, st.p.y + (type === 'jet' ? 2.5 : -0.6), st.p.z + Math.cos(h) * side);
+    const v = st.v.clone(); if (type === 'jet') v.y += 20;   // (the jet: the ejection seat fires him up and clear)
+    // the aircraft flies on without him: a plane glides on and down (a gentle bank, the throttle closed), a helicopter
+    // with the collective dropped comes down fast, turning
+    this.derelict = { type, st, R, t: 0, ctl: { pitch: type === 'heli' ? 0.1 : -0.05, roll: type === 'heli' ? 0.25 : 0.12, yaw: type === 'heli' ? 0.3 : 0, throttle: type === 'heli' ? 0.12 : 0, brake: 0, ab: false } };
+    if (type === 'jet') G.fireFx?.explosion?.(p.x, p.y - 1.5, p.z, 0.35, 'pop');   // (the canopy blowing off)
+    this.where[type] = null;
+    this.end();
+    G.parachute?.start(p, v, h, type);
+  }
+  // the aircraft you bailed out of, flying on with nobody at the controls until it comes down
+  updateDerelict(dt) {
+    const D = this.derelict, G = this.G, st = D.st;
+    D.t += dt;
+    step(st, D.ctl, this.env(), dt);
+    const cam = G.camera.position, far = Math.hypot(st.p.x - cam.x, st.p.z - cam.z) > 2500 || G.tiles.terrain(st.p.x, st.p.z) == null;
+    if (st.crashed || (far && D.t > 4) || D.t > 150) { this.wreck(D, !st.crashed); return; }
+    const m = D.R.m; m.visible = true; m.position.copy(st.p); m.quaternion.copy(st.q);
+    if (D.type === 'heli') { if (D.R.spin) D.R.spin.rotation.y += dt * 40 * st.rpm; if (D.R.tail) D.R.tail.rotation.z += dt * 180 * st.rpm; }
+    else if (D.R.spin) D.R.spin.rotation.x += dt * 90 * st.rpm;
+    for (const [d, a] of D.R.discs) d.material.opacity = a * clamp((st.rpm - 0.35) / 0.4, 0, 1);
+    // (a trail of smoke off it as it goes)
+    if (Math.random() < dt * 12) G.fireFx?.puff?.(st.p.x, st.p.y, st.p.z, 0, 0.5, 0, 3, 0.8, 3, 0.25, 0, 0.6, 0, 0.5);
+  }
+  // it's down: a fireball where it hit and what it hit wrecked (wreckage.js); the insurers have a new one on its stand.
+  // quiet: it went out of range before it came down (out of sight, the world it'd hit not loaded)
+  wreck(D, quiet) {
+    const G = this.G, p = D.st.p;
+    this.derelict = null; D.R.m.visible = false; this.idle(D.R, 0);
+    if (quiet) return;
+    const r = G.wreckage?.crash(p.x, p.y, p.z, D.st.v, WRECK[D.type]);
+    const me = G.brothers.me, d = Math.hypot(p.x - me.x, p.z - me.z);
+    if (d < 900) G.hud?.toast?.(r === 'flattened' ? `The ${SHORT[D.type]} came down on a building and flattened it` : r === 'hole' ? `The ${SHORT[D.type]} went into a building` : `The ${SHORT[D.type]} came down and blew up`, 3);
+    if (d < 9) { me.hp = 0; G.wanted?.wasted?.(null); }   // (right under it)
+  }
   exit(force) {
     const G = this.G, st = this.st; if (!this.active) return;
+    if (!force && this.canBail()) { this.bail(); return; }
     const sp = st.v.length();
     if (!force && (!st.onGround || sp > 2.5)) { G.hud?.toast?.(st.onGround ? 'Stop first' : 'Land first', 1.5); return; }
     const me = G.brothers.me, h = heading(st), side = this.type === 'jet' ? 3.8 : this.type === 'heli' ? 2.6 : 2.2;
@@ -202,8 +246,9 @@ export class Flight {
   }
   crash(reason) {
     const G = this.G, st = this.st, p = st.p, type = this.type, R = this.obj[type];
-    G.fireFx?.explosion?.(p.x, p.y + 1, p.z, type === 'jet' ? 2.2 : 1.6, 'fuel');
-    G.audio?.explosion?.(p.x, p.y, p.z, 1);
+    // (v1.5.5) the fireball, and on a building the building wrecked (wreckage.js)
+    if (G.wreckage) G.wreckage.crash(p.x, p.y, p.z, st.v, WRECK[type]);
+    else { G.fireFx?.explosion?.(p.x, p.y + 1, p.z, type === 'jet' ? 2.2 : 1.6, 'fuel'); G.audio?.explosion?.(p.x, p.y, p.z, 1); }
     G.haptics?.crash?.(10);
     if (R) R.m.visible = false;
     const me = G.brothers.me, gy = G.tiles.ground(p.x, p.z, p.y + 2) ?? p.y;
@@ -217,9 +262,10 @@ export class Flight {
   // ---------------------------------------------------------------- per frame (always): the parked aircraft
   update(dt) {
     const G = this.G, cam = G.camera.position;
+    if (this.derelict) this.updateDerelict(dt);
     const nearAF = Math.hypot(cam.x - AF.cx, cam.z - AF.cz) < 2200;
     for (const t of ORDER) {
-      if (this.active && t === this.type) continue;
+      if ((this.active && t === this.type) || this.derelict?.type === t) continue;
       const s = this.where[t] || (nearAF ? this.spot(t) : null);
       const R = this.obj[t];
       if (!s || Math.hypot(cam.x - s.x, cam.z - s.z) > 1800) { if (R) R.m.visible = false; if (!s && nearAF) this.load(t); continue; }

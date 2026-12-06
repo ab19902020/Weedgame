@@ -79,6 +79,7 @@ import { Boat } from './boat.js';   // (v1.4.9) the speedboat off the beaches
 import { Yachts } from './yachts.js';
 import { CraftPaint } from './craftPaint.js';
 import { Wreckage } from './wreckage.js';
+import { Parachute } from './parachute.js';
 import { Airfield } from './airfield.js'; import { Flight } from './flight.js'; import { FlightHud } from './flightHud.js';   // (v1.5.4) the aircraft you fly
 import { DistantBoats } from './distantBoats.js';   // (v1.4.9) ships and yachts out at sea
 import { BeachProps } from './beachProps.js';   // (v1.4.9) deckchairs, parasols, windbreaks
@@ -318,6 +319,7 @@ G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards
 G.boat = new Boat(G);             // (v1.4.9) the speedboat you can drive (boat.js)
 G.yachts = new Yachts(G);         // (v1.5.4) motor yachts at anchor off the resorts (yachts.js)
 G.craftPaint = new CraftPaint(G);   // (v1.5.5) paint for the aircraft and the boats (craftPaint.js)
+G.parachute = new Parachute(G);   // (v1.5.5) bailing out of an aircraft (parachute.js)
 G.airfield = new Airfield(G); G.flight = new Flight(G); G.flightHud = new FlightHud(G);   // (v1.5.4) Loddon Vale Airfield and the aircraft you fly
 G.distantBoats = new DistantBoats(G); G.beachProps = new BeachProps(G);   // (v1.4.9) boats out at sea, deckchairs on the sand
 G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
@@ -349,7 +351,7 @@ G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the cont
 G.heli = new Heli(G);                   // (v1.5.3) police air support from three stars; the air ambulance now and then (heli.js)
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
-G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); return r; };
+G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); if (G.parachute?.state === 'canopy') G.parachute.poseArms(slot, a, slot.arms); return r; };
 // Cal's own car is a Range Rover (very old saves had a hatch under this id). A save from the two-brother game keeps
 // Leon's white one and his road bike, now Cal's too
 const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };

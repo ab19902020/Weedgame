@@ -71,7 +71,7 @@ export class Brothers {
     }
     // (v1.1.4) on a skateboard or a surfboard, boards.js moves him
     // (v1.4.9) at a boat's helm, boat.js does
-    if (veh) this.drive(dt, input, veh); else if (!G.boat?.control(dt, input) && !G.boards?.control(dt, input)) this.walk(dt, input);
+    if (veh) this.drive(dt, input, veh); else if (!G.parachute?.control(dt, input) && !G.boat?.control(dt, input) && !G.boards?.control(dt, input)) this.walk(dt, input);   // (v1.5.5: or in the air on a parachute)
     if (input.consume('camera')) this.cycleCamera(!!veh);
     if (input.consume('use')) {
       if (!veh && G.flight?.use()) { /* (v1.5.4) climbed into an aircraft, or the airfield's sales desk (flight.js) */ }
