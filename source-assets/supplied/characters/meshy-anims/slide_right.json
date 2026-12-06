@@ -1,0 +1,14 @@
+{
+ "id": "cal155_slide_right",
+ "kind": "animation",
+ "action_id": 517,
+ "name": "Slide Right",
+ "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24b6c-777a-70b4-8451-d148e377fe99"
+  }
+ ],
+ "finished": "2026-12-06T12:55:47Z"
+}

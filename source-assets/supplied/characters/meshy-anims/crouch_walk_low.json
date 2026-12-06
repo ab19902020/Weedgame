@@ -1,0 +1,14 @@
+{
+ "id": "cal155_crouch_walk_low",
+ "kind": "animation",
+ "action_id": 524,
+ "name": "Cautious Crouch Walk Forward",
+ "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24b6c-79e1-7540-81b7-d574a2ed64b4"
+  }
+ ],
+ "finished": "2026-12-06T12:55:48Z"
+}

@@ -1,0 +1,77 @@
+{
+ "about": "v1.5.5: Meshy library clips on Cal's rig (task 01a23cf7-b1d9-70a7-8674-d0166574aa78, kept until 17:33 UTC 6 December 2026): the knee slides from a sprint into a low crouch, a low crouch walk, and jumping out of an aircraft (the leap, freefall, landing). 3 credits each; bought from a Claude Code session (the proxy adds the key).",
+ "jobs": [
+  {
+   "id": "cal155_slide_light",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 516,
+   "name": "Slide Light",
+   "out": "source-assets/supplied/characters/meshy-anims/slide_light",
+   "approved": true
+  },
+  {
+   "id": "cal155_slide_right",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 517,
+   "name": "Slide Right",
+   "out": "source-assets/supplied/characters/meshy-anims/slide_right",
+   "approved": true
+  },
+  {
+   "id": "cal155_slide_roll",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 518,
+   "name": "Sliding Rool",
+   "out": "source-assets/supplied/characters/meshy-anims/slide_roll",
+   "approved": true
+  },
+  {
+   "id": "cal155_slide_stumble",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 519,
+   "name": "Sliding Stumble",
+   "out": "source-assets/supplied/characters/meshy-anims/slide_stumble",
+   "approved": true
+  },
+  {
+   "id": "cal155_crouch_walk_low",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 524,
+   "name": "Cautious Crouch Walk Forward",
+   "out": "source-assets/supplied/characters/meshy-anims/crouch_walk_low",
+   "approved": true
+  },
+  {
+   "id": "cal155_leap",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 501,
+   "name": "Leap of Faith",
+   "out": "source-assets/supplied/characters/meshy-anims/leap",
+   "approved": true
+  },
+  {
+   "id": "cal155_freefall",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 502,
+   "name": "Fall 1",
+   "out": "source-assets/supplied/characters/meshy-anims/freefall",
+   "approved": true
+  },
+  {
+   "id": "cal155_dive_land",
+   "kind": "animation",
+   "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+   "action_id": 506,
+   "name": "Dive Down and Land",
+   "out": "source-assets/supplied/characters/meshy-anims/dive_land",
+   "approved": true
+  }
+ ]
+}

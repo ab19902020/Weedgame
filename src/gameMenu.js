@@ -12,7 +12,9 @@ const choices={
   raceLine:['Racing line','Full (all the way round)','Corners (braking and turns)','Off'],
   wildlife:['Wildlife','Plenty','Realistic'],
   buttons:['Touch button size','Standard','Large','Compact'],
-  sprint:['Controller sprint','A / Cross (hold)','L3 (click while moving)'],
+  // (v1.5.5) L3 first: the default, as the console shooters do it (click the left stick to sprint; Cross then crouches,
+  // and slides at a run). The other: hold Cross to sprint, L3 crouches
+  sprint:['Controller sprint','L3 (click while moving)','A / Cross (hold)'],
   rumble:['Controller vibration','On','Off'],
   // free aim: the rounds go where the crosshair is; lock-on: aiming locks on to people (combat.js targeting)
   aim:['Aiming','Free aim','Lock-on (auto aim)'],
@@ -27,8 +29,8 @@ const choices={
 };
 // (v1.4.1) the controller's layout (DualShock / DualSense names; an Xbox pad's are in brackets where they differ)
 const PAD_MAP=[
-  ['On foot',[['Left stick','Move · L3 sprints or crouches, per Settings'],['Right stick','Camera · click (R3): look behind'],['✕ Cross (A)','Hold to sprint · crouch/slide with L3 sprint selected'],['□ Square (X)','Jump, vault, climb'],['△ Triangle (Y)','Use · in Shipment: swap weapon or use bomb objective'],['○ Circle (B)','Reload · melee with no gun'],['R2 (RT)','Fire / attack'],['L2 (LT)','Aim'],['L1 (LB)','Weapon wheel (hold)'],['R1 (RB) or D-pad →','Pick up · grab'],['D-pad ↑','Phone'],['D-pad ↓','Start a race at a start line'],['D-pad ←','Swing the camera'],['L3 + R3','Special: Dead Eye (aiming)'],['Touchpad (View)','Map'],['Options (Menu)','Pause']]],
-  ['Driving',[['R2 (RT)','Accelerate'],['L2 (LT)','Brake / reverse'],['R1 (RB) or ✕','Handbrake'],['Left stick','Steer'],['Right stick','Look round · hold R3: look behind'],['L3','Horn'],['L3 + R3','Special: Focus Drive slow-mo'],['△ Triangle (Y)','Get out'],['○ Circle (B)','Nitro (races)'],['D-pad ←','Radio: tap next station, hold the wheel'],['D-pad →','Headlights / full beam · hold: neon'],['D-pad ↑','Phone'],['D-pad ↓','Start a race · in a race, reset'],['Touchpad (View)','Camera view'],['Options (Menu)','Pause']]],
+  ['On foot',[['Left stick','Move · click (L3) to sprint (Settings: or hold ✕)'],['Right stick','Camera · click (R3): look behind'],['✕ Cross (A)','Crouch · at a sprint, slide (Settings: or hold to sprint)'],['□ Square (X)','Jump, vault, climb'],['△ Triangle (Y)','Use · in Shipment: swap weapon or use bomb objective'],['○ Circle (B)','Reload · melee with no gun'],['R2 (RT)','Fire / attack'],['L2 (LT)','Aim'],['L1 (LB)','Weapon wheel (hold)'],['R1 (RB) or D-pad →','Pick up · grab'],['D-pad ↑','Phone'],['D-pad ↓','Start a race at a start line'],['D-pad ←','Swing the camera'],['L3 + R3','Special: Dead Eye (aiming)'],['Touchpad (View)','Map'],['Options (Menu)','Pause']]],
+  ['Driving',[['R2 (RT)','Accelerate'],['L2 (LT)','Brake / reverse'],['R1 (RB) or ✕','Handbrake'],['Left stick','Steer'],['Right stick','Look round · hold R3: look behind'],['L3','Horn'],['□ Square (X)','Focus Drive slow-mo (or L3 + R3)'],['△ Triangle (Y)','Get out'],['○ Circle (B)','Nitro (races)'],['D-pad ←','Radio: tap next station, hold the wheel'],['D-pad →','Headlights / full beam · hold: neon'],['D-pad ↑','Phone'],['D-pad ↓','Start a race · in a race, reset'],['Touchpad (View)','Camera view'],['Options (Menu)','Pause']]],
   ['Dirt bike (as driving, plus)',[['Left stick ↑ ↓','Lean: pull back on a jump face and let go at the lip to pop · in the air, pitch · all the way: backflip / front flip'],['Left stick ← → in the air','Whip'],['□ ○ ✕ R1 L1 in the air','Superman · Heel Clicker · Can-Can · Nac-Nac · No-Hander (hold)']]],
 ];
 const parseVol = (s, def) => s === 'Mute' ? 0 : (s && s.endsWith('%')) ? Math.max(0, Math.min(1, parseInt(s, 10) / 100)) : def;
@@ -143,7 +145,7 @@ export class GameMenu {
     document.documentElement.style.setProperty('--u',({Large:'1.18',Compact:'.84'})[this.settings.buttons] || '1');
     if(this.settings.steering==='Tilt'){try{this.hud.G.input.calibrateTilt();}catch{}}
     if(this.hud.G.haptics)this.hud.G.haptics.on=this.settings.rumble!=='Off';
-    this.hud.G.stickSprint=this.settings.sprint==='L3 (click while moving)';
+    this.hud.G.stickSprint=(this.settings.sprint||choices.sprint[1])==='L3 (click while moving)';
     this.hud.G.aimAssist=this.settings.aim==='Lock-on (auto aim)';
     this.hud.G.waypointArrows=this.settings.waypointArrows!=='Off';
     this.hud.G.raceLine=/^Off/.test(this.settings.raceLine||'')?'off':/^Corners/.test(this.settings.raceLine||'')?'corners':'full';

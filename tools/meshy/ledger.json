@@ -1,4 +1,101 @@
 {
+ "cal155_crouch_walk_low": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-79e1-7540-81b7-d574a2ed64b4",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_dive_land": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7c7c-7644-bd65-ebfe866dd925",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_freefall": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7b80-74ff-87cf-15fe4be195d8",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_leap": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7ab2-7023-b504-1c23896478ea",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_light": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7668-734d-9672-e46457727b7e",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_right": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-777a-70b4-8451-d148e377fe99",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_roll": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7840-7308-9429-ee786ee14931",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_stumble": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-790c-7725-9549-3c32312f5de1",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal_climb_down": {
+  "tasks": []
+ },
+ "cal_drop_wall": {
+  "tasks": []
+ },
+ "cal_hop_over": {
+  "tasks": []
+ },
  "cal_ladder_climb": {
   "done": true,
   "tasks": [
@@ -9,6 +106,27 @@
     "status": "SUCCEEDED"
    }
   ]
+ },
+ "cal_ladder_finish": {
+  "tasks": []
+ },
+ "cal_ladder_mount": {
+  "tasks": []
+ },
+ "cal_parkour_vault": {
+  "tasks": []
+ },
+ "cal_slide_light": {
+  "tasks": []
+ },
+ "cal_sudden_stop": {
+  "tasks": []
+ },
+ "cal_wall_push": {
+  "tasks": []
+ },
+ "cal_wall_run": {
+  "tasks": []
  },
  "hyperw16_hq": {
   "done": true,

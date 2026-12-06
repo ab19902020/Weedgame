@@ -1,0 +1,14 @@
+{
+ "id": "cal155_slide_light",
+ "kind": "animation",
+ "action_id": 516,
+ "name": "Slide Light",
+ "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24b6c-7668-734d-9672-e46457727b7e"
+  }
+ ],
+ "finished": "2026-12-06T12:55:47Z"
+}

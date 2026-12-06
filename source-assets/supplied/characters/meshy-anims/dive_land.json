@@ -1,0 +1,14 @@
+{
+ "id": "cal155_dive_land",
+ "kind": "animation",
+ "action_id": 506,
+ "name": "Dive Down and Land",
+ "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24b6c-7c7c-7644-bd65-ebfe866dd925"
+  }
+ ],
+ "finished": "2026-12-06T12:55:49Z"
+}

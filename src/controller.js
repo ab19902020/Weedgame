@@ -1,11 +1,12 @@
 // PlayStation controller (DualShock 4 / DualSense, or any pad with the standard mapping), laid out as GTA V:
-//   on foot   left stick move (L3 —), right stick camera (R3 camera behind), Cross sprint, Square jump,
+//   on foot   left stick move (L3 click sprints, the default; or Cross held, in Settings), right stick camera (R3 camera
+//             behind), Square jump,
 //             Triangle enter / exit a vehicle and every interaction, Circle reload (melee with no gun), R2 fire /
 //             attack, L2 aim (free aim; with Lock-on aiming in Settings, flick the right stick to switch target),
 //             L1 weapon wheel (hold, point a stick, let go), R1 or D-pad right pick up / grab, D-pad up the phone, D-pad down start a race (at a start line)
 //             (Kerb rides, phone.js), touchpad or Share the map, Options pause
-//   driving   R2 accelerate, L2 brake / reverse, R1 handbrake (Cross too), L3 horn, R3 look behind (held), L3 + R3 the
-//             special (Focus Drive), Triangle get out, D-pad left radio (tap: next station, hold: the wheel), D-pad right
+//   driving   R2 accelerate, L2 brake / reverse, R1 handbrake (Cross too), L3 horn, R3 look behind (held), Square (or L3 +
+//             R3) the special (Focus Drive), Triangle get out, D-pad left radio (tap: next station, hold: the wheel), D-pad right
 //             headlights / full beam (held: the neon), touchpad camera, D-pad up the phone, D-pad down start a race /
 //             reset the car in a race, Circle nitro in a race
 //   dirt bike as driving, and the left stick leans the rider: pulled back on a jump's face and let go at the lip it
@@ -146,7 +147,10 @@ export class Controller {
       I.padHorn = buttons[L3] && !buttons[R3];
       // (v1.4.1, as GTA V) R3 held looks behind; both sticks clicked together, the special (Focus Drive slow-mo)
       I.padLookBack = buttons[R3] && !buttons[L3];
-      if ((tap(L3) && buttons[R3]) || (tap(R3) && buttons[L3])) I.pressed.add('special');
+      // (v1.5.5) Square is Focus Drive now, a button of its own (R3 is looking behind); on a dirt bike in the air
+      // Square's the Superman, so there it's only on the ground. L3 + R3 still works too
+      const bikeAir = bike && G.traffic?.byId?.get(G.brothers?.me?.vehicle)?._mx?.air;
+      if ((tap(SQ) && !bikeAir) || (tap(L3) && buttons[R3]) || (tap(R3) && buttons[L3])) I.pressed.add('special');
       else if (tap(L3)) I.pressed.add('horn');
       if (tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
       // (v1.4.1) D-pad right: a tap the headlights / full beam (GTA V), held the underglow; with no radio in the car, a

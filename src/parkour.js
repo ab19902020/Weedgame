@@ -19,6 +19,9 @@ export const PATHS = {
   jump_grab: { dur: 1.267, f: [0, -0.004, -0.02, -0.026, -0.016, 0.018, 0.079, 0.13, 0.139, 0.114, 0.096, 0.123, 0.161, 0.178, 0.17, 0.165, 0.164], y: [0, -0.008, -0.042, -0.088, -0.129, -0.121, -0.008, 0.174, 0.345, 0.48, 0.542, 0.508, 0.467, 0.443, 0.435, 0.435, 0.435] },
   land_roll: { dur: 3.433, f: [0, 0.058, 0.203, 0.58, 0.931, 1.259, 1.63, 2.035, 2.135, 2.321, 2.869, 3.324, 3.446, 3.607, 3.848, 4.041, 4.115] },
   slide: { dur: 1.5, f: [0, 0.54, 1.038, 1.519, 1.997, 2.462, 2.904, 3.319, 3.698, 4.034, 4.325, 4.599, 4.848, 5.092, 5.356, 5.669, 6.039] },
+  // (v1.5.5) the same Meshy slide (Slide Light) cut where he's come to rest down on one knee (tools/characters/
+  // trim-clip.mjs): from a sprint he slides in feet first and stays down there, in the kneel, till he moves
+  slide_low: { dur: 1.083, f: [0, 0.39, 0.761, 1.118, 1.465, 1.811, 2.151, 2.486, 2.805, 3.111, 3.402, 3.676, 3.921, 4.146, 4.355, 4.552, 4.736] },
   vault: { dur: 2.667, f: [0, 0.326, 0.767, 1.031, 1.25, 1.498, 1.811, 2.239, 2.408, 2.512, 2.703, 2.829, 2.831, 2.81, 2.806, 2.807, 2.807] },
   // (v1.3.8) the man in the tracksuit's clips (source-assets) on Cal's rig (tools/characters/tripo_to_cal.py): a run up a
   // wall on to the top (2 m), a hop down off a ledge landing crouched (0.83 m), a front handspring. air: the part of
@@ -194,8 +197,8 @@ export class Parkour {
     if (L && Math.abs(me.y - L.top) < 0.6) { this.ladder(L, -1); return; }
     // (v1.3.8) at the edge of a roof, a long way down and no ladder: over the edge and down the wall
     if (sp < 2 && this.wallDown(me)) return;
-    if (sp > 3.4) { this.crouch = false; this.path('slide', 1, me.heading); return; }
-    this.crouch = !this.crouch;
+    if (sp > 3.4) { this.crouch = false; this.kneel = false; this.path('slide_low', 1, me.heading); this.s.endCrouch = true; return; }
+    this.crouch = !this.crouch; this.kneel = false;
   }
   // (v1.3.7) running flat out: low things in the way he vaults without being asked, and a wall he runs at on the
   // slant he pushes off (player.js walk, every frame he's on his feet with nothing else going on)
@@ -325,7 +328,9 @@ export class Parkour {
       B.vel.x = (nx - me.x) / Math.max(dt, 1e-3); B.vel.z = (nz - me.z) / Math.max(dt, 1e-3);
       me.heading = s.h;
       if (s.yTo != null) me.y = pathHeight(s.P, s.u0, k, s.y0, s.yTo);
-      if (u >= (s.cut || 1)) { if (s.yTo != null) me.y = s.yTo; this.stop(); const run = Math.hypot(input.axis().x, input.axis().y) > 0.3, v = s.carry ? 5 : 2; B.vel.x = run ? s.hx * v : 0; B.vel.z = run ? s.hz * v : 0; }
+      if (u >= (s.cut || 1)) { if (s.yTo != null) me.y = s.yTo; this.stop();
+        if (s.endCrouch) { this.crouch = true; this.kneel = true; this.kneelAt = this.G.time; B.vel.x = B.vel.z = 0; return [nx, nz]; }   // (v1.5.5: down on one knee)
+        const run = Math.hypot(input.axis().x, input.axis().y) > 0.3, v = s.carry ? 5 : 2; B.vel.x = run ? s.hx * v : 0; B.vel.z = run ? s.hz * v : 0; }
       return [nx, nz];
     }
     if (s.kind === 'grab') {

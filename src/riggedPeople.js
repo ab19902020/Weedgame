@@ -53,6 +53,9 @@ export const ROLES = {
       // (v1.3.8) Meshy's library clips the owner made on him (5 Dec 2026): a diagonal wall run (the push off a wall), a
       // push off a wall and drop, climbing down a wall, stepping on to a ladder, a running hurdle and a quick one
       'wall_run', 'drop_wall', 'climb_down', 'ladder_on', 'hurdle', 'hurdle_quick',
+      // (v1.5.5) Meshy's library on his rig: the slide cut down on one knee and the kneel held after it (parkour.js), the
+      // skydive (freefall, belly down) and the leap out of an aircraft (parachute.js)
+      'slide_low', 'kneel', 'skydive', 'bail_out',
       // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
       ...BOARD],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
@@ -306,6 +309,7 @@ export class RiggedPeople {
     }
     const gait = a.gait && R.gaits?.[a.gait];
     // (v1.1.3) crouched and still: his crouch idle, not a frozen step
+    if (a.gait === 'crouch' && speed <= 0.06 && a.kneel && slot.actions.kneel) { slot.still = 0; return { clip: 'kneel', scale: 1 }; }   // (v1.5.5: after a slide)
     if (a.gait === 'crouch' && speed <= 0.06 && slot.actions.crouch_idle) { slot.still = 0; return { clip: 'crouch_idle', scale: 1 }; }
     if (gait && slot.actions[gait[0]] && speed <= 3.2) { slot.still = 0; return { clip: gait[0], scale: speed > 0.06 ? Math.max(.6, Math.min(2.2, speed / gait[1])) : a.gait === 'crouch' ? 0 : 0.6 }; }
     if (speed > 0.06) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.65, speed / R.walkSpeed)) }; }
