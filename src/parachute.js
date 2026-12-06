@@ -81,7 +81,7 @@ export class Parachute {
   }
   // (player.js) while he's in the air on this: it moves him; false when he isn't
   control(dt, input) {
-    if (!this.state) return false;
+    if (!this.state) { if (this.drop) this.pose(dt); return false; }   // (landed: the canopy still coming down behind him)
     const G = this.G, B = G.brothers, me = B.me, a = B.actor[B.active], v = this.v;
     this.t += dt;
     const ax = input.axis(), yaw = B.cam.yaw, fx = -Math.cos(yaw), fz = -Math.sin(yaw);
