@@ -459,9 +459,12 @@ export class Peds {
         const nx = p.x + Math.cos(p.heading) * speed * dt, nz = p.z + Math.sin(p.heading) * speed * dt;
         const y = G.tiles.ground(nx, nz, p.y + 0.3);
         p.speedNow = 0;
-        if (y != null && Math.abs(y - p.y) < 0.3 && !G.tiles.insideBuilding(nx, nz, y + 0.25)) {
+        // (blocked: turn and try another way. Stuck a while in every direction is a stale height: settle them on the
+        // ground where they are. Already over the edge of a building's footprint, they may drag themselves out of it)
+        if (p.crawlStuck > 1.5) { const y0 = G.tiles.ground(p.x, p.z, p.y + 0.6); if (y0 != null) p.y = y0; p.crawlStuck = 0; }
+        if (y != null && Math.abs(y - p.y) < 0.3 && (!G.tiles.insideBuilding(nx, nz, y + 0.25) || G.tiles.insideBuilding(p.x, p.z, p.y + 0.25))) {
           p.x = nx; p.z = nz; p.y = y; p.speedNow = speed;
-        } else p.escapeYaw += dt * 2;
+        } else { p.escapeYaw += dt * 2; p.crawlStuck = (p.crawlStuck || 0) + dt; }
         continue;
       }
       if (p.wound) { p.wound.t += dt; if (p.wound.t > p.wound.life) p.wound = null; }
