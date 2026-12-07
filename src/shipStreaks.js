@@ -31,6 +31,7 @@ export class ShipStreaks {
     if (this.ready.includes(kind)) return;
     this.css();
     this.ready.push(kind);
+    this.G.calVoice?.say?.('streak', { force: true, delay: 0.8, chance: 0.8 });
     this.S.pop(`${STREAKS[kind].name.toUpperCase()} READY`, true);
     this.G.hud?.toast?.(`${STREAKS[kind].name} ready: D-pad right, Y, or tap it under your streak`, 3);
   }

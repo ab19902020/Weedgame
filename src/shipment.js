@@ -932,7 +932,7 @@ export class Shipment {
   }
   finish(winner) {
     const G = this.G, me = G.brothers.me, M = this.me;
-    this.state = 'over';
+    this.state = 'over'; this.lastWinner = winner;
     const win = winner === M.team, cashWon = win ? 500 : winner === -1 ? 250 : 150;
     me.cash = Math.round(((me.cash || 0) + cashWon) * 100) / 100;
     for (const b of this.bots) if (!b.dead) { this.anim(b, 0, false); }

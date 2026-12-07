@@ -13,7 +13,8 @@
 // A line of a kind isn't repeated until the others have been heard, and he doesn't talk over himself or chatter: at
 // most a line every few seconds, each kind with its own cool-down.
 const COOL = { chase_start: 20, chase: 14, escaped: 10, busted: 10, race_start: 30, race_crash: 8, race_win: 10, race_lose: 10, carjack: 20, robbery: 15, fight_start: 12, fight_win: 8, hit_ped: 10, crash: 12,
-  walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15, cash_attack: 12, cash_rammed: 8, cash_stop: 20, cash_open: 20, cash_dye: 20, boom: 12, breach: 10 };
+  walk: 35, drive: 40, fast: 30, hurt: 6, car_fire: 15, see_police: 60, rain: 150, food: 20, kill: 15, cash_attack: 12, cash_rammed: 8, cash_stop: 20, cash_open: 20, cash_dye: 20, boom: 12, breach: 10,
+  match_start: 20, match_kill: 7, match_win: 10, match_lose: 10, streak: 8, takeoff: 30, landing: 20, skydive: 20, chute: 15, swim: 90, garage: 60, catch: 10, nitro: 12 };
 export const GAP = 3.5;   // s between any two lines
 
 // (v0.99) lines that only make sense in some situations: one is picked only when it fits what's going on (`c`: on
@@ -101,6 +102,35 @@ export class PlayerVoice {
     });
     return true;
   }
+  edges(G, me) {
+    const E = this.ed || (this.ed = {});
+    const S = G.shipment, sOn = !!S?.active, sSt = sOn ? S.state : null;
+    if (sSt === 'live' && E.ship !== 'live') this.say('match_start', { force: true, delay: 1.2, chance: 0.85 });
+    if (sSt === 'over' && E.ship !== 'over' && S.lastWinner != null) this.say(S.lastWinner === S.me?.team ? 'match_win' : 'match_lose', { force: true, delay: 1.0 });
+    const k = sOn ? S.me?.kills ?? 0 : 0;
+    if (sSt === 'live' && k > (E.kills ?? 0)) this.say('match_kill', { delay: 0.35, chance: 0.45 });
+    E.ship = sSt; E.kills = k;
+    const F = G.flight, fly = !!(F?.active && F.st), ground = fly ? !!F.st.onGround : true;
+    if (fly && E.fly && E.ground && !ground) this.say('takeoff', { delay: 1.5, chance: 0.8 });
+    if (fly && E.fly && !E.ground && ground && !F.st.crashed) this.say('landing', { delay: 0.8, chance: 0.8 });
+    E.fly = fly; E.ground = ground;
+    const P = G.parachute?.state ?? null;
+    if (P === 'fall' && E.chute !== 'fall') this.say('skydive', { force: true, delay: 0.6, chance: 0.85 });
+    if (P === 'canopy' && E.chute !== 'canopy') this.say('chute', { delay: 2.2, chance: 0.75 });
+    E.chute = P;
+    const sw = !!me?.swimming;
+    if (sw && !E.swim) this.say('swim', { delay: 0.7, chance: 0.6 });
+    E.swim = sw;
+    const gar = !!G.garage?.open;
+    if (gar && !E.gar) this.say('garage', { delay: 1.4, chance: 0.7 });
+    E.gar = gar;
+    const fish = G.fishing?.caught ?? null;
+    if (fish && fish !== E.fish) this.say('catch', { force: true, delay: 0.5 });
+    E.fish = fish;
+    const R = G.racing?.race, pr = R?.state === 'racing' ? (R.me ?? R.racers?.find?.(r => r.player)) : null, nb = (pr?.boostT ?? 0) > 0;
+    if (nb && !E.nitro) this.say('nitro', { delay: 0.1, chance: 0.4 });
+    E.nitro = nb;
+  }
   update(dt) {
     const G = this.G;
     // (v0.99) a story line or a phone call starting over him: he stops (a quick fade), never talks across it
@@ -151,6 +181,8 @@ export class PlayerVoice {
         }
       }
     }
+    // (v1.6.4) the rest of his day: a shipment match, flying, skydiving, a swim, the garage, a catch, nitro
+    this.edges(G, me);
     // a race: the start, the result
     const R = G.racing?.race, st = R?.state ?? null;
     if (st !== this.raceState) {
