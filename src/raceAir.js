@@ -111,8 +111,9 @@ export class RaceAir {
     if (Math.hypot(nx - ax, nz - az) < 1) return;   // (nose to tail: no air between them to draw)
     const sp = Math.max(Math.abs(car.sp || 0), Math.abs(from.sp || 0)), flow = 6 + sp * 0.6;
     const rx = -s, rz = c, qx = -sh, qz = ch;   // (each car's right)
-    // (v1.6.3: fewer, thinner and dimmer: it read as a wall of light over the car ahead. Enough to see the tow working)
-    const N = 10, glow = Math.min(0.42, draft * 0.5);
+    // (v1.6.3: fewer, thinner and dimmer: it read as a wall of light over the car ahead. v1.6.4: fainter again, and the
+    // lines stop at your tail, never streaming back through the camera, where up close they smeared into a blur)
+    const N = 8, glow = Math.min(0.24, draft * 0.28);
     for (let j = 0; j < N; j++) {
       const a = -0.32 + (j + hash(j + 3) * 0.7) / N * (Math.PI + 0.64), ca = Math.cos(a), sa = Math.max(-0.35, Math.sin(a));
       const k1 = glow * (0.6 + hash(j + 29) * 0.4);
@@ -129,13 +130,13 @@ export class RaceAir {
       const ol = Math.hypot(ox, oy, oz) || 1; ox *= r0 / ol; oy *= r0 / ol; oz *= r0 / ol;
       const cx = dy * oz - dz * oy, cy = dz * ox - dx * oz, cz = dx * oy - dy * ox, ct = Math.cos(tw) * 0.55, st = Math.sin(tw) * 0.55;
       const ex = px + ox * ct + cx * st, ey = py + oy * ct + cy * st, ez = pz + oz * ct + cz * st;
-      const ph = hash(j + 67), fl = flow * (0.85 + hash(j + 79) * 0.3), w = 0.028 + hash(j + 53) * 0.022;
+      const ph = hash(j + 67), fl = flow * (0.85 + hash(j + 79) * 0.3), w = 0.02 + hash(j + 53) * 0.014;
       const cr = 0.55 * k1, cg = 0.86 * k1, cb = 1.15 * k1;
-      this.ribbon(sx, sy, sz, dx, dy, dz, L1, w, ox, oy, oz, tw, cr, cg, cb, 0, ph + 4, fl, 0.4, 1, w * 1.9);
+      this.ribbon(sx, sy, sz, dx, dy, dz, L1, w, ox, oy, oz, tw, cr, cg, cb, 0, ph + 4, fl, 0.4, 1, w * 1.3);
       // then back past your car, opening a touch
       let ux = -ch + qx * ca * 0.05, uy = sa * 0.025, uz = -sh + qz * ca * 0.05; const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
-      const L2 = nose + tail + 2 + hash(j + 41) * 6, p2 = ph + L1 / 2.6;
-      this.ribbon(ex, ey, ez, ux, uy, uz, L2, w * 1.9, 0, 0, 0, 0, cr, cg, cb, 0, p2 - Math.floor(p2) + 2, fl, 1, 0, w * 2.4);
+      const L2 = nose + tail + 0.4 + hash(j + 41) * 1.2, p2 = ph + L1 / 2.6;
+      this.ribbon(ex, ey, ez, ux, uy, uz, L2, w * 1.3, 0, 0, 0, 0, cr, cg, cb, 0, p2 - Math.floor(p2) + 2, fl, 1, 0, w * 1.5);
     }
   }
   // ---- nitro flame out of a pipe at (x, y, z), blown back along (dx, dz) (a unit vector), `k` the burn (0..1) and

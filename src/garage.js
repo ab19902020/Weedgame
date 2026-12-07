@@ -54,6 +54,7 @@ export const GARAGE_SEEDS = [
 const hexCSS = h => '#' + (h & 0xffffff).toString(16).padStart(6, '0');
 // (v1.2.6) the turntable: its centre in the bay (local metres across, front to back) and the height of its top
 const TURNTABLE_Z = 0.7, TURNTABLE_TOP = 0.085;
+const BAY_W = 7.25, BAY_FZ = -6.0, BAY_BZ = 7.4;   // (the workshop's half width, front and back: _buildBayMesh)
 
 // Each garage stands on a surveyed plot (garageSites.js, tools/world/place_garages.mjs): an empty yard beside a real
 // road in its district's industrial estate, never in the town centre. The seed point is only a fallback for a
@@ -172,8 +173,26 @@ export class Garage {
   }
 
   // ---------------------------------------------------------------- Enterable 3D Garage Showroom
+  // (v1.6.4) the bay's floor and turntable as a surface to drive and walk on (tiles.js addDecks): the floor is raised
+  // to the highest ground in the plot, and without it the car went by the land under it, so where that dipped it
+  // drove in sunk into the floor (and sat in it till the menu stood it on the turntable)
+  _hookDecks() {
+    const T = this.G.tiles; if (this._decksHooked || !T?.addDecks) return;
+    this._decksHooked = true;
+    T.addDecks((x, z, out) => {
+      for (const s of this.sites) {
+        const dx = x - s.x, dz = z - s.z;
+        if (dx * dx + dz * dz > 100 || !this.near.has(s.id) || !Number.isFinite(s.y)) continue;
+        const c = Math.cos(s.ang), sn = Math.sin(s.ang), lx = dx * c + dz * sn, lz = -dx * sn + dz * c;
+        if (Math.abs(lx) > BAY_W - 0.2 || lz < BAY_FZ - 0.15 || lz > BAY_BZ - 0.2) continue;
+        out.push(s.y + (lx * lx + (lz - TURNTABLE_Z) ** 2 < 9 ? TURNTABLE_TOP : 0.035));
+      }
+      return out;
+    });
+  }
   refreshNear(pos) {
     const G = this.G;
+    this._hookDecks();
     const groundY = (x, z, fallback) => {
       const h = G.tiles?.heightAt?.(x, z);
       return Number.isFinite(h) ? h : fallback;
@@ -303,7 +322,7 @@ export class Garage {
     const add = (w, h, d, x, y, z, key, ry = 0) => { const b = new THREE.BoxGeometry(w, h, d); if (ry) b.rotateY(ry); b.translate(x, y, z); put(key, b); };
     const addCyl = (dia, h, x, y, z, key, rx = 0, rz = 0, seg = 14) => { const c = new THREE.CylinderGeometry(dia / 2, dia / 2, h, seg); if (rx) c.rotateX(rx); if (rz) c.rotateZ(rz); c.translate(x, y, z); put(key, c); };
     const addRing = (r, tube, x, y, z, key) => { const t = new THREE.TorusGeometry(r, tube, 6, 48); t.rotateX(Math.PI / 2); t.translate(x, y, z); put(key, t); };
-    const W = 7.25, FZ = -6.0, BZ = 7.4, H = 5.2;
+    const W = BAY_W, FZ = BAY_FZ, BZ = BAY_BZ, H = 5.2;
 
     // ---------------- exterior shell: ribbed cladding, roof, parapet, office strip, sign, floodlights
     add(0.3, H, BZ - FZ, -W, H / 2, (BZ + FZ) / 2, 'clad');

@@ -239,12 +239,12 @@ export class RaceFx {
     // ---- your screen
     const boost = car.boost || 0, fast = clamp((sp - 44) / 36, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
     // (v1.6.1: the slingshot out of a tow, racing.js, rushes the air past too)
-    this.lines(dt, Math.max(boost, fast * 0.14, (car.slingT > 0 ? car.sling || 0 : 0) * 0.55), boost);
+    this.lines(dt, Math.max(boost, fast * 0.14, (car.slingT > 0 ? car.sling || 0 : 0) * 0.12), boost);
     // (v1.6.1) the tow's air in the world, streaming back off the car ahead and round yours; the screen's cool tint
     // only a touch now, under it
     if (race.state === 'racing' && !car.camInside) this.air.tow(car.draftFrom, car, draft);
     this.air.end();
-    if (this.tow) fade(this.tow, clamp((draft - 0.25) * 0.4, 0, 0.22));
+    if (this.tow) fade(this.tow, clamp((draft - 0.4) * 0.15, 0, 0.06));   // (v1.6.4: barely: a full-screen tint read as haze)
   }
   // blue flames from the twin exhausts, blown back past the car
   exhaust(v, dt) {

@@ -33,7 +33,7 @@ test('the tow streams round your car, not through it, its pieces joined', () => 
     const me = car(0, lat, h), ahead = car(11, 0);
     air.begin(); air.tow(ahead, me, 0.9);
     const R = ribbons(air);
-    assert.equal(R.length, 20, 'ten lines of air, two pieces each (v1.6.3: was eighteen, too much)');
+    assert.equal(R.length, 16, 'eight lines of air, two pieces each (v1.6.4: fainter again, ending at your tail)');
     const c = Math.cos(h), s = Math.sin(h);
     for (let i = 0; i < R.length; i++) {
       const r = R[i];

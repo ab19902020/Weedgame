@@ -204,7 +204,7 @@ export const ShipAI = {
     b.spawnT = Math.max(0, b.spawnT - dt); b.hitT = Math.max(0, b.hitT - dt); b.firedT = Math.max(0, (b.firedT || 0) - dt);
     b.supp = Math.max(0, (b.supp || 0) - dt * 0.35); b.alertT = Math.max(0, (b.alertT || 0) - dt);
     if (b.dead) {
-      b.deadT += dt;
+      b.deadT += dt; this.corpseStep(b, dt);
       if (b.deadT > 6) b.body.root.visible = false;
       if (this.mode.respawn && b.deadT > this.mode.respawn && this.state === 'live') this.spawn(b, false);
       return;

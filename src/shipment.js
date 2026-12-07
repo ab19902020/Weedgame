@@ -45,7 +45,10 @@ export const TEAMS = [
 const CALLSIGNS = ['Rook', 'Kestrel', 'Havoc', 'Brick', 'Jinx', 'Sparrow', 'Tank', 'Moth', 'Diesel', 'Nomad', 'Rusty', 'Flint', 'Vex', 'Badger', 'Cobalt', 'Wren'];
 const CELL = 0.5, AGENT = 0.42;
 const RUN = 4.3, WALK = 1.9, CROUCH = 1.0, SPRINT = 5.6;
-const CLIP_SPEED = { walk: 1.35, run: 3.8, sprint: 5.2, crouch_walk: 0.45 };
+// (v1.6.4) the ground speed each clip's planted feet move at (measured off the clips), so the feet keep up with the
+// body: the sprint clip's short hunched stride only covers 3 m/s, and at a sprint's 5.6 the men skated along on it,
+// so the run, at its own pace sped up, carries the sprint too
+const CLIP_SPEED = { walk: 1.25, run: 3.7, crouch_walk: 0.42 };
 const SEE = 72, FOV = Math.cos(1.15), HEAR_SHOT = 32, HEAR_STEP = 6;
 const DMG = 26, HEAD = 2.3, RPM = 760;
 const SITES = { A: [-23, 8], B: [30, -2.6] };
@@ -53,6 +56,24 @@ const PLANT = 4, DEFUSE = 6, FUSE = 35;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _box = new THREE.Box3(), _m4 = new THREE.Matrix4();
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+// (v1.6.4) the carbine's axes in its own frame: the longest (the barrel), the thinnest (across it)
+function gunAxes(gun) {
+  const box = new THREE.Box3(), inv = new THREE.Matrix4().copy(gun.matrixWorld).invert(), m = new THREE.Matrix4();
+  gun.updateMatrixWorld(true);
+  gun.traverse(n => { if (!n.isMesh || !n.geometry) return; n.geometry.boundingBox || n.geometry.computeBoundingBox(); box.union(n.geometry.boundingBox.clone().applyMatrix4(m.multiplyMatrices(inv, n.matrixWorld))); });
+  const e = box.isEmpty() ? [1, 0.2, 0.1] : [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z];
+  const long = e.indexOf(Math.max(...e)), thin = e.indexOf(Math.min(...e));
+  return { long, thin: thin === long ? (long + 1) % 3 : thin };
+}
+// lying on its side: the barrel level at yaw `yaw`, its thinnest axis straight up
+function restQuat(ax, yaw) {
+  const A = ax || { long: 2, thin: 0 }, img = [null, null, null];
+  img[A.long] = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)); img[A.thin] = new THREE.Vector3(0, 1, 0);
+  const k = 3 - A.long - A.thin; img[k] = (A.long + 1) % 3 === A.thin ? img[A.long].clone().cross(img[A.thin]) : img[A.thin].clone().cross(img[A.long]);
+  return new THREE.Quaternion().setFromRotationMatrix(_m4.makeBasis(img[0], img[1], img[2]));
+}
 
 // ---------------------------------------------------------------- the yard as a grid (the port's own u, v frame)
 export class YardGrid {
@@ -292,6 +313,9 @@ export class Shipment {
     const mixer = new THREE.AnimationMixer(root), acts = {};
     for (const c of tpl.animations) { const a = mixer.clipAction(c); acts[c.name] = a; if (/death|hit/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
     const rifle = root.getObjectByName('rifle'), spine = root.getObjectByName('mixamorig:Spine1') || root.getObjectByName('mixamorigSpine1');
+    // (v1.6.4) where the carbine sits in his hands, to put it back after he's dropped it dead (gunRest: how it lies)
+    const gunHome = rifle ? { parent: rifle.parent, p: rifle.position.clone(), q: rifle.quaternion.clone(), s: rifle.scale.clone() } : null;
+    if (rifle && !this._gunAxes) this._gunAxes = gunAxes(rifle);
     // a marker over a squad mate's head
     let tag = null;
     if (team === this.myTeam) {
@@ -299,7 +323,7 @@ export class Shipment {
       tag.scale.set(0.35, 0.35, 1); tag.position.y = 2.05; tag.renderOrder = 10; root.add(tag);
     }
     this.G.scene.add(root);
-    return { root, mixer, acts, rifle, spine, tag, cur: null };
+    return { root, mixer, acts, rifle, spine, tag, cur: null, gunHome };
   }
   tagTex() {
     if (this._tagTex) return this._tagTex;
@@ -326,7 +350,7 @@ export class Shipment {
     // the squads: you and three, four against
     const names = CALLSIGNS.slice().sort(() => Math.random() - 0.5);
     this.me = { id: 'me', name: me.short || 'Cal', team: o.team, player: true, kills: 0, deaths: 0, score: 0, streak: 0, alive: true };
-    this.bots.forEach(b => this.G.scene.remove(b.body.root)); this.bots = [];
+    this.bots.forEach(b => { this.holster(b); this.G.scene.remove(b.body.root); }); this.bots = [];
     for (let i = 0; i < 7; i++) {
       const team = i < 3 ? o.team : 1 - o.team;
       const b = { id: 'b' + i, name: names[i], team, hp: 100, dead: false, gone: false, alpha: 1, x: 0, y: 0, z: 0, u: 0, v: 0, heading: 0, look: { h: 1 },
@@ -351,7 +375,7 @@ export class Shipment {
     if (!this.active) return;
     this.streaks.reset();
     this.active = false; this.state = 'off';
-    for (const b of this.bots) G.scene.remove(b.body.root);
+    for (const b of this.bots) { this.holster(b); G.scene.remove(b.body.root); }
     for (const t of this.tags) G.scene.remove(t.m);
     for (const s of this.strikes) if (s.heli) G.scene.remove(s.heli);
     this.bots = []; this.tags = []; this.strikes = [];
@@ -405,7 +429,7 @@ export class Shipment {
     this.place(b, u, v); b.hp = 100; b.dead = false; b.gone = false; b.deadT = 0; b.path = null; b.target = null; b.react = 0; b.streak = 0; b.spawnT = 2; b.plantT = 0;
     b.fireT = 0; b.burst = 0; b.lostT = 0; b.repathT = 0; b.routeBomb = null;
     b.siteGo = null; b.hitT = 0; b.firedT = 0; b.crouchFight = undefined; b.facingWant = undefined; b.cover = null; b.phase = null; b.supp = 0; b.ammo = 30; b.reloadT = 0; b.holdAt = null; b.seenAt = null;
-    b.heading = Math.atan2(-v, -u); b.body.root.visible = true; this.play(b, 'idle', 0);
+    b.heading = Math.atan2(-v, -u); b.body.root.visible = true; this.holster(b); b.slide = null; b.flinch = 0; this.play(b, 'idle', 0);
   }
   spawnMe(first) {
     const G = this.G, B = G.brothers, me = B.me, M = this.me;
@@ -521,8 +545,15 @@ export class Shipment {
     // (hit: he turns on whoever did it, and gets into cover from that side)
     if (by && !b.target) { const U = by === this.me ? this.meUnit() : by; b.target = by; b.lostT = 0.5; b.seenAt = [U.u, U.v]; b.react = this.skill.react * 0.5; b.coverLook = 0; }
     if (by === this.me) { const C = this.G.combat; C.hitMarkerT = 0.22; C.hitMarkerCrit = head || b.hp <= 0; this.G.audio?.tap?.('tile', head || b.hp <= 0 ? 0.24 : 0.15, head ? 2.6 : 1.9); }
+    // (v1.6.4) where it came from, round his body: a death falls away from it, a flinch twists from it
+    const U = by ? (by === this.me ? this.meUnit() : by) : null;
+    b.hitRel = U ? wrapA(Math.atan2(U.v - b.v, U.u - b.u) - b.heading) : (Math.random() - 0.5) * 6;
+    b.hitHead = !!head;
     if (b.hp <= 0) this.kill(b, by, head);
-    else if (b.hp < 60 && !b.crouch && Math.random() < 0.4) this.play(b, 'hit', 0.05, true);
+    // hit on the move he flinches and keeps going (the hit clip stood him still, his feet sliding); stood, the clip
+    else if ((b.animSp || 0) > 1 || b.crouch) b.flinch = Math.min(1.3, (b.flinch || 0) + (head ? 1.1 : 0.8));
+    else if (b.hp < 60 && Math.random() < 0.5) this.play(b, 'hit', 0.05, true);
+    else b.flinch = Math.min(1.3, (b.flinch || 0) + 0.8);
   }
   // the player hit by a soldier
   hurtMe(dmg, from) {
@@ -546,7 +577,15 @@ export class Shipment {
       this.banner('KILLED', by ? `by ${by.name}` : '', 2.5);
     } else {
       victim.dead = true; victim.deaths++; victim.deadT = 0; victim.streak = 0; victim.target = null; victim.plantT = 0;
-      this.play(victim, Math.random() < 0.5 ? 'death' : 'death_back', 0.1, true);
+      // (v1.6.4) shot from in front he goes over backwards, from behind on his face, from the side either; a head shot
+      // drops him quicker; he carries on the way he was going a step or two, pushed back from the shot, and the rifle
+      // falls out of his hands
+      const rel = victim.hitRel ?? 0, front = Math.cos(rel), clip = front > 0.25 ? 'death_back' : front < -0.25 ? 'death' : Math.random() < 0.5 ? 'death' : 'death_back';
+      const A = victim.body.acts[clip]; if (A) A.timeScale = victim.hitHead ? 1.3 : 1.05 + Math.random() * 0.15;
+      this.play(victim, clip, 0.08, true);
+      const run = Math.min(5, victim.animSp || 0) * 0.55, from = victim.heading + rel, push = by ? 1.3 : 2.2;
+      victim.slide = { u: Math.cos(victim.heading) * run - Math.cos(from) * push, v: Math.sin(victim.heading) * run - Math.sin(from) * push };
+      victim.fellBack = clip === 'death_back'; victim.gunT = victim.hitHead ? 0.15 : 0.3 + Math.random() * 0.2; victim.pooled = false; victim.flinch = 0;
     }
     const [vu, vv] = isMe ? this.toUV(G.brothers.me.x, G.brothers.me.z) : [victim.u, victim.v];
     if (by) {
@@ -756,12 +795,53 @@ export class Shipment {
     while (box.children.length > n.length) box.lastChild.remove();
     n.forEach(([a, o], k) => { const el = box.children[k]; el.style.transform = `rotate(${a * 180 / Math.PI}deg) translateY(-118px)`; el.style.opacity = o; });
   }
+  // (v1.6.4) a dead man's first moments: the step or two he carries on and the push of the shot, slowing, not into
+  // the steel; his rifle let go of, falling and turning to lie flat on its side; a pool spreading out under him
+  corpseStep(b, dt) {
+    const g = this.grid, S = b.slide;
+    if (S) {
+      const k = Math.exp(-dt * 3.2); S.u *= k; S.v *= k;
+      const nu = b.u + S.u * dt, nv = b.v + S.v * dt;
+      if (g.free(nu, nv)) { b.u = nu; b.v = nv; } else if (g.free(nu, b.v)) b.u = nu; else if (g.free(b.u, nv)) b.v = nv; else S.u = S.v = 0;
+      const [x, z] = this.toWorld(b.u, b.v); b.x = x; b.z = z; b.body.root.position.set(x, this.gy, z);
+      if (Math.abs(S.u) + Math.abs(S.v) < 0.05) b.slide = null;
+    }
+    const B = b.body, gun = B.rifle;
+    if (gun && b.gunT != null && (b.gunT -= dt) <= 0 && !B.gunFree) {
+      this.G.scene.attach(gun); B.gunFree = true;
+      const [wx, wz] = this.toWorld(b.u + Math.cos(b.heading), b.v + Math.sin(b.heading)), [bx, bz] = this.toWorld(b.u, b.v);
+      const f = b.fellBack ? -1 : 1, s = (Math.random() - 0.5) * 2;
+      B.gunV = new THREE.Vector3((wx - bx) * f * 1.3 + (wz - bz) * s, 1.2 + Math.random() * 0.8, (wz - bz) * f * 1.3 - (wx - bx) * s);
+      B.gunW = new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9); B.gunRest = false;
+    }
+    if (B.gunFree && !B.gunRest && gun) {
+      B.gunV.y -= 9.8 * dt; gun.position.addScaledVector(B.gunV, dt);
+      gun.rotation.x += B.gunW.x * dt; gun.rotation.y += B.gunW.y * dt; gun.rotation.z += B.gunW.z * dt;
+      if (gun.position.y < this.gy + 0.08 && B.gunV.y < 0) {
+        // down: flat on its side, at the yaw it landed, its lowest point on the ground
+        B.gunRest = true; gun.quaternion.copy(restQuat(this._gunAxes, Math.random() * Math.PI * 2));
+        gun.updateMatrixWorld(true); const box = _box.setFromObject(gun); gun.position.y += this.gy + 0.004 - box.min.y;
+        this.G.audio?.tap?.('tile', 0.12, 0.7);
+      }
+    }
+    if (!b.pooled && b.deadT > 0.9 && this.G.gore?.pool) {
+      b.pooled = true; const o = b.fellBack ? -0.85 : 0.85, [px, pz] = this.toWorld(b.u + Math.cos(b.heading) * o, b.v + Math.sin(b.heading) * o);
+      this.G.gore.pool(px, this.gy + 0.012, pz, 0.7 + Math.random() * 0.4, 10);
+    }
+    if (b.deadT > 6 && gun && B.gunFree) gun.visible = false;
+  }
+  // the carbine back in his hands
+  holster(b) {
+    const B = b.body, gun = B?.rifle, H = B?.gunHome; if (!gun || !H || !B.gunFree) return;
+    H.parent.add(gun); gun.position.copy(H.p); gun.quaternion.copy(H.q); gun.scale.copy(H.s); gun.visible = true;
+    B.gunFree = false; B.gunRest = false; b.gunT = null;
+  }
   anim(b, sp, crouch) {
-    let name = crouch ? (sp > 0.2 ? 'crouch_walk' : 'crouch') : sp > 4.9 ? 'sprint' : sp > 2.6 ? 'run' : sp > 0.2 ? 'walk' : 'idle';
+    let name = crouch ? (sp > 0.2 ? 'crouch_walk' : 'crouch') : sp > 2.6 ? 'run' : sp > 0.2 ? 'walk' : 'idle';
     if (b.hitT > 0.15 && b.body.cur === 'hit') name = 'hit';
     if (name !== b.body.cur && b.body.cur !== 'hit' && this.G.time - (b.animAt ?? -9) < 0.2) name = b.body.cur;   // (v1.6.3: held a beat)
     this.play(b, name, 0.18);
-    const a = b.body.acts[name]; if (a && CLIP_SPEED[name]) a.timeScale = clamp(sp / CLIP_SPEED[name], 0.6, 1.6);
+    const a = b.body.acts[name]; if (a && CLIP_SPEED[name]) a.timeScale = clamp(sp / CLIP_SPEED[name], 0.7, 1.55);
   }
   pose(b) {
     const [x, z] = this.toWorld(b.u, b.v); b.x = x; b.z = z;
@@ -806,6 +886,10 @@ export class Shipment {
     // aim up or down at the target (the upper body)
     for (const b of this.bots) {
       const sp = b.body.spine; if (!sp || b.dead) continue;
+      // (v1.6.4) into a run he leans on, and a round that hits him twists his chest from where it came from
+      const lean = b.crouch ? 0 : clamp(((b.animSp || 0) - 2.2) * 0.07, 0, 0.2);
+      if (lean > 0.005) sp.rotateX(lean);
+      if (b.flinch > 0.01) { const f = b.flinch * b.flinch, r = b.hitRel ?? 0; sp.rotateX(-Math.cos(r) * f * 0.42); sp.rotateY(-Math.sin(r) * f * 0.5); sp.rotateZ(Math.sin(r) * f * 0.18); b.flinch = Math.max(0, b.flinch - dt * 4.5); }
       const T = b.target; let want = 0;
       if (T && !(T.dead || T.alive === false)) { const ty = T === M ? me.y + 1.2 : this.gy + 1.15, d = Math.hypot(T.u - b.u, T.v - b.v) || 1; want = clamp(Math.atan2(ty - (this.gy + (b.crouch ? 1.0 : 1.4)), d), -0.6, 0.6); }
       b.aimPitch += (want - b.aimPitch) * Math.min(1, dt * 8);
