@@ -102,6 +102,7 @@ export class Estate {
     for (const [ax, az, bx, bz, h] of L.fence) W.push({ ax, az, bx, bz, h, T: 0.16 });
     for (const r of L.shell) { const [a, b, c, d] = r; W.push({ ax: a, az: b, bx: c, bz: b, h: 9, T: 0.12, house: 1 }, { ax: c, az: b, bx: c, bz: d, h: 9, T: 0.12, house: 1 }, { ax: c, az: d, bx: a, bz: d, h: 9, T: 0.12, house: 1 }, { ax: a, az: d, bx: a, bz: b, h: 9, T: 0.12, house: 1 }); }
     const R = L.ramp; for (const x of [R.x0, R.x1]) W.push({ ax: x, az: R.z0 + 1.2, bx: x, bz: R.z1, h: 1.1, T: 0.18, ramp: 1 });
+    for (const [a, b, c, d, h] of L.blocks || []) W.push({ ax: a, az: b, bx: c, bz: b, h, T: 0.1 }, { ax: c, az: b, bx: c, bz: d, h, T: 0.1 }, { ax: c, az: d, bx: a, bz: d, h, T: 0.1 }, { ax: a, az: d, bx: a, bz: b, h, T: 0.1 });   // (v1.6.9) the planters
     const S = L.summer; W.push({ ax: S[0], az: S[1], bx: S[2], bz: S[1], h: 3, T: 0.1 }, { ax: S[2], az: S[1], bx: S[2], bz: S[3], h: 3, T: 0.1 }, { ax: S[2], az: S[3], bx: S[0], bz: S[3], h: 3, T: 0.1 }, { ax: S[0], az: S[3], bx: S[0], bz: S[1], h: 3, T: 0.1 });
     // the garage's walls (below the lawn: only for what's down there), its door in the ramp's end
     const Gg = L.garage, [d0, d1] = Gg.door;
@@ -277,6 +278,9 @@ export class Estate {
           } else if (!baked && (mn === 'glass' || mn === 'water')) {
             // outside: dark glass that takes the sky (the scene's environment), the fountains' water likewise
             n = new THREE.MeshStandardNodeMaterial({ name: mn, color: mn === 'water' ? 0x2a6d78 : 0x1b2629, roughness: 0.04, metalness: mn === 'water' ? 0.3 : 0.85, transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.85 : 0.55, side: THREE.DoubleSide });
+          } else if (mn === 'spray') {
+            // (v1.6.9) the fountain's jets: thin, white, catching the light
+            n = new THREE.MeshStandardNodeMaterial({ name: mn, color: 0xe4f3f8, roughness: 0.15, transparent: true, depthWrite: false, opacity: 0.5, side: THREE.DoubleSide });
           } else if (name === 'interior' && mn === 'water') {
             n = poolWater(this.L);
           } else if (mn === 'glass' || mn === 'water') {
@@ -285,15 +289,15 @@ export class Estate {
             n = new THREE.MeshBasicNodeMaterial({ name: mn, map: m.map || null, color: m.map ? new THREE.Color(K, K, K) : m.color.clone().multiplyScalar(K), vertexColors: !!o.geometry.attributes.color });
             // (v1.6.8) the light through the water rippling over the pool's tiles (under its top only)
             if (name === 'interior' && (mn === 'mosaic' || mn === 'lane')) n.colorNode = vec4(materialColor.rgb.add(vec3(0.6, 0.85, 1).mul(caustic(TIME).mul(0.55)).mul(step(positionWorld.y, float(this.Y0 - 0.2)))), 1);
-            if (/^(leaf|leaf2|yew|box|blossom|rose)$/.test(mn)) n.side = THREE.DoubleSide;
+            if (/^(leaf|leaf2|leaf3|grass|yew|box|blossom|rose)$/.test(mn)) n.side = THREE.DoubleSide;
           } else {
             n = new THREE.MeshStandardNodeMaterial({ name: mn, map: m.map || null, color: m.color, roughness: m.roughness, metalness: m.metalness, vertexColors: !!o.geometry.attributes.color });
-            if (/^(leaf|leaf2|yew|box|blossom|rose|lavender|hydrangea)$/.test(mn)) n.side = THREE.DoubleSide;
+            if (/^(leaf|leaf2|leaf3|grass|yew|box|blossom|rose|lavender|hydrangea)$/.test(mn)) n.side = THREE.DoubleSide;
           }
           swap.set(m, n);
         }
         o.material = n;
-        o.castShadow = !baked && (name === 'house' || /^(leaf|leaf2|yew|bark|birch)$/.test(n.name));
+        o.castShadow = !baked && (name === 'house' || /^(leaf|leaf2|leaf3|yew|bark|birch)$/.test(n.name));
         o.receiveShadow = !baked;
         const moves = /^(gate_n|gate_s|garage_door)$/.test(o.parent?.name) || /^(gate_n|gate_s|garage_door)$/.test(o.name);
         o.matrixAutoUpdate = moves; o.updateMatrix();

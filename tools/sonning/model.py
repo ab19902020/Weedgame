@@ -233,12 +233,59 @@ def vwall(mat, x0, z0, x1, z1, y0, y1, inward, cell=.7):
     grid(mat, (x0, y0, z0), (x1 - x0, 0, z1 - z0), (0, y1 - y0, 0), max(1, round(Lh / cell)), max(1, round((y1 - y0) / cell)), (inward[0], 0, inward[1]))
 
 
+ICO = {}
+
+
+def ico(level):
+    """A unit icosphere: (vertices, triangles), subdivided `level` times."""
+    if level in ICO: return ICO[level]
+    t = (1 + 5 ** .5) / 2
+    V = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+         (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    V = [np.array(v, float) / np.linalg.norm(v) for v in V]
+    for _ in range(level):
+        mid = {}; F2 = []
+        def m(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in mid: c = V[a] + V[b]; V.append(c / np.linalg.norm(c)); mid[k] = len(V) - 1
+            return mid[k]
+        for a, b, c in F:
+            ab, bc, ca = m(a, b), m(b, c), m(c, a); F2 += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        F = F2
+    ICO[level] = (np.array(V), F); return ICO[level]
+
+
+def crown(mat, x, y, z, r, rng, sy, lobes):
+    """(v1.6.9) A tree's crown: a fine sphere pushed out into soft lobes (as foliage masses bunch), flattened a little
+    underneath; the faces turned to the sky in a lighter, sunlit green."""
+    V, F = ico(3 if r > 3.0 else 2)
+    C = [np.array(v) / np.linalg.norm(v) for v in rng.normal(size=(lobes, 3))]
+    W = rng.uniform(.12, .26, lobes); K = rng.uniform(8, 14, lobes)
+    d = np.ones(len(V)) * .8
+    for c, w, k in zip(C, W, K): d += w * np.exp(k * (V @ c - 1))
+    ph = rng.uniform(0, 6.3, 6)                                            # (a fine ruffle: leaf clusters)
+    d += .045 * np.sin(V[:, 0] * 13 + ph[0]) * np.sin(V[:, 1] * 11 + ph[1]) * np.sin(V[:, 2] * 14 + ph[2])
+    d += .03 * np.sin(V[:, 0] * 23 + ph[3]) * np.sin(V[:, 1] * 21 + ph[4]) * np.sin(V[:, 2] * 25 + ph[5])
+    P = V * d[:, None]
+    P[:, 1] *= sy; P[:, 1] = np.where(P[:, 1] < 0, P[:, 1] * .75, P[:, 1])
+    P = P * r + np.array([x, y, z])
+    for a, b, c in F:
+        n = np.cross(P[b] - P[a], P[c] - P[a]); n /= np.linalg.norm(n) + 1e-12
+        cen = (P[a] + P[b] + P[c]) / 3
+        face('leaf3' if n[1] > .45 else mat, [P[a], P[b], P[c]], hint=cen - np.array([x, y, z]))
+
+
 def leafy(mat, x, y, z, r, rng, lumps=5, sy=.8, n=6):
-    """A crown: a few overlapping, squashed balls (trees, shrubs, topiary)."""
-    for k in range(lumps):
-        a = rng.random() * 2 * pi; d = r * .45 * rng.random()
-        rr = r * (.55 + .35 * rng.random())
-        ball(mat, x + d * cos(a), y + (rng.random() - .3) * r * .5, z + d * sin(a), rr, n, sy)
+    """A crown (trees, shrubs, topiary). Small crowns: a few overlapping, squashed balls. (v1.6.9) A tree's (r > 1.2 m)
+    is one lobed mass (crown() above), so its outline breaks up as foliage does."""
+    if r <= 1.2 or mat not in ('leaf', 'leaf2'):
+        for k in range(lumps):
+            a = rng.random() * 2 * pi; d = r * .45 * rng.random()
+            rr = r * (.55 + .35 * rng.random())
+            ball(mat, x + d * cos(a), y + (rng.random() - .3) * r * .5, z + d * sin(a), rr, n, sy)
+        return
+    crown(mat, x, y, z, r, rng, sy, 18 + lumps * 3)
 
 
 FONT = None
@@ -572,16 +619,20 @@ def grounds():
     lathe('lawn', C['x'], .3, C['z'], [(0, 0), (C['island'], 0)], 48)
     for r in (C['island'] - .5,):
         for i in range(28):
-            a = 2 * pi * i / 28; ball('box', C['x'] + r * cos(a), .55, C['z'] + r * sin(a), .38, 4, .85)
+            a = 2 * pi * i / 28; ball('box', C['x'] + r * cos(a), .55, C['z'] + r * sin(a), .38, 6, .85)   # (v1.6.9: rounder)
     # the fountain: a stone basin, a pedestal bowl and plumes
     fx, fz = C['x'], C['z']
     lathe('portland', fx, .3, fz, [(0, 0), (2.6, 0), (2.6, .55), (2.75, .6), (2.75, .68), (2.4, .68), (2.4, .2), (0, .2)], 40)
     lathe('water', fx, .3, fz, [(0, .52), (2.42, .52)], 40)
     lathe('portland', fx, .5, fz, [(0, 0), (.35, 0), (.25, .9), (1.1, 1.15), (1.15, 1.3), (0, 1.25)], 24)
-    lathe('water', fx, 1.72, fz, [(0, 0), (.12, 0), (.04, 1.5), (0, 1.6)], 10)
-    for i in range(8):
-        a = 2 * pi * i / 8
-        tube('water', [(fx + 1.1 * cos(a), 1.8, fz + 1.1 * sin(a)), (fx + 1.6 * cos(a), 1.5, fz + 1.6 * sin(a)), (fx + 1.95 * cos(a), .85, fz + 1.95 * sin(a))], [.05, .04, .03], 5)
+    # (v1.6.9) fine jets, not hoses: a slim plume up from the bowl, sixteen thin arcs falling from its lip into the basin,
+    # a veil of water spilling over the bowl's rim
+    lathe('spray', fx, 1.72, fz, [(0, 0), (.07, 0), (.03, 1.1), (.06, 1.9), (0, 2.1)], 10)
+    for i in range(16):
+        a = 2 * pi * (i + .5) / 16; r0, r1 = 1.12, 1.9 + .12 * (i % 2)
+        pts = [(fx + (r0 + (r1 - r0) * t) * cos(a), 1.78 + .55 * t - 1.45 * t * t, fz + (r0 + (r1 - r0) * t) * sin(a)) for t in np.linspace(0, 1, 6)]
+        tube('spray', pts, [.016, .018, .02, .022, .026, .03], 4)
+    lathe('spray', fx, .5, fz, [(1.16, 1.26), (1.2, .95), (1.24, .45), (1.26, .05)], 32)
     lathe('lamp', fx, .83, fz, [(0, 0), (2.3, 0)], 40)
     # terraces, the walkway and the entrance court: travertine at the ground floor's level
     for r in L.PADS: pad_slab(*r, mat='setts' if r == L.ENTRY else 'travertine')
@@ -771,6 +822,14 @@ def facade_openings(F):
         fw = .05
         for a in (a0, a1): x, y, z = P(a, (b0 + b1) / 2, d); box('bronze', x, y, z, fw if abs(ux) > .5 else .1, b1 - b0, .1 if abs(ux) > .5 else fw)
         for b in (b0, b1): x, y, z = P((a0 + a1) / 2, b, d); box('bronze', x, y, z, (a1 - a0) if abs(ux) > .5 else .1, fw, .1 if abs(ux) > .5 else (a1 - a0))
+        if kind == 'win' and b0 > FF0 - .2:
+            # (v1.6.9) upstairs windows framed in a deep bronze box standing proud of the wall, as on the house at Sonning
+            t, p = .11, .42
+            def bx(a, y, la, h):                                                 # a run-length la, height h, p deep
+                x, yy, z = P(a, y, -p / 2 + .01)
+                box('bronze', x, yy, z, la if abs(ux) > .5 else p, h, p if abs(ux) > .5 else la)
+            bx(a0 - t / 2, (b0 + b1) / 2, t, b1 - b0 + 2 * t); bx(a1 + t / 2, (b0 + b1) / 2, t, b1 - b0 + 2 * t)
+            bx((a0 + a1) / 2, b1 + t / 2, a1 - a0, t); bx((a0 + a1) / 2, b0 - t / 2, a1 - a0, t)
         if kind == 'glass':
             n = max(1, round((a1 - a0) / F['fins']))
             for k in range(1, n):
@@ -792,12 +851,48 @@ def roof(x0, z0, x1, z1, y0, y1, over, soffit='oak', mat='zinc'):
     slab('zinc', X0 - .03, Z0 - .03, X1 + .03, Z1 + .03, y1, y1 + .06, bottom=False)
 
 
+def coursing(F, ys):
+    """(v1.6.9) Shadow gaps in the stone: dark lines across the wall at heights ys, broken by the openings."""
+    (x0, z0), (x1, z1) = F['p0'], F['p1']; Lr = math.hypot(x1 - x0, z1 - z0); ux, uz = (x1 - x0) / Lr, (z1 - z0) / Lr
+    nx, nz = F['out']
+    for y in ys:
+        if not F['y0'] < y < F['y1']: continue
+        cut = sorted((o[0], o[1]) for o in F['op'] if o[2] - .02 < y < o[3] + .02)
+        runs, a = [], 0.0
+        for c0, c1 in cut:
+            if c0 > a: runs.append((a, c0))
+            a = max(a, c1)
+        if a < Lr: runs.append((a, Lr))
+        for r0, r1 in runs:
+            if r1 - r0 < .2: continue
+            face('charcoal', [(x0 + ux * r0 + nx * .006, y - .012, z0 + uz * r0 + nz * .006), (x0 + ux * r1 + nx * .006, y - .012, z0 + uz * r1 + nz * .006),
+                              (x0 + ux * r1 + nx * .006, y + .012, z0 + uz * r1 + nz * .006), (x0 + ux * r0 + nx * .006, y + .012, z0 + uz * r0 + nz * .006)], hint=(nx, 0, nz))
+
+
+def planter(x0, z0, x1, z1, rng, h=.55):
+    """(v1.6.9) A long stone trough of grasses and lavender at the foot of a wall, lit from within at night."""
+    slab('portland', x0, z0, x1, z1, 0, h, bottom=False)
+    slab('soil', x0 + .08, z0 + .08, x1 - .08, z1 - .08, h - .08, h - .02, bottom=False)
+    n = int(abs(x1 - x0) * abs(z1 - z0) / .09)
+    for k in range(n):
+        x = x0 + .15 + (x1 - x0 - .3) * rng.random(); z = z0 + .15 + (z1 - z0 - .3) * rng.random()
+        if rng.random() < .3:
+            ball('leaf2', x, h + .12, z, .16, 3, .8); ball('lavender', x, h + .3, z, .12, 3, .9)
+        else:
+            r, tall = .1 + rng.random() * .08, .55 + rng.random() * .45
+            lathe('grass', x, h - .03, z, [(0, 0), (r, .02), (r * .6, tall * .7), (0, tall)], 5)
+
+
 def shell():
     """The house from outside (its rooms are interior.glb): stone, render, bronze and glass, deep roofs."""
     plan_facades()
     for F in FAC:
         facade_face(F, 0, F['outer'], False)
         facade_openings(F)
+        if F['outer'] == 'portland' and F['y1'] < 8: coursing(F, (.9, 1.8, 2.7, 4.95, 5.9, 6.85))
+    # (v1.6.9) planters along the front of both wings, either side of the entrance court
+    prng = np.random.default_rng(16)
+    for x0, z0, x1, z1, h in L.BLOCKS: planter(x0, z0, x1, z1, prng, h)
     # the plinth all round and the floor slab edge between the storeys
     for (x0, z0, x1, z1) in L.SHELL: slab('portland', x0 - .06, z0 - .06, x1 + .06, z1 + .06, -.3, L.FL, top=False, bottom=False)
     for (x0, z0, x1, z1) in (L.NWING, L.SWING):
@@ -1086,6 +1181,19 @@ def rooms():
     table(-6.9, -20.5, 1.2, 1.2, 0.0, .38, 'nero', 'brass')
     rug(-6.8, -21.0, 4.0, 5.0)
     downlights(-9.0, -27.0, 7.0, -12.0, 3.6)
+    # (v1.6.9) a lit cove round the kitchen's ceiling, walnut shelves of white ceramics over the back counter, a fig by
+    # the glass and a bowl of lemons on the island
+    cove(-9.0, -27.0, 7.0, -12.0, 3.6, 60)
+    srng = np.random.default_rng(7)
+    for sy in (1.55, 2.05):
+        slab('walnut', -8.4, -26.95, -1.6, -26.65, sy, sy + .04)
+        for x in np.arange(-8.2, -1.8, .34):
+            if srng.random() < .7:
+                lathe('white', x, sy + .04, -26.8, [(0, 0), (.07 + .04 * srng.random(), 0), (.09, .14 + .14 * srng.random()), (.05, .3 * srng.random() + .18), (0, .3)], 10)
+        box('glow', -5.0, sy - .02, -26.75, 6.6, .01, .03)
+    olive_pot(-8.2, -13.0, 0.0, np.random.default_rng(12)); SOLIDS.append([-8.2, -13.0, .5, .5, 0.0, 2.5])
+    lathe('white', 2.6, .95, -19.5, [(0, 0), (.12, 0), (.24, .1), (.25, .13), (0, .06)], 16)
+    for k in range(5): ball('paintY', 2.6 + .1 * cos(k * 1.3), 1.06, -19.5 + .1 * sin(k * 1.3), .045, 5)
     # ---- utility: cabinets, a boot bench
     slab('greige', 6.4, -11.8, 6.95, -5.6, 0.0, .9); slab('marble', 6.35, -11.85, 6.95, -5.55, .9, .94)
     SOLIDS.append([6.65, -8.7, .3, 3.15, 0.0, .95])
@@ -1256,6 +1364,26 @@ def rooms():
         if wz is not None: wardrobe(-5.5, wz - .3, 1.5, wz + .3, FFy, FFy + 2.6, (0, 1 if wz < zc else -1))
         chair(-7.6, zc + 1.2, (1, 0), 'cream', FFy); table(-7.6, zc, .5, .5, FFy, .5, 'marble', 'brass')
         downlights(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 2.6, 18)
+        # (v1.6.9) lived in: art over the bed, a bench at its foot, a second chair and a floor lamp by the window, an olive
+        # in the corner, linen curtains framing the garden glass, and a lit cove round the ceiling
+        art(4.97, FFy + 2.25, zc, 1.7, .85, k + 1, (-1, 0))
+        rbox(heads[k], 2.32, FFy + .23, zc, .46, .42, 1.7, .05); box('brass', 2.32, FFy + .02, zc, .4, .04, 1.6)
+        SOLIDS.append([2.32, round(zc, 2), .23, .85, FFy, FFy + .45])
+        chair(-7.6, zc - 1.2, (1, 0), 'cream', FFy); SOLIDS.append([-7.6, round(zc, 2), .3, 1.5, FFy, FFy + .9])
+        lx, lz = -8.35, zc + 2.0
+        lathe('bronze', lx, FFy, lz, [(0, 0), (.16, 0), (.16, .03), (.015, .04), (.015, 1.55), (0, 1.55)], 12)
+        lathe('linen', lx, FFy + 1.3, lz, [(.22, 0), (.15, .32), (0, .32)], 14); lathe('glow', lx, FFy + 1.32, lz, [(0, 0), (.18, 0)], 12)
+        light((lx, FFy + 1.25, lz), 28, .1, (1, .84, .6))
+        olive_pot(-8.3, zw[0] + .7 if k < 3 else zw[1] - .7, FFy, np.random.default_rng(31 + k))
+        SOLIDS.append([-8.3, round(zw[0] + .7 if k < 3 else zw[1] - .7, 2), .5, .5, FFy, FFy + 2.5])
+        cove(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 34)
+    # the curtains: pleated linen, gathered at both ends of each tall garden window upstairs
+    for z0, z1 in ((-26.6, -17.4), (-16.6, -11.4), (-10.6, -5.4), (5.4, 10.6)):
+        for zc0, sgn in ((z0, 1), (z1, -1)):
+            for j in range(5):
+                zz = zc0 + sgn * (.06 + j * .11); xx = -8.72 + (.05 if j % 2 else 0)
+                box('linen', xx, FFy + (L.CEIL['ff'] - L.FF) / 2 - .02, zz, .05, L.CEIL['ff'] - L.FF - .1, .13)
+        slab('bronze', -8.8, z0 - .1, -8.74, z1 + .1, L.CEIL['ff'] - .1, L.CEIL['ff'] - .06)
     # the master suite's bath: a freestanding stone bath under the north window, a double vanity, a glass shower
     lathe('white', -1.0, FFy, -25.6, [(0, 0), (.7, 0), (.85, .55), (.8, .6), (.72, .2), (0, .2)], 24, 1.25, .55)
     SOLIDS.append([-1.0, -25.6, 1.05, .5, FFy, FFy + .6])
@@ -1354,15 +1482,20 @@ def join(lst, name):
     return o
 
 
+FOLIAGE = {'leaf', 'leaf2', 'leaf3', 'yew', 'box', 'lavender', 'rose', 'blossom', 'hydrangea'}
+
+
 def tidy(o):
     bm = bmesh.new(); bm.from_mesh(o.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     bm.to_mesh(o.data); bm.free()
     me = o.data
+    # (v1.6.9) foliage smooth all over (its clumps are coarse balls: soft, not cut like gems); the rest by angle
+    ang = math.radians(89 if any(m and m.name.split('.')[0] in FOLIAGE for m in me.materials) else 38)
     try:
-        me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(38))
+        me.shade_smooth(); me.set_sharp_from_angle(angle=ang)
     except AttributeError:                                   # (Blender before 4.1: auto smooth)
-        me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.use_auto_smooth = True; me.auto_smooth_angle = math.radians(38)
+        me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.use_auto_smooth = True; me.auto_smooth_angle = ang
     me.update()
 
 

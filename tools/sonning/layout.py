@@ -186,6 +186,8 @@ def solid(x, z, w, d, y0=0.0, h=1.0): SOLIDS.append([round(x, 3), round(z, 3), r
 # the outside walls a walker or a car meets (the house's footprint, as rectangles)
 SHELL = [HALL, NWING, SWING, SPA]
 FENCE = []          # (x0, z0, x1, z1, height, kind): the estate's boundary
+# (v1.6.9) low things outside you walk round, not over: (x0, z0, x1, z1, height): the planters along the front
+BLOCKS = [(7.25, -26.2, 8.15, -6.0, .55), (7.25, 6.0, 8.15, 26.2, .55)]
 
 
 def boundary():
@@ -213,7 +215,7 @@ def estate():
         name=NAME, origin=ORIGIN, y0=Y0, fl=FL, price=PRICE, rect=RECT, apron=APRON, blend=BLEND, edges=EDGES,
         drive=dict(w=DRIVE_W, pts=DRIVE), court=COURT, gate=GATE, piers=PIERS, fence=FENCE,
         ramp=RAMP, garage=GARAGE, bays=BAYS, liftG=LIFT_G, liftH=LIFT_H, door=DOOR, gardenDoor=GARDEN_DOOR,
-        shell=SHELL, pads=PADS, summer=SUMMER, helipad=HELIPAD, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
+        shell=SHELL, blocks=BLOCKS, pads=PADS, summer=SUMMER, helipad=HELIPAD, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
         house=dict(hall=HALL, nwing=NWING, swing=SWING, spa=SPA, ff=FF, ceil=CEIL, top=TOP, stair=STAIR, landing=LANDING,
                    bridge=BRIDGE, walls=WALLS, floors=FLOORS, ceils=CEILS, solids=SOLIDS, pool=POOL, poolFloor=POOL_FLOOR, board=BOARD),
     )

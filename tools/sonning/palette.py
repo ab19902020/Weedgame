@@ -40,6 +40,9 @@ SPEC = {
     'water':    ((.2, .62, .72), 0, .03, (.12, .55, .7), .5, None, None),
     'leaf':     ((.1, .24, .08), 0, .7, None, 0, None, None),
     'leaf2':    ((.16, .3, .1), 0, .7, None, 0, None, None),
+    'grass':    ((.42, .44, .22), 0, .85, None, 0, None, None),         # (v1.6.9) ornamental grasses, straw-green
+    'spray':    ((.85, .93, .97), 0, .05, (.6, .8, .9), .25, None, None),   # (v1.6.9) the fountain's jets
+    'leaf3':    ((.24, .36, .12), 0, .7, None, 0, None, None),          # (v1.6.9) sunlit leaves, for the crowns' tops
     'yew':      ((.05, .14, .05), 0, .8, None, 0, None, None),
     'box':      ((.09, .2, .07), 0, .8, None, 0, None, None),
     'bark':     ((.2, .16, .12), 0, .95, None, 0, None, None),
@@ -65,4 +68,4 @@ SPEC = {
     'sign':     ((1, .9, .7), 0, .5, (1, .85, .6), 4, None, None),
 }
 for i in range(4): SPEC[f'art{i}'] = ((1, 1, 1), 0, .7, None, 0, f'art{i}.jpg', None)
-TRANSPARENT = {'glass': .25, 'water': .72}
+TRANSPARENT = {'glass': .25, 'water': .72, 'spray': .45}
