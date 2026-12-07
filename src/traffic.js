@@ -122,25 +122,42 @@ export class Traffic {
   // A Hermite arc connects the two lane centres with tangents parallel to each road.
   // Route distance still governs signals, stop lines, bus stops and right of way.
   junctionArc(v,from,to,lane,nextLane) {
-    if(to==null || from===to || (from>>1)===(to>>1)) return null;
+    // (v1.6.4: a turn back at a dead end too: it was a jump across the road and a 180 in one frame. The same Hermite
+    // between the two lane ends makes a tight loop out past the end, taken at a crawl like any sharp corner)
+    if(to==null || from===to || ((from>>1)===(to>>1) && (from^1)!==to)) return null;
     const L=this.net.len[from>>1];
-    const span=Math.min(8, Math.max(4,v.len*1.4), L*.42,this.net.len[to>>1]*.42);
+    const span=(from^1)===to ? Math.min(5, L*.42) : Math.min(8, Math.max(4,v.len*1.4), L*.42,this.net.len[to>>1]*.42);
     if(span<.6)return null;
     const point=(h,s,i)=>{
-      const t=this.net.at(h,s,[0,0,0,0,0]), off=this.laneOffset(h,i);
+      const t=this.frameAt(h,s,[0,0,0,0,0]), off=this.laneOffset(h,i);
       return {x:t[0]+t[4]*off,z:t[2]-t[3]*off,dx:t[3],dz:t[4]};
     };
     const a=point(from,L-span,lane), b=point(to,span,nextLane);
     const angle=Math.acos(Math.max(-1,Math.min(1,a.dx*b.dx+a.dz*b.dz)));
     return {from,to,lane,nextLane,span,a,b,angle};
   }
+  // (v1.6.4) the road at s with its direction taken over a short chord either side, not the one polyline segment's:
+  // a lane's offset off the centre line swung round at each vertex in one step, so a car on the outside of a kinked
+  // bend hopped sideways up to a metre at every point in the line (and its heading snapped with it)
+  frameAt(h, s, out) {
+    const net = this.net, L = net.len[h >> 1], t = net.at(h, s, out);
+    // (symmetric, so it narrows to nothing at the ends where the junction arcs take over: the point is the chord's
+    // middle, which on a straight is the road itself and at a kink rounds the corner off by a few centimetres)
+    const k = Math.min(2.5, s, L - s);
+    if (!(k > 0.05)) return t;
+    const a = this._fa || (this._fa = [0, 0, 0, 0, 0]), b = this._fb || (this._fb = [0, 0, 0, 0, 0]);
+    net.at(h, s - k, a); net.at(h, s + k, b);
+    const cx = b[0] - a[0], cz = b[2] - a[2], d = Math.hypot(cx, cz);
+    if (d > k * 0.8 && cx * t[3] + cz * t[4] > 0) { t[0] = (a[0] + b[0]) * 0.5; t[2] = (a[2] + b[2]) * 0.5; t[3] = cx / d; t[4] = cz / d; }
+    return t;
+  }
   place(v,dt=0) {
-    const t = this.net.at(v.h, v.s, this.tmp);
+    const t = this.frameAt(v.h, v.s, this.tmp);
     const dx = t[3], dz = t[4];
     // (a little wander within the lane on the straight, none near a junction where the turning arc takes over)
     const wk = v.wanderA && !v.siren ? Math.max(0, Math.min(1, (Math.min(v.s, this.net.len[v.h >> 1] - v.s) - 10) / 10)) * Math.min(1, v.v / 4) : 0;
     const off = this.laneOffset(v.h, v.lane) + v.lat + (wk ? v.wanderA * wk * Math.sin(v.wanderP + (this.clock || 0) * v.wanderF * 6.283) : 0);
-    let tx=t[0]+dz*off, tz=t[2]-dx*off, hd=Math.atan2(dz,dx);
+    let tx=t[0]+dz*off, tz=t[2]-dx*off, hd=Math.atan2(dz,dx) + (v.latV && v.v > 0.5 ? Math.atan2(-v.latV, Math.max(2.5, v.v)) : 0);
     const remain=this.net.len[v.h>>1]-v.s;
     let arc=v.exitArc, offset=v.s;
     if(!arc || arc.to!==v.h || v.s>arc.span){
@@ -210,6 +227,7 @@ export class Traffic {
       while (dH > Math.PI) dH -= Math.PI * 2;
       while (dH < -Math.PI) dH += Math.PI * 2;
       bodyRoll = Math.max(-0.07, Math.min(0.07, -(dH / dt) * Math.min(v.v || 0, 22) * 0.009));
+      v.yawR = (v.yawR || 0) + (Math.max(-1.5, Math.min(1.5, dH / dt)) - (v.yawR || 0)) * Math.min(1, dt * 6);
     }
     const targetRoll = Math.max(-0.26, Math.min(0.26, roadRoll + bodyRoll));
     v.roll = !dt || v.roll == null ? targetRoll : v.roll + (targetRoll - v.roll) * Math.min(1, dt * 10);
@@ -372,12 +390,16 @@ export class Traffic {
       for (let i = 0; i < cell.length; i++) {
         const o = cell[i];
         if (o === v || o.dead || o.hidden || o.raceHidden) continue;
+        if (v.thru === o && v.thruT > 0) continue;   // (gridlock: this one is crept past, update)
         if (Math.abs(vy - (o.y || 0)) > 2.4) continue; // separate bridge/flyover level
         const dx = o.x - v.x, dz = o.z - v.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > (look + 10) * (look + 10)) continue;
         const ahead = dx * c + dz * s;
-        const lat = -dx * s + dz * c;
+        // (v1.6.4) the corridor bends with the road (the car's own turn rate): a straight one swept across the next lane
+        // or the oncoming side on every bend, and cars braked hard for traffic they were never going to meet
+        const kc = vv > 2 && v.yawR ? v.yawR / vv : 0;
+        const lat = -dx * s + dz * c - Math.max(-4, Math.min(4, 0.5 * kc * Math.max(0, ahead) * Math.max(0, ahead)));
         const oLen = o.len || 4.4, oW = o.def?.W || 1.9;
         const ohd = o.heading || 0, oc = Math.cos(ohd), os = Math.sin(ohd);
         const dotDir = c * oc + s * os;
@@ -477,6 +499,21 @@ export class Traffic {
       v.spin = (v.spin + v.v * dt / v.def.wr) % (Math.PI * 2);
       v.lights = lightsWanted(!!v.lights, camInfo.night, camInfo.rain, camInfo.fog || 0, driverThreshold(v));   // (v1.2.8: lightsOn.js)
     }
+    // (v1.6.4) gridlock: a ring of cars at a junction each waiting on the next (their look-ahead corridors cross), so
+    // nobody ever moves. Every half second a car stood a while follows who it's waiting on; when the chain comes back
+    // round to it, the one in the ring with the most room in front creeps past the car its corridor caught
+    if ((this.glT = (this.glT || 0) - dt) <= 0) {
+      this.glT = 0.5;
+      for (const v of this.list) {
+        if (v.thruT > 0) { v.thruT -= 0.5; if (v.thruT <= 0) v.thru = null; }
+        if (!(v.wait > 5) || !v.leadObj || v.parked || v.player) continue;
+        const ring = [v]; let c = v.leadObj;
+        for (let k = 0; k < 10 && c && c !== v && c.leadObj && !(c.thruT > 0); k++) { ring.push(c); c = c.leadObj; }
+        if (c !== v || ring.length < 2) continue;
+        let best = null; for (const r of ring) if (r.spLead && !r.player && (!best || (r.leadGap ?? 0) > (best.leadGap ?? 0))) best = r;
+        if (best) { best.thru = best.spLead; best.thruT = 4; }
+      }
+    }
     if (this.retiring?.size) this.retireTick(dt, focus, camInfo);
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) { this.spawnTimer = 0.4; this.maintain(focus, camInfo); }
@@ -534,7 +571,7 @@ export class Traffic {
         vmax = Math.min(vmax, Math.max(4.5, Math.sqrt(3.6 / Math.max(0.005, curv))));
       }
     }
-    this.leaderGap(v, occ); let gap = this.lgGap, lv = this.lgV, lead = this.lgLead;
+    this.leaderGap(v, occ); let gap = this.lgGap, lv = this.lgV, lead = this.lgLead; const laneLead = lead;
     // Full 2D spatial vehicle-to-vehicle check (catches cross-traffic, merges, roundabouts, parked cars & overlapping lanes)
     if (v.near && this.spatial?.size) {
       const sg = this.spatialGap(v, gap, lv, lead);
@@ -568,7 +605,7 @@ export class Traffic {
     }
     if (rem > 30) v.stopped = false;
     // lane choice for the next turn (turn:lanes, else UK rules), roundabout lanes and bus lanes
-    if (rem < 90 && rem > 6 && !v.passing) { const wl = this.wantedLane(v); if (wl != null && wl !== v.lane) this.changeLane(v, wl, occ); }
+    if (rem < 90 && rem > 10 && !v.passing) { const wl = this.wantedLane(v); if (wl != null && wl !== v.lane) this.changeLane(v, wl, occ); }
     // right turns give way to oncoming traffic (patience runs out after ~20 s, then they nose through a gap)
     const nhT = v.route[v.ri + 1];
     if (nhT != null && rem < 22 && !v.siren && !(net.flags[e] & F_ROUNDABOUT) && net.inD.get(net.endNode(v.h)).length > 2 && this.turnOf(v.h, nhT) === 'right') {
@@ -620,6 +657,7 @@ export class Traffic {
       }
     }
     const carGap = gap, carLead = lead;
+    v.leadObj = lead && typeof lead === 'object' ? lead : null; v.spLead = v.leadObj && v.leadObj !== laneLead ? v.leadObj : null; v.leadGap = gap;
     if (stopAt < gap) { gap = Math.max(0.01, stopAt); lv = 0; lead = null; }
     // emergency sirens (police, fire, ambulance): pull cleanly to the left kerb with left indicator
     if (v.yieldTo > 0) {
@@ -653,7 +691,11 @@ export class Traffic {
       }
     }
     v.s += stepDist;
-    v.lat += (v.latT - v.lat) * Math.min(1, dt * 1.6);
+    // (v1.6.4) a lane change or a pull-in is steered at a human rate (about a lane in three seconds, quicker on blue
+    // lights), and the car points the way it's moving (place, below): before, a 3 m change started at near 5 m/s sideways
+    // with the body still square to the road, so cars crabbed across
+    { const want = (v.latT - v.lat) * Math.min(1, dt * 1.6), cap = (v.siren ? 3 : Math.min(1.3, 0.35 + v.v * 0.09)) * dt, d = Math.max(-cap, Math.min(cap, want));
+      v.lat += d; v.latV = dt > 1e-4 ? d / dt : 0; }
     // advance across half-edges
     let guard = 0;
     while (v.s >= net.len[v.h >> 1] && guard++ < 6) {
@@ -667,7 +709,9 @@ export class Traffic {
       v.h = nh2;
       v.lane = Math.min(v.lane, net.laneCount(v.h) - 1);
       // a pass that wasn't finished does not carry onto the next street (that left cars on the wrong side)
-      if ((nh2 >> 1) !== e) { v.lat = 0; v.latT = 0; v.passing = false; v.passT = 0; }
+      // (v1.6.4: steered back over the next few metres, not jumped: zeroing lat here moved a car mid lane change or
+      // pulled over for a siren up to a lane sideways in one frame)
+      if ((nh2 >> 1) !== e) { v.latT = 0; v.passing = false; v.passT = 0; }
       if (v.fixedRoute && v.onEdge) v.onEdge(v);
       if (!v.fixedRoute && v.route.length > 64 && v.ri > 32) { v.route = v.route.slice(v.ri); v.ri = 0; }
     }

@@ -46,7 +46,7 @@ const byX = (a, b) => a.x - b.x;
 // (v1.4.8) every field a person in the street picks up as they go, there from the start (undefined, as before): a
 // person given them one at a time, in whatever order their day went, was a different kind of object to the JS engine
 // from the next, and the code that walks, draws and hurts them slowed down for it
-const PED_FIELDS = ["x", "z", "y", "lastStepX", "lastStepZ", "gaitSpeed", "gaitPhase", "goal", "reactT", "reactPose", "reactHeading", "door", "activity", "gone", "dayPath", "brace", "stopIdx", "planAfter", "fall", "partner", "leader", "impact", "fallT", "corner", "nextH", "latT", "doorWalkT", "sceneT", "react", "park", "umb", "timer", "thenFlee", "scenePose", "phoneT", "hp", "bus", "wound", "sceneZ", "sceneX", "rig", "plat", "panicked", "medicFall", "fleeSp", "fled", "doorT", "deadT", "dead", "crossT", "crossProg", "crossCool", "boardT", "boardDelay", "awayFrom", "sheltered", "shelterUntil", "outT", "latAt", "job", "hurryUntil", "fleeTurn", "cross", "cdz", "cdx", "callAfter", "briskUntil", "boardTo", "boardSide", "boardId", "awaySince", "speedNow", "pose", "_rk", "_busChk"];
+const PED_FIELDS = ["x", "z", "y", "lastStepX", "lastStepZ", "gaitSpeed", "gaitPhase", "goal", "reactT", "reactPose", "reactHeading", "door", "activity", "gone", "dayPath", "brace", "stopIdx", "planAfter", "fall", "partner", "leader", "impact", "fallT", "corner", "nextH", "latT", "doorWalkT", "sceneT", "react", "park", "umb", "timer", "thenFlee", "scenePose", "phoneT", "hp", "bus", "wound", "sceneZ", "sceneX", "rig", "plat", "panicked", "medicFall", "fleeSp", "fled", "doorT", "deadT", "dead", "crossT", "crossProg", "crossCool", "boardT", "boardDelay", "awayFrom", "sheltered", "shelterUntil", "outT", "latAt", "job", "hurryUntil", "fleeTurn", "cross", "cdz", "cdx", "callAfter", "briskUntil", "boardTo", "boardSide", "boardId", "awaySince", "speedNow", "pose", "_rk", "_busChk", "kerbT"];
 const shapePed = p => { for (const k of PED_FIELDS) if (!(k in p)) p[k] = undefined; return p; };
 export class Peds {
   constructor(G) {
@@ -131,6 +131,13 @@ export class Peds {
   }
   // true when (x, z) is carriageway (1) or water (4)
   isBlockedGround(x, z) { const c = this.G.tiles?.landcover?.(x, z); return c === 1 || c === 4; }
+  // the way out of the road from (x, z): the unit normal off the nearest drivable link, towards its nearer side
+  kerbOut(x, z, sideSign = 1) {
+    const net = this.net, hit = net.nearest(x, z, 18, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
+    if (!hit) return null;
+    const vx = x - hit.x, vz = z - hit.z, d = Math.hypot(vx, vz);
+    return d > 0.05 ? { nx: vx / d, nz: vz / d, hit, d } : { nx: hit.dz * (sideSign || 1), nz: -hit.dx * (sideSign || 1), hit, d };
+  }
   // Gently pull any normal walking/idle pedestrian who strayed onto carriageway asphalt back onto the pavement kerb
   keepOffRoad(p) {
     if (!this.onCarriageway(p.x, p.z)) return false;
@@ -143,8 +150,15 @@ export class Peds {
     let nx, nz;
     if (d > 0.05) { nx = vx / d; nz = vz / d; }
     else { nx = hit.dz * (p.sideSign || 1); nz = -hit.dx * (p.sideSign || 1); }
-    const tx = hit.x + nx * minOff, tz = hit.z + nz * minOff;
-    if (!this.G.tiles?.insideBuilding?.(tx, tz) && !this.isBlockedGround(tx, tz)) {
+    // (v1.6.4) the near kerb walled off (a building, a railing's ground, water): the far one, then a little further
+    // out on either: before, nothing was found and they stood in the road for good
+    let tx = hit.x + nx * minOff, tz = hit.z + nz * minOff;
+    const ok = (x, z) => !this.G.tiles?.insideBuilding?.(x, z) && !this.isBlockedGround(x, z);
+    if (!ok(tx, tz)) {
+      const alt = [[1, 0.8], [-1, 0], [-1, 0.8], [1, 1.8], [-1, 1.8]].find(([sg, ex]) => ok(hit.x + nx * sg * (minOff + ex), hit.z + nz * sg * (minOff + ex)));
+      if (alt) { tx = hit.x + nx * alt[0] * (minOff + alt[1]); tz = hit.z + nz * alt[0] * (minOff + alt[1]); }
+    }
+    if (ok(tx, tz)) {
       // (v1.2.9) a step towards the kerb, not a jump to it: put straight there, someone a metre out was snapped a
       // metre sideways, and the walk (easing back to its line) took them out again, so they jittered at the kerb
       const mx = tx - p.x, mz = tz - p.z, md = Math.hypot(mx, mz), k = md > 0.22 ? 0.22 / md : 1;
@@ -475,6 +489,17 @@ export class Peds {
         // (heading holds the way to the threat; a 'flee' figure is drawn turned round from it, humans.js and riggedPeople.js)
         p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading, dt * 6); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
         if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
+        // (v1.6.4) nobody stands about in the road: someone stopped to point or ring it in on the carriageway (say
+        // caught mid-crossing) hurries to the kerb first, and anyone running for it there makes for the nearer kerb
+        if ((p.kerbT = (p.kerbT ?? 0) - dt) <= 0 && p.reactPose !== 'hands' && p.reactPose !== 'brace') {
+          p.kerbT = 0.35;
+          const k = this.onCarriageway(p.x, p.z) ? this.kerbOut(p.x, p.z, p.sideSign) : null;
+          if (k) {
+            if (p.reactPose !== 'flee') { if (p.reactPose === 'phone') p.callAfter = true; p.reactPose = 'flee'; p.reactT = Math.max(p.reactT, 1.4); }
+            const along = Math.cos(p.reactHeading + Math.PI) * k.nx + Math.sin(p.reactHeading + Math.PI) * k.nz;
+            if (along < 0.5) p.reactHeading = Math.atan2(-k.nz, -k.nx) + (p.fleeTurn || 0) * 0.35;
+          }
+        }
         if (p.reactPose === 'flee') {
           p.fled = true; p.phase = (p.phase + dt * sp * 2.85) % 6.283;
           const nx = p.x + Math.cos(p.reactHeading + Math.PI) * sp * dt, nz = p.z + Math.sin(p.reactHeading + Math.PI) * sp * dt;
@@ -493,7 +518,11 @@ export class Peds {
         }
         continue;
       }
-      if (p.phoneT > 0) { p.phoneT -= dt; p.pose = 'phone'; p.speedNow = 0; continue; }
+      if (p.phoneT > 0) {
+        // (v1.6.4) not stood in the road on the phone: off to the kerb first, the call after
+        if ((p.kerbT = (p.kerbT ?? 0) - dt) <= 0) { p.kerbT = 0.5; if (this.onCarriageway(p.x, p.z)) { const k = this.kerbOut(p.x, p.z, p.sideSign); if (k) { p.reactPose = 'flee'; p.reactT = 1.6; p.reactHeading = Math.atan2(-k.nz, -k.nx); p.callAfter = true; p.phoneT = 0; p.fleeSp = 2.4; continue; } } }
+        p.phoneT -= dt; p.pose = 'phone'; p.speedNow = 0; continue;
+      }
       if(p.mode==='greeting'){
         p.timer-=dt;p.speedNow=0;p.pose='talk';
         if(p.partner)p.heading=Math.atan2(p.partner.z-p.z,p.partner.x-p.x);
