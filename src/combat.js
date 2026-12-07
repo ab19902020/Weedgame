@@ -976,16 +976,26 @@ export class Combat {
       const dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz > (best.t + 1) ** 2) continue;
       const h = p.look?.h || 1;
       let ax = 0, ay = 1, az = 0, baseY = p.y;
-      if (p.dead && (p.react?.t > 1.2 || p.fall >= 0.95)) {
-        const yaw = (p.react?.dir ?? p.heading ?? 0) + ((p.react?.back ?? 1) >= 0 ? 0 : Math.PI) + (p.react?.fallTurn || 0);
+      if (p.crawling || (p.dead && (p.react?.t > 1.2 || p.fall >= 0.95))) {
+        const yaw = p.crawling && !p.dead ? p.heading : (p.react?.dir ?? p.heading ?? 0) + ((p.react?.back ?? 1) >= 0 ? 0 : Math.PI) + (p.react?.fallTurn || 0);
         ax = Math.cos(yaw); ay = 0; az = Math.sin(yaw); baseY += 0.15*h;
       }
-      const point = (v, height) => v.set(p.x+ax*height*h, baseY+ay*height*h, p.z+az*height*h);
-      const body = raySegment(o, d, point(_a,0.2), point(_b,1.29), 0.25*h);
+      const facing = (p.heading || 0) + (p.pose === 'flee' ? Math.PI : 0);
+      const point = (v, height, side = 0) => v.set(p.x+(ax*height+Math.sin(facing)*side)*h, baseY+ay*height*h, p.z+(az*height-Math.cos(facing)*side)*h);
+      const body = raySegment(o, d, point(_a,0.85), point(_b,1.37), 0.19*h);
       const head = p.headLost ? null : raySegment(o, d, point(_a,1.57), point(_b,1.71), 0.12*h);
       const headFirst = head != null && (body == null || head < body);
       const t = headFirst ? head : body;
-      if (t != null && t < best.t) best = { kind: 'ped', t, ped: p, head: headFirst };
+      if (t != null && t < best.t) best = { kind: 'ped', t, ped: p, head: headFirst, zone: headFirst ? 'head' : 'torso' };
+      for (const side of [-1, 1]) {
+        const armBit = side > 0 ? 1 : 2, legBit = armBit << 2;
+        const limb = (zone, low, high, width, radius, bit) => {
+          const t = raySegment(o, d, point(_a,low,width*side), point(_b,high,width*side), radius*h);
+          if (t != null && t < best.t) best = {kind:'ped', ped:p, t, zone, limbBit:bit};
+        };
+        if (!(p.lostLimbs & armBit)) limb('arm', 0.88, 1.40, 0.235, 0.085, armBit);
+        limb('leg', (p.lostLimbs & legBit) ? 0.58 : 0.11, 0.86, 0.106, 0.095, legBit);
+      }
     }
     // (v1.4.5) the fire and ambulance crews at work (emergency.js): hit, they become one of the crowd (impact)
     for (const p of G.emergency?.actors || []) {
@@ -1127,7 +1137,7 @@ export class Combat {
         const ped = hit.ped, rel = p.y - ped.y, hf = (ped.heading || 0) + (ped.pose === 'flee' ? Math.PI : 0);
         const fxh = Math.cos(hf), fzh = Math.sin(hf), along = d.x * fxh + d.z * fzh, lat = (p.x - ped.x) * -fzh + (p.z - ped.z) * fxh;
         const scale = ped.look?.h || 1;
-        const zone = hit.head ? 'head' : ped.dead ? 'torso' : rel < 0.95 * scale ? 'leg' : Math.abs(lat) > 0.17 && rel > 1.05 ? 'arm' : 'torso';
+        const zone = hit.zone || (hit.head ? 'head' : ped.dead ? 'torso' : rel < 0.95 * scale ? 'leg' : Math.abs(lat) > 0.17 && rel > 1.05 ? 'arm' : 'torso');
         // a round to the head kills, whatever the gun (as in GTA)
         const mul = { head: Math.max(99, w.headMult || 3), torso: 1, arm: 0.52, leg: 0.62 }[zone];
         const wasDead = ped.dead, lying = ped.dead || (ped.fall || 0) > 0.5, big = !!w.pellets || w.damage >= 60;
@@ -1136,7 +1146,7 @@ export class Combat {
         // the blood (gore.js): the full spray for the first round or pellet to hit them, a little more for the rest
         const again = pelletHits?.has(ped);
         pelletHits?.add(ped);
-        const impact = { zone, lethal: !!ped.dead, big, lying, weapon: w, distance: hit.t };
+        const impact = { zone, limbBit:hit.limbBit || ((lat < 0 ? 1 : 2) << (zone === 'leg' ? 2 : 0)), lethal: !!ped.dead, big, lying, weapon: w, distance: hit.t };
         if (G.gore) G.gore.bullet(ped, p, d, impact, again);
         else D?.burst('drop', 3, p.x, p.y, p.z, d.x * 2, 0.6, d.z * 2, 0.8, [0.3, 0.01, 0.01]);
         if (!again) G.audio?.play?.('punch', p.x, p.y, p.z, 0.22);

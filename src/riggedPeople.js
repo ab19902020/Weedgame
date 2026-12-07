@@ -335,7 +335,7 @@ export class RiggedPeople {
     this.frameNo = (this.frameNo || 0) + 1;
     const recs = this._recs ||= [], candidates = this._cands ||= []; candidates.length = 0;
     for (const a of actors) {
-      if (!a.visible) continue;
+      if (!a.visible || a.lostLimbs) continue;
       const role = roleOf(a, this.active.has(a.id));
       if (!role || !ROLES[role]) continue;
       const distance = (a.x-cam.x)**2 + (a.z-cam.z)**2;

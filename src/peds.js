@@ -441,6 +441,19 @@ export class Peds {
       // if none can, they get up again slowly in the end
       if (p.awaitingMedic) { p.pose = 'brace'; p.brace = 0.5; p.speedNow = 0; p.medicFall = true; p.fall = Math.min(0.999, (p.fall || 0) + dt * 0.9); continue; }
       if (p.medicFall) { p.fall = Math.max(0, p.fall - dt * 0.7); p.pose = 'brace'; p.speedNow = 0; if (p.fall > 0) continue; p.medicFall = false; p.brace = 0; }
+      if ((p.lostLimbs & 12) && !p.dead) {
+        p.crawling = true;
+        p.heading = p.escapeYaw; p.pose = 'idle'; p.reactT = 0;
+        p.phase = ((p.phase || 0) + dt * 4.8) % (Math.PI * 2);
+        const speed = 0.18 + 0.25 * Math.max(0, Math.sin(p.phase));
+        const nx = p.x + Math.cos(p.heading) * speed * dt, nz = p.z + Math.sin(p.heading) * speed * dt;
+        const y = G.tiles.ground(nx, nz, p.y + 0.3);
+        p.speedNow = 0;
+        if (y != null && Math.abs(y - p.y) < 0.3 && !G.tiles.insideBuilding(nx, nz, y + 0.25)) {
+          p.x = nx; p.z = nz; p.y = y; p.speedNow = speed;
+        } else p.escapeYaw += dt * 2;
+        continue;
+      }
       if (p.wound) { p.wound.t += dt; if (p.wound.t > p.wound.life) p.wound = null; }
       if (p.reactT > 0) {
         // running off (a wound to the leg makes it a limp, one to the body a hunched jog), each at their own pace:
