@@ -179,11 +179,22 @@ export const ShipAI = {
     const mates = this.bots.filter(m => m.team === b.team), a = 2 * Math.PI * Math.max(0, mates.indexOf(b)) / Math.max(1, mates.length) + 0.4;
     return [u + Math.cos(a) * r * 0.8, v + Math.sin(a) * r * 0.8];
   },
+  // (v1.6.3) a step towards (tu, tv), at most `maxd`, never into a container: straight if it's clear, else sliding
+  // along whichever axis is. Every move a soldier makes goes through here (before, the moves in and out of cover went
+  // straight, into the steel, and the snap back out to the nearest free cell was a teleport: the flicker)
+  stepTo(b, tu, tv, maxd) {
+    const g = this.grid, du = tu - b.u, dv = tv - b.v, d = Math.hypot(du, dv); if (d < 1e-4 || maxd <= 0) return 0;
+    const k = Math.min(d, maxd) / d, nu = b.u + du * k, nv = b.v + dv * k;
+    if (g.free(nu, nv)) { b.u = nu; b.v = nv; return d * k; }
+    if (Math.abs(du * k) > 1e-4 && g.free(nu, b.v)) { b.u = nu; return Math.abs(du * k); }
+    if (Math.abs(dv * k) > 1e-4 && g.free(b.u, nv)) { b.v = nv; return Math.abs(dv * k); }
+    return 0;
+  },
   follow(b, dt, sp) {
     const P = b.path; if (!P || b.pi >= P.length) return null;
     const [tu, tv] = P[b.pi], du = tu - b.u, dv = tv - b.v, d = Math.hypot(du, dv);
     if (d < 0.35) { b.pi++; return this.follow(b, dt, sp); }
-    b.u += du / d * Math.min(d, sp * dt); b.v += dv / d * Math.min(d, sp * dt);
+    this.stepTo(b, tu, tv, sp * dt);
     return Math.atan2(dv, du);
   },
   goTo(b, u, v) { const g = this.grid; b.path = g.walkLine(b.u, b.v, u, v) ? [[u, v]] : g.path(b.u, b.v, u, v, this.occupiedLanes(b)); b.pi = 0; },
@@ -227,12 +238,12 @@ export const ShipAI = {
         b.phaseT -= dt;
         if (b.phase === 'in') {
           crouch = true; face = Math.atan2(sv - b.v, su - b.u);
-          const tgt = [C.u, C.v]; if (Math.hypot(tgt[0] - b.u, tgt[1] - b.v) > 0.1) { const k = Math.min(1, WALK * dt / Math.hypot(tgt[0] - b.u, tgt[1] - b.v)); b.u += (tgt[0] - b.u) * k; b.v += (tgt[1] - b.v) * k; spMove = WALK; }
+          if (Math.hypot(C.u - b.u, C.v - b.v) > 0.12 && this.stepTo(b, C.u, C.v, WALK * dt) > 0) spMove = WALK;
           if (b.ammo <= 0 && !(b.reloadT > 0)) b.reloadT = RELOAD;
           if (b.phaseT <= 0 && !(b.reloadT > 0)) { b.phase = 'out'; b.phaseT = 1.1 + Math.random() * 1.3 * this.skill.burst; }
         } else {
-          const tgt = [C.pu, C.pv], dd = Math.hypot(tgt[0] - b.u, tgt[1] - b.v);
-          if (dd > 0.1) { const k = Math.min(1, WALK * 1.3 * dt / dd); b.u += (tgt[0] - b.u) * k; b.v += (tgt[1] - b.v) * k; spMove = WALK; }
+          const dd = Math.hypot(C.pu - b.u, C.pv - b.v);
+          if (dd > 0.12 && this.stepTo(b, C.pu, C.pv, WALK * 1.3 * dt) > 0) spMove = WALK;
           face = Math.atan2(sv - b.v, su - b.u); crouch = C.up ? false : (b.peekLow ??= Math.random() < 0.3);
           shoot = dd < 0.4; accK = 1.1;
           if (b.phaseT <= 0 || b.ammo <= 0 || (b.supp > 0.6 && Math.random() < dt * 2)) {
@@ -249,7 +260,7 @@ export const ShipAI = {
         face = Math.atan2(sv - b.v, su - b.u); shoot = true;
         crouch = b.crouchFight ??= Math.random() < 0.35;
         if (!crouch) { b.strafeT = (b.strafeT || 0) - dt; if (b.strafeT <= 0) { b.strafeT = 0.5 + Math.random() * 0.8; b.strafe = Math.random() < 0.5 ? -1 : 1; } }
-        if (!crouch && b.strafe) { const nu = b.u - Math.sin(face) * b.strafe * WALK * dt, nv = b.v + Math.cos(face) * b.strafe * WALK * dt; if (g.free(nu, nv)) { b.u = nu; b.v = nv; spMove = WALK; } else b.strafe = -b.strafe; }
+        if (!crouch && b.strafe) { if (this.stepTo(b, b.u - Math.sin(face) * b.strafe, b.v + Math.cos(face) * b.strafe, WALK * dt) > 0) spMove = WALK; else b.strafe = -b.strafe; }
       }
       want = spMove;
       // the trigger: once he's reacted, square on, and he can see him
@@ -294,11 +305,23 @@ export const ShipAI = {
       const du = b.u - o.u, dv = b.v - o.v, d = Math.hypot(du, dv), r = o.team === b.team && want > 0 ? 1.8 : 0.75;
       if (d < r && d > 1e-3) { const k = (r - d) * (r > 1 ? dt * 2.5 : 0.5); const nu = b.u + du / d * k, nv = b.v + dv / d * k; if (g.free(nu, nv)) { b.u = nu; b.v = nv; } }
     }
+    // (still a last resort: a spawn or a shove that ends up in the steel)
     if (!g.free(b.u, b.v)) { const [fu, fv] = g.nearestFree(b.u, b.v); b.u = fu; b.v = fv; }
+    // (v1.6.3) going nowhere while meaning to move (a mate in the doorway, a corner the path cut): after a second, a
+    // new route, and in a fight a new piece of cover
+    const mv = b._mv ||= { u: b.u, v: b.v, t: 0 };
+    if (want > 0.5) { mv.t += dt; if (mv.t > 1.1) { if (Math.hypot(b.u - mv.u, b.v - mv.v) < 0.35) { b.path = null; b.repathT = 0; if (b.phase === 'go') { b.cover = null; b.coverLook = 0; } b.stuckN = (b.stuckN || 0) + 1; } mv.u = b.u; mv.v = b.v; mv.t = 0; } }
+    else { mv.u = b.u; mv.v = b.v; mv.t = 0; }
     b.crouch = crouch; b.speed = want;
-    b.heading += wrap(face - b.heading) * Math.min(1, dt * (live ? 10 : 6));
+    // (v1.6.3) turning at a man's pace (at most 9 rad/s), not snapped round
+    const turn = wrap(face - b.heading) * Math.min(1, dt * (live ? 10 : 6)), tmax = 9 * dt;
+    b.heading = wrap(b.heading + clamp(turn, -tmax, tmax));
     b.facing = b.heading;
-    this.anim(b, want, crouch);
+    // (v1.6.3) what the body shows follows what he does smoothly: the speed eased, a crouch held a beat, so he
+    // doesn't flick between walk, idle, crouch and run each frame as he inches into a spot or pops out of it
+    b.animSp = (b.animSp ?? want) + (want - (b.animSp ?? want)) * Math.min(1, dt * 7);
+    if (crouch !== b.crouchShown && G.time - (b.crouchAt ?? -9) > 0.3) { b.crouchShown = crouch; b.crouchAt = G.time; }
+    this.anim(b, b.animSp < 0.15 && want === 0 ? 0 : b.animSp, !!b.crouchShown);
     this.pose(b);
     this.steps(b, dt);
   },

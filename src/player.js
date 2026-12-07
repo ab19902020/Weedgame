@@ -118,10 +118,14 @@ export class Brothers {
     const kneelHold = !!PK?.kneel && G.time - (PK.kneelAt ?? -9) < 0.45;
     if (PK && !kneelHold && (!PK.crouch || Math.hypot(ax.x, ax.y) > 0.2)) PK.kneel = false;
     this.briskT = !run && stick > 0.9 ? (this.briskT || 0) + dt : 0;
-    const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 25 ? 'injured' : hp < 50 || (hurtAgo < 4 && hp < 85) ? 'limp' : tipsy > 0.35 ? 'drunk' : this.briskT > 1.2 ? 'fast' : null;
-    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3, fast: 1.9 }[gait] ?? 1.7, runV = gait === 'injured' ? 3.2 : gait === 'limp' ? 4.3 : a.weaponOut ? 4.6 : 5.4;   // (v1.2.7: a touch slower with a weapon out)
+    // (v1.6.3) his own walk unless he's really hurt: the limp came on below half health and for four seconds after any
+    // knock, and in a Shipment match (no healing there) it stayed on, so it read as his normal walk. Now a limp only
+    // below 35 (the stagger below 18), and the brisk walk's clip (stiff, sped up 1.6 times) is gone: the walk, a touch
+    // quicker. The run's quicker too, a proper run (5.4 m/s was barely more than a jog)
+    const gait = me.swimming ? null : PK?.crouch ? 'crouch' : hp < 18 ? 'injured' : hp < 35 || (hurtAgo < 2.5 && hp < 50) ? 'limp' : tipsy > 0.35 ? 'drunk' : null;
+    const walkV = { crouch: 0.85, injured: 0.85, limp: 1.1, drunk: 1.3 }[gait] ?? (this.briskT > 1.2 ? 1.85 : 1.7), runV = gait === 'injured' ? 3.4 : gait === 'limp' ? 4.6 : a.weaponOut ? 5.6 : 6.6;   // (v1.2.7: a touch slower with a weapon out)
     const matchWalk = PK?.crouch ? 1.45 : matchAim ? 2.05 : ax.y > 0.25 ? 2.75 : 3.35;
-    const groundSpeed = inMatch ? (run ? 5.7 : matchWalk) : (run && wdep < 0.6 ? runV : walkV);
+    const groundSpeed = inMatch ? (run ? 6.4 : matchWalk) : (run && wdep < 0.6 ? runV : walkV);
     const speed = (me.swimming ? (run ? 1.9 : 1.1) : groundSpeed * (1 - wade)) * stick * (kneelHold ? 0 : 1);
     a.gait = gait; a.kneel = !!PK?.kneel;
     const fx0 = -Math.cos(this.cam.yaw), fz0 = -Math.sin(this.cam.yaw), fx = fx0 * Math.cos(wob) - fz0 * Math.sin(wob), fz = fx0 * Math.sin(wob) + fz0 * Math.cos(wob);

@@ -65,6 +65,8 @@ export const ROLES = {
     gaits: { fast: ['walk_fast', 1.18], limp: ['walk_limp', 0.75], injured: ['walk_injured', 0.47], drunk: ['walk_drunk', 0.76], crouch: ['crouch_walk', 0.4] },
     // built in metres (1.78 m); the walk's planted foot moves at 1.34 m/s, the run's at 3.75 m/s (measured from the clips).
     // (v1.2.7) his run is Meshy's run A, chosen by the project owner from eight on trial; with a weapon out, run F
+    // (v1.6.3) and flat out (his run quicker now, player.js) his sprint: its feet cover about 5.15 m/s on his rig
+    sprint: ['sprint', 5.15, 5.9],
     scale: 1, walkSpeed: 1.34, runSpeed: 3.75, armedRun: ['run_f', 2.36], jumpScale: 1.2, hitScale: 1.8, swimTilt: false, prop: null, range: 160, hero: true, shadow: true,
   },
   // (v0.90) a man on the street, up close: the Drive assets' casual man (tools/characters/casual_blender.py), 75 bones,
@@ -313,9 +315,10 @@ export class RiggedPeople {
     if (speed > 2.35) {
       slot.still = 0;
       const ar = a.weaponOut && R.armedRun;
-      if (ar && slot.actions[ar[0]]) return { clip: ar[0], scale: Math.max(.6, Math.min(2.0, speed / ar[1])) };
+      // (v1.6.3: past what the armed run's short stride can carry without the feet sliding, the full run, gun in hand)
+      if (ar && slot.actions[ar[0]] && speed < ar[1] * 2.1) return { clip: ar[0], scale: Math.max(.6, Math.min(2.1, speed / ar[1])) };
       if (R.sprint && speed > R.sprint[2] && slot.actions[R.sprint[0]]) return { clip: R.sprint[0], scale: Math.max(.8, Math.min(1.5, speed / R.sprint[1])) };
-      return { clip: R.run, scale: Math.max(.75, Math.min(1.55, speed / R.runSpeed)) };
+      return { clip: R.run, scale: Math.max(.75, Math.min(1.75, speed / R.runSpeed)) };
     }
     const gait = a.gait && R.gaits?.[a.gait];
     // (v1.1.3) crouched and still: his crouch idle, not a frozen step

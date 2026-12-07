@@ -43,8 +43,6 @@ function blocks() {
   return out;
 }
 export const BLOCKS = blocks();
-// the extent of each storage block, for its one collision footprint
-const BLOCK_BOXES = [[18.6, -17.5], [18.6, 4.5], [37.6, -17.5], [37.6, 4.5]].map(([u0, v0]) => [u0 - CL / 2, u0 + CL * 1.5 + 0.25, v0 - CW / 2, v0 + 3 * (CW + 0.12) + CW / 2]);
 const OFFICE = { u: -40, v: 28.5, turn: 0 };
 const GATE = 7;   // the gate's half width (m), on the inland fence at u = 0
 const CRANES = [-22, 26];
@@ -67,18 +65,24 @@ export class Port {
   }
   // port frame (u, v) to the world (x, z)
   toWorld(u, v) { const s = PORT; return [s.cx + s.ax[0] * u - s.ay[0] * v, s.cz + s.ax[1] * u - s.ay[1] * v]; }
-  quad(u0, u1, v0, v1, top, id) {
+  quad(u0, u1, v0, v1, top, id, base = -1) {
     const c = [this.toWorld(u0, v0), this.toWorld(u1, v0), this.toWorld(u1, v1), this.toWorld(u0, v1)];
-    return { id, pts: new Float32Array(c.flat()), base: this.y - 1, top: this.y + top };
+    return { id, pts: new Float32Array(c.flat()), base: this.y + base, top: this.y + top };
   }
   makeFootprints() {
     const out = [];
     // a footprint for each maze stack (a cross stack's turned upper boxes get their own)
+    // (v1.6.3) a cross stack's turned boxes sit on the one under them: their footprint starts there (base), so the
+    // overhang either side is open underneath; it was a wall down to the ground
     for (const [u, v, alongV, lv, , kind] of MAZE) {
       const hu = (alongV ? CW : CL) / 2, hv = (alongV ? CL : CW) / 2;
-      out.push(this.quad(u - hu, u + hu, v - hv, v + hv, (kind === 'cross' ? lv + 1 : lv) * CH, 'port'));
+      if (kind === 'cross') out.push(this.quad(u - hu, u + hu, v - hv, v + hv, (lv + 1) * CH, 'port', CH - 0.05));
+      else out.push(this.quad(u - hu, u + hu, v - hv, v + hv, lv * CH, 'port'));
     }
-    for (const [u0, u1, v0, v1] of BLOCK_BOXES) out.push(this.quad(u0, u1, v0, v1, 3 * CH, 'port'));
+    // (v1.6.3) the storage blocks stack by stack, each its own height (two or three high), widened to meet its
+    // neighbours across the hand's-breadth gaps so their tops are one floor. It was one box over each whole block,
+    // three high: an invisible wall a container tall on top of every two-high stack
+    for (const [u, v, , lv] of BLOCKS) out.push(this.quad(u - CL / 2 - 0.13, u + CL / 2 + 0.13, v - CW / 2 - 0.07, v + CW / 2 + 0.07, lv * CH, 'port'));
     const o = OFFICE; out.push(this.quad(o.u - 4.7, o.u + 4.7, o.v - 4.1, o.v + 4.1, 3.2, 'port'));
     // the fence: the inland side either side of the gate, and the two ends
     const W2 = PORT.W / 2, D2 = PORT.D / 2;

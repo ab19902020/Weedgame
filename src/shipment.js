@@ -664,13 +664,16 @@ export class Shipment {
     }
   }
   // ---------------------------------------------------------------- the soldiers' minds
+  // (v1.6.3) the new clip from its start at full weight, the old one faded out under it. crossFadeTo on to a clip
+  // still fading out from the last change left the two weights short of one between them, and the body showed its
+  // bind pose through (arms out): the flicker. And a clip held at least a fifth of a second (anim)
   play(b, name, fade = 0.2, once = false) {
     const B = b.body; if (B.cur === name && !once) return;
     const a = B.acts[name]; if (!a) return;
-    if (once) a.reset();
-    a.enabled = true; a.setEffectiveWeight(1); a.play();
-    if (B.cur && B.acts[B.cur] && B.acts[B.cur] !== a) { if (fade) B.acts[B.cur].crossFadeTo(a, fade, false); else B.acts[B.cur].stop(); }
-    B.cur = name;
+    const prev = B.cur && B.acts[B.cur] !== a ? B.acts[B.cur] : null;
+    a.reset(); a.setEffectiveTimeScale(a.timeScale || 1); a.play();
+    if (prev) { if (fade) a.crossFadeFrom(prev, fade, false); else prev.stop(); }
+    B.cur = name; b.animAt = this.G.time;
   }
   occupiedLanes(b) {
     const cells = this.laneCells ??= new Set();
@@ -756,6 +759,7 @@ export class Shipment {
   anim(b, sp, crouch) {
     let name = crouch ? (sp > 0.2 ? 'crouch_walk' : 'crouch') : sp > 4.9 ? 'sprint' : sp > 2.6 ? 'run' : sp > 0.2 ? 'walk' : 'idle';
     if (b.hitT > 0.15 && b.body.cur === 'hit') name = 'hit';
+    if (name !== b.body.cur && b.body.cur !== 'hit' && this.G.time - (b.animAt ?? -9) < 0.2) name = b.body.cur;   // (v1.6.3: held a beat)
     this.play(b, name, 0.18);
     const a = b.body.acts[name]; if (a && CLIP_SPEED[name]) a.timeScale = clamp(sp / CLIP_SPEED[name], 0.6, 1.6);
   }
