@@ -48,6 +48,8 @@ const RUN = 4.3, WALK = 1.9, CROUCH = 1.0, SPRINT = 5.6;
 // (v1.6.4) the ground speed each clip's planted feet move at (measured off the clips), so the feet keep up with the
 // body: the sprint clip's short hunched stride only covers 3 m/s, and at a sprint's 5.6 the men skated along on it,
 // so the run, at its own pace sped up, carries the sprint too
+// (v1.6.4) where each death clip's legs give way (go, s) and where its lying pose ends before the stand-up key (end, s)
+const DEATH_CLIP = { death: { go: 1.0, end: 2.9 }, death_back: { go: 1.15, end: 4.45 } };
 const CLIP_SPEED = { walk: 1.25, run: 3.7, crouch_walk: 0.42 };
 const SEE = 72, FOV = Math.cos(1.15), HEAR_SHOT = 32, HEAR_STEP = 6;
 const DMG = 26, HEAD = 2.3, RPM = 760;
@@ -311,6 +313,8 @@ export class Shipment {
       if (!mats[key]) { const m = n.material.clone(); m.color = new THREE.Color(TEAMS[team].tint); mats[key] = m; }
       n.material = mats[key];
     });
+    // (v1.6.4) the death clips' last key is the standing pose again: clamped there, a body sat back up at the end
+    if (!tpl._trimmed) { tpl._trimmed = true; for (const c of tpl.animations) { const end = DEATH_CLIP[c.name]?.end; if (end) c.duration = Math.min(c.duration, end); } }
     const mixer = new THREE.AnimationMixer(root), acts = {};
     for (const c of tpl.animations) { const a = mixer.clipAction(c); acts[c.name] = a; if (/death|hit/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
     const rifle = root.getObjectByName('rifle'), spine = root.getObjectByName('mixamorig:Spine1') || root.getObjectByName('mixamorigSpine1');
@@ -351,7 +355,7 @@ export class Shipment {
     // the squads: you and three, four against
     const names = CALLSIGNS.slice().sort(() => Math.random() - 0.5);
     this.me = { id: 'me', name: me.short || 'Cal', team: o.team, player: true, kills: 0, deaths: 0, score: 0, streak: 0, alive: true };
-    this.bots.forEach(b => { this.holster(b); this.G.scene.remove(b.body.root); }); this.bots = [];
+    this.bots.forEach(b => { this.holster(b); this.G.scene.remove(b.body.root); }); this.bots = []; this.clearCorpses();
     for (let i = 0; i < 7; i++) {
       const team = i < 3 ? o.team : 1 - o.team;
       const b = { id: 'b' + i, name: names[i], team, hp: 100, dead: false, gone: false, alpha: 1, x: 0, y: 0, z: 0, u: 0, v: 0, heading: 0, look: { h: 1 },
@@ -377,6 +381,7 @@ export class Shipment {
     this.streaks.reset();
     this.active = false; this.state = 'off';
     for (const b of this.bots) { this.holster(b); G.scene.remove(b.body.root); }
+    this.clearCorpses();
     for (const t of this.tags) G.scene.remove(t.m);
     for (const s of this.strikes) if (s.heli) G.scene.remove(s.heli);
     this.bots = []; this.tags = []; this.strikes = [];
@@ -426,6 +431,7 @@ export class Shipment {
     b.u = u; b.v = v; const [x, z] = this.toWorld(u, v); b.x = x; b.z = z; b.y = this.gy;
   }
   spawn(b, first) {
+    if (b.dead && b.body.root.visible) this.leaveCorpse(b);
     const [u, v] = this.pickSpawn(b.team, first);
     this.place(b, u, v); b.hp = 100; b.dead = false; b.gone = false; b.deadT = 0; b.path = null; b.target = null; b.react = 0; b.streak = 0; b.spawnT = 2; b.plantT = 0;
     b.fireT = 0; b.burst = 0; b.lostT = 0; b.repathT = 0; b.routeBomb = null;
@@ -582,8 +588,10 @@ export class Shipment {
       // drops him quicker; he carries on the way he was going a step or two, pushed back from the shot, and the rifle
       // falls out of his hands
       const rel = victim.hitRel ?? 0, front = Math.cos(rel), clip = front > 0.25 ? 'death_back' : front < -0.25 ? 'death' : Math.random() < 0.5 ? 'death' : 'death_back';
-      const A = victim.body.acts[clip]; if (A) A.timeScale = victim.hitHead ? 1.3 : 1.05 + Math.random() * 0.15;
-      this.play(victim, clip, 0.08, true);
+      const A = victim.body.acts[clip]; if (A) A.timeScale = victim.hitHead ? 1.45 : 1.2 + Math.random() * 0.12;
+      // (v1.6.4) in at the moment the legs go: both clips open with a second or more of standing (a stagger, a
+      // straightening up), so a man shot stayed on his feet a second and a half and was barely down when he respawned
+      this.play(victim, clip, 0.14, true); if (A) A.time = DEATH_CLIP[clip].go + Math.random() * 0.12;
       const run = Math.min(5, victim.animSp || 0) * 0.55, from = victim.heading + rel, push = by ? 1.3 : 2.2;
       victim.slide = { u: Math.cos(victim.heading) * run - Math.cos(from) * push, v: Math.sin(victim.heading) * run - Math.sin(from) * push };
       victim.fellBack = clip === 'death_back'; victim.gunT = victim.hitHead ? 0.15 : 0.3 + Math.random() * 0.2; victim.pooled = false; victim.flinch = 0;
@@ -832,6 +840,26 @@ export class Shipment {
     if (b.deadT > 6 && gun && B.gunFree) gun.visible = false;
   }
   // the carbine back in his hands
+  // (v1.6.4) a respawn reuses the soldier's body, so the one on the ground went with it at three seconds: a still copy
+  // of him as he lies (and his rifle where it fell) stays a while, then sinks away; four at most
+  leaveCorpse(b) {
+    const B = b.body, G = this.G, list = this.corpses ||= [];
+    const c = skClone(B.root); c.traverse(n => { if (n.isSprite) n.visible = false; });
+    const parts = [c]; G.scene.add(c);
+    if (B.gunFree && B.rifle) { const g = B.rifle.clone(); G.scene.add(g); parts.push(g); }
+    list.push({ parts, t: 0, y: parts.map(o => o.position.y) });
+    while (list.length > 4) this.dropCorpse(list.shift());
+  }
+  dropCorpse(k) { for (const o of k.parts) this.G.scene.remove(o); }
+  tickCorpses(dt) {
+    const list = this.corpses; if (!list?.length) return;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const k = list[i]; k.t += dt;
+      if (k.t > 8) { const f = Math.min(1, (k.t - 8) / 1.5); k.parts.forEach((o, j) => { o.position.y = k.y[j] - f * 0.45; }); }
+      if (k.t > 9.5) { this.dropCorpse(k); list.splice(i, 1); }
+    }
+  }
+  clearCorpses() { for (const k of this.corpses || []) this.dropCorpse(k); this.corpses = []; }
   holster(b) {
     const B = b.body, gun = B?.rifle, H = B?.gunHome; if (!gun || !H || !B.gunFree) return;
     H.parent.add(gun); gun.position.copy(H.p); gun.quaternion.copy(H.q); gun.scale.copy(H.s); gun.visible = true;
@@ -884,6 +912,7 @@ export class Shipment {
     }
     this.streaks.update(dt);
     for (const b of this.bots) b.body.mixer.update(dt);
+    this.tickCorpses(dt);
     // aim up or down at the target (the upper body)
     for (const b of this.bots) {
       const sp = b.body.spine; if (!sp || b.dead) continue;
