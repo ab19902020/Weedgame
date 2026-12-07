@@ -96,12 +96,15 @@ export class DroneSky {
   }
   // the layer's base and the deck's height (m above the sea), from the weather (heights above the street)
   layer() {
-    const U = this.G.U, ref = (this.G.flight?.active ? this.G.flight.home?.y : this.G.drone?.home?.y) ?? 50;
+    const U = this.G.U, F = this.G.flight, P = this.G.parachute, ref = (F?.active ? F.home?.y : P?.active ? P.home?.y : this.G.drone?.home?.y) ?? 50;
     const base = ref + U.cloudBase.value, thick = U.cloudThick.value;
     return { base, deck: base + Math.min(thick * 0.35, 700), top: base + thick };
   }
   update(dt) {
-    const G = this.G, D = G.flight?.active ? G.flight : G.drone, U = G.U, cam = G.camera.position;   // (v1.5.4: or the aircraft you're flying)
+    // (v1.5.4: or the aircraft you're flying; and the parachute out of it, which until now had the street's haze
+    // closing in round him from 400 m up: the ground whited out until he was nearly down)
+    const G = this.G, chute = !G.flight?.active && !G.drone?.active && !!G.parachute?.active;
+    const D = G.flight?.active ? G.flight : chute ? G.parachute : G.drone, U = G.U, cam = G.camera.position;
     const on = !!D?.active;
     // ---- far terrain: wanted when the drone is up high
     const agl = on ? D.p.y - (D.groundY ?? D.p.y) : 0;
@@ -113,8 +116,14 @@ export class DroneSky {
     // view from up high), and the camera sees to the horizon: near and far planes scale with the height
     if (G.fogEdge) G.fogEdge.value = this.far?.visible ? 0 : 1;
     const cam0 = G.camera;
+    // (the parachute's view handed back as it was when he lands, or it's cut away)
+    if (chute !== !!this._chuteCam) {
+      if (chute) this._chuteCam = { near: cam0.near, far: cam0.far };
+      else { cam0.near = this._chuteCam.near; cam0.far = this._chuteCam.far; cam0.updateProjectionMatrix(); this._chuteCam = null; }
+    }
     if (on) {
-      const nearW = Math.min(20, Math.max(0.12, agl * 0.02)), farW = agl > 25 ? Math.min(60000, 4000 + agl * 40) : 2600;
+      // (under the canopy the camera's a few metres off him and the canopy: the near plane stays close)
+      const nearW = chute ? Math.min(1, Math.max(0.4, agl * 0.01)) : Math.min(20, Math.max(0.12, agl * 0.02)), farW = agl > 25 ? Math.min(60000, 4000 + agl * 40) : 2600;
       if (Math.abs(cam0.near - nearW) > 0.01 || cam0.far !== farW) { cam0.near = nearW; cam0.far = farW; cam0.updateProjectionMatrix(); }
     }
     // ---- clouds

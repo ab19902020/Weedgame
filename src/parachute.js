@@ -332,14 +332,18 @@ const T = { f: V3(), r0: V3(), up: V3(), rt: V3(), hl: V3(), hr: V3(), hm: V3(),
 const ROWS = [0.08, 0.3, 0.55, 0.8], TE_U = [0.3, 0.48, 0.66, 0.84, 1];
 
 export class Parachute {
-  constructor(G) { this.G = G; this.state = null; this.v = new THREE.Vector3(); this.c = null; this.t = 0; this.id = 1e6; this.open = 0; this.bank = 0; this.h = 0; this.brL = 0; this.brR = 0; this.flare = 0; this.hands = 0; }
+  constructor(G) { this.G = G; this.state = null; this.v = new THREE.Vector3(); this.c = null; this.t = 0; this.id = 1e6; this.open = 0; this.bank = 0; this.h = 0; this.brL = 0; this.brR = 0; this.flare = 0; this.hands = 0; this._p = new THREE.Vector3(); this.home = new THREE.Vector3(); this.groundY = 0; }
   get active() { return !!this.state; }
+  // (droneSky.js) up here he sees what the aircraft did, the whole county to the horizon rather than the haze at the
+  // edge of the streamed streets: where he is, the ground under him, and the ground the haze sits on
+  get p() { const me = this.G.brothers.me; return this._p.set(me.x, me.y, me.z); }
   // out of an aircraft at p, going v, its heading h ('jet': on the ejection seat)
   start(p, v, h, kind) {
     const G = this.G, B = G.brothers, me = B.me, a = B.actor[B.active];
     if (!this.c) this.c = buildRig(G.scene);
     this.state = 'leap'; this.t = 0; this.h = h; this.lastG = G.tiles.terrain(p.x, p.z) ?? null; this.open = 0; this.bank = 0; this.kind = kind;
     this.brL = this.brR = this.flare = 0; this.drop = null;
+    this.home.set(p.x, this.lastG ?? G.flight?.home?.y ?? p.y - 300, p.z); this.groundY = this.home.y;
     const C = this.c; C.mat.opacity = 1; C.pc.material.opacity = 1; C.grp.visible = false; C.pc.visible = false; C.strips.hide(); C.cg.visible = true;
     this.v.copy(v);
     me.x = p.x; me.y = p.y; me.z = p.z; me.heading = h; me.swimming = false; me.vehicle = null;
@@ -364,6 +368,7 @@ export class Parachute {
     const ax = input.axis(), yaw = B.cam.yaw, fx = -Math.cos(yaw), fz = -Math.sin(yaw);
     const pull = input.consume('use') || input.consume('jump');
     const here = this.ground(me.x, me.z, me.y), floor = here.w != null ? Math.max(here.w, here.g) : here.g, agl = me.y - floor;
+    if (floor > -1e8) this.groundY = floor;
     if (this.state === 'leap' && this.t > (this.kind === 'jet' ? 0.2 : 0.75)) { this.state = 'fall'; if (a) a.act = { clip: 'skydive', scale: 1, start: 0, id: ++this.id, owner: 'chute' }; }
     if (this.state === 'leap' || this.state === 'fall') {
       // gravity and the air (terminal velocity belly down), and the stick: track forward, slide sideways

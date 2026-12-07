@@ -472,6 +472,7 @@ function step(dt, render) {
         if (g != null && (!v.y || Math.abs(v.y - g) > 1.5)) v.y = g;
       }
       G._needGround = false;
+      G.parkour?.reset?.();   // (a teleport ends any fall he was in: off a roof, or a parachute cut away 400 m up, it isn't a drop onto where he's landed)
       if (!started) { started = true; B.cam.yaw = me.heading + Math.PI; }   // (v0.91: the loading screen stays until the rest is in too)
     }
   }
@@ -481,7 +482,7 @@ function step(dt, render) {
   // in fog, snow and heavy rain nothing much past the visibility is seen at all: pull the camera's far plane in to
   // it (squared-exponential fog is all but solid by 3.2 / density), so the far streets aren't drawn for nothing.
   // (The drone sets its own far plane up high; the sky is the background and isn't clipped.)
-  if (!G.drone.active && !G.flight.active) {
+  if (!G.drone.active && !G.flight.active && !G.parachute?.active) {   // (the parachute: droneSky.js sees to it, as the aircraft's)
     const far = Math.round(Math.min(2600, Math.max(380, 3.2 / Math.max(1e-5, G.U.fogDensity.value))) / 20) * 20;
     if (G.camera.far !== far) { G.camera.far = far; G.camera.updateProjectionMatrix(); }
   }

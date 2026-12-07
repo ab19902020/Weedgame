@@ -102,7 +102,7 @@ export class Parkour {
   get B() { return this.G.brothers; }
   get a() { return this.B.actor[this.B.active]; }
   play(clip, scale = 1, start = 0) { this.a.act = { clip, scale, start, id: ++this.id }; }
-  stop() { this.s = null; if (!this.a.act?.owner) this.a.act = null; }
+  stop() { this.s = null; const a = this.a; if (a && !a.act?.owner) a.act = null; }   // (a teleport resets this before his model's in, at the start)
   reset() { this.stop(); this.air = false; this.vy = 0; this.crouch = false; this.kicked = false; }
   // ------------------------------------------------------------------ what's around him
   // the highest roof under (x, z) at or below his feet (a step up allowed); null over open ground
