@@ -76,6 +76,7 @@ import { Skatepark, PARK } from './skatepark.js';
 import { SurfWaves } from './surfWaves.js';
 import { Boards } from './boards.js';
 import { Boat } from './boat.js';   // (v1.4.9) the speedboat off the beaches
+import { Underwater } from './underwater.js';   // (v1.6.2) the world under the sea
 import { Yachts } from './yachts.js';
 import { CraftPaint } from './craftPaint.js';
 import { Wreckage } from './wreckage.js';
@@ -317,6 +318,7 @@ G.skatepark = new Skatepark(G);   // (v1.1.4) Sonning Bay Skatepark (skatepark.j
 G.surf = new SurfWaves(G);         // (v1.1.4) surf on the surf beaches (surfWaves.js)
 G.boards = new Boards(G);         // (v1.1.4) skateboards and surfboards (boards.js)
 G.boat = new Boat(G);             // (v1.4.9) the speedboat you can drive (boat.js)
+G.underwater = new Underwater(G); // (v1.6.2) the camera under the water: the haze, the light, the fish (underwater.js)
 G.yachts = new Yachts(G);         // (v1.5.4) motor yachts at anchor off the resorts (yachts.js)
 G.craftPaint = new CraftPaint(G);   // (v1.5.5) paint for the aircraft and the boats (craftPaint.js)
 G.parachute = new Parachute(G);   // (v1.5.5) bailing out of an aircraft (parachute.js)
@@ -565,6 +567,7 @@ function step(dt, render) {
     G.graffiti.update(dt);
     G.ocean?.update?.(G.camera.position, dt, G.camera);
   }
+  G.underwater?.update(dt);   // (v1.6.2: after the camera's moved this frame)
   if ((G._treeT = (G._treeT || 0) - dt) <= 0) {
     G._treeT = 1; let n = 0;
     // (indexed, not destructured: `for (const [x, z] of trees)` made an iterator per tree, thousands at a time)

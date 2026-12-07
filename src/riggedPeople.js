@@ -56,6 +56,9 @@ export const ROLES = {
       // (v1.5.5) Meshy's library on his rig: the slide cut down on one knee and the kneel held after it (parkour.js), the
       // skydive (freefall, belly down) and the leap out of an aircraft (parachute.js)
       'slide_low', 'kneel', 'skydive', 'bail_out',
+      // (v1.6.2) swimming (swim.js): 'swim' is now Meshy's Swim Forward (the crawl, lying along the top), with its Swim
+      // Idle (treading water) and an underwater breaststroke (Meshy text-to-motion), all on his rig
+      'swim_idle', 'swim_under',
       // (v1.1.4) on a skateboard or a surfboard (boards.js; tools/characters/board_meshy.py)
       ...BOARD],
     // the gaits' own speeds (m/s their feet cover at time-scale 1, measured from the clips), for a.gait (player.js)
@@ -297,7 +300,14 @@ export class RiggedPeople {
     if (a.jumpTime > 0 && R.jump && slot.clip !== R.jump) return { clip: R.jump, scale: R.jumpScale || 1, hold: true };
     if (a.hitTime > 0 && R.hit && slot.clip !== R.hit) return { clip: R.hit, scale: R.hitScale || 1, hold: true };
     if (slot.lock > 0) return { clip: slot.clip, scale: slot.scale };
-    if (a.pose === 'swim' && R.swim) return { clip: R.swim, scale: speed > 0.25 ? Math.max(0.8, Math.min(1.5, speed / 1.1)) : 0.45 };   // slow strokes treading water
+    // (v1.6.2) swimming (swim.js): the crawl along the top (faster strokes the harder he swims), treading water when he
+    // stops; under the water the breaststroke, or hanging there treading (his speed through the water, up and down too)
+    if (a.pose === 'swim' && R.swim) {
+      const A = slot.actions, s3 = a.swimSpeed ?? speed;
+      if (a.under && A.swim_under && s3 > 0.35) return { clip: 'swim_under', scale: Math.max(0.75, Math.min(1.9, s3 / 1.3)), fade: 0.4 };
+      if (s3 > 0.35 || !A.swim_idle) return { clip: R.swim, scale: s3 > 0.25 ? Math.max(0.85, Math.min(2.3, s3 / 0.95)) : 0.45, fade: 0.35 };
+      return { clip: 'swim_idle', scale: a.under ? 0.8 : 1, fade: 0.45 };
+    }
     if (a.pose === 'jump' && R.jump) return { clip: R.jump, scale: 1 };
     if (a.phoneT > 0 && R.phone) return { clip: R.phone, scale: 1 };
     if (speed > 2.35) {
@@ -380,7 +390,9 @@ export class RiggedPeople {
       action.timeScale = slot.scale = pick.scale;
       if (pick.at != null) { action.enabled = true; action.paused = false; action.time = pick.at * action.getClip().duration * 0.999; }
       const dn = a.act ? 0 : (a.down || 0);   // (v1.1.3: a clip that puts him down does it itself, falls.js)
-      slot.root.position.set(a.x,a.y+dn*0.14,a.z);
+      // (v1.6.2) swimming under the water he's turned about his hips (0.4 m up the breaststroke), not his feet
+      const swimP = a.pose === 'swim' ? (a.swimPitch || 0) : 0, piv = swimP ? 0.4 : 0;
+      slot.root.position.set(a.x,a.y+dn*0.14+piv,a.z);
       if (!R.hero) slot.body.scale.setScalar(R.scale * (a.look?.h || 1));   // (as tall as the crowd draws them)
       slot.root.rotation.order = 'YXZ';
       let hdg = a.heading + (a.pose === 'flee' ? Math.PI : 0);
@@ -392,11 +404,11 @@ export class RiggedPeople {
         slot.fallHd = fh = fh + d * Math.min(1, dt * 14); hdg = fh;
       } else slot.fallHd = undefined;
       slot.root.rotation.y = Math.PI/2-hdg;
-      slot.root.rotation.x = -dn * Math.PI / 2 * 0.95 + (a.tiltX || 0);   // (v1.1.4: leant with a board, boards.js)   // down (wanted.js: Tasered, or wasted): flat on his back
+      slot.root.rotation.x = -dn * Math.PI / 2 * 0.95 + (a.tiltX || 0) - swimP;   // (v1.1.4: leant with a board, boards.js)   // down (wanted.js: Tasered, or wasted): flat on his back
       slot.root.rotation.z = a.bank || 0;   // (leant into a bend with his bike: app.js)
       const swim = pick.clip === R.swim, clipFall = !R.hero && slot.actions.fall && hurt(a);   // (the clip lays them down)
       slot.body.rotation.x = swim && R.swimTilt ? Math.PI*.46 : clipFall ? 0 : -(a.fall || 0)*Math.PI/2;
-      slot.body.position.y = swim && R.swimTilt ? .5 : clipFall ? 0 : .15*(a.fall || 0);
+      slot.body.position.y = (swim && R.swimTilt ? .5 : clipFall ? 0 : .15*(a.fall || 0)) - piv;
       // Restore the sampled pose before the mixer evaluates the next frame.
       if (slot.extra) { for (const [bone, q] of slot.base) bone.quaternion.copy(q); slot.extra = false; }
       if (slot.fullHeadScale) slot.head.scale.copy(slot.fullHeadScale);

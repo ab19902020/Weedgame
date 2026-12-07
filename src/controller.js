@@ -46,7 +46,7 @@ export class Controller {
     const buttons = pad ? pad.buttons.map(b => b.pressed) : [], tap = n => buttons[n] && !this.previous[n], up = n => !buttons[n] && this.previous[n];
     const axis = n => dz(pad?.axes[n] || 0);
     const car = !!G.brothers.me.vehicle;
-    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padBody = 0; I.padClutch = false; I.padTricks = 0; I.padLookBack = false; this.padFire = false; this.padAim = false;
+    I.padX = 0; I.padY = 0; I.padRun = false; I.padBrake = false; I.padHorn = false; I.padLean = 0; I.padBody = 0; I.padClutch = false; I.padTricks = 0; I.padLookBack = false; I.padDive = false; I.padUp = false; this.padFire = false; this.padAim = false;
     G.padActive = !!pad;
     const continuingSprint = this.stickRunning;
     this.stickRunning = false;
@@ -73,8 +73,9 @@ export class Controller {
     const panel = this.panel();
     if (panel) { this.menu(dt, panel, pad, tap, axis); this.previous = buttons; return; }
     // ---- flying the drone: the pad is its remote (Mode 2, droneHud.js); the touchpad still opens the map
-    // (v1.5.4) flying an aircraft: the pad is its controls (flightHud.js)
-    if (G.flight?.active) { G.flightHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
+    // (v1.5.4) flying an aircraft: the pad is its controls (flightHud.js). (v1.6.2) The touchpad is the camera there, as
+    // in the cars; Share the map
+    if (G.flight?.active) { G.flightHud.padInput(pad, tap, axis, buttons); if (tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     if (G.shipment?.streaks?.cam) { G.shipment.streaks.padInput(pad, tap, axis, buttons); this.previous = buttons; return; }   // (v1.5.7: the airstrike map, the chopper gunner)
     if (G.drone?.active) { G.droneHud.padInput(pad, tap, axis, buttons); if (tap(PAD) || tap(SHARE)) H.toggleMap(true); this.previous = buttons; return; }
     // ---- fishing: the pad is the rod and reel (fishingHud.js)
@@ -165,17 +166,22 @@ export class Controller {
       const stickSprint = !!G.stickSprint;
       this.stickRunning = stickSprint && I.padY < -0.25 && !buttons[L2] && !buttons[R3] &&
         !tap(X) && (tap(L3) || continuingSprint);
-      I.padRun = stickSprint ? this.stickRunning : buttons[X];
+      // (v1.6.2) swimming (swim.js): Cross held swims hard (whichever way sprinting's set), Circle dives (held, down
+      // under the water), Square held swims up
+      const swim = !!G.brothers?.me?.swimming;
+      I.padRun = swim ? !!buttons[X] || this.stickRunning : stickSprint ? this.stickRunning : buttons[X];
+      I.padDive = swim && !!buttons[O]; I.padUp = swim && !!buttons[SQ];
       if (tap(PAD)) H.toggleMap(true);
       if (tap(SQ)) I.pressed.add('jump');
       const w = G.combat?.status?.(), gun = w && !w.melee;
       // Circle: reload with a gun in hand, a punch or a slash without
-      if (tap(O)) I.pressed.add(gun ? 'reload' : 'hit');
-      if (tap(R2)) I.pressed.add('hit');
+      if (swim) { if (tap(O)) I.pressed.add('dive'); }
+      else if (tap(O)) I.pressed.add(gun ? 'reload' : 'hit');
+      if (tap(R2) && !swim) I.pressed.add('hit');
       this.padFire = !!buttons[R2];
       this.padAim = !!buttons[L2];
       if (gun && !scoped && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
-      else if ((stickSprint ? tap(X) : tap(L3)) && !scoped && !buttons[R3]) I.pressed.add('crouch');   // (v0.99.5) crouch; running, a slide (parkour.js)
+      else if (!swim && (stickSprint ? tap(X) : tap(L3)) && !scoped && !buttons[R3]) I.pressed.add('crouch');   // (v0.99.5) crouch; running, a slide (parkour.js)
       if (tap(L1)) { I.pressed.add('wheel'); this.wheelPick = null; }
       if (tap(R1)) I.pressed.add('pickup');
       // lock-on aiming (Settings): a flick of the right stick (or R3) moves the lock to the next target. Free aim:
@@ -358,7 +364,7 @@ export class Controller {
     // (v0.99.5) on foot, Space jumps too (it's the handbrake in a car)
     const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit');I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing
-    this.hitPressed=hit&&!me.vehicle;this.hitHeld=!me.vehicle&&(I.held.has('hit')||this.padFire);
+    this.hitPressed=hit&&!me.vehicle&&!me.swimming;this.hitHeld=!me.vehicle&&!me.swimming&&(I.held.has('hit')||this.padFire);   // (v1.6.2: not swimming)
     if(me.vehicle)return;
     // a real jump, a vault, a grab at a wall (parkour.js); indoors, the old hop on the spot
     if(jump && !me.swimming && !G.parkour?.jump() && !(a.jumpTime>0))a.jumpTime=.68;

@@ -367,6 +367,11 @@ body:has(#homeTV) #btns, body:has(#homeTV) #stickRest, body:has(#homeTV) #stickB
 #hpBar{flex:1;min-width:40px;height:6px;background:#0009;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px #000a}
 #hpBar i{display:block;height:100%;width:100%;background:#5bd16b;transition:width .25s}
 #hpBar.low i{background:#e0453a;animation:pulse .5s infinite alternate}
+/* (v1.6.2) breath under the water (swim.js) */
+#airBar{flex:.62;min-width:28px;height:6px;background:#0009;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px #000a}
+#airBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3aa6e8,#7fd4ff);transition:width .25s}
+#airBar.low i{background:#e8a33a;animation:pulse .4s infinite alternate}
+#btns .swimHide{display:none!important}
 #stars{font-size:15px;line-height:1;letter-spacing:1px;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 6px #000}
 #stars b{color:#ffd34d;font-weight:400}#stars s{color:#ffffff40;text-decoration:none}
 #stars.flash b{animation:starflash .55s steps(2) infinite}
@@ -451,14 +456,21 @@ body.drone-on #btns, body.drone-on #touch, body.drone-on #mini, body.drone-on #s
 #droneLaunch svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 
 /* ---------------------------------------------------------------- (v1.5.4) flying (flightHud.js) and the airfield's sales desk (flight.js) */
+/* ---------------------------------------------------------------- (v1.5.4) flying (flightHud.js) and the airfield's sales desk (flight.js)
+   (v1.6.2) drawn in the game's own style: the speedo's dark glass pills, the touch controls' round buttons with their
+   names underneath, the ribbed pedals (the throttle lever is one); nothing of the old green military HUD */
 body.flight-on #btns, body.flight-on #touch, body.flight-on #speedo, body.flight-on #clock, body.flight-on #ammo, body.flight-on #droneLaunch, body.flight-on #road, body.flight-on #guidance { display: none !important; }
-#flightHud { position: fixed; inset: 0; z-index: 6; pointer-events: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+body.flight-on #toast { bottom: 116px; }
+#flightHud { position: fixed; inset: 0; z-index: 6; pointer-events: none; touch-action: none; -webkit-user-select: none; user-select: none; color: #fff; font-variant-numeric: tabular-nums; }
 #flightHud[hidden] { display: none; }
 #fOSD { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#flightHud .fZone { position: absolute; bottom: 0; top: 34%; pointer-events: auto; touch-action: none; }
-#flightHud .fZone.l { left: 0; width: 46%; } #flightHud .fZone.r { right: 0; width: 42%; }
+/* touch: a drag anywhere looks round (the zone behind everything); the stick zones over it */
+#flightHud .fZone { position: absolute; pointer-events: auto; touch-action: none; }
+#flightHud .fZone.look { inset: 0; }
+#flightHud .fZone.l { left: 0; bottom: 0; top: 34%; width: 44%; } #flightHud .fZone.r { right: 0; bottom: 0; top: 34%; width: 40%; }
 #flightHud:not([data-kind="heli"]) .fZone.r, #flightHud:not([data-kind="heli"]) .dStick.fr { display: none; }
-#flightHud[data-kind="heli"] .fLever, #flightHud[data-kind="heli"] .fRud { display: none; }
+#flightHud[data-kind="heli"] .fLever, #flightHud[data-kind="heli"] .fB { display: none; }
+#flightHud:not(.hasGear) .fB.gear { display: none; }
 #flightHud .dStick { position: fixed; width: 140px; height: 140px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, #ffffff10 0 30%, #ffffff06 60%, #0000 71%); border: 2px solid #ffffff59; box-shadow: 0 0 0 1px #0004, inset 0 0 18px #0005; }
 #flightHud .dStick i { position: absolute; left: 44px; top: 44px; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fffffff0, #c7d0d8d0 70%); box-shadow: 0 2px 8px #0009; }
@@ -466,25 +478,66 @@ body.flight-on #btns, body.flight-on #touch, body.flight-on #speedo, body.flight
 #flightHud .dStick::before { left: 69px; top: 12px; width: 2px; height: 116px; } #flightHud .dStick::after { top: 69px; left: 12px; height: 2px; width: 116px; }
 #flightHud .dStick.rest { opacity: .55; bottom: 26px; }
 #flightHud .dStick.fl.rest { left: calc(max(14px, env(safe-area-inset-left)) + 30px); } #flightHud .dStick.fr.rest { right: calc(max(14px, env(safe-area-inset-right)) + 30px); }
-#flightHud button { pointer-events: auto; touch-action: none; color: #fff; border: 1.5px solid #ffffff59; background: radial-gradient(circle at 50% 32%, #3d464ed0, #13181cd8 72%); box-shadow: 0 3px 10px #0008; }
-#flightHud button svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#flightHud .fTop { position: absolute; top: 74px; right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; }
-#flightHud .fTop button { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; }
-#flightHud .fTop button b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font: 700 8.5px system-ui; letter-spacing: .08em; text-transform: uppercase; color: #ffffffd0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
-#flightHud .fTop button.bail { background: #c8321e; border-color: #ff8a6a; box-shadow: 0 0 12px #ff5a3a88; }
-#flightHud button:active, #flightHud button.on { transform: scale(.94); background: radial-gradient(circle at 50% 32%, #8eb4ffb3, #24467fe6 72%); }
-#flightHud .fBrake { position: absolute; right: calc(max(14px, env(safe-area-inset-right)) + 96px); bottom: 34px; height: 50px; border-radius: 26px; padding: 0 16px 0 10px; display: flex; gap: 6px; align-items: center; font: 700 13px system-ui; }
-#flightHud[data-kind="heli"] .fBrake { display: none; }
-#flightHud .fBrake svg { width: 24px; height: 24px; }
-#flightHud .fRud { position: absolute; right: calc(max(14px, env(safe-area-inset-right)) + 96px); bottom: 96px; display: flex; gap: 8px; }
-#flightHud .fRud button { height: 40px; border-radius: 20px; padding: 0 12px; font: 700 11.5px system-ui; }
-#flightHud .fLever { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 26px; height: min(260px, 46vh); width: 64px; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-#flightHud .fLever .track { position: relative; flex: 1; width: 22px; border-radius: 11px; background: linear-gradient(#ffffff40, #ffffff14); border: 1.5px solid #ffffff55; touch-action: none; box-shadow: 0 0 0 20px #0000; }
-#flightHud .fLever .track b { position: absolute; left: 50%; width: 56px; height: 26px; margin: 0 0 -13px -28px; border-radius: 8px; background: linear-gradient(#f4f6f8, #b9c2cb); box-shadow: 0 2px 8px #000a; }
-#flightHud .fLever .track i.ab { position: absolute; left: -3px; right: -3px; top: 0; height: 3%; border-radius: 11px 11px 0 0; background: #ff8a3a; display: none; }
+/* the round buttons, as #btns's */
+#flightHud button { pointer-events: auto; touch-action: none; display: grid; place-items: center; padding: 0; color: #fff; border-radius: 50%; border: 1.5px solid #ffffff52;
+  background: radial-gradient(circle at 50% 32%, #3d464ed9, #13181ce0 72%); box-shadow: 0 3px 10px #0008, inset 0 1px 0 #ffffff24; transition: transform .06s, background .12s, border-color .12s; }
+#flightHud button svg { width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#flightHud button b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px; font: 700 9.5px system-ui; letter-spacing: .09em; text-transform: uppercase; color: #ffffffd0; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none; }
+#flightHud button:active, #flightHud button.on { transform: scale(.92); background: radial-gradient(circle at 50% 32%, #8eb4ffb3, #24467fe6 72%); border-color: #d5e4ffcc; }
+#flightHud .fTop { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; }
+#flightHud .fTop button { position: relative; width: calc(var(--u) * 42px); height: calc(var(--u) * 42px); }
+#flightHud .fTop button b { font-size: 8.5px; margin-top: 2px; }
+#flightHud .fTop button.bail { background: radial-gradient(circle at 50% 32%, #e0553ee6, #8a1f12eb 72%); border-color: #ff9a80; box-shadow: 0 0 0 3px #ff5a3a33, 0 3px 10px #0008; }
+#flightHud .fB { position: absolute; }
+#flightHud .fB.brake { right: calc(max(16px, env(safe-area-inset-right)) + 82px); bottom: 30px; width: calc(var(--u) * 64px); height: calc(var(--u) * 64px); }
+#flightHud .fB.brake.on { background: radial-gradient(circle at 50% 32%, #d4473ce6, #5c1712eb 72%); border-color: #ffb0a8; }
+#flightHud .fB.gear { right: calc(max(16px, env(safe-area-inset-right)) + 82px + var(--u) * 76px); bottom: 36px; width: calc(var(--u) * 50px); height: calc(var(--u) * 50px); }
+#flightHud .fB.rl, #flightHud .fB.rr { bottom: calc(36px + var(--u) * 82px); width: calc(var(--u) * 46px); height: calc(var(--u) * 46px); }
+#flightHud .fB.rr { right: calc(max(16px, env(safe-area-inset-right)) + 82px); }
+#flightHud .fB.rl { right: calc(max(16px, env(safe-area-inset-right)) + 82px + var(--u) * 56px); }
+#flightHud .fB.rr b { display: none; } #flightHud .fB.rl b { left: calc(100% + var(--u) * 5px); }
+/* the throttle lever: a ribbed pedal that stays where it's left, green as the GAS pedal is, orange in the afterburner's notch */
+#flightHud .fLever { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 18px; height: min(232px, 46vh); width: 66px; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+#flightHud .fLever .track { position: relative; flex: 1; width: 46px; border-radius: 16px; border: 1.5px solid #ffffff59; touch-action: none;
+  background: repeating-linear-gradient(0deg, #ffffff16 0 3px, #0000 3px 12px), linear-gradient(#323a41e6, #0f1316eb); box-shadow: 0 4px 14px #0009, inset 0 1px 0 #ffffff29; }
+#flightHud .fLever .track u { position: absolute; left: 3px; right: 3px; bottom: 3px; max-height: calc(100% - 6px); border-radius: 12px; background: repeating-linear-gradient(0deg, #ffffff22 0 3px, #0000 3px 12px), linear-gradient(#2fae73e6, #0f4a30eb); }
+#flightHud .fLever .track b { position: absolute; left: 50%; width: 60px; height: 22px; margin: 0 0 0 -30px; border-radius: 9px; background: linear-gradient(#f4f6f8, #b9c2cb); border: 1px solid #fff; box-shadow: 0 2px 8px #000a; }
+#flightHud .fLever .track i.ab { position: absolute; left: 0; right: 0; top: 0; height: 4%; border-radius: 15px 15px 0 0; background: #ff8a3a; display: none; }
 #flightHud[data-kind="jet"] .fLever .track i.ab { display: block; }
-#flightHud .fLever.ab .track b { background: linear-gradient(#ffc890, #ff7a2a); }
-#flightHud .fLever span { font: 700 8.5px system-ui; letter-spacing: .08em; text-transform: uppercase; color: #ffffffd0; text-shadow: 0 1px 3px #000; }
+#flightHud .fLever.ab .track u { background: repeating-linear-gradient(0deg, #ffffff22 0 3px, #0000 3px 12px), linear-gradient(#ff9a50e6, #a33a10eb); }
+#flightHud .fLever.ab .track b { background: linear-gradient(#ffd8a8, #ff7a2a); }
+#flightHud .fLever span { font: 800 9.5px system-ui; letter-spacing: .14em; text-transform: uppercase; color: #ffffffd9; text-shadow: 0 1px 2px #000; }
+/* the read-outs: the heading along the top (in the clock's place), warnings under it; the speed, an attitude ball and the
+   altitude in the speedo's place, the chips over them */
+#flightHud .fHead { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 14px; background: #0b0f12b8; border: 1px solid #ffffff2e; box-shadow: 0 2px 10px #0007; }
+#flightHud .fHead canvas { display: block; height: 34px; }
+#flightHud .fWarn { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 48px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#flightHud .fWarn span { padding: 4px 14px; border-radius: 12px; font: 800 13px system-ui; letter-spacing: .1em; text-transform: uppercase; background: #0b0f12b8; border: 1px solid #ffffff2e; box-shadow: 0 2px 10px #0007; white-space: nowrap; }
+#flightHud .fWarn .warn { color: #ffd36b; border-color: #ffd36b5c; }
+#flightHud .fWarn .bad { background: #c4231bdb; border-color: #ff9a80; }
+#flightHud .fWarn .flash { animation: fFlash .9s ease-in-out infinite; }
+#flightHud .fWarn .hint { font: 700 12px system-ui; letter-spacing: .03em; text-transform: none; color: #ffffffe0; }
+@keyframes fFlash { 50% { opacity: .45; } }
+#flightHud .fInst { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); transform-origin: 50% 100%; display: flex; align-items: center; gap: 10px; }
+#flightHud .fPill { min-width: 118px; padding: 4px 14px 6px; border-radius: 14px; background: #0b0f12b8; border: 1px solid #ffffff2e; box-shadow: 0 2px 10px #0007; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#flightHud .fPill div { display: flex; align-items: baseline; gap: 5px; }
+#flightHud .fPill b { font: 800 26px system-ui; min-width: 2ch; text-align: right; }
+#flightHud .fPill small { font: 700 10px system-ui; letter-spacing: .12em; color: #ffffffa8; }
+#flightHud .fPill em { font: 700 9.5px system-ui; font-style: normal; letter-spacing: .1em; color: #ffffffb8; white-space: nowrap; }
+#flightHud .fPill em:empty { display: none; }
+#flightHud .fPill .thr { width: 100%; height: 4px; border-radius: 2px; background: #ffffff22; overflow: hidden; }
+#flightHud .fPill .thr i { display: block; height: 100%; width: var(--w, 0%); border-radius: 2px; background: #ffd36b; }
+#flightHud .fPill .thr.ab i { background: linear-gradient(90deg, #ffd36b, #ff7a2a); box-shadow: 0 0 8px #ff7a2a; }
+#flightHud .fPill .vs.warn { color: #ffd36b; } #flightHud .fPill .vs.bad { color: #ff8a7a; }
+#flightHud .fPill .agl { color: #9fdcff; }
+#flightHud .fAtt { width: 60px; height: 60px; border-radius: 50%; background: #0b0f12b8; box-shadow: 0 2px 10px #0007; }
+#flightHud .fChips { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; gap: 6px; }
+#flightHud .fChips span { display: none; padding: 3px 10px; border-radius: 10px; font: 800 10px system-ui; letter-spacing: .12em; text-transform: uppercase; background: #0b0f12b8; border: 1px solid #ffffff2e; color: #ffffffd9; white-space: nowrap; }
+#flightHud .fChips span.on { display: block; }
+#flightHud .fChips span.up { color: #9fdcff; } #flightHud .fChips span.moving { color: #ffd36b; }
+#flightHud .fChips [data-c="ab"].on { color: #ffb070; border-color: #ff7a2a88; box-shadow: 0 0 10px #ff7a2a55; }
+#flightHud .fChips [data-c="brk"].on { color: #ffa898; border-color: #ff6a5a66; }
+#flightHud .fChips .bad { background: #c4231bdb; border-color: #ff9a80; color: #fff; } #flightHud .fChips .warn { color: #ffd36b; }
 #airPanel { position: fixed; right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 9; width: min(460px, 62vw);
   display: flex; flex-direction: column; pointer-events: auto; color: #eef1f6; font: 14px system-ui, sans-serif; background: #0d1520f2; border: 1px solid #263445; border-radius: 16px; box-shadow: 0 12px 34px #000b; overflow: hidden; }
 #airPanel .apHead { display: flex; align-items: center; gap: 10px; padding: 12px; background: linear-gradient(90deg, #12304f, #183c62); border-bottom: 3px solid #f2c230; }
@@ -662,6 +715,8 @@ body.padMode #raceBtn { pointer-events: none; }
    Their top rows stay, and so do the read-outs (the cast power ring, the bite and line meters) */
 body.padMode #droneHud .dStick, body.padMode #droneHud .dZone, body.padMode #droneHud .dTO, body.padMode #droneHud .dGimbal,
 body.padMode #fishHud .fZone, body.padMode #fishHud .fAimStick, body.padMode #fishHud .fReel, body.padMode #fishHud .fTension button { display: none !important; }
+/* (v1.6.2) flying: the sticks, the lever and the brake, gear and rudder buttons; the top row and the read-outs stay */
+body.padMode #flightHud .fZone, body.padMode #flightHud .dStick, body.padMode #flightHud .fLever, body.padMode #flightHud .fB { display: none !important; }
 body.padMode #fishHud .fMain { pointer-events: none; opacity: .85; }
 body.padMode #raceBtn:not(.reset)::after { content: ' · D-pad ↓'; opacity: .8; }
 body.padMode #race .rcNitro { pointer-events: none; left: auto !important; right: calc(16px + env(safe-area-inset-right)) !important; top: calc(56px + env(safe-area-inset-top)) !important; bottom: auto !important; transform: none;

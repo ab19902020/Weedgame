@@ -826,11 +826,47 @@ export class Audio {
     B.out.gain.setTargetAtTime(on ? 0.1 + r * 0.16 : 0, t, on ? 0.15 : 0.4);
     B.ng.gain.setTargetAtTime(on ? Math.min(0.35, sp * 0.016) : 0, t, 0.3); B.nf.frequency.setTargetAtTime(600 + sp * 40, t, 0.3);
   }
+  // (v1.6.2) under the water (underwater.js): a low roar of the sea round you and bubbles now and then (the world is
+  // muffled by updateSlowmo's low-pass); coming up short of breath, a gasp (swim.js)
+  updateUnder(G, t) {
+    const on = !!G.underwater?.on;
+    if (!this._uw) { if (!on) return;
+      const A = this.ctx, s = A.createBufferSource(); s.buffer = this.noiseBuf(2, 0.96); s.loop = true;
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 0.9;
+      const g = A.createGain(); g.gain.value = 0;
+      const lfo = A.createOscillator(), lg = A.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 0.06; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+      s.connect(f); f.connect(g); g.connect(this.master); s.start(); this._uw = { g, f }; }
+    this._uw.g.gain.setTargetAtTime(on ? 0.3 : 0, t, on ? 0.12 : 0.35);
+    if (on && t > (this._bubT || 0)) { this._bubT = t + 0.8 + Math.random() * 2.6; this.bubble(1 + (Math.random() * 3 | 0)); }
+  }
+  // a run of bubbles going up (n of them): small rising blips
+  bubble(n = 2, gain = 0.05) {
+    if (!this.ctx || !this.on) return;
+    const A = this.ctx, t0 = A.currentTime;
+    for (let i = 0; i < n; i++) {
+      const at = t0 + i * (0.05 + Math.random() * 0.09), f0 = 260 + Math.random() * 420;
+      const o = A.createOscillator(), g = A.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f0 * (2.2 + Math.random()), at + 0.05);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * (0.6 + Math.random() * 0.6), at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+      o.connect(g); g.connect(this.master); o.start(at); o.stop(at + 0.09);
+    }
+  }
+  gasp(k = 1) {
+    if (!this.ctx || !this.on) return;
+    const A = this.ctx, t = A.currentTime;
+    for (const [dt0, dur, hz, gn] of [[0, 0.42, 1300, 0.16], [0.5, 0.3, 1100, 0.08]]) {
+      const s = A.createBufferSource(); s.buffer = this.noiseBuf(2, 0.5); const f = A.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 1.4;
+      const g = A.createGain(), at = t + dt0; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gn * (0.5 + k * 0.6), at + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      f.frequency.setValueAtTime(hz * 0.8, at); f.frequency.linearRampToValueAtTime(hz * 1.25, at + dur);
+      s.connect(f); f.connect(g); g.connect(this.master); s.start(at, Math.random()); s.stop(at + dur + 0.05);
+    }
+  }
   // (v0.90) Dead Eye and Focus Drive: the world muffled, a heartbeat under it (slower and heavier in Dead Eye), a rush in
   // as it starts and a rush back out as it ends
   updateSlowmo(G, t) {
     const sp = G.special, mode = sp?.mode || null, A = this.ctx, wheel = !!G.hud?.wheelOpen;
-    if (this.slowF) this.slowF.frequency.setTargetAtTime(mode === 'deadeye' ? 700 : mode === 'focus' ? 1500 : wheel ? 900 : 20000, t, mode || wheel ? 0.08 : 0.25);
+    const uw = !!G.underwater?.on;   // (v1.6.2: under the water the world's thick and far off too)
+    if (this.slowF) this.slowF.frequency.setTargetAtTime(mode === 'deadeye' ? 700 : mode === 'focus' ? 1500 : uw ? 360 : wheel ? 900 : 20000, t, mode || wheel || uw ? 0.08 : 0.25);
     if (mode !== this._slowWas) { if (mode || this._slowWas) this.slowSweep(!!mode); this._slowWas = mode; this._beatT = t + 0.25; }
     if (mode && t >= (this._beatT || 0)) {
       const de = mode === 'deadeye'; this._beatT = t + (de ? 0.92 : 0.7);
@@ -963,6 +999,7 @@ export class Audio {
     this.updateDrone(G, t);
     this.updateFire(G, t);
     this.updateSlowmo(G, t);
+    this.updateUnder(G, t);
     });
     this.guard('ambience', () => {
     const w = G.world.cur, rain = w.rain;

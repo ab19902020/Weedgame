@@ -26,6 +26,8 @@ export const U = {
   cloudOff: uniform(new THREE.Vector2(0, 0)), // wind-advected offset (m)
   wind: uniform(new THREE.Vector2(3, 1)),
   wake: uniform(new THREE.Vector3(0, 0, 0)),   // ripples spreading from a swimmer or a car in water: x, z, strength
+  // (v1.6.2) the camera under the water (underwater.js): on 0 / 1, the water's colour, how thick it is, and its top
+  uw: uniform(0), uwCol: uniform(new THREE.Color(0.03, 0.2, 0.22)), uwDen: uniform(0.045), uwTop: uniform(12),
   t: uniform(0),               // seconds (animation)
   // the building you're inside (interiors.js): its footprint (origin, axes, width x depth) and floor height. The
   // world's terrain and the like are cut away within it, so a hillside or a garden wall can't show indoors

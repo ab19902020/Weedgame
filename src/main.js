@@ -161,7 +161,11 @@ export async function boot(extra = {}) {
     const f = max(float(1).sub(exp(dd.mul(dd).mul(hAtt.min(thin.mul(1.4))).negate())), edge);
     const scatter = pow(max(dot(v, normalize(U.sunDir)), 0), 6).mul(float(1).sub(U.cover.mul(0.7))).mul(float(1).sub(U.night));
     const col = mix(vec3(U.fogCol), vec3(U.sunCol).mul(0.9).add(vec3(U.fogCol).mul(0.4)), scatter.mul(0.6));
-    scene.fogNode = fog(col, f);
+    // (v1.6.2) under the water (underwater.js): a thick sea-green haze over the distance, and over depth too, as the
+    // light's come down through the water to reach things deeper (U.uw switches it, so nothing's built again)
+    const uwD = d.mul(U.uwDen).add(max(U.uwTop.sub(positionWorld.y), 0).mul(U.uwDen.mul(0.5)));
+    const uwF = max(float(1).sub(exp(uwD.negate())), smoothstep(100, 140, d));   // (all of it by the veil's 150 m: underwater.js)
+    scene.fogNode = fog(mix(col, vec3(U.uwCol), U.uw), mix(f, uwF, U.uw));
   }
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.4, 2600);
   const sky = createSky(budget.cloudSteps);

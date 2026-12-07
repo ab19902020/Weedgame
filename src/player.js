@@ -14,15 +14,15 @@ import { cabinLayout } from './carInterior.js';
 import { lightsWanted } from './lightsOn.js';
 import { sightOf, ADS_TIME } from './optics.js';
 import { groundUnder } from './carjack.js';
+import * as Swim from './swim.js';
 const SKY_PITCH = -Math.PI / 2 + 0.001; // Keep yaw defined when looking straight overhead.
-const SWIM_DEPTH = 0.45;   // a swimmer's root sits this far below the surface: the rigs' swim clips hold the head ~0.56 m above it
 export class Brothers {
   constructor(G, saved) {
     this.G = G;
     this.b = saved?.brothers?.length ? [saved.brothers[0]] : [{ ...CAL, x: 0, y: 0, z: 0, heading: 0, vehicle: null }];
     this.active = 0;
-    this.cam = { yaw: saved?.camYaw ?? 0, pitch: 0.28, dist: 4.4, x: 0, y: 0, z: 0, lastUser: -10, fade: 0, foot: 0, car: 0, cine: null };
-    try { const m = JSON.parse(localStorage.getItem('greenCounty.camModes') || '{}'); this.cam.foot = m.foot | 0; this.cam.car = m.car | 0; } catch (e) { /* storage blocked */ }
+    this.cam = { yaw: saved?.camYaw ?? 0, pitch: 0.28, dist: 4.4, x: 0, y: 0, z: 0, lastUser: -10, fade: 0, foot: 0, car: 0, air: 0, cine: null };
+    try { const m = JSON.parse(localStorage.getItem('greenCounty.camModes') || '{}'); this.cam.foot = m.foot | 0; this.cam.car = m.car | 0; this.cam.air = m.air | 0; } catch (e) { /* storage blocked */ }
     this.actor = [{ id: 'brother0', x: 0, y: 0, z: 0, heading: 0, speed: 0, phase: 0, look: this.lookFor(), visible: true, t: 0 }];
     this.vel = { x: 0, z: 0 };
     this.notice = null;
@@ -96,8 +96,11 @@ export class Brothers {
     // water: wade (slower the deeper it gets) and swim where it's over chest height
     const IN = G.interiors?.at(me);     // inside an enterable building (interiors.js)
     const lvl = IN ? null : G.tiles.waterLevel ? G.tiles.waterLevel(me.x, me.z) : null, gy0 = IN ? me.y : G.tiles.ground(me.x, me.z, me.y + 0.3);
-    const wdep = lvl != null && gy0 != null ? lvl - gy0 : 0;
-    me.swimming = me.swimming ? wdep > 1.05 : wdep > 1.3;
+    // (v1.6.2: out at sea past the streamed tiles there's no seabed to read: it's deep there, 20 m)
+    const wdep = lvl != null ? (gy0 != null ? lvl - gy0 : 20) : 0;
+    // (v1.6.2) in deep water he swims (swim.js: the crawl, Cross to swim hard, Circle to dive, under the water the
+    // stick swims the way the camera looks); a fall into it takes him under
+    if (!IN && Swim.enter(this, lvl, gy0, wdep)) { if (PKs(G)) G.parkour.stop(); Swim.step(this, dt, input, lvl, gy0, wdep); return; }
     const wade = me.swimming ? 0 : Math.max(0, Math.min(0.65, wdep * 0.55));
     if (me.drunk > 0) me.drunk = Math.max(0, me.drunk - dt / 150);   // wears off over a few minutes
     const tipsy = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)), wob = tipsy * Math.sin(G.time * 1.3) * 0.45;
@@ -148,11 +151,7 @@ export class Brothers {
       }
     }
     const gy = IN ? IN.floorAt(nx, nz, me.y) : PK ? PK.floor(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
-    if (me.swimming && lvl != null) {
-      // float with the head just out of the water; climbing out happens when the bed shelves up
-      const target = Math.max(gy ?? -1e9, lvl - SWIM_DEPTH);
-      me.y += (target - me.y) * Math.min(1, dt * 6);
-    } else if (PK && (PK.ownsHeight || (!IN && PK.vertical(me, gy, dt)))) {
+    if (PK && (PK.ownsHeight || (!IN && PK.vertical(me, gy, dt)))) {
       // (climbing, or in the air: parkour.js has his height)
     } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy; }
     const mv = Math.hypot(nx - me.x, nz - me.z);
@@ -167,9 +166,9 @@ export class Brothers {
     a.x = me.x; a.y = me.y; a.z = me.z; a.heading = me.heading; a.speed = sp; a.running = run && sp > 3;
     a.phase = (a.phase + sp * dt * (a.running ? 2.6 : 3.6)) % (Math.PI * 2);
     a.t += dt;
-    a.pose = me.swimming ? 'swim' : !IN && G.world.cur.rain > 0.35 && !a.running && !G.shelteredAt(me.x, me.y, me.z) ? 'umbrella' : 'walk';
-    a.swimming = !!me.swimming; a.wading = wdep > 0.25 && !me.swimming;
-    if (me.swimming) { a.jumpTime = 0; if (PK && (PK.air || PK.s)) PK.reset(); }
+    a.pose = !IN && G.world.cur.rain > 0.35 && !a.running && !G.shelteredAt(me.x, me.y, me.z) ? 'umbrella' : 'walk';
+    a.swimming = false; a.under = false; a.swimPitch = 0; me.under = false; a.wading = wdep > 0.25;   // (swimming: swim.js)
+    if (this.swimS) { this.swimS.under = false; this.swimS.air = Math.min(1, this.swimS.air + dt * 0.3); me.air = this.swimS.air; }
     if (PK && !pk && !PK.air && a.act && !a.act.owner && !PK.s) a.act = null;   // (a fight move or a fall has its own owner)
     if (PK && input.consume('crouch') && !IN) PK.crouchKey();
     this.speedNow = sp;
@@ -381,6 +380,7 @@ export class Brothers {
     }
     this.cameraFx(dt, vel, mode);
   }
+  pushOff(x, z, v) { return pushFromBox(x, z, 0.3, v); }   // (v1.6.2: swim.js)
   setNear(n) {
     const cam = this.G.camera;
     if (Math.abs(cam.near - n) > 0.001) { cam.near = n; cam.updateProjectionMatrix(); }
@@ -419,7 +419,7 @@ export class Brothers {
     const c = this.cam, names = inCar ? Brothers.CAR_MODES : Brothers.FOOT_MODES;
     if (inCar) c.car = (c.car + 1) % names.length; else c.foot = (c.foot + 1) % names.length;
     c.cine = null; c.lastUser = -10;
-    try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car, air: c.air })); } catch (e) { /* storage blocked */ }   // (air: flying's, flight.js)
     this.G.hud.toast('Camera · ' + names[inCar ? c.car : c.foot], 1.6);
   }
   // from the driver's seat (right-hand drive). Clean, unobstructed sightline over the cowl with the wheel and live
@@ -507,6 +507,9 @@ export class Brothers {
       // Terrain can lift the shoulder camera at steep elevation. Lift its sightline with it.
       if (!this.me.vehicle && c.pitch < 0) ty += lift;
     }
+    // (v1.6.2) swimming: the camera stays on its own side of the surface (swim.js)
+    const W = c.water;
+    if (W) { if (W.above != null && c.y < W.above) c.y = W.above; if (W.below != null && c.y > W.below) c.y = W.below; }
     G.camera.position.set(c.x, c.y, c.z);
     const sway = Math.max(0, Math.min(1, ((this.me.drunk || 0) - 2) / 7)) * 0.35;
     G.camera.lookAt(tx + Math.sin(G.time * 0.9) * sway, ty + Math.sin(G.time * 1.4) * sway * 0.4, tz + Math.cos(G.time * 0.7) * sway);
@@ -578,4 +581,5 @@ function pushFromBox(x, z, r, v) {
   if (px < pz) ox = Math.sign(lx) * px; else oz = Math.sign(lz) * pz;
   return [x + ox * c - oz * s, z + ox * s + oz * c];
 }
-
+// (v1.6.2) a parkour move still going as he goes into the water
+function PKs(G) { return !!G.parkour?.s; }

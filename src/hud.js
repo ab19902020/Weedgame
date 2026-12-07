@@ -56,7 +56,7 @@ export class Hud {
     this.G = G;
     const root = document.getElementById('hud');
     root.innerHTML = `
-      <div id="mini"><canvas id="miniC" width="220" height="220"></canvas><div id="lawBar"><span id="hpBar" aria-label="Health"><i></i></span><span id="stars" aria-label="Wanted level"></span></div><div id="road"></div><div id="guidance" hidden><small></small><strong></strong></div></div>
+      <div id="mini"><canvas id="miniC" width="220" height="220"></canvas><div id="lawBar"><span id="hpBar" aria-label="Health"><i></i></span><span id="airBar" aria-label="Breath" hidden><i></i></span><span id="stars" aria-label="Wanted level"></span></div><div id="road"></div><div id="guidance" hidden><small></small><strong></strong></div></div>
       <div id="hurt"></div><div id="bigText" hidden></div>
       <div id="clock"></div>
       <div id="banner" hidden></div>
@@ -103,7 +103,7 @@ export class Hud {
     // a controller in use: the touch controls step aside (the top row stays); a touch brings them back
     this.lastTouch = 0;
     addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.lastTouch = performance.now(); }, { capture: true, passive: true });
-    for(const [id,action] of [['bJump','jump'],['bPickup','pickup'],['bCrouch','crouch']])I.bindButton(this.el(id),action);
+    for(const [id,action,hold] of [['bJump','jump',true],['bPickup','pickup',false],['bCrouch','crouch',true]])I.bindButton(this.el(id),action,hold);   // (v1.6.2: Jump and Crouch held too: swimming up and down, swim.js)
     I.bindButton(this.el('bHit'), 'hit', true, true);   // held: an automatic keeps firing; dragged: aims as you fire
     I.bindAim(this.el('bAim'));                         // held, or tapped to stay up (combat.js targeting)
     I.bindButton(this.el('bNext'), 'nextTarget');
@@ -339,6 +339,9 @@ export class Hud {
     if (key !== this._lawKey) { this._lawKey = key; const st = this.el('stars'); st.innerHTML = lv ? '<b>★</b>'.repeat(lv) + '<s>★</s>'.repeat(5 - lv) : ''; st.classList.toggle('flash', W.phase === 'search'); }
     const hp = Math.round(me.hp ?? 100);
     if (hp !== this._hp) { this._hp = hp; const b = this.el('hpBar'); b.firstChild.style.width = hp + '%'; b.classList.toggle('low', hp < 30); }
+    // (v1.6.2) his breath under the water (swim.js), blue by the health, while it's short of full
+    const air = me.under || (me.air ?? 1) < 0.995 ? Math.round((me.air ?? 1) * 100) : -1;
+    if (air !== this._air) { this._air = air; const b = this.el('airBar'); b.hidden = air < 0; if (air >= 0) { b.firstChild.style.width = air + '%'; b.classList.toggle('low', air < 25); } }
     const o = W.hitFlash.toFixed(2), hurt = this.el('hurt'); if (hurt._o !== o) { hurt._o = o; hurt.style.opacity = o; }
   }
   bigText(t, cls) { const e = this.el('bigText'); e.textContent = t; e.className = cls || ''; e.hidden = false; clearTimeout(this._bigT); this._bigT = setTimeout(() => { e.hidden = true; }, 4200); }
@@ -404,7 +407,13 @@ export class Hud {
       I.rest.hidden=drive||ride;
       for(const id of ['bJump','bHit','bPickup','bRun','bWeapon','bCrouch'])this.el(id).hidden=drive||ride;
     }
-    { const st = this.G.combat?.status(), h = drive || ride || !(st && !st.melee), a = this.el('bAim'); if (a.hidden !== h) a.hidden = h; }
+    { const st = this.G.combat?.status(), h = drive || ride || !!me.swimming || !(st && !st.melee), a = this.el('bAim'); if (a.hidden !== h) a.hidden = h; }
+    // (v1.6.2) swimming: Jump swims up, Crouch dives, Run swims hard; no fists or guns in the water
+    { const sw = !!me.swimming && !drive && !ride;
+      if (sw !== this._swimUI) { this._swimUI = sw;
+        const lab = (id, t) => { const b = this.el(id)?.querySelector('b'); if (b) b.textContent = t; };
+        lab('bJump', sw ? 'Up' : 'Jump'); lab('bCrouch', sw ? 'Dive' : 'Crouch'); lab('bRun', sw ? 'Fast' : 'Run');
+        for (const id of ['bHit', 'bPickup', 'bWeapon']) this.el(id)?.classList.toggle('swimHide', sw); } }
     if(drive||ride)this.el('ammo').hidden=true; else this.updateAmmo();
     { const nS=(!ride&&!G.drone?.active)?(G.combat?.stickies?.()||0):0, dB=this.el('bDetonate');   // (v1.6.0) sticky bombs out: the Detonate button
       if(dB._n!==nS){dB._n=nS;dB.hidden=!nS;dB.querySelector('i').textContent=nS;} }

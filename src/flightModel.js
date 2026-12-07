@@ -44,12 +44,14 @@ export const SPECS = {
     CD0: 0.031, k: 0.052, CYb: 0.6, thrust: 3300, vProp: 98, ab: 0, nMax: 4.4, aMax: 19 * DEG, roll: 60 * DEG, yaw: 18 * DEG,
     lag: 0.16, kAlpha: 3.2, gear: 0, wheelbase: 1.5, steer: 0.55, crashVs: 4.6, vRotate: 27, spool: 2.5, fuelLph: 36,
     cam: { d: 14, h: 3.6 }, seat: { x: 0.9, y: 1.75, z: 0 },
+    arc: { vMin: 22, vRot: 24, vMax: 72, vAb: 0, accel: 6, decel: 4, pitch: 1.15, roll: 2.0, yaw: 0.55, steer: 0.6, crashVs: 8 },
   },
   jet: {
     kind: 'plane', name: 'Kestrel F-9 fighter', price: 1000000, mass: 15500, S: 49, span: 10, CLa: 3.6, a0: 0.035, CLmax: 1.35, aStall: 22 * DEG,
     CD0: 0.021, k: 0.11, CYb: 0.9, thrust: 82000, vProp: 1e9, ab: 52000, nMax: 9, aMax: 24 * DEG, roll: 240 * DEG, yaw: 22 * DEG,
-    lag: 0.07, kAlpha: 4.5, gear: 0, wheelbase: 4.2, steer: 0.32, crashVs: 6.2, vRotate: 72, spool: 4.5, fuelLph: 3200,
+    lag: 0.07, kAlpha: 4.5, gear: 1.05, wheelbase: 4.2, steer: 0.32, crashVs: 6.2, vRotate: 72, spool: 4.5, fuelLph: 3200,
     cam: { d: 24, h: 5 }, seat: { x: 3.6, y: 2.45, z: 0 },
+    arc: { vMin: 48, vRot: 52, vMax: 210, vAb: 80, accel: 15, decel: 9, pitch: 1.55, roll: 3.4, yaw: 0.6, steer: 0.4, crashVs: 11 },
   },
   heli: {
     kind: 'heli', name: 'Kingfisher H-5 helicopter', price: 650000, mass: 2600, twr: 1.75, cdaF: 4.6, cdaS: 9, cdaV: 26, R: 5.6,
@@ -89,14 +91,14 @@ export function attitude(h, pitch, bank, out = new Quaternion()) {
 
 // ---------------------------------------------------------------- the step
 // ctl: { pitch, roll, yaw (-1..1; pitch + = stick back / nose up, roll + = right, yaw + = right), throttle 0..1
-//        (planes) or collective -1..1 (heli: climb), brake 0..1, ab (bool, planes) }
+//        (planes) or collective -1..1 (heli: climb), brake 0..1 (the wheel brakes; in the air the air brake), ab (bool, planes) }
 // env: { ground(x, z, y) -> height | null, water(x, z) -> level | null, solid(x, z, y) -> true inside a building }
 // Advances dt (substepped). Sets st.crashed to a reason string when it crashes.
 export function step(st, ctl, env, dt) {
   if (st.crashed) return st;
   st.sub = Math.min(st.sub + dt, 0.1);
   const h = 1 / HZ;
-  while (st.sub >= h && !st.crashed) { st.sub -= h; (st.spec.kind === 'heli' ? stepHeli : stepPlane)(st, ctl, env, h); }
+  while (st.sub >= h && !st.crashed) { st.sub -= h; (st.spec.kind === 'heli' ? stepHeli : env.arcade && st.spec.arc ? stepArcade : stepPlane)(st, ctl, env, h); }
   return st;
 }
 
@@ -132,7 +134,7 @@ function stepPlane(st, ctl, env, h) {
   CL = Math.sign(CL) * Math.min(Math.abs(CL), S.CLmax * (1 - stalled * 0.25));
   st.stall = stalled;
   const wave = S.ab ? 0.032 * smooth(285, 345, V) : 0;
-  const CD = S.CD0 + wave + S.k * CL * CL + 1.15 * Math.sin(alpha) ** 2 * (0.3 + stalled);
+  const CD = S.CD0 + wave + S.k * CL * CL + 1.15 * Math.sin(alpha) ** 2 * (0.3 + stalled) + (st.onGround ? 0 : clamp(ctl.brake || 0, 0, 1) * 0.06);   // (v1.6.2: the air brake, L2)
   const f = _f.set(0, -m * G0, 0);
   if (V > 0.5) {
     const vh = _v.copy(v).divideScalar(V), right = rightOf(st, _v2);
@@ -217,6 +219,86 @@ function stepPlane(st, ctl, env, h) {
   integrate(st, h);
   if (st.onGround && st.p.y < gearY) st.p.y = gearY;
   st.vs = v.y;
+}
+
+// ---------------------------------------------------------------- (v1.6.1) the aeroplanes, arcade (the game's default)
+// Flown the way action games fly them: the plane goes where its nose points, at a speed the throttle sets (the
+// afterburner on top), losing speed climbing and gaining it diving. The stick turns it at a steady rate (pitch,
+// roll; the rudder yaws), a banked plane turns the way it's banked, and let go below 60 degrees of bank it rolls
+// itself gently level. Too slow and it mushes, the nose dropping until it has speed again: it doesn't spin in. On the
+// runway it rolls up to speed, and back on the stick past the rotate speed it lifts off. A firm landing is fine; only
+// a very hard one, a wingtip or nose first, a building or the water crash it.
+function stepArcade(st, ctl, env, h) {
+  const S = st.spec, A = S.arc, v = st.v;
+  const thrIn = st.engine ? clamp(ctl.throttle ?? 0, 0, 1) : 0;
+  st.throttle = toward(st.throttle, thrIn, h, 0.35);
+  st.rpm = toward(st.rpm, st.engine ? 0.25 + 0.75 * st.throttle : 0, h, 0.5);
+  st.ab = toward(st.ab, st.engine && A.vAb && ctl.ab && st.throttle > 0.95 ? 1 : 0, h, 0.4);
+  st.thrustN = (S.thrust * st.throttle + S.ab * st.ab) * (st.engine ? 1 : 0);
+  const fwd = fwdOf(st, _v3), bank = bankAngle(st), pitch = pitchAngle(st);
+  let spd = st.spd ?? Math.max(0, v.dot(fwd));
+  // the speed: towards what the throttle asks for (on the ground from a standstill), gravity along the flight path
+  let tgt = st.onGround ? (A.vMax * 0.6) * st.throttle + A.vAb * 0.5 * st.ab : A.vMin * 0.85 + (A.vMax - A.vMin * 0.85) * st.throttle + A.vAb * st.ab;
+  // (v1.6.2) L2 up in the air, as GTA's: the air brake. It takes her down towards her gliding speed (where the throttle
+  // closed would leave her) whatever the throttle's doing, and slows her twice as hard getting there; never below it
+  const airBrake = st.onGround ? 0 : clamp(ctl.brake || 0, 0, 1);
+  if (airBrake > 0.02) tgt = Math.max(A.vMin * 0.85, tgt - airBrake * (tgt - A.vMin * 0.85));
+  const d = tgt - spd;
+  spd += d > 0 ? Math.min(d, A.accel * (0.35 + 0.65 * st.throttle + 0.6 * st.ab) * h) : Math.max(d, -A.decel * h * (st.onGround ? 0.6 : 1) * (1 + airBrake * 1.2));
+  if (!st.onGround) spd -= G0 * fwd.y * 0.6 * h;
+  if (st.onGround) spd = Math.max(0, spd - clamp(ctl.brake || 0, 0, 1) * 7 * h);
+  spd = Math.max(0, spd); st.spd = spd;
+  const auth = clamp(spd / A.vMin, 0.25, 1), slow = st.onGround ? 0 : clamp(1 - spd / A.vMin, 0, 1);
+  const ps = clamp(ctl.pitch || 0, -1, 1), rs = clamp(ctl.roll || 0, -1, 1), ys = clamp(ctl.yaw || 0, -1, 1);
+  let pT, rT, yT;
+  if (st.onGround) {
+    // rolling: back on the stick past the rotate speed lifts the nose (up to 10 degrees), the rudder (or the stick) steers
+    const rot = ps > 0.1 && spd > A.vRot ? ps * 10 * DEG : 0;
+    pT = clamp((rot - pitch) * 3, -0.5, 0.6);
+    yT = -clamp(ys + rs * 0.7, -1, 1) * A.steer * clamp(spd / 5, 0, 1) * (1 - clamp((spd - 20) / 80, 0, 0.75));
+    rT = -bank * 6;
+  } else {
+    pT = ps * A.pitch * auth;
+    rT = Math.abs(rs) > 0.05 ? rs * A.roll * auth : Math.abs(bank) < 60 * DEG ? clamp(-bank * 1.1, -0.9, 0.9) : 0;
+    yT = -ys * A.yaw * auth;
+    // banked, it turns that way (a coordinated turn), and slow, its nose drops
+    const turn = G0 * Math.tan(clamp(bank, -1.35, 1.35)) / Math.max(spd, 25) * 0.85;
+    yT += -turn * Math.cos(bank); pT += turn * Math.sin(bank) * 0.6;
+    pT -= slow * 1.1 * Math.cos(bank);
+  }
+  st.w.x = toward(st.w.x, rT, h, 0.08); st.w.y = toward(st.w.y, yT, h, 0.12); st.w.z = toward(st.w.z, pT, h, 0.1);
+  // rotate, then fly where the nose points (a little sink when slow; drifting round to the nose in a fraction of a second)
+  const w = st.w, a = w.length() * h;
+  if (a > 1e-9) { _q.setFromAxisAngle(_v.copy(w).normalize(), a); st.q.multiply(_q).normalize(); }
+  const f2 = fwdOf(st, _v3);
+  const want = _v2.copy(f2).multiplyScalar(spd); want.y -= slow * slow * 9;
+  if (st.onGround) { want.y = Math.max(0, want.y); }
+  const k = Math.min(1, h * (st.onGround ? 12 : 5));
+  st.acc.copy(want).sub(v).multiplyScalar(k / h);
+  v.lerp(want, k);
+  // ---- the ground
+  const gy = env.ground(st.p.x, st.p.z, st.p.y) ?? -1e9, wy = env.water?.(st.p.x, st.p.z), gearY = gy + S.gear;
+  // (on the wheels it stays on them, following the ground, until it's rotated past the rotate speed)
+  const liftoff = st.onGround && pitchAngle(st) > 2 * DEG && spd > A.vRot;
+  if (st.onGround ? !liftoff && st.p.y < gearY + 1.5 : st.p.y + v.y * h <= gearY + 0.04) {
+    if (!st.onGround) {
+      if (v.y < -A.crashVs) { st.crashed = 'hard'; return; }
+      if (Math.abs(bank) > 35 * DEG) { st.crashed = 'wingtip'; return; }
+      if (pitch < -14 * DEG) { st.crashed = 'nose'; return; }
+    }
+    if (wy != null && wy > gy - 0.1) { st.crashed = 'water'; return; }
+    if (!st.onGround) { st.spd = spd * Math.cos(Math.max(0, -pitch)); }
+    st.onGround = true; if (v.y < 0) v.y = 0;
+    const hd = heading(st), pc = Math.max(0, pitchAngle(st));
+    attitude(hd, pc, bankAngle(st) * (1 - Math.min(1, h * 10)), st.q);
+    st.p.y = gearY;
+  } else { if (liftoff) v.y = Math.max(v.y, 1.5); st.onGround = false; }
+  if (env.solid?.(st.p.x, st.p.z, st.p.y)) { st.crashed = 'building'; return; }
+  if (wy != null && st.p.y < wy + 0.6 && wy > gy) { st.crashed = 'water'; return; }
+  st.p.addScaledVector(v, h);
+  if (st.onGround && st.p.y < gearY) st.p.y = gearY;
+  st.alpha = slow * 0.25; st.beta = 0; st.stall = slow > 0.5 ? (slow - 0.5) * 2 : 0; st.vs = v.y;
+  st.g = 1 + clamp(w.z * spd / G0, -3, 9);
 }
 
 // ---------------------------------------------------------------- the helicopter
