@@ -1,16 +1,18 @@
 // (v1.6.8) Sonning House's grounds, lived in, from the user's Meshy models (tools/props/meshy_prop_blender.py and
 // meshy_net_blender.py, www/props/estate/):
 //  - "Guardian on the Porch", a shepherd dog stood by the front door watching the drive, breathing
-//  - a full-size goal on the south lawn (its net the Sir Bobby Robson Stand model's, the posts and bar drawn here)
-//  - two footballs on the grass (a plain one and the starry blue one): walk or run into one to kick it; into the net
+//  - a full-size goal in the back garden, at the river end of the lawn facing the house (its net the Sir Bobby Robson
+//    Stand model's, the posts and bar drawn here)
+//  - two footballs on the back lawn (a plain one and the starry blue one): walk or run into one to kick it; into the net
 //    is a goal
 //  - three alloy wheels on show against the underground garage's east wall
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const DOG = { x: 10.4, z: -3.4, h: 0.78 };                  // by the front door (estate frame), its height in metres
-const GOAL = { x: 124.0, z: 21.0, w: 7.32, hgt: 2.44, d: 2.0 };   // the goal line at x, the mouth facing -X
-const SPOTS = [[108, 21], [112, 17.5]];                       // where the balls wait
+// the goal line at x, across z; the net behind it towards dir (-1: west, the river side, so the mouth faces the house)
+const GOAL = { x: -57.0, z: -4.0, w: 7.32, hgt: 2.44, d: 2.0, dir: -1 };
+const SPOTS = [[-42, -4], [-38, -0.5]];                        // where the balls wait: the back lawn, between the summer house walk and the pool pavilion
 const R = 0.11, G0 = 9.8;
 const WHEELS = [['wheel_sport', 86.45, 37.6], ['wheel_classic', 86.45, 40.0], ['wheel_white', 86.45, 42.4]];   // against the garage's east wall
 
@@ -49,7 +51,7 @@ export class EstateProps {
     if (net) { net.traverse(n => { if (n.isMesh) { n.material = netM; n.castShadow = false; } }); g.add(net); }
     // the back of the net (the model's is open there)
     const back = new THREE.Mesh(new THREE.PlaneGeometry(GOAL.w, GOAL.hgt * 0.7).rotateY(Math.PI / 2), netM); back.position.set(GOAL.d, GOAL.hgt * 0.35, 0); g.add(back);
-    g.position.set(GOAL.x, this.ground(GOAL.x, GOAL.z), GOAL.z);
+    g.position.set(GOAL.x, this.ground(GOAL.x, GOAL.z), GOAL.z); if (GOAL.dir < 0) g.rotation.y = Math.PI;
     this.group.add(g);
   }
   ball(s, x, z) {
@@ -97,19 +99,21 @@ export class EstateProps {
   }
   // the posts, the bar and the net; through the mouth and into the net is a goal
   goalWork(b) {
-    const gx = GOAL.x, gz = GOAL.z, hw = GOAL.w / 2, gy = this.ground(gx, gz), hy = b.y - gy, rz = b.z - gz;
+    const k = GOAL.dir, gx = GOAL.x, gz = GOAL.z, hw = GOAL.w / 2, gy = this.ground(gx, gz), hy = b.y - gy, rz = b.z - gz;
+    const u = (b.x - gx) * k;   // how far past the line, into the net
     const inMouth = Math.abs(rz) < hw - R && hy < GOAL.hgt - R;
     // the frame: a post or the bar turns it back
-    if (Math.abs(b.x - gx) < R + 0.06 && (!inMouth || hy > GOAL.hgt - R) && Math.abs(rz) < hw + 0.2 && hy < GOAL.hgt + 0.2) { b.vx = -b.vx * 0.6; b.x = gx + Math.sign(b.x - gx || -1) * (R + 0.07); }
+    if (Math.abs(u) < R + 0.06 && (!inMouth || hy > GOAL.hgt - R) && Math.abs(rz) < hw + 0.2 && hy < GOAL.hgt + 0.2) { b.vx = -b.vx * 0.6; b.x = gx + k * Math.sign(u || -1) * (R + 0.07); }
     // inside the net: its sides, top and back hold it
-    if (b.x > gx && b.x < gx + GOAL.d + 0.3 && Math.abs(rz) < hw + 0.2) {
-      if (b.x > gx + GOAL.d - R) { b.x = gx + GOAL.d - R; b.vx = -b.vx * 0.15; }
+    if (u > 0 && u < GOAL.d + 0.3 && Math.abs(rz) < hw + 0.2) {
+      if (u > GOAL.d - R) { b.x = gx + k * (GOAL.d - R); b.vx = -b.vx * 0.15; }
       if (Math.abs(rz) > hw - R) { b.z = gz + Math.sign(rz) * (hw - R); b.vz = -b.vz * 0.15; }
       if (hy > GOAL.hgt - R) { b.y = gy + GOAL.hgt - R; b.vy = -Math.abs(b.vy) * 0.15; }
-      if (b.scored <= 0 && b.x > gx + R && this.G.time - this.goalT > 2) {
+      if (b.scored <= 0 && u > R && this.G.time - this.goalT > 2) {
         this.goalT = this.G.time; b.scored = 4;
         this.G.hud?.toast?.('GOAL! Top bins at Sonning House', 3);
       }
     }
   }
+
 }

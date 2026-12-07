@@ -25,6 +25,7 @@ import { COASTAL_SITES, COASTAL_YARDS, COASTAL_BEACHES } from './island.js';
 import { CASINO } from './casino.js';
 import { ESTATE } from './sonning.js';
 import { MOORINGS, LEONIDA_AT, YACHT_AT } from './boat.js';
+import { WOOD } from './ufo.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
@@ -441,7 +442,7 @@ export class DevMenu {
     const fly = k => () => { const F = G.flyovers; F.load(k); const go = () => { if (!F.models[k]) return setTimeout(go, 300); F.plane = null; F.launch(k); toast(k === 'jet' ? 'Fighter jet inbound · low and fast' : k === 'f16' ? 'A pair of F-16s inbound' : k === 'lightplane' ? 'Light aircraft overhead' : 'Airliner overhead'); }; go(); };
     row('', [btn('Police helicopter (★★★★★)', () => { const W = G.wanted; W.setLevel(5, 'Dev: police on to you'); W.spotted(me()); }, 'heli-police', 'helicopter air support searchlight chopper'),
       btn('Air ambulance call-out', () => { const H = G.airAmb, me = G.brothers.me; toast(H?.callOut?.(me.x + 30, me.z, null, 'dev call-out') ? 'Air ambulance coming to land near you' : 'Air ambulance: nowhere open to land here (or already out)'); }, 'heli-ambient', 'helicopter air ambulance'),
-      btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('F-16 pair', fly('f16'), 'fly-f16-pass', 'jet f16 fighter plane flyover aircraft'), btn('UFO sighting', () => { G.ufo?.now(); toast('Something in the sky…'); }, 'fly-ufo', 'ufo alien saucer sky night'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
+      btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('F-16 pair', fly('f16'), 'fly-f16-pass', 'jet f16 fighter plane flyover aircraft'), btn('UFO sighting', () => { if (G.ufo && G.ufo.near() > WOOD.see) { this.toggle(false); G.teleport(WOOD.x - 500, WOOD.z - 200); } G.ufo?.now(); toast(WOOD.name + ': look over the trees…'); }, 'fly-ufo', 'ufo alien saucer sky night barkham wood'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
 
     section('Shipment 4v4', 'emergency');   // (v1.5.3) the mini-game at the container port (shipment.js)
     const ship = mode => () => { const S = G.shipment, P = G.port; if (!P?.footprints) { const [x, z] = S.termPos(); G.teleport(x, z, Math.PI / 2); toast('Going to the port… press again once it’s loaded'); return; } S.start({ ...S.opts, mode }); };
