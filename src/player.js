@@ -266,7 +266,22 @@ export class Brothers {
       const aimD = ap?.reticle === 'rifle' ? 1.78 : ap?.reticle === 'smg' ? 1.85 : 1.95;
       const dist = baseD * (1 - ab) + aimD * ab;
       const ty = me.y + 1.56 + (fm === 3 ? 0.55 : 0) * (1 - ab);
-      this.followCam(dt, me.x, ty, me.z, dist, sp > 0.5 && forward && !aiming ? me.heading : null, 0.7, fm === 0 || aiming ? null : [0.28, 0.2, 0.36, 0.85][fm], 0.66 * ab);
+      // (v1.6.7) squared up in a fist fight: the camera comes down and round to a three-quarter view over Cal's
+      // shoulder with whoever he's fighting in the frame, the pair centred between them, eased in and out
+      const fo = !aiming && !me.vehicle && G.brawl?.fighters?.size ? this.fightFoe() : null, c = this.cam;
+      c.fightK = (c.fightK || 0) + ((fo ? 1 : 0) - (c.fightK || 0)) * Math.min(1, dt * (fo ? 3 : 1.5));
+      if (c.fightK > 0.01 && (fo || c.fightFoe)) {
+        const F = fo || c.fightFoe, k = c.fightK * c.fightK * (3 - 2 * c.fightK); c.fightFoe = fo || (c.fightK > 0.02 ? c.fightFoe : null);
+        const dx = F.x - me.x, dz = F.z - me.z, sep = Math.hypot(dx, dz) || 1, toF = Math.atan2(dz, dx);
+        if (G.time - c.lastUser > 1.4) {
+          // behind him and off to whichever side the camera's on already
+          const side = Math.sin(c.yaw - (toF + Math.PI)) >= 0 ? 1 : -1, want = toF + Math.PI + side * 0.62;
+          c.yaw = lerpAngle(c.yaw, want, Math.min(1, dt * 2.2 * k));
+          c.pitch += (0.17 - c.pitch) * Math.min(1, dt * 2.5 * k);
+        }
+        const mx = me.x + dx * 0.42 * k, mz = me.z + dz * 0.42 * k, fty = ty - 0.22 * k, fd = dist + (Math.min(4.6, 2.9 + sep * 0.55) - dist) * k;
+        this.followCam(dt, mx, fty, mz, fd, null, 0.7, null, 0);
+      } else this.followCam(dt, me.x, ty, me.z, dist, sp > 0.5 && forward && !aiming ? me.heading : null, 0.7, fm === 0 || aiming ? null : [0.28, 0.2, 0.36, 0.85][fm], 0.66 * ab);
     }
     void aimK;
   }
@@ -492,6 +507,12 @@ export class Brothers {
     G.camera.lookAt(v.x, v.y + 0.9, v.z);
     c.x = c.cine.x; c.y = c.cine.y; c.z = c.cine.z;
     this.setNear(0.4);
+  }
+  // (v1.6.7) the nearest one squared up to him, close enough to frame (brawl.js)
+  fightFoe() {
+    const me = this.me; let best = null, bd = 5.5;
+    for (const p of this.G.brawl.fighters) { if (p.dead || p.fall > 0.6) continue; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; best = p; } }
+    return best;
   }
   followCam(dt, tx, ty, tz, dist, moveHeading, rate = 1.6, pitchTarget = null, shoulder = 0) {
     const c = this.cam, G = this.G;

@@ -7,6 +7,7 @@
 //  - knocked down, a punch near them is a stamp (combat.js); hurt enough, a fighter gives up and runs
 // Only one opponent winds up at a time, so a crowd takes turns. Their blows hurt Cal through wanted.hurt.
 import * as THREE from 'three/webgpu';
+import { contactPoint } from './fightFx.js';
 
 const WIND = 0.5;       // s of telegraph before a punch lands
 const REACH = 1.7;      // m a punch reaches
@@ -14,13 +15,13 @@ const REACH = 1.7;      // m a punch reaches
 // lands (tools/characters/fight_retarget.py measured it: the fist or foot furthest out); the wind-up is stretched to
 // it for the slower ones, so the telegraph still ends as it lands. w: how often, reach in m, dmg: the hurt to Cal
 const MOVES = [
-  { clip: 'bx_jab', hit: 0.5, w: 30, reach: 1.7, dmg: [5, 8] },
-  { clip: 'bx_cross', hit: 0.625, w: 22, reach: 1.75, dmg: [8, 12] },
-  { clip: 'bx_lhook', hit: 0.29, w: 16, reach: 1.5, dmg: [8, 12] },
-  { clip: 'bx_lupper', hit: 0.375, w: 10, reach: 1.45, dmg: [9, 13] },
-  { clip: 'kick_straight', hit: 0.79, w: 9, reach: 2.0, dmg: [10, 14], kick: true },
-  { clip: 'kick_round', hit: 1.42, w: 7, reach: 2.0, dmg: [12, 16], kick: true },
-  { clip: 'kick_high', hit: 1.0, w: 6, reach: 1.9, dmg: [11, 15], kick: true },
+  { clip: 'bx_jab', r: 0.95, hit: 0.5, w: 30, reach: 1.7, dmg: [5, 8] },
+  { clip: 'bx_cross', r: 0.92, hit: 0.625, w: 22, reach: 1.75, dmg: [8, 12] },
+  { clip: 'bx_lhook', r: 0.8, hit: 0.29, w: 16, reach: 1.5, dmg: [8, 12] },
+  { clip: 'bx_lupper', r: 0.74, hit: 0.375, w: 10, reach: 1.45, dmg: [9, 13] },
+  { clip: 'kick_straight', r: 1.05, hit: 0.79, w: 9, reach: 2.0, dmg: [10, 14], kick: true },
+  { clip: 'kick_round', r: 1.12, hit: 1.42, w: 7, reach: 2.0, dmg: [12, 16], kick: true },
+  { clip: 'kick_high', r: 1.08, hit: 1.0, w: 6, reach: 1.9, dmg: [11, 15], kick: true },
 ];
 const MOVE_W = MOVES.reduce((a, m) => a + m.w, 0);
 function pickMove(womanish) {
@@ -53,7 +54,8 @@ export class Brawl {
     F.dodgeCool = G.time + 1.8 + Math.random();
     p.dodgeClip = ['dodge_a', 'dodge_b', 'dodge_c'][Math.floor(Math.random() * 3)]; p.dodgeId = (p.dodgeId || 0) + 1;
     const a = Math.atan2(p.z - me.z, p.x - me.x) + (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2, nx = p.x + Math.cos(a) * 0.45, nz = p.z + Math.sin(a) * 0.45;
-    if (!G.tiles.insideBuilding(nx, nz)) { p.x = nx; p.z = nz; }
+    // (v1.6.7: a quick step, not a jump: brawl.fighter carries them there over a fifth of a second)
+    F.slip = { x: nx - p.x, z: nz - p.z, t: 0.2 };
     F.cool = Math.min(F.cool, 0.35);   // (and straight back at him)
     return true;
   }
@@ -116,19 +118,44 @@ export class Brawl {
     p.reactT = 0; p.fled = false; p.mode = 'fight';
     const ang = Math.atan2(me.z - p.z, me.x - p.x);
     p.heading = ang;
-    // close in, then circle at arm's length
+    // close in, then circle just outside his reach: a boxer's shuffle, a little round him and in and out (v1.6.7: the
+    // guard's feet step with it, riggedPeople fightStep); winding up, a step in to where that blow lands (its clip plays
+    // on the spot, riggedPeople inPlace), timed to get there as it lands
     let sp = 0, mx = 0, mz = 0;
-    if (d > 1.35) { sp = d > 4 ? 3.0 : 1.6; mx = Math.cos(ang); mz = Math.sin(ang); }
-    else if (F.state !== 'wind') { sp = 0.55; mx = -Math.sin(ang) * F.strafe; mz = Math.cos(ang) * F.strafe; if (Math.random() < dt * 0.4) F.strafe = -F.strafe; }
-    if (d < 0.9) { sp = 0.8; mx = -Math.cos(ang); mz = -Math.sin(ang); }   // (too close: a step back)
-    if (sp) {
-      const nx = p.x + mx * sp * dt, nz = p.z + mz * sp * dt;
+    const RANGE = 1.3;
+    if (F.state === 'wind' && F.move) {
+      const err = d - (F.move.r || 0.95), v = err > 0 ? Math.min(err / Math.max(dt, F.wt), 5) : Math.max(err / Math.max(dt, F.wt), -2);
+      if (Math.abs(err) > 0.03) { sp = Math.abs(v); mx = Math.cos(ang) * Math.sign(v); mz = Math.sin(ang) * Math.sign(v); }
+    } else if (d > RANGE + 0.15) { sp = d > 4 ? 3.0 : 1.6; mx = Math.cos(ang); mz = Math.sin(ang); }
+    else {
+      // planted, then a quick step (a fifth of a second: round him, or in or out to hold the range), then planted again
+      F.stepIn = (F.stepIn ?? 0.3) - dt;
+      if (F.stepIn <= 0 && !F.step) {
+        if (Math.random() < 0.3) F.strafe = -F.strafe;
+        const inout = Math.max(-1, Math.min(1, (RANGE - d) * 3)), side = Math.random() < 0.7 ? F.strafe : 0;
+        const vx = -Math.sin(ang) * side - Math.cos(ang) * inout, vz = Math.cos(ang) * side - Math.sin(ang) * inout, L = Math.hypot(vx, vz);
+        if (L > 0.15) F.step = { x: vx / L, z: vz / L, t: 0, len: 0.22 + Math.random() * 0.12 };
+        F.stepIn = 0.55 + Math.random() * 0.6;
+      }
+      if (F.step) {
+        const S = F.step; S.t += dt; const u = Math.min(1, S.t / 0.2);
+        sp = S.len / 0.2 * 1.5 * Math.sin(u * Math.PI) * 0.5 * Math.PI / 1.5; mx = S.x; mz = S.z;   // (a smooth burst covering len)
+        if (u >= 1) F.step = null;
+      }
+    }
+    if (d < 0.62) { sp = 1.4; mx = -Math.cos(ang); mz = -Math.sin(ang); }   // (never inside him)
+    let ox = mx * sp * dt, oz = mz * sp * dt;
+    if (F.slip) { const k = Math.min(1, dt / Math.max(dt, F.slip.t)); ox += F.slip.x * k; oz += F.slip.z * k; F.slip.x -= F.slip.x * k; F.slip.z -= F.slip.z * k; F.slip.t -= dt; if (F.slip.t <= 0) F.slip = null; }
+    if (ox || oz) {
+      const nx = p.x + ox, nz = p.z + oz;
       if (!G.tiles.insideBuilding(nx, nz)) { p.x = nx; p.z = nz; const g = G.tiles.ground(p.x, p.z, p.y + 0.6); if (g != null) p.y = g; }
     }
-    p.speedNow = sp; p.pose = sp > 2 ? 'walk' : 'idle';
+    // (which way they're stepping, against the way they face: for the feet, riggedPeople)
+    p.fightVel = [ox / Math.max(dt, 1e-4), oz / Math.max(dt, 1e-4)];
+    p.speedNow = F.step ? 0 : sp; p.pose = sp > 2 && !F.step ? 'walk' : 'idle';   // (a step is the guard's, not a walk)
     // the punch: wind up (telegraphed), then it lands if Cal's still in reach and didn't counter
     F.cool -= dt;
-    if (F.state === 'idle' && F.cool <= 0 && d < 1.9 && !this.tele) {
+    if (F.state === 'idle' && F.cool <= 0 && d < 1.7 && !this.tele) {
       // (v1.2.9) one of Cal's own moves, its clip started so the blow lands as the wind-up ends (a kick winds up longer)
       const M = F.move = pickMove(!!p.look?.female);
       F.state = 'wind'; F.wt = Math.max(WIND, M.hit * 0.9); this.tele = p; G.haptics?.rumble?.(0.2, 0.05, 70); p.punchT = 0;
@@ -147,6 +174,10 @@ export class Brawl {
             const hp = me.hp ?? 100;
             G.wanted?.hurt?.(M.dmg[0] + Math.random() * (M.dmg[1] - M.dmg[0]), p.x, p.z);
             if (me.hp < hp) G.gore?.melee(G.brothers.actor[G.brothers.active], Math.atan2(me.z-p.z,me.x-p.x), M);
+            // (v1.6.7) seen to land on him: the flash and spray, his head snapped back (fightFx.js, riggedPeople whip)
+            { const dir = Math.atan2(me.z - p.z, me.x - p.x), head = !M.kick || /high|round/.test(M.clip), act = G.brothers.actor[G.brothers.active];
+              G.fightFx?.hit(contactPoint(me, dir, head, 0), this._v.set(Math.cos(dir), 0.05, Math.sin(dir)).normalize(), M.kick ? 0.8 : 0.55);
+              if (act) act.whip = { t: 0, dir, head, k: M.kick ? 1 : 0.75, side: /hook|round/.test(M.clip) ? 1 : 0.3 }; }
             G.audio?.play?.(M.kick ? 'kick' : 'punch', me.x, me.y + 1.5, me.z, M.kick ? 0.7 : 0.55);
           }
           G.slowmo = Math.max(G.slowmo || 0, 0.05);

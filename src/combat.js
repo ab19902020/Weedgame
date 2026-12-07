@@ -1,4 +1,5 @@
 import { AircraftCrash } from './aircraftCrash.js';
+import { contactPoint } from './fightFx.js';
 // Fighting and firearms for Cal.
 //  - Weapons (weaponsData.js): picked on the weapon wheel (hud.js), drawn and held for real: the gun is placed
 //    from the body (rifle butt in the right shoulder, handguns and SMGs out in front of the chest) and both arms
@@ -53,21 +54,21 @@ const COMBO = [['jab', 'L', 0.62, 0, 'jab', 9], ['cross', 'R', 0.66, 0.1, 'jab',
 // at random, each time he starts again); held, it's a kick (or a knee or an elbow up close).
 const SPEED = 1.35;
 const MOVES = {
-  jab:       { clip: 'bx_jab', start: 0.25, hit: 0.54, end: 0.95, hand: 'L', reaction: 'jab', dmg: 9 },
-  cross:     { clip: 'bx_cross', start: 0.3, hit: 0.67, end: 1.15, hand: 'R', reaction: 'jab', dmg: 13 },
-  hook:      { clip: 'bx_lhook', start: 0.05, hit: 0.33, end: 0.72, hand: 'L', reaction: 'stagger', dmg: 16 },
-  shortHook: { clip: 'bx_shorthook', start: 0.15, hit: 0.46, end: 0.92, hand: 'L', reaction: 'stagger', dmg: 14 },
-  lUpper:    { clip: 'bx_lupper', start: 0.12, hit: 0.42, end: 0.88, hand: 'L', reaction: 'stagger', dmg: 15 },
-  rUpper:    { clip: 'bx_rupper', start: 0.35, hit: 0.71, end: 1.02, hand: 'R', reaction: 'stagger', dmg: 19 },
-  overhand:  { clip: 'bx_rupperhook', start: 0.4, hit: 0.83, end: 1.3, hand: 'R', reaction: 'down', dmg: 22 },
-  flurry:    { clip: 'bx_combo5', start: 1.1, hit: [1.46, 2.04, 2.58], end: 3.0, hand: 'R', reaction: 'stagger', dmg: 9 },
-  elbow:     { clip: 'bx_elbow', start: 0.9, hit: 1.29, end: 1.8, hand: 'R', reaction: 'stagger', dmg: 20, close: true },
-  knee:      { clip: 'bx_knee', start: 0.55, hit: 0.96, end: 1.6, hand: null, reaction: 'down', dmg: 24, close: true, kick: true },
-  kickHigh:  { clip: 'kick_high', start: 0.55, hit: 1.04, end: 1.7, hand: null, reaction: 'down', dmg: 28, kick: true },
-  roundhouse:{ clip: 'kick_round', start: 0.9, hit: 1.42, end: 2.2, hand: null, reaction: 'down', dmg: 30, kick: true },
-  spartan:   { clip: 'kick_spartan', start: 0.3, hit: 0.75, end: 1.25, hand: null, reaction: 'down', dmg: 26, kick: true, push: 2.6 },
-  stepIn:    { clip: 'kick_stepin', start: 0.1, hit: 0.5, end: 1.1, hand: null, reaction: 'down', dmg: 27, kick: true, lunge: 7 },
-  frontKick: { clip: 'kick_straight', start: 0.25, hit: 0.67, end: 1.2, hand: null, reaction: 'down', dmg: 25, kick: true, push: 2.2 },
+  jab:       { clip: 'bx_jab', r: 0.95, start: 0.25, hit: 0.54, end: 0.95, hand: 'L', reaction: 'jab', dmg: 9 },
+  cross:     { clip: 'bx_cross', r: 0.92, start: 0.3, hit: 0.67, end: 1.15, hand: 'R', reaction: 'jab', dmg: 13 },
+  hook:      { clip: 'bx_lhook', r: 0.8, start: 0.05, hit: 0.33, end: 0.72, hand: 'L', reaction: 'stagger', dmg: 16 },
+  shortHook: { clip: 'bx_shorthook', r: 0.72, start: 0.15, hit: 0.46, end: 0.92, hand: 'L', reaction: 'stagger', dmg: 14 },
+  lUpper:    { clip: 'bx_lupper', r: 0.72, start: 0.12, hit: 0.42, end: 0.88, hand: 'L', reaction: 'stagger', dmg: 15 },
+  rUpper:    { clip: 'bx_rupper', r: 0.74, start: 0.35, hit: 0.71, end: 1.02, hand: 'R', reaction: 'stagger', dmg: 19 },
+  overhand:  { clip: 'bx_rupperhook', r: 0.86, start: 0.4, hit: 0.83, end: 1.3, hand: 'R', reaction: 'down', dmg: 22 },
+  flurry:    { clip: 'bx_combo5', r: 0.82, start: 1.1, hit: [1.46, 2.04, 2.58], end: 3.0, hand: 'R', reaction: 'stagger', dmg: 9 },
+  elbow:     { clip: 'bx_elbow', r: 0.62, start: 0.9, hit: 1.29, end: 1.8, hand: 'R', reaction: 'stagger', dmg: 20, close: true },
+  knee:      { clip: 'bx_knee', r: 0.6, start: 0.55, hit: 0.96, end: 1.6, hand: null, reaction: 'down', dmg: 24, close: true, kick: true },
+  kickHigh:  { clip: 'kick_high', r: 1.08, start: 0.55, hit: 1.04, end: 1.7, hand: null, reaction: 'down', dmg: 28, kick: true },
+  roundhouse:{ clip: 'kick_round', r: 1.12, start: 0.9, hit: 1.42, end: 2.2, hand: null, reaction: 'down', dmg: 30, kick: true },
+  spartan:   { clip: 'kick_spartan', r: 1.02, start: 0.3, hit: 0.75, end: 1.25, hand: null, reaction: 'down', dmg: 26, kick: true, push: 2.6 },
+  stepIn:    { clip: 'kick_stepin', r: 1.0, start: 0.1, hit: 0.5, end: 1.1, hand: null, reaction: 'down', dmg: 27, kick: true, lunge: 7 },
+  frontKick: { clip: 'kick_straight', r: 1.05, start: 0.25, hit: 0.67, end: 1.2, hand: null, reaction: 'down', dmg: 25, kick: true, push: 2.2 },
 };
 // combinations, after the counter-punchers: jab-cross-hook, doubled jabs, the left hook to the body and up, an
 // uppercut off the hook, and a flurry to finish
@@ -1224,7 +1225,7 @@ export class Combat {
     const B = this.G.brothers, a = B.actor[i], s = this.s[i], M = MOVES[key];
     const hits = (Array.isArray(M.hit) ? M.hit : [M.hit]).map(h => (h - M.start) / SPEED);
     s.move = { name: key, hand: M.hand, reach: 0.6, swing: 0, reaction: o.reaction || M.reaction, dmg: Math.round((o.dmg || M.dmg) * (o.bonus || 1)), t: 0,
-      dur: (M.end - M.start) / SPEED, at: hits[0], hits, hitN: 0, landed: false, target, kick: !!M.kick, heavy: !!o.heavy || M.reaction === 'down', lunge: o.lunge || M.lunge, push: M.push, clip: M.clip };
+      dur: (M.end - M.start) / SPEED, at: hits[0], hits, hitN: 0, landed: false, target, kick: !!M.kick, heavy: !!o.heavy || M.reaction === 'down', lunge: o.lunge || M.lunge, push: M.push, clip: M.clip, r: M.r };
     a.act = { clip: M.clip, start: M.start, scale: SPEED, id: 'c' + (++moveIds), owner: 'combat' };
   }
   // Aim with no gun: a slip (the way the stick says, or a bob and weave), or a feint with the stick at whoever he's
@@ -1280,7 +1281,7 @@ export class Combat {
   stamp(i, p) {
     const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
     me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
-    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 28, t: 0, dur: 0.8, at: 0.3, landed: false, target: p, kick: true, stamp: true };
+    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 28, t: 0, dur: 0.8, at: 0.3, landed: false, target: p, kick: true, stamp: true, r: 0.78 };
     a.kickT = 0.8; a.kickClip = 'front_kick_02';
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.2);
   }
@@ -1296,15 +1297,21 @@ export class Combat {
     const G = this.G, B = G.brothers, me = B.b[i], s = this.s[i];
     const m = s.move;
     // (v0.91) a lunge on to a target a step or two off: Cal covers the gap as the blow comes in, so it connects
+    // (v1.6.7) the clips play on the spot now (riggedPeople inPlace), so the step is all here: in (or back) to the
+    // distance this blow lands at, timed to get there as it lands, the way the clip's own footwork went
     if (m && m.target && !m.landed && !m.target.dead) {
-      const dx = m.target.x - me.x, dz = m.target.z - me.z, dd = Math.hypot(dx, dz), want = m.kick ? 1.25 : 1.05;
-      if (dd > want) { const step = Math.min(dd - want, dt * (m.lunge || 5.5)); const nx = me.x + dx / dd * step, nz = me.z + dz / dd * step;
-        if (!G.tiles.insideBuilding(nx, nz)) { me.x = nx; me.z = nz; } }
+      const dx = m.target.x - me.x, dz = m.target.z - me.z, dd = Math.hypot(dx, dz) || 1, want = m.r || (m.kick ? 1.1 : 0.92);
+      const left = Math.max(dt, m.at - m.t), err = dd - want;
+      if (err > 0.02 || err < -0.12) {
+        const v = err > 0 ? Math.min(err / left, m.lunge || 6.5) : Math.max(err / left, -2.2), step = v * dt;
+        const nx = me.x + dx / dd * step, nz = me.z + dz / dd * step;
+        if (!G.tiles.insideBuilding(nx, nz)) { me.x = nx; me.z = nz; }
+      }
     }
     if (m && !m.landed && m.t >= m.at) {
       // (a flurry lands more than once)
       if (m.hits && m.hitN < m.hits.length - 1) { m.hitN++; m.at = m.hits[m.hitN]; } else m.landed = true;
-      const p = m.target && !m.target.dead && Math.hypot(m.target.x - me.x, m.target.z - me.z) < (m.kick ? 2.0 : 1.75) ? m.target : null;
+      const p = m.target && !m.target.dead && Math.hypot(m.target.x - me.x, m.target.z - me.z) < (m.r || 1) + 0.55 ? m.target : null;
       if (!p && !m.stamp && G.wildlife?.melee?.(me, m.kick ? 1.9 : 1.5, m.dmg * (m.kick ? 1.5 : 1), m.kick ? 'kicked' : 'punched')) {   // (v1.2.8 a dog in front)
         G.audio?.play?.(m.kick ? 'kick' : 'punch', me.x, me.y + 0.6, me.z, 0.5);
         s.shake += 0.25;
@@ -1316,6 +1323,17 @@ export class Combat {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
         G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.push || (m.heavy ? 2.2 : m.stamp ? 0.2 : 1), lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
         G.gore?.melee(p, dir, m);
+        // (v1.6.7) the blow seen to land: the flash and spray where it hits, their head and chest snapped away from it,
+        // dust where a knockdown hits the floor (fightFx.js, riggedPeople whip)
+        {
+          const head = !m.stamp && (m.kick ? /high|round/.test(m.clip || '') : !['shortHook', 'knee', 'flurry'].includes(m.name));
+          const side = m.hand === 'L' ? -1 : 1, k = m.heavy || m.stamp ? 1 : m.kick ? 0.85 : /cross|overhand|hook|Upper|elbow/.test(m.name) ? 0.7 : 0.5;
+          const cp = contactPoint(p, dir, head, side), dv = _e.set(Math.cos(dir), /Upper/.test(m.name) ? 0.6 : m.stamp ? -0.6 : 0.05, Math.sin(dir)).normalize();
+          if (m.stamp) cp.set(p.x, (p.y || 0) + 0.25, p.z);
+          G.fightFx?.hit(cp, dv, k);
+          if (!m.stamp) p.whip = { t: 0, dir, head, k: Math.min(1.3, 0.55 + k * 0.7), side: /hook|round|elbow/i.test(m.name + (m.clip || '')) ? side : side * 0.35 };
+          if (m.reaction === 'down' || m.heavy) G.fightFx?.watchFall(p);
+        }
         // (v0.91) still standing: they may fight back (brawl.js); an officer: that's an assault on the police
         if (!p.dead) { if (p.officer) G.events?.emit?.('copShot', { p }); else G.brawl?.provoke?.(p); }
         G.audio?.play?.(m.kick ? 'kick' : 'punch', p.x, p.y + 1.4, p.z, m.kick ? 0.7 : 0.6);

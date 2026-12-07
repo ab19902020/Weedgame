@@ -96,6 +96,7 @@ import { Racing } from './racing.js';
 import { NavArrows } from './navArrows.js';
 import { Thermal } from './thermal.js';
 import { Brawl } from './brawl.js';
+import { FightFx } from './fightFx.js';
 import { PlayerVoice } from './playerVoice.js';
 import { PropVehicles } from './propVehicles.js';
 import { GlbBikes, BIKE_SKINS } from './glbBikes.js';
@@ -343,6 +344,7 @@ G.techShop = new TechShop(G);        // TechZone, the gadget shops in every town
 G.controller=new Controller(G);
 G.radio = new GameRadio(G);
 G.brawl = new Brawl(G);
+G.fightFx = new FightFx(G);   // (v1.6.7) what a blow looks like landing (fightFx.js)
 G.calVoice = new PlayerVoice(G);
 G.farms = new Farms(G);              // (v0.93) farm fields with the farmer's backhoe (farms.js)
 G.prison = new Prison(G);            // (v0.95) HMP Shinfield: the wall, the wing, officers, dogs, visits, remand (prison.js)
@@ -444,6 +446,8 @@ function frame(time) {
   if (G.Q.get('fixeddt')) dt = Number(G.Q.get('fixeddt'));
   const rawDt = dt; G.rawDt = rawDt;
   const spScale = G.special ? G.special.update(G, rawDt) : 1;
+  // (v1.6.7) hit-stop: a blow landing catches the world for a few hundredths of a second (fightFx.js)
+  if (G.hitstop > 0) { G.hitstop -= rawDt; dt *= 0.08; }
   if (G.slowmo > 0) { G.slowmo -= dt; dt *= G.slowmo > 0.35 ? 0.3 : 1 - 0.7 * Math.max(0, G.slowmo) / 0.35; }
   dt *= spScale;
   // (v0.91) the weapon wheel open: the world all but stops (3% speed) so you can choose without being shot or
@@ -545,7 +549,7 @@ function step(dt, render) {
     G.buses.update(dt, G.focus, camInfo);
     G.barks.update(dt); G.calVoice.update(dt); G.farms.update(dt);
     if (!G.atms.atms.length && G.interiors.ready) G.atms.load(G.interiors.sites); G.atms.update(dt); G.prison.update(dt);
-    G.gore.update(dt);
+    G.gore.update(dt); G.fightFx.update(dt);
     G.wildlife.update(dt);
     G.police.update(dt);
     G.cashVans.update(dt);

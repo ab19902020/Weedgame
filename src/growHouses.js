@@ -325,7 +325,7 @@ export class GrowHouses {
     t.br.subVectors(t.ur, t.ul); t.br.addScaledVector(t.bu, -t.br.dot(t.bu)).normalize();
     t.bk.crossVectors(t.br, t.bu).normalize();
     const k = a.look?.h || 1, D = PACK.D * k;
-    P.position.copy(t.sp).addScaledVector(t.bu, -0.03 * k).addScaledVector(t.bk, 0.115 * k + D / 2);
+    P.position.copy(t.sp).addScaledVector(t.bu, -0.06 * k).addScaledVector(t.bk, 0.075 * k + D / 2);
     t.m.makeBasis(t.br, t.bu, t.bk); P.quaternion.setFromRotationMatrix(t.m); P.scale.setScalar(k);
     P.visible = true; P.updateMatrixWorld(true);
     // the straps: from the top of the pack over each shoulder (just in front of the collarbone), and from the bottom
@@ -333,7 +333,7 @@ export class GrowHouses {
     for (let q = 0; q < 2; q++) {
       const side = q ? 1 : -1, cl = q ? t.cr : t.cl;
       t.a.set(side * PACK.W * 0.3, PACK.H * 0.46, -PACK.D / 2 + 0.01).applyMatrix4(P.matrixWorld);
-      t.b.copy(cl).addScaledVector(t.bu, 0.06 * k).addScaledVector(t.bk, -0.05 * k).addScaledVector(t.br, side * 0.02 * k);
+      t.b.copy(cl).addScaledVector(t.bu, 0.025 * k).addScaledVector(t.bk, -0.07 * k).addScaledVector(t.br, side * 0.02 * k);
       this.strap(P.userData.straps[q], t.a, t.b, k);
       t.a.set(side * PACK.W * 0.42, -PACK.H * 0.42, -PACK.D / 2 + 0.01).applyMatrix4(P.matrixWorld);
       t.b.copy(q ? t.ur : t.ul).addScaledVector(t.bu, -0.2 * k).addScaledVector(t.bk, -0.02 * k).addScaledVector(t.br, -side * 0.05 * k);

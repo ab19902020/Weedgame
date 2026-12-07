@@ -175,6 +175,23 @@ function bendBone(bone, body, x, y, z, ang) {
   _ax.set(x, y, z).normalize().applyQuaternion(_bq).applyQuaternion(_pq.invert());
   bone.quaternion.premultiply(_rq.setFromAxisAngle(_ax, ang));
 }
+// (v1.6.7) the fight clips played on the spot. As made, their hips wander off the figure's own spot: the guard stood
+// 34 cm to one side, the roundhouse began 70 cm away, a jab stepped half a metre in and a knee a metre, so a blow
+// started with the body jumping sideways and ended with Cal inside the man he was hitting. Their hips are held over
+// the figure's spot (where its idle stands), height and all the turning kept, and the game makes the steps instead
+// (combat.js meleeTick, brawl.js), to the reach each blow lands at
+const FIGHT_RE = /^(bx_|kick_|dodge_|react_|front_kick_0)/, _done = new WeakSet();
+export function inPlace(clips, idle) {
+  const hipsOf = c => c?.tracks.find(t => /(^|[^a-z])hips\.position$/i.test(t.name));
+  const ref = hipsOf(clips.find(c => c.name === idle));
+  const rx = ref ? ref.values[0] : 0, rz = ref ? ref.values[2] : 0;
+  for (const c of clips) {
+    if (!FIGHT_RE.test(c.name) || _done.has(c)) continue;
+    const t = hipsOf(c); if (!t) continue;
+    for (let k = 0; k < t.values.length; k += 3) { t.values[k] = rx; t.values[k + 2] = rz; }
+    _done.add(c);
+  }
+}
 // (v1.2.8) a figure taken back from the pool keeps its palette texture and its materials: only the eight colours are
 // written again, so nothing is compiled or bound anew
 function dress(slot, look = {}) {
@@ -214,6 +231,7 @@ export class RiggedPeople {
       Promise.all([own, extra, chase]).then(([asset, more, more2]) => { more = more.concat(more2);
         const have = new Set(asset.animations.map(c => c.name));
         this.templates.set(role, { scene: asset.scene, animations: asset.animations.concat(more.filter(c => !have.has(c.name))) });
+        inPlace(this.templates.get(role).animations, ROLES[role]?.idle);   // (v1.6.7: the fight clips on the spot)
       }, e => console.warn('Character load failed', role, e));
     }
     return this.templates.get(role);
@@ -347,7 +365,7 @@ export class RiggedPeople {
       // of the range, swapped between the full figure and the crowd's every few frames
       const held = this.active.has(a.id), rr = ROLES[role].range * (held ? 1.15 : 1);
       if (distance < (a.mxBike?.racer ? Math.max(rr,70) : rr) ** 2) {
-        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.id === 'brother0' ? -2 : a.mxBike?.racer ? -1 : held ? distance * 0.6 : distance;   // (v1.6.5: Cal always first: tied with the riders before, a full field could squeeze him out and your bike got its stand-in rider)
+        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.id === 'brother0' ? -2 : a.mxBike?.racer || a.fight ? -1 : held ? distance * 0.6 : distance;   // (v1.6.7: and whoever's squared up to him: a fight's never with the crowd's stand-in)   // (v1.6.5: Cal always first: tied with the riders before, a full field could squeeze him out and your bike got its stand-in rider)
         candidates.push(r);
       }
     }
@@ -436,6 +454,26 @@ export class RiggedPeople {
           bendBone(B.sp, slot.body, ax, 0, az, spn * 0.35); bendBone(B.s1, slot.body, ax, 0, az, spn * 0.3); bendBone(B.ch, slot.body, ax, 0, az, spn * 0.35);
           bendBone(B.ch, slot.body, 0, 1, 0, (P.twist + P.writheRoll) * w);
           bendBone(B.hd, slot.body, ax, 0, az, P.head * w);
+          slot.extra = true;
+        }
+      }
+      // (v1.6.7) the snap of a blow (combat.js / brawl.js a.whip), on top of whatever clip is playing: the head thrown
+      // round and back the way it was hit, the chest following it a beat later, then a damped spring back
+      if (a.whip) {
+        const W = a.whip; W.t = (W.t || 0) + dt;
+        if (W.t > 0.7) a.whip = null;
+        else {
+          const B = slot.bones ||= { sp: slot.body.getObjectByName('Spine'), s1: slot.body.getObjectByName('Spine_1') || slot.body.getObjectByName('Spine 1'), ch: slot.body.getObjectByName('Chest') || slot.body.getObjectByName('Spine02'), hd: slot.head };
+          slot.body.updateMatrixWorld(true);
+          const rel = W.dir - (R.hero ? a.heading : (slot.fallHd ?? a.heading)), dz = Math.cos(rel), dx = -Math.sin(rel), ax = dz, az = -dx;
+          // (a fast rise, then an underdamped swing back through rest)
+          const sh = t => t < 0 ? 0 : Math.exp(-t * 7.5) * Math.sin(Math.min(t * 26, Math.PI / 2 + (t * 26 - Math.PI / 2) * 0.55));
+          const hk = sh(W.t) * W.k, ck = sh(W.t - 0.035) * W.k;
+          bendBone(B.hd, slot.body, ax, 0, az, hk * (W.head ? 0.62 : 0.25));
+          bendBone(B.hd, slot.body, 0, 1, 0, hk * W.side * (W.head ? 0.55 : 0.15));
+          bendBone(B.ch, slot.body, ax, 0, az, ck * (W.head ? 0.2 : 0.42));
+          bendBone(B.sp, slot.body, ax, 0, az, ck * (W.head ? 0.1 : 0.3));
+          bendBone(B.ch, slot.body, 0, 1, 0, ck * W.side * 0.22);
           slot.extra = true;
         }
       }
