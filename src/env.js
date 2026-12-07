@@ -33,6 +33,9 @@ export const U = {
   // world's terrain and the like are cut away within it, so a hillside or a garden wall can't show indoors
   inO: uniform(new THREE.Vector2(0, 0)), inX: uniform(new THREE.Vector2(1, 0)), inY: uniform(new THREE.Vector2(0, 1)),
   inWD: uniform(new THREE.Vector3(0, 0, 0)), inOn: uniform(0),
+  // (v1.6.8) Sonning House's grounds (sonning.js): the map's own ground, paths and the like are cut away inside its
+  // fence and its apron (two rectangles, x0 z0 x1 z1 each), where the estate's lawns, drive and terraces are
+  esA: uniform(new THREE.Vector4(0, 0, 0, 0)), esB: uniform(new THREE.Vector4(0, 0, 0, 0)), esOn: uniform(0),
   // up to two enterable buildings you're stood near outside (interiors.js showcase): their real rooms show through their
   // ground-floor windows, whose panes are cut out of the outside wall there (shWD: width, depth, floor height, ceiling)
   shO0: uniform(new THREE.Vector2(0, 0)), shX0: uniform(new THREE.Vector2(1, 0)), shY0: uniform(new THREE.Vector2(0, 1)), shWD0: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn0: uniform(0),

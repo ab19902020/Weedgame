@@ -23,6 +23,7 @@ const ICONS = {
   contacts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/></svg>',
   messages: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   call: '<svg viewBox="0 0 24 24"><path d="M6.6 3.5l2.6 3.1-1.6 2.3a11 11 0 006 6l2.3-1.6 3.1 2.6-1.4 3a3 3 0 01-3 1.4C9.4 19.5 4.5 14.6 3.7 9.4a3 3 0 011.4-3z"/></svg>',
+  estate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 11l9-6 9 6"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M2 20h20"/></svg>',
   tech: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9h16l-1.2 10.2a1.5 1.5 0 01-1.5 1.3H6.7a1.5 1.5 0 01-1.5-1.3z"/><path d="M8.5 9V7a3.5 3.5 0 017 0v2"/><path d="M10 14l2 2 3-4"/></svg>',
 };
 // the phone itself: Cal carries an Honor Magic7 Pro (flagship, MagicOS)
@@ -99,6 +100,7 @@ export class Phone {
       // (v1.4.3) what's left on the streets in a race: traffic and people, off or light (racing.js raceOptions)
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
+      case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
       case 'route': { const t = G.techShop?.nearest?.(); if (t) { G.hud.nav.set({ x: t.x, z: t.z, name: t.name }); G.hud.toast?.(`Route set: ${t.name} · ${distanceLabel(t.d)}`); this.toggle(false); } return; }
     }
   }
@@ -132,6 +134,7 @@ export class Phone {
         <button class="phApp kerb" data-act="app" data-arg="kerb"><i>${ICONS.kerb}</i><span>Kerb${job ? ' •' : ''}</span></button>
         <button class="phApp atlas" data-act="app" data-arg="map"><i>${ICONS.map}</i><span>Road Atlas</span></button>
         <button class="phApp drone" data-act="app" data-arg="drone"><i>${ICONS.drone}</i><span>Drone${owns ? '' : ''}</span></button>
+        <button class="phApp estate" data-act="app" data-arg="estate"><i>${ICONS.estate}</i><span>${G.estate?.owned ? 'Home' : 'Sonning'}</span></button>
         <button class="phApp tech" data-act="app" data-arg="tech"><i>${ICONS.tech}</i><span>TechZone</span></button>
         <button class="phApp angler" data-act="app" data-arg="angler"><i>${ICONS.angler}</i><span>Angler</span></button>
         <button class="phApp races" data-act="app" data-arg="races"><i>${ICONS.race}</i><span>Races</span></button>
@@ -159,6 +162,8 @@ export class Phone {
       ${(G.droneRace?.courses() || []).map(c => { const b = (me.droneRaces || {})[c.id]?.best; return `<div class="phRace"><b>${esc(c.name)}</b><span>${c.kind === 'circuit' ? c.laps + ' laps' : 'Sprint to ' + esc(c.to || '')}${b ? ' · best ' + Math.floor(b / 60) + ':' + String((b % 60).toFixed(1)).padStart(4, '0') : ''}</span><button class="phGo make" data-act="droneRace" data-arg="${c.id}" ${why && why !== 'Already flying' ? 'disabled' : ''}>Race</button></div>`; }).join('')}
       <p class="phNote">Left thumb: climb and turn. Right thumb: fly. Pad: left stick climb / turn, right stick fly, Cross take off / land, Square camera, Circle home, L1 / R1 mode.</p></div>`;
   }
+  // (v1.6.8) Sonning House (sonning.js): the gate and the garage door from here, or buying it
+  s_estate() { return this.G.estate?.ready ? this.G.estate.phone() : '<div class="phApp-head estate"><b>Sonning House</b><span>Loading…</span></div>'; }
   s_tech() {
     const G = this.G, t = G.techShop?.nearest?.();
     return `<div class="phApp-head tech"><b>TechZone</b><span>Gadgets · accessories · drones</span></div>

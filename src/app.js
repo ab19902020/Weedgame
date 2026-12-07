@@ -53,6 +53,7 @@ import { Port } from './port.js';
 import { Fuel } from './fuel.js';
 import { Garage } from './garage.js';
 import { Casino } from './casino.js';
+import { Estate } from './sonning.js';
 import { Dealers } from './dealers.js';
 import { MxFx } from './mxFx.js';
 import { Graffiti } from './graffiti.js';
@@ -242,10 +243,11 @@ G.dealers = new Dealers(G);       // (v1.3.4) the car dealerships: prestige show
 G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-outs, the landing gauge, rumble, dust and roost (mxFx.js)
 G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
+G.estate = new Estate(G);         // (v1.6.8) Sonning House: the gated estate on the Thames, its garage for ten cars (sonning.js)
 G.grow = new GrowHouses(G);       // (v1.6.6) the cannabis grows: found by the drone's thermal camera, cut, bagged, sold (growHouses.js)
 G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
 G.port = new Port(G);   // (v1.5.2) North Bay Container Port: the quay, the ship, cranes and the container maze (port.js)
-G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
+G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || !!G.estate?.sheltered(x, y, z) || G.atmos.sheltered(x, y, z);
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
 G.raceBench = new RaceBench(G);   // the race benchmark (Dev → Race benchmark, ?bench=race; raceBench.js)
@@ -571,6 +573,7 @@ function step(dt, render) {
     G.landmarks.update();
     G.interiors.update(dt);
     G.grow.update(dt); G.grow.hud();
+    G.estate.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
     G.port?.update(G.camera.position);
     G.techShop.update(dt);

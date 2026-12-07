@@ -154,6 +154,7 @@ export class Interiors {
   // the built interior a brother is in (for walking and the camera), or null
   at(bro) {
     if (bro?.inside === 'casino') { const C = this.G.casino?.at(bro); if (!C) this.G.casino?.eject(bro); return C; }   // (v1.6.3: Kiln & Crown, casino.js)
+    if (bro?.inside === 'sonning') { const E = this.G.estate?.at(bro); if (!E && this.G.estate?.ready) this.G.estate.eject(bro); return E; }   // (v1.6.8: Sonning House, sonning.js)
     if (!bro?.inside || !this.ready) return null;
     const s = this.byId.get(bro.inside);
     // (a save from another version might name a building he isn't standing in: then he's simply outside)
@@ -196,7 +197,7 @@ export class Interiors {
     if (!this.fade.dir && !B.vehicleOf(me) && !G.transit?.ride) {
       if (IN) {
         const [lx, ly] = this.toLocal(IN.site, me.x, me.z), P = IN.plan;
-        if (IN.site.kind === 'casino') this.prompt = IN.prompt(me);
+        if (IN.site.kind === 'casino' || IN.site.kind === 'estate') this.prompt = IN.prompt(me);
         else if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = this.G.prison?.exitLocked?.(IN) ? { text: 'The door’s locked', act: 'none', site: IN.site } : { text: 'Leave', act: 'leave', site: IN.site };
         else if(me.y-IN.floor0<.9 && P.items.some(i=>(i.type==='radio'||i.type==='jukebox')&&Math.hypot(lx-i.x,ly-i.y)<(i.type==='jukebox'?1.3:1.45)))this.prompt={text:P.items.some(i=>i.type==='jukebox')?'Jukebox':'Use radio',act:'radio',site:IN.site};
         else if(P.levels[0].rooms.some(r=>r.name==='living') && !this.homeTV.seated && me.y-IN.floor0<.9 && (()=>{const sofa=P.items.find(it=>it.type.startsWith('sofa'));return sofa && Math.hypot(lx-sofa.x,ly-sofa.y)<2.2;})())this.prompt={text:'Sit on sofa',act:'sit',site:IN.site};
@@ -218,7 +219,7 @@ export class Interiors {
         let best = null, bd = 2.3;
         for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
-        const atm = G.grow?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
+        const atm = G.estate?.promptFor?.(me) || G.grow?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
         if (atm) this.prompt = { ...atm, d: 0 };
         else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
@@ -230,7 +231,7 @@ export class Interiors {
     if (IN && IN.site.kind === 'bank' && !show.includes(IN)) this.banks.update(dt, IN, me);
     this.bankJobs.update(dt); this.shopping.counter.update();
     if (IN?.site.prison) this.G.prison?.updateInside(dt, IN);
-    if (IN?.site.kind === 'casino') IN.update(dt);
+    if (IN?.site.kind === 'casino' || IN?.site.kind === 'estate') IN.update(dt);
     if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
     else if (this.food.panel) this.food.close();
     if (this.food.order && !this.food.order.done && (!IN || IN.site !== this.food.order.site) && G.time > this.food.order.readyAt + 2) { const o = this.food.order; o.ready = true; this.food.takeAway(o); }
@@ -280,7 +281,7 @@ export class Interiors {
   }
   peopleOf(b) {
     const k = b.site.kind;
-    if (k === 'casino') return b.people();
+    if (k === 'casino' || k === 'estate') return b.people();
     if (b.site.grow) return this.G.grow?.people(b) || [];   // (v1.6.6: the one tending the plants)
     return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
   }
@@ -403,7 +404,7 @@ export class Interiors {
     if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.G.grow?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
+    if (this.G.estate?.act?.(p) || this.G.grow?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

@@ -23,6 +23,7 @@ import { STATES } from './weather.js';
 import { isElectric } from './propulsion.js';
 import { COASTAL_SITES, COASTAL_YARDS, COASTAL_BEACHES } from './island.js';
 import { CASINO } from './casino.js';
+import { ESTATE } from './sonning.js';
 import { MOORINGS, LEONIDA_AT, YACHT_AT } from './boat.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
@@ -369,7 +370,9 @@ export class DevMenu {
     };
     row('Places', [btn('Casino', goCasino, 'qt-casino', 'casino kiln crown gamble teleport quick travel'),
       btn('Airfield', () => { this.toggle(false); onFoot(); G.flight.goAirfield(); toast('Loddon Vale Airfield'); }, 'qt-airfield', 'airfield airport runway quick travel'),
-      btn('Shipment terminal', () => { this.toggle(false); onFoot(); const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); }, 'qt-ship', 'port shipment quick travel')]);
+      btn('Shipment terminal', () => { this.toggle(false); onFoot(); const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); }, 'qt-ship', 'port shipment quick travel'),
+      // (v1.6.8) Sonning House: at its gate, on the lane (sonning.js)
+      btn('Sonning House', () => { this.toggle(false); onFoot(); place(ESTATE.gateX + 8, ESTATE.gateZ + 3, Math.PI); toast(ESTATE.name + (G.estate?.owned ? ': open the gate from your phone' : ': for sale, the board by the gate')); }, 'qt-sonning', 'sonning house estate mansion home gate quick travel')]);
     row('Aircraft', AIR.map(([t, n]) => btn(n, goAircraft(t, n), 'qt-air-' + t, 'aircraft plane helicopter jet quick travel stand')));
     const HULL = { boat: 'Sports boat', leonida: 'Leonida', yacht: 'Azure Odyssey' };
     const goBoat = (kind, id) => () => {
@@ -556,7 +559,9 @@ export class DevMenu {
   giveAll() {
     const G = this.G;
     for (const it of CATALOGUE) G.techShop.give(it.id, true);
-    G.save?.now?.(); this.hud.toast('Everything from TechZone is in your bag: the drone and its kit, all three rods, tackle and bait', 4);
+    // (v1.6.8) and Sonning House, with ten cars in its garage (sonning.js)
+    G.estate?.grant(true);
+    G.save?.now?.(); this.hud.toast('Everything from TechZone is in your bag, and Sonning House is yours: ten cars in its garage, the gate on your phone', 5);
   }
 }
 const CAT_WORDS = { 'Racing & sports cars': 'race fast supercar', 'Premium & electric': 'ev luxury', 'Vans, buses & emergency': 'service 999', 'Bikes & scooters': 'motorbike' };

@@ -225,8 +225,11 @@ const classLayer = (c) => {
 const luma = (c) => dot(c, vec3(0.2126, 0.7152, 0.0722));
 
 // inside a building (U.in*): true where the world's own surfaces should go (within the footprint, above its floor)
+// (v1.6.8) and within Sonning House's fence (U.es*, sonning.js), at any height: the estate's own ground is there
+const estateIn = (p, R) => step(R.x, p.x).mul(step(p.x, R.z)).mul(step(R.y, p.z)).mul(step(p.z, R.w));
 const indoorCut = p => { const d = p.xz.sub(U.inO), lx = dot(d, U.inX), ly = dot(d, U.inY);
-  return U.inOn.mul(step(0.08, lx)).mul(step(lx, U.inWD.x.sub(0.08))).mul(step(0.08, ly)).mul(step(ly, U.inWD.y.sub(0.08))).mul(step(U.inWD.z.sub(0.3), p.y)).lessThan(0.5); };
+  const es = U.esOn.mul(max(estateIn(p, U.esA), estateIn(p, U.esB)));
+  return max(U.inOn.mul(step(0.08, lx)).mul(step(lx, U.inWD.x.sub(0.08))).mul(step(0.08, ly)).mul(step(ly, U.inWD.y.sub(0.08))).mul(step(U.inWD.z.sub(0.3), p.y)), es).lessThan(0.5); };
 // (v1.5.5) inside a flattened building (U.rz*, wreckage.js): true where the building still stands
 const razeCut = p => {
   let k = float(0);

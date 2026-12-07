@@ -306,6 +306,7 @@ export class Brothers {
     });
     // hedges, fences and garden walls are breakables now (a car can go through them; people can't)
     if (G.breakables) [x, z] = G.breakables.pushOut(x, z, r, y ?? 0);
+    if (G.estate) [x, z] = G.estate.pushOut(x, z, r, y);   // (v1.6.8: Sonning House's fence, gate, walls and garage: sonning.js)
     return [x, z];
   }
   drive(dt, input, v) {
@@ -543,7 +544,7 @@ export class Brothers {
     // pull in when a building is between the target and the camera
     for (let s = 0.8; s <= c.dist; s += 0.5) {
       const x = tx + Math.cos(c.yaw) * cp * s, y = ty + sp * s, z = tz + Math.sin(c.yaw) * cp * s;
-      if (G.tiles.insideBuilding(x, z, y) || G.karting?.camOut(tx, tz, x, z)) { d = Math.max(0.8, s - 0.6); break; }   // (v0.98: or out through a kart hall's wall)
+      if (G.tiles.insideBuilding(x, z, y) || G.karting?.camOut(tx, tz, x, z) || G.estate?.camOut(tx, ty, tz, x, y, z)) { d = Math.max(0.8, s - 0.6); break; }   // (v0.98: or out through a kart hall's wall)
     }
     c.x = tx + Math.cos(c.yaw) * cp * d; c.y = ty + sp * d; c.z = tz + Math.sin(c.yaw) * cp * d;
     const gy = G.tiles.ground(c.x, c.z, c.y);
@@ -553,6 +554,7 @@ export class Brothers {
       // Terrain can lift the shoulder camera at steep elevation. Lift its sightline with it.
       if (!this.me.vehicle && c.pitch < 0) ty += lift;
     }
+    G.estate?.camClamp(c);   // (under Sonning House's ceiling in its garage)
     // (v1.6.2) swimming: the camera stays on its own side of the surface (swim.js)
     const W = c.water;
     if (W) { if (W.above != null && c.y < W.above) c.y = W.above; if (W.below != null && c.y > W.below) c.y = W.below; }

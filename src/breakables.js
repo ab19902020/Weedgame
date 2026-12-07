@@ -85,6 +85,7 @@ export class Breakables {
     for (const k of c) {
       if (k.k !== 'wall') continue;
       const e = k.b; if (e.kind === 4) continue;
+      if (this.G.estate?.covers((e.ax + e.bx) / 2, (e.az + e.bz) / 2)) continue;   // (under Sonning House's grounds)
       if (y > e.y + e.h - 0.3) continue;
       const ex = e.bx - e.ax, ez = e.bz - e.az, L2 = ex * ex + ez * ez || 1;
       let t = ((x - e.ax) * ex + (z - e.az) * ez) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;

@@ -1,0 +1,568 @@
+// (v1.6.8) Sonning House: a gated riverside estate on the Thames at Sonning, yours to buy (or, in the Dev menu, Give me
+// everything). The house, its grounds and the garage under the lawn are built in Blender (tools/sonning: layout.py is
+// the plan, model.py the models, both read by this file as www/assets/sonning/estate.json):
+//   grounds.glb   the lawns and borders, the lime avenue, the forecourt and its fountain, the terraces, the pergola walk
+//                 and the summer house by the river, the fence all round and its gate (two leaves this file swings)
+//   house.glb     the outside of the house: the double-height glass hall between its two wings, the spa wing
+//   interior.glb  the rooms, furnished, their light baked into the vertices (drawn unlit, as the casino is)
+//   garage.glb    the garage under the lawn for ten cars, the ramp's door (lifted here), the lift up to the house
+// The estate stands in the world as it is: you drive up the avenue (once the gate's opened from your phone), round the
+// fountain, or down the ramp into the garage; the lawn, the ramp and the garage floor are the ground here (tiles.ground
+// and vehicleGround are wrapped), the fence, the gate, the house's walls and the garage's are walls, for you, for cars
+// and for everyone else. Nobody else comes in: the people walking by are kept outside the fence, and the gate opens for
+// the owner only. The house is walked into through its front door (or the garden door, or the lift from the garage),
+// like the casino: its rooms, both floors, the stair, the pool.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { cash } from './food.js';
+import { MODELS, PACK } from './vehicles.js';
+
+// where it is (the plan's origin, the middle of the hall), and its gate on the lane
+export const ESTATE = { name: 'Sonning House', x: -3105, z: -4990, gateX: -3105 + 146, gateZ: -4990, price: 8750000 };
+const OX = ESTATE.x, OZ = ESTATE.z;
+// the ten cars the garage is given (Dev: Give me everything), and their colours
+const FLEET = [['hyperw16', 0x101214], ['orange_super', null], ['lambo', 0x3f7d2a], ['f40', 0xb5121b], ['audir8', 0xe8e8e4],
+  ['porsche911', 0x2d4d7a], ['bentley', 0x1d2b22], ['rangerover', 0x22252a], ['gclass', 0x0c0c0d], ['lux_tourer', 0x8a8f96]];
+// lit from within: these glow at night (and a little by day)
+const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'fire', 'screen', 'stars', 'sign']);
+const K = 1.25;   // the baked rooms' brightness (their light's normalised in the bake: model.py)
+const money = n => '£' + Math.round(n).toLocaleString('en-GB');
+const smooth = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+const inR = (x, z, r, p = 0) => x >= r[0] - p && x <= r[2] + p && z >= r[1] - p && z <= r[3] + p;
+// a circle (x, z, r) out of a box (cx, cz, half widths): the nearer side
+function outOfBox(x, z, r, cx, cz, hw, hd) {
+  const qx = Math.max(cx - hw, Math.min(cx + hw, x)), qz = Math.max(cz - hd, Math.min(cz + hd, z)), ex = x - qx, ez = z - qz, d = Math.hypot(ex, ez);
+  if (d >= r) return null;
+  if (d > 1e-4) return [qx + ex / d * r, qz + ez / d * r];
+  const px = hw + r - Math.abs(x - cx), pz = hd + r - Math.abs(z - cz);
+  return px < pz ? [x + Math.sign(x - cx || 1) * px, z] : [x, z + Math.sign(z - cz || 1) * pz];
+}
+// a circle out of a thin wall (ax, az)-(bx, bz) of half thickness T
+function outOfSeg(x, z, r, ax, az, bx, bz, T = 0.12) {
+  const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+  let t = ((x - ax) * ex + (z - az) * ez) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const px = ax + ex * t, pz = az + ez * t, d = Math.hypot(x - px, z - pz), R = r + T;
+  if (d >= R) return null;
+  if (d > 1e-4) return [px + (x - px) / d * R, pz + (z - pz) / d * R];
+  const L = Math.sqrt(L2); return [px - ez / L * R, pz + ex / L * R];
+}
+// where a segment (x0, z0)-(x1, z1) first crosses a wall: the fraction along it (1: it doesn't)
+function segHit(x0, z0, x1, z1, ax, az, bx, bz) {
+  const rx = x1 - x0, rz = z1 - z0, sx = bx - ax, sz = bz - az, den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-9) return 1;
+  const t = ((ax - x0) * sz - (az - z0) * sx) / den, u = ((ax - x0) * rz - (az - z0) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : 1;
+}
+
+export class Estate {
+  constructor(G) {
+    this.G = G; this.L = null; this.models = {}; this.loading = {}; this.gate = 0; this.gateWant = 0; this.gateT = 0;
+    this.door = 0; this.doorWant = 0; this.doorT = 0; this.glows = []; this.group = new THREE.Group(); this.group.name = 'sonning';
+    this.house = null; this._veg = new WeakSet(); this._vegT = 0;
+    fetch('assets/sonning/estate.json').then(r => r.json()).then(L => this.setup(L)).catch(e => console.warn('Sonning House', e));
+    this.hook();
+  }
+  get ready() { return !!this.L; }
+  setup(L) {
+    this.L = L; this.Y0 = L.y0; this.FL = L.fl;
+    const [x0, z0, x1, z1] = L.rect, A = L.apron;
+    this.box = [Math.min(x0, A[0]), Math.min(z0, A[1]), Math.max(x1, A[2]), Math.max(z1, A[3])];
+    this.group.position.set(OX, L.y0, OZ); this.G.scene.add(this.group);
+    const T = L.terrain; this.T = { x0: T.x0, z0: T.z0, st: T.step, rows: T.rows, nx: T.rows[0].length, nz: T.rows.length };
+    // the walls of the grounds, for walking and for cars: the fence (its gate's leaves are added as they swing), the
+    // piers, the house's outside walls, the ramp's walls, the summer house
+    const W = this.walls = [];
+    for (const [ax, az, bx, bz, h] of L.fence) W.push({ ax, az, bx, bz, h, T: 0.16 });
+    for (const r of L.shell) { const [a, b, c, d] = r; W.push({ ax: a, az: b, bx: c, bz: b, h: 9, T: 0.12, house: 1 }, { ax: c, az: b, bx: c, bz: d, h: 9, T: 0.12, house: 1 }, { ax: c, az: d, bx: a, bz: d, h: 9, T: 0.12, house: 1 }, { ax: a, az: d, bx: a, bz: b, h: 9, T: 0.12, house: 1 }); }
+    const R = L.ramp; for (const x of [R.x0, R.x1]) W.push({ ax: x, az: R.z0 + 1.2, bx: x, bz: R.z1, h: 1.1, T: 0.18, ramp: 1 });
+    const S = L.summer; W.push({ ax: S[0], az: S[1], bx: S[2], bz: S[1], h: 3, T: 0.1 }, { ax: S[2], az: S[1], bx: S[2], bz: S[3], h: 3, T: 0.1 }, { ax: S[2], az: S[3], bx: S[0], bz: S[3], h: 3, T: 0.1 }, { ax: S[0], az: S[3], bx: S[0], bz: S[1], h: 3, T: 0.1 });
+    // the garage's walls (below the lawn: only for what's down there), its door in the ramp's end
+    const Gg = L.garage, [d0, d1] = Gg.door;
+    this.gwalls = [[Gg.x0, Gg.z0, d0, Gg.z0], [d1, Gg.z0, Gg.x1, Gg.z0], [Gg.x1, Gg.z0, Gg.x1, Gg.z1], [Gg.x1, Gg.z1, Gg.x0, Gg.z1], [Gg.x0, Gg.z1, Gg.x0, Gg.z0]];
+    this.posts = [...L.trees.map(([x, z, r]) => [x, z, r]), ...(L.bollards || []).map(([x, z]) => [x, z, 0.14]), ...L.piers.map(([x, z]) => [x, z, 0.75]), [L.court.x, L.court.z, L.court.island + 0.3]];
+    this.house = new HouseIndoors(this);
+  }
+  // ---------------------------------------------------------------- the ground here: lawn, terraces, ramp, garage
+  terrain(lx, lz) {
+    const T = this.T; let gx = (lx - T.x0) / T.st, gz = (lz - T.z0) / T.st;
+    const i = Math.max(0, Math.min(T.nx - 2, Math.floor(gx))), j = Math.max(0, Math.min(T.nz - 2, Math.floor(gz)));
+    const u = Math.max(0, Math.min(1, gx - i)), v = Math.max(0, Math.min(1, gz - j)), r0 = T.rows[j], r1 = T.rows[j + 1];
+    return r0[i] * (1 - u) * (1 - v) + r0[i + 1] * u * (1 - v) + r1[i] * (1 - u) * v + r1[i + 1] * u * v - this.Y0;
+  }
+  inside(lx, lz) { const L = this.L; return inR(lx, lz, L.rect) || inR(lx, lz, L.apron); }
+  edgeDist(lx, lz) {
+    let best = 1e9;
+    for (const [ax, az, bx, bz] of this.L.edges) {
+      const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez)));
+      best = Math.min(best, Math.hypot(lx - ax - ex * t, lz - az - ez * t));
+    }
+    return best;
+  }
+  lawn(lx, lz) { return this.terrain(lx, lz) * (1 - smooth(this.edgeDist(lx, lz) / this.L.blend)); }
+  rampY(lz) {
+    const R = this.L.ramp, Lr = R.z1 - R.z0, t = (lz - R.z0) / Lr, e = R.ease / Lr, s = 1 / (1 - e);
+    if (t <= 0) return 0; if (t >= 1) return -R.drop;
+    const f = t < e ? s * t * t / (2 * e) : t > 1 - e ? 1 - s * (1 - t) ** 2 / (2 * e) : s * (t - e / 2);
+    return -R.drop * f;
+  }
+  inGarage(lx, lz, p = 0) { const g = this.L.garage; return lx > g.x0 - p && lx < g.x1 + p && lz > g.z0 - p && lz < g.z1 + p; }
+  inRamp(lx, lz, p = 0) { const R = this.L.ramp; return lx > R.x0 - p && lx < R.x1 + p && lz > R.z0 - p && lz <= R.z1 + p; }
+  // the surface at (lx, lz) for something at height rel (both from the plan's origin and Y0); undefined: not ours
+  surface(lx, lz, rel) {
+    const L = this.L;
+    if (!this.inside(lx, lz)) return undefined;
+    const low = rel != null && rel < -1.6;
+    if (this.inRamp(lx, lz)) return this.rampY(lz);
+    if (low && this.inGarage(lx, lz)) return L.garage.floor;
+    const C = L.court, dc = Math.hypot(lx - C.x, lz - C.z);
+    if (dc < C.island + 0.3) return 0.3;
+    if (dc < C.r + 1.2) return 0.015;
+    for (const r of L.shell) if (inR(lx, lz, r)) return 0;
+    for (const r of L.pads) if (inR(lx, lz, r)) return L.fl;
+    return this.lawn(lx, lz);
+  }
+  // tiles.ground / vehicleGround / landcover, wrapped: inside the fence the estate's ground
+  hook() {
+    const T = this.G.tiles; if (!T || T._estate) return; T._estate = this;
+    const g0 = T.ground.bind(T), v0 = T.vehicleGround?.bind(T), lc0 = T.landcover.bind(T), self = this;
+    const ours = (x, z) => { const b = self.box; if (!b) return false; const lx = x - OX, lz = z - OZ; return lx >= b[0] && lx <= b[2] && lz >= b[1] && lz <= b[3]; };
+    T.ground = function (x, z, curY = null) {
+      if (ours(x, z)) { const s = self.surface(x - OX, z - OZ, curY == null ? null : curY - self.Y0); if (s !== undefined) return self.Y0 + s; }
+      return g0(x, z, curY);
+    };
+    if (v0) T.vehicleGround = function (x, z, ref) {
+      if (ours(x, z)) { const s = self.surface(x - OX, z - OZ, ref == null ? null : ref - self.Y0); if (s !== undefined) return self.Y0 + s; }
+      return v0(x, z, ref);
+    };
+    // the drive, the forecourt, the ramp and the garage are paved (a car's grip): the rest's lawn
+    T.landcover = function (x, z) {
+      if (ours(x, z)) {
+        const lx = x - OX, lz = z - OZ, L = self.L;
+        if (self.inside(lx, lz)) {
+          if (lx > L.rect[2] || self.inRamp(lx, lz) || self.inGarage(lx, lz) || Math.hypot(lx - L.court.x, lz - L.court.z) < L.court.r || (Math.abs(lz) < L.drive.w / 2 + 0.3 && lx > L.court.x)) return 1;
+          for (const r of L.pads) if (inR(lx, lz, r)) return 2;
+          return 7;
+        }
+      }
+      return lc0(x, z);
+    };
+  }
+  // is (x, z) within the fence (world)? (the breakables and the people use it)
+  covers(x, z) { return !!this.L && this.inside(x - OX, z - OZ); }
+  get owned() { const B = this.G.brothers; return !!(B?.me?.estate || B?.list?.some?.(b => b.estate)); }
+  // ---------------------------------------------------------------- walls: people
+  // a circle of radius r at (x, z), feet at y, out of the estate's walls (player.js collideCircle)
+  pushOut(x, z, r, y) {
+    if (!this.L) return [x, z];
+    let lx = x - OX, lz = z - OZ;
+    const b = this.box; if (lx < b[0] - 4 || lx > b[2] + 4 || lz < b[1] - 4 || lz > b[3] + 4) return [x, z];
+    const rel = (y ?? this.Y0) - this.Y0;
+    const push = p => { if (p) { lx = p[0]; lz = p[1]; } };
+    if (rel < -1.6 && (this.inGarage(lx, lz, 1) || this.inRamp(lx, lz, 1))) {
+      // down in the garage (or at the foot of the ramp): its walls and its door
+      for (const [ax, az, bx, bz] of this.gwalls) push(outOfSeg(lx, lz, r, ax, az, bx, bz, 0.15));
+      if (this.door < 0.85) { const [d0, d1] = this.L.garage.door; push(outOfSeg(lx, lz, r, d0, this.L.garage.z0, d1, this.L.garage.z0, 0.1)); }
+    } else {
+      for (const w of this.walls) if (rel < w.h + 0.3 && !(w.ramp && rel < -0.3)) push(outOfSeg(lx, lz, r, w.ax, w.az, w.bx, w.bz, w.T));
+      for (const [ax, az, bx, bz] of this.leaves()) push(outOfSeg(lx, lz, r, ax, az, bx, bz, 0.08));
+      for (const [px, pz, pr] of this.posts) if (Math.abs(px - lx) < pr + r + 0.5 && Math.abs(pz - lz) < pr + r + 0.5) push(outOfBox(lx, lz, r, px, pz, pr * 0.8, pr * 0.8));
+    }
+    // on the ramp: its walls from inside
+    if (this.inRamp(lx, lz) && rel < -0.3) { const R = this.L.ramp; lx = Math.max(R.x0 + r + 0.18, Math.min(R.x1 - r - 0.18, lx)); }
+    return [lx + OX, lz + OZ];
+  }
+  // the gate's two leaves where they are now: [hinge x, z, tip x, z] (estate frame), swinging in to the drive
+  leaves() {
+    const g = this.L.gate, a = g.open * smooth(this.gate), s = Math.sin(a), c = Math.cos(a), w = (g.z1 - g.z0) / 2;
+    return this._lv = [[g.x, g.z0, g.x - s * w, g.z0 + c * w], [g.x, g.z1, g.x - s * w, g.z1 - c * w]];
+  }
+  // ---------------------------------------------------------------- walls: cars (carPhysics gather)
+  gather(v, r, c) {
+    if (!this.L) return;
+    const lx = v.x - OX, lz = v.z - OZ, b = this.box;
+    if (lx < b[0] - r - 2 || lx > b[2] + r + 2 || lz < b[1] - r - 2 || lz > b[3] + r + 2) return;
+    // the lamp posts, trees, hedges and walls the map had here are gone under the estate: not walls any more
+    for (let i = c.length - 1; i >= 0; i--) {
+      const o = c[i], e = o.b;
+      if (o.k === 'post' && this.covers(o.x, o.z)) c.splice(i, 1);
+      else if (e && e.ax != null && this.covers((e.ax + e.bx) / 2, (e.az + e.bz) / 2)) c.splice(i, 1);
+    }
+    const pool = this._cp ||= []; let n = 0;
+    const wall = (ax, az, bx, bz, T) => {
+      const o = pool[n] || (pool[n] = { k: 'wall', P: new Float64Array(4), s: 0, T: 0.2 }); n++;
+      o.P[0] = ax + OX; o.P[1] = az + OZ; o.P[2] = bx + OX; o.P[3] = bz + OZ; o.T = T; c.push(o);
+    };
+    const near = (ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(lx - ax - ex * t, lz - az - ez * t) < r + 1; };
+    const rel = (v.y ?? this.Y0) - this.Y0;
+    if (rel < -1.6 && (this.inGarage(lx, lz, 2) || this.inRamp(lx, lz, 2))) {
+      for (const [ax, az, bx, bz] of this.gwalls) if (near(ax, az, bx, bz)) wall(ax, az, bx, bz, 0.2);
+    } else for (const w of this.walls) if (rel < w.h + 0.3 && near(w.ax, w.az, w.bx, w.bz)) wall(w.ax, w.az, w.bx, w.bz, w.ramp ? 0.25 : 0.2);
+    if (this.door < 0.85) { const g = this.L.garage, [d0, d1] = g.door; if (near(d0, g.z0, d1, g.z0)) wall(d0, g.z0, d1, g.z0, 0.2); }
+    if (rel > -1.6) for (const [ax, az, bx, bz] of this.leaves()) if (near(ax, az, bx, bz)) wall(ax, az, bx, bz, 0.12);
+    if (rel > -1.6) for (const [px, pz, pr] of this.posts) if (Math.abs(px - lx) < pr + r && Math.abs(pz - lz) < pr + r) c.push({ k: 'post', x: px + OX, z: pz + OZ, r: pr });
+  }
+  // ---------------------------------------------------------------- the camera outside: out of the walls and the earth
+  camOut(tx, ty, tz, x, y, z) {
+    if (!this.L) return false;
+    const lx = x - OX, lz = z - OZ, b = this.box;
+    if (lx < b[0] || lx > b[2] || lz < b[1] || lz > b[3]) return false;
+    const rel = y - this.Y0, trel = ty - this.Y0, tlx = tx - OX, tlz = tz - OZ;
+    if (trel < -1.4 && (this.inGarage(tlx, tlz) || this.inRamp(tlx, tlz))) {
+      // under the lawn: within the garage and the ramp's cut, under the garage's ceiling
+      const g = this.L.garage;
+      if (this.inGarage(lx, lz, -0.3)) return rel > g.ceil - 0.25;
+      if (this.inRamp(lx, lz, -0.25)) return rel < this.rampY(lz) + 0.2;
+      return rel < 0.4;
+    }
+    for (const r of this.L.shell) if (inR(lx, lz, r, 0.2) && rel < 8.5) return true;
+    return false;
+  }
+  camClamp(c) {
+    if (!this.L) return;
+    const lx = c.x - OX, lz = c.z - OZ, g = this.L.garage;
+    if (this.inGarage(lx, lz) && c.y - this.Y0 < g.ceil + 0.5 && c.y - this.Y0 > g.floor) c.y = Math.min(c.y, this.Y0 + g.ceil - 0.2);
+  }
+  sheltered(x, y, z) { return !!this.L && y - this.Y0 < this.L.garage.ceil && this.inGarage(x - OX, z - OZ); }
+  // ---------------------------------------------------------------- the models, loaded as you come near
+  load(name) {
+    if (this.loading[name]) return this.loading[name];
+    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    return this.loading[name] = L.loadAsync('assets/sonning/' + name + '.glb').then(g => {
+      const root = g.scene, baked = name === 'interior' || name === 'garage', swap = new Map();
+      root.traverse(o => {
+        if (o.name === 'gate_n') this.gateN = o; if (o.name === 'gate_s') this.gateS = o; if (o.name === 'garage_door') this.doorObj = o;
+        if (!o.isMesh) return;
+        const m = o.material, mn = m.name.replace(/\.\d+$/, '');
+        let n = swap.get(m);
+        if (!n) {
+          if (GLOW.has(mn)) {
+            const e = m.emissive.clone(), mx = Math.max(e.r, e.g, e.b) || 1;
+            e.multiplyScalar(1 / mx);
+            n = new THREE.MeshBasicNodeMaterial({ name: mn, color: e.clone().multiplyScalar(baked ? 2.2 : 1) });
+            if (!baked) this.glows.push({ m: n, e });
+          } else if (mn === 'glass' || mn === 'water') {
+            n = new THREE.MeshBasicNodeMaterial({ name: mn, color: m.color.clone().multiplyScalar(mn === 'water' ? 1.15 : 1.05), transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.78 : baked ? 0.18 : 0.32, side: THREE.DoubleSide });
+          } else if (baked) {
+            n = new THREE.MeshBasicNodeMaterial({ name: mn, map: m.map || null, color: m.map ? new THREE.Color(K, K, K) : m.color.clone().multiplyScalar(K), vertexColors: !!o.geometry.attributes.color });
+            if (/^(leaf|leaf2|yew|box|blossom|rose)$/.test(mn)) n.side = THREE.DoubleSide;
+          } else {
+            n = new THREE.MeshStandardNodeMaterial({ name: mn, map: m.map || null, color: m.color, roughness: m.roughness, metalness: m.metalness, vertexColors: !!o.geometry.attributes.color });
+            if (/^(leaf|leaf2|yew|box|blossom|rose|lavender|hydrangea)$/.test(mn)) n.side = THREE.DoubleSide;
+          }
+          swap.set(m, n);
+        }
+        o.material = n;
+        o.castShadow = !baked && (name === 'house' || /^(leaf|leaf2|yew|bark|birch)$/.test(n.name));
+        o.receiveShadow = !baked;
+        const moves = /^(gate_n|gate_s|garage_door)$/.test(o.parent?.name) || /^(gate_n|gate_s|garage_door)$/.test(o.name);
+        o.matrixAutoUpdate = moves; o.updateMatrix();
+      });
+      root.traverse(o => { if (o !== root && !o.isMesh && !/^(gate_n|gate_s|garage_door)$/.test(o.name)) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
+      if (this.gateN) this.gateN.userData.r0 = this.gateN.rotation.y;
+      if (this.gateS) this.gateS.userData.r0 = this.gateS.rotation.y;
+      if (this.doorObj) this.doorObj.userData.y0 = this.doorObj.position.y;
+      root.name = name; this.group.add(root); this.models[name] = root;
+      return root;
+    }).catch(e => { console.warn('Sonning House: ' + name, e); });
+  }
+  // ---------------------------------------------------------------- the fleet: ten cars in the bays
+  bays() {
+    // (nose out to the aisle: the north row faces south, the south row north)
+    return this.L.bays.map(([x, z]) => [x, z, z < (this.L.garage.z0 + this.L.garage.z1) / 2 ? Math.PI / 2 : -Math.PI / 2]);
+  }
+  park(all = true) {
+    const G = this.G, L = this.L; if (!L) return 0;
+    let n = 0;
+    this.bays().forEach(([bx, bz, h], i) => {
+      const [m, paint] = FLEET[i % FLEET.length], def = MODELS[m]; if (!def) return;
+      const id = 'estate-' + i;
+      if (G.traffic.list.some(v => v.id === id && !v.dead)) return;
+      const go = () => {
+        const same = G.traffic.list.filter(v => v.model === m);
+        if (same.length >= def.max) { const old = same.find(v => !v.player && !v.owner && !v.free && !v.racer && !v.persistent); if (!old) return; G.traffic.remove(old); }
+        const x = bx + OX, z = bz + OZ, y = this.Y0 + L.garage.floor;
+        const v = G.traffic.add({ id, kind: 'parked', model: m, paint: paint ?? 0xff6a00, x, y, z, heading: h, parked: true, free: true, estate: true });
+        if (v) { v.y = y; G.save?.markVehicle?.(v); }
+      };
+      if (def.pack && !PACK.loaded.has(m)) { const t0 = performance.now(), wait = () => PACK.loaded.has(m) ? go() : performance.now() - t0 < 60000 && setTimeout(wait, 400); setTimeout(wait, 400); }
+      else go();
+      n++;
+    });
+    return n;
+  }
+  // ---------------------------------------------------------------- owning it
+  grant(fleet = true) {
+    const G = this.G, B = G.brothers;
+    for (const b of B.list || [B.me]) b.estate = { since: Date.now() };
+    B.me.estate ||= { since: Date.now() };
+    if (fleet && this.L) this.park();
+    G.save?.now?.();
+  }
+  buy() {
+    const G = this.G, me = G.brothers.me, P = this.L?.price ?? ESTATE.price;
+    if (this.owned) { G.hud?.toast?.('Sonning House is yours'); return false; }
+    if (cash(me) < P) { G.hud?.toast?.(`Sonning House is ${money(P)}: you've ${money(cash(me))}`, 3); return false; }
+    me.cash = Math.round((cash(me) - P) * 100) / 100;
+    this.grant(false);
+    G.hud?.toast?.('Sonning House is yours. The gate opens from your phone', 4);
+    G.audio?.play?.('Car_Door_Close', me.x, me.y, me.z, 0.2);
+    return true;
+  }
+  // ---------------------------------------------------------------- the gate and the garage door
+  openGate(on = true) {
+    if (on && !this.owned) { this.G.hud?.toast?.('The gate opens only for the owner'); return false; }
+    if (this.gateWant !== (on ? 1 : 0)) this.G.audio?.play?.('Car_Door_Close', ESTATE.gateX, (this.Y0 ?? 35) + 1, ESTATE.gateZ, 0.18);
+    this.gateWant = on ? 1 : 0; this.gateT = 0; return true;
+  }
+  openDoor(on = true) {
+    if (on && !this.owned) return false;
+    this.doorWant = on ? 1 : 0; this.doorT = 0; return true;
+  }
+  // ---------------------------------------------------------------- per frame
+  update(dt) {
+    const G = this.G, L = this.L; if (!L) return;
+    const B = G.brothers, me = B.me, cam = G.camera.position;
+    const dc = Math.hypot(cam.x - OX - 40, cam.z - OZ);
+    // the grounds and the house from 1.2 km, the rooms and the garage close to
+    if (dc < 1200) { if (!this.loading.grounds) this.load('grounds'); if (!this.loading.house) this.load('house'); }
+    if (dc < 260) { if (!this.loading.interior) this.load('interior'); if (!this.loading.garage) this.load('garage'); }
+    this.group.visible = dc < 2400;
+    const inHouse = me.inside === 'sonning';
+    if (this.models.interior) this.models.interior.visible = inHouse || dc < 140;
+    if (this.models.garage) this.models.garage.visible = dc < 200;
+    // the gate: shut again a while after it's opened, once nobody's in it; open for the owner driving out
+    const v = B.vehicleOf(me), lx = me.x - OX, lz = me.z - OZ, gx = L.gate.x;
+    const inGateway = Math.abs(lx - gx) < 9 && Math.abs(lz) < 6;
+    if (this.owned && v && this.inside(lx, lz) && lx > gx - 22 && lx < gx && Math.abs(lz) < 6 && Math.abs(Math.atan2(Math.sin(v.heading), Math.cos(v.heading))) < 1.2 && this.gateWant < 1) this.openGate(true);
+    if (this.gateWant > 0) { this.gateT = inGateway ? 0 : this.gateT + dt; if (this.gateT > 25) this.openGate(false); }
+    this.gate += Math.sign(this.gateWant - this.gate) * Math.min(Math.abs(this.gateWant - this.gate), dt / 6);
+    // the garage door: up for the owner coming down the ramp or driving to it, down again after
+    const g = L.garage, [d0, d1] = g.door, dDoor = Math.hypot(lx - (d0 + d1) / 2, lz - g.z0);
+    if (this.owned && dDoor < (v ? 14 : 6) && !inHouse) { this.doorWant = 1; this.doorT = 0; }
+    else if (this.doorWant > 0) { this.doorT += dt; if (this.doorT > 10) this.doorWant = 0; }
+    this.door += Math.sign(this.doorWant - this.door) * Math.min(Math.abs(this.doorWant - this.door), dt / 3.5);
+    const ga = L.gate.open * smooth(this.gate);
+    if (this.gateN) { this.gateN.rotation.y = this.gateN.userData.r0 - ga; }
+    if (this.gateS) { this.gateS.rotation.y = this.gateS.userData.r0 + ga; }
+    if (this.doorObj) { const t = smooth(this.door); this.doorObj.position.y = this.doorObj.userData.y0 + 2.9 * t; this.doorObj.scale.y = 1 - 0.96 * t; }
+    // lamps: lit at dusk
+    const night = G.U?.night?.value ?? 0;
+    for (const q of this.glows) q.m.color.copy(q.e).multiplyScalar(0.12 + 1.9 * night);
+    // nobody else in: the people walking by kept outside the fence
+    if (G.peds?.list) for (const p of G.peds.list) {
+      const px = p.x - OX, pz = p.z - OZ; if (px < this.box[0] - 1 || px > this.box[2] + 1 || pz < this.box[1] - 1 || pz > this.box[3] + 1) continue;
+      if (!this.inside(px, pz)) continue;
+      const [ox, oz] = this.outside(px, pz); p.x = ox + OX; p.z = oz + OZ; if (p.goal) p.goal = null;
+    }
+    // the map's own trees and shrubs inside the fence: the estate's planting is there instead
+    if ((this._vegT -= dt) <= 0) { this._vegT = 1; this.hideVeg(); }
+  }
+  // the nearest point a metre outside the fence
+  outside(lx, lz) {
+    let best = 1e9, bx = lx, bz = lz;
+    const L = this.L, [x0, z0, x1, z1] = L.rect;
+    for (const [px, pz] of [[x0 - 1, lz], [lx, z0 - 1], [lx, z1 + 1], [L.apron[2] + 1, lz]]) { const d = Math.hypot(px - lx, pz - lz); if (d < best && !this.inside(px, pz)) { best = d; bx = px; bz = pz; } }
+    return [bx, bz];
+  }
+  hideVeg() {
+    const T = this.G.tiles; if (!T?.tiles) return;
+    const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const t of T.tiles.values()) {
+      if (this._veg.has(t) || !t.data) continue;
+      const ox = t.data.ox, oz = t.data.oz;
+      if (ox > OX + this.box[2] + 10 || ox + 256 < OX + this.box[0] - 10 || oz > OZ + this.box[3] + 10 || oz + 256 < OZ + this.box[1] - 10) { this._veg.add(t); continue; }
+      if (!t.treeMesh && !t.bushMesh) continue;   // (not built yet: next time)
+      this._veg.add(t);
+      if (t.treeMesh && t.trees) t.trees.forEach(([x, z], i) => { if (!this.covers(x, z)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { if (!im) continue; im.getMatrixAt(i, m); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
+      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!this.covers(t.bushPos[q], t.bushPos[q + 1])) continue; t.bushMesh.setMatrixAt(t.bushPos[q + 3], zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
+    }
+    // the cut in the map's own ground (materials.js estateCut): the estate's lawn is there instead
+    const U = this.G.U; if (U?.esOn) {
+      const L = this.L, a = L.rect, b = L.apron, i = 0.25;
+      U.esA.value.set(OX + a[0] + i, OZ + a[1] + i, OX + a[2] - i, OZ + a[3] - i); U.esB.value.set(OX + b[0] - i, OZ + b[1] + i, OX + b[2] - i, OZ + b[3] - i); U.esOn.value = 1;
+    }
+  }
+  // ---------------------------------------------------------------- prompts outside (interiors.js): the front door, the board, the lift
+  promptFor(me) {
+    if (!this.L || me.inside) return null;
+    const lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.Y0, L = this.L;
+    if (lx < this.box[0] - 30 || lx > this.box[2] + 30 || lz < this.box[1] - 30 || lz > this.box[3] + 30) return null;
+    const D = L.door, GD = L.gardenDoor, LG = L.liftG;
+    if (rel > -1 && Math.hypot(lx - (D.x + 1.2), lz - D.z) < 1.8) return this.owned ? { text: 'Enter Sonning House', act: 'estateIn', at: 'front' } : { text: 'Locked · Sonning House, for sale', act: 'none' };
+    if (rel > -1 && Math.hypot(lx - (GD.x - 1.2), lz - GD.z) < 1.8) return this.owned ? { text: 'Go in', act: 'estateIn', at: 'garden' } : { text: 'Locked', act: 'none' };
+    if (rel < -1.6 && Math.hypot(lx - LG.x, lz - LG.z) < 1.8) return this.owned ? { text: 'Lift up to the house', act: 'estateIn', at: 'lift' } : null;
+    // the agent's board by the gate, while it's for sale
+    if (!this.owned && Math.hypot(lx - (L.gate.x + 9), lz - (L.gate.z1 + 6)) < 3.2) return { text: `Buy Sonning House · ${money(L.price)}`, act: 'estateBuy' };
+    // at the gate, the owner on foot: the keypad (or the phone)
+    if (Math.abs(lx - (L.gate.x + 1.6)) < 1.6 && Math.abs(lz) < 6) return this.owned ? { text: this.gateWant ? 'Close the gate' : 'Open the gate', act: 'estateGate' } : { text: 'Private · the gate opens for the owner', act: 'none' };
+    return null;
+  }
+  act(p) {
+    if (!p?.act?.startsWith?.('estate')) return false;
+    if (p.act === 'estateBuy') this.buy();
+    else if (p.act === 'estateGate') this.openGate(!this.gateWant);
+    else if (p.act === 'estateIn') this.enter(p.at);
+    else if (p.act === 'estateOut') this.leave(p.at);
+    return true;
+  }
+  // ---------------------------------------------------------------- in and out of the house
+  enter(at = 'front') {
+    const G = this.G, B = G.brothers, me = B.me, I = G.interiors, L = this.L;
+    if (me.inside || I?.fade?.dir) return;
+    this.load('interior').then(() => I.fadeOut(() => {
+      me.inside = 'sonning';
+      const [x, z, h] = at === 'garden' ? [L.gardenDoor.x + 1.0, L.gardenDoor.z, 0] : at === 'lift' ? [L.liftH.x - 1.2, L.liftH.z, Math.PI] : [L.door.x - 1.0, L.door.z, Math.PI];
+      me.x = x + OX; me.z = z + OZ; me.y = this.house.floor0; me.heading = h;
+      B.vel.x = B.vel.z = 0; B.cam.yaw = me.heading + Math.PI; B.cam.pitch = 0.18; B.cam.dist = 2.6;
+      if (this.models.interior) this.models.interior.visible = true;
+      G.hud?.toast?.(at === 'lift' ? 'Sonning House · ground floor' : 'Sonning House');
+    }));
+  }
+  leave(at = 'front') {
+    const G = this.G, B = G.brothers, me = B.me, L = this.L;
+    G.interiors.fadeOut(() => {
+      me.inside = null; G.interiors.showVeg?.();
+      const [x, z, h, y] = at === 'garden' ? [L.gardenDoor.x - 1.6, L.gardenDoor.z, Math.PI, L.fl] : at === 'lift' ? [L.liftG.x + 1.6, L.liftG.z, 0, L.garage.floor] : [L.door.x + 1.8, L.door.z, 0, L.fl];
+      me.x = x + OX; me.z = z + OZ; me.y = this.Y0 + y; me.heading = h;
+      B.vel.x = B.vel.z = 0; B.cam.yaw = me.heading + Math.PI; B.cam.pitch = 0.22;
+    });
+  }
+  // interiors.at(): the house, when you're in it
+  at(bro) { return bro?.inside === 'sonning' && this.house && this.models.interior ? this.house : null; }
+  eject(bro) { bro.inside = null; if (!this.L) { bro.x = ESTATE.gateX + 6; bro.z = ESTATE.gateZ; return; } bro.x = OX + this.L.door.x + 1.8; bro.z = OZ + this.L.door.z; bro.y = this.Y0 + this.L.fl; }
+  // ---------------------------------------------------------------- the phone's app
+  phone() {
+    const L = this.L, owned = this.owned, B = this.G.brothers, cars = this.G.traffic.list.filter(v => v.estate || /^estate-/.test(v.id || '')).length;
+    const st = (on, a, b) => on ? a : b;
+    if (!owned) return `<div class="phApp-head estate"><b>Sonning House</b><span>For sale · ${money(L?.price ?? ESTATE.price)}</span></div>
+      <div class="phQuote"><strong>A gated house on the Thames</strong>
+      <p class="phLine">Six bedrooms, a double-height glass hall, an indoor pool and spa, a cinema, a lime avenue up from the gate and a garage under the lawn for ten cars. The river runs along the garden.</p>
+      <div class="phFacts"><span>${money(cash(B.me))} in cash</span><span>${money(L?.price ?? ESTATE.price)}</span></div>
+      <button class="phGo make" data-act="estate" data-arg="buy" ${cash(B.me) < (L?.price ?? ESTATE.price) ? 'disabled' : ''}>Buy it</button>
+      <button class="phGo" data-act="estate" data-arg="route">Directions</button></div>`;
+    return `<div class="phApp-head estate"><b>Sonning House</b><span>Home · the gate ${st(this.gateWant, 'open', 'shut')}</span></div>
+      <div class="phQuote"><small>The gate</small><div class="phSeg"><button data-act="estate" data-arg="gateOpen" class="${this.gateWant ? 'on' : ''}">Open</button><button data-act="estate" data-arg="gateShut" class="${this.gateWant ? '' : 'on'}">Close</button></div>
+      <small>The garage door</small><div class="phSeg"><button data-act="estate" data-arg="doorOpen" class="${this.doorWant ? 'on' : ''}">Up</button><button data-act="estate" data-arg="doorShut" class="${this.doorWant ? '' : 'on'}">Down</button></div>
+      <div class="phFacts"><span>${cars} car${cars === 1 ? '' : 's'} in the garage</span><span>Room for 10</span></div>
+      <button class="phGo" data-act="estate" data-arg="route">Take me home</button>
+      <p class="phNote">The gate opens for you alone, and shuts itself behind you. Drive down the ramp by the avenue for the garage; the lift there goes up to the house.</p></div>`;
+  }
+  phoneAct(arg) {
+    const G = this.G;
+    if (arg === 'buy') return this.buy();
+    if (arg === 'gateOpen') { this.openGate(true); G.hud?.toast?.('Opening the gate'); return; }
+    if (arg === 'gateShut') { this.openGate(false); G.hud?.toast?.('Closing the gate'); return; }
+    if (arg === 'doorOpen') { this.openDoor(true); return; }
+    if (arg === 'doorShut') { this.openDoor(false); return; }
+    if (arg === 'route') { G.hud?.nav?.set?.({ x: ESTATE.gateX + 10, z: ESTATE.gateZ, name: ESTATE.name }); G.hud?.toast?.('Route set: Sonning House'); G.phone?.toggle?.(false); }
+  }
+}
+
+// ---------------------------------------------------------------- the house, walked in (the interface interiors.js and the camera use)
+class HouseIndoors {
+  constructor(E) {
+    const L = E.L, H = L.house;
+    this.E = E; this.G = E.G; this.H = H; this.floor0 = E.Y0;
+    const ox = -35, oz = -27, W = 42, D = 54;
+    this.ox = ox; this.oz = oz;
+    this.site = { id: 'sonning', kind: 'estate', title: 'Sonning House', o: [OX + ox, OZ + oz], ax: [1, 0], ay: [0, 1], W, D, dx: OX + L.door.x + 1.2, dz: OZ + L.door.z, seed: 3 };
+    this.walls = H.walls;
+    const self = this;
+    this.plan = {
+      W, D, exit: { x: L.door.x - ox, y: L.door.z - oz }, items: [], games: [], seats: [],
+      levels: [{ h: 0, ceil: H.ceil.gf, rooms: [] }, { h: H.ff, ceil: H.ceil.ff - H.ff, rooms: [] }],
+      levelAt: hRel => hRel > H.ff - 0.4 ? 1 : 0,
+      // the walls between (lx, ly) and (tx, ty) (site frame) at hRel over the floor: the fraction of the way
+      ray(lx, ly, tx, ty, hRel = 1.2) { return self.ray(lx + ox, ly + oz, tx + ox, ty + oz, hRel); },
+    };
+  }
+  ray(x0, z0, x1, z1, h) {
+    let f = 1;
+    for (const [ax, az, bx, bz, y0, y1, kind] of this.walls) { if (kind === 'rail' && h > y0 + 1.1) continue; if (h < y0 || h > y1) continue; const t = segHit(x0, z0, x1, z1, ax, az, bx, bz); if (t < f) f = t; }
+    return Math.max(0, f);
+  }
+  inShell(lx, lz, p = 0) { for (const r of this.E.L.shell) if (inR(lx, lz, r, p)) return true; return false; }
+  // the floors under (lx, lz): the ground floor's, upstairs', the stair, the landing and bridge, the pool's steps
+  floors(lx, lz, out) {
+    out.length = 0; const H = this.H;
+    for (const [x0, z0, x1, z1, h] of H.floors) if (lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) out.push(h);
+    const P = H.pool;
+    if (inR(lx, lz, P)) {
+      // (the pool's floor in place of the spa's: 1.5 m down, five steps up at its east end)
+      for (let i = out.length - 1; i >= 0; i--) if (out[i] === 0) out.splice(i, 1);
+      const k = Math.floor((lx - (P[2] - 3)) / 0.6);
+      out.push(k < 0 ? -1.5 : Math.min(0, -1.5 + 0.3 * (k + 1)));
+    }
+    const S = H.stair;
+    if (lx >= S.x0 - 0.05 && lx <= S.x1 + 0.05 && lz >= S.z0 && lz <= S.z1) {
+      const n = S.steps, run = (S.x1 - S.x0) / n, k = Math.max(0, Math.min(n, Math.floor((lx - S.x0) / run) + 1));
+      out.push(H.ff * k / n);
+    }
+    return out;
+  }
+  floorAt(x, z, y) {
+    const lx = x - OX, lz = z - OZ, rel = y - this.floor0, c = this.floors(lx, lz, this._f ||= []);
+    let best = null;
+    for (const h of c) if (h <= rel + 0.45 && (best == null || h > best)) best = h;
+    if (best == null) for (const h of c) if (best == null || h < best) best = h;
+    return this.floor0 + (best ?? 0);
+  }
+  ceilAt(lx, lz, rel) {
+    let top = 9;
+    for (const [x0, z0, x1, z1, y0, y1] of this.H.ceils) if (lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1 && rel >= y0 - 0.2 && y1 < top) top = y1;
+    return top;
+  }
+  // a circle of radius r at (x, z), feet at y: kept in the house, out of its walls and its furniture
+  collide(x, z, r, y) {
+    let lx = x - OX, lz = z - OZ; const rel = y - this.floor0, lo = rel + 0.25, hi = rel + 1.7;
+    for (const [ax, az, bx, bz, y0, y1] of this.walls) {
+      if (hi < y0 || lo > y1) continue;
+      const p = outOfSeg(lx, lz, r, ax, az, bx, bz, 0.1); if (p) { lx = p[0]; lz = p[1]; }
+    }
+    for (const [cx, cz, hw, hd, y0, y1] of this.H.solids) {
+      if (hi < y0 || lo > y1 - 0.05) continue;
+      if (Math.abs(lx - cx) > hw + r + 0.2 || Math.abs(lz - cz) > hd + r + 0.2) continue;
+      const p = outOfBox(lx, lz, r, cx, cz, hw, hd); if (p) { lx = p[0]; lz = p[1]; }
+    }
+    // (never out through a doorway the walls leave open: the outside's reached by the doors' prompts)
+    if (!this.inShell(lx, lz, -r * 0.5)) {
+      let best = null, bd = 1e9;
+      for (const R of this.E.L.shell) { const qx = Math.max(R[0] + r, Math.min(R[2] - r, lx)), qz = Math.max(R[1] + r, Math.min(R[3] - r, lz)), d = Math.hypot(qx - lx, qz - lz); if (d < bd) { bd = d; best = [qx, qz]; } }
+      if (best) { lx = best[0]; lz = best[1]; }
+    }
+    return [lx + OX, lz + OZ];
+  }
+  blocked(lx, lz, rel) {
+    if (!this.inShell(lx, lz, -0.15)) return true;
+    if (rel > this.ceilAt(lx, lz, rel) - 0.15) return true;
+    return false;
+  }
+  // third person indoors: your distance, drawn in short of the walls, under the ceiling
+  camera(c, dt, tx, ty, tz, dist, shoulder) {
+    const G = this.G, want = Math.min(dist ?? 3.2, 3.6), tlx = tx - OX, tlz = tz - OZ, trel = ty - this.floor0;
+    c.dist += (want - c.dist) * Math.min(1, dt * (shoulder > 0.05 ? 8 : 3));
+    c.pitch = Math.max(-0.35, Math.min(1.0, c.pitch));
+    if (shoulder) { tx += Math.sin(c.yaw) * shoulder; tz += -Math.cos(c.yaw) * shoulder; }
+    const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), ex = Math.cos(c.yaw) * cp, ez = Math.sin(c.yaw) * cp;
+    const top = this.ceilAt(tlx, tlz, trel);
+    let d = c.dist;
+    for (let s = 0.25; s <= c.dist; s += 0.15) {
+      const lx = tx + ex * s - OX, lz = tz + ez * s - OZ, rel = Math.min(top - 0.1, trel + sp * s);
+      if (this.blocked(lx, lz, rel) || this.ray(tlx, tlz, lx, lz, Math.max(0.3, rel)) < 0.999) { d = Math.max(0.25, s - 0.25); break; }
+    }
+    const x = tx + ex * d, z = tz + ez * d, y = this.floor0 + Math.max(this.floorAt(x, z, ty) - this.floor0 + 0.3, Math.min(top - 0.15, trel + sp * d));
+    c.x = x; c.y = y; c.z = z; G.camera.position.set(x, y, z); G.camera.lookAt(tx, Math.min(ty, this.floor0 + top - 0.1), tz);
+  }
+  // ---------------------------------------------------------------- what's in reach in here: the doors and the lift
+  prompt(me) {
+    const L = this.E.L, lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.floor0;
+    if (rel > 0.6) return null;
+    if (lx > L.door.x - 1.5 && Math.abs(lz - L.door.z) < 1.4) return { text: 'Leave by the front door', act: 'estateOut', at: 'front', site: this.site };
+    if (lx < L.gardenDoor.x + 1.5 && lx > L.gardenDoor.x - 0.5 && Math.abs(lz - L.gardenDoor.z) < 1.4) return { text: 'Out to the garden', act: 'estateOut', at: 'garden', site: this.site };
+    if (Math.hypot(lx - L.liftH.x, lz - L.liftH.z) < 1.5) return { text: 'Lift down to the garage', act: 'estateOut', at: 'lift', site: this.site };
+    return null;
+  }
+  update() {}
+  people() { return []; }
+}

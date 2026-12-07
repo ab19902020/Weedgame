@@ -1,0 +1,197 @@
+"""Original textures for Sonning House, all made here (numpy + Pillow), each one seamless:
+oak boards, Portland stone, white render, Calacatta marble, travertine, walnut, lawn, resin-bound gravel, granite
+setts, the pool's glass mosaic, polished concrete, oak slats, wool, linen, cedar cladding and zinc.
+  python tools/sonning/art.py        (tools/sonning/model.py reads tools/sonning/textures)"""
+from PIL import Image, ImageFilter
+from pathlib import Path
+import numpy as np
+
+OUT = Path(__file__).resolve().parent / 'textures'
+OUT.mkdir(exist_ok=True)
+N = 512
+rng = np.random.default_rng(1924)
+
+
+def noise(n=N, scale=8, octaves=5, aniso=(1.0, 1.0), seed=None):
+    """Periodic fractal noise in [0, 1] (summed random Fourier modes, so it tiles)."""
+    r = np.random.default_rng(seed) if seed is not None else rng
+    fy, fx = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n, indexing='ij')
+    f = np.hypot(fx * aniso[0], fy * aniso[1]) + 1e-6
+    amp = np.zeros_like(f)
+    for o in range(octaves):
+        k = scale * 2 ** o
+        amp += np.exp(-((f - k) / (k * .6)) ** 2) / (1.6 ** o)
+    spec = amp * np.exp(2j * np.pi * r.random((n, n)))
+    a = np.real(np.fft.ifft2(spec))
+    a -= a.min(); a /= a.max() + 1e-9
+    return a
+
+
+def save(a, name, q=88):
+    a = np.clip(a, 0, 1)
+    Image.fromarray((a * 255).astype(np.uint8)).save(OUT / name, quality=q)
+
+
+def tint(g, lo, hi):
+    lo, hi = np.array(lo, float) / 255, np.array(hi, float) / 255
+    return lo + (hi - lo) * g[..., None]
+
+
+def boards(name, lo, hi, n_boards=4, grain=60, seam=(.35, .25, .18)):
+    """Wide planks across the texture, staggered joints, fine grain along them."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    g = noise(scale=3, octaves=4, aniso=(.08, 1.0))
+    fine = noise(scale=grain, octaves=2, aniso=(.05, 1.0))
+    row = np.floor(y * n_boards).astype(int)
+    shade = rng.random(n_boards)[row] * .25
+    a = .45 * g + .3 * fine + shade
+    a = (a - a.min()) / (a.max() - a.min())
+    img = tint(a, lo, hi)
+    edge = np.minimum((y * n_boards) % 1, 1 - (y * n_boards) % 1) < .012
+    off = rng.random(n_boards)[row]
+    joint = np.abs(((x + off) % .5) - .25) > .2485
+    img[edge | joint] = seam
+    save(img, name)
+
+
+def stone(name, base, var=.12, courses=4, joint=(.62, .6, .56)):
+    """Coursed ashlar: long blocks, fine fossil speckle."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    g = noise(scale=6, octaves=5) * var + noise(scale=90, octaves=1) * var * .5
+    row = np.floor(y * courses).astype(int)
+    off = (row % 2) * .5
+    img = np.array(base, float)[None, None] / 255 * (1 - var + g[..., None])
+    jx = np.abs(((x + off) % .5) - .25) > .2475
+    jy = np.minimum((y * courses) % 1, 1 - (y * courses) % 1) < .01
+    img[jx | jy] = joint
+    save(img, name)
+
+
+def marble(name, base=(238, 235, 230), vein=(120, 110, 100), warp=7, strength=.85):
+    y, x = np.mgrid[0:N, 0:N] / N
+    w = noise(scale=2, octaves=5, seed=7)
+    t = np.sin(2 * np.pi * (x + y) * 2 + warp * w)
+    v = np.exp(-(t ** 2) * 160) * strength + np.exp(-(np.sin(2 * np.pi * (x - y) * 1 + 2.5 * noise(scale=2, seed=8)) ** 2) * 400) * .3
+    g = noise(scale=24, octaves=3) * .06
+    img = tint(np.clip(v, 0, 1), base, vein) - g[..., None]
+    save(img, name)
+
+
+def mosaic(name, tile=16):
+    """Glass mosaic: 16 x 16 tesserae in sea blues and a few greens, pale grout."""
+    n = N // tile
+    cols = np.array([(20, 98, 140), (28, 120, 160), (40, 140, 175), (18, 84, 120), (60, 160, 180), (30, 130, 140)]) / 255
+    pick = rng.integers(0, len(cols), (tile, tile))
+    img = cols[pick].repeat(n, 0).repeat(n, 1) * (.9 + .2 * rng.random((tile, tile, 1)).repeat(n, 0).repeat(n, 1))
+    y, x = np.mgrid[0:N, 0:N]
+    grout = (x % n < 2) | (y % n < 2)
+    img[grout] = (.82, .84, .82)
+    save(img, name)
+
+
+def setts(name):
+    """Granite setts in stretcher bond, silver-grey with a little warmth."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    rows = 8
+    row = np.floor(y * rows).astype(int)
+    off = (row % 2) * .0625
+    cell = np.floor((x + off) * 8).astype(int) + row * 17
+    tone = (rng.random(400) * .18)[cell % 400]
+    g = noise(scale=80, octaves=2) * .25 + tone[..., None][..., 0]
+    img = tint(np.clip(g + .35, 0, 1), (88, 86, 84), (190, 186, 178))
+    jy = np.minimum((y * rows) % 1, 1 - (y * rows) % 1) < .04
+    jx = np.minimum(((x + off) * 8) % 1, 1 - ((x + off) * 8) % 1) < .03
+    img[jx | jy] = (.25, .24, .22)
+    save(img, name)
+
+
+def gravel(name):
+    g = noise(scale=120, octaves=2) * .6 + noise(scale=30, octaves=2) * .4
+    speck = rng.random((N, N)) ** 6
+    img = tint(np.clip(g * .8 + speck * .4, 0, 1), (122, 98, 70), (222, 198, 160))
+    save(img, name)
+
+
+def lawn(name):
+    """A mown lawn: blade noise, faint stripes from the mower, a little clover."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    blades = noise(scale=150, octaves=2, aniso=(1, .4))
+    patch = noise(scale=3, octaves=3)
+    stripe = .06 * np.sign(np.sin(2 * np.pi * x * 2))
+    a = .55 * blades + .35 * patch + stripe
+    a = (a - a.min()) / (a.max() - a.min())
+    img = tint(a, (34, 70, 22), (104, 150, 54))
+    save(img, name)
+
+
+def plain(name, base, var=.06, scale=40):
+    g = noise(scale=scale, octaves=3)
+    img = np.array(base, float)[None, None] / 255 * (1 - var + 2 * var * g[..., None])
+    save(img, name)
+
+
+def weave(name, base, var=.14):
+    y, x = np.mgrid[0:N, 0:N]
+    w = ((np.sin(x * np.pi / 2) * np.sin(y * np.pi / 2)) > 0) * .5 + .5
+    g = noise(scale=50, octaves=3)
+    img = np.array(base, float)[None, None] / 255 * (1 - var + var * (w * .6 + g * .8)[..., None])
+    save(img, name)
+
+
+def slats(name, lo, hi, n=16):
+    y, x = np.mgrid[0:N, 0:N] / N
+    g = noise(scale=3, octaves=4, aniso=(1.0, .08))
+    a = .6 * g + .4 * noise(scale=60, octaves=2, aniso=(1.0, .05))
+    a = (a - a.min()) / (a.max() - a.min())
+    img = tint(a, lo, hi)
+    gap = ((x * n) % 1) > .86
+    img[gap] = (.05, .04, .035)
+    save(img, name)
+
+
+def zinc(name):
+    y, x = np.mgrid[0:N, 0:N] / N
+    g = noise(scale=12, octaves=4) * .1
+    img = np.array((112, 118, 122), float)[None, None] / 255 * (.95 + g[..., None])
+    seam = ((x * 4) % 1) > .985
+    img[seam] = (.3, .32, .33)
+    save(img, name)
+
+
+def painting(name, seed):
+    """Original abstract canvases for the walls: soft colour fields, a gestural sweep, a band of gold."""
+    r = np.random.default_rng(seed)
+    y, x = np.mgrid[0:N, 0:N] / N
+    pal = [np.array(c) / 255 for c in r.choice([(32, 52, 74), (182, 92, 58), (214, 186, 140), (58, 88, 72), (140, 40, 44), (232, 226, 214), (24, 24, 30), (196, 150, 64)], 4, replace=False)]
+    img = np.zeros((N, N, 3)) + pal[0]
+    for k, c in enumerate(pal[1:]):
+        y0, y1 = sorted(r.random(2)); m = np.clip(1 - np.abs(y - (y0 + y1) / 2) / ((y1 - y0) / 2 + .05), 0, 1) ** .6
+        m *= .55 + .45 * noise(scale=4, octaves=3, seed=seed + k)
+        img = img * (1 - m[..., None]) + c * m[..., None]
+    t = np.sin(2 * np.pi * (x * r.uniform(.5, 1.5) + noise(scale=2, seed=seed + 9) * .8))
+    sweep = np.exp(-((y - .5 - .25 * t) / .03) ** 2) * (noise(scale=40, octaves=2, seed=seed + 3) > .45)
+    img = img * (1 - .8 * sweep[..., None]) + pal[3] * .8 * sweep[..., None]
+    img *= .92 + .08 * noise(scale=120, octaves=1, seed=seed + 4)[..., None]
+    save(img, name, 92)
+
+
+for i in range(4): painting(f'art{i}.jpg', 40 + i * 7)
+boards('oak.jpg', (120, 84, 52), (196, 156, 108), n_boards=5)
+boards('walnut.jpg', (52, 32, 20), (118, 78, 48), n_boards=3, grain=80)
+stone('portland.jpg', (222, 214, 196))
+stone('travertine.jpg', (214, 196, 168), var=.16, courses=4, joint=(.7, .64, .56))
+plain('render.jpg', (240, 238, 232), .03, 60)
+marble('marble.jpg')
+marble('nero.jpg', base=(30, 30, 32), vein=(200, 196, 190), strength=.6)
+lawn('lawn.jpg')
+gravel('gravel.jpg')
+setts('setts.jpg')
+mosaic('mosaic.jpg')
+plain('concrete.jpg', (150, 150, 146), .1, 20)
+slats('slats.jpg', (128, 86, 50), (190, 140, 90))
+weave('wool.jpg', (214, 206, 190))
+weave('linen.jpg', (226, 220, 206), .08)
+slats('cedar.jpg', (96, 62, 40), (166, 118, 80), n=10)
+zinc('zinc.jpg')
+plain('soil.jpg', (62, 48, 36), .25, 60)
+print('textures in', OUT)

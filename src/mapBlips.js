@@ -6,6 +6,7 @@
 // wins and carries a count of what it hides), zooming about a point, picking what's under a finger or a cursor.
 import { COASTAL_BEACHES, COASTAL_YARDS } from './island.js';
 import { CASINO } from './casino.js';
+import { ESTATE } from './sonning.js';
 import { FARMS } from './farms.js';
 
 // pri: the more important wins where icons would overlap, and is labelled sooner; minS: shown from this zoom (px a
@@ -75,6 +76,9 @@ export function staticBlips(G) {
       sub: [kind + (V.loop && V.laps > 1 ? ' · ' + V.laps + ' laps' : ''), len, V.prize ? '£' + V.prize.toLocaleString('en-GB') + ' prize' : '', V.custom ? 'your race' : ''].filter(Boolean).join(' · '),
       act: { label: 'Start race', run: () => { G.hud.toggleMap(false); RC.quickStart(V); } } });
   }
+  // (v1.6.8) Sonning House (sonning.js): yours, or for sale
+  add({ id: 'sonning', cat: 'safe', icon: 'nice', x: ESTATE.gateX, z: ESTATE.gateZ, name: ESTATE.name, big: true, sub: G.estate?.owned ? 'Your house · the gate opens from your phone · garage for ten' : 'For sale · £' + ESTATE.price.toLocaleString('en-GB') + ' · gated, on the Thames',
+    act: { label: 'Set route', run: () => { G.hud.toggleMap(false); G.hud.nav?.set?.({ x: ESTATE.gateX + 10, z: ESTATE.gateZ, name: ESTATE.name }); } } });
   add({id:'kiln-crown',cat:'casino',icon:'casino',...CASINO,big:true,sub:'Rose Kiln Lane · Reading South',act:{label:'Test casino floor',run:()=>{G.hud.toggleMap(false);G.casino.enter();}}});
   // (v0.98) the karting centres (karting.js): there and into a kart from here
   for (const k of G.karting?.list() || []) add({ id: 'kart' + k.id, cat: 'karting', icon: 'kart', x: k.x, z: k.z, name: 'Apex Karting · ' + k.name, big: true,
