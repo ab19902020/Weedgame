@@ -310,7 +310,7 @@ export class GrowHouses {
     this.back.visible = show; if (!show) return;
     this.back.children[1].visible = n > 3;
     const h = me.heading || 0, fx = Math.cos(h), fz = Math.sin(h);
-    this.back.position.set(me.x - fx * 0.27, (me.y || 0) + 1.05, me.z - fz * 0.27);
+    this.back.position.set(me.x - fx * 0.25, (me.y || 0) + 1.16, me.z - fz * 0.25);
     this.back.rotation.set(0, Math.atan2(fx, fz), 0);
   }
   // the HUD chip: what you're carrying
