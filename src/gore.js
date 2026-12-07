@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, uv, vec2, vec3, float, smoothstep, length, mix, sin, cos, abs, atan, step, max, fract, select } from 'three/tsl';
 
 const DROPS = 520, DECALS = 460;
-const Z0 = new THREE.Matrix4().makeScale(0, 0, 0), UP = new THREE.Vector3(0, 1, 0);
+const Z0 = new THREE.Matrix4().makeScale(0, 0, 0), _c0 = new THREE.Color(0x36383d), _c1 = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _d = new THREE.Vector3();
 const rnd = (a, b) => a + Math.random() * (b - a);
 // decal kinds (the shader draws each shape)
@@ -81,7 +81,7 @@ export class Gore {
     this.parts = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({roughness:0.8}), 32);
     this.parts.frustumCulled = false;
     this.fragments = Array.from({length:32}, (_, i) => {
-      this.parts.setMatrixAt(i, Z0);
+      this.parts.setMatrixAt(i, Z0); this.parts.setColorAt(i, _c0);   // (the colour buffer from the start: the node material is built once)
       return {age:Infinity, position:new THREE.Vector3(), velocity:new THREE.Vector3(), scale:new THREE.Vector3(), rotation:new THREE.Euler()};
     });
     this.partIndex = 0;
@@ -131,7 +131,7 @@ export class Gore {
     f.scale.set(arm ? 0.074 : 0.09, arm ? 0.27 : 0.23, arm ? 0.08 : 0.10).multiplyScalar(h);
     f.velocity.copy(direction).multiplyScalar(rnd(1.4,2.8)); f.velocity.y += rnd(1.1,2.2);
     f.spin = rnd(3,7); f.ground = ped.y;
-    this.parts.setColorAt(i, new THREE.Color((arm ? ped.look?.top : ped.look?.legs) ?? 0x36383d));
+    this.parts.setColorAt(i, _c1.set((arm ? ped.look?.top : ped.look?.legs) ?? 0x36383d));
     this.parts.instanceColor.needsUpdate = true;
   }
   updateFragments(dt) {
