@@ -35,6 +35,8 @@ import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
 import { cash } from './food.js';
 import { TaserFx } from './taser.js';
+// a car on fire or burnt out: nobody drives it again (vehicleFire.js)
+const wrecked = v => !!(v && !v.player && (v.burning || v.burnt || v.fire?.exploded));
 
 export const STATIONS = [['Reading police station', -7804, -2221], ['Loddon Valley police station', -4205, 932], ['Wokingham police station', 2183, 2325], ['Bracknell police station', 8301, 1991]];
 const HOSPITALS = [['the Royal Berkshire Hospital', -6540, -1816], ['Wokingham Hospital', 1410, 2771]];
@@ -231,7 +233,7 @@ export class Wanted {
   }
   policeSee(x, y, z) {
     const G = this.G;
-    for (const v of G.police.units) { if (v.dead || v.hidden) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < SEE_CAR && this.los(v.x, v.y + 1.4, v.z, x, y, z)) return v; }
+    for (const v of G.police.units) { if (v.dead || v.hidden || wrecked(v)) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < SEE_CAR && this.los(v.x, v.y + 1.4, v.z, x, y, z)) return v; }
     for (const o of G.police.officers.concat(this.foot)) { if (o.dead || o.gone) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < SEE_FOOT && this.los(o.x, o.y + 1.6, o.z, x, y, z)) return o; }
     return null;
   }
@@ -305,13 +307,15 @@ export class Wanted {
     return null;
   }
   recruit(v) {
-    if (!v || this.units.includes(v)) return;
+    if (!v || this.units.includes(v) || wrecked(v)) return;
     v.law = { job: JOBS[this.units.length % JOBS.length], mode: 'road', routeT: 0, stuckT: 0, revT: 0, crew: 2, out: [], side: 0, slowT: 0, blockT: 0 };
     v.status = 'pursuit'; v.siren = true; v.loud = true; v.lightsOnly = false; v.persistent = true; v.parked = false; v.occupied = true; v.incident = null;
     this.units.push(v);
   }
   unit(u, dt, T, me, car) {
     const G = this.G, L = u.law; if (!L) return;
+    // on fire or blown up: it goes nowhere, and nobody climbs out of it
+    if (wrecked(u)) { this.wreckUnit(u); return; }
     // where it's going: you, while they can see you; otherwise points round the search circle
     let tx = T.x, tz = T.z;
     if (this.phase !== 'active') {
@@ -410,6 +414,16 @@ export class Wanted {
       for (const r of free()) r.u.law.role = 'second';
     }
     for (const r of free()) r.u.law.role = 'hold';
+  }
+  // (v1.6.3) a pursuit car set alight or blown up: out of the chase for good. It stops where it is (traffic.js holds a
+  // crashed car still; a blast's launch, vehicleFire.js, still throws it), and the crew's lost with it: no one gets out
+  wreckUnit(u) {
+    const G = this.G, L = u.law, i = this.units.indexOf(u);
+    if (i >= 0) this.units.splice(i, 1);
+    if (u.ph && !G.carDyn?.loose?.has(u)) { u.ph.vx = u.ph.vz = u.ph.w = 0; }
+    Object.assign(u, { driven: false, offroad: false, v: 0, sp: 0, boost: 0, chase: 0, siren: false, loud: false, lightsOnly: false, crashed: true, hazard: false,
+      parked: false, status: 'wreck', persistent: false, occupied: false, driverOut: true, incident: null, target: null });
+    u.law = { job: 'wreck', mode: 'wreck', out: L?.out || [], crew: 0, fixed: true };
   }
   // off the lanes: the car is driven through carPhysics.js from here
   takeWheel(u) {

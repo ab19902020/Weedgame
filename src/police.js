@@ -253,7 +253,7 @@ export class Police {
       if (d.mode === 'inCar') { if (d.dead) d.gone = true; continue; }   // (sat in it, alive: they drive off in it)
       if (d.dead || d.awaitingMedic || d.react || d.impact) continue;   // (the hurt and the dead: the ambulance's, or taken away unseen, peds.js)
       const car = d.driverOf != null ? G.traffic.byId.get(d.driverOf) : null;
-      G.peds.boardCar(d, car && !car.dead && !inc.loaded ? car : null);
+      G.peds.boardCar(d, car && !car.dead && !car.burning && !car.burnt && !inc.loaded ? car : null);
     }
   }
   // while they walk back: each car of the incident goes once its driver's in, the police car once both officers are
@@ -262,11 +262,12 @@ export class Police {
     for (const id of inc.parties || []) {
       const v = G.traffic.byId.get(id); if (!v || v.player || !(v.crashed || v.hazard)) continue;
       const drv = (inc.drivers || []).find(d => d.driverOf === id);
+      if (v.burning || v.burnt) continue;   // (a burnt-out car stays put for the tow)
       if (!drv || drv.gone || drv.mode === 'inCar' || inc.t > 45) { v.crashed = false; v.hazard = false; v.v = 0; }
     }
     if ((inc.officers || []).every(o => o.gone || o.mode !== 'board') || inc.t > 45) {
       inc.status = 'cleared'; inc.t = 0;
-      if (u && !u.dead) { u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u); }
+      if (u && !u.dead && !(u.burning || u.burnt)) { u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u); }
     }
   }
   updateIncident(inc, dt) {
@@ -303,7 +304,7 @@ export class Police {
       }
       // long responses get time to arrive (route length at blue-light speed plus margin), then stand down cleanly
       const limit = inc.respondLimit || (inc.respondLimit = 300 + (u.routeLen || 0) / 6);
-      if (inc.status === 'responding' && inc.t > limit && !inc.medicalBusy) { inc.status = 'cleared'; inc.t = 0; u.status = 'patrol'; u.siren = false; u.incident = null; u.target = null; u.dest = this.beatNode(u); for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.brokenDown = false; } } for (const dd of inc.drivers || []) dd.gone = true; }
+      if (inc.status === 'responding' && inc.t > limit && !inc.medicalBusy) { inc.status = 'cleared'; inc.t = 0; u.status = 'patrol'; u.siren = false; u.incident = null; u.target = null; u.dest = this.beatNode(u); for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player && !(v.burning || v.burnt)) { v.crashed = false; v.hazard = false; v.brokenDown = false; } } for (const dd of inc.drivers || []) dd.gone = true; }
     }
     if (inc.status === 'onscene') {
       // officers walk to the scene, talk with drivers, then clear

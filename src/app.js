@@ -513,6 +513,11 @@ function step(dt, render) {
     const L = G._look ||= { x: 0, z: 0, vx: 0, vz: 0 }; L.x = fwd.x / fl; L.z = fwd.z / fl; L.vx = Math.cos(hd) * sp; L.vz = Math.sin(hd) * sp;
     if (G.drone.active) { L.vx = G.drone.v.x; L.vz = G.drone.v.z; } else if (G.flight.active) { L.vx = G.flight.v.x; L.vz = G.flight.v.z; }
     camInfo.fx = L.x; camInfo.fz = L.z; camInfo.vx = L.vx; camInfo.vz = L.vz; camInfo.speed = Math.hypot(L.vx, L.vz);
+    // (v1.6.3) in the air (a plane, the helicopter, the drone, under a canopy): the streamer loads for it (tiles.js)
+    { const D = G.flight.active ? G.flight : G.drone.active ? G.drone : G.parachute?.active ? G.parachute : null;
+      const agl = D ? D.p.y - (D.groundY ?? D.p.y) : 0;
+      G.tiles.air = D && (agl > 25 || camInfo.speed > 30) ? (G._air ||= {}) : null;
+      if (G.tiles.air) { G.tiles.air.agl = agl; G.tiles.air.sp = camInfo.speed; } }
     G.tiles.update(F.x, F.z, L);
   }
   G.nearTrees.update(dt);

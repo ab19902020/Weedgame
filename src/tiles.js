@@ -129,20 +129,26 @@ export class Tiles {
     this.fx = fx; this.fz = fz; this._look = look;
     this.drain(this.drainMs ?? 4);
     const want = new Map();
+    // (v1.6.3) flying (app.js sets this.air: height above the ground, ground speed): from up there the street detail
+    // of the near ring can't be seen, and swapping it in and out under a fast plane was most of the pop-in. Over
+    // 80 m it shrinks, over 200 m (above any roof here) it's the lighter tiles everywhere; and the queue looks much further ahead
+    const air = this.air, agl = air ? air.agl : 0;
+    const R0 = !air ? this.R0 : agl > 200 ? 0 : agl > 80 ? 260 : this.R0;
+    this.maxInflight = air ? 6 : (this.inflight0 ??= this.maxInflight);
     const r = Math.ceil(this.R1 / TILE) + 1, cx = Math.floor(fx / TILE), cz = Math.floor(fz / TILE);
     for (let ix = cx - r; ix <= cx + r; ix++) for (let iz = cz - r; iz <= cz + r; iz++) {
       const k = this.key(ix, iz); if (!this.exists.has(k) && !this.island?.isCoastTile(k)) continue;
       const d = Math.hypot((ix + 0.5) * TILE - fx, (iz + 0.5) * TILE - fz);
       const cur = this.tiles.get(k);
       const hyst = cur ? 60 : 0;
-      if (d < this.R0 + (cur && cur.lod === 0 ? hyst : 0)) want.set(k, [0, d]);
+      if (d < R0 + (R0 && cur && cur.lod === 0 ? hyst : 0)) want.set(k, [0, d]);
       else if (d < this.R1 + hyst) want.set(k, [1, d]);
     }
     // unload
     for (const [k, t] of this.tiles) if (!want.has(k)) this.unload(k);
     // request order: the near ring first, then tiles in front of the camera and along the direction of travel
     // (projected ~4 s ahead), tiles behind last
-    const ax = fx + (look?.vx || 0) * 4, az = fz + (look?.vz || 0) * 4, lx = look?.x || 0, lz = look?.z || 0;
+    const ahead = air ? 9 : 4, ax = fx + (look?.vx || 0) * ahead, az = fz + (look?.vz || 0) * ahead, lx = look?.x || 0, lz = look?.z || 0;
     const score = (k, d) => {
       const [ix, iz] = k.split('_').map(Number), tx = (ix + 0.5) * TILE, tz = (iz + 0.5) * TILE;
       const da = Math.hypot(tx - ax, tz - az), cos = d > 1 ? ((tx - fx) * lx + (tz - fz) * lz) / d : 1;
@@ -190,7 +196,7 @@ export class Tiles {
     const t0 = performance.now(), fx = this.fx, fz = this.fz, look = this._look;
     const vx = look?.vx || 0, vz = look?.vz || 0, sp = Math.hypot(vx, vz);
     const lx = sp > 2 ? vx / sp : (look?.x || 0), lz = sp > 2 ? vz / sp : (look?.z || 0);
-    const ax = fx + vx * 3.5, az = fz + vz * 3.5;
+    const ahead = this.air ? 8 : 3.5, ax = fx + vx * ahead, az = fz + vz * ahead;
     const prio = d => {
       const tx = d.ox + 128, tz = d.oz + 128, dx = tx - fx, dz = tz - fz, dist = Math.hypot(dx, dz);
       const da = Math.hypot(tx - ax, tz - az), cos = dist > 1 ? (dx * lx + dz * lz) / dist : 1;
@@ -199,8 +205,9 @@ export class Tiles {
     q.sort((a, b) => prio(a) - prio(b));
     // During active play cap to 1 tile mesh commit per frame so driving fast or racing never triggers micro-stutters.
     // While booting/loading initial ground under the player, allow fast batching.
-    const maxCommits = this.maxCommitsPerFrame ?? (this.tiles.size < 6 ? 12 : 1);
-    const budget = this.tiles.size < 6 ? 60 : budgetMs;
+    // (v1.6.3: flying, a plane crosses a tile every few seconds: up to three a frame, in 8 ms, so they keep up)
+    const maxCommits = Math.max(this.maxCommitsPerFrame ?? (this.tiles.size < 6 ? 12 : 1), this.air ? 3 : 1);
+    const budget = this.tiles.size < 6 ? 60 : Math.max(budgetMs, this.air ? 8 : 0);
     let n = 0;
     while (q.length && n < maxCommits && (n === 0 || performance.now() - t0 < budget)) {
       const item = q.shift();

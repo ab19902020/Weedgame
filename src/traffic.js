@@ -459,6 +459,8 @@ export class Traffic {
       v.near = d2 < R2;
       // traffic around the inactive brother waits where it is until he is played again
       v.frozen = v.kind !== 'police' && d2 > BUBBLE_R * BUBBLE_R && this.nearAnchor(v);
+      // (v1.6.3) on fire or burnt out: it stays where it is, whoever was driving it
+      if ((v.burning || v.burnt) && !v.armoured) { v.v = 0; v.crashed = true; v.siren = false; if (!v.driven && !v.offroad) continue; }
       if (v.frozen || v.offroad || v.driven) continue;     // off-road police are moved by police.js, pursuit cars by wanted.js
       if (v.crashed || v.brokenDown) { v.v = 0; v.brake = true; v.hazard = true; continue; }
       v.tick=(v.tick||0)+dt;

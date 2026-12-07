@@ -141,7 +141,8 @@ export class DroneSky {
     // (v0.91) and high up (above 450 m) too: from there the far terrain and far city show the whole map more crisply than
     // the street tiles' ground (whose detail has long faded), and it's the heaviest thing in view: hidden, the frame
     // rate and so the resolution stay up
-    const hide = this.deck.visible || (on && agl > 450 && !!this.far && !!this.city?.ready);
+    // (v1.6.3: either side of 450 m by 30 m, so flying level near it doesn't flick the whole town on and off)
+    const hide = this.deck.visible || (on && agl > (this._hidTiles ? 420 : 480) && !!this.far && !!this.city?.ready);
     if (hide || this._hidTiles) { for (const t of G.tiles.tiles.values()) if (t.group) t.group.visible = !hide; this._hidTiles = hide; }
     if (this.deck.visible) {
       this.deck.position.set(cam.x, L.deck, cam.z);
