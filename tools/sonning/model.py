@@ -302,7 +302,7 @@ def lettering(body, x, y, z, size, mat='brass', facing=(1, 0), depth=.015):
     if FONT: c.font = FONT
     c.materials.append(material(mat))
     o = bpy.data.objects.new(body[:20], c); bpy.context.collection.objects.link(o)
-    o.location = (x, -z, y); o.rotation_euler = (pi / 2, 0, math.atan2(-facing[1], facing[0]) - pi / 2)
+    o.location = (x, -z, y); o.rotation_euler = (pi / 2, 0, math.atan2(-facing[1], facing[0]) + pi / 2)   # (v1.6.9: was half a turn out: read mirrored)
     o['sonning_group'] = GROUP[0]
     return o
 
@@ -403,15 +403,20 @@ def willow(x, z, rng):
     for k in range(5):
         a = 2 * pi * k / 5 + rng.random() * .4
         tube('bark', [(cx, cy - 1.8, cz), (cx + 1.8 * cos(a), cy + .6, cz + 1.8 * sin(a)), (cx + 3.2 * cos(a), cy + .4, cz + 3.2 * sin(a))], [.22, .12, .05], 5)
-    leafy('leaf2', cx, cy + .6, cz, 2.6, rng, 4, .45, 7)
-    for k in range(56):
-        a = 2 * pi * k / 56 + rng.random() * .12; r0 = 1.2 + rng.random() * 2.2; r1 = r0 + .6 + rng.random() * .9
-        top = V3((cx + r0 * cos(a), cy + .5 + rng.random() * .6, cz + r0 * sin(a))); bot = V3((cx + r1 * cos(a), y + .5 + rng.random() * 1.4, cz + r1 * sin(a)))
-        mid = (top + bot) / 2 + V3((cos(a) * .5, 0, sin(a) * .5))
-        side = np.array([-sin(a), 0, cos(a)]) * (.22 + rng.random() * .12)
-        for p0, p1, w0, w1 in ((top, mid, 1, .8), (mid, bot, .8, .35)):
+    leafy('leaf2', cx, cy + .5, cz, 3.0, rng, 5, .7, 7)
+    leafy('leaf3', cx + .4, cy + 1.3, cz - .3, 1.9, rng, 3, .55, 6)
+    # (v1.6.9) a curtain of many slim fronds: each an arc out from the crown and down, in three bends, narrowing
+    for k in range(150):
+        a = 2 * pi * k / 150 + rng.random() * .05; r0 = .9 + rng.random() * 2.6; out = .5 + rng.random() * .9
+        m = 'leaf3' if rng.random() < .35 else 'leaf2'
+        top = V3((cx + r0 * cos(a), cy + .1 + rng.random() * 1.0, cz + r0 * sin(a)))
+        drop = top[1] - (y + .35 + rng.random() * 1.6)
+        pts = [top + V3((cos(a) * out * f, -drop * f * f, sin(a) * out * f)) for f in (0, .3, .65, 1)]
+        pts[1] = pts[1] + V3((cos(a) * .25, .25, sin(a) * .25))
+        side = np.array([-sin(a), 0, cos(a)]) * (.12 + rng.random() * .08)
+        for (p0, p1), w0, w1 in zip(zip(pts, pts[1:]), (1, .85, .55), (.85, .55, .2)):
             q = [p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1]
-            face('leaf2', q, hint=(cos(a), 0, sin(a))); face('leaf2', q[::-1], hint=(-cos(a), 0, -sin(a)))
+            face(m, q, hint=(cos(a), 0, sin(a))); face(m, q[::-1], hint=(-cos(a), 0, -sin(a)))
 
 
 def cedar(x, z, rng):
@@ -579,6 +584,50 @@ def helipad(rng):
     BOLLARDS.append((mx, mz))
 
 
+def firepit(cx, cz, rng):
+    """(v1.6.9) A sunk-in-the-lawn circle of travertine by the river: a stone fire bowl, a curved oak bench round its
+    house side, four low chairs to the water, lanterns on the paving and a path of stepping stones from the lawn."""
+    y = ground(cx, cz); R = 5.2
+    lathe('travertine', cx, y - .04, cz, [(0, .08), (R, .08), (R + .02, .02), (R + .02, -.2)], 40)
+    lathe('portland', cx, y - .04, cz, [(R, .08), (R + .3, .08), (R + .3, .02)], 40)
+    # the bowl: a stone drum, a bronze rim, a bed of embers and flames
+    lathe('portland', cx, y + .04, cz, [(0, 0), (.85, 0), (.9, .38), (.78, .46), (.62, .4), (0, .4)], 24)
+    lathe('bronze', cx, y + .04, cz, [(.77, .46), (.92, .4), (.94, .44), (.79, .5)], 24)
+    for k in range(9):
+        a = k / 9 * 2 * pi + rng.random() * .4; r = .2 + rng.random() * .35
+        ball('black', cx + cos(a) * r, y + .48, cz + sin(a) * r, .09 + rng.random() * .05, 4, .6)
+    for k in range(7):
+        a = k / 7 * 2 * pi + rng.random(); r = rng.random() * .32; hgt = .3 + rng.random() * .35
+        lathe('fire', cx + cos(a) * r, y + .44, cz + sin(a) * r, [(0, 0), (.1, .03), (.07, hgt * .55), (0, hgt)], 6)
+    light((cx, y + 1.0, cz), 180, .35, (1, .55, .22))
+    # the bench: a curved oak seat on stone plinths, round the house (east) side
+    n = 18; A0, A1 = -pi * .42, pi * .42
+    for i in range(n):
+        a0 = A0 + (A1 - A0) * i / n; a1 = A0 + (A1 - A0) * (i + 1) / n
+        for r0, r1, y0, y1, m in ((3.0, 3.55, y + .42, y + .47, 'oak'), (3.5, 3.6, y + .47, y + .9, 'oak'), (3.08, 3.47, y + .04, y + .42, 'portland')):
+            q = [(cx + cos(a) * r, cz + sin(a) * r) for a, r in ((a0, r0), (a1, r0), (a1, r1), (a0, r1))]
+            face(m, [(px, y1, pz) for px, pz in q], hint=(0, 1, 0))
+            am = (a0 + a1) / 2; rad, tan = (cos(am), 0, sin(am)), (-sin(am), 0, cos(am))
+            for k, hint in enumerate(((-rad[0], 0, -rad[2]), tan, rad, (-tan[0], 0, -tan[2]))):
+                if (k == 1 and i < n - 1) or (k == 3 and i > 0): continue   # the ends only
+                (ax, az), (bx, bz) = q[k], q[(k + 1) % 4]
+                face(m, [(ax, y0, az), (bx, y0, bz), (bx, y1, bz), (ax, y1, az)], hint=hint)
+    for a in np.linspace(A0 + .25, A1 - .25, 5):
+        rbox('cream', cx + cos(a) * 3.28, y + .52, cz + sin(a) * 3.28, .5, .1, .5, .04)
+    # chairs on the river side of the bowl, facing it
+    for a in (pi * .78, pi * .93, pi * 1.07, pi * 1.22):
+        chx, chz = cx + cos(a) * 3.2, cz + sin(a) * 3.2; ox, oz = cos(a) * .42, sin(a) * .42
+        box('oak', chx, y + .17, chz, .74, .26, .74); rbox('cream', chx, y + .3, chz, .7, .14, .7, .05)
+        rbox('cream', chx + ox, y + .62, chz + oz, .7 if abs(ox) < .3 else .16, .55, .16 if abs(ox) < .3 else .7, .05)
+    # lanterns round the edge: slim bronze posts with a lit lamp head, and stepping stones back to the walk
+    for a in np.linspace(0, 2 * pi, 9)[:-1] + pi / 8:
+        lx, lz = cx + cos(a) * (R - .35), cz + sin(a) * (R - .35)
+        cyl('bronze', lx, y + .04, lz, .05, .75, 8); cyl('lamp', lx, y + .74, lz, .1, .2, 10); cyl('bronze', lx, y + .94, lz, .12, .04, 10)
+    for i in range(10):
+        t = i / 9; sx, sz = cx + R + 1.2 + t * 12.0, cz - 2.0 - t * 14.0 + math.sin(t * 5) * 1.2
+        slab('travertine', sx - .45, sz - .3, sx + .45, sz + .3, ground(sx, sz) - .05, ground(sx, sz) + .04, bottom=False)
+
+
 def pad_slab(x0, z0, x1, z1, mat='travertine'):
     y = ground((x0 + x1) / 2, (z0 + z1) / 2)
     slab(mat, x0, z0, x1, z1, min(0, y) - .3, L.FL, bottom=False)
@@ -718,6 +767,7 @@ def grounds():
     slab('portland', R['x0'] - .35, R['z1'] - .01, R['x1'] + .35, R['z1'] + .4, L.GARAGE['ceil'], .95, bottom=False)
     lettering('GARAGE', (R['x0'] + R['x1']) / 2, (L.GARAGE['ceil'] + .9) / 2 - .1, R['z1'] - .03, .26, 'sign', facing=(0, -1))
     helipad(rng)
+    firepit(*L.FIREPIT, rng)
     # trees on the lawns and by the river, borders along the hedges, a rose garden, birches by the lane
     for x, z, r, kind, k in L.TREES:
         if kind == 'oak': oak(x, z, rng, k)
@@ -1150,6 +1200,16 @@ def rooms():
     lathe('white', 1.8, .82, 4.45, [(0, 0), (.12, 0), (.18, .25), (.1, .5), (.06, .55), (0, .55)], 14)
     rug(-1.5, .5, 5.0, 5.0)
     for z in (-1.6, 2.6): sofa(-4.4, z, 1.0, .95, (-1, 0), 'cream')
+    # (v1.6.9) olives in tall planters either side of the garden glass, a spray of white flowers on the console, the
+    # rug's bronze-wool border, picture light over the art
+    for z in (-4.2, 4.2): olive_pot(-5.3, z, 0.0, rng)
+    for k in range(9):
+        a = k / 9 * 2 * pi; r = .1 + rng.random() * .12
+        tube('leaf2', [(1.8, 1.3, 4.45), (1.8 + cos(a) * r, 1.55 + rng.random() * .2, 4.45 + sin(a) * r * .6)], [.012, .008], 4)
+        ball('blossom', 1.8 + cos(a) * r * 1.1, 1.6 + rng.random() * .25, 4.45 + sin(a) * r * .66, .06 + rng.random() * .03, 4)
+    slab('bronze', -4.0, -2.0, 1.0, 3.0, .024, .03, bottom=False)
+    slab('wool', -3.85, -1.85, .85, 2.85, .03, .034, bottom=False)
+    box('brass', 1.0, 3.12, 4.8, 1.4, .05, .12); light((1.0, 3.0, 4.6), 25, .1, (1, .85, .6), 'SPOT')
     cove(-6.0, -5.0, 7.0, 5.0, L.CEIL['hall'], 120)
     # ---- dining: a walnut table for twelve under a linear chandelier, a long sideboard, art
     table(-4.5, -8.5, 5.4, 1.25, 0.0, .76, 'walnut', 'bronze')
@@ -1404,7 +1464,7 @@ def rooms():
 def garage():
     Gg = L.GARAGE; x0, z0, x1, z1, fy, cy = Gg['x0'], Gg['z0'], Gg['x1'], Gg['z1'], Gg['floor'], Gg['ceil']
     floor_grid('concrete', x0, z0, x1, z1, fy, True, 1.0)
-    floor_grid('charcoal', x0, z0, x1, z1, cy, False, 1.0)
+    floor_grid('concrete', x0, z0, x1, z1, cy, False, 1.0)                 # (v1.6.9: pale, not charcoal: the light carries)
     d0, d1 = Gg['door']
     for (a, b, c, e, inward, mat) in ((x0, z0, d0, z0, (0, 1), 'slats'), (d1, z0, x1, z0, (0, 1), 'slats'), (x0, z1, x1, z1, (0, -1), 'slats'),
                                      (x0, z0, x0, z1, (1, 0), 'portland'), (x1, z0, x1, z1, (-1, 0), 'portland')):
@@ -1437,6 +1497,35 @@ def garage():
     box('lamp', x0 + .12, fy + 1.2, lz + 1.4, .02, .08, .06)
     light((x0 + 2.3, cy - .3, lz), 60, .3)
     lettering('SONNING HOUSE', 70.0, fy + 2.4, z1 - .03, .3, 'sign', facing=(0, -1))
+    # (v1.6.9) the display wall for the three wheels (estateProps.js stands them at x 86.45): an oak-slatted panel, lit from a
+    # cove along its top and a spot on each wheel
+    vwall('slats', x1 - .04, 36.2, x1 - .04, 43.8, fy, fy + 2.8, (-1, 0), 1.0); slab('charcoal', x1 - .08, 36.1, x1 - .02, 36.2, fy, fy + 2.8); slab('charcoal', x1 - .08, 43.8, x1 - .02, 43.9, fy, fy + 2.8)
+    slab('bronze', x1 - .12, 36.1, x1 - .02, 43.9, fy + 2.8, fy + 2.88); box('cove', x1 - .1, fy + 2.76, 40.0, .02, .02, 7.4)
+    for z in (37.6, 40.0, 42.4):
+        cyl('lamp', x1 - 1.4, cy - .02, z, .07, .02, 10); light((x1 - 1.4, cy - .1, z), 40, .06, (1, .92, .8))
+    light((x1 - .3, fy + 2.6, 40.0), 35, .3, (1, .82, .6), 'AREA', None)
+    # a lounge by the lift: a media wall on the north slats, a leather sofa facing it, a low table, a rug, a lamp
+    slab('nero', 53.6, z0 + .02, 58.6, z0 + .08, fy, fy + 2.7)
+    face('screen', [(54.7, fy + 1.0, z0 + .09), (57.5, fy + 1.0, z0 + .09), (57.5, fy + 2.6, z0 + .09), (54.7, fy + 2.6, z0 + .09)], hint=(0, 0, 1))
+    box('cove', 56.1, fy + .02, z0 + .12, 5.0, .02, .04)
+    rug(56.1, 32.4, 4.0, 3.6, fy + .01)
+    sofa(56.1, 33.5, 2.9, 1.0, (0, -1), 'leather', fy)
+    table(56.1, 31.6, 1.2, .7, fy, .4, 'nero', 'bronze')
+    for x in (54.2, 58.0):
+        lathe('bronze', x, fy, 34.1, [(0, 0), (.14, 0), (.015, .05), (.015, 1.5), (0, 1.5)], 10)
+        lathe('glow', x, fy + 1.35, 34.1, [(.2, 0), (.14, .28), (0, .28)], 12); light((x, fy + 1.3, 34.1), 25, .1, (1, .84, .6))
+    # the workshop corner: red tool chests, a pegboard of tools, a tyre rack
+    for k, x in enumerate((54.0, 56.3)):
+        slab('redpaint', x - 1.0, 50.1, x + 1.0, 50.9, fy + .1, fy + 1.0)
+        slab('steel', x - 1.02, 50.08, x + 1.02, 50.92, fy + 1.0, fy + 1.04)
+        for j in range(5): slab('steel', x - .9, 50.06, x + .9, 50.1, fy + .25 + j * .17, fy + .27 + j * .17)
+        for sx in (-1, 1): cyl('rubber', x + sx * .85, fy + .0, 50.5, .05, .1, 8)
+    slab('charcoal', 53.04, 45.0, 53.08, 49.6, fy + 1.2, fy + 2.6)
+    trng = np.random.default_rng(5)
+    for z in np.arange(45.3, 49.4, .32):
+        h = .25 + trng.random() * .35; box('steel' if trng.random() < .6 else 'redpaint', 53.12, fy + 2.2 - h / 2, z, .04, h, .05)
+    for z in (45.6, 46.5, 47.4, 48.3):
+        lathe('rubber', 54.0, fy + .02, z, [(0, 0), (.33, 0), (.34, .02), (.34, .22), (.33, .24), (.2, .24), (.2, .02), (0, .02)], 18)
     # the door at the foot of the ramp: one bronze panel the game lifts up into the ceiling
     GROUP[0] = 'garage_door'; PIVOT['garage_door'] = ((d0 + d1) / 2, fy, z0)
     slab('bronze', d0 + .05, z0 - .08, d1 - .05, z0 + .02, fy + .02, fy + 3.0)

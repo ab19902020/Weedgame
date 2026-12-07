@@ -107,6 +107,7 @@ export class Estate {
     // the garage's walls (below the lawn: only for what's down there), its door in the ramp's end
     const Gg = L.garage, [d0, d1] = Gg.door;
     this.gwalls = [[Gg.x0, Gg.z0, d0, Gg.z0], [d1, Gg.z0, Gg.x1, Gg.z0], [Gg.x1, Gg.z0, Gg.x1, Gg.z1], [Gg.x1, Gg.z1, Gg.x0, Gg.z1], [Gg.x0, Gg.z1, Gg.x0, Gg.z0]];
+    for (const [a, b, c, d] of L.gblocks || []) this.gwalls.push([a, b, c, b], [c, b, c, d], [c, d, a, d], [a, d, a, b]);   // (v1.6.9) the lounge, the tool chests
     this.posts = [...L.trees.map(([x, z, r]) => [x, z, r]), ...(L.bollards || []).map(([x, z]) => [x, z, 0.14]), ...L.piers.map(([x, z]) => [x, z, 0.75]), [L.court.x, L.court.z, L.court.island + 0.3]];
     this.house = new HouseIndoors(this);
   }

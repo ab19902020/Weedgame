@@ -42,6 +42,7 @@ SPEC = {
     'leaf2':    ((.16, .3, .1), 0, .7, None, 0, None, None),
     'grass':    ((.42, .44, .22), 0, .85, None, 0, None, None),         # (v1.6.9) ornamental grasses, straw-green
     'spray':    ((.85, .93, .97), 0, .05, (.6, .8, .9), .25, None, None),   # (v1.6.9) the fountain's jets
+    'redpaint': ((.55, .04, .04), .3, .3, None, 0, None, None),        # (v1.6.9) the garage's tool chests
     'leaf3':    ((.24, .36, .12), 0, .7, None, 0, None, None),          # (v1.6.9) sunlit leaves, for the crowns' tops
     'yew':      ((.05, .14, .05), 0, .8, None, 0, None, None),
     'box':      ((.09, .2, .07), 0, .8, None, 0, None, None),

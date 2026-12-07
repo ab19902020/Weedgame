@@ -78,6 +78,7 @@ PADS = [
     (-68.0, -27.0, -60.0, -13.0),        # the summer house by the river
 ]
 SUMMER = (-67.0, -25.0, -61.0, -15.0)
+FIREPIT = (-60.0, 20.0)                # (v1.6.9) the fire pit's circle by the river, south of the goal
 # the helipad on the east lawn, north of the avenue: where your own helicopter waits (sonning.js, flight.js)
 HELIPAD = dict(x=100.0, z=-27.0, r=10.0, h=0.12)
 # trees: (x, z, trunk radius, kind, size)
@@ -187,7 +188,10 @@ def solid(x, z, w, d, y0=0.0, h=1.0): SOLIDS.append([round(x, 3), round(z, 3), r
 SHELL = [HALL, NWING, SWING, SPA]
 FENCE = []          # (x0, z0, x1, z1, height, kind): the estate's boundary
 # (v1.6.9) low things outside you walk round, not over: (x0, z0, x1, z1, height): the planters along the front
-BLOCKS = [(7.25, -26.2, 8.15, -6.0, .55), (7.25, 6.0, 8.15, 26.2, .55)]
+BLOCKS = [(7.25, -26.2, 8.15, -6.0, .55), (7.25, 6.0, 8.15, 26.2, .55),
+          (FIREPIT[0] - .9, FIREPIT[1] - .9, FIREPIT[0] + .9, FIREPIT[1] + .9, .5)]   # and the fire bowl
+# (v1.6.9) and in the garage (x0, z0, x1, z1): the lounge's sofa and table, the tool chests
+GBLOCKS = [(54.4, 30.9, 57.6, 34.0), (53.0, 49.7, 57.4, 51.0)]
 
 
 def boundary():
@@ -215,7 +219,7 @@ def estate():
         name=NAME, origin=ORIGIN, y0=Y0, fl=FL, price=PRICE, rect=RECT, apron=APRON, blend=BLEND, edges=EDGES,
         drive=dict(w=DRIVE_W, pts=DRIVE), court=COURT, gate=GATE, piers=PIERS, fence=FENCE,
         ramp=RAMP, garage=GARAGE, bays=BAYS, liftG=LIFT_G, liftH=LIFT_H, door=DOOR, gardenDoor=GARDEN_DOOR,
-        shell=SHELL, blocks=BLOCKS, pads=PADS, summer=SUMMER, helipad=HELIPAD, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
+        shell=SHELL, blocks=BLOCKS, gblocks=GBLOCKS, pads=PADS, summer=SUMMER, helipad=HELIPAD, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
         house=dict(hall=HALL, nwing=NWING, swing=SWING, spa=SPA, ff=FF, ceil=CEIL, top=TOP, stair=STAIR, landing=LANDING,
                    bridge=BRIDGE, walls=WALLS, floors=FLOORS, ceils=CEILS, solids=SOLIDS, pool=POOL, poolFloor=POOL_FLOOR, board=BOARD),
     )
