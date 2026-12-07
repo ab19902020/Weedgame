@@ -21,7 +21,7 @@ function sparkTex() {
   tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-const V = () => new THREE.Vector3();
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export class TaserFx {
   constructor(G) { this.G = G; this.shots = []; }
@@ -163,7 +163,12 @@ export class TaserFx {
   }
   drop(S) {
     S.grp.removeFromParent();
-    S.grp.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+    const materials = new Set();
+    S.grp.traverse(o => {
+      if (!o.isSprite) o.geometry?.dispose?.(); // Sprites share their quad with the rest of the scene.
+      if (o.material) materials.add(o.material);
+    });
+    for (const material of materials) material.dispose();
   }
   clear() { for (const S of this.shots) this.drop(S); this.shots.length = 0; }
 }

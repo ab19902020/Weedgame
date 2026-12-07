@@ -37,7 +37,7 @@ export class Flyovers {
       const rec = { m, hullMeshes, spin: m.getObjectByName('spin'), lights: null };
       if (kind === 'airliner') {
         // nav lights: red port wingtip, green starboard, white strobes and a red beacon (sprites, bright at night)
-        rec.lights = { port: dot(0xff2020, -1, 0.6, -17, 3), star: dot(0x20ff40, -1, 0.6, 17, 3), strobeA: dot(0xffffff, -1.5, 0.6, -17.2, 5), strobeB: dot(0xffffff, -1.5, 0.6, 17.2, 5), beacon: dot(0xff3010, 2, 3.4, 0, 4) };
+        rec.lights = { port: dot(0xff2020, 1, 0.6, 17, 3), star: dot(0x20ff40, 1, 0.6, -17, 3), strobeA: dot(0xffffff, -1.5, 0.6, -17.2, 5), strobeB: dot(0xffffff, -1.5, 0.6, 17.2, 5), beacon: dot(0xff3010, 2, 3.4, 0, 4) };
       } else {
         // the same lights on the wingtips (found from the model's box), smaller
         const b = new THREE.Box3().setFromObject(m), x = (b.min.x + b.max.x) / 2 - 0.5, y = b.min.y + (b.max.y - b.min.y) * 0.38, s = kind === 'jet' ? 1.6 : 1.2;
@@ -98,9 +98,13 @@ export class Flyovers {
       return;
     }
     if (!rec) { this.load('airliner'); return; }
-    // Reading Gaol is the central Reading anchor in readingLandmarks.js. +X is east, +Z south.
-    const heading = 0.08, dx = Math.cos(heading), dz = Math.sin(heading);
-    if (this.service?.hour !== hour) this.service = { kind: 'airliner', hour, x: -6933, z: -2603,
+    // Snap the fictional hourly Woodley service to the game's Bader Way road centreline.
+    if (!this.woodleyCrossing) {
+      const road = this.G.net?.nearest(-2141, -965, 500, edge => /^(the )?bader way$/i.test(this.G.net.roadName(edge)));
+      this.woodleyCrossing = { x: road?.x ?? -2141, z: road?.z ?? -965 };
+    }
+    const heading = -0.10, dx = Math.cos(heading), dz = Math.sin(heading);
+    if (this.service?.hour !== hour) this.service = { kind: 'airliner', hour, ...this.woodleyCrossing,
       y: 920, dx, dz, h: heading, s: 0, roll: 0 };
     this.service.s = offset * KINDS.airliner.speed / 30;
     this.place(this.service, rec, dt);
@@ -110,7 +114,7 @@ export class Flyovers {
     m.visible = true; m.position.set(x, P.y, z);
     // the jet: a barrel of a bank as it passes the middle of its run
     const u = P.s / (K.half * 2), roll = P.kind === 'jet' && P.roll ? P.roll * Math.max(0, Math.sin((u - 0.35) / 0.3 * Math.PI)) * (u > 0.35 && u < 0.65 ? 1 : 0) * 1.2 : 0;
-    m.rotation.set(0, 0, 0); m.rotateY(-P.h); m.rotateX(roll);
+    m.rotation.set(0, 0, 0); m.rotateY(-P.h + (P.kind === 'airliner' ? Math.PI : 0)); m.rotateX(roll);
     if (R.spin) R.spin.rotation.x += dt * 70;
     const n = G.U?.night?.value ?? 0, t = G.time || 0, L = R.lights;
     if (L) { const k = 0.5 + n * 1.5, s0 = L.port.userData.s ??= L.port.scale.x; L.port.material.opacity = L.star.material.opacity = Math.min(1, 0.4 + n); L.port.scale.setScalar(s0 * k); L.star.scale.setScalar(s0 * k);

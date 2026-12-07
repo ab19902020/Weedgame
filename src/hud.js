@@ -149,6 +149,7 @@ export class Hud {
     { const lb = this.el('bTrick').querySelector('b'); I.bindTrick(this.el('bTrick'), b => { lb.textContent = b ? TRICKS[TRICK_LIST[31 - Math.clz32(b)]]?.name || 'Trick' : 'Trick'; }); }
     I.bindPedals(this.el('pGas'), this.el('pBrake')); I.bindArrows(this.el('sLeft'), this.el('sRight'));
     I.bindButton(this.el('bCam'), 'camera'); I.bindButton(this.el('bMap'), 'map'); I.bindButton(this.el('bPhone'), 'phone'); I.bindButton(this.el('bDev'), 'dev');
+    this.el('ammo').onclick = () => this.G.combat?.toggleFireMode();
     this.el('mClose').onclick = () => this.toggleMap(false);
     this.el('mMe').onclick = () => this.atlasUI.locate();
     this.el('mIsland').onclick = () => this.atlasUI.glide(-2000, -1500, Math.max(0.018, Math.min((innerWidth - 48) / 28500, (innerHeight - 170) / 15500)));
@@ -279,9 +280,9 @@ export class Hud {
   }
   updateAmmo() {
     const st = this.G.combat?.status(), el = this.el('ammo');
-    const t = st ? (st.melee ? st.name : st.reloading ? 'Reloading…' : `${st.mag} / ∞`) : '';
+    const t = st ? (st.melee ? st.name : st.reloading ? 'Reloading…' : `${st.mode ? st.mode + ' · ' : ''}${st.mag} / ∞`) : '';
     if (t === this._ammo) return; this._ammo = t;
-    el.hidden = !t; el.textContent = t; el.classList.toggle('empty', !!st && !st.melee && st.mag === 0);
+    el.hidden = !t; el.textContent = t; el.style.pointerEvents = st?.mode ? 'auto' : 'none'; el.title = st?.mode ? 'Change fire mode (Y or aim + RB/R1)' : ''; el.classList.toggle('empty', !!st && !st.melee && st.mag === 0);
   }
   // where the reticle goes this frame. Free aim: the middle of the view, red while it's over someone. Lock-on
   // aiming: on the locked person (brackets), on whoever the crosshair has snapped to (red), or the middle (white)

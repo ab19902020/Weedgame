@@ -183,7 +183,7 @@ export class Controller {
       if (gun && !scoped && ((buttons[L3] && tap(R3)) || (tap(L3) && (buttons[R3] || this.padAim)))) I.pressed.add('special');   // Dead Eye (RDR2)
       else if (!swim && (stickSprint ? tap(X) : tap(L3)) && !scoped && !buttons[R3]) I.pressed.add('crouch');   // (v0.99.5) crouch; running, a slide (parkour.js)
       if (tap(L1)) { I.pressed.add('wheel'); this.wheelPick = null; }
-      if (tap(R1)) I.pressed.add('pickup');
+      if (tap(R1)) I.pressed.add(this.padAim && w?.mode ? 'fireMode' : 'pickup');
       // lock-on aiming (Settings): a flick of the right stick (or R3) moves the lock to the next target. Free aim:
       // the stick just aims
       const rx = axis(2), lockOn = !!G.aimAssist, flick = lockOn && this.padAim && Math.abs(rx) > 0.85 && !this.flicked;

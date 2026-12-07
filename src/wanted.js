@@ -585,8 +585,21 @@ export class Wanted {
       const c = W.car; if (!c || c.dead || Math.hypot(c.x - o.x, c.z - o.z) < 2.5) { o.gone = true; return; }
       this.chase(o, c.x, c.z, 4.2, dt, Math.hypot(c.x - o.x, c.z - o.z) < 20); return;
     }
-    W.route = !car && FC ? FC.route(o, tx, ty, tz) : null;
     const sightLine = d < 60 && this.los(o.x, o.y + 1.6, o.z, tx, ty + 1.2, tz);
+    if (sightLine) {
+      const seen = W.contact ??= {};
+      seen.x = tx; seen.y = ty; seen.z = tz;
+    }
+    const contact = sightLine ? W.contact : W.contact || this.last;
+    if (!sightLine && contact) {
+      const y = contact.y ?? o.y;
+      W.route = !car && FC ? FC.route(o, contact.x, y, contact.z) : null;
+      if (Math.hypot(contact.x - o.x, contact.z - o.z) > 1.4)
+        this.chase(o, contact.x, contact.z, 4.5, dt, false);
+      else { o.speedNow = 0; o.running = false; o.pose = 'idle'; o.heading += dt * 0.85; }
+      return;
+    }
+    W.route = !car && FC ? FC.route(o, tx, ty, tz) : null;
     const armed = this.level >= 5;   // guns at five stars only; below that, Tasers
     const hold = this.hold?.kind;
     // somebody down, giving up, or stopped in a car: go and cuff them
@@ -610,7 +623,7 @@ export class Wanted {
     if (!W.shouted && d < 30) { W.shouted = true; G.hud.banner('Police! Stop!', 'pursuit', 2.5); }
     if (W.route?.how === 'below' && Math.abs(ty - o.y) > 2 && !W.calledUp) { W.calledUp = true; G.hud.banner('“He’s up on the roof!”', 'pursuit', 2.5); }
     // (v1.3.7) right behind him on the same level, and he's running: a slide in at his legs
-    if (FC && d < 2.3 && d > 0.5 && Math.abs(o.y - me.y) < 0.5 && G.time > (W.tackleAt || 0) && (G.brothers.speedNow || 0) > 1.5 && !G.parkour?.s && !G.parkour?.air) {
+    if (sightLine && FC && d < 2.3 && d > 0.5 && Math.abs(o.y - me.y) < 0.5 && G.time > (W.tackleAt || 0) && (G.brothers.speedNow || 0) > 1.5 && !G.parkour?.s && !G.parkour?.air) {
       W.tackleAt = G.time + 3 + Math.random() * 2;
       if (Math.random() < 0.6) { FC.tackle(o, Math.atan2(dz, dx)); return; }
     }
@@ -626,8 +639,8 @@ export class Wanted {
     // (v1.3.7) up to a roof by its ladder, or down off one (footChase.js route): there first
     if (W.route && W.route.how !== 'go' && W.route.how !== 'wall' && W.route.how !== 'below') { tx = W.route.x; tz = W.route.z; line = Math.hypot(tx - o.x, tz - o.z) < 6 || this.los(o.x, o.y + 1, o.z, tx, o.y + 1, tz); }
     const d = Math.hypot(tx - o.x, tz - o.z), close = W.route && W.route.how !== 'go' && W.route.how !== 'wall' && W.route.how !== 'below' ? 2.5 : 6;
-    if (line || d < close || !this.G.walkGraph) { W.path = null; this.move(o, tx - o.x, tz - o.z, sp, dt); return; }
-    if (!W.path || (W.pathT -= dt) <= 0 || Math.hypot(W.goal[0] - tx, W.goal[1] - tz) > 15) {
+    if (line || d < close || !this.G.walkGraph) { W.path = null; W.goal = null; this.move(o, tx - o.x, tz - o.z, sp, dt); return; }
+    if (!W.goal || (W.pathT -= dt) <= 0 || Math.hypot(W.goal[0] - tx, W.goal[1] - tz) > 6) {
       W.pathT = 3; W.goal = [tx, tz]; W.path = this.G.walkGraph.path(o.x, o.z, tx, tz)?.pts || null; W.pi = 1;
       if (!W.path) W.pathT = 1;
     }

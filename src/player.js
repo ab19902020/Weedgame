@@ -62,6 +62,11 @@ export class Brothers {
     // rolls to a stop under you
     if (G.wanted?.holding()) {
       const a = this.actor[this.active], H = G.wanted.hold;
+      // This branch bypasses the normal on-foot camera and must leave scoped/first-person presentation.
+      this.scopeActive = false; this.firstPerson = false; this.cam.aimBlend = 0;
+      a.visible = true;
+      const fov = this.cam.baseFov;
+      if (fov && G.camera.fov !== fov) { G.camera.fov = fov; G.camera.updateProjectionMatrix(); }
       this.speedNow = 0; a.speed = 0; a.running = false; a.t += dt;
       if (veh) {
         G.carDyn.drive(veh, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 });
