@@ -69,3 +69,30 @@ test('blunt, blade and ground strikes emit bounded sprays at distinct contact he
   assert.ok(stamp.w.at.y < left.w.at.y && left.w.at.y < jab.w.at.y);
   assert.ok(left.w.d.z < 0 && right.w.d.z > 0);
 });
+
+test('limb hits use the struck side, detach once and leave the other leg hittable', () => {
+  for (const officer of [false, true]) {
+    const ped = {x:0,y:0,z:0,heading:0,officer};
+    const tiles = {ground:()=>0,insideBuilding:()=>false};
+    const combat = {G:{peds:{list:[ped]},traffic:{list:[]},tiles}};
+    const trace = z => Combat.prototype.trace.call(combat,new Vector3(-2,0.3,z),direction,10,0);
+    const {gore} = effects();
+    let pieces = 0;
+    gore.fragment = () => pieces++;
+    const left = trace(-0.106);
+    assert.equal(left.zone,'leg');
+    const impact = {...left, distance:2, weapon:weapons.pistol};
+    for (let i=0;i<4;i++) gore.bullet(ped,point,direction,impact);
+    assert.equal(pieces,1);
+    assert.equal(ped.lostLimbs,left.limbBit);
+    assert.equal(trace(-0.106).kind,'none');
+    assert.equal(trace(0.106).zone,'leg');
+    assert.equal(ped.bleeders.length,1);
+    const drops=[];
+    gore.drop=(...args)=>drops.push(args);
+    gore.bleed(ped,0.1);
+    assert.ok(drops.every(([x,y,z])=>y===0.5 && z<0));
+    assert.equal(drops.length,3);
+    assert.equal(gore.bleed(ped,3),false);
+  }
+});

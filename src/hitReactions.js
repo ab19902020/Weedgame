@@ -112,11 +112,13 @@ export function reactionPose(R, out = {}) {
       const lie = R.lie ?? 1.2, down = ease((t - 0.04) / 0.22), up = ease((t - lie) / 0.6), k = down * (1 - up);
       out.kneel = k; out.kSide = R.side || 1; out.spine = -0.35 * k + 0.2 * pulse(t, 0.04, 0.15); out.head = 0.25 * pulse(t, 0.05, 0.2) - 0.15 * k;
       out.arms = -0.5 * k; out.drop = 0.45 * k;
+      out.twist = (R.side || 1) * 0.24 * pulse(t, 0.075, 0.35);
+      out.armsOut = 0.32 * pulse(t - 0.045, 0.08, 0.28);
       break;
     }
     case 'shotSpin': {
       const k = pulse(t, 0.05, 0.32) * s;
-      out.twist = 1.0 * k * (R.side || 1); out.armSide = R.side || 1; out.armFling = 1.3 * k; out.spine = 0.18 * k; out.head = 0.3 * k; out.knees = 0.15 * k;
+      out.twist = 1.0 * k * (R.side || 1); out.armSide = R.side || 1; out.armFling = 1.3 * pulse(t, 0.035, 0.23) * s; out.spine = 0.18 * k; out.head = 0.3 * pulse(t - 0.035, 0.055, 0.31) * s; out.knees = 0.15 * k;
       break;
     }
   }

@@ -520,6 +520,11 @@ export function crowdMaterial(tex = null) {
     const tw1 = isArm.mul(aTw).mul(side.negate()).mul(w1);
     const th2 = sel(isArm.greaterThan(0.5), aElb.negate(), knee).mul(w2);
     const th3 = sel(isArm.greaterThan(0.5), float(-0.08), ankle.negate()).mul(w3);
+    // Bits 13–16 are the two sleeves and two shins, in model-space side order.
+    const sleeve = isArm.mul(sel(side.greaterThan(0), bit(acc,13), bit(acc,14)));
+    const shin = isLeg.mul(sel(side.greaterThan(0), bit(acc,15), bit(acc,16)));
+    p = mix(p, J1, sleeve.mul(smoothstep(-0.08, 0.06, s)));
+    p = mix(p, J2, shin.mul(smoothstep(0.92, 1.04, s)));
     p = about(p, J3, rotX, th3); n = rotX(n, th3);
     p = about(p, J2, rotX, th2); n = rotX(n, th2);
     p = about(p, J1, rotX, th1); n = rotX(n, th1);
@@ -821,7 +826,7 @@ function packExtras(L, a, reacting, out, o) {
     if (L.denim) acc |= ACC.denim;
   }
   const istyle = reacting || a.hiVis && (L.idle === 3) ? 0 : (L.idle ?? 0);
-  out[o] = acc | (a.headLost ? 4096 : 0); out[o + 1] = L._acc ?? (L._acc = L.top2 ?? ACCENTS[0]); out[o + 2] = istyle * 16 + (L.swing ?? 4) + (L.stoop ? 128 : 0);
+  out[o] = acc | (a.headLost ? 4096 : 0) | ((a.lostLimbs || 0) << 13); out[o + 1] = L._acc ?? (L._acc = L.top2 ?? ACCENTS[0]); out[o + 2] = istyle * 16 + (L.swing ?? 4) + (L.stoop ? 128 : 0);
 }
 const legDrop = (hips, knees) => Math.max(0, 0.845 - (0.425 * Math.cos(hips) + 0.42 * Math.cos(hips - knees)));
 
@@ -1057,9 +1062,15 @@ export function writeCrowdMember(S, i, a, citizen = false) {
       }
     }
   }
+  if (a.crawling && !a.dead && !a.carried) {
+    const pull = Math.sin(a.phase || 0);
+    fall = 0.96; fyaw = 0; pose = 0; run = 0; amp = 0.62;
+    hp = 0.1; kn = 0.18; rHd = -0.3; flail = 0.2;
+    rTw = pull * 0.13; rS = pull * 0.08;
+  }
   const P0 = S.iPos.array, A = S.iAnim.array, C = S.iCol.array, X = S.iExt.array, R1 = S.iR1.array, R2 = S.iR2.array, R3 = S.iR3.array;
   P0[o] = a.x; P0[o + 1] = a.y; P0[o + 2] = a.z; P0[o + 3] = hd;
-  A[o] = a.gaitPhase ?? a.phase ?? 0; A[o + 1] = amp + run; A[o + 2] = pose; A[o + 3] = pose === 8 ? brace : (a.t || 0) % 1000;
+  A[o] = a.crawling ? a.phase : a.gaitPhase ?? a.phase ?? 0; A[o + 1] = amp + run; A[o + 2] = pose; A[o + 3] = pose === 8 ? brace : (a.t || 0) % 1000;
   if (!L._pk || L._pkTop !== L.top || L._pkLegs !== L.legs) { L._pk = [L.skin ?? SKINS[0], L.top ?? TOPS[0], L.legs ?? LEGS[0], L.hair ?? HAIRS[0]]; L._pkTop = L.top; L._pkLegs = L.legs; }
   const pk = L._pk; C[o] = pk[0]; C[o + 1] = pk[1]; C[o + 2] = pk[2]; C[o + 3] = pk[3];
   packStyle(L, a, S.iSty.array, o);
