@@ -16,6 +16,7 @@ export const CATS = [
   { key: 'races', label: 'Street races', icon: 'race', pri: 80, minS: 0, label0: 0.03 },
   { key: 'casino', label: 'Casino', icon: 'casino', pri: 78, minS: 0, label0: 0.03 },
   { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
+  { key: 'grow', label: 'Grow houses & buyers', icon: 'grow', pri: 76, minS: 0, label0: 0.03 },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
   { key: 'dealers', label: 'Car dealers', icon: 'dealer', pri: 70, minS: 0, label0: 0.04 },
   { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
@@ -96,6 +97,8 @@ export function staticBlips(G) {
   for (const l of G.fishing?.index || []) add({ id: 'lake' + (l.id ?? l.name), cat: 'fishing', icon: 'fish', x: l.peg1?.x ?? l.x, z: l.peg1?.z ?? l.z, name: l.name, sub: where('Fishing lake', l.place) });
   for (const y of COASTAL_YARDS) add({ id: 'port' + y.id, cat: 'port', icon: 'port', x: y.cx, z: y.cz, name: y.name, sub: 'Container port · the ship, the cranes and the container yard', big: true });
   for (const b of COASTAL_BEACHES) add({ id: 'beach' + b.name, cat: 'beaches', icon: 'beach', x: b.x, z: b.z, name: b.name, sub: 'Sandy beach', big: true });
+  // (v1.6.6) the grow houses the drone's thermal camera has found, and the buyers (growHouses.js)
+  for (const b of G.grow?.blips?.() || []) add(b);
   for (const f of FARMS) add({ id: 'farm' + f[0], cat: 'farms', icon: 'farm', x: f[1], z: f[2], name: f[0] + ' Farm', sub: 'Farm · a backhoe in the yard' });
   return out;
 }

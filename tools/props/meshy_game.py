@@ -1,7 +1,8 @@
 # Makes a Meshy text-to-3D model game ready (v1.1.4): the boards, the dirt bikes and the skatepark's pieces.
 #   /path/to/blender-python tools/props/meshy_game.py -- <kind> <src.glb> <out.glb> <sx> <sy> <sz> <tris> <tex> [field.json]
 # kind: board (a skate or surf board), bike (a dirt bike: its wheels split off to spin), park (a skatepark piece: its
-# riding surface sampled into a height field). sx sy sz: the size wanted in metres (length, width, height; 0 = keep the
+# riding surface sampled into a height field), prop (kept as it stands, scaled evenly to the height sz: the weed plant
+# and the bag, v1.6.6). sx sy sz: the size wanted in metres (length, width, height; 0 = keep the
 # proportions from the length). tris: the triangle budget. tex: the base colour's size (the normal and the
 # metal-rough maps go to half).
 # Out: +Y up, the model facing +Z (the game turns it to +X), sat on y = 0, centred on x and z.
@@ -31,7 +32,7 @@ def bounds():
     return lo, hi
 lo, hi = bounds()
 # the long axis along X (Meshy's); boards and bikes face -X (the bars, the nose): turn so the front is -Y (glTF +Z)
-if (hi.y - lo.y) > (hi.x - lo.x) * 1.05 and kind != 'park':
+if (hi.y - lo.y) > (hi.x - lo.x) * 1.05 and kind not in ('park', 'prop'):
     me.transform(Matrix.Rotation(math.radians(90), 4, 'Z')); lo, hi = bounds()
 if kind == 'bike':
     # which end has the bars: the highest points of the model are the handlebar ends
@@ -47,9 +48,9 @@ elif kind == 'board':
     if os.environ.get('ROLL'): me.transform(Matrix.Rotation(math.radians(float(os.environ['ROLL'])), 4, 'Y'))
 lo, hi = bounds()
 size = hi - lo
-k = sx / size.y if kind != 'park' else 1   # (turned: the length is along Y now)
+k = (sz / size.z if kind == 'prop' else sx / size.y) if kind != 'park' else 1   # (turned: the length is along Y now)
 S = Vector((k, k, k)) if kind != 'park' else Vector((sx / size.x if sx else 1, sy / size.y if sy else 1, sz / size.z if sz else 1))
-if kind != 'park':
+if kind not in ('park', 'prop'):
     if sy: S.x = sy / size.x
     if sz: S.z = sz / size.z
 me.transform(Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z))))

@@ -648,6 +648,10 @@ const MARKERS = {
   casino: ['#976339','M3 6l4 4 5-7 5 7 4-4-3 12H6z M6 21h12'],
   kart: ['#d12b6a', 'M4 15h3l2-4h5l1 2h4l1 2v2H4z M10 11l1-3h2 M6.5 18.5a1.6 1.6 0 1 0 .1 0z M17.5 18.5a1.6 1.6 0 1 0 .1 0z'],
   farm: ['#7b6a2c', 'M3 11l4-5h10l4 5 M5 10v10h14V10 M9 20v-6h6v6 M9 14l6 6 M15 14l-6 6'],
+  // (v1.6.6) a grow house found from the air (a leaf), one stripped bare, and the buyer (a bag)
+  grow: ['#3f9a3a', 'M12 21v-6 M12 15Q11 8 12 3q1 5 0 12 M12 15Q6 12 4 7q5 1 8 8 M12 15q6-3 8-8-5 1-8 8 M12 16q-5 0-8-3 4-1 8 3 M12 16q5 0 8-3-4-1-8 3'],
+  growcut: ['#7a7f73', 'M12 21v-6 M12 15Q11 8 12 3q1 5 0 12 M5 5l14 14'],
+  buyer: ['#2f8f5a', 'M5 9h14l-1.5 11h-11z M9 9V7a3 3 0 0 1 6 0v2 M12 12v5 M10 14h4'],
 };
 const paths = new Map();
 export function siteIcon(c, x, y, kind, radius, rotation = 0, accent) {

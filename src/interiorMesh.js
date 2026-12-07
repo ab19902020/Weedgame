@@ -988,6 +988,23 @@ const ITEM = {
   wardrobe: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col); gb.box('plain', f, -0.003, 0.003, it.d / 2, it.d / 2 + 0.003, 0.05, it.h - 0.05, shadeK(it.col, 0.6)); for (const u of [-0.06, 0.06]) gb.box('plain', f, u - 0.01, u + 0.01, it.d / 2, it.d / 2 + 0.03, 0.9, 1.2, 0x9a9a98); },
   drawers: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col); for (let k = 1; k < 4; k++) gb.box('plain', f, -it.w / 2 + 0.02, it.w / 2 - 0.02, it.d / 2, it.d / 2 + 0.003, k * it.h / 4 - 0.005, k * it.h / 4 + 0.005, shadeK(it.col, 0.6)); },
   clothes: (gb, it, f) => { for (let k = 0; k < 6; k++) gb.box('plain', f, -0.4 + k * 0.13, -0.15 + k * 0.13, -0.25 + (k % 2) * 0.1, 0.1 + (k % 2) * 0.1, k * 0.03, k * 0.03 + 0.05, [0x2c3e50, 0x7f8c8d, 0x8e2b2b, 0x1c1c1c, 0x34495e, 0x95a5a6][k]); },
+  // (v1.6.6) a cannabis grow (interiorPlan.js growRoom): the plants themselves are growHouses.js's (they can be cut
+  // down), the pot under each is part of its model; the kit is drawn here
+  weedpot: () => {},
+  growlight: (gb, it, f) => {
+    const w = it.w / 2, d = it.d / 2, drop = it.drop || 0.3;
+    gb.box('plain', f, -w, w, -d, d, 0.02, 0.06, 0x1d1f22);                                      // the panel's housing
+    gb.box('glow', f, -w + 0.04, w - 0.04, -d + 0.04, d - 0.04, 0.0, 0.02, 0xffd6f4, { flat: 2.2 });   // the diodes, pink-white
+    for (const sx of [-1, 1]) gb.box('plain', f, sx * (w - 0.08) - 0.004, sx * (w - 0.08) + 0.004, -0.004, 0.004, 0.06, 0.06 + drop, 0x111111);   // the hangers
+  },
+  carbonfilter: (gb, it, f) => {
+    gb.cyl('plain', f, 0, 0, 0.15, 0, it.h * 0.7, 0x2b2d2f, 12); gb.cyl('plain', f, 0, 0, 0.13, it.h * 0.7, it.h, 0x4a4d50, 12);
+    gb.box('plain', f, -0.05, 0.05, -0.05, 0.05, it.h, it.h + 0.5, 0xb9bcbf);                   // the ducting up to the ceiling
+  },
+  growkit: (gb, it, f) => {
+    gb.box('plain', f, -0.22, -0.02, -0.1, 0.1, 0, 0.26, 0x2f7d3a); gb.box('plain', f, -0.18, -0.06, -0.03, 0.03, 0.26, 0.31, 0x1f4f26);   // a watering can (its body, the cap)
+    gb.box('plain', f, 0.02, 0.24, -0.12, 0.12, 0, 0.3, 0x1c1c1c); gb.box('plain', f, 0.04, 0.22, -0.1, 0.1, 0.3, 0.32, 0x5a3d2a);          // a sack of compost
+  },
   growtent: (gb, it, f) => {
     const w = it.w, d = it.d, h = it.h;
     gb.box('plain', f, -w / 2, w / 2, -d / 2, d / 2, 0, h, 0x1c1c1c, { skip: 'f' });

@@ -18,22 +18,16 @@ are used as the owner's assets.
 | `Nissan_GT-R_maya7.zip`, `nissan_gtr_max8.zip`, `car1.max` | Nissan GT-R, a car | no: Maya and 3ds Max scenes only |
 | `Audi_R8_Textures.zip` | Audi R8 textures | no: textures without the model |
 | `MotorcycleKawasakiNinjaN211115.obj`, `Bike.fbx` | Kawasaki Ninja, a bicycle | no: the two-wheelers are drawn with their riders |
-| `canter.rar` | Mitsubishi Fuso Canter box truck (OBJ, no materials) | v0.95: the cab and chassis of the armoured cash truck `cashtruck` (tools/vehicles/bake-trucks.sh) |
-| `Bentley_Mulsanne.fbx`, `Bentley_Mulsanne_Textures.zip` | Bentley Mulsanne and its textures (diffuse, body mask, roughness) | v0.95: `bentley` |
-| `box_truck_fbx.zip` | a cutaway box truck (FBX, no textures) | not yet |
-| `meshy-hq/orange_super.glb` (supplied as `Orange_McLaren_Supercar_Meshy_AI.glb`) | an orange McLaren-style supercar made with Meshy AI (one mesh, one PBR material, about 734k vertices, exported at about 1.9 m long) | v1.3.6: `orange_super`, the Orange supercar (tools/vehicles/bake-meshy-cars.sh: scaled to 4.55 m, wheels cut for the game's own, brought down to 60,000 and 6,000 triangles, its windows and pale tail lamps found, the tail lamps tinted red) |
 
 ## characters/
 
 | File | What it is | In the game |
 |---|---|---|
-| `man_in_jacket_3d_model.glb`, `man_in_tracksuit_3d_model1.glb` | Cal and Leon (Tripo) | Cal: `www/characters/cal.glb`; v1.3.8: the tracksuit model's climb, jump down and flip on Cal's rig (`tools/characters/tripo_to_cal.py`) as `climb_up`, `jump_down`, `flip_front` |
+| `man_in_jacket_3d_model.glb`, `man_in_tracksuit_3d_model1.glb` | Cal and Leon (Tripo) | Cal: `www/characters/cal.glb` |
 | `Base_Man_Rig_4.1_ver01.fbx`, `Base_Man_Rig_3.3_ver01.blend`, `Base_Man_Rig_4.2_ver01.blend` | a plain rigged base man (about 1,000 vertices) | no: the game's people are more detailed |
 | `D3D-LoPolyPeopleVol1-Sample-*.zip` | a low-poly person (Maya, 3ds Max/V-Ray and Atlo scenes) | no: no format outside those programs |
 | `Demon.fbx` | a monster creature | no: nothing in a Berkshire town for it |
 | `rat.rar` | a rat (a static 212-vertex mesh) | no: the game's rats (wildlife) are animated and already more detailed |
-| `meshy-anims/crimson_wings_20261205_animate.glb` | The project owner's upload (5 Dec 2026): Cal made in their Meshy account with 20 library clips, Mixamo bone names | v1.3.8: `wall_run`, `drop_wall`, `climb_down`, `ladder_on`, `hurdle`, `hurdle_quick` on Cal and the police (tools/characters/tripo_to_cal.py, add-meshy-clip.mjs, fight_retarget.py ... chase) |
-| `meshy-anims/ladder_climb.glb` | Meshy's animation library "Ladder Climb Loop" (action 438) on Cal's Meshy rig, bought v1.3.7 (3 credits) | v1.3.7: Cal's and the police's `ladder` clip (tools/characters/add-meshy-clip.mjs, then fight_retarget.py ... chase) |
 
 ## furniture/
 
@@ -48,18 +42,6 @@ upholstery colour, the leather chair in one home in three, the Cozy coffee table
 tools/interiors/bin_blender.py). `Campfire_FBX.zip` (a campfire, with an animated version): not yet (nowhere in the
 map has a fire). `Basketball_Post.max.zip`: 3ds Max only, not used.
 
-Sent with v0.87 (not in the game yet):
-
-| File | What it is | In the game |
-|---|---|---|
-| `londonpostbox2.fbx` | a London pillar box | not yet (the streets' pillar boxes are drawn by the tile worker) |
-| `British-bus-stop_E0FDEC2B.FBX` | a British bus stop | not yet (bus stops use the supplied kit's shelters and flags) |
-| `bin_v009_LP.fbx` | a low-poly bin | not yet |
-| `3d-model.fbx.zip` | a 3ds Max scene with wooden blinds, blue mesh fencing and metal (a building / shopfront piece); its textures weren't included | not yet: needs its textures |
-| `3d-model.fbx_1.zip` | a 3ds Max scene, not yet identified (no texture names in the file) | not yet |
-| `3d-model.fbx_2.zip` | an aircraft with propeller blades and hub, airline livery (oneworld, Spanish flag); textures not included | not yet: needs its textures |
-| `Fbx_2.rar` | a RAR of FBX files (not unpacked: no RAR tool in the build environment) | not yet |
-
 ## audio/
 
 `free-racing-sounds-audio.zip`, `free-vehicles-sounds-audio.zip` (moneywithjj on itch.io; royalty-free, may be
@@ -67,3 +49,13 @@ committed to a project's repository; their notes say they were made with ElevenL
 `www/sfx/pack/*.ogg` (mono Vorbis): ignition, a failed start, stall, quick rev, handbrake, tyre screech, heavy
 collision, wet road and gravel loops, petrol station ambience, trackside crowd, wrong way, position lost, a door, a
 horn. Not used: the garage roller door.
+
+## weed/
+
+Meshy AI models (textured GLB, three embedded JPEG maps each, no animation, no rig). Both were far too dense for the
+phone as they came: `tools/props/meshy_game.py prop` decimated them and shrank their textures into `www/props/weed/` (v1.6.6).
+
+| File | What it is | In the game |
+|---|---|---|
+| `Meshy_AI_marihuana_celá_rostlina_i_s_květy_výška_20260829_texture.glb` | a whole cannabis plant in flower (about 1.9 m tall as exported, 1.9 million triangles, 92 MB) | `www/props/weed/plant.glb` (1.5 m, 3,200 triangles, 0.3 MB): the plants in the grow houses (`src/growHouses.js`) |
+| `Meshy_AI_Sealed_Harvest_20261116_texture.glb` | "Sealed Harvest", a sealed package of product (about 1.9 × 0.6 × 1.5 units as exported, 683,000 triangles, 43 MB) | `www/props/weed/bag.glb` (0.7 m, 1,500 triangles, 0.1 MB): the bags you cut and carry to sell |

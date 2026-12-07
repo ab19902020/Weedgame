@@ -18,6 +18,7 @@ import { BankJobs } from './bankJobs.js';
 import { Shopping } from './shopping.js';
 import { HomeLife } from './homeLife.js';
 import { IndoorHurt } from './indoorHurt.js';
+import { markGrowSites } from './growSites.js';
 // (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
 // site still copies and saves as it did)
 export function lazyPlan(s) {
@@ -92,6 +93,7 @@ export class Interiors {
   }
   load(sites) {
     this.sites = []; this.byId.clear();
+    markGrowSites(sites);   // (v1.6.6) thirty of the houses are cannabis grows (growSites.js), before their plans are made
     for (const s of sites) this._registerSite(s);
     for (const s of this._pendingExtra) this._registerSite(s);
     this._pendingExtra.length = 0;
@@ -208,6 +210,7 @@ export class Interiors {
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.prison) { const pr = this.G.prison?.prompt(IN, me); if (pr) this.prompt = pr; }   // (v0.95: HMP Shinfield, prison.js)
+        else if (IN.site.grow && this.G.grow?.prompt(IN, me)) this.prompt = this.G.grow.prompt(IN, me);   // (v1.6.6: cut, bag up: growHouses.js)
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
         else if (IN.site.kind === 'gadget' || IN.site.kind === 'mall') { const pr = this.G.techShop?.prompt(IN, me); if (pr) this.prompt = pr; }
@@ -215,7 +218,7 @@ export class Interiors {
         let best = null, bd = 2.3;
         for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
-        const atm = G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
+        const atm = G.grow?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
         if (atm) this.prompt = { ...atm, d: 0 };
         else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
@@ -278,6 +281,7 @@ export class Interiors {
   peopleOf(b) {
     const k = b.site.kind;
     if (k === 'casino') return b.people();
+    if (b.site.grow) return this.G.grow?.people(b) || [];   // (v1.6.6: the one tending the plants)
     return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
   }
   // (v1.4.8) made once a frame into the same list (it was read several times a frame, a new filtered array each time)
@@ -399,7 +403,7 @@ export class Interiors {
     if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
+    if (this.G.grow?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

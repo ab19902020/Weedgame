@@ -7,6 +7,7 @@
 import { STYLE } from './food.js';
 import { siteBrand } from './brands.js';
 import { parody } from './brandParody.js';
+import { plantSpots } from './growSites.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
 const pick = (R, a) => a[Math.floor(R() * a.length) % a.length];
@@ -436,6 +437,7 @@ function house(P, s) {
     P.door(f, 'landing2', 'bed2', { at: (yh + yb) / 2 });
   }
   void land;
+  if (s.grow) growDress(P, f);
   P.finish();
   furnishHouse(P, s);
 }
@@ -501,10 +503,11 @@ function furnishHouse(P, s) {
   // the nicer houses: a dado rail in the hall, the living and dining rooms
   if (!trap && (nice || P.R() < 0.4)) for (const r of [H, L, Dn]) if (r) r.dado = true;
   // pictures on the walls (not in the trap house)
-  if (!trap) for (const r of [L, H, Dn, ...f.rooms.filter(q => /^bed/.test(q.name))]) if (r) for (let k = 0; k < (r === L ? 2 : 1); k++) wallItem(P, r.lv ? f : g, r, pick(R, sides), 'picture', 0.5 + R() * 0.5, 0.04, 0.4 + R() * 0.35, { base: 1.35, solid: false, tall: true, seed: Math.floor(R() * 16), col: pick(R, [0x2a2a2a, 0xc9b26a, 0xf2f1ec, 0x8a6a4a]) });
+  if (!trap) for (const r of [L, H, Dn, ...f.rooms.filter(q => /^bed/.test(q.name) && !s.grow)]) if (r) for (let k = 0; k < (r === L ? 2 : 1); k++) wallItem(P, r.lv ? f : g, r, pick(R, sides), 'picture', 0.5 + R() * 0.5, 0.04, 0.4 + R() * 0.35, { base: 1.35, solid: false, tall: true, seed: Math.floor(R() * 16), col: pick(R, [0x2a2a2a, 0xc9b26a, 0xf2f1ec, 0x8a6a4a]) });
   // upstairs: beds (a mattress on the floor in the trap house), wardrobes, bedside tables; the bathroom suite
   for (const r of f.rooms) {
     if (/^bed/.test(r.name)) {
+      if (s.grow) { growRoom(P, f, r); continue; }
       const big = (r.x1 - r.x0) * (r.y1 - r.y0) > 9;
       const duvet = trap ? pick(R, [0x6f6a62, 0x4f5a6e]) : pick(R, DUVET);
       const bedSide = (r.x1 - r.x0) > (r.y1 - r.y0) ? (r.y0 < 0.01 ? 'y1' : 'y0') : (r.x0 < 0.01 ? 'x0' : 'x1');
@@ -535,6 +538,38 @@ function furnishHouse(P, s) {
   }
 }
 
+// ------------------------------------------------------------------ (v1.6.6) a cannabis grow (growSites.js)
+// the bedrooms on the grow floor: reflective sheeting on the walls, black plastic on the floor, the windows foiled over
+// (no light gets out, but the heat does: the drone's thermal camera sees it), set before the walls are made
+function growDress(P, lv) {
+  for (const r of lv.rooms) if (/^bed/.test(r.name)) { r.cover = 'foil'; r.wall = ['metal', 0xdcdfe2]; r.floor = ['tile', 0x262826]; r.grow = true; r.light = 1.25; }
+}
+// the doorway into a room (the middle of the opening, on the room's edge), once the walls are made
+export function doorOf(P, lv, r) {
+  for (const w of lv.walls) {
+    if (w.outer || !w.rooms.includes(r)) continue;
+    const o = w.open.find(q => q.kind === 'door' || q.kind === 'arch'); if (!o) continue;
+    const u = (o.a + o.b) / 2;
+    return w.o === 'h' ? [u, w.c] : [w.c, u];
+  }
+  return null;
+}
+// a grow room: plants in pots in rows (drawn and cut down by growHouses.js), LED panels over them hung from the
+// ceiling, an extractor fan and carbon filter in a corner, a trailing extension lead, a timer, a watering can
+function growRoom(P, lv, r) {
+  const R = P.R, door = doorOf(P, lv, r), L = P.levels[lv.i];
+  const spots = plantSpots(r, door);
+  for (const [x, y] of spots) P.add(lv, 'weedpot', x, y, 0.5, 0.5, 0.4, { solid: false, plant: true, turn: R() * 6.283, size: 0.82 + R() * 0.2 });
+  const top = L.ceil;
+  // the lights: a panel for every couple of plants, in rows, a little under the ceiling
+  for (let x = r.x0 + 0.75; x < r.x1 - 0.4; x += 1.3) for (let y = r.y0 + 0.75; y < r.y1 - 0.4; y += 1.3)
+    P.add(lv, 'growlight', x, y, 1.0, 0.55, 0.06, { base: top - 0.42, solid: false, drop: 0.36 });
+  const corner = [door && door[0] - r.x0 < (r.x1 - r.x0) / 2 ? r.x1 - 0.32 : r.x0 + 0.32, door && door[1] - r.y0 < (r.y1 - r.y0) / 2 ? r.y1 - 0.32 : r.y0 + 0.32];
+  P.add(lv, 'carbonfilter', corner[0], corner[1], 0.32, 0.32, 0.75, { base: top - 1.0, solid: false });
+  P.add(lv, 'growkit', door ? (door[0] + (r.x0 + r.x1) / 2) / 2 : (r.x0 + r.x1) / 2, door ? (door[1] + (r.y0 + r.y1) / 2) / 2 : (r.y0 + r.y1) / 2, 0.5, 0.3, 0.3, { solid: false, rot: R() * 6.283 });
+  r.plants = spots.length;
+}
+
 // ------------------------------------------------------------------ a bungalow (one floor, a corridor down the middle)
 function bungalow(P, s) {
   const R = P.R, { W, D, fh } = P;
@@ -555,6 +590,7 @@ function bungalow(P, s) {
   P.room(g, 'bed2', cx1, yb1 + 2.0, W, D, { floor: ['carpet', pick(R, CARPET)], wall: ['plaster', pick(R, Object.values(PAINT))] });
   for (const [r, at] of [['living', yl - 0.8], ['kitchen', yl + 0.8], ['bed1', yb1 - 0.6], ['bath', yb1 + 1.0], ['bed2', yb1 + 2.6]]) P.door(g, 'corridor', r, { at });
   P.door(g, 'living', 'kitchen', { at: cx0 / 2 });
+  if (s.grow) growDress(P, g);
   P.finish();
   // the same furnishing as a house, all on one floor
   const L = P.find(g, 'living'), K = P.find(g, 'kitchen');
@@ -575,6 +611,7 @@ function bungalow(P, s) {
   kitchenItem(P, g, K, 'x0', 'fridge', 0.62, 0.65, 1.8, { tall: true, col: 0xe9e7e0, at: 0.9 });
   const [tx, ty] = mid(K); P.add(g, 'table', tx, ty - 0.2, 1.1, 0.8, 0.75, { col: pick(R, [0x8a6a4a, 0xd8c29a]), chairs: 2, chairCol: pick(R, [0x3b3b3b, 0xd8c29a]) });
   for (const r of g.rooms) if (/^bed/.test(r.name)) {
+    if (s.grow) { growRoom(P, g, r); continue; }
     const big = r.name === 'bed1';
     const b = wallItem(P, g, r, 'x1', big ? 'bed2' : 'bed1', big ? 1.5 : 0.95, 2.05, 0.55, { col: pick(R, DUVET), frame: pick(R, [0x8a6a4a, 0xe9e4da, 0x55585c]) });
     if (b) { for (const sgn of [-1, 1]) { const by = b.y + sgn * (b.w / 2 + 0.3); if (by > r.y0 + 0.25 && by < r.y1 - 0.25) P.add(g, 'bedside', b.x + (b.d / 2 - 0.25), by, 0.45, 0.4, 0.5, { rot: b.rot, col: b.frame }); } P.add(g, 'rug', (r.x0 + r.x1) / 2 - 0.3, (r.y0 + r.y1) / 2, 1.2, b.w + 0.6, 0.01, { col: pick(R, [0xd8cfc0, 0x7d8c9c, 0xb8a68a]), solid: false }); }

@@ -46,6 +46,7 @@ import { SkyFx } from './skyFx.js';
 import { loading } from './loading.js';
 import { Landmarks } from './landmarks.js';
 import { Interiors } from './interiors.js';
+import { GrowHouses } from './growHouses.js';
 import { CoastalResorts } from './coastalResorts.js';
 import { COASTAL_SITES, COASTAL_YARDS } from './island.js';
 import { Port } from './port.js';
@@ -240,6 +241,7 @@ G.dealers = new Dealers(G);       // (v1.3.4) the car dealerships: prestige show
 G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-outs, the landing gauge, rumble, dust and roost (mxFx.js)
 G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
+G.grow = new GrowHouses(G);       // (v1.6.6) the cannabis grows: found by the drone's thermal camera, cut, bagged, sold (growHouses.js)
 G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
 G.port = new Port(G);   // (v1.5.2) North Bay Container Port: the quay, the ship, cranes and the container maze (port.js)
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || G.atmos.sheltered(x, y, z);
@@ -564,6 +566,7 @@ function step(dt, render) {
   if (!inRace) {
     G.landmarks.update();
     G.interiors.update(dt);
+    G.grow.update(dt); G.grow.hud();
     G.coastalResorts?.update(G.camera.position, me);
     G.port?.update(G.camera.position);
     G.techShop.update(dt);
@@ -593,6 +596,7 @@ function step(dt, render) {
   // (v1.4.8) one list, refilled each frame: it was a new array built from seven spreads every frame
   const actors = _actors; actors.length = 0; actors.push(B.actor[B.active]);
   pushAll(actors, G.transit.people); pushAll(actors, G.neighbourhood.actors); pushAll(actors, G.emergency.actors); pushAll(actors, G.cashVans.actors); pushAll(actors, G.interiors.people);
+  for (const a of G.grow.actors) if (Math.abs(a.x - me.x) < 160 && Math.abs(a.z - me.z) < 160) actors.push(a);   // (the buyers)
   if (G.prison.group.visible) pushAll(actors, G.prison.people);
   const rigs = G.people.rigs;
   // (v1.2.8) behind the loading screen, one of each street character stands in front of the camera for a few frames,
