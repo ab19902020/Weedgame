@@ -20,8 +20,8 @@ export class Brothers {
     this.G = G;
     this.b = saved?.brothers?.length ? [saved.brothers[0]] : [{ ...CAL, x: 0, y: 0, z: 0, heading: 0, vehicle: null }];
     this.active = 0;
-    this.cam = { yaw: saved?.camYaw ?? 0, pitch: 0.28, dist: 4.4, x: 0, y: 0, z: 0, lastUser: -10, fade: 0, foot: 0, car: 0, cine: null };
-    try { const m = JSON.parse(localStorage.getItem('greenCounty.camModes') || '{}'); this.cam.foot = m.foot | 0; this.cam.car = m.car | 0; } catch (e) { /* storage blocked */ }
+    this.cam = { yaw: saved?.camYaw ?? 0, pitch: 0.28, dist: 4.4, x: 0, y: 0, z: 0, lastUser: -10, fade: 0, foot: 0, car: 0, air: 0, cine: null };
+    try { const m = JSON.parse(localStorage.getItem('greenCounty.camModes') || '{}'); this.cam.foot = m.foot | 0; this.cam.car = m.car | 0; this.cam.air = m.air | 0; } catch (e) { /* storage blocked */ }
     this.actor = [{ id: 'brother0', x: 0, y: 0, z: 0, heading: 0, speed: 0, phase: 0, look: this.lookFor(), visible: true, t: 0 }];
     this.vel = { x: 0, z: 0 };
     this.notice = null;
@@ -415,7 +415,7 @@ export class Brothers {
     const c = this.cam, names = inCar ? Brothers.CAR_MODES : Brothers.FOOT_MODES;
     if (inCar) c.car = (c.car + 1) % names.length; else c.foot = (c.foot + 1) % names.length;
     c.cine = null; c.lastUser = -10;
-    try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car, air: c.air })); } catch (e) { /* storage blocked */ }   // (air: flying's, flight.js)
     this.G.hud.toast('Camera · ' + names[inCar ? c.car : c.foot], 1.6);
   }
   // from the driver's seat (right-hand drive). Clean, unobstructed sightline over the cowl with the wheel and live

@@ -91,7 +91,7 @@ export function attitude(h, pitch, bank, out = new Quaternion()) {
 
 // ---------------------------------------------------------------- the step
 // ctl: { pitch, roll, yaw (-1..1; pitch + = stick back / nose up, roll + = right, yaw + = right), throttle 0..1
-//        (planes) or collective -1..1 (heli: climb), brake 0..1, ab (bool, planes) }
+//        (planes) or collective -1..1 (heli: climb), brake 0..1 (the wheel brakes; in the air the air brake), ab (bool, planes) }
 // env: { ground(x, z, y) -> height | null, water(x, z) -> level | null, solid(x, z, y) -> true inside a building }
 // Advances dt (substepped). Sets st.crashed to a reason string when it crashes.
 export function step(st, ctl, env, dt) {
@@ -134,7 +134,7 @@ function stepPlane(st, ctl, env, h) {
   CL = Math.sign(CL) * Math.min(Math.abs(CL), S.CLmax * (1 - stalled * 0.25));
   st.stall = stalled;
   const wave = S.ab ? 0.032 * smooth(285, 345, V) : 0;
-  const CD = S.CD0 + wave + S.k * CL * CL + 1.15 * Math.sin(alpha) ** 2 * (0.3 + stalled);
+  const CD = S.CD0 + wave + S.k * CL * CL + 1.15 * Math.sin(alpha) ** 2 * (0.3 + stalled) + (st.onGround ? 0 : clamp(ctl.brake || 0, 0, 1) * 0.06);   // (v1.6.2: the air brake, L2)
   const f = _f.set(0, -m * G0, 0);
   if (V > 0.5) {
     const vh = _v.copy(v).divideScalar(V), right = rightOf(st, _v2);
@@ -238,9 +238,13 @@ function stepArcade(st, ctl, env, h) {
   const fwd = fwdOf(st, _v3), bank = bankAngle(st), pitch = pitchAngle(st);
   let spd = st.spd ?? Math.max(0, v.dot(fwd));
   // the speed: towards what the throttle asks for (on the ground from a standstill), gravity along the flight path
-  const tgt = st.onGround ? (A.vMax * 0.6) * st.throttle + A.vAb * 0.5 * st.ab : A.vMin * 0.85 + (A.vMax - A.vMin * 0.85) * st.throttle + A.vAb * st.ab;
+  let tgt = st.onGround ? (A.vMax * 0.6) * st.throttle + A.vAb * 0.5 * st.ab : A.vMin * 0.85 + (A.vMax - A.vMin * 0.85) * st.throttle + A.vAb * st.ab;
+  // (v1.6.2) L2 up in the air, as GTA's: the air brake. It takes her down towards her gliding speed (where the throttle
+  // closed would leave her) whatever the throttle's doing, and slows her twice as hard getting there; never below it
+  const airBrake = st.onGround ? 0 : clamp(ctl.brake || 0, 0, 1);
+  if (airBrake > 0.02) tgt = Math.max(A.vMin * 0.85, tgt - airBrake * (tgt - A.vMin * 0.85));
   const d = tgt - spd;
-  spd += d > 0 ? Math.min(d, A.accel * (0.35 + 0.65 * st.throttle + 0.6 * st.ab) * h) : Math.max(d, -A.decel * h * (st.onGround ? 0.6 : 1));
+  spd += d > 0 ? Math.min(d, A.accel * (0.35 + 0.65 * st.throttle + 0.6 * st.ab) * h) : Math.max(d, -A.decel * h * (st.onGround ? 0.6 : 1) * (1 + airBrake * 1.2));
   if (!st.onGround) spd -= G0 * fwd.y * 0.6 * h;
   if (st.onGround) spd = Math.max(0, spd - clamp(ctl.brake || 0, 0, 1) * 7 * h);
   spd = Math.max(0, spd); st.spd = spd;

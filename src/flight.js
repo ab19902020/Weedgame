@@ -4,7 +4,8 @@
 // physics (flightModel.js); flightHud.js has the controls and the instruments; the sounds are audio.js flight().
 //
 // While you fly, the view and the controls are the aircraft's (the way the drone's are: app.js hands this the frame in
-// place of walking): the camera chases it (or sits in the cockpit: View), the world streams round it, the far
+// place of walking): the camera chases it, or takes one of the cars' other views (v1.6.2: Chase, Far chase, High, Cockpit
+// and Cinematic, the touchpad or Camera cycling them; the right stick looks round), the world streams round it, the far
 // land and the clouds come in high up (droneSky.js). Cal goes with it (hidden in the cabin). On the ground and stopped,
 // Exit gets you out and the aircraft stays where you left it. A crash is a fireball: you're dead (wanted.js wasted),
 // and the insurers have a new one on its stand.
@@ -29,13 +30,14 @@ const SHORT = { lightplane: 'Skylark', jet: 'Kestrel jet', heli: 'Kingfisher' };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const money = n => '£' + Math.round(n).toLocaleString('en-GB');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qc = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qo = new THREE.Quaternion();
 const CAMQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);   // a camera looking along +x
-const YAX = new THREE.Vector3(0, 1, 0);
+const YAX = new THREE.Vector3(0, 1, 0), XAX = new THREE.Vector3(1, 0, 0), ZAX = new THREE.Vector3(0, 0, 1);
 
 export class Flight {
   constructor(G) {
-    this.G = G; this.active = false; this.st = null; this.type = null; this.view = 'chase';
+    this.G = G; this.active = false; this.st = null; this.type = null;
+    this.look = { yaw: 0, pitch: 0, t: -9, back: false }; this.cine = null; this.gearAuto = true; this.gearWant = 1;
     this.src = {}; this.loading = {}; this.obj = {}; this.where = {};
     this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.home = new THREE.Vector3(AF.cx, 0, AF.cz); this.groundY = 0;
     this.camQ = new THREE.Quaternion(); this.camP = new THREE.Vector3(); this.panel = null; this.dustT = 0; this.events = [];
@@ -198,7 +200,8 @@ export class Flight {
     this.type = type; this.st = makeState(type, s.x, s.y, s.z, s.h);
     if (s.air) { this.st.onGround = false; this.st.v.copy(s.air); this.st.engine = true; this.st.rpm = 1; this.st.throttle = 0.8; }
     this.st.engine = true;
-    this.active = true; this.view = 'chase'; this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: s.air ? 0.8 : 0, brake: 0, ab: false };
+    this.active = true; this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: s.air ? 0.8 : 0, brake: 0, ab: false };
+    this.look.yaw = this.look.pitch = 0; this.look.back = false; this.cine = null; this.gearAuto = true; this.gearWant = s.air ? 0 : 1;
     this.camQ.copy(this.st.q); this.camP.set(NaN, 0, 0);
     this.camSaved = { fov: G.camera.fov, near: G.camera.near, far: G.camera.far };
     this.home.y = this.G.tiles?.terrain?.(AF.cx, AF.cz) ?? s.y;
@@ -206,7 +209,10 @@ export class Flight {
     me.swimming = false;
     this.events.push({ kind: 'start' });
     const S = SPECS[type];
-    G.hud?.toast?.((type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle up (afterburner at the top), back on the stick past 100 knots` : `${S.name}: throttle up, back on the stick past 47 knots`) + '. Exit up high bails out', 5);
+    const pad = !!G.padActive && (G.padInputT || 0) >= (G.hud?.lastTouch || 0);
+    G.hud?.toast?.(pad
+      ? (type === 'heli' ? `${S.name}: R2 to climb, L2 to come down; let go of the left stick to hover` : type === 'jet' ? `${S.name}: hold R2 (all the way: afterburner), pull back on the left stick past 100 knots. L3 the gear` : `${S.name}: hold R2, pull back on the left stick past 47 knots`) + '. Touchpad: camera'
+      : (type === 'heli' ? `${S.name}: the rotor's spooling up. Collective up to lift off; let go of the cyclic to hover` : type === 'jet' ? `${S.name}: throttle up (afterburner at the top), back on the stick past 100 knots` : `${S.name}: throttle up, back on the stick past 47 knots`) + '. Exit up high bails out', 5);
     return true;
   }
   // stopped on the ground: out you get, beside it
@@ -343,7 +349,9 @@ export class Flight {
     c.pitch += ((input.pitch || 0) - c.pitch) * k; c.roll += ((input.roll || 0) - c.roll) * k; c.yaw += ((input.yaw || 0) - c.yaw) * k;
     c.throttle = input.throttle; c.brake = input.brake || 0; c.ab = !!input.ab;
     if (input.engine) { st.engine = !st.engine; G.hud?.toast?.(st.engine ? 'Engine start' : 'Engine off', 1.2); }
-    if (input.view) { this.view = this.view === 'chase' ? 'cockpit' : 'chase'; }
+    if (input.view) this.cycleCamera();
+    if (input.gear) this.toggleGear();
+    this.steerLook(dt, input.look);
     if (input.exit) { this.exit(); if (!this.active) return; }
     if (G.wanted?.holding?.()) { this.crash('pilot'); return; }   // (shot in the cockpit, or knocked out: down she goes)
     this._lastG = this.groundY;
@@ -370,9 +378,15 @@ export class Flight {
     const m = R.m; m.visible = this.view !== 'cockpit';
     m.position.copy(st.p); m.quaternion.copy(st.q);
     if (R.gear) {
-      // up once it's flying and climbing away; down when it's low and slow (or on the ground)
-      const agl = st.p.y - this.groundY, sp = st.v.length(), want = st.onGround || (agl < 45 && (sp < 95 || st.v.y < -1)) ? 1 : agl > 12 ? 0 : R.gear.down;
-      if (want !== R.gear.down) { const nd = clamp(R.gear.down + Math.sign(want - R.gear.down) * dt / 2.2, 0, 1); if ((nd === 0 || nd === 1) && nd !== R.gear.down) G.hud?.toast?.(nd ? 'Gear down' : 'Gear up', 1); this.gearTo(R, nd); }
+      // by itself: up once it's flying and climbing away, down when it's low and slow. (v1.6.2) Or by hand (L3, G, the
+      // Gear button) as GTA's, until she's down again; left up by hand, it drops by itself just before the wheels touch
+      const agl = st.p.y - this.groundY, sp = st.v.length();
+      let want = this.gearWant ?? 1;
+      if (st.onGround) { want = 1; this.gearAuto = true; }
+      else if (this.gearAuto) want = agl < 45 && (sp < 95 || st.v.y < -1) ? 1 : agl > 12 ? 0 : want;
+      else if (!want && agl < 7 && st.v.y < -0.3) { want = 1; G.hud?.toast?.('Gear down', 1); }
+      this.gearWant = want;
+      if (want !== R.gear.down) this.gearTo(R, clamp(R.gear.down + Math.sign(want - R.gear.down) * dt / (!this.gearAuto && want && agl < 7 ? 0.6 : 2.2), 0, 1));
     }
     const r = st.rpm;
     if (this.type === 'heli') { if (R.spin) R.spin.rotation.y += dt * 40 * r; if (R.tail) R.tail.rotation.z += dt * 180 * r; }
@@ -399,41 +413,115 @@ export class Flight {
       }
     }
   }
+  // ---------------------------------------------------------------- the camera (v1.6.2: the cars' five views)
+  static CAM_MODES = ['Chase', 'Far chase', 'High', 'Cockpit', 'Cinematic'];
+  get camMode() { return (((this.G.brothers?.cam?.air | 0) % 5) + 5) % 5; }
+  get view() { const m = this.camMode; return m === 3 ? 'cockpit' : m === 4 ? 'cinematic' : 'chase'; }
+  // the touchpad (or Camera, C, V): the next view, remembered (with the cars' and on foot's: player.js)
+  cycleCamera() {
+    const c = this.G.brothers.cam; c.air = ((c.air | 0) + 1) % Flight.CAM_MODES.length;
+    this.cine = null; this.camP.x = NaN; this.look.yaw = this.look.pitch = 0;
+    try { localStorage.setItem('greenCounty.camModes', JSON.stringify({ foot: c.foot, car: c.car, air: c.air })); } catch (e) { /* storage blocked */ }
+    this.G.hud?.toast?.('Camera · ' + Flight.CAM_MODES[c.air], 1.6);
+  }
+  // (v1.6.2) the jet's undercarriage by hand (L3, G or the Gear button)
+  toggleGear() {
+    const R = this.obj[this.type]; if (!R?.gear) return;
+    if (this.st.onGround) { this.G.hud?.toast?.("Not while she's on the ground", 1.2); return; }
+    this.gearAuto = false; this.gearWant = this.gearWant ? 0 : 1;
+    this.G.hud?.toast?.(this.gearWant ? 'Gear down' : 'Gear up', 1); this.G.haptics?.select?.();
+  }
+  hasGear() { return !!this.obj[this.type]?.gear; }
+  gearState() { const g = this.obj[this.type]?.gear; return !g ? null : g.down >= 1 ? 'down' : g.down <= 0 ? 'up' : 'moving'; }
+  // looking round, as in the cars: the right stick (or a drag on the screen) swings the view round her; let go and it
+  // settles back behind after a moment. R3 held looks behind
+  steerLook(dt, L) {
+    const K = this.look, G = this.G; if (!L) return;
+    const sx = L.rx || 0, sy = L.ry || 0;
+    if (Math.abs(sx) > 0.06 || Math.abs(sy) > 0.06 || L.dx || L.dy) {
+      K.yaw += Math.sign(sx) * sx * sx * 2.6 * dt + (L.dx || 0) * 0.0062;
+      K.pitch += Math.sign(sy) * sy * sy * 1.7 * dt - (L.dy || 0) * 0.0045;
+      K.t = G.time;
+    }
+    if (L.held) K.t = G.time;
+    K.yaw = Math.atan2(Math.sin(K.yaw), Math.cos(K.yaw));
+    if (this.camMode === 3) { K.yaw = clamp(K.yaw, -2.5, 2.5); K.pitch = clamp(K.pitch, -0.9, 1.1); } else K.pitch = clamp(K.pitch, -0.95, 0.45);
+    if (G.time - K.t > 1.4) { const e = Math.exp(-dt * 2.5); K.yaw *= e; K.pitch *= e; }
+    if (!!L.back !== K.back) { K.back = !!L.back; this.camP.x = NaN; }
+  }
   placeCamera(dt) {
-    const G = this.G, cam = G.camera, st = this.st, S = st.spec;
-    let fov = 70;
-    if (this.view === 'cockpit') {
+    const G = this.G, cam = G.camera, st = this.st, S = st.spec, mode = this.camMode, K = this.look, sp = st.v.length();
+    let fov = 70, snap = false;
+    if (mode === 3) {
+      // the cockpit: the pilot's eye, the head turned by the right stick (R3: over the shoulder)
       const s = S.seat; cam.position.copy(st.p).add(_v.set(s.x, s.y, s.z).applyQuaternion(st.q));
       cam.quaternion.copy(st.q).multiply(CAMQ);
+      const yaw = K.back ? 2.6 : K.yaw, pit = K.back ? 0.05 : K.pitch;
+      if (yaw || pit) { cam.quaternion.multiply(_q.setFromAxisAngle(YAX, -yaw)).multiply(_q.setFromAxisAngle(XAX, pit)); }
       fov = 74;
-    } else {
+    } else if (mode === 4) { fov = this.cineCam(dt); snap = true; }
+    else {
       // behind and above, swung round after it: the helicopter by its heading only; the aeroplanes by their whole
-      // attitude (through a loop and a roll), the roll followed only part of the way
-      const sp = st.v.length();
+      // attitude (through a loop and a roll), the roll followed only part of the way. Far chase further back; High up
+      // over her, looking down
       if (this.type === 'heli') _qc.setFromAxisAngle(YAX, -heading(st));
       else {
-        const h = heading(st), p = pitchAngle(st), b = bankAngle(st);
-        const f = fwdOf(st, _v), up = upOf(st, _v2);
-        if (Math.abs(f.y) < 0.85) { _qc.setFromAxisAngle(YAX, -h); _q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), p); _qc.multiply(_q); _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), b * 0.45); _qc.multiply(_q); }
+        const h = heading(st), p = pitchAngle(st), b = bankAngle(st), f = fwdOf(st, _v);
+        if (Math.abs(f.y) < 0.85) { _qc.setFromAxisAngle(YAX, -h); _q.setFromAxisAngle(ZAX, p); _qc.multiply(_q); _q.setFromAxisAngle(XAX, b * 0.45); _qc.multiply(_q); }
         else _qc.copy(st.q);
-        void up;
       }
       if (Number.isNaN(this.camP.x)) this.camQ.copy(_qc);
       this.camQ.slerp(_qc, Math.min(1, dt * (this.type === 'jet' ? 5 : 3.5)));
-      const d = S.cam.d + Math.min(S.cam.d * 0.4, sp * 0.04), hgt = S.cam.h;
-      const want = _v.set(-d, hgt, 0).applyQuaternion(this.camQ).add(st.p);
+      const far = [1, 1.7, 1.8][mode], up = [1, 1.45, 6.5][mode];
+      const d = (S.cam.d + Math.min(S.cam.d * 0.4, sp * 0.04)) * far, hgt = S.cam.h * up;
+      // the look round: the view swung about her up (round) and her right (over and under), as the cars' orbit
+      _qo.setFromAxisAngle(YAX, K.back ? Math.PI : -K.yaw).multiply(_q.setFromAxisAngle(ZAX, K.back ? -0.04 : K.pitch)).premultiply(this.camQ);
+      const want = _v.set(-d, hgt, 0).applyQuaternion(_qo).add(st.p);
       if (Number.isNaN(this.camP.x)) this.camP.copy(want); else this.camP.lerp(want, Math.min(1, dt * 10));
-      const gy = G.tiles.ground(this.camP.x, this.camP.z, this.camP.y) ?? -1e9;
-      if (this.camP.y < gy + 1.2) this.camP.y = gy + 1.2;
+      // (never into the ground, or under the sea)
+      const gy = G.tiles.ground(this.camP.x, this.camP.z, this.camP.y) ?? -1e9, wl = G.tiles.waterLevel?.(this.camP.x, this.camP.z) ?? -1e9;
+      const floor = Math.max(gy + 1.2, wl > gy ? wl + 0.8 : -1e9);
+      if (this.camP.y < floor) this.camP.y = floor;
       cam.position.copy(this.camP);
-      const look = _v2.set(S.cam.d * 0.5, hgt * 0.35, 0).applyQuaternion(this.camQ).add(st.p);
+      const look = _v2.set(S.cam.d * [0.5, 0.5, 0.35][mode], hgt * [0.35, 0.3, 0][mode], 0).applyQuaternion(_qo).add(st.p);
       cam.up.set(0, 1, 0).applyQuaternion(this.camQ);
       cam.lookAt(look);
       cam.up.set(0, 1, 0);
-      fov = 68 + Math.min(14, sp * (this.type === 'jet' ? 0.04 : 0.12));
+      fov = (mode === 2 ? 60 : 68) + Math.min(mode === 2 ? 8 : 14, sp * (this.type === 'jet' ? 0.04 : 0.12));
     }
-    if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+    if (snap) cam.fov = fov; else if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  // (v1.6.2) Cinematic, as the cars': cameras set out ahead along her path that she flies past (the far ones on a long
+  // lens), cut with shots from cameras fixed to the airframe (back by the tail looking along her, or out in front
+  // looking back at the cockpit). Returns the field of view
+  cineCam(dt) {
+    const G = this.G, cam = G.camera, st = this.st, S = st.spec, sp = st.v.length();
+    let C = this.cine; if (C) C.t += dt;
+    const dir = sp > 4 ? _v.copy(st.v).divideScalar(sp) : fwdOf(st, _v);
+    let next = !C || C.t > C.tmax;
+    if (C && !next && C.kind === 'fly') { const rel = _v2.copy(C.p).sub(st.p); if (rel.dot(dir) < -(30 + sp * 0.8) || rel.length() > 160 + sp * 3.5) next = true; }
+    if (next) {
+      const n = (C?.n || 0) + 1, kind = n % 3 === 0 ? 'mount' : 'fly';
+      C = this.cine = { n, kind, t: 0, tmax: kind === 'mount' ? 4.5 : 14, p: C?.p || new THREE.Vector3(), side: Math.random() < 0.5 ? -1 : 1, v: Math.random() < 0.5 ? 0 : 1 };
+      if (kind === 'fly') {
+        const fl = Math.hypot(dir.x, dir.z), rx = fl > 0.2 ? -dir.z / fl : 1, rz = fl > 0.2 ? dir.x / fl : 0;
+        const ahead = 45 + sp * 1.5, side = C.side * (15 + sp * 0.22), lift = st.onGround ? 1.5 + Math.random() * 3 : Math.random() * 16 - 4;
+        C.p.set(st.p.x + dir.x * ahead + rx * side, st.p.y + dir.y * ahead + lift, st.p.z + dir.z * ahead + rz * side);
+        const gy = G.tiles.ground(C.p.x, C.p.z, C.p.y + 50) ?? -1e9, wl = G.tiles.waterLevel?.(C.p.x, C.p.z) ?? -1e9;
+        const floor = Math.max(gy + 2.5, wl > gy ? wl + 1.5 : -1e9); if (C.p.y < floor) C.p.y = floor;
+      }
+    }
+    if (C.kind === 'fly') {
+      cam.position.copy(C.p); cam.up.set(0, 1, 0); cam.lookAt(_v2.copy(st.p).setY(st.p.y + S.seat.y * 0.5));
+      return clamp(2 * Math.atan(S.cam.d * 0.9 / Math.max(1, cam.position.distanceTo(st.p))) * 180 / Math.PI, 11, 62);
+    }
+    const d = S.cam.d, h = S.cam.h, cy = S.seat.y * 0.6, s = C.side;
+    const off = C.v === 0 ? _v2.set(-d * 0.42, cy + h * 0.25, s * d * 0.28) : _v2.set(d * 0.55, cy + h * 0.15, s * d * 0.32);
+    const at = C.v === 0 ? _v3.set(d * 0.8, cy, 0) : _v3.set(-d * 0.25, cy, 0);
+    cam.position.copy(off.applyQuaternion(st.q).add(st.p));
+    cam.up.set(0, 1, 0).applyQuaternion(st.q); cam.lookAt(at.applyQuaternion(st.q).add(st.p)); cam.up.set(0, 1, 0);
+    return 58;
   }
   focus() { return this.active ? this.p : null; }
   get agl() { return this.p.y - this.groundY; }
