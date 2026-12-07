@@ -14,6 +14,7 @@ import { BAG_PRICE, PLANTS_PER_BAG, CARRY_MAX, REGROW_DAYS } from './growSites.j
 import { doorOf } from './interiorPlan.js';
 
 const DAY = 86400, CUT_T = 1.5, BAG_T = 0.9;
+const PACK = { W: 0.3, H: 0.4, D: 0.15 }, Y_UP = new THREE.Vector3(0, 1, 0);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const LINES = {
@@ -299,19 +300,78 @@ export class GrowHouses {
 
   // the bags on Cal's back, while he's carrying any and on foot
   carry() {
-    const G = this.G, me = G.brothers.me, n = this.st.bags, src = this.src.bag;
-    const show = n > 0 && !!src && !G.brothers.vehicleOf?.(me) && !G.drone?.active && me.visible !== false && !me.hidden;
-    if (!this.back) {
-      if (!src) return;
-      this.back = new THREE.Group(); this.back.name = 'weed bags';
-      for (let k = 0; k < 2; k++) { const m = new THREE.Mesh(src.geo, src.mat); m.scale.setScalar(0.62); m.rotation.set(Math.PI / 2, 0, 0); m.position.set(0, 0.0 + k * 0.17, -0.02 - k * 0.03); m.castShadow = true; this.back.add(m); }
-      G.scene.add(this.back);
+    const G = this.G, me = G.brothers.me, n = this.st.bags + this.st.loose;
+    this.packWant = n > 0 && !G.brothers.vehicleOf?.(me) && !G.drone?.active && me.visible !== false && !me.hidden;
+    // (shown only once rig() has put it on him this frame: in first person, or with his figure not drawn, it isn't)
+    if (this.pack && (!this.packWant || (G.frame || 0) - (this.packF ?? -9) > 1)) { this.pack.visible = false; for (const s of this.pack.userData.straps) s.visible = false; }
+  }
+  // (v1.6.6) the rucksack he's carrying the weed in: a small black pack on his upper back, its straps over his
+  // shoulders, a sealed bag (the supplied model) poking out of the top. Put on his own bones every frame (app.js onHero,
+  // after his clip), so it rides with his back as he runs, crouches and turns, as the parachute's container does
+  rig(slot, a) {
+    const G = this.G;
+    if (!this.packWant || a.id !== 'brother' + G.brothers.active) return;
+    const g = n => slot.body.getObjectByName(n);
+    const K = slot.weedPack ||= { cl: g('L_Clavicle'), cr: g('R_Clavicle'), ul: g('L_Upperarm'), ur: g('R_Upperarm'), nk: g('Neck'), s2: g('Spine02'), hp: g('Hips') };
+    if (!(K.cl && K.cr && K.ul && K.ur && K.nk && K.s2 && K.hp)) return;
+    const P = this.pack || this.makePack(); if (!P) return;
+    const t = this._t ||= { cl: new THREE.Vector3(), cr: new THREE.Vector3(), ul: new THREE.Vector3(), ur: new THREE.Vector3(), nk: new THREE.Vector3(), sp: new THREE.Vector3(), hp: new THREE.Vector3(),
+      bu: new THREE.Vector3(), br: new THREE.Vector3(), bk: new THREE.Vector3(), m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3() };
+    slot.root.updateMatrixWorld(true);
+    K.cl.getWorldPosition(t.cl); K.cr.getWorldPosition(t.cr); K.ul.getWorldPosition(t.ul); K.ur.getWorldPosition(t.ur);
+    K.nk.getWorldPosition(t.nk); K.s2.getWorldPosition(t.sp); K.hp.getWorldPosition(t.hp);
+    // his back's own frame: up the spine, across the shoulders, out of his back
+    t.bu.subVectors(t.nk, t.hp).normalize();
+    t.br.subVectors(t.ur, t.ul); t.br.addScaledVector(t.bu, -t.br.dot(t.bu)).normalize();
+    t.bk.crossVectors(t.br, t.bu).normalize();
+    const k = a.look?.h || 1, D = PACK.D * k;
+    P.position.copy(t.sp).addScaledVector(t.bu, -0.03 * k).addScaledVector(t.bk, 0.115 * k + D / 2);
+    t.m.makeBasis(t.br, t.bu, t.bk); P.quaternion.setFromRotationMatrix(t.m); P.scale.setScalar(k);
+    P.visible = true; P.updateMatrixWorld(true);
+    // the straps: from the top of the pack over each shoulder (just in front of the collarbone), and from the bottom
+    // corners round under his arms
+    for (let q = 0; q < 2; q++) {
+      const side = q ? 1 : -1, cl = q ? t.cr : t.cl;
+      t.a.set(side * PACK.W * 0.3, PACK.H * 0.46, -PACK.D / 2 + 0.01).applyMatrix4(P.matrixWorld);
+      t.b.copy(cl).addScaledVector(t.bu, 0.06 * k).addScaledVector(t.bk, -0.05 * k).addScaledVector(t.br, side * 0.02 * k);
+      this.strap(P.userData.straps[q], t.a, t.b, k);
+      t.a.set(side * PACK.W * 0.42, -PACK.H * 0.42, -PACK.D / 2 + 0.01).applyMatrix4(P.matrixWorld);
+      t.b.copy(q ? t.ur : t.ul).addScaledVector(t.bu, -0.2 * k).addScaledVector(t.bk, -0.02 * k).addScaledVector(t.br, -side * 0.05 * k);
+      this.strap(P.userData.straps[q + 2], t.a, t.b, k);
     }
-    this.back.visible = show; if (!show) return;
-    this.back.children[1].visible = n > 3;
-    const h = me.heading || 0, fx = Math.cos(h), fz = Math.sin(h);
-    this.back.position.set(me.x - fx * 0.25, (me.y || 0) + 1.16, me.z - fz * 0.25);
-    this.back.rotation.set(0, Math.atan2(fx, fz), 0);
+    P.userData.bag.visible = this.st.bags > 0;
+    this.packF = G.frame || 0;
+  }
+  // a strap as a thin flat band from a to b (world)
+  strap(m, a, b, k) {
+    const d = this._sd ||= new THREE.Vector3(); d.subVectors(b, a); const L = d.length(); if (L < 1e-3) { m.visible = false; return; }
+    m.visible = true; m.position.addVectors(a, b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(Y_UP, d.multiplyScalar(1 / L)); m.scale.set(0.045 * k, L, 0.012 * k);
+  }
+  makePack() {
+    const G = this.G;
+    const fab = new THREE.MeshStandardMaterial({ color: 0x1d2023, roughness: 0.85 }), trim = new THREE.MeshStandardMaterial({ color: 0x2f3a2c, roughness: 0.8 }), zip = new THREE.MeshStandardMaterial({ color: 0x9a9da0, roughness: 0.35, metalness: 0.8 });
+    const P = new THREE.Group(); P.name = 'weed rucksack';
+    const box = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; P.add(o); return o; };
+    const { W, H, D } = PACK;
+    // the body (rounded with a rounded top and a softer bottom), the front pocket, the top flap, the zip, a grab loop
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(W / 2, H - W, 6, 14), fab); body.scale.set(1, 1, D / W); body.castShadow = true; P.add(body);
+    box(W * 0.72, H * 0.38, 0.05, 0, -H * 0.18, D / 2 + 0.005, trim);
+    box(W * 0.6, 0.012, 0.012, 0, -H * 0.02, D / 2 + 0.03, zip);
+    const flap = new THREE.Mesh(new THREE.SphereGeometry(W * 0.52, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), trim); flap.scale.set(1, 0.35, D / W * 1.05); flap.position.set(0, H / 2 - W * 0.2, 0.0); P.add(flap);
+    box(0.06, 0.05, 0.012, 0, H / 2 + 0.03, -D * 0.25, fab);
+    // the bag poking out under the flap, at the back
+    const src = this.src.bag; let bag;
+    if (src) { bag = new THREE.Mesh(src.geo, src.mat); bag.scale.setScalar(0.34); bag.rotation.set(Math.PI / 2 - 0.25, 0, 0.12); bag.position.set(0.04, H / 2 - 0.02, D * 0.12); P.add(bag); }
+    else bag = box(0.18, 0.1, 0.06, 0.04, H / 2 - 0.01, D * 0.1, new THREE.MeshStandardMaterial({ color: 0x8a9a7a, roughness: 0.4 }));
+    // the straps (placed in the world each frame: rig)
+    const straps = [];
+    const sg = new THREE.BoxGeometry(1, 1, 1);
+    for (let q = 0; q < 4; q++) { const s = new THREE.Mesh(sg, fab); s.castShadow = true; s.visible = false; G.scene.add(s); straps.push(s); }
+    P.userData = { straps, bag };
+    P.visible = false; G.scene.add(P);
+    this.pack = P;
+    return P;
   }
   // the HUD chip: what you're carrying
   hud() {
