@@ -39,7 +39,7 @@ test('v0.97 the blips: banks, cash machines, races with a start, drone races, fi
   assert.ok(!B.some(b => b.id === 'site2'), 'a petrol station kiosk is the station');
   assert.equal(by('atm').length, 1); assert.match(by('atm')[0].sub, /Big Pump/);
   assert.equal(by('races').length, 1); assert.match(by('races')[0].sub, /2 laps.*10\.4 km.*£1,500/);
-  by('races')[0].act.run(); assert.equal(started, 'w');
+  by('races')[0].act.run(); assert.equal(started?.id ?? started, 'w');   // (v1.6.5: the venue itself, not its id: 'winnersh' is two venues)
   assert.equal(by('drone')[0].act.label, 'Fly race');
   assert.equal(by('fishing')[0].x, 7);
   assert.equal(by('farms').length, 8); assert.ok(by('beaches').length >= 5);

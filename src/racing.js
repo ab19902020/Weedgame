@@ -509,7 +509,11 @@ export class Racing {
   // every race there is: the six built in, then your own
   all() { return [...this.venues, ...(this.events || []), ...this.custom, ...(this.G.motocross?.venues || [])]; }
   typeOf(V) { return V.type || (V.loop ? 'circuit' : 'sprint'); }
-  find(id) { return this.all().find(v => v.id === id); }
+  // (v1.6.5) a venue by its key: a motorbike venue's is 'mx:' + its id ('winnersh' is a street circuit and the
+  // supercross both: starting the supercross from the map or the phone started the street race instead). A venue
+  // object passes through
+  key(V) { return (V.mx ? 'mx:' : '') + V.id; }
+  find(id) { if (id && typeof id === 'object') return id; const all = this.all(); return all.find(v => this.key(v) === id) || all.find(v => v.id === id); }
   get active() { return !!this.race; }
   // ------------------------------------------------------------------ the world: start gantries and checkpoint gates
   chequer() {

@@ -328,7 +328,7 @@ export class DevMenu {
     const drawRaces = () => {
       const all = G.racing?.all?.() || [];
       if (!all.length) return setTimeout(drawRaces, 1500);
-      raceRow.replaceChildren(...all.map(V => btn(`${V.name}${V.custom ? ' (yours)' : ''}`, () => { this.toggle(false); G.racing.quickStart(V.id); }, 'race-' + V.id, `race ${V.kind} ${V.custom ? 'custom own' : ''}`)));
+      raceRow.replaceChildren(...all.map(V => btn(`${V.name}${V.custom ? ' (yours)' : ''}`, () => { this.toggle(false); G.racing.quickStart(V); }, 'race-' + V.id, `race ${V.kind} ${V.custom ? 'custom own' : ''}`)));
       this.filter(); this.drawRecent();
     };
     drawRaces(); this.drawRaces = drawRaces;

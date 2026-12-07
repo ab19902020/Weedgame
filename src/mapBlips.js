@@ -72,7 +72,7 @@ export function staticBlips(G) {
     const kind = { circuit: 'Circuit', sprint: 'Sprint', drag: 'Drag race', timeattack: 'Time attack', p2p: 'A to B' }[type] || 'Race';
     add({ id: 'race' + V.id, cat: 'races', icon: 'race', x: V.X[V.start], z: V.Z[V.start], name: V.name,
       sub: [kind + (V.loop && V.laps > 1 ? ' · ' + V.laps + ' laps' : ''), len, V.prize ? '£' + V.prize.toLocaleString('en-GB') + ' prize' : '', V.custom ? 'your race' : ''].filter(Boolean).join(' · '),
-      act: { label: 'Start race', run: () => { G.hud.toggleMap(false); RC.quickStart(V.id); } } });
+      act: { label: 'Start race', run: () => { G.hud.toggleMap(false); RC.quickStart(V); } } });
   }
   add({id:'kiln-crown',cat:'casino',icon:'casino',...CASINO,big:true,sub:'Rose Kiln Lane · Reading South',act:{label:'Test casino floor',run:()=>{G.hud.toggleMap(false);G.casino.enter();}}});
   // (v0.98) the karting centres (karting.js): there and into a kart from here
