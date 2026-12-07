@@ -16,6 +16,9 @@ let renderer,layout,station=null,playing=null,view=null,bet='Red',stake=STAKE,re
 // (v1.5.8) where Cal stands (his feet), how the camera looks (pitch), first or third person (from the game: ?view=tp),
 // and Cal himself for the third-person view (www/characters/cal.glb, his own idle, walk, run, sprint)
 const me=new THREE.Vector3(0,0,17.6),Q=new URLSearchParams(location.search);
+// (v1.6.3) embed=table: the game walks you round the floor itself now (casino.js); this page is only the seat, its game
+// opened by the game's message ({kilnPlay: the station, your cash}), and what's left handed back as you get up
+const TABLE=Q.get('embed')==='table';
 const savedView=(()=>{try{return localStorage.getItem('kilnView');}catch(e){return null;}})();
 let pitch=0,third=(savedView||'tp')==='tp',sprint=false,cal=null,mixer=null,acts={},curAct=null,facing=Math.PI,speedNow=0,camPos=null,navT=0,padSeen=false;
 const history=[],seen=new Set();
@@ -50,7 +53,8 @@ function purse(value,force){
 }
 function leave(){if(playing){closeTable();return;}if(window.parent!==window)window.parent.postMessage('kiln-exit',location.origin);else{me.set(0,0,18.5);yaw=0;}}
 $('exit').onclick=leave;
-function closeTable(){SFX.click();if(session.round){session.finish(0,'Left table');}playing=null;view=null;reveal=true;panel.close();camPos=null;held.clear();purse(session.credits);}
+function closeTable(){SFX.click();if(session.round){session.finish(0,'Left table');}playing=null;view=null;reveal=true;panel.close();camPos=null;held.clear();purse(session.credits);
+  if(TABLE&&window.parent!==window)window.parent.postMessage({kilnDone:session.credits},location.origin);}
 panel.addEventListener('cancel',e=>{e.preventDefault();closeTable();});
 
 // --- cards ------------------------------------------------------------------------------------------------------------
@@ -207,6 +211,17 @@ function use(){if(!station||playing)return;SFX.click();
   panel.showModal();draw();seat(station);
 }
 $('use').onclick=use;
+if(TABLE){
+  const st=document.createElement('style');st.textContent='#exit,#pad,#prompt,#viewBtn,#joy,#reticle{display:none!important}';document.head.append(st);
+  const sm=document.querySelector('.purse small');if(sm)sm.textContent='your cash';
+  let want=null;
+  const go=()=>{if(!want||!layout)return;const m=want;want=null;
+    const list=layout.stations.filter(s=>s.kind===m.kind);station=list.reduce((b,s)=>!b||Math.hypot(s.x-m.x,s.z-m.z)<Math.hypot(b.x-m.x,b.z-m.z)?s:b,null);if(!station)return;
+    me.set(station.x,0,station.z);session.credits=Math.max(0,m.cash|0);purse(session.credits,true);playing=null;use();};
+  window.addEventListener('message',e=>{if(e.origin!==location.origin||!e.data?.kilnPlay)return;want=e.data.kilnPlay;go();});
+  (function wait(){if(layout)go();else setTimeout(wait,200);})();
+  setInterval(go,300);
+}
 for(const b of document.querySelectorAll('[data-m]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.add(b.dataset.m);};b.onlostpointercapture=()=>held.delete(b.dataset.m);
 }
@@ -255,6 +270,7 @@ function frame(t){
   const buttons=gp?gp.buttons.map(b=>b.pressed):[],tap=i=>buttons[i]&&!lastButtons[i];
   if(gp&&buttons.some(Boolean))SFX.unlock();
   if(gp&&!padSeen&&(buttons.some(Boolean)||gp.axes.some(a=>Math.abs(a)>.4))){padSeen=true;document.body.classList.add('pad');prompt(station);}
+  if(TABLE&&!playing){lastButtons=buttons;return;}   // (up from the seat: hidden, and nothing to draw)
   if(playing){
     // Cross presses, Circle / Options stand up, Triangle / R2 spin or deal (the main button), Square the other one
     // (Stand, Fold), L1 / R1 the stake, the D-pad or the left stick move between the buttons
