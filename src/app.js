@@ -705,7 +705,9 @@ function step(dt, render) {
       // range), so the dirt, the riders and the crowd stay sharp; it went down to the bottom of the range there, the
       // biggest part of a race looking worse than riding the same track free
       const mid = fsr ? G.budget.scale[1] : G.budget.pixelRatio[1];
-      const floor = G.droneHigh ? hi : G.racing?.race?.full && G.racing.race.state === 'racing' ? Math.min(mid,hi) : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
+      // (v1.6.3: a race's floor half way between the bottom and the middle: held at the middle, a heavy stretch of town
+      // had nowhere to go but a slower frame, and races lagged)
+      const floor = G.droneHigh ? hi : G.racing?.race?.full && G.racing.race.state === 'racing' ? Math.min(min + (mid - min) * 0.5,hi) : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
       let next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1,fastRes);
       if (next > hi) next = hi;   // (a trim coming in pulls the scale down at once)
       G._fps = tuning.fps;

@@ -244,7 +244,7 @@ export class RaceFx {
     // only a touch now, under it
     if (race.state === 'racing' && !car.camInside) this.air.tow(car.draftFrom, car, draft);
     this.air.end();
-    if (this.tow) fade(this.tow, clamp((draft - 0.2) * 0.8, 0, 0.6));
+    if (this.tow) fade(this.tow, clamp((draft - 0.25) * 0.4, 0, 0.22));
   }
   // blue flames from the twin exhausts, blown back past the car
   exhaust(v, dt) {

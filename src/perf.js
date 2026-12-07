@@ -228,7 +228,7 @@ export class RenderBudget {
     // they now go to 92%, not 84%)
     // (v1.4.0) a motocross race is out in the world at a scramble's pace: it keeps the open world's distances in full
     // (v1.4.3) and so is a street race now: the streets are cleared, so the town round the route is drawn in full
-    const fast = (inRace && !G.racing.race.full) || (!inRace && (G.brothers?.speedNow || 0) > 20);
+    const fast = inRace || (G.brothers?.speedNow || 0) > 20;   // (v1.6.3: every race, at the 92%: you're past it all at speed)
     const clutterScale = fast ? 0.92 : 1.0;
     const treeLim = B.treeDist * clutterScale, lampLim = (B.lampDist || B.treeDist) * clutterScale;
     const signLim = B.signDist * clutterScale, markLim = B.markDist;

@@ -20,7 +20,7 @@ import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
 import { rubberBand, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor, slingOut, SLING_T } from './raceFeel.js';
-import { RaceDress, roadExtents, buildCrowd, cheerCrowd } from './raceDress.js';
+import { RaceDress, roadExtents } from './raceDress.js';
 import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
@@ -768,12 +768,12 @@ export class Racing {
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K,
       full: !K };   // (v1.4.3 full: drawn at the open world's fidelity, as v1.4.0 did for motocross: app.js, perf.js, post.js, main.js, skybake.js)
     if (!K && !MX) this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
-    if (!K) G.audio?.packUi?.('crowd', 0.35);   // (a trackside crowd on the grid, v0.66)
     this.fx.prepare(V);
     this.fx.hide();
     if (!K && !MX) this.dress.build(V);
     // (v1.4.3) a crowd at the start/finish and a couple of checkpoints, cheering the cars by (raceDress.js buildCrowd)
-    this.crowd = !K && !MX && V.type !== 'p2p' && G.people ? buildCrowd(V, { ground: (x, z, y) => G.tiles.ground(x, z, y), inside: (x, z, y) => !!G.tiles.insideBuilding?.(x, z, y), look: r => { const l = G.people.constructor.randomLook(r); l.citizen = null; return l; }, max: Math.round((G.budget?.people || 170) * 0.7) }) : null;
+    // (v1.6.3: not any more: a hundred-odd people stood at the start line cost the race its frame rate, and got in the way)
+    this.crowd = null;
     this.hud.el.classList.toggle('kart', !!K);
     this.hud.order = null;
     this.hud.el.classList.toggle('solo', type === 'timeattack');

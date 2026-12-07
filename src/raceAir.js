@@ -111,7 +111,8 @@ export class RaceAir {
     if (Math.hypot(nx - ax, nz - az) < 1) return;   // (nose to tail: no air between them to draw)
     const sp = Math.max(Math.abs(car.sp || 0), Math.abs(from.sp || 0)), flow = 6 + sp * 0.6;
     const rx = -s, rz = c, qx = -sh, qz = ch;   // (each car's right)
-    const N = 18, glow = Math.min(1, draft * 1.25);
+    // (v1.6.3: fewer, thinner and dimmer: it read as a wall of light over the car ahead. Enough to see the tow working)
+    const N = 10, glow = Math.min(0.42, draft * 0.5);
     for (let j = 0; j < N; j++) {
       const a = -0.32 + (j + hash(j + 3) * 0.7) / N * (Math.PI + 0.64), ca = Math.cos(a), sa = Math.max(-0.35, Math.sin(a));
       const k1 = glow * (0.6 + hash(j + 29) * 0.4);
@@ -128,7 +129,7 @@ export class RaceAir {
       const ol = Math.hypot(ox, oy, oz) || 1; ox *= r0 / ol; oy *= r0 / ol; oz *= r0 / ol;
       const cx = dy * oz - dz * oy, cy = dz * ox - dx * oz, cz = dx * oy - dy * ox, ct = Math.cos(tw) * 0.55, st = Math.sin(tw) * 0.55;
       const ex = px + ox * ct + cx * st, ey = py + oy * ct + cy * st, ez = pz + oz * ct + cz * st;
-      const ph = hash(j + 67), fl = flow * (0.85 + hash(j + 79) * 0.3), w = 0.045 + hash(j + 53) * 0.035;
+      const ph = hash(j + 67), fl = flow * (0.85 + hash(j + 79) * 0.3), w = 0.028 + hash(j + 53) * 0.022;
       const cr = 0.55 * k1, cg = 0.86 * k1, cb = 1.15 * k1;
       this.ribbon(sx, sy, sz, dx, dy, dz, L1, w, ox, oy, oz, tw, cr, cg, cb, 0, ph + 4, fl, 0.4, 1, w * 1.9);
       // then back past your car, opening a touch

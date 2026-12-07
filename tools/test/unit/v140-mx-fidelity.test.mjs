@@ -33,10 +33,12 @@ test('the height comes from the dirt\'s colour: dark low, pale high, over 0..1',
 test('a motocross race keeps the open world\'s graphics; (v1.4.3) so does a street race, a kart race as it was', () => {
   assert.match(src('src/motocross.js'), /dressDirt\(g, this\.G\.renderer\)/);
   assert.match(src('src/racing.js'), /full: !K \}/);
-  assert.match(src('src/perf.js'), /inRace && !G\.racing\.race\.full/);
+  // (v1.6.3) street races lightened a touch for the frame rate: the clutter at 92% at speed, the sky and its light
+  // not re-baked mid-race (the shadows keep the open world's cadence)
+  assert.match(src('src/perf.js'), /const fast = inRace \|\|/);
   assert.match(src('src/main.js'), /'racing' && !G\.racing\.race\.full/);
-  assert.match(src('src/skybake.js'), /!G\.racing\.race\.full/);
-  assert.match(src('src/post.js'), /!G\.racing\.race\.full/);
+  assert.match(src('src/skybake.js'), /'racing' \? Math\.max\(every, 4\)/);
+  assert.match(src('src/post.js'), /'racing'\) \{ t = 2; return; \}/);
   const app = src('src/app.js');
   assert.match(app, /else if \(fullRace\) G\.wildlife\.update\(dt\)/);
   assert.match(app, /if \(inRace && !fullRace\)/);
