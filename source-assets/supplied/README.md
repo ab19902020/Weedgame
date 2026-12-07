@@ -59,3 +59,32 @@ phone as they come and would need decimating and their textures shrinking before
 |---|---|---|
 | `Meshy_AI_marihuana_celá_rostlina_i_s_květy_výška_20260829_texture.glb` | a whole cannabis plant in flower (about 1.9 m tall as exported, 1.9 million triangles, 92 MB) | not yet |
 | `Meshy_AI_Sealed_Harvest_20261116_texture.glb` | "Sealed Harvest", a sealed package of product (about 1.9 × 0.6 × 1.5 units as exported, 683,000 triangles, 43 MB) | not yet |
+
+## meshy/
+
+Meshy AI models (textured GLB, one mesh each, no rig or animation), kept as they came under their Meshy titles. None
+is in the game yet: almost all are hundreds of thousands to millions of triangles and would need decimating before
+going in `www/`. Three are over GitHub's 100 MB file limit, so they are stored compressed: unzip the two `.zip` files,
+and open the `.xz` file with 7-Zip (Windows) or `xz -d` (Mac/Linux), to get the original `.glb` back unchanged.
+
+| File | What it is (Meshy title) | Triangles |
+|---|---|---|
+| `Meshy_AI_Modern_Gas_Station_Model_20261111_image-to-3d-texture.glb` | a modern petrol station | 492,000 |
+| `Meshy_AI_Midnight_EconoGas_20261114_texture.glb` | "Midnight EconoGas", a petrol station | 439,000 |
+| `Meshy_AI_автозаправочная_станция_без_всяких_20260915_texture.glb` | a plain petrol station (Russian prompt: "petrol station without any extras") | 384,000 |
+| `Meshy_AI_Evening_Platform_Arrival_20261114_texture.glb` | "Evening Platform Arrival" | 1,441,000 |
+| `Meshy_AI_Goal_at_the_Sir_Bobby_Robson_Stand_20260712_generate.glb` | a goal in front of the Sir Bobby Robson Stand (untextured "generate" stage) | 840,000 |
+| `Meshy_AI_custom_cbr600rr_model_20261107_image-to-3d-texture.glb` | a custom Honda CBR600RR | 1,974,000 |
+| `Meshy_AI_Realistic_Superbike_20261204_texture.glb.zip` | a superbike (124 MB unzipped) | 3,342,000 |
+| `Meshy_AI_Moto_Cross_20261127_texture.glb.xz` | a motocross bike (164 MB unpacked) | 4,299,000 |
+| `Meshy_AI_Jet_Ski_20261204_texture.glb` | a jet ski | 1,948,000 |
+| `Meshy_AI_sports_car_wheel_20261102_image-to-3d-texture.glb` | a sports car wheel | 3,059,000 |
+| `Meshy_AI_создай_мне_изображение_колеса_для_20260422_texture.glb` | a wheel (Russian prompt: "make me an image of a wheel for…") | 1,670,000 |
+| `Meshy_AI_Meshy_AI_Prompt_800_characters_High_20260721_texture.glb` | untitled ("Prompt 800 characters High") | 1,465,000 |
+| `Meshy_AI_Create_me_an_image_of_a_ufo_20260515_texture.glb` | a UFO | 966,000 |
+| `Meshy_AI_Skyward_Sentinels_20260826_texture.glb` | "Skyward Sentinels" | 1,972,000 |
+| `Meshy_AI_White_Wings_Defender_20261006_texture_remesh_tri.glb` | "White Wings Defender" (Meshy remesh, game-ready density) | 10,400 |
+| `Meshy_AI_King_George_V_Battleship_Infographic_20260918_generate.glb` | HMS King George V battleship (untextured "generate" stage) | 728,000 |
+| `Meshy_AI_Guardian_on_the_Porch_20261002_texture.glb` | "Guardian on the Porch" | 101,000 |
+| `Meshy_AI_ball_106_mesh_20260316_texture.glb` | a ball | 6,400 |
+| `Meshy_AI_Starry_Blue_Soccer_Ball_20261201_texture.glb.zip` | a starry blue football (105 MB unzipped) | 2,730,000 |
