@@ -103,10 +103,12 @@ test('the house: up the stair to the landing, kept indoors, the pool has its ste
   // a walk at the outside wall stays indoors
   const [x, z] = H.collide(OX + 7.6, OZ + 10, 0.3, f0);
   assert.ok(x - OX < 7, 'kept in');
-  // into the pool from its east end, down its steps
+  // into the pool from its east end (open: no edge there), down its steps, the shallow end, the slope, the well
   const P = L.house.pool, mz = (P[1] + P[3]) / 2; y = f0;
+  const [ex] = H.collide(OX + P[2] + 0.2, OZ + mz, 0.3, f0); assert.ok(Math.abs(ex - OX - P[2] - 0.2) < 1e-6, 'the east end is open');
+  const [sx, sz] = H.collide(OX + (P[0] + P[2]) / 2, OZ + P[1] - 0.2, 0.3, f0); assert.ok(sz - OZ < P[1] - 0.25, 'the long sides are not'); void sx;
   for (let lx = P[2] + 0.5; lx > P[0] + 2; lx -= 0.1) y = H.floorAt(OX + lx, OZ + mz, y);
-  assert.ok(Math.abs(y - f0 + 1.5) < 0.01, 'on the bottom');
+  assert.ok(Math.abs(y - f0 + L.house.poolFloor.deep) < 0.01, 'on the bottom of the well');
   // and back out the same way
   for (let lx = P[0] + 2; lx < P[2] + 0.6; lx += 0.1) y = H.floorAt(OX + lx, OZ + mz, y);
   assert.ok(Math.abs(y - f0) < 0.01, 'out again');
@@ -115,6 +117,45 @@ test('the house: up the stair to the landing, kept indoors, the pool has its ste
   assert.equal(H.prompt({ x: OX + L.liftH.x, z: OZ + L.liftH.z, y: f0 }).at, 'lift');
   // bullets stop at the walls
   assert.ok(H.ray(-20, -10, 20, -10, 1.2) < 1);
+});
+
+test('the pool: water to swim in, the springboard climbed, a dive off it into the well, out over the side', () => {
+  const { E, me } = world();
+  const H = E.house, P = L.house.pool, F = L.house.poolFloor, Bd = L.house.board, f0 = H.floor0;
+  assert.ok(F.deep >= 3.2 && F.shallow <= 1.4, 'a diving well, a shallow end');
+  assert.equal(H.waterAt(OX + (P[0] + P[2]) / 2, OZ + (P[1] + P[3]) / 2), f0 + F.top, 'water over the pool');
+  assert.equal(H.waterAt(OX + P[0] - 1, OZ + P[1] + 1), null, 'none on the deck');
+  // up the stair, on to the stand, along the board
+  let y = f0;
+  const [sx0, sz0, sx1, sz1] = Bd.stair, cx = (sx0 + sx1) / 2;
+  for (let lz = sz1 + 0.6; lz > sz0 - 0.4; lz -= 0.05) y = H.floorAt(OX + cx, OZ + lz, y);
+  assert.ok(Math.abs(y - f0 - Bd.h) < 0.01, 'up on the stand');
+  for (let lx = cx; lx < Bd.x1 - 0.2; lx += 0.05) y = H.floorAt(OX + lx, OZ + Bd.z, y);
+  assert.ok(y - f0 > Bd.h, 'out along the board');
+  me.x = OX + Bd.x1 - 0.3; me.z = OZ + Bd.z; me.y = y; me.inside = 'sonning';
+  assert.equal(H.prompt(me)?.act, 'estateDive');
+  // the dive: a figure in the air, then in the water, under it, in the well
+  const actor = {}, Bro = { me, actor: [actor], active: 0, vel: { x: 0, z: 0 }, followCam() {}, G: E.G };
+  Object.assign(E.G, { time: 0, U: { wake: { value: { set() {}, z: 0 } } } });
+  E.startDive(); assert.ok(E.dive);
+  let n = 0; while (E.diving(Bro, 1 / 60) && n < 600) n++;
+  assert.ok(n > 30 && n < 300, 'a second or so in the air');
+  assert.ok(me.swimming && E.G.brothers.swimS?.under !== false, 'in, and under');
+  assert.ok(me.x - OX < F.well + 0.5, 'into the well');
+  // out over the side
+  me.under = false; Bro.swimS = { under: false }; me.x = OX + (P[0] + P[2]) / 2; me.z = OZ + P[1] + 0.4;
+  const p = H.prompt(me); assert.equal(p?.act, 'estateClimb');
+  E.climbOut(p.to); assert.ok(!me.swimming && me.z - OZ < P[1] && Math.abs(me.y - f0) < 1e-6, 'up on the deck');
+});
+
+test('the helipad: level, a little proud of the lawn, and where your own helicopter waits', () => {
+  const { E, me } = world(), Hp = L.helipad;
+  assert.ok(Hp && Hp.r >= 9, 'big enough for the rotor');
+  assert.ok(Math.abs(E.surface(Hp.x, Hp.z) - Hp.h) < 1e-6 && Math.abs(E.surface(Hp.x + Hp.r - 1, Hp.z) - Hp.h) < 1e-6, 'level');
+  for (const [tx, tz] of L.trees) assert.ok(Math.hypot(tx - Hp.x, tz - Hp.z) > Hp.r + 4, 'no tree over it');
+  assert.equal(E.helipad(), null, 'not yours yet');
+  me.estate = true;
+  const s = E.helipad(); assert.ok(s && Math.abs(s.x - OX - Hp.x) < 1e-6 && s.stand);
 });
 
 test('buying it, and the Dev menu giving it with ten cars in the garage', () => {

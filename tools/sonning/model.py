@@ -499,6 +499,39 @@ def summer_house():
     for z in (cz - 4.3, cz + 4.3): olive_pot(x0 + .9, z, y, np.random.default_rng(int(z * 10) & 0xffff))
 
 
+def helipad(rng):
+    """The helipad on the east lawn: a pale concrete disc with a bevelled edge, the touchdown ring and H in white, a
+    yellow aiming circle, green lights let into its rim, a path of stepping stones to the avenue, and a windsock."""
+    P = L.HELIPAD; x, z, r, hh = P['x'], P['z'], P['r'], P['h']
+    lathe('concrete', x, 0, z, [(0, -.25), (r + .15, -.25), (r + .15, .0), (r - .2, hh), (0, hh)], 72)
+    y = hh + .004
+    def ring(r0, r1, mat, n=72, yy=y):
+        for i in range(n):
+            t0, t1 = 2 * pi * i / n, 2 * pi * (i + 1) / n
+            face(mat, [(x + r0 * cos(t0), yy, z + r0 * sin(t0)), (x + r0 * cos(t1), yy, z + r0 * sin(t1)), (x + r1 * cos(t1), yy, z + r1 * sin(t1)), (x + r1 * cos(t0), yy, z + r1 * sin(t0))], hint=(0, 1, 0))
+    ring(r - 1.0, r - .6, 'paint')                 # the edge of the safe area
+    ring(4.6, 5.1, 'paintY', 64)                   # the touchdown circle
+    # the H, 4.2 m tall, its bars along x (the way in: from the east, over the lane)
+    def rect(xa, za, xb, zb, mat='paint'): face(mat, [(xa, y + .002, za), (xb, y + .002, za), (xb, y + .002, zb), (xa, y + .002, zb)], hint=(0, 1, 0))
+    rect(x - 2.1, z - 1.5, x + 2.1, z - .95); rect(x - 2.1, z + .95, x + 2.1, z + 1.5); rect(x - .28, z - .95, x + .28, z + .95)
+    # edge lights: green, flush in the bevel
+    for i in range(20):
+        t = 2 * pi * i / 20
+        lathe('padlight', x + (r - .35) * cos(t), hh - .02, z + (r - .35) * sin(t), [(0, 0), (.13, 0), (.1, .05), (0, .06)], 10)
+    # stepping stones to the drive
+    for k in range(9):
+        sx = x - 3 + k * .3; sz = z + r + 1.2 + k * 2.05
+        if sz > -4.5: break
+        lathe('portland', sx, -.1, sz, [(0, 0), (.55, 0), (.55, .12), (0, .12)], 16)
+    # the windsock on its mast, off the pad's north-east
+    mx, mz = x + r + 3.5, z - r + 1.0
+    cyl('steel', mx, 0, mz, .06, 5.2, 10); ball('lamp', mx, 5.25, mz, .09, 6)
+    for k in range(5):   # five bands, orange and white, tapering and drooping a little downwind
+        xa, xb = mx + .08 + k * .36, mx + .08 + (k + 1) * .36
+        tube('sock' if k % 2 == 0 else 'white', [(xa, 4.95 - k * .05, mz), (xb, 4.95 - (k + 1) * .05, mz)], [.3 - k * .035, .3 - (k + 1) * .035], 14)
+    BOLLARDS.append((mx, mz))
+
+
 def pad_slab(x0, z0, x1, z1, mat='travertine'):
     y = ground((x0 + x1) / 2, (z0 + z1) / 2)
     slab(mat, x0, z0, x1, z1, min(0, y) - .3, L.FL, bottom=False)
@@ -510,6 +543,7 @@ def grounds():
     C = L.COURT
     def hole(x, z):
         if math.hypot(x - C['x'], z - C['z']) < C['r'] - .7: return True
+        if math.hypot(x + .5 - L.HELIPAD['x'], z + .5 - L.HELIPAD['z']) < L.HELIPAD['r'] - .9: return True
         return any(in_rect(x, z, r) and in_rect(x + .99, z + .99, r) for r in holes)
     # the surface: a metre grid over the estate and its apron; lawn, the drive's resin-bound gravel, the apron's setts
     x0, z0, x1, z1 = L.RECT; ax0, az0, ax1, az1 = L.APRON
@@ -632,6 +666,7 @@ def grounds():
         slab('bronze', x + min(0, s * .35) - .02, R['z0'], x + max(0, s * .35) + .02, R['z1'], .9, .95)
     slab('portland', R['x0'] - .35, R['z1'] - .01, R['x1'] + .35, R['z1'] + .4, L.GARAGE['ceil'], .95, bottom=False)
     lettering('GARAGE', (R['x0'] + R['x1']) / 2, (L.GARAGE['ceil'] + .9) / 2 - .1, R['z1'] - .03, .26, 'sign', facing=(0, -1))
+    helipad(rng)
     # trees on the lawns and by the river, borders along the hedges, a rose garden, birches by the lane
     for x, z, r, kind, k in L.TREES:
         if kind == 'oak': oak(x, z, rng, k)
@@ -1075,6 +1110,22 @@ def rooms():
     SOLIDS.append([px, pz + .8, .8, 1.0, 0.0, 1.0])
     art(-4.5, 2.0, 17.92, 2.6, 1.6, 2, (0, -1))
     downlights(-9.0, 5.0, 0.0, 18.0, 3.6)
+    # (v1.6.8) warmer: a lit cove round the ceiling, brass picture lights over the art, an arc lamp over the sofas,
+    # table lamps, an olive and a fiddle-leaf fig by the glass, a walnut console under the art
+    cove(-9.0, 5.0, 0.0, 18.0, 3.6, 70)
+    box('brass', -4.5, 2.95, 17.85, 1.4, .04, .08); box('glow', -4.5, 2.92, 17.8, 1.3, .015, .03); light((-4.5, 2.85, 17.6), 45, .1, (1, .85, .65))
+    tube('brass', [(-1.6, 0.0, 10.4), (-1.6, 2.1, 10.4), (-2.3, 2.55, 11.4), (-3.2, 2.45, 12.6)], .025, 8)
+    lathe('brass', -1.6, 0.0, 10.4, [(0, 0), (.22, 0), (.22, .04), (0, .05)], 16)
+    lathe('glow', -3.2, 2.1, 12.6, [(0, .3), (.28, .02), (.25, 0), (0, .12)], 16); light((-3.2, 2.0, 12.6), 55, .12, (1, .84, .62))
+    for (lx, lz, ly) in ((-5.4, 11.3, .56), (-3.4, 17.75, .83)):
+        if ly < .6: box('walnut', lx, .28, lz, .5, .56, .5); SOLIDS.append([lx, lz, .25, .25, 0.0, .6])
+        lathe('white', lx, ly, lz, [(0, 0), (.1, 0), (.14, .2), (.06, .4), (0, .42)], 12)
+        lathe('glow', lx, ly + .42, lz, [(.2, 0), (.15, .25), (0, .25)], 14); light((lx, ly + .4, lz), 30, .1, (1, .84, .6))
+    for (px, pz) in ((-8.3, 5.8), (-8.3, 17.3)):
+        olive_pot(px, pz, 0.0, np.random.default_rng(int(abs(px * 13 + pz)))); SOLIDS.append([px, pz, .5, .5, 0.0, 2.5])
+    slab('walnut', -6.2, 17.58, -2.8, 17.9, 0.0, .8); slab('nero', -6.25, 17.55, -2.75, 17.92, .8, .83)
+    lathe('bronze', -5.6, .83, 17.74, [(0, 0), (.1, 0), (.16, .3), (.05, .5), (0, .5)], 12)
+    SOLIDS.append([-4.5, 17.74, 1.7, .18, 0.0, .85])
     # ---- the study: walnut panelling and books, a partners' desk, leather
     books(.6, 6.4, 12.92, 0.0, 3.2, -1, rng)
     SOLIDS.append([3.5, 12.77, 2.9, .17, 0.0, 3.2])
@@ -1115,18 +1166,68 @@ def rooms():
     rbox('leather', -4.0, .45, 22.0, .4, .1, 1.3, .04); box('black', -4.0, .2, 22.0, .1, .4, 1.0)
     downlights(-9.0, 18.0, -1.0, 27.0, 3.6, 2.4, 24)
     # ---- the spa: the pool (glass mosaic, travertine coping, lit from inside), a hot tub, the sauna, loungers
-    x0, z0, x1, z1 = L.POOL; d = 1.5
+    x0, z0, x1, z1 = L.POOL; PF = L.POOL_FLOOR; d = PF['deep']; sh = PF['shallow']
+    # the basin: mosaic walls to the bottom of the well, its floor in three runs (the well, the slope, the shallow end)
     for (a, b, c, e, hint) in ((x0, z0, x1, z0, (0, 0, 1)), (x0, z1, x1, z1, (0, 0, -1)), (x0, z0, x0, z1, (1, 0, 0)), (x1, z0, x1, z1, (-1, 0, 0))):
         vwall('mosaic', a, b, c, e, -d, -.04, hint[::2], .9)
-    floor_grid('mosaic', x0, z0, x1, z1, -d, True, 1.0)
-    # steps down into it at the east end, the width of the pool (the game walks them: sonning.js poolFloor)
-    for k in range(5): slab('travertine', x1 - 3 + .6 * k, z0 + .02, x1 - .02, z1 - .02, -d, -d + .3 * (k + 1))
-    for z in (z0 + .01, z1 - .01): slab('poolglow', x0 + 1, z - .02, x1 - 1, z + .02, -.6, -.5)
-    floor_grid('water', x0, z0, x1, z1, -.1, True, 2.0)
+    prof = [(x0, -d), (PF['well'], -d), (PF['slope'], -sh), (PF['steps'], -sh)]
+    floor_grid('mosaic', x0, z0, PF['well'], z1, -d, True, 1.0)
+    face('mosaic', [(PF['well'], -d, z0), (PF['slope'], -sh, z0), (PF['slope'], -sh, z1), (PF['well'], -d, z1)], hint=(0, 1, 0))
+    floor_grid('mosaic', PF['slope'], z0, PF['steps'], z1, -sh, True, 1.0)
+    # (the slope's sides: the walls go down the full depth, so nothing to close)
+    # steps up out of the shallow end, its whole width (the game walks them: sonning.js)
+    n = PF['n']; run = (x1 - PF['steps']) / n
+    for k in range(n): slab('travertine', PF['steps'] + run * k, z0 + .02, x1 - .02, z1 - .02, -sh, -sh + sh / n * (k + 1))
+    # lane lines in dark-blue tile along the floor, a T at each end; targets on the end walls
+    def floor_y(x):
+        for (xa, ya), (xb, yb) in zip(prof, prof[1:]):
+            if xa <= x <= xb: return ya + (yb - ya) * (x - xa) / (xb - xa)
+        return -sh
+    for zl in (z0 + 2.0, (z0 + z1) / 2, z1 - 2.0):
+        xs = [x0 + 1.6, PF['well'], PF['slope'], PF['steps'] - 1.4]
+        for xa, xb in zip(xs, xs[1:]):
+            face('lane', [(xa, floor_y(xa) + .012, zl - .14), (xb, floor_y(xb) + .012, zl - .14), (xb, floor_y(xb) + .012, zl + .14), (xa, floor_y(xa) + .012, zl + .14)], hint=(0, 1, 0))
+        for xt in (x0 + 1.6, PF['steps'] - 1.4):
+            face('lane', [(xt - .14, floor_y(xt) + .013, zl - .55), (xt + .14, floor_y(xt) + .013, zl - .55), (xt + .14, floor_y(xt) + .013, zl + .55), (xt - .14, floor_y(xt) + .013, zl + .55)], hint=(0, 1, 0))
+        face('lane', [(x0 + .012, -d + .4, zl - .14), (x0 + .012, -d + .4, zl + .14), (x0 + .012, -.5, zl + .14), (x0 + .012, -.5, zl - .14)], hint=(1, 0, 0))
+        face('lane', [(x0 + .013, -1.0, zl - .5), (x0 + .013, -1.0, zl + .5), (x0 + .013, -.72, zl + .5), (x0 + .013, -.72, zl - .5)], hint=(1, 0, 0))
+    # underwater lamps: round, set in the long walls and the well's end, and the light they throw
+    for k in range(7):
+        x = x0 + 1.4 + k * (x1 - x0 - 2.8) / 6
+        for z, s in ((z0 + .012, 1), (z1 - .012, -1)):
+            face('poolglow', [(x - .16, -.91, z), (x + .16, -.91, z), (x + .16, -.59, z), (x - .16, -.59, z)], hint=(0, 0, s))
+        light((x, -1.1, (z0 + z1) / 2), 220, .5, (.35, .82, 1))
+    for z in (z0 + 2.0, z1 - 2.0): face('poolglow', [(x0 + .012, -1.6, z - .16), (x0 + .012, -1.6, z + .16), (x0 + .012, -1.28, z + .16), (x0 + .012, -1.28, z - .16)], hint=(1, 0, 0))
+    light((x0 + 2.5, -2.4, (z0 + z1) / 2), 260, .6, (.35, .82, 1))
+    floor_grid('water', x0, z0, x1, z1, PF['top'], True, 2.0)
+    cove(*L.SPA, L.CEIL['spa'], 110)
+    # the coping: travertine, a bullnose edge, and a slot drain in bronze round it
     for (a, b, c, e) in ((x0 - .45, z0 - .45, x1 + .45, z0), (x0 - .45, z1, x1 + .45, z1 + .45), (x0 - .45, z0, x0, z1), (x1, z0, x1 + .45, z1)):
         slab('travertine', a, b, c, e, -.04, .03, bottom=False)
-    for k in range(6): light((x0 + 1.5 + k * 3.0, -.8, (z0 + z1) / 2), 160, .4, (.4, .85, 1))
-    for k in range(4): light((x0 + 2 + k * 4.5, 3.5, (z0 + z1) / 2), 120, .6, (1, .9, .78))
+    for (a, b, c, e) in ((x0 - .6, z0 - .62, x1 + .6, z0 - .56), (x0 - .6, z1 + .56, x1 + .6, z1 + .62), (x0 - .62, z0 - .6, x0 - .56, z1 + .6), (x1 + .56, z0 - .6, x1 + .62, z1 + .6)):
+        slab('bronze', a, b, c, e, .0, .032, bottom=False)
+    for k in range(4): light((x0 + 2 + k * 4.5, 3.5, (z0 + z1) / 2), 160, .6, (1, .9, .78))
+    # ---- the springboard: a travertine stand and stair, chrome rails, a white board on its fulcrum out over the well
+    B = L.BOARD; bx0, bz0, bx1, bz1 = B['stand']; sx0, sz0, sx1, sz1 = B['stair']; ns = B['steps']; bh = B['h']
+    slab('travertine', bx0, bz0, bx1, bz1, 0.0, bh)
+    for k in range(ns):
+        za = sz1 - (sz1 - sz0) * (k + 1) / ns
+        slab('travertine', sx0, za, sx1, sz1 - (sz1 - sz0) * k / ns, 0.0, bh * (k + 1) / ns)
+    for x in (bx0 + .06, bx1 - .06):
+        tube('steel', [(x, .9, sz1 + .05), (x, bh + .9, sz0), (x, bh + .9, bz0 + .2), (x, bh + .5, bz0 - .05)], .022, 8)
+        for zz in (sz1 + .05, bz0 + .2): tube('steel', [(x, 0 if zz > sz0 else bh, zz), (x, (.9 if zz > sz0 else bh + .9), zz)], .022, 8)
+    w2 = B['w'] / 2
+    rbox('white', (B['x0'] + B['x1']) / 2, bh + .05, B['z'], B['x1'] - B['x0'], .07, B['w'], .02, 2)
+    slab('charcoal', B['x0'] + .3, B['z'] - w2 + .04, B['x1'] - .1, B['z'] + w2 - .04, bh + .085, bh + .09)
+    slab('steel', B['x0'] + 1.4, B['z'] - w2 - .05, B['x0'] + 1.7, B['z'] + w2 + .05, bh - .25, bh + .01)
+    cyl('steel', B['x0'] + 1.55, bh - .1, B['z'], .08, .1, 12)
+    lettering('1m', B['x0'] + .35, bh + .2, B['z'] - w2 - .01, .12, 'charcoal', facing=(0, -1))
+    # plants: olives in planters at the pavilion's corners, a living wall behind the stand
+    for (px, pz) in ((-34.0, 12.0), (-10.0, 12.0), (-10.0, 26.0), (-34.0, 21.0)):
+        olive_pot(px, pz, 0.0, np.random.default_rng(int(px * 7 - pz))); SOLIDS.append([px, pz, .5, .5, 0.0, 2.5])
+    for k in range(24):
+        rr = np.random.default_rng(k + 40)
+        leafy('leaf' if k % 2 else 'leaf2', -34.85, .3 + (k % 6) * .6, 14.0 + (k // 6) * 1.0, .45, rr, 3, .8, 5)
     tx, tz, tr = L.TUB['x'], L.TUB['z'], L.TUB['r']
     lathe('travertine', tx, 0, tz, [(0, 0), (tr + .2, 0), (tr + .2, .5), (tr, .55), (tr - .1, .5), (tr - .1, .1), (0, .1)], 28)
     lathe('water', tx, .42, tz, [(0, 0), (tr - .1, 0)], 28); lathe('poolglow', tx, .11, tz, [(0, 0), (.3, 0)], 12)

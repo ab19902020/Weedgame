@@ -52,7 +52,11 @@ SPA = (-35.0, 11.0, -9.0, 27.0)         # glazed pool pavilion, one tall storey
 FF = 3.9                                # first floor level
 CEIL = dict(gf=3.6, ff=7.2, hall=8.1, spa=4.7)
 TOP = dict(wing=7.9, hall=8.7, spa=5.25)
-POOL = (-31.0, 15.0, -13.0, 21.0)       # 18 x 6 m, 1.5 m deep
+POOL = (-30.0, 14.0, -12.0, 22.0)       # 18 x 8 m: a diving well 3.4 m deep at the west end, shelving to 1.3 m, steps at the east
+# its floor along x: the well's flat to `well`, a slope down from it to `slope`, the shallow end's flat to the steps
+POOL_FLOOR = dict(top=-0.1, deep=3.4, well=-24.0, slope=-18.0, shallow=1.3, steps=-15.0, n=5)
+# the springboard at the west end over the well: a stand and its stair (climbing north to it), the board out over the water
+BOARD = dict(x0=-33.3, x1=-28.4, z=18.0, w=0.5, h=1.0, stand=(-34.6, 17.5, -33.3, 18.5), stair=(-34.6, 18.5, -33.3, 19.7), steps=4)
 TUB = dict(x=-12.2, z=24.2, r=1.25)
 SAUNA = (-35.0, 22.0, -30.5, 27.0)
 STAIR = dict(x0=-3.7, x1=2.5, z0=-4.85, z1=-3.55, steps=22)   # up eastwards along the hall's north wall
@@ -74,9 +78,11 @@ PADS = [
     (-68.0, -27.0, -60.0, -13.0),        # the summer house by the river
 ]
 SUMMER = (-67.0, -25.0, -61.0, -15.0)
+# the helipad on the east lawn, north of the avenue: where your own helicopter waits (sonning.js, flight.js)
+HELIPAD = dict(x=100.0, z=-27.0, r=10.0, h=0.12)
 # trees: (x, z, trunk radius, kind, size)
 TREES = [(float(x), s * 6.8, .32, 'lime', 1.0) for x in range(46, 132, 10) for s in (-1, 1)]
-TREES += [(x, z, .7 * k, 'oak', k) for x, z, k in ((-38.0, -36.0, 1.0), (30.0, 38.0, .9), (-48.0, 42.0, 1.1), (100.0, 34.0, .95), (100.0, -30.0, 1.0))]
+TREES += [(x, z, .7 * k, 'oak', k) for x, z, k in ((-38.0, -36.0, 1.0), (30.0, 38.0, .9), (-48.0, 42.0, 1.1), (100.0, 34.0, .95), (62.0, -33.0, 1.0))]
 TREES += [(x, z, .55, 'willow', 1.0) for x, z in ((-71.0, -38.0), (-71.0, 4.0), (-70.0, 40.0))]
 TREES += [(-46.0, 22.0, .9, 'cedar', 1.0)]
 TREES += [(x, z, .16, 'birch', 1.0) for x, z in ((122.0, 40.0), (125.0, 44.0), (119.0, 46.0), (124.0, -34.0), (120.0, -38.0), (127.0, -40.0), (40.0, -36.0), (44.0, -39.0))]
@@ -207,9 +213,9 @@ def estate():
         name=NAME, origin=ORIGIN, y0=Y0, fl=FL, price=PRICE, rect=RECT, apron=APRON, blend=BLEND, edges=EDGES,
         drive=dict(w=DRIVE_W, pts=DRIVE), court=COURT, gate=GATE, piers=PIERS, fence=FENCE,
         ramp=RAMP, garage=GARAGE, bays=BAYS, liftG=LIFT_G, liftH=LIFT_H, door=DOOR, gardenDoor=GARDEN_DOOR,
-        shell=SHELL, pads=PADS, summer=SUMMER, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
+        shell=SHELL, pads=PADS, summer=SUMMER, helipad=HELIPAD, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
         house=dict(hall=HALL, nwing=NWING, swing=SWING, spa=SPA, ff=FF, ceil=CEIL, top=TOP, stair=STAIR, landing=LANDING,
-                   bridge=BRIDGE, walls=WALLS, floors=FLOORS, ceils=CEILS, solids=SOLIDS, pool=POOL),
+                   bridge=BRIDGE, walls=WALLS, floors=FLOORS, ceils=CEILS, solids=SOLIDS, pool=POOL, poolFloor=POOL_FLOOR, board=BOARD),
     )
 
 

@@ -49,6 +49,11 @@ SPEC = {
     'blossom':  ((.95, .93, .9), 0, .7, None, 0, None, None),
     'hydrangea': ((.5, .62, .9), 0, .7, None, 0, None, None),
     'terracotta': ((.55, .3, .2), 0, .9, None, 0, None, None),
+    'lane':     ((.03, .07, .2), 0, .25, None, 0, None, None),          # the pool's dark-blue lane tiles
+    'paint':    ((.9, .9, .88), 0, .6, None, 0, None, None),            # the helipad's markings
+    'paintY':   ((.95, .72, .08), 0, .6, None, 0, None, None),
+    'sock':     ((.98, .38, .06), 0, .8, None, 0, None, None),          # the windsock
+    'padlight': ((.4, 1, .5), 0, .4, (.3, 1, .45), 7, None, None),     # the helipad's edge lights
     # light: the game draws these lit from within (and the bake takes them as lamps)
     'lamp':     ((1, .86, .66), 0, .5, (1, .82, .6), 8, None, None),
     'glow':     ((1, .9, .75), 0, .5, (1, .88, .7), 3, None, None),

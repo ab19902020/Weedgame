@@ -101,12 +101,15 @@ export class Brothers {
     const run = (input.padRun || input.held.has('run')) && (!inMatch || (ax.y < -0.25 && !matchAim));
     // water: wade (slower the deeper it gets) and swim where it's over chest height
     const IN = G.interiors?.at(me);     // inside an enterable building (interiors.js)
-    const lvl = IN ? null : G.tiles.waterLevel ? G.tiles.waterLevel(me.x, me.z) : null, gy0 = IN ? me.y : G.tiles.ground(me.x, me.z, me.y + 0.3);
+    // (v1.6.8: indoors, a pool's water: Sonning House's, sonning.js)
+    const inPool = IN?.waterAt ? IN.waterAt(me.x, me.z) : null;
+    if (G.estate?.diving?.(this, dt)) return;   // (off the springboard, in the air)
+    const lvl = IN ? inPool : G.tiles.waterLevel ? G.tiles.waterLevel(me.x, me.z) : null, gy0 = IN ? (inPool != null ? IN.floorAt(me.x, me.z, me.y) : me.y) : G.tiles.ground(me.x, me.z, me.y + 0.3);
     // (v1.6.2: out at sea past the streamed tiles there's no seabed to read: it's deep there, 20 m)
     const wdep = lvl != null ? (gy0 != null ? lvl - gy0 : 20) : 0;
     // (v1.6.2) in deep water he swims (swim.js: the crawl, Cross to swim hard, Circle to dive, under the water the
     // stick swims the way the camera looks); a fall into it takes him under
-    if (!IN && Swim.enter(this, lvl, gy0, wdep)) { if (PKs(G)) G.parkour.stop(); Swim.step(this, dt, input, lvl, gy0, wdep); return; }
+    if ((!IN || IN.waterAt) && Swim.enter(this, lvl, gy0, wdep)) { if (PKs(G)) G.parkour.stop(); Swim.step(this, dt, input, lvl, gy0, wdep); return; }
     const wade = me.swimming ? 0 : Math.max(0, Math.min(0.65, wdep * 0.55));
     if (me.drunk > 0) me.drunk = Math.max(0, me.drunk - dt / 150);   // wears off over a few minutes
     const tipsy = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)), wob = tipsy * Math.sin(G.time * 1.3) * 0.45;

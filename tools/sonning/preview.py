@@ -14,7 +14,7 @@ SRC = Path(args[0]); OUTD = Path(args[1] if len(args) > 1 else Path(__file__).re
 SAMPLES = int(os.getenv('SONNING_PREVIEW_SAMPLES', '24'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 UNLIT = {'interior': 1.5, 'garage': 1.6}
-GLOW = {'lamp': 6, 'glow': 3, 'cove': 4, 'poolglow': 4, 'fire': 6, 'screen': 2, 'stars': 8, 'sign': 4, 'water': .6}
+GLOW = {'lamp': 6, 'glow': 3, 'cove': 4, 'poolglow': 4, 'padlight': 4, 'fire': 6, 'screen': 2, 'stars': 8, 'sign': 4, 'water': .6}
 
 for name in ('grounds', 'house', 'interior', 'garage'):
     f = SRC / (name + '.glb')
@@ -88,7 +88,9 @@ for n, eye, at, lens in (
         ('front', (32, 2.2, -10), (6, 4.5, 0), 22),
         ('garden', (-52, 2.0, -6), (-6, 4.0, 0), 22),
         ('hall', (6.0, 1.7, 3.6), (-3, 3.2, -2.2), 18),
-        ('pool', (-11, 1.8, 14), (-33, 1.0, 19), 20),
+        ('pool', (-10.5, 2.4, 13), (-33, .2, 19), 20),
+        ('board', (-27, 2.6, 21.5), (-33.5, 1.0, 17.5), 22),
+        ('helipad', (122, 14, -6), (100, 0, -27), 26),
         ('drawing', (-1.2, 1.7, 7), (-6, 1.2, 16), 18),
         ('kitchen', (-8, 1.7, -14), (4, 1.2, -22), 18),
         ('bedroom', (-7.5, 5.6, -24), (4.5, 4.6, -21.5), 18),

@@ -561,7 +561,9 @@ export class DevMenu {
     for (const it of CATALOGUE) G.techShop.give(it.id, true);
     // (v1.6.8) and Sonning House, with ten cars in its garage (sonning.js)
     G.estate?.grant(true);
-    G.save?.now?.(); this.hud.toast('Everything from TechZone is in your bag, and Sonning House is yours: ten cars in its garage, the gate on your phone', 5);
+    // (v1.6.8) and the aircraft: the helicopter waits on Sonning House's helipad
+    for (const t of ['lightplane', 'heli', 'jet']) G.flight?.give?.(t, G.brothers.me, true);
+    G.save?.now?.(); this.hud.toast('Everything from TechZone is in your bag, and Sonning House is yours: ten cars in its garage, the gate on your phone, your helicopter on its helipad', 5);
   }
 }
 const CAT_WORDS = { 'Racing & sports cars': 'race fast supercar', 'Premium & electric': 'ev luxury', 'Vans, buses & emergency': 'service 999', 'Bikes & scooters': 'motorbike' };

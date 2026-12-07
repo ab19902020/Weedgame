@@ -46,7 +46,7 @@ export class Flight {
   owned(type, b = this.G.brothers.me) { return !!b?.items?.aircraft?.[type]; }
   give(type, b = this.G.brothers.me, quiet) {
     b.items ??= {}; (b.items.aircraft ??= {})[type] = true;
-    if (!quiet) this.G.hud?.toast?.(`${SPECS[type].name} is yours: she's on the apron at Loddon Vale Airfield`, 4);
+    if (!quiet) this.G.hud?.toast?.(type === 'heli' && this.G.estate?.helipad?.() ? `${SPECS[type].name} is yours: she's waiting on your helipad at Sonning House` : `${SPECS[type].name} is yours: she's on the apron at Loddon Vale Airfield`, 4);
     this.G.save?.now?.();
   }
   // ---------------------------------------------------------------- the models
@@ -119,6 +119,8 @@ export class Flight {
   // where each aircraft is when it isn't flying: on its stand, or where you left it
   spot(type) {
     if (this.where[type]) return this.where[type];
+    // (v1.6.8) yours, and Sonning House yours: the helicopter waits on the helipad there (sonning.js)
+    const home = type === 'heli' && this.owned('heli') && this.G.estate?.helipad?.(); if (home) return home;
     const s = AF.stands[type], y = this.G.tiles?.terrain?.(s.x, s.z);
     return y == null ? null : { x: s.x, z: s.z, h: s.h, y: y + 0.05, stand: true };
   }
@@ -313,7 +315,7 @@ export class Flight {
     const nearAF = Math.hypot(cam.x - AF.cx, cam.z - AF.cz) < 2200;
     for (const t of ORDER) {
       if ((this.active && t === this.type) || this.derelict?.type === t) continue;
-      const s = this.where[t] || (nearAF ? this.spot(t) : null);
+      const s = this.where[t] || (nearAF || (t === 'heli' && this.owned(t) && this.G.estate?.helipad?.()) ? this.spot(t) : null);
       const R = this.obj[t];
       if (!s || Math.hypot(cam.x - s.x, cam.z - s.z) > 1800) { if (R) R.m.visible = false; if (!s && nearAF) this.load(t); continue; }
       const o = this.objOf(t); if (!o) continue;

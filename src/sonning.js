@@ -15,6 +15,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { uniform, vec3, vec4, float, sin, abs, pow, mix, smoothstep, step, positionWorld, materialColor } from 'three/tsl';
+import { enter as swimEnter } from './swim.js';
 import { cash } from './food.js';
 import { MODELS, PACK } from './vehicles.js';
 
@@ -25,8 +27,31 @@ const OX = ESTATE.x, OZ = ESTATE.z;
 const FLEET = [['hyperw16', 0x101214], ['orange_super', null], ['lambo', 0x3f7d2a], ['f40', 0xb5121b], ['audir8', 0xe8e8e4],
   ['porsche911', 0x2d4d7a], ['bentley', 0x1d2b22], ['rangerover', 0x22252a], ['gclass', 0x0c0c0d], ['lux_tourer', 0x8a8f96]];
 // lit from within: these glow at night (and a little by day)
-const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'fire', 'screen', 'stars', 'sign']);
+const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign']);
 const K = 1.25;   // the baked rooms' brightness (their light's normalised in the bake: model.py)
+// (v1.6.8) the pool: its water moving, the light through it rippling over the mosaic (one clock for both)
+const TIME = uniform(0);
+function caustic(t) {
+  const u = positionWorld.xz.mul(1.35);
+  const a = sin(u.x.add(sin(u.y.mul(1.7).add(t.mul(0.9))).mul(1.4)).add(t.mul(0.6)));
+  const b = sin(u.y.add(sin(u.x.mul(1.5).sub(t.mul(0.8))).mul(1.4)).sub(t.mul(0.5)));
+  const c = sin(u.x.mul(0.7).add(u.y.mul(0.9)).add(sin(u.x.mul(2.3).add(t)).mul(0.8)).sub(t.mul(0.7)));
+  return pow(float(1).sub(abs(a.add(b).add(c)).mul(0.36)).clamp(0, 1), 7);
+}
+// the water: turquoise over the shallows, a deeper blue over the well, ripples catching the light, bright crests
+function poolWater(L) {
+  const F = L.house.poolFloor, t = TIME;
+  const shallow = F ? smoothstep(OX + F.well, OX + F.slope, positionWorld.x) : float(1);
+  const p = positionWorld.xz;
+  const h = sin(p.x.mul(1.7).add(p.y.mul(0.6)).add(t.mul(1.3))).add(sin(p.x.mul(-0.8).add(p.y.mul(2.1)).add(t.mul(1.7)))).mul(0.5)
+    .add(sin(p.x.mul(3.1).sub(p.y.mul(2.6)).sub(t.mul(2.2))).mul(0.25));
+  const deep = vec3(0.012, 0.16, 0.3), light = vec3(0.09, 0.52, 0.62);
+  let col = mix(deep, light, shallow).mul(float(0.85).add(h.mul(0.12)));
+  col = col.add(vec3(0.75, 0.92, 1).mul(caustic(t.mul(1.4)).mul(0.22))).add(vec3(1, 1, 1).mul(smoothstep(0.82, 1.0, h).mul(0.25)));
+  const n = new THREE.MeshBasicNodeMaterial({ name: 'water', transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  n.colorNode = vec4(col, mix(float(0.8), float(0.55), shallow));
+  return n;
+}
 const money = n => '£' + Math.round(n).toLocaleString('en-GB');
 const smooth = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 const inR = (x, z, r, p = 0) => x >= r[0] - p && x <= r[2] + p && z >= r[1] - p && z <= r[3] + p;
@@ -120,6 +145,8 @@ export class Estate {
     if (dc < C.r + 1.2) return 0.015;
     for (const r of L.shell) if (inR(lx, lz, r)) return 0;
     for (const r of L.pads) if (inR(lx, lz, r)) return L.fl;
+    const P = L.helipad;
+    if (P) { const d = Math.hypot(lx - P.x, lz - P.z); if (d < P.r + 0.15) return d < P.r - 0.2 ? P.h : P.h * (P.r + 0.15 - d) / 0.35; }
     return this.lawn(lx, lz);
   }
   // tiles.ground / vehicleGround / landcover, wrapped: inside the fence the estate's ground
@@ -150,6 +177,11 @@ export class Estate {
   }
   // is (x, z) within the fence (world)? (the breakables and the people use it)
   covers(x, z) { return !!this.L && this.inside(x - OX, z - OZ); }
+  // (v1.6.8) the helipad, where your own helicopter waits while the house is yours (flight.js): its stand, in world terms
+  helipad() {
+    const P = this.L?.helipad; if (!P || !this.owned) return null;
+    return { x: OX + P.x, z: OZ + P.z, y: this.Y0 + P.h + 0.05, h: Math.PI, stand: true, home: true };
+  }
   get owned() { const B = this.G.brothers; return !!(B?.me?.estate || B?.list?.some?.(b => b.estate)); }
   // ---------------------------------------------------------------- walls: people
   // a circle of radius r at (x, z), feet at y, out of the estate's walls (player.js collideCircle)
@@ -244,10 +276,14 @@ export class Estate {
           } else if (!baked && (mn === 'glass' || mn === 'water')) {
             // outside: dark glass that takes the sky (the scene's environment), the fountains' water likewise
             n = new THREE.MeshStandardNodeMaterial({ name: mn, color: mn === 'water' ? 0x2a6d78 : 0x1b2629, roughness: 0.04, metalness: mn === 'water' ? 0.3 : 0.85, transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.85 : 0.55, side: THREE.DoubleSide });
+          } else if (name === 'interior' && mn === 'water') {
+            n = poolWater(this.L);
           } else if (mn === 'glass' || mn === 'water') {
             n = new THREE.MeshBasicNodeMaterial({ name: mn, color: m.color.clone().multiplyScalar(mn === 'water' ? 1.15 : 1.05), transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.78 : baked ? 0.18 : 0.32, side: THREE.DoubleSide });
           } else if (baked) {
             n = new THREE.MeshBasicNodeMaterial({ name: mn, map: m.map || null, color: m.map ? new THREE.Color(K, K, K) : m.color.clone().multiplyScalar(K), vertexColors: !!o.geometry.attributes.color });
+            // (v1.6.8) the light through the water rippling over the pool's tiles (under its top only)
+            if (name === 'interior' && (mn === 'mosaic' || mn === 'lane')) n.colorNode = vec4(materialColor.rgb.add(vec3(0.6, 0.85, 1).mul(caustic(TIME).mul(0.55)).mul(step(positionWorld.y, float(this.Y0 - 0.2)))), 1);
             if (/^(leaf|leaf2|yew|box|blossom|rose)$/.test(mn)) n.side = THREE.DoubleSide;
           } else {
             n = new THREE.MeshStandardNodeMaterial({ name: mn, map: m.map || null, color: m.color, roughness: m.roughness, metalness: m.metalness, vertexColors: !!o.geometry.attributes.color });
@@ -326,6 +362,10 @@ export class Estate {
   update(dt) {
     const G = this.G, L = this.L; if (!L) return;
     const B = G.brothers, me = B.me, cam = G.camera.position;
+    TIME.value += dt;
+    // (v1.6.8) under the pool's water: the screen goes blue
+    const IN = me.inside === 'sonning' ? this.house : null, wt = IN?.waterAt?.(cam.x, cam.z);
+    this.veil(wt != null && cam.y < wt - 0.03);
     const dc = Math.hypot(cam.x - OX - 40, cam.z - OZ);
     // the grounds and the house from 1.2 km, the rooms and the garage close to
     if (dc < 1200) { if (!this.loading.grounds) this.load('grounds'); if (!this.loading.house) this.load('house'); }
@@ -407,7 +447,56 @@ export class Estate {
     else if (p.act === 'estateGate') this.openGate(!this.gateWant);
     else if (p.act === 'estateIn') this.enter(p.at);
     else if (p.act === 'estateOut') this.leave(p.at);
+    else if (p.act === 'estateDive') this.startDive();
+    else if (p.act === 'estateClimb') this.climbOut(p.to);
     return true;
+  }
+  // ---------------------------------------------------------------- (v1.6.8) the pool: the screen under it, the dive, out of it
+  veil(on) {
+    if (!on && !this._veil) return;
+    const el = this._veil ||= Object.assign(document.createElement('div'), { id: 'poolVeil' });
+    if (!el.isConnected) { el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 40%,rgba(40,170,200,.22) 30%,rgba(8,70,110,.5) 80%,rgba(2,30,55,.72) 100%)'; document.body.append(el); }
+    el.hidden = !on;
+  }
+  // off the end of the springboard: a bounce, up and out, turning over head first into the well
+  startDive() {
+    const me = this.G.brothers.me, H = this.house; if (this.dive || !H.boardEnd(me)) return;
+    const B = H.H.board;
+    this.dive = { t: 0, x: OX + B.x1 - 0.25, z: OZ + B.z, y0: me.y, vx: 2.4, vy: 4.6 };
+    me.heading = 0; this.G.haptics?.select?.();
+  }
+  // player.js walk(): one frame of the dive (true while he's in the air)
+  diving(Bro, dt) {
+    const D = this.dive; if (!D) return false;
+    const me = Bro.me, a = Bro.actor[Bro.active], H = this.house, bounce = 0.32;
+    D.t += dt;
+    let pitch = 0;
+    if (D.t < bounce) {   // down on the board's end and up off it
+      const k = D.t / bounce; me.x += (D.x - me.x) * Math.min(1, dt * 12); me.z += (D.z - me.z) * Math.min(1, dt * 12);
+      me.y = D.y0 - Math.sin(k * Math.PI) * 0.18;
+    } else {
+      const t = D.t - bounce; me.x = D.x + D.vx * t; me.z = D.z; me.y = D.y0 + D.vy * t - 4.9 * t * t;
+      pitch = -Math.min(1.45, t * 2.6);
+      const top = H.waterAt(me.x, me.z);
+      if (top != null && me.y <= top - 0.3) {
+        this.dive = null;
+        const vy = D.vy - 9.8 * t, gy = H.floorAt(me.x, me.z, me.y);
+        me.swimming = false; swimEnter(Bro, top, gy, top - gy, Math.min(-5, vy));
+        return false;
+      }
+    }
+    me.heading = 0; Bro.vel.x = Bro.vel.z = 0;
+    a.x = me.x; a.y = me.y; a.z = me.z; a.heading = 0; a.speed = 0; a.t += dt;
+    a.pose = 'swim'; a.swimming = D.t >= bounce; a.under = D.t >= bounce; a.swimPitch = pitch; a.swimSpeed = 1; a.swimFast = false; a.wading = false;
+    Bro.followCam(dt, me.x, me.y + 1.0, me.z, 4.2, 0, 1.2);
+    return true;
+  }
+  // out of the water over the side: up on to the deck beside where he is
+  climbOut(to) {
+    const Bro = this.G.brothers, me = Bro.me; if (!to) return;
+    me.swimming = false; if (Bro.swimS) { Bro.swimS.under = false; Bro.swimS.vy = 0; }
+    me.x = to.x; me.z = to.z; me.y = this.Y0; Bro.vel.x = Bro.vel.z = 0;
+    this.G.audio?.play?.('water', me.x, me.y, me.z, 0.35);
   }
   // ---------------------------------------------------------------- in and out of the house
   enter(at = 'front') {
@@ -492,10 +581,17 @@ class HouseIndoors {
     for (const [x0, z0, x1, z1, h] of H.floors) if (lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) out.push(h);
     const P = H.pool;
     if (inR(lx, lz, P)) {
-      // (the pool's floor in place of the spa's: 1.5 m down, five steps up at its east end)
+      // (the pool's floor in place of the spa's: the diving well, the slope up, the shallow end, its steps)
       for (let i = out.length - 1; i >= 0; i--) if (out[i] === 0) out.splice(i, 1);
-      const k = Math.floor((lx - (P[2] - 3)) / 0.6);
-      out.push(k < 0 ? -1.5 : Math.min(0, -1.5 + 0.3 * (k + 1)));
+      out.push(this.poolFloor(lx));
+    }
+    // (v1.6.8) the springboard: its stair, the stand, the board out over the water
+    const B = H.board;
+    if (B) {
+      const [sx0, sz0, sx1, sz1] = B.stair, [tx0, tz0, tx1, tz1] = B.stand;
+      if (lx >= sx0 && lx <= sx1 && lz >= sz0 && lz <= sz1) out.push(B.h * Math.min(B.steps, Math.floor((sz1 - lz) / ((sz1 - sz0) / B.steps)) + 1) / B.steps);
+      if (lx >= tx0 && lx <= tx1 && lz >= tz0 && lz <= tz1) out.push(B.h);
+      if (lx >= B.x0 && lx <= B.x1 && Math.abs(lz - B.z) <= B.w / 2 + 0.12) out.push(B.h + 0.09);
     }
     const S = H.stair;
     if (lx >= S.x0 - 0.05 && lx <= S.x1 + 0.05 && lz >= S.z0 && lz <= S.z1) {
@@ -503,6 +599,28 @@ class HouseIndoors {
       out.push(H.ff * k / n);
     }
     return out;
+  }
+  // the pool's floor at lx (from the deck, negative); without the profile (an old estate.json), the old 1.5 m pool
+  poolFloor(lx) {
+    const H = this.H, P = H.pool, F = H.poolFloor;
+    if (!F) { const k = Math.floor((lx - (P[2] - 3)) / 0.6); return k < 0 ? -1.5 : Math.min(0, -1.5 + 0.3 * (k + 1)); }
+    if (lx <= F.well) return -F.deep;
+    if (lx <= F.slope) return -F.deep + (F.deep - F.shallow) * (lx - F.well) / (F.slope - F.well);
+    if (lx < F.steps) return -F.shallow;
+    const run = (P[2] - F.steps) / F.n, k = Math.min(F.n - 1, Math.floor((lx - F.steps) / run));
+    return -F.shallow + F.shallow / F.n * (k + 1);
+  }
+  // (v1.6.8) the water: its top (world y) over the pool, null elsewhere; you swim in it (player.js, swim.js)
+  waterAt(x, z) {
+    const P = this.H.pool, lx = x - OX, lz = z - OZ;
+    if (!(lx > P[0] + 0.1 && lx < P[2] - 0.1 && lz > P[1] + 0.1 && lz < P[3] - 0.1)) return null;
+    return this.floor0 + (this.H.poolFloor?.top ?? -0.1);
+  }
+  // the end of the springboard: where you dive from
+  boardEnd(me) {
+    const B = this.H.board; if (!B) return false;
+    const lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.floor0;
+    return lx > B.x1 - 1.3 && lx <= B.x1 + 0.1 && Math.abs(lz - B.z) < B.w / 2 + 0.2 && rel > B.h - 0.2;
   }
   floorAt(x, z, y) {
     const lx = x - OX, lz = z - OZ, rel = y - this.floor0, c = this.floors(lx, lz, this._f ||= []);
@@ -519,8 +637,10 @@ class HouseIndoors {
   // a circle of radius r at (x, z), feet at y: kept in the house, out of its walls and its furniture
   collide(x, z, r, y) {
     let lx = x - OX, lz = z - OZ; const rel = y - this.floor0, lo = rel + 0.25, hi = rel + 1.7;
-    for (const [ax, az, bx, bz, y0, y1] of this.walls) {
+    const P = this.H.pool;
+    for (const [ax, az, bx, bz, y0, y1, kind] of this.walls) {
       if (hi < y0 || lo > y1) continue;
+      if (kind === 'pool' && ax === P[2] && bx === P[2]) continue;   // (the east end: its steps)
       const p = outOfSeg(lx, lz, r, ax, az, bx, bz, 0.1); if (p) { lx = p[0]; lz = p[1]; }
     }
     for (const [cx, cz, hw, hd, y0, y1] of this.H.solids) {
@@ -560,6 +680,15 @@ class HouseIndoors {
   // ---------------------------------------------------------------- what's in reach in here: the doors and the lift
   prompt(me) {
     const L = this.E.L, lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.floor0;
+    if (!me.swimming && this.boardEnd(me)) return { text: 'Dive in', act: 'estateDive', site: this.site };
+    // swimming at the side: up and out on to the deck
+    if (me.swimming && !me.under) {
+      const P = this.H.pool, d = [lx - P[0], P[2] - lx, lz - P[1], P[3] - lz], k = d.indexOf(Math.min(...d));
+      if (d[k] < 0.8) {
+        const to = k === 0 ? { x: P[0] - 0.7, z: lz } : k === 1 ? { x: P[2] + 0.7, z: lz } : k === 2 ? { x: lx, z: P[1] - 0.7 } : { x: lx, z: P[3] + 0.7 };
+        return { text: 'Climb out', act: 'estateClimb', site: this.site, to: { x: OX + to.x, z: OZ + to.z } };
+      }
+    }
     if (rel > 0.6) return null;
     if (lx > L.door.x - 1.5 && Math.abs(lz - L.door.z) < 1.4) return { text: 'Leave by the front door', act: 'estateOut', at: 'front', site: this.site };
     if (lx < L.gardenDoor.x + 1.5 && lx > L.gardenDoor.x - 0.5 && Math.abs(lz - L.gardenDoor.z) < 1.4) return { text: 'Out to the garden', act: 'estateOut', at: 'garden', site: this.site };

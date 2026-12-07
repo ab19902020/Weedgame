@@ -32,15 +32,16 @@ function state(B) { return B.swimS ||= { vy: 0, air: 1, under: false, pitch: 0, 
 
 // Is he swimming? Over deep water and in it (in the air above it he falls till he meets it). Coming in from a
 // fall, he goes under with it.
-export function enter(B, lvl, gy0, wdep) {
+// (v1.6.8) vyIn: coming in at this speed (a dive off Sonning House's springboard), else a fall's own
+export function enter(B, lvl, gy0, wdep, vyIn = null) {
   const G = B.G, me = B.me, S = state(B), PK = G.parkour;
   if (lvl == null) return (me.swimming = false);
   const deep = me.swimming ? wdep > 1.05 : wdep > 1.3;
   if (!deep) { if (me.swimming) { S.under = false; S.vy = 0; } return (me.swimming = false); }
   if (me.swimming) return true;
   const top = surfaceAt(G, me.x, me.z, lvl, wdep);
-  if (me.y > top + 0.12 && !(me.y < top + 1.2 && !PK?.air)) return false;
-  const vy = PK?.air ? PK.vy : 0;
+  if (vyIn == null && me.y > top + 0.12 && !(me.y < top + 1.2 && !PK?.air)) return false;
+  const vy = vyIn ?? (PK?.air ? PK.vy : 0);
   if (PK) PK.reset();
   const a = B.actor[B.active]; if (a.act && !a.act.owner) a.act = null;
   S.under = vy < -4.5; S.vy = S.under ? Math.max(-11, vy) * 0.5 : 0; S.diveT = S.under ? G.time : -9; S.blend = S.under ? 1 : 0;
@@ -64,7 +65,9 @@ export function step(B, dt, input, lvl, gy0, wdep) {
   const down = input.held.has('crouch') || !!input.padDive;
   const dive = input.consume('dive') | input.consume('crouch');
   if (me.drunk > 0) me.drunk = Math.max(0, me.drunk - dt / 150);
-  const floorAt = (x, z) => { const g = G.tiles.ground(x, z, me.y + 0.3); return (g ?? lvl - 20) + 0.15; };
+  // (v1.6.8) indoors (Sonning House's pool): the house's own floor and walls
+  const IN = G.interiors?.at?.(me);
+  const floorAt = IN ? (x, z) => IN.floorAt(x, z, me.y) + 0.15 : (x, z) => { const g = G.tiles.ground(x, z, me.y + 0.3); return (g ?? lvl - 20) + 0.15; };
   // ---- the way he swims: the stick, the way the camera faces
   const fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw);
   let tx = 0, ty = 0, tz = 0;
@@ -93,9 +96,9 @@ export function step(B, dt, input, lvl, gy0, wdep) {
   B.vel.x += (tx - B.vel.x) * k; B.vel.z += (tz - B.vel.z) * k;
   if (S.under) S.vy += (ty - S.vy) * ease(2.2, dt);
   let nx = me.x + B.vel.x * dt, nz = me.z + B.vel.z * dt;
-  [nx, nz] = B.collideCircle(nx, nz, 0.32, me.y);
+  [nx, nz] = IN ? IN.collide(nx, nz, 0.32, me.y) : B.collideCircle(nx, nz, 0.32, me.y);
   // boats and cars in the water push him off
-  for (const v of G.traffic.list) {
+  if (!IN) for (const v of G.traffic.list) {
     const ddx = nx - v.x, ddz = nz - v.z; if (ddx * ddx + ddz * ddz > 64 || me.y - (v.y || 0) > 1.6) continue;
     [nx, nz] = B.pushOff(nx, nz, v);
   }
