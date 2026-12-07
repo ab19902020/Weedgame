@@ -258,7 +258,7 @@ export class Combat {
     if (I.consume('wheel')) G.hud?.toggleWheel?.();
     this.tick(0, dt); this.tinkN = 0;
     const me = B.me, i = B.active, s = this.s[i], a = B.actor[i];
-    const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen || !!me.swimming || G.wanted?.holding?.();   // (v1.6.2: no aiming in the water; nor held for an arrest)
+    const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen || !!me.swimming || G.wanted?.holding?.() || !!G.parachute?.state;   // (v1.6.2: no aiming in the water; nor held for an arrest; v1.6.7: nor in the air on a parachute)
     // (v1.1.3) fists up: Aim slips a punch (or feints)
     if (!busy && !this.weapon(i)) {
       const aimNow = I.held.has('aim') || !!I.aimLatch || !!G.controller?.padAim;
@@ -1366,7 +1366,8 @@ export class Combat {
     }
     const i = 0, s = this.s[i], w = this.weapon(i);
     // (v1.6.1) at a boat's helm or flying: both hands on the controls, the gun put away
-    if (this.G.boat?.driving || this.G.flight?.active || B?.me?.swimming) { this.ensureGun(i, null); s.posed = false; a.armed = false; a.weaponOut = false; return; }   // (v1.6.2: or swimming)
+    // (v1.6.7: or under a parachute: his hands are on the toggles, parachute.rig)
+    if (this.G.boat?.driving || this.G.flight?.active || this.G.parachute?.state || B?.me?.swimming) { this.ensureGun(i, null); s.posed = false; a.armed = false; a.weaponOut = false; return; }   // (v1.6.2: or swimming)
     if (!slot.arms) slot.arms = new HeroArms(slot.body);
     const arms = slot.arms; if (!arms.ok) return;
     this.meleeTick(i, dt);

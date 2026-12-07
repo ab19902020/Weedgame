@@ -58,3 +58,10 @@ test('a blow lands: flash, spray, hit-stop, the head snapped from it; dust when 
   assert.match(pl, /fightFoe\(\)/);
   assert.match(rp, /a\.mxBike\?\.racer \|\| a\.fight \? -1/, 'a fighter always drawn in full');
 });
+test('out of a plane in first person: third person on the parachute, Cal in his harness, no first-person gun', () => {
+  const pl = src('player.js'), c = src('combat.js');
+  assert.match(pl, /G\.parachute\?\.control\(dt, input\)\) this\.offFoot\(\)/);
+  assert.match(pl, /offFoot\(\) \{[\s\S]{0,400}this\.firstPerson = false; this\.scopeActive = false; G\.combat\?\.fpArms\?\.hide/);
+  assert.match(c, /G\.wanted\?\.holding\?\.\(\) \|\| !!G\.parachute\?\.state/);
+  assert.match(c, /G\.flight\?\.active \|\| this\.G\.parachute\?\.state \|\| B\?\.me\?\.swimming\) \{ this\.ensureGun\(i, null\)/);
+});

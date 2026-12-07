@@ -80,7 +80,8 @@ export class Brothers {
     }
     // (v1.1.4) on a skateboard or a surfboard, boards.js moves him
     // (v1.4.9) at a boat's helm, boat.js does
-    if (veh) this.drive(dt, input, veh); else if (!G.parachute?.control(dt, input) && !G.boat?.control(dt, input) && !G.boards?.control(dt, input)) this.walk(dt, input);   // (v1.5.5: or in the air on a parachute)
+    if (veh) this.drive(dt, input, veh); else if (G.parachute?.control(dt, input)) this.offFoot();   // (v1.5.5: or in the air on a parachute)
+    else if (!G.boat?.control(dt, input) && !G.boards?.control(dt, input)) this.walk(dt, input);
     if (input.consume('camera')) this.cycleCamera(!!veh);
     if (input.consume('use')) {
       if (!veh && G.flight?.use()) { /* (v1.5.4) climbed into an aircraft, or the airfield's sales desk (flight.js) */ }
@@ -507,6 +508,19 @@ export class Brothers {
     G.camera.lookAt(v.x, v.y + 0.9, v.z);
     c.x = c.cine.x; c.y = c.cine.y; c.z = c.cine.z;
     this.setNear(0.4);
+  }
+  // (v1.6.7) the on-foot view put aside while something else has the camera (a parachute): walk() keeps first
+  // person, the scope and the aim on, and skipped it stayed as it was on the ground. Jumping from the plane in first
+  // person, Cal was hidden from his own harness (combat.pose hides him from the first-person camera), the
+  // first-person gun hung in front of a camera that was behind him, and the lens kept its aiming zoom. Back on
+  // his feet, walk() puts it all back as the camera setting says
+  offFoot() {
+    const G = this.G, a = this.actor[this.active];
+    if (this.firstPerson || this.scopeActive) { this.firstPerson = false; this.scopeActive = false; G.combat?.fpArms?.hide?.(); }
+    this.cam.aimBlend = 0;
+    if (a) { a.visible = true; const slot = G.people?.rigs?.active?.get?.(a.id); if (slot?.root) slot.root.visible = true; }
+    const fov = this.cam.baseFov;
+    if (fov && Math.abs(G.camera.fov - fov) > 0.01) { G.camera.fov += (fov - G.camera.fov) * 0.25; if (Math.abs(G.camera.fov - fov) < 0.05) G.camera.fov = fov; G.camera.updateProjectionMatrix(); }
   }
   // (v1.6.7) the nearest one squared up to him, close enough to frame (brawl.js)
   fightFoe() {
