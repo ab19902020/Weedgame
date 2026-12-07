@@ -54,21 +54,21 @@ const COMBO = [['jab', 'L', 0.62, 0, 'jab', 9], ['cross', 'R', 0.66, 0.1, 'jab',
 // at random, each time he starts again); held, it's a kick (or a knee or an elbow up close).
 const SPEED = 1.35;
 const MOVES = {
-  jab:       { clip: 'bx_jab', r: 0.95, start: 0.25, hit: 0.54, end: 0.95, hand: 'L', reaction: 'jab', dmg: 9 },
-  cross:     { clip: 'bx_cross', r: 0.92, start: 0.3, hit: 0.67, end: 1.15, hand: 'R', reaction: 'jab', dmg: 13 },
-  hook:      { clip: 'bx_lhook', r: 0.8, start: 0.05, hit: 0.33, end: 0.72, hand: 'L', reaction: 'stagger', dmg: 16 },
-  shortHook: { clip: 'bx_shorthook', r: 0.72, start: 0.15, hit: 0.46, end: 0.92, hand: 'L', reaction: 'stagger', dmg: 14 },
-  lUpper:    { clip: 'bx_lupper', r: 0.72, start: 0.12, hit: 0.42, end: 0.88, hand: 'L', reaction: 'stagger', dmg: 15 },
-  rUpper:    { clip: 'bx_rupper', r: 0.74, start: 0.35, hit: 0.71, end: 1.02, hand: 'R', reaction: 'stagger', dmg: 19 },
-  overhand:  { clip: 'bx_rupperhook', r: 0.86, start: 0.4, hit: 0.83, end: 1.3, hand: 'R', reaction: 'down', dmg: 22 },
-  flurry:    { clip: 'bx_combo5', r: 0.82, start: 1.1, hit: [1.46, 2.04, 2.58], end: 3.0, hand: 'R', reaction: 'stagger', dmg: 9 },
-  elbow:     { clip: 'bx_elbow', r: 0.62, start: 0.9, hit: 1.29, end: 1.8, hand: 'R', reaction: 'stagger', dmg: 20, close: true },
-  knee:      { clip: 'bx_knee', r: 0.6, start: 0.55, hit: 0.96, end: 1.6, hand: null, reaction: 'down', dmg: 24, close: true, kick: true },
-  kickHigh:  { clip: 'kick_high', r: 1.08, start: 0.55, hit: 1.04, end: 1.7, hand: null, reaction: 'down', dmg: 28, kick: true },
-  roundhouse:{ clip: 'kick_round', r: 1.12, start: 0.9, hit: 1.42, end: 2.2, hand: null, reaction: 'down', dmg: 30, kick: true },
-  spartan:   { clip: 'kick_spartan', r: 1.02, start: 0.3, hit: 0.75, end: 1.25, hand: null, reaction: 'down', dmg: 26, kick: true, push: 2.6 },
-  stepIn:    { clip: 'kick_stepin', r: 1.0, start: 0.1, hit: 0.5, end: 1.1, hand: null, reaction: 'down', dmg: 27, kick: true, lunge: 7 },
-  frontKick: { clip: 'kick_straight', r: 1.05, start: 0.25, hit: 0.67, end: 1.2, hand: null, reaction: 'down', dmg: 25, kick: true, push: 2.2 },
+  jab:       { clip: 'bx_jab', r: 1.1, start: 0.25, hit: 0.54, end: 0.95, hand: 'L', reaction: 'jab', dmg: 9 },
+  cross:     { clip: 'bx_cross', r: 1.07, start: 0.3, hit: 0.67, end: 1.15, hand: 'R', reaction: 'jab', dmg: 13 },
+  hook:      { clip: 'bx_lhook', r: 0.9, start: 0.05, hit: 0.33, end: 0.72, hand: 'L', reaction: 'stagger', dmg: 16 },
+  shortHook: { clip: 'bx_shorthook', r: 0.8, start: 0.15, hit: 0.46, end: 0.92, hand: 'L', reaction: 'stagger', dmg: 14 },
+  lUpper:    { clip: 'bx_lupper', r: 0.82, start: 0.12, hit: 0.42, end: 0.88, hand: 'L', reaction: 'stagger', dmg: 15 },
+  rUpper:    { clip: 'bx_rupper', r: 0.84, start: 0.35, hit: 0.71, end: 1.02, hand: 'R', reaction: 'stagger', dmg: 19 },
+  overhand:  { clip: 'bx_rupperhook', r: 1.0, start: 0.4, hit: 0.83, end: 1.3, hand: 'R', reaction: 'down', dmg: 22 },
+  flurry:    { clip: 'bx_combo5', r: 0.92, start: 1.1, hit: [1.46, 2.04, 2.58], end: 3.0, hand: 'R', reaction: 'stagger', dmg: 9 },
+  elbow:     { clip: 'bx_elbow', r: 0.7, start: 0.9, hit: 1.29, end: 1.8, hand: 'R', reaction: 'stagger', dmg: 20, close: true },
+  knee:      { clip: 'bx_knee', r: 0.68, start: 0.55, hit: 0.96, end: 1.6, hand: null, reaction: 'down', dmg: 24, close: true, kick: true },
+  kickHigh:  { clip: 'kick_high', r: 1.2, start: 0.55, hit: 1.04, end: 1.7, hand: null, reaction: 'down', dmg: 28, kick: true },
+  roundhouse:{ clip: 'kick_round', r: 1.25, start: 0.9, hit: 1.42, end: 2.2, hand: null, reaction: 'down', dmg: 30, kick: true },
+  spartan:   { clip: 'kick_spartan', r: 1.15, start: 0.3, hit: 0.75, end: 1.25, hand: null, reaction: 'down', dmg: 26, kick: true, push: 2.6 },
+  stepIn:    { clip: 'kick_stepin', r: 1.12, start: 0.1, hit: 0.5, end: 1.1, hand: null, reaction: 'down', dmg: 27, kick: true, lunge: 7 },
+  frontKick: { clip: 'kick_straight', r: 1.18, start: 0.25, hit: 0.67, end: 1.2, hand: null, reaction: 'down', dmg: 25, kick: true, push: 2.2 },
 };
 // combinations, after the counter-punchers: jab-cross-hook, doubled jabs, the left hook to the body and up, an
 // uppercut off the hook, and a flurry to finish
@@ -1281,7 +1281,7 @@ export class Combat {
   stamp(i, p) {
     const G = this.G, B = G.brothers, me = B.b[i], a = B.actor[i], s = this.s[i];
     me.heading = Math.atan2(p.z - me.z, p.x - me.x); a.heading = me.heading;
-    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 28, t: 0, dur: 0.8, at: 0.3, landed: false, target: p, kick: true, stamp: true, r: 0.78 };
+    s.move = { name: 'kick', hand: null, reach: 0, swing: 0, reaction: 'down', dmg: 28, t: 0, dur: 0.8, at: 0.3, landed: false, target: p, kick: true, stamp: true, r: 0.85 };
     a.kickT = 0.8; a.kickClip = 'front_kick_02';
     G.audio?.play?.('swing', me.x, me.y + 1.2, me.z, 0.2);
   }

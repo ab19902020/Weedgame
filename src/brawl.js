@@ -15,13 +15,13 @@ const REACH = 1.7;      // m a punch reaches
 // lands (tools/characters/fight_retarget.py measured it: the fist or foot furthest out); the wind-up is stretched to
 // it for the slower ones, so the telegraph still ends as it lands. w: how often, reach in m, dmg: the hurt to Cal
 const MOVES = [
-  { clip: 'bx_jab', r: 0.95, hit: 0.5, w: 30, reach: 1.7, dmg: [5, 8] },
-  { clip: 'bx_cross', r: 0.92, hit: 0.625, w: 22, reach: 1.75, dmg: [8, 12] },
-  { clip: 'bx_lhook', r: 0.8, hit: 0.29, w: 16, reach: 1.5, dmg: [8, 12] },
-  { clip: 'bx_lupper', r: 0.74, hit: 0.375, w: 10, reach: 1.45, dmg: [9, 13] },
-  { clip: 'kick_straight', r: 1.05, hit: 0.79, w: 9, reach: 2.0, dmg: [10, 14], kick: true },
-  { clip: 'kick_round', r: 1.12, hit: 1.42, w: 7, reach: 2.0, dmg: [12, 16], kick: true },
-  { clip: 'kick_high', r: 1.08, hit: 1.0, w: 6, reach: 1.9, dmg: [11, 15], kick: true },
+  { clip: 'bx_jab', r: 1.08, hit: 0.5, w: 30, reach: 1.7, dmg: [5, 8] },
+  { clip: 'bx_cross', r: 1.05, hit: 0.625, w: 22, reach: 1.75, dmg: [8, 12] },
+  { clip: 'bx_lhook', r: 0.9, hit: 0.29, w: 16, reach: 1.5, dmg: [8, 12] },
+  { clip: 'bx_lupper', r: 0.84, hit: 0.375, w: 10, reach: 1.45, dmg: [9, 13] },
+  { clip: 'kick_straight', r: 1.18, hit: 0.79, w: 9, reach: 2.0, dmg: [10, 14], kick: true },
+  { clip: 'kick_round', r: 1.25, hit: 1.42, w: 7, reach: 2.0, dmg: [12, 16], kick: true },
+  { clip: 'kick_high', r: 1.2, hit: 1.0, w: 6, reach: 1.9, dmg: [11, 15], kick: true },
 ];
 const MOVE_W = MOVES.reduce((a, m) => a + m.w, 0);
 function pickMove(womanish) {
@@ -122,9 +122,9 @@ export class Brawl {
     // guard's feet step with it, riggedPeople fightStep); winding up, a step in to where that blow lands (its clip plays
     // on the spot, riggedPeople inPlace), timed to get there as it lands
     let sp = 0, mx = 0, mz = 0;
-    const RANGE = 1.3;
+    const RANGE = 1.42;
     if (F.state === 'wind' && F.move) {
-      const err = d - (F.move.r || 0.95), v = err > 0 ? Math.min(err / Math.max(dt, F.wt), 5) : Math.max(err / Math.max(dt, F.wt), -2);
+      const err = d - (F.move.r || 1.05), v = err > 0 ? Math.min(err / Math.max(dt, F.wt), 5) : Math.max(err / Math.max(dt, F.wt), -2);
       if (Math.abs(err) > 0.03) { sp = Math.abs(v); mx = Math.cos(ang) * Math.sign(v); mz = Math.sin(ang) * Math.sign(v); }
     } else if (d > RANGE + 0.15) { sp = d > 4 ? 3.0 : 1.6; mx = Math.cos(ang); mz = Math.sin(ang); }
     else {

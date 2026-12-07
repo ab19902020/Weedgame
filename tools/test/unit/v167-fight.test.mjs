@@ -40,7 +40,7 @@ test('each blow steps in to the reach it lands at, timed to land; opponents too,
   for (const m of ['jab', 'cross', 'hook', 'knee', 'roundhouse', 'frontKick']) assert.match(c, new RegExp('\\n  ' + m + ':\\s*\\{ clip: \'[a-z_0-9]+\', r: [01]\\.\\d+'));
   assert.match(c, /want = m\.r \|\| /);
   assert.match(c, /left = Math\.max\(dt, m\.at - m\.t\)/);
-  assert.match(b, /F\.move\.r \|\| 0\.95/);
+  assert.match(b, /F\.move\.r \|\| 1\.05/);
   assert.match(b, /d < 0\.62/);
   assert.match(b, /F\.slip = \{/);
   assert.doesNotMatch(b, /p\.x = nx; p\.z = nz; \}\n    F\.cool = Math\.min\(F\.cool, 0\.35\)/, 'a slip is a step, not a jump');
