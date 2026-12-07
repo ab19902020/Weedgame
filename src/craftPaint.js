@@ -38,7 +38,7 @@ function painted(B, col, on) {
   return vec4(mix(c, col.mul(q.min(1.3)), w), base.a);
 }
 // a node material in place of a loaded one, its maps and settings carried over
-function nodeCopy(m) {
+export function nodeCopy(m) {
   const n = new THREE.MeshStandardNodeMaterial();
   for (const k of ['name', 'map', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'aoMap', 'aoMapIntensity',
     'emissive', 'emissiveMap', 'emissiveIntensity', 'transparent', 'opacity', 'alphaTest', 'side', 'vertexColors', 'depthWrite', 'envMapIntensity']) {
@@ -84,7 +84,7 @@ export function paintPanel(title, cur, price, pick, close) {
   el.className = 'craftPaint'; el.dataset.pad = 'menu'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', title);
   const cats = [...new Set(CRAFT_PAINTS.map(p => p.cat))];
   const sw = p => `<button class="cpSw${p.hex === cur ? ' on' : ''}" data-hex="${p.hex}" title="${p.name}" aria-label="${p.name}" style="background:#${p.hex.toString(16).padStart(6, '0')}"></button>`;
-  el.innerHTML = `<div class="cpHead"><b>${title}</b><span>£${price.toLocaleString('en-GB')} a respray</span><button data-close>Close</button></div>
+  el.innerHTML = `<div class="cpHead"><b>${title}</b><span>${price ? `£${price.toLocaleString('en-GB')} a respray` : 'Included with your purchase: pick any'}</span><button data-close>Close</button></div>
     <div class="cpBody"><button class="cpFactory${cur == null ? ' on' : ''}" data-hex="">Factory finish</button>
     ${cats.map(c => `<h4>${c}</h4><div class="cpRow">${CRAFT_PAINTS.filter(p => p.cat === c).map(sw).join('')}</div>`).join('')}</div>
     <div class="cpFoot">${paintName(cur)}</div>`;
@@ -117,12 +117,13 @@ export class CraftPaint {
     out.push('speedboat', 'leonida', 'yacht');
     return out;
   }
-  open(kind) {
+  // (v1.6.8) new: just bought (flight.js), its colour chosen free (as many tries as you like before you close it)
+  open(kind, { new: fresh = false } = {}) {
     this.close();
-    const G = this.G, me = G.brothers.me, price = PAINT_PRICE[kind] || 2000;
-    this.panel = paintPanel(`Respray · ${CRAFT_NAMES[kind]}`, this.colour(kind), price, hex => {
+    const G = this.G, me = G.brothers.me, price = fresh ? 0 : PAINT_PRICE[kind] || 2000;
+    this.panel = paintPanel(`${fresh ? 'Choose your colour' : 'Respray'} · ${CRAFT_NAMES[kind]}`, this.colour(kind), price, hex => {
       if (hex === this.colour(kind)) return;
-      if (!G.flight?.pay?.(price)) { G.hud?.toast?.('Not enough money'); return false; }
+      if (price && !G.flight?.pay?.(price)) { G.hud?.toast?.('Not enough money'); return false; }
       me.items ??= {}; (me.items.craftPaint ??= {})[kind] = hex;
       this.apply(kind); G.haptics?.select?.(); G.save?.now?.();
       G.hud?.toast?.(`${CRAFT_NAMES[kind]}: ${paintName(hex)}`, 2);

@@ -439,7 +439,7 @@ export class DevMenu {
     section('Aircraft', 'emergency');   // (v1.5.3) the Meshy aircraft (heli.js, flyovers.js)
     const fly = k => () => { const F = G.flyovers; F.load(k); const go = () => { if (!F.models[k]) return setTimeout(go, 300); F.plane = null; F.launch(k); toast(k === 'jet' ? 'Fighter jet inbound · low and fast' : k === 'lightplane' ? 'Light aircraft overhead' : 'Airliner overhead'); }; go(); };
     row('', [btn('Police helicopter (★★★★★)', () => { const W = G.wanted; W.setLevel(5, 'Dev: police on to you'); W.spotted(me()); }, 'heli-police', 'helicopter air support searchlight chopper'),
-      btn('Air ambulance pass', () => { const H = G.heli; H.load(); const go = () => { if (!H.model) return setTimeout(go, 300); if (H.mode === 'off') H.launchAmbient(); toast('Air ambulance crossing'); }; go(); }, 'heli-ambient', 'helicopter air ambulance'),
+      btn('Air ambulance call-out', () => { const H = G.airAmb, me = G.brothers.me; toast(H?.callOut?.(me.x + 30, me.z, null, 'dev call-out') ? 'Air ambulance coming to land near you' : 'Air ambulance: nowhere open to land here (or already out)'); }, 'heli-ambient', 'helicopter air ambulance'),
       btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
 
     section('Shipment 4v4', 'emergency');   // (v1.5.3) the mini-game at the container port (shipment.js)

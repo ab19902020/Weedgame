@@ -241,6 +241,9 @@ export class Estate {
             e.multiplyScalar(1 / mx);
             n = new THREE.MeshBasicNodeMaterial({ name: mn, color: e.clone().multiplyScalar(baked ? 2.2 : 1) });
             if (!baked) this.glows.push({ m: n, e });
+          } else if (!baked && (mn === 'glass' || mn === 'water')) {
+            // outside: dark glass that takes the sky (the scene's environment), the fountains' water likewise
+            n = new THREE.MeshStandardNodeMaterial({ name: mn, color: mn === 'water' ? 0x2a6d78 : 0x1b2629, roughness: 0.04, metalness: mn === 'water' ? 0.3 : 0.85, transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.85 : 0.55, side: THREE.DoubleSide });
           } else if (mn === 'glass' || mn === 'water') {
             n = new THREE.MeshBasicNodeMaterial({ name: mn, color: m.color.clone().multiplyScalar(mn === 'water' ? 1.15 : 1.05), transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.78 : baked ? 0.18 : 0.32, side: THREE.DoubleSide });
           } else if (baked) {

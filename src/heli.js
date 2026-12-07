@@ -1,43 +1,57 @@
-// (v1.5.3) The helicopter (the owner's Meshy yellow rescue helicopter, tools/vehicles/aircraft_blender.py, rotor split
-// off so it turns). Two jobs:
+// (v1.5.3) The helicopters (the owner's Meshy yellow rescue helicopter, tools/vehicles/aircraft_blender.py, rotor split
+// off so it turns). (v1.6.8) Two of them now, each with its own job, both up at once if it comes to it:
 //  · police air support: (v1.5.4: only at five stars) it comes in from a few kilometres off and circles over you at 80-odd metres,
 //    nose tipped down, banked into the turn. It sees you from up there (a clear line, within ~90 m across the ground)
 //    as well as any car crew does (wanted.js asks it), so it keeps the chase on you; out of sight, it sweeps round the
 //    search circle. At night its searchlight (a beam and a pool of light, faked: no real light, so no cost on a phone)
 //    is on you, or sweeping. When the stars go it peels away and leaves.
-//  · air ambulance: otherwise, every several minutes it crosses the county at 250 m on a straight line.
+//    (v1.6.8) It's in police colours: near-black navy, Battenburg checks, POLICE on the boom and the belly (heliLivery.js).
+//  · the air ambulance (the yellow one, as it came): only called out to a scene with more than one dead (police.js puts
+//    everyone hurt at a scene on one incident). It comes in high, finds open ground near them (no building, no trees,
+//    no water, not the road if there's grass, nothing parked, near level), comes down on it with its landing light on at
+//    night, sits there with the rotor turning while the crew work, then lifts and goes.
 // Its sound is a beating chop (the blades going past at ~17 a second) over the turbine's whine (audio.js heli()).
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { glowTex } from './flyovers.js';
+import { liveryHeli } from './heliLivery.js';
 
 const STARS = 5;                    // police air support from this many stars (v1.5.4: only at five)
 const ORBIT_R = 70, ORBIT_H = 85;   // its circle over you (m), and its height above the ground
 const SEE_R = 90;                   // how far across the ground it sees you from up there (m)
 const FAST = 48, SLOW = 20;         // flying in, and circling (m/s)
+const AMB_DEAD = 2;                 // the air ambulance: a scene with this many dead
+const AMB_STAY = 55;                // on the ground this long (s)
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+// the airframe, loaded once and cloned for each
+let frame = null;
+const airframe = () => frame ||= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('props/aircraft/heli.glb').then(g => g.scene);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Heli {
-  constructor(G) {
-    this.G = G; this.model = null; this.loading = false;
-    this.mode = 'off';              // off | police (in, circling) | leave | ambient
-    this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.h = 0; this.bank = 0; this.pitch = 0;
-    this.orbitA = 0; this.ambT = 240 + Math.random() * 240; this.amb = null; this.sweep = { x: 0, z: 0, t: 0 };
+  // role: 'police' (G.heli) or 'ambulance' (G.airAmb)
+  constructor(G, role = 'police') {
+    this.G = G; this.role = role; this.model = null; this.loading = false;
+    this.mode = 'off';              // police: off | police (in, circling) | leave · ambulance: off | inbound | approach | descend | landed | lift | leave
+    this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.h = 0; this.bank = 0; this.pitch = 0; this.vol = 0; this.spin = 26;
+    this.orbitA = 0; this.sweep = { x: 0, z: 0, t: 0 };
     this.spot = new THREE.Vector3(); this.spotOn = false; this.seen = false;
+    this.pad = null; this.job = null; this.scanT = 2; this.served = new WeakSet();
   }
-  get up() { return this.mode === 'police' && !!this.model; }
+  get up() { return this.role === 'police' && this.mode === 'police' && !!this.model; }
   load() {
     if (this.loading) return; this.loading = true;
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('props/aircraft/heli.glb', g => {
-      const m = this.model = g.scene; m.visible = false;
+    airframe().then(src => {
+      const m = this.model = src.clone(true); m.visible = false;
       m.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = false; } });
+      if (this.role === 'police') liveryHeli(m);
       this.rotor = m.getObjectByName('spin'); this.tailRotor = m.getObjectByName('tail');   // (v1.5.4: the tail rotor turns too)
       const dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
       // a red beacon on the tail boom, a white strobe under the belly, the lamp under the nose
       this.lights = { beacon: dot(0xff2a10, -3.2, 2.9, 0, 1.6), strobe: dot(0xffffff, 0.6, 0.35, 0, 2.2), lamp: dot(0xfff2d0, 4.2, 0.9, 0, 1.4) };
-      // the searchlight: a beam (an open cone, apex at the lamp, unit height, scaled to reach the ground) and its pool
+      // the searchlight (police) or landing light (the air ambulance coming down): a beam (an open cone, apex at the
+      // lamp, unit height, scaled to reach the ground) and its pool
       const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff1cc, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
       const cone = new THREE.ConeGeometry(1, 1, 20, 1, true); cone.translate(0, -0.5, 0); cone.rotateX(-Math.PI / 2);   // (apex at 0, opening along +z)
       this.beam = new THREE.Mesh(cone, beamMat); this.beam.frustumCulled = false; this.beam.visible = false; this.beam.renderOrder = 5;
@@ -47,7 +61,7 @@ export class Heli {
       this.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4 }));
       this.pool.visible = false; this.pool.renderOrder = 4;
       this.G.scene.add(m, this.beam, this.pool);
-    }, undefined, e => { console.warn('Helicopter load failed', e); });
+    }).catch(e => { console.warn('Helicopter load failed', e); });
   }
   ground(x, z) { return this.G.tiles?.ground?.(x, z) ?? 0; }
   // (wanted.js) can it see this point from up there?
@@ -59,33 +73,126 @@ export class Heli {
     return !W?.los || W.los(this.p.x, this.p.y - 1, this.p.z, x, y, z);
   }
   update(dt) {
-    const G = this.G; if (!dt) return;
-    if (this.returnDelay > 0) { this.returnDelay -= dt; return; }
-    const W = G.wanted, want = W && W.level >= STARS && !G.racing?.race;
+    if (!dt) return;
+    if (this.returnDelay > 0) { this.returnDelay -= dt; this.vol = 0; return; }
+    if (this.role === 'ambulance') return this.updateAmbulance(dt);
+    const G = this.G, W = G.wanted, want = W && W.level >= STARS && !G.racing?.race;
     if (want && this.mode !== 'police') {
       if (!this.model) { this.load(); return; }
-      if (this.mode !== 'leave' && this.mode !== 'ambient' || this.dist() > 1200) this.spawnFar(1800);
+      if (this.mode !== 'leave' || this.dist() > 1200) this.spawnFar(1800);
       this.mode = 'police'; G.hud?.banner?.(`${'★'.repeat(W.level)} Police helicopter on its way`, 'pursuit', 4);
     } else if (!want && this.mode === 'police') { this.mode = 'leave'; this.leaveA = Math.random() * Math.PI * 2; }
-    if (this.mode === 'off') {
-      if ((this.ambT -= dt) < 15 && !this.model) this.load();
-      if (this.ambT <= 0 && this.model && !G.racing?.race) this.launchAmbient();
-      if (this.model) this.model.visible = false;
-      G.audio?.heli?.(0); return;
-    }
+    if (this.mode === 'off') { if (this.model) this.model.visible = false; this.vol = 0; return; }
     if (!this.model) return;
     if (this.mode === 'police') this.flyPolice(dt, W);
     else if (this.mode === 'leave') this.flyTo(this.p.x + Math.cos(this.leaveA) * 500, this.p.z + Math.sin(this.leaveA) * 500, 160, FAST, dt);
-    else if (this.mode === 'ambient') { const A = this.amb; this.flyTo(A.x + A.dx * 9000, A.z + A.dz * 9000, A.y, 62, dt); }
-    if ((this.mode === 'leave' || this.mode === 'ambient') && this.dist() > (this.mode === 'leave' ? 2400 : 4200) && this.away()) { this.mode = 'off'; this.ambT = 300 + Math.random() * 300; }
+    if (this.mode === 'leave' && this.dist() > 2400 && this.away()) this.mode = 'off';
+    this.place(dt);
+  }
+  // ---------------------------------------------------------------- the air ambulance
+  // a scene with more than one dead that it hasn't been to: police.js's incidents, everyone hurt there on one
+  scene() {
+    const L = this.G.police?.incidents; if (!L) return null;
+    let best = null, bd = 1e9; const f = this.G.focus || this.G.camera.position;
+    for (const inc of L) {
+      if (this.served.has(inc) || inc.status === 'cleared' || !inc.injury || (inc.t || 0) > 400) continue;
+      const dead = (inc.patients || []).filter(p => p.dead).length;
+      if (dead < AMB_DEAD) continue;
+      const d = Math.hypot(inc.x - f.x, inc.z - f.z); if (d < bd) { bd = d; best = inc; }
+    }
+    return best;
+  }
+  // open ground to put down on near (x, z): clear of buildings, trees, water and anything parked, near level, grass
+  // before tarmac; the nearest good one. null if there's nowhere
+  landing(x, z) {
+    const G = this.G, T = G.tiles; if (!T?.ground) return null;
+    const clear = (px, pz) => {
+      const lc = T.landcover?.(px, pz) ?? 0;
+      if (lc === 4 || lc === 5 || lc >= 18) return -1;   // water, woods, the shore
+      for (let a = 0; a < 8; a++) { const ax = px + Math.cos(a * 0.785) * 9, az = pz + Math.sin(a * 0.785) * 9; if (T.buildingAt?.(ax, az)) return -1; const l2 = T.landcover?.(ax, az) ?? 0; if (l2 === 4) return -1; }
+      if (T.buildingAt?.(px, pz)) return -1;
+      const y = T.ground(px, pz), ys = [T.ground(px + 6, pz), T.ground(px - 6, pz), T.ground(px, pz + 6), T.ground(px, pz - 6)];
+      if (ys.some(v => v == null || Math.abs(v - y) > 1.1)) return -1;
+      const t = T.tileAt?.(px, pz);
+      if (t?.trees) for (const tr of t.trees) if (Math.abs(tr[0] - px) < 11 && Math.abs(tr[1] - pz) < 11) return -1;
+      for (const o of G.traffic?.list || []) if (Math.abs(o.x - px) < 10 && Math.abs(o.z - pz) < 10) return -1;
+      if (G.estate?.covers?.(px, pz)) return -1;
+      return lc === 1 || lc === 2 || lc === 12 ? 40 : 0;   // (a road or a car park will do, but grass is better)
+    };
+    let best = null, bs = 1e9;
+    for (let r = 16; r <= 130; r += 9) {
+      for (let k = 0, n = Math.max(8, Math.round(r / 5)); k < n; k++) {
+        const a = k / n * Math.PI * 2 + r * 0.37, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        const pen = clear(px, pz); if (pen < 0) continue;
+        const sc = r + pen; if (sc < bs) { bs = sc; best = { x: px, z: pz }; }
+      }
+      if (best && bs < r + 9) break;
+    }
+    if (best) best.y = T.ground(best.x, best.z);
+    return best;
+  }
+  // call it to (x, z) (a scene, or the dev menu's): false if there's nowhere near to land or it's busy
+  callOut(x, z, inc = null, label = '') {
+    if (this.mode !== 'off' && this.mode !== 'leave') return false;
+    const pad = this.landing(x, z); if (!pad) return false;
+    if (inc) this.served.add(inc);
+    this.job = { inc, x, z, label }; this.pad = pad; this.t = 0;
+    if (!this.model) { this.load(); this.mode = 'wait'; return true; }
+    this.launch();
+    return true;
+  }
+  launch() {
+    if (this.mode !== 'leave' || this.dist() > 1500) {
+      const a = Math.random() * Math.PI * 2, P = this.pad;
+      this.p.set(P.x + Math.cos(a) * 2200, 0, P.z + Math.sin(a) * 2200); this.p.y = this.ground(this.p.x, this.p.z) + 200;
+      this.h = a + Math.PI; this.v.set(Math.cos(this.h) * FAST, 0, Math.sin(this.h) * FAST);
+    }
+    this.mode = 'inbound';
+    const G = this.G, f = G.brothers?.me, J = this.job;
+    if (f && Math.hypot(J.x - f.x, J.z - f.z) < 2500) G.hud?.toast?.(`Air ambulance on its way${J.label ? ' · ' + J.label : ''}`, 3);
+  }
+  updateAmbulance(dt) {
+    const G = this.G;
+    if ((this.scanT -= dt) <= 0) {
+      this.scanT = 2;
+      if ((this.mode === 'off' || this.mode === 'leave') && !G.racing?.race) { const inc = this.scene(); if (inc && !this.callOut(inc.x, inc.z, inc, inc.label)) this.served.add(inc); }
+    }
+    if (this.mode === 'wait') { if (this.model) this.launch(); else return; }
+    if (this.mode === 'off') { if (this.model) this.model.visible = false; this.vol = 0; return; }
+    if (!this.model) return;
+    const P = this.pad, d = P ? Math.hypot(P.x - this.p.x, P.z - this.p.z) : 0;
+    this.spin += ((this.mode === 'landed' ? 17 : 26) - this.spin) * Math.min(1, dt * 0.5);
+    switch (this.mode) {
+      case 'inbound': this.flyTo(P.x, P.z, 140, 58, dt); if (d < 260) this.mode = 'approach'; break;
+      case 'approach': {
+        // in and down along the glide: lower the nearer it gets, slowing to a hover over the spot
+        this.flyTo(P.x, P.z, Math.max(9, d * 0.42), clamp(d * 0.22 + 2, 3, 40), dt);
+        if (d < 3.5 && Math.hypot(this.v.x, this.v.z) < 3.5) this.mode = 'descend';
+        break;
+      }
+      case 'descend': {
+        const k = 1 - Math.exp(-dt * 1.5);
+        this.v.x += ((P.x - this.p.x) * 0.8 - this.v.x) * k; this.v.z += ((P.z - this.p.z) * 0.8 - this.v.z) * k;
+        const above = this.p.y - P.y; this.v.y = -clamp(above * 0.45, 0.6, 5);
+        this.p.addScaledVector(this.v, dt);
+        if (this.p.y <= P.y + 0.02) { this.p.set(P.x, P.y, P.z); this.v.set(0, 0, 0); this.mode = 'landed'; this.t = 0; }
+        break;
+      }
+      case 'landed': this.p.y = P.y; this.v.set(0, 0, 0); if ((this.t += dt) > AMB_STAY) this.mode = 'lift'; break;
+      case 'lift': {
+        this.v.x *= 0.95; this.v.z *= 0.95; this.v.y = Math.min(this.v.y + dt * 3, 6); this.p.addScaledVector(this.v, dt);
+        if (this.p.y - P.y > 45) { this.mode = 'leave'; this.leaveA = Math.random() * Math.PI * 2; }
+        break;
+      }
+      case 'leave': this.flyTo(this.p.x + Math.cos(this.leaveA) * 500, this.p.z + Math.sin(this.leaveA) * 500, 220, 62, dt); if (this.dist() > 2600 && this.away()) { this.mode = 'off'; this.pad = null; } break;
+    }
     this.place(dt);
   }
   takeDown(model) {
     if (model !== this.model || !model.visible || this.mode === 'off') return null;
-    this.mode = 'off'; this.seen = this.spotOn = false;
+    this.mode = 'off'; this.seen = this.spotOn = false; this.pad = null;
     model.visible = this.beam.visible = this.pool.visible = false;
-    this.returnDelay = 60; this.ambT = 300;
-    this.G.audio?.heli?.(0);
+    this.returnDelay = 60; this.vol = 0;
     return this.v.clone();
   }
   away() { const c = this.G.camera.position; return (this.p.x - c.x) * this.v.x + (this.p.z - c.z) * this.v.z > 0; }
@@ -94,13 +201,6 @@ export class Heli {
     const G = this.G, f = G.brothers?.me || G.camera.position, a = Math.random() * Math.PI * 2;
     this.p.set(f.x + Math.cos(a) * r, 0, f.z + Math.sin(a) * r); this.p.y = this.ground(this.p.x, this.p.z) + 180;
     this.h = a + Math.PI; this.v.set(Math.cos(this.h) * FAST, 0, Math.sin(this.h) * FAST);
-  }
-  launchAmbient() {
-    const G = this.G, f = G.brothers?.me || G.camera.position, a = Math.random() * Math.PI * 2, off = (Math.random() - 0.5) * 1600;
-    const dx = Math.cos(a), dz = Math.sin(a);
-    this.amb = { x: f.x - dx * 4000 - dz * off, z: f.z - dz * 4000 + dx * off, y: 250, dx, dz };
-    this.p.set(this.amb.x, this.ground(this.amb.x, this.amb.z) + 250, this.amb.z); this.h = a; this.v.set(dx * 62, 0, dz * 62);
-    this.mode = 'ambient';
   }
   // police: circle over where you are (seen), or sweep the search circle round where you were last seen
   flyPolice(dt, W) {
@@ -135,17 +235,20 @@ export class Heli {
   }
   place(dt) {
     const G = this.G, m = this.model, v = this.v, s = Math.hypot(v.x, v.z);
-    if (s > 1) { const h = Math.atan2(v.z, v.x), dh = wrap(h - this.h); this.h += dh * Math.min(1, dt * 1.6); this.bank += (clamp(dh * 1.4, -0.45, 0.45) - this.bank) * Math.min(1, dt * 2); }
+    if (s > 1 && this.mode !== 'descend' && this.mode !== 'lift') { const h = Math.atan2(v.z, v.x), dh = wrap(h - this.h); this.h += dh * Math.min(1, dt * 1.6); this.bank += (clamp(dh * 1.4, -0.45, 0.45) - this.bank) * Math.min(1, dt * 2); }
+    else this.bank += (0 - this.bank) * Math.min(1, dt * 2);
     this.pitch += (-clamp(s / 60, 0, 0.22) - this.pitch) * Math.min(1, dt * 1.5);
     m.visible = true; m.position.copy(this.p);
     m.rotation.set(0, 0, 0); m.rotateY(-this.h); m.rotateZ(this.pitch); m.rotateX(this.bank);
-    if (this.rotor) this.rotor.rotation.y += dt * 26;
-    if (this.tailRotor) this.tailRotor.rotation.z += dt * 120;
+    if (this.rotor) this.rotor.rotation.y += dt * this.spin;
+    if (this.tailRotor) this.tailRotor.rotation.z += dt * this.spin * 4.6;
     const n = G.U?.night?.value ?? 0, t = G.time || 0, L = this.lights;
     L.beacon.material.opacity = (t % 1.1) < 0.5 ? 0.35 + n * 0.65 : 0;
     L.strobe.material.opacity = (t % 1.4) < 0.06 ? 1 : 0;
-    // the searchlight, at night, on police work
-    const on = this.mode === 'police' && n > 0.35 && this.dist() < 1500;
+    // the searchlight, at night, on police work; the air ambulance's landing light on the way down
+    const landing = this.mode === 'approach' && Math.hypot(this.pad.x - this.p.x, this.pad.z - this.p.z) < 140 || this.mode === 'descend';
+    if (landing) this.spot.set(this.pad.x, this.pad.y + 0.2, this.pad.z);
+    const on = (this.mode === 'police' || landing) && n > 0.35 && this.dist() < 1500;
     this.beam.visible = this.pool.visible = on; L.lamp.material.opacity = on ? 1 : 0;
     if (on) {
       const lamp = L.lamp.getWorldPosition(this._lp || (this._lp = new THREE.Vector3()));
@@ -155,6 +258,6 @@ export class Heli {
       this.pool.position.copy(S); this.pool.scale.setScalar(r * 1.25); this.pool.material.opacity = 0.35 + 0.3 * n;
     }
     const c = G.camera.position, d = Math.hypot(this.p.x - c.x, this.p.y - c.y, this.p.z - c.z);
-    G.audio?.heli?.(clamp((1600 - d) / 1450, 0, 1));
+    this.vol = clamp((1600 - d) / 1450, 0, 1) * (this.mode === 'landed' ? 0.8 : 1);   // (app.js plays the louder of the two)
   }
 }

@@ -356,7 +356,8 @@ G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.threats = new Threats(G);            // (v1.5.4) which way the police and the shots are coming from (threats.js)
 G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the container port (shipment.js)
-G.heli = new Heli(G);                   // (v1.5.3) police air support from three stars; the air ambulance now and then (heli.js)
+G.heli = new Heli(G, 'police');         // (v1.5.3) police air support at five stars, in police colours (heli.js)
+G.airAmb = new Heli(G, 'ambulance');   // (v1.6.8) the yellow air ambulance: out to scenes with more than one dead, lands near them
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
 G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); G.grow?.rig(slot, a); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); if (G.parachute?.state || G.parachute?.drop) G.parachute.rig(slot, a, slot.arms); return r; };
@@ -682,7 +683,7 @@ function step(dt, render) {
   G.droneHud.update(dt); G.fishingHud.update(dt); G.flightHud.update(dt);
   G.phone.update(dt);
   G.combat?.updateAircraftCrashes(dt);
-  G.flyovers?.update(dt); G.heli?.update(dt); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
+  G.flyovers?.update(dt); G.heli?.update(dt); G.airAmb?.update(dt); G.audio?.heli?.(Math.max(G.heli?.vol || 0, G.airAmb?.vol || 0)); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;

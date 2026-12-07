@@ -956,6 +956,7 @@ export class Combat {
       if (t != null && t < best.t) best = { kind: 'helicopter', t, model, owner };
     };
     if (G.heli?.model?.visible) checkHeli(G.heli.model, G.heli);
+    if (G.airAmb?.model?.visible) checkHeli(G.airAmb.model, G.airAmb);
     if (G.shipment?.active) for (const strike of G.shipment.strikes) if (strike.heli) checkHeli(strike.heli, G.shipment);
     const flights = G.flyovers;
     if (flights) {

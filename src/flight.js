@@ -188,6 +188,8 @@ export class Flight {
     const S = SPECS[t]; if (!S || this.owned(t)) return;
     if (!this.pay(S.price)) { this.G.hud?.toast?.('Not enough money'); return; }
     this.give(t); this.G.haptics?.select?.(); this.renderShop();
+    // (v1.6.8) and its colour: the paint picker, the first spray (and any change of mind before you close it) included
+    if (this.G.craftPaint) { this.closeShop(); this.G.craftPaint.open(t, { new: true }); this.G.hud?.toast?.(`${S.name} is yours: pick its colour`, 3); }
   }
   // ---------------------------------------------------------------- in and out
   board(type, at) {
