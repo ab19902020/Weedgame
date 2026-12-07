@@ -106,6 +106,21 @@ export const ROLES = {
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.9, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true,
   },
+  // (v1.6.8) two Meshy AI characters the user sent, re-skinned on to the same rig (tools/characters/meshy_npc_blender.py):
+  // a builder in a hard hat, hi-vis waistcoat, tool belt and work boots, and a woman in a black lace top, ripped jeans
+  // and boots. Each in their own baked texture; about one rigged man in six is the builder, one rigged woman in five her
+  builder: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.95, walkSpeed: 1.25, runSpeed: 3.5, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 42, hero: false, shadow: true,
+  },
+  lace: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: null, hit: null, phone: null,
+    once: ['jump', 'fall', 'sitdown', 'standup', 'punch', ...NPC_FIGHT], fidgets: null, fight: true,
+    clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
+    scale: 0.9, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true,
+  },
   // (v1.2.9) a firefighter: the casual man's rig in fire kit, a helmet and reflective bands (cells 6 and 7 of the
   // palette, look.band/band2), with his own 'hose' (braced on the branch) and 'hose_walk' clips
   // (tools/characters/firefighter_blender.py)

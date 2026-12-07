@@ -6,6 +6,7 @@
 import {batteryCapacity,isElectric,energyUsed} from './propulsion.js';
 import { parodySite } from './brandParody.js';
 import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cash, spend } from './food.js';
 
 const TANK = { rangerover: 90, sports: 65, coupe: 60, hothatch: 50, hatch: 45, saloon: 60, estate: 60, suv: 70, van: 75, police: 60, moped: 7, dirtbike: 9, motorcycle: 15, bicycle: 0, bmx: 0, bus: 0, busS: 0, ...batteryCapacity };
@@ -13,6 +14,15 @@ const price = v => isElectric(v.model) ? .55 : 1.45;
 const unit = v => isElectric(v.model) ? 'kWh' : 'L';
 const FILL_RATE = 0.14;   // tank fractions a second at the pump
 export const tankOf = v => TANK[v.model] ?? TANK[v.def?.like] ?? 55;   // (the new cars: their fleet twin's, vehicles.js `like`)
+// (v1.6.8) the user's Meshy petrol stations (tools/props/meshy_forecourt_blender.py: the kiosk cut away, the slab, the
+// canopy and two pump islands kept), on the stations the map draws no canopy for. In the model's own units: its
+// footprint (x0 x1 along its X, y0 y1 along Meshy's Y, the cut kiosk side at +Y), the canopy's top, and each island
+// [x, y, length], lying along X
+const FORECOURTS = {
+  modern: { file: 'props/fuel/modern.glb', x0: -0.922, x1: 0.922, y0: -0.953, y1: 0.03, top: 0.5, islands: [[-0.465, -0.49, 0.48], [0.37, -0.523, 0.36]] },
+  plain: { file: 'props/fuel/plain.glb', x0: -0.824, x1: 0.823, y0: -0.952, y1: 0.2, top: 0.624, islands: [[-0.15, -0.027, 0.83], [-0.22, -0.65, 0.81]] },
+};
+const ROOF = 5.4;   // the canopy's top, metres
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return ((h >>> 0) % 1000) / 1000; };
 
 export class Fuel {
@@ -35,8 +45,24 @@ export class Fuel {
       s.islands = [];
       for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * s.L - s.L / 2; s.islands.push({ x: s.x + s.u[0] * a, z: s.z + s.u[1] * a, len }); }
       s.title = s.name;
+      if (s.draw) this.forecourt(s);
     }
     this.stations = list; this.ready = true;
+  }
+  // a Meshy forecourt laid on a station: its long side (the model's X) along the station's, scaled to a real canopy's
+  // height and no bigger than the site, its open side (away from the cut kiosk) to the nearer road; the station's
+  // islands become the model's own, each with its own axis
+  forecourt(s) {
+    const F = FORECOURTS[s.L / s.D > 1.3 ? 'modern' : 'plain'], w = F.x1 - F.x0, d = F.y1 - F.y0;
+    const k = Math.min(ROOF / F.top, s.L / w, s.D / d), cx = (F.x0 + F.x1) / 2, cy = (F.y0 + F.y1) / 2;
+    const net = this.G.net, road = (x, z) => net?.nearest?.(x, z, 80)?.d ?? 80;
+    // (the kiosk's edge, +Y, goes on whichever side of the site is further from the road)
+    const back = (sg) => road(s.x - sg * s.v[0] * s.D * 0.45, s.z - sg * s.v[1] * s.D * 0.45);
+    const flip = back(-1) > back(1);
+    const ex = flip ? [-s.u[0], -s.u[1]] : [s.u[0], s.u[1]], ey = flip ? [s.v[0], s.v[1]] : [-s.v[0], -s.v[1]];
+    const at = (bx, by) => [s.x + k * ((bx - cx) * ex[0] + (by - cy) * ey[0]), s.z + k * ((bx - cx) * ex[1] + (by - cy) * ey[1])];
+    s.model = { F, k, ex, rot: -Math.atan2(ex[1], ex[0]), pos: at(0, 0) };
+    s.islands = F.islands.map(([x, y, len]) => { const [ix, iz] = at(x, y); return { x: ix, z: iz, len: len * k, ax: ex }; });
   }
   // ---------------------------------------------------------------- the tank
   level(v) {
@@ -70,7 +96,7 @@ export class Fuel {
       for (const s of this.stations) {
         if (Math.hypot(s.x - v.x, s.z - v.z) > s.L / 2 + 12) continue;
         for (const isl of s.islands) {
-          const dx = v.x - isl.x, dz = v.z - isl.z, along = dx * s.v[0] + dz * s.v[1], across = dx * s.u[0] + dz * s.u[1];
+          const ax = isl.ax || s.v, dx = v.x - isl.x, dz = v.z - isl.z, along = dx * ax[0] + dz * ax[1], across = dx * ax[1] - dz * ax[0];
           if (Math.abs(along) < isl.len / 2 + 2.2 && Math.abs(across) > 0.8 && Math.abs(across) < 4.2) { this.at = s; break; }
         }
         if (this.at) break;
@@ -136,6 +162,18 @@ export class Fuel {
   build(s) {
     const T = this.G.tiles, y0 = T.ground(s.x, s.z); if (y0 == null) return null;
     const grp = new THREE.Group(), box = (w, h, d, x, y, z, rot, mat) => { const m = new THREE.Mesh(this.geo.box, mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = true; m.receiveShadow = true; grp.add(m); return m; };
+    if (s.model) {
+      // (the Meshy forecourt: its own canopy and pumps, laid on the ground at the site's middle)
+      const M = s.model;
+      (this._fc ||= {})[M.F.file] ||= new Promise(ok => new GLTFLoader().load(M.F.file, g => { g.scene.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } }); ok(g.scene); }, undefined, () => ok(null)));
+      this._fc[M.F.file].then(src => {
+        if (!src) return;
+        const o = src.clone(true); o.scale.setScalar(M.k); o.rotation.y = M.rot;
+        o.position.set(M.pos[0], (T.ground(M.pos[0], M.pos[1]) ?? y0) + 0.03, M.pos[1]); grp.add(o);
+      });
+      this.group.add(grp);
+      return grp;
+    }
     const rot = -Math.atan2(s.v[1], s.v[0]);   // an island's length runs along v
     for (const isl of s.islands) {
       const g = T.ground(isl.x, isl.z) ?? y0;

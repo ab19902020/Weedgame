@@ -156,7 +156,7 @@ loading.set(0.42, 'Bringing the town to life…');
 G.loading = loading;
 // (v0.91) the start's models fetched straight away, so they're in before the loading screen lifts: Cal, the street
 // people's rigs, Cal's Range Rover
-setTimeout(() => { for (const r of ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia']) G.people?.rigs?.load(r); G.heroCars?.load('rangerover'); }, 0);
+setTimeout(() => { for (const r of ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia', 'builder', 'lace']) G.people?.rigs?.load(r); G.heroCars?.load('rangerover'); }, 0);
 G.events = new Events();
 G.setQuality = choice => {
   if (!presets.includes(choice)) return;
@@ -613,7 +613,7 @@ function step(dt, render) {
   // Each figure's shaders are its own (three.js names its bone buffer after it), so two of the commonest are built:
   // once loading ends they wait in the figures' pool (riggedPeople.remove) for the first passers-by of their kind
   if (loading.active && (G._rigWarm || 0) < 12) {
-    const roles = ['casual', 'woman', 'officer', 'officer2', 'sophia', 'casual', 'woman'];
+    const roles = ['casual', 'woman', 'officer', 'officer2', 'sophia', 'builder', 'lace'];
     if (roles.every(r => rigs.templates.get(r))) {
       G._rigWarm = (G._rigWarm || 0) + 1;
       const fw = G.camera.getWorldDirection(_fwd), fl = Math.hypot(fw.x, fw.z) || 1, fx = fw.x / fl, fz = fw.z / fl, cp = G.camera.position;
@@ -747,7 +747,7 @@ function step(dt, render) {
     // rate settling (a second and a half of frames within budget) so the first thing you see isn't a stutter
     const P = G.tiles.pending.size; G._pend0 = Math.max(G._pend0 || 0, P);
     const tilesK = G._needGround ? 0 : G._pend0 ? 1 - P / G._pend0 : 1;
-    const want = ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
+    const want = ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia', 'builder', 'lace'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
     const hero = G.heroCars?.assets?.get('rangerover'), carK = hero && !hero.uploading ? 1 : 0;
     const assetsK = rigsK * 0.8 + carK * 0.2;
     const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;

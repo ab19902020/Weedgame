@@ -374,7 +374,7 @@ function wander(g){
 async function loadGuests(){
   try{
     const L=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const src=(await Promise.all(['casual','woman','sophia'].map(n=>L.loadAsync('characters/'+n+'.glb').catch(()=>null)))).filter(Boolean);
+    const src=(await Promise.all(['casual','woman','sophia','lace'].map(n=>L.loadAsync('characters/'+n+'.glb').then(g=>(g.own=n==='sophia'||n==='lace',g)).catch(()=>null)))).filter(Boolean);
     if(!src.length)return;
     for(const g of src)for(const c of g.animations)if(c.name==='walk')for(const tr of c.tracks)if(/\.position$/.test(tr.name)&&/hips|root|pelvis/i.test(tr.name)){const v=tr.values;for(let i=0;i<v.length;i+=3){v[i]=v[0];v[i+2]=v[2];}}
     const N=matchMedia('(pointer:coarse)').matches?12:16;
@@ -382,7 +382,8 @@ async function loadGuests(){
       const S=src[i%src.length],o=SkeletonUtils.clone(S.scene);
       o.traverse(m=>{if(m.isMesh){m.frustumCulled=false;if(m.material)m.material.envMapIntensity=.6;}});
       // the townsfolk are coloured from an 8 x 1 palette (skin, hair, top, trousers, shoes, eyes, trim): dressed for a night out
-      if(S!==src[2]||src.length<3){const SK=[0xf1c6a8,0xd9a07c,0xb47a56,0x8a5636,0x5e3a24],HA=[0x1a1410,0x3b2618,0x7a5230,0xc9a36a,0x6b6b6b],TOP=[0x1c1c22,0x7a1222,0xe8e2d6,0x1e2c4c,0x2e4a3a,0x5a2a5e,0xb08a3c],LEG=[0x15151a,0x24242c,0x2b2b38,0x3a2c22];
+      // (Sophia and the woman in lace come in their own clothes)
+      if(!S.own){const SK=[0xf1c6a8,0xd9a07c,0xb47a56,0x8a5636,0x5e3a24],HA=[0x1a1410,0x3b2618,0x7a5230,0xc9a36a,0x6b6b6b],TOP=[0x1c1c22,0x7a1222,0xe8e2d6,0x1e2c4c,0x2e4a3a,0x5a2a5e,0xb08a3c],LEG=[0x15151a,0x24242c,0x2b2b38,0x3a2c22];
         const pk=a=>a[Math.floor(Math.random()*a.length)],cols=[pk(SK),pk(HA),pk(TOP),pk(LEG),pk([0x111111,0x2a1a12,0xdddddd]),0x2a1c12,0xc9a35a,0x808080],d=new Uint8Array(32);
         cols.forEach((c,k)=>{d[k*4]=c>>16&255;d[k*4+1]=c>>8&255;d[k*4+2]=c&255;d[k*4+3]=255;});
         const t=new THREE.DataTexture(d,8,1,THREE.RGBAFormat);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=t.minFilter=THREE.NearestFilter;t.needsUpdate=true;
