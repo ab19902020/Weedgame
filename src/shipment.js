@@ -277,7 +277,7 @@ export class Shipment {
   }
   openMenu() {
     this.css(); if (document.getElementById('shipMenu')) return;
-    const G = this.G, o = this.opts, el = document.createElement('div'); el.id = 'shipMenu';
+    const G = this.G, o = this.opts, el = document.createElement('div'); el.id = 'shipMenu'; el.dataset.pad = 'menu';   // (v1.6.4: the controller drives it: controller.js panel)
     const opt = (group, key, label, sub) => `<button data-g="${group}" data-k="${key}" class="${String(o[group]) === String(key) ? 'on' : ''}">${label}<small>${sub}</small></button>`;
     el.innerHTML = `<div class="box"><h1>SHIPMENT<small>NORTH BAY CONTAINER PORT · 4v4</small></h1>
       <h2>Mode</h2><div class="row">${Object.entries(MODES).map(([k, m]) => opt('mode', k, m.name, m.blurb)).join('')}</div>
@@ -291,6 +291,7 @@ export class Shipment {
       if (b.classList.contains('start')) { el.remove(); this.start(o); }
     });
     document.body.appendChild(el);
+    el.querySelector('.start')?.focus({ preventScroll: true });   // (on a pad, Cross straight away deploys as last time)
   }
   // ---------------------------------------------------------------- loading the soldier
   loadSoldier() {
@@ -947,7 +948,7 @@ export class Shipment {
       <div class="feed"></div><div class="pops"></div><div class="msg" hidden></div><div class="prog" hidden><i></i></div>
       <div class="streak"></div><div class="btns"><button class="swap">SWAP</button><button class="sc">SCORES</button><button class="lv">LEAVE</button></div>`;
     h.querySelector('.swap').onclick = () => this.quickSwap();
-    h.querySelector('.sc').onclick = () => { if (document.getElementById('shipBoard')) document.getElementById('shipBoard').remove(); else this.board(false); };
+    h.querySelector('.sc').onclick = () => this.toggleBoard();
     h.querySelector('.lv').onclick = () => this.end();
     document.body.appendChild(h); this.hud = h;
     const ck = document.getElementById('clock'); if (ck) ck.style.visibility = 'hidden';   // (the score bar sits where the clock is)
@@ -988,9 +989,10 @@ export class Shipment {
     else pr.hidden = true; void bp;
     if (!this.me.alive && this.mode === MODES.snd && this.state === 'live') { const m = h.querySelector('.msg'); if (m.hidden) { m.innerHTML = 'YOU’RE OUT<small>Waiting for the round to end</small>'; m.hidden = false; } }
   }
+  toggleBoard() { if (!this.active) return; const B = document.getElementById('shipBoard'); if (B) B.remove(); else this.board(false); }
   board(final, title = 'SCORES', sub = '') {
     this.css(); document.getElementById('shipBoard')?.remove();
-    const el = document.createElement('div'); el.id = 'shipBoard';
+    const el = document.createElement('div'); el.id = 'shipBoard'; el.dataset.pad = 'menu';
     const all = [this.me, ...this.bots];
     const rows = t => all.filter(u => u.team === t).sort((a, b) => b.score - a.score).map(u => `<tr class="${u === this.me ? 'me' : ''}"><td>${this.nameOf(u)}</td><td>${u.score}</td><td>${u.kills}</td><td>${u.deaths}</td></tr>`).join('');
     const mvp = all.slice().sort((a, b) => b.score - a.score)[0];
@@ -1005,6 +1007,7 @@ export class Shipment {
       if (b.classList.contains('start')) { el.remove(); this.start(this.opts); }
     });
     document.body.appendChild(el);
+    el.querySelector(final ? '.start' : '.cl')?.focus({ preventScroll: true });
   }
   // (hud.js) the minimap while it's on: the yard, the stacks, the sites, your squad, the enemy when seen
   drawMini(c, S, dpr) {

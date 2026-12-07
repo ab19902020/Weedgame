@@ -132,7 +132,7 @@ export class Controller {
       if (tap(DOWN)) I.pressed.add('race');   // start a race at a start line; in a race, reset the car (racing.js)
       if (tap(UP)) G.phone?.toggle(true);
     }
-    if (tap(SHARE)) H.toggleMap(true);
+    if (tap(SHARE) && !(G.shipment?.active && !car)) H.toggleMap(true);
     if (car) {
       I.padY = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
       I.padBrake = buttons[R1] || buttons[X];
@@ -171,7 +171,9 @@ export class Controller {
       const swim = !!G.brothers?.me?.swimming;
       I.padRun = swim ? !!buttons[X] || this.stickRunning : stickSprint ? this.stickRunning : buttons[X];
       I.padDive = swim && !!buttons[O]; I.padUp = swim && !!buttons[SQ];
-      if (tap(PAD)) H.toggleMap(true);
+      // (v1.6.4) in a Shipment match the touchpad (or Share) shows the scores, as a console shooter's; elsewhere the map
+      if (G.shipment?.active && (tap(PAD) || tap(SHARE))) G.shipment.toggleBoard?.();
+      else if (tap(PAD)) H.toggleMap(true);
       if (tap(SQ)) I.pressed.add('jump');
       const w = G.combat?.status?.(), gun = w && !w.melee;
       // Circle: reload with a gun in hand, a punch or a slash without
