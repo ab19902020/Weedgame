@@ -49,3 +49,13 @@ committed to a project's repository; their notes say they were made with ElevenL
 `www/sfx/pack/*.ogg` (mono Vorbis): ignition, a failed start, stall, quick rev, handbrake, tyre screech, heavy
 collision, wet road and gravel loops, petrol station ambience, trackside crowd, wrong way, position lost, a door, a
 horn. Not used: the garage roller door.
+
+## weed/
+
+Meshy AI models (textured GLB, three embedded JPEG maps each, no animation, no rig). Both are far too dense for the
+phone as they come and would need decimating and their textures shrinking before going in `www/`.
+
+| File | What it is | In the game |
+|---|---|---|
+| `Meshy_AI_marihuana_celá_rostlina_i_s_květy_výška_20260829_texture.glb` | a whole cannabis plant in flower (about 1.9 m tall as exported, 1.9 million triangles, 92 MB) | not yet |
+| `Meshy_AI_Sealed_Harvest_20261116_texture.glb` | "Sealed Harvest", a sealed package of product (about 1.9 × 0.6 × 1.5 units as exported, 683,000 triangles, 43 MB) | not yet |
