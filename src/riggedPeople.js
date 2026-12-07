@@ -347,7 +347,7 @@ export class RiggedPeople {
       // of the range, swapped between the full figure and the crowd's every few frames
       const held = this.active.has(a.id), rr = ROLES[role].range * (held ? 1.15 : 1);
       if (distance < (a.mxBike?.racer ? Math.max(rr,70) : rr) ** 2) {
-        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.mxBike?.racer || a.id==='brother0' ? -1 : held ? distance * 0.6 : distance;
+        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.id === 'brother0' ? -2 : a.mxBike?.racer ? -1 : held ? distance * 0.6 : distance;   // (v1.6.5: Cal always first: tied with the riders before, a full field could squeeze him out and your bike got its stand-in rider)
         candidates.push(r);
       }
     }

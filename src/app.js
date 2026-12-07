@@ -641,7 +641,7 @@ function step(dt, render) {
   // sat on their seat; while a rig is drawing one, the bike's own blocky rider isn't (vehicles.js _rigShown)
   const riders = G._riders ||= []; riders.length = 0;
   for (const v of G.traffic.list) {
-    if (!RIDDEN[v.model] || v.player || v.parked || v.fallenBike || v.hidden || v.burnt || !v.def) { if (v._rigShown) v._rigShown = false; continue; }
+    if (!RIDDEN[v.model] || v.player || v.id === me.vehicle || v.parked || v.fallenBike || v.hidden || v.burnt || !v.def) { if (v._rigShown && v !== rv) v._rigShown = false; continue; }   // (v1.6.5: never a stranger on the bike you're riding)
     const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 < (v.racer && v.model==='dirtbike' ? 70*70 : 35*35)) riders.push([d2, v]); else if (v._rigShown) v._rigShown = false;
   }
   riders.sort((a, b) => a[0] - b[0]);
