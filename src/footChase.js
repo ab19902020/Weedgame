@@ -8,7 +8,7 @@
 // They're a little slower at it than he is (the vault, the climb, the ladder), and they tire after half a minute flat
 // out, so a run over the rooftops can lose them; and a roof with no ladder that's too high to climb, they can only
 // stand under and call it in.
-import { PATHS, obstacleAhead, LADDER_UP, LADDER_CLIP, WALL_DOWN_CLIP, pathHeight, startFor, at as atP } from './parkour.js';
+import { PATHS, obstacleAhead, LADDER_UP, LADDER_CLIP, WALL_DOWN_CLIP, WALL_OFF, LADDER_OFF, pathHeight, startFor, at as atP } from './parkour.js';
 import { pointInRing } from './tiles.js';
 
 const GRAV = 19, K = 0.82;          // (the street rig's clips cover 0.82 of Cal's ground: shorter legs, scaled down)
@@ -156,7 +156,7 @@ export class FootChase {
       // (v1.3.8) a low one: up the face and on to it in one, as he does (climb_up)
       if (ob.rise >= 1.4 && ob.rise <= 2.6) {
         if (ob.d > 1.6) return false;   // (on in closer first)
-        const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (ob.d - 0.3) / K)), 0, 0.32);
+        const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (ob.d - 0.42) / K)), 0, 0.32);
         this.path(o, k, 'climb_up', 1.25, head, u0 * P.dur, ob.top); k.s.clear = ob.top + 0.05; k.s.clearTo = 1; k.s.cut = 0.95;
         return true;
       }
@@ -172,13 +172,13 @@ export class FootChase {
   }
   grab(o, k, w) {
     const h = Math.atan2(-w.nz, -w.nx);
-    k.s = { kind: 'grab', t: 0, w, h, x0: w.px + w.nx * 0.42, z0: w.pz + w.nz * 0.42, y0: o.y, dur: PATHS.jump_grab.dur / 1.1, hx: Math.cos(h), hz: Math.sin(h) };
+    k.s = { kind: 'grab', t: 0, w, h, x0: w.px + w.nx * (WALL_OFF + 0.164), z0: w.pz + w.nz * (WALL_OFF + 0.164), y0: o.y, dur: PATHS.jump_grab.dur / 1.1, hx: Math.cos(h), hz: Math.sin(h) };
     o.heading = h; this.play(o, 'jump_grab', 1.1);
   }
   ladder(o, k, L, dir) {
     const h = Math.atan2(-L.nz, -L.nx);
     k.air = false; k.vy = 0;
-    k.s = { kind: 'ladder', L, h, x: L.x + L.nx * 0.3, z: L.z + L.nz * 0.3, dir };
+    k.s = { kind: 'ladder', L, h, x: L.x + L.nx * LADDER_OFF, z: L.z + L.nz * LADDER_OFF, dir };
     if (dir < 0) o.y = Math.min(o.y, L.top - 1.4);
     o.heading = h;
     // (v1.3.8) from the bottom: a step on to it first (Meshy's ladder mount)

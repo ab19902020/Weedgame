@@ -46,6 +46,12 @@ export const LADDER_UP = 1.0;   // m/s up a ladder (down is quicker)
 export const LADDER_CLIP = 0.341;
 // (v1.3.8) 'climb_down': down a wall hand under hand, this far a second at time-scale 1 (Meshy's climbing down wall)
 export const WALL_DOWN_CLIP = 0.483;
+// (v1.6.5) how far his feet (the root) are held off a wall's face while he's on it, from the skinned mesh through the
+// clips (tools/characters: hands and chest reach 0.42 to 0.66 m in front of the root in climb_wall, 0.39 to 0.51 m in
+// climb_down, 0.53 to 0.57 m on the ladder). At the old 0.42 m, less the 0.16 m jump_grab's path carries him in, his
+// chest and knees were a quarter of a metre inside the wall (and the shipping containers) all the way up
+export const WALL_OFF = 0.55, WALL_DOWN_OFF = 0.5, LADDER_OFF = 0.42;
+const GRAB_IN = 0.164;   // (jump_grab's forward travel: where it ends is where the climb holds him)
 
 // (v1.3.8) a path move that carries him up or down as well (climb_up on to a roof, jump_down off a ledge): his height
 // at k through the clip, from y0 where it started (at u0) to yTo where it ends: the clip's own rise and fall (times sc,
@@ -248,7 +254,7 @@ export class Parkour {
   ladder(L, dir) {
     const me = this.B.me, h = Math.atan2(-L.nz, -L.nx);
     this.air = false; this.vy = 0;
-    this.s = { kind: 'ladder', L, h, x: L.x + L.nx * 0.3, z: L.z + L.nz * 0.3, dir };
+    this.s = { kind: 'ladder', L, h, x: L.x + L.nx * LADDER_OFF, z: L.z + L.nz * LADDER_OFF, dir };
     if (dir < 0) me.y = Math.min(me.y, L.top - 1.4);
     me.heading = h; this.B.vel.x = this.B.vel.z = 0;
     // (v1.3.8) from the bottom: a step on to it first (Meshy's ladder mount), then the climb
@@ -268,7 +274,7 @@ export class Parkour {
     const me = this.B.me;
     if (w.kind !== 'building' || w.rise < 1.4 || w.rise > 2.6 || sp < 1.5 || w.dot < 0.6) return false;
     const gap = w.d; if (gap > most) return false;
-    const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (gap - 0.35))), 0, 0.32), h = Math.atan2(-w.nz, -w.nx);
+    const P = PATHS.climb_up, u0 = startFor(P, Math.max(0.67, Math.min(1.78, 2.45 - (gap - 0.45))), 0, 0.32), h = Math.atan2(-w.nz, -w.nx);
     this.path('climb_up', 1.35, h, { u0, yTo: w.top });
     this.s.clear = w.top + 0.05; this.s.clearTo = 1; this.s.cut = 0.95; this.s.carry = true;
     me.heading = h; this.air = false;
@@ -285,7 +291,7 @@ export class Parkour {
       edge = d; break;
     }
     if (edge == null) return false;
-    const x = me.x + fx * (edge + 0.35), z = me.z + fz * (edge + 0.35), below = this.floor(x, z, me.y - 0.5);
+    const x = me.x + fx * (edge + WALL_DOWN_OFF), z = me.z + fz * (edge + WALL_DOWN_OFF), below = this.floor(x, z, me.y - 0.5);
     if (below == null || me.y - below < 2.5 || me.y - below > 14) return false;
     this.crouch = false; this.air = false; this.vy = 0;
     this.s = { kind: 'wallDown', h: h + Math.PI, x, z, x0: me.x, z0: me.z, y0: me.y, below, t: 0, nx: fx, nz: fz };
@@ -306,7 +312,7 @@ export class Parkour {
   grab(w) {
     const me = this.B.me, h = Math.atan2(-w.nz, -w.nx);
     // square on to the wall, a body's width off it
-    this.s = { kind: 'grab', t: 0, w, h, x0: w.px + w.nx * 0.42, z0: w.pz + w.nz * 0.42, y0: me.y, dur: PATHS.jump_grab.dur / 1.3, hx: Math.cos(h), hz: Math.sin(h) };
+    this.s = { kind: 'grab', t: 0, w, h, x0: w.px + w.nx * (WALL_OFF + GRAB_IN), z0: w.pz + w.nz * (WALL_OFF + GRAB_IN), y0: me.y, dur: PATHS.jump_grab.dur / 1.3, hx: Math.cos(h), hz: Math.sin(h) };
     me.heading = h;
     this.play('jump_grab', 1.3);
   }

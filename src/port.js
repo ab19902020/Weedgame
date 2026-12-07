@@ -75,7 +75,7 @@ export class Port {
     // (v1.6.3) a cross stack's turned boxes sit on the one under them: their footprint starts there (base), so the
     // overhang either side is open underneath; it was a wall down to the ground
     for (const [u, v, alongV, lv, , kind] of MAZE) {
-      const hu = (alongV ? CW : CL) / 2, hv = (alongV ? CL : CW) / 2;
+      const hu = (alongV ? CW : CL) / 2 + 0.05, hv = (alongV ? CL : CW) / 2 + 0.05;   // (v1.6.5: + the stacking's untidiness)
       if (kind === 'cross') out.push(this.quad(u - hu, u + hu, v - hv, v + hv, (lv + 1) * CH, 'port', CH - 0.05));
       else out.push(this.quad(u - hu, u + hu, v - hv, v + hv, lv * CH, 'port'));
     }
@@ -123,7 +123,9 @@ export class Port {
       const k = Math.floor(hash(seed * 13 + l * 7) * kinds.length);
       // a little untidiness: stacked boxes sit a few cm off true, and some are turned end for end
       const j = hash(seed * 31 + l) - 0.5;
-      all.push({ k, u: u + j * 0.12, v: v + j * 0.08, y: (kind === 'cross' ? l + 1 : l) * CH + 0.02, turn: turn + j * 0.03 + (hash(seed + l * 5) > 0.5 ? Math.PI : 0) });
+      // (v1.6.5: half what it was, and the footprints below take in what's left: a box up to 10 cm proud of its
+      // footprint was a box he walked and climbed into)
+      all.push({ k, u: u + j * 0.06, v: v + j * 0.04, y: (kind === 'cross' ? l + 1 : l) * CH + 0.02, turn: turn + j * 0.012 + (hash(seed + l * 5) > 0.5 ? Math.PI : 0) });
     }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
     kinds.forEach((src, k) => {
