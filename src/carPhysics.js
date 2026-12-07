@@ -443,8 +443,8 @@ export class CarDynamics {
       ph.red = P.redline;   // (v1.3.3: audio.js fits this car's rev range to its engine bank)
       if (thr > 0 && ph.shiftT <= 0 && rpm < P.redline) {
         const lim = 1 - Math.max(0, dmg[0] - 0.55) * 1.2;    // a smashed front end loses power
-        // (nitro in a race, racing.js: half as much power again while it burns)
-        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (1 + 0.5 * (v.boost || 0) + 0.16 * (v.sling || 0) * Math.min(1, (v.slingT || 0) / 0.6));   // (v1.6.1 the tow's slingshot: racing.js)
+        // (nitro in a race, racing.js: half as much power again while it burns; a race rival's tier engine: v.aiPow, raceFeel.js aiPower)
+        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (v.aiPow || 1) * (1 + 0.5 * (v.boost || 0) + 0.16 * (v.sling || 0) * Math.min(1, (v.slingT || 0) / 0.6));   // (v1.6.1 the tow's slingshot: racing.js)
       }
       if (thr <= 0.05 && u > 1) drive = -P.m * G0 * 0.035 * Math.min(1, ph.rpm / 3000);  // engine braking
     } else {
@@ -457,7 +457,7 @@ export class CarDynamics {
     const mg = P.m * G0, dz = P.m * ph.ax * P.cg / P.wb;
     const Fzf = Math.max(mg * 0.12, mg * P.fw - dz), Fzr = Math.max(mg * 0.12, mg * (1 - P.fw) + dz);
     // (driven cars, yours and the racers: tyres a little grippier than the book, for a car that turns and stops)
-    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1);
+    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1) * (v.aiGrip || 1);   // (a race rival's tier tyres: raceFeel.js aiGrip)
     // ---- tyre forces
     const vf = vl + ph.w * P.a, vr = vl - ph.w * P.b;
     const ufw = u * cd + vf * sd, vfw = -u * sd + vf * cd;

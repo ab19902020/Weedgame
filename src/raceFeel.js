@@ -44,6 +44,13 @@ export const handbrakeRecover = (g, dt, held) => held ? 0.42 : Math.min(1, g + d
 // grip already caps). gap: rival's progress minus yours (m).
 export const rubberBand = gap => 1 - 0.05 * Math.tanh(gap / 220);
 
+// (v1.6.5) a race rival's engine: its tier's (a Champion's car pulls about 14% harder than yours, a Rookie's a little
+// less), more again when it has dropped behind you (up to +9% at ~250 m back), and only a touch less when it leads
+// you, so a good lap is needed to beat the top tiers and a mistake gets punished. gap: its progress minus yours (m)
+export const aiPower = (skill, gap) => (1 + (skill - 1) * 1.2) * (gap < 0 ? 1 + 0.09 * Math.tanh(-gap / 160) : 1 - 0.025 * Math.tanh(gap / 200));
+// and its tyres: a Champion's about 6% grippier than yours, a Rookie's about 3% less; a touch more when well behind
+export const aiGrip = (skill, gap) => (1 + (skill - 1) * 0.5) * (gap < 0 ? 1 + 0.025 * Math.tanh(-gap / 200) : 1);
+
 // clamp frame dt spikes so physics and racing AI never receive huge steps during a hitch
 export function clampDt(dt, maxDt = 0.05) {
   return !(dt > 0) ? 0 : dt > maxDt ? maxDt : dt;

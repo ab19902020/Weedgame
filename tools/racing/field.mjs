@@ -19,7 +19,7 @@ const net = new Network(nc);
 const args = process.argv.slice(2), seedI = args.indexOf('--seed');
 let seed = seedI >= 0 ? +args[seedI + 1] : 7;
 Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const ids = args.filter((a, i) => !a.startsWith('--') && i !== seedI + 1);
+const ids = args.filter((a, i) => !a.startsWith('--') && (seedI < 0 || i !== seedI + 1));
 const J = JSON.parse(readFileSync(new URL('../../www/world/races.json', import.meta.url), 'utf8'));
 const venues = J.venues.map(prepare).filter(V => ids.length ? ids.includes(V.id) : V.loop);
 const packBand = feel.packBand || (() => 1);
@@ -48,11 +48,15 @@ for (const V of venues) {
       if (r.done != null) { dyn.drive(r.v, dt, { throttle: 0, brake: 0.6, steer: 0, handbrake: false, assists: 1 }); dyn.flush(r.v); continue; }
       if (!r.player) {
         const pos = ranked.indexOf(r), ahead = pos > 0 ? ranked[pos - 1] : null;
+        if (feel.aiPower) { r.v.aiPow = feel.aiPower(r.skill, r._p - me._p); r.v.aiGrip = feel.aiGrip(r.skill, r._p - me._p); }
         r.pace = r.skill * Math.min(1.08, feel.rubberBand(r._p - me._p) * (ahead && !ahead.player ? packBand(ahead._p - r._p) : 1)) * (1 + 0.015 * Math.sin(t * r.formW + r.formP));
       } else r.pace = r.skill;
       const prev = r.i, ctl = racingDriver(V, r, r.v, dyn.ph(r.v), list, dt);
       dyn.drive(r.v, dt, ctl); if (dyn.flush(r.v) > 1.5) contacts++;
       if (r.off > (V.HW[r.i] || 4) + 5) offT += dt;
+      // (the game's rescue, racing.js tick: a car well off the road or stuck for 3 s is put back on the line)
+      r.offT = r.off > (V.HW[r.i] || 4) + 18 || r.unstuck > 3 ? (r.offT || 0) + dt : 0;
+      if (r.offT > 3) { const n = V.n, j = (r.i - 4 + n) % n, a = (j + 1) % n, ph = dyn.ph(r.v); r.v.x = V.X[j]; r.v.z = V.Z[j]; r.v.heading = Math.atan2(V.Z[a] - V.Z[j], V.X[a] - V.X[j]); ph.vx = ph.vz = ph.w = 0; r.offT = 0; r.unstuck = 0; r.i = j; r.rescues = (r.rescues || 0) + 1; }
       if (r.i > V.n * 0.4 && r.i < V.n * 0.6) r.half = true;
       if (r.half && prev > V.n * 0.8 && r.i < V.n * 0.2) { r.lap++; r.half = false; if (r.lap >= V.laps) r.done = t; }
     }
@@ -65,6 +69,6 @@ for (const V of venues) {
   }
   const fin = racers.map(r => r.done ?? Infinity).sort((a, b) => a - b);
   out[V.id] = { km: +(V.total * V.laps / 1000).toFixed(1), winner: ranked[0].name, order: ranked.map(r => r.name).join(' > '), spreadS: +(fin[5] - fin[0]).toFixed(1),
-    youGapS: +((me.done ?? t) - fin[0]).toFixed(1), passes, aiPasses, contacts, offRoadS: +offT.toFixed(1), raceS: +t.toFixed(0) };
+    youGapS: +((me.done ?? t) - fin[0]).toFixed(1), dnf: racers.filter(r => r.done == null).map(r => `${r.name}@${r.i}/L${r.lap}`).join(' ') || undefined, passes, aiPasses, contacts, rescues: racers.reduce((a, r) => a + (r.rescues || 0), 0), offRoadS: +offT.toFixed(1), raceS: +t.toFixed(0) };
 }
 console.log(JSON.stringify(out, null, 1));

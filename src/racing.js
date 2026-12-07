@@ -19,7 +19,7 @@ import { RaceFx } from './raceFx.js';
 import { RaceGate } from './raceProps.js';
 import { float, vec3, uv, pow, sin } from 'three/tsl';
 import { U } from './env.js';
-import { rubberBand, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor, slingOut, SLING_T } from './raceFeel.js';
+import { rubberBand, aiPower, aiGrip, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor, slingOut, SLING_T } from './raceFeel.js';
 import { RaceDress, roadExtents } from './raceDress.js';
 import { COASTAL_BEACHES } from './island.js';
 
@@ -82,6 +82,7 @@ export function prepare(V) {
     // (v1.4.0: a motocross line at 0.76 g round its berms, not 0.68: the rivals lean into the dirt as you can)
     VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.82:.88) * G0 / Math.max(k, 1e-4)));   // (v1.4.8: .76 to .82: the rivals carve the berms too, mxMotion.js mxBerm)
   }
+  const VC = VMAX.slice();   // (v1.6.4: the bends alone, before any braking for the next: racingDriver plans its own)
   if (V.mx) mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop);
   const brake = (V.mx ? .54 : V.kart ? 0.5 : 0.72) * G0;   // (v1.4.0: a scrambler's .48 to .54: later into the berms)   // (a kart brakes on its back wheels alone)
   for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
@@ -95,7 +96,23 @@ export function prepare(V) {
     JCAP = new Float32Array(n).fill(1e9);
     for (const [k, v] of V.jumps) for (let d = 0; d <= 8; d++) { const i = at(k - d); JCAP[i] = Math.min(JCAP[i], v); }
   }
-  return { ...V, n, X, Y, Z, HW, S, VMAX, JCAP, loop, total: loop ? S[n - 1] + Math.hypot(X[0] - X[n - 1], Z[0] - Z[n - 1]) : S[n - 1] - S[V.start] };
+  // (v1.6.4) the hairpins: where the line turns back on itself (2.4 rad or more inside 26 m), a dead end or a turning
+  // circle taken as a handbrake turn. Each: the tip, the way round (+1 heading increasing), the exit's heading
+  const HP = [];
+  if (!V.kart && !V.mx) {
+    const hAt = i => { const a = at(i), b = at(i + 1); return Math.atan2(Z[b] - Z[a], X[b] - X[a]); };
+    for (let i = loop ? 0 : 1; i < n - (loop ? 0 : 3); i++) {
+      let k = i, d = 0, tot = 0;
+      while (d < 26 && k - i < 40) { tot += wrap(hAt(k + 1) - hAt(k)); d += Math.hypot(X[at(k + 1)] - X[at(k)], Z[at(k + 1)] - Z[at(k)]); k++; }
+      if (Math.abs(tot) < 2.4 || (!loop && k >= n - 3)) continue;
+      // the tip: where half the turn's been made
+      let c = 0, tip = i; for (let q = i; q < k; q++) { c += wrap(hAt(q + 1) - hAt(q)); if (Math.abs(c) >= Math.abs(tot) * 0.5) { tip = at(q + 1); break; } }
+      if (HP.length && Math.abs(HP.at(-1).tip - tip) < 12) continue;
+      HP.push({ tip, dir: Math.sign(tot), hOut: hAt(k + 2), exit: at(k + 1) });
+      i = k;
+    }
+  }
+  return { ...V, n, X, Y, Z, HW, S, VMAX, VC, JCAP, HP, loop, total: loop ? S[n - 1] + Math.hypot(X[0] - X[n - 1], Z[0] - Z[n - 1]) : S[n - 1] - S[V.start] };
 }
 // the nearest line point to (x, z) searching forwards from i (a little back too), and how far off the line
 export function locate(R, i, x, z, ahead = 40) {
@@ -150,10 +167,113 @@ function chordOnRoad(R, i0, steps, x0, z0, x1, z1) {
   return true;
 }
 
-export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null) {
+// (v1.6.5) a cut over the verge, kerb or a mini-roundabout's island, as you'd take one: the line's points it skips
+// may lie up to `over` metres past the road's edge, so long as no more than ~14 m of it is off the tarmac and nothing
+// solid is in the way (buildings, and the trees, posts, walls and fences breakables.js knows). The off-road part's
+// length (m), or -1 for no
+const _cut = [];
+function chordCut(R, i0, steps, x0, z0, x1, z1, over, tiles, brk, y) {
+  const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1, L = Math.sqrt(L2);
+  let offLen = 0, prevOut = false, prevT = 0;
+  for (let s = 1; s < steps; s++) {
+    const p = idx(R, i0 + s), px = R.X[p], pz = R.Z[p];
+    const t = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / L2));
+    const d = Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t)), lim = Math.max(0.5, (R.HW[p] || 3) - 1.0);
+    if (d > lim + over) return -1;
+    const out = d > lim + 0.4;
+    if (out && prevOut) offLen += Math.abs(t - prevT) * L;
+    else if (out) offLen += 3;
+    prevOut = out; prevT = t;
+  }
+  if (offLen > 14) return -1;
+  if (offLen > 0) {
+    if (!brk || !tiles?.landcover) return offLen > 0 ? -1 : 0;
+    // every 5 m along it: a car-width and a half clear of anything solid, and not into water
+    for (let f = 0; f <= L; f += 5) {
+      const px = x0 + dx * f / L, pz = z0 + dz * f / L;
+      const lc = tiles.landcover(px, pz); if (lc === 4 || lc === 5 || lc === 6) return -1;
+      _cut.length = 0; brk.gather(px, pz, y, 4.2, _cut);
+      for (const c of _cut) {
+        if (c.k === 'post') { if (segDist(c.x, c.z, x0, z0, x1, z1) < (c.r || 0.3) + 1.5) return -1; }
+        else if (c.P) { const P = c.P; if (segSeg(P[0], P[1], P[2], P[3], x0, z0, x1, z1) < (c.T || 0.2) + 1.5) return -1; }
+      }
+    }
+  }
+  return offLen;
+}
+function segDist(px, pz, ax, az, bx, bz) {
+  const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / L2));
+  return Math.hypot(px - ax - ex * t, pz - az - ez * t);
+}
+function segSeg(ax, az, bx, bz, cx, cz, dx, dz) {
+  const o = (px, pz, qx, qz, rx, rz) => Math.sign((qx - px) * (rz - pz) - (qz - pz) * (rx - px));
+  if (o(ax, az, bx, bz, cx, cz) !== o(ax, az, bx, bz, dx, dz) && o(cx, cz, dx, dz, ax, az) !== o(cx, cz, dx, dz, bx, bz)) return 0;
+  return Math.min(segDist(ax, az, cx, cz, dx, dz), segDist(bx, bz, cx, cz, dx, dz), segDist(cx, cz, ax, az, bx, bz), segDist(dx, dz, ax, az, bx, bz));
+}
+
+const HP_IN = 8.5;   // (m/s into the turn: a hand-brake swing that comes round in about the road's width)
+function hairpin(R, r, v, ph, sp, dt, others) {
+  if (!R.HP?.length || R.kart || R.mx) return null;
+  const h = v.heading;
+  if (r.hp) {
+    const H = r.hp; H.t += dt; H.all = (H.all || 0) + dt;
+    if (H.all > 7) { r.hp = null; v._hp = false; r.hpSkip = H.tip; r.hpSkipT = 6; return null; }   // (it isn't working: give it up)
+    const left = wrap(H.hOut - h), aligned = Math.abs(left) < 0.55;
+    if (H.phase === 'spin') {
+      // round far enough: let go and drive; or it stalled across the road: back up on opposite lock
+      if (aligned) { r.hp = null; v._hp = false; r.hpSide = 0; r.i = H.exit; r.lat = 0; r.steerF = 0; r.brkF = 0; return null; }
+      if (H.t > 0.5 && Math.abs(sp) < 1.2 && Math.abs(ph.w || 0) < 0.3) { H.phase = 'back'; H.t = 0; }
+      else if (H.t > 4) { r.hp = null; v._hp = false; r.hpSkip = H.tip; r.hpSkipT = 6; return null; }
+      else { const hb = H.t < 1.8 && Math.abs(left) > 0.8; return { throttle: hb ? (Math.abs(sp) > 9 ? 0 : 0.35) : 0.6, brake: hb && Math.abs(sp) > 10 ? 0.4 : 0, steer: H.dir, handbrake: hb, assists: 0.3 }; }
+    }
+    if (H.phase === 'back') {
+      if (H.t > 1.1 || aligned) { H.phase = 'spin'; H.t = 0.4; }
+      return { throttle: -0.7, brake: 0, steer: -H.dir, handbrake: false, assists: 1 };
+    }
+    return null;
+  }
+  // the next hairpin's tip, if it's close along the line
+  r.hpSkipT = Math.max(0, (r.hpSkipT || 0) - dt);
+  for (const H of R.HP) {
+    let d = R.S[H.tip] - R.S[r.i]; if (d < 0 && R.loop) d += R.total;
+    if (d < -3 || d > 160) continue;
+    if (r.hpSkipT > 0 && r.hpSkip === H.tip) break;   // (gave up on this one: the ordinary driving and its unsticking take it)
+    // (v1.6.5) one at a time: a car already swinging round it, or sat in the turn, and this one waits its turn short of
+    // it instead of piling in (the whole field arriving together on the first lap jammed solid there)
+    const tx = R.X[H.tip], tz = R.Z[H.tip];
+    let busy = false;
+    if (others) for (const o of others) {
+      if (o === v || o.dead) continue;
+      const dt2 = Math.hypot(o.x - tx, o.z - tz);
+      if (dt2 > 13) continue;
+      const oSp = Math.hypot(o.ph?.vx || 0, o.ph?.vz || 0);
+      if (o._hp || oSp < 6) { if (Math.hypot(o.x - v.x, o.z - v.z) > 3 && dt2 < Math.hypot(v.x - tx, v.z - tz) + 2) { busy = true; break; } }
+    }
+    if (busy && (r.hpWait || 0) < 5) { r.hpSide = H.dir; r.hpCap = Math.sqrt(2 * 0.5 * 9.81 * Math.max(0, d - 16)); r.hpWait = (r.hpWait || 0) + dt; return null; }
+    if (!busy) r.hpWait = 0;
+    // braked down for it (racingDriver reads r.hpCap), and at the turn-in (a car's length or two short of the tip) round
+    const dIn = Math.max(0, d - 5);
+    r.hpSide = d < 50 ? H.dir : 0;   // (out to the far side of the road first, so the swing round has the road's width)
+    r.hpCap = Math.sqrt(HP_IN * HP_IN + 2 * 0.55 * 9.81 * Math.max(0, dIn - 4));
+    if (dIn < 0.5 + Math.max(0, sp) * 0.12 && Math.abs(sp) < HP_IN + 4) { r.hp = { phase: 'spin', t: 0, dir: H.dir, hOut: H.hOut, exit: idx(R, H.exit + 3), tip: H.tip }; v._hp = true; r.hpWait = 0; r.hpCap = null; return hairpin(R, r, v, ph, sp, dt, others); }
+    return null;
+  }
+  r.hpCap = null; r.hpSide = 0;
+  return null;
+}
+export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null, brkb = null) {
   const P = params(v.model, typeof v.tune === 'string' ? v.tune : null), h = v.heading, fx = Math.cos(h), fz = Math.sin(h);
   const sp = ph.vx * fx + ph.vz * fz;
-  const loc = locate(R, r.i, v.x, v.z); r.i = loc.i; r.off = loc.d;
+  // (v1.6.4: no further on than the car could have got since: at a hairpin the way back lies a road's width from the
+  // way in, and the nearest point jumped across to it, skipping the turn)
+  let lim = 40; { const s0 = R.S[r.i]; for (let k = 1; k <= 40; k++) { const j = idx(R, r.i + k); let ds = R.S[j] - s0; if (ds < 0) ds += R.total || 0; if (ds > 14 + Math.abs(sp) * 0.4) { lim = k; break; } } }
+  const loc = locate(R, r.i, v.x, v.z, lim); r.i = loc.i; r.off = loc.d;
+  // (v1.6.4) a hairpin (racing.js prepare, R.HP): braked down to a handbrake turn's speed, the tail flung round on full
+  // lock, and away on the power once it's pointing back up the road; a spin that doesn't come off is backed out of and
+  // tried again. Pure pursuit can't do this: a target point behind the car asks for no steering at all, so a rival
+  // drove on past the end of the road and was reset there, over and over
+  const hpOut = hairpin(R, r, v, ph, sp, dt, others);
+  if (hpOut) return hpOut;
   // the line's normal at a point (to its left), for the racer's lateral offset
   const nrm = j => { const a = idx(R, j - 1), b = idx(R, j + 1), dx = R.X[b] - R.X[a], dz = R.Z[b] - R.Z[a], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; };
   // Racecraft (v0.96), against you and against each other. (l, from a car's own frame, is to the right; lat, along the
@@ -230,7 +350,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // nrm(j) points left ([dz, -dx]); positive cross (ux*vz1 - uz*vx1) turns right, negative turns left
   const turnSign = (ux * vz1 - uz * vx1) / (ul * vl);
   const apexLat = Math.abs(turnSign) > 0.08 ? clamp(-Math.sign(turnSign) * Math.min(2.6, edge(-Math.sign(turnSign))) * Math.min(0.95, Math.abs(turnSign) * 2.4), minLat, maxLat) : 0;
-  const baseLat = r.passT > 0 ? (r.latT || 0) : r.wideT > 0 ? -inside * edge(-inside) * 0.7 : r.defT > 0 ? r.defLat : apexLat;
+  const baseLat = r.hpSide ? r.hpSide * Math.min(edge(r.hpSide) * 0.9, 3.2) : r.passT > 0 ? (r.latT || 0) : r.wideT > 0 ? -inside * edge(-inside) * 0.7 : r.defT > 0 ? r.defLat : apexLat;
   const goalLat = sidePush || along ? clamp((r.lat || 0) + sidePush, minLat, maxLat) : baseLat;
   const latRate = sidePush ? 3.2 : 1.85;
   r.lat = (r.lat || 0) + clamp(goalLat - (r.lat || 0), -dt * latRate, dt * latRate);
@@ -243,6 +363,7 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
     for (const step of [10, 16, 22]) candidates.push(idx(R, r.i + step));
     if (cpIdx != null) candidates.push(cpIdx);
     let bestGain = 1.07;
+    const cutOver = brkb && (r.aggr ?? 0.6) >= 0.6 && (r.skill || 1) >= 1.0 ? 1.5 + 2.5 * (r.aggr ?? 0.6) : 0;
     for (const ci of candidates) {
       let stepsAhead = ci - r.i;
       if (R.loop && stepsAhead < 0) stepsAhead += R.n;
@@ -255,8 +376,17 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
       const cx = R.X[ci], cz = R.Z[ci], chordDist = Math.hypot(cx - v.x, cz - v.z);
       if (chordDist < 12 || chordDist > 90) continue;
       const ratio = ribbonDist / chordDist;
-      if (ratio > bestGain && chordOnRoad(R, r.i, stepsAhead, v.x, v.z, cx, cz) && chordClear(tiles, v.x, v.z, cx, cz)) {
+      if (ratio <= bestGain) continue;
+      if (chordOnRoad(R, r.i, stepsAhead, v.x, v.z, cx, cz) && chordClear(tiles, v.x, v.z, cx, cz)) {
         bestGain = ratio; tx = cx; tz = cz; shortcutGain = Math.min(1.22, ratio);
+        continue;
+      }
+      // (v1.6.5) the bolder drivers clip the verge and cut mini-roundabouts too, where it's clear and worth it (the
+      // grass is slower: only when it saves a good deal more than it costs). Checked a few times a second, not every frame
+      if (cutOver > 0 && ratio > 1.12 && (r.cutChk = (r.cutChk || 0) - dt) <= 0) {
+        const off = chordCut(R, r.i, stepsAhead, v.x, v.z, cx, cz, cutOver, tiles, brkb, v.y);
+        if (off < 0) { r.cutChk = 0.25; continue; }
+        if (chordClear(tiles, v.x, v.z, cx, cz)) { bestGain = ratio; tx = cx; tz = cz; shortcutGain = Math.min(1.18, ratio) * (off > 0 ? 0.92 : 1); r.cutN = (r.cutN || 0) + (off > 0 ? dt : 0); }
       }
     }
   }
@@ -273,21 +403,30 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const tau = Math.abs(sp) > 8 ? 0.06 : 0.02;
   r.steerF = (r.steerF ?? steer) + (steer - (r.steerF ?? steer)) * (1 - Math.exp(-dt / tau)); steer = r.steerF;
   // the speed for here and the corners coming (the profile is for grip 1: scale by the tyres and the driver's skill tier)
-  const grip = Math.sqrt(P.mu * (r.grip || 1.02)), pace = r.pace || 1;
-  const rivalBrake = (r.brakeG ? r.brakeG * G0 : RIVAL_BRAKE) * (r.passT > 0 && (along || block < 1e9) ? 1 + 0.12 * aggr : 1);
+  const pace = r.pace || 1;
+  // (v1.6.4) on the road, how much of the car's real grip the driver dares use: a Champion 97% of it round a bend and
+  // 95% on the brakes, a Rookie 84% and 78% (the catch-up, the pack and the form move it a little either way, never past
+  // the tyres). Before, the tier scaled the speed itself: a Champion planned its corners at 1.5 g in a 1.2 g car, ran
+  // wide through every one and lapped no quicker than a Rookie, and every tier was 5-12% off what the car could do
+  const real = !R.kart && !R.mx && !!R.VC, sk = clamp(((r.skill || 1) - (r.mxBonus || 0) - 0.93) / 0.19, 0, 1.15);
+  const use = clamp((0.86 + 0.13 * sk) * pace / (r.skill || 1), 0.72, 0.995), kC = Math.sqrt(P.mu * (v.aiGrip || 1) * use / 0.88);
+  const grip = real ? kC : Math.sqrt(P.mu * (r.grip || 1.02));
+  const SP = real ? R.VC : R.VMAX, pk = real ? 1 : pace;
+  const rivalBrake = (r.brakeG ? r.brakeG * G0 * (v.aiGrip || 1) : RIVAL_BRAKE) * (r.passT > 0 && (along || block < 1e9) ? 1 + 0.12 * aggr : 1);
   // (v0.89) the shortcut's speed bonus eases in and out over about a second: dropped at once when a shortcut ended,
   // the target speed fell by up to a fifth in a frame and the brake was stabbed
   r.sg = (r.sg ?? 1) + (shortcutGain - (r.sg ?? 1)) * Math.min(1, dt * 1.2);
   shortcutGain = r.sg;
-  let want = R.VMAX[r.i] * grip * pace * shortcutGain * (r.wideT > 0 ? 0.92 : 1);
+  let want = SP[r.i] * grip * pk * shortcutGain * (r.wideT > 0 ? 0.92 : 1);
   // (v0.89) looking ahead at least the distance it takes to brake from this speed at the planned rate, plus a margin:
   // a fixed 30 points (~120 m) was too short from 40 m/s, so fast approaches ended in a late, hard stop
   const lookM = Math.max(120, sp * sp / (2 * rivalBrake) + 30);
   for (let k = 1, d = 0; k <= 90 && (k <= 30 || d < lookM); k++) {
     const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
-    const vk = R.VMAX[b] * grip * pace * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
+    const vk = SP[b] * grip * pk * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
   }
   want = Math.min(want, P.vmax);
+  if (r.hpCap != null) want = Math.min(want, r.hpCap);
   // (v1.3.5) a jump coming: its speed, braked down to in time (not scaled by pace: it's the jump's, not the driver's)
   if (R.JCAP) {
     want = Math.min(want, R.JCAP[r.i]);
@@ -325,11 +464,13 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
     // the next corner: where the speed the line allows drops below what we're doing now, within a second or so
     for (let k = 1, d = 0; k <= 14 && d < sp * 1.1 + 6; k++) {
       const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
-      if (R.VMAX[b] * grip * pace > sp * 0.8) continue;
+      if (SP[b] * grip * pk > sp * 0.8) continue;
       if (r.hbCorner === b) break;
-      let vMin = 1e9; for (let q = 0; q < 12; q++) vMin = Math.min(vMin, R.VMAX[idx(R, b + q)] * grip * pace);
+      let vMin = 1e9; for (let q = 0; q < 12; q++) vMin = Math.min(vMin, SP[idx(R, b + q)] * grip * pk);
       const turn = wrap(hd(b + 10) - hd(b - 2)), ang = Math.abs(turn);
-      const tight = ang > 0.95 && vMin < sp * 0.72, flick = !tight && ang > 0.55 && vMin < sp * 0.85 && sp > 17;
+      // (v1.6.5) only once the braking's mostly done: a pull on the handbrake at a speed the bend can't take just sends
+      // the car sliding off the outside of it. Tight: the tail swung round scrubs the last ~25%; a flick: the last ~10%
+      const tight = ang > 0.95 && vMin < 22 && sp < vMin * 1.28 + 1, flick = !tight && ang > 0.55 && sp < vMin * 1.1 + 0.5 && sp > 15;
       if (!tight && !flick) break;
       if (d > sp * (tight ? 0.38 : 0.3) + 3) break;   // (not yet: right at the turn-in)
       r.hbCorner = b;
@@ -342,14 +483,15 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   }
   v._drift = r.hbT > 0 || r.driftT > 0;
   // (off the brake pedal through the slide, so it comes back on from nothing afterwards, not as a stab)
-  if (v._drift) r.brkF = Math.min(r.brkF || 0, 0.04);
+  const over = Math.abs(sp) > want + 1.5;   // (still too quick for the bend: keep the brakes on through it)
+  if (v._drift && !over) r.brkF = Math.min(r.brkF || 0, 0.04);
   if (r.hbT > 0) return { throttle: 0.35, brake: 0, steer: clamp(r.hbDir * 0.95, -1, 1), handbrake: true, assists: 0.4 };
   if (r.driftT > 0) {
     // holding the slide: the line's steering (into the slide when the tail's out), power on when pointed down the road;
     // a slide gone past saving (the car's angle to its path over ~55°) and the assists come straight back
     const vAng = Math.abs(wrap(Math.atan2(ph.vz, ph.vx) - h)), lost = vAng > 0.95;
     if (lost) r.driftT = 0;
-    else return { throttle: Math.abs(err) < 0.6 ? Math.max(thr, 0.6) : Math.max(0.3, thr * 0.7), brake: 0, steer, handbrake: false, assists: 0.45 };
+    else return over ? { throttle: 0, brake: Math.min(brk, 0.45), steer, handbrake: false, assists: 0.7 } : { throttle: Math.abs(err) < 0.6 ? Math.max(thr, 0.6) : Math.max(0.3, thr * 0.7), brake: 0, steer, handbrake: false, assists: 0.45 };
   }
   return { throttle: thr, brake: brk, steer, handbrake: false, assists: 1 };
 }
@@ -873,6 +1015,7 @@ export class Racing {
       // and each driver's form comes and goes a little over a minute or so, so the order changes on its own
       const myP = this.prog(r), gap = myP - meP, pos = rk.indexOf(r), ahead = pos > 0 ? rk[pos - 1] : null;
       const form = 1 + 0.015 * Math.sin(R.t * (r.formW || 0.1) + (r.formP || 0));
+      v.aiPow = R.kart || V.mx ? 1 : aiPower(r.skill, gap); v.aiGrip = R.kart || V.mx ? 1 : aiGrip(r.skill, gap);
       r.pace = r.skill * Math.min(1.08, rubberBand(gap) * (ahead && !ahead.player ? packBand(this.prog(ahead) - myP) : 1)) * form;
       // far from you (where the ground may not be loaded yet): along the line at the pace the corners allow
       const far = Math.hypot(v.x - R.me.v.x, v.z - R.me.v.z) > 500;
@@ -893,7 +1036,7 @@ export class Racing {
       let lastCtl = null, hit = 0;
       for (let st = 0; st < aiSteps; st++) {
         const prevI = r.i;
-        lastCtl = racingDriver(RV, r, v, G.carDyn.ph(v), others, aiDt, G.tiles);
+        lastCtl = racingDriver(RV, r, v, G.carDyn.ph(v), others, aiDt, G.tiles, G.breakables);
         G.carDyn.drive(v, aiDt, lastCtl);
         hit = Math.max(hit, G.carDyn.flush(v));
         this.lapCheck(RV, r, prevI);
