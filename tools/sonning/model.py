@@ -1224,7 +1224,7 @@ def rooms():
     lettering('1m', B['x0'] + .35, bh + .2, B['z'] - w2 - .01, .12, 'charcoal', facing=(0, -1))
     # plants: olives in planters at the pavilion's corners, a living wall behind the stand
     for (px, pz) in ((-34.0, 12.0), (-10.0, 12.0), (-10.0, 26.0), (-34.0, 21.0)):
-        olive_pot(px, pz, 0.0, np.random.default_rng(int(px * 7 - pz))); SOLIDS.append([px, pz, .5, .5, 0.0, 2.5])
+        olive_pot(px, pz, 0.0, np.random.default_rng(int(abs(px * 7 - pz)))); SOLIDS.append([px, pz, .5, .5, 0.0, 2.5])
     for k in range(24):
         rr = np.random.default_rng(k + 40)
         leafy('leaf' if k % 2 else 'leaf2', -34.85, .3 + (k % 6) * .6, 14.0 + (k // 6) * 1.0, .45, rr, 3, .8, 5)
