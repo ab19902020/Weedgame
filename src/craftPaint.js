@@ -23,7 +23,7 @@ export const BODY = {
 };
 // the materials of the speedboat's that are its paint
 const NAMED = { speedboat: ['gelcoat'] };
-export const PAINT_PRICE = { lightplane: 4500, heli: 6500, jet: 9500, speedboat: 1800, leonida: 2200, yacht: 12000 };
+export const PAINT_PRICE = { lightplane: 4500, heli: 6500, jet: 9500, speedboat: 1800, leonida: 2200, yacht: 12000, jetski: 900 };
 
 const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 const LUM = vec3(0.2126, 0.7152, 0.0722);
@@ -103,7 +103,7 @@ export function paintPanel(title, cur, price, pick, close) {
 }
 
 // the colours you've chosen (saved on the brother: items.craftPaint), and every painted model to keep in step
-export const CRAFT_NAMES = { lightplane: 'Skylark 172', heli: 'Kingfisher H-5', jet: 'Kestrel F-9', speedboat: 'Sports boat', leonida: 'Leonida Nexus', yacht: 'Azure Odyssey' };
+export const CRAFT_NAMES = { lightplane: 'Skylark 172', heli: 'Kingfisher H-5', jet: 'Kestrel F-9', speedboat: 'Sports boat', leonida: 'Leonida Nexus', yacht: 'Azure Odyssey', jetski: 'Jet ski' };
 export class CraftPaint {
   constructor(G) { this.G = G; this.handles = []; this.panel = null; }
   colour(kind, b = this.G.brothers?.me) { return b?.items?.craftPaint?.[kind] ?? null; }

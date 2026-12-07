@@ -9,6 +9,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const KINDS = {
   airliner: { file: 'props/airliner.glb', speed: 125, half: 9000, y: [750, 1150], agl: false, sound: 'jet', w: 0.5, gap: [150, 350] },
   jet: { file: 'props/aircraft/jet.glb', speed: 235, half: 7000, y: [170, 260], agl: true, sound: 'fighter', w: 0.2, gap: [120, 260] },
+  // (v1.6.8) a pair of F-16s low and fast, "Skyward Sentinels" (the user's Meshy model, tools/props/meshy_orient_blender.py)
+  f16: { file: 'props/aircraft/f16.glb', speed: 245, half: 7000, y: [150, 230], agl: true, sound: 'fighter', w: 0.15, gap: [140, 280], pair: true },
   lightplane: { file: 'props/aircraft/lightplane.glb', speed: 55, half: 4500, y: [280, 420], agl: true, sound: 'prop', w: 0.3, gap: [120, 260] },
 };
 // (a soft round glow for the light sprites: an untextured sprite is a square, plain to see close up)
@@ -24,7 +26,7 @@ const SOUND = { jet: [2600, 1900], fighter: [2400, 2100], prop: [1300, 1100] }; 
 export class Flyovers {
   constructor(G) { this.G = G; this.t = 40 + Math.random() * 60; this.plane = null; this.models = {}; this.loading = {}; this.next = this.pick(); this.service = null; this.retryAt = {}; }
   get model() { return this.models.airliner || null; }
-  pick() { return Math.random() < KINDS.jet.w / (KINDS.jet.w + KINDS.lightplane.w) ? 'jet' : 'lightplane'; }
+  pick() { const ks = ['jet', 'f16', 'lightplane']; let r = Math.random() * ks.reduce((a, k) => a + KINDS[k].w, 0); for (const k of ks) if ((r -= KINDS[k].w) < 0) return k; return 'jet'; }
   load(kind) {
     if (this.loading[kind] || (this.G.time || 0) < (this.retryAt[kind] || 0)) return; this.loading[kind] = true;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -43,6 +45,8 @@ export class Flyovers {
         const b = new THREE.Box3().setFromObject(m), x = (b.min.x + b.max.x) / 2 - 0.5, y = b.min.y + (b.max.y - b.min.y) * 0.38, s = kind === 'jet' ? 1.6 : 1.2;
         rec.lights = { port: dot(0xff2020, x, y, b.min.z, s), star: dot(0x20ff40, x, y, b.max.z, s), strobeA: dot(0xffffff, x - 0.2, y, b.min.z - 0.1, s * 1.5), strobeB: dot(0xffffff, x - 0.2, y, b.max.z + 0.1, s * 1.5), beacon: dot(0xff3010, b.min.x + 1, b.max.y, 0, s) };
       }
+      // (a wingman, off the leader's right and behind: a copy carried along with it)
+      if (KINDS[kind].pair) { const w = m.clone(true); w.position.set(-34, -6, 26); w.visible = true; m.add(w); rec.hullMeshes.length = 0; m.traverse(n => { if (n.isMesh) rec.hullMeshes.push(n); }); }
       this.models[kind] = rec; this.G.scene.add(m);
     }, undefined, e => {
       this.loading[kind] = false; this.retryAt[kind] = (this.G.time || 0) + 15;
@@ -113,7 +117,7 @@ export class Flyovers {
     const G = this.G, m = R.m, K = KINDS[P.kind], x = P.x + P.dx * P.s, z = P.z + P.dz * P.s;
     m.visible = true; m.position.set(x, P.y, z);
     // the jet: a barrel of a bank as it passes the middle of its run
-    const u = P.s / (K.half * 2), roll = P.kind === 'jet' && P.roll ? P.roll * Math.max(0, Math.sin((u - 0.35) / 0.3 * Math.PI)) * (u > 0.35 && u < 0.65 ? 1 : 0) * 1.2 : 0;
+    const u = P.s / (K.half * 2), roll = (P.kind === 'jet' || P.kind === 'f16') && P.roll ? P.roll * Math.max(0, Math.sin((u - 0.35) / 0.3 * Math.PI)) * (u > 0.35 && u < 0.65 ? 1 : 0) * 1.2 : 0;
     m.rotation.set(0, 0, 0); m.rotateY(-P.h + (P.kind === 'airliner' ? Math.PI : 0)); m.rotateX(roll);
     if (R.spin) R.spin.rotation.x += dt * 70;
     const n = G.U?.night?.value ?? 0, t = G.time || 0, L = R.lights;

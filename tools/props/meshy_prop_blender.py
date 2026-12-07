@@ -3,7 +3,7 @@
 # Meshy's emission map dropped unless it glows), scaled so its longest side is LEN metres (0 keeps it), centred on its
 # footprint with its base at 0, and written as a GLB; optionally two quick Cycles views beside it for checking.
 #   blender -b --python tools/props/meshy_prop_blender.py -- in.glb out.glb BUDGET TEX LEN [thumb_prefix]
-import bpy, sys, math, mathutils
+import bpy, os, sys, math, mathutils
 a = sys.argv[sys.argv.index('--') + 1:]
 SRC, OUT, BUDGET, TEX, LEN = a[0], a[1], int(a[2]), int(a[3]), float(a[4]); THUMB = a[5] if len(a) > 5 else None
 V = mathutils.Vector
@@ -19,10 +19,16 @@ if len(ms) > 1: bpy.ops.object.join()
 ob = bpy.context.view_layer.objects.active
 for o in [o for o in bpy.context.scene.objects if o is not ob]: bpy.data.objects.remove(o)
 me = ob.data
+# (welded first: the glTF import leaves each texture island's triangles unjoined from the next, and decimating those
+# collapses the small islands away, leaving holes; the UVs are kept per corner, so welding doesn't lose them)
+_cs = [v.co for v in me.vertices]; _sz = max(max(c[i] for c in _cs) - min(c[i] for c in _cs) for i in range(3))
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.mesh.remove_doubles(threshold=_sz * 2e-5); bpy.ops.object.mode_set(mode='OBJECT')
 tris = sum(len(p.vertices) - 2 for p in me.polygons)
 if tris > BUDGET:
     d = ob.modifiers.new('dec', 'DECIMATE'); d.ratio = BUDGET / tris; d.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier='dec')
+bpy.ops.object.shade_smooth()
 cs = [v.co for v in me.vertices]
 lo = V([min(c[i] for c in cs) for i in range(3)]); hi = V([max(c[i] for c in cs) for i in range(3)])
 k = LEN / max(hi - lo) if LEN > 0 else 1

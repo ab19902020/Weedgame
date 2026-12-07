@@ -15,13 +15,19 @@ export const BIKE_SKINS = {
   mx_redwhite: { file: 'props/bikes/mx_redwhite.glb', paint: 0xd8262a, name: 'red and white motocross' },
   mx_scrambler: { file: 'props/bikes/mx_scrambler.glb', paint: 0x2f6f9a, name: 'blue scrambler' },
   mx_yellow: { file: 'props/bikes/mx_yellow.glb', paint: 0xe2c21c, name: 'black and yellow trail bike' },
+  // (v1.6.8) the user's Meshy bikes (tools/props/meshy_game.py bike): a blue #77 motocross bike, and two road
+  // sports bikes that traffic's motorcycles ride (road: a road motorcycle's skin)
+  mx_blue77: { file: 'props/bikes/mx_blue77.glb', paint: 0x1f3f9a, name: 'blue #77 motocross' },
+  cbr600: { file: 'props/bikes/cbr600.glb', paint: 0xc8141c, name: 'red sports bike', road: true, traffic: true },
+  superbike: { file: 'props/bikes/superbike.glb', paint: 0xeef0f2, name: 'white superbike', road: true, traffic: true },
   // (v1.5.4) the police motorbike, a big tourer in white with blue and yellow battenberg panels: a road motorcycle's skin
   // (vehicles.js 'motorcycle'), parked at the police stations; road: never handed out to traffic's dirt bikes
   police_bike: { file: 'props/bikes/police_bike.glb', paint: 0xeef0f2, name: 'police motorbike', road: true },
 };
 export const SKIN_LIST = Object.keys(BIKE_SKINS).filter(k => !BIKE_SKINS[k].road);
+export const ROAD_SKINS = Object.keys(BIKE_SKINS).filter(k => BIKE_SKINS[k].traffic);
 // a skin for a bike that hasn't got one (traffic): from its id, so it keeps it
-export function skinFor(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return SKIN_LIST[Math.abs(h) % SKIN_LIST.length]; }
+export function skinFor(id, road = false) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; const L = road ? ROAD_SKINS : SKIN_LIST; return L[Math.abs(h) % L.length]; }
 
 export class GlbBikes {
   constructor(scene) { this.scene = scene; this.src = new Map(); this.active = new Map(); this.f = 0; this._r = new THREE.Matrix4().makeRotationY(Math.PI / 2); }

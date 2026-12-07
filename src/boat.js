@@ -52,7 +52,18 @@ export const YACHT_HULL = {
   turn: 0.45, span: 7, cam: 1.9,   // (a slower turn; the swell sampled along its length; the camera further back)
   name: 'Azure Odyssey', kind: 'yacht',
 };
-export const HULLS = { speedboat: BOAT, leonida: LEONIDA, yacht: YACHT_HULL };
+// (v1.6.8) a jet ski: the user's Meshy model (tools/props/meshy_orient_blender.py: www/props/boats/jetski.glb, 3.3 m,
+// its bow along +X, keel at 0), moored off every sandy beach in the shallows. You sit astride it, hands on the bars:
+// quick off the mark, light, and it turns on the spot
+export const JETSKI = {
+  file: 'props/boats/jetski.glb', stern: -1.65, bow: 1.65, beam: 1.24, draft: 0.25,
+  keel: 0.25,           // the water line over its keel
+  helm: { x: -0.45, y: 0.1 },   // astride the seat (its top 0.84 over the keel), feet in the footwells
+  thrust: 11.5, drag: 0.0128, hump: 1.1, astern: 0.25,
+  turn: 1.7, span: 1.4, cam: 0.72,
+  name: 'jet ski', kind: 'jetski',
+};
+export const HULLS = { speedboat: BOAT, leonida: LEONIDA, yacht: YACHT_HULL, jetski: JETSKI };
 const HUMP_U = 6.5;
 const _qw = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0);
 // the beaches with a boat moored off them (the sandy ones)
@@ -182,6 +193,10 @@ export class Boat {
       const ys = !YACHT_AT.includes(id) ? null : [[-30, 35], [40, 40], [-30, 60], [40, 70], [5, 90]]
         .map(([a, o]) => ({ x: at.x + best.dz * a + best.dx * o, z: at.z - best.dx * a + best.dz * o }))
         .find(q => [-9, 0, 9].every(k => this.depth(q.x + best.dx * k, q.z + best.dz * k) > 2.4));
+      // (v1.6.8) a jet ski nearer the beach, along from the sports boat, where it's still a metre deep
+      const js = [[-26, -6], [-26, -12], [30, -8], [-26, 0], [-34, -4]]
+        .map(([a, o]) => ({ x: at.x + best.dz * a + best.dx * o, z: at.z - best.dx * a + best.dz * o })).find(q => this.depth(q.x, q.z) > 0.9);
+      if (js) this.boats.push({ id: 'jetski-' + id, def: JETSKI, x: js.x, z: js.z, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x: js.x, z: js.z, h }, obj: null, wheel: null, props: [], spin: 0 });
       if (ys) this.boats.push({ id: 'yacht-' + id, def: YACHT_HULL, x: ys.x, z: ys.z, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x: ys.x, z: ys.z, h }, obj: null, wheel: null, props: [], spin: 0 });
     }
   }
@@ -228,7 +243,7 @@ export class Boat {
     if (this.cur) return { text: 'Leave boat' };
     if (this.G.boards?.mode) return null;
     const b = this.near(me);
-    return b ? { text: b.def === LEONIDA ? 'Drive the Leonida' : b.def === YACHT_HULL ? 'Take the helm: Azure Odyssey' : 'Drive boat' } : null;
+    return b ? { text: b.def === LEONIDA ? 'Drive the Leonida' : b.def === YACHT_HULL ? 'Take the helm: Azure Odyssey' : b.def === JETSKI ? 'Ride the jet ski' : 'Drive boat' } : null;
   }
   use() {
     const G = this.G, me = G.brothers.me; if (me.vehicle) return false;

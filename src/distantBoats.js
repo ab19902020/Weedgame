@@ -15,6 +15,9 @@ const KINDS = {
   trawler: { v: 4.2, out: [900, 2200], n: 1, roll: 0.06, bob: 0.5 },
   ferry: { v: 8.5, out: [1800, 3000], n: 0.35, roll: 0.015, bob: 0.25 },
   cargo: { v: 7.0, out: [2400, 3400], n: 0.3, roll: 0.008, bob: 0.15 },
+  // (v1.6.8) a battleship on patrol, the user's Meshy HMS King George V (www/props/boats/battleship.glb, 227 m, its bow
+  // along +X): a rare sight, well out, drawn down to its water line (sink, m)
+  warship: { v: 5.5, out: [2600, 3500], n: 0.12, roll: 0.003, bob: 0.08, sink: 8.5, near: 700 },
 };
 const NAMES = Object.keys(KINDS), NEAR = 300;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
@@ -36,6 +39,12 @@ export class DistantBoats {
       }
       this.ready = true;
     }, undefined, e => console.warn('distant boats', e));
+    new GLTFLoader().load('props/boats/battleship.glb', g => {
+      let geo = null; g.scene.traverse(n => { if (n.isMesh && !geo) geo = n.geometry; }); if (!geo) return;
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardNodeMaterial({ color: 0x6d747c, roughness: 0.7, metalness: 0.15 }), 6);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; im.count = 0;
+      G.scene?.add(im); this.mesh.warship = im;
+    }, undefined, e => console.warn('battleship', e));
   }
   // the lanes: off each beach and resort, the way out to open sea, and a lane along the coast out there
   plan() {
@@ -72,15 +81,16 @@ export class DistantBoats {
     if (!this.boats) { if (!G.island?.isSea) return; this.boats = this.plan(); }
     for (const k of NAMES) if (this.mesh[k]) this.mesh[k].count = 0;
     for (const b of this.boats) {
-      const im = this.mesh[b.kind]; if (!im || im.count >= 24) continue;
+      const im = this.mesh[b.kind]; if (!im || im.count >= im.instanceMatrix.count) continue;
       // back and forth along its lane (a slow turn at each end)
       const s = (t * b.v + b.ph) % (4 * b.L), fwd = s < 2 * b.L, at = fwd ? s - b.L : 3 * b.L - s;
       const x = b.cx + b.tx * at, z = b.cz + b.tz * at, dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
-      if (d2 < NEAR * NEAR || d2 > 9000 * 9000) continue;
+      const K = KINDS[b.kind], nr = K.near || NEAR;
+      if (d2 < nr * nr || d2 > 9000 * 9000) continue;
       // (it turns about at each end of its lane, kilometres out: too far off to see it come round)
-      const K = KINDS[b.kind], h = Math.atan2(b.tz, b.tx) + (fwd ? 0 : Math.PI);
+      const h = Math.atan2(b.tz, b.tx) + (fwd ? 0 : Math.PI);
       const ph = t + b.seed;
-      _p.set(x, sea + seaHeight(x, z, t) * K.bob - 0.05, z);
+      _p.set(x, sea + seaHeight(x, z, t) * K.bob - 0.05 - (K.sink || 0), z);
       _e.set(Math.sin(ph * 0.7) * K.roll, -h, Math.sin(ph * 0.53 + 1) * K.roll * 0.5, 'YXZ'); _q.setFromEuler(_e);
       _m.compose(_p, _q, _s);
       im.setMatrixAt(im.count++, _m);

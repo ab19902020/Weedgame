@@ -106,6 +106,7 @@ import { StreetAtms } from './streetAtms.js';
 import { Prison } from './prison.js';
 import { CashVans } from './cashVans.js';
 import { Flyovers } from './flyovers.js';
+import { Ufo } from './ufo.js';
 import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -353,6 +354,7 @@ G.prison = new Prison(G);            // (v0.95) HMP Shinfield: the wall, the win
 G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the account, hacking, the ram raid (streetAtms.js)   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
 G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds: chase, ram, crack the back (cashVans.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
+G.ufo = new Ufo(G);                    // (v1.6.8) a UFO on the odd night (ufo.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.threats = new Threats(G);            // (v1.5.4) which way the police and the shots are coming from (threats.js)
 G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the container port (shipment.js)
@@ -683,7 +685,7 @@ function step(dt, render) {
   G.droneHud.update(dt); G.fishingHud.update(dt); G.flightHud.update(dt);
   G.phone.update(dt);
   G.combat?.updateAircraftCrashes(dt);
-  G.flyovers?.update(dt); G.heli?.update(dt); G.airAmb?.update(dt); G.audio?.heli?.(Math.max(G.heli?.vol || 0, G.airAmb?.vol || 0)); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
+  G.flyovers?.update(dt); G.ufo?.update(dt); G.heli?.update(dt); G.airAmb?.update(dt); G.audio?.heli?.(Math.max(G.heli?.vol || 0, G.airAmb?.vol || 0)); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;

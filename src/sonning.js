@@ -12,6 +12,7 @@
 // and for everyone else. Nobody else comes in: the people walking by are kept outside the fence, and the gate opens for
 // the owner only. The house is walked into through its front door (or the garden door, or the lift from the garage),
 // like the casino: its rooms, both floors, the stair, the pool.
+import { EstateProps } from './estateProps.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -370,6 +371,8 @@ export class Estate {
     // the grounds and the house from 1.2 km, the rooms and the garage close to
     if (dc < 1200) { if (!this.loading.grounds) this.load('grounds'); if (!this.loading.house) this.load('house'); }
     if (dc < 260) { if (!this.loading.interior) this.load('interior'); if (!this.loading.garage) this.load('garage'); }
+    // (v1.6.8) the dog, the goal and the footballs (estateProps.js)
+    if (dc < 300) (this.props ||= new EstateProps(G, this)).update(dt);
     this.group.visible = dc < 2400;
     const inHouse = me.inside === 'sonning';
     if (this.models.interior) this.models.interior.visible = inHouse || dc < 140;

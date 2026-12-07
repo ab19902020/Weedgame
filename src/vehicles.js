@@ -588,6 +588,8 @@ export class VehicleRenderer {
       const dx = v.x - cam.x, dz = v.z - cam.z, d2 = dx * dx + dz * dz;
       const md = MODELS[v.model];
       if (v.model === 'dirtbike' && v.skin === undefined && this.bikes) { v.skin = skinFor(v.id); v.paint = BIKE_SKINS[v.skin].paint; }   // (v1.1.4: glbBikes.js)
+      // (v1.6.8) and a road motorcycle one of the Meshy sports bikes
+      if (v.model === 'motorcycle' && v.skin === undefined && this.bikes) { v.skin = skinFor(v.id, true); v.paint = BIKE_SKINS[v.skin].paint; }
       if (d2 > md2) { if (md?.glb) this.heroCars?.hide(v); if (md?.prop) this.props?.hide(v); continue; }
       // Frustum-cull off-screen vehicles behind the camera (outside the sun shadow box) to slash CPU, wheel & GPU cost
       if (visFn && !v.player && !v.camInside && d2 > shadowReach2 && !visFn(v.x, (v.y || 0) + 1.5, v.z, (md.L || 4.5) * 0.85)) {

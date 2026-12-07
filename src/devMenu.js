@@ -374,7 +374,7 @@ export class DevMenu {
       // (v1.6.8) Sonning House: at its gate, on the lane (sonning.js)
       btn('Sonning House', () => { this.toggle(false); onFoot(); place(ESTATE.gateX + 8, ESTATE.gateZ + 3, Math.PI); toast(ESTATE.name + (G.estate?.owned ? ': open the gate from your phone' : ': for sale, the board by the gate')); }, 'qt-sonning', 'sonning house estate mansion home gate quick travel')]);
     row('Aircraft', AIR.map(([t, n]) => btn(n, goAircraft(t, n), 'qt-air-' + t, 'aircraft plane helicopter jet quick travel stand')));
-    const HULL = { boat: 'Sports boat', leonida: 'Leonida', yacht: 'Azure Odyssey' };
+    const HULL = { boat: 'Sports boat', leonida: 'Leonida', yacht: 'Azure Odyssey', jetski: 'Jet ski' };
     const goBoat = (kind, id) => () => {
       const beach = COASTAL_BEACHES.find(c => c.id === id); if (!beach) return;
       this.toggle(false); onFoot(); place(beach.x, beach.z, 0);
@@ -388,6 +388,7 @@ export class DevMenu {
     row('Sports boats', MOORINGS.map(id => btn(bname(id), goBoat('boat', id), 'qt-boat-' + id, 'boat speedboat quick travel sea')));
     row('Leonidas', LEONIDA_AT.map(id => btn(bname(id), goBoat('leonida', id), 'qt-leonida-' + id, 'boat leonida quick travel sea')));
     row('Yachts', YACHT_AT.map(id => btn(bname(id), goBoat('yacht', id), 'qt-yacht-' + id, 'boat yacht azure quick travel sea')));
+    row('Jet skis', MOORINGS.map(id => btn(bname(id), goBoat('jetski', id), 'qt-jetski-' + id, 'jet ski boat quick travel sea')));
     section('Mark on the map', 'travel');
     const pin = (label, candidates) => {
       const b = me(); let near, dist = Infinity;
@@ -437,10 +438,10 @@ export class DevMenu {
     row('', [btn('Wanted ★ +1', () => { const W = G.wanted; W.setLevel(W.level ? W.level + 1 : 2, 'Dev: police on to you'); W.spotted(me()); }, 'wanted-1', 'police stars chase'),
       btn('Clear wanted', () => G.wanted.clear('Dev: wanted level cleared'), 'police-clear', 'stars'), btn('Heal', () => { me().hp = 100; toast('Health restored'); }, 'police-heal', 'health')]);
     section('Aircraft', 'emergency');   // (v1.5.3) the Meshy aircraft (heli.js, flyovers.js)
-    const fly = k => () => { const F = G.flyovers; F.load(k); const go = () => { if (!F.models[k]) return setTimeout(go, 300); F.plane = null; F.launch(k); toast(k === 'jet' ? 'Fighter jet inbound · low and fast' : k === 'lightplane' ? 'Light aircraft overhead' : 'Airliner overhead'); }; go(); };
+    const fly = k => () => { const F = G.flyovers; F.load(k); const go = () => { if (!F.models[k]) return setTimeout(go, 300); F.plane = null; F.launch(k); toast(k === 'jet' ? 'Fighter jet inbound · low and fast' : k === 'f16' ? 'A pair of F-16s inbound' : k === 'lightplane' ? 'Light aircraft overhead' : 'Airliner overhead'); }; go(); };
     row('', [btn('Police helicopter (★★★★★)', () => { const W = G.wanted; W.setLevel(5, 'Dev: police on to you'); W.spotted(me()); }, 'heli-police', 'helicopter air support searchlight chopper'),
       btn('Air ambulance call-out', () => { const H = G.airAmb, me = G.brothers.me; toast(H?.callOut?.(me.x + 30, me.z, null, 'dev call-out') ? 'Air ambulance coming to land near you' : 'Air ambulance: nowhere open to land here (or already out)'); }, 'heli-ambient', 'helicopter air ambulance'),
-      btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
+      btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('F-16 pair', fly('f16'), 'fly-f16-pass', 'jet f16 fighter plane flyover aircraft'), btn('UFO sighting', () => { G.ufo?.now(); toast('Something in the sky…'); }, 'fly-ufo', 'ufo alien saucer sky night'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
 
     section('Shipment 4v4', 'emergency');   // (v1.5.3) the mini-game at the container port (shipment.js)
     const ship = mode => () => { const S = G.shipment, P = G.port; if (!P?.footprints) { const [x, z] = S.termPos(); G.teleport(x, z, Math.PI / 2); toast('Going to the port… press again once it’s loaded'); return; } S.start({ ...S.opts, mode }); };
