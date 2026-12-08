@@ -31,19 +31,20 @@ export function makePlume(r) {
   const outer = mk(THREE.AdditiveBlending);
   {
     const u = uv().y;   // 0 at the nozzle .. 1 at the tail
-    const along = smoothstep(0, 0.06, u).mul(float(1).sub(smoothstep(0.35, 1.0, u)));
-    const col = mix(mix(vec3(1.0, 0.72, 0.32), vec3(1.0, 0.42, 0.12), smoothstep(0.1, 0.5, u)), vec3(0.6, 0.12, 0.04), smoothstep(0.5, 0.95, u));
-    outer.colorNode = col.mul(along).mul(through(1.6)).mul(uAB).mul(flick).mul(0.75);
+    const along = smoothstep(0, 0.05, u).mul(float(1).sub(smoothstep(0.12, 0.95, u)));
+    const col = mix(mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.36, 0.1), smoothstep(0.05, 0.4, u)), vec3(0.55, 0.1, 0.04), smoothstep(0.4, 0.9, u));
+    outer.colorNode = col.mul(along).mul(through(2.2)).mul(uAB).mul(flick).mul(0.55);
   }
   // ---- the core: white-hot to yellow, the shock diamonds bright on it
   const core = mk(THREE.AdditiveBlending);
   {
     const u = uv().y;
-    const n = 5;   // diamonds down the plume's length (they shrink and fade further back)
-    const ph = fract(u.mul(n).sub(0.15)), diamond = exp(ph.sub(0.5).mul(ph.sub(0.5)).mul(-38)).mul(float(1).sub(smoothstep(0.1, 0.8, u)));
-    const along = smoothstep(0, 0.03, u).mul(float(1).sub(smoothstep(0.2, 0.75, u)));
-    const col = mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.7, 0.3), smoothstep(0.05, 0.45, u));
-    const ab = col.mul(along.mul(0.55).add(diamond.mul(1.5))).mul(through(3.5)).mul(uAB);
+    const n = 7;   // diamonds down the plume's length (they fade further back: the first four or five show)
+    const ph = fract(u.mul(n).sub(0.35)), diamond = exp(ph.sub(0.5).mul(ph.sub(0.5)).mul(-60)).mul(float(1).sub(smoothstep(0.08, 0.65, u)));
+    const along = smoothstep(0, 0.03, u).mul(float(1).sub(smoothstep(0.1, 0.6, u)));
+    // the hottest gas, straight out of the nozzle, has a violet-blue cast; then white-yellow, then orange
+    const col = mix(mix(vec3(0.8, 0.75, 1.0), vec3(1.0, 0.93, 0.78), smoothstep(0.0, 0.12, u)), vec3(1.0, 0.66, 0.3), smoothstep(0.12, 0.5, u));
+    const ab = col.mul(along.mul(0.3).add(diamond.mul(1.8))).mul(through(4)).mul(uAB);
     // dry (no reheat): a short, faint shimmer of hot gas, just its warmth
     const dry = vec3(1.0, 0.5, 0.22).mul(float(1).sub(smoothstep(0.0, 0.5, u))).mul(through(2.5)).mul(uThr.mul(0.12)).mul(float(1).sub(uAB));
     core.colorNode = ab.add(dry).mul(flick);
@@ -54,10 +55,10 @@ export function makePlume(r) {
     const d = uv().sub(0.5).length().mul(2);   // 0 centre .. 1 rim
     const heat = uThr.mul(0.55).add(uAB.mul(0.9));
     const col = mix(mix(vec3(0.45, 0.06, 0.02), vec3(1.0, 0.45, 0.12), smoothstep(0.2, 0.7, heat)), vec3(1.0, 0.9, 0.7), smoothstep(0.9, 1.4, heat));
-    hot.colorNode = col.mul(float(1).sub(smoothstep(0.55, 1.0, d))).mul(heat.min(1.3)).mul(flick);
+    hot.colorNode = col.mul(float(1).sub(smoothstep(0.3, 1.0, d)).mul(0.85)).mul(heat.min(1.3)).mul(flick);
   }
   const grp = new THREE.Group();
-  const mOuter = new THREE.Mesh(cone(r * 0.95, r * 0.35), outer), mCore = new THREE.Mesh(cone(r * 0.6, r * 0.12), core);
+  const mOuter = new THREE.Mesh(cone(r * 0.92, r * 0.22), outer), mCore = new THREE.Mesh(cone(r * 0.55, r * 0.06), core);
   const disc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.92, 28).rotateY(-Math.PI / 2), hot);   // facing -x
   for (const m of [mOuter, mCore, disc]) { m.frustumCulled = false; m.renderOrder = 6; m.castShadow = m.receiveShadow = false; grp.add(m); }
   mOuter.renderOrder = 7;
@@ -66,7 +67,7 @@ export function makePlume(r) {
     // the reheat (0..1), the throttle (0..1), and the flame's length in metres
     set(ab, thr, rpm) {
       uAB.value = ab; uThr.value = thr * rpm;
-      const len = 1.5 + thr * 1.5 + ab * 8.5;
+      const len = 1 + thr + ab * 5.5;   // (a reheat plume ~6-7 m, as a fighter's in daylight)
       mOuter.scale.set(len, 1 + ab * 0.12, 1 + ab * 0.12); mCore.scale.set(len * 0.92, 1, 1);
       mOuter.visible = ab > 0.01; mCore.visible = ab > 0.01 || thr * rpm > 0.05; disc.visible = rpm > 0.1;
     },
