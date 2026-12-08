@@ -1,0 +1,50 @@
+name: Build Kiln and Crown assets
+on:
+  push:
+    branches: [feature/kiln-crown-casino]
+    paths: ['tools/casino/**', '.github/workflows/kiln-casino-model.yml']
+permissions:
+  contents: write
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www/assets/casino
+            art/casino
+            docs/casino
+      - name: Install Blender 5.1 and generate original artwork
+        run: |
+          curl -fL --retry 3 https://download.blender.org/release/Blender5.1/blender-5.1.0-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          python -m pip install Pillow numpy
+          python tools/casino/art.py
+      - name: Export venue
+        run: /tmp/blender-5.1.0-linux-x64/blender -b -t 2 --python-exit-code 1 -P tools/casino/model.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify baked floor and capture playtest
+        run: |
+          npm ci
+          git show HEAD:www/kiln-crown.html > www/kiln-crown.html
+          git show HEAD:www/kiln-crown.css > www/kiln-crown.css
+          npm run build
+          node --test tools/test/unit/kiln-casino.test.mjs
+          python -m http.server 8080 --directory www >/tmp/kiln-http.log 2>&1 &
+          CHROME_BIN=$(which google-chrome) node tools/casino/check-floor.mjs
+          CHROME_BIN=$(which google-chrome) node tools/casino/check-entrance.mjs
+          mkdir -p docs/casino
+          cp /tmp/kiln-{hall,table,frontage}.png docs/casino
+      - name: Commit game assets
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f www/assets/casino art/casino docs/casino www/app.js www/worker.js www/kiln-crown.js
+          git diff --cached --quiet && exit 0
+          git commit -m "Bake Kiln and Crown models with Blender 5.1"
+          git push origin HEAD:feature/kiln-crown-casino

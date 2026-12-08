@@ -316,8 +316,10 @@ class GB {
     this.tris++;
   }
   // geometry per material
-  meshes() {
-    const M = materials(), out = [];
+  meshes() { return [...this.meshSteps()]; }
+  // (v1.4.8) one mesh at a time (buildInteriorSteps)
+  *meshSteps() {
+    const M = materials();
     for (const [mat, b] of this.bufs) {
       if (!b.p.length) continue;
       const g = new THREE.BufferGeometry();
@@ -328,9 +330,8 @@ class GB {
       const m = new THREE.Mesh(g, M[mat] || M.plain);
       m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
       if (mat === 'glass' || mat === 'frosted') m.renderOrder = 2;
-      out.push(m);
+      yield m;
     }
-    return out;
   }
 }
 
@@ -365,6 +366,13 @@ export function loadFurniture(json) {
 }
 export const furniture = () => FURN;
 export function buildInterior(P) {
+  const it = buildInteriorSteps(P); let r;
+  while (!(r = it.next()).done);
+  return r.value;
+}
+// (v1.4.8) the same, a piece at a time (a room's floor and ceiling, a level's walls, the stairs, a few pieces of
+// furniture): interiors.js builds the rooms you see through a shop window over a few frames, not 10-40 ms in one
+export function* buildInteriorSteps(P) {
   const gb = new GB(), M = materials();
   const style = P.style, trap = style.trap;
   const dim = trap ? 0.8 : 1;
@@ -389,22 +397,28 @@ export function buildInterior(P) {
         gb.quad('plain', [x0, top, y1], [0, 0, y0 - y1], [0, hh, 0], r.ceil); gb.quad('plain', [x1, top, y0], [0, 0, y1 - y0], [0, hh, 0], r.ceil);
       }
       lights(gb, r, lv, top, style);
+      yield 'room';
     }
     // walls
     for (const s of lv.walls) drawWall(gb, P, lv, s, H, top);
     // stair rails up here
     for (const rl of lv.rails) if (rl.top) rail(gb, rl, H, 0.92, style);
+    yield 'walls';
   }
   for (const st of P.stairs) stairs(gb, P, st);
+  yield 'stairs';
+  let n = 0;
   for (const it of P.items) {
+    if (++n % 3 === 0) yield 'items';
     const lv = P.levels[it.lv];
     const r = lv.rooms.find(q => it.x >= q.x0 && it.x <= q.x1 && it.y >= q.y0 && it.y <= q.y1) || lv.rooms[0];
     gb.ctx = lightOf(r, lv.h, dim * (r.light ?? 1));
     const f = { x: it.x, y: it.y, rot: it.rot || 0, h: lv.h + (it.base || 0) };
     (ITEM[it.type] || ITEM.box)(gb, it, f, P);
   }
+  yield 'items';
   const group = new THREE.Group();
-  for (const m of gb.meshes()) group.add(m);
+  for (const m of gb.meshSteps()) { group.add(m); yield 'mesh'; }
   group.userData.tris = gb.tris;
   return group;
 }
@@ -635,6 +649,26 @@ function arch(gb, fr, len, hgt, col) {
 function lights(gb, r, lv, top, style) {
   const [cx, cy] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
   const f = { x: cx, y: cy, rot: 0, h: 0 };
+  // (v0.95) a bank: brass globe pendants in rows over the banking hall; in the strongroom, LED strips round the
+  // ceiling's edge and a bright panel over the middle
+  if (style.bank && r.name === 'hall') {
+    const cols = Math.max(2, Math.round((r.x1 - r.x0) / 3.2)), rows = Math.max(1, Math.round((r.y1 - r.y0) / 3.6));
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const p = { x: r.x0 + (i + 0.5) * (r.x1 - r.x0) / cols, y: r.y0 + (j + 0.5) * (r.y1 - r.y0) / rows, rot: 0, h: 0 };
+      (lv.hang ??= []).push([p.x, p.y, 0.3, top - 0.95, top]);
+      gb.cyl('metal', p, 0, 0, 0.12, top - 0.03, top, 0xb8913a, 12); gb.box('metal', p, -0.008, 0.008, -0.008, 0.008, top - 0.7, top, 0xb8913a);
+      gb.cyl('metal', p, 0, 0, 0.2, top - 0.72, top - 0.69, 0xb8913a, 14);
+      gb.cyl('glow', p, 0, 0, 0.18, top - 0.95, top - 0.72, 0xfff0d2, 14, { flat: 1.55 });
+    }
+    return;
+  }
+  if (style.bank && r.name === 'vault') {
+    const inset = 0.12;
+    for (const [x0, x1, y0, y1] of [[r.x0 + inset, r.x1 - inset, r.y0 + inset, r.y0 + inset + 0.06], [r.x0 + inset, r.x1 - inset, r.y1 - inset - 0.06, r.y1 - inset], [r.x0 + inset, r.x0 + inset + 0.06, r.y0 + inset, r.y1 - inset], [r.x1 - inset - 0.06, r.x1 - inset, r.y0 + inset, r.y1 - inset]])
+      gb.box('glow', { x: 0, y: 0, rot: 0, h: 0 }, x0, x1, y0, y1, top - 0.04, top - 0.01, 0xf2f6ff, { flat: 1.5 });
+    gb.box('plain', f, -0.9, 0.9, -0.5, 0.5, top - 0.05, top, 0x8a9096); gb.box('glow', f, -0.82, 0.82, -0.42, 0.42, top - 0.06, top - 0.05, 0xfdfdff, { flat: 1.6 });
+    return;
+  }
   if (['warehouse', 'office', 'shop', 'unit', 'food', 'stock'].includes(r.kind)) {
     const width = r.x1-r.x0, depth = r.y1-r.y0, industrial = r.kind === 'warehouse';
     const cols = Math.max(1, Math.round(width / (industrial ? 6 : 3.4)));
@@ -720,6 +754,116 @@ function chairsRound(gb, f, w, d, n, col) {
   }
 }
 const ITEM = {
+  // ---- (v0.91) a bank (interiorPlan.js bank): the tellers' counter, the vault door, deposit boxes, cash, the queue
+  // the counter: walnut, a marble top, toughened glass up to 2.35 m in steel frames, a window per teller with its
+  // deal tray and speaker, the terminal on the staff side and a lit number over each window (rot π: front to the hall)
+  bankcounter: (gb, it, f) => {
+    const w = it.w, d = it.d, n = it.n || 3, h = it.h || 1.02;
+    gb.box('wood', f, -w / 2, w / 2, -d / 2, d / 2, 0.1, h, 0x4a3326);
+    gb.box('plain', f, -w / 2, w / 2, -d / 2 + 0.04, d / 2 - 0.04, 0, 0.1, 0x1c1714);
+    gb.box('plain', f, -w / 2, w / 2, d / 2, d / 2 + 0.012, 0.78, 0.88, it.col2 ?? 0x1f4e79);
+    gb.box('marble', f, -w / 2 - 0.04, w / 2 + 0.04, -d / 2 - 0.04, d / 2 + 0.08, h, h + 0.05, 0xece8e0);
+    gb.box('glass', f, -w / 2, w / 2, d / 2 - 0.08, d / 2 - 0.06, h + 0.05, 2.35, 0xffffff);
+    gb.box('metal', f, -w / 2 - 0.03, w / 2 + 0.03, d / 2 - 0.1, d / 2 - 0.04, 2.35, 2.42, 0x8a9096);
+    for (let k = 0; k <= n; k++) { const u = -w / 2 + w * k / n; gb.box('metal', f, u - 0.03, u + 0.03, d / 2 - 0.1, d / 2 - 0.04, h + 0.05, 2.35, 0x8a9096); }
+    for (let k = 0; k < n; k++) {
+      const u = -w / 2 + w * (k + 0.5) / n;
+      gb.box('metal', f, u - 0.22, u + 0.22, d / 2 - 0.2, d / 2 + 0.06, h + 0.0, h + 0.03, 0x9aa0a6);              // the deal tray under the glass
+      gb.box('plain', f, u - 0.07, u + 0.07, d / 2 - 0.055, d / 2 - 0.045, 1.42, 1.56, 0x2a2a2a);                  // the speaker
+      gb.box('plain', f, u - 0.24, u + 0.24, -d / 2 + 0.06, -d / 2 + 0.1, h + 0.05, h + 0.42, 0x161616);          // the terminal, facing the teller
+      gb.box('glow', f, u - 0.21, u + 0.21, -d / 2 + 0.03, -d / 2 + 0.06, h + 0.09, h + 0.4, 0x3a6a9a, { flat: 0.9 });
+      gb.box('plain', f, u - 0.18, u + 0.18, d / 2 - 0.09, d / 2 - 0.05, 2.12, 2.3, 0x101418);                    // the window's number
+      gb.box('glow', f, u - 0.05, u + 0.05, d / 2 - 0.05, d / 2 - 0.04, 2.16, 2.26, 0xff5a3a, { flat: 1.4 });
+    }
+  },
+  // the vault door: a round steel door 2 m across in its square frame, the bolts round its edge, the spoked wheel and
+  // the time lock on its face (rot π: the face to the hall)
+  vaultdoor: (gb, it, f) => {
+    const R = Math.min(it.w, it.h) / 2 - 0.08, cy = R + 0.12, v0 = it.d / 2 - 0.05;
+    gb.box('metal', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2 - 0.1, 0, it.h, 0x5d636a);                      // the frame in the wall
+    const rows = 18;
+    for (let k = 0; k < rows; k++) {
+      const y0 = -R + 2 * R * k / rows, y1 = y0 + 2 * R / rows, ym = (y0 + y1) / 2, hw = Math.sqrt(Math.max(0, R * R - ym * ym));
+      gb.box('metal', f, -hw, hw, v0 - 0.12, v0, cy + y0, cy + y1, 0x9ea4aa);
+      if (hw > 0.25) gb.box('metal', f, -hw * 0.82, hw * 0.82, v0, v0 + 0.03, cy + y0, cy + y1, 0xb4b9be);
+    }
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, x = Math.cos(a) * (R - 0.09), y = Math.sin(a) * (R - 0.09); gb.box('metal', f, x - 0.05, x + 0.05, v0, v0 + 0.06, cy + y - 0.05, cy + y + 0.05, 0x6a7076); }
+    gb.box('metal', f, -0.13, 0.13, v0 + 0.03, v0 + 0.14, cy - 0.13, cy + 0.13, 0xc9ced3);                       // the hub
+    const c = Math.cos(f.rot || 0), sn = Math.sin(f.rot || 0), at = (u, v, h) => [f.x + u * c - v * sn, f.h + h, f.y + u * sn + v * c];
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; gb.beam('metal', at(-Math.cos(a) * 0.55, v0 + 0.2, cy - Math.sin(a) * 0.55), at(Math.cos(a) * 0.55, v0 + 0.2, cy + Math.sin(a) * 0.55), 0.05, 0.05, 0xd8dde2); }
+    gb.box('metal', f, -0.04, 0.04, v0 + 0.03, v0 + 0.2, cy - 0.04, cy + 0.04, 0xd8dde2);
+    gb.box('plain', f, R * 0.35, R * 0.35 + 0.28, v0 + 0.03, v0 + 0.07, cy + R * 0.4, cy + R * 0.4 + 0.2, 0x2a2d31);   // the time lock
+    gb.box('glow', f, R * 0.35 + 0.04, R * 0.35 + 0.24, v0 + 0.07, v0 + 0.08, cy + R * 0.4 + 0.05, cy + R * 0.4 + 0.15, 0x3aff7a, { flat: 1.2 });
+    gb.box('metal', f, R + 0.02, R + 0.22, v0 - 0.1, v0 + 0.04, cy - 0.5, cy + 0.5, 0x4a4f55);                   // the hinge
+  },
+  // a wall of safety deposit boxes: brushed steel doors with a pair of keyholes each
+  depositboxes: (gb, it, f) => {
+    gb.box('metal', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, 0x6a7076);
+    const cols = Math.max(2, Math.round(it.w / 0.32)), rows = Math.max(3, Math.round((it.h - 0.2) / 0.22)), cw = it.w / cols, rh = (it.h - 0.2) / rows;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      const u0 = -it.w / 2 + k * cw + 0.012, u1 = u0 + cw - 0.024, h0 = 0.1 + r * rh + 0.012, h1 = h0 + rh - 0.024;
+      gb.box('metal', f, u0, u1, it.d / 2, it.d / 2 + 0.012, h0, h1, (r + k) % 2 ? 0xb8bdc2 : 0xaab0b6);
+      gb.box('plain', f, u0 + cw * 0.3, u0 + cw * 0.36, it.d / 2 + 0.012, it.d / 2 + 0.016, (h0 + h1) / 2 - 0.02, (h0 + h1) / 2 + 0.02, 0x1a1a1a);
+      gb.box('plain', f, u1 - cw * 0.36, u1 - cw * 0.3, it.d / 2 + 0.012, it.d / 2 + 0.016, (h0 + h1) / 2 - 0.02, (h0 + h1) / 2 + 0.02, 0x1a1a1a);
+    }
+  },
+  // a cash trolley: a steel cage on castors, two shelves of banded notes
+  moneycart: (gb, it, f) => {
+    const w = it.w, d = it.d;
+    for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) { gb.box('metal', f, u - 0.02, u + 0.02, v - 0.02, v + 0.02, 0.08, it.h, 0x8a9096); gb.box('plain', f, u - 0.04, u + 0.04, v - 0.04, v + 0.04, 0, 0.08, 0x1a1a1a); }
+    for (const h of [0.15, 0.55]) {
+      gb.box('metal', f, -w / 2, w / 2, -d / 2, d / 2, h, h + 0.03, 0x9aa0a6);
+      for (let x = -w / 2 + 0.1; x < w / 2 - 0.08; x += 0.17) for (let y = -d / 2 + 0.1; y < d / 2 - 0.06; y += 0.09) {
+        const top = h + 0.03 + 0.12 + ((x * 7 + y * 13) % 0.1 + 0.1) % 0.1;
+        gb.box('plain', f, x - 0.075, x + 0.075, y - 0.035, y + 0.035, h + 0.03, top, 0x6d8a5e);
+        gb.box('plain', f, x - 0.02, x + 0.02, y - 0.036, y + 0.036, h + 0.03, top + 0.002, 0xe9e4d4);
+      }
+    }
+  },
+  // (v0.95) the bank's name wall behind the counter: walnut, an inset in the bank's colour, a brass emblem (a temple's
+  // columns and pediment in a ring) and a warm light along its top and bottom edges (rot π: facing the hall)
+  banklogo: (gb, it, f) => {
+    const w = it.w, h = it.h, b = 0, v = it.d / 2;   // (f.h already carries the base)
+    gb.box('wood', f, -w / 2, w / 2, -v, v, b, b + h, 0x4a3326);
+    gb.box('plain', f, -w / 2 + 0.08, w / 2 - 0.08, v, v + 0.012, b + 0.08, b + h - 0.08, it.col ?? 0x1f4e79);
+    const e = Math.min(h * 0.32, 0.3), ex = -w / 2 + 0.2 + e, ey = b + h / 2, G = 0xd8b048;
+    for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, x = ex + Math.cos(a) * e, y = ey + Math.sin(a) * e; gb.box('metal', f, x - 0.03, x + 0.03, v + 0.012, v + 0.03, y - 0.03, y + 0.03, G); }
+    for (const k of [-1, 0, 1]) gb.box('metal', f, ex + k * e * 0.36 - 0.03, ex + k * e * 0.36 + 0.03, v + 0.012, v + 0.03, ey - e * 0.5, ey + e * 0.25, G);
+    gb.box('metal', f, ex - e * 0.6, ex + e * 0.6, v + 0.012, v + 0.03, ey - e * 0.62, ey - e * 0.5, G);
+    for (let k = 0; k < 5; k++) { const t = k / 4, x0 = ex - e * 0.6 + t * e * 0.6, y0 = ey + e * 0.3 + t * e * 0.3; gb.box('metal', f, x0 - 0.04, x0 + 0.04, v + 0.012, v + 0.03, y0, y0 + 0.04, G); gb.box('metal', f, 2 * ex - x0 - 0.04, 2 * ex - x0 + 0.04, v + 0.012, v + 0.03, y0, y0 + 0.04, G); }
+    // the name: brass bars standing in for its letters, and the light
+    const nx0 = ex + e + 0.2, nx1 = w / 2 - 0.25;
+    for (let x = nx0; x < nx1 - 0.08; x += 0.14) gb.box('metal', f, x, x + 0.1, v + 0.012, v + 0.025, ey - 0.09, ey + 0.09, G);
+    gb.box('metal', f, nx0, nx1, v + 0.012, v + 0.02, ey - 0.17, ey - 0.15, G);
+    gb.box('glow', f, -w / 2 + 0.1, w / 2 - 0.1, v + 0.03, v + 0.05, b + h - 0.03, b + h - 0.01, 0xffe9bf, { flat: 1.5 });
+    gb.box('glow', f, -w / 2 + 0.1, w / 2 - 0.1, v + 0.03, v + 0.05, b + 0.01, b + 0.03, 0xffe9bf, { flat: 1.5 });
+  },
+  // (v0.95) the strongroom's gold: steel shelving against a wall, a row of bars on each shelf, catching the light
+  goldshelf: (gb, it, f) => {
+    const w = it.w, d = it.d;
+    for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) gb.box('metal', f, u - 0.025, u + 0.025, v - 0.025, v + 0.025, 0, it.h, 0x5d636a);
+    for (const h of [0.25, 0.8, 1.35, 1.9].filter(h => h < it.h - 0.15)) {
+      gb.box('metal', f, -w / 2, w / 2, -d / 2, d / 2, h, h + 0.03, 0x8a9096);
+      for (let x = -w / 2 + 0.12; x < w / 2 - 0.1; x += 0.15) for (let L = 0; L < 2; L++) {
+        gb.box('metal', f, x - 0.06, x + 0.06, -0.05, 0.05, h + 0.03 + L * 0.045, h + 0.072 + L * 0.045, 0xd8a828);
+        if (L === 1) gb.box('glow', f, x - 0.05, x + 0.05, -0.04, 0.04, h + 0.117, h + 0.12, 0xffc84a, { flat: 0.75 });
+      }
+    }
+  },
+  // gold: a short stack of bars on a pallet
+  goldstack: (gb, it, f) => {
+    gb.box('wood', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, 0.12, 0x9a7a52);
+    for (let L = 0; L < 4; L++) for (let x = -it.w / 2 + 0.12 + L * 0.06; x < it.w / 2 - 0.1 - L * 0.06; x += 0.15) for (let y = -it.d / 2 + 0.1 + L * 0.04; y < it.d / 2 - 0.08 - L * 0.04; y += 0.09)
+      gb.box('metal', f, x - 0.06, x + 0.06, y - 0.035, y + 0.035, 0.12 + L * 0.045, 0.12 + L * 0.045 + 0.042, 0xd8a828);
+    // (v0.95) the top bars catch the vault's lights
+    for (let x = -it.w / 2 + 0.3; x < it.w / 2 - 0.28; x += 0.15) for (let y = -it.d / 2 + 0.22; y < it.d / 2 - 0.2; y += 0.09)
+      gb.box('glow', f, x - 0.05, x + 0.05, y - 0.028, y + 0.028, 0.3, 0.303, 0xffc84a, { flat: 0.7 });
+  },
+  // queue posts: chrome stanchions with a red rope between
+  queuepost: (gb, it, f) => {
+    for (const u of [-it.w / 2, it.w / 2]) { gb.cyl('metal', f, u, 0, 0.16, 0, 0.03, 0xc9ced3, 10); gb.cyl('metal', f, u, 0, 0.025, 0.03, 0.95, 0xc9ced3, 8); gb.cyl('metal', f, u, 0, 0.04, 0.95, 1.0, 0xc9ced3, 8); }
+    gb.box('plain', f, -it.w / 2, it.w / 2, -0.018, 0.018, 0.84, 0.88, 0x8a1020);
+  },
   box: (gb, it, f) => gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col ?? 0xb08a5a),
   tvunit: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0.05, it.h, it.col); gb.box('plain', f, -it.w / 2 + 0.05, it.w / 2 - 0.05, -it.d / 2 + 0.03, it.d / 2 - 0.03, 0, 0.05, 0x222222); },
   radio: (gb,it,f)=>{gb.box('plain',f,-.12,.12,-.08,.08,0,.15,0x272b30);gb.box('plain',f,-.105,-.02,.081,.085,.025,.125,0x131619);for(let i=0;i<5;i++)gb.box('plain',f,-.10,-.025,.086,.088,.035+i*.018,.04+i*.018,0x6b7073);gb.box('glow',f,.005,.103,.081,.085,.078,.125,0x4b8479,{flat:.6});gb.box('plain',f,.02,.065,.083,.099,.022,.065,0xb8b8b8);},
@@ -844,6 +988,23 @@ const ITEM = {
   wardrobe: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col); gb.box('plain', f, -0.003, 0.003, it.d / 2, it.d / 2 + 0.003, 0.05, it.h - 0.05, shadeK(it.col, 0.6)); for (const u of [-0.06, 0.06]) gb.box('plain', f, u - 0.01, u + 0.01, it.d / 2, it.d / 2 + 0.03, 0.9, 1.2, 0x9a9a98); },
   drawers: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col); for (let k = 1; k < 4; k++) gb.box('plain', f, -it.w / 2 + 0.02, it.w / 2 - 0.02, it.d / 2, it.d / 2 + 0.003, k * it.h / 4 - 0.005, k * it.h / 4 + 0.005, shadeK(it.col, 0.6)); },
   clothes: (gb, it, f) => { for (let k = 0; k < 6; k++) gb.box('plain', f, -0.4 + k * 0.13, -0.15 + k * 0.13, -0.25 + (k % 2) * 0.1, 0.1 + (k % 2) * 0.1, k * 0.03, k * 0.03 + 0.05, [0x2c3e50, 0x7f8c8d, 0x8e2b2b, 0x1c1c1c, 0x34495e, 0x95a5a6][k]); },
+  // (v1.6.6) a cannabis grow (interiorPlan.js growRoom): the plants themselves are growHouses.js's (they can be cut
+  // down), the pot under each is part of its model; the kit is drawn here
+  weedpot: () => {},
+  growlight: (gb, it, f) => {
+    const w = it.w / 2, d = it.d / 2, drop = it.drop || 0.3;
+    gb.box('plain', f, -w, w, -d, d, 0.02, 0.06, 0x1d1f22);                                      // the panel's housing
+    gb.box('glow', f, -w + 0.04, w - 0.04, -d + 0.04, d - 0.04, 0.0, 0.02, 0xffd6f4, { flat: 2.2 });   // the diodes, pink-white
+    for (const sx of [-1, 1]) gb.box('plain', f, sx * (w - 0.08) - 0.004, sx * (w - 0.08) + 0.004, -0.004, 0.004, 0.06, 0.06 + drop, 0x111111);   // the hangers
+  },
+  carbonfilter: (gb, it, f) => {
+    gb.cyl('plain', f, 0, 0, 0.15, 0, it.h * 0.7, 0x2b2d2f, 12); gb.cyl('plain', f, 0, 0, 0.13, it.h * 0.7, it.h, 0x4a4d50, 12);
+    gb.box('plain', f, -0.05, 0.05, -0.05, 0.05, it.h, it.h + 0.5, 0xb9bcbf);                   // the ducting up to the ceiling
+  },
+  growkit: (gb, it, f) => {
+    gb.box('plain', f, -0.22, -0.02, -0.1, 0.1, 0, 0.26, 0x2f7d3a); gb.box('plain', f, -0.18, -0.06, -0.03, 0.03, 0.26, 0.31, 0x1f4f26);   // a watering can (its body, the cap)
+    gb.box('plain', f, 0.02, 0.24, -0.12, 0.12, 0, 0.3, 0x1c1c1c); gb.box('plain', f, 0.04, 0.22, -0.1, 0.1, 0.3, 0.32, 0x5a3d2a);          // a sack of compost
+  },
   growtent: (gb, it, f) => {
     const w = it.w, d = it.d, h = it.h;
     gb.box('plain', f, -w / 2, w / 2, -d / 2, d / 2, 0, h, 0x1c1c1c, { skip: 'f' });
@@ -1079,6 +1240,16 @@ const ITEM = {
     for (const v of [-0.15, 0.15]) gb.box('wood', f, -L / 2 + 0.2, L / 2 - 0.3, v - 0.008, v + 0.008, h + 0.05, h + 0.066, 0xc49a68);
   },
   poollight: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, 0x1f4a30); gb.box('glow', f, -it.w / 2 + 0.05, it.w / 2 - 0.05, -it.d / 2 + 0.05, it.d / 2 - 0.05, -0.01, 0.0, 0xfff1d0, { flat: 1.5 }); for (const u of [-it.w / 3, it.w / 3]) gb.box('plain', f, u - 0.006, u + 0.006, -0.006, 0.006, it.h, it.h + 0.7, 0x2a2a2a); },
+  // (v0.93) the pub's jukebox: a cabinet with a lit arch, the record window and the selection buttons
+  jukebox: (gb, it, f) => {
+    gb.box('wood', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h - 0.25, 0x5a2e1a);
+    gb.box('glow', f, -it.w / 2 + 0.05, it.w / 2 - 0.05, -it.d / 2 + 0.05, it.d / 2 - 0.05, it.h - 0.25, it.h, 0xff9a3c, { flat: 1.3 });             // the arch
+    for (const u of [-it.w / 2 + 0.02, it.w / 2 - 0.06]) gb.box('glow', f, u, u + 0.04, it.d / 2, it.d / 2 + 0.006, 0.2, it.h - 0.25, 0xff4fa0, { flat: 1.2 });   // the bubble tubes
+    gb.box('glow', f, -it.w / 2 + 0.12, it.w / 2 - 0.12, it.d / 2, it.d / 2 + 0.005, 0.85, 1.22, 0xfff0c8, { flat: 1.1 });                       // the record window
+    gb.box('plain', f, -it.w / 2 + 0.12, it.w / 2 - 0.12, it.d / 2, it.d / 2 + 0.09, 0.68, 0.76, 0x2a2a2a);                                         // the selector deck
+    for (let q = 0; q < 5; q++) gb.box('glow', f, -0.26 + q * 0.13 - 0.04, -0.26 + q * 0.13 + 0.04, it.d / 2 + 0.03, it.d / 2 + 0.09, 0.76, 0.775, [0xff5a4a, 0xffd25a, 0x5aff8a, 0x5ab8ff, 0xd85aff][q], { flat: 1.2 });
+    gb.box('plain', f, -it.w / 2 + 0.15, it.w / 2 - 0.15, it.d / 2, it.d / 2 + 0.006, 0.12, 0.6, 0x3a1e12);                                         // the speaker grille
+  },
   fruitmachine: (gb, it, f) => {
     gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, 0x1d1d2a);
     gb.box('glow', f, -it.w / 2 + 0.04, it.w / 2 - 0.04, it.d / 2, it.d / 2 + 0.005, 1.42, it.h - 0.05, 0xd84a9a, { flat: 1.25 });          // the lit top panel
@@ -1147,6 +1318,32 @@ const ITEM = {
   },
   // ------------------------------------------------ mall
   planter: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, it.h, it.col); gb.box('plain', f, -it.w / 2 + 0.1, it.w / 2 - 0.1, -it.d / 2 + 0.1, it.d / 2 - 0.1, it.h, it.h + 0.02, 0x4a3a2a); gb.cyl('plain', f, 0, 0, 0.1, it.h, it.h + 2.4, 0x6a4a2a, 6); for (let k = 0; k < 6; k++) { const a = k * 1.05; gb.box('plain', f, Math.cos(a) * 0.5 - 0.5, Math.cos(a) * 0.5 + 0.5, Math.sin(a) * 0.5 - 0.5, Math.sin(a) * 0.5 + 0.5, it.h + 2.0 + (k % 2) * 0.4, it.h + 3.0 + (k % 3) * 0.3, [0x3f6b35, 0x4f7f3f, 0x2f5a2a][k % 3]); } },
+  // ------------------------------------------------ HMP Shinfield (v0.95, interiorPlan.js prisongate / prisonwing)
+  // a visits table: bolted down, with four fixed stools on arms from its centre post (two a side)
+  visittable: (gb, it, f) => {
+    gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, it.h - 0.04, it.h, it.col); gb.box('plain', f, -0.06, 0.06, -0.06, 0.06, 0, it.h - 0.04, 0x55585c);
+    gb.box('plain', f, -0.25, 0.25, -0.25, 0.25, 0, 0.02, 0x55585c);
+    for (const sx of [-0.28, 0.28]) for (const sy of [-0.62, 0.62]) { gb.box('plain', f, sx - 0.03, sx + 0.03, Math.min(0, sy), Math.max(0, sy), 0.22, 0.26, 0x55585c); gb.cyl('plain', f, sx, sy, 0.17, 0.42, 0.46, it.stoolCol ?? 0x2f4f7a, 10); gb.box('plain', f, sx - 0.025, sx + 0.025, sy - 0.025, sy + 0.025, 0.24, 0.42, 0x55585c); }
+  },
+  // a bunk bed: a steel frame, two thin mattresses, a blanket on each, a ladder at the foot
+  bunk: (gb, it, f) => {
+    const w = it.w, d = it.d;
+    for (const u of [-w / 2, w / 2 - 0.05]) for (const v of [-d / 2, d / 2 - 0.05]) gb.box('metal', f, u, u + 0.05, v, v + 0.05, 0, it.h, 0x6a7078);
+    for (const h of [0.28, 1.18]) {
+      gb.box('metal', f, -w / 2, w / 2, -d / 2, d / 2, h, h + 0.05, 0x6a7078);
+      gb.box('plain', f, -w / 2 + 0.04, w / 2 - 0.04, -d / 2 + 0.04, d / 2 - 0.04, h + 0.05, h + 0.17, 0x3f5a7a);
+      gb.box('plain', f, -w / 2 + 0.03, w / 2 - 0.03, -d / 2 + 0.5, d / 2 - 0.03, h + 0.17, h + 0.2, 0x5a6a52);
+      gb.box('plain', f, -w / 2 + 0.1, w / 2 - 0.1, -d / 2 + 0.06, -d / 2 + 0.4, h + 0.17, h + 0.27, 0xe8e6de);
+    }
+    for (let k = 0; k < 4; k++) gb.box('metal', f, w / 2 - 0.05, w / 2, d / 2 - 0.4, d / 2 - 0.05, 0.4 + k * 0.25, 0.43 + k * 0.25, 0x6a7078);
+  },
+  // a cell door: a steel leaf with its observation hatch, standing open against the wall beside the doorway
+  celldoor: (gb, it, f) => {
+    gb.box('metal', f, -it.w / 2, it.w / 2, -0.03, 0.03, 0, it.h, 0x55606e);
+    gb.box('plain', f, -0.12, 0.12, 0.031, 0.04, 1.45, 1.65, 0x161a1f);              // the hatch
+    gb.box('metal', f, -0.16, 0.16, 0.03, 0.05, 1.42, 1.44, 0x3a424c);
+    gb.box('metal', f, it.w / 2 - 0.12, it.w / 2 - 0.06, 0.03, 0.08, 0.95, 1.1, 0x9aa2ac);   // the handle
+  },
   bench: (gb, it, f) => { gb.box('wood', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0.4, it.h, it.col); for (const u of [-it.w / 2 + 0.1, it.w / 2 - 0.15]) gb.box('plain', f, u, u + 0.05, -it.d / 2 + 0.05, it.d / 2 - 0.05, 0, 0.4, 0x55585c); },
   kiosk: (gb, it, f) => { gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 0, 1.05, it.col); gb.box('plain', f, -it.w / 2, it.w / 2, -it.d / 2, it.d / 2, 2.1, it.h, it.col); gb.box('glow', f, -it.w / 2, it.w / 2, it.d / 2, it.d / 2 + 0.01, 2.15, it.h - 0.05, 0xfff3d0, { flat: 1.2 }); for (const u of [-it.w / 2, it.w / 2 - 0.08]) gb.box('plain', f, u, u + 0.08, -it.d / 2, it.d / 2, 1.05, 2.1, 0x3a3a3a); },
   escalator: (gb, it, f) => {

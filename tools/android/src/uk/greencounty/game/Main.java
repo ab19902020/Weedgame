@@ -4,8 +4,12 @@ import android.app.Activity;
 import android.app.GameManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.view.Display;
+import android.view.WindowManager.LayoutParams;
 import android.view.View;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.os.CombinedVibration;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -36,6 +40,7 @@ public class Main extends Activity {
     super.onCreate(state);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     web = new WebView(this);
+    web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     setContentView(web);
     immersive();
     WebSettings s = web.getSettings();
@@ -70,6 +75,25 @@ public class Main extends Activity {
     web.loadUrl(ORIGIN + "index.html");
   }
 
+  // (v1.4.1) a game controller's buttons are the game's (the Gamepad API in the page reads them): handed to the
+  // WebView and kept there. Left unhandled, Android turns a pad's B button (Circle on a DualShock, the one for back,
+  // reload and melee) into Back, and Back closed the game. A pad that sends Back itself is treated the same.
+  static boolean fromPad(KeyEvent e) {
+    int s = e.getSource();
+    return KeyEvent.isGamepadButton(e.getKeyCode()) || (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+  }
+  @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    if (web != null && fromPad(e)) { web.dispatchKeyEvent(e); return true; }
+    return super.dispatchKeyEvent(e);
+  }
+  // the phone's own Back: the pause menu (or out of whatever's open), as the pad's Options does, never out of the game
+  @Override public void onBackPressed() {
+    if (web == null) { super.onBackPressed(); return; }
+    web.evaluateJavascript("(function(){try{var G=window.GC;if(!G||!G.hud||!G.hud.menu)return;var M=G.hud.menu,H=G.hud;"
+      + "if(G.radio&&G.radio.opened){G.radio.close();return;}if(G.phone&&G.phone.open){G.phone.toggle(false);return;}"
+      + "if(!M.el.hidden)M.close();else if(!H.el('map').hidden)H.toggleMap(false);else M.open();}catch(e){}})()", null);
+  }
+
   private WebResourceResponse episode(String path, String range) throws java.io.IOException {
     android.content.res.AssetFileDescriptor asset = getAssets().openFd("www"+path);
     long size=asset.getLength(), start=0, end=size-1;
@@ -100,8 +124,12 @@ public class Main extends Activity {
     if (p.endsWith(".js")) return "application/javascript";
     if (p.endsWith(".css")) return "text/css";
     if (p.endsWith(".json")) return "application/json";
+    if (p.endsWith(".wasm")) return "application/wasm";
     if (p.endsWith(".png")) return "image/png";
     if (p.endsWith(".jpg")) return "image/jpeg";
+    if (p.endsWith(".svg")) return "image/svg+xml";
+    if (p.endsWith(".ogg")) return "audio/ogg";
+    if (p.endsWith(".glb")) return "model/gltf-binary";
     return "application/octet-stream";
   }
 
@@ -114,7 +142,7 @@ public class Main extends Activity {
     web.evaluateJavascript("window.dispatchEvent(new Event('gcdevicechange'))", null);
   } }
   @Override protected void onPause() { super.onPause(); web.evaluateJavascript("window.GC&&GC.save&&GC.save.now()", null); web.onPause(); }
-  @Override protected void onResume() { super.onResume(); web.onResume(); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); web.evaluateJavascript("window.GC&&GC.audio&&GC.audio.wake&&GC.audio.wake(true)", null); }
 
   class Bridge {
     @JavascriptInterface public String gameMode() {
@@ -132,6 +160,44 @@ public class Main extends Activity {
     }
     @JavascriptInterface public String chipset() { return Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : ""; }
     @JavascriptInterface public float refreshRate() { return getWindowManager().getDefaultDisplay().getRefreshRate(); }
+    // (v1.0) how close the phone is to thermal throttling, forecast 10 s ahead: 0 cool, 1.0 where it throttles hard
+    // (PowerManager.getThermalHeadroom, Android 11+). -1 when there's no forecast. The game trims its render scale a
+    // little from about 0.6 (gfxLab.js ThermalGov) so the GPU's clock is never cut from under it.
+    @JavascriptInterface public float thermalHeadroom() {
+      if (Build.VERSION.SDK_INT < 30) return -1f;
+      try {
+        PowerManager pm = getSystemService(PowerManager.class);
+        if (pm == null) return -1f;
+        float h = pm.getThermalHeadroom(10);
+        if (Float.isNaN(h)) {
+          // (no forecast on this phone: the current thermal status, mapped onto the same scale)
+          int st = pm.getCurrentThermalStatus();
+          return st <= PowerManager.THERMAL_STATUS_NONE ? 0.2f : st == PowerManager.THERMAL_STATUS_LIGHT ? 0.7f : st == PowerManager.THERMAL_STATUS_MODERATE ? 0.9f : 1.1f;
+        }
+        return h;
+      } catch (Exception ex) { return -1f; }
+    }
+    // (v1.0) the frame rate the game is pacing to: the display switches to the lowest mode of the same size whose
+    // refresh rate is a whole multiple of it (60 fps on a 120 Hz LTPO panel: 60 Hz, even pacing and less battery; 90
+    // or 120 fps: 90 or 120 Hz). 0 hands the choice back to the system.
+    @JavascriptInterface public boolean setFrameRate(final float fps) {
+      runOnUiThread(new Runnable() { public void run() {
+        try {
+          Display d = getWindowManager().getDefaultDisplay();
+          LayoutParams lp = getWindow().getAttributes();
+          if (fps <= 0) { lp.preferredDisplayModeId = 0; lp.preferredRefreshRate = 0; getWindow().setAttributes(lp); return; }
+          Display.Mode cur = d.getMode(), best = null;
+          for (Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() != cur.getPhysicalWidth() || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
+            float r = m.getRefreshRate(), k = r / fps;
+            if (r + 0.5f < fps || Math.abs(k - Math.round(k)) > 0.03f) continue;
+            if (best == null || r < best.getRefreshRate()) best = m;
+          }
+          if (best != null) { lp.preferredDisplayModeId = best.getModeId(); lp.preferredRefreshRate = best.getRefreshRate(); getWindow().setAttributes(lp); }
+        } catch (Exception ex) { /* a display that won't switch */ }
+      } });
+      return true;
+    }
     // a game controller's own rumble motors (DualShock 4, DualSense or any pad with them, over Bluetooth or USB):
     // strong is the low, heavy motor, weak the high one, 0..1, for ms milliseconds. False when there's no pad that can
     @JavascriptInterface public boolean rumble(float strong, float weak, int ms) {

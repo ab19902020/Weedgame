@@ -4,6 +4,8 @@ import * as THREE from 'three/webgpu';
 import { atlasData, atlasTex, ATLAS_N } from './env.js';
 import { terrainMaterial, groundMaterial, markingMaterial, structMaterial, buildingMaterial, treeMaterials, lampMaterial, waterMaterial } from './materials.js';
 import { crownGeometry, trunkGeometry } from './vegetation.js';
+import { dressCoastTile } from './coastRoads.js';
+import { withTileFade } from './tileFade.js';
 import { buildSurfaceIndex, sampleSurfaces, chooseSurface, terrainMeshHeight } from './drivingSurface.js';
 
 const TILE = 256, NT = 65;
@@ -14,13 +16,61 @@ const TILE = 256, NT = 65;
 // spot as each tile streamed in, and the whole array went up to the GPU again every frame though trees never move.
 // As attributes, every tile's trees share one shader, and the matrices go up once (and again only when one changes).
 function instances(geo, mat, n) { const im = new THREE.InstancedMesh(geo, mat, n); im.userData.attrInstancing = true; return im; }
+// (v1.4.8) ...and kept when their tile goes, for the next tile in: three.js keys an instanced mesh's built shader to the
+// mesh itself (RenderObject.getMaterialCacheKey adds the object's uuid), so every new tile's trees, bushes and lamps
+// had their node graphs built again on the frame the tile came in (15-35 ms each on a desktop, more on a phone; the
+// GPU program itself was shared). A mesh taken from the pool is already built. Pooled by geometry and material, in
+// power-of-two sizes (a mesh draws only its count; the rest of its buffer is unused)
+const POOL_MAX = 24;
+function poolKey(geo, mat, cap) { return geo.id + ':' + mat.id + ':' + cap; }
+export function takeInstances(pool, geo, mat, n) {
+  let cap = 16; while (cap < n) cap *= 2;
+  const im = pool.get(poolKey(geo, mat, cap))?.pop();
+  if (!im) { const m = instances(geo, mat, cap); m.userData.poolCap = cap; m.count = n; return m; }
+  im.count = n; im.visible = true; im.castShadow = false; im.receiveShadow = false; delete im.userData.tf;
+  im.userData._cast = undefined;   // (perf.js: what it casts, read afresh)
+  im.boundingBox = null; im.boundingSphere = null;
+  im.instanceMatrix.needsUpdate = true;   // (all of it written again by the new tile)
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  return im;
+}
+export function giveInstances(pool, im) {
+  const cap = im.userData.poolCap; if (!cap) return false;
+  const k = poolKey(im.geometry, im.material, cap), l = pool.get(k) || (pool.set(k, []), pool.get(k));
+  if (l.length >= POOL_MAX) return false;
+  im.removeFromParent(); l.push(im);
+  return true;
+}
 
+// (v1.2.8) the station platforms and the added deck sources, onto out (Tiles.addDecks)
+// the rendered road/pavement/deck heights under (px, pz) from tile t and the eight round it (vehicleGround)
+function ringSurfaces(T, t, px, pz, out) {
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const q = T.byNum?.get((t.ix + dx) * 100003 + t.iz + dz); if (!q) continue;
+    const index = q.driveSurface ||= buildSurfaceIndex(q.data);
+    sampleSurfaces(index, px - q.data.ox, pz - q.data.oz, out);
+  }
+}
+// any of them within 2 m of the reference height (or any at all, without one)
+function nearSurface(c, ref) {
+  if (!Number.isFinite(ref)) return c.length > 0;
+  for (let i = 0; i < c.length; i++) if (Math.abs(c[i] - ref) <= 2.0) return true;
+  return false;
+}
+function moreDecks(T, x, z, out) {
+  if (T.extraDecks) T.extraDecks(x, z, out);
+  const P = T.deckProviders; if (P) for (let i = 0; i < P.length; i++) P[i](x, z, out);
+  return out;
+}
 export class Tiles {
   constructor(scene, manifest, net, opts = {}) {
     this.scene = scene; this.manifest = manifest; this.net = net; this.renderer = opts.renderer || null; this.gpuReady = false;
+    this.island = opts.island || null;
+    this.extraFootprints = null;
     this.R0 = opts.r0 ?? 400; this.R1 = opts.r1 ?? 1150;
     this.exists = new Set(manifest.tiles);
     this.tiles = new Map();      // key -> {lod, group, data, slot}
+    this.imPool = new Map();     // (v1.4.8) trees, bushes and lamps of tiles gone, for tiles coming (takeInstances)
     this.pending = new Map();    // key -> lod requested
     this.inflight = 0; this.maxInflight = opts.inflight ?? 3;
     this.freeSlots = Array.from({ length: 256 }, (_, i) => i);
@@ -28,6 +78,10 @@ export class Tiles {
       terrain: terrainMaterial(), ground: groundMaterial(), mark: markingMaterial(), struct: structMaterial(), water: waterMaterial(),
       building: buildingMaterial(), lamp: lampMaterial(), ...treeMaterials(),
     };
+    // (v1.7.2) every tile material dissolves in by its mesh's fade (tileFade.js): tiles fade in, not pop in
+    for (const k in this.mats) withTileFade(this.mats[k]);
+    this.fadeOn = false;   // (app.js: on once play has started; while loading or after a teleport they come in whole)
+    this.airFade = 1;      // (droneSky.js: the whole street layer, dissolved out high up where the far map takes over)
     this.shadows = !!opts.shadows;
     this.colGrid = new Map();    // 32 m cells -> [tileKey, buildingIndex]
     this.listeners = [];
@@ -37,7 +91,7 @@ export class Tiles {
       const w = new Worker(opts.workerUrl || 'worker.js');
       w.onmessage = ev => this.onResult(ev.data);
       w.postMessage({
-        type: 'init', pts: net.pts, pstart: net.pstart, pcount: net.pcount, width: net.width, flags: net.flags, cls: net.cls,
+        type: 'init', pts: net.pts, pstart: net.pstart, pcount: net.pcount, width: net.width, flags: net.flags, cls: net.cls, dead: net.dead,
         pav: net.pav, lanesF: net.lanesF, lanesB: net.lanesB, cutA: net.cutA, cutB: net.cutB, ctrlA: net.ctrlA, ctrlB: net.ctrlB,
         classes: net.classes, crossings: net.crossings, ea: net.ea, eb: net.eb, rise: net.rise, addedBridges: net.addedBridges, merged: net.mergedBridges,
         shoulder: net.shoulder, strip: net.strip, barriers: net.barriers,
@@ -79,21 +133,28 @@ export class Tiles {
   update(fx, fz, look = null) {
     this.fx = fx; this.fz = fz; this._look = look;
     this.drain(this.drainMs ?? 4);
+    this.fadeTick();
     const want = new Map();
+    // (v1.6.3) flying (app.js sets this.air: height above the ground, ground speed): from up there the street detail
+    // of the near ring can't be seen, and swapping it in and out under a fast plane was most of the pop-in. Over
+    // 80 m it shrinks, over 200 m (above any roof here) it's the lighter tiles everywhere; and the queue looks much further ahead
+    const air = this.air, agl = air ? air.agl : 0;
+    const R0 = !air ? this.R0 : agl > 200 ? 0 : agl > 80 ? 260 : this.R0;
+    this.maxInflight = air ? 6 : (this.inflight0 ??= this.maxInflight);
     const r = Math.ceil(this.R1 / TILE) + 1, cx = Math.floor(fx / TILE), cz = Math.floor(fz / TILE);
     for (let ix = cx - r; ix <= cx + r; ix++) for (let iz = cz - r; iz <= cz + r; iz++) {
-      const k = this.key(ix, iz); if (!this.exists.has(k)) continue;
+      const k = this.key(ix, iz); if (!this.exists.has(k) && !this.island?.isCoastTile(k)) continue;
       const d = Math.hypot((ix + 0.5) * TILE - fx, (iz + 0.5) * TILE - fz);
       const cur = this.tiles.get(k);
       const hyst = cur ? 60 : 0;
-      if (d < this.R0 + (cur && cur.lod === 0 ? hyst : 0)) want.set(k, [0, d]);
+      if (d < R0 + (R0 && cur && cur.lod === 0 ? hyst : 0)) want.set(k, [0, d]);
       else if (d < this.R1 + hyst) want.set(k, [1, d]);
     }
     // unload
     for (const [k, t] of this.tiles) if (!want.has(k)) this.unload(k);
     // request order: the near ring first, then tiles in front of the camera and along the direction of travel
     // (projected ~4 s ahead), tiles behind last
-    const ax = fx + (look?.vx || 0) * 4, az = fz + (look?.vz || 0) * 4, lx = look?.x || 0, lz = look?.z || 0;
+    const ahead = air ? 9 : 4, ax = fx + (look?.vx || 0) * ahead, az = fz + (look?.vz || 0) * ahead, lx = look?.x || 0, lz = look?.z || 0;
     const score = (k, d) => {
       const [ix, iz] = k.split('_').map(Number), tx = (ix + 0.5) * TILE, tz = (iz + 0.5) * TILE;
       const da = Math.hypot(tx - ax, tz - az), cos = d > 1 ? ((tx - fx) * lx + (tz - fz) * lz) / d : 1;
@@ -101,7 +162,20 @@ export class Tiles {
     };
     const todo = [...want].filter(([k, [lod]]) => { const t = this.tiles.get(k); return (!t || t.lod !== lod) && this.pending.get(k) !== lod; })
       .map(e => [e[0], e[1], score(e[0], e[1][1])]).sort((a, b) => a[2] - b[2]);
+    let coastBuilt = 0;
     for (const [k, [lod]] of todo) {
+      if (!this.exists.has(k) && this.island?.isCoastTile(k)) {
+        // Generate at most 1 coastal tile per frame (or 4 while booting) so shoreline streaming never hitches
+        if (coastBuilt >= (this.tiles.size < 6 ? 4 : 1)) continue;
+        coastBuilt++;
+        const [ix, iz] = k.split('_').map(Number);
+        const d = this.island.buildTileData(ix, iz, lod);
+        this.pending.set(k, lod);
+        const q = this.ready || (this.ready = []);
+        const dup = q.findIndex(x => x.key === k);
+        if (dup >= 0) q[dup] = d; else q.push(d);
+        continue;
+      }
       if (this.inflight >= this.maxInflight) break;
       this.pending.set(k, lod); this.inflight++;
       this.workers[this.wi++ % this.workers.length].postMessage({ type: 'tile', key: k, lod, url: this.base + 'tiles/' + k + '.bin' });
@@ -109,6 +183,21 @@ export class Tiles {
     this.want = want;
   }
   get busy() { return this.inflight > 0; }
+  // (v1.7.2) the tiles fading in, and the whole layer's fade high up (tileFade.js): 0.7 s from nothing to whole
+  fadeTick() {
+    const now = performance.now(), A = this.airFade;
+    for (const t of this.tiles.values()) {
+      if (t.fade < 1) t.fade = Math.min(1, (now - t.born) / 700);
+      if (t.treeFade < 1) this.fadeTrees(t, Math.min(1, (now - t.born) / 900));
+      const tf = t.fade * A; if (t.group.userData.tf !== tf) t.group.userData.tf = tf;
+    }
+  }
+  fadeTrees(t, f) {
+    t.treeFade = f;
+    for (const m of [t.treeMesh?.crowns, t.treeMesh?.trunks, t.bushMesh]) if (m) { if (f < 1) m.userData.tf = f; else delete m.userData.tf; }
+  }
+  // drawn in full (its far stand-ins can go: farCity.js): faded in, and the street layer not fading out
+  solid(t) { return t.fade >= 1 && this.airFade >= 0.999 && t.group.visible; }
   // A finished tile from a worker. Building it into meshes takes the main thread a few milliseconds, and several can
   // arrive within one frame when moving fast (the stutter when driving), so they wait in a queue and the frame
   // loop adds them at most one per frame during play, prioritized in the direction of travel (drain()).
@@ -128,7 +217,7 @@ export class Tiles {
     const t0 = performance.now(), fx = this.fx, fz = this.fz, look = this._look;
     const vx = look?.vx || 0, vz = look?.vz || 0, sp = Math.hypot(vx, vz);
     const lx = sp > 2 ? vx / sp : (look?.x || 0), lz = sp > 2 ? vz / sp : (look?.z || 0);
-    const ax = fx + vx * 3.5, az = fz + vz * 3.5;
+    const ahead = this.air ? 8 : 3.5, ax = fx + vx * ahead, az = fz + vz * ahead;
     const prio = d => {
       const tx = d.ox + 128, tz = d.oz + 128, dx = tx - fx, dz = tz - fz, dist = Math.hypot(dx, dz);
       const da = Math.hypot(tx - ax, tz - az), cos = dist > 1 ? (dx * lx + dz * lz) / dist : 1;
@@ -137,8 +226,9 @@ export class Tiles {
     q.sort((a, b) => prio(a) - prio(b));
     // During active play cap to 1 tile mesh commit per frame so driving fast or racing never triggers micro-stutters.
     // While booting/loading initial ground under the player, allow fast batching.
-    const maxCommits = this.maxCommitsPerFrame ?? (this.tiles.size < 6 ? 12 : 1);
-    const budget = this.tiles.size < 6 ? 60 : budgetMs;
+    // (v1.6.3: flying, a plane crosses a tile every few seconds: up to three a frame, in 8 ms, so they keep up)
+    const maxCommits = Math.max(this.maxCommitsPerFrame ?? (this.tiles.size < 6 ? 12 : 1), this.air ? 3 : 1);
+    const budget = this.tiles.size < 6 ? 60 : Math.max(budgetMs, this.air ? 8 : 0);
     let n = 0;
     while (q.length && n < maxCommits && (n === 0 || performance.now() - t0 < budget)) {
       const item = q.shift();
@@ -149,19 +239,30 @@ export class Tiles {
     if (this.pending.get(d.key) === d.lod) this.pending.delete(d.key);
     const w = this.want && this.want.get(d.key);
     if (!w || w[0] !== d.lod) return false; // stale
+    if(this.island?.coastRoads)dressCoastTile(d,this.island.coastRoads);
     const old = this.tiles.get(d.key);
     const slot = old ? old.slot : this.freeSlots.shift();
     if (old) this.disposeTile(old, true);
     const t = { key: d.key, lod: d.lod, slot, data: d, group: new THREE.Group(), ix: d.ix, iz: d.iz };
+    // (v1.7.2) fading in: a tile new to view from nothing; one swapping to full detail, just what it adds (its trees)
+    const fresh = this.fadeOn && performance.now() - (this.lastDrain || 0) < 2500;
+    t.fade = fresh && !old ? 0 : 1; t.treeFade = fresh && old && old.lod === 1 && d.lod === 0 ? 0 : 1; t.born = performance.now();
+    t.group.userData.tf = t.fade * this.airFade;
     t.group.position.set(d.ox, 0, d.oz);
     t.group.matrixAutoUpdate = false; t.group.updateMatrix();
+    // Keep gameplay landcover intact. Coastal shale and cliff faces have their own
+    // atlas colours. Roads stamped into the terrain take precedence over both.
+    const cover = d.shoreCover ? d.lc.slice() : d.lc;
+    if (d.shoreCover) for (let k = 0; k < cover.length; k++) {
+      if (d.shoreCover[k] && (cover[k] === 18 || cover[k] === 19)) cover[k] = d.shoreCover[k];
+    }
     // landcover into atlas
     const sx = (slot % 16) * 128, sy = Math.floor(slot / 16) * 128;
-    for (let r = 0; r < 128; r++) atlasData.set(d.lc.subarray(r * 128, r * 128 + 128), (sy + r) * ATLAS_N + sx);
+    for (let r = 0; r < 128; r++) atlasData.set(cover.subarray(r * 128, r * 128 + 128), (sy + r) * ATLAS_N + sx);
     // upload only this tile's 128x128 block once the atlas is on the GPU (re-uploading all 4 MB per tile caused hitches)
     if (this.renderer && this.gpuReady) {
       const sc = this._lcScratch || (this._lcScratch = Object.assign(new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat), { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }));
-      sc.image.data.set(d.lc); sc.needsUpdate = true;
+      sc.image.data.set(cover); sc.needsUpdate = true;
       try { this.renderer.initTexture(sc); this.renderer.copyTextureToTexture(sc, atlasTex, null, this._lcPos.set(sx, sy)); } catch (e) { atlasTex.needsUpdate = true; }
     } else atlasTex.needsUpdate = true;
     // terrain
@@ -184,13 +285,26 @@ export class Tiles {
     const bg = geoFrom(d.buildings, 'bA', 4);
     if (bg) this.addMesh(t, bg, this.mats.building, { cast: d.lod === 0 && this.budget?.shadow?.buildings !== false, receive: true }).name = 'buildings';
     // open water: a surface over the carved bed (lakes, rivers, brooks), drawn after the opaque world
-    if (d.water) {
+    // (v1.4.9) off the mainland (the island's coast tiles), the old map's water over a bed below sea level is in the
+    // sea: the ocean (island.js IslandOcean) draws it there, with its waves, surf and the boat's wake, so it's left out
+    // here (its surface, at the old river's levels, stood up to 2 m over the sea in places, hiding the surf and, in the
+    // shallows, a boat). Water over a bed above the sea (a river on the land) stays; swimming still uses the level grid.
+    let wIdx = d.water?.index;
+    if (wIdx && this.island) {
+      const [ix, iz] = d.key.split('_').map(Number), sea = this.island.seaY, P = d.water.position, D = d.water.depth;
+      if (!this.island.hasLand(ix, iz)) {
+        const keep = [], under = v => P[v * 3 + 1] - D[v] < sea - 0.05;
+        for (let i = 0; i < wIdx.length; i += 3) if (!(under(wIdx[i]) && under(wIdx[i + 1]) && under(wIdx[i + 2]))) keep.push(wIdx[i], wIdx[i + 1], wIdx[i + 2]);
+        wIdx = keep.length ? new Uint32Array(keep) : null;
+      }
+    }
+    if (d.water && wIdx) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.BufferAttribute(d.water.position, 3));
       const wn = new Float32Array(d.water.position.length); for (let i = 1; i < wn.length; i += 3) wn[i] = 1;
       wg.setAttribute('normal', new THREE.BufferAttribute(wn, 3));
       wg.setAttribute('wDepth', new THREE.BufferAttribute(d.water.depth, 1));
-      wg.setIndex(new THREE.BufferAttribute(d.water.index, 1));
+      wg.setIndex(new THREE.BufferAttribute(wIdx, 1));
       wg.computeBoundingSphere();
       const wm = this.addMesh(t, wg, this.mats.water, { receive: true });
       wm.renderOrder = 1;
@@ -208,6 +322,7 @@ export class Tiles {
       if (d.decks && d.decks.length && this.net) { const m = this.net.sagDeck || (this.net.sagDeck = new Map()); for (const j of d.decks) m.set(j, (m.get(j) || 0) + 1); }
     }
     this.addLamps(t,d.lamps || []);
+    if (t.treeFade < 1) this.fadeTrees(t, 0);
     this.scene.add(t.group);
     this.tiles.set(d.key, t); (this.byNum ||= new Map()).set(d.ix * 100003 + d.iz, t); this._lt = null;
     this.loaded++;
@@ -223,11 +338,11 @@ export class Tiles {
   }
   addTrees(t, tr) {
     const n = tr.length / 4; if (!n) return;
-    const crowns = instances(this.crownGeo, this.mats.crown, n);
-    const trunks = instances(this.trunkGeo, this.mats.trunk, n);
+    const crowns = takeInstances(this.imPool, this.crownGeo, this.mats.crown, n);
+    const trunks = takeInstances(this.imPool, this.trunkGeo, this.mats.trunk, n);
     const m = this._m, q = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
-    const PAL = [[0.48, 0.52, 0.40], [0.56, 0.58, 0.36], [0.50, 0.55, 0.42], [0.64, 0.36, 0.32], [0.30, 0.42, 0.32]];
+    const PAL = [[0.44, 0.64, 0.34], [0.56, 0.72, 0.33], [0.48, 0.67, 0.39], [0.74, 0.38, 0.31], [0.28, 0.54, 0.32]];
     t.trees = [];
     // (per tree, tile-local, for the Blender-grown trees drawn near you, nearTrees.js: x, y, z, height, yaw, species,
     // hash, crown radius)
@@ -264,11 +379,11 @@ export class Tiles {
   addBushes(t, b) {
     const n = b.length / 8, q = this.budget?.bushes ?? 1;
     const keep = q >= 1 ? n : Math.floor(n * q); if (!keep) return;
-    const im = instances(this.bushGeo, this.mats.crown, keep);
+    const im = takeInstances(this.imPool, this.bushGeo, this.mats.crown, keep);
     t.bushMesh = im; t.bushPos = [];
     const m = this._m, qq = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints: shrub green, fresh green, dark privet/laurel (hedges), copper-leaved, gorse, flowering
-    const PAL = [[0.46, 0.54, 0.38], [0.58, 0.64, 0.38], [0.36, 0.48, 0.32], [0.6, 0.42, 0.34], [0.72, 0.68, 0.3], [0.7, 0.46, 0.5]];   // + gorse yellow, blossom pink
+    const PAL = [[0.44, 0.66, 0.34], [0.58, 0.76, 0.35], [0.34, 0.58, 0.30], [0.70, 0.43, 0.34], [0.88, 0.78, 0.24], [0.86, 0.46, 0.58]];   // + gorse yellow, blossom pink
     let k = 0;
     for (let i = 0; i < n && k < keep; i++) {
       if (q < 1 && b[i * 8 + 7] !== 2 && (i * 0.6180339887 % 1) > q) continue;
@@ -291,7 +406,7 @@ export class Tiles {
   }
   addLamps(t, lp) {
     const n = lp.length / 4; if (!n) return;
-    const im = instances(t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
+    const im = takeInstances(this.imPool, t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
     const m = this._m, q = this._q, s = this._s.set(1, 1, 1), p = this._p, up = this._up;
     t.lamps = [];
     for (let i = 0; i < n; i++) {
@@ -405,7 +520,7 @@ export class Tiles {
   }
   registerCollision(t) {
     const b = t.data.buildings; const col = b.col, P = b.colPts;
-    t.col = { col, P };
+    t.col = { col, P, meta: b.colMeta || null };
     const cells = new Set();
     for (let i = 0; i < col.length / 4; i++) {
       const s = col[i * 4], n = col[i * 4 + 1];
@@ -428,7 +543,8 @@ export class Tiles {
     }
     t.colCells = null; t.col = null;
   }
-  // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base)
+  // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base, meta, index)
+  // (meta: the tile's per-building Float32Array, 9 a building, tileWorker.js colMeta; null for walls and resorts)
   buildingsNear(x, z, r, cb) {
     const seen = new Set();
     for (let cx = Math.floor((x - r) / 32); cx <= Math.floor((x + r) / 32); cx++) for (let cz = Math.floor((z - r) / 32); cz <= Math.floor((z + r) / 32); cz++) {
@@ -437,9 +553,25 @@ export class Tiles {
         const id = l[i] + ':' + l[i + 1]; if (seen.has(id)) continue; seen.add(id);
         const t = this.tiles.get(l[i]); if (!t || !t.col) continue;
         const c = t.col.col, bi = l[i + 1];
-        if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3]) === false) return;
+        if (this.razed && this.razed.get(t.col.P)?.has(c[bi * 4])) continue;   // (v1.5.5: flattened by a crashing aircraft, wreckage.js)
+        if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3], t.col.meta, bi) === false) return;
       }
     }
+    if (this.extraFootprints) {
+      const R = r + 32;
+      for (let i = 0; i < this.extraFootprints.length; i++) {
+        const f = this.extraFootprints[i], P = f.pts;
+        if (Math.abs(P[0] - x) > R && Math.abs(P[4] - x) > R) continue;
+        if (Math.abs(P[1] - z) > R && Math.abs(P[5] - z) > R) continue;
+        if (cb(P, 0, 4, f.top, f.base) === false) return;
+      }
+    }
+  }
+  // the footprint (x, z) is inside: { P, s, n, top, base } or null
+  buildingAt(x, z, y = -1e9) {
+    let hit = null;
+    this.buildingsNear(x, z, 1, (P, s, n, top, base) => { if (y > top || n === 2) return; if (pointInRing(P, s, n, x, z)) { hit = { P, s, n, top, base }; return false; } });
+    return hit;
   }
   insideBuilding(x, z, y = -1e9) {
     let hit = null;
@@ -467,7 +599,20 @@ export class Tiles {
   }
   // water surface level at (x, z) in m, or null where there is no open water (tile level grid, 4 m)
   waterLevel(x, z) {
-    const t = this.tileAt(x, z); if (!t || !t.data.wl) return null;
+    const t = this.tileAt(x, z);
+    if (!t) {
+      if (this.island) {
+        const k = this.key(Math.floor(x / TILE), Math.floor(z / TILE));
+        if (!this.exists.has(k) && !this.island.isCoastTile(k)) return this.island.seaY;
+      }
+      return null;
+    }
+    if (t.data.coastal && this.island) {
+      const g = this.terrain(x, z);
+      if (g != null && g < this.island.seaY + 0.05) return this.island.seaY;
+      return null;
+    }
+    if (!t.data.wl) return null;
     const W = t.data.wl, lx = x - t.data.ox, lz = z - t.data.oz;
     const gx = Math.max(0, Math.min(NT - 1.0001, lx / 4)), gz = Math.max(0, Math.min(NT - 1.0001, lz / 4));
     const i = Math.floor(gx), j = Math.floor(gz), fu = gx - i, fv = gz - j;
@@ -485,29 +630,92 @@ export class Tiles {
     const lx = Math.floor((x - t.data.ox) / 2), lz = Math.floor((z - t.data.oz) / 2);
     return t.data.lc[Math.min(127, Math.max(0, lz)) * 128 + Math.min(127, Math.max(0, lx))];
   }
-  // Exact vehicle contact with the streamed mesh, including decks owned by adjacent tiles.
+  // Exact vehicle contact with the streamed mesh, including decks owned by adjacent tiles and analytical bridge/ramp decks.
   vehicleGround(x,z,ref) {
     const t=this.tileAt(x,z); if(!t)return null;
     const candidates=this._vehicleSurfaces ||= []; candidates.length=0;
-    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
-      const q=this.byNum?.get((t.ix+dx)*100003+t.iz+dz);if(!q)continue;
-      const index=q.driveSurface ||= buildSurfaceIndex(q.data);
-      sampleSurfaces(index,x-q.data.ox,z-q.data.oz,candidates);
+    // (v1.2.8: the ring and the near test are plain functions now, not two closures made for every wheel every frame)
+    ringSurfaces(this,t,x,z,candidates);
+    // Always include analytical bridge decks, approach slabs, connectors, and sagDecks so a micro-seam at a bridge joint can never drop a wheel
+    if(this.net?.decks){
+      const decks=this._vDecks ||= [];
+      this.net.decks(x,z,decks);
+      moreDecks(this,x,z,decks);
+      for(let i=0;i<decks.length;i++)candidates.push(decks[i]);
     }
-    const ground=terrainMeshHeight(t.data.terrain,x-t.data.ox,z-t.data.oz) ?? this.terrain(x,z);
+    // If a wheel lands on a tiny seam/gutter between road and pavement polygons (even underneath an
+    // overhead flyover deck), probe 28 cm around the contact patch so it never falls into -0.25 m sunk terrain.
+    if(t.lod===0 && !nearSurface(candidates,ref)){
+      ringSurfaces(this,t,x+0.28,z,candidates); ringSurfaces(this,t,x-0.28,z,candidates); ringSurfaces(this,t,x,z+0.28,candidates); ringSurfaces(this,t,x,z-0.28,candidates);
+    }
+    const rawH=this.terrain(x,z);
+    let ground=terrainMeshHeight(t.data.terrain,x-t.data.ox,z-t.data.oz) ?? rawH;
+    if(t.lod===0 && ground!=null && rawH!=null && rawH-ground>0.14 && !nearSurface(candidates,ref)){
+      const c=this.landcover(x,z);
+      if(c===1||c===2||c===3||c===8||c===10||c===12){
+        ground=rawH+(c===2||c===12?0.17:c===1?0.05:c===10?0.07:0);
+      }
+    }
     // Distant low-LOD tiles omit the detailed road polygons. Use the network only
     // as a fallback there, not over an actual kerb or rendered deck in the near ring.
     if(t.lod!==0 && !candidates.length)return this.ground(x,z,ref);
     return chooseSurface(ground,candidates,ref);
   }
-  // walkable/drivable surface height near current y (handles bridges/flyovers)
+  // (v1.2.8) more walkable/drivable decks: the station platforms (extraDecks, set once by stations.js) and the
+  // sources added once each by addDecks (the karting venues, the skatepark). Those two used to wrap extraDecks in
+  // turn, each wrapping it again whenever it found the other on top: two more layers every frame, so every wheel's
+  // and every foot's ground query got slower the longer the game ran (a kart race: 9 ms a frame in car physics).
+  addDecks(fn) { const P = this.deckProviders ||= []; if (!P.includes(fn)) P.push(fn); }
+  moreDecks(x, z, out) { return moreDecks(this, x, z, out); }
+  // walkable/drivable surface height near current y (handles pavements, roads, bridges/flyovers)
   ground(x, z, curY = null) {
+    const t = this.tileAt(x, z);
     const g = this.terrain(x, z);
     const c = this.landcover(x, z);
     const lift = c === 2 || c === 12 ? 0.17 : c === 1 ? 0.05 : c === 10 ? 0.07 : 0;
     let y = g == null ? null : g + lift;
     const decks = this.net.decks(x, z, this._decks || (this._decks = []));
-    if (this.extraDecks) this.extraDecks(x, z, decks);   // station platforms (stations.js)
+    const inferredDecks = decks.length;
+    moreDecks(this, x, z, decks);   // station platforms (stations.js), the karting venues, the skatepark
+    // On LOD0 tiles, read the actual rendered road/pavement/path/plaza/deck triangles so pedestrians,
+    // props, and characters stand flush on aligned kerbs, embankments, and bridge approaches.
+    if (t && t.lod === 0) {
+      const cands = this._groundSurfaces ||= []; cands.length = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const q = this.byNum?.get((t.ix + dx) * 100003 + t.iz + dz); if (!q || q.lod !== 0) continue;
+        const index = q.driveSurface ||= buildSurfaceIndex(q.data);
+        sampleSurfaces(index, x - q.data.ox, z - q.data.oz, cands);
+      }
+      const drawnCount = cands.length;
+      for (let i = 0; i < decks.length; i++) {
+        // Width-based network decks extend beyond some actual bridge edges.
+        // Keep the drawn pavement as support there, while retaining separate
+        // levels and explicit platform/skatepark surfaces.
+        let matched = false;
+        if (i < inferredDecks) for (let j = 0; j < drawnCount; j++) {
+          if (Math.abs(cands[j] - decks[i]) < 1.1) { matched = true; break; }
+        }
+        if (!matched) cands.push(decks[i]);
+      }
+      if (cands.length) {
+        const meshH = terrainMeshHeight(t.data.terrain, x - t.data.ox, z - t.data.oz) ?? y;
+        if (curY == null && y != null) {
+          // Spawn on ground level by default: accept road/pavement/embankment triangles on the
+          // ground level without jumping up onto an overhead flyover.
+          let n = 0;
+          for (let i = 0; i < cands.length; i++) {
+            const v = cands[i];
+            if (v <= y + 1.5 && v >= y - 1.5) cands[n++] = v;
+          }
+          cands.length = n;
+          if (n) return chooseSurface(meshH, cands, y);
+        } else {
+          const ref = curY == null ? (y ?? cands[0]) : curY;
+          const picked = chooseSurface(meshH, cands, ref, 0.25);
+          if (picked != null) return picked;
+        }
+      }
+    }
     if (decks.length) {
       const ref = curY == null ? (y ?? 0) : curY;
       let best = y, bd = y == null ? 1e9 : Math.abs(ref - y);
@@ -525,12 +733,15 @@ export class Tiles {
   }
   disposeTile(t, keepSlot) {
     this.scene.remove(t.group);
-    t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    const kept = this._kept ||= []; kept.length = 0;
+    t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) { if (o.userData.poolCap) kept.push(o); else o.dispose(); } });
+    for (const o of kept) if (!giveInstances(this.imPool, o)) o.dispose();   // (pooled for the next tile: takeInstances)
+    kept.length = 0;
     if (t._aslot && this._aslotPool.length < 32) { this._aslotPool.push(t._aslot); t._aslot = null; }
     if (t.signs && this.signAtlas) for (const s of t.signs) this.signAtlas.free(s);
     this.unregisterCollision(t);
     if (t.lod === 0 && t.data?.decks && this.net && this.net.sagDeck) for (const j of t.data.decks) { const n = (this.net.sagDeck.get(j) || 0) - 1; if (n > 0) this.net.sagDeck.set(j, n); else this.net.sagDeck.delete(j); }
-    t.treeMesh = null; t.bushMesh = null; t.bushPos = null; t.trees = null; t.lamps = null; t.driveSurface = null;
+    t.treeMesh = null; t.bushMesh = null; t.lampMesh = null; t.bushPos = null; t.trees = null; t.lamps = null; t.driveSurface = null;
     if (!keepSlot && t.slot != null) this.freeSlots.push(t.slot);
   }
 }
@@ -565,3 +776,4 @@ export function mergeGeos(list) {
   out.computeBoundingSphere();
   return out;
 }
+

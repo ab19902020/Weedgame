@@ -1,0 +1,55 @@
+name: Build Sonning House assets
+# Sonning House (tools/sonning): the plan, the textures, then the models baked in Blender 5.x (the newest of 5.3, 5.2,
+# 5.1 that's out), meshopt-packed for the game, with preview renders in docs/sonning. Committed back to the branch.
+on:
+  push:
+    branches: [ccr-ab550917-8c9hr1]
+    paths: ['tools/sonning/**', '.github/workflows/sonning-house-model.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sonning-house-model
+  cancel-in-progress: true
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Blender 5.x and generate the textures
+        run: |
+          for v in 5.3.0 5.2.0 5.1.0; do
+            s=${v%.*}
+            if curl -fL --retry 3 "https://download.blender.org/release/Blender$s/blender-$v-linux-x64.tar.xz" -o /tmp/blender.tar.xz; then
+              tar -xf /tmp/blender.tar.xz -C /tmp && ln -sf "/tmp/blender-$v-linux-x64/blender" /usr/local/bin/blender && break
+            fi
+          done
+          blender --version | head -1
+          python -m pip install Pillow numpy
+          npm install --no-save gltfpack
+          python tools/sonning/art.py
+          python tools/sonning/layout.py
+      - name: Model and bake (grounds, house, rooms, garage)
+        run: |
+          mkdir -p /tmp/sraw
+          SONNING_SAMPLES=128 SONNING_RAWDIR=/tmp/sraw GLTFPACK="$PWD/node_modules/.bin/gltfpack" blender -b -t 4 --python-exit-code 1 -P tools/sonning/model.py
+      - name: Preview renders
+        run: |
+          mkdir -p docs/sonning
+          SONNING_PREVIEW_SAMPLES=48 blender -b -t 4 --python-exit-code 1 -P tools/sonning/preview.py -- /tmp/sraw docs/sonning
+      - name: Check the plan
+        run: |
+          npm ci
+          node --test tools/test/unit/sonning.test.mjs
+      - name: Commit game assets
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f www/assets/sonning docs/sonning
+          git diff --cached --quiet && exit 0
+          git commit -m "Bake Sonning House models with Blender $(blender --version | head -1 | cut -d' ' -f2)"
+          git pull --rebase origin "$GITHUB_REF_NAME" && git push origin HEAD:"$GITHUB_REF_NAME"

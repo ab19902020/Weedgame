@@ -336,3 +336,43 @@ https://freesound.org/s/761685/
 IR_Residential Area.5-Storey Residential Buildings 2_EM — newlocknew, CC0 1.0
 https://freesound.org/s/816877/
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Supplied by the game's owner (v0.93, source-assets/supplied/audio/user-2026-12), edited to mono excerpts with fades:
+  pack/coldstart.ogg  "BMW M4 car cold start" (bmw-m4-car-cold-start.wav): the starter, the catch and the flare
+  pack/rev2.ogg, pack/rev3.ogg  two engine throttle recordings (se_qicrcdba5rkigqe6.wav, se_iiqr7u6vmb5so2aq.wav)
+  pack/screech2.ogg   "Sharp tire screech, sudden braking into a tight corner" (ElevenLabs sound effect)
+
+v1.2.5 — engine banks and the gun bank (Freesound, all CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)
+Game edits: rpm loops cut and time-warped from each recording (tools/audio/build_engines.py), gun takes cut on their
+transients and levelled (tools/audio/build_guns.py), fades, Ogg Vorbis encoding.
+
+Engines (sfx/turbo.ogg, sfx/ferrari.ogg, sfx/v12.ogg, sfx/diesel.ogg, sfx/pack/bov.ogg, sfx/pack/shift*.ogg)
+Import car revs on Chassis Dyno with Turbo — editboy23 — https://freesound.org/s/496171/
+Turbo Spooling and Blow Off — https://freesound.org/s/659544/
+Ferrari 360 Spider - engine sound — https://freesound.org/s/241083/
+Lambo idle and rev — cheesepuff — https://freesound.org/s/112075/
+Lambo Start Up Sound — https://freesound.org/s/564373/
+vw diesel engine — Evilmikie — https://freesound.org/s/448217/
+Shifting Lotus Elise 1-6 Interior — conicity — https://freesound.org/s/697836/
+
+Supercar engine (sfx/super.ogg, v1.3.3; all CC0 1.0)
+Acceleration of a Sports Car Engine like Ferrari or Lamborghini — florianreichelt — https://freesound.org/s/457560/
+lambo rev — cheesepuff — https://freesound.org/s/112076/
+Lambo Start Up Sound — JaimeLopes — https://freesound.org/s/564373/
+Car Antilag (No cleanup, 32float) — modusmogulus — https://freesound.org/s/797835/
+
+Guns (sfx/gunbank.ogg)
+Glock, 9mm, 1911, AK-47, M16, automatic rifle, M1 Garand, SPAS-12, suppressed handgun — serøutōnin--deprivəd —
+  https://freesound.org/s/855652/ 883069 883068 855841 855842 855843 881733 882374 855654 855655 883066 883067 882375 855656
+Glock 19X; FN FNX .45 Tactical (suppressed) — https://freesound.org/s/828786/ https://freesound.org/s/693855/
+Silenced SMG Three-Shot Burst — https://freesound.org/s/740120/
+uzi_fire — https://freesound.org/s/252063/
+shotgun shoot — https://freesound.org/s/773873/
+S19-13 Classic western shotgun blast with reverb — https://freesound.org/s/675673/
+rpg launcher three shots — https://freesound.org/s/249298/
+Kalashnikov 1 and 2 (indoor) — https://freesound.org/s/812210/ https://freesound.org/s/812211/
+Brass bullet shell casing drop onto concrete — https://freesound.org/s/210102/
+empty shotgun shells hitting ground bouncing — https://freesound.org/s/620929/
+bullet ricochet — https://freesound.org/s/30932/
+Bullet Hit Metal — https://freesound.org/s/267893/
+bullets hit the car — https://freesound.org/s/399550/

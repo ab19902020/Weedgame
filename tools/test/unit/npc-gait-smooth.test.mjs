@@ -8,7 +8,6 @@ import { decode, inflate } from '../../../src/data.js';
 import { Network } from '../../../src/network.js';
 import { Peds } from '../../../src/peds.js';
 import { WildSim } from '../../../src/wildlifeSim.js';
-import { CowHead, makeCowHead } from '../../../src/story/cowHead.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const raw = fs.readFileSync(path.join(root, 'www/world/network.bin'));
@@ -91,10 +90,3 @@ test('wildlife phase advances continuously even at far LOD distances (no 2 fps s
   assert.ok(advancingTicks >= 10, `far animal phase should advance smoothly every frame, not only on LOD ticks (advanced ${advancingTicks}/12)`);
 });
 
-test('Chapter 1 cow head is permanently disabled', () => {
-  assert.equal(makeCowHead(), null);
-  const cow = new CowHead();
-  assert.equal(cow.on, false);
-  cow.set(true);
-  assert.equal(cow.on, false);
-});

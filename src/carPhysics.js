@@ -28,11 +28,15 @@
 // Impacts dent four damage zones per car (front, rear, left, right; v.dmg), which the vehicle
 // shader turns into crumpled panels, broken lights and cracked glass. Heavy front damage costs power
 // and pulls the steering.
+import { armourK } from './carCustom.js';
 import { breaks } from './breakSpec.js';
 import { wheelPose } from './drivingSurface.js';
 import { MODELS } from './vehicles.js';
 import { pointInRing } from './tiles.js';
+import { FREE, BREACH_SPEED } from './breachShape.js';
 const NO_DMG = [0, 0, 0, 0];
+import { mxControl, mxFlight, mxImpact, mxRearSlide, mxClutch, mxLean, mxStandUp, mxPowerSlide, MX_AIR_TURN } from './mxMotion.js';
+import { wrapPi } from './mxTricks.js';
 import { wallFriction, wallBounce, handbrakeRecover, clampDt } from './raceFeel.js';
 
 const G0 = 9.81, H = 1 / 120;
@@ -44,7 +48,10 @@ export const HANDLING = {
   saloon: { kw: 125, vmax: 63, drive: 'F', mu: 1.02, fw: 0.58, cg: 0.52, gears: 6, redline: 6200, assist: 1 },
   estate: { kw: 115, vmax: 60, drive: 'F', mu: 1.0, fw: 0.58, cg: 0.55, gears: 6, redline: 6000, assist: 1 },
   suv: { kw: 150, vmax: 58, drive: 'A', mu: 0.98, fw: 0.56, cg: 0.68, gears: 6, redline: 5800, assist: 1.2 },
+  backhoe: { kw: 70, vmax: 11.5, drive: 'A', mu: 0.9, fw: 0.42, cg: 0.95, gears: 4, redline: 2400, assist: 1.4 },   // (v0.93: about 25 mph flat out)
   van: { kw: 100, vmax: 46, drive: 'F', mu: 0.93, fw: 0.56, cg: 0.78, gears: 6, redline: 4600, assist: 1.2 },
+  fire: { kw: 290, vmax: 32, drive: 'R', mu: 0.98, fw: 0.55, cg: 0.95, gears: 6, redline: 2800, assist: 1.5 },   // (v0.99.3: an 8-tonne pump, rear drive, limited to about 72 mph)
+  cashtruck: { kw: 320, vmax: 38, drive: 'R', mu: 1.0, fw: 0.58, cg: 0.8, gears: 6, redline: 3400, assist: 1.5 },   // (v0.95: 9.5 tonnes of armoured truck, tuned to run)
   police: { kw: 170, vmax: 66, drive: 'A', mu: 1.04, fw: 0.57, cg: 0.55, gears: 6, redline: 6200, assist: 0.9 },
   hothatch: { kw: 210, vmax: 70, drive: 'F', mu: 1.1, fw: 0.6, cg: 0.48, gears: 6, redline: 6800, assist: 0.8 },
   coupe: { kw: 300, vmax: 77, drive: 'R', mu: 1.12, fw: 0.52, cg: 0.46, gears: 7, redline: 7000, assist: 0.6 },
@@ -63,10 +70,22 @@ export const HANDLING = {
   f40: { kw: 352, vmax: 88, drive: 'R', mu: 1.26, fw: 0.42, cg: 0.4, gears: 5, redline: 7750, assist: 0.5 },
   lambo: { kw: 335, vmax: 82, drive: 'A', mu: 1.2, fw: 0.42, cg: 0.42, gears: 5, redline: 7500, assist: 0.6 },
   renegade: { kw: 125, vmax: 53, drive: 'F', mu: 0.98, fw: 0.6, cg: 0.62, gears: 6, redline: 6200, assist: 1.15 },
+  // (v0.98) the Audi R8 V10 (mid-engined, four-wheel drive) and the VW T1 (a 1.5 litre air-cooled flat four of about
+  // 44 hp in the back, four gears, a bus on skinny tyres: 65 mph and leaning hard)
+  audir8: { kw: 397, vmax: 87, drive: 'A', mu: 1.22, fw: 0.42, cg: 0.43, gears: 7, redline: 8500, assist: 0.6 },
+  vwt1: { kw: 33, vmax: 29, drive: 'R', mu: 0.86, fw: 0.42, cg: 0.82, gears: 4, redline: 4400, assist: 1.2 },
+  // (v1.3.3) the Meshy cars: the W16 hypercar (quad-turbo, four-wheel drive, heavy, 250 mph-class: geared to the game's
+  // top end), the luxury saloon (a big V12, soft, rear drive) and the grand tourer (a twin-turbo V8 on four-wheel drive)
+  hyperw16: { kw: 1100, vmax: 104, drive: 'A', mu: 1.32, fw: 0.43, cg: 0.4, gears: 7, redline: 6700, assist: 0.6 },
+  lux_saloon: { kw: 420, vmax: 70, drive: 'R', mu: 1.0, fw: 0.52, cg: 0.6, gears: 8, redline: 5800, assist: 1.0 },
+  lux_tourer: { kw: 485, vmax: 89, drive: 'A', mu: 1.16, fw: 0.53, cg: 0.47, gears: 8, redline: 6500, assist: 0.75 },
+  // (v1.3.6) the owner's orange supercar: a mid-engined twin-turbo V8 grand tourer, rear drive, light and quick
+  orange_super: { kw: 456, vmax: 91, drive: 'R', mu: 1.22, fw: 0.42, cg: 0.42, gears: 7, redline: 8100, assist: 0.7 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
   // light town bikes: short gearing, plenty of assist so a stolen one does not spin like a car
+  bmx:{ kw:.5,vmax:10,drive:'R',mu:.95,fw:.46,cg:.72,gears:1,redline:3000,assist:1.5 },
   bicycle:{ kw:.42,vmax:9,drive:'R',mu:.9,fw:.44,cg:.81,gears:1,redline:3000,assist:1.4 },
   ebike:{ kw:.85,vmax:11,drive:'R',mu:.94,fw:.46,cg:.77,gears:1,redline:4200,assist:1.45 },
   evsaloon:{ kw:235,vmax:56,drive:'R',mu:1.06,fw:.48,cg:.45,gears:1,redline:14000,assist:1.1 },
@@ -75,31 +94,72 @@ export const HANDLING = {
   motorcycle: { kw:49,vmax:51,drive:'R',mu:1.15,fw:.47,cg:.51,gears:5,redline:6800,assist:1.1 },
   moped: { kw: 7, vmax: 20, drive: 'R', mu: 1.05, fw: 0.46, cg: 0.55, gears: 4, redline: 8500, assist: 1.35 },
   escooter: { kw: 0.8, vmax: 7, drive: 'R', mu: 0.9, fw: 0.48, cg: 0.7, gears: 1, redline: 4200, assist: 1.5 },
+  // (v0.98) a rental kart: a 270 cc four-stroke (about 9 hp) on a solid rear axle, no gearbox, 43 mph flat out indoors;
+  // the weight on the back, a low seat, sticky tyres, little help (karting.js; 'kartOut' for the outdoor circuit)
+  // (v1.1) grippier: a rental kart on slicks pulls 1.5 g and more on a dry floor; it was 1.25, below a sports car's
+  kart: { kw: 6.8, vmax: 19.5, drive: 'R', mu: 1.48, fw: 0.42, cg: 0.28, gears: 1, redline: 3900, assist: 0.55, kart: 1 },
 };
 
 // per-car handling overrides (v0.60): a car with `tune` set drives on its model's body with a tune's numbers on top,
 // e.g. the Chapter 1 banger, a tired old hatchback that's slower and rattlier than the traffic round it
 export const TUNES = {
   banger: { kw: 46, vmax: 41, mu: 0.92, gears: 5, redline: 5600, assist: 1.15, fw: 0.62, cg: 0.55 },
+  kartOut: { kw: 9.5, vmax: 24, mu: 1.56 },   // (v0.98) the outdoor circuit's 390 cc karts: more power, grippier tyres
 };
 const derived = new Map();
 export function params(model, tune) {
-  const key = tune && TUNES[tune] ? model + '|' + tune : model;
+  const isObj = tune && typeof tune === 'object';
+  const key = isObj
+    ? `${model}|e${tune.engine|0}b${tune.brakes|0}s${tune.suspension|0}x${tune.exhaust|0}t${tune.tyres|0}g${tune.transmission|0}k${tune.turbo|0}w${tune.weight|0}a${tune.armour|0}`
+    : (tune && TUNES[tune] ? model + '|' + tune : model);
   let p = derived.get(key); if (p) return p;
-  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch), m = d.mass || 1300;
-  const h = key === model ? h0 : { ...h0, ...TUNES[tune] };
+  const d = MODELS[model], h0 = HANDLING[model] || HANDLING[d.like] || (d.prof==='van' ? HANDLING.van : HANDLING.hatch);
+  // (v0.88) weight reduction takes 4% a stage off, armour plating adds 1.5% a stage
+  const m = (d.mass || 1300) * (isObj ? (1 - 0.04 * Math.max(0, Math.min(3, tune.weight | 0))) * (1 + 0.015 * Math.max(0, Math.min(5, tune.armour | 0))) : 1);
+  let h = isObj ? { ...h0 } : (key === model ? h0 : { ...h0, ...TUNES[tune] });
+  let brakeMult = 1;
+  if (isObj) {
+    const eng = Math.max(0, Math.min(5, tune.engine | 0));
+    const brk = Math.max(0, Math.min(5, tune.brakes | 0));
+    const sus = Math.max(0, Math.min(5, tune.suspension | 0));
+    const exh = Math.max(0, Math.min(5, tune.exhaust | 0));
+    const tyr = Math.max(0, Math.min(5, tune.tyres | 0));
+    const trn = Math.max(0, Math.min(4, tune.transmission | 0)), tur = Math.max(0, Math.min(1, tune.turbo | 0));
+    h.kw = h0.kw * (1 + eng * 0.09 + exh * 0.055) * (1 + tur * 0.14) * (1 + trn * 0.025);
+    h.vmax = h0.vmax * (1 + eng * 0.045 + exh * 0.02) * (1 + tur * 0.025 + trn * 0.01);
+    // (v0.88) a sequential dog-box adds a gear
+    if (trn >= 4 && h.gears < 7) h.gears = h0.gears + 1;
+    h.redline = h0.redline + eng * 150 + exh * 80;
+    h.mu = h0.mu * (1 + sus * 0.05 + tyr * 0.065);
+    h.cg = Math.max(0.32, h0.cg * (1 - sus * 0.045));
+    brakeMult = 1 + brk * 0.14 + tyr * 0.05;
+  }
   const a = d.wb * (1 - h.fw), b = d.wb * h.fw;                 // CG to front / rear axle
   const cgx = (d.wx || 0) + d.wb / 2 - a;                       // CG ahead of the body centre
   const top = h.redline * 0.94 * 2 * Math.PI / 60 * d.wr / h.vmax;  // overall ratio in top gear
   const spread = h.gears >= 7 ? 4.6 : h.gears === 6 ? 4.0 : h.gears === 5 ? 3.5 : 3.0;
   const ratios = Array.from({ length: h.gears }, (_, i) => h.gears===1 ? top : top * Math.pow(spread, 1 - i / (h.gears - 1)));
   const P = h.kw * 1000;
-  p = { ...h, d, m, a, b, cgx, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
+  p = { ...h, d, m, a, b, cgx, brakeMult, Iz: m * (d.L * d.L + d.W * d.W) / 12 * 0.9, ratios, P, kd: P * 0.85 / Math.pow(h.vmax, 3), L: d.L, W: d.W, wr: d.wr, wb: d.wb };
   derived.set(key, p);
   return p;
 }
 // a car's own handling: its model's, with its tune if it has one
 export const paramsFor = v => params(v.model, v.tune);
+
+// 0..100 performance ratings for any car + current tuning (v0.76 Garage & Showroom display)
+export function carRatings(model, tune = null) {
+  const P = params(model, tune);
+  const clamp = v => Math.max(5, Math.min(100, Math.round(v)));
+  const pwr = P.kw / Math.max(0.5, P.m / 1000); // kW per tonne
+  const speed = clamp((P.vmax - 28) / 82 * 100);
+  const accel = clamp((pwr - 35) / 365 * 100);
+  const handling = clamp(((P.mu - 0.82) / 0.72 * 72) + ((0.85 - Math.min(0.85, P.cg)) / 0.50 * 28));
+  const braking = clamp(((P.mu - 0.82) / 0.72 * 45) + (((P.brakeMult || 1) - 0.85) / 0.95 * 55));
+  const overall = clamp(speed * 0.28 + accel * 0.28 + handling * 0.26 + braking * 0.18);
+  const cls = overall >= 92 ? 'S+' : overall >= 82 ? 'S' : overall >= 68 ? 'A' : overall >= 54 ? 'B' : overall >= 40 ? 'C' : 'D';
+  return { speed, accel, handling, braking, overall, cls, vmaxMph: Math.round(P.vmax * 2.23694), hp: Math.round(P.kw * 1.341) };
+}
 // the steering the player's stick asks for (and the racing drivers', racing.js): full lock at this forward speed u,
 // no more than the front tyres can use with the assists on (plus a little working slip, for bite on turn-in), and a
 // gentler response to small inputs at speed so motorway corrections stay fine
@@ -114,7 +174,10 @@ export const RACE_FEEL = { grip: 1.1, steerRate: 1.2, usSpeed: 60 };   // a touc
 export const RIVAL_FEEL = { grip: 1.05, steerRate: 1.12, usSpeed: 48 };
 export function steerLock(P, u, surf, A) {
   let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
-  if (u > 6) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + 0.1; maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
+  // (v1.1: a kart from 3 m/s, its working slip less: full stick held through a corner wound the lock on as the speed
+  // fell, the front scrubbed harder, the speed fell further, and the kart bogged down to a crawl in every bend)
+  const k = P.kart ? 1 : 0, u0 = k ? 3 : 6;
+  if (u > u0) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + (k ? 0.06 : 0.1); maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
   return maxSteer;
 }
 export const steerPrecision = (speed, A) => 0.22 * Math.min(1, speed / 18) * A;
@@ -123,6 +186,8 @@ const pcurve = x => Math.max(0.12, Math.min(1, 1.55 * x - 0.55 * x * x * x));
 // lateral force fraction against slip angle (peak near 8 degrees, gentle fall-off when sliding)
 const pac = al => Math.sin(1.35 * Math.atan(9.5 * al));
 
+// (v1.2.8) a car's collision samples round its outline, as fractions of its half-length and half-width (collide)
+const SAMPLE_X = [1, 1, -1, -1, 1, -1, 0, 0, 0.5, 0.5, -0.5, -0.5], SAMPLE_Z = [1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 1, -1];
 export class CarDynamics {
   constructor(G) {
     this.G = G;
@@ -144,6 +209,12 @@ export class CarDynamics {
     const sdt = clampDt(dt, 0.05);
     if (sdt <= 0) return 0;
     const ph = this.ph(v), P = paramsFor(v);
+    // (v1.3.5) the rider's hands and weight for the flight (mxMotion.js, mxTricks.js): the lean on the stick, the
+    // throttle and brake as pressed (the air has its own uses for them), the tricks held, the assist
+    if (v.model === 'dirtbike' && ctl) { const m = v._mx ||= {}; m.inp = { lean: ctl.lean || 0, body: ctl.body || 0, steer: ctl.steer || 0, throttle: Math.max(0, ctl.throttle || 0), brake: ctl.brake || 0, tricks: ctl.tricks | 0, assist: 0.75 * (ctl.assists ?? 1), jump: ctl.assists ?? 1 }; }
+    ctl = mxControl(v, ctl);
+    // (v1.4.8) the clutch let go on the revs: a launch (the same push as a perfect landing's, below)
+    if (v.model === 'dirtbike' && ctl && v._mx) { const m = v._mx, push = mxClutch(m, !!ctl.clutch, m.inp?.throttle || 0, Math.hypot(ph.vx, ph.vz), sdt); if (push > 0) { m.push = push; m.pushT = 0.6; v._launch = this.G.time; } }
     this.surface(v, ph);
     this.gather(v, sdt);
     const n = Math.min(12, Math.max(1, Math.ceil(sdt / H)));
@@ -152,14 +223,35 @@ export class CarDynamics {
     if (ph.water > 0.75) { v.flooded = true; if (ctl) ctl = { ...ctl, throttle: Math.min(0, ctl.throttle || 0) * 0.2 }; }
     else if (ph.water < 0.05) v.flooded = false;
     for (let i = 0; i < n; i++) {
-      this.integrate(v, ph, P, h, ctl);
+      if(v.model==='dirtbike'&&v._mx?.air){
+        // (v1.6.1) the flight turned: a venue jump's aimed at its landing over its first moments (mxMotion.js
+        // mxAimTurn, at up to 1.1 rad/s), and your whip carries it round a little (MX_AIR_TURN)
+        { const m=v._mx, a=m.aimTurn||0, ra=a>0?Math.min(a,1.1*h):Math.max(a,-1.1*h); m.aimTurn=a-ra;
+          const r=ra+(v.player?(m.whip||0)*MX_AIR_TURN*h:0);
+          if(r){const c=Math.cos(r),s=Math.sin(r),vx=ph.vx;ph.vx=vx*c-ph.vz*s;ph.vz=vx*s+ph.vz*c;v.heading+=r;} }
+        const ox=v.x,oz=v.z;v.x+=ph.vx*h;v.z+=ph.vz*h;
+        if(this.G.tiles.vehicleGround&&!this.G.tiles.tileAt(v.x,v.z)){v.x=ox;v.z=oz;ph.vx=ph.vz=0;}
+        ph.w*=Math.exp(-h*4);ph.ax*=Math.exp(-h*4);ph.ay*=Math.exp(-h*4);ph.thr=ctl?.throttle||0;ph.brk=0;ph.slip=0;
+        // (v1.3.5) the engine free in the air, the rear wheel off the ground: it revs to what the throttle asks
+        const want=900+((v._mx.inp?.throttle)||0)*((P.redline||8000)*1.02-900);
+        ph.rpm+=(want-ph.rpm)*Math.min(1,h*(want>ph.rpm?9:5)); ph.red=P.redline;
+      }else{
+        this.integrate(v, ph, P, h, ctl);
+        // (v1.3.5) a perfect landing's push: on with the speed for a moment after it touches down
+        // (v1.4.8) the rear brake's slide (mxMotion.js mxRearSlide)
+        if(v.model==='dirtbike'&&ctl?.rear)ph.w+=mxRearSlide(ctl.steer||0,Math.hypot(ph.vx,ph.vz))*h;
+        // (v1.4.8) the throttle held open through a turn on the dirt: the back steps out (mxPowerSlide)
+        else if(v.model==='dirtbike'&&ctl)ph.w+=mxPowerSlide(ctl.steer||0,ctl.throttle||0,Math.hypot(ph.vx,ph.vz),!!ph.soft)*h;
+        const m=v.model==='dirtbike'&&v._mx; if(m&&m.pushT>0){const k=Math.min(h,m.pushT);m.pushT-=h;ph.vx+=Math.cos(v.heading)*m.push*k;ph.vz+=Math.sin(v.heading)*m.push*k;}
+      }
       impact = Math.max(impact, this.collide(v, ph, P, h, true));
     }
     // brake assist (driven cars): an extra bite straight off the speed on top of what the tyres can do, growing with
     // speed (none below 22 mph, 6 m/s² at 70, 10 at 100, 14 at 130), as a racing car's brakes and downforce do: hard
     // stops from high speed, and no snatch to a standstill from a dab at low speed (v0.61.3: 4.2 m/s² at every speed)
-    if (ctl && ctl.brake > 0.05) {
-      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * Math.min(14, Math.max(0, (sp - 10) * 0.3));
+    if (v.model !== 'dirtbike' && ctl && ctl.brake > 0.05) {
+      const bm = P.brakeMult || 1;
+      const sp = Math.hypot(ph.vx, ph.vz), extra = ctl.brake * (Math.min(14, Math.max(0, (sp - 10) * 0.3)) * bm + (bm - 1) * 4.5);
       if (sp > 0.3 && extra > 0) { const k = Math.max(0, sp - Math.min(sp, extra * sdt)) / sp; ph.vx *= k; ph.vz *= k; }
     }
     // water resistance: a bow wave and spray while ploughing in, then the car wallows to a stop
@@ -171,6 +263,7 @@ export class CarDynamics {
       if (v.player && this.G.U?.wake) this.G.U.wake.value.set(bx, bz, Math.min(1, 0.3 + sp * 0.12));
     }
     this.finish(v, ph, P, sdt);
+    if(v.model==='dirtbike' && mxImpact(v,impact)){ph.vx*=.25;ph.vz*=.25;ph.w*=.25;}
     return impact;
   }
   // struck cars without a driver: slide, spin and stop
@@ -203,6 +296,8 @@ export class CarDynamics {
   }
   // ------------------------------------------------------------------ surface and obstacles
   surface(v, ph) {
+    if (this.G.motocross?.surface(v, ph)) return;
+    if (this.G.karting?.surface(v, ph)) return;   // (karting.js: the halls' polished floors, the outdoor circuit's tarmac and grass)
     const G = this.G, lc = G.tiles.landcover(v.x, v.z), wet = G.world?.s?.wet || 0;
     // landcover: 1 road, 2 pavement, 10 gravel, 7 grass, 11 gardens
     const base = lc === 1 || lc === 2 || lc === 12 ? 1 : lc === 10 ? 0.72 : lc === 7 || lc === 11 || lc === 3 || lc === 4 ? 0.58 : 0.85;
@@ -220,13 +315,22 @@ export class CarDynamics {
     const lv = G.tiles.waterLevel ? G.tiles.waterLevel(v.x, v.z) : null;
     ph.water = lv != null ? Math.max(0, lv - (v.y || 0)) : 0;
     if (ph.water > 0.1) { ph.surf *= Math.max(0.35, 1 - ph.water * 0.5); ph.crr += Math.min(0.5, ph.water * 0.4); }
+    // GTA V Franklin-style Focus Drive: superhuman cornering bite & braking precision while slow-mo driving is active
+    if (v.player && G.special?.focusDrive) ph.surf *= 1.45;
   }
   gather(v, dt) {
     const G = this.G, c = this.cand; c.length = 0;
     const r = v.def.L / 2 + 2 + Math.hypot(v.ph.vx, v.ph.vz) * dt;
-    G.tiles.buildingsNear(v.x, v.z, r, (P, s, n, top, base) => {
+    const BD = G.buildingDamage && G.buildingDamage.list.length ? G.buildingDamage : null;
+    // (v1.4.8) the building records from a pool, refilled each call: a new object for every wall near every driven car,
+    // every frame, was the physics' garbage. (Read only in this frame's collide(); nothing keeps one.)
+    const pool = this._bPool ||= []; let pi = 0;
+    G.tiles.buildingsNear(v.x, v.z, r, (P, s, n, top, base, meta, bi) => {
       if (v.y > top - 0.35 || base > v.y + 1.6) return;
-      c.push({ k: n === 2 ? 'wall' : 'poly', P, s, n });
+      // (with the building's details, for a crash through its wall; and the holes already in it, which a car can go into)
+      const o = pool[pi] || (pool[pi] = { k: '', P: null, s: 0, n: 0, top: 0, base: 0, meta: null, bi: 0, bd: null }); pi++;
+      o.k = n === 2 ? 'wall' : 'poly'; o.P = P; o.s = s; o.n = n; o.top = top; o.base = base; o.meta = meta; o.bi = bi; o.bd = BD && n > 2 ? BD.forRing(P, s) : null;
+      c.push(o);
     });
     // lamp posts, trees, street furniture, hedges, fences and garden walls: breakables.js decides what gives way
     if (G.breakables) G.breakables.gather(v.x, v.z, v.y, r, c);
@@ -242,6 +346,9 @@ export class CarDynamics {
       if (t.trees) for (const [x, z, Ht] of t.trees) if (Math.abs(x - v.x) < r && Math.abs(z - v.z) < r) c.push({ k: 'post', x, z, r: 0.12 * (1 + Ht / 14) });
     }
     if (!G.breakables) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) { const t = G.tiles.tileAt(v.x + dx * r, v.z + dz * r); if (t) t._cSeen = null; }
+    G.karting?.gather(v, r, c);                     // (karting.js: the barriers round the kart tracks)
+    G.motocross?.gather(v, r, c);                   // (motocross.js: the speedway's fence, the supercross's tuff blocks)
+    G.estate?.gather(v, r, c);                      // (v1.6.8: Sonning House: its fence and gate, the house, the ramp and the garage)
     // other vehicles
     this.others = [];
     for (const o of G.traffic.list) {
@@ -258,7 +365,7 @@ export class CarDynamics {
     // (in a race the dents are only for show: a crash costs you time, not a car that pulls and loses power)
     const dmg = v.racer && this.G.racing?.race ? NO_DMG : v.dmg;
     // ---- controls
-    let thr = 0, brk = 0, hb = false, steerT = 0;
+    let thr = 0, brk = 0, hb = false, steerT = 0, pedal = 0;
     // assists: 1 Easy .. 0 Realistic. Easy gives every car near-full help (the sports cars too); Realistic leaves the
     // light stability and traction control a road car of that sort has (less on the sports cars)
     // knocked by a police car (a PIT or a ram, wanted.js): for a second the stability control can't hold it, so the
@@ -273,6 +380,7 @@ export class CarDynamics {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
       else if (ctl.throttle < -0.05) { if (u > 0.8) brk = -ctl.throttle; else { thr = -ctl.throttle; ph.gear = -1; } }
       // the brake pedal (separate from the accelerator): full pressure at once, and it holds a stopped car still
+      pedal = thr;   // (the accelerator as pressed, before the brake takes it away: revving the engine standing)
       if (ctl.brake > 0.02) { brk = Math.max(brk, ctl.brake); thr *= 1 - Math.min(1, ctl.brake); }
       hb = !!ctl.handbrake;
       // (time since the handbrake was let go: the stability assists come back in over about half a second after it,
@@ -284,7 +392,11 @@ export class CarDynamics {
       const maxSteer = steerLock(P, u, ph.surf, A);
       // Preserve parking lock while making small motorway corrections more progressive.
       const precision = steerPrecision(speed, A);
-      steerT = ctl.steer * (1 - precision + precision * Math.abs(ctl.steer)) * maxSteer;
+      // (v1.4.8) your motorbike leans into a turn before it turns, and stands up out of it (mxMotion.js mxLean); a road
+      // bike's front brake squeezed hard leant over stands it up and it runs wide (mxStandUp)
+      let st = ctl.steer;
+      if (v.player && P.d?.wheels === 2 && P.kw > 5) { st = mxLean(ph, v.model, st, u, h); if (v.model === 'motorcycle') st *= mxStandUp(brk, speed); }
+      steerT = st * (1 - precision + precision * Math.abs(st)) * maxSteer;
       // counter-steer assist: steer into a slide (not while the handbrake is held, so handbrake turns still work). The
       // slide is the rear tyres' own slip beyond their working angle, not the body's angle to its path (in a tight
       // turn at walking pace that is geometry, and steering into it wound the lock on past full)
@@ -296,7 +408,8 @@ export class CarDynamics {
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
-      const rate = 4.8 / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.7 : 1) * (RF ? RF.steerRate : 1);
+      // (v1.1: a kart's rack is direct, no power steering and a small wheel: it turns half as fast again)
+      const rate = (5.3 + 0.9 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1) * (P.kart ? 1.5 : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {
@@ -308,6 +421,7 @@ export class CarDynamics {
     // ---- engine and gearbox
     let drive = 0;
     const wheelRpm = Math.abs(u) / P.wr * 60 / (2 * Math.PI);
+    ph.rev = thr;
     ph.shiftT = Math.max(0, ph.shiftT - h);
     if (P.gears===1 && ph.gear>=1) {
       const pedalOnly = v.model==='ebike' && v.fuel===0;
@@ -321,23 +435,30 @@ export class CarDynamics {
       if (thr > 0.05 && rpm > P.redline * (thr > 0.6 ? 0.93 : 0.72) && g < P.gears && ph.shiftT <= 0) { ph.gear++; ph.shiftT = 0.18; }
       else if (g > 1 && (rpm < P.redline * (thr > 0.6 ? 0.42 : 0.28)) && ph.shiftT <= 0) { ph.gear--; ph.shiftT = 0.14; }
       rpm = wheelRpm * P.ratios[ph.gear - 1];
-      const eng = Math.max(rpm, ph.gear === 1 ? 900 + thr * P.redline * 0.42 : 900);   // clutch slip on launch
+      // clutch slip on launch; (v0.99.2) held on the brake or the handbrake, the engine revs freely with the pedal,
+      // most of the way to the redline, as a real one does when you blip it standing
+      const held = Math.abs(u) < 1.5 && (brk > 0.3 || hb) && pedal > 0;
+      const eng = Math.max(rpm, ph.gear === 1 ? 900 + (held ? pedal * P.redline * 0.78 : thr * P.redline * 0.42) : 900);
+      ph.rev = held ? pedal : thr;   // (what the engine sound answers to, audio.js)
       ph.rpm += (Math.min(P.redline * 1.02, eng) - ph.rpm) * Math.min(1, h * 14);
+      ph.red = P.redline;   // (v1.3.3: audio.js fits this car's rev range to its engine bank)
       if (thr > 0 && ph.shiftT <= 0 && rpm < P.redline) {
         const lim = 1 - Math.max(0, dmg[0] - 0.55) * 1.2;    // a smashed front end loses power
-        // (nitro in a race, racing.js: half as much power again while it burns)
-        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (1 + 0.5 * (v.boost || 0));
+        // (nitro in a race, racing.js: half as much power again while it burns; a race rival's tier engine: v.aiPow, raceFeel.js aiPower)
+        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (v.aiPow || 1) * (1 + 0.5 * (v.boost || 0) + 0.16 * (v.sling || 0) * Math.min(1, (v.slingT || 0) / 0.6));   // (v1.6.1 the tow's slingshot: racing.js)
       }
       if (thr <= 0.05 && u > 1) drive = -P.m * G0 * 0.035 * Math.min(1, ph.rpm / 3000);  // engine braking
     } else {
       ph.rpm += (900 + wheelRpm * P.ratios[0] - ph.rpm) * Math.min(1, h * 10);
-      if (thr > 0) drive = -thr * P.m * G0 * 0.35 * Math.max(0, 1 - Math.max(0, -u) / 8);
+      // (v1.4.3) a two-wheeler has no reverse gear: the rider's feet down, walking it back, to a slow walk at most
+      const walk = P.d?.wheels === 2;
+      if (thr > 0) drive = -thr * P.m * G0 * (walk ? 0.24 : 0.35) * Math.max(0, 1 - Math.max(0, -u) / (walk ? 1.9 : 8));
     }
     // ---- loads (longitudinal transfer from last step's acceleration)
     const mg = P.m * G0, dz = P.m * ph.ax * P.cg / P.wb;
     const Fzf = Math.max(mg * 0.12, mg * P.fw - dz), Fzr = Math.max(mg * 0.12, mg * (1 - P.fw) + dz);
     // (driven cars, yours and the racers: tyres a little grippier than the book, for a car that turns and stops)
-    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1);
+    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1) * (v.aiGrip || 1);   // (a race rival's tier tyres: raceFeel.js aiGrip)
     // ---- tyre forces
     const vf = vl + ph.w * P.a, vr = vl - ph.w * P.b;
     const ufw = u * cd + vf * sd, vfw = -u * sd + vf * cd;
@@ -359,14 +480,20 @@ export class CarDynamics {
       if (!hb && Math.abs(ar) > 0.07) dR *= Math.max(0.15, 1 - (Math.abs(ar) - 0.07) * 9 * AS);
       if (ph.esc) { const cut = Math.max(0.2, 1 - ph.esc * 0.8 * AS); dF *= cut; dR *= cut; }
     }
-    // ABS and EBD: the brakes never lock a wheel, and the rear's share stays well inside the rear's grip (it loses load
-    // as the car pitches forward), so the car steers and stays straight under hard braking. Crashed cars with nobody
-    // at the wheel skid on locked tyres as before.
-    // (a driven car brakes a little softer at walking and parking speeds, about 0.65 g at 10 mph rising to the full
-    // 1 g by 30 mph, so a dab on the pedal slows it rather than snatching it to a stop)
+    // ABS and EBD: the brakes never lock a wheel, and when you steer while braking ABS reserves front lateral grip
+    // (~81% of the friction circle at full steer) so trail-braking turns crisply into corners instead of ploughing straight.
     const bF = brk * mg * (ctl ? 1.4 * (0.55 + 0.45 * Math.min(1, Math.max(0, (speed - 3) / 10))) : 1.05);
     let bkF = bF * 0.64, bkR = bF * 0.36;
-    if (ctl) { bkF = Math.min(bkF, capF * 1.04); bkR = Math.min(bkR, capR * (0.8 - 0.08 * Math.min(1, AS))); }
+    if (ctl) {
+      const steerDemand = brk > 0 ? Math.min(1, Math.max(Math.abs(ctl.steer || 0), Math.abs(delta) / 0.16)) : 0;
+      bkF = Math.min(bkF, capF * (1.04 - 0.42 * steerDemand));
+      bkR = Math.min(bkR, capR * Math.max(0.32, 0.8 - 0.08 * Math.min(1, AS) - 0.36 * steerDemand));
+    }
+    // (v0.98) a kart: one disc on the rear axle and no ABS. Stamp on it and the rears lock: the tyres squeal, the back
+    // lets go and wants to come round, so you brake in a straight line and come off it to turn in, as in a real kart
+    // (v1.1) with the assists on (Easy) you're braking at the edge of lock and no further, as a good driver does: the
+    // binary brake of a touch screen locked the rears on every stop before, and the kart slid about on each one
+    if (P.kart) { bkF = 0; bkR = Math.min(bF * 0.85, capR * (ctl ? (A >= 0.5 ? 0.9 : 1.3) : 0.9)); }
     let FxF = dF - sgnU * bkF;
     let FxR = dR - sgnU * bkR;
     let gripR = 1;
@@ -377,6 +504,7 @@ export class CarDynamics {
     // half its speed first)
     if (hb) { FxR = -sgnU * mu * Fzr * (ctl && thr > 0.3 ? 0.3 : 0.5); gripR = 0.42; }
     if (ctl) { ph.hbG = handbrakeRecover(ph.hbG ?? 1, h, hb); if (!hb) gripR = ph.hbG; }
+    if (P.kart) { const lk = bkR / Math.max(1, capR); ph.lock = lk > 0.92 && Math.abs(u) > 2 ? Math.min(1, (lk - 0.92) * 3) : 0; if (ph.lock) gripR = Math.min(gripR, 1 - 0.5 * ph.lock); }
     let spin = 0;
     if (Math.abs(FxF) > capF) { spin = Math.max(spin, (Math.abs(FxF) - capF) / capF); FxF = Math.sign(FxF) * capF; }
     if (Math.abs(FxR) > capR) { spin = Math.max(spin, (Math.abs(FxR) - capR) / capR); FxR = Math.sign(FxR) * capR; }
@@ -404,7 +532,8 @@ export class CarDynamics {
     // outside front wheel would, and the engine is eased (traction control reads ph.esc next step)
     ph.esc = 0;
     if (ctl && !hb && speed > 5 && u > 2) {
-      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / (RF ? RF.usSpeed : 32)) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
+      const usSp = (RF ? RF.usSpeed : 32) + 2 * brk;
+      const wRef0 = u * Math.tan(delta) / (P.wb * (1 + (u / usSp) ** 2)), wCap = mu * GRIP_BONUS * G0 * 0.92 / speed;
       const wRef = Math.max(-wCap, Math.min(wCap, wRef0)), over = Math.abs(ph.w) - Math.abs(wRef);
       if ((over > 0.03 && Math.sign(ph.w) === Math.sign(wRef || ph.w)) || (Math.sign(ph.w) !== Math.sign(wRef) && Math.abs(ph.w) > 0.06 && Math.abs(wRef) > 0.02)) {
         Mz -= (ph.w - wRef) * P.Iz * 9 * AS * Math.min(1, (ph.hbAge ?? 9) / 0.6);
@@ -452,18 +581,30 @@ export class CarDynamics {
     const hl = P.L / 2, hw = P.W / 2;
     const cgx = P.cgx, gx = v.x + fx * cgx, gz = v.z + fz * cgx;
     let worst = 0;
-    const toWorld = (lx, lz) => [v.x + fx * lx + rx * lz, v.z + fz * lx + rz * lz];
-    const local = (x, z) => { const dx = x - v.x, dz = z - v.z; return [dx * fx + dz * fz, dx * rx + dz * rz]; };
-    const samples = [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [-hl, 0], [0, hw], [0, -hw], [hl * 0.5, hw], [hl * 0.5, -hw], [-hl * 0.5, hw], [-hl * 0.5, -hw]];
-    const contacts = [];
+    // (v1.2.8) the car's twelve sample points round its outline, in the world, worked out once (they were made again,
+    // each as a new array, for every wall and building near the car: ~110 KB of garbage a frame while driving), and
+    // the contacts list reused: nothing holds on to it after this
+    const SW = this._sw ||= new Float64Array(24), vx0 = v.x, vz0 = v.z;
+    for (let k = 0; k < 12; k++) { const lx = SAMPLE_X[k] * hl, lz = SAMPLE_Z[k] * hw; SW[k * 2] = vx0 + fx * lx + rx * lz; SW[k * 2 + 1] = vz0 + fz * lx + rz * lz; }
+    const contacts = this._contacts ||= []; contacts.length = 0;
+    // building corners poking into the car's sides (and the broken jambs of a hole the car's gone into)
+    const corner = (x, z) => {
+      const dx = x - vx0, dz = z - vz0, lx = dx * fx + dz * fz, lz = dx * rx + dz * rz;
+      if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) return;
+      const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
+      if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]);
+      else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
+    };
     for (const c of this.cand) {
       const n0 = contacts.length;
       if (c.b && c.b.broken) continue;
       if (c.k === 'poly') {
         const { P: Q, s, n } = c;
-        for (const [lx, lz] of samples) {
-          const [x, z] = toWorld(lx, lz);
+        for (let k = 0; k < 24; k += 2) {
+          const x = SW[k], z = SW[k + 1];
           if (!pointInRing(Q, s, n, x, z)) continue;
+          // (v1.2) in a hole knocked through the wall: the room behind it holds the car, not the outside wall
+          if (c.bd) { const pc = this.G.buildingDamage.pocket(c.bd, x, z); if (pc === FREE) continue; if (pc) { contacts.push([x, z, pc[0], pc[1], pc[2] + 0.01, pc[3] ? { back: pc[3] } : null]); continue; } }
           let best = 1e9, bx = 0, bz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
             const ax = Q[(s + j) * 2], az = Q[(s + j) * 2 + 1], ex = Q[(s + i) * 2] - ax, ez = Q[(s + i) * 2 + 1] - az, L2 = ex * ex + ez * ez || 1;
@@ -472,21 +613,15 @@ export class CarDynamics {
             if (d < best) { best = d; bx = px; bz = pz; }
           }
           const d = Math.sqrt(best) || 1e-4;
-          if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01]);
+          if (d < 2.5) contacts.push([x, z, (bx - x) / d, (bz - z) / d, d + 0.01, c]);
         }
-        // building corners poking into the car's sides
-        for (let i = 0; i < n; i++) {
-          const x = Q[(s + i) * 2], z = Q[(s + i) * 2 + 1], [lx, lz] = local(x, z);
-          if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) continue;
-          const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
-          if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]);
-          else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
-        }
+        for (let i = 0; i < n; i++) corner(Q[(s + i) * 2], Q[(s + i) * 2 + 1]);
+        if (c.bd) for (const b of c.bd) if (b.D > 0.35) for (let sg = -1; sg <= 1; sg += 2) corner(b.cx + b.tx * sg * b.hwIn, b.cz + b.tz * sg * b.hwIn);
       } else if (c.k === 'wall') {
         const { P: Q, s } = c, ax = Q[s * 2], az = Q[s * 2 + 1], ex = Q[s * 2 + 2] - ax, ez = Q[s * 2 + 3] - az, L2 = ex * ex + ez * ez || 1;
         const T = c.T || 0.16;
-        for (const [lx, lz] of samples) {
-          const [x, z] = toWorld(lx, lz);
+        for (let k = 0; k < 24; k += 2) {
+          const x = SW[k], z = SW[k + 1];
           let t = ((x - ax) * ex + (z - az) * ez) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
           const px = ax + ex * t, pz = az + ez * t, d = Math.hypot(x - px, z - pz);
           if (d < T) {
@@ -496,19 +631,15 @@ export class CarDynamics {
             contacts.push([x, z, nx0 * side, nz0 * side, T - sd]);
           }
         }
-        for (const [x, z] of [[ax, az], [ax + ex, az + ez]]) {
-          const [lx, lz] = local(x, z); if (Math.abs(lx) >= hl || Math.abs(lz) >= hw) continue;
-          const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
-          if (px < pz) contacts.push([x, z, -fx * Math.sign(lx), -fz * Math.sign(lx), px]); else contacts.push([x, z, -rx * Math.sign(lz), -rz * Math.sign(lz), pz]);
-        }
+        corner(ax, az); corner(ax + ex, az + ez);   // (the wall's two ends: the same test as a building's corners)
       } else {
         // post: circle against the car's box
-        const [lx, lz] = local(c.x, c.z);
+        const ddx = c.x - vx0, ddz = c.z - vz0, lx = ddx * fx + ddz * fz, lz = ddx * rx + ddz * rz;
         const qx = Math.max(-hl, Math.min(hl, lx)), qz = Math.max(-hw, Math.min(hw, lz));
         const dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
         if (d < c.r && d > 1e-4) {
           const nlx = -dx / d, nlz = -dz / d;     // push the car away from the post
-          const [x, z] = toWorld(qx, qz);
+          const x = vx0 + fx * qx + rx * qz, z = vz0 + fz * qx + rz * qz;
           contacts.push([x, z, fx * nlx + rx * nlz, fz * nlx + rz * nlz, c.r - d]);
         } else if (d <= 1e-4) {
           const px = hl - Math.abs(lx), pz = hw - Math.abs(lz);
@@ -519,19 +650,36 @@ export class CarDynamics {
     }
     // static contacts: resolve the deepest few
     contacts.sort((a, b) => b[4] - a[4]);
+    let broke = null;
     for (let i = 0; i < Math.min(4, contacts.length); i++) {
-      const [x, z, nx, nz, depth] = contacts[i];
+      const [x, z, nx, nz, depth, cc] = contacts[i];
+      if (broke && cc && (cc === broke || (cc.back && cc.back === broke.back))) continue;   // (the wall it's just gone through)
       const cvx = v.x + fx * cgx, cvz = v.z + fz * cgx;
       const r0x = x - cvx, r0z = z - cvz;
       const vn = this.pointVel(ph, r0x, r0z, nx, nz);
+      let pass = 0;
       if (vn < 0) {
-        const before = [ph.vx, ph.vz];
+        // (v1.2) hard enough into a building's wall, the wall gives (buildingDamage.js): a hole the shape of the hit, and
+        // at speed the car goes on through into the room behind, losing most of its speed to the bricks
+        // (v1.2.2) in a race too, for the player (the AI racers keep to the road); and a car that's gone into the room
+        // hard enough goes on through the house and out of its back wall
+        const raceMe = !!(this.G.racing?.race && v.player);
+        if (cc && -vn > BREACH_SPEED && this.G.buildingDamage && !(v.racer && this.G.racing?.race && !v.player)) {
+          if (cc.back) { const k = this.G.buildingDamage.punchOut(cc.back, v, -vn, raceMe ? 9 : 16); if (k > 0) { pass = raceMe ? Math.max(k, 0.7) : k; broke = cc; } }
+          else {
+            const r = this.G.buildingDamage.hit(v, x, z, -vn, nx, nz, cc);
+            if (r && r.pass > 0) { pass = raceMe ? Math.max(r.pass, 0.6) : r.pass; broke = cc; }
+          }
+        }
+        const bvx = ph.vx, bvz = ph.vz;
         // (a driven car glancing off a wall slides along it and keeps most of its speed; a square hit still stops it)
         const vt = byPlayer ? this.pointVel(ph, r0x, r0z, -nz, nx) : 0;
-        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn, byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
-        this.kick(v, ph.vx - before[0], ph.vz - before[1], fx, fz, rx, rz);
+        worst = Math.max(worst, this.impulseStatic(v, ph, P, r0x, r0z, nx, nz, vn * (1 - pass), pass ? 0 : byPlayer ? wallBounce(vn, vt) : 0.12, byPlayer ? wallFriction(vn, vt) * (this.G.racing?.race && v.player ? RACE_WALL : 1) : 0.35));
+        if (pass) this.events.push({ x, z, speed: -vn });
+        this.kick(v, ph.vx - bvx, ph.vz - bvz, fx, fz, rx, rz);
         if (-vn > 3) this.G.breakables?.crash(v, x, z, -vn, nx, nz, null);
       }
+      if (pass) continue;
       // grinding along: sparks from the contact
       if (i === 0 && this.G.breakables) { const tv = Math.abs(this.pointVel(ph, r0x, r0z, -nz, nx)); if (tv > 4) this.G.breakables.scrape(x, v.y || 0, z, ph.vx, ph.vz, tv); }
       v.x += nx * Math.min(depth, 0.5) * 0.85; v.z += nz * Math.min(depth, 0.5) * 0.85;
@@ -610,8 +758,12 @@ export class CarDynamics {
           this.kick(o, -(j * nx + jt * tx) / Po.m * 1.4, -(j * nz + jt * tz) / Po.m * 1.4, ofx, ofz, -ofz, ofx);
         }
         this.damage(v, P, cx, cz, j / P.m);
-        worst = Math.max(worst, -vn);
-        if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn });
+        // (v1.3.6) a scrambler bumped by another rider in a race (or by a car) stays on: the knock counts for less
+        // towards being thrown off (mxMotion.js mxImpact, from 6.5 m/s), so it takes a proper hit, about 12 m/s head
+        // on into a rival (9 into anything else), to come off; walls, trees and landings count in full
+        const bikeK = v.model === 'dirtbike' ? ((o.racer || o.player) && (v.racer || v.player) && this.G.racing?.race ? 0.55 : 0.75) : 1;
+        worst = Math.max(worst, -vn * bikeK);
+        if (-vn > 1) this.events.push({ x: cx, z: cz, speed: -vn, car: 1 });   // (car on car: playerVoice.js)
       }
       // separate: loose and parked cars share the correction by mass, moving traffic does not budge
       const share = this.loose.has(o) || (o.parked && !o.player) || pair ? pushShare : 1;
@@ -627,7 +779,7 @@ export class CarDynamics {
     const [x, z, nx, nz] = contacts[k];
     const r0x = x - (v.x + fx * cgx), r0z = z - (v.z + fz * cgx);
     const closing = -this.pointVel(ph, r0x, r0z, nx, nz);
-    if (!breaks(b, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race))) { if (closing > 4) this.G.breakables?.bump(b, closing); return; }
+    if (!breaks(b, v, closing, this.G.time || 0, !!(v.racer && this.G.racing?.race))) { if (closing > 4) this.G.breakables?.bump(b, closing, nx, nz); return; }
     contacts.length = n0;
     const loss = this.G.breakables.smash(b, v, x, z, nx, nz, closing);
     const rn = r0x * nz - r0z * nx, j = loss / (1 / P.m + rn * rn / P.Iz * 0.35);
@@ -647,7 +799,7 @@ export class CarDynamics {
     if (!this.events.length) return 0;
     let e = this.events[0]; for (const x of this.events) if (x.speed > e.speed) e = x;
     this.events.length = 0;
-    if (e.speed > 1.2) this.G.events.emit('impact', { speed: e.speed, x: e.x, z: e.z, v });
+    if (e.speed > 1.2) this.G.events.emit('impact', { speed: e.speed, x: e.x, z: e.z, v, car: !!e.car });
     return e.speed;
   }
   pointVel(ph, rx_, rz_, nx, nz) { return (ph.vx - ph.w * rz_) * nx + (ph.vz + ph.w * rx_) * nz; }
@@ -670,7 +822,7 @@ export class CarDynamics {
     const d = v.dmg || (v.dmg = [0, 0, 0, 0]);
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), dx = x - v.x, dz = z - v.z;
     const lx = dx * fx + dz * fz, lz = -dx * fz + dz * fx;
-    const amt = Math.min(0.45, (dv - 2.2) / 20);
+    const amt = Math.min(0.45, (dv - 2.2) / 20) * armourK(v);   // (armour plating takes some of it, carCustom.js)
     // (engine wear half what it was: a car takes twice the punishment before it smokes and goes up; none in a race)
     if (!(v.racer && this.G.racing?.race)) v.eng = Math.min(1.2, (v.eng || 0) + amt * (lx > P.L * 0.2 ? 0.25 : 0.08));
     const ex = Math.abs(lx) / (P.L / 2), ez = Math.abs(lz) / (P.W / 2);
@@ -683,31 +835,52 @@ export class CarDynamics {
   // ------------------------------------------------------------------ after the substeps: ground, pose, wheels
   finish(v, ph, P, dt) {
     const G = this.G, fx = Math.cos(v.heading), fz = Math.sin(v.heading), rx = -fz, rz = fx;
-    const a = P.wb / 2, w = P.W / 2 - 0.1, o = P.d.wx || 0;
+    const isBike = P.d.wheels === 2;
+    const a = Math.max(0.2, P.wb / 2);
+    const w = isBike ? 0.05 : Math.max(0.15, P.d.track ? P.d.track / 2 + 0.04 : P.W / 2 - 0.105);
+    const o = P.d.wx || 0;
     const cx = v.x + fx * o, cz = v.z + fz * o;
-    const sample=(x,z,ref)=>G.tiles.vehicleGround ? G.tiles.vehicleGround(x,z,ref) : G.tiles.ground(x,z,ref);
+    const sample=(x,z,ref)=>G.motocross?.heightAt(x,z) ?? (G.tiles.vehicleGround ? G.tiles.vehicleGround(x,z,ref) : G.tiles.ground(x,z,ref));
     const contact=(f,r)=>{
       // Predict this wheel's elevation from the previous pose: a ramp and a deck
       // can overlap in plan, so all four wheels must stay on the correct level.
-      const ref=v.y+(o+f)*Math.tan(v.pitch||0)+r*Math.tan(v.roll||0);
+      // In Euler(roll, -heading, pitch, 'YXZ'), +X is forward (+pitch raises +X) and
+      // +Z is right (rx,rz; +roll lowers +Z and raises -Z).
+      const ref=v.y+(o+f)*Math.tan(v.pitch||0)-r*Math.tan(v.roll||0);
       return sample(cx+fx*f+rx*r,cz+fz*f+rz*r,ref) ?? ref;
     };
-    const fl=contact(a,w),fr=contact(a,-w),rl=contact(-a,w),rr=contact(-a,-w);
-    const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),Math.max(0.2,a),Math.max(0.15,w),o);
+    const fl=contact(a,-w),fr=contact(a,w),rl=contact(-a,-w),rr=contact(-a,w);
+    const pose=wheelPose(fl,fr,rl,rr,sample(v.x,v.z,v.y),a,w,o);
     const ty=pose.y, y0=v.y;
     // (v0.61.4) Off the edge of a road, half on the grass, the pose was snapped to whatever the four wheels found
-    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (down by as
-    // much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the speed it was
-    // already going down at, a small step up is taken over a few frames rather than in one, and pitch and roll ease
-    // to the ground's.
-    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.3*sp*dt;
-    if(ty>=v.y){ const up=ty-v.y; v.y = up<0.025 || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.12, v.y+Math.max(0.012, up*Math.min(1,dt*16)))); ph.fallV=0; }
+    // each frame, so the car jolted and shook between the two levels. Now a slope is followed as before (up and
+    // down by as much as the speed and a steep grade explain), a bigger drop is fallen under gravity, carrying the
+    // speed it was already going down at, a small kerb step up is eased smoothly without sinking tyres on hills,
+    // and pitch and roll track the ground.
+    const sp=Math.hypot(ph.vx,ph.vz), follow=0.03+0.35*sp*dt;
+    let mxEv=null;
+    if(v.model==='dirtbike' && (v.player||v.racer) && !v.fallenBike) {
+      v.y=mxFlight(v,ty,pose.grade,sp,dt,{slope:pose.pitch,probe:(x,z)=>sample(x,z,v.y),jump:y=>G.motocross?.jumpAt?.(v.x,v.z,y)});
+      // (v1.3.5) touched down: the speed it rides away at (a landing on the ramp keeps it; flat, it's lost), a perfect
+      // one's push on top; the pitch it flew at brought back to the ground's (a flip's full turns taken off)
+      const m=v._mx; mxEv=m.ev;
+      if(mxEv?.type==='land'){
+        v.pitch=wrapPi(v.pitch||0);
+        if(mxEv.grade!=='crash'){const s=Math.hypot(ph.vx,ph.vz);if(s>0.1){const k=Math.min(mxEv.speed,s*1.25)/s;ph.vx*=k;ph.vz*=k;}if(mxEv.boost>0){m.push=mxEv.boost/0.7;m.pushT=0.7;}}
+        else{ph.vx*=.25;ph.vz*=.25;ph.w*=.25;}
+      }
+    }
+    else if(ty>=v.y){ const up=ty-v.y; v.y = up<=follow || up>0.6 ? ty : Math.min(ty, Math.max(ty-0.04, v.y+Math.max(follow, up*Math.min(1,dt*18)))); ph.fallV=0; }
     else if(v.y-ty<=follow && !(ph.fallV>0)){v.y=ty;ph.fallV=0;}
     else {ph.fallV=Math.min(25,Math.max(ph.fallV||0,ph.sinkV||0)+9.81*dt);v.y=Math.max(ty,v.y-ph.fallV*dt);if(v.y<=ty+1e-4)ph.fallV=0;}
     ph.sinkV=Math.max(0,(y0-v.y)/Math.max(1e-3,dt));
-    const k=Math.min(1,dt*12);
-    const pGoal=Math.max(-0.32,Math.min(0.32,pose.pitch)), rGoal=Math.max(-0.28,Math.min(0.28,pose.roll));
-    v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k; v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
+    const k=Math.min(1,dt*16);
+    const mxAir=v.model==='dirtbike' && v._mx?.air, pl=v.model==='dirtbike'?0.62:0.32;
+    const pGoal=Math.max(-pl,Math.min(pl,pose.pitch)), rGoal=isBike?0:Math.max(-0.28,Math.min(0.28,pose.roll));
+    // (v1.3.5) in the air the bike's pitch is the rider's (mxTricks.js: the stick, the throttle and brake, flips)
+    if(mxAir) v.pitch=v._mx.pitch; else v.pitch=(v.pitch??pGoal)+(pGoal-(v.pitch??pGoal))*k;
+    v.roll=(v.roll??rGoal)+(rGoal-(v.roll??rGoal))*k;
+    if(mxEv) G.mxFx?.event(v, mxEv);
     ph.groundGrade=(ph.groundGrade||0)+(Math.max(-0.2,Math.min(0.2,pose.grade))-(ph.groundGrade||0))*Math.min(1,dt*8);
     const u = ph.vx * fx + ph.vz * fz;
     v.sp = u; v.v = Math.abs(u);

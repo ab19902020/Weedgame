@@ -4,25 +4,43 @@
 // The building's own shell stays as the world draws it; the interior sits inside it, faces turned inwards, so
 // it can't be seen from outside and you see the street through its windows.
 import * as THREE from 'three/webgpu';
+import { atmScreenTex, atmSignTex, bankBandTex } from './atmScreen.js';
 import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
 import { doorParts, doorMeshes, DOOR_KIND } from './doorModel.js';
-import { buildInterior, setDaylight, loadFurniture } from './interiorMesh.js';
+import { buildInterior, buildInteriorSteps, setDaylight, loadFurniture } from './interiorMesh.js';
 import { HomeTV } from './homeTV.js';
 import { Restaurants } from './restaurants.js';
 import { PubGames } from './pubGames.js';
 import { Robbery } from './robbery.js';
+import { Banks } from './bank.js';
+import { BankJobs } from './bankJobs.js';
+import { Shopping } from './shopping.js';
+import { HomeLife } from './homeLife.js';
+import { IndoorHurt } from './indoorHurt.js';
+import { markGrowSites } from './growSites.js';
+// (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
+// site still copies and saves as it did)
+export function lazyPlan(s) {
+  Object.defineProperty(s, 'plan', {
+    configurable: true, enumerable: false,
+    get() { const p = makePlan(this); Object.defineProperty(this, 'plan', { value: p, writable: true, configurable: true, enumerable: false }); return p; },
+    set(v) { Object.defineProperty(this, 'plan', { value: v, writable: true, configurable: true, enumerable: false }); },
+  });
+}
 
 export const KIND_LABEL = { trap: 'Trap house', nice: 'House', terrace: 'Terraced house', semi: 'Semi-detached house', detached: 'Detached house', bungalow: 'Bungalow',
-  cottage: 'Cottage', warehouse: 'Warehouse', office: 'Offices', shop: 'Shop', pub: 'Pub', church: 'Church', mall: 'Shopping centre', food: 'Takeaway', gadget: 'TechZone' };
-export const KIND_COLOUR = { gadget: '#ff7a1a', trap: '#e5483b', nice: '#e8b33a', mall: '#8e5bd6', warehouse: '#5f7d95', office: '#2f8cff', shop: '#1fa37a', pub: '#b0703a', church: '#7c6bd1', food: '#f08a24' };
+  cottage: 'Cottage', warehouse: 'Warehouse', office: 'Offices', shop: 'Shop', pub: 'Pub', church: 'Church', mall: 'Shopping centre', food: 'Takeaway', gadget: 'TechZone',
+  hotel: 'Coastal hotel', restaurant: 'Seaside restaurant', bank: 'Bank' };
+export const KIND_COLOUR = { gadget: '#ff7a1a', trap: '#e5483b', nice: '#e8b33a', mall: '#8e5bd6', warehouse: '#5f7d95', office: '#2f8cff', shop: '#1fa37a', pub: '#b0703a', church: '#7c6bd1', food: '#f08a24',
+  hotel: '#00a8b5', restaurant: '#e85d4a', bank: '#d4a017' };
 const HOME = new Set(['terrace', 'semi', 'detached', 'bungalow', 'cottage']);
-const SHOWCASE = new Set(['shop', 'food', 'pub', 'gadget']);   // (their rooms show through their windows: showcase())
+const SHOWCASE = new Set(['shop', 'food', 'pub', 'gadget', 'restaurant', 'bank']);   // (their rooms show through their windows: showcase())
 
 export class Interiors {
   constructor(G) {
     this.G = G; this.homeTV=new HomeTV(this); this.sites = []; this.byId = new Map(); this.built = new Map();
-    this.prompt = null; this.ready = false;
+    this.prompt = null; this.ready = false; this._pendingExtra = [];
     this.group = new THREE.Group(); this.group.name = 'interiors'; G.scene.add(this.group);
     this.outside = new THREE.Group(); this.outside.name = 'interior doors'; G.scene.add(this.outside);
     this.near = new Map();          // id -> { group, ring } outside: door and marker for nearby sites
@@ -34,30 +52,53 @@ export class Interiors {
     this.ringGeo = new THREE.RingGeometry(0.55, 0.78, 40).rotateX(-Math.PI / 2);
     this.discGeo = new THREE.CircleGeometry(0.55, 32).rotateX(-Math.PI / 2);
     this.food = new Restaurants(G, this);
-    this.rob = G.robbery = new Robbery(G, this);   // the shopkeepers and their tills (robbery.js)
+    this.rob = G.robbery = new Robbery(G, this);
+    // (v0.93) what Cal can do: the bank's account and its jobs, buying in a shop, sleeping and the fridge at home
+    this.bankJobs = new BankJobs(G, this); this.shopping = new Shopping(G, this); this.home = new HomeLife(G, this);
+    this.banks = G.banks = new Banks(G, this);   // (v0.91) the banks' staff and customers (bank.js)   // the shopkeepers and their tills (robbery.js)
+    this.hurt = new IndoorHurt(G, this);   // (v1.4.6) the people in here can be shot (indoorHurt.js)
+    G.events?.on?.('gunfire', e => this.hurt.gunfire(e.x, e.z));
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
-    // (plus the story's own buildings, www/data/story/sites.json: the pub by Shepherd's Hill where Dez works, added in
-    // v0.60 without renumbering the picked sites)
     // the supplied furniture library, before the first room is built (a room built without it uses the hand-built pieces)
     fetch('interiors/furniture.json').then(r => r.ok ? r.json() : null).then(j => j && loadFurniture(j)).catch(() => {});
-    const story = fetch('data/story/sites.json').then(r => r.ok ? r.json() : { sites: [] }).then(j => j.sites || []).catch(() => []);
-    fetch('world/interiors.json').then(r => r.json()).then(async j => { const extra = await story; this.load(j.sites.concat(extra.filter(s => !j.sites.some(q => q.id === s.id)))); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
+    fetch('world/interiors.json').then(r => r.json()).then(j => { this.load(j.sites); G.fuel?.load(j.fuel || []); }).catch(e => console.warn('interiors', e));
+  }
+  _registerSite(s) {
+    if (this.byId.has(s.id)) return;
+    parodySite(s);   // a chain's real name becomes its parody (brandParody.js), before the plan or the title use it
+    // the plan is cheap (no meshes): it fixes the front door's place along the wall
+    if (s.kind === 'pub') s.food = 'pub';   // the bar's menu
+    if (s.kind === 'hotel') s.food = 'hotelbar';
+    if (s.kind === 'restaurant' && !s.food) s.food = 'seaside';
+    s.brothersHome=s.id===2 && s.district==='Woodley';
+    // (v1.2.8) the plan is made now for the few things the street needs from it (the front door's place and size, a
+    // bank's colours), and then let go: it's made again, the same (it's all from the site's seed), the first time
+    // anything needs the inside (lazyPlan). Before, all 337 plans were kept from the start, every room, wall and
+    // piece of furniture of every building: 380 thousand objects, a fifth of what the garbage collector had to walk
+    // through on every full collection
+    const plan = makePlan(s);
+    const dx = plan.site.doorX, out = (s.door.wall || 0) + 0.75;
+    s.front = { w: plan.frontW, top: plan.frontTop, brand: plan.bank?.brand, techUnit: !!plan.techUnit };
+    lazyPlan(s);
+    [s.dx, s.dz] = this.toWorld(s, dx, -out);           // where you stand to go in
+    [s.wx, s.wz] = this.toWorld(s, dx, -(s.door.wall || 0)); // the outside face of the front wall
+    s.title = this.title(s);
+    this.byId.set(s.id, s);
+    this.sites.push(s);
+  }
+  addSites(extra) {
+    if (!this.ready) { this._pendingExtra.push(...extra); return; }
+    for (const s of extra) this._registerSite(s);
+    this.G.events?.emit?.('interiors', { n: this.sites.length });
   }
   load(sites) {
-    for (const s of sites) {
-      parodySite(s);   // a chain's real name becomes its parody (brandParody.js), before the plan or the title use it
-      // the plan is cheap (no meshes): it fixes the front door's place along the wall
-      if (s.kind === 'pub') s.food = 'pub';   // the bar's menu
-      s.brothersHome=s.id===2 && s.district==='Woodley';
-      s.plan = makePlan(s);
-      const dx = s.plan.site.doorX, out = (s.door.wall || 0) + 0.75;
-      [s.dx, s.dz] = this.toWorld(s, dx, -out);           // where you stand to go in
-      [s.wx, s.wz] = this.toWorld(s, dx, -(s.door.wall || 0)); // the outside face of the front wall
-      s.title = this.title(s);
-      this.byId.set(s.id, s);
-    }
-    this.sites = sites; this.ready = true;
-    this.G.events?.emit?.('interiors', { n: sites.length });
+    this.sites = []; this.byId.clear();
+    markGrowSites(sites);   // (v1.6.6) thirty of the houses are cannabis grows (growSites.js), before their plans are made
+    for (const s of sites) this._registerSite(s);
+    for (const s of this._pendingExtra) this._registerSite(s);
+    this._pendingExtra.length = 0;
+    this.ready = true;
+    this.G.events?.emit?.('interiors', { n: this.sites.length });
   }
   title(s) {
     if(s.brothersHome)return "Brothers’ home, "+s.street;
@@ -65,6 +106,7 @@ export class Interiors {
     if (s.kind === 'nice') return `The nicer house, ${s.street}`;
     if (s.kind === 'mall') return 'The Oracle';
     if (s.kind === 'gadget') return `TechZone, ${s.town || s.district}`;
+    if (s.kind === 'hotel' || s.kind === 'restaurant' || s.kind === 'bank') return `${s.name}, ${s.district}`;
     if (s.kind === 'food') return s.name + (s.street && !/^A\d|^M\d/.test(s.street) ? ', ' + s.street : ', ' + s.district);
     if (s.name && !HOME.has(s.kind)) return s.name;
     return `${KIND_LABEL[s.kind] || 'Building'}${s.street ? ', ' + s.street : ''}`;
@@ -78,7 +120,10 @@ export class Interiors {
     if (b) { b.used = performance.now(); return b; }
     const g = this.G.tiles.ground(s.dx, s.dz);
     const floor0 = Math.max(s.base, g ?? s.base) + 0.12;
-    const group = buildInterior(s.plan);
+    // (v1.4.8) built ahead a piece a frame (prebuild), or here and now (walking in)
+    const J = this._job; let group;
+    if (J?.s === s) { this._job = null; if (J.group) group = J.group; else { let r; while (!(r = J.it.next()).done); group = r.value; } }
+    else group = buildInterior(s.plan);
     // the plan's frame: x along ax, up, y along ay (right-handed, so faces keep their facing)
     group.matrixAutoUpdate = false;
     group.matrix.set(s.ax[0], 0, s.ay[0], s.o[0], 0, 1, 0, floor0, s.ax[1], 0, s.ay[1], s.o[1], 0, 0, 0, 1);
@@ -94,9 +139,22 @@ export class Interiors {
     if (this.built.size > 4) { const old = [...this.built.values()].sort((p, q) => p.used - q.used)[0]; if (old !== b) this.drop(old); }
     return b;
   }
+  // (v1.4.8) a building's rooms built ahead, a few milliseconds a frame (update), for the shop windows (showcase):
+  // true once they're ready for ensure
+  prebuild(s) {
+    if (this._job?.s !== s) this._job = { s, it: buildInteriorSteps(s.plan), group: null };
+    return !!this._job.group;
+  }
+  stepJob(ms = 3) {
+    const J = this._job; if (!J || J.group) return;
+    const t0 = performance.now();
+    do { const r = J.it.next(); if (r.done) { J.group = r.value; this._showT = 0; return; } } while (performance.now() - t0 < ms);
+  }
   drop(b) { this.group.remove(b.group); b.group.traverse(o => o.geometry?.dispose()); this.built.delete(b.site.id); }
   // the built interior a brother is in (for walking and the camera), or null
   at(bro) {
+    if (bro?.inside === 'casino') { const C = this.G.casino?.at(bro); if (!C) this.G.casino?.eject(bro); return C; }   // (v1.6.3: Kiln & Crown, casino.js)
+    if (bro?.inside === 'sonning') { const E = this.G.estate?.at(bro); if (!E && this.G.estate?.ready) this.G.estate.eject(bro); return E; }   // (v1.6.8: Sonning House, sonning.js)
     if (!bro?.inside || !this.ready) return null;
     const s = this.byId.get(bro.inside);
     // (a save from another version might name a building he isn't standing in: then he's simply outside)
@@ -107,6 +165,7 @@ export class Interiors {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     if (!this.ready) return;
+    this.stepJob();
     const G = this.G, B = G.brothers, me = B.me;
     this.fadeStep(dt);
     const IN = this.at(me);
@@ -122,6 +181,7 @@ export class Interiors {
     }
     for (const b of show) {
       if (b.site.kind === 'shop') this.rob.update(dt, b, me);
+      else if (b.site.kind === 'bank') this.banks.update(dt, b, me);
       else if (b.site.kind === 'gadget') { this.G.techShop?.decorate(b); for (const a of this.G.techShop?.people(b) || []) a.t += dt; if (b.techDemo) b.techDemo.rotation.y += dt * 0.35; }
       else this.food.update(dt, b, me, true);
     }
@@ -135,32 +195,46 @@ export class Interiors {
     setDaylight(1 - (G.U?.night?.value ?? 0));
     this.prompt = null;
     if (!this.fade.dir && !B.vehicleOf(me) && !G.transit?.ride) {
-      if (IN) {
+      const story = G.episodes?.promptFor?.(me);   // (v1.7.5: the phone ringing, the boot: episodes.js)
+      if (story) this.prompt = story;
+      else if (IN) {
         const [lx, ly] = this.toLocal(IN.site, me.x, me.z), P = IN.plan;
-        if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = { text: 'Leave', act: 'leave', site: IN.site };
-        else if(me.y-IN.floor0<.9 && P.items.some(i=>i.type==='radio'&&Math.hypot(lx-i.x,ly-i.y)<1.45))this.prompt={text:'Use radio',act:'radio',site:IN.site};
+        if (IN.site.kind === 'casino' || IN.site.kind === 'estate') this.prompt = IN.prompt(me);
+        else if (Math.hypot(lx - P.exit.x, ly - P.exit.y) < 1.3 && me.y - IN.floor0 < 0.8) this.prompt = this.G.prison?.exitLocked?.(IN) ? { text: 'The door’s locked', act: 'none', site: IN.site } : { text: 'Leave', act: 'leave', site: IN.site };
+        else if(me.y-IN.floor0<.9 && P.items.some(i=>(i.type==='radio'||i.type==='jukebox')&&Math.hypot(lx-i.x,ly-i.y)<(i.type==='jukebox'?1.3:1.45)))this.prompt={text:P.items.some(i=>i.type==='jukebox')?'Jukebox':'Use radio',act:'radio',site:IN.site};
         else if(P.levels[0].rooms.some(r=>r.name==='living') && !this.homeTV.seated && me.y-IN.floor0<.9 && (()=>{const sofa=P.items.find(it=>it.type.startsWith('sofa'));return sofa && Math.hypot(lx-sofa.x,ly-sofa.y)<2.2;})())this.prompt={text:'Sit on sofa',act:'sit',site:IN.site};
-        else if (IN.site.kind === 'food' || IN.site.kind === 'pub') {
+        // (v1.4.6) shots fired in here: nobody's serving, selling or banking for a while
+        else if (IN.panic && G.time - IN.panic < 240 && !IN.site.prison && !HOME.has(IN.site.kind) && (IN.site.kind !== 'shop' || !this.rob.prompt(IN, me) || this.rob.prompt(IN, me).act !== 'rob')) this.prompt = { text: 'Nobody’s serving', act: 'none', site: IN.site };
+        else if (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel') {
           const till = this.food.tillAt(IN, me);
-          if (till != null) this.prompt = { text: IN.site.kind === 'pub' ? 'Buy a drink' : 'Order', act: 'order', site: IN.site, till };
+          if (till != null) this.prompt = { text: IN.site.kind === 'pub' || IN.site.kind === 'hotel' ? 'Buy a drink' : 'Order', act: 'order', site: IN.site, till };
           else for (const gm of IN.plan.games || []) if (Math.hypot(lx - gm.x, ly - gm.y) < 1.1) { this.prompt = { text: { darts: 'Play darts', pool: 'Play pool', fruit: 'Fruit machine' }[gm.type], act: 'game', site: IN.site, game: gm }; break; }
         }
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
+        else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
+        else if (IN.site.prison) { const pr = this.G.prison?.prompt(IN, me); if (pr) this.prompt = pr; }   // (v0.95: HMP Shinfield, prison.js)
+        else if (IN.site.grow && this.G.grow?.prompt(IN, me)) this.prompt = this.G.grow.prompt(IN, me);   // (v1.6.6: cut, bag up: growHouses.js)
+        else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
         else if (IN.site.kind === 'gadget' || IN.site.kind === 'mall') { const pr = this.G.techShop?.prompt(IN, me); if (pr) this.prompt = pr; }
       } else {
         let best = null, bd = 2.3;
         for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
-        if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
+        // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
+        const atm = G.estate?.promptFor?.(me) || G.grow?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
+        if (atm) this.prompt = { ...atm, d: 0 };
+        else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
-      // a story prompt (a mission marker's "Start mission", "Go inside" at Smudge's) comes first (story/story.js)
-      const sp = G.story?.prompt; if (sp) this.prompt = { text: sp.text, act: 'story', d: 0 };
     }
     // doors and markers outside the buildings near you
     if ((this._nearT = (this._nearT || 0) - dt) <= 0) { this._nearT = 0.5; this.refreshNear(me); }
     // the restaurant you're in: staff, your order; the menu closes when you walk off; the takeaway bag on the HUD
     if (IN && IN.site.kind === 'shop') this.rob.update(dt, IN, me); else if (this.rob.job) this.rob.job = null;
-    if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
+    if (IN && IN.site.kind === 'bank' && !show.includes(IN)) this.banks.update(dt, IN, me);
+    this.bankJobs.update(dt); this.shopping.counter.update();
+    if (IN?.site.prison) this.G.prison?.updateInside(dt, IN);
+    if (IN?.site.kind === 'casino' || IN?.site.kind === 'estate') IN.update(dt);
+    if (IN && (IN.site.kind === 'food' || IN.site.kind === 'pub' || IN.site.kind === 'restaurant' || IN.site.kind === 'hotel')) { this.food.update(dt, IN, me); if (this.food.panel && this.food.tillAt(IN, me) == null) this.food.close(); }
     else if (this.food.panel) this.food.close();
     if (this.food.order && !this.food.order.done && (!IN || IN.site !== this.food.order.site) && G.time > this.food.order.readyAt + 2) { const o = this.food.order; o.ready = true; this.food.takeAway(o); }
     this.food.hud();
@@ -172,6 +246,7 @@ export class Interiors {
       const k = 1 + 0.08 * Math.sin(t * 2.4 + id);
       n.ring.scale.set(k, 1, k); n.ring.visible = n.disc.visible = !IN;
     });
+    this.hurt.update(dt);   // (v1.4.6: after the places' own code: the hurt and the frightened)
   }
   // the people inside the place you're in (staff, diners), drawn with the street's crowd
   // the enterable shops, takeaways, pubs and TechZones near the camera outside whose real rooms show through their windows
@@ -200,19 +275,28 @@ export class Interiors {
         const inView = d < 10 || ((s.dx - c.x) * fwd.x + (s.dz - c.z) * fwd.z) / d > 0.35;
         if (builtOne || pace > 3.2 || !inView) continue;
         builtOne = true;
+        if (!this.prebuild(s)) continue;   // (v1.4.8: over the next few frames, then shown)
       }
       out.push(this.ensure(s));
     }
     return (this._show = out);
   }
+  peopleOf(b) {
+    const k = b.site.kind;
+    if (k === 'casino' || k === 'estate') return b.people();
+    if (b.site.grow) return this.G.grow?.people(b) || [];   // (v1.6.6: the one tending the plants)
+    return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
+  }
+  // (v1.4.8) made once a frame into the same list (it was read several times a frame, a new filtered array each time)
   get people() {
-    const k = b0 => b0.site.kind;
-    const of = b => k(b) === 'food' || k(b) === 'pub' ? this.food.people(b) : k(b) === 'shop' ? this.rob.people(b) : k(b) === 'gadget' || k(b) === 'mall' ? (this.G.techShop?.people(b) || []) : [];
+    const out = this._people ||= [], f = this.G.frame;
+    if (this._peopleF === f) return out;
+    this._peopleF = f; out.length = 0;
+    const add = b => { for (const a of this.peopleOf(b)) if (!a.gone) out.push(a); };   // (v1.4.6: not those who've run out of the door)
     const b = this.at(this.G.brothers.me);
-    if (b) return of(b);
-    // outside: the people in the rooms showing through the windows
-    const show = this._show || [];
-    return show.length === 0 ? [] : show.length === 1 ? of(show[0]) : of(show[0]).concat(of(show[1]));
+    if (b) add(b);
+    else for (const s of this._show || []) add(s);   // outside: the people in the rooms showing through the windows
+    return out;
   }
   refreshNear(me) {
     const R = 140;
@@ -233,7 +317,7 @@ export class Interiors {
     group.add(ring, disc);
     // the front door (doorModel.js: a proper door for the kind of building, the same one you see from inside), on
     // the front wall at the floor's height, with a step up to it from the pavement
-    const w = s.plan.frontW ? s.plan.frontW * 2 : 0.94, h = s.plan.frontTop || 2.05;
+    const w = s.front.w ? s.front.w * 2 : 0.94, h = s.front.top || 2.05;
     const g = this.G.tiles.ground(s.dx, s.dz), gy = g ?? s.base;
     const lift = Math.max(0.06, Math.min(0.6, Math.max(s.base, gy) + 0.12 - gy));
     const yaw = Math.atan2(-s.ay[0], -s.ay[1]);   // facing out (-ay)
@@ -243,6 +327,7 @@ export class Interiors {
     for (const m of doorMeshes(doorParts(DOOR_KIND(s), w, h, frontDoor(s) ?? 0x2a2d31, s.id))) door.add(m);
     this._stepGeo ??= new THREE.BoxGeometry(1, 1, 1); this._stepMat ??= new THREE.MeshStandardNodeMaterial({ color: 0x9a9690, roughness: 0.9 });
     const step = new THREE.Mesh(this._stepGeo, this._stepMat); step.scale.set(w + 0.4, lift, 0.45); step.position.set(0, lift / 2, 0.22); holder.add(step);
+    if (s.kind === 'bank') this.bankFront(s, holder, lift, h, w);
     holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     group.add(holder);
     this.outside.add(group);
@@ -252,12 +337,76 @@ export class Interiors {
     return n;
   }
 
+  // (v0.91) a bank's frontage: the lit fascia over the doors with its name and emblem in the bank's colours, a hanging
+  // blade sign, and a cash machine in the wall beside the doors
+  bankFront(s, holder, lift, h, w) {
+    const brand = s.front.brand ?? 0x1f4e79, hex = '#' + brand.toString(16).padStart(6, '0');
+    const key = 'bankfascia:' + s.id; this._tex ||= new Map();
+    let tex = this._tex.get(key);
+    if (!tex && typeof document !== 'undefined') {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = hex; g.fillRect(0, 0, 1024, 128); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 0, 1024, 10); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 118, 1024, 10);
+      // the emblem: a stylised column-and-pediment in a ring
+      g.strokeStyle = '#f5e7b8'; g.lineWidth = 6; g.beginPath(); g.arc(80, 64, 42, 0, 7); g.stroke();
+      g.fillStyle = '#f5e7b8'; g.beginPath(); g.moveTo(52, 52); g.lineTo(80, 34); g.lineTo(108, 52); g.fill(); for (const x of [58, 74, 90]) g.fillRect(x, 56, 10, 30); g.fillRect(52, 88, 56, 6);
+      g.fillStyle = '#ffffff'; g.font = '700 64px Georgia, "Times New Roman", serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText((s.name || 'Bank').toUpperCase(), 150, 68, 850);
+      tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; this._tex.set(key, tex);
+    }
+    const fw = Math.min(Math.max(4, s.W - 1.2), 8.5), fy = lift + h + 0.55;
+    const box = (sx, sy, sz, x, y, z, m) => { const o = new THREE.Mesh(this._stepGeo, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); holder.add(o); return o; };
+    this._bankMats ||= { frame: new THREE.MeshStandardNodeMaterial({ color: 0x1c1f24, roughness: 0.4, metalness: 0.6 }), steel: new THREE.MeshStandardNodeMaterial({ color: 0x8a9096, roughness: 0.3, metalness: 0.8 }) };
+    const M = this._bankMats;
+    box(fw + 0.16, 0.9, 0.16, 0, fy, 0.08, M.frame);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(fw, 0.76), new THREE.MeshBasicNodeMaterial({ map: tex || null, color: tex ? 0xffffff : brand }));
+    face.position.set(0, fy, 0.165); holder.add(face);
+    // the blade sign, out over the pavement at the fascia's end
+    const bx = fw / 2 + 0.2; box(0.06, 0.06, 0.9, bx, fy + 0.3, 0.45, M.frame);
+    const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.62), new THREE.MeshBasicNodeMaterial({ map: tex || null, color: tex ? 0xffffff : brand, side: THREE.DoubleSide }));
+    if (tex) { blade.material.map = tex.clone(); blade.material.map.repeat.set(0.14, 1); blade.material.map.needsUpdate = true; }
+    blade.rotation.y = Math.PI / 2; blade.position.set(bx, fy - 0.12, 0.62); holder.add(blade);
+    // (v0.95) the grand front: a stone cornice with dentils over the fascia, brass lanterns hung from its ends, a stone
+    // threshold, a warm light washing down from under the fascia
+    const BM = this._bankMats; BM.stone ||= new THREE.MeshStandardNodeMaterial({ color: 0xe4dccb, roughness: 0.72 });
+    BM.brass ||= new THREE.MeshStandardNodeMaterial({ color: 0xb8913a, roughness: 0.28, metalness: 0.9 });
+    BM.lamp ||= new THREE.MeshBasicNodeMaterial({ color: 0xffe2a8 }); BM.led ||= new THREE.MeshBasicNodeMaterial({ color: 0xfff6e2 });
+    const px = w / 2 + 0.42;
+    // brass lanterns hung from either end of the fascia on short chains, lit
+    for (const sx of [-1, 1]) {
+      const lx = sx * (fw / 2 - 0.25), ly = fy - 0.78;
+      box(0.03, 0.3, 0.03, lx, ly + 0.28, 0.42, BM.brass); box(0.05, 0.03, 0.3, lx, fy - 0.42, 0.3, BM.brass);
+      box(0.26, 0.05, 0.26, lx, ly + 0.15, 0.42, BM.brass); box(0.2, 0.26, 0.2, lx, ly - 0.02, 0.42, BM.lamp); box(0.24, 0.04, 0.24, lx, ly - 0.17, 0.42, BM.brass);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.025, 0.28, 0.025, lx + dx * 0.105, ly - 0.02, 0.42 + dz * 0.105, BM.brass);
+    }
+    box(fw + 0.6, 0.14, 0.34, 0, fy + 0.52, 0.17, BM.stone); box(fw + 0.4, 0.06, 0.26, 0, fy + 0.62, 0.13, BM.stone);
+    for (let x = -fw / 2 - 0.2; x <= fw / 2 + 0.2; x += 0.3) box(0.12, 0.08, 0.08, x, fy + 0.41, 0.3, BM.stone);    // (dentils)
+    if (lift < 0.06) box(w + 1.5, 0.05, 0.7, 0, 0.025, 0.35, BM.stone);                                              // the threshold (or the step, raised)
+    box(fw - 0.3, 0.025, 0.05, 0, fy - 0.47, 0.2, BM.led);                                                          // the light under the fascia
+    // the window band: the bank's colour and what it does, on the glass across the window beside the doors
+    const bandTex = bankBandTex(brand), bx0 = -fw / 2 + 0.2, bx1 = -px - 0.4;
+    if (bandTex && bx1 - bx0 > 0.8) { const band = new THREE.Mesh(new THREE.PlaneGeometry(bx1 - bx0, 0.3), new THREE.MeshBasicNodeMaterial({ map: bandTex })); band.position.set((bx0 + bx1) / 2, lift + 1.1, 0.03); holder.add(band); }
+    // the cash machine in the wall beside the doors: a steel fascia, the bank's colour over it with a lit sign, the
+    // screen (lit, the bank's welcome), the keypad, the card slot and the cash slot, a canopy light over it
+    const ax = Math.min(Math.max(w / 2 + 1.25, px + 0.85), s.W / 2 - 0.6);
+    box(0.84, 1.35, 0.12, ax, lift + 1.08, 0.06, M.steel);
+    box(0.84, 0.2, 0.15, ax, lift + 1.66, 0.075, new THREE.MeshStandardNodeMaterial({ color: brand, roughness: 0.5 }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.16), new THREE.MeshBasicNodeMaterial({ map: atmSignTex() || null, color: atmSignTex() ? 0xffffff : 0x2fb86a })); sign.position.set(ax, lift + 1.66, 0.152); holder.add(sign);
+    box(0.84, 0.03, 0.3, ax, lift + 1.78, 0.15, M.frame); box(0.7, 0.012, 0.04, ax, lift + 1.763, 0.27, BM.led);
+    const st = atmScreenTex(brand, s.name), scr = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicNodeMaterial({ map: st || null, color: st ? 0xffffff : 0x3a7ac8 }));
+    box(0.48, 0.38, 0.03, ax, lift + 1.3, 0.125, M.frame); scr.position.set(ax, lift + 1.3, 0.142); holder.add(scr);
+    box(0.4, 0.05, 0.16, ax, lift + 1.04, 0.15, M.frame);                                                      // the shelf
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) box(0.045, 0.03, 0.012, ax - 0.06 + k * 0.06, lift + 1.065, 0.17 + r * 0.035, M.steel);   // the keypad
+    box(0.14, 0.03, 0.02, ax + 0.26, lift + 1.2, 0.13, M.frame); box(0.1, 0.008, 0.005, ax + 0.26, lift + 1.2, 0.141, BM.lamp);   // the card slot, lit
+    box(0.3, 0.04, 0.02, ax, lift + 0.86, 0.13, M.frame);                                                       // the cash slot
+  }
   // ---------------------------------------------------------------- going in and coming out
   use() {
     const p = this.prompt; if (!p || this.fade.dir) return false;
     if (p.act === 'none') return false;
-    if (p.act === 'story') return !!this.G.story?.use();
+    if (p.act === 'casino') { this.G.casino.play(p.st); return true; }
+    if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
+    if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
+    if (this.G.episodes?.act?.(p) || this.G.estate?.act?.(p) || this.G.grow?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;
@@ -270,12 +419,12 @@ export class Interiors {
     const inRect = (x, z, r) => { const [lx, ly] = this.toLocal(s, x, z); return lx > -r && lx < s.W + r && ly > -r && ly < s.D + r; };
     for (const t of T.tiles.values()) {
       if (Math.abs(t.data.ox + 128 - cx) > 128 + R0 || Math.abs(t.data.oz + 128 - cz) > 128 + R0) continue;
-      if (t.treeMesh && t.trees) t.trees.forEach(([x, z, H], i) => { if (!inRect(x, z, H * 0.42)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { im.getMatrixAt(i, m); hidden.push([im, i, m.clone()]); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
-      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!inRect(t.bushPos[q], t.bushPos[q + 1], t.bushPos[q + 2])) continue; const i = t.bushPos[q + 3]; t.bushMesh.getMatrixAt(i, m); hidden.push([t.bushMesh, i, m.clone()]); t.bushMesh.setMatrixAt(i, zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
+      if (t.treeMesh && t.trees) t.trees.forEach(([x, z, H], i) => { if (!inRect(x, z, H * 0.42)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { im.getMatrixAt(i, m); hidden.push([im, i, m.clone(), t]); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
+      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!inRect(t.bushPos[q], t.bushPos[q + 1], t.bushPos[q + 2])) continue; const i = t.bushPos[q + 3]; t.bushMesh.getMatrixAt(i, m); hidden.push([t.bushMesh, i, m.clone(), t]); t.bushMesh.setMatrixAt(i, zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
     }
     this.hidden = hidden;
   }
-  showVeg() { for (const [im, i, m] of this.hidden || []) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } this.hidden = []; }
+  showVeg() { for (const [im, i, m, t] of this.hidden || []) { if (t && t.treeMesh?.crowns !== im && t.treeMesh?.trunks !== im && t.bushMesh !== im) continue; im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } this.hidden = []; }   // (v1.4.8: not into a tile gone since: its meshes are another tile's now, tiles.js takeInstances)
   enter(s) {
     const G = this.G, B = G.brothers, me = B.me;
     G.audio?.play?.('Car_Door_Close', s.dx, me.y, s.dz, 0.25);

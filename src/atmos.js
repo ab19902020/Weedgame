@@ -3,7 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { lampsOf } from './carLights.js';
 import { Fn, float, vec2, vec3, vec4, attribute, positionLocal, texture, mix, fract, step, max, min, sin, cos, abs, cameraPosition, floor, normalize, cross, length, smoothstep, uv, uniform, varyingProperty } from 'three/tsl';
-import { U, coverData, coverTex, COVER_N, lightData, lightTex, LIGHT_N, LIGHT_RES, lightPos, lightCol, NL } from './env.js';
+import { bakeContactAO } from './contactAO.js';
+import { U, coverData, coverTex, aoData, aoTex, COVER_N, lightData, lightTex, LIGHT_N, LIGHT_RES, lightPos, lightCol, NL } from './env.js';
 
 const DROPS = 9000, BOX = 36, HGT = 22, SPLASHES = 700, SPLASH_BOX = 22, FLAKES = 10000, SBOX = 26, SHGT = 14;
 const splashAt = uniform(new THREE.Vector3(0, -1000, 0));   // the active brother's ground point
@@ -130,6 +131,8 @@ export class Atmos {
     this.lightsDirty = true;
     G.tiles.listeners.push((ev, t) => { this._coverDirty = true; this.lightsDirty = true; });
   }
+  // (v1.0) the contact AO again from the shelter raster there is (the lab's switch)
+  rebakeAO() { if (this.G.lab?.vao !== false) bakeContactAO(coverData, COVER_N, aoData); else aoData.fill(255); aoTex.needsUpdate = true; }
   // rebuild the shelter raster (1 m texels, 256 m window) when we move far enough
   // Rain-shelter raster (1 m cells around the player). Rebuilt when the player crosses into a new 32 m
   // cell, by scanline-filling building footprints into a back buffer a few milliseconds per frame; the
@@ -141,13 +144,14 @@ export class Atmos {
     // Visibility thresholds are ordered, so only submit instances the rain shader can show.
     const rain = Math.min(1,Math.max(0,U.rain.value));
     // (fewer drops and flakes on the lighter graphics settings: the same look, a fraction of the overdraw)
-    const k = this.G.quality === 'low' ? 0.45 : this.G.quality === 'medium' ? 0.75 : 1;
+    const k = this.G.quality === 'low' ? 0.45 : this.G.quality === 'medium' ? 0.75 : this.G.quality === 'balanced' ? 0.85 : 1;
     this.rain.geometry.instanceCount = Math.ceil(rain*DROPS*k);
     this.splash.geometry.instanceCount = Math.ceil(rain*SPLASHES*k);
     const snow = Math.min(1, Math.max(0, U.snow.value));
     this.snow.visible = snow > 0.005; this.snow.geometry.instanceCount = Math.ceil(snow * FLAKES * k);
     // Skip expensive building-footprint scanline rasterization + GPU upload when completely dry
-    if (rain <= 0.005 && snow <= 0.005) { this._coverDirty = true; return; }
+    // (v1.0: unless contact AO is on, which is baked from it: then it's kept up dry or wet, a few ms a frame while it's built)
+    if (rain <= 0.005 && snow <= 0.005 && this.G.lab?.vao === false) { this._coverDirty = true; return; }
     const ox = Math.floor(x / 32) * 32 - COVER_N / 2, oz = Math.floor(z / 32) * 32 - COVER_N / 2;
     const moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
     if ((moved && (!this._cov || this._cov.ox !== ox || this._cov.oz !== oz)) || (this._coverDirty && !this._cov)) {
@@ -190,6 +194,9 @@ export class Atmos {
     coverData.set(buf);
     this.coverAt = { x: cx0, z: cz0 };
     coverTex.needsUpdate = true;
+    // (v1.0) and the contact AO from it (a millisecond or two, once per rebuild); the lab's switch off: open sky everywhere
+    if (this.G.lab?.vao !== false) bakeContactAO(buf, COVER_N, aoData); else aoData.fill(255);
+    aoTex.needsUpdate = true;
     U.coverOrigin.value.set(cx0, cz0);
     this._cov = null;
   }
@@ -237,9 +244,11 @@ export class Atmos {
   // nearest bright lights (lamp heads, vehicle lights, signal lamps) for wet reflections
   updateNearLights(cam) {
     const G = this.G;
-    // Wet specular light list is only used on wet roads or near fires — zero CPU/GC cost when dry!
     const hasFire = !!(G.fireFx && G.fireFx.near.length);
-    if (U.wet.value < 0.015 && !hasFire) {
+    const night = U.night.value, wet = U.wet.value;
+    // Wet ground reflections only run on meaningfully wet roads after dusk, or near active fires — 0 GPU cost in dry/daytime!
+    if ((wet < 0.14 || night < 0.15) && !hasFire) {
+      U.wetLightN.value = 0;
       if (this._nearActive) {
         this._nearActive = false;
         for (let i = 0; i < NL; i++) lightPos.array[i].set(0, -1000, 0, 0);
@@ -247,36 +256,42 @@ export class Atmos {
       return;
     }
     this._nearTick = (this._nearTick || 0) + 1;
-    if (G.racing?.race?.state === 'racing' && (this._nearTick & 1)) return;
     this._nearActive = true;
+    const maxLights = Math.min(NL, G.quality === 'low' ? 3 : G.quality === 'medium' ? 5 : G.quality === 'balanced' ? 6 : 8);
     const list = this._nearList || (this._nearList = []); list.length = 0;
-    const night = U.night.value;
-    if (night > 0.2) {
-      for (const t of G.tiles.tiles.values()) if (t.lamps && Math.abs(t.data.ox+128-cam.x)<249 && Math.abs(t.data.oz+128-cam.z)<249) for (const L of t.lamps) {
+    const wetNight = Math.min(1, wet * 1.1) * night;
+    if (wetNight > 0.08) {
+      for (const t of G.tiles.tiles.values()) if (t.lamps && Math.abs(t.data.ox+128-cam.x)<190 && Math.abs(t.data.oz+128-cam.z)<190) for (const L of t.lamps) {
         if (L.dead) continue;
         const [x, y, z] = L;
-        const d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 120 * 120) list.push([x, y, z, 1.4 * night, 1, 0.75, 0.45, d2]);
+        const d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 85 * 85) list.push([x, y, z, 0.62 * wetNight, 1, 0.78, 0.48, d2]);
       }
-    }
-    for (const v of G.traffic.list) {
-      if (!v.lights && !v.brake && !v.siren) continue;
-      const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 110 * 110) continue;
-      const c = Math.cos(v.heading), s = Math.sin(v.heading), Lp = lampsOf(v.model, v.def), y0 = v.y || 0;
-      // (each lamp its own streak in the wet road: a pair of headlights, a pair of tail lights; carLights.js positions)
-      for (const sd of Lp.single ? [0] : [-1, 1]) {
-        if (v.lights) list.push([v.x + c * Lp.fx + s * sd * Lp.fz, y0 + Lp.fy, v.z + s * Lp.fx - c * sd * Lp.fz, 1.1, 1, 0.95, 0.85, d2 - 1]);
-        if (v.lights || v.brake) list.push([v.x + c * Lp.rx + s * sd * Lp.rz, y0 + Lp.ry, v.z + s * Lp.rx - c * sd * Lp.rz, v.brake ? 0.8 : 0.3, 1, 0.08, 0.04, d2]);
+      for (const v of G.traffic.list) {
+        if (!v.lights && !v.brake && !v.siren) continue;
+        const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2; if (d2 > 75 * 75) continue;
+        const c = Math.cos(v.heading), s = Math.sin(v.heading), Lp = lampsOf(v.model, v.def), y0 = v.y || 0;
+        // One merged front/rear reflection source per car (instead of 4 separate slots) keeps wet roads clean & fast
+        if (v.lights) list.push([v.x + c * Lp.fx, y0 + Lp.fy, v.z + s * Lp.fx, 0.52 * wetNight, 1, 0.95, 0.85, d2 - 1]);
+        if (v.lights || v.brake) list.push([v.x + c * Lp.rx, y0 + Lp.ry, v.z + s * Lp.rx, (v.brake ? 0.34 : 0.14) * wetNight, 1, 0.09, 0.05, d2]);
+        if (v.siren) list.push([v.x, v.y + v.def.H + 0.1, v.z, (Math.floor(U.t.value * 2.6) % 2) * 1.1 * wetNight, 0.12, 0.35, 1, d2 - 2]);
       }
-      if (v.siren) list.push([v.x, v.y + v.def.H + 0.1, v.z, (Math.floor(U.t.value * 2.6) % 2) * 2.5, 0.1, 0.3, 1, d2 - 2]);
+      G.signalRenderer.nearLights(cam, list, 24, wetNight);
     }
-    G.signalRenderer.nearLights(cam, list, 40);
     // fires and explosion flashes (fireFx.js): always in the wet road, ahead of the lamps
-    if (G.fireFx) for (const l of G.fireFx.near) list.push([l[0], l[1], l[2], Math.min(6, l[6] * 0.8), l[3], l[4], l[5], -1]);
+    if (G.fireFx) for (const l of G.fireFx.near) list.push([l[0], l[1], l[2], Math.min(4.0, l[6] * 0.6), l[3], l[4], l[5], -1]);
+    // (v0.98) the lights that had a slot last time keep it unless another is clearly nearer: picked afresh every frame,
+    // a lamp's reflection blinked in and out as passing cars took and gave back its slot
+    const was = this._nearKeys || (this._nearKeys = new Set()), key = l => Math.round(l[0] * 2) + ',' + Math.round(l[2] * 2);
+    for (const l of list) if (l[7] >= 0 && was.has(key(l))) l[7] *= 0.55;
     list.sort((a, b) => a[7] - b[7]);
-    for (let i = 0; i < NL; i++) {
+    const active = Math.min(list.length, maxLights);
+    was.clear(); for (let i = 0; i < active; i++) if (list[i][4] !== 0.12) was.add(key(list[i]));
+    U.wetLightN.value = active;
+    for (let i = 0; i < active; i++) {
       const l = list[i];
-      if (l) { lightPos.array[i].set(l[0], l[1], l[2], l[3]); lightCol.array[i].set(l[4], l[5], l[6], 1); }
-      else { lightPos.array[i].set(0, -1000, 0, 0); }
+      lightPos.array[i].set(l[0], l[1], l[2], l[3]);
+      lightCol.array[i].set(l[4], l[5], l[6], 1);
     }
+    for (let i = active; i < NL; i++) lightPos.array[i].set(0, -1000, 0, 0);
   }
 }

@@ -24,8 +24,27 @@ AT, SW = 2048, 8
 FRONT = {'-y': (0.0, -1.0), '+y': (0.0, 1.0), '-x': (-1.0, 0.0), '+x': (1.0, 0.0)}
 
 
-def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)'):
+def key_paint(img, lo, hi, key, keep=None):
+    """(v1.3.3) a textured car whose paint has no hue of its own (black, silver): its paint's texels, the near-grey
+    ones between luminances lo and hi, turned to a key colour (keeping their light and shade as a brightness ratio),
+    so vehicles.js's hue mask (def.hueMask, with the key as the car's paint reference) repaints just those."""
+    a = np.asarray(img, dtype=np.float64) / 255; lum = a @ np.array([0.2126, 0.7152, 0.0722]); sat = a.max(2) - a.min(2)
+    ss = lambda e0, e1, x: np.clip((x - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / (e1 - e0), 0, 1))
+    w = ss(lo - 0.03, lo + 0.02, lum) * (1 - ss(hi - 0.02, hi + 0.03, lum)) * (1 - ss(0.06, 0.12, sat))
+    if keep is not None: w = w * (1 - keep)   # (v1.3.6: the windows, meshycars_blender.py find_glass, aren't paint)
+    w = (w > 0.5).astype(np.float64)   # (hard edged: a half-keyed texel keeps a tint of the key the respray then misses)
+    ml = lum[w > 0.5].mean()
+    kc = np.array(key)[None, None, :] * np.clip(lum / ml, 0.45, 1.7)[:, :, None]
+    out = a * (1 - w[:, :, None]) + kc * w[:, :, None]
+    return Image.fromarray(np.clip(np.round(out * 255), 0, 255).astype(np.uint8))
+
+
+def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)', KEYS=None, SUB=None):
+    # (KEYS, v1.3.3: per textured car, (lo, hi, key) for key_paint, or (None, None, ref): a car whose paint has a hue
+    # of its own, ref its paint colour)
+    KEYS = KEYS or {}
     atlas = Image.new('RGB', (AT, AT), (20, 20, 22))
+    slots = [(1024, 0), (0, 1024), (1024, 1024)]   # (a textured car's texture in a quarter of its own: the swatches take the first)
     swatches = {}
 
     def swatch(rgb):
@@ -77,8 +96,13 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
         Nl = Nl.reshape(-1, 3, 3); bad = (Nl * fn[:, None, :]).sum(2) < 0; Nl[bad] *= -1; Nl = Nl.reshape(-1, 3)
         if cfg.get('textured'):
             img = Image.open(os.path.join(SRC, cfg['textured'])).convert('RGB').resize((1024, 1024), Image.LANCZOS)
-            atlas.paste(img, (1024, 0))
-            uv = np.c_[(1024 + np.clip(UVb[:, 0] % 1.0, 0.001, 0.999) * 1024) / AT, (np.clip(1 - UVb[:, 1] % 1.0, 0.001, 0.999) * 1024) / AT]
+            if name in KEYS:
+                lo_, hi_, key = KEYS[name]; cfg['paint'] = list(key)
+                keep = np.asarray(Image.open(os.path.join(SRC, cfg['glass'])).convert('L').resize((1024, 1024), Image.NEAREST), dtype=np.float64) / 255 if cfg.get('glass') else None
+                if lo_ is not None: img = key_paint(img, lo_, hi_, key, keep)
+            sx, sy = slots.pop(0)
+            atlas.paste(img, (sx, sy))
+            uv = np.c_[(sx + np.clip(UVb[:, 0] % 1.0, 0.001, 0.999) * 1024) / AT, (sy + np.clip(1 - UVb[:, 1] % 1.0, 0.001, 0.999) * 1024) / AT]
         else:
             uv = np.zeros((len(Pl), 2))
             for i in range(0, len(Pl), 3):
@@ -86,7 +110,8 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
                 if c[0] < 0: c = WHITE_LAMP if Pl[i:i + 3, 0].mean() > 0 else RED_LAMP
                 uv[i:i + 3] = swatch(c)
         # merge corners that are the same vertex
-        key = np.c_[np.round(Pl * 2000), np.round(Nl * 60), np.round(uv * 8000)].astype(np.int64)
+        # (and of the same part: a corner shared by a paint and a trim triangle would blend the part across both)
+        key = np.c_[np.round(Pl * 2000), np.round(Nl * 60), np.round(uv * 8000), T].astype(np.int64)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         inv = inv.reshape(-1)
         Pv, Nv, UVv, Tv = Pl[first], Nl[first], uv[first], T[first]
@@ -110,7 +135,8 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
     open(os.path.join(OUT, SET + '.bin'), 'wb').write(data)
     json.dump(dict(source=SOURCE,
                    vertices=int(vbase), indices=int(ibase), layout=layout, cars=meta), open(os.path.join(OUT, SET + '.json'), 'w'), indent=1)
-    atlas.save(os.path.join(OUT, SET + '.jpg'), quality=86, optimize=True)
+    # (SUB 0, v1.3.6: colour kept at full resolution, so a key colour's edge, the Meshy cars' glass, stays sharp)
+    atlas.save(os.path.join(OUT, SET + '.jpg'), quality=86, optimize=True, **({} if SUB is None else dict(subsampling=SUB)))
     print('wrote', len(data) // 1024, 'KB +', os.path.getsize(os.path.join(OUT, SET + '.jpg')) // 1024, 'KB atlas,', len(swatches), 'swatches')
 
 

@@ -1,26 +1,26 @@
 {
  "source": "Supplied by the project owner: Porsche, Audi TT RS, Maserati GranTurismo, Jaguar XKR GT2, Mercedes-Benz G-Class (see docs/SOURCES.md)",
- "vertices": 58841,
+ "vertices": 58819,
  "indices": 180033,
  "layout": {
   "position": {
    "offset": 0,
-   "bytes": 706092
+   "bytes": 705828
   },
   "normal": {
-   "offset": 706092,
-   "bytes": 235364
+   "offset": 705828,
+   "bytes": 235276
   },
   "uv": {
-   "offset": 941456,
-   "bytes": 235364
+   "offset": 941104,
+   "bytes": 235276
   },
   "part": {
-   "offset": 1176820,
-   "bytes": 58841
+   "offset": 1176380,
+   "bytes": 58819
   },
   "index": {
-   "offset": 1235664,
+   "offset": 1235200,
    "bytes": 360066
   }
  },
@@ -84,7 +84,7 @@
    ],
    "full": true,
    "vStart": 18174,
-   "vCount": 24571,
+   "vCount": 24549,
    "iStart": 75003,
    "iCount": 62157
   },
@@ -104,7 +104,7 @@
     0.16
    ],
    "full": true,
-   "vStart": 42745,
+   "vStart": 42723,
    "vCount": 15152,
    "iStart": 137160,
    "iCount": 39291
@@ -125,7 +125,7 @@
     0.5
    ],
    "full": true,
-   "vStart": 57897,
+   "vStart": 57875,
    "vCount": 944,
    "iStart": 176451,
    "iCount": 3582

@@ -1,0 +1,14 @@
+{
+ "id": "cal155_slide_stumble",
+ "kind": "animation",
+ "action_id": 519,
+ "name": "Sliding Stumble",
+ "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24b6c-790c-7725-9549-3c32312f5de1"
+  }
+ ],
+ "finished": "2026-12-06T12:55:48Z"
+}

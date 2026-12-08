@@ -3,15 +3,15 @@
 // and skid on the ground, then lie there for a while and shrink away. Ring buffers: the oldest piece is
 // reused when the pool is full, so a big pile-up can never grow the cost.
 import * as THREE from 'three/webgpu';
-import { vec3 } from 'three/tsl';
+import { vec3, float, abs, max, min, smoothstep, positionLocal, fract, sin, dot, floor } from 'three/tsl';
 
-const MAX = 900, MAXS = 260;
+const MAX = 1500, MAXS = 260;
 // per kind: size range (x, y, z in metres), drag, bounce, lifetime on the ground (s), colour (linear)
 const KINDS = {
   glass: { s: [0.045, 0.014, 0.05], v: 0.6, drag: 0.4, bounce: 0.35, life: 18, col: [0.62, 0.72, 0.78] },
   chip: { s: [0.11, 0.01, 0.08], v: 0.8, drag: 0.6, bounce: 0.3, life: 25, col: [0.02, 0.02, 0.022] },
-  brick: { s: [0.2, 0.065, 0.1], v: 0.35, drag: 0.05, bounce: 0.18, life: 60, col: [0.36, 0.13, 0.08] },
-  rubble: { s: [0.09, 0.06, 0.08], v: 0.7, drag: 0.08, bounce: 0.2, life: 50, col: [0.3, 0.28, 0.26] },
+  brick: { s: [0.2, 0.065, 0.1], v: 0.35, drag: 0.05, bounce: 0.18, life: 200, col: [0.36, 0.13, 0.08] },
+  rubble: { s: [0.09, 0.06, 0.08], v: 0.7, drag: 0.08, bounce: 0.2, life: 160, col: [0.3, 0.28, 0.26] },
   grit: { s: [0.028, 0.02, 0.024], v: 0.6, drag: 0.15, bounce: 0.2, life: 14, col: [0.3, 0.28, 0.26] },        // a bullet's chips of brick and tarmac
   splinter: { s: [0.45, 0.025, 0.07], v: 0.6, drag: 0.2, bounce: 0.25, life: 40, col: [0.3, 0.2, 0.11] },
   leaf: { s: [0.06, 0.004, 0.045], v: 0.5, drag: 3.2, bounce: 0.05, life: 22, col: [0.09, 0.2, 0.05] },
@@ -22,6 +22,11 @@ const KINDS = {
   trim: { s: [0.9, 0.05, 0.12], v: 0.3, drag: 0.15, bounce: 0.25, life: 90, col: [0.025, 0.025, 0.028] },   // bumper trim / grille
   panel: { s: [0.95, 0.025, 0.62], v: 0.35, drag: 0.35, bounce: 0.22, life: 150, col: [0.03, 0.028, 0.026] }, // a bonnet, a door skin (vehicleFire.js)
   chunk: { s: [0.24, 0.15, 0.2], v: 0.5, drag: 0.04, bounce: 0.18, life: 150, col: [0.045, 0.043, 0.04] },     // lumps of the engine and the running gear
+  // (v1.2) what comes off a car in a crash
+  lens: { s: [0.07, 0.012, 0.05], v: 0.3, drag: 0.4, bounce: 0.3, life: 30, col: [0.75, 0.78, 0.8] },          // headlamp / tail-lamp lens
+  mirror: { s: [0.22, 0.13, 0.11], v: 0.2, drag: 0.15, bounce: 0.3, life: 120, col: [0.03, 0.03, 0.03] },      // a wing mirror
+  bumper: { s: [1.55, 0.24, 0.16], v: 0.15, drag: 0.12, bounce: 0.2, life: 150, col: [0.03, 0.03, 0.03] },    // a bumper cover
+  hubcap: { s: [0.36, 0.035, 0.36], v: 0.1, drag: 0.08, bounce: 0.45, life: 120, col: [0.62, 0.63, 0.65] },  // a wheel trim, rolling away
 };
 
 export class Debris {
@@ -29,6 +34,12 @@ export class Debris {
     this.groundAt = groundAt;
     const g = new THREE.BoxGeometry(1, 1, 1);
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.05 });
+    // (v1.2.3) every piece's edges darker and chipped, its faces speckled, so a brick reads as a broken brick (mortar
+    // still on it, a chipped arris) and not a smooth coloured box. On the unit box: how close to an edge, from the two
+    // largest of |x|, |y|, |z|
+    { const a = abs(positionLocal), hi = max(a.x, max(a.y, a.z)), lo = min(a.x, min(a.y, a.z)), mid = a.x.add(a.y).add(a.z).sub(hi).sub(lo);
+      const sp = fract(sin(dot(floor(positionLocal.mul(9)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+      mat.colorNode = vec3(float(1).sub(smoothstep(0.36, 0.5, mid).mul(0.38)).mul(sp.mul(0.3).add(0.82))); }
     this.mesh = new THREE.InstancedMesh(g, mat, MAX);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.receiveShadow = true;
@@ -44,6 +55,9 @@ export class Debris {
     this.P = new Float32Array(MAX * 3); this.V = new Float32Array(MAX * 3); this.R = new Float32Array(MAX * 3);
     this.W = new Float32Array(MAX * 3); this.S = new Float32Array(MAX * 3); this.A = new Float32Array(MAX).fill(-1);
     this.L = new Float32Array(MAX); this.rest = new Uint8Array(MAX); this.k = [];
+    // (v1.7.4) the ground under each piece, and where it was looked up: a piece in the air asks again only once it's
+    // gone half a metre sideways (a big explosion had a thousand and more ground lookups a frame)
+    this.GY = new Float32Array(MAX); this.GX = new Float32Array(MAX).fill(1e9); this.GZ = new Float32Array(MAX);
     this.i = 0; this.n = 0;
     this.sp = new Float32Array(MAXS * 3); this.sv = new Float32Array(MAXS * 3); this.sa = new Float32Array(MAXS).fill(9); this.sl = new Float32Array(MAXS);
     this.si = 0;
@@ -58,12 +72,14 @@ export class Debris {
     for (let j = 0; j < n; j++) {
       const i = this.i; this.i = (this.i + 1) % MAX; this.n = Math.min(MAX, this.n + 1);
       const sz = 0.6 + Math.random() * 0.8;
-      this.P.set([x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.4], i * 3);
-      this.V.set([vx + (Math.random() - 0.5) * spread * 2, vy + Math.random() * spread, vz + (Math.random() - 0.5) * spread * 2], i * 3);
-      this.R.set([Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28], i * 3);
-      this.W.set([(Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24], i * 3);
-      this.S.set([K.s[0] * sz, K.s[1] * (0.8 + Math.random() * 0.4), K.s[2] * sz], i * 3);
-      this.A[i] = 0; this.L[i] = K.life * (0.7 + Math.random() * 0.6); this.rest[i] = 0; this.k[i] = K;
+      // (v1.7.4: written in place: an array a value made thousands of throwaway arrays in a big explosion)
+      const o = i * 3, P = this.P, V = this.V, R = this.R, W = this.W, S = this.S;
+      P[o] = x + (Math.random() - 0.5) * 0.4; P[o + 1] = y + (Math.random() - 0.5) * 0.3; P[o + 2] = z + (Math.random() - 0.5) * 0.4;
+      V[o] = vx + (Math.random() - 0.5) * spread * 2; V[o + 1] = vy + Math.random() * spread; V[o + 2] = vz + (Math.random() - 0.5) * spread * 2;
+      R[o] = Math.random() * 6.28; R[o + 1] = Math.random() * 6.28; R[o + 2] = Math.random() * 6.28;
+      W[o] = (Math.random() - 0.5) * 24; W[o + 1] = (Math.random() - 0.5) * 24; W[o + 2] = (Math.random() - 0.5) * 24;
+      S[o] = K.s[0] * sz; S[o + 1] = K.s[1] * (0.8 + Math.random() * 0.4); S[o + 2] = K.s[2] * sz;
+      this.A[i] = 0; this.L[i] = K.life * (0.7 + Math.random() * 0.6); this.rest[i] = 0; this.k[i] = K; this.GX[i] = 1e9;
       const c = col || K.col, t = 1 - K.v / 2 + Math.random() * K.v;
       this.mesh.setColorAt(i, this._c.setRGB(c[0] * t, c[1] * t, c[2] * t));
     }
@@ -72,8 +88,8 @@ export class Debris {
   spark(n, x, y, z, vx, vy, vz, spread = 3) {
     for (let j = 0; j < n; j++) {
       const i = this.si; this.si = (this.si + 1) % MAXS;
-      this.sp.set([x, y, z], i * 3);
-      this.sv.set([vx + (Math.random() - 0.5) * spread * 2, vy + Math.random() * spread, vz + (Math.random() - 0.5) * spread * 2], i * 3);
+      const o = i * 3; this.sp[o] = x; this.sp[o + 1] = y; this.sp[o + 2] = z;
+      this.sv[o] = vx + (Math.random() - 0.5) * spread * 2; this.sv[o + 1] = vy + Math.random() * spread; this.sv[o + 2] = vz + (Math.random() - 0.5) * spread * 2;
       this.sa[i] = 0; this.sl[i] = 0.25 + Math.random() * 0.45;
     }
   }
@@ -96,7 +112,8 @@ export class Debris {
         }
         P[o] += V[o] * dt; P[o + 1] += V[o + 1] * dt; P[o + 2] += V[o + 2] * dt;
         R[o] += W[o] * dt; R[o + 1] += W[o + 1] * dt; R[o + 2] += W[o + 2] * dt;
-        const gy = this.groundAt(P[o], P[o + 2], P[o + 1]) + S[o + 1] * 0.5;
+        if (Math.abs(P[o] - this.GX[i]) > 0.5 || Math.abs(P[o + 2] - this.GZ[i]) > 0.5) { this.GX[i] = P[o]; this.GZ[i] = P[o + 2]; this.GY[i] = this.groundAt(P[o], P[o + 2], P[o + 1] + 0.5); }
+        const gy = this.GY[i] + S[o + 1] * 0.5;
         if (P[o + 1] < gy) {
           P[o + 1] = gy;
           if (V[o + 1] < -1.2) { V[o + 1] *= -K.bounce; V[o] *= 0.6; V[o + 2] *= 0.6; W[o] *= 0.6; W[o + 1] *= 0.6; W[o + 2] *= 0.6; }
@@ -115,7 +132,8 @@ export class Debris {
       m.compose(this._p.set(P[o], P[o + 1], P[o + 2]), this._q, this._s.set(S[o] * fade, S[o + 1] * fade, S[o + 2] * fade));
       this.mesh.setMatrixAt(i, m); moved = true;
     }
-    if (moved) { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; }
+    // (v1.7.4: only the pieces in use go up to the GPU, not all 1500 every frame)
+    if (moved) { const IM = this.mesh.instanceMatrix; this.mesh.count = this.n; IM.clearUpdateRanges?.(); IM.addUpdateRange?.(0, this.n * 16); IM.needsUpdate = true; }
     // sparks: short bright streaks along their velocity
     let live = 0;
     for (let i = 0; i < MAXS; i++) {

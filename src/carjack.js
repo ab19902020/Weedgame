@@ -7,9 +7,15 @@
 // Also here: someone thrown off a bike when a car hits it, and the bike going down on its side and sliding.
 import { People } from './characters.js';
 
+// (v1.6.1) the surface a fallen bike or a thrown rider lies on: a motocross venue's track where there is one, else the
+// level of the world (roads, decks, bridges, the land) nearest ref
+export function groundUnder(G, x, z, ref) {
+  return G.motocross?.heightAt?.(x, z) ?? G.tiles.ground(x, z, ref);
+}
+
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpA = (a, b, t) => a + wrap(b - a) * t;
-const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus']);
+const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus', 'cashvan', 'kidnap']);
 
 export class Carjack {
   constructor(G) {
@@ -122,13 +128,12 @@ export class Carjack {
     const G = this.G, B = G.brothers, me = B.me, J = this.job, v = J.v;
     this.job = null;
     if (!J.bike) G.audio?.play?.('Car_Door_Close', v.x, v.y + 1, v.z, 0.6);
-    Object.assign(v, { parked: false, player: true, free: true, hidden: false, occupied: null, jacked: false, sp: 0, v: 0 });
+    Object.assign(v, { parked: false, player: true, free: true, hidden: false, occupied: null, jacked: false, sp: 0, v: 0, stolen: true });   // (v1.7.1: not yours to keep)
     me.vehicle = v.id; me.x = v.x; me.z = v.z;
     G.carDyn.loose.delete(v); G.carDyn.ph(v); v.ph.vx = v.ph.vz = v.ph.w = 0; v.ph.gear = 1; v.ph.rpm = 900;
     G.events.emit('tookVehicle', { v, by: me, jacked: true });
-    G.save.markVehicle(v);
     B.cam.lastUser = -10;
-    G.hud.toast(J.bike ? 'Off it, and it\'s yours' : 'Out you get');
+    G.hud.toast(J.bike ? 'Off it: yours while you ride it' : 'Out you get', 1.6);
   }
   abort() { const J = this.job; this.job = null; if (J?.v && !J.v.player) Object.assign(J.v, { parked: false, occupied: null, jacked: false }); }
   // ---------------------------------------------------------------- the driver or rider, out on the ground
@@ -141,12 +146,24 @@ export class Carjack {
     const w = net.nearest(x, z, 40, e => net.walkable(e));
     const p = { id: 'p' + (G.peds.nextId++), x, y: v.y, z, heading: dir + Math.PI, look: People.randomLook(Math.random), speed: 1.3, speedNow: 0, mode: 'walk', t: 0, phase: 0, alpha: 1, visible: true,
       h: w ? w.e * 2 : v.h, s: w ? w.s : v.s, sideSign: w?.side || 1, lane: 0 };
-    if (bike && v.model !== 'bicycle' && v.model !== 'ebike') p.look.cap = true;   // (a helmet would be better; a cap reads at a distance)
+    if (bike && v.model !== 'bicycle' && v.model !== 'ebike' && v.model !== 'bmx') p.look.cap = true;   // (a helmet would be better; a cap reads at a distance)
     p.y = G.tiles.ground(x, z, v.y + 1) ?? v.y;
     if (opts.medic) p.awaitingMedic = true;          // (an ambulance is already on the way: the police have it as a collision)
     G.peds.list.push(p);
+    if (opts.noHurt) return p;
     if (opts.kill) G.peds.hurt(p, dir, 'down', 1000, { lethal: true, push: Math.min(4, speed / 2.5), by: opts.by, how: 'car' });
     else G.peds.hurt(p, dir, 'down', opts.dmg ?? 15, { push: Math.min(3.5, speed / 1.6) });
+    return p;
+  }
+  // (v0.91) the rider of a two-wheeler shot (combat.js): off it and on to the ground where they were sitting, the round's
+  // wound (or death) theirs; the bike goes over and slides on with its speed
+  shootRider(bike, dir, dmg, zone, lethal) {
+    const G = this.G, sp = Math.abs(bike.v || bike.sp || 0);
+    const p = this.eject(bike, dir, sp, { noHurt: true });
+    G.peds.hurt(p, dir, 'shot', lethal ? Math.max(dmg, 1000) : dmg, { by: 'player', how: 'shot', zone, lethal, push: 1.2 + sp * 0.12, big: lethal, s: 1.3 });
+    G.audio?.crash?.(bike.x, bike.z, Math.min(0.6, 0.2 + sp / 20));
+    this.knockDown(bike, bike.heading + (Math.random() - 0.5) * 0.4, Math.max(2, sp * 0.8));
+    G.peds.disturb?.(bike.x, bike.z, 60, 'gun');
     return p;
   }
   // ---------------------------------------------------------------- a car into a bike
@@ -154,7 +171,7 @@ export class Carjack {
   onHit({ by, other, speed }) {
     const G = this.G;
     for (const [bike, car] of [[other, by], [by, other]]) {
-      if (!bike?.def || !car?.def || bike.def.wheels !== 2 || bike.player || bike.fallenBike || (bike.parked && !bike.occupied) || (car.def.wheels === 2 && !car.player)) continue;
+      if (!bike?.def || !car?.def || bike.def.wheels !== 2 || bike.player || (bike.model==='dirtbike' && bike.racer) || bike.fallenBike || (bike.parked && !bike.occupied) || (car.def.wheels === 2 && !car.player)) continue;
       if (speed < 2.5) continue;
       // thrown the way the car was going (and away from it)
       const away = Math.atan2(bike.z - car.z, bike.x - car.x), along = car.heading ?? away;
@@ -165,7 +182,7 @@ export class Carjack {
       if (hurt || kill) {
         const inc = [...(G.police?.incidents || [])].reverse().find(i => i.parties?.includes(bike.id));
         if (inc) { inc.injury = true; inc.patient = rider; inc.drivers = [...(inc.drivers || []), rider]; }
-        else G.police?.createIncident?.('rtc', bike.x, bike.z, [bike.id], { injury: true, patient: rider, byPlayer: !!car.player, label: bike.model === 'bicycle' || bike.model === 'ebike' ? 'Cyclist knocked down' : 'Rider knocked off' });
+        else G.police?.createIncident?.('rtc', bike.x, bike.z, [bike.id], { injury: true, patient: rider, byPlayer: !!car.player, label: bike.model === 'bicycle' || bike.model === 'ebike' || bike.model === 'bmx' ? 'Cyclist knocked down' : 'Rider knocked off' });
       }
       G.audio?.crash?.(bike.x, bike.z, Math.min(1, speed / 15));
       this.knockDown(bike, dir, speed);
@@ -200,7 +217,12 @@ export class Carjack {
       v.x += f.vx * dt; v.z += f.vz * dt; v.heading += f.spin * dt;
       const over = Math.min(1, f.t / 0.45);
       v.roll = f.side * (Math.PI / 2 - 0.12) * over * over;
-      v.y = (G.tiles.ground(v.x, v.z, f.y0 + 1) ?? f.y0) + Math.sin(Math.abs(v.roll)) * v.def.W * 0.42;
+      // (v1.6.1) the ground under it where it's sliding now: a motocross track's own surface first (its jumps, berms
+      // and banking stand metres over the land under them, and a bike sliding up a jump's face from a crash at its foot
+      // was put on the land underneath: it went into the track), then the level nearest the one it's on, followed as
+      // it goes (not the height it went down at, a metre over which a deck was passed over for the ground below)
+      const gy = groundUnder(G, v.x, v.z, (f.gy ?? f.y0) + 0.6) ?? f.gy ?? f.y0; f.gy = gy;
+      v.y = gy + Math.sin(Math.abs(v.roll)) * v.def.W * 0.42;
       const sp = Math.hypot(f.vx, f.vz);
       if (sp > 1.5 && Math.random() < dt * 14) G.breakables?.debris?.spark?.(2, v.x, v.y, v.z, -f.vx * 0.3, 0.6, -f.vz * 0.3, 1.5);
       if (sp < 0.05 && f.t > 1) this.fallen.splice(i, 1);

@@ -268,6 +268,44 @@ export function bat() {
   return k;
 }
 
+// ---------------------------------------------------------------- UK seals (grey & harbour seals: fusiform body, fore-flippers, webbed rear flippers, whiskered head)
+export function seal(o) {
+  const k = new Kit(), cy = o.leg + o.R;
+  const bodyReg = (x, y) => (y < cy - o.R * 0.28 ? 1 : 0);
+  ellip(k, [0, cy, 0.04], [o.W, o.R, o.L * 0.78], 0, [0, 0, 0], bodyReg, 14, 9);
+  ellip(k, [0, cy - o.R * 0.1, -o.L * 0.56], [o.W * 0.64, o.R * 0.66, o.L * 0.48], 0, [0, 0, 0], bodyReg, 12, 8);
+  for (const [role, s] of [[1, 1], [2, -1]]) {
+    const sh = [s * o.W * 0.84, cy - o.R * 0.36, o.L * 0.24];
+    sheet(k, [
+      sh,
+      [s * (o.W + 0.16), 0.02, o.L * 0.34],
+      [s * (o.W + 0.22), 0.015, o.L * 0.16],
+      [s * (o.W + 0.17), 0.015, -o.L * 0.02],
+      [s * o.W * 0.82, cy - o.R * 0.45, o.L * 0.04],
+    ], role, sh, 0);
+  }
+  const tpiv = [0, cy - o.R * 0.18, -o.L * 0.94];
+  for (const s of [1, -1]) {
+    sheet(k, [
+      tpiv,
+      [s * o.W * 0.18, cy - o.R * 0.16, -o.L * 1.02],
+      [s * o.W * 0.62, cy - o.R * 0.12, -o.L * 1.32],
+      [s * o.W * 0.22, cy - o.R * 0.22, -o.L * 1.35],
+    ], 6, tpiv, 0);
+  }
+  const piv = [0, cy + o.R * 0.2, o.L * 0.56];
+  const hc = [0, cy + o.R * 1.05, o.L * 0.82];
+  tube(k, piv, hc, o.R * 0.56, o.head * 0.92, 5, piv, 0, 8);
+  ellip(k, hc, [o.head * 0.92, o.head * 0.95, o.head * 1.12], 5, piv, (x, y) => (y < hc[1] - o.head * 0.2 ? 1 : 0), 10, 8);
+  const mz = [0, hc[1] - o.head * 0.18, hc[2] + o.head * 0.92];
+  ellip(k, mz, [o.head * 0.56, o.head * 0.48, o.head * 0.62], 5, piv, 5, 8, 6);
+  ellip(k, [0, mz[1] + o.head * 0.16, mz[2] + o.head * 0.52], [o.head * 0.22, o.head * 0.18, o.head * 0.18], 5, piv, 3, 6, 4);
+  for (const s of [1, -1]) {
+    ellip(k, [s * o.head * 0.64, hc[1] + o.head * 0.22, hc[2] + o.head * 0.46], [o.head * 0.2, o.head * 0.2, o.head * 0.15], 5, piv, 4, 6, 5);
+  }
+  return k;
+}
+
 // ---------------------------------------------------------------- nests in the trees (twigs round a cup)
 export function nest(size = 1) {
   const k = new Kit();
@@ -282,7 +320,7 @@ export function nest(size = 1) {
 // kind: body plan builder; o: its measurements (wildlife.js reads leg, L and R for lying, floating and leads);
 // shadow: casts a shadow (big animals); max: instances drawn at once
 const C = (r, g, b) => (r << 16) | (g << 8) | b;
-export const BUILD = { quad, bird, waterbird, raptor, hog: () => hog(), bat: () => bat(), nest: o => nest(o.size) };
+export const BUILD = { quad, bird, waterbird, raptor, hog: () => hog(), bat: () => bat(), seal, nest: o => nest(o.size) };
 export const MODELS = {
   cat: { kind: 'quad', o: { L: 0.21, R: 0.085, W: 0.075, leg: 0.15, legR: 0.019, neck: [0.06, 0.75], head: [0.06, 0.055], snout: [0.025, 0.022], ears: 'point', earL: 0.04, tail: ['thin', 0.28, 0.016, 0.9], belly: 1, sock: [0.25, 1] }, max: 8 },
   dog_lab: { kind: 'quad', o: { L: 0.36, R: 0.15, W: 0.13, leg: 0.31, legR: 0.038, neck: [0.13, 0.62], head: [0.085, 0.1], snout: [0.1, 0.045], ears: 'flop', earL: 0.11, tail: ['thin', 0.36, 0.03, 0.35], belly: 0, chest: 0.95 }, max: 16, shadow: true },
@@ -319,6 +357,8 @@ export const MODELS = {
   pheasant: { kind: 'bird', o: { L: 0.24, R: 0.1, W: 0.09, leg: 0.09, legR: 0.009, head: 0.045, neck: 0.03, neckUp: 1.1, beak: [0.025, 0.009], tail: [0.42, 0.04], tailDown: 0.15, wing: [0.38, 0.17], headReg: 2, cheek: 1, legReg: 3 }, max: 5 },
   greenpecker: { kind: 'bird', o: { L: 0.12, R: 0.06, W: 0.055, leg: 0.03, legR: 0.005, head: 0.04, beak: [0.045, 0.008], tail: [0.1, 0.035], wing: [0.24, 0.1], headReg: 2, rumpReg: 1, legReg: 3, tilt: 0.25 }, max: 3 },
   gull: { kind: 'bird', o: { L: 0.16, R: 0.075, W: 0.07, leg: 0.06, legR: 0.006, head: 0.042, beak: [0.035, 0.008], tail: [0.1, 0.06], wing: [0.5, 0.15], headReg: 2, wingReg: 1, tip: 3, legReg: 3 }, max: 16 },
+  seagull: { kind: 'bird', o: { L: 0.22, R: 0.095, W: 0.09, leg: 0.075, legR: 0.008, head: 0.052, beak: [0.048, 0.011], tail: [0.14, 0.08], wing: [0.68, 0.19], headReg: 0, wingReg: 1, tip: 2, legReg: 5 }, max: 36, shadow: true },
+  seal: { kind: 'seal', o: { L: 0.66, R: 0.165, W: 0.195, leg: 0.038, head: 0.102 }, max: 20, shadow: true },
   heron: { kind: 'bird', o: { L: 0.24, R: 0.12, W: 0.1, leg: 0.48, legR: 0.012, head: 0.045, neck: 0.03, neckUp: 4.2, neckFwd: 1.05, beak: [0.13, 0.014], tail: [0.12, 0.08], wing: [0.85, 0.32], breast: 5, headReg: 5, crest: 3, tip: 3, legReg: 3, tilt: 0.55 }, max: 3, shadow: true },
   owl: { kind: 'bird', o: { L: 0.13, R: 0.13, W: 0.11, leg: 0.03, legR: 0.008, head: 0.075, neckUp: 0.9, beak: [0.02, 0.01], beakDown: 0.8, tail: [0.08, 0.06], wing: [0.45, 0.2], breast: 1, legReg: 1, tilt: 1.1 }, max: 3 },
   redkite: { kind: 'raptor', o: { L: 0.24, R: 0.075, W: 0.07, head: 0.05, tail: [0.3, 0.16, true], wing: [0.85, 0.3], patch: 5, tip: 3, belly: 1, headReg: 5 }, max: 5 },
@@ -387,6 +427,12 @@ export const COATS = {
   pheasant: [[C(170, 90, 40), C(200, 40, 40), C(30, 80, 60), C(200, 180, 140), W, 3, 0], [C(150, 120, 80), C(160, 130, 90), C(150, 120, 80), C(140, 120, 90), W, 4, 0]],
   greenpecker: [[C(110, 140, 70), C(220, 210, 80), C(200, 30, 40), C(60, 60, 60), W, 0, 0]],
   gull: [[C(236, 236, 236), C(176, 182, 192), C(60, 54, 52), C(196, 40, 40), W, 0, 0], [C(236, 236, 236), C(176, 182, 192), C(236, 236, 236), C(196, 40, 40), W, 0, 0]],
+  seagull: [[C(246, 246, 244), C(162, 174, 190), C(24, 26, 30), C(238, 192, 34), P, 0, 0], [C(242, 242, 240), C(132, 144, 160), C(20, 22, 26), C(234, 184, 30), C(224, 188, 108), 0, 0]],
+  seal: [
+    [C(112, 118, 124), C(182, 188, 194), 0, C(24, 24, 26), C(210, 214, 218), 4, 0],
+    [C(68, 72, 78), C(128, 134, 140), 0, C(20, 20, 22), C(176, 180, 184), 4, 0],
+    [C(146, 134, 114), C(194, 182, 160), 0, C(28, 26, 24), C(64, 58, 50), 3, 0],
+  ],
   heron: [[C(150, 154, 160), C(150, 154, 160), 0, C(220, 180, 60), C(232, 232, 228), 0, 0]],
   owl: [[C(120, 84, 56), C(160, 120, 80), 0, C(70, 60, 50), W, 4, 1]],
   redkite: [[C(164, 70, 40), C(190, 100, 60), 0, C(30, 24, 22), C(226, 222, 214), 0, 0]],
@@ -438,6 +484,7 @@ export function animalMaterial() {
     vReg.assign(reg); vLoc.assign(positionGeometry);
     let p = positionGeometry, n = normalGeometry;
     const isFL = eq(role, 1), isFR = eq(role, 2), isHL = eq(role, 3), isHR = eq(role, 4), isLeg = isFL.add(isFR).add(isHL).add(isHR);
+    const dead = eq(mode, 8), alive = float(1).sub(dead);   // (v1.2.8 mode 8: dead, over on its side)
     const lie = eq(mode, 2), fly = eq(mode, 3).add(eq(mode, 7)), swim = eq(mode, 4), curl = eq(mode, 5), perch = eq(mode, 6);
     // legs: diagonal pairs swing with the gait + secondary knee/hock flex on the lower half; folded to lie down; tucked in flight
     // (a negative stride amplitude asks for a bound: front pair together, then the hind pair, as rabbits and squirrels)
@@ -458,12 +505,13 @@ export function animalMaterial() {
     p = mix(p, piv, isLeg.mul(swim.add(curl).min(1)));
     // head and neck: down to graze or peck, natural breathing & stride nod, turn to look
     const isHead = eq(role, 5);
-    const headA = eq(mode, 1).mul(0.95).add(curl.mul(0.7)).add(cos(phase.mul(2)).mul(aAmp).mul(0.085)).add(sin(U.t.mul(2.1).add(seed.mul(11))).mul(0.025).mul(float(1).sub(aAmp.min(1)))).mul(isHead);
+    const headA = eq(mode, 1).mul(0.95).add(curl.mul(0.7)).add(cos(phase.mul(2)).mul(aAmp).mul(0.085)).add(sin(U.t.mul(2.1).add(seed.mul(11))).mul(0.025).mul(float(1).sub(aAmp.min(1))).mul(alive)).mul(isHead);
     p = about(p, piv, rotX, headA); n = rotX(n, headA);
-    p = about(p, piv, rotY, look.mul(isHead)); n = rotY(n, look.mul(isHead));
+    const lookH = look.mul(isHead).mul(alive);
+    p = about(p, piv, rotY, lookH); n = rotY(n, lookH);
     // tail: wag (dogs), sway (cats, foxes), gentle stride bounce
     const isTail = eq(role, 6);
-    const tailA = sin(U.t.mul(wag.mul(9).add(1.5)).add(seed.mul(7))).mul(wag.mul(0.58).add(0.09)).add(curl.mul(1.5)).mul(isTail);
+    const tailA = sin(U.t.mul(wag.mul(9).add(1.5)).add(seed.mul(7))).mul(wag.mul(0.58).add(0.09)).add(curl.mul(1.5)).mul(isTail).mul(alive);
     const tailBob = sin(phase.mul(2)).mul(aAmp).mul(0.12).mul(isTail);
     p = about(p, piv, rotY, tailA); n = rotY(n, tailA);
     p = about(p, piv, rotX, tailBob); n = rotX(n, tailBob);
@@ -485,6 +533,9 @@ export function animalMaterial() {
     // the whole body pitches: nose up to sit up, climb a tree trunk or climb in flight (+), down to dive (-)
     const pitchA = iMisc.w.negate().add(boundPitch);
     p = rotX(p, pitchA); n = rotX(n, pitchA);
+    // dead: rolled about its middle (drop: the centre's height) by look, and lifted to lie on its flank (wag: half its width)
+    const pDead = about(p, vec3(0, drop, 0), rotZ, look).add(vec3(0, wag.sub(drop), 0));
+    p = mix(p, pDead, dead); n = mix(n, rotZ(n, look), dead);
     p = p.mul(sc);
     const yaw = float(Math.PI / 2).sub(iPos.w);
     vN.assign(rotY(n, yaw));

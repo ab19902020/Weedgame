@@ -1,0 +1,240 @@
+{
+ "cal155_crouch_walk_low": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-79e1-7540-81b7-d574a2ed64b4",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_dive_land": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7c7c-7644-bd65-ebfe866dd925",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_freefall": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7b80-74ff-87cf-15fe4be195d8",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_leap": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7ab2-7023-b504-1c23896478ea",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_light": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7668-734d-9672-e46457727b7e",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_right": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-777a-70b4-8451-d148e377fe99",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_roll": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-7840-7308-9429-ee786ee14931",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal155_slide_stumble": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24b6c-790c-7725-9549-3c32312f5de1",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal162_swim_forward": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24d07-d30b-7780-91d9-54306b3535fa",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal162_swim_idle": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a24d07-d1c2-704d-999f-53a27d36d465",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal_climb_down": {
+  "tasks": []
+ },
+ "cal_drop_wall": {
+  "tasks": []
+ },
+ "cal_hop_over": {
+  "tasks": []
+ },
+ "cal_ladder_climb": {
+  "done": true,
+  "tasks": [
+   {
+    "cost": 3,
+    "id": "01a2435e-f250-73a1-bd41-a2ee35debfa3",
+    "stage": "animation",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal_ladder_finish": {
+  "tasks": []
+ },
+ "cal_ladder_mount": {
+  "tasks": []
+ },
+ "cal_parkour_vault": {
+  "tasks": []
+ },
+ "cal_rig_v162": {
+  "about": "v1.6.2: Cal rigged again (the 6 December 2026 rig had expired), from his own mesh in Meshy's rig pose, for the swim clips",
+  "tasks": [
+   {
+    "cost": 5,
+    "id": "01a24d07-05a1-770b-8cd0-fd126b4242f3",
+    "stage": "rigging",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal_slide_light": {
+  "tasks": []
+ },
+ "cal_sudden_stop": {
+  "tasks": []
+ },
+ "cal_wall_push": {
+  "tasks": []
+ },
+ "cal_wall_run": {
+  "tasks": []
+ },
+ "hyperw16_hq": {
+  "done": true,
+  "previewed": true,
+  "tasks": [
+   {
+    "cost": 20,
+    "id": "01a2425c-7aad-7723-b1b0-955a9c1e9038",
+    "stage": "text-to-3d",
+    "status": "SUCCEEDED"
+   },
+   {
+    "cost": 10,
+    "id": "01a2425f-d23e-7082-895a-038cfb9b844f",
+    "stage": "refine",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "lux_saloon_hq": {
+  "done": true,
+  "previewed": true,
+  "tasks": [
+   {
+    "cost": 20,
+    "id": "01a2425c-84c3-7092-9840-eca91e64a586",
+    "stage": "text-to-3d",
+    "status": "SUCCEEDED"
+   },
+   {
+    "cost": 10,
+    "id": "01a2425f-e169-70f0-9032-486243d7a573",
+    "stage": "refine",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "lux_tourer_hq": {
+  "done": true,
+  "previewed": true,
+  "tasks": [
+   {
+    "cost": 20,
+    "id": "01a2425c-8ea0-7082-9ed7-74469dc6dcc4",
+    "stage": "text-to-3d",
+    "status": "SUCCEEDED"
+   },
+   {
+    "cost": 10,
+    "id": "01a2425f-f561-725f-a27a-7f708778cc37",
+    "stage": "refine",
+    "status": "SUCCEEDED"
+   }
+  ]
+ },
+ "cal162_swim_under_motion": {
+  "tasks": [
+   {
+    "stage": "text-to-motion",
+    "id": "01a24d09-25bb-7121-8dcc-ac3229e7a694",
+    "cost": 10,
+    "status": "SUCCEEDED"
+   }
+  ],
+  "about": "v1.6.2: underwater breaststroke, text-to-motion (prime, 3 s), to go on the rig cal_rig_v162"
+ },
+ "cal162_swim_under": {
+  "tasks": [
+   {
+    "stage": "animation",
+    "id": "01a24d09-7cce-7126-b575-30febcd2386c",
+    "cost": 3,
+    "status": "SUCCEEDED"
+   }
+  ],
+  "about": "v1.6.2: the underwater breaststroke motion put on the rig cal_rig_v162"
+ }
+}

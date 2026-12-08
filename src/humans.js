@@ -520,6 +520,11 @@ export function crowdMaterial(tex = null) {
     const tw1 = isArm.mul(aTw).mul(side.negate()).mul(w1);
     const th2 = sel(isArm.greaterThan(0.5), aElb.negate(), knee).mul(w2);
     const th3 = sel(isArm.greaterThan(0.5), float(-0.08), ankle.negate()).mul(w3);
+    // Bits 13–16 are the two sleeves and two shins, in model-space side order.
+    const sleeve = isArm.mul(sel(side.greaterThan(0), bit(acc,13), bit(acc,14)));
+    const shin = isLeg.mul(sel(side.greaterThan(0), bit(acc,15), bit(acc,16)));
+    p = mix(p, J1, sleeve.mul(smoothstep(-0.08, 0.06, s)));
+    p = mix(p, J2, shin.mul(smoothstep(0.92, 1.04, s)));
     p = about(p, J3, rotX, th3); n = rotX(n, th3);
     p = about(p, J2, rotX, th2); n = rotX(n, th2);
     p = about(p, J1, rotX, th1); n = rotX(n, th1);
@@ -532,6 +537,10 @@ export function crowdMaterial(tex = null) {
     // head look / nod (+ = down) with natural stabilization against torso twist; then chest counter-rotation and lean
     const isUmb = eq(tag, 11);
     const wh = isTorso.mul(smoothstep(1.5, 1.565, positionGeometry.y)).mul(float(1).sub(isUmb));
+    // Collapse the skull and worn headgear at the neck before applying the fall pose.
+    const headGear = hairOn.add(eq(tag, 10)).add(eq(tag, 13)).add(eq(tag, 15)).add(eq(tag, 16)).add(eq(tag, 19)).min(1);
+    const removeHead = bit(acc,12).mul(max(headGear, wh));
+    p = mix(p, vec3(0,1.53,0), removeHead);
     const yawP = amp.mul(run.mul(0.03).add(0.085)).mul(sin(phi));
     const pelvRoll = amp.mul(female.mul(0.022).add(0.036)).mul(cos(phi));
     const look = idle.mul(0.32).mul(sin(t.mul(0.27).add(iPos.x))).mul(float(1).sub(st.mul(eq(istyle, 3)))).add(eq(pose, 2).mul(0.12)).add(yawP.mul(0.55));
@@ -817,7 +826,7 @@ function packExtras(L, a, reacting, out, o) {
     if (L.denim) acc |= ACC.denim;
   }
   const istyle = reacting || a.hiVis && (L.idle === 3) ? 0 : (L.idle ?? 0);
-  out[o] = acc; out[o + 1] = L._acc ?? (L._acc = L.top2 ?? ACCENTS[0]); out[o + 2] = istyle * 16 + (L.swing ?? 4) + (L.stoop ? 128 : 0);
+  out[o] = acc | (a.headLost ? 4096 : 0) | ((a.lostLimbs || 0) << 13); out[o + 1] = L._acc ?? (L._acc = L.top2 ?? ACCENTS[0]); out[o + 2] = istyle * 16 + (L.swing ?? 4) + (L.stoop ? 128 : 0);
 }
 const legDrop = (hips, knees) => Math.max(0, 0.845 - (0.425 * Math.cos(hips) + 0.42 * Math.cos(hips - knees)));
 
@@ -865,6 +874,7 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 export class People {
   constructor(scene, shadows) {
     this.list = [];
+    this.shadowsOn = !!shadows;
     this.rigs = new RiggedPeople(scene);
     // near (within LOD_NEAR: fingers, ears), mid (to LOD_MID) and far; near and mid cast shadows
     this.sets = CAP.map((max, lod) => {
@@ -874,12 +884,14 @@ export class People {
     });
     this.tris = this.sets.map(s => s.geo.index.count / 3);
     this.cnt = [0, 0, 0];
-    // the citizen pack: one batch per citizen, at every distance (each is lighter than the procedural near body)
-    this.cit = null; this.citN = [];
+    this.setShadow = [false, false, false];
+    // the citizen pack: one batch per citizen, up close (far citizens fold into the single shared far batch)
+    this.cit = null; this.citN = []; this.citShadow = [];
     loadCitizens().then(C => {
       if (!C) return;
       this.cit = C.models.map(g => { const set = makeBatch(g, C.material, CIT_CAP, shadows); scene.add(set.mesh); return set; });
       this.citN = this.cit.map(() => 0);
+      this.citShadow = this.cit.map(() => false);
     });
     // without shadow maps: a soft dark blob on the ground under everyone, as games did before them
     this.blobs = null;
@@ -933,37 +945,66 @@ export class People {
     if (citizen != null) look.h = CITIZENS[citizen].h * (0.97 + r() * 0.06);
     return look;
   }
-  draw(actors, camPos, maxDist = 160, dt = 0) {
-    const cnt = this.cnt; cnt[0] = cnt[1] = cnt[2] = 0;
+  draw(actors, camPos, maxDist = 160, dt = 0, camInfo = null, budget = null) {
+    const cnt = this.cnt, setShadow = this.setShadow;
+    cnt[0] = cnt[1] = cnt[2] = 0;
+    setShadow[0] = setShadow[1] = setShadow[2] = false;
     const detailed = this.rigs.update(actors, camPos, dt);
     const n2 = LOD_NEAR * LOD_NEAR, m2 = LOD_MID * LOD_MID, max2 = maxDist * maxDist;
-    const cit = this.cit, citN = this.citN; for (let k = 0; k < citN.length; k++) citN[k] = 0;
+    const shadowReach = (budget?.shadow?.extent || 40) + 10, shadowReach2 = shadowReach * shadowReach;
+    // Distant citizens fold into the single shared far crowd batch, saving up to 14 draw calls in town centres
+    const citMax = maxDist <= 90 ? 38 : maxDist <= 125 ? 50 : 75, citMax2 = citMax * citMax;
+    const visFn = camInfo?.visible;
+    const cit = this.cit, citN = this.citN, citShadow = this.citShadow;
+    for (let k = 0; k < citN.length; k++) { citN[k] = 0; citShadow[k] = false; }
     for (const a of actors) {
       if (!a.visible || detailed.has(a.id)) continue;
       const dx = a.x - camPos.x, dz = a.z - camPos.z, d2 = dx * dx + dz * dz;
       if (d2 > max2) continue;
-      // one of the citizens (not on duty in uniform): its own batch
+      const inShadow = d2 <= shadowReach2;
+      if (visFn && !inShadow && !visFn(a.x, (a.y || 0) + 1.0, a.z, 2.0)) continue;
+      // one of the citizens (not on duty in uniform): its own crisp batch up close, single far batch past citMax
       const ci = a.look?.citizen;
-      if (cit && ci != null && !a.hiVis && citN[ci] < CIT_CAP) { writeCrowdMember(cit[ci], citN[ci]++, a, true); continue; }
+      // (v1.2.9) the hand-overs with a margin either side (as in vehicles.js), so someone walking about a boundary
+      // isn't swapped between two figures every few frames: _cl is the level they were drawn at last
+      const cl = a._cl | 0, citIn = d2 < (cl === 3 ? citMax2 * 1.17 : citMax2 * 0.86);
+      if (cit && ci != null && !a.hiVis && citIn && citN[ci] < CIT_CAP) {
+        a._cl = 3;
+        if (inShadow) citShadow[ci] = true;
+        writeCrowdMember(cit[ci], citN[ci]++, a, true);
+        continue;
+      }
       // full levels hand over to the next one down
-      let lod = d2 < n2 ? 0 : d2 < m2 ? 1 : 2;
+      let lod = (cit && ci != null && !a.hiVis && !citIn) ? 2 : (d2 < (cl === 0 ? n2 * 1.2 : n2 * 0.84) ? 0 : d2 < (cl === 1 ? m2 * 1.15 : m2 * 0.87) ? 1 : 2);
       while (lod < 2 && cnt[lod] >= this.sets[lod].max) lod++;
       if (cnt[lod] >= this.sets[lod].max) continue;
+      if (inShadow && lod < 2) setShadow[lod] = true;
+      a._cl = lod;
       writeCrowdMember(this.sets[lod], cnt[lod]++, a);
     }
     if (this.blobs) {
       let n = 0; const B = this.blobs, m = this._bm;
       for (const a of actors) {
         if (!a.visible || n >= 300 || (a.fall || 0) > 0.5 || a.react?.dead) continue;
-        const dx = a.x - camPos.x, dz = a.z - camPos.z; if (dx * dx + dz * dz > 70 * 70) continue;
+        const dx = a.x - camPos.x, dz = a.z - camPos.z, d2 = dx * dx + dz * dz;
+        if (d2 > 65 * 65) continue;
+        if (visFn && d2 > 16 * 16 && !visFn(a.x, (a.y || 0) + 0.5, a.z, 1.5)) continue;
         m.makeScale(0.85, 1, 0.85); m.elements[12] = a.x; m.elements[13] = (a.y || 0) + 0.03; m.elements[14] = a.z;
         B.setMatrixAt(n++, m);
       }
-      B.count = n; if (n) B.instanceMatrix.needsUpdate = true;
+      B.count = n; B.visible = n > 0; if (n) B.instanceMatrix.needsUpdate = true;
     }
     let n = 0;
-    for (let k = 0; k < 3; k++) { commitBatch(this.sets[k], cnt[k]); n += cnt[k]; }
-    if (cit) for (let k = 0; k < cit.length; k++) { commitBatch(cit[k], citN[k]); n += citN[k]; }
+    for (let k = 0; k < 3; k++) {
+      this.sets[k].mesh.castShadow = this.shadowsOn && k < 2 && setShadow[k];
+      commitBatch(this.sets[k], cnt[k]);
+      n += cnt[k];
+    }
+    if (cit) for (let k = 0; k < cit.length; k++) {
+      cit[k].mesh.castShadow = this.shadowsOn && citShadow[k];
+      commitBatch(cit[k], citN[k]);
+      n += citN[k];
+    }
     return n + detailed.size;
   }
 }
@@ -1021,9 +1062,15 @@ export function writeCrowdMember(S, i, a, citizen = false) {
       }
     }
   }
+  if (a.crawling && !a.dead && !a.carried) {
+    const pull = Math.sin(a.phase || 0);
+    fall = 0.96; fyaw = 0; pose = 0; run = 0; amp = 0.62;
+    hp = 0.1; kn = 0.18; rHd = -0.3; flail = 0.2;
+    rTw = pull * 0.13; rS = pull * 0.08;
+  }
   const P0 = S.iPos.array, A = S.iAnim.array, C = S.iCol.array, X = S.iExt.array, R1 = S.iR1.array, R2 = S.iR2.array, R3 = S.iR3.array;
   P0[o] = a.x; P0[o + 1] = a.y; P0[o + 2] = a.z; P0[o + 3] = hd;
-  A[o] = a.gaitPhase ?? a.phase ?? 0; A[o + 1] = amp + run; A[o + 2] = pose; A[o + 3] = pose === 8 ? brace : (a.t || 0) % 1000;
+  A[o] = a.crawling ? a.phase : a.gaitPhase ?? a.phase ?? 0; A[o + 1] = amp + run; A[o + 2] = pose; A[o + 3] = pose === 8 ? brace : (a.t || 0) % 1000;
   if (!L._pk || L._pkTop !== L.top || L._pkLegs !== L.legs) { L._pk = [L.skin ?? SKINS[0], L.top ?? TOPS[0], L.legs ?? LEGS[0], L.hair ?? HAIRS[0]]; L._pkTop = L.top; L._pkLegs = L.legs; }
   const pk = L._pk; C[o] = pk[0]; C[o + 1] = pk[1]; C[o + 2] = pk[2]; C[o + 3] = pk[3];
   packStyle(L, a, S.iSty.array, o);

@@ -7,6 +7,7 @@ import { mergeGeos } from './tiles.js';
 import { U } from './env.js';
 import { lightPool } from './materials.js';
 import { loadKit, kitMaterial } from './kit.js';
+import { ReadingLandmarks } from './readingLandmarks.js';
 
 const stoneMat = () => { const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 }); const u = uv(); const course = step(0.94, fract(u.y.div(0.45))).mul(0.12); m.colorNode = vec3(0.74, 0.66, 0.5).mul(float(1).sub(course)).mul(mix(float(1), float(0.78), U.wet)); m.emissiveNode = lightPool(positionWorld).mul(vec3(0.7, 0.62, 0.5)); return m; };
 const brickMat = () => { const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8 }); const u = uv(); const band = step(0.82, fract(u.y.div(1.6))); const bx = fract(u.x.div(0.225).add(step(0.5, fract(u.y.div(0.15))).mul(0.5))), by = fract(u.y.div(0.075)); const mortar = max(step(0.93, bx), step(0.85, by)).mul(0.25); m.colorNode = mix(vec3(0.5, 0.16, 0.1), vec3(0.78, 0.6, 0.42), band).mul(float(1).sub(mortar)).mul(mix(float(1), float(0.8), U.wet)); m.emissiveNode = lightPool(positionWorld).mul(vec3(0.5, 0.2, 0.15)); return m; };
@@ -29,7 +30,7 @@ function obb(ring) {
 
 export class Landmarks {
   constructor(G) {
-    this.G = G; this.built = new Map();
+    this.G = G; this.built = new Map(); this.reading = new ReadingLandmarks(G);
     this.stone = stoneMat(); this.brick = brickMat();
     this.slate = new THREE.MeshStandardNodeMaterial({ color: 0x2d3036, roughness: 0.6 });
     this.dark = new THREE.MeshStandardNodeMaterial({ color: 0x141618, roughness: 0.4 });
@@ -38,7 +39,10 @@ export class Landmarks {
     this.canopyMat = new THREE.MeshStandardNodeMaterial({ color: 0x5a6068, roughness: 0.55 });
     G.tiles.listeners.push((ev, t) => { if (ev === 'load') this.onTile(t); });
     // canopies (manifest) — rain shelter + geometry
-    G.canopies = (G.manifest.canopies || []).map(([x0, z0, x1, z1, d, h, kind]) => {
+    // (only those on the mapped land: a handful of the map's forecourt canopies lie beyond it, where the island's
+    // beaches and sea are now, and stood about on the sand)
+    const onLand = (x, z) => !G.island || G.island.hasLand(Math.floor(x / 256), Math.floor(z / 256));
+    G.canopies = (G.manifest.canopies || []).filter(([x0, z0, x1, z1]) => onLand(x0, z0) && onLand(x1, z1)).map(([x0, z0, x1, z1, d, h, kind]) => {
       const l = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0), lx = Math.sin(a), lz = -Math.cos(a);
       return { x: (x0 + x1) / 2 + lx * d / 2, z: (z0 + z1) / 2 + lz * d / 2, h: a, l, w: d, hh: h, kind, y: null, x0, z0, built: false };
     });
@@ -73,17 +77,19 @@ export class Landmarks {
   }
   onTile(t) {
     const G = this.G;
-    for (const lm of t.data.buildings.landmarks || []) {
+    // (one that waited for a neighbouring tile's ground, readingLandmarks.ruins, is tried again with each tile)
+    for (const lm of [...(t.data.buildings.landmarks || []), ...(this.waiting || [])]) {
       if (this.built.has(lm.name)) continue;
-      const obj = lm.name === 'Cemetery Arch' ? this.cemeteryArch(lm) : lm.name === 'Reading Town Hall' ? this.townHall(lm) : null;
-      if (obj) { this.group.add(obj); this.built.set(lm.name, obj); }
+      if (lm.name === 'Abbey Ruins' || lm.name === 'Reading Gaol') (this.waiting ||= new Set()).add(lm);
+      const obj = lm.name === 'Kiln & Crown Casino' ? G.casino.frontage(lm) : lm.name === 'Cemetery Arch' ? this.cemeteryArch(lm) : lm.name === 'Reading Town Hall' ? this.townHall(lm) : this.reading.build(lm);
+      if (obj) { this.group.add(obj); this.built.set(lm.name, obj); this.waiting?.delete(lm); }
     }
     // canopies and bus stop poles inside this tile once its ground is known
     const ox = t.data.ox, oz = t.data.oz;
     for (const c of G.canopies) {
       if (c.built || c.x < ox || c.x >= ox + 256 || c.z < oz || c.z >= oz + 256) continue;
-      const g = G.tiles.terrain(c.x, c.z); if (g == null) continue;
-      c.y = g + 0.17 + c.hh; c.built = true;
+      const g = G.tiles.ground(c.x, c.z); if (g == null) continue;
+      c.y = g + c.hh; c.built = true;
       this.group.add(this.canopy(c));
     }
     if(t.lod===0)this.placePoles();
@@ -92,8 +98,8 @@ export class Landmarks {
     const G = this.G, m = new THREE.Matrix4(); let n = 0;
     for (const [i,[x,z]] of G.net.busStops.entries()) {
       if (G.net.busStops[i].dropped) continue;   // (roadDetail.tidyBusStops: no road for it)
-      const g = G.tiles.terrain(x, z); if (g == null) continue;
-      m.makeRotationY(-this.stopHeadings[i]); m.setPosition(x,g+.17,z); this.poles.setMatrixAt(n++, m);
+      const g = G.tiles.ground(x, z); if (g == null) continue;
+      m.makeRotationY(-this.stopHeadings[i]); m.setPosition(x,g,z); this.poles.setMatrixAt(n++, m);
     }
     this.poles.count = n; this.poles.instanceMatrix.needsUpdate = true; this.poles.computeBoundingSphere();
   }

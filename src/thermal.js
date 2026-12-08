@@ -47,6 +47,11 @@ export class Thermal {
     this.head = mk(new THREE.SphereGeometry(0.12, 10, 8), 260);
     this.animal = mk(new THREE.SphereGeometry(0.5, 10, 8), 160);
     this.engine = mk(new THREE.BoxGeometry(1, 1, 1), 120);
+    // (v1.6.6) a cannabis grow's top floor (growHouses.js): its lights' heat, added over the roof and the upper walls
+    // (additive, so the roof keeps its shape and just burns brighter; a softer, bigger shell round it for the bloom)
+    const growMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mkG = n => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), growMat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.frustumCulled = false; m.count = 0; m.visible = false; m.renderOrder = 5; G.scene.add(m); return m; };
+    this.grow = mkG(32); this.growHalo = mkG(32);
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.s = new THREE.Vector3(); this.p = new THREE.Vector3(); this.c = new THREE.Color();
     this.hotList = [];
   }
@@ -56,7 +61,7 @@ export class Thermal {
     const on = !!mode;
     if (on !== this.on) {
       this.on = on;
-      for (const m of [this.body, this.head, this.animal, this.engine]) m.visible = on;
+      for (const m of [this.body, this.head, this.animal, this.engine, this.grow, this.growHalo]) m.visible = on;
       // no post-processing (Low): a CSS white-hot (or warm-toned ironbow) look on the canvas
       if (!T) G.renderer.domElement.style.filter = on ? (mode === 'ironbow' ? 'grayscale(1) contrast(1.9) brightness(0.85) sepia(1) saturate(4) hue-rotate(-25deg)' : 'grayscale(1) contrast(2) brightness(0.85)') : '';
     }
@@ -105,15 +110,25 @@ export class Thermal {
       if (ne < 120) set(this.engine, ne++, v.x - fx * L * 0.5, y + 0.3, v.z - fz * L * 0.5, 0.35, 0.18, 0.35, 11, -h);
       hot.push([v.x + fx * L * front, y + 0.8, v.z + fz * L * front, 72]);
     }
+    // the grow houses: the top floor and the roof over it hot (the lights run eighteen hours a day)
+    let ng = 0;
+    for (const s of G.grow?.hotNear(cam.x, cam.z, R) || []) {
+      if (ng >= 32) break;
+      const H = G.grow.heatBox(s), yaw = H.yaw, k = 0.85 + 0.15 * Math.sin((G.time || 0) * 0.7 + s.id);
+      set(this.grow, ng, H.cx, (H.y0 + H.y1) / 2, H.cz, H.W + 0.25, H.y1 - H.y0 + 0.2, H.D + 0.25, 3.2 * k, yaw);
+      set(this.growHalo, ng, H.cx, (H.y0 + H.y1) / 2 + 0.3, H.cz, H.W + 1.6, H.y1 - H.y0 + 1.4, H.D + 1.6, 0.55 * k, yaw);
+      ng++; hot.push([H.cx, H.y1 - 0.8, H.cz, 39 + (s.id % 5) * 0.6, Math.max(H.W, H.D) * 0.55]);
+    }
+    this.grow.count = this.growHalo.count = ng; for (const m of [this.grow, this.growHalo]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     for (const [m, n] of [[this.body, nb], [this.head, nb], [this.animal, na], [this.engine, ne]]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
   // the temperature at the crosshair: the warm thing nearest the line of sight, or the ground, or the sky
   spot() {
     const G = this.G, cam = G.camera, d = cam.getWorldDirection(this._d ||= new THREE.Vector3()), o = cam.position;
     let best = null, bc = Math.cos(1.6 * Math.PI / 180);
-    for (const [x, y, z, t] of this.hotList) {
+    for (const [x, y, z, t, r = 1.2] of this.hotList) {
       const vx = x - o.x, vy = y - o.y, vz = z - o.z, l = Math.hypot(vx, vy, vz); if (l > 400 || l < 0.3) continue;
-      const c = (vx * d.x + vy * d.y + vz * d.z) / l, tol = Math.max(bc, Math.cos(Math.atan2(1.2, l)));
+      const c = (vx * d.x + vy * d.y + vz * d.z) / l, tol = r > 2 ? Math.cos(Math.atan2(r, l)) : Math.max(bc, Math.cos(Math.atan2(r, l)));   // (a house: its whole roof)
       if (c > tol && (!best || c > best[0])) best = [c, t];
     }
     if (best) return best[1];

@@ -96,7 +96,7 @@ export class Taxis {
       const n = net.nearest(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r, 150, e => ROADS(net, e));
       if (!n || Math.hypot(n.x - at.x, n.z - at.z) < r0 * 0.6) continue;
       const h = n.e * 2 + (net.flags[n.e] & 1 ? 0 : (Math.random() < 0.5 ? 0 : 1));
-      if (!net.outD[net.startNode(h)].includes(h)) continue;
+      if (!net.outD.get(net.startNode(h)).includes(h)) continue;
       const p = net.at(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), []);
       if (this.info?.visible?.(p[0], p[1] + 1, p[2], 3) && Math.hypot(p[0] - G.camera.position.x, p[2] - G.camera.position.z) < 300) continue;
       const v = G.traffic.spawnAt(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), { kind: 'taxi', model, paint, v: 6 });
@@ -112,7 +112,7 @@ export class Taxis {
     const net = this.G.net, start = net.endNode(v.h);
     let best = null;
     for (const h of [at.e * 2, at.e * 2 + 1]) {
-      if (!net.outD[net.startNode(h)].includes(h)) continue;
+      if (!net.outD.get(net.startNode(h)).includes(h)) continue;
       // already on the right road with the spot ahead
       if (h === v.h) { const s = (h & 1) ? net.len[at.e] - at.s : at.s; if (s > v.s + 3) { best = { h, path: null, len: s - v.s }; break; } }
       const path = start === net.startNode(h) ? [] : net.route(start, net.startNode(h), { limit: 250000 });

@@ -991,6 +991,2598 @@
    "tag": "breathless, shouting",
    "text": "Don't make this worse, mate!",
    "fx": null
+  },
+  {
+   "id": "greet_m13",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Alright? Nice day for it."
+  },
+  {
+   "id": "greet_m14",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Evening, mate."
+  },
+  {
+   "id": "chat_m11",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "I told him, I said, that's not a parking space, that's a hedge."
+  },
+  {
+   "id": "chat_m12",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "Honestly, the price of a pint round here now. Criminal."
+  },
+  {
+   "id": "chat_m13",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "Did you hear about the swan on Caversham Bridge? Mental."
+  },
+  {
+   "id": "rain_m05",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "rain",
+   "tag": "grumbling, wet",
+   "text": "Brilliant. Absolutely soaked."
+  },
+  {
+   "id": "bump_m09",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Oi, watch it!"
+  },
+  {
+   "id": "bump_m10",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Woah, steady on, mate."
+  },
+  {
+   "id": "horn_m09",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "horn",
+   "tag": "startled, annoyed",
+   "text": "Yeah, alright, I'm going!"
+  },
+  {
+   "id": "hit_m06",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "hit",
+   "tag": "in pain, shocked",
+   "text": "Ow! Are you blind?"
+  },
+  {
+   "id": "flee_m07",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Leg it! Everyone, leg it!"
+  },
+  {
+   "id": "cow_m05",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "cow",
+   "tag": "surprised, amused",
+   "text": "Is that a cow? In Woodley?"
+  },
+  {
+   "id": "greet_m15",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Aye, how's it going?"
+  },
+  {
+   "id": "greet_m16",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Afternoon."
+  },
+  {
+   "id": "chat_m14",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "Forty years I've lived here, and they still can't fix that road."
+  },
+  {
+   "id": "chat_m15",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "I'm telling you, the bus never comes when you want it."
+  },
+  {
+   "id": "chat_m16",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "My knees are telling me it's going to rain."
+  },
+  {
+   "id": "rain_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "rain",
+   "tag": "grumbling, wet",
+   "text": "Typical English weather. Call this rain? This is nothing."
+  },
+  {
+   "id": "bump_m11",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Watch where you're going, son!"
+  },
+  {
+   "id": "bump_m12",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Mind yourself, eh?"
+  },
+  {
+   "id": "horn_m10",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "horn",
+   "tag": "startled, annoyed",
+   "text": "Aye, I heard you the first time!"
+  },
+  {
+   "id": "hit_m07",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "hit",
+   "tag": "in pain, shocked",
+   "text": "Ach, my back!"
+  },
+  {
+   "id": "flee_m08",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Get down! He's got a gun!"
+  },
+  {
+   "id": "cow_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "cow",
+   "tag": "surprised, amused",
+   "text": "There's a coo on the road. A wee coo."
+  },
+  {
+   "id": "greet_f11",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Hiya, you alright?"
+  },
+  {
+   "id": "greet_f12",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Morning, love."
+  },
+  {
+   "id": "chat_f11",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "So I said to her, if you're bringing a trifle, bring a proper one."
+  },
+  {
+   "id": "chat_f12",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "I've been waiting for that bus twenty minutes. Twenty!"
+  },
+  {
+   "id": "chat_f13",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "She's got a new fella. Again."
+  },
+  {
+   "id": "rain_f05",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "rain",
+   "tag": "grumbling, wet",
+   "text": "Oh, here we go. Rain again."
+  },
+  {
+   "id": "bump_f07",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Excuse you!"
+  },
+  {
+   "id": "bump_f08",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Careful, you nearly had me over!"
+  },
+  {
+   "id": "horn_f07",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "horn",
+   "tag": "startled, annoyed",
+   "text": "Alright, keep your hair on!"
+  },
+  {
+   "id": "hit_f05",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "hit",
+   "tag": "in pain, shocked",
+   "text": "Ow! What was that for?"
+  },
+  {
+   "id": "flee_f07",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Somebody call the police!"
+  },
+  {
+   "id": "cow_f05",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "cow",
+   "tag": "surprised, amused",
+   "text": "There's a cow just standing there. Should someone not do something?"
+  },
+  {
+   "id": "greet_f13",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Hiya! Lovely day, isn't it?"
+  },
+  {
+   "id": "greet_f14",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Ah, how are you?"
+  },
+  {
+   "id": "chat_f14",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "I told him he's not coming in with those shoes on, not on my carpet."
+  },
+  {
+   "id": "chat_f15",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "The queue in the post office, I swear, it was out the door."
+  },
+  {
+   "id": "chat_f16",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "He's a lovely fella, just, you know, not very bright."
+  },
+  {
+   "id": "rain_f06",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "rain",
+   "tag": "grumbling, wet",
+   "text": "Ah, would you look at that. Lashing down."
+  },
+  {
+   "id": "bump_f09",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Mind yourself, now!"
+  },
+  {
+   "id": "bump_f10",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Ooh, sorry! No, actually, you bumped into me."
+  },
+  {
+   "id": "horn_f08",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "horn",
+   "tag": "startled, annoyed",
+   "text": "There's no need for that, is there?"
+  },
+  {
+   "id": "hit_f06",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "hit",
+   "tag": "in pain, shocked",
+   "text": "Jesus, Mary and Joseph!"
+  },
+  {
+   "id": "flee_f08",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Run! Get out of here!"
+  },
+  {
+   "id": "cow_f06",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "cow",
+   "tag": "surprised, amused",
+   "text": "Is that a cow? Sure, it's like being back home."
+  },
+  {
+   "id": "greet_f15",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Y'alright, love?"
+  },
+  {
+   "id": "greet_f16",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street",
+   "text": "Hiya, petal."
+  },
+  {
+   "id": "chat_f17",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "I'm not being funny, but that's the third time this week."
+  },
+  {
+   "id": "chat_f18",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "Our Dean's started a podcast. Nobody listens to it."
+  },
+  {
+   "id": "chat_f19",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "casual, everyday, to themselves or on the phone",
+   "text": "Have you seen the price of petrol? Daylight robbery."
+  },
+  {
+   "id": "rain_f07",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "rain",
+   "tag": "grumbling, wet",
+   "text": "Oh, for goodness' sake. I've just done me hair."
+  },
+  {
+   "id": "bump_f11",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Eh, watch it!"
+  },
+  {
+   "id": "bump_f12",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "bump",
+   "tag": "irritated, pushed",
+   "text": "Do you mind?"
+  },
+  {
+   "id": "horn_f09",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "horn",
+   "tag": "startled, annoyed",
+   "text": "Yeah, and the same to you!"
+  },
+  {
+   "id": "hit_f07",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "hit",
+   "tag": "in pain, shocked",
+   "text": "Argh! You've done me ankle!"
+  },
+  {
+   "id": "flee_f09",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Oh my god, run!"
+  },
+  {
+   "id": "cow_f07",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "cow",
+   "tag": "surprised, amused",
+   "text": "Somebody's lost a cow. How do you lose a cow?"
+  },
+  {
+   "id": "angry_m01",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "angry",
+   "tag": "aggressive, squaring up for a fight, British street",
+   "text": "You what, mate?"
+  },
+  {
+   "id": "angry_m02",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "angry",
+   "tag": "aggressive, squaring up for a fight, British street",
+   "text": "Come on then!"
+  },
+  {
+   "id": "angry_m03",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "angry",
+   "tag": "aggressive, squaring up for a fight, British street",
+   "text": "You're gonna regret that!"
+  },
+  {
+   "id": "angry_m04",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "angry",
+   "tag": "aggressive, squaring up for a fight, British street",
+   "text": "Right, you're having it!"
+  },
+  {
+   "id": "angry_m05",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "angry",
+   "tag": "aggressive, squaring up for a fight, British street",
+   "text": "Think you're hard, do ya?"
+  },
+  {
+   "id": "angry_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "angry",
+   "tag": "aggressive, squaring up for a fight, British street",
+   "text": "Go on then, swing!"
+  },
+  {
+   "id": "angry_f01",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "angry",
+   "tag": "furious, squaring up, British",
+   "text": "Oh, you did not just do that!"
+  },
+  {
+   "id": "angry_f02",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "angry",
+   "tag": "furious, squaring up, British",
+   "text": "Come here then!"
+  },
+  {
+   "id": "angry_f03",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "angry",
+   "tag": "furious, squaring up, British",
+   "text": "You're dead, you are!"
+  },
+  {
+   "id": "angry_f04",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "angry",
+   "tag": "furious, squaring up, British",
+   "text": "Don't you dare touch me!"
+  },
+  {
+   "id": "shop_hello_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Alright?"
+  },
+  {
+   "id": "shop_hello_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Hiya."
+  },
+  {
+   "id": "shop_hello_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Morning!"
+  },
+  {
+   "id": "shop_hello_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "You alright there?"
+  },
+  {
+   "id": "shop_hello_m05",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Just shout if you need anything."
+  },
+  {
+   "id": "shop_hello_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Alright?"
+  },
+  {
+   "id": "shop_hello_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Hiya."
+  },
+  {
+   "id": "shop_hello_f03",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Morning!"
+  },
+  {
+   "id": "shop_hello_f04",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "You alright there?"
+  },
+  {
+   "id": "shop_hello_f05",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "shop_hello",
+   "tag": "friendly shopkeeper",
+   "text": "Just shout if you need anything."
+  },
+  {
+   "id": "shop_armed_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Okay, okay! Take it!"
+  },
+  {
+   "id": "shop_armed_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Please, don't shoot!"
+  },
+  {
+   "id": "shop_armed_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Alright! Here, it's all yours!"
+  },
+  {
+   "id": "shop_armed_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Don't hurt me!"
+  },
+  {
+   "id": "shop_armed_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Okay, okay! Take it!"
+  },
+  {
+   "id": "shop_armed_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Please, don't shoot!"
+  },
+  {
+   "id": "shop_armed_f03",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Alright! Here, it's all yours!"
+  },
+  {
+   "id": "shop_armed_f04",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "shop_armed",
+   "tag": "terrified, pleading",
+   "text": "Don't hurt me!"
+  },
+  {
+   "id": "shop_bare_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "You're having a laugh."
+  },
+  {
+   "id": "shop_bare_m02",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "I'm not giving you anything!"
+  },
+  {
+   "id": "shop_bare_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "Get out of my shop!"
+  },
+  {
+   "id": "shop_bare_m04",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "I'm calling the police!"
+  },
+  {
+   "id": "shop_bare_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "You're having a laugh."
+  },
+  {
+   "id": "shop_bare_f02",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "I'm not giving you anything!"
+  },
+  {
+   "id": "shop_bare_f03",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "Get out of my shop!"
+  },
+  {
+   "id": "shop_bare_f04",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "shop_bare",
+   "tag": "defiant, angry shopkeeper",
+   "text": "I'm calling the police!"
+  },
+  {
+   "id": "shop_wary_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "shop_wary",
+   "tag": "exhausted, fed up shopkeeper",
+   "text": "We've already been done today."
+  },
+  {
+   "id": "shop_wary_m02",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "shop_wary",
+   "tag": "exhausted, fed up shopkeeper",
+   "text": "Not again... the police are on their way."
+  },
+  {
+   "id": "shop_wary_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "shop_wary",
+   "tag": "exhausted, fed up shopkeeper",
+   "text": "There's nothing left in there!"
+  },
+  {
+   "id": "shop_wary_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "shop_wary",
+   "tag": "exhausted, fed up shopkeeper",
+   "text": "We've already been done today."
+  },
+  {
+   "id": "shop_wary_f02",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "shop_wary",
+   "tag": "exhausted, fed up shopkeeper",
+   "text": "Not again... the police are on their way."
+  },
+  {
+   "id": "shop_wary_f03",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "shop_wary",
+   "tag": "exhausted, fed up shopkeeper",
+   "text": "There's nothing left in there!"
+  },
+  {
+   "id": "bank_hello_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Good morning, how can I help?"
+  },
+  {
+   "id": "bank_hello_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Next customer, please."
+  },
+  {
+   "id": "bank_hello_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Hello there. Window three is free."
+  },
+  {
+   "id": "bank_hello_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Can I help you with anything today?"
+  },
+  {
+   "id": "bank_hello_m05",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Welcome to the branch."
+  },
+  {
+   "id": "bank_hello_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Good morning, how can I help?"
+  },
+  {
+   "id": "bank_hello_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Next customer, please."
+  },
+  {
+   "id": "bank_hello_f03",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Hello there. Window three is free."
+  },
+  {
+   "id": "bank_hello_f04",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Can I help you with anything today?"
+  },
+  {
+   "id": "bank_hello_f05",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bank_hello",
+   "tag": "polite, professional bank teller",
+   "text": "Welcome to the branch."
+  },
+  {
+   "id": "bank_guard_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Morning."
+  },
+  {
+   "id": "bank_guard_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Mind how you go."
+  },
+  {
+   "id": "bank_guard_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Queue's on the left, sir."
+  },
+  {
+   "id": "bank_guard_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Everything alright?"
+  },
+  {
+   "id": "bank_guard_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Morning."
+  },
+  {
+   "id": "bank_guard_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Mind how you go."
+  },
+  {
+   "id": "bank_guard_f03",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Queue's on the left, sir."
+  },
+  {
+   "id": "bank_guard_f04",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "bank_guard",
+   "tag": "calm security guard",
+   "text": "Everything alright?"
+  },
+  {
+   "id": "pub_hello_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "What can I get you?"
+  },
+  {
+   "id": "pub_hello_m02",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Alright, love, what're you having?"
+  },
+  {
+   "id": "pub_hello_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Pint of the usual, is it?"
+  },
+  {
+   "id": "pub_hello_m04",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Last orders at eleven, mind."
+  },
+  {
+   "id": "pub_hello_m05",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Be with you in a sec."
+  },
+  {
+   "id": "pub_hello_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "What can I get you?"
+  },
+  {
+   "id": "pub_hello_f02",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Alright, love, what're you having?"
+  },
+  {
+   "id": "pub_hello_f03",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Pint of the usual, is it?"
+  },
+  {
+   "id": "pub_hello_f04",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Last orders at eleven, mind."
+  },
+  {
+   "id": "pub_hello_f05",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub bar staff, British",
+   "text": "Be with you in a sec."
+  },
+  {
+   "id": "food_hello_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Hiya, what can I get you?"
+  },
+  {
+   "id": "food_hello_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Next, please!"
+  },
+  {
+   "id": "food_hello_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Eat in or take away?"
+  },
+  {
+   "id": "food_hello_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Do you want a drink with that?"
+  },
+  {
+   "id": "food_hello_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Hiya, what can I get you?"
+  },
+  {
+   "id": "food_hello_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Next, please!"
+  },
+  {
+   "id": "food_hello_f03",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Eat in or take away?"
+  },
+  {
+   "id": "food_hello_f04",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Do you want a drink with that?"
+  },
+  {
+   "id": "police_chase_06",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "furious, through a loudhailer",
+   "text": "Stop the fucking car now!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_07",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "urgent, through a loudhailer",
+   "text": "Pull over! Pull over now!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_08",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "angry, through a loudhailer",
+   "text": "Stop the vehicle or you will be stopped!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_09",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "commanding, loudhailer",
+   "text": "Driver, stop! You are being pursued by police!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_10",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "exasperated, loudhailer",
+   "text": "There's nowhere to go, mate! Stop the car!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_11",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "firm, loudhailer",
+   "text": "Pull in to the side of the road. Now!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_12",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "shouting, loudhailer",
+   "text": "You are making this so much worse for yourself!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_13",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "furious, loudhailer",
+   "text": "Stop the bloody car!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_14",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "urgent, loudhailer",
+   "text": "Engine off! Hands out of the window!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_chase_15",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_chase",
+   "tag": "angry, loudhailer",
+   "text": "Pull over, you idiot, before you kill someone!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_foot_06",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting, furious, running",
+   "text": "Stop, you little shit!"
+  },
+  {
+   "id": "police_foot_07",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting, commanding",
+   "text": "Get down! Get the fuck down!"
+  },
+  {
+   "id": "police_foot_08",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "breathless, shouting",
+   "text": "Oi! Stop right there!"
+  },
+  {
+   "id": "police_foot_09",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting, running",
+   "text": "Stop! Armed police!"
+  },
+  {
+   "id": "police_foot_10",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting, commanding",
+   "text": "Drop the weapon! Drop it now!"
+  },
+  {
+   "id": "police_foot_11",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "breathless, angry",
+   "text": "You're nicked, sunshine!"
+  },
+  {
+   "id": "police_foot_12",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting",
+   "text": "On your knees! Hands on your head!"
+  },
+  {
+   "id": "police_foot_13",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting, running",
+   "text": "Don't you fucking move!"
+  },
+  {
+   "id": "police_foot_14",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "breathless, shouting",
+   "text": "Stop running! You will be tasered!"
+  },
+  {
+   "id": "police_foot_15",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "shouting, angry",
+   "text": "Taser! Taser! Taser!"
+  },
+  {
+   "id": "police_foot_16",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "commanding",
+   "text": "Face down! Arms out!"
+  },
+  {
+   "id": "police_foot_17",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_foot",
+   "tag": "breathless, running",
+   "text": "I've got eyes on him! He's legging it!"
+  },
+  {
+   "id": "police_radio_06",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "flat police radio",
+   "text": "All units, suspect on foot, heading towards the high street.",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_07",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "urgent police radio",
+   "text": "Shots fired, shots fired! Requesting armed response!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_08",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "urgent police radio",
+   "text": "Officer down! I need an ambulance, now!",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_09",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "flat police radio",
+   "text": "Suspect vehicle has gone through a red light. Speed one hundred.",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_10",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "flat police radio",
+   "text": "India ninety-nine is up. Following from above.",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_11",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "tense police radio",
+   "text": "Stinger deployed. Stand by.",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_12",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "flat police radio",
+   "text": "Control, can we get a dog unit to the area?",
+   "fx": "radio"
+  },
+  {
+   "id": "police_radio_13",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_radio",
+   "tag": "flat police radio",
+   "text": "Lost sight of the vehicle. Last seen heading towards the docks.",
+   "fx": "radio"
+  },
+  {
+   "id": "police_shots_01",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "panicked, shouting",
+   "text": "Shots fired! Take cover!"
+  },
+  {
+   "id": "police_shots_02",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "shouting, urgent",
+   "text": "Officer down! Officer down!"
+  },
+  {
+   "id": "police_shots_03",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "shouting",
+   "text": "He's shooting! Get back!"
+  },
+  {
+   "id": "police_shots_04",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "shouting, furious",
+   "text": "He's got a gun! Armed suspect!"
+  },
+  {
+   "id": "police_shots_05",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "shouting, urgent",
+   "text": "Get behind the car! Behind the car!"
+  },
+  {
+   "id": "police_shots_06",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "shouting, angry",
+   "text": "You've just shot a police officer, you idiot!"
+  },
+  {
+   "id": "police_shots_07",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "panicked",
+   "text": "I'm hit! I'm hit!"
+  },
+  {
+   "id": "police_shots_08",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_shots",
+   "tag": "shouting",
+   "text": "Contact! Contact! Return fire!"
+  },
+  {
+   "id": "police_hit_01",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_hit",
+   "tag": "in pain, gasping",
+   "text": "Argh! I'm hit!"
+  },
+  {
+   "id": "police_hit_02",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_hit",
+   "tag": "in pain, shouting",
+   "text": "Ah! Officer down!"
+  },
+  {
+   "id": "police_hit_03",
+   "voice": "POLICE",
+   "sex": "m",
+   "cat": "police_hit",
+   "tag": "in pain",
+   "text": "I'm shot! I'm shot!"
+  },
+  {
+   "id": "police_hit_04",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "police_hit",
+   "tag": "in pain, groaning",
+   "text": "Ugh. Get him. Get him!"
+  },
+  {
+   "id": "shot_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Argh! I've been shot!"
+  },
+  {
+   "id": "shot_m02",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Ah! My leg! My leg!"
+  },
+  {
+   "id": "shot_m03",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Help me! Somebody help me!"
+  },
+  {
+   "id": "shot_m04",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "I'm bleeding! Oh God, I'm bleeding!"
+  },
+  {
+   "id": "shot_m05",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Why? What did I do?!"
+  },
+  {
+   "id": "shot_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Ach! He shot me!"
+  },
+  {
+   "id": "shot_m07",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Ugh. Call an ambulance. Please."
+  },
+  {
+   "id": "shot_m08",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "shot",
+   "tag": "in agony, shot, shocked",
+   "text": "Don't shoot! Don't shoot!"
+  },
+  {
+   "id": "shot_f01",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "shot",
+   "tag": "in agony, shot, screaming",
+   "text": "[screams] I've been shot!"
+  },
+  {
+   "id": "shot_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "shot",
+   "tag": "in agony, shot, screaming",
+   "text": "Help! Please, somebody help!"
+  },
+  {
+   "id": "shot_f03",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "shot",
+   "tag": "in agony, shot, screaming",
+   "text": "Oh God, it hurts! It hurts!"
+  },
+  {
+   "id": "shot_f04",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "shot",
+   "tag": "in agony, shot, screaming",
+   "text": "Please, don't! I've got kids!"
+  },
+  {
+   "id": "shot_f05",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "shot",
+   "tag": "in agony, shot, screaming",
+   "text": "Jesus, he shot me!"
+  },
+  {
+   "id": "shot_f06",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "shot",
+   "tag": "in agony, shot, screaming",
+   "text": "Call an ambulance! Call nine nine nine!"
+  },
+  {
+   "id": "flee_m09",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "He's shooting! Everybody down!"
+  },
+  {
+   "id": "flee_m10",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Get inside! Get inside!"
+  },
+  {
+   "id": "flee_m11",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "He's lost it! Run!"
+  },
+  {
+   "id": "flee_m12",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Somebody ring the police!"
+  },
+  {
+   "id": "flee_f10",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Oh my God, he's got a gun!"
+  },
+  {
+   "id": "flee_f11",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Get out of the way! Move!"
+  },
+  {
+   "id": "flee_f12",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Please, don't shoot!"
+  },
+  {
+   "id": "flee_f13",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "flee",
+   "tag": "terrified, running",
+   "text": "Run! Just run!"
+  },
+  {
+   "id": "fire_crew_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "shouting over the fire, firefighter",
+   "text": "Stand back! Everyone stand back!"
+  },
+  {
+   "id": "fire_crew_m02",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Get that hose on it!"
+  },
+  {
+   "id": "fire_crew_m03",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Water on! Water on!"
+  },
+  {
+   "id": "fire_crew_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Keep back, it could go up any second!"
+  },
+  {
+   "id": "fire_crew_m05",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "calm, firefighter",
+   "text": "Right, lads, let's get this out."
+  },
+  {
+   "id": "fire_crew_m06",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "More pressure! Give me more pressure!"
+  },
+  {
+   "id": "fire_crew_m07",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Clear the area, please! Clear the area!"
+  },
+  {
+   "id": "fire_crew_m08",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "firefighter, relieved",
+   "text": "That's it, she's out. Damp it down."
+  },
+  {
+   "id": "fire_crew_m09",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "firefighter, shouting",
+   "text": "Watch the fuel tank!"
+  },
+  {
+   "id": "fire_crew_m10",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "fire_crew",
+   "tag": "firefighter, calm",
+   "text": "Nobody inside? Good. Keep it on the engine bay."
+  },
+  {
+   "id": "fire_crew_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Stand back, please! Fire brigade!"
+  },
+  {
+   "id": "fire_crew_f02",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Hose is charged! Go, go!"
+  },
+  {
+   "id": "fire_crew_f03",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "fire_crew",
+   "tag": "firefighter, calm",
+   "text": "Fire's knocked down. Let's make it safe."
+  },
+  {
+   "id": "fire_crew_f04",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "fire_crew",
+   "tag": "shouting, firefighter",
+   "text": "Move those people back, now!"
+  },
+  {
+   "id": "medic_m01",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "medic",
+   "tag": "calm, reassuring paramedic",
+   "text": "Can you hear me, mate? Stay with me."
+  },
+  {
+   "id": "medic_m02",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "medic",
+   "tag": "calm paramedic",
+   "text": "Right, what've we got here?"
+  },
+  {
+   "id": "medic_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "medic",
+   "tag": "urgent paramedic",
+   "text": "Let's get him on the stretcher. Gently."
+  },
+  {
+   "id": "medic_m04",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "medic",
+   "tag": "reassuring paramedic",
+   "text": "You're alright, we've got you."
+  },
+  {
+   "id": "medic_m05",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "medic",
+   "tag": "urgent paramedic",
+   "text": "Stand back, give us some room please."
+  },
+  {
+   "id": "medic_m06",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "medic",
+   "tag": "paramedic, calm",
+   "text": "On three. One, two, three."
+  },
+  {
+   "id": "medic_f01",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "medic",
+   "tag": "calm, reassuring paramedic",
+   "text": "Hello, my love, can you hear me?"
+  },
+  {
+   "id": "medic_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "medic",
+   "tag": "urgent paramedic",
+   "text": "We need to move. Now."
+  },
+  {
+   "id": "medic_f03",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "medic",
+   "tag": "reassuring paramedic",
+   "text": "Try not to move, sweetheart. Help's here."
+  },
+  {
+   "id": "medic_f04",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "medic",
+   "tag": "paramedic",
+   "text": "Pulse is weak. Let's get going."
+  },
+  {
+   "id": "medic_f05",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "medic",
+   "tag": "paramedic, calm",
+   "text": "Can you tell me your name?"
+  },
+  {
+   "id": "medic_f06",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "medic",
+   "tag": "paramedic, firm",
+   "text": "Everyone back, please. Let us work."
+  },
+  {
+   "id": "food_hello_m05",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Welcome in! What'll it be?"
+  },
+  {
+   "id": "food_hello_m06",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Alright, boss? What can I get you?"
+  },
+  {
+   "id": "food_hello_m07",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Burger, chips, drink? Meal deal's on."
+  },
+  {
+   "id": "food_hello_f05",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Hiya, love! What are you having?"
+  },
+  {
+   "id": "food_hello_f06",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Hello! You ready to order?"
+  },
+  {
+   "id": "food_hello_f07",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Hiya! Our double stack's on offer today."
+  },
+  {
+   "id": "food_hello_f08",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "food_hello",
+   "tag": "cheerful fast food server, British",
+   "text": "Afternoon! Eat in or takeaway, love?"
+  },
+  {
+   "id": "food_thanks_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Lovely, that's paid. Won't be long."
+  },
+  {
+   "id": "food_thanks_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Cheers! Grab a seat, we'll call your number."
+  },
+  {
+   "id": "food_thanks_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Ta. Sauces are on the side there."
+  },
+  {
+   "id": "food_thanks_m04",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Nice one. Coming right up."
+  },
+  {
+   "id": "food_thanks_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Thanks, love! Shan't be a minute."
+  },
+  {
+   "id": "food_thanks_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Ta very much. We'll shout your number."
+  },
+  {
+   "id": "food_thanks_f03",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "Lovely! Enjoy your meal."
+  },
+  {
+   "id": "food_thanks_f04",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "food_thanks",
+   "tag": "cheerful fast food server, British",
+   "text": "That's gone through. Have a seat, hun."
+  },
+  {
+   "id": "food_ready_m01",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "food_ready",
+   "tag": "calling out across a busy fast food counter, British",
+   "text": "Order up!"
+  },
+  {
+   "id": "food_ready_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "food_ready",
+   "tag": "calling out across a busy fast food counter, British",
+   "text": "Your order's ready, mate!"
+  },
+  {
+   "id": "food_ready_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "food_ready",
+   "tag": "calling out across a busy fast food counter, British",
+   "text": "Number's up! Come and get it!"
+  },
+  {
+   "id": "food_ready_f01",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "food_ready",
+   "tag": "calling out across a busy fast food counter, British",
+   "text": "Order ready! Enjoy, love!"
+  },
+  {
+   "id": "food_ready_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "food_ready",
+   "tag": "calling out across a busy fast food counter, British",
+   "text": "Your food's up!"
+  },
+  {
+   "id": "food_ready_f03",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "food_ready",
+   "tag": "calling out across a busy fast food counter, British",
+   "text": "Collect at the counter, please!"
+  },
+  {
+   "id": "pub_hello_m06",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub landlord, British",
+   "text": "Evening! What are you drinking?"
+  },
+  {
+   "id": "pub_hello_m07",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub landlord, British",
+   "text": "Alright, pal? What's it to be?"
+  },
+  {
+   "id": "pub_hello_m08",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "pub_hello",
+   "tag": "friendly pub landlord, British",
+   "text": "Usual, is it?"
+  },
+  {
+   "id": "pub_hello_f06",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub landlord, British",
+   "text": "Hiya, love! Pint?"
+  },
+  {
+   "id": "pub_hello_f07",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "pub_hello",
+   "tag": "friendly pub landlord, British",
+   "text": "What can I get you, my darling?"
+  },
+  {
+   "id": "pub_order_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "pub_order",
+   "tag": "friendly barman, British",
+   "text": "There you go. Cheers, pal."
+  },
+  {
+   "id": "pub_order_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "pub_order",
+   "tag": "friendly barman, British",
+   "text": "Get that down you."
+  },
+  {
+   "id": "pub_order_m03",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "pub_order",
+   "tag": "friendly barman, British",
+   "text": "Ta. Enjoy."
+  },
+  {
+   "id": "pub_order_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "pub_order",
+   "tag": "friendly barman, British",
+   "text": "There you go, love."
+  },
+  {
+   "id": "pub_order_f02",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "pub_order",
+   "tag": "friendly barman, British",
+   "text": "Cheers! Don't go mad now."
+  },
+  {
+   "id": "chat_m17",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Did you see the match last night? Shocking."
+  },
+  {
+   "id": "chat_m18",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Price of a pint these days, honestly."
+  },
+  {
+   "id": "chat_m19",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "I told him, I said, mate, that's not my car."
+  },
+  {
+   "id": "chat_m20",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Kettle's on when I get in. Can't wait."
+  },
+  {
+   "id": "chat_m21",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "They're digging up the road again. Every week, I swear."
+  },
+  {
+   "id": "chat_m22",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Bins weren't collected again, were they?"
+  },
+  {
+   "id": "chat_f20",
+   "voice": "F1",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "She never! Get away!"
+  },
+  {
+   "id": "chat_f21",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "I'm popping to Tesco, need anything?"
+  },
+  {
+   "id": "chat_f22",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Ooh, it's nippy today."
+  },
+  {
+   "id": "chat_f23",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Did you hear about the bank? Mental."
+  },
+  {
+   "id": "chat_f24",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "Me feet are killing me."
+  },
+  {
+   "id": "chat_f25",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "chat",
+   "tag": "chatting casually, British",
+   "text": "He's all mouth, that one."
+  },
+  {
+   "id": "greet_m17",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "greet",
+   "tag": "friendly, passing in the street, British",
+   "text": "Alright, son?"
+  },
+  {
+   "id": "greet_m18",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "greet",
+   "tag": "friendly, passing in the street, British",
+   "text": "You good, bro?"
+  },
+  {
+   "id": "greet_f17",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street, British",
+   "text": "Hiya!"
+  },
+  {
+   "id": "greet_f18",
+   "voice": "F3",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street, British",
+   "text": "Morning, love."
+  },
+  {
+   "id": "greet_f19",
+   "voice": "F5",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street, British",
+   "text": "Alright, pet?"
+  },
+  {
+   "id": "greet_f20",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "greet",
+   "tag": "friendly, passing in the street, British",
+   "text": "You alright?"
+  },
+  {
+   "id": "guard_attack_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "urgent, on the radio from the cab",
+   "text": "Sentinel control, Bravo Four is under attack! Pressing the panic button!",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "shouting, on the radio",
+   "text": "We're being rammed! Keep going, don't stop!",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "tense, radio",
+   "text": "Control, hostile vehicle on our tail. Request police.",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m04",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "panicked, radio",
+   "text": "He's shooting at the truck! Floor it!",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m05",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "gritted, radio",
+   "text": "Hold on to something. I'm taking him into the kerb.",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_attack_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_attack",
+   "tag": "urgent, radio",
+   "text": "Bravo Four, diverting. Do not stop. Repeat, do not stop.",
+   "fx": "radio"
+  },
+  {
+   "id": "guard_flee_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "terrified, running",
+   "text": "Leave it! It's not worth it! Run!"
+  },
+  {
+   "id": "guard_flee_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "panicked, shouting",
+   "text": "Don't shoot! We can't open the safe!"
+  },
+  {
+   "id": "guard_flee_m03",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "scared, running",
+   "text": "I'm not paid enough for this!"
+  },
+  {
+   "id": "guard_flee_m04",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "panicked",
+   "text": "Get away from the truck! Go!"
+  },
+  {
+   "id": "guard_flee_m05",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "breathless, running",
+   "text": "Take it! Take it, it's insured!"
+  },
+  {
+   "id": "guard_flee_m06",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_flee",
+   "tag": "shouting, running",
+   "text": "It's dye-packed, you idiot! You'll be pink for a week!"
+  },
+  {
+   "id": "guard_bank_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "guard_bank",
+   "tag": "businesslike, bored",
+   "text": "Sentinel. Delivery for the vault."
+  },
+  {
+   "id": "guard_bank_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "guard_bank",
+   "tag": "flat, routine",
+   "text": "Box going in. Two minutes."
+  },
+  {
+   "id": "guard_bank_m03",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "guard_bank",
+   "tag": "casual, routine",
+   "text": "Mind out, mate. Cash in transit."
+  },
+  {
+   "id": "prison_desk_m01",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Name of the prisoner you're visiting?"
+  },
+  {
+   "id": "prison_desk_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Phones, keys and wallets in the lockers, please."
+  },
+  {
+   "id": "prison_desk_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Take a seat, someone'll call you through."
+  },
+  {
+   "id": "prison_desk_m04",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "ID, please. And the booking reference."
+  },
+  {
+   "id": "prison_desk_f01",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Name of the prisoner you're visiting?"
+  },
+  {
+   "id": "prison_desk_f02",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Phones, keys and wallets in the lockers, please."
+  },
+  {
+   "id": "prison_desk_f03",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "Take a seat, someone'll call you through."
+  },
+  {
+   "id": "prison_desk_f04",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "prison_desk",
+   "tag": "brisk, bored prison officer at a visitors desk, British",
+   "text": "ID, please. And the booking reference."
+  },
+  {
+   "id": "visit_end_m01",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "Time's up, folks. Say your goodbyes."
+  },
+  {
+   "id": "visit_end_m02",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "That's visiting over. Prisoners stay seated, visitors this way, please."
+  },
+  {
+   "id": "visit_end_f01",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "Time's up, folks. Say your goodbyes."
+  },
+  {
+   "id": "visit_end_f02",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "visit_end",
+   "tag": "firm prison officer, British",
+   "text": "That's visiting over. Prisoners stay seated, visitors this way, please."
+  },
+  {
+   "id": "custody_m01",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Empty your pockets and take a seat."
+  },
+  {
+   "id": "custody_m02",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Right, sit down and wait. Someone'll be with you."
+  },
+  {
+   "id": "custody_m03",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Lights out in ten minutes. Get your head down."
+  },
+  {
+   "id": "custody_f01",
+   "voice": "F2",
+   "sex": "f",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Empty your pockets and take a seat."
+  },
+  {
+   "id": "custody_f02",
+   "voice": "F4",
+   "sex": "f",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Right, sit down and wait. Someone'll be with you."
+  },
+  {
+   "id": "custody_f03",
+   "voice": "F6",
+   "sex": "f",
+   "cat": "custody",
+   "tag": "flat, firm prison officer, British",
+   "text": "Lights out in ten minutes. Get your head down."
+  },
+  {
+   "id": "prison_warn_m01",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "prison_warn",
+   "tag": "sharp, warning, dog handler, British",
+   "text": "Oi! Step away from the wall!"
+  },
+  {
+   "id": "prison_warn_m02",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "prison_warn",
+   "tag": "sharp, warning, dog handler, British",
+   "text": "You can't hang about here, mate. Move on."
+  },
+  {
+   "id": "prison_warn_m03",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "prison_warn",
+   "tag": "sharp, warning, dog handler, British",
+   "text": "Keep walking, or the dog decides for you."
+  },
+  {
+   "id": "visit_inmate_m01",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Alright! Didn't think you'd actually come."
+  },
+  {
+   "id": "visit_inmate_m02",
+   "voice": "M1",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Food in here's a joke, bruv. Grey mince every day."
+  },
+  {
+   "id": "visit_inmate_m03",
+   "voice": "M3",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "My cellmate snores like a tractor. I'm not even joking."
+  },
+  {
+   "id": "visit_inmate_m04",
+   "voice": "M5",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Have you sorted my canteen money? I'm down to my last noodles."
+  },
+  {
+   "id": "visit_inmate_m05",
+   "voice": "M7",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Keep your head down out there. They've got eyes everywhere."
+  },
+  {
+   "id": "visit_inmate_m06",
+   "voice": "M2",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Tell my mum I'm alright, yeah? Don't mention the black eye."
+  },
+  {
+   "id": "visit_inmate_m07",
+   "voice": "M4",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Three more months and I'm out. Then we'll talk."
+  },
+  {
+   "id": "visit_inmate_m08",
+   "voice": "M6",
+   "sex": "m",
+   "cat": "visit_inmate",
+   "tag": "prisoner on a visit, British street, mixing pleased and fed up",
+   "text": "Any news from the estate? What's everyone saying?"
   }
  ]
 }

@@ -15,8 +15,10 @@
 // The fire brigade comes to it (emergency.js): if they get the hose on it before it goes up, it doesn't; and they put
 // out what's left of a car that has. Left alone, a wreck burns down and smoulders out over a couple of minutes.
 // Fires, smoke and light: fireFx.js. Burnt shells: the car shaders (carModel.js, vehicles.js, heroCars.js).
+import { armourK } from './carCustom.js';
 import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
+import { wheelPosts } from './vehicles.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -26,6 +28,9 @@ const pedal = v => v.def?.prof === 'cycle' || v.def?.prof === 'scooter';   // (n
 const bike = v => v.def?.wheels === 2;
 const heavy = v => (v.def?.mass || 0) > 5000;
 
+// (v0.90) the ground a burning bit can set alight (wildlifeSpecies.js LC): grass, woodland, farmland, park, garden, pitch,
+// allotment, scrub, cemetery, brownfield
+const FLAMMABLE = new Set([0, 5, 6, 7, 11, 13, 14, 15, 16, 18]);
 export class VehicleFires {
   constructor(G) {
     this.G = G; this.list = new Set(); this.marks = []; this.scanT = 0; this.smokeT = 0;
@@ -35,6 +40,7 @@ export class VehicleFires {
   // a round into a vehicle (combat.js). zone: 0 front, 1 rear, 2/3 sides
   shot(v, zone, w, by) {
     if (!v?.def || pedal(v) || v.burnt) return;
+    if (v.armoured) { this.G.cashVans?.shot?.(v, zone, w); return; }   // (an armoured cash van: cashVans.js)
     const k = (w?.damage ?? 30) / 30;
     if (v.burning) { if (v.fire && !v.fire.exploded) v.fire.fuse = Math.max(0.15, v.fire.fuse - 0.55 * k); v.fire && (v.fire.by ||= by); return; }
     // the engine: under the bonnet (on a bike, it and the tank are most of what you can hit)
@@ -54,11 +60,20 @@ export class VehicleFires {
     v.burning = true; v.smoking = true;
     if (!v.player) Object.assign(v, { crashed: !v.parked, v: 0, brake: true, hazard: false });
     this.list.add(v);
-    if (v.player) this.G.hud.banner('Your vehicle’s on fire — get out!', 'pursuit', 4);
+    if (v.player) { this.G.hud.banner('Your car’s on fire — the engine’s dying. Get out and run before it goes up!', 'pursuit', 5); this.G.haptics?.rumble?.(0.8, 0.6, 400); }
     if (!o.quiet) this.G.emergency?.vehicleFire?.(v);
     // people further off stop to look (and get their phones out); anyone close runs
     this.G.peds?.disturb?.(v.x, v.z, 45, 'fire'); this.G.peds?.disturb?.(v.x, v.z, 14, 'blaze');
     return true;
+  }
+  // (v0.99.3) how much of the engine's left, 0..1, for a car on fire: it stutters (catching and cutting out a few times,
+  // weaker each time) and dies in about two seconds, and stays dead (v.engineK, which the engine's sound follows too)
+  engineK(v) {
+    const F = v.fire; if (!F || F.out) return v.engineK ?? 1;
+    const t = F.t, life = 2.2;
+    if (t >= life || F.exploded) { v.engineK = 0; v.engineDead = true; return 0; }
+    const fade = 1 - t / life, cough = t < 0.4 || Math.sin(t * 17) > 0.15 - t * 0.35 ? 1 : 0.1;
+    return (v.engineK = Math.max(0, fade * cough));
   }
   // a hose on it (emergency.js): it doesn't go up while they're cooling it, and it's out when the heat's gone
   douse(v, dt, takes) {
@@ -84,6 +99,13 @@ export class VehicleFires {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const G = this.G;
+    // (v1.2.3) the blown-off wheels' tyres, burning where they lie
+    if (this.wheelFires?.length) for (let k = this.wheelFires.length - 1; k >= 0; k--) {
+      const f = this.wheelFires[k]; f.t -= dt;
+      if (f.t <= 0 || !f.m.parent) { this.wheelFires.splice(k, 1); continue; }
+      const p = f.m.position; Object.assign(f.src, { x: p.x, y: p.y - 0.2, z: p.z, heat: Math.min(0.6, f.t / 4) * 0.9, smoke: Math.min(1, f.t / 3) });
+      G.fireFx?.burn(f.src, dt);
+    }
     if ((this.scanT -= dt) <= 0) { this.scanT = 0.5; this.scan(0.5); }
     // smoking engines (not yet alight)
     if ((this.smokeT -= dt) <= 0) {
@@ -99,7 +121,7 @@ export class VehicleFires {
         G.fireFx.burn(S, 0.1);
       }
     }
-    for (const v of this.list) {
+    for (const v of [...this.list]) {
       const F = v.fire;
       if (!F || v.dead || !G.traffic.byId.has(v.id)) { this.list.delete(v); continue; }
       F.t += dt;
@@ -113,6 +135,8 @@ export class VehicleFires {
           F.heat = Math.min(1, F.heat + dt * 0.11);
           F.spread = Math.min(1, F.spread + dt / Math.max(7, Math.min(F.fuse === Infinity ? 24 : F.fuse * 0.85, 24)));
           F.fuse -= dt;
+          // (v0.99.3) engulfed: the paint blisters and burns off and the glass goes before the tank does
+          if (!v.burnt && F.spread > 0.8 && F.t > 7) { this.char(v); v.burning = true; }
           if (v.player && F.fuse < 3.2 && !F.warned) { F.warned = true; G.hud.banner('It’s going to blow!', 'pursuit', 2.5); }
           if (F.fuse <= 0) this.explode(v);
           else if (F.fuse === Infinity && F.t > 150) this.out(v);   // (a fire that won't go up burns itself out)
@@ -125,6 +149,7 @@ export class VehicleFires {
       } else if ((F.smoulder -= dt) <= 0) { this.list.delete(v); v.fire = null; v.smoking = false; continue; }
       this.draw(v, F, dt);
     }
+    if (this.after?.length) this.afterFx(dt);
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i], cam = G.camera.position;
       if (Math.hypot(m.position.x - cam.x, m.position.z - cam.z) > 420) { G.scene.remove(m); m.geometry.dispose(); this.marks.splice(i, 1); }
@@ -178,8 +203,8 @@ export class VehicleFires {
       }
       const pool = F.exploded ? heat * (F.post < 30 ? 1 : 0.6) : rear ? heat * 0.5 : 0;
       if (pool > 0.02) {
-        const s = this.pose(v, S[3], -L * 0.08, 0.04, L * 0.46, W * 0.62);
-        Object.assign(s, { heat: pool, h: 0.75, smoke: pool * 0.3, dark: 0.03, embers: 0.3, rate: 0.8, size: 0.85 });
+        const s = this.pose(v, S[3], -L * 0.08, 0.04, L * 0.34, W * 0.36);   // (v0.90: under the car, not spread round it)
+        Object.assign(s, { heat: pool * 0.7, h: 0.6, smoke: pool * 0.3, dark: 0.03, embers: 0.3, rate: 0.8, size: 0.85 });
         G.fireFx.burn(s, dt);
       }
     }
@@ -207,29 +232,56 @@ export class VehicleFires {
     G.audio?.play?.('Car_Door_Open', v.x, v.y + 1, v.z, 0.5);
   }
   // ---------------------------------------------------------------- the explosion
-  explode(v) {
-    const G = this.G, F = v.fire, B = bike(v), k = B ? 0.7 : heavy(v) ? 1.45 : 1;
-    if (F.exploded) return;
+  // from: the blast that set it off (a rocket, a grenade, the car next to it), if not its own tank
+  explode(v, by = null, from = null) {
+    if (!v?.def || pedal(v) || v.dead) return;
+    if (v.armoured) { this.G.cashVans?.blast?.(v); return; }
+    let F = v.fire;
+    if (!F) {
+      // Direct detonation (e.g. RPG / grenade) on an un-ignited vehicle: initialize fire state safely
+      if (!this.ignite(v, { by, fuse: 0, quiet: true })) return;
+      F = v.fire;
+    }
+    const G = this.G, B = bike(v), k = B ? 0.7 : heavy(v) ? 1.45 : 1;
+    if (!F || F.exploded) return;
+    if (by && !F.by) F.by = by;
     F.exploded = true; F.heat = 1; F.spread = 1; F.post = 0; F.bail = null;
     const x = v.x, z = v.z, y = G.tiles.ground(x, z, (v.y || 0) + 1) ?? v.y ?? 0;
     const back = F.from === 'rear' ? -0.6 : 0.3, cx = x + Math.cos(v.heading) * back, cz = z + Math.sin(v.heading) * back;
     this.debris(v, x, y, z, k);
+    if (!B) this.wheelsOff(v, y, from);
     // in it: that's that
-    const wasPlayer = v.player, me = G.brothers.me;
-    if (wasPlayer || me.vehicle === v.id) G.wanted?.hurt?.(1000, x, z);
+    const wasPlayer = v.player, me = G.brothers?.me;
+    if (wasPlayer || me?.vehicle === v.id) G.wanted?.hurt?.(1000, x, z, F.by && F.by !== 'player' ? F.by : null);
     this.char(v);
+    // (v0.99.3) and the shell's blown about: the panels bowed out, the roof and ends crumpled
+    v.dmg = v.dmg.map(d => Math.max(d, 0.72 + Math.random() * 0.28));
     if (!wasPlayer) {
       G.carDyn?.loose?.delete(v);
       Object.assign(v, { crashed: !v.parked, occupied: false, v: 0 });
-      this.launch(v, k);
+      this.launch(v, k, from);
     }
     this.boom(cx, y + (B ? 0.4 : v.def.H * 0.45), cz, k, F.by, v, (B ? 2.2 : heavy(v) ? 5.5 : 3.6) * (0.9 + Math.random() * 0.2));
-    if (v.law && F.by === 'player') G.events?.emit?.('copShot', {});
+    // (v0.89) and after the bang: a tyre or the fuel lines going too, burning fuel spreading under the wreck, and
+    // burning bits thrown out that trail smoke and keep burning where they land
+    this.after ||= [];
+    const pops = B ? 1 : 1 + Math.floor(Math.random() * 3);
+    // (v0.99.3: t counts up from minus the delay: they were all going off with the main blast)
+    for (let i = 0; i < pops; i++) this.after.push({ kind: 'pop', t: -(rnd(0.35, 2.2) + i * 0.4), v, lx: rnd(-0.45, 0.45) * v.def.L, lz: rnd(-0.5, 0.5) * v.def.W, k: rnd(0.25, 0.45) });
+    // the fuel left in the tank and the lines going a beat after the first blast: a second, rolling fireball out of the wreck
+    if (!B) this.after.push({ kind: 'pop', t: -rnd(0.22, 0.34), v, lx: (F.from === 'rear' ? 0.3 : -0.3) * v.def.L, lz: 0, k: 0.75 * k });
+    // (v0.90: no pool of burning fuel spread over the road round it: the wreck burns, the tarmac doesn't)
+    const nChunks = B ? 1 : 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < nChunks; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rnd(5, 12) * (from ? 1.3 : 1);
+      this.after.push({ kind: 'chunk', t: 0, life: rnd(6, 12), x, y: y + 1, z, vx: Math.cos(a) * sp, vy: rnd(6, 12), vz: Math.sin(a) * sp, air: true, src: { heat: 0.7, hx: 0.25, hz: 0.25, h: 0.6, smoke: 0.9, dark: 0.03, embers: 0.6, light: 0.25, size: 0.6 } });
+    }
+    if ((v.law || v.kind === 'police') && F.by === 'player') G.events?.emit?.('copShot', {});
   }
   // a fuel tank (or a petrol pump) going up at (x, y, z): the fireball, the blast, the bang, the scorch on the ground
   boom(x, y, z, k = 1, by = null, src = null, mark = 3.6 * k) {
     const G = this.G, gy = G.tiles.ground(x, z, y + 1) ?? y - 0.5;
-    G.fireFx.explosion(x, y, z, k);
+    G.fireFx.explosion(x, y, z, k, 'fuel');
     this.blast(x, gy + 0.8, z, k, by, src);
     this.scorch(x, gy, z, mark, src?.heading ?? Math.random() * 6.28);
     G.audio?.explosion?.(x, y + 0.5, z, k);
@@ -253,14 +305,54 @@ export class VehicleFires {
     D.burst('plate', B ? 1 : 2, x, y + h * 0.6, z, 0, 6, 0, 5);
     D.spark(Math.round(46 * k), x, y + h, z, 0, 7, 0, 12);
   }
+  // (v1.2.3) one to three of its wheels torn off by the blast (more off a rocket), flung out spinning, the tyre alight,
+  // bouncing and rolling away down the road; the shell comes down tilted on to the corner it's lost
+  wheelsOff(v, y, from = null) {
+    const G = this.G, Bk = G.breakables; if (!Bk?.moving || !G.scene || !v.def) return;
+    let posts; try { posts = wheelPosts(v); } catch (e) { return; }
+    const nW = posts.length / 3; if (nW < 3) return;
+    const want = Math.min(nW, (from ? 2 : 1) + Math.floor(Math.random() * 2)), order = [...Array(nW).keys()].sort(() => Math.random() - 0.5);
+    this.wheelParts();
+    const c = Math.cos(v.heading), s = Math.sin(v.heading), r = v.def.wr || 0.32, tw = v.def.tyre || 0.22;
+    this.wheelFires ||= [];
+    let sagR = 0, sagP = 0;
+    for (const i of order.slice(0, want)) {
+      v.lostW = (v.lostW || 0) | (1 << i);
+      const lx = posts[i * 3], lz = posts[i * 3 + 1];
+      sagP += Math.sign(lx) * 0.07; sagR += Math.sign(lz) * 0.09;
+      const wx = v.x + c * lx - s * lz, wz = v.z + s * lx + c * lz;
+      // out from the car's middle (and away from a rocket), up, fast
+      let ox = wx - v.x, oz = wz - v.z; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+      if (from) { const fx = v.x - from.x, fz = v.z - from.z, fl = Math.hypot(fx, fz) || 1; ox = ox * 0.5 + fx / fl * 0.8; oz = oz * 0.5 + fz / fl * 0.8; }
+      const sp = rnd(7, 15) * (from ? 1.3 : 1);
+      const m = new THREE.Mesh(this.wheelGeo, this.wheelMat); m.castShadow = true;
+      m.scale.set(r, r, tw); m.position.set(wx, y + r + 0.05, wz); m.rotation.y = -v.heading;
+      G.scene.add(m);
+      // (the sixteen most recent lie about; older ones go)
+      (this.looseWheels ||= []).push(m); while (this.looseWheels.length > 16) this.looseWheels.shift().removeFromParent();
+      const corners = []; for (let q = 0; q < 10; q++) { const a = q / 10 * Math.PI * 2; for (const zz of [-0.5, 0.5]) corners.push(new THREE.Vector3(Math.cos(a), Math.sin(a), zz)); }
+      const vel = new THREE.Vector3(ox * sp, rnd(6, 11), oz * sp);
+      const w = new THREE.Vector3(rnd(-6, 6), rnd(-4, 4), rnd(-14, 14));
+      Bk.moving.push({ t: { data: { ox: 0, oz: 0 } }, e: { S: { snd: 'thud' } }, kind: 'toss', mesh: m, v: vel, w, corners, age: 0, rest: 0, keep: true });
+      this.wheelFires.push({ m, t: rnd(6, 14), src: { heat: 0.55, hx: r * 0.7, hz: tw * 0.7, h: 0.7, smoke: 0.9, dark: 0.04, embers: 0.5, light: 0.25, size: 0.55 } });
+      G.breakables?.debris?.spark?.(10, wx, y + r, wz, ox * 4, 3, oz * 4, 4);
+    }
+    v.sagR = sagR; v.sagP = sagP;
+    // (a car that's got its wheels and wasn't thrown: let it drop on to the hub now)
+    if (v.player) { v.roll = (v.roll || 0) + sagR; v.pitch = (v.pitch || 0) + sagP; }
+  }
   // thrown up and spun by the blast; it comes down on its wheels (a bike on its side)
-  launch(v, k) {
-    // (about 2 m up for a car, a little more for a motorbike, a bus or a fire engine barely off the ground)
-    const B = bike(v), m = v.def.mass || 1500, up = clamp(8.4 - m / 650, 3.2, 7) * (0.88 + Math.random() * 0.24);
-    const a = Math.random() * Math.PI * 2, lat = rnd(0.4, 1.6);
+  launch(v, k, from = null) {
+    // (about 2 m up for a car, a little more for a motorbike, a bus or a fire engine barely off the ground; a rocket
+    // hit throws it higher, away from the blast, tipping it over the side away from it)
+    const B = bike(v), m = v.def.mass || 1500, hitK = from ? 1.35 : 1, up = clamp(8.4 - m / 650, 3.2, 7) * (0.88 + Math.random() * 0.24) * hitK;
+    let a = Math.random() * Math.PI * 2, lat = rnd(0.4, 1.6);
+    if (from) { a = Math.atan2(v.z - from.z, v.x - from.x) + rnd(-0.35, 0.35); lat = rnd(2.5, 5.5); }
     this._e.set(v.roll || 0, -v.heading, v.pitch || 0, 'YXZ'); this._q.setFromEuler(this._e); this._c.set(0, v.def.H * 0.45, 0).applyQuaternion(this._q);
+    // the blast's direction in the car's own frame: pushed from the side, it rolls; from an end, it pitches
+    const rel = a - v.heading, side = Math.sin(rel), end = Math.cos(rel), spin = from ? rnd(2.2, 4.2) : 1;
     v._air = { cx: v.x + this._c.x, cy: (v.y || 0) + this._c.y, cz: v.z + this._c.z, vx: Math.cos(a) * lat, vy: up, vz: Math.sin(a) * lat,
-      wp: rnd(-0.8, 0.8), wr: rnd(-1.3, 1.3) * (B ? 1.6 : 1), wy: rnd(-0.9, 0.9), bounces: 0, settle: 0 };
+      wp: from ? -end * spin : rnd(-0.8, 0.8), wr: from ? side * spin * (B ? 1.6 : 1) : rnd(-1.3, 1.3) * (B ? 1.6 : 1), wy: rnd(-0.9, 0.9), bounces: 0, settle: 0, hit: !!from };
     v.onSide = false; v.onRoof = false;
   }
   fly(v, dt) {
@@ -268,11 +360,13 @@ export class VehicleFires {
     if (A.settle > 0) {
       // down: easing on to its wheels (a bike on to its side), still turning about its middle
       A.settle -= dt; const e = 1 - Math.exp(-dt * 10);
-      const want = B ? A.side * 1.42 : 0, g = G.tiles.ground(A.cx, A.cz, A.cy + 1) ?? (A.cy - hc);
-      v.roll += (want - v.roll) * e; v.pitch += (0 - v.pitch) * e;
-      A.cy += (g + hc * Math.cos(want) + (B ? 0.05 : 0) - A.cy) * e;
+      const want = B ? A.side * 1.42 : A.rest === 'roof' ? A.side * Math.PI : A.rest === 'side' ? A.side * Math.PI / 2 : 0, g = G.tiles.ground(A.cx, A.cz, A.cy + 1) ?? (A.cy - hc);
+      // (the centre's height above the ground for how it lies: half the height on its wheels or roof, half the width on its side)
+      const rest = A.rest === 'side' ? v.def.W * 0.5 : hc;
+      v.roll += (want + (A.rest ? 0 : v.sagR || 0) - v.roll) * e; v.pitch += ((A.rest ? 0 : v.sagP || 0) - v.pitch) * e;
+      A.cy += (g + (A.rest === 'side' ? rest : hc * Math.abs(Math.cos(want))) + (B ? 0.05 : 0) - A.cy) * e;
       this.place(v, A, hc);
-      if (A.settle <= 0) { v.roll = want; v.pitch = 0; this.place(v, A, hc); v._air = null; if (B) { v.onSide = true; v.fallenBike = true; } }
+      if (A.settle <= 0) { v.roll = want + (A.rest ? 0 : v.sagR || 0); v.pitch = A.rest ? 0 : v.sagP || 0; this.place(v, A, hc); v._air = null; if (B) { v.onSide = true; v.fallenBike = true; } if (A.rest === 'roof') v.onRoof = true; if (A.rest === 'side') v.onSide = true; }
       return;
     }
     A.vy -= 9.81 * dt; A.vx *= Math.exp(-0.4 * dt); A.vz *= Math.exp(-0.4 * dt);
@@ -297,6 +391,9 @@ export class VehicleFires {
         const tw = Math.PI * 2, wrap = a => a - tw * Math.round(a / tw);
         v.roll = wrap(v.roll); v.pitch = wrap(v.pitch);
         A.settle = 0.55; A.side = Math.sign(v.roll) || 1;
+        // (v0.89) it comes to rest the way it landed: on its wheels, on its side, or on its roof
+        const r = Math.abs(v.roll);
+        A.rest = B || !A.hit ? null : r > 2.2 ? 'roof' : r > 0.9 ? 'side' : null;   // (its own tank going up drops it back on its wheels; a rocket can flip it)
       }
     }
   }
@@ -308,8 +405,8 @@ export class VehicleFires {
   // the blast on everything round it: people, Cal, other vehicles, street furniture
   blast(x, y, z, k, by, src) {
     const G = this.G, R = 10 * k, kill = 4.2 * k;
-    // people
-    for (const p of G.peds.list) {
+    // people (snapshot list so deaths/bails never mutate during iteration)
+    for (const p of [...(G.peds?.list || [])]) {
       if (p.carried || p.gone) continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d > R || Math.abs((p.y || 0) - y) > 6) continue;
       const dir = Math.atan2(dz, dx);
@@ -318,24 +415,24 @@ export class VehicleFires {
       } else G.peds.hurt(p, dir, 'down', 25 + 70 * (1 - (d - kill) / (R - kill)), { push: 2.2 * (1 - d / R) + 0.6, by, how: 'explosion' });
     }
     // you
-    const me = G.brothers.me, inCar = me.vehicle && me.vehicle !== src?.id;
-    if (me.vehicle !== src?.id) {
+    const me = G.brothers?.me, inCar = me?.vehicle && me.vehicle !== src?.id;
+    if (me && me.vehicle !== src?.id) {
       const d = Math.hypot(me.x - x, me.z - z);
       if (d < R && Math.abs((me.y || 0) - y) < 6) {
         const dmg = 135 * Math.pow(1 - d / R, 1.3) * (inCar ? 0.35 : 1);
-        if (dmg > 1) G.wanted?.hurt?.(dmg, x, z);
-        if (!inCar && d < 7 * k && me.hp > 0) G.wanted?.knock?.(1.2 + (1 - d / (7 * k)) * 1.2);
+        if (dmg > 1) G.wanted?.hurt?.(dmg, x, z, by && by !== 'player' ? by : null);
+        if (!inCar && d < 7 * k && me.hp > 0) G.wanted?.knock?.(1.2 + (1 - d / (7 * k)) * 1.2, x, z, d < 2.5 * k ? 'close' : 'blast', 1.1 - d / (7 * k));
       }
     }
     // other vehicles: shoved away, dented on the side facing it, their glass in; close ones catch (and go up in turn)
-    for (const o of G.traffic.list) {
-      if (o === src || o.dead || o.hidden) continue;
+    for (const o of [...(G.traffic?.list || [])]) {
+      if (o === src || o.dead || o.hidden || !o.def) continue;
       const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz), RV = 8.5 * k; if (d > RV || Math.abs((o.y || 0) - y) > 5) continue;
       const f = 1 - d / RV, nx = dx / (d || 1), nz = dz / (d || 1);
       if (!o.dmg) o.dmg = [0, 0, 0, 0];
       const c = Math.cos(o.heading), s = Math.sin(o.heading), lx = -(nx * c + nz * s), lz = -(-nx * s + nz * c);
       const zone = Math.abs(lx) / o.def.L > Math.abs(lz) / o.def.W ? (lx > 0 ? 0 : 1) : (lz > 0 ? 3 : 2);
-      o.dmg[zone] = Math.min(1, o.dmg[zone] + f * 0.9);
+      o.dmg[zone] = Math.min(1, o.dmg[zone] + f * 0.9 * armourK(o));
       if (pedal(o)) { if (!o.fallenBike && !o.player) G.carjack?.knockDown?.(o, Math.atan2(nz, nx), 6 * f); continue; }
       o.eng = Math.min(1.2, (o.eng || 0) + f * 0.75);
       if (f > 0.25 && !o.burnt) G.breakables?.debris?.burst?.('glass', Math.round(10 + 20 * f), o.x, (o.y || 0) + o.def.H * 0.7, o.z, nx * 3, 1.5, nz * 3, 2);
@@ -372,9 +469,63 @@ export class VehicleFires {
     }
   }
   // a blackened patch on the road where it went up
-  scorch(x, y, z, size, heading) {
-    const G = this.G;
-    if (typeof document === 'undefined') return;
+  // the explosion's aftermath (v0.89): secondary pops, the burning fuel pool, burning bits flying and burning down
+  afterFx(dt) {
+    const G = this.G, L = this.after;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const e = L[i];
+      e.t += dt;
+      if (e.kind === 'pop') {
+        if (e.t < 0) continue;
+        const v = e.v, c = Math.cos(v.heading), sn = Math.sin(v.heading), x = v.x + c * e.lx - sn * e.lz, z = v.z + sn * e.lx + c * e.lz, y = (v.y || 0) + 0.6;
+        G.fireFx.explosion(x, y, z, e.k, e.fx || 'pop');
+        G.audio?.explosion?.(x, y, z, e.k * 0.6);
+        const cam = G.camera.position, d = Math.hypot(x - cam.x, z - cam.z);
+        G.brothers.cam.shake = Math.max(G.brothers.cam.shake || 0, clamp(0.5 - d / 60, 0, 0.4));
+        if (d < 60) G.haptics?.rumble?.(0.5, 0.35, 160);
+        L.splice(i, 1); continue;
+      }
+      if (e.kind === 'chunk' && e.air) {
+        e.vy -= 9.81 * dt; e.vx *= Math.exp(-0.3 * dt); e.vz *= Math.exp(-0.3 * dt);
+        e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+        // a trail: flame on it and a thread of smoke behind
+        if ((e._tr = (e._tr || 0) - dt) <= 0) { e._tr = 0.045; G.fireFx.puff?.(e.x, e.y, e.z, 0, 0.6, 0, 2.2, 0.25, 1.2, 0.05, 0.6, 0.7, 0, 1); G.fireFx.flame?.(1, e.x, e.y, e.z, 0, 0.5, 0, 0.35, 0.35, 0.15, 1, 3, 1.4, 1, 0); }
+        const g = G.tiles.ground(e.x, e.z, e.y + 1);
+        if (g != null && e.y <= g + 0.1 && e.vy < 0) {
+          e.air = false; e.y = g; e.t = 0; G.breakables?.debris?.spark?.(8, e.x, g + 0.1, e.z, e.vx * 0.2, 1, e.vz * 0.2, 3);
+          // (v0.90) where it lands decides whether anything burns: on grass, scrub, woodland or a garden the bit sets a
+          // small patch going for a while; on tarmac, paving, concrete or water it just smokes and goes out
+          const lc = G.tiles.landcover?.(e.x, e.z);
+          e.soft = FLAMMABLE.has(lc);
+          if (!e.soft) { e.life = 1.2; e.src.heat = 0; e.src.embers = 0.2; }
+          else { e.life = rnd(5, 9); e.src.hx = e.src.hz = 0.45; }
+        }
+        continue;
+      }
+      // burning on the ground: a fuel pool or a fallen bit, dying down over its life
+      const life = e.life || 8, k = Math.max(0, 1 - e.t / life);
+      if (k <= 0) { L.splice(i, 1); continue; }
+      const S = e.src; S.x = e.x; S.y = e.y; S.z = e.z; S.heading = e.heading || 0;
+      S.heat = e.kind === 'chunk' && !e.soft ? 0 : 0.7 * Math.min(1, k * 1.6); S.smoke = e.kind === 'chunk' && !e.soft ? 0.35 * k : S.heat * 0.8;
+      const cam = G.camera.position;
+      if ((e.x - cam.x) ** 2 + (e.z - cam.z) ** 2 < 160 * 160) G.fireFx.burn(S, dt);
+    }
+  }
+  wheelParts() {
+    if (!this.wheelGeo) {
+      // tyre: a fat cylinder; the rim inside it, wider and paler; turned so its axle runs across the car (z)
+      const tyre = new THREE.CylinderGeometry(1, 1, 1, 22, 1); tyre.rotateX(Math.PI / 2);
+      const rim = new THREE.CylinderGeometry(0.64, 0.64, 1.06, 14, 1); rim.rotateX(Math.PI / 2);
+      const col = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.toNonIndexed ? g.toNonIndexed() : g; };
+      const parts = [col(tyre, [0.03, 0.028, 0.026]), col(rim, [0.16, 0.1, 0.07])];
+      const pos = [], nor = [], cl = [];
+      for (const g of parts) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); cl.push(...g.attributes.color.array); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+      this.wheelGeo = g; this.wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.2 });
+    }
+  }
+  scorchMat() {
     if (!this._scorchMat) {
       const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
       const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(8,7,6,0.92)'); r.addColorStop(0.45, 'rgba(14,12,10,0.75)'); r.addColorStop(0.8, 'rgba(20,18,16,0.3)'); r.addColorStop(1, 'rgba(20,18,16,0)');
@@ -385,6 +536,22 @@ export class VehicleFires {
       const m = this._scorchMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xffffff });
       m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -4;
     }
+    return this._scorchMat;
+  }
+  // (v1.7.4) a blown-off wheel and a scorch mark, for app.js to draw behind the loading screen so their shaders are
+  // built then and not as the first car goes up
+  warmMeshes() {
+    if (typeof document === 'undefined') return [];
+    this.wheelParts();
+    const w = new THREE.Mesh(this.wheelGeo, this.wheelMat); w.castShadow = true; w.scale.setScalar(0.05);
+    const g = new THREE.PlaneGeometry(0.1, 0.1); g.rotateX(-Math.PI / 2);
+    const sc = new THREE.Mesh(g, this.scorchMat()); sc.position.y = 0.1; sc.renderOrder = 2;
+    return [w, sc];
+  }
+  scorch(x, y, z, size, heading) {
+    const G = this.G;
+    if (typeof document === 'undefined') return;
+    this.scorchMat();
     const geo = new THREE.PlaneGeometry(size, size * 0.8); geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, this._scorchMat); mesh.position.set(x, y + 0.025, z); mesh.rotation.y = -heading + Math.random() * 0.6; mesh.renderOrder = 2;
     G.scene.add(mesh); this.marks.push(mesh);

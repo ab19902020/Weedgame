@@ -1,0 +1,36 @@
+name: World obstruction audit
+on:
+  push:
+    branches: [feature/road-and-footpath-clearance]
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tools
+            www/world
+            www/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - if: matrix.shard == 1
+        run: |
+          npm run build
+          node --test tools/test/unit/pedestrian-surfaces.test.mjs
+          node --test --test-name-pattern="footpaths in the town centre" tools/test/unit/v120-footpaths-destruction.test.mjs
+      - name: Check road and pedestrian obstructions
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          export TILES=$(node -p "require('./www/world/manifest.json').tiles.filter((_,i)=>i%8===Number(process.env.SHARD)-1).join(',')")
+          node --max-old-space-size=4096 tools/test/workerAudit.mjs

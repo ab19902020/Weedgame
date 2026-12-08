@@ -16,8 +16,8 @@ export class Police {
     G.events.on('vehicleHit', e => this.onVehicleHit(e));
     G.events.on('pedHit', e => this.onPedHit(e));
     G.events.on('pedKilled', e => this.onKilled(e));
-    this.crashTimer = 120 + this.rand() * 240;
-    this.breakdownTimer = 420 + this.rand() * 480;
+    this.crashTimer = 110 + this.rand() * 190;
+    this.breakdownTimer = 260 + this.rand() * 320;
   }
   init() {
     const G = this.G, net = G.net;
@@ -27,7 +27,7 @@ export class Police {
       const n = net.nearest(d.x, d.z, 400, e => (net.flags[e] & 16) && /primary|secondary|tertiary/.test(net.classes[net.cls[e]]));
       if (!n) return;
       const h = n.e * 2 + (this.rand() < 0.5 ? 0 : (net.flags[n.e] & 1 ? 0 : 1));
-      const v = G.traffic.spawnAt(h, Math.min(n.s, net.len[n.e] - 1), { kind: 'police', model: 'police', paint: 0xf2f2f2 });
+      const v = G.traffic.spawnAt(h, Math.min(n.s, net.len[n.e] - 1), { kind: 'police', model: Math.random() < 0.22 ? 'policevan' : 'police', paint: 0xf2f2f2 });
       v.id = 'police-' + (i + 1); G.traffic.byId.set(v.id, v);
       v.beat = { x: d.x, z: d.z, r }; v.persistent = true; v.status = 'patrol';
       v.dest = this.beatNode(v);
@@ -38,8 +38,10 @@ export class Police {
       const d = G.manifest.districts.find(x => x.name === name); if (!d) continue;
       const n = net.nearest(d.x, d.z, 300, e => net.walkable(e)); if (!n) continue;
       for (let k = 0; k < 2; k++) {
-        const o = { id: `pc-${name}-${k}`, h: n.e * 2, s: n.s, sideSign: 1, lane: k * 0.7, look: { ...People.randomLook(this.rand), top: 0x15171c, legs: 0x15171c }, hiVis: true, hat: k === 0,
+        const o = { id: `pc-${name}-${k}`, h: n.e * 2, s: n.s, sideSign: 1, lane: k * 0.7, lat01: 0.35 + k * 0.25, look: { ...People.randomLook(this.rand), top: 0x15171c, legs: 0x15171c }, hiVis: true, hat: k === 0,
           speed: 1.15, mode: 'walk', t: 0, phase: k, heading: 0, x: n.x, y: 0, z: n.z, visible: true, alpha: 1, officer: true, beat: { x: d.x, z: d.z, r: 350 }, foot: true };
+        const [px, pz, dx, dz] = G.peds.pos(o);
+        o.x = px; o.z = pz; o.heading = Math.atan2(dz, dx); o.y = G.tiles.ground(px, pz) ?? 0;
         if (k) o.leader = this.officers[this.officers.length - 1];
         this.officers.push(o); G.peds.list.push(o);
       }
@@ -47,9 +49,11 @@ export class Police {
   }
   beatNode(v) {
     const net = this.G.net;
-    for (let tries = 0; tries < 20; tries++) {
-      const a = this.rand() * 6.283, r = this.rand() * v.beat.r;
-      const n = net.nearest(v.beat.x + Math.cos(a) * r, v.beat.z + Math.sin(a) * r, 150, e => net.flags[e] & 16);
+    const preferMain = this.rand() < 0.65;
+    for (let tries = 0; tries < 24; tries++) {
+      const a = this.rand() * 6.283, r = Math.sqrt(this.rand()) * v.beat.r * (preferMain && tries < 12 ? 0.65 : 1);
+      const n = net.nearest(v.beat.x + Math.cos(a) * r, v.beat.z + Math.sin(a) * r, 160, e =>
+        (net.flags[e] & 16) && (!preferMain || tries >= 12 || /primary|secondary|tertiary|trunk/.test(net.classes[net.cls[e]])));
       if (n) return net.eb[n.e];
     }
     return null;
@@ -99,11 +103,12 @@ export class Police {
     other.crashed = true; other.v = 0; other.hazard = true;
     const inc = this.createIncident('rtc', other.x, other.z, [other.id, by.id], { byPlayer: by.player, injury: speed >= 10, trapped: speed >= 23 && other.def?.wheels !== 2, label: 'Road traffic collision' });
     if(inc.injury && other.kind==='traffic' && other.def?.wheels!==2){   // (a rider is thrown off: carjack.js has them)
-      const side=other.def.W/2+.65;
-      const patient={id:'injured-'+inc.id,look:People.randomLook(this.rand),x:other.x-Math.sin(other.heading)*side,
-        y:other.y,z:other.z+Math.cos(other.heading)*side,heading:other.heading,h:other.h,s:other.s,sideSign:1,lane:0,
-        mode:'scene',sceneX:other.x,sceneZ:other.z,sceneT:180,t:0,phase:0,speed:0,alpha:1,visible:true,awaitingMedic:true};
-      this.G.peds.list.push(patient);inc.patient=patient;inc.drivers=[patient];
+      // (v0.90) the driver stays in the car: killed outright in a big enough hit, slumped in the seat; hurt, sat
+      // there waiting for the ambulance (nobody climbs out of a wreck and lies down beside it)
+      const fatal = speed >= 19 && (this.rand ? this.rand() : Math.random()) < Math.min(0.95, 0.35 + (speed - 19) / 12);
+      let o = { id: 'injured-' + inc.id, look: People.randomLook(this.rand), dead: fatal, trapped: inc.trapped };
+      const patient = this.G.peds.seatIn ? this.G.peds.seatIn(other, o) : (this.G.peds.list.push(o = { ...o, mode: 'inCar', carId: other.id, awaitingMedic: true, x: other.x, z: other.z }), o);
+      inc.patient = patient; inc.drivers = [patient]; if (fatal) inc.label = 'Fatal collision';
     }
   }
   onPedHit({ p, v, speed, fatal }) {
@@ -114,7 +119,7 @@ export class Police {
   // someone killed (by gun or knife: a car's are onPedHit's): a scene the police attend, and an ambulance for them
   // (emergency.js sends it; the paramedics take the body away)
   onKilled({ p, how }) {
-    if (how === 'car' || p.awaitingMedic) return;
+    if (how === 'car' || p.awaitingMedic || p.indoor) return;   // (v1.4.6: not indoors: indoorHurt.js)
     p.awaitingMedic = true;
     this.createIncident('fatal', p.x, p.z, [], { injury: true, patient: p, label: p.officer ? 'Officer down' : how === 'stabbed' ? 'Stabbing · one dead' : 'Shooting · one dead' });
   }
@@ -137,26 +142,27 @@ export class Police {
       G.audio?.crash(inc.x, inc.z, 0.6);
       // drivers get out
       for (const v of [a, lead]) {
+        if (injury && v === lead) { const P = G.peds.seatIn(v, { id: 'drv-' + v.id, look: People.randomLook(this.rand), trapped }); inc.drivers = (inc.drivers || []).concat(P); continue; }   // (v0.90: hurt, they stay in the seat)
         const rx = -Math.sin(v.heading), rz = Math.cos(v.heading);
         const d = { id: 'drv-' + v.id, h: v.h, s: v.s, sideSign: 1, lane: 0, look: People.randomLook(this.rand), speed: 1, mode: 'scene', sceneX: inc.x, sceneZ: inc.z, sceneT: 1e9, scenePose: 'phone',
           t: 0, phase: 0, heading: 0, x: v.x - rx * (v.def.W / 2 + 0.8), y: v.y, z: v.z - rz * (v.def.W / 2 + 0.8), visible: true, alpha: 1, driverOf: v.id };
         G.peds.list.push(d); inc.drivers = (inc.drivers || []).concat(d);
       }
-      if(injury){ inc.patient=inc.drivers[1]; inc.patient.awaitingMedic=true; }
+      if(injury){ inc.patient=inc.drivers.find(d=>d.mode==='inCar')||inc.drivers[1]; inc.patient.awaitingMedic=true; }
       return inc;
     }
     return null;
   }
   update(dt) {
     const G = this.G;
-    // natural incidents: rarely, a shunt near the player
+    // natural incidents: occasional shunt or breakdown near the player
     this.crashTimer -= dt;
-    if (this.crashTimer <= 0) { this.crashTimer = 300 + this.rand() * 420; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageCollision(); }
+    if (this.crashTimer <= 0) { this.crashTimer = 180 + this.rand() * 240; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageCollision(); }
     this.breakdownTimer -= dt;
-    if (this.breakdownTimer <= 0) { this.breakdownTimer = 480 + this.rand() * 600; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
+    if (this.breakdownTimer <= 0) { this.breakdownTimer = 280 + this.rand() * 340; if (this.incidents.filter(i => i.status !== 'cleared').length < 2) this.stageBreakdown(); }
     for (const v of this.units) {
       if (v.status === 'patrol') {
-        v.siren = false;
+        v.siren = false; v.loud = false;
         if (v.dest == null || (v.route && v.ri >= v.route.length - 2 && G.net.endNode(v.h) === v.dest)) v.dest = this.beatNode(v);
       }
     }
@@ -169,7 +175,7 @@ export class Police {
         if (inc.status !== 'onscene' || !inc.parties?.length || C.sets.has('inc' + inc.id)) continue;
         const v = G.traffic.byId.get(inc.parties[0]); if (v) C.taper('inc' + inc.id, v);
       }
-      for (const key of C.sets.keys()) if (key.startsWith('inc') && !this.incidents.some(i => 'inc' + i.id === key && i.status === 'onscene')) C.clear(key);
+      for (const key of C.sets.keys()) if (key.startsWith('inc') && !this.incidents.some(i => 'inc' + i.id === key && (i.status === 'onscene' || i.status === 'clearing'))) C.clear(key);
     }
     this.G.wanted?.update(dt);   // you, if they're after you (wanted.js)
     this.trimUnits(dt);
@@ -177,14 +183,34 @@ export class Police {
     for (const o of this.officers) {
       if (o.mode === 'walk' && !o.leader && Math.hypot(o.x - o.beat.x, o.z - o.beat.z) > o.beat.r) o.goal = { kind: 'beat', x: o.beat.x, z: o.beat.z };
     }
-    // yield to blue lights
-    for (const v of G.traffic.list) if (v.siren) for (const o of G.traffic.list) {
-      if (o.siren || o.parked || o.player) continue;
-      const dx = o.x - v.x, dz = o.z - v.z; if (dx * dx + dz * dz > 50 * 50) continue;
-      const ahead = dx * Math.cos(v.heading) + dz * Math.sin(v.heading);
-      if (ahead > 0 && ahead < 50) { o.yieldTo = 3; o.slow = 0.4; }
+    // yield to blue lights (police, fire engines, ambulances): vehicles ahead pull to the left kerb and slow
+    this.yieldForSirens(G.traffic.list);
+  }
+  yieldForSirens(list) {
+    for (const v of list) {
+      if (!v.siren) continue;
+      const fx = Math.cos(v.heading), fz = Math.sin(v.heading);
+      for (const o of list) {
+        if (o === v || o.siren || o.parked || o.player) continue;
+        const dx = o.x - v.x, dz = o.z - v.z;
+        if (dx * dx + dz * dz > 78 * 78) continue;
+        const ahead = dx * fx + dz * fz;
+        const lat = Math.abs(-dx * fz + dz * fx);
+        if (ahead < -10 || ahead > 78 || lat > 12) continue;
+        // Same-direction or crossing traffic pulls over cleanly; opposing lanes across wide carriageways keep moving
+        const align = Math.cos(o.heading || 0) * fx + Math.sin(o.heading || 0) * fz;
+        if (align > 0.2 || lat < 5.5) {
+          o.yieldTo = 3.5;
+          o.slow = 0.14;
+        }
+      }
     }
-    for (const o of G.traffic.list) if (o.yieldTo <= 0 && o.slow) { o.slow = null; o.latT = o.passing ? o.latT : 0; }
+    for (const o of list) {
+      if (o.yieldTo <= 0 && o.slow) {
+        o.slow = null;
+        if (!o.passing && !o.busInd) o.latT = 0;
+      }
+    }
   }
   nearestUnit(x, z) {
     let best = null, bd = 1e9;
@@ -197,7 +223,8 @@ export class Police {
     // aim for the end of the scene's road segment nearest the unit, then stop short of the scene
     const a = net.ea[n.e], b = net.eb[n.e], N = net.nodes;
     const da = Math.hypot(N[a * 3] - v.x, N[a * 3 + 2] - v.z), db = Math.hypot(N[b * 3] - v.x, N[b * 3 + 2] - v.z);
-    v.status = 'responding'; v.siren = urgent; v.dest = da < db ? a : b; v.sceneEdge = n.e;
+    v.status = 'responding'; v.siren = urgent; v.loud = false;   // (blue lights, no siren: v1.3.3, audio.js)
+    v.dest = da < db ? a : b; v.sceneEdge = n.e;
     v.target = { x, z }; v.why = why;
     this.routeTo(v);
     return true;
@@ -217,8 +244,35 @@ export class Police {
     v.route = [v.h]; v.ri = 0; this.routeFails = (this.routeFails || 0) + 1;
     return false;
   }
+  // the officers back to their car, each driver to theirs (peds.js boardCar), at the end of an incident
+  boardAll(inc) {
+    const G = this.G;
+    for (const o of inc.officers || []) G.peds.boardCar(o, inc.unit);
+    for (const d of inc.drivers || []) {
+      if (d.gone || d.carried) continue;
+      if (d.mode === 'inCar') { if (d.dead) d.gone = true; continue; }   // (sat in it, alive: they drive off in it)
+      if (d.dead || d.awaitingMedic || d.react || d.impact) continue;   // (the hurt and the dead: the ambulance's, or taken away unseen, peds.js)
+      const car = d.driverOf != null ? G.traffic.byId.get(d.driverOf) : null;
+      G.peds.boardCar(d, car && !car.dead && !car.burning && !car.burnt && !inc.loaded ? car : null);
+    }
+  }
+  // while they walk back: each car of the incident goes once its driver's in, the police car once both officers are
+  clearing(inc) {
+    const G = this.G, u = inc.unit;
+    for (const id of inc.parties || []) {
+      const v = G.traffic.byId.get(id); if (!v || v.player || !(v.crashed || v.hazard)) continue;
+      const drv = (inc.drivers || []).find(d => d.driverOf === id);
+      if (v.burning || v.burnt) continue;   // (a burnt-out car stays put for the tow)
+      if (!drv || drv.gone || drv.mode === 'inCar' || inc.t > 45) { v.crashed = false; v.hazard = false; v.v = 0; }
+    }
+    if ((inc.officers || []).every(o => o.gone || o.mode !== 'board') || inc.t > 45) {
+      inc.status = 'cleared'; inc.t = 0;
+      if (u && !u.dead && !(u.burning || u.burnt)) { u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u); }
+    }
+  }
   updateIncident(inc, dt) {
     const G = this.G; inc.t += dt;
+    if (inc.status === 'clearing') { this.clearing(inc); return; }
     if (inc.medical) {
       // someone hurt (shot and down, knocked out): the call goes to the ambulance service (emergency.js), not to us
       if (inc.status === 'new' && inc.t > inc.callAt) { inc.status = 'reported'; }
@@ -250,7 +304,7 @@ export class Police {
       }
       // long responses get time to arrive (route length at blue-light speed plus margin), then stand down cleanly
       const limit = inc.respondLimit || (inc.respondLimit = 300 + (u.routeLen || 0) / 6);
-      if (inc.status === 'responding' && inc.t > limit && !inc.medicalBusy) { inc.status = 'cleared'; inc.t = 0; u.status = 'patrol'; u.siren = false; u.incident = null; u.target = null; u.dest = this.beatNode(u); for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.brokenDown = false; } } for (const dd of inc.drivers || []) dd.gone = true; }
+      if (inc.status === 'responding' && inc.t > limit && !inc.medicalBusy) { inc.status = 'cleared'; inc.t = 0; u.status = 'patrol'; u.siren = false; u.incident = null; u.target = null; u.dest = this.beatNode(u); for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player && !(v.burning || v.burnt)) { v.crashed = false; v.hazard = false; v.brokenDown = false; } } for (const dd of inc.drivers || []) dd.gone = true; }
     }
     if (inc.status === 'onscene') {
       // officers walk to the scene, talk with drivers, then clear
@@ -262,12 +316,9 @@ export class Police {
       }
       if (inc.type === 'breakdown') { this.updateBreakdown(inc, dt); return; }
       if (!inc.medicalBusy && (inc.officers.every(o => Math.hypot(inc.x - o.x, inc.z - o.z) < 6) ? (inc.atScene = (inc.atScene || 0) + dt) > 60 : inc.t - inc.arrived > 420)) {
-        inc.status = 'cleared'; inc.t = 0;
-        const u = inc.unit;
-        for (const o of inc.officers) o.gone = true;
-        for (const d of inc.drivers || []) d.gone = true;
-        u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.dest = this.beatNode(u);
-        for (const id of inc.parties) { const v = G.traffic.byId.get(id); if (v && !v.player) { v.crashed = false; v.hazard = false; v.v = 0; } }
+        // (v1.2.9) everyone walks back to their car and gets in (clearing), and only then does it drive off. Before,
+        // officers and drivers vanished where they stood, in front of you
+        inc.status = 'clearing'; inc.t = 0; this.boardAll(inc);
       }
     }
   }
@@ -294,7 +345,7 @@ export class Police {
     const G = this.G, net = G.net, car = G.traffic.byId.get(inc.parties[0]); if (!car) return null;
     // upstream of the broken-down car, out of sight, on the roads leading to it
     const back = []; let h = car.h, L = 0;
-    for (let k = 0; k < 12 && L < 380; k++) { const ins = net.inD[net.startNode(h)].filter(x => (x >> 1) !== (h >> 1)); if (!ins.length) break; h = ins[Math.floor(this.rand() * ins.length)]; back.unshift(h); L += net.len[h >> 1]; }
+    for (let k = 0; k < 12 && L < 380; k++) { const ins = net.inD.get(net.startNode(h)).filter(x => (x >> 1) !== (h >> 1)); if (!ins.length) break; h = ins[Math.floor(this.rand() * ins.length)]; back.unshift(h); L += net.len[h >> 1]; }
     const tr = G.traffic.spawnAt(back.length ? back[0] : car.h, back.length ? 1 : Math.max(0, car.s - 60), { kind: 'recovery', model: 'van', paint: 0xe0a800, route: [...back, car.h], ri: 0, v: 8 });
     tr.id = 'recovery-' + inc.id; G.traffic.byId.set(tr.id, tr); tr.fixedRoute = true; tr.persistent = true; tr.status = 'responding'; tr.hazard = true; tr.towFor = car;
     return tr;
@@ -311,9 +362,8 @@ export class Police {
     if (done) {
       if (car) { car.brokenDown = false; car.hazard = false; if (inc.loaded) G.traffic.remove(car); }
       if (tr && !tr.dead) { tr.fixedRoute = false; tr.status = 'leaving'; tr.hazard = false; tr.kind = 'traffic'; tr.towFor = null; }
-      for (const o of inc.officers || []) o.gone = true; for (const d of inc.drivers || []) d.gone = true;
-      inc.status = 'cleared'; inc.t = 0; inc.resolvedHow = inc.loaded ? 'towed' : 'cleared';
-      u.parked = false; u.status = 'patrol'; u.incident = null; u.lightsOnly = false; u.target = null; u.dest = this.beatNode(u);
+      inc.resolvedHow = inc.loaded ? 'towed' : 'cleared';
+      inc.status = 'clearing'; inc.t = 0; this.boardAll(inc);   // (v1.2.9: back to the car and in, then away)
     }
   }
   rejoin(u, n) {
@@ -327,7 +377,7 @@ export class Police {
     if (this.G.traffic.hold) return null;   // (a race on: racing.js)
     const G = this.G, net = G.net;
     const h = n.e * 2 + (net.flags[n.e] & 1 ? 0 : (this.rand() < 0.5 ? 0 : 1));
-    const v = G.traffic.spawnAt(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), { kind: 'police', model: 'police', paint: 0xf2f2f2 });
+    const v = G.traffic.spawnAt(h, Math.max(0.5, Math.min((h & 1) ? net.len[n.e] - n.s : n.s, net.len[n.e] - 1)), { kind: 'police', model: Math.random() < 0.22 ? 'policevan' : 'police', paint: 0xf2f2f2 });
     if (!v) return null;
     v.id = 'police-r' + (this._resp = (this._resp || 0) + 1); G.traffic.byId.set(v.id, v);
     v.beat = { x, z, r: 600 }; v.persistent = true; v.status = 'patrol'; v.dest = this.beatNode(v); v.extra = true;

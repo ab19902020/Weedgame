@@ -1,0 +1,14 @@
+{
+ "id": "cal155_leap",
+ "kind": "animation",
+ "action_id": 501,
+ "name": "Leap of Faith",
+ "rig_task_id": "01a23cf7-b1d9-70a7-8674-d0166574aa78",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24b6c-7ab2-7023-b504-1c23896478ea"
+  }
+ ],
+ "finished": "2026-12-06T12:55:49Z"
+}

@@ -1,0 +1,467 @@
+{
+ "outDir": "www/audio/ep1",
+ "model": "s3-pro",
+ "character": "Episode 1: Cuz",
+ "note": "Episode 1, \"Cuz\" (episodes.js): Ollie on the phone from the boot of a car, the chase on the M4, the two men who took him, getting him out and the drive home. Fish Audio, tools/audio/fish_vo.py ep1.",
+ "lines": [
+  {
+   "id": "EP1_call_01",
+   "voice": "OLLIE",
+   "cat": "call",
+   "tag": "whispering, terrified, breathing fast, young London roadman accent",
+   "text": "Cuz... cuz, you there? They got me, bro. They got me.",
+   "fx": "call"
+  },
+  {
+   "id": "EP1_call_02",
+   "voice": "CAL",
+   "cat": "call",
+   "tag": "confused, half laughing, young London street accent",
+   "text": "Ollie? What you on about, man?"
+  },
+  {
+   "id": "EP1_call_03",
+   "voice": "OLLIE",
+   "cat": "call",
+   "tag": "frantic whisper, voice shaking, close to tears, young London roadman accent",
+   "text": "They bagged me, cuz. Bag over my head, threw me in the back of a boot. Swear down, they're gonna kill me.",
+   "fx": "call"
+  },
+  {
+   "id": "EP1_call_04",
+   "voice": "CAL",
+   "cat": "call",
+   "tag": "suddenly serious, sharp, young London street accent",
+   "text": "Who's got you? Where are you?"
+  },
+  {
+   "id": "EP1_call_05",
+   "voice": "OLLIE",
+   "cat": "call",
+   "tag": "panicked whisper, young London roadman accent",
+   "text": "I dunno, man, I can't see nothing. We're going fast, feels like the motorway. There's two of them, I heard 'em talking.",
+   "fx": "call"
+  },
+  {
+   "id": "EP1_call_06",
+   "voice": "OLLIE",
+   "cat": "call",
+   "tag": "desperate whisper, pleading, young London roadman accent",
+   "text": "Look, I've shared my location with you. Track my location, cuz. Come and save me. Please.",
+   "fx": "call"
+  },
+  {
+   "id": "EP1_call_07",
+   "voice": "CAL",
+   "cat": "call",
+   "tag": "determined, calm and cold, young London street accent",
+   "text": "Hold tight, cuz. I'm on my way."
+  },
+  {
+   "id": "EP1_call_08",
+   "voice": "OLLIE",
+   "cat": "call",
+   "tag": "terrified whisper, young London roadman accent",
+   "text": "Hurry, man... hurry. I gotta go, they'll hear me.",
+   "fx": "call"
+  },
+  {
+   "id": "EP1_go_01",
+   "voice": "CAL",
+   "cat": "go",
+   "tag": "angry, under his breath, young London street accent",
+   "text": "Nobody touches my family. Nobody."
+  },
+  {
+   "id": "EP1_go_02",
+   "voice": "CAL",
+   "cat": "go",
+   "tag": "focused, young London street accent",
+   "text": "Right. Get to the car. Follow the blue dot."
+  },
+  {
+   "id": "EP1_track_01",
+   "voice": "CAL",
+   "cat": "track",
+   "tag": "tense, driving fast, young London street accent",
+   "text": "Come on, come on... where are you, Ollie?"
+  },
+  {
+   "id": "EP1_track_02",
+   "voice": "CAL",
+   "cat": "track",
+   "tag": "tense, young London street accent",
+   "text": "Dot's still moving. They're on the M4, heading west."
+  },
+  {
+   "id": "EP1_track_03",
+   "voice": "CAL",
+   "cat": "track",
+   "tag": "frustrated, young London street accent",
+   "text": "Move! Move out the way!"
+  },
+  {
+   "id": "EP1_track_04",
+   "voice": "CAL",
+   "cat": "track",
+   "tag": "muttering to himself, young London street accent",
+   "text": "Stay on the line, cuz. Just stay alive."
+  },
+  {
+   "id": "EP1_track_05",
+   "voice": "CAL",
+   "cat": "track",
+   "tag": "tense, determined, young London street accent",
+   "text": "I'm gaining on them. Not far now."
+  },
+  {
+   "id": "EP1_call2_01",
+   "voice": "OLLIE",
+   "cat": "call2",
+   "tag": "whispering, scared, young London roadman accent",
+   "text": "Cuz, they're talking about some field out past Theale. Where are you, man?",
+   "fx": "call"
+  },
+  {
+   "id": "EP1_call2_02",
+   "voice": "CAL",
+   "cat": "call2",
+   "tag": "firm, reassuring, young London street accent",
+   "text": "Right behind you. Keep your head down."
+  },
+  {
+   "id": "EP1_spot_01",
+   "voice": "CAL",
+   "cat": "spot",
+   "tag": "cold, focused, young London street accent",
+   "text": "That's them. I see you."
+  },
+  {
+   "id": "EP1_spot_02",
+   "voice": "CAL",
+   "cat": "spot",
+   "tag": "determined, young London street accent",
+   "text": "Got you. Grey motor, dead ahead."
+  },
+  {
+   "id": "EP1_chase_01",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "shouting, adrenaline, young London street accent",
+   "text": "Pull over! Pull over, you muppets!"
+  },
+  {
+   "id": "EP1_chase_02",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "reminding himself, tense, young London street accent",
+   "text": "Watch the boot, watch the boot. Ollie's in there."
+  },
+  {
+   "id": "EP1_chase_03",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "focused, young London street accent",
+   "text": "Tyres. Aim for the tyres."
+  },
+  {
+   "id": "EP1_chase_04",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "aggressive, young London street accent",
+   "text": "You ain't going nowhere!"
+  },
+  {
+   "id": "EP1_chase_05",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "urgent, young London street accent",
+   "text": "Don't lose them now. Don't you dare lose them."
+  },
+  {
+   "id": "EP1_chase_06",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "grim, young London street accent",
+   "text": "Easy... easy... take the wheels out."
+  },
+  {
+   "id": "EP1_tyre_01",
+   "voice": "CAL",
+   "cat": "tyre",
+   "tag": "triumphant, young London street accent",
+   "text": "Yes! Tyre's gone!"
+  },
+  {
+   "id": "EP1_tyre_02",
+   "voice": "CAL",
+   "cat": "tyre",
+   "tag": "fierce, young London street accent",
+   "text": "One more, come on!"
+  },
+  {
+   "id": "EP1_tyre_03",
+   "voice": "CAL",
+   "cat": "tyre",
+   "tag": "satisfied, young London street accent",
+   "text": "They're on the rims now. They're done."
+  },
+  {
+   "id": "EP1_boot_01",
+   "voice": "OLLIE",
+   "cat": "boot",
+   "tag": "shouting from inside a car boot, scared, young London roadman accent",
+   "text": "Oi! Watch it, cuz! I'm in here!",
+   "fx": "boot"
+  },
+  {
+   "id": "EP1_boot_02",
+   "voice": "OLLIE",
+   "cat": "boot",
+   "tag": "yelling in pain from inside a car boot, young London roadman accent",
+   "text": "Argh! Careful, man!",
+   "fx": "boot"
+  },
+  {
+   "id": "EP1_boot_03",
+   "voice": "OLLIE",
+   "cat": "boot",
+   "tag": "panicking, shouting from inside a car boot, young London roadman accent",
+   "text": "Cuz! Don't shoot the back! Don't shoot the back!",
+   "fx": "boot"
+  },
+  {
+   "id": "EP1_boot_04",
+   "voice": "OLLIE",
+   "cat": "boot",
+   "tag": "groaning, banging, from inside a car boot, young London roadman accent",
+   "text": "My head, man... my head!",
+   "fx": "boot"
+  },
+  {
+   "id": "EP1_goon_01",
+   "voice": "GOON1",
+   "cat": "goon_run",
+   "tag": "gritty, angry, shouting from a car, London accent",
+   "text": "He's on us! Put your foot down!"
+  },
+  {
+   "id": "EP1_goon_02",
+   "voice": "GOON2",
+   "cat": "goon_run",
+   "tag": "deep, cold, menacing",
+   "text": "Lose him. Now."
+  },
+  {
+   "id": "EP1_goon_03",
+   "voice": "GOON1",
+   "cat": "goon_out",
+   "tag": "gritty, menacing, London accent",
+   "text": "You picked the wrong night, sunshine."
+  },
+  {
+   "id": "EP1_goon_04",
+   "voice": "GOON2",
+   "cat": "goon_out",
+   "tag": "deep, cold, menacing, slow",
+   "text": "Should've stayed home, boy."
+  },
+  {
+   "id": "EP1_goon_05",
+   "voice": "GOON1",
+   "cat": "goon_hit",
+   "tag": "gritty, in pain, London accent",
+   "text": "Argh! You little..."
+  },
+  {
+   "id": "EP1_goon_06",
+   "voice": "GOON2",
+   "cat": "goon_hit",
+   "tag": "deep, grunting in pain",
+   "text": "Leave it... leave it!"
+  },
+  {
+   "id": "EP1_goon_07",
+   "voice": "GOON1",
+   "cat": "goon_out",
+   "tag": "gritty, sneering, London accent",
+   "text": "Who sent you, eh? Who sent you?"
+  },
+  {
+   "id": "EP1_fight_01",
+   "voice": "CAL",
+   "cat": "fight",
+   "tag": "aggressive, fired up, young London street accent",
+   "text": "Come on then! Both of you!"
+  },
+  {
+   "id": "EP1_fight_02",
+   "voice": "CAL",
+   "cat": "fight",
+   "tag": "furious, young London street accent",
+   "text": "That's my cousin in there!"
+  },
+  {
+   "id": "EP1_fight_03",
+   "voice": "CAL",
+   "cat": "fight",
+   "tag": "cold, young London street accent",
+   "text": "Stay down."
+  },
+  {
+   "id": "EP1_free_01",
+   "voice": "CAL",
+   "cat": "free",
+   "tag": "urgent, worried, young London street accent",
+   "text": "Ollie! You good? Hold on, I'm getting you out."
+  },
+  {
+   "id": "EP1_free_02",
+   "voice": "OLLIE",
+   "cat": "free",
+   "tag": "muffled, weak, relieved, from inside a car boot, young London roadman accent",
+   "text": "Cuz? Is that you? Get me out, man!",
+   "fx": "boot"
+  },
+  {
+   "id": "EP1_free_03",
+   "voice": "CAL",
+   "cat": "free",
+   "tag": "firm, young London street accent",
+   "text": "Get your head down, away from the lock. Now!"
+  },
+  {
+   "id": "EP1_free_04",
+   "voice": "OLLIE",
+   "cat": "free",
+   "tag": "gasping, shaky laugh, relieved, nearly crying, young London roadman accent",
+   "text": "Cuz! Oh my days... I thought I was done, bro. I thought I was done."
+  },
+  {
+   "id": "EP1_free_05",
+   "voice": "CAL",
+   "cat": "free",
+   "tag": "warm but firm, young London street accent",
+   "text": "You're alright. You're alright. Get in the car, I'm taking you home."
+  },
+  {
+   "id": "EP1_home_01",
+   "voice": "OLLIE",
+   "cat": "home",
+   "tag": "shaken, talking fast, young London roadman accent",
+   "text": "Who were them man, cuz? I've never seen them before in my life."
+  },
+  {
+   "id": "EP1_home_02",
+   "voice": "CAL",
+   "cat": "home",
+   "tag": "suspicious, calm, young London street accent",
+   "text": "You sure? 'Cause they didn't grab you for nothing."
+  },
+  {
+   "id": "EP1_home_03",
+   "voice": "OLLIE",
+   "cat": "home",
+   "tag": "defensive, still scared, young London roadman accent",
+   "text": "Swear down! I was just leaving Ricky's, a car pulls up, bag on my head, bang. That's it."
+  },
+  {
+   "id": "EP1_home_04",
+   "voice": "CAL",
+   "cat": "home",
+   "tag": "calm, protective, young London street accent",
+   "text": "We'll find out. Not tonight. Tonight you go home and you lock your door."
+  },
+  {
+   "id": "EP1_home_05",
+   "voice": "OLLIE",
+   "cat": "home",
+   "tag": "nervous laugh, young London roadman accent",
+   "text": "My mum's gonna lose it, man."
+  },
+  {
+   "id": "EP1_home_06",
+   "voice": "OLLIE",
+   "cat": "home",
+   "tag": "quiet, emotional, grateful, young London roadman accent",
+   "text": "Cuz... you came. You actually came for me."
+  },
+  {
+   "id": "EP1_home_07",
+   "voice": "CAL",
+   "cat": "home",
+   "tag": "warm, matter of fact, young London street accent",
+   "text": "Course I came. You're family, innit."
+  },
+  {
+   "id": "EP1_home_08",
+   "voice": "OLLIE",
+   "cat": "home",
+   "tag": "bit calmer, young London roadman accent",
+   "text": "That was mad, though. The way you took them tyres out... cinema, bro."
+  },
+  {
+   "id": "EP1_home_09",
+   "voice": "CAL",
+   "cat": "home",
+   "tag": "dry, half smiling, young London street accent",
+   "text": "Don't get used to it."
+  },
+  {
+   "id": "EP1_end_01",
+   "voice": "OLLIE",
+   "cat": "end",
+   "tag": "heartfelt, grateful, young London roadman accent",
+   "text": "Cousin... I owe you. Real talk. I will call you soon."
+  },
+  {
+   "id": "EP1_end_02",
+   "voice": "CAL",
+   "cat": "end",
+   "tag": "tired, protective, young London street accent",
+   "text": "Go in. Get some sleep. And Ollie... keep your phone on."
+  },
+  {
+   "id": "EP1_fail_dead",
+   "voice": "CAL",
+   "cat": "fail",
+   "tag": "devastated, broken, young London street accent",
+   "text": "No... Ollie... no, no, no."
+  },
+  {
+   "id": "EP1_fail_lost",
+   "voice": "CAL",
+   "cat": "fail",
+   "tag": "desperate, angry at himself, young London street accent",
+   "text": "No! I've lost them... I've lost them!"
+  },
+  {
+   "id": "EP1_fail_left",
+   "voice": "CAL",
+   "cat": "fail",
+   "tag": "angry, young London street accent",
+   "text": "What am I doing? Ollie needs me!"
+  },
+  {
+   "id": "EP1_hurry_01",
+   "voice": "CAL",
+   "cat": "hurry",
+   "tag": "urgent, to his passenger, young London street accent",
+   "text": "Stay with me, cuz. We're nearly there."
+  },
+  {
+   "id": "EP1_ollie_hurt_01",
+   "voice": "OLLIE",
+   "cat": "ollie_hurt",
+   "tag": "in pain, scared, young London roadman accent",
+   "text": "Cuz, careful man, I've been through enough tonight!"
+  },
+  {
+   "id": "EP1_ollie_wait",
+   "voice": "OLLIE",
+   "cat": "ollie_wait",
+   "tag": "impatient, nervous, young London roadman accent",
+   "text": "Cuz, come on, man! Let's get out of here before more of them turn up!"
+  }
+ ]
+}

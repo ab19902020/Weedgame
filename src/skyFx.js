@@ -174,7 +174,7 @@ export class SkyFx {
       pan.pan.value = Math.max(-0.8, Math.min(0.8, Math.sin(ang - yaw) * 0.8));
       g.connect(pan); out = pan;
     }
-    src.connect(lp); lp.connect(shelf); shelf.connect(g); out.connect(A.master);
+    src.connect(lp); lp.connect(shelf); shelf.connect(g); out.connect(A.bus?.dry || A.master);
     src.start(t, r() * 3); src.stop(t + dur + 5);
     src.onended = () => { try { src.disconnect(); out.disconnect(); g.disconnect(); } catch (e) { /* gone */ } };
     // a near one rattles the controller too

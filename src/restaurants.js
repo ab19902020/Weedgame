@@ -18,8 +18,6 @@ export class Restaurants {
   }
   // ---------------------------------------------------------------- the people in a place, made when it's built
   people(b) {
-    // the story's pub during a scene: its own cast instead (story/story.js)
-    if (b.site.story && this.G.story?.scene) return this.G.story.actors.length ? [] : (b.people || []);
     if (b.people) return b.people;
     const s = b.site, P = b.plan, st = STYLE[s.food] || STYLE.burger, I = this.I, out = [];
     const R = mulberry(s.seed || 1);
@@ -58,14 +56,19 @@ export class Restaurants {
       const near = !outside && Math.hypot(me.x - a.x, me.z - a.z) < 3.2;
       const serving = !outside && this.panel && this.panelTill === a.till && this.panelSite === b.site;
       if (a.kitchen) { a.pose = 'idle'; a.heading = a.base + Math.sin(a.t * 0.6) * 0.5; }
-      else if (serving || (near && a.till != null)) { a.heading = Math.atan2(me.z - a.z, me.x - a.x); a.pose = serving ? 'talk' : 'idle'; }
+      else if (serving || (near && a.till != null)) {
+        a.heading = Math.atan2(me.z - a.z, me.x - a.x); a.pose = serving ? 'talk' : 'idle';
+        // (v0.93) the one at the till says hello when you walk up: the bar staff in a pub, the servers in a takeaway
+        if (near) this.server = a;
+        if (near && !a._greeted) { a._greeted = true; const t = G.barks?.line?.(a, b.site.kind === 'pub' ? 'pub_hello' : 'food_hello'); if (t) G.hud?.toast?.('“' + t + '”', 2); }
+      }
       else { a.heading += (a.base - a.heading) * Math.min(1, dt * 2); a.pose = 'idle'; }
     }
     // your order coming up
     if (outside) return;
     if (o && o.site === b.site && !o.ready && G.time >= o.readyAt) {
       o.ready = true;
-      if (!o.pub) G.hud?.toast?.(`Order ${o.number}, ready!`, 3);
+      if (!o.pub) { const t = this.server && G.barks?.line?.(this.server, 'food_ready'); G.hud?.toast?.(t ? `“${t}” · Order ${o.number}` : `Order ${o.number}, ready!`, 3); }
       if (o.mode === 'in') this.eatIn(b, o); else this.takeAway(o);
     }
   }
@@ -114,7 +117,10 @@ export class Restaurants {
       const n = ++this.number;
       const pubOrder = site.food === 'pub';
       this.order = { site, items, total: t, mode, number: n, units, pub: pubOrder, readyAt: G.time + (pubOrder ? 3 : 4 + Math.random() * 4 + items.length * 0.6), ready: false, done: false, word: FOOD_WORD[site.food] || 'food' };
-      G.hud?.toast?.(pubOrder ? `${pick(BAR)} ${price(t)}, ta.` : `${pick(LINES.thanks)} Order ${n} · ${price(t)} paid`, 4);
+      // (v0.94) said out loud by whoever served you, when there's a recording; Cal's pleased about it
+      const said = this.server && G.barks?.line?.(this.server, pubOrder ? 'pub_order' : 'food_thanks');
+      G.hud?.toast?.(said ? `“${said}” ${pubOrder ? price(t) : `Order ${n} · ${price(t)} paid`}` : pubOrder ? `${pick(BAR)} ${price(t)}, ta.` : `${pick(LINES.thanks)} Order ${n} · ${price(t)} paid`, 4);
+      if (!pubOrder) G.calVoice?.say?.('food', { delay: 2.6 });
       this.close();
     };
     el.querySelector('.op-cancel').onclick = () => this.close();

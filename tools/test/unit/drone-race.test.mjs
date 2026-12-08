@@ -27,3 +27,28 @@ test('the drone courses: circuits and sprints, each built into a run of gates', 
     }
   }
 });
+
+// (v0.96) in a town of blocks 8-30 m tall every 40 m, every course's gates are lifted until the straight line from each
+// gate to the next clears every roof, and the skyline courses run up over them
+test('v0.96 drone courses clear the buildings between every pair of gates', () => {
+  const blk = (ix, iz) => { const h = ((ix * 73856093) ^ (iz * 19349663)) >>> 0; return 8 + (h % 23); };
+  const P = new Float32Array(8);
+  const tiles = { ground: () => 40, buildingsNear(x, z, r, cb) {
+    for (let ix = Math.floor((x - r - 12) / 40); ix <= Math.floor((x + r + 12) / 40); ix++) for (let iz = Math.floor((z - r - 12) / 40); iz <= Math.floor((z + r + 12) / 40); iz++) {
+      const cx = ix * 40 + 20, cz = iz * 40 + 20; if (Math.abs(cx - x) > r + 9 || Math.abs(cz - z) > r + 9) continue;
+      P.set([cx - 8, cz - 8, cx + 8, cz - 8, cx + 8, cz + 8, cx - 8, cz + 8]); cb(P, 0, 4, 40 + blk(ix, iz));
+    } } };
+  const T = Object.create(DroneRaces.prototype); T.G = { net, manifest: manifest(), tiles }; T.list = null;
+  const list = T.courses(); assert.ok(list.some(c => c.style === 'skyline'), 'a skyline course in the list');
+  for (const c of list.slice(0, 9)) {
+    const r = T.build(c), G = r.gates;
+    for (let k = 0; k < G.length - (r.loop ? 0 : 1); k++) {
+      const a = G[k], b = G[(k + 1) % G.length], steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4);
+      for (let s = 1; s < steps; s++) {
+        const f = s / steps, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, y = a.y + (b.y - a.y) * f;
+        const top = T.roofNear(x, z, 2.5); assert.ok(top < y - 1.5, `${c.id}: gate ${k} to ${k + 1} goes ${(top - y).toFixed(1)} m into a roof`);
+      }
+    }
+    if (c.style === 'skyline') assert.ok(G.slice(1).filter(g => g.y - 40 > 15).length >= 0.75 * (G.length - 1), `${c.id}: up over the roofs (bar the dives)`);
+  }
+});

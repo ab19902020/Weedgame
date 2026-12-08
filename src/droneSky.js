@@ -8,7 +8,8 @@
 //    clear sky overhead. Coverage follows the weather's cloud cover; the same noise drives the deck you see and
 //    the in-cloud test, so a gap you see is a gap you can fly through.
 import * as THREE from 'three/webgpu';
-import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, dot, floor, max, length, exp, texture } from 'three/tsl';
+import { FarCity } from './farCity.js';
+import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, positionLocal, dot, floor, max, min, length, exp, texture, uv as uvNode, fract, sin } from 'three/tsl';
 
 // ---------------------------------------------------------------- value noise (the same in JS and in TSL)
 // Over one 256 x 256 lattice of random bytes, read here from the array and on the GPU from a texture of it, so the
@@ -81,6 +82,8 @@ export class DroneSky {
     G.scene.add(this.deck);
     // inside a cloud the sky is lost too: a veil round the camera, beyond the nearest few tens of metres (which the
     // thickened fog greys), in the fog's colour
+    this.uSink = uniform(1);                      // (v1.7.3) 1 while the tiles show, 0 once they've faded out up high
+    this.uFocus = uniform(new THREE.Vector3());   // (v0.94) the streamed tiles' centre: the far land sinks under them
     this.uVeil = uniform(0); this.uVeilCol = uniform(new THREE.Color(0.85, 0.88, 0.95));
     const vm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, fog: false });
     vm.colorNode = this.uVeilCol; vm.opacityNode = this.uVeil;
@@ -94,23 +97,36 @@ export class DroneSky {
   }
   // the layer's base and the deck's height (m above the sea), from the weather (heights above the street)
   layer() {
-    const U = this.G.U, ref = this.G.drone?.home?.y ?? 50;
+    const U = this.G.U, F = this.G.flight, P = this.G.parachute, ref = (F?.active ? F.home?.y : P?.active ? P.home?.y : this.G.drone?.home?.y) ?? 50;
     const base = ref + U.cloudBase.value, thick = U.cloudThick.value;
     return { base, deck: base + Math.min(thick * 0.35, 700), top: base + thick };
   }
   update(dt) {
-    const G = this.G, D = G.drone, U = G.U, cam = G.camera.position;
+    // (v1.5.4: or the aircraft you're flying; and the parachute out of it, which until now had the street's haze
+    // closing in round him from 400 m up: the ground whited out until he was nearly down)
+    const G = this.G, chute = !G.flight?.active && !G.drone?.active && !!G.parachute?.active;
+    const D = G.flight?.active ? G.flight : chute ? G.parachute : G.drone, U = G.U, cam = G.camera.position;
     const on = !!D?.active;
     // ---- far terrain: wanted when the drone is up high
     const agl = on ? D.p.y - (D.groundY ?? D.p.y) : 0;
-    if (on && agl > 25 && !this.far && !this.loading) this.loadFar();
-    if (this.far) this.far.visible = on && agl > 25;
+    // (v1.7.2: loaded as soon as you're in, on the ground, not once you're up: it came in whole mid-climb, the whole map
+    // popping in at once; and the 3D far city with it)
+    if (on && !this.far && !this.loading) this.loadFar();
+    if (this.far) { this.far.visible = on && agl > 25; if (G.focus) this.uFocus.value.set(G.focus.x, 0, G.focus.z); }
+    // (v0.88) and on it the whole map in 3D: every building and the woods, beyond the streamed tiles (farCity.js)
+    if (on || this.city) { const C = (this.city ||= new FarCity(G)); if (on && this.far && !C.ready && !C.loading) C.load(); C.update(dt, !!this.far?.visible, agl); }
     // with the far land showing, the haze that hides the edge of the streamed tiles isn't needed (it whited out the
     // view from up high), and the camera sees to the horizon: near and far planes scale with the height
     if (G.fogEdge) G.fogEdge.value = this.far?.visible ? 0 : 1;
     const cam0 = G.camera;
+    // (the parachute's view handed back as it was when he lands, or it's cut away)
+    if (chute !== !!this._chuteCam) {
+      if (chute) this._chuteCam = { near: cam0.near, far: cam0.far };
+      else { cam0.near = this._chuteCam.near; cam0.far = this._chuteCam.far; cam0.updateProjectionMatrix(); this._chuteCam = null; }
+    }
     if (on) {
-      const nearW = Math.min(20, Math.max(0.12, agl * 0.02)), farW = agl > 25 ? Math.min(60000, 4000 + agl * 40) : 2600;
+      // (under the canopy the camera's a few metres off him and the canopy: the near plane stays close)
+      const nearW = chute ? Math.min(1, Math.max(0.4, agl * 0.01)) : Math.min(20, Math.max(0.12, agl * 0.02)), farW = agl > 25 ? Math.min(60000, 4000 + agl * 40) : 2600;
       if (Math.abs(cam0.near - nearW) > 0.01 || cam0.far !== farW) { cam0.near = nearW; cam0.far = farW; cam0.updateProjectionMatrix(); }
     }
     // ---- clouds
@@ -125,7 +141,18 @@ export class DroneSky {
     this.deck.visible = above && cover > 0.05;
     // above the deck the streamed street detail isn't wanted (the far terrain shows through the gaps): hidden, it
     // costs nothing and can't flash through the cloud as new tiles come in under the drone
-    const hide = this.deck.visible;
+    // (v0.91) and high up (above 450 m) too: from there the far terrain and far city show the whole map more crisply than
+    // the street tiles' ground (whose detail has long faded), and it's the heaviest thing in view: hidden, the frame
+    // rate and so the resolution stay up
+    // (v1.6.3: either side of 450 m by 30 m, so flying level near it doesn't flick the whole town on and off)
+    // (v1.7.2) not switched off at once (the whole town vanished, or came back, in one frame): it dissolves out between
+    // 380 and 540 m (tileFade.js) while the far city, standing in under it, takes over; above the deck at once
+    const ready = on && !!this.far && !!this.city?.ready;
+    const want = this.deck.visible ? 0 : ready ? 1 - Math.min(1, Math.max(0, (agl - 380) / 160)) : 1;
+    this.tFade = this.deck.visible ? 0 : (this.tFade ?? 1) + (want - (this.tFade ?? 1)) * Math.min(1, dt * 3);
+    if (Math.abs(this.tFade - want) < 0.003) this.tFade = want;
+    G.tiles.airFade = this.tFade; this.uSink.value = this.tFade;
+    const hide = this.tFade <= 0;
     if (hide || this._hidTiles) { for (const t of G.tiles.tiles.values()) if (t.group) t.group.visible = !hide; this._hidTiles = hide; }
     if (this.deck.visible) {
       this.deck.position.set(cam.x, L.deck, cam.z);
@@ -154,7 +181,24 @@ export class DroneSky {
       // high up the air is clearer: the haze is the boundary layer's, so from a few hundred metres the far land
       // shows for tens of kilometres
       const alt = cam.y - (D.home?.y ?? 0);
-      if (alt > 60) U.fogDensity.value *= Math.max(0.12, 1 - (alt - 60) / 560);
+      if (alt > 60) U.fogDensity.value *= Math.max(0.35, 1 - (alt - 60) / 900);   // (v0.91: the fog node now thins the air with height itself)
+    }
+    // (v0.91) the haze's ground level, and whether the drone's high enough to drop what can't be seen from up there
+    U.fogBase.value = on ? (D.home?.y ?? 0) : (G.brothers?.me?.y ?? 0);
+    G.droneHigh = on && agl > 80;
+    // (v1.3.1) High's screen-space passes are street-scale: GTAO looks a metre round each pixel, SSR finds puddles. From
+    // a drone a few dozen metres up each pixel is a metre or more of ground and the near plane has moved out with the
+    // height, so both turned to a grainy, fuzzy veil over the whole view (worst at the far edge of the streamed land),
+    // and High looked worse up there than Balanced, which has neither. They fade out as it climbs.
+    const P = G.post;
+    if (P && (P.aoPass || P.ssrPass)) {
+      const k = on ? Math.min(1, Math.max(0, (agl - 30) / 40)) : 0;
+      if (P._aoBase == null) { P._aoBase = P.strength.value; P._ssrBase = P.ssrPass?.intensity.value ?? 0; }
+      if (P._droneK !== k) {
+        P._droneK = k;
+        if (P.aoPass) P.strength.value = P._aoBase * (1 - k);
+        if (P.ssrPass) P.ssrPass.intensity.value = P._ssrBase * (1 - k);
+      }
     }
   }
   // ---------------------------------------------------------------- the far terrain (loaded the first time it's needed)
@@ -165,10 +209,22 @@ export class DroneSky {
       const hb = new Int16Array(await (await fetch(base + meta.height)).arrayBuffer());
       const tex = await new THREE.TextureLoader().loadAsync(base + meta.colour);
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true;
+      const island = this.G.island;
+      const seaY = island?.seaY ?? 12.0;
       const gx = meta.gx, gz = meta.gz, pos = new Float32Array(gx * gz * 3), uv = new Float32Array(gx * gz * 2);
       for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
         const k = j * gx + i;
-        pos[k * 3] = meta.x0 + i * meta.step; pos[k * 3 + 1] = hb[k] * meta.scale; pos[k * 3 + 2] = meta.z0 + j * meta.step;
+        const wx = meta.x0 + i * meta.step, wz = meta.z0 + j * meta.step;
+        let wy = hb[k] * meta.scale;
+        if (island) {
+          const tx = Math.floor(wx / 256), tz = Math.floor(wz / 256);
+          if (!island.hasLand(tx, tz)) {
+            const key = `${tx}_${tz}`;
+            // On coastal ring tiles match the smooth coastline; beyond the coast sink cleanly below the ocean
+            wy = island.isCoastTile(key) ? (island.sampleCoast(wx, wz).y - 0.8) : (seaY - 10.0);
+          }
+        }
+        pos[k * 3] = wx; pos[k * 3 + 1] = wy; pos[k * 3 + 2] = wz;
         uv[k * 2] = (i * meta.step) / meta.w; uv[k * 2 + 1] = 1 - (j * meta.step) / meta.h;
       }
       const idx = new Uint32Array((gx - 1) * (gz - 1) * 6); let o = 0;
@@ -177,9 +233,23 @@ export class DroneSky {
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
       geo.computeVertexNormals(); geo.computeBoundingSphere();
       // matte (Lambert): fields seen from a height don't glint, and a specular sheen whitened the land at a grazing view
-      const mat = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+      // (v0.91) sharpened a little: the texture less a blurrier mip of itself added back (an unsharp mask). (v0.94: the
+      // random 6 m and 23 m speckle that went with it is gone: from 100 m up it read as grain all over the view.)
+      // (v0.94) Where the streamed tiles are (within R1 of the focus) this 64 m mesh is sunk well under them: on its
+      // coarse grid it stood proud of the real ground in places and showed through it in dark, flickering bands.
+      // (v1.7.3) no slope-scaled offset: at the grazing view from a height it pushed the distant land back behind the
+      // sea (the ocean is a plane at sea level under it), and water showed over the land along the horizon
+      const mat = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 });
+      { const c = texture(tex, uvNode()), cb = texture(tex, uvNode()).bias(1.6);
+        mat.colorNode = c.rgb.add(c.rgb.sub(cb.rgb).mul(0.4)).clamp(0, 1);
+        const R1 = this.G.tiles?.R1 ?? 1150, d = length(positionLocal.xz.sub(this.uFocus.xz));
+        // (v1.7.3) sunk only while the tiles are there to cover it (tiles.airFade: they fade out high up), and never
+        // below the sea: low land by the coast went under it, and the sea came in over the land as the tiles went
+        const y = positionLocal.y, sunk = y.sub(smoothstep(R1 + 150, R1 - 150, d).mul(14).mul(this.uSink));
+        mat.positionNode = vec3(positionLocal.x, max(sunk, min(y, float(seaY + 1))), positionLocal.z); }
       this.far = new THREE.Mesh(geo, mat); this.far.name = 'farTerrain'; this.far.receiveShadow = false; this.far.castShadow = false; this.far.visible = false;
-      this.far.add(this.skirt(meta, hb));
+      // Only add the endless farmland skirt when NOT in island mode (otherwise it buries the ocean in grassland!)
+      if (!island) this.far.add(this.skirt(meta, hb));
       this.G.scene.add(this.far);
     } catch (e) { console.warn('far terrain', e); }
     this.loading = false;

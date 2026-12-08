@@ -103,20 +103,46 @@ test('Racing.clearStreets / sweepStreets / restoreStreets round trip on a stub t
   const bus = add({ id: 'b', kind: 'bus', persistent: true, busData: {}, x: 0, z: 0 });
   const onRoute = add({ id: 'p1', kind: 'parked', parked: true, x: V.X[i], z: V.Z[i] });
   const offRoute = add({ id: 'p2', kind: 'parked', parked: true, x: V.X[i] + 900, z: V.Z[i] + 900 });
-  const G = { traffic: { list, hold: false, remove(o) { removed.push(o); list.splice(list.indexOf(o), 1); } }, peds: { list: [{ id: 'ped' }], hold: false }, emergency: { calls: [], end() {} } };
+  const crossing = { id: 'pc', mode: 'cross', x: V.X[i], z: V.Z[i] };
+  const G = { traffic: { list, hold: false, remove(o) { removed.push(o); list.splice(list.indexOf(o), 1); } }, peds: { list: [{ id: 'ped', x: V.X[i] + 900, z: V.Z[i] + 900 }, crossing], hold: false }, emergency: { calls: [], end() {} } };
   const R = Object.create(proto); R.G = G; R.race = { V, racers: [{ v: rival }] };
   R.clearStreets();
   assert.deepEqual(removed, [traffic]);
   assert.ok(bus.hidden && onRoute.hidden && !offRoute.hidden && !rival.hidden);
-  assert.ok(G.traffic.hold && G.peds.hold && G.peds.list.length === 0);
+  // (v1.4.3) by default the pavements are cleared too (raceOptions: people 'off'), and nobody new comes or crosses
+  assert.ok(G.traffic.hold && G.peds.hold && G.peds.noCross && G.peds.list.length === 0 && G.traffic.raceCap == null);
   // something new streams in mid-race: swept away too
   const late = add({ id: 't2', kind: 'traffic', x: 1, z: 1 }), latePark = add({ id: 'p3', kind: 'parked', parked: true, x: V.X[i + 5], z: V.Z[i + 5] });
-  G.peds.list.push({ id: 'ped2' });
+  G.peds.list.push({ id: 'ped2', x: V.X[i + 5], z: V.Z[i + 5] });
   R.sweepStreets();
   assert.ok(removed.includes(late) && latePark.hidden && G.peds.list.length === 0);
   R.restoreStreets();
-  assert.ok(!bus.hidden && !onRoute.hidden && !latePark.hidden && !G.traffic.hold && !G.peds.hold);
-  assert.equal(G.peds.list.length, 2);
+  assert.ok(!bus.hidden && !onRoute.hidden && !latePark.hidden && !G.traffic.hold && !G.peds.hold && !G.peds.noCross && G.peds.raceScale == null);
+  assert.equal(G.peds.list.length, 3);
+});
+
+test('(v1.4.3) a race with light traffic and a few people: the nearest cars keep going, a capped few come, people stay off the road', async () => {
+  const mod = await import('../../../src/racing.js'), proto = mod.Racing.prototype;
+  const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  try {
+    assert.deepEqual(mod.raceOptions(), { traffic: 'off', people: 'off' });
+    mod.setRaceOption('traffic', 'light'); mod.setRaceOption('people', 'light');
+    assert.deepEqual(mod.raceOptions(), { traffic: 'light', people: 'light' });
+    const V = venues.find(v => v.id === 'woodley'), i = V.checkpoints[3];
+    const list = [], removed = [], add = o => (list.push(o), o);
+    const me = add({ id: 'me', player: true, x: V.X[0], z: V.Z[0] });
+    const cars = Array.from({ length: 10 }, (_, k) => add({ id: 't' + k, kind: 'traffic', x: V.X[0] + 20 * (k + 1), z: V.Z[0] }));
+    const G = { traffic: { list, hold: false, remove(o) { removed.push(o); list.splice(list.indexOf(o), 1); } }, peds: { list: [{ id: 'ped', x: V.X[i] + 900, z: V.Z[i] + 900 }, { id: 'pc', mode: 'cross', x: V.X[i], z: V.Z[i] }], hold: false }, emergency: { calls: [], end() {} } };
+    const R = Object.create(proto); R.G = G; R.race = { V, racers: [{ v: me, player: true }], me: { v: me } };
+    R.clearStreets();
+    assert.equal(removed.length, 10 - mod.LIGHT_TRAFFIC);
+    assert.ok(cars.slice(0, mod.LIGHT_TRAFFIC).every(c => list.includes(c)), 'the nearest stay');
+    assert.ok(!G.traffic.hold && G.traffic.raceCap === 1 + mod.LIGHT_TRAFFIC);
+    assert.ok(!G.peds.hold && G.peds.noCross && G.peds.raceScale === 0.25);
+    assert.deepEqual(G.peds.list.map(p => p.id), ['ped'], 'the one crossing is put away, the one on the pavement stays');
+    R.restoreStreets();
+    assert.ok(G.traffic.raceCap == null && G.peds.raceScale == null);
+  } finally { delete globalThis.localStorage; }
 });
 
 test('a car glancing off a wall at 100 km/h slides along it and keeps going', () => {

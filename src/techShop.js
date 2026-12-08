@@ -60,7 +60,7 @@ export class TechShop {
     this.stores = [];
     for (const s of I.sites) {
       if (s.kind === 'gadget') { s.title = `TechZone, ${s.town || s.district}`; this.stores.push({ site: s, x: s.dx, z: s.dz, name: s.title }); }
-      if (s.kind === 'mall' && s.plan?.techUnit) this.stores.push({ site: s, x: s.dx, z: s.dz, name: 'TechZone, The Oracle', mall: true });
+      if (s.kind === 'mall' && (s.front ? s.front.techUnit : s.plan?.techUnit)) this.stores.push({ site: s, x: s.dx, z: s.dz, name: 'TechZone, The Oracle', mall: true });
     }
     // the signs on each store's frontage read TechZone (tiles.js signText); the tiles already built redo theirs
     // (a store whose unit has a sign of its own gets no extra fascia board: the sign itself reads TechZone)

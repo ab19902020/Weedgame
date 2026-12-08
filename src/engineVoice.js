@@ -12,8 +12,20 @@
 //    clatter; the sports cars keep their own banks and pitch factors.
 // tools/audio/engine_sim.py renders a first-gear pull offline with this mapping (engine_voice_ref.py mirrors it).
 
-export function soundRpm(rpm) { return rpm > 800 ? 800 + (rpm - 800) * 0.62 : rpm; }
-export function rateFor(srpm, loopRpm, pf = 1) { return Math.max(0.6, Math.min(1.45, Math.pow(srpm / loopRpm, 0.85) * pf)); }
+// (v0.99.2) the top of the rev range climbs at nearly the engine's own rate again (from 3,500 rpm), so a car
+// pulling hard in top gear still sounds like it's pulling, not sat on one droning note
+export function soundRpm(rpm) { return rpm > 800 ? 800 + (rpm - 800) * 0.78 + Math.max(0, rpm - 3500) * 0.16 : rpm; }
+// (v0.99.2) past 1.55x the pitch still rises, rounded off rather than flattened: the sports banks' top loops are
+// 3,400 rpm, and a supercar at 7,000+ used to sit pinned at one pitch for the last third of every gear
+export function rateFor(srpm, loopRpm, pf = 1) {
+  const raw = Math.pow(Math.max(0.25, srpm / loopRpm), 0.88) * pf;
+  if (raw <= 1.55) return Math.max(0.58, raw);
+  const over = raw - 1.55;
+  return 1.55 + (over / (1 + over * 0.7)) * 0.75;
+}
+// (v0.99.2) the engine working at speed: louder and brighter the faster you're going with your foot in, so it
+// carries over the wind and the road at the top end instead of disappearing under them. 0..1
+export function loadAtSpeed(thr, sp) { return Math.max(0, Math.min(1, thr)) * Math.max(0, Math.min(1, (sp - 18) / 24)); }
 
 // by the car's body (vehicles.js prof): pitch, filter (multiplies the opening), loudness
 const BY_PROF = {
@@ -36,8 +48,7 @@ const BY_MODEL = {
 export function voiceFor(model, def) {
   return BY_MODEL[model] || BY_PROF[def?.prof] || BY_MODEL[def?.like] || BY_PROF[def?.like] || { pf: 1, tone: 1, gain: 1 };
 }
-// the engine's filter: opens with the throttle and the revs, much less than it did (it reached 9.6 kHz flat out,
-// which is where the hiss of the stretched recording lives)
-export function engineCutoff(thr, rpm, tone = 1) { return Math.min(6500, (700 + thr * 2600 + rpm * 0.25) * tone); }
+// the engine's filter: opens with the throttle and the revs, warm and full without harsh high-end hiss
+export function engineCutoff(thr, rpm, tone = 1) { return Math.min(7400, (820 + thr * 2900 + rpm * 0.30) * tone); }
 // the rush of air past the car: from 55 mph, at most about a third of what it was, and dark inside the car
 export function rushLevel(sp, nos, inside) { const rk = Math.max(0, Math.min(0.18, (sp - 25) / 120)) + nos * 0.2; return rk * (inside ? 0.4 : 1); }

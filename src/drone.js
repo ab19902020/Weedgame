@@ -28,6 +28,9 @@ const MODE = {
   NORMAL: { vmax: 12, up: 5, down: 4, yaw: 95, tilt: 30, kv: 1.9, smooth: 0.18 },
   SPORT: { vmax: 21, up: 7, down: 6, yaw: 160, tilt: 45, kv: 2.4, smooth: 0.08 },
   MANUAL: { vmax: 40, up: 20, down: 20, yaw: 0, tilt: 180, kv: 0, smooth: 0 },
+  // (v0.96) a drone race's tune: quicker, steeper and sharper than SPORT (droneRace.js sets it for the race; not in
+  // the Mode button's cycle)
+  RACE: { vmax: 28, up: 10, down: 9, yaw: 220, tilt: 60, kv: 2.9, smooth: 0.05 },
 };
 export const SPEC = {
   mass: 0.82, twr: 3.4, cdaH: 0.030, cdaV: 0.065, radius: 0.24, wh: 39.9, pHover: 74, pElec: 6, range: 15000,
@@ -67,7 +70,7 @@ export class Drone {
     this.model = null;
   }
   // ---------------------------------------------------------------- ownership (on the brother, saved with him)
-  kit(b = this.G.brothers.me) { return b.items?.drone || null; }
+  kit(b = this.G.brothers.me) { return this.streak?.kit || b.items?.drone || null; }   // (v1.5.7: Shipment's recon drone, shipStreaks.js)
   give(b) { b.items ??= {}; b.items.drone ??= { model: 'kestrel-t3', props: 2, battery: 1, upgrades: {} }; return b.items.drone; }
   upgrade(b, id) { const k = this.give(b); if (id === 'props') k.props = (k.props || 0) + 4; else k.upgrades[id] = true; }
   // the drone as kitted out (upgrades from TechZone), worked out once a frame
@@ -98,6 +101,7 @@ export class Drone {
     // facing where the brother faces
     this.q.setFromAxisAngle(YAXIS, -me.heading - Math.PI / 2); this.yawWant = this.yaw;
     this.home.copy(this.p); this.state = 'landed'; this.armed = false; this.T = this.Tcmd = 0; this.rth = null;
+    this.bombs = this.streak ? 2 : 3; this.bombT = 0;   // (v1.6.0) bombs under the belly
     this.battery = k.battery ?? 1; this.flightT = 0; this.maxAlt = 0; this.crashT = 0; this.turtleT = 0;
     this.gimbal = this.gimbalWant = -12 * DEG; this.windI.set(0, 0);
     this.ensureModel(); this.model.visible = true;
@@ -107,10 +111,23 @@ export class Drone {
     G.hud?.toast?.(`${me.short} sets the Kestrel down · ${this.mode} mode · Take off when ready`, 3.5);
     return true;
   }
+  // (v1.6.0) let go of a bomb: it falls from under the drone with the drone's own speed, and goes off on whatever it hits
+  dropBomb() {
+    const G = this.G;
+    if (!this.active || this.state !== 'flying') { G.hud?.toast?.('Take off first: the bomb drops from the air', 1.6); return false; }
+    if (!(this.bombs > 0)) { G.hud?.toast?.('No bombs left', 1.4); return false; }
+    if (G.time - (this.bombT || -9) < 0.6) return false;
+    this.bombT = G.time; this.bombs--;
+    G.combat?.dropBomb?.(this.p.clone().add(new THREE.Vector3(0, -0.14, 0)), this.v.clone().add(new THREE.Vector3(0, -1, 0)));
+    G.haptics?.select?.();
+    G.hud?.toast?.(this.bombs ? `Bomb away · ${this.bombs} left` : 'Bomb away · that was the last', 1.4);
+    return true;
+  }
   // back to the brother. Landed near him: packed away at once. In the air: it flies itself home (press again to
   // skip the flight: it comes straight back).
   exit(force) {
     if (!this.active) return;
+    if (this.streak) { this.pack(''); return; }   // (Shipment's recon drone: straight back)
     const G = this.G, near = this.p.distanceTo(this.pilotPos()) < 6;
     if (!force && this.state === 'flying' && !(this.rth && this.rth.exitAfter)) { this.startRTH('Returning home'); this.rth.exitAfter = true; G.hud?.toast?.('Flying home to land · press Exit again to bring it straight back', 3); return; }
     if (!force && this.state === 'landed' && !near && !this.rth) { this.startRTH('Returning home'); this.rth.exitAfter = true; G.hud?.toast?.('Flying back to you · press Exit again to bring it straight back', 3); return; }
@@ -119,6 +136,7 @@ export class Drone {
   pack(msg) {
     const G = this.G, k = this.kit(this.pilot || G.brothers.me);
     if (k) k.battery = 1;     // a fresh battery from the case for next time
+    this.streak = null;
     this.state = 'packed'; this.active = false; this.armed = false; this.rth = null; this.T = 0;
     if (this.model) this.model.visible = false;
     if (this.camSaved) { G.camera.fov = this.camSaved.fov; G.camera.near = this.camSaved.near; G.camera.far = this.camSaved.far; G.camera.updateProjectionMatrix(); }

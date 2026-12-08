@@ -1,0 +1,506 @@
+{
+ "outDir": "www/audio/news",
+ "model": "s3-pro",
+ "station": "Green County News",
+ "anchor": "Alan Whitlock",
+ "reporter": "Danny Rourke",
+ "lines": [
+  {
+   "id": "NEWS_open_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "open",
+   "text": "Green County News, I'm Alan Whitlock. Here are the headlines."
+  },
+  {
+   "id": "NEWS_open_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "open",
+   "text": "This is Green County News. Good to have you with us. I'm Alan Whitlock."
+  },
+  {
+   "id": "NEWS_open_3",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "open",
+   "text": "You're listening to Green County News, the only news service in Berkshire that's still on air. I'm Alan Whitlock."
+  },
+  {
+   "id": "NEWS_open_4",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "open",
+   "text": "Green County News, on the hour, most hours. I'm Alan Whitlock. Here's what's been happening."
+  },
+  {
+   "id": "NEWS_open_5",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "open",
+   "text": "[sighs] Right. Green County News. I'm Alan Whitlock, and once again, nothing has gone to plan."
+  },
+  {
+   "id": "NEWS_story_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A Woodley man has been cautioned for driving his mobility scooter in a bus lane on the A329. He told officers the scooter was, quote, basically a bus, because he once gave his neighbour a lift. Police have described this as a bold position."
+  },
+  {
+   "id": "NEWS_story_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Reading Borough Council has confirmed that the pothole on the Oxford Road has been granted listed status. A spokesman said the pothole is now older than several of the surrounding buildings, and is of significant historical interest. Residents have been asked not to fill it in."
+  },
+  {
+   "id": "NEWS_story_3",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Traffic on Caversham Bridge was held up for a third day running this morning by a single swan. Thames Valley Police said the swan was aggressive, but fair, and that officers were, quote, not going to be the ones to tell it."
+  },
+  {
+   "id": "NEWS_story_4",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Bracknell Forest Council has unveiled plans for a brand new roundabout, which will provide drivers with direct access to the town's other roundabouts. Critics say the town already has enough roundabouts. The council says that's what people said about the last one."
+  },
+  {
+   "id": "NEWS_story_5",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "An Earley man has finally found the exit of a multi-storey car park in Reading town centre, after what his family describe as a very long Saturday. He went in to buy socks in two thousand and nineteen. He says he's not going to talk about the socks."
+  },
+  {
+   "id": "NEWS_story_6",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A petition to rename the Winnersh Triangle to the Winnersh Rectangle has passed five hundred signatures, after a local man went out with a tape measure. The organiser said, it's got four sides, I've been round it. Twice."
+  },
+  {
+   "id": "NEWS_story_7",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A pigeon has been banned from a bakery near Cemetery Junction after what staff called a sustained campaign of theft. The bird is understood to have taken eleven sausage rolls this month. It was last seen heading towards Wokingham, looking very pleased with itself."
+  },
+  {
+   "id": "NEWS_story_8",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Organisers of the Reading Festival say a tent discovered at the back of the site appears to have been there since two thousand and nine. The occupant, when woken up, asked whether it was over yet, and whether anyone had seen his other shoe."
+  },
+  {
+   "id": "NEWS_story_9",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "The Met Office has confirmed it will drizzle in Berkshire this week. A forecaster said the drizzle will be light, persistent, and mostly sideways. Asked when it might stop, he laughed for quite a long time."
+  },
+  {
+   "id": "NEWS_story_10",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Wokingham Council has installed a speed bump on top of an existing speed bump, to slow down drivers who were speeding over the first speed bump. A council spokesman said the scheme was working, because nobody can now get down the road at all."
+  },
+  {
+   "id": "NEWS_story_11",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A Woodley grandmother has won her local pub quiz for the fortieth year in a row. Rival teams have accused her of having the answers since nineteen eighty-seven. She has responded by winning the picture round with her eyes shut."
+  },
+  {
+   "id": "NEWS_story_12",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A study has found that nobody in Berkshire can say exactly where the A329 M actually goes. Researchers asked four hundred drivers. Most said Bracknell, some said Reading, and one man said, it just sort of, stops, doesn't it?"
+  },
+  {
+   "id": "NEWS_story_13",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A shop in Woodley precinct has admitted accepting Monopoly money for a meal deal. The manager said, times are hard, and the man seemed very confident. He's now been offered the Old Kent Road for a packet of crisps."
+  },
+  {
+   "id": "NEWS_story_14",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A fox has been found asleep on the back seat of a bus in Earley. The driver let it stay on until the end of the route, saying it had, quote, a better attitude than most of my passengers."
+  },
+  {
+   "id": "NEWS_story_15",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Bins in Wokingham were collected on the correct day this week, sparking confusion across the borough. Several residents rang the council to report it. The council has apologised and says it will not happen again."
+  },
+  {
+   "id": "NEWS_story_16",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Scientists at the University of Reading say the queue at a town centre post office has become so long that it's now developing its own weather system. Researchers recorded light drizzle near the front, and a rumble of thunder near the stamps."
+  },
+  {
+   "id": "NEWS_story_17",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "A Bracknell man's dashcam has gone viral after it caught three and a half hours of him singing along to the radio, badly. He said he'd forgotten it recorded sound. His wife says she hadn't."
+  },
+  {
+   "id": "NEWS_story_18",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "story",
+   "text": "Residents of a street in Lower Earley have been asked to stop feeding a cat that lives at number twelve. The cat is believed to be eating at nine different houses, and has been registered with four different vets, under four different names."
+  },
+  {
+   "id": "NEWS_handover_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "handover",
+   "text": "Now, crime. Here's our crime correspondent, Danny Rourke."
+  },
+  {
+   "id": "NEWS_handover_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "handover",
+   "text": "And over to Danny Rourke, who's been out on the streets, again."
+  },
+  {
+   "id": "NEWS_handover_3",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "handover",
+   "text": "Time for the crime news, which is always the longest bit. Danny Rourke."
+  },
+  {
+   "id": "NEWS_handover_4",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "handover",
+   "text": "Danny Rourke now, with the crime round-up. Do try to keep it under ten minutes, Danny."
+  },
+  {
+   "id": "NEWS_crime_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Cheers, Alan. Police in Earley are appealing for information after more than forty garden gnomes went missing from front gardens in one night. Officers believe they're dealing with an organised gnome-theft ring. If you've been offered a cheap gnome down the pub, ring it in."
+  },
+  {
+   "id": "NEWS_crime_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Thanks, Alan. A stolen ice cream van led police on a pursuit through Lower Earley yesterday at a top speed of twelve miles an hour, still playing Greensleeves. The driver gave himself up when the van ran out of diesel. The ninety-nines, I'm told, were not recovered."
+  },
+  {
+   "id": "NEWS_crime_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Right, Alan. Two men have been arrested after a fight broke out over the last meal deal in a Reading supermarket. Witnesses say it got nasty over the crisps. Both men have been bailed. The sandwich was egg and cress, which, honestly, wasn't worth it."
+  },
+  {
+   "id": "NEWS_crime_4",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Cheers, Alan. Police raided a house in Woodley after neighbours noticed it was the only roof on the street with no frost on it. Inside, officers found a loft full of cannabis plants, a lot of lamps, and an electricity bill they described as, quote, genuinely upsetting."
+  },
+  {
+   "id": "NEWS_crime_5",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Alright, Alan. Thames Valley Police have warned about a spate of moped phone-snatches on Broad Street. Riders have been grabbing phones right out of people's hands. Officers are advising shoppers to keep their phones in their pockets, which, let's be honest, nobody's going to do."
+  },
+  {
+   "id": "NEWS_crime_6",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Thanks, Alan. A man was stopped leaving a supermarket in Bracknell with a frozen turkey down his trousers. Security noticed because he was walking, and I quote the report, like a cowboy, and shivering. The turkey has been returned to the freezer. The man's been returned to the cells."
+  },
+  {
+   "id": "NEWS_crime_7",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Cheers, Alan. A man's been arrested on suspicion of drink driving, on a ride-on lawnmower, on the A329. Police say he reached a top speed of six miles an hour, and was overtaken by a cyclist, two joggers, and a man walking his dog."
+  },
+  {
+   "id": "NEWS_crime_8",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Right, Alan, this one's brilliant. A burglar in Winnersh fell asleep on the sofa of the house he was burgling. The family came down for breakfast and found him there, under a blanket, watching the telly. He asked if there was any toast. There wasn't."
+  },
+  {
+   "id": "NEWS_crime_9",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Thanks, Alan. Police are warning drivers about fake parking wardens around Cemetery Junction, handing out tickets and asking for cash on the spot. Real wardens, I'm told, never ask for cash. They just ruin your day in the normal way."
+  },
+  {
+   "id": "NEWS_crime_10",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Cheers, Alan. A car reported stolen last week has turned up, upside down, in the pond in Forbury Gardens. The ducks have been very good about it. Police are keen to speak to anyone who saw how it got there, because frankly, they're baffled."
+  },
+  {
+   "id": "NEWS_crime_11",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Right, Alan. A cow has again been spotted wandering along the A329 near Woodley. Police say the cow has no fixed abode, is not cooperating, and has been mooing at officers. If you see her, do not approach. She's quicker than she looks."
+  },
+  {
+   "id": "NEWS_crime_12",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Thanks, Alan. Graffiti has appeared on Reading Bridge reading, Tony owes me a tenner. Police are not treating it as a priority. But Tony, mate, if you're listening, just pay him. It's been three weeks."
+  },
+  {
+   "id": "NEWS_crime_13",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Cheers, Alan. Catalytic converter thieves have hit a car park in Winnersh for the third time this month. One victim said she only noticed when she started the car and it sounded, quote, like a tractor having a breakdown."
+  },
+  {
+   "id": "NEWS_crime_14",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "crime",
+   "text": "Alright, Alan. A man in Earley has been charged after selling what he claimed were designer trainers out of the boot of his car. They were, in fact, two left feet, in every single box. Customers say they should have known, because they were a fiver."
+  },
+  {
+   "id": "NEWS_close_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "close",
+   "text": "That's the news. Mind how you go out there. This has been Green County News."
+  },
+  {
+   "id": "NEWS_close_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "close",
+   "text": "And that's the news for now. More on the hour, if anything happens. It usually does."
+  },
+  {
+   "id": "NEWS_close_3",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "close",
+   "text": "That's all from Green County News. Lock your car. Lock your shed. Hide your gnomes."
+  },
+  {
+   "id": "NEWS_close_4",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "close",
+   "text": "This has been Green County News. I'm Alan Whitlock. Do try to behave yourselves."
+  },
+  {
+   "id": "NEWS_weather_rain_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "weather_rain",
+   "text": "Weather now, and if you've looked out of a window recently, you know. It's raining. It will keep raining. Take a coat."
+  },
+  {
+   "id": "NEWS_weather_rain_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "weather_rain",
+   "text": "On the roads, it's wet, it's grey, and the A329 is shining like a mirror. Slow down, please. Nobody's in that much of a hurry."
+  },
+  {
+   "id": "NEWS_weather_sun_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "weather_sun",
+   "text": "The weather's actually nice for once. Make the most of it. Experts say this sort of thing hardly ever lasts in Berkshire."
+  },
+  {
+   "id": "NEWS_weather_sun_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "weather_sun",
+   "text": "Bright and sunny across Green County today, so expect every barbecue in Woodley to be lit by teatime, and at least one fence to be on fire."
+  },
+  {
+   "id": "NEWS_weather_night_1",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "weather_night",
+   "text": "If you're still up at this hour, and driving, do be careful. The roads are quiet, but the foxes are out, and they've got no road sense whatsoever."
+  },
+  {
+   "id": "NEWS_weather_night_2",
+   "voice": "ANCHOR",
+   "tag": "dry, deadpan British radio news anchor",
+   "kind": "weather_night",
+   "text": "A late one tonight. Whatever you're doing out there at this hour, Green County, we probably don't want to know."
+  },
+  {
+   "id": "NEWS_live_carjack_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_carjack",
+   "text": "Breaking news, Alan. A driver's had their car taken right off them in the last few minutes, here in Green County. The vehicle hasn't been recovered. Police say, if you see it, do not try to be a hero."
+  },
+  {
+   "id": "NEWS_live_carjack_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_carjack",
+   "text": "Just in, Alan. Reports of a car-jacking in the area. A motorist was pulled out of their own car and the thief drove off. The victim's described as shaken, and very, very angry."
+  },
+  {
+   "id": "NEWS_live_carjack_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_carjack",
+   "text": "Quick one, Alan. Another car's been nicked off a driver in broad daylight, well, sort of daylight. Police are asking everyone to lock their doors at the lights. I'm locking mine now."
+  },
+  {
+   "id": "NEWS_live_robbery_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_robbery",
+   "text": "Breaking news, Alan. A shop's been robbed at the till in the last half hour. The staff are safe, but the takings are gone. Police are reviewing the CCTV, which I'm told is, as usual, fuzzy."
+  },
+  {
+   "id": "NEWS_live_robbery_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_robbery",
+   "text": "Just in. There's been an armed robbery at a local shop. Staff say the robber was calm, polite, and took every last note in the till. Police are appealing for witnesses."
+  },
+  {
+   "id": "NEWS_live_robbery_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_robbery",
+   "text": "Alan, we've just had word of another till robbery. Third one I've reported this month. Shopkeepers are, understandably, fed up. One told me he's thinking of only taking cards."
+  },
+  {
+   "id": "NEWS_live_hitrun_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_hitrun",
+   "text": "Breaking news, Alan. A pedestrian's been knocked down in a hit and run in the last few minutes. The driver did not stop. Police are urging anyone with dashcam footage to come forward."
+  },
+  {
+   "id": "NEWS_live_hitrun_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_hitrun",
+   "text": "Just in. A pedestrian has been struck by a car, and the driver's driven off. Paramedics are on scene. Seriously, people, watch the road."
+  },
+  {
+   "id": "NEWS_live_hitrun_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_hitrun",
+   "text": "Alan, another hit and run. Someone's been knocked flying on the pavement and the car just kept going. Police want to hear from anyone who saw it."
+  },
+  {
+   "id": "NEWS_live_killing_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_killing",
+   "text": "[urgent, breathless] Major breaking news, Alan. Police are hunting a suspect after a fatal attack here in Green County. Officers are out in force, and there's a police helicopter up. Do not approach this person."
+  },
+  {
+   "id": "NEWS_live_killing_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_killing",
+   "text": "[urgent, breathless] We're getting reports of a manhunt under way. A person's been killed, and Thames Valley Police have scrambled patrol cars. If you're near the scene, stay indoors."
+  },
+  {
+   "id": "NEWS_live_killing_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_killing",
+   "text": "[urgent, breathless] Alan, this is serious. A police chase is under way after a deadly incident in the area. Roads are being closed. Keep well back from any police vehicles."
+  },
+  {
+   "id": "NEWS_live_escaped_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_escaped",
+   "text": "Update on that police chase, Alan. Officers have called off the search. The suspect got away. I spoke to one officer, who said, we'll get him next time. He did not sound confident."
+  },
+  {
+   "id": "NEWS_live_escaped_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_escaped",
+   "text": "Alan, the police operation's been stood down. Whoever they were after has vanished. Somewhere out there, a wanted person is having a cup of tea and laughing at us."
+  },
+  {
+   "id": "NEWS_live_escaped_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_escaped",
+   "text": "Bit embarrassing, Alan. The suspect in today's pursuit has given police the slip. Patrol cars are heading back. The helicopter's gone home. Nobody's happy."
+  },
+  {
+   "id": "NEWS_live_busted_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_busted",
+   "text": "Update, Alan. Police say they've arrested a suspect after today's pursuit. He's in a cell as we speak. Officers described the arrest as, quote, satisfying."
+  },
+  {
+   "id": "NEWS_live_busted_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_busted",
+   "text": "Good news for once, Alan. The person police were chasing earlier has been arrested. They've been taken to the nearest station. That'll be a very long night for somebody."
+  },
+  {
+   "id": "NEWS_live_busted_3",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_busted",
+   "text": "Alan, it's over. The suspect was caught and cuffed after a chase that, by all accounts, went on far too long. The police are calling it a result."
+  },
+  {
+   "id": "NEWS_live_wasted_1",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_wasted",
+   "text": "Update, Alan. The suspect in today's police chase has been taken to hospital after it all, well, went badly wrong for him. He's expected to survive, and expected to get a very large bill."
+  },
+  {
+   "id": "NEWS_live_wasted_2",
+   "voice": "CRIME",
+   "tag": "fast-paced, energetic local crime reporter",
+   "kind": "live_wasted",
+   "text": "Alan, word is the person behind today's chaos ended up in hospital. Paramedics patched him up. Nurses say he's not a very good patient."
+  }
+ ]
+}

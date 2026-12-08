@@ -1,0 +1,14 @@
+{
+ "id": "cal162_swim_idle",
+ "kind": "animation",
+ "action_id": 568,
+ "name": "Swim Idle",
+ "rig_task_id": "01a24d07-05a1-770b-8cd0-fd126b4242f3",
+ "tasks": [
+  {
+   "stage": "animation",
+   "id": "01a24d07-d1c2-704d-999f-53a27d36d465"
+  }
+ ],
+ "finished": "2026-12-06T20:25:03Z"
+}

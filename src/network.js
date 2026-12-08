@@ -1,4 +1,5 @@
 // Global road / footway graph: geometry queries, junction control data and routing.
+import { Adj, CellGrid } from './compactIndex.js';
 export const F_ONEWAY = 1, F_ROUNDABOUT = 2, F_BRIDGE = 4, F_TUNNEL = 8, F_DRIVE = 16, F_BUS = 128;
 const CELL = 50;
 
@@ -13,9 +14,17 @@ export class Network {
     this.routes = header.routes;
     this.mergedBridges = header.mergedBridges || [];   // split decks merged into one (roadProfile.mergeSplitBridges)
     this.nEdges = this.ea.length;
+    this.dead = new Uint8Array(this.nEdges);   // edges removed by the island coast clip (coastClip.js)
+    this.cum = new Float32Array(this.pts.length / 3);
+    // class helpers
+    this.walkCls = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'bridleway', 'track', 'corridor'].map(c => this.classes.indexOf(c)));
+    this.clsName = e => this.classes[this.cls[e]];
+    this.reindex();
+    this._junctions();
+  }
+  // lengths, adjacency and the spatial grid; rerun after edge geometry or flags change (coastClip.js)
+  reindex() {
     this.nNodes = this.nodes.length / 3;
-    const nP = this.pts.length / 3;
-    this.cum = new Float32Array(nP);
     for (let e = 0; e < this.nEdges; e++) {
       const s = this.pstart[e], n = this.pcount[e];
       let acc = 0; this.cum[s] = 0;
@@ -26,26 +35,27 @@ export class Network {
       }
       this.len[e] = acc;
     }
-    // class helpers
-    this.walkCls = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'bridleway', 'track', 'corridor'].map(c => this.classes.indexOf(c)));
-    this.clsName = e => this.classes[this.cls[e]];
-    // adjacency
-    const outD = Array.from({ length: this.nNodes }, () => []);
-    const outW = Array.from({ length: this.nNodes }, () => []);
+    // adjacency: per node, the half-edges out of it by road (outD) and on foot (outW), and into it by road (inD).
+    // (v1.2.8: as compact lists, compactIndex.js: outD.get(n) where it was outD[n])
+    const dN = new Int32Array(this.nEdges * 2), dV = new Int32Array(this.nEdges * 2), wN = new Int32Array(this.nEdges * 2), wV = new Int32Array(this.nEdges * 2);
+    let nd = 0, nw = 0;
     for (let e = 0; e < this.nEdges; e++) {
+      if (this.dead[e]) continue;
       const a = this.ea[e], b = this.eb[e], f = this.flags[e];
       if (f & F_DRIVE) {
-        outD[a].push(e * 2);              // forward (a->b), encoded e*2+0
-        if (!(f & F_ONEWAY)) outD[b].push(e * 2 + 1); // backward
+        dN[nd] = a; dV[nd++] = e * 2;              // forward (a->b), encoded e*2+0
+        if (!(f & F_ONEWAY)) { dN[nd] = b; dV[nd++] = e * 2 + 1; } // backward
       }
-      if (this.walkable(e)) { outW[a].push(e * 2); outW[b].push(e * 2 + 1); }
+      if (this.walkable(e)) { wN[nw] = a; wV[nw++] = e * 2; wN[nw] = b; wV[nw++] = e * 2 + 1; }
     }
-    this.outD = outD; this.outW = outW;
-    this.inD = Array.from({ length: this.nNodes }, () => []);
-    for (let n = 0; n < this.nNodes; n++) for (const h of outD[n]) this.inD[this.endNode(h)].push(h);
-    // spatial grid of segments
-    this.grid = new Map();
+    this.outD = Adj.fromPairs(this.nNodes, dN, dV, nd); this.outW = Adj.fromPairs(this.nNodes, wN, wV, nw);
+    // into each node: in the order of the nodes they leave, then as they leave it (as the per-node arrays had it)
+    { const O = this.outD; let k = 0; for (let n = 0; n < this.nNodes; n++) for (let i = O.off[n]; i < O.off[n + 1]; i++) { const h = O.list[i]; dN[k] = this.endNode(h); dV[k++] = h; }
+      this.inD = Adj.fromPairs(this.nNodes, dN, dV, k); }
+    // spatial grid of segments (built in a Map, then kept compact: a CellGrid)
+    const grid = new Map();
     for (let e = 0; e < this.nEdges; e++) {
+      if (this.dead[e]) continue;
       const s = this.pstart[e], n = this.pcount[e], pad = this.width[e] / 2 + 3;
       for (let i = 0; i < n - 1; i++) {
         const a = (s + i) * 3, b = a + 3;
@@ -54,11 +64,14 @@ export class Network {
         for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
           for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
             const k = cx * 65536 + cz;
-            let l = this.grid.get(k); if (!l) this.grid.set(k, l = []);
+            let l = grid.get(k); if (!l) grid.set(k, l = []);
             l.push(e, i);
           }
       }
     }
+    this.grid = new CellGrid(grid);
+  }
+  _junctions() {
     // regroup junction approaches into stages by road axis: approaches whose axes are within
     // 32 degrees share a stage (opposing arms together), so multi-arm junctions get 2-4 stages.
     const tmpP = [0, 0, 0, 0, 0];
@@ -75,6 +88,9 @@ export class Network {
       const rank = { motorway: 10, trunk: 9, primary: 8, secondary: 7, tertiary: 6, unclassified: 4, residential: 3 };
       c.green = Array.from({ length: c.groups }, (_, g) => { let r = 0; for (const a of c.approaches) if (a[3] === g) r = Math.max(r, rank[this.classes[this.cls[a[0]]].replace('_link', '')] || 3); return Math.round(14 + 3 * r); });
     }
+    this.lookups();
+  }
+  lookups() {
     // signal approach lookup: per half-edge -> [controller, group, stopDistance]
     this.stopAt = new Map();
     this.controllers.forEach((c, ci) => {
@@ -122,36 +138,37 @@ export class Network {
   }
   // Nearest segment to (x,z). filter(e) -> bool. Returns {e, s (along a->b), d, x, y, z, dx, dz, side}
   nearest(x, z, maxD = 40, filter = null) {
-    let best = null, bd = maxD * maxD;
+    // (v0.99: the best segment kept as numbers and made into a result once at the end, not an object per
+    // improvement: this runs for every pedestrian, car and animal near a road)
+    let be = -1, bi = 0, bt = 0, bd = maxD * maxD;
     const r = Math.ceil(maxD / CELL);
-    const cx0 = Math.floor(x / CELL), cz0 = Math.floor(z / CELL), P = this.pts;
+    const cx0 = Math.floor(x / CELL), cz0 = Math.floor(z / CELL), P = this.pts, GR = this.grid, GI = GR.items;
     for (let cx = cx0 - r; cx <= cx0 + r; cx++) for (let cz = cz0 - r; cz <= cz0 + r; cz++) {
-      const l = this.grid.get(cx * 65536 + cz); if (!l) continue;
-      for (let k = 0; k < l.length; k += 2) {
-        const e = l[k], i = l[k + 1];
+      const c = GR.find(cx * 65536 + cz); if (c < 0) continue;
+      for (let k = GR.off[c], kEnd = GR.off[c + 1]; k < kEnd; k += 2) {
+        const e = GI[k], i = GI[k + 1];
         if (filter && !filter(e)) continue;
         const a = (this.pstart[e] + i) * 3, b = a + 3;
         const ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az;
         const L2 = vx * vx + vz * vz || 1;
         let t = ((x - ax) * vx + (z - az) * vz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const px = ax + vx * t, pz = az + vz * t, d = (px - x) ** 2 + (pz - z) ** 2;
-        if (d < bd) {
-          bd = d;
-          const L = Math.sqrt(L2);
-          best = { e, i, t, d: Math.sqrt(d), x: px, z: pz, y: P[a + 1] + (P[b + 1] - P[a + 1]) * t,
-            s: this.cum[this.pstart[e] + i] + t * L, dx: vx / L, dz: vz / L,
-            side: Math.sign((x - px) * (vz / L) - (z - pz) * (vx / L)) };
-        }
+        if (d < bd) { bd = d; be = e; bi = i; bt = t; }
       }
     }
-    return best;
+    if (be < 0) return null;
+    const a = (this.pstart[be] + bi) * 3, b = a + 3, ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az;
+    const L = Math.sqrt(vx * vx + vz * vz || 1), px = ax + vx * bt, pz = az + vz * bt;
+    return { e: be, i: bi, t: bt, d: Math.sqrt(bd), x: px, z: pz, y: P[a + 1] + (P[b + 1] - P[a + 1]) * bt,
+      s: this.cum[this.pstart[be] + bi] + bt * L, dx: vx / L, dz: vz / L,
+      side: Math.sign((x - px) * (vz / L) - (z - pz) * (vx / L)) };
   }
   // Surface candidates (road decks) under (x,z): returns array of heights within half-width
   decks(x, z, out) {
     out.length = 0;
-    const l = this.grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (!l) return out;
-    const P = this.pts;
-    for (let k = 0; k < l.length; k += 2) {
+    const GR = this.grid, c = GR.find(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (c < 0) return out;
+    const P = this.pts, l = GR.items;
+    for (let k = GR.off[c], kEnd = GR.off[c + 1]; k < kEnd; k += 2) {
       const e = l[k], i = l[k + 1];
       if (!(this.flags[e] & F_BRIDGE)) {
         // roads raised to meet a bridge (roadProfile.js) ride on their own surface, whether an embankment
@@ -164,7 +181,7 @@ export class Network {
       const ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az, L2 = vx * vx + vz * vz || 1;
       let t = ((x - ax) * vx + (z - az) * vz) / L2; if (t < -0.05 || t > 1.05) continue; t = Math.max(0, Math.min(1, t));
       const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
-      if (d <= this.width[e] / 2 + 0.6) out.push(P[a + 1] + (P[b + 1] - P[a + 1]) * t + 0.05);
+      if (d <= this.width[e] / 2 + 0.6) out.push(P[a + 1] + (P[b + 1] - P[a + 1]) * t + ((this.flags[e] & F_DRIVE) ? 0.045 : 0.02));
     }
     return out;
   }
@@ -180,7 +197,16 @@ export class Network {
     const id = ++S.id; if (id === 0xffffffff) { S.stamp.fill(0); S.id = 1; }
     const g = S.g, came = S.came, stamp = S.stamp;
     let hc = S.hc, hn = S.hn, hl = 0;
-    const walk = !!opts.walk, out = walk ? this.outW : this.outD, svc = this._svc ??= this.classes.indexOf('service'), noSvc = !walk && opts.noService;
+    const walk = !!opts.walk, out = walk ? this.outW : this.outD, svc = this._svc ??= this.classes.indexOf('service'), noSvc = !walk && (opts.noService || opts.race);
+    let raceMult = null;
+    if (!walk && opts.race) {
+      raceMult = this._raceMult ||= this.classes.map(c =>
+        /^(motorway|trunk|primary|secondary)(_link)?$/.test(c) ? 1.0 :
+        /^tertiary(_link)?$/.test(c) ? 1.12 :
+        c === 'unclassified' ? 1.9 :
+        /^(residential|living_street)$/.test(c) ? 2.9 : 3.5
+      );
+    }
     const dist = n => { const dx = N[n * 3] - bx, dz = N[n * 3 + 2] - bz; return Math.sqrt(dx * dx + dz * dz); };
     const push = (c, n) => {
       if (hl === hc.length) { const c2 = new Float64Array(hl * 2), n2 = new Int32Array(hl * 2); c2.set(hc); n2.set(hn); S.hc = hc = c2; S.hn = hn = n2; }
@@ -204,13 +230,14 @@ export class Network {
     while (hl && iter++ < limit) {
       const n = pop();
       if (n === b) { found = true; break; }
-      const gn = g[n], outs = out[n];
-      for (let k = 0; k < outs.length; k++) {
-        const h = outs[k], e = h >> 1;
+      const gn = g[n], OL = out.list;
+      for (let k = out.off[n], kEnd = out.off[n + 1]; k < kEnd; k++) {
+        const h = OL[k], e = h >> 1;
         if (noSvc && this.cls[e] === svc) continue;
         const m = this.endNode(h);
         const sp = walk ? 1.4 : Math.max(4, this.speed[e] / 3.6) * (this.cls[e] === 13 ? 0.5 : 1);
-        const c = gn + this.len[e] / sp + (walk ? 0 : 2);
+        const mult = raceMult ? raceMult[this.cls[e]] : 1;
+        const c = gn + (this.len[e] / sp) * mult + (walk ? 0 : raceMult ? 0.5 : 2);
         if (stamp[m] !== id || c < g[m]) {
           stamp[m] = id; g[m] = c; came[m] = h;
           push(c + dist(m) / (walk ? 1.4 : 31), m);

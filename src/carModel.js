@@ -14,11 +14,13 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, int, mix, step, smoothstep, positionGeometry, positionWorld, positionLocal, cameraPosition, length, atan, fract, floor, abs, sin, cos,
-  attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn,
+  attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn, texture,
 } from 'three/tsl';
 import { worldToView } from './surfaces.js';
+import { burntShell } from './burntShell.js';
 import { U } from './env.js';
 import { lightPool } from './materials.js';
+import { customBodyNodes, WHEEL_PAINTS, custTex, CUSTOM_SLOTS, srgbToLinear } from './carCustom.js';
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -49,8 +51,8 @@ export const CAR_SPECS = {
     wing: 1, exhaust: 4, caliper: 1, intake: 2, lightBar: 1, sideIntake: 1 },
   evsaloon: { inherit:'saloon', ws0:.98, ws1:.13, rr0:-1.22, gl:[.88,-1.37], doors:[.93,-.24,-1.33], lightBar:1, wheel:3, exhaust:0, top:[[-1,.49],[-.97,.91],[-.76,1.07],[-.48,1.4],[-.21,1.49],[.02,1.46],[.43,.92],[.75,.78],[1,.66]] },
   evsuv: { inherit:'suv', ws0:.91, ws1:.32, rr0:-1.76, gl:[.87,-1.85], doors:[.91,-.21,-1.52], lightBar:1, wheel:2, exhaust:0, top:[[-1,.54],[-.98,1.43],[-.81,1.74],[-.59,1.77],[.12,1.77],[.4,1.23],[.87,1.15],[1,.92]] },
-  ambulance: { inherit: 'van' },
-  police: { inherit: 'estate', rails: 0 },
+  ambulance_std: { inherit: 'van' },
+  police_std: { inherit: 'estate', rails: 0 },
 };
 for (const k in CAR_SPECS) if (CAR_SPECS[k].inherit) CAR_SPECS[k] = { ...CAR_SPECS[CAR_SPECS[k].inherit], ...CAR_SPECS[k] };
 
@@ -113,6 +115,31 @@ export function carLayout(def, key) {
   };
   layoutCache.set(key, Lo);
   return Lo;
+}
+
+// Exact front/rear bumper plate mount coordinates (model space: +x forward, +y up) so custom 3D plates sit flush
+// a procedural wing mirror's housing is cut flat this far behind its centre, and its glass's half-height and half-width
+// there (inside the housing's rim: the cut's own ellipse is 0.0455 by 0.076)
+export const MIRROR_BACK = 0.049, MIRROR_GLASS = [0.039, 0.066];
+
+export function plateAnchors(def, key) {
+  const L = def?.L || 4.5, l = L * 0.5;
+  // (v0.99) a car whose body has been measured (every imported car and the hand-made ones, bodyKits.js plateFace):
+  // its plates go on its own front and back faces, at the flattest place at plate height, leaning as the face does
+  const P = def?.kitFit?.plates;
+  if (P?.f && P?.r && !CAR_SPECS[key]) return { fx: P.f.x, fy: P.f.y, ft: P.f.tilt, rx: P.r.x, ry: P.r.y, rt: P.r.tilt };
+  if (CAR_SPECS[key]) {
+    const Lo = carLayout(def, key);
+    return { fx: l + 0.048, fy: Lo.pfy, rx: -l - 0.043, ry: Lo.pry };
+  }
+  const suv = def?.prof === 'suv' || def?.prof === 'van' || key === 'rangerover' || key === 'gclass' || key === 'bmwx3';
+  const low = key === 'f40' || key === 'lambo' || key === 'jaguargt2' || key === 'porsche911' || key === 'maseratigt' || key === 'hyperw16';
+  return {
+    fx: l * (low ? 0.965 : 0.985),
+    fy: suv ? 0.56 : low ? 0.34 : 0.42,
+    rx: -l * (low ? 0.97 : 0.985),
+    ry: suv ? 0.72 : low ? 0.44 : 0.54,
+  };
 }
 
 export function buildCar(def, key, modelIndex, lod = 0) {
@@ -221,8 +248,11 @@ export function buildCar(def, key, modelIndex, lod = 0) {
     // wing mirror: stalk, body-colour housing, glass facing back
     const mx = S.ws0 - 0.08, my = beltAt(mx) + 0.07, mz = sd * (widthAt(mx) + 0.06);
     const stalk = new THREE.BoxGeometry(0.05, 0.025, 0.09); stalk.translate(mx, my - 0.02, sd * (widthAt(mx) + 0.02)); parts.add(stalk, 16, 0);
-    const hous = new THREE.SphereGeometry(1, 12, 8); hous.scale(0.075, 0.06, 0.1); hous.translate(mx, my, mz); parts.add(hous, 0, 1);
-    const mg = new THREE.BoxGeometry(0.005, 0.085, 0.15); mg.translate(mx - 0.068, my, mz); parts.add(mg, 15, 0, [0.4, 0.42, 0.45]);
+    // (v0.99) the housing's back cut flat where the glass goes, and the glass set into it, inside its rim
+    const hous = new THREE.SphereGeometry(1, 16, 10); hous.scale(0.075, 0.06, 0.1);
+    { const hp = hous.attributes.position, hn = hous.attributes.normal; for (let i = 0; i < hp.count; i++) if (hp.getX(i) < -MIRROR_BACK) { hp.setX(i, -MIRROR_BACK); hn.setXYZ(i, -1, 0, 0); } }
+    hous.translate(mx, my, mz); parts.add(hous, 0, 1);
+    const mg = new THREE.CircleGeometry(1, 24); mg.rotateY(-Math.PI / 2); mg.scale(1, MIRROR_GLASS[0], MIRROR_GLASS[1]); mg.translate(mx - MIRROR_BACK - 0.002, my, mz); parts.add(mg, 15, 0, [0.4, 0.42, 0.45]);
     // door handles (near the rear edge of each door)
     const handles = S.doors[1] != null ? [S.doors[1] + 0.13, S.doors[2] + 0.13] : [S.doors[2] + 0.16];
     for (const x of handles) { const g = new THREE.BoxGeometry(S.exhaust===0?.17:.14, S.exhaust===0?.014:.022, S.exhaust===0?.012:.02); g.translate(x, beltAt(x) - 0.075, sd * (widthAt(x) + 0.002)); parts.add(g, S.wheel === 3 ? 13 : 0, S.wheel === 3 ? 0 : 1, [0.6, 0.6, 0.62]); }
@@ -452,14 +482,20 @@ export function vehicleMaterial(models) {
   const burnt = bitf(flags, 5), burning = bitf(flags, 6);
   const hlBroken = smoothstep(0.38, 0.6, dm4.x.add(mix(dm4.w, dm4.z, step(z, 0)).mul(0.5)));
   const tlBroken = smoothstep(0.38, 0.6, dm4.y.add(mix(dm4.w, dm4.z, step(z, 0)).mul(0.5)));
+  // ---------------- customisation slot (v0.75: encoded in iState.z alongside siren bit, 0 extra vertex buffers)
+  const siren = fract(floor(st.z.add(0.5)).mul(0.5)).mul(2);
+  const custSlot = floor(st.z.add(0.5).mul(0.5));
+  const cust = customBodyNodes(custSlot, lp, normalWorld, belt, F.w, hw, l, hs);
+  const paintBase = cust.mixPaint(ic);
+  const paintFinal = mix(paintBase, cust.pearlCol, cust.pearlFactor);
   // ---------------- colour
-  let base = mix(vc, ic, paint);
+  let base = mix(vc, paintFinal, paint);
   // police: Battenburg checks along the sides below the windows
   const livL = loft.mul(TL.w).mul(step(0.5, abs(nm.z))).mul(band(y, hs.add(0.17), belt.sub(0.035)));
   base = mix(base, batten, clamp01n(liv.add(livL)));
   const blackPl = vec3(0.028, 0.028, 0.03), glossBlk = vec3(0.012), chrome = vec3(0.78, 0.8, 0.82);
   base = mix(base, blackPl, clamp01n(sill.add(clad).add(archLip).add(splitter).add(diffuser).add(intake).add(seal)));
-  base = mix(base, glossBlk, clamp01n(dloTrim.add(roofBlk).add(frit).add(rearFrit)));
+  base = mix(base, glossBlk, clamp01n(dloTrim.add(roofBlk.mul(float(1).sub(cust.twoToneMix))).add(frit).add(rearFrit)));
   base = mix(base, vec3(0.015), archM);
   base = base.mul(float(1).sub(shut.mul(0.82)));
   base = mix(base, mix(vec3(0.01), vec3(0.06), gpat), grille);
@@ -474,9 +510,10 @@ export function vehicleMaterial(models) {
   base = mix(base, mix(mix(tlCol, vec3(0.45, 0.22, 0.03), indR.mul(float(1).sub(revL))), vec3(0.05), tlBroken.mul(step(0.5, dn2))), inTL);
   base = mix(base, plateCol, plate);
   base = mix(base, vec3(0.02, 0.02, 0.02), on);
-  // glass, cracked where the zone is smashed (refined tinted automotive glass balance)
+  // glass, cracked where the zone is smashed (refined tinted automotive glass balance + custom window tint)
   const crack = step(0.985, abs(sin(atan(y.sub(D.w), z.add(x.mul(0.3))).mul(13).add(dn.mul(3))))).add(step(0.99, abs(sin(length(vec2(x, y.sub(D.w))).mul(70).add(dn.mul(6)))))).min(1).mul(smoothstep(0.45, 0.7, dmg));
-  base = mix(base, mix(cabin.mul(daylight).add(vec3(0.006, 0.01, 0.014)), vec3(0.2, 0.21, 0.22), crack), glassPart.mul(isCar));
+  const glassCol = mix(cabin.mul(daylight).add(vec3(0.006, 0.01, 0.014)), vec3(0.002, 0.003, 0.004), cust.tint);
+  base = mix(base, mix(glassCol, vec3(0.2, 0.21, 0.22), crack), glassPart.mul(isCar));
   // buses: window pillars every ~1.2 m and a rubber frame along the glass bands
   const busGl = eqf(part, 14).mul(float(1).sub(isCar)).mul(step(0.5, abs(nm.z)));
   const pillar = step(fract(x.div(1.22).add(0.5)), 0.07);
@@ -496,27 +533,34 @@ export function vehicleMaterial(models) {
   // burnt out: the paint burnt off to soot black, blistered rust-brown on the panels, the glass gone (a dark empty
   // cabin), the lamps, plates and trim all black
   const rustN = vnoise(lp.mul(9.5).add(2.3)), ashN = vnoise(lp.mul(23.7).add(8.1));
-  const charCol = mix(vec3(0.022, 0.02, 0.019).mul(float(0.65).add(ashN.mul(0.7))), mix(vec3(0.12, 0.055, 0.025), vec3(0.2, 0.12, 0.07), ashN), smoothstep(0.66, 0.86, rustN).mul(paint).mul(0.85));
+  // (v1.2.3 burntShell.js: ash-white on the top panels, soot low down, rust blooms and streaks; rustN, ashN kept for the trim)
+  const charCol = mix(vec3(0.022, 0.02, 0.019).mul(float(0.65).add(ashN.mul(0.7))), burntShell(lp, normalWorld.y, ic, float(1), y.div(1.45).clamp(0, 1)), paint.add(rustN.mul(0)).min(1));
   base = mix(base, mix(charCol, vec3(0.006), glassPart), burnt);
+  const mirrorFace = eqf(part, 15);
+  base = mix(base, vec3(0.045, 0.052, 0.062), mirrorFace);
   mat.colorNode = base;
   // ---------------- surface response
   const lens = clamp01n(inHL.add(inTL).add(glassPart));
-  const chromeM = clamp01n(eqf(part, 13).add(eqf(part, 17)).add(eqf(part, 15)).add(badgeF).add(badgeR).add(fog).add(inHL.mul(bowls)));
+  const chromeM = clamp01n(eqf(part, 13).add(eqf(part, 17)).add(badgeF).add(badgeR).add(fog).add(inHL.mul(bowls)));
   const plastic = clamp01n(sill.add(clad).add(archLip).add(splitter).add(diffuser).add(intake).add(grille).add(seal));
-  const paintE = paint.mul(float(1).sub(archM)).mul(float(1).sub(plastic)).mul(float(1).sub(lens));
-  let rough = mix(float(0.55), float(0.36), paint);   // subtle metallic base sheen under liquid clearcoat
+  const paintE = paint.mul(float(1).sub(archM)).mul(float(1).sub(plastic)).mul(float(1).sub(lens)).mul(float(1).sub(mirrorFace));
+  const custPaint = paintE.mul(cust.isCust);
+  let rough = mix(float(0.55), mix(float(0.38), cust.rough, cust.isCust), paint);
   rough = mix(rough, float(0.62), plastic);
-  rough = mix(rough, float(0.11), clamp01n(dloTrim.add(roofBlk)));
+  rough = mix(rough, float(0.16), clamp01n(dloTrim.add(roofBlk.mul(float(1).sub(cust.twoToneMix)))));
   rough = mix(rough, float(0.85), archM);
-  rough = mix(rough, float(0.045), chromeM);
-  rough = mix(rough, float(0.045), lens);
+  rough = mix(rough, float(0.10), chromeM);
+  rough = mix(rough, float(0.32), mirrorFace);
+  rough = mix(rough, float(0.10), lens);
   rough = mix(rough, float(0.7), scratch.add(grime.mul(1.5)).min(1));
-  rough = mix(rough, float(0.1), U.wet.mul(paintE).mul(0.65));
+  rough = mix(rough, float(0.18), U.wet.mul(paintE).mul(0.5));
   rough = mix(rough, float(0.93), burnt);
   mat.roughnessNode = rough;
-  mat.metalnessNode = paintE.mul(0.52).mul(float(1).sub(dmg.mul(0.5))).add(chromeM.mul(0.96)).add(scratch.mul(step(0.5, dn2)).mul(0.6)).min(1).mul(float(1).sub(burnt.mul(0.8)));
-  mat.clearcoatNode = paintE.mul(float(1).sub(dmg.mul(0.8))).add(lens.mul(0.85)).add(dloTrim.mul(0.75)).min(1).mul(float(1).sub(burnt));
-  mat.clearcoatRoughnessNode = mix(float(0.05), float(0.48), dmg.add(grime).min(1));
+  const paintMetal = mix(float(0.26), cust.metal, cust.isCust);
+  mat.metalnessNode = paintE.mul(paintMetal).mul(float(1).sub(dmg.mul(0.5))).add(chromeM.mul(0.88)).add(mirrorFace.mul(0.12)).add(scratch.mul(step(0.5, dn2)).mul(0.5)).min(1).mul(float(1).sub(burnt.mul(0.8)));
+  const paintCoat = mix(float(0.50), cust.coat, cust.isCust);
+  mat.clearcoatNode = paintE.mul(paintCoat).mul(float(1).sub(dmg.mul(0.8))).add(lens.mul(0.65)).add(dloTrim.mul(0.5)).min(1).mul(float(1).sub(burnt));
+  mat.clearcoatRoughnessNode = mix(mix(float(0.17), cust.coatRough, custPaint), float(0.48), dmg.add(grime).min(1));
   // dents and crumples bend the reflections
   const dg = vec3(vnoise(lp.mul(3.6)).sub(0.5), vnoise(lp.mul(3.3).add(3.3)).sub(0.5), vnoise(lp.mul(3.9).add(7.7)).sub(0.5));
   mat.normalNode = worldToView(normalize(normalWorld.add(dg.mul(dmg.mul(0.75)))));
@@ -541,7 +585,7 @@ export function vehicleMaterial(models) {
     .add(vec3(1, 0.05, 0.02).mul(tail).mul(st.y.mul(0.8).add(brake.mul(4.8)).add(0.12)))
     .add(vec3(1, 0.96, 0.9).mul(beam)).add(vec3(0.85, 0.9, 1).mul(drlE))
     .add(vec3(1, 0.04, 0.02).mul(tailE)).add(vec3(1, 0.98, 0.95).mul(revE)).add(vec3(1, 0.5, 0.05).mul(indE))
-    .add(vec3(0.05, 0.2, 1).mul(bar).mul(st.z).mul(flash).mul(8))
+    .add(vec3(0.05, 0.2, 1).mul(bar).mul(siren).mul(flash).mul(8))
     .add(vec3(1, 0.65, 0.05).mul(blind).mul(1.5)).mul(dead)
     .add(fireE)
     .add(lpCar);
@@ -549,7 +593,38 @@ export function vehicleMaterial(models) {
 }
 
 // ------------------------------------------------------------------ wheels
-// unit wheel: radius 1, axle along z, width 1. Per instance iWheel = (rim radius fraction, design, spin, red calipers)
+// unit wheel: radius 1, axle along z, width 1. Per instance iWheel = (rim radius fraction, design, spin, flags + wheelPaint*4)
+// (v0.91) the rim designs (carCustom.js RIM_STYLES design index): spokes, width at the hub, twist, width at the rim
+// relative to the hub (taper), split (negative: near the hub only), cross mesh 0/1, hole radius (of the rim; 0 none),
+// steel 0/1. 0-4 are the originals as they were.
+export const RIM_DESIGNS = [
+  [5, 0.36, 0, 1, 0, 0, 0, 0], [10, 0.5, 0, 1, 0, 0, 0, 0], [8, 0.75, 0, 1, 0, 0, 0, 1], [5, 0.55, 0, 1, -0.12, 0, 0, 0], [28, 0.18, 0, 1, 0, 0, 0, 0],
+  [18, 0.42, 1.6, 1, 0, 0, 0, 0],     // 5 turbine fan
+  [5, 0.5, 0, 1, 0.2, 0, 0, 0],       // 6 split 5-spoke
+  [8, 0, 0, 1, 0, 0, 0.13, 0],        // 7 aero disc
+  [10, 0.22, 0.9, 1, 0, 1, 0, 0],     // 8 cross mesh
+  [6, 0.62, 0, 0.35, 0, 0, 0, 0],     // 9 star 6 (tapering to the rim)
+  [7, 0.38, 0.55, 1, 0, 0, 0, 0],     // 10 directional 7
+  [4, 0.3, 0, 1.6, 0, 0, 0, 0],       // 11 deep dish 4 (widening to the rim)
+  [20, 0.34, 0, 0.7, 0, 0, 0, 0],     // 12 concave 20
+  [6, 0, 0, 1, 0, 0, 0.11, 1],        // 13 steelie with holes
+  [6, 0.55, 0, 1, 0.22, 0, 0, 0],     // 14 twin 6-spoke
+  [6, 0.7, 0, 0.8, 0, 0, 0, 0],       // 15 rally 6
+  // (v1.2.6) four more each: the lip's width (of the rim), bolts round a multi-piece lip, how long the holes run
+  // out from the hub (slots), and how concave the face is (shaded darker into the hub, the spokes' sides deeper)
+  [10, 0.3, 0.55, 1, 0, 1, 0, 0, 0.14, 24, 1, 0.3],      // 16 lattice mesh on a bolted two-piece lip
+  [16, 0.55, 0.7, 1, 0, 0, 0, 0, 0.06, 0, 1, 0.15],      // 17 race turbofan: a disc cut by curved slots
+  [16, 0.2, 1.0, 1, 0, 1, 0, 0, 0.1, 0, 1, 0],          // 18 wire wheel: thin laced spokes, crossing
+  [5, 0, 0, 1, 0, 0, 0.1, 0, 0.1, 0, 2.6, 0.2],         // 19 slotted muscle-car dish
+  [5, 0.62, 0, 0.3, 0, 0, 0, 0, 0.1, 0, 1, 0.1],        // 20 drag five-spoke, tapering hard to the rim
+  [8, 0.3, 0, 2.2, 0, 0, 0, 0, 0.06, 0, 1, 0],          // 21 classic eight-spoke rally wheel, flaring at the rim
+  [6, 0.36, 0, 0.9, 0.12, 0, 0, 0, 0.22, 20, 1, 0.55],  // 22 stepped-lip three-piece: split spokes, deep lip, bolts
+  [6, 0.4, 0, 1.35, 0, 0, 0, 0, 0.08, 0, 1, 0.35],      // 23 forged race six-spoke
+  [10, 0.5, 0, 0.75, 0.14, 0, 0, 0, 0.08, 0, 1, 0.7],   // 24 concave split ten
+  [5, 0.2, 0, 1.25, 0, 0, 0, 0, 0.07, 0, 1, 0.8],       // 25 floating five-spoke, deep concave
+  [10, 0.3, 0.75, 0.7, 0, 0, 0, 0, 0.08, 0, 1, 0.6],    // 26 directional forged blades
+  [4, 0.62, 0.35, 1.3, 0, 0, 0, 0, 0.26, 0, 1, 0.2],    // 27 deep-dish 'banana' four-spoke
+];
 export function wheelGeometry() {
   const V = (r, y) => new THREE.Vector2(r, y);
   const prof = [V(0.0, -0.4), V(0.25, -0.41), V(0.55, -0.36), V(0.6, -0.5), V(0.84, -0.5), V(0.95, -0.46), V(0.995, -0.33), V(1.0, 0), V(0.995, 0.33),
@@ -568,30 +643,99 @@ export function wheelMaterial() {
   const a = atan(p.y, p.x).div(Math.PI * 2).add(0.5);
   const aw = fract(a.add(iw.z.div(Math.PI * 2)));                 // angle in the non-rotating hub frame
   const face = step(0.3, abs(p.z));
-  const nSp = sel(design.greaterThan(3.5),float(28),sel(design.lessThan(0.5), float(5), sel(design.lessThan(1.5), float(10), sel(design.lessThan(2.5), float(8), float(5)))));
-  const sw = sel(design.greaterThan(3.5),float(.18),sel(design.lessThan(0.5), float(0.36), sel(design.lessThan(1.5), float(0.5), sel(design.lessThan(2.5), float(0.75), float(0.55)))));
-  const sp = abs(fract(a.mul(nSp)).sub(0.5)).mul(2);              // 0 at spoke centre
-  const ySplit = eqf(design, 3).mul(step(abs(sp.sub(0.0)), 0.12)).mul(step(r, rim.mul(0.7)));   // Y-spoke split near the hub
-  const spoke = step(sp, sw).mul(float(1).sub(ySplit));
+  // (v0.91) each design from a table (RIM_DESIGNS): spokes, their width, a twist with radius (turbine and directional),
+  // a taper (narrower or wider towards the rim), a split down each spoke (negative: only near the hub, a Y), a cross
+  // mesh (both twists at once), round holes in a solid face (disc and steelie), and plain steel; (v1.2.6) the lip's
+  // width, bolts round it, slots, and a concave face
+  const RA = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[0], d[1], d[2], d[3])), 'vec4');
+  const RB = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[4], d[5], d[6], d[7])), 'vec4');
+  const RC = uniformArray(RIM_DESIGNS.map(d => new THREE.Vector4(d[8] ?? 0.07, d[9] ?? 0, d[10] ?? 1, d[11] ?? 0)), 'vec4');
+  const di = int(design.clamp(0, RIM_DESIGNS.length - 1)), PA = RA.element(di), PB = RB.element(di), PC = RC.element(di);
+  const nSp = PA.x, rr = r.div(rim.max(0.05));
+  const sw = PA.y.mul(mix(float(1), PA.w, rr.clamp(0, 1)));
+  const spokeAt = tw => step(abs(fract(a.add(tw.mul(rr.sub(0.5))).mul(nSp)).sub(0.5)).mul(2), sw);
+  const sp = abs(fract(a.add(PA.z.mul(rr.sub(0.5))).mul(nSp)).sub(0.5)).mul(2);   // 0 at spoke centre
+  const splitW = abs(PB.x), ySplit = step(0.001, splitW).mul(step(sp, splitW)).mul(mix(float(1), step(r, rim.mul(0.7)), step(PB.x, 0)));
+  const meshed = spokeAt(PA.z).max(spokeAt(PA.z.negate()));
+  // holes: round (or run out into slots), nSp of them on a circle at 62% of the rim, in an otherwise solid face
+  const arc = fract(a.mul(nSp)).sub(0.5).mul(6.2832).mul(r).div(nSp), hole = step(length(vec2(arc, r.sub(rim.mul(0.6)).div(PC.z))), PB.z.mul(rim));
+  const solid = step(0.001, PB.z);
+  const spoke = mix(mix(step(sp, sw), meshed, PB.y).mul(float(1).sub(ySplit)), float(1).sub(hole), solid);
   const inRim = step(r, rim.mul(0.96));
+  const lipIn = rim.mul(float(0.96).sub(PC.x));
   const gap = inRim.mul(face).mul(step(rim.mul(0.2), r)).mul(float(1).sub(spoke));
   // behind the spokes: brake disc, and a caliper fixed at the rear-top of the hub
   const disc = gap.mul(step(r, rim.mul(0.82)));
   const cal = disc.mul(step(abs(aw.sub(0.62)), 0.06)).mul(step(rim.mul(0.52), r));
-  const steel = eqf(design, 2);
-  const alloy = mix(vec3(0.6, 0.61, 0.63), vec3(0.42), steel).mul(float(1).sub(step(r, rim.mul(0.12)).mul(0.5)));
-  const burntW = step(1.5, iw.w);   // (a burnt-out car: vehicles.js)
-  const gapCol = mix(mix(vec3(0.015), vec3(0.18), disc), mix(vec3(0.03), vec3(0.45, 0.02, 0.02), step(0.5, iw.w).mul(float(1).sub(burntW))), cal);
-  const lip = step(rim.mul(0.93), r).mul(inRim);
+  const steel = PB.w;
+  // (v1.2.6) iWheel.w: base flags (0..3: 1 red caliper, 2 burnt) + rim paint x 4 + the car's customisation slot x 1024
+  const wCode = floor(iw.w.add(0.5));
+  const wSlot = floor(wCode.div(1024));
+  const wRest = wCode.sub(wSlot.mul(1024));
+  const wPaint = floor(wRest.div(4));
+  const wFlag = wRest.sub(wPaint.mul(4));
+  const wColArr = uniformArray(WHEEL_PAINTS.map(w => new THREE.Vector4(w.rgb[0], w.rgb[1], w.rgb[2], w.metal)), 'vec4');
+  const wRghArr = uniformArray(WHEEL_PAINTS.map(w => new THREE.Vector4(w.rough, w.mode || 0, 0, 0)), 'vec4');
+  const wp = wColArr.element(int(wPaint.clamp(0, WHEEL_PAINTS.length - 1)));
+  const wr4 = wRghArr.element(int(wPaint.clamp(0, WHEEL_PAINTS.length - 1))), wr = wr4.x, wMode = wr4.y;
+  const isMode = k => step(k - 0.5, wMode).mul(step(wMode, k + 0.5));
+  // the car's own colours, from its customisation slot (carCustom.js): its paint, its two-tone colour and the lip
+  const su = wSlot.clamp(0, CUSTOM_SLOTS - 1).add(0.5).div(CUSTOM_SLOTS);
+  const bodyCol = srgbToLinear(texture(custTex, vec2(su, float(7 / 8))).xyz);
+  const secCol = srgbToLinear(texture(custTex, vec2(su, float(1 / 8))).xyz);
+  const lipMode = texture(custTex, vec2(su, float(5 / 8))).w.mul(255).mul(step(0.5, wSlot));
+  const isLip = k => step(k - 0.5, lipMode).mul(step(lipMode, k + 0.5));
+  // machined face: the spokes' faces cut back to bright alloy (fine circular tool marks), their sides and the pockets
+  // between them left in the paint
+  const tool = fract(r.mul(160)).mul(0.12).add(0.88);
+  const machFace = mix(float(1).sub(smoothstep(sw.mul(0.45), sw.mul(0.75), sp)), float(1), solid).mul(step(rim.mul(0.12), r));
+  // neo-chrome: an oil-slick sweep from violet through blue and teal to gold, running with the viewing angle
+  const vD = normalize(cameraPosition.sub(positionWorld)), ndv = abs(dot(normalWorld, vD));
+  const hue = fract(ndv.mul(0.9).add(rr.mul(0.35)).add(aw.mul(0.5)));
+  const slick = vec3(cos(hue.mul(6.2832)), cos(hue.add(0.33).mul(6.2832)), cos(hue.add(0.67).mul(6.2832))).mul(0.32).add(0.42);
+  let paintCol = wp.xyz;
+  paintCol = mix(paintCol, bodyCol, isMode(3));
+  paintCol = mix(paintCol, secCol, isMode(4));
+  paintCol = mix(paintCol, slick, isMode(2));
+  paintCol = mix(paintCol, wp.xyz.mul(float(0.55).add(pow(float(1).sub(ndv), 2).mul(1.4))), isMode(5));   // (candy: deep face-on, bright at the edges)
+  paintCol = mix(paintCol, vec3(0.66, 0.67, 0.7).mul(tool), isMode(1).mul(machFace));
+  const stockAlloy = mix(vec3(0.6, 0.61, 0.63), vec3(0.42), steel);
+  // concave: the face dishes into the hub (darker there), and the spokes' sides fall away into shadow
+  const dish = mix(float(1), smoothstep(0.1, 0.95, rr).mul(0.45).add(0.55), PC.w).mul(float(1).sub(smoothstep(sw.mul(0.7), sw, sp).mul(PC.w).mul(0.35).mul(float(1).sub(solid))));
+  // the hub: five lug nuts and a centre cap
+  const lugArc = fract(a.mul(5)).sub(0.5).mul(6.2832).mul(r).div(5);
+  const lug = step(length(vec2(lugArc, r.sub(rim.mul(0.19)))), rim.mul(0.032)).mul(float(1).sub(steel)).mul(float(1).sub(eqf(design, 4)));
+  const cap = step(r, rim.mul(0.1)).mul(float(1).sub(eqf(design, 4)));
+  const alloy0 = mix(stockAlloy, paintCol, step(0.5, wPaint)).mul(float(1).sub(step(r, rim.mul(0.12)).mul(0.5))).mul(dish);
+  const alloy = mix(mix(alloy0, vec3(0.5, 0.52, 0.55), lug), mix(vec3(0.02), vec3(0.55), step(rim.mul(0.075), r)), cap.mul(step(0.5, wPaint).add(step(0.001, PC.w)).min(1)));
+  const burntW = step(1.5, wFlag);   // (a burnt-out car: vehicles.js)
+  // (v1.2.6: a steel-grey disc, darker than it was, so the spokes stand out against what's behind them)
+  const gapCol = mix(mix(vec3(0.012), vec3(0.075).mul(float(0.85).add(step(0.5, fract(r.mul(30))).mul(0.15))), disc), mix(vec3(0.03), vec3(0.45, 0.02, 0.02), step(0.5, wFlag).mul(float(1).sub(burntW))), cal);
+  const lip = step(lipIn, r).mul(inRim);
+  // bolts round a multi-piece lip
+  const bArc = fract(a.mul(PC.y.max(1))).sub(0.5).mul(6.2832).mul(r).div(PC.y.max(1));
+  const bolt = step(length(vec2(bArc, r.sub(lipIn.add(rim.mul(0.03))))), rim.mul(0.014)).mul(step(0.5, PC.y)).mul(lip);
+  let lipCol = mix(vec3(0.7), paintCol.mul(1.15).min(vec3(0.95)), step(0.5, wPaint));
+  lipCol = mix(lipCol, vec3(0.8, 0.82, 0.85).mul(tool), isLip(1).max(isMode(1).mul(isLip(0))));
+  lipCol = mix(lipCol, vec3(0.02), isLip(2));
+  lipCol = mix(lipCol, vec3(0.78, 0.52, 0.14), isLip(3));
+  lipCol = mix(lipCol, bodyCol, isLip(4));
+  lipCol = mix(lipCol, vec3(0.92, 0.93, 0.95), isLip(5));
+  lipCol = mix(lipCol, vec3(0.75, 0.76, 0.78), bolt);
   const tyre = vec3(0.022).mul(float(1).add(eqf(design,4).mul(step(.85,r)).mul(step(.52,fract(a.mul(42)))).mul(.40))).mul(float(1).add(step(0.86, r).mul(step(r, 0.9)).mul(step(0.5, fract(a.mul(36)))).mul(0.6)));
-  const wheelCol = mix(tyre, mix(mix(alloy, gapCol, gap), vec3(0.7), lip), inRim);
+  const wheelCol = mix(tyre, mix(mix(alloy, gapCol, gap), lipCol, lip), inRim);
   // burnt: the rubber gone to grey ash and wire, the rim blackened and rusting
   const ash = mix(vec3(0.03, 0.028, 0.026), vec3(0.085, 0.08, 0.075), step(0.72, fract(a.mul(53).add(r.mul(7)))));
   m.colorNode = mix(wheelCol, mix(ash, mix(vec3(0.035, 0.032, 0.03), vec3(0.13, 0.07, 0.035), step(0.6, fract(a.mul(9)))), inRim), burntW);
   // Open spoke gaps on cycles and dirt bikes, retaining the brake rotor near the axle.
-  m.opacityNode = float(1).sub(step(3.5,design).mul(gap).mul(step(.31,r)));
+  m.opacityNode = float(1).sub(eqf(design, 4).mul(gap).mul(step(.31,r)));   // (design 4: a cycle's open spokes)
   m.alphaTest=.45;
-  m.metalnessNode = inRim.mul(float(1).sub(gap.mul(0.6))).mul(0.85).mul(float(1).sub(burntW.mul(0.8)));
-  m.roughnessNode = mix(mix(float(0.92), mix(float(0.28), float(0.5), gap), inRim), float(0.95), burntW);
+  // the lip and a machined face are bare polished alloy; chrome and gold lips mirror-bright, a black lip glossy
+  const shinyLip = lip.mul(isLip(1).add(isLip(3)).add(isLip(5)).add(isMode(1).mul(isLip(0))).min(1));
+  const machined = isMode(1).mul(machFace).mul(float(1).sub(lip));
+  const rimMetal = mix(mix(mix(float(0.85), wp.w, step(0.5, wPaint)), float(0.92), machined.max(shinyLip)), float(0.3), lip.mul(isLip(2).add(isLip(4)).min(1)));
+  const rimRough = mix(mix(mix(float(0.28), wr, step(0.5, wPaint)), float(0.16), machined), float(0.08), shinyLip);
+  m.metalnessNode = inRim.mul(float(1).sub(gap.mul(0.6))).mul(rimMetal).mul(float(1).sub(burntW.mul(0.8)));
+  m.roughnessNode = mix(mix(float(0.92), mix(rimRough, float(0.5), gap), inRim), float(0.95), burntW);
   return m;
 }

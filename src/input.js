@@ -7,9 +7,9 @@
 // reverse. Drag the free screen to look around. Handling assists (Easy or Realistic) are in carPhysics.js.
 import { lowPass, shapeAxis, oneEuro } from './raceFeel.js';
 
-const STICK_R = 58, WHEEL_R = 96;
-const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera',
-  KeyJ: 'hit', KeyK: 'aim', KeyT: 'nextTarget', KeyR: 'reload', KeyX: 'wheel', Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', Digit5: 'weapon5', Digit6: 'weapon6', Digit7: 'weapon7', Digit8: 'weapon8', Digit9: 'weapon9', Minus: 'weapon10' };
+const STICK_R = 58, WHEEL_R = 76;
+const KEYMAP = { ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'use', Enter: 'use', KeyL: 'beam', KeyH: 'horn', Space: 'brake', KeyM: 'map', KeyG: 'race', KeyB: 'nitro', KeyN: 'phone', KeyP: 'dev', Backquote: 'dev', KeyC: 'camera', KeyV: 'camera', KeyQ: 'special', CapsLock: 'special', KeyZ: 'crouch', ControlLeft: 'crouch',
+  KeyJ: 'hit', KeyK: 'aim', KeyY: 'fireMode', KeyT: 'nextTarget', KeyR: 'reload', KeyX: 'wheel', Digit0: 'weapon0', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4', Digit5: 'weapon5', Digit6: 'weapon6', Digit7: 'weapon7', Digit8: 'weapon8', Digit9: 'weapon9', Minus: 'weapon10' };
 export class Input {
   constructor(root) {
     this.move = { x: 0, y: 0 }; this.look = { dx: 0, dy: 0 };
@@ -49,7 +49,7 @@ export class Input {
   down(e) {
     if (e.target.closest('button,.panel,#map,.pedal,.arrow')) return;
     e.preventDefault();
-    const left = e.clientX < innerWidth * 0.42;
+    const left = e.clientX < innerWidth * 0.48;
     if (left && this.driving && this.steering === 'Steering wheel' && this.wheel.id == null) {
       this.wheel = { id: e.pointerId, ox: e.clientX, x: 0 };
       this.placeWheel(e.clientX, e.clientY);
@@ -77,19 +77,20 @@ export class Input {
       let dx = e.clientX - this.wheel.ox;
       if (Math.abs(dx) > WHEEL_R) { this.wheel.ox += dx - Math.sign(dx) * WHEEL_R; dx = Math.sign(dx) * WHEEL_R; }
       const n = dx / WHEEL_R;
-      // a little expo: fine corrections near the centre, full lock at the edge
-      this.wheel.x = Math.sign(n) * (0.45 * Math.abs(n) + 0.55 * n * n);
+      // responsive mid-range authority with smooth centre precision
+      this.wheel.x = Math.sign(n) * (0.58 * Math.abs(n) + 0.42 * n * n);
     } else if (e.pointerId === this.pedal.id) {
       e.preventDefault(); this.pedalAt(e.clientX, e.clientY);
     } else if (e.pointerId === this.lookId) {
       e.preventDefault();
-      this.look.dx += e.clientX - this.lx; this.look.dy += e.clientY - this.ly;
+      const A = this.aim || {}, k = A.touch ?? 1;   // (v1.5.4: Settings › Aim & look, aimSettings.js)
+      this.look.dx += (e.clientX - this.lx) * k; this.look.dy += (e.clientY - this.ly) * k * (A.invert ? -1 : 1);
       this.lx = e.clientX; this.ly = e.clientY; this.lastLook = performance.now();
     } else if (this.btnLook && e.pointerId === this.btnLook.id) {
       // a thumb sliding on Fire or Aim (bindButton, bindAim): past 9 px it turns the view
       const L = this.btnLook;
       if (!L.live && Math.hypot(e.clientX - L.x0, e.clientY - L.y0) > 9) { L.live = true; L.x = e.clientX; L.y = e.clientY; }
-      if (L.live) { this.look.dx += e.clientX - L.x; this.look.dy += e.clientY - L.y; L.x = e.clientX; L.y = e.clientY; this.lastLook = performance.now(); }
+      if (L.live) { const A = this.aim || {}, k = A.touch ?? 1; this.look.dx += (e.clientX - L.x) * k; this.look.dy += (e.clientY - L.y) * k * (A.invert ? -1 : 1); L.x = e.clientX; L.y = e.clientY; this.lastLook = performance.now(); }
     }
   }
   up(e) {
@@ -171,18 +172,18 @@ export class Input {
   driveControls(dt = 1 / 60) {
     const k = this.keys;
     // the wheel: a light filter (about 50 ms) takes the jitter of a thumb out without making it feel late
-    this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 30) : 0);
+    this._wheel = (this._wheel ?? 0) + (this.wheel.x - (this._wheel ?? 0)) * (dt > 0 ? Math.min(1, dt * 36) : 0);
     if (this.wheel.id == null && this.wheel.x === 0 && Math.abs(this._wheel) < 0.01) this._wheel = 0;
     // the pad's stick: (already past its deadzone, controller.js) a gentle curve (fine corrections near the middle, full lock at the edge),
     // through the same short filter (raceFeel.js)
-    this._padS = lowPass(this._padS ?? 0, shapeAxis(this.padX || 0, 0, 0.35), dt, 0.035);
+    this._padS = lowPass(this._padS ?? 0, shapeAxis(this.padX || 0, 0, 0.3), dt, 0.028);
     if (!this.padX && Math.abs(this._padS) < 0.01) this._padS = 0;
     let steer = this._wheel + this._padS;
     if (this.steering === 'Buttons' || this.arrows.l || this.arrows.r) {
-      // buttons ease in over about a seventh of a second, so a tap is a small correction and a hold is full lock; let
-      // go and the wheel comes straight back to centre
+      // buttons ease in quickly so a tap is a crisp correction and a hold hits full lock promptly; let
+      // go and the wheel snaps straight back to centre
       const want = (this.arrows.r ? 1 : 0) - (this.arrows.l ? 1 : 0), cur = this._arrow || 0;
-      const rate = !want || Math.sign(want) !== Math.sign(cur) ? 12 : 7;
+      const rate = !want || Math.sign(want) !== Math.sign(cur) ? 15 : 9.5;
       this._arrow = cur + Math.max(-dt * rate, Math.min(dt * rate, want - cur));
       if (!want && Math.abs(this._arrow) < 0.02) this._arrow = 0;
       steer += this._arrow;
@@ -206,7 +207,18 @@ export class Input {
     // legacy: the stick still drives (gamepad left stick, the on-foot stick held while getting in)
     if (this.move.y < -0.2) gas = Math.max(gas, -this.move.y); else if (this.move.y > 0.2) brake = Math.max(brake, this.move.y);
     steer += this.move.x;
-    return { steer: Math.max(-1, Math.min(1, steer)), gas: Math.min(1, gas), brake: Math.min(1, brake) };
+    // (v1.3.5) a dirt bike's rider: the lean (+ forward, - back: the pad's left stick, Shift back and Ctrl or Z forward
+    // on a keyboard, the on-screen lean buttons) and the tricks held in the air (the pad's Square, Circle, Cross, R1,
+    // L1; keys 1 to 5; mxTricks.js TRICK_LIST order)
+    let lean = -(this.padLean || 0) + (this.held.has('leanF') ? 1 : 0) - (this.held.has('leanB') ? 1 : 0);
+    this.pressed.delete('leanF'); this.pressed.delete('leanB');   // (held, not pressed: nothing else wants them)
+    if (k.has('ShiftLeft') || k.has('ShiftRight')) lean -= 1;
+    if (k.has('ControlLeft') || k.has('KeyZ')) lean += 1;
+    let tricks = (this.padTricks | 0) | (this.touchTricks | 0);
+    for (let i = 0; i < 5; i++) if (k.has('Digit' + (i + 1))) tricks |= 1 << i;
+    // (v1.4.8) the rider's weight side to side (the pad's right stick) and the clutch (L1)
+    const body = Math.max(-1, Math.min(1, shapeAxis(this.padBody || 0, 0.12, 0.2)));
+    return { steer: Math.max(-1, Math.min(1, steer)), gas: Math.min(1, gas), brake: Math.min(1, brake), lean: Math.max(-1, Math.min(1, lean)), body, clutch: !!this.padClutch, tricks };
   }
   takeLook() { const d = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = this.look.dy = 0; if (this.keys.has('KeyQ')) d.dx -= 6; if (this.keys.has('KeyE')) d.dx += 6; return d; }
   consume(name) { const has = this.pressed.has(name); this.pressed.delete(name); return has; }
@@ -220,6 +232,29 @@ export class Input {
       try { navigator.vibrate?.(6); } catch { /* no haptics */ }
     });
     const off = e => { if (hold) this.held.delete(name); btn.classList.remove('on'); if (this.btnLook?.id === e.pointerId) this.btnLook = null; };
+    btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('lostpointercapture', off);
+  }
+  // (v1.3.5) a dirt bike's trick button: held, a Superman; slid while held, the trick that way (up a Can-Can, left a
+  // Heel Clicker, right a Nac-Nac, down a No-Hander: the bits of mxTricks.js TRICK_LIST); let go, back on the bike.
+  // onPick(bits) hears each change (0 when let go)
+  bindTrick(btn, onPick) {
+    let id = null, x0 = 0, y0 = 0;
+    const set = b => {
+      if (b === (this.touchTricks | 0)) return;
+      this.touchTricks = b; btn.dataset.t = String(b); onPick?.(b);
+      if (b) try { navigator.vibrate?.(5); } catch { /* no haptics */ }
+    };
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); id = e.pointerId; x0 = e.clientX; y0 = e.clientY; btn.classList.add('on');
+      try { btn.setPointerCapture?.(e.pointerId); } catch { /* not a live pointer */ }
+      set(1);
+    });
+    btn.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      set(Math.hypot(dx, dy) < 16 ? 1 : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 8) : (dy < 0 ? 4 : 16));
+    });
+    const off = e => { if (e.pointerId !== id) return; id = null; btn.classList.remove('on'); set(0); };
     btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('lostpointercapture', off);
   }
   // Aim (touch): held, the gun is up while the thumb stays on it (and sliding it aims); a quick tap keeps it up

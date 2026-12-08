@@ -33,29 +33,43 @@ export const BUDGETS = {
   // treeNear: the Blender-grown trees (nearTrees.js) out to this distance, the leaf-card crowns beyond.
   // (the crowd is one instanced draw per level of detail, so these are cheap to draw; v0.40 raised them by about
   // two-thirds, to 75 / 130 / 200, and v0.41.1 by half again, 110 / 190 / 280, so the streets look lived in).
+  // v0.75 quality targets: Low 480p @ 120 fps, Medium 720p @ 120 fps, High 1080p @ 60 fps.
+  // v1.0: every preset ran well on the phone; each just ran it hot (Medium flat out at 120, High with GTAO, SSR and
+  // grass). Balanced, between Medium and High, is what Auto picks on a phone: High's 1080p picture (the scene drawn
+  // at 50-82% of it, about 540-885 lines, and upscaled by GSR), its sky reflections, tree shadows and fuller streets,
+  // and the cheap substitutes for its expensive passes (contact AO, gfxLab.js, instead of GTAO; the two-level sun
+  // shadow reaching down the street), at a steady 60. boost (Balanced and Medium): above 60, to the screen's 90 or
+  // 120, only while the phone is cool (Android's thermal headroom under 45%) and the frames have room; back to 60 as
+  // soon as it warms (60%), and no new try for three cool minutes. Medium keeps its v0.99 picture.
   low: {
-    r0: 210, r1: 460, tiles: 22, drawCalls: 100, tris: 220e3, people: 90, vehicles: 14, parkedMax: 3, bubble: 340, parkFill: 0.08, cloudSteps: 6,
-    outH: 720, pixelRatio: [0.75, 1.0, 1.25], shadow: { size: 1024, extent: 24, far: 400, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
-    treeDist: 145, treeNear: 40, lampDist: 125, signDist: 90, markDist: 190, vehicleDist: 280, peopleDist: 85,
+    r0: 200, r1: 440, tiles: 20, drawCalls: 95, tris: 200e3, people: 85, vehicles: 22, parkedMax: 3, bubble: 330, parkFill: 0.08, cloudSteps: 5,
+    outH: 480, pixelRatio: [0.5, 0.85, 1.0], shadow: { size: 768, extent: 22, far: 380, every: 3, buildings: false, trees: false, props: false, traffic: false }, antialias: false,
+    treeDist: 140, treeNear: 36, lampDist: 120, signDist: 85, markDist: 180, vehicleDist: 260, peopleDist: 80,
     post: false, ao: { scale: 0, samples: 0 }, bloom: 0, ibl: 16, iblEvery: 30, grass: false, ssr: null, targetFps: 120, bushes: 0.25,
   },
   medium: {
-    r0: 240, r1: 620, tiles: 32, drawCalls: 155, tris: 400e3, people: 150, vehicles: 26, parkedMax: 5, bubble: 400, parkFill: 0.1, cloudSteps: 8,
-    outH: 1080, pixelRatio: [0.65, 1.1, 1.35], shadow: { size: 1024, extent: 38, far: 450, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.45, 0.60, 0.85],
-    treeDist: 200, treeNear: 80, lampDist: 175, signDist: 135, markDist: 280, vehicleDist: 360, peopleDist: 110,
-    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.18, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, bushes: 0.4,
+    r0: 240, r1: 600, tiles: 32, drawCalls: 150, tris: 380e3, people: 145, vehicles: 38, parkedMax: 5, bubble: 390, parkFill: 0.1, cloudSteps: 8,
+    outH: 720, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
+    treeDist: 200, treeNear: 76, lampDist: 170, signDist: 130, markDist: 270, vehicleDist: 350, peopleDist: 110,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, bloomScale: 0.25, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.4,
+  },
+  balanced: {
+    r0: 280, r1: 720, tiles: 42, drawCalls: 200, tris: 540e3, people: 180, vehicles: 48, parkedMax: 7, bubble: 440, parkFill: 0.12, cloudSteps: 10,
+    outH: 1080, pixelRatio: [0.7, 1.1, 1.35], shadow: { size: 1280, extent: 44, far: 480, every: 2, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.82],
+    treeDist: 290, treeNear: 92, lampDist: 230, signDist: 170, markDist: 330, vehicleDist: 450, peopleDist: 130,
+    post: true, ao: { scale: 0, samples: 0 }, bloom: 0.22, bloomScale: 0.25, ibl: 48, iblEvery: 14, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.7,
   },
   high: {
-    r0: 340, r1: 900, tiles: 58, drawCalls: 290, tris: 820e3, people: 240, vehicles: 45, parkedMax: 10, bubble: 520, parkFill: 0.15, cloudSteps: 14,
-    outH: 1440, pixelRatio: [0.75, 1.45, 1.5], shadow: { size: 2048, extent: 90, far: 600 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.50, 0.78, 1.0],
-    treeDist: 420, treeNear: 120, lampDist: 320, signDist: 230, markDist: 440, vehicleDist: 600, peopleDist: 160,
-    post: true, ao: { scale: 0.5, samples: 10 }, bloom: 0.3, ibl: 64, iblEvery: 10, grass: true, ssr: { scale: 0.4, quality: 0.35 }, targetFps: 30, bushes: 1,
+    r0: 320, r1: 860, tiles: 54, drawCalls: 260, tris: 740e3, people: 220, vehicles: 60, parkedMax: 9, bubble: 500, parkFill: 0.14, cloudSteps: 12,
+    outH: 1080, pixelRatio: [0.75, 1.25, 1.5], shadow: { size: 1536, extent: 72, far: 540, every: 2 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.80, 1.0],
+    treeDist: 380, treeNear: 110, lampDist: 290, signDist: 210, markDist: 400, vehicleDist: 560, peopleDist: 150,
+    post: true, ao: { scale: 0.45, samples: 8 }, bloom: 0.26, ibl: 48, iblEvery: 12, grass: true, ssr: { scale: 0.35, quality: 0.3 }, targetFps: 60, bushes: 1,
   },
 };
 // the canvas pixel ratio for a budget's output height on this screen (never above the device's own)
 export function outputRatio(budget, w = innerWidth, h = innerHeight, dpr = devicePixelRatio) {
   const short = Math.max(1, Math.min(w, h));
-  return Math.min(dpr || 1, Math.max(0.5, (budget.outH || 1080) / short));
+  return Math.min(dpr || 1, Math.max(0.35, (budget.outH || 1080) / short));
 }
 export function budgetFor(q) { return BUDGETS[q] || BUDGETS.medium; }
 
@@ -209,10 +223,15 @@ export class RenderBudget {
     const shadowsOn = G.renderer.shadowMap.enabled && (G.world?.sunIntensity ?? 1) > 0.015;
     const shadowReach = (B.shadow?.extent || 0) + 185;
     // While racing or driving fast (>20 m/s), trim distant street clutter (trees, signs, lamps, fences) so heavy town centres hold 60 fps
-    const fast = inRace || (G.brothers?.speedNow || 0) > 20;
-    const clutterScale = inRace ? 0.72 : fast ? 0.84 : 1.0;
+    // (v1.2.9: a race is drawn as the open world is: trees, lamps, signs and markings out to the same distances. It
+    // trimmed them to 72% (85% for the markings), so the town thinned out and things popped in close ahead; at speed
+    // they now go to 92%, not 84%)
+    // (v1.4.0) a motocross race is out in the world at a scramble's pace: it keeps the open world's distances in full
+    // (v1.4.3) and so is a street race now: the streets are cleared, so the town round the route is drawn in full
+    const fast = inRace || (G.brothers?.speedNow || 0) > 20;   // (v1.6.3: every race, at the 92%: you're past it all at speed)
+    const clutterScale = fast ? 0.92 : 1.0;
     const treeLim = B.treeDist * clutterScale, lampLim = (B.lampDist || B.treeDist) * clutterScale;
-    const signLim = B.signDist * clutterScale, markLim = B.markDist * (inRace ? 0.85 : 1.0);
+    const signLim = B.signDist * clutterScale, markLim = B.markDist;
     let lod1 = 0, batches = 0;
     for (const t of T.tiles.values()) {
       const cx = t.data.ox + 128, cz = t.data.oz + 128, d = Math.hypot(cx - cam.x, cz - cam.z);
@@ -273,13 +292,19 @@ export class Perf {
     // read draw calls / triangles of the previous frame, then reset by hand (three's auto reset runs
     // before our frame code, so the counters would always read 0 here)
     G.renderer.info.autoReset = false; this.lastInfo = { calls: 0, tris: 0 };
+    // (v1.4.8) garbage collections, seen as the JS heap shrinking from one frame to the next (Chrome/WebView with
+    // performance.memory): how many, and how many of them came with a slow frame (a hitch the collector caused)
+    this.gc = 0; this.gcStalls = 0; this._heap = 0; this.fi = 0;
   }
   info() { return this.lastInfo; }
   frame(dt) {
     const now = performance.now(), ms = now - this.last; this.last = now;
-    const R = this.G.renderer.info; this.lastInfo = { calls: R.render.drawCalls, tris: Math.round(R.render.triangles) }; R.reset();
-    this.frames.push(ms); if (this.frames.length > 240) this.frames.shift();
+    const R = this.G.renderer.info, L = this.lastInfo; L.calls = R.render.drawCalls; L.tris = Math.round(R.render.triangles); R.reset();   // (v1.4.8: one object, not a new one a frame)
+    // (the last 240 frame times, as a ring: shift() moved the whole array along every frame)
+    if (this.frames.length < 240) this.frames.push(ms); else { this.frames[this.fi] = ms; this.fi = (this.fi + 1) % 240; }
     if (ms > 100) this.stalls++;
+    const pm = performance.memory;
+    if (pm) { const h = pm.usedJSHeapSize; if (this._heap && h < this._heap - 524288) { this.gc++; if (ms > 34) this.gcStalls++; } this._heap = h; }
     this.fly.record(ms);
     this.acc += dt;
     if (this.acc > 2) {
@@ -287,7 +312,7 @@ export class Perf {
       const G = this.G, f = [...this.frames].sort((a, b) => a - b);
       const me = G.brothers?.me, ri = this.info();
       this.samples.push({ t: +((now - this.t0) / 1000).toFixed(1), fps: +(1000 / avg(this.frames)).toFixed(1), p50: +pct(f, 0.5).toFixed(1), p95: +pct(f, 0.95).toFixed(1),
-        stalls: this.stalls, calls: ri.calls, tris: ri.tris, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+        stalls: this.stalls, gc: this.gc, gcStalls: this.gcStalls, calls: ri.calls, tris: ri.tris, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
         pr: +G.renderer.getPixelRatio().toFixed(2), tiles: G.tiles.tiles.size, vehicles: G.traffic?.list.length, peds: G.peds?.list.length, x: me ? Math.round(me.x) : null, z: me ? Math.round(me.z) : null, speed: G.brothers ? +(G.brothers.speedNow || 0).toFixed(1) : null });
       if (this.samples.length > 1800) this.samples.shift();
     }
@@ -295,7 +320,7 @@ export class Perf {
   text() {
     const s = this.samples[this.samples.length - 1] || {}; const G = this.G, b = this.budget;
     const fly = this.fly.active ? ` · flythrough ${(this.fly.progress() * 100).toFixed(0)}%` : '';
-    return `${G.backend} · ${G.quality} · ${s.fps ?? '–'} fps · p95 ${s.p95 ?? '–'} ms · stalls ${this.stalls} · draws ${s.calls ?? '–'}/${b.drawCalls} · tris ${s.tris != null ? Math.round(s.tris / 1000) + 'k' : '–'}/${Math.round(b.tris / 1000)}k · heap ${s.heapMB ?? 'n/a'} MB · px ${s.pr ?? '–'} · tiles ${s.tiles ?? '–'} · cars ${s.vehicles ?? '–'} · people ${s.peds ?? '–'}${fly}`;
+    return `${G.backend} · ${G.quality} · ${s.fps ?? '–'} fps · p95 ${s.p95 ?? '–'} ms · stalls ${this.stalls} · gc ${this.gc}${this.gcStalls ? ` (${this.gcStalls} slow)` : ''} · draws ${s.calls ?? '–'}/${b.drawCalls} · tris ${s.tris != null ? Math.round(s.tris / 1000) + 'k' : '–'}/${Math.round(b.tris / 1000)}k · heap ${s.heapMB ?? 'n/a'} MB · px ${s.pr ?? '–'} · tiles ${s.tiles ?? '–'} · cars ${s.vehicles ?? '–'} · people ${s.peds ?? '–'}${fly}`;
   }
   device() { const G = this.G; return { userAgent: navigator.userAgent, backend: G.backend, gpu: gpuName(G), quality: G.quality, graphicsPreference: G.choice, gameMode: G.device?.mode, chipset: G.device?.chip, budget: this.budget, devicePixelRatio: devicePixelRatio, screen: [screen.width, screen.height], viewport: [innerWidth, innerHeight], cores: navigator.hardwareConcurrency, memoryGB: navigator.deviceMemory ?? null, version: G.version }; }
   report() { return { kind: 'session', ...this.device(), samples: this.samples, stalls: this.stalls }; }

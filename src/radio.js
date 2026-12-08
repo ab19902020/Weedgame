@@ -2,38 +2,70 @@
 // see load()). Independent per-device tuning; the music stations play live (they run on while you're away, in a
 // shuffled order), the talk station is picked up where you left it. Assets are local to www/radio in the APK.
 //
-// Loudness (v0.64): every track was measured with ffmpeg's EBU R128 meter (integrated loudness, LUFS), and its gain
+// Loudness (v0.64, remastered v0.93): every track was measured with ffmpeg's EBU R128 meter (integrated loudness, LUFS), and its gain
 // takes it to -14 LUFS (talk to -15). The gains are applied in a Web Audio chain, not on the media element, whose
 // volume can't go above 1 (so the quieter songs, needing more than 1, used to stay quiet), and the chain runs through
 // a broadcast-style compressor and a limiter, as a real station's does, so a song's quiet intro and loud chorus sit
 // closer together and nothing clips. Tracks: [title, file in www/radio, gain, measured LUFS].
 const T = {
-  'the-united-road.mp3': ['The United Road (2026 Studio Remaster)', -10.7],
-  'feel-it.mp3': ['Feel It', -15.7],
+  'the-united-road.mp3': ['The United Road (2026 Studio Remaster)', -14.0],
+  'feel-it.mp3': ['Feel It', -13.9],
   'manchester-trap.mp3': ['Manchester Is Red (UK Trap Remix)', -13.9],
-  'red-devil.mp3': ['Red Devil (Take Me Home, United Road)', -12.9],
-  'national-anthem.mp3': ['National Anthem', -15.3],
-  'rashford-remix.mp3': ['Rashford Is Red (Remix)', -13.1],
-  'under-my-skin.mp3': ['Under My Skin', -15.6],
-  'manchester-is-red.mp3': ['Manchester Is Red (Remastered)', -13.3],
-  'magic.mp3': ['Magic (Remix)', -16.6],
-  'oh-ah-cantona.mp3': ['Oh Ah Cantona', -14.6],
-  'still-holding.mp3': ['Still Holding', -15.4],
-  'manchester-red.mp3': ['Manchester Red (Remastered)', -13.6],
-  'red-side.mp3': ['Red Side Indie Anthem (Remix)', -13.3],
-  'the-wolves.mp3': ['The Wolves (Remix)', -15.3],
-  'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -15.5],
-  'theo-von.m4a': ['Theo Von – Childhood Stories', -17.4],
+  'red-devil.mp3': ['Red Devil (Take Me Home, United Road)', -14.0],
+  'national-anthem.mp3': ['National Anthem', -14.0],
+  'rashford-remix.mp3': ['Rashford Is Red (Remix)', -13.9],
+  'under-my-skin.mp3': ['Under My Skin', -14.0],
+  'manchester-is-red.mp3': ['Manchester Is Red (Remastered)', -14.0],
+  'magic.mp3': ['Magic (Remix)', -14.0],
+  'oh-ah-cantona.mp3': ['Oh Ah Cantona', -13.9],
+  'still-holding.mp3': ['Still Holding', -14.0],
+  'manchester-red.mp3': ['Manchester Red (Remastered)', -13.9],
+  'red-side.mp3': ['Red Side Indie Anthem (Remix)', -13.9],
+  'the-wolves.mp3': ['The Wolves (Remix)', -13.9],
+  'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -13.9],
+  'theo-von.m4a': ['Theo Von – Childhood Stories', -16.1],
+  // Trap Daily station tracks (v0.79)
+  'trap-favourite-little-sin.mp3': ['Favourite Little Sin', -14.0],
+  'trap-gold-static-century.mp3': ['Gold Static Century (Remix)', -13.9],
+  'trap-calm-down-remix.mp3': ['Littlethegr8 – Calm Down (Remix)', -14.0],
+  'trap-hardest-prison-freestyle.mp3': ['Mazza_l20 – Hardest Prison Freestyle (Remix)', -13.8],
+  'trap-patterned.mp3': ['Patterned', -14.0],
+  'trap-real-on-road.mp3': ['Rawetugz – Real On Road (Remastered)', -14.0],
+  'trap-real-on-road-v2.mp3': ['Rawetugz – Real On Road (VIP Remix)', -14.0],
+  'trap-two-phones-anthem.mp3': ['Two Phones Anthem', -14.0],
+  'trap-invincible-rawetugz.mp3': ['Invincible Rawetugz (Remix)', -13.9],
+  'trap-invincible-rawetugz-v2.mp3': ['Invincible Rawetugz (Alt Mix)', -13.9],
+  'trap-turn-back-time.mp3': ['Turn Back Time (Remix)', -13.9],
+  // Talking History (v0.72): Dr Edmund Hale on Henry VIII, four episodes (tools/audio/fish_vo.py history)
+  'history/ep1.mp3': ['Ep. 1 – The Rotting King', -16.9],
+  'history/ep2.mp3': ['Ep. 2 – Divorced, Beheaded, Died', -16.9],
+  'history/ep3.mp3': ['Ep. 3 – Boiled, Hacked and Spiked', -16.9],
+  'history/ep4.mp3': ['Ep. 4 – Blood at Reading Abbey', -16.9],
+  // BLC Berkshire (v0.99.4): Clive Thorncroft and Fliss Barnaby's phone-in, five episodes (tools/audio/fish_vo.py blc)
+  'blc/ep1.mp3': ['Ep. 1 – Tax Me Harder, Daddy', -16],
+  'blc/ep2.mp3': ['Ep. 2 – The Earth Is Flat (Says Darren)', -16],
+  'blc/ep3.mp3': ['Ep. 3 – They Are Among Us (In Didcot)', -16],
+  'blc/ep4.mp3': ['Ep. 4 – Cycle Lanes of Doom', -16],
+  'blc/ep5.mp3': ['Ep. 5 – Election Special: The Hustings', -16],
 };
-export const TARGET_LUFS = -14, TALK_LUFS = -15;
+// (v0.93: every file is now mastered to these, tools/audio/master_music.py, so the gains below come out at about 1)
+export const TARGET_LUFS = -14, TALK_LUFS = -16;
 export const gainFor = (lufs, target = TARGET_LUFS) => +Math.pow(10, (target - lufs) / 20).toFixed(3);
 const track = (f, target) => [T[f][0], f, gainFor(T[f][1], target), T[f][1]];
 const songs = fs => fs.map(f => track(f, TARGET_LUFS));
 export const STATIONS = [
-  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: true, tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3']) },
+  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: 'radio_dj', djWho: 'Gaz on the mic', tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3',
+    // (v0.93: and the Trap Daily songs, each with Gaz's intros; the second Invincible is the same recording as the first, so it's left to Trap Daily)
+    'trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
+  // (v0.99.4) Shart Berkshire: the feel-good station, Kev and Tash between the songs (www/data/vo/shart_dj.json)
+  { id: 'shart', name: 'Shart Berkshire', short: 'SHART', icon: '♥', color: '#ff5c8a', kind: 'MUSIC', tag: 'Turn up the feel-good (and crack a window)', dj: 'shart_dj', djWho: 'Kev & Tash', tracks: songs(['feel-it.mp3', 'under-my-skin.mp3', 'magic.mp3', 'still-holding.mp3', 'dont-tap-glass.mp3', 'the-wolves.mp3', 'red-side.mp3', 'national-anthem.mp3', 'trap-favourite-little-sin.mp3', 'trap-turn-back-time.mp3']) },
+  { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-invincible-rawetugz-v2.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
   { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },
+  // (v0.99.4) BLC Berkshire: talk radio, two presenters from either side, callers, conspiracies and politicians
+  { id: 'blc', name: 'BLC Berkshire', short: 'BLC', icon: '☎', color: '#3d7bff', kind: 'PODCAST', tag: "Berkshire's Loudest Conversation: Clive & Fliss, Two Sides, No Middle", tracks: ['blc/ep1.mp3', 'blc/ep2.mp3', 'blc/ep3.mp3', 'blc/ep4.mp3', 'blc/ep5.mp3'].map(f => track(f, TALK_LUFS)) },
+  { id: 'history', name: 'Talking History', short: 'HISTORY', icon: '⚔', color: '#c9a0ff', kind: 'PODCAST', tag: 'Dr Edmund Hale: Henry VIII, the gruesome bits', tracks: ['history/ep1.mp3', 'history/ep2.mp3', 'history/ep3.mp3', 'history/ep4.mp3'].map(f => track(f, TALK_LUFS)) },
   { id: 'off', name: 'Radio off', short: 'OFF', icon: '⏻', color: '#8892a0', kind: 'OFF', tag: '', tracks: [] },
 ];
 const byId = id => STATIONS.find(s => s.id === id);
@@ -46,8 +78,22 @@ export function stationFromStick(x, y, n = STATIONS.length) {
   for (let i = 0; i < n; i++) { let d = Math.abs(a - slotAngle(i, n)) % (2 * Math.PI); d = Math.min(d, 2 * Math.PI - d); if (d < bd) { bd = d; best = i; } }
   return STATIONS[best].id;
 }
+// what a radio plays when you get to it: a car picks up the station it (or you) last had on; a home's radio is off
+// until you go over and switch it on (v0.93: it used to come on by itself as you walked in)
+export function startStation(key, devices = new Map(), last = 'off') {
+  if (String(key).startsWith('home:')) return 'off';
+  return devices.get(key) || last || 'off';
+}
 export function nextTrack(index, count, dir = 1) { return count ? ((index + dir) % count + count) % count : 0; }
 // a shuffled running order for a music station: every song once before any comes round again
+// (v0.95) a new game starts on songs you haven't heard lately: the station's shuffle with the ones played in recent
+// sessions (newest last in `recent`) moved to the back, in the order they were heard
+export function freshOrder(files, recent = [], rand = Math.random) {
+  const o = shuffleOrder(files.length, rand), heard = new Map(recent.map((f, i) => [f, i]));
+  return [...o.filter(i => !heard.has(files[i])), ...o.filter(i => heard.has(files[i])).sort((a, b) => heard.get(files[a]) - heard.get(files[b]))];
+}
+// a better random than Math.random for the shuffle, where the browser has one
+const cryptoRand = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; } catch { return Math.random(); } };
 export function shuffleOrder(n, rand = Math.random) { const o = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; }
 // a live station keeps playing while you're away: where it has got to after `elapsed` seconds (durations seen so
 // far, else about three and a half minutes a song)
@@ -73,30 +119,73 @@ export function pickLink(dj, songKey, ctx = {}, rand = Math.random, recent = [])
     const r = rand(), kind = cond && r < 0.4 ? cond : r < 0.8 ? 'joke' : 'ident';
     const c = pick(by(kind)) || pick(by('joke')); if (c) out.push(c);
   }
-  const s = pick(dj.filter(l => l.kind === 'song' && l.song === songKey && !recent.includes(l.id))) || pick(dj.filter(l => l.kind === 'song' && l.song === songKey));
+  // (v0.99.4: a presenter with no line for this song says something to bring any song in)
+  const s = pick(dj.filter(l => l.kind === 'song' && l.song === songKey && !recent.includes(l.id))) || pick(dj.filter(l => l.kind === 'song' && l.song === songKey)) || pick(by('next'));
   if (s) out.push(s);
   return out;
 }
-const DJ_GAIN = 1.26;   // the clips are levelled to -16 LUFS; the songs play at -14
+const DJ_GAIN = 1.26;
+// ---------------------------------------------------------------- Green County News (v0.72, v0.99)
+// Alan Whitlock reads silly local headlines (and the weather, when it's worth a mention) and hands over to Danny
+// Rourke on the crime desk. The script is www/data/vo/news.json, the clips www/audio/news/. What you get up to makes
+// the news: a car-jacking, a till robbery, a hit and run, a killing and the hunt for whoever did it, and how that ended
+// (got away, arrested, in hospital).
+// v0.99: no news station any more. A short bulletin plays between songs on every music station, every few songs, and
+// sooner when you've been up to something: always in order, the opener, a headline, the weather if it's worth it,
+// the hand-over, the crime desk (your own handiwork first), the sign-off.
+export const CRIME_KEEP = 15 * 60;   // seconds a crime stays newsworthy
+export const NEWS_EVERY = 3;         // songs between bulletins (any station: the count carries across)
+export const newsDue = (songs, crimes = 0) => songs >= NEWS_EVERY || (crimes > 0 && songs >= 1);
+export function pickBulletin(news, ctx = {}, rand = Math.random, recent = [], crimes = []) {
+  if (!news?.length) return [];
+  const by = k => news.filter(l => l.kind === k && !recent.includes(l.id)), all = k => news.filter(l => l.kind === k);
+  const pick = k => { const a = by(k).length ? by(k) : all(k); return a.length ? a[Math.floor(rand() * a.length)].id : null; };
+  const out = [], push = id => { if (id && !out.includes(id)) out.push(id); };
+  push(pick('open')); push(pick('story'));
+  const w = ctx.rain > 0.3 ? 'weather_rain' : ctx.hour >= 22 || ctx.hour < 5 ? 'weather_night' : ctx.sunny ? 'weather_sun' : null;
+  if (w && rand() < 0.5) push(pick(w));
+  push(pick('handover'));
+  if (crimes.length) for (const c of crimes.slice(0, 2)) push(pick('live_' + c)); else push(pick('crime'));
+  push(pick('close'));
+  return out;
+}
+// what changed in the police chase since last time: a manhunt starting, or ending and how
+export function chaseNews(was, level, hold) {
+  if (!was && level > 0) return 'killing';
+  if (was > 0 && !level) return hold === 'busted' ? 'busted' : hold === 'wasted' ? 'wasted' : 'escaped';
+  return null;
+}   // the clips are levelled to -16 LUFS; the songs play at -14
 
 // how loud the radio plays under everything else: under a story line, a phone call or a cutscene it ducks down
-export function duckFor(G) { const st = G?.story; if (!st) return 1; return st.vo?.cur || st.callState && !st.callState.ended || st.scene ? 0.22 : 1; }
+export function duckFor(G) { return G?.calVoice?.speaking ? 0.6 : 1; }
 const store = { get(k, d) { try { const v = localStorage.getItem('greenCounty.radio.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('greenCounty.radio.' + k, JSON.stringify(v)); } catch { } } };
 const fmt = v => Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
 
 export class GameRadio {
   constructor(G) {
     this.G = G; this.devices = new Map(); this.context = null; this.current = 'off'; this.selected = 'off'; this.opened = false; this.openedBy = null;
-    this.volume = store.get('volume2', .7); this.last = store.get('last', 'music');
+    this.volume = store.get('volume2', .7); this.last = store.get('last', 'music'); if (!byId(this.last)) this.last = 'music';   // (v0.99: the news station's gone)
+    this.songsSinceNews = 1;
     // per station: position (index along its running order, time into the track), when it was last left, its order
     this.pos = {}; this.leftAt = {}; this.order = {}; this.durs = new Map();
-    for (const s of STATIONS) { this.pos[s.id] = { index: 0, time: 0 }; this.order[s.id] = s.kind === 'MUSIC' ? shuffleOrder(s.tracks.length) : [...s.tracks.keys()]; }
+    this.heard = store.get('heard', {});   // (v0.95) per station, the songs played in recent sessions (newest last)
+    for (const s of STATIONS) { this.pos[s.id] = { index: 0, time: 0 }; this.order[s.id] = s.kind === 'MUSIC' ? freshOrder(s.tracks.map(t => t[1]), this.heard[s.id] || [], cryptoRand) : [...s.tracks.keys()]; }
     this.resume = this.pos;   // (older name)
     this.fade = 0; this.fadeTo = 0; this.duck = 1;
     this.audio = new Audio(); this.audio.preload = 'metadata';
     this.audio.addEventListener('ended', () => { if (this.current === 'off') return; if (this.link) this.linkNext(); else if (!this.startLink()) this.skip(1); });
     this.recentLinks = [];
-    fetch('data/vo/radio_dj.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/radio_dj/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.dj = d.lines.filter(l => have.has(l.id)).map(({ id, kind, song }) => ({ id, kind, song })); })).catch(() => { });
+    this.crimes = []; this.recentNews = []; this.chaseWas = 0; this.chaseHold = null;
+    fetch('data/vo/news.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/news/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.news = d.lines.filter(l => have.has(l.id)).map(({ id, kind, voice }) => ({ id, kind, voice })); })).catch(() => { });
+    const ev = G.events, me = () => G.brothers?.me;
+    ev?.on('tookVehicle', e => { if (e?.jacked && e.by === me()) this.crime('carjack'); });
+    ev?.on('pedHit', e => { if (e?.v?.player) this.crime('hitrun'); });
+    ev?.on('robbery', () => this.crime('robbery'));
+    // each music station's presenters (v0.99.4: Gaz on United Road FM, Kev and Tash on Shart Berkshire)
+    this.djs = {};
+    for (const set of new Set(STATIONS.map(s => s.dj).filter(Boolean)))
+      fetch('data/vo/' + set + '.json').then(r => r.ok ? r.json() : null).then(d => d && fetch('audio/' + set + '/index.json').then(r => r.ok ? r.json() : []).then(ids => { const have = new Set(ids); this.djs[set] = d.lines.filter(l => have.has(l.id)).map(({ id, kind, song }) => ({ id, kind, song })); if (set === 'radio_dj') this.dj = this.djs[set]; })).catch(() => { });
+    this.audio.addEventListener('playing', () => { if (this.status === 'Press Play to start audio') { this.status = ''; this.refresh(); } });
     this.audio.addEventListener('error', () => { this.status = 'Audio unavailable — install the radio asset pack'; this.refresh(); });
     this.audio.addEventListener('loadedmetadata', () => {
       const p = this.pos[this.current]; if (!p || this.link) return;
@@ -107,7 +196,8 @@ export class GameRadio {
     addEventListener('keydown', e => {
       if (e.repeat) return; const typing = e.target.closest?.('input,textarea,select');
       if (typing) return;
-      if (e.code === 'KeyU') { e.preventDefault(); this.toggle(); }
+      // (v0.95) U as the pad's left: a tap is the neon (input.js reads it on the key coming up), a hold opens the wheel
+      if (e.code === 'KeyU') { e.preventDefault(); clearTimeout(this._uT); if (this.opened && this.openedBy !== 'holdkey') { this.close(); this._uSkip = true; return; } this._uSkip = false; this._uT = setTimeout(() => { if (!this.opened && this.device()) this.open('holdkey'); }, 280); }
       else if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && this.context && !this.blocked) { e.preventDefault(); this.cycle(e.code === 'BracketRight' ? 1 : -1); }
       else if (this.opened) {
         if (e.code === 'Escape') this.close();
@@ -115,6 +205,12 @@ export class GameRadio {
         else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') this.nudgeVolume(e.code === 'ArrowUp' ? 1 : -1);
         else if (e.code === 'Enter' || e.code === 'Space') { this.tune(this.selected); this.close(); }
       }
+    });
+    addEventListener('keyup', e => {
+      if (e.code !== 'KeyU') return; clearTimeout(this._uT);
+      if (this.opened && this.openedBy === 'holdkey') { this.tune(this.selected); this.close(); return; }
+      if (!this._uSkip && !this.opened && this.G.brothers?.me?.vehicle) this.G.input?.pressed?.add?.('neon');   // (a tap, in a car: the underglow)
+      this._uSkip = false;
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.pause(); else if (this.context && !this.manualPause) this.play(); });
   }
@@ -130,25 +226,35 @@ export class GameRadio {
       comp.threshold.value = -26; comp.knee.value = 12; comp.ratio.value = 3.5; comp.attack.value = 0.012; comp.release.value = 0.35;
       makeup.gain.value = 1.55;
       lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
-      src.connect(trackG); trackG.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(vol); vol.connect(A.destination);
+      // (v0.93: into the game's radio bus, so it's mixed with everything else and goes through the master limiter)
+      src.connect(trackG); trackG.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(vol); vol.connect(this.G.audio.bus?.radio || A.destination);
       this.audio.volume = 1;
       return this.g = { A, trackG, vol, comp };
     } catch (e) { console.warn('radio graph', e); this.g = null; this.noGraph = true; return null; }
   }
   trackOf(id = this.current) { const s = byId(id), p = this.pos[id]; return s && p && s.tracks.length ? s.tracks[this.order[id][p.index % s.tracks.length]] : null; }
   setVolume() {
-    const t = this.trackOf(), gain = this.link ? DJ_GAIN : t?.[2] ?? 1, level = this.volume * (this.attenuation ?? 1) * this.fade * this.duck;
+    const t = this.trackOf(), gain = this.link ? DJ_GAIN : t?.[2] ?? 1;
+    // (through the radio bus, the master volume is applied there; only without the Web Audio chain is it applied here)
+    const master = this.G.audio?.bus?.radio && this.g ? 1 : this.G.audio?.mix?.master ?? 1;
+    const level = this.volume * master * (this.attenuation ?? 1) * this.fade * this.duck;
     const g = this.noGraph ? null : this.graph();
     if (g) { const now = g.A.currentTime; g.trackG.gain.setTargetAtTime(gain, now, 0.05); g.vol.gain.setTargetAtTime(level * level, now, 0.04); }
     // (no Web Audio yet: the element's volume, which can't boost, so the gain is only allowed to cut)
     else this.audio.volume = Math.max(0, Math.min(1, level * level * Math.min(1, gain)));
+  }
+  setExternalVolume(v) {
+    this.volume = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.75));
+    store.set('volume2', this.volume);
+    const r = this.el?.querySelector('input'); if (r) r.value = String(this.volume);
+    this.setVolume();
   }
   nudgeVolume(dir) { this.volume = Math.max(0, Math.min(1, Math.round((this.volume + dir * 0.1) * 10) / 10)); store.set('volume2', this.volume); const r = this.el.querySelector('input'); if (r) r.value = String(this.volume); this.setVolume(); this.refresh(); }
   // ---------------------------------------------------------------- where it plays
   device() {
     const me = this.G.brothers?.me; if (!me) return null;
     if (me.vehicle) { const v = this.G.brothers.vehicleOf(me); return v && v.def?.wheels !== 2 ? 'car:' + v.id : null; }
-    const IN = this.G.interiors?.at(me); return IN?.plan?.items?.some(i => i.type === 'radio') ? 'home:' + IN.site.id : null;
+    const IN = this.G.interiors?.at(me); return IN?.plan?.items?.some(i => i.type === 'radio' || i.type === 'jukebox') ? 'home:' + IN.site.id : null;   // (a home's radio, a pub's jukebox: both off till you put them on)
   }
   savePosition() { const p = this.pos[this.current]; if (this.link) { if (p) p.time = 0; return; } if (p && Number.isFinite(this.audio.currentTime) && !this.audio.error && this.audio.readyState > 0) p.time = this.audio.currentTime; }
   leave() { if (this.current !== 'off') { this.savePosition(); this.leftAt[this.current] = performance.now(); } }
@@ -157,13 +263,19 @@ export class GameRadio {
     // (leaving the car: the sound fades out over a moment rather than stopping dead)
     if (!key && !this.audio.paused) { this.fadeTo = 0; this.stopAfterFade = true; } else this.audio.pause();
     this.context = key; this.manualPause = false; this.current = 'off';
-    if (key) { this.stopAfterFade = false; this.tune(this.devices.get(key) || this.last || 'off'); } else this.refresh();
+    if (key) { this.stopAfterFade = false; this.tune(startStation(key, this.devices, this.last)); } else this.refresh();
   }
+  // something the player did that the news will pick up (one of a kind pending at a time)
+  crime(kind) { const t = performance.now() / 1000; this.crimes = this.crimes.filter(c => c.kind !== kind && t - c.t < CRIME_KEEP); this.crimes.push({ kind, t }); }
+  takeCrimes() { const t = performance.now() / 1000, c = this.crimes.filter(c => t - c.t < CRIME_KEEP).map(c => c.kind); this.crimes = []; return c; }
+  newsCtx() { const W = this.G.world; return { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5 }; }
+  newsClip(id) { const l = this.news?.find(l => l.id === id); return { url: 'audio/news/' + id + '.mp3', who: l?.voice === 'CRIME' ? 'News · Danny Rourke, crime desk' : 'News · Alan Whitlock' }; }
   update() {
     this.setContext(this.device());
+    const W = this.G.wanted; if (W) { if (W.level > 0) this.chaseHold = W.hold?.kind ?? this.chaseHold; const c = chaseNews(this.chaseWas, W.level ?? 0, this.chaseHold); if (c) { this.crime(c); if (!W.level) this.chaseHold = null; } this.chaseWas = W.level ?? 0; }
     const H = this.G.hud, blocked = !H.menu.el.hidden || !H.el('map').hidden || !H.el('dev').hidden || H.wheelOpen || this.G.interiors?.homeTV?.seated || this.G.interiors?.games?.open || document.hidden;
     this.blocked = blocked; this.button.hidden = !this.context || blocked; if (blocked && this.opened) this.close();
-    if (this.context?.startsWith('home:')) { const me = this.G.brothers.me, IN = this.G.interiors.at(me), it = IN?.plan.items.find(i => i.type === 'radio'); if (it) { const [x, z] = this.G.interiors.toLocal(IN.site, me.x, me.z); this.attenuation = Math.max(.12, 1 - Math.hypot(x - it.x, z - it.y) / 13); } } else this.attenuation = 1;
+    if (this.context?.startsWith('home:')) { const me = this.G.brothers.me, IN = this.G.interiors.at(me), it = IN?.plan.items.find(i => i.type === 'radio' || i.type === 'jukebox'); if (it) { const [x, z] = this.G.interiors.toLocal(IN.site, me.x, me.z); this.attenuation = Math.max(.12, 1 - Math.hypot(x - it.x, z - it.y) / 13); } } else this.attenuation = 1;
     const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - (this._t || now)) / 1000)); this._t = now;
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt / (this.fadeTo > this.fade ? .7 : .45));
     if (this.stopAfterFade && this.fade <= 0.001) { this.audio.pause(); this.stopAfterFade = false; }
@@ -189,7 +301,10 @@ export class GameRadio {
     if (id === this.current && id !== 'off') { this.manualPause = false; this.play(); this.refresh(); return; }
     this.leave(); this.audio.pause(); this.stopAfterFade = false; this.link = null;
     this.current = id; this.selected = id; this.devices.set(this.context, id); this.last = id; store.set('last', id); this.manualPause = false; this.status = '';
-    if (s.kind === 'MUSIC') { const p = this.pos[id], away = this.leftAt[id] != null ? (performance.now() - this.leftAt[id]) / 1000 : Math.random() * SONG_GUESS * s.tracks.length; Object.assign(p, advanceLive(p, away, s.tracks.length, i => this.durs.get(id + ':' + i))); }
+    // (v0.95: the first time a station's heard in a session it's joined partway through its freshest song, as you'd
+    // tune in to live radio; after that it's played on while you were away)
+    if (s.kind === 'MUSIC' && this.leftAt[id] == null && !this.pos[id].joined) { const p = this.pos[id]; p.joined = true; p.index = 0; p.time = 15 + cryptoRand() * 90; }
+    else if (s.kind === 'MUSIC') { const p = this.pos[id], away = this.leftAt[id] != null ? (performance.now() - this.leftAt[id]) / 1000 : 0; Object.assign(p, advanceLive(p, away, s.tracks.length, i => this.durs.get(id + ':' + i))); }
     this.fade = 0; this.fadeTo = id === 'off' ? 0 : 1;
     if (id !== 'off') this.load(); else this.now.classList.remove('show');
     this.refresh();
@@ -207,31 +322,38 @@ export class GameRadio {
   play() {
     if (this.current === 'off' || !this.context || this.manualPause || document.hidden) return;
     const A = this.G.audio?.ctx; if (A && A.state === 'suspended') A.resume().catch(() => { });
-    this.setVolume(); this.audio.play().catch(() => { this.status = 'Press Play to start audio'; this.refresh(); });
+    // (a play() cut short by switching station isn't a blocked start: only say so when the browser refused it)
+    this.setVolume(); this.audio.play().catch(e => { if (e?.name === 'AbortError') return; this.status = 'Press Play to start audio'; this.refresh(); });
   }
   pauseToggle() { if (this.current === 'off') return; if (this.audio.paused) { this.manualPause = false; this.play(); } else { this.manualPause = true; this.audio.pause(); } this.refresh(); }
-  // a song finished on a station with a presenter: move on to the next song, but first Gaz's link to it
+  // a song finished on a music station: on to the next song, but first the news if it's due, then (United Road FM)
+  // Gaz's link into it
   startLink() {
-    const s = byId(this.current), p = this.pos[this.current]; if (!s?.dj || !this.dj?.length || !p || Math.random() > DJ_CHANCE) return false;
+    const s = byId(this.current), p = this.pos[this.current]; if (s?.kind !== 'MUSIC' || !p || !s.tracks.length) return false;
     p.index = nextTrack(p.index, s.tracks.length, 1); p.time = 0;
     if (p.index === 0) this.order[s.id] = shuffleOrder(s.tracks.length);
-    const song = this.trackOf()[1].replace(/\.\w+$/, ''), W = this.G.world;
-    const ids = pickLink(this.dj, song, { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5, chase: (this.G.wanted?.level ?? 0) > 0 }, Math.random, this.recentLinks);
-    if (!ids.length) return false;
+    this.songsSinceNews++;
+    const news = this.news?.length && newsDue(this.songsSinceNews, this.crimes.length) ? pickBulletin(this.news, this.newsCtx(), Math.random, this.recentNews, this.takeCrimes()) : [];
+    if (news.length) { this.songsSinceNews = 0; this.recentNews = [...this.recentNews, ...news].slice(-40); }
+    const W = this.G.world, song = this.trackOf()[1].replace(/\.\w+$/, '');
+    const djl = s.dj && this.djs?.[s.dj];
+    const ids = djl?.length && Math.random() < DJ_CHANCE ? pickLink(djl, song, { rain: W?.cur?.rain ?? 0, hour: W?.hours?.() ?? 12, sunny: (W?.cur?.cover ?? 1) < 0.4 && (W?.day ?? 1) > 0.5, chase: (this.G.wanted?.level ?? 0) > 0 }, Math.random, this.recentLinks) : [];
+    if (!ids.length && !news.length) { this.load(); this.refresh(); return true; }
     this.recentLinks = [...this.recentLinks, ...ids].slice(-24);
-    this.link = { ids, i: -1 }; this.linkNext(); return true;
+    this.link = { clips: [...news.map(id => this.newsClip(id)), ...ids.map(id => ({ url: 'audio/' + s.dj + '/' + id + '.mp3', who: s.djWho || 'Gaz on the mic' }))], i: -1 }; this.linkNext(); return true;
   }
   linkNext() {
     const L = this.link; if (!L) return;
-    if (++L.i >= L.ids.length) { this.link = null; this.load(); this.refresh(); return; }
-    const tok = this.loadTok = (this.loadTok || 0) + 1, url = 'audio/radio_dj/' + L.ids[L.i] + '.mp3';
-    const start = src => { if (tok !== this.loadTok || this.link !== L) return; this.audio.src = src; this.fadeTo = 1; this.setVolume(); this.play(); if (L.i === 0) this.announceDj(); };
-    fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(b => { if (this.blobUrl) URL.revokeObjectURL(this.blobUrl); this.blobUrl = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); start(this.blobUrl); }).catch(() => { if (this.link === L) { this.link = null; this.load(); } });
+    if (++L.i >= L.clips.length) { this.link = null; this.load(); this.refresh(); return; }
+    const tok = this.loadTok = (this.loadTok || 0) + 1, clip = L.clips[L.i];
+    const start = src => { if (tok !== this.loadTok || this.link !== L) return; this.audio.src = src; this.fadeTo = 1; this.setVolume(); this.play(); if (L.i === 0 || clip.who !== L.clips[L.i - 1].who) this.announceDj(clip.who); this.refresh(); };
+    fetch(clip.url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(b => { if (this.blobUrl) URL.revokeObjectURL(this.blobUrl); this.blobUrl = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); start(this.blobUrl); })
+      .catch(() => { if (this.link !== L) return; if ((L.fails = (L.fails || 0) + 1) < 4) { this.linkNext(); return; } this.link = null; this.load(); });   // (a missing clip: on to the next, or the song)
   }
-  announceDj() {
-    const s = byId(this.current); if (!s) return;
+  announceDj(who = 'Gaz on the mic') {
+    const s = byId(this.current); if (!s) return; this.onAir = who;
     this.now.style.setProperty('--c', s.color);
-    this.now.innerHTML = `<i>🎙</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = 'Gaz on the mic';
+    this.now.innerHTML = `<i>🎙</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = who;
     this.now.classList.add('show'); this.nowT = 3.5;
   }
   skip(dir) {
@@ -267,7 +389,7 @@ export class GameRadio {
       #gcRadioNow{position:fixed;z-index:34;left:max(14px,env(safe-area-inset-left));bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));display:flex;gap:9px;align-items:center;max-width:min(62vw,340px);padding:7px 12px 7px 8px;border-radius:12px;background:#0d1219d9;border-left:3px solid var(--c,#e7b958);color:#fff;font:12px system-ui;pointer-events:none;opacity:0;transform:translateX(-12px);transition:opacity .35s,transform .35s}
       #gcRadioNow.show{opacity:1;transform:none}#gcRadioNow i{font-style:normal;font-size:18px;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:var(--c,#e7b958);color:#18202b}
       #gcRadioNow small{display:block;font:800 9px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--c,#e7b958)}#gcRadioNow b{display:block;font:600 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      body.racing #gcRadioNow,body.story-cine #gcRadioNow{display:none}
+      body.racing #gcRadioNow{display:none}
       @media (max-height:420px){#gcRadioWheel .ring{--R:min(33vh,140px)}#gcRadioWheel .slot{width:54px;height:54px;margin:-27px 0 0 -27px;font-size:20px}}`;
     document.head.append(style);
     this.button = document.createElement('button'); this.button.id = 'gcRadioButton'; this.button.hidden = true; this.button.textContent = '♫ Radio'; this.button.onclick = () => this.toggle(); document.body.append(this.button);
@@ -275,10 +397,10 @@ export class GameRadio {
     this.el = document.createElement('div'); this.el.id = 'gcRadioWheel'; this.el.hidden = true; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-label', 'Radio station wheel');
     const slots = STATIONS.map((s, i) => `<button class="slot" data-id="${s.id}" aria-label="${s.name}" style="left:${(50 + 39 * Math.cos(slotAngle(i))).toFixed(2)}%;top:${(50 + 39 * Math.sin(slotAngle(i))).toFixed(2)}%;--c:${s.color}">${s.icon}<em>${s.short}</em></button>`).join('');
     this.el.innerHTML = `<div class="rw"><div class="ring">${slots}<div class="mid"><small></small><b></b><i></i></div></div>
-      <div class="side"><h2>GREEN COUNTY RADIO</h2><div class="np"><small>Now playing</small><b class="radio-track"></b><progress max="1" value="0"></progress><div class="radio-time"></div></div>
+      <div class="side"><h2>RUN THE COUNTY RADIO</h2><div class="np"><small>Now playing</small><b class="radio-track"></b><progress max="1" value="0"></progress><div class="radio-time"></div></div>
       <label class="vol">Volume <input type="range" min="0" max="1" step=".1"><output></output></label>
       <div class="radio-transport"><button data-action="prev">⏮</button><button data-action="pause">⏯</button><button data-action="next">⏭</button></div>
-      <div class="hint">Controller: hold ◀ and point a stick, let go to tune · tap ◀ next station · ▲▼ volume · L1/R1 skip<br>Keys: U wheel · [ ] station · ↑↓ volume</div><button class="radio-close">Close</button></div></div>`;
+      <div class="hint">Controller: hold ◀ and point a stick, let go to tune · ▲▼ volume · L1/R1 skip (a tap of ◀ is the neon)<br>Keys: hold U for the wheel, let go to tune · [ ] station · ↑↓ volume (a tap of U is the neon)</div><button class="radio-close">Close</button></div></div>`;
     this.el.querySelectorAll('.slot').forEach(b => { b.onclick = () => { this.tune(b.dataset.id); this.close(); }; b.onpointerenter = () => this.select(b.dataset.id); });
     // (a finger dragged round the ring picks a station, lifting it tunes, as with the stick)
     const ring = this.el.querySelector('.ring');
@@ -293,6 +415,8 @@ export class GameRadio {
   // a card with the station and song, for a few seconds when a song starts or you get in
   announce() {
     const s = byId(this.current), t = this.trackOf(); if (!s || !t) return;
+    // (remember it: the next sessions put it at the back of the shuffle)
+    if (s.kind === 'MUSIC') { const h = (this.heard[s.id] ||= []).filter(f => f !== t[1]); h.push(t[1]); this.heard[s.id] = h.slice(-Math.max(3, Math.floor(s.tracks.length * 0.6))); store.set('heard', this.heard); }
     this.now.style.setProperty('--c', s.color);
     this.now.innerHTML = `<i>${s.icon}</i><div><small></small><b></b></div>`; this.now.querySelector('small').textContent = s.name; this.now.querySelector('b').textContent = t[0];
     this.now.classList.add('show'); this.nowT = 4.5;
@@ -304,7 +428,7 @@ export class GameRadio {
     const mid = this.el.querySelector('.mid'); mid.style.setProperty('--c', sel.color);
     mid.querySelector('small').textContent = sel.id === this.current ? (sel.id === 'off' ? '' : 'PLAYING') : sel.kind === 'OFF' ? '' : 'TUNE TO';
     mid.querySelector('b').textContent = sel.name; mid.querySelector('i').textContent = sel.id === this.current && t ? t[0] : sel.tag;
-    this.el.querySelector('.radio-track').textContent = this.status || (t ? s.name + ' · ' + t[0] : 'Radio off');
+    this.el.querySelector('.radio-track').textContent = this.status || (this.link && this.onAir ? s.name + ' · ' + this.onAir : t ? s.name + ' · ' + t[0] : 'Radio off');
     this.el.querySelector('.vol output').textContent = Math.round(this.volume * 100) + '%';
     this.refreshProgress();
   }

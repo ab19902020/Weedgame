@@ -21,37 +21,48 @@ import { presets } from './graphics.js';
 import { ROLES } from './riggedPeople.js';
 import { STATES } from './weather.js';
 import { isElectric } from './propulsion.js';
+import { COASTAL_SITES, COASTAL_YARDS, COASTAL_BEACHES } from './island.js';
+import { CASINO } from './casino.js';
+import { ESTATE } from './sonning.js';
+import { MOORINGS, LEONIDA_AT, YACHT_AT, RIVER_MOORINGS } from './boat.js';
+import { WOOD } from './ufo.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
+  audir8: 'Audi R8', vwt1: 'VW T1 camper', kart: 'Rental kart', bentley: 'Bentley Mulsanne',
+  hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', orange_super: 'Orange supercar',
   porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini (wedge)', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
   bmwm3: 'BMW M3', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
   bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
   hatch: 'Hatchback', hatch2: 'Small hatchback', compact: 'City car', saloon: 'Saloon', sedan: 'Four-door saloon', estate: 'Estate', wagon: 'Sports estate',
   coupe2: 'Two-door coupé', suv: 'SUV', suv2: 'Family SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier',
   van: 'Van', police: 'Police car', ambulance: 'Ambulance', fire: 'Fire engine', bus: 'Double-decker bus', busS: 'Single-decker bus',
-  motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', ebike: 'Electric bike', escooter: 'E-scooter',
+  motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', bmx: 'BMX', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
-  ['Racing & sports cars', ['f40', 'lambo', 'porsche911', 'audittrs', 'jaguargt2', 'renegade', 'gclass', 'bmwm3', 'sports', 'sport2', 'hothatch', 'coupe']],
-  ['Premium & electric', ['rangerover', 'bmwx3', 'volvos60', 'mercedeseqc', 'evsaloon', 'evsuv']],
-  ['Everyday cars', ['hatch', 'hatch2', 'compact', 'saloon', 'sedan', 'estate', 'wagon', 'coupe2', 'suv', 'suv2', 'offroad', 'pickup', 'minivan']],
-  ['Vans, buses & emergency', ['van', 'police', 'ambulance', 'fire', 'bus', 'busS']],
-  ['Bikes & scooters', ['motorcycle', 'dirtbike', 'moped', 'bicycle', 'ebike', 'escooter']],
+  ['Racing & sports cars', ['orange_super', 'hyperw16', 'f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
+  ['Premium & SUVs', ['rangerover', 'gclass', 'bentley', 'lux_saloon', 'lux_tourer', 'bmwx3', 'volvos60', 'mercedeseqc', 'renegade']],
+  ['Everyday cars', ['hatch2', 'compact', 'sedan', 'wagon', 'suv2', 'offroad', 'pickup', 'minivan']],
+  ['Vans, trucks & emergency', ['vwt1', 'cashtruck', 'fire', 'backhoe']],
+  ['Bikes', ['dirtbike', 'bmx']],
 ];
 // every model in a group (the ones no group names go under Other)
+// (v1.3.1) only the vehicles with a real model (the supplied and bought car sets, the hand-made and Meshy models, the
+// supplied backhoe and BMX); none of the ones built in code
+const MODELLED = new Set(['dirtbike', 'bmx', 'backhoe']);
+export const modelled = m => { const d = MODELS[m]; return !!d && !d.retired && (!!(d.pack || d.glb || d.prop) && m !== 'kart' || MODELLED.has(m)); };
 export function vehicleGroups() {
   const named = new Set(VEHICLE_GROUPS.flatMap(g => g[1]));
-  const groups = VEHICLE_GROUPS.map(([t, list]) => [t, list.filter(m => MODELS[m])]);
-  const rest = Object.keys(MODELS).filter(m => !named.has(m));
+  const groups = VEHICLE_GROUPS.map(([t, list]) => [t, list.filter(modelled)]).filter(g => g[1].length);
+  const rest = Object.keys(MODELS).filter(m => !named.has(m) && modelled(m));
   if (rest.length) groups.push(['Other', rest]);
   return groups;
 }
 export const vehicleName = m => VEHICLE_NAMES[m] || m.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
-const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car' };
+const SOURCE = { sportcars: 'sports car', supercars: 'supercar', realcars: 'real car', trucks: 'supplied' };
 const PAINTS = [['red', 0xc8161d], ['yellow', 0xf2b705], ['blue', 0x1b5fd6], ['green', 0x0f8a4a], ['white', 0xf2f2f2], ['black', 0x15161a], ['orange', 0xff6a00], ['purple', 0x7a2bbf], ['teal', 0x00a6c7], ['silver', 0xc9c9c9]];
-const STOCK = { rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
-const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['story', 'Story'], ['travel', 'Travel'], ['world', 'World'],
+const STOCK = { orange_super: 0xd84d09, rangerover: 0x23382c, ambulance: 0xe9ee77, police: 0xe8e8e4, fire: 0xc8161d, bus: 0xc8161d, busS: 0x1b5fd6 };
+const TABS = [['quick', '★ Quick'], ['vehicles', 'Vehicles'], ['airfield', 'Airfield'], ['items', 'Items'], ['weapons', 'Weapons'], ['races', 'Races'], ['travel', 'Travel'], ['world', 'World'],
   ['emergency', 'Emergency'], ['character', 'Character'], ['graphics', 'Graphics']];
 const KEY = 'gc.dev';
 export const slug = s => String(s).toLowerCase().replace(/[✓×★🔒]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -75,7 +86,7 @@ export class DevMenu {
     const d = this.el;
     d.hidden = !on;
     if (!on) { this.hud.el('bDev').focus({ preventScroll: true }); return; }
-    if (!d.childElementCount) this.build(); else { this.drawRaces?.(); this.storyStatus?.(); }
+    if (!d.childElementCount) this.build(); else { this.drawRaces?.(); }
     this.refresh(); this.show(this.tab);
     d.querySelector('.devTabs button.on')?.focus({ preventScroll: true });
   }
@@ -220,7 +231,7 @@ export class DevMenu {
       if (!G.fuel.hasTank(v)) return toast('This vehicle uses no stored energy');
       v.fuel = amount; G.save.markVehicle(v); toast((isElectric(v.model) ? 'Charge' : 'Fuel') + ' set to ' + Math.round(amount * 100) + '%');
     };
-    const repair = () => { const v = car() || G.brothers.nearestVehicle(8); if (!v) return toast('No vehicle nearby'); v.dmg = [0, 0, 0, 0]; v.eng = 0; v.smoking = false; v.flat = null; G.save.markVehicle(v); toast(vehicleName(v.model) + ' repaired'); };
+    const repair = () => { const v = car() || G.brothers.nearestVehicle(8); if (!v) return toast('No vehicle nearby'); v.dmg = [0, 0, 0, 0]; v.eng = 0; v.smoking = false; v.flat = null; v.engineK = null; v.engineDead = false; G.save.markVehicle(v); toast(vehicleName(v.model) + ' repaired'); };
     const cash = n => { const b = me(); b.cash = (b.cash ?? 1500) + n; G.save?.now?.(); toast(`${b.short} has ${money(b.cash)}`); };
     row('', [btn('Heal', () => { me().hp = 100; toast('Health restored'); }, 'heal', 'health hp'),
       btn('Repair vehicle', repair, 'repair', 'fix damage car'), btn('Fill the tank', () => fuel(1), 'fill-this-car', 'fuel petrol charge battery'),
@@ -252,6 +263,12 @@ export class DevMenu {
         dynamic.push(() => { b.querySelector('small').textContent = sub(); b.classList.toggle('on', car()?.model === m); });
         return b;
       });
+      // (v1.5.4) the police motorbike: a road motorcycle in its own model (glbBikes.js)
+      if (title === 'Bikes') {
+        const b = btn('Police motorbike', () => this.spawn('motorcycle', { skin: 'police_bike' }), 'spawn-police-bike', 'motorcycle police bike two wheels');
+        b.innerHTML = '<b>Police motorbike</b><small>Meshy · 295 kg</small>';
+        cards.push(b);
+      }
       row('', cards, 'cards');
     }
     section('This vehicle', 'vehicles');
@@ -264,6 +281,12 @@ export class DevMenu {
     section('Your bag', 'items');
     row('', [btn('Give me everything', () => this.giveAll(), 'give-all', 'all items fishing drone rods bait tackle'),
       btn('Add £500', () => cash(500), 'add-500', 'money cash'), btn('Add £50,000', () => cash(50000), 'cash-50000', 'money'), btn('No cash', () => { me().cash = 0; toast('Pockets empty'); }, 'cash-0', 'money')]);
+    // (v0.93) the rare hacking gadget for cash machines, and the way to a farm's backhoe (streetAtms.js, farms.js)
+    // (v0.95) HMP Shinfield (prison.js)
+    row('Prison', [btn('Take me to HMP Shinfield', () => { const P = G.prison; this.toggle(false); const s = P.site('prisongate'); if (s) G.teleport(s.dx, s.dz); toast('HMP Shinfield: visits are through the main entrance'); }, 'prison-go', 'jail gaol hmp visit'),
+      btn('Get remanded (night in a cell)', () => { this.toggle(false); G.prison.remand(4); }, 'prison-remand', 'jail cell custody arrest'), btn('Get remanded (holding room)', () => { this.toggle(false); G.prison.remand(3); }, 'prison-holding', 'jail custody arrest')]);
+    row('Street jobs', [btn(() => 'Flapper One (hacking gadget)' + (me().items?.flapper ? ' ✓' : ''), () => { const b = me(); (b.items ||= {}).flapper = !b.items.flapper; toast(b.items.flapper ? 'Flapper One in your pocket: hack a cash machine' : 'Flapper One taken away'); }, 'give-flapper', 'hack atm cash machine gadget rare'),
+      btn('Take me to a farm (backhoe)', () => { const b = me(), f = G.farms?.nearest(b.x, b.z)?.farm; if (!f) return; this.toggle(false); G.teleport(f.rx, f.rz); toast(`${f.name}: the farmer's backhoe is in the field`); }, 'farm-backhoe', 'tractor digger backhoe ram raid atm')]);
     const owned = it => {
       const b = me(), k = G.drone?.kit(b), fk = b.items?.fishing;
       if (it.kind === 'drone') return !!k;
@@ -307,7 +330,7 @@ export class DevMenu {
     const drawRaces = () => {
       const all = G.racing?.all?.() || [];
       if (!all.length) return setTimeout(drawRaces, 1500);
-      raceRow.replaceChildren(...all.map(V => btn(`${V.name}${V.custom ? ' (yours)' : ''}`, () => { this.toggle(false); G.racing.quickStart(V.id); }, 'race-' + V.id, `race ${V.kind} ${V.custom ? 'custom own' : ''}`)));
+      raceRow.replaceChildren(...all.map(V => btn(`${V.name}${V.custom ? ' (yours)' : ''}`, () => { this.toggle(false); G.racing.quickStart(V); }, 'race-' + V.id, `race ${V.kind} ${V.custom ? 'custom own' : ''}`)));
       this.filter(); this.drawRecent();
     };
     drawRaces(); this.drawRaces = drawRaces;
@@ -318,43 +341,67 @@ export class DevMenu {
       btn('Quit the race', () => { if (G.racing?.race) G.racing.end('abandoned'); else toast('Not in a race'); }, 'race-quit', 'end abandon'),
       btn('Races app', () => this.app('races'), 'app-races', 'phone')]);
 
-    // ================================================================ Story (the Chapter 1 opening, the mission markers: story/story.js)
-    const S = G.story, jump = id => () => { this.toggle(false); S?.devJump(id); };
-    section('Chapter 1', 'story');
-    const chStatus = note('');
-    const statusText = () => { const st = S?.st; chStatus.textContent = !S?.ready ? 'Loading…' : `Chapter 1: ${st.ch1 === 'none' ? 'not started' : st.ch1 === 'done' ? 'completed' : 'under way · ' + st.step}${S.mission && S.mission !== 'ch1_opening' ? ' · side quest: ' + S.mission : ''}`; };
-    statusText(); this.storyStatus = statusText;
-    row('', [btn('Free roam · reset Chapter 1 to not started', jump('free'), 'story-free', 'reset chapter not started free roam'),
-      btn(() => 'Markers' + (S?.markers?.hideAll ? ' (hidden)' : ' (shown)'), () => S?.devJump('markers:toggle'), 'story-markers-toggle', 'show hide markers')]);
-    row('Scenes', [btn('Scene 1 · Last Orders', jump('lastOrders'), 'story-last-orders', 'cutscene pub firing'), btn('Scene 2 · the call to Kez', jump('kezCall'), 'story-kez-call', 'phone call'),
-      btn('Part 1 · Feet Sorted (drive)', jump('feetSorted'), 'story-feet-sorted', 'basic car whitley'), btn('Part 1 · meeting Smudge', jump('smudge'), 'story-smudge', 'cutscene whitley')]);
-    row('Drops', [btn('All 10 Drops (open)', jump('drops'), 'story-drops-all', 'drops open map part 2'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => btn('Drop ' + n, jump('d' + n), 'story-drop-' + n, 'drop part 2'))]);
-    row('Chase', [btn('Beat 1 · spotted', jump('chase:1'), 'story-chase-1', 'police'), btn('Beat 2 · breathing room', jump('chase:2'), 'story-chase-2', 'police'),
-      btn('Beat 3 · car 2', jump('chase:3'), 'story-chase-3', 'police'), btn('Beat 4 · car 3', jump('chase:4'), 'story-chase-4', 'police'), btn('Beat 5 · escape', jump('chase:5'), 'story-chase-5', 'police escape'),
-      btn('Part 4 · the final call', jump('callBack'), 'story-final-call', 'phone kez')]);
-    row('Weather stage', ['sunny', 'sunnyNoon', 'sunnyAfternoon', 'overcast', 'lightRain', 'steadyRain', 'dusk', 'night'].map(k => btn(k, () => S?.devJump('weather:' + k), 'story-weather-' + k, 'weather timeline')));
-    section('Mission markers', 'story');
-    const mkRow = row('', []);
-    const drawMarkers = () => {
-      if (!S?.markers) return setTimeout(drawMarkers, 1500);
-      S.markers.resolve();
-      mkRow.replaceChildren(...S.markers.defs.flatMap(m => [btn(`Go to ${m.label || m.id}`, jump('marker:go:' + m.id), 'story-goto-' + m.id, 'marker teleport ' + m.type), btn(`Start ${m.label || m.id}`, jump('marker:force:' + m.id), 'story-force-' + m.id, 'marker trigger mission ' + m.type)]));
-      this.filter(); statusText();
-    };
-    drawMarkers();
-    note('Main story marker: yellow D at the pub by Shepherd\'s Hill. Side quests: blue ?. Subtitles always on; voice files (www/audio/vo/<id>.mp3) play when present.');
-
     // ================================================================ Travel
     section('Go to', 'travel');
+    row('Airfield', [btn('Loddon Vale Airfield · aircraft selection', () => this.show('airfield'), 'travel-airfield', 'fly helicopter plane runway')]);
     row('Home', [btn('Woodley front door', () => { const h = G.interiors.sites.find(s => s.brothersHome); if (h) { this.toggle(false); G.teleport(h.dx, h.dz); } }, 'woodley-front-door', 'home house')]);
+    row('Coastal resorts & beaches', COASTAL_SITES.map(s => btn(`${s.name} (${s.biome === 'rocky' ? 'cliffs' : 'beach'})`, () => { this.toggle(false); G.teleport(s.cx, s.cz); toast(`${s.name} · ${s.district}`); }, 'coast-' + slug(s.name), `coast beach cliff island hotel restaurant resort ${s.biome} ${s.district} ${s.kind}`)));
+    row('Harbour', COASTAL_YARDS.map(s => btn(s.name, () => { this.toggle(false); G.teleport(s.cx, s.cz + 30); toast(`${s.name} · ${s.district}`); }, 'port-' + slug(s.name), 'harbour port docks containers ship shipment coast')));
     row('Towns', G.manifest.districts.filter(di => !/hamlet|neighbourhood/.test(di.kind || '')).map(di => btn(di.name, () => G.teleport(di.x, di.z), 'goto-' + slug(di.name), 'town district teleport')));
     row('Test spots', this.spots.map(([n, x, z, h]) => btn(n, () => G.teleport(x, z, h), 'spot-' + slug(n), 'landmark teleport')));
     const nearest = list => { const b = me(); let best = null, bd = Infinity; for (const p of list) { const m = Math.hypot(p.x - b.x, p.z - b.z); if (m < bd) { best = p; bd = m; } } return best; };
     const goNear = (label, list, find) => btn(label, () => { const p = nearest(list()); if (!p) return toast('None found'); G.teleport(p.x, p.z); toast((p.name || p.title || label) + ''); }, 'near-' + slug(label), find);
     row('Nearest', [goNear('TechZone', () => G.techShop?.stores || [], 'shop drone fishing'),
+      goNear('Custom Garage', () => G.garage?.sites || [], 'garage paint neon custom'),
+      goNear('Car dealer', () => G.dealers?.list() || [], 'dealer showroom forecourt buy car ferrari'),
       goNear('Petrol station', () => G.fuel?.stations || [], 'fuel'),
       goNear('Train station', () => G.transit?.stations || [], 'rail'),
       goNear('Enterable building', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title })), 'interior door')]);
+    // (v1.5.6) quick travel: the casino, the airfield, each aircraft on its stand and each boat at its mooring
+    section('Quick travel', 'travel');
+    const onFoot = () => { const v = G.brothers.vehicleOf(me()); if (v) { v.player = false; v.parked = true; v.sp = 0; v.v = 0; v.camInside = false; if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; } me().vehicle = null; } if (G.boat?.cur) G.boat.leave(); if (G.flight?.active) G.flight.end(); };
+    const place = (x, z, h) => { const b = me(); b.x = x; b.z = z; b.y = 0; b.heading = h; b.swimming = false; G.brothers.cam.yaw = h + Math.PI; G._needGround = true; };
+    // wait (up to 40 s) for something to stream in, then act on it
+    const when = (get, act, wait) => { if (wait) toast(wait, 3); let n = 0; const t = setInterval(() => { const r = get(); if (r) { clearInterval(t); act(r); } else if (++n > 160) { clearInterval(t); toast('It hasn\u2019t loaded yet: try again'); } }, 250); };
+    const goCasino = () => { this.toggle(false); onFoot(); const a = Math.atan2(CASINO.x + 7845.9, CASINO.z + 1027.575), dx = Math.sin(a), dz = Math.cos(a); place(CASINO.x + dx * 2.5, CASINO.z + dz * 2.5, Math.atan2(-dz, -dx)); toast(CASINO.name + ': the doors are in front of you'); };
+    const AIR = [['lightplane', 'Skylark 172 (plane)'], ['heli', 'Kingfisher H-5 (helicopter)'], ['jet', 'Kestrel F-9 (jet)']];
+    const goAircraft = (t, name) => () => {
+      this.toggle(false); onFoot(); G.flight.goAirfield();
+      when(() => G.flight.spot(t), s => { const off = t === 'jet' ? 7 : t === 'heli' ? 6 : 5, x = s.x - Math.sin(s.h) * off, z = s.z + Math.cos(s.h) * off; place(x, z, Math.atan2(s.z - z, s.x - x)); toast(name + (G.flight.owned(t) ? ': press Use to fly it' : ': press Use to buy it (or Fly now, free)')); }, 'Going to the ' + name + '\u2026');
+    };
+    row('Places', [btn('Casino', goCasino, 'qt-casino', 'casino kiln crown gamble teleport quick travel'),
+      btn('Airfield', () => { this.toggle(false); onFoot(); G.flight.goAirfield(); toast('Loddon Vale Airfield'); }, 'qt-airfield', 'airfield airport runway quick travel'),
+      btn('Shipment terminal', () => { this.toggle(false); onFoot(); const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); }, 'qt-ship', 'port shipment quick travel'),
+      // (v1.6.8) Sonning House: at its gate, on the lane (sonning.js)
+      btn('Sonning House', () => { this.toggle(false); onFoot(); place(ESTATE.gateX + 8, ESTATE.gateZ + 3, Math.PI); toast(ESTATE.name + (G.estate?.owned ? ': open the gate from your phone' : ': for sale, the board by the gate')); }, 'qt-sonning', 'sonning house estate mansion home gate quick travel')]);
+    row('Aircraft', AIR.map(([t, n]) => btn(n, goAircraft(t, n), 'qt-air-' + t, 'aircraft plane helicopter jet quick travel stand')));
+    const HULL = { boat: 'Sports boat', leonida: 'Leonida', yacht: 'Azure Odyssey', jetski: 'Jet ski' };
+    const goBoat = (kind, id) => () => {
+      const beach = COASTAL_BEACHES.find(c => c.id === id); if (!beach) return;
+      this.toggle(false); onFoot(); place(beach.x, beach.z, 0);
+      when(() => G.boat.placed.has(id) && (G.boat.boats.find(b => b.id === kind + '-' + id) || 'none'), b => {
+        if (b === 'none') return toast('No ' + HULL[kind] + ' moored here');
+        const m = me(); m.x = b.x; m.z = b.z; m.y = b.y; m.heading = b.h; G.brothers.cam.yaw = b.h + Math.PI; G._needGround = false;
+        G.boat.use(); toast(HULL[kind] + ' \u00b7 ' + beach.name);
+      }, 'Going to ' + beach.name + '\u2026');
+    };
+    const bname = id => COASTAL_BEACHES.find(c => c.id === id)?.name || id;
+    row('Sports boats', MOORINGS.map(id => btn(bname(id), goBoat('boat', id), 'qt-boat-' + id, 'boat speedboat quick travel sea')));
+    row('Leonidas', LEONIDA_AT.map(id => btn(bname(id), goBoat('leonida', id), 'qt-leonida-' + id, 'boat leonida quick travel sea')));
+    row('Yachts', YACHT_AT.map(id => btn(bname(id), goBoat('yacht', id), 'qt-yacht-' + id, 'boat yacht azure quick travel sea')));
+    row('Jet skis', MOORINGS.map(id => btn(bname(id), goBoat('jetski', id), 'qt-jetski-' + id, 'jet ski boat quick travel sea')));
+    // (v1.7.4) the Thames: a jet ski or a sports boat at each river mooring, run it up or down the river
+    const RNAME = { 'thames-tilehurst': 'Tilehurst', 'thames-caversham': 'Caversham', 'thames-reading-bridge': 'Reading Bridge', 'thames-valley-park': 'Thames Valley Park', 'thames-sonning-reach': 'Sonning reach' };
+    const goRiver = (kind, m) => () => {
+      this.toggle(false); onFoot(); place(m.x, m.z, m.h);
+      when(() => G.boat.placed.has(m.id) && (G.boat.boats.find(b => b.id === kind + '-' + m.id) || 'none'), b => {
+        if (b === 'none') return toast('No ' + HULL[kind] + ' moored here');
+        const p = me(); p.x = b.x; p.z = b.z; p.y = b.y; p.heading = b.h; G.brothers.cam.yaw = b.h + Math.PI; G._needGround = false;
+        G.boat.use(); toast(HULL[kind] + ' \u00b7 the Thames at ' + RNAME[m.id]);
+      }, 'Going to the Thames\u2026');
+    };
+    row('Thames: jet skis', RIVER_MOORINGS.map(m => btn(RNAME[m.id], goRiver('jetski', m), 'qt-rjet-' + m.id, 'jet ski river thames quick travel')));
+    row('Thames: boats', RIVER_MOORINGS.map(m => btn(RNAME[m.id], goRiver('boat', m), 'qt-rboat-' + m.id, 'boat river thames quick travel')));
     section('Mark on the map', 'travel');
     const pin = (label, candidates) => {
       const b = me(); let near, dist = Infinity;
@@ -377,9 +424,13 @@ export class DevMenu {
     locate('Train station', () => G.transit.stations),
     locate('Bus stop', () => G.net.busStops.map(([x, z, name]) => ({ x, z, name }))),
     locate('Building entrance', () => (G.interiors.sites || []).map(s => ({ x: s.dx ?? s.x, z: s.dz ?? s.z, title: s.title }))),
+    locate('Custom Garage', () => G.garage?.sites || []),
+    locate('Car dealer', () => G.dealers?.list() || []),
     locate('Petrol station', () => G.fuel.stations || [])]);
 
     // ================================================================ World
+    section('Story', 'world');   // (v1.7.5: episodes.js)
+    row('Episode One', [btn('Start', () => G.episodes.start(), 'ep1-start', 'story episode mission ollie hold tight'), btn('From the chase', () => { G.episodes.reset(); G.episodes.st = 'track'; G.episodes.flags = {}; G.episodes.load(); G.episodes.retry(); }, 'ep1-chase', 'story episode mission ollie chase')]);
     section('Time & weather', 'world');
     row('Time', [6, 8, 12, 16, 18.5, 21, 0].map(h => btn(String(h).replace('.5', ':30'), () => w.setHour(h), 'time-' + h, 'time hour clock')));
     row('Clock speed', [1, 30, 120, 600].map(s => btn(() => s + '×' + (w.s.scale === s ? ' ✓' : ''), () => w.s.scale = s, 'speed-' + s, 'time speed')));
@@ -401,6 +452,26 @@ export class DevMenu {
     section('Police', 'emergency');
     row('', [btn('Wanted ★ +1', () => { const W = G.wanted; W.setLevel(W.level ? W.level + 1 : 2, 'Dev: police on to you'); W.spotted(me()); }, 'wanted-1', 'police stars chase'),
       btn('Clear wanted', () => G.wanted.clear('Dev: wanted level cleared'), 'police-clear', 'stars'), btn('Heal', () => { me().hp = 100; toast('Health restored'); }, 'police-heal', 'health')]);
+    section('Aircraft', 'emergency');   // (v1.5.3) the Meshy aircraft (heli.js, flyovers.js)
+    const fly = k => () => { const F = G.flyovers; F.load(k); const go = () => { if (!F.models[k]) return setTimeout(go, 300); F.plane = null; F.launch(k); toast(k === 'jet' ? 'Fighter jet inbound · low and fast' : k === 'f16' ? 'A pair of F-16s inbound' : k === 'lightplane' ? 'Light aircraft overhead' : 'Airliner overhead'); }; go(); };
+    row('', [btn('Police helicopter (★★★★★)', () => { const W = G.wanted; W.setLevel(5, 'Dev: police on to you'); W.spotted(me()); }, 'heli-police', 'helicopter air support searchlight chopper'),
+      btn('Air ambulance call-out', () => { const H = G.airAmb, me = G.brothers.me; toast(H?.callOut?.(me.x + 30, me.z, null, 'dev call-out') ? 'Air ambulance coming to land near you' : 'Air ambulance: nowhere open to land here (or already out)'); }, 'heli-ambient', 'helicopter air ambulance'),
+      btn('Fighter jet pass', fly('jet'), 'fly-jet-pass', 'jet plane flyover aircraft'), btn('F-16 pair', fly('f16'), 'fly-f16-pass', 'jet f16 fighter plane flyover aircraft'), btn('UFO sighting', () => { if (G.ufo && G.ufo.near() > WOOD.see) { this.toggle(false); G.teleport(WOOD.x - 500, WOOD.z - 200); } G.ufo?.now(); toast(WOOD.name + ': look over the trees…'); }, 'fly-ufo', 'ufo alien saucer sky night barkham wood'), btn('Light aircraft', fly('lightplane'), 'fly-light', 'plane propeller flyover aircraft'), btn('Airliner', fly('airliner'), 'fly-airliner', 'plane flyover')]);
+
+    section('Shipment 4v4', 'emergency');   // (v1.5.3) the mini-game at the container port (shipment.js)
+    const ship = mode => () => { const S = G.shipment, P = G.port; if (!P?.footprints) { const [x, z] = S.termPos(); G.teleport(x, z, Math.PI / 2); toast('Going to the port… press again once it’s loaded'); return; } S.start({ ...S.opts, mode }); };
+    row('', [btn('Team Deathmatch', ship('tdm'), 'ship-tdm', 'shipment mini game 4v4 soldiers'), btn('Search & Destroy', ship('snd'), 'ship-snd', 'shipment bomb mini game'),
+      btn('Kill Confirmed', ship('kc'), 'ship-kc', 'shipment dog tags mini game'), btn('Go to the terminal', () => { const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); toast('Shipment terminal · North Bay Container Port'); }, 'ship-go', 'shipment teleport port'),
+      btn('Leave match', () => G.shipment.end(), 'ship-end', 'shipment')]);
+
+    // (v1.5.4) the aircraft you fly (flight.js): free, and straight into one
+    section('Loddon Vale Airfield', 'airfield');
+    const flyNow = t => () => { this.toggle(false); G.flight.devFly(t); };
+    row('Fly now (free)', [btn('Light plane', flyNow('lightplane'), 'fly-plane', 'aircraft aeroplane cessna skylark fly free'), btn('Helicopter', flyNow('heli'), 'fly-heli', 'aircraft chopper kingfisher fly free'),
+      btn('Fighter jet', flyNow('jet'), 'fly-jet', 'aircraft jet kestrel fly free afterburner')]);
+    row('', [btn('Give all three', () => { for (const t of ['lightplane', 'heli', 'jet']) G.flight.give(t, me(), true); toast('Light plane, helicopter and fighter jet: all yours, on the apron at Loddon Vale Airfield'); }, 'fly-give', 'aircraft own free hangar'),
+      btn('Go to the airfield', () => { this.toggle(false); G.flight.goAirfield(); toast('Loddon Vale Airfield · the sales desk is in the office'); }, 'fly-go', 'airfield airport runway teleport twyford'),
+      btn('Land / get out', () => { if (G.flight.active) G.flight.exit(true); }, 'fly-out', 'aircraft exit')]);
 
     // ================================================================ Character
     section('Cal', 'character');
@@ -410,7 +481,7 @@ export class DevMenu {
 
     // ================================================================ Graphics
     section('Graphics', 'graphics');
-    const TARGET = { low: ' · 720p 120', medium: ' · 1080p 60', high: ' · 2K 30' };
+    const TARGET = { low: ' · 480p 120', medium: ' · 720p 60+', balanced: ' · 1080p 60+ (phone default)', high: ' · 1080p 60, everything' };
     row('Preset · saves and restarts the renderer', presets.map(q => btn(() => q[0].toUpperCase() + q.slice(1) + (TARGET[q] || '') + (G.choice === q ? ' ✓' : ''), () => { if (G.choice !== q) G.setQuality(q); }, 'quality-' + q, 'graphics quality preset')));
     const metrics = document.createElement('p'); group.append(metrics);
     dynamic.push(() => {
@@ -426,6 +497,19 @@ export class DevMenu {
       btn(() => 'Race benchmark + GPU timing', () => { const u = new URL(location.href); u.searchParams.set('gputime', '1'); u.searchParams.set('bench', 'race'); location.href = u.toString(); }, 'race-benchmark-gpu', 'benchmark race gpu timestamp'),
       btn(G.backend === 'WebGPU' ? 'Use WebGL2' : 'Retry WebGPU', () => G.backend === 'WebGPU' ? G.useWebGL() : G.retryWebGPU(), 'backend', 'webgpu webgl')]);
     row('Sim', [1, 2, 4, 8].map(k => btn(() => '×' + k + (G.simSteps === k ? ' ✓' : ''), () => G.simSteps = k, 'sim-' + k, 'simulation steps')));
+    // (v1.0) the graphics lab (gfxLab.js): a live frame breakdown, and each new image/performance feature on or off to
+    // compare on the phone itself. The ones marked ↻ save and restart the renderer.
+    section('Lab · compare on this phone', 'graphics');
+    const LB = G.gfxLab, LS = G.lab || {}, tick = on => on ? ' ✓' : '';
+    const labSw = (label, k, vals, names, act) => row(label, vals.map((v, i) => btn(() => names[i] + tick(LS[k] === v), () => { if (LS[k] !== v) LB.set(k, v); }, act + '-' + i, 'lab ' + label.toLowerCase())));
+    row('Overlay', [btn(() => 'Frame breakdown' + tick(LB?.on), () => LB?.toggle(), 'lab-overlay', 'frame breakdown cpu gpu ms thermal'),
+      btn(() => 'GPU timing' + tick(G.renderer.backend?.trackTimestamp), () => { const u = new URL(location.href); if (G.renderer.backend?.trackTimestamp) u.searchParams.delete('gputime'); else u.searchParams.set('gputime', '1'); u.searchParams.set('lab', '1'); G.save?.now?.(); location.href = u.toString(); }, 'lab-gputime', 'gpu timestamp')]);
+    labSw('Upscaler ↻', 'upscaler', ['gsr', 'fsr1'], ['Snapdragon GSR (1 pass)', 'FSR 1 (2 passes)'], 'lab-upscaler');
+    labSw('Sun shadows ↻', 'cascades', [true, false], ['Two levels', 'One'], 'lab-cascades');
+    labSw('Contact AO', 'vao', [true, false], ['On', 'Off'], 'lab-vao');
+    labSw('Sky reflections', 'iblSlice', [true, false], ['A step a frame', 'All in one frame'], 'lab-ibl');
+    labSw('Resolution', 'dynres', ['fast', 'classic'], ['Fast controller', 'Classic'], 'lab-dynres');
+    labSw('Thermal governor', 'thermal', [true, false], ['On', 'Off'], 'lab-thermal');
 
     this.drawRecent();
   }
@@ -446,14 +530,19 @@ export class DevMenu {
   paintFor(m) {
     const def = MODELS[m];
     if (def.livery || this.paint === 'stock') return STOCK[m] ?? (def.livery ? 0xe8e8e4 : 0xb5121b);
-    if (this.paint === 'random') return STOCK[m] && m === 'rangerover' ? STOCK[m] : PAINTS[Math.floor(Math.random() * PAINTS.length)][1];
+    if (this.paint === 'random') return STOCK[m] && (m === 'rangerover' || m === 'orange_super') ? STOCK[m] : PAINTS[Math.floor(Math.random() * PAINTS.length)][1];
     return (PAINTS.find(p => p[0] === this.paint) || PAINTS[0])[1];
   }
-  spawn(m) {
-    const G = this.G, B = G.brothers, me = B.me, def = MODELS[m], name = vehicleName(m), toast = t => this.hud.toast(t);
+  spawn(m, extra) {
+    const G = this.G, B = G.brothers, me = B.me, def = MODELS[m], name = extra?.skin === 'police_bike' ? 'Police motorbike' : vehicleName(m), toast = t => this.hud.toast(t);
     if (me.inside != null || G.transit?.ride) return toast('Go outside and leave public transport first');
-    if (G.racing?.race) return toast('Finish or quit the race first');
-    if (def.pack && !PACK.loaded.has(m)) return toast(`The ${name} is still loading`);
+    if (G.racing?.race) G.racing.end?.('abandoned');
+    if (def.pack && !PACK.loaded.has(m)) {
+      // (still loading on a slow phone: it's spawned as soon as it's in)
+      toast(`Fetching the ${name}…`); const t0 = performance.now();
+      const wait = () => PACK.loaded.has(m) ? this.spawn(m, extra) : performance.now() - t0 < 30000 ? setTimeout(wait, 250) : toast(`The ${name} couldn't be loaded`);
+      return void setTimeout(wait, 250);
+    }
     // each model is drawn from a fixed pool: make room by taking away one you spawned earlier (or a stranger's)
     const same = G.traffic.list.filter(v => v.model === m);
     if (same.length >= def.max) {
@@ -462,9 +551,10 @@ export class DevMenu {
       G.traffic.remove(old);
     }
     const cur = B.vehicleOf(me), h = cur ? cur.heading : me.heading || 0;
-    const at = this.clearSpot(def, cur ? cur.x : me.x, cur ? cur.z : me.z, h, cur);
-    if (!at) return toast('No clear space nearby. Move to an open road.');
-    const v = G.traffic.add({ id: 'dev-' + m + '-' + Date.now(), kind: 'parked', model: m, paint: this.paintFor(m), x: at.x, y: at.y, z: at.z, heading: h, parked: true, free: true });
+    let at = this.clearSpot(def, cur ? cur.x : me.x, cur ? cur.z : me.z, h, cur);
+    // (nowhere clear: where you're standing, or in place of the car you're in)
+    if (!at) at = { x: cur ? cur.x : me.x, y: cur ? cur.y : me.y, z: cur ? cur.z : me.z };
+    const v = G.traffic.add({ id: 'dev-' + m + '-' + Date.now(), kind: 'parked', model: m, paint: this.paintFor(m), x: at.x, y: at.y, z: at.z, heading: h, parked: true, free: true, ...extra });
     if (this.mode === 'park') return toast(name + ' parked beside you');
     // in: the car you were in is parked where it is (taken away if it was one of these)
     if (cur) {
@@ -485,7 +575,11 @@ export class DevMenu {
   giveAll() {
     const G = this.G;
     for (const it of CATALOGUE) G.techShop.give(it.id, true);
-    G.save?.now?.(); this.hud.toast('Everything from TechZone is in your bag: the drone and its kit, all three rods, tackle and bait', 4);
+    // (v1.6.8) and Sonning House, with ten cars in its garage (sonning.js)
+    G.estate?.grant(true);
+    // (v1.6.8) and the aircraft: the helicopter waits on Sonning House's helipad
+    for (const t of ['lightplane', 'heli', 'jet']) G.flight?.give?.(t, G.brothers.me, true);
+    G.save?.now?.(); this.hud.toast('Everything from TechZone is in your bag, and Sonning House is yours: ten cars in its garage, the gate on your phone, your helicopter on its helipad', 5);
   }
 }
 const CAT_WORDS = { 'Racing & sports cars': 'race fast supercar', 'Premium & electric': 'ev luxury', 'Vans, buses & emergency': 'service 999', 'Bikes & scooters': 'motorbike' };

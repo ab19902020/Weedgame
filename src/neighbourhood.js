@@ -28,8 +28,15 @@ export class Neighbourhood {
       this.field=null;this.team=[];this.ball.visible=false;
     }
     if(!this.field && this.check<=0 && G.world.hours()>=7 && G.world.hours()<21){
-      this.field=this.pitch(f);
-      if(this.field){const {x,z}=this.field;this.team=Array.from({length:6},(_,k)=>actor('football-'+k,k%2?0xb44b39:0x315d90,x+(k%3-1)*5,G.tiles.terrain(x,z)||0,z+(k<3?-3:3)));this.ball.visible=true;this.play=0;this.touch=0;this.score=[0,0];}
+      const cand=this.pitch(f);
+      if(cand){
+        const {x,z}=cand, y=G.tiles.terrain(x,z)||0, d=Math.hypot(x-f.x,z-f.z);
+        if(d>=55 || !G.camInfo?.visible?.(x,y+1,z,12)){
+          this.field=cand;
+          this.team=Array.from({length:6},(_,k)=>actor('football-'+k,k%2?0xb44b39:0x315d90,x+(k%3-1)*5,y,z+(k<3?-3:3)));
+          this.ball.visible=true;this.play=0;this.touch=0;this.score=[0,0];
+        }
+      }
     }
     if(!this.field)return;
     this.play+=dt;const phase=Math.floor(this.play/2.8),u=this.play/2.8-phase;
@@ -83,9 +90,14 @@ export class Neighbourhood {
       if(G.parking.blocked(trip.x,trip.z)){v.errand=null;continue;}
       v.parked=true;v.v=0;v.x=trip.x;v.z=trip.z;v.y=G.tiles.ground(v.x,v.z)??v.y;v.heading=trip.heading;
       const w=net.nearest(v.x,v.z,30,e=>net.walkable(e));
-      if(w){const p=actor('p'+G.peds.nextId++,0x515868,w.x,v.y,w.z);
-        Object.assign(p,{h:w.e*2,s:w.s,sideSign:w.side||1,lane:0,speed:1.35,alpha:1,mode:'walk'});
-        p[trip.site.kind+'Site']=trip.site;G.peds.list.push(p);G.peds.planDay(p);
+      if(w){
+        const p=actor('p'+G.peds.nextId++,0x515868,w.x,v.y,w.z);
+        Object.assign(p,{h:w.e*2,s:w.s,sideSign:w.side>=0?1:-1,lane:0,lat01:0.45,speed:1.35,alpha:0,mode:'walk'});
+        const [px,pz,dx,dz]=G.peds.pos(p), gy=G.tiles.ground(px,pz)??v.y;
+        if(G.peds.spawnSafe(px,gy,pz,G.focus,G.camInfo,false)){
+          p.x=px;p.z=pz;p.y=gy;p.heading=Math.atan2(dz,dx);
+          p[trip.site.kind+'Site']=trip.site;G.peds.list.push(p);G.peds.planDay(p);
+        }
       }
     }
     if(this.commuteAfter>this.elapsed)return;

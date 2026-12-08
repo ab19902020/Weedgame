@@ -11,13 +11,13 @@ import { transmittance, inscatter } from './atmosphere.js';
 // cover: fraction of sky clouded; base/thick: cloud layer (m above the street); type: 0 stratus sheet ..
 // 1 heaped cumulus; cirrus: high ice cloud; haze: aerosol (Mie) multiplier; dens: cloud extinction scale
 export const STATES = {
-  clear: { cover: 0.14, rain: 0, fog: 0.00045, wind: 3, dark: 0, base: 1350, thick: 900, type: 1, cirrus: 0.4, haze: 1.8, dens: 0.8 },
-  broken: { cover: 0.47, rain: 0, fog: 0.0006, wind: 5, dark: 0, base: 1100, thick: 1600, type: 0.92, cirrus: 0.2, haze: 2.4, dens: 1 },
-  overcast: { cover: 0.94, rain: 0, fog: 0.0009, wind: 6, dark: 0.15, base: 750, thick: 1100, type: 0.35, cirrus: 0, haze: 3.5, dens: 1.1 },
-  drizzle: { cover: 0.97, rain: 0.22, fog: 0.0015, wind: 5, dark: 0.35, base: 450, thick: 1300, type: 0.18, cirrus: 0, haze: 5, dens: 1.3 },
-  rain: { cover: 1.0, rain: 1.0, fog: 0.0024, wind: 9, dark: 0.85, base: 380, thick: 2600, type: 0.12, cirrus: 0, haze: 6, dens: 1.7 },
-  mist: { cover: 0.75, rain: 0, fog: 0.0075, wind: 1, dark: 0.1, base: 300, thick: 520, type: 0.12, cirrus: 0.1, haze: 9, dens: 0.9 },
-  clearing: { cover: 0.34, rain: 0, fog: 0.0008, wind: 7, dark: 0, base: 1000, thick: 2300, type: 1, cirrus: 0.28, haze: 1.3, dens: 1 },
+  clear: { cover: 0.12, rain: 0, fog: 0.00028, wind: 3, dark: 0, base: 1450, thick: 850, type: 1, cirrus: 0.32, haze: 1.15, dens: 0.72 },
+  broken: { cover: 0.36, rain: 0, fog: 0.00042, wind: 5, dark: 0, base: 1200, thick: 1500, type: 0.92, cirrus: 0.2, haze: 1.65, dens: 0.92 },
+  overcast: { cover: 0.88, rain: 0, fog: 0.00075, wind: 6, dark: 0.1, base: 820, thick: 1050, type: 0.38, cirrus: 0, haze: 2.8, dens: 1.05 },
+  drizzle: { cover: 0.95, rain: 0.22, fog: 0.0014, wind: 5, dark: 0.3, base: 480, thick: 1250, type: 0.18, cirrus: 0, haze: 4.5, dens: 1.25 },
+  rain: { cover: 1.0, rain: 1.0, fog: 0.0022, wind: 9, dark: 0.78, base: 400, thick: 2500, type: 0.12, cirrus: 0, haze: 5.5, dens: 1.65 },
+  mist: { cover: 0.7, rain: 0, fog: 0.007, wind: 1, dark: 0.08, base: 320, thick: 500, type: 0.12, cirrus: 0.1, haze: 8.5, dens: 0.88 },
+  clearing: { cover: 0.28, rain: 0, fog: 0.0005, wind: 7, dark: 0, base: 1100, thick: 2100, type: 1, cirrus: 0.25, haze: 1.05, dens: 0.92 },
   // a thunderstorm: towering, near-black cumulonimbus, a downpour, gusts and lightning (bolt: strikes a minute)
   storm: { cover: 1.0, rain: 1.0, fog: 0.003, wind: 13, dark: 1, base: 330, thick: 3400, type: 0.4, cirrus: 0, haze: 6.5, dens: 2.1, bolt: 1 },
   // snow: a low grey sky, flakes drifting on a light wind; it settles on everything that faces the sky
@@ -28,16 +28,16 @@ export const STATES = {
 // every state names every key, so the timeline blends between them (snow and lightning fade in and out too)
 for (const st of Object.values(STATES)) { st.snow ??= 0; st.bolt ??= 0; }
 const NEXT = {
-  clear: [['broken', 0.5], ['mist', 0.05], ['clear', 0.45]],
-  broken: [['clear', 0.45], ['overcast', 0.35], ['broken', 0.2]],
-  overcast: [['drizzle', 0.36], ['broken', 0.42], ['mist', 0.16], ['snow', 0.06]],
+  clear: [['broken', 0.44], ['mist', 0.06], ['clear', 0.50]],
+  broken: [['clear', 0.48], ['overcast', 0.34], ['broken', 0.18]],
+  overcast: [['drizzle', 0.35], ['broken', 0.43], ['mist', 0.15], ['snow', 0.07]],
   drizzle: [['rain', 0.55], ['overcast', 0.45]],
-  rain: [['drizzle', 0.42], ['clearing', 0.4], ['storm', 0.18]],
+  rain: [['drizzle', 0.38], ['clearing', 0.42], ['storm', 0.20]],
   storm: [['rain', 0.55], ['clearing', 0.45]],
   snow: [['overcast', 0.55], ['clearing', 0.3], ['snow', 0.15]],
-  mist: [['overcast', 0.4], ['clear', 0.42], ['fog', 0.18]],
+  mist: [['overcast', 0.38], ['clear', 0.42], ['fog', 0.20]],
   fog: [['mist', 0.6], ['clearing', 0.4]],
-  clearing: [['broken', 0.6], ['clear', 0.4]],
+  clearing: [['clear', 0.52], ['broken', 0.48]],
 };
 const BLEND = 25 * 60; // game seconds to blend between states
 
@@ -45,14 +45,14 @@ function rnd(seed) { let s = seed >>> 0 || 1; s = Math.imul(s ^ (s >>> 15), 2246
 
 export class World {
   constructor(saved) {
-    // The sandbox runs in an English summer (long days, trees in leaf): mid-June, mid-morning
+    // The sandbox starts in a bright, vibrant coastal summer morning (mid-June, 11:00, clear sky)
     const now = new Date();
-    const start = new Date(now.getFullYear(), 5, 15, 10, 30).getTime() / 1000;
+    const start = new Date(now.getFullYear(), 5, 15, 11, 0).getTime() / 1000;
     this.s = Object.assign({
       t: start,            // game time (unix seconds)
       scale: 30,           // game seconds per real second
       seed: (Math.random() * 1e9) | 0,
-      seg: { i: 0, start: start, len: 70 * 60, state: 'broken', prev: 'clear' },
+      seg: { i: 0, start: start, len: 80 * 60, state: 'clear', prev: 'clear' },
       wet: 0, puddle: 0, snowCover: 0, cloudOff: [0, 0], windDir: 0.6, forced: null, season: 1,
     }, saved || {});
     this.s.snowCover ??= 0;
@@ -63,7 +63,7 @@ export class World {
       const d = new Date(this.s.t * 1000), m = new Date(d.getFullYear(), 5, 15, d.getHours(), d.getMinutes(), d.getSeconds()).getTime() / 1000;
       const shift = m - this.s.t; this.s.t += shift; this.s.seg.start += shift; this.s.season = 1;
     }
-    this.cur = { ...STATES.broken };
+    this.cur = { ...STATES.clear };
     this.sun = new THREE.Vector3(); this.moon = new THREE.Vector3();
     this.update(0);
   }
@@ -230,7 +230,7 @@ export class World {
     const w = this.cur, el = this.sunEl;
     const day = smooth(-0.1, 0.12, Math.sin(el));         // 0 night .. 1 day
     this._skyT = (this._skyT ?? 0) - realDt;
-    if (this._skyT <= 0 || !this._sky) { this._skyT = 0.2; this._sky = this.skyLight(w); }
+    if (this._skyT <= 0 || !this._sky) { this._skyT = 0.5; this._sky = this.skyLight(w); }   // (v0.99: twice a second, was five times: the sky's light moves slowly)
     const S = this._sky, cover = w.cover, ov = cover * cover;
     U.sunTrue.value.copy(this.sun);
     U.moonDir.value.copy(this.moon);
@@ -245,13 +245,13 @@ export class World {
     U.sunCol.value.setRGB(S.T[0] / 0.87, S.T[1] / 0.87, S.T[2] / 0.87).multiplyScalar(day * sunUp + (1 - day) * 0.0);
     // zenith / horizon / fog: the clear sky, greyed and dimmed under cloud as the deck closes in
     const grey = S.lum(S.skyAmb) * 1.05 * (1 - w.dark * 0.5);
-    const zen = new THREE.Color(S.zen[0], S.zen[1], S.zen[2]).lerp(new THREE.Color(grey * 0.94, grey * 0.97, grey), ov * 0.95);
-    const hor = new THREE.Color(S.hor[0], S.hor[1], S.hor[2]).lerp(new THREE.Color(grey * 1.08, grey * 1.1, grey * 1.12), ov * 0.9);
+    const zen = _zen.setRGB(S.zen[0], S.zen[1], S.zen[2]).lerp(_c1.setRGB(grey * 0.94, grey * 0.97, grey), ov * 0.95);
+    const hor = _hor.setRGB(S.hor[0], S.hor[1], S.hor[2]).lerp(_c1.setRGB(grey * 1.08, grey * 1.1, grey * 1.12), ov * 0.9);
     U.zenith.value.copy(zen); U.horizon.value.copy(hor);
     const murk = Math.min(1, w.rain * 0.5 + (w.fog > 0.004 ? 0.5 : 0));
-    U.fogCol.value.copy(hor.clone().lerp(new THREE.Color(0.5, 0.52, 0.55).multiplyScalar(Math.max(0.02, grey * 0.9)), murk));
+    U.fogCol.value.copy(hor).lerp(_c1.setRGB(0.5, 0.52, 0.55).multiplyScalar(Math.max(0.02, grey * 0.9)), murk);
     // falling snow lifts the murk towards white (it scatters what light there is); a flash lights it up
-    if (w.snow > 0.01) U.fogCol.value.lerp(new THREE.Color(0.86, 0.88, 0.92).multiplyScalar(Math.max(0.03, grey * 1.15)), w.snow * 0.6);
+    if (w.snow > 0.01) U.fogCol.value.lerp(_c1.setRGB(0.86, 0.88, 0.92).multiplyScalar(Math.max(0.03, grey * 1.15)), w.snow * 0.6);
     if (this.flash > 0.001) U.fogCol.value.addScalar(this.flash * (1 - day * 0.65) * 0.06);
     U.fogDensity.value = w.fog;
     U.cover.value = cover; U.cloudDark.value = w.dark; U.rain.value = w.rain;
@@ -289,5 +289,6 @@ export class World {
     this.skyIntensity = 0.06 + day * (0.9 - w.dark * 0.25);
   }
 }
+const _zen = new THREE.Color(), _hor = new THREE.Color(), _c1 = new THREE.Color();   // (scratch: no new colours each frame)
 const SKY_E = 20;   // sky calibration: noon zenith ~0.3, matching the scene's sunlight and exposure
 function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }

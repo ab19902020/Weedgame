@@ -29,8 +29,8 @@ function geos() {
   const beam = new THREE.CylinderGeometry(0.55, 0.85, 1, 20, 1, true); beam.translate(0, 0.5, 0);
   const ring = new THREE.PlaneGeometry(1, 1); ring.rotateX(-Math.PI / 2);
   // unit-radius arch geometries shared across every gate (scaled by road half-width in RaceGate.set, zero mid-race mesh rebuilds)
-  const archCore = new THREE.TorusGeometry(1, 0.048, 8, 48, Math.PI); archCore.rotateY(Math.PI / 2);
-  const archLight = new THREE.TorusGeometry(1, 0.026, 8, 48, Math.PI); archLight.rotateY(Math.PI / 2);
+  const archCore = new THREE.TorusGeometry(1, 0.085, 10, 48, Math.PI); archCore.rotateY(Math.PI / 2);
+  const archLight = new THREE.TorusGeometry(1, 0.05, 8, 48, Math.PI); archLight.rotateY(Math.PI / 2);
   return (GEO = { flag, banner, strip, pole, base, pool, beam, ring, archCore, archLight });
 }
 // the ripple, and how the folds catch the light
@@ -169,7 +169,7 @@ export class RaceGate {
     // the arch: pre-allocated shared unit-radius geometries scaled by road width (zero geometry allocation mid-race)
     this.arch = new THREE.Group(); this.group.add(this.arch);
     const core = new THREE.Mesh(G.archCore, M.archCore); core.renderOrder = 5; this.arch.add(core);
-    this.archLights = [0.048, -0.048].map(x => { const o = new THREE.Mesh(G.archLight, M.archNext); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; });
+    this.archLights = [0.085, -0.085].map(x => { const o = new THREE.Mesh(G.archLight, M.archNext); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; });
     this.num = new THREE.Sprite(new THREE.SpriteMaterial({ map: numTex(1), transparent: true, depthWrite: false, fog: false })); this.num.renderOrder = 6; this.group.add(this.num);
     this.strip = new THREE.Mesh(G.strip, M.strip); this.strip.renderOrder = 3; this.group.add(this.strip);
     this.chqMat = chequerStrip(10);

@@ -11,7 +11,9 @@ export const U = {
   horizon: uniform(new THREE.Color(0.7, 0.78, 0.86)),
   fogCol: uniform(new THREE.Color(0.7, 0.75, 0.8)),
   fogDensity: uniform(0.0012),
+  fogBase: uniform(0),          // (v0.91) the ground level the haze sits on (droneSky.js): it thins with height above it
   night: uniform(0),           // 0 day .. 1 full night (street lights on)
+  deK: uniform(0), foK: uniform(0), spKick: uniform(0),   // (v0.90) Dead Eye / Focus Drive screen grade 0..1, and the punch as one starts (specialAbility.js, post.js)
   wet: uniform(0),             // surface wetness 0..1
   puddle: uniform(0),          // puddle fill 0..1
   rain: uniform(0),            // current rain intensity 0..1
@@ -24,14 +26,30 @@ export const U = {
   cloudOff: uniform(new THREE.Vector2(0, 0)), // wind-advected offset (m)
   wind: uniform(new THREE.Vector2(3, 1)),
   wake: uniform(new THREE.Vector3(0, 0, 0)),   // ripples spreading from a swimmer or a car in water: x, z, strength
+  // (v1.6.2) the camera under the water (underwater.js): on 0 / 1, the water's colour, how thick it is, and its top
+  uw: uniform(0), uwCol: uniform(new THREE.Color(0.03, 0.2, 0.22)), uwDen: uniform(0.045), uwTop: uniform(12),
   t: uniform(0),               // seconds (animation)
   // the building you're inside (interiors.js): its footprint (origin, axes, width x depth) and floor height. The
   // world's terrain and the like are cut away within it, so a hillside or a garden wall can't show indoors
   inO: uniform(new THREE.Vector2(0, 0)), inX: uniform(new THREE.Vector2(1, 0)), inY: uniform(new THREE.Vector2(0, 1)),
   inWD: uniform(new THREE.Vector3(0, 0, 0)), inOn: uniform(0),
+  // (v1.6.8) Sonning House's grounds (sonning.js): the map's own ground, paths and the like are cut away inside its
+  // fence and its apron (two rectangles, x0 z0 x1 z1 each), where the estate's lawns, drive and terraces are
+  esA: uniform(new THREE.Vector4(0, 0, 0, 0)), esB: uniform(new THREE.Vector4(0, 0, 0, 0)), esOn: uniform(0),
   // up to two enterable buildings you're stood near outside (interiors.js showcase): their real rooms show through their
   // ground-floor windows, whose panes are cut out of the outside wall there (shWD: width, depth, floor height, ceiling)
   shO0: uniform(new THREE.Vector2(0, 0)), shX0: uniform(new THREE.Vector2(1, 0)), shY0: uniform(new THREE.Vector2(0, 1)), shWD0: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn0: uniform(0),
+  // (v1.2) holes cars have knocked through walls, the four nearest the camera (buildingDamage.js): A (x, y, z of the foot of
+  // the hole's middle on the wall, half width), B (outward normal x z, height, seed), C (doorway along, half width,
+  // height, through)
+  bdA: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, -1e5, 0, 0))), bdB: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, 1, 0, 0))),
+  bdC: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(0, 0, 0, 0))), bdN: uniform(0),
+  // (v1.2.3) the burning building nearest the camera (buildingDamage.js BuildingFire): its middle x z, its reach, how
+  // charred (soot over it), and how hot (its windows glow)
+  bFire: uniform(new THREE.Vector4(0, -1e5, 0, 0)), bFireHeat: uniform(0),
+  // (v1.5.5) buildings flattened by a crashing aircraft (wreckage.js), the two nearest the camera: A (middle x z, its
+  // axis cos sin), B (half length, half width, the top, on). Everything of the building inside is cut away
+  rzA: [0, 1].map(() => uniform(new THREE.Vector4(0, -1e5, 1, 0))), rzB: [0, 1].map(() => uniform(new THREE.Vector4(0, 0, 0, 0))),
   shO1: uniform(new THREE.Vector2(0, 0)), shX1: uniform(new THREE.Vector2(1, 0)), shY1: uniform(new THREE.Vector2(0, 1)), shWD1: uniform(new THREE.Vector4(0, 0, 0, 0)), shOn1: uniform(0),
   moonDir: uniform(new THREE.Vector3(-0.3, 0.5, -0.2)),
   coverOrigin: uniform(new THREE.Vector2(0, 0)), // rain shelter raster origin (world xz of texel 0)
@@ -73,9 +91,19 @@ export const U = {
   hlP0: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP1: uniform(new THREE.Vector4(0, -1000, 0, 0.6)), hlP2: uniform(new THREE.Vector4(0, -1000, 0, 0.6)),
   hlF0: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF1: uniform(new THREE.Vector4(1, 0, 0, 0)), hlF2: uniform(new THREE.Vector4(1, 0, 0, 0)),
   hlC0: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC1: uniform(new THREE.Vector4(0, 0, 0, 50)), hlC2: uniform(new THREE.Vector4(0, 0, 0, 50)),
+  // ---- underglow neon (vehicles.js): the two nearest cars with neon light the ground under and round them, whatever
+  // it is (road, kerb, pavement, a bump), and their own sills (materials.js lightPool). ngP: centre xyz, heading; ngS:
+  // the oval's half length and half width (m); ngC: colour times intensity. ngN: how many
+  ngN: uniform(0),
+  ngP0: uniform(new THREE.Vector4(0, -1000, 0, 0)), ngP1: uniform(new THREE.Vector4(0, -1000, 0, 0)),
+  ngS0: uniform(new THREE.Vector4(3, 1.8, 0, 0)), ngS1: uniform(new THREE.Vector4(3, 1.8, 0, 0)),
+  ngC0: uniform(new THREE.Vector4(0, 0, 0, 0)), ngC1: uniform(new THREE.Vector4(0, 0, 0, 0)),
+  // active count of wet ground reflection lights (0 when dry/daytime so road/water shaders skip the loop completely)
+  wetLightN: uniform(0),
 };
 export const NF = 4;   // firelights
 export const NH = 3;   // headlight pairs
+export const NG = 2;   // neon underglow lights
 // nearby point lights for wet reflections: xyz + intensity, rgb + radius
 export const NL = 16;
 export const lightPos = uniformArray(new Array(NL).fill(0).map(() => new THREE.Vector4(0, -1000, 0, 0)), 'vec4');
@@ -139,6 +167,11 @@ export const COVER_N = 256;
 export const coverData = new Float32Array(COVER_N * COVER_N).fill(-1000);
 export const coverTex = new THREE.DataTexture(coverData, COVER_N, COVER_N, THREE.RedFormat, THREE.FloatType);
 coverTex.magFilter = coverTex.minFilter = THREE.NearestFilter; coverTex.needsUpdate = true;
+// (v1.0) contact AO baked from the shelter raster (contactAO.js): same window, 255 = open sky; filtered (8-bit, so
+// every GPU can filter it) for a smooth falloff
+export const aoData = new Uint8Array(COVER_N * COVER_N).fill(255);
+export const aoTex = new THREE.DataTexture(aoData, COVER_N, COVER_N, THREE.RedFormat, THREE.UnsignedByteType);
+aoTex.magFilter = aoTex.minFilter = THREE.LinearFilter; aoTex.needsUpdate = true;
 // Night light map (lamp pools / shop light), 1.5 m texels, 384 m window
 export const LIGHT_N = 256, LIGHT_RES = 1.5;
 export const lightData = new Uint8Array(LIGHT_N * LIGHT_N * 4);

@@ -9,6 +9,7 @@ import { People } from './characters.js';
 import { mulberry, lerpAngle } from './traffic.js';
 import { F_DRIVE } from './network.js';
 import { WalkGraph } from './walkgraph.js';
+import { COASTAL_SITES } from './island.js';
 
 // Hourly footfall profiles (0..1, index = hour). Town centres peak on Saturday afternoons; residential
 // streets are near-empty at dawn and busiest around the school run and early evening. Simulated, not counted.
@@ -41,6 +42,12 @@ export function coreAt(x, z) { let k = 0; for (const [cx, cz, r] of CORES) k = M
 // how many of the people the place, hour and preset call for are out: half (v0.61, asked for: the streets were too busy)
 export const CROWD = 0.5;
 
+const byX = (a, b) => a.x - b.x;
+// (v1.4.8) every field a person in the street picks up as they go, there from the start (undefined, as before): a
+// person given them one at a time, in whatever order their day went, was a different kind of object to the JS engine
+// from the next, and the code that walks, draws and hurts them slowed down for it
+const PED_FIELDS = ["x", "z", "y", "lastStepX", "lastStepZ", "gaitSpeed", "gaitPhase", "goal", "reactT", "reactPose", "reactHeading", "door", "activity", "gone", "dayPath", "brace", "stopIdx", "planAfter", "fall", "partner", "leader", "impact", "fallT", "corner", "nextH", "latT", "doorWalkT", "sceneT", "react", "park", "umb", "timer", "thenFlee", "scenePose", "phoneT", "hp", "bus", "wound", "sceneZ", "sceneX", "rig", "plat", "panicked", "medicFall", "fleeSp", "fled", "doorT", "deadT", "dead", "crossT", "crossProg", "crossCool", "boardT", "boardDelay", "awayFrom", "sheltered", "shelterUntil", "outT", "latAt", "job", "hurryUntil", "fleeTurn", "cross", "cdz", "cdx", "callAfter", "briskUntil", "boardTo", "boardSide", "boardId", "awaySince", "speedNow", "pose", "_rk", "_busChk", "kerbT"];
+const shapePed = p => { for (const k of PED_FIELDS) if (!(k in p)) p[k] = undefined; return p; };
 export class Peds {
   constructor(G) {
     this.G = G; this.net = G.net; this.list = []; this.nextId = 1;
@@ -111,18 +118,85 @@ export class Peds {
   }
   // could you see this person now: in view, and near enough to be drawn (people further off than the preset's
   // draw distance for people aren't drawn at all, so taking them away can't be seen)
-  seen(p, focus) { return Math.hypot(p.x - focus.x, p.z - focus.z) < (this.G.budget?.peopleDist || 170) + 10 && this.info.visible(p.x, p.y + 1, p.z, 1); }
+  seen(p, focus) { return Math.hypot(p.x - focus.x, p.z - focus.z) < (this.G.budget?.peopleDist || 170) + 14 && this.info.visible(p.x, p.y + 1, p.z, 2.0); }
   side(e) { return this.net.walkCls.has(this.net.cls[e]) ? 0 : 1; }
   get _pedCls() { return this.__pc ?? (this.__pc = this.net.classes.indexOf('pedestrian')); }
-  // how far from the street's centre line someone walks: anywhere across the pavement (2 m, 2.6 m beside an A or
-  // B road, as the world build draws them) or across a footway's or pedestrian street's own width, at p.lat01
-  // (0 the kerb side or one edge .. 1 the wall side or the other), which drifts as they go
+  // true when (x, z) lies on a drivable carriageway (landcover === 1)
+  isRoad(x, z) { return this.G.tiles?.landcover?.(x, z) === 1; }
+  // geometric + landcover carriageway check so NPCs never spawn on road centrelines or wide junction mouths even before tile landcover decodes
+  onCarriageway(x, z) {
+    if (this.isRoad(x, z)) return true;
+    const hit = this.net.nearest(x, z, 10, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
+    return !!(hit && hit.d < this.net.width[hit.e] * 0.5 + 0.22);
+  }
+  // true when (x, z) is carriageway (1) or water (4)
+  isBlockedGround(x, z) { const c = this.G.tiles?.landcover?.(x, z); return c === 1 || c === 4; }
+  // the way out of the road from (x, z): the unit normal off the nearest drivable link, towards its nearer side
+  kerbOut(x, z, sideSign = 1) {
+    const net = this.net, hit = net.nearest(x, z, 18, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
+    if (!hit) return null;
+    const vx = x - hit.x, vz = z - hit.z, d = Math.hypot(vx, vz);
+    return d > 0.05 ? { nx: vx / d, nz: vz / d, hit, d } : { nx: hit.dz * (sideSign || 1), nz: -hit.dx * (sideSign || 1), hit, d };
+  }
+  // Gently pull any normal walking/idle pedestrian who strayed onto carriageway asphalt back onto the pavement kerb
+  keepOffRoad(p) {
+    if (!this.onCarriageway(p.x, p.z)) return false;
+    const net = this.net;
+    const hit = net.nearest(p.x, p.z, 18, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
+    if (!hit) return false;
+    const minOff = net.width[hit.e] * 0.5 + 0.72;
+    const vx = p.x - hit.x, vz = p.z - hit.z;
+    const d = Math.hypot(vx, vz);
+    let nx, nz;
+    if (d > 0.05) { nx = vx / d; nz = vz / d; }
+    else { nx = hit.dz * (p.sideSign || 1); nz = -hit.dx * (p.sideSign || 1); }
+    // (v1.6.4) the near kerb walled off (a building, a railing's ground, water): the far one, then a little further
+    // out on either: before, nothing was found and they stood in the road for good
+    let tx = hit.x + nx * minOff, tz = hit.z + nz * minOff;
+    const ok = (x, z) => !this.G.tiles?.insideBuilding?.(x, z) && !this.isBlockedGround(x, z);
+    if (!ok(tx, tz)) {
+      const alt = [[1, 0.8], [-1, 0], [-1, 0.8], [1, 1.8], [-1, 1.8]].find(([sg, ex]) => ok(hit.x + nx * sg * (minOff + ex), hit.z + nz * sg * (minOff + ex)));
+      if (alt) { tx = hit.x + nx * alt[0] * (minOff + alt[1]); tz = hit.z + nz * alt[0] * (minOff + alt[1]); }
+    }
+    if (ok(tx, tz)) {
+      // (v1.2.9) a step towards the kerb, not a jump to it: put straight there, someone a metre out was snapped a
+      // metre sideways, and the walk (easing back to its line) took them out again, so they jittered at the kerb
+      const mx = tx - p.x, mz = tz - p.z, md = Math.hypot(mx, mz), k = md > 0.22 ? 0.22 / md : 1;
+      p.x += mx * k; p.z += mz * k;
+      p.lat01 = Math.max(p.lat01 ?? 0.5, 0.58);
+      p.latT = Math.max(p.latT ?? p.lat01, 0.58);
+      return true;
+    }
+    return false;
+  }
+  // Spawn-safety guard: never pop NPCs into view, inside the speed-scaled safety bubble, in the forward camera cone, or on a road/water
+  spawnSafe(x, y, z, focus, info, allowVisibleStartup = false) {
+    if (this.isBlockedGround(x, z) || this.onCarriageway(x, z)) return false;
+    if (this.G.tiles?.insideBuilding?.(x, z)) return false;
+    const dx = x - focus.x, dz = z - focus.z, d = Math.hypot(dx, dz);
+    if (d > R) return false;
+    if (!allowVisibleStartup) {
+      const sp = info?.speed ?? Math.hypot(info?.vx || 0, info?.vz || 0);
+      const minDist = Math.max(38, sp * 2.5);
+      if (d < minDist) return false;
+      if (info && (info.fx || info.fz)) {
+        const camDot = (dx * info.fx + dz * info.fz) / Math.max(1, d);
+        if (camDot > 0.42 && d < Math.max(96, sp * 4.4)) return false;
+      }
+      if (info?.visible && info.visible(x, y + 1, z, 2.5) && d < (this.G.budget?.peopleDist || 170) + 18) return false;
+    } else if (d < 32) {
+      return false;
+    }
+    return true;
+  }
+  // how far from the street's centre line someone walks: comfortably back from the kerb on pavements
+  // (0.48 m kerb margin keeps shoulders/feet strictly off the tarmac while still spreading naturally across the pavement)
   latOff(p, e) {
     const net = this.net, f = p.lat01 ?? (p.lane + 0.5);
-    if (this.side(e)) return net.width[e] / 2 + 0.35 + f * (this.paveW(e) - 0.7);
+    if (this.side(e)) return net.width[e] / 2 + 0.42 + f * Math.max(0.5, this.paveW(e) - 0.74);
     return (f - 0.5) * Math.max(0.3, net.width[e] - 0.9);
   }
-  latSpan(e) { return this.side(e) ? this.paveW(e) - 0.7 : Math.max(0.3, this.net.width[e] - 0.9); }
+  latSpan(e) { return this.side(e) ? Math.max(0.5, this.paveW(e) - 0.74) : Math.max(0.3, this.net.width[e] - 0.9); }
   paveW(e) { const W = this._pw ||= this.net.classes.map(c => /^(primary|secondary|trunk)$/.test(c) ? 2.6 : 2.0); return W[this.net.cls[e]]; }
   // a walking pace: most 1.15-1.55 m/s, some slower (the elderly, a stroll), some brisk
   walkSpeed() { const r = this.rand(); return r < 0.1 ? 0.85 + this.rand() * 0.2 : r < 0.88 ? 1.15 + this.rand() * 0.4 : 1.55 + this.rand() * 0.3; }
@@ -134,11 +208,9 @@ export class Peds {
     const o = this._pa ||= [0, 0, 0, 0]; o[0] = t[0] + ox; o[1] = t[2] + oz; o[2] = t[3]; o[3] = t[4];
     return o;
   }
-  spawn(focus, info, near) {
+  spawn(focus, info, startup = false) {
     const edges = this._edges; if (!edges || !edges.length) return;
     const net = this.net;
-    // (of two streets picked at random, the nearer: people come out where you'll see them, not spread thin to the
-    // edge of the circle)
     const e1 = edges[Math.floor(this.rand() * edges.length)], e2 = edges[Math.floor(this.rand() * edges.length)];
     const dE = e => { const a = net.ea[e], N = net.nodes; return Math.hypot(N[a * 3] - focus.x, N[a * 3 + 2] - focus.z); };
     const e = dE(e1) <= dE(e2) ? e1 : e2;
@@ -147,35 +219,52 @@ export class Peds {
     const s = this.rand() * net.len[e];
     const p = { id: 'p' + this.nextId++, h, s, sideSign: this.rand() < 0.5 ? 1 : -1, lane: this.rand() * 0.8 - 0.4, lat01: 0.1 + this.rand() * 0.8, look: People.randomLook(this.rand),
       speed: this.walkSpeed(), mode: 'walk', t: 0, phase: this.rand() * 6, heading: 0, y: 0, visible: true, alpha: 0 };
+    shapePed(p);
     if (!net.pav[e] && !net.walkCls.has(net.cls[e])) return;
     const [x, z, dx, dz] = this.pos(p);
-    if (Math.hypot(x - focus.x, z - focus.z) > R) return;
-    if (!near && info.visible(x, 1, z, 1.5) && Math.hypot(x - focus.x, z - focus.z) < (this.G.budget?.peopleDist || 170) + 10) return;   // (not where you'd see them appear)
-    if (this.G.tiles.insideBuilding(x, z)) return;
+    const gy = this.G.tiles.ground(x, z); if (gy == null) return;
+    if (!this.spawnSafe(x, gy, z, focus, info, startup)) return;
     p.x = x; p.z = z; p.lastStepX = x; p.lastStepZ = z;
     p.heading = Math.atan2(dz, dx);
     p.gaitSpeed = p.speed; p.gaitPhase = p.phase;
-    const gy = this.G.tiles.ground(x, z); if (gy == null) return;
     p.y = gy;
     this.list.push(p);
     // in a park, some are already out on the grass (or on a bench)
     if (net.walkCls.has(net.cls[e]) && this._parkEdges?.includes(e) && this.rand() < 0.45) { p.activity = this.rand() < 0.15 ? 'Out for a run' : 'In the park'; this.startPark(p); return p; }
-    // routines: some go to the bus stop, some chat, some walk in pairs
+    // purposeful routines: pairs walking together, brief pavement conversations, or immediate real destinations
     const r = this.rand();
-    if (r > 0.86) this.toDoor(p);
-    if (r < 0.12) this.toBusStop(p);
-    else if (r < 0.2 && this.list.length < 260) {
+    if (r < 0.08 && this.list.length < 260) {
+      this.planDay(p);
       const q = { ...p, id: 'p' + this.nextId++, look: People.randomLook(this.rand), lane: p.lane + 0.5, leader: p, phase: p.phase + 1 };
       this.list.push(q);
-    } else if (r < 0.27) { p.mode = 'talk'; p.timer = 15 + this.rand() * 40; const q = { ...p, id: 'p' + this.nextId++, look: People.randomLook(this.rand), mode: 'talk', partner: p, timer: p.timer }; q.x += Math.cos(p.heading) * 1.1; this.list.push(q); p.partner = q; }
+    } else if (r < 0.14) {
+      const qx = p.x + Math.cos(p.heading) * 1.05, qz = p.z + Math.sin(p.heading) * 1.05;
+      if (!this.isBlockedGround(qx, qz) && !this.G.tiles.insideBuilding(qx, qz)) {
+        p.mode = 'talk'; p.timer = 12 + this.rand() * 24; p.activity = 'Chatting with a friend';
+        const q = { ...p, id: 'p' + this.nextId++, look: People.randomLook(this.rand), mode: 'talk', partner: p, timer: p.timer, x: qx, z: qz };
+        this.list.push(q); p.partner = q;
+      } else {
+        this.planDay(p);
+      }
+    } else {
+      this.planDay(p);
+      if (!p.goal) this.toDoor(p);
+    }
     return p;
   }
   toBusStop(p) {
     const stops = this.G.net.busStops;
-    let best = -1, bd = 160;
-    for (let i = 0; i < stops.length; i++) { if(!this.G.transit?.services.has(i))continue; const d = Math.hypot(stops[i][0] - p.x, stops[i][1] - p.z); if (d < bd) { bd = d; best = i; } }
+    const transitSvc = this.G.transit?.services, busSvc = this.G.buses?.servedStops;
+    let best = -1, bd = 280;
+    for (let i = 0; i < stops.length; i++) {
+      if (!(transitSvc?.has(i) || busSvc?.has(i))) continue;
+      if ((this.queues?.get(i)?.length || 0) >= 7) continue;
+      const d = Math.hypot(stops[i][0] - p.x, stops[i][1] - p.z);
+      if (d < bd) { bd = d; best = i; }
+    }
     if (best < 0) return;
-    if (!this.routeTo(p, stops[best][0], stops[best][1], { kind: 'stop', i: best }, 40)) p.goal = { kind: 'stop', i: best, x: stops[best][0], z: stops[best][1] };
+    if (!this.routeTo(p, stops[best][0], stops[best][1], { kind: 'stop', i: best }, 45)) p.goal = { kind: 'stop', i: best, x: stops[best][0], z: stops[best][1] };
+    p.activity = 'Catching a bus';
   }
   // a walking route from where p is to the pavement nearest (x, z): p.dayPath, and p.goal there
   routeTo(p, x, z, goal, snapR = 65) {
@@ -233,6 +322,7 @@ export class Peds {
   adopt(a) {
     const p = { id: 'p' + this.nextId++, h: 0, s: 0, sideSign: 1, lane: 0, lat01: 0.5, look: a.look, speed: this.walkSpeed(), mode: 'walk', t: 0, phase: a.phase || 0,
       heading: a.heading || 0, x: a.x, y: a.y, z: a.z, visible: true, alpha: 1 };
+    shapePed(p);
     this.list.push(p); this.reattach(p);
     return p;
   }
@@ -304,8 +394,13 @@ export class Peds {
     if (p.awayFrom) { const ax = p.x - p.awayFrom.x, az = p.z - p.awayFrom.z; fwd = ax * hit.dx + az * hit.dz >= 0; }
     else fwd = this.rand() < 0.5;
     p.h = hit.e * 2 + (fwd ? 0 : 1); p.s = fwd ? hit.s : net.len[hit.e] - hit.s;
-    p.sideSign = (hit.side >= 0 ? 1 : -1) * (fwd ? 1 : -1); p.lat01 = 0.2 + this.rand() * 0.6; p.latT = p.lat01;
-    const [tx, tz] = this.pos(p); p.mode = 'fromDoor'; p.door = { x: tx, z: tz };
+    p.sideSign = (hit.side >= 0 ? 1 : -1) * (fwd ? 1 : -1); p.lat01 = 0.25 + this.rand() * 0.55; p.latT = p.lat01;
+    const [tx, tz] = this.pos(p);
+    if (Math.hypot(tx - p.x, tz - p.z) < 1.2 || this.isRoad((p.x + tx) * 0.5, (p.z + tz) * 0.5)) {
+      p.mode = 'walk'; p.door = null;
+    } else {
+      p.mode = 'fromDoor'; p.door = { x: tx, z: tz }; p.doorWalkT = 0;
+    }
     p.planAfter = p.t + 20 + this.rand() * 30; p.awayFrom = null;
   }
   update(dt, focus, info) {
@@ -321,15 +416,17 @@ export class Peds {
     }
     if (this.timer <= 0 && !this.hold) {   // (a race on: nobody about till it's over, racing.js)
       this.timer = 0.3;
-      const target = Math.round(CROWD * Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1)));
+      this.panicSpread();
+      const target = Math.round(CROWD * Math.min(G.budget?.people || 170, this.density(focus.x, focus.z, this.streets ?? 1)) * (this.raceScale ?? 1) * (this.loadScale ?? 1));   // (v1.7.4 loadScale: loadGov.js)   // (v1.4.3 raceScale: a race with a few people about, racing.js)
+      const startup = !!G.loading?.active && this.list.length < 18;
       for(const [id,p] of this.residents){
         if(this.list.length>=target)break;
-        if(Math.hypot(p.x-focus.x,p.z-focus.z)>R || this.G.tiles.terrain(p.x,p.z)==null || info.visible(p.x,p.y+1,p.z,1))continue;
+        if(this.G.tiles.terrain(p.x,p.z)==null || !this.spawnSafe(p.x, p.y, p.z, focus, info, false))continue;
         p.t+=Math.max(0,G.time-p.awaySince);p.planAfter=0;p.mode='walk';p.goal=null;
         this.list.push(p);this.residents.delete(id);
       }
       const tries = this.list.length < target * 0.6 ? 7 : 3;
-      if (this.list.length < target) for (let i = 0; i < tries; i++) { if (this.rand() < 0.18) this.spawnAtDoor(focus, info); else this.spawn(focus, info, this.list.length < target * 0.3); }
+      if (this.list.length < target) for (let i = 0; i < tries; i++) { if (this.rand() < 0.22) this.spawnAtDoor(focus, info); else this.spawn(focus, info, startup); }
       else this.thin(focus, info, this.list.length - Math.ceil(target * 1.1) - 3);
       for (let i = this.list.length - 1; i >= 0; i--) {
         const p = this.list[i];
@@ -344,22 +441,65 @@ export class Peds {
     }
     const rain = G.world.cur.rain;
     for (const p of this.list) {
+      // (v0.90) about a third of the people out walking are drawn up close by a rigged figure (riggedPeople.js), so
+      // the street near you walks, runs and sits with real animation; dressed from their own look (no citizen texture)
+      if (p._rk == null) { p._rk = 1; if (p.officer && !p.carried) p.rig = this.rand() < 0.5 ? 'officer' : 'officer2'; else if (p.look && !p.officer && !p.hiVis && !p.look.work && !p.carried && this.rand() < 0.35) { { const r = this.rand(); p.rig = p.look.female ? (r < 0.2 ? 'sophia' : r < 0.4 ? 'lace' : 'woman') : (r < 0.17 ? 'builder' : 'casual'); } p.look.citizen = null; } }
       p.lastStepX = p.x; p.lastStepZ = p.z;
       p.t += dt;
       if (p.alpha < 1) p.alpha = Math.min(1, p.alpha + dt);
       if (p.carried) continue;   // on a stretcher: the paramedics move them (emergency.js)
+      if (p.mode === 'inCar') { this.inCarStep(p, dt); continue; }   // (v0.90) still in the seat of a crashed car
       if (p.impact) { this.updateImpact(p, dt); continue; }
+      if (p.mode === 'fight' && p.fight) continue;   // (v0.91) squared up to Cal: brawl.js moves them
       // hurt and waiting for the ambulance (a crash, knocked down): lying on the ground until the paramedics come;
       // if none can, they get up again slowly in the end
       if (p.awaitingMedic) { p.pose = 'brace'; p.brace = 0.5; p.speedNow = 0; p.medicFall = true; p.fall = Math.min(0.999, (p.fall || 0) + dt * 0.9); continue; }
       if (p.medicFall) { p.fall = Math.max(0, p.fall - dt * 0.7); p.pose = 'brace'; p.speedNow = 0; if (p.fall > 0) continue; p.medicFall = false; p.brace = 0; }
+      if ((p.lostLimbs & 12) && !p.dead) {
+        // (v1.6.3) not for ever: a leg gone, they bleed out within a quarter of a minute, face down where they've
+        // dragged themselves (the reaction set to its settled end, so there's no getting up to fall again)
+        p.crawlT = (p.crawlT || 0) + dt; p.crawlLife ??= 9 + Math.random() * 9;
+        if (p.crawlT > p.crawlLife) {
+          p.crawling = false; p.hp = 0;
+          this.hurt(p, p.heading, 'shot', 999, { lethal: true, zone: 'torso', how: 'bled' });
+          if (p.react) Object.assign(p.react, { t: 2, dir: p.heading, back: -1, fallTurn: 0, stumble: false, twitch: false, style: 'knees' });
+          p.impact = null; p.fall = 1; p.fallT = 0;
+          continue;
+        }
+        p.crawling = true;
+        p.heading = p.escapeYaw; p.pose = 'idle'; p.reactT = 0;
+        p.phase = ((p.phase || 0) + dt * 4.8) % (Math.PI * 2);
+        const speed = 0.18 + 0.25 * Math.max(0, Math.sin(p.phase));
+        const nx = p.x + Math.cos(p.heading) * speed * dt, nz = p.z + Math.sin(p.heading) * speed * dt;
+        const y = G.tiles.ground(nx, nz, p.y + 0.3);
+        p.speedNow = 0;
+        // (blocked: turn and try another way. Stuck a while in every direction is a stale height: settle them on the
+        // ground where they are. Already over the edge of a building's footprint, they may drag themselves out of it)
+        if (p.crawlStuck > 1.5) { const y0 = G.tiles.ground(p.x, p.z, p.y + 0.6); if (y0 != null) p.y = y0; p.crawlStuck = 0; }
+        if (y != null && Math.abs(y - p.y) < 0.3 && (!G.tiles.insideBuilding(nx, nz, y + 0.25) || G.tiles.insideBuilding(p.x, p.z, p.y + 0.25))) {
+          p.x = nx; p.z = nz; p.y = y; p.speedNow = speed;
+        } else { p.escapeYaw += dt * 2; p.crawlStuck = (p.crawlStuck || 0) + dt; }
+        continue;
+      }
       if (p.wound) { p.wound.t += dt; if (p.wound.t > p.wound.life) p.wound = null; }
       if (p.reactT > 0) {
         // running off (a wound to the leg makes it a limp, one to the body a hunched jog), each at their own pace:
         // most sprint, the slow walkers can only manage a trot
         const sp = p.wound?.zone === 'leg' ? 1.5 : p.wound ? 2.6 : (p.fleeSp ||= p.speed < 1.05 ? 2.3 + this.rand() * 0.5 : 3.3 + this.rand() * 1.4);
+        // (heading holds the way to the threat; a 'flee' figure is drawn turned round from it, humans.js and riggedPeople.js)
         p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading, dt * 6); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
         if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
+        // (v1.6.4) nobody stands about in the road: someone stopped to point or ring it in on the carriageway (say
+        // caught mid-crossing) hurries to the kerb first, and anyone running for it there makes for the nearer kerb
+        if ((p.kerbT = (p.kerbT ?? 0) - dt) <= 0 && p.reactPose !== 'hands' && p.reactPose !== 'brace') {
+          p.kerbT = 0.35;
+          const k = this.onCarriageway(p.x, p.z) ? this.kerbOut(p.x, p.z, p.sideSign) : null;
+          if (k) {
+            if (p.reactPose !== 'flee') { if (p.reactPose === 'phone') p.callAfter = true; p.reactPose = 'flee'; p.reactT = Math.max(p.reactT, 1.4); }
+            const along = Math.cos(p.reactHeading + Math.PI) * k.nx + Math.sin(p.reactHeading + Math.PI) * k.nz;
+            if (along < 0.5) p.reactHeading = Math.atan2(-k.nz, -k.nx) + (p.fleeTurn || 0) * 0.35;
+          }
+        }
         if (p.reactPose === 'flee') {
           p.fled = true; p.phase = (p.phase + dt * sp * 2.85) % 6.283;
           const nx = p.x + Math.cos(p.reactHeading + Math.PI) * sp * dt, nz = p.z + Math.sin(p.reactHeading + Math.PI) * sp * dt;
@@ -378,7 +518,11 @@ export class Peds {
         }
         continue;
       }
-      if (p.phoneT > 0) { p.phoneT -= dt; p.pose = 'phone'; p.speedNow = 0; continue; }
+      if (p.phoneT > 0) {
+        // (v1.6.4) not stood in the road on the phone: off to the kerb first, the call after
+        if ((p.kerbT = (p.kerbT ?? 0) - dt) <= 0) { p.kerbT = 0.5; if (this.onCarriageway(p.x, p.z)) { const k = this.kerbOut(p.x, p.z, p.sideSign); if (k) { p.reactPose = 'flee'; p.reactT = 1.6; p.reactHeading = Math.atan2(-k.nz, -k.nx); p.callAfter = true; p.phoneT = 0; p.fleeSp = 2.4; continue; } } }
+        p.phoneT -= dt; p.pose = 'phone'; p.speedNow = 0; continue;
+      }
       if(p.mode==='greeting'){
         p.timer-=dt;p.speedNow=0;p.pose='talk';
         if(p.partner)p.heading=Math.atan2(p.partner.z-p.z,p.partner.x-p.x);
@@ -394,12 +538,13 @@ export class Peds {
       if (p.mode === 'cross') { this.cross(p, dt); continue; }
       if (p.mode === 'waitCross') { this.waitCross(p, dt); continue; }
       if (p.mode === 'scene') { this.atScene(p, dt); continue; }
+      if (p.mode === 'board') { this.boardStep(p, dt); continue; }
       if (p.mode === 'chase') continue;    // moved by police.js (foot chase)
       if (p.mode === 'toDoor' || p.mode === 'atDoor' || p.mode === 'fromDoor' || p.mode === 'link') { this.doorWalk(p, dt); continue; }
       if (p.corner) { this.corner(p, dt, rain); continue; }
       if (p.leader && !p.leader.gone && p.leader.mode === 'walk') { this.follow(p, dt); continue; }
       if(!p.officer && p.id.startsWith('p') && !p.goal && !(p.planAfter>p.t)){
-        this.planDay(p);p.planAfter=p.t+30;
+        this.planDay(p);p.planAfter=p.t+25;
       }
       this.walk(p, dt, rain);
     }
@@ -427,7 +572,7 @@ export class Peds {
     const ordered = this.separationOrder ||= [];
     ordered.length = this.list.length;
     for (let i = 0; i < ordered.length; i++) ordered[i] = this.list[i];
-    ordered.sort((a,b) => a.x-b.x);
+    ordered.sort(byX);   // (one comparator for good, not a new one each frame)
     const sepK = Math.min(0.38, Math.max(0.06, dt * 5.5));
     for (let i=0; i<ordered.length; i++) {
       const a = ordered[i];
@@ -439,13 +584,27 @@ export class Peds {
         if (dx>.65) continue;
         if (d2>=.36 || d2<=1e-6 || a.mode==='talk' || b.mode==='talk') continue;
         const d=Math.sqrt(d2), k=(.6-d)*sepK/d;
-        a.x-=dx*k; a.z-=dz*k; b.x+=dx*k; b.z+=dz*k;
+        const ax = a.x - dx * k, az = a.z - dz * k, bx = b.x + dx * k, bz = b.z + dz * k;
+        // Never shove a pedestrian off the kerb onto the carriageway
+        if (a.mode === 'cross' || !this.isRoad(ax, az)) { a.x = ax; a.z = az; }
+        if (b.mode === 'cross' || !this.isRoad(bx, bz)) { b.x = bx; b.z = bz; }
+      }
+    }
+    // Safety guard: keep normal non-crossing pedestrians strictly off carriageway asphalt
+    // (v0.99: each person checked every fourth frame, a quarter of them a frame: the road search was a pedestrian's
+    // biggest cost, and at a walk nobody gets 20 cm off the kerb in that time)
+    const ph = (this._kerbPh = ((this._kerbPh || 0) + 1) & 3);
+    for (let i = ph; i < this.list.length; i += 4) {
+      const p = this.list[i];
+      if (p.officer || p.impact || p.carried || p.awaitingMedic || p.reactT > 0 || p.corner) continue;
+      if (p.mode === 'walk' || p.mode === 'talk' || p.mode === 'scene' || p.mode === 'park' || p.mode === 'queue') {
+        if (this.keepOffRoad(p)) this.ground(p);
       }
     }
   }
   // what someone out and about sets off to do next: by the hour, by chance and by their job, so the people in one
   // street aren't all heading for the same few places: a shop, work, home, a park, a bus stop, the station, or
-  // just a walk (no destination for a few minutes); each by their own walking route
+  // a coastal resort promenade when near the seafront; each by their own walking route
   // two people close on the same pavement or path: someone quicker coming up behind goes round, and two coming
   // towards each other on the same line each keep to their own side
   giveWay(a, b) {
@@ -454,7 +613,7 @@ export class Peds {
     if (side && sa !== sb) return;                                     // the far side of the road
     const la = side ? a.lat01 : sa * (a.lat01 - 0.5), lb = side ? b.lat01 : sb * (b.lat01 - 0.5);
     if (Math.abs(la - lb) > 0.3) return;
-    const set = (q, sq, l) => { q.latT = Math.min(0.94, Math.max(0.06, side ? l : sq * l + 0.5)); q.latAt = q.t + 4; };
+    const set = (q, sq, l) => { q.latT = Math.min(0.94, Math.max(0.08, side ? l : sq * l + 0.5)); q.latAt = q.t + 4; };
     if (a.h === b.h) {
       const [back, front, lf] = a.s < b.s ? [a, b, lb] : [b, a, la], sk = back === a ? sa : sb;
       if (back.speed > front.speed + 0.05 && Math.abs(front.s - back.s) < 2.5) set(back, sk, lf + ((side ? lf < 0.5 : lf < 0) ? 0.4 : -0.4));
@@ -465,31 +624,44 @@ export class Peds {
     }
   }
   planDay(p){
-    const hour=this.G.world.hours(), role=p.job ||= ['shop assistant','courier','office worker'][Number(p.id.slice(1))%3||0], r=this.rand();
+    const hour=this.G.world.hours(), role=p.job ||= ['shop assistant','courier','office worker','barista','student'][Number(p.id.slice(1))%5||0], r=this.rand();
+    // Near a coastal resort or seaside restaurant: send locals & visitors toward the promenade
+    for (const s of COASTAL_SITES) {
+      if (Math.hypot(s.cx - p.x, s.cz - p.z) < 420 && this.rand() < 0.42) {
+        if (this.routeTo(p, s.roadX, s.roadZ, { kind: 'routine' }, 90)) {
+          p.activity = s.kind === 'hotel' ? 'Visiting ' + s.name : 'Dining at ' + s.name;
+          return;
+        }
+      }
+    }
     let kind;
-    if(hour<6||hour>=22)kind=r<0.6?'home':r<0.8?'stroll':'shop';
-    else if((hour>=7&&hour<9.5)||(hour>=16.5&&hour<18.5))kind=r<0.3?'work':r<0.45?'stop':r<0.55?'station':r<0.75?'home':r<0.85?'shop':'stroll';
-    else if(hour>=18.5)kind=r<0.4?'home':r<0.6?'shop':r<0.7?'park':r<0.78?'station':r<0.85?'stop':'stroll';
-    else kind=r<0.3?'shop':r<0.46?'park':r<0.56?'stop':r<0.62?'station':r<0.72?(role==='shop assistant'?'shop':'work'):r<0.8?'home':'stroll';
-    if(kind==='stroll'){p.activity='Out for a walk';p.planAfter=p.t+60+this.rand()*180;return;}
+    if(hour<6||hour>=22)kind=r<0.68?'home':r<0.84?'stop':'shop';
+    else if((hour>=7&&hour<9.5)||(hour>=16.5&&hour<18.75))kind=r<0.34?'work':r<0.58?'stop':r<0.72?'station':r<0.88?'home':'shop';
+    else if(hour>=18.75)kind=r<0.40?'home':r<0.68?'shop':r<0.82?'stop':r<0.92?'park':'station';
+    else kind=r<0.34?'shop':r<0.50?'stop':r<0.65?'park':r<0.80?(role==='shop assistant'||role==='barista'?'shop':'work'):r<0.90?'station':'home';
     if(kind==='stop'){this.toBusStop(p);if(p.goal){p.activity='Catching a bus';return;}kind='shop';}
     if(kind==='station'&&this.toStation(p))return;
     if(kind==='park'&&this.toPark(p))return;
     if(kind==='station'||kind==='park')kind='shop';
-    const places=[], far=150+this.rand()*450;
+    const places=[], far=160+this.rand()*480;
     for(const tile of this.G.tiles.tiles.values())for(const site of tile.data?.buildings?.destinations||[]){
       if(site.kind===kind && Math.hypot(site.x-p.x,site.z-p.z)<far)places.push(site);
     }
-    for(let attempt=0;attempt<5 && places.length;attempt++){
+    for(let attempt=0;attempt<6 && places.length;attempt++){
       const site=(attempt===0 && p[kind+'Site']) || places[Math.floor(this.rand()*places.length)];
       const snap=this.net.nearest(site.x,site.z,65,e=>this.net.walkable(e));
       if(!snap)continue;
       const h=snap.e*2,path=this.net.route(this.net.endNode(p.h),this.net.startNode(h),{walk:true,limit:2500});
       if(!path)continue;
       p[kind+'Site']=site;p.dayPath=[...path,h];p.goal={kind:'routine',x:snap.x,z:snap.z};
-      p.activity=kind==='home'?'Home':kind==='shop'&&hour>=12&&hour<14?'Shopping':role;
+      p.activity=kind==='home'?'Heading home':kind==='work'?'Commuting to work':kind==='shop'&&hour>=12&&hour<14?'Lunch & shopping':kind==='shop'?'Shopping':role;
       return;
     }
+    // Purposeful fallback: head to a nearby building entrance or bus stop instead of wandering aimlessly
+    if (this.toBusStop(p), p.goal) return;
+    this.toDoor(p);
+    if (p.goal) p.activity = 'Running errands';
+    else { p.activity = 'Out for a brisk walk'; p.planAfter = p.t + 35 + this.rand() * 45; }
   }
   ground(p, dt = 0) { const g = this.G.tiles.ground(p.x, p.z, p.y + 0.3); if (g != null) p.y += (g - p.y) * (dt > 0 ? Math.min(1, 1 - Math.exp(-14 * dt)) : 0.5); }
   walk(p, dt, rain) {
@@ -502,14 +674,22 @@ export class Peds {
       const c = this.G.coverNear(p.x, p.z, 40);
       if (c) { p.goal = { kind: 'shelter', x: c[0], z: c[1] }; p.sheltered = true; }
     }
-    let sp = p.hurryUntil>p.t ? 3.8 : p.speed*hurry*(p.briskUntil>p.t ? 1.35 : 1);
-    // drifting across the pavement now and then, at a fraction of walking pace sideways
-    if (p.lat01 == null) { p.lat01 = 0.1 + this.rand() * 0.8; p.latT = p.lat01; }
-    if (!(p.latAt > p.t)) { p.latAt = p.t + 5 + this.rand() * 15; p.latT = Math.min(0.9, Math.max(0.1, (p.latT ?? p.lat01) + (this.rand() - 0.5) * 0.45)); }
+    // Commuters heading for a bus stop break into a jog when their bus is approaching!
+    if (p.goal?.kind === 'stop' && p.goal.i != null && !(p._busChk > p.t)) {
+      p._busChk = p.t + 0.8;
+      const gd = Math.hypot(p.goal.x - p.x, p.goal.z - p.z);
+      if (gd > 6 && gd < 70 && this.G.buses?.approachingStop?.(p.goal.i, 75)) {
+        p.hurryUntil = Math.max(p.hurryUntil || 0, p.t + 3.2);
+      }
+    }
+    let sp = p.hurryUntil>p.t ? 3.5 : p.speed*hurry*(p.briskUntil>p.t ? 1.35 : 1);
+    // drifting across the pavement now and then, staying comfortably back from the kerb
+    if (p.lat01 == null) { p.lat01 = 0.08 + this.rand() * 0.84; p.latT = p.lat01; }
+    if (!(p.latAt > p.t)) { p.latAt = p.t + 5 + this.rand() * 15; p.latT = Math.min(0.92, Math.max(0.08, (p.latT ?? p.lat01) + (this.rand() - 0.5) * 0.48)); }
     { const k = dt * 0.25 / this.latSpan(e); p.lat01 += Math.max(-k, Math.min(k, (p.latT ?? p.lat01) - p.lat01)); }
     // crossings on this edge: maybe cross the road
     const crs = net.crossByEdge.get(e);
-    if (crs && !p.crossCool) for (const c of crs) {
+    if (crs && !p.crossCool && !this.noCross) for (const c of crs) {
       const cs = (p.h & 1) ? L - c.s : c.s; const d = cs - p.s;
       if (d > 0 && d < sp * dt + 0.05 && (this.rand() < 0.35 || this.wantsOtherSide(p))) { p.mode = 'waitCross'; p.cross = c; p.crossT = 0; this.G.signalsDemand?.(c); return; }
     }
@@ -524,13 +704,29 @@ export class Peds {
       let next = p.nextH != null && p.nextH.link == null ? p.nextH : this.chooseNext(p); p.nextH = null;
       if (p.goal && p.dayPath?.length && net.startNode(p.dayPath[0]) === net.endNode(p.h)) next = p.dayPath.shift();
       if (next && next.link != null) { p.mode = 'link'; p.door = { ...next }; p.s = L; return; }
+      const prevH = p.h;
       p.s = Math.max(0, p.s - L); p.h = next;
-      if (!net.walkable(p.h >> 1)) { p.h = p.h ^ 1; p.s = 0; }
-      // the pavement side flips sign relative to travel when reversing direction
+      if (!net.walkable(p.h >> 1)) { p.h = prevH ^ 1; p.s = 0; p.sideSign *= -1; }
+      else if ((p.h >> 1) === (prevH >> 1)) { p.sideSign *= -1; }
+      else if (this.side(p.h >> 1)) {
+        // Preserve physical side of the next street so NPCs never cut diagonally across a live junction
+        const a = net.at(p.h, Math.min(1, net.len[p.h >> 1]), this.tmp);
+        const dotL = (p.x - a[0]) * a[4] + (p.z - a[2]) * (-a[3]);
+        if (Math.abs(dotL) > 0.25) p.sideSign = dotL >= 0 ? 1 : -1;
+      }
     }
     const [x, z, dx, dz] = this.pos(p);
     const kPos = 1 - Math.exp(-9 * dt), kHd = 1 - Math.exp(-8 * dt);
-    p.x += (x - p.x) * kPos; p.z += (z - p.z) * kPos;
+    const nx = p.x + (x - p.x) * kPos, nz = p.z + (z - p.z) * kPos;
+    if (!this.isRoad(nx, nz) || this.isRoad(p.x, p.z)) {
+      p.x = nx; p.z = nz;
+    } else {
+      p.lat01 = Math.min(0.94, (p.lat01 ?? 0.5) + dt * 1.4); p.latT = p.lat01;
+      const [x2, z2] = this.pos(p);
+      const nx2 = p.x + (x2 - p.x) * kPos, nz2 = p.z + (z2 - p.z) * kPos;
+      if (!this.isRoad(nx2, nz2)) { p.x = nx2; p.z = nz2; }
+      else { p.x += dx * sp * dt; p.z += dz * sp * dt; }
+    }
     p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), kHd);
     this.ground(p, dt);
     p.speedNow = sp; p.phase = (p.phase + sp * dt * 3.6) % (Math.PI * 2);
@@ -548,7 +744,7 @@ export class Peds {
           const shopping=p.activity==='Shopping'||(p.activity==='shop assistant'&&this.rand()<0.4);
           if(!shopping||this.rand()<0.55){const D=this.doorsNear(p.x,p.z,45);if(D.length){const door=D[Math.floor(this.rand()*D.length)];p.goal={kind:'door',x:door.x,z:door.z};p.planAfter=p.t+120;return;}}
           const B=this.doorsNear(p.x,p.z,20)[0];
-          p.mode='scene';p.sceneT=shopping?6+this.rand()*16:30+this.rand()*60;
+          p.mode='scene';p.sceneT=shopping?6+this.rand()*16:25+this.rand()*45;
           p.scenePose=shopping?'idle':p.job==='courier'?'phone':'talk';
           p.sceneX=B?B.x:p.x+1;p.sceneZ=B?B.z:p.z;p.planAfter=p.t+p.sceneT+1;
         }
@@ -563,7 +759,7 @@ export class Peds {
   // dangling footway ends to the pavement network, goals bias the choice
   chooseNext(p) {
     const net = this.net, e = p.h >> 1, end = net.endNode(p.h), W = this.graph;
-    let outs = net.outW[end].filter(h => (h >> 1) !== e);
+    let outs = net.outW.get(end).filter(h => (h >> 1) !== e);
     const pref = outs.filter(h => !W.hasMappedSidewalk(h >> 1)); if (pref.length) outs = pref;
     const links = W.links.get(end) || [];
     if (links.length && (!outs.length || this.rand() < 0.3)) { const [to] = links[Math.floor(this.rand() * links.length)]; const [x, z] = W.nodeXZ(to); return { link: to, x, z }; }
@@ -623,53 +819,73 @@ export class Peds {
   }
   toDoor(p) {
     const d = this.doorsNear(p.x, p.z); if (!d.length) return;
-    const door = d[Math.floor(this.rand() * d.length)];
+    // Prefer a door on the same side of the road so walking to it never crosses live traffic
+    const sameSide = d.filter(door => !this.isRoad((p.x + door.x) * 0.5, (p.z + door.z) * 0.5));
+    const list = sameSide.length ? sameSide : d;
+    const door = list[Math.floor(this.rand() * list.length)];
     p.goal = { kind: 'door', x: door.x, z: door.z };
   }
-  // someone comes out of a building (out of view) and joins the pavement
+  // someone comes out of a building (strictly out of view & outside safety bubble) and joins the pavement
   spawnAtDoor(focus, info) {
-    const a = this.rand() * 6.283, r = 40 + this.rand() * (R - 50);
+    const a = this.rand() * 6.283, r = 42 + this.rand() * Math.max(20, R - 50);
     const d = this.doorsNear(focus.x + Math.cos(a) * r, focus.z + Math.sin(a) * r, 40);
     if (!d.length) return;
     const door = d[Math.floor(this.rand() * d.length)];
-    if (info.visible(door.x, 1, door.z, 1.5)) return;
-    const hit = this.net.nearest(door.x, door.z, 40, e => this.net.walkable(e) && !this.graph.hasMappedSidewalk(e)); if (!hit) return;
     const gy = this.G.tiles.ground(door.x, door.z); if (gy == null) return;
+    if (!this.spawnSafe(door.x, gy, door.z, focus, info, false)) return;
+    const hit = this.net.nearest(door.x, door.z, 40, e => this.net.walkable(e) && !this.graph.hasMappedSidewalk(e)); if (!hit) return;
     const h = hit.e * 2 + (this.rand() < 0.5 ? 1 : 0), s = (h & 1) ? this.net.len[hit.e] - hit.s : hit.s;
-    const p = { id: 'p' + this.nextId++, h, s, sideSign: hit.side >= 0 ? ((h & 1) ? -1 : 1) : ((h & 1) ? 1 : -1), lane: this.rand() * 0.8 - 0.4, lat01: 0.1 + this.rand() * 0.8, look: People.randomLook(this.rand),
-      speed: this.walkSpeed(), mode: 'fromDoor', t: 0, phase: this.rand() * 6, heading: 0, x: door.x, y: gy, z: door.z, visible: true, alpha: 0 };
+    const p = { id: 'p' + this.nextId++, h, s, sideSign: hit.side >= 0 ? ((h & 1) ? -1 : 1) : ((h & 1) ? 1 : -1), lane: this.rand() * 0.8 - 0.4, lat01: 0.15 + this.rand() * 0.75, look: People.randomLook(this.rand),
+      speed: this.walkSpeed(), mode: 'fromDoor', t: 0, phase: this.rand() * 6, heading: 0, x: door.x, y: gy, z: door.z, visible: true, alpha: 0, planAfter: 0 };
+    shapePed(p);
     const [tx, tz] = this.pos(p); p.door = { x: tx, z: tz };
     this.list.push(p);
   }
   doorWalk(p, dt) {
     const tgt = p.mode === 'atDoor' ? null : p.mode === 'toDoor' ? p.goal : p.door;
     if (p.mode === 'atDoor') {
-      // go in once nobody is looking; give up and walk on after a while
+      // Never pop out of existence while the player can see them; enter only when out of view, otherwise walk on naturally
       p.speedNow = 0; p.pose = 'idle'; p.doorT = (p.doorT || 0) + dt;
-      // (further off than 35 m, going in at a door in plain view reads as just that)
-      const f = this.focus, far = f && Math.hypot(p.x - f.x, p.z - f.z) > 35;
-      if (!(f ? this.seen(p, f) : this.info.visible(p.x, p.y + 1, p.z, 1)) || (far && p.doorT > 1.5)) { p.gone = true; this.entered = (this.entered || 0) + 1; }
-      else if (p.doorT > 25) { p.mode = 'walk'; p.goal = null; p.doorT = 0; }
+      const f = this.focus;
+      if (!(f ? this.seen(p, f) : this.info.visible(p.x, p.y + 1, p.z, 2.0))) { p.gone = true; this.entered = (this.entered || 0) + 1; }
+      else if (p.doorT > 8) { p.mode = 'walk'; p.goal = null; p.doorT = 0; this.planDay(p); }
       return;
     }
-    if (!tgt) { p.mode = 'walk'; return; }
+    if (!tgt) { p.mode = 'walk'; p.doorWalkT = 0; return; }
+    p.doorWalkT = (p.doorWalkT || 0) + dt;
     const dx = tgt.x - p.x, dz = tgt.z - p.z, d = Math.hypot(dx, dz), sp = p.speed;
     if (d < 0.4) {
+      p.doorWalkT = 0;
       if (p.mode === 'toDoor') { p.mode = 'atDoor'; p.goal = null; return; }
-      if (p.mode === 'link') { p.mode = 'walk'; const W = this.graph, outs = this.net.outW[p.door.link] || []; if (outs.length) { p.h = outs[Math.floor(this.rand() * outs.length)]; p.s = 0; } p.door = null; return; }
-      p.mode = 'walk'; p.door = null; return;
+      if (p.mode === 'link') { p.mode = 'walk'; const outs = this.net.outW.get(p.door.link) || []; if (outs.length) { p.h = outs[Math.floor(this.rand() * outs.length)]; p.s = 0; } p.door = null; return; }
+      p.mode = 'walk'; p.door = null;
+      if (!p.officer && !p.goal && !(p.planAfter > p.t)) { this.planDay(p); p.planAfter = p.t + 30; }
+      return;
     }
-    const k = Math.min(d, sp * dt); p.x += dx / d * k; p.z += dz / d * k;
+    const k = Math.min(d, sp * dt);
+    const nx = p.x + dx / d * k, nz = p.z + dz / d * k;
+    // Never march across live tarmac or into a building wall, and never re-enter fromDoor via reattach
+    if (p.doorWalkT > 9 || this.G.tiles?.insideBuilding?.(nx, nz) || (p.mode !== 'link' && this.isRoad(nx, nz) && !this.isRoad(p.x, p.z))) {
+      p.mode = 'walk'; p.goal = null; p.door = null; p.doorWalkT = 0;
+      return;
+    }
+    p.x = nx; p.z = nz;
     p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), Math.min(1, dt * 8));
     p.speedNow = sp; p.phase = (p.phase + sp * dt * 3.6) % 6.283; p.pose = p.umb === 1 ? 'umbrella' : 'walk';
     this.ground(p);
   }
   follow(p, dt) {
     const l = p.leader;
-    const tx = l.x + Math.cos(l.heading + Math.PI / 2) * 0.7, tz = l.z + Math.sin(l.heading + Math.PI / 2) * 0.7;
+    // Walk slightly behind/beside on the wall side rather than stepping out into the carriageway
+    const sideA = l.heading + Math.PI / 2 * (l.sideSign || 1);
+    const tx = l.x + Math.cos(sideA) * 0.65 - Math.cos(l.heading) * 0.35;
+    const tz = l.z + Math.sin(sideA) * 0.65 - Math.sin(l.heading) * 0.35;
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     const sp = Math.min(2.2, d * 2);
-    if (d > 0.05) { p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; }
+    if (d > 0.05) {
+      const nx = p.x + dx / d * sp * dt, nz = p.z + dz / d * sp * dt;
+      if (!this.isRoad(nx, nz) || this.isRoad(p.x, p.z)) { p.x = nx; p.z = nz; }
+    }
     p.heading = lerpAngle(p.heading, l.heading, dt * 5);
     p.speedNow = sp; p.phase = (p.phase + sp * dt * 3.6) % 6.283; p.pose = l.pose; p.umb = l.umb;
     this.ground(p);
@@ -698,13 +914,18 @@ export class Peds {
   queue(p, dt) {
     const q = this.queues.get(p.stopIdx) || [];
     const k = q.indexOf(p), st = this.net.busStops[p.stopIdx], F = this.stopFrame(p.stopIdx);
-    // a loose line along the kerb from the stop's pole, back from the edge, facing the road
-    const along = 0.9 + k * 0.85, back = 0.45 + ((k * 7) % 3) * 0.18;
+    const bus = this.G.buses?.approachingStop?.(p.stopIdx, 65);
+    // a loose line along the kerb from the stop's pole, back from the edge, facing the road (or looking toward an approaching bus)
+    const along = 0.9 + k * 0.85, back = (bus ? 0.28 : 0.45) + ((k * 7) % 3) * 0.18;
     const tx = st[0] - F.ux * along + F.nx * back, tz = st[1] - F.uz * along + F.nz * back;
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     if (d > 0.1) { p.x += dx / d * Math.min(d, 1.3 * dt); p.z += dz / d * Math.min(d, 1.3 * dt); p.speedNow = 1.3; p.heading = Math.atan2(dz, dx); }
-    else { p.speedNow = 0; p.heading = lerpAngle(p.heading, Math.atan2(-F.nz, -F.nx) + ((k % 3) - 1) * 0.35, dt * 3); }
-    p.pose = this.G.world.cur.rain > 0.35 && !st[3] ? 'umbrella' : (p.t % 30 < 8 ? 'phone' : 'idle');
+    else {
+      p.speedNow = 0;
+      const lookAt = bus ? Math.atan2(bus.z - p.z, bus.x - p.x) : Math.atan2(-F.nz, -F.nx) + ((k % 3) - 1) * 0.35;
+      p.heading = lerpAngle(p.heading, lookAt, dt * (bus ? 5 : 3));
+    }
+    p.pose = this.G.world.cur.rain > 0.35 && !st[3] ? 'umbrella' : (!bus && p.t % 30 < 8 ? 'phone' : 'idle');
     this.ground(p);
     p.phase = (p.phase + p.speedNow * dt * 3.6) % 6.283;
   }
@@ -718,11 +939,13 @@ export class Peds {
     for(const trip of bus.passengers.filter(t=>t.to<=here)){
       if(!road)continue;
       const p=trip.actor, door=this.busDoor(bus), j=(this.rand()-0.5)*0.6;
-      // off at the door, a step down and onto the pavement
-      Object.assign(p,{h:road.e*2,s:road.s,sideSign:road.side||1,lane:0,lat01:0.2+this.rand()*0.6,x:door[0]+j,z:door[1]+j,y:bus.y,
-        mode:'fromDoor',goal:null,stopIdx:null,leader:null,partner:null,visible:true,gone:false,crossCool:4,dayPath:null,planAfter:0});
-      const [tx,tz]=this.pos(p);p.door={x:tx,z:tz};
-      this.list.push(p);
+      // off at the door, a step down and onto the pavement, then immediately head to work/shop/home
+      Object.assign(p,{h:road.e*2,s:road.s,sideSign:road.side>=0?1:-1,lane:0,lat01:0.25+this.rand()*0.55,x:door[0]+j,z:door[1]+j,y:bus.y,
+        mode:'fromDoor',doorWalkT:0,goal:null,stopIdx:null,leader:null,partner:null,visible:true,gone:false,crossCool:4,dayPath:null,planAfter:0});
+      const [tx,tz]=this.pos(p);
+      if (this.onCarriageway(p.x, p.z)) { p.x = tx; p.z = tz; p.mode = 'walk'; p.door = null; }
+      else p.door={x:tx,z:tz};
+      if (!this.list.includes(p)) this.list.push(p);
     }
     bus.passengers=bus.passengers.filter(t=>t.to>here);
     if(!remaining)return 0;
@@ -792,7 +1015,37 @@ export class Peds {
     }
     return true;
   }
-  atScene(p, dt) { p.speedNow = 0; p.pose = p.scenePose || 'idle'; p.heading = Math.atan2(p.sceneZ - p.z, p.sceneX - p.x); p.sceneT -= dt; if (p.sceneT <= 0) p.mode = 'walk'; }
+  // (v1.2.9) back to a car and in (an officer to the patrol car, a driver to theirs, police.js): walked to the door
+  // on their side, and gone as the door shuts. With no car to go to they stand till nobody's looking
+  boardCar(p, v) {
+    if (!p || p.gone) return;
+    p.mode = 'board'; p.boardId = v?.id ?? null; p.boardT = 0; p.sceneT = 0;
+    if (v) { const rx = -Math.sin(v.heading), rz = Math.cos(v.heading); p.boardSide = (p.x - v.x) * rx + (p.z - v.z) * rz >= 0 ? 1 : -1; }
+  }
+  boardStep(p, dt) {
+    const v = p.boardId != null ? this.G.traffic.byId.get(p.boardId) : null;
+    p.boardT = (p.boardT || 0) + dt;
+    if (!v || v.dead || v.hidden || p.boardT > 40) {
+      p.speedNow = 0; p.pose = 'idle';
+      if (!this.info?.visible?.(p.x, (p.y || 0) + 1, p.z, 1.5) || p.boardT > 120) p.gone = true;
+      return;
+    }
+    const W = v.def?.W || 1.8, sd = p.boardSide || 1, rx = -Math.sin(v.heading) * sd, rz = Math.cos(v.heading) * sd;
+    const tx = v.x + rx * (W / 2 + 0.45), tz = v.z + rz * (W / 2 + 0.45), dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.45) { p.gone = true; this.G.audio?.play?.('Car_Door_Close', v.x, (v.y || 0) + 1, v.z, 0.35); return; }
+    const sp = 1.35, st = Math.min(d, sp * dt);
+    p.x += dx / d * st; p.z += dz / d * st;
+    p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), Math.min(1, dt * 8));
+    p.speedNow = sp; p.pose = 'walk'; p.scenePose = 'walk'; p.phase = (p.phase + sp * dt * 3.6) % (Math.PI * 2);
+    this.ground(p);
+  }
+  atScene(p, dt) {
+    p.speedNow = 0; p.pose = p.scenePose || 'idle';
+    if (Math.hypot((p.sceneX ?? p.x) - p.x, (p.sceneZ ?? p.z) - p.z) > 0.12) {
+      p.heading = lerpAngle(p.heading, Math.atan2(p.sceneZ - p.z, p.sceneX - p.x), Math.min(1, dt * 6));
+    }
+    p.sceneT -= dt; if (p.sceneT <= 0) p.mode = 'walk';
+  }
   // ---------------- reactions
   horn({ x, z, v }) {
     let near = null, nd = 12;
@@ -805,7 +1058,7 @@ export class Peds {
   }
   disturb(x, z, r, kind) {
     for (const p of this.list) {
-      const d = Math.hypot(p.x - x, p.z - z); if (d > r || p.fallT > 0 || p.mode === 'chase' || p.dead || p.officer || p.carried || p.awaitingMedic || p.impact || p.medicFall) continue;
+      const d = Math.hypot(p.x - x, p.z - z); if (d > r || p.fallT > 0 || p.mode === 'chase' || p.mode === 'inCar' || p.dead || p.officer || p.carried || p.awaitingMedic || p.impact || p.medicFall) continue;
       // gunfire (or a killing): everyone in earshot runs, a good long way, each a little off straight away from it;
       // anything else, only those close by. ('blaze': a car alight or blowing up near them, vehicleFire.js: they run as
       // from gunfire, but nobody puts their hands up to a fire)
@@ -816,7 +1069,52 @@ export class Peds {
       if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
       // right next to the gun some freeze with their hands up rather than run (then run once it's quiet)
       if (kind === 'gun' && d < 7 && !p.officer && this.rand() < 0.35) { p.reactPose = 'hands'; p.reactT = 2.5 + this.rand() * 2; p.thenFlee = true; }
+      // (v0.90) others close by duck and cover their heads for a moment before they bolt; and with a gun going off
+      // nearby, the ones who stood to watch don't stand for long
+      else if (gun && d < 22 && this.rand() < 0.3) { p.reactPose = 'brace'; p.brace = 0.85; p.reactT = 0.7 + this.rand() * 0.9; p.thenFlee = true; }
+      if (gun) p.panicked = p.t;
       if (gun && d < 30) this.G.barks?.say(p, 'flee');
+    }
+  }
+  // (v0.90) panic spreads: someone walking along who sees people near them running for it runs too (a few at a time,
+  // so a crowd breaks up in waves rather than all turning at once)
+  panicSpread() {
+    const runners = []; for (const p of this.list) if (p.reactPose === 'flee' && p.reactT > 1.5 && p.panicked != null && p.t - p.panicked < 8) runners.push(p);
+    if (!runners.length) return;
+    for (const p of this.list) {
+      if (p.reactT > 0 || p.dead || p.officer || p.carried || p.awaitingMedic || p.impact || p.mode === 'inCar' || p.mode === 'chase' || p.fallT > 0) continue;
+      for (const q of runners) {
+        const dx = q.x - p.x, dz = q.z - p.z; if (dx * dx + dz * dz > 144 || this.rand() > 0.35) continue;
+        if (p.mode === 'boarding' || p.mode === 'park' || p.mode === 'queue' || p.mode === 'toPlatform' || p.mode === 'scene' || p.mode === 'talk') p.mode = 'walk';
+        if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
+        // (they run the way the runner's going, give or take, not back towards whatever it was)
+        p.reactHeading = q.reactHeading + (this.rand() - 0.5) * 0.8; p.reactPose = 'flee'; p.reactT = 4 + this.rand() * 4; p.panicked = q.panicked;
+        if (this.rand() < 0.3) this.G.barks?.say?.(p, 'flee');
+        break;
+      }
+    }
+  }
+  // (v0.90) someone in the driver's seat of a crashed car (police.js): killed in it, they stay there, slumped; hurt,
+  // they wait in it for the ambulance; the paramedics lift them out (emergency.js)
+  seatIn(v, o = {}) {
+    const p = { id: o.id || 'occ-' + v.id + '-' + (this._occ = (this._occ || 0) + 1), look: o.look, h: v.h, s: v.s, sideSign: 1, lane: 0, mode: 'inCar', carId: v.id, t: 0, phase: 0, speed: 0,
+      alpha: 1, visible: true, x: v.x, y: v.y || 0, z: v.z, heading: v.heading, pose: 'seated', dead: !!o.dead, hp: o.dead ? 0 : 35, awaitingMedic: true, outT: 25 + this.rand() * 20, trapped: !!o.trapped };
+    this.inCarStep(p, 0); this.list.push(p); return p;
+  }
+  inCarStep(p, dt) {
+    const v = this.G.traffic.byId.get(p.carId);
+    if (!v || v.hidden) { p.gone = true; return; }
+    const h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -fz, rz = fx, L = v.def?.L || 4.4, W = v.def?.W || 1.8, H = v.def?.H || 1.45;
+    // (the driver's seat: a little back of the middle, on the right, sat low; slumped forward against the belt)
+    const along = -L * 0.06, side = W * 0.22;
+    p.x = v.x + fx * along + rx * side; p.z = v.z + fz * along + rz * side;
+    p.y = (v.y || 0) + Math.max(0.42, H * 0.3 + 0.12) - 0.87 * (p.look?.h || 1);
+    p.heading = h + (p.dead ? 0.12 : 0); p.pose = 'seated'; p.speedNow = 0; p.fall = 0; p.brace = 0;
+    if (v.burnt && p.dead) p.visible = false;
+    // hurt but alive and nobody came (or the crew stood down): in the end they get themselves out
+    if (!p.dead && !p.awaitingMedic && !p.trapped && (p.outT -= dt) <= 0) {
+      const d = W / 2 + 0.7; p.x = v.x + rx * d; p.z = v.z + rz * d; p.y = v.y || 0;
+      p.mode = 'scene'; p.sceneX = v.x; p.sceneZ = v.z; p.sceneT = 40; p.scenePose = 'phone';
     }
   }
   // a blow or a round (combat.js): kind 'jab' | 'body' | 'stagger' | 'down' | 'shot'; dir the heading of the force,
@@ -825,6 +1123,7 @@ export class Peds {
   // were doing, then (if they can) runs from whoever did it
   hurt(p, dir, kind, dmg = 0, o = {}) {
     if (p.carried) return;
+    if (p.mode === 'inCar') { p.hp = (p.hp ?? 100) - dmg; if (p.hp <= 0) p.dead = true; return; }   // (belted in: they don't go anywhere)
     if (p.dead) { if (p.react) p.react.jolt = 0.2; return; }
     p.hp = (p.hp ?? 100) - dmg;
     const lethal = p.hp <= 0 && (kind === 'shot' || o.lethal);
@@ -838,21 +1137,22 @@ export class Peds {
     let style = null, fallTurn = 0;
     if (lethal && kind === 'shot') {
       const r = this.rand();
-      style = o.zone === 'head' ? 'drop' : o.big ? 'thrown' : o.fromBack ? 'back' : r < 0.38 ? 'back' : r < 0.66 ? 'knees' : r < 0.86 ? 'spin' : 'back';
-      fallTurn = style === 'spin' ? (o.sideHit || (this.rand() < 0.5 ? -1 : 1)) * (0.9 + this.rand() * 0.6) : (this.rand() - 0.5) * 0.8;
+      style = o.zone === 'head' ? (r < 0.72 ? 'crumple' : 'drop') : o.big ? 'thrown' : o.fromBack ? 'back' : r < 0.34 ? 'back' : r < 0.62 ? 'knees' : r < 0.84 ? 'spin' : 'crumple';
+      fallTurn = style === 'spin' ? (o.sideHit || (this.rand() < 0.5 ? -1 : 1)) * (0.95 + this.rand() * 0.65) : (this.rand() - 0.5) * 0.95;
     }
-    const push = ({ jab: 0.5, body: 0.9, stagger: 2.4, down: 3, shot: lethal ? (style === 'thrown' ? 4.2 : 1.3) : 0.4 }[type] ?? 0.5) * (o.push ?? 1);
+    const push = ({ jab: 0.5, body: 0.9, stagger: 2.4, down: 3, shot: lethal ? (style === 'thrown' ? 4.6 : style === 'crumple' ? 0.55 : 1.55) : 0.45 }[type] ?? 0.5) * (o.push ?? 1);
     this.queueRemove(p);
     p.stopIdx = null; p.goal = null; p.corner = null; p.dayPath = null; p.leader = null; p.mode = 'walk'; p.reactT = 0;
     if (p.react && !p.react.dead && p.react.type === 'down' && type !== 'shot') { p.react.t = Math.min(p.react.t, 0.6); p.hp = Math.min(p.hp, 0); }   // a kick while they're down keeps them there
-    else p.react = { type, t: 0, dir, s: o.s ?? 1, side: o.side ?? o.sideHit ?? (this.rand() < 0.5 ? -1 : 1), dead: lethal, lie, back: style === 'knees' ? -1 : 1, zone: o.zone, stumble: lethal && style === 'back' && this.rand() < 0.4,
-      style, fallTurn, twitch: lethal && this.rand() < 0.6 };
+    else p.react = { type, t: 0, dir, s: o.s ?? 1, side: o.side ?? o.sideHit ?? (this.rand() < 0.5 ? -1 : 1), dead: lethal, lie, back: style === 'knees' ? -1 : 1, zone: o.zone, stumble: lethal && style === 'back' && this.rand() < 0.38,
+      style, fallTurn, twitch: lethal && this.rand() < 0.65 };
     const pushK = p.react.stumble ? 2.4 : 1;
     p.impact = { elapsed: 0, duration: dur, knockdown: type === 'down' || lethal, vx: Math.cos(dir) * push * pushK, vz: Math.sin(dir) * push * pushK, react: true, from: dir + Math.PI };
     if (!lethal && type !== 'shot') p.heading = dir + Math.PI;
     p.fallT = dur;
     if (lethal) { p.dead = true; p.deadT = 0; this.G.events?.emit('pedKilled', { p, by: o.by || null, how: o.how || kind }); }
     else if (type === 'down' && p.hp <= 0 && !p.officer) this.G.events?.emit('casualty', { p, label: 'Assault · one unconscious' });   // knocked out cold
+    else if (type === 'shot') this.G.barks?.say?.(p, p.officer ? 'police_hit' : 'shot', { force: true });   // (v0.94) they cry out
   }
   // a round that doesn't kill: how they take it depends on where it hit (o.zone head/torso/arm/leg, o.fromBack,
   // o.sideHit +1 their right) and then they run, limp or hunch off, or go down and lie there hurt for a while
@@ -904,17 +1204,23 @@ export class Peds {
       // for the crowd renderer (no skeleton): the same fall, and a brace while it lasts
       const down = R.type === 'down' || R.dead;
       const fallUp = down ? (R.dead ? 1 : Math.max(0, 1 - Math.max(0, R.t - R.lie) / 1.1)) : 0;
-      p.fall = down ? Math.min(1, Math.max(0, (R.t - (R.dead ? 0.35 : 0.1)) / 0.5)) * fallUp : 0;
+      p.fall = down ? Math.min(1, Math.max(0, (R.t - (R.dead ? 0.30 : 0.1)) / 0.45)) * fallUp : 0;
       p.brace = down ? Math.min(1, R.t / 0.14) : Math.sin(Math.PI * Math.min(1, R.t / Math.max(0.3, k.duration)));
       p.pose = 'brace'; p.speedNow = 0;
       if (R.dead) {
-        // a pool of blood spreads out from under the body once it's down
-        if (!R.pooled && R.t > 1.1) {
+        // Weighty body-thud sound when they hit the pavement
+        const thudAt = R.style === 'thrown' ? 0.32 : R.style === 'crumple' ? 0.46 : R.style === 'knees' ? 1.15 : 0.72;
+        if (!R.thud && R.t >= thudAt) {
+          R.thud = true;
+          this.G.audio?.play?.('punch', p.x, p.y + 0.15, p.z, 0.28);
+        }
+        // A wet arterial blood pool spreads out from beneath the wound soon after impact
+        if (!R.pooled && R.t >= thudAt + 0.12) {
           R.pooled = true;
-          const fd = R.dir + (R.back >= 0 ? 0 : Math.PI) + (R.fallTurn || 0), along = R.zone === 'head' ? 1.45 : 0.75;
+          const fd = R.dir + (R.back >= 0 ? 0 : Math.PI) + (R.fallTurn || 0), along = R.zone === 'head' ? 1.35 : 0.75;
           const x = p.x + Math.cos(fd) * along, z = p.z + Math.sin(fd) * along, gy = (this.G.tiles.ground(x, z, p.y + 0.5) ?? p.y) + 0.004;
-          if (this.G.gore) this.G.gore.pool(x, gy, z, 1.5 + this.rand() * 0.9, 22 + this.rand() * 12);
-          else this.G.combat?.fx?.stain?.(x, gy, z, 1.1 + this.rand() * 0.5);
+          if (this.G.gore) this.G.gore.pool(x, gy, z, 1.7 + this.rand() * 0.95, 18 + this.rand() * 10);
+          else this.G.combat?.fx?.stain?.(x, gy, z, 1.2 + this.rand() * 0.5);
         }
         p.deadT += dt; if (p.deadT > 70 && !p.awaitingMedic && !(this.info?.visible?.(p.x, p.y + 0.5, p.z, 1))) p.gone = true; return;
       }
@@ -969,7 +1275,10 @@ export class Peds {
   // witnesses near (x,z)
   near(x, z, r) { return this.list.filter(p => Math.hypot(p.x - x, p.z - z) < r && !(p.fallT > 0)); }
   draw(people, extra, cam, dt) {
-    const arr = this.list.concat(extra);
-    return people.draw(arr, cam, this.G.budget?.peopleDist || 170, dt);
+    const arr = this._drawBuf ||= [];
+    arr.length = 0;
+    for (let i = 0; i < this.list.length; i++) arr.push(this.list[i]);
+    if (extra) for (let i = 0; i < extra.length; i++) arr.push(extra[i]);
+    return people.draw(arr, cam, this.G.budget?.peopleDist || 170, dt, this.G.camInfo, this.G.budget);
   }
 }

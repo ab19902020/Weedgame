@@ -6,6 +6,7 @@
 // run profile, so the service is continuous and cheap; cars are drawn only where tiles are loaded.
 import * as THREE from 'three/webgpu';
 import { mergeGeos } from './tiles.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // cars are 18 m long, as the passenger car (passengerCabin.js) the riders sit in
 export const CAR_L = 18, CAR_GAP = 0.9, PITCH = CAR_L + CAR_GAP;
@@ -138,6 +139,18 @@ export class Trains {
     this.mesh = new THREE.InstancedMesh(geo, mat, max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.mesh.castShadow = !!this.G.renderer?.shadowMap?.enabled; this.mesh.name = 'trains';
     this.G.scene.add(this.mesh);
+    // (v1.6.8) up close, the cars are the user's Meshy train (tools/props/meshy_train_blender.py): a cab car at either
+    // end of the train, its nose the way it's going, and middle cars between; the box cars beyond NEAR
+    this.close = null;
+    if (typeof window !== 'undefined') {
+      const one = f => new Promise(ok => new GLTFLoader().load(f, g => { let m = null; g.scene.traverse(n => { if (n.isMesh && !m) m = n; }); ok(m); }, undefined, () => ok(null)));
+      Promise.all([one('props/trains/cab.glb'), one('props/trains/mid.glb')]).then(([cab, mid]) => {
+        if (!cab || !mid) return;
+        const inst = src => { const I = new THREE.InstancedMesh(src.geometry, src.material, max); I.count = 0; I.frustumCulled = false; I.visible = false; I.castShadow = this.mesh.castShadow; I.receiveShadow = true; I.name = 'trains near'; this.G.scene.add(I); return I; };
+        this.close = { cab: inst(cab), mid: inst(mid) };
+      });
+    }
+    this.flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YZX'); this.p = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1); this.col = new THREE.Color(); this.tmp = new Float64Array(6); this.tmp2 = new Float64Array(6); this.tmp3 = new Float64Array(6);
   }
   update(dt) {
@@ -152,7 +165,7 @@ export class Trains {
   // cars within maxD of the camera, on loaded tiles only
   draw(cam, maxD = 900) {
     if (!this.ready) return;
-    const M = this.mesh, tiles = this.G.tiles; let n = 0;
+    const M = this.mesh, tiles = this.G.tiles, C = this.close, NEAR = 380; let n = 0, nc = 0, nm = 0;
     for (const tr of this.trains) {
       const L = tr.line;
       if (this.hide.has(tr)) continue;           // drawn as passenger cars by transit.js
@@ -165,12 +178,22 @@ export class Trains {
         const bx = p[0], by = p[1], bz = p[2], a = this.track(L, sm - CAR_L * 0.45, tr.dir, this.tmp2), b2 = this.track(L, sm + CAR_L * 0.45, tr.dir, this.tmp3);
         const dx = b2[0] - a[0], dy = b2[1] - a[1], dz = b2[2] - a[2], h = Math.hypot(dx, dz) || 1;
         this.e.set(0, Math.atan2(-dz, dx), Math.atan2(dy, h)); this.q.setFromEuler(this.e);
-        this.p.set(bx, by, bz); this.m4.compose(this.p, this.q, this.one);
+        this.p.set(bx, by, bz);
+        if (C && Math.abs(bx - cam.x) < NEAR && Math.abs(bz - cam.z) < NEAR) {
+          // the lead car's nose along the way it's going (+X is along the line), the last car's the other way
+          const end = c === 0 ? 1 : c === L.cars - 1 ? -1 : 0;
+          if (end && end * tr.dir < 0) this.q.multiply(this.flip);
+          this.m4.compose(this.p, this.q, this.one);
+          if (end) C.cab.setMatrixAt(nc++, this.m4); else C.mid.setMatrixAt(nm++, this.m4);
+          continue;
+        }
+        this.m4.compose(this.p, this.q, this.one);
         M.setMatrixAt(n, this.m4); M.setColorAt(n, this.col.set(L.color)); n++;
         if (n >= M.instanceMatrix.count) break;
       }
     }
-    M.count = n; M.visible = n > 0; this.drawn = n;
+    M.count = n; M.visible = n > 0; this.drawn = n + nc + nm;
+    if (C) for (const [I, k] of [[C.cab, nc], [C.mid, nm]]) { I.count = k; I.visible = k > 0; if (k) I.instanceMatrix.needsUpdate = true; }
     if (n) { M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true; }
   }
   // centre of car c (0 leads) along the line

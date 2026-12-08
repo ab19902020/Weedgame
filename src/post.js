@@ -5,13 +5,14 @@
 //         prefiltered (PMREM) as scene.environment, so every PBR surface picks up sky light
 //         and glossy reflections that follow the weather.
 import * as THREE from 'three/webgpu';
-import { pass, mrt, output, normalView, vec2, vec3, vec4, float, uniform, mix, renderOutput, screenUV, positionWorld, Fn, smoothstep, max, metalness, roughness, rtt, textureSize, cameraViewMatrix, dot } from 'three/tsl';
+import { pass, mrt, output, normalView, vec2, vec3, vec4, float, uniform, mix, renderOutput, screenUV, positionWorld, Fn, smoothstep, max, metalness, roughness, rtt, textureSize, cameraViewMatrix, dot, If, sin, fract } from 'three/tsl';
 import { depthAwareBlur } from 'three/examples/jsm/tsl/display/depthAwareBlur.js';
 import { ssr } from 'three/examples/jsm/tsl/display/SSRNode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { fsr1 } from 'three/examples/jsm/tsl/display/FSR1Node.js';
+import { gsr } from './gsr.js';
 import { thermalView } from './thermal.js';
 import { createSky } from './sky.js';
 import { U } from './env.js';
@@ -75,29 +76,66 @@ export function createPost(G) {
     // rays that miss come back black (the node's env fallback needs an equirect map, not our live PMREM):
     // drop them so the material's own sky/IBL reflection shows instead
     const hitLum = max(max(ssrPass.r, ssrPass.g), ssrPass.b);
-    // only surfaces that face up (wet roads, puddles, bonnets and roofs): on upright glass and car sides the
-    // half-resolution reflection's edges shimmered as the camera moved, and the sky reflection reads as well there
+    // only truly glossy upward-facing surfaces (standing puddles & wet tarmac), restrained so bonnets never smear with screen-space ghosting
     const up = dot(normal.xyz, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz);
-    const w = smoothstep(0.5, 0.04, rough).mul(mix(float(0.55), float(0.85), metal)).mul(ssrPass.a).mul(smoothstep(0.004, 0.04, hitLum)).mul(smoothstep(0.55, 0.85, up)).clamp(0, 1);
+    const w = smoothstep(0.24, 0.03, rough).mul(mix(float(0.22), float(0.42), metal)).mul(ssrPass.a).mul(smoothstep(0.008, 0.06, hitLum)).mul(smoothstep(0.65, 0.9, up)).clamp(0, 0.45);
     c = mix(c, ssrPass.rgb, w);
   }
+  // (v1.7.5) the scene's light held to a sane ceiling before the bloom: a dozen rocket flashes and fireballs drawn over
+  // each other (additive, all far above 1) could add up past what the half-float target holds, to infinity, and the
+  // bloom's blur then spread that (and the NaN it turns into in the tone map) over the whole frame: a black screen. 40
+  // is still a blinding white after the tone map; a NaN or a negative from anywhere upstream goes to black, alone.
+  c = c.max(0).min(40);
   // HDR bloom: lamps, headlights, lit shopfronts, sun glints on wet roads
-  if (B.bloom > 0) c = c.add(bloom(vec4(c, 1), B.bloom, 0.45, 1.6).rgb);
+  // (v0.99: below High the glow is worked out at a quarter of the scene's resolution, not half: a quarter of the pixels
+  // through its eleven passes, for a soft glow that looks the same at a phone's size)
+  if (B.bloom > 0) { const bl = bloom(vec4(c, 1), B.bloom, 0.45, 1.6); if (B.bloomScale) bl.setResolutionScale?.(B.bloomScale); c = c.add(bl.rgb); }
+  // (v0.90) Dead Eye and Focus Drive (specialAbility.js): in Focus the edges of the view smear in towards the centre
+  // like a lens zoomed mid-shot; in Dead Eye the colour splits at the edges like old film. Only sampled while one is on.
+  { const base = c;
+    c = Fn(() => {
+      const out = base.toVar(), d = screenUV.sub(0.5), r = d.mul(vec2(1.25, 1)).length();
+      If(U.foK.greaterThan(0.01), () => {
+        const z = vec3(0).toVar(), k = U.foK.mul(0.022).add(U.spKick.mul(0.03));
+        for (let i = 1; i <= 4; i++) z.addAssign(colour.sample(screenUV.sub(d.mul(k.mul(i)))).rgb);
+        out.assign(mix(out, z.mul(0.25), smoothstep(0.18, 0.62, r).mul(U.foK)));
+      });
+      If(U.deK.greaterThan(0.01), () => {
+        const o = d.mul(U.deK.mul(0.007).add(U.spKick.mul(0.012))).mul(smoothstep(0.1, 0.7, r).add(0.2));
+        out.assign(vec3(colour.sample(screenUV.add(o)).r, out.g, colour.sample(screenUV.sub(o)).b));
+      });
+      return out;
+    })();
+  }
   const pipe = new THREE.RenderPipeline(renderer);
   pipe.outputColorTransform = false;
   // subtle lens vignette after tone mapping
-  const vig = float(1).sub(smoothstep(0.55, 1.05, screenUV.sub(0.5).mul(vec3(1.25, 1, 0).xy).length().mul(1.45)).mul(0.16));
+  const vig = float(1).sub(smoothstep(0.58, 1.08, screenUV.sub(0.5).mul(vec3(1.25, 1, 0).xy).length().mul(1.42)).mul(0.11));
   const disp = renderOutput(vec4(c, 1)).rgb;
   const lum = disp.dot(vec3(0.2126, 0.7152, 0.0722));
-  // grade on top of AgX: a little richer saturation, a gentle S-curve, cool shadows / warm highlights (eased
-  // off from +20% / 0.11, which with the sharpening made sunny streets glare and edges look cut out)
-  let g = mix(vec3(lum), disp, 1.12);
-  g = g.add(g.sub(0.5).mul(0.07));
-  g = g.mul(mix(vec3(0.97, 1.0, 1.05), vec3(1.035, 1.0, 0.955), smoothstep(0.2, 0.8, lum))).clamp(0, 1);
+  // grade on top of AgX: vibrant coastal sky/foliage saturation, crisp contrast, clean cool shadows / sunlit warm highlights
+  let g = mix(vec3(lum), disp, 1.26);
+  g = g.add(g.sub(0.5).mul(0.095));
+  g = g.mul(mix(vec3(0.975, 1.005, 1.05), vec3(1.045, 1.015, 0.96), smoothstep(0.18, 0.82, lum))).clamp(0, 1);
   // the drone's thermal camera (thermal.js): the scene's light as temperature, white-hot or ironbow, when it's on
+  // (v0.90) the grades: Dead Eye an old warm film, sepia with the reds kept, crushed blacks, grain, and a vignette that
+  // tightens with the heartbeat; Focus cool and clear in the middle, steel-blue and dim towards the edges
+  { const d = screenUV.sub(0.5), r = d.mul(vec2(1.25, 1)).length(), l2 = g.dot(vec3(0.2126, 0.7152, 0.0722));
+    const beat = sin(U.t.mul(6.8)).max(0).pow(8);
+    const red = smoothstep(0.08, 0.3, g.r.sub(max(g.g, g.b)));
+    let film = mix(vec3(l2).mul(vec3(1.16, 0.95, 0.68)), g, red.mul(0.85).add(0.12));
+    film = film.sub(0.5).mul(1.22).add(0.5).sub(0.03).clamp(0, 1);
+    const grain = fract(sin(dot(screenUV.mul(vec2(1731.3, 977.7)).add(U.t.mul(61.7)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5).mul(0.07);
+    film = film.add(grain).mul(float(1).sub(smoothstep(0.32, 0.95, r).mul(beat.mul(0.12).add(0.62))));
+    g = mix(g, film, U.deK);
+    const cool = mix(vec3(l2), g, 0.55).mul(vec3(0.82, 0.98, 1.14));
+    g = mix(g, mix(g.mul(vec3(0.97, 1.0, 1.04)), cool.mul(float(1).sub(smoothstep(0.3, 1.0, r).mul(0.45))), smoothstep(0.15, 0.6, r)), U.foK);
+    g = g.add(U.spKick.mul(U.spKick).mul(mix(vec3(0.35, 0.22, 0.05), vec3(0.08, 0.28, 0.4), U.foK)));   // (the flash as it lights)
+  }
   const th = thermalView(c, depth.r, U.t);
   const graded = vec4(mix(g.mul(vig), th.node, th.on), 1);
   let lowA = null, lowB = null;
+  const useGSR = (G.Q.get('upscaler') || G.lab?.upscaler || 'gsr') !== 'fsr1';
   if (useFSR) {
     // grade at internal resolution, then FSR 1 (edge-adaptive upsampling + contrast-adaptive sharpening) to full size.
     // On Medium (no AO/SSR), feed graded output directly into FSR 1 to avoid an extra full-screen RTT copy and FXAA pass
@@ -105,13 +143,15 @@ export function createPost(G) {
     lowA = rtt(graded, null, null, { resolutionScale: s });
     if (useAO || useSSR) {
       lowB = rtt(fxaa(lowA), null, null, { resolutionScale: s });
-      pipe.outputNode = fsr1(lowB, 0.7);   // RCAS: 0 is the most sharpening; 0.3 haloed every edge
+      pipe.outputNode = useGSR ? gsr(lowB) : fsr1(lowB, 0.66);   // RCAS: crisp detail without haloing edges
     } else {
-      pipe.outputNode = fsr1(lowA, 0.68);
+      pipe.outputNode = useGSR ? gsr(lowA) : fsr1(lowA, 0.62);
     }
   } else pipe.outputNode = fxaa(graded);
+  // (v1.0) the graphics lab's upscaler: Snapdragon GSR in the final draw (gsr.js) or FSR 1's two extra passes
+  const upscaler = useFSR ? (useGSR ? 'GSR' : 'FSR 1') : 'FXAA (native)';
   return {
-    pipe, aoPass, ssrPass, strength, fsr: useFSR, thermal: th,
+    pipe, aoPass, ssrPass, strength, fsr: useFSR, thermal: th, upscaler,
     get scale() { return s; },
     setScale(v) {
       if (!useFSR || Math.abs(v - s) < 0.005) return;
@@ -131,12 +171,12 @@ export function createIBL(G) {
   const sky = createSky(4);
   sky.scale.setScalar(0.45);
   envScene.add(sky);
-  // ground hemisphere: dull urban ground bounce, brightness follows the daylight
-  const groundLum = uniform(0.1);
+  // ground hemisphere: lively sunlit ground bounce, brightness follows the daylight
+  const groundLum = uniform(0.14);
   const gm = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   gm.colorNode = Fn(() => {
     const d = positionWorld.sub(sky.position).normalize();
-    return vec3(0.36, 0.36, 0.33).mul(groundLum).mul(smoothstep(0.02, -0.15, d.y));
+    return vec3(0.42, 0.44, 0.38).mul(groundLum).mul(smoothstep(0.02, -0.15, d.y));
   })();
   gm.transparent = true;
   gm.opacityNode = Fn(() => smoothstep(0.0, -0.08, positionWorld.sub(sky.position).normalize().y))();
@@ -148,27 +188,73 @@ export function createIBL(G) {
   let rt = null, t = 0;
   const pos = new THREE.Vector3();
   scene.environmentIntensity = 1;
+  // (v1.0) a refresh in steps, a frame each, so no one frame pays for it (it was a hitch every 12-30 s on a phone):
+  // the sky into a second ("back") target, then its blur levels one a frame, then one copy into the target the scene
+  // reflects. The scene's reflections never see a half-made one, and its environment texture never changes (a new
+  // one would rebuild every material).
+  let back = null, step = -1, nSteps = 0;
+  const swap = () => {
+    if (scene.environment !== rt.texture) {
+      // objects drawn before the first environment existed compiled without it: rebuild their materials once,
+      // or tiles loaded in the first seconds lack sky reflections their later neighbours have (a seam on water)
+      const first = !scene.environment;
+      scene.environment = rt.texture;
+      if (first) { const seen = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.needsUpdate = true; } }); }
+    }
+    U.ibl.value = 1;
+  };
+  const sliced = () => G.lab?.iblSlice !== false && typeof pmrem._applyGGXFilter === 'function' && typeof renderer.copyTextureToTexture === 'function';
   const api = {
     groundLum,
+    get stage() { return step < 0 ? 'idle' : `${step + 1}/${nSteps + 1}`; },
     update(dt, force = false) {
+      // a refresh under way: its next step
+      if (step >= 0) { api.step(); return; }
       t -= dt;
       if (t > 0 && !force) return;
-      // Avoid 6-face sky PMREM cubemap stalls mid-race once an environment already exists
-      if (!force && scene.environment && G.racing?.race?.state === 'racing') { t = 2; return; }
-      t = G.budget?.iblEvery || 8;    // (each refresh renders the sky six times and filters it: a stall on a phone)
+      // Avoid sky PMREM refreshes mid-race once an environment already exists
+      // (v1.4.0: not in a motocross race: its light follows the sky as the open world's does)
+      if (!force && scene.environment && G.racing?.race?.state === 'racing') { t = 2; return; }   // (v1.6.3: every race: the light barely moves in a few minutes)   // (v1.4.3 full: street races too)
+      t = G.budget?.iblEvery || 8;
       pos.copy(G.camera.position);
       sky.position.copy(pos); ground.position.copy(pos);
-      const prevTM = renderer.toneMapping;
-      rt = pmrem.fromScene(envScene, 0, 1, 2500, { size, position: pos, renderTarget: rt });
-      renderer.toneMapping = prevTM;
-      if (scene.environment !== rt.texture) {
-        // objects drawn before the first environment existed compiled without it: rebuild their materials once,
-        // or tiles loaded in the first seconds lack sky reflections their later neighbours have (a seam on water)
-        const first = !scene.environment;
-        scene.environment = rt.texture;
-        if (first) { const seen = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.needsUpdate = true; } }); }
+      // the first one (nothing to reflect yet), or the lab's switch off: all in one go, as before
+      if (!rt || !sliced() || force) {
+        const prevTM = renderer.toneMapping;
+        rt = pmrem.fromScene(envScene, 0, 1, 2500, { size, position: pos, renderTarget: rt });
+        renderer.toneMapping = prevTM;
+        swap(); return;
       }
-      U.ibl.value = 1;
+      step = 0; api.step();
+    },
+    step() {
+      const P = pmrem, prev = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), prevTM = renderer.toneMapping;
+      try {
+        if (step === 0) {
+          // the sky's six faces (a few thousand pixels: cheap) into the back target
+          P._setSize(size);
+          back ||= P._allocateTarget(true);
+          back.scissorTest = true;
+          P._init(back);
+          P._sceneToCubeUV(envScene, 1, 2500, back, pos);
+          nSteps = P._lodMeshes.length;   // (blur levels 1..n-1, then the copy)
+          step = 1;
+        } else if (step < nSteps) {
+          // one roughness level's GGX filter (two small passes)
+          const a = renderer.autoClear; renderer.autoClear = false;
+          P._applyGGXFilter(back, step - 1, step);
+          renderer.autoClear = a;
+          step++;
+        } else {
+          back.scissorTest = false; P._setViewport(back, 0, 0, back.width, back.height);
+          renderer.copyTextureToTexture(back.texture, rt.texture);
+          step = -1; swap();
+        }
+      } catch (e) {
+        // anything unexpected (a three update changing its insides): back to the one-go refresh for good
+        console.warn('ibl step', e); step = -1; if (G.lab) G.lab.iblSlice = false;
+      }
+      renderer.setRenderTarget(prev, face, mip); renderer.toneMapping = prevTM;
     },
   };
   return api;
