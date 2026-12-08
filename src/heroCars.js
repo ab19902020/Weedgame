@@ -7,6 +7,7 @@
 // headlights with DRLs, tail and brake lights, reversing lights, indicators and the high-level brake light
 // lit per pixel where the texture shows a lens; clearcoat where the texture is glossy; crumple, dents and
 // broken lamps from the damage zones; and the dark glasshouse areas of the texture shaded as tinted glass.
+import { markDynamic } from './sunShadow.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { texture, uv, uniform, vec3, vec4, float, mix, step, smoothstep, abs, max, min, positionGeometry, positionLocal, positionWorld, normalGeometry, normalWorld, cameraPosition, normalize, pow, sin, fract, floor, dot, frontFacing } from 'three/tsl';
@@ -172,7 +173,7 @@ export class HeroCars {
     const shadowBox = new THREE.Mesh(this.shadowGeo ||= heroShadowGeometry(), this.shadowMat ||= Object.assign(new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: false }), { name: 'heroCarShadow' }));
     shadowBox.castShadow = true; shadowBox.receiveShadow = false; shadowBox.frustumCulled = false; shadowBox.renderOrder = -1;
     ground.add(shadowBox);
-    this.scene.add(body, ground);
+    this.scene.add(markDynamic(body), markDynamic(ground));   // (v1.7.5: the moving shadow map, sunShadow.js)
     return { model, body, ground, wheels, wMat, column, cabin, state, mesh, shadowBox };
   }
   // called by VehicleRenderer for each visible hero car with its ground and sprung body matrices

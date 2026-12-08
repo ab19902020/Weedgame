@@ -1,6 +1,7 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
+import { markDynamic } from './sunShadow.js';
 import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion, Matrix4, Bone, Skeleton, TextureLoader } from 'three/webgpu';
 import { makeHelmet } from './helmets.js';
 import { applyMxPose, BC } from './mxRider.js';
@@ -391,7 +392,7 @@ export class RiggedPeople {
         return act;
       } });
     }
-    this.scene.add(root);
+    this.scene.add(markDynamic(root));   // (v1.7.5: people cast into the moving shadow map, sunShadow.js)
     // the clip's own pose, saved after each update and put back before the next whenever IK or a reaction has moved
     // bones on top of it (the mixer only writes a value when it changes, so a still clip wouldn't undo them)
     if (role === 'cal') addCalJaw(body);   // (v1.7.5: his jaw, for lip sync)

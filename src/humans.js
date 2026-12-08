@@ -9,6 +9,7 @@
 // coats, skirts and dresses, shorts, jeans, tights), shoes, and what they carry or wear (glasses, beanie, cap,
 // headphones, scarf, backpack, shoulder bag, a carrier bag, a phone, an umbrella), how they stand (arms
 // loose, hands in pockets, arms folded, texting), their arm swing and an older person's stoop.
+import { markDynamic } from './sunShadow.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, attribute, positionGeometry, normalGeometry, positionWorld, varyingProperty, sin, cos,
@@ -879,7 +880,7 @@ export class People {
     // near (within LOD_NEAR: fingers, ears), mid (to LOD_MID) and far; near and mid cast shadows
     this.sets = CAP.map((max, lod) => {
       const set = createCrowdBatch(max, 2 - lod, shadows && lod < 2);
-      scene.add(set.mesh);
+      scene.add(markDynamic(set.mesh));
       return set;
     });
     this.tris = this.sets.map(s => s.geo.index.count / 3);
@@ -889,7 +890,7 @@ export class People {
     this.cit = null; this.citN = []; this.citShadow = [];
     loadCitizens().then(C => {
       if (!C) return;
-      this.cit = C.models.map(g => { const set = makeBatch(g, C.material, CIT_CAP, shadows); scene.add(set.mesh); return set; });
+      this.cit = C.models.map(g => { const set = makeBatch(g, C.material, CIT_CAP, shadows); scene.add(markDynamic(set.mesh)); return set; });
       this.citN = this.cit.map(() => 0);
       this.citShadow = this.cit.map(() => false);
     });
