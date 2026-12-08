@@ -25,8 +25,8 @@ import { MODELS, PACK } from './vehicles.js';
 // where it is (the plan's origin, the middle of the hall), and its gate on the lane
 export const ESTATE = { name: 'Sonning House', x: -3105, z: -4990, gateX: -3105 + 146, gateZ: -4990, price: 8750000 };
 const OX = ESTATE.x, OZ = ESTATE.z;
-// (v1.7.1) the garage's collection: seven cars staged as a showroom (angled in a herringbone along the back wall, two
-// splayed by the door, the hero car on the turntable, turning), each in its own custom spray and wheels (carCustom.js
+// (v1.7.1) the garage's collection: seven cars staged as a showroom (v1.7.3: six square in the painted bays, the hero
+// car on the turntable, turning), each in its own custom spray and wheels (carCustom.js
 // ids: finish 1 metallic, 2 pearlescent, 5 chrome, 6 candy, 13 satin metallic; rimStyle, wheel paint, tint, neon).
 // [model, local x, z, heading, custom]
 const SPRAY = (paint, finish, rimStyle, wheel, o = {}) => ({ paint, secondary: 0x121316, twoTone: 0, finish, pearl: o.pearl ?? 0xffd24c, wheel, rimStyle,
@@ -35,15 +35,17 @@ const H = Math.PI / 2;
 const FLEET = [
   // the turntable: the orange supercar in its own orange, pearled gold, on black-chrome forged wheels
   ['orange_super', 70.0, 40.0, H + 0.6, SPRAY(0xd84d09, 2, 4, 24, { pearl: 0xffd24c, tint: 2, neon: 0 }), 'turn'],
-  // the back wall, nose out, angled in to the middle
-  ['f40', 61.8, 46.3, -H - 0.55, SPRAY(0xc0101c, 6, 18, 3, { tint: 1 })],                                   // candy red, gold turbofans
-  ['lambo', 66.4, 46.3, -H - 0.55, SPRAY(0x16b84a, 6, 13, 33, { tint: 2 })],                                // candy green, candy-green chrome
-  ['audir8', 73.6, 46.3, -H + 0.55, SPRAY(0xf2efe6, 2, 23, 24, { pearl: 0x7ac8ff, tint: 2, lip: 5 })],      // pearl white, ice-blue pearl
-  ['hyperw16', 78.2, 46.3, -H + 0.55, SPRAY(0x1a46c8, 1, 17, 20, { tint: 2, lip: 1 })],                     // metallic blue, polished mesh
-  // by the door, splayed open to the drive in
-  ['porsche911', 62.4, 33.4, H - 0.5, SPRAY(0xd49a8e, 5, 22, 26, { tint: 1 })],                              // rose chrome, machined black
-  ['lux_tourer', 77.6, 33.4, H + 0.5, SPRAY(0x4a148c, 13, 15, 34, { tint: 2 })],                             // satin purple, gold chrome
+  // (v1.7.3) the rest square in the painted bays, nose out to the aisle (they stood angled across the bay lines in a
+  // herringbone, and looked dumped there): four along the back wall either side of the turntable's stage, two by the door
+  ['f40', 61.5, 46.8, -H, SPRAY(0xc0101c, 6, 18, 3, { tint: 1 })],                                         // candy red, gold turbofans
+  ['lambo', 64.9, 46.8, -H, SPRAY(0x16b84a, 6, 13, 33, { tint: 2 })],                                      // candy green, candy-green chrome
+  ['audir8', 75.1, 46.8, -H, SPRAY(0xf2efe6, 2, 23, 24, { pearl: 0x7ac8ff, tint: 2, lip: 5 })],            // pearl white, ice-blue pearl
+  ['hyperw16', 78.5, 46.8, -H, SPRAY(0x1a46c8, 1, 17, 20, { tint: 2, lip: 1 })],                           // metallic blue, polished mesh
+  ['porsche911', 64.9, 33.0, H, SPRAY(0xd49a8e, 5, 22, 26, { tint: 1 })],                                  // rose chrome, machined black
+  ['lux_tourer', 75.1, 33.0, H, SPRAY(0x4a148c, 13, 15, 34, { tint: 2 })],                                 // satin purple, gold chrome
 ];
+// (where v1.7.1 and v1.7.2 stood them, by FLEET index: a car still there, untouched, moves into its bay)
+const OLD_SPOTS = [null, [61.8, 46.3], [66.4, 46.3], [73.6, 46.3], [78.2, 46.3], [62.4, 33.4], [77.6, 33.4]];
 // lit from within: these glow at night (and a little by day)
 const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign']);
 // (v1.7.3) the house was modelled surface on surface: the cove lights on the plaster, the rugs on the carpet, the pool's
@@ -365,7 +367,7 @@ export class Estate {
           } else if (name === 'interior' && mn === 'water') {
             n = poolWater(this.L);
           } else if (mn === 'glass' || mn === 'water') {
-            n = new THREE.MeshBasicNodeMaterial({ name: mn, color: m.color.clone().multiplyScalar(mn === 'water' ? 1.15 : 1.05), transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.78 : baked ? 0.18 : 0.32, side: THREE.DoubleSide });
+            n = new THREE.MeshBasicNodeMaterial({ name: mn, color: m.color.clone().multiplyScalar(mn === 'water' ? 1.15 : 1.05), transparent: true, depthWrite: false, opacity: mn === 'water' ? 0.78 : baked ? 0.07 : 0.32, side: THREE.DoubleSide });   // (v1.7.3: the baked rooms' glass clear, not milky: from the garage's lift lobby the cars were seen through a fog)
           } else if (baked) {
             n = new THREE.MeshBasicNodeMaterial({ name: mn, map: m.map || null, color: m.map ? new THREE.Color(K, K, K) : m.color.clone().multiplyScalar(K), vertexColors: !!o.geometry.attributes.color });
             // (v1.6.8) the light through the water rippling over the pool's tiles (under its top only)
@@ -407,7 +409,15 @@ export class Estate {
     FLEET.forEach(([m, bx, bz, h, custom, spot], i) => {
       const def = MODELS[m]; if (!def) return;
       const id = 'estate2-' + i;
-      if (G.traffic.list.some(v => v.id === id && !v.dead && !v.burnt)) return;
+      const have = G.traffic.list.find(v => v.id === id && !v.dead && !v.burnt);
+      if (have) {
+        // (v1.7.3) one standing where an older version parked it, untouched since: into its bay
+        const was = OLD_SPOTS[i];
+        if (was && have.parked && !have.player && !have.occupied && Math.hypot(have.x - OX - was[0], have.z - OZ - was[1]) < 0.8) {
+          have.x = bx + OX; have.z = bz + OZ; have.heading = h; have.y = this.Y0 + L.garage.floor; if (have.vel) have.vel.x = have.vel.z = 0; G.save?.markVehicle?.(have);
+        }
+        return;
+      }
       const old = G.traffic.byId?.get?.(id); if (old) G.traffic.remove(old);
       const go = () => {
         const same = G.traffic.list.filter(v => v.model === m);
@@ -747,7 +757,9 @@ class HouseIndoors {
   }
   ceilAt(lx, lz, rel) {
     let top = 9;
-    for (const [x0, z0, x1, z1, y0, y1] of this.H.ceils) if (lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1 && rel >= y0 - 0.2 && y1 < top) top = y1;
+    // (v1.7.3: only a ceiling above you: upstairs it took the ground floor's, under your feet, and the camera, thinking
+    // itself through the ceiling, came right in to the back of your head)
+    for (const [x0, z0, x1, z1, y0, y1] of this.H.ceils) if (lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1 && rel >= y0 - 0.2 && y1 > rel + 0.05 && y1 < top) top = y1;
     return top;
   }
   // a circle of radius r at (x, z), feet at y: kept in the house, out of its walls and its furniture

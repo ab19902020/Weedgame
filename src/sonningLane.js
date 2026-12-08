@@ -14,7 +14,7 @@ const HALF = 3.0;                                     // half the carriageway
 const LIFT = 0.1;                                     // over the map's ground
 // across the road: the tarmac's columns, and each edge line's pair (white, inside the edge)
 const TAR = [-HALF, -1.5, 0, 1.5, HALF], LINES = [[-2.85, -2.7], [2.7, 2.85]];
-const CELL = 16;
+const CELL = 16, CHUNK = 8;
 
 export class SonningLane {
   constructor(G, OX, OZ) {
@@ -35,10 +35,11 @@ export class SonningLane {
         }
     }
     this.done = new Uint8Array(n);                    // each cross-section's heights taken from a loaded tile
+    this.H = new Map();                               // per strip (its offsets): each cross-section's heights
+    this.built = new Uint8Array(Math.ceil((n - 1) / CHUNK));
+    this.mats = [this._material(false), this._material(true)];
     this.group = new THREE.Group(); this.group.name = 'sonning-lane';
-    this.tar = this._strip(TAR, this._material(false), -2);
-    this.lines = LINES.map(o => this._strip(o, this._material(true), -4));
-    this.group.visible = false; G.scene.add(this.group);
+    G.scene.add(this.group);
     this._t = 0;
   }
   _material(paint) {
@@ -48,13 +49,18 @@ export class SonningLane {
     m.colorNode = paint ? mix(vec3(0.78, 0.78, 0.74), tex, float(0.18)) : tex.mul(vec3(0.82, 0.82, 0.84));
     return m;
   }
-  // a ribbon along the route, its columns at these offsets from the centreline
-  _strip(offs, mat) {
-    const n = this.P.length, c = offs.length, pos = new Float32Array(n * c * 3), idx = [0, 0, 0];
-    for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) { const [x, z] = this.P[i], [nx, nz] = this.N[i]; pos.set([x + nx * offs[j], -1e4, z + nz * offs[j]], (i * c + j) * 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * c * 3).map((_, k) => k % 3 === 1 ? 1 : 0), 3));
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; m.userData.offs = offs;
+  // a stretch of ribbon (cross-sections i0..i1), its columns at these offsets from the centreline, as its own mesh
+  _strip(offs, mat, i0, i1, ys) {
+    const n = i1 - i0 + 1, c = offs.length, pos = new Float32Array(n * c * 3), nor = new Float32Array(n * c * 3), idx = [];
+    for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) {
+      const k = i0 + i, [x, z] = this.P[k], [nx, nz] = this.N[k];
+      pos.set([x + nx * offs[j], ys[k][j], z + nz * offs[j]], (i * c + j) * 3); nor[(i * c + j) * 3 + 1] = 1;
+    }
+    // (wound to face up: the columns run to the left of the way along)
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < c - 1; j++) { const a = i * c + j, b = a + 1, d = a + c, e = d + 1; idx.push(a, b, d, b, e, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false;
     this.group.add(m); return m;
   }
   // nearest distance from (x, z) to the centreline (Infinity off the lane's grid)
@@ -75,34 +81,33 @@ export class SonningLane {
   update(dt) {
     if ((this._t -= dt) > 0) return; this._t = 0.5;
     const T = this.G.tiles; if (!T?.terrain) return;
-    const n = this.P.length; let changed = false, all = true;
+    const n = this.P.length, strips = [[TAR, 0, 0], ...LINES.map(o => [o, 1, 0.012])];
+    for (const [offs] of strips) if (!this.H.has(offs)) this.H.set(offs, []);
+    let all = true;
     for (let i = 0; i < n; i++) {
       if (this.done[i]) continue;
       const [x, z] = this.P[i], [nx, nz] = this.N[i];
-      // a cross-section's heights once its tile is in (the ends of the columns, so the edges don't dig in)
+      // a cross-section's heights once its tile is in (and just past its edges: on a bank it sits on the higher side)
       const hs = [];
-      for (const o of [-HALF - 0.3, -HALF, -1.5, 0, 1.5, HALF, HALF + 0.3]) { const h = T.terrain(x + nx * o, z + nz * o); if (h == null) { hs.length = 0; break; } hs.push(h); }
-      if (!hs.length) { all = false; continue; }
-      this.done[i] = 1; changed = true;
-      for (const m of [this.tar, ...this.lines]) {
-        const offs = m.userData.offs, c = offs.length, a = m.geometry.attributes.position;
-        for (let j = 0; j < c; j++) {
-          const o = offs[j], h = T.terrain(x + nx * o, z + nz * o) ?? hs[3];
-          // never below the ground just beside it (a bank by the road): the tarmac sits on its higher side
-          a.array[(i * c + j) * 3 + 1] = Math.max(h, Math.min(hs[0], hs[6]) - 0.05) + LIFT + (m === this.tar ? 0 : 0.012);
-        }
-        a.needsUpdate = true;
+      for (const o of [-HALF - 0.3, HALF + 0.3]) { const h = T.terrain(x + nx * o, z + nz * o); if (h == null) break; hs.push(h); }
+      if (hs.length < 2) { all = false; continue; }
+      let ok = true;
+      for (const [offs, , up] of strips) {
+        const row = offs.map(o => T.terrain(x + nx * o, z + nz * o));
+        if (row.some(h => h == null)) { ok = false; break; }
+        this.H.get(offs)[i] = row.map(h => Math.max(h, Math.min(hs[0], hs[1]) - 0.05) + LIFT + up);
       }
+      if (ok) this.done[i] = 1; else all = false;
     }
-    // only the stretches measured at both ends are drawn (the rest waits for its tiles)
-    if (changed) {
-      for (const m of [this.tar, ...this.lines]) {
-        const c = m.userData.offs.length, idx = [];
-        for (let i = 0; i < n - 1; i++) if (this.done[i] && this.done[i + 1]) for (let j = 0; j < c - 1; j++) { const a = i * c + j, b = a + 1, d = a + c, e = d + 1; idx.push(a, d, b, b, d, e); }
-        m.geometry.setIndex(idx);
-      }
-      this.group.visible = true;
+    // each stretch of CHUNK sections drawn once all of it is measured
+    for (let c = 0; c < this.built.length; c++) {
+      if (this.built[c]) continue;
+      const i0 = c * CHUNK, i1 = Math.min(n - 1, i0 + CHUNK);
+      let ready = true; for (let i = i0; i <= i1; i++) if (!this.done[i]) { ready = false; break; }
+      if (!ready) continue;
+      this.built[c] = 1;
+      for (const [offs, mi] of strips) this._strip(offs, this.mats[mi], i0, i1, this.H.get(offs));
     }
-    if (all) this._t = 1e9;
+    if (all && this.built.every(v => v)) this._t = 1e9;
   }
 }
