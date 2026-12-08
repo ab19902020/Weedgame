@@ -554,7 +554,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       this.boot.open = k < 0.8 ? ease(k / 0.8) : 1 + Math.sin((k - 0.8) * 10) * Math.exp(-(k - 0.8) * 4) * 0.04;
       if (k > 0.5 && !this.ollie) this.makeOllie();
       if (k > 0.6) this.cam = { kind: 'boot' };
-      if (k > 0.5 && this.ollie && this.ollie.climb == null) this.ollie.climb = 0;
+      if (k > 0.5 && this.ollie && this.ollie.climb == null && !this.ollie.climbDone) this.ollie.climb = 0;   // once: out he gets, and stays out
     }
     if (this.ollie?.climbDone && !F.freed) {
       F.freed = true; this.cam = { kind: 'two' };
@@ -682,6 +682,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   // ---------------------------------------------------------------- with Ollie in the car: home to Whitley
   s_board(dt, me) {
     const G = this.G, o = this.ollie;
+    if (o.mode === 'stand' && o.climb == null) o.mode = 'follow';   // out of the boot and after Cal, whatever held him up
     if (o.mode === 'seated' && me.vehicle === o.car) {
       this.go('home');
       const s = this.ollieSite(), at = s ? this.outside(s, 2) : OLLIE_DOOR;
