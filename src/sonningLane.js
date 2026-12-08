@@ -14,12 +14,13 @@ const HALF = 3.0;                                     // half the carriageway
 const LIFT = 0.1;                                     // over the map's ground
 // across the road: the tarmac's columns, and each edge line's pair (white, inside the edge)
 const TAR = [-HALF, -1.5, 0, 1.5, HALF], LINES = [[-2.85, -2.7], [2.7, 2.85]];
-const CELL = 16, CHUNK = 8;
+const CELL = 16, CHUNK = 16;
 
 export class SonningLane {
   constructor(G, OX, OZ) {
     this.G = G;
-    const P = ROUTE.map(([x, z]) => [x + OX, z + OZ]), n = P.length;
+    // (every 2 m: the route's 4 m points and the midpoints between them, so the tarmac follows the ground closely)
+    const P = ROUTE.flatMap(([x, z], i) => { const p = [x + OX, z + OZ], q = ROUTE[i + 1]; return q ? [p, [(x + q[0]) / 2 + OX, (z + q[1]) / 2 + OZ]] : [p]; }), n = P.length;
     // tangents and normals at each centreline point
     this.P = P; this.N = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; });
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -93,7 +94,9 @@ export class SonningLane {
       if (hs.length < 2) { all = false; continue; }
       let ok = true;
       for (const [offs, , up] of strips) {
-        const row = offs.map(o => T.terrain(x + nx * o, z + nz * o));
+        // the highest ground within a metre along and 0.75 m across of each vertex: on the map's 4 m ground triangles
+        // a bump between two samples otherwise came up through the tarmac
+        const row = offs.map(o => { let m = -Infinity; for (const a of [-1, 0, 1]) for (const b of [-0.75, 0, 0.75]) { const h = T.terrain(x + nx * (o + b) - nz * a, z + nz * (o + b) + nx * a); if (h == null) return null; if (h > m) m = h; } return m; });
         if (row.some(h => h == null)) { ok = false; break; }
         this.H.get(offs)[i] = row.map(h => Math.max(h, Math.min(hs[0], hs[1]) - 0.05) + LIFT + up);
       }
