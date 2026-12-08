@@ -719,7 +719,11 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   }
   s_arrive(dt) {
     const o = this.ollie;
-    if (o.mode === 'stand') { const v = this.G.brothers.vehicleOf(this.G.brothers.me); if (v) o.heading = Math.atan2(v.z - o.z, v.x - o.x); }
+    if (o.mode === 'stand') {
+      const v = this.G.brothers.vehicleOf(this.G.brothers.me); if (v) o.heading = Math.atan2(v.z - o.z, v.x - o.x);
+      // on the pavement, wherever the ground's settled (the camera's set off his feet)
+      const gy = this.G.tiles.ground(o.x, o.z, (v?.y ?? o.y) + 1.5); if (gy != null) o.y = gy;
+    }
     if (this.flags.walkOff != null) {
       if (o.mode === 'walkTo' && Math.hypot(o.to.x - o.x, o.to.z - o.z) < 0.4) o.mode = 'gone';
       if (this.stT - this.flags.walkOff > 4.2 && !this.flags.card) { this.flags.card = true; this.complete(); }
@@ -728,10 +732,14 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   complete() {
     const G = this.G, me = G.brothers.me;
     me.story = { ...(me.story || {}), ep1: 'done' }; G.save?.now?.();
+    this.go('done');
     this.card('done', 'HOLD TIGHT', 'Ollie’s home. He owes you one — and he’ll call you soon.', [['CONTINUE', () => this.finish()]]);
     this.flags.doneAt = this.t;
   }
-  s_done() {}
+  s_done() {
+    const o = this.ollie;   // still on his way in when the card comes up: in through the door, then gone
+    if (o?.mode === 'walkTo' && Math.hypot(o.to.x - o.x, o.to.z - o.z) < 0.4) o.mode = 'gone';
+  }
   finish() {
     const G = this.G;
     this.card(null); this.hold = false; this.cam = null; this.cinema(false); this.scene = false;
