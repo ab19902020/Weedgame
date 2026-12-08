@@ -87,9 +87,12 @@ export class AircraftCrash {
       if (!n.isMesh) return;
       const char = mat => {
         if (burnt.has(mat)) return burnt.get(mat);
+        // (the paint gone: soot black, as a burnt-out car is (vehicleFire.js char), the panels' shapes kept by the
+        // normal map; a tint of the old paint wasn't enough, the yellow still showed through it in the firelight)
         const c = mat.clone();
-        if (c.color) c.color.multiplyScalar(0.09).offsetHSL(0, -0.5, 0);
-        if ('roughness' in c) c.roughness = 0.95; if ('metalness' in c) c.metalness = 0.15;
+        c.map = null; c.roughnessMap = null; c.metalnessMap = null;
+        if (c.color) c.color.setHex(0x231f1c);
+        if ('roughness' in c) c.roughness = 0.97; if ('metalness' in c) c.metalness = 0.2;
         if (c.emissive) c.emissive.setRGB(0, 0, 0);
         if (c.transparent) c.opacity = Math.min(c.opacity, 0.35);   // (the glass, blown out and sooted)
         burnt.set(mat, c); return c;

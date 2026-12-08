@@ -108,7 +108,7 @@ test('the wreck spins down on fire, blows up, lies burning and burnt black, roto
   let i = 0; for (; i < 2000 && !W.surface; i++) W.update(1 / 30);
   assert.equal(W.surface, 'land'); assert.equal(blasts, 1); assert.ok(burns > 10, 'on fire all the way down');
   const wbody = W.model.children[0];
-  assert.notEqual(wbody.material, mat, 'its own charred material'); assert.ok(wbody.material.color.r < 0.15);
+  assert.notEqual(wbody.material, mat, 'its own charred material'); assert.ok(wbody.material.color.r < 0.03 && !wbody.material.map, 'soot black, the paint gone');
   assert.equal(mat.color.getHex(), 0xffd200, 'the flying one untouched');
   assert.equal(W.model.getObjectByName('spin').visible, false, 'the rotor torn off');
   for (i = 0; i < 30 * 30; i++) assert.ok(W.update(1 / 30));
