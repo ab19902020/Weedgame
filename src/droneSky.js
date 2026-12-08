@@ -9,7 +9,7 @@
 //    the in-cloud test, so a gap you see is a gap you can fly through.
 import * as THREE from 'three/webgpu';
 import { FarCity } from './farCity.js';
-import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, positionLocal, dot, floor, max, length, exp, texture, uv as uvNode, fract, sin } from 'three/tsl';
+import { vec2, vec3, float, mix, smoothstep, uniform, positionWorld, positionLocal, dot, floor, max, min, length, exp, texture, uv as uvNode, fract, sin } from 'three/tsl';
 
 // ---------------------------------------------------------------- value noise (the same in JS and in TSL)
 // Over one 256 x 256 lattice of random bytes, read here from the array and on the GPU from a texture of it, so the
@@ -82,6 +82,7 @@ export class DroneSky {
     G.scene.add(this.deck);
     // inside a cloud the sky is lost too: a veil round the camera, beyond the nearest few tens of metres (which the
     // thickened fog greys), in the fog's colour
+    this.uSink = uniform(1);                      // (v1.7.3) 1 while the tiles show, 0 once they've faded out up high
     this.uFocus = uniform(new THREE.Vector3());   // (v0.94) the streamed tiles' centre: the far land sinks under them
     this.uVeil = uniform(0); this.uVeilCol = uniform(new THREE.Color(0.85, 0.88, 0.95));
     const vm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, fog: false });
@@ -150,7 +151,7 @@ export class DroneSky {
     const want = this.deck.visible ? 0 : ready ? 1 - Math.min(1, Math.max(0, (agl - 380) / 160)) : 1;
     this.tFade = this.deck.visible ? 0 : (this.tFade ?? 1) + (want - (this.tFade ?? 1)) * Math.min(1, dt * 3);
     if (Math.abs(this.tFade - want) < 0.003) this.tFade = want;
-    G.tiles.airFade = this.tFade;
+    G.tiles.airFade = this.tFade; this.uSink.value = this.tFade;
     const hide = this.tFade <= 0;
     if (hide || this._hidTiles) { for (const t of G.tiles.tiles.values()) if (t.group) t.group.visible = !hide; this._hidTiles = hide; }
     if (this.deck.visible) {
@@ -236,11 +237,16 @@ export class DroneSky {
       // random 6 m and 23 m speckle that went with it is gone: from 100 m up it read as grain all over the view.)
       // (v0.94) Where the streamed tiles are (within R1 of the focus) this 64 m mesh is sunk well under them: on its
       // coarse grid it stood proud of the real ground in places and showed through it in dark, flickering bands.
-      const mat = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+      // (v1.7.3) no slope-scaled offset: at the grazing view from a height it pushed the distant land back behind the
+      // sea (the ocean is a plane at sea level under it), and water showed over the land along the horizon
+      const mat = new THREE.MeshLambertNodeMaterial({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 });
       { const c = texture(tex, uvNode()), cb = texture(tex, uvNode()).bias(1.6);
         mat.colorNode = c.rgb.add(c.rgb.sub(cb.rgb).mul(0.4)).clamp(0, 1);
         const R1 = this.G.tiles?.R1 ?? 1150, d = length(positionLocal.xz.sub(this.uFocus.xz));
-        mat.positionNode = positionLocal.sub(vec3(0, smoothstep(R1 + 150, R1 - 150, d).mul(14), 0)); }
+        // (v1.7.3) sunk only while the tiles are there to cover it (tiles.airFade: they fade out high up), and never
+        // below the sea: low land by the coast went under it, and the sea came in over the land as the tiles went
+        const y = positionLocal.y, sunk = y.sub(smoothstep(R1 + 150, R1 - 150, d).mul(14).mul(this.uSink));
+        mat.positionNode = vec3(positionLocal.x, max(sunk, min(y, float(seaY + 1))), positionLocal.z); }
       this.far = new THREE.Mesh(geo, mat); this.far.name = 'farTerrain'; this.far.receiveShadow = false; this.far.castShadow = false; this.far.visible = false;
       // Only add the endless farmland skirt when NOT in island mode (otherwise it buries the ocean in grassland!)
       if (!island) this.far.add(this.skirt(meta, hb));

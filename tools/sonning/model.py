@@ -854,8 +854,10 @@ def grounds():
     # the drive: the avenue of limes, bollards, uplights
     for x in np.arange(46.0, 132.0, 10.0):
         for s in (-1, 1):
-            lime(x, s * 6.8, rng, 10.5 + rng.random() * 1.5); uplight(x + .9, s * 6.0)
-            bollard(x + 5, s * (L.DRIVE_W / 2 + .5)); BOLLARDS.append((x + 5, s * (L.DRIVE_W / 2 + .5)))
+            R = L.RAMP; ramp_mouth = lambda bx, pad: s > 0 and R['x0'] - pad < bx < R['x1'] + pad   # (v1.7.3) the way down to the garage stays clear
+            lime(x, s * 6.8, rng, 10.5 + rng.random() * 1.5)
+            if not ramp_mouth(x + .9, .6): uplight(x + .9, s * 6.0)
+            if not ramp_mouth(x + 5, 1.5): bollard(x + 5, s * (L.DRIVE_W / 2 + .5)); BOLLARDS.append((x + 5, s * (L.DRIVE_W / 2 + .5)))
     for a in np.linspace(0, 2 * pi, 9)[:-1]:
         bollard(C['x'] + (C['r'] + .6) * cos(a), C['z'] + (C['r'] + .6) * sin(a))
     # the ramp down to the garage: stone walls, a lit strip, a heated setts surface

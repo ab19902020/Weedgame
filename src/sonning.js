@@ -13,6 +13,7 @@
 // the owner only. The house is walked into through its front door (or the garden door, or the lift from the garage),
 // like the casino: its rooms, both floors, the stair, the pool.
 import { EstateProps } from './estateProps.js';
+import { SonningLane } from './sonningLane.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -45,6 +46,17 @@ const FLEET = [
 ];
 // lit from within: these glow at night (and a little by day)
 const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign']);
+// (v1.7.3) the house was modelled surface on surface: the cove lights on the plaster, the rugs on the carpet, the pool's
+// lights in its wall, a cabinet's panel on another's, all in the same plane, and they flickered through each other as
+// you moved. Drawn in layers instead, the room's own surfaces at the back, then the furniture, then what's on it, then
+// the lights and pictures, each a hair nearer the camera than the layer under it (polygon offset), so the top one wins
+const TIER = (() => {
+  const t = new Map(), set = (n, k) => { for (const m of n.split(' ')) t.set(m, k); };
+  set('walnut steel bronze nero charcoal cream white leather cedar brass mirror terracotta soil bark', 1);
+  set('black velvet blush greige linen paintY baypaint redpaint leaf leaf2 leaf3 olivel blossom', 2);
+  set('lamp glow cove poolglow padlight fire screen stars sign art0 art1 art2 art3', 3);
+  return t;
+})();
 // (v1.7.0) the leaf cards' tints (halved, as tiles.js's: vegetation.js doubles them): lime, oak, sunlit, yew and cedar,
 // box and shrubs, olive and lavender's grey-green, willow, birch, copper
 const CARD_TINT = [[0.56, 0.72, 0.33], [0.44, 0.64, 0.34], [0.6, 0.76, 0.34], [0.27, 0.5, 0.31], [0.34, 0.58, 0.3],
@@ -130,6 +142,7 @@ export class Estate {
     for (const [a, b, c, d] of L.gblocks || []) this.gwalls.push([a, b, c, b], [c, b, c, d], [c, d, a, d], [a, d, a, b]);   // (v1.6.9) the lounge, the tool chests
     this.posts = [...L.trees.map(([x, z, r]) => [x, z, r]), ...(L.bollards || []).map(([x, z]) => [x, z, 0.14]), ...L.piers.map(([x, z]) => [x, z, 0.75]), [L.court.x, L.court.z, L.court.island + 0.3]];
     this.house = new HouseIndoors(this);
+    this.lane = new SonningLane(this.G, OX, OZ);
     this.foliage();
   }
   // (v1.7.0) the planting's leaves: the map's own leaf-card crowns (vegetation.js, the same geometry and material as
@@ -209,11 +222,13 @@ export class Estate {
     const ours = (x, z) => { const b = self.box; if (!b) return false; const lx = x - OX, lz = z - OZ; return lx >= b[0] && lx <= b[2] && lz >= b[1] && lz <= b[3]; };
     T.ground = function (x, z, curY = null) {
       if (ours(x, z)) { const s = self.surface(x - OX, z - OZ, curY == null ? null : curY - self.Y0); if (s !== undefined) return self.Y0 + s; }
-      return g0(x, z, curY);
+      const g = g0(x, z, curY);
+      return self.lane?.on(x, z, 0.3) && g != null ? g + 0.1 : g;   // (v1.7.3) the lane out to Charvil Lane
     };
     if (v0) T.vehicleGround = function (x, z, ref) {
       if (ours(x, z)) { const s = self.surface(x - OX, z - OZ, ref == null ? null : ref - self.Y0); if (s !== undefined) return self.Y0 + s; }
-      return v0(x, z, ref);
+      const g = v0(x, z, ref);
+      return self.lane?.on(x, z, 0.3) && g != null ? g + 0.1 : g;
     };
     // the drive, the forecourt, the ramp and the garage are paved (a car's grip): the rest's lawn
     T.landcover = function (x, z) {
@@ -221,10 +236,13 @@ export class Estate {
         const lx = x - OX, lz = z - OZ, L = self.L;
         if (self.inside(lx, lz)) {
           if (lx > L.rect[2] || self.inRamp(lx, lz) || self.inGarage(lx, lz) || Math.hypot(lx - L.court.x, lz - L.court.z) < L.court.r || (Math.abs(lz) < L.drive.w / 2 + 0.3 && lx > L.court.x)) return 1;
+          // the house's own footprint (with a margin for the eaves) is floor, never lawn: no grass through the rooms
+          for (const r of L.shell) if (inR(lx, lz, r, 0.6)) return 2;
           for (const r of L.pads) if (inR(lx, lz, r)) return 2;
           return 7;
         }
       }
+      if (self.lane?.on(x, z, 0.6)) return 1;   // the lane: tarmac, no grass through it
       return lc0(x, z);
     };
   }
@@ -357,6 +375,8 @@ export class Estate {
             n = new THREE.MeshStandardNodeMaterial({ name: mn, map: m.map || null, color: m.color, roughness: m.roughness, metalness: m.metalness, vertexColors: !!o.geometry.attributes.color });
             if (/^(leaf|leaf2|leaf3|olivel|grass|yew|box|blossom|rose|lavender|hydrangea)$/.test(mn)) n.side = THREE.DoubleSide;
           }
+          const tier = TIER.get(mn) || 0;
+          if (tier && !n.transparent) { n.polygonOffset = true; n.polygonOffsetFactor = -tier; n.polygonOffsetUnits = -2 * tier; }
           swap.set(m, n);
         }
         o.material = n;
@@ -442,6 +462,7 @@ export class Estate {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const G = this.G, L = this.L; if (!L) return;
+    this.lane?.update(dt);
     const B = G.brothers, me = B.me, cam = G.camera.position;
     TIME.value += dt;
     // (v1.6.8) under the pool's water: the screen goes blue
@@ -503,11 +524,13 @@ export class Estate {
     for (const t of T.tiles.values()) {
       if (this._veg.has(t) || !t.data) continue;
       const ox = t.data.ox, oz = t.data.oz;
-      if (ox > OX + this.box[2] + 10 || ox + 256 < OX + this.box[0] - 10 || oz > OZ + this.box[3] + 10 || oz + 256 < OZ + this.box[1] - 10) { this._veg.add(t); continue; }
+      const lb = this.lane?.box, nearLane = lb && !(ox > lb[2] || ox + 256 < lb[0] || oz > lb[3] || oz + 256 < lb[1]);
+      if (!nearLane && (ox > OX + this.box[2] + 10 || ox + 256 < OX + this.box[0] - 10 || oz > OZ + this.box[3] + 10 || oz + 256 < OZ + this.box[1] - 10)) { this._veg.add(t); continue; }
       if (!t.treeMesh && !t.bushMesh) continue;   // (not built yet: next time)
       this._veg.add(t);
-      if (t.treeMesh && t.trees) t.trees.forEach(([x, z], i) => { if (!this.covers(x, z)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { if (!im) continue; im.getMatrixAt(i, m); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
-      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!this.covers(t.bushPos[q], t.bushPos[q + 1])) continue; t.bushMesh.setMatrixAt(t.bushPos[q + 3], zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
+      const gone = (x, z, r) => this.covers(x, z) || !!this.lane?.on(x, z, r);   // inside the fence, or in the lane's way
+      if (t.treeMesh && t.trees) t.trees.forEach(([x, z], i) => { if (!gone(x, z, 1.6)) return; for (const im of [t.treeMesh.crowns, t.treeMesh.trunks]) { if (!im) continue; im.getMatrixAt(i, m); im.setMatrixAt(i, zero); im.instanceMatrix.needsUpdate = true; } });
+      if (t.bushMesh && t.bushPos) for (let q = 0; q < t.bushPos.length; q += 4) { if (!gone(t.bushPos[q], t.bushPos[q + 1], 1)) continue; t.bushMesh.setMatrixAt(t.bushPos[q + 3], zero); t.bushMesh.instanceMatrix.needsUpdate = true; }
     }
     // the cut in the map's own ground (materials.js estateCut): the estate's lawn is there instead
     const U = this.G.U; if (U?.esOn) {
@@ -648,7 +671,11 @@ class HouseIndoors {
     const ox = -35, oz = -27, W = 42, D = 54;
     this.ox = ox; this.oz = oz;
     this.site = { id: 'sonning', kind: 'estate', title: 'Sonning House', o: [OX + ox, OZ + oz], ax: [1, 0], ay: [0, 1], W, D, dx: OX + L.door.x + 1.2, dz: OZ + L.door.z, seed: 3 };
-    this.walls = H.walls;
+    // (v1.7.3) upstairs, the hall's glass is whole (the front door's gap is only downstairs: from the bridge you walked
+    // out through it into the air); the spa's loungers a little shorter in their footprint, so the deck between them and
+    // the pool's edge is a way through, round to the springboard's end
+    this.walls = [...H.walls, [7, -1.2, 7, 1.2, 3.0, 8.1, 'glass']];
+    H.solids = H.solids.map(s => s[3] === 1.0 && s[2] === 0.4 && Math.abs(s[1] - 12.4) < 0.01 && s[4] === 0 ? [s[0], 12.25, s[2], 0.82, s[4], s[5]] : s);
     const self = this;
     this.plan = {
       W, D, exit: { x: L.door.x - ox, y: L.door.z - oz }, items: [], games: [], seats: [],
@@ -732,13 +759,22 @@ class HouseIndoors {
       if (kind === 'pool' && ax === P[2] && bx === P[2]) continue;   // (the east end: its steps)
       const p = outOfSeg(lx, lz, r, ax, az, bx, bz, 0.1); if (p) { lx = p[0]; lz = p[1]; }
     }
+    // (v1.7.3) under the stair's open treads: where they're too high to step on and too low to walk under, they stop you
+    const S = this.H.stair;
+    if (lx > S.x0 - r && lx < S.x1 + r && lz > S.z0 - r && lz < S.z1 + r) {
+      const xm = Math.max(S.x0, Math.min(S.x1, lx - r)), h = this.H.ff * Math.min(S.steps, Math.floor((xm - S.x0) / ((S.x1 - S.x0) / S.steps)) + 1) / S.steps;
+      if (h > rel + 0.5 && h < rel + 1.9) { const p = outOfBox(lx, lz, r, (S.x0 + S.x1) / 2, (S.z0 + S.z1) / 2, (S.x1 - S.x0) / 2, (S.z1 - S.z0) / 2); if (p) { lx = p[0]; lz = p[1]; } }
+    }
     for (const [cx, cz, hw, hd, y0, y1] of this.H.solids) {
       if (hi < y0 || lo > y1 - 0.05) continue;
       if (Math.abs(lx - cx) > hw + r + 0.2 || Math.abs(lz - cz) > hd + r + 0.2) continue;
       const p = outOfBox(lx, lz, r, cx, cz, hw, hd); if (p) { lx = p[0]; lz = p[1]; }
     }
     // (never out through a doorway the walls leave open: the outside's reached by the doors' prompts)
-    if (!this.inShell(lx, lz, -r * 0.5)) {
+    // (v1.7.3: on the outline itself counts as in. It was a shrunk outline, and the shrunk rooms left a strip along
+    // every line where two of them meet, the doorways from the hall to the wings and the spa among them: stepping
+    // into it put you back where you came from, so you couldn't get out of the hall)
+    if (!this.inShell(lx, lz, 0)) {
       let best = null, bd = 1e9;
       for (const R of this.E.L.shell) { const qx = Math.max(R[0] + r, Math.min(R[2] - r, lx)), qz = Math.max(R[1] + r, Math.min(R[3] - r, lz)), d = Math.hypot(qx - lx, qz - lz); if (d < bd) { bd = d; best = [qx, qz]; } }
       if (best) { lx = best[0]; lz = best[1]; }
