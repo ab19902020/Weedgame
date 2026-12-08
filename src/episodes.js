@@ -32,7 +32,7 @@ export const EP1 = {
   // (v1.7.5) ramming's the way to stop them (there's no shooting from the wheel): any solid knock counts (the closing
   // speed of the hit, so a nudge from behind at 4 m/s is a hit), counted once per contact; clip a back corner and
   // they spin (the PIT); only a hard smash square into the boot hurts Ollie
-  ram: { min: 2, base: 7, k: 3.2, cool: 0.5 }, ollieRam: { min: 14, k: 1.3 }, pit: { spin: 1.7, w: 2.6, hp: 55 },
+  ram: { min: 2, base: 7, k: 3.2, max: 26, cool: 0.5 }, ollieRam: { min: 14, k: 1.3 }, pit: { spin: 1.7, w: 2.6, hp: 55 },
   spawnR: 480,          // the real car takes over from the dot this close
   spotR: 80,            // close enough that they know they're being followed
   lostR: 520, lostT: 9, // this far off for this long in the chase: gone
@@ -904,7 +904,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       // where it landed on their car: along it (+ the nose, - the tail) and across it
       const h = v.heading, fx = Math.cos(h), fz = Math.sin(h), dx = e.x - v.x, dz = e.z - v.z, along = dx * fx + dz * fz, across = -dx * fz + dz * fx;
       const L2 = v.def.L / 2, W2 = v.def.W / 2, tail = along < -L2 * 0.25, corner = tail && Math.abs(across) > W2 * 0.35, square = along < -L2 * 0.55 && !corner;
-      let hit = EP1.ram.base + (e.speed - EP1.ram.min) * EP1.ram.k;
+      let hit = Math.min(EP1.ram.max, EP1.ram.base + (e.speed - EP1.ram.min) * EP1.ram.k);   // (no one smash does it: three good ones at least)
       if (corner || (!tail && Math.abs(across) > W2 * 0.6)) hit *= 1.3;   // (side-on hits do the most)
       this.carHp -= hit;
       const c = this.c;
