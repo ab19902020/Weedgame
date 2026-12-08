@@ -42,6 +42,8 @@ export const EP1 = {
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // carPhysics.js: which way the yaw rate (ph.w) goes for a positive steer (checked: tools/test, v1.7.5)
 const STEER_YAW = 1;
+// Ollie sat in your passenger seat: his figure leant back this far (radians) from the rig's chair-sit, as a car seat reclines
+const SEAT_RECLINE = 0.33;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 
@@ -709,7 +711,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   makeOllie() {
     const v = this.car, h = v.heading, L2 = v.def.L / 2;
     const x = v.x - Math.cos(h) * L2 * 0.8, z = v.z - Math.sin(h) * L2 * 0.8;
-    this.ollie = { id: 'ollie', rig: 'ollie', story: true, look: this.ollieLook(), x, y: (v.y || 0) + 0.52, z, heading: h + Math.PI, visible: true, alpha: 1, t: 0, phase: 0, speed: 0, speedNow: 0, gaitSpeed: 0, mouth: 0, mode: 'boot', climb: null };
+    this.ollie = { id: 'ollie', rig: 'ollie', story: true, look: this.ollieLook(), x, y: (v.y || 0) + 0.52, z, heading: h + Math.PI, visible: true, alpha: 1, t: 0, phase: 0, speed: 0, speedNow: 0, gaitSpeed: 0, mouth: 0, mode: 'boot', climb: null, sitRig: true };
     this.actors.push(this.ollie);
   }
   hasClip(o, n) { return !!this.G.people?.rigs?.templates?.get(o.rig)?.animations?.some(c => c.name === n); }
@@ -737,11 +739,21 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   }
   seat(o, v) {
     const h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -fz, rz = fx, L = v.def?.L || 4.4, W = v.def?.W || 1.8, H = v.def?.H || 1.45;
-    const along = -L * 0.06, side = -W * 0.22;
-    o.x = v.x + fx * along + rx * side; o.z = v.z + fz * along + rz * side;
-    o.y = (v.y || 0) + Math.max(0.42, H * 0.3 + 0.12) - 0.87 * (o.look?.h || 1);
+    const along = -L * 0.06, side = -W * 0.22, seatY = (v.y || 0) + Math.max(0.42, H * 0.3 + 0.12), k = o.look?.h || 1;
     o.heading = h; o.pose = 'seated'; o.speedNow = 0; o.act = null;
     o.visible = !v.hidden;
+    if (o.sitRig) {
+      // (v1.7.5) his own rigged figure in its 'sit' (so his lips move with what he says on the way home): the clip's a
+      // chair, his hips 0.64 m up and just behind its feet (measured on the rig), so the figure's leant back about its
+      // feet into a car seat's recline (knees and feet up off the floor, head under the roof) and set so the hips land
+      // on the seat
+      const th = SEAT_RECLINE, hf = -0.026 * k, hu = 0.64 * k, f2 = hf * Math.cos(th) - hu * Math.sin(th), u2 = hu * Math.cos(th) + hf * Math.sin(th);
+      o.x = v.x + fx * (along - f2) + rx * side; o.z = v.z + fz * (along - f2) + rz * side;
+      o.y = seatY + 0.04 - u2; o.tiltX = -th;
+      return;
+    }
+    o.x = v.x + fx * along + rx * side; o.z = v.z + fz * along + rz * side;
+    o.y = seatY - 0.87 * k;
   }
   ollieStep(dt, me) {
     const o = this.ollie; if (!o) return;
@@ -750,7 +762,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     if (o.climb != null) { this.climbStep(o, dt); return; }
     if (o.mode === 'seated') {
       const v = G.traffic.byId.get(o.car);
-      if (!v || v.dead || v.burning || v.burnt) { o.mode = 'follow'; o.pose = null; o.car = null; return; }
+      if (!v || v.dead || v.burning || v.burnt) { o.mode = 'follow'; o.pose = null; o.car = null; o.tiltX = 0; return; }
       this.seat(o, v);
       // Cal into another car: Ollie gets out and goes to it
       if (me.vehicle && me.vehicle !== o.car) { this.unseat(o, v); o.mode = 'follow'; }
@@ -774,7 +786,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     }
   }
   unseat(o, v) {
-    const h = v.heading, d = v.def.W / 2 + 0.7; o.x = v.x + Math.sin(h) * d; o.z = v.z - Math.cos(h) * d; o.y = this.G.tiles.ground(o.x, o.z, (v.y || 0) + 1) ?? v.y; o.pose = null; o.car = null;
+    const h = v.heading, d = v.def.W / 2 + 0.7; o.x = v.x + Math.sin(h) * d; o.z = v.z - Math.cos(h) * d; o.y = this.G.tiles.ground(o.x, o.z, (v.y || 0) + 1) ?? v.y; o.pose = null; o.car = null; o.tiltX = 0;
   }
   walk(o, x, z, sp, dt, stopAt = 0.15) {
     const d = Math.hypot(x - o.x, z - o.z);

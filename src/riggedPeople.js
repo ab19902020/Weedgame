@@ -178,7 +178,8 @@ function roleOf(a, held = false) {
   // (v1.2.9) someone already drawn in full who's hit or knocked down stays the same figure. Before, the full figure was
   // dropped for the crowd's the moment they were hurt: punch or shoot someone and they turned into somebody else
   if (a.rig && hurt(a) && held && !a.carried && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;
-  if (a.rig && !hurt(a) && !a.carried && a.mode !== 'inCar' && a.pose !== 'seated') return a.rig;   // (sat on a bench: the crowd's seated figure, humans.js)   // (down or hurt: the crowd's reactions draw them, humans.js)
+  // (v1.7.5) a story figure sat in a car (Ollie in your passenger seat, episodes.js) keeps his own figure and its 'sit'
+  if (a.rig && !hurt(a) && !a.carried && a.mode !== 'inCar' && (a.pose !== 'seated' || a.sitRig)) return a.rig;   // (sat on a bench: the crowd's seated figure, humans.js)   // (down or hurt: the crowd's reactions draw them, humans.js)
   return null;
 }
 // the palette cells (casual_blender.py): skin, hair, top, trousers, shoes, eyes

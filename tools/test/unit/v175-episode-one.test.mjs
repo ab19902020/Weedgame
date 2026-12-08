@@ -139,3 +139,14 @@ test('you stop them by ramming them off the road (no shooting from the wheel); O
   const sites = JSON.parse(read('www/world/interiors.json')).sites.filter(s => /^(terrace|semi|detached|bungalow|cottage)$/.test(s.kind));
   assert.ok(sites.length > 100, 'houses to pick from');
 });
+
+test('Ollie in your passenger seat is his own rigged figure (sat, leant back, his lips moving), not the crowd\'s', () => {
+  const ep = read('src/episodes.js'), rp = read('src/riggedPeople.js');
+  assert.match(ep, /mode: 'boot', climb: null, sitRig: true/);
+  assert.match(rp, /a\.pose !== 'seated' \|\| a\.sitRig\)\) return a\.rig;/);
+  assert.match(rp, /if\(a\.pose==='seated' && slot\.actions\.sit\)return \{clip:'sit',scale:1\};/);
+  // leant back about its feet into a seat's recline, and upright again out of the car
+  assert.match(ep, /o\.tiltX = -th;/);
+  assert.ok((ep.match(/o\.tiltX = 0;/g) || []).length >= 2, 'the lean cleared when he gets out');
+  const m = ep.match(/const SEAT_RECLINE = ([\d.]+);/); assert.ok(m && +m[1] > 0.15 && +m[1] < 0.5, 'a car seat\'s recline, not lying down');
+});
