@@ -1,3 +1,4 @@
+import { fullscreenButton } from './fullscreen.js';
 import { AIM_DEFAULTS, AIM_SLIDERS, AIM_CURVES, aimFrom } from './aimSettings.js';
 const key='green-county-interface-v1';
 const choices={
@@ -45,7 +46,7 @@ export class GameMenu {
     this.settings.steering=({'Drag wheel':'Steering wheel','Arrow buttons':'Buttons'})[this.settings.steering]||this.settings.steering;
     const menu=this.el=document.createElement('section');
     menu.id='countyMenu';menu.setAttribute('aria-label','Run the County menu');
-    menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Run the<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button><button data-go="controls">Controls</button></nav><section class="preferences" hidden><h2>Settings</h2></section><section class="padMap" hidden><h2 tabindex="0">Controls</h2></section></div>`;
+    menu.innerHTML=`<div class="menuContent"><small>BERKSHIRE · ENGLAND</small><h1>Run the<br>County</h1><nav><button data-go="play">Enter free roam ↗</button><button data-go="atlas">Explore map</button><button data-go="shops">Nearest shop</button><button data-go="houses">Nearest house</button><button data-go="settings">Settings</button><button data-go="controls">Controls</button><button data-fs>Full screen</button></nav><section class="preferences" hidden><h2>Settings</h2></section><section class="padMap" hidden><h2 tabindex="0">Controls</h2></section></div>`;
     // (v1.3.4) the title screen: the project owner's artwork, whole (fitted inside the screen, the space round it filled
     // with a blurred copy of it), and its START, CONTINUE and SETTINGS buttons under the logo, placed in the artwork's own
     // pixels (ART) so they stay under it at any screen shape. Shown until the game is first entered; after that the
@@ -55,11 +56,13 @@ export class GameMenu {
     const title=this.title=document.createElement('div');
     title.className='titleArt';
     title.innerHTML=`<div class="titleBlur"></div><div class="titleBox"><img src="menu/home.webp" alt="Run the County" draggable="false">
-      <div class="titleBtns"><button class="tBtn go" data-t="start">Start</button><button class="tBtn" data-t="cont"${hasSave?'':' disabled'}>Continue</button><button class="tBtn" data-t="set">Settings</button></div>
+      <div class="titleBtns"><button class="tBtn go" data-t="start">Start</button><button class="tBtn" data-t="cont"${hasSave?'':' disabled'}>Continue</button><button class="tBtn" data-t="set">Settings</button><button class="tBtn" data-t="fs">Full screen</button></div>
       <div class="titleAsk" hidden><b>Start a new game?</b><span>Your saved progress will be replaced.</span><div><button data-t="new">New game</button><button data-t="cancel">Cancel</button></div></div></div>`;
     const box=title.querySelector('.titleBox'), col=title.querySelector('.titleBtns');
     Object.assign(col.style,{left:ART.btns[0]/ART.w*100+'%',top:ART.btns[1]/ART.h*100+'%',width:(ART.btns[2]-ART.btns[0])/ART.w*100+'%'});
     menu.prepend(title);menu.classList.add('titling');
+    // ((v1.7.5) full screen, in a browser: on the title and in the pause menu; fullscreen.js hides them where it can't)
+    fullscreenButton(title.querySelector('[data-t="fs"]'),'text');fullscreenButton(menu.querySelector('[data-fs]'),'text');
     this.fit=()=>{const W=innerWidth,H=innerHeight,s=Math.min(W/ART.w,H/ART.h),w=ART.w*s,h=ART.h*s;   // (contain: none of it cut off)
       Object.assign(box.style,{width:w+'px',height:h+'px',left:(W-w)/2+'px',top:(H-h)/2+'px'});box.style.setProperty('--s',s);};
     addEventListener('resize',this.fit);this.fit();
