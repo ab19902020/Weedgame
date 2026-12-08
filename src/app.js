@@ -66,6 +66,7 @@ import { deviceProfile, frameTarget, preferenceKey, presets, qualityFor, tuneGra
 import { Perf } from './perf.js';
 import { RaceBench } from './raceBench.js';
 import { GfxLab, ThermalGov } from './gfxLab.js';
+import { LoadGov } from './loadGov.js';
 import { Trains } from './trains.js';
 import { LampGlow } from './lampGlow.js';
 import { CarLights } from './carLights.js';
@@ -252,6 +253,7 @@ G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || !!G.estate?.sheltered(x
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
 G.raceBench = new RaceBench(G);   // the race benchmark (Dev → Race benchmark, ?bench=race; raceBench.js)
+G.loadGov = new LoadGov(G);   // (v1.7.4) the heavy-scene governor: sheds the background before the resolution (loadGov.js)
 G.gfxLab = new GfxLab(G);   // the graphics lab: A/B switches and the frame breakdown (gfxLab.js)
 G.thermalGov = new ThermalGov(G);   // (Android) a little less resolution as the phone heats
 if (G.Q.get('lab') === '1') setTimeout(() => G.gfxLab.toggle(true), 2500);   // (back from the lab's GPU-timing reload: the overlay up again)
@@ -697,7 +699,7 @@ function step(dt, render) {
   // dynamic resolution. With FSR the internal render scale moves (the canvas stays at device resolution);
   // otherwise the canvas pixel ratio does. Reacts faster (1.2 s window) when frames drop over budget in dense
   // areas or races, while keeping recovery calm (3.0 s) to avoid oscillation.
-  G.fxLoad = (G.fxLoad ?? 1) + ((G._resFloored ? 0.55 : 1) - (G.fxLoad ?? 1)) * Math.min(1, dt * (G._resFloored ? 0.8 : 0.25));
+  G.loadGov.update(dt);   // (v1.7.4) the heavy-scene governor (loadGov.js)
   if (!G.Q.get('fixedres')) {
     const ms = Math.min(250,G._renderMs);
     if (ms > 0) {
@@ -726,8 +728,8 @@ function step(dt, render) {
       const floor = G.droneHigh ? hi : G.racing?.race?.full && G.racing.race.state === 'racing' ? Math.min(min + (mid - min) * 0.5,hi) : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
       let next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1,fastRes);
       if (next > hi) next = hi;   // (a trim coming in pulls the scale down at once)
-      // (v1.7.4) the picture at its lowest and the frames still over: the effects ease off (fire and smoke, fireFx.js
-      // load) rather than everything else going on getting slower
+      // (v1.7.4) the picture at its lowest and the frames still over: the heavy-scene governor sheds the crowd, the
+      // effects and the shadow redraws (loadGov.js) rather than everything else going on getting slower
       G._resFloored = overBudget && next <= floor + 1e-3;
       G._fps = tuning.fps;
       // (v1.0) the display told the frame rate the game is pacing to: a 120 Hz screen running a 60 fps game drops to
@@ -757,7 +759,7 @@ function step(dt, render) {
     const want = ['cal', 'casual', 'woman', 'officer', 'officer2', 'sophia', 'builder', 'lace'], rigsK = want.filter(r => G.people.rigs.templates.get(r)).length / want.length;
     const hero = G.heroCars?.assets?.get('rangerover'), carK = hero && !hero.uploading ? 1 : 0;
     const assetsK = rigsK * 0.8 + carK * 0.2;
-    const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone;
+    const ready = !G._needGround && P === 0 && assetsK >= 1 && G._warmDone && (G._fxWarm || 0) >= 10;   // (v1.7.4: the chase's effects built too, below)
     const budgetMs = 1000 / Math.max(24, tuning.fps || 30);
     G._settleT = ready && (G.Q.get('qa') || (G._ema || 99) < budgetMs * 1.35) ? (G._settleT || 0) + Math.min(0.1, G.rawDt || 0.016) : 0;
     // (a slow phone may never quite get within budget: everything in for 6 s is enough)
@@ -786,18 +788,36 @@ function step(dt, render) {
     else if (tg.cool === true && tuning.heat && tg.coolFor > 180) { tuning.heat = false; tuning.noProbe = false; tuning.quiet = 0; } }
   G.grass?.update(G.camera.position);
   G.heroCars?.upload?.(G.renderer);   // (v1.4.8: a loaded car model's textures, one a frame: heroCars.js upload)
-  // (v1.7.4) and the effects a chase brings, built behind the loading screen the same way: a flame, a puff of smoke and
-  // the police helicopter in front of the camera for a few frames. Each was first built the moment it was first needed
-  // (the first car alight, the fifth star), a stall on a phone just as the action got going
-  if (loading.active && (G._fxWarm || 0) < 10 && G._warmDone) {
+  // (v1.7.4) and the effects a chase brings, built behind the loading screen the same way: for ten frames a flame, a puff
+  // of smoke, a fragment of debris, a spark, a blown-off wheel, a scorch mark and the police helicopter (searchlight and
+  // all) are drawn in front of the camera, so the scene pass and the shadow maps build their shaders now. Each was first
+  // built the moment it was first needed: nine at once as the first car went up, a stall on a phone just as the action
+  // got going. The loading screen waits for it (ready, below)
+  if (loading.active && G._warmDone && (G._fxWarm || 0) < 10) {
     const H = G.heli; if (H && !H.model) H.load();
-    if (!H || H.model) {
+    // (the helicopter: up to eight seconds for it to load; past that, everything else is built without it)
+    if (!H || H.model || performance.now() - (G._fxWarmT0 ||= performance.now()) > 8000) {
       G._fxWarm = (G._fxWarm || 0) + 1;
       const fw = G.camera.getWorldDirection(_fwd), cp = G.camera.position, x = cp.x + fw.x * 6, y = cp.y + fw.y * 6, z = cp.z + fw.z * 6;
-      if (G.fireFx) { G.fireFx.build(); G.fireFx.flame(0, x, y, z, 0, 0, 0, 0.05, 0.05, 0.05, 1, 0, 0.1); G.fireFx.puff(x, y, z, 0, 0, 0, 0.05, 0.05, 0.05, 0.5, 0, 0.1); }
-      if (H?.model && H.mode === 'off') { const m = H.model; if (G._fxWarm < 10) { m.visible = true; m.position.set(x + fw.x * 12, y + fw.y * 12, z + fw.z * 12); m.scale.setScalar(0.05); m.updateMatrixWorld(true); } else { m.visible = false; m.scale.setScalar(1); } }
+      const last = G._fxWarm >= 10;
+      if (G.fireFx) { G.fireFx.build(); if (!last) { G.fireFx.flame(0, x, y, z, 0, 0, 0, 1.5, 0.02, 0.02, 1, 0, 0.1); G.fireFx.puff(x, y, z, 0, 0, 0, 1.5, 0.02, 0.02, 0.5, 0, 0.1); } }   // (alive a second and a half: at a slow loading frame rate a shorter one was gone before it was drawn)
+      const D = G.breakables?.debris; if (D) { D.burst('drop', 1, x, y, z, 0, 0, 0, 0); D.spark(1, x, y, z, 0, 0, 0, 0); }
+      // (and what came first in play once loaded: every car model again, the car pack's included (it may not have been
+      // in when the first compile ran), a car lamp's glow, a skid mark and a puff of tyre smoke)
+      if (!last) {
+        const models = Object.keys(MODELS);
+        G.vehicleRenderer.draw(models.map((model, i) => ({ model, x: cp.x + 2 * i, y: cp.y - 30, z: cp.z, heading: 0, paint: 0x808080, spin: 0, dmg: [0.2, 0, 0, 0] })), cp, 1e6);
+        const gl = G.carLights?.glow; if (gl) { gl.geometry.instanceCount = Math.max(1, gl.geometry.instanceCount); gl.visible = true; }
+        const TF = G.tyreFx; if (TF) { TF.marks.count = Math.max(1, TF.marks.count); TF.smoke.count = Math.max(1, TF.smoke.count); TF.smoke.visible = true; }
+      }
+      const grp = G._fxWarmGrp ||= (() => { const g = new THREE.Group(); for (const m of G.vfire?.warmMeshes?.() || []) g.add(m); G.scene.add(g); return g; })();
+      grp.position.set(x, y, z); grp.visible = !last; if (last) G.scene.remove(grp);
+      if (H?.model && H.mode === 'off') {
+        const m = H.model; m.visible = !last; m.scale.setScalar(last ? 1 : 0.05); m.position.set(x + fw.x * 12, y + fw.y * 12, z + fw.z * 12); m.updateMatrixWorld(true);
+        if (H.beam) { H.beam.visible = H.pool.visible = !last; H.beam.position.copy(m.position); H.pool.position.copy(m.position); H.beam.scale.setScalar(0.05); H.pool.scale.setScalar(0.05); }
+      }
     }
-  } else if (G._fxWarm > 0 && G._fxWarm < 10) { G._fxWarm = 10; const m = G.heli?.model; if (m) { m.scale.setScalar(1); if (G.heli.mode === 'off') m.visible = false; } }
+  }
   G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
   if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
   G.frame++;

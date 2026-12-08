@@ -312,18 +312,7 @@ export class VehicleFires {
     let posts; try { posts = wheelPosts(v); } catch (e) { return; }
     const nW = posts.length / 3; if (nW < 3) return;
     const want = Math.min(nW, (from ? 2 : 1) + Math.floor(Math.random() * 2)), order = [...Array(nW).keys()].sort(() => Math.random() - 0.5);
-    if (!this.wheelGeo) {
-      // tyre: a fat cylinder; the rim inside it, wider and paler; turned so its axle runs across the car (z)
-      const tyre = new THREE.CylinderGeometry(1, 1, 1, 22, 1); tyre.rotateX(Math.PI / 2);
-      const rim = new THREE.CylinderGeometry(0.64, 0.64, 1.06, 14, 1); rim.rotateX(Math.PI / 2);
-      const col = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.toNonIndexed ? g.toNonIndexed() : g; };
-      const parts = [col(tyre, [0.03, 0.028, 0.026]), col(rim, [0.16, 0.1, 0.07])];
-      const pos = [], nor = [], cl = [];
-      for (const g of parts) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); cl.push(...g.attributes.color.array); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
-      this.wheelGeo = g; this.wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.2 });
-    }
+    this.wheelParts();
     const c = Math.cos(v.heading), s = Math.sin(v.heading), r = v.def.wr || 0.32, tw = v.def.tyre || 0.22;
     this.wheelFires ||= [];
     let sagR = 0, sagP = 0;
@@ -522,9 +511,21 @@ export class VehicleFires {
       if ((e.x - cam.x) ** 2 + (e.z - cam.z) ** 2 < 160 * 160) G.fireFx.burn(S, dt);
     }
   }
-  scorch(x, y, z, size, heading) {
-    const G = this.G;
-    if (typeof document === 'undefined') return;
+  wheelParts() {
+    if (!this.wheelGeo) {
+      // tyre: a fat cylinder; the rim inside it, wider and paler; turned so its axle runs across the car (z)
+      const tyre = new THREE.CylinderGeometry(1, 1, 1, 22, 1); tyre.rotateX(Math.PI / 2);
+      const rim = new THREE.CylinderGeometry(0.64, 0.64, 1.06, 14, 1); rim.rotateX(Math.PI / 2);
+      const col = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.toNonIndexed ? g.toNonIndexed() : g; };
+      const parts = [col(tyre, [0.03, 0.028, 0.026]), col(rim, [0.16, 0.1, 0.07])];
+      const pos = [], nor = [], cl = [];
+      for (const g of parts) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); cl.push(...g.attributes.color.array); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+      this.wheelGeo = g; this.wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.2 });
+    }
+  }
+  scorchMat() {
     if (!this._scorchMat) {
       const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
       const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(8,7,6,0.92)'); r.addColorStop(0.45, 'rgba(14,12,10,0.75)'); r.addColorStop(0.8, 'rgba(20,18,16,0.3)'); r.addColorStop(1, 'rgba(20,18,16,0)');
@@ -535,6 +536,22 @@ export class VehicleFires {
       const m = this._scorchMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xffffff });
       m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -4;
     }
+    return this._scorchMat;
+  }
+  // (v1.7.4) a blown-off wheel and a scorch mark, for app.js to draw behind the loading screen so their shaders are
+  // built then and not as the first car goes up
+  warmMeshes() {
+    if (typeof document === 'undefined') return [];
+    this.wheelParts();
+    const w = new THREE.Mesh(this.wheelGeo, this.wheelMat); w.castShadow = true; w.scale.setScalar(0.05);
+    const g = new THREE.PlaneGeometry(0.1, 0.1); g.rotateX(-Math.PI / 2);
+    const sc = new THREE.Mesh(g, this.scorchMat()); sc.position.y = 0.1; sc.renderOrder = 2;
+    return [w, sc];
+  }
+  scorch(x, y, z, size, heading) {
+    const G = this.G;
+    if (typeof document === 'undefined') return;
+    this.scorchMat();
     const geo = new THREE.PlaneGeometry(size, size * 0.8); geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, this._scorchMat); mesh.position.set(x, y + 0.025, z); mesh.rotation.y = -heading + Math.random() * 0.6; mesh.renderOrder = 2;
     G.scene.add(mesh); this.marks.push(mesh);

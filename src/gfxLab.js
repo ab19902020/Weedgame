@@ -116,13 +116,14 @@ export class GfxLab {
 
 // ---------------------------------------------------------------- the thermal governor (Android)
 // GCNative.thermalHeadroom() is Android's forecast (PowerManager.getThermalHeadroom, 10 s ahead): 0 is cool, 1.0 is
-// where the phone starts throttling hard. Below 0.6 nothing changes; from there to 0.95 the top of the render scale
+// where the phone starts throttling hard. Below 0.68 nothing changes; from there to 0.95 the top of the render scale
 // eases down to 85%, and past it to 80%, so the GPU's clock never gets cut from under the game. It recovers slowly
 // (a minute or so) as the phone cools. Read every 5 s (Android answers NaN to more than one call a second).
 export function thermalTrim(h) {
   if (!(h >= 0)) return 1;
-  if (h < 0.6) return 1;
-  if (h < 0.95) return 1 - (h - 0.6) / 0.35 * 0.15;
+  // (v1.7.4: from 0.68, not 0.6: the heavy-scene governor, loadGov.js, sheds the crowd and the effects from 0.5 first)
+  if (h < 0.68) return 1;
+  if (h < 0.95) return 1 - (h - 0.68) / 0.27 * 0.15;
   return 0.8;
 }
 export class ThermalGov {

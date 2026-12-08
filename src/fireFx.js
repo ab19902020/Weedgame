@@ -328,7 +328,7 @@ export class FireFx {
     this.time += dt;
     // (v1.7.4) the load factor for next frame's fires: full up to a dozen sources (three or four cars), then down with
     // the square root of how many more (twenty cars alight: about half each); lower again while the frame-time
-    // controller has the picture at its lowest resolution and still can't keep up (perf.js fxLoad)
+    // controller has the picture at its lowest resolution and still can't keep up, or the phone's warm (loadGov.js G.fxLoad)
     this.crowd += (this.nSrc - this.crowd) * Math.min(1, dt * 2); this.nSrc = 0;
     this.load = Math.min(1, Math.sqrt(12 / Math.max(12, this.crowd))) * (this.G.fxLoad ?? 1);
     if (!this.built) { this.lightsOut(); return; }
