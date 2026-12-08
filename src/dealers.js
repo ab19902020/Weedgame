@@ -83,6 +83,37 @@ const LAYOUT = {
   },
 };
 const FENCE = { x: 13.9, zf: -9.7, zb: 9.9, h: 2.25 };
+// (v1.7.1) the showrooms' glazing, drawn here (the model's own glass is left out) pane by pane, so that each can be shot
+// out (or driven through, or blown in), and the entrance doors, which slide open for anyone coming. A pane runs from
+// (a0, b0) to (a1, b1) in the lot's frame, y0..y1 over the floor; `wall`: it stops you while it's whole. `replace`: the
+// walls (LAYOUT.walls) the panes stand in for; `solid`: what's left of those walls (the corners, the portal, the
+// columns). `strip`: the model's frames across the doorway, taken out (a0, a1, b0, b1, y1)
+const span = (lo, hi, cuts) => { const xs = [lo, ...cuts.filter(x => x > lo + 0.3 && x < hi - 0.3), hi].sort((p, q) => p - q); return xs.slice(1).map((x, i) => [xs[i], x]); };
+const PJ = []; for (let x = -16.38; x < 16.4; x += 2.4) PJ.push(+x.toFixed(2));
+LAYOUT.prestige.glazing = {
+  replace: [0, 1, 2],
+  solid: [[-16.8, 3.2, -16.38, 3.7, 6], [-2.3, 3.2, -1.75, 3.7, 6], [1.75, 3.2, 2.3, 3.7, 6], [16.38, 3.2, 16.8, 3.7, 6], [-16.8, 15.4, -16.35, 15.8, 6],
+    ...[-11, -5.5, 5.5, 11].map(x => [x - 0.12, 3.25, x + 0.12, 3.65, 6]), [-16.8, 9.38, -16.35, 9.62, 6]],
+  panes: [
+    ...[...span(-16.38, -2.25, [...PJ, -11, -5.5]), ...span(2.25, 16.38, [...PJ, 5.5, 11])].map(([a0, a1]) => ({ a0, b0: 3.44, a1, b1: 3.44, y0: 0, y1: 6, wall: true })),
+    { a0: -2.25, b0: 3.44, a1: 2.25, b1: 3.44, y0: 4.25, y1: 6 },
+    ...span(3.6, 15.4, [5.8, 8.2, 9.5, 10.8, 13.2]).map(([b0, b1]) => ({ a0: -16.58, b0, a1: -16.58, b1, y0: 0, y1: 6, wall: true })),
+  ],
+  doors: { b: 3.41, y1: 3.66, leaves: [[-1.72, -0.02, -1], [0.02, 1.72, 1]] },
+  strip: [-1.74, 1.74, 3.2, 3.5, 3.67],
+};
+const MB = []; for (let i = 0; i <= 16; i++) MB.push(+(-19.5 + 25 * i / 16).toFixed(3));
+LAYOUT.motors.glazing = {
+  replace: [0, 1],
+  solid: [[-19.8, 2.85, -19.5, 3.3, 5.6], [5.5, 2.85, 7.3, 3.3, 6.6], [-8.2, 2.85, -8.08, 3.3, 5.6], [-5.02, 2.85, -4.9, 3.3, 5.6]],
+  panes: [
+    ...[...span(-19.5, -8.1, MB), ...span(-5.0, 5.5, MB)].map(([a0, a1]) => ({ a0, b0: 3.06, a1, b1: 3.06, y0: 0.08, y1: 3.84, wall: true })),
+    { a0: -8.1, b0: 3.06, a1: -5.0, b1: 3.06, y0: 2.75, y1: 3.84 },
+  ],
+  doors: { b: 3.0, y1: 2.55, leaves: [[-8.08, -6.56, -1], [-6.54, -5.02, 1]] },
+  strip: [-8.08, -5.02, 2.86, 3.26, 3.95],
+};
+const ALARM_S = 40;   // how long a showroom's alarm sounds once it's broken into
 
 // colour names for the listings (nearest of these to the car's paint)
 const COLOURS = [[0x0d0e10, 'black'], [0xe9e9e6, 'white'], [0xc9ccd0, 'silver'], [0x6e7378, 'grey'], [0x3a3f45, 'dark grey'], [0x1b4fd0, 'blue'], [0x14234a, 'midnight blue'],
@@ -234,6 +265,21 @@ function segHitsQuad(ax, az, bx, bz, P) {
   return false;
 }
 
+// (v1.7.1) a model's triangles wholly inside a box (a0, a1 along the road, b0, b1 away from it, under y1) taken out
+function stripBox(geo, [a0, a1, b0, b1, y1]) {
+  const g = geo.index ? geo.toNonIndexed() : geo; if (g !== geo) geo.dispose();
+  const P = g.attributes.position.array, n = P.length / 9, keep = [];
+  const inside = i => P[i] > a0 && P[i] < a1 && P[i + 2] > b0 && P[i + 2] < b1 && P[i + 1] < y1;
+  for (let t = 0; t < n; t++) { const i = t * 9; if (!(inside(i) && inside(i + 3) && inside(i + 6))) keep.push(t); }
+  if (keep.length === n) return g;
+  const out = new THREE.BufferGeometry();
+  for (const k of Object.keys(g.attributes)) {
+    const A = g.attributes[k], sz = A.itemSize, src = A.array, dst = new Float32Array(keep.length * 3 * sz);
+    keep.forEach((t, j) => dst.set(src.subarray(t * 3 * sz, (t + 1) * 3 * sz), j * 3 * sz));
+    out.setAttribute(k, new THREE.Float32BufferAttribute(dst, sz));
+  }
+  g.dispose(); return out;
+}
 // ------------------------------------------------------------------ a dealer
 class Site {
   constructor(D, id, p) {
@@ -406,6 +452,7 @@ export class Dealers {
       if (S.ready && !S.built && d > DROP_R + 400) S.ready = false;   // (the land may have reloaded differently: worked out again next time)
     }
     for (const S of this.sites) if (S.built && S.foot.length && G.tiles.extraFootprints !== S.fpArr) this.addFoot(S);   // (another system replaced the list)
+    for (const S of this.sites) if (S.built && S.panes) this.glazingTick(S, dt, cam);
     // the signs glow after dark
     this._t -= dt;
     if (this._t <= 0) { this._t = 1; const n = G.U?.night?.value ?? 0; for (const S of this.sites) if (S.built) for (const m of S.signMats) m.emissiveIntensity = 0.05 + n * 0.9; }
@@ -446,12 +493,13 @@ export class Dealers {
       const sk = nm.match(/sign_(\w+?)(?:_\d+)?$/);
       if (sk) mat = signMat(sk[1]) || mat;
       else if (/flag/.test(nm) && flagMat) mat = flagMat;
-      else if (mn === 'glass') mat = M.glass;
+      else if (mn === 'glass') { if (L.glazing) return; mat = M.glass; }   // (v1.7.1: the glazing's drawn pane by pane: glazing())
       else if (mn === 'lightwarm') mat = M.lightwarm;
       else if (mn === 'lightcool') mat = M.lightcool;
       else if (mn === 'screen') mat = M.screen;
-      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
       for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+      if (L.glazing?.strip) geo = stripBox(geo, L.glazing.strip);   // (the frames across the doorway: the doors slide there now)
       if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
       if (!buckets.has(mat)) buckets.set(mat, []);
       buckets.get(mat).push(geo);
@@ -463,6 +511,7 @@ export class Dealers {
       m.castShadow = !light; m.receiveShadow = !light;
       g.add(m); S.disposables.push(geo);
     }
+    if (L.glazing) this.glazing(S, g);
     // the forecourt, its edging, the bays; the podium; the fence and the bunting
     this.court(S, g);
     if (L.podium) this.podium(S, g);
@@ -482,8 +531,144 @@ export class Dealers {
     for (const d of S.disposables || []) d.dispose?.();
     if (S.cardTex) S.cardTex.dispose(); if (S.cardMat) S.cardMat.dispose();
     S.group = null; S.built = false; S.cards = null; S.cardTex = null; S.cardMat = null;
+    S.panes = null; S.doors = null; S.glassGeo = null; S.alarm = 0; S.raided = false;
     this.removeFoot(S);
     if (this.focus && this.focus.site === S) this.focus = null;
+  }
+  // ---------------------------------------------------------------- (v1.7.1) the glazing, the doors, breaking in
+  glazing(S, g) {
+    const Z = S.L.glazing, M = this.mats, pos = [];
+    S.panes = Z.panes.map(p => {
+      const q = { ...p, i: pos.length / 3, broken: false };
+      const A = [p.a0, p.y0, p.b0], B = [p.a1, p.y0, p.b1], C = [p.a1, p.y1, p.b1], D = [p.a0, p.y1, p.b0];
+      pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+      return q;
+    });
+    const geo = S.glassGeo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, M.glass); m.renderOrder = 2; m.frustumCulled = false; g.add(m); S.disposables.push(geo);
+    // the doors: a frameless glass leaf each, a brushed rail along its foot and head, a long pull handle; they slide apart
+    S.doors = []; S.doorOpen = 0;
+    const D = Z.doors, frame = M.steel;
+    for (const [a0, a1, side] of D.leaves) {
+      const w = a1 - a0, leaf = new THREE.Group(), cx = (a0 + a1) / 2;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, D.y1 - 0.06), M.glass); pane.position.set(cx, D.y1 / 2, D.b); pane.renderOrder = 2;
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.05), frame); foot.position.set(cx, 0.03, D.b);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.05), frame); head.position.set(cx, D.y1 - 0.025, D.b);
+      const hx = side > 0 ? a0 + 0.22 : a1 - 0.22;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.0, 0.03), frame); handle.position.set(hx, 1.25, D.b - 0.08);
+      leaf.add(pane, foot, head, handle);
+      for (const o of leaf.children) S.disposables.push(o.geometry);
+      leaf.userData = { side, w };
+      g.add(leaf); S.doors.push(leaf);
+    }
+    const [da, db] = [(D.leaves[0][0] + D.leaves[D.leaves.length - 1][1]) / 2, D.b];
+    S.doorAt = S.w(da, db);
+  }
+  glazingTick(S, dt, cam) {
+    const G = this.G, B = G.brothers, me = B?.me;
+    if (Math.hypot(cam.x - S.x, cam.z - S.z) > 140) return;
+    // the doors: open for anyone (on foot or in a car) within a few metres, either side
+    let want = 0;
+    const [dx, dz] = S.doorAt, near = (x, z) => Math.hypot(x - dx, z - dz) < 4.2;
+    if (me && near(me.x, me.z)) want = 1;
+    if (!want) for (const p of G.peds?.list || []) if (p && !p.dead && Math.abs(p.x - dx) < 4.2 && near(p.x, p.z)) { want = 1; break; }
+    S.doorOpen += Math.sign(want - S.doorOpen) * Math.min(Math.abs(want - S.doorOpen), dt / 0.9);
+    const k = smooth(S.doorOpen);
+    for (const leaf of S.doors) leaf.position.x = leaf.userData.side * leaf.userData.w * 0.96 * k;
+    // the alarm: the cars' horns in turn, while it lasts
+    if (S.alarm > G.time) {
+      S.beepT = (S.beepT || 0) - dt;
+      if (S.beepT <= 0) { S.beepT = 0.75; const [x, z] = S.w(0, 8); G.audio?.play?.('Car_Horn', x, S.floorY + 1, z, 0.32); }
+    }
+    // a car driven into a pane goes through it
+    const v = B?.vehicleOf?.(me);
+    if (v && Math.abs(v.sp || 0) > 4.5 && Math.hypot(v.x - S.x, v.z - S.z) < S.R + 6) {
+      const h = v.heading, fx = Math.cos(h) * Math.sign(v.sp), fz = Math.sin(h) * Math.sign(v.sp), reach = v.def.L / 2 + 0.7;
+      const [a, b] = S.local(v.x + fx * reach, v.z + fz * reach);
+      for (const q of S.panes) {
+        if (q.broken || !q.wall) continue;
+        const along = q.b0 === q.b1 ? a : b, across = q.b0 === q.b1 ? b - q.b0 : a - q.a0, lo = q.b0 === q.b1 ? q.a0 : q.b0, hi = q.b0 === q.b1 ? q.a1 : q.b1;
+        if (Math.abs(across) < 0.75 && along > lo - v.def.W / 2 && along < hi + v.def.W / 2) {
+          const y = (v.y || S.floorY) + 0.8, [px, pz] = q.b0 === q.b1 ? S.w(Math.max(lo, Math.min(hi, along)), q.b0) : S.w(q.a0, Math.max(lo, Math.min(hi, along)));
+          this.shatter(S, q, { x: px, y, z: pz }, { x: fx, y: 0, z: fz }, Math.abs(v.sp));
+        }
+      }
+    }
+  }
+  // combat.js: the nearest pane a shot hits before tMax (t a little short of the glass: its footprint's behind)
+  glassHit(o, d, tMax) {
+    let best = null, bt = tMax;
+    for (const S of this.sites) {
+      if (!S.built || !S.panes || Math.hypot(o.x - S.x, o.z - S.z) > bt + S.R) continue;
+      const [oa, ob] = S.local(o.x, o.z), oy = o.y - S.floorY, da = d.x * S.dx + d.z * S.dz, db = d.x * S.nx + d.z * S.nz;
+      for (const q of S.panes) {
+        if (q.broken) continue;
+        const ea = q.a1 - q.a0, eb = q.b1 - q.b0, den = da * eb - db * ea; if (Math.abs(den) < 1e-9) continue;
+        const t = ((q.a0 - oa) * eb - (q.b0 - ob) * ea) / den, u = ((q.a0 - oa) * db - (q.b0 - ob) * da) / den;
+        if (t <= 0.05 || t >= bt || u < 0 || u > 1) continue;
+        const y = oy + d.y * t; if (y < q.y0 || y > q.y1) continue;
+        bt = t; best = { t: Math.max(0.05, t - 0.3), S, q };
+      }
+    }
+    return best;
+  }
+  shatter(S, q, p, d, force = 3) {
+    if (!q || q.broken) return;
+    const G = this.G; q.broken = true;
+    const A = S.glassGeo.attributes.position; A.array.fill(0, q.i * 3, q.i * 3 + 18); A.needsUpdate = true;
+    if (q.fp) { const i = S.foot.indexOf(q.fp); if (i >= 0) S.foot.splice(i, 1); const arr = G.tiles?.extraFootprints, j = arr ? arr.indexOf(q.fp) : -1; if (j >= 0) arr.splice(j, 1); q.fp = null; }
+    // the pane comes down in a shower: from where it was hit, and all down its height
+    const D = G.breakables?.debris, k = Math.min(2.5, 1 + force / 10);
+    if (D) {
+      D.burst('glass', Math.round(28 * k), p.x, p.y, p.z, d.x * 2.2 * k, 0.6, d.z * 2.2 * k, 1.8);
+      for (let n = 0; n < 4; n++) {
+        const u = Math.random(), [x, z] = S.w(q.a0 + (q.a1 - q.a0) * u, q.b0 + (q.b1 - q.b0) * u), y = S.floorY + q.y0 + (q.y1 - q.y0) * Math.random();
+        D.burst('glass', Math.round(10 * k), x, y, z, d.x * 1.2, -0.5, d.z * 1.2, 1.4);
+      }
+    }
+    G.breakables?.sound?.('glass', p.x, p.z, 1);
+    this.alarm(S, 'a break-in at the car dealer’s');
+  }
+  // an explosion close by: every pane within reach goes
+  blast(x, y, z, r = 10) {
+    for (const S of this.sites) {
+      if (!S.built || !S.panes || Math.hypot(x - S.x, z - S.z) > S.R + r) continue;
+      for (const q of S.panes) {
+        if (q.broken) continue;
+        const [px, pz] = S.w((q.a0 + q.a1) / 2, (q.b0 + q.b1) / 2), dd = Math.hypot(px - x, pz - z);
+        if (dd < r) { const n = Math.max(0.1, dd); this.shatter(S, q, { x: px, y: S.floorY + (q.y0 + q.y1) / 2, z: pz }, { x: (px - x) / n, y: 0, z: (pz - z) / n }, 12); }
+      }
+    }
+  }
+  // the alarm goes, the staff are gone, and someone's rung the police; the cars can be had now (raided)
+  alarm(S, what) {
+    const G = this.G, first = !(S.alarm > G.time);
+    S.alarm = G.time + ALARM_S;
+    if (!first) return;
+    if (!S.raided) { S.raided = true; if (this.open && this.siteOf(this.sel) === S) this.closePanel(); }
+    G.peds?.disturb?.(S.x, S.z, 45, 'gun');
+    G.wanted?.reportIn?.(S.x, S.z, 1, what, 5);
+    G.hud?.toast?.('The alarm’s going: the police are on their way', 2.6);
+  }
+  raided(v) { const S = this.siteOf(v); return !!S?.raided; }
+  // player.js: a car for sale got into without paying: off the lot, and stolen
+  taken(v) {
+    const G = this.G, S = this.siteOf(v), L = v.forSale; if (!S || !L) return;
+    v.forSale = null; v.dealer = null;
+    const me = G.brothers?.me;
+    if (me) { const rec = (me.dealerSold ||= {}), r = rec[S.id]; rec[S.id] = r && r.p === L.period ? { p: r.p, s: [...new Set([...r.s, L.slot])] } : { p: L.period, s: [L.slot] }; }
+    this.cards(S);
+    this.alarm(S, 'a car stolen from the dealer’s');
+  }
+  // the panel's Steal: no money changes hands; the alarm goes and you're in it
+  steal() {
+    const G = this.G, v = this.sel, S = this.siteOf(v); if (!S || !v?.forSale) return;
+    this.closePanel();
+    const B = G.brothers, me = B.me;
+    if (!B?.toggleVehicle || me.vehicle || me.inside) return;
+    v.parked = true; v.occupied = false; v.hidden = false;
+    B.toggleVehicle(v);
   }
   // the forecourt: a grid over the lot, its front strip and its margins (surfAt), the texture laid in the lot's frame.
   // The forecourt's paving runs out over the front strip to the pavement; the margins are plain concrete
@@ -620,12 +805,19 @@ export class Dealers {
       const P = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([a, b]) => S.w(a, b));
       out.push({ pts: new Float32Array(P.flat()), top: Y + h, base, dealer: S.id });
     };
-    for (const [a0, b0, a1, b1, h] of L.walls || []) {
+    const Z = L.glazing, skip = new Set(Z?.replace || []);
+    for (const [a0, b0, a1, b1, h] of [...(L.walls || []).filter((w, i) => !skip.has(i)), ...(Z?.solid || [])]) {
       // (long walls in lengths of 12 m at most)
       const n = Math.max(1, Math.ceil(Math.max(a1 - a0, b1 - b0) / 12)), alongA = a1 - a0 >= b1 - b0;
       for (let k = 0; k < n; k++) alongA ? rect(a0 + (a1 - a0) * k / n, b0, a0 + (a1 - a0) * (k + 1) / n, b1, h) : rect(a0, b0 + (b1 - b0) * k / n, a1, b0 + (b1 - b0) * (k + 1) / n, h);
     }
     for (const [a, b, h] of S.posts || []) rect(a - 0.2, b - 0.2, a + 0.2, b + 0.2, h);
+    // (v1.7.1) a pane of glass stops you while it's whole (shatter() takes it out)
+    for (const q of S.panes || []) {
+      if (!q.wall || q.broken) continue;
+      if (q.b0 === q.b1) rect(q.a0, q.b0 - 0.25, q.a1, q.b0 + 0.25, q.y1); else rect(q.a0 - 0.22, q.b0, q.a0 + 0.22, q.b1, q.y1);
+      q.fp = out[out.length - 1];
+    }
     if (L.fence) {
       const F = FENCE, t = 0.12;
       for (let b = F.zf; b < F.zb; b += 6) { rect(-F.x - t, b, -F.x + t, Math.min(F.zb, b + 6), 2.6); rect(F.x - t, b, F.x + t, Math.min(F.zb, b + 6), 2.6); }
@@ -746,7 +938,7 @@ export class Dealers {
     const G = this.G, me = G.brothers?.me; let best = null, bd = REACH;
     const busy = !me || me.vehicle || me.inside || G.garage?.open || G.racing?.race || G.drone?.active || G.fishing?.active || G.transit?.ride;
     if (!busy) for (const S of this.sites) {
-      if (!S.built || Math.abs(me.x - S.x) > S.R + 4 || Math.abs(me.z - S.z) > S.R + 4) continue;
+      if (!S.built || S.raided || Math.abs(me.x - S.x) > S.R + 4 || Math.abs(me.z - S.z) > S.R + 4) continue;   // (v1.7.1: nobody to sell it you now)
       for (const v of S.cars) {
         if (!v.forSale || v.dead || v.burnt || (v.fire && !v.fire.out)) continue;   // (one that's been set alight isn't for sale)
         const c = Math.cos(v.heading), s = Math.sin(v.heading), rx = me.x - v.x, rz = me.z - v.z;
@@ -848,6 +1040,7 @@ body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,bod
 #gc-dealer .ft{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;background:#000}
 #gc-dealer .b{flex:1;min-width:64px;padding:11px 8px;border-radius:5px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff;font:900 13px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
 #gc-dealer .b.go{flex:2.2;border:0;background:var(--acc);color:#0b0d11}
+#gc-dealer .b.st{flex:.9;border-color:rgba(255,90,90,.55);color:#ff9a9a}
 #gc-dealer .b.go:disabled{background:#3b4350;color:#9aa4b2;cursor:default}
 #gc-dealer .hint{padding:0 12px 10px;background:#000;font-size:11px;color:#7f8b9b}
 #gc-dealer .cnt{position:absolute;right:14px;top:14px;font-size:11px;font-weight:800;opacity:.8}
@@ -869,6 +1062,7 @@ body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,bod
       else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { this.browse(1); e.preventDefault(); }
       else if (e.key === 'Enter') { this.buy(); e.preventDefault(); }
       else if (e.key === 'h' || e.key === 'H') this.haggle();
+      else if (e.key === 'x' || e.key === 'X') { this.steal(); e.preventDefault(); }
       else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'f' || e.key === 'F') { this.closePanel(); e.preventDefault(); }
     }, true);
   }
@@ -937,13 +1131,14 @@ body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,bod
     const go = mk(ok ? `Buy ${money(L.price)}` : 'Can’t afford', () => this.buy(), 'go'); go.disabled = !ok;
     mk('▶', () => this.browse(1));
     if (S.tier === 'lot') mk(L.haggled ? 'Haggled' : 'Haggle', () => this.haggle());
+    mk('Steal', () => this.steal(), 'st');
     mk('Leave', () => this.closePanel());
-    q('.hint').textContent = G.padActive ? '← → browse · ✕ buy' + (S.tier === 'lot' ? ' · □ haggle' : '') + ' · ○ leave' : '← → browse · Enter buy' + (S.tier === 'lot' ? ' · H haggle' : '') + ' · Esc leave';
+    q('.hint').textContent = G.padActive ? '← → browse · ✕ buy' + (S.tier === 'lot' ? ' · □ haggle' : '') + ' · R2 steal · ○ leave' : '← → browse · Enter buy' + (S.tier === 'lot' ? ' · H haggle' : '') + ' · X steal · Esc leave';
   }
   // controller.js: the pad while the panel's open
   pad(tap, B) {
     if (tap(B.LEFT) || tap(B.L1)) this.browse(-1); else if (tap(B.RIGHT) || tap(B.R1)) this.browse(1);
-    else if (tap(B.X)) this.buy(); else if (tap(B.SQ)) this.haggle(); else if (tap(B.O) || tap(B.TRI)) this.closePanel();
+    else if (tap(B.X)) this.buy(); else if (tap(B.SQ)) this.haggle(); else if (B.R2 != null && tap(B.R2)) this.steal(); else if (tap(B.O) || tap(B.TRI)) this.closePanel();
   }
   // the camera goes round the car on show, framed right of the panel
   tickPanel(dt) {

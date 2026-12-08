@@ -38,6 +38,7 @@ export class Brothers {
   // ------------------------------------------------------------------ per frame
   update(dt, input) {
     const G = this.G, me = this.me;
+    this.stolenSweep(dt);
     const look = input.takeLook();
     // locked on to someone (combat.js targeting): the camera follows them, and a drag is a swipe to switch target
     // or move the aim to the head
@@ -347,10 +348,10 @@ export class Brothers {
       // (v1.3.1) thrown off over the bars, the way it was going (falls.js 'bike': his bike_crash clip from the seat,
       // stretched for the speed), while the bike goes down and slides on its own
       const T=v._mx.thr, hd=T?.h??v.heading, speed=Math.max(3,T?.sp??hit), side=v._mx.side||1;
-      v.player=false;v.owner=v.owner||me.short;v.free=true;v.camInside=false;v._rigShown=false;
+      v.player=false;if(!v.stolen)v.owner=v.owner||me.short;v.free=true;v.camInside=false;v._rigShown=false;
       me.vehicle=null;me.x=v.x;me.z=v.z;me.y=groundUnder(G,me.x,me.z,v.y+.3)??v.y;me.heading=hd;
       G.carjack?.knockDown(v,v.heading+side*.45,speed);
-      G.wanted?.knock(.45,v.x-Math.cos(hd),v.z-Math.sin(hd),'bike',Math.max(.8,Math.min(2.6,speed*.2)));G.save?.markVehicle?.(v);return;
+      G.wanted?.knock(.45,v.x-Math.cos(hd),v.z-Math.sin(hd),'bike',Math.max(.8,Math.min(2.6,speed*.2)));if(!v.stolen)G.save?.markVehicle?.(v);return;
     }
     if (hit > 2) this.cam.shake = Math.max(this.cam.shake || 0, Math.min(1, hit / 14));
     if (hit > 11) G.slowmo = Math.max(G.slowmo || 0, Math.min(0.3, 0.1 + (hit - 11) * 0.02));   // a big hit: the moment stretches
@@ -566,6 +567,24 @@ export class Brothers {
     G.camera.lookAt(tx + Math.sin(G.time * 0.9) * sway, ty + Math.sin(G.time * 1.4) * sway * 0.4, tz + Math.cos(G.time * 0.7) * sway);
     this.setNear(0.4);
   }
+  // ------------------------------------------------------------------ (v1.7.1) stolen cars
+  // Only the cars you pay for are kept (a dealer's, Sonning House's, your own from the start). One you take off the
+  // street, out of a dealer's or from its driver is yours only while you have it: walk away from it, or have it blown
+  // up, and it's gone (and never saved: save.js)
+  static ourCar(v, me) { return !!v.owner || /^(estate|cal-|leon-|kart)/.test(v.id || '') || v.model === 'kart' || !!v.racer; }
+  stolenSweep(dt) {
+    const G = this.G, me = this.me;
+    if ((this._stT = (this._stT || 0) + dt) < 0.5) return; this._stT = 0;
+    for (const v of [...G.traffic.list]) {
+      if (!v.stolen || v.player || v.occupied) continue;
+      const d = Math.hypot(v.x - me.x, v.z - me.z);
+      const wreck = v.dead || v.burnt || v.fire?.exploded;
+      if (wreck) { v._goneT = (v._goneT || 0) + 0.5; if (v._goneT < 25 && d < 90) continue; }
+      else if (d < 60) continue;
+      G.save?.taken?.delete?.(v.id);
+      G.traffic.remove(v);
+    }
+  }
   // ------------------------------------------------------------------ actions
   nearestVehicle(maxD = 4.5) {
     const me = this.me; let best = null, bd = maxD;
@@ -573,7 +592,7 @@ export class Brothers {
     // a front door closer than any car wins the button
     const door = this.G.interiors?.prompt; if (door && door.act === 'enter') bd = Math.min(bd, door.d + 0.5);
     for (const v of this.G.traffic.list) {
-      if (!v.parked || v.hidden || v.occupied || v.forSale) continue;   // (v1.3.4: a dealer's car isn't yours till it's paid for)
+      if (!v.parked || v.hidden || v.occupied || (v.forSale && !this.G.dealers?.raided?.(v))) continue;   // (v1.3.4: a dealer's car isn't yours till it's paid for; v1.7.1: unless the place has been broken into)
       // a brother's own car wins when it is within reach
       const d = Math.hypot(v.x - me.x, v.z - me.z) - v.def.W / 2 - (v.owner === me.short ? 3 : 0);
       if (d < bd) { bd = d; best = v; }
@@ -588,7 +607,7 @@ export class Brothers {
       // (v0.99.3: out of a burning car even while it's still rolling: you bail out, it rolls to a stop)
       const bail = !!(v.fire && !v.fire.out && !v.fire.exploded);
       if (Math.abs(v.sp || 0) > (bail ? 11 : 2)) { G.hud.toast(bail ? 'Too fast to jump out — brake!' : 'Slow down to get out'); return; }
-      v.sp = 0; v.v = 0; v.player = false; v.parked = true; v.owner = v.owner || me.short; v.fullBeam=false; v.lightMode=0; v.lights=false; v.brake = false; v.reversing = false; v.camInside = false; v.seat = null;
+      v.sp = 0; v.v = 0; v.player = false; v.parked = true; if (!v.stolen) v.owner = v.owner || me.short; v.fullBeam=false; v.lightMode=0; v.lights=false; v.brake = false; v.reversing = false; v.camInside = false; v.seat = null;
       if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; v.ph.gear = 1; }
       v.parkedBy = me.short; v.parkedAt = G.world.time;
       const rx = -Math.sin(v.heading), rz = Math.cos(v.heading);
@@ -598,14 +617,17 @@ export class Brothers {
       if(v.def.wheels !== 2 && !quietDrive(v.model)) G.audio?.play('Car_Engine_Turning_Off', v.x, v.y, v.z);
       if(v.def.wheels !== 2) G.audio?.play('Car_Door_Close', me.x, me.y, me.z);
       G.events.emit('parked', { v, by: me });
-      G.hud.toast(`${me.short} parked on ${G.roadName(v.x, v.z) || 'the street'}`);
-      G.save.markVehicle(v);
+      G.hud.toast(v.stolen ? 'Stolen: it\u2019s not yours to keep. Walk away and it\u2019s gone' : `${me.short} parked on ${G.roadName(v.x, v.z) || 'the street'}`, v.stolen ? 2.6 : undefined);
+      if (!v.stolen) G.save.markVehicle(v);
     } else {
       const n = into || this.nearestVehicle();
       if (!n) { G.hud.toast('No vehicle within reach'); return; }
       // (v0.99.3) not into one that's on fire, nor a burnt-out shell
       if (n.burning || n.burnt || n._air) { G.hud.toast(n.burnt && !n.burning ? 'It’s a burnt-out wreck' : 'It’s on fire — keep away!', 2); return; }
       const wasNpc = !n.owner && !n.free;
+      if (n.forSale) G.dealers?.taken?.(n);   // (v1.7.1: off a dealer's lot without paying)
+      if (!Brothers.ourCar(n, me)) { if (!n.stolen) G.hud.toast('Stolen: yours while you drive it. Buy one to keep it', 2.4); n.stolen = true; }
+      else if (/^estate/.test(n.id)) n.owner ||= me.short;
       if(n.def.wheels !== 2) G.audio?.play('Car_Door_Open', n.x, n.y, n.z);
       if (n.parked) { if (G.audio?.engineStart) G.audio.engineStart(n); else G.audio?.play('Car_Engine_Start_Up', n.x, n.y, n.z); }
       n.parked = false; n.player = true; n.free = true; n.hidden = false;
@@ -613,7 +635,7 @@ export class Brothers {
       me.vehicle = n.id; n.sp = 0;
       G.carDyn.loose.delete(n); if (n.ph) { n.ph.vx = n.ph.vz = n.ph.w = 0; n.ph.gear = 1; n.ph.rpm = 900; }
       if (wasNpc) G.events.emit('tookVehicle', { v: n, by: me });
-      G.save.markVehicle(n);
+      if (!n.stolen) G.save.markVehicle(n); else n.free = true;
       this.cam.lastUser = -10;
     }
   }

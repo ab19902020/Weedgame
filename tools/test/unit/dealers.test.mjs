@@ -99,10 +99,56 @@ test('the game wiring: the dealers are built, updated, on the maps and in the de
   const src = f => fs.readFileSync(new URL(`../../../src/${f}`, import.meta.url), 'utf8');
   assert.match(src('app.js'), /G\.dealers = new Dealers\(G\)/);
   assert.match(src('app.js'), /G\.dealers\.update\(dt\)/);
-  assert.match(src('player.js'), /v\.forSale\) continue/);
+  assert.match(src('player.js'), /v\.forSale && !this\.G\.dealers\?\.raided\?\.\(v\)\)\) continue/);
   assert.match(src('player.js'), /G\.dealers\?\.use\(\)/);
   assert.match(src('mapBlips.js'), /cat: 'dealers'/);
   assert.match(src('devMenu.js'), /'Car dealer'/);
   assert.match(src('tileWorker.js'), /onDealerPlot/);
   assert.match(src('grass.js'), /onDealerPlot/);
+});
+
+// (v1.7.1) the showrooms' glass: drawn pane by pane; a shot finds the pane it hits, and the pane goes (out of the walls you
+// can't walk through, the alarm on, the police rung); an explosion takes out what's near it; a car for sale got into
+// without paying comes off the lot
+test('showroom glazing: panes in place of the front walls, shot out and blown in, the doors, a car stolen', async () => {
+  const THREE = await import('three/webgpu');
+  const { Dealers } = await import('../../../src/dealers.js');
+  const reports = [], toasts = [];
+  const G = { time: 100, tiles: { extraFootprints: [] }, scene: { add() {} }, camera: { position: { x: 0, y: 0, z: 0 } }, brothers: { me: { x: 0, z: 0, short: 'Cal' }, vehicleOf: () => null },
+    wanted: { reportIn: (...a) => reports.push(a) }, hud: { toast: t => toasts.push(t) }, peds: { list: [], disturb() {} }, traffic: { list: [], byId: new Map() } };
+  const D = new Dealers(G);
+  D.mats = { glass: new THREE.MeshBasicMaterial(), steel: new THREE.MeshBasicMaterial() };
+  for (const tier of ['prestige', 'motors']) {
+    const S = D.sites.find(s => s.tier === tier);
+    S.built = true; S.floorY = 40; S.disposables = []; S.cars = [];
+    D.glazing(S, new THREE.Group()); D.footprints(S);
+    const Z = S.L.glazing;
+    assert.ok(S.panes.length > 8, tier + ': panes');
+    // the front's walls are panes now, every one in the plane of the glass, none across the doorway
+    for (const q of S.panes.filter(q => q.wall && q.b0 === q.b1)) {
+      assert.ok(q.a1 - q.a0 > 0.25, tier + ' pane width');
+      for (const [a0, a1] of Z.doors.leaves) assert.ok(q.a1 <= a0 + 0.01 || q.a0 >= a1 - 0.01, tier + ': no pane across the door');
+    }
+    const nFoot = G.tiles.extraFootprints.length;
+    // shot from the forecourt, square on, at chest height, through the middle of the first pane
+    const q0 = S.panes.find(q => q.wall && q.b0 === q.b1), am = (q0.a0 + q0.a1) / 2;
+    const [ox, oz] = S.w(am, -6), [tx, tz] = S.w(am, q0.b0), L = Math.hypot(tx - ox, tz - oz);
+    const o = { x: ox, y: 41.4, z: oz }, d = { x: (tx - ox) / L, y: 0, z: (tz - oz) / L };
+    const h = D.glassHit(o, d, 200);
+    assert.ok(h && h.q === q0 && Math.abs(h.t - (L - 0.3)) < 0.05, tier + ': the shot finds the pane');
+    D.shatter(h.S, h.q, { x: tx, y: 41.4, z: tz }, d);
+    assert.ok(q0.broken && !G.tiles.extraFootprints.includes(q0.fp) && G.tiles.extraFootprints.length === nFoot - 1, tier + ': out of the way');
+    assert.ok(S.raided && S.alarm > G.time && reports.length, tier + ': the alarm, the police rung');
+    assert.equal(D.glassHit(o, d, 200)?.q === q0, false, tier + ': through the hole');
+    // a rocket by the door takes the panes near it
+    const [bx, bz] = S.w(0, Z.doors.b - 2); D.blast(bx, 41, bz, 6);
+    assert.ok(S.panes.some(q => q !== q0 && q.broken), tier + ': blown in');
+    G.time += 1000;
+  }
+  // stolen off the lot: no longer for sale, its slot sold for the period, the alarm
+  const S = D.sites.find(s => s.tier === 'motors'); S.raided = false; S.alarm = 0;
+  const v = { id: 'x', forSale: { slot: 3, period: 7 }, dealer: S.id };
+  D.cards = () => {};
+  D.taken(v);
+  assert.ok(!v.forSale && !v.dealer && S.raided && G.brothers.me.dealerSold[S.id].s.includes(3));
 });

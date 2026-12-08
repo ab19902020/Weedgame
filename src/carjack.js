@@ -128,13 +128,12 @@ export class Carjack {
     const G = this.G, B = G.brothers, me = B.me, J = this.job, v = J.v;
     this.job = null;
     if (!J.bike) G.audio?.play?.('Car_Door_Close', v.x, v.y + 1, v.z, 0.6);
-    Object.assign(v, { parked: false, player: true, free: true, hidden: false, occupied: null, jacked: false, sp: 0, v: 0 });
+    Object.assign(v, { parked: false, player: true, free: true, hidden: false, occupied: null, jacked: false, sp: 0, v: 0, stolen: true });   // (v1.7.1: not yours to keep)
     me.vehicle = v.id; me.x = v.x; me.z = v.z;
     G.carDyn.loose.delete(v); G.carDyn.ph(v); v.ph.vx = v.ph.vz = v.ph.w = 0; v.ph.gear = 1; v.ph.rpm = 900;
     G.events.emit('tookVehicle', { v, by: me, jacked: true });
-    G.save.markVehicle(v);
     B.cam.lastUser = -10;
-    G.hud.toast(J.bike ? 'Off it, and it\'s yours' : 'Out you get');
+    G.hud.toast(J.bike ? 'Off it: yours while you ride it' : 'Out you get', 1.6);
   }
   abort() { const J = this.job; this.job = null; if (J?.v && !J.v.player) Object.assign(J.v, { parked: false, occupied: null, jacked: false }); }
   // ---------------------------------------------------------------- the driver or rider, out on the ground

@@ -765,6 +765,7 @@ export class Combat {
     G.fireFx?.explosion?.(pos.x, pos.y, pos.z, 1.0, 'rocket');
     // (v1.2.2) beside a building: a hole blown in its wall, the windows along it gone, the room behind alight
     G.buildingDamage?.blast?.(pos.x, pos.y, pos.z, Math.min(1.2, dmg / 360));
+    G.dealers?.blast?.(pos.x, pos.y, pos.z, Math.max(6, radius * 1.4));   // (v1.7.1: a showroom's glass blown in)
     { const gy0 = G.tiles.ground(pos.x, pos.z, pos.y + 1); if (gy0 != null && Math.abs(pos.y - gy0) < radius) G.vfire?.scorch?.(pos.x, gy0, pos.z, radius * 0.7, Math.random() * 6.28); }
     this.fx.flash(pos, UP, 2.4);
     G.shipment?.blast?.(pos, radius, dmg);   // (v1.6.0: the soldiers in Shipment)
@@ -1022,6 +1023,8 @@ export class Combat {
     // street furniture: lamp posts, bins, fences, hedges, young trees (breakables.js)
     const IN = G.interiors?.at?.(G.brothers.b[shooter]);
     if (!IN && G.breakables?.rayHit) { const h = G.breakables.rayHit(o, d, best.t); if (h && h.t < best.t) best = { kind: 'prop', t: h.t, e: h.e }; }
+    // (v1.7.1) a car showroom's glazing (dealers.js): the pane goes
+    if (!IN) { const h = G.dealers?.glassHit?.(o, d, best.t); if (h && h.t < best.t) best = { kind: 'glass', t: h.t, S: h.S, q: h.q }; }
     // inside: the walls, floor and ceiling of the place
     if (IN) {
       const S = IN.site, P = IN.plan, [lx, ly] = G.interiors.toLocal(S, o.x, o.z), [tx, ty] = G.interiors.toLocal(S, o.x + d.x * best.t, o.z + d.z * best.t);
@@ -1163,6 +1166,7 @@ export class Combat {
         break;
       }
       case 'prop': this.shootProp(hit, d, w); break;
+      case 'glass': this.G.dealers?.shatter?.(hit.S, hit.q, p, d, w.damage > 50 ? 6 : 3); break;
     }
   }
   shootProp(hit, d, w) {

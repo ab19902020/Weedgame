@@ -61,7 +61,7 @@ export class Controller {
     // ---- the customs garage's mod shop (garage.js): its own menu, driven like GTA's
     if (G.garage?.open) { this.garagePad(dt, pad, tap, axis, buttons); this.previous = buttons; return; }
     // ---- (v1.3.4) a car dealer's listing (dealers.js): D-pad / L1 R1 browse, Cross buys, Square haggles, Circle leaves
-    if (G.dealers?.open) { G.dealers.pad(tap, { X, O, SQ, TRI, LEFT, RIGHT, L1, R1 }); this.previous = buttons; return; }
+    if (G.dealers?.open) { G.dealers.pad(tap, { X, O, SQ, TRI, LEFT, RIGHT, L1, R1, R2 }); this.previous = buttons; return; }
     // ---- Options: the pause menu (it closes any other panel first)
     if (tap(OPT) || tap(PS)) {
       if(G.radio?.opened){G.radio.close();this.previous=buttons;return;}
