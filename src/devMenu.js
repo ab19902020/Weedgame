@@ -24,7 +24,7 @@ import { isElectric } from './propulsion.js';
 import { COASTAL_SITES, COASTAL_YARDS, COASTAL_BEACHES } from './island.js';
 import { CASINO } from './casino.js';
 import { ESTATE } from './sonning.js';
-import { MOORINGS, LEONIDA_AT, YACHT_AT } from './boat.js';
+import { MOORINGS, LEONIDA_AT, YACHT_AT, RIVER_MOORINGS } from './boat.js';
 import { WOOD } from './ufo.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
@@ -390,6 +390,18 @@ export class DevMenu {
     row('Leonidas', LEONIDA_AT.map(id => btn(bname(id), goBoat('leonida', id), 'qt-leonida-' + id, 'boat leonida quick travel sea')));
     row('Yachts', YACHT_AT.map(id => btn(bname(id), goBoat('yacht', id), 'qt-yacht-' + id, 'boat yacht azure quick travel sea')));
     row('Jet skis', MOORINGS.map(id => btn(bname(id), goBoat('jetski', id), 'qt-jetski-' + id, 'jet ski boat quick travel sea')));
+    // (v1.7.4) the Thames: a jet ski or a sports boat at each river mooring, run it up or down the river
+    const RNAME = { 'thames-tilehurst': 'Tilehurst', 'thames-caversham': 'Caversham', 'thames-reading-bridge': 'Reading Bridge', 'thames-valley-park': 'Thames Valley Park', 'thames-sonning-reach': 'Sonning reach' };
+    const goRiver = (kind, m) => () => {
+      this.toggle(false); onFoot(); place(m.x, m.z, m.h);
+      when(() => G.boat.placed.has(m.id) && (G.boat.boats.find(b => b.id === kind + '-' + m.id) || 'none'), b => {
+        if (b === 'none') return toast('No ' + HULL[kind] + ' moored here');
+        const p = me(); p.x = b.x; p.z = b.z; p.y = b.y; p.heading = b.h; G.brothers.cam.yaw = b.h + Math.PI; G._needGround = false;
+        G.boat.use(); toast(HULL[kind] + ' \u00b7 the Thames at ' + RNAME[m.id]);
+      }, 'Going to the Thames\u2026');
+    };
+    row('Thames: jet skis', RIVER_MOORINGS.map(m => btn(RNAME[m.id], goRiver('jetski', m), 'qt-rjet-' + m.id, 'jet ski river thames quick travel')));
+    row('Thames: boats', RIVER_MOORINGS.map(m => btn(RNAME[m.id], goRiver('boat', m), 'qt-rboat-' + m.id, 'boat river thames quick travel')));
     section('Mark on the map', 'travel');
     const pin = (label, candidates) => {
       const b = me(); let near, dist = Infinity;
@@ -417,6 +429,8 @@ export class DevMenu {
     locate('Petrol station', () => G.fuel.stations || [])]);
 
     // ================================================================ World
+    section('Story', 'world');   // (v1.7.5: episodes.js)
+    row('Episode One', [btn('Start', () => G.episodes.start(), 'ep1-start', 'story episode mission ollie hold tight'), btn('From the chase', () => { G.episodes.reset(); G.episodes.st = 'track'; G.episodes.flags = {}; G.episodes.load(); G.episodes.retry(); }, 'ep1-chase', 'story episode mission ollie chase')]);
     section('Time & weather', 'world');
     row('Time', [6, 8, 12, 16, 18.5, 21, 0].map(h => btn(String(h).replace('.5', ':30'), () => w.setHour(h), 'time-' + h, 'time hour clock')));
     row('Clock speed', [1, 30, 120, 600].map(s => btn(() => s + '×' + (w.s.scale === s ? ' ✓' : ''), () => w.s.scale = s, 'speed-' + s, 'time speed')));

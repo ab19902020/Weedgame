@@ -106,6 +106,7 @@ import { Farms } from './farms.js';
 import { StreetAtms } from './streetAtms.js';
 import { Prison } from './prison.js';
 import { CashVans } from './cashVans.js';
+import { Episodes } from './episodes.js';
 import { Flyovers } from './flyovers.js';
 import { Ufo } from './ufo.js';
 import { Heli } from './heli.js';
@@ -283,6 +284,7 @@ function kerbPlace(x, z, filter) {
   const off = G.net.width[n.e] / 2 - 1.0;
   return { x: n.x + n.dz * off, z: n.z - n.dx * off, heading: Math.atan2(n.dz, n.dx), e: n.e };
 }
+G.kerbPlace = kerbPlace;
 G.teleport = (x, z, heading) => {
   const B = G.brothers, me = B.me, v = B.vehicleOf(me), net = G.net;
   // Direct placement on coastal resort promenades / beaches so jumping to a seaside hotel or beach drops you right on the coast
@@ -356,6 +358,10 @@ G.calVoice = new PlayerVoice(G);
 G.farms = new Farms(G);              // (v0.93) farm fields with the farmer's backhoe (farms.js)
 G.prison = new Prison(G);            // (v0.95) HMP Shinfield: the wall, the wing, officers, dogs, visits, remand (prison.js)
 G.atms = new StreetAtms(G);          // (v0.93) cash machines in the street: the account, hacking, the ram raid (streetAtms.js)   // (v0.93) Cal's own lines: chases, races, fights, jobs (playerVoice.js)
+G.episodes = new Episodes(G);      // (v1.7.5) the story: Episode One, Ollie in the boot (episodes.js)
+// a new game (no save; the title screen's New game wipes it) starts with Episode One; a URL with any options (the
+// tests, the benches) doesn't
+if (!G.save.data && !location.search) G.episodes.newGame();
 G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds: chase, ram, crack the back (cashVans.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.ufo = new Ufo(G);                    // (v1.6.8) a UFO on the odd night (ufo.js)
@@ -366,7 +372,7 @@ G.heli = new Heli(G, 'police');         // (v1.5.3) police air support at five s
 G.airAmb = new Heli(G, 'ambulance');   // (v1.6.8) the yellow air ambulance: out to scenes with more than one dead, lands near them
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
-G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); G.grow?.rig(slot, a); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); if (G.parachute?.state || G.parachute?.drop) G.parachute.rig(slot, a, slot.arms); return r; };
+G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); G.grow?.rig(slot, a); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); G.episodes?.poseArms?.(slot, a, slot.arms, dt); if (G.parachute?.state || G.parachute?.drop) G.parachute.rig(slot, a, slot.arms); return r; };
 // Cal's own car is a Range Rover (very old saves had a hatch under this id). A save from the two-brother game keeps
 // Leon's white one and his road bike, now Cal's too
 const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
@@ -505,7 +511,7 @@ function step(dt, render) {
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0); camInfo.fog = c.fog || 0; camInfo.hour = G.world.hours(); }
   G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
   if (!G._needGround && G.casino.approach()) return;
-  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.shipment?.streaks?.cam) G.shipment.streaks.control(dt); else if (G.flight.active) G.flight.fly(dt, G.flightHud.input(dt)); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.shipment?.streaks?.cam) G.shipment.streaks.control(dt); else if (G.flight.active) G.flight.fly(dt, G.flightHud.input(dt)); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (G.episodes.hold) G.episodes.holdStep(dt); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   if (!G._needGround && G.combat._projAt !== G.time) G.combat.updateProjectiles(dt);   // (v1.6.0: bombs fall and stickies ride along while you fly the drone or drive)
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
@@ -563,6 +569,7 @@ function step(dt, render) {
     G.wildlife.update(dt);
     G.police.update(dt);
     G.cashVans.update(dt);
+    G.episodes.update(dt);
     G.cones.update(dt);
   } else if (fullRace) G.wildlife.update(dt);   // (v1.4.0: the woods and fields round a scramble stay alive)
   G.haptics.update(dt);
@@ -605,12 +612,12 @@ function step(dt, render) {
   if (G.taxis.riding) G.taxis.view(dt);   // in the back of a cab
   const cam = G.camera.position;
   G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist, camInfo, G.budget);
-  G.cashVans.sync(dt);
+  G.cashVans.sync(dt); G.episodes.sync(dt);
   G.carLights.update(G.traffic.list, cam);
   G.trains.draw(cam, Math.max(600, G.budget.vehicleDist * 2));
   // (v1.4.8) one list, refilled each frame: it was a new array built from seven spreads every frame
   const actors = _actors; actors.length = 0; actors.push(B.actor[B.active]);
-  pushAll(actors, G.transit.people); pushAll(actors, G.neighbourhood.actors); pushAll(actors, G.emergency.actors); pushAll(actors, G.cashVans.actors); pushAll(actors, G.interiors.people);
+  pushAll(actors, G.transit.people); pushAll(actors, G.neighbourhood.actors); pushAll(actors, G.emergency.actors); pushAll(actors, G.cashVans.actors); pushAll(actors, G.episodes.actors); pushAll(actors, G.interiors.people);
   for (const a of G.grow.actors) if (Math.abs(a.x - me.x) < 160 && Math.abs(a.z - me.z) < 160) actors.push(a);   // (the buyers)
   if (G.prison.group.visible) pushAll(actors, G.prison.people);
   const rigs = G.people.rigs;

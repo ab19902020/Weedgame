@@ -15,7 +15,7 @@ export function groundUnder(G, x, z, ref) {
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpA = (a, b, t) => a + wrap(b - a) * t;
-const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus', 'cashvan']);
+const EXCLUDE = new Set(['police', 'ambulance', 'fire', 'recovery', 'bus', 'cashvan', 'kidnap']);
 
 export class Carjack {
   constructor(G) {

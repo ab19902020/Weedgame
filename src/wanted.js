@@ -80,6 +80,7 @@ export class Wanted {
   // ---------------------------------------------------------------- crimes
   onKill({ p, by }) {
     if (by !== 'player') return;
+    if (p.foe) return;   // (v1.7.5: the men who took Ollie, episodes.js: nobody rings that in)
     if (p.indoor && !p.officer) return;   // (v1.4.6: indoors, the people in there ring it in: indoorHurt.js reportIn)
     const G = this.G, me = G.brothers.me, cop = !!p.officer;
     const next = this.level + (cop ? 2 : 1);

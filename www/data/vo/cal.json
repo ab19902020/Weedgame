@@ -2094,6 +2094,118 @@
    "cat": "hurt",
    "tag": "in pain, gasping, young London street accent",
    "text": "Nah, I'm leaking here!"
+  },
+  {
+   "id": "CAL_walk_27",
+   "voice": "CAL",
+   "cat": "walk",
+   "tag": "thoughtful, quiet, young London street accent",
+   "text": "Still can't believe what happened to Ollie, man."
+  },
+  {
+   "id": "CAL_walk_28",
+   "voice": "CAL",
+   "cat": "walk",
+   "tag": "wary, looking over his shoulder, young London street accent",
+   "text": "Gotta keep my eyes open now. Anyone could be watching."
+  },
+  {
+   "id": "CAL_walk_29",
+   "voice": "CAL",
+   "cat": "walk",
+   "tag": "relaxed, young London street accent",
+   "text": "Woodley, man. Quiet on the outside."
+  },
+  {
+   "id": "CAL_walk_30",
+   "voice": "CAL",
+   "cat": "walk",
+   "tag": "muttering, young London street accent",
+   "text": "Need to find out who them two were working for."
+  },
+  {
+   "id": "CAL_drive_19",
+   "voice": "CAL",
+   "cat": "drive",
+   "tag": "calm, young London street accent",
+   "text": "Nice and easy. No need for attention."
+  },
+  {
+   "id": "CAL_drive_20",
+   "voice": "CAL",
+   "cat": "drive",
+   "tag": "thoughtful, young London street accent",
+   "text": "Should ring Ollie, see if he's alright."
+  },
+  {
+   "id": "CAL_drive_21",
+   "voice": "CAL",
+   "cat": "drive",
+   "tag": "relaxed, nodding along, young London street accent",
+   "text": "Berkshire by night, man. Hits different."
+  },
+  {
+   "id": "CAL_fast_7",
+   "voice": "CAL",
+   "cat": "fast",
+   "tag": "buzzing, laughing, young London street accent",
+   "text": "Yeah! That's what I'm talking about!"
+  },
+  {
+   "id": "CAL_crash_12",
+   "voice": "CAL",
+   "cat": "crash",
+   "tag": "annoyed, young London street accent",
+   "text": "Bruv, my neck."
+  },
+  {
+   "id": "CAL_crash_13",
+   "voice": "CAL",
+   "cat": "crash",
+   "tag": "swearing under breath, young London street accent",
+   "text": "That's gonna leave a mark."
+  },
+  {
+   "id": "CAL_fight_win_4",
+   "voice": "CAL",
+   "cat": "fight_win",
+   "tag": "cocky, young London street accent",
+   "text": "Should've stayed home, innit."
+  },
+  {
+   "id": "CAL_fight_start_5",
+   "voice": "CAL",
+   "cat": "fight_start",
+   "tag": "calm, menacing, young London street accent",
+   "text": "You sure you want this?"
+  },
+  {
+   "id": "CAL_hurt_13",
+   "voice": "CAL",
+   "cat": "hurt",
+   "tag": "gritting teeth, young London street accent",
+   "text": "Agh! I'm good, I'm good."
+  },
+  {
+   "id": "CAL_kill_9",
+   "voice": "CAL",
+   "cat": "kill",
+   "tag": "shaken, young London street accent",
+   "text": "That's on you, not me."
+  },
+  {
+   "id": "CAL_escaped_14",
+   "voice": "CAL",
+   "cat": "escaped",
+   "tag": "breathing out, relieved, young London street accent",
+   "text": "Gone. Clean. Just like that."
+  },
+  {
+   "id": "CAL_chase_17",
+   "voice": "CAL",
+   "cat": "chase",
+   "tag": "focused, young London street accent",
+   "text": "Think, Cal. Think. Back streets."
   }
  ]
 }

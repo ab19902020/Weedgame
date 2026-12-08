@@ -84,7 +84,7 @@ export class PlayerVoice {
       rain: (W?.cur?.rain ?? 0) > 0.3, day: (W?.day ?? 1) > 0.5, stinger: !!(v && B?.strip && (B.out ?? 0) > 0.2), heli: !!G.heli?.up && G.heli.dist() < 600 };
   }
   // someone else has the floor: a story scene, a line of it, a phone call
-  busy() { return false; }
+  busy() { return !!this.G.episodes?.scene; }   // (v1.7.5: a story scene's own lines carry it, episodes.js)
   // Cal says a line of this kind (if he's the one you're playing, not talking already and it's not too soon)
   say(cat, { force = false, delay = 0, chance = 1, match = null } = {}) {
     const au = this.G.audio; if (!au?.on || !this.lines.length || !this.isCal() || this.busy()) return false;

@@ -68,6 +68,16 @@ const HUMP_U = 6.5;
 const _qw = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0);
 // the beaches with a boat moored off them (the sandy ones)
 export const MOORINGS = ['beach-palmpoint', 'beach-sonning', 'beach-coral', 'beach-sunset', 'beach-twyford', 'beach-shurlock', 'beach-arborfield'];
+// (v1.7.4) and on the Thames, moored a few metres off the bank, bow along the river: a jet ski and a sports boat at
+// each of these (from tools/test/riverAudit.mjs: the river's deep enough under them all the way from Tilehurst past
+// Reading to the Sonning reach, so you can run the whole of it)
+export const RIVER_MOORINGS = [
+  { id: 'thames-tilehurst', x: -9672, z: -3980, h: 2.396 },
+  { id: 'thames-caversham', x: -7776, z: -3560, h: 0.887 },
+  { id: 'thames-reading-bridge', x: -7388, z: -3292, h: 1.138 },
+  { id: 'thames-valley-park', x: -5592, z: -2976, h: 2.745 },
+  { id: 'thames-sonning-reach', x: -3548, z: -4836, h: -2.461 },
+];
 // (v1.5.4) and a Leonida moored beside it off these (the resort beaches)
 export const LEONIDA_AT = ['beach-palmpoint', 'beach-sonning', 'beach-coral', 'beach-sunset'];
 // (v1.5.5) and an Azure Odyssey further out off these (it wants deeper water)
@@ -200,6 +210,20 @@ export class Boat {
       if (ys) this.boats.push({ id: 'yacht-' + id, def: YACHT_HULL, x: ys.x, z: ys.z, h, vx: 0, vz: 0, r: 0, y: sea, vy: 0, pitch: 0, roll: 0, trim: 0, home: { x: ys.x, z: ys.z, h }, obj: null, wheel: null, props: [], spin: 0 });
     }
   }
+  // (v1.7.4) the river moorings, once the river there has loaded: the jet ski at the spot, the sports boat a boat's
+  // length along the bank, both floating at the river's level
+  placeRiverBoats() {
+    const T = this.G.tiles, cam = this.G.camera.position;
+    for (const m of RIVER_MOORINGS) {
+      if (this.placed.has(m.id) || Math.hypot(m.x - cam.x, m.z - cam.z) > 600) continue;
+      const lv = T.waterLevel?.(m.x, m.z); if (lv == null || T.terrain(m.x, m.z) == null) continue;
+      this.placed.add(m.id);
+      const c = Math.cos(m.h), s = Math.sin(m.h), mk = (id, def, x, z) => this.boats.push({ id, def, x, z, h: m.h, vx: 0, vz: 0, r: 0, y: lv, vy: 0, pitch: 0, roll: 0, trim: 0, lv, lvS: lv, home: { x, z, h: m.h }, obj: null, wheel: null, props: [], spin: 0 });
+      if (this.depth(m.x, m.z) > JETSKI.draft + 0.2) mk('jetski-' + m.id, JETSKI, m.x, m.z);
+      const bx = m.x + c * 9, bz = m.z + s * 9;
+      if ([BOAT.stern, 0, BOAT.bow].every(k => this.depth(bx + c * k, bz + s * k) > BOAT.draft + 0.2)) mk('boat-' + m.id, BOAT, bx, bz);
+    }
+  }
   objOf(b) {
     if (b.obj) return b.obj;
     const D = b.def || BOAT, src = this.load(D); if (!src) return null;
@@ -225,7 +249,9 @@ export class Boat {
     lid.position.y = Math.min(D.helm.y, 1.4) + 0.42;
     return lid;
   }
-  depth(x, z) { const g = this.G.tiles.terrain(x, z), sea = this.G.island?.seaY ?? 12; return g == null ? 30 : sea - g; }
+  // (v1.7.4) the water's depth over the bed: under the sea, or under a river or lake on the land at its own level
+  // (tiles.js waterLevel: the Thames stands some 25 m over the sea, so measured from the sea a boat on it was aground)
+  depth(x, z) { const T = this.G.tiles, g = T.terrain(x, z), sea = this.G.island?.seaY ?? 12; if (g == null) return 30; const lv = T.waterLevel?.(x, z); return (lv ?? sea) - g; }
   // how far you are from the boat's hull (a line from its stern to its bow)
   reach(b, x, z) {
     const c = Math.cos(b.h), s = Math.sin(b.h), dx = x - b.x, dz = z - b.z;
@@ -280,7 +306,13 @@ export class Boat {
     return true;
   }
   drive(b, dt, ctl) {
-    const G = this.G, sea = G.island?.seaY ?? 12, t = U.t?.value ?? G.time, rain = U.rain?.value ?? 0;
+    const G = this.G, seaY = G.island?.seaY ?? 12, t = U.t?.value ?? G.time, rain = U.rain?.value ?? 0;
+    // (v1.7.4) the level of the water it's on: the sea, or a river's (a reach between two weirs lies flat, no swell).
+    // Down a weir it drops off the edge; up one it climbs onto the higher reach at a boat's pace, not in a jump.
+    { const lv = G.tiles.waterLevel?.(b.x, b.z); if (lv != null) b.lv = lv; }
+    const lvT = b.lv ?? seaY;
+    b.lvS = b.lvS == null || lvT < b.lvS ? lvT : Math.min(lvT, b.lvS + dt * 2.5);
+    const sea = b.lvS, river = Math.abs(lvT - seaY) > 0.05;
     const c = Math.cos(b.h), s = Math.sin(b.h), mine = b === this.cur, D = b.def || BOAT;
     let u = b.vx * c + b.vz * s, v = -b.vx * s + b.vz * c;
     // the throttle: ahead with the accelerator; the brake slows, and held at a standstill goes astern
@@ -327,10 +359,10 @@ export class Boat {
     // on the water: it heaves to the swell under its middle and pitches and rolls to it, sampled at its ends and its
     // sides; the hull lifts and trims bow up climbing the hump, then settles flatter on the plane
     const dep = this.depth(b.x, b.z);
-    const hw = k => seaHeight(b.x + c2 * k, b.z + s2 * k, t, rain, dep);
+    const hw = k => river ? 0 : seaHeight(b.x + c2 * k, b.z + s2 * k, t, rain, dep);
     const L2 = D.span || 3.0, hBow = hw(L2), hStern = hw(-L2), hMid = (hBow + hStern) / 2;
     // (its right, starboard, is (-sin h, cos h): the game's +z is to the right looking along +x)
-    const hR = seaHeight(b.x - s2 * 1.1, b.z + c2 * 1.1, t, rain, dep), hL = seaHeight(b.x + s2 * 1.1, b.z - c2 * 1.1, t, rain, dep);
+    const hR = river ? 0 : seaHeight(b.x - s2 * 1.1, b.z + c2 * 1.1, t, rain, dep), hL = river ? 0 : seaHeight(b.x + s2 * 1.1, b.z - c2 * 1.1, t, rain, dep);
     const plane = clamp((sp - 5) / 7, 0, 1);
     const trimT = 0.13 * Math.exp(-(((u - HUMP_U) / 3.0) ** 2)) * Math.min(1, Math.abs(b.thr) * 1.6) + 0.035 * plane + (u < -0.5 ? -0.03 : 0);
     b.trim += (trimT - b.trim) * Math.min(1, dt * 1.6);
@@ -405,6 +437,7 @@ export class Boat {
     const G = this.G, B = G.brothers; if (!B) return;
     this.t += dt;
     this.placeBoats();
+    this.placeRiverBoats();
     const sea = G.island?.seaY ?? 12, t = U.t?.value ?? G.time, rain = U.rain?.value ?? 0, cam = G.camera.position, me = B.me;
     // at the helm: a car, a hold by the police or being knocked down ends it
     if (this.cur && (me.vehicle || G.wanted?.holding?.())) this.leave();

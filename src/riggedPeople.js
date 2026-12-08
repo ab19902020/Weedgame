@@ -1,7 +1,7 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion, Matrix4 } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion, Matrix4, Bone, Skeleton } from 'three/webgpu';
 import { makeHelmet } from './helmets.js';
 import { applyMxPose, BC } from './mxRider.js';
 import { reactionPose } from './hitReactions.js';
@@ -182,6 +182,78 @@ function helmetPlace(slot, a) {
 }
 const _hp = new Vector3();
 const _rp = {}, _ax = new Vector3(), _bq = new Quaternion(), _pq = new Quaternion(), _rq = new Quaternion();
+// (v1.7.5) Lip sync on the rigged figures (a.mouth, 0 shut .. 1 wide: the line's lip-sync track, story.js / barks.js).
+// The street rigs have a jaw (and lip) bones, skinned: the jaw turns down about the head's own left-right axis, the
+// lower lip follows it a little further. Cal's Meshy rig has none, so he gets one: a bone at the hinge of his jaw
+// (in his bind pose: 1.605 m up, level with the ears) that his chin, lower lip and jaw line are skinned to, fading out
+// up to the mouth line and back towards the ears; every clone of him gets its own bone, his geometry is changed once.
+const CAL_JAW = { hinge: [0, 1.605, 0.0], mouthY: 1.598, fadeY: 0.008, halfW: 0.045, fadeW: 0.022, front: 0.0, fadeZ: 0.035 };
+const JAW_OPEN = 0.26, LIP_OPEN = 0.16, CAL_JAW_OPEN = 0.085;   // radians at a wide-open mouth
+function weightCalJaw(mesh, headIdx, jawIdx) {
+  const g = mesh.geometry; if (g.userData.calJaw) return; g.userData.calJaw = true;
+  const P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, C = CAL_JAW;
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    if (y > C.mouthY + C.fadeY || z < C.front || Math.abs(x) > C.halfW + C.fadeW || y < C.hinge[1] - 0.09) continue;
+    // how much of the head's share moves with the jaw
+    const k = (1 - sm(C.mouthY - C.fadeY * 0.25, C.mouthY + C.fadeY, y)) * (1 - sm(C.halfW, C.halfW + C.fadeW, Math.abs(x))) * sm(C.front, C.front + C.fadeZ, z);
+    if (k < 0.02) continue;
+    for (let c = 0; c < 4; c++) if (J.getComponent(i, c) === headIdx) {
+      const w = W.getComponent(i, c), mv = w * k;
+      // the jaw takes over a free slot (or the smallest other one, folded into the head's)
+      let slot = -1, small = 2;
+      for (let d = 0; d < 4; d++) { const wd = W.getComponent(i, d); if (d !== c && wd === 0) { slot = d; break; } if (d !== c && wd < small) { small = wd; slot = d; } }
+      if (slot < 0) break;
+      const spare = W.getComponent(i, slot);
+      W.setComponent(i, c, w - mv + spare); J.setComponent(i, slot, jawIdx); W.setComponent(i, slot, mv);
+      break;
+    }
+  }
+  J.needsUpdate = true; W.needsUpdate = true;
+}
+function addCalJaw(body) {
+  let made = null;
+  body.traverse(n => {
+    if (!n.isSkinnedMesh || made === false) return;
+    const sk = n.skeleton, hi = sk.bones.findIndex(b => b.name === 'Head'); if (hi < 0) return;
+    if (sk.bones.some(b => b.name === 'CalJaw')) { made = sk.bones.find(b => b.name === 'CalJaw'); return; }
+    const head = sk.bones[hi], hinv = sk.boneInverses[hi];
+    const jaw = new Bone(); jaw.name = 'CalJaw';
+    // its rest: the head's frame, moved to the hinge (bind space -> head space)
+    jaw.position.set(...CAL_JAW.hinge).applyMatrix4(hinv); head.add(jaw);
+    const jinv = new Matrix4().makeTranslation(-jaw.position.x, -jaw.position.y, -jaw.position.z).multiply(hinv);
+    const skel = new Skeleton([...sk.bones, jaw], [...sk.boneInverses, jinv]);
+    weightCalJaw(n, hi, sk.bones.length);
+    n.bind(skel, n.bindMatrix);
+    made = jaw;
+  });
+  return made || null;
+}
+// the axis the jaw opens about, in the jaw bone's parent's frame: the figure's left-right (bind space +x), as that
+// bone sees it, with the sign that takes the chin (+z, forward) down
+function jawAxis(slot, bone) {
+  const S = slot.skelOf ||= (() => { let s = null; slot.body.traverse(n => { if (!s && n.isSkinnedMesh && n.skeleton.bones.includes(bone)) s = n.skeleton; }); return s; })();
+  if (!S) return null;
+  const inv = S.boneInverses[S.bones.indexOf(bone)];
+  return new Vector3(1, 0, 0).transformDirection(inv).normalize();
+}
+function lipSync(slot, a) {
+  const m = Math.max(0, Math.min(1, a.mouth || 0));
+  if (!slot.lips) {
+    const jaw = slot.body.getObjectByName('Jaw') || slot.body.getObjectByName('CalJaw'), lip = slot.body.getObjectByName('Lower_Lip');
+    slot.lips = { jaw, lip, ja: jaw && jawAxis(slot, jaw), la: lip && jawAxis(slot, lip), s: 0 };
+  }
+  const L = slot.lips; if (!L.jaw || !L.ja) return false;
+  // (eased: the track is 25 steps a second; a mouth doesn't snap)
+  L.s += (m - L.s) * 0.55;
+  if (L.s < 0.004 && m === 0) return false;
+  // (Cal's Meshy head has no inside to its mouth: opened as far as a street rig's, the lips only stretch, so his
+  // jaw drops a little way, enough to read as talking)
+  L.jaw.quaternion.multiply(_rq.setFromAxisAngle(L.ja, L.s * (slot.role === 'cal' ? CAL_JAW_OPEN : JAW_OPEN)));
+  if (L.lip && L.la) L.lip.quaternion.multiply(_rq.setFromAxisAngle(L.la, L.s * LIP_OPEN));
+  return true;
+}
 // turn a bone by `ang` about an axis given in the figure's own frame (x its left, y up, z ahead), whatever the
 // bone's own axes are (the skeleton's world matrices must be current)
 function bendBone(bone, body, x, y, z, ang) {
@@ -274,6 +346,7 @@ export class RiggedPeople {
     this.scene.add(root);
     // the clip's own pose, saved after each update and put back before the next whenever IK or a reaction has moved
     // bones on top of it (the mixer only writes a value when it changes, so a still clip wouldn't undo them)
+    if (role === 'cal') addCalJaw(body);   // (v1.7.5: his jaw, for lip sync)
     const base = []; body.traverse(n => { if (n.isBone) base.push([n, n.quaternion.clone()]); });
     return {role, root, body, actions, mixer, head:body.getObjectByName('Head'), lock: 0, still: 0, base, extra: false};
   }
@@ -380,7 +453,7 @@ export class RiggedPeople {
       // of the range, swapped between the full figure and the crowd's every few frames
       const held = this.active.has(a.id), rr = ROLES[role].range * (held ? 1.15 : 1);
       if (distance < (a.mxBike?.racer ? Math.max(rr,70) : rr) ** 2) {
-        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.id === 'brother0' ? -2 : a.mxBike?.racer || a.fight ? -1 : held ? distance * 0.6 : distance;   // (v1.6.7: and whoever's squared up to him: a fight's never with the crowd's stand-in)   // (v1.6.5: Cal always first: tied with the riders before, a full field could squeeze him out and your bike got its stand-in rider)
+        const r = recs[candidates.length] ||= {}; r.a = a; r.role = role; r.distance = a.id === 'brother0' ? -2 : a.mxBike?.racer || a.fight || a.story ? -1 : held ? distance * 0.6 : distance;   // (v1.6.7: and whoever's squared up to him: a fight's never with the crowd's stand-in)   // (v1.6.5: Cal always first: tied with the riders before, a full field could squeeze him out and your bike got its stand-in rider)
         candidates.push(r);
       }
     }
@@ -497,6 +570,7 @@ export class RiggedPeople {
         const B = slot.hands ||= { l: slot.body.getObjectByName('hand_L'), r: slot.body.getObjectByName('hand_R') };
         if (B.l && B.r) { slot.root.updateMatrixWorld(true); B.l.getWorldPosition(_hp); a.gripL = [_hp.x, _hp.y, _hp.z]; B.r.getWorldPosition(_hp); a.gripR = [_hp.x, _hp.y, _hp.z]; a.gripAt = this.frameNo; }
       }
+      if ((a.mouth || slot.lips?.s > 0.004) && lipSync(slot, a)) slot.extra = true;   // (v1.7.5: talking)
       if (slot.helmet && slot.head) helmetPlace(slot, a);
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
