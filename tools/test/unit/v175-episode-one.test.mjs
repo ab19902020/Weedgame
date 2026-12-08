@@ -119,3 +119,23 @@ test('cutscene lip sync: the speaker\'s mouth follows the line', () => {
   // and Cal holds the phone to his ear on the call (armIK.js)
   assert.match(ep, /arms\.reach\('R', arms\.wristFor\('R', palm, F, N\), F, N, pole, w\)/);
 });
+
+test('you stop them by ramming them off the road (no shooting from the wheel); Ollie climbs out once', () => {
+  const ep = read('src/episodes.js');
+  // any solid knock counts (a nudge from behind at 4 m/s is a hit), once per contact; a back corner spins them
+  assert.ok(EP1.ram.min <= 3 && EP1.ram.base > 0 && EP1.ram.cool > 0, 'ramming counts from a gentle knock');
+  const hits = (EP1.carHp / (EP1.ram.base + (6 - EP1.ram.min) * EP1.ram.k));
+  assert.ok(hits >= 3 && hits <= 7, 'a handful of solid rams wreck it: ' + hits.toFixed(1));
+  assert.ok(EP1.ollieRam.min >= 12, 'only a hard smash into the boot hurts Ollie');
+  assert.match(ep, /c\.spin = EP1\.pit\.spin/);
+  assert.match(ep, /this\.stopCar\('spun'\)/);
+  assert.match(ep, /ram them off the road/i);
+  // the climb out of the boot, once (it went round and round till the lines ended)
+  assert.match(ep, /this\.ollie\.climb == null && !this\.ollie\.climbDone\) this\.ollie\.climb = 0/);
+  assert.doesNotMatch(ep, /'standup' : 'climb'/, 'no clip his rig hasn\'t got');
+  // and home is a short run from where it ended
+  assert.ok(EP1.home[0] >= 1000 && EP1.home[1] <= 3000 && EP1.homeFar <= 3500);
+  assert.match(ep, /this\.pickHome\(v\.x, v\.z\)/);
+  const sites = JSON.parse(read('www/world/interiors.json')).sites.filter(s => /^(terrace|semi|detached|bungalow|cottage)$/.test(s.kind));
+  assert.ok(sites.length > 100, 'houses to pick from');
+});

@@ -29,13 +29,19 @@ export const EP1 = {
   carHp: 100, ollieHp: 100,
   bullet: 1.4,          // the car's health per round (scaled by the weapon's damage)
   bootRound: 11,        // Ollie's health per round into the boot
-  ram: { min: 6, k: 1.5 }, ollieRam: { min: 15, k: 2.2 },
+  // (v1.7.5) ramming's the way to stop them (there's no shooting from the wheel): any solid knock counts (the closing
+  // speed of the hit, so a nudge from behind at 4 m/s is a hit), counted once per contact; clip a back corner and
+  // they spin (the PIT); only a hard smash square into the boot hurts Ollie
+  ram: { min: 2, base: 7, k: 3.2, cool: 0.5 }, ollieRam: { min: 14, k: 1.3 }, pit: { spin: 1.7, w: 2.6, hp: 55 },
   spawnR: 480,          // the real car takes over from the dot this close
   spotR: 80,            // close enough that they know they're being followed
   lostR: 520, lostT: 9, // this far off for this long in the chase: gone
   goonHp: 100,
+  home: [1300, 2700], homeFar: 3200,   // metres from where the car was stopped: his mum's house (Whitley, if it's this near)
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// carPhysics.js: which way the yaw rate (ph.w) goes for a positive steer (checked: tools/test, v1.7.5)
+const STEER_YAW = 1;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 
@@ -327,17 +333,34 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     this.hush(); this.ring(false); this.cinema(false); this.hold = false; this.cam = null;
     if (this.car) { G.traffic.remove(this.car); G.carDyn?.loose?.delete(this.car); this.car = null; }
     for (const g of this.goons || []) if (!g.dead) g.gone = true; this.goons = null;
-    this.ollie = null; this.actors.length = 0;
+    this.ollie = null; this.actors.length = 0; this.home = undefined;
     if (this.boot) { this.boot.grp.removeFromParent(); this.boot = null; }
     G.hud?.nav?.set?.(null);
     if (this.el) { this.el.call.classList.remove('on', 'live'); this.el.bars.style.display = 'none'; this.card(null); }
     G.brothers.actor[0].phoneT = 0; this.phoneOn = false; this.phoneW = 0; if (this.phone) this.phone.visible = false;
   }
   ollieSite() {
+    if (this.home !== undefined) return this.home;
     const S = this.G.interiors?.sites || []; let best = null, bd = 80;
     for (const s of S) { const d = Math.hypot(s.dx - OLLIE_DOOR.x, s.dz - OLLIE_DOOR.z); if (d < bd) { bd = d; best = s; } }
     return best;
   }
+  // (v1.7.5) his mum's: the terrace in Whitley if that's a short run from where it ended, otherwise a house a mile or so
+  // off (not a drive across the county after all that)
+  pickHome(x, z) {
+    const S = this.G.interiors?.sites || [], HOUSE = /^(terrace|semi|detached|bungalow|cottage)$/;
+    this.home = undefined; const wh = this.ollieSite();
+    if (wh && Math.hypot(wh.dx - x, wh.dz - z) < EP1.homeFar) { this.home = wh; return wh; }
+    let best = null, bs = 1e9;
+    for (const s of S) {
+      if (!HOUSE.test(s.kind || '')) continue;
+      const d = Math.hypot(s.dx - x, s.dz - z); if (d < EP1.home[0] || d > EP1.home[1]) continue;
+      const sc = Math.abs(d - (EP1.home[0] + EP1.home[1]) / 2) + (s.kind === 'terrace' || s.kind === 'semi' ? 0 : 250);
+      if (sc < bs) { bs = sc; best = s; }
+    }
+    this.home = best || wh || null; return this.home;
+  }
+  homeName() { const s = this.ollieSite(); return s?.district || 'Whitley'; }
   // a few metres out of a building's front door, facing away from it
   outside(s, k) { const nx = -s.ay[0], nz = -s.ay[1]; return { x: s.dx + nx * k, z: s.dz + nz * k, h: Math.atan2(nz, nx) }; }
   // ---------------------------------------------------------------- the route: Ollie's phone, a few miles off
@@ -397,7 +420,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     if (this.st === 'ring') return { text: 'Answer the phone — Ollie (Circle / Backspace: decline)', act: 'ep1Answer', d: 0 };
     if ((this.st === 'flee' || this.st === 'boot') && this.car && !me.vehicle) {
       const [x, z] = this.rearPoint(this.car, 0.9);
-      if (Math.hypot(x - me.x, z - me.z) < 2.6) return { text: 'Shoot the lock off the boot — get Ollie out', act: 'ep1Boot', d: 0 };
+      if (Math.hypot(x - me.x, z - me.z) < 3.4) return { text: 'Shoot the lock off the boot — get Ollie out', act: 'ep1Boot', d: 0 };
     }
     return null;
   }
@@ -491,7 +514,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     this.c.L = { stuckT: 0, revT: 0, ramT: 0, ramCool: 0, brakeT: 0, brakeCool: 3, turns: new Map() };
     G.cashVans.takeWheel(v);
     G.hud?.nav?.set(null);
-    G.hud?.banner?.('They’ve clocked you — stop that car without killing Ollie: shoot the tyres out (aim low) or ram it. Not the boot!', 'pursuit', 7);
+    G.hud?.banner?.('They’ve clocked you — ram them off the road! Clip a back corner to spin them out. Go easy on the boot, Ollie’s in it', 'pursuit', 7);
     this.say(why === 'shot' ? ['EP1_goon_01', 'EP1_chase_02'] : ['EP1_goon_01', 'EP1_goon_02', 'EP1_chase_03'], { gap: 0.3 });
     this.ui().bars.style.display = 'block';
   }
@@ -499,6 +522,8 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const G = this.G, v = this.car, c = this.c;
     const P = G.brothers.vehicleOf(me) || me, dist = Math.hypot(v.x - P.x, v.z - P.z), psp = Math.hypot(P.ph?.vx ?? 0, P.ph?.vz ?? 0);
     const ctl = G.cashVans.driver(c, dt);
+    // spun by a ram (the PIT, onImpact): off the throttle, the tail gone, the assists no help, until he catches it
+    if (c.spin > 0) { c.spin -= dt; ctl.throttle = 0; ctl.brake = 0.2; ctl.handbrake = c.spin > EP1.pit.spin * 0.45; ctl.steer = c.spinDir; ctl.assists = 0; }
     // never so far ahead you can't catch them: off the throttle while you're well back, flat out when you're on them
     if (dist > 90) ctl.throttle = Math.min(ctl.throttle, Math.abs(v.sp || 0) > psp * 0.92 + 3 ? 0.15 : ctl.throttle);
     G.carDyn.drive(v, dt, ctl); G.carDyn.flush(v);
@@ -506,6 +531,8 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     { const e = this._sweep ||= { v: null, x: 0, z: 0, speed: 0 }; e.v = v; e.x = v.x; e.z = v.z; e.speed = Math.abs(v.sp); G.events.emit('vehicleSweep', e); }
     this.tyres();
     if (this.carHp <= 0 || (v.flat || []).filter(Boolean).length >= 3) { this.stopCar(this.carHp <= 0 ? 'wrecked' : 'rims'); return; }
+    // spun out with the car half wrecked: he's lost it for good, off the road
+    if (c.spin > 0 && this.carHp < EP1.pit.hp && c.spin < EP1.pit.spin * 0.6) { this.stopCar('spun'); return; }
     // stuck against something a good while: they're going nowhere either
     c.stillT = Math.abs(v.sp || 0) < 1 ? (c.stillT || 0) + dt : 0;
     if (c.stillT > 5 && dist < 60) { this.stopCar('stuck'); return; }
@@ -525,11 +552,17 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   stopCar(how) {
     const G = this.G, v = this.car; this.go('stopping');
     v.smoking = this.carHp < 40; v.hazard = true;
-    G.hud?.banner?.(how === 'rims' ? 'They’re on the rims — the car’s coming to a stop' : how === 'stuck' ? 'They’re stuck — get over there' : 'That’s done it — the car’s limping to a stop', 'clear', 4);
+    G.hud?.banner?.(how === 'rims' ? 'They’re on the rims — the car’s coming to a stop' : how === 'stuck' ? 'They’re stuck — get over there' : how === 'spun' ? 'You’ve spun them off the road!' : 'You’ve run them off the road — the car’s done', 'clear', 4);
+    this.c.offSteer = this.c.spinDir || (Math.random() < 0.5 ? 1 : -1); this.c.how = how;
+    if (how !== 'rims') { this.hush(); this.say(Math.random() < 0.5 ? 'EP1_chase_04' : 'EP1_chase_06'); }
+    G.haptics?.rumble?.(0.8, 0.6, 260);
   }
   s_stopping(dt) {
     const G = this.G, v = this.car;
-    G.carDyn.drive(v, dt, { throttle: 0, brake: 0.7, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v);
+    // run off the road: the wheel gone one way, the back stepping out, then the brakes, to a stand on the verge
+    const c = this.c, off = c && c.how !== 'rims' && c.how !== 'stuck', early = this.stT < 1.3;
+    G.carDyn.drive(v, dt, off ? { throttle: early ? 0.25 : 0, brake: early ? 0.1 : 0.8, steer: (c.offSteer || 1) * (early ? 0.85 : 0.4), handbrake: this.stT > 0.35 && this.stT < 1.1, assists: 0 } : { throttle: 0, brake: 0.7, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v);
+    v.steerVis = v.steer; v.brake = true;
     if (Math.abs(v.sp || 0) < 0.4 || this.stT > 7) this.stopped();
   }
   // at a stand: the two of them out of the front doors, and away on their toes. Cal's call: drop them, or let them go
@@ -549,6 +582,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       return p;
     });
     this.go('flee'); this.ui().bars.style.display = 'none';
+    this.pickHome(v.x, v.z);   // (where he'll be run home to, from here)
     G.hud?.banner?.('They’ve bailed out and they’re legging it — drop them or let them run. Then get Ollie out of the boot', 'pursuit', 7);
     this.say(['EP1_goon_06', 'EP1_fight_02'], { gap: 0.3, first: 0.6 });
   }
@@ -619,7 +653,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       this.boot.open = k < 0.8 ? ease(k / 0.8) : 1 + Math.sin((k - 0.8) * 10) * Math.exp(-(k - 0.8) * 4) * 0.04;
       if (k > 0.5 && !this.ollie) this.makeOllie();
       if (k > 0.6) this.cam = { kind: 'boot' };
-      if (k > 0.5 && this.ollie && this.ollie.climb == null) this.ollie.climb = 0;
+      if (k > 0.5 && this.ollie && this.ollie.climb == null && !this.ollie.climbDone) this.ollie.climb = 0;   // (once)
     }
     if (this.ollie?.climbDone && !F.freed) {
       F.freed = true; this.cam = { kind: 'two' };
@@ -679,15 +713,26 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     this.actors.push(this.ollie);
   }
   hasClip(o, n) { return !!this.G.people?.rigs?.templates?.get(o.rig)?.animations?.some(c => c.name === n); }
-  // his climb out: sat up in the boot, up on to the sill, a hop down to Cal
+  // his climb out, once through, from the clips his rig has (Tripo: no climb of its own): curled up in the boot ('sit'),
+  // up and a step on to the sill ('run_upstairs', slowed), a hop down off the bumper ('jump'), stood ('standing_relax')
   climbStep(o, dt) {
-    const v = this.car, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), L2 = v.def.L / 2, gy = this.G.tiles.ground(o.x, o.z, (v.y || 0) + 1) ?? v.y;
+    const v = this.car, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), L2 = v.def.L / 2, vy = v.y || 0, gy = this.G.tiles.ground(o.x, o.z, vy + 1) ?? vy;
     o.climb += dt; const t = o.climb;
-    const inX = v.x - fx * L2 * 0.78, inZ = v.z - fz * L2 * 0.78, outX = v.x - fx * (L2 + 0.75), outZ = v.z - fz * (L2 + 0.75);
-    o.heading = h + Math.PI; o.speedNow = 0;
-    if (t < 0.9) { o.act = { clip: 'sit', id: 'o-sit', scale: 1, fade: 0.01 }; o.x = inX; o.z = inZ; o.y = (v.y || 0) + 0.42; }
-    else if (t < 2.4) { const u = ease((t - 0.9) / 1.5); o.act = { clip: this.hasClip(o, 'standup') ? 'standup' : 'climb', id: 'o-up', scale: 1.15, fade: 0.2 }; o.x = inX - fx * u * 0.18; o.z = inZ - fz * u * 0.18; o.y = (v.y || 0) + 0.42 + u * 0.22; }
-    else if (t < 3.25) { const u = (t - 2.4) / 0.85; o.act = { clip: 'jump', id: 'o-jump', scale: 1.1, fade: 0.12 }; o.x = inX + (outX - inX) * ease(u); o.z = inZ + (outZ - inZ) * ease(u); o.y = (v.y || 0) + 0.64 + (gy - (v.y || 0) - 0.64) * u + Math.sin(u * Math.PI) * 0.35; }
+    const inX = v.x - fx * L2 * 0.78, inZ = v.z - fz * L2 * 0.78, sillX = v.x - fx * L2 * 0.98, sillZ = v.z - fz * L2 * 0.98, outX = v.x - fx * (L2 + 0.8), outZ = v.z - fz * (L2 + 0.8);
+    o.heading = h + Math.PI; o.speedNow = 0; o.gaitSpeed = 0;
+    const T = [1.1, 2.6, 3.35, 3.9];
+    if (t < T[0]) { o.act = { clip: 'sit', id: 'o-sit', scale: 1, fade: 0.01 }; o.x = inX; o.z = inZ; o.y = vy + 0.4 - (1 - ease(t / T[0])) * 0.12; }
+    else if (t < T[1]) {
+      // up out of it and a foot on the sill: rising, and back towards the bumper
+      const u = ease((t - T[0]) / (T[1] - T[0]));
+      o.act = { clip: this.hasClip(o, 'run_upstairs') ? 'run_upstairs' : 'standing_relax', id: 'o-up', scale: 0.55, fade: 0.3 };
+      o.x = inX + (sillX - inX) * u; o.z = inZ + (sillZ - inZ) * u; o.y = vy + 0.4 + u * 0.28;
+    } else if (t < T[2]) {
+      // the hop down to the road
+      const u = (t - T[1]) / (T[2] - T[1]);
+      o.act = { clip: this.hasClip(o, 'jump') ? 'jump' : 'standing_relax', id: 'o-hop', scale: 1.25, fade: 0.12 };
+      o.x = sillX + (outX - sillX) * ease(u); o.z = sillZ + (outZ - sillZ) * ease(u); o.y = vy + 0.68 + (gy - vy - 0.68) * u + Math.sin(u * Math.PI) * 0.22;
+    } else if (t < T[3]) { o.act = { clip: 'standing_relax', id: 'o-land', scale: 1, fade: 0.25 }; o.x = outX; o.z = outZ; o.y = gy; }
     else { o.act = null; o.x = outX; o.z = outZ; o.y = gy; o.climb = null; o.climbDone = true; o.mode = 'stand'; }
   }
   seat(o, v) {
@@ -748,8 +793,8 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     if (o.mode === 'seated' && me.vehicle === o.car) {
       this.go('home');
       const s = this.ollieSite(), at = s ? this.outside(s, 2) : OLLIE_DOOR;
-      G.hud?.nav?.set({ x: at.x, z: at.z, name: 'Ollie’s mum’s house, Whitley' });
-      G.hud?.banner?.('Drive Ollie home — his mum’s in Whitley', 'clear', 6);
+      G.hud?.nav?.set({ x: at.x, z: at.z, name: 'Ollie’s mum’s house, ' + this.homeName() });
+      G.hud?.banner?.('Drive Ollie home — his mum’s in ' + this.homeName(), 'clear', 6);
       this.drive = { t: 0, beat: 0 };
     } else if (this.stT > 25 && !this.flags.wait1) { this.flags.wait1 = true; this.say('EP1_ollie_wait'); }
   }
@@ -854,8 +899,28 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const mine = e.v?.player || (me.vehicle && e.v?.id === me.vehicle);
     // you into them
     if ((this.st === 'near' || this.st === 'chase') && mine && Math.hypot(e.x - v.x, e.z - v.z) < v.def.L / 2 + 2.4) {
-      if (e.speed > EP1.ram.min) this.carHp -= (e.speed - EP1.ram.min) * EP1.ram.k;
-      if (e.speed > EP1.ollieRam.min) { this.ollieHp -= (e.speed - EP1.ollieRam.min) * EP1.ollieRam.k; this.flashT = 0.35; if (Math.random() < 0.7) { this.hush(); this.say(Math.random() < 0.5 ? 'EP1_boot_02' : 'EP1_boot_04'); } }
+      if (e.speed < EP1.ram.min || this.t - (this.flags.ramAt ?? -9) < EP1.ram.cool) return;   // (one knock, counted once)
+      this.flags.ramAt = this.t; this.flags.rams = (this.flags.rams || 0) + 1;
+      // where it landed on their car: along it (+ the nose, - the tail) and across it
+      const h = v.heading, fx = Math.cos(h), fz = Math.sin(h), dx = e.x - v.x, dz = e.z - v.z, along = dx * fx + dz * fz, across = -dx * fz + dz * fx;
+      const L2 = v.def.L / 2, W2 = v.def.W / 2, tail = along < -L2 * 0.25, corner = tail && Math.abs(across) > W2 * 0.35, square = along < -L2 * 0.55 && !corner;
+      let hit = EP1.ram.base + (e.speed - EP1.ram.min) * EP1.ram.k;
+      if (corner || (!tail && Math.abs(across) > W2 * 0.6)) hit *= 1.3;   // (side-on hits do the most)
+      this.carHp -= hit;
+      const c = this.c;
+      // the PIT: a back corner knocked sideways swings the tail round, and he loses it for a second or two
+      if (corner && c && v.ph) {
+        const P = me.vehicle ? G.brothers.vehicleOf(me) : null, pvx = P?.ph?.vx ?? 0, pvz = P?.ph?.vz ?? 0, pl = Math.hypot(pvx, pvz) || 1;
+        const tq = clamp((dx * pvz - dz * pvx) / pl, -1.6, 1.6);
+        v.ph.w += Math.sign(tq || across) * EP1.pit.w * (0.6 + Math.min(1, e.speed / 10) * 0.6);
+        c.spin = EP1.pit.spin; c.spinDir = Math.sign(tq || across) * STEER_YAW;   // (the wheel turned with the spin: it keeps going)
+        if (!this.flags.pitDone) { this.flags.pitDone = true; G.hud?.banner?.('Spun him! Keep on them', 'pursuit', 2.5); }
+      }
+      if (this.flags.rams === 1 && !corner) G.hud?.banner?.('That’s it — keep ramming! Clip a back corner to spin them', 'pursuit', 3.5);
+      G.haptics?.rumble?.(0.5 + Math.min(0.4, e.speed / 30), 0.4, 140);
+      // a hard smash square into the boot: Ollie feels it
+      if (square && e.speed > EP1.ollieRam.min) { this.ollieHp -= (e.speed - EP1.ollieRam.min) * EP1.ollieRam.k; this.flashT = 0.35; if (Math.random() < 0.7) { this.hush(); this.say(Math.random() < 0.5 ? 'EP1_boot_02' : 'EP1_boot_04'); } }
+      else if (this.flags.rams % 2 === 1) this.barkOne(['EP1_chase_01', 'EP1_chase_04', 'EP1_chase_05', 'EP1_chase_06'], 6, 'ram');
       if (this.st === 'near') this.chase('rammed');
       return;
     }
