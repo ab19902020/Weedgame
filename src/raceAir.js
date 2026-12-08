@@ -141,8 +141,8 @@ export class RaceAir {
   }
   // ---- nitro flame out of a pipe at (x, y, z), blown back along (dx, dz) (a unit vector), `k` the burn (0..1) and
   // `len` its reach: three tongues, the longest in the middle, each a new length and lean every frame
-  flame(x, y, z, dx, dz, len, k) {
-    for (let q = 0; q < 3; q++) {
+  flame(x, y, z, dx, dz, len, k, lite) {
+    for (let q = 0, nq = lite ? 1 : 3; q < nq; q++) {
       const L = len * (q ? 0.5 + Math.random() * 0.35 : 0.85 + Math.random() * 0.3), lean = (Math.random() - 0.5) * (q ? 0.22 : 0.08);
       const fx = dx - dz * lean, fz = dz + dx * lean, fy = (Math.random() - 0.35) * 0.06, n = Math.hypot(fx, fy, fz);
       const w = (q ? 0.15 : 0.21) * (0.75 + 0.25 * k) * (0.9 + Math.random() * 0.2), b = 0.75 + 0.35 * k;
@@ -150,7 +150,7 @@ export class RaceAir {
     }
   }
   // ---- nitro light trails: each exhaust's path over the last half second (`k`: the burn, 0..1; dt this frame)
-  trail(v, k, dt) {
+  trail(v, k, dt, lite) {
     const T = v._ntr ||= { p: new Float32Array(TRAIL_N * 7), n: 0, acc: 0, head: 0 };
     const ex = exhaustOf(v.def), c = Math.cos(v.heading), s = Math.sin(v.heading), y = (v.y || 0) + ex.y;
     // a new point every TRAIL_DT while it burns (each: both pipes' xyz and the time)
@@ -178,8 +178,12 @@ export class RaceAir {
         if (L > 0.02 && L < 12) {
           // (a wide blue glow, and down its middle a thin line of white-hot light)
           const w = 0.34 * (0.55 + 0.45 * a0), w1 = 0.34 * (0.55 + 0.45 * a1), b = 0.9 + 0.5 * k, ux = dx / L, uy = dy / L, uz = dz / L;
+          // ((v1.7.5) a rival's trail: only the faint blue glow, half as bright, and half as long)
+          if (lite) { if (a1 <= 0.5) break; this.ribbon(x0, y0, z0, ux, uy, uz, L, w * 0.7, 0, 0, 0, 0, 0.03 * b, 0.15 * b, 0.6 * b, 1, 0, 0, a0 * a0 * 0.5, a1 * a1 * 0.5, w1 * 0.7); }
+          else {
           this.ribbon(x0, y0, z0, ux, uy, uz, L, w, 0, 0, 0, 0, 0.06 * b, 0.3 * b, 1.25 * b, 1, 0, 0, a0 * a0 * 0.8, a1 * a1 * 0.8, w1);
           this.ribbon(x0, y0, z0, ux, uy, uz, L, w * 0.22, 0, 0, 0, 0, 0.75 * b, 0.95 * b, 1.4 * b, 1, 0, 0, a0 * 0.95, a1 * 0.95, w1 * 0.22);
+          }
         }
         x0 = x1; y0 = y1; z0 = z1; a0 = a1;
       }

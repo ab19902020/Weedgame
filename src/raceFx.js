@@ -176,7 +176,10 @@ export class RaceFx {
     // (v0.67) Menu → Settings → Racing line: 'full' all the way round, 'corners' only where you'll need to brake or
     // turn (and the run-in to them), 'off'; bigger, brighter arrows reaching 200 m ahead
     const mode = G.raceLine || 'full';
-    if (mode !== 'off' && R.type !== 'p2p' && G.settings?.drivingLine !== false && race.state === 'racing' && me.done == null) {
+    // ((v1.7.5) shown on the grid as well, through the countdown: the line and the gates drawn for the first time at the
+    // green light had their shaders built right then, a stutter as everyone got away)
+    const live = race.state === 'racing' || race.state === 'countdown';
+    if (mode !== 'off' && R.type !== 'p2p' && G.settings?.drivingLine !== false && live && me.done == null) {
       const gyArr = R._gy || (R._gy = new Float32Array(R.n).fill(NaN));
       const start = me.i + 2, end = R.loop ? start + Math.round(REACH / 4) : Math.min(R.n - 2, start + Math.round(REACH / 4));
       let acc = 0, prevX = R.X[idx(R, start)], prevZ = R.Z[idx(R, start)], dist = 0;
@@ -218,7 +221,7 @@ export class RaceFx {
     this._cpKey = race.state === 'racing' ? key : null;
     this.burst.update(dt);
     // (karting.js: no floating gates in a kart hall, where they'd go through the decks; the venue's own start gantry)
-    if (race.state === 'racing' && me.done == null && !V.kart) {
+    if (live && me.done == null && !V.kart) {
       const last = me.cp === cps.length - 1 && me.lap === V.laps - 1;
       this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next'); this.gates[0].setNumber(me.lap * cps.length + me.cp + 1);
       this.gates[1].setNumber(me.lap * cps.length + me.cp + 2);
@@ -227,14 +230,26 @@ export class RaceFx {
     } else for (const g of this.gates) g.hide();
     // ---- nitro flames out of the exhausts of everyone using it (near you)
     const cam = G.camera.position; this._jn = 0; this.air.begin();
+    // (v1.7.5) only your own car gets the full show (the flame plume, its light on the road, the long trails); a rival's
+    // burn is a lighter version of it, a short blue flame and a faint trail, and only while it's fairly close: a pack
+    // of them all on nitro at once was what made a race stutter (and the sound with it)
     for (const r of race.racers) {
-      const v = r.v, near = !v.hidden && (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 < 160 * 160;
+      const v = r.v, mine = v === car, d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2, near = !v.hidden && d2 < (mine ? 160 * 160 : 90 * 90);
       // (the light trail goes on fading in the air after the burn's over)
-      if (near && (v.boost > 0.05 || v._ntr?.n)) this.air.trail(v, v.boost > 0.05 ? v.boost : 0, dt);
+      if (near && (v.boost > 0.05 || v._ntr?.n)) this.air.trail(v, v.boost > 0.05 ? v.boost : 0, dt, !mine);
       if (!(v.boost > 0.05) || v.hidden) { v._nLit = false; continue; }
       if (!near) continue;
-      this.exhaust(v, dt);
+      this.exhaust(v, dt, mine, d2);
     }
+    // ((v1.7.5) on the grid, before the lights: each nitro piece drawn once, far too small to see, so its shader is built
+    // now and not the first time a rival lights up mid-race, a stutter right when the racing's closest)
+    if (race.state !== 'racing' && (this._warm = (this._warm || 0) + 1) <= 6) {
+      const wy = (car.y || 0) + 0.3;
+      this._q.identity(); this._m.compose(this._p.set(car.x, wy, car.z), this._q, this._s.set(1e-3, 1e-3, 1e-3));
+      if (this._jn < 15) this.jetCore.setMatrixAt(this._jn++, this._m);
+      this.air.ribbon(car.x, wy, car.z, 1, 0, 0, 1e-3, 1e-4, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1e-4);
+      this.G.fireFx?.flame?.(K_NITRO, car.x, wy, car.z, 0, 0, 0, 0.5, 1e-3, 1e-3, 1, 3, 0.01, 0.5, 0);
+    } else if (race.state === 'racing') this._warm = 0;
     { const J = this.jetCore; J.count = this._jn; J.visible = this._jn > 0; if (this._jn) J.instanceMatrix.needsUpdate = true; }
     // ---- your screen
     const boost = car.boost || 0, fast = clamp((sp - 44) / 36, 0, 1), draft = race.state === 'racing' ? (car.draft || 0) : 0;
@@ -247,9 +262,10 @@ export class RaceFx {
     if (this.tow) fade(this.tow, clamp((draft - 0.4) * 0.15, 0, 0.06));   // (v1.6.4: barely: a full-screen tint read as haze)
   }
   // blue flames from the twin exhausts, blown back past the car
-  exhaust(v, dt) {
+  exhaust(v, dt, mine = true, d2 = 0) {
     const F = this.G.fireFx; if (!F) return; F.build();
-    const c = Math.cos(v.heading), s = Math.sin(v.heading), ex = exhaustOf(v.def), L = -ex.x, ey = ex.y, pz = ex.z, vx = v.ph?.vx || c * (v.sp || 0), vz = v.ph?.vz || s * (v.sp || 0), k = v.boost;
+    const c = Math.cos(v.heading), s = Math.sin(v.heading), ex = exhaustOf(v.def), L = -ex.x, ey = ex.y, pz = ex.z, vx = v.ph?.vx || c * (v.sp || 0), vz = v.ph?.vz || s * (v.sp || 0), k = mine ? v.boost : v.boost * 0.55;
+    if (!mine) { this.rivalExhaust(v, dt, F, c, s, L, ey, pz, vx, vz, k, d2); return; }
     // (lighting up: a pop of bigger, longer flame out of both pipes before the steady plume)
     if (!v._nLit) { v._nLit = true; for (const side of [-pz, pz]) for (let q = 0; q < 6; q++) {
       const x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side, sz = 0.36 + Math.random() * 0.22;
@@ -277,6 +293,32 @@ export class RaceFx {
       }
     }
     F.light(v.x - c * (L + 1), (v.y || 0) + 0.5, v.z - s * (L + 1), 0.35, 0.55, 1, (3.2 + Math.sin(this.t * 40) * 0.6) * k, 10);
+  }
+  // (v1.7.5) a rival's nitro: you can see it's on, but it's a quarter of the work. No pop, a few small flames a second
+  // (none past 50 m), one tongue of flame per pipe instead of three, the core jet only close by, and no light of its own
+  // on the road (each one cost every pixel near it)
+  rivalExhaust(v, dt, F, c, s, L, ey, pz, vx, vz, k, d2) {
+    v._nLit = true;
+    const y = (v.y || 0) + ey, close = d2 < 50 * 50;
+    if (close) {
+      v._nx = (v._nx || 0) + dt * 9 * k;
+      while (v._nx >= 1) {
+        v._nx -= 1;
+        const side = Math.random() < 0.5 ? -pz : pz, x = v.x - c * (L - 0.05) - s * side, z = v.z - s * (L - 0.05) + c * side;
+        const back = 12 + Math.random() * 6, sz = 0.1 + Math.random() * 0.06;
+        F.flame(K_NITRO, x, y, z, vx - c * back, (Math.random() - 0.3) * 0.6, vz - s * back, 0.1 * Math.max(1, dt * 30), sz, sz * 1.5, 1, 3, 0.9, 0.5, 0);
+      }
+    }
+    const len = (1.1 + Math.random() * 0.25 + Math.min(1, Math.abs(v.sp || 0) / 40) * 0.6) * k;
+    for (const side of [-pz, pz]) this.air.flame(v.x - c * (L - 0.04) - s * side, y, v.z - s * (L - 0.04) + c * side, -c, -s, len, k, true);
+    if (close && this.jetCore && this._jn < 15) {
+      this._q.setFromAxisAngle(this._y, -v.heading);
+      for (const side of [-pz, pz]) {
+        this._p.set(v.x - c * (L - 0.02) - s * side, y, v.z - s * (L - 0.02) + c * side);
+        this._s.set(len * 0.5, 0.7, 0.7); this._m.compose(this._p, this._q, this._s);
+        this.jetCore.setMatrixAt(this._jn++, this._m);
+      }
+    }
   }
   // the screen's speed lines (a 2D canvas over the game at reduced resolution): streaks of air in depth, projected
   // through a pinhole at the view's vanishing point, so they start small and faint far off and stretch and thicken as

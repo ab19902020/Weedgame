@@ -81,6 +81,11 @@ export function createPost(G) {
     const w = smoothstep(0.24, 0.03, rough).mul(mix(float(0.22), float(0.42), metal)).mul(ssrPass.a).mul(smoothstep(0.008, 0.06, hitLum)).mul(smoothstep(0.65, 0.9, up)).clamp(0, 0.45);
     c = mix(c, ssrPass.rgb, w);
   }
+  // (v1.7.5) the scene's light held to a sane ceiling before the bloom: a dozen rocket flashes and fireballs drawn over
+  // each other (additive, all far above 1) could add up past what the half-float target holds, to infinity, and the
+  // bloom's blur then spread that (and the NaN it turns into in the tone map) over the whole frame: a black screen. 40
+  // is still a blinding white after the tone map; a NaN or a negative from anywhere upstream goes to black, alone.
+  c = c.max(0).min(40);
   // HDR bloom: lamps, headlights, lit shopfronts, sun glints on wet roads
   // (v0.99: below High the glow is worked out at a quarter of the scene's resolution, not half: a quarter of the pixels
   // through its eleven passes, for a soft glow that looks the same at a phone's size)

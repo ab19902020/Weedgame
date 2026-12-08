@@ -143,6 +143,8 @@ function guardWebGPU() {
     window.__fellBack = true; console.warn('WebGPU failed, switching to WebGL2:', msg);
     // (and why, for Dev → Quick to show after the reload)
     try { localStorage.setItem(BACKEND_KEY, 'webgl:' + APP_VERSION); localStorage.setItem('greenCounty.gpuFail', APP_VERSION + ' · ' + String(msg).slice(0, 240)); } catch { }
+    // ((v1.7.5) the game saved first: a phone's GPU giving up in the middle of a fight shouldn't lose what you'd done)
+    try { window.GC?.save?.now?.(); } catch { }
     const q2 = new URLSearchParams(location.search); q2.set('backend', 'webgl'); location.replace('?' + q2);
   };
   window.__gpuFallback = fallback;   // (main.js: repeated WebGPU validation errors, or the device lost)

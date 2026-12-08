@@ -271,18 +271,23 @@ export class FireFx {
     // this one's character: hotter or redder, bigger or tighter fireball, more or less smoke, a mushroom or not
     const hot = R(), roll = 0.75 + R() * 0.5, smoky = 0.7 + R() * 0.6, mush = style === 'fuel' && R() < 0.6;
     const rocket = style === 'rocket', pop = style === 'pop';
+    // (v1.7.5) a pile-up of blasts (a salvo of rockets, a row of cars going up one after another): each one past the
+    // first couple in the same few seconds throws fewer lobes, sparks and puffs, so a dozen at once is a few times the
+    // work of one, not twelve times: the screen full of it was what took a phone's GPU over (a black screen)
+    this.boomHeat = (this.boomHeat || 0) * Math.exp(-((this.time - (this._boomT ?? this.time)) * 0.7)) + (pop ? 0.4 : k); this._boomT = this.time;
+    const q = Math.min(1, 1 / Math.sqrt(Math.max(1, this.boomHeat - 1))) * Math.min(1, 0.4 + 0.6 * (this.load ?? 1)), crowded = this.boomHeat > 2.5;
     // the flash (whiter and harder for a rocket)
     this.flame(K_FLASH, x, y + 0.6, z, 0, 0, 0, rocket ? 0.16 : 0.22, (rocket ? 9 : 7) * k, (rocket ? 18 : 13) * k, 1, 6, rocket ? 3 : 2.6 + hot * 0.4, 0, 0);
-    this.flame(K_FLASH, x, y + 1, z, 0, 0, 0, 0.12, 16 * k * (pop ? 0.5 : 1), 22 * k * (pop ? 0.5 : 1), 1, 3, 2, 0, 0);
+    if (!crowded) this.flame(K_FLASH, x, y + 1, z, 0, 0, 0, 0.12, 16 * k * (pop ? 0.5 : 1), 22 * k * (pop ? 0.5 : 1), 1, 3, 2, 0, 0);
     // the fireball: lobes thrown out and up, which slow, swell and rise as they burn
-    const n = Math.round((pop ? 8 : rocket ? 16 : 26) * k * roll);
+    const n = Math.round((pop ? 8 : rocket ? 16 : 26) * k * roll * q);
     for (let j = 0; j < n; j++) {
       const a = R() * Math.PI * 2, el = rocket ? R() * 0.6 : R() * 1.1, sp = rnd(3, rocket ? 12 : 9) * k * (pop ? 0.6 : 1);
       const vx = Math.cos(a) * Math.cos(el) * sp, vz = Math.sin(a) * Math.cos(el) * sp, vy = Math.sin(el) * sp + rnd(1, 4) * (mush ? 1.5 : 1);
       const s0 = rnd(1.2, 2.2) * k * (pop ? 0.6 : 1) * roll;
       this.flame(K_BALL, x + vx * 0.05, y + 0.5 + R() * 0.6, z + vz * 0.05, vx, vy, vz, rnd(0.8, 1.5) * (rocket ? 0.7 : 1), s0, s0 * rnd(2.2, 3.2), 1, 4 + (j % 2), rnd(0.8, 1.4) * (0.85 + hot * 0.3), 2.6, -3);
     }
-    if (mush) {
+    if (mush && !crowded) {
       // the mushroom's cap: a second rank of fireball lobes rising fast and spreading at the top
       for (let j = 0; j < 10 * k; j++) {
         const a = R() * Math.PI * 2, sp = rnd(1, 3.5);
@@ -290,29 +295,29 @@ export class FireFx {
       }
     }
     // tongues licking up out of it
-    if (!rocket) for (let j = 0; j < (pop ? 4 : 14) * k; j++) this.flame(K_FLAME, x + rnd(-1.5, 1.5) * k, y + rnd(0, 1), z + rnd(-1.5, 1.5) * k, rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(0.5, 0.9), rnd(1.5, 2.5) * k, rnd(1, 1.6) * k, 1.6, j % 3, 1, 1.5, -2);
+    if (!rocket) for (let j = 0; j < (pop ? 4 : 14) * k * q; j++) this.flame(K_FLAME, x + rnd(-1.5, 1.5) * k, y + rnd(0, 1), z + rnd(-1.5, 1.5) * k, rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(0.5, 0.9), rnd(1.5, 2.5) * k, rnd(1, 1.6) * k, 1.6, j % 3, 1, 1.5, -2);
     // burning bits flung out, falling in arcs (a rocket's: fast white spark streaks, low and flat)
-    const nb = (pop ? 14 : rocket ? 90 : 60) * k;
+    const nb = (pop ? 14 : rocket ? 90 : 60) * k * q;
     for (let j = 0; j < nb; j++) {
       const a = R() * Math.PI * 2, sp = rocket ? rnd(12, 30) : rnd(4, 16);
       this.flame(K_EMBER, x, y + 0.8, z, Math.cos(a) * sp, rocket ? rnd(2, 9) : rnd(3, 13), Math.sin(a) * sp, rocket ? rnd(0.4, 0.9) : rnd(1, 2.6), rocket ? rnd(0.08, 0.16) : rnd(0.06, 0.14), 0.04, rocket ? 3.2 : 1, 3, rocket ? 2.6 : 1.6, 0.3, 9.81);
     }
     // the smoke: a rolling column the fireball turns into (black off fuel; brown-grey off a rocket's earth and grit)
     const dark = rocket ? 0.32 : 0.03;
-    for (let j = 0; j < (pop ? 6 : 30) * k * smoky; j++) {
+    for (let j = 0; j < (pop ? 6 : 30) * k * smoky * q; j++) {
       const a = R() * Math.PI * 2, r = R() * 2.5 * k;
       this.puff(x + Math.cos(a) * r, y + rnd(0.8, 3), z + Math.sin(a) * r, Math.cos(a) * rnd(0.5, 3) + W.x * 0.1, rnd(4, 9) * (mush ? 1.25 : 1), Math.sin(a) * rnd(0.5, 3) + W.y * 0.1,
         rnd(8, 13), rnd(2, 3.5) * k, rnd(6, 10) * k * (mush ? 1.3 : 1), rnd(dark, dark + 0.06), 0.9, 0.95, rnd(0.12, 0.55), 0.7);
     }
     if (rocket) {
       // the earth thrown up: a fan of brown plumes
-      for (let j = 0; j < 12 * k; j++) {
+      for (let j = 0; j < 12 * k * q; j++) {
         const a = R() * Math.PI * 2, sp = rnd(2, 6);
         this.puff(x, y + 0.4, z, Math.cos(a) * sp, rnd(6, 12), Math.sin(a) * sp, rnd(2.5, 4), rnd(0.8, 1.2), rnd(3, 5), 0.42, 0.05, 0.8, 0, 1.4);
       }
     }
     // the blast's ring of dust and grit, low over the ground (faster and wider off a rocket)
-    const nr = pop ? 6 : rocket ? 24 : 16;
+    const nr = Math.max(4, Math.round((pop ? 6 : rocket ? 24 : 16) * q));
     for (let j = 0; j < nr; j++) {
       const a = j / nr * Math.PI * 2 + R() * 0.3, sp = rnd(9, 15) * k * (rocket ? 1.6 : 1) * (pop ? 0.5 : 1);
       this.puff(x + Math.cos(a), y + 0.25, z + Math.sin(a), Math.cos(a) * sp, rnd(0.3, 1.0), Math.sin(a) * sp, rnd(1.6, 2.6), rnd(0.9, 1.4), rnd(3, 4.5), rnd(0.38, 0.48), 0.1, 0.34, 0, 2.8);
@@ -334,7 +339,7 @@ export class FireFx {
     if (!this.built) { this.lightsOut(); return; }
     const cam = this.G.camera.position, W = U.wind.value, wx = W.x, wz = W.y;
     // flames
-    const FP = this.fPos.array, FA = this.fAtt.array; let nf = 0;
+    const FP = this.fPos.array, FA = this.fAtt.array; let nf = 0, big = 0;
     for (let i = 0; i < MAXF; i++) {
       if (this.fa[i] >= this.fl[i]) continue;
       this.fa[i] += dt; const t = this.fa[i] / this.fl[i]; if (t >= 1) continue;
@@ -346,6 +351,13 @@ export class FireFx {
       // embers falling to the ground go out there
       if (k === K_EMBER && this.fgrav[i] > 0 && this.fv[j + 1] < 0) { const g = this.G.tiles.ground(this.fp[j], this.fp[j + 2], this.fp[j + 1] + 1); if (g != null && this.fp[j + 1] < g + 0.05) { this.fa[i] = this.fl[i]; continue; } }
       const sz = this.fs0[i] + (this.fs1[i] - this.fs0[i]) * t, sy = sz * (k === K_FLAME ? this.fst[i] * (0.8 + 0.4 * t) : 1);
+      // ((v1.7.5) a fireball lobe or a flash the camera's right inside covers the whole screen, every pixel blended
+      // once more for each: those aren't drawn, and no more than 20 that fill most of it are drawn in a frame)
+      if (k === K_BALL || k === K_FLASH) {
+        const dx = this.fp[j] - cam.x, dy = this.fp[j + 1] - cam.y, dz = this.fp[j + 2] - cam.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < sz * sz * 0.16) continue;
+        if (d2 < sz * sz * 1.5 && ++big > 20) continue;
+      }
       const o = nf * 4;
       // (a tongue's root sits at its particle: the sprite is centred, so lift it by half its height)
       FP[o] = this.fp[j]; FP[o + 1] = this.fp[j + 1] + (k === K_FLAME ? sy * 0.42 : 0); FP[o + 2] = this.fp[j + 2]; FP[o + 3] = t;
