@@ -14,7 +14,7 @@
 // strongest firelights near the camera light the world around them (env.js fireL/fireC, materials.js lightPool) and
 // show in the wet road (atmos.js).
 import * as THREE from 'three/webgpu';
-import { float, vec2, vec3, vec4, uv, texture, smoothstep, step, mix, sin, floor, fract, max, instancedDynamicBufferAttribute } from 'three/tsl';
+import { float, vec2, vec3, vec4, uv, texture, smoothstep, step, mix, sin, floor, fract, max, instancedDynamicBufferAttribute, cameraPosition, length } from 'three/tsl';
 import { U, NF } from './env.js';
 
 const MAXF = 1100, MAXS = 760;
@@ -122,6 +122,10 @@ export class FireFx {
     this.lights = [];       // this frame's firelight requests: [x, y, z, r, g, b, intensity, reach]
     this.near = [];         // the ones chosen (atmos.js reflects them in the wet road)
     this.flashes = [];      // short-lived explosion lights: {x, y, z, t, life, i, reach, r, g, b}
+    // (v1.7.4) how much is burning: the sources fed last frame (a burning car is three or four), smoothed. With a street
+    // of cars alight each one throws fewer, denser particles, and a fire far off fewer still, so the screen isn't
+    // painted over and over with smoke (the GPU's cost in a big fire is how many layers of it cover each pixel)
+    this.nSrc = 0; this.crowd = 0; this.load = 1;
   }
   build() {
     if (this.built) return; this.built = true;
@@ -184,7 +188,10 @@ export class FireFx {
     const base = mix(vec3(0.045, 0.041, 0.038), vec3(0.62, 0.62, 0.64), dark);
     const lit = base.mul(mix(float(0.55), float(1.15), uv().y).mul(day).add(day.mul(0.06)).add(0.012)).add(vec3(1, 0.42, 0.1).mul(glw).mul(float(1).sub(uv().y.mul(0.55))).mul(0.9));
     sm.colorNode = lit;
-    sm.opacityNode = stx.a.mul(1.45).min(1).mul(smoothstep(0, 0.1, st)).mul(smoothstep(1, 0.38, st)).mul(den);
+    // (v1.7.4) a puff the camera's in, or nearly, fades out (update() leaves out the ones it's right inside): one puff
+    // filling the screen is the most a fire costs the GPU, and from inside smoke only reads as a grey wash anyway
+    const near = smoothstep(SA.x.mul(0.35), SA.x.mul(0.75).add(1.2), length(SP.xyz.sub(cameraPosition)));
+    sm.opacityNode = stx.a.mul(1.45).min(1).mul(smoothstep(0, 0.1, st)).mul(smoothstep(1, 0.38, st)).mul(den).mul(near);
     this.smoke = new THREE.Sprite(sm); this.smoke.count = 0; this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; this.smoke.visible = false;
     this.scene.add(this.smoke);
   }
@@ -212,7 +219,12 @@ export class FireFx {
     const c = Math.cos(src.heading || 0), s = Math.sin(src.heading || 0), hx = src.hx || 0.4, hz = src.hz || 0.4, h = src.h || 1;
     const area = Math.max(0.3, hx * hz * 4), W = U.wind.value, wx = W.x, wz = W.y;
     const at = (o) => { const a = (Math.random() * 2 - 1) * hx, b = (Math.random() * 2 - 1) * hz; o[0] = src.x + c * a - s * b; o[1] = src.z + s * a + c * b; return o; };
-    const Q = QUALITY[this.G.quality] ?? 0.8;   // (fewer, on a phone that's working hard)
+    // (fewer, on a phone that's working hard; v1.7.4: and fewer with many fires going, or this one far off; each of
+    // those a little denser and brighter to make up for it)
+    const cam = this.G.camera.position, dCam = Math.hypot(src.x - cam.x, src.z - cam.z);
+    const lod = dCam < 45 ? 1 : Math.max(0.3, 1 - (dCam - 45) / 150);
+    this.nSrc++;
+    const K = lod * this.load, Q = (QUALITY[this.G.quality] ?? 0.8) * K, dense = Math.min(1.35, 1 / Math.sqrt(Math.max(0.3, K)));
     const q = this._q || (this._q = [0, 0]);
     // tongues of flame: more and taller as it takes hold
     src._f = (src._f || 0) + dt * heat * (14 + area * 9) * (src.rate ?? 1) * (0.5 + 0.5 * Q);
@@ -220,7 +232,7 @@ export class FireFx {
       src._f -= 1; at(q);
       const r = Math.random(), sz = (0.3 + r * r * 0.85) * h * (0.55 + 0.45 * Math.min(1, heat)) * (src.size ?? 1);   // (mostly small licks, now and then a big one)
       this.flame(K_FLAME, q[0], src.y + Math.random() * 0.15 * h, q[1], wx * 0.12 + (Math.random() - 0.5) * 0.7, (1.1 + Math.random() * 1.5) * Math.sqrt(h), wz * 0.12 + (Math.random() - 0.5) * 0.7,
-        0.4 + Math.random() * 0.5, sz * (0.8 + Math.random() * 0.4), sz * 0.45, 1.1 + Math.random() * 0.8, Math.floor(Math.random() * 3), 0.7 + Math.random() * 0.6, 1.4, -1.5);
+        0.4 + Math.random() * 0.5, sz * (0.8 + Math.random() * 0.4), sz * 0.45, 1.1 + Math.random() * 0.8, Math.floor(Math.random() * 3), (0.7 + Math.random() * 0.6) * dense, 1.4, -1.5);
     }
     // a glow through the body of the fire that fills it out between the licks
     src._g = (src._g || 0) + dt * heat * (7 + area * 3) * (0.5 + 0.5 * Q) * (src.glow ?? 1);
@@ -229,7 +241,7 @@ export class FireFx {
       this.flame(K_BALL, q[0], src.y + 0.2 * h, q[1], wx * 0.1, 1 + Math.random() * 0.8, wz * 0.1, 0.55 + Math.random() * 0.35, sz, sz * 1.35, 1, Math.random() < 0.5 ? 4 : 5, 0.75, 1.6, -0.5);
     }
     // embers
-    src._e = (src._e || 0) + dt * heat * 5 * (src.embers ?? 1);
+    src._e = (src._e || 0) + dt * heat * 5 * (src.embers ?? 1) * K;
     while (src._e >= 1) { src._e -= 1; at(q); this.flame(K_EMBER, q[0], src.y + h * 0.6, q[1], wx * 0.3 + (Math.random() - 0.5) * 1.6, 2 + Math.random() * 3, wz * 0.3 + (Math.random() - 0.5) * 1.6, 1.4 + Math.random() * 1.6, 0.05, 0.03, 1, 3, 1.2, 0.9, -1.2); }
     // smoke off the top of the flames: thick and black while it's well alight
     const sm = src.smoke ?? heat;
@@ -238,7 +250,7 @@ export class FireFx {
       src._s -= 1; at(q);
       const s0 = (0.6 + Math.random() * 0.5) * Math.max(0.55, Math.sqrt(area) * 0.55), y0 = src.y + h * (heat > 0.05 ? 0.85 : 0.2);
       this.puff(q[0], y0, q[1], wx * 0.15 + (Math.random() - 0.5) * 0.6, 1.3 + Math.random() * 1.2 + heat * 0.9, wz * 0.15 + (Math.random() - 0.5) * 0.6,
-        5.5 + Math.random() * 3.5, s0, s0 * (3.5 + Math.random() * 2.5), src.dark ?? 0.05, Math.min(1, heat * 0.9), src.density ?? 0.82, 0, 0.35);
+        5.5 + Math.random() * 3.5, s0, s0 * (3.5 + Math.random() * 2.5), src.dark ?? 0.05, Math.min(1, heat * 0.9), Math.min(0.95, (src.density ?? 0.82) * dense), 0, 0.35);
     }
     // (the loudest fire near the camera this frame: audio.js plays the roar of it there)
     if (heat > 0.05) { const cam = this.G.camera.position, d = Math.hypot(src.x - cam.x, src.z - cam.z), k = heat * Math.sqrt(area), sc = k / (1 + d * 0.15); if (d < 90 && sc > (this._loudS || 0)) { this._loudS = sc; this._loud = [src.x, src.y + h * 0.4, src.z, k]; } }
@@ -314,6 +326,11 @@ export class FireFx {
   // ------------------------------------------------------------------ per frame
   update(dt) {
     this.time += dt;
+    // (v1.7.4) the load factor for next frame's fires: full up to a dozen sources (three or four cars), then down with
+    // the square root of how many more (twenty cars alight: about half each); lower again while the frame-time
+    // controller has the picture at its lowest resolution and still can't keep up (perf.js fxLoad)
+    this.crowd += (this.nSrc - this.crowd) * Math.min(1, dt * 2); this.nSrc = 0;
+    this.load = Math.min(1, Math.sqrt(12 / Math.max(12, this.crowd))) * (this.G.fxLoad ?? 1);
     if (!this.built) { this.lightsOut(); return; }
     const cam = this.G.camera.position, W = U.wind.value, wx = W.x, wz = W.y;
     // flames
@@ -348,8 +365,10 @@ export class FireFx {
       this.sv[j + 1] = Math.max(0.2, this.sv[j + 1] * Math.exp(-0.25 * dt));
       this.sp[j] += this.sv[j] * dt; this.sp[j + 1] += this.sv[j + 1] * dt; this.sp[j + 2] += this.sv[j + 2] * dt;
       this.sg[i] *= Math.exp(-dt * 2.2); this.sr[i] += this.sw[i] * dt;
-      const dx = this.sp[j] - cam.x, dy = this.sp[j + 1] - cam.y, dz = this.sp[j + 2] - cam.z;
-      this._order[ns] = i; this._depth[i] = dx * dx + dy * dy + dz * dz; ns++;
+      const dx = this.sp[j] - cam.x, dy = this.sp[j + 1] - cam.y, dz = this.sp[j + 2] - cam.z, d2 = dx * dx + dy * dy + dz * dz;
+      // (v1.7.4: one the camera's right inside isn't drawn at all; the shader fades the ones it's nearly in)
+      const r = (this.ss0[i] + (this.ss1[i] - this.ss0[i]) * (1 - (1 - t) * (1 - t))) * 0.35; if (d2 < r * r) continue;
+      this._order[ns] = i; this._depth[i] = d2; ns++;
     }
     if (ns) {
       const ord = this._order.subarray(0, ns), D = this._depth;

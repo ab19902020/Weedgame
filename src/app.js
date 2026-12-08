@@ -697,6 +697,7 @@ function step(dt, render) {
   // dynamic resolution. With FSR the internal render scale moves (the canvas stays at device resolution);
   // otherwise the canvas pixel ratio does. Reacts faster (1.2 s window) when frames drop over budget in dense
   // areas or races, while keeping recovery calm (3.0 s) to avoid oscillation.
+  G.fxLoad = (G.fxLoad ?? 1) + ((G._resFloored ? 0.55 : 1) - (G.fxLoad ?? 1)) * Math.min(1, dt * (G._resFloored ? 0.8 : 0.25));
   if (!G.Q.get('fixedres')) {
     const ms = Math.min(250,G._renderMs);
     if (ms > 0) {
@@ -725,6 +726,9 @@ function step(dt, render) {
       const floor = G.droneHigh ? hi : G.racing?.race?.full && G.racing.race.state === 'racing' ? Math.min(min + (mid - min) * 0.5,hi) : Math.min(min,hi);   // (v0.94: full resolution up there: any less and it read as grain)
       let next = tuneGraphics(tuning,G._ema,target(),current,floor,hi,fsr ? .06 : .1,fastRes);
       if (next > hi) next = hi;   // (a trim coming in pulls the scale down at once)
+      // (v1.7.4) the picture at its lowest and the frames still over: the effects ease off (fire and smoke, fireFx.js
+      // load) rather than everything else going on getting slower
+      G._resFloored = overBudget && next <= floor + 1e-3;
       G._fps = tuning.fps;
       // (v1.0) the display told the frame rate the game is pacing to: a 120 Hz screen running a 60 fps game drops to
       // 60 Hz (even frame pacing, and battery), and back up when the game goes for 90 or 120 (Main.java)
@@ -782,6 +786,18 @@ function step(dt, render) {
     else if (tg.cool === true && tuning.heat && tg.coolFor > 180) { tuning.heat = false; tuning.noProbe = false; tuning.quiet = 0; } }
   G.grass?.update(G.camera.position);
   G.heroCars?.upload?.(G.renderer);   // (v1.4.8: a loaded car model's textures, one a frame: heroCars.js upload)
+  // (v1.7.4) and the effects a chase brings, built behind the loading screen the same way: a flame, a puff of smoke and
+  // the police helicopter in front of the camera for a few frames. Each was first built the moment it was first needed
+  // (the first car alight, the fifth star), a stall on a phone just as the action got going
+  if (loading.active && (G._fxWarm || 0) < 10 && G._warmDone) {
+    const H = G.heli; if (H && !H.model) H.load();
+    if (!H || H.model) {
+      G._fxWarm = (G._fxWarm || 0) + 1;
+      const fw = G.camera.getWorldDirection(_fwd), cp = G.camera.position, x = cp.x + fw.x * 6, y = cp.y + fw.y * 6, z = cp.z + fw.z * 6;
+      if (G.fireFx) { G.fireFx.build(); G.fireFx.flame(0, x, y, z, 0, 0, 0, 0.05, 0.05, 0.05, 1, 0, 0.1); G.fireFx.puff(x, y, z, 0, 0, 0, 0.05, 0.05, 0.05, 0.5, 0, 0.1); }
+      if (H?.model && H.mode === 'off') { const m = H.model; if (G._fxWarm < 10) { m.visible = true; m.position.set(x + fw.x * 12, y + fw.y * 12, z + fw.z * 12); m.scale.setScalar(0.05); m.updateMatrixWorld(true); } else { m.visible = false; m.scale.setScalar(1); } }
+    }
+  } else if (G._fxWarm > 0 && G._fxWarm < 10) { G._fxWarm = 10; const m = G.heli?.model; if (m) { m.scale.setScalar(1); if (G.heli.mode === 'off') m.visible = false; } }
   G.cockpit?.renderMirror();   // (the rear view in your car's mirrors, drawn first)
   if (G.post) G.post.render(); else G.renderer.render(G.scene, G.camera);
   G.frame++;
