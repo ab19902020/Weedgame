@@ -25,6 +25,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpA = (a, b, t) => a + wrap(b - a) * t;
 const smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+// (v1.7.5) a fire engine or an ambulance that's been blown up, burnt out or is on fire: nobody's driving that anywhere
+const wreckedUnit = v => !!(v && (v.burnt || v.burning || v.fire?.exploded));
 // a crew member: the crowd's own body (never a citizen's mesh) in the service's kit (humans.js draws the hi-vis for
 // `uniform`: 1 fire, 2 ambulance)
 const uniformLook = (top, legs) => ({ ...People.randomLook(Math.random, { work: true }), citizen: null, top, legs, bag: false, backpack: false, headphones: false, carrier: false,
@@ -390,6 +392,8 @@ export class Emergency {
         if (N) { c.patient = N; c.side = null; if (c.stage === 'treat') c.stage = 'wheel'; } else if (c.bed?.visible) { c.stage = 'stowEmpty'; c.t = 0; } else { c.stage = 'board'; c.t = 0; }
       }
       if (v.player || v.dead || c.time > 900) { this.end(c, true); this.calls.splice(i, 1); continue; }
+      // ((v1.7.5) blown up, or alight: the appliance or the ambulance is finished, and so's the job; the crew run)
+      if (wreckedUnit(v)) { this.unitLost(c); this.calls.splice(i, 1); continue; }
       this.unshunt(v, dt);
       // on the way to a fire that's gone out (someone else got there first): on to the nearest that still wants
       // someone, or home
@@ -1105,6 +1109,49 @@ export class Emergency {
     this.actors = this.actors.filter(o => !o.gone);
     return p;
   }
+  // (v1.7.5) the unit's been blown up or set alight at a job: the crew drop everything and get away from it (real
+  // people now, who can be hurt), the job's dropped (it goes back on the board for another crew), and the vehicle
+  // stays where it is, a wreck, until you're well away (the wrecks list); before, end() sent it home, and a burnt-out
+  // fire engine drove off to the next fire and its crew put that out
+  unitLost(c) {
+    const G = this.G, v = c.unit;
+    if (c.crew) for (const a of c.crew) if (!a.gone) {
+      const q = a._ped || G.peds?.adopt?.(a); if (!q) { a.gone = true; continue; }
+      Object.assign(q, { y: a.y, hiVis: a.hiVis, uniform: a.uniform, hat: a.hat, crew: c.service, hp: q.hp ?? 100, reactT: 9 + Math.random() * 5, reactHeading: Math.atan2(v.z - a.z, v.x - a.x), reactPose: 'flee' });
+      a.gone = true; a._ped = q;
+    }
+    c.crew = null; this.actors = this.actors.filter(o => !o.gone);
+    if (c.f) c.f.retryT = 0;
+    this.end(c, true);
+    if (!v.player && !v.dead) {
+      Object.assign(v, { parked: true, v: 0, target: null, siren: false, lightsOnly: false, occupied: false, status: 'wrecked', retiredCrew: true, persistent: false, crashed: true });
+      if (!this.wrecks.includes(v)) this.wrecks.push(v);
+    }
+    G.peds?.disturb?.(v.x, v.z, 60, 'blaze');
+  }
+  // (v1.7.5, forget.js) a fire you've left well behind for a minute: out, crews and engines gone, a building left burnt
+  // out (without its soot: nobody's there to see it), off the board
+  forgetFire(f) {
+    const G = this.G;
+    for (const c of [...f.units]) if (this.calls.includes(c)) this.forgetCall(c);
+    f.units = []; f.heat = 0; f.outT = 999;
+    if (f.kind === 'site' && f.ref && !f.ref.burntAt) { f.ref.burning = false; f.ref.burntAt = G.time; }
+    else if (f.kind === 'forecourt') this.forecourtOut(f);
+    else if (f.kind === 'bfire' && f.ref) { f.ref.put = true; f.ref.done = true; }
+    else if (f.kind === 'car' && f.ref) G.vfire?.out?.(f.ref);
+    if (f.fire) { G.scene.remove(f.fire); f.fire = null; }
+    if (f.ref && f.ref.ef === f) f.ref.ef = null;
+    if (f.police && f.police.status !== 'cleared') { f.police.status = 'cleared'; f.police.t = 0; f.police.medicalBusy = false; }
+    const i = this.fires.indexOf(f); if (i >= 0) this.fires.splice(i, 1);
+  }
+  // a call out of your way for a minute: ended, and its vehicle gone (unless it's yours now)
+  forgetCall(c) {
+    const i = this.calls.indexOf(c); if (i < 0) return;
+    const v = c.unit, crew = c.crew;
+    this.end(c, true); this.calls.splice(i, 1);
+    if (crew) this.actors = this.actors.filter(o => !crew.includes(o));
+    if (v && !v.player && !v.dead) this.G.traffic.remove(v);
+  }
   end(c, abandoned) {
     const G = this.G, v = c.unit;
     if (c.crew) for (const p of c.crew) p.gone = true;
@@ -1120,6 +1167,6 @@ export class Emergency {
       P.awaitingMedic = false;
       if (P.carried) { P.carried = false; P.mode = 'walk'; P.fallT = 0; P.y = G.tiles.ground(P.x, P.z, P.y + 1) ?? P.y; if (P.dead) P.gone = true; else P.medicFall = true; }
     }
-    if (!v.player && !v.dead) Object.assign(v, { parked: false, target: null, siren: !!c.alive && c.service === 'ambulance', lightsOnly: false, occupied: false, status: 'returning', retiredCrew: true, persistent: false });
+    if (!v.player && !v.dead && !wreckedUnit(v)) Object.assign(v, { parked: false, target: null, siren: !!c.alive && c.service === 'ambulance', lightsOnly: false, occupied: false, status: 'returning', retiredCrew: true, persistent: false });
   }
 }

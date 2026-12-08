@@ -136,7 +136,10 @@ export class HomeTV {
     this.button('Return to console', () => this.consoleMenu());
     try {
       const res = await fetch('assets/home/' + id + '.html.gz'); if (!res.ok) throw Error();
-      const html = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text();
+      // ((v1.7.5) a host that serves a .gz with Content-Encoding: gzip has the browser unpack it already (Netlify can):
+      // only unpacked here if it still starts with gzip's magic bytes)
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const html = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf);
       if (this.generation !== generation) return;
       const frame = document.createElement('iframe'); frame.title = id === 'narco' ? 'Narco Lord' : 'The Results Business';
       frame.dataset.pad = 'game';   // (controller.js drives a pointer and the keys inside it)
