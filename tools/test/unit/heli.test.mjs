@@ -67,3 +67,57 @@ test('the police helicopter and the air ambulance are up at the same time', () =
   assert.equal(P.mode, 'police'); assert.ok(P.up);
   assert.ok(['inbound', 'approach', 'descend', 'landed'].includes(A.mode)); assert.equal(A.up, false, 'the air ambulance isn’t air support');
 });
+
+// (v1.7.5) shot down: with a gun as well as a rocket, and the crew die in it. The air ambulance's job is over (it
+// never lands at that scene or its own wreck, and the next one's a while coming); the wreck burns where it lands
+test('a helicopter shot down: enough rounds bring it down, the job ends, nobody comes to the wreck', async () => {
+  const { Heli } = await import('../../../src/heli.js');
+  const { Group } = await import('three/webgpu');
+  const banners = [], crimes = [];
+  const G = { time: 100, scene: new Group(), hud: { banner: (t) => banners.push(t) }, wanted: { crime: (...a) => crimes.push(a) } };
+  const H = new Heli(G, 'ambulance'), model = H.model = new Group();
+  H.beam = new Group(); H.pool = new Group(); H.mode = 'descend'; H.p.set(500, 30, 200);
+  const inc = { x: 520, z: 210, injury: true, patients: [{ dead: true }, { dead: true }], status: 'open', t: 5 };
+  H.job = { inc, x: inc.x, z: inc.z }; H.pad = { x: 515, y: 0, z: 205 };
+  let shots = 0; while (!H.hurt(model, 40) && shots < 200) shots++;
+  assert.ok(shots >= 12 && shots <= 30, 'a rifle magazine or so brings it down: ' + shots);
+  assert.ok(H.takeDown(model));
+  assert.equal(H.mode, 'off'); assert.equal(H.job, null); assert.equal(H.pad, null); assert.equal(model.visible, false);
+  assert.ok(H.served.has(inc), 'never comes back for the scene it was flying to');
+  assert.ok(H.returnDelay >= 300, 'another air ambulance is a good while coming');
+  assert.match(banners[0], /Air ambulance down/); assert.equal(crimes.length, 1);
+  // a new scene right by the wreck (it took people with it): no air ambulance lands there
+  G.police = { incidents: [{ x: 505, z: 198, injury: true, patients: [{ dead: true }, { dead: true }], status: 'open', t: 1 }] };
+  G.focus = { x: 500, z: 200 };
+  assert.equal(H.scene(), null);
+  G.time += 2000; assert.ok(H.scene(), 'long after, a scene there is served again');
+  assert.equal(H.hurt(model, 40), false, 'nothing to hit once it\'s down');
+});
+
+test('the wreck spins down on fire, blows up, lies burning and burnt black, rotor gone, then smoke, then cleared', async () => {
+  const { AircraftCrash } = await import('../../../src/aircraftCrash.js');
+  const { Group, Mesh, BoxGeometry, MeshStandardMaterial, Vector3 } = await import('three/webgpu');
+  const src = new Group(), mat = new MeshStandardMaterial({ color: 0xffd200 }), body = new Mesh(new BoxGeometry(4, 2, 1.6), mat);
+  const rotor = new Group(); rotor.name = 'spin'; const tail = new Group(); tail.name = 'tail';
+  src.add(body, rotor, tail); src.position.set(0, 60, 0);
+  let burns = 0, blasts = 0; const cam = { position: new Vector3(30, 2, 0) };
+  const G = { scene: new Group(), camera: cam, tiles: { ground: () => 0, waterLevel: () => null },
+    fireFx: { burn: () => burns++, puff() {}, explosion() {} }, audio: {}, combat: { detonate: () => blasts++ } };
+  const W = new AircraftCrash(G, src, new Vector3(20, 0, 0), new Vector3(0, 60, 0), { heli: true, shot: true });
+  assert.equal(W.model.getObjectByName('tail').visible, false, 'the tail rotor\'s shot away');
+  let i = 0; for (; i < 2000 && !W.surface; i++) W.update(1 / 30);
+  assert.equal(W.surface, 'land'); assert.equal(blasts, 1); assert.ok(burns > 10, 'on fire all the way down');
+  const wbody = W.model.children[0];
+  assert.notEqual(wbody.material, mat, 'its own charred material'); assert.ok(wbody.material.color.r < 0.15);
+  assert.equal(mat.color.getHex(), 0xffd200, 'the flying one untouched');
+  assert.equal(W.model.getObjectByName('spin').visible, false, 'the rotor torn off');
+  for (i = 0; i < 30 * 30; i++) assert.ok(W.update(1 / 30));
+  assert.ok(W.fire.heat > 0.2, 'still well alight half a minute on');
+  for (i = 0; i < 30 * 60; i++) W.update(1 / 30);
+  assert.equal(W.fire.heat, 0); assert.ok(W.fire.smoke > 0, 'smouldering');
+  for (i = 0; i < 30 * 240; i++) W.update(1 / 30);
+  assert.equal(W.update(1 / 30), true, 'kept while you\'re stood by it');
+  cam.position.set(900, 2, 0);
+  assert.equal(W.update(1 / 30), false, 'cleared once you\'re away');
+  W.dispose();
+});

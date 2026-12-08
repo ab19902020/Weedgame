@@ -23,6 +23,10 @@ const SEE_R = 90;                   // how far across the ground it sees you fro
 const FAST = 48, SLOW = 20;         // flying in, and circling (m/s)
 const AMB_DEAD = 2;                 // the air ambulance: a scene with this many dead
 const AMB_STAY = 55;                // on the ground this long (s)
+// (v1.7.5) shot at: what it takes to bring one down (about twenty rounds of a rifle, thirty of a pistol), smoke off
+// the engine from half that; after it's down, how long before another comes (s), and how long the air ambulance
+// keeps away from where one went down (s, m)
+const HP = 800, DOWN_BACK = { police: 120, ambulance: 420 }, AMB_SHUN = 900, AMB_SHUN_R = 320;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 // the airframe, loaded once and cloned for each
 let frame = null;
@@ -38,6 +42,7 @@ export class Heli {
     this.orbitA = 0; this.sweep = { x: 0, z: 0, t: 0 };
     this.spot = new THREE.Vector3(); this.spotOn = false; this.seen = false;
     this.pad = null; this.job = null; this.scanT = 2; this.served = new WeakSet();
+    this.hp = HP; this.smokeT = 0; this.downAt = null;
   }
   get up() { return this.role === 'police' && this.mode === 'police' && !!this.model; }
   load() {
@@ -96,6 +101,8 @@ export class Heli {
     let best = null, bd = 1e9; const f = this.G.focus || this.G.camera.position;
     for (const inc of L) {
       if (this.served.has(inc) || inc.status === 'cleared' || !inc.injury || (inc.t || 0) > 400) continue;
+      // (v1.7.5) not where one of them was shot down: its own wreck, and the scene it was going to
+      const D = this.downAt; if (D && this.G.time - D.t < AMB_SHUN && Math.hypot(inc.x - D.x, inc.z - D.z) < AMB_SHUN_R) continue;
       const dead = (inc.patients || []).filter(p => p.dead).length;
       if (dead < AMB_DEAD) continue;
       const d = Math.hypot(inc.x - f.x, inc.z - f.z); if (d < bd) { bd = d; best = inc; }
@@ -146,6 +153,7 @@ export class Heli {
       const a = Math.random() * Math.PI * 2, P = this.pad;
       this.p.set(P.x + Math.cos(a) * 2200, 0, P.z + Math.sin(a) * 2200); this.p.y = this.ground(this.p.x, this.p.z) + 200;
       this.h = a + Math.PI; this.v.set(Math.cos(this.h) * FAST, 0, Math.sin(this.h) * FAST);
+      this.hp = HP;
     }
     this.mode = 'inbound';
     const G = this.G, f = G.brothers?.me, J = this.job;
@@ -188,11 +196,28 @@ export class Heli {
     }
     this.place(dt);
   }
+  // (v1.7.5) a round into it from the ground (combat.js impact): true once it's had enough and is going down
+  hurt(model, dmg) {
+    if (model !== this.model || !model.visible || this.mode === 'off' || this.mode === 'wait') return false;
+    this.hp -= dmg;
+    return this.hp <= 0;
+  }
+  // shot down (a rocket, or enough rounds): combat.js drops a wreck in its place (aircraftCrash.js), on fire all the
+  // way down and burning where it lands. (v1.7.5) The crew go down with it: nobody gets out and nobody's helped; its
+  // job's over (the air ambulance never lands at the scene it was flying to, or comes to its own wreck), and the next
+  // one's a good while coming
   takeDown(model) {
     if (model !== this.model || !model.visible || this.mode === 'off') return null;
+    const G = this.G, police = this.role === 'police';
+    this.downAt = { x: this.p.x, z: this.p.z, t: G.time || 0 };
+    if (this.job?.inc) this.served.add(this.job.inc);
+    this.job = null;
     this.mode = 'off'; this.seen = this.spotOn = false; this.pad = null;
     model.visible = this.beam.visible = this.pool.visible = false;
-    this.returnDelay = 60; this.vol = 0;
+    this.returnDelay = DOWN_BACK[this.role] ?? 60; this.vol = 0; this.hp = HP;
+    G.hud?.banner?.(police ? 'Police helicopter down' : 'Air ambulance down', 'pursuit', 3);
+    // (its crew killed: rung in like any killing anyone saw)
+    G.wanted?.crime?.(this.p.x, this.p.z, police ? 5 : 4, police ? 'police helicopter shot down' : 'air ambulance shot down', 260, 3, 'kill');
     return this.v.clone();
   }
   away() { const c = this.G.camera.position; return (this.p.x - c.x) * this.v.x + (this.p.z - c.z) * this.v.z > 0; }
@@ -201,6 +226,7 @@ export class Heli {
     const G = this.G, f = G.brothers?.me || G.camera.position, a = Math.random() * Math.PI * 2;
     this.p.set(f.x + Math.cos(a) * r, 0, f.z + Math.sin(a) * r); this.p.y = this.ground(this.p.x, this.p.z) + 180;
     this.h = a + Math.PI; this.v.set(Math.cos(this.h) * FAST, 0, Math.sin(this.h) * FAST);
+    this.hp = HP;
   }
   // police: circle over where you are (seen), or sweep the search circle round where you were last seen
   flyPolice(dt, W) {
@@ -256,6 +282,12 @@ export class Heli {
       this.beam.position.copy(lamp); this.beam.lookAt(S); this.beam.scale.set(r, r, len);
       this.beam.material.opacity = 0.03 + 0.03 * n;
       this.pool.position.copy(S); this.pool.scale.setScalar(r * 1.25); this.pool.material.opacity = 0.35 + 0.3 * n;
+    }
+    // (v1.7.5) hit hard enough: smoke off the engine (on top, behind the rotor), thicker and darker the worse it is
+    if (this.hp < HP * 0.55 && (this.smokeT -= dt) <= 0) {
+      const k = 1 - Math.max(0, this.hp) / (HP * 0.55); this.smokeT = 0.16 - k * 0.1;
+      const hx = Math.cos(this.h), hz = Math.sin(this.h);
+      G.fireFx?.puff?.(this.p.x - hx * 1.2, this.p.y + 2.3, this.p.z - hz * 1.2, -v.x * 0.15, 1.2, -v.z * 0.15, 2.6 + k * 2, 0.8, 3.2 + k * 2.5, 0.25 - k * 0.2, k * 0.3);
     }
     const c = G.camera.position, d = Math.hypot(this.p.x - c.x, this.p.y - c.y, this.p.z - c.z);
     this.vol = clamp((1600 - d) / 1450, 0, 1) * (this.mode === 'landed' ? 0.8 : 1);   // (app.js plays the louder of the two)
