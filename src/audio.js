@@ -288,7 +288,7 @@ export class Audio {
   }
   // the buses' levels this frame: the mix, the player's levels and what's ducking
   updateMix(G, t) {
-    const dialogue = !!G.calVoice?.speaking;
+    const dialogue = !!G.calVoice?.speaking || !!G.episodes?.speaking;   // (v1.7.5: the story's lines too)
     const R = G.radio, radio = !!(R && R.context && R.current !== 'off' && !R.audio?.paused);
     const D = duckFor({ dialogue, radio });
     for (const [b, g] of Object.entries(this.bus)) g.gain.setTargetAtTime(busLevel(b, this.mix, D[b]), t, D[b] < 1 ? 0.12 : 0.5);

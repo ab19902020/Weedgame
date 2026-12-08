@@ -6,6 +6,7 @@
   python3 tools/audio/fish_vo.py barks         # people in the street, the police (www/data/vo/barks.json)
   python3 tools/audio/fish_vo.py news          # Green County News: bulletins, crime desk (www/data/vo/news.json)
   python3 tools/audio/fish_vo.py cal           # Cal's own lines in free roam (www/data/vo/cal.json)
+  python3 tools/audio/fish_vo.py ep1           # Episode 1, "Cuz": the call, the chase, the boot, the drive home (www/data/vo/ep1.json)
   python3 tools/audio/fish_vo.py history       # Talking History's episodes (www/data/vo/history.json -> www/radio/history)
   python3 tools/audio/fish_vo.py shart_dj      # Shart Berkshire's presenters, Kev and Tash (www/data/vo/shart_dj.json)
   python3 tools/audio/fish_vo.py blc           # BLC Berkshire's talk show (tools/audio/scripts/blc_ep*.py -> www/radio/blc)
@@ -51,6 +52,8 @@ VOICES = {
     # (v0.72) the talk radio: Green County News's anchor and crime reporter, Talking History's host
     # (v0.93) Cal Ward, the playable brother: a young London street (MLE) voice
     'CAL': 'fa0e8bf1078d4e86bc86f18a2f32bb41',
+    # (v1.7.5) Episode 1: Ollie, Cal's cousin (a young London roadman, scared), and the two men who took him
+    'OLLIE': 'c6c73aec89ea4058811fa2d48240eaf3', 'GOON1': '12b9cf3b5adf4071a123c19cba476437', 'GOON2': 'd33bd87d47a04c2eada3c5438047e32d',
     # (v0.99.4) Shart Berkshire's breakfast pair
     'KEV': '3a53a827d801434cb1505de0121b8e01', 'TASH': 'a30df91a10b346b9bcb2512010d2cb44',
     'ANCHOR': '8e56534cac26482d8ed5d5438ebb7b94', 'CRIME': '3d6726fccf56495a985bd0ce3686509e', 'HISTORY': '1c591f7947194c7da9f0fc76ea924bc0',
@@ -78,6 +81,10 @@ def finish(raw, out, fx):
         chain += ['highpass=f=420', 'lowpass=f=3200', 'acompressor=threshold=-20dB:ratio=6:attack=5:release=60', 'volume=2.2', 'alimiter=limit=0.8']
     if fx == 'phone':
         chain += ['highpass=f=280', 'lowpass=f=3800']
+    if fx == 'call':   # (v1.7.5) a mobile call: a narrow band, a touch of compression and crunch
+        chain += ['highpass=f=320', 'lowpass=f=3400', 'acompressor=threshold=-24dB:ratio=5:attack=4:release=70', 'acrusher=bits=11:mix=0.25']
+    if fx == 'boot':   # (v1.7.5) shouted from inside a closed car boot: muffled, boxy
+        chain += ['lowpass=f=900', 'aecho=0.6:0.4:9:0.35', 'volume=0.8']
     chain += ['loudnorm=I=-16:TP=-1.5:LRA=9']
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', raw, '-af', ','.join(chain), '-ar', '44100', '-ac', '1', '-b:a', '64k', out], check=True)
 

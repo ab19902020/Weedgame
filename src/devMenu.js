@@ -429,6 +429,8 @@ export class DevMenu {
     locate('Petrol station', () => G.fuel.stations || [])]);
 
     // ================================================================ World
+    section('Story', 'world');   // (v1.7.5: episodes.js)
+    row('Episode One', [btn('Start', () => G.episodes.start(), 'ep1-start', 'story episode mission ollie hold tight'), btn('From the chase', () => { G.episodes.reset(); G.episodes.st = 'track'; G.episodes.flags = {}; G.episodes.load(); G.episodes.retry(); }, 'ep1-chase', 'story episode mission ollie chase')]);
     section('Time & weather', 'world');
     row('Time', [6, 8, 12, 16, 18.5, 21, 0].map(h => btn(String(h).replace('.5', ':30'), () => w.setHour(h), 'time-' + h, 'time hour clock')));
     row('Clock speed', [1, 30, 120, 600].map(s => btn(() => s + '×' + (w.s.scale === s ? ' ✓' : ''), () => w.s.scale = s, 'speed-' + s, 'time speed')));

@@ -1131,6 +1131,7 @@ export class Combat {
         if ((v.parked || v.kind === 'parked') && !v.player && !(v.alarmT > 0)) { v.alarmT = 14; this.alarms.add(v); }
         // rounds into the bonnet wreck the engine: it smokes, catches and in the end the tank goes (vehicleFire.js)
         G.vfire?.shot?.(v, zone, w, w.by ?? 'player');
+        G.episodes?.carShot?.(v, zone, w, rel);   // (v1.7.5: the kidnappers' car, Ollie in its boot)
         break;
       }
       case 'soldier': G.shipment?.shotByPlayer?.(hit.s, w, hit.head, p, d); break;

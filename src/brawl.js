@@ -110,9 +110,10 @@ export class Brawl {
     const G = this.G, F = p.fight;
     if (!F || p.dead || p.gone || p.carried || p.awaitingMedic) { this.stop(p, false); return; }
     const d = this.dist(p);
-    if (me.vehicle || me.inside || d > 28 || G.combat?.status?.()?.melee === false) { F.give += dt; if (F.give > (d > 28 || me.vehicle ? 2 : 0.6)) { this.stop(p, true); return; } } else F.give = 0;
+    // (v1.7.5: the kidnappers in Episode One don't give up or back off from a gun: episodes.js p.foe)
+    if (!p.foe && (me.vehicle || me.inside || d > 28 || G.combat?.status?.()?.melee === false)) { F.give += dt; if (F.give > (d > 28 || me.vehicle ? 2 : 0.6)) { this.stop(p, true); return; } } else F.give = 0;
     // hurt enough: some give up and run
-    if ((p.hp ?? 100) < 28 && !F.decided) { F.decided = true; if (Math.random() < 0.55) { this.stop(p, true); return; } }
+    if ((p.hp ?? 100) < 28 && !F.decided && !p.foe) { F.decided = true; if (Math.random() < 0.55) { this.stop(p, true); return; } }
     p.punchT = Math.max(0, (p.punchT || 0) - dt);
     if (p.impact) { if (F.state === 'wind') { F.state = 'idle'; F.cool = 1 + Math.random(); } return; }   // (hit: it breaks their wind-up)
     p.reactT = 0; p.fled = false; p.mode = 'fight';
