@@ -587,7 +587,11 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const hinge = new THREE.Group(); hinge.position.set(x1, y1 + 0.012, 0);
     const lidG = new THREE.BoxGeometry(len, 0.038, w); lidG.translate(-len / 2, 0.019, 0);
     const lid = new THREE.Mesh(lidG, paint); hinge.add(lid);
-    const under = new THREE.Mesh(new THREE.BoxGeometry(len * 0.92, 0.01, w * 0.9), carpet); under.position.set(-len / 2, -0.004, 0); hinge.add(under);
+    // its underside: the inner skin in the body colour (a shade darker, satin), a trim panel let into it, two pressed ribs
+    const inner = new THREE.MeshStandardMaterial({ color: new THREE.Color(v.paint ?? 0x3a3d42).multiplyScalar(0.62), metalness: 0.35, roughness: 0.55 });
+    const skin = new THREE.Mesh(new THREE.BoxGeometry(len * 0.98, 0.008, w * 0.98), inner); skin.position.set(-len / 2, -0.002, 0); hinge.add(skin);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(len * 0.62, 0.012, w * 0.6), new THREE.MeshStandardMaterial({ color: 0x2c2d33, roughness: 0.9 })); trim.position.set(-len * 0.52, -0.008, 0); hinge.add(trim);
+    for (const s of [-1, 1]) { const rib = new THREE.Mesh(new THREE.BoxGeometry(len * 0.9, 0.022, 0.05), inner); rib.position.set(-len / 2, -0.012, s * w * 0.38); hinge.add(rib); }
     const lamp = new THREE.PointLight(0xffe2b0, 0, 2.2, 2); lamp.position.set(-len * 0.3, -0.05, 0); hinge.add(lamp);
     grp.add(hinge); G.scene.add(grp);
     this.boot = { grp, hinge, hole, slope, open: 0, lamp, y: y0 };
