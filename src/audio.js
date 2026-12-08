@@ -691,7 +691,7 @@ export class Audio {
       for (let i = 0; i < n; i++) { last = last * 0.985 + (Math.random() * 2 - 1) * 0.15; d[i] = last; }   // (brown-ish noise: a rumble)
       const s = A.createBufferSource(); s.buffer = b; s.loop = true; const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; const g = A.createGain(); g.gain.value = 0;
       s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(); this._jet = { g, f }; }
-    const t = this.ctx.currentTime; this._jet.g.gain.setTargetAtTime(k * k * 0.55, t, 0.8); this._jet.f.frequency.setTargetAtTime(260 + k * 380, t, 0.8);
+    const t = this.ctx.currentTime; this._jet.g.gain.setTargetAtTime(k * k * 0.2, t, 0.8);   // ((v1.7.5) 0.55 to 0.2: overhead, not on top of you) this._jet.f.frequency.setTargetAtTime(260 + k * 380, t, 0.8);
   }
   // (v1.5.3) a looped noise bed (made once), shared by the aircraft below
   noiseBuf(secs, keep) {
@@ -723,7 +723,7 @@ export class Audio {
       const A = this.ctx, s = A.createBufferSource(); s.buffer = this.noiseBuf(3, 0.9); s.loop = true;
       const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; const g = A.createGain(); g.gain.value = 0;
       s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(); this._fighter = { g, f }; }
-    const t = this.ctx.currentTime; this._fighter.g.gain.setTargetAtTime(k * k * 0.9, t, 0.25); this._fighter.f.frequency.setTargetAtTime(380 + k * k * 2600, t, 0.25);
+    const t = this.ctx.currentTime; this._fighter.g.gain.setTargetAtTime(k * k * 0.36, t, 0.25);   // ((v1.7.5) 0.9 to 0.36) this._fighter.f.frequency.setTargetAtTime(380 + k * k * 2600, t, 0.25);
   }
   prop(k) {
     if (!this.ctx || !this.on) return;
@@ -731,7 +731,7 @@ export class Audio {
       const A = this.ctx, o = A.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 82; const o2 = A.createOscillator(); o2.type = 'square'; o2.frequency.value = 41.5;
       const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 3; const g = A.createGain(); g.gain.value = 0; const g2 = A.createGain(); g2.gain.value = 0.35;
       o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(this.engineBus); o.start(); o2.start(); this._prop = { g, f, o }; }
-    const t = this.ctx.currentTime; this._prop.g.gain.setTargetAtTime(k * k * 0.16, t, 0.6); this._prop.f.frequency.setTargetAtTime(280 + k * 600, t, 0.6);
+    const t = this.ctx.currentTime; this._prop.g.gain.setTargetAtTime(k * k * 0.08, t, 0.6);   // ((v1.7.5) halved) this._prop.f.frequency.setTargetAtTime(280 + k * 600, t, 0.6);
   }
   // (v1.5.4) the aircraft you fly (flight.js), each its own engine, built from oscillators and noise:
   //   heli        the blades' slap (noise beaten at the blade-pass rate, four blades at ~6.4 rev/s: ~26 Hz, sharper

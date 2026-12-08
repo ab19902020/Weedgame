@@ -233,7 +233,7 @@ export async function boot(extra = {}) {
   const texel = (2 * E) / S, stepCos = Math.cos((quality === 'high' ? 0.25 : 0.45) * Math.PI / 180);
   const every = budget.shadow.every || 1;
   if (sun.castShadow) sun.shadow.autoUpdate = false;
-  let shadowTick = 0, lastPx = 1e9, lastPy = 1e9, shadowInit = false;
+  let shadowTick = 0, lastPx = 1e9, lastPy = 1e9, shadowInit = false; const _lead = new THREE.Vector3();
   const farTexel = (2 * E * 3) / S, farC = new THREE.Vector3(); let farPx = 1e9, farPy = 1e9, farInit = false;
   G.placeSun = (fx, fy, fz) => {
     sky.position.copy(camera.position);
@@ -249,6 +249,12 @@ export async function boot(extra = {}) {
       if (!shadowInit) { shadowInit = true; sun.shadow.needsUpdate = true; }
       return;
     }
+    // ((v1.7.5) driving, the sharp near box is led out ahead of the car, the way you're looking, up to 45% of its
+    // half-width at speed: centred on the car, half of it was behind you, and crisp shadows visibly arrived out of
+    // the coarse far ones 36 m ahead, a line of them moving with you down the road)
+    { const car = G.brothers?.vehicleOf?.(G.brothers.me), sp = Math.abs(car?.sp || 0);
+      if (car && sp > 4) { camera.getWorldDirection(_lead); const l = Math.hypot(_lead.x, _lead.z) || 1, k = Math.min(E * 0.45, (sp - 4) * 0.9);
+        fx += _lead.x / l * k; fz += _lead.z / l * k; } }
     const d = U.sunDir.value;
     const sunMoved = lightDir.lengthSq() === 0 || lightDir.dot(d) < stepCos * d.length();
     if (sunMoved) lightDir.copy(d).normalize();
@@ -272,9 +278,12 @@ export async function boot(extra = {}) {
     // its texels (every 2nd/6th frame, off the near map's frames), and every 24 frames regardless for what moves in it
     if (levels) {
       const fx2 = Math.round(lc.dot(lx) / farTexel) * farTexel, fy2 = Math.round(lc.dot(ly) / farTexel) * farTexel;
-      const farMoved = Math.abs(fx2 - farPx) > farTexel * 0.5 || Math.abs(fy2 - farPy) > farTexel * 0.5;
-      const farEvery = driving ? 2 : 6;
-      if (!farInit || sunMoved || (farMoved && tick % farEvery === 1) || tick % 24 === 13) {
+      // ((v1.7.5) driving, it's redrawn once you're 8 m on, not every other frame: what's in it is the buildings and
+      // the trees, which stay put in it however far its box lags; a whole shadow pass saved most frames at speed)
+      const farGo = driving ? Math.max(farTexel * 0.5, 8) : farTexel * 0.5;
+      const farMoved = Math.abs(fx2 - farPx) > farGo || Math.abs(fy2 - farPy) > farGo;
+      const farEvery = driving ? 1 : 6;
+      if (!farInit || sunMoved || (farMoved && tick % farEvery === (driving ? 0 : 1)) || tick % 24 === 13) {
         farInit = true; farPx = fx2; farPy = fy2;
         farC.copy(lx).multiplyScalar(fx2).addScaledVector(ly, fy2).addScaledVector(lightDir, pz);
         levels.place(1, farC, lightDir);

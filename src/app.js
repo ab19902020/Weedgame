@@ -34,6 +34,7 @@ import { Barks } from './barks.js';
 import { Police } from './police.js';
 import { Wanted, STATIONS } from './wanted.js';
 import { Emergency } from './emergency.js';
+import { Forget } from './forget.js';
 import { FireFx } from './fireFx.js';
 import { VehicleFires } from './vehicleFire.js';
 import { Taxis } from './taxis.js';
@@ -227,6 +228,7 @@ G.haptics = new Haptics(G);          // controller rumble and DualSense triggers
 G.neighbourhood=new Neighbourhood(G);
 G.emergency = new Emergency(G);      // ambulances and fire engines, all over the map (emergency.js)
 G.fireFx = new FireFx(G);            // flames, smoke, explosions and their light (fireFx.js)
+G.forget = new Forget(G);
 G.vfire = new VehicleFires(G);       // vehicles catching fire and blowing up (vehicleFire.js)
 G.taxis = new Taxis(G, camInfo);      // cabs on the streets and Kerb rides (taxis.js)
 G.carjack = new Carjack(G);           // taking anyone's car or bike; riders thrown off bikes (carjack.js)
@@ -379,7 +381,7 @@ const OWN = { 'cal-car': 'rangerover', 'leon-car': 'rangerover' };
 for (const sv of G.save.vehicles) {
   const cust = sanitizeCustom(sv.custom, sv.paint);
   const paint = cust ? cust.paint : (sv.id === 'cal-car' ? 0x1e4d38 : sv.id === 'leon-car' ? 0xffffff : sv.paint);
-  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint, custom: cust || undefined, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined, skin: BIKE_SKINS[sv.skin] ? sv.skin : undefined });
+  const v = G.traffic.add({ id: sv.id, kind: 'parked', model: OWN[sv.id] || sv.model, paint, custom: cust || undefined, x: sv.x, y: sv.y, z: sv.z, heading: sv.heading, parked: true, free: true, owner: sv.owner === 'Leon' ? 'Cal' : sv.owner, parkedBy: sv.parkedBy, dmg: Array.isArray(sv.dmg) ? sv.dmg.slice(0, 4) : undefined, tune: sv.tune, fuel: typeof sv.fuel === 'number' ? sv.fuel : undefined, skin: BIKE_SKINS[sv.skin] ? sv.skin : undefined, bought: sv.bought || (/^sale-/.test(sv.id) && !!sv.owner) || undefined });
   if (sv.id.startsWith('p:')) G.save.taken.add(sv.id);
 }
 if (!G.traffic.byId.has('cal-car')) {
@@ -395,6 +397,11 @@ if (!G.traffic.byId.has('cal-bike')) {
     G.traffic.add({ id: 'cal-bike', kind: 'parked', model: 'dirtbike', skin: 'mx_orange', paint: 0xe0601c, x: k.x, y: 0, z: k.z, heading: k.heading + 0.25, parked: true, free: true, owner: 'Cal' });
   }
 }
+// ((v1.7.5) where Cal's car and bike live: left somewhere and you're a long way off for a minute, back they come
+// (forget.js); a bought car comes back to a bay along the kerb from here)
+{ const a = kerbPlace(START.x, START.z - 33), car = G.traffic.byId.get('cal-car'), bike = G.traffic.byId.get('cal-bike');
+  if (car) car.home = { x: a.x, z: a.z, heading: a.heading, y: null };
+  if (bike) { const k = kerbPlace(a.x + Math.cos(a.heading) * 12, a.z + Math.sin(a.heading) * 12); bike.home = { x: k.x, z: k.z, heading: k.heading + 0.25, y: null }; } }
 // (v1.1.4) four more of the Meshy dirt bikes, free to ride, in a row on the sand behind Sonning Bay Skatepark
 ['mx_green', 'mx_redwhite', 'mx_scrambler', 'mx_yellow'].forEach((skin, i) => {
   const id = 'park-bike-' + skin; if (G.traffic.byId.has(id)) return;
@@ -578,6 +585,7 @@ function step(dt, render) {
     G.neighbourhood.update(dt);
     G.emergency.update(dt);
     G.vfire.update(dt);
+    G.forget.update(dt);   // ((v1.7.5) what you've left a long way behind for a minute stops happening: forget.js)
   }
   G.fireFx.update(dt);   // (after everything that keeps a fire going this frame)
   if (!inRace) G.taxis.update(dt);
@@ -818,6 +826,9 @@ function step(dt, render) {
         G.vehicleRenderer.draw(models.map((model, i) => ({ model, x: cp.x + 2 * i, y: cp.y - 30, z: cp.z, heading: 0, paint: 0x808080, spin: 0, dmg: [0.2, 0, 0, 0] })), cp, 1e6);
         const gl = G.carLights?.glow; if (gl) { gl.geometry.instanceCount = Math.max(1, gl.geometry.instanceCount); gl.visible = true; }
         const TF = G.tyreFx; if (TF) { TF.marks.count = Math.max(1, TF.marks.count); TF.smoke.count = Math.max(1, TF.smoke.count); TF.smoke.visible = true; }
+        // ((v1.7.5) and the sparks off metal scraping metal: the one spark above can be out before it's drawn at a
+        // loading frame rate, and then its shader was built at the first scrape: a race's start, as the pack bunched up)
+        if (D?.sparks) { D.sparks.count = Math.max(1, D.sparks.count); D.sparks.visible = true; }
       }
       const grp = G._fxWarmGrp ||= (() => { const g = new THREE.Group(); for (const m of G.vfire?.warmMeshes?.() || []) g.add(m); G.scene.add(g); return g; })();
       grp.position.set(x, y, z); grp.visible = !last; if (last) G.scene.remove(grp);

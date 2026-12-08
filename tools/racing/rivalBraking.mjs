@@ -1,7 +1,7 @@
 // A rival driven alone round each race's line by racingDriver (src/racing.js) through the game's car physics on flat
 // ground: how hard it brakes (the peak deceleration, the share of time above 0.6 g, how often the brake goes from off
 // to more than half in a quarter of a second: a "stab"), and its lap time.
-//   node tools/racing/rivalBraking.mjs [model]
+//   node tools/racing/rivalBraking.mjs [model]      (TIER='{"skill":1.12,"brakeG":0.98,...}' to drive as a tier)
 import fs from 'node:fs';
 import { prepare, racingDriver } from '../../src/racing.js';
 import { CarDynamics } from '../../src/carPhysics.js';
@@ -13,7 +13,7 @@ const out = [];
 for (const raw of J.venues) {
   const V = prepare(raw); if (V.type === 'drag') continue;
   const i0 = V.start ?? 0, v = { id: 'r', model, def: MODELS[model], x: V.X[i0], y: 0, z: V.Z[i0], heading: Math.atan2(V.Z[i0 + 1] - V.Z[i0], V.X[i0 + 1] - V.X[i0]), sp: 0, v: 0 };
-  const r = { i: i0, lap: 0, grip: 0.94, pace: 1 }, ph = dyn.ph(v);
+  const r = { i: i0, lap: 0, grip: 0.94, pace: 1, ...(process.env.TIER ? JSON.parse(process.env.TIER) : {}) }, ph = dyn.ph(v);
   let t = 0, peak = 0, hard = 0, stabs = 0, prevSp = 0, brkHist = [], dist = 0;
   const target = Math.min(V.total, 3000), dt = 1 / 60;
   while (dist < target && t < 400) {

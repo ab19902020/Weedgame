@@ -1,0 +1,40 @@
+# Netlify: the game is the static site in www/ (index.html at its root). The bundle (www/app.js, worker.js,
+# kiln-crown.js) is rebuilt from src/ on each deploy, so it always matches the code; nothing else is generated.
+[build]
+  publish = "www"
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # (playwright is only for the test harness: never download its browsers on a deploy)
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+
+# The code and the page: always checked for a newer copy, so an update reaches players straight away.
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# Pre-compressed files are unpacked by the game itself: served as they are, not as Content-Encoding.
+[[headers]]
+  for = "/*.gz"
+  [headers.values]
+    Content-Type = "application/gzip"
+
+# Models and audio and the world's data: the right types (some hosts send .glb and .bin as text).
+[[headers]]
+  for = "/*.glb"
+  [headers.values]
+    Content-Type = "model/gltf-binary"
+[[headers]]
+  for = "/*.bin"
+  [headers.values]
+    Content-Type = "application/octet-stream"
+[[headers]]
+  for = "/*.m4a"
+  [headers.values]
+    Content-Type = "audio/mp4"

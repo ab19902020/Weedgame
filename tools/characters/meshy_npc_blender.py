@@ -7,10 +7,12 @@
 #  3. decimated to the budget, their bone weights from the nearest point of his posed body, smoothed, four bones a vertex
 #  4. un-posed into his rest pose with those weights, bound to his armature, his body dropped
 #  5. their own baked texture and normal map, each brought down to 1024
-#   blender -b --python tools/characters/meshy_npc_blender.py -- casual_male.fbx builder.glb www/characters/builder.glb 12000
+#   blender -b --python tools/characters/meshy_npc_blender.py -- casual_male.fbx builder.glb www/characters/builder.glb 12000 [texture size]
 import bpy, sys, math, mathutils
-CAS, SRC, OUT, BUDGET = sys.argv[sys.argv.index('--') + 1:][:4]
+ARGS = sys.argv[sys.argv.index('--') + 1:]
+CAS, SRC, OUT, BUDGET = ARGS[:4]
 BUDGET = int(BUDGET)
+TEX = int(ARGS[4]) if len(ARGS) > 4 else 1024   # (v1.7.5: the texture's size; Ollie, seen close in the cutscenes, 2048)
 V = mathutils.Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=CAS)
@@ -34,6 +36,13 @@ if len(src) > 1: bpy.ops.object.join()
 them = bpy.context.view_layer.objects.active
 for o in [o for o in bpy.context.scene.objects if o not in before and o is not them]: bpy.data.objects.remove(o)
 me = them.data
+# (v1.7.5) welded at its UV seams (the glTF comes in split there; the UVs stay per corner): split, each side got its
+# own weights below and the seams opened into cracks when the figure moved (Tripo's many small islands: specks over
+# the face)
+import bmesh
+_bm = bmesh.new(); _bm.from_mesh(me); _n0 = len(_bm.verts)
+bmesh.ops.remove_doubles(_bm, verts=_bm.verts, dist=1e-5); _bm.to_mesh(me); _bm.free(); me.update()
+print('WELD', _n0, '->', len(me.vertices))
 zs = [v.co.z for v in me.vertices]; z0, z1 = min(zs), max(zs); k = H_CAS / (z1 - z0)
 hip = A @ arm.data.bones['Hips'].head_local
 mid = [v.co for v in me.vertices if abs(v.co.z - (z0 + (z1 - z0) * 0.5)) < 0.03 * (z1 - z0)]
@@ -115,7 +124,7 @@ mat = bpy.data.materials.new(them.name); mat.use_nodes = True; nt = mat.node_tre
 bsdf.inputs['Roughness'].default_value = 0.8; bsdf.inputs['Metallic'].default_value = 0
 for img, sock in ((col, 'Base Color'), (nrm, 'Normal')):
     if not img: continue
-    img.scale(1024, 1024)
+    img.scale(TEX, TEX)
     t = nt.nodes.new('ShaderNodeTexImage'); t.image = img
     if sock == 'Normal':
         img.colorspace_settings.name = 'Non-Color'

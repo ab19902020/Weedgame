@@ -1,4 +1,5 @@
 // HUD: minimap, full map, buttons, notices and performance overlay (the developer menu: devMenu.js).
+import { fullscreenButton } from './fullscreen.js';
 import { sightOf } from './optics.js';
 import { GameMenu } from './gameMenu.js';
 import { Navigation, distanceLabel } from './navigation.js';
@@ -65,7 +66,7 @@ export class Hud {
       <div id="fade"></div>
       <div id="btns">
         <div class="top">
-          <button id="bCam" data-act="camera" aria-label="Camera">${ICON.cam}<b>Camera</b></button><button id="bPhone" aria-label="Phone">${ICON.phone}<b>Phone</b></button><button id="bMap" aria-label="Map">${ICON.map}<b>Map</b></button><button id="bMenu" aria-label="Menu">${ICON.menu}<b>Menu</b></button><button id="bDev" aria-label="Developer">${ICON.dev}<b>Dev</b></button>
+          <button id="bFull" aria-label="Full screen"></button><button id="bCam" data-act="camera" aria-label="Camera">${ICON.cam}<b>Camera</b></button><button id="bPhone" aria-label="Phone">${ICON.phone}<b>Phone</b></button><button id="bMap" aria-label="Map">${ICON.map}<b>Map</b></button><button id="bMenu" aria-label="Menu">${ICON.menu}<b>Menu</b></button><button id="bDev" aria-label="Developer">${ICON.dev}<b>Dev</b></button>
         </div>
         <div class="foot">
           <button id="bUse" class="ctx"><i>${ICON.door}</i><span>Enter</span></button>
@@ -148,6 +149,7 @@ export class Hud {
     I.bindButton(this.el('bLeanF'), 'leanF', true); I.bindButton(this.el('bLeanB'), 'leanB', true);
     { const lb = this.el('bTrick').querySelector('b'); I.bindTrick(this.el('bTrick'), b => { lb.textContent = b ? TRICKS[TRICK_LIST[31 - Math.clz32(b)]]?.name || 'Trick' : 'Trick'; }); }
     I.bindPedals(this.el('pGas'), this.el('pBrake')); I.bindArrows(this.el('sLeft'), this.el('sRight'));
+    fullscreenButton(this.el('bFull'));   // ((v1.7.5) in a browser only: fullscreen.js)
     I.bindButton(this.el('bCam'), 'camera'); I.bindButton(this.el('bMap'), 'map'); I.bindButton(this.el('bPhone'), 'phone'); I.bindButton(this.el('bDev'), 'dev');
     this.el('ammo').onclick = () => this.G.combat?.toggleFireMode();
     this.el('mClose').onclick = () => this.toggleMap(false);

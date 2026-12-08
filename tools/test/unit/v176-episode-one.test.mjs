@@ -1,6 +1,7 @@
-// v1.7.6: the story begins. Episode One, "Hold Tight" (src/episodes.js): a new game starts at dusk in Cal's house in
-// Woodley, Ollie rings from the boot of a car, Cal tracks his phone west along the M4, stops the car without killing
-// him, puts the two kidnappers down, shoots the boot open and drives him home to Whitley. Every line is recorded
+// v1.7.5: the story begins. Episode One, "Hold Tight" (src/episodes.js): a new game starts in free roam; Ollie rings
+// from the boot of a car (answer, or decline and he rings back), Cal tracks his phone about three miles, stops the car
+// without killing him, the two kidnappers bail out and run (drop them or let them go), he shoots the boot open and
+// drives him home to Whitley. Every line is recorded
 // (www/data/vo/ep1.json, www/audio/ep1/) with a lip-sync track, and the speakers' mouths move with them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflate, decode } from '../../../src/data.js';
 import { Network } from '../../../src/network.js';
-import { duskHour, sunElevation, samplePath, pathAt, dotSpeed, EP1 } from '../../../src/episodes.js';
+import { duskHour, sunElevation, samplePath, pathAt, dotSpeed, planRoute, EP1 } from '../../../src/episodes.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
@@ -34,38 +35,67 @@ test('every line of the episode is recorded, with a lip-sync track', () => {
   for (const id of src.match(/EP1_[a-z0-9_]+/g)) assert.ok(ids.has(id), id + ' in the script');
 });
 
-test('a new game starts the episode at dusk, in the house in Woodley', () => {
-  // just after sunset on the day: about 16:15 in December, 20:45 at midsummer
-  const dec = duskHour(Date.UTC(2026, 11, 8, 12)), jun = duskHour(Date.UTC(2026, 5, 21, 12));
-  assert.ok(dec > 15.8 && dec < 16.8, 'December dusk ' + dec);
-  assert.ok(jun > 20.4 && jun < 21.3, 'June dusk ' + jun);
-  const d = new Date(Date.UTC(2026, 5, 21, 12)); d.setHours(Math.floor(jun), Math.round(jun % 1 * 60));
-  assert.ok(sunElevation(d.getTime()) < 0, 'the sun is down');
-  const app = read('src/app.js');
+test('a new game starts in free roam, and Ollie rings: answer, or decline and he rings back', () => {
+  // (dusk worked out as the sun does: still exported)
+  const dec = duskHour(Date.UTC(2026, 11, 8, 12)); assert.ok(dec > 15.8 && dec < 16.8, 'December dusk ' + dec);
+  assert.ok(sunElevation(Date.UTC(2026, 5, 21, 12)) > 0);
+  const app = read('src/app.js'), ep = read('src/episodes.js');
   assert.match(app, /if \(!G\.save\.data && !location\.search\) G\.episodes\.newGame\(\);/);
   assert.match(app, /else if \(G\.episodes\.hold\) G\.episodes\.holdStep\(dt\);/);
+  // no house, no teleport: the phone rings in the open world after a while, and again after a no or a missed call
+  assert.ok(!/G\.teleport/.test(ep), 'no teleport');
+  assert.ok(EP1.firstRing >= 30 && EP1.firstRing <= 90 && EP1.recall >= 120 && EP1.ringFor >= 15);
+  for (const f of ['s_later(', 's_ring(', 'decline(', 'answer(', 'ringNow(']) assert.ok(ep.includes(f), f);
+  assert.match(ep, /class="dec">DECLINE<\/button><button class="ans">ANSWER<\/button>/);
+  assert.match(ep, /this\.go\('later'\); this\.laterT = EP1\.recall;/);
+  // Triangle answers and Circle declines, in a car too
+  assert.match(read('src/controller.js'), /G\.episodes\?\.st === 'ring' && \(tap\(TRI\) \|\| tap\(O\)\)/);
+  // the episode done, it never rings again
+  assert.match(ep, /me\.story\?\.ep1 !== 'done'/);
 });
 
-test('Ollie\'s phone runs west along the M4 from Winnersh to past Theale', async () => {
+test('Ollie\'s phone is about three miles of driving off, on a main road, heading away', async () => {
   const net = new Network(decode(await inflate(fs.readFileSync(path.join(root, 'www/world/network.bin')))));
-  const mw = net.classes.indexOf('motorway'), o = [0, 0, 0, 0, 0];
-  const near = (x, z, wx, wz) => { let best = -1, bd = 1e9; for (let e = 0; e < net.len.length; e++) { if (net.cls[e] !== mw) continue; net.at(e * 2, net.len[e] / 2, o); const d = Math.hypot(o[0] - x, o[2] - z); if (d < bd && o[3] * wx + o[4] * wz > 0.3) { bd = d; best = e; } } return best; };
-  const e0 = near(-3262, 1447, -1, 0.2), e1 = near(-13500, -250, -0.8, -0.5);
-  const route = net.route(net.endNode(e0 * 2), net.startNode(e1 * 2));
-  assert.ok(route?.length, 'a route');
-  const P = samplePath(net, [e0 * 2, ...route, e1 * 2]);
-  const L = P.at(-1).d;
-  assert.ok(L > 9000 && L < 13000, 'about 11 km of motorway: ' + L);
-  assert.ok(P.every(p => net.classes[net.cls[p.h >> 1]] === 'motorway'), 'all of it on the M4');
-  assert.ok(P[0].x > P.at(-1).x + 9000, 'westward');
-  const mid = pathAt(P, L / 2); assert.ok(Math.abs(mid.d - L / 2) < 1 && Number.isFinite(mid.x));
-  // the dot waits for you, never runs away out of reach
-  assert.ok(dotSpeed(4000, true) < dotSpeed(500, true) && dotSpeed(500, true) <= 26 && dotSpeed(100, false) < 6);
+  let s = 7; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // from Woodley, from the middle of Reading, from Wokingham
+  for (const [x, z] of [[-3732, -3454], [-6200, 300], [-1500, -7000]]) {
+    const r = planRoute(net, x, z, rand);
+    assert.ok(r, 'a route from ' + x + ',' + z);
+    const P = r.P, L = P.at(-1).d, d0 = Math.hypot(P[0].x - x, P[0].z - z);
+    assert.ok(d0 >= EP1.near[0] - 400 && d0 <= EP1.near[1] + 400, 'it starts a couple of miles off: ' + d0);
+    assert.ok(L >= EP1.len[0] && L <= EP1.len[1] * 1.3, 'a few miles to run: ' + L);
+    assert.ok(/^(motorway|trunk|primary|secondary)$/.test(net.classes[net.cls[r.hs[0] >> 1]]), 'on a main road');
+    // heading away from Cal
+    const e = P.at(-1); assert.ok(Math.hypot(e.x - x, e.z - z) > d0, 'away');
+    const mid = pathAt(P, L / 2); assert.ok(Math.abs(mid.d - L / 2) < 1 && Number.isFinite(mid.x));
+  }
+  // the dot waits for you while you get going and never runs away out of reach; at about a third of a car's speed
+  // you catch it after about three miles
+  assert.ok(dotSpeed(4000, true) < dotSpeed(500, true) && dotSpeed(500, true) <= 18 && dotSpeed(100, false) <= 3);
+  assert.ok(EP1.near[1] < 3500 && EP1.near[0] > 2000, 'not eight miles off');
+});
+
+test('Ollie and the kidnappers are proper rigged characters; the kidnappers run', () => {
+  const rp = read('src/riggedPeople.js'), ep = read('src/episodes.js');
+  for (const r of ['ollie', 'goonA', 'goonB']) assert.match(rp, new RegExp('\\n  ' + r + ': \\{'), r + ' role');
+  // on their own Tripo rigs (no re-rig: no cracks), the two kidnappers one model in two colours
+  for (const f of ['ollie.glb', 'goonA.glb', 'goonB.jpg']) assert.ok(fs.statSync(path.join(root, 'www/characters', f)).size > 100000, f);
+  assert.match(rp, /file: 'goonA', tex: 'characters\/goonB\.jpg'/);
+  assert.match(rp, /borrow: \{ from: 'ollie', clips: \['fall', 'sit'\] \}/);
+  // their own jaws, for the lip sync
+  assert.match(rp, /else if \(JAWS\[role\]\) addCalJaw\(body, JAWS\[role\]\);/);
+  assert.match(ep, /rig: 'ollie'/);
+  assert.match(ep, /rig: k \? 'goonB' : 'goonA'/);
+  // out of the car they leg it (no fist fight), and it's Cal's call whether they get away
+  assert.ok(!/brawl\.provoke/.test(ep), 'they don\'t square up');
+  assert.match(ep, /reactPose: 'flee'/);
+  assert.ok(EP1.fleeFar > 40);
+  assert.match(ep, /this\.st !== 'boot' && this\.st !== 'flee'/);
 });
 
 test('the chase, the fight, the boot and the drive home are wired into the game', () => {
   const ep = read('src/episodes.js');
-  for (const st of ['s_intro', 's_ring', 's_track', 's_near', 's_chase', 's_stopping', 's_fight', 's_bootScene', 's_board', 's_home', 's_arrive', 'fail(', 'retry(']) assert.ok(ep.includes(st), st);
+  for (const st of ['s_later', 's_ring', 's_track', 's_near', 's_chase', 's_stopping', 's_flee', 's_bootScene', 's_board', 's_home', 's_arrive', 'fail(', 'retry(']) assert.ok(ep.includes(st), st);
   // a round into the boot, a hard ram or the car on fire is Ollie's life
   assert.ok(EP1.bootRound > 5 && EP1.ollieRam.min > EP1.ram.min);
   assert.match(read('src/combat.js'), /G\.episodes\?\.carShot\?\.\(v, zone, w, rel\)/);
@@ -82,7 +112,7 @@ test('the chase, the fight, the boot and the drive home are wired into the game'
 
 test('cutscene lip sync: the speaker\'s mouth follows the line', () => {
   const rp = read('src/riggedPeople.js'), ep = read('src/episodes.js');
-  assert.match(rp, /function addCalJaw\(body\)/);
+  assert.match(rp, /function addCalJaw\(body, C = CAL_JAW\)/);
   assert.match(rp, /if \(role === 'cal'\) addCalJaw\(body\);/);
   assert.match(rp, /lipSync\(slot, a\)/);
   assert.match(ep, /a\.mouth = c\.line\.rec \? mouthAt\(this\.lips\[c\.line\.id\], el\)/);

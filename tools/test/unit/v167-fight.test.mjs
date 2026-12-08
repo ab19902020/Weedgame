@@ -56,7 +56,7 @@ test('a blow lands: flash, spray, hit-stop, the head snapped from it; dust when 
   assert.match(rp, /if \(a\.whip\) \{/);
   assert.match(c, /watchFall\(p\)/);
   assert.match(pl, /fightFoe\(\)/);
-  assert.match(rp, /a\.mxBike\?\.racer \|\| a\.fight( \|\| a\.story)? \? -1/, 'a fighter always drawn in full');
+  assert.match(rp, /a\.mxBike\?\.racer \|\| a\.fight (\|\| a\.story )?\? -1/, 'a fighter always drawn in full');
 });
 test('out of a plane in first person: third person on the parachute, Cal in his harness, no first-person gun', () => {
   const pl = src('player.js'), c = src('combat.js');

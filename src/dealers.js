@@ -973,7 +973,7 @@ export class Dealers {
     if (S.T.pay === 'cash') spend(me, price);
     else { const fromBank = Math.min(me.bank || 0, price); me.bank = Math.round(((me.bank || 0) - fromBank) * 100) / 100; if (price - fromBank > 0) spend(me, price - fromBank); }
     // yours: kept and saved like any car you've had, the keys in it
-    v.forSale = null; v.owner = me.short; v.dealer = null; v.persistent = true;
+    v.forSale = null; v.owner = me.short; v.dealer = null; v.persistent = true; v.bought = true;
     G.save?.markVehicle ? G.save.markVehicle(v) : (v.free = true);
     const rec = (me.dealerSold ||= {}), r = rec[S.id];
     rec[S.id] = r && r.p === L.period ? { p: r.p, s: [...new Set([...r.s, L.slot])] } : { p: L.period, s: [L.slot] };

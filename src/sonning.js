@@ -411,6 +411,7 @@ export class Estate {
       const id = 'estate2-' + i;
       const have = G.traffic.list.find(v => v.id === id && !v.dead && !v.burnt);
       if (have) {
+        have.home = { x: bx + OX, y: this.Y0 + L.garage.floor, z: bz + OZ, heading: h };   // ((v1.7.5) where it goes back to: forget.js)
         // (v1.7.3) one standing where an older version parked it, untouched since: into its bay
         const was = OLD_SPOTS[i];
         if (was && have.parked && !have.player && !have.occupied && Math.hypot(have.x - OX - was[0], have.z - OZ - was[1]) < 0.8) {
@@ -424,7 +425,7 @@ export class Estate {
         if (same.length >= def.max) { const o = same.find(v => !v.player && !v.owner && !v.free && !v.racer && !v.persistent); if (!o) return; G.traffic.remove(o); }
         const x = bx + OX, z = bz + OZ, y = this.Y0 + L.garage.floor;
         const v = G.traffic.add({ id, kind: 'parked', model: m, paint: custom.paint, custom: { ...custom }, x, y, z, heading: h, parked: true, free: true, owner: me?.short || 'Cal', estate: true });
-        if (v) { v.y = y; if (spot === 'turn') v.turntable = { x, z }; G.save?.markVehicle?.(v); }
+        if (v) { v.y = y; v.home = { x, y, z, heading: h }; if (spot === 'turn') v.turntable = { x, z }; G.save?.markVehicle?.(v); }
       };
       if (def.pack && !PACK.loaded.has(m)) { const t0 = performance.now(), wait = () => PACK.loaded.has(m) ? go() : performance.now() - t0 < 60000 && setTimeout(wait, 400); setTimeout(wait, 400); }
       else go();

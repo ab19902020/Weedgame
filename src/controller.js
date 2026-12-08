@@ -117,6 +117,8 @@ export class Controller {
     this.edgeT = Math.abs(look(2)) > 0.92 ? (this.edgeT || 0) + dt : 0;
     const boost = 1 + Math.min(0.6, Math.max(0, this.edgeT - 0.25) * 2);
     if (!bike) { I.look.dx += look(2) * dt * 260 * boost * A.padH; I.look.dy += look(3) * dt * 200 * A.padV * (A.invert ? -1 : 1); }
+    // (v1.7.5) the phone ringing (episodes.js): Triangle answers, Circle declines (in a car too)
+    if (G.episodes?.st === 'ring' && (tap(TRI) || tap(O))) { if (tap(TRI)) G.episodes.answer(); else G.episodes.decline(); this.previous = buttons; return; }
     // (Triangle at a customs garage, stopped in your car: drive in, garage.js)
     if (tap(TRI) && car && G.garage?.at && !G.garage.open) { G.garage.enter(); this.previous = buttons; return; }
     if (tap(TRI)) {

@@ -42,7 +42,8 @@ export const handbrakeRecover = (g, dt, held) => held ? 0.42 : Math.min(1, g + d
 // rubber-banding for the racing drivers: a smooth catch-up when well behind you and a lift when well ahead, never more
 // than 5% either way (and never above what the corners allow: the pace scales the line's speed profile, which the
 // grip already caps). gap: rival's progress minus yours (m).
-export const rubberBand = gap => 1 - 0.05 * Math.tanh(gap / 220);
+// ((v1.7.5) the lift when ahead only 2% now: a rival that got away from you held back for you to catch it)
+export const rubberBand = gap => gap < 0 ? 1 - 0.05 * Math.tanh(gap / 220) : 1 - 0.02 * Math.tanh(gap / 260);
 
 // (v1.6.5) a race rival's engine: its tier's (a Champion's car pulls about 14% harder than yours, a Rookie's a little
 // less), more again when it has dropped behind you (up to +9% at ~250 m back), and only a touch less when it leads
