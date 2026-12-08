@@ -1,0 +1,5 @@
+[build]
+  # The playable game lives in www/ (index.html, bundled app.js/worker.js, assets).
+  publish = "www"
+  # Re-bundle src/ into www/app.js and www/worker.js on every deploy.
+  command = "npm run build"
