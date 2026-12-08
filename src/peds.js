@@ -491,7 +491,7 @@ export class Peds {
         if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
         // (v1.6.4) nobody stands about in the road: someone stopped to point or ring it in on the carriageway (say
         // caught mid-crossing) hurries to the kerb first, and anyone running for it there makes for the nearer kerb
-        if ((p.kerbT = (p.kerbT ?? 0) - dt) <= 0 && p.reactPose !== 'hands' && p.reactPose !== 'brace') {
+        if (!p.story && (p.kerbT = (p.kerbT ?? 0) - dt) <= 0 && p.reactPose !== 'hands' && p.reactPose !== 'brace') {   // (a story runner, episodes.js, keeps his own line)
           p.kerbT = 0.35;
           const k = this.onCarriageway(p.x, p.z) ? this.kerbOut(p.x, p.z, p.sideSign) : null;
           if (k) {

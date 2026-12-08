@@ -1,7 +1,7 @@
 // Cal Ward, the playable character: a Tripo rig with 21 clips (prepared by tools/characters/prepare-hero.mjs),
 // its own skeleton and mixer. He is the only skinned GLB character in the game; everyone else on the street is
 // the procedural crowd (humans.js), which also draws every pedestrian's hit and shot reactions.
-import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion, Matrix4, Bone, Skeleton } from 'three/webgpu';
+import { AnimationMixer, Group, LoopOnce, DataTexture, RGBAFormat, SRGBColorSpace, NearestFilter, SphereGeometry, Mesh, MeshStandardMaterial, Vector3, Quaternion, Matrix4, Bone, Skeleton, TextureLoader } from 'three/webgpu';
 import { makeHelmet } from './helmets.js';
 import { applyMxPose, BC } from './mxRider.js';
 import { reactionPose } from './hitReactions.js';
@@ -121,6 +121,35 @@ export const ROLES = {
     clips: ['idle', 'walk', 'run', 'sit', 'fall', 'jump', 'sitdown', 'standup'],
     scale: 0.9, walkSpeed: 1.25, runSpeed: 3.4, jumpScale: 1, hitScale: 1, swimTilt: false, prop: null, range: 38, hero: false, shadow: true,
   },
+  // (v1.7.5) the story's people (episodes.js), on their own Tripo rigs as they came (no re-rigging: their faces stay
+  // whole). Ollie, Cal's cousin, is the "man in a jacket" (green bomber, white tee, jeans: the game's first Cal, the
+  // model as tools/characters/prepare-hero.mjs made it); the two who took him are the "man in a tracksuit", one in
+  // black and one in navy (one model, goonB its own colour map: tools/characters/tripo_npc.sh). The two rigs are the
+  // same Tripo skeleton, so each borrows the other's clips: Ollie the jump and the climb, the kidnappers the fall
+  ollie: {
+    idle: 'standing_relax', walk: 'walk', run: 'run', jump: 'jump', swim: 'swim', hit: null, phone: 'make_a_call_01',
+    once: ['jump', 'jump_down', 'climb', 'run_upstairs', 'turn', 'fall', 'scratch'], fidgets: ['scratch', 'turn'],
+    clips: ['standing_relax', 'walk', 'run', 'swim', 'sit', 'turn', 'scratch', 'fall', 'make_a_call_01', 'run_upstairs'],
+    borrow: { from: 'goonA', clips: ['jump', 'jump_down', 'climb', 'afraid'] },
+    // (the source is 0.959 units tall; Ollie a little shorter than Cal. The walk covers 1.16 m/s and the run 4.18 at
+    // Cal's 1.78 m, as measured for him then)
+    scale: 1.74 / 0.959, walkSpeed: 1.13, runSpeed: 4.09, jumpScale: 1.1, hitScale: 1, swimTilt: false, prop: null, range: 80, hero: false, shadow: true,
+  },
+  goonA: {
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: 'swim', hit: null, phone: null,
+    once: ['jump', 'fall', 'turn', 'afraid', 'agree'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'jump', 'turn', 'afraid', 'agree'],
+    borrow: { from: 'ollie', clips: ['fall', 'sit'] },
+    scale: 1.82 / 0.971, walkSpeed: 1.2, runSpeed: 4.25, jumpScale: 1.1, hitScale: 1, swimTilt: false, prop: null, range: 100, hero: false, shadow: true,
+  },
+  goonB: {
+    file: 'goonA', tex: 'characters/goonB.jpg',
+    idle: 'idle', walk: 'walk', run: 'run', jump: 'jump', swim: 'swim', hit: null, phone: null,
+    once: ['jump', 'fall', 'turn', 'afraid', 'agree'], fidgets: null,
+    clips: ['idle', 'walk', 'run', 'jump', 'turn', 'afraid', 'agree'],
+    borrow: { from: 'ollie', clips: ['fall', 'sit'] },
+    scale: 1.75 / 0.971, walkSpeed: 1.15, runSpeed: 4.1, jumpScale: 1.1, hitScale: 1, swimTilt: false, prop: null, range: 100, hero: false, shadow: true,
+  },
   // (v1.2.9) a firefighter: the casual man's rig in fire kit, a helmet and reflective bands (cells 6 and 7 of the
   // palette, look.band/band2), with his own 'hose' (braced on the branch) and 'hose_walk' clips
   // (tools/characters/firefighter_blender.py)
@@ -187,19 +216,26 @@ const _rp = {}, _ax = new Vector3(), _bq = new Quaternion(), _pq = new Quaternio
 // lower lip follows it a little further. Cal's Meshy rig has none, so he gets one: a bone at the hinge of his jaw
 // (in his bind pose: 1.605 m up, level with the ears) that his chin, lower lip and jaw line are skinned to, fading out
 // up to the mouth line and back towards the ears; every clone of him gets its own bone, his geometry is changed once.
-const CAL_JAW = { hinge: [0, 1.605, 0.0], mouthY: 1.598, fadeY: 0.008, halfW: 0.045, fadeW: 0.022, front: 0.0, fadeZ: 0.035 };
-const JAW_OPEN = 0.26, LIP_OPEN = 0.16, CAL_JAW_OPEN = 0.085;   // radians at a wide-open mouth
-function weightCalJaw(mesh, headIdx, jawIdx) {
+const CAL_JAW = { hinge: [0, 1.605, 0.0], mouthY: 1.598, fadeY: 0.008, halfW: 0.045, fadeW: 0.022, front: 0.0, fadeZ: 0.035, depth: 0.09, from: ['Head'] };
+// (v1.7.5 rework) the story's Tripo people have no jaw either: the same, in their own units (0.96 to the crown; the
+// mouth line found from the face's profile), taken from the head and the face bones
+const TRIPO_JAW = (mouthY, hinge) => ({ hinge: [0, hinge, 0.0], mouthY, fadeY: 0.0045, halfW: 0.025, fadeW: 0.012, front: 0.0, fadeZ: 0.02, depth: 0.05, from: ['Head', 'FacialBone'] });
+const JAWS = { cal: CAL_JAW, ollie: TRIPO_JAW(0.8495, 0.856), goonA: TRIPO_JAW(0.856, 0.8625), goonB: TRIPO_JAW(0.856, 0.8625) };
+// (radians at a wide-open mouth. v1.7.5 rework: Cal's was 0.085, about 2 degrees at a line's usual level, and nobody
+// could see it move; now the jaw drops far enough to read on a phone, and the track is lifted (a soft syllable still
+// shows))
+export const LIPS = { jaw: 0.32, lip: 0.18, cal: 0.24, curve: 0.7 };
+function weightCalJaw(mesh, heads, jawIdx, C = CAL_JAW) {
   const g = mesh.geometry; if (g.userData.calJaw) return; g.userData.calJaw = true;
-  const P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, C = CAL_JAW;
+  const P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight;
   const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-    if (y > C.mouthY + C.fadeY || z < C.front || Math.abs(x) > C.halfW + C.fadeW || y < C.hinge[1] - 0.09) continue;
+    if (y > C.mouthY + C.fadeY || z < C.front || Math.abs(x) > C.halfW + C.fadeW || y < C.hinge[1] - C.depth) continue;
     // how much of the head's share moves with the jaw
     const k = (1 - sm(C.mouthY - C.fadeY * 0.25, C.mouthY + C.fadeY, y)) * (1 - sm(C.halfW, C.halfW + C.fadeW, Math.abs(x))) * sm(C.front, C.front + C.fadeZ, z);
     if (k < 0.02) continue;
-    for (let c = 0; c < 4; c++) if (J.getComponent(i, c) === headIdx) {
+    for (let c = 0; c < 4; c++) if (heads.includes(J.getComponent(i, c))) {
       const w = W.getComponent(i, c), mv = w * k;
       // the jaw takes over a free slot (or the smallest other one, folded into the head's)
       let slot = -1, small = 2;
@@ -212,19 +248,20 @@ function weightCalJaw(mesh, headIdx, jawIdx) {
   }
   J.needsUpdate = true; W.needsUpdate = true;
 }
-function addCalJaw(body) {
+function addCalJaw(body, C = CAL_JAW) {
   let made = null;
   body.traverse(n => {
     if (!n.isSkinnedMesh || made === false) return;
     const sk = n.skeleton, hi = sk.bones.findIndex(b => b.name === 'Head'); if (hi < 0) return;
+    const heads = C.from.map(f => sk.bones.findIndex(b => b.name === f)).filter(i => i >= 0);
     if (sk.bones.some(b => b.name === 'CalJaw')) { made = sk.bones.find(b => b.name === 'CalJaw'); return; }
     const head = sk.bones[hi], hinv = sk.boneInverses[hi];
     const jaw = new Bone(); jaw.name = 'CalJaw';
     // its rest: the head's frame, moved to the hinge (bind space -> head space)
-    jaw.position.set(...CAL_JAW.hinge).applyMatrix4(hinv); head.add(jaw);
+    jaw.position.set(...C.hinge).applyMatrix4(hinv); head.add(jaw);
     const jinv = new Matrix4().makeTranslation(-jaw.position.x, -jaw.position.y, -jaw.position.z).multiply(hinv);
     const skel = new Skeleton([...sk.bones, jaw], [...sk.boneInverses, jinv]);
-    weightCalJaw(n, hi, sk.bones.length);
+    weightCalJaw(n, heads, sk.bones.length, C);
     n.bind(skel, n.bindMatrix);
     made = jaw;
   });
@@ -239,7 +276,7 @@ function jawAxis(slot, bone) {
   return new Vector3(1, 0, 0).transformDirection(inv).normalize();
 }
 function lipSync(slot, a) {
-  const m = Math.max(0, Math.min(1, a.mouth || 0));
+  const m = Math.pow(Math.max(0, Math.min(1, a.mouth || 0)), LIPS.curve);
   if (!slot.lips) {
     const jaw = slot.body.getObjectByName('Jaw') || slot.body.getObjectByName('CalJaw'), lip = slot.body.getObjectByName('Lower_Lip');
     slot.lips = { jaw, lip, ja: jaw && jawAxis(slot, jaw), la: lip && jawAxis(slot, lip), s: 0 };
@@ -249,9 +286,9 @@ function lipSync(slot, a) {
   L.s += (m - L.s) * 0.55;
   if (L.s < 0.004 && m === 0) return false;
   // (Cal's Meshy head has no inside to its mouth: opened as far as a street rig's, the lips only stretch, so his
-  // jaw drops a little way, enough to read as talking)
-  L.jaw.quaternion.multiply(_rq.setFromAxisAngle(L.ja, L.s * (slot.role === 'cal' ? CAL_JAW_OPEN : JAW_OPEN)));
-  if (L.lip && L.la) L.lip.quaternion.multiply(_rq.setFromAxisAngle(L.la, L.s * LIP_OPEN));
+  // jaw drops less far, but enough to read as talking)
+  L.jaw.quaternion.multiply(_rq.setFromAxisAngle(L.ja, L.s * (slot.role === 'cal' || L.jaw.name === 'CalJaw' ? LIPS.cal : LIPS.jaw)));
+  if (L.lip && L.la) L.lip.quaternion.multiply(_rq.setFromAxisAngle(L.la, L.s * LIPS.lip));
   return true;
 }
 // turn a bone by `ang` about an axis given in the figure's own frame (x its left, y up, z ahead), whatever the
@@ -304,6 +341,7 @@ export class RiggedPeople {
     this.active = new Map();
     this.previewRole = null;
     this.previewClip = 'Idle';
+    this.lips = LIPS;
   }
   load(role) {
     if (!this.templates.has(role)) {
@@ -312,10 +350,20 @@ export class RiggedPeople {
       // (an object for every accessor, buffer view, channel and sampler, 56 thousand across the characters) and the
       // file's own bytes, for good)
       // (v1.2.9) a street role that can fight takes the shared fighting clips too (fight_rig.glb), before anyone's made
-      const own = new Promise((ok, no) => new GLTFLoader().load('characters/' + role + '.glb', ok, undefined, no));
+      // (v1.7.5) a role can share another's model (R.file) in its own colour map (R.tex), and borrow clips from a role
+      // on the same skeleton (R.borrow)
+      const R0 = ROLES[role] || {};
+      const own = new Promise((ok, no) => new GLTFLoader().load('characters/' + (R0.file || role) + '.glb', ok, undefined, no)).then(async asset => {
+        if (R0.tex) {
+          const t = await new TextureLoader().loadAsync(R0.tex); t.flipY = false; t.colorSpace = SRGBColorSpace;
+          asset.scene.traverse(n => { if (n.isMesh && n.material?.map) { n.material = n.material.clone(); t.channel = n.material.map.channel; n.material.map = t; } });
+        }
+        return asset;
+      });
+      const borrow = R0.borrow ? new Promise(ok => new GLTFLoader().load('characters/' + (ROLES[R0.borrow.from]?.file || R0.borrow.from) + '.glb', a => ok(a.animations.filter(c => R0.borrow.clips.includes(c.name))), undefined, () => ok([]))) : Promise.resolve([]);
       const extra = ROLES[role]?.fight ? (this._fight ||= new Promise(ok => new GLTFLoader().load('characters/fight_rig.glb', a => ok(a.animations), undefined, e => { console.warn('Fight clips load failed', e); ok([]); }))) : Promise.resolve([]);
       const chase = ROLES[role]?.chase ? (this._chase ||= new Promise(ok => new GLTFLoader().load('characters/chase_rig.glb', a => ok(a.animations), undefined, e => { console.warn('Chase clips load failed', e); ok([]); }))) : Promise.resolve([]);
-      Promise.all([own, extra, chase]).then(([asset, more, more2]) => { more = more.concat(more2);
+      Promise.all([own, extra, chase, borrow]).then(([asset, more, more2, more3]) => { more = more.concat(more2, more3);
         const have = new Set(asset.animations.map(c => c.name));
         this.templates.set(role, { scene: asset.scene, animations: asset.animations.concat(more.filter(c => !have.has(c.name))) });
         inPlace(this.templates.get(role).animations, ROLES[role]?.idle);   // (v1.6.7: the fight clips on the spot)
@@ -347,6 +395,7 @@ export class RiggedPeople {
     // the clip's own pose, saved after each update and put back before the next whenever IK or a reaction has moved
     // bones on top of it (the mixer only writes a value when it changes, so a still clip wouldn't undo them)
     if (role === 'cal') addCalJaw(body);   // (v1.7.5: his jaw, for lip sync)
+    else if (JAWS[role]) addCalJaw(body, JAWS[role]);   // (and the story's Tripo people's)
     const base = []; body.traverse(n => { if (n.isBone) base.push([n, n.quaternion.clone()]); });
     return {role, root, body, actions, mixer, head:body.getObjectByName('Head'), lock: 0, still: 0, base, extra: false};
   }

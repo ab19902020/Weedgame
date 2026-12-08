@@ -1,12 +1,17 @@
-// The story (v1.7.5). Episode One, "Hold Tight": a new game starts at dusk in Cal's house in Woodley. His phone goes:
-// his cousin Ollie, whispering, terrified. He's been bagged and thrown in the boot of a car, and they're going to kill
-// him. He's shared his location. Cal goes after him:
-//  - the blue dot on the map is Ollie's phone: two men in a grey saloon, west along the M4 towards Theale
+// The story (v1.7.5). Episode One, "Hold Tight". A new game starts in free roam. After a minute or so Cal's phone goes:
+// his cousin Ollie. Answer it, or decline it and carry on playing; he rings back a few minutes later, as often as it
+// takes. On the call he's whispering, terrified: he's been bagged and thrown in the boot of a car, and they're going to
+// kill him. He's shared his location. Cal goes after him:
+//  - the blue dot on the map is Ollie's phone: two men in a grey saloon on a main road a couple of miles off, heading
+//    away (planRoute: about three miles of driving from wherever Cal is when he answers)
 //  - catch them, and stop the car without killing him: shoot the tyres out or ram it (rounds into the boot, a hard
 //    hit, or the car catching fire, and Ollie doesn't make it)
-//  - the two of them get out to fight: put them both down
+//  - (v1.7.5 rework) the car stopped, the two of them bail out and leg it. Up to you: drop them, or let them run
 //  - at the back of the car, Triangle: Cal shoots the lock off, the boot lid swings up and Ollie climbs out
 //  - he gets in with you and you run him home to Whitley; he says he owes you, and he'll call you soon
+// Ollie is the Tripo "man in a jacket" (green bomber, white tee, jeans) and the kidnappers the "man in a tracksuit",
+// one in black and one in navy, each on his own Tripo rig (riggedPeople.js 'ollie', 'goonA', 'goonB';
+// tools/characters/tripo_npc.sh).
 // The lines are Fish Audio recordings (www/data/vo/ep1.json, www/audio/ep1/, tools/audio/fish_vo.py ep1) with lip
 // sync tracks: the speaker's mouth moves with the line (riggedPeople.js lipSync; Cal's jaw is added to his rig at
 // runtime). While a scene plays the screen is letterboxed, the subtitles name who's talking, and Cal's own chatter
@@ -16,10 +21,11 @@ import { mouthAt } from './barks.js';
 import { People } from './characters.js';
 
 const SPEAKER = { CAL: { name: 'Cal', col: '#8fd0ff' }, OLLIE: { name: 'Ollie', col: '#ffcd6b' }, GOON1: { name: 'Kidnapper', col: '#ff8a7a' }, GOON2: { name: 'Kidnapper', col: '#ff8a7a' } };
-const HOME_DOOR = { x: -3732.36, z: -3454.06 };     // Cal's house in Woodley (Sonning Meadows)
 const OLLIE_DOOR = { x: -6787, z: -209 };           // Ollie's mum's terrace in Whitley
-const ROUTE = { from: [-3262, 1447, -1, 0.2], to: [-13500, -250, -0.8, -0.5] };   // the M4 west, Winnersh to past Theale
 export const EP1 = {
+  firstRing: 50, savedRing: 75, recall: 200, ringFor: 24,   // seconds: the first call (a new game, a saved one), again after a no, unanswered
+  near: [2500, 3200], len: [3800, 6500],                    // metres: where the dot starts (as the crow flies), how far it can run
+  fleeFar: 85,          // a kidnapper this far off is away
   carHp: 100, ollieHp: 100,
   bullet: 1.4,          // the car's health per round (scaled by the weapon's damage)
   bootRound: 11,        // Ollie's health per round into the boot
@@ -27,7 +33,7 @@ export const EP1 = {
   spawnR: 480,          // the real car takes over from the dot this close
   spotR: 80,            // close enough that they know they're being followed
   lostR: 520, lostT: 9, // this far off for this long in the chase: gone
-  goonHp: 120,
+  goonHp: 100,
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -66,11 +72,44 @@ export function pathAt(P, d) {
   const a = P[lo], b = P[hi], t = (d - a.d) / Math.max(1e-6, b.d - a.d);
   return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: a.dx, dz: a.dz, d, h: a.h, s: a.s + (b.d - a.d) * t * (a.h === b.h ? 1 : 0), i: lo };
 }
-// how fast the dot runs ahead of you while you're far behind it (metres a second): it never gets away out of reach,
-// and it lets you catch it on the motorway
+// how fast the dot runs ahead of you (metres a second): slowly while you're still getting going, and never away out
+// of reach, so you catch it after about three miles of driving
 export function dotSpeed(dist, started) {
-  if (!started) return 5;
-  return dist > 3000 ? 8 : dist > 1800 ? 14 : dist > 900 ? 20 : 25;
+  if (!started) return 2;
+  return dist > 2500 ? 6 : dist > 1500 ? 9 : dist > 800 ? 12 : 16;
+}
+// Ollie's route, from where Cal is (x, z): the kidnappers' car on a main road `near` metres off, heading away from him,
+// and the way on from there for `len` metres. The half-edges and the sampled points, or null
+const MAJOR = /^(motorway|trunk|primary|secondary)$/;
+export function planRoute(net, x, z, rand = Math.random, near = EP1.near, len = EP1.len) {
+  const o = [0, 0, 0, 0, 0], starts = [], ends = [];
+  for (let e = 0; e < net.len.length; e++) {
+    if (net.dead?.[e] || !(net.flags[e] & 16) || !MAJOR.test(net.classes[net.cls[e]] || '') || net.len[e] < 40) continue;
+    net.at(e * 2, net.len[e] / 2, o);
+    const dx = o[0] - x, dz = o[2] - z, d = Math.hypot(dx, dz);
+    if (d >= near[0] && d <= near[1]) {
+      const dot = (o[3] * dx + o[4] * dz) / d, one = net.flags[e] & 1;
+      if (dot > 0.35) starts.push(e * 2); else if (dot < -0.35 && !one) starts.push(e * 2 + 1);
+    }
+    if (d > near[0] + 1500 && d < near[1] + len[1]) ends.push({ e, x: o[0], z: o[2] });
+  }
+  for (let tries = 0; tries < 24 && starts.length; tries++) {
+    const h0 = starts.splice(Math.floor(rand() * starts.length), 1)[0];
+    net.at(h0, net.len[h0 >> 1] / 2, o);
+    const sx = o[0], sz = o[2], ax = sx - x, az = sz - z, al = Math.hypot(ax, az);
+    // an end further on, away from Cal, about the right distance on
+    const far = ends.filter(q => { const qx = q.x - sx, qz = q.z - sz, d = Math.hypot(qx, qz); return d > len[0] * 0.6 && d < len[1] * 0.85 && (qx * ax + qz * az) / (d * al) > 0.2; });
+    for (let k = 0; k < 4 && far.length; k++) {
+      const q = far.splice(Math.floor(rand() * far.length), 1)[0], one = net.flags[q.e] & 1;
+      const h1 = q.e * 2 + (one ? 0 : rand() < 0.5 ? 1 : 0);
+      const mid = net.route(net.endNode(h0), net.startNode(h1), { noService: true });
+      if (!mid) continue;
+      const hs = [h0, ...mid, h1], P = samplePath(net, hs);
+      const L = P.at(-1)?.d || 0;
+      if (L >= len[0] && L <= len[1] * 1.3) return { hs, P };
+    }
+  }
+  return null;
 }
 
 const STILL = {
@@ -194,7 +233,9 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
 .ep-call .av{width:50px;height:50px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#ffcd6b,#b06a12);display:grid;place-items:center;font:800 22px Arial;color:#2a1600}
 .ep-call .nm{font-weight:800;font-size:17px;letter-spacing:.02em}.ep-call .st{opacity:.7;font-size:13px;margin-top:2px}
 .ep-call .ans{margin-left:auto;flex:none;width:52px;height:52px;border-radius:50%;background:#1fb35a;border:0;color:#fff;font:800 12px Arial;cursor:pointer;box-shadow:0 0 0 0 rgba(31,179,90,.7);animation:epPulse 1.2s infinite}
-.ep-call.live .ans{display:none}
+.ep-call .dec{flex:none;width:52px;height:52px;border-radius:50%;background:#d8352a;border:0;color:#fff;font:800 10px Arial;cursor:pointer}
+.ep-call .dec{margin-left:auto}.ep-call .ans{margin-left:8px!important}
+.ep-call.live .ans,.ep-call.live .dec{display:none}
 @keyframes epPulse{0%{box-shadow:0 0 0 0 rgba(31,179,90,.7)}70%{box-shadow:0 0 0 14px rgba(31,179,90,0)}100%{box-shadow:0 0 0 0 rgba(31,179,90,0)}}
 .ep-card{position:fixed;inset:0;z-index:64;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity 1.1s}
 .ep-card.on{opacity:1}
@@ -214,11 +255,13 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const mk = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; document.body.appendChild(e); return e; };
     this.el = {
       top: mk('ep-bar top'), bot: mk('ep-bar bot'), sub: mk('ep-sub'),
-      call: mk('ep-call', '<div class="av">O</div><div><div class="nm">Ollie</div><div class="st">Incoming call…</div></div><button class="ans">ANSWER</button>'),
+      call: mk('ep-call', '<div class="av">O</div><div><div class="nm">Ollie</div><div class="st">Incoming call…</div></div><button class="dec">DECLINE</button><button class="ans">ANSWER</button>'),
       card: mk('ep-card', '<div class="in"><div class="k"></div><div class="t"></div><div class="s"></div><div class="btns"></div></div>'),
       bars: mk('ep-bars', '<div class="row"><span class="lab">OLLIE</span><span class="bar"><i></i></span></div><div class="row car"><span class="lab">THEIR CAR</span><span class="bar car"><i></i></span></div><div class="ty"></div>'),
     };
     this.el.call.querySelector('.ans').onclick = e => { e.stopPropagation(); if (this.st === 'ring') this.answer(); };
+    this.el.call.querySelector('.dec').onclick = e => { e.stopPropagation(); this.decline(); };
+    this.keys();
     return this.el;
   }
   cinema(on) { this.ui(); document.body.classList.toggle('ep-cine', !!on); this.scene = !!on || this.st === 'call'; }
@@ -257,37 +300,38 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     R.next = t + 3;
     this.G.haptics?.rumble?.(0.35, 0.2, 380);
   }
-  // ---------------------------------------------------------------- starting it
-  // a new game: it starts on its own once the world's in and the title screen's gone
-  newGame() { this.pending = true; }
-  start() {
+  // ---------------------------------------------------------------- the phone: free roam until Ollie rings
+  // a new game: Ollie rings a minute or so in (a saved game that hasn't done the episode, a little later)
+  newGame() { this.pending = true; this.fresh = true; }
+  // free: not in a building, a race, the air, the garage, a menu or a scene of someone else's
+  free(me) {
     const G = this.G;
-    this.reset();
-    this.st = 'intro'; this.t = 0; this.stT = 0; this.flags = {};
-    this.load();
-    const W = G.world; W.setHour(duskHour(W.s.t * 1000));
-    if (W.force && W.s.forced == null) { this.weatherWas = 'auto'; W.force('clear'); }
-    const home = this.homeSite();
-    const out = home ? this.outside(home, 2.2) : HOME_DOOR;
-    G.teleport(out.x, out.z, out.h ?? 0);
-    this.placeCar(home);
-    this.ui();
+    return !me.inside && !G.racing?.active && !G.flight?.active && !G.drone?.active && !G.fishing?.active && !G.garage?.open && !G.dealers?.open &&
+      !G.shipment?.active && !G.parachute?.state && !G.wanted?.hold && !(G.wanted?.level > 0) && G.hud?.menu?.el?.hidden !== false && !G.loading?.active && !G._needGround;
+  }
+  // (the dev menu, or straight away) ring now
+  start() {
+    this.reset(); this.flags = {}; this.path = null; this.k = null;
+    this.load(); this.ui();
+    this.ringNow();
+  }
+  ringNow() {
+    const G = this.G;
+    this.go('ring'); this.ring(true); this.load();
+    const C = this.ui().call; C.classList.remove('live'); C.querySelector('.st').textContent = 'Incoming call…'; C.classList.add('on');
+    for (const r of ['ollie', 'goonA', 'goonB']) G.people?.rigs?.load(r);
+    this.calls = (this.calls || 0) + 1;
   }
   reset() {
     const G = this.G;
     this.hush(); this.ring(false); this.cinema(false); this.hold = false; this.cam = null;
     if (this.car) { G.traffic.remove(this.car); G.carDyn?.loose?.delete(this.car); this.car = null; }
-    for (const g of this.goons || []) g.gone = true; this.goons = null;
+    for (const g of this.goons || []) if (!g.dead) g.gone = true; this.goons = null;
     this.ollie = null; this.actors.length = 0;
     if (this.boot) { this.boot.grp.removeFromParent(); this.boot = null; }
     G.hud?.nav?.set?.(null);
     if (this.el) { this.el.call.classList.remove('on', 'live'); this.el.bars.style.display = 'none'; this.card(null); }
     G.brothers.actor[0].phoneT = 0; this.phoneOn = false; this.phoneW = 0; if (this.phone) this.phone.visible = false;
-  }
-  homeSite() {
-    const S = this.G.interiors?.sites || []; let best = null, bd = 60;
-    for (const s of S) { const d = Math.hypot(s.dx - HOME_DOOR.x, s.dz - HOME_DOOR.z); if (d < bd && (s.brothersHome || s.kind === 'nice')) { bd = d; best = s; } }
-    return best;
   }
   ollieSite() {
     const S = this.G.interiors?.sites || []; let best = null, bd = 80;
@@ -296,71 +340,62 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   }
   // a few metres out of a building's front door, facing away from it
   outside(s, k) { const nx = -s.ay[0], nz = -s.ay[1]; return { x: s.dx + nx * k, z: s.dz + nz * k, h: Math.atan2(nz, nx) }; }
-  // his Range Rover at the kerb outside the house
-  placeCar(home) {
-    const G = this.G, v = G.traffic.byId.get('cal-car'), at = home ? this.outside(home, 9) : HOME_DOOR;
-    const k = G.kerbPlace ? G.kerbPlace(at.x, at.z) : { x: at.x, z: at.z, heading: 0 };
-    if (!v || G.brothers.me.vehicle === 'cal-car') return;
-    Object.assign(v, { x: k.x, z: k.z, heading: k.heading, y: G.tiles.ground(k.x, k.z, 60) ?? v.y, parked: true, sp: 0, v: 0, crashed: false, burning: false, burnt: false, smoking: false, hidden: false, flat: [0, 0, 0, 0], dmg: [0, 0, 0, 0] });
-    if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; }
-    G.carDyn?.loose?.delete(v);
-  }
-  // ---------------------------------------------------------------- the route: Ollie's phone on the M4
+  // ---------------------------------------------------------------- the route: Ollie's phone, a few miles off
   plan() {
-    const net = this.G.net, mw = net.classes.indexOf('motorway'), o = [0, 0, 0, 0, 0];
-    const near = ([x, z, wx, wz]) => {
-      let best = -1, bd = 1e9;
-      for (let e = 0; e < net.len.length; e++) {
-        if (net.cls[e] !== mw) continue;
-        const ax = net.nodes[net.ea[e] * 3], az = net.nodes[net.ea[e] * 3 + 2]; if (Math.abs(ax - x) > 900 || Math.abs(az - z) > 900) continue;
-        net.at(e * 2, net.len[e] / 2, o); const d = Math.hypot(o[0] - x, o[2] - z);
-        if (d < bd && o[3] * wx + o[4] * wz > 0.3) { bd = d; best = e; }
-      }
-      return best;
-    };
-    const e0 = near(ROUTE.from), e1 = near(ROUTE.to);
-    if (e0 < 0 || e1 < 0) return null;
-    const mid = net.route(net.endNode(e0 * 2), net.startNode(e1 * 2));
-    if (!mid) return null;
-    return samplePath(net, [e0 * 2, ...mid, e1 * 2]);
+    const G = this.G, me = G.brothers.me, at = (me.vehicle && G.brothers.vehicleOf(me)) || me;
+    let r = planRoute(G.net, at.x, at.z);
+    if (!r) r = planRoute(G.net, at.x, at.z, Math.random, [EP1.near[0] * 0.6, EP1.near[1] * 1.4], [EP1.len[0] * 0.6, EP1.len[1] * 1.5]);
+    return r?.P || null;
   }
   // ---------------------------------------------------------------- each frame
   update(dt) {
     const G = this.G, me = G.brothers?.me; if (!me) return;
-    if (this.pending && !this.st && !G.loading?.active && G.hud?.menu?.el?.hidden !== false && G.interiors?.ready && !G._needGround) { this.pending = false; this.start(); }
+    // the world's in: Ollie will ring, unless the episode's done
+    if (!this.st && !this.armed && !G.loading?.active && G.hud?.menu?.el?.hidden !== false && G.interiors?.ready && !G._needGround) {
+      this.armed = true; this.pending = false;
+      if (me.story?.ep1 !== 'done' && !location.search.includes('noStory')) { this.go('later'); this.laterT = this.fresh ? EP1.firstRing : EP1.savedRing; this.load(); }
+    }
     if (!this.st) return;
     this.t += dt; this.stT += dt;
     for (const k in this.flags) if (k.startsWith('cool_')) this.flags[k] -= dt;
     this.lineStep(dt); this.ringStep();
     const fn = this['s_' + this.st]; fn?.call(this, dt, me);
-    if (this.st && this.st !== 'done' && this.st !== 'failed') this.checkFail(me, dt);
+    if (this.st && this.mission) this.checkFail(me, dt);
+    if (this.goons) this.goonsStep(dt, me);
     this.ollieStep(dt, me);
     this.barsStep(me);
     this.flashT = (this.flashT || 0) - dt;
   }
+  // under way (not waiting for the call, not done or failed)
+  get mission() { return !!this.st && !['later', 'ring', 'done', 'failed'].includes(this.st); }
   go(st) { this.st = st; this.stT = 0; }
-  // the start: into the house, a moment, the title, the phone
-  s_intro(dt, me) {
-    const G = this.G, home = this.homeSite();
-    if (!this.flags.entered) {
-      if (G._needGround || G.interiors.fade.dir) return;
-      this.flags.entered = true;
-      if (home) G.interiors.enter(home);
-      return;
-    }
-    if (home && me.inside !== home.id) { if (this.stT > 6) this.flags.entered = false; return; }
-    if (!this.flags.title && this.stT > 1.2) { this.flags.title = true; this.cinema(true); this.hold = true; this.cam = { kind: 'room' }; this.card('title', 'HOLD TIGHT', 'Woodley. Just gone dusk.'); }
-    if (this.stT > 5.8 && !this.flags.titleOff) { this.flags.titleOff = true; this.card(null); this.cinema(false); this.hold = false; this.cam = null; }
-    if (this.stT > 7.5) { this.go('ring'); this.ring(true); const C = this.ui().call; C.classList.remove('live'); C.querySelector('.st').textContent = 'Incoming call…'; C.classList.add('on'); }
+  // waiting to ring (the clock only runs while Cal's free to take it)
+  s_later(dt, me) {
+    if (this.free(me)) this.laterT -= dt;
+    if (this.laterT <= 0) this.ringNow();
   }
-  s_ring(dt) {
-    if (this.stT > 3 && !this.flags.ringHint) { this.flags.ringHint = true; this.G.hud?.banner?.('Your phone’s ringing — it’s Ollie. Answer it (Triangle / the Answer button)', 'clear', 6); }
+  s_ring(dt, me) {
+    if (this.stT > 2.5 && !this.flags['ringHint' + this.calls]) {
+      this.flags['ringHint' + this.calls] = true;
+      this.G.hud?.banner?.('Ollie’s calling — Triangle / F to answer, Circle / Backspace to decline', 'clear', 7);
+    }
+    // left to ring out: a missed call, he'll try again
+    if (this.stT > EP1.ringFor) this.decline(true);
+  }
+  // no: back to it; he rings again in a few minutes
+  decline(missed = false) {
+    if (this.st !== 'ring') return;
+    this.ring(false);
+    const C = this.ui().call; C.classList.remove('on');
+    this.go('later'); this.laterT = EP1.recall;
+    this.G.hud?.banner?.(missed ? 'Missed call — Ollie. He’ll ring back.' : 'Call declined — Ollie. He’ll try you again.', 'clear', 4);
+    this.G.haptics?.rumble?.(0.2, 0.1, 80);
   }
   promptFor(me) {
-    if (this.st === 'ring') return { text: 'Answer the phone — Ollie', act: 'ep1Answer', d: 0 };
-    if ((this.st === 'fight' || this.st === 'boot') && this.car && !me.vehicle) {
+    if (this.st === 'ring') return { text: 'Answer the phone — Ollie (Circle / Backspace: decline)', act: 'ep1Answer', d: 0 };
+    if ((this.st === 'flee' || this.st === 'boot') && this.car && !me.vehicle) {
       const [x, z] = this.rearPoint(this.car, 0.9);
-      if (Math.hypot(x - me.x, z - me.z) < 2.6) return this.st === 'boot' ? { text: 'Shoot the lock off the boot — get Ollie out', act: 'ep1Boot', d: 0 } : { text: 'The boot’s locked — deal with those two first', act: 'none', d: 0 };
+      if (Math.hypot(x - me.x, z - me.z) < 2.6) return { text: 'Shoot the lock off the boot — get Ollie out', act: 'ep1Boot', d: 0 };
     }
     return null;
   }
@@ -369,17 +404,29 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     if (p.act === 'ep1Boot') { this.bootScene(); return true; }
     return false;
   }
-  // the call: Cal stands with the phone to his ear, the camera close on him
+  // the keys for the call (in a car Triangle / F would otherwise be getting out)
+  keys() {
+    if (this._keys) return; this._keys = true;
+    addEventListener('keydown', e => {
+      if (this.st !== 'ring' || e.repeat) return;
+      if (e.code === 'KeyF' || e.code === 'Enter') { this.G.input?.pressed?.delete('use'); this.G.input?.held?.delete('use'); this.answer(); }
+      else if (e.code === 'Backspace') { e.preventDefault(); this.decline(); }
+    });
+  }
+  // yes. On foot: Cal stands with the phone to his ear, the camera close on him. Driving: on the car's speaker, and he
+  // keeps driving
   answer() {
-    const G = this.G, a = G.brothers.actor[0];
-    this.ring(false); this.go('call');
-    const C = this.ui().call; C.classList.add('live'); C.querySelector('.st').textContent = 'On the call · 00:00';
-    this.hold = true; this.cinema(true); this.scene = true;
-    this.cam = { kind: 'face' };
-    this.phoneOn = true;
+    const G = this.G, me = G.brothers.me; if (this.st !== 'ring') return;
+    this.ring(false); this.go('call'); this.flags = {}; this.path = null; this.k = null;
+    const C = this.ui().call; C.classList.add('live', 'on'); C.querySelector('.st').textContent = 'On the call · 00:00';
+    this.hands = !!me.vehicle || !!me.swimming;
+    if (!this.hands) { this.hold = true; this.cinema(true); this.cam = { kind: 'face' }; this.phoneOn = true; }
+    this.scene = true;
     this.say(['EP1_call_01', 'EP1_call_02', 'EP1_call_03', 'EP1_call_04', 'EP1_call_05', 'EP1_call_06', 'EP1_call_07', 'EP1_call_08'], { gap: 0.32, first: 0.6 }).then(() => {
+      if (this.st !== 'call') return;
       this.phoneOn = false; this.ui().call.classList.remove('on');
       this.cam = null; this.hold = false; this.cinema(false);
+      this.card('title', 'HOLD TIGHT', 'Episode One'); this.flags.titleAt = this.t;
       this.say(['EP1_go_01', 'EP1_go_02'], { gap: 0.5, first: 0.4 });
       this.track();
     });
@@ -391,14 +438,17 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     this.path ||= this.plan();
     this.k = { d: this.k?.d ?? 0, started: false };
     this.go('track'); this.scene = true;
-    G.hud?.banner?.('Get to your car and follow Ollie’s location — the blue dot, out on the M4', 'clear', 7);
+    if (!this.path) { G.hud?.banner?.('Ollie’s phone has gone dead — he’ll ring again', 'clear', 5); this.go('later'); this.laterT = 30; return; }
+    const me = G.brothers.me;
+    G.hud?.banner?.(me.vehicle ? 'Follow Ollie’s location — the blue dot on your map' : 'Get a car and follow Ollie’s location — the blue dot on your map', 'clear', 7);
     this.navT = 0;
   }
   dot() { return this.car ? { x: this.car.x, z: this.car.z } : this.path ? pathAt(this.path, this.k.d) : null; }
   s_track(dt, me) {
-    const G = this.G, P = this.path; if (!P) { this.go('done'); return; }
+    const G = this.G, P = this.path; if (!P) { this.go('later'); this.laterT = 30; return; }
+    if (this.flags.titleAt != null && this.t - this.flags.titleAt > 4.2) { this.flags.titleAt = null; this.card(null); }
     const from = me.vehicle ? G.brothers.vehicleOf(me) : me, p = pathAt(P, this.k.d), dist = Math.hypot(p.x - from.x, p.z - from.z);
-    if (me.vehicle || !me.inside) this.k.started = true;
+    if (me.vehicle) this.k.started = true;
     this.k.d = Math.min(P.at(-1).d, this.k.d + dotSpeed(dist, this.k.started) * dt);
     // the satnav to the dot (re-planned as it moves)
     if ((this.navT -= dt) <= 0) { this.navT = 4; const n = G.hud?.nav; if (n && (!n.pin || Math.hypot(n.pin.x - p.x, n.pin.z - p.z) > 150)) n.set({ x: p.x, z: p.z, name: 'Ollie’s location' }); }
@@ -481,7 +531,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     G.carDyn.drive(v, dt, { throttle: 0, brake: 0.7, steer: 0, handbrake: false, assists: 1 }); G.carDyn.flush(v);
     if (Math.abs(v.sp || 0) < 0.4 || this.stT > 7) this.stopped();
   }
-  // at a stand: the two of them out of the front doors and at you
+  // at a stand: the two of them out of the front doors, and away on their toes. Cal's call: drop them, or let them go
   stopped() {
     const G = this.G, v = this.car, me = G.brothers.me;
     Object.assign(v, { driven: false, parked: true, v: 0, sp: 0, hazard: true, crashed: true, occupied: true, brake: false });
@@ -489,45 +539,64 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -fz, rz = fx, W = v.def.W;
     this.goons = [1, -1].map((side, k) => {
       const x = v.x + fx * 0.2 + rx * side * (W / 2 + 0.55), z = v.z + fz * 0.2 + rz * side * (W / 2 + 0.55);
-      const look = this.goonLook(k);
-      const p = G.peds.adopt({ x, y: G.tiles.ground(x, z, (v.y || 0) + 1) ?? v.y, z, look, heading: Math.atan2(me.z - z, me.x - x) });
-      // (out on a motorway there's no pavement for peds.js to put them on: they'd be dropped. They're kept, and
-      // squared up to Cal from the off: brawl.js moves them from here on)
+      const p = G.peds.adopt({ x, y: G.tiles.ground(x, z, (v.y || 0) + 1) ?? v.y, z, look: this.goonLook(k), heading: Math.atan2(me.z - z, me.x - x) });
+      // (out on a main road there may be no pavement for peds.js to put them on: they'd be dropped. They're kept)
       if (!G.peds.list.includes(p)) G.peds.list.push(p);
-      Object.assign(p, { gone: false, rig: 'casual', foe: true, story: true, hp: EP1.goonHp, fightAnyway: true, speed: 1.4 });
-      G.brawl.provoke(p);
-      if (p.fight) p.fight.cool = 1.2 + k * 1.4;
+      Object.assign(p, { gone: false, rig: k ? 'goonB' : 'goonA', _rk: 1, foe: true, story: true, hp: EP1.goonHp, speed: 1.4,
+        // running for it, each his own way off from Cal (peds.js runs a 'flee' away from reactHeading)
+        reactPose: 'flee', reactT: 120, fleeSp: 4.7 - k * 0.35, fleeTurn: side, side, reactHeading: Math.atan2(me.z - z, me.x - x) });
       return p;
     });
-    this.go('fight'); this.ui().bars.style.display = 'none';
-    G.hud?.banner?.('They’re getting out — take them both down', 'pursuit', 5);
-    this.say(['EP1_goon_03', 'EP1_fight_01', 'EP1_goon_04'], { gap: 0.25, first: 0.5 });
+    this.go('flee'); this.ui().bars.style.display = 'none';
+    G.hud?.banner?.('They’ve bailed out and they’re legging it — drop them or let them run. Then get Ollie out of the boot', 'pursuit', 7);
+    this.say(['EP1_goon_06', 'EP1_fight_02'], { gap: 0.3, first: 0.6 });
   }
   goonLook(k) {
     let s = 9 + k * 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const L = People.randomLook(r);
-    return Object.assign(L, { female: false, citizen: null, top: k ? 0x1d2024 : 0x2c3138, legs: k ? 0x26282c : 0x1a1c20, hood: false, cap: !!k, beanie: !k, bag: false, backpack: false, headphones: false, umbrella: null, coat: true, skirt: false, tights: false, shorts: false, h: 1.04 + k * 0.03, build: 0.62 });
+    return Object.assign(L, { female: false, citizen: null, top: k ? 0x1d2a44 : 0x222326, legs: 0x16171a, hood: false, cap: false, beanie: false, bag: false, backpack: false, headphones: false, umbrella: null, coat: false, skirt: false, tights: false, shorts: false, h: 1, build: 0.6 });   // (their heights are their roles', riggedPeople.js)
   }
-  down(p) { return !p || p.dead || p.gone || (p.hp ?? 100) <= 0 || (p.fight == null && p.reactPose === 'flee' && this.stT > 2); }
-  s_fight(dt, me) {
-    const G = this.G;
+  // a kidnapper dealt with: down, or away
+  down(p) { return !p || p.dead || p.gone || (p.hp ?? 100) <= 0; }
+  away(p) { return !p || p.gone || p.escaped; }
+  // they run: away from Cal, each bearing off his own side, until they're out of it
+  goonsStep(dt, me) {
+    const G = this.G; if (!this.goons) return;
     for (const p of this.goons) {
-      if (!p.fight && !this.down(p) && !G.brawl.fighters.has(p)) G.brawl.provoke(p);
-      if (this.down(p) && !p._said) { p._said = true; this.drop(p === this.goons[0] ? 'GOON1' : 'GOON2'); const o = this.goons.find(q => q !== p); if (!this.down(o)) { this.hush(); this.say([o === this.goons[1] ? 'EP1_goon_06' : 'EP1_goon_05', 'EP1_fight_03'], { gap: 0.4 }); } }
+      if (p.dead || p.gone || p.escaped) continue;
+      if ((p.hp ?? 100) <= 0) continue;
+      const d = Math.hypot(p.x - me.x, p.z - me.z);
+      // (hit, they keep going: a limp or a stagger, peds.js; a fist fight if Cal gets hands on them, brawl.js)
+      if (!p.fight && !p.impact && !p.react && p.fall == null) {
+        p.reactPose = 'flee'; p.reactT = Math.max(p.reactT || 0, 20); p.fleeSp ||= 4.4;
+        p.reactHeading = Math.atan2(me.z - p.z, me.x - p.x) + p.side * 0.55 * Math.min(1, d / 25);
+      }
+      if (d > EP1.fleeFar && !p.escaped) {
+        p.escaped = true;
+        if (!this.flags.gotAway) { this.flags.gotAway = true; G.hud?.banner?.('One of them’s got away', 'clear', 3); }
+      }
+      if (p.escaped && d > 160) p.gone = true;
     }
-    if (this.stT > 3 && !this.flags.goon7 && !this.down(this.goons[0])) { this.flags.goon7 = true; this.bark('EP1_goon_07', 1); }
-    if (this.stT > 6 && !this.flags.fight2) { this.flags.fight2 = true; this.bark('EP1_fight_02', 1); }
-    if (this.goons.every(p => this.down(p))) {
-      this.go('boot');
+    for (const p of this.goons) {
+      if (this.down(p) && !p.gone && !p._said) {
+        p._said = true; this.drop(p === this.goons[0] ? 'GOON1' : 'GOON2');
+        if (!this.flags.stay) { this.flags.stay = true; this.say('EP1_fight_03', { first: 0.5 }); }
+      }
+    }
+  }
+  s_flee(dt, me) {
+    const G = this.G;
+    const g0 = this.goons[0]; if (!this.flags.goon5 && !this.down(g0) && (g0.hp ?? 100) < EP1.goonHp) { this.flags.goon5 = true; this.bark('EP1_goon_05', 1); }
+    if (this.goons.every(p => this.down(p) || this.away(p)) && !this.flags.clear) {
+      this.flags.clear = true; this.go('boot');
       G.hud?.banner?.('Get Ollie out — go round to the boot', 'clear', 6);
-      if (!this.flags.fight3) this.say('EP1_fight_03', { first: 0.6 });
     }
   }
   s_boot() {}
   rearPoint(v, k = 0.75) { const f = v.def.L / 2 + k; return [v.x - Math.cos(v.heading) * f, v.z - Math.sin(v.heading) * f]; }
   // ---------------------------------------------------------------- the boot: Cal shoots the lock off, Ollie climbs out
   bootScene() {
-    const G = this.G, B = G.brothers, me = B.me, v = this.car; if (!v || this.st !== 'boot') return;
+    const G = this.G, B = G.brothers, me = B.me, v = this.car; if (!v || (this.st !== 'boot' && this.st !== 'flee')) return;
     this.go('bootScene'); this.hold = true; this.cinema(true); this.hush();
     const [x, z] = this.rearPoint(v, 1.55);
     me.x = x; me.z = z; me.y = G.tiles.ground(x, z, (v.y || 0) + 1) ?? me.y; me.heading = v.heading; B.vel.x = B.vel.z = 0;
@@ -599,14 +668,16 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   ollieLook() {
     let s = 1234; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const L = People.randomLook(r), C = this.G.brothers.actor[0].look;
-    return Object.assign(L, { female: false, citizen: null, skin: C?.skin ?? L.skin, hair: 0x1a120c, top: 0x7c1d26, legs: 0x1b1d22, hood: true, cap: false, beanie: false, bag: false, backpack: false, headphones: false, coat: false, skirt: false, tights: false, shorts: false, h: 0.97, build: 0.34, shoe: 1 });
+    // (as his model: a green bomber over a white tee, jeans, white trainers; drawn so when he's sat in the car)
+    return Object.assign(L, { female: false, citizen: null, skin: C?.skin ?? L.skin, hair: 0x2e2018, top: 0x4f5332, legs: 0x34496b, hood: false, cap: false, beanie: false, bag: false, backpack: false, headphones: false, coat: false, skirt: false, tights: false, shorts: false, h: 1, build: 0.34, shoe: 1 });
   }
   makeOllie() {
     const v = this.car, h = v.heading, L2 = v.def.L / 2;
     const x = v.x - Math.cos(h) * L2 * 0.8, z = v.z - Math.sin(h) * L2 * 0.8;
-    this.ollie = { id: 'ollie', rig: 'casual', story: true, look: this.ollieLook(), x, y: (v.y || 0) + 0.52, z, heading: h + Math.PI, visible: true, alpha: 1, t: 0, phase: 0, speed: 0, speedNow: 0, gaitSpeed: 0, mouth: 0, mode: 'boot', climb: null };
+    this.ollie = { id: 'ollie', rig: 'ollie', story: true, look: this.ollieLook(), x, y: (v.y || 0) + 0.52, z, heading: h + Math.PI, visible: true, alpha: 1, t: 0, phase: 0, speed: 0, speedNow: 0, gaitSpeed: 0, mouth: 0, mode: 'boot', climb: null };
     this.actors.push(this.ollie);
   }
+  hasClip(o, n) { return !!this.G.people?.rigs?.templates?.get(o.rig)?.animations?.some(c => c.name === n); }
   // his climb out: sat up in the boot, up on to the sill, a hop down to Cal
   climbStep(o, dt) {
     const v = this.car, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), L2 = v.def.L / 2, gy = this.G.tiles.ground(o.x, o.z, (v.y || 0) + 1) ?? v.y;
@@ -614,7 +685,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const inX = v.x - fx * L2 * 0.78, inZ = v.z - fz * L2 * 0.78, outX = v.x - fx * (L2 + 0.75), outZ = v.z - fz * (L2 + 0.75);
     o.heading = h + Math.PI; o.speedNow = 0;
     if (t < 0.9) { o.act = { clip: 'sit', id: 'o-sit', scale: 1, fade: 0.01 }; o.x = inX; o.z = inZ; o.y = (v.y || 0) + 0.42; }
-    else if (t < 2.4) { const u = ease((t - 0.9) / 1.5); o.act = { clip: 'standup', id: 'o-up', scale: 1.15, fade: 0.2 }; o.x = inX - fx * u * 0.18; o.z = inZ - fz * u * 0.18; o.y = (v.y || 0) + 0.42 + u * 0.22; }
+    else if (t < 2.4) { const u = ease((t - 0.9) / 1.5); o.act = { clip: this.hasClip(o, 'standup') ? 'standup' : 'climb', id: 'o-up', scale: 1.15, fade: 0.2 }; o.x = inX - fx * u * 0.18; o.z = inZ - fz * u * 0.18; o.y = (v.y || 0) + 0.42 + u * 0.22; }
     else if (t < 3.25) { const u = (t - 2.4) / 0.85; o.act = { clip: 'jump', id: 'o-jump', scale: 1.1, fade: 0.12 }; o.x = inX + (outX - inX) * ease(u); o.z = inZ + (outZ - inZ) * ease(u); o.y = (v.y || 0) + 0.64 + (gy - (v.y || 0) - 0.64) * u + Math.sin(u * Math.PI) * 0.35; }
     else { o.act = null; o.x = outX; o.z = outZ; o.y = gy; o.climb = null; o.climbDone = true; o.mode = 'stand'; }
   }
@@ -725,10 +796,10 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   finish() {
     const G = this.G;
     this.card(null); this.hold = false; this.cam = null; this.cinema(false); this.scene = false;
-    if (this.weatherWas) { G.world.force?.('auto'); this.weatherWas = null; }
     if (this.boot) { this.boot.grp.removeFromParent(); this.boot = null; }
     if (this.car) { G.traffic.retire?.(this.car); this.car.occupied = false; this.car = null; }
-    this.ollie = null; this.actors.length = 0; this.goons = null;
+    this.ollie = null; this.actors.length = 0;
+    for (const g of this.goons || []) g.story = false; this.goons = null;
     this.st = null;
     G.hud?.banner?.('Free roam — the world’s yours', 'clear', 4);
   }
@@ -751,20 +822,16 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     const reason = { dead: 'Ollie didn’t make it.', lost: 'They got away with him.', wasted: 'You were taken down.', busted: 'You got nicked.' }[why] || 'It went wrong.';
     this.card('fail', 'FAILED', reason, [['RETRY', () => this.retry()], ['QUIT', () => this.quit()]]);
   }
-  // back to the car outside the house, the dot back at the start of the motorway
+  // again, from wherever Cal is now: the dot a few miles off
   retry() {
-    const G = this.G, home = this.homeSite();
-    this.reset(); this.flags = {}; this.k = null;
-    const out = home ? this.outside(home, 2.2) : HOME_DOOR;
-    if (G.brothers.me.inside) { G.brothers.me.inside = null; G.interiors.showVeg?.(); }
-    G.teleport(out.x, out.z, out.h ?? 0);
-    this.placeCar(home);
+    this.reset(); this.flags = {}; this.k = null; this.path = null;
     this.track(); this.scene = true;
   }
+  // walked away from it: free roam, and Ollie rings again in a few minutes
   quit() {
-    const G = this.G; this.reset(); this.st = null; this.scene = false;
-    if (this.weatherWas) { G.world.force?.('auto'); this.weatherWas = null; }
-    G.hud?.banner?.('Episode One can be started again from the dev menu (Story)', 'clear', 5);
+    const G = this.G; this.reset(); this.scene = false; this.flags = {}; this.path = null;
+    this.go('later'); this.laterT = EP1.recall;
+    G.hud?.banner?.('Free roam — Ollie will ring again', 'clear', 5);
   }
   s_failed() { if (this.G.input?.pressed?.has('use')) { this.G.input.pressed.delete('use'); this.retry(); } }
   // ---------------------------------------------------------------- what hurts their car, and Ollie in the boot
@@ -881,7 +948,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   }
   // ---------------------------------------------------------------- the minimap: Ollie's phone
   drawMini(c2, me, scale, reach, rot) {
-    if (!this.st || this.st === 'done' || this.st === 'failed') return;
+    if (!this.mission) return;
     const p = this.st === 'track' || this.st === 'near' || this.st === 'chase' ? this.dot() : null;
     if (p) {
       let dx = p.x - me.x, dz = p.z - me.z; const d = Math.hypot(dx, dz), lim = reach * 0.88;
@@ -890,8 +957,8 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       c2.beginPath(); c2.arc(x, z, r * (1 + pulse * 1.8), 0, 7); c2.fillStyle = `rgba(66,160,255,${0.4 * (1 - pulse)})`; c2.fill();
       c2.beginPath(); c2.arc(x, z, r, 0, 7); c2.fillStyle = '#2f8cff'; c2.fill(); c2.lineWidth = 2 / scale; c2.strokeStyle = '#fff'; c2.stroke();
     }
-    if (this.goons && this.st === 'fight') for (const g of this.goons) {
-      if (this.down(g)) continue;
+    if (this.goons && this.mission) for (const g of this.goons) {
+      if (this.down(g) || this.away(g)) continue;
       c2.beginPath(); c2.arc(g.x, g.z, 4 / scale, 0, 7); c2.fillStyle = '#ff3b30'; c2.fill();
     }
   }
