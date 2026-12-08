@@ -44,8 +44,11 @@ SPEC = {
     'spray':    ((.85, .93, .97), 0, .05, (.6, .8, .9), .25, None, None),   # (v1.6.9) the fountain's jets
     'redpaint': ((.55, .04, .04), .3, .3, None, 0, None, None),        # (v1.6.9) the garage's tool chests
     'leaf3':    ((.24, .36, .12), 0, .7, None, 0, None, None),          # (v1.6.9) sunlit leaves, for the crowns' tops
-    'yew':      ((.05, .14, .05), 0, .8, None, 0, None, None),
-    'box':      ((.09, .2, .07), 0, .8, None, 0, None, None),
+    'olivel':   ((.36, .42, .3), 0, .55, None, 0, None, None),         # (v1.7.0) an olive's silvery leaves
+    'resin':    ((1, 1, 1), 0, .15, None, 0, 'resin.jpg', (2.4, 2.4)),      # (v1.7.0) the garage floor
+    'baypaint': ((.36, .37, .39), 0, .2, None, 0, None, None),
+    'yew':      ((.05, .14, .05), 0, .8, None, 0, 'yewleaf.jpg', (.7, .7)),    # (v1.7.0) leafy, not plastic
+    'box':      ((.09, .2, .07), 0, .8, None, 0, 'boxleaf.jpg', (.5, .5)),
     'bark':     ((.2, .16, .12), 0, .95, None, 0, None, None),
     'birch':    ((.82, .8, .76), 0, .8, None, 0, None, None),
     'lavender': ((.42, .34, .66), 0, .8, None, 0, None, None),

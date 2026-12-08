@@ -76,6 +76,9 @@ def V3(p): return np.asarray(p, np.float64)
 def face(mat, pts, uv=None, hint=None):
     """One polygon (layout coordinates). hint: a vector the face's normal should point along."""
     pts = [tuple(map(float, p)) for p in pts]
+    if mat in ('screen', 'mirror') and len(pts) == 4 and hint is not None and abs(hint[1]) < .5:
+        P = np.array(pts); c = P.mean(0); ext = P.max(0) - P.min(0)
+        HUNG.append((mat, c[0], c[1], c[2], max(ext[0], ext[2]), ext[1], (round(hint[0]), round(hint[2]))))
     if hint is not None and len(pts) >= 3:
         a, b, c = V3(pts[0]), V3(pts[1]), V3(pts[2])
         n = np.cross(b - a, c - a)
@@ -276,9 +279,32 @@ def crown(mat, x, y, z, r, rng, sy, lobes):
         face('leaf3' if n[1] > .45 else mat, [P[a], P[b], P[c]], hint=cen - np.array([x, y, z]))
 
 
+# (v1.7.0) Outdoors, foliage is not modelled: it is listed here (estate.json 'cards') and the game draws it with the
+# map's own leaf-card crowns (vegetation.js: alpha-cut leaf clusters, translucent against the sun, swaying in the
+# wind), so the estate's trees and shrubs match every other tree in the county. The trunks and limbs stay modelled.
+# Each: x, y, z, radii (x, y, z), tint (sonning.js CARD_TINT), kind (0 a tree's crown cluster, 1 a shrub, few cards).
+CARDS = []
+CARD = dict(on=False)
+TINT = dict(leaf=0, leaf2=1, leaf3=2, yew=3, box=4, olive=5, willow=6, birch=7, copper=8)
+
+
+def card(x, y, z, rx, ry, rz, tint, kind=0):
+    CARDS.append([round(float(v), 2) for v in (x, y, z, rx, ry, rz)] + [int(tint), int(kind)])
+
+
 def leafy(mat, x, y, z, r, rng, lumps=5, sy=.8, n=6):
     """A crown (trees, shrubs, topiary). Small crowns: a few overlapping, squashed balls. (v1.6.9) A tree's (r > 1.2 m)
-    is one lobed mass (crown() above), so its outline breaks up as foliage does."""
+    is one lobed mass (crown() above), so its outline breaks up as foliage does. (v1.7.0) Outdoors: leaf cards."""
+    if CARD['on'] and mat in TINT:
+        t = TINT[mat]
+        if r > 1.0:      # a tree's crown: a few overlapping clusters, so its outline is broken, not one ball
+            card(x, y, z, r * .92, r * sy * .92, r * .92, t, 0)
+            for k in range(max(2, lumps // 2)):
+                a = rng.random() * 2 * pi; d = r * (.35 + .3 * rng.random()); rr = r * (.5 + .2 * rng.random())
+                card(x + d * cos(a), y + (rng.random() - .35) * r * sy * .7, z + d * sin(a), rr, rr * sy * 1.05, rr, t if rng.random() < .7 else TINT['leaf3'], 0)
+        else:
+            card(x, y, z, r, r * sy, r, t, 1)
+        return
     if r <= 1.2 or mat not in ('leaf', 'leaf2'):
         for k in range(lumps):
             a = rng.random() * 2 * pi; d = r * .45 * rng.random()
@@ -381,6 +407,12 @@ def lime(x, z, rng, H=11.0):
     lathe('bark', x, y - .2, z, [(0, 0), (.32, 0), (.24, 1.2), (.19, H * .55), (0, H * .55)], 8)
     for k in range(4):
         a = k * pi / 2 + rng.random(); tube('bark', [(x, y + H * .45, z), (x + 1.4 * cos(a), y + H * .66, z + 1.4 * sin(a))], [.12, .06], 5)
+    if CARD['on']:
+        card(x, y + H * .7, z, 3.0, 3.9, 3.0, TINT['leaf'], 0)
+        for k in range(5):
+            a = k * 2 * pi / 5 + rng.random() * .5; h = H * (.55 + .3 * rng.random())
+            card(x + 1.8 * cos(a), y + h, z + 1.8 * sin(a), 2.0, 2.2, 2.0, TINT['leaf'] if k % 2 else TINT['leaf3'], 0)
+        return
     leafy('leaf', x, y + H * .68, z, 3.4, rng, 6, 1.35, 7)
 
 
@@ -403,6 +435,20 @@ def willow(x, z, rng):
     for k in range(5):
         a = 2 * pi * k / 5 + rng.random() * .4
         tube('bark', [(cx, cy - 1.8, cz), (cx + 1.8 * cos(a), cy + .6, cz + 1.8 * sin(a)), (cx + 3.2 * cos(a), cy + .4, cz + 3.2 * sin(a))], [.22, .12, .05], 5)
+    if CARD['on']:
+        W = TINT['willow']
+        card(cx, cy + .8, cz, 3.2, 2.0, 3.2, W, 0)
+        card(cx + .6, cy + 1.8, cz - .4, 2.0, 1.4, 2.0, W, 0)
+        # the curtain: tall, narrow clusters round the crown's edge, from its shoulder nearly to the grass
+        for k in range(26):
+            a = 2 * pi * k / 26 + rng.random() * .15; r0 = 3.0 + rng.random() * 1.0
+            top = cy + .9 + rng.random() * .6; bot = y + .5 + rng.random() * 1.3; hh = (top - bot) / 2
+            card(cx + r0 * cos(a), (top + bot) / 2, cz + r0 * sin(a), .75 + rng.random() * .3, hh, .75 + rng.random() * .3, W, 0)
+        for k in range(12):
+            a = 2 * pi * k / 12 + rng.random() * .3; r0 = 1.6 + rng.random()
+            top = cy + .5; bot = y + 1.6 + rng.random() * 1.5; hh = (top - bot) / 2
+            card(cx + r0 * cos(a), (top + bot) / 2, cz + r0 * sin(a), .9, hh, .9, W, 0)
+        return
     leafy('leaf2', cx, cy + .5, cz, 3.0, rng, 5, .7, 7)
     leafy('leaf3', cx + .4, cy + 1.3, cz - .3, 1.9, rng, 3, .55, 6)
     # (v1.6.9) a curtain of many slim fronds: each an arc out from the crown and down, in three bends, narrowing
@@ -429,6 +475,7 @@ def cedar(x, z, rng):
         tube('bark', [(x, y + h - .4, z), (x + reach * .5 * cos(a), y + h, z + reach * .5 * sin(a)), (ex, y + h + .3, ez)], [.22, .14, .05], 5)
         for j in range(3):
             t = .45 + .3 * j; px, pz = x + reach * t * cos(a), z + reach * t * sin(a); r = 1.3 + rng.random() * 1.1
+            if CARD['on']: card(px, y + h + .35, pz, r * (1 + .3 * rng.random()), .55, r * (.8 + .3 * rng.random()), TINT['yew'], 0); continue
             lathe('yew', px, y + h + .25, pz, [(0, -.25), (r * .9, -.12), (r, .05), (r * .7, .35), (0, .42)], 9, 1 + .3 * rng.random(), .7 + .3 * rng.random())
     leafy('yew', x, y + 12.2, z, 1.6, rng, 3, .5, 6)
 
@@ -436,13 +483,60 @@ def cedar(x, z, rng):
 def birch(x, z, rng):
     y = ground(x, z)
     tube('birch', [(x, y - .2, z), (x + .2, y + 4, z), (x + .1, y + 8, z + .2)], [.16, .12, .05], 6)
+    if CARD['on']:
+        for k, (dx, dy, dz, r) in enumerate(((0, 7.2, 0, 1.6), (.6, 6.2, .4, 1.2), (-.5, 6.4, -.4, 1.2), (.1, 8.3, .1, 1.1))):
+            card(x + dx, y + dy, z + dz, r, r * 1.4, r, TINT['birch'], 0)
+        return
     leafy('leaf2', x + .1, y + 7, z + .1, 1.9, rng, 4, 1.3, 6)
 
 
 def olive_pot(x, z, y, rng):
-    lathe('terracotta', x, y, z, [(0, 0), (.42, 0), (.5, .7), (.46, .75), (0, .75)], 14)
-    tube('bark', [(x, y + .7, z), (x + .1, y + 1.4, z), (x - .05, y + 1.9, z)], [.07, .05, .03], 5)
-    leafy('leaf2', x, y + 2.1, z, .75, rng, 4, .8, 6)
+    lathe('terracotta', x, y, z, [(0, 0), (.42, 0), (.5, .7), (.46, .75), (0, .75)], 24)
+    if CARD['on']:
+        tube('bark', [(x, y + .7, z), (x + .1, y + 1.4, z), (x - .05, y + 1.9, z)], [.07, .05, .03], 5)
+        card(x, y + 2.15, z, .8, .62, .8, TINT['olive'], 1); card(x + .25, y + 2.45, z - .15, .5, .42, .5, TINT['olive'], 1); return
+    # (v1.7.0) indoors, a modelled olive: a gnarled twin stem, limbs and twigs, and some hundreds of slim silvery leaves
+    lathe('soil', x, y + .66, z, [(0, .04), (.44, .04), (.44, 0)], 14)
+    tips = []
+    for k in range(2):
+        a = k * pi + rng.random(); lean = .12
+        base, top = V3((x, y + .68, z)), V3((x + lean * cos(a), y + 1.45 + rng.random() * .1, z + lean * sin(a)))
+        mid = (base + top) / 2 + V3((.06 * cos(a + 1.6), 0, .06 * sin(a + 1.6)))
+        tube('bark', [base, mid, top], [.045, .035, .025], 6)
+        for j in range(3):
+            b = a + (j - 1) * 1.1 + rng.random() * .4; L1 = .35 + rng.random() * .25
+            end = top + V3((L1 * cos(b), .3 + rng.random() * .35, L1 * sin(b)))
+            tube('bark', [top, (top + end) / 2 + V3((0, .05, 0)), end], [.022, .014, .008], 5)
+            tips.append((top, end))
+    for p0, p1 in tips:
+        for i in range(120):
+            t = .3 + .7 * rng.random() ** .6; c = p0 + (p1 - p0) * t + V3(rng.normal(0, 1, 3) * (.04 + .11 * t)) * V3((1, .7, 1))
+            u = V3(rng.normal(0, 1, 3)); u[1] = u[1] * .4 - .15; u /= np.linalg.norm(u) + 1e-9
+            v = np.cross(u, V3((0, 1, 0))); v /= np.linalg.norm(v) + 1e-9
+            Lf, wf = .13 + .06 * rng.random(), .024 + .01 * rng.random()
+            q = [c, c + u * Lf * .45 + v * wf, c + u * Lf, c + u * Lf * .45 - v * wf]
+            face('olivel' if i % 3 else 'leaf2', q, hint=(0, 1, 0))
+
+
+def fig_pot(x, z, y, rng):
+    """(v1.7.0) A fiddle-leaf fig: a slim stem in a stone pot, its big violin-shaped leaves held out and drooping."""
+    lathe('portland', x, y, z, [(0, 0), (.32, 0), (.36, .55), (.34, .58), (0, .58)], 16)
+    lathe('soil', x, y + .5, z, [(0, .04), (.32, .04), (.32, 0)], 14)
+    base, top = V3((x, y + .52, z)), V3((x + .05, y + 2.05, z - .04))
+    tube('bark', [base, (base + top) / 2 + V3((.04, 0, 0)), top], [.035, .028, .015], 6)
+    for i in range(64):
+        t = .3 + .7 * (i / 63) ** .7; c = base + (top - base) * t
+        a = i * 2.4 + rng.random() * .3
+        u = V3((cos(a), .05 + .35 * rng.random() - .35 * (1 - t), sin(a))); u /= np.linalg.norm(u)
+        v = np.cross(u, V3((0, 1, 0))); v /= np.linalg.norm(v) + 1e-9
+        n = np.cross(v, u); s = .8 + .4 * rng.random() * t
+        st = c + u * .05; L = .36 * s; W = .17 * s
+        pts = [st, st + u * L * .2 + v * W * .55, st + u * L * .55 + v * W * .75 + n * .02, st + u * L * .85 + v * W,
+               st + u * L * 1.02, st + u * L * .85 - v * W, st + u * L * .55 - v * W * .75 + n * .02, st + u * L * .2 - v * W * .55]
+        tube('leaf2', [c, st], [.006, .006], 3)
+        mid = st + u * L * .5 + n * .03
+        for k in range(len(pts)):
+            face('leaf' if (i + k) % 2 else 'leaf3', [mid, pts[k], pts[(k + 1) % len(pts)]], hint=tuple(n))
 
 
 def topiary(x, z, y, kind='cone', s=1.0):
@@ -459,7 +553,19 @@ def border(x0, z0, x1, z1, rng, kinds=('lavender', 'rose', 'hydrangea', 'blossom
         x = x0 + (x1 - x0) * rng.random(); z = z0 + (z1 - z0) * rng.random(); kind = kinds[int(rng.random() * len(kinds))]
         r = .3 + rng.random() * .22
         if kind == 'lavender':
+            if CARD['on']:                                          # a mound of grey-green leaves, spikes of flower over it
+                card(x, yb + r * .45, z, r * 1.05, r * .55, r * 1.05, TINT['olive'], 1)
+                for j in range(7):
+                    a = rng.random() * 2 * pi; d = r * .7 * rng.random()
+                    tube('lavender', [(x + d * cos(a), yb + r * .6, z + d * sin(a)), (x + d * 1.2 * cos(a), yb + r * 1.25 + .1 * rng.random(), z + d * 1.2 * sin(a))], [.025, .02], 3)
+                continue
             ball('leaf2', x, yb + r * .4, z, r * .9, 3, .6); ball('lavender', x, yb + r * .95, z, r * .8, 3, .7)
+            continue
+        if CARD['on']:
+            card(x, yb + r * .75, z, r * 1.15, r * .85, r * 1.15, TINT['box'] if kind != 'blossom' else TINT['leaf2'], 1)
+            for j in range(5 + int(rng.random() * 4)):           # flower heads, in the leaves' top
+                a = rng.random() * 2 * pi; d = r * .75 * rng.random() ** .5
+                ball(kind, x + d * cos(a), yb + r * (1.25 + .25 * rng.random()) - d * .3, z + d * sin(a), .055 + .04 * rng.random(), 3, .8)
             continue
         ball('box', x, yb + r * .6, z, r, 3, .8)
         ball(kind, x + (rng.random() - .5) * r * .5, yb + r * 1.1, z + (rng.random() - .5) * r * .5, r * .62, 3, .55)
@@ -880,6 +986,11 @@ def facade_openings(F):
                 box('bronze', x, yy, z, la if abs(ux) > .5 else p, h, p if abs(ux) > .5 else la)
             bx(a0 - t / 2, (b0 + b1) / 2, t, b1 - b0 + 2 * t); bx(a1 + t / 2, (b0 + b1) / 2, t, b1 - b0 + 2 * t)
             bx((a0 + a1) / 2, b1 + t / 2, a1 - a0, t); bx((a0 + a1) / 2, b0 - t / 2, a1 - a0, t)
+            if nx > .5:
+                # (v1.7.0) to the lane (east, the morning sun): a screen of vertical oak fins inside the bronze box
+                for a in np.arange(a0 + .09, a1 - .05, .16):
+                    x, yy, z = P(a, (b0 + b1) / 2, -.2)
+                    box('oak', x, yy, z, .18 if abs(ux) < .5 else .045, b1 - b0, .045 if abs(ux) < .5 else .18)
         if kind == 'glass':
             n = max(1, round((a1 - a0) / F['fins']))
             for k in range(1, n):
@@ -919,6 +1030,26 @@ def coursing(F, ys):
                               (x0 + ux * r1 + nx * .006, y + .012, z0 + uz * r1 + nz * .006), (x0 + ux * r0 + nx * .006, y + .012, z0 + uz * r0 + nz * .006)], hint=(nx, 0, nz))
 
 
+def tuft(x, y, z, rng, tall, n=7, mat='grass'):
+    """(v1.7.0) An ornamental grass: a fountain of slim blades arching out from the crown, narrowing to a point."""
+    for k in range(n):
+        a = rng.random() * 2 * pi; lean = .15 + .35 * rng.random(); hgt = tall * (.7 + .3 * rng.random()); w = .018 + .01 * rng.random()
+        d = V3((cos(a), 0, sin(a))); side = V3((-sin(a), 0, cos(a))) * w
+        pts = [V3((x, y, z)) + d * lean * hgt * f * f + V3((0, hgt * (f - .25 * f * f * lean), 0)) for f in (0, .4, .75, 1)]
+        for (p0, p1), w0, w1 in zip(zip(pts, pts[1:]), (1, .8, .5), (.8, .5, 0)):
+            face(mat, [p0 - side * w0, p0 + side * w0, p1 + side * max(w1, .05), p1 - side * max(w1, .05)], hint=tuple(d + V3((0, .3, 0))))
+
+
+def lavender_clump(x, y, z, rng, r):
+    """(v1.7.0) Lavender: a low grey-green mound of blades, a haze of thin stems over it each tipped with a purple spike."""
+    tuft(x, y, z, rng, r * 1.4, 9, 'olivel')
+    for k in range(11):
+        a = rng.random() * 2 * pi; d = r * .8 * rng.random() ** .5; hgt = r * (2.2 + .8 * rng.random())
+        bx, bz = x + d * .3 * cos(a), z + d * .3 * sin(a); tx, tz = x + d * cos(a), z + d * sin(a)
+        tube('olivel', [(bx, y, bz), (tx, y + hgt * .8, tz)], [.004, .003], 3)
+        tube('lavender', [(tx, y + hgt * .78, tz), (tx + .01, y + hgt, tz)], [.012, .006], 4)
+
+
 def planter(x0, z0, x1, z1, rng, h=.55):
     """(v1.6.9) A long stone trough of grasses and lavender at the foot of a wall, lit from within at night."""
     slab('portland', x0, z0, x1, z1, 0, h, bottom=False)
@@ -927,10 +1058,9 @@ def planter(x0, z0, x1, z1, rng, h=.55):
     for k in range(n):
         x = x0 + .15 + (x1 - x0 - .3) * rng.random(); z = z0 + .15 + (z1 - z0 - .3) * rng.random()
         if rng.random() < .3:
-            ball('leaf2', x, h + .12, z, .16, 3, .8); ball('lavender', x, h + .3, z, .12, 3, .9)
+            lavender_clump(x, h - .03, z, rng, .16)
         else:
-            r, tall = .1 + rng.random() * .08, .55 + rng.random() * .45
-            lathe('grass', x, h - .03, z, [(0, 0), (r, .02), (r * .6, tall * .7), (0, tall)], 5)
+            tuft(x, h - .03, z, rng, .55 + rng.random() * .45)
 
 
 def shell():
@@ -1059,9 +1189,13 @@ def pendant(x, z, ytop, drop, r=.22, mat='glow'):
     light((x, ytop - drop - .15, z), 45, .08)
 
 
+HUNG = []   # (v1.7.0) what hangs on a wall (art, screens, mirrors): checked against the walls (audit_hung)
+
+
 def art(x, y, z, w, h, n, out):
     """A canvas on a wall, `out` being the way it faces."""
     ox, oz = out
+    HUNG.append(('art', x, y, z, w, h, out))
     box('black', x - ox * .015, y, z - oz * .015, w + .06 if abs(oz) > .5 else .04, h + .06, .04 if abs(oz) > .5 else w + .06)
     q = [(x - (w / 2) * abs(oz) + ox * .01, y - h / 2, z - (w / 2) * abs(ox) + oz * .01), (x + (w / 2) * abs(oz) + ox * .01, y - h / 2, z + (w / 2) * abs(ox) + oz * .01),
          (x + (w / 2) * abs(oz) + ox * .01, y + h / 2, z + (w / 2) * abs(ox) + oz * .01), (x - (w / 2) * abs(oz) + ox * .01, y + h / 2, z - (w / 2) * abs(ox) + oz * .01)]
@@ -1232,6 +1366,22 @@ def rooms():
     for z in (-21.0, -19.5, -18.0): pendant(2.6, z, 3.6, 1.3, .2)
     slab('walnut', 6.35, -26.7, 6.95, -13.0, 0.0, 3.0); SOLIDS.append([6.65, -19.85, .3, 6.85, 0.0, 3.0])
     for z in np.arange(-26.0, -13.0, .9): box('bronze', 6.33, 1.4, z, .02, .8, .02)
+    # (v1.7.0) the tall wall: door joints, two ovens and a coffee machine in black glass, a lit wine column, a plinth
+    for z in np.arange(-26.25, -13.0, .9): box('black', 6.335, 1.5, z, .012, 2.98, .012)
+    box('black', 6.335, .1, -19.85, .02, .2, 13.6)
+    for y0 in (.95, 1.65):
+        box('black', 6.32, y0 + .3, -15.4, .03, .6, .62); box('steel', 6.31, y0 + .56, -15.4, .03, .025, .5)
+        box('glow', 6.315, y0 + .52, -15.25, .01, .03, .12)
+    box('black', 6.32, 2.55, -15.4, .03, .4, .62); box('glow', 6.315, 2.6, -15.48, .01, .05, .2)
+    box('black', 6.32, 1.15, -13.7, .03, 2.1, .62)
+    for k in range(10):
+        box('glow' if k % 3 else 'cove', 6.315, .3 + k * .2, -13.7, .01, .01, .55)
+        for j in range(4): cyl('nero', 6.24, .22 + k * .2, -13.92 + j * .15, .035, .05, 6)
+    # flowers on the island: white hydrangeas in a stone vase
+    lathe('portland', 2.6, .95, -18.4, [(0, 0), (.09, 0), (.12, .1), (.1, .24), (0, .24)], 14)
+    for k in range(7):
+        a = k * .9; r = .05 + .07 * (k % 3) / 2
+        ball('blossom', 2.6 + r * cos(a), 1.28 + .05 * (k % 2), -18.4 + r * sin(a), .085, 5)
     slab('walnut', -8.6, -26.95, 6.3, -26.35, 0.0, .9); slab('marble', -8.6, -26.98, 6.3, -26.3, .9, .94)
     SOLIDS.append([-1.15, -26.65, 7.45, .35, 0.0, .95])
     slab('steel', -1.0, -26.9, .4, -26.36, .94, .97); box('black', -.3, .98, -26.62, 1.0, .02, .45)
@@ -1251,7 +1401,7 @@ def rooms():
             if srng.random() < .7:
                 lathe('white', x, sy + .04, -26.8, [(0, 0), (.07 + .04 * srng.random(), 0), (.09, .14 + .14 * srng.random()), (.05, .3 * srng.random() + .18), (0, .3)], 10)
         box('glow', -5.0, sy - .02, -26.75, 6.6, .01, .03)
-    olive_pot(-8.2, -13.0, 0.0, np.random.default_rng(12)); SOLIDS.append([-8.2, -13.0, .5, .5, 0.0, 2.5])
+    fig_pot(-8.3, -14.0, 0.0, np.random.default_rng(12)); SOLIDS.append([-8.3, -14.0, .4, .4, 0.0, 2.5])
     lathe('white', 2.6, .95, -19.5, [(0, 0), (.12, 0), (.24, .1), (.25, .13), (0, .06)], 16)
     for k in range(5): ball('paintY', 2.6 + .1 * cos(k * 1.3), 1.06, -19.5 + .1 * sin(k * 1.3), .045, 5)
     # ---- utility: cabinets, a boot bench
@@ -1263,7 +1413,7 @@ def rooms():
     light((-1.0, .5, 14.5), 90, .3, (1, .5, .2))
     slab('walnut', -.3, 12.2, -.05, 16.8, 1.15, 3.6)
     SOLIDS.append([-.28, 14.5, .25, 2.0, 0.0, 1.2])
-    sofa(-3.4, 12.0, 3.0, 1.0, (0, 1), 'linen'); sofa(-3.4, 17.0, 3.0, 1.0, (0, -1), 'linen')
+    sofa(-3.4, 12.0, 3.0, 1.0, (0, 1), 'linen'); sofa(-3.4, 16.6, 3.0, 1.0, (0, -1), 'linen')
     table(-3.4, 14.5, 1.6, 1.0, 0.0, .38, 'marble', 'brass')
     rug(-3.6, 14.5, 5.0, 6.0)
     for z in (13.0, 16.0): chair(-6.6, z, (1, 0), 'velvet')
@@ -1276,31 +1426,31 @@ def rooms():
     face('black', [(px - .75, .95, pz - .1), (px + .65, .95, pz - .1), (px + .65, 1.9, pz + 1.0), (px - .75, 1.9, pz + 1.0)], hint=(0, 1, -1))
     box('white', px, .78, pz - .2, 1.3, .03, .16); box('black', px, .49, pz - .45, .7, .08, .35)
     SOLIDS.append([px, pz + .8, .8, 1.0, 0.0, 1.0])
-    art(-4.5, 2.0, 17.92, 2.6, 1.6, 2, (0, -1))
+    art(-2.3, 2.0, 17.92, 2.6, 1.6, 2, (0, -1))   # (v1.7.0: on the wall, clear of the door to the cinema)
     downlights(-9.0, 5.0, 0.0, 18.0, 3.6)
     # (v1.6.8) warmer: a lit cove round the ceiling, brass picture lights over the art, an arc lamp over the sofas,
     # table lamps, an olive and a fiddle-leaf fig by the glass, a walnut console under the art
     cove(-9.0, 5.0, 0.0, 18.0, 3.6, 70)
-    box('brass', -4.5, 2.95, 17.85, 1.4, .04, .08); box('glow', -4.5, 2.92, 17.8, 1.3, .015, .03); light((-4.5, 2.85, 17.6), 45, .1, (1, .85, .65))
+    box('brass', -2.3, 2.95, 17.85, 1.4, .04, .08); box('glow', -2.3, 2.92, 17.8, 1.3, .015, .03); light((-2.3, 2.85, 17.6), 45, .1, (1, .85, .65))
     tube('brass', [(-1.6, 0.0, 10.4), (-1.6, 2.1, 10.4), (-2.3, 2.55, 11.4), (-3.2, 2.45, 12.6)], .025, 8)
     lathe('brass', -1.6, 0.0, 10.4, [(0, 0), (.22, 0), (.22, .04), (0, .05)], 16)
     lathe('glow', -3.2, 2.1, 12.6, [(0, .3), (.28, .02), (.25, 0), (0, .12)], 16); light((-3.2, 2.0, 12.6), 55, .12, (1, .84, .62))
-    for (lx, lz, ly) in ((-5.4, 11.3, .56), (-3.4, 17.75, .83)):
+    for (lx, lz, ly) in ((-5.4, 11.3, .56), (-1.0, 17.75, .83)):
         if ly < .6: box('walnut', lx, .28, lz, .5, .56, .5); SOLIDS.append([lx, lz, .25, .25, 0.0, .6])
         lathe('white', lx, ly, lz, [(0, 0), (.1, 0), (.14, .2), (.06, .4), (0, .42)], 12)
         lathe('glow', lx, ly + .42, lz, [(.2, 0), (.15, .25), (0, .25)], 14); light((lx, ly + .4, lz), 30, .1, (1, .84, .6))
-    for (px, pz) in ((-8.3, 5.8), (-8.3, 17.3)):
-        olive_pot(px, pz, 0.0, np.random.default_rng(int(abs(px * 13 + pz)))); SOLIDS.append([px, pz, .5, .5, 0.0, 2.5])
-    slab('walnut', -6.2, 17.58, -2.8, 17.9, 0.0, .8); slab('nero', -6.25, 17.55, -2.75, 17.92, .8, .83)
-    lathe('bronze', -5.6, .83, 17.74, [(0, 0), (.1, 0), (.16, .3), (.05, .5), (0, .5)], 12)
-    SOLIDS.append([-4.5, 17.74, 1.7, .18, 0.0, .85])
+    olive_pot(-8.3, 5.8, 0.0, np.random.default_rng(101)); SOLIDS.append([-8.3, 5.8, .5, .5, 0.0, 2.5])
+    fig_pot(-8.3, 17.3, 0.0, np.random.default_rng(102)); SOLIDS.append([-8.3, 17.3, .4, .4, 0.0, 2.5])
+    slab('walnut', -4.0, 17.58, -.6, 17.9, 0.0, .8); slab('nero', -4.05, 17.55, -.55, 17.92, .8, .83)
+    lathe('bronze', -3.4, .83, 17.74, [(0, 0), (.1, 0), (.16, .3), (.05, .5), (0, .5)], 12)
+    SOLIDS.append([-2.3, 17.74, 1.7, .18, 0.0, .85])
     # ---- the study: walnut panelling and books, a partners' desk, leather
-    books(.6, 6.4, 12.92, 0.0, 3.2, -1, rng)
-    SOLIDS.append([3.5, 12.77, 2.9, .17, 0.0, 3.2])
+    books(.6, 4.3, 12.92, 0.0, 3.2, -1, rng)                    # (v1.7.0: stopping short of the door to the lift lobby)
+    SOLIDS.append([2.45, 12.77, 1.85, .17, 0.0, 3.2])
     table(3.6, 8.6, 2.2, 1.0, 0.0, .76, 'walnut', 'brass'); chair(3.6, 9.5, (0, -1), 'leather')
     lamp(4.4, 8.3, .76, .45, .14)
-    sofa(3.6, 6.0, 2.2, .9, (0, 1), 'leather')
-    lathe('walnut', 1.2, 0, 6.2, [(0, 0), (.2, 0), (.04, .5), (.04, .85), (0, .85)], 10); ball('cream', 1.2, 1.1, 6.2, .26, 10)
+    sofa(2.1, 6.1, 2.2, .9, (0, 1), 'leather')                   # (v1.7.0: clear of the door from the hall)
+    lathe('walnut', .5, 0, 6.2, [(0, 0), (.2, 0), (.04, .5), (.04, .85), (0, .85)], 10); ball('cream', .5, 1.1, 6.2, .26, 10)
     downlights(0.0, 5.0, 7.0, 13.0, 3.6, 2.4, 24)
     # ---- the lift lobby (down to the garage): bronze doors, a lit call button, a bench, art
     slab('bronze', 6.88, 14.4, 6.98, 16.6, 0.0, 2.6); slab('portland', 6.86, 14.2, 6.99, 16.8, 2.6, 2.75)
@@ -1437,6 +1587,31 @@ def rooms():
         olive_pot(-8.3, zw[0] + .7 if k < 3 else zw[1] - .7, FFy, np.random.default_rng(31 + k))
         SOLIDS.append([-8.3, round(zw[0] + .7 if k < 3 else zw[1] - .7, 2), .5, .5, FFy, FFy + 2.5])
         cove(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 34)
+        # (v1.7.0) a wall of upholstered panels behind the bed in a walnut frame, brass pendants either side of it, a
+        # wool throw across the foot, and in the middle of the room a sitting area (the big rooms) or a desk (the others)
+        span = min(5.6, zw[1] - zw[0] - 1.4)
+        slab('walnut', 4.9, zc - span / 2 - .06, 4.99, zc + span / 2 + .06, FFy, FFy + 1.86)
+        for j in range(5):
+            pz = zc - span / 2 + span * (j + .5) / 5
+            rbox(heads[k], 4.86, FFy + .93, pz, .08, 1.76, span / 5 - .04, .03)
+        for sd in (-1, 1): pendant(4.55, zc + sd * 1.6, L.CEIL['ff'], L.CEIL['ff'] - FFy - 1.25, .13)
+        rbox('wool' if k % 2 else 'greige', 2.95, FFy + .6, zc, .55, .03, 2.25, .02)
+        big = zw[1] - zw[0] > 7.5
+        if big:
+            rug(-3.2, zc, 3.4, 3.0, FFy, 'greige')
+            sofa(-4.4, zc, 2.4, .95, (1, 0), 'linen', FFy); SOLIDS.append([-4.4, round(zc, 2), .5, 1.2, FFy, FFy + .8])
+            table(-2.6, zc, .9, .9, FFy, .38, 'nero', 'bronze'); SOLIDS.append([-2.6, round(zc, 2), .45, .45, FFy, FFy + .4])
+            lathe('white', -2.6, FFy + .38, zc, [(0, 0), (.09, 0), (.12, .12), (.05, .26), (0, .27)], 12)
+            for j in range(3): rbox('walnut', -2.75 + .06 * j, FFy + .4 + .03 * j, zc + .2, .3, .03, .22, .01)
+        else:
+            dz = zw[0] + .45 if k < 3 else zw[1] - .45                     # a desk against the room's end wall
+            sd = 1 if k < 3 else -1
+            slab('walnut', -4.0, dz - .35, -2.2, dz + .35, FFy + .72, FFy + .76)
+            for xx in (-3.95, -2.25): box('brass', xx, FFy + .36, dz, .03, .72, .6)
+            chair(-3.1, dz + sd * .7, (0, -sd), 'velvet', FFy); SOLIDS.append([-3.1, round(dz + sd * .3, 2), .9, .75, FFy, FFy + .8])
+            lathe('brass', -3.8, FFy + .76, dz, [(0, 0), (.08, 0), (.02, .02), (.02, .4), (0, .4)], 10)
+            lathe('glow', -3.8, FFy + 1.1, dz, [(.12, 0), (.08, .12), (0, .12)], 12); light((-3.8, FFy + 1.05, dz), 18, .08, (1, .84, .6))
+            face('mirror', [(-4.0, FFy + 1.0, dz - sd * .34), (-2.2, FFy + 1.0, dz - sd * .34), (-2.2, FFy + 2.1, dz - sd * .34), (-4.0, FFy + 2.1, dz - sd * .34)], hint=(0, 0, sd))
     # the curtains: pleated linen, gathered at both ends of each tall garden window upstairs
     for z0, z1 in ((-26.6, -17.4), (-16.6, -11.4), (-10.6, -5.4), (5.4, 10.6)):
         for zc0, sgn in ((z0, 1), (z1, -1)):
@@ -1463,8 +1638,24 @@ def rooms():
 # the garage under the lawn: ten bays, oak-slatted walls, lit strips over every bay, the lift up to the house
 def garage():
     Gg = L.GARAGE; x0, z0, x1, z1, fy, cy = Gg['x0'], Gg['z0'], Gg['x1'], Gg['z1'], Gg['floor'], Gg['ceil']
-    floor_grid('concrete', x0, z0, x1, z1, fy, True, 1.0)
-    floor_grid('concrete', x0, z0, x1, z1, cy, False, 1.0)                 # (v1.6.9: pale, not charcoal: the light carries)
+    # (v1.7.0) a dark polished resin floor, each bay a lighter panel; a black ceiling lit by a hexagonal grid of LED
+    # strips (the supercar garage's signature), a turntable ring of light set in the floor of the aisle
+    floor_grid('resin', x0, z0, x1, z1, fy, True, 1.2)
+    floor_grid('charcoal', x0, z0, x1, z1, cy, False, 1.2)
+    a = .95; h3 = math.sqrt(3) * a
+    for i in range(int((x1 - x0) / (1.5 * a)) + 2):
+        for j in range(int((z1 - z0) / h3) + 2):
+            cx, cz = x0 + 5.0 + i * 1.5 * a, z0 + .3 + j * h3 + (h3 / 2 if i % 2 else 0)
+            for e in range(3):
+                t0, t1 = pi / 3 * e, pi / 3 * (e + 1)
+                pa = (cx + a * cos(t0), cz + a * sin(t0)); pb = (cx + a * cos(t1), cz + a * sin(t1))
+                if not all(x0 + 5.0 <= p[0] <= x1 - .3 and z0 + .3 <= p[1] <= z1 - .3 for p in (pa, pb)): continue
+                ex, ez = pb[0] - pa[0], pb[1] - pa[1]; n = math.hypot(ex, ez); wx, wz = -ez / n * .025, ex / n * .025
+                face('lamp', [(pa[0] - wx, cy - .015, pa[1] - wz), (pb[0] - wx, cy - .015, pb[1] - wz), (pb[0] + wx, cy - .015, pb[1] + wz), (pa[0] + wx, cy - .015, pa[1] + wz)], hint=(0, -1, 0))
+    tx, tz = 70.0, 40.0
+    lathe('baypaint', tx, fy, tz, [(2.6, 0), (2.6, .003), (0, .003)], 48)
+    lathe('cove', tx, fy, tz, [(2.72, 0), (2.72, .005), (2.6, .005)], 48)
+    lathe('steel', tx, fy, tz, [(2.8, 0), (2.8, .004), (2.72, .004)], 48)
     d0, d1 = Gg['door']
     for (a, b, c, e, inward, mat) in ((x0, z0, d0, z0, (0, 1), 'slats'), (d1, z0, x1, z0, (0, 1), 'slats'), (x0, z1, x1, z1, (0, -1), 'slats'),
                                      (x0, z0, x0, z1, (1, 0), 'portland'), (x1, z0, x1, z1, (-1, 0), 'portland')):
@@ -1474,14 +1665,13 @@ def garage():
     # bays: white lines, a lit number on the wall, a strip of light above
     for k, (bx, bz, h) in enumerate(L.BAYS):
         north = bz < 40
+        slab('baypaint', bx - 1.62, bz - 2.92, bx + 1.62, bz + 2.92, fy, fy + .002, bottom=False)
         for s in (-1, 1): slab('white', bx + s * 1.7 - .05, bz - 3.0, bx + s * 1.7 + .05, bz + 3.0, fy, fy + .004, bottom=False)
         wz = z0 + .02 if north else z1 - .02
         lettering(str(k + 1), bx, fy + 2.1, wz, .45, 'sign', facing=(0, 1 if north else -1))
-        slab('lamp', bx - .06, bz - 2.4, bx + .06, bz + 2.4, cy - .03, cy)
         light((bx, cy - .3, bz), 70, .3, (1, .95, .88), 'AREA', None)
         slab('rubber', bx - .9, (z0 if north else z1) + (.4 if north else -.6), bx + .9, (z0 if north else z1) + (.6 if north else -.4), fy, fy + .12)
-    for x in np.arange(x0 + 2, x1 - 1, 4.0):
-        slab('lamp', x - .9, 39.45, x + .9, 39.55, cy - .03, cy); light((x, cy - .3, 39.5), 50, .3)
+    for x in np.arange(x0 + 2, x1 - 1, 4.0): light((x, cy - .3, 39.5), 50, .3)
     # wall washers along the slats
     for x in np.arange(x0 + 1.5, x1, 3.4):
         for z, s in ((z0 + .05, 1), (z1 - .05, -1)): box('lamp', x, cy - .08, z + s * .03, 1.4, .03, .04)
@@ -1571,7 +1761,7 @@ def join(lst, name):
     return o
 
 
-FOLIAGE = {'leaf', 'leaf2', 'leaf3', 'yew', 'box', 'lavender', 'rose', 'blossom', 'hydrangea'}
+FOLIAGE = {'leaf', 'leaf2', 'leaf3', 'olivel', 'yew', 'box', 'lavender', 'rose', 'blossom', 'hydrangea'}
 
 
 def tidy(o):
@@ -1588,7 +1778,7 @@ def tidy(o):
     me.update()
 
 
-def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5):
+def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5, skip=()):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = False
     sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 1; sc.cycles.transmission_bounces = 2
@@ -1643,7 +1833,7 @@ def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5):
         allc.append(c)
     scale = 1.0
     if kind != 'ao':
-        lum = np.concatenate([c @ np.array([.3, .59, .11]) for c in allc])
+        lum = np.concatenate([c @ np.array([.3, .59, .11]) for o, c in zip(objs, allc) if o.data.materials[0].name.split('.')[0] not in skip] or [c @ np.array([.3, .59, .11]) for c in allc])
         scale = float(np.percentile(lum, 96.0)) or 1.0
     for o, c in zip(objs, allc):
         if kind != 'ao': c = c / scale; c = c * 1.3 / (1 + .3 * c)               # (a soft shoulder: lamps' hot spots roll off, not clip)
@@ -1685,21 +1875,54 @@ def export(name, objs, compress=False):
     print('wrote', name, flush=True)
 
 
+def audit_hung(walls, ydrop=0.0):
+    """(v1.7.0) Everything hung on a wall must have wall behind all of it: not a doorway, not glass, not thin air."""
+    bad = []
+    for what, x, y, z, w, h, (ox, oz) in HUNG:
+        if (ox, oz) == (0, 0) or w < .3: continue
+        along_x = abs(oz) > .5                      # facing +-z: the wall runs along x
+        a0, a1 = ((x - w / 2, x + w / 2) if along_x else (z - w / 2, z + w / 2))
+        plane = z if along_x else x
+        cover = []
+        for wx0, wz0, wx1, wz1, y0, y1, kind in walls:
+            if kind in ('glass', 'rail', 'pool'): continue
+            if along_x and abs(wz0 - wz1) < 1e-6 and abs(wz0 - plane) < .45:
+                lo, hi = sorted((wx0, wx1))
+            elif not along_x and abs(wx0 - wx1) < 1e-6 and abs(wx0 - plane) < .45:
+                lo, hi = sorted((wz0, wz1))
+            else: continue
+            if y0 - .05 <= y - h / 2 and y + h / 2 <= y1 + .05: cover.append((lo, hi))
+        cur = a0
+        for lo, hi in sorted(cover):
+            if lo <= cur + .02: cur = max(cur, hi)
+        if cur < a1 - .02: bad.append((what, round(x, 2), round(y, 2), round(z, 2), round(w, 2), (ox, oz), round(cur, 2)))
+    for b in bad: print('HUNG OVER AN OPENING', b, flush=True)
+    for d in L.DOORS:                                # and nothing solid standing in a doorway (or just in front of it)
+        dx0, dz0, dx1, dz1, dy0 = d
+        for sx, sz, hx, hz, sy0, sy1 in SOLIDS:
+            if sy1 < dy0 + .05 or sy0 > dy0 + 2.0: continue
+            if (sx - hx, sz - hz, sx + hx, sz + hz) == tuple(L.SAUNA): continue      # (the sauna's own glass door)
+            if sx + hx > dx0 and sx - hx < dx1 and sz + hz > dz0 and sz - hz < dz1:
+                print('IN A DOORWAY', d, (sx, sz, hx, hz), flush=True); bad.append(('door', d))
+    return bad
+
+
 light_scales = {}
 if ONLY in ('', 'grounds'):
-    grounds(); objs = build_objects(); bake(objs, 'ao'); export('grounds', objs, compress=True)
+    CARD['on'] = True; grounds(); CARD['on'] = False; objs = build_objects(); bake(objs, 'ao'); export('grounds', objs, compress=True)
 if ONLY in ('', 'house'):
     shell(); objs = build_objects(); bake(objs, 'ao'); export('house', objs, compress=True)
 if ONLY in ('', 'interior'):
-    interior_shell(); rooms(); objs = build_objects(); light_scales['interior'] = bake(objs, 'light'); export('interior', objs, compress=True)
+    interior_shell(); rooms(); audit_hung(L.W); objs = build_objects(); light_scales['interior'] = bake(objs, 'light'); export('interior', objs, compress=True)
 if ONLY in ('', 'garage'):
-    garage(); objs = build_objects(); light_scales['garage'] = bake(objs, 'light', (.02, .02, .025), .2); export('garage', objs, compress=True)
-est = L.estate(); est['bollards'] = BOLLARDS or None
+    garage(); objs = build_objects(); light_scales['garage'] = bake(objs, 'light', (.02, .02, .025), .2, ('charcoal', 'lamp', 'cove', 'sign', 'glow', 'screen')); export('garage', objs, compress=True)
+est = L.estate(); est['bollards'] = BOLLARDS or None; est['cards'] = CARDS or None
 est['built'] = dict(blender=bpy.app.version_string, samples=SAMPLES, light=light_scales)
 prev = OUT / 'estate.json'
 if prev.exists() and ONLY:                                  # (one model rebuilt: keep the furniture and bollards the others listed)
     old = json.loads(prev.read_text())
     if not BOLLARDS: est['bollards'] = old.get('bollards')
+    if not CARDS: est['cards'] = old.get('cards')
     if ONLY not in ('interior',): est['house']['solids'] = old['house'].get('solids', est['house']['solids'])
 (OUT / 'estate.json').write_text(json.dumps(est, separators=(',', ':')) + '\n')
 print('done')

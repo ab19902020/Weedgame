@@ -92,6 +92,7 @@ TREES += [(x, z, .16, 'birch', 1.0) for x, z in ((122.0, 40.0), (125.0, 44.0), (
 # (x0, z0, x1, z1, y0, y1, kind): kind 'ext' outer wall, 'glass' a glazed wall, 'int' a partition, 'rail' a balustrade.
 # Door openings are left out of the runs. Heights from the ground floor.
 W = []
+DOORS = []
 
 
 def run(x0, z0, x1, z1, y0, y1, kind, gaps=()):
@@ -100,6 +101,8 @@ def run(x0, z0, x1, z1, y0, y1, kind, gaps=()):
     a0, a1 = (x0, x1) if horiz else (z0, z1)
     lo, hi = min(a0, a1), max(a0, a1)
     cur = lo
+    for g0, g1 in gaps:              # (v1.7.0) each doorway, with 0.7 m clear either side of it (model.py audit_hung)
+        DOORS.append((x0 - .7, g0, x0 + .7, g1, y0) if not horiz else (g0, z0 - .7, g1, z0 + .7, y0))
     for g0, g1 in sorted(gaps):
         if g0 > cur: W.append(seg(horiz, cur, g0, x0, z0, y0, y1, kind))
         cur = max(cur, g1)

@@ -29,6 +29,10 @@ const FLEET = [['hyperw16', 0x101214], ['orange_super', null], ['lambo', 0x3f7d2
   ['porsche911', 0x2d4d7a], ['bentley', 0x1d2b22], ['rangerover', 0x22252a], ['gclass', 0x0c0c0d], ['lux_tourer', 0x8a8f96]];
 // lit from within: these glow at night (and a little by day)
 const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign']);
+// (v1.7.0) the leaf cards' tints (halved, as tiles.js's: vegetation.js doubles them): lime, oak, sunlit, yew and cedar,
+// box and shrubs, olive and lavender's grey-green, willow, birch, copper
+const CARD_TINT = [[0.56, 0.72, 0.33], [0.44, 0.64, 0.34], [0.6, 0.76, 0.34], [0.27, 0.5, 0.31], [0.34, 0.58, 0.3],
+  [0.5, 0.6, 0.46], [0.64, 0.8, 0.3], [0.58, 0.74, 0.36], [0.74, 0.38, 0.31]];
 const K = 1.25;   // the baked rooms' brightness (their light's normalised in the bake: model.py)
 // (v1.6.8) the pool: its water moving, the light through it rippling over the mosaic (one clock for both)
 const TIME = uniform(0);
@@ -110,6 +114,34 @@ export class Estate {
     for (const [a, b, c, d] of L.gblocks || []) this.gwalls.push([a, b, c, b], [c, b, c, d], [c, d, a, d], [a, d, a, b]);   // (v1.6.9) the lounge, the tool chests
     this.posts = [...L.trees.map(([x, z, r]) => [x, z, r]), ...(L.bollards || []).map(([x, z]) => [x, z, 0.14]), ...L.piers.map(([x, z]) => [x, z, 0.75]), [L.court.x, L.court.z, L.court.island + 0.3]];
     this.house = new HouseIndoors(this);
+    this.foliage();
+  }
+  // (v1.7.0) the planting's leaves: the map's own leaf-card crowns (vegetation.js, the same geometry and material as
+  // every tree in the county), where model.py listed them (estate.json 'cards'); the trunks and limbs are modelled
+  foliage() {
+    const T = this.G.tiles, C = this.L?.cards;
+    if (this.leafMeshes || !C?.length) return;
+    if (!T?.mats?.crown || !T.crownGeo) return;   // (the tiles not up yet: update() asks again)
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+    const sm = !!this.G.renderer?.shadowMap?.enabled && this.G.budget?.shadow?.trees !== false;
+    this.leafMeshes = [];
+    for (const kind of [0, 1]) {
+      const list = []; for (let i = 0; i < C.length; i++) if (C[i][7] === kind) list.push(C[i]);
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(kind ? T.bushGeo : T.crownGeo, T.mats.crown, list.length);
+      im.name = kind ? 'sonning-shrubs' : 'sonning-crowns';
+      list.forEach(([x, y, z, rx, ry, rz, t], i) => {
+        const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, r = h - Math.floor(h);
+        q.setFromAxisAngle(up, r * 6.283);
+        m.compose(p.set(x, y, z), q, s.set(rx, ry, rz)); im.setMatrixAt(i, m);
+        const c = CARD_TINT[t] || CARD_TINT[1], v = 0.92 + 0.16 * r;
+        im.setColorAt(i, col.setRGB(c[0] * v, c[1] * v, c[2] * v));
+      });
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.castShadow = sm && !kind; im.receiveShadow = sm;
+      im.computeBoundingSphere();
+      this.group.add(im); this.leafMeshes.push(im);
+    }
   }
   // ---------------------------------------------------------------- the ground here: lawn, terraces, ramp, garage
   terrain(lx, lz) {
@@ -290,10 +322,10 @@ export class Estate {
             n = new THREE.MeshBasicNodeMaterial({ name: mn, map: m.map || null, color: m.map ? new THREE.Color(K, K, K) : m.color.clone().multiplyScalar(K), vertexColors: !!o.geometry.attributes.color });
             // (v1.6.8) the light through the water rippling over the pool's tiles (under its top only)
             if (name === 'interior' && (mn === 'mosaic' || mn === 'lane')) n.colorNode = vec4(materialColor.rgb.add(vec3(0.6, 0.85, 1).mul(caustic(TIME).mul(0.55)).mul(step(positionWorld.y, float(this.Y0 - 0.2)))), 1);
-            if (/^(leaf|leaf2|leaf3|grass|yew|box|blossom|rose)$/.test(mn)) n.side = THREE.DoubleSide;
+            if (/^(leaf|leaf2|leaf3|olivel|grass|yew|box|blossom|rose)$/.test(mn)) n.side = THREE.DoubleSide;
           } else {
             n = new THREE.MeshStandardNodeMaterial({ name: mn, map: m.map || null, color: m.color, roughness: m.roughness, metalness: m.metalness, vertexColors: !!o.geometry.attributes.color });
-            if (/^(leaf|leaf2|leaf3|grass|yew|box|blossom|rose|lavender|hydrangea)$/.test(mn)) n.side = THREE.DoubleSide;
+            if (/^(leaf|leaf2|leaf3|olivel|grass|yew|box|blossom|rose|lavender|hydrangea)$/.test(mn)) n.side = THREE.DoubleSide;
           }
           swap.set(m, n);
         }
@@ -378,6 +410,7 @@ export class Estate {
     if (dc < 260) { if (!this.loading.interior) this.load('interior'); if (!this.loading.garage) this.load('garage'); }
     // (v1.6.8) the dog, the goal and the footballs (estateProps.js)
     if (dc < 300) (this.props ||= new EstateProps(G, this)).update(dt);
+    if (!this.leafMeshes && dc < 2400) this.foliage();
     this.group.visible = dc < 2400;
     const inHouse = me.inside === 'sonning';
     if (this.models.interior) this.models.interior.visible = inHouse || dc < 140;

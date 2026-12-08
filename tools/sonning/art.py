@@ -175,7 +175,38 @@ def painting(name, seed):
     save(img, name, 92)
 
 
+def clipped(name, dark, light, seed, n=11000, size=(9, 4)):
+    """(v1.7.0) A clipped hedge or box ball close to: thousands of small overlapping leaves, lit from above, with
+    dark gaps between them (seamless: leaves over an edge are drawn again on the far side)."""
+    from PIL import ImageDraw
+    r = np.random.default_rng(seed)
+    im = Image.new('RGB', (N, N), tuple(int(c * .32) for c in dark)); d = ImageDraw.Draw(im)
+    dark, light = np.array(dark, float), np.array(light, float)
+    for k in range(n):
+        x, y = r.random() * N, r.random() * N; a = r.random() * np.pi; L = size[0] * (.7 + .6 * r.random()); W = size[1] * (.7 + .6 * r.random())
+        t = r.random() ** .8 * (.55 + .45 * k / n)                         # (the later, uppermost leaves catch more light)
+        c = tuple(int(v) for v in np.clip(dark + (light - dark) * t + r.normal(0, 6, 3), 0, 255))
+        ca, sa = np.cos(a), np.sin(a)
+        pts = [(L * ca * u - W * sa * v, L * sa * u + W * ca * v) for u, v in ((-1, 0), (-.3, .9), (.5, .7), (1, 0), (.5, -.7), (-.3, -.9))]
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                if -20 < x + ox < N + 20 and -20 < y + oy < N + 20: d.polygon([(x + ox + px, y + oy + py) for px, py in pts], fill=c)
+    im = im.filter(ImageFilter.GaussianBlur(.5))
+    im.save(OUT / name, quality=88)
+
+
 for i in range(4): painting(f'art{i}.jpg', 40 + i * 7)
+def resin(name):
+    """(v1.7.0) The garage floor: a dark polished resin over concrete, softly clouded, a fine joint at the tile's edge."""
+    g = noise(scale=6, octaves=4, seed=81) * .08 + noise(scale=60, octaves=2, seed=82) * .03
+    img = np.array((44, 46, 50), float)[None, None] / 255 * (.94 + g[..., None])
+    img[:3, :] = img[:, :3] = (.1, .1, .11)
+    save(img, name)
+
+
+resin('resin.jpg')
+clipped('yewleaf.jpg', (14, 36, 18), (58, 96, 44), 71, 14000, (7, 3))
+clipped('boxleaf.jpg', (24, 52, 20), (96, 138, 58), 72, 11000, (9, 5))
 boards('oak.jpg', (120, 84, 52), (196, 156, 108), n_boards=5)
 boards('walnut.jpg', (52, 32, 20), (118, 78, 48), n_boards=3, grain=80)
 stone('portland.jpg', (222, 214, 196))
