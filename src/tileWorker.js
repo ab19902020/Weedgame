@@ -1188,7 +1188,7 @@ function build(header, A, lod) {
   // ---------------- buildings (both LODs)
   out.buildings = buildBuildings(bHeader, bA, lod, hAt, ox, oz, lcAt);
   // ---------------- open water (both LODs): surfaces over the carved beds, and the level grid for swimming
-  if (A.wl && A.wtP && A.wtP.length) { out.water = buildWater(A, hAt); out.wl = new Int16Array(A.wl); }
+  if (A.wl && A.wtP && A.wtP.length) { A.wl = waterOverBed(A.wl, H, lcAt); out.water = buildWater(A, hAt); out.wl = new Int16Array(A.wl); }
   let tileHasRail = false;
   if (NET && NET.rail) {
     const g = NET.rail.grid;
@@ -2241,6 +2241,10 @@ function build(header, A, lod) {
                 if (yi - yo <= 1.0 && fx > 0.5 && fz > 0.5 && fx < TILE - 0.5 && fz < TILE - 0.5 && lcAt(fx, fz) !== 3 && !inPoly(rings, fx, fz)) yo = Math.min(yo, below(fx, fz));
               }
               ok = yi - yo > 1.0;
+              // (v1.7.4) never at the edge of a carriageway at the paving's height: a pavement beside a road on a deck
+              // that another tile draws found only the ground far below past its kerb, and railed the kerb off, a
+              // collision line standing in the road
+              if (ok && (inCarriageway(px + ox, pz + oz, yi, 0.12) || inCarriageway(ox_ + ox, oz_ + oz, yi, 0))) ok = false;
             }
             if (!ok) { runs.push(null); continue; }
             const ex0 = a[0] + (b[0] - a[0]) * t0, ez0 = a[1] + (b[1] - a[1]) * t0, ex1 = a[0] + (b[0] - a[0]) * t1, ez1 = a[1] + (b[1] - a[1]) * t1;
@@ -2275,17 +2279,30 @@ function build(header, A, lod) {
     flush();
     out.rails = new Float32Array(railCol);   // x0 z0 x1 z1 top bottom (tile coordinates), for the audits
   }
+  // (v1.7.4) the last word on a static collision line: whatever built it, no piece of one stands in a carriageway at the
+  // height a car drives there (a line is cut into pieces of 1.5 m or less, and only those clear of every road are kept),
+  // so nothing invisible is left to crash into in the road (roadObstacles.mjs audits the map for it)
+  const clearCol = (x0, z0, x1, z1, y, push) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.5)), c = f => !inCarriageway(x0 + (x1 - x0) * f + ox, z0 + (z1 - z0) * f + oz, y, 0.15, 0.3);
+    let r0 = -1;
+    for (let q = 0; q < n; q++) { const fa = q / n, fb = (q + 1) / n, good = c(fa) && c(fb) && c((fa + fb) / 2); if (good && r0 < 0) r0 = fa; else if (!good && r0 >= 0) { push(r0, fa); r0 = -1; } }
+    if (r0 >= 0) push(r0, 1);
+  };
   if (wallCol.length) {
     const B = out.buildings, col = Array.from(B.col), pts = Array.from(B.colPts);
     for (let k = 0; k < wallCol.length; k += 5) {
       const x0 = wallCol[k], z0 = wallCol[k + 1], x1 = wallCol[k + 2], z1 = wallCol[k + 3], base = Math.min(hAt(x0, z0), hAt(x1, z1));
-      col.push(pts.length / 2, 2, base + wallCol[k + 4], base); pts.push(x0 + ox, z0 + oz, x1 + ox, z1 + oz);
+      clearCol(x0, z0, x1, z1, base, (fa, fb) => { col.push(pts.length / 2, 2, base + wallCol[k + 4], base); pts.push(x0 + (x1 - x0) * fa + ox, z0 + (z1 - z0) * fa + oz, x0 + (x1 - x0) * fb + ox, z0 + (z1 - z0) * fb + oz); });
     }
     B.col = new Float32Array(col); B.colPts = new Float32Array(pts);
   }
   if (railCol.length) {
     const B = out.buildings, col = Array.from(B.col), pts = Array.from(B.colPts);
-    for (let k = 0; k < railCol.length; k += 6) { col.push(pts.length / 2, 2, railCol[k + 4], railCol[k + 5] - 0.3); pts.push(railCol[k] + ox, railCol[k + 1] + oz, railCol[k + 2] + ox, railCol[k + 3] + oz); }
+    for (let k = 0; k < railCol.length; k += 6) {
+      const x0 = railCol[k], z0 = railCol[k + 1], x1 = railCol[k + 2], z1 = railCol[k + 3], top = railCol[k + 4], bot = railCol[k + 5] - 0.3;
+      // (the line's walking level: a parapet's deck or a railing's paving, 1.1 m below its top)
+      clearCol(x0, z0, x1, z1, top - 1.1, (fa, fb) => { col.push(pts.length / 2, 2, top, bot); pts.push(x0 + (x1 - x0) * fa + ox, z0 + (z1 - z0) * fa + oz, x0 + (x1 - x0) * fb + ox, z0 + (z1 - z0) * fb + oz); });
+    }
     B.col = new Float32Array(col); B.colPts = new Float32Array(pts);
   }
   { const a = carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz), b = carveRoundBuildings(tp, tn, tstep, out.buildings, ox, oz); if (a || b) terrainNormals(tp, tnor, tn, STEP * tstep); }
@@ -2666,10 +2683,15 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
       // at grade, a parapet line would stand across the junction's carriageway)
       // (v1.2.2 in pieces of 1.5 m or less: a long span that comes down to a road at one end, or to the ground, used to go
       // without a parapet line for its whole length; now only its pieces at grade do)
+      // (v1.7.4) nor across another road's carriageway: where a road joins at the deck (a junction on a bridge, a slip
+      // that leaves its side, a deck that meets another at an angle) the parapet line of one ran straight across the
+      // other's lanes, a wall in the road (drawn or, where only the collision line stood, invisible). The parapet and
+      // its collision line are built only in the pieces of it clear of every carriageway at its height.
+      const np = Math.max(1, Math.ceil(Math.hypot(xB - xA, zB - zA) / 1.5));
+      const clearAt = f => { const x = xA + (xB - xA) * f, z = zA + (zB - zA) * f, y = y0 + (y1 - y0) * f; return !inCarriageway(x + DECK_O[0], z + DECK_O[1], y, 0.3); };
       if (DECK_COL) {
-        const np = Math.max(1, Math.ceil(Math.hypot(xB - xA, zB - zA) / 1.5));
         let on = false, run0 = 0;
-        const ok = f => { const x = xA + (xB - xA) * f, z = zA + (zB - zA) * f, y = y0 + (y1 - y0) * f; return y - hAt(x, z) > 0.9 && !deckEndInRoad(x, y, z); };
+        const ok = f => { const x = xA + (xB - xA) * f, z = zA + (zB - zA) * f, y = y0 + (y1 - y0) * f; return y - hAt(x, z) > 0.9 && !deckEndInRoad(x, y, z) && clearAt(f); };
         const emit = (fa, fb) => { const ya = y0 + (y1 - y0) * fa, yb = y0 + (y1 - y0) * fb; DECK_COL.push(xA + (xB - xA) * fa, zA + (zB - zA) * fa, xA + (xB - xA) * fb, zA + (zB - zA) * fb, Math.max(ya, yb) + 1.1, Math.min(ya, yb) - 1.2); };
         for (let q = 0; q < np; q++) {
           const fa = q / np, fb = (q + 1) / np, good = ok(fa) && ok(fb) && ok((fa + fb) / 2);
@@ -2679,9 +2701,20 @@ function ribbonDeck(G, S, pts, w, kind, hAt, parapets = true, ends = 3, site = n
       }
       const p0 = e - 0.3, p1 = p0;
       const iA = x0 + left[i][0] * p0 * s, izA = z0 + left[i][1] * p0 * s, iB = x1 + left[i + 1][0] * p1 * s, izB = z1 + left[i + 1][1] * p1 * s;
-      quad(S, [xA, y0, zA], [xB, y1, zB], [xB, y1 + 1.1, zB], [xA, y0 + 1.1, zA], [left[i][0] * s, 0, left[i][1] * s], null, [0]);
-      quad(S, [iA, y0, izA], [iB, y1, izB], [iB, y1 + 1.1, izB], [iA, y0 + 1.1, izA], [-left[i][0] * s, 0, -left[i][1] * s], null, [0]);
-      quad(S, [iA, y0 + 1.1, izA], [iB, y1 + 1.1, izB], [xB, y1 + 1.1, zB], [xA, y0 + 1.1, zA], [0, 1, 0], null, [0]);
+      const piece = (fa, fb) => {
+        const L = (u, v, f) => u + (v - u) * f, ya = L(y0, y1, fa), yb = L(y0, y1, fb);
+        const oA = [L(xA, xB, fa), ya, L(zA, zB, fa)], oB = [L(xA, xB, fb), yb, L(zA, zB, fb)], nA = [L(iA, iB, fa), ya, L(izA, izB, fa)], nB = [L(iA, iB, fb), yb, L(izA, izB, fb)];
+        const up = P => [P[0], P[1] + 1.1, P[2]];
+        quad(S, oA, oB, up(oB), up(oA), [left[i][0] * s, 0, left[i][1] * s], null, [0]);
+        quad(S, nA, nB, up(nB), up(nA), [-left[i][0] * s, 0, -left[i][1] * s], null, [0]);
+        quad(S, up(nA), up(nB), up(oB), up(oA), [0, 1, 0], null, [0]);
+      };
+      let r0 = -1;
+      for (let q = 0; q < np; q++) {
+        const fa = q / np, fb = (q + 1) / np, good = clearAt(fa) && clearAt(fb) && clearAt((fa + fb) / 2);
+        if (good && r0 < 0) r0 = fa; else if (!good && r0 >= 0) { piece(r0, fa); r0 = -1; }
+      }
+      if (r0 >= 0) piece(r0, 1);
     }
     quad(S, [a[0], y0 - 1.2, a[2]], [b[0], y1 - 1.2, b[2]], [c[0], y1 - 1.2, c[2]], [d[0], y0 - 1.2, d[2]], [0, -1, 0], null, [0]);
   }
@@ -3753,6 +3786,57 @@ function posAt(pts, s) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, dz, -dx];
 }
 function sampleY(pts, s) { return posAt(pts, s)[1]; }
+
+// (v1.7.4) The level grid's water never lies buried under its own bed. The pipeline gave some rivers the level of
+// the river they run into (the Kennet through Reading at the Thames's 35.4 m, its bed at 39.5 m), so their water was
+// drawn under the ground: no river to see, swim or take a boat down; others lay a few centimetres over their bed.
+// Every node of the grid in the water (as tiles.js waterLevel finds it: water landcover within 2 m) stands at least
+// MIN_DEPTH over the carved bed there, and a node on the bank beside it is brought up to the raised water beside it,
+// so the surface meets the bank instead of sloping down under it.
+const MIN_DEPTH = 70;   // cm
+// (a node is raised by no more than the middle of the channel beside it needs, the water node within 12 m furthest
+// from the bank: a river buried right across, like the Kennet, comes up; a shallow margin beside a deep channel, the
+// Thames's edges, doesn't, which would stand a hump up in a flat river)
+function waterOverBed(WL0, H, lcAt) {
+  const N = NT * NT, need = new Int32Array(N).fill(-1);
+  let any = false;
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i, v = WL0[k]; if (v === 32767) continue;
+    const x = Math.min(i * STEP, TILE - 1), z = Math.min(j * STEP, TILE - 1);
+    if (![[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => lcAt(Math.max(0, x + a), Math.max(0, z + b)) === 4)) continue;
+    need[k] = Math.max(0, Math.round(H[k] * 100) + MIN_DEPTH - v); if (need[k] > 0) any = true;
+  }
+  if (!any) return WL0;
+  // each water node's distance from the bank (in nodes, through water; the tile's edge isn't a bank)
+  const dist = new Int16Array(N).fill(-1), Q = [];
+  for (let k = 0; k < N; k++) if (need[k] < 0) { dist[k] = 0; Q.push(k); }
+  for (let h = 0; h < Q.length; h++) {
+    const k = Q[h], i = k % NT, j = (k - i) / NT;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= NT || jj >= NT) continue; const q = jj * NT + ii; if (dist[q] < 0) { dist[q] = dist[k] + 1; Q.push(q); } }
+  }
+  const WL = new Int16Array(WL0), raised = new Uint8Array(N);
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (need[k] <= 0) continue;
+    // the channel's middle near it: the water node within 12 m furthest from the bank (the least needy of those)
+    let cd = -1, cn = need[k];
+    for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+      const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= NT || jj >= NT) continue;
+      const q = jj * NT + ii; if (need[q] < 0) continue;
+      const dq = dist[q] < 0 ? 99 : dist[q];
+      if (dq > cd || (dq === cd && need[q] < cn)) { cd = dq; cn = need[q]; }
+    }
+    const m = Math.min(need[k], cn);
+    if (m > 0 && WL[k] + m < 32767) { WL[k] += m; raised[k] = 1; }
+  }
+  const out = new Int16Array(WL);
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (raised[k] || WL[k] === 32767) continue;
+    let m = -32768;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= NT || jj >= NT) continue; const q = jj * NT + ii; if (raised[q] && WL[q] > m) m = WL[q]; }
+    if (m > out[k] && need[k] < 0) out[k] = m;   // (a bank node: up to the raised water beside it)
+  }
+  return out;
+}
 
 // Water surfaces: the pipeline's water polygons (tile-local, padded under the banks) at the water level on the
 // tile's 4 m grid (A.wl, cm, 32767 = none). wDepth = level minus the carved bed, for the water shader.
