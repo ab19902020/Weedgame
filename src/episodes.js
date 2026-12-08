@@ -359,6 +359,8 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     this.t += dt; this.stT += dt;
     for (const k in this.flags) if (k.startsWith('cool_')) this.flags[k] -= dt;
     this.lineStep(dt); this.ringStep();
+    // (the episode's title card: up a few seconds, whatever state it's got to by then)
+    if (this.flags.titleAt != null && this.t - this.flags.titleAt > 4.2) { this.flags.titleAt = null; this.card(null); }
     const fn = this['s_' + this.st]; fn?.call(this, dt, me);
     if (this.st && this.mission) this.checkFail(me, dt);
     if (this.goons) this.goonsStep(dt, me);
@@ -426,7 +428,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       if (this.st !== 'call') return;
       this.phoneOn = false; this.ui().call.classList.remove('on');
       this.cam = null; this.hold = false; this.cinema(false);
-      this.card('title', 'HOLD TIGHT', 'Episode One'); this.flags.titleAt = this.t;
+      this.card('title', 'HOLD TIGHT', 'Find Ollie'); this.flags.titleAt = this.t;
       this.say(['EP1_go_01', 'EP1_go_02'], { gap: 0.5, first: 0.4 });
       this.track();
     });
@@ -446,7 +448,6 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   dot() { return this.car ? { x: this.car.x, z: this.car.z } : this.path ? pathAt(this.path, this.k.d) : null; }
   s_track(dt, me) {
     const G = this.G, P = this.path; if (!P) { this.go('later'); this.laterT = 30; return; }
-    if (this.flags.titleAt != null && this.t - this.flags.titleAt > 4.2) { this.flags.titleAt = null; this.card(null); }
     const from = me.vehicle ? G.brothers.vehicleOf(me) : me, p = pathAt(P, this.k.d), dist = Math.hypot(p.x - from.x, p.z - from.z);
     if (me.vehicle) this.k.started = true;
     this.k.d = Math.min(P.at(-1).d, this.k.d + dotSpeed(dist, this.k.started) * dt);
