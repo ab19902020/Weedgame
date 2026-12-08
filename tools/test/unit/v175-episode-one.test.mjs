@@ -16,7 +16,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('every line of the episode is recorded, with a lip-sync track', () => {
   const m = JSON.parse(read('www/data/vo/ep1.json')), have = new Set(JSON.parse(read('www/audio/ep1/index.json'))), lips = JSON.parse(read('www/audio/ep1/lipsync.json'));
-  assert.ok(m.lines.length >= 60);
+  assert.ok(m.lines.length >= 55);
   for (const l of m.lines) {
     assert.ok(have.has(l.id), l.id + ' recorded');
     assert.ok(fs.statSync(path.join(root, 'www/audio/ep1', l.id + '.mp3')).size > 4000, l.id + ' has audio');

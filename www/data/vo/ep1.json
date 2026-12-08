@@ -253,20 +253,6 @@
    "text": "Lose him. Now."
   },
   {
-   "id": "EP1_goon_03",
-   "voice": "GOON1",
-   "cat": "goon_out",
-   "tag": "gritty, menacing, London accent",
-   "text": "You picked the wrong night, sunshine."
-  },
-  {
-   "id": "EP1_goon_04",
-   "voice": "GOON2",
-   "cat": "goon_out",
-   "tag": "deep, cold, menacing, slow",
-   "text": "Should've stayed home, boy."
-  },
-  {
    "id": "EP1_goon_05",
    "voice": "GOON1",
    "cat": "goon_hit",
@@ -279,20 +265,6 @@
    "cat": "goon_hit",
    "tag": "deep, grunting in pain",
    "text": "Leave it... leave it!"
-  },
-  {
-   "id": "EP1_goon_07",
-   "voice": "GOON1",
-   "cat": "goon_out",
-   "tag": "gritty, sneering, London accent",
-   "text": "Who sent you, eh? Who sent you?"
-  },
-  {
-   "id": "EP1_fight_01",
-   "voice": "CAL",
-   "cat": "fight",
-   "tag": "aggressive, fired up, young London street accent",
-   "text": "Come on then! Both of you!"
   },
   {
    "id": "EP1_fight_02",
@@ -434,13 +406,6 @@
    "cat": "fail",
    "tag": "desperate, angry at himself, young London street accent",
    "text": "No! I've lost them... I've lost them!"
-  },
-  {
-   "id": "EP1_fail_left",
-   "voice": "CAL",
-   "cat": "fail",
-   "tag": "angry, young London street accent",
-   "text": "What am I doing? Ollie needs me!"
   },
   {
    "id": "EP1_hurry_01",

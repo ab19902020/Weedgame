@@ -34,7 +34,6 @@ const T = {
   'trap-real-on-road-v2.mp3': ['Rawetugz – Real On Road (VIP Remix)', -14.0],
   'trap-two-phones-anthem.mp3': ['Two Phones Anthem', -14.0],
   'trap-invincible-rawetugz.mp3': ['Invincible Rawetugz (Remix)', -13.9],
-  'trap-invincible-rawetugz-v2.mp3': ['Invincible Rawetugz (Alt Mix)', -13.9],
   'trap-turn-back-time.mp3': ['Turn Back Time (Remix)', -13.9],
   // Talking History (v0.72): Dr Edmund Hale on Henry VIII, four episodes (tools/audio/fish_vo.py history)
   'history/ep1.mp3': ['Ep. 1 – The Rotting King', -16.9],
@@ -59,7 +58,7 @@ export const STATIONS = [
     'trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
   // (v0.99.4) Shart Berkshire: the feel-good station, Kev and Tash between the songs (www/data/vo/shart_dj.json)
   { id: 'shart', name: 'Shart Berkshire', short: 'SHART', icon: '♥', color: '#ff5c8a', kind: 'MUSIC', tag: 'Turn up the feel-good (and crack a window)', dj: 'shart_dj', djWho: 'Kev & Tash', tracks: songs(['feel-it.mp3', 'under-my-skin.mp3', 'magic.mp3', 'still-holding.mp3', 'dont-tap-glass.mp3', 'the-wolves.mp3', 'red-side.mp3', 'national-anthem.mp3', 'trap-favourite-little-sin.mp3', 'trap-turn-back-time.mp3']) },
-  { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-invincible-rawetugz-v2.mp3', 'trap-turn-back-time.mp3']) },
+  { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
   { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
   { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },

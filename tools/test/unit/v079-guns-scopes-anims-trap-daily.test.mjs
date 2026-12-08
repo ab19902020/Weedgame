@@ -44,11 +44,11 @@ test('v0.79 Character walk animation computes real displacement velocity and can
   assert.ok(rigSrc.includes('R.fidgets?.includes(slot.clip)'), 'riggedPeople.js must cancel idle fidget lock when character moves');
 });
 
-test('v0.79 Trap Daily radio station exists with all 11 new MP3 tracks present in www/radio/', () => {
+test('v0.79 Trap Daily radio station exists with its 10 MP3 tracks present (the duplicate Alt Mix dropped, v1.7.5) in www/radio/', () => {
   const trap = STATIONS.find(s => s.id === 'trap');
   assert.ok(trap, 'STATIONS must include Trap Daily (id: trap)');
   assert.equal(trap.name, 'Trap Daily');
-  assert.equal(trap.tracks.length, 11, `Expected 11 Trap Daily tracks, got ${trap.tracks.length}`);
+  assert.equal(trap.tracks.length, 10, `Expected 10 Trap Daily tracks, got ${trap.tracks.length}`);
   for (const [title, file] of trap.tracks) {
     assert.ok(title.length > 0);
     const full = `www/radio/${file}`;
