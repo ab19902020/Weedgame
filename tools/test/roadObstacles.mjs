@@ -76,10 +76,23 @@ function intrude(x0, z0, x1, z1, y, dist) {
   }
   return best;
 }
+// (--poly) the carriageway as each tile draws it (its road polygons, junction mouths and all): a collider standing
+// more than MARGIN inside one counts, wherever the network's centre lines are
+const POLY = process.argv.includes('--poly');
+const load2 = async f => { const raw = fs.readFileSync(path.join(root, f)); const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength); try { return decode(ab); } catch { return decode(await inflate(ab)); } };
+function roadPolys(A) {
+  const C = A.roadC, R = A.roadR, Pp = A.roadP, out = []; if (!C || !Pp) return out;
+  let ci = 0, ri = 0;
+  for (let pi = 0; pi < Pp.length; pi++) { const poly = []; for (let k = 0; k < Pp[pi]; k++) { const n = R[ri++], ring = []; for (let q = 0; q < n; q++) ring.push([C[(ci + q) * 2] / 10, C[(ci + q) * 2 + 1] / 10]); ci += n; poly.push(ring); } out.push(poly); }
+  return out;
+}
+const pip = (poly, x, z) => { let ins = false; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } return ins; };
+const depthIn = (polys, x, z) => { let best = -1; for (const poly of polys) if (pip(poly, x, z)) { let d = 1e9; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [ax, az] = ring[j], [bx, bz] = ring[i], vx = bx - ax, vz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1))); d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t)); } best = Math.max(best, d); } return best; };
 const man = JSON.parse(fs.readFileSync(path.join(root, 'www/world/manifest.json'), 'utf8'));
 let keys = arg('tiles') ? arg('tiles').split(',') : man.tiles.map(t => typeof t === 'string' ? t : t.key || (t.i + '_' + t.j));
 const part = arg('part'); if (part) { const [i, n] = part.split('/').map(Number); keys = keys.filter((_, k) => k % n === i); }
 const T = { tiles: 0, wall: 0, building: 0, brk: 0, lamp: 0, tree: 0 }, hits = [];
+
 const BRK = { 1: 'pole', 2: 'wheelie bin', 3: 'bin/stand', 4: 'bench', 5: 'pillar box/bollard', 7: 'hedge', 8: 'fence', 9: 'low wall', 10: 'shrub' };
 const note = (kind, what, key, b, extra) => { T[kind]++; hits.push({ kind, what, tile: key, edge: b.e, road: net.roadName(b.e), cls: net.classes[net.cls[b.e]], inside: +b.inside.toFixed(2), hw: +b.hw.toFixed(2), roadY: +b.ry.toFixed(2), bridge: !!(net.flags[b.e] & F_BRIDGE), x: Math.round(b.x), z: Math.round(b.z), ...extra }); };
 for (const key of keys) {
@@ -88,6 +101,32 @@ for (const key of keys) {
   const out = results[0]; if (!out || out.error) { if (out?.error) console.log('error', key, out.error.slice(0, 160)); continue; }
   T.tiles++;
   const ox = out.ox, oz = out.oz, B = out.buildings;
+  if (POLY) {
+    const polys = roadPolys((await load2('www/world/tiles/' + key + '.bin')).arrays);
+    const Hh = out.heights, hAt = (x, z) => { const gx = Math.max(0, Math.min(63.999, (x - ox) / 4)), gz = Math.max(0, Math.min(63.999, (z - oz) / 4)), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j; return Hh[j * 65 + i] * (1 - u) * (1 - v) + Hh[j * 65 + i + 1] * u * (1 - v) + Hh[(j + 1) * 65 + i] * (1 - u) * v + Hh[(j + 1) * 65 + i + 1] * u * v; };
+    // (only where a car on the drawn road there would meet it: carPhysics gathers a collider unless the car's above its
+    // top - 0.35 or its base is over the car + 1.6)
+    let TOP = 1e9, BASE = -1e9;
+    const deepest = pts => { let m = -1, at = null; for (const [x, z, r] of pts) { const y = hAt(x, z); if (y > TOP - 0.35 || BASE > y + 1.6) continue; const d = depthIn(polys, x - ox, z - oz) - r; if (d > m) { m = d; at = [x, z]; } } return [m, at]; };
+    const seg = (ax, az, bx, bz, r) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5)), L = []; for (let q = 0; q <= n; q++) L.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n, r]); return L; };
+    const hitP = (what, pts, extra = {}) => { const [d, at] = deepest(pts); if (d > MARGIN) { T.poly = (T.poly || 0) + 1; hits.push({ kind: 'poly', what, tile: key, inside: +d.toFixed(2), x: Math.round(at[0]), z: Math.round(at[1]), ...extra }); } };
+    if (B?.col) for (let k = 0; k < B.col.length; k += 4) {
+      const st = B.col[k] * 2, n = B.col[k + 1], top = B.col[k + 2], base = B.col[k + 3], C = B.colPts; if (top - base < 0.2) continue;
+      TOP = top; BASE = base;
+      if (n === 2) { const R = out.rails || [], isRail = (() => { for (let q = 0; q < R.length; q += 6) if (Math.abs(R[q] + ox - C[st]) < 0.01 && Math.abs(R[q + 1] + oz - C[st + 1]) < 0.01) return true; return false; })(); hitP((isRail ? 'rail' : 'wall') + ' h' + (top - base).toFixed(1), seg(C[st], C[st + 1], C[st + 2], C[st + 3], 0.1)); }
+      else { const pts = []; for (let q = 0; q < n; q++) { const a = st + q * 2, b = st + ((q + 1) % n) * 2; pts.push(...seg(C[a], C[a + 1], C[b], C[b + 1], 0)); } hitP('building n' + n, pts); }
+    }
+    TOP = 1e9; BASE = -1e9;
+    const brk = out.brk || [];
+    for (let i = 0; i < brk.length; i += BR) {
+      const kind = brk[i];
+      if (kind === 4 || (kind >= 7 && kind <= 9)) hitP('brk ' + (BRK[kind] || kind), seg(brk[i + 3] + ox, brk[i + 4] + oz, brk[i + 5] + ox, brk[i + 6] + oz, 0.1));
+      else hitP('brk ' + (BRK[kind] || kind), [[brk[i + 3] + ox, brk[i + 4] + oz, brk[i + 7]]]);
+    }
+    const lp = out.lamps || []; for (let k = 0; k < lp.length; k += 4) hitP('lamp', [[lp[k] + ox, lp[k + 2] + oz, 0.11]]);
+    const tr = out.trees || []; for (let k = 0; k < tr.length; k += 4) hitP('tree', [[tr[k] + ox, tr[k + 2] + oz, 0.15]]);
+    continue;
+  }
   // static colliders (world coordinates): [start, n, top, base] into colPts
   if (B?.col) for (let k = 0; k < B.col.length; k += 4) {
     const st = B.col[k] * 2, n = B.col[k + 1], top = B.col[k + 2], base = B.col[k + 3], C = B.colPts;

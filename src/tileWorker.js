@@ -2960,6 +2960,22 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const inNeighbour = (bi, x, z) => (neighbours.get(cellKey(x, z)) || []).some(other =>
     other !== bi && insideRing(footprints[other][0], x, z) &&
     !footprints[other].some((ring, k) => k > 0 && insideRing(ring, x, z)));
+  // (v1.7.5) a drivable road that runs into or through a footprint (an arch, a passage under a building, a lane the
+  // map draws against a wall) is not blocked by it: such a footprint's solid collision is hollowed (its top dropped
+  // far under the ground, so nothing gathers it as a block) and its outline is laid down as wall lines instead, cut into
+  // pieces of 1.5 m or less with every piece in a carriageway left out, so a car drives through where the road goes
+  // and still meets every other wall (the walls are added after the footprints so col/colLow/colMeta stay aligned)
+  const passWalls = [];
+  // (at the footprint's base or up to about 5 m above or below it: a sloping street meets a seated plinth off level)
+  const roadIn = (x, z, y) => inCarriageway(x + ox, z + oz, y, 0.15, 0.3) || inCarriageway(x + ox, z + oz, y - 2.4, 0.15, 0.3) || inCarriageway(x + ox, z + oz, y + 2.4, 0.15, 0.3);
+  const passage = (ring, y) => {
+    for (let q = 0; q < ring.length; q++) {
+      const [ax, az] = ring[q], [bx, bz] = ring[(q + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+      for (let k = 0; k <= n; k++) if (roadIn(ax + (bx - ax) * k / n, az + (bz - az) * k / n, y)) return true;
+    }
+    return false;
+  };
+  const hollow = (ring, top, base) => { passWalls.push(ring, top, base); return -9999; };
   for (let bi = 0; bi < P.length; bi++) {
     const m = M.subarray(bi * NM, bi * NM + NM), firstAttribute = B.x.length;
     let base = m[0] + hmin, low = m[1] + hmin - 0.6;
@@ -3007,7 +3023,8 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     const handName = casino ? 'Kiln & Crown Casino' : HAND_BUILT.test(bname) ? bname : HAND_BY_INDEX[header.ix + '_' + header.iz + ':' + bi];
     if (m[14] > 0.5 || handName) { // hand-authored landmark: hand the footprint over, keep collision
       landmarks.push({ name: handName || header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
-      col.push(colPts.length / 2, outer.length, header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4, base);
+      const lmTop = header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4;
+      col.push(colPts.length / 2, outer.length, lmTop > base && passage(outer, base) ? hollow(outer, lmTop, base) : lmTop, base);
       colLow.push(low); colMeta.push(0, 0, 0, 0, 0, 0, 0, -1, 0);
       for (const [x, z] of outer) colPts.push(x + ox, z + oz);
       continue;
@@ -3195,7 +3212,8 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     // Keep the same material on the gables, roof and added geometry. Walls already carry party-wall flags.
     for(let i=firstAttribute+3;i<B.x.length;i+=4) if(B.x[i]<32) B.x[i]+=style.code*32;
     // collision ring (world coords)
-    col.push(colPts.length / 2, outer.length, base + wallH + (roof ? rh : 0), base);
+    const bTop = base + wallH + (roof ? rh : 0);
+    col.push(colPts.length / 2, outer.length, passage(outer, base) ? hollow(outer, bTop, base) : bTop, base);
     colLow.push(low);
     // (for a crash through the wall, buildingDamage.js: what the building is, and where its front door is)
     if (frontInfo) {
@@ -3204,6 +3222,17 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       colMeta.push(clsCode, floorH, dx + ox, dz + oz, nx, nz, seed, front, wallH);
     } else colMeta.push(clsCode, floorH, 0, 0, 0, 0, seed, front, wallH);
     for (const [x, z] of outer) colPts.push(x + ox, z + oz);
+  }
+  for (let w = 0; w < passWalls.length; w += 3) {
+    const ring = passWalls[w], top = passWalls[w + 1], base = passWalls[w + 2];
+    for (let q = 0; q < ring.length; q++) {
+      const [x0, z0] = ring[q], [x1, z1] = ring[(q + 1) % ring.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.5)), c = f => !roadIn(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, base);
+      const push = (fa, fb) => { col.push(colPts.length / 2, 2, top, base); colPts.push(x0 + (x1 - x0) * fa + ox, z0 + (z1 - z0) * fa + oz, x0 + (x1 - x0) * fb + ox, z0 + (z1 - z0) * fb + oz); };
+      let r0 = -1;
+      for (let k = 0; k < n; k++) { const fa = k / n, fb = (k + 1) / n, good = c(fa) && c(fb) && c((fa + fb) / 2); if (good && r0 < 0) r0 = fa; else if (!good && r0 >= 0) { push(r0, fa); r0 = -1; } }
+      if (r0 >= 0) push(r0, 1);
+    }
   }
   const g = B.pack();
   g.col = new Float32Array(col); g.colLow = new Float32Array(colLow); g.colMeta = new Float32Array(colMeta); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.rearFences = rearFences; g.planters = planters; g.fascias = fascias;
