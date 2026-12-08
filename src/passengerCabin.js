@@ -4,7 +4,10 @@ import {TransitSign} from './transitSign.js';
 import * as T from 'three/webgpu';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 const cache=new Map(), material=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,emissive:0x272a2a});
+// (v1.7.5) a bus's glass tinted dark and glossy, as a real one's is from the street: at 11% and pale it read as a glass box
+// with the seats floating in it (the train's stays lighter: it's seen from the platform, lit inside)
 const glass=new T.MeshStandardMaterial({color:0xc3e4ec,transparent:true,opacity:.11,depthWrite:false,side:T.DoubleSide});
+const busGlass=new T.MeshStandardMaterial({color:0x1b262c,transparent:true,opacity:.62,roughness:.06,metalness:.35,depthWrite:false,side:T.DoubleSide});
 function layout(type){
   if(cache.has(type))return cache.get(type);
   const rail=type==='rail',double=type==='bus',L=rail?18:double?10.6:11.2,W=rail?2.7:2.5,H=rail?3.55:double?4.3:3.05,floor=rail?.72:.40;
@@ -17,6 +20,7 @@ function layout(type){
   }
   box(0,floor-.12,0,L,.24,W,0x41494b);
   box(0,H-.08,0,L,.16,W,0xd2d0bb);
+  if(!rail)box(0,H+.012,0,L-.04,.03,W-.04,0xffffff,paint);   // ((v1.7.5) a bus's roof skin in its livery; the ceiling inside stays light)
   const levels=double?[floor,2.37]:[floor];
   for(const base of levels){
     const top=double&&base===floor?2.37:H;
@@ -35,7 +39,7 @@ function layout(type){
         box((a+b)/2,base+.64,z+side*.052,b-a,.056,.018,rail?0xc7d1cf:0xddd4b3);
         if(base===floor)box((a+b)/2,base+.075,z+side*.054,b-a,.082,.025,0x444e54);
       }
-      box(0,top-.18,z,L,.25,.09,0xe8e4d4);
+      box(0,top-.18,z,L,.25,.09,rail?0xe8e4d4:0xffffff,rail?parts:paint);   // ((v1.7.5) the band over the windows: a bus's in its livery)
       for(const [a,b] of spans)box((a+b)/2,(top+base+.50)/2,z,b-a-.06,top-base-.94,.025,0xffffff,panes);
       // Window sills stop at the doorway. The contrasting threshold meets the saloon floor.
       for(const [a,b] of spans)box((a+b)/2,base+.745,z-side*.06,b-a,.04,.085,0x67767b);
@@ -61,7 +65,7 @@ function layout(type){
       for(let x=-L/2+1;x<L/2;x+=3.1)box(x,(base+top)/2,side*.45,.035,top-base,.035,rail?0x9caeae:0xf1b844);
     }
     for(const end of [-1,1]){
-      box(end*(L/2-.04),base+.41,0,.09,.82,W,rail?0xe1ad41:0x586268);
+      box(end*(L/2-.04),base+.41,0,.09,.82,W,rail?0xe1ad41:0xffffff,rail?parts:paint);
       box(end*(L/2-.04),(top+base+.62)/2,0,.025,top-base-.92,W-.14,0xffffff,panes);
     }
     for(let x=-L/2+1.2;x<L/2-.8;x+=2.4){
@@ -113,8 +117,8 @@ const doorPanel=mergeGeometries([
 ]);
 export class PassengerCabin extends T.Group {
   constructor(type,colour){
-    super();this.typeName=type;this.seated=[];this.layout=layout(type);this.paint=new T.MeshStandardMaterial({color:colour});
-    this.add(new T.Mesh(this.layout.body,material),new T.Mesh(this.layout.stripe,this.paint),new T.Mesh(this.layout.windows,glass));
+    super();this.typeName=type;this.seated=[];this.layout=layout(type);this.paint=new T.MeshStandardMaterial({color:colour,roughness:.32,metalness:.1});
+    this.add(new T.Mesh(this.layout.body,material),new T.Mesh(this.layout.stripe,this.paint),new T.Mesh(this.layout.windows,type==='rail'?glass:busGlass));
     this.riders = createCrowdBatch(24,1);
     // Instances are placed in the vertex shader, so use the cabin dimensions for culling.
     this.riders.geo.boundingSphere = new T.Sphere(new T.Vector3(0,this.layout.H/2,0),

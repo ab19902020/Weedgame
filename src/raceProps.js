@@ -1,10 +1,9 @@
 // The race furniture (racing.js, raceFx.js), done the way the big open-world racers do it: virtual flags, not boxes.
-//   checkpoint   two tall holographic feather flags, one each side of the road, facing you and rippling in the wind,
-//                chevrons running up the cloth, a bright hem and a light strip across the road between them;
-//                cyan for the next one, fainter for the one after
+//   checkpoint   (v1.7.5) a solid arch of light over the road, its number above it and a light strip across the road;
+//                cyan for the next one, a thinner violet one for the one after; going through it the arch flashes
+//                white and swells away from you, with a ring on the road (GateBurst)
 //   start/finish chequered feather flags, a waving holographic banner over the road (START, FINISH, START · FINISH)
-//                and a chequered strip painted across the tarmac; at a start you're not racing yet, a column of
-//                light you can see from across town
+//                and a chequered strip painted across the tarmac
 //   on screen    a flag waved across the screen: green at the lights, chequered at the finish
 // All the cloth moves in the vertex shader (travelling waves out along it, more at the free edge), so a gate is a few
 // meshes and three shared materials.
@@ -25,13 +24,10 @@ function geos() {
   const strip = new THREE.PlaneGeometry(1, 1); strip.rotateX(-Math.PI / 2);
   const pole = new THREE.CylinderGeometry(0.045, 0.06, 1, 8); pole.translate(0, 0.5, 0);
   const base = new THREE.CylinderGeometry(0.32, 0.4, 0.14, 16); base.translate(0, 0.07, 0);
-  const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2);
-  const beam = new THREE.CylinderGeometry(0.55, 0.85, 1, 20, 1, true); beam.translate(0, 0.5, 0);
   const ring = new THREE.PlaneGeometry(1, 1); ring.rotateX(-Math.PI / 2);
   // unit-radius arch geometries shared across every gate (scaled by road half-width in RaceGate.set, zero mid-race mesh rebuilds)
-  const archCore = new THREE.TorusGeometry(1, 0.085, 10, 48, Math.PI); archCore.rotateY(Math.PI / 2);
-  const archLight = new THREE.TorusGeometry(1, 0.05, 8, 48, Math.PI); archLight.rotateY(Math.PI / 2);
-  return (GEO = { flag, banner, strip, pole, base, pool, beam, ring, archCore, archLight });
+  const arch = new THREE.TorusGeometry(1, 0.085, 8, 40, Math.PI); arch.rotateY(Math.PI / 2);
+  return (GEO = { flag, banner, strip, pole, base, ring, arch });
 }
 // the ripple, and how the folds catch the light
 const ripple = (amp = 1) => {
@@ -82,9 +78,6 @@ export function materials() {
     return m;
   };
   const pole = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(1.6, 1.9, 2.1), fog: false });
-  const pool = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  pool.polygonOffset = true; pool.polygonOffsetFactor = -6; pool.polygonOffsetUnits = -6;
-  { const r = uv().sub(0.5).length().mul(2); pool.colorNode = vec3(0.25, 0.8, 1.2); pool.opacityNode = pow(clamp(float(1).sub(r), 0, 1), float(2.2)).mul(0.55); }
   const base = new THREE.MeshStandardNodeMaterial({ color: 0x1b1e22, roughness: 0.5, metalness: 0.5 });
   // the light strip across the road: a glowing band with chevrons sliding through it the way you're going
   const strip = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
@@ -98,16 +91,14 @@ export function materials() {
     const ends = smoothstep(0, 0.16, v).mul(float(1).sub(smoothstep(0.84, 1, v)));
     strip.colorNode = vec3(0.4, 1.4, 2.0).mul(chev.mul(0.7).add(0.45));
     strip.opacityNode = across.mul(chev.mul(0.55).add(0.22)).mul(ends); }
-  // a beacon of light rising from each pole: brightest at the foot, energy bands climbing it
-  const beam = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-  { const v = uv().y, t = U.t, bands = smoothstep(0.55, 1, fract(v.mul(5).sub(t.mul(0.9)))).mul(0.6).add(0.4);
-    beam.colorNode = vec3(0.3, 0.95, 1.35); beam.opacityNode = pow(float(1).sub(v), float(1.8)).mul(bands).mul(0.5); }
   // the arch over the road: a tube of light with pulses chasing up one side and down the other
-  const arch = (col, k) => { const m = new THREE.MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const u = uv().x, run = fract(u.mul(14).sub(U.t.mul(1.3))), pulse = smoothstep(0.0, 0.2, run).mul(float(1).sub(smoothstep(0.35, 0.6, run))).mul(0.8).add(0.35);
-    m.colorNode = vec3(...col).mul(pulse).mul(k); m.opacityNode = float(1); return m; };
-  const archCore = new THREE.MeshStandardNodeMaterial({ color: 0x1a1e24, roughness: 0.4, metalness: 0.7 });
-  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, pool, beam, archNext: arch([0.3, 1.0, 1.35], 4.2), archAfter: arch([0.9, 0.35, 1.0], 2.0), archFin: arch([1.4, 1.1, 0.45], 4.0), archCore });
+  // ((v1.7.5) the arch over the road: one solid tube of light, opaque, so it costs one cheap draw and no overdraw;
+  // bright enough to bloom, with pulses chasing up one side and down the other; it reads from down the road)
+  const arch = (col, k) => { const m = new THREE.MeshBasicNodeMaterial({ fog: false });
+    const u = uv().x, v = uv().y, run = fract(u.mul(10).sub(U.t.mul(1.4))), pulse = smoothstep(0.0, 0.2, run).mul(float(1).sub(smoothstep(0.35, 0.6, run))).mul(0.7).add(0.55);
+    const lip = float(0.75).add(abs(v.sub(0.5)).mul(0.5));   // (a little lighter round the tube's edges, so it isn't flat)
+    m.colorNode = vec3(...col).mul(pulse).mul(lip).mul(k); return m; };
+  return (MATS = { bright: holo(1), dim: holo(0.45), chequer: chequer(), pole, base, strip, archNext: arch([0.05, 0.72, 1.25], 1.15), archAfter: arch([0.7, 0.2, 0.95], 0.75), archFin: arch([1.3, 0.8, 0.1], 1.15) });
 }
 // the chequered strip on the tarmac: its own material per gate (squares stay square whatever the road's width)
 function chequerStrip(width) {
@@ -147,8 +138,11 @@ const NUMS = new Map();
 function numTex(n) {
   if (NUMS.has(n)) return NUMS.get(n);
   const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
-  g.font = 'italic 900 80px system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 10; g.strokeStyle = 'rgba(0,20,30,0.9)'; g.strokeText(String(n), 64, 68); g.fillStyle = '#ffffff'; g.fillText(String(n), 64, 68);
+  // ((v1.7.5) on a cyan disc with a white rim, the way the sat nav shows it: a white number alone was lost on the sky)
+  g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+  g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.fillStyle = '#0a9fd8'; g.fill();
+  g.font = 'italic 900 72px system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,30,50,0.85)'; g.strokeText(String(n), 64, 68); g.fillStyle = '#ffffff'; g.fillText(String(n), 64, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; NUMS.set(n, t); return t;
 }
 // Pre-build checkpoint number textures and banner texture during race setup so zero canvases are allocated mid-race
@@ -164,15 +158,16 @@ export class RaceGate {
     this.flags = [-1, 1].map(s => { const f = new THREE.Mesh(G.flag, M.bright); f.renderOrder = 4; f.userData.s = s; this.group.add(f); return f; });
     this.poles = [-1, 1].map(() => { const p = new THREE.Mesh(G.pole, M.pole); this.group.add(p); return p; });
     this.bases = [-1, 1].map(() => { const b = new THREE.Mesh(G.base, M.base); this.group.add(b); return b; });
-    this.pools = [-1, 1].map(() => { const p = new THREE.Mesh(G.pool, M.pool); p.scale.set(4.5, 1, 4.5); p.renderOrder = 3; this.group.add(p); return p; });
-    this.beams = [-1, 1].map(() => { const b = new THREE.Mesh(G.beam, M.beam); b.renderOrder = 4; this.group.add(b); return b; });
-    // the arch: pre-allocated shared unit-radius geometries scaled by road width (zero geometry allocation mid-race)
-    this.arch = new THREE.Group(); this.group.add(this.arch);
-    const core = new THREE.Mesh(G.archCore, M.archCore); core.renderOrder = 5; this.arch.add(core);
-    this.archLights = [0.085, -0.085].map(x => { const o = new THREE.Mesh(G.archLight, M.archNext); o.position.x = x; o.renderOrder = 5; this.arch.add(o); return o; });
+    // ((v1.7.5) a checkpoint is now an arch of light, a number over it and a strip across the road: no feather flags,
+    // pools of light or beams any more (all see-through, layered over each other, and dear on a phone mid-race); the
+    // flags stay for a start or a finish, where they're chequered and you're meant to stop and look)
+    this.arch = new THREE.Mesh(G.arch, M.archNext); this.group.add(this.arch);
+    // (never culled: a handful of vertices, and it means the shaders are built on the grid while the gates are still
+    // behind the camera, not the moment the lights go green)
     this.num = new THREE.Sprite(new THREE.SpriteMaterial({ map: numTex(1), transparent: true, depthWrite: false, fog: false })); this.num.renderOrder = 6; this.group.add(this.num);
     this.strip = new THREE.Mesh(G.strip, M.strip); this.strip.renderOrder = 3; this.group.add(this.strip);
     this.chqMat = chequerStrip(10);
+    this.arch.frustumCulled = this.num.frustumCulled = this.strip.frustumCulled = false;
     this.banner = null;
     if (defaultBanner) {
       this.banner = new THREE.Mesh(G.banner, bannerMaterial(defaultBanner));
@@ -194,24 +189,21 @@ export class RaceGate {
       f.position.set(0, 0.25, s * w / 2); f.scale.set(1, h, s * FLAG_W * k);
       this.poles[j].position.set(0, 0, s * w / 2); this.poles[j].scale.set(k, h + 0.5, k);
       this.bases[j].position.set(0, 0, s * w / 2);
-      this.pools[j].position.set(0, 0.16, s * w / 2); this.pools[j].visible = !chq;
-      this.beams[j].position.set(0, 0, s * w / 2); this.beams[j].scale.set(0.45, kind === 'start' ? 0.001 : 9 + h, 0.45);   // (v0.56: a slim beam of light, not a glowing column)
-      this.beams[j].visible = kind !== 'start' && kind !== 'after';
+      f.visible = this.poles[j].visible = this.bases[j].visible = chq;
     });
     // the strip across the road: light for a checkpoint, chequers for a start or finish
     if (chq) {
       this.chqMat.userData.W.value = w; this.strip.material = this.chqMat; this.strip.scale.set(1.8, 1, w); this.strip.position.set(0, 0.14, 0);
-    } else { this.strip.material = M.strip; this.strip.scale.set(kind === 'after' ? 0.9 : 1.6, 1, w); this.strip.position.set(0, 0.15, 0); }
+    } else { this.strip.material = M.strip; this.strip.scale.set(kind === 'after' ? 0.9 : 2.4, 1, w); this.strip.position.set(0, 0.15, 0); }
     this.strip.visible = kind !== 'after';
     // the arch: scaled smoothly from shared unit geometry (zero mid-race geometry rebuilds)
     const showArch = kind === 'next' || kind === 'after' || kind === 'finish';
     this.arch.visible = showArch; this.num.visible = showArch && kind !== 'finish';
     if (showArch) {
       const r = w / 2;
-      const lm = kind === 'finish' ? M.archFin : kind === 'after' ? M.archAfter : M.archNext;
-      for (const l of this.archLights) l.material = lm;
-      this.arch.position.y = 0.15; this.arch.scale.set(r, r * (kind === 'after' ? 0.9 : 1), r);
-      this.num.position.set(0, r + 1.6, 0); this.num.scale.setScalar(kind === 'after' ? 1.6 : 2.2); this.num.material.opacity = kind === 'after' ? 0.6 : 1;
+      this.arch.material = kind === 'finish' ? M.archFin : kind === 'after' ? M.archAfter : M.archNext;
+      this.arch.position.y = 0.05; this.arch.scale.set(r, r * (kind === 'after' ? 0.9 : 1), r);
+      this.num.position.set(0, r * (kind === 'after' ? 0.9 : 1) + 1.9 * k, 0); this.num.scale.setScalar((kind === 'after' ? 2.2 : 3.6) * k); this.num.material.opacity = kind === 'after' ? 0.6 : 1;
     }
     // the banner over the road
     if (chq && words) {
@@ -238,10 +230,28 @@ export class GateBurst {
     const edge = smoothstep(a.sub(0.07), a, r).mul(float(1).sub(smoothstep(a, a.add(0.04), r)));
     m.colorNode = this.col; m.opacityNode = edge.mul(float(1).sub(a)).mul(1.4).mul(float(1).sub(smoothstep(0.98, 1.0, r)));   // (a ring of light only: the old faint fill read as a disc over the road)
     this.mesh = new THREE.Mesh(geos().ring, m); this.mesh.renderOrder = 6; this.mesh.visible = false; scene.add(this.mesh);
-    this.t = 1;
+    // ((v1.7.5) the arch you just went through: it flashes white and swells up and away as it fades, so you know you got
+    // it without looking anywhere but the road; only drawn for the half second after a pass)
+    // (blended, not added: added light all but vanishes against a bright sky)
+    const am = this.archMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+    const ag = this.age;
+    am.colorNode = mix(vec3(2.2, 2.4, 2.6), this.col.mul(1.3), smoothstep(0.05, 0.5, ag));
+    am.opacityNode = pow(float(1).sub(ag), float(1.3)).mul(0.95);
+    this.arch = new THREE.Mesh(geos().arch, am); this.arch.renderOrder = 6; this.arch.visible = false; scene.add(this.arch);
+    this.mesh.frustumCulled = this.arch.frustumCulled = false;   // (only up for half a second; and warmed on the grid at the car, off screen)
+    this.t = 1; this._r = 1;
   }
-  fire(x, y, z, size, gold) { this.mesh.position.set(x, y + 0.2, z); this.mesh.scale.set(size, 1, size); this.t = 0; this.mesh.visible = true; this.col.value.setRGB(...(gold ? [1.6, 1.15, 0.3] : [0.3, 1.1, 1.6])); }
-  update(dt) { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / 0.65); this.age.value = this.t; if (this.t >= 1) this.mesh.visible = false; }
+  fire(x, y, z, size, gold, hd = null, r = 0) {
+    this.mesh.position.set(x, y + 0.2, z); this.mesh.scale.set(size, 1, size); this.t = 0; this.mesh.visible = true; this.col.value.setRGB(...(gold ? [1.6, 1.15, 0.3] : [0.3, 1.1, 1.6]));
+    this.arch.visible = hd != null && r > 0;
+    if (this.arch.visible) { this._r = r; this.arch.position.set(x, y + 0.05, z); this.arch.rotation.set(0, -hd, 0); this.arch.scale.setScalar(r); }
+  }
+  update(dt) {
+    if (this.t >= 1) return;
+    this.t = Math.min(1, this.t + dt / 0.65); this.age.value = this.t;
+    if (this.arch.visible) { const g = 1 + 0.45 * (1 - (1 - this.t) ** 3); this.arch.scale.set(this._r * g, this._r * g, this._r * g); }
+    if (this.t >= 1) this.mesh.visible = this.arch.visible = false;
+  }
 }
 
 // ------------------------------------------------------------------ a flag waved across the screen

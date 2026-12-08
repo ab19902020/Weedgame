@@ -67,6 +67,44 @@ export function mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop, soft = 7) {
     VMAX[i] = Math.min(VMAX[i], Math.max(cap, 6));
   }
 }
+// (v1.7.5) the racing line: out wide into a bend, clipping the inside at its apex, wide again on the way out, inside
+// the road's width (HW to the left of the line, RX to the right, less a car's half-width). A string pulled tight down
+// the road: each point eased toward the middle of its neighbours (a long reach first, then shorter), held inside the
+// road. R.RL: how far left of the centreline (negative: right) it runs at each point; R.VC and R.VMAX re-planned on it.
+// The centreline's corners were its kinks, a few metres of road read as a hairpin: the rivals braked (and the
+// driving line went red) where the bend could be taken flat out on a proper line.
+export function racingLine(R) {
+  if (R.RL || R.kart || R.mx || R.noLine) return R.RL;
+  const n = R.n, loop = R.loop, at = i => loop ? ((i % n) + n) % n : clamp(i, 0, n - 1);
+  const NX = new Float32Array(n), NZ = new Float32Array(n), L = new Float32Array(n), lo = new Float32Array(n), hi = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = at(i - 1), b = at(i + 1), dx = R.X[b] - R.X[a], dz = R.Z[b] - R.Z[a], l = Math.hypot(dx, dz) || 1;
+    NX[i] = dz / l; NZ[i] = -dx / l;
+    hi[i] = Math.max(0, Math.min(9, (R.HW[i] || 3) - 1.25)); lo[i] = -Math.max(0, Math.min(9, (R.RX ? R.RX[i] : R.HW[i] || 3) - 1.25));
+  }
+  for (const st of [12, 6, 3, 1]) for (let it = 0; it < 24; it++) for (let i = 0; i < n; i++) {
+    if (!loop && (i < st || i >= n - st)) continue;
+    const a = at(i - st), c = at(i + st);
+    const px = (R.X[a] + NX[a] * L[a] + R.X[c] + NX[c] * L[c]) * 0.5, pz = (R.Z[a] + NZ[a] * L[a] + R.Z[c] + NZ[c] * L[c]) * 0.5;
+    L[i] = clamp((px - R.X[i]) * NX[i] + (pz - R.Z[i]) * NZ[i], lo[i], hi[i]);
+  }
+  // the bends' speeds on it (never slower than the centreline's), then the braking for each, as prepare() does
+  const PX = i => R.X[i] + NX[i] * L[i], PZ = i => R.Z[i] + NZ[i] * L[i], VC = R.VC, VM = R.VMAX;
+  for (let i = 0; i < n; i++) {
+    const a = at(i - 3), c = at(i + 3), ab = Math.hypot(PX(i) - PX(a), PZ(i) - PZ(a)), bc = Math.hypot(PX(c) - PX(i), PZ(c) - PZ(i)), ca = Math.hypot(PX(a) - PX(c), PZ(a) - PZ(c));
+    const area2 = Math.abs((PX(i) - PX(a)) * (PZ(c) - PZ(a)) - (PZ(i) - PZ(a)) * (PX(c) - PX(a)));
+    const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;
+    VC[i] = Math.max(VC[i], Math.min(95, Math.sqrt(0.88 * G0 / Math.max(k, 1e-4))));
+    VM[i] = VC[i];
+  }
+  const brake = 0.72 * G0;
+  for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
+    const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(R.X[j] - R.X[i], R.Z[j] - R.Z[i]));
+    VM[i] = Math.min(VM[i], Math.sqrt(VM[j] * VM[j] + 2 * brake * ds));
+  }
+  if (R._gy) R._gy = null;
+  return (R.RL = L);
+}
 export function prepare(V) {
   const n = V.line.length, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), HW = new Float32Array(n), S = new Float32Array(n), VMAX = new Float32Array(n);
   for (let i = 0; i < n; i++) { const p = V.line[i]; X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; HW[i] = p[3]; if (i) S[i] = S[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]); }
@@ -134,11 +172,13 @@ export const RIVAL_BRAKE = 0.5 * G0;
 export const AI_SKILLS = [
   // (v0.96) a closer field: the middle tiers nearer the top, and each with an aggression (how close it races wheel to
   // wheel, how late it brakes going for a gap, how hard it defends) and how often it makes a mistake (a corner run wide)
-  { tier: 'Champion',   skill: 1.12, grip: 1.16, brakeG: 0.76, nitroMin: 0.32, tuneShare: 1.0, aggr: 0.9, slip: 0.004 },
-  { tier: 'Street Pro', skill: 1.09, grip: 1.13, brakeG: 0.72, nitroMin: 0.40, tuneShare: 0.85, aggr: 0.8, slip: 0.008 },
-  { tier: 'Clubman',    skill: 1.05, grip: 1.09, brakeG: 0.67, nitroMin: 0.50, tuneShare: 0.6, aggr: 0.65, slip: 0.013 },
-  { tier: 'Tuner',      skill: 1.01, grip: 1.05, brakeG: 0.62, nitroMin: 0.58, tuneShare: 0.4, aggr: 0.75, slip: 0.018 },
-  { tier: 'Rookie',     skill: 0.93, grip: 0.99, brakeG: 0.55, nitroMin: 0.70, tuneShare: 0.15, aggr: 0.5, slip: 0.026 },
+  // ((v1.7.5) the brakes much harder (they were 0.55-0.76 g: braking a long way before a bend you could take with a
+  // dab); a Champion now brakes as late as you can)
+  { tier: 'Champion',   skill: 1.12, grip: 1.16, brakeG: 0.98, nitroMin: 0.30, tuneShare: 1.0, aggr: 0.9, slip: 0.003 },
+  { tier: 'Street Pro', skill: 1.09, grip: 1.13, brakeG: 0.93, nitroMin: 0.36, tuneShare: 0.9, aggr: 0.82, slip: 0.006 },
+  { tier: 'Clubman',    skill: 1.05, grip: 1.09, brakeG: 0.87, nitroMin: 0.45, tuneShare: 0.7, aggr: 0.7, slip: 0.01 },
+  { tier: 'Tuner',      skill: 1.01, grip: 1.05, brakeG: 0.81, nitroMin: 0.52, tuneShare: 0.5, aggr: 0.75, slip: 0.014 },
+  { tier: 'Rookie',     skill: 0.93, grip: 1.0, brakeG: 0.72, nitroMin: 0.62, tuneShare: 0.25, aggr: 0.55, slip: 0.02 },
 ];
 // Check whether a straight-line shortcut chord from (x0,z0) to (x1,z1) is clear of buildings
 function chordClear(tiles, x0, z0, x1, z1) {
@@ -350,7 +390,11 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // nrm(j) points left ([dz, -dx]); positive cross (ux*vz1 - uz*vx1) turns right, negative turns left
   const turnSign = (ux * vz1 - uz * vx1) / (ul * vl);
   const apexLat = Math.abs(turnSign) > 0.08 ? clamp(-Math.sign(turnSign) * Math.min(2.6, edge(-Math.sign(turnSign))) * Math.min(0.95, Math.abs(turnSign) * 2.4), minLat, maxLat) : 0;
-  const baseLat = r.hpSide ? r.hpSide * Math.min(edge(r.hpSide) * 0.9, 3.2) : r.passT > 0 ? (r.latT || 0) : r.wideT > 0 ? -inside * edge(-inside) * 0.7 : r.defT > 0 ? r.defLat : apexLat;
+  // ((v1.7.5) on the road: the racing line (racingLine), the better the driver the closer to it; a Rookie still
+  // just hugs the inside of each bend)
+  const RL = racingLine(R), skL = clamp(((r.skill || 1) - 0.93) / 0.19, 0, 1);
+  const lineLat = RL ? apexLat + (clamp(RL[j], minLat, maxLat) - apexLat) * (0.35 + 0.65 * skL) : apexLat;
+  const baseLat = r.hpSide ? r.hpSide * Math.min(edge(r.hpSide) * 0.9, 3.2) : r.passT > 0 ? (r.latT || 0) : r.wideT > 0 ? -inside * edge(-inside) * 0.7 : r.defT > 0 ? r.defLat : lineLat;
   const goalLat = sidePush || along ? clamp((r.lat || 0) + sidePush, minLat, maxLat) : baseLat;
   const latRate = sidePush ? 3.2 : 1.85;
   r.lat = (r.lat || 0) + clamp(goalLat - (r.lat || 0), -dt * latRate, dt * latRate);
@@ -445,10 +489,10 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   // Crisp full-throttle corner exit when aligned with the road while keeping smooth late braking
   const exitAligned = Math.abs(err) < 0.40;
   let thr = clamp((want - sp) * (exitAligned ? 0.88 : 0.56) + (exitAligned ? 0.18 : 0.06), -1, 1), brkT = 0;
-  if (thr < -0.05) { brkT = clamp((sp - want) * 0.24, 0, 0.85); thr = 0; }
+  if (thr < -0.05) { brkT = clamp((sp - want) * 0.3, 0, R.kart || R.mx ? 0.85 : 1); thr = 0; }
   // a foot on the pedal: it goes down over about half a second (never past half in under a quarter: a stab) and
   // comes off quicker
-  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * (urgent || block < 1e9 ? 6 : 1.9));
+  r.brkF = (r.brkF || 0) + clamp(brkT - (r.brkF || 0), -dt * 5, dt * (urgent || block < 1e9 ? 6 : R.kart || R.mx ? 1.9 : 3.6));   // ((v1.7.5) on the road: hard on the brakes in under a third of a second, as you are)
   if (urgent) { r.brkF = Math.max(r.brkF, urgent); thr = 0; }
   let brk = r.brkF > 0.03 ? r.brkF : 0;
   // stuck (against a wall, nosed into a car): back out with the wheel the other way, then on again
@@ -877,6 +921,7 @@ export class Racing {
     const tiers = AI_SKILLS.map((t, i) => ({ t, k: -i + Math.random() * 2.2 })).sort((a, b) => a.k - b.k).map(x => x.t);
     const lines = V.type === 'p2p' ? [V, ...(V.alts || [])] : [V];
     if (G.net && !K && !MX) for (const L of lines) L.RX ||= roadExtents(G.net, L);
+    for (const L of lines) racingLine(L);   // ((v1.7.5) the racing line, now, on the grid: on the whole road's width)
     // clear the traffic off the grid
     if (!K && !MX) for (const o of [...G.traffic.list]) if (!o.player && !o.persistent && !o.owner && !o.free && o.kind !== 'police' && Math.hypot(o.x - V.X[V.start], o.z - V.Z[V.start]) < 90) G.traffic.remove(o);
     for (let k = 0; k < order.length; k++) {
@@ -908,7 +953,7 @@ export class Racing {
       // (and on the dirt it plans its braking a little gentler, so earlier: a bike in the air over whoops or a jump's
       // landing can't brake at all, and one that left it late arrives at the bend too fast)
       const line = lines[nAI % lines.length], i0 = line === V ? slot[3] : locate(line, 0, slot[0], slot[1], 60).i;
-      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter + (MX ? 0.04 : 0), brakeG: K ? tier.brakeG * 0.72 : MX ? tier.brakeG * 0.9 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
+      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter + (MX ? 0.04 : 0), brakeG: K ? tier.brakeG * 0.56 : MX ? tier.brakeG * 0.7 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
         aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K,
@@ -934,6 +979,7 @@ export class Racing {
   startStreet(V, rv, { name = 'Rival', skill = 1 } = {}) {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car || this.race) return false;
     if (G.net) V.RX ||= roadExtents(G.net, V);
+    V.noLine = true;   // ((v1.7.5) in the traffic: no swinging out over the other side of the road for a racing line)
     const tier = AI_SKILLS[Math.min(AI_SKILLS.length - 1, skill)];
     Object.assign(rv, { driven: true, parked: false, racer: true, lights: true, persistent: true, fullBeam: false });
     const mine = { v: car, player: true, name: me.short || 'You', model: car.model, i: locate(V, 0, car.x, car.z, 80).i, lap: 0, cp: 0, done: null };

@@ -22,7 +22,7 @@ import * as THREE from 'three/webgpu';
 import { vec3, uv, texture, attribute, float, sin, cos, pow, mix, smoothstep, abs, normalView, max } from 'three/tsl';
 import { U } from './env.js';
 import { K_NITRO } from './fireFx.js';
-import { RaceGate, ScreenFlag, GateBurst, prewarmRaceNums } from './raceProps.js';
+import { RaceGate, ScreenFlag, GateBurst, prewarmRaceNums, materials as gateMats } from './raceProps.js';
 import { RaceAir, exhaustOf } from './raceAir.js';
 
 const N_CHEV = 70, STEP = 3.2, REACH = 200;   // (v0.67: 200 m of arrows ahead, was 150)
@@ -164,7 +164,7 @@ export class RaceFx {
     }
     g.set(R, i, kind, kind === 'finish' ? 'FINISH' : null, gy, k);
   }
-  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = false; if (this.jetCore) { this.jetCore.count = 0; this.jetCore.visible = false; } this.air?.hide(); this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
+  hide() { if (!this.built) return; this.line.count = 0; this.line.visible = false; for (const g of this.gates) g.hide(); this.burst.mesh.visible = this.burst.arch.visible = false; this.burst.t = 1; if (this.jetCore) { this.jetCore.count = 0; this.jetCore.visible = false; } this.air?.hide(); this._cpKey = null; this._flashT = 0; if (this.cpFlash) fade(this.cpFlash, 0); this.lines(0, 0, 0, 0, null); if (this.tow) fade(this.tow, 0); }
   // ------------------------------------------------------------------ per frame (racing.js, while racing)
   update(dt, race) {
     this.build(); this.t += dt;
@@ -210,7 +210,11 @@ export class RaceFx {
     if (this._cpKey != null && key > this._cpKey && race.state === 'racing') {
       const passed = cps[(me.cp - 1 + cps.length) % cps.length], w = Math.max(8, (V.HW[passed] || 4) * 2 + 4);
       // (a kart track is 7 m wide between barriers: its ring stays inside them)
-      this.burst.fire(V.X[passed], G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], V.kart ? (V.HW[passed] || 3.5) * 2 : w * 2.2, false);
+      const pa = V.loop ? (passed - 1 + V.n) % V.n : Math.max(0, passed - 1), pb = V.loop ? (passed + 1) % V.n : Math.min(V.n - 1, passed + 1);
+      const fin = me.cp === 0 && me.lap > 0;
+      const gy0 = R._gy?.[passed];
+      this.burst.fire(V.X[passed], gy0 > -1e6 ? gy0 : G.tiles?.ground?.(V.X[passed], V.Z[passed], V.Y[passed] + 1) ?? V.Y[passed], V.Z[passed], V.kart ? (V.HW[passed] || 3.5) * 2 : w * 2.2, fin,
+        V.kart ? null : Math.atan2(V.Z[pb] - V.Z[pa], V.X[pb] - V.X[pa]), Math.max(7.5, (V.HW[passed] || 4) * 2 + 1.6) / 2);
       this._flashT = 0.45;
     }
     if (this._flashT > 0) {
@@ -249,6 +253,10 @@ export class RaceFx {
       if (this._jn < 15) this.jetCore.setMatrixAt(this._jn++, this._m);
       this.air.ribbon(car.x, wy, car.z, 1, 0, 0, 1e-3, 1e-4, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1e-4);
       this.G.fireFx?.flame?.(K_NITRO, car.x, wy, car.z, 0, 0, 0, 0.5, 1e-3, 1e-3, 1, 3, 0.01, 0.5, 0);
+      // (and the checkpoint's pass flash, the swelling arch and the ring, so the first checkpoint doesn't hitch)
+      // (the finish arch's colour too, on the second gate for a frame: it's put back as it should be on the next)
+      if (this._warm === 3 && this.gates[1].group.visible) this.gates[1].arch.material = gateMats().archFin;
+      if (this.burst.t >= 1) { const B = this.burst; B.mesh.position.set(car.x, wy, car.z); B.mesh.scale.setScalar(1e-3); B.arch.position.set(car.x, wy, car.z); B.arch.scale.setScalar(1e-3); B.mesh.visible = B.arch.visible = this._warm < 6; }
     } else if (race.state === 'racing') this._warm = 0;
     { const J = this.jetCore; J.count = this._jn; J.visible = this._jn > 0; if (this._jn) J.instanceMatrix.needsUpdate = true; }
     // ---- your screen
