@@ -24,9 +24,25 @@ import { MODELS, PACK } from './vehicles.js';
 // where it is (the plan's origin, the middle of the hall), and its gate on the lane
 export const ESTATE = { name: 'Sonning House', x: -3105, z: -4990, gateX: -3105 + 146, gateZ: -4990, price: 8750000 };
 const OX = ESTATE.x, OZ = ESTATE.z;
-// the ten cars the garage is given (Dev: Give me everything), and their colours
-const FLEET = [['hyperw16', 0x101214], ['orange_super', null], ['lambo', 0x3f7d2a], ['f40', 0xb5121b], ['audir8', 0xe8e8e4],
-  ['porsche911', 0x2d4d7a], ['bentley', 0x1d2b22], ['rangerover', 0x22252a], ['gclass', 0x0c0c0d], ['lux_tourer', 0x8a8f96]];
+// (v1.7.1) the garage's collection: seven cars staged as a showroom (angled in a herringbone along the back wall, two
+// splayed by the door, the hero car on the turntable, turning), each in its own custom spray and wheels (carCustom.js
+// ids: finish 1 metallic, 2 pearlescent, 5 chrome, 6 candy, 13 satin metallic; rimStyle, wheel paint, tint, neon).
+// [model, local x, z, heading, custom]
+const SPRAY = (paint, finish, rimStyle, wheel, o = {}) => ({ paint, secondary: 0x121316, twoTone: 0, finish, pearl: o.pearl ?? 0xffd24c, wheel, rimStyle,
+  tint: o.tint ?? 1, neon: o.neon ?? 0, plateText: '', plateStyle: 0, spoiler: 0, kit: 0, stance: o.stance ?? 0, stripe: 0, headlight: 0, kitPaint: 0, rimLip: o.lip ?? 0 });
+const H = Math.PI / 2;
+const FLEET = [
+  // the turntable: the orange supercar in its own orange, pearled gold, on black-chrome forged wheels
+  ['orange_super', 70.0, 40.0, H + 0.6, SPRAY(0xd84d09, 2, 4, 24, { pearl: 0xffd24c, tint: 2, neon: 0 }), 'turn'],
+  // the back wall, nose out, angled in to the middle
+  ['f40', 61.8, 46.3, -H - 0.55, SPRAY(0xc0101c, 6, 18, 3, { tint: 1 })],                                   // candy red, gold turbofans
+  ['lambo', 66.4, 46.3, -H - 0.55, SPRAY(0x16b84a, 6, 13, 33, { tint: 2 })],                                // candy green, candy-green chrome
+  ['audir8', 73.6, 46.3, -H + 0.55, SPRAY(0xf2efe6, 2, 23, 24, { pearl: 0x7ac8ff, tint: 2, lip: 5 })],      // pearl white, ice-blue pearl
+  ['hyperw16', 78.2, 46.3, -H + 0.55, SPRAY(0x1a46c8, 1, 17, 20, { tint: 2, lip: 1 })],                     // metallic blue, polished mesh
+  // by the door, splayed open to the drive in
+  ['porsche911', 62.4, 33.4, H - 0.5, SPRAY(0xd49a8e, 5, 22, 26, { tint: 1 })],                              // rose chrome, machined black
+  ['lux_tourer', 77.6, 33.4, H + 0.5, SPRAY(0x4a148c, 13, 15, 34, { tint: 2 })],                             // satin purple, gold chrome
+];
 // lit from within: these glow at night (and a little by day)
 const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign']);
 // (v1.7.0) the leaf cards' tints (halved, as tiles.js's: vegetation.js doubles them): lime, oak, sunlit, yew and cedar,
@@ -172,7 +188,9 @@ export class Estate {
   surface(lx, lz, rel) {
     const L = this.L;
     if (!this.inside(lx, lz)) return undefined;
-    const low = rel != null && rel < -1.6;
+    // (v1.7.1) under the lawn's slab (the garage's ceiling and below) is the garage: a camera up by the ceiling was
+    // taken for one on the lawn and lifted out through it, showing the grass from above
+    const low = rel != null && rel < L.garage.ceil + 0.3;
     if (this.inRamp(lx, lz)) return this.rampY(lz);
     if (low && this.inGarage(lx, lz)) return L.garage.floor;
     const C = L.court, dc = Math.hypot(lx - C.x, lz - C.z);
@@ -285,9 +303,21 @@ export class Estate {
     for (const r of this.L.shell) if (inR(lx, lz, r, 0.2) && rel < 8.5) return true;
     return false;
   }
-  camClamp(c) {
+  camClamp(c, tx, ty, tz) {
     if (!this.L) return;
-    const lx = c.x - OX, lz = c.z - OZ, g = this.L.garage;
+    const g = this.L.garage;
+    // (v1.7.1) down in the garage (or on the ramp's floor going in), the camera stays in it: inside its walls, under its
+    // ceiling, over its floor. Only the ramp's open cut lets it out, the way you came in
+    if (tx != null && ty - this.Y0 < g.ceil + 0.3 && this.inGarage(tx - OX, tz - OZ)) {
+      let lx = c.x - OX, lz = c.z - OZ;
+      if (!this.inRamp(lx, lz)) {
+        lx = Math.max(g.x0 + 0.35, Math.min(g.x1 - 0.35, lx)); lz = Math.max(g.z0 + 0.35, Math.min(g.z1 - 0.35, lz));
+        c.x = lx + OX; c.z = lz + OZ;
+        c.y = Math.max(this.Y0 + g.floor + 0.35, Math.min(this.Y0 + g.ceil - 0.2, c.y));
+      }
+      return;
+    }
+    const lx = c.x - OX, lz = c.z - OZ;
     if (this.inGarage(lx, lz) && c.y - this.Y0 < g.ceil + 0.5 && c.y - this.Y0 > g.floor) c.y = Math.min(c.y, this.Y0 + g.ceil - 0.2);
   }
   sheltered(x, y, z) { return !!this.L && y - this.Y0 < this.L.garage.ceil && this.inGarage(x - OX, z - OZ); }
@@ -343,30 +373,43 @@ export class Estate {
       return root;
     }).catch(e => { console.warn('Sonning House: ' + name, e); });
   }
-  // ---------------------------------------------------------------- the fleet: ten cars in the bays
+  // ---------------------------------------------------------------- the collection, staged in the garage
   bays() {
     // (nose out to the aisle: the north row faces south, the south row north)
     return this.L.bays.map(([x, z]) => [x, z, z < (this.L.garage.z0 + this.L.garage.z1) / 2 ? Math.PI / 2 : -Math.PI / 2]);
   }
-  park(all = true) {
+  park() {
     const G = this.G, L = this.L; if (!L) return 0;
+    const me = G.brothers?.me;
+    // (v1.7.1) the old ten-car fleet (estate-0..9), where it still stands in the garage, makes way for the collection
+    for (const v of [...G.traffic.list]) if (/^estate-\d$/.test(v.id) && v.parked && !v.player && this.inGarage(v.x - OX, v.z - OZ)) G.traffic.remove(v);
     let n = 0;
-    this.bays().forEach(([bx, bz, h], i) => {
-      const [m, paint] = FLEET[i % FLEET.length], def = MODELS[m]; if (!def) return;
-      const id = 'estate-' + i;
-      if (G.traffic.list.some(v => v.id === id && !v.dead)) return;
+    FLEET.forEach(([m, bx, bz, h, custom, spot], i) => {
+      const def = MODELS[m]; if (!def) return;
+      const id = 'estate2-' + i;
+      if (G.traffic.list.some(v => v.id === id && !v.dead && !v.burnt)) return;
+      const old = G.traffic.byId?.get?.(id); if (old) G.traffic.remove(old);
       const go = () => {
         const same = G.traffic.list.filter(v => v.model === m);
-        if (same.length >= def.max) { const old = same.find(v => !v.player && !v.owner && !v.free && !v.racer && !v.persistent); if (!old) return; G.traffic.remove(old); }
+        if (same.length >= def.max) { const o = same.find(v => !v.player && !v.owner && !v.free && !v.racer && !v.persistent); if (!o) return; G.traffic.remove(o); }
         const x = bx + OX, z = bz + OZ, y = this.Y0 + L.garage.floor;
-        const v = G.traffic.add({ id, kind: 'parked', model: m, paint: paint ?? 0xff6a00, x, y, z, heading: h, parked: true, free: true, estate: true });
-        if (v) { v.y = y; G.save?.markVehicle?.(v); }
+        const v = G.traffic.add({ id, kind: 'parked', model: m, paint: custom.paint, custom: { ...custom }, x, y, z, heading: h, parked: true, free: true, owner: me?.short || 'Cal', estate: true });
+        if (v) { v.y = y; if (spot === 'turn') v.turntable = { x, z }; G.save?.markVehicle?.(v); }
       };
       if (def.pack && !PACK.loaded.has(m)) { const t0 = performance.now(), wait = () => PACK.loaded.has(m) ? go() : performance.now() - t0 < 60000 && setTimeout(wait, 400); setTimeout(wait, 400); }
       else go();
       n++;
     });
     return n;
+  }
+  // the car on the turntable turns slowly while it stands there (and nobody's in it)
+  spin(dt) {
+    for (const v of this.G.traffic.list) {
+      if (!v.id.startsWith('estate2-') || !v.parked || v.player || v.occupied) continue;
+      const lx = v.x - OX - 70, lz = v.z - OZ - 40;
+      if (Math.hypot(lx, lz) > 0.6 || v.y - this.Y0 > this.L.garage.ceil) continue;
+      v.heading = (v.heading + dt * 0.16) % (Math.PI * 2);
+    }
   }
   // ---------------------------------------------------------------- owning it
   grant(fleet = true) {
@@ -415,6 +458,11 @@ export class Estate {
     const inHouse = me.inside === 'sonning';
     if (this.models.interior) this.models.interior.visible = inHouse || dc < 140;
     if (this.models.garage) this.models.garage.visible = dc < 200;
+    // (v1.7.1) the owner's collection waits in the garage: put back each visit (a car you've driven off stays where you
+    // left it; one that's burnt out is replaced)
+    if (this.owned && dc < 220 && !this._parked) { this._parked = true; this.park(); }
+    else if (dc > 420) this._parked = false;
+    if (dc < 200) this.spin(dt);
     // the gate: shut again a while after it's opened, once nobody's in it; open for the owner driving out
     const v = B.vehicleOf(me), lx = me.x - OX, lz = me.z - OZ, gx = L.gate.x;
     const inGateway = Math.abs(lx - gx) < 9 && Math.abs(lz) < 6;
@@ -566,7 +614,7 @@ export class Estate {
   eject(bro) { bro.inside = null; if (!this.L) { bro.x = ESTATE.gateX + 6; bro.z = ESTATE.gateZ; return; } bro.x = OX + this.L.door.x + 1.8; bro.z = OZ + this.L.door.z; bro.y = this.Y0 + this.L.fl; }
   // ---------------------------------------------------------------- the phone's app
   phone() {
-    const L = this.L, owned = this.owned, B = this.G.brothers, cars = this.G.traffic.list.filter(v => v.estate || /^estate-/.test(v.id || '')).length;
+    const L = this.L, owned = this.owned, B = this.G.brothers, cars = this.G.traffic.list.filter(v => /^estate2?-/.test(v.id || '') && !v.burnt && this.inGarage(v.x - OX, v.z - OZ)).length;
     const st = (on, a, b) => on ? a : b;
     if (!owned) return `<div class="phApp-head estate"><b>Sonning House</b><span>For sale · ${money(L?.price ?? ESTATE.price)}</span></div>
       <div class="phQuote"><strong>A gated house on the Thames</strong>

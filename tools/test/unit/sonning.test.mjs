@@ -16,7 +16,7 @@ function world() {
   const flat = 30;   // the map's own ground round the estate, for the tests: flat, 30 m up
   const tiles = { ground: () => flat, vehicleGround: () => flat, landcover: () => 7, tiles: new Map() };
   const me = { x: 0, z: 0, y: 0, cash: 10e6, short: 'Cal' };
-  const G = { scene: { add() {} }, tiles, brothers: { me, list: [me], vel: { x: 0, z: 0 }, cam: {}, vehicleOf: () => null }, traffic: { list: [], add: v => (G.traffic.list.push(v), v), remove() {} },
+  const G = { scene: { add() {} }, tiles, brothers: { me, list: [me], vel: { x: 0, z: 0 }, cam: {}, vehicleOf: () => null }, traffic: { list: [], add: v => (v.def = MODELS[v.model], G.traffic.list.push(v), v), remove: v => { const i = G.traffic.list.indexOf(v); if (i >= 0) G.traffic.list.splice(i, 1); } },
     camera: { position: { x: 0, y: 0, z: 0 } }, hud: { toast() {} }, peds: { list: [] }, U: null };
   const E = new Estate(G); E.setup(L); G.estate = E;
   return { G, E, me, flat };
@@ -158,15 +158,27 @@ test('the helipad: level, a little proud of the lawn, and where your own helicop
   const s = E.helipad(); assert.ok(s && Math.abs(s.x - OX - Hp.x) < 1e-6 && s.stand);
 });
 
-test('buying it, and the Dev menu giving it with ten cars in the garage', () => {
+test('buying it, and the Dev menu giving it with the seven-car collection staged in the garage', () => {
   const { G, E, me } = world();
   me.cash = 1000; assert.equal(E.buy(), false); assert.ok(!E.owned);
   me.cash = L.price + 5; assert.equal(E.buy(), true); assert.ok(E.owned); assert.equal(Math.round(me.cash), 5);
   for (const m of Object.keys(MODELS)) if (MODELS[m].pack) PACK.loaded.add(m);   // (as if the car pack were in)
   const w = world(); w.E.grant(true);
-  const cars = w.G.traffic.list.filter(v => /^estate-/.test(v.id));
-  assert.equal(cars.length, 10, 'the fleet');
-  assert.equal(new Set(cars.map(v => v.model)).size, 10, 'ten different cars');
-  w.E.grant(true); assert.equal(w.G.traffic.list.filter(v => /^estate-/.test(v.id)).length, 10, 'given again: still ten');
+  const cars = w.G.traffic.list.filter(v => /^estate2-/.test(v.id));
+  assert.equal(cars.length, 7, 'the collection');
+  assert.equal(new Set(cars.map(v => v.model)).size, 7, 'seven different cars');
+  assert.equal(new Set(cars.map(v => v.custom.paint)).size, 7, 'each in its own colour');
+  assert.ok(cars.every(v => v.custom.rimStyle > 0 && v.owner), 'custom wheels, and yours');
+  w.E.grant(true); assert.equal(w.G.traffic.list.filter(v => /^estate2-/.test(v.id)).length, 7, 'given again: still seven');
   for (const v of cars) { assert.ok(w.E.inGarage(v.x - OX, v.z - OZ)); assert.equal(v.y, L.y0 + L.garage.floor); }
+  // none of them overlapping (their footprints, as angled, kept a car's width apart) nor in the lane in from the door
+  const corners = v => { const c = Math.cos(v.heading), s = Math.sin(v.heading), hl = v.def?.L / 2 || 2.3, hw = v.def?.W / 2 || 1;
+    return [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]].map(([u, q]) => [v.x - OX + c * u - s * q, v.z - OZ + s * u + c * q]); };
+  for (const v of cars) for (const [x, z] of corners(v)) {
+    assert.ok(w.E.inGarage(x, z, -0.3), v.model + ' clear of the walls');
+    if (z < 37) assert.ok(x < 67 || x > 73, v.model + ' clear of the way in');
+  }
+  // an old save's ten-car fleet, still in its bays, makes way for the collection
+  const x = world(); x.G.traffic.add({ id: 'estate-3', model: 'f40', x: OX + 70, y: L.y0 + L.garage.floor, z: OZ + 33, heading: 0, parked: true });
+  x.E.grant(true); assert.ok(!x.G.traffic.list.some(v => v.id === 'estate-3'));
 });

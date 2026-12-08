@@ -1662,15 +1662,25 @@ def garage():
         vwall(mat, a, b, c, e, fy, cy, inward, 1.0)
     vwall('portland', d0, z0, d1, z0, fy + 3.0, cy, (0, 1), 1.0)
     for (a, b) in ((d0, d0), (d1, d1)): slab('portland', a - .02, z0 - .01, a + .02, z0 + .01, fy, cy)
-    # bays: white lines, a lit number on the wall, a strip of light above
-    for k, (bx, bz, h) in enumerate(L.BAYS):
-        north = bz < 40
-        slab('baypaint', bx - 1.62, bz - 2.92, bx + 1.62, bz + 2.92, fy, fy + .002, bottom=False)
-        for s in (-1, 1): slab('white', bx + s * 1.7 - .05, bz - 3.0, bx + s * 1.7 + .05, bz + 3.0, fy, fy + .004, bottom=False)
-        wz = z0 + .02 if north else z1 - .02
-        lettering(str(k + 1), bx, fy + 2.1, wz, .45, 'sign', facing=(0, 1 if north else -1))
-        light((bx, cy - .3, bz), 70, .3, (1, .95, .88), 'AREA', None)
-        slab('rubber', bx - .9, (z0 if north else z1) + (.4 if north else -.6), bx + .9, (z0 if north else z1) + (.6 if north else -.4), fy, fy + .12)
+    # (v1.7.1) a showroom, not a car park: the cars stand angled on black display pads (sonning.js FLEET: the same
+    # places), each outlined in a line of light and lit from above, the hero car on the turntable
+    H = pi / 2
+    SHOW = [(61.8, 46.3, -H - .55), (66.4, 46.3, -H - .55), (73.6, 46.3, -H + .55), (78.2, 46.3, -H + .55),
+            (62.4, 33.4, H - .5), (77.6, 33.4, H + .5)]
+    for (bx, bz, h) in SHOW:
+        fx, fz, rx, rz = cos(h), sin(h), -sin(h), cos(h)
+        def at(u, v, y): return (bx + fx * u + rx * v, y, bz + fz * u + rz * v)
+        hl, hw = 2.9, 1.5
+        face('nero', [at(-hl, -hw, fy + .004), at(-hl, hw, fy + .004), at(hl, hw, fy + .004), at(hl, -hw, fy + .004)], hint=(0, 1, 0))
+        for (u0, v0, u1, v1) in ((-hl, -hw, hl, -hw), (hl, -hw, hl, hw), (hl, hw, -hl, hw), (-hl, hw, -hl, -hw)):
+            du, dv = u1 - u0, v1 - v0; n = math.hypot(du, dv); ou, ov = -dv / n * .035, du / n * .035
+            face('cove', [at(u0 - ou, v0 - ov, fy + .006), at(u0 + ou, v0 + ov, fy + .006), at(u1 + ou, v1 + ov, fy + .006), at(u1 - ou, v1 - ov, fy + .006)], hint=(0, 1, 0))
+        light((bx, cy - .3, bz), 90, .6, (1, .96, .9), 'AREA', None)
+    # the back wall: tall light fins between the cars, and the name lit behind them
+    for x in (59.2, 64.1, 75.9, 80.8):
+        box('lamp', x, (fy + cy) / 2, z1 - .06, .06, cy - fy - .3, .04)
+    for x in (55.0, 85.0):
+        box('lamp', x, (fy + cy) / 2, z1 - .06, .06, cy - fy - .3, .04)
     for x in np.arange(x0 + 2, x1 - 1, 4.0): light((x, cy - .3, 39.5), 50, .3)
     # wall washers along the slats
     for x in np.arange(x0 + 1.5, x1, 3.4):

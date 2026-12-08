@@ -557,7 +557,7 @@ export class Brothers {
       // Terrain can lift the shoulder camera at steep elevation. Lift its sightline with it.
       if (!this.me.vehicle && c.pitch < 0) ty += lift;
     }
-    G.estate?.camClamp(c);   // (under Sonning House's ceiling in its garage)
+    G.estate?.camClamp(c, tx, ty, tz);   // (under Sonning House's ceiling in its garage)
     // (v1.6.2) swimming: the camera stays on its own side of the surface (swim.js)
     const W = c.water;
     if (W) { if (W.above != null && c.y < W.above) c.y = W.above; if (W.below != null && c.y > W.below) c.y = W.below; }
