@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { withLivery } from './craftPaint.js';
 
 // file, speed (m/s), half the run (m), height (m: over the sea's level, or over the ground below you), the sound,
 // how often it's picked, the gap after it (s)
@@ -30,7 +31,7 @@ export class Flyovers {
   load(kind) {
     if (this.loading[kind] || (this.G.time || 0) < (this.retryAt[kind] || 0)) return; this.loading[kind] = true;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    loader.load(KINDS[kind].file, g => {
+    loader.load(KINDS[kind].file, g => withLivery(kind, g.scene).then(() => {
       const m = g.scene; m.visible = false;
       m.traverse(n => { if (n.isMesh) { n.frustumCulled = false; n.castShadow = false; n.receiveShadow = false; } });
       const dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
@@ -48,7 +49,7 @@ export class Flyovers {
       // (a wingman, off the leader's right and behind: a copy carried along with it)
       if (KINDS[kind].pair) { const w = m.clone(true); w.position.set(-34, -6, 26); w.visible = true; m.add(w); rec.hullMeshes.length = 0; m.traverse(n => { if (n.isMesh) rec.hullMeshes.push(n); }); }
       this.models[kind] = rec; this.G.scene.add(m);
-    }, undefined, e => {
+    }), undefined, e => {
       this.loading[kind] = false; this.retryAt[kind] = (this.G.time || 0) + 15;
       console.warn('Aircraft load failed: ' + kind, e);
     });

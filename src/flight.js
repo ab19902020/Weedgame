@@ -21,9 +21,14 @@ import { SPECS, ORDER, makeState, step, fwdOf, upOf, heading, pitchAngle, bankAn
 import { AIRFIELD as AF } from './airfieldSite.js';
 import { glowTex } from './flyovers.js';
 import { cash, spend } from './food.js';
+import { withLivery } from './craftPaint.js';
+import { makePlume } from './jetPlume.js';
 
 // (v1.5.5) how big a fireball, and how much damage on the ground, each makes coming down (wreckage.js)
 const WRECK = { lightplane: 1, heli: 1.4, jet: 1.8 };
+// (v1.7.2) the jet's nozzles (the model's markers) and each one's exit radius (m); how far back of its marker the exit is
+const JET_NOZZLES = [['exhaust_c', 0.62]];
+const JET_EXIT = -0.1;
 
 export const FILES = { lightplane: 'props/aircraft/lightplane.glb', jet: 'props/aircraft/jet.glb', heli: 'props/aircraft/heli.glb' };
 const SHORT = { lightplane: 'Skylark', jet: 'Kestrel jet', heli: 'Kingfisher' };
@@ -40,7 +45,7 @@ export class Flight {
     this.look = { yaw: 0, pitch: 0, t: -9, back: false }; this.cine = null; this.gearAuto = true; this.gearWant = 1;
     this.src = {}; this.loading = {}; this.obj = {}; this.where = {};
     this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.home = new THREE.Vector3(AF.cx, 0, AF.cz); this.groundY = 0;
-    this.camQ = new THREE.Quaternion(); this.camP = new THREE.Vector3(); this.panel = null; this.dustT = 0; this.events = [];
+    this.camQ = new THREE.Quaternion(); this.camP = new THREE.Vector3(); this.camOff = new THREE.Vector3(); this.panel = null; this.dustT = 0; this.events = [];
   }
   // ---------------------------------------------------------------- ownership (on the brother, saved with him)
   owned(type, b = this.G.brothers.me) { return !!b?.items?.aircraft?.[type]; }
@@ -53,7 +58,7 @@ export class Flight {
   load(type) {
     if (this.src[type] || this.loading[type]) return this.src[type] || null;
     this.loading[type] = true;
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(FILES[type], g => { this.src[type] = g.scene; }, undefined, e => { this.loading[type] = false; if (this.pendingDev === type) { this.pendingDev = null; this.G.hud?.toast?.('Aircraft could not load. Select it again to retry.'); } console.warn('aircraft ' + type, e); });
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(FILES[type], g => { withLivery(type, g.scene).then(sc => { this.src[type] = sc; }); }, undefined, e => { this.loading[type] = false; if (this.pendingDev === type) { this.pendingDev = null; this.G.hud?.toast?.('Aircraft could not load. Select it again to retry.'); } console.warn('aircraft ' + type, e); });
     return null;
   }
   objOf(type) {
@@ -70,16 +75,15 @@ export class Flight {
     if (type === 'heli' && R.spin) { const d = new THREE.Mesh(new THREE.CircleGeometry(5.9, 40).rotateX(-Math.PI / 2), discMat()); d.position.copy(at(R.spin)).y += 0.12; m.add(d); R.discs.push([d, 0.16]); }
     if (type === 'heli' && R.tail) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 20), discMat()); d.position.copy(at(R.tail)); m.add(d); R.discs.push([d, 0.2]); }
     if (type === 'lightplane' && R.spin) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24).rotateY(Math.PI / 2), discMat()); d.position.copy(at(R.spin)).x += 0.08; m.add(d); R.discs.push([d, 0.22]); }
-    // the jet's nozzles: a glow and two flames each (the outer orange, the core blue-white), pointing back along -x
+    // the jet's exhaust (v1.7.2: jetPlume.js): the nozzle's hot metal glowing inside it, and with the reheat lit the plume
+    // and its shock diamonds; plus a soft glow round the nozzle that lights the air behind her at night
     if (type === 'jet') {
-      for (const name of ['exhaust_c', 'exhaust_l', 'exhaust_r']) {
+      for (const [name, r] of JET_NOZZLES) {
         const e = m.getObjectByName(name); if (!e) continue;
-        const p = at(e), cone = (r, c) => { const g = new THREE.ConeGeometry(r, 1, 14, 1, true); g.translate(0, -0.5, 0); g.rotateZ(-Math.PI / 2); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); };
-        const outer = cone(0.42, 0xff7a2a), core = cone(0.24, 0x9fc4ff);
-        outer.rotation.y = core.rotation.y = Math.PI; outer.position.copy(p); core.position.copy(p); outer.renderOrder = core.renderOrder = 6;
-        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff9a50, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-        glow.position.copy(p); glow.scale.setScalar(1.6);
-        m.add(outer, core, glow); R.flames.push({ outer, core, glow });
+        const p = at(e), pl = makePlume(r); pl.grp.position.copy(p).x += JET_EXIT; m.add(pl.grp);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff8a40, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        glow.position.copy(pl.grp.position).x -= r * 0.6; glow.scale.setScalar(r * 4);
+        m.add(glow); R.flames.push({ pl, glow, r });
       }
     }
     // (v1.6.1) the jet's undercarriage: a nose leg and two main legs under the wings, each a strut, a drag brace and
@@ -332,7 +336,7 @@ export class Flight {
   }
   idle(R, dt) {
     for (const [d] of R.discs) d.material.opacity = 0;
-    for (const f of R.flames) { f.outer.material.opacity = f.core.material.opacity = f.glow.material.opacity = 0; }
+    for (const f of R.flames) { f.pl.off(); f.glow.material.opacity = 0; }
     const L = R.lights; if (L) for (const k in L) L[k].material.opacity = 0;
     void dt;
   }
@@ -404,12 +408,14 @@ export class Flight {
     if (this.type === 'heli') { if (R.spin) R.spin.rotation.y += dt * 40 * r; if (R.tail) R.tail.rotation.z += dt * 180 * r; }
     else if (R.spin) R.spin.rotation.x += dt * 90 * r;
     for (const [d, a] of R.discs) d.material.opacity = a * clamp((r - 0.35) / 0.4, 0, 1);
+    // (the reheat eased in and out over a fraction of a second, as it lights and goes out)
+    R.abNow = (R.abNow || 0) + ((st.ab || 0) - (R.abNow || 0)) * Math.min(1, dt * 6);
+    const night = G.U?.night?.value ?? 0;
     for (const f of R.flames) {
-      const th = st.throttle * r, ab = st.ab, flick = 0.85 + Math.random() * 0.3;
-      f.glow.material.opacity = clamp(0.25 + th * 0.4 + ab * 0.6, 0, 1) * (r > 0.2 ? 1 : 0);
-      f.glow.scale.setScalar(1.3 + ab * 1.6);
-      f.outer.material.opacity = ab * 0.55 * flick; f.outer.scale.set(1 + ab * 0.15, (1.5 + ab * 6.5) * flick, 1 + ab * 0.15);
-      f.core.material.opacity = (0.12 * th + ab * 0.7) * flick; f.core.scale.set(1, (0.8 + th * 1.2 + ab * 3.2) * flick, 1);
+      const ab = R.abNow, th = st.throttle;
+      f.pl.set(ab, th, r);
+      f.glow.material.opacity = r > 0.2 ? clamp(th * 0.12 + ab * 0.45, 0, 1) * (0.35 + night * 0.65) : 0;
+      f.glow.scale.setScalar(f.r * (3 + ab * 4));
     }
     // nav lights and strobes
     const n = G.U?.night?.value ?? 0, t = G.time || 0, L = R.lights;
@@ -488,8 +494,11 @@ export class Flight {
       const d = (S.cam.d + Math.min(S.cam.d * 0.4, sp * 0.04)) * far, hgt = S.cam.h * up;
       // the look round: the view swung about her up (round) and her right (over and under), as the cars' orbit
       _qo.setFromAxisAngle(YAX, K.back ? Math.PI : -K.yaw).multiply(_q.setFromAxisAngle(ZAX, K.back ? -0.04 : K.pitch)).premultiply(this.camQ);
-      const want = _v.set(-d, hgt, 0).applyQuaternion(_qo).add(st.p);
-      if (Number.isNaN(this.camP.x)) this.camP.copy(want); else this.camP.lerp(want, Math.min(1, dt * 10));
+      // (v1.7.2) eased towards where it wants to be relative to her, not in the world: eased in the world, at 600 mph it
+      // fell 27 m further back than it meant to be, and the jet shrank to a dot ahead of you
+      const want = _v.set(-d, hgt, 0).applyQuaternion(_qo);
+      if (Number.isNaN(this.camP.x)) this.camOff.copy(want); else this.camOff.lerp(want, Math.min(1, dt * 10));
+      this.camP.copy(st.p).add(this.camOff);
       // (never into the ground, or under the sea)
       const gy = G.tiles.ground(this.camP.x, this.camP.z, this.camP.y) ?? -1e9, wl = G.tiles.waterLevel?.(this.camP.x, this.camP.z) ?? -1e9;
       const floor = Math.max(gy + 1.2, wl > gy ? wl + 0.8 : -1e9);
@@ -499,7 +508,7 @@ export class Flight {
       cam.up.set(0, 1, 0).applyQuaternion(this.camQ);
       cam.lookAt(look);
       cam.up.set(0, 1, 0);
-      fov = (mode === 2 ? 60 : 68) + Math.min(mode === 2 ? 8 : 14, sp * (this.type === 'jet' ? 0.04 : 0.12));
+      fov = (mode === 2 ? 60 : 68) + Math.min(mode === 2 ? 8 : this.type === 'jet' ? 9 : 14, sp * (this.type === 'jet' ? 0.035 : 0.12));   // (v1.7.2: the jet's widening held to 9°: at 600 mph she was a speck)
     }
     if (snap) cam.fov = fov; else if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();

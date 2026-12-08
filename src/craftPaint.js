@@ -8,7 +8,7 @@
 // and everything else is left as it was. The speedboat (modelled in Blender, tools/boats/boats_blender.py) has named
 // materials: its gelcoat takes the paint. One uniform per painted craft: a new colour costs nothing.
 import * as THREE from 'three/webgpu';
-import { uniform, vec3, vec4, float, dot, mix, smoothstep, materialColor, length } from 'three/tsl';
+import { uniform, vec3, vec4, float, dot, mix, smoothstep, materialColor, length, texture } from 'three/tsl';
 import { CUSTOM_PAINTS, METAL_PAINTS } from './carCustom.js';
 
 export const CRAFT_PAINTS = [...CUSTOM_PAINTS, ...METAL_PAINTS.map(p => ({ ...p, cat: 'Metals' }))];
@@ -28,14 +28,40 @@ export const PAINT_PRICE = { lightplane: 4500, heli: 6500, jet: 9500, speedboat:
 const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 const LUM = vec3(0.2126, 0.7152, 0.0722);
 
-// the body test and the recolour, on the material's own colour (its colour times its map)
-function painted(B, col, on) {
+// the body test and the recolour, on the material's own colour (its colour times its map). (v1.7.2) A craft wearing a
+// livery over its model's own colours (LIVERY below) is tested on the colours it came with (cls, its original map),
+// and shows the livery where it isn't painted
+function painted(B, col, on, cls) {
   const r = B.ref.map(lin), lr = r[0] * 0.2126 + r[1] * 0.7152 + r[2] * 0.0722, s = r[0] + r[1] + r[2] + 1e-3;
-  const base = materialColor, c = base.rgb;
-  const l = dot(c, LUM), q = l.div(Math.max(lr, 1e-4));
-  const cn = c.div(c.r.add(c.g).add(c.b).add(1e-3)), d = length(cn.sub(vec3(r[0] / s, r[1] / s, r[2] / s)));
+  const base = materialColor, c = base.rgb, k = cls ? texture(cls).setUpdateMatrix(true).rgb : c;
+  const l = dot(k, LUM), q = l.div(Math.max(lr, 1e-4));
+  const cn = k.div(k.r.add(k.g).add(k.b).add(1e-3)), d = length(cn.sub(vec3(r[0] / s, r[1] / s, r[2] / s)));
   const w = float(1).sub(smoothstep(B.tol, B.tol * 1.8, d)).mul(smoothstep(B.lo * 0.8, B.lo, q)).mul(float(1).sub(smoothstep(B.hi, B.hi * 1.15, q))).mul(on);
   return vec4(mix(c, col.mul(q.min(1.3)), w), base.a);
+}
+// (v1.7.2) A livery repainted over a Meshy model's own texture (the jet: navy with orange bolts and eagles, now a stealth
+// fighter's two-tone grey: tools/vehicles/jet_livery.py), put on the loaded model's materials before it's used: the
+// map's pixels swapped (its UV transform and settings kept), the original kept as the respray's body test (classMap)
+const LIVERY = { jet: { url: 'props/aircraft/jet_livery.jpg', roughness: 0.62, metalness: 0.18 } };
+const liveryImg = {};
+export function withLivery(kind, root) {
+  const L = LIVERY[kind]; if (!L) return Promise.resolve(root);
+  const img = liveryImg[kind] ||= new Promise(res => new THREE.ImageLoader().load(L.url, res, undefined, () => res(null)));
+  return img.then(im => {
+    if (!im) return root;
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (!m?.map || m.userData.classMap) continue;
+        const t = m.map.clone(); t.source = new THREE.Source(im); t.needsUpdate = true;
+        m.userData.classMap = m.map; m.map = t;
+        // (a stealth fighter's coating: matt, with a faint metallic sheen in the light, not the model's own gloss)
+        if (m.roughnessMap) { m.roughnessMap = null; m.metalnessMap = null; }
+        m.roughness = L.roughness; m.metalness = L.metalness; m.needsUpdate = true;
+      }
+    });
+    return root;
+  });
 }
 // a node material in place of a loaded one, its maps and settings carried over
 export function nodeCopy(m) {
@@ -58,7 +84,7 @@ export function paintable(root, kind) {
     const swap = m => {
       if (done.has(m)) return done.get(m);
       let out = m;
-      if (B && m.map) { out = nodeCopy(m); out.colorNode = painted(B, col, on); }
+      if (B && m.map) { out = nodeCopy(m); out.colorNode = painted(B, col, on, m.userData.classMap); }
       else if (names?.includes(m.name)) { out = m.clone(); named.push({ m: out, c0: m.color.clone() }); }
       done.set(m, out); return out;
     };

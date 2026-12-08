@@ -11,8 +11,9 @@
 //    shader which tiles are drawn in full; their far buildings and trees fold away to nothing.
 //  - Only while the drone is up (droneSky.js shows it with the far terrain); nothing is built until first needed.
 import * as THREE from 'three/webgpu';
-import { attribute, positionLocal, normalLocal, vec2, vec3, float, sin, cos, select, texture, mix, fract, step, uniform } from 'three/tsl';
+import { attribute, positionLocal, normalLocal, vec2, vec3, float, sin, cos, select, texture, mix, fract, step, smoothstep, uniform, length, cameraPosition } from 'three/tsl';
 import { U } from './env.js';
+import { treeFar } from './vegetation.js';
 
 const TILE = 256;
 // draw distances (m) by graphics quality: houses and trees are the bulk of the triangles
@@ -62,11 +63,14 @@ export class FarCity {
     this.mask = new THREE.DataTexture(this.maskData, this.mw, this.mh, THREE.RedFormat, THREE.UnsignedByteType);
     this.mask.magFilter = this.mask.minFilter = THREE.NearestFilter; this.mask.generateMipmaps = false; this.mask.needsUpdate = true;
     this.uMask = uniform(new THREE.Vector4(x0, z0, this.mw, this.mh));
+    // (v1.7.2) how far out houses and trees are drawn (they grow in over the last fifth of it: no 2 km block of them
+    // popping in at once), further the higher you are
+    this.uHouseR = uniform(RANGE.medium[0]); this.uTreeR = uniform(RANGE.medium[1]);
     this._maskT = 0; this._maskSig = '';
     void I;
   }
 
-  // the shader's "is this point's tile drawn in full?" (1 = fold the stand-in away)
+  // the shader's "is this point's tile drawn?": 1 in full (its trees too), 0.5 its lighter detail (no trees), 0 not
   _masked(x, z) {
     const tx = x.div(TILE).floor().sub(this.uMask.x), tz = z.div(TILE).floor().sub(this.uMask.y);
     const uv = vec2(tx.add(0.5).div(this.uMask.z), tz.add(0.5).div(this.uMask.w));
@@ -74,17 +78,20 @@ export class FarCity {
     return texture(this.mask, uv).level(0).r.mul(inside);
   }
 
-  _buildingMaterial() {
+  // 1 out to 80% of the range, shrinking to nothing at it
+  _reach(x, z, R) { return float(1).sub(smoothstep(R.mul(0.8), R, length(vec2(x, z).sub(cameraPosition.xz)))); }
+
+  _buildingMaterial(R) {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const iA = attribute('iA', 'vec4'), iB = attribute('iB', 'vec4'), iW = attribute('iW', 'vec3'), iR = attribute('iR', 'vec3');
-    const x = iA.x, z = iA.y, ang = iA.z, L = iA.w, Wd = iB.x, y0 = iB.y, h = iB.z, rh = iB.w;
+    const x = iA.x, z = iA.y, ang = iA.z, s = R ? this._reach(x, z, R) : float(1), L = iA.w.mul(s), Wd = iB.x.mul(s), y0 = iB.y, h = iB.z.mul(s), rh = iB.w.mul(s);
     const p = positionLocal;
     const roofPart = step(1.001, p.y);
     const ly = select(p.y.greaterThan(1.0), h.add(p.y.sub(1).mul(rh)), p.y.mul(h));
     const lx = p.x.mul(L), lz = p.z.mul(Wd);
     const ca = cos(ang), sa = sin(ang);
     const wx = x.add(lx.mul(ca)).sub(lz.mul(sa)), wz = z.add(lx.mul(sa)).add(lz.mul(ca));
-    const fold = this._masked(x, z);
+    const fold = step(0.25, this._masked(x, z));
     m.positionNode = vec3(wx, y0.add(ly).sub(fold.mul(1e5)), wz);
     // normals: turned with the building; the roof slopes' pitch from its real rise over half its width
     const n = normalLocal;
@@ -109,10 +116,16 @@ export class FarCity {
     const iT = attribute('iT', 'vec4'), iK = attribute('iK', 'float');
     const x = iT.x, z = iT.y, y = iT.z, h = iT.w;
     const conifer = step(2.5, iK), shrub = step(1.5, iK).mul(float(1).sub(conifer));
-    const rad = h.mul(mix(mix(0.36, 0.42, shrub), 0.2, conifer)), tall = h.mul(mix(mix(0.72, 0.6, shrub), 0.85, conifer));
+    // (v1.7.2) where a tile is drawn in full its own trees are there near you, fading out at treeFar (vegetation.js):
+    // these grow in just as they go, so there's no ring round you with no trees in it (from a plane a few hundred
+    // metres up, that was everything in sight). Over the lighter tiles (no trees of their own) they stay. And, one in
+    // five of the map's trees standing for all of them, each a little fuller than the tree it is
+    const dc = length(vec3(x, y.add(h.mul(0.5)), z).sub(cameraPosition));
+    const grow = float(1).sub(step(0.75, this._masked(x, z)).mul(float(1).sub(smoothstep(treeFar.sub(75), treeFar.sub(5), dc))));
+    const s = grow.mul(this._reach(x, z, this.uTreeR)).mul(1.25);
+    const rad = h.mul(mix(mix(0.36, 0.42, shrub), 0.2, conifer)).mul(s), tall = h.mul(mix(mix(0.72, 0.6, shrub), 0.85, conifer)).mul(s);
     const p = positionLocal;
-    const fold = this._masked(x, z);
-    m.positionNode = vec3(x.add(p.x.mul(rad.mul(2))), y.add(h.sub(tall)).add(p.y.mul(tall)).sub(fold.mul(1e5)), z.add(p.z.mul(rad.mul(2))));
+    m.positionNode = vec3(x.add(p.x.mul(rad.mul(2))), y.add(h.mul(s).sub(tall)).add(p.y.mul(tall)).sub(float(1).sub(step(0.001, s)).mul(1e5)), z.add(p.z.mul(rad.mul(2))));
     const v = fract(sin(x.mul(7.31).add(z.mul(3.17))).mul(4375.85));
     const green = mix(vec3(0.07, 0.15, 0.05), vec3(0.13, 0.22, 0.07), v);
     m.colorNode = mix(green, vec3(0.05, 0.11, 0.06), conifer);
@@ -150,7 +163,7 @@ export class FarCity {
       for (let i = 0; i < nt; i++) add('t', 2048, tx[i], tz[i], i);
 
       const geos = { box: boxGeo(), house: houseGeo(), crown: crownGeo() };
-      const bMat = this._buildingMaterial(), tMat = this._treeMaterial();
+      const bMat = this._buildingMaterial(null), hMat = this._buildingMaterial(this.uHouseR), tMat = this._treeMaterial();
       this.chunks = [];
       for (const c of chunks.values()) {
         const n = c.idx.length, tree = c.kind === 't';
@@ -180,7 +193,7 @@ export class FarCity {
         const s = c.size, cxm = (c.cx + 0.5) * s, czm = (c.cz + 0.5) * s;
         g.boundingBox = new THREE.Box3(new THREE.Vector3(c.cx * s - 150, ymin, c.cz * s - 150), new THREE.Vector3((c.cx + 1) * s + 150, ymax, (c.cz + 1) * s + 150));
         g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-        const mesh = new THREE.Mesh(g, tree ? tMat : bMat);
+        const mesh = new THREE.Mesh(g, tree ? tMat : c.kind[0] === 'h' ? hMat : bMat);
         mesh.castShadow = false; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false;
         mesh.name = 'farCity:' + c.kind;
         this.group.add(mesh);
@@ -195,23 +208,27 @@ export class FarCity {
   _updateMask() {
     const D = this.maskData; D.fill(0);
     for (const t of this.G.tiles.tiles.values()) {
-      if (!t.group || !t.group.visible) continue;
+      if (!t.group || !this.G.tiles.solid(t)) continue;   // (v1.7.2: not while it's still fading in, or the street layer out)
       const i = t.ix - this.mx0, j = t.iz - this.mz0;
-      if (i >= 0 && j >= 0 && i < this.mw && j < this.mh) D[j * this.mw + i] = 255;
+      if (i >= 0 && j >= 0 && i < this.mw && j < this.mh) D[j * this.mw + i] = t.lod === 0 ? 255 : 128;
     }
     // re-upload only when something changed
     let sig = 0; for (let k = 0; k < D.length; k += 7) sig = (sig * 31 + D[k] + k) | 0;
     if (sig !== this._maskSig) { this._maskSig = sig; this.mask.needsUpdate = true; }
   }
 
-  update(dt, show) {
+  update(dt, show, agl = 0) {
     if (show && !this.ready && !this.loading) this.load();
     const on = show && this.ready;
     this.group.visible = on;
     if (!on) return;
-    if ((this._maskT -= dt) <= 0) { this._maskT = 0.25; this._updateMask(); }
+    if ((this._maskT -= dt) <= 0) { this._maskT = 0.1; this._updateMask(); }
     const cam = this.G.camera.position;
-    const [HOUSE_R, TREE_R] = RANGE[this.G.quality] || RANGE.medium;   // (read each frame: the preset can change)
+    // (read each frame: the preset can change) (v1.7.2) and further out the higher you are, as you'd see: twice as far
+    // for the houses by 1,500 m up, 1.8 times for the trees
+    const k = Math.min(1, Math.max(0, (agl - 200) / 1300)), [H0, T0] = RANGE[this.G.quality] || RANGE.medium;
+    const HOUSE_R = H0 * (1 + k), TREE_R = T0 * (1 + 0.8 * k);
+    this.uHouseR.value = HOUSE_R; this.uTreeR.value = TREE_R;
     for (const c of this.chunks) c.mesh.visible = Math.hypot(c.x - cam.x, c.z - cam.z) - c.half < (c.kind === 't' ? TREE_R : c.kind[0] === 'h' ? HOUSE_R : BIG_R);
   }
   // instances switched on, by kind (dev / perf probes)

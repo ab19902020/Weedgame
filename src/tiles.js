@@ -5,6 +5,7 @@ import { atlasData, atlasTex, ATLAS_N } from './env.js';
 import { terrainMaterial, groundMaterial, markingMaterial, structMaterial, buildingMaterial, treeMaterials, lampMaterial, waterMaterial } from './materials.js';
 import { crownGeometry, trunkGeometry } from './vegetation.js';
 import { dressCoastTile } from './coastRoads.js';
+import { withTileFade } from './tileFade.js';
 import { buildSurfaceIndex, sampleSurfaces, chooseSurface, terrainMeshHeight } from './drivingSurface.js';
 
 const TILE = 256, NT = 65;
@@ -26,7 +27,7 @@ export function takeInstances(pool, geo, mat, n) {
   let cap = 16; while (cap < n) cap *= 2;
   const im = pool.get(poolKey(geo, mat, cap))?.pop();
   if (!im) { const m = instances(geo, mat, cap); m.userData.poolCap = cap; m.count = n; return m; }
-  im.count = n; im.visible = true; im.castShadow = false; im.receiveShadow = false;
+  im.count = n; im.visible = true; im.castShadow = false; im.receiveShadow = false; delete im.userData.tf;
   im.userData._cast = undefined;   // (perf.js: what it casts, read afresh)
   im.boundingBox = null; im.boundingSphere = null;
   im.instanceMatrix.needsUpdate = true;   // (all of it written again by the new tile)
@@ -77,6 +78,10 @@ export class Tiles {
       terrain: terrainMaterial(), ground: groundMaterial(), mark: markingMaterial(), struct: structMaterial(), water: waterMaterial(),
       building: buildingMaterial(), lamp: lampMaterial(), ...treeMaterials(),
     };
+    // (v1.7.2) every tile material dissolves in by its mesh's fade (tileFade.js): tiles fade in, not pop in
+    for (const k in this.mats) withTileFade(this.mats[k]);
+    this.fadeOn = false;   // (app.js: on once play has started; while loading or after a teleport they come in whole)
+    this.airFade = 1;      // (droneSky.js: the whole street layer, dissolved out high up where the far map takes over)
     this.shadows = !!opts.shadows;
     this.colGrid = new Map();    // 32 m cells -> [tileKey, buildingIndex]
     this.listeners = [];
@@ -128,6 +133,7 @@ export class Tiles {
   update(fx, fz, look = null) {
     this.fx = fx; this.fz = fz; this._look = look;
     this.drain(this.drainMs ?? 4);
+    this.fadeTick();
     const want = new Map();
     // (v1.6.3) flying (app.js sets this.air: height above the ground, ground speed): from up there the street detail
     // of the near ring can't be seen, and swapping it in and out under a fast plane was most of the pop-in. Over
@@ -177,6 +183,21 @@ export class Tiles {
     this.want = want;
   }
   get busy() { return this.inflight > 0; }
+  // (v1.7.2) the tiles fading in, and the whole layer's fade high up (tileFade.js): 0.7 s from nothing to whole
+  fadeTick() {
+    const now = performance.now(), A = this.airFade;
+    for (const t of this.tiles.values()) {
+      if (t.fade < 1) t.fade = Math.min(1, (now - t.born) / 700);
+      if (t.treeFade < 1) this.fadeTrees(t, Math.min(1, (now - t.born) / 900));
+      const tf = t.fade * A; if (t.group.userData.tf !== tf) t.group.userData.tf = tf;
+    }
+  }
+  fadeTrees(t, f) {
+    t.treeFade = f;
+    for (const m of [t.treeMesh?.crowns, t.treeMesh?.trunks, t.bushMesh]) if (m) { if (f < 1) m.userData.tf = f; else delete m.userData.tf; }
+  }
+  // drawn in full (its far stand-ins can go: farCity.js): faded in, and the street layer not fading out
+  solid(t) { return t.fade >= 1 && this.airFade >= 0.999 && t.group.visible; }
   // A finished tile from a worker. Building it into meshes takes the main thread a few milliseconds, and several can
   // arrive within one frame when moving fast (the stutter when driving), so they wait in a queue and the frame
   // loop adds them at most one per frame during play, prioritized in the direction of travel (drain()).
@@ -223,6 +244,10 @@ export class Tiles {
     const slot = old ? old.slot : this.freeSlots.shift();
     if (old) this.disposeTile(old, true);
     const t = { key: d.key, lod: d.lod, slot, data: d, group: new THREE.Group(), ix: d.ix, iz: d.iz };
+    // (v1.7.2) fading in: a tile new to view from nothing; one swapping to full detail, just what it adds (its trees)
+    const fresh = this.fadeOn && performance.now() - (this.lastDrain || 0) < 2500;
+    t.fade = fresh && !old ? 0 : 1; t.treeFade = fresh && old && old.lod === 1 && d.lod === 0 ? 0 : 1; t.born = performance.now();
+    t.group.userData.tf = t.fade * this.airFade;
     t.group.position.set(d.ox, 0, d.oz);
     t.group.matrixAutoUpdate = false; t.group.updateMatrix();
     // Keep gameplay landcover intact. Coastal shale and cliff faces have their own
@@ -297,6 +322,7 @@ export class Tiles {
       if (d.decks && d.decks.length && this.net) { const m = this.net.sagDeck || (this.net.sagDeck = new Map()); for (const j of d.decks) m.set(j, (m.get(j) || 0) + 1); }
     }
     this.addLamps(t,d.lamps || []);
+    if (t.treeFade < 1) this.fadeTrees(t, 0);
     this.scene.add(t.group);
     this.tiles.set(d.key, t); (this.byNum ||= new Map()).set(d.ix * 100003 + d.iz, t); this._lt = null;
     this.loaded++;

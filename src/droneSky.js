@@ -108,10 +108,12 @@ export class DroneSky {
     const on = !!D?.active;
     // ---- far terrain: wanted when the drone is up high
     const agl = on ? D.p.y - (D.groundY ?? D.p.y) : 0;
-    if (on && agl > 25 && !this.far && !this.loading) this.loadFar();
+    // (v1.7.2: loaded as soon as you're in, on the ground, not once you're up: it came in whole mid-climb, the whole map
+    // popping in at once; and the 3D far city with it)
+    if (on && !this.far && !this.loading) this.loadFar();
     if (this.far) { this.far.visible = on && agl > 25; if (G.focus) this.uFocus.value.set(G.focus.x, 0, G.focus.z); }
     // (v0.88) and on it the whole map in 3D: every building and the woods, beyond the streamed tiles (farCity.js)
-    if (on || this.city) (this.city ||= new FarCity(G)).update(dt, !!this.far?.visible);
+    if (on || this.city) { const C = (this.city ||= new FarCity(G)); if (on && this.far && !C.ready && !C.loading) C.load(); C.update(dt, !!this.far?.visible, agl); }
     // with the far land showing, the haze that hides the edge of the streamed tiles isn't needed (it whited out the
     // view from up high), and the camera sees to the horizon: near and far planes scale with the height
     if (G.fogEdge) G.fogEdge.value = this.far?.visible ? 0 : 1;
@@ -142,7 +144,14 @@ export class DroneSky {
     // the street tiles' ground (whose detail has long faded), and it's the heaviest thing in view: hidden, the frame
     // rate and so the resolution stay up
     // (v1.6.3: either side of 450 m by 30 m, so flying level near it doesn't flick the whole town on and off)
-    const hide = this.deck.visible || (on && agl > (this._hidTiles ? 420 : 480) && !!this.far && !!this.city?.ready);
+    // (v1.7.2) not switched off at once (the whole town vanished, or came back, in one frame): it dissolves out between
+    // 380 and 540 m (tileFade.js) while the far city, standing in under it, takes over; above the deck at once
+    const ready = on && !!this.far && !!this.city?.ready;
+    const want = this.deck.visible ? 0 : ready ? 1 - Math.min(1, Math.max(0, (agl - 380) / 160)) : 1;
+    this.tFade = this.deck.visible ? 0 : (this.tFade ?? 1) + (want - (this.tFade ?? 1)) * Math.min(1, dt * 3);
+    if (Math.abs(this.tFade - want) < 0.003) this.tFade = want;
+    G.tiles.airFade = this.tFade;
+    const hide = this.tFade <= 0;
     if (hide || this._hidTiles) { for (const t of G.tiles.tiles.values()) if (t.group) t.group.visible = !hide; this._hidTiles = hide; }
     if (this.deck.visible) {
       this.deck.position.set(cam.x, L.deck, cam.z);

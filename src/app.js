@@ -529,6 +529,7 @@ function step(dt, render) {
       const agl = D ? D.p.y - (D.groundY ?? D.p.y) : 0;
       G.tiles.air = D && (agl > 25 || camInfo.speed > 30) ? (G._air ||= {}) : null;
       if (G.tiles.air) { G.tiles.air.agl = agl; G.tiles.air.sp = camInfo.speed; } }
+    G.tiles.fadeOn = !G._needGround && started;   // (v1.7.2: tiles fade in during play; whole while loading, tileFade.js)
     G.tiles.update(F.x, F.z, L);
   }
   G.nearTrees.update(dt);
