@@ -811,6 +811,9 @@ function step(dt, render) {
         G.vehicleRenderer.draw(models.map((model, i) => ({ model, x: cp.x + 2 * i, y: cp.y - 30, z: cp.z, heading: 0, paint: 0x808080, spin: 0, dmg: [0.2, 0, 0, 0] })), cp, 1e6);
         const gl = G.carLights?.glow; if (gl) { gl.geometry.instanceCount = Math.max(1, gl.geometry.instanceCount); gl.visible = true; }
         const TF = G.tyreFx; if (TF) { TF.marks.count = Math.max(1, TF.marks.count); TF.smoke.count = Math.max(1, TF.smoke.count); TF.smoke.visible = true; }
+        // ((v1.7.5) and the sparks off metal scraping metal: the one spark above can be out before it's drawn at a
+        // loading frame rate, and then its shader was built at the first scrape: a race's start, as the pack bunched up)
+        if (D?.sparks) { D.sparks.count = Math.max(1, D.sparks.count); D.sparks.visible = true; }
       }
       const grp = G._fxWarmGrp ||= (() => { const g = new THREE.Group(); for (const m of G.vfire?.warmMeshes?.() || []) g.add(m); G.scene.add(g); return g; })();
       grp.position.set(x, y, z); grp.visible = !last; if (last) G.scene.remove(grp);
