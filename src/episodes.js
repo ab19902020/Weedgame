@@ -553,7 +553,7 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
       const k = this.stT - F.opening;
       this.boot.open = k < 0.8 ? ease(k / 0.8) : 1 + Math.sin((k - 0.8) * 10) * Math.exp(-(k - 0.8) * 4) * 0.04;
       if (k > 0.5 && !this.ollie) this.makeOllie();
-      if (k > 0.6) this.cam = { kind: 'boot' };
+      if (k > 0.6 && this.cam?.kind === 'shoulder') this.cam = { kind: 'boot' };   // once: the two-shot follows it
       if (k > 0.5 && this.ollie && this.ollie.climb == null && !this.ollie.climbDone) this.ollie.climb = 0;   // once: out he gets, and stays out
     }
     if (this.ollie?.climbDone && !F.freed) {
