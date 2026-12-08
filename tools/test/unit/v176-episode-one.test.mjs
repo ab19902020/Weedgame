@@ -1,4 +1,4 @@
-// v1.7.5: the story begins. Episode One, "Hold Tight" (src/episodes.js): a new game starts at dusk in Cal's house in
+// v1.7.6: the story begins. Episode One, "Hold Tight" (src/episodes.js): a new game starts at dusk in Cal's house in
 // Woodley, Ollie rings from the boot of a car, Cal tracks his phone west along the M4, stops the car without killing
 // him, puts the two kidnappers down, shoots the boot open and drives him home to Whitley. Every line is recorded
 // (www/data/vo/ep1.json, www/audio/ep1/) with a lip-sync track, and the speakers' mouths move with them.

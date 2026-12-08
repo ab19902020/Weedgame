@@ -491,7 +491,7 @@ export class Hud {
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       this.atlasUI.mini(c, me, scale, (S / 2) / scale, rot);   // (v0.97) the atlas's places, never piled up (atlasUI.js)
-      G.episodes?.drawMini?.(c, me, scale, (S / 2) / scale, rot);   // (v1.7.5: Ollie's location, the kidnappers)
+      G.episodes?.drawMini?.(c, me, scale, (S / 2) / scale, rot);   // (v1.7.6: Ollie's location, the kidnappers)
       // (v1.3.4: cash trucks aren't tracked on the maps any more)
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;

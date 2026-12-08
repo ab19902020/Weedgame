@@ -8,10 +8,17 @@
 // and everything else is left as it was. The speedboat (modelled in Blender, tools/boats/boats_blender.py) has named
 // materials: its gelcoat takes the paint. One uniform per painted craft: a new colour costs nothing.
 import * as THREE from 'three/webgpu';
-import { uniform, vec3, vec4, float, dot, mix, smoothstep, materialColor, length, texture } from 'three/tsl';
+import { uniform, vec3, vec4, float, dot, mix, smoothstep, materialColor, materialMetalness, materialRoughness, length, texture } from 'three/tsl';
 import { CUSTOM_PAINTS, METAL_PAINTS } from './carCustom.js';
 
-export const CRAFT_PAINTS = [...CUSTOM_PAINTS, ...METAL_PAINTS.map(p => ({ ...p, cat: 'Metals' }))];
+// (v1.7.4) the candies: a deep tint over a metal flake, glossy (metal and rough: the finish the body texels take)
+export const CANDY_PAINTS = [
+  { name: 'Candy Green Metallic', hex: 0x14b04a, metal: 0.82, rough: 0.13 }, { name: 'Candy Lime Metallic', hex: 0x5fd21e, metal: 0.8, rough: 0.14 },
+  { name: 'Candy Apple Metallic', hex: 0xb40c22, metal: 0.82, rough: 0.13 }, { name: 'Candy Blue Metallic', hex: 0x1848d0, metal: 0.82, rough: 0.13 },
+  { name: 'Candy Purple Metallic', hex: 0x7a28c8, metal: 0.8, rough: 0.14 }, { name: 'Candy Tangerine Metallic', hex: 0xf06010, metal: 0.8, rough: 0.14 },
+].map(p => ({ ...p, cat: 'Candy Metallics' }));
+export const CRAFT_PAINTS = [...CANDY_PAINTS, ...CUSTOM_PAINTS, ...METAL_PAINTS.map(p => ({ ...p, cat: 'Metals' }))];
+export const CANDY_GREEN = 0x14b04a;
 // each Meshy model's body colour (sRGB), how close in hue a texel must be (the colour's share of each channel), and
 // the brightness either side of it that still counts as body
 export const BODY = {
@@ -37,7 +44,7 @@ function painted(B, col, on, cls) {
   const l = dot(k, LUM), q = l.div(Math.max(lr, 1e-4));
   const cn = k.div(k.r.add(k.g).add(k.b).add(1e-3)), d = length(cn.sub(vec3(r[0] / s, r[1] / s, r[2] / s)));
   const w = float(1).sub(smoothstep(B.tol, B.tol * 1.8, d)).mul(smoothstep(B.lo * 0.8, B.lo, q)).mul(float(1).sub(smoothstep(B.hi, B.hi * 1.15, q))).mul(on);
-  return vec4(mix(c, col.mul(q.min(1.3)), w), base.a);
+  return { color: vec4(mix(c, col.mul(q.min(1.3)), w), base.a), w };
 }
 // (v1.7.2) A livery repainted over a Meshy model's own texture (the jet: navy with orange bolts and eagles, now a stealth
 // fighter's two-tone grey: tools/vehicles/jet_livery.py), put on the loaded model's materials before it's used: the
@@ -78,13 +85,19 @@ export function nodeCopy(m) {
 // make a model (cloned for this one craft) paintable: { set(hex or null) } (null: as it came from the yard)
 export function paintable(root, kind) {
   const col = uniform(new THREE.Color(1, 1, 1)), on = uniform(0), B = BODY[kind], names = NAMED[kind];
+  // (v1.7.4) the paint's finish on the body: how far toward its metal and gloss (0 for a plain colour: the model's own)
+  const fin = uniform(0), metal = uniform(0.5), rough = uniform(0.4);
   const named = [], done = new Map();
   root.traverse(o => {
     if (!o.isMesh || !o.material) return;
     const swap = m => {
       if (done.has(m)) return done.get(m);
       let out = m;
-      if (B && m.map) { out = nodeCopy(m); out.colorNode = painted(B, col, on, m.userData.classMap); }
+      if (B && m.map) {
+        out = nodeCopy(m); const P = painted(B, col, on, m.userData.classMap), k = P.w.mul(fin);
+        out.colorNode = P.color;
+        out.metalnessNode = mix(materialMetalness, metal, k); out.roughnessNode = mix(materialRoughness, rough, k);
+      }
       else if (names?.includes(m.name)) { out = m.clone(); named.push({ m: out, c0: m.color.clone() }); }
       done.set(m, out); return out;
     };
@@ -95,7 +108,9 @@ export function paintable(root, kind) {
     kind, hex: null,
     set(hex) {
       this.hex = hex ?? null;
-      if (hex == null) { on.value = 0; for (const n of named) n.m.color.copy(n.c0); return; }
+      if (hex == null) { on.value = 0; fin.value = 0; for (const n of named) n.m.color.copy(n.c0); return; }
+      const F = CRAFT_PAINTS.find(p => p.hex === hex && p.metal != null);
+      fin.value = F ? 1 : 0; if (F) { metal.value = F.metal; rough.value = F.rough; }
       _c.setHex(hex);   // (Color.setHex takes sRGB and stores it linear: the shader's working space)
       col.value.copy(_c); on.value = 1;
       for (const n of named) n.m.color.copy(_c);
@@ -132,7 +147,12 @@ export function paintPanel(title, cur, price, pick, close) {
 export const CRAFT_NAMES = { lightplane: 'Skylark 172', heli: 'Kingfisher H-5', jet: 'Kestrel F-9', speedboat: 'Sports boat', leonida: 'Leonida Nexus', yacht: 'Azure Odyssey', jetski: 'Jet ski' };
 export class CraftPaint {
   constructor(G) { this.G = G; this.handles = []; this.panel = null; }
-  colour(kind, b = this.G.brothers?.me) { return b?.items?.craftPaint?.[kind] ?? null; }
+  colour(kind, b = this.G.brothers?.me) {
+    // (v1.7.4) your helicopter (the one on Sonning House's helipad) comes in candy green metallic: once, over whatever
+    // it had; a respray after that sticks
+    if (kind === 'heli' && b?.items && !b.items.heliCandy) { b.items.heliCandy = 1; (b.items.craftPaint ??= {}).heli = CANDY_GREEN; }
+    return b?.items?.craftPaint?.[kind] ?? null;
+  }
   // a model's been made for one of them: paint it the colour that one is
   add(root, kind) { const h = paintable(root, kind); h.set(this.colour(kind)); this.handles.push(h); return h; }
   apply(kind) { const c = this.colour(kind); for (const h of this.handles) if (h.kind === kind) h.set(c); }

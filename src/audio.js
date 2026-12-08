@@ -288,7 +288,7 @@ export class Audio {
   }
   // the buses' levels this frame: the mix, the player's levels and what's ducking
   updateMix(G, t) {
-    const dialogue = !!G.calVoice?.speaking || !!G.episodes?.speaking;   // (v1.7.5: the story's lines too)
+    const dialogue = !!G.calVoice?.speaking || !!G.episodes?.speaking;   // (v1.7.6: the story's lines too)
     const R = G.radio, radio = !!(R && R.context && R.current !== 'off' && !R.audio?.paused);
     const D = duckFor({ dialogue, radio });
     for (const [b, g] of Object.entries(this.bus)) g.gain.setTargetAtTime(busLevel(b, this.mix, D[b]), t, D[b] < 1 ? 0.12 : 0.5);
@@ -629,8 +629,15 @@ export class Audio {
   // very low and far down; the engine and the rush of air take it from there (update())
   nitro(v, secs, mine) {
     if (!this.on || !this.bank) return;
+    // ((v1.7.5) a rival lighting up: only one close by, and no more than one every 1.5 s, so a pack of them going for it
+    // at the start doesn't stack a dozen whooshes on the mixer)
+    if (!mine) {
+      const cam = this.G?.camera?.position, now = this.ctx?.currentTime || 0;
+      if (!cam || (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 > 60 * 60 || now - (this._rivalNos || -9) < 1.5) return;
+      this._rivalNos = now;
+    }
     const L = v.def?.L / 2 || 2.2, x = v.x - Math.cos(v.heading) * L, z = v.z - Math.sin(v.heading) * L, y = (v.y || 0) + 0.6, g = mine ? 1 : 0.55;
-    if (cues.swing) { this.shotFrom(this.bank, cues.swing, 'n:swing', x, y, z, 0.9 * g, 6, 0.5); this.shotFrom(this.bank, cues.swing, 'n:swing2', x, y, z, 0.5 * g, 6, 0.78); }
+    if (cues.swing) { this.shotFrom(this.bank, cues.swing, 'n:swing', x, y, z, 0.9 * g, 6, 0.5); if (mine) this.shotFrom(this.bank, cues.swing, 'n:swing2', x, y, z, 0.5 * g, 6, 0.78); }
     if (mine && this.ctx) {   // (v0.90: the valves crack open: a short bright burst of gas before the hiss settles)
       const A = this.ctx, t = A.currentTime, n = A.sampleRate * 0.4 | 0, b = A.createBuffer(1, n, A.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.5);
@@ -912,6 +919,10 @@ export class Audio {
     const A = this.ctx, cam = this.G.camera.position, d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
     if (d > 1200) return;
     const late = d / 343, t0 = A.currentTime + late;
+    // ((v1.7.5) no more than five blasts in any 2.5 s (eight close by), and only one starting in any tenth of a second: a chain of
+    // cars going up stacked twenty sets of filters and echoes on the mixer, which stuttered the sound and the game)
+    { const now = A.currentTime, B = this._booms = (this._booms || []).filter(s => now - s < 2.5);
+      if (B.length >= (d < 40 ? 8 : 5) || now - (B[B.length - 1] ?? -9) < 0.1) return; B.push(now); }
     if (this.boomBuf) {
       const B = boomCues.blasts; let i = Math.floor(Math.random() * B.length); if (i === this._boomI) i = (i + 1) % B.length; this._boomI = i;
       const [start, len] = B[i];

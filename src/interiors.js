@@ -195,7 +195,7 @@ export class Interiors {
     setDaylight(1 - (G.U?.night?.value ?? 0));
     this.prompt = null;
     if (!this.fade.dir && !B.vehicleOf(me) && !G.transit?.ride) {
-      const story = G.episodes?.promptFor?.(me);   // (v1.7.5: the phone ringing, the boot: episodes.js)
+      const story = G.episodes?.promptFor?.(me);   // (v1.7.6: the phone ringing, the boot: episodes.js)
       if (story) this.prompt = story;
       else if (IN) {
         const [lx, ly] = this.toLocal(IN.site, me.x, me.z), P = IN.plan;

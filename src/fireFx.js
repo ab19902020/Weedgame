@@ -14,7 +14,7 @@
 // strongest firelights near the camera light the world around them (env.js fireL/fireC, materials.js lightPool) and
 // show in the wet road (atmos.js).
 import * as THREE from 'three/webgpu';
-import { float, vec2, vec3, vec4, uv, texture, smoothstep, step, mix, sin, floor, fract, max, instancedDynamicBufferAttribute } from 'three/tsl';
+import { float, vec2, vec3, vec4, uv, texture, smoothstep, step, mix, sin, floor, fract, max, instancedDynamicBufferAttribute, cameraPosition, length } from 'three/tsl';
 import { U, NF } from './env.js';
 
 const MAXF = 1100, MAXS = 760;
@@ -122,6 +122,10 @@ export class FireFx {
     this.lights = [];       // this frame's firelight requests: [x, y, z, r, g, b, intensity, reach]
     this.near = [];         // the ones chosen (atmos.js reflects them in the wet road)
     this.flashes = [];      // short-lived explosion lights: {x, y, z, t, life, i, reach, r, g, b}
+    // (v1.7.4) how much is burning: the sources fed last frame (a burning car is three or four), smoothed. With a street
+    // of cars alight each one throws fewer, denser particles, and a fire far off fewer still, so the screen isn't
+    // painted over and over with smoke (the GPU's cost in a big fire is how many layers of it cover each pixel)
+    this.nSrc = 0; this.crowd = 0; this.load = 1;
   }
   build() {
     if (this.built) return; this.built = true;
@@ -184,7 +188,10 @@ export class FireFx {
     const base = mix(vec3(0.045, 0.041, 0.038), vec3(0.62, 0.62, 0.64), dark);
     const lit = base.mul(mix(float(0.55), float(1.15), uv().y).mul(day).add(day.mul(0.06)).add(0.012)).add(vec3(1, 0.42, 0.1).mul(glw).mul(float(1).sub(uv().y.mul(0.55))).mul(0.9));
     sm.colorNode = lit;
-    sm.opacityNode = stx.a.mul(1.45).min(1).mul(smoothstep(0, 0.1, st)).mul(smoothstep(1, 0.38, st)).mul(den);
+    // (v1.7.4) a puff the camera's in, or nearly, fades out (update() leaves out the ones it's right inside): one puff
+    // filling the screen is the most a fire costs the GPU, and from inside smoke only reads as a grey wash anyway
+    const near = smoothstep(SA.x.mul(0.35), SA.x.mul(0.75).add(1.2), length(SP.xyz.sub(cameraPosition)));
+    sm.opacityNode = stx.a.mul(1.45).min(1).mul(smoothstep(0, 0.1, st)).mul(smoothstep(1, 0.38, st)).mul(den).mul(near);
     this.smoke = new THREE.Sprite(sm); this.smoke.count = 0; this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; this.smoke.visible = false;
     this.scene.add(this.smoke);
   }
@@ -212,7 +219,12 @@ export class FireFx {
     const c = Math.cos(src.heading || 0), s = Math.sin(src.heading || 0), hx = src.hx || 0.4, hz = src.hz || 0.4, h = src.h || 1;
     const area = Math.max(0.3, hx * hz * 4), W = U.wind.value, wx = W.x, wz = W.y;
     const at = (o) => { const a = (Math.random() * 2 - 1) * hx, b = (Math.random() * 2 - 1) * hz; o[0] = src.x + c * a - s * b; o[1] = src.z + s * a + c * b; return o; };
-    const Q = QUALITY[this.G.quality] ?? 0.8;   // (fewer, on a phone that's working hard)
+    // (fewer, on a phone that's working hard; v1.7.4: and fewer with many fires going, or this one far off; each of
+    // those a little denser and brighter to make up for it)
+    const cam = this.G.camera.position, dCam = Math.hypot(src.x - cam.x, src.z - cam.z);
+    const lod = dCam < 45 ? 1 : Math.max(0.3, 1 - (dCam - 45) / 150);
+    this.nSrc++;
+    const K = lod * this.load, Q = (QUALITY[this.G.quality] ?? 0.8) * K, dense = Math.min(1.35, 1 / Math.sqrt(Math.max(0.3, K)));
     const q = this._q || (this._q = [0, 0]);
     // tongues of flame: more and taller as it takes hold
     src._f = (src._f || 0) + dt * heat * (14 + area * 9) * (src.rate ?? 1) * (0.5 + 0.5 * Q);
@@ -220,7 +232,7 @@ export class FireFx {
       src._f -= 1; at(q);
       const r = Math.random(), sz = (0.3 + r * r * 0.85) * h * (0.55 + 0.45 * Math.min(1, heat)) * (src.size ?? 1);   // (mostly small licks, now and then a big one)
       this.flame(K_FLAME, q[0], src.y + Math.random() * 0.15 * h, q[1], wx * 0.12 + (Math.random() - 0.5) * 0.7, (1.1 + Math.random() * 1.5) * Math.sqrt(h), wz * 0.12 + (Math.random() - 0.5) * 0.7,
-        0.4 + Math.random() * 0.5, sz * (0.8 + Math.random() * 0.4), sz * 0.45, 1.1 + Math.random() * 0.8, Math.floor(Math.random() * 3), 0.7 + Math.random() * 0.6, 1.4, -1.5);
+        0.4 + Math.random() * 0.5, sz * (0.8 + Math.random() * 0.4), sz * 0.45, 1.1 + Math.random() * 0.8, Math.floor(Math.random() * 3), (0.7 + Math.random() * 0.6) * dense, 1.4, -1.5);
     }
     // a glow through the body of the fire that fills it out between the licks
     src._g = (src._g || 0) + dt * heat * (7 + area * 3) * (0.5 + 0.5 * Q) * (src.glow ?? 1);
@@ -229,7 +241,7 @@ export class FireFx {
       this.flame(K_BALL, q[0], src.y + 0.2 * h, q[1], wx * 0.1, 1 + Math.random() * 0.8, wz * 0.1, 0.55 + Math.random() * 0.35, sz, sz * 1.35, 1, Math.random() < 0.5 ? 4 : 5, 0.75, 1.6, -0.5);
     }
     // embers
-    src._e = (src._e || 0) + dt * heat * 5 * (src.embers ?? 1);
+    src._e = (src._e || 0) + dt * heat * 5 * (src.embers ?? 1) * K;
     while (src._e >= 1) { src._e -= 1; at(q); this.flame(K_EMBER, q[0], src.y + h * 0.6, q[1], wx * 0.3 + (Math.random() - 0.5) * 1.6, 2 + Math.random() * 3, wz * 0.3 + (Math.random() - 0.5) * 1.6, 1.4 + Math.random() * 1.6, 0.05, 0.03, 1, 3, 1.2, 0.9, -1.2); }
     // smoke off the top of the flames: thick and black while it's well alight
     const sm = src.smoke ?? heat;
@@ -238,7 +250,7 @@ export class FireFx {
       src._s -= 1; at(q);
       const s0 = (0.6 + Math.random() * 0.5) * Math.max(0.55, Math.sqrt(area) * 0.55), y0 = src.y + h * (heat > 0.05 ? 0.85 : 0.2);
       this.puff(q[0], y0, q[1], wx * 0.15 + (Math.random() - 0.5) * 0.6, 1.3 + Math.random() * 1.2 + heat * 0.9, wz * 0.15 + (Math.random() - 0.5) * 0.6,
-        5.5 + Math.random() * 3.5, s0, s0 * (3.5 + Math.random() * 2.5), src.dark ?? 0.05, Math.min(1, heat * 0.9), src.density ?? 0.82, 0, 0.35);
+        5.5 + Math.random() * 3.5, s0, s0 * (3.5 + Math.random() * 2.5), src.dark ?? 0.05, Math.min(1, heat * 0.9), Math.min(0.95, (src.density ?? 0.82) * dense), 0, 0.35);
     }
     // (the loudest fire near the camera this frame: audio.js plays the roar of it there)
     if (heat > 0.05) { const cam = this.G.camera.position, d = Math.hypot(src.x - cam.x, src.z - cam.z), k = heat * Math.sqrt(area), sc = k / (1 + d * 0.15); if (d < 90 && sc > (this._loudS || 0)) { this._loudS = sc; this._loud = [src.x, src.y + h * 0.4, src.z, k]; } }
@@ -259,18 +271,23 @@ export class FireFx {
     // this one's character: hotter or redder, bigger or tighter fireball, more or less smoke, a mushroom or not
     const hot = R(), roll = 0.75 + R() * 0.5, smoky = 0.7 + R() * 0.6, mush = style === 'fuel' && R() < 0.6;
     const rocket = style === 'rocket', pop = style === 'pop';
+    // (v1.7.5) a pile-up of blasts (a salvo of rockets, a row of cars going up one after another): each one past the
+    // first couple in the same few seconds throws fewer lobes, sparks and puffs, so a dozen at once is a few times the
+    // work of one, not twelve times: the screen full of it was what took a phone's GPU over (a black screen)
+    this.boomHeat = (this.boomHeat || 0) * Math.exp(-((this.time - (this._boomT ?? this.time)) * 0.7)) + (pop ? 0.4 : k); this._boomT = this.time;
+    const q = Math.min(1, 1 / Math.sqrt(Math.max(1, this.boomHeat - 1))) * Math.min(1, 0.4 + 0.6 * (this.load ?? 1)), crowded = this.boomHeat > 2.5;
     // the flash (whiter and harder for a rocket)
     this.flame(K_FLASH, x, y + 0.6, z, 0, 0, 0, rocket ? 0.16 : 0.22, (rocket ? 9 : 7) * k, (rocket ? 18 : 13) * k, 1, 6, rocket ? 3 : 2.6 + hot * 0.4, 0, 0);
-    this.flame(K_FLASH, x, y + 1, z, 0, 0, 0, 0.12, 16 * k * (pop ? 0.5 : 1), 22 * k * (pop ? 0.5 : 1), 1, 3, 2, 0, 0);
+    if (!crowded) this.flame(K_FLASH, x, y + 1, z, 0, 0, 0, 0.12, 16 * k * (pop ? 0.5 : 1), 22 * k * (pop ? 0.5 : 1), 1, 3, 2, 0, 0);
     // the fireball: lobes thrown out and up, which slow, swell and rise as they burn
-    const n = Math.round((pop ? 8 : rocket ? 16 : 26) * k * roll);
+    const n = Math.round((pop ? 8 : rocket ? 16 : 26) * k * roll * q);
     for (let j = 0; j < n; j++) {
       const a = R() * Math.PI * 2, el = rocket ? R() * 0.6 : R() * 1.1, sp = rnd(3, rocket ? 12 : 9) * k * (pop ? 0.6 : 1);
       const vx = Math.cos(a) * Math.cos(el) * sp, vz = Math.sin(a) * Math.cos(el) * sp, vy = Math.sin(el) * sp + rnd(1, 4) * (mush ? 1.5 : 1);
       const s0 = rnd(1.2, 2.2) * k * (pop ? 0.6 : 1) * roll;
       this.flame(K_BALL, x + vx * 0.05, y + 0.5 + R() * 0.6, z + vz * 0.05, vx, vy, vz, rnd(0.8, 1.5) * (rocket ? 0.7 : 1), s0, s0 * rnd(2.2, 3.2), 1, 4 + (j % 2), rnd(0.8, 1.4) * (0.85 + hot * 0.3), 2.6, -3);
     }
-    if (mush) {
+    if (mush && !crowded) {
       // the mushroom's cap: a second rank of fireball lobes rising fast and spreading at the top
       for (let j = 0; j < 10 * k; j++) {
         const a = R() * Math.PI * 2, sp = rnd(1, 3.5);
@@ -278,29 +295,29 @@ export class FireFx {
       }
     }
     // tongues licking up out of it
-    if (!rocket) for (let j = 0; j < (pop ? 4 : 14) * k; j++) this.flame(K_FLAME, x + rnd(-1.5, 1.5) * k, y + rnd(0, 1), z + rnd(-1.5, 1.5) * k, rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(0.5, 0.9), rnd(1.5, 2.5) * k, rnd(1, 1.6) * k, 1.6, j % 3, 1, 1.5, -2);
+    if (!rocket) for (let j = 0; j < (pop ? 4 : 14) * k * q; j++) this.flame(K_FLAME, x + rnd(-1.5, 1.5) * k, y + rnd(0, 1), z + rnd(-1.5, 1.5) * k, rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(0.5, 0.9), rnd(1.5, 2.5) * k, rnd(1, 1.6) * k, 1.6, j % 3, 1, 1.5, -2);
     // burning bits flung out, falling in arcs (a rocket's: fast white spark streaks, low and flat)
-    const nb = (pop ? 14 : rocket ? 90 : 60) * k;
+    const nb = (pop ? 14 : rocket ? 90 : 60) * k * q;
     for (let j = 0; j < nb; j++) {
       const a = R() * Math.PI * 2, sp = rocket ? rnd(12, 30) : rnd(4, 16);
       this.flame(K_EMBER, x, y + 0.8, z, Math.cos(a) * sp, rocket ? rnd(2, 9) : rnd(3, 13), Math.sin(a) * sp, rocket ? rnd(0.4, 0.9) : rnd(1, 2.6), rocket ? rnd(0.08, 0.16) : rnd(0.06, 0.14), 0.04, rocket ? 3.2 : 1, 3, rocket ? 2.6 : 1.6, 0.3, 9.81);
     }
     // the smoke: a rolling column the fireball turns into (black off fuel; brown-grey off a rocket's earth and grit)
     const dark = rocket ? 0.32 : 0.03;
-    for (let j = 0; j < (pop ? 6 : 30) * k * smoky; j++) {
+    for (let j = 0; j < (pop ? 6 : 30) * k * smoky * q; j++) {
       const a = R() * Math.PI * 2, r = R() * 2.5 * k;
       this.puff(x + Math.cos(a) * r, y + rnd(0.8, 3), z + Math.sin(a) * r, Math.cos(a) * rnd(0.5, 3) + W.x * 0.1, rnd(4, 9) * (mush ? 1.25 : 1), Math.sin(a) * rnd(0.5, 3) + W.y * 0.1,
         rnd(8, 13), rnd(2, 3.5) * k, rnd(6, 10) * k * (mush ? 1.3 : 1), rnd(dark, dark + 0.06), 0.9, 0.95, rnd(0.12, 0.55), 0.7);
     }
     if (rocket) {
       // the earth thrown up: a fan of brown plumes
-      for (let j = 0; j < 12 * k; j++) {
+      for (let j = 0; j < 12 * k * q; j++) {
         const a = R() * Math.PI * 2, sp = rnd(2, 6);
         this.puff(x, y + 0.4, z, Math.cos(a) * sp, rnd(6, 12), Math.sin(a) * sp, rnd(2.5, 4), rnd(0.8, 1.2), rnd(3, 5), 0.42, 0.05, 0.8, 0, 1.4);
       }
     }
     // the blast's ring of dust and grit, low over the ground (faster and wider off a rocket)
-    const nr = pop ? 6 : rocket ? 24 : 16;
+    const nr = Math.max(4, Math.round((pop ? 6 : rocket ? 24 : 16) * q));
     for (let j = 0; j < nr; j++) {
       const a = j / nr * Math.PI * 2 + R() * 0.3, sp = rnd(9, 15) * k * (rocket ? 1.6 : 1) * (pop ? 0.5 : 1);
       this.puff(x + Math.cos(a), y + 0.25, z + Math.sin(a), Math.cos(a) * sp, rnd(0.3, 1.0), Math.sin(a) * sp, rnd(1.6, 2.6), rnd(0.9, 1.4), rnd(3, 4.5), rnd(0.38, 0.48), 0.1, 0.34, 0, 2.8);
@@ -314,10 +331,15 @@ export class FireFx {
   // ------------------------------------------------------------------ per frame
   update(dt) {
     this.time += dt;
+    // (v1.7.4) the load factor for next frame's fires: full up to a dozen sources (three or four cars), then down with
+    // the square root of how many more (twenty cars alight: about half each); lower again while the frame-time
+    // controller has the picture at its lowest resolution and still can't keep up, or the phone's warm (loadGov.js G.fxLoad)
+    this.crowd += (this.nSrc - this.crowd) * Math.min(1, dt * 2); this.nSrc = 0;
+    this.load = Math.min(1, Math.sqrt(12 / Math.max(12, this.crowd))) * (this.G.fxLoad ?? 1);
     if (!this.built) { this.lightsOut(); return; }
     const cam = this.G.camera.position, W = U.wind.value, wx = W.x, wz = W.y;
     // flames
-    const FP = this.fPos.array, FA = this.fAtt.array; let nf = 0;
+    const FP = this.fPos.array, FA = this.fAtt.array; let nf = 0, big = 0;
     for (let i = 0; i < MAXF; i++) {
       if (this.fa[i] >= this.fl[i]) continue;
       this.fa[i] += dt; const t = this.fa[i] / this.fl[i]; if (t >= 1) continue;
@@ -329,6 +351,13 @@ export class FireFx {
       // embers falling to the ground go out there
       if (k === K_EMBER && this.fgrav[i] > 0 && this.fv[j + 1] < 0) { const g = this.G.tiles.ground(this.fp[j], this.fp[j + 2], this.fp[j + 1] + 1); if (g != null && this.fp[j + 1] < g + 0.05) { this.fa[i] = this.fl[i]; continue; } }
       const sz = this.fs0[i] + (this.fs1[i] - this.fs0[i]) * t, sy = sz * (k === K_FLAME ? this.fst[i] * (0.8 + 0.4 * t) : 1);
+      // ((v1.7.5) a fireball lobe or a flash the camera's right inside covers the whole screen, every pixel blended
+      // once more for each: those aren't drawn, and no more than 20 that fill most of it are drawn in a frame)
+      if (k === K_BALL || k === K_FLASH) {
+        const dx = this.fp[j] - cam.x, dy = this.fp[j + 1] - cam.y, dz = this.fp[j + 2] - cam.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < sz * sz * 0.16) continue;
+        if (d2 < sz * sz * 1.5 && ++big > 20) continue;
+      }
       const o = nf * 4;
       // (a tongue's root sits at its particle: the sprite is centred, so lift it by half its height)
       FP[o] = this.fp[j]; FP[o + 1] = this.fp[j + 1] + (k === K_FLAME ? sy * 0.42 : 0); FP[o + 2] = this.fp[j + 2]; FP[o + 3] = t;
@@ -348,8 +377,10 @@ export class FireFx {
       this.sv[j + 1] = Math.max(0.2, this.sv[j + 1] * Math.exp(-0.25 * dt));
       this.sp[j] += this.sv[j] * dt; this.sp[j + 1] += this.sv[j + 1] * dt; this.sp[j + 2] += this.sv[j + 2] * dt;
       this.sg[i] *= Math.exp(-dt * 2.2); this.sr[i] += this.sw[i] * dt;
-      const dx = this.sp[j] - cam.x, dy = this.sp[j + 1] - cam.y, dz = this.sp[j + 2] - cam.z;
-      this._order[ns] = i; this._depth[i] = dx * dx + dy * dy + dz * dz; ns++;
+      const dx = this.sp[j] - cam.x, dy = this.sp[j + 1] - cam.y, dz = this.sp[j + 2] - cam.z, d2 = dx * dx + dy * dy + dz * dz;
+      // (v1.7.4: one the camera's right inside isn't drawn at all; the shader fades the ones it's nearly in)
+      const r = (this.ss0[i] + (this.ss1[i] - this.ss0[i]) * (1 - (1 - t) * (1 - t))) * 0.35; if (d2 < r * r) continue;
+      this._order[ns] = i; this._depth[i] = d2; ns++;
     }
     if (ns) {
       const ord = this._order.subarray(0, ns), D = this._depth;

@@ -265,7 +265,9 @@ export async function boot(extra = {}) {
     // (v0.89) while your car is moving the map is redrawn every frame: on a 2- or 3-frame cadence the car's own
     // shadow was drawn where the car had been (3 m back at 30 m/s and 30 fps), a blocky shadow sliding over it
     const myCar = G.brothers?.vehicleOf?.(G.brothers.me), driving = myCar && Math.abs(myCar.sp || 0) > 1.5;
-    const cadence = driving ? 1 : inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
+    const cadence0 = driving ? 1 : inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
+    // (v1.7.4) on foot in a heavy scene on a phone that's struggling, a frame less often (loadGov.js)
+    const cadence = driving ? 1 : cadence0 + (G.shadowSlack || 0);
     // the far level: snapped to its own (3x coarser) texels, redrawn when the sun steps, after you've moved one of
     // its texels (every 2nd/6th frame, off the near map's frames), and every 24 frames regardless for what moves in it
     if (levels) {

@@ -1,4 +1,4 @@
-// The story (v1.7.5). Episode One, "Hold Tight": a new game starts at dusk in Cal's house in Woodley. His phone goes:
+// The story (v1.7.6). Episode One, "Hold Tight": a new game starts at dusk in Cal's house in Woodley. His phone goes:
 // his cousin Ollie, whispering, terrified. He's been bagged and thrown in the boot of a car, and they're going to kill
 // him. He's shared his location. Cal goes after him:
 //  - the blue dot on the map is Ollie's phone: two men in a grey saloon, west along the M4 towards Theale
@@ -539,6 +539,11 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   }
   s_bootScene(dt, me) {
     const G = this.G, v = this.car, F = this.flags;
+    if (!F.opening) {
+      // square on to the lock, the gun's aim along his look
+      const [bx, bz] = this.rearPoint(v, 0.02), B = G.brothers; me.heading = Math.atan2(bz - me.z, bx - me.x);
+      B.cam.yaw = me.heading + Math.PI; B.cam.pitch = 0.2;
+    }
     if (F.aimAt != null && !F.fired) {
       G.input.aimLatch = true;
       if (this.stT - F.aimAt > 0.9) { F.fired = this.stT; this.shotNow = true; this.lockShot(); }
@@ -825,8 +830,9 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
     } else if (C.kind === 'mouth') {
       px = me.x + fx * 0.55; pz = me.z + fz * 0.55; py = me.y + 1.6; lx = me.x; ly = me.y + 1.6; lz = me.z;
     } else if (C.kind === 'shoulder') {
-      const v = this.car, [bx, bz] = this.rearPoint(v, 0.02);
-      px = me.x - fx * 1.05 + rx * 0.55; pz = me.z - fz * 1.05 + rz * 0.55; py = me.y + 1.62; lx = bx; ly = (v.y || 0) + 0.86; lz = bz;
+      // off the car, not off Cal: he turns to the aim, and a camera on his heading would turn with him
+      const v = this.car, [bx, bz] = this.rearPoint(v, 0.02), cf = Math.cos(v.heading), cs = Math.sin(v.heading);
+      px = me.x - cf * 1.05 - cs * 0.55; pz = me.z - cs * 1.05 + cf * 0.55; py = me.y + 1.62; lx = bx; ly = (v.y || 0) + 0.86; lz = bz;
     } else if (C.kind === 'boot') {
       const v = this.car, vh = v.heading, vf = [Math.cos(vh), Math.sin(vh)], vr = [-vf[1], vf[0]], L2 = v.def.L / 2;
       px = v.x - vf[0] * (L2 + 2.6) + vr[0] * 2.3; pz = v.z - vf[1] * (L2 + 2.6) + vr[1] * 2.3; py = (v.y || 0) + 1.7;

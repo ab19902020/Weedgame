@@ -110,7 +110,7 @@ export class Brawl {
     const G = this.G, F = p.fight;
     if (!F || p.dead || p.gone || p.carried || p.awaitingMedic) { this.stop(p, false); return; }
     const d = this.dist(p);
-    // (v1.7.5: the kidnappers in Episode One don't give up or back off from a gun: episodes.js p.foe)
+    // (v1.7.6: the kidnappers in Episode One don't give up or back off from a gun: episodes.js p.foe)
     if (!p.foe && (me.vehicle || me.inside || d > 28 || G.combat?.status?.()?.melee === false)) { F.give += dt; if (F.give > (d > 28 || me.vehicle ? 2 : 0.6)) { this.stop(p, true); return; } } else F.give = 0;
     // hurt enough: some give up and run
     if ((p.hp ?? 100) < 28 && !F.decided && !p.foe) { F.decided = true; if (Math.random() < 0.55) { this.stop(p, true); return; } }

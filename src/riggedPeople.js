@@ -182,7 +182,7 @@ function helmetPlace(slot, a) {
 }
 const _hp = new Vector3();
 const _rp = {}, _ax = new Vector3(), _bq = new Quaternion(), _pq = new Quaternion(), _rq = new Quaternion();
-// (v1.7.5) Lip sync on the rigged figures (a.mouth, 0 shut .. 1 wide: the line's lip-sync track, story.js / barks.js).
+// (v1.7.6) Lip sync on the rigged figures (a.mouth, 0 shut .. 1 wide: the line's lip-sync track, story.js / barks.js).
 // The street rigs have a jaw (and lip) bones, skinned: the jaw turns down about the head's own left-right axis, the
 // lower lip follows it a little further. Cal's Meshy rig has none, so he gets one: a bone at the hinge of his jaw
 // (in his bind pose: 1.605 m up, level with the ears) that his chin, lower lip and jaw line are skinned to, fading out
@@ -346,7 +346,7 @@ export class RiggedPeople {
     this.scene.add(root);
     // the clip's own pose, saved after each update and put back before the next whenever IK or a reaction has moved
     // bones on top of it (the mixer only writes a value when it changes, so a still clip wouldn't undo them)
-    if (role === 'cal') addCalJaw(body);   // (v1.7.5: his jaw, for lip sync)
+    if (role === 'cal') addCalJaw(body);   // (v1.7.6: his jaw, for lip sync)
     const base = []; body.traverse(n => { if (n.isBone) base.push([n, n.quaternion.clone()]); });
     return {role, root, body, actions, mixer, head:body.getObjectByName('Head'), lock: 0, still: 0, base, extra: false};
   }
@@ -570,7 +570,7 @@ export class RiggedPeople {
         const B = slot.hands ||= { l: slot.body.getObjectByName('hand_L'), r: slot.body.getObjectByName('hand_R') };
         if (B.l && B.r) { slot.root.updateMatrixWorld(true); B.l.getWorldPosition(_hp); a.gripL = [_hp.x, _hp.y, _hp.z]; B.r.getWorldPosition(_hp); a.gripR = [_hp.x, _hp.y, _hp.z]; a.gripAt = this.frameNo; }
       }
-      if ((a.mouth || slot.lips?.s > 0.004) && lipSync(slot, a)) slot.extra = true;   // (v1.7.5: talking)
+      if ((a.mouth || slot.lips?.s > 0.004) && lipSync(slot, a)) slot.extra = true;   // (v1.7.6: talking)
       if (slot.helmet && slot.head) helmetPlace(slot, a);
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
