@@ -8,27 +8,23 @@
 // a broadcast-style compressor and a limiter, as a real station's does, so a song's quiet intro and loud chorus sit
 // closer together and nothing clips. Tracks: [title, file in www/radio, gain, measured LUFS].
 const T = {
-  'the-united-road.mp3': ['The United Road (2026 Studio Remaster)', -14.0],
   'feel-it.mp3': ['Feel It', -13.9],
   'manchester-trap.mp3': ['Manchester Is Red (UK Trap Remix)', -13.9],
-  'red-devil.mp3': ['Red Devil (Take Me Home, United Road)', -14.0],
   'national-anthem.mp3': ['National Anthem', -14.0],
   'rashford-remix.mp3': ['Rashford Is Red (Remix)', -13.9],
   'under-my-skin.mp3': ['Under My Skin', -14.0],
   'manchester-is-red.mp3': ['Manchester Is Red (Remastered)', -14.0],
-  'magic.mp3': ['Magic (Remix)', -14.0],
   'oh-ah-cantona.mp3': ['Oh Ah Cantona', -13.9],
   'still-holding.mp3': ['Still Holding', -14.0],
   'manchester-red.mp3': ['Manchester Red (Remastered)', -13.9],
   'red-side.mp3': ['Red Side Indie Anthem (Remix)', -13.9],
   'the-wolves.mp3': ['The Wolves (Remix)', -13.9],
-  'dont-tap-glass.mp3': ['Don\'t Tap the Glass', -13.9],
   'theo-von.m4a': ['Theo Von – Childhood Stories', -16.1],
   // Trap Daily station tracks (v0.79)
   'trap-favourite-little-sin.mp3': ['Favourite Little Sin', -14.0],
   'trap-gold-static-century.mp3': ['Gold Static Century (Remix)', -13.9],
   'trap-calm-down-remix.mp3': ['Littlethegr8 – Calm Down (Remix)', -14.0],
-  'trap-hardest-prison-freestyle.mp3': ['Mazza_l20 – Hardest Prison Freestyle (Remix)', -13.8],
+  'trap-hardest-prison-freestyle.mp3': ['Mazza_l20 – Hardest Ones', -13.8],
   'trap-patterned.mp3': ['Patterned', -14.0],
   'trap-real-on-road.mp3': ['Rawetugz – Real On Road (Remastered)', -14.0],
   'trap-real-on-road-v2.mp3': ['Rawetugz – Real On Road (VIP Remix)', -14.0],
@@ -53,18 +49,16 @@ export const gainFor = (lufs, target = TARGET_LUFS) => +Math.pow(10, (target - l
 const track = (f, target) => [T[f][0], f, gainFor(T[f][1], target), T[f][1]];
 const songs = fs => fs.map(f => track(f, TARGET_LUFS));
 export const STATIONS = [
-  { id: 'music', name: 'United Road FM', short: 'UNITED ROAD', icon: '♫', color: '#e7b958', kind: 'MUSIC', tag: 'Everything, all day, with Gaz', dj: 'radio_dj', djWho: 'Gaz on the mic', tracks: songs(['the-united-road.mp3', 'feel-it.mp3', 'manchester-trap.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'rashford-remix.mp3', 'under-my-skin.mp3', 'manchester-is-red.mp3', 'magic.mp3', 'oh-ah-cantona.mp3', 'still-holding.mp3', 'manchester-red.mp3', 'red-side.mp3', 'the-wolves.mp3', 'dont-tap-glass.mp3',
-    // (v0.93: and the Trap Daily songs, each with Gaz's intros; the second Invincible is the same recording as the first, so it's left to Trap Daily)
-    'trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
+  // (v1.7.13) United Road FM is gone (and with it four songs: The United Road, Red Devil, Magic, Don't Tap the Glass)
   // (v0.99.4) Shart Berkshire: the feel-good station, Kev and Tash between the songs (www/data/vo/shart_dj.json)
-  { id: 'shart', name: 'Shart Berkshire', short: 'SHART', icon: '♥', color: '#ff5c8a', kind: 'MUSIC', tag: 'Turn up the feel-good (and crack a window)', dj: 'shart_dj', djWho: 'Kev & Tash', tracks: songs(['feel-it.mp3', 'under-my-skin.mp3', 'magic.mp3', 'still-holding.mp3', 'dont-tap-glass.mp3', 'the-wolves.mp3', 'red-side.mp3', 'national-anthem.mp3', 'trap-favourite-little-sin.mp3', 'trap-turn-back-time.mp3']) },
+  { id: 'shart', name: 'Shart Berkshire', short: 'SHART', icon: '♥', color: '#ff5c8a', kind: 'MUSIC', tag: 'Turn up the feel-good (and crack a window)', dj: 'shart_dj', djWho: 'Kev & Tash', tracks: songs(['feel-it.mp3', 'under-my-skin.mp3', 'still-holding.mp3', 'the-wolves.mp3', 'red-side.mp3', 'national-anthem.mp3', 'trap-favourite-little-sin.mp3', 'trap-turn-back-time.mp3']) },
   { id: 'trap', name: 'Trap Daily', short: 'TRAP DAILY', icon: '🔥', color: '#b44cff', kind: 'MUSIC', tag: 'UK Trap, Drill & Street Anthems 24/7', tracks: songs(['trap-favourite-little-sin.mp3', 'trap-gold-static-century.mp3', 'trap-calm-down-remix.mp3', 'trap-hardest-prison-freestyle.mp3', 'trap-patterned.mp3', 'trap-real-on-road.mp3', 'trap-real-on-road-v2.mp3', 'trap-two-phones-anthem.mp3', 'trap-invincible-rawetugz.mp3', 'trap-turn-back-time.mp3']) },
-  { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'magic.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
-  { id: 'terrace', name: 'Terrace FM', short: 'TERRACE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Anthems from the stands', tracks: songs(['the-united-road.mp3', 'red-devil.mp3', 'national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
-  { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk, picked up where you left it', tracks: [track('theo-von.m4a', TALK_LUFS)] },
+  { id: 'remix', name: 'Red Remix Radio', short: 'REMIX', icon: '⚡', color: '#ff4f5e', kind: 'MUSIC', tag: 'Remixes and trap', tracks: songs(['manchester-trap.mp3', 'rashford-remix.mp3', 'red-side.mp3', 'the-wolves.mp3']) },
+  { id: 'terrace', name: 'Deep House', short: 'DEEP HOUSE', icon: '★', color: '#5ec8ff', kind: 'MUSIC', tag: 'Deep House, all night long', tracks: songs(['national-anthem.mp3', 'manchester-is-red.mp3', 'oh-ah-cantona.mp3', 'manchester-red.mp3']) },
+  // (v1.7.13) talk and Talking History on the one station: Theo Von, then Dr Edmund Hale's four Henry VIII episodes
+  { id: 'podcast', name: 'Green County Talk', short: 'TALK', icon: '◉', color: '#7be08f', kind: 'PODCAST', tag: 'Talk and history, picked up where you left it', tracks: ['theo-von.m4a', 'history/ep1.mp3', 'history/ep2.mp3', 'history/ep3.mp3', 'history/ep4.mp3'].map(f => track(f, TALK_LUFS)) },
   // (v0.99.4) BLC Berkshire: talk radio, two presenters from either side, callers, conspiracies and politicians
   { id: 'blc', name: 'BLC Berkshire', short: 'BLC', icon: '☎', color: '#3d7bff', kind: 'PODCAST', tag: "Berkshire's Loudest Conversation: Clive & Fliss, Two Sides, No Middle", tracks: ['blc/ep1.mp3', 'blc/ep2.mp3', 'blc/ep3.mp3', 'blc/ep4.mp3', 'blc/ep5.mp3'].map(f => track(f, TALK_LUFS)) },
-  { id: 'history', name: 'Talking History', short: 'HISTORY', icon: '⚔', color: '#c9a0ff', kind: 'PODCAST', tag: 'Dr Edmund Hale: Henry VIII, the gruesome bits', tracks: ['history/ep1.mp3', 'history/ep2.mp3', 'history/ep3.mp3', 'history/ep4.mp3'].map(f => track(f, TALK_LUFS)) },
   { id: 'off', name: 'Radio off', short: 'OFF', icon: '⏻', color: '#8892a0', kind: 'OFF', tag: '', tracks: [] },
 ];
 const byId = id => STATIONS.find(s => s.id === id);
@@ -81,7 +75,9 @@ export function stationFromStick(x, y, n = STATIONS.length) {
 // until you go over and switch it on (v0.93: it used to come on by itself as you walked in)
 export function startStation(key, devices = new Map(), last = 'off') {
   if (String(key).startsWith('home:')) return 'off';
-  return devices.get(key) || last || 'off';
+  // (v1.7.13) a station that's since gone (United Road FM, Talking History): the last one, else off
+  const id = devices.get(key) || last || 'off';
+  return byId(id) ? id : byId(last) ? last : 'off';
 }
 export function nextTrack(index, count, dir = 1) { return count ? ((index + dir) % count + count) % count : 0; }
 // a shuffled running order for a music station: every song once before any comes round again
@@ -163,7 +159,7 @@ const fmt = v => Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(
 export class GameRadio {
   constructor(G) {
     this.G = G; this.devices = new Map(); this.context = null; this.current = 'off'; this.selected = 'off'; this.opened = false; this.openedBy = null;
-    this.volume = store.get('volume2', .7); this.last = store.get('last', 'music'); if (!byId(this.last)) this.last = 'music';   // (v0.99: the news station's gone)
+    this.volume = store.get('volume2', .7); this.last = store.get('last', 'shart'); if (!byId(this.last)) this.last = 'shart';   // (v0.99: the news station's gone; v1.7.13 United Road FM and Talking History too)
     this.songsSinceNews = 1;
     // per station: position (index along its running order, time into the track), when it was last left, its order
     this.pos = {}; this.leftAt = {}; this.order = {}; this.durs = new Map();

@@ -129,6 +129,8 @@ export class Peds {
     const hit = this.net.nearest(x, z, 10, this._driveF ||= (e => !!(this.net.flags[e] & F_DRIVE)));
     return !!(hit && hit.d < this.net.width[hit.e] * 0.5 + 0.22);
   }
+  // (v1.7.13) a person's whole body, not just their middle, clear of every building and wall at (x, z)
+  bodyOK(x, z, r = 0.32) { const T = this.G.tiles; return T?.bodyClear ? T.bodyClear(x, z, r) : !T?.insideBuilding?.(x, z); }
   // true when (x, z) is carriageway (1) or water (4)
   isBlockedGround(x, z) { const c = this.G.tiles?.landcover?.(x, z); return c === 1 || c === 4; }
   // the way out of the road from (x, z): the unit normal off the nearest drivable link, towards its nearer side
@@ -163,8 +165,9 @@ export class Peds {
       // metre sideways, and the walk (easing back to its line) took them out again, so they jittered at the kerb
       const mx = tx - p.x, mz = tz - p.z, md = Math.hypot(mx, mz), k = md > 0.22 ? 0.22 / md : 1;
       p.x += mx * k; p.z += mz * k;
-      p.lat01 = Math.max(p.lat01 ?? 0.5, 0.58);
-      p.latT = Math.max(p.latT ?? p.lat01, 0.58);
+      const up = p.wallE === (p.h >> 1) ? Math.min(0.58, Math.max(0, p.wallCap)) : 0.58;
+      p.lat01 = Math.max(p.lat01 ?? 0.5, up);
+      p.latT = Math.max(p.latT ?? p.lat01, up);
       return true;
     }
     return false;
@@ -496,15 +499,18 @@ export class Peds {
           const k = this.onCarriageway(p.x, p.z) ? this.kerbOut(p.x, p.z, p.sideSign) : null;
           if (k) {
             if (p.reactPose !== 'flee') { if (p.reactPose === 'phone') p.callAfter = true; p.reactPose = 'flee'; p.reactT = Math.max(p.reactT, 1.4); }
+            // (v1.7.13) out by whichever kerb they're already running for: the nearer one turned someone halfway over
+            // back round, and at the crown of the road (where the nearer kerb swaps) they ran to and fro on the spot
             const along = Math.cos(p.reactHeading + Math.PI) * k.nx + Math.sin(p.reactHeading + Math.PI) * k.nz;
-            if (along < 0.5) p.reactHeading = Math.atan2(-k.nz, -k.nx) + (p.fleeTurn || 0) * 0.35;
+            const sg = along < -0.2 ? -1 : 1;
+            if (Math.abs(along) < 0.5 || along < -0.2) p.reactHeading = Math.atan2(-k.nz * sg, -k.nx * sg) + (p.fleeTurn || 0) * 0.35 * sg;
           }
         }
         if (p.reactPose === 'flee') {
           p.fled = true; p.phase = (p.phase + dt * sp * 2.85) % 6.283;
           const nx = p.x + Math.cos(p.reactHeading + Math.PI) * sp * dt, nz = p.z + Math.sin(p.reactHeading + Math.PI) * sp * dt;
           // a wall in the way: veer along it (each keeps turning the same way) instead of running on the spot
-          if (this.G.tiles.insideBuilding(nx, nz)) p.reactHeading += (p.fleeTurn ||= this.rand() < 0.5 ? 1 : -1) * dt * 3;
+          if (!this.bodyOK(nx, nz) && this.bodyOK(p.x, p.z) || this.G.tiles.insideBuilding(nx, nz)) p.reactHeading += (p.fleeTurn ||= this.rand() < 0.5 ? 1 : -1) * dt * 3;
           else { p.x = nx; p.z = nz; }
         }
         this.ground(p);
@@ -585,9 +591,10 @@ export class Peds {
         if (d2>=.36 || d2<=1e-6 || a.mode==='talk' || b.mode==='talk') continue;
         const d=Math.sqrt(d2), k=(.6-d)*sepK/d;
         const ax = a.x - dx * k, az = a.z - dz * k, bx = b.x + dx * k, bz = b.z + dz * k;
-        // Never shove a pedestrian off the kerb onto the carriageway
-        if (a.mode === 'cross' || !this.isRoad(ax, az)) { a.x = ax; a.z = az; }
-        if (b.mode === 'cross' || !this.isRoad(bx, bz)) { b.x = bx; b.z = bz; }
+        // Never shove a pedestrian off the kerb onto the carriageway, or into a wall. (v1.7.13) Nor anyone crossing:
+        // cross() walks them on a set line and puts them back on it next frame, so a push only made them shudder
+        if (a.mode !== 'cross' && !this.isRoad(ax, az) && (this.bodyOK(ax, az) || !this.bodyOK(a.x, a.z))) { a.x = ax; a.z = az; }
+        if (b.mode !== 'cross' && !this.isRoad(bx, bz) && (this.bodyOK(bx, bz) || !this.bodyOK(b.x, b.z))) { b.x = bx; b.z = bz; }
       }
     }
     // Safety guard: keep normal non-crossing pedestrians strictly off carriageway asphalt
@@ -686,7 +693,12 @@ export class Peds {
     // drifting across the pavement now and then, staying comfortably back from the kerb
     if (p.lat01 == null) { p.lat01 = 0.08 + this.rand() * 0.84; p.latT = p.lat01; }
     if (!(p.latAt > p.t)) { p.latAt = p.t + 5 + this.rand() * 15; p.latT = Math.min(0.92, Math.max(0.08, (p.latT ?? p.lat01) + (this.rand() - 0.5) * 0.48)); }
-    { const k = dt * 0.25 / this.latSpan(e); p.lat01 += Math.max(-k, Math.min(k, (p.latT ?? p.lat01) - p.lat01)); }
+    // (v1.7.13) a building front or wall nearer the kerb than the line they'd walk: kept off it for the rest of the
+    // street (p.wallCap, the widest they may go: on a footpath, how far either side of its middle)
+    if (p.wallE !== e) p.wallE = -1;
+    else if (this.side(e)) p.latT = Math.min(p.latT ?? p.lat01, p.wallCap);
+    else p.latT = Math.min(0.5 + p.wallCap, Math.max(0.5 - p.wallCap, p.latT ?? p.lat01));
+    { const k = dt * (p.wallT > p.t ? 1.1 : 0.25) / this.latSpan(e); p.lat01 += Math.max(-k, Math.min(k, (p.latT ?? p.lat01) - p.lat01)); }
     // crossings on this edge: maybe cross the road
     const crs = net.crossByEdge.get(e);
     if (crs && !p.crossCool && !this.noCross) for (const c of crs) {
@@ -728,6 +740,18 @@ export class Peds {
       else { p.x += dx * sp * dt; p.z += dz * sp * dt; }
     }
     p.heading = lerpAngle(p.heading, Math.atan2(dz, dx), kHd);
+    // (v1.7.13) a look a couple of strides ahead along their line, a few times a second: a shopfront, a garden wall
+    // or a house built out to the pavement there, and they ease over towards the kerb in good time to pass it, not
+    // walk half into it
+    if (((p._wk = ((p._wk || 0) + 1) & 3)) === 0) {
+      const s0 = p.s; p.s = Math.min(L, s0 + 1.5); const q = this.pos(p), ax = q[0], az = q[1]; p.s = s0;
+      if (!this.bodyOK(ax, az) || !this.bodyOK(p.x, p.z)) {
+        const side = this.side(e), cur = side ? p.lat01 : Math.abs(p.lat01 - 0.5);
+        p.wallCap = Math.max(0, (p.wallE === e ? Math.min(p.wallCap, cur) : cur) - 0.22);
+        p.wallE = e; p.wallT = p.t + 1.5; p.latAt = p.t + 4 + this.rand() * 6;
+        p.latT = side ? p.wallCap : 0.5 + Math.sign(p.lat01 - 0.5) * p.wallCap;
+      }
+    }
     this.ground(p, dt);
     p.speedNow = sp; p.phase = (p.phase + sp * dt * 3.6) % (Math.PI * 2);
     p.pose = p.umb === 1 ? 'umbrella' : 'walk';
@@ -762,7 +786,7 @@ export class Peds {
     let outs = net.outW.get(end).filter(h => (h >> 1) !== e);
     const pref = outs.filter(h => !W.hasMappedSidewalk(h >> 1)); if (pref.length) outs = pref;
     const links = W.links.get(end) || [];
-    if (links.length && (!outs.length || this.rand() < 0.3)) { const [to] = links[Math.floor(this.rand() * links.length)]; const [x, z] = W.nodeXZ(to); return { link: to, x, z }; }
+    if (links.length && !(p.linkBlock > p.t) && (!outs.length || this.rand() < 0.3)) { const [to] = links[Math.floor(this.rand() * links.length)]; const [x, z] = W.nodeXZ(to); return { link: to, x, z }; }
     let next = outs.length ? outs[Math.floor(this.rand() * outs.length)] : (p.h ^ 1);
     if (p.goal) { let bd = 1e9; for (const h of outs) { net.at(h, Math.min(net.len[h >> 1], 30), this.tmp); const d = Math.hypot(this.tmp[0] - p.goal.x, this.tmp[2] - p.goal.z); if (d < bd) { bd = d; next = h; } } }
     return next;
@@ -773,14 +797,25 @@ export class Peds {
     const a = net.at(h, L, [0, 0, 0, 0, 0]), b = net.at(nh, 0, [0, 0, 0, 0, 0]);
     const ss = p.sideSign, n1x = a[4] * ss, n1z = -a[3] * ss, n2x = b[4] * ss, n2z = -b[3] * ss, k = 1 + n1x * n2x + n1z * n2z;
     if (k < 0.35 || (h >> 1) === (nh >> 1)) return false;                     // too sharp: just walk it
-    const o1 = this.latOff(p, h >> 1), o2 = this.latOff(p, nh >> 1), o = (o1 + o2) / 2;
-    const cx = a[0] + (n1x + n2x) * o / k, cz = a[2] + (n1z + n2z) * o / k;
-    const r2 = Math.min(o2 + 1.5, net.len[nh >> 1] * 0.45), bb = net.at(nh, r2, [0, 0, 0, 0, 0]);
-    const B = [bb[0] + bb[4] * o2 * ss, bb[2] - bb[3] * o2 * ss], A = [p.x, p.z];
-    const len = (Math.hypot(cx - A[0], cz - A[1]) + Math.hypot(B[0] - cx, B[1] - cz) + Math.hypot(B[0] - A[0], B[1] - A[1])) / 2;
-    if (len > 40) return false;
-    p.corner = { A, C: [cx, cz], B, t: 0, len: Math.max(0.5, len), nh, s2: r2 };
-    return true;
+    // (v1.7.13) the corner's walled (a building on the corner plot): round it tight by the kerb instead, or not at all
+    for (let tight = 0; tight < 2; tight++) {
+      const keep = p.lat01; if (tight) p.lat01 = 0;
+      const o1 = this.latOff(p, h >> 1), o2 = this.latOff(p, nh >> 1), o = (o1 + o2) / 2;
+      p.lat01 = keep;
+      const cx = a[0] + (n1x + n2x) * o / k, cz = a[2] + (n1z + n2z) * o / k;
+      const r2 = Math.min(o2 + 1.5, net.len[nh >> 1] * 0.45), bb = net.at(nh, r2, [0, 0, 0, 0, 0]);
+      const B = [bb[0] + bb[4] * o2 * ss, bb[2] - bb[3] * o2 * ss], A = [p.x, p.z];
+      const len = (Math.hypot(cx - A[0], cz - A[1]) + Math.hypot(B[0] - cx, B[1] - cz) + Math.hypot(B[0] - A[0], B[1] - A[1])) / 2;
+      if (len > 40) return false;
+      // the curve's middle (a quarter of the way from the mitre point to the chord) and its end, clear of walls
+      const mx = 0.25 * A[0] + 0.5 * cx + 0.25 * B[0], mz = 0.25 * A[1] + 0.5 * cz + 0.25 * B[1];
+      if (!this.side(nh >> 1) || (this.bodyOK(mx, mz) && this.bodyOK(B[0], B[1]))) {
+        if (tight) { p.lat01 = 0; p.latT = 0; }
+        p.corner = { A, C: [cx, cz], B, t: 0, len: Math.max(0.5, len), nh, s2: r2 };
+        return true;
+      }
+    }
+    return false;
   }
   corner(p, dt, rain) {
     const c = p.corner, sp = p.speed * (rain > 0.3 ? 1.35 : 1);
@@ -864,8 +899,15 @@ export class Peds {
     }
     const k = Math.min(d, sp * dt);
     const nx = p.x + dx / d * k, nz = p.z + dz / d * k;
+    // (v1.7.13) the door's in the wall: up to it, face on, not into it. Before, they walked until their middle
+    // reached the door point (half of them in the wall) and stood there till nobody was looking
+    const walled = !this.bodyOK(nx, nz) && this.bodyOK(p.x, p.z);
+    if (walled && p.mode === 'toDoor' && d < 3) { p.doorWalkT = 0; p.mode = 'atDoor'; p.goal = null; p.heading = Math.atan2(dz, dx); return; }
     // Never march across live tarmac or into a building wall, and never re-enter fromDoor via reattach
-    if (p.doorWalkT > 9 || this.G.tiles?.insideBuilding?.(nx, nz) || (p.mode !== 'link' && this.isRoad(nx, nz) && !this.isRoad(p.x, p.z))) {
+    if (p.doorWalkT > 9 || walled || this.G.tiles?.insideBuilding?.(nx, nz) || (p.mode !== 'link' && this.isRoad(nx, nz) && !this.isRoad(p.x, p.z))) {
+      // (a path link that runs into a wall: back the way they came, and no links for a while, instead of turning
+      // round at the end of the street, taking the same link and walking into the same wall again)
+      if (p.mode === 'link') { p.linkBlock = p.t + 40; p.h ^= 1; p.s = 0; p.sideSign *= -1; }
       p.mode = 'walk'; p.goal = null; p.door = null; p.doorWalkT = 0;
       return;
     }
@@ -996,7 +1038,11 @@ export class Peds {
     this.G.traffic.zebraBusy.set((p.h >> 1) + ':' + Math.round(c.s), this.G.signals.t + 1);
     const len = Math.hypot(p.cdx, p.cdz) || 1;
     p.crossProg += p.speed * 1.1 * dt / len;
-    p.x = p.cx0 + p.cdx * Math.min(1, p.crossProg); p.z = p.cz0 + p.cdz * Math.min(1, p.crossProg);
+    // (v1.7.13) each keeps a little to their own right over the middle of the road, so two coming from either kerb
+    // pass shoulder to shoulder; before, both walked the same line and the crowd push and this (which puts them back
+    // on it every frame) fought, and they shuddered in the road where they met
+    const u = Math.min(1, p.crossProg), off = 0.42 * Math.sin(Math.PI * u);
+    p.x = p.cx0 + p.cdx * u - p.cdz / len * off; p.z = p.cz0 + p.cdz * u + p.cdx / len * off;
     p.heading = Math.atan2(p.cdz, p.cdx); p.speedNow = p.speed * 1.1; p.phase = (p.phase + p.speedNow * dt * 3.6) % 6.283; p.pose = p.umb === 1 ? 'umbrella' : 'walk';
     this.ground(p);
     if (p.crossProg >= 1) { p.mode = 'walk'; p.sideSign *= -1; p.crossCool = 4; }

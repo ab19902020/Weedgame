@@ -619,6 +619,42 @@ export class Tiles {
     });
     return hit;
   }
+  // (v1.7.13) a body of radius r stood at (x, z) touches no building or wall: inside a footprint, or within r of one
+  // of its edges, is a touch (a point test alone let half a person stand in a wall). Hollow passages don't count
+  bodyClear(x, z, r = 0.34) {
+    // (its own walk of the collision grid, without buildingsNear's per-call Set and string keys: called for every
+    // pedestrian several times a second; a footprint met twice across a cell edge is only tested twice)
+    const r2 = r * r;
+    const touch = (P, s, n, top) => {
+      if (top <= -9000) return false;
+      if (n > 2 && pointInRing(P, s, n, x, z)) return true;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        if (n === 2 && i === 0) continue;
+        const ax = P[(s + j) * 2], az = P[(s + j) * 2 + 1], bx = P[(s + i) * 2], bz = P[(s + i) * 2 + 1];
+        const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez;
+        const t = L2 > 1e-9 ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)) : 0;
+        const dx = ax + ex * t - x, dz = az + ez * t - z;
+        if (dx * dx + dz * dz < r2) return true;
+      }
+      return false;
+    };
+    for (let cx = Math.floor((x - r) / 32); cx <= Math.floor((x + r) / 32); cx++) for (let cz = Math.floor((z - r) / 32); cz <= Math.floor((z + r) / 32); cz++) {
+      const l = this.colGrid.get(cx * 65536 + cz); if (!l) continue;
+      for (let i = 0; i < l.length; i += 2) {
+        const t = this.tiles.get(l[i]); if (!t || !t.col) continue;
+        const c = t.col.col, bi = l[i + 1];
+        if (this.razed && this.razed.get(t.col.P)?.has(c[bi * 4])) continue;
+        if (touch(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2])) return false;
+      }
+    }
+    if (this.extraFootprints) for (const f of this.extraFootprints) {
+      const P = f.pts, R = r + 32;
+      if (Math.abs(P[0] - x) > R && Math.abs(P[4] - x) > R) continue;
+      if (Math.abs(P[1] - z) > R && Math.abs(P[5] - z) > R) continue;
+      if (touch(P, 0, 4, f.top)) return false;
+    }
+    return true;
+  }
   // (by number, and the last one found first: thousands of height lookups a frame used to build a string key each)
   tileAt(x, z) {
     const ix = Math.floor(x / TILE), iz = Math.floor(z / TILE), lt = this._lt;

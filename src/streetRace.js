@@ -7,7 +7,7 @@
 // There are more sports cars about for it: a few of the cars that turn up on the bigger roads are quick ones.
 import { MODELS } from './vehicles.js';
 import { fromRoute } from './raceTrack.js';
-import { prepare, CAR_NAMES } from './racing.js';
+import { prepare, CAR_NAMES, matchRivals, raceable } from './racing.js';
 
 export const SPORTY = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !d.retired && !d.work && (d.set === 'sportcars' || d.set === 'supercars'); });
 const BIG_ROADS = /^(motorway|trunk|primary|secondary)(_link)?$/;
@@ -34,8 +34,13 @@ export class StreetRaces {
   maybeSporty(v) {
     const G = this.G; if (v.kind !== 'traffic' || !SPORTY.length || MODELS[v.model]?.wheels === 2) return;
     const cls = v.h != null ? G.net.clsName(v.h >> 1) : ''; if (!BIG_ROADS.test(cls) || Math.random() > 0.08) return;
-    const m = SPORTY[Math.floor(Math.random() * SPORTY.length)], def = MODELS[m];
-    v.model = m; v.def = def; v.len = def.L; v.sporty = true; v.style = 'assertive'; v.v0f = Math.max(v.v0f || 1, 1.08 + Math.random() * 0.1); v.amax = Math.max(v.amax || 2, 2.6);
+    // (v1.7.13) a challenger in a car like the one you're driving, at its pace (racing.js matchRivals): a quick car of
+    // your sort if there's one, tuned up if it's a little slower; on foot or in nothing much, any sports car as before
+    const mine = this.myCar(), RACE = this._pool ||= Object.keys(MODELS).filter(raceable);
+    const mt = mine && raceable(mine.model) ? matchRivals(mine.model, mine.tune, 1, RACE)[0] : null;
+    const m = mt?.model || SPORTY[Math.floor(Math.random() * SPORTY.length)], def = MODELS[m];
+    if (!def) return;
+    v.model = m; v.def = def; if (mt?.tune) v.tune = mt.tune; v.len = def.L; v.sporty = true; v.style = 'assertive'; v.v0f = Math.max(v.v0f || 1, 1.08 + Math.random() * 0.1); v.amax = Math.max(v.amax || 2, 2.6);
   }
   myCar() { const B = this.G.brothers, me = B?.me, car = me && B.vehicleOf(me); return car && car.def?.wheels !== 2 ? car : null; }
   toast(t, s = 3) { this.G.hud?.toast?.(t, s); }

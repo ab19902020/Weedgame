@@ -16,9 +16,8 @@ for (const [name, d] of [['radio_dj', DJ], ['barks', BK], ['news', NW], ['cal', 
   });
 }
 
-test('United Road FM: Gaz introduces every song on the station', () => {
-  const s = STATIONS.find(s => s.id === 'music'); assert.ok(s.dj);
-  for (const t of s.tracks) { const k = t[1].replace(/\.\w+$/, ''); assert.ok(DJ.lines.filter(l => l.kind === 'song' && l.song === k).length >= 2, k); }
+test('Shart Berkshire: Kev & Tash have their DJ set (v1.7.13: United Road FM and Gaz are off the air)', () => {
+  assert.equal(STATIONS.find(s => s.id === 'music'), undefined); assert.equal(STATIONS.find(s => s.id === 'shart').dj, 'shart_dj');
 });
 
 test('pickLink: the song intro last; chat first sometimes, chosen by the moment', () => {

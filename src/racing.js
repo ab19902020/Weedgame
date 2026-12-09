@@ -36,6 +36,40 @@ const fmt = s => { if (!isFinite(s)) return '--:--.-'; const m = Math.floor(s / 
 
 // a venue's racing line in typed arrays, with the speed each point allows on tyres gripping at mu = 1 (the corner's
 // radius over three points 12 m apart; the braking for the corners ahead worked back along the line)
+// (v1.7.13) rivals matched to your car. How far apart two cars are to race: top speed, power to weight and grip,
+// each as a ratio (so a hatchback and a hot hatch are as far apart as a supercar and a hypercar), your garage tune
+// counted in. The grid's rivals are the cars nearest yours, and any still slower than you is tuned up (engine, then
+// tyres and suspension) as near your pace as its stages allow; one quicker stays as it is.
+const perfOf = (model, tune) => { const P = params(model, tune && typeof tune === 'object' ? tune : null); return { v: P.vmax, pw: P.kw / Math.max(0.5, P.m / 1000), mu: P.mu }; };
+export function perfGap(a, b) { return Math.abs(Math.log(a.v / b.v)) * 1.1 + Math.abs(Math.log(a.pw / b.pw)) * 0.7 + Math.abs(Math.log(a.mu / b.mu)) * 0.9; }
+const behind = (a, me) => Math.log(a.v / me.v) * 1.1 + Math.log(a.pw / me.pw) * 0.7 + Math.log(a.mu / me.mu) * 0.9;   // < 0: slower than you
+export function raceable(k) { const d = MODELS[k]; return !!d && d.wheels !== 2 && !d.retired && !d.work && !d.noTraffic && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|kart|dirtbike/.test(k + (d.prof || '')) && !!(HANDLING[k] || HANDLING[d.like]); }
+export function matchTune(model, me) {
+  let best = null, bg = 1e9;
+  for (let e = 0; e <= 5; e++) for (const ts of [0, 1, 2, 3, 5]) {
+    const tune = { engine: e, exhaust: Math.min(5, e), tyres: ts, suspension: ts, brakes: ts, transmission: Math.min(4, e), turbo: 0 };
+    const q = perfOf(model, tune);
+    // (the least tune that gets there, and no top speed well past yours: a tuned R8 at 268 mph against a 233 mph
+    // hypercar is not a match, however its power to weight compares)
+    const g = Math.abs(behind(q, me)) + Math.max(0, Math.log(q.v / me.v) - 0.03) * 6 + Math.max(0, Math.log(q.pw / me.pw) - 0.1) * 3 + (e + ts) * 0.002;
+    if (g < bg) { bg = g; best = tune; }
+  }
+  return best;
+}
+// n rivals for the car `model` (tuned `tune`): from the models `pool` (default: every loaded car fit to race), the
+// nearest few to it with a little shuffle, each with the tune that brings it to your pace (null: none needed)
+export function matchRivals(model, tune, n = 5, pool = null, rand = Math.random) {
+  const me = perfOf(model, tune);
+  const ks = (pool || Object.keys(MODELS).filter(k => raceable(k) && !!MODELS[k].pack && PACK.loaded.has(k)));
+  const ranked = ks.map(k => { const p = perfOf(k); return { k, gap: perfGap(p, me) + rand() * 0.05, slow: behind(p, me) }; }).sort((a, b) => a.gap - b.gap);
+  const near = ranked.slice(0, Math.max(n + 2, 7));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const c = near.length ? near[Math.floor(rand() * near.length)] : { k: model, slow: 0 };
+    out.push({ model: c.k, tune: c.slow < -0.03 ? matchTune(c.k, me) : null });
+  }
+  return out;
+}
 // (v1.3.1) your place on a motorbike grid: the third row of six, third of the four at the speedway's tapes
 const mxMe = V => (V.riders || 6) >= 6 ? 4 : (V.riders || 6) - 2;
 // (v1.3.6) a scramble's jumps, taken at a speed that lands them: from each lip on the line (the ground rising into
@@ -302,7 +336,7 @@ function hairpin(R, r, v, ph, sp, dt, others) {
   return null;
 }
 export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null, brkb = null) {
-  const P = params(v.model, typeof v.tune === 'string' ? v.tune : null), h = v.heading, fx = Math.cos(h), fz = Math.sin(h);
+  const P = params(v.model, v.tune || null), h = v.heading, fx = Math.cos(h), fz = Math.sin(h);
   const sp = ph.vx * fx + ph.vz * fz;
   // (v1.6.4: no further on than the car could have got since: at a hairpin the way back lies a road's width from the
   // way in, and the nearest point jumped across to it, skipping the turn)
@@ -903,13 +937,10 @@ export class Racing {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
     if(V.mx && (car.model!=='dirtbike'||!G.motocross?.ready(V))){G.hud.toast('Bring a scrambler to the start');return;}
     G.input.pressed.delete('nitro'); car.boost = 0;   // (v0.93: a fresh start, nothing left burning or queued)
-    // rivals like your car (including garage engine tune): fast sports/supercars matched so bots genuinely challenge you
-    const myKw = params(car.model).kw * (1 + (car.tune?.engine || 0) * 0.08);
-    const pool = Object.keys(MODELS).filter(k => { const d = MODELS[k]; return d.wheels !== 2 && !!d.pack && PACK.loaded.has(k) && !d.retired && !d.work && !d.noTraffic && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|compact/.test(k + (d.prof || '')) && (HANDLING[k] || HANDLING[d.like]); })
-      .map(k => ({ k, kw: params(k).kw, sport: MODELS[k].set === 'sportcars' || MODELS[k].set === 'supercars' })).filter(c => c.kw >= myKw * 0.78 && c.kw < myKw * 1.55 + 70);
-    pool.sort((a, b) => (Math.abs(Math.log(a.kw / myKw)) - (a.sport ? 0.3 : 0)) - (Math.abs(Math.log(b.kw / myKw)) - (b.sport ? 0.3 : 0)));
-    const pick = [];
-    for (let k = 0; k < 5; k++) pick.push((pool[Math.floor(Math.random() * Math.min(pool.length, 6))] || { k: 'porsche911' }).k);
+    // (v1.7.13) rivals in cars like yours, at your pace (top speed, power to weight and grip, your tune included):
+    // matchRivals. Before, only engine power was matched, from 78% to 155% of yours plus 70 kW, with a bonus for
+    // anything sporty: a hatchback lined up against sports cars, and a tuned car's grip and top speed went uncounted
+    const matched = matchRivals(car.model, car.tune), pick = matched.map(m => m.model), pickTune = matched.map(m => m.tune);
     // the grid: you third row, the rivals in the other places
     const MX=!!V.mx, nMX=V.riders||6; if(MX){pick.length=0;for(let k=0;k<nMX-1;k++)pick.push('dirtbike');}
     const K = V.kart;   // (v0.98: a kart race at one of the karting centres, karting.js: eight karts, you sixth on the grid)
@@ -931,13 +962,15 @@ export class Racing {
         racers.push({ v: car, player: true, name: me.short || 'You', model: car.model, i: slot[3], lap: 0, cp: 0, done: null });
         continue;
       }
-      const model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: K ? V.Y[slot[3]] : G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
+      const mTune = pickTune.pop(), model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: K ? V.Y[slot[3]] : G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
       v.driven = true; v.parked = false; v.racer = true; v.lights = !K;
       if(MX){v.skin=['mx_green','mx_redwhite','mx_scrambler','mx_yellow','mx_orange'][k%5];v.fuel=1;v.lights=false;}
       if (K) { v.livery = 1 + k; v.fuel = 1; if (car.tune === 'kartOut') v.tune = 'kartOut'; }   // (each kart its own colours)
       const nAI = racers.filter(x => !x.player).length, tier = type === 'drag' ? AI_SKILLS[nAI % 3] : tiers[nAI % tiers.length];
-      // Top-tier AI rivals match the player's garage tuning so tuned supercars still get a real race
-      if (car.tune && typeof car.tune === 'object' && tier.tuneShare > 0) {
+      // (v1.7.13) a rival slower than you on paper tuned up to your pace (matchRivals); else, as before, the top
+      // tiers take a share of your garage tune
+      if (mTune && !K && !MX) v.tune = mTune;
+      else if (car.tune && typeof car.tune === 'object' && tier.tuneShare > 0) {
         v.tune = {
           engine: Math.round((car.tune.engine || 0) * tier.tuneShare),
           brakes: Math.round((car.tune.brakes || 0) * tier.tuneShare),
