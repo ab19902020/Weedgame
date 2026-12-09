@@ -550,6 +550,16 @@ export class Estate {
   update(dt) {
     const G = this.G, L = this.L; if (!L) return;
     this.lane?.update(dt);
+    // (v1.7.16) the field fence that ran across the drive in front of the gate (the map's), and anything else on the
+    // lane or the open ground before the gate: gone, so the drive runs clear up to the gate
+    if ((this._clrT = (this._clrT || 0) - dt) <= 0 && this.lane && G.breakables) {
+      this._clrT = 1;
+      const lb = this.lane.box, H = this.lane.HALF + this.lane.VERGE + 1.5;
+      G.breakables.clearWhere([Math.min(lb[0], OX + 100), Math.min(lb[1], OZ - 60), lb[2], Math.max(lb[3], OZ + 60)], (x, z) => {
+        const lx = x - OX, lz = z - OZ;
+        return (lx > 110 && lx < 245 && Math.abs(lz) < 56) || this.lane.dist(x, z) < H;
+      }, 'Sonning');
+    }
     const B = G.brothers, me = B.me, cam = G.camera.position;
     TIME.value += dt;
     // (v1.6.8) under the pool's water: the screen goes blue

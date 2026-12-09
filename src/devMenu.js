@@ -31,7 +31,7 @@ import { GNOMES, CROP, HILL, RIVER } from './secretSites.js';
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
   audir8: 'Owdi R9', vwt1: 'VeeDub T1 camper', kart: 'Rental kart', bentley: 'Bentlay Mulsonne',
-  hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', orange_super: 'Orange supercar',
+  f1: 'F1 car', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', orange_super: 'Orange supercar',
   porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
   bmwm3: 'BMV M30', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
   bmwx3: 'BMV X30', volvos60: 'Volva S6', mercedeseqc: 'Merzedes EQ-E', rangerover: 'Range Roamer', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
@@ -41,7 +41,7 @@ export const VEHICLE_NAMES = {
   motorcycle: 'Motorcycle', dirtbike: 'Dirt bike', moped: 'Moped', bicycle: 'Push bike', bmx: 'BMX', ebike: 'Electric bike', escooter: 'E-scooter',
 };
 export const VEHICLE_GROUPS = [
-  ['Racing & sports cars', ['orange_super', 'hyperw16', 'f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
+  ['Racing & sports cars', ['f1', 'orange_super', 'hyperw16', 'f40', 'lambo', 'audir8', 'porsche911', 'audittrs', 'jaguargt2', 'bmwm3', 'sport2', 'coupe2']],
   ['Premium & SUVs', ['rangerover', 'gclass', 'bentley', 'lux_saloon', 'lux_tourer', 'bmwx3', 'volvos60', 'mercedeseqc', 'renegade']],
   ['Everyday cars', ['hatch2', 'compact', 'sedan', 'wagon', 'suv2', 'offroad', 'pickup', 'minivan']],
   ['Vans, trucks & emergency', ['vwt1', 'cashtruck', 'fire', 'backhoe']],

@@ -45,7 +45,7 @@ const NAV = {
 // which app a screen belongs to (its colour: the accent of the app, as each app has its own)
 const RACE_CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R9'], ['f40', 'F44'], ['lambo', 'Kontash'], ['porsche911', '191'], ['audittrs', 'TT-X'], ['jaguargt2', 'GT2'], ['gclass', 'G6'], ['bmwm3', 'M30']];
 // the little badge by each race: what kind of race it is
-const RACE_BADGE = { circuit: '⟳', sprint: '➜', p2p: 'A·B', drag: '¼', timeattack: '⏱', kart: 'K', mx: 'MX', mine: '★' };
+const RACE_BADGE = { circuit: '⟳', sprint: '➜', p2p: 'A·B', drag: '¼', timeattack: '⏱', kart: 'K', mx: 'MX', mine: '★', gp: 'F1' };
 const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>';
 const APP_OF = s => /^kerb/.test(s) ? 'kerb' : /^race/.test(s) ? 'races' : s;
 
@@ -121,6 +121,9 @@ export class Phone {
       case 'raceNew': this.toggle(false); G.racing?.openEditor(); return;
       // (v0.98) karting (karting.js): straight into a kart, or the way there
       case 'kartGo': this.toggle(false); G.karting?.quick(arg); return;
+      // (v1.7.16) the Grand Prix: straight onto the grid in an F1 car, or the way to the circuit's gate on Forest Road
+      case 'gpGo': this.toggle(false); G.circuit?.quick(); return;
+      case 'gpNav': { const c = G.circuit; if (c) { G.hud.nav.set({ x: c.gate.x, z: c.gate.z, name: 'Silverstone Circuit' }); G.hud.toast?.(`Route set: Silverstone Circuit · ${distanceLabel(Math.hypot(c.gate.x - G.brothers.me.x, c.gate.z - G.brothers.me.z))}`, 2.5); } this.toggle(false); return; }
       case 'kartNav': { const k = G.karting?.byId.get(arg); if (k) { G.hud.nav.set({ x: k.doorX, z: k.doorZ, name: 'Apex Karting · ' + k.name }); G.hud.toast?.(`Route set: Apex Karting · ${k.name} · ${distanceLabel(Math.hypot(k.doorX - G.brothers.me.x, k.doorZ - G.brothers.me.z))}`); this.toggle(false); } return; }
       case 'raceDel': G.racing?.deleteCustom(arg); return this.render(true);
       case 'raceCar': this.raceCar = arg; return this.render(true);
@@ -276,8 +279,12 @@ export class Phone {
     if (G.karting) SECS.push(['kart', 'Karting · Apex Karting', G.karting.list().map(k => { const r = rec['kart-' + k.id]; return `<div class="phCard" data-name="${esc((k.name + ' ' + k.town + ' karting kart').toLowerCase())}"><i class="phBadge kart">${RACE_BADGE.kart}</i>
         <div class="phCardT"><b>${esc(k.name)}</b><small>${k.indoor ? 'Indoor' : 'Outdoor'} · ${esc(k.town)} · ${Math.round(k.length)} m · £${k.price}</small></div><em>${r?.lap ? r.lap.toFixed(2) + 's' : ''}</em>
         <div class="phCardA"><button class="phPill" data-act="kartGo" data-arg="${k.id}">${NAV.play}Race</button><button class="phPill tint" data-act="kartNav" data-arg="${k.id}">${NAV.pin}Route</button></div></div>`; })]);
+    // (v1.7.16) the Grand Prix at Silverstone Circuit (circuit.js): five laps in F1 cars
+    if (G.circuit) SECS.unshift(['gp', 'Grand Prix · Silverstone', G.circuit.list().map(k => { const r = rec[k.id]; return `<div class="phCard" data-name="${esc((k.name + ' silverstone grand prix f1 formula one').toLowerCase())}"><i class="phBadge gp">${RACE_BADGE.gp}</i>
+        <div class="phCardT"><b>Silverstone Grand Prix</b><small>${k.laps} laps · ${(k.length / 1000).toFixed(2)} km a lap · F1 cars · £${k.prize.toLocaleString()} to win</small></div><em>${r?.best ? t(r.best) : ''}${r?.wins ? `<small>${r.wins} win${r.wins === 1 ? '' : 's'}</small>` : ''}</em>
+        <div class="phCardA"><button class="phPill" data-act="gpGo" data-arg="${k.id}">${NAV.play}Race</button><button class="phPill tint" data-act="gpNav" data-arg="${k.id}">${NAV.pin}Route</button></div></div>`; })]);
     if ((G.motocross?.venues || []).length) SECS.push(['mx', 'Motocross · you\'re given a bike', G.motocross.venues.map(v => card(v, 'mx'))]);
-    const TABS = [['all', 'All'], ...SECS.map(([k]) => [k, { mine: 'Yours', circuit: 'Circuits', sprint: 'Sprints', p2p: 'A to B', drag: 'Drag', timeattack: 'Time attack', kart: 'Karting', mx: 'Motocross' }[k]])];
+    const TABS = [['all', 'All'], ...SECS.map(([k]) => [k, { mine: 'Yours', circuit: 'Circuits', sprint: 'Sprints', p2p: 'A to B', drag: 'Drag', timeattack: 'Time attack', kart: 'Karting', mx: 'Motocross', gp: 'Grand Prix' }[k]])];
     const shown = SECS.filter(([k]) => tab === 'all' || tab === k);
     const carName = (RACE_CARS.find(([k]) => k === this.raceCar) || [])[1] || '911';
     return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Street racing'}</span></div>

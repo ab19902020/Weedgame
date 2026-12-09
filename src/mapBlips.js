@@ -82,6 +82,10 @@ export function staticBlips(G) {
     act: { label: 'Set route', run: () => { G.hud.toggleMap(false); G.hud.nav?.set?.({ x: ESTATE.gateX + 10, z: ESTATE.gateZ, name: ESTATE.name }); } } });
   add({id:'kiln-crown',cat:'casino',icon:'casino',...CASINO,big:true,sub:'Rose Kiln Lane · Reading South',act:{label:'Test casino floor',run:()=>{G.hud.toggleMap(false);G.casino.enter();}}});
   // (v0.98) the karting centres (karting.js): there and into a kart from here
+  // (v1.7.16) Silverstone Circuit (circuit.js): its gate on Forest Road; the Grand Prix from here
+  for (const k of G.circuit?.list() || []) add({ id: 'gp' + k.id, cat: 'races', icon: 'race', x: k.x, z: k.z, name: 'Silverstone Circuit', big: true,
+    sub: ['Grand Prix circuit', (k.length / 1000).toFixed(2) + ' km a lap', k.laps + ' laps in F1 cars', '£' + k.prize.toLocaleString() + ' to win'].join(' · '),
+    act: { label: 'Race the Grand Prix', run: () => { G.hud.toggleMap(false); G.circuit.quick(); } } });
   for (const k of G.karting?.list() || []) add({ id: 'kart' + k.id, cat: 'karting', icon: 'kart', x: k.x, z: k.z, name: 'Apex Karting · ' + k.name, big: true,
     sub: [k.indoor ? 'Indoor karting' : 'Outdoor circuit', k.town, Math.round(k.length) + ' m · ' + k.laps + ' laps', '£' + k.price + ' a session'].filter(Boolean).join(' · '),
     act: { label: 'Race karts', run: () => { G.hud.toggleMap(false); G.karting.quick(k.id); } } });

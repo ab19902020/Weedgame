@@ -122,6 +122,7 @@ import { Calls } from './calls.js';
 import { Mick } from './mick.js';
 import { Trevor } from './trevor.js';
 import { Outfits } from './outfits.js';
+import { Circuit, F1Drivers } from './circuit.js';
 import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -265,6 +266,8 @@ G.dealers = new Dealers(G);       // (v1.3.4) the car dealerships: prestige show
 G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-outs, the landing gauge, rumble, dust and roost (mxFx.js)
 G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
 G.interiors = new Interiors(G);   // enterable buildings: doors, interiors, the indoor camera (interiors.js)
+G.circuit = new Circuit(G);       // (v1.7.16) Silverstone Circuit: the Grand Prix track in the fields east of the county (circuit.js)
+G.f1Drivers = new F1Drivers(G);   // (v1.7.16) the helmets in the F1 cars' open cockpits
 G.estate = new Estate(G);         // (v1.6.8) Sonning House: the gated estate on the Thames, its garage for ten cars (sonning.js)
 G.breakIns = new BreakIns(G);   // (v1.7.8) kicking doors in, the people inside, searching houses (breakIns.js)
 G.heist = new Heist(G);           // (v1.7.8) a bank's alarm and the sixty seconds till the police get there (heist.js)
@@ -605,6 +608,7 @@ function step(dt, render) {
     G.cones.update(dt);
   } else if (fullRace) G.wildlife.update(dt);   // (v1.4.0: the woods and fields round a scramble stay alive)
   G.haptics.update(dt);
+  G.circuit?.update(dt); G.f1Drivers?.update();   // (v1.7.16: in a race too: it's the Grand Prix's track)
   if (!inRace || (G.frame & 1) === 0) G.trains.update(inRace ? dt * 2 : dt);
   if (!inRace) {
     G.neighbourhood.update(dt);

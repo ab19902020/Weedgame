@@ -25,7 +25,7 @@ import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
-export const CAR_NAMES = { orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Owdi R9', vwt1: 'VeeDub T1', kart: 'Kart', porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
+export const CAR_NAMES = { f1: 'F1 car', orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Owdi R9', vwt1: 'VeeDub T1', kart: 'Kart', porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
   bmwm3: 'BMV M30', bmwx3: 'BMV X30', volvos60: 'Volva S6', mercedeseqc: 'Merzedes EQ-E', rangerover: 'Range Roamer', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
   sedan: 'Saloon', wagon: 'Estate', compact: 'City car', suv2: 'SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier', sports: 'Sports car', coupe: 'Coupé', hothatch: 'Hot hatch',
   saloon: 'Saloon', hatch: 'Hatchback', estate: 'Estate', suv: 'SUV' };
@@ -128,10 +128,10 @@ export function racingLine(R) {
     const a = at(i - 3), c = at(i + 3), ab = Math.hypot(PX(i) - PX(a), PZ(i) - PZ(a)), bc = Math.hypot(PX(c) - PX(i), PZ(c) - PZ(i)), ca = Math.hypot(PX(a) - PX(c), PZ(a) - PZ(c));
     const area2 = Math.abs((PX(i) - PX(a)) * (PZ(c) - PZ(a)) - (PZ(i) - PZ(a)) * (PX(c) - PX(a)));
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;
-    VC[i] = Math.max(VC[i], Math.min(95, Math.sqrt(0.88 * G0 / Math.max(k, 1e-4))));
+    VC[i] = Math.max(VC[i], Math.min(95, Math.sqrt((R.gLat || 1) * 0.88 * G0 / Math.max(k, 1e-4))));
     VM[i] = VC[i];
   }
-  const brake = 0.72 * G0;
+  const brake = (R.gBrake || 0.72) * G0;
   for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
     const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(R.X[j] - R.X[i], R.Z[j] - R.Z[i]));
     VM[i] = Math.min(VM[i], Math.sqrt(VM[j] * VM[j] + 2 * brake * ds));
@@ -152,11 +152,11 @@ export function prepare(V) {
     const area2 = Math.abs((X[b] - X[a]) * (Z[c] - Z[a]) - (Z[b] - Z[a]) * (X[c] - X[a]));
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;           // curvature = 1 / circumradius
     // (v1.4.0: a motocross line at 0.76 g round its berms, not 0.68: the rivals lean into the dirt as you can)
-    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.mx?.82:.88) * G0 / Math.max(k, 1e-4)));   // (v1.4.8: .76 to .82: the rivals carve the berms too, mxMotion.js mxBerm)
+    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.gLat || 1) * (V.mx?.82:.88) * G0 / Math.max(k, 1e-4)));   // ((v1.7.16) gLat: the Grand Prix's F1 cars corner harder)   // (v1.4.8: .76 to .82: the rivals carve the berms too, mxMotion.js mxBerm)
   }
   const VC = VMAX.slice();   // (v1.6.4: the bends alone, before any braking for the next: racingDriver plans its own)
   if (V.mx) mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop);
-  const brake = (V.mx ? .54 : V.kart ? 0.5 : 0.72) * G0;   // (v1.4.0: a scrambler's .48 to .54: later into the berms)   // (a kart brakes on its back wheels alone)
+  const brake = (V.mx ? .54 : V.kart ? 0.5 : V.gBrake || 0.72) * G0;   // (v1.4.0: a scrambler's .48 to .54: later into the berms)   // (a kart brakes on its back wheels alone)
   for (let pass = 0; pass < (loop ? 2 : 1); pass++) for (let i = n - 2 + (loop ? 1 : 0); i >= 0; i--) {
     const j = loop ? (i + 1) % n : i + 1, ds = Math.max(0.5, Math.hypot(X[j] - X[i], Z[j] - Z[i]));
     VMAX[i] = Math.min(VMAX[i], Math.sqrt(VMAX[j] * VMAX[j] + 2 * brake * ds));
@@ -944,14 +944,16 @@ export class Racing {
     // the grid: you third row, the rivals in the other places
     const MX=!!V.mx, nMX=V.riders||6; if(MX){pick.length=0;for(let k=0;k<nMX-1;k++)pick.push('dirtbike');}
     const K = V.kart;   // (v0.98: a kart race at one of the karting centres, karting.js: eight karts, you sixth on the grid)
-    const type = this.typeOf(V), order = K ? [0, 1, 2, 3, 4, 6, 7, 5] : MX ? [...Array(nMX).keys()] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K ? 7 : MX ? mxMe(V) : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
+    const GP = V.gp;    // (v1.7.16: the Grand Prix at Silverstone Circuit, circuit.js: eight F1 cars, you sixth on the grid)
+    const type = this.typeOf(V), order = K || GP ? [0, 1, 2, 3, 4, 6, 7, 5] : MX ? [...Array(nMX).keys()] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K || GP ? 7 : MX ? mxMe(V) : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     if (K) { pick.length = 0; for (let k = 0; k < 8; k++) pick.push('kart'); }
+    if (GP) { pick.length = 0; pickTune.length = 0; for (let k = 0; k < 8; k++) pick.push('f1'); }
     const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
     // (v0.96) the slower drivers start nearer the front and the quick ones further back (shuffled a little), so they
     // have to come through the field: overtakes all race long, rival on rival, not a champion off into the distance
     const tiers = AI_SKILLS.map((t, i) => ({ t, k: -i + Math.random() * 2.2 })).sort((a, b) => a.k - b.k).map(x => x.t);
     const lines = V.type === 'p2p' ? [V, ...(V.alts || [])] : [V];
-    if (G.net && !K && !MX) for (const L of lines) L.RX ||= roadExtents(G.net, L);
+    if (G.net && !K && !MX && !GP) for (const L of lines) L.RX ||= roadExtents(G.net, L);
     for (const L of lines) racingLine(L);   // ((v1.7.5) the racing line, now, on the grid: on the whole road's width)
     // clear the traffic off the grid
     if (!K && !MX) for (const o of [...G.traffic.list]) if (!o.player && !o.persistent && !o.owner && !o.free && o.kind !== 'police' && Math.hypot(o.x - V.X[V.start], o.z - V.Z[V.start]) < 90) G.traffic.remove(o);
@@ -994,7 +996,7 @@ export class Racing {
     if (!K && !MX) this.clearStreets();   // (the streets to yourselves: everything else stood down until it's over)
     this.fx.prepare(V);
     this.fx.hide();
-    if (!K && !MX) this.dress.build(V);
+    if (!K && !MX && !GP) this.dress.build(V);
     // (v1.4.3) a crowd at the start/finish and a couple of checkpoints, cheering the cars by (raceDress.js buildCrowd)
     // (v1.6.3: not any more: a hundred-odd people stood at the start line cost the race its frame rate, and got in the way)
     this.crowd = null;
@@ -1101,7 +1103,7 @@ export class Racing {
       v.aiPow = R.kart || V.mx ? 1 : aiPower(r.skill, gap); v.aiGrip = R.kart || V.mx ? 1 : aiGrip(r.skill, gap);
       r.pace = r.skill * Math.min(1.08, rubberBand(gap) * (ahead && !ahead.player ? packBand(this.prog(ahead) - myP) : 1)) * form;
       // far from you (where the ground may not be loaded yet): along the line at the pace the corners allow
-      const far = Math.hypot(v.x - R.me.v.x, v.z - R.me.v.z) > 500;
+      const far = Math.hypot(v.x - R.me.v.x, v.z - R.me.v.z) > (V.gp ? 330 : 500);   // ((v1.7.16) the Grand Prix: inside the near ring of tiles (400 m), out in the fields)
       if (far) {
         const prevF = r.i, sp = Math.min(RV.VMAX[r.i] * Math.sqrt(params(v.model).mu * r.grip) * r.pace, params(v.model).vmax * 0.97);
         let rem = (r.frac || 0) + sp * dt, seg = 1;
@@ -1254,11 +1256,13 @@ export class Racing {
     if (why === 'abandoned') G.hud.toast?.('Race abandoned', 2);
     this.race = null; this.hud.close();
     if (R.kart && why !== 'again') G.karting?.leave();   // (v0.98: out of the kart and back by your car)
+    if (R.V.gp && why !== 'again') R.V.gp.leave();       // (v1.7.16: out of the F1 car and back by your own, circuit.js)
   }
   again() {
     const R = this.race, V = R?.V; if (!V) return;
     // (a kart race again: the same kart, back on the grid)
-    this.end(R.kart ? 'again' : 'done');
+    this.end(R.kart || V.gp ? 'again' : 'done');
+    if (V.gp) { const car = R.me.v, slot = V.grid[5]; this.placeCar(car, slot[0], slot[1], slot[2]); if (this.G.brothers?.cam) this.G.brothers.cam.yaw = slot[2] + Math.PI; }
     if (R.kart) { const car = R.me.v, slot = V.grid[5]; this.placeCar(car, slot[0], slot[1], slot[2], V.Y[slot[3]]); if (this.G.brothers?.cam) this.G.brothers.cam.yaw = slot[2] + Math.PI; }
     this.start(V);
   }
@@ -1349,8 +1353,8 @@ class RaceHud {
     const counting = R.state === 'countdown', n = counting ? Math.ceil(-R.t) : 0, intro = counting && n >= 4;
     const ib = q('.rcIntro');
     if (intro) {
-      if (ib.hidden) { ib.querySelector('small').textContent = V.mx ? (V.label || 'MOTOCROSS') : V.kart ? 'APEX KARTING' : V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.kart ? V.kart.name : V.name;
-        ib.querySelector('p').textContent = V.mx ? `${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} riders` : V.kart ? `${V.kart.indoor ? 'Indoor' : 'Outdoor'} · ${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} karts` : V.type === 'p2p' ? `A to B · any route you like · ${(V.crow / 1000).toFixed(1)} km as the crow flies · ${R.racers.length} cars` : `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
+      if (ib.hidden) { ib.querySelector('small').textContent = V.mx ? (V.label || 'MOTOCROSS') : V.kart ? 'APEX KARTING' : V.gp ? 'GRAND PRIX' : V.custom ? 'YOUR RACE' : 'STREET RACE'; ib.querySelector('h2').textContent = V.kart ? V.kart.name : V.name;
+        ib.querySelector('p').textContent = V.mx ? `${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} riders` : V.kart ? `${V.kart.indoor ? 'Indoor' : 'Outdoor'} · ${V.laps} laps · ${Math.round(V.total)} m · ${R.racers.length} karts` : V.gp ? `Silverstone · ${V.laps} laps · ${(V.total / 1000).toFixed(2)} km a lap · ${R.racers.length} F1 cars` : V.type === 'p2p' ? `A to B · any route you like · ${(V.crow / 1000).toFixed(1)} km as the crow flies · ${R.racers.length} cars` : `${V.loop ? 'Circuit · ' + V.laps + ' laps' : 'Sprint'} · ${(V.total / 1000).toFixed(1)} km · ${R.racers.length} cars`; ib.hidden = false; this.kick(ib, 'show'); }
     } else if (!ib.hidden) { ib.classList.add('out'); setTimeout(() => { ib.hidden = true; ib.classList.remove('out'); }, 350); }
     const lights = q('.rcLights'), showLights = (counting && !intro) || (R.state === 'racing' && R.t < 1.1);
     if (lights.hidden !== !showLights) lights.hidden = !showLights;

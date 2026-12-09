@@ -382,6 +382,29 @@ export class Breakables {
     return out;
   }
   // and remove it from the struct mesh (all its vertices onto one point: zero-area triangles)
+  // (v1.7.16) take away for good the fences, hedges, walls, benches and bins on the loaded tiles in [x0, z0, x1, z1]
+  // where keep(x, z) says no (Sonning House's drive, the circuit): squashed out of the tile's mesh and marked broken,
+  // so nothing hits them. Returns how many went
+  clearWhere(box, gone, key = null) {
+    let n = 0;
+    for (const t of this.G.tiles.tiles.values()) {
+      if (!t.data || t.data.lod) continue;
+      const ox = t.data.ox, oz = t.data.oz;
+      if (ox > box[2] || ox + 256 < box[0] || oz > box[3] || oz + 256 < box[1]) continue;
+      if (key && t['_clr' + key]) continue;
+      if (!t.brkGrid) this.index(t);
+      const sm = t.structMesh; if (!t.brkGrid || !sm) continue;
+      if (key) t['_clr' + key] = true;   // (a tile's done once: unloaded and loaded again, it's a new tile)
+      for (const l of t.brkGrid.values()) for (const e of l) {
+        if (e.broken || e.kind >= 20 || e.kind === 1 || e.kind === 5) continue;   // (not the trees, the lamp posts, poles or post boxes)
+        const pts = e.ax != null ? [[e.ax, e.az], [(e.ax + e.bx) / 2, (e.az + e.bz) / 2], [e.bx, e.bz]] : [[e.x, e.z]];
+        if (!pts.some(([x, z]) => gone(x, z))) continue;
+        e.broken = true; n++;
+        if (e.mesh) { e.mesh.removeFromParent(); e.mesh = null; } else this.collapse(sm.geometry, e.v0, e.vn);
+      }
+    }
+    return n;
+  }
   collapse(g, v0, n) {
     const a = g.attributes.position, A = a.array, x = A[v0 * 3], y = A[v0 * 3 + 1], z = A[v0 * 3 + 2];
     for (let i = v0; i < v0 + n; i++) { A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z; }
