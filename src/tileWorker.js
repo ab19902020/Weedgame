@@ -1808,6 +1808,18 @@ function build(header, A, lod) {
     { const a = carveUnderRoads(G, tp, tn, tstep, coveredFrom, coveredTo, ox, oz), b = carveRoundBuildings(tp, tn, tstep, out.buildings, ox, oz); if (a || b) terrainNormals(tp, tnor, tn, STEP * tstep); }
     out.ground = G.pack();
     out.struct = S.pack();
+    // (v1.7.11) the map's trees for a far tile too, the same ones (and thinned the same way) as it has in full detail,
+    // so they stand there before you get near instead of springing up as the full-detail ring reaches them
+    const trF = A.tr, trFL = [];
+    for (let k = 0; k < trF.length; k += 4) {
+      const tx = trF[k], tz = trF[k + 1];
+      if (blocked(tx, tz, 0.9) || onTransportDeck(tx, tz, 0.9)) continue;
+      // (thinned the same way, and woodland to half, a phone's share of a forest; the ones kept are among those the full
+      // tile has, so nothing standing goes as it comes in, the rest of the wood just fills in)
+      { const h = (Math.imul(Math.round(tx + ox), 374761393) ^ Math.imul(Math.round(tz + oz), 668265263)) >>> 0; if ((h % 100) >= (lcAt(tx, tz) === 5 ? 50 : 46)) continue; }
+      trFL.push(tx, hAt(tx, tz), tz, trF[k + 2] + (trF[k + 3] || 0) * 10);
+    }
+    out.trees = new Float32Array(trFL);
     return out;
   }
   // a road standing clear of the ground drawn under it (a raised road the ground couldn't be built up under,

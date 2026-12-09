@@ -559,7 +559,7 @@ export class VehicleRenderer {
     for (let i = 0; i < n; i++) {
       const [, v, nc] = pick[i], def = v.def; lit.add(v);
       if (nc.rainbow) this._c.setHSL((t * 0.12 + i * 0.3) % 1, 1, 0.5); else this._c.setHex(nc.hex);
-      const k = 2.2 + night * 7.5;   // (v0.98: bright enough to colour the road and the kerbs round the car, as a real kit does)
+      const k = 0.6 + night * 2.0;   // (v0.98: colours the road and the kerbs round the car, as a real kit does; v1.7.11: a quarter as strong, it was a floodlight)
       U['ngP' + i].value.set(v.x, (v.y || 0) + 0.2, v.z, v.heading);
       U['ngS' + i].value.set(def.L / 2 + 0.85, def.W / 2 + 0.8, 0, 0);
       U['ngC' + i].value.set(this._c.r * k, this._c.g * k, this._c.b * k, 0);

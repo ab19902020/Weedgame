@@ -160,7 +160,15 @@ export const lightPool = Fn(([p]) => {
       neon.addAssign(C.xyz.mul(core.mul(core).add(core.mul(0.35))).mul(vert));
     }
   });
-  return pool.add(fire).add(head).add(neon);
+  // (v1.7.11) the police helicopter's searchlight: a round pool where its cone meets the surface, bright and even in
+  // the middle with a soft rim, stretched where it falls across a slope or up a wall the way a real beam is
+  const heli = vec3(0).toVar();
+  If(U.hsP.w.greaterThan(0.001), () => {
+    const d = p.sub(U.hsP.xyz), c = dot(normalize(d), U.hsD.xyz), cw = U.hsD.w;
+    const rim = smoothstep(cw, cw.add(float(1).sub(cw).mul(0.5)), c);
+    heli.assign(U.hsC.xyz.mul(rim.mul(rim).mul(0.8).add(rim.mul(0.2))).mul(U.hsP.w));
+  });
+  return pool.add(fire).add(head).add(neon).add(heli);
 });
 // wet reflection: fresnel-weighted sky + vertical light streaks from nearby lamps/vehicles
 export const skyReflection = Fn(([p, n, amount]) => {

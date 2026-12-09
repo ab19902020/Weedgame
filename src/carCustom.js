@@ -669,10 +669,10 @@ export function neonMaterial() {
     sin(phase.add(4.188)).mul(0.5).add(0.5),
   );
   const finalCol = mix(col.xyz, rain, step(0.5, col.w));
-  const boost = mix(float(0.95), float(1.55), U.night);
+  const boost = mix(float(0.55), float(0.8), U.night);   // (v1.7.11: softer, it glared)
 
   m.colorNode = finalCol.mul(boost);
-  m.opacityNode = glow.mul(mix(float(0.76), float(0.96), U.night));
+  m.opacityNode = glow.mul(mix(float(0.5), float(0.62), U.night));
   return m;
 }
 

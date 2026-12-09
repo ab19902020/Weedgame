@@ -98,6 +98,10 @@ export const U = {
   ngP0: uniform(new THREE.Vector4(0, -1000, 0, 0)), ngP1: uniform(new THREE.Vector4(0, -1000, 0, 0)),
   ngS0: uniform(new THREE.Vector4(3, 1.8, 0, 0)), ngS1: uniform(new THREE.Vector4(3, 1.8, 0, 0)),
   ngC0: uniform(new THREE.Vector4(0, 0, 0, 0)), ngC1: uniform(new THREE.Vector4(0, 0, 0, 0)),
+  // ---- (v1.7.11) the police helicopter's searchlight (heli.js): a cone of light from the lamp under its nose onto
+  // whatever it's on (the road, a roof, a wall: materials.js lightPool). hsP: the lamp xyz, strength (0: off); hsD: the
+  // beam's direction xyz, cosine of its half angle; hsC: colour times intensity
+  hsP: uniform(new THREE.Vector4(0, -1000, 0, 0)), hsD: uniform(new THREE.Vector4(0, -1, 0, 0.995)), hsC: uniform(new THREE.Vector4(0, 0, 0, 0)),
   // active count of wet ground reflection lights (0 when dry/daytime so road/water shaders skip the loop completely)
   wetLightN: uniform(0),
 };

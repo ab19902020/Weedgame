@@ -140,6 +140,16 @@ export class Tiles {
     }
     this.lampGeo = mergeGeos(parts);
     this.lampHeadGeo = parts[2];
+    // (v1.7.11) the far tiles' lamps: the whole lamp, not the luminaire alone (v1.7.10 and before drew just the head on a
+    // far tile: lamp heads hanging 7 m up in the air with nothing under them till the tile came in full), its pole
+    // running a metre and a half into the ground so it stands on the coarser far terrain wherever that lies
+    { const farPole = new THREE.CylinderGeometry(0.07, 0.1, 9, 6).translate(0, 3.0, 0).toNonIndexed();
+      farPole.setAttribute('lampHead', new THREE.Float32BufferAttribute(new Float32Array(farPole.attributes.position.count), 1));
+      this.lampFarGeo = mergeGeos([farPole, parts[1], parts[2]]); }
+    // (v1.7.11) and their trees: the map's trees drawn on far tiles too (before, only on the tiles in full detail, so
+    // they sprang up and vanished as the detail ring moved with you), with a lighter crown and a plain trunk
+    this.farCrownGeo = crownGeometry(24);
+    this.farTrunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 1, 5, 1, true).translate(0, 0.5, 0);
   }
   key(ix, iz) { return ix + '_' + iz; }
   // look: optional { x, z } camera forward (unit) and { vx, vz } travel velocity (m/s) for look-ahead priority
@@ -253,13 +263,14 @@ export class Tiles {
     const w = this.want && this.want.get(d.key);
     if (!w || w[0] !== d.lod) return false; // stale
     if(this.island?.coastRoads)dressCoastTile(d,this.island.coastRoads);
-    const old = this.tiles.get(d.key);
+    const old = this.tiles.get(d.key), oldTrees = !!old?.treeMesh;
     const slot = old ? old.slot : this.freeSlots.shift();
     if (old) this.disposeTile(old, true);
     const t = { key: d.key, lod: d.lod, slot, data: d, group: new THREE.Group(), ix: d.ix, iz: d.iz };
     // (v1.7.2) fading in: a tile new to view from nothing; one swapping to full detail, just what it adds (its trees)
     const fresh = this.fadeOn && performance.now() - (this.lastDrain || 0) < 2500;
-    t.fade = fresh && !old ? 0 : 1; t.treeFade = fresh && old && old.lod === 1 && d.lod === 0 ? 0 : 1; t.born = performance.now();
+    // ((v1.7.11) not when its far trees were already standing there: they'd dip out and fade back)
+    t.fade = fresh && !old ? 0 : 1; t.treeFade = fresh && old && old.lod === 1 && d.lod === 0 && !oldTrees ? 0 : 1; t.born = performance.now();
     t.group.userData.tf = t.fade * this.airFade;
     t.group.position.set(d.ox, 0, d.oz);
     t.group.matrixAutoUpdate = false; t.group.updateMatrix();
@@ -334,6 +345,7 @@ export class Tiles {
       // road segments this tile carries on a deck over sagging ground (tileWorker.js): ground() rides on them
       if (d.decks && d.decks.length && this.net) { const m = this.net.sagDeck || (this.net.sagDeck = new Map()); for (const j of d.decks) m.set(j, (m.get(j) || 0) + 1); }
     }
+    else if (d.trees?.length && this.budget?.farTrees !== false) this.addTrees(t, d.trees, true);
     this.addLamps(t,d.lamps || []);
     if (t.treeFade < 1) this.fadeTrees(t, 0);
     this.scene.add(t.group);
@@ -349,17 +361,20 @@ export class Tiles {
     t.group.add(m);
     return m;
   }
-  addTrees(t, tr) {
+  // (far: a far tile's, drawn only: nothing to hit, topple or hide, so no t.trees or treeData; trunks sunk a little
+  // deeper into the coarser ground)
+  addTrees(t, tr, far = false) {
     const n = tr.length / 4; if (!n) return;
-    const crowns = takeInstances(this.imPool, this.crownGeo, this.mats.crown, n);
-    const trunks = takeInstances(this.imPool, this.trunkGeo, this.mats.trunk, n);
+    const crowns = takeInstances(this.imPool, far ? this.farCrownGeo : this.crownGeo, this.mats.crown, n);
+    const trunks = takeInstances(this.imPool, far ? this.farTrunkGeo : this.trunkGeo, this.mats.trunk, n);
+    const sink = far ? 0.6 : 0.15;
     const m = this._m, q = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
     const PAL = [[0.44, 0.64, 0.34], [0.56, 0.72, 0.33], [0.48, 0.67, 0.39], [0.74, 0.38, 0.31], [0.28, 0.54, 0.32]];
-    t.trees = [];
+    if (!far) t.trees = [];
     // (per tree, tile-local, for the Blender-grown trees drawn near you, nearTrees.js: x, y, z, height, yaw, species,
     // hash, crown radius)
-    const TD = t.treeData = new Float32Array(n * 8);
+    const TD = far ? null : (t.treeData = new Float32Array(n * 8));
     for (let i = 0; i < n; i++) {
       const x = tr[i * 4], y = tr[i * 4 + 1], z = tr[i * 4 + 2], code = tr[i * 4 + 3];
       const kind = Math.floor(code % 10), hTag = Math.floor(code / 10);
@@ -373,14 +388,15 @@ export class Tiles {
       q.setFromAxisAngle(up, r * 6.28);
       m.compose(p.set(x, y + H - sy * 0.9, z), q, s.set(sx, sy, sz)); crowns.setMatrixAt(i, m);
       const trunkH = Math.max(1.1, H - sy * (si === 4 ? 0.55 : 1.05));
-      m.compose(p.set(x, y - 0.15, z), q, s.set(0.85 + H / 18, trunkH, 0.85 + H / 18)); trunks.setMatrixAt(i, m);
+      m.compose(p.set(x, y - sink, z), q, s.set(0.85 + H / 18, trunkH + sink - 0.15, 0.85 + H / 18)); trunks.setMatrixAt(i, m);
       col.setRGB(PAL[si][0], PAL[si][1], PAL[si][2]);
       crowns.setColorAt(i, col);
+      if (far) continue;
       t.trees.push([x + t.data.ox, z + t.data.oz, H]);
       TD[i * 8] = x; TD[i * 8 + 1] = y; TD[i * 8 + 2] = z; TD[i * 8 + 3] = H; TD[i * 8 + 4] = r * 6.28; TD[i * 8 + 5] = si; TD[i * 8 + 6] = r; TD[i * 8 + 7] = cw;
     }
     if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-    crowns.castShadow = trunks.castShadow = this.shadows && this.budget?.shadow?.trees !== false;
+    crowns.castShadow = trunks.castShadow = !far && this.shadows && this.budget?.shadow?.trees !== false;
     crowns.receiveShadow = this.shadows;
     crowns.computeBoundingSphere(); trunks.computeBoundingSphere();
     t.group.add(crowns, trunks);
@@ -419,7 +435,7 @@ export class Tiles {
   }
   addLamps(t, lp) {
     const n = lp.length / 4; if (!n) return;
-    const im = takeInstances(this.imPool, t.lod ? this.lampHeadGeo : this.lampGeo, this.mats.lamp, n);
+    const im = takeInstances(this.imPool, t.lod ? this.lampFarGeo : this.lampGeo, this.mats.lamp, n);
     const m = this._m, q = this._q, s = this._s.set(1, 1, 1), p = this._p, up = this._up;
     t.lamps = [];
     for (let i = 0; i < n; i++) {
@@ -789,7 +805,7 @@ export class Tiles {
   disposeTile(t, keepSlot) {
     this.scene.remove(t.group);
     const kept = this._kept ||= []; kept.length = 0;
-    t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) { if (o.userData.poolCap) kept.push(o); else o.dispose(); } });
+    t.group.traverse(o => { if (o.isMesh && o.geometry !== this.crownGeo && o.geometry !== this.trunkGeo && o.geometry !== this.lampGeo && o.geometry !== this.lampHeadGeo && o.geometry !== this.lampFarGeo && o.geometry !== this.farCrownGeo && o.geometry !== this.farTrunkGeo && o.geometry !== this.bushGeo) o.geometry.dispose(); if (o.isInstancedMesh) { if (o.userData.poolCap) kept.push(o); else o.dispose(); } });
     for (const o of kept) if (!giveInstances(this.imPool, o)) o.dispose();   // (pooled for the next tile: takeInstances)
     kept.length = 0;
     if (t._aslot && this._aslotPool.length < 32) { this._aslotPool.push(t._aslot); t._aslot = null; }

@@ -16,6 +16,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { glowTex } from './flyovers.js';
 import { liveryHeli } from './heliLivery.js';
+import { float, vec3, abs, dot, normalize, length, smoothstep, positionGeometry, positionWorld, normalWorld, cameraPosition, uniform } from 'three/tsl';
+import { U } from './env.js';
+// (v1.7.11) which of the two helicopters has the searchlight uniforms (env.js hs*): only one lights at a time
+let spotOwner = null;
+const SPOT_R = 5.5;                 // the searchlight's pool on the ground (m, radius)
 
 const STARS = 5;                    // police air support from this many stars (v1.5.4: only at five)
 const ORBIT_R = 70, ORBIT_H = 85;   // its circle over you (m), and its height above the ground
@@ -57,7 +62,19 @@ export class Heli {
       this.lights = { beacon: dot(0xff2a10, -3.2, 2.9, 0, 1.6), strobe: dot(0xffffff, 0.6, 0.35, 0, 2.2), lamp: dot(0xfff2d0, 4.2, 0.9, 0, 1.4) };
       // the searchlight (police) or landing light (the air ambulance coming down): a beam (an open cone, apex at the
       // lamp, unit height, scaled to reach the ground) and its pool
-      const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff1cc, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      // (v1.7.11) a shaft of light rather than a solid cone: brightest along its middle and fading to nothing at its
+      // edges (as a lit haze looks), strongest by the lamp and thinning as it spreads towards the ground, and gone
+      // within twenty-odd metres of the camera, so standing in it you see it going up to the helicopter instead of the
+      // whole screen washed over
+      const beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      this.beamK = uniform(0);
+      {
+        const z = positionGeometry.z, V = cameraPosition.sub(positionWorld), dist = length(V);
+        const face = abs(dot(normalize(normalWorld), V.div(dist)));
+        const along = float(1).sub(z.mul(0.75)).mul(smoothstep(1.0, 0.82, z)).mul(smoothstep(0.0, 0.05, z));
+        beamMat.colorNode = vec3(1.0, 0.95, 0.84);
+        beamMat.opacityNode = face.mul(face).mul(along).mul(smoothstep(8.0, 28.0, dist)).mul(this.beamK);
+      }
       const cone = new THREE.ConeGeometry(1, 1, 20, 1, true); cone.translate(0, -0.5, 0); cone.rotateX(-Math.PI / 2);   // (apex at 0, opening along +z)
       this.beam = new THREE.Mesh(cone, beamMat); this.beam.frustumCulled = false; this.beam.visible = false; this.beam.renderOrder = 5;
       const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -69,6 +86,8 @@ export class Heli {
     }).catch(e => { console.warn('Helicopter load failed', e); });
   }
   ground(x, z) { return this.G.tiles?.ground?.(x, z) ?? 0; }
+  // (v1.7.11) its searchlight's light off the world (if it's the one lighting it)
+  lightOff() { this.spotK = 0; if (this.beam) this.beam.visible = false; if (spotOwner === this) { spotOwner = null; U.hsP.value.w = 0; } }
   // (wanted.js) can it see this point from up there?
   sees(x, y, z) {
     if (!this.up || this.G.brothers?.me?.inside) return false;
@@ -87,7 +106,7 @@ export class Heli {
       if (this.mode !== 'leave' || this.dist() > 1200) this.spawnFar(1800);
       this.mode = 'police'; G.hud?.banner?.(`${'★'.repeat(W.level)} Police helicopter on its way`, 'pursuit', 4);
     } else if (!want && this.mode === 'police') { this.mode = 'leave'; this.leaveA = Math.random() * Math.PI * 2; }
-    if (this.mode === 'off') { if (this.model) this.model.visible = false; this.vol = 0; return; }
+    if (this.mode === 'off') { if (this.model) this.model.visible = false; this.vol = 0; this.lightOff(); return; }
     if (!this.model) return;
     if (this.mode === 'police') this.flyPolice(dt, W);
     else if (this.mode === 'leave') this.flyTo(this.p.x + Math.cos(this.leaveA) * 500, this.p.z + Math.sin(this.leaveA) * 500, 160, FAST, dt);
@@ -213,7 +232,7 @@ export class Heli {
     if (this.job?.inc) this.served.add(this.job.inc);
     this.job = null;
     this.mode = 'off'; this.seen = this.spotOn = false; this.pad = null;
-    model.visible = this.beam.visible = this.pool.visible = false;
+    model.visible = this.beam.visible = this.pool.visible = false; this.lightOff();
     this.returnDelay = DOWN_BACK[this.role] ?? 60; this.vol = 0; this.hp = HP;
     G.hud?.banner?.(police ? 'Police helicopter down' : 'Air ambulance down', 'pursuit', 3);
     // (its crew killed: rung in like any killing anyone saw)
@@ -265,6 +284,9 @@ export class Heli {
     else this.bank += (0 - this.bank) * Math.min(1, dt * 2);
     this.pitch += (-clamp(s / 60, 0, 0.22) - this.pitch) * Math.min(1, dt * 1.5);
     m.visible = true; m.position.copy(this.p);
+    // (v1.7.11) full size: the loading screen draws it once at a twentieth of its size to build its shaders (app.js), and
+    // when loading finished first it was left like that, a toy-sized helicopter with a searchlight hanging off nothing
+    if (m.scale.x !== 1) m.scale.setScalar(1);
     m.rotation.set(0, 0, 0); m.rotateY(-this.h); m.rotateZ(this.pitch); m.rotateX(this.bank);
     if (this.rotor) this.rotor.rotation.y += dt * this.spin;
     if (this.tailRotor) this.tailRotor.rotation.z += dt * this.spin * 4.6;
@@ -275,14 +297,20 @@ export class Heli {
     const landing = this.mode === 'approach' && Math.hypot(this.pad.x - this.p.x, this.pad.z - this.p.z) < 140 || this.mode === 'descend';
     if (landing) this.spot.set(this.pad.x, this.pad.y + 0.2, this.pad.z);
     const on = (this.mode === 'police' || landing) && n > 0.35 && this.dist() < 1500;
-    this.beam.visible = this.pool.visible = on; L.lamp.material.opacity = on ? 1 : 0;
-    if (on) {
+    // (v1.7.11) it comes on and goes off over a moment, as a lamp warms; the pool is real light on whatever it falls on
+    // (env.js hs*, materials.js lightPool), not a disc laid flat that floated over roofs and walls
+    this.spotK = Math.max(0, Math.min(1, (this.spotK || 0) + (on ? dt * 2.5 : -dt * 4)));
+    const k = this.spotK * Math.min(1, (n - 0.35) / 0.25);
+    this.beam.visible = k > 0.01; this.pool.visible = false; L.lamp.material.opacity = k;
+    if (k > 0.01) {
       const lamp = L.lamp.getWorldPosition(this._lp || (this._lp = new THREE.Vector3()));
-      const S = this.spot, len = lamp.distanceTo(S), r = 6.5;
+      const S = this.spot, len = Math.max(1, lamp.distanceTo(S)), r = SPOT_R;
       this.beam.position.copy(lamp); this.beam.lookAt(S); this.beam.scale.set(r, r, len);
-      this.beam.material.opacity = 0.03 + 0.03 * n;
-      this.pool.position.copy(S); this.pool.scale.setScalar(r * 1.25); this.pool.material.opacity = 0.35 + 0.3 * n;
-    }
+      this.beamK.value = 0.16 * k;
+      const ix = (S.x - lamp.x) / len, iy = (S.y - lamp.y) / len, iz = (S.z - lamp.z) / len;
+      spotOwner = this;
+      U.hsP.value.set(lamp.x, lamp.y, lamp.z, k); U.hsD.value.set(ix, iy, iz, len / Math.hypot(len, r)); U.hsC.value.set(2.5, 2.4, 2.1, 0);
+    } else this.lightOff();
     // (v1.7.5) hit hard enough: smoke off the engine (on top, behind the rotor), thicker and darker the worse it is
     if (this.hp < HP * 0.55 && (this.smokeT -= dt) <= 0) {
       const k = 1 - Math.max(0, this.hp) / (HP * 0.55); this.smokeT = 0.16 - k * 0.1;
