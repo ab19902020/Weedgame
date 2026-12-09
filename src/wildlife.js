@@ -80,13 +80,16 @@ export class Wildlife {
     try {
       this.sim.update(dt);
       for (const a of this.G.prison?.dogs || []) if (a.dead && a.roll < 1) a.roll = Math.min(1, a.roll + dt * 4.5);
+      for (const a of this.G.trevor?.dogs || []) if (a.dead && a.roll < 1) a.roll = Math.min(1, a.roll + dt * 4.5);
     } catch (e) { this.err++; console.warn('wildlife', e); }
   }
   // ---------------------------------------------------------------- (v1.2.8) shooting them
   // every animal near enough to be hit: the sim's, and the prison's dogs when the prison is about
   targets() {
-    const P = this.G.prison;
-    return P?.dogs?.length && P.group?.visible ? this.sim.list.concat(P.dogs) : this.sim.list;
+    const P = this.G.prison, T = this.G.trevor?.dogs;   // (v1.7.15: and the dogs at a port on one of Trevor's jobs)
+    const p = P?.dogs?.length && P.group?.visible ? P.dogs : null;
+    if (!T?.length) return p ? this.sim.list.concat(p) : this.sim.list;
+    return this.sim.list.concat(p ? p.concat(T) : T);
   }
   // the body as a capsule: centre height above a.y, half length along the heading, radius (metres)
   body(a) {
@@ -185,7 +188,7 @@ export class Wildlife {
     try {
       const R = this.R, sim = this.sim, ds = sim.drawScale, info = this.camInfo;
       R.begin();
-      for (const a of (this.G.prison?.dogs?.length && this.G.prison.group.visible ? sim.list.concat(this.G.prison.dogs) : sim.list)) {   // (v0.95: and the prison's dogs)
+      for (const a of this.targets()) {   // (v0.95: and the prison's dogs; v1.7.15: Trevor's)
         if (a.hidden || a.gone) continue;
         const dx = a.x - cam.x, dz = a.z - cam.z, dy = a.y - cam.y, d = Math.sqrt(dx * dx + dz * dz + dy * dy), far = a.S.draw * ds;
         if (d > far) continue;

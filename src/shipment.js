@@ -320,14 +320,14 @@ export class Shipment {
       this.tpl = g; ok(g);
     }, undefined, no));
   }
-  makeBody(team) {
+  makeBody(team, tint) {   // (v1.7.15: tint: a colour of its own, not a squad's: Trevor's security guards, trevor.js)
     const tpl = this.tpl, root = skClone(tpl.scene);
     const mats = this._mats ||= {};
     const rifleNode = root.getObjectByName('rifle'), inRifle = n => { for (let q = n; q; q = q.parent) if (q === rifleNode) return true; return false; };
     root.traverse(n => {
       if (!n.isMesh || inRifle(n)) return;   // (the carbine keeps its own gunmetal: a mesh of several parts is a group under it)
-      const key = n.material.uuid + ':' + team;
-      if (!mats[key]) { const m = n.material.clone(); m.color = new THREE.Color(TEAMS[team].tint); mats[key] = m; }
+      const key = n.material.uuid + ':' + (tint ?? team);
+      if (!mats[key]) { const m = n.material.clone(); m.color = new THREE.Color(tint ?? TEAMS[team].tint); mats[key] = m; }
       n.material = mats[key];
     });
     // (v1.6.4) the death clips' last key is the standing pose again: clamped there, a body sat back up at the end

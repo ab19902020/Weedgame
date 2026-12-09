@@ -18,8 +18,11 @@ test('v0.82 neon underglow stays tightly flush under the complete car body witho
   assert.match(carCustomSrc, /const core = exp\(r2\.mul\(-1\.6\)\)/, 'neon shader must be a soft oval');
 });
 
+const SHADOW_IN_FOOTPRINT = src => /realSh = this\.shadowsOn && inShadowBox, cL = realSh \? SHADOW_L_REAL : SHADOW_L/.test(src);
 test('v0.82 car shadows sit flush for all vehicles including cabin cars and avoid sun Peter-Panning', () => {
-  assert.match(vehiclesSrc, /const SHADOW_L = 1\.04, SHADOW_W = 1\.08;/);
+  assert.match(vehiclesSrc, /const SHADOW_L = 1\.04, SHADOW_W = 1\.08, SHADOW_L_REAL = 0\.9, SHADOW_W_REAL = 0\.8;/);
+  // (v1.7.15) under a car that throws its own sun shadow, the contact shadow stays inside its footprint (no dark rim)
+  assert.ok(SHADOW_IN_FOOTPRINT(vehiclesSrc), 'contact shadow must shrink inside the car where it casts a real shadow');
   assert.match(vehiclesSrc, /elements\[13\] \+= 0\.014;/, 'contact shadows must sit flush at +0.014 above tarmac');
   const shadowIdx = vehiclesSrc.indexOf('Ground-flush contact shadow for every car');
   const cabinIdx = vehiclesSrc.indexOf('if (!v.hasCabin)');

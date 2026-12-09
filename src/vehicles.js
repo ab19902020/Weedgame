@@ -623,6 +623,10 @@ export class VehicleRenderer {
       const mesh = isFar ? farM : this.meshes[mk], C = isFar ? countsFar : counts, i = C[mk];
       if ((!mesh && !def.glb && !def.prop) || i >= def.max) continue;   // (the hand-made models have no instanced body: heroCars.js draws them below)
       const inShadowBox = d2 <= shadowReach2;
+      // (v1.7.15) where the car throws its own sun shadow, the soft contact shadow under it is drawn inside its footprint:
+      // a touch bigger than the car (as it is with no sun shadows), its rim showed round the real shadow, a dark outline
+      // following the car about. Here it's only the dark right under it, where the sun's shadow map can't resolve
+      const realSh = this.shadowsOn && inShadowBox, cL = realSh ? SHADOW_L_REAL : SHADOW_L, cW = realSh ? SHADOW_W_REAL : SHADOW_W;
       if (d2 < 140 * 140) this.suspension(v, dt);
       const S = v._sus;
       // ground pose (wheels), then the sprung body on top of it
@@ -717,23 +721,23 @@ export class VehicleRenderer {
       // (v1.1.4) a dirt bike with its own model (glbBikes.js) up close: its shadow here, the bike there; the rider was
       // placed above. Further off (or until it has loaded) the instanced stand-in in its colour
       if (v.skin && (mk === 'dirtbike' || mk === 'motorcycle') && d2 < 120 * 120 && !v.burnt && this.bikes?.place(v, this._m)) {
-        if (sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
+        if (sn < 400) { this._sm.makeScale(def.L * cL, 1, def.W * cW).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
         continue;
       } else if (v.skin) this.bikes?.hide(v);
       if (def.prop) {   // (v0.93) a supplied model (the backhoe): its shadow here, the model in propVehicles.js
-        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
+        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * cL, 1, def.W * cW).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
         this.props?.place(v, this._m);
         continue;
       }
       if (def.glb) {
         // hand-made models: contact shadow and headlight pool here, the car itself in heroCars.js
-        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
+        if (d2 < 90 * 90 && sn < 400) { this._sm.makeScale(def.L * cL, 1, def.W * cW).premultiply(this._g); this._sm.elements[13] += 0.014; this.shadows.setMatrixAt(sn++, this._sm); }
         this.heroCars?.place(v, this._g, this._m, d2);
         continue;
       }
       // Ground-flush contact shadow for every car (including vehicles with active interior cabins)
       if (d2 < 95 * 95 && sn < 400 && visScale > 0.3) {
-        this._sm.makeScale(def.L * SHADOW_L, 1, def.W * SHADOW_W).premultiply(this._g);
+        this._sm.makeScale(def.L * cL, 1, def.W * cW).premultiply(this._g);
         this._sm.elements[13] += 0.014;
         this.shadows.setMatrixAt(sn++, this._sm);
       }
@@ -964,7 +968,7 @@ function contactGeometry() { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(
 // (v0.66) the quad is the car's own length and a touch over its width, and the shadow a soft oval (a power-2.6
 // superellipse, fading from its middle) instead of a power-6 rounded box half a metre wider than the car, whose
 // square dark ends showed past the bumpers; the tyres' darker contact patches under the four corners stay
-const SHADOW_L = 1.04, SHADOW_W = 1.08;
+const SHADOW_L = 1.04, SHADOW_W = 1.08, SHADOW_L_REAL = 0.9, SHADOW_W_REAL = 0.8;
 function contactMaterial() {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;

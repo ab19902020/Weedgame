@@ -36,6 +36,7 @@ export class Threats {
     }
     const S = G.shipment;
     if (S?.active && S.me?.alive) for (const b of S.bots) if (!b.dead && b.team !== S.me.team && b.target === S.me && b.firedT > 0) out.push({ x: b.x, y: S.gy, z: b.z, kind: 'soldier', aim: true });
+    for (const g of G.trevor?.guards || []) if (!g.dead && g.state === 'combat' && g.firedT > 0) out.push({ x: g.x, y: g.y, z: g.z, kind: 'soldier', aim: true });   // (v1.7.15: trevor.js)
     return out;
   }
   update() {

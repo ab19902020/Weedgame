@@ -94,7 +94,8 @@ export function staticBlips(G) {
   }
   // (v1.3.4) the car dealers (dealers.js): prestige showrooms, approved used, back-street lots
   for (const b of G.houseGarages?.blips?.() || []) add(b);
-  for (const b of G.carOrders?.blips?.() || []) add(b);   // (v1.7.14: the car you're after, or the lock-up it's going to)   // (v1.7.14: the house garages, once you've the GarageKey app)
+  for (const b of G.carOrders?.blips?.() || []) add(b);
+  for (const b of G.trevor?.blips?.() || []) add(b);   // (v1.7.15: Trevor's container, or his van)   // (v1.7.14: the car you're after, or the lock-up it's going to)   // (v1.7.14: the house garages, once you've the GarageKey app)
   for (const d of G.dealers?.list() || []) add({ id: 'dealer' + d.id, cat: 'dealers', icon: { prestige: 'dealer', motors: 'dealer2', lot: 'dealer3' }[d.tier], x: d.x, z: d.z, name: d.name,
     sub: where(d.kind, d.street, d.area), big: d.tier === 'prestige' });
   for (const g of G.garage?.sites || []) add({ id: 'garage' + g.name, cat: 'garage', icon: 'garage', x: g.x, z: g.z, name: g.name, sub: 'Custom garage · paint, wheels, tuning', big: true });

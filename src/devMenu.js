@@ -471,6 +471,12 @@ export class DevMenu {
     row('', [btn('Team Deathmatch', ship('tdm'), 'ship-tdm', 'shipment mini game 4v4 soldiers'), btn('Search & Destroy', ship('snd'), 'ship-snd', 'shipment bomb mini game'),
       btn('Kill Confirmed', ship('kc'), 'ship-kc', 'shipment dog tags mini game'), btn('Go to the terminal', () => { const [x, z] = G.shipment.termPos(); G.teleport(x, z, Math.PI / 2); toast('Shipment terminal · North Bay Container Port'); }, 'ship-go', 'shipment teleport port'),
       btn('Leave match', () => G.shipment.end(), 'ship-end', 'shipment')]);
+    // (v1.7.15) Trevor's container jobs (trevor.js)
+    const trevJob = () => { const T = G.trevor, S = T.S; if (S.job) { T.fail('late'); T.packAway(); } const o = T.makeOffer(); if (!o) { toast('Trevor: no port ready (load the map first)'); return; } G.calls.meet('trevor'); T.take(o); const s = T.siteOf(o), [x, z] = [s.cx + s.ay[0] * -(s.D / 2 + 12), s.cz + s.ay[1] * -(s.D / 2 + 12)]; this.toggle(false); G.teleport(x, z); toast(`Job ${o.i + 1}: ${o.box.code} (${o.box.colour}) · ${o.what}`); };
+    row('Trevor', [btn('Ring me now', () => { const T = G.trevor; T.S.calls ||= 0; T.freeT = 1e9; T.S.next = 0; T.S.offer = null; if (!T.ringWithJob()) toast('Trevor: no job to offer'); }, 'trevor-ring', 'trevor phone call container job side quest'),
+      btn('Start a job, at the gate', trevJob, 'trevor-job', 'trevor container guards dogs heist'),
+      btn('Next job number', () => { const S = G.trevor.S; S.done = (S.done + 1) % 20; toast('Trevor: next job is number ' + (S.done + 1)); }, 'trevor-next', 'trevor job'),
+      btn('Show the container', () => { const T = G.trevor, R = T.run; if (!R?.target) { toast('No job running at a port'); return; } const b = R.target, [x, z] = T.toWorld(b.u + b.du * (6.06 / 2 + 1.4), b.v + b.dv * (6.06 / 2 + 1.4)); this.toggle(false); G.teleport(x, z); }, 'trevor-box', 'trevor container teleport')]);
 
     // (v1.5.4) the aircraft you fly (flight.js): free, and straight into one
     section('Loddon Vale Airfield', 'airfield');

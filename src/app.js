@@ -120,6 +120,7 @@ import { Ufo } from './ufo.js';
 import { Secrets } from './secrets.js';
 import { Calls } from './calls.js';
 import { Mick } from './mick.js';
+import { Trevor } from './trevor.js';
 import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -387,6 +388,7 @@ G.ufo = new Ufo(G);                    // (v1.6.8) a UFO on the odd night (ufo.j
 G.secrets = new Secrets(G);              // (v1.7.14) the secrets: gnomes, the stranger, the thing in the Thames (secrets.js)
 G.calls = new Calls(G);                  // (v1.7.15) phone calls from the people you work for, and calls to them (calls.js)
 G.mick = new Mick(G);                    // (v1.7.15) Mick rings with garage jobs (mick.js)
+G.trevor = new Trevor(G);                // (v1.7.15) Trevor rings with containers to empty at the ports (trevor.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.threats = new Threats(G);            // (v1.5.4) which way the police and the shots are coming from (threats.js)
 G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the container port (shipment.js)
@@ -619,7 +621,7 @@ function step(dt, render) {
     G.breakIns.update(dt); G.heist.update(dt);
     G.grow.update(dt); G.grow.hud();
     G.estate.update(dt);
-    G.houseGarages.update(dt); G.carOrders.update(dt); G.calls.update(dt); G.mick.update(dt);
+    G.houseGarages.update(dt); G.carOrders.update(dt); G.calls.update(dt); G.mick.update(dt); G.trevor.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
     for (const p of G.ports) p.update(G.camera.position);
     G.techShop.update(dt);
