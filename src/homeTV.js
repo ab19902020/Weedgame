@@ -5,7 +5,7 @@
 // (controller.js steps through any open panel marked data-pad="menu").
 import * as THREE from 'three/webgpu';
 
-const southPark = [
+export const southPark = [
   ['Elon Gets Upgraded', 'Elon_Gets_Upgraded_1080p'],
   ['Interdimensional Cable', 'Interdimensional_Cable_South_Park_1080p'],
   ['Make America Cartman Again', 'Make_America_Cartman_Again_1080p'],
@@ -13,7 +13,7 @@ const southPark = [
   ['Midterm Meltdown', 'Midterm_Meltdown_1080p'], ['Couples Counseling', 'Couples_Counseling_1080p'],
   ['Player Owned', 'Player_Owned_Episode_1080p'], ['Roads Are Optional', 'Roads_Are_Optional_1080p'], ['Free Ride', 'free_ride'],
 ];
-const series = {
+export const series = {
   'South Park': southPark,
   'All or Something': [
     ['The Clear Plan', 'ALL_OR_SOMETHING_EP1_THE_CLEAR_PLAN_1080p'],

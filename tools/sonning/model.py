@@ -917,7 +917,9 @@ def plan_facades():
     facade(-9, -27, 7, -27, (0, -1), 0, FF_TOP, [(3, 13, .9, 3.3, 'win'), (4, 12, 4.6, 7.0, 'win')])
     facade(-9, -5, -6, -5, (0, 1), 0, FF_TOP)
     # south wing
-    facade(-9, 5, -9, 27, (-1, 0), 0, FF_TOP, [(0, 6, 0, GF_TOP, 'glass'), (.4, 5.6, FF0, 7.0, 'glass'), (7.3, 13.7, 5.5, 7.0, 'win'), (14.3, 21.6, 5.5, 7.0, 'win')], 'portland')
+    # ((v1.7.12) open where the spa's against it, z 11 to 27: interior_shell glazes it, with its doors. It was stone through
+    # and through there, across both doorways, and the spa's glass stood in the stone's face, flickering)
+    facade(-9, 5, -9, 27, (-1, 0), 0, FF_TOP, [(0, 6, 0, GF_TOP, 'glass'), (6, 22, 0, GF_TOP, 'open'), (.4, 5.6, FF0, 7.0, 'glass'), (7.3, 13.7, 5.5, 7.0, 'win'), (14.3, 21.6, 5.5, 7.0, 'win')], 'portland')
     facade(7, 5, 7, 27, (1, 0), 0, FF_TOP, [(1.5, 2.7, .6, 3.2, 'win'), (4.9, 6.1, .6, 3.2, 'win')] + [(a, a + 1.6, 4.7, 6.9, 'win') for a in (3.0, 9.0, 15.0)], 'portland')
     facade(-9, 27, 7, 27, (0, 1), 0, FF_TOP, [(1, 7, .6, 3.2, 'win'), (3, 13, 4.6, 7.0, 'win')])
     facade(-9, 5, -6, 5, (0, -1), 0, FF_TOP)
@@ -961,7 +963,7 @@ def facade_openings(F):
     (x0, z0), (x1, z1) = F['p0'], F['p1']; Lr = math.hypot(x1 - x0, z1 - z0); ux, uz = (x1 - x0) / Lr, (z1 - z0) / Lr
     nx, nz = F['out']
     def P(a, y, d): return (x0 + ux * a - nx * d, y, z0 + uz * a - nz * d)
-    OPS = F['op']; framed = [o for o in OPS if o[4] != 'door']
+    OPS = F['op']; framed = [o for o in OPS if o[4] not in ('door', 'open')]
     def covered(a, b0, b1, side, strict):
         # (v1.7.7) a frame another opening already has there (openings side by side: the one frame between them)
         for o in framed:
@@ -976,6 +978,7 @@ def facade_openings(F):
         face(F['outer'], [P(a0 + s0, b1, 0), P(a1 - s1, b1, 0), P(a1 - s1, b1, T), P(a0 + s0, b1, T)], hint=(0, -1, 0))
         if b0 > .05: face('portland', [P(a0 + s0, b0, -.04), P(a1 - s1, b0, -.04), P(a1 - s1, b0, T), P(a0 + s0, b0, T)], hint=(0, 1, 0))
         d = .12                                                              # the glass line, in from the face
+        if kind == 'open': continue                                          # ((v1.7.12) glazed by the rooms: interior_shell)
         if kind == 'door':
             # an oak pivot door: 2.4 m of oak, a long bronze pull
             am = (a0 + a1) / 2
@@ -1310,20 +1313,22 @@ def stair():
         box('bronze', x, y - .1, S['z0'] - .03, go * .6, .1, .06)               # (each tread cantilevers off a bronze bracket)
     # the glass balustrade, a bronze handrail, a slim stringer
     ya, yb = 0.0, L.FF; xa, xb = S['x0'], S['x1']
-    face('glass', [(xa, ya + rise, -3.52), (xb, yb, -3.52), (xb, yb + 1.0, -3.52), (xa, ya + rise + 1.0, -3.52)], hint=(0, 0, 1))
-    face('glass', [(xa, ya + rise, -3.52), (xb, yb, -3.52), (xb, yb + 1.0, -3.52), (xa, ya + rise + 1.0, -3.52)], hint=(0, 0, -1))
-    tube('brass', [(xa - .2, 1.0, -3.52), (xa, ya + rise + 1.02, -3.52), (xb, yb + 1.02, -3.52), (xb + .2, yb + 1.02, -3.52)], .03, 8)
-    sweep('walnut', [(xa, ya - .02, -3.55), (xb, yb - .12, -3.55)], [(0, 0), (.06, 0), (.06, .26), (0, .26)], (0, -10), cap=True)
+    zr = S['z1'] + .03
+    face('glass', [(xa, ya + rise, zr), (xb, yb, zr), (xb, yb + 1.0, zr), (xa, ya + rise + 1.0, zr)], hint=(0, 0, 1))
+    face('glass', [(xa, ya + rise, zr), (xb, yb, zr), (xb, yb + 1.0, zr), (xa, ya + rise + 1.0, zr)], hint=(0, 0, -1))
+    tube('brass', [(xa - .2, 1.0, zr), (xa, ya + rise + 1.02, zr), (xb, yb + 1.02, zr), (xb + .2, yb + 1.02, zr)], .03, 8)
+    sweep('walnut', [(xa, ya - .02, S['z1']), (xb, yb - .12, S['z1'])], [(0, 0), (.06, 0), (.06, .26), (0, .26)], (0, -10), cap=True)
     # the landing and the bridge over the door: oak on a slim slab, glass and a brass rail
     for (x0, z0, x1, z1) in (L.LANDING, L.BRIDGE):
         floor_grid('oak', x0, z0, x1, z1, L.FF, True, 1.0)
         floor_grid('plaster', x0, z0, x1, z1, L.FF - .32, False, 1.0)
-    for (x0, z0, x1, z1, hint) in ((2.5, -3.5, 5.0, -3.5, (0, 0, 1)), (5.0, -3.5, 5.0, 5.0, (-1, 0, 0))):
+    lz, cx_ = L.LANDING[3], L.CORR
+    for (x0, z0, x1, z1, hint) in ((2.5, lz, cx_, lz, (0, 0, 1)), (cx_, lz, cx_, 5.0, (-1, 0, 0))):
         for h in (hint, tuple(-v for v in hint)): face('glass', [(x0, L.FF, z0), (x1, L.FF, z1), (x1, L.FF + 1.0, z1), (x0, L.FF + 1.0, z0)], hint=h)
         tube('brass', [(x0, L.FF + 1.02, z0), (x1, L.FF + 1.02, z1)], .03, 8)
-    slab('plaster', 2.5, -3.52, 5.0, -3.48, L.FF - .326, L.FF - .006)               # ((v1.7.7) just under the oak, not in its plane)
-    slab('plaster', 4.98, -3.5, 5.02, 5.0, L.FF - .326, L.FF - .006)
-    downlights(5.0, -3.5, 7.0, 5.0, L.FF - .32, 2.4, 20)
+    slab('plaster', 2.5, lz - .02, cx_, lz + .02, L.FF - .326, L.FF - .006)               # ((v1.7.7) just under the oak, not in its plane)
+    slab('plaster', cx_ - .02, lz, cx_ + .02, 5.0, L.FF - .326, L.FF - .006)
+    downlights(cx_, lz, 7.0, 5.0, L.FF - .32, 2.4, 20)
 
 
 def chandelier(cx, cz, rng):
@@ -1353,14 +1358,13 @@ def interior_shell():
         # (v1.7.7) one meeting the west glass stops just short of it: its end was in the glass's plane (the spa's glass,
         # flickering) or out through it (the north wing's, whose glass is 12 cm in from the line)
         if z0 == z1 and min(x0, x1) == -9.0: x0, x1 = (-8.9 if y0 > 1 else -8.86 if z0 < 0 else -8.94), max(x0, x1)
+        # ((v1.7.12) and one meeting an outside wall stops inside it, short of its outside face: their ends were in the
+        # stone's and the render's own planes, at the front and both ends of the house, flickering through them outside)
+        if z0 == z1: x0, x1 = max(min(x0, x1), -9.0), min(max(x0, x1), 7.0 - T + .02)
+        else: z0, z1 = max(min(z0, z1), -27.0 + T - .02), min(max(z0, z1), 27.0 - T + .02)
         if z0 == z1: slab('plaster', min(x0, x1), z0 - t, max(x0, x1), z0 + t, y0, y1, top=y1 < 3, bottom=False)
         else: slab('plaster', x0 - t, min(z0, z1), x0 + t, max(z0, z1), y0, y1, top=y1 < 3, bottom=False)
-    # the glass between the drawing room and gym and the spa, with its frames
-    for z0, z1 in ((11.0, 13.5), (15.2, 22.0), (23.7, 27.0)):
-        for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(-9.0, 0, z0), (-9.0, 0, z1), (-9.0, 3.6, z1), (-9.0, 3.6, z0)], hint=h)
-        for z in (z0, z1): box('bronze', -9.0, 1.775, z, .1, 3.55, .06)         # (v1.7.7: up to the transom, not into it)
-    slab('bronze', -9.05, 11.0, -8.95, 27.0, 3.55, 3.6)
-    vwall('plaster', -9.0, 11.0, -9.0, 27.0, 3.6, L.CEIL['spa'], (-1, 0))
+    spa_glass()
     # floors
     floor_grid('marble', *L.HALL[:2], *L.HALL[2:], 0.0, True, .9)
     floor_grid('oak', -9.0, -27.0, 0.0, -5.0, 0.0); floor_grid('oak', 0.0, -27.0, 7.0, -12.0, 0.0)
@@ -1370,13 +1374,42 @@ def interior_shell():
     floor_grid('navy', -1.0, 18.0, 7.0, 27.0, 0.0); floor_grid('rubber', -9.0, 18.0, -1.0, 27.0, 0.0)
     spa_floor()
     for z0, z1, dz in ((-27.0, -5.0, 1), (5.0, 27.0, 1)):
-        floor_grid('wool', -9.0, z0, 5.0, z1, L.FF); floor_grid('oak', 5.0, z0, 7.0, z1, L.FF)
+        floor_grid('wool', -9.0, z0, L.CORR, z1, L.FF); floor_grid('oak', L.CORR, z0, 7.0, z1, L.FF)
     # ceilings (under the upstairs: the ground floor's; under the roof: upstairs')
     floor_grid('plaster', *L.HALL[:2], *L.HALL[2:], L.CEIL['hall'], False, 1.0)
     for (x0, z0, x1, z1) in (L.NWING, L.SWING):
         floor_grid('plaster', x0, z0, x1, z1, L.CEIL['gf'], False, 1.0)
         floor_grid('plaster', x0, z0, x1, z1, L.CEIL['ff'], False, 1.0)
     floor_grid('slats', *L.SPA[:2], *L.SPA[2:], L.CEIL['spa'], False, 1.0)
+
+
+def spa_glass():
+    """(v1.7.12) The glass between the drawing room and the gym and the spa: fixed panes in bronze, a pair of glass doors
+    in it from each room (2 m, standing open into the spa, bronze stiles and long pulls, a bronze portal round them and
+    a lit sign over them), a transom over the lot up to the stone (the wall's face above it is the house's)."""
+    D = L.SPA_DOORS; top, dh = GF_TOP, 2.7; x = -9.0
+    cuts = [11.0] + [v for d in D for v in d] + [27.0]
+    for z0, z1 in zip(cuts[::2], cuts[1::2]):                                   # the fixed panes
+        for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(x, 0, z0), (x, 0, z1), (x, top - .06, z1), (x, top - .06, z0)], hint=h)
+        for z in (z0, z1): box('bronze', x, (top - .06) / 2, z, .1, top - .06, .06)
+    slab('bronze', x - .05, 11.0, x + .05, 27.0, top - .06, top)
+    for z0, z1 in D:
+        # the portal: deep bronze jambs and head, proud of the glass both sides, so the way through reads from both rooms
+        for z in (z0, z1): slab('bronze', x - .14, z - .07 if z == z0 else z, x + .14, z + .07 if z == z1 else z, 0.0, dh)
+        slab('bronze', x - .14, z0 - .07, x + .14, z1 + .07, dh, dh + .1)
+        for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(x, dh + .1, z0), (x, dh + .1, z1), (x, top - .06, z1), (x, top - .06, z0)], hint=h)
+        for side in (1, -1):                                                    # the sign over the door, both faces
+            lettering('POOL & SPA', x + side * .145, dh + .32, (z0 + z1) / 2, .16, 'sign', facing=(side, 0))
+        # the leaves: each hinged at its jamb, swung back 90 degrees into the spa, along the wall's other side
+        for zh, sg in ((z0 + .04, 1), (z1 - .04, -1)):
+            xa, xb = x - .16, x - .16 - (z1 - z0) / 2 + .04
+            for h in ((0, 0, 1), (0, 0, -1)): face('glass', [(xa, .04, zh), (xb, .04, zh), (xb, dh - .04, zh), (xa, dh - .04, zh)], hint=h)
+            slab('bronze', xb - .04, zh - .025, xb, zh + .025, .02, dh - .02)          # its stiles, rails
+            slab('bronze', xa, zh - .025, xa + .04, zh + .025, .02, dh - .02)
+            for yy in (.02, dh - .08): slab('bronze', xb, zh - .018, xa, zh + .018, yy, yy + .06)
+            slab('steel', xb + .12, zh - .06, xb + .15, zh + .06, .7, 1.9)              # the long pull
+            SOLIDS.append([round((xa + xb) / 2, 3), round(zh, 3), round((xa - xb) / 2 + .02, 3), .04, 0.0, dh])
+        light((x - 1.0, dh - .2, (z0 + z1) / 2), 40, .3, (1, .88, .7)); light((x + 1.0, dh - .2, (z0 + z1) / 2), 40, .3, (1, .88, .7))
 
 
 def spa_floor():
@@ -1399,20 +1432,20 @@ def spa_floor():
 
 def rooms():
     rng = np.random.default_rng(11)
-    FFy = L.FF
+    FFy = L.FF; DX = L.CORR - 5.0                               # ((v1.7.12) the corridors upstairs wider: the rooms' east walls in)
     # ---- the hall: chandelier, the stair, oak slats up the north wall, art, a console, a round rug
     stair(); chandelier(-1.5, .5, rng)
     for (a0, a1) in ((-6.0, -5.6), (-4.1, 3.6), (5.1, 7.0)): vwall('slats', a0, -4.91, a1, -4.91, 0.0, FFy, (0, 1), 1.0)
-    for (a0, a1) in ((-6.0, 5.25), (6.75, 7.0)): vwall('slats', a0, -4.91, a1, -4.91, FFy, L.CEIL['hall'] - .4, (0, 1), 1.0)
+    for (a0, a1) in ((-6.0, 4.5), (6.5, 7.0)): vwall('slats', a0, -4.91, a1, -4.91, FFy, L.CEIL['hall'] - .4, (0, 1), 1.0)
     art(1.0, 2.0, 4.88, 3.2, 2.0, 0, (0, -1))
     table(1.0, 4.45, 2.6, .5, 0.0, .82, 'nero', 'brass')
     lathe('bronze', .2, .82, 4.45, [(0, 0), (.14, 0), (.06, .2), (.18, .55), (.04, .85), (0, .9)], 14)
     lathe('white', 1.8, .82, 4.45, [(0, 0), (.12, 0), (.18, .25), (.1, .5), (.06, .55), (0, .55)], 14)
     rug(-1.5, .5, 5.0, 5.0)
-    for z in (-1.6, 2.6): sofa(-4.4, z, 1.0, .95, (-1, 0), 'cream')
+    for z in (-2.05, 2.65): sofa(-4.45, z, 2.6, 1.05, (-1, 0), 'cream')      # ((v1.7.12) 2.6 m: they were 1 m, small)
     # (v1.6.9) olives in tall planters either side of the garden glass, a spray of white flowers on the console, the
     # rug's bronze-wool border, picture light over the art
-    for z in (-4.2, 4.2): olive_pot(-5.3, z, 0.0, rng)
+    for z in (-4.45, 4.45): olive_pot(-5.5, z, 0.0, rng)
     for k in range(9):
         a = k / 9 * 2 * pi; r = .1 + rng.random() * .12
         tube('leaf2', [(1.8, 1.3, 4.45), (1.8 + cos(a) * r, 1.55 + rng.random() * .2, 4.45 + sin(a) * r * .6)], [.012, .008], 4)
@@ -1422,11 +1455,11 @@ def rooms():
     box('brass', 1.0, 3.12, 4.8, 1.4, .05, .12); light((1.0, 3.0, 4.6), 25, .1, (1, .85, .6), 'SPOT')
     cove(-6.0, -5.0, 7.0, 5.0, L.CEIL['hall'], 120)
     # ---- dining: a walnut table for twelve under a linear chandelier, a long sideboard, art
-    table(-4.5, -8.5, 5.4, 1.25, 0.0, .76, 'walnut', 'bronze')
-    for k in range(6):
-        x = -7.0 + k * 1.0
-        chair(x, -9.55, (0, 1)); chair(x, -7.45, (0, -1))
-    chair(-7.8, -8.5, (1, 0)); chair(-1.2, -8.5, (-1, 0))
+    table(-4.5, -8.5, 4.4, 1.1, 0.0, .76, 'walnut', 'bronze')
+    for k in range(4):
+        x = -6.3 + k * 1.2
+        chair(x, -9.45, (0, 1)); chair(x, -7.55, (0, -1))
+    chair(-7.2, -8.5, (1, 0)); chair(-1.8, -8.5, (-1, 0))
     tube('brass', [(-7.0, 2.6, -8.5), (-2.0, 2.6, -8.5)], .02, 6)
     for k in range(9): x = -7.0 + k * .625; ball('glow', x, 2.55, -8.5, .07, 4); light((x, 2.45, -8.5), 26, .05)
     for x in (-6.5, -2.5): tube('brass', [(x, 3.6, -8.5), (x, 2.6, -8.5)], .006, 3)
@@ -1482,6 +1515,17 @@ def rooms():
     fig_pot(-8.3, -14.0, 0.0, np.random.default_rng(12)); SOLIDS.append([-8.3, -14.0, .4, .4, 0.0, 2.5])
     lathe('white', 2.6, .95, -19.5, [(0, 0), (.12, 0), (.24, .1), (.25, .13), (0, .06)], 16)
     for k in range(5): ball('paintY', 2.6 + .1 * cos(k * 1.3), 1.06, -19.5 + .1 * sin(k * 1.3), .045, 5)
+    # (v1.7.12) the island's marble down both ends to the floor, a marble splashback either side of the window, a round
+    # breakfast table for four by the family room under a big brass pendant, more light
+    for za, zb in ((-22.16, -22.1), (-16.9, -16.84)): slab('marble', 1.875, za, 3.325, zb, 0.0, .95)
+    slab('marble', -8.6, -26.66, -6.05, -26.62, .94, 1.5); slab('marble', 3.95, -26.66, 6.3, -26.62, .94, 2.0)
+    bx_, bz_ = -2.6, -15.4
+    lathe('walnut', bx_, 0.0, bz_, [(0, 0), (.32, 0), (.3, .04), (.07, .1), (.07, .68), (.2, .72), (0, .72)], 20)
+    lathe('marble', bx_, .72, bz_, [(0, 0), (.62, 0), (.62, .04), (0, .04)], 32)
+    SOLIDS.append([bx_, bz_, .62, .62, 0.0, .76])
+    for (ux, uz) in ((1, 0), (-1, 0), (0, 1), (0, -1)): chair(bx_ + ux * .9, bz_ + uz * .9, (-ux, -uz), 'cream')
+    pendant(bx_, bz_, 3.6, 1.55, .42)
+    downlights(-9.0, -27.0, 7.0, -12.0, 3.6, 3.0, 22)
     # ---- utility: cabinets, a boot bench
     slab('greige', 6.4, -11.8, 6.95, -5.6, 0.0, .9); slab('marble', 6.35, -11.85, 6.95, -5.55, .9, .94)
     SOLIDS.append([6.65, -8.7, .3, 3.15, 0.0, .95])
@@ -1491,10 +1535,12 @@ def rooms():
     light((-1.0, .5, 14.5), 90, .3, (1, .5, .2))
     slab('walnut', -.3, 12.2, -.05, 16.8, 1.15, 3.6)
     SOLIDS.append([-.28, 14.5, .25, 2.0, 0.0, 1.2])
-    sofa(-3.4, 12.0, 3.0, 1.0, (0, 1), 'linen'); sofa(-3.4, 16.6, 3.0, 1.0, (0, -1), 'linen')
-    table(-3.4, 14.5, 1.6, 1.0, 0.0, .38, 'marble', 'brass')
-    rug(-3.6, 14.5, 5.0, 6.0)
-    for z in (13.0, 16.0): chair(-6.6, z, (1, 0), 'velvet')
+    # ((v1.7.12) a U of deep sofas round the fire, the third across its open end facing it: two velvet chairs stood in
+    # the doorway to the spa)
+    sofa(-3.3, 11.95, 3.4, 1.05, (0, 1), 'linen'); sofa(-3.3, 17.0, 3.4, 1.05, (0, -1), 'linen')
+    sofa(-5.7, 14.5, 3.2, 1.05, (1, 0), 'linen')
+    table(-3.0, 14.5, 1.3, .8, 0.0, .4, 'marble', 'brass')
+    rug(-3.3, 14.5, 5.6, 5.8)
     # the piano: a grand's curved plan, black lacquer, lid up
     px, pz = -6.2, 7.6
     outline = [(px - .75 + 1.5 * t, pz - .1) for t in (0, 1)] + [(px + .75 - .1 * sin(pi * t), pz - .1 + 1.9 * t) for t in np.linspace(0, 1, 6)][1:] + [(px - .75, pz + 1.8)]
@@ -1513,19 +1559,17 @@ def rooms():
     tube('brass', [(-1.6, 0.0, 10.4), (-1.6, 2.1, 10.4), (-2.3, 2.55, 11.4), (-3.2, 2.45, 12.6)], .025, 8)
     lathe('brass', -1.6, 0.0, 10.4, [(0, 0), (.22, 0), (.22, .04), (0, .05)], 16)
     lathe('glow', -3.2, 2.1, 12.6, [(0, .3), (.28, .02), (.25, 0), (0, .12)], 16); light((-3.2, 2.0, 12.6), 55, .12, (1, .84, .62))
-    for (lx, lz, ly) in ((-5.4, 11.3, .56), (-1.0, 17.75, .83)):
+    for (lx, lz, ly) in ((-5.6, 11.6, .56), (-1.0, 17.75, .83)):
         if ly < .6: box('walnut', lx, .28, lz, .5, .56, .5); SOLIDS.append([lx, lz, .25, .25, 0.0, .6])
         lathe('white', lx, ly, lz, [(0, 0), (.1, 0), (.14, .2), (.06, .4), (0, .42)], 12)
         lathe('glow', lx, ly + .42, lz, [(.2, 0), (.15, .25), (0, .25)], 14); light((lx, ly + .4, lz), 30, .1, (1, .84, .6))
     olive_pot(-8.3, 5.8, 0.0, np.random.default_rng(101)); SOLIDS.append([-8.3, 5.8, .5, .5, 0.0, 2.5])
     fig_pot(-8.3, 17.3, 0.0, np.random.default_rng(102)); SOLIDS.append([-8.3, 17.3, .4, .4, 0.0, 2.5])
-    slab('walnut', -4.0, 17.58, -.6, 17.9, 0.0, .8); slab('nero', -4.05, 17.55, -.55, 17.92, .8, .83)
-    lathe('bronze', -3.4, .83, 17.74, [(0, 0), (.1, 0), (.16, .3), (.05, .5), (0, .5)], 12)
-    SOLIDS.append([-2.3, 17.74, 1.7, .18, 0.0, .85])
+
     # ---- the study: walnut panelling and books, a partners' desk, leather
     books(.6, 4.3, 12.92, 0.0, 3.2, -1, rng)                    # (v1.7.0: stopping short of the door to the lift lobby)
     SOLIDS.append([2.45, 12.77, 1.85, .17, 0.0, 3.2])
-    table(3.6, 8.6, 2.2, 1.0, 0.0, .76, 'walnut', 'brass'); chair(3.6, 9.5, (0, -1), 'leather')
+    table(3.6, 8.6, 1.8, .85, 0.0, .76, 'walnut', 'brass'); chair(3.6, 9.45, (0, -1), 'leather')
     lamp(4.4, 8.3, .76, .45, .14)
     sofa(2.1, 6.1, 2.2, .9, (0, 1), 'leather')                   # (v1.7.0: clear of the door from the hall)
     lathe('walnut', .5, 0, 6.2, [(0, 0), (.2, 0), (.04, .5), (.04, .85), (0, .85)], 10); ball('cream', .5, 1.1, 6.2, .26, 10)
@@ -1541,8 +1585,9 @@ def rooms():
     downlights(0.0, 13.0, 7.0, 18.0, 3.6, 2.4, 20)
     # ---- the cinema: eight leather recliners in two rows, a star ceiling, fabric walls, the screen
     # ((v1.7.7) the screen, the fabric and its lights on the walls' faces: they were behind them, in the walls)
-    face('screen', [(-.2, .7, 26.6), (6.2, .7, 26.6), (6.2, 3.3, 26.6), (-.2, 3.3, 26.6)], hint=(0, 0, -1))
-    slab('black', -.3, 26.6, 6.3, 26.64, .6, 3.4)
+    # ((v1.7.12) 16:9 and dark: the game plays the owner's own episodes on it (sonning.js). It was a lit slab, glaring)
+    slab('black', -.15, 26.6, 6.15, 26.66, .4, 3.5)
+    face('charcoal', [(.3, .45, 26.585), (5.7, .45, 26.585), (5.7, 3.49, 26.585), (.3, 3.49, 26.585)], hint=(0, 0, -1))
     for row, z in ((0, 22.4), (1, 19.8)):
         for k in range(4):
             x = .5 + k * 1.6 if row == 0 else .5 + k * 1.6
@@ -1558,9 +1603,9 @@ def rooms():
     light((3.0, 2.0, 26.0), 30, 1.0, (.5, .6, .85), 'AREA', None)
     # ---- the gym: mirrors, two treadmills, a bike, a rack of dumbbells, a bench
     face('mirror', [(-1.1, .1, 18.2), (-1.1, .1, 23.8), (-1.1, 2.6, 23.8), (-1.1, 2.6, 18.2)], hint=(-1, 0, 0))
-    for z in (19.5, 21.5):
-        slab('black', -7.8, z - .4, -5.8, z + .4, 0.0, .25); box('black', -5.9, .7, z, .1, 1.1, .7); box('screen', -5.85, 1.3, z, .06, .3, .45)
-        SOLIDS.append([-6.8, z, 1.0, .45, 0.0, 1.3])
+    for z in (19.3, 20.6):                                   # ((v1.7.12) clear of both doors: they stood in them)
+        slab('black', -8.6, z - .38, -6.6, z + .38, 0.0, .25); box('black', -6.7, .7, z, .1, 1.1, .7); box('nero', -6.65, 1.3, z, .06, .3, .45); box('cove', -6.615, 1.18, z, .01, .02, .36)
+        SOLIDS.append([-7.6, z, 1.0, .43, 0.0, 1.3])
     slab('black', -4.4, 25.2, -3.6, 26.4, 0.0, .9); SOLIDS.append([-4.0, 25.8, .4, .6, 0.0, 1.0])
     slab('steel', -8.8, 25.6, -6.2, 26.6, 0.0, .9); SOLIDS.append([-7.5, 26.1, 1.3, .5, 0.0, 1.0])
     for k in range(10): cyl('black', -8.6 + k * .26, .72, 26.1, .05, .18, 8)
@@ -1611,6 +1656,20 @@ def rooms():
     for (a, b, c, e) in ((x0 - .6, z0 - .62, x1 + .6, z0 - .56), (max(x0 - .6, sxw), z1 + .56, x1 + .6, z1 + .62), (x0 - .62, z0 - .56, x0 - .56, min(z1 + .56, L.SAUNA[1] - .07)), (x1 + .56, z0 - .56, x1 + .62, z1 + .56)):
         slab('bronze', a, b, c, e, .0, .032, bottom=False)
     for k in range(4): light((x0 + 2 + k * 4.5, 3.5, (z0 + z1) / 2), 160, .6, (1, .9, .78))
+    # (v1.7.12) warmer, lovelier light in the pavilion: opal globes hung over the loungers and along the south deck, and
+    # uplights set in the deck along the glass washing up its bronze fins
+    sx0_, sz0_, sx1_, sz1_ = L.SPA
+    for (gx, gz) in [(x_, 12.4) for (x_, _) in L.LOUNGERS] + [(gx_, 25.4) for gx_ in (-28.0, -24.0, -20.0, -16.0)]:
+        tube('brass', [(gx, L.CEIL['spa'], gz), (gx, 2.75, gz)], .006, 3)
+        ball('glow', gx, 2.6, gz, .17, 6); light((gx, 2.4, gz), 38, .15, (1, .82, .58))
+    for k in range(int((sx1_ - sx0_ - 2) / 2.6) + 1):
+        gx = sx0_ + 1.0 + k * 2.6
+        if gx > -10.5: break
+        for gz, s_ in ((sz0_ + .25, 1), (sz1_ - .25, -1)):
+            if gz > 21.5 and gx < L.SAUNA[2] + .3: continue                # (not in the sauna)
+            box('lamp', gx, .012, gz, .16, .02, .16); light((gx, .15, gz), 22, .08, (1, .86, .66))
+    for gz in np.arange(sz0_ + 1.6, L.SAUNA[1] - .4, 2.6):
+        box('lamp', sx0_ + .25, .012, gz, .16, .02, .16); light((sx0_ + .25, .15, gz), 22, .08, (1, .86, .66))
     # ---- (v1.7.7) the boards: a firm board at 2 m and the springboard at 1 m, each a travertine stand and stair, chrome
     # rails, the board out over the well (the springboard white on a steel fulcrum, the firm board on a steel brace)
     for B in L.BOARDS:
@@ -1650,6 +1709,8 @@ def rooms():
     lathe('travertine', tx, 0, tz, [(tr + .2, 0), (tr + .2, Tb['rim'] - .05), (tr, Tb['rim']), (tr - .1, Tb['rim'] - .05), (tr - .1, Tb['seat']),
                                     (tr - .45, Tb['seat']), (tr - .45, Tb['floor']), (0, Tb['floor'])], 36)
     lathe('water', tx, Tb['water'], tz, [(0, 0), (tr - .1, 0)], 36); lathe('poolglow', tx, Tb['floor'] + .006, tz, [(0, 0), (.3, 0)], 12)
+    lathe('poolglow', tx, Tb['seat'] + .26, tz, [(tr - .104, 0), (tr - .104, .035)], 36)   # ((v1.7.12) a lit ring in its wall)
+    lathe('poolglow', tx, Tb['seat'] + .26, tz, [(tr - .104, .035), (tr - .104, 0)], 36)
     for k in range(6):                                                       # jets round the bench's back
         a = 2 * pi * k / 6 + .3; lathe('steel', tx + (tr - .095) * cos(a), Tb['seat'] + .25, tz + (tr - .095) * sin(a), [(0, -.03), (.03, -.03), (.03, .03), (0, .03)], 8, .25, .25)
     light((tx, Tb['floor'] + .3, tz), 40, .2, (.4, .85, 1)); light((tx, Tb['water'] + .6, tz), 18, .3, (1, .85, .7))
@@ -1700,19 +1761,19 @@ def rooms():
         dr = (L.doors_n[2 - k] if k < 3 else L.doors_s[k - 3])
         zone = (zw[0] + .1, dr[0] - .15) if k < 3 else (dr[1] + .15, zw[1] - .1)
         zb = (zone[0] + zone[1]) / 2; span = min(5.6, zone[1] - zone[0])
-        bed(4.86, zb, (-1, 0), FFy, heads[k])
-        rug(2.6, zb, 3.6, 4.0, FFy)
+        bed(4.86 + DX, zb, (-1, 0), FFy, heads[k])
+        rug(2.6 + DX, zb, 3.6, 4.0, FFy)
         big = zw[1] - zw[0] > 7.5
         wz = (None, -16.68, -10.68, 11.68, 18.68, 19.32)[k]
         # ((v1.7.7) in the smaller rooms the wardrobe's shorter: the desk stands at the same wall, by it, not in it)
         if wz is not None: wardrobe(-5.5 if big else -3.2, wz - .3, 1.5, wz + .3, FFy, FFy + 2.6, (0, 1 if wz < zc else -1))
         chair(-7.6, zc + 1.2, (1, 0), 'cream', FFy); table(-7.6, zc, .5, .5, FFy, .5, 'marble', 'brass')
-        downlights(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 2.6, 18)
+        downlights(-9.0, zw[0], L.CORR, zw[1], L.CEIL['ff'], 2.6, 18)
         # (v1.6.9) lived in: art over the bed, a bench at its foot, a second chair and a floor lamp by the window, an olive
         # in the corner, linen curtains framing the garden glass, and a lit cove round the ceiling
-        art(4.9, FFy + 2.3, zb, 1.7, .85, k + 1, (-1, 0))                   # ((v1.7.7) on the wall's face: it was inside the wall)
-        rbox(heads[k], 2.32, FFy + .23, zb, .46, .42, 1.7, .05); box('brass', 2.32, FFy + .02, zb, .4, .04, 1.6)
-        SOLIDS.append([2.32, round(zb, 2), .23, .85, FFy, FFy + .45])
+        art(4.9 + DX, FFy + 2.3, zb, 1.7, .85, k + 1, (-1, 0))                   # ((v1.7.7) on the wall's face: it was inside the wall)
+        rbox(heads[k], 2.32 + DX, FFy + .23, zb, .46, .42, 1.7, .05); box('brass', 2.32 + DX, FFy + .02, zb, .4, .04, 1.6)
+        SOLIDS.append([2.32 + DX, round(zb, 2), .23, .85, FFy, FFy + .45])
         chair(-7.6, zc - 1.2, (1, 0), 'cream', FFy); SOLIDS.append([-7.6, round(zc, 2), .3, 1.5, FFy, FFy + .9])
         pzo = zw[0] + .7 if k < 3 else zw[1] - .7; lx, lz = -8.35, min(zc + 2.0, pzo - .7) if k >= 3 else zc + 2.0
         lathe('bronze', lx, FFy, lz, [(0, 0), (.16, 0), (.16, .03), (.015, .04), (.015, 1.55), (0, 1.55)], 12)
@@ -1720,17 +1781,17 @@ def rooms():
         light((lx, FFy + 1.25, lz), 28, .1, (1, .84, .6))
         olive_pot(-8.3, zw[0] + .7 if k < 3 else zw[1] - .7, FFy, np.random.default_rng(31 + k))
         SOLIDS.append([-8.3, round(zw[0] + .7 if k < 3 else zw[1] - .7, 2), .5, .5, FFy, FFy + 2.5])
-        cove(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 34)
+        cove(-9.0, zw[0], L.CORR, zw[1], L.CEIL['ff'], 34)
         # (v1.7.0) a wall of upholstered panels behind the bed in a walnut frame, brass pendants either side of it, a
         # wool throw across the foot, and in the middle of the room a sitting area (the big rooms) or a desk (the others)
         # ((v1.7.7) the frame 2 cm proud of the wall, the panels in it, the bed's headboard 8 cm in front of them: the
         # panels and the headboard were in one plane, flickering)
-        slab('walnut', 4.9, zb - span / 2, 4.99, zb + span / 2, FFy, FFy + 1.86)
+        slab('walnut', 4.9 + DX, zb - span / 2, 4.99 + DX, zb + span / 2, FFy, FFy + 1.86)
         for j in range(5):
             pz = zb - span / 2 + .06 + (span - .12) * (j + .5) / 5
-            rbox(heads[k], 4.87, FFy + .93, pz, .06, 1.76, (span - .12) / 5 - .04, .02)
-        for sd in (-1, 1): pendant(4.5, zb + sd * 1.6, L.CEIL['ff'], L.CEIL['ff'] - FFy - 1.25, .13)
-        rbox('wool' if k % 2 else 'greige', 2.95, FFy + .6, zb, .55, .03, 2.25, .02)
+            rbox(heads[k], 4.87 + DX, FFy + .93, pz, .06, 1.76, (span - .12) / 5 - .04, .02)
+        for sd in (-1, 1): pendant(4.5 + DX, zb + sd * 1.6, L.CEIL['ff'], L.CEIL['ff'] - FFy - 1.25, .13)
+        rbox('wool' if k % 2 else 'greige', 2.95 + DX, FFy + .6, zb, .55, .03, 2.25, .02)
         if big:
             rug(-3.2, zc, 3.4, 3.0, FFy, 'greige')
             sofa(-4.4, zc, 2.4, .95, (1, 0), 'linen', FFy); SOLIDS.append([-4.4, round(zc, 2), .5, 1.2, FFy, FFy + .8])
@@ -1761,13 +1822,14 @@ def rooms():
     face('mirror', [(-5.0, FFy + 1.1, -17.085), (-1.0, FFy + 1.1, -17.085), (-1.0, FFy + 2.2, -17.085), (-5.0, FFy + 2.2, -17.085)], hint=(0, 0, -1))
     for x in (-4.0, -2.0): lathe('white', x, FFy + .9, -17.36, [(0, 0), (.2, 0), (.22, .1), (0, .1)], 12)
     SOLIDS.append([-3.0, -17.35, 2.03, .27, FFy, FFy + .9])
-    for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(1.8, FFy, -27.0), (1.8, FFy, -24.6), (1.8, FFy + 2.2, -24.6), (1.8, FFy + 2.2, -27.0)], hint=h)
-    floor_grid('marble', 1.8, -27.0, 5.0, -24.6, FFy + .01, True, .8)
-    SOLIDS.append([3.4, -25.8, 1.6, 1.2, FFy, FFy + 2.2])
+    for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(1.8 + DX, FFy, -27.0), (1.8 + DX, FFy, -24.6), (1.8 + DX, FFy + 2.2, -24.6), (1.8 + DX, FFy + 2.2, -27.0)], hint=h)
+    floor_grid('marble', 1.8 + DX, -27.0, L.CORR, -24.6, FFy + .01, True, .8)
+    SOLIDS.append([3.4 + DX, -25.8, 1.6, 1.2, FFy, FFy + 2.2])
     # the corridors: a runner, art between the windows, downlights
     for z0, z1 in ((-27.0, -5.0), (5.0, 27.0)):
-        rug(6.0, (z0 + z1) / 2, 1.0, (z1 - z0) - 1.0, FFy)
-        downlights(5.0, z0, 7.0, z1, L.CEIL['ff'], 3.0, 16)
+        rug((L.CORR + 7.0) / 2, (z0 + z1) / 2, 1.7, (z1 - z0) - 1.0, FFy)
+        downlights(L.CORR, z0, 7.0, z1, L.CEIL['ff'], 3.0, 22)
+        for zz in ((-20.2, -14.2, -7.6) if z0 < 0 else (7.6, 11.8, 17.8, 23.9)): art(6.62, FFy + 1.7, zz, 1.2, .9, int(abs(zz)) % 4, (-1, 0))   # ((v1.7.12) pictures along it, between its windows)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1885,7 +1947,7 @@ def garage():
 
     # ---- the ceiling: pale concrete, with the oculi cut out of it (a cell goes if any corner is in one: the ring
     # under each covers the ragged edge)
-    OC = [(Gg['turn'][0], Gg['turn'][1], 4.2), (cx0 - .5, cz, 1.7), (cx1 + .5, cz, 1.7)]
+    OC = [(Gg['turn'][0], Gg['turn'][1], 4.2), (cx0 - .5, cz, 1.7), ((d0 + d1) / 2, cz, 2.4)]     # ((v1.7.12) the turntable in the east end)
     cc = .5
 
     def cut(xa, za, xb, zb):                                # how much of a cell an oculus takes: 0 none, 1 all, .5 some
@@ -2075,7 +2137,7 @@ def garage():
     for zz in (bz0 + .3, bz1 - .3): light(((bx0 + bx1) / 2, cy - .15, zz), 25, .2, (1, .86, .66))
 
     # ---- the name on the south wall, over the bays, lit from the cove under it
-    lettering('SONNING HOUSE', Gg['turn'][0], fy + 2.93, cz + R - .03, .42, 'sign', facing=(0, -1))
+    lettering('SONNING HOUSE', (cx0 + cx1) / 2, fy + 2.93, cz + R - .03, .42, 'sign', facing=(0, -1))
 
     # ---- the door at the foot of the ramp: one bronze panel the game lifts up into the ceiling
     GROUP[0] = 'garage_door'; PIVOT['garage_door'] = ((d0 + d1) / 2, fy, cz - R)
@@ -2361,6 +2423,7 @@ if AUDIT:
     if AUDIT == 'interior': interior_shell(); rooms(); audit_hung(L.W)
     elif AUDIT == 'garage': garage()
     elif AUDIT == 'house': shell()
+    elif AUDIT == 'both': shell(); interior_shell(); rooms()          # ((v1.7.12) the two models against each other: both are drawn)
     audit_flat(AUDIT); sys.exit(0)
 
 light_scales = {}

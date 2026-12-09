@@ -42,17 +42,19 @@ RAMP = dict(x0=67.0, x1=73.0, z0=3.0, z1=29.0, drop=3.8, ease=4.5)              
 # baffles, the turntable in the middle under a lit oculus, two mushroom columns; the hall's west end a lounge raised
 # behind a glass balustrade, the lift lobby off it up to the house. x0..x1 take in the lobby: the hall itself is
 # `hall` (its ends' centres and their radius)
-GARAGE = dict(x0=35.0, x1=100.0, z0=29.0, z1=51.0, floor=-3.8, ceil=-0.45, door=(67.0, 73.0),
-              hall=dict(cx0=51.0, cx1=89.0, cz=40.0, r=11.0), turn=(70.0, 40.0, 3.0), cols=[(58.0, 40.0), (82.0, 40.0)], colr=.34)
+# (v1.7.12) 8 m longer to the east, and the turntable moved out of the way in from the ramp, to the middle of the east
+# end's round, where the cars round that end face it: the floor in from the door clear, every bay a car
+GARAGE = dict(x0=35.0, x1=108.0, z0=29.0, z1=51.0, floor=-3.8, ceil=-0.45, door=(67.0, 73.0),
+              hall=dict(cx0=51.0, cx1=97.0, cz=40.0, r=11.0), turn=(97.0, 40.0, 3.0), cols=[(60.0, 40.0), (84.0, 40.0)], colr=.34)
 LOUNGE = dict(x1=47.0, h=.45, z0=37.0, z1=43.0, run=.4)    # the podium: the hall west of x1; its steps down east of x1 between z0 and z1
 LOBBY = (35.6, 37.6, 40.265, 42.4)                          # the lift lobby off the lounge, at its level (its east side on the hall's round)
 LIFT_G = dict(x=37.2, z=40.0)                                # where the lift's called, up to the house
 BAYS = []                                                   # (x, z, heading): nose out to the hall
-for x in (53.2, 56.6, 60.0, 80.0, 83.4, 86.8): BAYS.append((x, 32.0, 1.5708))      # north side, either side of the way in
-for k in range(11): BAYS.append((round(53.2 + k * 3.36, 2), 48.0, -1.5708))        # south side
-for a in (-60, -30, 0, 30, 60):                                                     # round the east end, facing its centre
-    t = math.radians(a); BAYS.append((round(89.0 + 8.0 * math.cos(t), 2), round(40.0 + 8.0 * math.sin(t), 2), round(t + math.pi, 4)))
-assert len(BAYS) == 22
+for x in (53.2, 56.6, 60.0, 80.0, 83.4, 86.8, 90.2, 93.6): BAYS.append((x, 32.0, 1.5708))      # north side, either side of the way in
+for k in range(13): BAYS.append((round(53.2 + k * 3.4, 2), 48.0, -1.5708))        # south side
+for a in (-60, -30, 0, 30, 60):                                                     # round the east end, facing the turntable
+    t = math.radians(a); BAYS.append((round(97.0 + 8.0 * math.cos(t), 2), round(40.0 + 8.0 * math.sin(t), 2), round(t + math.pi, 4)))
+assert len(BAYS) == 26
 
 # ---------------------------------------------------------------------------------------------------- the house
 HALL = (-6.0, -5.0, 7.0, 5.0)           # double height
@@ -80,9 +82,11 @@ SAUNA_DOOR = (23.6, 24.6)                   # in its east wall, on to the deck
 SAUNA_BENCH = [(-34.79, 25.05, -30.56, 25.85, 0.45), (-34.79, 25.85, -30.56, 26.79, 0.9)]   # (x0, z0, x1, z1, top)
 # the loungers along the north deck (x, z): their backs to the glass, facing the pool
 LOUNGERS = [(-30.6 + 3.4 * k, 12.4) for k in range(6)]
-STAIR = dict(x0=-3.7, x1=2.5, z0=-4.85, z1=-3.55, steps=22)   # up eastwards along the hall's north wall
-LANDING = (2.5, -5.0, 7.0, -3.5)
-BRIDGE = (5.0, -3.5, 7.0, 5.0)          # over the front door, from wing to wing
+# (v1.7.12) the stair 2 m wide (it was 1.3), the corridors upstairs 3 m (they were 2): tight, the owner said
+STAIR = dict(x0=-3.7, x1=2.5, z0=-4.85, z1=-2.85, steps=22)   # up eastwards along the hall's north wall
+CORR = 4.0                              # the corridors upstairs: from here east to the outside wall at 7
+LANDING = (2.5, -5.0, 7.0, -2.8)
+BRIDGE = (CORR, -2.8, 7.0, 5.0)         # over the front door, from wing to wing
 DOOR = dict(x=7.0, z=0.0, w=2.4)        # the front door: an oak pivot door under a canopy
 GARDEN_DOOR = dict(x=-6.0, z=0.0, w=2.4)
 LIFT_H = dict(x=6.3, z=15.5)            # the lift lobby in the south wing (down to the garage)
@@ -137,9 +141,9 @@ def seg(horiz, a, b, x0, z0, y0, y1, kind):
 G0, G1, F1 = 0.0, FF, CEIL['ff']
 # the hall
 run(-6, -5, 7, -5, G0, FF, 'int', [(-5.6, -4.1), (3.6, 5.1)])          # to the dining room and the utility
-run(-6, -5, 7, -5, FF, CEIL['hall'], 'int', [(5.25, 6.75)])             # upstairs: off the landing, north
+run(-6, -5, 7, -5, FF, CEIL['hall'], 'int', [(4.5, 6.5)])               # upstairs: off the landing, north
 run(-6, 5, 7, 5, G0, FF, 'int', [(-4.6, -3.0), (3.6, 5.1)])             # to the drawing room and the study
-run(-6, 5, 7, 5, FF, CEIL['hall'], 'int', [(5.25, 6.75)])               # upstairs: off the bridge, south
+run(-6, 5, 7, 5, FF, CEIL['hall'], 'int', [(4.5, 6.5)])                 # upstairs: off the bridge, south
 run(7, -5, 7, 5, G0, CEIL['hall'], 'glass', [(-1.2, 1.2)])
 run(-6, -5, -6, 5, G0, CEIL['hall'], 'glass', [(-1.2, 1.2)])
 # north wing, ground floor: kitchen and family room, dining, utility
@@ -155,7 +159,8 @@ run(-9, 27, 7, 27, G0, G1, 'ext')
 run(7, 5, 7, 27, G0, G1, 'ext')
 run(-9, 5, -6, 5, G0, G1, 'ext')
 run(-9, 5, -9, 11, G0, G1, 'glass')
-run(-9, 11, -9, 27, G0, G1, 'glass', [(13.5, 15.2), (22.0, 23.7)])
+SPA_DOORS = [(13.4, 15.4), (21.8, 23.8)]     # (v1.7.12) the glass doors to the spa: from the drawing room, from the gym
+run(-9, 11, -9, 27, G0, G1, 'glass', SPA_DOORS)
 run(0, 5, 0, 18, G0, G1, 'int', [(9.0, 10.6)])
 run(0, 13, 7, 13, G0, G1, 'int', [(4.5, 6.1)])
 run(-9, 18, 7, 18, G0, G1, 'int', [(-6.2, -4.6), (2.0, 3.6)])
@@ -180,15 +185,15 @@ for z0, z1, s in ((-27, -5, -1), (5, 27, 1)):
     run(7, z0, 7, z1, G1, F1, 'ext')
 doors_n = [(-6.4, -5.1), (-12.6, -11.3), (-18.8, -17.5)]   # (near each room's south end: the bed's wall stays whole)
 doors_s = [(5.1, 6.4), (12.4, 13.7), (19.4, 20.7)]
-run(5, -27, 5, -5, G1, F1, 'int', doors_n)
-run(5, 5, 5, 27, G1, F1, 'int', doors_s)
-for z in (-11.0, -17.0): run(-9, z, 5, z, G1, F1, 'int')
-for z in (12.0, 19.0): run(-9, z, 5, z, G1, F1, 'int')
+run(CORR, -27, CORR, -5, G1, F1, 'int', doors_n)
+run(CORR, 5, CORR, 27, G1, F1, 'int', doors_s)
+for z in (-11.0, -17.0): run(-9, z, CORR, z, G1, F1, 'int')
+for z in (12.0, 19.0): run(-9, z, CORR, z, G1, F1, 'int')
 # the corridor walls by the hall's upstairs doors (the hall's own north and south walls carry on up)
 # balustrades: the stair, the landing, the bridge over the door
-run(STAIR['x0'], -3.5, STAIR['x1'], -3.5, G0, FF + 1.1, 'rail')
-run(2.5, -3.5, 5.0, -3.5, G1, G1 + 1.1, 'rail')
-run(5.0, -3.5, 5.0, 5.0, G1, G1 + 1.1, 'rail')
+run(STAIR['x0'], LANDING[3], STAIR['x1'], LANDING[3], G0, FF + 1.1, 'rail')
+run(2.5, LANDING[3], CORR, LANDING[3], G1, G1 + 1.1, 'rail')
+run(CORR, LANDING[3], CORR, 5.0, G1, G1 + 1.1, 'rail')
 # (v1.7.7) rails round the boards' stands: up there they keep you on (the stair's side and the board's left open)
 for B in BOARDS:
     bx0, bz0, bx1, bz1 = B['stand']; sx0, zf, sx1, zh = B['stair']; up = 1 if zh > zf else -1; far = bz1 if up > 0 else bz0
@@ -240,6 +245,8 @@ SEATS = [dict(kind='tub', x=TUB['x'], z=TUB['z'], r=TUB['r'] - .3, y=TUB['seat']
 SEATS += [dict(kind='sauna', x=x, z=25.45, y=0.45, h=-1.5708) for x in (-34.0, -32.7, -31.4)]
 SEATS += [dict(kind='sauna', x=x, z=26.3, y=0.9, h=-1.5708) for x in (-33.4, -32.0)]
 SEATS += [dict(kind='lounger', x=x, z=z + .25, y=0.36, h=1.5708) for x, z in LOUNGERS]
+# (v1.7.12) the cinema's eight recliners, facing the screen (sonning.js plays the owner's episodes on it)
+SEATS += [dict(kind='cinema', x=round(.5 + k * 1.6, 2), z=z, y=0.5, h=1.5708) for z in (22.4, 19.8) for k in range(4)]
 
 
 def solid(x, z, w, d, y0=0.0, h=1.0): SOLIDS.append([round(x, 3), round(z, 3), round(w / 2, 3), round(d / 2, 3), y0, round(y0 + h, 3)])
@@ -283,7 +290,7 @@ def estate():
         drive=dict(w=DRIVE_W, pts=DRIVE), court=COURT, gate=GATE, piers=PIERS, fence=FENCE,
         ramp=RAMP, garage=GARAGE, bays=BAYS, liftG=LIFT_G, lounge=LOUNGE, lobby=LOBBY, wheelsG=WHEELS_G, liftH=LIFT_H, door=DOOR, gardenDoor=GARDEN_DOOR,
         shell=SHELL, blocks=BLOCKS, gblocks=GBLOCKS, pads=PADS, summer=SUMMER, helipad=HELIPAD, trees=[t[:3] for t in TREES], terrain=terrain_grid(),
-        house=dict(hall=HALL, nwing=NWING, swing=SWING, spa=SPA, ff=FF, ceil=CEIL, top=TOP, stair=STAIR, landing=LANDING,
+        house=dict(hall=HALL, nwing=NWING, swing=SWING, spa=SPA, ff=FF, ceil=CEIL, top=TOP, stair=STAIR, landing=LANDING, corr=CORR, spaDoors=SPA_DOORS,
                    bridge=BRIDGE, walls=WALLS, floors=FLOORS, ceils=CEILS, solids=SOLIDS, pool=POOL, poolFloor=POOL_FLOOR, board=BOARD,
                    boards=BOARDS, tub=TUB, sauna=SAUNA, saunaIn=SAUNA_IN, saunaDoor=SAUNA_DOOR, seats=SEATS, doors=DOORS),
     )

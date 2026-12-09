@@ -14,6 +14,7 @@
 // like the casino: its rooms, both floors, the stair, the pool.
 import { EstateProps } from './estateProps.js';
 import { SonningLane } from './sonningLane.js';
+import { SonningCinema } from './sonningCinema.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -25,30 +26,49 @@ import { MODELS, PACK } from './vehicles.js';
 // where it is (the plan's origin, the middle of the hall), and its gate on the lane
 export const ESTATE = { name: 'Sonning House', x: -3105, z: -4990, gateX: -3105 + 146, gateZ: -4990, price: 8750000 };
 const OX = ESTATE.x, OZ = ESTATE.z;
-// (v1.7.1) the garage's collection: seven cars staged as a showroom (v1.7.3: six square in the painted bays, the hero
-// car on the turntable, turning; v1.7.7: the garage a gallery now, its bays round the hall: layout.py BAYS), each in its
-// own custom spray and wheels (carCustom.js
-// ids: finish 1 metallic, 2 pearlescent, 5 chrome, 6 candy, 13 satin metallic; rimStyle, wheel paint, tint, neon).
-// [model, local x, z, heading, custom]
+// (v1.7.1) the garage's collection, each in its own custom spray and wheels (carCustom.js ids: finish 1 metallic,
+// 2 pearlescent, 5 chrome, 6 candy, 7 chameleon, 11 metal flake, 12 liquid metal, 13 satin metallic, 14 holographic;
+// rimStyle, wheel paint, tint, neon). (v1.7.12) every bay filled, the finest cars in the game, a private plate and
+// coloured tyre smoke on each: the hypercar on the turntable in the east end's round, then a car a bay in the plan's
+// order (layout.py BAYS: the north side, the south side, round the east end). [model, custom]
 const SPRAY = (paint, finish, rimStyle, wheel, o = {}) => ({ paint, secondary: 0x121316, twoTone: 0, finish, pearl: o.pearl ?? 0xffd24c, wheel, rimStyle,
-  tint: o.tint ?? 1, neon: o.neon ?? 0, plateText: '', plateStyle: 0, spoiler: 0, kit: 0, stance: o.stance ?? 0, stripe: 0, headlight: 0, kitPaint: 0, rimLip: o.lip ?? 0 });
+  tint: o.tint ?? 2, neon: o.neon ?? 0, plateText: o.plate ?? '', plateStyle: o.ps ?? 4, spoiler: 0, kit: 0, stance: o.stance ?? 0, stripe: 0, headlight: 0, kitPaint: 0,
+  rimLip: o.lip ?? 0, smoke: o.smoke ?? 0, horn: 0 });
 const H = Math.PI / 2;
-const FLEET = [
-  // the turntable: the orange supercar in its own orange, pearled gold, on black-chrome forged wheels
-  ['orange_super', 70.0, 40.0, H + 0.6, SPRAY(0xd84d09, 2, 4, 24, { pearl: 0xffd24c, tint: 2, neon: 0 }), 'turn'],
-  // the rest square in their bays, nose out to the hall: four along the south wall either side of the turntable's
-  // stage (under the house's name), two round the east end (bays 9, 10, 12, 13, 18 and 20)
-  ['f40', 63.28, 48.0, -H, SPRAY(0xc0101c, 6, 18, 3, { tint: 1 })],                                        // candy red, gold turbofans
-  ['lambo', 66.64, 48.0, -H, SPRAY(0x16b84a, 6, 13, 33, { tint: 2 })],                                     // candy green, candy-green chrome
-  ['audir8', 73.36, 48.0, -H, SPRAY(0xf2efe6, 2, 23, 24, { pearl: 0x7ac8ff, tint: 2, lip: 5 })],           // pearl white, ice-blue pearl
-  ['hyperw16', 76.72, 48.0, -H, SPRAY(0x1a46c8, 1, 17, 20, { tint: 2, lip: 1 })],                          // metallic blue, polished mesh
-  ['porsche911', 95.93, 36.0, 2.618, SPRAY(0xd49a8e, 5, 22, 26, { tint: 1 })],                             // rose chrome, machined black
-  ['lux_tourer', 95.93, 44.0, 3.6652, SPRAY(0x4a148c, 13, 15, 34, { tint: 2 })],                           // satin purple, gold chrome
+const CANDY_GREEN = 0x0fae46;
+export const FLEET = [
+  // the turntable: the W16 hypercar in candy green over gold pearl, gold-chrome concave wheels, lime smoke
+  ['hyperw16', SPRAY(CANDY_GREEN, 6, 25, 34, { pearl: 0xffd24c, lip: 2, plate: 'SONNING', smoke: 5 })],
+  // the north side, west of the way in, then east of it
+  ['lambo', SPRAY(0xf2efe6, 2, 27, 24, { pearl: 0x7ac8ff, plate: 'V12 LMB', smoke: 6 })],                 // pearl white, black chrome
+  ['f40', SPRAY(0xd8dde2, 12, 18, 3, { plate: 'F40 GT', smoke: 2 })],                                    // liquid silver, gold turbofans
+  ['porsche911', SPRAY(CANDY_GREEN, 6, 26, 24, { plate: 'P911 S', smoke: 5 })],                          // candy green, black chrome
+  ['audir8', SPRAY(0x6a1fb8, 6, 23, 20, { pearl: 0xb04cff, plate: 'R8 V10', smoke: 7, lip: 5 })],         // candy purple, polished 3-piece
+  ['gclass', SPRAY(0x16171a, 13, 24, 24, { plate: 'G63 AMG', smoke: 1, tint: 3 })],                      // satin black on black
+  ['rangerover', SPRAY(0x123a26, 1, 13, 36, { plate: 'RR AUTO', smoke: 0, tint: 3 })],                   // British racing green
+  ['jaguargt2', SPRAY(CANDY_GREEN, 6, 24, 34, { plate: 'XKR GT2', smoke: 4 })],                          // candy green, gold chrome
+  ['bentley', SPRAY(0x0c1a3c, 2, 19, 6, { pearl: 0x7ac8ff, plate: 'MULSANN', smoke: 7, tint: 3 })],     // midnight pearl, chrome wire wheels
+  // the south side, west to east, under the house's name
+  ['hyperw16', SPRAY(0x2ef2ff, 14, 25, 31, { plate: 'HYPR W16', smoke: 9 })],                            // holographic, neo chrome
+  ['lux_saloon', SPRAY(0x0d0e10, 2, 19, 6, { pearl: 0xb04cff, plate: 'LWB 1', smoke: 1, tint: 4 })],    // black pearl, chrome
+  ['lux_saloon', SPRAY(0xf0f2f5, 2, 23, 34, { pearl: 0xffd24c, plate: 'LWB 2', smoke: 0, tint: 4 })],   // pearl white, gold chrome
+  ['bentley', SPRAY(0x5a0b16, 6, 17, 34, { plate: 'BENTLY', smoke: 2, tint: 3 })],                      // candy burgundy, gold mesh
+  ['lambo', SPRAY(0x22e88a, 7, 13, 33, { pearl: 0xb04cff, plate: 'LAMBO 7', smoke: 5 })],                // chameleon green to violet
+  ['orange_super', SPRAY(0x5a1fa8, 11, 4, 24, { plate: 'FLAKE 1', smoke: 7 })],                          // purple metal flake
+  ['f40', SPRAY(0xf5c400, 6, 18, 1, { plate: 'GIALLO', smoke: 4 })],                                    // candy yellow, black turbofans
+  ['porsche911', SPRAY(0xd49a8e, 5, 22, 26, { plate: 'ROSE 911', smoke: 8 })],                           // rose chrome, machined black
+  ['audir8', SPRAY(CANDY_GREEN, 6, 27, 34, { plate: 'R8 GRN', smoke: 5 })],                              // candy green, gold chrome
+  ['gclass', SPRAY(CANDY_GREEN, 3, 24, 37, { plate: 'G WAGON', smoke: 5, tint: 3 })],                    // matte candy green, satin black
+  ['lux_tourer', SPRAY(0x139a94, 6, 15, 34, { plate: 'GT TEAL', smoke: 8 })],                           // candy teal, gold chrome
+  ['jaguargt2', SPRAY(0xb8632a, 12, 24, 24, { plate: 'COPPER', smoke: 3 })],                             // liquid copper, black chrome
+  ['lux_tourer', SPRAY(0x0d0e10, 9, 25, 32, { plate: 'CARBON', smoke: 2 })],                             // carbon, candy-red chrome
+  // round the east end, facing the turntable
+  ['orange_super', SPRAY(0xd84d09, 6, 4, 24, { pearl: 0xffd24c, plate: 'ORANGE', smoke: 3 })],           // candy orange, black chrome
+  ['lambo', SPRAY(CANDY_GREEN, 6, 13, 33, { plate: 'CANDY', smoke: 5 })],                                // candy green, candy-green chrome
+  ['f40', SPRAY(0xc0101c, 6, 18, 3, { plate: 'ROSSO', smoke: 2 })],                                      // candy red, gold turbofans
+  ['hyperw16', SPRAY(0x1a46c8, 6, 17, 20, { plate: 'BLUE W16', smoke: 6, lip: 1 })],                     // candy blue, polished mesh
+  ['lux_tourer', SPRAY(0x4a148c, 13, 15, 34, { plate: 'V12 GT', smoke: 7 })],                            // satin purple, gold chrome
 ];
-// (where older versions stood them, by FLEET index (v1.7.1-2, then v1.7.3-6): a car still there, untouched, moves into
-// its bay)
-const OLD_SPOTS = [null, [[61.8, 46.3], [61.5, 46.8]], [[66.4, 46.3], [64.9, 46.8]], [[73.6, 46.3], [75.1, 46.8]], [[78.2, 46.3], [78.5, 46.8]],
-  [[62.4, 33.4], [64.9, 33.0]], [[77.6, 33.4], [75.1, 33.0]]];
 // lit from within: these glow at night (and a little by day)
 const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign', 'skylight']);
 // (v1.7.3) the house was modelled surface on surface: the cove lights on the plaster, the rugs on the carpet, the pool's
@@ -431,6 +451,9 @@ export class Estate {
           swap.set(m, n);
         }
         o.material = n;
+        // ((v1.7.12) the see-through layers in a fixed order, the rooms' glass and the pool's water under the house's own
+        // glass: sorted by their meshes' middles, which swap as you move, they flickered over each other)
+        if (n.transparent) o.renderOrder = name === 'house' ? 2 : mn === 'water' ? 0 : 1;
         o.castShadow = !baked && (name === 'house' || /^(leaf|leaf2|leaf3|yew|bark|birch)$/.test(n.name));
         o.receiveShadow = !baked;
         const moves = /^(gate_n|gate_s|garage_door)$/.test(o.parent?.name) || /^(gate_n|gate_s|garage_door)$/.test(o.name);
@@ -449,32 +472,36 @@ export class Estate {
     // (nose out to the hall: layout.py gives each bay's heading; older plans faced the north row south, the south row north)
     return this.L.bays.map(([x, z, h]) => [x, z, this.L.garage.hall ? h : z < (this.L.garage.z0 + this.L.garage.z1) / 2 ? Math.PI / 2 : -Math.PI / 2]);
   }
+  // (v1.7.12) where each of the collection stands: the turntable, then the bays in order; a long car (the saloons)
+  // drawn forward out of its bay so its tail's clear of the wall
+  spots() {
+    const L = this.L, T = L.garage.turn || [70, 40], out = [[T[0], T[1], H + 0.6, true]];
+    this.bays().forEach(([x, z, h], i) => {
+      const def = MODELS[FLEET[i + 1]?.[0]], k = Math.max(0, (def?.L ?? 4.5) / 2 - 2.45);
+      out.push([x + Math.cos(h) * k, z + Math.sin(h) * k, h, false]);
+    });
+    return out;
+  }
   park() {
     const G = this.G, L = this.L; if (!L) return 0;
     const me = G.brothers?.me;
-    // (v1.7.1) the old ten-car fleet (estate-0..9), where it still stands in the garage, makes way for the collection
-    for (const v of [...G.traffic.list]) if (/^estate-\d$/.test(v.id) && v.parked && !v.player && this.inGarage(v.x - OX, v.z - OZ)) G.traffic.remove(v);
+    // (v1.7.1) the old ten-car fleet (estate-0..9), and (v1.7.12) the old seven-car collection (estate2-0..6), where
+    // they still stand in the garage, make way for the collection
+    for (const v of [...G.traffic.list]) if (/^estate2?-\d$/.test(v.id) && v.parked && !v.player && !v.occupied && this.inGarage(v.x - OX, v.z - OZ)) G.traffic.remove(v);
     let n = 0;
-    FLEET.forEach(([m, bx, bz, h, custom, spot], i) => {
-      const def = MODELS[m]; if (!def) return;
-      const id = 'estate2-' + i;
+    const spots = this.spots();
+    FLEET.forEach(([m, custom], i) => {
+      const def = MODELS[m], at = spots[i]; if (!def || !at) return;
+      const [bx, bz, h, turn] = at, id = 'estate3-' + i;
       const have = G.traffic.list.find(v => v.id === id && !v.dead && !v.burnt);
-      if (have) {
-        have.home = { x: bx + OX, y: this.Y0 + L.garage.floor, z: bz + OZ, heading: h };   // ((v1.7.5) where it goes back to: forget.js)
-        // (v1.7.3) one standing where an older version parked it, untouched since: into its bay
-        const was = OLD_SPOTS[i];
-        if (was && have.parked && !have.player && !have.occupied && was.some(([ox, oz]) => Math.hypot(have.x - OX - ox, have.z - OZ - oz) < 0.8)) {
-          have.x = bx + OX; have.z = bz + OZ; have.heading = h; have.y = this.Y0 + L.garage.floor; if (have.vel) have.vel.x = have.vel.z = 0; G.save?.markVehicle?.(have);
-        }
-        return;
-      }
+      if (have) { have.home = { x: bx + OX, y: this.Y0 + L.garage.floor, z: bz + OZ, heading: h }; return; }   // ((v1.7.5) where it goes back to: forget.js)
       const old = G.traffic.byId?.get?.(id); if (old) G.traffic.remove(old);
       const go = () => {
         const same = G.traffic.list.filter(v => v.model === m);
         if (same.length >= def.max) { const o = same.find(v => !v.player && !v.owner && !v.free && !v.racer && !v.persistent); if (!o) return; G.traffic.remove(o); }
         const x = bx + OX, z = bz + OZ, y = this.Y0 + L.garage.floor;
         const v = G.traffic.add({ id, kind: 'parked', model: m, paint: custom.paint, custom: { ...custom }, x, y, z, heading: h, parked: true, free: true, owner: me?.short || 'Cal', estate: true });
-        if (v) { v.y = y; v.home = { x, y, z, heading: h }; if (spot === 'turn') v.turntable = { x, z }; G.save?.markVehicle?.(v); }
+        if (v) { v.y = y; v.home = { x, y, z, heading: h }; if (turn) v.turntable = { x, z }; G.save?.markVehicle?.(v); }
       };
       if (def.pack && !PACK.loaded.has(m)) { const t0 = performance.now(), wait = () => PACK.loaded.has(m) ? go() : performance.now() - t0 < 60000 && setTimeout(wait, 400); setTimeout(wait, 400); }
       else go();
@@ -485,7 +512,7 @@ export class Estate {
   // the car on the turntable turns slowly while it stands there (and nobody's in it)
   spin(dt) {
     for (const v of this.G.traffic.list) {
-      if (!v.id.startsWith('estate2-') || !v.parked || v.player || v.occupied) continue;
+      if (!/^estate[23]-/.test(v.id) || !v.parked || v.player || v.occupied) continue;
       const T = this.L.garage.turn || [70, 40], lx = v.x - OX - T[0], lz = v.z - OZ - T[1];
       if (Math.hypot(lx, lz) > 0.6 || v.y - this.Y0 > this.L.garage.ceil) continue;
       v.heading = (v.heading + dt * 0.16) % (Math.PI * 2);
@@ -687,7 +714,8 @@ export class Estate {
     }
     this.seat = { ...seat, x, z, h, from: [me.x, me.z], t: 0, hold: 0 };
     me.x = OX + x; me.z = OZ + z; me.y = H.floor0 + seat.y - 0.45; me.heading = h; B.vel.x = B.vel.z = 0;
-    B.cam.yaw = h + Math.PI; B.cam.pitch = seat.kind === 'tub' ? 0.32 : 0.2;
+    B.cam.yaw = h + Math.PI; B.cam.pitch = seat.kind === 'tub' ? 0.32 : seat.kind === 'cinema' ? 0.08 : 0.2;
+    if (seat.kind === 'cinema') (this.cinema ||= new SonningCinema(this)).show();
     if (seat.kind === 'tub') { this.G.audio?.play?.('water', me.x, H.floor0 + 0.45, me.z, 0.5); this.G.breakables?.debris?.burst?.('drop', 14, me.x, H.floor0 + 0.5, me.z, 0, 1.6, 0, 0.6); }
   }
   stand() {
@@ -696,6 +724,7 @@ export class Estate {
     let lx, lz;
     if (S.kind === 'tub') { const T = H.H.tub, a = S.h - Math.PI, R = (T?.r ?? 1.25) + 0.75; lx = (T?.x ?? S.x) + R * Math.cos(a); lz = (T?.z ?? S.z) + R * Math.sin(a); }   // (out over the rim where he sat)
     else if (S.kind === 'sauna') { lx = S.x; lz = 24.4; }
+    else if (S.kind === 'cinema') { lx = S.x; lz = S.z + 0.9; this.cinema?.close(); }
     else { lx = S.x + 0.8; lz = S.z; }
     this.seat = null;
     const [x, z] = H.collide(OX + lx, OZ + lz, 0.3, H.floor0);
@@ -705,7 +734,7 @@ export class Estate {
   // one frame of it: sat still, the camera his to look round with; the stick held, he gets up
   sitting(Bro, dt) {
     const S = this.seat, me = Bro.me, a = Bro.actor[Bro.active], H = this.house, G = this.G;
-    if (!me.inside || !H) { this.seat = null; return false; }
+    if (!me.inside || !H) { this.seat = null; this.cinema?.close(); return false; }
     S.t += dt;
     const ax = G.input?.axis?.(); S.hold = ax && Math.hypot(ax.x, ax.y) > 0.6 && S.t > 0.6 ? S.hold + dt : 0;
     if (S.hold > 0.35) { this.stand(); return false; }
@@ -752,7 +781,7 @@ export class Estate {
   eject(bro) { bro.inside = null; if (!this.L) { bro.x = ESTATE.gateX + 6; bro.z = ESTATE.gateZ; return; } bro.x = OX + this.L.door.x + 1.8; bro.z = OZ + this.L.door.z; bro.y = this.Y0 + this.L.fl; }
   // ---------------------------------------------------------------- the phone's app
   phone() {
-    const L = this.L, owned = this.owned, B = this.G.brothers, cars = this.G.traffic.list.filter(v => /^estate2?-/.test(v.id || '') && !v.burnt && this.inGarage(v.x - OX, v.z - OZ)).length;
+    const L = this.L, owned = this.owned, B = this.G.brothers, cars = this.G.traffic.list.filter(v => /^estate[23]?-/.test(v.id || '') && !v.burnt && this.inGarage(v.x - OX, v.z - OZ)).length;
     const st = (on, a, b) => on ? a : b;
     if (!owned) return `<div class="phApp-head estate"><b>Sonning House</b><span>For sale · ${money(L?.price ?? ESTATE.price)}</span></div>
       <div class="phQuote"><strong>A gated house on the Thames</strong>
@@ -973,6 +1002,8 @@ class HouseIndoors {
         if (best) return { text: 'Sit in the sauna', act: 'estateSit', site: this.site, seat: best };
       }
       for (const q of H.seats) if (q.kind === 'lounger' && Math.abs(lx - q.x) < 0.9 && Math.abs(lz - q.z) < 1.3) return { text: 'Sit on the lounger', act: 'estateSit', site: this.site, seat: q };
+      // (v1.7.12) the cinema's recliners: sit and watch (the owner's own episodes on the screen)
+      for (const q of H.seats) if (q.kind === 'cinema' && Math.abs(lx - q.x) < 0.8 && Math.abs(lz - q.z) < 1.3) return { text: 'Sit and watch', act: 'estateSit', site: this.site, seat: q };
     }
     // swimming at the side (or (v1.7.7) wading in the shallow end): up and out on to the deck
     const wading = !me.swimming && this.waterAt(me.x, me.z) != null && rel < -0.6;

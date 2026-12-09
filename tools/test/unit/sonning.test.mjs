@@ -34,9 +34,9 @@ const apart = (A, B) => {   // two convex outlines with a gap between them (sepa
   return false;
 };
 
-test('the plan: twenty-two bays round the gallery, clear of its walls and of each other, the ramp down to its door', () => {
+test('the plan: twenty-six bays round the gallery, clear of its walls and of each other, the ramp down to its door', () => {
   const { E } = world();
-  assert.equal(L.bays.length, 22);
+  assert.equal(L.bays.length, 26);
   const g = L.garage, [tx, tz, tr] = g.turn;
   const F = L.bays.map(([x, z, h]) => footprint(x, z, h));
   L.bays.forEach(([x, z, h], i) => {
@@ -49,7 +49,9 @@ test('the plan: twenty-two bays round the gallery, clear of its walls and of eac
     for (const [cx, cz] of g.cols) assert.ok(apart(F[i], footprint(cx, cz, 0, g.colr + 0.3, g.colr + 0.3)), `bay ${i} clear of the column`);
     assert.ok(E.inHall(x + Math.cos(h) * 5.5, z + Math.sin(h) * 5.5, 1), `bay ${i} faces out into the hall`);
   });
-  for (let i = 0; i < 22; i++) for (let j = i + 1; j < 22; j++) assert.ok(apart(F[i], F[j]), `bays ${i} and ${j} apart`);
+  for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) assert.ok(apart(F[i], F[j]), `bays ${i} and ${j} apart`);
+  // ((v1.7.12) the turntable out of the way in: the floor in from the door clear to the far side)
+  assert.ok(Math.abs(tx - (g.door[0] + g.door[1]) / 2) > 15, 'the turntable clear of the way in');
   const R = L.ramp; assert.equal(R.z1, g.z0, 'the ramp ends at the garage'); assert.ok(R.x0 >= g.door[0] - 0.01 && R.x1 <= g.door[1] + 0.01, 'at its door');
   assert.ok(L.gate.x === L.rect[2], 'the gate is in the fence on the lane');
   for (const r of L.shell) assert.ok(r[0] > L.rect[0] && r[2] < L.rect[2] && r[1] > L.rect[1] && r[3] < L.rect[3], 'the house is inside the fence');
@@ -300,18 +302,22 @@ test('the helipad: level, a little proud of the lawn, and where your own helicop
   const s = E.helipad(); assert.ok(s && Math.abs(s.x - OX - Hp.x) < 1e-6 && s.stand);
 });
 
-test('buying it, and the Dev menu giving it with the seven-car collection staged in the garage', () => {
+test('buying it, and the Dev menu giving it with every bay of the garage filled, a car on the turntable', () => {
   const { G, E, me } = world();
   me.cash = 1000; assert.equal(E.buy(), false); assert.ok(!E.owned);
   me.cash = L.price + 5; assert.equal(E.buy(), true); assert.ok(E.owned); assert.equal(Math.round(me.cash), 5);
   for (const m of Object.keys(MODELS)) if (MODELS[m].pack) PACK.loaded.add(m);   // (as if the car pack were in)
   const w = world(); w.E.grant(true);
-  const cars = w.G.traffic.list.filter(v => /^estate2-/.test(v.id));
-  assert.equal(cars.length, 7, 'the collection');
-  assert.equal(new Set(cars.map(v => v.model)).size, 7, 'seven different cars');
-  assert.equal(new Set(cars.map(v => v.custom.paint)).size, 7, 'each in its own colour');
+  const cars = w.G.traffic.list.filter(v => /^estate3-/.test(v.id));
+  assert.equal(cars.length, L.bays.length + 1, 'a car a bay, and the turntable\'s');
+  assert.ok(new Set(cars.map(v => v.model)).size >= 10, 'the finest cars in the game');
   assert.ok(cars.every(v => v.custom.rimStyle > 0 && v.owner), 'custom wheels, and yours');
-  w.E.grant(true); assert.equal(w.G.traffic.list.filter(v => /^estate2-/.test(v.id)).length, 7, 'given again: still seven');
+  assert.ok(cars.every(v => v.custom.plateText && v.custom.plateStyle > 0), 'private plates');
+  assert.ok(cars.filter(v => v.custom.smoke > 0).length >= cars.length - 2, 'coloured tyre smoke');
+  assert.ok(cars.filter(v => v.custom.finish === 6).length >= 10 && cars.filter(v => v.custom.paint === 0x0fae46).length >= 5, 'candy paint, candy green above all');
+  assert.equal(new Set(cars.map(v => v.custom.plateText)).size, cars.length, 'every plate its own');
+  const turn = cars.find(v => v.turntable); assert.ok(turn && Math.hypot(turn.x - OX - L.garage.turn[0], turn.z - OZ - L.garage.turn[1]) < 1e-6, 'one on the turntable');
+  w.E.grant(true); assert.equal(w.G.traffic.list.filter(v => /^estate3-/.test(v.id)).length, cars.length, 'given again: no more');
   for (const v of cars) { assert.ok(w.E.inGarage(v.x - OX, v.z - OZ)); assert.equal(v.y, L.y0 + L.garage.floor); }
   // none of them overlapping (their footprints, as angled, kept a car's width apart) nor in the lane in from the door
   const corners = v => { const c = Math.cos(v.heading), s = Math.sin(v.heading), hl = v.def?.L / 2 || 2.3, hw = v.def?.W / 2 || 1;
@@ -322,10 +328,9 @@ test('buying it, and the Dev menu giving it with the seven-car collection staged
   }
   for (const v of cars) for (const [cx, cz] of L.garage.cols) assert.ok(apart(corners(v), footprint(cx, cz, 0, L.garage.colr + 0.2, L.garage.colr + 0.2)), v.model + ' clear of the columns');
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) assert.ok(apart(corners(cars[i]), corners(cars[j])), `${cars[i].model} and ${cars[j].model} apart`);
-  // one an older version parked (v1.7.3's bays), untouched since, moves into its bay in the gallery
-  const o = world(); o.E.grant(true);
-  const f40 = o.G.traffic.list.find(v => v.id === 'estate2-1'); f40.x = OX + 61.5; f40.z = OZ + 46.8; f40.heading = -Math.PI / 2;
-  o.E.park(); assert.ok(Math.hypot(f40.x - OX - 63.28, f40.z - OZ - 48) < 1e-6, 'moved into its bay');
+  // the old seven-car collection (v1.7.1-11), still in its bays, makes way for the new one
+  const o = world(); o.G.traffic.add({ id: 'estate2-1', model: 'f40', x: OX + 63.28, y: L.y0 + L.garage.floor, z: OZ + 48, heading: -Math.PI / 2, parked: true });
+  o.E.grant(true); assert.ok(!o.G.traffic.list.some(v => v.id === 'estate2-1'));
   // an old save's ten-car fleet, still in its bays, makes way for the collection
   const x = world(); x.G.traffic.add({ id: 'estate-3', model: 'f40', x: OX + 70, y: L.y0 + L.garage.floor, z: OZ + 33, heading: 0, parked: true });
   x.E.grant(true); assert.ok(!x.G.traffic.list.some(v => v.id === 'estate-3'));
