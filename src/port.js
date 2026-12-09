@@ -5,6 +5,9 @@
 // The containers, the ship and the office are the owner's Meshy AI models, made fit for a phone by
 // tools/coast/port_blender.py (about 600 triangles a container, drawn as three instanced meshes). Every container
 // stack, the office and the fence are solid (tiles.extraFootprints).
+// (v1.7.15) Five of them round the island now (island.js COASTAL_YARDS), each a Port of its own: the same yard, a
+// different take on its layout (LAYOUTS: the maze turned end for end, stacks moved, taken away, put up a level or
+// down, more of them dropped in where there's room), the models loaded once and shared.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -46,17 +49,66 @@ export const BLOCKS = blocks();
 const OFFICE = { u: -40, v: 28.5, turn: 0 };
 const GATE = 7;   // the gate's half width (m), on the inland fence at u = 0
 const CRANES = [-22, 26];
+// the Search & Destroy bomb sites (shipment.js): A in the maze, B in the storage blocks
+export const SITES = { A: [-23, 8], B: [30, -2.6] };
 
 // a hash for the colour of each container
 const hash = n => ((Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0) / 4294967296;
 
+// ---------------------------------------------------------------- (v1.7.15) the layouts
+// 0 is North Bay's as it was. The others: mirrored (u to -u: the maze at the east end), and/or re-stacked from a seed:
+// some stacks a level higher or lower, three taken out, four more dropped in where they leave a lane a man fits down
+// (or sit end to end with a neighbour), clear of the bomb sites, the office, the gate's road and the cranes
+const CL2 = 6.06, CW2 = 2.44;
+const rectOf = ([u, v, a]) => [u - (a ? CW2 : CL2) / 2, u + (a ? CW2 : CL2) / 2, v - (a ? CL2 : CW2) / 2, v + (a ? CL2 : CW2) / 2];
+export function stackFits(c, maze) {
+  const r = rectOf(c);
+  if (r[0] < -55 || r[1] > 12 || r[2] < -17.5 || r[3] > 23) return false;                 // the maze's part of the yard
+  if (r[1] > -6.5 && r[0] < 6.5 && r[3] > 18) return false;                                 // the gate's road in
+  if (r[0] < -33 && r[3] > 20) return false;                                                // the office
+  for (const [su, sv] of Object.values(SITES)) if (Math.hypot(Math.max(r[0] - su, su - r[1], 0), Math.max(r[2] - sv, sv - r[3], 0)) < 3.5) return false;
+  for (const [mu, mv] of [[-52, -20], [-52, 20], [12, -20], [12, 20], [-20, 33]]) if (Math.hypot(Math.max(r[0] - mu, mu - r[1], 0), Math.max(r[2] - mv, mv - r[3], 0)) < 1.5) return false;   // (the floodlight masts)
+  for (const m of maze) {
+    const b = rectOf(m), gu = Math.max(r[0] - b[1], b[0] - r[1]), gv = Math.max(r[2] - b[3], b[2] - r[3]);
+    if (Math.max(gu, gv) < 1.25) return false;                                              // a lane between them, or nothing
+  }
+  return true;
+}
+function rng(seed) { let n = seed >>> 0 || 1; return () => (n = Math.imul(n ^ (n >>> 15), 2246822519) + 0x6d2b79f5 >>> 0, ((n ^ (n >>> 13)) >>> 0) / 4294967296); }
+function restack(seed) {
+  const r = rng(seed), maze = MAZE.map(m => [...m]);
+  for (const m of maze) if (r() < 0.45) m[3] = m[5] === 'cross' ? 1 + Math.floor(r() * 2) : 1 + Math.floor(r() * 3);
+  for (let k = 0; k < 3; k++) { const i = Math.floor(r() * maze.length); if (maze[i][5] !== 'cross') maze.splice(i, 1); }
+  for (let added = 0, tries = 0; added < 4 && tries < 600; tries++) {
+    const c = [Math.round((-50 + r() * 58) * 2) / 2, Math.round((-15.5 + r() * 36) * 2) / 2, r() < 0.5 ? 1 : 0, 1 + Math.floor(r() * 2), 200 + seed % 50 + added];
+    if (stackFits(c, maze)) { maze.push(c); added++; }
+  }
+  return maze;
+}
+function blocksOf(seed) { return seed ? BLOCKS.map(([u, v, a, , k], i) => [u, v, a, 2 + (hash(seed * 31 + i) < 0.5 ? 1 : 0), k]) : BLOCKS; }
+const LAYOUT_DEFS = [{ flip: 1, seed: 0 }, { flip: -1, seed: 0 }, { flip: 1, seed: 7 }, { flip: -1, seed: 19 }, { flip: 1, seed: 33 }];
+export const LAYOUTS = LAYOUT_DEFS.map(({ flip, seed }) => {
+  const f = flip, maze = seed ? restack(seed) : MAZE, blocks = blocksOf(seed);
+  const mir = list => list.map(([u, ...rest]) => [u * f, ...rest]);
+  return { flip: f, maze: mir(maze), blocks: mir(blocks), office: { ...OFFICE, u: OFFICE.u * f }, cranes: CRANES.map(u => u * f), sites: { A: [SITES.A[0] * f, SITES.A[1]], B: [SITES.B[0] * f, SITES.B[1]] } };
+});
+export const layoutOf = site => LAYOUTS[site?.layout || 0];
+// the models, fetched once for every port
+let MODELS = null;
+function models() {
+  if (MODELS) return MODELS;
+  const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+  const get = f => new Promise((ok, no) => L.load('assets/port/' + f, ok, undefined, no));
+  return (MODELS = Promise.all([get('containers.glb'), get('ship.glb'), get('office.glb')]));
+}
+
 export class Port {
-  constructor(G) {
-    this.G = G; this.site = PORT;
-    const s = PORT;
+  constructor(G, site = PORT) {
+    this.G = G; this.site = site; this.L = layoutOf(site);
+    const s = site;
     this.y = s.padY;
     this.rot = Math.atan2(-s.ax[1], s.ax[0]);
-    this.group = new THREE.Group(); this.group.name = 'North Bay Container Port';
+    this.group = new THREE.Group(); this.group.name = s.name;
     this.group.position.set(s.cx, this.y, s.cz); this.group.rotation.y = this.rot; this.group.visible = false;
     G.scene.add(this.group);
     this.loaded = false; this.loading = false; this.boxes = [];
@@ -64,7 +116,7 @@ export class Port {
     if (G.tiles) (G.tiles.extraFootprints ||= []).push(...this.footprints);
   }
   // port frame (u, v) to the world (x, z)
-  toWorld(u, v) { const s = PORT; return [s.cx + s.ax[0] * u - s.ay[0] * v, s.cz + s.ax[1] * u - s.ay[1] * v]; }
+  toWorld(u, v) { const s = this.site; return [s.cx + s.ax[0] * u - s.ay[0] * v, s.cz + s.ax[1] * u - s.ay[1] * v]; }
   quad(u0, u1, v0, v1, top, id, base = -1) {
     const c = [this.toWorld(u0, v0), this.toWorld(u1, v0), this.toWorld(u1, v1), this.toWorld(u0, v1)];
     return { id, pts: new Float32Array(c.flat()), base: this.y + base, top: this.y + top };
@@ -74,7 +126,7 @@ export class Port {
     // a footprint for each maze stack (a cross stack's turned upper boxes get their own)
     // (v1.6.3) a cross stack's turned boxes sit on the one under them: their footprint starts there (base), so the
     // overhang either side is open underneath; it was a wall down to the ground
-    for (const [u, v, alongV, lv, , kind] of MAZE) {
+    for (const [u, v, alongV, lv, , kind] of this.L.maze) {
       const hu = (alongV ? CW : CL) / 2 + 0.05, hv = (alongV ? CL : CW) / 2 + 0.05;   // (v1.6.5: + the stacking's untidiness)
       if (kind === 'cross') out.push(this.quad(u - hu, u + hu, v - hv, v + hv, (lv + 1) * CH, 'port', CH - 0.05));
       else out.push(this.quad(u - hu, u + hu, v - hv, v + hv, lv * CH, 'port'));
@@ -82,14 +134,14 @@ export class Port {
     // (v1.6.3) the storage blocks stack by stack, each its own height (two or three high), widened to meet its
     // neighbours across the hand's-breadth gaps so their tops are one floor. It was one box over each whole block,
     // three high: an invisible wall a container tall on top of every two-high stack
-    for (const [u, v, , lv] of BLOCKS) out.push(this.quad(u - CL / 2 - 0.13, u + CL / 2 + 0.13, v - CW / 2 - 0.07, v + CW / 2 + 0.07, lv * CH, 'port'));
-    const o = OFFICE; out.push(this.quad(o.u - 4.7, o.u + 4.7, o.v - 4.1, o.v + 4.1, 3.2, 'port'));
+    for (const [u, v, , lv] of this.L.blocks) out.push(this.quad(u - CL / 2 - 0.13, u + CL / 2 + 0.13, v - CW / 2 - 0.07, v + CW / 2 + 0.07, lv * CH, 'port'));
+    const o = this.L.office; out.push(this.quad(o.u - 4.7, o.u + 4.7, o.v - 4.1, o.v + 4.1, 3.2, 'port'));
     // the fence: the inland side either side of the gate, and the two ends
-    const W2 = PORT.W / 2, D2 = PORT.D / 2;
+    const W2 = this.site.W / 2, D2 = this.site.D / 2;
     out.push(this.quad(-W2, -GATE, D2 - 0.4, D2, 2.6, 'port'), this.quad(GATE, W2, D2 - 0.4, D2, 2.6, 'port'));
     out.push(this.quad(-W2, -W2 + 0.4, -D2 + 12, D2, 2.6, 'port'), this.quad(W2 - 0.4, W2, -D2 + 12, D2, 2.6, 'port'));
     // the cranes' legs
-    for (const cu of CRANES) for (const su of [-7, 7]) for (const v of [-33, -24]) out.push(this.quad(cu + su - 0.8, cu + su + 0.8, v - 1.4, v + 1.4, 28, 'port'));
+    for (const cu of this.L.cranes) for (const su of [-7, 7]) for (const v of [-33, -24]) out.push(this.quad(cu + su - 0.8, cu + su + 0.8, v - 1.4, v + 1.4, 28, 'port'));
     return out;
   }
 
@@ -97,12 +149,11 @@ export class Port {
   load() {
     if (this.loading) return; this.loading = true;
     this.buildStatic();
-    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
-    const get = f => new Promise((ok, no) => L.load('assets/port/' + f, ok, undefined, no));
-    Promise.all([get('containers.glb'), get('ship.glb'), get('office.glb')]).then(([c, ship, office]) => {
+    models().then(([c, ship, office]) => {
       this.buildContainers(c.scene);
-      this.place(ship.scene, 0, -PORT.D / 2 - 1.6 - 13.9, SEA_Y - 3.2 - this.y, 0, true);
-      this.place(office.scene, OFFICE.u, OFFICE.v, 0.05, OFFICE.turn, true);
+      // (each port its own copy of the ship and the office; the geometry and materials shared)
+      this.place(ship.scene.clone(), 0, -this.site.D / 2 - 1.6 - 13.9, SEA_Y - 3.2 - this.y, this.L.flip < 0 ? Math.PI : 0, true);
+      this.place(office.scene.clone(), this.L.office.u, this.L.office.v, 0.05, this.L.office.turn, true);
       this.loaded = true;
     }).catch(e => console.warn('Port models', e));
   }
@@ -118,8 +169,9 @@ export class Port {
     scene.traverse(o => { if (o.isMesh) kinds.push(o); });
     kinds.sort((a, b) => a.name.localeCompare(b.name));   // blue, red, yellow
     const all = [];
-    for (const [u, v, alongV, lv, seed, kind] of [...MAZE, ...BLOCKS]) for (let l = 0; l < lv; l++) {
+    for (const [u, v, alongV, lv, seed0, kind] of [...this.L.maze, ...this.L.blocks]) for (let l = 0; l < lv; l++) {
       const turn = (kind === 'cross' ? (alongV + l) % 2 : alongV) ? Math.PI / 2 : 0;
+      const seed = seed0 + (this.site.layout ? this.site.id : 0);   // (each port's boxes their own colours; North Bay's as they were)
       const k = Math.floor(hash(seed * 13 + l * 7) * kinds.length);
       // a little untidiness: stacked boxes sit a few cm off true, and some are turned end for end
       const j = hash(seed * 31 + l) - 0.5;
@@ -141,26 +193,27 @@ export class Port {
     this.count = all.length;
   }
   buildStatic() {
-    const g = this.group, W2 = PORT.W / 2, D2 = PORT.D / 2;
+    const P = this.site, g = this.group, W2 = P.W / 2, D2 = P.D / 2;
     // the yard's concrete: slabs, joints, worn lane markings, numbered bays
-    const slab = new THREE.Mesh(new THREE.PlaneGeometry(PORT.W, PORT.D), new THREE.MeshStandardNodeMaterial({ map: yardTexture(), roughness: 0.93, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const slab = new THREE.Mesh(new THREE.PlaneGeometry(P.W, P.D), new THREE.MeshStandardNodeMaterial({ map: yardTexture(P, this.L.flip), roughness: 0.93, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     slab.rotation.x = -Math.PI / 2; slab.position.y = 0.05; slab.receiveShadow = true; g.add(slab);
     const V = new Builder();
     // the quay wall: a concrete face down into the berth, the painted coping, fenders and bollards
     const drop = this.y - (SEA_Y - 10);
-    V.box(0, -drop / 2 + 0.1, -D2 - 0.6, PORT.W, drop + 0.2, 1.2, 0x8e8c86);
-    V.box(0, 0.18, -D2 - 0.55, PORT.W, 0.26, 0.6, 0xe0b62c);
+    V.box(0, -drop / 2 + 0.1, -D2 - 0.6, P.W, drop + 0.2, 1.2, 0x8e8c86);
+    V.box(0, 0.18, -D2 - 0.55, P.W, 0.26, 0.6, 0xe0b62c);
     for (let u = -W2 + 5; u <= W2 - 5; u += 7.5) {
       V.box(u, -2.4, -D2 - 1.45, 1.1, 2.8, 0.55, 0x1b1b1d);
       V.cyl(u + 2.8, 0.45, -D2 + 0.6, 0.28, 0.75, 0x2c2f33);
       V.cyl(u + 2.8, 0.85, -D2 + 0.6, 0.38, 0.12, 0x2c2f33);
     }
     // crane rails
-    for (const v of [-33, -24]) V.box(0, 0.09, v, PORT.W, 0.1, 0.35, 0x4a4b4e);
-    for (const cu of CRANES) crane(V, cu);
+    for (const v of [-33, -24]) V.box(0, 0.09, v, P.W, 0.1, 0.35, 0x4a4b4e);
+    for (const cu of this.L.cranes) crane(V, cu);
     // floodlight masts
     this.lamps = [];
-    for (const [u, v] of [[-52, -20], [-52, 20], [12, -20], [12, 20], [54, -2], [-20, 33]]) {
+    for (const [u0, v] of [[-52, -20], [-52, 20], [12, -20], [12, 20], [54, -2], [-20, 33]]) {
+      const u = u0 * this.L.flip;
       V.cyl(u, 9, v, 0.22, 18, 0x9aa0a6); V.cyl(u, 0.3, v, 0.5, 0.6, 0x8e8c86);
       V.box(u, 18.2, v, 3.4, 0.25, 1.2, 0x3a3d42);
       this.lamps.push([u, 17.9, v]);
@@ -190,7 +243,7 @@ export class Port {
     const fm = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardNodeMaterial({ map: chain, color: 0xc8cccc, roughness: 0.45, metalness: 0.7, alphaTest: 0.45, side: THREE.DoubleSide }));
     parts.forEach(p => p.dispose()); g.add(fm);
     // the gate sign
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(GATE * 2 - 1, 1.5), new THREE.MeshBasicNodeMaterial({ map: signTexture(), side: THREE.DoubleSide }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(GATE * 2 - 1, 1.5), new THREE.MeshBasicNodeMaterial({ map: signTexture(P.name), side: THREE.DoubleSide }));
     sign.position.set(0, 4.35, D2 + 0.45); g.add(sign);
     // the floodlights' faces: lit at night
     this.lampMat = new THREE.MeshStandardNodeMaterial({ color: 0x2b2d30, emissive: 0xfff1d0, emissiveIntensity: 0, roughness: 0.4 });
@@ -200,7 +253,7 @@ export class Port {
 
   // ---------------------------------------------------------------- per frame
   update(cam) {
-    const d = Math.hypot(cam.x - PORT.cx, cam.z - PORT.cz);
+    const d = Math.hypot(cam.x - this.site.cx, cam.z - this.site.cz);
     if (d < SHOW + 200 && !this.loading) this.load();
     this.group.visible = d < SHOW;
     if (!this.group.visible) return;
@@ -275,8 +328,8 @@ function crane(V, cu) {
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 // the yard: 10 cm a pixel; u along the canvas, v down it (inland at the bottom, the quay edge at the top)
-function yardTexture() {
-  const S = 9, W = Math.round(PORT.W * S), H = Math.round(PORT.D * S), [c, x] = canvas(W, H);
+function yardTexture(P, flip = 1) {
+  const S = 9, W = Math.round(P.W * S), H = Math.round(P.D * S), [c, x] = canvas(W, H);
   x.fillStyle = '#9b9890'; x.fillRect(0, 0, W, H);
   let n = 1; const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 9000; i++) { const g = 120 + rnd() * 50 | 0; x.fillStyle = `rgba(${g},${g - 2},${g - 6},${0.05 + rnd() * 0.08})`; const r = 1 + rnd() * 9; x.fillRect(rnd() * W, rnd() * H, r, r * (0.4 + rnd())); }
@@ -284,12 +337,12 @@ function yardTexture() {
   x.strokeStyle = 'rgba(60,58,54,.55)'; x.lineWidth = 1.5;
   for (let u = 0; u < W; u += 6 * S) { x.beginPath(); x.moveTo(u, 0); x.lineTo(u, H); x.stroke(); }
   for (let v = 0; v < H; v += 6 * S) { x.beginPath(); x.moveTo(0, v); x.lineTo(W, v); x.stroke(); }
-  const U = u => (u + PORT.W / 2) * S, Vv = v => (v + PORT.D / 2) * S;
+  const U = u => (u * flip + P.W / 2) * S, Vv = v => (v + P.D / 2) * S;
   // the quay edge's yellow safety line, the crane lane, the haul road in from the gate
   x.globalAlpha = 0.85; x.fillStyle = '#e2b52a'; x.fillRect(0, Vv(-35.2), W, 0.25 * S);
   x.fillStyle = '#f2efe6';
   for (const v of [-35.8 + 14, -20.5]) for (let u = 0; u < W; u += 4 * S) x.fillRect(u, Vv(v), 2.2 * S, 0.18 * S);
-  for (let v = 20.5; v < PORT.D / 2; v += 3.5) { x.fillRect(U(-0.1), Vv(v), 0.2 * S, 1.8 * S); }
+  for (let v = 20.5; v < P.D / 2; v += 3.5) { x.fillRect(U(-0.1), Vv(v), 0.2 * S, 1.8 * S); }
   // bay numbers in the blocks' aisles
   x.font = `bold ${2.2 * S}px GCSans,system-ui, sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(242,239,230,.75)';
   ['A1', 'A2', 'B1', 'B2'].forEach((t, i) => x.fillText(t, U(i < 2 ? 28 : 47), Vv(i % 2 ? 2.6 : -1.2)));
@@ -297,11 +350,11 @@ function yardTexture() {
   x.globalAlpha = 1;
   return tex(c);
 }
-function signTexture() {
+function signTexture(name) {
   const [c, x] = canvas(1024, 120);
   x.fillStyle = '#17324a'; x.fillRect(0, 0, 1024, 120);
   x.fillStyle = '#f0c040'; x.fillRect(0, 104, 1024, 16);
   x.fillStyle = '#ffffff'; x.font = 'bold 54px GCSans,system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText('NORTH BAY CONTAINER PORT', 512, 54, 980);
+  x.fillText(String(name || 'Container Port').toUpperCase(), 512, 54, 980);
   return tex(c);
 }

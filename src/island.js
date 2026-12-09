@@ -97,7 +97,33 @@ export const COASTAL_YARDS = [
     id: 951, kind: 'docks', name: 'North Bay Container Port', district: 'North Bay',
     street: 'Quayside Road', biome: 'sandy',
     cx: 3120, cz: -6214, W: 112, D: 72,
-    ax: [1, 0], ay: [0, -1], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9511,
+    ax: [1, 0], ay: [0, -1], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9511, layout: 0,
+  },
+  // (v1.7.15) four more round the island, each on a beach with the sea in front and no cliff behind
+  // (tools/world/place_yards.mjs), each with its own take on the yard's layout (port.js LAYOUTS)
+  {
+    id: 952, kind: 'docks', name: 'Eastmere Container Terminal', district: 'Eastmere',
+    street: 'Terminal Road', biome: 'sandy',
+    cx: 11681, cz: 5928, W: 112, D: 72,
+    ax: [-0.3593, 0.9332], ay: [0.9332, 0.3593], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9522, layout: 1,
+  },
+  {
+    id: 953, kind: 'docks', name: 'South Bay Freight Docks', district: 'South Bay',
+    street: 'Dock Lane', biome: 'sandy',
+    cx: 268, cz: 5983, W: 112, D: 72,
+    ax: [-0.7071, 0.7071], ay: [0.7071, 0.7071], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9533, layout: 2,
+  },
+  {
+    id: 954, kind: 'docks', name: 'Westhaven Container Port', district: 'Westhaven',
+    street: 'Harbour Way', biome: 'sandy',
+    cx: -11788, cz: 2573, W: 112, D: 72,
+    ax: [-1, 0], ay: [0, 1], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9544, layout: 3,
+  },
+  {
+    id: 955, kind: 'docks', name: 'Kestrel Point Docks', district: 'Kestrel Point',
+    street: 'Wharf Road', biome: 'sandy',
+    cx: -11040, cz: -4897, W: 112, D: 72,
+    ax: [0.4577, -0.8891], ay: [-0.8891, -0.4577], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9555, layout: 4,
   },
 ];
 // every site that levels the ground: the resorts' pads and the harbours' quays

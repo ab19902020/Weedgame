@@ -24,7 +24,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { PORT } from './port.js';
+import { PORT, layoutOf } from './port.js';
 import { ShipStreaks, STREAKS } from './shipStreaks.js';
 import { ShipAI } from './shipAI.js';
 
@@ -53,7 +53,6 @@ const DEATH_CLIP = { death: { go: 1.0, end: 2.9 }, death_back: { go: 1.15, end: 
 const CLIP_SPEED = { walk: 1.25, run: 3.7, crouch_walk: 0.42 };
 const SEE = 72, FOV = Math.cos(1.15), HEAR_SHOT = 32, HEAR_STEP = 6;
 const DMG = 26, HEAD = 2.3, RPM = 760;
-const SITES = { A: [-23, 8], B: [30, -2.6] };
 const PLANT = 4, DEFUSE = 6, FUSE = 35;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -79,8 +78,8 @@ function restQuat(ax, yaw) {
 
 // ---------------------------------------------------------------- the yard as a grid (the port's own u, v frame)
 export class YardGrid {
-  constructor(footprints, toUV) {
-    const W2 = PORT.W / 2, D2 = PORT.D / 2;
+  constructor(footprints, toUV, site = PORT) {
+    const W2 = site.W / 2, D2 = site.D / 2;
     this.u0 = -W2 + 0.5; this.u1 = W2 - 0.5; this.v0 = -D2 + 3; this.v1 = D2 - 0.6;
     this.nu = Math.ceil((this.u1 - this.u0) / CELL); this.nv = Math.ceil((this.v1 - this.v0) / CELL);
     const N = this.nu * this.nv;
@@ -90,7 +89,7 @@ export class YardGrid {
     for (const f of footprints) {
       const P = f.pts; let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
       for (let k = 0; k < 4; k++) { const [u, v] = toUV(P[k * 2], P[k * 2 + 1]); a = Math.min(a, u); b = Math.max(b, u); c = Math.min(c, v); d = Math.max(d, v); }
-      const h = f.top - PORT.padY; this.boxes.push([a, b, c, d, h]);
+      const h = f.top - site.padY; this.boxes.push([a, b, c, d, h]);
       this.fill(a - AGENT, b + AGENT, c - AGENT, d + AGENT, (i) => { this.block[i] = 1; });
       this.fill(a, b, c, d, (i) => { this.top[i] = Math.max(this.top[i], h); });
     }
@@ -184,23 +183,39 @@ export class Shipment {
     this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     this.opts = { mode: 'tdm', team: 0, skill: 'regular' };
     this.terminal = null;
+    this.site = PORT; this.grids = {};   // (v1.7.15: the yard you're playing at, or the nearest: five of them now, port.js)
     this.streaks = new ShipStreaks(this);   // (v1.5.7) the killstreaks you fly (shipStreaks.js)
   }
   // port frame <-> the world
-  toWorld(u, v) { const s = PORT; return [s.cx + s.ax[0] * u - s.ay[0] * v, s.cz + s.ax[1] * u - s.ay[1] * v]; }
-  toUV(x, z) { const s = PORT, dx = x - s.cx, dz = z - s.cz; return [dx * s.ax[0] + dz * s.ax[1], -(dx * s.ay[0] + dz * s.ay[1])]; }
+  toWorld(u, v) { const s = this.site; return [s.cx + s.ax[0] * u - s.ay[0] * v, s.cz + s.ax[1] * u - s.ay[1] * v]; }
+  toUV(x, z) { const s = this.site, dx = x - s.cx, dz = z - s.cz; return [dx * s.ax[0] + dz * s.ax[1], -(dx * s.ay[0] + dz * s.ay[1])]; }
+  // (v1.7.15) the layout of the yard you're at: where the bomb sites are, which end the maze is
+  get L() { return layoutOf(this.site); }
+  get SITES() { return this.L.sites; }
+  portOf(site) { return (this.G.ports || [this.G.port]).find(p => p?.site === site) || null; }
+  // the nearest yard to (x, z) (not while a match is on)
+  nearestSite(x, z) {
+    let best = this.site, bd = 1e18;
+    for (const p of this.G.ports || [this.G.port]) { if (!p) continue; const d = (p.site.cx - x) ** 2 + (p.site.cz - z) ** 2; if (d < bd) { bd = d; best = p.site; } }
+    return best;
+  }
+  useSite(site) { if (this.active || site === this.site) return; this.site = site; this.grid = null; this.spawnPts = null; }
   gridReady() {
-    if (!this.grid) { const fp = this.G.port?.footprints; if (!fp) return null; this.grid = new YardGrid(fp, (x, z) => this.toUV(x, z)); }
+    if (!this.grid) {
+      const fp = this.portOf(this.site)?.footprints; if (!fp) return null;
+      this.grid = this.grids[this.site.id] ||= new YardGrid(fp, (x, z) => this.toUV(x, z), this.site);
+    }
     return this.grid;
   }
   // ---------------------------------------------------------------- the terminal by the gate (interiors.js asks)
-  termPos() { return this.toWorld(10.5, PORT.D / 2 + 2.6); }   // (outside the fence, beside the gate)
+  termPos() { return this.toWorld(10.5, this.site.D / 2 + 2.6); }   // (outside the fence, beside the gate)
   promptFor(me) {
     if (me.vehicle) return null;
     if (this.active) {
       const P = this.plantPrompt(me); if (P) return P;
       return null;
     }
+    this.useSite(this.nearestSite(me.x, me.z));
     const [x, z] = this.termPos();
     if (Math.hypot(me.x - x, me.z - z) < 2.4) return { text: 'SHIPMENT · 4v4 mini-game', act: 'shipment' };
     return null;
@@ -212,7 +227,9 @@ export class Shipment {
   }
   // the marker: a lit ring on the ground and a sign over it (built when the port's near)
   updateTerminal() {
-    const G = this.G, [x, z] = this.termPos(), c = G.camera.position, near = Math.hypot(c.x - x, c.z - z) < 300;
+    const G = this.G, c0 = G.camera.position;
+    this.useSite(this.nearestSite(c0.x, c0.z));
+    const [x, z] = this.termPos(), c = c0, near = Math.hypot(c.x - x, c.z - z) < 300;
     if (!near && !this.terminal) return;
     if (!this.terminal) {
       const g = new THREE.Group();
@@ -227,11 +244,11 @@ export class Shipment {
       sign.position.y = 2.6; g.add(sign);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x30353a, roughness: 0.6, metalness: 0.5 }));
       post.position.y = 1.1; g.add(post);
-      g.position.set(x, PORT.padY, z); this.terminal = { g, ring, sign };
+      g.position.set(x, this.site.padY, z); this.terminal = { g, ring, sign };
       G.scene.add(g);
     }
     const T = this.terminal; T.g.visible = near && !this.active;
-    if (T.g.visible) { T.g.position.y = (G.tiles.ground(x, z) ?? PORT.padY); T.ring.material.opacity = 0.5 + 0.3 * Math.sin((G.time || 0) * 3); T.sign.lookAt(c.x, T.sign.getWorldPosition(_v).y, c.z); }
+    if (T.g.visible) { T.g.position.x = x; T.g.position.z = z; T.g.position.y = (G.tiles.ground(x, z) ?? this.site.padY); T.ring.material.opacity = 0.5 + 0.3 * Math.sin((G.time || 0) * 3); T.sign.lookAt(c.x, T.sign.getWorldPosition(_v).y, c.z); }
   }
   // ---------------------------------------------------------------- the menu
   css() {
@@ -281,9 +298,9 @@ export class Shipment {
     this.css(); if (document.getElementById('shipMenu')) return;
     const G = this.G, o = this.opts, el = document.createElement('div'); el.id = 'shipMenu'; el.dataset.pad = 'menu';   // (v1.6.4: the controller drives it: controller.js panel)
     const opt = (group, key, label, sub) => `<button data-g="${group}" data-k="${key}" class="${String(o[group]) === String(key) ? 'on' : ''}">${label}<small>${sub}</small></button>`;
-    el.innerHTML = `<div class="box"><h1>SHIPMENT<small>NORTH BAY CONTAINER PORT · 4v4</small></h1>
+    el.innerHTML = `<div class="box"><h1>SHIPMENT<small>${String(this.site.name).toUpperCase()} · 4v4</small></h1>
       <h2>Mode</h2><div class="row">${Object.entries(MODES).map(([k, m]) => opt('mode', k, m.name, m.blurb)).join('')}</div>
-      <h2>Your squad</h2><div class="row">${TEAMS.map((t, i) => opt('team', i, `<span style="color:${t.color}">■</span> ${t.name}`, i ? 'East end · the storage blocks' : 'West end · the maze')).join('')}</div>
+      <h2>Your squad</h2><div class="row">${TEAMS.map((t, i) => opt('team', i, `<span style="color:${t.color}">■</span> ${t.name}`, i ? 'The storage blocks end' : 'The maze end')).join('')}</div>
       <h2>The other players</h2><div class="row">${Object.entries(SKILL).map(([k, s]) => opt('skill', k, s.name, k === 'recruit' ? 'Slow to react, poor shots' : k === 'regular' ? 'A fair fight' : 'Quick and deadly')).join('')}</div>
       <div class="go"><button class="leave">BACK</button><button class="start">DEPLOY</button></div></div>`;
     el.addEventListener('click', e => {
@@ -351,7 +368,7 @@ export class Shipment {
     this.active = true; this.state = 'live'; this.t = 0; this.score = [0, 0]; this.round = 0; this.rounds = [0, 0];
     this.attack = 0;      // (S&D: which team attacks)
     this.know = [null, null]; this.feed = []; this.pops = []; this.tags = []; this.firstBlood = false; this.bomb = null; this.uav = [0, 0]; this.strikes = [];
-    this.gy = G.tiles.ground(PORT.cx, PORT.cz) ?? PORT.padY;
+    this.gy = G.tiles.ground(this.site.cx, this.site.cz) ?? this.site.padY;
     // the squads: you and three, four against
     const names = CALLSIGNS.slice().sort(() => Math.random() - 0.5);
     this.me = { id: 'me', name: me.short || 'Cal', team: o.team, player: true, kills: 0, deaths: 0, score: 0, streak: 0, alive: true };
@@ -391,7 +408,7 @@ export class Shipment {
     G.falls?.reset?.(); B.actor[B.active].down = 0;
     if (S) { G.combat.s[B.active].mag = S.mag; B.cam.foot = S.foot; G.combat.select(S.weapon); }
     me.hp = 100;
-    const [x, z] = this.toWorld(10, PORT.D / 2 + 4);
+    const [x, z] = this.toWorld(10, this.site.D / 2 + 4);
     me.x = x; me.z = z; me.y = G.tiles.ground(x, z) ?? me.y; me.heading = Math.PI / 2;
     if (!silent) G.hud?.toast?.('Back out of Shipment', 3);
   }
@@ -413,7 +430,7 @@ export class Shipment {
       // the squads' own ends: west (the maze) and east (the storage blocks); S&D: attackers at the gate, defenders at the quay
       let u, v;
       if (sd) { const att = team === this.attack; u = (Math.random() - 0.5) * 22 + 2; v = att ? 30 : -27; }
-      else { u = team === 0 ? -51 + Math.random() * 4 : 50 + Math.random() * 4; v = (Math.random() - 0.5) * 44; }
+      else { u = (team === 0 ? -51 + Math.random() * 4 : 50 + Math.random() * 4) * this.L.flip; v = (Math.random() - 0.5) * 44; }
       return g.nearestFree(u, v);
     }
     const E = this.enemiesOf(team), F = this.friendsOf(team);
@@ -481,7 +498,7 @@ export class Shipment {
     if (this.mode !== MODES.snd || this.state !== 'live' || !this.me.alive || this.plantJob) return null;
     const [u, v] = this.toUV(me.x, me.z);
     if (this.me.team === this.attack && !this.bomb) {
-      for (const [k, [su, sv]] of Object.entries(SITES)) if (Math.hypot(u - su, v - sv) < 3) return { text: `Plant the bomb at ${k}`, act: 'snd-plant', site: k };
+      for (const [k, [su, sv]] of Object.entries(this.SITES)) if (Math.hypot(u - su, v - sv) < 3) return { text: `Plant the bomb at ${k}`, act: 'snd-plant', site: k };
     } else if (this.me.team !== this.attack && this.bomb && !this.bomb.defused) {
       if (Math.hypot(u - this.bomb.u, v - this.bomb.v) < 2.2) return { text: 'Defuse the bomb', act: 'snd-defuse' };
     }
@@ -489,7 +506,7 @@ export class Shipment {
   }
   startPlant(plant) {
     const me = this.G.brothers.me, [u, v] = this.toUV(me.x, me.z);
-    let site = null; if (plant) for (const [k, [su, sv]] of Object.entries(SITES)) if (Math.hypot(u - su, v - sv) < 3) site = k;
+    let site = null; if (plant) for (const [k, [su, sv]] of Object.entries(this.SITES)) if (Math.hypot(u - su, v - sv) < 3) site = k;
     this.plantJob = { plant, t: 0, u, v, site };
   }
   updatePlantJob(dt) {
@@ -875,7 +892,7 @@ export class Shipment {
   pose(b) {
     const [x, z] = this.toWorld(b.u, b.v); b.x = x; b.z = z;
     // (the soldier's model faces +Z; heading is the port frame's u, v direction, turned into the world's)
-    const [wx, wz] = [PORT.ax[0] * Math.cos(b.heading) - PORT.ay[0] * Math.sin(b.heading), PORT.ax[1] * Math.cos(b.heading) - PORT.ay[1] * Math.sin(b.heading)];
+    const P = this.site, [wx, wz] = [P.ax[0] * Math.cos(b.heading) - P.ay[0] * Math.sin(b.heading), P.ax[1] * Math.cos(b.heading) - P.ay[1] * Math.sin(b.heading)];
     const R = b.body.root; R.position.set(x, this.gy, z); R.rotation.set(0, Math.atan2(wx, wz), 0);
     b.y = this.gy - (b.crouch ? 0.42 : 0);   // (the aim point for the player's lock-on: combat.js aims at y + 1.25)
   }
@@ -1053,7 +1070,7 @@ export class Shipment {
     c.fillStyle = '#2a3036'; c.fillRect(g.u0, g.v0, g.u1 - g.u0, g.v1 - g.v0);
     c.fillStyle = '#123'; c.fillRect(g.u0 - 10, g.v0 - 14, g.u1 - g.u0 + 20, 11);   // (the water)
     for (const [a, b, cc, d, h] of g.boxes) { c.fillStyle = h > 6 ? '#6b7178' : h > 3 ? '#8d939a' : '#a9afb5'; c.fillRect(a, cc, b - a, d - cc); }
-    if (this.mode === MODES.snd) for (const [k, [su, sv]] of Object.entries(SITES)) {
+    if (this.mode === MODES.snd) for (const [k, [su, sv]] of Object.entries(this.SITES)) {
       c.fillStyle = 'rgba(255,176,32,.25)'; c.beginPath(); c.arc(su, sv, 3, 0, 7); c.fill();
       c.save(); c.translate(su, sv); c.rotate(ang + Math.PI / 2); c.fillStyle = '#ffb020'; c.font = 'bold 4px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(k, 0, 0); c.restore();
     }
@@ -1078,4 +1095,4 @@ export class Shipment {
   enemies() { return this.bots.filter(b => !b.dead && b.team !== this.me.team); }
 }
 // (v1.5.9) the soldiers' minds: cover, suppression, squad roles, senses (shipAI.js)
-Object.assign(Shipment.prototype, ShipAI, { SITES, PLANT, DEFUSE });
+Object.assign(Shipment.prototype, ShipAI, { PLANT, DEFUSE });
