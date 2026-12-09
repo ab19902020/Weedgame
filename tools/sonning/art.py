@@ -138,14 +138,13 @@ def weave(name, base, var=.14):
     save(img, name)
 
 
-def slats(name, lo, hi, n=16):
+def slats(name, lo, hi, n=16, gap=.86):
     y, x = np.mgrid[0:N, 0:N] / N
     g = noise(scale=3, octaves=4, aniso=(1.0, .08))
     a = .6 * g + .4 * noise(scale=60, octaves=2, aniso=(1.0, .05))
     a = (a - a.min()) / (a.max() - a.min())
     img = tint(a, lo, hi)
-    gap = ((x * n) % 1) > .86
-    img[gap] = (.05, .04, .035)
+    if gap < 1: img[((x * n) % 1) > gap] = (.05, .04, .035)
     save(img, name)
 
 
@@ -225,4 +224,81 @@ weave('linen.jpg', (226, 220, 206), .08)
 slats('cedar.jpg', (96, 62, 40), (166, 118, 80), n=10)
 zinc('zinc.jpg')
 plain('soil.jpg', (62, 48, 36), .25, 60)
+# (v1.7.7) the car gallery under the lawn (model.py garage()), after the user's reference: a pale polished floor, pale
+# board-formed concrete, pale oak for the slats and baffles, an aluminium tread plate for the turntable, and original
+# pop-art panels of a car for the lounge's wall
+def epoxy(name):
+    """A pale grey polished resin floor: soft clouding, a faint sparkle of aggregate, no joints (it's poured)."""
+    g = noise(scale=4, octaves=4, seed=91) * .05 + noise(scale=48, octaves=2, seed=92) * .025
+    img = np.array((206, 207, 206), float)[None, None] / 255 * (.95 + g[..., None])
+    sp = rng.random((N, N)) > .9975
+    img[sp] = img[sp] * .82
+    save(img, name)
+
+
+def formwork(name):
+    """Pale board-formed concrete: one 2.4 x 1.2 m panel, its boards' faint grain across it, darker joints round it
+    and four tie holes."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    g = noise(scale=5, octaves=5, seed=93) * .09 + noise(scale=30, octaves=2, aniso=(.12, 1.0), seed=94) * .045
+    board = (np.floor(y * 6) % 2) * .015
+    img = np.array((198, 198, 194), float)[None, None] / 255 * (.93 + g[..., None] + board[..., None])
+    j = (x < .004) | (x > .996) | (y < .008) | (y > .992)
+    img[j] = img[j] * .72
+    for tx in (.125, .375, .625, .875):
+        for ty in (.25, .75):
+            d = np.hypot((x - tx) * 2, y - ty)
+            img[d < .018] = img[d < .018] * .55
+    save(img, name)
+
+
+def tread(name):
+    """Aluminium tread plate: brushed metal with raised diamonds in a herringbone, each catching the light on one
+    side and dark on the other."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    base = .62 + noise(scale=60, octaves=2, aniso=(1.0, .04), seed=95) * .06
+    img = np.repeat(base[..., None], 3, 2) * np.array((1.0, 1.01, 1.03))
+    n = 12
+    u, v = (x * n) % 1, (y * n) % 1
+    par = (np.floor(x * n) + np.floor(y * n)) % 2
+    for flip in (0, 1):
+        m = par == flip
+        a = (u - .5) * .9 + (v - .5) * (.9 if flip else -.9)
+        b = (u - .5) * (.9 if flip else -.9) * -1 + (v - .5) * .9
+        bar = (np.abs(a) < .32) & (np.abs(b) < .07)
+        hi = bar & (b > 0) & m; lo = bar & (b <= 0) & m
+        img[hi] = np.minimum(1, img[hi] * 1.32); img[lo] = img[lo] * .62
+    save(img, name)
+
+
+def popart(name, seed):
+    """An original four-up pop-art panel: one low sports car's silhouette, in four loud colourways."""
+    from PIL import ImageDraw
+    r = np.random.default_rng(seed)
+    pals = [((255, 214, 0), (230, 30, 90)), ((0, 190, 230), (255, 120, 0)), ((150, 60, 220), (90, 240, 120)), ((255, 70, 50), (40, 60, 210)),
+            ((250, 250, 245), (20, 20, 24)), ((255, 140, 200), (0, 140, 120))]
+    order = r.permutation(len(pals))[:4]
+    im = Image.new('RGB', (N, N)); d = ImageDraw.Draw(im)
+    car = [(.05, .66), (.07, .55), (.2, .5), (.33, .36), (.6, .34), (.76, .47), (.93, .51), (.96, .62), (.95, .68), (.05, .68)]
+    win = [(.36, .45), (.43, .385), (.58, .375), (.68, .46)]
+    for k, pi_ in enumerate(order):
+        bg, fg = pals[pi_]; ox, oy = (k % 2) * N // 2, (k // 2) * N // 2; w = N // 2
+        d.rectangle([ox, oy, ox + w, oy + w], fill=bg)
+        for i in range(0, w, 9):                                       # halftone dots behind the car
+            for j in range(0, w, 9):
+                rr = 1.4 + 1.6 * (j / w)
+                d.ellipse([ox + i - rr, oy + j - rr, ox + i + rr, oy + j + rr], fill=tuple(int(c * .82) for c in bg))
+        P = [(ox + px * w, oy + py * w) for px, py in car]; d.polygon(P, fill=fg)
+        d.polygon([(ox + px * w, oy + py * w) for px, py in win], fill=bg)
+        for cx in (.25, .76):
+            d.ellipse([ox + (cx - .085) * w, oy + .58 * w, ox + (cx + .085) * w, oy + .75 * w], fill=(18, 18, 20))
+            d.ellipse([ox + (cx - .04) * w, oy + .625 * w, ox + (cx + .04) * w, oy + .705 * w], fill=bg)
+    im.save(OUT / name, quality=92)
+
+
+epoxy('epoxy.jpg')
+formwork('formwork.jpg')
+tread('tread.jpg')
+slats('timber.jpg', (170, 126, 82), (222, 180, 128), n=1, gap=1)
+for i in range(3): popart(f'gart{i}.jpg', 300 + i)
 print('textures in', OUT)

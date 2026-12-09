@@ -71,5 +71,14 @@ SPEC = {
     'stars':    ((1, .95, .85), 0, .5, (1, .95, .85), 12, None, None),
     'sign':     ((1, .9, .7), 0, .5, (1, .85, .6), 4, None, None),
 }
+# (v1.7.7) the car gallery under the lawn
+SPEC.update({
+    'epoxy':    ((1, 1, 1), 0, .12, None, 0, 'epoxy.jpg', (3, 3)),            # the pale poured floor
+    'formwork': ((1, 1, 1), 0, .75, None, 0, 'formwork.jpg', (2.4, 1.2)),     # pale board-formed concrete
+    'timber':   ((1, 1, 1), 0, .55, None, 0, 'timber.jpg', (.6, 2.4)),        # pale oak: the slats and baffles
+    'tread':    ((1, 1, 1), .8, .35, None, 0, 'tread.jpg', (1.2, 1.2)),       # the turntable's plate
+    'skylight': ((1, .97, .92), 0, .5, (1, .96, .9), 5, None, None),          # the oculi's lit tops
+})
+for i in range(3): SPEC[f'gart{i}'] = ((1, 1, 1), 0, .6, None, 0, f'gart{i}.jpg', None)
 for i in range(4): SPEC[f'art{i}'] = ((1, 1, 1), 0, .7, None, 0, f'art{i}.jpg', None)
 TRANSPARENT = {'glass': .25, 'water': .72, 'spray': .45}

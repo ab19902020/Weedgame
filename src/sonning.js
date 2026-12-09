@@ -26,7 +26,8 @@ import { MODELS, PACK } from './vehicles.js';
 export const ESTATE = { name: 'Sonning House', x: -3105, z: -4990, gateX: -3105 + 146, gateZ: -4990, price: 8750000 };
 const OX = ESTATE.x, OZ = ESTATE.z;
 // (v1.7.1) the garage's collection: seven cars staged as a showroom (v1.7.3: six square in the painted bays, the hero
-// car on the turntable, turning), each in its own custom spray and wheels (carCustom.js
+// car on the turntable, turning; v1.7.7: the garage a gallery now, its bays round the hall: layout.py BAYS), each in its
+// own custom spray and wheels (carCustom.js
 // ids: finish 1 metallic, 2 pearlescent, 5 chrome, 6 candy, 13 satin metallic; rimStyle, wheel paint, tint, neon).
 // [model, local x, z, heading, custom]
 const SPRAY = (paint, finish, rimStyle, wheel, o = {}) => ({ paint, secondary: 0x121316, twoTone: 0, finish, pearl: o.pearl ?? 0xffd24c, wheel, rimStyle,
@@ -35,19 +36,21 @@ const H = Math.PI / 2;
 const FLEET = [
   // the turntable: the orange supercar in its own orange, pearled gold, on black-chrome forged wheels
   ['orange_super', 70.0, 40.0, H + 0.6, SPRAY(0xd84d09, 2, 4, 24, { pearl: 0xffd24c, tint: 2, neon: 0 }), 'turn'],
-  // (v1.7.3) the rest square in the painted bays, nose out to the aisle (they stood angled across the bay lines in a
-  // herringbone, and looked dumped there): four along the back wall either side of the turntable's stage, two by the door
-  ['f40', 61.5, 46.8, -H, SPRAY(0xc0101c, 6, 18, 3, { tint: 1 })],                                         // candy red, gold turbofans
-  ['lambo', 64.9, 46.8, -H, SPRAY(0x16b84a, 6, 13, 33, { tint: 2 })],                                      // candy green, candy-green chrome
-  ['audir8', 75.1, 46.8, -H, SPRAY(0xf2efe6, 2, 23, 24, { pearl: 0x7ac8ff, tint: 2, lip: 5 })],            // pearl white, ice-blue pearl
-  ['hyperw16', 78.5, 46.8, -H, SPRAY(0x1a46c8, 1, 17, 20, { tint: 2, lip: 1 })],                           // metallic blue, polished mesh
-  ['porsche911', 64.9, 33.0, H, SPRAY(0xd49a8e, 5, 22, 26, { tint: 1 })],                                  // rose chrome, machined black
-  ['lux_tourer', 75.1, 33.0, H, SPRAY(0x4a148c, 13, 15, 34, { tint: 2 })],                                 // satin purple, gold chrome
+  // the rest square in their bays, nose out to the hall: four along the south wall either side of the turntable's
+  // stage (under the house's name), two round the east end (bays 9, 10, 12, 13, 18 and 20)
+  ['f40', 63.28, 48.0, -H, SPRAY(0xc0101c, 6, 18, 3, { tint: 1 })],                                        // candy red, gold turbofans
+  ['lambo', 66.64, 48.0, -H, SPRAY(0x16b84a, 6, 13, 33, { tint: 2 })],                                     // candy green, candy-green chrome
+  ['audir8', 73.36, 48.0, -H, SPRAY(0xf2efe6, 2, 23, 24, { pearl: 0x7ac8ff, tint: 2, lip: 5 })],           // pearl white, ice-blue pearl
+  ['hyperw16', 76.72, 48.0, -H, SPRAY(0x1a46c8, 1, 17, 20, { tint: 2, lip: 1 })],                          // metallic blue, polished mesh
+  ['porsche911', 95.93, 36.0, 2.618, SPRAY(0xd49a8e, 5, 22, 26, { tint: 1 })],                             // rose chrome, machined black
+  ['lux_tourer', 95.93, 44.0, 3.6652, SPRAY(0x4a148c, 13, 15, 34, { tint: 2 })],                           // satin purple, gold chrome
 ];
-// (where v1.7.1 and v1.7.2 stood them, by FLEET index: a car still there, untouched, moves into its bay)
-const OLD_SPOTS = [null, [61.8, 46.3], [66.4, 46.3], [73.6, 46.3], [78.2, 46.3], [62.4, 33.4], [77.6, 33.4]];
+// (where older versions stood them, by FLEET index (v1.7.1-2, then v1.7.3-6): a car still there, untouched, moves into
+// its bay)
+const OLD_SPOTS = [null, [[61.8, 46.3], [61.5, 46.8]], [[66.4, 46.3], [64.9, 46.8]], [[73.6, 46.3], [75.1, 46.8]], [[78.2, 46.3], [78.5, 46.8]],
+  [[62.4, 33.4], [64.9, 33.0]], [[77.6, 33.4], [75.1, 33.0]]];
 // lit from within: these glow at night (and a little by day)
-const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign']);
+const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 'screen', 'stars', 'sign', 'skylight']);
 // (v1.7.3) the house was modelled surface on surface: the cove lights on the plaster, the rugs on the carpet, the pool's
 // lights in its wall, a cabinet's panel on another's, all in the same plane, and they flickered through each other as
 // you moved. Drawn in layers instead, the room's own surfaces at the back, then the furniture, then what's on it, then
@@ -55,8 +58,8 @@ const GLOW = new Set(['lamp', 'glow', 'cove', 'poolglow', 'padlight', 'fire', 's
 const TIER = (() => {
   const t = new Map(), set = (n, k) => { for (const m of n.split(' ')) t.set(m, k); };
   set('walnut steel bronze nero charcoal cream white leather cedar brass mirror terracotta soil bark', 1);
-  set('black velvet blush greige linen paintY baypaint redpaint leaf leaf2 leaf3 olivel blossom', 2);
-  set('lamp glow cove poolglow padlight fire screen stars sign art0 art1 art2 art3', 3);
+  set('black velvet blush greige linen paintY baypaint redpaint leaf leaf2 leaf3 olivel blossom paint tread', 2);
+  set('lamp glow cove poolglow padlight fire screen stars sign art0 art1 art2 art3 gart0 gart1 gart2 skylight', 3);
   return t;
 })();
 // (v1.7.0) the leaf cards' tints (halved, as tiles.js's: vegetation.js doubles them): lime, oak, sunlit, yew and cedar,
@@ -138,10 +141,29 @@ export class Estate {
     const R = L.ramp; for (const x of [R.x0, R.x1]) W.push({ ax: x, az: R.z0 + 1.2, bx: x, bz: R.z1, h: 1.1, T: 0.18, ramp: 1 });
     for (const [a, b, c, d, h] of L.blocks || []) W.push({ ax: a, az: b, bx: c, bz: b, h, T: 0.1 }, { ax: c, az: b, bx: c, bz: d, h, T: 0.1 }, { ax: c, az: d, bx: a, bz: d, h, T: 0.1 }, { ax: a, az: d, bx: a, bz: b, h, T: 0.1 });   // (v1.6.9) the planters
     const S = L.summer; W.push({ ax: S[0], az: S[1], bx: S[2], bz: S[1], h: 3, T: 0.1 }, { ax: S[2], az: S[1], bx: S[2], bz: S[3], h: 3, T: 0.1 }, { ax: S[2], az: S[3], bx: S[0], bz: S[3], h: 3, T: 0.1 }, { ax: S[0], az: S[3], bx: S[0], bz: S[1], h: 3, T: 0.1 });
-    // the garage's walls (below the lawn: only for what's down there), its door in the ramp's end
-    const Gg = L.garage, [d0, d1] = Gg.door;
-    this.gwalls = [[Gg.x0, Gg.z0, d0, Gg.z0], [d1, Gg.z0, Gg.x1, Gg.z0], [Gg.x1, Gg.z0, Gg.x1, Gg.z1], [Gg.x1, Gg.z1, Gg.x0, Gg.z1], [Gg.x0, Gg.z1, Gg.x0, Gg.z0]];
-    for (const [a, b, c, d] of L.gblocks || []) this.gwalls.push([a, b, c, b], [c, b, c, d], [c, d, a, d], [a, d, a, b]);   // (v1.6.9) the lounge, the tool chests
+    // the garage's walls (below the lawn: only for what's down there), its door in the ramp's end. (v1.7.7) A gallery:
+    // a hall with half-round ends, the lounge's podium raised in its west end behind glass (its two steps down, which a
+    // car can't take: gcar), the lift lobby off it, the two columns; the sofa, its table, the wheels' plinths
+    const Gg = L.garage, [d0, d1] = Gg.door, Hh = Gg.hall, LO = L.lounge, LB = L.lobby, gw = this.gwalls = [], gc = this.gcar = [];
+    if (Hh) {
+      const { cx0, cx1, cz, r } = Hh, rad = Math.PI / 180;
+      const arc = (c, a0, a1) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 6)); for (let k = 0; k < n; k++) { const t0 = (a0 + (a1 - a0) * k / n) * rad, t1 = (a0 + (a1 - a0) * (k + 1) / n) * rad; gw.push([c + r * Math.cos(t0), cz + r * Math.sin(t0), c + r * Math.cos(t1), cz + r * Math.sin(t1)]); } };
+      gw.push([cx0, cz - r, d0, cz - r], [d1, cz - r, cx1, cz - r], [cx1, cz + r, cx0, cz + r]);
+      arc(cx1, -90, 90);
+      if (LB) {
+        const ao = Math.asin((LB[3] - LB[1]) / 2 / r) / rad;
+        arc(cx0, 90, 180 - ao); arc(cx0, 180 + ao, 270);
+        gw.push([LB[2], LB[1], LB[0], LB[1]], [LB[0], LB[1], LB[0], LB[3]], [LB[0], LB[3], LB[2], LB[3]]);
+      } else arc(cx0, 90, 270);
+      if (LO) {
+        const zm = cz - Math.sqrt(r * r - (LO.x1 - cx0) ** 2), zM = 2 * cz - zm, xe = LO.x1 + LO.run * (Math.round(LO.h / 0.15) - 1);
+        gw.push([LO.x1, zm, LO.x1, LO.z0], [LO.x1, LO.z1, LO.x1, zM], [LO.x1, LO.z0, xe, LO.z0], [LO.x1, LO.z1, xe, LO.z1]);
+        gc.push([xe, LO.z0, xe, LO.z1]);
+      }
+      const q = (Gg.colr || 0.34) + 0.04;
+      for (const [x, z] of Gg.cols || []) gw.push([x - q, z - q, x + q, z - q], [x + q, z - q, x + q, z + q], [x + q, z + q, x - q, z + q], [x - q, z + q, x - q, z - q]);
+    } else gw.push([Gg.x0, Gg.z0, d0, Gg.z0], [d1, Gg.z0, Gg.x1, Gg.z0], [Gg.x1, Gg.z0, Gg.x1, Gg.z1], [Gg.x1, Gg.z1, Gg.x0, Gg.z1], [Gg.x0, Gg.z1, Gg.x0, Gg.z0]);
+    for (const [a, b, c, d] of L.gblocks || []) gw.push([a, b, c, b], [c, b, c, d], [c, d, a, d], [a, d, a, b]);   // (v1.6.9) the lounge, the tool chests
     this.posts = [...L.trees.map(([x, z, r]) => [x, z, r]), ...(L.bollards || []).map(([x, z]) => [x, z, 0.14]), ...L.piers.map(([x, z]) => [x, z, 0.75]), [L.court.x, L.court.z, L.court.island + 0.3]];
     this.house = new HouseIndoors(this);
     this.lane = new SonningLane(this.G, OX, OZ);
@@ -198,6 +220,32 @@ export class Estate {
     return -R.drop * f;
   }
   inGarage(lx, lz, p = 0) { const g = this.L.garage; return lx > g.x0 - p && lx < g.x1 + p && lz > g.z0 - p && lz < g.z1 + p; }
+  // (v1.7.7) within the gallery's own outline (its hall with half-round ends, or the lift lobby off it), pad in from its walls
+  inHall(lx, lz, pad = 0) {
+    const H = this.L.garage.hall, LB = this.L.lobby;
+    if (!H) return this.inGarage(lx, lz, -pad);
+    if (LB && lx > LB[0] + pad && lx < LB[2] + 0.3 && lz > LB[1] + pad && lz < LB[3] - pad) return true;
+    const c = lx < H.cx0 ? H.cx0 : lx > H.cx1 ? H.cx1 : lx;
+    return Math.hypot(lx - c, lz - H.cz) < H.r - pad;
+  }
+  // (lx, lz) brought inside that outline, pad in from the walls (into the lobby if it's beside it)
+  hallClamp(lx, lz, pad, out = this._hc ||= [0, 0]) {
+    const H = this.L.garage.hall, LB = this.L.lobby;
+    out[0] = lx; out[1] = lz;
+    if (this.inHall(lx, lz, pad)) return out;
+    if (!H) { const g = this.L.garage; out[0] = Math.max(g.x0 + pad, Math.min(g.x1 - pad, lx)); out[1] = Math.max(g.z0 + pad, Math.min(g.z1 - pad, lz)); return out; }
+    if (LB && lx < LB[2] + 0.3 && lz > LB[1] && lz < LB[3]) { out[0] = Math.max(LB[0] + pad, lx); out[1] = Math.max(LB[1] + pad, Math.min(LB[3] - pad, lz)); return out; }
+    const c = lx < H.cx0 ? H.cx0 : lx > H.cx1 ? H.cx1 : lx, dx = lx - c, dz = lz - H.cz, d = Math.hypot(dx, dz) || 1, R = H.r - pad;
+    out[0] = c + dx / d * R; out[1] = H.cz + dz / d * R; return out;
+  }
+  // the garage's floor at (lx, lz): the hall's, or (v1.7.7) the lounge's podium in its west end (the lift lobby at its
+  // level), or one of its two steps down
+  gfloor(lx, lz) {
+    const g = this.L.garage, LO = this.L.lounge; if (!LO) return g.floor;
+    if (lx <= LO.x1) return g.floor + LO.h;
+    if (lz >= LO.z0 && lz <= LO.z1) { const k = Math.floor((lx - LO.x1) / LO.run) + 1; if (k < Math.round(LO.h / 0.15)) return g.floor + LO.h - 0.15 * k; }
+    return g.floor;
+  }
   inRamp(lx, lz, p = 0) { const R = this.L.ramp; return lx > R.x0 - p && lx < R.x1 + p && lz > R.z0 - p && lz <= R.z1 + p; }
   // the surface at (lx, lz) for something at height rel (both from the plan's origin and Y0); undefined: not ours
   surface(lx, lz, rel) {
@@ -207,7 +255,7 @@ export class Estate {
     // taken for one on the lawn and lifted out through it, showing the grass from above
     const low = rel != null && rel < L.garage.ceil + 0.3;
     if (this.inRamp(lx, lz)) return this.rampY(lz);
-    if (low && this.inGarage(lx, lz)) return L.garage.floor;
+    if (low && this.inGarage(lx, lz)) return this.gfloor(lx, lz);
     const C = L.court, dc = Math.hypot(lx - C.x, lz - C.z);
     if (dc < C.island + 0.3) return 0.3;
     if (dc < C.r + 1.2) return 0.015;
@@ -303,6 +351,7 @@ export class Estate {
     if (rel < -1.6 && (this.inGarage(lx, lz, 2) || this.inRamp(lx, lz, 2))) {
       for (const [ax, az, bx, bz] of this.gwalls) if (near(ax, az, bx, bz)) wall(ax, az, bx, bz, 0.2);
     } else for (const w of this.walls) if (rel < w.h + 0.3 && near(w.ax, w.az, w.bx, w.bz)) wall(w.ax, w.az, w.bx, w.bz, w.ramp ? 0.25 : 0.2);
+    if (rel < -1.6 && this.inGarage(lx, lz, 2)) for (const [ax, az, bx, bz] of this.gcar) if (near(ax, az, bx, bz)) wall(ax, az, bx, bz, 0.2);   // (the lounge's steps)
     if (this.door < 0.85) { const g = this.L.garage, [d0, d1] = g.door; if (near(d0, g.z0, d1, g.z0)) wall(d0, g.z0, d1, g.z0, 0.2); }
     if (rel > -1.6) for (const [ax, az, bx, bz] of this.leaves()) if (near(ax, az, bx, bz)) wall(ax, az, bx, bz, 0.12);
     if (rel > -1.6) for (const [px, pz, pr] of this.posts) if (Math.abs(px - lx) < pr + r && Math.abs(pz - lz) < pr + r) c.push({ k: 'post', x: px + OX, z: pz + OZ, r: pr });
@@ -316,7 +365,7 @@ export class Estate {
     if (trel < -1.4 && (this.inGarage(tlx, tlz) || this.inRamp(tlx, tlz))) {
       // under the lawn: within the garage and the ramp's cut, under the garage's ceiling
       const g = this.L.garage;
-      if (this.inGarage(lx, lz, -0.3)) return rel > g.ceil - 0.25;
+      if (this.inGarage(lx, lz, -0.3)) return !this.inHall(lx, lz, 0.25) || rel > g.ceil - 0.25 || rel < this.gfloor(lx, lz) + 0.15;
       if (this.inRamp(lx, lz, -0.25)) return rel < this.rampY(lz) + 0.2;
       return rel < 0.4;
     }
@@ -331,9 +380,9 @@ export class Estate {
     if (tx != null && ty - this.Y0 < g.ceil + 0.3 && this.inGarage(tx - OX, tz - OZ)) {
       let lx = c.x - OX, lz = c.z - OZ;
       if (!this.inRamp(lx, lz)) {
-        lx = Math.max(g.x0 + 0.35, Math.min(g.x1 - 0.35, lx)); lz = Math.max(g.z0 + 0.35, Math.min(g.z1 - 0.35, lz));
+        const p = this.hallClamp(lx, lz, 0.35); lx = p[0]; lz = p[1];     // (v1.7.7: the hall's own outline, not its bounding box)
         c.x = lx + OX; c.z = lz + OZ;
-        c.y = Math.max(this.Y0 + g.floor + 0.35, Math.min(this.Y0 + g.ceil - 0.2, c.y));
+        c.y = Math.max(this.Y0 + this.gfloor(lx, lz) + 0.35, Math.min(this.Y0 + g.ceil - 0.2, c.y));
       }
       return;
     }
@@ -397,8 +446,8 @@ export class Estate {
   }
   // ---------------------------------------------------------------- the collection, staged in the garage
   bays() {
-    // (nose out to the aisle: the north row faces south, the south row north)
-    return this.L.bays.map(([x, z]) => [x, z, z < (this.L.garage.z0 + this.L.garage.z1) / 2 ? Math.PI / 2 : -Math.PI / 2]);
+    // (nose out to the hall: layout.py gives each bay's heading; older plans faced the north row south, the south row north)
+    return this.L.bays.map(([x, z, h]) => [x, z, this.L.garage.hall ? h : z < (this.L.garage.z0 + this.L.garage.z1) / 2 ? Math.PI / 2 : -Math.PI / 2]);
   }
   park() {
     const G = this.G, L = this.L; if (!L) return 0;
@@ -414,7 +463,7 @@ export class Estate {
         have.home = { x: bx + OX, y: this.Y0 + L.garage.floor, z: bz + OZ, heading: h };   // ((v1.7.5) where it goes back to: forget.js)
         // (v1.7.3) one standing where an older version parked it, untouched since: into its bay
         const was = OLD_SPOTS[i];
-        if (was && have.parked && !have.player && !have.occupied && Math.hypot(have.x - OX - was[0], have.z - OZ - was[1]) < 0.8) {
+        if (was && have.parked && !have.player && !have.occupied && was.some(([ox, oz]) => Math.hypot(have.x - OX - ox, have.z - OZ - oz) < 0.8)) {
           have.x = bx + OX; have.z = bz + OZ; have.heading = h; have.y = this.Y0 + L.garage.floor; if (have.vel) have.vel.x = have.vel.z = 0; G.save?.markVehicle?.(have);
         }
         return;
@@ -437,7 +486,7 @@ export class Estate {
   spin(dt) {
     for (const v of this.G.traffic.list) {
       if (!v.id.startsWith('estate2-') || !v.parked || v.player || v.occupied) continue;
-      const lx = v.x - OX - 70, lz = v.z - OZ - 40;
+      const T = this.L.garage.turn || [70, 40], lx = v.x - OX - T[0], lz = v.z - OZ - T[1];
       if (Math.hypot(lx, lz) > 0.6 || v.y - this.Y0 > this.L.garage.ceil) continue;
       v.heading = (v.heading + dt * 0.16) % (Math.PI * 2);
     }
@@ -557,7 +606,7 @@ export class Estate {
     const D = L.door, GD = L.gardenDoor, LG = L.liftG;
     if (rel > -1 && Math.hypot(lx - (D.x + 1.2), lz - D.z) < 1.8) return this.owned ? { text: 'Enter Sonning House', act: 'estateIn', at: 'front' } : { text: 'Locked · Sonning House, for sale', act: 'none' };
     if (rel > -1 && Math.hypot(lx - (GD.x - 1.2), lz - GD.z) < 1.8) return this.owned ? { text: 'Go in', act: 'estateIn', at: 'garden' } : { text: 'Locked', act: 'none' };
-    if (rel < -1.6 && Math.hypot(lx - LG.x, lz - LG.z) < 1.8) return this.owned ? { text: 'Lift up to the house', act: 'estateIn', at: 'lift' } : null;
+    if (rel < -1.6 && Math.hypot(lx - LG.x, lz - LG.z) < 2.0) return this.owned ? { text: 'Take the lift up to the house', act: 'estateIn', at: 'lift' } : null;
     // the agent's board by the gate, while it's for sale
     if (!this.owned && Math.hypot(lx - (L.gate.x + 9), lz - (L.gate.z1 + 6)) < 3.2) return { text: `Buy Sonning House · ${money(L.price)}`, act: 'estateBuy' };
     // at the gate, the owner on foot: the keypad (or the phone)
@@ -570,8 +619,10 @@ export class Estate {
     else if (p.act === 'estateGate') this.openGate(!this.gateWant);
     else if (p.act === 'estateIn') this.enter(p.at);
     else if (p.act === 'estateOut') this.leave(p.at);
-    else if (p.act === 'estateDive') this.startDive();
+    else if (p.act === 'estateDive') this.startDive(p);
     else if (p.act === 'estateClimb') this.climbOut(p.to);
+    else if (p.act === 'estateSit') this.sit(p.seat);
+    else if (p.act === 'estateStand') this.stand();
     return true;
   }
   // ---------------------------------------------------------------- (v1.6.8) the pool: the screen under it, the dive, out of it
@@ -581,44 +632,97 @@ export class Estate {
     if (!el.isConnected) { el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 40%,rgba(40,170,200,.22) 30%,rgba(8,70,110,.5) 80%,rgba(2,30,55,.72) 100%)'; document.body.append(el); }
     el.hidden = !on;
   }
-  // off the end of the springboard: a bounce, up and out, turning over head first into the well
-  startDive() {
-    const me = this.G.brothers.me, H = this.house; if (this.dive || !H.boardEnd(me)) return;
-    const B = H.H.board;
-    this.dive = { t: 0, x: OX + B.x1 - 0.25, z: OZ + B.z, y0: me.y, vx: 2.4, vy: 4.6 };
-    me.heading = 0; this.G.haptics?.select?.();
+  // off the end of a board (a bounce off the springboard, a spring off the firm board), up and out, turning over head
+  // first into the well; or (v1.7.7) in off the side: a dive where it's deep, a jump feet first where it isn't
+  startDive(p = {}) {
+    const me = this.G.brothers.me, H = this.house; if (this.dive || this.seat) return;
+    if (p.edge) {
+      const e = p.edge, feet = !!p.feet;
+      this.dive = { t: 0, x: OX + e.x, z: OZ + e.z, y0: me.y, dx: e.dx, dz: e.dz, v: feet ? 1.6 : 2.0, vy: feet ? 2.4 : 2.9, bounce: 0.22, dip: 0.12, feet };
+    } else {
+      const B = H.boardAt(me); if (!B) return;
+      const spring = B.kind !== 'firm';
+      this.dive = { t: 0, x: OX + B.x1 - 0.25, z: OZ + B.z, y0: me.y, dx: 1, dz: 0, v: spring ? 2.4 : 2.1, vy: spring ? 4.6 : 3.4, bounce: spring ? 0.32 : 0.24, dip: spring ? 0.18 : 0.06, feet: false };
+    }
+    me.heading = Math.atan2(this.dive.dz, this.dive.dx); this.G.haptics?.select?.();
   }
-  // player.js walk(): one frame of the dive (true while he's in the air)
+  // player.js walk(): one frame of the dive (true while he's in the air), or of sitting (v1.7.7: the hot tub, the sauna,
+  // a lounger), when the estate has him
   diving(Bro, dt) {
+    if (this.seat) return this.sitting(Bro, dt);
     const D = this.dive; if (!D) return false;
-    const me = Bro.me, a = Bro.actor[Bro.active], H = this.house, bounce = 0.32;
+    const me = Bro.me, a = Bro.actor[Bro.active], H = this.house, bounce = D.bounce ?? 0.32, hd = Math.atan2(D.dz ?? 0, D.dx ?? 1);
     D.t += dt;
     let pitch = 0;
-    if (D.t < bounce) {   // down on the board's end and up off it
+    if (D.t < bounce) {   // down on the board's end (or crouched at the edge) and up off it
       const k = D.t / bounce; me.x += (D.x - me.x) * Math.min(1, dt * 12); me.z += (D.z - me.z) * Math.min(1, dt * 12);
-      me.y = D.y0 - Math.sin(k * Math.PI) * 0.18;
+      me.y = D.y0 - Math.sin(k * Math.PI) * (D.dip ?? 0.18);
     } else {
-      const t = D.t - bounce; me.x = D.x + D.vx * t; me.z = D.z; me.y = D.y0 + D.vy * t - 4.9 * t * t;
-      pitch = -Math.min(1.45, t * 2.6);
+      const t = D.t - bounce, v = D.v ?? D.vx ?? 2.4; me.x = D.x + (D.dx ?? 1) * v * t; me.z = D.z + (D.dz ?? 0) * v * t; me.y = D.y0 + D.vy * t - 4.9 * t * t;
+      pitch = D.feet ? 0 : -Math.min(1.45, t * 2.6);
       const top = H.waterAt(me.x, me.z);
       if (top != null && me.y <= top - 0.3) {
         this.dive = null;
         const vy = D.vy - 9.8 * t, gy = H.floorAt(me.x, me.z, me.y);
-        me.swimming = false; swimEnter(Bro, top, gy, top - gy, Math.min(-5, vy));
+        me.swimming = false;
+        if (!swimEnter(Bro, top, gy, top - gy, Math.min(D.feet ? -3 : -5, vy))) {
+          // (the shallow end: in up to his chest, on his feet; a splash all the same)
+          this.G.breakables?.debris?.burst?.('drop', 30, me.x, top + 0.1, me.z, 0, 3, 0, 1.2); this.G.audio?.play?.('water', me.x, top, me.z, 0.8);
+        }
         return false;
       }
     }
-    me.heading = 0; Bro.vel.x = Bro.vel.z = 0;
-    a.x = me.x; a.y = me.y; a.z = me.z; a.heading = 0; a.speed = 0; a.t += dt;
-    a.pose = 'swim'; a.swimming = D.t >= bounce; a.under = D.t >= bounce; a.swimPitch = pitch; a.swimSpeed = 1; a.swimFast = false; a.wading = false;
-    Bro.followCam(dt, me.x, me.y + 1.0, me.z, 4.2, 0, 1.2);
+    me.heading = hd; Bro.vel.x = Bro.vel.z = 0;
+    a.x = me.x; a.y = me.y; a.z = me.z; a.heading = hd; a.speed = 0; a.t += dt;
+    a.pose = 'swim'; a.swimming = D.t >= bounce; a.under = D.t >= bounce && !D.feet; a.swimPitch = pitch; a.swimSpeed = 1; a.swimFast = false; a.wading = false;
+    Bro.followCam(dt, me.x, me.y + 1.0, me.z, 4.2, hd, 1.2);
+    return true;
+  }
+  // (v1.7.7) sitting: in the hot tub (on its bench, the water to his chest), on the sauna's benches, on a lounger
+  sit(seat) {
+    const B = this.G.brothers, me = B.me, H = this.house; if (!seat || this.seat || this.dive) return;
+    let x = seat.x, z = seat.z, h = seat.h ?? 0;
+    if (seat.kind === 'tub') {   // the bench round the tub, nearest where you stood, facing the middle
+      const a = Math.atan2(me.z - OZ - seat.z, me.x - OX - seat.x); x = seat.x + seat.r * Math.cos(a); z = seat.z + seat.r * Math.sin(a); h = a + Math.PI;
+    }
+    this.seat = { ...seat, x, z, h, from: [me.x, me.z], t: 0, hold: 0 };
+    me.x = OX + x; me.z = OZ + z; me.y = H.floor0 + seat.y - 0.45; me.heading = h; B.vel.x = B.vel.z = 0;
+    B.cam.yaw = h + Math.PI; B.cam.pitch = seat.kind === 'tub' ? 0.32 : 0.2;
+    if (seat.kind === 'tub') { this.G.audio?.play?.('water', me.x, H.floor0 + 0.45, me.z, 0.5); this.G.breakables?.debris?.burst?.('drop', 14, me.x, H.floor0 + 0.5, me.z, 0, 1.6, 0, 0.6); }
+  }
+  stand() {
+    const S = this.seat; if (!S) return;
+    const B = this.G.brothers, me = B.me, H = this.house;
+    let lx, lz;
+    if (S.kind === 'tub') { const T = H.H.tub, a = S.h - Math.PI, R = (T?.r ?? 1.25) + 0.75; lx = (T?.x ?? S.x) + R * Math.cos(a); lz = (T?.z ?? S.z) + R * Math.sin(a); }   // (out over the rim where he sat)
+    else if (S.kind === 'sauna') { lx = S.x; lz = 24.4; }
+    else { lx = S.x + 0.8; lz = S.z; }
+    this.seat = null;
+    const [x, z] = H.collide(OX + lx, OZ + lz, 0.3, H.floor0);
+    me.x = x; me.z = z; me.y = H.floor0; B.vel.x = B.vel.z = 0;
+    if (S.kind === 'tub') this.G.audio?.play?.('water', me.x, H.floor0 + 0.45, me.z, 0.35);
+  }
+  // one frame of it: sat still, the camera his to look round with; the stick held, he gets up
+  sitting(Bro, dt) {
+    const S = this.seat, me = Bro.me, a = Bro.actor[Bro.active], H = this.house, G = this.G;
+    if (!me.inside || !H) { this.seat = null; return false; }
+    S.t += dt;
+    const ax = G.input?.axis?.(); S.hold = ax && Math.hypot(ax.x, ax.y) > 0.6 && S.t > 0.6 ? S.hold + dt : 0;
+    if (S.hold > 0.35) { this.stand(); return false; }
+    me.x = OX + S.x; me.z = OZ + S.z; me.y = H.floor0 + S.y - 0.45; me.heading = S.h; Bro.vel.x = Bro.vel.z = 0;
+    Object.assign(a, { x: me.x, y: me.y, z: me.z, heading: S.h, running: false, speed: 0, speedNow: 0, gaitSpeed: 0, pose: 'seated', visible: true, swimming: false, under: false, wading: false });
+    a.t += dt;
+    if (S.kind === 'tub' && (S.bub = (S.bub ?? 0) - dt) <= 0) { S.bub = 0.5 + Math.random() * 0.6; G.underwater?.bubbles?.(OX + (H.H.tub?.x ?? S.x), H.floor0 + 0.3, OZ + (H.H.tub?.z ?? S.z), 4, 0.5); }
+    Bro.followCam(dt, me.x, H.floor0 + S.y + 0.75, me.z, S.kind === 'tub' ? 2.6 : 2.4, null, 1, 0.25);
     return true;
   }
   // out of the water over the side: up on to the deck beside where he is
   climbOut(to) {
     const Bro = this.G.brothers, me = Bro.me; if (!to) return;
     me.swimming = false; if (Bro.swimS) { Bro.swimS.under = false; Bro.swimS.vy = 0; }
-    me.x = to.x; me.z = to.z; me.y = this.Y0; Bro.vel.x = Bro.vel.z = 0;
+    // ((v1.7.7) clear of what stands by the edge there: the sauna's corner, a board's stand)
+    const [x, z] = this.house ? this.house.collide(to.x, to.z, 0.3, this.Y0) : [to.x, to.z];
+    me.x = x; me.z = z; me.y = this.Y0; Bro.vel.x = Bro.vel.z = 0;
     this.G.audio?.play?.('water', me.x, me.y, me.z, 0.35);
   }
   // ---------------------------------------------------------------- in and out of the house
@@ -638,7 +742,7 @@ export class Estate {
     const G = this.G, B = G.brothers, me = B.me, L = this.L;
     G.interiors.fadeOut(() => {
       me.inside = null; G.interiors.showVeg?.();
-      const [x, z, h, y] = at === 'garden' ? [L.gardenDoor.x - 1.6, L.gardenDoor.z, Math.PI, L.fl] : at === 'lift' ? [L.liftG.x + 1.6, L.liftG.z, 0, L.garage.floor] : [L.door.x + 1.8, L.door.z, 0, L.fl];
+      const [x, z, h, y] = at === 'garden' ? [L.gardenDoor.x - 1.6, L.gardenDoor.z, Math.PI, L.fl] : at === 'lift' ? [L.liftG.x + 1.6, L.liftG.z, 0, L.garage.floor + (L.lounge?.h ?? 0)] : [L.door.x + 1.8, L.door.z, 0, L.fl];
       me.x = x + OX; me.z = z + OZ; me.y = this.Y0 + y; me.heading = h;
       B.vel.x = B.vel.z = 0; B.cam.yaw = me.heading + Math.PI; B.cam.pitch = 0.22;
     });
@@ -652,14 +756,14 @@ export class Estate {
     const st = (on, a, b) => on ? a : b;
     if (!owned) return `<div class="phApp-head estate"><b>Sonning House</b><span>For sale · ${money(L?.price ?? ESTATE.price)}</span></div>
       <div class="phQuote"><strong>A gated house on the Thames</strong>
-      <p class="phLine">Six bedrooms, a double-height glass hall, an indoor pool and spa, a cinema, a lime avenue up from the gate and a garage under the lawn for ten cars. The river runs along the garden.</p>
+      <p class="phLine">Six bedrooms, a double-height glass hall, an indoor pool and spa, a cinema, a lime avenue up from the gate and a car gallery under the lawn for ${L?.bays?.length ?? 22} cars. The river runs along the garden.</p>
       <div class="phFacts"><span>${money(cash(B.me))} in cash</span><span>${money(L?.price ?? ESTATE.price)}</span></div>
       <button class="phGo make" data-act="estate" data-arg="buy" ${cash(B.me) < (L?.price ?? ESTATE.price) ? 'disabled' : ''}>Buy it</button>
       <button class="phGo" data-act="estate" data-arg="route">Directions</button></div>`;
     return `<div class="phApp-head estate"><b>Sonning House</b><span>Home · the gate ${st(this.gateWant, 'open', 'shut')}</span></div>
       <div class="phQuote"><small>The gate</small><div class="phSeg"><button data-act="estate" data-arg="gateOpen" class="${this.gateWant ? 'on' : ''}">Open</button><button data-act="estate" data-arg="gateShut" class="${this.gateWant ? '' : 'on'}">Close</button></div>
       <small>The garage door</small><div class="phSeg"><button data-act="estate" data-arg="doorOpen" class="${this.doorWant ? 'on' : ''}">Up</button><button data-act="estate" data-arg="doorShut" class="${this.doorWant ? '' : 'on'}">Down</button></div>
-      <div class="phFacts"><span>${cars} car${cars === 1 ? '' : 's'} in the garage</span><span>Room for 10</span></div>
+      <div class="phFacts"><span>${cars} car${cars === 1 ? '' : 's'} in the garage</span><span>Room for ${L.bays.length}</span></div>
       <button class="phGo" data-act="estate" data-arg="route">Take me home</button>
       <p class="phNote">The gate opens for you alone, and shuts itself behind you. Drive down the ramp by the avenue for the garage; the lift there goes up to the house.</p></div>`;
   }
@@ -685,7 +789,10 @@ class HouseIndoors {
     // (v1.7.3) upstairs, the hall's glass is whole (the front door's gap is only downstairs: from the bridge you walked
     // out through it into the air); the spa's loungers a little shorter in their footprint, so the deck between them and
     // the pool's edge is a way through, round to the springboard's end
-    this.walls = [...H.walls, [7, -1.2, 7, 1.2, 3.0, 8.1, 'glass']];
+    // (v1.7.7) an outside wall's line is its outside face: you stopped 35 cm into the wall (12 cm into the glass, which
+    // stands that far in). Each is moved in to its inside face (not the glass between the wings and the spa: house both
+    // sides; upstairs, over the spa's one storey, the outside)
+    this.walls = [...H.walls, [7, -1.2, 7, 1.2, 3.0, 8.1, 'glass']].map(w => this.inset(w));
     H.solids = H.solids.map(s => s[3] === 1.0 && s[2] === 0.4 && Math.abs(s[1] - 12.4) < 0.01 && s[4] === 0 ? [s[0], 12.25, s[2], 0.82, s[4], s[5]] : s);
     const self = this;
     this.plan = {
@@ -702,6 +809,16 @@ class HouseIndoors {
     return Math.max(0, f);
   }
   inShell(lx, lz, p = 0) { for (const r of this.E.L.shell) if (inR(lx, lz, r, p)) return true; return false; }
+  inset(w) {
+    const [ax, az, bx, bz, y0, y1, kind] = w; if (kind !== 'ext' && kind !== 'glass') return w;
+    const len = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / len, nz = (bx - ax) / len, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    const up = y0 > this.H.ff - 0.5, spa = this.H.spa;
+    const inside = (x, z) => this.inShell(x, z) && !(up && spa && inR(x, z, spa));
+    const a = inside(mx + nx * 0.6, mz + nz * 0.6), b = inside(mx - nx * 0.6, mz - nz * 0.6);
+    if (a === b) return w;
+    const d = (kind === 'ext' ? 0.35 : 0.12) * (a ? 1 : -1);
+    return [ax + nx * d, az + nz * d, bx + nx * d, bz + nz * d, y0, y1, kind];
+  }
   // the floors under (lx, lz): the ground floor's, upstairs', the stair, the landing and bridge, the pool's steps
   floors(lx, lz, out) {
     out.length = 0; const H = this.H;
@@ -712,13 +829,13 @@ class HouseIndoors {
       for (let i = out.length - 1; i >= 0; i--) if (out[i] === 0) out.splice(i, 1);
       out.push(this.poolFloor(lx));
     }
-    // (v1.6.8) the springboard: its stair, the stand, the board out over the water
-    const B = H.board;
-    if (B) {
-      const [sx0, sz0, sx1, sz1] = B.stair, [tx0, tz0, tx1, tz1] = B.stand;
-      if (lx >= sx0 && lx <= sx1 && lz >= sz0 && lz <= sz1) out.push(B.h * Math.min(B.steps, Math.floor((sz1 - lz) / ((sz1 - sz0) / B.steps)) + 1) / B.steps);
+    // (v1.6.8) the boards ((v1.7.7) the firm board at 2 m, the springboard at 1 m): a stair, the stand, the board out over
+    // the water. (stair: x0, its foot's z, x1, its head's z; an older estate.json's one board climbed north from z1)
+    for (const B of this.boards()) {
+      const S = B.stair, [sx0, zf, sx1, zh] = H.boards ? S : [S[0], S[3], S[2], S[1]], [tx0, tz0, tx1, tz1] = B.stand;
+      if (lx >= sx0 && lx <= sx1 && lz >= Math.min(zf, zh) && lz <= Math.max(zf, zh)) out.push(B.h * Math.min(B.steps, Math.floor(Math.abs(lz - zf) / (Math.abs(zh - zf) / B.steps)) + 1) / B.steps);
       if (lx >= tx0 && lx <= tx1 && lz >= tz0 && lz <= tz1) out.push(B.h);
-      if (lx >= B.x0 && lx <= B.x1 && Math.abs(lz - B.z) <= B.w / 2 + 0.12) out.push(B.h + 0.09);
+      if (lx >= B.x0 && lx <= B.x1 && Math.abs(lz - B.z) <= B.w / 2 + 0.12) out.push(B.h + (B.kind === 'firm' ? 0.105 : 0.09));
     }
     const S = H.stair;
     if (lx >= S.x0 - 0.05 && lx <= S.x1 + 0.05 && lz >= S.z0 && lz <= S.z1) {
@@ -743,12 +860,29 @@ class HouseIndoors {
     if (!(lx > P[0] + 0.1 && lx < P[2] - 0.1 && lz > P[1] + 0.1 && lz < P[3] - 0.1)) return null;
     return this.floor0 + (this.H.poolFloor?.top ?? -0.1);
   }
-  // the end of the springboard: where you dive from
-  boardEnd(me) {
-    const B = this.H.board; if (!B) return false;
+  boards() { return this.H.boards || (this.H.board ? [this.H.board] : []); }
+  // the end of a board: where you dive from (the board you're on the end of, or null)
+  boardAt(me) {
     const lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.floor0;
-    return lx > B.x1 - 1.3 && lx <= B.x1 + 0.1 && Math.abs(lz - B.z) < B.w / 2 + 0.2 && rel > B.h - 0.2;
+    for (const B of this.boards()) if (lx > B.x1 - 1.3 && lx <= B.x1 + 0.1 && Math.abs(lz - B.z) < B.w / 2 + 0.2 && rel > B.h - 0.2) return B;
+    return null;
   }
+  boardEnd(me) { return !!this.boardAt(me); }
+  // (v1.7.7) at the pool's side on the deck, out of the water: where you'd go in (the edge's point, the way in), or null.
+  // Not the east end (its steps), not under a board's stand
+  poolEdge(lx, lz) {
+    const P = this.H.pool; if (!P) return null;
+    const ins = lz > P[1] && lz < P[3] && lx > P[0] && lx < P[2]; if (ins) return null;
+    // (not beside its steps: you'd land on them)
+    const st = this.H.poolFloor?.steps ?? P[2] - 3;
+    const inX = lx > P[0] + 0.4 && lx < st - 0.3, inZ = lz > P[1] + 0.4 && lz < P[3] - 0.4;
+    if (inX && lz <= P[1] && lz > P[1] - 0.75) return { x: lx, z: P[1] - 0.3, dx: 0, dz: 1 };
+    if (inX && lz >= P[3] && lz < P[3] + 0.75) return { x: lx, z: P[3] + 0.3, dx: 0, dz: -1 };
+    if (inZ && lx <= P[0] && lx > P[0] - 0.75) return { x: P[0] - 0.3, z: lz, dx: 1, dz: 0 };
+    return null;
+  }
+  // the water's depth at lx (the pool's floor under its top)
+  poolDepth(lx) { return (this.H.poolFloor?.top ?? -0.1) - this.poolFloor(lx); }
   floorAt(x, z, y) {
     const lx = x - OX, lz = z - OZ, rel = y - this.floor0, c = this.floors(lx, lz, this._f ||= []);
     let best = null;
@@ -770,6 +904,9 @@ class HouseIndoors {
     for (const [ax, az, bx, bz, y0, y1, kind] of this.walls) {
       if (hi < y0 || lo > y1) continue;
       if (kind === 'pool' && ax === P[2] && bx === P[2]) continue;   // (the east end: its steps)
+      // ((v1.7.7) on the deck the pool's edge doesn't stop you: you walk off it and in. In the water it keeps you in,
+      // up the steps or over the side)
+      if (kind === 'pool' && rel > -0.35) continue;
       const p = outOfSeg(lx, lz, r, ax, az, bx, bz, 0.1); if (p) { lx = p[0]; lz = p[1]; }
     }
     // (v1.7.3) under the stair's open treads: where they're too high to step on and too low to walk under, they stop you
@@ -817,10 +954,29 @@ class HouseIndoors {
   }
   // ---------------------------------------------------------------- what's in reach in here: the doors and the lift
   prompt(me) {
-    const L = this.E.L, lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.floor0;
+    const L = this.E.L, lx = me.x - OX, lz = me.z - OZ, rel = me.y - this.floor0, H = this.H;
+    // (v1.7.7) sat down: up again
+    const S = this.E.seat;
+    if (S) return { text: S.kind === 'tub' ? 'Get out of the hot tub' : 'Stand up', act: 'estateStand', site: this.site };
     if (!me.swimming && this.boardEnd(me)) return { text: 'Dive in', act: 'estateDive', site: this.site };
-    // swimming at the side: up and out on to the deck
-    if (me.swimming && !me.under) {
+    // (v1.7.7) at the side of the pool on the deck: in (a dive where it's deep, a jump feet first where it isn't)
+    if (!me.swimming && Math.abs(rel) < 0.3) {
+      const e = this.poolEdge(lx, lz);
+      if (e) { const deep = this.poolDepth(e.x + e.dx * 0.8) > 2.2; return { text: deep ? 'Dive in' : 'Jump in', act: 'estateDive', site: this.site, edge: e, feet: !deep }; }
+    }
+    // (v1.7.7) seats: the hot tub, the sauna's benches, the loungers
+    if (!me.swimming && Math.abs(rel) < 0.3 && H.seats) {
+      const T = H.tub, sn = H.saunaIn;
+      if (T && Math.hypot(lx - T.x, lz - T.z) < T.r + 1.2) return { text: 'Get in the hot tub', act: 'estateSit', site: this.site, seat: H.seats.find(q => q.kind === 'tub') };
+      if (sn && lx > sn[0] && lx < sn[2] && lz > sn[1] && lz < sn[3]) {
+        let best = null, bd = 9; for (const q of H.seats) if (q.kind === 'sauna') { const d = Math.hypot(lx - q.x, lz - q.z); if (d < bd) { bd = d; best = q; } }
+        if (best) return { text: 'Sit in the sauna', act: 'estateSit', site: this.site, seat: best };
+      }
+      for (const q of H.seats) if (q.kind === 'lounger' && Math.abs(lx - q.x) < 0.9 && Math.abs(lz - q.z) < 1.3) return { text: 'Sit on the lounger', act: 'estateSit', site: this.site, seat: q };
+    }
+    // swimming at the side (or (v1.7.7) wading in the shallow end): up and out on to the deck
+    const wading = !me.swimming && this.waterAt(me.x, me.z) != null && rel < -0.6;
+    if ((me.swimming && !me.under) || wading) {
       const P = this.H.pool, d = [lx - P[0], P[2] - lx, lz - P[1], P[3] - lz], k = d.indexOf(Math.min(...d));
       if (d[k] < 0.8) {
         const to = k === 0 ? { x: P[0] - 0.7, z: lz } : k === 1 ? { x: P[2] + 0.7, z: lz } : k === 2 ? { x: lx, z: P[1] - 0.7 } : { x: lx, z: P[3] + 0.7 };

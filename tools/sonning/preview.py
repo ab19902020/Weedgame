@@ -72,7 +72,11 @@ mg = bpy.data.materials.new('meadow'); mg.use_nodes = True; mg.node_tree.nodes['
 g.location.z = -.6
 
 
+UNDER = {'garage', 'gallery', 'lounge', 'oculus', 'eastend', 'lobby', 'wheels'}     # (v1.7.7: the garage's ceiling is above the meadow's level)
+
+
 def shot(name, eye, at, lens=24, night=False):
+    g.hide_render = name in UNDER
     cam = bpy.data.objects.new(name, bpy.data.cameras.new(name)); sc.collection.objects.link(cam); sc.camera = cam
     cam.data.lens = lens; cam.data.clip_end = 2000
     e = Vector((eye[0], -eye[2], eye[1])); a = Vector((at[0], -at[2], at[1]))
@@ -95,9 +99,13 @@ for n, eye, at, lens in (
         ('drawing', (-1.2, 1.7, 7), (-6, 1.2, 16), 18),
         ('kitchen', (-8, 1.7, -14), (4, 1.2, -22), 18),
         ('bedroom', (-7.5, 5.6, -24), (4.5, 4.6, -21.5), 18),
-        ('garage', (70, -2.1, 31.5), (70, -2.6, 46), 18),
-        ('lounge', (60.5, -2.0, 38.5), (55.5, -2.7, 30.5), 20),
-        ('wheels', (79.5, -2.2, 40), (87, -2.9, 40), 22),
+        ('garage', (70, -2.1, 30.6), (70, -2.6, 46), 18),
+        ('gallery', (44.5, -1.75, 40), (75, -2.6, 40), 18),
+        ('lounge', (56, -2.1, 41), (43, -2.6, 42.5), 20),
+        ('oculus', (62, -2.2, 47), (70, -0.4, 40), 18),
+        ('eastend', (76, -2.1, 40), (97, -2.5, 40), 20),
+        ('lobby', (40.6, -1.75, 41.6), (35.6, -2.3, 39.4), 20),
+        ('wheels', (47.6, -1.9, 37.2), (44.6, -3.0, 33.6), 24),
         ('plants', (-7.2, 1.7, 8.6), (-8.3, 1.4, 5.8), 26),
         ('fig', (-6.3, 1.7, 15.0), (-8.3, 1.4, 17.3), 24),
         ('firepit', (-48, 3.2, 12), (-61, .2, 21), 22),

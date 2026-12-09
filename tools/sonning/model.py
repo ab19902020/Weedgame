@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 import layout as L
 
 ROOT = HERE.parents[1]
-OUT = ROOT / 'www/assets/sonning'; OUT.mkdir(parents=True, exist_ok=True)
+OUT = Path(os.getenv('SONNING_OUT') or ROOT / 'www/assets/sonning'); OUT.mkdir(parents=True, exist_ok=True)   # (SONNING_OUT: a trial build kept out of the game's assets)
 TEX = HERE / 'textures'
 if bpy.app.version < (5, 1, 0) and not os.getenv('SONNING_PREVIEW'): raise RuntimeError('Use Blender 5.1 or newer')
 SAMPLES = int(os.getenv('SONNING_SAMPLES', '128'))
@@ -191,8 +191,8 @@ def sweep(mat, path, prof, center, closed=False, cap=True):
             face(mat, [path[i] + frames[i] * o + up * h for o, h in prof], hint=d)
 
 
-def tube(mat, pts, r, n=6):
-    """A round bar along a 3D polyline (handrails, branches, frames)."""
+def tube(mat, pts, r, n=6, twist=0.0):
+    """A round bar along a 3D polyline (handrails, branches, frames). twist: its sides turned round it by that angle."""
     P = [V3(p) for p in pts]
     for i in range(len(P) - 1):
         a, b = P[i], P[i + 1]; d = b - a; L = np.linalg.norm(d)
@@ -200,7 +200,7 @@ def tube(mat, pts, r, n=6):
         d /= L; u = np.cross(d, [0, 1, 0]) if abs(d[1]) < .95 else np.cross(d, [1, 0, 0]); u /= np.linalg.norm(u); v = np.cross(d, u)
         ra, rb = (r if np.isscalar(r) else r[i]), (r if np.isscalar(r) else r[i + 1])
         for k in range(n):
-            t0, t1 = 2 * pi * k / n, 2 * pi * (k + 1) / n
+            t0, t1 = 2 * pi * k / n + twist, 2 * pi * (k + 1) / n + twist
             q = [a + (u * cos(t0) + v * sin(t0)) * ra, b + (u * cos(t0) + v * sin(t0)) * rb, b + (u * cos(t1) + v * sin(t1)) * rb, a + (u * cos(t1) + v * sin(t1)) * ra]
             face(mat, q, hint=u * cos((t0 + t1) / 2) + v * sin((t0 + t1) / 2))
 
@@ -902,9 +902,11 @@ GF_TOP, FF0, FF_TOP = 3.45, 4.05, 7.3      # glazing head downstairs, sill line 
 FAC = []
 
 
-def facade(x0, z0, x1, z1, out, y0, y1, openings=(), outer='render', inner='plaster', fins=2.2):
-    """openings: (a0, a1, b0, b1, kind) along the run from (x0, z0), and in height; kind 'glass', 'door', 'win'."""
-    FAC.append(dict(p0=(x0, z0), p1=(x1, z1), out=out, y0=y0, y1=y1, op=list(openings), outer=outer, inner=inner, fins=fins))
+def facade(x0, z0, x1, z1, out, y0, y1, openings=(), outer='render', inner='plaster', fins=2.2, corner=(False, False), abut=(False, False)):
+    """openings: (a0, a1, b0, b1, kind) along the run from (x0, z0), and in height; kind 'glass', 'door', 'win'.
+    (v1.7.7) corner: at that end of the run an opening meets the next run's at a corner (its head, sill and frames stop
+    short of the other's); abut: that end stands against another wall's face (no reveal there: the wall's face is it)."""
+    FAC.append(dict(p0=(x0, z0), p1=(x1, z1), out=out, y0=y0, y1=y1, op=list(openings), outer=outer, inner=inner, fins=fins, corner=corner, abut=abut))
 
 
 def plan_facades():
@@ -925,9 +927,9 @@ def plan_facades():
     facade(-6, -5, 7, -5, (0, -1), FF_TOP + .35, 8.4)
     facade(-6, 5, 7, 5, (0, 1), FF_TOP + .35, 8.4)
     # the spa: glass on three sides
-    facade(-35, 11, -35, 27, (-1, 0), 0, 4.9, [(0, 16, 0, 4.75, 'glass')], 'portland', fins=1.6)
-    facade(-35, 11, -9, 11, (0, -1), 0, 4.9, [(0, 26, 0, 4.75, 'glass')], 'portland', fins=1.6)
-    facade(-35, 27, -9, 27, (0, 1), 0, 4.9, [(0, 26, 0, 4.75, 'glass')], 'portland', fins=1.6)
+    facade(-35, 11, -35, 27, (-1, 0), 0, 4.9, [(0, 16, 0, 4.75, 'glass')], 'portland', fins=1.6, corner=(True, True))
+    facade(-35, 11, -9, 11, (0, -1), 0, 4.9, [(0, 26, 0, 4.75, 'glass')], 'portland', fins=1.6, abut=(False, True))
+    facade(-35, 27, -9, 27, (0, 1), 0, 4.9, [(0, 26, 0, 4.75, 'glass')], 'portland', fins=1.6, abut=(False, True))
 
 
 def breaks(lo, hi, cuts, cell=.8):
@@ -959,12 +961,20 @@ def facade_openings(F):
     (x0, z0), (x1, z1) = F['p0'], F['p1']; Lr = math.hypot(x1 - x0, z1 - z0); ux, uz = (x1 - x0) / Lr, (z1 - z0) / Lr
     nx, nz = F['out']
     def P(a, y, d): return (x0 + ux * a - nx * d, y, z0 + uz * a - nz * d)
-    for a0, a1, b0, b1, kind in F['op']:
-        # reveals: the opening's four sides through the wall
-        for (pa, pb, ya, yb, hint) in ((a0, a0, b0, b1, (ux, 0, uz)), (a1, a1, b0, b1, (-ux, 0, -uz))):
-            face(F['outer'], [P(pa, ya, 0), P(pa, yb, 0), P(pb, yb, T), P(pb, ya, T)], hint=hint)
-        face(F['outer'], [P(a0, b1, 0), P(a1, b1, 0), P(a1, b1, T), P(a0, b1, T)], hint=(0, -1, 0))
-        if b0 > .05: face('portland', [P(a0, b0, -.04), P(a1, b0, -.04), P(a1, b0, T), P(a0, b0, T)], hint=(0, 1, 0))
+    OPS = F['op']; framed = [o for o in OPS if o[4] != 'door']
+    def covered(a, b0, b1, side, strict):
+        # (v1.7.7) a frame another opening already has there (openings side by side: the one frame between them)
+        for o in framed:
+            if (o[1] if side == 0 else o[0]) == a and o[2] <= b0 + 1e-6 and o[3] >= b1 - 1e-6 and (not strict or o[2] < b0 - 1e-6 or o[3] > b1 + 1e-6): return True
+        return False
+    for a0, a1, b0, b1, kind in OPS:
+        e0, e1 = a0 <= 1e-6, a1 >= Lr - 1e-6
+        # reveals: the opening's four sides through the wall (none at an end that stands against another wall)
+        for (pa, pb, ya, yb, hint), ab in (((a0, a0, b0, b1, (ux, 0, uz)), F['abut'][0] and e0), ((a1, a1, b0, b1, (-ux, 0, -uz)), F['abut'][1] and e1)):
+            if not ab: face(F['outer'], [P(pa, ya, 0), P(pa, yb, 0), P(pb, yb, T), P(pb, ya, T)], hint=hint)
+        s0, s1 = (T if F['corner'][0] and e0 else 0), (T if F['corner'][1] and e1 else 0)     # (at a corner: short of the other's)
+        face(F['outer'], [P(a0 + s0, b1, 0), P(a1 - s1, b1, 0), P(a1 - s1, b1, T), P(a0 + s0, b1, T)], hint=(0, -1, 0))
+        if b0 > .05: face('portland', [P(a0 + s0, b0, -.04), P(a1 - s1, b0, -.04), P(a1 - s1, b0, T), P(a0 + s0, b0, T)], hint=(0, 1, 0))
         d = .12                                                              # the glass line, in from the face
         if kind == 'door':
             # an oak pivot door: 2.4 m of oak, a long bronze pull
@@ -978,8 +988,11 @@ def facade_openings(F):
             continue
         face('glass', [P(a0, b0, d), P(a1, b0, d), P(a1, b1, d), P(a0, b1, d)], hint=(nx, 0, nz))
         fw = .05
-        for a in (a0, a1): x, y, z = P(a, (b0 + b1) / 2, d); box('bronze', x, y, z, fw if abs(ux) > .5 else .1, b1 - b0, .1 if abs(ux) > .5 else fw)
-        for b in (b0, b1): x, y, z = P((a0 + a1) / 2, b, d); box('bronze', x, y, z, (a1 - a0) if abs(ux) > .5 else .1, fw, .1 if abs(ux) > .5 else (a1 - a0))
+        for a, sd in ((a0, 0), (a1, 1)):
+            if covered(a, b0, b1, sd, sd == 1): continue
+            x, y, z = P(a, (b0 + b1) / 2, d); box('bronze', x, y, z, fw if abs(ux) > .5 else .1, b1 - b0, .1 if abs(ux) > .5 else fw)
+        f0, f1 = (d + fw if s0 else 0), (d + fw if s1 else 0); ha, hb = a0 + f0, a1 - f1
+        for b in (b0, b1): x, y, z = P((ha + hb) / 2, b, d); box('bronze', x, y, z, (hb - ha) if abs(ux) > .5 else .1, fw, .1 if abs(ux) > .5 else (hb - ha))
         if kind == 'win' and b0 > FF0 - .2:
             # (v1.6.9) upstairs windows framed in a deep bronze box standing proud of the wall, as on the house at Sonning
             t, p = .11, .42
@@ -1002,12 +1015,18 @@ def facade_openings(F):
                 x, y, z = P((a0 + a1) / 2, 4.0, d); box('bronze', x, y, z, (a1 - a0) if abs(ux) > .5 else .08, .06, .08 if abs(ux) > .5 else (a1 - a0))
 
 
-def roof(x0, z0, x1, z1, y0, y1, over, soffit='oak', mat='zinc'):
-    """A flat roof slab with deep overhangs: a zinc top, a slim fascia, an oak soffit."""
+def roof(x0, z0, x1, z1, y0, y1, over, soffit='oak', mat='zinc', gap=None):
+    """A flat roof slab with deep overhangs: a zinc top, a slim fascia, an oak soffit. (v1.7.7) gap: (z, xa, xb), no
+    fascia along the side at z between xa and xb (the hall's taller walls stand there: it was flush with their faces)."""
     ox0, oz0, ox1, oz1 = over
     X0, Z0, X1, Z1 = x0 - ox0, z0 - oz0, x1 + ox1, z1 + oz1
     floor_grid(mat, X0, Z0, X1, Z1, y1, True, 2.0)
     for (a, b, c, d, hint) in ((X0, Z0, X1, Z0, (0, 0, -1)), (X1, Z0, X1, Z1, (1, 0, 0)), (X1, Z1, X0, Z1, (0, 0, 1)), (X0, Z1, X0, Z0, (-1, 0, 0))):
+        if gap and b == d == gap[0]:
+            lo, hi = min(a, c), max(a, c)
+            for (p, q) in ((lo, gap[1]), (gap[2], hi)):
+                if q - p > .01: face('zinc', [(p, y0, b), (q, y0, b), (q, y1 + .04, b), (p, y1 + .04, b)], hint=hint)
+            continue
         face('zinc', [(a, y0, b), (c, y0, d), (c, y1 + .04, d), (a, y1 + .04, b)], hint=hint)
     for (a0, b0, a1, b1) in ((X0, Z0, x0, Z1), (x1, Z0, X1, Z1), (x0, Z0, x1, z0), (x0, z1, x1, Z1)):
         if a1 - a0 > .01 and b1 - b0 > .01: floor_grid(soffit, a0, b0, a1, b1, y0, False, 1.2)
@@ -1037,7 +1056,8 @@ def tuft(x, y, z, rng, tall, n=7, mat='grass'):
     for k in range(n):
         a = rng.random() * 2 * pi; lean = .15 + .35 * rng.random(); hgt = tall * (.7 + .3 * rng.random()); w = .018 + .01 * rng.random()
         d = V3((cos(a), 0, sin(a))); side = V3((-sin(a), 0, cos(a))) * w
-        pts = [V3((x, y, z)) + d * lean * hgt * f * f + V3((0, hgt * (f - .25 * f * f * lean), 0)) for f in (0, .4, .75, 1)]
+        o_ = V3((-sin(a), 0, cos(a))) * (.006 * (k - n / 2))   # ((v1.7.7) each blade a little off the last, across its plane)
+        pts = [V3((x, y, z)) + o_ + d * lean * hgt * f * f + V3((0, hgt * (f - .25 * f * f * lean), 0)) for f in (0, .4, .75, 1)]
         for (p0, p1), w0, w1 in zip(zip(pts, pts[1:]), (1, .8, .5), (.8, .5, 0)):
             face(mat, [p0 - side * w0, p0 + side * w0, p1 + side * max(w1, .05), p1 - side * max(w1, .05)], hint=tuple(d + V3((0, .3, 0))))
 
@@ -1048,7 +1068,7 @@ def lavender_clump(x, y, z, rng, r):
     for k in range(11):
         a = rng.random() * 2 * pi; d = r * .8 * rng.random() ** .5; hgt = r * (2.2 + .8 * rng.random())
         bx, bz = x + d * .3 * cos(a), z + d * .3 * sin(a); tx, tz = x + d * cos(a), z + d * sin(a)
-        tube('olivel', [(bx, y, bz), (tx, y + hgt * .8, tz)], [.004, .003], 3)
+        tube('olivel', [(bx, y, bz), (tx, y + hgt * .8, tz)], [.004, .003], 3, twist=k * .37)   # ((v1.7.7) two stems alike weren't one)
         tube('lavender', [(tx, y + hgt * .78, tz), (tx + .01, y + hgt, tz)], [.012, .006], 4)
 
 
@@ -1076,11 +1096,32 @@ def shell():
     prng = np.random.default_rng(16)
     for x0, z0, x1, z1, h in L.BLOCKS: planter(x0, z0, x1, z1, prng, h)
     # the plinth all round and the floor slab edge between the storeys
-    for (x0, z0, x1, z1) in L.SHELL: slab('portland', x0 - .06, z0 - .06, x1 + .06, z1 + .06, -.3, L.FL, top=False, bottom=False)
-    for (x0, z0, x1, z1) in (L.NWING, L.SWING):
-        slab('portland', x0 - .08, z0 - .08 if z0 < -6 else z0, x1 + .08, z1 + .08 if z1 > 6 else z1, GF_TOP, FF0, top=False, bottom=False)
-    roof(-9, -27, 7, -5, FF_TOP, FF_TOP + .38, (1.4, .8, .7, 0))
-    roof(-9, 5, 7, 27, FF_TOP, FF_TOP + .38, (1.4, 0, .7, .8))
+    # ((v1.7.7) round the outline of the whole house, 6 cm proud: a slab round each block's rectangle met the next one's
+    # in the same plane where they lined up, and flickered)
+    hx0, hz0, hx1, hz1 = L.HALL; sx0_, sz0_, sx1_, sz1_ = L.SPA
+    outline = [(-9, -27), (7, -27), (7, 27), (sx0_, 27), (sx0_, sz0_), (-9, sz0_), (-9, hz1), (hx0, hz1), (hx0, hz0), (-9, hz0)]
+    ar_ = sum(outline[k][0] * outline[k - 1][1] - outline[k - 1][0] * outline[k][1] for k in range(len(outline)))
+    def nrm_(p, q):
+        dx, dz = q[0] - p[0], q[1] - p[1]; Lg = math.hypot(dx, dz); return (dz / Lg, -dx / Lg) if ar_ < 0 else (-dz / Lg, dx / Lg)
+    N_ = [nrm_(outline[k], outline[(k + 1) % len(outline)]) for k in range(len(outline))]
+    O_ = []
+    for k, p in enumerate(outline):
+        n1, n2 = N_[k - 1], N_[k]; dn = 1 + n1[0] * n2[0] + n1[1] * n2[1]
+        O_.append((p[0] + .06 * (n1[0] + n2[0]) / dn, p[1] + .06 * (n1[1] + n2[1]) / dn))
+    for k in range(len(O_)):
+        (xa, za), (xb, zb), n = O_[k], O_[(k + 1) % len(O_)], N_[k]
+        face('portland', [(xa, -.3, za), (xb, -.3, zb), (xb, L.FL, zb), (xa, L.FL, za)], hint=(n[0], 0, n[1]))
+    # the floor slab's edge between the storeys round each wing: 8 cm proud of the walls, not across the hall ((v1.7.7)
+    # on the wings' sides to the hall it was flush with their render and the hall's corners)
+    def band(xa, za, xb, zb, n): face('portland', [(xa, GF_TOP, za), (xb, GF_TOP, zb), (xb, FF0, zb), (xa, FF0, za)], hint=(n[0], 0, n[1]))
+    for (x0, z0, x1, z1), sg in ((L.NWING, 1), (L.SWING, -1)):
+        zi, zf = (z1, z0) if sg > 0 else (z0, z1)             # the side to the hall, the far side
+        band(x0 - .08, zf - sg * .08, x1 + .08, zf - sg * .08, (0, -sg))
+        band(x1 + .08, zf - sg * .08, x1 + .08, zi, (1, 0)); band(x1, zi, x1 + .08, zi, (0, sg))
+        band(x0 - .08, zi + sg * .08, hx0, zi + sg * .08, (0, sg)); band(hx0, zi, hx0, zi + sg * .08, (1, 0))
+        band(x0 - .08, zf - sg * .08, x0 - .08, zi + sg * .08, (-1, 0))
+    roof(-9, -27, 7, -5, FF_TOP, FF_TOP + .38, (1.4, .8, .7, 0), gap=(-5, L.HALL[0], L.HALL[2]))
+    roof(-9, 5, 7, 27, FF_TOP, FF_TOP + .38, (1.4, 0, .7, .8), gap=(5, L.HALL[0], L.HALL[2]))
     roof(-6, -5, 7, 5, 8.4, 8.8, (2.0, .3, 2.0, .3))
     roof(-35, 11, -9, 27, 4.9, 5.25, (1.6, 1.6, 0, 1.6), 'slats')
     # the spa's rooflight over the pool, and the hall's chimney-like stone blades, chimneys on the wings
@@ -1124,9 +1165,12 @@ def downlights(x0, z0, x1, z1, y, pitch=2.4, power=28, mat='lamp'):
             light((x, y - .1, z), power, .05)
 
 
-def cove(x0, z0, x1, z1, y, power=60):
-    """A lit cove round a ceiling: a slim strip just below it and the light it throws up."""
-    for (a, b, c, d) in ((x0, z0, x1, z0 + .06), (x0, z1 - .06, x1, z1), (x0, z0, x0 + .06, z1), (x1 - .06, z0, x1, z1)):
+def cove(x0, z0, x1, z1, y, power=60, inset=.09):
+    """A lit cove round a ceiling: a slim strip just below it and the light it throws up. (v1.7.7) Clear of the walls'
+    faces (a partition is 8 cm either side of its line; on the line the strip was buried in it, or flush with the glass
+    and flickering), and the side strips stop where the end strips start (at the corners they overlapped, coplanar)."""
+    a0, b0, a1, b1 = x0 + inset, z0 + inset, x1 - inset, z1 - inset
+    for (a, b, c, d) in ((a0, b0, a1, b0 + .06), (a0, b1 - .06, a1, b1), (a0, b0 + .06, a0 + .06, b1 - .06), (a1 - .06, b0 + .06, a1, b1 - .06)):
         slab('cove', a, b, c, d, y - .14, y - .1)
     for (x, z, w, d) in (((x0 + x1) / 2, z0 + .2, x1 - x0, .1), ((x0 + x1) / 2, z1 - .2, x1 - x0, .1), (x0 + .2, (z0 + z1) / 2, .1, z1 - z0), (x1 - .2, (z0 + z1) / 2, .1, z1 - z0)):
         light((x, y - .2, z), power * max(w, d) / 6, .05, (1, .82, .6), 'AREA', None)
@@ -1140,10 +1184,12 @@ def sofa(x, z, w, d, face_dir, mat='linen', y=0.0, arms=True):
     """A deep, low sofa: plinth, seat cushions, back cushions, arms; it faces face_dir (a plan direction)."""
     fx, fz = face_dir; ax = abs(fx) > .5
     W, D = (d, w) if ax else (w, d)                       # (w along the back, d front to back)
-    rbox('walnut', x, y + .06, z, W - .02, .12, D - .02, .02)
-    rbox(mat, x, y + .3, z, W, .36, D, .05)
-    bx, bz = x - fx * (d / 2 - .14), z - fz * (d / 2 - .14)
-    rbox(mat, bx, y + .62, bz, .28 if ax else W, .5, W if ax else .28, .1)
+    # (v1.7.7) the base 2 cm in from the arms' and the back's faces, the back's ends inside the arms: they were flush
+    rbox('walnut', x, y + .06, z, W - .08, .12, D - .08, .02)
+    rbox(mat, x, y + .3, z, W - .04, .36, D - .04, .05)
+    bx, bz = x - fx * (d / 2 - .146), z - fz * (d / 2 - .146)
+    Wb = W - (.03 if arms else .012)
+    rbox(mat, bx, y + .62, bz, .28 if ax else Wb, .5, Wb if ax else .28, .1)
     n = max(1, round(w / .9))
     for k in range(n):
         t = (k + .5) / n - .5
@@ -1237,15 +1283,21 @@ def wardrobe(x0, z0, x1, z1, y0, y1, out):
 
 
 def books(x0, x1, z, y, h, out, rng, depth=.3):
-    """A walnut bookcase run along x at z, facing `out` (+1 / -1 in z): shelves of books in many colours."""
-    slab('walnut', x0, z - out * depth, x1, z, y, y + h, top=True)
+    """A walnut bookcase run along x, its back on the wall's face at z, open towards `out` (+1 / -1 in z): shelves of
+    books in many colours. (v1.7.7: an open case, its back, ends, top and plinth; it was a solid block the far side of
+    z, in the wall, with the books shut inside it)"""
+    t = .025; zb, zf = z + out * t, z + out * depth                     # the back's face, the front
+    slab('walnut', x0, min(z, zb), x1, max(z, zb), y, y + h)                                   # the back
+    for xe in (x0, x1 - t): slab('walnut', xe, min(zb, zf), xe + t, max(zb, zf), y, y + h)
+    slab('walnut', x0 + t, min(zb, zf), x1 - t, max(zb, zf), y + h - t, y + h, bottom=True)
+    slab('walnut', x0 + t, min(zb, zf), x1 - t, max(zb, zf), y, y + .1)
     cols = ['navy', 'blush', 'velvet', 'cream', 'leather', 'charcoal', 'greige', 'white']
     for sh in np.arange(y + .35, y + h - .3, .38):
-        slab('walnut', x0, z - out * depth, x1, z + out * .005, sh - .02, sh)
-        x = x0 + .05
-        while x < x1 - .1:
+        slab('walnut', x0 + t, min(zb, zf - out * .005), x1 - t, max(zb, zf - out * .005), sh - .02, sh)
+        x = x0 + t + .03
+        while x < x1 - t - .08:
             w = .025 + rng.random() * .04; hh = .22 + rng.random() * .1
-            box(cols[int(rng.random() * len(cols))], x + w / 2, sh + hh / 2, z + out * .02 - out * depth / 2 + out * depth / 2 - out * .14, w, hh, .22)
+            box(cols[int(rng.random() * len(cols))], x + w / 2, sh + hh / 2, zb + out * (.015 + .11), w, hh, .22)
             x += w + .003 + (rng.random() < .06) * .15
 
 
@@ -1253,7 +1305,8 @@ def stair():
     S = L.STAIR; n = S['steps']; rise = L.FF / n; go = (S['x1'] - S['x0']) / n
     for k in range(n):
         x = S['x0'] + go * (k + .5); y = rise * (k + 1)
-        box('oak', x, y - .04, (S['z0'] + S['z1']) / 2 - .02, go + .02, .08, S['z1'] - S['z0'] - .04)
+        xa, xb = x - (go + .02) / 2, min(x + (go + .02) / 2, S['x1'] - .003)        # ((v1.7.7) the top one stops at the landing)
+        box('oak', (xa + xb) / 2, y - .04, (S['z0'] + S['z1']) / 2 - .02, xb - xa, .08, S['z1'] - S['z0'] - .04)
         box('bronze', x, y - .1, S['z0'] - .03, go * .6, .1, .06)               # (each tread cantilevers off a bronze bracket)
     # the glass balustrade, a bronze handrail, a slim stringer
     ya, yb = 0.0, L.FF; xa, xb = S['x0'], S['x1']
@@ -1268,8 +1321,8 @@ def stair():
     for (x0, z0, x1, z1, hint) in ((2.5, -3.5, 5.0, -3.5, (0, 0, 1)), (5.0, -3.5, 5.0, 5.0, (-1, 0, 0))):
         for h in (hint, tuple(-v for v in hint)): face('glass', [(x0, L.FF, z0), (x1, L.FF, z1), (x1, L.FF + 1.0, z1), (x0, L.FF + 1.0, z0)], hint=h)
         tube('brass', [(x0, L.FF + 1.02, z0), (x1, L.FF + 1.02, z1)], .03, 8)
-    slab('plaster', 2.5, -3.52, 5.0, -3.48, L.FF - .32, L.FF)
-    slab('plaster', 4.98, -3.5, 5.02, 5.0, L.FF - .32, L.FF)
+    slab('plaster', 2.5, -3.52, 5.0, -3.48, L.FF - .326, L.FF - .006)               # ((v1.7.7) just under the oak, not in its plane)
+    slab('plaster', 4.98, -3.5, 5.02, 5.0, L.FF - .326, L.FF - .006)
     downlights(5.0, -3.5, 7.0, 5.0, L.FF - .32, 2.4, 20)
 
 
@@ -1297,12 +1350,15 @@ def interior_shell():
     for x0, z0, x1, z1, y0, y1, kind in L.WALLS:
         if kind not in ('int',): continue
         t = .08
+        # (v1.7.7) one meeting the west glass stops just short of it: its end was in the glass's plane (the spa's glass,
+        # flickering) or out through it (the north wing's, whose glass is 12 cm in from the line)
+        if z0 == z1 and min(x0, x1) == -9.0: x0, x1 = (-8.9 if y0 > 1 else -8.86 if z0 < 0 else -8.94), max(x0, x1)
         if z0 == z1: slab('plaster', min(x0, x1), z0 - t, max(x0, x1), z0 + t, y0, y1, top=y1 < 3, bottom=False)
         else: slab('plaster', x0 - t, min(z0, z1), x0 + t, max(z0, z1), y0, y1, top=y1 < 3, bottom=False)
     # the glass between the drawing room and gym and the spa, with its frames
     for z0, z1 in ((11.0, 13.5), (15.2, 22.0), (23.7, 27.0)):
         for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(-9.0, 0, z0), (-9.0, 0, z1), (-9.0, 3.6, z1), (-9.0, 3.6, z0)], hint=h)
-        for z in (z0, z1): box('bronze', -9.0, 1.8, z, .1, 3.6, .06)
+        for z in (z0, z1): box('bronze', -9.0, 1.775, z, .1, 3.55, .06)         # (v1.7.7: up to the transom, not into it)
     slab('bronze', -9.05, 11.0, -8.95, 27.0, 3.55, 3.6)
     vwall('plaster', -9.0, 11.0, -9.0, 27.0, 3.6, L.CEIL['spa'], (-1, 0))
     # floors
@@ -1312,7 +1368,7 @@ def interior_shell():
     floor_grid('oak', -9.0, 5.0, 0.0, 18.0, 0.0); floor_grid('oak', 0.0, 5.0, 7.0, 13.0, 0.0)
     floor_grid('marble', 0.0, 13.0, 7.0, 18.0, 0.0)
     floor_grid('navy', -1.0, 18.0, 7.0, 27.0, 0.0); floor_grid('rubber', -9.0, 18.0, -1.0, 27.0, 0.0)
-    floor_grid('travertine', -35.0, 11.0, -9.0, 27.0, 0.0, True, 1.0)
+    spa_floor()
     for z0, z1, dz in ((-27.0, -5.0, 1), (5.0, 27.0, 1)):
         floor_grid('wool', -9.0, z0, 5.0, z1, L.FF); floor_grid('oak', 5.0, z0, 7.0, z1, L.FF)
     # ceilings (under the upstairs: the ground floor's; under the roof: upstairs')
@@ -1321,6 +1377,24 @@ def interior_shell():
         floor_grid('plaster', x0, z0, x1, z1, L.CEIL['gf'], False, 1.0)
         floor_grid('plaster', x0, z0, x1, z1, L.CEIL['ff'], False, 1.0)
     floor_grid('slats', *L.SPA[:2], *L.SPA[2:], L.CEIL['spa'], False, 1.0)
+
+
+def spa_floor():
+    """(v1.7.7) The spa's travertine deck, the pool and the hot tub cut out of it: it was laid right across both, the
+    pool's water under a stone floor (you couldn't see it from in the room, nor get in). Metre cells, and round the tub
+    10 cm ones, none inside its rim (the rim's 30 cm of stone hides the ragged edge)."""
+    px0, pz0, px1, pz1 = L.POOL; Tb = L.TUB; cut = Tb['r'] + .05; reach = Tb['r'] + .2 + 1.5
+    x0, z0, x1, z1 = L.SPA
+    for i in range(int(round(x1 - x0))):
+        for j in range(int(round(z1 - z0))):
+            ca, cb = x0 + i, z0 + j
+            if px0 <= ca and ca + 1 <= px1 and pz0 <= cb and cb + 1 <= pz1: continue
+            if math.hypot(ca + .5 - Tb['x'], cb + .5 - Tb['z']) > reach: face('travertine', [(ca, 0, cb), (ca + 1, 0, cb), (ca + 1, 0, cb + 1), (ca, 0, cb + 1)], hint=(0, 1, 0)); continue
+            for u in range(10):
+                for v in range(10):
+                    a, b = ca + u * .1, cb + v * .1
+                    if math.hypot(a + .05 - Tb['x'], b + .05 - Tb['z']) < cut: continue
+                    face('travertine', [(a, 0, b), (a + .1, 0, b), (a + .1, 0, b + .1), (a, 0, b + .1)], hint=(0, 1, 0))
 
 
 def rooms():
@@ -1386,8 +1460,9 @@ def rooms():
         ball('blossom', 2.6 + r * cos(a), 1.28 + .05 * (k % 2), -18.4 + r * sin(a), .085, 5)
     slab('walnut', -8.6, -26.95, 6.3, -26.35, 0.0, .9); slab('marble', -8.6, -26.98, 6.3, -26.3, .9, .94)
     SOLIDS.append([-1.15, -26.65, 7.45, .35, 0.0, .95])
-    slab('steel', -1.0, -26.9, .4, -26.36, .94, .97); box('black', -.3, .98, -26.62, 1.0, .02, .45)
-    slab('steel', -1.1, -26.95, .5, -26.5, 2.0, 2.15); lathe('steel', -.3, 2.15, -26.72, [(0, 0), (.45, 0), (.12, .7), (0, .7)], 4)
+    # ((v1.7.7) the hob and its hood east of the window: the hood hung in it)
+    slab('steel', 4.3, -26.9, 5.7, -26.36, .94, .97); box('black', 5.0, .98, -26.62, 1.0, .02, .45)
+    slab('steel', 4.2, -26.65, 5.8, -26.2, 2.0, 2.15); lathe('steel', 5.0, 2.15, -26.42, [(0, 0), (.45, 0), (.12, .7), (0, .7)], 4)
     sofa(-5.0, -20.5, 3.4, 1.0, (-1, 0), 'greige')
     sofa(-6.6, -24.4, 2.2, .95, (0, 1), 'greige')
     table(-6.9, -20.5, 1.2, 1.2, 0.0, .38, 'nero', 'brass')
@@ -1397,12 +1472,13 @@ def rooms():
     # the glass and a bowl of lemons on the island
     cove(-9.0, -27.0, 7.0, -12.0, 3.6, 60)
     srng = np.random.default_rng(7)
+    # ((v1.7.7) on the wall's face, west of the window over the counter: they were inside the wall, out of sight)
     for sy in (1.55, 2.05):
-        slab('walnut', -8.4, -26.95, -1.6, -26.65, sy, sy + .04)
-        for x in np.arange(-8.2, -1.8, .34):
-            if srng.random() < .7:
-                lathe('white', x, sy + .04, -26.8, [(0, 0), (.07 + .04 * srng.random(), 0), (.09, .14 + .14 * srng.random()), (.05, .3 * srng.random() + .18), (0, .3)], 10)
-        box('glow', -5.0, sy - .02, -26.75, 6.6, .01, .03)
+        slab('walnut', -8.55, -26.65, -6.15, -26.35, sy, sy + .04)
+        for x in np.arange(-8.35, -6.3, .3):
+            if srng.random() < .8:
+                lathe('white', x, sy + .04, -26.5, [(0, 0), (.07 + .04 * srng.random(), 0), (.09, .14 + .14 * srng.random()), (.05, .3 * srng.random() + .18), (0, .3)], 10)
+        box('glow', -7.35, sy - .006, -26.4, 2.3, .01, .03)
     fig_pot(-8.3, -14.0, 0.0, np.random.default_rng(12)); SOLIDS.append([-8.3, -14.0, .4, .4, 0.0, 2.5])
     lathe('white', 2.6, .95, -19.5, [(0, 0), (.12, 0), (.24, .1), (.25, .13), (0, .06)], 16)
     for k in range(5): ball('paintY', 2.6 + .1 * cos(k * 1.3), 1.06, -19.5 + .1 * sin(k * 1.3), .045, 5)
@@ -1455,24 +1531,29 @@ def rooms():
     lathe('walnut', .5, 0, 6.2, [(0, 0), (.2, 0), (.04, .5), (.04, .85), (0, .85)], 10); ball('cream', .5, 1.1, 6.2, .26, 10)
     downlights(0.0, 5.0, 7.0, 13.0, 3.6, 2.4, 24)
     # ---- the lift lobby (down to the garage): bronze doors, a lit call button, a bench, art
-    slab('bronze', 6.88, 14.4, 6.98, 16.6, 0.0, 2.6); slab('portland', 6.86, 14.2, 6.99, 16.8, 2.6, 2.75)
-    box('lamp', 6.86, 1.2, 17.0, .02, .08, .05)
+    # ((v1.7.7) on the wall's face, 35 cm in from its line: they were inside the outside wall, no lift to be seen)
+    slab('bronze', 6.56, 14.4, 6.65, 16.6, 0.0, 2.6); box('black', 6.556, 1.3, 15.5, .006, 2.6, .012)
+    slab('portland', 6.52, 14.2, 6.65, 16.8, 2.6, 2.78)
+    for (a, b) in ((14.2, 14.4), (16.6, 16.8)): slab('portland', 6.52, a, 6.65, b, 0.0, 2.6)
+    box('steel', 6.635, 1.2, 17.0, .03, .16, .1); box('lamp', 6.615, 1.2, 17.0, .01, .05, .05)
     rbox('leather', 1.0, .24, 15.5, .5, .48, 1.8, .05)
     art(.12, 1.9, 15.5, 1.6, 1.1, 3, (1, 0))
     downlights(0.0, 13.0, 7.0, 18.0, 3.6, 2.4, 20)
     # ---- the cinema: eight leather recliners in two rows, a star ceiling, fabric walls, the screen
-    face('screen', [(-.2, .7, 26.9), (6.2, .7, 26.9), (6.2, 3.3, 26.9), (-.2, 3.3, 26.9)], hint=(0, 0, -1))
+    # ((v1.7.7) the screen, the fabric and its lights on the walls' faces: they were behind them, in the walls)
+    face('screen', [(-.2, .7, 26.6), (6.2, .7, 26.6), (6.2, 3.3, 26.6), (-.2, 3.3, 26.6)], hint=(0, 0, -1))
+    slab('black', -.3, 26.6, 6.3, 26.64, .6, 3.4)
     for row, z in ((0, 22.4), (1, 19.8)):
         for k in range(4):
             x = .5 + k * 1.6 if row == 0 else .5 + k * 1.6
             rbox('leather', x, .3, z, .85, .4, .95, .08); rbox('leather', x, .75, z - .42, .85, .7, .2, .08)
             for s in (-1, 1): rbox('leather', x + s * .4, .55, z, .12, .25, .9, .04)
-        SOLIDS.append([3.0, z, 3.2, .55, 0.0, 1.0])
+        SOLIDS.append([2.9, z, 2.9, .55, 0.0, 1.0])   # ((v1.7.7) the seats' own width: the aisles beside them clear)
     for k in range(140):
-        x = -.9 + rng.random() * 7.8; z = 18.1 + rng.random() * 8.8
+        x = -.85 + rng.random() * 7.4; z = 18.15 + rng.random() * 8.4
         cyl('stars', x, 3.585, z, .012, .01, 4)
-    for x in (-.97, 6.97):
-        vwall('velvet', x, 18.1, x, 26.9, .3, 3.3, (1 if x < 0 else -1, 0), 1.0)
+    for x in (-.9, 6.63):
+        vwall('velvet', x, 18.1, x, 26.6, .3, 3.3, (1 if x < 0 else -1, 0), 1.0)
         for z in (20.0, 23.0, 26.0): box('glow', x + (.03 if x < 0 else -.03), 2.4, z, .03, .3, .12); light((x + (.3 if x < 0 else -.3), 2.4, z), 6, .05, (1, .7, .45))
     light((3.0, 2.0, 26.0), 30, 1.0, (.5, .6, .85), 'AREA', None)
     # ---- the gym: mirrors, two treadmills, a bike, a rack of dumbbells, a bench
@@ -1497,7 +1578,9 @@ def rooms():
     # (the slope's sides: the walls go down the full depth, so nothing to close)
     # steps up out of the shallow end, its whole width (the game walks them: sonning.js)
     n = PF['n']; run = (x1 - PF['steps']) / n
-    for k in range(n): slab('travertine', PF['steps'] + run * k, z0 + .02, x1 - .02, z1 - .02, -sh, -sh + sh / n * (k + 1))
+    # ((v1.7.7) each a layer on the one below, not a block from the floor inside the next: their faces in each other's
+    # planes flickered)
+    for k in range(n): slab('travertine', PF['steps'] + run * k, z0 + .02, x1 - .02, z1 - .02, -sh + sh / n * k, -sh + sh / n * (k + 1), bottom=False)
     # lane lines in dark-blue tile along the floor, a T at each end; targets on the end walls
     def floor_y(x):
         for (xa, ya), (xb, yb) in zip(prof, prof[1:]):
@@ -1508,9 +1591,9 @@ def rooms():
         for xa, xb in zip(xs, xs[1:]):
             face('lane', [(xa, floor_y(xa) + .012, zl - .14), (xb, floor_y(xb) + .012, zl - .14), (xb, floor_y(xb) + .012, zl + .14), (xa, floor_y(xa) + .012, zl + .14)], hint=(0, 1, 0))
         for xt in (x0 + 1.6, PF['steps'] - 1.4):
-            face('lane', [(xt - .14, floor_y(xt) + .013, zl - .55), (xt + .14, floor_y(xt) + .013, zl - .55), (xt + .14, floor_y(xt) + .013, zl + .55), (xt - .14, floor_y(xt) + .013, zl + .55)], hint=(0, 1, 0))
+            face('lane', [(xt - .14, floor_y(xt) + .017, zl - .55), (xt + .14, floor_y(xt) + .017, zl - .55), (xt + .14, floor_y(xt) + .017, zl + .55), (xt - .14, floor_y(xt) + .017, zl + .55)], hint=(0, 1, 0))
         face('lane', [(x0 + .012, -d + .4, zl - .14), (x0 + .012, -d + .4, zl + .14), (x0 + .012, -.5, zl + .14), (x0 + .012, -.5, zl - .14)], hint=(1, 0, 0))
-        face('lane', [(x0 + .013, -1.0, zl - .5), (x0 + .013, -1.0, zl + .5), (x0 + .013, -.72, zl + .5), (x0 + .013, -.72, zl - .5)], hint=(1, 0, 0))
+        face('lane', [(x0 + .017, -1.0, zl - .5), (x0 + .017, -1.0, zl + .5), (x0 + .017, -.72, zl + .5), (x0 + .017, -.72, zl - .5)], hint=(1, 0, 0))
     # underwater lamps: round, set in the long walls and the well's end, and the light they throw
     for k in range(7):
         x = x0 + 1.4 + k * (x1 - x0 - 2.8) / 6
@@ -1520,69 +1603,118 @@ def rooms():
     for z in (z0 + 2.0, z1 - 2.0): face('poolglow', [(x0 + .012, -1.6, z - .16), (x0 + .012, -1.6, z + .16), (x0 + .012, -1.28, z + .16), (x0 + .012, -1.28, z - .16)], hint=(1, 0, 0))
     light((x0 + 2.5, -2.4, (z0 + z1) / 2), 260, .6, (.35, .82, 1))
     floor_grid('water', x0, z0, x1, z1, PF['top'], True, 2.0)
-    cove(*L.SPA, L.CEIL['spa'], 110)
+    cove(*L.SPA, L.CEIL['spa'], 270)                                    # ((v1.7.7) once: it was drawn twice, one over the other)
     # the coping: travertine, a bullnose edge, and a slot drain in bronze round it
     for (a, b, c, e) in ((x0 - .45, z0 - .45, x1 + .45, z0), (x0 - .45, z1, x1 + .45, z1 + .45), (x0 - .45, z0, x0, z1), (x1, z0, x1 + .45, z1)):
         slab('travertine', a, b, c, e, -.04, .03, bottom=False)
-    for (a, b, c, e) in ((x0 - .6, z0 - .62, x1 + .6, z0 - .56), (x0 - .6, z1 + .56, x1 + .6, z1 + .62), (x0 - .62, z0 - .6, x0 - .56, z1 + .6), (x1 + .56, z0 - .6, x1 + .62, z1 + .6)):
+    sxw = L.SAUNA[2] + .06                                                  # ((v1.7.7) the sauna's wall: the drain stops there)
+    for (a, b, c, e) in ((x0 - .6, z0 - .62, x1 + .6, z0 - .56), (max(x0 - .6, sxw), z1 + .56, x1 + .6, z1 + .62), (x0 - .62, z0 - .56, x0 - .56, min(z1 + .56, L.SAUNA[1] - .07)), (x1 + .56, z0 - .56, x1 + .62, z1 + .56)):
         slab('bronze', a, b, c, e, .0, .032, bottom=False)
     for k in range(4): light((x0 + 2 + k * 4.5, 3.5, (z0 + z1) / 2), 160, .6, (1, .9, .78))
-    # ---- the springboard: a travertine stand and stair, chrome rails, a white board on its fulcrum out over the well
-    B = L.BOARD; bx0, bz0, bx1, bz1 = B['stand']; sx0, sz0, sx1, sz1 = B['stair']; ns = B['steps']; bh = B['h']
-    slab('travertine', bx0, bz0, bx1, bz1, 0.0, bh)
-    for k in range(ns):
-        za = sz1 - (sz1 - sz0) * (k + 1) / ns
-        slab('travertine', sx0, za, sx1, sz1 - (sz1 - sz0) * k / ns, 0.0, bh * (k + 1) / ns)
-    for x in (bx0 + .06, bx1 - .06):
-        tube('steel', [(x, .9, sz1 + .05), (x, bh + .9, sz0), (x, bh + .9, bz0 + .2), (x, bh + .5, bz0 - .05)], .022, 8)
-        for zz in (sz1 + .05, bz0 + .2): tube('steel', [(x, 0 if zz > sz0 else bh, zz), (x, (.9 if zz > sz0 else bh + .9), zz)], .022, 8)
-    w2 = B['w'] / 2
-    rbox('white', (B['x0'] + B['x1']) / 2, bh + .05, B['z'], B['x1'] - B['x0'], .07, B['w'], .02, 2)
-    slab('charcoal', B['x0'] + .3, B['z'] - w2 + .04, B['x1'] - .1, B['z'] + w2 - .04, bh + .085, bh + .09)
-    slab('steel', B['x0'] + 1.4, B['z'] - w2 - .05, B['x0'] + 1.7, B['z'] + w2 + .05, bh - .25, bh + .01)
-    cyl('steel', B['x0'] + 1.55, bh - .1, B['z'], .08, .1, 12)
-    lettering('1m', B['x0'] + .35, bh + .2, B['z'] - w2 - .01, .12, 'charcoal', facing=(0, -1))
-    # plants: olives in planters at the pavilion's corners, a living wall behind the stand
-    for (px, pz) in ((-34.0, 12.0), (-10.0, 12.0), (-10.0, 26.0), (-34.0, 21.0)):
+    # ---- (v1.7.7) the boards: a firm board at 2 m and the springboard at 1 m, each a travertine stand and stair, chrome
+    # rails, the board out over the well (the springboard white on a steel fulcrum, the firm board on a steel brace)
+    for B in L.BOARDS:
+        bx0, bz0, bx1, bz1 = B['stand']; sx0, zf, sx1, zh = B['stair']; ns = B['steps']; bh = B['h']; w2 = B['w'] / 2
+        up = 1 if zh > zf else -1; run_ = (zh - zf) / ns
+        slab('travertine', bx0, bz0, bx1, bz1, 0.0, bh, bottom=False)
+        for k in range(ns):                                                  # each step a block of its own tread
+            za, zb = zf + run_ * k, zf + run_ * (k + 1)
+            slab('travertine', sx0, min(za, zb), sx1, max(za, zb), 0.0, bh * (k + 1) / ns, bottom=False)
+            slab('charcoal', sx0 + .04, min(za, zb) + .02 if up > 0 else max(za, zb) - .06, sx1 - .04, min(za, zb) + .06 if up > 0 else max(za, zb) - .02, bh * (k + 1) / ns, bh * (k + 1) / ns + .004, bottom=False)
+        # handrails up both sides from the second step, round the stand's back and its far side, posts at the turns
+        far = bz1 if up > 0 else bz0; za2 = zf + run_ * 1.0; ya2 = bh * 2 / ns
+        for x in (sx0 + .04, sx1 - .04):
+            tube('steel', [(x, ya2 + .9, za2), (x, bh + .95, zh), (x, bh + .95, zh + up * .02)], .022, 8)
+            for (yy, zz) in ((ya2, za2), (bh, zh)): tube('steel', [(x, yy, zz), (x, yy + .92, zz)], .02, 8)
+        rail = [(bx0 + .04, bh + .95, zh), (bx0 + .04, bh + .95, far - up * .04), (bx1 - .04, bh + .95, far - up * .04), (bx1 - .04, bh + .95, B['z'] + up * (w2 + .2))]
+        if abs(rail[-1][2] - rail[-2][2]) < .15: rail = rail[:-1]           # ((v1.7.7) no stub of a rail: two posts in one)
+        tube('steel', rail, .022, 8)
+        for (xx, yy, zz) in rail[1:]: tube('steel', [(xx, bh, zz), (xx, yy, zz)], .02, 8)
+        if sx1 < bx1 - .1: tube('steel', [(sx1 + .02, bh + .95, zh), (bx1 - .04, bh + .95, zh), (bx1 - .04, bh + .95, B['z'] - up * (w2 + .2))], .022, 8)
+        # the board: its deck in non-slip charcoal, a white or travertine body, the depth in charcoal on the stand
+        if B['kind'] == 'spring':
+            rbox('white', (B['x0'] + B['x1']) / 2, bh + .05, B['z'], B['x1'] - B['x0'], .07, B['w'], .02, 2)
+            slab('steel', B['x0'] + 1.4, B['z'] - w2 - .05, B['x0'] + 1.7, B['z'] + w2 + .05, bh - .25, bh + .012)
+            cyl('steel', B['x0'] + 1.55, bh - .1, B['z'], .08, .1, 12)
+        else:
+            rbox('travertine', (B['x0'] + B['x1']) / 2, bh + .05, B['z'], B['x1'] - B['x0'], .1, B['w'], .02, 2)
+            for s_ in (-1, 1):                                               # a pair of steel braces from the stand's foot
+                tube('steel', [(bx1 - .02, .25, B['z'] + s_ * (w2 - .08)), (B['x0'] + 2.2, bh - .005, B['z'] + s_ * (w2 - .08))], .045, 8)
+        slab('charcoal', B['x0'] + .3, B['z'] - w2 + .04, B['x1'] - .1, B['z'] + w2 - .04, bh + .085 + (.015 if B['kind'] == 'firm' else 0), bh + .09 + (.015 if B['kind'] == 'firm' else 0), bottom=False)
+        lettering(f"{B['h']:.0f}m", bx1 + .005, bh - .32, (bz0 + bz1) / 2 - .15 * up, .16, 'charcoal', facing=(1, 0))
+    # plants: olives in planters at the pavilion's corners, clear of the boards and the sauna
+    for (px, pz) in ((-10.0, 12.0), (-10.0, 26.0), (-34.0, 21.3)):
         olive_pot(px, pz, 0.0, np.random.default_rng(int(abs(px * 7 - pz)))); SOLIDS.append([px, pz, .5, .5, 0.0, 2.5])
-    for k in range(24):
-        rr = np.random.default_rng(k + 40)
-        leafy('leaf' if k % 2 else 'leaf2', -34.85, .3 + (k % 6) * .6, 14.0 + (k // 6) * 1.0, .45, rr, 3, .8, 5)
-    tx, tz, tr = L.TUB['x'], L.TUB['z'], L.TUB['r']
-    lathe('travertine', tx, 0, tz, [(0, 0), (tr + .2, 0), (tr + .2, .5), (tr, .55), (tr - .1, .5), (tr - .1, .1), (0, .1)], 28)
-    lathe('water', tx, .42, tz, [(0, 0), (tr - .1, 0)], 28); lathe('poolglow', tx, .11, tz, [(0, 0), (.3, 0)], 12)
-    light((tx, .3, tz), 40, .2, (.4, .85, 1))
-    sx0, sz0, sx1, sz1 = L.SAUNA
-    slab('cedar', sx0, sz0, sx1, sz1, 2.4, 2.5)
-    for z in (sz0 + .05,):
-        face('glass', [(sx0, 0, z), (sx1, 0, z), (sx1, 2.4, z), (sx0, 2.4, z)], hint=(0, 0, -1))
-    vwall('cedar', sx1, sz0, sx1, sz1, 0, 2.4, (1, 0), .8)
-    for k in range(2): slab('cedar', sx0 + .1, sz0 + 1.6 + k * .9, sx1 - .1, sz0 + 2.4 + k * .9, .45 + k * .45, .5 + k * .45)
-    box('fire', sx1 - .6, .4, sz0 + .5, .5, .5, .5); light((sx1 - 1.0, 1.0, sz0 + 1.5), 40, .2, (1, .6, .3))
-    SOLIDS.append([(sx0 + sx1) / 2, (sz0 + sz1) / 2, (sx1 - sx0) / 2, (sz1 - sz0) / 2, 0.0, 2.5])
-    for k in range(6):
-        x = -32.0 + k * 3.4
-        rbox('white', x, .3, 12.4, .75, .12, 1.95, .05); box('oak', x, .12, 12.4, .7, .24, 1.9); rbox('white', x, .45, 11.7, .75, .35, .4, .05)
-        SOLIDS.append([x, 12.4, .4, 1.0, 0.0, .6])
-    for x in (-34.0, -10.0):
-        for z in (12.0, 26.0): olive_pot(x, z, 0.0, rng)
-    cove(-35.0, 11.0, -9.0, 27.0, L.CEIL['spa'], 160)
+    # ---- (v1.7.7) the hot tub: sunk into the deck inside a travertine rim, a bench round it under the water, lit from below
+    Tb = L.TUB; tx, tz, tr = Tb['x'], Tb['z'], Tb['r']
+    lathe('travertine', tx, 0, tz, [(tr + .2, 0), (tr + .2, Tb['rim'] - .05), (tr, Tb['rim']), (tr - .1, Tb['rim'] - .05), (tr - .1, Tb['seat']),
+                                    (tr - .45, Tb['seat']), (tr - .45, Tb['floor']), (0, Tb['floor'])], 36)
+    lathe('water', tx, Tb['water'], tz, [(0, 0), (tr - .1, 0)], 36); lathe('poolglow', tx, Tb['floor'] + .006, tz, [(0, 0), (.3, 0)], 12)
+    for k in range(6):                                                       # jets round the bench's back
+        a = 2 * pi * k / 6 + .3; lathe('steel', tx + (tr - .095) * cos(a), Tb['seat'] + .25, tz + (tr - .095) * sin(a), [(0, -.03), (.03, -.03), (.03, .03), (0, .03)], 8, .25, .25)
+    light((tx, Tb['floor'] + .3, tz), 40, .2, (.4, .85, 1)); light((tx, Tb['water'] + .6, tz), 18, .3, (1, .85, .7))
+    # ---- (v1.7.7) the sauna: cedar in and out, a glass front on to the pool, its glass door on to the deck standing open,
+    # two tiers of benches across its back, a stove by the door, a duckboard floor, lined over the spa's glass behind it
+    sx0, sz0, sx1, sz1 = L.SAUNA; ix0, iz0, ix1, iz1 = L.SAUNA_IN; d0, d1 = L.SAUNA_DOOR; xo = sx1 + .05
+    slab('cedar', ix1, sz0 - .06, xo, d0, 0.0, 2.5); slab('cedar', ix1, d1, xo, iz1 + .05, 0.0, 2.5)        # the east wall
+    slab('cedar', ix1, d0, xo, d1, 2.1, 2.5)                                                            # over its door
+    for (a, b) in ((ix0 - .05, ix0 + .05), (-32.75, -32.65)):                                           # the front: posts,
+        slab('cedar', a, sz0 - .06, b, iz0, .1, 2.1)
+    slab('cedar', ix0 - .05, sz0 - .06, ix1, iz0, 0.0, .1); slab('cedar', ix0 - .05, sz0 - .06, ix1, iz0, 2.1, 2.5)   # its sill and head
+    for (a, b) in ((ix0 + .05, -32.75), (-32.65, ix1)):                                                # and the glass
+        for hn in ((0, 0, 1), (0, 0, -1)): face('glass', [(a, .1, sz0), (b, .1, sz0), (b, 2.1, sz0), (a, 2.1, sz0)], hint=hn)
+    slab('cedar', ix0 - .05, iz0, ix0, iz1, 0.0, 2.4); slab('cedar', ix0 - .05, iz1, ix1, iz1 + .05, 0.0, 2.4)   # lined west, south
+    slab('cedar', ix0 - .05, iz0, ix1, iz1 + .05, 2.4, 2.5)                                             # its ceiling
+    for k in range(int((25.0 - iz0) / .12)):                                                            # duckboards
+        za = iz0 + .02 + k * .12; slab('cedar', ix0 + .02, za, ix1 - .02, min(za + .09, 25.03), 0.0, .025, bottom=False)
+    for bi, (bx0_, bz0_, bx1_, bz1_, top) in enumerate(L.SAUNA_BENCH):                                  # the benches
+        nsl = max(3, round((bz1_ - bz0_) / .16))
+        for k in range(nsl):
+            za = bz0_ + (bz1_ - bz0_) * k / nsl + .01; zb_ = bz0_ + (bz1_ - bz0_) * (k + 1) / nsl - .01
+            slab('cedar', bx0_, za, bx1_, zb_, top - .045, top)
+        slab('cedar', bx0_, bz0_, bx1_, bz0_ + .03, top - .45 if bi else 0.0, top - .05)              # its front, up from below
+    for yy in (1.2, 1.42, 1.64): slab('cedar', ix0, iz1 - .03, ix1, iz1, yy, yy + .1)                  # back rests on the lining
+    light(((ix0 + ix1) / 2, .25, 25.4), 12, .3, (1, .6, .3))                                            # a warm glow under the benches
+    # the stove: black steel, a heap of stones on it, a cedar guard round it, the coals' glow at its door
+    box('charcoal', -31.15, .4, 22.67, .48, .8, .48)
+    srng = np.random.default_rng(23)
+    for k in range(16):
+        ball('nero', -31.15 + (srng.random() - .5) * .36, .84 + srng.random() * .1, 22.65 + (srng.random() - .5) * .36, .06 + srng.random() * .03, 4)
+    face('fire', [(-31.395, .12, 22.55), (-31.395, .12, 22.75), (-31.395, .3, 22.75), (-31.395, .3, 22.55)], hint=(-1, 0, 0))
+    for yy in (.5, .8):                                                   # its guard: two cedar rails round its open sides
+        slab('cedar', -31.52, 22.2, -31.48, 23.07, yy, yy + .06); slab('cedar', -31.48, 23.03, -30.62, 23.07, yy, yy + .06)
+    for (gx, gz) in ((-31.5, 22.22), (-31.5, 23.05), (-30.64, 23.05)): box('cedar', gx, .43, gz, .05, .86, .05)
+    light((-31.15, 1.1, 22.95), 45, .2, (1, .55, .25)); light((-32.7, 2.15, 24.4), 55, .3, (1, .66, .38))
+    # its glass door, standing open on to the deck, a cedar pull
+    for hn in ((0, 0, 1), (0, 0, -1)): face('glass', [(xo, .02, d0), (xo + .85, .02, d0), (xo + .85, 2.08, d0), (xo, 2.08, d0)], hint=hn)
+    box('cedar', xo + .78, 1.05, d0, .04, .6, .05)
+    # ---- the loungers along the north deck, their backs to the glass
+    for (x, z) in L.LOUNGERS:
+        rbox('white', x, .3, z, .75, .12, 1.95, .05); box('oak', x, .12, z, .7, .24, 1.9); rbox('white', x, .45, z - .7, .72, .35, .4, .05)
+        SOLIDS.append([x, round(z - .15, 2), .4, .82, 0.0, .6])
     # ---- upstairs: three bedrooms each side off a corridor, every one with its bed facing the garden
     heads = ['velvet', 'blush', 'greige', 'navy', 'velvet', 'blush']
     for k, (zc, zw, mz) in enumerate(((-22.5, (-27, -17), -1), (-14.0, (-17, -11), -1), (-8.5, (-11, -5), -1), (8.8, (5, 12), 1), (15.5, (12, 19), 1), (23.0, (19, 27), 1))):
-        bed(4.92, zc, (-1, 0), FFy, heads[k])
-        rug(2.6, zc, 3.6, 4.0, FFy)
+        # (v1.7.7) the bed's wall: the corridor wall, clear of the room's door in it (in one room the panelling behind
+        # the bed ran across the doorway, a bedside table in it); the bed centred on what's left
+        dr = (L.doors_n[2 - k] if k < 3 else L.doors_s[k - 3])
+        zone = (zw[0] + .1, dr[0] - .15) if k < 3 else (dr[1] + .15, zw[1] - .1)
+        zb = (zone[0] + zone[1]) / 2; span = min(5.6, zone[1] - zone[0])
+        bed(4.86, zb, (-1, 0), FFy, heads[k])
+        rug(2.6, zb, 3.6, 4.0, FFy)
+        big = zw[1] - zw[0] > 7.5
         wz = (None, -16.68, -10.68, 11.68, 18.68, 19.32)[k]
-        if wz is not None: wardrobe(-5.5, wz - .3, 1.5, wz + .3, FFy, FFy + 2.6, (0, 1 if wz < zc else -1))
+        # ((v1.7.7) in the smaller rooms the wardrobe's shorter: the desk stands at the same wall, by it, not in it)
+        if wz is not None: wardrobe(-5.5 if big else -3.2, wz - .3, 1.5, wz + .3, FFy, FFy + 2.6, (0, 1 if wz < zc else -1))
         chair(-7.6, zc + 1.2, (1, 0), 'cream', FFy); table(-7.6, zc, .5, .5, FFy, .5, 'marble', 'brass')
         downlights(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 2.6, 18)
         # (v1.6.9) lived in: art over the bed, a bench at its foot, a second chair and a floor lamp by the window, an olive
         # in the corner, linen curtains framing the garden glass, and a lit cove round the ceiling
-        art(4.97, FFy + 2.25, zc, 1.7, .85, k + 1, (-1, 0))
-        rbox(heads[k], 2.32, FFy + .23, zc, .46, .42, 1.7, .05); box('brass', 2.32, FFy + .02, zc, .4, .04, 1.6)
-        SOLIDS.append([2.32, round(zc, 2), .23, .85, FFy, FFy + .45])
+        art(4.9, FFy + 2.3, zb, 1.7, .85, k + 1, (-1, 0))                   # ((v1.7.7) on the wall's face: it was inside the wall)
+        rbox(heads[k], 2.32, FFy + .23, zb, .46, .42, 1.7, .05); box('brass', 2.32, FFy + .02, zb, .4, .04, 1.6)
+        SOLIDS.append([2.32, round(zb, 2), .23, .85, FFy, FFy + .45])
         chair(-7.6, zc - 1.2, (1, 0), 'cream', FFy); SOLIDS.append([-7.6, round(zc, 2), .3, 1.5, FFy, FFy + .9])
-        lx, lz = -8.35, zc + 2.0
+        pzo = zw[0] + .7 if k < 3 else zw[1] - .7; lx, lz = -8.35, min(zc + 2.0, pzo - .7) if k >= 3 else zc + 2.0
         lathe('bronze', lx, FFy, lz, [(0, 0), (.16, 0), (.16, .03), (.015, .04), (.015, 1.55), (0, 1.55)], 12)
         lathe('linen', lx, FFy + 1.3, lz, [(.22, 0), (.15, .32), (0, .32)], 14); lathe('glow', lx, FFy + 1.32, lz, [(0, 0), (.18, 0)], 12)
         light((lx, FFy + 1.25, lz), 28, .1, (1, .84, .6))
@@ -1591,14 +1723,14 @@ def rooms():
         cove(-9.0, zw[0], 5.0, zw[1], L.CEIL['ff'], 34)
         # (v1.7.0) a wall of upholstered panels behind the bed in a walnut frame, brass pendants either side of it, a
         # wool throw across the foot, and in the middle of the room a sitting area (the big rooms) or a desk (the others)
-        span = min(5.6, zw[1] - zw[0] - 1.4)
-        slab('walnut', 4.9, zc - span / 2 - .06, 4.99, zc + span / 2 + .06, FFy, FFy + 1.86)
+        # ((v1.7.7) the frame 2 cm proud of the wall, the panels in it, the bed's headboard 8 cm in front of them: the
+        # panels and the headboard were in one plane, flickering)
+        slab('walnut', 4.9, zb - span / 2, 4.99, zb + span / 2, FFy, FFy + 1.86)
         for j in range(5):
-            pz = zc - span / 2 + span * (j + .5) / 5
-            rbox(heads[k], 4.86, FFy + .93, pz, .08, 1.76, span / 5 - .04, .03)
-        for sd in (-1, 1): pendant(4.55, zc + sd * 1.6, L.CEIL['ff'], L.CEIL['ff'] - FFy - 1.25, .13)
-        rbox('wool' if k % 2 else 'greige', 2.95, FFy + .6, zc, .55, .03, 2.25, .02)
-        big = zw[1] - zw[0] > 7.5
+            pz = zb - span / 2 + .06 + (span - .12) * (j + .5) / 5
+            rbox(heads[k], 4.87, FFy + .93, pz, .06, 1.76, (span - .12) / 5 - .04, .02)
+        for sd in (-1, 1): pendant(4.5, zb + sd * 1.6, L.CEIL['ff'], L.CEIL['ff'] - FFy - 1.25, .13)
+        rbox('wool' if k % 2 else 'greige', 2.95, FFy + .6, zb, .55, .03, 2.25, .02)
         if big:
             rug(-3.2, zc, 3.4, 3.0, FFy, 'greige')
             sofa(-4.4, zc, 2.4, .95, (1, 0), 'linen', FFy); SOLIDS.append([-4.4, round(zc, 2), .5, 1.2, FFy, FFy + .8])
@@ -1607,13 +1739,13 @@ def rooms():
             for j in range(3): rbox('walnut', -2.75 + .06 * j, FFy + .4 + .03 * j, zc + .2, .3, .03, .22, .01)
         else:
             dz = zw[0] + .45 if k < 3 else zw[1] - .45                     # a desk against the room's end wall
-            sd = 1 if k < 3 else -1
-            slab('walnut', -4.0, dz - .35, -2.2, dz + .35, FFy + .72, FFy + .76)
-            for xx in (-3.95, -2.25): box('brass', xx, FFy + .36, dz, .03, .72, .6)
-            chair(-3.1, dz + sd * .7, (0, -sd), 'velvet', FFy); SOLIDS.append([-3.1, round(dz + sd * .3, 2), .9, .75, FFy, FFy + .8])
-            lathe('brass', -3.8, FFy + .76, dz, [(0, 0), (.08, 0), (.02, .02), (.02, .4), (0, .4)], 10)
-            lathe('glow', -3.8, FFy + 1.1, dz, [(.12, 0), (.08, .12), (0, .12)], 12); light((-3.8, FFy + 1.05, dz), 18, .08, (1, .84, .6))
-            face('mirror', [(-4.0, FFy + 1.0, dz - sd * .34), (-2.2, FFy + 1.0, dz - sd * .34), (-2.2, FFy + 2.1, dz - sd * .34), (-4.0, FFy + 2.1, dz - sd * .34)], hint=(0, 0, sd))
+            sd = 1 if k < 3 else -1; dx0, dx1 = -5.6, -3.8                   # ((v1.7.7) beside the wardrobe: it was half in it)
+            slab('walnut', dx0, dz - .35, dx1, dz + .35, FFy + .72, FFy + .76)
+            for xx in (dx0 + .05, dx1 - .05): box('brass', xx, FFy + .36, dz, .03, .72, .6)
+            chair((dx0 + dx1) / 2, dz + sd * .7, (0, -sd), 'velvet', FFy); SOLIDS.append([(dx0 + dx1) / 2, round(dz + sd * .3, 2), .9, .75, FFy, FFy + .8])
+            lathe('brass', dx0 + .2, FFy + .76, dz, [(0, 0), (.08, 0), (.02, .02), (.02, .4), (0, .4)], 10)
+            lathe('glow', dx0 + .2, FFy + 1.1, dz, [(.12, 0), (.08, .12), (0, .12)], 12); light((dx0 + .2, FFy + 1.05, dz), 18, .08, (1, .84, .6))
+            face('mirror', [(dx0, FFy + 1.0, dz - sd * .34), (dx1, FFy + 1.0, dz - sd * .34), (dx1, FFy + 2.1, dz - sd * .34), (dx0, FFy + 2.1, dz - sd * .34)], hint=(0, 0, sd))
     # the curtains: pleated linen, gathered at both ends of each tall garden window upstairs
     for z0, z1 in ((-26.6, -17.4), (-16.6, -11.4), (-10.6, -5.4), (5.4, 10.6)):
         for zc0, sgn in ((z0, 1), (z1, -1)):
@@ -1624,9 +1756,11 @@ def rooms():
     # the master suite's bath: a freestanding stone bath under the north window, a double vanity, a glass shower
     lathe('white', -1.0, FFy, -25.6, [(0, 0), (.7, 0), (.85, .55), (.8, .6), (.72, .2), (0, .2)], 24, 1.25, .55)
     SOLIDS.append([-1.0, -25.6, 1.05, .5, FFy, FFy + .6])
-    slab('walnut', -5.0, -17.45, -1.0, -16.95, FFy, FFy + .85); slab('marble', -5.05, -17.5, -.95, -16.9, FFy + .85, FFy + .9)
-    face('mirror', [(-5.0, FFy + 1.1, -17.0), (-1.0, FFy + 1.1, -17.0), (-1.0, FFy + 2.2, -17.0), (-5.0, FFy + 2.2, -17.0)], hint=(0, 0, -1))
-    for x in (-4.0, -2.0): lathe('white', x, FFy + .9, -17.2, [(0, 0), (.2, 0), (.22, .1), (0, .1)], 12)
+    # ((v1.7.7) against the wall's face: the vanity was half in the wall, the mirror wholly)
+    slab('walnut', -5.0, -17.58, -1.0, -17.09, FFy, FFy + .85); slab('marble', -5.05, -17.63, -.95, -17.09, FFy + .85, FFy + .9)
+    face('mirror', [(-5.0, FFy + 1.1, -17.085), (-1.0, FFy + 1.1, -17.085), (-1.0, FFy + 2.2, -17.085), (-5.0, FFy + 2.2, -17.085)], hint=(0, 0, -1))
+    for x in (-4.0, -2.0): lathe('white', x, FFy + .9, -17.36, [(0, 0), (.2, 0), (.22, .1), (0, .1)], 12)
+    SOLIDS.append([-3.0, -17.35, 2.03, .27, FFy, FFy + .9])
     for h in ((1, 0, 0), (-1, 0, 0)): face('glass', [(1.8, FFy, -27.0), (1.8, FFy, -24.6), (1.8, FFy + 2.2, -24.6), (1.8, FFy + 2.2, -27.0)], hint=h)
     floor_grid('marble', 1.8, -27.0, 5.0, -24.6, FFy + .01, True, .8)
     SOLIDS.append([3.4, -25.8, 1.6, 1.2, FFy, FFy + 2.2])
@@ -1639,101 +1773,317 @@ def rooms():
 # ---------------------------------------------------------------------------------------------------------------------
 # the garage under the lawn: ten bays, oak-slatted walls, lit strips over every bay, the lift up to the house
 def garage():
-    Gg = L.GARAGE; x0, z0, x1, z1, fy, cy = Gg['x0'], Gg['z0'], Gg['x1'], Gg['z1'], Gg['floor'], Gg['ceil']
-    # (v1.7.0) a dark polished resin floor, each bay a lighter panel; a black ceiling lit by a hexagonal grid of LED
-    # strips (the supercar garage's signature), a turntable ring of light set in the floor of the aisle
-    floor_grid('resin', x0, z0, x1, z1, fy, True, 1.2)
-    floor_grid('charcoal', x0, z0, x1, z1, cy, False, 1.2)
-    a = .95; h3 = math.sqrt(3) * a
-    for i in range(int((x1 - x0) / (1.5 * a)) + 2):
-        for j in range(int((z1 - z0) / h3) + 2):
-            cx, cz = x0 + 5.0 + i * 1.5 * a, z0 + .3 + j * h3 + (h3 / 2 if i % 2 else 0)
-            for e in range(3):
-                t0, t1 = pi / 3 * e, pi / 3 * (e + 1)
-                pa = (cx + a * cos(t0), cz + a * sin(t0)); pb = (cx + a * cos(t1), cz + a * sin(t1))
-                if not all(x0 + 5.0 <= p[0] <= x1 - .3 and z0 + .3 <= p[1] <= z1 - .3 for p in (pa, pb)): continue
-                ex, ez = pb[0] - pa[0], pb[1] - pa[1]; n = math.hypot(ex, ez); wx, wz = -ez / n * .025, ex / n * .025
-                face('lamp', [(pa[0] - wx, cy - .015, pa[1] - wz), (pb[0] - wx, cy - .015, pb[1] - wz), (pb[0] + wx, cy - .015, pb[1] + wz), (pa[0] + wx, cy - .015, pa[1] + wz)], hint=(0, -1, 0))
-    tx, tz = 70.0, 40.0
-    lathe('baypaint', tx, fy, tz, [(2.6, 0), (2.6, .003), (0, .003)], 48)
-    lathe('cove', tx, fy, tz, [(2.72, 0), (2.72, .005), (2.6, .005)], 48)
-    lathe('steel', tx, fy, tz, [(2.8, 0), (2.8, .004), (2.72, .004)], 48)
-    d0, d1 = Gg['door']
-    for (a, b, c, e, inward, mat) in ((x0, z0, d0, z0, (0, 1), 'slats'), (d1, z0, x1, z0, (0, 1), 'slats'), (x0, z1, x1, z1, (0, -1), 'slats'),
-                                     (x0, z0, x0, z1, (1, 0), 'portland'), (x1, z0, x1, z1, (-1, 0), 'portland')):
-        vwall(mat, a, b, c, e, fy, cy, inward, 1.0)
-    vwall('portland', d0, z0, d1, z0, fy + 3.0, cy, (0, 1), 1.0)
-    for (a, b) in ((d0, d0), (d1, d1)): slab('portland', a - .02, z0 - .01, a + .02, z0 + .01, fy, cy)
-    # (v1.7.1) a showroom, not a car park: the cars stand angled on black display pads (sonning.js FLEET: the same
-    # places), each outlined in a line of light and lit from above, the hero car on the turntable
-    H = pi / 2
-    SHOW = [(61.8, 46.3, -H - .55), (66.4, 46.3, -H - .55), (73.6, 46.3, -H + .55), (78.2, 46.3, -H + .55),
-            (62.4, 33.4, H - .5), (77.6, 33.4, H + .5)]
-    for (bx, bz, h) in SHOW:
-        fx, fz, rx, rz = cos(h), sin(h), -sin(h), cos(h)
-        def at(u, v, y): return (bx + fx * u + rx * v, y, bz + fz * u + rz * v)
-        hl, hw = 2.9, 1.5
-        face('nero', [at(-hl, -hw, fy + .004), at(-hl, hw, fy + .004), at(hl, hw, fy + .004), at(hl, -hw, fy + .004)], hint=(0, 1, 0))
-        for (u0, v0, u1, v1) in ((-hl, -hw, hl, -hw), (hl, -hw, hl, hw), (hl, hw, -hl, hw), (-hl, hw, -hl, -hw)):
-            du, dv = u1 - u0, v1 - v0; n = math.hypot(du, dv); ou, ov = -dv / n * .035, du / n * .035
-            face('cove', [at(u0 - ou, v0 - ov, fy + .006), at(u0 + ou, v0 + ov, fy + .006), at(u1 + ou, v1 + ov, fy + .006), at(u1 - ou, v1 - ov, fy + .006)], hint=(0, 1, 0))
-        light((bx, cy - .3, bz), 90, .6, (1, .96, .9), 'AREA', None)
-    # the back wall: tall light fins between the cars, and the name lit behind them
-    for x in (59.2, 64.1, 75.9, 80.8):
-        box('lamp', x, (fy + cy) / 2, z1 - .06, .06, cy - fy - .3, .04)
-    for x in (55.0, 85.0):
-        box('lamp', x, (fy + cy) / 2, z1 - .06, .06, cy - fy - .3, .04)
-    for x in np.arange(x0 + 2, x1 - 1, 4.0): light((x, cy - .3, 39.5), 50, .3)
-    # wall washers along the slats
-    for x in np.arange(x0 + 1.5, x1, 3.4):
-        for z, s in ((z0 + .05, 1), (z1 - .05, -1)): box('lamp', x, cy - .08, z + s * .03, 1.4, .03, .04)
-    # the lift lobby: a glass box, marble inside, bronze lift doors and a lit call button
-    lx, lz = L.LIFT_G['x'], L.LIFT_G['z']
-    floor_grid('marble', x0, lz - 2.6, x0 + 4.6, lz + 2.6, fy + .01, True, .9)
-    for (a, b, c, e) in ((x0, lz - 2.6, x0 + 4.6, lz - 2.6), (x0, lz + 2.6, x0 + 4.6, lz + 2.6)):
-        for h in ((0, 0, 1), (0, 0, -1)): face('glass', [(a, fy, b), (c, fy, e), (c, cy, e), (a, cy, b)], hint=h)
-    for z in (lz - 2.6, lz + 2.6): slab('bronze', x0, z - .03, x0 + 4.6, z + .03, cy - .06, cy)
-    face('glass', [(x0 + 4.6, fy, lz - 2.6), (x0 + 4.6, fy, lz - .9), (x0 + 4.6, cy, lz - .9), (x0 + 4.6, cy, lz - 2.6)], hint=(1, 0, 0))
-    face('glass', [(x0 + 4.6, fy, lz + .9), (x0 + 4.6, fy, lz + 2.6), (x0 + 4.6, cy, lz + 2.6), (x0 + 4.6, cy, lz + .9)], hint=(1, 0, 0))
-    slab('bronze', x0 + .02, lz - 1.1, x0 + .1, lz + 1.1, fy, fy + 2.4)
-    box('lamp', x0 + .12, fy + 1.2, lz + 1.4, .02, .08, .06)
-    light((x0 + 2.3, cy - .3, lz), 60, .3)
-    lettering('SONNING HOUSE', 70.0, fy + 2.4, z1 - .03, .3, 'sign', facing=(0, -1))
-    # (v1.6.9) the display wall for the three wheels (estateProps.js stands them at x 86.45): an oak-slatted panel, lit from a
-    # cove along its top and a spot on each wheel
-    vwall('slats', x1 - .04, 36.2, x1 - .04, 43.8, fy, fy + 2.8, (-1, 0), 1.0); slab('charcoal', x1 - .08, 36.1, x1 - .02, 36.2, fy, fy + 2.8); slab('charcoal', x1 - .08, 43.8, x1 - .02, 43.9, fy, fy + 2.8)
-    slab('bronze', x1 - .12, 36.1, x1 - .02, 43.9, fy + 2.8, fy + 2.88); box('cove', x1 - .1, fy + 2.76, 40.0, .02, .02, 7.4)
-    for z in (37.6, 40.0, 42.4):
-        cyl('lamp', x1 - 1.4, cy - .02, z, .07, .02, 10); light((x1 - 1.4, cy - .1, z), 40, .06, (1, .92, .8))
-    light((x1 - .3, fy + 2.6, 40.0), 35, .3, (1, .82, .6), 'AREA', None)
-    # a lounge by the lift: a media wall on the north slats, a leather sofa facing it, a low table, a rug, a lamp
-    slab('nero', 53.6, z0 + .02, 58.6, z0 + .08, fy, fy + 2.7)
-    face('screen', [(54.7, fy + 1.0, z0 + .09), (57.5, fy + 1.0, z0 + .09), (57.5, fy + 2.6, z0 + .09), (54.7, fy + 2.6, z0 + .09)], hint=(0, 0, 1))
-    box('cove', 56.1, fy + .02, z0 + .12, 5.0, .02, .04)
-    rug(56.1, 32.4, 4.0, 3.6, fy + .01)
-    sofa(56.1, 33.5, 2.9, 1.0, (0, -1), 'leather', fy)
-    table(56.1, 31.6, 1.2, .7, fy, .4, 'nero', 'bronze')
-    for x in (54.2, 58.0):
-        lathe('bronze', x, fy, 34.1, [(0, 0), (.14, 0), (.015, .05), (.015, 1.5), (0, 1.5)], 10)
-        lathe('glow', x, fy + 1.35, 34.1, [(.2, 0), (.14, .28), (0, .28)], 12); light((x, fy + 1.3, 34.1), 25, .1, (1, .84, .6))
-    # the workshop corner: red tool chests, a pegboard of tools, a tyre rack
-    for k, x in enumerate((54.0, 56.3)):
-        slab('redpaint', x - 1.0, 50.1, x + 1.0, 50.9, fy + .1, fy + 1.0)
-        slab('steel', x - 1.02, 50.08, x + 1.02, 50.92, fy + 1.0, fy + 1.04)
-        for j in range(5): slab('steel', x - .9, 50.06, x + .9, 50.1, fy + .25 + j * .17, fy + .27 + j * .17)
-        for sx in (-1, 1): cyl('rubber', x + sx * .85, fy + .0, 50.5, .05, .1, 8)
-    slab('charcoal', 53.04, 45.0, 53.08, 49.6, fy + 1.2, fy + 2.6)
-    trng = np.random.default_rng(5)
-    for z in np.arange(45.3, 49.4, .32):
-        h = .25 + trng.random() * .35; box('steel' if trng.random() < .6 else 'redpaint', 53.12, fy + 2.2 - h / 2, z, .04, h, .05)
-    for z in (45.6, 46.5, 47.4, 48.3):
-        lathe('rubber', 54.0, fy + .02, z, [(0, 0), (.33, 0), (.34, .02), (.34, .22), (.33, .24), (.2, .24), (.2, .02), (0, .02)], 18)
-    # the door at the foot of the ramp: one bronze panel the game lifts up into the ceiling
-    GROUP[0] = 'garage_door'; PIVOT['garage_door'] = ((d0 + d1) / 2, fy, z0)
-    slab('bronze', d0 + .05, z0 - .08, d1 - .05, z0 + .02, fy + .02, fy + 3.0)
-    for k in range(1, 6): slab('charcoal', d0 + .05, z0 - .1, d1 - .05, z0 - .08, fy + k * .5 - .02, fy + k * .5 + .02)
+    """(v1.7.7) The car gallery under the lawn, after the owner's own picture of one: a hall with half-round ends, a pale
+    poured floor, oak slats round its walls to 2.5 m with a cove of light along their top and pale board-formed concrete
+    above, a pale concrete ceiling hung with a band of oak baffles that follows the walls round (lines of light under
+    them), a lit oculus lined with oak over the turntable (a disc of tread plate) and two smaller ones, two mushroom
+    columns, linear pendants over the bays, the bays' white lines; in the west end a lounge raised behind a glass
+    balustrade (a sofa, the owner's pop art, three wheels on show), and off it the lift lobby, up to the house."""
+    Gg = L.GARAGE; fy, cy = Gg['floor'], Gg['ceil']; Hh = Gg['hall']; cx0, cx1, cz, R = Hh['cx0'], Hh['cx1'], Hh['cz'], Hh['r']
+    d0, d1 = Gg['door']; LO = L.LOUNGE; lh = fy + LO['h']; bx0, bz0, bx1, bz1 = L.LOBBY
+    CL = 2.5                                                # the slats' height up the wall
+
+    def inhall(x, z, pad=0.0):
+        if cx0 <= x <= cx1: return cz - R + pad <= z <= cz + R - pad
+        c = cx0 if x < cx0 else cx1
+        return math.hypot(x - c, z - cz) <= R - pad
+
+    def arc_x(z):                                           # the west round's x at z
+        return cx0 - math.sqrt(max(0.0, R * R - (z - cz) ** 2))
+
+    def fin(mat, px, pz, dx, dz, nx, nz, w, d, y0, y1, off=.01, top=True, bottom=False, back=False):
+        """A slat: w along (dx, dz) centred on (px, pz), standing `off` out along (nx, nz) and d deep that way."""
+        a = (px - dx * w / 2 + nx * off, pz - dz * w / 2 + nz * off); b = (px + dx * w / 2 + nx * off, pz + dz * w / 2 + nz * off)
+        c = (b[0] + nx * d, b[1] + nz * d); e = (a[0] + nx * d, a[1] + nz * d)
+        sides = [(e, c, (nx, 0, nz)), (a, e, (-dx, 0, -dz)), (c, b, (dx, 0, dz))] + ([(b, a, (-nx, 0, -nz))] if back else [])
+        for (p, q, h) in sides:
+            face(mat, [(p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y1, q[1]), (p[0], y1, p[1])], hint=h)
+        if top: face(mat, [(a[0], y1, a[1]), (b[0], y1, b[1]), (c[0], y1, c[1]), (e[0], y1, e[1])], hint=(0, 1, 0))
+        if bottom: face(mat, [(a[0], y0, a[1]), (b[0], y0, b[1]), (c[0], y0, c[1]), (e[0], y0, e[1])], hint=(0, -1, 0))
+
+    def strip(mat, xa, za, xb, zb, y, w, up=True):
+        dx, dz = xb - xa, zb - za; Lg = math.hypot(dx, dz)
+        if Lg < 1e-6: return
+        nx, nz = -dz / Lg * w / 2, dx / Lg * w / 2
+        face(mat, [(xa - nx, y, za - nz), (xb - nx, y, zb - nz), (xb + nx, y, zb + nz), (xa + nx, y, za + nz)], hint=(0, 1 if up else -1, 0))
+
+    # ---- the wall, as runs of points (x, z) going round with the hall on their right (the north side west to east,
+    # the east round, the south side, the west round), gaps left for the door and for the lobby
+    ao = math.degrees(math.asin((bz1 - bz0) / 2 / R))
+
+    def arc(c, a0, a1, step=4.0):
+        n = max(1, int(math.ceil(abs(a1 - a0) / step)))
+        return [(c + R * cos(math.radians(a0 + (a1 - a0) * k / n)), cz + R * sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+    runs = [[(cx0, cz - R), (d0, cz - R)], [(d1, cz - R), (cx1, cz - R)] + arc(cx1, -90, 90)[1:] + [(cx0, cz + R)] + arc(cx0, 90, 180 - ao)[1:],
+            arc(cx0, 180 + ao, 270)]
+
+    def segs():
+        for r in runs:
+            for (xa, za), (xb, zb) in zip(r, r[1:]):
+                Lg = math.hypot(xb - xa, zb - za)
+                if Lg > 1e-6: yield xa, za, xb, zb, (xb - xa) / Lg, (zb - za) / Lg, Lg
+    # dark oak behind the slats, pale concrete above them, a cove of light along the slats' top washing up the concrete
+    for xa, za, xb, zb, dx, dz, Lg in segs():
+        n = (-dz, dx)
+        vwall('walnut', xa, za, xb, zb, fy, fy + CL, n, .7)
+        vwall('formwork', xa, za, xb, zb, fy + CL, cy, n, .7)
+        k = max(1, int(Lg / .11))                           # the slats: 45 mm oak on edge every 110 mm, 1 cm off the dark oak
+        for i in range(k):
+            t = (i + .5) / k * Lg
+            fin('timber', xa + dx * t, za + dz * t, dx, dz, n[0], n[1], .045, .06, fy, fy + CL - .002)
+        for t in np.arange(Lg / 2 % 4.0 or 2.0, Lg, 4.0):
+            light((xa + dx * t + n[0] * .3, fy + CL + .12, za + dz * t + n[1] * .3), 24, .12, (1, .86, .66))
+    # the cove along the slats' top: a strip per run, its corners mitred ((v1.7.7) a strip per chord overlapped the next
+    # at every corner round the ends, and flickered)
+    def mitred(r, o):
+        pts = [p for k_, p in enumerate(r) if k_ == 0 or math.hypot(p[0] - r[k_ - 1][0], p[1] - r[k_ - 1][1]) > 1e-6]
+        nrm = []
+        for (xa, za), (xb, zb) in zip(pts, pts[1:]):
+            Lg = math.hypot(xb - xa, zb - za); nrm.append((-(zb - za) / Lg, (xb - xa) / Lg))
+        out = []
+        for k_, (x, z) in enumerate(pts):
+            na_ = nrm[k_ - 1] if k_ > 0 else None; nb_ = nrm[k_] if k_ < len(nrm) else None
+            mx, mz = (na_[0] if na_ else 0) + (nb_[0] if nb_ else 0), (na_[1] if na_ else 0) + (nb_[1] if nb_ else 0)
+            ml = math.hypot(mx, mz); mx, mz = mx / ml, mz / ml; ref = nb_ or na_
+            sc = 1 / max(.5, mx * ref[0] + mz * ref[1])
+            out.append((x + mx * o * sc, z + mz * o * sc))
+        return out
+    for r in runs:
+        A, B = mitred(r, .005), mitred(r, .09)
+        for k_ in range(len(A) - 1):
+            face('cove', [(A[k_][0], fy + CL + .004, A[k_][1]), (A[k_ + 1][0], fy + CL + .004, A[k_ + 1][1]),
+                          (B[k_ + 1][0], fy + CL + .004, B[k_ + 1][1]), (B[k_][0], fy + CL + .004, B[k_][1])], hint=(0, 1, 0))
+    # over the door: the concrete carried across, steel round the opening (the door itself is its own node, at the end)
+    vwall('formwork', d0, cz - R, d1, cz - R, fy + 3.0, cy, (0, 1), .7)
+    for x in (d0, d1): slab('steel', x - .03, cz - R - .02, x + .03, cz - R + .1, fy, fy + 3.0)
+    slab('steel', d0 - .03, cz - R - .02, d1 + .03, cz - R + .1, fy + 3.0, fy + 3.06)
+
+    # ---- the floor: pale poured resin over the hall (the lounge's podium has its own), the bays' white lines
+    cell = .6
+    nx_, nz_ = int((2 * R + cx1 - cx0) / cell) + 1, int(2 * R / cell) + 1
+    for i in range(nx_):
+        for j in range(nz_):
+            xa, za = cx0 - R + i * cell, cz - R + j * cell; xb, zb = xa + cell, za + cell
+            if xb <= LO['x1'] + 1e-6: continue
+            if not any(inhall(x, z) for x in (xa, xb) for z in (za, zb)): continue
+            face('epoxy', [(xa, fy, za), (xb, fy, za), (xb, fy, zb), (xa, fy, zb)], hint=(0, 1, 0))
+    lines = []
+    for (x, z, h) in L.BAYS:
+        fx, fz = cos(h), sin(h); rx, rz = -fz, fx            # (h: the way the car faces, out to the hall)
+        if math.hypot(x - cx1, z - cz) < R - 1 and x > cx1 + .5:
+            continue                                       # (round the east end: radial lines, below)
+        for s_ in (-1, 1):
+            ox, oz = x + rx * s_ * 1.68, z + rz * s_ * 1.68
+            if any(math.hypot(ox - p, oz - q) < .2 for p, q in lines): continue
+            lines.append((ox, oz)); strip('paint', ox - fx * 2.95, oz - fz * 2.95, ox + fx * 2.65, oz + fz * 2.65, fy + .004, .08)
+    ea = sorted(math.degrees(math.atan2(z - cz, x - cx1)) for (x, z, h) in L.BAYS if math.hypot(x - cx1, z - cz) < R - 1 and x > cx1 + .5)
+    if ea:
+        stepa = (ea[-1] - ea[0]) / max(1, len(ea) - 1)
+        for a_ in [ea[0] - stepa / 2] + [(p + q) / 2 for p, q in zip(ea, ea[1:])] + [ea[-1] + stepa / 2]:
+            t = math.radians(a_)
+            strip('paint', cx1 + 5.4 * cos(t), cz + 5.4 * sin(t), cx1 + (R - .15) * cos(t), cz + (R - .15) * sin(t), fy + .004, .08)
+
+    # ---- the ceiling: pale concrete, with the oculi cut out of it (a cell goes if any corner is in one: the ring
+    # under each covers the ragged edge)
+    OC = [(Gg['turn'][0], Gg['turn'][1], 4.2), (cx0 - .5, cz, 1.7), (cx1 + .5, cz, 1.7)]
+    cc = .5
+
+    def cut(xa, za, xb, zb):                                # how much of a cell an oculus takes: 0 none, 1 all, .5 some
+        best = 0
+        for ox, oz, orr in OC:
+            inn = [math.hypot(x - ox, z - oz) < orr for x in (xa, xb) for z in (za, zb)]
+            near = math.hypot(min(max(ox, xa), xb) - ox, min(max(oz, za), zb) - oz) < orr
+            if all(inn): return 1
+            if any(inn) or near: best = .5
+        return best
+    for i in range(int((2 * R + cx1 - cx0) / cc) + 1):
+        for j in range(int(2 * R / cc) + 1):
+            xa, za = cx0 - R + i * cc, cz - R + j * cc; xb, zb = xa + cc, za + cc
+            if not any(inhall(x, z) for x in (xa, xb) for z in (za, zb)): continue
+            k = cut(xa, za, xb, zb)
+            if k == 1: continue
+            if k == 0: face('formwork', [(xa, cy, za), (xb, cy, za), (xb, cy, zb), (xa, cy, zb)], hint=(0, -1, 0)); continue
+            sc_ = cc / 5                                    # (an oculus's edge: in tenths, so its ring can be slim)
+            for p_ in range(5):
+                for q_ in range(5):
+                    ua, va = xa + p_ * sc_, za + q_ * sc_; ub, vb = ua + sc_, va + sc_
+                    if cut(ua, va, ub, vb) == 0:
+                        face('formwork', [(ua, cy, va), (ub, cy, va), (ub, cy, vb), (ua, cy, vb)], hint=(0, -1, 0))
+    # the oculi: a drum up into the slab lined with oak slats, its top lit, a black ring round its mouth
+    for ox, oz, orr in OC:
+        dep = .4 if orr > 3 else .3
+        nseg = max(24, int(2 * pi * orr / .3))
+        lathe('formwork', ox, cy - .012, oz, [(orr, dep + .012), (orr, 0)], nseg)          # (facing in)
+        lathe('skylight', ox, cy + dep, oz, [(0, 0), (orr, 0)], nseg)                       # (facing down)
+        rw = .32 if orr > 3 else .2
+        lathe('black', ox, cy - .012, oz, [(orr, 0), (orr + rw, 0)], nseg)                 # (facing down)
+        lathe('black', ox, cy - .012, oz, [(orr + rw, 0), (orr + rw, .012)], nseg)         # (its edge)
+        k = int(2 * pi * orr / .12)
+        for i in range(k):
+            t = 2 * pi * (i + .5) / k
+            fin('timber', ox + cos(t) * orr, oz + sin(t) * orr, -sin(t), cos(t), -cos(t), -sin(t), .04, .06, cy - .008, cy + dep - .01, off=.004, top=False, bottom=True)
+        if orr > 3: light((ox, cy + dep - .06, oz), 800, orr * 1.3, (1, .97, .92), 'AREA', orr * 1.3)
+        else: light((ox, cy + dep - .06, oz), 160, orr * 1.2, (1, .97, .92), 'AREA', orr * 1.2)
+
+    # ---- the baffles: a band of oak fins 3.4 m wide, 2.6 m in from the walls all the way round, across its run every
+    # 0.26 m, 0.34 m deep; two lines of light along their underside, and the band's lights between
+    bo, bi = 2.6, 6.0                                       # the band's outer and inner edges, in from the wall
+
+    def loop(off, ds):
+        """The hall's outline `off` in from its walls, as points about ds apart, round and closed."""
+        r = R - off; pts = []
+        na = max(8, int(pi * r / ds))
+        ns = max(1, int((cx1 - cx0) / ds))
+        for k in range(na): t = -pi / 2 + pi * k / na; pts.append((cx1 + r * cos(t), cz + r * sin(t)))
+        for k in range(ns): pts.append((cx1 - (cx1 - cx0) * k / ns, cz + r))
+        for k in range(na): t = pi / 2 + pi * k / na; pts.append((cx0 + r * cos(t), cz + r * sin(t)))
+        for k in range(ns): pts.append((cx0 + (cx1 - cx0) * k / ns, cz - r))
+        return pts + [pts[0]]
+    # (one fin every 0.26 m along the band's middle line: square across the straight runs, radial round the ends.
+    # ((v1.7.7) Set square to the round's 1 m chords, the last of one chord and the first of the next crossed at the
+    # band's inner edge, and flickered there)
+    rm = R - (bo + bi) / 2; nsf = int(round((cx1 - cx0) / .26)); naf = int(round(pi * rm / .26))
+    for k_ in range(nsf):
+        x = cx0 + (cx1 - cx0) * (k_ + .5) / nsf
+        for zc_, s_ in ((cz - rm, 1), (cz + rm, -1)):
+            fin('timber', x, zc_, 0, s_, s_, 0, bi - bo, .035, cy - .34, cy - .004, off=-.0175, top=False, bottom=True, back=True)
+    for c_, a0_ in ((cx1, -pi / 2), (cx0, pi / 2)):
+        for k_ in range(naf):
+            t = a0_ + pi * (k_ + .5) / naf; ux, uz = cos(t), sin(t)
+            fin('timber', c_ + ux * rm, cz + uz * rm, -ux, -uz, -uz, ux, bi - bo, .035, cy - .34, cy - .004, off=-.0175, top=False, bottom=True, back=True)
+    for off in (bo + .35, bi - .35):
+        P = loop(off, 1.0)
+        for (xa, za), (xb, zb) in zip(P, P[1:]): strip('lamp', xa, za, xb, zb, cy - .346, .04, up=False)
+    P = loop((bo + bi) / 2, 4.5)
+    for (x, z) in P[:-1]: light((x, cy - .45, z), 90, 1.4, (1, .9, .76), 'AREA', 1.4)
+
+    # ---- the columns: white, a shaft flaring into a disc under the ceiling, light round the disc's rim
+    for x, z in Gg['cols']:
+        r0 = Gg['colr']; hgt = cy - fy - .008
+        lathe('white', x, fy, z, [(0, 0), (r0 + .06, 0), (r0 + .06, .1), (r0, .12), (r0, hgt - 1.05), (r0 + .14, hgt - .7), (r0 + .5, hgt - .38),
+                                  (r0 + 1.05, hgt - .16), (r0 + 1.6, hgt - .06), (r0 + 1.6, hgt), (0, hgt)], 32)
+        lathe('cove', x, cy - .062, z, [(r0 + 1.615, 0), (r0 + 1.615, .025)], 32)
+        for k in range(4):
+            t = pi / 2 * k + pi / 4; light((x + cos(t) * 1.2, fy + .6, z + sin(t) * 1.2), 18, .3, (1, .92, .82))
+
+    # ---- the turntable: tread plate in eight segments, a steel rim, the black hub
+    tx, tz, tr = Gg['turn']
+    lathe('tread', tx, fy + .004, tz, [(tr * (1 - k / 6), 0) for k in range(7)], 48)            # (facing up)
+    lathe('steel', tx, fy, tz, [(tr + .1, 0), (tr + .07, .008), (tr - .01, .008)], 64)
+    for k in range(8):
+        t = pi / 4 * k
+        strip('black', tx + cos(t) * .45, tz + sin(t) * .45, tx + cos(t) * (tr - .02), tz + sin(t) * (tr - .02), fy + .012, .018)
+    lathe('black', tx, fy + .012, tz, [(.47, 0), (.43, 0)], 32)
+    lathe('steel', tx, fy + .012, tz, [(.43, 0), (0, 0)], 32)
+
+    # ---- the pendants: long black bars on wires over the bays, lit underneath
+    for (x, z, h) in L.BAYS:
+        fx, fz = cos(h), sin(h); y = fy + 2.62
+        a1, a2 = (x - fx * 1.05, z - fz * 1.05), (x + fx * 1.05, z + fz * 1.05)
+        rx, rz = -fz * .045, fx * .045
+        for (p, q, hh) in (((a1[0] - rx, a1[1] - rz), (a2[0] - rx, a2[1] - rz), (-rx, 0, -rz)), ((a1[0] + rx, a1[1] + rz), (a2[0] + rx, a2[1] + rz), (rx, 0, rz))):
+            face('black', [(p[0], y, p[1]), (q[0], y, q[1]), (q[0], y + .06, q[1]), (p[0], y + .06, p[1])], hint=hh)
+        for (p, hh) in ((a1, (-fx, 0, -fz)), (a2, (fx, 0, fz))):
+            face('black', [(p[0] - rx, y, p[1] - rz), (p[0] + rx, y, p[1] + rz), (p[0] + rx, y + .06, p[1] + rz), (p[0] - rx, y + .06, p[1] - rz)], hint=hh)
+        for yy, up in ((y + .06, True), (y, False)):
+            face('black', [(a1[0] - rx, yy, a1[1] - rz), (a2[0] - rx, yy, a2[1] - rz), (a2[0] + rx, yy, a2[1] + rz), (a1[0] + rx, yy, a1[1] + rz)], hint=(0, 1 if up else -1, 0))
+        strip('lamp', a1[0] + fx * .03, a1[1] + fz * .03, a2[0] - fx * .03, a2[1] - fz * .03, y - .003, .06, up=False)
+        for p in (a1, a2):
+            p2 = (p[0] * .85 + x * .15, p[1] * .85 + z * .15)
+            tube('black', [(p2[0], y + .06, p2[1]), (p2[0], cy - .01, p2[1])], .004, 3)
+        light((x, y - .12, z), 60, .5, (1, .93, .84), 'AREA', .5)
+
+    # ---- the lounge: the podium (oak) from the round to x1, its concrete edge, its steps, the glass balustrade
+    zmin = cz - math.sqrt(R * R - (LO['x1'] - cx0) ** 2); zmax = 2 * cz - zmin
+    keep_ = [round(zmax, 4), bz0, bz1]
+    rows = sorted(set([round(v, 4) for v in np.arange(zmin, zmax, .6) if all(abs(v - q) > .05 for q in keep_)] + keep_))
+
+    def left(z, inside):
+        return bx1 if inside else arc_x(z)
+    for za, zb in zip(rows, rows[1:]):
+        lob = za >= bz0 - 1e-6 and zb <= bz1 + 1e-6
+        xl0, xl1 = left(za, lob), left(zb, lob)
+        n = max(1, int(round((LO['x1'] - min(xl0, xl1)) / .6)))
+        for i in range(n):
+            f0, f1 = i / n, (i + 1) / n
+            face('oak', [(xl0 + (LO['x1'] - xl0) * f0, lh, za), (xl0 + (LO['x1'] - xl0) * f1, lh, za),
+                         (xl1 + (LO['x1'] - xl1) * f1, lh, zb), (xl1 + (LO['x1'] - xl1) * f0, lh, zb)], hint=(0, 1, 0))
+    sz0, sz1, run = LO['z0'], LO['z1'], LO['run']
+    vwall('formwork', LO['x1'], zmin, LO['x1'], sz0, fy, lh, (1, 0), .5); vwall('formwork', LO['x1'], sz1, LO['x1'], zmax, fy, lh, (1, 0), .5)
+    nst = int(round(LO['h'] / .15))
+    for k in range(1, nst):
+        y = lh - .15 * k; xa = LO['x1'] + run * (k - 1); xb = xa + run
+        vwall('formwork', xa, sz0, xa, sz1, y, y + .15, (1, 0), .5)
+        floor_grid('oak', xa, sz0, xb, sz1, y, True, .6)
+        for z, hz in ((sz0, -1), (sz1, 1)): face('formwork', [(xa, fy, z), (xb, fy, z), (xb, y, z), (xa, y, z)], hint=(0, 0, hz))
+        box('cove', xa + .012, y + .135, (sz0 + sz1) / 2, .02, .012, sz1 - sz0 - .2)        # (a line of light under each nose)
+    xe = LO['x1'] + run * (nst - 1); vwall('formwork', xe, sz0, xe, sz1, fy, fy + .15, (1, 0), .5)
+    box('cove', xe + .012, fy + .135, (sz0 + sz1) / 2, .02, .012, sz1 - sz0 - .2)
+    gx = LO['x1'] - .03
+    for (z0_, z1_) in ((zmin + .05, sz0), (sz1, zmax - .05)):
+        face('glass', [(gx, lh + .05, z0_), (gx, lh + .05, z1_), (gx, lh + 1.0, z1_), (gx, lh + 1.0, z0_)], hint=(1, 0, 0))
+        slab('bronze', gx - .03, z0_, gx + .03, z1_, lh + 1.0, lh + 1.04)
+        slab('bronze', gx - .04, z0_, gx + .03, z1_, lh, lh + .05)
+    for z in (sz0, sz1): slab('bronze', gx - .03, z - .03, gx + .03, z + .03, lh + .05, lh + 1.0)
+    # the sofa, its table and rug, two lamps; the pop art on the round behind; the wheels on their plinths
+    S = L.SOFA_G
+    rug(S['x'] + 1.2, S['z'], 3.0, 3.6, lh + .004)
+    sofa(S['x'], S['z'], S['w'], S['d'], (1, 0), 'leather', lh)
+    table(S['x'] + 1.8, S['z'], .7, 1.3, lh, .38, 'nero', 'bronze')
+    for z in (S['z'] - 1.85, S['z'] + 1.85):
+        lathe('bronze', S['x'], lh, z, [(0, 0), (.14, 0), (.015, .05), (.015, 1.45), (0, 1.45)], 10)
+        lathe('glow', S['x'], lh + 1.3, z, [(.2, 0), (.14, .28), (0, .28)], 12); light((S['x'], lh + 1.25, z), 22, .1, (1, .84, .6))
+    for k, a_ in enumerate((147.0, 160.0, 208.0)):
+        t = math.radians(a_); nx, nz = -cos(t), -sin(t)                                     # (n: facing in, off the wall)
+        wx, wz = cx0 + (R - .15) * cos(t), cz + (R - .15) * sin(t)
+        dx, dz = -nz, nx; w, hgt, yc = 1.3, 1.3, lh + 1.5
+        q = [(wx - dx * w / 2, yc - hgt / 2, wz - dz * w / 2), (wx + dx * w / 2, yc - hgt / 2, wz + dz * w / 2), (wx + dx * w / 2, yc + hgt / 2, wz + dz * w / 2), (wx - dx * w / 2, yc + hgt / 2, wz - dz * w / 2)]
+        face(f'gart{k % 3}', q, [(1, 0), (0, 0), (0, 1), (1, 1)], hint=(nx, 0, nz))
+        fin('black', wx, wz, dx, dz, -nx, -nz, w + .06, .03, yc - hgt / 2 - .03, yc + hgt / 2 + .03, off=.006, top=True, bottom=True, back=True)
+        light((wx + nx * 1.0, yc + .9, wz + nz * 1.0), 16, .06)
+    for x, z in L.WHEELS_G:
+        lathe('nero', x, lh, z, [(0, 0), (.45, 0), (.45, .12), (0, .12)], 24)
+        lathe('cove', x, lh + .123, z, [(.42, 0), (.38, 0)], 24)
+        light((x, lh + 1.6, z), 20, .08, (1, .92, .8))
+    light((43.6, cy - .5, 40.0), 110, 2.6, (1, .9, .78), 'AREA', 2.6)
+
+    # ---- the lift lobby: marble underfoot at the lounge's level, dark stone walls, two bronze lift doors, its sign
+    floor_grid('marble', bx0, bz0, bx1, bz1, lh, True, .6)
+    floor_grid('formwork', bx0, bz0, cx0 - R, bz1, cy, False, .6)       # ((v1.7.7) the hall's ceiling takes it from there)
+    vwall('walnut', bx0, bz0, bx1, bz0, lh + .12, cy, (0, 1), .6); vwall('walnut', bx0, bz1, bx1, bz1, lh + .12, cy, (0, -1), .6)
+    vwall('nero', bx0, bz0, bx0, bz1, lh + .12, cy, (1, 0), .6)
+    for (xa, za, xb, zb, nn) in ((bx0, bz0, bx1, bz0, (0, 1)), (bx0, bz1, bx1, bz1, (0, -1)), (bx0, bz0, bx0, bz1, (1, 0))):
+        vwall('nero', xa, za, xb, zb, lh, lh + .12, nn, .6)                                   # (a dark stone skirting)
+        o1 = .08                                                                           # (a cove of light round the ceiling)
+        if xa == xb: za, zb = za + o1, zb - o1                                             # (the corners: the other sides')
+        face('cove', [(xa + nn[0] * .005, cy - .006, za + nn[1] * .005), (xb + nn[0] * .005, cy - .006, zb + nn[1] * .005),
+                      (xb + nn[0] * o1, cy - .006, zb + nn[1] * o1), (xa + nn[0] * o1, cy - .006, za + nn[1] * o1)], hint=(0, -1, 0))
+    for zz, hz in ((bz0, 1), (bz1, -1)):                    # (under the lobby's sides, down to the hall's floor)
+        vwall('formwork', bx1 - .3, zz, bx1, zz, fy, lh, (0, hz), .5)
+    zc0 = (bz0 + bz1) / 2
+    for zc in (zc0 - .62, zc0 + .62):
+        slab('bronze', bx0 + .01, zc - .55, bx0 + .07, zc + .55, lh, lh + 2.4)
+        slab('black', bx0 + .07, zc - .004, bx0 + .076, zc + .004, lh, lh + 2.4)
+        slab('steel', bx0 + .01, zc - .62, bx0 + .1, zc - .55, lh, lh + 2.4); slab('steel', bx0 + .01, zc + .55, bx0 + .1, zc + .62, lh, lh + 2.4)
+        slab('steel', bx0 + .01, zc - .62, bx0 + .1, zc + .62, lh + 2.4, lh + 2.5)
+    for zb_ in (zc0 - 1.45, zc0 + 1.45):                     # (the call buttons, either side)
+        slab('steel', bx0 + .005, zb_ - .07, bx0 + .025, zb_ + .07, lh + 1.0, lh + 1.32)
+        box('lamp', bx0 + .03, lh + 1.2, zb_, .012, .05, .05)
+    lettering('HOUSE', bx0 + .03, lh + 2.68, zc0, .2, 'sign', facing=(1, 0))
+    downlights(bx0 + .5, bz0 + .5, bx1 - .3, bz1 - .5, cy, 1.6, 55)
+    light(((bx0 + bx1) / 2, lh + 2.3, zc0), 150, 1.6, (1, .9, .78), 'AREA', 1.6)
+    for zz in (bz0 + .3, bz1 - .3): light(((bx0 + bx1) / 2, cy - .15, zz), 25, .2, (1, .86, .66))
+
+    # ---- the name on the south wall, over the bays, lit from the cove under it
+    lettering('SONNING HOUSE', Gg['turn'][0], fy + 2.93, cz + R - .03, .42, 'sign', facing=(0, -1))
+
+    # ---- the door at the foot of the ramp: one bronze panel the game lifts up into the ceiling
+    GROUP[0] = 'garage_door'; PIVOT['garage_door'] = ((d0 + d1) / 2, fy, cz - R)
+    slab('bronze', d0 + .05, cz - R - .08, d1 - .05, cz - R + .02, fy + .02, fy + 3.0)
+    for k in range(1, 6): slab('charcoal', d0 + .05, cz - R - .1, d1 - .05, cz - R - .08, fy + k * .5 - .02, fy + k * .5 + .02)
     GROUP[0] = 'main'
-    light(((d0 + d1) / 2, fy + 2.0, z0 + 3), 40, .3)
+    light(((d0 + d1) / 2, fy + 2.4, cz - R + 3), 110, 1.4, (1, .92, .8), 'AREA', 1.4)
+    light(((d0 + d1) / 2, fy + 1.5, cz - R + 2.2), 40, .3, (1, .92, .8))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1790,7 +2140,7 @@ def tidy(o):
     me.update()
 
 
-def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5, skip=()):
+def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5, skip=(), passes=1):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = False
     sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 1; sc.cycles.transmission_bounces = 2
@@ -1808,6 +2158,11 @@ def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5, skip=()):
             lo = bpy.data.objects.new('L', ld); sc.collection.objects.link(lo)
             lo.location = (loc[0], -loc[2], loc[1])
             if k == 'AREA': lo.rotation_euler = (pi, 0, 0)       # facing down
+    metal = {}
+    if kind != 'ao':                                        # (v1.7.7) a diffuse bake of a metal comes out black (it has no diffuse):
+        for m in bpy.data.materials:                        # bronze, steel, the tread plate were black in the game. Lit as matt
+            bs = m.node_tree.nodes.get('Principled BSDF') if m.use_nodes else None
+            if bs and bs.inputs['Metallic'].default_value > 0: metal[m.name] = bs.inputs['Metallic'].default_value; bs.inputs['Metallic'].default_value = 0
     for o in objs:
         a = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
         o.data.color_attributes.active_color = a
@@ -1820,6 +2175,7 @@ def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5, skip=()):
     if kind == 'ao': bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     else: bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS')
     print('bake', kind, len(objs), 'objects', sum(len(o.data.vertices) for o in objs), 'vertices', round(time.time() - t, 1), 's', flush=True)
+    for name, v in metal.items(): bpy.data.materials[name].node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = v
     for o in list(sc.objects):
         if o.type == 'LIGHT': bpy.data.objects.remove(o)
     LIGHTS.clear()
@@ -1838,7 +2194,7 @@ def bake(objs, kind, sky=(.55, .62, .75), sky_k=.5, skip=()):
             bad = (lum < .12 * nbl) & (cnt > 0)
             if not bad.any(): break
             c[bad] = avg[bad]; lum = c @ np.array([.3, .59, .11])
-        if kind != 'ao' and len(e):
+        for it in range(passes if kind != 'ao' and len(e) else 0):
             nb = np.zeros_like(c); cnt = np.zeros(n)
             np.add.at(nb, e[:, 0], c[e[:, 1]]); np.add.at(nb, e[:, 1], c[e[:, 0]]); np.add.at(cnt, e[:, 0], 1); np.add.at(cnt, e[:, 1], 1)
             c = np.where(cnt[:, None] > 0, c * .6 + .4 * nb / np.maximum(cnt, 1)[:, None], c)
@@ -1908,6 +2264,17 @@ def audit_hung(walls, ydrop=0.0):
         for lo, hi in sorted(cover):
             if lo <= cur + .02: cur = max(cur, hi)
         if cur < a1 - .02: bad.append((what, round(x, 2), round(y, 2), round(z, 2), round(w, 2), (ox, oz), round(cur, 2)))
+        # (v1.7.7) and in front of the wall's face, not inside the wall (a partition is 8 cm either side of its line, an
+        # outside wall 35 cm in from its): the bedrooms' art and the master bath's mirror were hidden in the walls
+        for wx0, wz0, wx1, wz1, y0, y1, kind in walls:
+            if kind not in ('int', 'ext'): continue
+            if along_x and abs(wz0 - wz1) < 1e-6 and min(wx0, wx1) < a1 and max(wx0, wx1) > a0: line, out = wz0, oz
+            elif not along_x and abs(wx0 - wx1) < 1e-6 and min(wz0, wz1) < a1 and max(wz0, wz1) > a0: line, out = wx0, ox
+            else: continue
+            if not (y0 - .05 <= y <= y1 + .05): continue
+            d = (plane - line) * out
+            if -.01 < d < (.08 if kind == 'int' else .35) - .005:
+                print('HUNG INSIDE A WALL', (what, round(x, 2), round(y, 2), round(z, 2)), 'face', round(d, 3), 'from the line of', kind, flush=True); bad.append((what, 'in wall'))
     for b in bad: print('HUNG OVER AN OPENING', b, flush=True)
     for d in L.DOORS:                                # and nothing solid standing in a doorway (or just in front of it)
         dx0, dz0, dx1, dz1, dy0 = d
@@ -1919,6 +2286,83 @@ def audit_hung(walls, ydrop=0.0):
     return bad
 
 
+def audit_flat(label):
+    """(v1.7.7) Faces lying in one plane over each other, which the game would draw flickering through each other: the
+    same layer (sonning.js TIER: a different layer is drawn a hair nearer and wins cleanly), facing the same way,
+    overlapping by more than a few square centimetres. Prints each pair's materials and where."""
+    tiers = {}
+    for k, names in ((1, 'walnut steel bronze nero charcoal cream white leather cedar brass mirror terracotta soil bark'),
+                     (2, 'black velvet blush greige linen paintY baypaint redpaint leaf leaf2 leaf3 olivel blossom paint tread'),
+                     (3, 'lamp glow cove poolglow padlight fire screen stars sign art0 art1 art2 art3 gart0 gart1 gart2 skylight')):
+        for nme in names.split(): tiers[nme] = k
+    F = []
+    for (grp, mat), b in BATCH.items():
+        V = np.asarray(b['v'], float)
+        for f in b['f']:
+            P = V[list(f)]
+            if len(P) < 3: continue
+            n = np.cross(P[1] - P[0], P[2] - P[0])
+            if len(P) > 3 and np.dot(n, n) < 1e-14: n = np.cross(P[2] - P[0], P[3] - P[0])
+            ln = np.linalg.norm(n)
+            if ln < 1e-9: continue
+            n = n / ln; F.append((mat, grp, n, float(np.dot(n, P[0])), P))
+    buckets = {}
+    for i, (mat, grp, n, d, P) in enumerate(F):
+        key = (round(n[0] * 40), round(n[1] * 40), round(n[2] * 40), int(np.floor(d / .004)))
+        buckets.setdefault(key, []).append(i)
+    def poly2(P, n):
+        ax = int(np.argmax(np.abs(n))); keep = [k for k in range(3) if k != ax]; return P[:, keep]
+    def overlap(A, B):
+        for Q in (A, B):
+            for i in range(len(Q)):
+                e = Q[(i + 1) % len(Q)] - Q[i]; nn = np.array([-e[1], e[0]])
+                if np.dot(nn, nn) < 1e-16: continue
+                pa, pb = A @ nn, B @ nn
+                if pa.max() <= pb.min() + 1e-4 * np.linalg.norm(nn) or pb.max() <= pa.min() + 1e-4 * np.linalg.norm(nn): return 0.0
+        lo = np.maximum(A.min(0), B.min(0)); hi = np.minimum(A.max(0), B.max(0))
+        return float(np.prod(np.maximum(hi - lo, 0)))
+    seen = {}
+    for key, ids in buckets.items():
+        cand = list(ids)
+        for dk in (1,):
+            cand += buckets.get((key[0], key[1], key[2], key[3] + dk), [])
+        if len(cand) < 2: continue
+        for a in range(len(cand)):
+            for b2 in range(a + 1, len(cand)):
+                i, j = cand[a], cand[b2]
+                if i == j: continue
+                mi, gi, ni, di, Pi = F[i]; mj, gj, nj, dj, Pj = F[j]
+                if abs(di - dj) > .004 or np.dot(ni, nj) < .995: continue
+                if tiers.get(mi, 0) != tiers.get(mj, 0) and mi not in ('glass', 'water') and mj not in ('glass', 'water'): continue
+                ar = overlap(poly2(Pi, ni), poly2(Pj, ni))
+                if ar < .0025: continue
+                c = (Pi.mean(0) + Pj.mean(0)) / 2
+                k2 = tuple(sorted((mi, mj))) + (round(c[0], 0), round(-c[1], 0), round(c[2], 1))
+                if os.getenv('SONNING_AUDIT_DETAIL') and k2 not in seen:   # (the two faces, in game x, y, z)
+                    for m_, P_ in ((mi, Pi), (mj, Pj)):
+                        G_ = np.stack([P_[:, 0], P_[:, 2], -P_[:, 1]], 1)
+                        print('    FACE', m_, 'x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f' % (G_[:, 0].min(), G_[:, 0].max(), G_[:, 1].min(), G_[:, 1].max(), G_[:, 2].min(), G_[:, 2].max()), flush=True)
+                seen[k2] = seen.get(k2, 0) + ar
+    print('AUDIT', label, len(F), 'faces,', len(seen), 'overlapping pairs', flush=True)
+    for k2, ar in sorted(seen.items(), key=lambda t: -t[1])[:400]:
+        print('  FLAT', k2[0], k2[1], 'at x %.0f z %.0f y %.1f' % (k2[2], k2[3], k2[4]), 'area %.3f' % ar, flush=True)
+    return seen
+
+
+AUDIT = os.getenv('SONNING_AUDIT', '')
+if AUDIT == 'plan':
+    # (v1.7.7) the plan only (estate.json: the walls, the furniture you walk round, the boards, the seats), no models built:
+    # for the game's tests between bakes. What the last build wrote of the models (the bollards, the cards) is kept
+    interior_shell(); rooms(); BATCH.clear()
+    est = L.estate(); old = json.loads((OUT / 'estate.json').read_text()) if (OUT / 'estate.json').exists() else {}
+    for k in ('bollards', 'cards', 'built'): est[k] = old.get(k)
+    (OUT / 'estate.json').write_text(json.dumps(est, separators=(',', ':')) + '\n'); print('plan written'); sys.exit(0)
+if AUDIT:
+    if AUDIT == 'interior': interior_shell(); rooms(); audit_hung(L.W)
+    elif AUDIT == 'garage': garage()
+    elif AUDIT == 'house': shell()
+    audit_flat(AUDIT); sys.exit(0)
+
 light_scales = {}
 if ONLY in ('', 'grounds'):
     CARD['on'] = True; grounds(); CARD['on'] = False; objs = build_objects(); bake(objs, 'ao'); export('grounds', objs, compress=True)
@@ -1927,7 +2371,7 @@ if ONLY in ('', 'house'):
 if ONLY in ('', 'interior'):
     interior_shell(); rooms(); audit_hung(L.W); objs = build_objects(); light_scales['interior'] = bake(objs, 'light'); export('interior', objs, compress=True)
 if ONLY in ('', 'garage'):
-    garage(); objs = build_objects(); light_scales['garage'] = bake(objs, 'light', (.02, .02, .025), .2, ('charcoal', 'lamp', 'cove', 'sign', 'glow', 'screen')); export('garage', objs, compress=True)
+    garage(); objs = build_objects(); light_scales['garage'] = bake(objs, 'light', (.02, .02, .025), .2, ('charcoal', 'lamp', 'cove', 'sign', 'glow', 'screen', 'skylight'), passes=3); export('garage', objs, compress=True)
 est = L.estate(); est['bollards'] = BOLLARDS or None; est['cards'] = CARDS or None
 est['built'] = dict(blender=bpy.app.version_string, samples=SAMPLES, light=light_scales)
 prev = OUT / 'estate.json'
@@ -1935,6 +2379,7 @@ if prev.exists() and ONLY:                                  # (one model rebuilt
     old = json.loads(prev.read_text())
     if not BOLLARDS: est['bollards'] = old.get('bollards')
     if not CARDS: est['cards'] = old.get('cards')
+    est['built']['light'] = {**((old.get('built') or {}).get('light') or {}), **light_scales}
     if ONLY not in ('interior',): est['house']['solids'] = old['house'].get('solids', est['house']['solids'])
 (OUT / 'estate.json').write_text(json.dumps(est, separators=(',', ':')) + '\n')
 print('done')

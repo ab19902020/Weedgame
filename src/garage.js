@@ -55,6 +55,17 @@ const hexCSS = h => '#' + (h & 0xffffff).toString(16).padStart(6, '0');
 // (v1.2.6) the turntable: its centre in the bay (local metres across, front to back) and the height of its top
 const TURNTABLE_Z = 0.7, TURNTABLE_TOP = 0.085;
 const BAY_W = 7.25, BAY_FZ = -6.0, BAY_BZ = 7.4;   // (the workshop's half width, front and back: _buildBayMesh)
+// (v1.7.7) the forecourt: its half width, the spacing of its surveyed levels, and the kerb line out at the street
+const FORE_HW = 7.6, FORE_STEP = 0.45;
+const kerbOf = s => s.plot ? 12.3 : 10.2;
+// the forecourt's height (world) at (lx, lz), or the ground under it (arr = F.lo): bilinear in its surveyed grid
+// of levels (Garage._foreProfile)
+function foreAt(F, lz, lx = 0, arr = F.h) {
+  const t = Math.min(F.n - 1, Math.max(0, (lz - F.z0) / F.step)), i = Math.min(F.n - 2, t | 0), f = t - i;
+  const u = Math.min(F.m - 1, Math.max(0, (lx - F.x0) / F.dx)), j = Math.min(F.m - 2, u | 0), g = u - j, m = F.m;
+  const a = arr[i * m + j], b = arr[i * m + j + 1], c = arr[(i + 1) * m + j], d = arr[(i + 1) * m + j + 1];
+  return (a + (b - a) * g) * (1 - f) + (c + (d - c) * g) * f;
+}
 
 // Each garage stands on a surveyed plot (garageSites.js, tools/world/place_garages.mjs): an empty yard beside a real
 // road in its district's industrial estate, never in the town centre. The seed point is only a fallback for a
@@ -176,16 +187,21 @@ export class Garage {
   // (v1.6.4) the bay's floor and turntable as a surface to drive and walk on (tiles.js addDecks): the floor is raised
   // to the highest ground in the plot, and without it the car went by the land under it, so where that dipped it
   // drove in sunk into the floor (and sat in it till the menu stood it on the turntable)
+  // (v1.7.7) and the forecourt too, laid to its surveyed levels (_foreProfile). It was a flat slab at the floor's
+  // height that the car drove under, on the land beneath: where the floor stands above the road (up to a metre, on a
+  // slope) it went in sunk into the slab to the sills. None while the plot is being surveyed (_survey), or the
+  // survey would find its own surfaces: entering the menu raised the floor 9 cm each time, the car with it.
   _hookDecks() {
     const T = this.G.tiles; if (this._decksHooked || !T?.addDecks) return;
     this._decksHooked = true;
     T.addDecks((x, z, out) => {
+      if (this._surveying) return out;
       for (const s of this.sites) {
         const dx = x - s.x, dz = z - s.z;
-        if (dx * dx + dz * dz > 100 || !this.near.has(s.id) || !Number.isFinite(s.y)) continue;
+        if (dx * dx + dz * dz > 256 || !this.near.has(s.id) || !Number.isFinite(s.y)) continue;
         const c = Math.cos(s.ang), sn = Math.sin(s.ang), lx = dx * c + dz * sn, lz = -dx * sn + dz * c;
-        if (Math.abs(lx) > BAY_W - 0.2 || lz < BAY_FZ - 0.15 || lz > BAY_BZ - 0.2) continue;
-        out.push(s.y + (lx * lx + (lz - TURNTABLE_Z) ** 2 < 9 ? TURNTABLE_TOP : 0.035));
+        if (Math.abs(lx) <= BAY_W - 0.2 && lz >= BAY_FZ - 0.15 && lz <= BAY_BZ - 0.2) out.push(s.y + (lx * lx + (lz - TURNTABLE_Z) ** 2 < 9 ? TURNTABLE_TOP : 0.035));
+        else if (s.fore && Math.abs(lx) <= FORE_HW && lz >= s.fore.z0 && lz < BAY_FZ - 0.15) out.push(foreAt(s.fore, lz, lx));
       }
       return out;
     });
@@ -200,19 +216,93 @@ export class Garage {
     for (const s of this.sites) {
       const d = Math.hypot(s.x - pos.x, s.z - pos.z);
       if (d < 260 && !this.near.has(s.id)) {
-        const y = this._floorLevel(s, groundY(s.x, s.z, s.y));
-        s.y = y;
+        this._surveying = true;
+        try { s.y = this._floorLevel(s, groundY(s.x, s.z, s.y)); } finally { this._surveying = false; }
+        s.fore = null; s._fine = false; this._survey(s);
         const grp = this._buildBayMesh(s);
-        grp.position.set(s.x, y, s.z);
+        grp.position.set(s.x, s.y, s.z);
         grp.rotation.y = -s.ang;
         this.group.add(grp);
         this.near.set(s.id, grp);
       } else if (d > 310 && this.near.has(s.id)) {
         const grp = this.near.get(s.id);
-        this.group.remove(grp);
+        this.group.remove(grp); this._dispose(grp);   // (v1.7.7: its merged geometry was left on the GPU)
         this.near.delete(s.id);
+        s._fine = false;
       }
     }
+  }
+
+  // (v1.7.7) the plot's levels: the floor (_floorLevel, only ever raised), the forecourt's profile (_foreProfile) and
+  // how far down the foundations go to meet the land round the walls (_footLevel); true if they moved enough to
+  // rebuild the workshop (_rebuild). The first survey, 260 m out, has only the coarse land to go by: it's done again
+  // once the ground round the plot is loaded in full (update) and on entering the menu.
+  _survey(s) {
+    const T = this.G.tiles; if (!T?.ground || !Number.isFinite(s.y)) return false;
+    this._surveying = true;
+    try {
+      const y = this._floorLevel(s, s.y), raised = y > s.y + 0.004;
+      if (raised) s.y = y;
+      const F = this._foreProfile(s), foot = this._footLevel(s), old = s.fore;
+      let moved = raised || !old || !F || old.h.length !== F.h.length || Math.abs((s.foot ?? foot) - foot) > 0.05;
+      if (!moved) for (let i = 0; i < F.h.length; i++) if (Math.abs(F.h[i] - old.h[i]) > 0.02) { moved = true; break; }
+      if (F) s.fore = F;
+      s.foot = foot;
+      return moved;
+    } finally { this._surveying = false; }
+  }
+  // the forecourt's levels, on a grid every FORE_STEP from the kerb to the door and every 1.27 m across: down each
+  // line a straight ramp from the kerb's height there (the pavement's, or the road's, which can fall away across the
+  // plot on a hillside) to the bay floor's at the door, lifted 4 cm clear of any ground or pavement on it, with
+  // slopes of at most 1 in 5 up to and down from anything it has to clear, and across it no steeper than 1 in 6;
+  // and the ground under each point, for the retaining skirts round its edges (_buildBayMesh)
+  _foreProfile(s) {
+    const T = this.G.tiles, c = Math.cos(s.ang), sn = Math.sin(s.ang), z0 = -kerbOf(s), z1 = BAY_FZ;
+    const n = Math.max(2, Math.ceil((z1 - z0) / FORE_STEP)) + 1, step = (z1 - z0) / (n - 1), m = 13, dx = 2 * FORE_HW / (m - 1), door = s.y + 0.035;
+    const need = new Float32Array(n * m), lo = new Float32Array(n * m), h = new Float32Array(n * m);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const lz = z0 + i * step, lx = -FORE_HW + j * dx;
+      const y = T.ground(s.x + lx * c - lz * sn, s.z + lx * sn + lz * c, door), ok = Number.isFinite(y) && Math.abs(y - door) < 2.6;
+      need[i * m + j] = ok ? y + 0.04 : door; lo[i * m + j] = ok ? y : door - 0.3;
+    }
+    for (let j = 0; j < m; j++) {
+      const a = need[j];
+      for (let i = 0; i < n; i++) {
+        let y = a + (door - a) * i / (n - 1);
+        for (let k = 0; k < n; k++) y = Math.max(y, need[k * m + j] - 0.2 * Math.abs(i - k) * step);
+        h[i * m + j] = y;
+      }
+    }
+    const row = new Float32Array(m);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < m; j++) { let y = h[i * m + j]; for (let k = 0; k < m; k++) y = Math.max(y, h[i * m + k] - 0.16 * Math.abs(j - k) * dx); row[j] = y; }
+      h.set(row, i * m);
+    }
+    h.fill(door, (n - 1) * m);
+    return { z0, step, n, x0: -FORE_HW, dx, m, h, lo };
+  }
+  // the lowest ground just outside the walls (sides and back)
+  _footLevel(s) {
+    const T = this.G.tiles, c = Math.cos(s.ang), sn = Math.sin(s.ang);
+    let low = s.y;
+    const at = (lx, lz) => { const h = T.ground(s.x + lx * c - lz * sn, s.z + lx * sn + lz * c, s.y); if (Number.isFinite(h) && h > s.y - 3.5 && h < low) low = h; };
+    for (let k = 0; k <= 8; k++) { const lz = BAY_FZ + (BAY_BZ - BAY_FZ) * k / 8; at(-BAY_W - 0.4, lz); at(BAY_W + 0.4, lz); }
+    for (let k = 1; k < 8; k++) at(-BAY_W + 2 * BAY_W * k / 8, BAY_BZ + 0.4);
+    return low;
+  }
+  // build a garage's workshop again (its levels moved), in place of the one standing
+  _rebuild(s) {
+    const old = this.near.get(s.id); if (!old) return;
+    const grp = this._buildBayMesh(s);
+    grp.position.set(s.x, s.y, s.z);
+    grp.rotation.y = -s.ang;
+    grp.userData.openAmt = old.userData.openAmt || 0;
+    this.group.remove(old); this._dispose(old);
+    this.group.add(grp);
+    this.near.set(s.id, grp);
+  }
+  _dispose(grp) {
+    grp.traverse(o => { if (o.isMesh && o.geometry !== this.boxGeo && o.geometry !== this.cylGeo) o.geometry.dispose(); });
   }
 
   // (v1.2.6) the floor's height: the highest ground, road or car-park surface anywhere inside the building's footprint
@@ -323,6 +413,40 @@ export class Garage {
     const addCyl = (dia, h, x, y, z, key, rx = 0, rz = 0, seg = 14) => { const c = new THREE.CylinderGeometry(dia / 2, dia / 2, h, seg); if (rx) c.rotateX(rx); if (rz) c.rotateZ(rz); c.translate(x, y, z); put(key, c); };
     const addRing = (r, tube, x, y, z, key) => { const t = new THREE.TorusGeometry(r, tube, 6, 48); t.rotateX(Math.PI / 2); t.translate(x, y, z); put(key, t); };
     const W = BAY_W, FZ = BAY_FZ, BZ = BAY_BZ, H = 5.2;
+    // (v1.7.7) the forecourt's surface (the group's frame: the floor at 0), from its surveyed levels (_foreProfile)
+    const F = s.fore, K = kerbOf(s);
+    const fy = (lz, lx = 0) => F ? foreAt(F, lz, lx) - s.y : 0.07, fbot = (lz, lx = 0) => F ? Math.min(foreAt(F, lz, lx, F.lo), foreAt(F, lz, lx)) - s.y - 0.3 : -0.3;
+    const rows = (za, zb) => { const zs = [za]; if (F) for (let i = 0; i < F.n; i++) { const z = F.z0 + i * F.step; if (z > za + 0.02 && z < zb - 0.02) zs.push(z); } zs.push(zb); return zs; };
+    const cols = (xa, xb) => { const xs = [xa]; if (F) for (let j = 0; j < F.m; j++) { const x = F.x0 + j * F.dx; if (x > xa + 0.02 && x < xb - 0.02) xs.push(x); } xs.push(xb); return xs; };
+    const mesh = (pos, nor, uv, idx) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); b.setIndex(idx); return b; };
+    // a sheet lying on the forecourt from xa to xb and za to zb (+lift), facing up
+    const lay = (xa, xb, za, zb, lift, key, uvAt = () => [0.5, 0.5]) => {
+      const zs = rows(za, zb), xs = cols(xa, xb), w = xs.length, pos = [], nor = [], uv = [], idx = [], e = 0.05;
+      zs.forEach((z, i) => xs.forEach((x, j) => {
+        const sx = (fy(z, x + e) - fy(z, x - e)) / (2 * e), sz = (fy(z + e, x) - fy(z - e, x)) / (2 * e), l = Math.hypot(sx, 1, sz);
+        pos.push(x, fy(z, x) + lift, z); nor.push(-sx / l, 1 / l, -sz / l); uv.push(...uvAt(x, z));
+        if (i && j) { const a = (i - 1) * w + j - 1, b = a + 1, c = a + w, d = c + 1; idx.push(a, c, b, b, c, d); }
+      }));
+      put(key, mesh(pos, nor, uv, idx));
+    };
+    // retaining skirts under the forecourt's edges, from its surface down past the ground: along a side at x (side:
+    // -1 faces -x), and across its kerb edge at z (facing the street)
+    const skirt = (x, side, za, zb) => {
+      const zs = rows(za, zb), pos = [], nor = [], uv = [], idx = [];
+      zs.forEach((z, i) => {
+        pos.push(x, fy(z, x) - 0.004, z, x, fbot(z, x), z); nor.push(side, 0, 0, side, 0, 0); uv.push(0.5, 0.5, 0.5, 0.5);
+        if (i) { const a = 2 * (i - 1); if (side < 0) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      });
+      put('plinth', mesh(pos, nor, uv, idx));
+    };
+    const kerbFace = (z, xa, xb) => {
+      const xs = cols(xa, xb), pos = [], nor = [], uv = [], idx = [];
+      xs.forEach((x, j) => {
+        pos.push(x, fy(z, x) - 0.004, z, x, fbot(z, x), z); nor.push(0, 0, -1, 0, 0, -1); uv.push(0.5, 0.5, 0.5, 0.5);
+        if (j) { const a = 2 * (j - 1); idx.push(a, a + 2, a + 1, a + 2, a + 3, a + 1); }
+      });
+      put('plinth', mesh(pos, nor, uv, idx));
+    };
 
     // ---------------- exterior shell: ribbed cladding, roof, parapet, office strip, sign, floodlights
     add(0.3, H, BZ - FZ, -W, H / 2, (BZ + FZ) / 2, 'clad');
@@ -372,24 +496,35 @@ export class Garage {
     for (let r = 0; r < 14; r++) add(0.04, 0.04, 0.46, W + 0.42, 0.4 + r * 0.38, 5.2, 'steel');
     add(0.05, H + 1.0, 0.05, W + 0.42, (H + 1.0) / 2, 4.95, 'steel'); add(0.05, H + 1.0, 0.05, W + 0.42, (H + 1.0) / 2, 5.45, 'steel');
     // the street: a lit totem sign at the kerb, feather flags in the shop's colour, planters
-    { const tz = -(s.plot ? 11.4 : 9.6), tx = 6.55;
-      add(1.3, 0.3, 0.7, tx, 0.15, tz, 'plinth'); add(0.9, 4.4, 0.36, tx, 2.5, tz, 'trim');
-      const tot = new THREE.PlaneGeometry(0.78, 3.2); tot.rotateY(Math.PI); tot.translate(tx, 2.75, tz - 0.185); put('totem', tot);   // (facing the street, -z)
-      const tot2 = new THREE.PlaneGeometry(0.78, 3.2); tot2.translate(tx, 2.75, tz + 0.185); put('totem', tot2);
-      add(0.92, 0.06, 0.38, tx, 4.72, tz, 'accentGlow');
-      for (const fx of [-6.9, -4.9]) { addCyl(0.05, 4.2, fx, 2.1, tz + 0.4, 'steel', 0, 0, 6); const fl = new THREE.PlaneGeometry(0.62, 2.5); fl.rotateY(Math.PI); fl.translate(fx - 0.33, 2.9, tz + 0.4); put('accent', fl);   /* (read from the street) */ addCyl(0.36, 0.1, fx, 0.05, tz + 0.4, 'trim'); }
-      for (const px of [-7.0, 7.0]) { add(1.2, 0.55, 0.6, px, 0.28, FZ - 1.2, 'plinth'); add(1.1, 0.05, 0.5, px, 0.57, FZ - 1.2, 'tyre'); for (let k = 0; k < 3; k++) addCyl(0.36, 0.5, px - 0.35 + k * 0.35, 0.82, FZ - 1.2, 'shrub', 0, 0, 7); }
+    // (v1.7.7: each stood on the forecourt's surface where it is, its base run down a little into it for the slope)
+    { const tz = -(s.plot ? 11.4 : 9.6), tx = 6.55, ty = fy(tz, tx);
+      add(1.3, 0.55, 0.7, tx, ty + 0.025, tz, 'plinth'); add(0.9, 4.4, 0.36, tx, ty + 2.5, tz, 'trim');
+      const tot = new THREE.PlaneGeometry(0.78, 3.2); tot.rotateY(Math.PI); tot.translate(tx, ty + 2.75, tz - 0.185); put('totem', tot);   // (facing the street, -z)
+      const tot2 = new THREE.PlaneGeometry(0.78, 3.2); tot2.translate(tx, ty + 2.75, tz + 0.185); put('totem', tot2);
+      add(0.92, 0.06, 0.38, tx, ty + 4.72, tz, 'accentGlow');
+      for (const fx of [-6.9, -4.9]) { const ry = fy(tz + 0.4, fx); addCyl(0.05, 4.2, fx, ry + 2.1, tz + 0.4, 'steel', 0, 0, 6); const fl = new THREE.PlaneGeometry(0.62, 2.5); fl.rotateY(Math.PI); fl.translate(fx - 0.33, ry + 2.9, tz + 0.4); put('accent', fl);   /* (read from the street) */ addCyl(0.36, 0.16, fx, ry + 0.03, tz + 0.4, 'trim'); }
+      for (const px of [-7.0, 7.0]) { const py = fy(FZ - 1.2, px); add(1.2, 0.75, 0.6, px, py + 0.18, FZ - 1.2, 'plinth'); add(1.1, 0.05, 0.5, px, py + 0.57, FZ - 1.2, 'tyre'); for (let k = 0; k < 3; k++) addCyl(0.36, 0.5, px - 0.35 + k * 0.35, py + 0.82, FZ - 1.2, 'shrub', 0, 0, 7); }
     }
     // neon pillars beside the doors
     add(0.14, 3.6, 0.14, -W, 2.6, FZ - 0.24, 'accent'); add(0.14, 3.6, 0.14, W, 2.6, FZ - 0.24, 'accent');
-    // forecourt: the drive-in apron out to the kerb, hazard bumpers, bollards, drums and a tyre stack
-    const apronFront = s.plot ? 12.3 : 10.2;
-    add(15.2, 0.1, apronFront - 6.0, 0, 0.02, -(apronFront + 6.0) / 2, 'apron');
-    add(0.18, 0.02, 3.6, -4.3, 0.08, -8.0, 'hazard'); add(0.18, 0.02, 3.6, 4.3, 0.08, -8.0, 'hazard');
+    // forecourt: the drive-in apron out to the kerb, hazard bumpers, bollards, drums and a tyre stack. (v1.7.7) The
+    // apron is laid to the surveyed levels, a ramp where the floor stands above or below the street (the deck the car
+    // drives on: _hookDecks), on retaining skirts down its sides and its kerb edge to the ground; it runs on over the
+    // door's threshold to the floor, where the old slab left a strip open to the ground under the building
+    const fv = (x, z) => [(x + FORE_HW) / (2 * FORE_HW), 1 - (z + K) / (FZ + K)];   // (as the box's top face had it: the street at v = 1)
+    lay(-FORE_HW, FORE_HW, -K, FZ + 0.2, 0, 'apron', fv);
+    skirt(-FORE_HW, -1, -K, FZ + 0.2); skirt(FORE_HW, 1, -K, FZ + 0.2); kerbFace(-K, -FORE_HW, FORE_HW);
+    lay(-4.39, -4.21, -9.8, -6.2, 0.012, 'hazard'); lay(4.21, 4.39, -9.8, -6.2, 0.012, 'hazard');
     add(0.26, 4.4, 0.56, -4.35, 2.2, FZ + 0.02, 'hazard'); add(0.26, 4.4, 0.56, 4.35, 2.2, FZ + 0.02, 'hazard');
-    for (const bx of [-4.65, 4.65]) { addCyl(0.22, 0.95, bx, 0.52, -6.75, 'hazard'); addCyl(0.24, 0.14, bx, 0.98, -6.75, 'trim'); }
-    addCyl(0.62, 0.92, -6.1, 0.5, -6.75, 'toolRed'); addCyl(0.62, 0.92, -6.8, 0.5, -6.65, 'blue');
-    for (let k = 0; k < 3; k++) addCyl(0.74, 0.28, 6.25, 0.2 + k * 0.29, -6.72, 'tyre');
+    { const at = (x, z) => fy(z, x) - 0.04;
+      for (const bx of [-4.65, 4.65]) { addCyl(0.22, 1.03, bx, at(bx, -6.75) + 0.52, -6.75, 'hazard'); addCyl(0.24, 0.14, bx, at(bx, -6.75) + 1.06, -6.75, 'trim'); }
+      addCyl(0.62, 1.0, -6.1, at(-6.1, -6.75) + 0.5, -6.75, 'toolRed'); addCyl(0.62, 1.0, -6.8, at(-6.8, -6.65) + 0.5, -6.65, 'blue');
+      for (let k = 0; k < 3; k++) addCyl(0.74, 0.28, 6.25, at(6.25, -6.72) + 0.18 + k * 0.29, -6.72, 'tyre'); }
+    // (v1.7.7) foundations down to the land round the walls: the floor stands level with the plot's highest ground
+    // (_floorLevel), and where the land falls away from it the building hung over a gap
+    { const d = Math.min(3.8, Math.max(0, s.y - (Number.isFinite(s.foot) ? s.foot : s.y)) + 0.3);
+      add(0.5, d, BZ - FZ + 0.25, -W - 0.05, -d / 2, (BZ + FZ) / 2 + 0.125, 'plinth'); add(0.5, d, BZ - FZ + 0.25, W + 0.05, -d / 2, (BZ + FZ) / 2 + 0.125, 'plinth');
+      add(2 * W + 0.6, d, 0.5, 0, -d / 2, BZ + 0.05, 'plinth'); }
 
     // ---------------- inside: walls, graphics, floor, turntable
     add(0.06, 4.6, BZ - FZ - 0.6, -W + 0.19, 2.35, (BZ + FZ) / 2, 'wallIn'); add(0.06, 4.6, BZ - FZ - 0.6, W - 0.19, 2.35, (BZ + FZ) / 2, 'wallIn');
@@ -535,6 +670,20 @@ export class Garage {
 
     // Smoothly roll open nearby garage doors as the player approaches (< 22 m) so you drive straight in
     const px = v ? v.x : me.x, pz = v ? v.z : me.z;
+    // (v1.7.7) once the ground round a garage is loaded in full (its tiles at LOD 0), its levels are surveyed again
+    // and it's rebuilt if they moved (_survey: the first look, 260 m out, had only the coarse land to go by)
+    if ((this._fineT = (this._fineT || 0) - dt) <= 0) {
+      this._fineT = 0.5;
+      const T = G.tiles;
+      for (const s of this.sites) {
+        if (s._fine || !this.near.has(s.id) || Math.hypot(s.x - px, s.z - pz) > 160) continue;
+        const c = Math.cos(s.ang), sn = Math.sin(s.ang), k = kerbOf(s);
+        const lod0 = (lx, lz) => T?.tileAt?.(s.x + lx * c - lz * sn, s.z + lx * sn + lz * c)?.lod === 0;
+        if (!(lod0(0, 0) && lod0(-FORE_HW, -k) && lod0(FORE_HW, -k) && lod0(-BAY_W, BAY_BZ) && lod0(BAY_W, BAY_BZ))) continue;
+        s._fine = true;
+        if (this._survey(s)) this._rebuild(s);
+      }
+    }
     for (const [id, grp] of this.near) {
       const sh = grp.userData?.shutter;
       if (!sh) continue;
@@ -603,8 +752,8 @@ export class Garage {
     const s = this.at;
     // (v1.2.6) re-level the floor now the ground round it is loaded in full, and stand the car on the turntable's top
     // (8.5 cm up, where its tyres touch: v.y is the car's ground), not 3.5 cm above it, nor in the ground under it
-    const grp = this.near.get(s.id);
-    if (grp && Number.isFinite(s.y)) { const y = this._floorLevel(s, s.y); if (y > s.y + 0.004) { s.y = y; grp.position.y = y; } }
+    // (v1.7.7: with its own floor out of the survey, which raised it 9 cm every time; the forecourt is laid again too)
+    if (this.near.has(s.id) && Number.isFinite(s.y) && this._survey(s)) this._rebuild(s);
     v.x = s.x - TURNTABLE_Z * Math.sin(s.ang); v.z = s.z + TURNTABLE_Z * Math.cos(s.ang);   // (on the turntable's centre)
     if (Number.isFinite(s.y)) v.y = s.y + TURNTABLE_TOP;
     v.heading = s.ang + Math.PI * 0.5;

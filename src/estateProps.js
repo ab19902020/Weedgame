@@ -14,7 +14,7 @@ const DOG = { x: 10.4, z: -3.4, h: 0.78 };                  // by the front door
 const GOAL = { x: -57.0, z: -4.0, w: 7.32, hgt: 2.44, d: 2.0, dir: -1 };
 const SPOTS = [[-42, -4], [-38, -0.5]];                        // where the balls wait: the back lawn, between the summer house walk and the pool pavilion
 const R = 0.11, G0 = 9.8;
-const WHEELS = [['wheel_sport', 86.45, 37.6], ['wheel_classic', 86.45, 40.0], ['wheel_white', 86.45, 42.4]];   // against the garage's east wall
+const WHEELS = [['wheel_sport', 86.45, 37.6], ['wheel_classic', 86.45, 40.0], ['wheel_white', 86.45, 42.4]];   // against the garage's east wall (older plans)
 
 export class EstateProps {
   constructor(G, E) {
@@ -24,10 +24,13 @@ export class EstateProps {
     const L = new GLTFLoader(), load = f => new Promise(ok => L.load(f, g => ok(g.scene), undefined, e => { console.warn('estate prop', f, e); ok(null); }));
     load('props/estate/dog.glb').then(s => { if (s) this.dog(s); });
     load('props/estate/goal_net.glb').then(s => this.goal(s));
-    for (const [n, x, z] of WHEELS) load(`props/estate/${n}.glb`).then(s => {
+    // (v1.7.7) on their plinths in the gallery's lounge (layout.py WHEELS_G), on show to the hall through its glass
+    const EL = this.E.L, WG = EL.wheelsG, wy = EL.garage.floor + (WG ? (EL.lounge?.h ?? 0) + 0.125 : 0.01);
+    WHEELS.forEach(([n, x0, z0], i) => load(`props/estate/${n}.glb`).then(s => {
       if (!s) return; s.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-      s.rotation.y = Math.PI / 2; s.position.set(x, this.E.L.garage.floor + 0.01, z); this.group.add(s);
-    });
+      const [x, z] = WG?.[i] || [x0, z0];
+      s.rotation.y = WG ? -Math.PI / 2 : Math.PI / 2; s.position.set(x, wy, z); this.group.add(s);
+    }));
     Promise.all([load('props/estate/football.glb'), load('props/estate/football_stars.glb')]).then(src => src.forEach((s, i) => s && this.ball(s, ...SPOTS[i])));
   }
   ground(lx, lz) { return this.E.surface(lx, lz) ?? 0; }
