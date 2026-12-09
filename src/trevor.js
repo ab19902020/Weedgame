@@ -262,7 +262,9 @@ export class Trevor {
     let range = (30 - 13 * night) * (P.crouch ? 0.6 : 1) * (P.car ? 1.4 : 1) * (g.state === 'combat' || R.alarm ? 1.8 : 1);
     if (d > range) return false;
     const ang = Math.abs(wrap(Math.atan2(dv, du) - g.heading));
-    if (d > 2.2 && ang > (g.state === 'combat' ? 1.6 : 1.0)) return false;
+    // outside his eyeline only a step away, or footsteps near (crouched behind him, he never knows: the takedown)
+    if (ang > (g.state === 'combat' ? 1.6 : 1.0) && !(g.state === 'combat' || R.alarm) && (P.crouch || d > (P.moving ? 2.6 : 1.1))) return false;
+    if (ang > 1.6 && d > 2.6) return false;
     return R.grid.sight(g.u, g.v, 1.6, P.u, P.v, P.h);
   }
   // a shot heard (not a suppressed one: combat.js only reports those it hears)
@@ -325,7 +327,7 @@ export class Trevor {
     if (g.sees) {
       g.seen = [P.u, P.v]; g.seenAt = G.time;
       const range = Math.max(4, 30 - 13 * (G.U?.night?.value ?? 0));
-      const rate = g.state === 'combat' ? 9 : (0.45 + 2.4 * clamp(1 - g.sd / range, 0, 1)) * (P.crouch ? 0.55 : 1) * (P.moving ? 1.25 : 0.8) * (g.sd < 3 ? 4 : 1);
+      const rate = g.state === 'combat' ? 9 : (0.45 + 2.4 * clamp(1 - g.sd / range, 0, 1)) * (P.crouch ? 0.55 : 1) * (P.moving ? 1.25 : 0.8) * (g.sd < 3 && !P.crouch ? 4 : 1);
       g.sus = Math.min(1.2, g.sus + rate * dt);
     } else g.sus = Math.max(0, g.sus - (g.state === 'combat' ? 0.03 : 0.18) * dt);
     if (g.sus >= 1 && g.state !== 'combat' && g.sees) this.alert(g, P);
