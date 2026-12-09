@@ -101,6 +101,63 @@ Let's Encrypt certificate.
 
 The Android APK needs no new store work. It already has internet access, and it connects to the same server.
 
+## 5b. Going online for free (or nearly free)
+
+The goal: no monthly bill to start with, and a cheap, simple upgrade if lots of people play.
+These prices and limits were checked in December 2026. Free tiers change, so check them again before relying on them.
+
+### Recommended: Cloudflare Workers + Durable Objects (free plan, then $5 a month)
+
+- Each online room is one **Durable Object**: a small JavaScript program on Cloudflare's network that players
+  connect to over a WebSocket. It's the same language as the game, with no server to rent, patch or keep running.
+- **Free plan:** 100,000 requests a day. Incoming WebSocket messages count 20 to 1, which works out at about
+  **2 million player messages a day for free**. The allowance resets at midnight UTC.
+- What 2 million messages a day means in play, with each player sending 10 updates a second (others still look
+  smooth, because the game fills in between updates):
+  - 4 players: about 14 hours of play a day, free;
+  - 8 players: about 7 hours a day;
+  - 16 players: about 3.5 hours a day.
+- **When it outgrows that:** the Workers Paid plan is **$5 a month** with a big allowance, then a few pence per
+  million extra messages.
+- No domain needed: you get a free `something.workers.dev` address with HTTPS. Cloudflare has servers in London,
+  so the lag for UK players is low.
+- Online characters (cash, cars, outfit) are saved in the Durable Object's own storage or Cloudflare D1. Both are free
+  at this size.
+- The game's website stays on Netlify for free, and the APK connects to the same address.
+
+### Also free: one player hosts (peer to peer)
+
+- One player's phone or PC is the "server" for a friends' session, connected over WebRTC. A tiny free Cloudflare
+  Worker (or PeerJS's free service) just introduces the players to each other.
+- **Cost: £0**, whatever the play time.
+- **Downsides:**
+  - the session ends when the host leaves;
+  - the host's phone works harder;
+  - a host could cheat;
+  - some home and mobile networks need a relay (TURN) server, and its free tiers are small.
+- Good for "play with your mates", not for a public game.
+
+### Free virtual server: Oracle Cloud "Always Free"
+
+- A free Linux server that could run the Colyseus server from section 5.
+- **Downsides:**
+  - signing up needs a bank card;
+  - the free servers in London are often "out of capacity";
+  - the Always Free allowance is reported to have been cut in 2026 to 2 CPUs and 12 GB (still plenty for this).
+- Worth trying, but not something to rely on.
+
+### Cheapest paid fallback
+
+A Hetzner VPS at about €4–5 a month (section 5). It costs the same however much people play.
+
+### What this changes in the plan
+
+- Updates at **10 a second** instead of 20, smoothed on screen.
+- **Only nearby players' updates sent** (section 4). Both keep the free allowance going much further.
+- Start with **guest names** (no sign-in service needed). Add accounts later on Cloudflare or Supabase's free tier.
+- Build the room code so it can move from Cloudflare to a VPS later if needed. The game doesn't care which one it's
+  talking to.
+
 ## 6. Accounts and the online character
 
 - **Start simple:** pick a name and play as a guest. The device remembers your online character's ID.
