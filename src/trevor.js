@@ -644,6 +644,7 @@ function plateTex(code) {
   x.fillStyle = 'rgba(20,20,22,.18)'; x.fillRect(0, 0, 512, 156);
   x.fillStyle = '#f4f2ea'; x.font = 'bold 74px GCSans,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   const [p, num, chk] = code.split(' ');
+  x.lineWidth = 7; x.strokeStyle = 'rgba(30,28,26,.55)'; x.lineJoin = 'round'; x.strokeText(`${p} ${num}`, 236, 64, 440);   // (readable on a yellow box in the sun)
   x.fillText(`${p} ${num}`, 236, 64, 440);
   x.strokeStyle = '#f4f2ea'; x.lineWidth = 5; x.strokeRect(446, 30, 50, 68); x.fillText(chk, 471, 66);
   x.font = 'bold 34px GCSans,system-ui,sans-serif'; x.fillText('22G1', 120, 128);
