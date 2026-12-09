@@ -268,6 +268,15 @@ export class CarDynamics {
       if (sp > 2 && Math.random() < Math.min(1, sp / 8)) this.G.breakables?.debris.burst('drop', Math.round(4 + sp), bx, wy + 0.1, bz, ph.vx * 0.5, 1.5 + sp * 0.15, ph.vz * 0.5, 1.2);
       if (v.player && this.G.U?.wake) this.G.U.wake.value.set(bx, bz, Math.min(1, 0.3 + sp * 0.12));
     }
+    // (v1.7.14) a storm's gusts lean on the car: across it, harder on a tall, light one (a van, a bike) than on a low,
+    // heavy one, and only at speed (weather.js World.gust)
+    const W = this.G.world, gust = W?.gust || 0;
+    if (gust && ph.water < 0.1 && !this.G.racing?.race && !v._air && Math.hypot(ph.vx, ph.vz) > 6) {
+      const wd = W.s.windDir, rx = -Math.sin(v.heading), rz = Math.cos(v.heading);
+      const side = (Math.cos(wd) * rx + Math.sin(wd) * rz) * Math.abs(gust);
+      const a = side * 0.11 * (v.def.L * (v.def.H || 1.5)) / Math.max(0.15, P.m / 1000) / 6;
+      ph.vx += rx * a * sdt; ph.vz += rz * a * sdt; ph.w += a * 0.03 * sdt;
+    }
     this.finish(v, ph, P, sdt);
     if(v.model==='dirtbike' && mxImpact(v,impact)){ph.vx*=.25;ph.vz*=.25;ph.w*=.25;}
     return impact;
@@ -311,6 +320,19 @@ export class CarDynamics {
     // lying snow: packed and slippery (about a third less grip), worse on grass
     const snow = G.world?.s?.snowCover || 0;
     ph.surf = base * (1 - wet * (soft ? 0.35 : 0.27)) * (1 - snow * (soft ? 0.38 : 0.3));
+    // (v1.7.14) black ice (weather.js: a wet road on a freezing night) on the hard surfaces: half the grip and more,
+    // and you can't see it. Standing water at speed: the tyres ride up on it (aquaplaning), in patches, worst on
+    // the outer lanes of a soaked road, from about 50 mph
+    const ice = G.world?.s?.ice || 0;
+    ph.ice = !soft && ice > 0.12 ? ice : 0;
+    if (ph.ice) ph.surf *= 1 - 0.55 * ph.ice;
+    const pud = G.world?.s?.puddle || 0, spd = Math.hypot(ph.vx, ph.vz);
+    ph.aqua = 0;
+    if (!soft && pud > 0.4 && spd > 21 && !G.racing?.race) {
+      const hx = Math.floor(v.x / 7), hz = Math.floor(v.z / 7), hsh = ((Math.imul(hx, 73856093) ^ Math.imul(hz, 19349663)) >>> 0) / 4294967296;
+      if (hsh < 0.22 + 0.25 * (pud - 0.4)) ph.aqua = Math.min(0.5, (spd - 21) / 18 * (pud - 0.3) * 1.4);
+      ph.surf *= 1 - ph.aqua;
+    }
     ph.crr = soft ? 0.07 : base < 0.8 ? 0.035 : 0.013;
     if(v.model==='dirtbike' && (soft || lc===10)){
       ph.surf*=1.20;

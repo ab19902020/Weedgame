@@ -56,9 +56,26 @@ test('thunderstorms, snow and fog are in the timeline, and every state names eve
   for (const k of ['storm', 'snow', 'fog']) assert.ok(k in STATES, k);
   const keys = Object.keys(STATES.clear).sort();
   for (const [k, st] of Object.entries(STATES)) assert.deepEqual(Object.keys(st).sort(), keys, k);
-  const w = mk(), seen = new Set();
-  for (let i = 0; i < 1200; i++) { step(w, 1800); seen.add(w.stateName()); }
-  for (const k of ['storm', 'snow', 'fog', 'rain', 'clear']) assert.ok(seen.has(k), `${k} turns up in a month of weather: ${[...seen].join(',')}`);
+  // (v1.7.14) by the season: storms in a summer month and no snow; snow and fog in a winter one
+  const month = (m) => { const t = new Date(2026, m, 1, 0, 0).getTime() / 1000; const w = mk({ t, seg: { i: 0, start: t, len: 4800, state: 'clear', prev: 'clear' } }), seen = new Set(); for (let i = 0; i < 1400; i++) { step(w, 1800); seen.add(w.stateName()); } return seen; };
+  const summer = month(5), winter = month(11);
+  for (const k of ['storm', 'rain', 'clear']) assert.ok(summer.has(k), `${k} turns up in a summer month: ${[...summer].join(',')}`);
+  assert.ok(!summer.has('snow'), 'no snow in summer');
+  for (const k of ['snow', 'fog', 'rain', 'clear']) assert.ok(winter.has(k), `${k} turns up in a winter month: ${[...winter].join(',')}`);
+});
+
+test('(v1.7.14) temperature by season and hour, and black ice on a wet freezing night that thaws by day', async () => {
+  const { temperature, seasonal } = await import('../../../src/weather.js');
+  assert.ok(temperature(15, 5, 0.1) < 0, 'a clear January dawn freezes');
+  assert.ok(temperature(196, 15, 0.2) > 19, 'a July afternoon is warm');
+  assert.ok(temperature(15, 5, 0.95) > temperature(15, 5, 0.1) + 2, 'cloud keeps the night milder');
+  assert.equal(seasonal('snow', 6, 0.9), 'drizzle');
+  const t = new Date(2026, 0, 14, 21, 0).getTime() / 1000;
+  const w = mk({ t, wet: 0.8, forced: 'clear', seg: { i: 0, start: t, len: 99999, state: 'clear', prev: 'clear' } });
+  step(w, 8 * 3600);
+  assert.ok(w.iceOn, `ice by dawn (temp ${w.temp.toFixed(1)}, ice ${w.s.ice.toFixed(2)})`);
+  step(w, 8 * 3600);
+  assert.ok(w.s.ice < 0.5, `thawing by the afternoon (temp ${w.temp.toFixed(1)}, ice ${w.s.ice.toFixed(2)})`);
 });
 
 test('a thunderstorm throws lightning: flashes, strikes at a distance, thunder at the speed of sound', () => {

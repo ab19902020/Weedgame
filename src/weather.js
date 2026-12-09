@@ -41,6 +41,25 @@ const NEXT = {
 };
 const BLEND = 25 * 60; // game seconds to blend between states
 
+// (v1.7.14) seasons
+export function seasonOf(m) { return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn'; }
+export function seasonal(next, m, r) {
+  const season = seasonOf(m), snowMonths = m >= 10 || m <= 2;
+  if (next === 'snow' && !snowMonths) return 'drizzle';
+  if (next === 'drizzle' && season === 'winter' && r < 0.35) return 'snow';
+  if (next === 'rain' && season === 'summer' && r < 0.18) return 'storm';
+  if (next === 'storm' && season === 'winter' && r < 0.6) return 'rain';
+  if (next === 'mist' && (season === 'autumn' || season === 'winter') && r < 0.3) return 'fog';
+  return next;
+}
+export function temperature(doy, hour, cover = 0.4, rain = 0, snow = 0) {
+  const mean = 11.2 - 6.8 * Math.cos(2 * Math.PI * (doy - 20) / 365);
+  const summer = 0.5 - 0.5 * Math.cos(2 * Math.PI * (doy - 20) / 365);
+  const swing = (3 + 2.5 * summer) * (1 - 0.6 * cover);
+  const sn = Math.sin(2 * Math.PI * (hour - 9) / 24);
+  // under a clear sky the ground radiates its heat away at night: the frosty nights
+  return mean + swing * sn - Math.max(0, -sn) * (1 - cover) * (4.2 - 1.6 * summer) - rain * 1.5 - snow * 3.5;
+}
 function rnd(seed) { let s = seed >>> 0 || 1; s = Math.imul(s ^ (s >>> 15), 2246822507); s = Math.imul(s ^ (s >>> 13), 3266489909); return ((s ^ (s >>> 16)) >>> 0) / 4294967296; }
 
 export class World {
@@ -53,9 +72,10 @@ export class World {
       scale: 30,           // game seconds per real second
       seed: (Math.random() * 1e9) | 0,
       seg: { i: 0, start: start, len: 80 * 60, state: 'clear', prev: 'clear' },
-      wet: 0, puddle: 0, snowCover: 0, cloudOff: [0, 0], windDir: 0.6, forced: null, season: 1,
+      wet: 0, puddle: 0, snowCover: 0, ice: 0, cloudOff: [0, 0], windDir: 0.6, forced: null, season: 1,
     }, saved || {});
-    this.s.snowCover ??= 0;
+    this.s.snowCover ??= 0; this.s.ice ??= 0;
+    this.temp = 15; this.gust = 0; this._gustT = 0; this._gustK = 0;
     // lightning: the current flash (0..1), the last strike, and the thunder still on its way
     this.flash = 0; this.strike = null; this.strikes = 0; this._boltT = 3; this.thunder = [];
     // saves from before the summer setting: same clock time and weather, moved to mid-June (one-off)
@@ -70,6 +90,12 @@ export class World {
   get time() { return this.s.t; }
   hours() { const d = new Date(this.s.t * 1000); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; }
   stateName() { return this.s.seg.state; }
+  // (v1.7.14) the seasons, from the game's own date (the clock runs on through the year: a real day is a game month)
+  month() { return new Date(this.s.t * 1000).getMonth(); }
+  seasonName() { return seasonOf(this.month()); }
+  // the air temperature (°C) in the Thames Valley: about 4.5 in January and 18 in July on average, warmest mid-afternoon
+  // and coldest before dawn, the swing smaller under cloud; rain and snow cool it (temperature())
+  get iceOn() { return this.s.ice > 0.12; }
   // Dev → Weather (and ?weather=): the chosen weather comes in over a few seconds and then stays, however long
   // you play, until Auto hands it back to the timeline. (It used to blend in over 25 game minutes and give way
   // to the timeline after 90, so a clear sky could cloud over and rain again within a few real minutes.)
@@ -109,7 +135,9 @@ export class World {
       const r = rnd(this.s.seed + seg.i * 7919);
       let acc = 0, next = seg.state;
       for (const [n, p] of NEXT[seg.state]) { acc += p; if (r <= acc) { next = n; break; } }
-      // morning mist / afternoon showers bias
+      // (v1.7.14) the seasons: snow only from November to March (in summer it comes as drizzle), and in the depths
+      // of winter some of the drizzle comes as snow; thunderstorms are summer's, fog autumn's and winter's
+      next = seasonal(next, this.month(), rnd(this.s.seed + seg.i * 15485863));
       seg.prev = seg.state; seg.state = next; seg.start = seg.start + seg.len; seg.i++; seg.blend = 0;
       seg.len = (35 + rnd(this.s.seed + seg.i * 104729) * 90) * 60;
       if (next === 'rain') seg.len *= 0.6;
@@ -137,7 +165,8 @@ export class World {
       this.s.wet = Math.min(1, this.s.wet + w.rain * 0.0045 * dt);
       this.s.puddle = Math.min(1, this.s.puddle + Math.max(0, w.rain - 0.15) * 0.0011 * dt);
     } else {
-      const dry = 0.00022 * (0.35 + sunPow * 1.4 + w.wind / 12);
+      // (v1.7.14: without the sun a wet road dries slowly: after an evening's rain it's still damp at midnight)
+      const dry = 0.00022 * (0.35 + sunPow * 1.4 + w.wind / 12) * (this.sun.y > 0.03 ? 1 : 0.45);
       this.s.wet = Math.max(0, this.s.wet - dry * dt);
       this.s.puddle = Math.max(0, this.s.puddle - dry * 0.45 * dt);
     }
@@ -151,6 +180,18 @@ export class World {
       this.s.snowCover = Math.max(0, this.s.snowCover - melt * dt);
       this.s.wet = Math.max(this.s.wet, Math.min(1, this.s.snowCover * 1.5));
     }
+    // (v1.7.14) the temperature, and black ice: a wet road on a freezing night glazes over (worst before dawn, and
+    // after rain or a thaw); it goes again once the air's above about 2 degrees, quicker in sunshine
+    const d = new Date(this.s.t * 1000), doy = (d.getMonth() * 30.4 + d.getDate()) | 0;
+    this.temp = temperature(doy, this.hours(), w.cover, w.rain, w.snow || 0);
+    // a clear, still winter night: dew settles on the road, and freezes on it (hoar frost)
+    if (this.temp < 2.5 && this.sun.y < 0 && w.cover < 0.5 && !(w.rain > 0.02) && this.s.wet < 0.22) this.s.wet = Math.min(0.22, this.s.wet + 0.00002 * dt);
+    if (this.temp < 0.5 && this.s.wet > 0.08 && !(w.rain > 0.3)) this.s.ice = Math.min(1, this.s.ice + (0.5 - this.temp) * 0.0005 * this.s.wet * dt);
+    else if (this.s.ice > 0 && this.temp > 1.5) this.s.ice = Math.max(0, this.s.ice - (this.temp - 1.5) * (0.0002 + sunPow * 0.0004) * dt);
+    // (v1.7.14) gusts: in a strong wind every few seconds a gust comes through, up to half as strong again as the wind
+    // (real seconds: a gust is a moment). carPhysics.js leans on the cars with it
+    if ((this._gustT -= realDt) <= 0) { this._gustT = 2.5 + Math.random() * 6; this._gustK = w.wind > 8 ? (0.4 + Math.random() * 0.8) * (Math.random() < 0.5 ? -1 : 1) : 0; }
+    this.gust += (this._gustK * Math.max(0, w.wind - 7) * (this._gustT > 1.2 ? 1 : this._gustT / 1.2) - this.gust) * Math.min(1, realDt * 1.6);
     this.lightning(realDt, w.bolt || 0);
     this.applyUniforms(realDt);
   }

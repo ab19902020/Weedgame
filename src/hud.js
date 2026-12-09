@@ -474,8 +474,17 @@ export class Hud {
     const st = G.world.stateName();
     const label = { clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', drizzle: 'Drizzle', rain: 'Heavy rain', mist: 'Mist', clearing: 'Clearing', storm: 'Thunderstorm', snow: 'Snow', fog: 'Fog' }[st] || st;
     const me = G.brothers.me, sc = G.world.s.snowCover || 0;
-    const ground = sc > 0.08 ? ` · ${sc > 0.5 ? 'snow lying' : 'a dusting of snow'}` : G.world.s.wet > 0.05 ? ` · roads ${G.world.s.wet > 0.6 ? 'wet' : 'damp'}` : '';
-    this.el('clock').textContent = `${me.short} · ${hh}:${mm} · ${label}${ground}`;
+    const ice = G.world.iceOn;
+    const ground = ice ? ' · black ice' : sc > 0.08 ? ` · ${sc > 0.5 ? 'snow lying' : 'a dusting of snow'}` : G.world.s.wet > 0.05 ? ` · roads ${G.world.s.wet > 0.6 ? 'wet' : 'damp'}` : '';
+    // (v1.7.14) the temperature, and a word when the roads turn treacherous under you: ice, standing water, the gusts
+    const temp = G.world.temp != null ? ` · ${Math.round(G.world.temp)}°C` : '';
+    this.el('clock').textContent = `${me.short} · ${hh}:${mm} · ${label}${temp}${ground}`;
+    const car = G.brothers.vehicleOf(me), ph = car?.ph, now = G.time;
+    if (ph && !G.racing?.race) {
+      if (ph.ice && (car.sp || 0) > 6 && now - (this._iceT ?? -999) > 90) { this._iceT = now; this.toast('Black ice: go gently on the brakes and the wheel', 3); }
+      if (ph.aqua > 0.12 && now - (this._aquaT ?? -999) > 45) { this._aquaT = now; this.toast('Aquaplaning! Ease off', 2); }
+      if (Math.abs(G.world.gust || 0) > 3 && (car.sp || 0) > 15 && now - (this._gustT ?? -999) > 120) { this._gustT = now; this.toast('Strong gusts: hold it straight', 2.4); }
+    }
   }
   drawMini() {
     const G = this.G, me = G.brothers.me, cv = this.el('miniC');
