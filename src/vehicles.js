@@ -53,7 +53,7 @@ export const MODELS = {
   // (v1.7.16) a Formula One car (the owner's Meshy model, baked by tools/vehicles/bake-f1.sh): an open cockpit under a
   // halo, no lamps, no cabin built round you (you look out of its own cockpit); only at Silverstone Circuit's Grand Prix
   // (circuit.js) and the Dev menu
-  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 2, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', keepTex: true, noTraffic: true, open: true, driver: { fwd: 0.42, side: 0, eye: 0.8 } },
+  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 2, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', keepTex: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 } },
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
