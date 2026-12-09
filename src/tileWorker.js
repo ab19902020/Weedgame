@@ -1041,13 +1041,21 @@ function build(header, A, lod) {
   const roads = cut(H, ox, oz, lcAt, A);
   railBed(H, ox, oz, lcAt, roads, A);
   cutPlatforms(H, ox, oz, lcAt, roads.floor);
+  // (v1.7.9) the water level grid set right before the terrain is built from H: the water never over its own bed
+  // (waterOverBed), then each narrow river kept down in its banks with its bed cut under it (riverBanks)
+  let HB = null;
+  if (A.wl && A.wtP && A.wtP.length) { A.wl = waterOverBed(A.wl, H, lcAt); HB = riverBanks(H, A.wl, lcAt); }
   // terrain surface height (matches triangle split of the terrain mesh)
-  const hAt = (x, z) => {
+  const gridAt = G => (x, z) => {
     const gx = Math.max(0, Math.min(NT - 1.0001, x / STEP)), gz = Math.max(0, Math.min(NT - 1.0001, z / STEP));
     const i = Math.floor(gx), j = Math.floor(gz), fu = gx - i, fv = gz - j;
-    const h00 = H[j * NT + i], h10 = H[j * NT + i + 1], h01 = H[(j + 1) * NT + i], h11 = H[(j + 1) * NT + i + 1];
+    const h00 = G[j * NT + i], h10 = G[j * NT + i + 1], h01 = G[(j + 1) * NT + i], h11 = G[(j + 1) * NT + i + 1];
     return fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
   };
+  const hAt = gridAt(H);
+  // (v1.7.9) the paving's ground: the terrain, but held at the level of the bank over a river's cut bed (riverBanks),
+  // so a riverside walk runs level out to the water's edge instead of tipping down into the channel
+  const hAtP = HB ? gridAt(HB) : hAt;
   const out = { ix: header.ix, iz: header.iz, ox, oz, hmin, heights: H, lc: new Uint8Array(lc) };
   // exact carriageway test (the tile's road polygons): no lamp post, tree or street furniture stands in a road
   const inRoad = roadIndex(A);
@@ -1188,7 +1196,7 @@ function build(header, A, lod) {
   // ---------------- buildings (both LODs)
   out.buildings = buildBuildings(bHeader, bA, lod, hAt, ox, oz, lcAt);
   // ---------------- open water (both LODs): surfaces over the carved beds, and the level grid for swimming
-  if (A.wl && A.wtP && A.wtP.length) { A.wl = waterOverBed(A.wl, H, lcAt); out.water = buildWater(A, hAt); out.wl = new Int16Array(A.wl); }
+  if (A.wl && A.wtP && A.wtP.length) { out.water = buildWater(A, hAt); out.wl = new Int16Array(A.wl); }
   let tileHasRail = false;
   if (NET && NET.rail) {
     const g = NET.rail.grid;
@@ -1203,7 +1211,7 @@ function build(header, A, lod) {
   const rawPaveGrid = (i, j) => {
     const k = j * NT + i;
     if (Number.isNaN(paveGrid[k]))
-      paveGrid[k] = paveHeight(i * STEP, j * STEP, ox, oz, hAt, 0, tileHasRail);
+      paveGrid[k] = paveHeight(i * STEP, j * STEP, ox, oz, hAtP, 0, tileHasRail);
     return paveGrid[k];
   };
   const gradedGrid = new Float32Array(NT * NT).fill(NaN);
@@ -1239,7 +1247,7 @@ function build(header, A, lod) {
     // coarse grid alone can put a pavement a metre above the adjacent road.
     const road=profileAt(x+ox,z+oz,grade)?.ground;
     const influence=road ? 1-smooth01(1.8,4.3,road.edgeD) : 0;
-    const y=influence ? grade+(paveHeight(x,z,ox,oz,hAt,0,tileHasRail)-grade)*influence : grade;
+    const y=influence ? grade+(paveHeight(x,z,ox,oz,hAtP,0,tileHasRail)-grade)*influence : grade;
     pavingSamples.set(key,y);
     return y;
   };
@@ -2180,13 +2188,14 @@ function build(header, A, lod) {
   const railCol = DECK_COL || []; DECK_COL = null;
   if (!lod) {
     const GP = G.p, GX = G.x, gi = new Map(), RC = 4;
-    for (let v = 0; v + 2 < GP.length / 3; v += 3) {
+    const indexG = v0 => { for (let v = v0; v + 2 < GP.length / 3; v += 3) {
       const id = GX[v]; if (id > 6) continue;
       const x0 = Math.min(GP[v * 3], GP[v * 3 + 3], GP[v * 3 + 6]), x1 = Math.max(GP[v * 3], GP[v * 3 + 3], GP[v * 3 + 6]);
       const z0 = Math.min(GP[v * 3 + 2], GP[v * 3 + 5], GP[v * 3 + 8]), z1 = Math.max(GP[v * 3 + 2], GP[v * 3 + 5], GP[v * 3 + 8]);
       if (x1 - x0 > 80 || z1 - z0 > 80) continue;
       for (let cx = Math.floor(x0 / RC); cx <= Math.floor(x1 / RC); cx++) for (let cz = Math.floor(z0 / RC); cz <= Math.floor(z1 / RC); cz++) { const k = cx * 4096 + cz; let l = gi.get(k); if (!l) gi.set(k, l = []); l.push(v); }
-    }
+    } };
+    indexG(0);
     const drawnAt = (x, z, out) => {
       out.length = 0;
       for (const v of gi.get(Math.floor(x / RC) * 4096 + Math.floor(z / RC)) || []) {
@@ -2209,6 +2218,142 @@ function build(header, A, lod) {
       quad(S, up(A0, hh), up(B0, hh), up(B1, hh), up(A1, hh), [0, 1, 0], null, [17]);
       quad(S, A1, B1, B0, A0, [0, -1, 0], null, [17]);
     };
+    // (v1.7.9) quaysides: along a narrow river where the bank stands well above the water (a town's river runs
+    // between walls) the bank is laid level out to the waterline as block paving (the terrain's 4 m grid can only
+    // slope down to the cut bed: the ragged grey banks there were), at the height of the highest ground or paving
+    // within 5 m behind it (smoothed along the quay), with a brick wall from there down under the water, a stone
+    // coping and a railing (a collision line, as along a paving's retaining wall). Built before the pavings'
+    // retaining walls, which then find the quay beside them, not the drop it covers.
+    if (HB?.narrow && A.wtP?.length) {
+      const NW = HB.narrow, WC = A.wtC, WR = A.wtR, WP = A.wtP, g0 = GP.length / 3;
+      const wlAt = (x, z) => { const i0 = Math.round(x / STEP), j0 = Math.round(z / STEP); let v = 32767;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const i = i0 + a, j = j0 + b; if (i < 0 || j < 0 || i >= NT || j >= NT) continue; const q = j * NT + i; if (NW[q] && A.wl[q] < v) v = A.wl[q]; }
+        return v === 32767 ? null : v / 100; };
+      const LIFT = { 2: 0.17, 12: 0.09, 10: 0.07 };
+      // a public bank (hard ground, grass, a park, scrub, waste ground, a car park) or a paving: not a garden, a field,
+      // woods or a building's plot
+      const QOK = new Set([0, 2, 7, 8, 10, 12, 15, 17, 18]);
+      const inT = (x, z) => x > 0.5 && z > 0.5 && x < TILE - 0.5 && z < TILE - 0.5;
+      const wetAt = (x, z) => lcAt(x, z) === 4;
+      // the quay's level at a point on the waterline: the highest ground behind it until paving (met at its own
+      // surface), a building, a road, a railway or 5 m; and how far back it lays paving
+      const quayAt = (x, z, nx, nz) => {
+        let y = -Infinity, d = 0;
+        for (let s = 0.5; s <= 5.01; s += 0.5) {
+          const px = x + nx * s, pz = z + nz * s; if (!inT(px, pz)) break;
+          const c = lcAt(px, pz);
+          if (c === 4) { if (s > 0.5) break; continue; }   // (the 2 m raster's ragged edge)
+          if (LIFT[c] != null) { y = Math.max(y, paveBase(px, pz) + LIFT[c]); break; }
+          if (!QOK.has(c)) break;
+          y = Math.max(y, hAt(px, pz) + 0.06); d = s;
+        }
+        return { y, d };
+      };
+      // each mapped edge in pieces of a metre or less, as runs of quay
+      const qruns = []; let qr = [];
+      const qcut = () => { if (qr.length) qruns.push(qr); qr = []; };
+      let ci = 0, ri = 0;
+      for (let pi = 0; pi < WP.length; pi++) for (let k = 0; k < WP[pi]; k++) {
+        const n = WR[ri++], ring = []; for (let q = 0; q < n; q++) ring.push([WC[(ci + q) * 2] / 10, WC[(ci + q) * 2 + 1] / 10]); ci += n;
+        for (let q = 0; q < ring.length; q++) {
+          const a = ring[q], b = ring[(q + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.2) continue;
+          const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, m = Math.ceil(L / 1.0);
+          for (let i = 0; i < m; i++) {
+            const x0 = a[0] + (b[0] - a[0]) * i / m, z0 = a[1] + (b[1] - a[1]) * i / m, x1 = a[0] + (b[0] - a[0]) * (i + 1) / m, z1 = a[1] + (b[1] - a[1]) * (i + 1) / m;
+            const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+            if (mx < 1.5 || mz < 1.5 || mx > TILE - 1.5 || mz > TILE - 1.5) { qcut(); continue; }
+            // the land side: the mapped water (2 m landcover) nearer one way than the other
+            const wetDist = (sx, sz) => { for (let s = 0.25; s <= 6; s += 0.5) if (wetAt(mx + sx * s, mz + sz * s)) return s; return 99; };
+            let nx = -uz, nz = ux;
+            const da = wetDist(nx, nz), db = wetDist(-nx, -nz);
+            if (Math.min(da, db) > 6 || Math.abs(da - db) < 1.5) { qcut(); continue; }
+            if (da < db) { nx = -nx; nz = -nz; }
+            // (the bank stays on one side of a run: where it swaps, at a confluence or an island's tip, the run ends)
+            const side = Math.sign(ux * nz - uz * nx);
+            if (qr.length && qr[qr.length - 1].side !== side) qcut();
+            // the waterline: where the water's landcover starts (the surface polygons are padded under the banks,
+            // build_world.py), smoothed along the run below; a building, a garden or a road at the edge has no quay
+            const cl = lcAt(mx + nx * 0.6, mz + nz * 0.6);
+            if (!QOK.has(cl)) { qcut(); continue; }
+            const e = Math.max(0, Math.min(da, db) - 0.25);
+            if (LIFT[cl] != null && e < 0.75) { qcut(); continue; }   // (a paving at the water's edge: its own retaining wall)
+            qr.push({ x0, z0, x1, z1, nx, nz, e, side });
+          }
+        }
+        qcut();   // (a run goes on round a ring's corners)
+      }
+      // where quay paving is laid (0.5 m cells: level, run): a run's paving never laps over another's at another
+      // level (corners, islands, two edges of one bank), it keeps to its wall and railing there
+      const laid = new Map(), cellK = (x, z) => Math.floor(x * 2) * 65536 + Math.floor(z * 2);
+      const quadCells = (P, f) => { for (let u = 0; u <= 4; u++) for (let v = 0; v <= 8; v++) { const a = u / 4, b = v / 8;
+        const x = (P[0][0] * (1 - a) + P[1][0] * a) * (1 - b) + (P[3][0] * (1 - a) + P[2][0] * a) * b, z = (P[0][2] * (1 - a) + P[1][2] * a) * (1 - b) + (P[3][2] * (1 - a) + P[2][2] * a) * b;
+        if (f(cellK(x, z), (P[0][1] * (1 - a) + P[1][1] * a)) === false) return false; } return true; };
+      // each run's waterline smoothed along it (the 2 m raster's steps: the median of 7), then the quay's level found along it; where
+      // there's no narrow water, or the bank is barely above it, the run is broken
+      const runs2 = [];
+      for (const run of qruns) {
+        const es = run.map((_, i) => { const w = []; for (let j = Math.max(0, i - 3); j <= Math.min(run.length - 1, i + 3); j++) w.push(run[j].e); w.sort((a, b) => a - b); return w[w.length >> 1]; });
+        let cur = [];
+        const cut = () => { if (cur.length) runs2.push(cur); cur = []; };
+        run.forEach((p, i) => {
+          const { x0, z0, x1, z1, nx, nz } = p, e0 = i ? (es[i - 1] + es[i]) / 2 : es[i], e1 = i < run.length - 1 ? (es[i] + es[i + 1]) / 2 : es[i];
+          const X0 = x0 - nx * e0, Z0 = z0 - nz * e0, X1 = x1 - nx * e1, Z1 = z1 - nz * e1, mx = (X0 + X1) / 2, mz = (Z0 + Z1) / 2;
+          if (!wetAt(mx - nx * 1.0, mz - nz * 1.0) || wetAt(mx + nx * 0.5, mz + nz * 0.5) || !inT(X0, Z0) || !inT(X1, Z1)) return cut();
+          const wl = wlAt(mx, mz); if (wl == null) return cut();
+          const A0 = quayAt(X0, Z0, nx, nz), A1 = quayAt(X1, Z1, nx, nz);
+          if (!(A0.y > -Infinity && A1.y > -Infinity) || Math.min(A0.y, A1.y) - wl < 0.45) return cut();
+          cur.push({ X0, Z0, X1, Z1, nx, nz, wl, y0: A0.y, y1: A1.y, d0: A0.d, d1: A1.d });
+        });
+        cut();
+      }
+      runs2.forEach((run, rid) => {
+        // (a scrap of quay, a few metres between a building and a road, is left to the bank)
+        if (run.reduce((m, p) => m + Math.hypot(p.X1 - p.X0, p.Z1 - p.Z0), 0) < 3) return;
+        // the level smoothed along the run (the ground behind it varies; the quay doesn't)
+        const raw = [run[0].y0, ...run.map(p => p.y1)], ys = raw.map((_, k) => { let s = 0, n = 0; for (let j = Math.max(0, k - 4); j <= Math.min(raw.length - 1, k + 4); j++) { s += raw[j]; n++; } return Math.max(s / n, raw[k] - 0.25); });
+        let along = 0, nextPost = 0, built = -1;
+        run.forEach((p, i) => {
+          const { X0, Z0, X1, Z1, nx, nz, wl } = p, t0 = ys[i], t1 = ys[i + 1], lo = wl - 0.9, len = Math.hypot(X1 - X0, Z1 - Z0);
+          // (a second edge along a bank another run has already walled: left to that one)
+          let taken = false; for (let f = 0; f <= 1.001 && !taken; f += 0.25) { const o = laid.get(cellK(X0 + (X1 - X0) * f + nx * 0.3, Z0 + (Z1 - Z0) * f + nz * 0.3)); if (o && o[1] !== rid) taken = true; }
+          if (taken) { along = 0; nextPost = 0; return; }
+          const d0 = Math.max(p.d0, 0.5) + 0.3, d1 = Math.max(p.d1, 0.5) + 0.3;
+          if (i > 0 && built === i - 1) {   // round a corner: the wall closed across the gap between the two pieces
+            const q = run[i - 1], gl = Math.hypot(X0 - q.X1, Z0 - q.Z1);
+            if (gl > 0.03 && gl < 4) { const jx = (q.nx + nx) / 2, jz = (q.nz + nz) / 2;
+              quad(S, [q.X1, t0 + 0.02, q.Z1], [X0, t0 + 0.02, Z0], [X0, lo, Z0], [q.X1, lo, q.Z1], [-jx, 0, -jz], [[0, 0], [gl, 0], [gl, t0 - lo], [0, t0 - lo]], [0]);
+              tri(G, [q.X1, t0, q.Z1], [X0, t0, Z0], [(q.X1 + X0) / 2 + jx * 1.2, t0, (q.Z1 + Z0) / 2 + jz * 1.2], [0, 1, 0], null, [4]); }
+          }
+          built = i;
+          const QP = [[X0, t0, Z0], [X1, t1, Z1], [X1 + nx * d1, t1, Z1 + nz * d1], [X0 + nx * d0, t0, Z0 + nz * d0]];
+          if (quadCells(QP, (c, y) => { const o = laid.get(c); return !o || Math.abs(o[0] - y) < (o[1] === rid ? 0.2 : 0.08); })) {
+            quad(G, QP[0], QP[1], QP[2], QP[3], [0, 1, 0], null, [4]);
+            quadCells(QP, (c, y) => { if (!laid.has(c)) laid.set(c, [y, rid]); });
+          }
+          quad(S, [X0, t0 + 0.02, Z0], [X1, t1 + 0.02, Z1], [X1, lo, Z1], [X0, lo, Z0], [-nx, 0, -nz], [[0, 0], [len, 0], [len, t1 - lo], [0, t0 - lo]], [0]);
+          box(S, (X0 + X1) / 2 - nx * 0.05, (t0 + t1) / 2 - 0.02, (Z0 + Z1) / 2 - nz * 0.05, Math.atan2(Z1 - Z0, X1 - X0), len / 2 + 0.02, 0.05, 0.16, 0);
+          // the railing just back from the coping
+          const r0 = [X0 + nx * 0.12, Z0 + nz * 0.12], r1 = [X1 + nx * 0.12, Z1 + nz * 0.12];
+          bar([r0[0], t0 + 0.98, r0[1]], [r1[0], t1 + 0.98, r1[1]], 0.03, 0.05, 17);
+          bar([r0[0], t0 + 0.5, r0[1]], [r1[0], t1 + 0.5, r1[1]], 0.015, 0.03, 17);
+          while (nextPost <= along + len + 1e-6) { const f = (nextPost - along) / (len || 1); box(S, r0[0] + (r1[0] - r0[0]) * f, t0 + (t1 - t0) * f - 0.05, r0[1] + (r1[1] - r0[1]) * f, Math.atan2(Z1 - Z0, X1 - X0), 0.03, 0.54, 0.03, 17); nextPost += 1.9; }
+          along += len;
+          railCol.push(r0[0], r0[1], r1[0], r1[1], Math.max(t0, t1) + 1.05, lo);
+          // where the quay stops, a railing across its end if the bank falls away beside it
+          for (const [end, sx, sz, X, Z, t, d] of [[i === 0, X0 - X1, Z0 - Z1, X0, Z0, t0, d0], [i === run.length - 1, X1 - X0, Z1 - Z0, X1, Z1, t1, d1]]) {
+            if (!end) continue;
+            const sl = Math.hypot(sx, sz) || 1, bx = X + sx / sl * 0.8 + nx * d * 0.5, bz = Z + sz / sl * 0.8 + nz * d * 0.5;
+            if (!inT(bx, bz) || hAt(bx, bz) > t - 1.0) continue;
+            const e0 = [X + nx * 0.12, Z + nz * 0.12], e1 = [X + nx * (d - 0.1), Z + nz * (d - 0.1)];
+            bar([e0[0], t + 0.98, e0[1]], [e1[0], t + 0.98, e1[1]], 0.03, 0.05, 17);
+            bar([e0[0], t + 0.5, e0[1]], [e1[0], t + 0.5, e1[1]], 0.015, 0.03, 17);
+            box(S, e1[0], t - 0.05, e1[1], Math.atan2(nz, nx), 0.03, 0.54, 0.03, 17);
+            railCol.push(e0[0], e0[1], e1[0], e1[1], t + 1.05, hAt(bx, bz));
+          }
+        });
+      });
+      indexG(g0);
+    }
     const runs = [];
     for (const [pre, lift] of [['pave', 0.17], ['path', 0.07], ['plaza', 0.09]]) {
       const C = A[pre + 'C'], R = A[pre + 'R'], P = A[pre + 'P']; if (!C || !P) continue;
@@ -3865,6 +4010,91 @@ function waterOverBed(WL0, H, lcAt) {
     if (m > out[k] && need[k] < 0) out[k] = m;   // (a bank node: up to the raised water beside it)
   }
   return out;
+}
+
+// (v1.7.9) Rivers in their banks. The level grid's water could stand above the ground beside it: a narrow river
+// whose bed the pipeline never cut (the Kennet past The Oracle, its bed at the level of the paving either side, so
+// waterOverBed brought the water up over the paving), or the bank on one side lower than the bed. The water spread
+// over the riverside walks, with a ragged edge where the paving rose through it. And where the bed was cut the bank
+// sloped all the way down from the paving to the bed inside the mapped water, so the walks along the top tipped
+// down into it.
+// Now, for a river or canal up to ~30 m across (a wet node with no node more than 3 from the bank within 4 of it),
+// the water stands RB_FREE under the lowest of the banks beside it (the ground within 2 nodes, paving at its
+// surface), a level shared across the channel, and the bed is cut under it: RB_EDGE deep at the edge, RB_DEEP
+// further in. Every node of the mapped water is cut, so the bank drops at the water's mapped edge (the paving's edge
+// gets its retaining wall and railing there: the "railings and retaining walls" pass) rather than sloping in under
+// the walks. A wide river (the Thames) keeps its level, which the rest of it shares; only a grass bank lower than its
+// water is raised clear of it. Nothing is lowered by more than RB_MAX (a lock, an underpass beside the water).
+const RB_FREE = 0.75, RB_EDGE = 0.7, RB_DEEP = 1.4, RB_MAX = 2.5;
+function riverBanks(H, WL, lcAt) {
+  const N = NT * NT, wet = new Uint8Array(N);
+  let any = false;
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (WL[k] === 32767) continue;
+    const x = Math.min(i * STEP, TILE - 1), z = Math.min(j * STEP, TILE - 1);
+    if ([[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => lcAt(Math.max(0, x + a), Math.max(0, z + b)) === 4)) { wet[k] = 1; any = true; }
+  }
+  if (!any) return null;
+  const lcN = k => { const i = k % NT, j = (k - i) / NT; return lcAt(Math.min(i * STEP, TILE - 1), Math.min(j * STEP, TILE - 1)); };
+  // what a walker or a car is on at a land node: the ground, or the paving laid over it
+  const surf = k => { const c = lcN(k); return H[k] + (c === 2 || c === 12 ? 0.17 : c === 10 ? 0.07 : c === 1 ? 0.05 : 0); };
+  // each wet node's distance from the bank (in nodes, through water; the tile's edge isn't a bank)
+  const dist = new Int16Array(N).fill(-1), Q = [];
+  for (let k = 0; k < N; k++) if (!wet[k]) { dist[k] = 0; Q.push(k); }
+  for (let h = 0; h < Q.length; h++) {
+    const k = Q[h], i = k % NT, j = (k - i) / NT;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= NT || jj >= NT) continue; const q = jj * NT + ii; if (dist[q] < 0) { dist[q] = dist[k] + 1; Q.push(q); } }
+  }
+  const around = (i, j, r, f) => { for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < NT && jj < NT) f(jj * NT + ii, a, b); } };
+  // narrow: no node more than 3 from the bank within 4 nodes (an open tile edge counts as far from a bank)
+  const narrow = new Uint8Array(N), want = new Int32Array(N).fill(32767);
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (!wet[k]) continue;
+    let far = 0; around(i, j, 4, q => { if (wet[q]) far = Math.max(far, dist[q] < 0 ? 99 : dist[q]); });
+    if (far > 3) continue;
+    narrow[k] = 1;
+    // the lowest bank within 2 nodes (land, not a hole more than RB_MAX under the water)
+    let bank = Infinity; around(i, j, 2, q => { if (wet[q]) return; const y = surf(q); if (y > WL[k] / 100 - RB_MAX && y < bank) bank = y; });
+    if (bank < Infinity) want[k] = Math.min(WL[k], Math.round((bank - RB_FREE) * 100));
+  }
+  // one level across the channel: each narrow node takes the lowest wanted within 3 nodes (and never more than
+  // RB_MAX under where it was)
+  const out = new Int16Array(WL);
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (!narrow[k]) continue;
+    let m = want[k]; around(i, j, 3, q => { if (narrow[q] && want[q] < m) m = want[q]; });
+    if (m < WL[k]) out[k] = Math.max(m, WL[k] - RB_MAX * 100);
+  }
+  // the grid's level reaches a node or two under the banks beside a narrow river (buildWater samples it there):
+  // those come down with the water beside them
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (wet[k] || WL[k] === 32767) continue;
+    let m = 32767; around(i, j, 1, q => { if (narrow[q] && out[q] < m) m = out[q]; });
+    if (m < out[k]) out[k] = m;
+  }
+  WL.set(out);
+  // the paving's ground (build: hAtP): over a narrow river's water, the banks' own level
+  const HB = new Float32Array(H);
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i; if (!narrow[k]) continue;
+    let s = 0, n = 0; around(i, j, 2, q => { if (!wet[q] && H[q] > WL[k] / 100) { s += H[q]; n++; } });
+    if (n) HB[k] = Math.max(H[k], s / n);
+  }
+  // the bed cut under it, and a wide river's low grass banks raised clear of its water
+  for (let j = 0; j < NT; j++) for (let i = 0; i < NT; i++) {
+    const k = j * NT + i, w = WL[k] / 100;
+    if (wet[k]) {
+      if (!narrow[k]) continue;
+      const bed = w - (dist[k] <= 1 ? RB_EDGE : RB_DEEP);
+      if (H[k] > bed) H[k] = bed;
+    } else if (dist[k] === 0) {
+      const c = lcN(k); if (c === 1 || c === 2 || c === 10 || c === 12 || c === 9 || c === 3) continue;   // (paved, rail, built: theirs)
+      let lv = -Infinity; around(i, j, 1, q => { if (wet[q] && !narrow[q] && WL[q] / 100 > lv) lv = WL[q] / 100; });
+      if (lv > -Infinity && H[k] < lv + 0.25 && H[k] > lv - 1.5) H[k] = HB[k] = lv + 0.25;
+    }
+  }
+  HB.narrow = narrow;
+  return HB;
 }
 
 // Water surfaces: the pipeline's water polygons (tile-local, padded under the banks) at the water level on the
