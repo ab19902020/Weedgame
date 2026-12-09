@@ -38,9 +38,11 @@ const Q = new URLSearchParams(location.search);
   P.getUniformBufferLimit = function () { return this.object?.isInstancedMesh && this.object.userData?.attrInstancing ? 0 : limit.call(this); };
 }
 import { loading } from './loading.js';
+import { ensureWorldPack } from './worldPack.js';
 
 export async function boot(extra = {}) {
   loading.set(0.04, 'Loading Run the County…');
+  await ensureWorldPack();   // (v1.7.14: the Android app's first launch downloads the map)
   const surfaces = loadSurfaces().catch(e => console.warn('surface textures', e));
   const manifest = await (await fetch('world/manifest.json')).json();
   // roads: rejoin dropped motorway spans, then align bridges, flyovers and their approaches (roadProfile.js)

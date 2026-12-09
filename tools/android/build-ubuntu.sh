@@ -12,7 +12,14 @@ W=build/android; rm -rf $W; mkdir -p $W/classes $W/assets/www $W/res/mipmap-xxxh
 node tools/build.mjs
 python3 tools/android/icon.py $W/res
 cp -r tools/android/res/xml $W/res/
-for f in www/*; do [ "$f" = www/test ] || cp -r "$f" $W/assets/www/; done
+# (v1.7.14) the map (www/world) isn't packed into the APK: the app downloads it on first launch (src/worldPack.js) from
+# the game's website, where the Pages build publishes the same packs (tools/packWorld.mjs). WORLD_IN_APK=1 keeps it in.
+for f in www/*; do [ "$f" = www/test ] || [ "$f" = www/packs ] || { [ "$f" = www/world ] && [ "${WORLD_IN_APK:-0}" != 1 ]; } || cp -r "$f" $W/assets/www/; done
+if [ "${WORLD_IN_APK:-0}" != 1 ]; then
+  node tools/packWorld.mjs www/world $W/packs $W/assets/www/world-pack.json
+  node -e "const f='$W/assets/www/world-pack.json',m=JSON.parse(require('fs').readFileSync(f));m.base=(process.env.PACK_BASE||'https://ab19902020.github.io/Weedgame/').split(',');m.zipBytes=m.parts.reduce((a,p)=>a+p.size,0);require('fs').writeFileSync(f,JSON.stringify(m))"
+  rm -rf $W/packs
+fi
 $BT/aapt2 compile --dir $W/res -o $W/res.zip
 $BT/aapt2 link -o $W/base.apk -I $A/android-all-13.jar --manifest tools/android/AndroidManifest.xml $W/res.zip -A $W/assets \
   --min-sdk-version 26 --target-sdk-version 35 --version-code $CODE --version-name $VERSION -0 bin -0 png -0 mp4

@@ -5,7 +5,7 @@ name: Publish to GitHub Pages
 on:
   push:
     branches: [ccr-315b9f50-iamsfm]
-    paths: ['www/**', '.github/workflows/pages.yml']
+    paths: ['www/**', 'tools/packWorld.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,9 +26,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: www
+          sparse-checkout: |
+            www
+            tools/packWorld.mjs
       - name: Leave out the APK builds and anything else not needed to play
         run: find www -name '*.apk' -o -name '*.idsig' | xargs -r rm -f
+      - name: Pack the map for the Android app's first-launch download (www/packs; tools/packWorld.mjs)
+        run: node tools/packWorld.mjs www/world www/packs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
