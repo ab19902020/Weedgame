@@ -547,8 +547,12 @@ export class Brothers {
     const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
     let d = c.dist;
     // pull in when a building is between the target and the camera
+    // (v1.7.10: or, driving or walking through a building the road passes under, out through its walls: the camera
+    // stays inside with you, where the walls don't hide you)
+    const pass = G.tiles.passageAt?.(tx, tz, ty - 1.5);
     for (let s = 0.8; s <= c.dist; s += 0.5) {
       const x = tx + Math.cos(c.yaw) * cp * s, y = ty + sp * s, z = tz + Math.sin(c.yaw) * cp * s;
+      if (pass && s > 1.6 && !pointInRing(pass.P, pass.s, pass.n, x, z)) { d = Math.max(1.6, s - 0.5); break; }
       if (G.tiles.insideBuilding(x, z, y) || G.karting?.camOut(tx, tz, x, z) || G.estate?.camOut(tx, ty, tz, x, y, z)) { d = Math.max(0.8, s - 0.6); break; }   // (v0.98: or out through a kart hall's wall)
     }
     c.x = tx + Math.cos(c.yaw) * cp * d; c.y = ty + sp * d; c.z = tz + Math.sin(c.yaw) * cp * d;
@@ -558,6 +562,34 @@ export class Brothers {
       c.y += lift;
       // Terrain can lift the shoulder camera at steep elevation. Lift its sightline with it.
       if (!this.me.vehicle && c.pitch < 0) ty += lift;
+    }
+    // (v1.7.10) under a bridge or in a tunnel: the line from what's followed back to the camera is kept under what's
+    // overhead (Tiles.ceiling: a deck's underside, a tunnel's roof), the camera brought down and the sightline with it,
+    // so the view isn't lost inside the deck or the hill as you drive under; eased back up once you're out
+    {
+      const ref = Math.min(ty - 1, this.me.y ?? ty - 1.5), n = Math.min(40, Math.max(3, Math.ceil(d / 1.2)));
+      const U = this._ceilU || (this._ceilU = new Float32Array(41));
+      let any = false, tyCap = Infinity, wantRel = Infinity, wantDrop = 0;
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, u = G.tiles.ceiling?.(tx + (c.x - tx) * f, tz + (c.z - tz) * f, ref);
+        U[i] = u ?? Infinity;
+        if (u != null) { any = true; if (f <= 0.25) tyCap = Math.min(tyCap, u - 0.45); }
+      }
+      if (any) {
+        const ty2 = Math.max(ref + 0.7, Math.min(ty, tyCap));
+        let rel = Infinity;
+        for (let i = 1; i <= n; i++) if (U[i] < Infinity) rel = Math.min(rel, (U[i] - 0.35 - ty2) / Math.max(i / n, 0.15));
+        wantDrop = ty - ty2; wantRel = ty2 + Math.max(rel, -1) - ty;
+      }
+      const free = c.y - ty;
+      if (wantRel < free || c.ceilRel != null) {
+        if (c.ceilRel == null) c.ceilRel = free;
+        c.ceilRel += (Math.min(wantRel, free + 0.5) - c.ceilRel) * Math.min(1, dt * (wantRel < c.ceilRel ? 14 : 2.5));
+        if (c.ceilRel >= free && wantRel >= free) c.ceilRel = null;
+      }
+      c.tyDrop = (c.tyDrop || 0) + (wantDrop - (c.tyDrop || 0)) * Math.min(1, dt * (wantDrop > (c.tyDrop || 0) ? 10 : 2.5));
+      if (c.tyDrop > 0.005) ty -= c.tyDrop;
+      if (c.ceilRel != null) c.y = Math.max(ref + 0.4, Math.min(c.y, ty + c.tyDrop + c.ceilRel));
     }
     G.estate?.camClamp(c, tx, ty, tz);   // (under Sonning House's ceiling in its garage)
     // (v1.6.2) swimming: the camera stays on its own side of the surface (swim.js)

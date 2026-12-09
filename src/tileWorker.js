@@ -3120,7 +3120,8 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     }
     return false;
   };
-  const hollow = (ring, top, base) => { passWalls.push(ring, top, base); return -9999; };
+  // (v1.7.10: stored as -10000 - top, still far under everything, so the camera can read the real roof of a passage)
+  const hollow = (ring, top, base) => { passWalls.push(ring, top, base); return -10000 - Math.max(0, top); };
   for (let bi = 0; bi < P.length; bi++) {
     const m = M.subarray(bi * NM, bi * NM + NM), firstAttribute = B.x.length;
     let base = m[0] + hmin, low = m[1] + hmin - 0.6;

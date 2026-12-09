@@ -57,6 +57,19 @@ function nearSurface(c, ref) {
   for (let i = 0; i < c.length; i++) if (Math.abs(c[i] - ref) <= 2.0) return true;
   return false;
 }
+// (v1.7.10) a tile's drawn bridge decks (tileWorker deckLines: n, kind, width, then n points x y z, tile-local) with
+// their bounds, for Tiles.ceiling
+function deckIndex(D) {
+  const out = []; if (!D) return out;
+  for (let o = 0; o + 3 <= D.length;) {
+    const n = D[o], hw = D[o + 2] / 2, p = (D.subarray || D.slice).call(D, o + 3, o + 3 + n * 3); o += 3 + n * 3;
+    if (n < 2) continue;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < p.length; k += 3) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 2]); z1 = Math.max(z1, p[k + 2]); }
+    const m = hw + 0.5; out.push({ p, hw, x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m });
+  }
+  return out;
+}
 function moreDecks(T, x, z, out) {
   if (T.extraDecks) T.extraDecks(x, z, out);
   const P = T.deckProviders; if (P) for (let i = 0; i < P.length; i++) P[i](x, z, out);
@@ -567,6 +580,15 @@ export class Tiles {
       }
     }
   }
+  // (v1.7.10) the hollowed footprint (a road through a building: tileWorker.js passage) that (x, z) is in at about y
+  passageAt(x, z, y) {
+    let hit = null;
+    this.buildingsNear(x, z, 1, (P, s, n, top, base) => {
+      if (top > -9000 || n < 3 || base > y + 2.5 || -10000 - top < y + 1) return;
+      if (pointInRing(P, s, n, x, z)) { hit = { P, s, n, top: -10000 - top, base }; return false; }
+    });
+    return hit;
+  }
   // the footprint (x, z) is inside: { P, s, n, top, base } or null
   buildingAt(x, z, y = -1e9) {
     let hit = null;
@@ -667,6 +689,39 @@ export class Tiles {
   // and every foot's ground query got slower the longer the game ran (a kart race: 9 ms a frame in car physics).
   addDecks(fn) { const P = this.deckProviders ||= []; if (!P.includes(fn)) P.push(fn); }
   moreDecks(x, z, out) { return moreDecks(this, x, z, out); }
+  // (v1.7.10) the underside of whatever is overhead at (x,z) well above a road at height ref: a bridge deck as drawn
+  // (road, rail or foot: the tile's deckLines, taken as 1.2 m deep), or the hill over a tunnel; null if open sky.
+  // The chase camera stays under it (player.js followCam), so driving under a bridge or through a tunnel the view
+  // isn't lost inside the deck or the hillside.
+  ceiling(x, z, ref) {
+    let best = Infinity;
+    const ix = Math.floor(x / TILE), iz = Math.floor(z / TILE);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const t = this.byNum?.get((ix + dx) * 100003 + iz + dz); if (!t || !t.data) continue;
+      const L = t._ceilLines || (t._ceilLines = deckIndex(t.data.deckLines));
+      const lx = x - t.data.ox, lz = z - t.data.oz;
+      for (let q = 0; q < L.length; q++) {
+        const d = L[q]; if (lx < d.x0 || lx > d.x1 || lz < d.z0 || lz > d.z1) continue;
+        const P = d.p;
+        for (let k = 0; k + 5 < P.length; k += 3) {
+          const ax = P[k], az = P[k + 2], vx = P[k + 3] - ax, vz = P[k + 5] - az, L2 = vx * vx + vz * vz || 1e-6;
+          let f = ((lx - ax) * vx + (lz - az) * vz) / L2; if (f < -0.02 || f > 1.02) continue; f = Math.max(0, Math.min(1, f));
+          if (Math.hypot(ax + vx * f - lx, az + vz * f - lz) > d.hw + 0.4) continue;
+          const y = P[k + 1] + (P[k + 4] - P[k + 1]) * f;
+          if (y > ref + 3.2 && y - 1.2 < best) best = y - 1.2;
+        }
+      }
+    }
+    // (a road through a building the map hollows for it: tileWorker.js passage) under its roof
+    this.buildingsNear(x, z, 1, (P, s, n, top, base) => {
+      if (top > -9000 || n < 3 || base > ref + 2.5) return;
+      const roof = -10000 - top;
+      if (roof > ref + 3.2 && roof - 0.6 < best && pointInRing(P, s, n, x, z)) best = roof - 0.6;
+    });
+    const tun = this.net?.tunnelAt?.(x, z);
+    if (tun != null && Math.abs(tun - ref) < 2.5) { const g = this.terrain(x, z); if (g != null && g > ref + 3.2) best = Math.min(best, g - 0.5, tun + 5.2); }
+    return best < Infinity ? best : null;
+  }
   // walkable/drivable surface height near current y (handles pavements, roads, bridges/flyovers)
   ground(x, z, curY = null) {
     const t = this.tileAt(x, z);

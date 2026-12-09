@@ -185,6 +185,19 @@ export class Network {
     }
     return out;
   }
+  // (v1.7.10) the road through a tunnel under (x,z): its height there, or null (the chase camera keeps under the hill)
+  tunnelAt(x, z) {
+    const GR = this.grid, c = GR.find(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (c < 0) return null;
+    const P = this.pts, l = GR.items;
+    for (let k = GR.off[c], kEnd = GR.off[c + 1]; k < kEnd; k += 2) {
+      const e = l[k], i = l[k + 1]; if (!(this.flags[e] & F_TUNNEL)) continue;
+      const a = (this.pstart[e] + i) * 3, b = a + 3;
+      const ax = P[a], az = P[a + 2], vx = P[b] - ax, vz = P[b + 2] - az, L2 = vx * vx + vz * vz || 1;
+      let t = ((x - ax) * vx + (z - az) * vz) / L2; if (t < -0.05 || t > 1.05) continue; t = Math.max(0, Math.min(1, t));
+      if (Math.hypot(ax + vx * t - x, az + vz * t - z) <= this.width[e] / 2 + 2.5) return P[a + 1] + (P[b + 1] - P[a + 1]) * t;
+    }
+    return null;
+  }
   // A* over half-edges for driving. Returns array of half-edges from node a to node b.
   route(a, b, opts = {}) {
     if (a === b) return [];
