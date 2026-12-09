@@ -423,7 +423,7 @@ export class Brothers {
     const G = this.G, c = this.cam, cam = G.camera;
     c.baseFov = c.baseFov || cam.fov;
     const seated = mode === 3 && !!this.vehicleOf(this.me)?.seat;
-    const rest = seated ? (HERO_CARS[this.vehicleOf(this.me)?.model]?.driver || this.vehicleOf(this.me)?.def?.driver ? 67 : 65) : c.baseFov;
+    const rest = seated ? ((HERO_CARS[this.vehicleOf(this.me)?.model]?.driver && !HERO_CARS[this.vehicleOf(this.me)?.model]?.shell) || this.vehicleOf(this.me)?.def?.driver ? 67 : 65) : c.baseFov;
     // wider with speed (more again past 100 mph and on nitro), and the road's rumble through the camera at speed
     const veh = this.vehicleOf(this.me), boost = veh?.boost || 0, draft = veh?.draft || 0, slg = (veh?.sling || 0) * Math.min(1, (veh?.slingT || 0) / 0.6);   // (v1.6.1 slg: the tow's slingshot, racing.js)
     // the nitro's kick: a punch wider the moment it lights (on top of its steady widening), easing back in half a second
@@ -459,7 +459,11 @@ export class Brothers {
   // dials framed neatly along the bottom edge, and g-force head motion + corner look-ahead.
   driverCam(v, dt = 1 / 60) {
     const c = this.cam, G = this.G, h = v.heading, fx = Math.cos(h), fz = Math.sin(h), rx = -Math.sin(h), rz = Math.cos(h);
-    const bus = v.model.startsWith('bus'), Hd = HERO_CARS[v.model]?.driver || v.def.driver, bike = v.def.wheels === 2;   // (v0.93: the backhoe's cab, def.driver)
+    const bus = v.model.startsWith('bus'), bike = v.def.wheels === 2;
+    // (v0.93: the backhoe's cab, def.driver. v1.7.13: a hero car's own seat only where it keeps its own cabin: the
+    // Range Rover is a shell with the cabin every car gets (carInterior.js), and its old seat, measured to its own
+    // wheel, put the eye a metre behind the new one, arms out straight and the view half sky)
+    const Hd = (HERO_CARS[v.model] && !HERO_CARS[v.model].shell ? HERO_CARS[v.model].driver : null) || v.def.driver;
     const dragging = G.time - c.lastUser < 2.5, look = dragging ? c.yaw + Math.PI - h : 0;
     if (!dragging) c.yaw = h + Math.PI;
     if (!bike && !bus && !v.hasCabin) {
@@ -477,11 +481,23 @@ export class Brothers {
       // (v0.94: the eye back where a driver sits, about 0.6 m behind the rim, and looking a touch down the road, so the
       // top of the wheel, both hands and the dials sit in the lower third instead of clipped at the bottom edge)
       const fwdBoost = Hd ? 0 : Lc?.kind === 'sport' ? 0.06 : 0;
-      const eyeLift = Hd ? 0 : Math.min(0.022, Math.max(0, (Lc.roofY - 0.125) - ey));
+      // (v1.7.13: up to 6 cm higher where the roof allows, and looking less far down (dip below): the road the view
+      // is for, the bonnet's line and the dash lower in the picture, the dials still seen through the wheel)
+      const eyeLift = Hd ? 0 : Math.min(0.06, Math.max(0, (Lc.roofY - 0.11) - ey));
       s.x = ex + fwdBoost + hd.x; s.y = ey + eyeLift + hd.y; s.z = ez + hd.z; s.yaw = look + hd.yaw;
       s.ahead = 12;
       // (v1.4.4: a touch further down, so the dials sit whole above the bottom edge, seen through the wheel)
-      s.dip = Hd ? (racing ? 0.8 : 1.05) : Lc?.kind === 'van' ? (racing ? 1.3 : 1.6) : Lc?.kind === 'suv' ? (racing ? 0.95 : 1.2) : Lc?.kind === 'sport' ? (racing ? 0.55 : 0.8) : (racing ? 0.9 : 1.2);
+      s.dip = Hd ? (racing ? 0.8 : 1.05) : Lc?.kind === 'van' ? (racing ? 1.1 : 1.3) : Lc?.kind === 'suv' ? (racing ? 0.8 : 0.95) : Lc?.kind === 'sport' ? (racing ? 0.5 : 0.68) : (racing ? 0.75 : 0.95);
+      // (v1.7.13) every car its own: looking down just far enough that the top of its wheel sits four fifths of the
+      // way down the picture (a little lower in a race), the hands on it in sight and all the road over the dash
+      // above it. (One look-down for every car of a kind left some with the wheel and hands off the bottom edge and
+      // others with the dash over half the view)
+      if (Lc?.wheel) {
+        const W = Lc.wheel, tx = W.x - W.r * Math.sin(W.tilt), ty = W.y + W.r * Math.cos(W.tilt);
+        const below = Math.atan2(s.y - ty, Math.max(0.15, tx - s.x)), half = (G.camera.fov || 60) * Math.PI / 360;
+        const pitch = Math.max(-0.02, Math.min(0.16, below - Math.atan((racing ? 0.66 : 0.6) * Math.tan(half))));
+        s.dip = s.ahead * Math.tan(pitch);
+      }
       s.lock = 0.48;
       c.x = v.x + fx * s.x + rx * s.z; c.y = v.y + s.y; c.z = v.z + fz * s.x + rz * s.z;
       const lh = h + s.yaw;

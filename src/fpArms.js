@@ -70,3 +70,48 @@ export class FpArms {
     void aim; void _m;
   }
 }
+
+// (v1.7.13) Cal's arms on the steering wheel from the driver's seat: the same first-person arms (his olive bomber's
+// sleeves and real hands), in every car, in place of the cabins' own drawn arms (carInterior.js: tubes coloured from
+// his look, which weren't his jacket's colour; heroCars.js: a few boxes). The cabin says where each hand holds the rim
+// (a point for the palm, the way its knuckles point, the way the palm faces) and where his shoulders are; each hand is
+// laid there and its fingers closed round the rim, so the arms turn the wheel with it, push-pull and all.
+export class DriveArms {
+  constructor(G) { this.G = G; this.root = null; this.arms = null; this.state = 0; this.used = false; }
+  load() {
+    if (this.state) return; this.state = 1;
+    // (no page to load from, a test's: the cabin keeps its own drawn arms)
+    if (typeof location === 'undefined') { this.state = 3; return; }
+    new GLTFLoader().load('characters/fparms.glb', g => {
+      const r = g.scene;
+      r.traverse(n => { if (n.isMesh) { n.frustumCulled = false; n.castShadow = false; n.receiveShadow = false; } });
+      r.updateMatrixWorld(true);
+      this.arms = new HeroArms(r, { palm: new THREE.Vector3(0, -1, 0) });
+      this.rest = []; r.traverse(n => { if (n.isBone) this.rest.push([n, n.quaternion.clone()]); });
+      r.visible = false; this.G.scene.add(r); this.root = r; this.state = 2;
+    }, undefined, e => { console.warn('Driving arms failed to load', e); this.state = 3; });
+  }
+  get ready() { if (this.state === 0) this.load(); return this.state === 2 && !!this.arms?.ok; }
+  hide() { if (this.root && this.root.visible) this.root.visible = false; }
+  // o: { eye, fwd, up (world), scale, hands: [right, left] each { p, F, N, pole } (world: palm centre, knuckles' way,
+  // palm's facing, the elbow's way) }
+  pose(o) {
+    if (!this.ready) return false;
+    const r = this.root, arms = this.arms;
+    for (const [b, q] of this.rest) b.quaternion.copy(q);
+    const fwd = _v.copy(o.fwd).normalize(), up = new THREE.Vector3().copy(o.up).addScaledVector(fwd, -o.up.dot(fwd)).normalize(), left = new THREE.Vector3().crossVectors(up, fwd);
+    r.quaternion.setFromRotationMatrix(_m.makeBasis(left, up, fwd));
+    r.scale.setScalar(o.scale || 1);
+    r.position.copy(o.eye).addScaledVector(up, -0.2 * (o.scale || 1)).addScaledVector(fwd, 0.03);
+    r.visible = true; r.updateMatrixWorld(true);
+    ['R', 'L'].forEach((s, k) => {
+      const h = o.hands[k]; if (!h) return;
+      const T = arms.wristFor(s, h.p, h.F, h.N);
+      arms.reach(s, T, h.F, h.N, h.pole, 1);
+      // round the rim: the fingers closed most of the way, the thumb along it
+      arms.curl(s, [1.15, 1.3, 0.85], [1.2, 1.35, 0.9], [0.55, 0.75, 0.55], 1);
+    });
+    this.used = true;
+    return true;
+  }
+}

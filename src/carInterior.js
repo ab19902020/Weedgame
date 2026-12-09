@@ -23,6 +23,7 @@ import { vec3, vec4, float, mix, smoothstep, max, dot, normalWorldGeometry, posi
 import { U } from './env.js';
 import { lightPool } from './materials.js';
 import { CAR_SPECS, MIRROR_BACK, MIRROR_GLASS } from './carModel.js';
+import { DriveArms } from './fpArms.js';
 
 // (v1.4.4) where each hand rests on the rim, radians from the top: just above a quarter to three (in sight over the
 // dash, the arms relaxed)
@@ -145,7 +146,10 @@ export function cabinLayout(model, def, lines = null) {
   const floor = Math.max(0.22, Math.min(0.45, eye - ({ sport: 0.95, suv: 1.1, van: 1.2, car: 1.0 })[kind]));
   const rear = kind !== 'van' && eyeX - roofEnd > 0.8;
   const driver = Math.min(DRIVER, Math.max(0.3, inner * 0.62));
-  return { kind, driver, L, W, H, roofY, eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofEnd, rear, axF, axR, measured: !!lines && !S,
+  // (v1.7.13) the body's own side at the waist, where the door's top has to reach out to: the outer skin is never seen
+  // from inside, so a door top that stopped at the trim left the road showing under the wing mirror
+  const skin = S ? W / 2 - 0.015 : lines?.side ?? W / 2 - 0.03;
+  return { kind, driver, L, W, H, roofY, eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofEnd, rear, axF, axR, skin, measured: !!lines && !S,
     wheel: { x: Math.min(dashBack - 0.06, eyeX + ({ sport: 0.5, suv: 0.46, van: 0.42, car: 0.49 })[kind]), y: eye - ({ sport: 0.37, suv: 0.39, van: 0.46, car: 0.39 })[kind], z: driver, tilt: ({ sport: 0.32, suv: 0.42, van: 0.62, car: 0.38 })[kind], r: kind === 'van' ? 0.2 : 0.185 } };
 }
 
@@ -270,6 +274,7 @@ const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 const lerp = (a, b, t) => a + (b - a) * t;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3();
+const _hm = new THREE.Matrix4();
 function place(g, x, y, z, rx = 0, ry = 0, rz = 0) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); _m.compose(_p.set(x, y, z), _q, _s); return g.applyMatrix4(_m); }
 const rbox = (w, h, d, r = 0.02, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4));
 // a part along a line from a to b (its own y along the line)
@@ -535,7 +540,7 @@ export function wingMirrors(model, def, geo, Lc) {
 // The cabin (car frame: +x forward, y up, +z right; the driver on the right). Everything that stays put is one mesh;
 // the steering wheel (it turns), the column, the hands (they turn with it) and the arms are their own.
 function buildCabin(Lc, T, mirrors) {
-  const { eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofY, roofEnd, rear, wheel, kind, driver: DZ } = Lc;
+  const { eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofY, roofEnd, rear, wheel, kind, driver: DZ, skin } = Lc;
   const P = new Parts(), out = { anchors: {} };
   const seatY = eye - (kind === 'sport' ? 0.78 : kind === 'suv' ? 0.8 : 0.79), seatX = eyeX + 0.06;
   // ---- the dashboard: a sleek low-cowl moulded shell across the car so the windscreen road view stays wide open
@@ -622,12 +627,15 @@ function buildCabin(Lc, T, mirrors) {
   // ---- the doors: a sill rolling over to meet the glass, an upper panel, a chrome strip, a padded insert, the armrest
   // standing out under your elbow, the lower panel; the handle in its recess, the window switches, a speaker
   const zw = inner + 0.065, xB = eyeX - (kind === 'sport' ? 0.38 : 0.48), seatH = Math.min(seatY + 0.21, belt - 0.2);
+  // (the door's top out past the trim to the body's side: the glass's rubber seal and the top of the skin)
+  const ledge = skin != null && skin - zw - 0.01 > 0.015 ? skin - zw - 0.01 : 0;
   const door = (side, x0, x1, armX0, armX1, front) => {
     const rowsD = [], keysD = [], NX = 18;
     for (let i = 0; i <= NX; i++) {
       const x = lerp(x0, x1, i / NX), a = sm(armX0 - 0.04, armX0 + 0.12, x) * (1 - sm(armX1 - 0.14, armX1, x)), row = [], key = [];
       let lastY = 9;
       const pt = (y, d, kk) => { y = Math.min(y, lastY - 0.002); lastY = y; row.push(V(x, y, side * (zw - d))); key.push(kk); };
+      if (ledge > 0) { pt(belt + 0.024, -0.01 - ledge, 'rub'); pt(belt + 0.022, -0.01 - ledge * 0.35, 'rub'); }
       pt(belt + 0.01, -0.01, 'sill'); pt(belt + 0.016, 0.015, 'sill'); pt(belt + 0.004, 0.042, 'sill'); pt(belt - 0.025, 0.055, 'sill');
       pt(belt - 0.026, 0.055, 'panel'); pt(belt - 0.095, 0.06, 'panel'); pt(belt - 0.096, 0.061, 'accent'); pt(belt - 0.11, 0.061, 'accent'); pt(belt - 0.111, 0.06, 'insert');
       pt(seatH + 0.07, 0.06 + 0.005 * a, 'insert'); pt(seatH + 0.025, 0.063 + 0.012 * a, 'insert');
@@ -638,7 +646,7 @@ function buildCabin(Lc, T, mirrors) {
     const CD = rowsD[0].length;
     P.add(sheet(rowsD), 0, 0, i => {
       const kk = keysD[Math.floor(i / CD)][i % CD];
-      return kk === 'sill' ? [K.soft, T.top] : kk === 'panel' ? [K.soft, T.trim] : kk === 'accent' ? [K.metal, T.accent] : kk === 'insert' ? [K.leather, T.insert] : kk === 'arm' ? [K.leather, T.seat] : [K.plastic, T.lower];
+      return kk === 'rub' ? [K.plastic, 0x141518] : kk === 'sill' ? [K.soft, T.top] : kk === 'panel' ? [K.soft, T.trim] : kk === 'accent' ? [K.metal, T.accent] : kk === 'insert' ? [K.leather, T.insert] : kk === 'arm' ? [K.leather, T.seat] : [K.plastic, T.lower];
     });
     P.add(plate(rowsD[0].map(p => [zw - side * p.z, p.y]), V(x0, 0, side * zw), V(0, 0, -side), V(0, 1, 0)), K.soft, T.trim);
     // handle in its recess, ahead of the armrest
@@ -655,7 +663,7 @@ function buildCabin(Lc, T, mirrors) {
     }
   };
   for (const s of [1, -1]) {
-    door(s, xB, dashBack + 0.3, eyeX - 0.12, eyeX + 0.42, true);
+    door(s, xB, Math.max(dashBack + 0.3, ws0 + 0.02), eyeX - 0.12, eyeX + 0.42, true);   // (up to the pillar's foot: no gap under the mirror)
     if (rear) door(s, roofEnd + 0.12, xB - 0.04, roofEnd + 0.25, xB - 0.12, false);
   }
   // ---- pillars: ultra-slim A-pillars tucked out to the glass edge so apex sightlines stay open
@@ -704,6 +712,15 @@ function buildCabin(Lc, T, mirrors) {
     // (a glass fitted to its housing's back faces straight back, as the housing does: it's the view that's aimed, below)
     const c = V(m.x - (m.fit ? 0 : 0.01), m.y, m.z), n = m.fit ? V(-1, 0, 0) : V(-1, 0, 0).multiplyScalar(0.45).add(V(eyeX, eye, DZ).sub(c).setY(0).normalize().multiplyScalar(0.55)).normalize();
     out.anchors.mirrors.push({ c, n, w: m.hz, h: m.hy, r: Math.min(m.hz, m.hy) * 0.5, oval: !!m.oval, u: m.z > 0 ? [0.36, 0.02] : [0.98, 0.64], v: [0.18, 0.78] });
+    // (v1.7.13) a procedural car's mirror on its sail, the black corner of the window it's bolted to, and its arm out to
+    // the housing, so from the seat it stands on the door rather than hanging in the air
+    if (m.fit && skin != null) {
+      const s = Math.sign(m.z), zs = skin - 0.012, mx = m.x + MIRROR_BACK + 0.004, top = m.y + 0.03, base = belt + 0.02;
+      P.add(plate([[0, 0], [0.22, 0], [0.05, top - base], [0.015, top - base]], V(ws0 + 0.01, base, s * zs), V(-1, 0, 0), V(0, 1, 0)), K.plastic, 0x141518);
+      P.add(plate([[0, 0], [0.22, 0], [0.05, top - base], [0.015, top - base]], V(ws0 + 0.01, base, s * (zs - 0.012)), V(-1, 0, 0), V(0, 1, 0)), K.plastic, 0x1b1c20);
+      const len = Math.abs(m.z) - 0.07 - zs;
+      if (len > 0.01) P.add(place(rbox(0.06, 0.032, len + 0.02, 0.012), mx, m.y - 0.022, s * (zs + len / 2)), K.plastic, 0x141518);
+    }
   }
   // ---- seats: a cushion with bolsters either side of a stitched insert, a backrest shaped round your back, a
   // headrest on chrome posts; the base under it; a bench behind where there's a back seat
@@ -817,7 +834,11 @@ function buildCabin(Lc, T, mirrors) {
     // the thumb: from the heel of the hand along the rim towards the top of the wheel, two joints, the tip over the rim
     const thumb = [V(0.026, -0.066, side * 0.024), V(0.024, -0.05, side * 0.036), V(0.02, -0.036, side * 0.046), V(0.013, -0.025, side * 0.056), V(0.006, -0.019, side * 0.065), V(0.001, -0.016, side * 0.073)];
     H.add(tube(thumb, u => { const k = (1 + 0.08 * Math.exp(-((u - 0.55) ** 2) / 0.006)) * (u > 0.82 ? Math.sqrt(Math.max(0.15, 1 - ((u - 0.82) / 0.18) ** 2)) : 1); return [0.0108 * k * (1 - 0.18 * u), 0.0115 * k * (1 - 0.15 * u)]; }, V(0, 1, 0), 14).applyMatrix4(B), K.skin, SK);
-    out.hands.push({ geo: H.merge(), wrist: V(0.031, -0.088, 0).applyMatrix4(B) });
+    // (v1.7.13) and where Cal's own hand goes (fpArms.js DriveArms): its palm on the outside of the rim, the knuckles
+    // towards the dash, the palm facing in, all in the wheel's frame
+    const rot = new THREE.Matrix4().extractRotation(B);
+    out.hands.push({ geo: H.merge(), wrist: V(0.031, -0.088, 0).applyMatrix4(B), palm: V(0.024, -0.056, 0).applyMatrix4(B),
+      F: V(-0.17, 1, 0).normalize().applyMatrix4(rot), N: V(-1, 0, 0).applyMatrix4(rot) });
   }
   return out;
 }
@@ -825,6 +846,7 @@ function buildCabin(Lc, T, mirrors) {
 export class Cockpit {
   constructor(G) {
     this.G = G; this.scene = G.scene; this.cache = new Map(); this.layouts = new Map(); this.cur = null; this.seen = false; this.frame = 0;
+    this.driveArms = new DriveArms(G);   // (v1.7.13: Cal's own arms on the wheel, every car: here and heroCars.js)
     // the instruments and the centre screen, drawn on canvases
     this.clusterC = Object.assign(document.createElement('canvas'), { width: 1024, height: 384 });   // (drawn at twice its 512 x 192 layout: crisp on a phone's screen)
     this.screenC = Object.assign(document.createElement('canvas'), { width: 512, height: 288 });
@@ -891,7 +913,7 @@ export class Cockpit {
     const cm = new THREE.Mesh(B.column, this.mat); cm.frustumCulled = false; piv.add(cm);
     // (v0.93) each hand on its own pivot about the column, not fixed to the rim: it rides the wheel while it holds
     // on and lets go to grip again further round (place(): push-pull, as you're taught to steer)
-    const hands = B.hands.map(h => { const hg = new THREE.Group(); const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; hg.add(m); hg.userData.wrist = h.wrist; piv.add(hg); return hg; });
+    const hands = B.hands.map(h => { const hg = new THREE.Group(); const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; hg.add(m); Object.assign(hg.userData, { wrist: h.wrist, palm: h.palm, F: h.F, N: h.N }); piv.add(hg); return hg; });
     grp.add(piv);
     // the arms: forearm (sleeve), cuff, the wrist's skin, upper arm, each a unit tapered cylinder stretched per frame
     const limb = (rt, rb, hex, kind, bulge = 0, at = 0.5) => {
@@ -962,6 +984,10 @@ export class Cockpit {
       const A = c.arms[k], set = (m, p, q, f0, f1) => { const dd = new THREE.Vector3().subVectors(q, p), L = dd.length(), a0 = p.clone().addScaledVector(dd, f0), a1 = p.clone().addScaledVector(dd, f1); m.position.copy(a0).add(a1).multiplyScalar(0.5); m.scale.set(1, Math.max(0.01, L * (f1 - f0)), 1); m.quaternion.setFromUnitVectors(V(0, 1, 0), dd.normalize()); };
       set(A.upper, S, E, 0, 1); set(A.fore, W, E, 0.16, 1); set(A.cuff, W, E, 0.12, 0.22); set(A.wrist, W, E, -0.03, 0.15);
     }
+    // (v1.7.13) Cal's own arms, his jacket's sleeves and his hands, holding the rim where the drawn hands do (the
+    // drawn ones, and the tubes above, only until his have loaded)
+    const own = this.driveArms.pose(this.armsFrame(Lc, bodyM, k => { const hg = c.hands[k]; return _hm.multiplyMatrices(bodyM, _m.multiplyMatrices(c.piv.matrix, hg.matrix)); }, k => c.hands[k].userData));
+    if (c.ownArms !== own) { c.ownArms = own; for (const h of c.hands) h.visible = !own; for (const A of c.arms) for (const m of Object.values(A)) m.visible = !own; }
     // wipers: in the rain they sweep (about forty a minute, quicker in a downpour); dry, they rest
     const rain = U.rain.value, now = performance.now() / 1000, dt = Math.min(0.1, now - (this.t0 || now)); this.t0 = now;
     c.wPhase = (c.wPhase || 0) + (rain > 0.12 || (c.wPhase % 1) > 0.02 ? (0.6 + rain * 0.6) * dt : 0);
@@ -976,6 +1002,22 @@ export class Cockpit {
     this.frame++;
     if (this.frame % 4 === 2) this.drawCluster(v);
     if (this.frame % 30 === 0) this.drawScreen(v);
+  }
+  // where Cal's arms go (DriveArms.pose): his eye and the car's way forward and up (car frame M: +x ahead, +y up, +z
+  // right), and for each hand (right then left) the world matrix of its hold (Mk(k)) and the hold's palm point and
+  // knuckle and palm directions in that frame (H(k))
+  armsFrame(Lc, M, Mk, H) {
+    const o = this._af ||= { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), up: new THREE.Vector3(), scale: 1, hands: [0, 1].map(() => ({ p: new THREE.Vector3(), F: new THREE.Vector3(), N: new THREE.Vector3(), pole: new THREE.Vector3() })) };
+    // (his eye where the camera is: the seat the view is from, a Range Rover's own included, not the cabin's guess)
+    o.eye.copy(this.G.camera.position);
+    if (o.eye.distanceTo(_p.set(Lc.eyeX, Lc.eye, Lc.driver).applyMatrix4(M)) > 0.6) o.eye.copy(_p);
+    o.fwd.set(1, 0, 0).transformDirection(M); o.up.set(0, 1, 0).transformDirection(M);
+    for (let k = 0; k < 2; k++) {
+      const h = o.hands[k], m = Mk(k), d = H(k), s = k ? -1 : 1;
+      h.p.copy(d.palm).applyMatrix4(m); h.F.copy(d.F).transformDirection(m); h.N.copy(d.N).transformDirection(m);
+      h.pole.set(-0.25, -0.75, s * 0.6).transformDirection(M);   // (the elbow down and out)
+    }
+    return o;
   }
   // (v1.4.4) the hands on the wheel, as a driver's are. Each rests at a quarter to three and holds the rim, turning with
   // it, through the small turns of ordinary driving (both hands on). A bigger turn is push-pull, as it's taught: the hand
@@ -1058,6 +1100,8 @@ export class Cockpit {
     this.upSet = true; this.seatSeen = true;
   }
   finish() {
+    // (Cal's driving arms: away when nothing put them on a wheel this frame, here or in a hero car)
+    if (!this.driveArms.used) this.driveArms.hide(); this.driveArms.used = false;
     this.seenLast = this.seen;
     if (!this.seen && this.cur) this.cur.grp.visible = false; this.seen = false;
     // out of the seat: the camera's up back to the world's for every other view

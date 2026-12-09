@@ -45,6 +45,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const smooth01 = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const _eul = new THREE.Euler(), FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _lq1 = new THREE.Quaternion(), _lq2 = new THREE.Quaternion();   // (lockUpper's scratch)
 const TWIST = 1.2;   // how far (radians) the shoulders turn from the hips towards the aim before the body turns
 // the punches of a combo, then a kick: [name, which hand, reach, swing in from the side, reaction, damage]
 const COMBO = [['jab', 'L', 0.62, 0, 'jab', 9], ['cross', 'R', 0.66, 0.1, 'jab', 13], ['hook', 'L', 0.5, 0.55, 'stagger', 18], ['kick', null, 0, 0, 'down', 26]];
@@ -1373,6 +1374,16 @@ export class Combat {
       } else if (G.wildlife?.melee?.(me, 1.7, BY_KEY.knife.damage, 'stabbed')) G.audio?.play?.('punch', me.x, me.y + 0.6, me.z, 0.4);
     }
   }
+  // the spine set upright in the world (as at rest, whatever the hips are doing in the clip), and the spine above it,
+  // the neck, head and collarbones in their rest pose, by k (0..1)
+  lockUpper(slot, g, k) {
+    const R = slot.rest, hips = g('Hips'), spine = g('Spine');
+    if (!hips || !spine || !hips.parent || !R.get('Hips') || !R.get('Spine')) return;
+    const want = hips.parent.getWorldQuaternion(_lq1).multiply(R.get('Hips')).multiply(R.get('Spine'));
+    const local = hips.getWorldQuaternion(_lq2).invert().multiply(want);
+    spine.quaternion.slerp(local, k);
+    for (const n of ['Spine01', 'Spine02', 'Neck', 'Head', 'L_Clavicle', 'R_Clavicle']) { const b = g(n), q = R.get(n); if (b && q) b.quaternion.slerp(q, k); }
+  }
   // ---------------------------------------------------------------- Cal's arms (riggedPeople calls this)
   pose(slot, a, dt) {
     const B = this.G.brothers;
@@ -1394,6 +1405,14 @@ export class Combat {
     if (!w && !s.move && s.guard <= 0) { s.posed = false; return; }
     slot.body.updateMatrixWorld(true);
     const g = n => slot.body.getObjectByName(n);
+    // (v1.7.13) gun up (aiming or firing): his upper body locked, upright and square to the way he's facing, in the
+    // rig's rest pose, as a shooter holds still behind the sights. Before, the idle and walk clips went on swaying his
+    // spine and shoulders and turning his head about under the aim, and the gun, held from the shoulders, swayed with
+    // them. The legs keep their clip; only the twist to the aim (below) and the recoil move the upper body now
+    if (w && !w.melee && slot.rest) {
+      const k = s.aim * s.aim * (3 - 2 * s.aim);
+      if (k > 0.002) { this.lockUpper(slot, g, k); slot.body.updateMatrixWorld(true); }
+    }
     // the upper body turns to the aim from the hips (the legs keep walking the way they're going), and the head
     // looks along it
     const wantTwist = s.aim > 0.02 ? clamp(angDiff(s.aimYaw, a.heading), -TWIST, TWIST) * s.aim : 0;

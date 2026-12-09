@@ -399,7 +399,10 @@ export class RiggedPeople {
     if (role === 'cal') addCalJaw(body);   // (v1.7.5: his jaw, for lip sync)
     else if (JAWS[role]) addCalJaw(body, JAWS[role]);   // (and the story's Tripo people's)
     const base = []; body.traverse(n => { if (n.isBone) base.push([n, n.quaternion.clone()]); });
-    return {role, root, body, actions, mixer, head:body.getObjectByName('Head'), lock: 0, still: 0, base, extra: false};
+    // (v1.7.13) the rig's own rest pose (as modelled, upright and facing ahead), kept apart from base: combat.js
+    // holds Cal's upper body in it while he aims, so the idle's sway and look-round don't move the gun
+    const rest = new Map(base.map(([n, q]) => [n.name, q.clone()]));
+    return {role, root, body, actions, mixer, head:body.getObjectByName('Head'), lock: 0, still: 0, base, rest, extra: false};
   }
   // pick the clip for an actor's state; one-shots (jump, kick, fidgets) hold until they finish
   choose(slot, a, R, dt) {

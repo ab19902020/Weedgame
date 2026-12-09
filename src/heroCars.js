@@ -176,6 +176,26 @@ export class HeroCars {
     this.scene.add(markDynamic(body), markDynamic(ground));   // (v1.7.5: the moving shadow map, sunShadow.js)
     return { model, body, ground, wheels, wMat, column, cabin, state, mesh, shadowBox };
   }
+  // Cal's arms to the hero cabin's wheel: the hands' holds (driverHands: each on the rim, +y out from the wheel's
+  // middle, +z toward the bonnet), his eye where the camera is, the car's own forward (+z) and up
+  ownArms(c, hands, bodyM) {
+    const D = this.G?.cockpit?.driveArms; if (!D?.ready) return false;
+    c.column.updateMatrixWorld(true);
+    const o = this._af ||= { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), up: new THREE.Vector3(), scale: 1, hands: [0, 1].map(() => ({ p: new THREE.Vector3(), F: new THREE.Vector3(), N: new THREE.Vector3(), pole: new THREE.Vector3() })) };
+    o.eye.copy(this.G.camera.position);
+    o.fwd.set(0, 0, 1).transformDirection(bodyM); o.up.set(0, 1, 0).transformDirection(bodyM);
+    const left = new THREE.Vector3().crossVectors(o.up, o.fwd).normalize();
+    // (children[0] is on the car's left, +x: the left hand; DriveArms wants the right first)
+    for (let k = 0; k < 2; k++) {
+      const h = hands.children[k ? 0 : 1], m = h.matrixWorld, out = o.hands[k], side = k ? 1 : -1;
+      const radial = new THREE.Vector3(0, 1, 0).transformDirection(m), toward = new THREE.Vector3(0, 0, 1).transformDirection(m);
+      out.F.copy(toward).multiplyScalar(0.9).addScaledVector(radial, 0.25).normalize();
+      out.N.copy(radial).negate();
+      out.p.setFromMatrixPosition(m).addScaledVector(radial, 0.024).addScaledVector(toward, -0.02);
+      out.pole.copy(o.up).multiplyScalar(-0.75).addScaledVector(left, side * 0.6).addScaledVector(o.fwd, -0.25);
+    }
+    return D.pose(o);
+  }
   // called by VehicleRenderer for each visible hero car with its ground and sprung body matrices
   // far off (the instanced SUV stands in, vehicles.js): keep this car's meshes and materials, just hidden
   hide(v) {
@@ -212,8 +232,12 @@ export class HeroCars {
       c.column.rotation.z = -steer * STEER_RATIO;
       const hands = c.column.children.find(n => n.name === 'hands');
       if (hands) {
-        hands.visible = !!v.camInside;
-        if (v.camInside && v.handSkin != null) {
+        // (v1.7.13) from the driver's seat, Cal's own arms on the wheel (fpArms.js DriveArms, through the cabin code's
+        // carInterior.js): his jacket's sleeves and his hands, not these blocks, which are only until they've loaded
+        let own = false;
+        if (v.camInside && v.player) own = this.ownArms(c, hands, bodyM);
+        hands.visible = !!v.camInside && !own;
+        if (v.camInside && !own && v.handSkin != null) {
           hands.userData.skin.color.setHex(v.handSkin);
           hands.userData.cloth.color.setHex(v.handCloth);
         }
