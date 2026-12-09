@@ -83,7 +83,8 @@ export const HANDLING = {
   orange_super: { kw: 456, vmax: 91, drive: 'R', mu: 1.22, fw: 0.42, cg: 0.42, gears: 7, redline: 8100, assist: 0.7 },
   // (v1.7.13) the long luxury saloon on its own numbers (it fell back on the everyday saloon's: 168 bhp and 141 mph
   // in a 2.7-tonne twin-turbo V8 limousine): about 530 bhp, soft, heavy and quick in a straight line
-  bentley: { kw: 395, vmax: 83, drive: 'R', mu: 1.0, fw: 0.53, cg: 0.58, gears: 8, redline: 5600, assist: 1.0 },
+  // (v1.7.14) on four-wheel drive, as the real one is (it bogged down at 7 s to 60 on its rear wheels alone)
+  bentley: { kw: 395, vmax: 83, drive: 'A', mu: 1.0, fw: 0.53, cg: 0.58, gears: 8, redline: 5600, assist: 1.0 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
@@ -91,8 +92,10 @@ export const HANDLING = {
   bmx:{ kw:.5,vmax:10,drive:'R',mu:.95,fw:.46,cg:.72,gears:1,redline:3000,assist:1.5 },
   bicycle:{ kw:.42,vmax:9,drive:'R',mu:.9,fw:.44,cg:.81,gears:1,redline:3000,assist:1.4 },
   ebike:{ kw:.85,vmax:11,drive:'R',mu:.94,fw:.46,cg:.77,gears:1,redline:4200,assist:1.45 },
-  evsaloon:{ kw:235,vmax:56,drive:'R',mu:1.06,fw:.48,cg:.45,gears:1,redline:14000,assist:1.1 },
-  evsuv:{ kw:205,vmax:49,drive:'A',mu:1,fw:.51,cg:.57,gears:1,redline:13000,assist:1.15 },
+  // (v1.7.14) electric: all the torque from a standstill, about 5.5 s and 6 s to 60 (it was a flat 3.8 m/s² for anything
+  // on one gear: 7.6 s and 8 s, slower than the petrol saloon)
+  evsaloon:{ kw:235,vmax:56,drive:'R',mu:1.06,fw:.48,cg:.45,gears:1,redline:14000,assist:1.1,launch:5.6 },
+  evsuv:{ kw:205,vmax:49,drive:'A',mu:1,fw:.51,cg:.57,gears:1,redline:13000,assist:1.15,launch:5.0 },
   dirtbike: { kw:29,vmax:35,drive:'R',mu:1.1,fw:.47,cg:.61,gears:6,redline:9400,assist:1.15 },
   motorcycle: { kw:49,vmax:51,drive:'R',mu:1.15,fw:.47,cg:.51,gears:5,redline:6800,assist:1.1 },
   moped: { kw: 7, vmax: 20, drive: 'R', mu: 1.05, fw: 0.46, cg: 0.55, gears: 4, redline: 8500, assist: 1.35 },
@@ -432,7 +435,7 @@ export class CarDynamics {
       const power = pedalOnly ? 350 : P.P;
       const maxSpeed = pedalOnly ? 8 : P.vmax;
       ph.rpm = wheelRpm*P.ratios[0];
-      drive = thr * Math.min(P.m*3.8,power*.9/Math.max(1.1,u)) * Math.max(0,Math.min(1,(maxSpeed-u)/2));
+      drive = thr * Math.min(P.m*(P.launch||3.8),power*.9/Math.max(1.1,u)) * Math.max(0,Math.min(1,(maxSpeed-u)/2));   // (v1.7.14: an electric car's own launch, P.launch m/s²)
     } else if (ph.gear >= 1) {
       const g = ph.gear, ratio = P.ratios[g - 1];
       let rpm = wheelRpm * ratio;
@@ -478,7 +481,11 @@ export class CarDynamics {
       // traction control: each driven axle gets at most what its tyres can put down while still holding the corner
       // (last step's cornering force), and less again once the tail slides or stability control is at work
       const latF = Math.min(0.95, Math.abs(ph.fyF || 0) / Math.max(1, capF)), latR = Math.min(0.95, Math.abs(ph.fyR || 0) / Math.max(1, capR));
-      const kF = 1 - 0.08 * AS, kR = 0.98 - 0.22 * AS;
+      // (v1.7.14) the margin is for the corner: pulling away straight, the wheel near the centre and nothing sliding,
+      // it lets most of the rear's grip be used (as launch control does), so a big rear-drive car isn't held to a
+      // hatchback's getaway; turning, the full margin comes back in
+      const turn = Math.min(1, 0.25 + latR * 4 + Math.abs(ctl.steer || 0) * 1.5 + Math.abs(ar) * 8);
+      const kF = 1 - 0.08 * AS, kR = 0.98 - 0.22 * AS * turn;
       dF = Math.min(dF, capF * kF * Math.sqrt(1 - latF * latF));
       dR = Math.min(dR, capR * kR * Math.sqrt(1 - latR * latR));
       if (!hb && Math.abs(ar) > 0.07) dR *= Math.max(0.15, 1 - (Math.abs(ar) - 0.07) * 9 * AS);

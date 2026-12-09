@@ -98,3 +98,13 @@ test('in a race your car grips more and turns in quicker, still without spinning
     for (const wet of [0, 1]) for (const [name, f] of Object.entries(CASES)) { const worst = f(raceWorld(wet), car(m), 1); assert.ok(worst < 16, `${m} racing ${wet ? 'wet' : 'dry'}, ${name}: slid ${worst.toFixed(0)}°`); }
   }
 });
+
+// (v1.7.14) the per-car review (tools/handling/measure.mjs): the traction control lets a car pull away straight on most
+// of its grip, so the big rear-drive cars aren't held to a hatchback's getaway, and the electric cars launch as they do
+const zeroSixty = m => { const dyn = world(), v = car(m); let t = 0; while (v.sp * 2.23694 < 60 && t < 30) { dyn.drive(v, 1 / 60, { throttle: 1, steer: 0, assists: 1 }); t += 1 / 60; } return t; };
+test('0-60 mph: each car in the right band for what it is', () => {
+  for (const [m, lo, hi] of [['hatch', 7.5, 11], ['saloon', 6, 8.5], ['evsaloon', 4.6, 6.2], ['coupe', 4.2, 5.6], ['sports', 3.2, 4.2], ['orange_super', 3.2, 4.2], ['bentley', 3.6, 5], ['hyperw16', 2, 2.8]]) {
+    const t = zeroSixty(m);
+    assert.ok(t > lo && t < hi, `${m}: 0-60 in ${t.toFixed(1)} s (want ${lo}-${hi})`);
+  }
+});
