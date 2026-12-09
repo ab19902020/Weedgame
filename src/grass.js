@@ -89,14 +89,16 @@ export function createGrass(G) {
         const jx = hash(ix, iz), jz = hash(iz + 17.1, ix - 3.3);
         const x = (ix + jx) * STEP, z = (iz + jz) * STEP;
         const dx = x - cam.x, dz = z - cam.z; if (dx * dx + dz * dz > R * R) continue;
+        if (hash(ix * 0.37 + 5.1, iz * 0.53 - 2.7) < 0.24) continue;   // (v1.7.14: a quarter fewer clumps: it was too thick)
         const c = T.landcover(x, z); if (c == null || !LAWN.has(c)) continue;
         if (onKartPlot(x, z)) continue;   // (v0.98: not through a kart hall's floor or the outdoor circuit's tarmac)
         if (onMotoPlot(x, z) || onAirfield(x, z)) continue;   // (v1.3.1: nor the motorbike venues' dirt; v1.5.4: nor the airfield's tarmac)
         if (onDealerPlot(x, z, 1) || onHouseGarage(x, z, 0.5)) continue;   // (v1.3.4: nor the car dealers' forecourts)
         const y = T.terrain(x, z); if (y == null) continue;
         q.setFromAxisAngle(Yax, jx * 6.283);
-        const verge = c === 0 || c === 15 ? 1.55 : c === 11 ? 0.8 : 1;
-        const s = (0.7 + jz * 0.7) * (c === 13 ? 0.72 : 1);
+        // (v1.7.14: a little shorter all round, the verges most: they stood up like hay)
+        const verge = c === 0 || c === 15 ? 1.3 : c === 11 ? 0.8 : 1;
+        const s = (0.66 + jz * 0.56) * (c === 13 ? 0.72 : 1);
         mtx.compose(pv.set(x, y, z), q, sc.set(s, s * verge, s));
         mesh.setMatrixAt(n++, mtx);
       }

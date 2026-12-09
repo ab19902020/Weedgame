@@ -118,6 +118,8 @@ import { Episodes } from './episodes.js';
 import { Flyovers } from './flyovers.js';
 import { Ufo } from './ufo.js';
 import { Secrets } from './secrets.js';
+import { Calls } from './calls.js';
+import { Mick } from './mick.js';
 import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -255,7 +257,7 @@ G.atmos = new Atmos(G);
 G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
 G.fuel = new Fuel(G);             // every car's tank, the fuel gauge and the petrol stations (fuel.js)
 G.garage = new Garage(G);         // car customisation garages in every town (garage.js)
-G.houseGarages = new HouseGarages(G);   // (v1.7.14) garages on the side of houses, and the GarageKey app (houseGarages.js)
+G.houseGarages = new HouseGarages(G);   // (v1.7.14) garages on the side of houses (houseGarages.js)
 G.carOrders = new CarOrders(G);         // (v1.7.14) Dex's orders: cars stolen to order (carOrders.js)
 G.dealers = new Dealers(G);       // (v1.3.4) the car dealerships: prestige showrooms, approved used, back-street lots (dealers.js)
 G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-outs, the landing gauge, rumble, dust and roost (mxFx.js)
@@ -267,6 +269,7 @@ G.heist = new Heist(G);           // (v1.7.8) a bank's alarm and the sixty secon
 G.grow = new GrowHouses(G);       // (v1.6.6) the cannabis grows: found by the drone's thermal camera, cut, bagged, sold (growHouses.js)
 G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
 G.port = new Port(G);   // (v1.5.2) North Bay Container Port: the quay, the ship, cranes and the container maze (port.js)
+G.ports = COASTAL_YARDS.map(s => s === G.port.site ? G.port : new Port(G, s));   // (v1.7.15) and four more round the island, each its own layout
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || !!G.estate?.sheltered(x, y, z) || G.atmos.sheltered(x, y, z);
 G.coverNear = (x, z, r) => G.atmos.coverNear(x, z, r);
 G.perf = new Perf(G);
@@ -382,6 +385,8 @@ G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds:
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.ufo = new Ufo(G);                    // (v1.6.8) a UFO on the odd night (ufo.js)
 G.secrets = new Secrets(G);              // (v1.7.14) the secrets: gnomes, the stranger, the thing in the Thames (secrets.js)
+G.calls = new Calls(G);                  // (v1.7.15) phone calls from the people you work for, and calls to them (calls.js)
+G.mick = new Mick(G);                    // (v1.7.15) Mick rings with garage jobs (mick.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.threats = new Threats(G);            // (v1.5.4) which way the police and the shots are coming from (threats.js)
 G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the container port (shipment.js)
@@ -614,9 +619,9 @@ function step(dt, render) {
     G.breakIns.update(dt); G.heist.update(dt);
     G.grow.update(dt); G.grow.hud();
     G.estate.update(dt);
-    G.houseGarages.update(dt); G.carOrders.update(dt);
+    G.houseGarages.update(dt); G.carOrders.update(dt); G.calls.update(dt); G.mick.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
-    G.port?.update(G.camera.position);
+    for (const p of G.ports) p.update(G.camera.position);
     G.techShop.update(dt);
     G.fuel.update(dt);
     G.garage.update(dt);
