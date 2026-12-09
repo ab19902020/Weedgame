@@ -256,6 +256,8 @@ export class Trevor {
   canSee(g, P) {
     const R = this.run; if (!P.alive) return false;
     const du = P.u - g.u, dv = P.v - g.v, d = Math.hypot(du, dv); g.sd = d;
+    // out on the road past the fence you're nobody to them: only inside it (or once the alarm's up) are you trouble
+    if (!R.alarm && g.state !== 'combat' && (Math.abs(P.u) > R.site.W / 2 - 0.3 || P.v > R.site.D / 2 - 0.3)) return false;
     const night = this.G.U?.night?.value ?? 0;
     let range = (30 - 13 * night) * (P.crouch ? 0.6 : 1) * (P.car ? 1.4 : 1) * (g.state === 'combat' || R.alarm ? 1.8 : 1);
     if (d > range) return false;
