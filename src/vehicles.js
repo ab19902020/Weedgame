@@ -90,7 +90,9 @@ export const MODELS = {
   f40: { L: 4.36, W: 2.07, H: 1.17, wb: 2.47, wr: 0.33, wx: -0.06, track: 1.72, prof: 'saloon', max: 8, mass: 1250, pack: 'f40', like: 'sports', set: 'supercars', far: 'saloon' },
   lambo: { L: 4.14, W: 1.96, H: 1.15, wb: 2.57, wr: 0.32, wx: -0.07, track: 1.75, prof: 'saloon', max: 8, mass: 1490, pack: 'lambo', like: 'sports', set: 'supercars', far: 'saloon' },
   renegade: { L: 4.24, W: 1.94, H: 1.93, wb: 2.66, wr: 0.37, wx: -0.02, track: 1.53, prof: 'suv', max: 56, mass: 1400, pack: 'renegade', like: 'suv', set: 'supercars', far: 'suv' },
-  gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 14, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv' },
+  // (v1.7.7: its texture coordinates put right, bake-sport-cars.py; it keeps its own obsidian finish and painted
+  // windows, keepTex: it has no glass tags, so a repaint by brightness took its windows for paint)
+  gclass: { L: 4.87, W: 2.14, H: 2.03, wb: 2.89, wr: 0.43, wx: 0.16, track: 1.64, prof: 'suv', max: 14, mass: 2560, pack: 'gclass', like: 'rangerover', set: 'sportcars', far: 'suv', keepTex: true },
   // v0.95 (www/vehicles/trucks.*, tools/vehicles/bake-trucks.sh): the Bentley Mulsanne, and the Fuso Canter's cab and
   // chassis as Sentinel's armoured cash truck (cashVans.js; its steel strongbox body is built on in cashVanModel.js, so
   // never in the traffic mix or the races). H is the box's roof, not the cab's
@@ -105,11 +107,13 @@ export const MODELS = {
   // distance), each with its own colour, normal and metallic-roughness maps and its paint sorted triangle by triangle
   // (part 3): a W16 hypercar (blue, its carbon stays black), a long-wheelbase luxury saloon (black, chrome trim) and a
   // luxury grand tourer (silver). No stand-in model far away (def.far): each has its own light body for that
-  hyperw16: { L: 4.47, W: 2.09, H: 1.21, wb: 2.55, wr: 0.36, wx: -0.09, track: 1.72, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars' },
+  hyperw16: { L: 4.47, W: 2.09, H: 1.21, wb: 2.55, wr: 0.36, wx: -0.09, track: 1.72, prof: 'saloon', max: 6, mass: 1990, pack: 'hyperw16', like: 'sports', set: 'meshycars', hueMask: true },
   lux_saloon: { L: 5.27, W: 2.18, H: 1.64, wb: 3.37, wr: 0.43, wx: 0.16, track: 1.77, prof: 'saloon', max: 10, mass: 2600, pack: 'lux_saloon', like: 'saloon', set: 'meshycars' },
   lux_tourer: { L: 4.81, W: 2.12, H: 1.4, wb: 2.76, wr: 0.4, wx: 0.13, track: 1.73, prof: 'saloon', max: 8, mass: 2250, pack: 'lux_tourer', like: 'sports', set: 'meshycars' },
+  // (v1.7.7: their maps re-baked from the full-detail models onto the game bodies, tools/vehicles/meshy_rebake_hi.py;
+  // the two in coloured paint repaint by the texel's hue (hueMask), which follows the paint's own edge, not the triangles')
   // (v1.3.6) the owner's orange supercar (a Meshy model they supplied): mid-engined, twin-turbo, rear drive
-  orange_super: { L: 4.55, W: 2.2, H: 1.31, wb: 2.71, wr: 0.38, wx: -0.08, track: 1.82, prof: 'saloon', max: 6, mass: 1500, pack: 'orange_super', like: 'sports', set: 'meshycars' },
+  orange_super: { L: 4.55, W: 2.2, H: 1.31, wb: 2.71, wr: 0.38, wx: -0.08, track: 1.82, prof: 'saloon', max: 6, mass: 1500, pack: 'orange_super', like: 'sports', set: 'meshycars', hueMask: true },
   cashtruck: { L: 6.52, W: 2.34, H: 3.05, wb: 3.99, wr: 0.44, wx: -0.2, track: 1.68, prof: 'van', max: 2, mass: 9500, pack: 'cashtruck', like: 'van', set: 'trucks', armoured: true, work: true, noTraffic: true },
 };
 // the car pack joins the traffic mix once it has loaded (VehicleRenderer.loadPack)

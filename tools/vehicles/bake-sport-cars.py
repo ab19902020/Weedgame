@@ -102,7 +102,10 @@ def main(NAMES=NAMES, CLS=CLS, SET='sportcars', SOURCE='Supplied by the project 
                 if lo_ is not None: img = key_paint(img, lo_, hi_, key, keep)
             sx, sy = slots.pop(0)
             atlas.paste(img, (sx, sy))
-            uv = np.c_[(sx + np.clip(UVb[:, 0] % 1.0, 0.001, 0.999) * 1024) / AT, (sy + np.clip(1 - UVb[:, 1] % 1.0, 0.001, 0.999) * 1024) / AT]
+            # (v1.7.7: the G-Class's glb carries its texture coordinates the other way up: read as the others, its side
+            # panels wore the wheel and the grille. Its v is taken as it comes)
+            vv = UVb[:, 1] % 1.0 if name == 'gclass' else 1 - UVb[:, 1] % 1.0
+            uv = np.c_[(sx + np.clip(UVb[:, 0] % 1.0, 0.001, 0.999) * 1024) / AT, (sy + np.clip(vv, 0.001, 0.999) * 1024) / AT]
         else:
             uv = np.zeros((len(Pl), 2))
             for i in range(0, len(Pl), 3):
