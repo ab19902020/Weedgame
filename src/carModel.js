@@ -14,7 +14,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, int, mix, step, smoothstep, positionGeometry, positionWorld, positionLocal, cameraPosition, length, atan, fract, floor, abs, sin, cos,
-  attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn, texture,
+  attribute, uniformArray, normalize, max, min, select, dot, pow, normalGeometry, normalWorld, Fn, texture, fwidth,
 } from 'three/tsl';
 import { worldToView } from './surfaces.js';
 import { burntShell } from './burntShell.js';
@@ -142,6 +142,29 @@ export function plateAnchors(def, key) {
   };
 }
 
+// (v1.7.7) points added in each span of the half ring (0-1 the underbody edge ... 11-12 the crown to the centre line)
+const SUB = [1, 1, 2, 2, 1, 1, 0, 1, 1, 1, 2, 2];
+function refine(half) {
+  // a centripetal Catmull-Rom through the ring's points (y, w): no overshoot where they bunch up at the creases
+  const out = [], n = half.length, P = i => half[Math.max(0, Math.min(n - 1, i))];
+  for (let k = 0; k < n; k++) {
+    out.push(half[k]);
+    if (k === n - 1) break;
+    const p0 = k === 0 ? [2 * half[0][0] - half[1][0], 2 * half[0][1] - half[1][1]] : P(k - 1), p1 = P(k), p2 = P(k + 1), p3 = k + 2 < n ? P(k + 2) : [2 * half[n - 1][0] - half[n - 2][0], 2 * half[n - 1][1] - half[n - 2][1]];
+    const d = (a, b) => Math.max(1e-5, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    const t0 = 0, t1 = d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+    for (let j = 1; j <= SUB[k]; j++) {
+      const t = t1 + (t2 - t1) * j / (SUB[k] + 1), q = [];
+      for (let c = 0; c < 2; c++) {
+        const A1 = (t1 - t) / (t1 - t0) * p0[c] + (t - t0) / (t1 - t0) * p1[c], A2 = (t2 - t) / (t2 - t1) * p1[c] + (t - t1) / (t2 - t1) * p2[c], A3 = (t3 - t) / (t3 - t2) * p2[c] + (t - t2) / (t3 - t2) * p3[c];
+        const B1 = (t2 - t) / (t2 - t0) * A1 + (t - t0) / (t2 - t0) * A2, B2 = (t3 - t) / (t3 - t1) * A2 + (t - t1) / (t3 - t1) * A3;
+        q.push((t2 - t) / (t2 - t1) * B1 + (t - t1) / (t2 - t1) * B2);
+      }
+      out.push(q);
+    }
+  }
+  return out;
+}
 export function buildCar(def, key, modelIndex, lod = 0) {
   const S = CAR_SPECS[key] || CAR_SPECS.hatch;
   const { L, W, H, wb, wr } = def, l = L / 2, hw0 = W / 2;
@@ -157,7 +180,7 @@ export function buildCar(def, key, modelIndex, lod = 0) {
   };
   // stations: cosine spacing + profile breaks + dense around arches
   const xs = new Set();
-  const NS = lod ? 10 : 26;
+  const NS = lod ? 10 : 40;   // ((v1.7.7) 40, was 26: the bonnet and roof curves read as flats)
   for (let i = 0; i <= NS; i++) xs.add(+(-l * Math.cos(Math.PI * i / NS)).toFixed(4));
   for (const [u] of S.top) xs.add(+(u * l).toFixed(4));
   for (const c of wheels) for (let k = -4; k <= 4; k += lod ? 2 : 1) xs.add(+(c + k / 4 * (wr + 0.14)).toFixed(4));
@@ -192,24 +215,32 @@ export function buildCar(def, key, modelIndex, lod = 0) {
       const d = Math.hypot(x - cw, half[k][0] - wr), m = clamp01((wr + 0.065 - d) / 0.03);
       if (m > 0) half[k] = [half[k][0], lerp(half[k][1], hw - 0.3, m)];
     }
+    // ((v1.7.7) the 13 points smoothed into a curve: points between them on a centripetal Catmull-Rom spline (SUB per
+    // span; a span's section index runs fractionally, which the shader's per-pixel layout reads as it always did,
+    // interpolated). With 13 points round each half the panels showed as facets: the cars looked blocky)
+    const fine = lod ? half : refine(half);
     const r = [];
-    for (const [y, w] of half) r.push([x, y, w * (1 - end * 0.035)]);
-    for (let k = K - 2; k >= 0; k--) r.push([x, half[k][0], -half[k][1] * (1 - end * 0.035)]);
+    for (const [y, w] of fine) r.push([x, y, w * (1 - end * 0.035)]);
+    for (let k = fine.length - 2; k >= 0; k--) r.push([x, fine[k][0], -fine[k][1] * (1 - end * 0.035)]);
     return r;
   };
-  const R = 2 * K - 1;
+  const SEC = [];   // the section index (0..12) of each point of the half ring
+  if (lod) for (let k = 0; k < K; k++) SEC.push(k);
+  else for (let k = 0; k < K; k++) { SEC.push(k); if (k < K - 1) for (let j = 1; j <= SUB[k]; j++) SEC.push(k + j / (SUB[k] + 1)); }
+  const KH = SEC.length, R = 2 * KH - 1;
+  const secOf = k => SEC[k >= KH ? 2 * (KH - 1) - k : k];
   const P = [], I = [], tri = [];
   for (const x of X) for (const v of ring(x)) P.push(...v);
-  const triK = [], triCapK = [], mir = k => (k >= K ? 2 * (K - 1) - k : k);
+  const triK = [], triCapK = [];
   for (let s = 0; s < X.length - 1; s++) for (let k = 0; k < R; k++) {
     const k1 = (k + 1) % R, a = s * R + k, b = (s + 1) * R + k, c = (s + 1) * R + k1, d = s * R + k1;
     I.push(a, b, c, a, c, d); tri.push([k, s], [k, s]);
-    triK.push([mir(k), mir(k), mir(k1)], [mir(k), mir(k1), mir(k1)]); triCapK.push(null, null);
+    triK.push([secOf(k), secOf(k), secOf(k1)], [secOf(k), secOf(k1), secOf(k1)]); triCapK.push(null, null);
   }
   for (const [s, flip] of [[0, true], [X.length - 1, false]]) {
     let cy = 0; for (let k = 0; k < R; k++) cy += P[(s * R + k) * 3 + 1] / R;
     const c = P.length / 3; P.push(X[s] + (flip ? -0.01 : 0.01), cy, 0);
-    for (let k = 0; k < R; k++) { const k1 = (k + 1) % R; if (flip) I.push(c, s * R + k, s * R + k1); else I.push(c, s * R + k1, s * R + k); tri.push([k, -1 - s]); triK.push(null); triCapK.push(flip ? [12, k, k1] : [12, k1, k]); }
+    for (let k = 0; k < R; k++) { const k1 = (k + 1) % R; if (flip) I.push(c, s * R + k, s * R + k1); else I.push(c, s * R + k1, s * R + k); tri.push([k, -1 - s]); triK.push(null); triCapK.push(flip ? [12, secOf(k), secOf(k1)] : [12, secOf(k1), secOf(k)]); }
   }
   let body = new THREE.BufferGeometry();
   body.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); body.setIndex(I);
@@ -224,7 +255,7 @@ export function buildCar(def, key, modelIndex, lod = 0) {
     const [k, s] = tri[t];
     for (let j = 0; j < 3; j++) {
       const v = t * 3 + j;
-      col.set([s >= 0 ? triK[t][j] : mirror(triCapK[t][j]), s >= 0 ? 0 : 1, 0], v * 3);
+      col.set([s >= 0 ? triK[t][j] : triCapK[t][j], s >= 0 ? 0 : 1, 0], v * 3);
       vd.set([1, 20, 0, modelIndex], v * 4);
     }
   }
@@ -447,7 +478,10 @@ export function vehicleMaterial(models) {
   const archM = isCar.mul(step(A.z.sub(0.3), az)).mul(smoothstep(A.y.add(0.078), A.y.add(0.064), archD));
   const archLip = loft.mul(BL.w).mul(step(A.z.sub(0.3), az)).mul(smoothstep(A.y.add(0.14), A.y.add(0.12), archD)).mul(float(1).sub(archM));
   // Battenburg livery
-  const checker = step(0.5, fract(x.div(0.62).add(step(0.72, y).mul(0.5))));
+  // ((v1.7.7) its edges antialiased, a pixel or so soft: hard steps stair-stepped along every square)
+  const bu = x.div(0.62), bw = fwidth(bu).mul(0.75).add(0.002), byw = fwidth(y).mul(0.75).add(0.002);
+  const sq = u => smoothstep(bw.negate().add(0.25), bw.add(0.25), abs(fract(u.sub(0.75)).sub(0.5)));
+  const checker = mix(sq(bu), sq(bu.add(0.5)), smoothstep(byw.negate().add(0.72), byw.add(0.72), y));
   const batten = mix(vec3(0.85, 0.82, 0.05), mix(vec3(0.04, 0.1, 0.55), vec3(0.025, 0.32, 0.12), eqf(TL.w,3)), checker);
   // number plates: 3x5 pixel glyphs from a per-car hash (UK layout AB12 CDE); vc.x carries the plate centre height
   const plate = eqf(part, 10).add(eqf(part, 11));
