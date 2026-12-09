@@ -6,6 +6,7 @@ import { raceOptions, setRaceOption } from './racing.js';
 import { cash } from './food.js';
 import { CRAFT_NAMES, PAINT_PRICE, paintName } from './craftPaint.js';
 import { distanceLabel } from './navigation.js';
+import { CONTACTS } from './calls.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const money = n => '£' + (+n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -45,6 +46,7 @@ const NAV = {
 const RACE_CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R9'], ['f40', 'F44'], ['lambo', 'Kontash'], ['porsche911', '191'], ['audittrs', 'TT-X'], ['jaguargt2', 'GT2'], ['gclass', 'G6'], ['bmwm3', 'M30']];
 // the little badge by each race: what kind of race it is
 const RACE_BADGE = { circuit: '⟳', sprint: '➜', p2p: 'A·B', drag: '¼', timeattack: '⏱', kart: 'K', mx: 'MX', mine: '★' };
+const CALL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>';
 const APP_OF = s => /^kerb/.test(s) ? 'kerb' : /^race/.test(s) ? 'races' : s;
 
 export class Phone {
@@ -127,7 +129,8 @@ export class Phone {
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
       case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
-      case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: the GarageKey app: houseGarages.js)
+      case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.15: the Garages app, the fobs you've got: houseGarages.js)
+      case 'call': this.toggle(false); (arg === 'mick' ? G.mick : arg === 'trevor' ? G.trevor : null)?.dial?.(); return;   // (v1.7.15: ring someone: calls.js)
       case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: Dex's orders: carOrders.js)
       case 'deposit': {
         const me = G.brothers.me, amt = Math.min(Math.max(0, +arg || 0), Math.floor(cash(me)));
@@ -186,7 +189,7 @@ export class Phone {
       <div class="phApps">
         ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}
         ${app('tech', 'tech', ICONS.tech, 'TechZone')}${app('angler', 'angler', ICONS.angler, 'Angler')}
-        ${app('garagekey', 'garagekey', ICONS.garagekey, 'GarageKey')}${app('orders', 'orders', ICONS.orders, 'Orders')}${G.secrets?.count?.() || G.secrets?.S?.texts?.length || G.secrets?.S?.gnomes?.length ? app('secrets', 'secrets', ICONS.secrets, 'Secrets') : ''}
+        ${G.calls?.contacts?.().length ? app('contacts', 'contacts', ICONS.contacts, 'Contacts') : ''}${Object.keys(me.garageFobs || {}).length || G.carOrders?.active?.kind === 'garage' ? app('garagekey', 'garagekey', ICONS.garagekey, 'Garages') : ''}${app('orders', 'orders', ICONS.orders, 'Orders')}${G.secrets?.count?.() || G.secrets?.S?.texts?.length || G.secrets?.S?.gnomes?.length ? app('secrets', 'secrets', ICONS.secrets, 'Secrets') : ''}
         ${app('paint', 'paint', ICONS.paint, 'Respray')}${radio ? app('radio', 'radio', ICONS.radio, 'Radio') : ''}
       </div>
       <div class="phDots"><i class="on"></i><i></i></div>
@@ -211,10 +214,18 @@ export class Phone {
       ${(G.droneRace?.courses() || []).map(c => { const b = (me.droneRaces || {})[c.id]?.best; return `<div class="phRace"><b>${esc(c.name)}</b><span>${c.kind === 'circuit' ? c.laps + ' laps' : 'Sprint to ' + esc(c.to || '')}${b ? ' · best ' + Math.floor(b / 60) + ':' + String((b % 60).toFixed(1)).padStart(4, '0') : ''}</span><button class="phGo make" data-act="droneRace" data-arg="${c.id}" ${why && why !== 'Already flying' ? 'disabled' : ''}>Race</button></div>`; }).join('')}
       <p class="phNote">Left thumb: climb and turn. Right thumb: fly. Pad: left stick climb / turn, right stick fly, Cross take off / land, Square camera, Circle home, L1 / R1 mode.</p></div>`;
   }
-  // (v1.7.14) Dex's orders (carOrders.js) and the GarageKey app (houseGarages.js)
+  // (v1.7.14) Dex's orders (carOrders.js) and (v1.7.15) the Garages app, your fobs (houseGarages.js)
   s_orders() { return this.G.carOrders?.phone() ?? '<div class="phApp-head orders"><b>Orders</b><span>Not available</span></div>'; }
   s_secrets() { return this.G.secrets?.phone() ?? '<div class="phApp-head secrets"><b>Secrets</b><span>Not available</span></div>'; }
-  s_garagekey() { return this.G.houseGarages?.phone() ?? '<div class="phApp-head garagekey"><b>GarageKey</b><span>Not available</span></div>'; }
+  s_garagekey() { return this.G.houseGarages?.phone() ?? '<div class="phApp-head garagekey"><b>Garages</b><span>Not available</span></div>'; }
+  // (v1.7.15) the people you work for (calls.js): ring them from here
+  s_contacts() {
+    const G = this.G, C = G.calls, list = C?.contacts?.() || [];
+    const what = { mick: G.mick?.job?.() ? 'You’ve his car to deliver' : 'Garage jobs · ask if he’s got one today', trevor: G.trevor?.status?.() || 'Container jobs · ask if one’s ready today' };
+    return `<div class="phApp-head contacts"><b>Contacts</b><span>${list.length} contact${list.length === 1 ? '' : 's'}</span></div>
+      ${list.length ? `<div class="phList">${list.map(k => { const P = CONTACTS[k]; return `<button class="phRow" data-act="call" data-arg="${k}"><span>${esc(P.name)}<small>${esc(what[k] || P.sub)}</small></span><em>${CALL_ICON}</em></button>`; }).join('')}</div>` : '<p class="phNote">Nobody yet. People who want work doing will ring you.</p>'}
+      <p class="phNote">Tap a name to ring them.</p>`;
+  }
   // (v1.6.8) Sonning House (sonning.js): the gate and the garage door from here, or buying it
   s_estate() { return this.G.estate?.ready ? this.G.estate.phone() : '<div class="phApp-head estate"><b>Sonning House</b><span>Loading…</span></div>'; }
   s_tech() {

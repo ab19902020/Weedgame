@@ -1442,3 +1442,8 @@ body.mxOn #toast{border-radius:12px}
 #nosBtn.burn { background: conic-gradient(#8ff0ff var(--n, 0%), rgba(20,40,70,.9) 0); box-shadow: 0 0 28px rgba(73,200,255,1), 0 0 56px rgba(90,120,255,.6); } #nosBtn.burn span { color: #fff; }
 body.padMode #nosBtn, body.keyMode #nosBtn { pointer-events: none; right: calc(16px + env(safe-area-inset-right)); top: calc(56px + env(safe-area-inset-top)); bottom: auto; width: 54px; height: 54px; font-size: 11px; }
 body.padMode #nosBtn span::after { content: ' ○'; }
+/* (v1.7.15) Contacts: the people who ring you with work (calls.js) */
+#phone.magic .phApp.contacts i svg { fill: none; }
+#phone.magic .phApp.contacts i { background: linear-gradient(145deg, #7fd0a8, #1f8a5a); color: #fff; }
+#phone.magic .phApp-head.contacts { background: linear-gradient(135deg, #2fae75, #146343); }
+#phone.os.magic .phScreen[data-app=contacts] { --ac: #4fd29a; }

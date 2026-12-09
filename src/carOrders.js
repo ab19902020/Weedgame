@@ -6,7 +6,8 @@
 //   - parked out the front of a house: a real car, kerbside outside somebody's house. Get in and drive it away; its
 //     alarm may go off, and anyone who sees you take it rings it in (wanted.js crime: one star).
 //   - in somebody's garage: one of the garages on the side of houses (houseGarages.js), the ordered car parked inside.
-//     You need the GarageKey app to get the door up.
+//     (v1.7.15) These aren't Dex's any more: Mick rings you with them (mick.js), and the door comes up for you on
+//     his job (he's had the fob copied). They run through here all the same (from: 'mick').
 // Then drive it to the lock-up named on the order (one of the yards by the body shops round the county,
 // garageSites.js), stop in the marked bay with no police on you, and Dex's lads take it off you. He pays the price on
 // the order for a car in the state he wants it, less for every dent (carPhysics.js v.dmg: half off for a wreck). Wreck
@@ -26,7 +27,6 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const pick = (a, r = Math.random) => a[Math.floor(r() * a.length) % a.length];
 // what's ordered: the street's nicer cars (the everyday ones come out of the motors range) and the prestige range
 const STREET = CATALOGUE.motors.filter(c => !/pickup|minivan|hatch2|compact/.test(c.model)).concat(CATALOGUE.prestige.filter(c => /porsche911|audittrs|bmwm3|jaguargt2|bentley|gclass|audir8/.test(c.model)));
-const PRESTIGE = CATALOGUE.prestige.filter(c => c.model !== 'rangerover' && c.model !== 'hyperw16');
 // what Dex pays for a car: about a tenth of what it's worth, never under £1,500 or over £45,000
 export function orderPay(price) { return Math.round(Math.min(45000, Math.max(1500, price * 0.1)) / 50) * 50; }
 // the state it's in (0..1) from its four damage zones, and what that does to the money
@@ -49,7 +49,7 @@ export class CarOrders {
     S.list = S.list.filter(o => o.id === S.active || o.until > now);
     if (S.list.length >= MAX || now < S.next) return;
     S.next = now + EVERY * (0.6 + Math.random() * 0.8);
-    const o = Math.random() < 0.5 ? this.garageOrder() : this.streetOrder();
+    const o = this.streetOrder();   // (v1.7.15: the garage jobs are Mick's now, by phone: mick.js)
     if (!o) return;
     S.list.push(o);
     G.hud.toast(`Dex: “${o.line}” · Orders app`, 4);
@@ -58,17 +58,6 @@ export class CarOrders {
   base(c, kind) {
     const S = this.S, drop = null;
     return { id: 'o' + (++S.seq), model: c.model, name: c.name, paint: pick(c.paints), pay: orderPay(c.price), kind, until: this.G.world.time + DAY, drop, stage: 'open' };
-  }
-  garageOrder() {
-    const H = this.G.houseGarages; if (!H) return null;
-    const busy = new Set(this.S.list.map(o => o.garage)), me = this.me;
-    const free = H.list.filter(g => !busy.has(g.id) && Math.hypot(g.x - me.x, g.z - me.z) > 300);
-    if (!free.length) return null;
-    const g = pick(free), c = pick(PRESTIGE), o = this.base(c, 'garage');
-    o.garage = g.id; o.where = `In a garage on ${g.street || g.area}, ${g.area}`; o.x = g.doorX; o.z = g.doorZ;
-    o.drop = this.dropFor(o.x, o.z); o.pay = Math.round(o.pay * 1.15 / 50) * 50;
-    o.line = `${c.name}. There's one in a garage on ${g.street || g.area}. ${money(o.pay)}`;
-    return o;
   }
   streetOrder() {
     const G = this.G, I = G.interiors, net = G.net, me = this.me;
@@ -112,7 +101,6 @@ export class CarOrders {
     }
     G.hud.nav.set({ x: o.x, z: o.z, name: o.name });
     G.hud.banner(`Order: ${o.name} · ${o.where}`, 'mission', 4);
-    if (o.kind === 'garage' && !G.houseGarages?.owned) G.hud.toast('You’ll need the GarageKey app to get that door up', 3);
     G.save?.now?.();
   }
   drop(o, why = 'cancel') {
@@ -140,6 +128,7 @@ export class CarOrders {
     if (!mine) return;
     v.orderId = o.id; o.car = v; o.stage = 'deliver';
     const G = this.G;
+    if (o.kind === 'garage') G.houseGarages?.learn?.(o.garage);   // (v1.7.15: you keep the fob for that door)
     if (o.kind === 'street') {
       if (Math.random() < 0.55 && G.combat?.alarms) { v.alarmT = 14; G.combat.alarms.add(v); G.hud.toast('The alarm’s gone off!', 2); }
       G.wanted?.crime?.(v.x, v.z, 1, `a car stolen on ${o.street || 'a side street'}`, 35, 8, 'theft');
@@ -154,7 +143,7 @@ export class CarOrders {
     const o = this.active;
     const car = G.brothers.vehicleOf(me), px = car ? car.x : me.x, pz = car ? car.z : me.z;
     if (!o) { this.markersOff(); return; }
-    if (G.world.time > o.until && o.stage !== 'deliver') { G.hud.toast('Dex: “Too slow. Forget that one.”', 3); this.drop(o, 'late'); return; }
+    if (G.world.time > o.until && o.stage !== 'deliver') { G.hud.toast(`${o.from === 'mick' ? 'Mick' : 'Dex'}: “Too slow. Forget that one.”`, 3); this.drop(o, 'late'); return; }
     if (o.kind === 'street' && o.stage === 'find') {
       const d = Math.hypot(o.x - px, o.z - pz);
       if (d < NEAR) this.place(o);
@@ -166,7 +155,7 @@ export class CarOrders {
     if (o.stage === 'deliver' && car && car === o.car && o.drop) {
       const d = Math.hypot(o.drop.x - car.x, o.drop.z - car.z);
       if (d < BAY_R) {
-        if (G.wanted?.level > 0) { if (!this._hot) { this._hot = true; G.hud.toast('Dex: “Not with the police on you. Lose them first.”', 3); } }
+        if (G.wanted?.level > 0) { if (!this._hot) { this._hot = true; G.hud.toast(`${o.from === 'mick' ? 'Mick' : 'Dex'}: “Not with the police on you. Lose them first.”`, 3); } }
         else if (Math.abs(car.sp || 0) < 1.5) this.deliver(o, car);
         else if (!this._slow) { this._slow = true; G.hud.toast('Stop in the bay', 1.6); }
       } else { this._hot = false; this._slow = false; }
@@ -184,6 +173,7 @@ export class CarOrders {
     o.car = null; this.drop(o, 'done');
     G.hud.banner(`Order delivered: ${o.name} · ${money(pay)}${cond < 0.98 ? ` (${Math.round(cond * 100)}% condition)` : ''}`, 'mission', 5);
     G.audio?.play?.('cash', me.x, me.y, me.z);
+    if (o.from === 'mick') G.mick?.delivered?.(o);
     G.save?.now?.();
   }
   // ---------------------------------------------------------------- the marks in the world: a soft column of light
@@ -225,14 +215,12 @@ export class CarOrders {
     const left = o => { const h = Math.max(0, (o.until - now) / 3600); return h >= 1 ? `${Math.floor(h)} h left` : `${Math.round(h * 60)} min left`; };
     const card = o => {
       const d = Math.hypot(o.x - me.x, o.z - me.z), on = o.id === S.active;
-      const needKey = o.kind === 'garage' && !G.houseGarages?.owned;
-      return `<div class="phRace${on ? ' on' : ''}"><b>${esc(o.name)} · ${money(o.pay)}</b><span>${esc(o.where)} · ${distanceLabel(d)} · ${on && o.stage === 'deliver' ? 'take it to ' + esc(o.drop?.name || 'the lock-up') : left(o)}</span>
-        ${needKey ? '<span class="phNote warn">Needs the GarageKey app</span>' : ''}
+      return `<div class="phRace${on ? ' on' : ''}"><b>${esc(o.name)} · ${money(o.pay)}${o.from === 'mick' ? ' · Mick' : ''}</b><span>${esc(o.where)} · ${distanceLabel(d)} · ${on && o.stage === 'deliver' ? 'take it to ' + esc(o.drop?.name || 'the lock-up') : left(o)}</span>
         <div class="phSeg">${on ? `<button data-act="orders" data-arg="route:${o.id}">Route</button><button data-act="orders" data-arg="drop:${o.id}">Drop it</button>` : `<button data-act="orders" data-arg="take:${o.id}">Take the job</button>`}</div></div>`;
     };
     return `<div class="phApp-head orders"><b>Orders</b><span>Dex · ${S.done || 0} delivered · ${money(S.earned || 0)} earned</span></div>
       <div class="phQuote"><p class="phLine">Cars to order. Find it, take it, get it to the lock-up on the order without a scratch and with nobody on your tail. Dents cost you.</p></div>
       ${S.list.length ? S.list.map(card).join('') : '<p class="phNote">Nothing on just now. Dex will message when a buyer wants something.</p>'}
-      ${act ? '' : '<p class="phNote">Take one job at a time. The garage jobs pay more, but you need the GarageKey app for the door.</p>'}`;
+      ${act ? '' : '<p class="phNote">Take one job at a time.</p>'}`;
   }
 }

@@ -1,4 +1,4 @@
-// (v1.7.14) Garages on the side of houses, with nice cars in them, and the phone app that opens them.
+// (v1.7.14) Garages on the side of houses, with nice cars in them.
 //
 // Twelve houses round the map (detached houses, cottages, bungalows, the end of a semi) have a proper brick garage
 // built on against one side wall: flush with the front, a pitched tiled roof, an up-and-over door facing the street
@@ -6,19 +6,24 @@
 // Behind each door sits something worth having: one of the prestige cars (dealerData.js CATALOGUE.prestige), in its
 // owner's colour. The garages are locked, and you can't kick an up-and-over door in.
 //
-// GarageKey: an app for the phone, bought outright from the phone itself (APP_PRICE, cash or bank). It clones the
-// remote of any garage door: stand at one (or sit in a car on its drive) and press Open, in the app or with Use at the
-// door, and up it goes. Then drive the car out. It's not yours: it's stolen (player.js), and a neighbour who sees the
-// door go up and a car come out that isn't theirs rings it in (wanted.js crime: one star). The app lists every garage
-// it knows about, how far, and what's in it; a garage that's been emptied gets a new car a couple of game days later.
-// The car-theft orders (carOrders.js) send you to these garages for the cars their buyers want.
+// (v1.7.15) Getting in: there's no app that opens them any more (the 1.7.14 GarageKey app is gone, and what you paid
+// for it is back in your bank). Three ways in:
+//   - on one of Mick's jobs (mick.js: he rings you with a garage and the car he wants): he's had that door's fob
+//     copied, so at the door Use opens it (or Open in the Garages app, standing or parked on its drive);
+//   - a garage you've had a car out of on one of his jobs: you keep the fob (me.garageFobs), and can come back any time
+//     for whatever's in there next, job or not;
+//   - one you've found yourself: force the door (hold at it with Use: a few noisy seconds with a bar).
+// A car that isn't on a job is yours to keep once you've driven it out (it's saved with your cars). Either way a
+// neighbour who sees a door go up and a car come out that isn't theirs rings it in (wanted.js crime: one star), and
+// one who hears a door being forced is likelier to. A garage that's been emptied gets a new car a couple of game days
+// later. The phone's Garages app lists the doors you've fobs for, how far, and what's in them.
 import * as THREE from 'three/webgpu';
 import { HOUSE_GARAGES, GARAGE_W, GARAGE_D } from './houseGarageSites.js';
 import { CATALOGUE } from './dealerData.js';
-import { cash } from './food.js';
 import { distanceLabel } from './navigation.js';
 
-export const APP_PRICE = 15000;
+export const OLD_APP_PRICE = 15000;     // (v1.7.14's GarageKey app: refunded)
+const FORCE_T = 4.5;                    // seconds at the door to force it
 const DAY = 86400, RESTOCK = 2 * DAY;
 const WALL = 0.22, H = 2.55, DOOR_W = 2.7, DOOR_H = 2.12, PITCH = 0.95, EAVE = 0.22;
 const NEAR = 260, FAR = 420;            // build a garage (and its car) within NEAR m; take it down past FAR
@@ -113,7 +118,14 @@ export class HouseGarages {
     G.tiles?.addDecks?.((x, z, out) => { for (const g of this.list) if (g.built && this.inside(g, x, z, 0.05)) out.push(g.y); });
   }
   get me() { return this.G.brothers.me; }
-  get owned() { return !!this.me?.garageKey; }
+  // the doors you've a fob for (Mick's jobs), and Mick's job on the go
+  get fobs() { const me = this.me; return (me.garageFobs ||= {}); }
+  known(g) { return !!this.fobs[g?.id]; }
+  learn(id) { if (id && !this.fobs[id]) { this.fobs[id] = 1; this.G.save?.now?.(); } }
+  onJob(g) { const o = this.G.carOrders?.active; return !!o && o.kind === 'garage' && o.garage === g.id; }
+  access(g) { return this.known(g) || this.onJob(g); }
+  // (v1.7.14 saves) the GarageKey app bought: refunded once, into the bank
+  refund() { const me = this.me; if (!me?.garageKey) return; delete me.garageKey; me.bank = Math.round(((me.bank || 0) + OLD_APP_PRICE) * 100) / 100; this.G.hud?.toast?.(`GarageKey has gone from the phone: ${money(OLD_APP_PRICE)} back in your bank`, 5); this.G.save?.now?.(); }
   // garage-local coordinates of world (x, z): a across (along the house front), b back from the middle
   local(g, x, z) { const dx = x - g.x, dz = z - g.z; return [dx * g.ux + dz * g.uz, dx * g.bx + dz * g.bz]; }
   world(g, a, b) { return [g.x + g.ux * a + g.bx * b, g.z + g.uz * a + g.bz * b]; }
@@ -224,16 +236,16 @@ export class HouseGarages {
     v.garaged = g.id; v.listing = c; g.car = v;
   }
   // ---------------------------------------------------------------- the door
-  canOpen(g) { return this.owned && g.door < 0.98; }
-  open(g, on = true) {
+  canOpen(g) { return this.access(g) && g.door < 0.98; }
+  open(g, on = true, forced = false) {
     if (!g) return false;
-    if (on && !this.owned) { this.G.hud.toast('Locked. A GarageKey app on your phone would open it', 2.6); return false; }
+    if (on && !forced && !this.access(g)) { this.G.hud.toast('Locked. You could force it', 2.2); return false; }
     if (on && g.want === 1) return false;
     g.want = on ? 1 : 0; g.shutT = 0;
     if (on) {
       this.G.audio?.play?.('Garage_Door', g.doorX, g.y + 1, g.doorZ);
       this.G.haptics?.tick?.();
-      this.G.hud.toast(`GarageKey: opening the garage at ${g.street || g.area}`, 2.2);
+      if (!forced) this.G.hud.toast(`Opening the garage on ${g.street || g.area}`, 2.2);
       // the neighbours notice a door going up that isn't theirs (only if a car comes out: taken())
       g.openedAt = this.G.time;
     }
@@ -251,12 +263,37 @@ export class HouseGarages {
     const n = this.nearest(me.x, me.z); if (!n || n.d > 2.6 || !n.g.built) return null;
     const [a, b] = this.local(n.g, me.x, me.z); if (b > -GARAGE_D / 2 + 0.1 || Math.abs(a) > DOOR_W / 2 + 0.6) return null;   // (only outside, in front of the door)
     if (n.g.door > 0.5) return n.g.car ? null : { text: 'Close garage', g: n.g, act: 'shut' };   // (with a car in it, Use is for the car)
-    return { text: this.owned ? 'Open garage (GarageKey)' : 'Garage locked', g: n.g, act: 'open' };
+    if (n.g.want === 1) return null;
+    if (this.access(n.g)) return { text: this.onJob(n.g) ? 'Open garage (Mick’s fob)' : 'Open garage (your fob)', g: n.g, act: 'open' };
+    if (this.forcing?.g === n.g) return { text: `Forcing the door… ${Math.round(this.forcing.t / FORCE_T * 100)}%`, g: n.g, act: 'force' };
+    return { text: 'Force the garage door', g: n.g, act: 'force' };
   }
   use() {
     const p = this.promptAt(); if (!p) return false;
-    if (p.act === 'shut') this.open(p.g, false); else this.open(p.g, true);
+    if (p.act === 'shut') this.open(p.g, false);
+    else if (p.act === 'force') this.force(p.g);
+    else this.open(p.g, true);
     return true;
+  }
+  // (v1.7.15) a door you've no fob for: a few seconds with a bar under it, standing at it (Use starts it, walking off
+  // stops it). Noisy: anyone near by may ring it in, car or no car
+  force(g) {
+    if (this.forcing?.g === g) return;
+    this.forcing = { g, t: 0, x: this.me.x, z: this.me.z };
+    this.G.hud.toast('Forcing the door: stay put', 2);
+  }
+  forceStep(dt) {
+    const F = this.forcing; if (!F) return;
+    const G = this.G, me = this.me, g = F.g;
+    if (me.vehicle || Math.hypot(me.x - F.x, me.z - F.z) > 0.9 || !g.built || g.door > 0.5) { this.forcing = null; if (!g.built || g.door <= 0.5) G.hud.toast('Stopped forcing the door', 1.4); return; }
+    const was = F.t; F.t += dt;
+    // the bar: a scrape and a clank every second or so
+    if (Math.floor(was * 1.3) !== Math.floor(F.t * 1.3)) { G.audio?.tap?.('metal', 0.5, 0.7 + Math.random() * 0.3); G.haptics?.rumble?.(0.4, 0.25, 120); }
+    if (F.t < FORCE_T) return;
+    this.forcing = null; g.forced = true;
+    this.open(g, true, true);
+    G.hud.toast(`The door’s given. Whatever’s in there is yours if you’re quick`, 3);
+    if (Math.random() < 0.55) G.wanted?.crime?.(g.doorX, g.doorZ, 1, `a garage broken into on ${g.street || g.area}`, 45, 10, 'theft');
   }
   // a car in a shut garage can't be got into (player.js nearestVehicle)
   locked(v) { const g = v?.garaged && this.byId.get(v.garaged); return !!g && g.door < 0.6 && !v.player; }
@@ -324,37 +361,32 @@ export class HouseGarages {
           g.reported = true;
           G.wanted?.crime?.(g.doorX, g.doorZ, 1, `a car stolen from a garage on ${g.street || g.area}`, 40, 8, 'theft');
           G.events?.emit?.('garageTheft', { g, v });
+          // (v1.7.15) not on a job: yours to keep (saved with your cars, player.js / save.js)
+          if (!v.orderId && !this.onJob(g)) {
+            v.stolen = false; v.owner = me.short; v.free = true; G.save?.markVehicle?.(v);
+            G.hud.banner(`${v.listing?.name || 'The car'}: yours now. Nobody’s getting this one back`, 'mission', 4);
+          }
         }
-        v.garaged = null; g.car = null; g.order = null;
+        v.garaged = null; g.car = null; g.order = null; g.forced = false;
         G.save?.now?.();
       }
       if (!g.car && this.stocked(g)) g.reported = false;
     }
+    this.forceStep(dt);
+    if (this.me.garageKey) this.refund();
     this.prompt = this.promptAt();
   }
-  // ---------------------------------------------------------------- the map (mapBlips.js): only once you've the app
+  // ---------------------------------------------------------------- the map (mapBlips.js): the doors you've a fob for
   blips() {
-    if (!this.owned) return [];
-    return this.list.map(g => ({ id: 'hgar' + g.id, cat: 'theft', icon: 'garage', x: g.doorX, z: g.doorZ, name: `Garage · ${g.street || g.area}`, sub: this.stocked(g) || g.order ? `${this.carIn(g).name} inside` : 'Empty for now' }));
+    return this.list.filter(g => this.known(g)).map(g => ({ id: 'hgar' + g.id, cat: 'theft', icon: 'garage', x: g.doorX, z: g.doorZ, name: `Garage · ${g.street || g.area}`, sub: this.stocked(g) || g.order ? `${this.carIn(g).name} inside` : 'Empty for now' }));
   }
-  // ---------------------------------------------------------------- the GarageKey app (phone.js)
-  buy() {
-    const G = this.G, me = this.me;
-    if (this.owned) return 'owned';
-    const c = cash(me), b = me.bank || 0;
-    if (c + b < APP_PRICE) return 'cash';
-    const fromCash = Math.min(c, APP_PRICE);
-    me.cash = Math.round((c - fromCash) * 100) / 100; me.bank = Math.round((b - (APP_PRICE - fromCash)) * 100) / 100;
-    me.garageKey = true; G.save?.now?.(); G.haptics?.tick?.();
-    G.hud.banner('GarageKey unlocked: it opens any garage door you stand at', 'mission', 4);
-    return 'ok';
-  }
+  // ---------------------------------------------------------------- the Garages app (phone.js): the fobs you've got
   phoneAct(arg) {
     const G = this.G, me = this.me;
-    if (arg === 'buy') { const r = this.buy(); this.note = r === 'cash' ? `Not enough money: it's ${money(APP_PRICE)}` : null; return; }
     if (arg === 'open' || arg === 'shut') {
       const car = G.brothers.vehicleOf(me), x = car ? car.x : me.x, z = car ? car.z : me.z, n = this.nearest(x, z);
       if (!n || n.d > OPEN_R + (car ? 8 : 0) || !n.g.built) { this.note = 'No garage door in range. Stand at one.'; return; }
+      if (arg === 'open' && !this.access(n.g)) { this.note = 'You’ve no fob for that door.'; return; }
       this.open(n.g, arg === 'open'); this.note = null; return;
     }
     if (arg?.startsWith('route:')) {
@@ -366,22 +398,15 @@ export class HouseGarages {
   }
   phone() {
     const G = this.G, me = this.me, note = this.note; this.note = null;
-    if (!this.owned) return `<div class="phApp-head garagekey"><b>GarageKey</b><span>Universal garage door remote</span></div>
-      <div class="phQuote"><strong>Every garage door. One button.</strong>
-      <p class="phLine">GarageKey listens to a garage door's remote and clones it: stand at any up-and-over door and press Open. It also shows you every garage round the county with something worth having in it.</p>
-      <div class="phFacts"><span>One-off ${money(APP_PRICE)}</span><span>Cash or bank</span></div>
-      ${note ? `<p class="phNote warn">${esc(note)}</p>` : ''}
-      <button class="phGo" data-act="garagekey" data-arg="buy">Unlock · ${money(APP_PRICE)}</button>
-      <p class="phNote">You'll have ${money(cash(me))} cash${me.bank ? ' and ' + money(me.bank) + ' in the bank' : ''}.</p></div>`;
-    const car = G.brothers.vehicleOf(me), x = car ? car.x : me.x, z = car ? car.z : me.z, n = this.nearest(x, z), inRange = n && n.g.built && n.d <= OPEN_R + (car ? 8 : 0);
-    const rows = this.list.map(g => ({ g, d: Math.hypot(g.doorX - x, g.doorZ - z) })).sort((a, b) => a.d - b.d);
-    return `<div class="phApp-head garagekey"><b>GarageKey</b><span>${inRange ? 'Door in range' : 'No door in range'}</span></div>
+    const car = G.brothers.vehicleOf(me), x = car ? car.x : me.x, z = car ? car.z : me.z, n = this.nearest(x, z), inRange = n && n.g.built && n.d <= OPEN_R + (car ? 8 : 0) && this.access(n.g);
+    const rows = this.list.filter(g => this.known(g) || this.onJob(g)).map(g => ({ g, d: Math.hypot(g.doorX - x, g.doorZ - z) })).sort((a, b) => a.d - b.d);
+    return `<div class="phApp-head garagekey"><b>Garages</b><span>${rows.length} fob${rows.length === 1 ? '' : 's'}${inRange ? ' · door in range' : ''}</span></div>
       <div class="phQuote">${inRange ? `<small>Nearest door</small><strong>${esc(n.g.street || n.g.area)}</strong><div class="phFacts"><span>${Math.round(n.d)} m</span><span>${n.g.door > 0.5 ? 'Open' : 'Shut'}</span></div>
         <div class="phSeg"><button data-act="garagekey" data-arg="open" class="${n.g.want ? 'on' : ''}">Open</button><button data-act="garagekey" data-arg="shut" class="${n.g.want ? '' : 'on'}">Close</button></div>`
-        : '<p class="phLine">Walk or drive up to a garage door and press Open.</p>'}
+        : `<p class="phLine">${rows.length ? 'Walk or drive up to one of these doors and press Open.' : 'No fobs yet. Do a job for Mick and you keep the fob for that garage. Find one yourself and you can always force the door.'}</p>`}
       ${note ? `<p class="phNote warn">${esc(note)}</p>` : ''}</div>
-      <h4 class="phH">Garages</h4><div class="phList">${rows.map(({ g, d }) => { const c = this.stocked(g) || g.order ? this.carIn(g) : null;
-        return `<button class="phRow" data-act="garagekey" data-arg="route:${g.id}"><span>${esc(g.street || g.area)}<small>${esc(g.area)} · ${distanceLabel(d)} · ${c ? esc(c.name) : 'empty for now'}</small></span><em>${NAV_PIN}</em></button>`; }).join('')}</div>`;
+      ${rows.length ? `<h4 class="phH">Your fobs</h4><div class="phList">${rows.map(({ g, d }) => { const c = this.stocked(g) || g.order ? this.carIn(g) : null;
+        return `<button class="phRow" data-act="garagekey" data-arg="route:${g.id}"><span>${esc(g.street || g.area)}<small>${esc(g.area)} · ${distanceLabel(d)} · ${c ? esc(c.name) : 'empty for now'}${this.onJob(g) && !this.known(g) ? ' · Mick’s job' : ''}</small></span><em>${NAV_PIN}</em></button>`; }).join('')}</div>` : ''}`;
   }
 }
 const NAV_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 4L3 11l7 2.5L12.5 21z"/></svg>';

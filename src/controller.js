@@ -119,6 +119,8 @@ export class Controller {
     if (!bike) { I.look.dx += look(2) * dt * 260 * boost * A.padH; I.look.dy += look(3) * dt * 200 * A.padV * (A.invert ? -1 : 1); }
     // (v1.7.5) the phone ringing (episodes.js): Triangle answers, Circle declines (in a car too)
     if (G.episodes?.st === 'ring' && (tap(TRI) || tap(O))) { if (tap(TRI)) G.episodes.answer(); else G.episodes.decline(); this.previous = buttons; return; }
+    // (v1.7.15) someone else ringing (calls.js): the same; and at the end of a job offer, Triangle yes, Circle no
+    { const c = G.calls?.cur; if (c && (c.st === 'ring' || c.st === 'pick') && (tap(TRI) || tap(O))) { if (c.st === 'ring') { if (tap(TRI)) G.calls.answer(); else G.calls.decline(); } else G.calls.picked(tap(TRI) ? 0 : c.choices.length - 1); this.previous = buttons; return; } }
     // (Triangle at a customs garage, stopped in your car: drive in, garage.js)
     if (tap(TRI) && car && G.garage?.at && !G.garage.open) { G.garage.enter(); this.previous = buttons; return; }
     if (tap(TRI)) {
