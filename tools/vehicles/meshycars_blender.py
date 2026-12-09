@@ -59,6 +59,12 @@ SERVICES = [
 ]
 
 
+# (v1.7.16) the project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb, 675,000 triangles): open wheels,
+# no windows (no glass), its teal and orange livery kept as it is. Only on the circuit (circuit.js) and in the garage
+# you buy it from. Baked into www/vehicles/f1car.* (tools/vehicles/bake-f1.sh)
+F1 = [dict(name='f1', length=5.2, tris=36000, far=4000, paint='none')]
+
+
 def load(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=path)
@@ -208,7 +214,7 @@ def classify(cfg, P, UVs, base, mr, lo_ground, Lh, halfW, Hm):
         tail[cand[np.array([k in twin for k in q(cand, 1)], bool)]] = True
     K[nose | tail] = 2
     kind = cfg['paint']
-    glass, M = glass_of(cfg, P, UVs, base, mr, fn, Hm)
+    glass, M = glass_of(cfg, P, UVs, base, mr, fn, Hm) if cfg.get('glass') else (np.zeros(len(c), bool), np.zeros(base.shape[:2], bool))
     if kind == 'blue':
         paint = (sat > 0.2) & (col[:, 2] > col[:, 0] + 0.1) & (col[:, 2] > col[:, 1] + 0.04) & (metal < 0.5)
     elif kind == 'black':
@@ -433,4 +439,4 @@ def main(src, work, cars=None):
 
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:]
-    main(a[0], a[1], SERVICES if len(a) > 2 and a[2] == 'services' else None)
+    main(a[0], a[1], {'services': SERVICES, 'f1': F1}.get(a[2]) if len(a) > 2 else None)

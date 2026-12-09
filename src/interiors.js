@@ -218,6 +218,7 @@ export class Interiors {
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.prison) { const pr = this.G.prison?.prompt(IN, me); if (pr) this.prompt = pr; }   // (v0.95: HMP Shinfield, prison.js)
+        else if (IN.site.brothersHome && this.G.outfits?.prompt(IN, me)) this.prompt = this.G.outfits.prompt(IN, me);   // (v1.7.16: the wardrobe, outfits.js)
         else if (breakable(IN.site) && this.G.breakIns?.prompt(IN, me)) this.prompt = this.G.breakIns.prompt(IN, me);   // (v1.7.8: the back door, searching the place: breakIns.js)
         else if (IN.site.grow && this.G.grow?.prompt(IN, me)) this.prompt = this.G.grow.prompt(IN, me);   // (v1.6.6: cut, bag up: growHouses.js)
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
@@ -467,7 +468,7 @@ export class Interiors {
     if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.G.episodes?.act?.(p) || this.G.calls?.act?.(p) || this.G.estate?.act?.(p) || this.G.breakIns?.act?.(p) || this.G.grow?.act?.(p) || this.G.trevor?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
+    if (this.G.episodes?.act?.(p) || this.G.calls?.act?.(p) || this.G.estate?.act?.(p) || this.G.breakIns?.act?.(p) || this.G.grow?.act?.(p) || this.G.trevor?.act?.(p) || this.G.outfits?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

@@ -293,12 +293,12 @@ export class Estate {
     T.ground = function (x, z, curY = null) {
       if (ours(x, z)) { const s = self.surface(x - OX, z - OZ, curY == null ? null : curY - self.Y0); if (s !== undefined) return self.Y0 + s; }
       const g = g0(x, z, curY);
-      return self.lane?.on(x, z, 0.3) && g != null ? g + 0.1 : g;   // (v1.7.3) the lane out to Charvil Lane
+      return self.lane?.surface(x, z, g) ?? g;   // (v1.7.3) the lane out to Charvil Lane (v1.7.16: on its own smooth profile)
     };
     if (v0) T.vehicleGround = function (x, z, ref) {
       if (ours(x, z)) { const s = self.surface(x - OX, z - OZ, ref == null ? null : ref - self.Y0); if (s !== undefined) return self.Y0 + s; }
       const g = v0(x, z, ref);
-      return self.lane?.on(x, z, 0.3) && g != null ? g + 0.1 : g;
+      return self.lane?.surface(x, z, g) ?? g;
     };
     // the drive, the forecourt, the ramp and the garage are paved (a car's grip): the rest's lawn
     T.landcover = function (x, z) {

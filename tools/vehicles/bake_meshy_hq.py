@@ -26,6 +26,12 @@ if len(sys.argv) > 3 and sys.argv[3] == 'services':
     NAMES = ['police', 'policevan', 'ambulance']
     CLS = {'police': 'suv', 'policevan': 'van', 'ambulance': 'van'}
     SOURCE = "The project owner's Meshy AI models (source-assets/incoming/meshy-ai): a police SUV, a police van and a box ambulance, in their own liveries"
+# (v1.7.16) the F1 car: python3 bake_meshy_hq.py <work> <out> f1
+if len(sys.argv) > 3 and sys.argv[3] == 'f1':
+    SET = 'f1car'
+    NAMES = ['f1']
+    CLS = {'f1': 'coupe'}
+    SOURCE = "The project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb), in its own livery"
 
 
 def merge(P, N, UV, T):

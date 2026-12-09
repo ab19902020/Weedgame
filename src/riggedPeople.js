@@ -626,6 +626,7 @@ export class RiggedPeople {
       }
       if ((a.mouth || slot.lips?.s > 0.004) && lipSync(slot, a)) slot.extra = true;   // (v1.7.6: talking)
       if (slot.helmet && slot.head) helmetPlace(slot, a);
+      if (R.hero) this.outfits?.apply(slot);   // (v1.7.16: the bomber jacket, outfits.js, on his pose)
     }
     for (const [id,slot] of this.active) if (!visible.has(id)) this.remove(id,slot);
     return visible;

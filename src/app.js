@@ -121,6 +121,7 @@ import { Secrets } from './secrets.js';
 import { Calls } from './calls.js';
 import { Mick } from './mick.js';
 import { Trevor } from './trevor.js';
+import { Outfits } from './outfits.js';
 import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -396,6 +397,7 @@ G.heli = new Heli(G, 'police');         // (v1.5.3) police air support at five s
 G.airAmb = new Heli(G, 'ambulance');   // (v1.6.8) the yellow air ambulance: out to scenes with more than one dead, lands near them
 G.special = new SpecialAbility();         // Dead Eye (RDR2) & Focus Drive (GTA V) slow-mo special abilities
 G.gore = new Gore(G);                     // blood: spray, spatter, wounds, pools (gore.js)
+G.outfits = new Outfits(G); G.people.rigs.outfits = G.outfits;   // (v1.7.16: the wardrobe: track jacket or bomber)
 G.people.rigs.onHero = (slot, a, dt) => { const r = G.combat.pose(slot, a, dt); G.grow?.rig(slot, a); if (G.fishing?.active) G.fishing.poseArms(slot, a, slot.arms); G.episodes?.poseArms?.(slot, a, slot.arms, dt); if (G.parachute?.state || G.parachute?.drop) G.parachute.rig(slot, a, slot.arms); return r; };
 // Cal's own car is a Range Rover (very old saves had a hatch under this id). A save from the two-brother game keeps
 // Leon's white one and his road bike, now Cal's too

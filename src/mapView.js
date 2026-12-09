@@ -197,6 +197,9 @@ class Roads {
   }
 }
 
+// a laid road's line as a path, made once (G.mapLines: { pts: [[x, z], ...], kind })
+const mapLinePath = L => L.path || (L.path = (() => { const p = new Path2D(); L.pts.forEach(([x, z], i) => i ? p.lineTo(x, z) : p.moveTo(x, z)); return p; })());
+
 // ---------------------------------------------------------------- the renderer
 export class MapView {
   constructor(G) {
@@ -306,6 +309,8 @@ export class MapView {
         c.globalAlpha = near && 'VSU'.includes(k) ? 0.75 : 1; c.stroke(paths[k]); c.globalAlpha = 1;
       }
       this._labelEdges = E;
+      // (v1.7.16) roads the game lays itself, not in the network (Sonning House's lane, the circuit's access road)
+      for (const L of G.mapLines || []) { const k = ROAD[L.kind] ? L.kind : 'C'; if (s < ROAD[k].minS) continue; const p = mapLinePath(L); c.strokeStyle = ROAD[k].cas; c.lineWidth = lw(k) + 1.8 / s; c.stroke(p); c.strokeStyle = ROAD[k].fill; c.lineWidth = lw(k); c.stroke(p); }
     }
     // 3. buildings close in: footprints with a soft shadow
     if (near) for (const t of tiles) {
@@ -605,6 +610,7 @@ export class MapView {
     for (const kd of ORDER) if (by[kd]) { const p = paths[kd] = new Path2D(); for (const e of by[kd]) R.trace(p, e); }
     for (const kd of ORDER) if (paths[kd]) { c.strokeStyle = MI.casing; c.lineWidth = w(kd) + 2.2 / scale; c.stroke(paths[kd]); }
     for (const kd of ORDER) if (paths[kd]) { c.strokeStyle = ROAD[kd].mini; c.lineWidth = w(kd); c.stroke(paths[kd]); }
+    for (const L of G.mapLines || []) { const kd = ROAD[L.kind] ? L.kind : 'C', p = mapLinePath(L); c.strokeStyle = MI.casing; c.lineWidth = w(kd) + 2.2 / scale; c.stroke(p); c.strokeStyle = ROAD[kd].mini; c.lineWidth = w(kd); c.stroke(p); }
   }
 }
 
