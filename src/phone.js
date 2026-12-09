@@ -125,9 +125,9 @@ export class Phone {
       // (v1.4.3) what's left on the streets in a race: traffic and people, off or light (racing.js raceOptions)
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
-      case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;
-      case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;
-      case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: Dex's orders: carOrders.js)   // (v1.7.14: the GarageKey app: houseGarages.js)   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
+      case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
+      case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: the GarageKey app: houseGarages.js)
+      case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: Dex's orders: carOrders.js)
       case 'deposit': {
         const me = G.brothers.me, amt = Math.min(Math.max(0, +arg || 0), Math.floor(cash(me)));
         if (amt > 0 && !(G.wanted?.level > 0) && !G.heist?.active) { me.cash = Math.round((cash(me) - amt) * 100) / 100; me.bank = Math.round(((me.bank || 0) + amt) * 100) / 100; G.save?.now?.(); G.haptics?.tick?.(); this.note = `Paid in ${money(amt)}`; return this.render(true); }
@@ -210,9 +210,10 @@ export class Phone {
       ${(G.droneRace?.courses() || []).map(c => { const b = (me.droneRaces || {})[c.id]?.best; return `<div class="phRace"><b>${esc(c.name)}</b><span>${c.kind === 'circuit' ? c.laps + ' laps' : 'Sprint to ' + esc(c.to || '')}${b ? ' · best ' + Math.floor(b / 60) + ':' + String((b % 60).toFixed(1)).padStart(4, '0') : ''}</span><button class="phGo make" data-act="droneRace" data-arg="${c.id}" ${why && why !== 'Already flying' ? 'disabled' : ''}>Race</button></div>`; }).join('')}
       <p class="phNote">Left thumb: climb and turn. Right thumb: fly. Pad: left stick climb / turn, right stick fly, Cross take off / land, Square camera, Circle home, L1 / R1 mode.</p></div>`;
   }
-  // (v1.6.8) Sonning House (sonning.js): the gate and the garage door from here, or buying it
+  // (v1.7.14) Dex's orders (carOrders.js) and the GarageKey app (houseGarages.js)
   s_orders() { return this.G.carOrders?.phone() ?? '<div class="phApp-head orders"><b>Orders</b><span>Not available</span></div>'; }
   s_garagekey() { return this.G.houseGarages?.phone() ?? '<div class="phApp-head garagekey"><b>GarageKey</b><span>Not available</span></div>'; }
+  // (v1.6.8) Sonning House (sonning.js): the gate and the garage door from here, or buying it
   s_estate() { return this.G.estate?.ready ? this.G.estate.phone() : '<div class="phApp-head estate"><b>Sonning House</b><span>Loading…</span></div>'; }
   s_tech() {
     const G = this.G, t = G.techShop?.nearest?.();
