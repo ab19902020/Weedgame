@@ -90,6 +90,7 @@ export class Brothers {
       else if (!veh && G.boat?.use()) { /* took the helm of a boat, or left it */ }
       else if (!veh && G.boards?.use()) { /* took, rode, stepped off or put down a board */ }
       else if (!veh && G.wanted?.canGiveUp() && !this.nearestVehicle()) G.wanted.giveUp();
+      else if (!veh && G.houseGarages?.use()) { /* (v1.7.14) a garage door: GarageKey opens it (houseGarages.js) */ }
       else if (!veh && G.dealers?.use()) { /* (v1.3.4) a car for sale on a dealer's forecourt: its listing (dealers.js) */ }
       else if(!G.interiors?.use())this.toggleVehicle();
     }
@@ -312,6 +313,7 @@ export class Brothers {
     // hedges, fences and garden walls are breakables now (a car can go through them; people can't)
     if (G.breakables) [x, z] = G.breakables.pushOut(x, z, r, y ?? 0);
     if (G.estate) [x, z] = G.estate.pushOut(x, z, r, y);   // (v1.6.8: Sonning House's fence, gate, walls and garage: sonning.js)
+    if (G.houseGarages) [x, z] = G.houseGarages.pushOut(x, z, r, y);   // (v1.7.14: the garages on the side of houses)
     return [x, z];
   }
   drive(dt, input, v) {
@@ -642,6 +644,7 @@ export class Brothers {
     const door = this.G.interiors?.prompt; if (door && door.act === 'enter') bd = Math.min(bd, door.d + 0.5);
     for (const v of this.G.traffic.list) {
       if (!v.parked || v.hidden || v.occupied || (v.forSale && !this.G.dealers?.raided?.(v))) continue;   // (v1.3.4: a dealer's car isn't yours till it's paid for; v1.7.1: unless the place has been broken into)
+      if (this.G.houseGarages?.locked(v)) continue;   // (v1.7.14: nor one behind a shut garage door)
       // a brother's own car wins when it is within reach
       const d = Math.hypot(v.x - me.x, v.z - me.z) - v.def.W / 2 - (v.owner === me.short ? 3 : 0);
       if (d < bd) { bd = d; best = v; }

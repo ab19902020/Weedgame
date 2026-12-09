@@ -12,7 +12,8 @@
 // Seen and searching: while a car crew or an officer can see you (a clear line, within about 110 m from a car and
 // 75 m on foot), they know where you are and come for you. Out of sight for a few seconds, the stars flash and they
 // search round where you were last seen (the circle on the minimap). Get outside the circle and stay unseen for a
-// while, and they lose you. Indoors you're out of sight.
+// while, and they lose you. Indoors you're out of sight. (v1.7.14) So you are, nearly, shut in a garage, down a
+// narrow alley or sat still among the cars in a car park: they only see you up close there, and lose you sooner.
 //
 // The cars work as a team, the way British traffic units run a pursuit (plan(), TPAC: tactical pursuit and
 // containment). Far off they come by the roads on blue lights, heading for where you're going rather than where you
@@ -23,7 +24,8 @@
 // and the others come up alongside, until you're boxed in and stop and the crews get out. Tactical contact (the
 // PIT: alongside your back wheel, then turning in) only from three stars, ramming only from four. From two stars a
 // crew lays a stinger (spike strip) ahead: it lies at the kerb by their car and is pulled across as you come, and
-// back once you're past; from four, roadblocks of two cars across the road.
+// back once you're past; from three, a roadblock (one car slewed across, a line of cones), from four two cars across
+// the road, from five a van behind them too (v1.7.14).
 //
 // On foot: the officers get out and come for you with Tasers (you drop for a few seconds and they cuff you). At five
 // stars it's armed response officers (dark kit, caps), who stand and shoot: at you, or at your car and through the
@@ -32,12 +34,25 @@
 // Your health (the bar by the minimap) comes back slowly once they stop hitting you; at nothing you're WASTED and
 // wake at the hospital (v1.7.8: without whatever you were carrying, and half the cash on you: bank it).
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { People } from './characters.js';
 import { cash } from './food.js';
 import { deathLoss } from './breakInData.js';
 import { TaserFx } from './taser.js';
 // a car on fire or burnt out: nobody drives it again (vehicleFire.js)
 const wrecked = v => !!(v && !v.player && (v.burning || v.burnt || v.fire?.exploded));
+// (v1.7.14) the stinger: a black hinged strip with rows of steel spikes along it (one shared mesh; it's scaled along
+// its length as it's pulled out across the road)
+let STINGER = null;
+function stingerMesh() {
+  if (!STINGER) {
+    const parts = [new THREE.BoxGeometry(0.34, 0.05, 6.8).translate(0, 0.025, 0)];
+    for (let i = 0; i < 34; i++) for (const sx of [-0.09, 0.09]) parts.push(new THREE.ConeGeometry(0.018, 0.07, 5).translate(sx, 0.085, -3.3 + i * 0.2));
+    for (let i = 0; i < 17; i++) parts.push(new THREE.BoxGeometry(0.36, 0.055, 0.03).translate(0, 0.028, -3.2 + i * 0.4));   // (the hinges)
+    STINGER = { geo: mergeGeometries(parts.map(g => g.toNonIndexed())), mat: new THREE.MeshStandardNodeMaterial({ color: 0x23262a, roughness: 0.45, metalness: 0.6 }) };
+  }
+  const m = new THREE.Mesh(STINGER.geo, STINGER.mat); m.castShadow = true; return m;
+}
 
 export const STATIONS = [['Reading police station', -7804, -2221], ['Loddon Valley police station', -4205, 932], ['Wokingham police station', 2183, 2325], ['Bracknell police station', 8301, 1991]];
 const HOSPITALS = [['the Royal Berkshire Hospital', -6540, -1816], ['Wokingham Hospital', 1410, 2771]];
@@ -194,7 +209,9 @@ export class Wanted {
     this.effects(dt);
     if (!this.level) { this.sync(); return; }
     // who can see you (every quarter of a second: the lines of sight are marched through the town)
-    if ((this.seeT -= dt) <= 0) { this.seeT = 0.25; this.seen = !me.inside && this.seesPlayer(me, car); }
+    // (v1.7.14) hiding: shut in a garage, tucked down a narrow alley, or sat still among the cars in a car park, they
+    // only see you up close, and lose you faster once you're out of sight (hidingSpot())
+    if ((this.seeT -= dt) <= 0) { this.seeT = 0.25; this.hid = this.hidingSpot(me, car); this.seen = !me.inside && this.seesPlayer(me, car, this.hid ? 14 : 0); if (this.hid !== this._hidShown) { this._hidShown = this.hid; if (this.hid && this.phase === 'search') this.G.hud.toast(`Hiding ${this.hid}: stay put and they'll lose you`, 2.6); } }
     if (this.seen) this.spotted(me);
     else {
       this.unseen += dt;
@@ -203,7 +220,8 @@ export class Wanted {
     if (this.phase === 'search') {
       this.searchT += dt;
       const out = Math.hypot(me.x - this.last.x, me.z - this.last.z) > this.searchR();
-      this.evade = out || me.inside ? this.evade + dt : Math.max(0, this.evade - dt * 0.5);
+      this.evade = out || me.inside ? this.evade + dt : this.hid ? this.evade + dt * 0.8 : Math.max(0, this.evade - dt * 0.5);
+      if (this.hid && (out || me.inside)) this.evade += dt * 0.6;   // (hidden and away: quicker still)
       if (this.evade > 6 + this.level * 3 || this.searchT > 100 + this.level * 25) { this.clear(this.searchT > 100 + this.level * 25 ? 'The police called off the search.' : 'You lost the police.'); return; }
     }
     if (!this.hold || this.hold.kind === 'stun' || this.hold.kind === 'surrender') {
@@ -239,19 +257,38 @@ export class Wanted {
     for (const o of G.police.officers.concat(this.foot)) { if (o.dead || o.gone) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < SEE_FOOT && this.los(o.x, o.y + 1.6, o.z, x, y, z)) return o; }
     return null;
   }
-  seesPlayer(me, car) {
-    const y = car ? car.y + 1.1 : me.y + 1.5, x = car ? car.x : me.x, z = car ? car.z : me.z;
-    for (const v of this.units) { if (v.dead) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < 18 || d < SEE_CAR && this.los(v.x, v.y + 1.4, v.z, x, y, z)) return true; }
-    for (const o of this.foot) { if (o.dead || o.gone) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < 8 || d < SEE_FOOT && this.los(o.x, o.y + 1.6, o.z, x, y, z)) return true;
+  // (hide: when hiding, how near they have to be to see you; 0 not hiding)
+  seesPlayer(me, car, hide = 0) {
+    const y = car ? car.y + 1.1 : me.y + 1.5, x = car ? car.x : me.x, z = car ? car.z : me.z, seeCar = hide || SEE_CAR, seeFoot = hide ? hide * 0.8 : SEE_FOOT;
+    for (const v of this.units) { if (v.dead) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < Math.min(18, seeCar) || d < seeCar && this.los(v.x, v.y + 1.4, v.z, x, y, z)) return true; }
+    for (const o of this.foot) { if (o.dead || o.gone) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < 8 || d < seeFoot && this.los(o.x, o.y + 1.6, o.z, x, y, z)) return true;
       // (v1.3.7) up on a roof out of their sight, but they saw him go up and they're on their way up after him (the
       // ladder, the wall: footChase.js): they know where he is. A roof they can't get up to, they lose him
       const how = o.law?.route?.how; if (!car && (how === 'ladder' || how === 'wall' || o.pk?.s) && d < 35) return true; }
-    // (v1.5.3) the helicopter overhead (heli.js), from three stars
-    if (this.G.heli?.sees(x, y, z)) return true;
+    // (v1.5.3) the helicopter overhead (heli.js), from three stars (not into a garage, nor down an alley)
+    if (this.G.heli?.sees(x, y, z) && !(hide && this.hid !== 'in a car park')) return true;
+    if (hide) return false;
     // any other patrol that sees you joins in
     const w = this.policeSee(x, y, z);
     if (w && w.def && w.status === 'patrol') this.recruit(w);
     return !!w;
+  }
+  // (v1.7.14) somewhere to hide, or null: a garage with its door down (houseGarages.js), a narrow alley between
+  // buildings (on foot, or in something small), or a car park, stopped among the parked cars
+  hidingSpot(me, car) {
+    const G = this.G, T = G.tiles, x = car ? car.x : me.x, z = car ? car.z : me.z, sp = car ? Math.abs(car.sp || 0) : (G.brothers.speedNow || 0);
+    if (G.houseGarages?.hiding(x, z)) return 'in a garage';
+    if (!T?.landcover) return null;
+    const lc = T.landcover(x, z);
+    if (lc === 3) return null;
+    // an alley: buildings close on both sides, across one way or the other
+    if (!car || car.def.W < 1.9) for (const [ax, az] of [[1, 0], [0, 1], [0.707, 0.707], [0.707, -0.707]]) {
+      let l = 0, r = 0;
+      for (const k of [2.5, 4, 5.5]) { if (!l && T.landcover(x + ax * k, z + az * k) === 3) l = k; if (!r && T.landcover(x - ax * k, z - az * k) === 3) r = k; }
+      if (l && r && l + r <= 9) return 'down an alley';
+    }
+    if (lc === 8 && sp < 1.2) return 'in a car park';
+    return null;
   }
   // ---------------------------------------------------------------- the cars
   targetOf(me, car) {
@@ -781,14 +818,25 @@ export class Wanted {
     if (this.cam?.visible(x, y + 1, z, 4) && Math.hypot(x - G.camera.position.x, z - G.camera.position.z) < 120) return;
     const B = this.block = { x, y, z, angle, t: 0, cars: [], kerb: 1, out: 0 };
     // the stinger, laid from the nearside kerb by the crew of a car pulled up just beyond it
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 6.8), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 }));
+    const strip = stingerMesh();
     strip.position.set(x, y + 0.05, z); strip.rotation.y = -angle; G.scene.add(strip); B.strip = strip;
     if (this.level < 4) {
       const w = (net.width[h >> 1] || 7) / 2, kx = -Math.sin(angle) * B.kerb, kz = Math.cos(angle) * B.kerb;
       const v = G.traffic.add({ id: 'stinger-' + Math.round(this.t * 10), kind: 'police', model: 'police', paint: 0xf2f2f2, x: x + Math.cos(angle) * 14 + kx * (w + 1.2), y, z: z + Math.sin(angle) * 14 + kz * (w + 1.2), heading: angle, parked: true, persistent: true });
       if (v) { v.lightsOnly = true; v.status = 'roadblock'; v.law = { job: 'block', mode: 'stop', out: [], crew: 1, fixed: true }; G.police.units.push(v); B.cars.push(v); this.deploy(v); v.law.mode = 'stop'; }
     }
-    // four stars: two cars across the road beyond it, crews out and aiming
+    // (v1.7.14) three stars: one car slewed across the far half of the road beyond it, a line of cones across the rest
+    if (this.level === 3) {
+      const w = (net.width[h >> 1] || 7) / 2, kx = -Math.sin(angle), kz = Math.cos(angle);
+      const v = G.traffic.add({ id: 'roadblock-' + Math.round(this.t * 10) + 'c', kind: 'police', model: 'police', paint: 0xf2f2f2, x: x + Math.cos(angle) * 11 - kx * w * 0.45, y, z: z + Math.sin(angle) * 11 - kz * w * 0.45, heading: angle + Math.PI / 2 - 0.35, parked: true, persistent: true });
+      if (v) { v.lightsOnly = true; v.status = 'roadblock'; v.law = { job: 'block', mode: 'stop', out: [], crew: 2 }; G.police.units.push(v); B.cars.push(v); this.deploy(v); v.law.mode = 'stop'; v.law.fixed = true; }
+    }
+    if (this.level >= 3) G.cones?.line('roadblock', x + Math.cos(angle) * 6, y, z + Math.sin(angle) * 6, angle, 7, (net.width[h >> 1] || 7) + 1);
+    // four stars: two cars across the road beyond it, crews out and aiming (five: a van behind them as well)
+    if (this.level >= 5) {
+      const v = G.traffic.add({ id: 'roadblock-' + Math.round(this.t * 10) + 'v', kind: 'police', model: 'policevan', paint: 0xf2f2f2, x: x + Math.cos(angle) * 17, y, z: z + Math.sin(angle) * 17, heading: angle + Math.PI / 2, parked: true, persistent: true });
+      if (v) { v.lightsOnly = true; v.status = 'roadblock'; v.law = { job: 'block', mode: 'stop', out: [], crew: 2 }; G.police.units.push(v); B.cars.push(v); this.deploy(v); v.law.mode = 'stop'; v.law.fixed = true; }
+    }
     if (this.level >= 4) for (const s of [-1, 1]) {
       const cx = x + Math.cos(angle) * 9 - Math.sin(angle) * s * 2.6, cz = z + Math.sin(angle) * 9 + Math.cos(angle) * s * 2.6;
       const v = G.traffic.add({ id: 'roadblock-' + Math.round(this.t * 10) + (s > 0 ? 'a' : 'b'), kind: 'police', model: s > 0 ? 'policevan' : 'police', paint: 0xf2f2f2, x: cx, y, z: cz, heading: angle + Math.PI / 2 + s * 0.25, parked: true, persistent: true });
@@ -800,7 +848,8 @@ export class Wanted {
   edgeDir(h) { const net = this.G.net, p = [0, 0, 0, 0, 0]; net.at(h, Math.min(5, net.len[h >> 1] / 2), p); return Math.atan2(p[4], p[3]); }
   clearBlock() {
     const B = this.block; if (!B) return;
-    if (B.strip) { B.strip.removeFromParent(); B.strip.geometry.dispose(); B.strip.material.dispose(); }
+    if (B.strip) B.strip.removeFromParent();
+    this.G.cones?.clear('roadblock');
     for (const v of B.cars) { for (const o of v.law?.out || []) o.gone = true; this.G.traffic.retire(v); const i = this.G.police.units.indexOf(v); if (i >= 0) this.G.police.units.splice(i, 1); }
     this.block = null;
   }

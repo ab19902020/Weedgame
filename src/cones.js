@@ -55,6 +55,15 @@ export class Cones {
     }
     this.sets.set(key, list);
   }
+  // (v1.7.14) a line of n cones across the road at (x, z), square to direction `angle`, over width w (a roadblock)
+  line(key, x, y, z, angle, n = 6, w = 7) {
+    const G = this.G, rx = -Math.sin(angle), rz = Math.cos(angle), list = [];
+    for (let k = 0; k < n; k++) {
+      const lat = (k / Math.max(1, n - 1) - 0.5) * w, cx = x + rx * lat, cz = z + rz * lat, cy = G.tiles.ground(cx, cz, y + 1) ?? y;
+      list.push({ x: cx, y: cy, z: cz, h: k * 1.7, vx: 0, vy: 0, vz: 0, spin: 0, tilt: 0, roll: 0, flying: false });
+    }
+    this.sets.set(key, list);
+  }
   clear(key) { this.sets.delete(key); }
   update(dt) {
     if (!this.mesh) return;

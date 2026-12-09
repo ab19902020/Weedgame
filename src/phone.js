@@ -24,6 +24,8 @@ const ICONS = {
   messages: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   call: '<svg viewBox="0 0 24 24"><path d="M6.6 3.5l2.6 3.1-1.6 2.3a11 11 0 006 6l2.3-1.6 3.1 2.6-1.4 3a3 3 0 01-3 1.4C9.4 19.5 4.5 14.6 3.7 9.4a3 3 0 011.4-3z"/></svg>',
   estate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 11l9-6 9 6"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M2 20h20"/></svg>',
+  orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 15l1.6-5A2 2 0 017.5 8.6h9a2 2 0 011.9 1.4L20 15v4h-2.4v-2H6.4v2H4z"/><path d="M9 4.5h6M12 2.5v4"/></svg>',
+  garagekey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 10l9-6 9 6v10H3z"/><path d="M6.5 20v-7h11v7M6.5 15.5h11M6.5 18h11"/></svg>',
   tech: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9h16l-1.2 10.2a1.5 1.5 0 01-1.5 1.3H6.7a1.5 1.5 0 01-1.5-1.3z"/><path d="M8.5 9V7a3.5 3.5 0 017 0v2"/><path d="M10 14l2 2 3-4"/></svg>',
 };
 // the phone itself: Cal carries an Honor Magic7 Pro (flagship, MagicOS)
@@ -123,7 +125,9 @@ export class Phone {
       // (v1.4.3) what's left on the streets in a race: traffic and people, off or light (racing.js raceOptions)
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
-      case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
+      case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;
+      case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;
+      case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: Dex's orders: carOrders.js)   // (v1.7.14: the GarageKey app: houseGarages.js)   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
       case 'deposit': {
         const me = G.brothers.me, amt = Math.min(Math.max(0, +arg || 0), Math.floor(cash(me)));
         if (amt > 0 && !(G.wanted?.level > 0) && !G.heist?.active) { me.cash = Math.round((cash(me) - amt) * 100) / 100; me.bank = Math.round(((me.bank || 0) + amt) * 100) / 100; G.save?.now?.(); G.haptics?.tick?.(); this.note = `Paid in ${money(amt)}`; return this.render(true); }
@@ -181,6 +185,7 @@ export class Phone {
       <div class="phApps">
         ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}
         ${app('tech', 'tech', ICONS.tech, 'TechZone')}${app('angler', 'angler', ICONS.angler, 'Angler')}
+        ${app('garagekey', 'garagekey', ICONS.garagekey, 'GarageKey')}${app('orders', 'orders', ICONS.orders, 'Orders')}
         ${app('paint', 'paint', ICONS.paint, 'Respray')}${radio ? app('radio', 'radio', ICONS.radio, 'Radio') : ''}
       </div>
       <div class="phDots"><i class="on"></i><i></i></div>
@@ -206,6 +211,8 @@ export class Phone {
       <p class="phNote">Left thumb: climb and turn. Right thumb: fly. Pad: left stick climb / turn, right stick fly, Cross take off / land, Square camera, Circle home, L1 / R1 mode.</p></div>`;
   }
   // (v1.6.8) Sonning House (sonning.js): the gate and the garage door from here, or buying it
+  s_orders() { return this.G.carOrders?.phone() ?? '<div class="phApp-head orders"><b>Orders</b><span>Not available</span></div>'; }
+  s_garagekey() { return this.G.houseGarages?.phone() ?? '<div class="phApp-head garagekey"><b>GarageKey</b><span>Not available</span></div>'; }
   s_estate() { return this.G.estate?.ready ? this.G.estate.phone() : '<div class="phApp-head estate"><b>Sonning House</b><span>Loading…</span></div>'; }
   s_tech() {
     const G = this.G, t = G.techShop?.nearest?.();

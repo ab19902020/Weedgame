@@ -57,9 +57,10 @@ export class Heli {
       m.traverse(n => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = false; } });
       if (this.role === 'police') liveryHeli(m);
       this.rotor = m.getObjectByName('spin'); this.tailRotor = m.getObjectByName('tail');   // (v1.5.4: the tail rotor turns too)
-      const dot = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
+      // (v1.7.14: was `dot`, which hid TSL's dot() from the searchlight beam below: it got a sprite, not a dot product)
+      const glow = (c, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); m.add(sp); return sp; };
       // a red beacon on the tail boom, a white strobe under the belly, the lamp under the nose
-      this.lights = { beacon: dot(0xff2a10, -3.2, 2.9, 0, 1.6), strobe: dot(0xffffff, 0.6, 0.35, 0, 2.2), lamp: dot(0xfff2d0, 4.2, 0.9, 0, 1.4) };
+      this.lights = { beacon: glow(0xff2a10, -3.2, 2.9, 0, 1.6), strobe: glow(0xffffff, 0.6, 0.35, 0, 2.2), lamp: glow(0xfff2d0, 4.2, 0.9, 0, 1.4) };
       // the searchlight (police) or landing light (the air ambulance coming down): a beam (an open cone, apex at the
       // lamp, unit height, scaled to reach the ground) and its pool
       // (v1.7.11) a shaft of light rather than a solid cone: brightest along its middle and fading to nothing at its

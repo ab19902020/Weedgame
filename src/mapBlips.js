@@ -18,6 +18,7 @@ export const CATS = [
   { key: 'casino', label: 'Casino', icon: 'casino', pri: 78, minS: 0, label0: 0.03 },
   { key: 'karting', label: 'Karting', icon: 'kart', pri: 79, minS: 0, label0: 0.03 },
   { key: 'grow', label: 'Grow houses & buyers', icon: 'grow', pri: 76, minS: 0, label0: 0.03 },
+  { key: 'theft', label: 'Garages & car orders', icon: 'garage', pri: 74, minS: 0, label0: 0.04 },
   { key: 'garage', label: 'Custom garages', icon: 'garage', pri: 72, minS: 0, label0: 0.04 },
   { key: 'dealers', label: 'Car dealers', icon: 'dealer', pri: 70, minS: 0, label0: 0.04 },
   { key: 'vehicles', label: 'Cars & police', icon: 'car', pri: 68, minS: 0, label0: 0.3, live: true },
@@ -92,6 +93,8 @@ export function staticBlips(G) {
       act: { label: 'Fly race', run: () => { const why = G.drone?.canDeploy?.(); if (why && why !== 'Already flying') { G.hud.toast(why); return; } G.hud.toggleMap(false); DR.start(c.id); } } });
   }
   // (v1.3.4) the car dealers (dealers.js): prestige showrooms, approved used, back-street lots
+  for (const b of G.houseGarages?.blips?.() || []) add(b);
+  for (const b of G.carOrders?.blips?.() || []) add(b);   // (v1.7.14: the car you're after, or the lock-up it's going to)   // (v1.7.14: the house garages, once you've the GarageKey app)
   for (const d of G.dealers?.list() || []) add({ id: 'dealer' + d.id, cat: 'dealers', icon: { prestige: 'dealer', motors: 'dealer2', lot: 'dealer3' }[d.tier], x: d.x, z: d.z, name: d.name,
     sub: where(d.kind, d.street, d.area), big: d.tier === 'prestige' });
   for (const g of G.garage?.sites || []) add({ id: 'garage' + g.name, cat: 'garage', icon: 'garage', x: g.x, z: g.z, name: g.name, sub: 'Custom garage · paint, wheels, tuning', big: true });

@@ -352,6 +352,7 @@ export class CarDynamics {
     G.karting?.gather(v, r, c);                     // (karting.js: the barriers round the kart tracks)
     G.motocross?.gather(v, r, c);                   // (motocross.js: the speedway's fence, the supercross's tuff blocks)
     G.estate?.gather(v, r, c);                      // (v1.6.8: Sonning House: its fence and gate, the house, the ramp and the garage)
+    G.houseGarages?.gather(v, r, c);                // (v1.7.14: the garages on the side of houses: houseGarages.js)
     // other vehicles
     this.others = [];
     for (const o of G.traffic.list) {

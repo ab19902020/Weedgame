@@ -60,6 +60,8 @@ import { Garage } from './garage.js';
 import { Casino } from './casino.js';
 import { Estate } from './sonning.js';
 import { Dealers } from './dealers.js';
+import { HouseGarages } from './houseGarages.js';
+import { CarOrders } from './carOrders.js';
 import { MxFx } from './mxFx.js';
 import { Graffiti } from './graffiti.js';
 import { StreetRaces } from './streetRace.js';
@@ -252,6 +254,8 @@ G.atmos = new Atmos(G);
 G.skyFx = new SkyFx(G);   // lightning bolts, thunder, shooting stars
 G.fuel = new Fuel(G);             // every car's tank, the fuel gauge and the petrol stations (fuel.js)
 G.garage = new Garage(G);         // car customisation garages in every town (garage.js)
+G.houseGarages = new HouseGarages(G);   // (v1.7.14) garages on the side of houses, and the GarageKey app (houseGarages.js)
+G.carOrders = new CarOrders(G);         // (v1.7.14) Dex's orders: cars stolen to order (carOrders.js)
 G.dealers = new Dealers(G);       // (v1.3.4) the car dealerships: prestige showrooms, approved used, back-street lots (dealers.js)
 G.mxFx = new MxFx(G);             // (v1.3.5) motocross: trick and landing call-outs, the landing gauge, rumble, dust and roost (mxFx.js)
 G.graffiti = new Graffiti(G);     // street art murals on bridge walls & town-centre alleyways (graffiti.js)
@@ -608,6 +612,7 @@ function step(dt, render) {
     G.breakIns.update(dt); G.heist.update(dt);
     G.grow.update(dt); G.grow.hud();
     G.estate.update(dt);
+    G.houseGarages.update(dt); G.carOrders.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
     G.port?.update(G.camera.position);
     G.techShop.update(dt);
