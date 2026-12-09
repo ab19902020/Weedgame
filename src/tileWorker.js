@@ -15,6 +15,7 @@ import { onAirfield } from './airfieldSite.js';
 import { onKartPlot } from './kartSites.js';
 import { onDealerPlot } from './dealerSites.js';
 import { onHouseGarage } from './houseGarageSites.js';
+import { onGnome } from './secretSites.js';   // (v1.7.14: no garden shrub on a gnome: secrets.js)
 
 const TILE = 256, NT = 65, STEP = 4;
 let NET = null;
@@ -2482,7 +2483,7 @@ function build(header, A, lod) {
     }
     trL.push(tx, hAt(tx, tz), tz, tr[k + 2] + (tr[k + 3] || 0) * 10);
   }
-  for (let k = 0; k < dressTrees.length; k += 4) if(!onMotoPlot(dressTrees[k]+ox,dressTrees[k+2]+oz,1)&&!onAirfield(dressTrees[k]+ox,dressTrees[k+2]+oz,2)&&!onDealerPlot(dressTrees[k]+ox,dressTrees[k+2]+oz,1.5)&&!onHouseGarage(dressTrees[k]+ox,dressTrees[k+2]+oz,1.5))trL.push(dressTrees[k], dressTrees[k + 1], dressTrees[k + 2], dressTrees[k + 3]);
+  for (let k = 0; k < dressTrees.length; k += 4) if(!onMotoPlot(dressTrees[k]+ox,dressTrees[k+2]+oz,1)&&!onAirfield(dressTrees[k]+ox,dressTrees[k+2]+oz,2)&&!onDealerPlot(dressTrees[k]+ox,dressTrees[k+2]+oz,1.5)&&!onHouseGarage(dressTrees[k]+ox,dressTrees[k+2]+oz,1.5)&&!onGnome(dressTrees[k]+ox,dressTrees[k+2]+oz,0.6))trL.push(dressTrees[k], dressTrees[k + 1], dressTrees[k + 2], dressTrees[k + 3]);
   const trees = new Float32Array(trL);
   out.trees = trees;
   // ---------------- planting (inferred): leafy hedges, shrubs and extra trees in open green space

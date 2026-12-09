@@ -117,6 +117,7 @@ import { CashVans } from './cashVans.js';
 import { Episodes } from './episodes.js';
 import { Flyovers } from './flyovers.js';
 import { Ufo } from './ufo.js';
+import { Secrets } from './secrets.js';
 import { Heli } from './heli.js';
 import { SpecialAbility } from './specialAbility.js';
 import { TechShop } from './techShop.js';
@@ -380,6 +381,7 @@ if (!G.save.data && !location.search) G.episodes.newGame();
 G.cashVans = new CashVans(G);     // (v0.95) armoured cash vans on their rounds: chase, ram, crack the back (cashVans.js)
 G.combat = new Combat(G);                 // weapons, fists, Cal's arms (combat.js)
 G.ufo = new Ufo(G);                    // (v1.6.8) a UFO on the odd night (ufo.js)
+G.secrets = new Secrets(G);              // (v1.7.14) the secrets: gnomes, the stranger, the thing in the Thames (secrets.js)
 G.flyovers = new Flyovers(G);           // (v0.90) airliners crossing the sky now and then (flyovers.js)
 G.threats = new Threats(G);            // (v1.5.4) which way the police and the shots are coming from (threats.js)
 G.shipment = new Shipment(G);          // (v1.5.3) the 4v4 mini-game at the container port (shipment.js)
@@ -531,7 +533,7 @@ function step(dt, render) {
   { const c = G.world.cur; camInfo.night = G.U.night.value; camInfo.rain = Math.max(c.rain, c.snow || 0); camInfo.fog = c.fog || 0; camInfo.hour = G.world.hours(); }
   G.brawl.update(dt);   // (v0.91) fist fights: people who fight back, counters, throws (brawl.js); first, so a Counter takes the Use press
   if (!G._needGround && G.casino.approach()) return;
-  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.shipment?.streaks?.cam) G.shipment.streaks.control(dt); else if (G.flight.active) G.flight.fly(dt, G.flightHud.input(dt)); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (G.episodes.hold) G.episodes.holdStep(dt); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
+  if (!G._needGround) { if (G.raceBench?.driving) G.raceBench.drive(dt); else if (G.perf.fly.active) G.perf.fly.update(); else if (G.garage?.open || G.dealers?.open) { /* held in customisation bay, or looking round a car for sale */ } else if (G.shipment?.streaks?.cam) G.shipment.streaks.control(dt); else if (G.flight.active) G.flight.fly(dt, G.flightHud.input(dt)); else if (G.drone.active) { G.drone.update(dt, G.droneHud.input(dt)); G.droneRace.update(dt); } else if (G.fishing.active) G.fishing.update(dt, G.fishingHud.input(dt)); else if (G.ufo?.scene) G.ufo.sceneStep(dt); else if (G.episodes.hold) G.episodes.holdStep(dt); else if (fishUse()) { /* at a peg: Use goes fishing */ } else if (!G.transit.update(dt) && !G.taxis.ride(dt) && !G.carjack.update(dt)) { B.update(dt, G.input); if (!G.interiors.homeTV.seated) G.controller.actions(dt); else { G.controller.hitPressed = false; G.controller.hitHeld = false; } G.combat.update(dt, G.controller.hitPressed, G.controller.hitHeld); } }
   if (!G._needGround && G.combat._projAt !== G.time) G.combat.updateProjectiles(dt);   // (v1.6.0: bombs fall and stickies ride along while you fly the drone or drive)
   // the world streams around the drone while it flies (anywhere on the map), otherwise around Cal
   const F = G.drone.focus() || me;
@@ -721,7 +723,7 @@ function step(dt, render) {
   G.droneHud.update(dt); G.fishingHud.update(dt); G.flightHud.update(dt);
   G.phone.update(dt);
   G.combat?.updateAircraftCrashes(dt);
-  G.flyovers?.update(dt); G.ufo?.update(dt); G.heli?.update(dt); G.airAmb?.update(dt); G.audio?.heli?.(Math.max(G.heli?.vol || 0, G.airAmb?.vol || 0)); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
+  G.flyovers?.update(dt); G.ufo?.update(dt); G.secrets?.update(dt); G.heli?.update(dt); G.airAmb?.update(dt); G.audio?.heli?.(Math.max(G.heli?.vol || 0, G.airAmb?.vol || 0)); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
   G.audio.update(dt, G);
   G.updateLighting(); G.placeSun(me.x, me.y, me.z);
   G.U.t.value = G.time;

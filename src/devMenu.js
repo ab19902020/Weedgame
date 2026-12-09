@@ -26,6 +26,7 @@ import { CASINO } from './casino.js';
 import { ESTATE } from './sonning.js';
 import { MOORINGS, LEONIDA_AT, YACHT_AT, RIVER_MOORINGS } from './boat.js';
 import { WOOD } from './ufo.js';
+import { GNOMES, CROP, HILL, RIVER } from './secretSites.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
@@ -439,6 +440,11 @@ export class DevMenu {
     // (v1.7.14) the season: the date moved to the middle of that season's month (the clock and the weather go on from there)
     row('Season', [['Winter', 0], ['Spring', 3], ['Summer', 6], ['Autumn', 9]].map(([n, m]) => btn(() => n + (w.seasonName?.() === n.toLowerCase() ? ' ✓' : ''), () => { const d = new Date(w.s.t * 1000); d.setMonth(m, 15); const t = d.getTime() / 1000, sh = t - w.s.t; w.s.t = t; w.s.seg.start += sh; }, 'season-' + n.toLowerCase(), 'season month winter summer')));
     row('Snow lying', [btn('None', () => { w.s.snowCover = 0; }, 'snow-none', 'snow cover thaw'), btn('Dusting', () => { w.s.snowCover = 0.4; }, 'snow-dusting', 'snow cover'), btn('Deep', () => { w.s.snowCover = 1; }, 'snow-deep', 'snow cover winter')]);
+    // (v1.7.14) the secrets (secrets.js, ufo.js)
+    row('Secrets', [btn('Abduct me', () => { this.toggle(false); G.ufo?.abductMe(); }, 'abduct', 'ufo alien abduction secret easter egg'),
+      btn('Next gnome', () => { const S = G.secrets?.S; const i = (G.secrets ? GNOMES : []).findIndex((g, k) => !S.gnomes.includes('g' + k)); if (i >= 0) { this.toggle(false); const g = GNOMES[i]; G.teleport(g.x, g.z); setTimeout(() => { const me = G.brothers.me; me.x = g.x + 2.5; me.z = g.z; }, 1500); } }, 'next-gnome', 'gnome secret easter egg'),
+      btn('Stranger: next', () => { const S = G.secrets?.S; if (!S) return; if (!S.truth) G.secrets.abducted(); else { const p = S.truth === 1 ? CROP : HILL; this.toggle(false); G.teleport(p.x, p.z); } }, 'truth-next', 'stranger quest secret'),
+      btn('Old Sonny', () => { this.toggle(false); G.world.setHour(20); const n = G.net.nearest(RIVER.x, RIVER.z, 600), me = G.brothers.me; if (n && !me.vehicle) { me.x = n.x; me.z = n.z; me.y += 40; G._needGround = true; } if (G.secrets) G.secrets.sonnyT = 2; }, 'old-sonny', 'thames monster secret easter egg')]);
     row('Sky', [btn('Lightning strike', () => { w._boltT = 0; if (!w.cur.bolt) { w.force('storm'); toast('Thunderstorm coming in'); } }, 'lightning', 'thunder storm bolt'), btn('Shooting star', () => { if (G.skyFx) G.skyFx._meteorT = 0; if (G.U.starVis.value * (1 - G.U.cover.value) < 0.12) toast('Needs a clear night sky'); }, 'shooting-star', 'meteor night stars')]);
 
     // ================================================================ Emergency

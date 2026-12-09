@@ -626,6 +626,10 @@ body.flight-on #toast { bottom: 116px; }
 #phone.magic .phApp.garagekey i svg, #phone.magic .phApp.orders i svg { fill: none; }
 #phone.magic .phApp.garagekey i { background: linear-gradient(145deg, #ffb238, #d1650b); color: #fff; }
 #phone.magic .phApp-head.garagekey { background: linear-gradient(135deg, #f29a1f, #a8480a); }
+/* (v1.7.14) Secrets (secrets.js) */
+#phone.magic .phApp.secrets i svg { fill: none; }
+#phone.magic .phApp.secrets i { background: linear-gradient(145deg, #3fe0a0, #0d6f6a); color: #fff; }
+#phone.magic .phApp-head.secrets { background: linear-gradient(135deg, #1fbf8c, #0b4f56); }
 #phone.magic .phApp.orders i { background: linear-gradient(145deg, #3a3f47, #121417); color: #ffd24a; }
 #phone.magic .phApp-head.orders { background: linear-gradient(135deg, #2f343b, #0c0d0f); }
 #phone.magic .phApp-head.estate { background: linear-gradient(135deg, #b8955a, #3d2c14); }
@@ -1310,7 +1314,7 @@ body.mxOn #toast{border-radius:12px}
   radial-gradient(70% 50% at 30% 45%, #a35cff77, #0000 70%), linear-gradient(170deg, #2a1846 0%, #1b1f4d 45%, #0d2a4a 100%); }
 #phone.os.magic .phScreen[data-app=kerb] { --ac: #30d158; } #phone.os.magic .phScreen[data-app=races] { --ac: #ff6a1a; }
 #phone.os.magic .phScreen[data-app=drone] { --ac: #ff9f0a; } #phone.os.magic .phScreen[data-app=bank] { --ac: #40c8e0; }
-#phone.os.magic .phScreen[data-app=tech] { --ac: #8e6bff; } #phone.os.magic .phScreen[data-app=garagekey] { --ac: #ffa62e; } #phone.os.magic .phScreen[data-app=orders] { --ac: #ffd24a; } #phone.os.magic .phScreen[data-app=estate] { --ac: #d1a85e; }
+#phone.os.magic .phScreen[data-app=tech] { --ac: #8e6bff; } #phone.os.magic .phScreen[data-app=garagekey] { --ac: #ffa62e; } #phone.os.magic .phScreen[data-app=orders] { --ac: #ffd24a; } #phone.os.magic .phScreen[data-app=secrets] { --ac: #3fe0a0; } #phone.os.magic .phScreen[data-app=estate] { --ac: #d1a85e; }
 #phone.os.magic .phScreen[data-app=angler] { --ac: #34c759; } #phone.os.magic .phScreen[data-app=paint] { --ac: #ff375f; }
 #phone.os.magic .phIn { animation: phIn .26s cubic-bezier(.2,.8,.2,1); }
 #phone.os.magic.onHome .phIn { animation: phHomeIn .3s cubic-bezier(.2,.8,.2,1); }
