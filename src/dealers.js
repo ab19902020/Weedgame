@@ -1121,7 +1121,7 @@ body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,bod
     const pay = S.T.pay === 'cash' ? `Cash only · you have ${money(c)} on you` : `Card or cash · ${money(b)} in the bank, ${money(c)} on you`;
     q('.bd').innerHTML = `<div class="nm">${L.year} ${L.item.name}</div>
       <div class="meta">${miles(L.miles)} · ${L.colour[0].toUpperCase() + L.colour.slice(1)}</div>
-      <div class="spec">${L.item.spec}</div>
+      <div class="spec">${L.item.spec.replace(/[\d,]+ bhp/, R.hp.toLocaleString('en-GB') + ' bhp')}</div>
       <div class="pr">${money(L.price)}</div>
       ${bar('Top speed', R.speed, R.vmaxMph + ' mph')}${bar('Power', R.accel, R.hp + ' bhp')}${bar('Handling', R.handling, R.handling)}${bar('Braking', R.braking, R.braking)}${bar('Class', R.overall, R.cls)}
       <div class="note">${note}</div><div class="pay${ok ? '' : ' no'}">${pay}${ok ? '' : ' · not enough'}</div>`;

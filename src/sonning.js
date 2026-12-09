@@ -44,7 +44,7 @@ export const FLEET = [
   ['f40', SPRAY(0xd8dde2, 12, 18, 3, { plate: 'F40 GT', smoke: 2 })],                                    // liquid silver, gold turbofans
   ['porsche911', SPRAY(CANDY_GREEN, 6, 26, 24, { plate: 'P911 S', smoke: 5 })],                          // candy green, black chrome
   ['audir8', SPRAY(0x6a1fb8, 6, 23, 20, { pearl: 0xb04cff, plate: 'R8 V10', smoke: 7, lip: 5 })],         // candy purple, polished 3-piece
-  ['gclass', SPRAY(0x16171a, 13, 24, 24, { plate: 'G63 AMG', smoke: 1, tint: 3 })],                      // satin black on black
+  ['gclass', SPRAY(0x16171a, 13, 24, 24, { plate: 'G6 GMA', smoke: 1, tint: 3 })],                      // satin black on black
   ['rangerover', SPRAY(0x123a26, 1, 13, 36, { plate: 'RR AUTO', smoke: 0, tint: 3 })],                   // British racing green
   ['jaguargt2', SPRAY(CANDY_GREEN, 6, 24, 34, { plate: 'XKR GT2', smoke: 4 })],                          // candy green, gold chrome
   ['bentley', SPRAY(0x0c1a3c, 2, 19, 6, { pearl: 0x7ac8ff, plate: 'MULSANN', smoke: 7, tint: 3 })],     // midnight pearl, chrome wire wheels

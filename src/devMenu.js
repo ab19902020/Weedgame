@@ -29,11 +29,11 @@ import { WOOD } from './ufo.js';
 
 // every vehicle's name, and the group it's listed in (any model not named here still appears, under Other)
 export const VEHICLE_NAMES = {
-  audir8: 'Audi R8', vwt1: 'VW T1 camper', kart: 'Rental kart', bentley: 'Bentley Mulsanne',
+  audir8: 'Owdi R9', vwt1: 'VeeDub T1 camper', kart: 'Rental kart', bentley: 'Bentlay Mulsonne',
   hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', orange_super: 'Orange supercar',
-  porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini (wedge)', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
-  bmwm3: 'BMW M3', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
-  bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
+  porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
+  bmwm3: 'BMV M30', sports: 'Sports car', sport2: 'Sports coupé', hothatch: 'Hot hatch', coupe: 'Coupé',
+  bmwx3: 'BMV X30', volvos60: 'Volva S6', mercedeseqc: 'Merzedes EQ-E', rangerover: 'Range Roamer', evsaloon: 'Electric fastback', evsuv: 'Electric crossover',
   hatch: 'Hatchback', hatch2: 'Small hatchback', compact: 'City car', saloon: 'Saloon', sedan: 'Four-door saloon', estate: 'Estate', wagon: 'Sports estate',
   coupe2: 'Two-door coupé', suv: 'SUV', suv2: 'Family SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier',
   van: 'Van', police: 'Police car', ambulance: 'Ambulance', fire: 'Fire engine', bus: 'Double-decker bus', busS: 'Single-decker bus',

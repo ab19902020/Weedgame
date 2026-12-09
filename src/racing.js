@@ -25,8 +25,8 @@ import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
-export const CAR_NAMES = { orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Audi R8', vwt1: 'VW T1', kart: 'Kart', porsche911: 'Porsche 911', audittrs: 'Audi TT RS', maseratigt: 'Maserati GranTurismo', f40: 'Ferrari F40', lambo: 'Lamborghini', renegade: 'Jeep Renegade', jaguargt2: 'Jaguar XKR GT2', gclass: 'Mercedes-AMG G63',
-  bmwm3: 'BMW M3', bmwx3: 'BMW X3', volvos60: 'Volvo S60', mercedeseqc: 'Mercedes EQC', rangerover: 'Range Rover', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
+export const CAR_NAMES = { orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Owdi R9', vwt1: 'VeeDub T1', kart: 'Kart', porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
+  bmwm3: 'BMV M30', bmwx3: 'BMV X30', volvos60: 'Volva S6', mercedeseqc: 'Merzedes EQ-E', rangerover: 'Range Roamer', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
   sedan: 'Saloon', wagon: 'Estate', compact: 'City car', suv2: 'SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier', sports: 'Sports car', coupe: 'Coupé', hothatch: 'Hot hatch',
   saloon: 'Saloon', hatch: 'Hatchback', estate: 'Estate', suv: 'SUV' };
 const PAINTS = [0xd81e1e, 0xf2b705, 0x1b5fd6, 0x0f8a4a, 0xf2f2f2, 0x15161a, 0xff6a00, 0x7a2bbf, 0x00a6c7, 0xc9c9c9];

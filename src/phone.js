@@ -39,7 +39,7 @@ const NAV = {
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
 };
 // which app a screen belongs to (its colour: the accent of the app, as each app has its own)
-const RACE_CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R8'], ['f40', 'F40'], ['lambo', 'Lambo'], ['porsche911', '911'], ['audittrs', 'TT RS'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
+const RACE_CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R9'], ['f40', 'F44'], ['lambo', 'Kontash'], ['porsche911', '191'], ['audittrs', 'TT-X'], ['jaguargt2', 'GT2'], ['gclass', 'G6'], ['bmwm3', 'M30']];
 // the little badge by each race: what kind of race it is
 const RACE_BADGE = { circuit: '⟳', sprint: '➜', p2p: 'A·B', drag: '¼', timeattack: '⏱', kart: 'K', mx: 'MX', mine: '★' };
 const APP_OF = s => /^kerb/.test(s) ? 'kerb' : /^race/.test(s) ? 'races' : s;

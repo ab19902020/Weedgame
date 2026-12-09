@@ -81,6 +81,9 @@ export const HANDLING = {
   lux_tourer: { kw: 485, vmax: 89, drive: 'A', mu: 1.16, fw: 0.53, cg: 0.47, gears: 8, redline: 6500, assist: 0.75 },
   // (v1.3.6) the owner's orange supercar: a mid-engined twin-turbo V8 grand tourer, rear drive, light and quick
   orange_super: { kw: 456, vmax: 91, drive: 'R', mu: 1.22, fw: 0.42, cg: 0.42, gears: 7, redline: 8100, assist: 0.7 },
+  // (v1.7.13) the long luxury saloon on its own numbers (it fell back on the everyday saloon's: 168 bhp and 141 mph
+  // in a 2.7-tonne twin-turbo V8 limousine): about 530 bhp, soft, heavy and quick in a straight line
+  bentley: { kw: 395, vmax: 83, drive: 'R', mu: 1.0, fw: 0.53, cg: 0.58, gears: 8, redline: 5600, assist: 1.0 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
   busS: { kw: 180, vmax: 25, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.1, gears: 4, redline: 2400, assist: 1.4 },
