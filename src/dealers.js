@@ -1014,19 +1014,19 @@ export class Dealers {
     if (!document.body) return;
     const btn = this.promptBtn = document.createElement('button');
     btn.id = 'gc-dealer-prompt';
-    btn.style.cssText = 'position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:45;display:none;padding:11px 22px;border-radius:999px;border:2px solid #d8b25a;background:rgba(12,14,18,.9);color:#fff;font:700 15px/1.2 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer;backdrop-filter:blur(8px);max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    btn.style.cssText = 'position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:45;display:none;padding:11px 22px;border-radius:999px;border:2px solid #d8b25a;background:rgba(12,14,18,.9);color:#fff;font:700 15px/1.2 GCSans,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer;backdrop-filter:blur(8px);max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
     btn.onclick = () => this.use();
     document.body.appendChild(btn);
     const st = document.createElement('style'); st.id = 'gc-dealer-css';
     st.textContent = `
 body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,body.dealer-on .reticle,body.dealer-on #reticle,body.dealer-on #wheel,body.dealer-on #speedo,body.dealer-on #touch,body.dealer-on #btns{display:none!important}
-#gc-dealer{position:fixed;inset:0;z-index:86;display:none;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f5fa}
+#gc-dealer{position:fixed;inset:0;z-index:86;display:none;pointer-events:none;font-family:GCSans,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f5fa}
 #gc-dealer .dk{position:absolute;left:max(12px,env(safe-area-inset-left));top:12px;bottom:12px;width:min(380px,46vw);display:flex;flex-direction:column;pointer-events:auto;background:rgba(9,10,13,.9);border-radius:8px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.55);backdrop-filter:blur(10px)}
 #gc-dealer .bn{position:relative;padding:14px 16px 12px;background:linear-gradient(120deg,var(--acc),#0b0d11 95%)}
 #gc-dealer .bn b{display:block;font:var(--hf);letter-spacing:var(--hs);text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.35)}
 #gc-dealer .bn small{display:block;margin-top:5px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.86}
 #gc-dealer .bd{flex:1;overflow-y:auto;padding:14px 16px;scrollbar-width:thin}
-#gc-dealer .nm{font:800 clamp(18px,3.2vh,24px)/1.15 system-ui,sans-serif}
+#gc-dealer .nm{font:800 clamp(18px,3.2vh,24px)/1.15 GCSans,system-ui,sans-serif}
 #gc-dealer .meta{margin-top:6px;font-size:13px;color:#c8d0dc;font-weight:600}
 #gc-dealer .spec{margin-top:4px;font-size:12.5px;color:#9aa6b6}
 #gc-dealer .pr{margin:14px 0 10px;font:var(--pf);color:var(--acc)}
@@ -1038,7 +1038,7 @@ body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,bod
 #gc-dealer .pay{margin-top:10px;font-size:12.5px;font-weight:700;color:#d6dde8}
 #gc-dealer .pay.no{color:#ff7a7a}
 #gc-dealer .ft{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;background:#000}
-#gc-dealer .b{flex:1;min-width:64px;padding:11px 8px;border-radius:5px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff;font:900 13px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+#gc-dealer .b{flex:1;min-width:64px;padding:11px 8px;border-radius:5px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff;font:900 13px/1 GCSans,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
 #gc-dealer .b.go{flex:2.2;border:0;background:var(--acc);color:#0b0d11}
 #gc-dealer .b.st{flex:.9;border-color:rgba(255,90,90,.55);color:#ff9a9a}
 #gc-dealer .b.go:disabled{background:#3b4350;color:#9aa4b2;cursor:default}
@@ -1081,7 +1081,7 @@ body.dealer-on #hud,body.dealer-on #gcRadioButton,body.dealer-on #gcRadioNow,bod
     const G = this.G, S = this.siteOf(v); if (!S || !this.root) return;
     this.open = true; this.sel = v; this.orbit = 0; this._viewOf = null; this._fov0 = G.camera.fov;
     const st = { prestige: ['#d8b25a', 'italic 400 clamp(19px,3.4vh,26px)/1.05 Georgia,"Times New Roman",serif', '.06em', '300 clamp(30px,6vh,44px)/1 Georgia,serif'],
-      motors: ['#3d8bff', 'italic 900 clamp(18px,3.4vh,25px)/1 system-ui,sans-serif', '-.01em', '900 clamp(30px,6vh,42px)/1 system-ui,sans-serif'],
+      motors: ['#3d8bff', 'italic 900 clamp(18px,3.4vh,25px)/1 GCSans,system-ui,sans-serif', '-.01em', '900 clamp(30px,6vh,42px)/1 GCSans,system-ui,sans-serif'],
       lot: ['#ffb020', '900 clamp(20px,3.6vh,28px)/1 Impact,"Arial Black",sans-serif', '.02em', '900 clamp(32px,6.4vh,46px)/1 Impact,"Arial Black",sans-serif'] }[S.tier];
     const R = this.root.style; R.setProperty('--acc', st[0]); R.setProperty('--hf', st[1]); R.setProperty('--hs', st[2]); R.setProperty('--pf', st[3]);
     this.root.style.display = 'block'; document.body.classList.add('dealer-on');

@@ -84,7 +84,7 @@ export class AtlasUI {
       `<div class="lgRow" data-cat="${c.key}"><button class="lgEye" data-eye="${c.key}" aria-label="Show ${esc(c.label)}"></button><button class="lgFind" data-find="${c.key}"><canvas width="44" height="44" aria-hidden="true"></canvas><span>${esc(c.label)}</span><em>0</em></button></div>`).join('')}</div>`;
     for (const row of L.querySelectorAll('.lgRow')) {
       const k = row.dataset.cat, cv = row.querySelector('canvas'), c = cv.getContext('2d');
-      if (k === 'story') { c.beginPath(); c.arc(22, 22, 18, 0, 7); c.fillStyle = '#0d1014'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#f5c518'; c.stroke(); c.fillStyle = '#f5c518'; c.font = '900 22px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 22, 23); }
+      if (k === 'story') { c.beginPath(); c.arc(22, 22, 18, 0, 7); c.fillStyle = '#0d1014'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#f5c518'; c.stroke(); c.fillStyle = '#f5c518'; c.font = '900 22px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 22, 23); }
       else siteIcon(c, 22, 22, CAT[k].icon, 19);
     }
     L.addEventListener('pointerdown', e => e.stopPropagation());
@@ -160,7 +160,7 @@ export class AtlasUI {
         <div class="mcBtns">${pad ? `<span class="mcHint"><kbd>✕</kbd> ${wpLabel}${b.act ? ` <kbd>▢</kbd> ${esc(b.act.label)}` : ''}</span>` : kb ? `<span class="mcHint"><kbd>Enter</kbd> ${wpLabel}${b.act ? ` <kbd>F</kbd> ${esc(b.act.label)}` : ''}</span>` : ''}
         <button data-c="wp" class="${pin ? '' : 'go'}">${wpLabel}</button>${b.act ? `<button data-c="act" class="act">${esc(b.act.label)}</button>` : ''}${b === this.sel ? '<button data-c="x" aria-label="Close">×</button>' : ''}</div>`;
       const c = el.querySelector('canvas').getContext('2d');
-      if (b.cat === 'story') { c.beginPath(); c.arc(36, 36, 28, 0, 7); c.fillStyle = '#0d1014'; c.fill(); c.lineWidth = 5; c.strokeStyle = b.colour || '#f5c518'; c.stroke(); c.fillStyle = b.colour || '#f5c518'; c.font = '900 32px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 36, 38); }
+      if (b.cat === 'story') { c.beginPath(); c.arc(36, 36, 28, 0, 7); c.fillStyle = '#0d1014'; c.fill(); c.lineWidth = 5; c.strokeStyle = b.colour || '#f5c518'; c.stroke(); c.fillStyle = b.colour || '#f5c518'; c.font = '900 32px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 36, 38); }
       else siteIcon(c, 36, 36, b.icon, 29, 0, b.accent);
       el.classList.toggle('peek', b !== this.sel);
     }
@@ -390,7 +390,7 @@ export class AtlasUI {
       siteIcon(c, k.sx, k.sy, k.b.icon, k.r, 0, acc);
       if (k.hid) {
         const bx = k.sx + k.r * 0.85, by = k.sy - k.r * 0.85, t = '+' + k.hid;
-        c.font = '800 9.5px system-ui'; const w = Math.max(14, c.measureText(t).width + 7);
+        c.font = '800 9.5px GCSans,system-ui'; const w = Math.max(14, c.measureText(t).width + 7);
         c.fillStyle = '#fff6d8'; c.strokeStyle = '#162c37'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(bx - w / 2, by - 7, w, 14, 7); c.fill(); c.stroke();
         c.fillStyle = '#162c37'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, bx, by + 0.5);
       }
@@ -404,7 +404,7 @@ export class AtlasUI {
       if (b.drawn && !special) continue;
       if (!special && !(s >= cat.label0 || (b.big && s >= cat.label0 * 0.5))) continue;
       const t = special || s >= 0.2 ? b.name : b.name.replace(/, .*/, '');
-      c.font = `${special ? 800 : cat.pri >= 56 ? 800 : 700} ${special ? 13 : 11.5}px system-ui`;
+      c.font = `${special ? 800 : cat.pri >= 56 ? 800 : 700} ${special ? 13 : 11.5}px GCSans,system-ui`;
       const w = c.measureText(t).width, x = k.sx + k.r + 4;
       if (!special && !free(x, k.sy, w + 2, 15)) continue;
       if (special) boxes.push([x, k.sy, w, 15]);
@@ -428,7 +428,7 @@ export class AtlasUI {
       c.save(); c.translate(ex, ey); c.rotate(a);
       c.beginPath(); c.moveTo(10, 0); c.lineTo(-7, -8); c.lineTo(-4, 0); c.lineTo(-7, 8); c.closePath();
       c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#162d29'; c.stroke(); c.fillStyle = col; c.fill(); c.restore();
-      c.font = '800 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3.4; c.strokeStyle = 'rgba(255,253,245,0.95)';
+      c.font = '800 11px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3.4; c.strokeStyle = 'rgba(255,253,245,0.95)';
       const lx = ex - Math.cos(a) * 26, ly = ey - Math.sin(a) * 18; c.strokeText(label, lx, ly); c.fillStyle = '#162d29'; c.fillText(label, lx, ly);
     };
     if (pin) edge(X(pin.x), Z(pin.z), '#ffde88', 'Waypoint · ' + distanceLabel(Math.hypot(pin.x - me.x, pin.z - me.z)));

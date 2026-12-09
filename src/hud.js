@@ -558,7 +558,7 @@ export class Hud {
     }
     const nx = R + Math.cos(rot - Math.PI / 2) * (R - 10), nz = R + Math.sin(rot - Math.PI / 2) * (R - 10);
     dot(c, nx, nz, 7.5, '#14211d', '#e8f3ec', 1.2);
-    c.fillStyle = '#ff6b5a'; c.font = '800 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, nz + 0.5);
+    c.fillStyle = '#ff6b5a'; c.font = '800 9px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, nz + 0.5);
     // (v1.5.4) the police after you beyond the disc: arrows on the rim, which way they are (the cars, the helicopter)
     const W = G.wanted;
     if (W?.level) {
@@ -665,7 +665,7 @@ export class Hud {
           RE.wp.forEach(([wx, wz], i) => {
             const x = X(wx), z = Z(wz), first = i === 0, last = i === RE.wp.length - 1 && !RE.loop && i > 0;
             c.beginPath(); c.arc(x, z, 11, 0, 7); c.fillStyle = first ? '#1faa59' : last ? '#111' : '#ff7a1e'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke();
-            c.font = '800 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(first ? 'S' : last ? 'F' : String(i), x, z + 0.5);
+            c.font = '800 11px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(first ? 'S' : last ? 'F' : String(i), x, z + 0.5);
           });
         }
         UI.draw(c, X, Z, s, W, H, now);   // every place, mission and vehicle (atlasUI.js, mapBlips.js)
@@ -677,7 +677,7 @@ export class Hud {
           c.rotate(b.heading); c.beginPath(); c.moveTo(13, 0); c.lineTo(-9, -9); c.lineTo(-4.5, 0); c.lineTo(-9, 9); c.closePath();
           c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#ffffff'; c.stroke(); c.fillStyle = b === G.brothers.me ? '#2f71d4' : '#6b8fb8'; c.fill();
           c.restore();
-          c.font = '800 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+          c.font = '800 12px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
           c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 3.5; c.strokeText(b.short, x, z - 22); c.fillStyle = '#16211c'; c.fillText(b.short, x, z - 22);
         });
       },

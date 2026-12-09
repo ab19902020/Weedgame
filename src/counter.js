@@ -9,14 +9,14 @@ export class Counter {
   constructor(G) {
     this.G = G; this.el = null; this.spec = null;
     const st = document.createElement('style'); st.textContent = `
-      #counterPanel{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:#0008;pointer-events:auto;font:14px system-ui,sans-serif}
+      #counterPanel{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:#0008;pointer-events:auto;font:14px GCSans,system-ui,sans-serif}
       #counterPanel .cp-card{width:min(520px,94vw);max-height:92vh;display:flex;flex-direction:column;background:#17332cf7;color:#fcf5db;border:1px solid #9bb9a0;border-radius:12px;box-shadow:0 10px 40px #000a}
       #counterPanel .cp-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #3d5a50}
       #counterPanel .cp-head b{display:block;font-size:17px}#counterPanel .cp-head small{color:#cfe3d4}
       #counterPanel .cp-stat{display:flex;flex-direction:column;gap:3px;align-items:flex-end}
       #counterPanel .cp-stat span{background:#29493e;border:1px solid #638275;border-radius:16px;padding:3px 10px;white-space:nowrap;font-weight:700;font-size:13px}
       #counterPanel .cp-list{overflow:auto;padding:8px 10px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
-      #counterPanel .cp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:#1f3f36;color:#fff5db;border:1px solid #35574b;border-radius:8px;padding:8px 10px;min-height:46px;font:600 14px system-ui;cursor:pointer}
+      #counterPanel .cp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:#1f3f36;color:#fff5db;border:1px solid #35574b;border-radius:8px;padding:8px 10px;min-height:46px;font:600 14px GCSans,system-ui;cursor:pointer}
       #counterPanel .cp-row small{display:block;font-weight:400;color:#cfe3d4;font-size:11.5px;margin-top:2px}
       #counterPanel .cp-row em{font-style:normal;color:#f0c86a;font-weight:700;white-space:nowrap}
       #counterPanel .cp-row:disabled{opacity:.45;cursor:default}
@@ -24,7 +24,7 @@ export class Counter {
       #counterPanel .cp-row.wide{grid-column:1/-1}
       #counterPanel .cp-msg{padding:0 14px;min-height:20px;color:#f0c86a;font-weight:600}
       #counterPanel .cp-foot{display:flex;justify-content:flex-end;padding:10px 14px;border-top:1px solid #3d5a50}
-      #counterPanel .cp-foot button{background:#29493e;color:#fff5db;border:1px solid #638275;border-radius:6px;min-height:40px;padding:4px 18px;font:700 15px system-ui}
+      #counterPanel .cp-foot button{background:#29493e;color:#fff5db;border:1px solid #638275;border-radius:6px;min-height:40px;padding:4px 18px;font:700 15px GCSans,system-ui}
       @media (max-width:520px){#counterPanel .cp-list{grid-template-columns:1fr}}`;
     document.head.append(st);
     addEventListener('keydown', e => { if (this.el && e.code === 'Escape') { e.preventDefault(); this.close(); } });

@@ -291,7 +291,7 @@ function yardTexture() {
   for (const v of [-35.8 + 14, -20.5]) for (let u = 0; u < W; u += 4 * S) x.fillRect(u, Vv(v), 2.2 * S, 0.18 * S);
   for (let v = 20.5; v < PORT.D / 2; v += 3.5) { x.fillRect(U(-0.1), Vv(v), 0.2 * S, 1.8 * S); }
   // bay numbers in the blocks' aisles
-  x.font = `bold ${2.2 * S}px system-ui, sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(242,239,230,.75)';
+  x.font = `bold ${2.2 * S}px GCSans,system-ui, sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(242,239,230,.75)';
   ['A1', 'A2', 'B1', 'B2'].forEach((t, i) => x.fillText(t, U(i < 2 ? 28 : 47), Vv(i % 2 ? 2.6 : -1.2)));
   x.fillText('NO STACKING', U(-16), Vv(-19.4));
   x.globalAlpha = 1;
@@ -301,7 +301,7 @@ function signTexture() {
   const [c, x] = canvas(1024, 120);
   x.fillStyle = '#17324a'; x.fillRect(0, 0, 1024, 120);
   x.fillStyle = '#f0c040'; x.fillRect(0, 104, 1024, 16);
-  x.fillStyle = '#ffffff'; x.font = 'bold 54px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = '#ffffff'; x.font = 'bold 54px GCSans,system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText('NORTH BAY CONTAINER PORT', 512, 54, 980);
   return tex(c);
 }

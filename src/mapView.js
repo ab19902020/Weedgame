@@ -348,7 +348,7 @@ export class MapView {
     // railway stations: a red disc, the name beside it where there's room
     const tr = this.G.transit;
     if (tr?.stations && !this.blipStations) {
-      c.font = '700 11.5px system-ui';
+      c.font = '700 11.5px GCSans,system-ui';
       for (const st of tr.stations) {
         const x = X(st.x), z = Z(st.z); if (x < -10 || x > W + 10 || z < -10 || z > H + 10) continue;
         siteIcon(c, x, z, 'rail', 9);
@@ -365,7 +365,7 @@ export class MapView {
     for (const p of placeList) {
       const x = X(p.x), z = Z(p.z) - 16; if (x < -200 || x > W + 200 || z < -40 || z > H + 40) continue;
       const big = p.rank >= 4, size = (p.rank >= 5 ? 18 : p.rank === 4 ? 16 : p.rank === 3 ? 13.5 : 12) * (s < 0.09 && big ? 0.85 : 1);
-      c.font = `${big ? 800 : p.rank === 2 ? 'italic 600' : 700} ${size}px system-ui`;
+      c.font = `${big ? 800 : p.rank === 2 ? 'italic 600' : 700} ${size}px GCSans,system-ui`;
       const label = big ? p.name.toUpperCase() : p.name;
       try { c.letterSpacing = big ? '1.5px' : '0px'; } catch { /* older canvases */ }
       const w = c.measureText(label).width, dz = [0, -size - 12, size + 12, -2 * size - 22, 2 * size + 22].find(d => free(x, z + d, w + 10, size + 8));
@@ -384,7 +384,7 @@ export class MapView {
     }
     const chains = this.chains(named).sort((a, b) => ROAD[b.kind].z - ROAD[a.kind].z || b.len - a.len);
     const done = new Map(), fontPx = s > 1.2 ? 12.5 : 11.5;
-    c.font = `600 ${fontPx}px system-ui`;
+    c.font = `600 ${fontPx}px GCSans,system-ui`;
     const glyphs = [];
     let n = 0;
     for (const ch of chains) {
@@ -475,7 +475,7 @@ export class MapView {
   shields(c, X, Z, s, free, W, H, farOnly) {
     const R = this.roads, net = this.G.net, P = net.pts, spacing = 260, placed = new Map();
     const list = farOnly ? this._majorRefs || (this._majorRefs = this.refEdges(['M', 'T', 'A'])) : (this._refEdges || (this._refEdges = this.refEdges(['M', 'T', 'A', 'B'])));
-    c.font = '800 10.5px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 10.5px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
     let n = 0;
     for (const e of list) {
       if (n > 40) break;
@@ -507,17 +507,17 @@ export class MapView {
     c.strokeStyle = '#9bb9a0'; c.lineWidth = 1.2; c.stroke();
     c.fillStyle = '#ff6b5a'; c.beginPath(); c.moveTo(cx, cz - 15); c.lineTo(cx + 5.5, cz); c.lineTo(cx - 5.5, cz); c.fill();
     c.fillStyle = '#f3ead2'; c.beginPath(); c.moveTo(cx, cz + 15); c.lineTo(cx + 5.5, cz); c.lineTo(cx - 5.5, cz); c.fill();
-    c.fillStyle = '#ffffff'; c.font = '800 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', cx, cz - 28);
+    c.fillStyle = '#ffffff'; c.font = '800 9px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', cx, cz - 28);
     // scale bar: alternating black and white blocks
     const metres = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m * s >= 70) || 5000, w = metres * s, bx = 18 + left, by = H - 66;
     c.fillStyle = 'rgba(255,255,255,0.88)'; c.fillRect(bx - 6, by - 18, w + 12, 30);
     for (let q = 0; q < 4; q++) { c.fillStyle = q % 2 ? '#ffffff' : '#1d1d1d'; c.fillRect(bx + q * w / 4, by, w / 4, 5); }
     c.strokeStyle = '#1d1d1d'; c.lineWidth = 1; c.strokeRect(bx, by, w, 5);
-    c.fillStyle = '#1d1d1d'; c.font = '700 11px system-ui'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.fillStyle = '#1d1d1d'; c.font = '700 11px GCSans,system-ui'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
     c.fillText('0', bx - 2, by - 4); c.textAlign = 'right'; c.fillText(metres >= 1000 ? metres / 1000 + ' km' : metres + ' m', bx + w + 2, by - 4);
     // key
     const items = [['M', 'Motorway'], ['T', 'Primary route'], ['A', 'A road'], ['B', 'B road'], ['C', 'Minor road']];
-    c.font = '600 10.5px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.font = '600 10.5px GCSans,system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle';
     let kw = 12; for (const [, l] of items) kw += 22 + c.measureText(l).width + 10;
     kw += 22 + c.measureText('Railway').width + 10 + 18 + c.measureText('Sandy beach').width + 6;
     const kx = Math.max(bx + w + 24, W - kw - 14), ky = H - 58;

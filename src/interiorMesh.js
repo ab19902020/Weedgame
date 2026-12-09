@@ -102,7 +102,7 @@ function signAtlas(names) {
   if (SIGNS) return SIGNS;
   const rows = names.length, c = document.createElement('canvas'); c.width = 1024; c.height = rows * 64;
   const g = c.getContext('2d');
-  names.forEach((nm, i) => { g.fillStyle = '#ffffff'; g.fillRect(0, i * 64, 1024, 64); g.fillStyle = '#1b1b1b'; g.font = '700 40px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(nm.toUpperCase(), 512, i * 64 + 34); });
+  names.forEach((nm, i) => { g.fillStyle = '#ffffff'; g.fillRect(0, i * 64, 1024, 64); g.fillStyle = '#1b1b1b'; g.font = '700 40px GCSans,system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(nm.toUpperCase(), 512, i * 64 + 34); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   SIGNS = { t, rows, index: new Map(names.map((n, i) => [n, i])) };
   return SIGNS;
@@ -161,12 +161,12 @@ function menuMaterial(cat, k, n) {
   g.strokeStyle = st.hi; g.lineWidth = 6; g.strokeRect(6, 6, 756, 244);
   const per = Math.ceil(menu.items.length / n), items = menu.items.slice(k * per, k * per + per);
   g.textBaseline = 'middle';
-  g.fillStyle = st.hi; g.font = '800 34px system-ui, sans-serif'; g.textAlign = 'left';
+  g.fillStyle = st.hi; g.font = '800 34px GCSans,system-ui, sans-serif'; g.textAlign = 'left';
   g.fillText(k === 0 ? menu.title.toUpperCase() : k === n - 1 ? 'DRINKS & SIDES' : 'MORE', 26, 36);
   const rows = Math.max(1, Math.ceil(items.length / 2)), lh = Math.min(48, 190 / rows);
   items.forEach(([nm, pr], i) => {
     const col = Math.floor(i / rows), row = i % rows, x = 26 + col * 372, y = 82 + row * lh;
-    g.fillStyle = st.ink; g.font = `600 ${Math.min(26, lh * 0.62)}px system-ui, sans-serif`; g.textAlign = 'left'; g.fillText(nm, x, y);
+    g.fillStyle = st.ink; g.font = `600 ${Math.min(26, lh * 0.62)}px GCSans,system-ui, sans-serif`; g.textAlign = 'left'; g.fillText(nm, x, y);
     g.fillStyle = st.hi; g.textAlign = 'right'; g.fillText(price(pr), x + 340, y);
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;

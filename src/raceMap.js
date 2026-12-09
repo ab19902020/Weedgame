@@ -31,7 +31,7 @@ function badge(c, r, text, main, pulse) {
   c.beginPath(); c.arc(0, 0, r * (main ? 1 + pulse * 0.08 : 1), 0, TAU);
   c.fillStyle = g; c.fill(); c.lineWidth = r * 0.2; c.strokeStyle = '#08202c'; c.stroke();
   c.lineWidth = r * 0.1; c.strokeStyle = 'rgba(255,255,255,0.9)'; c.stroke();
-  c.fillStyle = main ? '#ffffff' : '#0b2a38'; c.font = `italic 900 ${Math.round(r * (text.length > 1 ? 1.05 : 1.25))}px system-ui`;
+  c.fillStyle = main ? '#ffffff' : '#0b2a38'; c.font = `italic 900 ${Math.round(r * (text.length > 1 ? 1.05 : 1.25))}px GCSans,system-ui`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (main) { c.lineWidth = r * 0.16; c.strokeStyle = 'rgba(4,40,70,0.8)'; c.strokeText(text, 0, r * 0.06); }
   c.fillText(text, 0, r * 0.06);

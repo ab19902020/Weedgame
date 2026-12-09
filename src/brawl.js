@@ -193,9 +193,9 @@ export class Brawl {
       const st = document.createElement('style');
       st.textContent = `#brawlTele{position:fixed;left:0;top:0;z-index:30;pointer-events:none;transform-origin:50% 100%;display:flex;flex-direction:column;align-items:center;gap:4px}
 #brawlTele[hidden]{display:none}#brawlTele i{width:34px;height:34px;border-radius:50%;border:3px solid #ff3b30;box-shadow:0 0 14px #ff3b30,inset 0 0 10px rgba(255,59,48,.6);animation:btPulse .25s ease-in-out infinite alternate}
-#brawlTele b{font:italic 900 14px/1 system-ui,sans-serif;letter-spacing:.1em;color:#fff;background:#ff3b30;padding:3px 8px;border-radius:4px;text-shadow:0 1px 2px #000}
+#brawlTele b{font:italic 900 14px/1 GCSans,system-ui,sans-serif;letter-spacing:.1em;color:#fff;background:#ff3b30;padding:3px 8px;border-radius:4px;text-shadow:0 1px 2px #000}
 @keyframes btPulse{to{transform:scale(1.25)}}
-#bCounter{position:fixed;right:calc(120px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));z-index:31;width:84px;height:84px;border-radius:50%;border:3px solid #fff;background:radial-gradient(circle at 40% 30%,#ff6a5a,#c4140c);color:#fff;font:italic 900 13px system-ui;box-shadow:0 0 22px #ff3b30}
+#bCounter{position:fixed;right:calc(120px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));z-index:31;width:84px;height:84px;border-radius:50%;border:3px solid #fff;background:radial-gradient(circle at 40% 30%,#ff6a5a,#c4140c);color:#fff;font:italic 900 13px GCSans,system-ui;box-shadow:0 0 22px #ff3b30}
 #bCounter[hidden]{display:none}`;
       document.head.appendChild(st);
       const el = document.createElement('div'); el.id = 'brawlTele'; el.hidden = true; el.innerHTML = '<i></i><b>COUNTER</b>'; document.body.appendChild(el);

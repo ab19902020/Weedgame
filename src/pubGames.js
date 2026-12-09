@@ -47,7 +47,7 @@ export class PubGames {
     };
     const sk = skillOf(name), mode = () => this.dartsMode || (this.dartsMode = '301');
     const what = () => kind === 'darts' ? (mode() === '301' ? '301, double out' : 'high score, three rounds') : 'eight-ball';
-    this.game = { frame: () => { const c = this.ctx; c.fillStyle = '#16241f'; c.fillRect(0, 0, this.W, this.H); c.fillStyle = '#fcf5db'; c.font = '700 18px system-ui'; c.textAlign = 'center'; c.fillText(`${name} fancies a game of ${kind} (${what()}).`, this.W / 2, this.H / 2 - 22); c.font = '14px system-ui'; c.fillStyle = '#cfe3d4'; c.fillText(`${name} is ${sk.word} at it.`, this.W / 2, this.H / 2 + 4); c.fillText('Play for fun, or put some money on it (winner takes both stakes).', this.W / 2, this.H / 2 + 26); } };
+    this.game = { frame: () => { const c = this.ctx; c.fillStyle = '#16241f'; c.fillRect(0, 0, this.W, this.H); c.fillStyle = '#fcf5db'; c.font = '700 18px GCSans,system-ui'; c.textAlign = 'center'; c.fillText(`${name} fancies a game of ${kind} (${what()}).`, this.W / 2, this.H / 2 - 22); c.font = '14px GCSans,system-ui'; c.fillStyle = '#cfe3d4'; c.fillText(`${name} is ${sk.word} at it.`, this.W / 2, this.H / 2 + 4); c.fillText('Play for fun, or put some money on it (winner takes both stakes).', this.W / 2, this.H / 2 + 26); } };
     this.msg('');
     const btns = () => this.buttons([['Just for fun', () => go(0)], ['£5 on it', () => go(5)], ['£20 on it', () => go(20)],
       ...(kind === 'darts' ? [[mode() === '301' ? 'Game: 301' : 'Game: high score', () => { this.dartsMode = mode() === '301' ? 'high' : '301'; btns(); }, 'on']] : [])]);
@@ -199,7 +199,7 @@ class Darts {
     for (const r of [6.35, 15.9, 99, 107, 162, 170]) { c.beginPath(); c.arc(cx, cy, r * k, 0, 7); c.stroke(); }
     for (let i = 0; i < 20; i++) { const a = (90 - (i * 18 + 9)) * Math.PI / 180; c.beginPath(); c.moveTo(cx + Math.cos(a) * 15.9 * k, cy - Math.sin(a) * 15.9 * k); c.lineTo(cx + Math.cos(a) * 170 * k, cy - Math.sin(a) * 170 * k); c.stroke(); }
     // the number ring: chrome numbers round the outside
-    c.fillStyle = '#e9ecef'; c.font = `800 ${Math.max(10, 24 * k)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#e9ecef'; c.font = `800 ${Math.max(10, 24 * k)}px GCSans,system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
     ORDER.forEach((n, i) => { const a = (90 - i * 18) * Math.PI / 180, x = cx + Math.cos(a) * 196 * k, y = cy - Math.sin(a) * 196 * k; c.save(); c.translate(x, y); c.rotate(-a + Math.PI / 2); c.fillText(n, 0, 0); c.restore(); });
     this._bc = cv; this._bk = key; this._bs = S; return cv;
   }
@@ -262,7 +262,7 @@ class Darts {
     if (this.pop) {
       const a = now - this.pop.t; if (a > 1.3) this.pop = null; else {
         const x = this.pop.centre ? g.cx : g.cx + this.pop.x * g.k, y = (this.pop.centre ? g.cy : g.cy - this.pop.y * g.k) - 24 - a * 30;
-        c.globalAlpha = Math.min(1, 2.2 - a * 1.7); c.font = `900 ${this.pop.big ? 28 : 20}px system-ui`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000'; c.strokeText(this.pop.text, x, y); c.fillStyle = this.pop.big ? '#ffd25a' : '#ffffff'; c.fillText(this.pop.text, x, y); c.globalAlpha = 1;
+        c.globalAlpha = Math.min(1, 2.2 - a * 1.7); c.font = `900 ${this.pop.big ? 28 : 20}px GCSans,system-ui`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000'; c.strokeText(this.pop.text, x, y); c.fillStyle = this.pop.big ? '#ffd25a' : '#ffffff'; c.fillText(this.pop.text, x, y); c.globalAlpha = 1;
       }
     }
     // the chalkboard: round, each player's total, the last three darts
@@ -533,7 +533,7 @@ class Pool {
       if (v[2] <= 0.02) continue;
       const px = x + v[0] * r, py = y + v[1] * r, rd = r * Math.sin(ang), a = Math.atan2(v[1], v[0]);
       c.fillStyle = mc; c.beginPath(); c.ellipse(px, py, Math.max(0.3, rd * v[2]), rd, a, 0, 7); c.fill();
-      if (eight && v[2] > 0.3) { c.save(); c.translate(px, py); c.rotate(a); c.scale(v[2], 1); c.rotate(-a); c.fillStyle = '#141414'; c.font = `800 ${Math.max(6, r * 0.62)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('8', 0, r * 0.04); c.restore(); }
+      if (eight && v[2] > 0.3) { c.save(); c.translate(px, py); c.rotate(a); c.scale(v[2], 1); c.rotate(-a); c.fillStyle = '#141414'; c.font = `800 ${Math.max(6, r * 0.62)}px GCSans,system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('8', 0, r * 0.04); c.restore(); }
     }
     c.restore();
     // the shine: the lamp's reflection and a softer bounce
@@ -627,13 +627,13 @@ class Pool {
       const gg = c.createRadialGradient(wx - wr * 0.35, wy - wr * 0.4, wr * 0.1, wx, wy, wr); gg.addColorStop(0, '#ffffff'); gg.addColorStop(0.6, '#ece6d4'); gg.addColorStop(1, '#9a9484');
       c.fillStyle = gg; c.beginPath(); c.arc(wx, wy, wr, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(wx - wr, wy); c.lineTo(wx + wr, wy); c.moveTo(wx, wy - wr); c.lineTo(wx, wy + wr); c.stroke();
       c.fillStyle = '#d0201a'; c.beginPath(); c.arc(wx + this.spin.x * wr * 0.8, wy - this.spin.y * wr * 0.8, Math.max(4, wr * 0.16), 0, 7); c.fill();
-      c.fillStyle = '#cfe3d4'; c.font = '700 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#cfe3d4'; c.font = '700 11px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
       const sl = Math.abs(this.spin.y) < 0.15 && Math.abs(this.spin.x) < 0.15 ? 'Centre' : `${this.spin.y > 0.15 ? 'Top' : this.spin.y < -0.15 ? 'Screw' : ''}${Math.abs(this.spin.x) > 0.15 ? (this.spin.y > 0.15 || this.spin.y < -0.15 ? ' + ' : '') + (this.spin.x > 0 ? 'right' : 'left') : ''}`;
       c.textAlign = 'right'; c.fillText(`Spin: ${sl}`, wx + wr, wy - wr - 10); c.globalAlpha = 1; }
     // the ball return: what's been potted, in order
     this.tray.forEach((b, i) => this.ball(c, b, 14 + i * r * 2.3 + r, H - r - 6, r * 0.8));
     // who's on what
-    c.font = '700 14px system-ui'; c.textBaseline = 'middle';
+    c.font = '700 14px GCSans,system-ui'; c.textBaseline = 'middle';
     const tag = (i, x, nm, al) => {
       const gr = this.group[i], on = this.turn === i && !this.over; c.textAlign = al;
       c.fillStyle = on ? '#ffd25a' : '#cfe3d4'; c.fillText(`${on ? '▶ ' : ''}${nm}${gr ? ` · ${this.onBlack(i) ? 'on the black' : gr + 's, ' + this.mine(i).length + ' left'}` : ''}`, x, 14);
@@ -643,7 +643,7 @@ class Pool {
     // a word on the shot
     if (this.flash) {
       const a = now - this.flash.t; if (a > (this.flash.big ? 3 : 1.4)) this.flash = null; else {
-        c.globalAlpha = Math.min(1, (this.flash.big ? 3.5 : 1.9) - a * 1.3); c.font = `900 ${this.flash.big ? 34 : 22}px system-ui`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000';
+        c.globalAlpha = Math.min(1, (this.flash.big ? 3.5 : 1.9) - a * 1.3); c.font = `900 ${this.flash.big ? 34 : 22}px GCSans,system-ui`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000';
         const y = Y(TW / 2) - a * 14; c.strokeText(this.flash.text, W / 2, y); c.fillStyle = this.flash.good ? '#ffd25a' : '#ff7a6a'; c.fillText(this.flash.text, W / 2, y); c.globalAlpha = 1;
       }
     }
@@ -699,9 +699,9 @@ function drawSym(c, sym, x, y, s) {
     c.fillStyle = '#b07a10'; c.beginPath(); c.arc(0, 32, 8, 0, 7); c.fill(); c.fillStyle = '#c89018'; c.fillRect(-5, -44, 10, 9);
   } else if (sym === 'BAR') {
     c.fillStyle = '#111'; c.strokeStyle = '#d8b040'; c.lineWidth = 4; c.beginPath(); c.roundRect(-44, -24, 88, 48, 8); c.fill(); c.stroke();
-    c.fillStyle = '#fff'; c.font = '900 34px Arial Black, system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BAR', 0, 2);
+    c.fillStyle = '#fff'; c.font = '900 34px Arial Black, GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BAR', 0, 2);
   } else if (sym === '7') {
-    c.font = '900 96px Arial Black, Impact, system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '900 96px Arial Black, Impact, GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.lineWidth = 10; c.strokeStyle = '#f2c230'; c.strokeText('7', 0, 4); const g = c.createLinearGradient(0, -40, 0, 40); g.addColorStop(0, '#ff5a4a'); g.addColorStop(1, '#a8100a'); c.fillStyle = g; c.fillText('7', 0, 4);
   } else if (sym === '★') {
     blob('#f6c21a', '#fff6c0', () => { c.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 17 : 40, a = -Math.PI / 2 + k * Math.PI / 5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r + 3); } c.closePath(); });
@@ -813,7 +813,7 @@ class Fruit {
       if (on) { c.fillStyle = 'rgba(255,220,120,0.22)'; c.beginPath(); c.arc(lx, ly, 10, 0, 7); c.fill(); }
     }
     // the title in neon
-    c.font = `900 ${Math.round(bw * 0.06)}px Arial Black, system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `900 ${Math.round(bw * 0.06)}px Arial Black, GCSans,system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.shadowColor = '#ff4ad0'; c.shadowBlur = 16; c.fillStyle = '#fff0fa'; c.fillText('CASH SPINNER', x0 + bw / 2, y0 - 30); c.shadowBlur = 0;
     // --- the reels' window: chrome frame, each reel a drum (darker to its top and bottom), three symbols on show
     c.fillStyle = '#c8ccd2'; c.beginPath(); c.roundRect(x0 - 8, y0 - 8, bw + 16, bh + 16, 10); c.fill();
@@ -835,15 +835,15 @@ class Fruit {
       c.fillStyle = gr; c.fillRect(x, y0, rw - 6, bh);
       c.fillStyle = 'rgba(255,255,255,0.10)'; c.fillRect(x + 6, y0, 10, bh);   // (the glass's reflection)
       c.restore();
-      if (r.hold) { c.fillStyle = '#ffd25a'; c.font = '900 15px system-ui'; c.fillText('HELD', x + rw / 2, y0 + bh + 16); }
-      else if (this.nudges > 0 && this.mode === 'idle') { c.fillStyle = '#7ae0ff'; c.font = '900 14px system-ui'; c.fillText('▼ NUDGE', x + rw / 2, y0 + bh + 16); }
+      if (r.hold) { c.fillStyle = '#ffd25a'; c.font = '900 15px GCSans,system-ui'; c.fillText('HELD', x + rw / 2, y0 + bh + 16); }
+      else if (this.nudges > 0 && this.mode === 'idle') { c.fillStyle = '#7ae0ff'; c.font = '900 14px GCSans,system-ui'; c.fillText('▼ NUDGE', x + rw / 2, y0 + bh + 16); }
     });
     // the win line, lit on a win
     const lineOn = win && Math.floor(now * 6) % 2 === 0;
     c.strokeStyle = lineOn ? '#ffe36a' : '#ff3a3a'; c.lineWidth = lineOn ? 5 : 3; c.beginPath(); c.moveTo(x0 - 14, y0 + bh / 2); c.lineTo(x0 + bw + 14, y0 + bh / 2); c.stroke();
     for (const sx of [x0 - 14, x0 + bw + 14]) { c.fillStyle = c.strokeStyle; c.beginPath(); c.moveTo(sx, y0 + bh / 2 - 8); c.lineTo(sx + (sx < x0 ? 10 : -10), y0 + bh / 2); c.lineTo(sx, y0 + bh / 2 + 8); c.fill(); }
     // --- the meters under the reels: the bank (a win waiting) and your cash, in red LEDs
-    const led = (label, v, x, w) => { c.fillStyle = '#0a0606'; c.beginPath(); c.roundRect(x, y0 + bh + 26, w, 26, 5); c.fill(); c.fillStyle = '#ff3a2a'; c.shadowColor = '#ff3a2a'; c.shadowBlur = 8; c.font = '700 16px ui-monospace, Menlo, monospace'; c.textAlign = 'right'; c.fillText(money(v), x + w - 8, y0 + bh + 40); c.shadowBlur = 0; c.fillStyle = '#e8c8e0'; c.font = '700 10px system-ui'; c.textAlign = 'left'; c.fillText(label, x + 6, y0 + bh + 40); };
+    const led = (label, v, x, w) => { c.fillStyle = '#0a0606'; c.beginPath(); c.roundRect(x, y0 + bh + 26, w, 26, 5); c.fill(); c.fillStyle = '#ff3a2a'; c.shadowColor = '#ff3a2a'; c.shadowBlur = 8; c.font = '700 16px ui-monospace, Menlo, monospace'; c.textAlign = 'right'; c.fillText(money(v), x + w - 8, y0 + bh + 40); c.shadowBlur = 0; c.fillStyle = '#e8c8e0'; c.font = '700 10px GCSans,system-ui'; c.textAlign = 'left'; c.fillText(label, x + 6, y0 + bh + 40); };
     led('BANK', this.bank, x0, bw * 0.46); led('CASH', cash(this.h.me), x0 + bw * 0.54, bw * 0.46);
     // --- the paytable to the left, the line that's won lit up
     const pt = [['7', 100], ['BAR', 40], ['🔔', 20], ['★', 15], ['🍇', 12], ['🍊', 10], ['🍋', 8], ['🍒', 8], ['cc', 2], ['pair', 1]];
@@ -853,9 +853,9 @@ class Fruit {
       c.fillStyle = hit ? '#ffe36a' : k % 2 ? '#24102e' : '#2c1438'; c.fillRect(px, y, pw, rowH - 2);
       const ss = rowH * 0.8;
       if (s === 'cc') { drawSym(c, '🍒', px + ss * 0.6, y + rowH / 2 - 1, ss); drawSym(c, '🍒', px + ss * 1.5, y + rowH / 2 - 1, ss); }
-      else if (s === 'pair') { c.fillStyle = hit ? '#2a0a20' : '#e8c8e0'; c.font = `700 ${Math.round(rowH * 0.5)}px system-ui`; c.textAlign = 'left'; c.fillText('any pair L+M', px + 4, y + rowH / 2); }
+      else if (s === 'pair') { c.fillStyle = hit ? '#2a0a20' : '#e8c8e0'; c.font = `700 ${Math.round(rowH * 0.5)}px GCSans,system-ui`; c.textAlign = 'left'; c.fillText('any pair L+M', px + 4, y + rowH / 2); }
       else for (let q = 0; q < 3; q++) drawSym(c, s, px + ss * (0.6 + q * 0.95), y + rowH / 2 - 1, ss);
-      c.fillStyle = hit ? '#2a0a20' : '#ffe9a8'; c.font = `800 ${Math.round(rowH * 0.6)}px system-ui`; c.textAlign = 'right'; c.fillText(money(v), px + pw - 4, y + rowH / 2);
+      c.fillStyle = hit ? '#2a0a20' : '#ffe9a8'; c.font = `800 ${Math.round(rowH * 0.6)}px GCSans,system-ui`; c.textAlign = 'right'; c.fillText(money(v), px + pw - 4, y + rowH / 2);
     });
     // --- the feature trail to the right: six lamps up to the cash pot
     const tx = cab.x + cab.w + 14, tw = Math.min(110, W - tx - 8);
@@ -864,18 +864,18 @@ class Fruit {
       for (let k = 0; k <= TRAIL; k++) {
         const y = cab.y + th - (k + 1) * (th / (TRAIL + 1)), top = k === TRAIL, on = top ? this.trail >= TRAIL - 1 && Math.floor(now * 4) % 2 === 0 : k < this.trail;
         c.fillStyle = on ? (top ? '#ffe36a' : '#ff6ad0') : '#3a1c40'; c.beginPath(); c.roundRect(tx, y + 2, tw, th / (TRAIL + 1) - 4, 6); c.fill();
-        c.fillStyle = on ? '#2a0a20' : '#c8a8c0'; c.font = `800 ${top ? 13 : 12}px system-ui`; c.textAlign = 'center'; c.fillText(top ? `POT ${money(this.pot)}` : `★ ${k + 1}`, tx + tw / 2, y + th / (TRAIL + 1) / 2);
+        c.fillStyle = on ? '#2a0a20' : '#c8a8c0'; c.font = `800 ${top ? 13 : 12}px GCSans,system-ui`; c.textAlign = 'center'; c.fillText(top ? `POT ${money(this.pot)}` : `★ ${k + 1}`, tx + tw / 2, y + th / (TRAIL + 1) / 2);
       }
     }
     // --- the gamble: a light running between NOTHING and DOUBLE, stopping where the machine decided
     if (this.mode === 'gamble' || (this.gamble?.end && now - this.gamble.end < 1.2)) {
       const gx = x0 + bw / 2, gy = y0 + bh / 2, ga = this.gamble, run = ga.end ? (ga.res ? 1 : 0) : Math.floor(now * 9) % 2;
       c.fillStyle = 'rgba(10,4,14,0.82)'; c.beginPath(); c.roundRect(gx - 150, gy - 40, 300, 80, 12); c.fill();
-      [['NOTHING', -75, 0], ['DOUBLE', 75, 1]].forEach(([txt, dx, k]) => { const on = run === k; c.fillStyle = on ? (k ? '#ffe36a' : '#ff5a4a') : '#3a2a3a'; c.beginPath(); c.roundRect(gx + dx - 66, gy - 26, 132, 52, 8); c.fill(); c.fillStyle = on ? '#1a0a14' : '#9a8a9a'; c.font = '900 20px system-ui'; c.textAlign = 'center'; c.fillText(txt, gx + dx, gy + 1); });
+      [['NOTHING', -75, 0], ['DOUBLE', 75, 1]].forEach(([txt, dx, k]) => { const on = run === k; c.fillStyle = on ? (k ? '#ffe36a' : '#ff5a4a') : '#3a2a3a'; c.beginPath(); c.roundRect(gx + dx - 66, gy - 26, 132, 52, 8); c.fill(); c.fillStyle = on ? '#1a0a14' : '#9a8a9a'; c.font = '900 20px GCSans,system-ui'; c.textAlign = 'center'; c.fillText(txt, gx + dx, gy + 1); });
     }
     // --- a feature win: the pot bursts over the reels
     if (this.feature && now - this.feature < 2.2) {
-      const a = now - this.feature; c.globalAlpha = Math.min(1, 2.6 - a); c.font = `900 ${Math.round(bw * 0.09)}px Arial Black, system-ui`; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = '#3a0a30';
+      const a = now - this.feature; c.globalAlpha = Math.min(1, 2.6 - a); c.font = `900 ${Math.round(bw * 0.09)}px Arial Black, GCSans,system-ui`; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = '#3a0a30';
       c.strokeText('CASH POT!', x0 + bw / 2, y0 + bh / 2 - a * 10); c.fillStyle = '#ffe36a'; c.fillText('CASH POT!', x0 + bw / 2, y0 + bh / 2 - a * 10); c.globalAlpha = 1;
     }
   }

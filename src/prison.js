@@ -225,8 +225,8 @@ export class Prison {
   signTexture(title, sub, bg = '#1f2d4a') {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d');
     c.fillStyle = bg; c.fillRect(0, 0, 512, 160); c.strokeStyle = '#e9e6dc'; c.lineWidth = 6; c.strokeRect(8, 8, 496, 144);
-    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.font = 'bold 54px system-ui, sans-serif'; c.fillText(title, 256, 76, 470);
-    c.font = '600 26px system-ui, sans-serif'; c.fillText(sub, 256, 126, 470);
+    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.font = 'bold 54px GCSans,system-ui, sans-serif'; c.fillText(title, 256, 76, 470);
+    c.font = '600 26px GCSans,system-ui, sans-serif'; c.fillText(sub, 256, 126, 470);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   // ---------------------------------------------------------------- the people outside

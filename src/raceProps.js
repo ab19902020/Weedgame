@@ -119,7 +119,7 @@ function bannerTexture(text) {
   const grd = g.createLinearGradient(0, 0, 0, 160); grd.addColorStop(0, 'rgba(6,10,16,0.95)'); grd.addColorStop(1, 'rgba(6,10,16,0.88)');
   g.fillStyle = grd; g.fillRect(0, 0, 1024, 160);
   for (const y of [0, 140]) for (let x = 0; x < 1024 / 20; x++) for (let r = 0; r < 2; r++) { g.fillStyle = (x + r) % 2 ? '#111' : '#f5f5f5'; g.fillRect(x * 20, y + r * 10, 20, 10); }
-  g.font = 'italic 900 92px system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'italic 900 92px GCSans,system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.shadowColor = 'rgba(80,200,255,0.9)'; g.shadowBlur = 22; g.fillStyle = '#ffffff'; g.fillText(text, 512, 82);
   g.shadowBlur = 0; g.lineWidth = 3; g.strokeStyle = 'rgba(120,220,255,0.9)'; g.strokeRect(2, 22, 1020, 116);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -141,7 +141,7 @@ function numTex(n) {
   // ((v1.7.5) on a cyan disc with a white rim, the way the sat nav shows it: a white number alone was lost on the sky)
   g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
   g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.fillStyle = '#0a9fd8'; g.fill();
-  g.font = 'italic 900 72px system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'italic 900 72px GCSans,system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 6; g.strokeStyle = 'rgba(0,30,50,0.85)'; g.strokeText(String(n), 64, 68); g.fillStyle = '#ffffff'; g.fillText(String(n), 64, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; NUMS.set(n, t); return t;
 }

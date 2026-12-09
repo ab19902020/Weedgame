@@ -38,7 +38,7 @@ export class Taxis {
   signTexture() {
     const c = document.createElement('canvas'); c.width = 128; c.height = 32;
     const g = c.getContext('2d'); g.fillStyle = '#f5d64a'; g.fillRect(0, 0, 128, 32);
-    g.fillStyle = '#141414'; g.font = '900 25px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 64, 17);
+    g.fillStyle = '#141414'; g.font = '900 25px GCSans,system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 64, 17);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   // a car just added to the traffic: about one in forty is a cab, one in six in a town centre

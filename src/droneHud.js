@@ -182,7 +182,7 @@ export class DroneHud {
     c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, W, H);
     const thermal = D.cam !== 'normal';
     const ink = thermal ? '#ffffff' : '#f4fbff', dim = 'rgba(226,236,244,0.92)', warnC = '#ffcf3a', badC = '#ff5a4a';
-    c.font = '600 13px system-ui'; c.textBaseline = 'middle'; c.lineWidth = 1.5;
+    c.font = '600 13px GCSans,system-ui'; c.textBaseline = 'middle'; c.lineWidth = 1.5;
     // a thin dark outline under every figure, so it reads over white cloud as well as dark ground
     const text = (t, x, y, al = 'left', col = ink, f) => { if (f) c.font = f; c.textAlign = al; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.55)'; c.strokeText(t, x, y); c.shadowColor = 'rgba(0,0,0,0.7)'; c.shadowBlur = 3; c.fillStyle = col; c.fillText(t, x, y); c.shadowBlur = 0; };
     const S = D.spec, agl = D.agl, hgt = D.p.y - D.home.y, vs = D.v.y, hs = D.speed;
@@ -190,20 +190,20 @@ export class DroneHud {
     const L = Math.max(14, (window.visualViewport?.offsetLeft || 0) + 14);
     c.fillStyle = D.mode === 'MANUAL' ? 'rgba(200,60,40,0.85)' : D.mode === 'SPORT' || D.mode === 'RACE' ? 'rgba(220,140,20,0.85)' : 'rgba(20,24,28,0.6)';
     roundRect(c, L, 10, 86, 24, 6); c.fill();
-    text(D.mode, L + 43, 22, 'center', '#fff', '700 13px system-ui');
-    text(`GPS 18 · ${VIEWNAME[D.view]} · ${CAMNAME[D.cam]}`, L + 96, 22, 'left', dim, '600 12px system-ui');
+    text(D.mode, L + 43, 22, 'center', '#fff', '700 13px GCSans,system-ui');
+    text(`GPS 18 · ${VIEWNAME[D.view]} · ${CAMNAME[D.cam]}`, L + 96, 22, 'left', dim, '600 12px GCSans,system-ui');
     const bx = W - 300;
     // signal bars
     for (let i = 0; i < 5; i++) { c.fillStyle = D.signal > i / 5 + 0.05 ? ink : 'rgba(255,255,255,0.25)'; c.fillRect(bx + i * 6, 26 - i * 3 - 4, 4, i * 3 + 4); }
-    text(`${(D.dist / 1000).toFixed(D.dist < 10000 ? 2 : 1)} km`, bx + 36, 22, 'left', dim, '600 12px system-ui');
+    text(`${(D.dist / 1000).toFixed(D.dist < 10000 ? 2 : 1)} km`, bx + 36, 22, 'left', dim, '600 12px GCSans,system-ui');
     // battery
     const pct = Math.round(D.battery * 100), bc = pct < 15 ? badC : pct < 30 ? warnC : '#6de38a';
     c.strokeStyle = ink; c.strokeRect(bx + 96, 15, 30, 14); c.fillStyle = ink; c.fillRect(bx + 126, 19, 3, 6);
     c.fillStyle = bc; c.fillRect(bx + 98, 17, 26 * D.battery, 10);
     const volts = (13.6 + 3.2 * Math.pow(D.battery, 0.8)).toFixed(1);
-    text(`${pct}% · ${volts} V`, bx + 134, 22, 'left', bc, '700 12px system-ui');
+    text(`${pct}% · ${volts} V`, bx + 134, 22, 'left', bc, '700 12px GCSans,system-ui');
     const ft = D.flightT, mm = Math.floor(ft / 60), ss = Math.floor(ft % 60);
-    text(`${mm}:${String(ss).padStart(2, '0')}`, W - 14, 22, 'right', dim, '600 12px system-ui');
+    text(`${mm}:${String(ss).padStart(2, '0')}`, W - 14, 22, 'right', dim, '600 12px GCSans,system-ui');
     // ---- warnings (centre top)
     const warn = [];
     if (D.state === 'crashed') warn.push([D.broken ? 'CRASHED · PROPS BROKEN' : D.up.y < 0.3 ? 'CRASHED · UPSIDE DOWN: FLIP OVER' : 'CRASHED · TAKE OFF AGAIN', badC]);
@@ -216,16 +216,16 @@ export class DroneHud {
     if (hgt > S.ceiling - 50) warn.push(['ALTITUDE LIMIT', warnC]);
     if (D.obstacle && D.obstacle < 8 && D.state === 'flying') warn.push([`OBSTACLE ${D.obstacle.toFixed(1)} m`, D.obstacle < 3 ? badC : warnC]);
     if (D.state === 'landed' && !D.rth) warn.push(['READY TO FLY · TAKE OFF', 'rgba(140,255,190,0.95)']);
-    warn.slice(0, 3).forEach(([t, col], i) => { c.font = '700 14px system-ui'; const w = c.measureText(t).width + 24; c.fillStyle = 'rgba(10,12,14,0.55)'; roundRect(c, W / 2 - w / 2, 44 + i * 30, w, 24, 6); c.fill(); text(t, W / 2, 56 + i * 30, 'center', col, '700 14px system-ui'); });
+    warn.slice(0, 3).forEach(([t, col], i) => { c.font = '700 14px GCSans,system-ui'; const w = c.measureText(t).width + 24; c.fillStyle = 'rgba(10,12,14,0.55)'; roundRect(c, W / 2 - w / 2, 44 + i * 30, w, 24, 6); c.fill(); text(t, W / 2, 56 + i * 30, 'center', col, '700 14px GCSans,system-ui'); });
     // ---- left: height; right: speed and distance
     // (below the Take off / Land button on the left; clear of the tilt slider and the palette bar on the right)
     const midY = Math.max(240, H * 0.5), RX = W - 58;
-    text('H', L, midY - 18, 'left', dim, '600 12px system-ui'); text(`${hgt.toFixed(hgt < 100 ? 1 : 0)} m`, L + 16, midY - 18, 'left', ink, '700 22px system-ui');
-    text(`AGL ${agl.toFixed(agl < 100 ? 1 : 0)} m`, L, midY + 8, 'left', dim, '600 12px system-ui');
-    text(`VS ${vs >= 0 ? '+' : ''}${vs.toFixed(1)} m/s`, L, midY + 26, 'left', dim, '600 12px system-ui');
-    text(`${hs.toFixed(1)} m/s`, RX, midY - 18, 'right', ink, '700 22px system-ui');
-    text(`${Math.round(hs * 2.237)} mph`, RX, midY + 8, 'right', dim, '600 12px system-ui');
-    text(`D ${D.dist < 1000 ? Math.round(D.dist) + ' m' : (D.dist / 1000).toFixed(2) + ' km'}`, RX, midY + 26, 'right', dim, '600 12px system-ui');
+    text('H', L, midY - 18, 'left', dim, '600 12px GCSans,system-ui'); text(`${hgt.toFixed(hgt < 100 ? 1 : 0)} m`, L + 16, midY - 18, 'left', ink, '700 22px GCSans,system-ui');
+    text(`AGL ${agl.toFixed(agl < 100 ? 1 : 0)} m`, L, midY + 8, 'left', dim, '600 12px GCSans,system-ui');
+    text(`VS ${vs >= 0 ? '+' : ''}${vs.toFixed(1)} m/s`, L, midY + 26, 'left', dim, '600 12px GCSans,system-ui');
+    text(`${hs.toFixed(1)} m/s`, RX, midY - 18, 'right', ink, '700 22px GCSans,system-ui');
+    text(`${Math.round(hs * 2.237)} mph`, RX, midY + 8, 'right', dim, '600 12px GCSans,system-ui');
+    text(`D ${D.dist < 1000 ? Math.round(D.dist) + ' m' : (D.dist / 1000).toFixed(2) + ' km'}`, RX, midY + 26, 'right', dim, '600 12px GCSans,system-ui');
     // ---- centre: crosshair, or the horizon line and pitch ladder in MANUAL
     const cxp = W / 2, cyp = H / 2;
     c.strokeStyle = ink; c.lineWidth = 1.6;
@@ -240,7 +240,7 @@ export class DroneHud {
       c.beginPath(); c.moveTo(cxp - 12, cyp); c.lineTo(cxp - 4, cyp); c.moveTo(cxp + 4, cyp); c.lineTo(cxp + 12, cyp); c.moveTo(cxp, cyp - 4); c.lineTo(cxp, cyp + 4); c.stroke();
     } else if (D.view === 'fpv') {
       c.beginPath(); c.arc(cxp, cyp, 3, 0, 7); c.moveTo(cxp - 22, cyp); c.lineTo(cxp - 9, cyp); c.moveTo(cxp + 9, cyp); c.lineTo(cxp + 22, cyp); c.moveTo(cxp, cyp + 9); c.lineTo(cxp, cyp + 16); c.stroke();
-      if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, cxp + 26, cyp - 14, 'left', ink, '700 13px system-ui');
+      if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, cxp + 26, cyp - 14, 'left', ink, '700 13px GCSans,system-ui');
     } else {
       // third person: no crosshair stuck to the middle of the screen (that's the camera, not the drone). Instead the
       // gimbal's aim, brackets out where the drone's camera is pointing, and the flight path marker, a ring with
@@ -253,7 +253,7 @@ export class DroneHud {
         c.save(); c.strokeStyle = ink; c.lineWidth = 1.6; c.globalAlpha = 0.85; c.beginPath();
         for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(ax + sx * k, ay + sy * (k - 5)); c.lineTo(ax + sx * k, ay + sy * k); c.lineTo(ax + sx * (k - 5), ay + sy * k); }
         c.stroke(); c.beginPath(); c.arc(ax, ay, 1.6, 0, 7); c.fillStyle = ink; c.fill(); c.restore();
-        if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, ax + 14, ay - 12, 'left', ink, '700 13px system-ui');
+        if (thermal) text(`${this.spotTemp().toFixed(1)} °C`, ax + 14, ay - 12, 'left', ink, '700 13px GCSans,system-ui');
       }
       if (D.v.length() > 1.5) {
         const fp = scr(D.pathPoint(this._fp ||= new Vector3(), 1.2));
@@ -272,16 +272,16 @@ export class DroneHud {
       const a = Math.round(hdgDeg / 5) * 5 + d, x = W / 2 + (a - hdgDeg) * tw / 180;
       const n = ((a % 360) + 360) % 360;
       c.strokeStyle = dim; c.beginPath(); c.moveTo(x, ty - 14); c.lineTo(x, ty - (n % 45 === 0 ? 4 : 9)); c.stroke();
-      if (n % 45 === 0) text(DIRS[n / 45], x, ty + 6, 'center', n === 0 ? '#ff8a6a' : ink, '700 12px system-ui');
+      if (n % 45 === 0) text(DIRS[n / 45], x, ty + 6, 'center', n === 0 ? '#ff8a6a' : ink, '700 12px GCSans,system-ui');
     }
     // home: its bearing from the drone
     const pp = D.pilotPos(), hb = ((Math.atan2(pp.x - D.p.x, -(pp.z - D.p.z)) * 180 / Math.PI) + 360) % 360;
     let rel = ((hb - hdgDeg + 540) % 360) - 180; const hx = W / 2 + clamp(rel, -88, 88) * tw / 180;
     c.fillStyle = '#5fd0ff'; c.beginPath(); c.moveTo(hx, ty - 15); c.lineTo(hx - 6, ty - 24 + 9); c.lineTo(hx + 6, ty - 24 + 9); c.fill();
-    text('H', hx, ty - 6, 'center', '#5fd0ff', '800 11px system-ui');
+    text('H', hx, ty - 6, 'center', '#5fd0ff', '800 11px GCSans,system-ui');
     c.restore();
     c.strokeStyle = ink; c.beginPath(); c.moveTo(W / 2, ty - 18); c.lineTo(W / 2, ty - 10); c.stroke();
-    text(`${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°`, W / 2, ty - 28, 'center', ink, '700 12px system-ui');
+    text(`${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°`, W / 2, ty - 28, 'center', ink, '700 12px GCSans,system-ui');
     // ---- the radar: roads around the drone, the pilot, heading up
     this.radar(c, L, 44, 104, hdgDeg);
     // ---- thermal palette bar
@@ -291,7 +291,7 @@ export class DroneHud {
       if (D.cam === 'ironbow') { g.addColorStop(0, '#fffbe0'); g.addColorStop(0.25, '#ffc21a'); g.addColorStop(0.5, '#e0451e'); g.addColorStop(0.75, '#7a1a8c'); g.addColorStop(1, '#05030f'); }
       else { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#000000'); }
       c.fillStyle = g; c.fillRect(px, py, bw, 7); c.strokeStyle = dim; c.strokeRect(px, py, bw, 7);
-      text('-10°', px - 5, py + 7, 'right', dim, '600 11px system-ui'); text('45°', px + bw + 5, py + 7, 'left', dim, '600 11px system-ui');
+      text('-10°', px - 5, py + 7, 'right', dim, '600 11px GCSans,system-ui'); text('45°', px + bw + 5, py + 7, 'left', dim, '600 11px GCSans,system-ui');
     }
   }
   // the temperature under the crosshair (thermal): what the centre ray meets, by what it is

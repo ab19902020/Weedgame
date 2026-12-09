@@ -63,7 +63,7 @@ export class GfxLab {
     if (on) this.instrument(); else { for (const u of this.undo.splice(0)) u(); }
     if (!this.el) {
       const d = this.el = document.createElement('div'); d.id = 'labOverlay';
-      d.style.cssText = 'position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.35 system-ui,sans-serif;color:#eef3f7;background:rgba(10,14,20,.74);padding:6px 9px;border-radius:9px;min-width:280px;max-width:92vw;white-space:pre;letter-spacing:.01em';
+      d.style.cssText = 'position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.35 GCSans,system-ui,sans-serif;color:#eef3f7;background:rgba(10,14,20,.74);padding:6px 9px;border-radius:9px;min-width:280px;max-width:92vw;white-space:pre;letter-spacing:.01em';
       d.innerHTML = '<div class="l1"></div><div class="bar" style="display:flex;height:7px;border-radius:4px;overflow:hidden;margin:4px 0;background:#222a33"></div><div class="l2"></div><div class="l3" style="opacity:.8"></div>';
       document.body.append(d);
     }

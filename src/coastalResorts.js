@@ -21,7 +21,7 @@ function signTexture(title, subtitle, bgHex, accentHex) {
   c.textBaseline = 'middle';
   c.fillText(title, 256, 50, 468);
   c.fillStyle = accentHex;
-  c.font = '600 18px system-ui, sans-serif';
+  c.font = '600 18px GCSans,system-ui, sans-serif';
   c.fillText(subtitle.toUpperCase(), 256, 92, 460);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;

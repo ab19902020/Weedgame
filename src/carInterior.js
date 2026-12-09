@@ -221,9 +221,9 @@ function clusterFace(top, red, cw, ch) {
       const a = A0 + (A1 - A0) * k / max, major = Math.abs(k / step - Math.round(k / step)) < 1e-6, l = major ? 11 : 5;
       g.strokeStyle = redFrom != null && k >= redFrom ? '#ff5040' : major ? '#e8eef5' : '#7d8a98'; g.lineWidth = major ? 2.2 : 1.2;
       g.beginPath(); g.moveTo(cx + Math.cos(a) * (R - 1), CY + Math.sin(a) * (R - 1)); g.lineTo(cx + Math.cos(a) * (R - 1 - l), CY + Math.sin(a) * (R - 1 - l)); g.stroke();
-      if (major) { g.fillStyle = '#e8eef5'; g.font = '700 12px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(k)), cx + Math.cos(a) * (R - 23), CY + Math.sin(a) * (R - 23)); }
+      if (major) { g.fillStyle = '#e8eef5'; g.font = '700 12px GCSans,system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(k)), cx + Math.cos(a) * (R - 23), CY + Math.sin(a) * (R - 23)); }
     }
-    g.fillStyle = '#6f8396'; g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillText(label, cx, CY + 34);
+    g.fillStyle = '#6f8396'; g.font = '600 9px GCSans,system-ui'; g.textAlign = 'center'; g.fillText(label, cx, CY + 34);
   };
   dial(96, top, 20, 10, null, 'MPH');
   dial(W - 96, 8, 1, 0.5, red, 'x1000 r/min');
@@ -1087,22 +1087,22 @@ export class Cockpit {
     needle(96, mph, top); needle(W - 96, rpm, 8);
     // the middle: digital speed, the gear in its ring, fuel and temperature
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#ffffff'; g.font = '800 42px system-ui'; g.fillText(String(Math.round(mph)), W / 2, 66);
-    g.font = '600 11px system-ui'; g.fillStyle = '#8fa3b5'; g.fillText('MPH', W / 2, 92);
+    g.fillStyle = '#ffffff'; g.font = '800 42px GCSans,system-ui'; g.fillText(String(Math.round(mph)), W / 2, 66);
+    g.font = '600 11px GCSans,system-ui'; g.fillStyle = '#8fa3b5'; g.fillText('MPH', W / 2, 92);
     const gear = ph.gear < 0 ? 'R' : Math.abs(v.sp || 0) < 0.3 && !(ph.gear > 1) ? 'N' : String(ph.gear || 1);
     g.strokeStyle = rpm > 6.6 ? '#ff3b2f' : '#2fbfe0'; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, 124, 16, 0, 7); g.stroke();
-    g.font = '800 20px system-ui'; g.fillStyle = rpm > 6.6 ? '#ff6a4a' : '#7ee8ff'; g.fillText(gear, W / 2, 125);
+    g.font = '800 20px GCSans,system-ui'; g.fillStyle = rpm > 6.6 ? '#ff6a4a' : '#7ee8ff'; g.fillText(gear, W / 2, 125);
     const bar = (x, y, f, col, warn) => { g.fillStyle = '#1b232c'; g.fillRect(x, y, 56, 5); g.fillStyle = warn ? '#ff9a1e' : col; g.fillRect(x, y, 56 * Math.max(0, Math.min(1, f)), 5); };
     const fuel = v.fuel != null ? Math.max(0, Math.min(1, v.fuel)) : 0.7, temp = Math.min(1, 0.35 + Math.min(1, (v.driveT = (v.driveT || 0) + 0.066) / 90) * 0.2 + (v.eng || 0) * 0.4);
     bar(W / 2 - 62, 160, fuel, '#dfe8f0', fuel < 0.15); bar(W / 2 + 6, 160, temp, '#dfe8f0', temp > 0.8);
-    g.font = '700 9px system-ui'; g.fillStyle = '#6f8396'; g.fillText('FUEL', W / 2 - 34, 174); g.fillText('TEMP', W / 2 + 34, 174);
+    g.font = '700 9px GCSans,system-ui'; g.fillStyle = '#6f8396'; g.fillText('FUEL', W / 2 - 34, 174); g.fillText('TEMP', W / 2 + 34, 174);
     // shift light across the top of the rev dial
     if (rpm > 6.6) { const on = (performance.now() / 90) % 2 < 1; g.save(); g.shadowColor = '#ff2a1a'; g.shadowBlur = on ? 14 : 4; g.fillStyle = on ? '#ff3b2f' : '#5a1410'; g.beginPath(); g.arc(W - 96, CY - 42, 5, 0, 7); g.fill(); g.restore(); }
     // tell-tales: indicators, dipped / full beam, handbrake, engine
     const blink = (performance.now() / 666) % 1 < 0.5;
     const arrow = (x, d, on) => { g.save(); if (on) { g.shadowColor = '#2fe36a'; g.shadowBlur = 8; } g.fillStyle = on ? '#2fe36a' : '#13261a'; g.beginPath(); g.moveTo(x, 18); g.lineTo(x - d * 13, 26); g.lineTo(x, 34); g.fill(); g.fillRect(d > 0 ? x : x - 9, 23, 9, 6); g.restore(); };
     arrow(W / 2 - 34, 1, blink && (v.ind === 1 || v.hazard)); arrow(W / 2 + 34, -1, blink && (v.ind === 2 || v.hazard));
-    g.font = '800 13px system-ui';
+    g.font = '800 13px GCSans,system-ui';
     if (v.lights) { g.fillStyle = v.fullBeam ? '#3a7bff' : '#2fe36a'; g.fillText('≡D', W / 2, 27); }
     if (ph.hb) { g.fillStyle = '#ff3b2f'; g.fillText('(P)', W / 2 + 72, 27); }
     if ((v.eng || 0) > 0.45) { g.fillStyle = '#ffb21e'; g.fillText('⚠', W / 2 - 72, 27); }
@@ -1117,19 +1117,19 @@ export class Cockpit {
     g.fillStyle = bgG; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(46, 213, 115, 0.22)'; g.fillRect(0, 0, W, 2);
     const hrs = G?.world?.hours?.() ?? 12, t = String(Math.floor(hrs)).padStart(2, '0') + ':' + String(Math.floor((hrs % 1) * 60)).padStart(2, '0');
-    g.fillStyle = '#f2f7ff'; g.font = '800 22px system-ui'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, 12, 8);
+    g.fillStyle = '#f2f7ff'; g.font = '800 22px GCSans,system-ui'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, 12, 8);
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     const hd = dirs[Math.round((((Math.atan2(Math.sin(v.a || 0), Math.cos(v.a || 0)) * 4 / Math.PI) % 8) + 8) % 8)];
-    g.fillStyle = '#6fe3a8'; g.font = '700 12px system-ui'; g.textAlign = 'right'; g.fillText(`${hd} · 18°C`, W - 12, 12);
+    g.fillStyle = '#6fe3a8'; g.font = '700 12px GCSans,system-ui'; g.textAlign = 'right'; g.fillText(`${hd} · 18°C`, W - 12, 12);
     g.textAlign = 'left';
     g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(10, 36, W - 20, 28);
     const station = G?.radio?.current && G.radio.current !== 'off' ? G.radio.button?.textContent : '♫ Radio Standby';
-    g.font = '600 13px system-ui'; g.fillStyle = '#92d4ff'; g.fillText(station || '♫ Green County FM', 16, 43);
+    g.font = '600 13px GCSans,system-ui'; g.fillStyle = '#92d4ff'; g.fillText(station || '♫ Green County FM', 16, 43);
     const nav = G?.hud?.nav, hasPin = !!nav?.pin;
     const ins = hasPin ? (nav.instruction?.() || nav.pin.name) : (G?.roadName?.(v.x, v.z) || 'Green County');
     g.fillStyle = hasPin ? 'rgba(46, 213, 115, 0.14)' : 'rgba(255, 210, 58, 0.09)';
     g.fillRect(10, 70, W - 20, 64);
-    g.fillStyle = hasPin ? '#39eb7f' : '#ffd23a'; g.font = '700 14px system-ui';
+    g.fillStyle = hasPin ? '#39eb7f' : '#ffd23a'; g.font = '700 14px GCSans,system-ui';
     const words = String(ins).split(' '); let line = '', y = 78;
     for (const w of words) { if (g.measureText(line + w).width > W - 32) { g.fillText(line, 16, y); y += 18; line = ''; if (y > H - 22) break; } line += w + ' '; }
     if (y <= H - 22) g.fillText(line, 16, y);

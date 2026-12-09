@@ -106,7 +106,7 @@ export class Transit {
     const T=this.G.trains;if(!T?.ready)return;
     c.save();c.strokeStyle='#50455f';c.lineWidth=2;c.setLineDash([5,3]);
     for(const L of T.lines){if(!L.board)continue;c.beginPath();for(let i=0;i<L.n;i++){const x=X(L.P[i*3]),z=Z(L.P[i*3+2]);i?c.lineTo(x,z):c.moveTo(x,z);}c.stroke();}
-    c.setLineDash([]);c.font='bold 11px system-ui';c.textAlign='left';
+    c.setLineDash([]);c.font='bold 11px GCSans,system-ui';c.textAlign='left';
     for(const st of this.stations){
       const x=X(st.x),z=Z(st.z);c.fillStyle='#453957';c.fillRect(x-5,z-5,10,10);c.fillStyle='white';c.fillRect(x-2,z-2,4,4);
       if(scale>.12){c.strokeStyle='white';c.lineWidth=3;c.strokeText(st.name,x+8,z+4);c.fillStyle='#352b45';c.fillText(st.name,x+8,z+4);}

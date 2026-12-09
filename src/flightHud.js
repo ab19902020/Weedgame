@@ -291,13 +291,13 @@ export class FlightHud {
         const x = w / 2 + (d - hdg) * pxd, n = ((d % 360) + 360) % 360, edge = 1 - Math.min(1, Math.abs(x - w / 2) / (w / 2)) ** 3;
         c.globalAlpha = edge; c.strokeStyle = '#ffffffb0';
         c.beginPath(); c.moveTo(x, h - 2); c.lineTo(x, h - (n % 10 === 0 ? 9 : 5)); c.stroke();
-        if (n % 30 === 0) { c.font = n % 90 === 0 ? '800 12px system-ui' : '700 10.5px system-ui'; c.fillStyle = n % 90 === 0 ? '#ffffff' : '#ffffffb8'; c.fillText(n % 90 === 0 ? DIRS[n / 45] : String(n / 10).padStart(2, '0'), x, 11); }
+        if (n % 30 === 0) { c.font = n % 90 === 0 ? '800 12px GCSans,system-ui' : '700 10.5px GCSans,system-ui'; c.fillStyle = n % 90 === 0 ? '#ffffff' : '#ffffffb8'; c.fillText(n % 90 === 0 ? DIRS[n / 45] : String(n / 10).padStart(2, '0'), x, 11); }
       }
       c.globalAlpha = 1;
       const home = F.home, hb = ((Math.atan2(home.x - st.p.x, -(home.z - st.p.z)) * 180 / Math.PI) + 360) % 360, rel = ((hb - hdg + 540) % 360) - 180;
       const hx = w / 2 + clamp(rel, -43, 43) * pxd; c.fillStyle = '#ffd36b'; c.beginPath(); c.moveTo(hx, h - 1); c.lineTo(hx - 4, h - 8); c.lineTo(hx + 4, h - 8); c.fill();
       c.fillStyle = '#0b0f12e6'; c.fillRect(w / 2 - 19, 3, 38, 17); c.strokeStyle = '#ffffff7a'; c.lineWidth = 1; c.strokeRect(w / 2 - 19 + 0.5, 3.5, 37, 16);
-      c.font = '800 12px system-ui'; c.fillStyle = '#fff'; c.fillText(String(Math.round(hdg) % 360).padStart(3, '0'), w / 2, 12);
+      c.font = '800 12px GCSans,system-ui'; c.fillStyle = '#fff'; c.fillText(String(Math.round(hdg) % 360).padStart(3, '0'), w / 2, 12);
     }
     // ---- the attitude ball: the horizon tilted and raised as she banks and pitches, her wings in gold
     {
@@ -324,7 +324,7 @@ export class FlightHud {
       if (cockpit) {
         const cxp = W / 2, cyp = H * 0.46, ppd = H / (74 * Math.PI / 180);
         c.save(); c.translate(cxp, cyp); c.rotate(-bank); c.strokeStyle = '#ffffff99'; c.fillStyle = '#ffffffb0'; c.lineWidth = 1.5;
-        c.font = '600 10px system-ui'; c.textBaseline = 'middle'; c.textAlign = 'left';
+        c.font = '600 10px GCSans,system-ui'; c.textBaseline = 'middle'; c.textAlign = 'left';
         const py = pitch * ppd;
         c.beginPath(); c.moveTo(-170, py); c.lineTo(-46, py); c.moveTo(46, py); c.lineTo(170, py); c.stroke();
         c.globalAlpha = 0.55;

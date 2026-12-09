@@ -75,7 +75,7 @@ const NUMS = new Map();
 function numTex(n) {
   if (NUMS.has(n)) return NUMS.get(n);
   const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
-  g.font = 'italic 900 84px system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'italic 900 84px GCSans,system-ui, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 10; g.strokeStyle = 'rgba(0,20,30,0.9)'; g.strokeText(String(n), 64, 68); g.fillStyle = '#ffffff'; g.fillText(String(n), 64, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; NUMS.set(n, t); return t;
 }
@@ -547,12 +547,12 @@ export class DroneRaces {
     if (on) {
       const k = 10 + 4 * Math.sin(R.t * 6);
       c.beginPath(); c.moveTo(x, y - k); c.lineTo(x + k, y); c.lineTo(x, y + k); c.lineTo(x - k, y); c.closePath(); c.fill(); c.stroke();
-      c.shadowBlur = 0; c.font = '800 13px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + k + 16);
+      c.shadowBlur = 0; c.font = '800 13px GCSans,system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + k + 16);
     } else {
       if (behind) { x = W - x; y = H - y; }
       const cx = W / 2, cy = H / 2, a = Math.atan2(y - cy, x - cx), ex = cx + Math.cos(a) * (W / 2 - 46), ey = cy + Math.sin(a) * (H / 2 - 46);
       c.translate(ex, ey); c.rotate(a); c.beginPath(); c.moveTo(16, 0); c.lineTo(-10, -12); c.lineTo(-4, 0); c.lineTo(-10, 12); c.closePath(); c.fill(); c.stroke();
-      c.rotate(-a); c.shadowBlur = 0; c.font = '800 12px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, 0, 28);
+      c.rotate(-a); c.shadowBlur = 0; c.font = '800 12px GCSans,system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, 0, 28);
     }
     c.restore();
   }

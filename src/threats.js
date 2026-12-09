@@ -82,7 +82,7 @@ export class Threats {
       c.fillStyle = T.aim ? `rgba(255,40,30,${0.75 + 0.25 * Math.sin(t * 12)})` : blink ^ (n & 1) ? 'rgba(255,60,60,.85)' : 'rgba(70,120,255,.85)';
       c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.6, -s * 0.8); c.lineTo(-s * 0.15, 0); c.lineTo(-s * 0.6, s * 0.8); c.closePath(); c.stroke(); c.fill();
-      if (T.kind === 'heli') { c.rotate(Math.PI / 2 - a); c.fillStyle = '#fff'; c.font = '700 10px system-ui'; c.textAlign = 'center'; c.fillText('HELI', 0, -s - 4); }
+      if (T.kind === 'heli') { c.rotate(Math.PI / 2 - a); c.fillStyle = '#fff'; c.font = '700 10px GCSans,system-ui'; c.textAlign = 'center'; c.fillText('HELI', 0, -s - 4); }
       c.restore();
     }
   }

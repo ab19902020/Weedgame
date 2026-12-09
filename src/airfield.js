@@ -38,7 +38,7 @@ function endCanvas(num) {
   x.fillRect(0, 10, 512, 14);                                          // the threshold bar
   for (let i = 0; i < 8; i++) { const w = 22, gap = (512 - 30 - 8 * w) / 7; if (i === 4) continue; x.fillRect(15 + i * (w + gap) + (i > 3 ? 0 : 0), 40, w, 500); }   // the piano keys
   // the number, its foot towards the threshold (so it reads the right way up from the approach)
-  x.save(); x.translate(256, 760); x.rotate(Math.PI); x.font = '900 230px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.scale(1, 1.25); x.fillText(num, 0, 0); x.restore();
+  x.save(); x.translate(256, 760); x.rotate(Math.PI); x.font = '900 230px GCSans,system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.scale(1, 1.25); x.fillText(num, 0, 0); x.restore();
   x.fillRect(130, 940, 60, 84); x.fillRect(322, 940, 60, 84);         // the aiming-point blocks' start
   return c;
 }
@@ -66,8 +66,8 @@ function corrugated() {
 function signCanvas() {
   const [c, x] = canvas(1024, 192);
   x.fillStyle = '#12304f'; x.fillRect(0, 0, 1024, 192); x.fillStyle = '#f2c230'; x.fillRect(0, 168, 1024, 24);
-  x.fillStyle = '#fff'; x.font = '800 78px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LODDON VALE AVIATION', 512, 70);
-  x.font = '600 38px system-ui, sans-serif'; x.fillStyle = '#cfe0f2'; x.fillText('Aircraft sales · Flying club · Fuel', 512, 135);
+  x.fillStyle = '#fff'; x.font = '800 78px GCSans,system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LODDON VALE AVIATION', 512, 70);
+  x.font = '600 38px GCSans,system-ui, sans-serif'; x.fillStyle = '#cfe0f2'; x.fillText('Aircraft sales · Flying club · Fuel', 512, 135);
   return c;
 }
 

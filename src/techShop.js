@@ -22,10 +22,10 @@ function logoCanvas(w, h, o = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
   x.fillStyle = o.bg || '#111418'; x.fillRect(0, 0, w, h);
   if (o.stripe !== false) { x.fillStyle = '#ff7a1a'; x.fillRect(0, h - h * 0.08, w, h * 0.08); }
-  const fs = h * (o.scale || 0.5); x.font = `800 ${fs}px system-ui, sans-serif`; x.textBaseline = 'middle';
+  const fs = h * (o.scale || 0.5); x.font = `800 ${fs}px GCSans,system-ui, sans-serif`; x.textBaseline = 'middle';
   const a = 'Tech', b = 'Zone', wa = x.measureText(a).width, wb = x.measureText(b).width, sx = w / 2 - (wa + wb) / 2, y = h * 0.47;
   x.fillStyle = '#ff7a1a'; x.fillText(a, sx, y); x.fillStyle = '#ffffff'; x.fillText(b, sx + wa, y);
-  if (o.sub) { x.font = `600 ${h * 0.14}px system-ui`; x.fillStyle = '#c8ccd4'; x.textAlign = 'center'; x.fillText(o.sub, w / 2, h * 0.8); }
+  if (o.sub) { x.font = `600 ${h * 0.14}px GCSans,system-ui`; x.fillStyle = '#c8ccd4'; x.textAlign = 'center'; x.fillText(o.sub, w / 2, h * 0.8); }
   return c;
 }
 function promoCanvas() {
@@ -34,10 +34,10 @@ function promoCanvas() {
   // a thermal strip: people in white-hot
   const tg = x.createLinearGradient(640, 0, 1024, 0); tg.addColorStop(0, '#0000'); tg.addColorStop(0.25, '#222'); tg.addColorStop(1, '#444'); x.fillStyle = tg; x.fillRect(620, 0, 404, 320);
   for (let i = 0; i < 5; i++) { x.fillStyle = '#f4f4f4'; const px = 700 + i * 62, py = 150 + (i % 2) * 40; x.beginPath(); x.ellipse(px, py, 11, 30, 0, 0, 7); x.fill(); x.beginPath(); x.arc(px, py - 40, 10, 0, 7); x.fill(); }
-  x.font = '800 64px system-ui'; x.fillStyle = '#ffffff'; x.fillText('Kestrel T3', 48, 110);
-  x.font = '600 30px system-ui'; x.fillStyle = '#ff9a4a'; x.fillText('4K + THERMAL · FLY ANYWHERE', 50, 170);
-  x.font = '500 24px system-ui'; x.fillStyle = '#c8d0e0'; x.fillText('31 min flight · 15 km video · up into the clouds', 50, 220);
-  x.font = '800 40px system-ui'; x.fillStyle = '#ffffff'; x.fillText('£899', 50, 280);
+  x.font = '800 64px GCSans,system-ui'; x.fillStyle = '#ffffff'; x.fillText('Kestrel T3', 48, 110);
+  x.font = '600 30px GCSans,system-ui'; x.fillStyle = '#ff9a4a'; x.fillText('4K + THERMAL · FLY ANYWHERE', 50, 170);
+  x.font = '500 24px GCSans,system-ui'; x.fillStyle = '#c8d0e0'; x.fillText('31 min flight · 15 km video · up into the clouds', 50, 220);
+  x.font = '800 40px GCSans,system-ui'; x.fillStyle = '#ffffff'; x.fillText('£899', 50, 280);
   return c;
 }
 

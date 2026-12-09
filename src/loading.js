@@ -24,7 +24,7 @@ function build() {
     // copy); its "Loading..." is drawn in it, and the bar sits just under that (in the artwork's own pixels); what's
     // being done, how far, and a tip in the bottom corner
     st.textContent = `
-#gcLoad{position:fixed;inset:0;z-index:100000;overflow:hidden;background:#05060a;color:#eef3f9;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .6s ease;pointer-events:auto}
+#gcLoad{position:fixed;inset:0;z-index:100000;overflow:hidden;background:#05060a;color:#eef3f9;font-family:GCSans,system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .6s ease;pointer-events:auto}
 #gcLoad[hidden]{display:none}
 #gcLoad .ld-blur{position:absolute;inset:-40px;background:url(menu/loading.webp) center/cover;filter:blur(22px) brightness(.55)}
 #gcLoad .ld-box{position:absolute;left:0;top:0;width:100%;height:100%;background:url(menu/loading.webp) center/contain no-repeat}

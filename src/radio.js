@@ -376,28 +376,28 @@ export class GameRadio {
   // ---------------------------------------------------------------- screen
   buildUi() {
     const style = document.createElement('style'); style.textContent = `
-      #gcRadioButton{position:fixed;z-index:35;left:50%;top:12px;transform:translateX(-50%);padding:8px 14px;border:1px solid #ffffff50;border-radius:18px;background:#10151ddd;color:white;font:600 12px system-ui;max-width:38vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
-      #gcRadioWheel{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 50%,#0b111bcc,#05080ef0 70%);pointer-events:auto;touch-action:none;font:14px system-ui;color:#fff}
+      #gcRadioButton{position:fixed;z-index:35;left:50%;top:12px;transform:translateX(-50%);padding:8px 14px;border:1px solid #ffffff50;border-radius:18px;background:#10151ddd;color:white;font:600 12px GCSans,system-ui;max-width:38vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
+      #gcRadioWheel{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 50%,#0b111bcc,#05080ef0 70%);pointer-events:auto;touch-action:none;font:14px GCSans,system-ui;color:#fff}
       #gcRadioWheel[hidden],#gcRadioButton[hidden]{display:none!important}
       #gcRadioWheel .rw{display:flex;align-items:center;gap:min(4vw,28px);max-width:96vw}
       #gcRadioWheel .ring{--R:min(36vh,30vw,150px);width:calc(var(--R)*2 + 76px);aspect-ratio:1;position:relative;flex:none}
       #gcRadioWheel .ring::before{content:'';position:absolute;inset:34px;border-radius:50%;border:2px solid #ffffff22;background:radial-gradient(circle,#ffffff08,#ffffff02 60%,transparent 61%)}
-      #gcRadioWheel .slot{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:2px solid var(--c);background:#101722e8;color:var(--c);display:grid;place-items:center;align-content:center;gap:1px;padding:0;font:900 22px/1 system-ui;transition:transform .12s,box-shadow .12s,background .12s}
+      #gcRadioWheel .slot{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:2px solid var(--c);background:#101722e8;color:var(--c);display:grid;place-items:center;align-content:center;gap:1px;padding:0;font:900 22px/1 GCSans,system-ui;transition:transform .12s,box-shadow .12s,background .12s}
       #gcRadioWheel .slot.sel{background:var(--c);color:#0c1118;border-color:#fff;box-shadow:0 0 0 4px #ffffff30,0 0 26px var(--c);transform:scale(1.22)}
-      #gcRadioWheel .slot em{font:800 7.5px system-ui;letter-spacing:.08em;font-style:normal;color:#dfe6ee}#gcRadioWheel .slot.sel em{color:#0c1118}
+      #gcRadioWheel .slot em{font:800 7.5px GCSans,system-ui;letter-spacing:.08em;font-style:normal;color:#dfe6ee}#gcRadioWheel .slot.sel em{color:#0c1118}
       #gcRadioWheel .slot.on::after{content:'';position:absolute;bottom:-7px;width:8px;height:8px;border-radius:50%;background:#7be08f;box-shadow:0 0 6px #7be08f}
       #gcRadioWheel .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--R)*1.2);text-align:center;pointer-events:none}
-      #gcRadioWheel .mid small{display:block;font:800 9px system-ui;letter-spacing:.18em;color:var(--c,#e7b958)}#gcRadioWheel .mid b{display:block;font:900 17px system-ui;margin:3px 0}#gcRadioWheel .mid i{display:block;font-style:normal;font-size:11px;color:#c3ccd8;line-height:1.3}
+      #gcRadioWheel .mid small{display:block;font:800 9px GCSans,system-ui;letter-spacing:.18em;color:var(--c,#e7b958)}#gcRadioWheel .mid b{display:block;font:900 17px GCSans,system-ui;margin:3px 0}#gcRadioWheel .mid i{display:block;font-style:normal;font-size:11px;color:#c3ccd8;line-height:1.3}
       #gcRadioWheel .side{width:min(40vw,260px);display:grid;gap:7px;text-align:left}
-      #gcRadioWheel .side h2{margin:0;font:900 13px system-ui;letter-spacing:.2em;color:#e7b958}
-      #gcRadioWheel .np{background:#ffffff0c;border-radius:12px;padding:9px 11px}#gcRadioWheel .np small{color:#9fb0c3;font-size:10px;letter-spacing:.1em;text-transform:uppercase}#gcRadioWheel .np b{display:block;font:700 13px system-ui;margin:2px 0 6px;min-height:1.2em}
+      #gcRadioWheel .side h2{margin:0;font:900 13px GCSans,system-ui;letter-spacing:.2em;color:#e7b958}
+      #gcRadioWheel .np{background:#ffffff0c;border-radius:12px;padding:9px 11px}#gcRadioWheel .np small{color:#9fb0c3;font-size:10px;letter-spacing:.1em;text-transform:uppercase}#gcRadioWheel .np b{display:block;font:700 13px GCSans,system-ui;margin:2px 0 6px;min-height:1.2em}
       #gcRadioWheel progress{width:100%;height:4px;accent-color:#e7b958}#gcRadioWheel .radio-time{font:600 10px ui-monospace,monospace;color:#b6c3d2;margin-top:2px}
       #gcRadioWheel .vol{display:flex;align-items:center;gap:8px;font-size:11px;color:#c3ccd8}#gcRadioWheel .vol input{flex:1;accent-color:#e7b958}#gcRadioWheel .vol output{width:34px;text-align:right;font:700 11px ui-monospace,monospace}
-      #gcRadioWheel .radio-transport{display:flex;gap:6px}#gcRadioWheel .radio-transport button,#gcRadioWheel .radio-close{flex:1;background:#25364a;color:white;border:1px solid #ffffff30;border-radius:8px;padding:8px 6px;font:600 11px system-ui}
+      #gcRadioWheel .radio-transport{display:flex;gap:6px}#gcRadioWheel .radio-transport button,#gcRadioWheel .radio-close{flex:1;background:#25364a;color:white;border:1px solid #ffffff30;border-radius:8px;padding:8px 6px;font:600 11px GCSans,system-ui}
       #gcRadioWheel .hint{font-size:10px;color:#8797aa;line-height:1.4}
-      #gcRadioNow{position:fixed;z-index:34;left:max(14px,env(safe-area-inset-left));bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));display:flex;gap:9px;align-items:center;max-width:min(62vw,340px);padding:7px 12px 7px 8px;border-radius:12px;background:#0d1219d9;border-left:3px solid var(--c,#e7b958);color:#fff;font:12px system-ui;pointer-events:none;opacity:0;transform:translateX(-12px);transition:opacity .35s,transform .35s}
+      #gcRadioNow{position:fixed;z-index:34;left:max(14px,env(safe-area-inset-left));bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));display:flex;gap:9px;align-items:center;max-width:min(62vw,340px);padding:7px 12px 7px 8px;border-radius:12px;background:#0d1219d9;border-left:3px solid var(--c,#e7b958);color:#fff;font:12px GCSans,system-ui;pointer-events:none;opacity:0;transform:translateX(-12px);transition:opacity .35s,transform .35s}
       #gcRadioNow.show{opacity:1;transform:none}#gcRadioNow i{font-style:normal;font-size:18px;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:var(--c,#e7b958);color:#18202b}
-      #gcRadioNow small{display:block;font:800 9px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--c,#e7b958)}#gcRadioNow b{display:block;font:600 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #gcRadioNow small{display:block;font:800 9px GCSans,system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--c,#e7b958)}#gcRadioNow b{display:block;font:600 13px GCSans,system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       body.racing #gcRadioNow{display:none}
       @media (max-height:420px){#gcRadioWheel .ring{--R:min(33vh,140px)}#gcRadioWheel .slot{width:54px;height:54px;margin:-27px 0 0 -27px;font-size:20px}}`;
     document.head.append(style);

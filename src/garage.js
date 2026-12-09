@@ -169,12 +169,12 @@ export class Garage {
     g.lineWidth = 4;
     g.strokeRect(4, 4, 504, 88);
     g.fillStyle = '#ffffff';
-    g.font = 'bold 30px system-ui, -apple-system, sans-serif';
+    g.font = 'bold 30px GCSans,system-ui, -apple-system, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText((site.name || 'CUSTOMS').toUpperCase(), 256, 36);
     g.fillStyle = hex;
-    g.font = 'bold 16px system-ui, -apple-system, sans-serif';
+    g.font = 'bold 16px GCSans,system-ui, -apple-system, sans-serif';
     g.fillText('SPRAY BOOTH  ·  PERFORMANCE  ·  TUNING', 256, 70);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -342,7 +342,7 @@ export class Garage {
       // bay outline in hazard yellow and the turntable's printed ring and logo
       g.strokeStyle = '#e8b400'; g.lineWidth = 10; g.setLineDash([46, 22]); g.strokeRect(150, 120, 724, 790); g.setLineDash([]);
       g.strokeStyle = hex; g.lineWidth = 14; g.beginPath(); g.arc(512, 540, 330, 0, 7); g.stroke();
-      g.globalAlpha = 0.16; g.fillStyle = hex; g.font = 'italic 900 120px system-ui,sans-serif'; g.textAlign = 'center';
+      g.globalAlpha = 0.16; g.fillStyle = hex; g.font = 'italic 900 120px GCSans,system-ui,sans-serif'; g.textAlign = 'center';
       g.fillText((s.name || 'CUSTOMS').split(' ')[0].toUpperCase(), 512, 980); g.globalAlpha = 1;
     } else if (kind === 'graphic') {
       c.width = 1024; c.height = 256;
@@ -350,16 +350,16 @@ export class Garage {
       g.fillStyle = hex; g.beginPath(); g.moveTo(0, 256); g.lineTo(380, 40); g.lineTo(470, 40); g.lineTo(90, 256); g.fill();
       g.fillStyle = '#14171e'; g.beginPath(); g.moveTo(120, 256); g.lineTo(500, 40); g.lineTo(1024, 40); g.lineTo(1024, 256); g.fill();
       g.fillStyle = hex; g.fillRect(500, 40, 524, 10);
-      g.fillStyle = '#fff'; g.font = 'italic 900 92px system-ui,sans-serif'; g.textAlign = 'right';
+      g.fillStyle = '#fff'; g.font = 'italic 900 92px GCSans,system-ui,sans-serif'; g.textAlign = 'right';
       g.fillText((s.name || 'CUSTOMS').toUpperCase(), 1000, 170, 520);
-      g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '800 30px system-ui,sans-serif'; g.fillText('PAINT · WHEELS · PERFORMANCE', 1000, 222, 520);
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '800 30px GCSans,system-ui,sans-serif'; g.fillText('PAINT · WHEELS · PERFORMANCE', 1000, 222, 520);
     } else if (kind === 'screen') {
       c.width = 512; c.height = 288;
       const gr = g.createLinearGradient(0, 0, 512, 288); gr.addColorStop(0, '#05080d'); gr.addColorStop(1, hex);
       g.fillStyle = gr; g.fillRect(0, 0, 512, 288);
       g.strokeStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, 40 + i * 20); g.lineTo(512, 10 + i * 24); g.stroke(); }
-      g.fillStyle = '#fff'; g.font = 'italic 900 54px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('DYNO', 256, 130);
-      g.font = '800 26px system-ui,sans-serif'; g.fillText('POWER RUN READY', 256, 180);
+      g.fillStyle = '#fff'; g.font = 'italic 900 54px GCSans,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('DYNO', 256, 130);
+      g.font = '800 26px GCSans,system-ui,sans-serif'; g.fillText('POWER RUN READY', 256, 180);
     } else if (kind === 'apron') {
       // (v0.90b) the forecourt: brushed concrete, entry arrows, a hatched threshold at the door, a drainage grate, the
       // shop's name painted on the ground (the top of the apron box: x across, the far edge at the door)
@@ -374,24 +374,24 @@ export class Garage {
       g.fillStyle = 'rgba(240,240,236,.9)'; g.fillRect(300, 100, 8, 412); g.fillRect(716, 100, 8, 412);
       const arrow = y => { g.beginPath(); g.moveTo(512, y); g.lineTo(462, y + 60); g.lineTo(494, y + 60); g.lineTo(494, y + 140); g.lineTo(530, y + 140); g.lineTo(530, y + 60); g.lineTo(562, y + 60); g.closePath(); g.fill(); };
       arrow(150); arrow(330);
-      g.save(); g.translate(170, 300); g.rotate(-Math.PI / 2); g.fillStyle = hex; g.globalAlpha = 0.85; g.font = 'italic 900 64px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText((s.name || 'CUSTOMS').split(' ')[0].toUpperCase(), 0, 0); g.restore();
+      g.save(); g.translate(170, 300); g.rotate(-Math.PI / 2); g.fillStyle = hex; g.globalAlpha = 0.85; g.font = 'italic 900 64px GCSans,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText((s.name || 'CUSTOMS').split(' ')[0].toUpperCase(), 0, 0); g.restore();
       g.globalAlpha = 1;
     } else if (kind === 'menu') {
       c.width = 512; c.height = 112;
       g.fillStyle = '#0b0e14'; g.fillRect(0, 0, 512, 112); g.fillStyle = hex; g.fillRect(0, 0, 12, 112); g.fillRect(500, 0, 12, 112);
-      g.fillStyle = '#fff'; g.font = 'italic 900 40px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('RECEPTION', 256, 52);
-      g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '700 22px system-ui,sans-serif'; g.fillText('PAINT · WRAPS · WHEELS · TUNING · NEON', 256, 90);
+      g.fillStyle = '#fff'; g.font = 'italic 900 40px GCSans,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('RECEPTION', 256, 52);
+      g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '700 22px GCSans,system-ui,sans-serif'; g.fillText('PAINT · WRAPS · WHEELS · TUNING · NEON', 256, 90);
     } else if (kind === 'totem') {
       c.width = 256; c.height = 1024;
       g.fillStyle = '#0b0e14'; g.fillRect(0, 0, 256, 1024);
       for (let x = 0; x < 4; x++) for (let y = 0; y < 3; y++) { g.fillStyle = (x + y) % 2 ? '#e8edf5' : '#181d28'; g.fillRect(64 + x * 32, 40 + y * 32, 32, 32); }
       g.fillStyle = hex; g.fillRect(0, 170, 256, 10);
-      g.save(); g.translate(128, 600); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = 'italic 900 92px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText((s.name || 'CUSTOMS').toUpperCase(), 0, 30, 780); g.restore();
-      g.fillStyle = hex; g.fillRect(0, 960, 256, 64); g.fillStyle = '#0b0e14'; g.font = '900 30px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('OPEN 24/7', 128, 1002);
+      g.save(); g.translate(128, 600); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = 'italic 900 92px GCSans,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText((s.name || 'CUSTOMS').toUpperCase(), 0, 30, 780); g.restore();
+      g.fillStyle = hex; g.fillRect(0, 960, 256, 64); g.fillStyle = '#0b0e14'; g.font = '900 30px GCSans,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('OPEN 24/7', 128, 1002);
     } else if (kind === 'flag') {
       c.width = 128; c.height = 512;
       g.fillStyle = hex; g.fillRect(0, 0, 128, 512); g.fillStyle = '#0b0e14'; g.fillRect(0, 380, 128, 132);
-      g.save(); g.translate(64, 200); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = 'italic 900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('CUSTOMS', 0, 18); g.restore();
+      g.save(); g.translate(64, 200); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = 'italic 900 52px GCSans,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('CUSTOMS', 0, 18); g.restore();
     } else if (kind === 'peg') {
       c.width = 512; c.height = 256;
       g.fillStyle = '#3a4048'; g.fillRect(0, 0, 512, 256);
@@ -902,7 +902,7 @@ export class Garage {
     if (typeof document === 'undefined' || !document.body) return;
     const btn = document.createElement('button');
     btn.id = 'gc-garage-prompt';
-    btn.style.cssText = 'position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:45;display:none;padding:11px 22px;border-radius:999px;border:2px solid #00e5ff;background:rgba(12,18,28,.9);color:#fff;font:700 15px/1.2 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,229,255,.35);cursor:pointer;backdrop-filter:blur(8px);';
+    btn.style.cssText = 'position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:45;display:none;padding:11px 22px;border-radius:999px;border:2px solid #00e5ff;background:rgba(12,18,28,.9);color:#fff;font:700 15px/1.2 GCSans,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,229,255,.35);cursor:pointer;backdrop-filter:blur(8px);';
     btn.onclick = () => this.enter();
     document.body.appendChild(btn);
     this._promptBtn = btn;
@@ -912,12 +912,12 @@ export class Garage {
       st.id = 'gc-modshop-css';
       st.textContent = `
 body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,body.modshop-on .reticle,body.modshop-on #reticle{display:none!important}
-#gc-garage-ui{--acc:#00e5ff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f5fa}
+#gc-garage-ui{--acc:#00e5ff;font-family:GCSans,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f2f5fa}
 #gc-garage-ui button{font-family:inherit}
 #gc-garage-dock{position:absolute;left:max(10px,env(safe-area-inset-left));top:10px;bottom:10px;width:min(340px,42vw);display:flex;flex-direction:column;pointer-events:auto;background:rgba(8,10,14,.86);border-radius:6px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.55);backdrop-filter:blur(10px)}
 .ms-banner{position:relative;height:clamp(54px,13vh,84px);display:flex;flex-direction:column;justify-content:center;padding:0 14px;background:linear-gradient(115deg,var(--acc),#0b0e14 92%);overflow:hidden}
 .ms-banner::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 10px,transparent 10px 22px)}
-.ms-banner b{position:relative;z-index:1;font:italic 900 clamp(18px,3.4vh,26px)/1 system-ui,sans-serif;letter-spacing:-.5px;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.ms-banner b{position:relative;z-index:1;font:italic 900 clamp(18px,3.4vh,26px)/1 GCSans,system-ui,sans-serif;letter-spacing:-.5px;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.35)}
 .ms-banner small{position:relative;z-index:1;margin-top:4px;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.85}
 .ms-crumb{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#000;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#cfd8e6}
 .ms-crumb span:last-child{color:#8b98aa}
@@ -936,7 +936,7 @@ body.modshop-on #hud,body.modshop-on #gcRadioButton,body.modshop-on #gcRadioNow,
 .ms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;padding:4px 12px 8px}
 .ms-cell{position:relative;aspect-ratio:1;border-radius:5px;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 2px 6px rgba(0,0,0,.4)}
 .ms-cell.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc),0 4px 14px rgba(0,0,0,.6);transform:scale(1.06)}
-.ms-cell.fit::after{content:"✓";position:absolute;right:2px;bottom:0;font:900 12px/1 system-ui;color:#fff;text-shadow:0 1px 3px #000}
+.ms-cell.fit::after{content:"✓";position:absolute;right:2px;bottom:0;font:900 12px/1 GCSans,system-ui;color:#fff;text-shadow:0 1px 3px #000}
 .ms-desc{padding:8px 12px;min-height:38px;background:rgba(255,255,255,.05);font-size:12px;line-height:1.35;color:#c7d1df;border-top:1px solid rgba(255,255,255,.08)}
 .ms-desc b{color:#fff}
 .ms-foot{display:flex;gap:6px;padding:8px 10px;background:#000}
@@ -950,8 +950,8 @@ body.inGarage #wheel,body.inGarage #speedo,body.inGarage #touch,body.inGarage #b
 #gc-garage-ui.menuHidden #gc-garage-dock,#gc-garage-ui.menuHidden #gc-garage-stats{display:none}
 #gc-garage-stats{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:12px;width:min(300px,34vw);pointer-events:auto;background:rgba(8,10,14,.82);border-radius:6px;padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.5);backdrop-filter:blur(10px)}
 .st-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
-.st-top b{font:italic 900 15px/1 system-ui;text-transform:uppercase}
-.st-cls{font:900 12px/1 system-ui;padding:4px 7px;border-radius:3px;background:var(--acc);color:#061018}
+.st-top b{font:italic 900 15px/1 GCSans,system-ui;text-transform:uppercase}
+.st-cls{font:900 12px/1 GCSans,system-ui;padding:4px 7px;border-radius:3px;background:var(--acc);color:#061018}
 .st-row{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:8px;margin:5px 0;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#c6d0de}
 .st-bar{position:relative;height:7px;background:rgba(255,255,255,.13);border-radius:1px;overflow:hidden}
 .st-bar i{position:absolute;top:0;bottom:0;left:0}

@@ -209,7 +209,7 @@ export function makePlateTexture(text, styleId = 0, isRear = false) {
     ctx.fillStyle = st.band;
     ctx.fillRect(6, 6, 50, H - 12);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 22px system-ui,sans-serif';
+    ctx.font = '800 22px GCSans,system-ui,sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(st.bandText || 'UK', 31, H - 30);
