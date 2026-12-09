@@ -1,4 +1,5 @@
 // Procedural, instanced vehicles. Simulation owns vehicle state; this module only draws.
+import { markDynamic } from './sunShadow.js';
 import { measureLamps, calibratedLamps } from './lampMeasure.js';
 import { LAMP_TABLE } from './lampTable.js';
 import * as THREE from 'three/webgpu';
@@ -437,7 +438,7 @@ export class VehicleRenderer {
       m.userData.attrInstancing = Object.keys(g.attributes).length <= 7;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = false;
-      scene.add(m); return m;
+      scene.add(markDynamic(m)); return m;   // (v1.7.5: cars cast into the moving shadow map, sunShadow.js)
     };
     this.make = make; this.shadowsOn = shadows; this.scene = scene;
     this.loadPack();
@@ -501,6 +502,7 @@ export class VehicleRenderer {
     this.kitTrimMat = new THREE.MeshStandardNodeMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide });
     this.spoilerEntries = new Map();
     scene.add(this.spoilerGroup);
+    for (const o of [this.wheels, ...Object.values(this.riders), ...this.legs, this.feet, this.plateGroup, this.spoilerGroup]) markDynamic(o);
     // (the headlights' light and wet-road ground light-cone pools live in carLights.js; this stays a stand-in)
     this.drivingLamp = { position: new THREE.Vector3(), target: { position: new THREE.Vector3() }, intensity: 0, distance: 0, angle: 0 };
     this.t0 = performance.now();
@@ -852,7 +854,7 @@ export class VehicleRenderer {
       const rMesh = new THREE.Mesh(this.plateGeo, rMat);
       rMesh.rotation.y = -Math.PI / 2;
       grp.add(fMesh, rMesh);
-      this.plateGroup.add(grp);
+      this.plateGroup.add(markDynamic(grp));
       pe = { key, grp, fMesh, rMesh, fMat, rMat };
       this.plateEntries.set(v.id, pe);
     }
@@ -893,7 +895,7 @@ export class VehicleRenderer {
         if (!g) continue;
         const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; grp.add(mesh);
       }
-      this.spoilerGroup.add(grp);
+      this.spoilerGroup.add(markDynamic(grp));
       se = { key, kp, grp, paintMat };
       this.spoilerEntries.set(v.id, se);
     }

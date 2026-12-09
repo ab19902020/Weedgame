@@ -21,7 +21,7 @@ import { loadSurfaces } from './surfaces.js';
 import { deviceProfile, presets, preferenceKey, qualityFor } from './graphics.js';
 import { budgetFor, outputRatio } from './perf.js';
 import { loadLab } from './gfxLab.js';
-import { TwoLevelShadowNode } from './sunShadow.js';
+import { TwoLevelShadowNode, DYN_LAYER } from './sunShadow.js';
 import { treeFar } from './vegetation.js';
 import { IslandModel, IslandOcean, PAD_SITES, COASTAL_BEACHES } from './island.js';
 import { clipToIsland } from './coastClip.js';
@@ -183,9 +183,15 @@ export async function boot(extra = {}) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = Math.max(0.05, (2 * E / S) * 0.9);
   scene.add(hemi, sun, sun.target);
   // (v1.0, the graphics lab's 'cascades') a second, wider and cached sun shadow map (sunShadow.js); not on Low
+  // (v1.7.5) and the moving things (cars, people) in a third map of their own, drawn every frame, so the buildings' and
+  // trees' maps are only drawn when their box steps (sunShadow.js); ?dynshadow=0 or the graphics lab's 'dynShadow' off
+  // for the old way. With it, Balanced's traffic casts shadows again (it was off to spare the every-frame near map)
+  const dynOn = lab.dynShadow !== false && Q.get('dynshadow') !== '0';
   const levels = sun.castShadow && quality !== 'low' && lab.cascades !== false && Q.get('cascades') !== '0'
-    ? new TwoLevelShadowNode(sun, { nearExtent: E, farExtent: E * 3, farSize: S }) : null;
+    ? new TwoLevelShadowNode(sun, { nearExtent: E, farExtent: E * 3, farSize: S, dyn: dynOn ? { size: S } : null }) : null;
   if (levels) { sun.shadow.shadowNode = levels; levels.attach(scene); }
+  if (levels?.dyn && quality === 'balanced' && Q.get('trafficshadow') !== '0') budget.shadow.traffic = true;
+  camera.layers.enable(DYN_LAYER);   // (the moving things are drawn on their own layer: sunShadow.js markDynamic)
   // ---------------------------------------------------------------- world
   // station platforms: the tile worker cuts the ground under them down to the track (stations.js)
   const platforms = rail ? new Stations({ trains: Object.assign(new Trains(null).setup(rail), { ready: true }) }).footprints() : [];
@@ -235,6 +241,7 @@ export async function boot(extra = {}) {
   if (sun.castShadow) sun.shadow.autoUpdate = false;
   let shadowTick = 0, lastPx = 1e9, lastPy = 1e9, shadowInit = false; const _lead = new THREE.Vector3();
   const farTexel = (2 * E * 3) / S, farC = new THREE.Vector3(); let farPx = 1e9, farPy = 1e9, farInit = false;
+  const dynTexel = (2 * E * 1.5) / S, dynC = new THREE.Vector3();
   G.placeSun = (fx, fy, fz) => {
     sky.position.copy(camera.position);
     if (!sun.castShadow) return;
@@ -270,7 +277,9 @@ export async function boot(extra = {}) {
     const inRace = G.racing?.race?.state === 'racing' && !G.racing.race.full;   // (v1.4.3 full: street races too)
     // (v0.89) while your car is moving the map is redrawn every frame: on a 2- or 3-frame cadence the car's own
     // shadow was drawn where the car had been (3 m back at 30 m/s and 30 fps), a blocky shadow sliding over it
-    const myCar = G.brothers?.vehicleOf?.(G.brothers.me), driving = myCar && Math.abs(myCar.sp || 0) > 1.5;
+    // ((v1.7.5) only if your car's in that map at all: with the moving map (levels.dyn) it isn't, and on presets where
+    // cars cast no shadow it never was, and the whole near box was drawn every frame for nothing)
+    const myCar = G.brothers?.vehicleOf?.(G.brothers.me), moving = myCar && Math.abs(myCar.sp || 0) > 1.5, driving = moving && !levels?.dyn && G.vehicleRenderer?.shadowsOn !== false;
     const cadence0 = driving ? 1 : inRace ? every + 1 : (!sunMoved && !focusMoved && quality !== 'high') ? every + 1 : every;
     // (v1.7.4) on foot in a heavy scene on a phone that's struggling, a frame less often (loadGov.js)
     const cadence = driving ? 1 : cadence0 + (G.shadowSlack || 0);
@@ -280,14 +289,20 @@ export async function boot(extra = {}) {
       const fx2 = Math.round(lc.dot(lx) / farTexel) * farTexel, fy2 = Math.round(lc.dot(ly) / farTexel) * farTexel;
       // ((v1.7.5) driving, it's redrawn once you're 8 m on, not every other frame: what's in it is the buildings and
       // the trees, which stay put in it however far its box lags; a whole shadow pass saved most frames at speed)
-      const farGo = driving ? Math.max(farTexel * 0.5, 8) : farTexel * 0.5;
+      const farGo = moving ? Math.max(farTexel * 0.5, 8) : farTexel * 0.5;
       const farMoved = Math.abs(fx2 - farPx) > farGo || Math.abs(fy2 - farPy) > farGo;
-      const farEvery = driving ? 1 : 6;
-      if (!farInit || sunMoved || (farMoved && tick % farEvery === (driving ? 0 : 1)) || tick % 24 === 13) {
+      const farEvery = moving ? 1 : 6;
+      // (every 24 frames regardless, for what moves in it: not when what moves has its own map)
+      if (!farInit || sunMoved || (farMoved && tick % farEvery === (moving ? 0 : 1)) || (!levels.dyn && tick % 24 === 13)) {
         farInit = true; farPx = fx2; farPy = fy2;
         farC.copy(lx).multiplyScalar(fx2).addScaledVector(ly, fy2).addScaledVector(lightDir, pz);
         levels.place(1, farC, lightDir);
       }
+    }
+    if (levels?.dyn) {
+      const t3 = dynTexel, dx3 = Math.round(lc.dot(lx) / t3) * t3, dy3 = Math.round(lc.dot(ly) / t3) * t3;
+      dynC.copy(lx).multiplyScalar(dx3).addScaledVector(ly, dy3).addScaledVector(lightDir, pz);
+      levels.place(2, dynC, lightDir);
     }
     if (shadowInit && !sunMoved && (tick % cadence) !== 0) return;
     shadowInit = true; lastPx = px; lastPy = py;

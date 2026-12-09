@@ -1,31 +1,50 @@
 name: Build Run the County APK
+# Builds the signed Android APK and publishes it as a pre-release on the repository's Releases page
+# (tag apk-<branch>, replaced by each build). A release asset, not an Actions artifact: the APK is ~400 MB and the
+# account's Actions artifact storage quota is full, so artifact uploads fail.
+#
+# Signing, first match wins (Settings > Secrets and variables > Actions):
+#   GREEN_COUNTY_V2_KEY_PEM + GREEN_COUNTY_V2_CERT_PEM  the PEM key and certificate the APKs sent so far were signed
+#       with (greencounty-v2-key.pem / greencounty-v2-cert.pem); with these a CI build installs over the app on the phone
+#   GREEN_COUNTY_KEYSTORE_BASE64 + GREEN_COUNTY_KEYSTORE_PASSWORD  a Java keystore (alias gcdev), base64
+#   neither: a throwaway key; it installs only after the old app is uninstalled
 on:
-  # (by hand only: the repository's artifact storage is full, so a build on every push can't be uploaded)
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: Android versionCode (blank = "versionCode" in package.json)
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'meshy/**', 'concept-art/**', 'art/**', 'source-assets/**']
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      # The runner's own Android SDK. (Not android-actions/setup-android@v3: it fails on these runners with
+      # "Failed to find package 'tools'", which is what broke the old build-android-0xx workflows.)
       - name: Install dependencies
         run: |
           npm ci
-          python -m pip install pillow
+          python -m pip install pillow cryptography
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
@@ -34,27 +53,62 @@ jobs:
           (set +o pipefail; yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null)
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
       - name: Run unit tests
+        id: tests
         continue-on-error: true
         run: npm test
       - name: Build signed APK
         env:
           ULTRA: '1'
-          VERSION_CODE: '10602'
+          VERSION_CODE: ${{ inputs.version_code }}
+          V2_KEY_PEM: ${{ secrets.GREEN_COUNTY_V2_KEY_PEM }}
+          V2_CERT_PEM: ${{ secrets.GREEN_COUNTY_V2_CERT_PEM }}
           KEYSTORE_B64: ${{ secrets.GREEN_COUNTY_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.GREEN_COUNTY_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+          [ -n "$VERSION_CODE" ] || unset VERSION_CODE
+          umask 077
+          if [ -n "$V2_KEY_PEM" ] && [ -n "$V2_CERT_PEM" ]; then
+            printf '%s\n' "$V2_KEY_PEM" > "$RUNNER_TEMP/v2-key.pem"
+            printf '%s\n' "$V2_CERT_PEM" > "$RUNNER_TEMP/v2-cert.pem"
+            export V2_KEY="$RUNNER_TEMP/v2-key.pem" V2_CERT="$RUNNER_TEMP/v2-cert.pem"
+            echo "SIGNED_WITH=the v2 key (installs over the builds sent so far)" >> "$GITHUB_ENV"
+          elif [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             export KEYSTORE="$RUNNER_TEMP/greencounty-dev.keystore"
             printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
-            chmod 600 "$KEYSTORE"
             export KS_PASS="$KEYSTORE_PASSWORD"
+            echo "SIGNED_WITH=the keystore secret" >> "$GITHUB_ENV"
           else
-            echo "::warning::No existing signing key configured; this build will use a new development key and may require a fresh install."
+            echo "::warning::No signing key secret set (GREEN_COUNTY_V2_KEY_PEM / GREEN_COUNTY_V2_CERT_PEM): this APK uses a throwaway key and installs only after the old app is uninstalled."
+            echo "SIGNED_WITH=a throwaway key (uninstall the old app first)" >> "$GITHUB_ENV"
           fi
+          umask 022
           npm run apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose builds/Run-the-County-*-dev.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Run-the-County-dev
-          path: builds/Run-the-County-*-dev.apk
-          if-no-files-found: error
+          rm -f "$RUNNER_TEMP/v2-key.pem"
+          APK="builds/Run-the-County-$(node -p "require('./package.json').version")-dev.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          {
+            echo "APK=$APK"
+            echo "CERT_SHA256=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | head -1)"
+            echo "APP_VERSION=$(node -p "require('./package.json').version")"
+            echo "APP_CODE=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")"
+          } >> "$GITHUB_ENV"
+      - name: Publish the APK as a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          TAG="apk-${GITHUB_REF_NAME//\//-}"
+          SIZE=$(du -m "$APK" | cut -f1)
+          {
+            echo "Run the County $APP_VERSION (versionCode $APP_CODE), built from \`$GITHUB_REF_NAME\` at $GITHUB_SHA."
+            echo
+            echo "- Signed with $SIGNED_WITH; certificate SHA-256 \`$CERT_SHA256\`"
+            echo "- Unit tests: $TESTS"
+            echo "- Size: ${SIZE} MB"
+            echo "- Build log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Run the County $APP_VERSION APK ($GITHUB_REF_NAME)" --notes-file "$RUNNER_TEMP/notes.md"
+          { echo "### APK published"; echo; cat "$RUNNER_TEMP/notes.md"; echo; echo "Download: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"; } >> "$GITHUB_STEP_SUMMARY"

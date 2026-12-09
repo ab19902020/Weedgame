@@ -8,8 +8,20 @@
 // as it did before; the far map's draws are spread over the frames it's not redrawn in.
 // It replaces the sun's own shadow node (light.shadow.shadowNode), as three's CSMShadowNode does, but the levels
 // are fixed boxes round the focus point (not slices of the camera's view): they snap and cache like the old map.
+//
+// (v1.7.5) Cached static shadows, the moving ones on their own: what moves (cars, riders, people: on DYN_LAYER, and only
+// there) is kept out of both maps above, and drawn every frame into a third, small-in-draws map of its own, half as wide
+// again as the near box; a pixel takes the darker of the two. The buildings, trees and ground then only need drawing when
+// the box steps (on the preset's cadence, driving or not): before, while you drove, the whole near box was drawn every
+// frame just so your own car's shadow didn't trail behind it. (Three's shadow pass takes the camera's layers when the
+// shadow camera's are just layer 0: the static maps' cameras carry a spare layer bit so they keep layer 0 alone.)
 import { Object3D, ShadowBaseNode, Vector3 } from 'three/webgpu';
-import { vec2, vec4, float, uniform, abs, max, smoothstep, fract, dot, Fn, If, shadow, positionWorld, screenCoordinate } from 'three/tsl';
+import { vec2, vec4, float, uniform, abs, max, min, smoothstep, fract, dot, Fn, If, shadow, positionWorld, screenCoordinate } from 'three/tsl';
+
+export const DYN_LAYER = 4;
+const STATIC_MASK = 1 | (1 << 30);
+// put an object and everything under it on the moving layer (drawn by the main camera, which has it, and the moving map)
+export function markDynamic(o) { o.traverse(n => n.layers.set(DYN_LAYER)); return o; }
 
 class LevelLight extends Object3D {
   constructor() { super(); this.target = new Object3D(); this.castShadow = true; }
@@ -18,17 +30,22 @@ class LevelLight extends Object3D {
 export class TwoLevelShadowNode extends ShadowBaseNode {
   static get type() { return 'TwoLevelShadowNode'; }
   // light: the sun; nearExtent / farExtent: half-widths (m); farSize: the far map's size (texels)
-  constructor(light, { nearExtent, farExtent, farSize }) {
+  // dyn: { size } for the moving map (texels), or null for none (everything in the two maps, as before)
+  constructor(light, { nearExtent, farExtent, farSize, dyn = null }) {
     super(light);
     this.extents = [nearExtent, farExtent];
-    this.levels = [0, 1].map(i => {
-      const L = new LevelLight(), s = light.shadow.clone(), E = this.extents[i];
+    if (dyn) this.extents.push(nearExtent * 1.5);
+    this.dyn = !!dyn;
+    this.levels = this.extents.map((E, i) => {
+      const L = new LevelLight(), s = light.shadow.clone();
       s.autoUpdate = false; s.needsUpdate = true;
       if (i === 1) {
         s.mapSize.set(farSize, farSize);
         s.normalBias = Math.max(0.05, (2 * E / farSize) * 0.9); s.bias = light.shadow.bias * 1.5;
       }
+      if (i === 2) { s.mapSize.set(dyn.size, dyn.size); s.normalBias = Math.max(0.05, (2 * E / dyn.size) * 0.9); }
       const c = s.camera; c.left = -E; c.right = E; c.top = E; c.bottom = -E; c.updateProjectionMatrix();
+      if (dyn) c.layers.mask = i === 2 ? 1 << DYN_LAYER : STATIC_MASK;
       L.shadow = s; return L;
     });
     this.nodes = this.levels.map(L => shadow(L, L.shadow));
@@ -63,7 +80,8 @@ export class TwoLevelShadowNode extends ShadowBaseNode {
       const n = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
       const ret = vec4(1, 1, 1, 1).toVar('shadowValue');
       If(fade.greaterThan(n), () => { ret.assign(far); }).Else(() => { ret.assign(near); });
-      return ret;
+      // the moving things' map over it: the darker of the two (a car's shadow over a wall's isn't twice as dark)
+      return this.dyn ? min(ret, this.nodes[2]) : ret;
     })();
   }
   dispose() { for (const L of this.levels) { L.parent?.remove(L, L.target); L.shadow.dispose?.(); } super.dispose(); }

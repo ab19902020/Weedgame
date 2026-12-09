@@ -681,7 +681,7 @@ export class Combat {
         if (hit.kind !== 'none' || pr.t >= pr.life) {
           const velocity = hit.owner?.takeDown?.(hit.model);
           if (velocity) {
-            (this.aircraftCrashes ??= []).push(new AircraftCrash(G, hit.model, velocity, hit.p));
+            (this.aircraftCrashes ??= []).push(new AircraftCrash(G, hit.model, velocity, hit.p, { heli: hit.kind === 'helicopter' }));
           } else this.detonate(hit.kind !== 'none' ? hit.p : pr.pos, pr.radius, pr.dmg);
           G.scene.remove(pr.mesh);
           this.projectiles.splice(k, 1);
@@ -749,7 +749,7 @@ export class Combat {
     for (let i = this.aircraftCrashes.length - 1; i >= 0; i--) {
       const crash = this.aircraftCrashes[i];
       if (crash.update(dt)) continue;
-      this.G.scene.remove(crash.model);
+      this.G.scene.remove(crash.model); crash.dispose?.();
       this.aircraftCrashes.splice(i, 1);
     }
   }
@@ -1088,6 +1088,12 @@ export class Combat {
       case 'plane': case 'helicopter': {
         D?.spark(5, p.x, p.y, p.z, -d.x * 2, -d.y * 2, -d.z * 2, 3);
         fx.puff(p, _b.copy(d).multiplyScalar(-1), [0.52, 0.53, 0.55], 0.45, 0.1, 0.45, 0.55);
+        // (v1.7.5) the police helicopter and the air ambulance can be shot down with a gun as well as a rocket: enough
+        // rounds into it and it goes (heli.js hurt), on fire, spinning (aircraftCrash.js)
+        if (hit.kind === 'helicopter' && hit.owner?.hurt?.(hit.model, w.damage || 25)) {
+          const velocity = hit.owner.takeDown(hit.model);
+          if (velocity) (this.aircraftCrashes ??= []).push(new AircraftCrash(G, hit.model, velocity, p.clone(), { heli: true, shot: true }));
+        }
         break;
       }
       case 'animal': {

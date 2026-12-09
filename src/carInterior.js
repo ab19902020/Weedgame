@@ -835,7 +835,7 @@ export class Cockpit {
     // the mirrors: a wide rear-bumper camera clear of the car's own body/roof, drawn every few frames (not on low)
     const q = G.quality || 'medium';
     this.mirrorEvery = q === 'low' || G.Q?.get?.('mirrors') === '0' ? 0 : q === 'high' ? 2 : 3;
-    this.mcam = new THREE.PerspectiveCamera(50, 3.0, 0.3, 220);
+    this.mcam = new THREE.PerspectiveCamera(50, 3.0, 0.3, 220); this.mcam.layers.enable(4);   // (the moving things' layer: sunShadow.js DYN_LAYER)
     if (this.mirrorEvery && typeof document !== 'undefined' && G.renderer) {
       this.mrt = q === 'high' ? new THREE.RenderTarget(576, 192, { type: THREE.HalfFloatType }) : new THREE.RenderTarget(384, 128, { type: THREE.HalfFloatType });   // (v1.4.4: sharper on high)
     }

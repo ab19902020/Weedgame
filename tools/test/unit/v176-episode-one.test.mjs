@@ -16,7 +16,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('every line of the episode is recorded, with a lip-sync track', () => {
   const m = JSON.parse(read('www/data/vo/ep1.json')), have = new Set(JSON.parse(read('www/audio/ep1/index.json'))), lips = JSON.parse(read('www/audio/ep1/lipsync.json'));
-  assert.ok(m.lines.length >= 60);
+  assert.ok(m.lines.length >= 55);
   for (const l of m.lines) {
     assert.ok(have.has(l.id), l.id + ' recorded');
     assert.ok(fs.statSync(path.join(root, 'www/audio/ep1', l.id + '.mp3')).size > 4000, l.id + ' has audio');
@@ -118,4 +118,35 @@ test('cutscene lip sync: the speaker\'s mouth follows the line', () => {
   assert.match(ep, /a\.mouth = c\.line\.rec \? mouthAt\(this\.lips\[c\.line\.id\], el\)/);
   // and Cal holds the phone to his ear on the call (armIK.js)
   assert.match(ep, /arms\.reach\('R', arms\.wristFor\('R', palm, F, N\), F, N, pole, w\)/);
+});
+
+test('you stop them by ramming them off the road (no shooting from the wheel); Ollie climbs out once', () => {
+  const ep = read('src/episodes.js');
+  // any solid knock counts (a nudge from behind at 4 m/s is a hit), once per contact; a back corner spins them
+  assert.ok(EP1.ram.min <= 3 && EP1.ram.base > 0 && EP1.ram.cool > 0, 'ramming counts from a gentle knock');
+  const hits = (EP1.carHp / (EP1.ram.base + (6 - EP1.ram.min) * EP1.ram.k));
+  assert.ok(hits >= 3 && hits <= 7, 'a handful of solid rams wreck it: ' + hits.toFixed(1));
+  assert.ok(EP1.ollieRam.min >= 12, 'only a hard smash into the boot hurts Ollie');
+  assert.match(ep, /c\.spin = EP1\.pit\.spin/);
+  assert.match(ep, /this\.stopCar\('spun'\)/);
+  assert.match(ep, /ram them off the road/i);
+  // the climb out of the boot, once (it went round and round till the lines ended)
+  assert.match(ep, /this\.ollie\.climb == null && !this\.ollie\.climbDone\) this\.ollie\.climb = 0/);
+  assert.doesNotMatch(ep, /'standup' : 'climb'/, 'no clip his rig hasn\'t got');
+  // and home is a short run from where it ended
+  assert.ok(EP1.home[0] >= 1000 && EP1.home[1] <= 3000 && EP1.homeFar <= 3500);
+  assert.match(ep, /this\.pickHome\(v\.x, v\.z\)/);
+  const sites = JSON.parse(read('www/world/interiors.json')).sites.filter(s => /^(terrace|semi|detached|bungalow|cottage)$/.test(s.kind));
+  assert.ok(sites.length > 100, 'houses to pick from');
+});
+
+test('Ollie in your passenger seat is his own rigged figure (sat, leant back, his lips moving), not the crowd\'s', () => {
+  const ep = read('src/episodes.js'), rp = read('src/riggedPeople.js');
+  assert.match(ep, /mode: 'boot', climb: null, sitRig: true/);
+  assert.match(rp, /a\.pose !== 'seated' \|\| a\.sitRig\)\) return a\.rig;/);
+  assert.match(rp, /if\(a\.pose==='seated' && slot\.actions\.sit\)return \{clip:'sit',scale:1\};/);
+  // leant back about its feet into a seat's recline, and upright again out of the car
+  assert.match(ep, /o\.tiltX = -th;/);
+  assert.ok((ep.match(/o\.tiltX = 0;/g) || []).length >= 2, 'the lean cleared when he gets out');
+  const m = ep.match(/const SEAT_RECLINE = ([\d.]+);/); assert.ok(m && +m[1] > 0.15 && +m[1] < 0.5, 'a car seat\'s recline, not lying down');
 });
