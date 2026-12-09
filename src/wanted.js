@@ -30,10 +30,11 @@
 // windows. Stop, get Tasered, give yourself up (Triangle / Use) or get boxed in and they arrest you: BUSTED, out at
 // the nearest police station with a fine.
 // Your health (the bar by the minimap) comes back slowly once they stop hitting you; at nothing you're WASTED and
-// wake at the hospital with a bill.
+// wake at the hospital (v1.7.8: without whatever you were carrying, and half the cash on you: bank it).
 import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
 import { cash } from './food.js';
+import { deathLoss } from './breakInData.js';
 import { TaserFx } from './taser.js';
 // a car on fire or burnt out: nobody drives it again (vehicleFire.js)
 const wrecked = v => !!(v && !v.player && (v.burning || v.burnt || v.fire?.exploded));
@@ -906,10 +907,16 @@ export class Wanted {
     for (const p of list) { const d = Math.hypot(p[1] - me.x, p[2] - me.z); if (d < bd) { bd = d; best = p; } }
     this.clear(null);
     G.teleport(best[1], best[2]);
-    const paid = Math.min(cash(me), fee); me.cash = Math.round((cash(me) - paid) * 100) / 100;
+    // (v1.7.8) dying: everything you were carrying goes (the weed, the goods lifted from houses) and half the cash on
+    // you; what's in the bank is safe (breakInData.js deathLoss). Nicked: the fine, as before
+    let paid, dropped = null;
+    if (verb === 'Merked') { const L = deathLoss(cash(me)); paid = L.lost; me.cash = L.left; dropped = G.breakIns?.dropAll?.() || null; }
+    else { paid = Math.min(cash(me), fee); me.cash = Math.round((cash(me) - paid) * 100) / 100; }
     me.hp = 100; G.falls?.reset(); this.tasers?.clear(); a.down = 0; this.hold = null; this.hitFlash = 0;
     G.hud.fade(`${verb} · ${best[0].replace(/^the /, 'The ')}`);
-    G.hud.banner(verb === 'Merked' ? `Patched up at ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' gone from your pockets' : 'nothing in your pockets to lose'}` : `Let out of ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 6);
+    const lostKit = dropped && (dropped.bags || dropped.loose || dropped.goods) ? ' and everything you were carrying' : '';
+    G.hud.banner(verb === 'Merked' ? `Patched up at ${best[0]} · ${paid ? `lost £${Math.round(paid).toLocaleString('en-GB')} (half your cash)` : 'no cash on you to lose'}${lostKit} · bank it next time` : `Let out of ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 7);
+    G.save?.now?.();
   }
   // ---------------------------------------------------------------- the end of it
   clear(msg) {

@@ -59,6 +59,7 @@ export class Brothers {
     }
     const veh = this.vehicleOf(me);
     if(G.interiors?.homeTV?.seated){G.interiors.homeTV.updateSeat(dt);return;}
+    if (G.breakIns?.holdStep(dt)) return;   // (v1.7.8: putting his boot through a door, breakIns.js)
     // held by the police (wanted.js): Tasered and down, hands up, being arrested, or wasted. No moving; in a car it
     // rolls to a stop under you
     if (G.wanted?.holding()) {

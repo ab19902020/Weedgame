@@ -76,11 +76,12 @@ export class IndoorHurt {
   panic(b, victim) {
     const G = this.G, me = G.brothers.me, people = this.I.peopleOf?.(b) || [];
     const first = !b.panic; b.panic = G.time; this.hot.add(b);
+    if (b.site.kind === 'bank') G.heist?.crime?.(b, victim ? 3 : 2, victim ? 'a shooting' : 'shots fired', true);   // (v1.7.8: a shot in a bank: heist.js)
     let caller = null;
     for (const a of people) {
       if (a === victim || a.gone || a.dead) continue;
       this.take(a, b);
-      if (a.officer) continue;   // (the prison's officers don't hide)
+      if (a.officer || a.foe) continue;   // (the prison's officers don't hide; nor does a grow house's crew, breakIns.js)
       if (!a.scared) {
         a.scared = true; a.scareT = Math.random() * 0.5;
         // a clear run to the door from the ground floor: out; otherwise down on the floor, turned away from you
@@ -97,6 +98,8 @@ export class IndoorHurt {
   report(b, victim) {
     const G = this.G, me = G.brothers.me, people = this.I.peopleOf?.(b) || this.I.people;
     const W = G.wanted; if (!W) return;
+    if (victim.foe || b.site.grow) return;   // (v1.7.8: one of a grow house's crew: nobody there rings the police)
+    if (b.site.kind === 'bank' && G.heist) { G.heist.killing(b, victim); return; }   // (v1.7.8: a bank's alarm, sixty seconds: heist.js)
     const seenByPolice = people.some(a => a.officer && !a.dead && !a.gone && a !== victim);
     const [dx, dz] = this.I.toWorld(b.site, b.plan.exit?.x ?? b.site.W / 2, b.plan.exit?.y ?? 0);
     const name = b.site.name || ({ shop: 'a shop', bank: 'a bank', food: 'a takeaway', pub: 'a pub', restaurant: 'a restaurant', gadget: 'TechZone' }[b.site.kind] || 'a building');
@@ -135,13 +138,15 @@ export class IndoorHurt {
     for (const a of this.list) {
       const b = a.indoor;
       if (!b || a.gone || !this.I.built.has(b.site.id) || this.I.built.get(b.site.id) !== b) { if (a.gone) this.forget(a); else this.list.delete(a); continue; }
+      // (v1.7.8) a grow house's crew on their feet: still coming for you (breakIns.js moves them, brawl.js fights them)
+      if (a.foe && !a.dead && !a.impact) { a._x = a.x; a._z = a.z; a.floorY = a.y; continue; }
       // (the places' own code may have moved them: back to where we had them)
       a.x = a._x ?? a.x; a.z = a._z ?? a.z; a.y = a.floorY ?? a.y;
       if (a.impact) {
         G.peds.updateImpact(a, dt);
         a.y = a.floorY ?? a.y;
         if (a.gone) { this.forget(a); continue; }
-        if (!a.impact && !a.dead) { a.scared = true; a.reactT = 0; a.run = !a.lv && this.clearRun(b, a); }   // up again: away from you
+        if (!a.impact && !a.dead && !a.foe) { a.scared = true; a.reactT = 0; a.run = !a.lv && this.clearRun(b, a); }   // up again: away from you
       } else if (a.dead) { a.pose = 'brace'; a.speedNow = 0; }
       else if (a.scared) {
         if ((a.scareT -= dt) > 0) { a.pose = 'brace'; a.speedNow = 0; }

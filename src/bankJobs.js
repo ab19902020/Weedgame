@@ -3,8 +3,8 @@
 //    safe: a fine when you're nicked, or the hospital's bill, only comes out of the cash on you (wanted.js).
 //  - a hold-up: at a window with a weapon out, the teller empties the drawer (a few seconds, stay at the glass)
 //  - the vault: at the strongroom door with a weapon, crack it (a long job, stay put), then the trolleys and the gold
-// Both set off the alarm, which goes straight to the police: two stars for a window, three for the vault, and they
-// come to the bank (police only came for killings before; a bank's alarm is wired to them). A branch is wary after:
+// (v1.7.8) Anyone who sees it goes for the alarm (heist.js); once it's raised the police are sixty seconds out: two
+// stars for a window, three for the vault, if you're still about when they get there. A branch is wary after:
 // the windows have nothing for a quarter of an hour, the vault for an hour.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -100,12 +100,14 @@ export class BankJobs {
     IN.robbedAt = G.time;   // (bank.js: the staff put their hands up, the customers get down)
     const people = this.I.banks.people(IN), teller = people.find(a => a.teller === win) || people.find(a => a.teller != null);
     if (kind === 'window' && teller) G.barks?.say?.(teller, 'shop_armed', { force: true });
-    this.alarm(kind === 'vault' ? 3 : 2, kind === 'vault' ? 'the vault' : 'an armed hold-up');
-    G.hud?.banner?.(kind === 'vault' ? `Cracking ${s.name || 'the bank'}'s vault — the alarm's gone, stay on it` : `Robbing ${s.name || 'the bank'} — the alarm's gone off`, 'pursuit', 4);
+    this.alarm(kind === 'vault' ? 3 : 2, kind === 'vault' ? 'the vault' : 'an armed hold-up', IN);
+    G.hud?.banner?.(kind === 'vault' ? `Cracking ${s.name || 'the bank'}'s vault: stay on it` : `Robbing ${s.name || 'the bank'}: watch who goes for the alarm`, 'pursuit', 4);
   }
-  // the silent alarm: straight through to the police, who come to the bank
-  alarm(level, what) {
+  // the silent alarm: (v1.7.8) whoever in the branch sees it goes for it, and then the police are sixty seconds out
+  // (heist.js); without that, straight through to the police, who come to the bank
+  alarm(level, what, IN = null) {
     const G = this.G, W = G.wanted, me = G.brothers.me; if (!W) return;
+    if (G.heist && IN) { G.heist.crime(IN, level, what); return; }
     W.setLevel?.(level, `Bank alarm: ${what} — police are on their way`);
     if (W.last) { W.last.x = me.x; W.last.z = me.z; }
   }
@@ -131,7 +133,7 @@ export class BankJobs {
       if ((J.t += dt) < J.dur) return;
       const take = rnd(SAFE_TAKE); me.cash = Math.round((cash(me) + take) * 100) / 100; this.safes.set(J.site.id, { at: G.time });
       G.hud?.banner?.(`+${money(take)} from the manager's safe · ${me.short} has ${money(me.cash)}`, 'clear', 5);
-      this.alarm(2, 'the manager’s safe'); G.events?.emit('robbery', { site: J.site, take, bank: true });
+      this.alarm(2, 'the manager’s safe', J.IN); G.events?.emit('robbery', { site: J.site, take, bank: true });
       this.job = null; return;
     }
     if (!there || (J.kind !== 'safe' && !this.armed())) { G.hud?.toast?.(J.kind === 'vault' ? 'You left the vault — nothing taken' : 'You walked off — nothing taken', 3); this.job = null; return; }

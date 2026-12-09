@@ -1195,8 +1195,8 @@ export class Combat {
     // the nearest person in front, within a step
     const fx = Math.cos(me.heading), fz = Math.sin(me.heading);
     let target = null, bd = 1e9;
-    for (const p of G.peds.list) {
-      if (p.dead) continue;
+    for (const p of this.meleePool(me)) {
+      if (p.dead || p.gone) continue;
       if (p.fall > 0.5 || p.react?.type === 'down') continue;   // (down: that's a stamp)
       const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > 3.2 || d < 0.2) continue;   // (v0.91: a lunge reaches 3 m)
       const c = (dx * fx + dz * fz) / d; if (c < (d > 2 ? 0.6 : 0.35)) continue;
@@ -1275,10 +1275,12 @@ export class Combat {
     const R = REACTS[Math.floor(Math.random() * REACTS.length)];
     a.act = { clip: R.clip, start: R.start, scale: 1.5, id: 'r' + (++moveIds), owner: 'react' }; s.reactT = R.t;
   }
+  // (v1.7.8) who a fist, a boot or a blade can reach: the street's people, or indoors the people in there
+  meleePool(me) { const G = this.G; return G.interiors?.at?.(me) ? G.interiors.people : G.peds.list; }
   frontTarget(me, r) {
     const fx = Math.cos(me.heading), fz = Math.sin(me.heading); let best = null, bd = 1e9;
-    for (const p of this.G.peds.list) {
-      if (p.dead || p.fall > 0.5 || p.react?.type === 'down') continue;
+    for (const p of this.meleePool(me)) {
+      if (p.dead || p.gone || p.fall > 0.5 || p.react?.type === 'down') continue;
       const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d > r || d < 0.2) continue;
       if ((dx * fx + dz * fz) / d < 0.45) continue; if (d < bd) { bd = d; best = p; }
     }
@@ -1286,7 +1288,7 @@ export class Combat {
   }
   downedNear(me, r) {
     let best = null, bd = r;
-    for (const p of this.G.peds.list) { if (p.dead || p.carried || !(p.fall > 0.5 || p.react?.type === 'down')) continue; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; best = p; } }
+    for (const p of this.meleePool(me)) { if (p.dead || p.gone || p.carried || !(p.fall > 0.5 || p.react?.type === 'down')) continue; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < bd) { bd = d; best = p; } }
     return best;
   }
   // a stamp on someone down: it can finish them
@@ -1333,6 +1335,7 @@ export class Combat {
       if (dodged) G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.4);
       if (p && !dodged) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
+        if (G.interiors?.at?.(me)) G.interiors.hurt?.shot?.(p);   // (v1.7.8: indoors: followed as hurt, the place reacts, indoorHurt.js)
         G.peds.hurt?.(p, dir, m.reaction, m.dmg, { s: m.heavy ? 1.5 : 1, side: m.hand === 'L' ? -1 : 1, by: 'player', push: m.push || (m.heavy ? 2.2 : m.stamp ? 0.2 : 1), lethal: !!(m.stamp && (p.hp ?? 100) <= m.dmg) });
         G.gore?.melee(p, dir, m);
         // (v1.6.7) the blow seen to land: the flash and spray where it hits, their head and chest snapped away from it,
@@ -1359,9 +1362,10 @@ export class Combat {
     if (k && !k.landed && k.t > 0.13) {
       k.landed = true;
       const fx = Math.cos(me.heading), fz = Math.sin(me.heading);
-      const p = G.peds.list.find(q => !q.dead && Math.hypot(q.x - me.x, q.z - me.z) < 1.8 && ((q.x - me.x) * fx + (q.z - me.z) * fz) / (Math.hypot(q.x - me.x, q.z - me.z) || 1) > 0.4);
+      const p = this.meleePool(me).find(q => !q.dead && !q.gone && Math.hypot(q.x - me.x, q.z - me.z) < 1.8 && Math.abs((q.y || 0) - me.y) < 1.2 && ((q.x - me.x) * fx + (q.z - me.z) * fz) / (Math.hypot(q.x - me.x, q.z - me.z) || 1) > 0.4);
       if (p) {
         const dir = Math.atan2(p.z - me.z, p.x - me.x);
+        if (G.interiors?.at?.(me)) G.interiors.hurt?.shot?.(p);
         G.peds.hurt?.(p, dir, 'shot', BY_KEY.knife.damage, { s: 0.8, side: k.side, by: 'player', how: 'stabbed' });
         G.gore?.melee(p, dir, {name:'blade', side:k.side});
         G.audio?.play?.('punch', p.x, p.y + 1.2, p.z, 0.5);

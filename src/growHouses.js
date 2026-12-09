@@ -1,8 +1,8 @@
 // (v1.6.6) The cannabis grows (growSites.js picks the thirty houses; interiorPlan.js growRoom fills the bedrooms).
 //   Finding them: fly the drone over the houses with its thermal camera on (thermal.js). A grow's lights make the top of
 //     the house glow; hold the crosshair on one for a moment and it's tagged: on the maps from then on.
-//   Inside: every bedroom on the top floor is plants under LED panels, and someone's up there tending them (they
-//     square up to you, or cower if you've a gun out; shoot them and it's a killing like any other, indoorHurt.js).
+//   Inside: every bedroom on the top floor is plants under LED panels. (v1.7.8) Getting in: kick the front or back door
+//     in; whoever's minding the crop comes for you, and fights (breakIns.js).
 //   Cut each plant down (a second and a half), bag up what you've cut (two plants to a sealed bag), carry the bags
 //     away (on Cal's back) and sell them to a buyer: Tank outside the trap house in Woodley, Remy outside Windy's in
 //     Reading, Jonno outside the kebab shop in Bracknell. A house stripped bare goes cold, and grows back in three days.
@@ -194,9 +194,11 @@ export class GrowHouses {
   promptFor(me) {
     for (const B of this.buyers || []) {
       if (Math.hypot(B.a.x - me.x, B.a.z - me.z) > 2.2 || Math.abs((B.a.y ?? me.y) - me.y) > 2) continue;
-      const n = this.st.bags;
-      if (!n) return { text: `${B.name} buys weed · £${Math.round(BAG_PRICE * B.pay)} a bag`, act: 'growNone', buyer: B };
-      return { text: `Sell ${n} bag${n > 1 ? 's' : ''} to ${B.name} · £${(n * Math.round(BAG_PRICE * B.pay)).toLocaleString('en-GB')}`, act: 'growSell', buyer: B };
+      // (v1.7.8) and whatever you've lifted from houses (breakIns.js): watches, jewellery, laptops
+      const n = this.st.bags, BI = this.G.breakIns, g = BI?.st.goods.length || 0, gv = BI?.goodsValue(B.pay) || 0;
+      if (!n && !g) return { text: `${B.name} buys weed and anything you’ve lifted · £${Math.round(BAG_PRICE * B.pay)} a bag`, act: 'growNone', buyer: B };
+      const what = [n ? `${n} bag${n > 1 ? 's' : ''}` : '', g ? `${g} item${g > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+      return { text: `Sell ${what} to ${B.name} · £${(n * Math.round(BAG_PRICE * B.pay) + gv).toLocaleString('en-GB')}`, act: 'growSell', buyer: B };
     }
     return null;
   }
@@ -206,10 +208,11 @@ export class GrowHouses {
     if (p.act === 'growBag') { const b = G.interiors.at(me), n = Math.ceil(st.loose / PLANTS_PER_BAG); if (b) this.job = { kind: 'bag', b, t: 0, n, done: 0 }; return true; }
     if (p.act === 'growNone') { this.buyerSay(p.buyer, 'none'); return true; }
     if (p.act === 'growSell') {
-      const B = p.buyer, n = st.bags, each = Math.round(BAG_PRICE * B.pay), take = n * each;
+      const B = p.buyer, n = st.bags, each = Math.round(BAG_PRICE * B.pay), goods = G.breakIns?.sellGoods(B.pay) || { v: 0, n: 0 }, take = n * each + goods.v;
       st.bags = 0; me.cash = Math.round(((me.cash ?? 1500) + take) * 100) / 100;
       B.a.heading = Math.atan2(me.z - B.a.z, me.x - B.a.x); B.a.phoneT = 0;
-      G.hud?.banner?.(`+£${take.toLocaleString('en-GB')} from ${B.name} for ${n} bag${n > 1 ? 's' : ''} · ${me.short || 'Cal'} has £${Math.round(me.cash).toLocaleString('en-GB')}`, 'clear', 5);
+      const what = [n ? `${n} bag${n > 1 ? 's' : ''}` : '', goods.n ? `${goods.n} item${goods.n > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+      G.hud?.banner?.(`+£${take.toLocaleString('en-GB')} from ${B.name} for ${what} · ${me.short || 'Cal'} has £${Math.round(me.cash).toLocaleString('en-GB')} on him (bank it)`, 'clear', 5);
       this.buyerSay(B, 'sold');
       G.save?.now?.();
       return true;
@@ -239,7 +242,7 @@ export class GrowHouses {
       const hot = this.growing(s), left = this._leftOf(s);
       out.push({ id: 'grow' + s.id, cat: 'grow', icon: hot ? 'grow' : 'growcut', x: s.dx, z: s.dz, name: hot ? 'Grow house' : 'Grow house (stripped)', sub: [s.street, s.district, hot ? `${left} plant${left === 1 ? '' : 's'} left` : 'grows back in a few days'].filter(Boolean).join(' · ') });
     }
-    for (const B of this.buyers || []) out.push({ id: 'buyer' + B.name, cat: 'grow', icon: 'buyer', x: B.a.x, z: B.a.z, name: `${B.name} · buyer`, sub: `Buys bags of weed · £${Math.round(BAG_PRICE * B.pay)} a bag · ${B.where}` });
+    for (const B of this.buyers || []) out.push({ id: 'buyer' + B.name, cat: 'grow', icon: 'buyer', x: B.a.x, z: B.a.z, name: `${B.name} · buyer`, sub: `Buys bags of weed and stolen goods · £${Math.round(BAG_PRICE * B.pay)} a bag · ${B.where}` });
     return out;
   }
   _leftOf(s) { const n = s.plan.items.reduce((k, it) => k + (it.type === 'weedpot'), 0); return Math.max(0, n - this.cutOf(s).length); }
@@ -266,7 +269,7 @@ export class GrowHouses {
         if (J.done >= J.n || st.loose <= 0) { this.job = null; G.hud?.toast?.(`${st.bags} bag${st.bags === 1 ? '' : 's'} of weed · worth about £${(st.bags * BAG_PRICE).toLocaleString('en-GB')} to a buyer`, 4); G.save?.now?.(); }
       }
     }
-    if (b?.site.grow) { this.dress(b); this.tend(b, dt); }
+    if (b?.site.grow) this.dress(b);   // (v1.7.8: whoever's in there is breakIns.js's now: they fight)
     // the buyers: now and then on the phone
     for (const B of this.buyers || []) { const a = B.a; if ((a.phoneT || 0) > 0) a.phoneT -= dt; else if (Math.random() < dt / 25) a.phoneT = 4 + Math.random() * 5; }
     this.tagging(dt);
@@ -300,7 +303,7 @@ export class GrowHouses {
 
   // the bags on Cal's back, while he's carrying any and on foot
   carry() {
-    const G = this.G, me = G.brothers.me, n = this.st.bags + this.st.loose;
+    const G = this.G, me = G.brothers.me, n = this.st.bags + this.st.loose + (G.breakIns?.st.goods.length || 0);
     this.packWant = n > 0 && !G.brothers.vehicleOf?.(me) && !G.drone?.active && me.visible !== false && !me.hidden;
     // (shown only once rig() has put it on him this frame: in first person, or with his figure not drawn, it isn't)
     if (this.pack && (!this.packWant || (G.frame || 0) - (this.packF ?? -9) > 1)) { this.pack.visible = false; for (const s of this.pack.userData.straps) s.visible = false; }
@@ -380,9 +383,12 @@ export class GrowHouses {
       const c = this.chip = document.createElement('div'); c.id = 'weedChip'; c.hidden = true;
       document.getElementById('hud')?.appendChild(c);
     }
-    const want = st.bags || st.loose ? `<i>${LEAF}</i><span>${st.bags ? `${st.bags} bag${st.bags === 1 ? '' : 's'}` : ''}${st.bags && st.loose ? ' · ' : ''}${st.loose ? `${st.loose} cut` : ''}</span>` : '';
+    const g = this.G.breakIns?.st.goods.length || 0;
+    const parts = [st.bags ? `${st.bags} bag${st.bags === 1 ? '' : 's'}` : '', st.loose ? `${st.loose} cut` : '', g ? `${g} item${g === 1 ? '' : 's'} · £${this.G.breakIns.goodsValue().toLocaleString('en-GB')}` : ''].filter(Boolean);
+    const want = parts.length ? `<i>${st.bags || st.loose ? LEAF : BAG}</i><span>${parts.join(' · ')}</span>` : '';
     if (this.chip.dataset.v !== want) { this.chip.dataset.v = want; this.chip.innerHTML = want; this.chip.hidden = !want; }
     void me;
   }
 }
+const BAG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>';
 const LEAF = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21v-6M12 15Q11 8 12 3q1 5 0 12M12 15Q6 12 4 7q5 1 8 8M12 15q6-3 8-8-5 1-8 8"/></svg>';

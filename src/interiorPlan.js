@@ -8,6 +8,7 @@ import { STYLE } from './food.js';
 import { siteBrand } from './brands.js';
 import { parody } from './brandParody.js';
 import { plantSpots } from './growSites.js';
+import { breakable } from './breakInData.js';
 
 export function rng(seed) { let s = (seed >>> 0) || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
 const pick = (R, a) => a[Math.floor(R() * a.length) % a.length];
@@ -214,7 +215,7 @@ export class Plan {
       const t = ((s.o === 'h' ? s.c - y : s.c - x)) / den; if (t <= 0 || t >= best) continue;
       const u = s.o === 'h' ? x + dx * t : y + dy * t; if (u < s.a || u > s.b) continue;
       const hh = (rise != null ? Math.min(h1, h + rise * t) : h + (h1 - h) * t) - lv.h;
-      if (s.open.some(o => u > o.a + 0.08 && u < o.b - 0.08 && hh > o.bot + 0.1 && hh < o.top - 0.1 && o.kind !== 'window' && o.kind !== 'front')) continue;
+      if (s.open.some(o => u > o.a + 0.08 && u < o.b - 0.08 && hh > o.bot + 0.1 && hh < o.top - 0.1 && o.kind !== 'window' && o.kind !== 'front' && o.kind !== 'back')) continue;
       best = t;
     }
     return best;
@@ -439,6 +440,7 @@ function house(P, s) {
   void land;
   if (s.grow) growDress(P, f);
   P.finish();
+  backDoor(P, s);
   furnishHouse(P, s);
 }
 
@@ -541,6 +543,34 @@ function furnishHouse(P, s) {
 // ------------------------------------------------------------------ (v1.6.6) a cannabis grow (growSites.js)
 // the bedrooms on the grow floor: reflective sheeting on the walls, black plastic on the floor, the windows foiled over
 // (no light gets out, but the heat does: the drone's thermal camera sees it), set before the walls are made
+// (v1.7.8) a back door for a house you can break into (breakInData.js breakable): in the back wall of the ground floor,
+// the kitchen's if it can (clear of its window and the corners, so the units go round it), else any room on that
+// wall. Added once the walls are made and before the furniture, which then keeps clear of it (against()). Its wall
+// stays solid to walk into (lv.cols was made in finish()): the door's shut until it's kicked in, and you go through
+// it by the prompt, as by the front door. P.back: where you stand inside it, or null (a back wall shared with
+// another house, or no room for one)
+export function backDoor(P, s) {
+  P.back = null;
+  if (!breakable(s) || P.party.has('y1')) return;
+  const g = P.levels[0], w = 0.92;
+  // (a bungalow's corridor ends at the back wall: the back door's at the end of it)
+  const cor = g.walls.find(q => q.outer === 'y1' && q.rooms[0]?.name === 'corridor' && q.b - q.a >= w + 0.12 && !q.open.length);
+  if (cor) { const u = (cor.a + cor.b) / 2; cor.open.push({ a: u - w / 2, b: u + w / 2, bot: 0, top: 2.05, kind: 'back', leaf: 'closed' }); P.back = { x: u, y: P.D - 0.75, w }; return; }
+  const segs = g.walls.filter(q => q.outer === 'y1' && q.b - q.a > w + 0.6);
+  segs.sort((p, q) => (q.rooms[0]?.name === 'kitchen') - (p.rooms[0]?.name === 'kitchen') || (q.b - q.a) - (p.b - p.a));
+  for (const q of segs) {
+    const clear = u => u - w / 2 > q.a + 0.3 && u + w / 2 < q.b - 0.3 && q.open.every(o => u + w / 2 < o.a - 0.1 || u - w / 2 > o.b + 0.1)
+      && P.stairs.every(st => st.lv !== 0 || u + w / 2 < st.x0 - 0.3 || u - w / 2 > st.x1 + 0.3 || st.y1 < P.D - 1.6);
+    // nearer one end than the middle (that's where the window over the sink is)
+    const cands = [];
+    for (let u = q.a + 0.3 + w / 2; u <= q.b - 0.3 - w / 2 + 1e-6; u += 0.05) if (clear(u)) cands.push(u);
+    if (!cands.length) continue;
+    const mid = (q.a + q.b) / 2, u = cands.sort((x, y) => Math.abs(y - mid) - Math.abs(x - mid))[0];
+    q.open.push({ a: u - w / 2, b: u + w / 2, bot: 0, top: 2.05, kind: 'back', leaf: 'closed' });
+    P.back = { x: u, y: P.D - 0.75, w };
+    return;
+  }
+}
 function growDress(P, lv) {
   for (const r of lv.rooms) if (/^bed/.test(r.name)) { r.cover = 'foil'; r.wall = ['metal', 0xdcdfe2]; r.floor = ['tile', 0x262826]; r.grow = true; r.light = 1.25; }
 }
@@ -592,6 +622,7 @@ function bungalow(P, s) {
   P.door(g, 'living', 'kitchen', { at: cx0 / 2 });
   if (s.grow) growDress(P, g);
   P.finish();
+  backDoor(P, s);
   // the same furnishing as a house, all on one floor
   const L = P.find(g, 'living'), K = P.find(g, 'kitchen');
   const sofaCol = pick(R, SOFA);

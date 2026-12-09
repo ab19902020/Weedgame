@@ -101,6 +101,11 @@ export class Phone {
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
       case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
+      case 'deposit': {
+        const me = G.brothers.me, amt = Math.min(Math.max(0, +arg || 0), Math.floor(cash(me)));
+        if (amt > 0 && !(G.wanted?.level > 0) && !G.heist?.active) { me.cash = Math.round((cash(me) - amt) * 100) / 100; me.bank = Math.round(((me.bank || 0) + amt) * 100) / 100; G.save?.now?.(); G.haptics?.tick?.(); this.note = `Paid in ${money(amt)}`; return this.render(true); }
+        return;
+      }
       case 'route': { const t = G.techShop?.nearest?.(); if (t) { G.hud.nav.set({ x: t.x, z: t.z, name: t.name }); G.hud.toast?.(`Route set: ${t.name} · ${distanceLabel(t.d)}`); this.toggle(false); } return; }
     }
   }
@@ -218,11 +223,20 @@ export class Phone {
       <div class="phQuote">${C.list().map(k => `<div class="phRace">${sw(C.colour(k))}<b>${esc(CRAFT_NAMES[k])}</b><span>${esc(paintName(C.colour(k)))} · £${PAINT_PRICE[k].toLocaleString('en-GB')}</span><button class="phGo make" data-act="craftPaint" data-arg="${k}">Paint</button></div>`).join('')}
       <p class="phNote">Buy an aircraft at Loddon Vale Airfield and it's here too. The car colours are all here, the metals included.</p></div>`;
   }
+  // (v1.7.8) County Bank: what's on you and what's in the bank, and paying cash in from anywhere (die with it on you and
+  // half of it's gone: wanted.js respawn). Not with the police after you, nor in the middle of a bank job (heist.js);
+  // drawing it out is at a cash machine or a bank's counter
   s_bank() {
-    const G = this.G, a = G.brothers.me, rides = G.taxis?.history || [];
-    return `<div class="phApp-head bank"><b>County Bank</b></div><div class="phList">
-      <div class="phRow"><span>${esc(a.short)}</span><b>${money(cash(a))}</b></div>
-      ${rides.slice(-4).reverse().map(r => `<div class="phRow dim"><span>Kerb · ${esc(r.to || 'ride')}</span><b>−${money(r.fare)}</b></div>`).join('')}</div>`;
+    const G = this.G, a = G.brothers.me, rides = G.taxis?.history || [], c = Math.floor(cash(a)), b = a.bank || 0;
+    const block = G.wanted?.level > 0 ? 'The app won’t take a deposit while the police are after you.' : G.heist?.active ? 'Not from inside a bank job.' : '';
+    const btn = (amt, label) => `<button class="phGo${amt === c ? '' : ' ghost'}" data-act="deposit" data-arg="${amt}" ${block || amt <= 0 || amt > c ? 'disabled' : ''}>${label}</button>`;
+    return `<div class="phApp-head bank"><b>County Bank</b><span>Pay in your cash</span></div><div class="phList">
+      <div class="phRow"><span>On you</span><b>${money(cash(a))}</b></div>
+      <div class="phRow"><span>In the bank</span><b>${money(b)}</b></div></div>
+      <div class="phQuote">${this.note ? `<p class="phNote">${esc(this.note)}</p>` : ''}${block ? `<p class="phNote warn">${block}</p>` : ''}
+      ${btn(c, `Pay in everything · ${money(c)}`)}${c >= 500 ? btn(500, 'Pay in £500') : ''}${c >= 1000 ? btn(1000, 'Pay in £1,000') : ''}${c >= 5000 ? btn(5000, 'Pay in £5,000') : ''}
+      <p class="phNote">Cash in the bank is safe. Die with it on you and you lose half of it, and everything you’re carrying. Draw it out at a cash machine.</p></div>
+      <div class="phList">${rides.slice(-4).reverse().map(r => `<div class="phRow dim"><span>Kerb · ${esc(r.to || 'ride')}</span><b>−${money(r.fare)}</b></div>`).join('')}</div>`;
   }
   // Kerb: where to?
   s_kerbWhere() {

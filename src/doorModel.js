@@ -104,6 +104,13 @@ export function doorParts(kind, w, h, col, seed = 0) {
   return P;
 }
 
+// (v1.7.8) a door's parts split into what stays in the wall (the frame, the fanlight, the threshold) and the leaf
+// that swings (or is kicked off its hinges): everything within the opening's width and height, above the threshold
+export function splitLeaf(parts, w, h) {
+  const hw = w / 2 + 1e-4, frame = [], leaf = [];
+  for (const p of parts) (p.x0 >= -hw && p.x1 <= hw && p.y0 >= 0.015 && p.y1 <= h + 1e-3 ? leaf : frame).push(p);
+  return { frame, leaf };
+}
 // one mesh per kind of surface, the parts' colours in their vertices; the materials are shared by every door
 let MATS = null;
 function materials() {

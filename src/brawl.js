@@ -43,6 +43,14 @@ export class Brawl {
     this.G.barks?.say?.(p, 'angry');
     this.G.calVoice?.say?.('fight_start', { delay: 0.9 });   // (v0.93: and Cal squares up too)
   }
+  // (v1.7.8) someone who came looking for a fight (a grow house's crew, breakIns.js): squared up, no dice roll
+  engage(p) {
+    if (!p || p.dead || this.fighters.has(p)) return;
+    p.fight = { cool: 0.5 + Math.random() * 0.6, state: 'idle', wt: 0, strafe: Math.random() < 0.5 ? 1 : -1, give: 0 };
+    if (!p.rig) { p.rig = p.look?.female ? 'woman' : 'casual'; if (p.look) p.look.citizen = null; }
+    this.fighters.add(p);
+    this.G.barks?.say?.(p, 'angry');
+  }
   // (v1.2.9) Cal's blow coming in on someone squared up to him: now and then they slip it (Cal's own slips on their
   // rig), a step to the side, and it misses. Not while winding up their own (that's what the counter is for), not
   // twice running, and only someone drawn in full (the crowd's figure has no slip to show)
@@ -149,7 +157,9 @@ export class Brawl {
     if (F.slip) { const k = Math.min(1, dt / Math.max(dt, F.slip.t)); ox += F.slip.x * k; oz += F.slip.z * k; F.slip.x -= F.slip.x * k; F.slip.z -= F.slip.z * k; F.slip.t -= dt; if (F.slip.t <= 0) F.slip = null; }
     if (ox || oz) {
       const nx = p.x + ox, nz = p.z + oz;
-      if (!G.tiles.insideBuilding(nx, nz)) { p.x = nx; p.z = nz; const g = G.tiles.ground(p.x, p.z, p.y + 0.6); if (g != null) p.y = g; }
+      // (v1.7.8) indoors (breakIns.js p.room: the house they're in): round its walls, on its floors
+      if (p.room?.collide) { const [cx, cz] = p.room.collide(nx, nz, 0.26, p.y); p.x = cx; p.z = cz; p.y = p.room.floorAt(cx, cz, p.y + 0.45); p.floorY = p.y; p._x = p.x; p._z = p.z; }
+      else if (!G.tiles.insideBuilding(nx, nz)) { p.x = nx; p.z = nz; const g = G.tiles.ground(p.x, p.z, p.y + 0.6); if (g != null) p.y = g; }
     }
     // (which way they're stepping, against the way they face: for the feet, riggedPeople)
     p.fightVel = [ox / Math.max(dt, 1e-4), oz / Math.max(dt, 1e-4)];
@@ -173,7 +183,7 @@ export class Brawl {
           if (G.combat?.evading?.()) { G.combat.slipped(p); G.audio?.play?.('swing', p.x, p.y + 1.2, p.z, 0.3); }
           else {
             const hp = me.hp ?? 100;
-            G.wanted?.hurt?.(M.dmg[0] + Math.random() * (M.dmg[1] - M.dmg[0]), p.x, p.z);
+            G.wanted?.hurt?.((M.dmg[0] + Math.random() * (M.dmg[1] - M.dmg[0])) * (p.hitMul || 1), p.x, p.z);   // (v1.7.8: a blade in the hand: breakIns.js)
             if (me.hp < hp) G.gore?.melee(G.brothers.actor[G.brothers.active], Math.atan2(me.z-p.z,me.x-p.x), M);
             // (v1.6.7) seen to land on him: the flash and spray, his head snapped back (fightFx.js, riggedPeople whip)
             { const dir = Math.atan2(me.z - p.z, me.x - p.x), head = !M.kick || /high|round/.test(M.clip), act = G.brothers.actor[G.brothers.active];

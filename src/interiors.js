@@ -7,7 +7,9 @@ import * as THREE from 'three/webgpu';
 import { atmScreenTex, atmSignTex, bankBandTex } from './atmScreen.js';
 import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
-import { doorParts, doorMeshes, DOOR_KIND } from './doorModel.js';
+import { doorParts, doorMeshes, DOOR_KIND, splitLeaf } from './doorModel.js';
+import { breakable } from './breakInData.js';
+import { hingedLeaf, restLeaf } from './breakIns.js';
 import { buildInterior, buildInteriorSteps, setDaylight, loadFurniture } from './interiorMesh.js';
 import { HomeTV } from './homeTV.js';
 import { Restaurants } from './restaurants.js';
@@ -79,6 +81,9 @@ export class Interiors {
     const plan = makePlan(s);
     const dx = plan.site.doorX, out = (s.door.wall || 0) + 0.75;
     s.front = { w: plan.frontW, top: plan.frontTop, brand: plan.bank?.brand, techUnit: !!plan.techUnit };
+    // (v1.7.8) a house you can break into: its back door (breakIns.js), where you stand outside it (the back wall's
+    // outer face is found properly once the street's built round it: outsideBits)
+    if (breakable(s) && plan.back) { s.backX = plan.back.x; s.bface = s.D + (s.door.wall || 0); [s.bx, s.bz] = this.toWorld(s, s.backX, s.bface + 0.75); }
     lazyPlan(s);
     [s.dx, s.dz] = this.toWorld(s, dx, -out);           // where you stand to go in
     [s.wx, s.wz] = this.toWorld(s, dx, -(s.door.wall || 0)); // the outside face of the front wall
@@ -213,6 +218,7 @@ export class Interiors {
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.prison) { const pr = this.G.prison?.prompt(IN, me); if (pr) this.prompt = pr; }   // (v0.95: HMP Shinfield, prison.js)
+        else if (breakable(IN.site) && this.G.breakIns?.prompt(IN, me)) this.prompt = this.G.breakIns.prompt(IN, me);   // (v1.7.8: the back door, searching the place: breakIns.js)
         else if (IN.site.grow && this.G.grow?.prompt(IN, me)) this.prompt = this.G.grow.prompt(IN, me);   // (v1.6.6: cut, bag up: growHouses.js)
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
@@ -222,7 +228,10 @@ export class Interiors {
         for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
         const atm = G.estate?.promptFor?.(me) || G.grow?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
+        const back = !atm && this.G.breakIns?.backNear(me);   // (v1.7.8: round the back of a house: breakIns.js)
         if (atm) this.prompt = { ...atm, d: 0 };
+        else if (back && (!best || back.d < bd)) this.prompt = { ...this.G.breakIns.promptAt(back.s, true), d: back.d };
+        else if (best && breakable(best) && this.G.breakIns) this.prompt = { ...this.G.breakIns.promptAt(best, false), d: bd };
         else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
       }
     }
@@ -284,7 +293,7 @@ export class Interiors {
   peopleOf(b) {
     const k = b.site.kind;
     if (k === 'casino' || k === 'estate') return b.people();
-    if (b.site.grow) return this.G.grow?.people(b) || [];   // (v1.6.6: the one tending the plants)
+    if (breakable(b.site)) return this.G.breakIns?.people(b) || [];   // (v1.7.8: whoever's in a house you've broken into: breakIns.js)
     return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
   }
   // (v1.4.8) made once a frame into the same list (it was read several times a frame, a new filtered array each time)
@@ -303,7 +312,7 @@ export class Interiors {
     for (const s of this.sites) {
       const d = Math.hypot(s.dx - me.x, s.dz - me.z), have = this.near.get(s.id);
       if (d < R && !have) this.near.set(s.id, this.outsideBits(s));
-      else if (d > R + 40 && have) { this.outside.remove(have.group); have.group.traverse(o => { if (o.geometry && o.geometry !== this.ringGeo && o.geometry !== this.discGeo && o.geometry !== this._stepGeo) o.geometry.dispose(); }); this.near.delete(s.id); }
+      else if (d > R + 40 && have) { this.outside.remove(have.group); have.group.traverse(o => { if (o.geometry && o.geometry !== this.ringGeo && o.geometry !== this.discGeo && o.geometry !== this._stepGeo && o.geometry !== this._holeGeo && o.geometry !== this._punchGeo) o.geometry.dispose(); }); this.near.delete(s.id); }
     }
   }
   // a glowing ring on the pavement at the door, and a real front door on the building's front wall
@@ -324,19 +333,71 @@ export class Interiors {
     const holder = new THREE.Group();
     holder.position.set(s.wx, 0, s.wz); holder.rotation.y = yaw;
     const door = new THREE.Group(); door.position.y = lift; holder.add(door);
-    for (const m of doorMeshes(doorParts(DOOR_KIND(s), w, h, frontDoor(s) ?? 0x2a2d31, s.id))) door.add(m);
+    let leaf = null, backLeaf = null;
+    this._stepGeo ??= new THREE.BoxGeometry(1, 1, 1); this._stepMat ??= new THREE.MeshStandardNodeMaterial({ color: 0x9a9690, roughness: 0.9 });
+    if (breakable(s)) {
+      // (v1.7.8) the frame in the wall, the leaf on its hinge, kicked in or not (breakIns.js); the same door seen from
+      // inside (interiorMesh.js draws only the frame there)
+      const parts = splitLeaf(doorParts(DOOR_KIND(s), w, h, frontDoor(s) ?? 0x2a2d31, s.id), w, h);
+      for (const m of doorMeshes(parts.frame)) door.add(m);
+      leaf = hingedLeaf(parts.leaf, w); door.add(leaf.pivot); restLeaf(leaf, this.G.breakIns?.door(s, false));
+      leaf.hole = this.doorHole(door, leaf, w, h);
+      if (s.backX != null) backLeaf = this.backDoorBits(s, group, w, h);
+    } else for (const m of doorMeshes(doorParts(DOOR_KIND(s), w, h, frontDoor(s) ?? 0x2a2d31, s.id))) door.add(m);
     this._stepGeo ??= new THREE.BoxGeometry(1, 1, 1); this._stepMat ??= new THREE.MeshStandardNodeMaterial({ color: 0x9a9690, roughness: 0.9 });
     const step = new THREE.Mesh(this._stepGeo, this._stepMat); step.scale.set(w + 0.4, lift, 0.45); step.position.set(0, lift / 2, 0.22); holder.add(step);
     if (s.kind === 'bank') this.bankFront(s, holder, lift, h, w);
     holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     group.add(holder);
     this.outside.add(group);
-    const n = { group, ring, disc, holder, ringY: null };
+    const n = { group, ring, disc, holder, ringY: null, leaf, backLeaf };
     // the door's base on the ground in front of the wall
     if (g != null) { group.position.y = g; n.ringY = g; }
     return n;
   }
 
+  // (v1.7.8) the hall behind a kicked-in door, seen from the street. The houses' outer walls are solid (the door on
+  // them is the tiles' facade), so a leaf swung in would vanish into the wall: instead the hall (a dim box behind the
+  // wall) and the leaf are drawn first, then an unseen pane in the opening writes its depth, so the wall drawn after
+  // it is held off there and the hall shows through. Shown only while the door's open and you're outside it.
+  doorHole(door, leaf, w, h) {
+    this._holeMats ||= (() => {
+      const m = (c, r = 1) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: r, side: THREE.BackSide });
+      const wall = m(0x7d776d), punch = new THREE.MeshBasicNodeMaterial({ colorWrite: false });
+      return { list: [wall, wall, m(0x8d8980), m(0x3f2d20, 0.8), wall, m(0x5f5a52)], punch };
+    })();
+    const g = new THREE.Group(), D = 1.7, W = w + 1.3, H = h + 0.35;
+    const hall = new THREE.Mesh(this._holeGeo ||= new THREE.BoxGeometry(1, 1, 1), this._holeMats.list);
+    hall.scale.set(W, H, D); hall.position.set(0.25, H / 2 - 0.005, -D / 2 - 0.05);
+    const punch = new THREE.Mesh(this._punchGeo ||= new THREE.PlaneGeometry(1, 1), this._holeMats.punch);
+    punch.scale.set(w - 0.004, h - 0.02); punch.position.set(0, 0.015 + (h - 0.02) / 2, 0.004);
+    hall.renderOrder = -200; punch.renderOrder = -199; leaf.pivot.traverse(o => { if (o.isMesh) o.renderOrder = -200; });
+    for (const o of [hall, punch]) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; }
+    g.add(hall, punch); door.add(g); g.visible = false;
+    return g;
+  }
+  // (v1.7.8) a house's back door (breakIns.js): on the back wall's outer face (found by stepping out from the plan's
+  // back edge until clear of the building), at the floor's height, a step down to the garden
+  backDoorBits(s, group, w, h) {
+    const G = this.G, T = G.tiles;
+    let face = s.D;
+    for (let k = 0; k < 40; k++) { const [x, z] = this.toWorld(s, s.backX, s.D + k * 0.05 + 0.03); if (!T.insideBuilding?.(x, z)) { face = s.D + k * 0.05; break; } }
+    s.bface = face; [s.bx, s.bz] = this.toWorld(s, s.backX, face + 0.75);
+    const gF = T.ground(s.dx, s.dz) ?? s.base, floor = Math.max(s.base, gF) + 0.12, gb = T.ground(s.bx, s.bz, floor + 0.5) ?? gF; s.bgy = gb;
+    const lift = Math.max(0.06, Math.min(0.9, floor - gb));
+    const holder = new THREE.Group(), [wx, wz] = this.toWorld(s, s.backX, face);
+    holder.position.set(wx, gb - gF, wz); holder.rotation.y = Math.atan2(s.ay[0], s.ay[1]);   // facing out the back (+ay)
+    const door = new THREE.Group(); door.position.y = lift; holder.add(door);
+    // the back door: a plain white uPVC one, half glazed (frosted), whatever's at the front
+    const parts = splitLeaf(doorParts('house', w, h, 0xf1f0ea, s.id * 3 + 1), w, h);
+    for (const m of doorMeshes(parts.frame)) door.add(m);
+    const leaf = hingedLeaf(parts.leaf, w); door.add(leaf.pivot); restLeaf(leaf, this.G.breakIns?.door(s, true));
+    leaf.hole = this.doorHole(door, leaf, w, h);
+    const step = new THREE.Mesh(this._stepGeo, this._stepMat); step.scale.set(w + 0.4, lift, 0.5); step.position.set(0, lift / 2, 0.25); holder.add(step);
+    holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+    group.add(holder);   // (the group sits at the ground by the front door: this is placed relative to that)
+    return leaf;
+  }
   // (v0.91) a bank's frontage: the lit fascia over the doors with its name and emblem in the bank's colours, a hanging
   // blade sign, and a cash machine in the wall beside the doors
   bankFront(s, holder, lift, h, w) {
@@ -406,7 +467,7 @@ export class Interiors {
     if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.G.episodes?.act?.(p) || this.G.estate?.act?.(p) || this.G.grow?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
+    if (this.G.episodes?.act?.(p) || this.G.estate?.act?.(p) || this.G.breakIns?.act?.(p) || this.G.grow?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;
@@ -425,26 +486,31 @@ export class Interiors {
     this.hidden = hidden;
   }
   showVeg() { for (const [im, i, m, t] of this.hidden || []) { if (t && t.treeMesh?.crowns !== im && t.treeMesh?.trunks !== im && t.bushMesh !== im) continue; im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } this.hidden = []; }   // (v1.4.8: not into a tile gone since: its meshes are another tile's now, tiles.js takeInstances)
-  enter(s) {
-    const G = this.G, B = G.brothers, me = B.me;
-    G.audio?.play?.('Car_Door_Close', s.dx, me.y, s.dz, 0.25);
+  // via: 'front', or 'back' (v1.7.8: a house's back door, breakIns.js); kicked: straight in through a door you've just
+  // kicked in (no door shut behind you)
+  enter(s, via = 'front', kicked = false) {
+    const G = this.G, B = G.brothers, me = B.me, back = via === 'back' && s.backX != null;
+    if (!kicked) G.audio?.play?.('Car_Door_Close', back ? s.bx : s.dx, me.y, back ? s.bz : s.dz, 0.25);
     this.fadeOut(() => {
       me.inside = s.id;
       const b = this.ensure(s), P = s.plan;
       this.hideVeg(s);
-      const [x, z] = this.toWorld(s, P.exit.x, P.exit.y + 0.35);
-      me.x = x; me.z = z; me.y = b.floor0; me.heading = Math.atan2(s.ay[1], s.ay[0]);
+      const [x, z] = back && P.back ? this.toWorld(s, P.back.x, P.back.y - 0.35) : this.toWorld(s, P.exit.x, P.exit.y + 0.35);
+      me.x = x; me.z = z; me.y = b.floor0; me.heading = Math.atan2(back ? -s.ay[1] : s.ay[1], back ? -s.ay[0] : s.ay[0]);
       B.vel.x = B.vel.z = 0; B.cam.yaw = me.heading + Math.PI; B.cam.pitch = 0.2; B.cam.dist = 2.2;
-      G.hud?.toast?.(s.title);
+      G.hud?.toast?.(kicked ? `${s.title} · you’re in` : s.title);
     });
   }
-  leave(s) {
-    const G = this.G, B = G.brothers, me = B.me;
+  leave(s, via = 'front') {
+    const G = this.G, B = G.brothers, me = B.me, back = via === 'back' && s.bx != null;
+    // (v1.7.8) out through a locked door of a house you broke into: you open it (it's left open)
+    if (breakable(s) && G.breakIns && !G.breakIns.door(s, back)) { const D = G.breakIns.st.doors[s.id] ||= {}; D[back ? 'b' : 'f'] = { t: G.breakIns.now(), off: false, open: true }; const n = this.near.get(s.id), L = back ? n?.backLeaf : n?.leaf; if (L) { L.want = 1.1; L.moving = true; } }
     this.fadeOut(() => {
       me.inside = null; this.showVeg();
-      me.x = s.dx; me.z = s.dz; me.y = G.tiles.ground(s.dx, s.dz) ?? me.y; me.heading = Math.atan2(-s.ay[1], -s.ay[0]);
+      const x = back ? s.bx : s.dx, z = back ? s.bz : s.dz;
+      me.x = x; me.z = z; me.y = G.tiles.ground(x, z, me.y + 1) ?? me.y; me.heading = Math.atan2(back ? s.ay[1] : -s.ay[1], back ? s.ay[0] : -s.ay[0]);
       B.vel.x = B.vel.z = 0; B.cam.yaw = me.heading + Math.PI; B.cam.pitch = 0.28;
-      G.audio?.play?.('Car_Door_Close', s.dx, me.y, s.dz, 0.25);
+      G.audio?.play?.('Car_Door_Close', x, me.y, z, 0.25);
     });
   }
   fadeOut(then) { this.fade = { t: this.fade.t, dir: 1, then }; }

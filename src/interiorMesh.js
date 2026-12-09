@@ -7,7 +7,8 @@ import { positionWorld, dot, step, max, float } from 'three/tsl';
 import { MENUS, STYLE, price } from './food.js';
 import { U } from './env.js';
 import { frontDoor } from './interiorPlan.js';
-import { doorParts, DOOR_KIND } from './doorModel.js';
+import { doorParts, DOOR_KIND, splitLeaf } from './doorModel.js';
+import { breakable } from './breakInData.js';
 
 // ------------------------------------------------------------------ textures (canvas, made once)
 const TEX = {};
@@ -592,12 +593,15 @@ function opening(gb, P, s, o, r, side, c, H, top) {
     }
     return;
   }
-  if (o.kind === 'front') {
+  if (o.kind === 'front' || o.kind === 'back') {
     if (side !== s.sides[0]) return;
     // the same door as the one outside (doorModel.js), its decorated face to the room: the parts' z (out to the
     // street) becomes v into the room, so the handle, the letterbox and the panels are on this side
     const kind = DOOR_KIND(P.site), dc = frontDoor(P.site) ?? 0x2a2d31;
-    for (const p of doorParts(kind, len, hgt, dc, P.site.id)) {
+    // (v1.7.8) a house you can break into: only its frame here; the leaf is the door outside (interiors.js), seen from
+    // in here through the opening, so it's the one door that's kicked in, on both sides
+    const parts = doorParts(kind, len, hgt, dc, P.site.id);
+    for (const p of breakable(P.site) ? splitLeaf(parts, len, hgt).frame : parts) {
       const m = p.m === 'glass' ? 'glass' : p.m === 'frost' ? 'frosted' : 'plain';
       gb.box(m, fr, -p.x1, -p.x0, p.z0 - 0.1, p.z1 - 0.1, p.y0, p.y1, m === 'plain' ? p.c : 0xffffff);
     }
