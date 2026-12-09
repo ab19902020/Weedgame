@@ -8,7 +8,7 @@ import { CRAFT_NAMES, PAINT_PRICE, paintName } from './craftPaint.js';
 import { distanceLabel } from './navigation.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const money = n => '£' + (+n || 0).toFixed(2);
+const money = n => '£' + (+n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // the kinds of place Kerb offers, from the Road Atlas's directory (hud.js), in this order
 const KINDS = ['Pubs', 'Food', 'Shops', 'Stations', 'Petrol stations', 'Districts', 'Landmarks', 'Houses', 'Buildings'];
 const ICONS = {
@@ -28,27 +28,49 @@ const ICONS = {
 };
 // the phone itself: Cal carries an Honor Magic7 Pro (flagship, MagicOS)
 const PHONE_MODEL = 'HONOR Magic7 Pro';
+const NAV = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 4L3 11l7 2.5L12.5 21z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+};
+// which app a screen belongs to (its colour: the accent of the app, as each app has its own)
+const RACE_CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R8'], ['f40', 'F40'], ['lambo', 'Lambo'], ['porsche911', '911'], ['audittrs', 'TT RS'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
+// the little badge by each race: what kind of race it is
+const RACE_BADGE = { circuit: '⟳', sprint: '➜', p2p: 'A·B', drag: '¼', timeattack: '⏱', kart: 'K', mx: 'MX', mine: '★' };
+const APP_OF = s => /^kerb/.test(s) ? 'kerb' : /^race/.test(s) ? 'races' : s;
 
 export class Phone {
   constructor(G) {
     this.G = G; this.screen = 'home'; this.stack = []; this.quoteFor = null; this.places = []; this.kind = null; this.last = '';
     const el = this.el = document.createElement('div');
     el.id = 'phone'; el.hidden = true; el.dataset.pad = 'menu'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Phone');
-    el.classList.add('magic');
+    el.classList.add('magic', 'os');
+    // (v1.7.9) dressed like a phone of now: a status bar round the camera hole, large-title app screens, grouped lists,
+    // and the gesture bar along the bottom (back · home · close), as MagicOS and iOS have it
     el.innerHTML = '<div class="phFrame"><div class="phPunch"></div><div class="phStatus"><b class="phTime"></b><span class="phSig">5G <i></i><i></i><i></i><i></i><em class="phBatt"><u></u></em></span></div><div class="phScreen"></div>'
-      + '<div class="phNav"><button data-act="back">Back</button><button data-act="home">Home</button><button data-act="close">Close</button></div></div>';
+      + `<div class="phNav"><button data-act="back" aria-label="Back">${NAV.back}</button><button class="phHomeBar" data-act="home" aria-label="Home"><i></i></button><button data-act="close" aria-label="Close">${NAV.close}</button></div></div>`;
     (document.getElementById('hud') || document.body).appendChild(el);
     this.body = el.querySelector('.phScreen');
     el.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b && !b.disabled) { e.stopPropagation(); this.act(b.dataset.act, b.dataset.arg); } });
     // touches on the phone are the phone's, not the game's (no swinging the camera round while you tap)
     for (const t of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    // the search boxes: what's typed there is the phone's, not Cal's feet (Escape leaves the box)
+    el.addEventListener('input', e => { if (e.target.matches?.('.phSearch input')) { this.q = e.target.value; this.filter(); } });
+    for (const t of ['keydown', 'keyup']) el.addEventListener(t, e => { if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); e.stopPropagation(); } });
+    // the large title folds up into the bar as you scroll, as it does on a phone
+    this.body.addEventListener('scroll', () => this.el.classList.toggle('scrolled', this.body.scrollTop > 34), { passive: true });
   }
   get open() { return !this.el.hidden; }
   toggle(on = !this.open, screen = null) {
     if (on === this.open && !screen) return;
     this.el.hidden = !on;
     this.G.haptics?.tick?.();
-    if (on) this.go(screen || (this.G.taxis?.job ? 'kerbRide' : 'home'), true);
+    if (on) { this.shown = null; this.go(screen || (this.G.taxis?.job ? 'kerbRide' : 'home'), true); }
   }
   go(screen, reset = false) {
     if (reset) this.stack = []; else if (screen !== this.screen) this.stack.push(this.screen);
@@ -97,6 +119,7 @@ export class Phone {
       case 'kartNav': { const k = G.karting?.byId.get(arg); if (k) { G.hud.nav.set({ x: k.doorX, z: k.doorZ, name: 'Apex Karting · ' + k.name }); G.hud.toast?.(`Route set: Apex Karting · ${k.name} · ${distanceLabel(Math.hypot(k.doorX - G.brothers.me.x, k.doorZ - G.brothers.me.z))}`); this.toggle(false); } return; }
       case 'raceDel': G.racing?.deleteCustom(arg); return this.render(true);
       case 'raceCar': this.raceCar = arg; return this.render(true);
+      case 'raceTab': this.raceTab = arg; return this.render(true);
       // (v1.4.3) what's left on the streets in a race: traffic and people, off or light (racing.js raceOptions)
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
@@ -114,16 +137,34 @@ export class Phone {
   arrived(J, paid) { this.receipt = { to: J.dest?.name || 'your stop', paid, driver: J.driver, kind: J.kind }; if (this.open || J.kind === 'kerb') { this.el.hidden = false; this.go('kerbDone', true); } }
   // ---------------------------------------------------------------- screens
   render(force = false) {
-    const html = this['s_' + this.screen]?.() ?? this.s_home();
+    let html = this['s_' + this.screen]?.() ?? this.s_home();
     if (!force && html === this.last) return;
     this.last = html;
     const focused = document.activeElement && this.el.contains(document.activeElement) ? document.activeElement.dataset.act + '|' + document.activeElement.dataset.arg : null;
+    // (v1.7.9) every app screen has the bar along the top: back, and the title once the large one's scrolled away
+    const home = this.screen === 'home', title = (html.match(/class="phApp-head[^"]*"><b>([^<]*)/) || [])[1] || '';
+    if (!home) html = `<div class="phTop"><button class="phBack" data-act="back">${NAV.back}<span>${this.stack.length ? 'Back' : 'Close'}</span></button><b>${title}</b></div>` + html;
+    const fresh = this.shown !== this.screen; this.shown = this.screen;
+    this.body.dataset.app = APP_OF(this.screen);
+    this.el.classList.toggle('onHome', home);
     this.body.innerHTML = html;
-    this.body.scrollTop = 0;
+    if (fresh) { this.body.scrollTop = 0; this.el.classList.remove('scrolled'); this.body.classList.remove('phIn'); void this.body.offsetWidth; this.body.classList.add('phIn'); }
     // keep the controller's place (or start on the first button of a new screen)
     const again = focused && [...this.body.querySelectorAll('button')].find(b => b.dataset.act + '|' + b.dataset.arg === focused);
     if (again) again.focus({ preventScroll: true });
+    if (this.screen === 'races') this.filter();
     if (force) this.note = null;
+  }
+  // the races search: rows hidden as you type, not the screen drawn again (the box keeps its place and the keyboard)
+  filter() {
+    const q = (this.q || '').trim().toLowerCase(), B = this.body;
+    let any = false;
+    for (const sec of B.querySelectorAll('.phSec')) {
+      let n = 0;
+      for (const c of sec.querySelectorAll('[data-name]')) { const on = !q || c.dataset.name.includes(q); c.hidden = !on; if (on) n++; }
+      sec.hidden = !n; if (n) any = true;
+    }
+    const e = B.querySelector('.phEmpty'); if (e) { e.hidden = any; const sp = e.querySelector('span'); if (sp) sp.textContent = q; }
   }
   s_home() {
     const G = this.G, me = G.brothers.me, job = G.taxis?.job, radio = !!G.radio?.device?.(), h = G.world.hours();
@@ -132,21 +173,18 @@ export class Phone {
     // (snow falling or lying holds it near freezing)
     const cold = Math.max(W.cur?.snow || 0, W.s?.snowCover || 0);
     const temp = Math.round((9 + Math.max(0, W.sunIntensity || 0.5) * 9 - (W.cur?.rain || 0) * 3) * (1 - cold) + cold * (W.cur?.snow > 0.3 ? 0 : 2));
-    const owns = !!G.drone?.kit?.(me);
-    return `<div class="phHome"><div class="phWidget"><b>${time}</b><div><span>${esc(G.districtName?.(me.x, me.z) || 'Berkshire')}</span><span>${wx} · ${temp}°C</span></div></div>
-      <div class="phHello"><small>${esc(PHONE_MODEL)}</small><strong>${esc(me.short || '')} · ${money(cash(me))}</strong></div>
+    const app = (k, arg, ico, label, dock) => `<button class="phApp ${k}" data-act="app" data-arg="${arg}"><i>${ico}</i>${dock ? (/ride/.test(label) ? '<b class="phBadgeN">1</b>' : '') : `<span>${label}</span>`}</button>`;
+    // (v1.7.9) the home screen of a phone now: a weather widget and a wallet one, the apps in a grid of four with names,
+    // and the four you use most along the dock
+    return `<div class="phHome"><div class="phWidgets"><div class="phWidget wx"><small>${esc(G.districtName?.(me.x, me.z) || 'Berkshire')}</small><b>${temp}°</b><span>${wx}</span></div>
+      <div class="phWidget wal"><small>${esc(me.short || 'Wallet')}</small><b>${money(cash(me))}</b><span>${me.bank ? 'Bank ' + money(me.bank) : esc(PHONE_MODEL)}</span></div></div>
       <div class="phApps">
-        <button class="phApp kerb" data-act="app" data-arg="kerb"><i>${ICONS.kerb}</i><span>Kerb${job ? ' •' : ''}</span></button>
-        <button class="phApp atlas" data-act="app" data-arg="map"><i>${ICONS.map}</i><span>Road Atlas</span></button>
-        <button class="phApp drone" data-act="app" data-arg="drone"><i>${ICONS.drone}</i><span>Drone${owns ? '' : ''}</span></button>
-        <button class="phApp estate" data-act="app" data-arg="estate"><i>${ICONS.estate}</i><span>${G.estate?.owned ? 'Home' : 'Sonning'}</span></button>
-        <button class="phApp tech" data-act="app" data-arg="tech"><i>${ICONS.tech}</i><span>TechZone</span></button>
-        <button class="phApp angler" data-act="app" data-arg="angler"><i>${ICONS.angler}</i><span>Angler</span></button>
-        <button class="phApp races" data-act="app" data-arg="races"><i>${ICONS.race}</i><span>Races</span></button>
-        ${radio ? `<button class="phApp radio" data-act="app" data-arg="radio"><i>${ICONS.radio}</i><span>Radio</span></button>` : ''}
-        <button class="phApp bank" data-act="app" data-arg="bank"><i>${ICONS.bank}</i><span>Bank</span></button>
-        <button class="phApp paint" data-act="app" data-arg="paint"><i>${ICONS.paint}</i><span>Respray</span></button>
-      </div></div>`;
+        ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}
+        ${app('tech', 'tech', ICONS.tech, 'TechZone')}${app('angler', 'angler', ICONS.angler, 'Angler')}
+        ${app('paint', 'paint', ICONS.paint, 'Respray')}${radio ? app('radio', 'radio', ICONS.radio, 'Radio') : ''}
+      </div>
+      <div class="phDots"><i class="on"></i><i></i></div>
+      <div class="phDock">${app('kerb', 'kerb', ICONS.kerb, job ? 'Kerb · your ride' : 'Kerb', 1)}${app('atlas', 'map', ICONS.map, 'Road Atlas', 1)}${app('races', 'races', ICONS.race, 'Races', 1)}${app('bank', 'bank', ICONS.bank, 'Bank', 1)}</div></div>`;
   }
   // the drone: fly it from here (the phone becomes its screen and sticks), its state, its settings
   s_drone() {
@@ -190,30 +228,54 @@ export class Phone {
       <div class="phFacts"><span>Maggots ${k.bait?.maggots || 0} · corn ${k.bait?.corn || 0}</span><span>Boilies ${k.bait?.boilies || 0} · worms ${k.bait?.worms || 0}</span></div>`}
       ${pbs.length ? `<small>Personal bests</small><div class="phList">${pbs.map(([s, w]) => `<div class="phRow"><span>${esc(NAMES[s] || s)}</span><b>${lb(w)}</b></div>`).join('')}</div>` : ''}
       ${k?.log?.length ? `<small>Latest catches</small><div class="phList">${k.log.slice(0, 8).map(c => `<div class="phRow dim"><span>${esc(NAMES[c.s] || c.s)} · ${esc(LAKE[c.lake] || c.lake)} peg ${c.peg}</span><b>${lb(c.lb)}</b></div>`).join('')}</div>` : ''}
-      <small>Fishing lakes</small>${lakes.map(l => `<button class="phGo" data-act="lake" data-arg="${l.id}">${esc(l.name)} · ${esc(l.place)}</button>`).join('')}</div>`;
+      </div>
+      <h4 class="phH">Fishing lakes</h4><div class="phList">${lakes.map(l => `<button class="phRow" data-act="lake" data-arg="${l.id}"><span>${esc(l.name)}<small>${esc(l.place)}</small></span><em>${NAV.pin}</em></button>`).join('')}</div>`;
   }
-  // the street races (racing.js): each venue's length, prize and your record there, and the way to its start
+  // the street races (racing.js): each venue's length, prize and your record there, and the way to its start.
+  // (v1.7.9) a search box and a row of filters along the top, the settings a screen of their own
   s_races() {
     const G = this.G, me = G.brothers.me, RC = G.racing, V = RC?.venues || [], C = RC?.custom || [], rec = me.races || {};
     const t = s => { if (s == null) return '—'; const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
     const wins = Object.values(rec).reduce((a, r) => a + (r.wins || 0), 0), inCar = !!G.brothers.vehicleOf(me);
-    const CARS = [['orange_super', 'Orange'], ['hyperw16', 'W16'], ['lux_tourer', 'GT'], ['audir8', 'R8'], ['f40', 'F40'], ['lambo', 'Lambo'], ['porsche911', '911'], ['audittrs', 'TT RS'], ['jaguargt2', 'GT2'], ['gclass', 'G63'], ['bmwm3', 'M3']];
-    this.raceCar ||= 'porsche911';
-    const row = (v, own) => { const r = rec[v.id]; return `<div class="phRow"><span>${esc(v.name)}<br><small>${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : v.type === 'p2p' ? (v.crow / 1000).toFixed(1) + ' km as the crow flies' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}</small></span><b>${r?.best ? t(r.best) : '—'}${r?.wins ? ` · ${r.wins}🏆` : ''}</b></div>
-        <div class="phPair"><button class="phGo" data-act="raceGo" data-arg="${G.racing?.key ? G.racing.key(v) : v.id}">Race now</button>${own ? `<button class="phGo ghost" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phGo ghost" data-act="race" data-arg="${G.racing?.key ? G.racing.key(v) : v.id}">Route to start</button>`}</div>`; };
+    const tab = this.raceTab || 'all', O = raceOptions();
+    const key = v => G.racing?.key ? G.racing.key(v) : v.id;
+    const card = (v, kind, own) => {
+      const r = rec[v.id];
+      const meta = `${v.loop ? v.laps + ' laps · ' : ''}${v.type === 'drag' ? '402 m' : v.type === 'p2p' ? (v.crow / 1000).toFixed(1) + ' km away' : (v.total / 1000).toFixed(1) + ' km'}${v.medals ? ` · gold ${t(v.medals.gold)}` : v.prize ? ` · £${v.prize.toLocaleString()}` : ''}`;
+      return `<div class="phCard" data-name="${esc((v.name + ' ' + (v.town || '') + ' ' + kind).toLowerCase())}"><i class="phBadge ${kind}">${RACE_BADGE[kind] || ''}</i>
+        <div class="phCardT"><b>${esc(v.name)}</b><small>${meta}</small></div><em>${r?.best ? t(r.best) : ''}${r?.wins ? `<small>${r.wins} win${r.wins === 1 ? '' : 's'}</small>` : ''}</em>
+        <div class="phCardA"><button class="phPill" data-act="raceGo" data-arg="${key(v)}">${NAV.play}Race</button>${own ? `<button class="phPill tint" data-act="raceDel" data-arg="${v.id}">Delete</button>` : `<button class="phPill tint" data-act="race" data-arg="${key(v)}">${NAV.pin}Route</button>`}</div></div>`;
+    };
+    const SECS = [];
+    if (C.length) SECS.push(['mine', 'Your races', C.map(v => card(v, 'mine', true))]);
+    for (const [k, title] of [['circuit', 'Circuits'], ['sprint', 'Sprints'], ['p2p', 'A to B · any roads you like'], ['drag', 'Drag · the quarter mile'], ['timeattack', 'Time attack · against the clock']]) {
+      const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
+      if (list.length) SECS.push([k, title, list.map(v => card(v, k))]);
+    }
+    if (G.karting) SECS.push(['kart', 'Karting · Apex Karting', G.karting.list().map(k => { const r = rec['kart-' + k.id]; return `<div class="phCard" data-name="${esc((k.name + ' ' + k.town + ' karting kart').toLowerCase())}"><i class="phBadge kart">${RACE_BADGE.kart}</i>
+        <div class="phCardT"><b>${esc(k.name)}</b><small>${k.indoor ? 'Indoor' : 'Outdoor'} · ${esc(k.town)} · ${Math.round(k.length)} m · £${k.price}</small></div><em>${r?.lap ? r.lap.toFixed(2) + 's' : ''}</em>
+        <div class="phCardA"><button class="phPill" data-act="kartGo" data-arg="${k.id}">${NAV.play}Race</button><button class="phPill tint" data-act="kartNav" data-arg="${k.id}">${NAV.pin}Route</button></div></div>`; })]);
+    if ((G.motocross?.venues || []).length) SECS.push(['mx', 'Motocross · you\'re given a bike', G.motocross.venues.map(v => card(v, 'mx'))]);
+    const TABS = [['all', 'All'], ...SECS.map(([k]) => [k, { mine: 'Yours', circuit: 'Circuits', sprint: 'Sprints', p2p: 'A to B', drag: 'Drag', timeattack: 'Time attack', kart: 'Karting', mx: 'Motocross' }[k]])];
+    const shown = SECS.filter(([k]) => tab === 'all' || tab === k);
+    const carName = (RACE_CARS.find(([k]) => k === this.raceCar) || [])[1] || '911';
     return `<div class="phApp-head races"><b>Races</b><span>${wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'Street racing'}</span></div>
-      <div class="phQuote"><p class="phLine">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race (the police too), and drawn at full detail; everything's back when it's over.</p></div>
-      ${(() => { const O = raceOptions(), seg = (k, label) => `<small>${label}</small><div class="phSeg race">${[['off', 'None'], ['light', 'A few']].map(([v, n]) => `<button class="${O[k] === v ? 'on' : ''}" data-act="raceOpt" data-arg="${k}:${v}">${n}</button>`).join('')}</div>`; return seg('traffic', 'Traffic in street races') + seg('people', 'People on the pavements'); })()}
-      ${inCar ? '' : `<small>On foot? You'll be given</small><div class="phSeg race">${CARS.map(([k, n]) => `<button class="${this.raceCar === k ? 'on' : ''}" data-act="raceCar" data-arg="${k}">${n}</button>`).join('')}</div>`}
-      <button class="phGo make" data-act="raceNew">＋ Create a race on the map</button>
-      ${G.karting ? `<small>Karting · Apex Karting, arrive and drive</small><div class="phList">${G.karting.list().map(k => { const r = rec['kart-' + k.id]; return `<div class="phRow"><span>${esc(k.name)}<br><small>${k.indoor ? 'Indoor' : 'Outdoor'} · ${esc(k.town)} · ${Math.round(k.length)} m · ${k.laps} laps · £${k.price}${r?.lap ? ' · best lap ' + r.lap.toFixed(2) + 's' : ''}</small></span>
-        <div class="phPair"><button class="phGo" data-act="kartGo" data-arg="${k.id}">Race now</button><button class="phGo ghost" data-act="kartNav" data-arg="${k.id}">Route</button></div></div>`; }).join('')}</div>` : ''}
-      ${C.length ? `<small>Your races</small><div class="phList">${C.map(v => row(v, true)).join('')}</div>` : ''}
-      ${(G.motocross?.venues || []).length ? `<small>Motocross · scramblers on dirt, you're given a bike${inCar ? ' (bring a scrambler, or come on foot)' : ''}</small><div class="phList">${G.motocross.venues.map(v => row(v, false)).join('')}</div>` : ''}
-      ${[['circuit', 'Circuits · laps round the streets'], ['sprint', 'Sprints · point to point'], ['p2p', 'A to B · no set route: any roads you like, first one there wins'], ['drag', 'Drag races · a quarter mile, standing start'], ['timeattack', 'Time attack · you against the clock, gold silver bronze']].map(([k, title]) => {
-        const list = [...V, ...(RC?.events || [])].filter(v => RC.typeOf(v) === k);
-        return list.length ? `<small>${title}</small><div class="phList">${list.map(v => row(v, false)).join('')}</div>` : '';
-      }).join('')}`;
+      <label class="phSearch">${NAV.search}<input type="search" placeholder="Search races and towns" value="${esc(this.q || '')}" enterkeyhint="search" autocomplete="off" spellcheck="false"></label>
+      <div class="phChips">${TABS.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="raceTab" data-arg="${k}">${n}</button>`).join('')}</div>
+      <div class="phGroup"><button class="phRow" data-act="raceNew"><i class="phIco ac">${NAV.plus}</i><span>Create a race on the map</span><em>${NAV.chev}</em></button>
+        <button class="phRow" data-act="app" data-arg="raceSettings"><i class="phIco grey">${NAV.gear}</i><span>Race settings<small>Traffic ${O.traffic === 'off' ? 'off' : 'light'} · people ${O.people === 'off' ? 'off' : 'a few'}${inCar ? '' : ' · on foot: ' + carName}</small></span><em>${NAV.chev}</em></button></div>
+      ${shown.map(([k, title, cards]) => `<div class="phSec"><h4>${title}</h4><div class="phCards">${cards.join('')}</div></div>`).join('')}
+      <p class="phEmpty" hidden>No races match “<span></span>”</p>
+      <p class="phNote">Race now puts you on the grid${inCar ? ' in this car' : ''}. The streets are cleared while you race (the police too); everything's back when it's over.</p>`;
+  }
+  s_raceSettings() {
+    const O = raceOptions(), inCar = !!this.G.brothers.vehicleOf(this.G.brothers.me);
+    this.raceCar ||= 'porsche911';
+    const seg = (k, label) => `<h4>${label}</h4><div class="phSeg">${[['off', 'None'], ['light', 'A few']].map(([v, n]) => `<button class="${O[k] === v ? 'on' : ''}" data-act="raceOpt" data-arg="${k}:${v}">${n}</button>`).join('')}</div>`;
+    return `<div class="phApp-head races"><b>Race settings</b><span>For every race you start</span></div><div class="phQuote">
+      ${seg('traffic', 'Traffic in street races')}${seg('people', 'People on the pavements')}
+      <h4>On foot? You're given</h4><div class="phChips wrap">${RACE_CARS.map(([k, n]) => `<button class="${this.raceCar === k ? 'on' : ''}" data-act="raceCar" data-arg="${k}">${n}</button>`).join('')}</div>
+      ${inCar ? '<p class="phNote">You\'re in a car: you race in this one.</p>' : ''}</div>`;
   }
   // (v1.5.5) Respray (craftPaint.js): every car colour, for your aircraft and the boats; a mobile sprayer comes to it
   s_paint() {
@@ -230,13 +292,12 @@ export class Phone {
     const G = this.G, a = G.brothers.me, rides = G.taxis?.history || [], c = Math.floor(cash(a)), b = a.bank || 0;
     const block = G.wanted?.level > 0 ? 'The app won’t take a deposit while the police are after you.' : G.heist?.active ? 'Not from inside a bank job.' : '';
     const btn = (amt, label) => `<button class="phGo${amt === c ? '' : ' ghost'}" data-act="deposit" data-arg="${amt}" ${block || amt <= 0 || amt > c ? 'disabled' : ''}>${label}</button>`;
-    return `<div class="phApp-head bank"><b>County Bank</b><span>Pay in your cash</span></div><div class="phList">
-      <div class="phRow"><span>On you</span><b>${money(cash(a))}</b></div>
-      <div class="phRow"><span>In the bank</span><b>${money(b)}</b></div></div>
+    return `<div class="phApp-head bank"><b>County Bank</b><span>Pay in your cash</span></div>
+      <div class="phBal"><small>Current account</small><b>${money(b)}</b><span>Cash on you · ${money(cash(a))}</span></div>
       <div class="phQuote">${this.note ? `<p class="phNote">${esc(this.note)}</p>` : ''}${block ? `<p class="phNote warn">${block}</p>` : ''}
       ${btn(c, `Pay in everything · ${money(c)}`)}${c >= 500 ? btn(500, 'Pay in £500') : ''}${c >= 1000 ? btn(1000, 'Pay in £1,000') : ''}${c >= 5000 ? btn(5000, 'Pay in £5,000') : ''}
       <p class="phNote">Cash in the bank is safe. Die with it on you and you lose half of it, and everything you’re carrying. Draw it out at a cash machine.</p></div>
-      <div class="phList">${rides.slice(-4).reverse().map(r => `<div class="phRow dim"><span>Kerb · ${esc(r.to || 'ride')}</span><b>−${money(r.fare)}</b></div>`).join('')}</div>`;
+      ${rides.length ? '<h4 class="phH">Recent</h4>' : ''}<div class="phList">${rides.slice(-4).reverse().map(r => `<div class="phRow dim"><span>Kerb · ${esc(r.to || 'ride')}</span><b>−${money(r.fare)}</b></div>`).join('')}</div>`;
   }
   // Kerb: where to?
   s_kerbWhere() {

@@ -968,9 +968,15 @@ body.ep-cine #hud,body.ep-cine #gcRadioButton,body.ep-cine #gcRadioNow,body.ep-c
   // ---------------------------------------------------------------- the cinematic hold: Cal still, the camera ours
   holdStep(dt) {
     const G = this.G, B = G.brothers;
+    // (v1.7.9) the scene's camera is ours, off his shoulder or in his face: played in first person, walk() hid him from
+    // his own eyes (and combat put the first-person arms up), so the phone at his ear floated with nobody holding it.
+    // For the hold he's seen in third person, whatever the camera setting; the setting's back when the scene's done
+    const fm = B.cam.foot; if (this.cam) B.cam.foot = 0;
     B.update(dt, STILL);
     const fire = !!this.shotNow; this.shotNow = false;
     G.combat.update(dt, fire, false);
+    B.cam.foot = fm;
+    if (this.cam) { B.firstPerson = false; B.scopeActive = false; G.combat?.fpArms?.hide?.(); const a = B.actor[B.active], slot = a && G.people?.rigs?.active?.get?.(a.id); if (a) a.visible = true; if (slot?.root) slot.root.visible = true; }
     this.camera(dt);
   }
   camera(dt) {

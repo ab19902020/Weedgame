@@ -70,7 +70,7 @@ export class ShipStreaks {
   startDrone() {
     const G = this.G, D = G.drone; if (!D) return false;
     D.streak = { kit: { model: 'kestrel-t3', props: 4, battery: 1, upgrades: { guards: true } } };
-    if (!D.deploy()) { D.streak = null; return false; }
+    if (!D.deploy({ sticky: false })) { D.streak = null; return false; }
     D.mode = 'SPORT'; D.cam = 'thermal'; D.view = 'fpv'; D.gimbalWant = -0.6;
     D.takeoff?.();
     // straight up out of the stacks to start

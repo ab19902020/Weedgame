@@ -4,6 +4,7 @@
 //   smoke: instanced camera-facing sprites puffed from sliding wheels; they rise, spread and thin out.
 import * as THREE from 'three/webgpu';
 import { float, vec3, uniform, smoothstep, length, positionGeometry, instancedDynamicBufferAttribute, uv, attribute } from 'three/tsl';
+import { TYRE_SMOKES } from './carCustom.js';
 
 const MAXM = 1600, MAXS = 160;
 
@@ -34,11 +35,16 @@ export class TyreFx {
     const sm = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: true });
     const sp = instancedDynamicBufferAttribute(this.sPosAttr, 'vec4');
     sm.positionNode = sp.xyz;
+    // (v1.7.9) each puff's colour: the stock grey-white, or the car's own tyre smoke from a mod shop (carCustom.js
+    // TYRE_SMOKES); a coloured one is a little denser, so it reads as colour and not as tinted haze
+    this.sCol = new Float32Array(MAXS * 4); for (let i = 0; i < MAXS; i++) this.sCol.set([0.78, 0.78, 0.8, 0.3], i * 4);
+    this.sColAttr = new THREE.InstancedBufferAttribute(this.sCol, 4); this.sColAttr.setUsage(THREE.DynamicDrawUsage);
+    const scol = instancedDynamicBufferAttribute(this.sColAttr, 'vec4');
     const life = sp.w;                                   // 0 new .. 1 gone
     sm.scaleNode = float(0.7).add(life.mul(3.2));
     const r = length(uv().sub(0.5)).mul(2);
-    sm.colorNode = vec3(0.78, 0.78, 0.8);
-    sm.opacityNode = smoothstep(1, 0.2, r).mul(smoothstep(1, 0.4, life)).mul(smoothstep(0, 0.06, life)).mul(0.3);
+    sm.colorNode = scol.xyz;
+    sm.opacityNode = smoothstep(1, 0.2, r).mul(smoothstep(1, 0.4, life)).mul(smoothstep(0, 0.06, life)).mul(scol.w);
     this.smoke = new THREE.Sprite(sm);
     this.smoke.count = 0; this.smoke.frustumCulled = false; this.smoke.renderOrder = 3;
     scene.add(this.smoke);
@@ -67,7 +73,7 @@ export class TyreFx {
       if (L < 3) this.mark((x + px) / 2, v.y + 0.02, (z + pz) / 2, Math.atan2(dz, dx), L + 0.04, Math.min(1, slip) * (1 - wet * 0.6), bike ? 0.12 : 0.21);
       last[k] = [x, z];
       // (a kart's narrow, hard rental tyres on a sealed floor leave marks but hardly smoke: an odd wisp in a long slide)
-      if (k < nr && slip > (P.kart ? 0.85 : 0.45) && !ph.soft && Math.random() < slip * (P.kart ? 0.06 : bike ? 0.5 : 0.8)) this.puff(x, v.y + 0.25, z, ph.vx * 0.2, ph.vz * 0.2, wet);
+      if (k < nr && slip > (P.kart ? 0.85 : 0.45) && !ph.soft && Math.random() < slip * (P.kart ? 0.06 : bike ? 0.5 : 0.8)) this.puff(x, v.y + 0.25, z, ph.vx * 0.2, ph.vz * 0.2, wet, v.custom?.smoke);
     }
   }
   mark(x, y, z, ang, len, k, wd = 0.21) {
@@ -79,9 +85,13 @@ export class TyreFx {
     this.marks.instanceMatrix.needsUpdate = true; this.mAttr.needsUpdate = true;
     this.marks.count = this.mn;
   }
-  puff(x, y, z, vx, vz, wet) {
+  puff(x, y, z, vx, vz, wet, smoke = 0) {
     if (wet > 0.5) return;                      // wet roads spray rather than smoke
     const i = this.si; this.si = (this.si + 1) % MAXS;
+    const S = smoke ? TYRE_SMOKES[smoke] : null, hex = S ? (S.mix ? S.mix[(Math.random() * S.mix.length) | 0] : S.hex) : null;
+    if (hex == null) this.sCol.set([0.78, 0.78, 0.8, 0.3], i * 4);
+    else this.sCol.set([((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, hex === 0x1a1a1c ? 0.5 : 0.42], i * 4);
+    this.sColAttr.needsUpdate = true;
     this.sPos.set([x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, 0], i * 4);
     this.sVel.set([vx + (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.6, vz + (Math.random() - 0.5) * 0.8], i * 3);
     this.sAge[i] = 0;

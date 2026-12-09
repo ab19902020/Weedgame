@@ -14,7 +14,7 @@ import { cash, spend } from './food.js';
 import { carRatings } from './carPhysics.js';
 import {
   CUSTOM_PAINTS, METAL_PAINTS, CHAMELEON_PAINTS, PAINT_FINISHES, PEARL_COLOURS, TWO_TONE_MODES,
-  RIM_STYLES, WHEEL_PAINTS, WINDOW_TINTS, NEON_COLOURS, TUNE_UPGRADES,
+  RIM_STYLES, WHEEL_PAINTS, WINDOW_TINTS, NEON_COLOURS, TUNE_UPGRADES, TYRE_SMOKES, HORN_STYLES,
   PLATE_STYLES, SPOILER_STYLES, STANCE_MODES, STRIPE_MODES, HEADLIGHT_TINTS, KIT_PAINTS, RIM_LIPS,
   formatPlateText, defaultCustom, defaultTune, sanitizeTune,
 } from './carCustom.js';
@@ -663,6 +663,13 @@ export class Garage {
     const G = this.G, B = G.brothers;
     if (!B?.me) return;
     const me = B.me, v = B.vehicleOf(me);
+    // (v1.7.9) the tyre-smoke list: the colour picked puffs off the rear tyres in the bay, as if it were doing a burnout
+    const av = this.activeVehicle;
+    if (av && this.draft?.smoke && this.menuStack?.[this.menuStack.length - 1]?.key === 'smoke' && (this._puffT = (this._puffT || 0) - dt) <= 0) {
+      this._puffT = 0.06;
+      const c = Math.cos(av.heading), sn = Math.sin(av.heading), L = (av.def?.L || 4.4) * 0.33, W = (av.def?.W || 1.8) * 0.42;
+      for (const side of [-1, 1]) G.tyreFx?.puff(av.x - c * L - sn * W * side, (av.y || 0) + 0.3, av.z - sn * L + c * W * side, -c * 0.8, -sn * 0.8, 0, this.draft.smoke);
+    }
     if ((this._nearT = (this._nearT || 0) - dt) <= 0) {
       this._nearT = 0.65;
       this.refreshNear(me);
@@ -811,6 +818,8 @@ export class Garage {
     if ((this.draft.headlight || 0) !== (o.headlight || 0)) total += HEADLIGHT_TINTS[this.draft.headlight]?.cost || 0;
     if ((this.draft.kitPaint || 0) !== (o.kitPaint || 0)) total += KIT_PAINTS[this.draft.kitPaint]?.cost || 0;
     if ((this.draft.rimLip || 0) !== (o.rimLip || 0)) total += RIM_LIPS[this.draft.rimLip]?.cost || 0;
+    if ((this.draft.smoke || 0) !== (o.smoke || 0)) total += TYRE_SMOKES[this.draft.smoke]?.cost || 0;
+    if ((this.draft.horn || 0) !== (o.horn || 0)) total += HORN_STYLES[this.draft.horn]?.cost || 0;
     // Performance tuning upgrade costs (Engine, Exhaust, Brakes, Suspension, Tyres)
     if (this.draftTune) {
       for (const u of TUNE_UPGRADES) {
@@ -1052,6 +1061,10 @@ body.inGarage #wheel,body.inGarage #speedo,body.inGarage #touch,body.inGarage #b
         { label: 'Plates', enter: 'plate', icon: '🪪', desc: 'Custom registration and plate style.' },
         { label: '⚡ Performance', enter: 'perf', icon: '', desc: 'Engine, gearbox, turbo, exhaust, suspension, brakes, tyres and weight.' },
         { label: 'Armour', enter: 'up:armour', icon: '🛡️', desc: 'Plating that soaks up crash, gunfire and blast damage.' },
+        // (v1.7.9) kit for the street, used any time, not only in a race
+        { label: 'Nitrous', enter: 'up:nitrous', icon: '🧪', desc: 'A bottle you fire on any road with B or Circle; it fills itself again between shots.' },
+        { label: 'Tyre Smoke', enter: 'smoke', icon: '💨', desc: 'Coloured smoke off the tyres in a burnout or a drift.' },
+        { label: 'Horn', enter: 'horn', icon: '📯', desc: 'Twin-tones, air horns and tunes. Each plays as you pick it.' },
       ], { cam: 0 });
     }
     if (key === 'respray') return list('Respray', [
@@ -1111,6 +1124,10 @@ body.inGarage #wheel,body.inGarage #speedo,body.inGarage #touch,body.inGarage #b
     if (key === 'windows') return list('Window Tint', WINDOW_TINTS.map(m => pick(m.name, (fc.tint || 0) === m.id, m.cost, () => { d.tint = m.id; }, { swatch: `rgba(10,12,16,${0.15 + m.val * 0.85})` })), { cam: 1 });
     if (key === 'neon') return list('Neon Underglow', NEON_COLOURS.map(m => pick(m.name, (fc.neon || 0) === m.id, m.cost, () => { d.neon = m.id; },
       { swatch: m.rainbow ? 'linear-gradient(135deg,#ff0066,#ffcc00,#00ff88,#00aaff,#aa00ff)' : m.hex != null ? sw(m.hex) : 'repeating-linear-gradient(45deg,#333 0 4px,#222 4px 8px)' })), { grid: true, cam: 5 });
+    if (key === 'smoke') return list('Tyre Smoke', TYRE_SMOKES.map(m => pick(m.name, (fc.smoke || 0) === m.id, m.cost, () => { d.smoke = m.id; },
+      { swatch: m.mix ? `linear-gradient(90deg,${m.mix.map(sw).join(',')})` : `radial-gradient(circle at 40% 40%,#fff8,${sw(m.hex)} 60%)`, desc: `<b>${m.name}</b> · ${m.id ? 'puffs off the rear tyres when they spin or slide' : 'the usual grey-white'}` })), { grid: true, cam: 3 });
+    if (key === 'horn') return list('Horn', HORN_STYLES.map(m => pick(m.name, (fc.horn || 0) === m.id, m.cost, () => { d.horn = m.id; this.G.audio?.hornPreview?.(m.id); },
+      { desc: `<b>${m.name}</b> · ${m.id ? (m.len ? 'plays its tune once a press' : 'sounds for as long as you hold it') : 'the car\'s own horn'}` })), { cam: 0 });
     if (key === 'plate') return list('Plates', [
       { input: true },
       // (for a controller, with no keyboard: a fresh UK-style registration each time it's highlighted)

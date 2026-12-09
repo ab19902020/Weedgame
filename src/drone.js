@@ -42,6 +42,8 @@ const rate = s => { const a = Math.abs(s), e = RATES.expo; const y = a * (1 - e)
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const UP = new THREE.Vector3(0, 1, 0), YAXIS = new THREE.Vector3(0, 1, 0), XAXIS = new THREE.Vector3(1, 0, 0);
+// (v1.7.9) the sticky bomb on the drone: what sets it off, and what it does (a thrown sticky's, weaponsData.js)
+const STICKY_V = 2.2, STICKY_BODY_V = 2.6, STICKY_R = 10.5, STICKY_DMG = 320;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const inRing = (P, s, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = P[(s + i) * 2], zi = P[(s + i) * 2 + 1], xj = P[(s + j) * 2], zj = P[(s + j) * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -89,8 +91,11 @@ export class Drone {
     if (me.swimming) return 'Not while swimming';
     return null;
   }
-  deploy() {
+  // (v1.7.9) opt: { sticky } once chosen. Asked first in free roam (droneHud.js: just fly, or with a sticky bomb taped
+  // under it); Shipment's recon drone and a drone race go straight up
+  deploy(opt) {
     const why = this.canDeploy(); if (why) { this.G.hud?.toast?.(why); return false; }
+    if (!opt && !this.streak && this.G.droneHud?.ask) { this.G.droneHud.ask(); return 'asking'; }
     const G = this.G, me = G.brothers.me, k = this.kit();
     if ((k.props ?? 0) < 0) { G.hud?.toast?.('The props are broken: buy spares at TechZone'); return false; }
     // set it down a couple of metres in front, clear of walls
@@ -101,10 +106,12 @@ export class Drone {
     // facing where the brother faces
     this.q.setFromAxisAngle(YAXIS, -me.heading - Math.PI / 2); this.yawWant = this.yaw;
     this.home.copy(this.p); this.state = 'landed'; this.armed = false; this.T = this.Tcmd = 0; this.rth = null;
-    this.bombs = this.streak ? 2 : 3; this.bombT = 0;   // (v1.6.0) bombs under the belly
+    // (v1.6.0) bombs under the belly: (v1.7.9) only Shipment's; in free roam a sticky bomb if you taped one on
+    this.bombs = this.streak ? 2 : 0; this.bombT = 0;
+    this.sticky = !this.streak && !!opt?.sticky;
     this.battery = k.battery ?? 1; this.flightT = 0; this.maxAlt = 0; this.crashT = 0; this.turtleT = 0;
     this.gimbal = this.gimbalWant = -12 * DEG; this.windI.set(0, 0);
-    this.ensureModel(); this.model.visible = true;
+    this.ensureModel(); this.model.visible = true; this.stickyMesh.visible = this.sticky;
     this.active = true; this.pilot = me; this.view = 'fpv';
     this.camSaved = { fov: G.camera.fov, near: G.camera.near, far: G.camera.far };
     this.emit('deploy');
@@ -136,7 +143,7 @@ export class Drone {
   pack(msg) {
     const G = this.G, k = this.kit(this.pilot || G.brothers.me);
     if (k) k.battery = 1;     // a fresh battery from the case for next time
-    this.streak = null;
+    this.streak = null; this.sticky = false; if (this.stickyMesh) this.stickyMesh.visible = false;
     this.state = 'packed'; this.active = false; this.armed = false; this.rth = null; this.T = 0;
     if (this.model) this.model.visible = false;
     if (this.camSaved) { G.camera.fov = this.camSaved.fov; G.camera.near = this.camSaved.near; G.camera.far = this.camSaved.far; G.camera.updateProjectionMatrix(); }
@@ -428,6 +435,8 @@ export class Drone {
     this.contact = { kind, n };
     if (vn >= 0) return;
     const impact = -vn, up = this.up;
+    // (v1.7.9) the sticky bomb: flown into someone (or a car) it goes off; a gentle landing doesn't set it off
+    if (this.sticky && this.state === 'flying' && kind === 'body' && impact > STICKY_BODY_V) return this.boom(kind);
     // a hard hit, or the props touching (tilted over on a surface): a crash
     if (this.state === 'flying' && (impact > S.crashV || (n[1] > 0.7 && up.y < 0.45 && impact > 0.6))) { this.crash(impact, kind); }
     // bounce, with friction along the surface
@@ -438,6 +447,7 @@ export class Drone {
   }
   crash(impact, kind) {
     if (this.state !== 'flying') return;
+    if (this.sticky && impact > STICKY_V) return this.boom(kind);
     const S = this.spec;
     this.state = 'crashed'; this.armed = false; this.rth = null; this.crashT = 0;
     this.broken = impact > S.propBreakV;
@@ -480,7 +490,30 @@ export class Drone {
     if (this.model) return;
     this.model = buildDroneModel({ leds: true });
     this.model.scale.setScalar(1.24);
+    // (v1.7.9) the sticky bomb taped under the belly: the brick, its tape, the detonator's red light
+    const sb = this.stickyMesh = new THREE.Group();
+    const brick = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.038, 0.065), new THREE.MeshStandardNodeMaterial({ color: 0x6b6a4e, roughness: 0.8 }));
+    const tape = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.04, 0.016), new THREE.MeshStandardNodeMaterial({ color: 0x2a2a2a, roughness: 0.6 }));
+    const tape2 = tape.clone(); tape.position.z = 0.018; tape2.position.z = -0.018;
+    const led = this.stickyLed = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), new THREE.MeshBasicNodeMaterial({ color: 0xff2211 }));
+    led.position.set(0.03, -0.021, 0); sb.add(brick, tape, tape2, led); sb.position.set(0, -0.06, 0); sb.visible = false;
+    this.model.add(sb);
     this.G.scene.add(this.model);
+  }
+  // (v1.7.9) the sticky bomb goes off: whatever it hit, and the drone with it (TechZone sells another)
+  boom(kind) {
+    const G = this.G, p = this.p.clone(), b = this.pilot || G.brothers.me;
+    this.sticky = false; if (this.stickyMesh) this.stickyMesh.visible = false;
+    this.state = 'crashed'; this.armed = false; this.rth = null;
+    G.combat?.detonate?.(p, STICKY_R, STICKY_DMG);
+    this.emit('boom', { kind, x: p.x, y: p.y, z: p.z });
+    // back to Cal a moment after the flash (the feed cuts out)
+    setTimeout(() => {
+      this.pack('');
+      if (b.items) delete b.items.drone;
+      G.hud?.toast?.('The Kestrel went up with it · TechZone sells another', 4);
+      G.save?.now?.();
+    }, 650);
   }
   drawModel(dt) {
     const M = this.model; if (!M) return;
@@ -490,6 +523,7 @@ export class Drone {
     M.userData.leds?.(this.t, this.state, clamp(1 - (this.G.world?.sunIntensity ?? 1), 0, 1), this.G.camera.position);
     // in FPV the camera is inside the body: don't draw it (except the prop guards' edges would clip the view)
     M.visible = this.view !== 'fpv';
+    if (this.stickyLed && this.sticky) this.stickyLed.visible = Math.floor(this.t * 3) % 2 === 0;
   }
   // ---------------------------------------------------------------- cameras
   placeCamera(dt) {

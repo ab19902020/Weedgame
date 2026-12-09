@@ -98,6 +98,7 @@ import { DroneSky } from './droneSky.js';
 import { Fishing } from './fishing.js';
 import { FishingHud } from './fishingHud.js';
 import { Racing } from './racing.js';
+import { StreetNos } from './streetNos.js';
 import { NavArrows } from './navArrows.js';
 import { Thermal } from './thermal.js';
 import { Brawl } from './brawl.js';
@@ -351,6 +352,7 @@ G.drone = new Drone(G); G.droneRace = new DroneRaces(G);   // drone races (drone
 G.droneHud = new DroneHud(G); G.droneSky = new DroneSky(G); G.thermal = new Thermal(G);
 // fishing at the lakes (fishing.js): the rods, the fish and the fight; its screen and controls (fishingHud.js)
 G.fishing = new Fishing(G); G.fishingHud = new FishingHud(G);
+G.streetNos = new StreetNos(G);     // (v1.7.9) nitrous on the street, from a mod shop (streetNos.js)
 G.racing = new Racing(G);            // street races on six routes round the county, against five rivals (racing.js)
 G.motocross = new Motocross(G);      // (v1.3.1) the motorbike venues: Hollow Wood Scramble, Winnersh Supercross, Smallmead Speedway (motocross.js)
 G.streetRaces = new StreetRaces(G);   // (v0.97) a sports car in the traffic flashes you: flash back and race it (streetRace.js)
@@ -436,7 +438,7 @@ G.events.on('impact', e => {
   // a big smash in your own car plays out in slow motion for a moment (?slowmo=0 turns it off)
   if (e.v && e.v.player && e.speed > 13 && !(G.slowmo > 0) && G.Q.get('slowmo') !== '0') G.slowmo = 1.1;
 });
-G.events.on('horn', e => { G.audio.horn(e.x, e.z); G.traffic.onHorn?.(e); });
+G.events.on('horn', e => { G.audio.horn(e.x, e.z, e.v); G.traffic.onHorn?.(e); });
 G.events.on('parked', () => G.save.now());
 
 G.simSteps = Number(G.Q.get('sim')) || 1;   // extra simulation substeps per rendered frame (dev/testing)
@@ -566,6 +568,7 @@ function step(dt, render) {
   G.skatepark.update(dt); G.surf.update(dt); G.boards.update(dt); G.boat.update(dt); G.yachts.update(dt); G.distantBoats.update(dt); G.beachProps.update();
   G.motocross.update(dt);
   G.racing.update(dt);
+  G.streetNos.update(dt);
   G.streetRaces.update(dt);
   G.carDyn.update(dt);
   G.tyreFx.update(dt, G.world.wind);

@@ -365,6 +365,7 @@ export class Controller {
     const G=this.G,B=G.brothers,a=B.actor[B.active],me=B.me,I=G.input;
     // (v1.1.4) on a board (boards.js) its own jump, tricks and grabs take the buttons
     if(G.boards?.riding||G.boat?.driving)return;   // (v1.4.9: at a boat's helm, the pedals and the wheel only)
+    if(G.droneHud?.askEl&&!G.droneHud.askEl.hidden){I.consume('jump');I.consume('hit');I.consume('pickup');this.hitPressed=false;this.hitHeld=false;return;}   // (v1.7.9: the drone's launch card has the buttons)
     // (v0.99.5) on foot, Space jumps too (it's the handbrake in a car)
     const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit');I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing

@@ -152,8 +152,38 @@ export class DroneHud {
     void buttons;
   }
   // ---------------------------------------------------------------- per frame
+  // (v1.7.9) taking it out in free roam: just fly it, or tape a sticky bomb under it first (flown hard into someone it
+  // goes off, a gentle landing doesn't). Touch, keys (1 / 2 / Esc) or a pad (Cross / Square / Circle)
+  ask() {
+    if (!this.askEl) {
+      const el = this.askEl = document.createElement('div'); el.id = 'droneAsk'; el.hidden = true;
+      el.innerHTML = `<div class="daCard"><div class="daHead">${ICON.drone}<div><b>Kestrel T3</b><small>Ready to launch</small></div></div>
+        <button data-a="plain" class="daOpt"><span class="daIco">${ICON.up}</span><span><b>Just fly</b><small>Camera, thermal, the lot</small></span><kbd>1</kbd></button>
+        <button data-a="sticky" class="daOpt hot"><span class="daIco">${ICON.bomb}</span><span><b>Tape a sticky bomb on</b><small>Fly it hard into someone and it goes off · land it gently and it won’t</small></span><kbd>2</kbd></button>
+        <button data-a="cancel" class="daCancel">Cancel</button></div>`;
+      el.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-a]'); e.preventDefault(); e.stopPropagation(); if (b) this.answer(b.dataset.a); else if (e.target === el) this.answer('cancel'); });
+      addEventListener('keydown', e => { if (this.askEl.hidden) return; const k = { Digit1: 'plain', Enter: 'plain', Digit2: 'sticky', Escape: 'cancel', Backspace: 'cancel' }[e.code]; if (k) { e.preventDefault(); e.stopImmediatePropagation(); this.answer(k); } }, true);
+      (document.getElementById('hud') || document.body).append(el);
+    }
+    this.askEl.hidden = false; this.askT = performance.now(); this._padPrev = null;
+    try { navigator.vibrate?.(8); } catch { /* no haptics */ }
+  }
+  answer(a) {
+    if (!this.askEl || this.askEl.hidden) return;
+    this.askEl.hidden = true;
+    if (a === 'cancel') return;
+    this.D.deploy({ sticky: a === 'sticky' });
+    if (a === 'sticky' && this.D.active) this.G.hud?.toast?.('Sticky bomb on · fly it into them', 2.5);
+  }
+  askPad() {
+    const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected); if (!gp) return;
+    const now = [0, 1, 2].map(i => !!gp.buttons[i]?.pressed), prev = this._padPrev; this._padPrev = now;
+    if (!prev || performance.now() - this.askT < 250) return;
+    if (now[0] && !prev[0]) this.answer('plain'); else if (now[2] && !prev[2]) this.answer('sticky'); else if (now[1] && !prev[1]) this.answer('cancel');
+  }
   update(dt) {
     const G = this.G, D = this.D;
+    if (this.askEl && !this.askEl.hidden) { if (D.active || D.canDeploy()) this.askEl.hidden = true; else this.askPad(); }
     // the launch button: on foot with a drone in the bag
     const canFly = !D.active && D.kit() && !D.canDeploy();
     if (this.launch.hidden !== !canFly) this.launch.hidden = !canFly;
@@ -164,6 +194,10 @@ export class DroneHud {
     if (!D.active) { D.events.length = 0; return; }
     if (!this.bombEl) { this.bombEl = this.el.querySelector('.dBomb'); this.bombN = this.bombEl?.querySelector('i'); }
     if (this.bombN && this.bombN.textContent !== String(D.bombs ?? 0)) { this.bombN.textContent = String(D.bombs ?? 0); this.bombEl.classList.toggle('empty', !(D.bombs > 0)); }
+    // (v1.7.9) the bomb button only for Shipment's drone; a chip while a sticky's taped on
+    { const sh = !!D.streak; if (this.bombEl && this.bombEl.hidden === sh) this.bombEl.hidden = !sh; }
+    if (!this.stickyEl) { this.stickyEl = document.createElement('div'); this.stickyEl.className = 'dSticky'; this.stickyEl.innerHTML = `${ICON.bomb}<b>STICKY BOMB ARMED</b><small>fly into a target</small>`; this.el.append(this.stickyEl); }
+    if (this.stickyEl.hidden === !!D.sticky) this.stickyEl.hidden = !D.sticky;
     const label = D.state === 'flying' ? 'Land' : D.state === 'crashed' ? (D.up.y < 0.3 ? 'Flip over' : 'Take off') : 'Take off';
     if (label !== this._label) { this._label = label; this.toBtn.innerHTML = `${label === 'Land' ? ICON.down : ICON.up}<span>${label}</span>`; }
     this.toBtn.classList.toggle('dim', D.state === 'ditched');

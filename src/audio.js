@@ -1,5 +1,6 @@
 import {quietDrive} from './propulsion.js';
 import { MODELS } from './vehicles.js';
+import { HORN_STYLES } from './carCustom.js';
 import fleet from './fleetCues.json';
 import cues from './soundCues.json';
 import world from './worldCues.json';
@@ -961,8 +962,11 @@ export class Audio {
   }
   // the horn sounds for as long as it is held: the recording's attack, then its steady note looped a whole
   // number of cycles at a time, cut off when the button is let go (at least a short honk for a tap)
-  horn(x, z) {
+  horn(x, z, v = null) {
     const y = (this.G.tiles.terrain(x, z) ?? this.G.brothers.me.y) + 0.8;
+    // (v1.7.9) a horn fitted at a mod shop (carCustom.js HORN_STYLES): played on a little synthesiser
+    const hs = v?.custom?.horn ? HORN_STYLES[v.custom.horn] : null;
+    if (hs?.notes && this.ctx) return this.synthHorn(hs, x, y, z);
     if (!this.wbank || !world.sustain?.horn) { this.play('Car_Horn', x, y, z, .55); return; }
     if (this.hornV) { this.hornV.t0 = this.ctx.currentTime; return; }
     const [start, , la, lb] = world.sustain.horn, A = this.ctx;
@@ -972,6 +976,39 @@ export class Audio {
     g.gain.value *= calGain(world.sustain.horn); s.connect(g); g.connect(p); p.connect(this.engineBus); s.start(0, start);
     s.onended = () => { s.disconnect(); g.disconnect(); p.disconnect(); };
     this.hornV = { s, g, p, t0: A.currentTime };
+  }
+  // (v1.7.9) the mod-shop horns: a chord held for as long as the button is (the stock horn's release, below, lets it
+  // go), or a tune played through once a press. Detuned pairs of oscillators through a low-pass, as a horn's
+  // diaphragm rounds the edge off a square wave
+  synthHorn(hs, x, y, z, preview = 0) {
+    const A = this.ctx; if (!A || A.state !== 'running') return;
+    const t = A.currentTime;
+    if (!hs.len && this.hornV && !preview) { this.hornV.t0 = t; return; }
+    if (hs.len && !preview && t < (this._tuneEnd || 0)) return;
+    const g = A.createGain(), f = A.createBiquadFilter(), p = A.createPanner();
+    f.type = 'lowpass'; f.frequency.value = hs.wave === 'sawtooth' ? 2400 : 3200; f.Q.value = 0.7;
+    p.refDistance = 6; this.setPos(p, x, y, z);
+    g.gain.value = 0; f.connect(g); g.connect(p); p.connect(this.engineBus);
+    const oscs = [], vol = 0.16 / Math.sqrt(hs.notes[0].length);
+    const voice = (hz, t0, t1) => { for (const d of [-4, 4]) { const o = A.createOscillator(); o.type = hs.wave; o.frequency.value = hz; o.detune.value = d; const og = A.createGain(); og.gain.value = vol; o.connect(og); og.connect(f); o.start(t0); if (t1) o.stop(t1); oscs.push(o); } };
+    const done = () => setTimeout(() => { try { g.disconnect(); p.disconnect(); f.disconnect(); } catch {} }, 100);
+    if (hs.len) {
+      let at = t;
+      for (const chord of hs.notes) { for (const hz of chord) voice(hz, at, at + hs.len * 0.92); g.gain.setTargetAtTime(1, at, 0.006); g.gain.setTargetAtTime(0.0001, at + hs.len * 0.8, 0.012); at += hs.len; }
+      this._tuneEnd = at; oscs[oscs.length - 1].onended = done; return;
+    }
+    for (const hz of hs.notes[0]) voice(hz, t, preview ? t + preview + 0.2 : 0);
+    g.gain.setTargetAtTime(1, t, 0.01);
+    if (preview) { g.gain.setTargetAtTime(0, t + preview, 0.03); oscs[0].onended = done; return; }
+    const s = { stop: at => { for (const o of oscs) o.stop(at); oscs[0].onended = done; } };
+    this.hornV = { s, g, p, t0: t };
+  }
+  // the mod shop's horn list: a short blast of each as it's highlighted (garage.js)
+  hornPreview(id) {
+    const hs = HORN_STYLES[id], c = this.G.camera.position;
+    if (!this.on || !this.ctx) return;
+    if (!hs?.notes) { this.play('Car_Horn', c.x, c.y, c.z, .5); return; }
+    this.synthHorn(hs, c.x, c.y, c.z, hs.len ? 1 : 0.5);
   }
   step(actor, run, level) {
     if (actor === this.G.brothers.me && actor.inside) {

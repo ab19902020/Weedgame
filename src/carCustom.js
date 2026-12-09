@@ -168,6 +168,10 @@ export const TUNE_UPGRADES = [
     desc: ['Economy tyres', 'Grippier road tyres', 'Sport compound', 'Road-legal semi-slicks', 'Track-day cup tyres', 'Race slicks: most grip, shortest stops'] },
   { key: 'weight', name: 'Weight Reduction', icon: '🪶', tag: '-KG', stages: ['Stock', 'Stripped Interior', 'Carbon Panels', 'Full Race Shell'], costs: [0, 600, 1400, 2600],
     desc: ['Full trim and kit', 'Rear seats and sound deadening out: -4%', 'Carbon bonnet, boot and doors: -8%', 'Seam-welded race shell: -12%'] },
+  // (v1.7.9) nitrous for the street: B or Circle in your own car, any time, not only in a race (streetNos.js). The
+  // bottle fills itself again between shots
+  { key: 'nitrous', name: 'Nitrous', icon: '🧪', tag: '+NOS', stages: ['None', 'Single Shot Kit', 'Twin Bottles', 'Direct Port'], costs: [0, 1800, 3200, 5200],
+    desc: ['No nitrous', 'A 10 lb bottle in the boot: a 2.5 s shot, full again in 30 s', 'Twin bottles: a 3.5 s shot, full again in 24 s', 'Direct-port injection: a harder 4.5 s shot, full again in 18 s'] },
   { key: 'armour', name: 'Armour', icon: '🛡️', tag: '+TOUGH', stages: ['None', 'Armour 20%', 'Armour 40%', 'Armour 60%', 'Armour 80%', 'Armour 100%'], costs: [0, 500, 1000, 1750, 2750, 4000],
     desc: ['No armour', 'Takes 15% less damage', 'Takes 30% less damage', 'Takes 45% less damage', 'Takes 60% less damage', 'Takes 75% less damage (a little heavier)'] },
 ];
@@ -360,6 +364,30 @@ export const HEADLIGHT_TINTS = [
   { id: 6, name: 'Purple Haze',   hex: 0xb040ff, cost: 340 },
 ];
 
+// (v1.7.9) the colour of the smoke off your tyres when they spin or slide (skidmarks.js); 'mix' puffs red, white and blue
+export const TYRE_SMOKES = [
+  { id: 0, name: 'Stock White', hex: 0xc7c7cc, cost: 0 },
+  { id: 1, name: 'Black', hex: 0x1a1a1c, cost: 300 },
+  { id: 2, name: 'Red', hex: 0xff2a2a, cost: 400 },
+  { id: 3, name: 'Orange', hex: 0xff7a1a, cost: 400 },
+  { id: 4, name: 'Yellow', hex: 0xffe02a, cost: 400 },
+  { id: 5, name: 'Lime', hex: 0x6dff2a, cost: 400 },
+  { id: 6, name: 'Blue', hex: 0x2a7aff, cost: 400 },
+  { id: 7, name: 'Purple', hex: 0xa040ff, cost: 400 },
+  { id: 8, name: 'Pink', hex: 0xff4fb0, cost: 400 },
+  { id: 9, name: 'Union Jack', hex: null, mix: [0xe02030, 0xf2f2f2, 0x1e46c8], cost: 650 },
+];
+// (v1.7.9) the horn (audio.js customHorn): each a little synthesiser patch, the stock one the car's own recording
+export const HORN_STYLES = [
+  { id: 0, name: 'Stock Horn', cost: 0 },
+  { id: 1, name: 'Sports Twin-Tone', cost: 250, notes: [[659, 523]], wave: 'square', len: 0 },
+  { id: 2, name: 'Truck Air Horn', cost: 450, notes: [[185, 233, 277]], wave: 'sawtooth', len: 0 },
+  { id: 3, name: 'Clown', cost: 300, notes: [[880], [660]], wave: 'triangle', len: 0.14 },
+  { id: 4, name: 'Jingle', cost: 600, notes: [[523], [659], [784], [1047], [784], [1047]], wave: 'square', len: 0.12 },
+  { id: 5, name: 'Low Rumble', cost: 350, notes: [[110, 138]], wave: 'sawtooth', len: 0 },
+  { id: 6, name: 'Two-Note Fanfare', cost: 500, notes: [[392, 494], [523, 659]], wave: 'sawtooth', len: 0.22 },
+];
+
 export function defaultCustom(paintHex = 0xe8e8e8) {
   return {
     paint: paintHex,
@@ -380,6 +408,8 @@ export function defaultCustom(paintHex = 0xe8e8e8) {
     headlight: 0,
     kitPaint: 0,
     rimLip: 0,
+    smoke: 0,
+    horn: 0,
   };
 }
 
@@ -405,6 +435,8 @@ export function sanitizeCustom(c, fallbackPaint = 0xe8e8e8) {
     headlight: Math.max(0, Math.min(HEADLIGHT_TINTS.length - 1, num(c.headlight, 0) | 0)),
     kitPaint: Math.max(0, Math.min(KIT_PAINTS.length - 1, num(c.kitPaint, 0) | 0)),
     rimLip: Math.max(0, Math.min(RIM_LIPS.length - 1, num(c.rimLip, 0) | 0)),
+    smoke: Math.max(0, Math.min(TYRE_SMOKES.length - 1, num(c.smoke, 0) | 0)),
+    horn: Math.max(0, Math.min(HORN_STYLES.length - 1, num(c.horn, 0) | 0)),
   };
 }
 

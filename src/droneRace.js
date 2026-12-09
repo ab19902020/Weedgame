@@ -306,7 +306,7 @@ export class DroneRaces {
     const s = B.start, side = [-Math.sin(s.h), Math.cos(s.h)];
     G.teleport(s.x - Math.cos(s.h) * 6, s.z - Math.sin(s.h) * 6, s.h);
     await new Promise(r => setTimeout(r, 400));
-    if (!D.deploy()) return;
+    if (!D.deploy({ sticky: false })) return;
     const R = this.race = { C, ...B, laps: C.kind === 'circuit' ? C.laps : 1, state: 'countdown', t: -4.6, next: 0, lap: 0, passed: [], bots: [], pk: 0, feed: [], best: (me.droneRaces || {})[C.id]?.best ?? null, saveMode: D.mode };
     R.gates = B.gates.map(g => new Gate(G.scene, g.kind, new THREE.Vector3(g.x, g.y, g.z), g.n, g.R));
     R.total = R.gates.length * R.laps + (R.loop ? 1 : 0);   // (a circuit ends back through the start gate)
