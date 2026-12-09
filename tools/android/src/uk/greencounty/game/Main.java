@@ -32,16 +32,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
-import java.io.FileInputStream;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.io.RandomAccessFile;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 /**
  * Hosts the game in a WebView. Assets are served from a virtual https origin
@@ -94,10 +84,7 @@ public class Main extends Activity {
         if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
         try {
           if(path.endsWith(".mp4"))return episode(path, req.getRequestHeaders().get("Range"));
-          // (v1.7.14) the map from the downloaded world pack, kept in the app's own storage; the APK's copy if it has one
-          InputStream in = null;
-          if (path.startsWith("/world/") && !path.contains("..")) { File f = new File(getFilesDir(), "pack" + path); if (f.isFile()) in = new FileInputStream(f); }
-          if (in == null) in = getAssets().open("www" + path);
+          InputStream in = getAssets().open("www" + path);
           Map<String, String> h = new HashMap<>();
           h.put("Cache-Control", "no-cache");
           return new WebResourceResponse(mime(path), mime(path).startsWith("text") || mime(path).contains("javascript") ? "utf-8" : null, 200, "OK", h, in);
@@ -266,10 +253,6 @@ public class Main extends Activity {
       }
       return false;
     }
-    // (v1.7.14) the world pack (tools/packWorld.mjs): the map isn't in the APK; it's downloaded once from the game's
-    // website, unpacked into the app's own storage and served from there (shouldInterceptRequest, above)
-    @JavascriptInterface public String packInfo() { return Pack.info(getFilesDir(), Pack.want(Main.this)); }
-    @JavascriptInterface public void packStart() { Pack.start(getFilesDir(), Pack.want(Main.this)); }
     // (v1.7.14) the error report out through the phone's share sheet (email, WhatsApp, ...)
     @JavascriptInterface public void shareText(final String title, final String text) {
       runOnUiThread(new Runnable() { public void run() {
@@ -301,94 +284,6 @@ public class Main extends Activity {
         FileOutputStream o = new FileOutputStream(f); o.write(json.getBytes("UTF-8")); o.close();
         return f.getAbsolutePath();
       } catch (Exception ex) { return "error: " + ex; }
-    }
-  }
-
-  // The world pack's download: the parts one after another (each resumed where it stopped if the connection drops),
-  // unpacked into pack-new/, then swapped in for pack/ with its hash written last, so a half-done download never counts
-  static class Pack {
-    static volatile String state = "idle", error = ""; static volatile long got = 0, total = 0; static Thread thread;
-    static JSONObject want(Activity a) {
-      try { InputStream in = a.getAssets().open("www/world-pack.json"); BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
-        StringBuilder b = new StringBuilder(); String l; while ((l = r.readLine()) != null) b.append(l); r.close(); return new JSONObject(b.toString()); }
-      catch (Exception e) { return null; }
-    }
-    static String have(File dir) {
-      try { File f = new File(dir, "pack/version"); if (!f.isFile()) return ""; BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8")); String v = r.readLine(); r.close(); return v == null ? "" : v.trim(); }
-      catch (Exception e) { return ""; }
-    }
-    static String info(File dir, JSONObject w) {
-      try {
-        JSONObject o = new JSONObject();
-        String h = have(dir);
-        boolean need = w != null && !w.optString("hash").equals(h);
-        if (need && "done".equals(state)) need = false;
-        o.put("need", need); o.put("hash", w == null ? "" : w.optString("hash")); o.put("have", h);
-        o.put("state", state); o.put("error", error); o.put("got", got); o.put("total", total == 0 && w != null ? w.optLong("zipBytes", 0) : total);
-        return o.toString();
-      } catch (Exception e) { return "{\"need\":false}"; }
-    }
-    static synchronized void start(final File dir, final JSONObject w) {
-      if (thread != null && thread.isAlive()) return;
-      state = "run"; error = "";
-      thread = new Thread(new Runnable() { public void run() {
-        try { download(dir, w); state = "done"; }
-        catch (Exception e) { error = String.valueOf(e.getMessage() == null ? e : e.getMessage()); state = "error"; }
-      } });
-      thread.start();
-    }
-    static void rm(File f) { if (f.isDirectory()) { File[] l = f.listFiles(); if (l != null) for (File c : l) rm(c); } f.delete(); }
-    static void download(File dir, JSONObject w) throws Exception {
-      if (w == null) throw new Exception("no pack list in the app");
-      String hash = w.getString("hash"); JSONArray parts = w.getJSONArray("parts"), bases = w.getJSONArray("base");
-      File tmp = new File(dir, "pack-dl-" + hash); tmp.mkdirs();
-      long sum = 0; for (int i = 0; i < parts.length(); i++) sum += parts.getJSONObject(i).getLong("size");
-      total = sum; got = 0;
-      for (int i = 0; i < parts.length(); i++) {
-        JSONObject p = parts.getJSONObject(i); String name = p.getString("name"); long size = p.getLong("size");
-        File f = new File(tmp, name);
-        if (f.length() != size) {
-          Exception last = null; boolean ok = false;
-          for (int b = 0; b < bases.length() && !ok; b++) for (int tries = 0; tries < 4 && !ok; tries++) {
-            try { fetch(bases.getString(b) + "packs/world-" + hash + "/" + name, f, size); ok = true; }
-            catch (Exception e) { last = e; try { Thread.sleep(1500L * (tries + 1)); } catch (InterruptedException ie) { } }
-          }
-          if (!ok) throw last != null ? last : new Exception("download failed");
-        } else got += size;
-      }
-      state = "unpack";
-      File dst = new File(dir, "pack-new"); rm(dst); dst.mkdirs();
-      byte[] buf = new byte[1 << 16];
-      for (int i = 0; i < parts.length(); i++) {
-        ZipInputStream z = new ZipInputStream(new java.io.BufferedInputStream(new FileInputStream(new File(tmp, parts.getJSONObject(i).getString("name"))), 1 << 16));
-        ZipEntry e;
-        while ((e = z.getNextEntry()) != null) {
-          String n = e.getName(); if (n.contains("..") || e.isDirectory()) continue;
-          File out = new File(dst, n); out.getParentFile().mkdirs();
-          FileOutputStream o = new FileOutputStream(out); int k; while ((k = z.read(buf)) > 0) o.write(buf, 0, k); o.close();
-          z.closeEntry();   // (a part that arrived damaged fails its check here)
-        }
-        z.close();
-      }
-      FileOutputStream v = new FileOutputStream(new File(dst, "version")); v.write(hash.getBytes("UTF-8")); v.close();
-      File cur = new File(dir, "pack"); rm(cur);
-      if (!dst.renameTo(cur)) throw new Exception("couldn't move the map into place");
-      rm(tmp);
-    }
-    // one part into f, carrying on from what's already there (a Range request), its size checked at the end
-    static void fetch(String url, File f, long size) throws Exception {
-      long have = f.isFile() ? f.length() : 0; if (have > size) { f.delete(); have = 0; }
-      HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-      c.setConnectTimeout(15000); c.setReadTimeout(30000);
-      if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
-      int code = c.getResponseCode();
-      if (code == 200) have = 0; else if (code != 206) throw new Exception("the map server answered " + code);
-      RandomAccessFile o = new RandomAccessFile(f, "rw"); o.setLength(have); o.seek(have);
-      long base = got; got = base + have;
-      InputStream in = c.getInputStream(); byte[] buf = new byte[1 << 16]; int k;
-      try { while ((k = in.read(buf)) > 0) { o.write(buf, 0, k); have += k; got = base + have; } }
-      finally { o.close(); in.close(); c.disconnect(); }
-      if (have != size) throw new Exception("the download stopped early");
     }
   }
 }
