@@ -35,7 +35,7 @@ export async function shareReport() {
   try { await navigator.clipboard.writeText(text); return 'copied'; } catch { return 'failed'; }
 }
 
-if (typeof window !== 'undefined' && !window.__gcErrLog) {
+if (typeof window !== 'undefined' && typeof addEventListener === 'function' && !window.__gcErrLog) {
   window.__gcErrLog = true;
   addEventListener('error', e => logError('error', e.message || e.error?.message || 'Script error', e.error?.stack || `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}`));
   addEventListener('unhandledrejection', e => logError('promise', e.reason?.message || String(e.reason), e.reason?.stack || ''));
