@@ -1,5 +1,7 @@
 import { fullscreenButton } from './fullscreen.js';
 import { AIM_DEFAULTS, AIM_SLIDERS, AIM_CURVES, aimFrom } from './aimSettings.js';
+import { exportSave, importSave, listBackups, restoreBackup } from './saveBackup.js';
+import { errors, errorReport, shareReport, clearErrors } from './errorLog.js';
 const key='green-county-interface-v1';
 const choices={
   orientation:['Minimap orientation','Heading up','North up'],
@@ -114,6 +116,35 @@ export class GameMenu {
     prefs.append(credits);
     // DualSense adaptive triggers (and lightbar) need the pad picked once in a desktop Chrome / Edge (haptics.js)
     if (navigator.hid) { const ds=document.createElement('button'); ds.textContent='DualSense triggers'; ds.onclick=()=>this.hud.G.haptics?.connectDualSense(); prefs.append(ds); }
+    // (v1.7.14) Save & backups (saveBackup.js) and the error log (errorLog.js)
+    {
+      const h=document.createElement('h3'); h.textContent='Save & backups'; prefs.append(h);
+      const msg=document.createElement('p'); msg.className='prefNote';
+      const btn=(t,fn)=>{const b=document.createElement('button'); b.textContent=t; b.onclick=fn; prefs.append(b); return b;};
+      btn('Export save to a file',async()=>{try{const where=await exportSave(this.hud.G); msg.textContent='Saved to '+where;}catch(e){msg.textContent='Export failed: '+(e?.message||e);}});
+      btn('Import a save file',async()=>{try{const n=await importSave(); msg.textContent='Loaded '+n+'. Restarting…'; setTimeout(()=>location.reload(),900);}catch(e){msg.textContent=e?.message||String(e);}});
+      const list=document.createElement('div'); list.className='prefList'; list.hidden=true;
+      btn('Restore a backup…',async()=>{
+        list.hidden=!list.hidden; if(list.hidden)return; list.textContent='';
+        const all=await listBackups();
+        if(!all.length){list.textContent='No backups yet: one is kept every few minutes while you play.';return;}
+        for(const b of all){const r=document.createElement('button'); r.textContent=`${new Date(b.at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${b.cash!=null?' · £'+Math.round(b.cash).toLocaleString('en-GB'):''}`;
+          r.onclick=async()=>{if(!confirm('Go back to this save? What you have now will be replaced.'))return; try{this.hud.G.save.wiped=true; await restoreBackup(b.at); location.reload();}catch(e){this.hud.G.save.wiped=false; msg.textContent=e?.message||String(e);}};
+          list.append(r);}
+      });
+      prefs.append(list,msg);
+      const h2=document.createElement('h3'); h2.textContent='Error log'; prefs.append(h2);
+      const log=document.createElement('div'); log.className='errLog'; log.hidden=true;
+      log.innerHTML='<pre></pre><div class="errBtns"><button data-e="share">Send report</button><button data-e="clear">Clear</button><button data-e="close">Close</button></div><p class="prefNote"></p>';
+      const view=btn('View error log',()=>{log.hidden=!log.hidden; if(!log.hidden)log.querySelector('pre').textContent=errors().length?errorReport():'No errors logged. If something goes wrong, it shows up here.';});
+      const count=()=>{const n=errors().length; view.textContent=n?`View error log (${n})`:'View error log';};
+      count(); setInterval(count,5000);
+      log.onclick=async e=>{const w=e.target.dataset?.e; const note=log.querySelector('.prefNote');
+        if(w==='share'){const r=await shareReport(); note.textContent=r==='copied'?'Copied: paste it into a message.':r==='shared'?'':'Couldn\'t share it here.';}
+        else if(w==='clear'){clearErrors(); log.querySelector('pre').textContent='Cleared.'; count();}
+        else if(w==='close')log.hidden=true;};
+      prefs.append(log);
+    }
     const back=document.createElement('button'); back.textContent='Back'; back.className='menuBack'; prefs.append(back);
     // (v1.4.1) the controller's layout, as GTA V's (controller.js): a page of its own, like GTA's Settings › Controls
     const pads=menu.querySelector('.padMap');

@@ -1,4 +1,5 @@
 // Persistence: the player, owned vehicles, the world and the fleet of traffic around him, under one key.
+import { backupNow, markNewGame } from './saveBackup.js';
 const KEY = 'greenCounty.sandbox.v1';
 // who the player is (and the name an older save's brother carries on under)
 export const CAL = { name: 'Cal Ward', short: 'Cal', outfit: { jacket: 0, skin: 0, hair: 0 } };
@@ -57,11 +58,20 @@ export class Save {
     };
   }
   // (v1.3.3) a new game from the title screen: the save gone, and nothing written back over it before the reload
-  wipe() { this.wiped = true; try { localStorage.removeItem(KEY); } catch {} }
+  wipe() { this.wiped = true; markNewGame(true); try { localStorage.removeItem(KEY); } catch {} }
+  // (v1.7.14) every save also feeds the backups (saveBackup.js: one every few minutes, the last five kept); a save the
+  // store won't take (full) goes straight into a backup instead, and is logged
   now() {
     if (this.wiped) return false;
-    try { localStorage.setItem(KEY, JSON.stringify(this.collect())); this.dirty = false; this.last = performance.now(); return true; }
-    catch (e) { console.warn('save failed', e); return false; }
+    let json = '';
+    try {
+      json = JSON.stringify(this.collect());
+      localStorage.setItem(KEY, json); this.dirty = false; this.last = performance.now();
+      if (!this.saved) { this.saved = true; markNewGame(false); }
+      backupNow(json);
+      return true;
+    }
+    catch (e) { console.error('Save failed: ' + (e?.message || e)); if (json) backupNow(json, true); return false; }
   }
   tick() { if (performance.now() - (this.last || 0) > 8000) this.now(); }
   get world() { return this.data?.world; }

@@ -21,6 +21,12 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
+import android.content.Intent;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.provider.MediaStore;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -44,7 +50,16 @@ import org.json.JSONObject;
  */
 public class Main extends Activity {
   static final String ORIGIN = "https://appassets.androidplatform.net/";
+  static final int PICK = 41;
   WebView web;
+  ValueCallback<Uri[]> picking;
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    if (req == PICK && picking != null) {
+      Uri u = res == RESULT_OK && data != null ? data.getData() : null;
+      picking.onReceiveValue(u == null ? null : new Uri[] { u }); picking = null; return;
+    }
+    super.onActivityResult(req, res, data);
+  }
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -61,6 +76,16 @@ public class Main extends Activity {
     s.setAllowFileAccess(false);
     s.setAllowContentAccess(false);
     web.addJavascriptInterface(new Bridge(), "GCNative");
+    // (v1.7.14) a page's file picker (Settings › Import a save file): the phone's own document picker
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+        if (picking != null) picking.onReceiveValue(null);
+        picking = cb;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
+        try { startActivityForResult(Intent.createChooser(i, "Choose a save file"), PICK); } catch (Exception e) { picking = null; return false; }
+        return true;
+      }
+    });
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
         String url = req.getUrl().toString();
@@ -245,6 +270,30 @@ public class Main extends Activity {
     // website, unpacked into the app's own storage and served from there (shouldInterceptRequest, above)
     @JavascriptInterface public String packInfo() { return Pack.info(getFilesDir(), Pack.want(Main.this)); }
     @JavascriptInterface public void packStart() { Pack.start(getFilesDir(), Pack.want(Main.this)); }
+    // (v1.7.14) the error report out through the phone's share sheet (email, WhatsApp, ...)
+    @JavascriptInterface public void shareText(final String title, final String text) {
+      runOnUiThread(new Runnable() { public void run() {
+        Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_SUBJECT, title);
+        i.putExtra(Intent.EXTRA_TEXT, text.length() > 90000 ? text.substring(text.length() - 90000) : text);
+        try { startActivity(Intent.createChooser(i, title)); } catch (Exception e) { }
+      } });
+    }
+    // (v1.7.14) a save exported into the phone's Downloads folder (Android 10+), else the app's own files folder
+    @JavascriptInterface public String saveFile(String name, String text) {
+      try {
+        byte[] b = text.getBytes("UTF-8");
+        if (Build.VERSION.SDK_INT >= 29) {
+          ContentValues v = new ContentValues();
+          v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+          v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Run the County");
+          Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+          java.io.OutputStream o = getContentResolver().openOutputStream(u); o.write(b); o.close();
+          return "Downloads/Run the County/" + name;
+        }
+        File f = new File(getExternalFilesDir(null), name); FileOutputStream o = new FileOutputStream(f); o.write(b); o.close();
+        return f.getAbsolutePath();
+      } catch (Exception ex) { return "error: " + ex.getMessage(); }
+    }
     @JavascriptInterface public String savePerf(String json) {
       try {
         File dir = getExternalFilesDir(null);

@@ -1,9 +1,11 @@
 // Run the County · living Berkshire sandbox. Free roam only: no missions, objectives or calls.
+import './errorLog.js';   // (v1.7.14) first of all: every error from here on is kept for Settings › Error log
 import './fastmath.js';   // first: a non-allocating Math.hypot for everything after it
 import * as THREE from 'three/webgpu';
 import { cheerCrowd } from './raceDress.js';
 import './threePatches.js';   // (v1.2.8) a texture's UV transform rebuilt only when it changes
 import { boot } from './main.js';
+import { recoverSave } from './saveBackup.js';
 import { Controller } from './controller.js';
 import { GameRadio } from './radio.js';
 import { Motocross } from './motocross.js';
@@ -160,6 +162,7 @@ guardWebGPU();
 
 // the new game's start: Woodley precinct, facing north along the shops (spawn.js)
 
+await recoverSave().catch(e => console.warn('save recovery', e));   // (v1.7.14) a missing or broken save back from its backup
 const G = await boot();
 loading.set(0.42, 'Bringing the town to life…');
 G.loading = loading;
