@@ -172,6 +172,13 @@ export class GameRadio {
     this.resume = this.pos;   // (older name)
     this.fade = 0; this.fadeTo = 0; this.duck = 1;
     this.audio = new Audio(); this.audio.preload = 'metadata';
+    // (v1.7.7) the music plays out of the element itself, not through the game's Web Audio graph: that graph is drawn
+    // on one real-time thread with the engines, the gunfire and the reverbs, in small buffers, and when that thread ran
+    // late the song crackled and stuttered however well the game's frames were coming. The element's own output has
+    // the platform's deep media buffers. (The tracks are mastered to -14 LUFS, so their gains are about 1 anyway: the
+    // element's volume, which can only cut, loses nearly nothing.) localStorage gc.radioGraph = 1 puts the old chain back.
+    this.noGraph = (() => { try { return localStorage.getItem('gc.radioGraph') !== '1'; } catch (e) { return true; } })();
+    this._vol = -1;
     this.audio.addEventListener('ended', () => { if (this.current === 'off') return; if (this.link) this.linkNext(); else if (!this.startLink()) this.skip(1); });
     this.recentLinks = [];
     this.crimes = []; this.recentNews = []; this.chaseWas = 0; this.chaseHold = null;
@@ -240,7 +247,10 @@ export class GameRadio {
     const g = this.noGraph ? null : this.graph();
     if (g) { const now = g.A.currentTime; g.trackG.gain.setTargetAtTime(gain, now, 0.05); g.vol.gain.setTargetAtTime(level * level, now, 0.04); }
     // (no Web Audio yet: the element's volume, which can't boost, so the gain is only allowed to cut)
-    else this.audio.volume = Math.max(0, Math.min(1, level * level * Math.min(1, gain)));
+    else {
+      const v = Math.max(0, Math.min(1, level * level * Math.min(1, gain)));
+      if (Math.abs(v - this._vol) > 0.002 || (v === 0) !== (this._vol === 0)) { this.audio.volume = v; this._vol = v; }   // (only when it moves)
+    }
   }
   setExternalVolume(v) {
     this.volume = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.75));

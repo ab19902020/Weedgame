@@ -174,7 +174,10 @@ export class Audio {
     else if (key === 'master' && this.G?.radio?.setVolume) this.G.radio.setVolume();
   }
   init() {
-    const A = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    // ((v1.7.7) on a phone, 'balanced' buffers: 'interactive' asked for the smallest the device has, and with the GPU
+    // busy the audio thread missed them, crackling every sound; on a computer the low-latency path keeps up)
+    const phone = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+    const A = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: phone ? 'balanced' : 'interactive' });
     this.on = true;
     A.onstatechange = () => { if (A.state === 'running') this.woke(); else this.wake(); };
     if (A.state !== 'running') A.resume().catch(() => { });
