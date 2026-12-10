@@ -429,7 +429,7 @@ export class Hud {
       const nb=this.el('bNeon'), hasN=!!(v?.custom?.neon>0); if(nb.hidden!==!hasN) nb.hidden=!hasN; if(hasN){ const on=!v.neonOff; if(nb._on!==on){ nb._on=on; nb.setAttribute('aria-pressed',String(on)); nb.classList.toggle('activeBeam',on);} }
       // (v1.4.9: at a boat's helm, in knots)
       const bt=G.boat?.cur,mph=Math.round(bt?Math.hypot(bt.vx,bt.vz)*1.944:Math.abs(v?.sp||0)*2.237),sp=this.el('speedo');
-      { const u=bt?'KNOTS':'MPH', sm=sp._sm ||= sp.querySelector('small'); if(sm.textContent!==u)sm.textContent=u; }sp.hidden=!!(v?.seat&&G.cockpit?.cur?.grp.visible);   // (in the cockpit the dials show it)
+      { const u=bt?'KNOTS':'MPH', sm=sp._sm ||= sp.querySelector('small'); if(sm.textContent!==u)sm.textContent=u; }sp.hidden=!!(v?.seat&&(G.cockpit?.cur?.grp.visible||G.cockpit?.f1?.grp?.visible));   // (in the cockpit the dials show it; in an F1 car, its wheel)
       if(sp.firstChild.textContent!==String(mph))sp.firstChild.textContent=mph;
       { const gi = sp._gi ||= sp.querySelector('i'), g = v?.ph?.gear<0?'R':v?.ph?(Math.abs(v.sp)<0.3&&!c.gas?'N':String(v.ph.gear)):''; if (gi.textContent !== g) gi.textContent = g; }
       const st=(c.steer*110).toFixed(1)+'deg';if(I.wheelEl._st!==st){I.wheelEl._st=st;I.wheelEl.style.setProperty('--steer',st);}   // (only when it turns)

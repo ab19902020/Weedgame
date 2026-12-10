@@ -202,7 +202,7 @@ export function locate(R, i, x, z, ahead = 40) {
 }
 const idx = (R, i) => R.loop ? ((i % R.n) + R.n) % R.n : clamp(i, 0, R.n - 1);
 // how far round the race a racer is, in metres from the start (laps included)
-export function progress(R, r) { const s = R.S[r.i] - (R.loop ? 0 : R.S[R.start]); return r.lap * R.total + (R.loop && r.lap === 0 && !r.far && r.i > R.n * 0.7 ? s - R.total : s); }   // (r.far: been round the far side on the opening lap, racing.js update; behind the line till then)
+export function progress(R, r) { const s = R.S[r.i] - (R.loop ? 0 : R.S[R.start]); return r.lap * R.total + (R.loop && !r.far && r.i > R.n * 0.7 ? s - R.total : s); }   // (r.far: been round the far side on this lap, racing.js update; till then still short of the line: the grid on the opening lap, and your lap's count ticking over a moment before your place on the track does)
 
 // a racing driver: steering, throttle and brake for one rival on the line this frame (in the controls carPhysics takes)
 // how hard a rival plans to slow for the corners ahead (v0.67)
@@ -1182,7 +1182,7 @@ export class Racing {
     if (me.stuckT > 2.5 && !me.hinted) { me.hinted = true; G.hud.toast?.('Stuck? Reset car puts you back on the road', 2.5); }
     if (me.stuckT === 0) me.hinted = false;
     // places
-    for (const r of R.racers) { if (V.loop && r.lap === 0 && r.i > V.n * 0.3 && r.i < V.n * 0.6) r.far = true; r._p = this.prog(r); }
+    for (const r of R.racers) { if (r._fl !== r.lap) { r._fl = r.lap; r.far = false; } if (V.loop && r.i > V.n * 0.3 && r.i < V.n * 0.6) r.far = true; r._p = this.prog(r); }
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : b._p - a._p);
     R.place = ranked.indexOf(me) + 1; R.ranked = ranked;
     if (V.gp) this.gpTiming(R);
