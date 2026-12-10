@@ -53,7 +53,9 @@ export const MODELS = {
   // (v1.7.16) a Formula One car (the owner's Meshy model, baked by tools/vehicles/bake-f1.sh): an open cockpit under a
   // halo, no lamps, no cabin built round you (you look out of its own cockpit); only at Silverstone Circuit's Grand Prix
   // (circuit.js) and the Dev menu
-  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 10, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', hueMask: true, hueDeep: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 } },
+  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 10, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', hueMask: true, hueDeep: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 }, helmet: [0.3, 0.72] },
+  // (v1.7.18) the owner's second F1 car (white and carbon black): its white panels take each car's paint
+  f1b: { L: 5.3, W: 1.86, H: 1.16, wb: 3.467, wr: 0.335, wx: -0.253, track: 1.755, prof: 'saloon', max: 10, mass: 800, pack: 'f1b', like: 'sports', set: 'f1car2', noTraffic: true, open: true, driver: { fwd: 0.06, side: 0, eye: 0.97 }, helmet: [0.0, 0.7] },
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
@@ -379,7 +381,7 @@ const CYCLE_LEG = { cx: -.055, cy: .36, r: .15, hx: -.19, hy: .99, seg: .43 }, B
 export class VehicleRenderer {
   // the car pack (tools/vehicles/bake-car-pack.py): geometries, one material per car (its own paint reference), then
   // it joins the traffic mix
-  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); this.loadSet('meshycars', true); this.loadSet('services', true); this.loadSet('f1car', true); }
+  loadPack() { this.loadSet('carpack', false); this.loadSet('realcars', true); this.loadSet('sportcars', true); this.loadSet('supercars', true); this.loadSet('trucks', true); this.loadSet('extras', true); this.loadSet('fireengine', true); this.loadSet('meshycars', true); this.loadSet('services', true); this.loadSet('f1car', true); this.loadSet('f1car2', true); }
   async loadSet(name, full) {
     try {
       const J = await fetch(`vehicles/${name}.json`).then(r => r.json());

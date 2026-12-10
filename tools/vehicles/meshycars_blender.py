@@ -63,6 +63,9 @@ SERVICES = [
 # no windows (no glass), its teal and orange livery kept as it is. Only on the circuit (circuit.js) and in the garage
 # you buy it from. Baked into www/vehicles/f1car.* (tools/vehicles/bake-f1.sh)
 F1 = [dict(name='f1', length=5.2, tris=36000, far=4000, paint='none')]
+# (v1.7.18) the owner's second F1 car (f1_race_car.glb.xz, 3,047,000 triangles), its own model on the grid beside the first:
+# baked into www/vehicles/f1car2.* (bash tools/vehicles/bake-f1.sh <python> <dir with f1b.glb> f1b)
+F1B = [dict(name='f1b', length=5.3, tris=36000, far=4000, paint='none', front=-1)]   # (its nose is -x in the source: the tail finder had it backwards)
 
 
 def load(path):
@@ -439,4 +442,4 @@ def main(src, work, cars=None):
 
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:]
-    main(a[0], a[1], {'services': SERVICES, 'f1': F1}.get(a[2]) if len(a) > 2 else None)
+    main(a[0], a[1], {'services': SERVICES, 'f1': F1, 'f1b': F1B}.get(a[2]) if len(a) > 2 else None)

@@ -1,0 +1,60 @@
+{
+ "source": "The project owner's second Meshy F1 car (source-assets/supplied/meshy/f1_race_car.glb.xz); its white panels take each car's own paint",
+ "vertices": 54729,
+ "indices": 126603,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 656748
+  },
+  "normal": {
+   "offset": 656748,
+   "bytes": 218916
+  },
+  "uv": {
+   "offset": 875664,
+   "bytes": 218916
+  },
+  "part": {
+   "offset": 1094580,
+   "bytes": 54729
+  },
+  "index": {
+   "offset": 1149312,
+   "bytes": 253206
+  }
+ },
+ "cars": [
+  {
+   "name": "f1b",
+   "cls": "coupe",
+   "L": 5.302,
+   "W": 1.858,
+   "H": 1.159,
+   "wb": 3.467,
+   "wr": 0.335,
+   "wx": -0.253,
+   "track": 1.755,
+   "paint": [
+    0.86,
+    0.87,
+    0.89
+   ],
+   "full": true,
+   "tex": "f1car2_f1b.jpg",
+   "ntex": "f1car2_f1b_n.jpg",
+   "mrtex": "f1car2_f1b_mr.jpg",
+   "glassMap": true,
+   "vStart": 0,
+   "vCount": 43172,
+   "iStart": 0,
+   "iCount": 108000,
+   "far": {
+    "vStart": 43172,
+    "vCount": 11557,
+    "iStart": 108000,
+    "iCount": 18603
+   }
+  }
+ ]
+}

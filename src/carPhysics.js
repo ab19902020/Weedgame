@@ -87,6 +87,7 @@ export const HANDLING = {
   // (v1.7.16) the F1 car: about 1,000 bhp in 800 kg, slicks and downforce (more grip than anything else on the road),
   // rear drive, eight gears to 15,000 rpm, 210 mph flat out, little help
   f1: { kw: 740, vmax: 94, drive: 'R', mu: 1.62, fw: 0.45, cg: 0.28, gears: 8, redline: 15000, assist: 0.5 },
+  f1b: { kw: 740, vmax: 94, drive: 'R', mu: 1.62, fw: 0.45, cg: 0.28, gears: 8, redline: 15000, assist: 0.5 },
   bentley: { kw: 395, vmax: 83, drive: 'A', mu: 1.0, fw: 0.53, cg: 0.58, gears: 8, redline: 5600, assist: 1.0 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },

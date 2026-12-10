@@ -25,7 +25,7 @@ import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
-export const CAR_NAMES = { f1: 'F1 car', orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Owdi R9', vwt1: 'VeeDub T1', kart: 'Kart', porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
+export const CAR_NAMES = { f1: 'F1 car', f1b: 'F1 car', orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Owdi R9', vwt1: 'VeeDub T1', kart: 'Kart', porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
   bmwm3: 'BMV M30', bmwx3: 'BMV X30', volvos60: 'Volva S6', mercedeseqc: 'Merzedes EQ-E', rangerover: 'Range Roamer', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
   sedan: 'Saloon', wagon: 'Estate', compact: 'City car', suv2: 'SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier', sports: 'Sports car', coupe: 'Coupé', hothatch: 'Hot hatch',
   saloon: 'Saloon', hatch: 'Hatchback', estate: 'Estate', suv: 'SUV' };
@@ -949,7 +949,7 @@ export class Racing {
     const GP = V.gp;    // (v1.7.16: the Grand Prix at Silverstone Circuit, circuit.js: eight F1 cars, you sixth on the grid)
     const type = this.typeOf(V), order = K || GP ? [0, 1, 2, 3, 4, 6, 7, 5] : MX ? [...Array(nMX).keys()] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K || GP ? 7 : MX ? mxMe(V) : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     if (K) { pick.length = 0; for (let k = 0; k < 8; k++) pick.push('kart'); }
-    if (GP) { pick.length = 0; pickTune.length = 0; for (let k = 0; k < 8; k++) pick.push('f1'); }
+    if (GP) { pick.length = 0; pickTune.length = 0; for (let k = 0; k < 8; k++) pick.push(k % 2 ? 'f1' : 'f1b'); }   // (v1.7.18: both of the owner's F1 cars, turn about)
     const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
     // (v0.96) the slower drivers start nearer the front and the quick ones further back (shuffled a little), so they
     // have to come through the field: overtakes all race long, rival on rival, not a champion off into the distance

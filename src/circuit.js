@@ -260,9 +260,10 @@ export class F1Drivers {
     const list = G.traffic?.list; if (!list) return;
     for (const v of list) {
       if (n >= this.N) break;
-      if (v.model !== 'f1' || v.hidden || !v._bm || (v.player && v.camInside)) continue;
+      const hm = v.def?.helmet;   // (v1.7.18: each F1 model's own cockpit, MODELS[..].helmet)
+      if (!hm || v.hidden || !v._bm || (v.player && v.camInside)) continue;
       // (the helmet where the head is: the camera's eye sits a little higher, over the halo's top bar)
-      this._o.makeTranslation(0.3, 0.72, 0);
+      this._o.makeTranslation(hm[0], hm[1], 0);
       this._m.multiplyMatrices(v._bm, this._o);
       this.shell.setMatrixAt(n, this._m); this.visor.setMatrixAt(n, this._m);
       this._c.setHex(this.cols[(v.player ? 0 : (v.livery ?? hashId(v.id))) % this.cols.length]); this.shell.setColorAt(n, this._c);
