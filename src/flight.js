@@ -205,7 +205,7 @@ export class Flight {
     if (G.drone?.active) G.drone.pack('');
     const R = this.objOf(type); if (!R) { G.hud?.toast?.('Loading the aircraft…', 1.5); return false; }
     const s = at || this.spot(type); if (!s) return false;
-    this.type = type; this.st = makeState(type, s.x, s.y, s.z, s.h);
+    this.type = type; this.st = makeState(type, s.x, s.y, s.z, s.h); this.airT = s.air ? 10 : 0;
     if (s.air) { this.st.onGround = false; this.st.v.copy(s.air); this.st.engine = true; this.st.rpm = 1; this.st.throttle = 0.8; }
     this.st.engine = true;
     this.active = true; this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: s.air ? 0.8 : 0, brake: 0, ab: false };
@@ -225,7 +225,11 @@ export class Flight {
   }
   // stopped on the ground: out you get, beside it
   // (v1.5.5) high enough up to jump: Exit's Bail out (flightHud.js shows it)
-  canBail() { return this.active && !!this.st && !this.st.onGround && this.agl > 30; }
+  // (v1.7.19) only when it's really flying up there: not a moment after the skids or the wheels were on something (a
+  // helicopter sitting spooled up on a quay lifts a hair off and back each frame), nor with the ground close under it
+  canBail() { return this.active && !!this.st && !this.st.onGround && this.agl > 30 && (this.airT || 0) > 2 && !this.settled(); }
+  // sat (near enough) still on something: down, whatever the skids' contact says this frame
+  settled() { const st = this.st; return !!st && (st.onGround || (this.agl < 3 && st.v.length() < 3) || ((this.airT || 0) < 1 && st.v.length() < 3)); }
   bail() {
     const G = this.G, st = this.st, type = this.type, R = this.obj[type];
     const h = heading(st), side = type === 'jet' ? 0 : type === 'heli' ? 2.2 : 2.6;
@@ -249,13 +253,22 @@ export class Flight {
     step(st, D.ctl, this.env(), dt);
     const cam = G.camera.position, far = Math.hypot(st.p.x - cam.x, st.p.z - cam.z) > 6000;
     // (with nobody flying it, any arrival is a crash)
-    if (st.crashed || st.onGround || far || D.t > 180) { this.wreck(D, far || D.t > 180); return; }
+    // (v1.7.19) down in one piece (it settled gently: no crash in the step): it stays there, parked, to be got back into
+    if (!st.crashed && st.onGround && !far) {
+      D.ctl.throttle = D.type === 'heli' ? -1 : 0; D.ctl.brake = 1; D.ctl.pitch = D.ctl.roll = D.ctl.yaw = 0;
+      if (st.v.length() < 2 || D.t > 170) { this.park(D); return; }
+    }
+    else if (st.crashed || st.onGround || far || D.t > 180) { this.wreck(D, far || D.t > 180); return; }
     const m = D.R.m; m.visible = true; m.position.copy(st.p); m.quaternion.copy(st.q);
     if (D.type === 'heli') { if (D.R.spin) D.R.spin.rotation.y += dt * 40 * st.rpm; if (D.R.tail) D.R.tail.rotation.z += dt * 180 * st.rpm; }
     else if (D.R.spin) D.R.spin.rotation.x += dt * 90 * st.rpm;
     for (const [d, a] of D.R.discs) d.material.opacity = a * clamp((st.rpm - 0.35) / 0.4, 0, 1);
     // (a trail of smoke off it as it goes)
     if (Math.random() < dt * 12) G.fireFx?.puff?.(st.p.x, st.p.y, st.p.z, 0, 0.5, 0, 3, 0.8, 3, 0.25, 0, 0.6, 0, 0.5);
+  }
+  park(D) {
+    const st = D.st; this.derelict = null; this.idle(D.R, 0);
+    this.where[D.type] = { x: st.p.x, z: st.p.z, h: heading(st), y: st.p.y - (st.spec.gear || 0), stand: false };
   }
   // it's down: a fireball where it hit and what it hit wrecked (wreckage.js); the insurers have a new one on its stand.
   // quiet: it went out of range before it came down (out of sight, the world it'd hit not loaded)
@@ -272,7 +285,10 @@ export class Flight {
     const G = this.G, st = this.st; if (!this.active) return;
     if (!force && this.canBail()) { this.bail(); return; }
     const sp = st.v.length();
-    if (!force && (!st.onGround || sp > 2.5)) { G.hud?.toast?.(st.onGround ? 'Stop first' : 'Land first', 1.5); return; }
+    // (v1.7.19) down anywhere (a quay, a field, a roof, a car park): stopped, out you get. Only flying is 'Land first'
+    const down = this.settled();
+    if (!force && (!down || sp > 2.5)) { G.hud?.toast?.(down ? 'Stop first' : 'Land first', 1.5); return; }
+    if (!st.onGround) st.p.y = Math.max(st.p.y - 3, Math.min(st.p.y, this.groundY + (st.spec.gear || 0)));   // (settle it on its skids or wheels)
     const me = G.brothers.me, h = heading(st), side = this.type === 'jet' ? 3.8 : this.type === 'heli' ? 2.6 : 2.2;
     const x = st.p.x - Math.sin(h) * side, z = st.p.z + Math.cos(h) * side;
     me.x = x; me.z = z; me.y = G.tiles.ground(x, z, st.p.y + 1) ?? st.p.y; me.heading = h + Math.PI / 2;
@@ -373,6 +389,7 @@ export class Flight {
     this._lastG = this.groundY;
     step(st, c, this.env(), dt);
     if (st.crashed) { this.crash(st.crashed); return; }
+    this.airT = st.onGround ? 0 : (this.airT || 0) + dt;
     // keep it on the map
     const T = G.tiles; this.groundY = T.ground(st.p.x, st.p.z, st.p.y + 1) ?? T.terrain(st.p.x, st.p.z) ?? this.groundY;
     this.p.copy(st.p); this.v.copy(st.v);

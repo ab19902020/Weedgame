@@ -13,7 +13,7 @@
 //    phone's Bank app pays cash in from anywhere (just not with the police after you).
 //  - The banks: rob one, and the moment anyone in there raises the alarm the police are sixty seconds out.
 export const HOME_KINDS = new Set(['terrace', 'semi', 'detached', 'bungalow', 'cottage']);
-export const breakable = s => !!s && !s.brothersHome && !s.prison && (s.grow || HOME_KINDS.has(s.kind));
+export const breakable = s => !!s && !s.brothersHome && !s.prison && !s.auto && (s.grow || HOME_KINDS.has(s.kind));   // (v1.7.19: the houses opened on the way, autoSites.js, aren't locked: you walk in)
 
 const hash = (n, salt = 0) => { let h = Math.imul((n | 0) ^ 0x9e3779b9 ^ salt, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 export const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

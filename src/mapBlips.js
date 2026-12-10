@@ -64,6 +64,7 @@ export function staticBlips(G) {
   // buildings you can go into
   if (G.interiors?.ready) for (const s of G.interiors.sites) {
     if (s.kiosk) continue;   // (a petrol station's shop: the station stands for it)
+    if (s.auto) continue;   // (v1.7.19: the ordinary houses and shops opened on the way, autoSites.js: not each on the map)
     const cat = siteCat(s), big = cat === 'safe' || s.kind === 'mall' || s.kind === 'hotel' || s.kind === 'restaurant';
     add({ id: 'site' + s.id, cat, icon: s.brothersHome && s.kind !== 'trap' ? 'nice' : s.kind, x: s.dx, z: s.dz, name: s.title || s.name || KIND_NAME[s.kind] || 'Building',
       sub: where(KIND_NAME[s.kind], s.street, s.district), big });

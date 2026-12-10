@@ -49,27 +49,31 @@ export const BUDGETS = {
   },
   medium: {
     r0: 240, r1: 600, tiles: 32, drawCalls: 150, tris: 380e3, people: 145, vehicles: 38, parkedMax: 5, bubble: 390, parkFill: 0.1, cloudSteps: 8,
-    outH: 720, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
+    outH: 720, outHDesk: 1080, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
     treeDist: 200, treeNear: 76, lampDist: 170, signDist: 130, markDist: 270, vehicleDist: 350, peopleDist: 110,
     post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, bloomScale: 0.25, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.4,
   },
   balanced: {
     r0: 280, r1: 720, tiles: 42, drawCalls: 200, tris: 540e3, people: 180, vehicles: 48, parkedMax: 7, bubble: 440, parkFill: 0.12, cloudSteps: 10,
-    outH: 1080, pixelRatio: [0.7, 1.1, 1.35], shadow: { size: 1280, extent: 44, far: 480, every: 2, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.82],
+    outH: 1080, outHDesk: 1440, pixelRatio: [0.7, 1.1, 1.35], shadow: { size: 1280, extent: 44, far: 480, every: 2, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.82],
     treeDist: 290, treeNear: 92, lampDist: 230, signDist: 170, markDist: 330, vehicleDist: 450, peopleDist: 130,
     post: true, ao: { scale: 0, samples: 0 }, bloom: 0.22, bloomScale: 0.25, ibl: 48, iblEvery: 14, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.7,
   },
   high: {
     r0: 320, r1: 860, tiles: 54, drawCalls: 260, tris: 740e3, people: 220, vehicles: 60, parkedMax: 9, bubble: 500, parkFill: 0.14, cloudSteps: 12,
-    outH: 1080, pixelRatio: [0.75, 1.25, 1.5], shadow: { size: 1536, extent: 72, far: 540, every: 2 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.80, 1.0],
+    outH: 1080, outHDesk: 2160, pixelRatio: [0.75, 1.25, 1.5], shadow: { size: 1536, extent: 72, far: 540, every: 2 }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.80, 1.0],
     treeDist: 380, treeNear: 110, lampDist: 290, signDist: 210, markDist: 400, vehicleDist: 560, peopleDist: 150,
     post: true, ao: { scale: 0.45, samples: 8 }, bloom: 0.26, ibl: 48, iblEvery: 12, grass: true, ssr: { scale: 0.35, quality: 0.3 }, targetFps: 60, bushes: 1,
   },
 };
 // the canvas pixel ratio for a budget's output height on this screen (never above the device's own)
-export function outputRatio(budget, w = innerWidth, h = innerHeight, dpr = devicePixelRatio) {
-  const short = Math.max(1, Math.min(w, h));
-  return Math.min(dpr || 1, Math.max(0.35, (budget.outH || 1080) / short));
+// (v1.7.19) a computer's screen (a mouse, no touch, not the Android app): the output follows the monitor's own pixels, up
+// to the preset's outHDesk (High: 4K). outH is sized for a phone, whose short side is about 1080 pixels: on a 1440p or
+// 4K monitor it drew 1080 lines (and the scene below that) stretched to fill it, and looked blocky.
+export const isDesktop = () => typeof matchMedia === 'function' && !globalThis.GCNative && matchMedia('(pointer: fine)').matches && !matchMedia('(any-pointer: coarse)').matches;
+export function outputRatio(budget, w = innerWidth, h = innerHeight, dpr = devicePixelRatio, desk = isDesktop()) {
+  const short = Math.max(1, Math.min(w, h)), outH = desk && budget.outHDesk ? Math.max(budget.outH || 1080, budget.outHDesk) : budget.outH || 1080;
+  return Math.min(dpr || 1, Math.max(0.35, outH / short));
 }
 export function budgetFor(q) { return BUDGETS[q] || BUDGETS.medium; }
 

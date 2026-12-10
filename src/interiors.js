@@ -21,6 +21,7 @@ import { Shopping } from './shopping.js';
 import { HomeLife } from './homeLife.js';
 import { IndoorHurt } from './indoorHurt.js';
 import { markGrowSites } from './growSites.js';
+import { AutoSites } from './autoSites.js';
 // (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
 // site still copies and saves as it did)
 export function lazyPlan(s) {
@@ -58,6 +59,7 @@ export class Interiors {
     // (v0.93) what Cal can do: the bank's account and its jobs, buying in a shop, sleeping and the fridge at home
     this.bankJobs = new BankJobs(G, this); this.shopping = new Shopping(G, this); this.home = new HomeLife(G, this);
     this.banks = G.banks = new Banks(G, this);   // (v0.91) the banks' staff and customers (bank.js)   // the shopkeepers and their tills (robbery.js)
+    this.auto = new AutoSites(G, this);   // (v1.7.19) almost every house, shop, office and warehouse open (autoSites.js)
     this.hurt = new IndoorHurt(G, this);   // (v1.4.6) the people in here can be shot (indoorHurt.js)
     G.events?.on?.('gunfire', e => this.hurt.gunfire(e.x, e.z));
     this.games = new PubGames(G);           // darts, pool and the fruit machine in the pubs (pubGames.js)   // staff, diners and ordering in the fast-food places (restaurants.js)
@@ -90,6 +92,12 @@ export class Interiors {
     s.title = this.title(s);
     this.byId.set(s.id, s);
     this.sites.push(s);
+  }
+  // (v1.7.19) a site let go (autoSites.js: one well behind you): off the lists, its door outside taken down
+  removeSite(s) {
+    const b = this.built.get(s.id); if (b) this.drop(b);
+    const n = this.near.get(s.id); if (n) this.dropNear(s.id, n);
+    this.byId.delete(s.id); const j = this.sites.indexOf(s); if (j >= 0) this.sites.splice(j, 1);
   }
   addSites(extra) {
     if (!this.ready) { this._pendingExtra.push(...extra); return; }
@@ -161,7 +169,9 @@ export class Interiors {
     if (bro?.inside === 'casino') { const C = this.G.casino?.at(bro); if (!C) this.G.casino?.eject(bro); return C; }   // (v1.6.3: Kiln & Crown, casino.js)
     if (bro?.inside === 'sonning') { const E = this.G.estate?.at(bro); if (!E && this.G.estate?.ready) this.G.estate.eject(bro); return E; }   // (v1.6.8: Sonning House, sonning.js)
     if (!bro?.inside || !this.ready) return null;
-    const s = this.byId.get(bro.inside);
+    const s = this.byId.get(bro.inside) || this.auto?.resolve(bro.inside);
+    if (!s && bro.inside >= 1e6 && (this._autoWait = (this._autoWait || 0) + 1) < 600) return null;   // (an auto site whose tile isn't in yet: wait for it)
+    this._autoWait = 0;
     // (a save from another version might name a building he isn't standing in: then he's simply outside)
     if (s) { const [lx, ly] = this.toLocal(s, bro.x, bro.z); if (lx > -2 && lx < s.W + 2 && ly > -2 && ly < s.D + 2) return this.ensure(s); }
     bro.inside = null; return null;
@@ -174,6 +184,7 @@ export class Interiors {
     const G = this.G, B = G.brothers, me = B.me;
     this.fadeStep(dt);
     const IN = this.at(me);
+    if (!IN) this.auto.update(dt, me);
     // outside: the nearest two shops, takeaways and pubs within 30 m show their real rooms through their windows
     const show = this.showcase(IN, dt);
     for (const b of this.built.values()) b.group.visible = b === IN || show.includes(b);
@@ -254,7 +265,7 @@ export class Interiors {
       const s = this.byId.get(id);
       if (n.ringY == null) { const g = G.tiles.ground(s.dx, s.dz); if (g != null) { n.ringY = g; n.group.position.y = g; } }
       const k = 1 + 0.08 * Math.sin(t * 2.4 + id);
-      n.ring.scale.set(k, 1, k); n.ring.visible = n.disc.visible = !IN;
+      n.ring.scale.set(k, 1, k); n.ring.visible = n.disc.visible = !IN && !s.auto;   // (v1.7.19: the ordinary houses: just their door)
     });
     this.hurt.update(dt);   // (v1.4.6: after the places' own code: the hurt and the frightened)
   }
@@ -274,7 +285,7 @@ export class Interiors {
     this._showP = [me.x, me.z];
     const fwd = this.G.camera.getWorldDirection(this._fwd ??= new THREE.Vector3());
     for (const s of this.sites) {
-      if (!SHOWCASE.has(s.kind)) continue;
+      if (!SHOWCASE.has(s.kind) || s.auto) continue;
       const d = Math.hypot(s.dx - c.x, s.dz - c.z);
       if (d < 30) near.push([d, s]);
     }
@@ -313,9 +324,10 @@ export class Interiors {
     for (const s of this.sites) {
       const d = Math.hypot(s.dx - me.x, s.dz - me.z), have = this.near.get(s.id);
       if (d < R && !have) this.near.set(s.id, this.outsideBits(s));
-      else if (d > R + 40 && have) { this.outside.remove(have.group); have.group.traverse(o => { if (o.geometry && o.geometry !== this.ringGeo && o.geometry !== this.discGeo && o.geometry !== this._stepGeo && o.geometry !== this._holeGeo && o.geometry !== this._punchGeo) o.geometry.dispose(); }); this.near.delete(s.id); }
+      else if (d > R + 40 && have) this.dropNear(s.id, have);
     }
   }
+  dropNear(id, have) { this.outside.remove(have.group); have.group.traverse(o => { if (o.geometry && o.geometry !== this.ringGeo && o.geometry !== this.discGeo && o.geometry !== this._stepGeo && o.geometry !== this._holeGeo && o.geometry !== this._punchGeo) o.geometry.dispose(); }); this.near.delete(id); }
   // a glowing ring on the pavement at the door, and a real front door on the building's front wall
   outsideBits(s) {
     const group = new THREE.Group();
