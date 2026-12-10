@@ -13,7 +13,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const WHEEL = { fwd: 0.42, down: 0.26, tilt: 0.24 };   // the wheel's centre from the eye, and its lean back at the top
-const LOCK = 7.5;                                      // wheel turns per radian of front-wheel steer (quick, as an F1's is)
+const LOCK = 4, MAXW = 1.45;                           // wheel turns per radian of front-wheel steer, and its stop: an F1's turns
+                                                       // about a quarter each way, the hands never leaving the grips
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 function tubeAlong(pts, r, seg = 40) {
@@ -86,9 +87,9 @@ export class F1Cockpit {
     if (!this.grp || this.def !== v.def) { if (this.grp) { this.G.scene.remove(this.grp); this.grp.traverse(o => o.geometry?.dispose()); } this.build(v.def); }
     const g = this.grp; g.visible = true; this.seen = true;
     g.matrix.copy(bodyM); g.matrixWorldNeedsUpdate = true;
-    // the wheel: through a spring as a hand turns it, with an F1's lock (about three-quarters of a turn each way)
+    // the wheel: through a spring as a hand turns it, with an F1's lock (a quarter of a turn each way)
     const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - (this.t || now))); this.t = now;
-    const want = Math.max(-2.4, Math.min(2.4, (steer || 0) * LOCK));
+    const want = Math.max(-MAXW, Math.min(MAXW, (steer || 0) * LOCK));
     const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n;
     for (let i = 0; i < n; i++) { this.wv += (180 * (want - this.wa) - 2 * Math.sqrt(180) * this.wv) * h; this.wa += this.wv * h; }
     this.turn.rotation.x = this.wa;
