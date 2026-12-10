@@ -314,8 +314,10 @@ export class Combat {
     const ship = G.shipment?.active ? G.shipment.enemies() : null;   // (v1.5.3: in the Shipment mini-game, the enemy squad)
     const base = ship ? ship : inside ? inside : G.emergency?.actors?.length ? [...G.peds.list, ...G.emergency.actors] : G.peds.list;   // (v1.4.5: the crews at work too)
     const guards = !ship && !inside ? G.trevor?.targets?.() : null;   // (v1.7.15: the security at a port, trevor.js)
+    // (v1.7.23) outside: the people seen through the windows of the houses and shops near you (interiors.js showcase)
+    const behindGlass = !ship && !inside ? G.interiors?.people : null;
     const royal = G.royale?.active ? G.royale.targets() : null;   // (v1.7.22: the soldiers in Drop Zone, royale.js)
-    let pool = guards?.length ? base.concat(guards) : base; if (royal?.length) pool = pool.concat(royal);
+    let pool = guards?.length ? base.concat(guards) : base; if (royal?.length) pool = pool.concat(royal); if (behindGlass?.length) pool = pool.concat(behindGlass);
     for (const p of pool) {
       if (p.dead || p.gone || p.alpha < 0.5) continue;
       const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d < 0.8 || d > range || Math.abs(p.y - me.y) > 8) continue;
@@ -330,6 +332,8 @@ export class Combat {
   clearTo(o, p) {
     const G = this.G; if (G.interiors?.at?.(G.brothers.me)) return true;
     const dx = p.x - o.x, dy = p.y + 1.2 - o.y, dz = p.z - o.z, L = Math.hypot(dx, dy, dz);
+    // (v1.7.23) someone indoors seen through a window: clear if a round would reach them through the glass
+    if (p.indoor || G.interiors?.people?.includes?.(p)) { const h = this.trace(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(dx / L, dy / L, dz / L), L + 1, G.brothers.active); return h?.kind === 'ped' && h.ped === p; }   // (o copied: it may be one of the scratch vectors trace uses)
     for (let t = 1.2; t < L - 0.6; t += 1.5) {
       const x = o.x + dx / L * t, y = o.y + dy / L * t, z = o.z + dz / L * t;
       if (G.tiles.insideBuilding(x, z, y)) return false;

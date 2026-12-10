@@ -254,10 +254,36 @@ export class Royale {
   // ---------------------------------------------------------------- the crates in the houses
   lootable(s) { return s && !s.razed && !s.prison && s.kind !== 'casino' && s.kind !== 'estate' && !s.brothersHome && this.inArena(s.dx ?? s.o?.[0], s.dz ?? s.o?.[1]); }
   inArena(x, z) { const A = this.arena; return A && x != null && Math.hypot(x - A.x, z - A.z) < R0 + 60; }
+  // (v1.7.23) the crate's in one of the rooms (a bedroom first, else a living room, dining room, kitchen...), never in
+  // the hall, on a landing or in a corridor: on clear floor near a wall, off the stairs and out of the doorways
   crateSpot(b) {
-    const s = b.site, P = b.plan, I = this.G.interiors, ex = P.exit?.x ?? s.doorX ?? s.W / 2, ey = (P.exit?.y ?? 0.75) + 1.05;
-    const [x, z] = I.toWorld(s, ex, ey), h = Math.atan2(s.ax[1], s.ax[0]);
-    return { x, z, y: b.floor0, h };
+    const s = b.site, P = b.plan, I = this.G.interiors, h = Math.atan2(s.ax[1], s.ax[0]);
+    const R = rng(((typeof s.id === 'number' ? s.id : [...String(s.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0) * 7 + 3);
+    const NO = /^(hall|landing|corridor|stair|lobby|porch|bath|wc|toilet|lift|concourse|cell|holding|vault|entrance|foyer)/;
+    const rank = r => /^(bed|study|bedsit)/.test(r.name) ? 3 : /^(living|lounge|dining|kitchen|office|sitting|family|games|den)/.test(r.name) ? 2 : 1;
+    const rooms = [];
+    for (const lv of P.levels || []) for (const r of lv.rooms) if (!NO.test(r.name) && !NO.test(r.kind || '') && r.x1 - r.x0 >= 1.7 && r.y1 - r.y0 >= 1.7) rooms.push(r);
+    rooms.sort((p, q) => rank(q) - rank(p) || R() - 0.5);
+    const top = rooms.length ? rank(rooms[0]) : 0;
+    const best = rooms.filter(r => rank(r) === top), rest = rooms.filter(r => rank(r) !== top);
+    const pickFrom = best.length ? best[Math.floor(R() * best.length)] : null;
+    for (const r of pickFrom ? [pickFrom, ...best.filter(q => q !== pickFrom), ...rest] : rest) {
+      const lv = P.levels[r.lv], fh = lv.h, gaps = [];
+      for (const w of lv.walls) for (const o of w.open) if (o.bot < 0.3) { const m = (o.a + o.b) / 2; gaps.push(w.o === 'h' ? [m, w.c] : [w.c, m]); }
+      const spots = [];
+      for (let y = r.y0 + 0.45; y <= r.y1 - 0.45; y += 0.25) for (let x = r.x0 + 0.5; x <= r.x1 - 0.5; x += 0.25) {
+        const edge = Math.min(x - r.x0, r.x1 - x, y - r.y0, r.y1 - y); if (edge > 0.85) continue;   // against a wall
+        if (gaps.some(([gx, gy]) => Math.hypot(x - gx, y - gy) < 1.25)) continue;
+        if ((P.stairs || []).some(st => (st.lv === r.lv || st.lv + 1 === r.lv) && x > st.x0 - 0.7 && x < st.x1 + 0.7 && y > st.y0 - 0.9 && y < st.y1 + 0.9)) continue;
+        const [cx, cy] = P.collide(x, y, 0.55, fh + 0.05); if (Math.hypot(cx - x, cy - y) > 0.01) continue;
+        spots.push([x, y]);
+      }
+      if (!spots.length) continue;
+      const [lx, ly] = spots[Math.floor(R() * spots.length)], [x, z] = I.toWorld(s, lx, ly);
+      return { x, z, y: b.floor0 + fh, h, room: r.name };
+    }
+    const ex = P.exit?.x ?? s.doorX ?? s.W / 2, ey = (P.exit?.y ?? 0.75) + 1.05, [x, z] = I.toWorld(s, ex, ey);
+    return { x, z, y: b.floor0, h, room: 'hall' };
   }
   crateMesh() {
     const g = new THREE.Group();
@@ -360,6 +386,7 @@ export class Royale {
     else if (Z.phase < this.ring.length) {
       const P = this.ring[Z.phase];
       Z.dps = P.dps;
+      if (Z.t > P.wait && Z.t - dt <= P.wait) this.G.hud?.banner?.(this.outside(this.G.brothers.me.x, this.G.brothers.me.z) || this.toSafe(this.G.brothers.me.x, this.G.brothers.me.z).d > 0 ? 'The ring is closing: get inside the white circle' : 'The ring is closing', 'pursuit', 3);
       if (Z.t > P.wait) {
         const k = clamp((Z.t - P.wait) / P.shrink, 0, 1);
         Z.x = P.from.x + (P.to.x - P.from.x) * k; Z.z = P.from.z + (P.to.z - P.from.z) * k; Z.r = P.from.r + (P.to.r - P.from.r) * k;
@@ -739,10 +766,10 @@ export class Royale {
     if (this.hud) this.hud.el.remove();
     const el = document.createElement('div'); el.id = 'royaleHud';
     el.innerHTML = `<div class="rhStatic"></div><div class="rhTop"><div class="rhAlive"><b>50</b><span>alive</span></div><div class="rhKills"><b>0</b><span>kills</span></div><div class="rhZone"></div></div>
-      <div class="rhFeed"></div><div class="rhTeam"></div><div class="rhLoad"></div><button class="rhHeal" hidden>+</button><button class="rhJump" hidden>JUMP</button><div class="rhEnd" hidden></div>`;
+      <div class="rhSafe"><i class="rhArrow">&#10148;</i><div><b></b><span></span></div></div><div class="rhFeed"></div><div class="rhTeam"></div><div class="rhLoad"></div><button class="rhHeal" hidden>+</button><button class="rhJump" hidden>JUMP</button><div class="rhEnd" hidden></div>`;
     document.body.append(el);
     const q = s => el.querySelector(s);
-    this.hud = { el, alive: q('.rhAlive b'), kills: q('.rhKills b'), zone: q('.rhZone'), feed: q('.rhFeed'), team: q('.rhTeam'), load: q('.rhLoad'), heal: q('.rhHeal'), jump: q('.rhJump'), end: q('.rhEnd'), static: q('.rhStatic') };
+    this.hud = { el, alive: q('.rhAlive b'), kills: q('.rhKills b'), zone: q('.rhZone'), feed: q('.rhFeed'), team: q('.rhTeam'), load: q('.rhLoad'), heal: q('.rhHeal'), jump: q('.rhJump'), end: q('.rhEnd'), static: q('.rhStatic'), safe: q('.rhSafe'), safeB: q('.rhSafe b'), safeS: q('.rhSafe span'), arrow: q('.rhArrow') };
     const stop = e => { e.preventDefault(); e.stopPropagation(); };
     this.hud.jump.addEventListener('pointerdown', e => { stop(e); this._jumpReq = true; });
     this.hud.heal.addEventListener('pointerdown', e => { stop(e); this.heal(); });
@@ -775,27 +802,90 @@ export class Royale {
     const me = G.brothers.me, out = this.state !== 'plane' && this.outside(me.x, me.z);
     if (out) { const dz = Math.hypot(me.x - Z.x, me.z - Z.z) - Z.r; z += ` · OUTSIDE THE RING ${Math.round(dz)} m`; }
     H.zone.textContent = z; H.zone.classList.toggle('out', out);
+    // (v1.7.23) in or out, plainly, under the minimap: how far to the safe zone and which way (as the minimap turns)
+    if (this.state === 'plane' || Z.phase < 0 && this.state !== 'live') { H.safe.className = 'rhSafe plane'; H.safeB.textContent = 'Safe zone marked white'; H.safeS.textContent = 'on the map'; H.arrow.style.visibility = 'hidden'; }
+    else {
+      const S = this.toSafe(me.x, me.z), safe = S.d <= 0, cls = out ? 'out' : safe ? 'in' : 'warn';
+      H.safe.className = 'rhSafe ' + cls;
+      H.safeB.textContent = out ? 'Outside the ring' : safe ? 'In the safe zone' : 'Outside the next ring';
+      H.safeS.textContent = safe ? (Z.phase < this.ring.length ? 'Stay inside the white circle' : 'Final ring') : `${Math.round(S.d)} m to safety` + (out ? ` · -${Math.round(Z.dps || 1)} hp/s` : '');
+      H.arrow.style.visibility = safe ? 'hidden' : 'visible';
+      if (!safe) H.arrow.style.transform = `rotate(${(Math.atan2(S.uz, S.ux) + (G.hud?._miniRot || 0)) * 180 / Math.PI}deg)`;
+    }
     if (this._feedDirty) { this._feedDirty = false; H.feed.innerHTML = this.feed.map(f => `<div class="${f.cls || ''}">${esc(f.t)}</div>`).join(''); }
     if (this.mode !== 'solo') H.team.innerHTML = `<div class="me"><span>You</span><em style="width:${this.me.alive ? Math.max(0, me.hp ?? 100) : 0}%"></em></div>` + this.bots.filter(b => b.ally).map(b => `<div class="${b.alive ? '' : 'down'}"><span>${esc(b.name)}</span><em style="width:${b.alive ? Math.max(0, b.hp) : 0}%"></em></div>`).join('');
     if (this._loadW !== me.weapon || this._loadT === 0) { this._loadT = 1; this.drawLoad(); }
   }
   // (hud.js drawMini) the ring and the next one, your squad, and anyone firing near you
-  drawMini(c, me, scale) {
+  // (v1.7.23) the minimap pulls out in a match so the ring's on it: the whole drop zone from the plane and under the
+  // parachute, a quarter of a kilometre round you on the ground (more in a car); null when there's no match (hud.js)
+  miniScale(S, me) {
+    if (!this.active) return null;
+    const R = S / 2, air = this.state === 'plane' || this.G.parachute?.active || me.y - (this.G.tiles.terrain?.(me.x, me.z) ?? me.y) > 25;
+    if (air) { const A = this.arena; return R / (Math.round(clamp(Math.hypot(me.x - A.x, me.z - A.z) + R0 * 0.75, 500, 1500) / 150) * 150); }
+    return R / (me.vehicle ? 340 : 250);
+  }
+  // the safe zone (the next ring) as a direction and a distance from you: 0 when you're in it
+  toSafe(x, z) {
+    const N = this.nextRing(), dx = N.x - x, dz = N.z - z, d = Math.hypot(dx, dz);
+    return { N, d: Math.max(0, d - N.r), ux: d > 0.01 ? dx / d : 0, uz: d > 0.01 ? dz / d : 0 };
+  }
+  // (hud.js drawMini) the ring and the next one, the static outside it shaded, the way to the safe zone, your squad,
+  // and anyone firing near you; drawn in the world's metres
+  drawMini(c, me, scale, reach = 250) {
     if (!this.active) return;
-    const Z = this.zone;
-    if (Z.phase >= 0) {
-      c.beginPath(); c.arc(Z.x, Z.z, Math.max(1, Z.r), 0, 7); c.lineWidth = 3 / scale; c.strokeStyle = '#a58bff'; c.stroke();
-      const N = this.nextRing(); if (N && N.r < Z.r) { c.beginPath(); c.arc(N.x, N.z, Math.max(1, N.r), 0, 7); c.lineWidth = 2 / scale; c.setLineDash?.([6 / scale, 5 / scale]); c.strokeStyle = '#ffffff'; c.stroke(); c.setLineDash?.([]); }
-    } else { c.beginPath(); c.arc(this.arena.x, this.arena.z, R0, 0, 7); c.lineWidth = 2 / scale; c.strokeStyle = '#a58bff'; c.stroke(); }
+    const Z = this.zone, px = 1 / scale, big = reach * 3;
+    const cur = Z.phase >= 0 ? { x: Z.x, z: Z.z, r: Math.max(1, Z.r) } : { x: this.arena.x, z: this.arena.z, r: R0 };
+    // outside the ring: the static, shaded
+    c.save();
+    c.beginPath(); c.rect(me.x - big, me.z - big, big * 2, big * 2); c.arc(cur.x, cur.z, cur.r, 0, Math.PI * 2, true);
+    c.fillStyle = 'rgba(126,72,255,0.34)'; c.fill('evenodd');
+    // the ring: a dark edge under a bright one
+    c.beginPath(); c.arc(cur.x, cur.z, cur.r, 0, Math.PI * 2);
+    c.lineWidth = 6 * px; c.strokeStyle = 'rgba(30,10,70,0.55)'; c.stroke();
+    c.lineWidth = 3 * px; c.strokeStyle = '#9b7bff'; c.stroke();
+    // the next ring, white
+    const S = this.toSafe(me.x, me.z), N = S.N;
+    if (N && N.r < cur.r - 0.5) { c.beginPath(); c.arc(N.x, N.z, Math.max(1, N.r), 0, Math.PI * 2); c.lineWidth = 2.4 * px; c.strokeStyle = '#ffffff'; c.stroke(); }
+    // the way to it when you're out of it: a dashed line to its edge, and an arrow on the rim if that's off the map
+    if (S.d > 1 && this.state !== 'plane') {
+      const ex = me.x + S.ux * S.d, ez = me.z + S.uz * S.d, out = this.outside(me.x, me.z);
+      c.beginPath(); c.moveTo(me.x, me.z); c.lineTo(ex, ez); c.lineWidth = 2.2 * px; c.setLineDash?.([7 * px, 5 * px]); c.strokeStyle = out ? '#ff5a4a' : '#ffd04a'; c.stroke(); c.setLineDash?.([]);
+      if (S.d > reach * 0.86) {
+        const k = reach * 0.84, ax = me.x + S.ux * k, az = me.z + S.uz * k, L = 11 * px, Wd = 7 * px, nx = -S.uz, nz = S.ux;
+        c.beginPath(); c.moveTo(ax + S.ux * L, az + S.uz * L); c.lineTo(ax - S.ux * L * 0.4 + nx * Wd, az - S.uz * L * 0.4 + nz * Wd); c.lineTo(ax - S.ux * L * 0.4 - nx * Wd, az - S.uz * L * 0.4 - nz * Wd); c.closePath();
+        c.fillStyle = out ? '#ff5a4a' : '#ffd04a'; c.fill(); c.lineWidth = 1.6 * px; c.strokeStyle = '#140a28'; c.stroke();
+      }
+    }
     if (this.state === 'plane' || (this.plane && this.plane.s < this.plane.len)) {
-      const P = this.plane; c.beginPath(); c.moveTo(P.x0, P.z0); c.lineTo(P.x0 + P.dx * P.len, P.z0 + P.dz * P.len); c.lineWidth = 1.5 / scale; c.strokeStyle = 'rgba(255,255,255,.6)'; c.stroke();
-      c.beginPath(); c.arc(P.x, P.z, 5 / scale, 0, 7); c.fillStyle = '#ffd04a'; c.fill();
+      const P = this.plane; c.beginPath(); c.moveTo(P.x0, P.z0); c.lineTo(P.x0 + P.dx * P.len, P.z0 + P.dz * P.len); c.lineWidth = 1.5 * px; c.setLineDash?.([8 * px, 6 * px]); c.strokeStyle = 'rgba(255,255,255,.75)'; c.stroke(); c.setLineDash?.([]);
+      c.beginPath(); c.arc(P.x, P.z, 5 * px, 0, 7); c.fillStyle = '#ffd04a'; c.fill();
     }
     for (const b of this.bots) {
       if (!b.alive || b.air) continue;
-      if (b.ally) { c.beginPath(); c.arc(b.x, b.z, 4 / scale, 0, 7); c.fillStyle = ALLY_COL; c.fill(); }
-      else if (b.body && b.firedT > 0) { c.beginPath(); c.arc(b.x, b.z, 3.6 / scale, 0, 7); c.fillStyle = ENEMY_COL; c.fill(); }
+      if (b.ally) { c.beginPath(); c.arc(b.x, b.z, 4 * px, 0, 7); c.fillStyle = ALLY_COL; c.fill(); c.lineWidth = 1.2 * px; c.strokeStyle = '#0b1016'; c.stroke(); }
+      else if (b.body && b.firedT > 0) { c.beginPath(); c.arc(b.x, b.z, 3.6 * px, 0, 7); c.fillStyle = ENEMY_COL; c.fill(); }
     }
+    c.restore();
+  }
+  // (hud.js: the full map) the same on the big map, in its pixels (X, Z: world to screen; s: px a metre)
+  drawMap(c, X, Z, s) {
+    if (!this.active) return;
+    const Zn = this.zone, me = this.G.brothers.me;
+    const cur = Zn.phase >= 0 ? { x: Zn.x, z: Zn.z, r: Math.max(1, Zn.r) } : { x: this.arena.x, z: this.arena.z, r: R0 };
+    c.save();
+    c.beginPath(); c.rect(-1e4, -1e4, 3e4, 3e4); c.arc(X(cur.x), Z(cur.z), cur.r * s, 0, Math.PI * 2, true);
+    c.fillStyle = 'rgba(126,72,255,0.28)'; c.fill('evenodd');
+    c.beginPath(); c.arc(X(cur.x), Z(cur.z), cur.r * s, 0, Math.PI * 2); c.lineWidth = 6; c.strokeStyle = 'rgba(30,10,70,0.5)'; c.stroke(); c.lineWidth = 3; c.strokeStyle = '#9b7bff'; c.stroke();
+    const S = this.toSafe(me.x, me.z), N = S.N;
+    if (N.r < cur.r - 0.5) { c.beginPath(); c.arc(X(N.x), Z(N.z), N.r * s, 0, Math.PI * 2); c.lineWidth = 2.5; c.strokeStyle = '#ffffff'; c.stroke(); }
+    if (S.d > 1 && this.state !== 'plane') { c.beginPath(); c.moveTo(X(me.x), Z(me.z)); c.lineTo(X(me.x + S.ux * S.d), Z(me.z + S.uz * S.d)); c.lineWidth = 2.5; c.setLineDash([8, 6]); c.strokeStyle = this.outside(me.x, me.z) ? '#ff5a4a' : '#ffd04a'; c.stroke(); c.setLineDash([]); }
+    if (this.state === 'plane' || (this.plane && this.plane.s < this.plane.len)) {
+      const P = this.plane; c.beginPath(); c.moveTo(X(P.x0), Z(P.z0)); c.lineTo(X(P.x0 + P.dx * P.len), Z(P.z0 + P.dz * P.len)); c.lineWidth = 2; c.setLineDash([10, 7]); c.strokeStyle = 'rgba(255,255,255,.85)'; c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.arc(X(P.x), Z(P.z), 6, 0, 7); c.fillStyle = '#ffd04a'; c.fill();
+    }
+    for (const b of this.bots) if (b.alive && b.ally && !b.air) { c.beginPath(); c.arc(X(b.x), Z(b.z), 5, 0, 7); c.fillStyle = ALLY_COL; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#0b1016'; c.stroke(); }
+    c.restore();
   }
   // (threats.js) whoever's shooting at you
   threats(out) {

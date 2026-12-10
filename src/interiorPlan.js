@@ -58,7 +58,7 @@ export class Plan {
       windows: o.windows ?? 1, frosted: !!o.frosted, light: o.light ?? 1, kind: o.kind || name, cover: o.cover || null, sill: o.sill ?? 0.9, head: o.head ?? 2.05, winW: o.winW };
     lv.rooms.push(r); return r;
   }
-  door(lv, a, b, o = {}) { this.doors.push({ lv: lv.i, a, b, at: o.at, w: o.w ?? 0.82, top: o.top ?? 2.02, kind: o.kind || 'door', leaf: o.leaf ?? 'open' }); }
+  door(lv, a, b, o = {}) { this.doors.push({ lv: lv.i, a, b, at: o.at, w: o.w ?? 0.82, top: o.top ?? 2.02, kind: o.kind || 'door', leaf: o.leaf ?? 'none' }); }   // (v1.7.23) no leaves in the doorways between rooms: only the frame (they were in the way)
   arch(lv, a, b, o = {}) { this.door(lv, a, b, { ...o, w: o.w ?? 1.6, top: o.top ?? 2.1, kind: 'arch', leaf: 'none' }); }
   add(lv, type, x, y, w, d, h, o = {}) { const it = { lv: lv.i, type, x, y, w, d, h, rot: o.rot || 0, col: o.col, col2: o.col2, solid: o.solid ?? true, ...o }; this.items.push(it); return it; }
   find(lv, name) { return lv.rooms.find(r => r.name === name); }
@@ -368,9 +368,16 @@ function house(P, s) {
   const R = P.R, { W, D, fh } = P;
   const kind = s.kind, trap = kind === 'trap', nice = kind === 'nice', cottage = kind === 'cottage';
   const wide = W >= 8.5;
-  const sw = 0.92, hw = W < 5.2 ? 1.7 : 1.85;
-  const hx0 = s.brothersHome ? W - hw - 3.0 : wide ? clamp(s.doorX - (sw + hw) / 2, 2.4, W - hw - 2.4) : 0;
-  if (!s.brothersHome) P.site.doorX = hx0 + (sw + hw) / 2;
+  const sw = 0.92, hw0 = W < 5.2 ? 1.7 : 1.85;
+  // (v1.7.23) a house found on the map (autoSites.js) has its door where the street front's door is painted: a narrow
+  // one's hall goes on that side (mir: laid out mirrored, the hall at x1) and widens to take the door; the door can
+  // come in at the foot of the stairs, as in plenty of terraces
+  const fit = !wide && !s.brothersHome && s.auto && s.doorX > 0;
+  const p0 = fit ? clamp(s.doorX, 0.55, W - 0.55) : 0, mir = fit && p0 > W / 2, q = mir ? W - p0 : p0;
+  const hw = fit ? clamp(q + 0.5, hw0, Math.max(hw0, W - 2.3)) : hw0;
+  const X1 = x => mir ? W - x : x;
+  const hx0 = s.brothersHome ? W - hw - 3.0 : wide ? clamp(s.doorX - (sw + hw) / 2, 2.4, W - hw - 2.4) : mir ? W - hw : 0;
+  if (!s.brothersHome) P.site.doorX = fit ? X1(clamp(q, 0.55, hw - 0.5)) : hx0 + (sw + hw) / 2;
   P.exit.x = P.site.doorX;
   // the back of the house needs 2.45 m upstairs (a landing and the bathroom): the flight starts 0.5-0.95 m in
   const st = stairsFit(P, fh, D - 2.45 - 0.2 - 0.5 + 0.2);
@@ -394,11 +401,11 @@ function house(P, s) {
   // ---- ground floor
   const g = P.level(fh - 0.22);
   const hall = P.room(g, 'hall', hx0, 0, hx0 + hw, yh, { floor: trap ? ['carpet', 0x5f574b] : woodFloor ? living : ['tile', 0xb9b0a2], wall: ['plaster', paint2], windows: 0 });
-  P.stairs.push({ lv: 0, x0: hx0, x1: hx0 + sw, y0: ys0, y1: ys1, dir: 'y', up: +1, rise: fh, n: st.n, side: 'x1', col: trap ? 0x7a6d5c : woodFloor ? 0xb58a5e : carpet });
+  P.stairs.push({ lv: 0, x0: mir ? W - sw : hx0, x1: mir ? W : hx0 + sw, y0: ys0, y1: ys1, dir: 'y', up: +1, rise: fh, n: st.n, side: mir ? 'x0' : 'x1', col: trap ? 0x7a6d5c : woodFloor ? 0xb58a5e : carpet });
   if (wide) {
     P.room(g, 'living', 0, 0, hx0, yh, { floor: living, wall: wallL, windows: 1, cover: trap ? 'boards' : null });
     P.room(g, 'dining', hx0 + hw, 0, W, yh, { floor: living, wall: ['plaster', paint2], windows: 1 });
-  } else P.room(g, 'living', hw, 0, W, yh, { floor: living, wall: wallL, windows: 1, cover: trap ? 'boards' : null });
+  } else P.room(g, 'living', mir ? 0 : hw, 0, mir ? W - hw : W, yh, { floor: living, wall: wallL, windows: 1, cover: trap ? 'boards' : null });
   const back = D - yh, openPlan = nice || R() < 0.45;
   if (back >= 4.8 && !wide) {
     P.room(g, 'dining', 0, yh, W, yh + back * 0.45, { group: openPlan ? 'kd' : 'dining', floor: living, wall: ['plaster', paint2] });
@@ -408,8 +415,8 @@ function house(P, s) {
   P.door(g, 'hall', 'living', { at: s.brothersHome ? 0.88 : wide ? ys0 / 2 : clamp(1.7, 0.6, yh - 0.6) });
   if (wide) P.door(g, 'hall', 'dining', { at: yh - 1.2 });
   const kitchenBehind = back >= 4.8 && !wide ? 'dining' : 'kitchen';
-  P.door(g, 'hall', kitchenBehind, { at: hx0 + sw + (hw - sw) / 2 });
-  if (!wide) (openPlan ? P.arch : P.door).call(P, g, 'living', kitchenBehind, { at: W - 1.4 });
+  P.door(g, 'hall', kitchenBehind, { at: wide ? hx0 + sw + (hw - sw) / 2 : X1(sw + (hw - sw) / 2) });
+  if (!wide) (openPlan ? P.arch : P.door).call(P, g, 'living', kitchenBehind, { at: X1(W - 1.4) });
   if (back >= 4.8 && !wide && !openPlan) P.door(g, 'dining', 'kitchen', { at: W / 2 });
   // ---- first floor
   const f = P.level(fh - 0.22 - (cottage ? 0.15 : 0));
@@ -429,12 +436,13 @@ function house(P, s) {
     P.door(f, 'landing2', 'bed3', { at: yh + 0.47 }); P.door(f, 'landing2', s.brothersHome?'study':'bed4', { at: yh + 0.47 }); P.door(f, 'landing2', 'bath', {});
   } else {
     const yb = Math.max(yh + 0.85, Math.min(D - 1.55, yh + 0.95));
-    P.room(f, 'bed1', hw, 0, W, yh, { floor: bedFloor, wall: trap ? ['plaster', PAINT.smoke] : ['plaster', pick(R, Object.values(PAINT))], cover: trap ? 'foil' : null });
-    P.room(f, 'landing2', 0, yh, bw, yb, { group: 'landing', floor: ['carpet', trap ? 0x5f574b : carpet], wall: ['plaster', paint2], windows: 0 });
-    P.room(f, 'bath', 0, yb, bw, D, { floor: ['tile', bathCol], wall: ['tile', trap ? 0xe2dccd : 0xf2f1ec], frosted: true, winW: 0.6 });
-    P.room(f, 'bed2', bw, yh, W, D, { floor: bedFloor, wall: ['plaster', trap ? PAINT.magnolia : paint2], cover: trap ? 'foil' : null });
+    const XR = (a, b) => mir ? [W - b, W - a] : [a, b], [b1a, b1b] = XR(hw, W), [l2a, l2b] = XR(0, bw), [b2a, b2b] = XR(bw, W);
+    P.room(f, 'bed1', b1a, 0, b1b, yh, { floor: bedFloor, wall: trap ? ['plaster', PAINT.smoke] : ['plaster', pick(R, Object.values(PAINT))], cover: trap ? 'foil' : null });
+    P.room(f, 'landing2', l2a, yh, l2b, yb, { group: 'landing', floor: ['carpet', trap ? 0x5f574b : carpet], wall: ['plaster', paint2], windows: 0 });
+    P.room(f, 'bath', l2a, yb, l2b, D, { floor: ['tile', bathCol], wall: ['tile', trap ? 0xe2dccd : 0xf2f1ec], frosted: true, winW: 0.6 });
+    P.room(f, 'bed2', b2a, yh, b2b, D, { floor: bedFloor, wall: ['plaster', trap ? PAINT.magnolia : paint2], cover: trap ? 'foil' : null });
     P.door(f, 'landing', 'bed1', { at: yh - 0.6 });
-    P.door(f, 'landing2', 'bath', { at: 0.6 });
+    P.door(f, 'landing2', 'bath', { at: X1(0.6) });
     P.door(f, 'landing2', 'bed2', { at: (yh + yb) / 2 });
   }
   void land;

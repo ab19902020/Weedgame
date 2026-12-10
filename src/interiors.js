@@ -23,6 +23,7 @@ import { IndoorHurt } from './indoorHurt.js';
 import { markGrowSites } from './growSites.js';
 import { AutoSites } from './autoSites.js';
 import { windowAt, jumpOut } from './houseWindows.js';
+import { pointInRing } from './tiles.js';
 // (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
 // site still copies and saves as it did)
 export function lazyPlan(s) {
@@ -82,7 +83,9 @@ export class Interiors {
     // piece of furniture of every building: 380 thousand objects, a fifth of what the garbage collector had to walk
     // through on every full collection
     const plan = makePlan(s);
-    const dx = plan.site.doorX, out = (s.door.wall || 0) + 0.75;
+    // (v1.7.23) a house found on the map: its door outside goes over the one painted on its front (autoSites.js paint),
+    // which the plan's hall has been laid out to meet (within half a metre where the house is too narrow for it)
+    const dx = s.auto && s.paint != null && Math.abs(s.paint - plan.site.doorX) < 0.6 ? s.paint : plan.site.doorX, out = (s.door.wall || 0) + 0.75;
     s.front = { w: plan.frontW, top: plan.frontTop, brand: plan.bank?.brand, techUnit: !!plan.techUnit };
     // (v1.7.8) a house you can break into: its back door (breakIns.js), where you stand outside it (the back wall's
     // outer face is found properly once the street's built round it: outsideBits)
@@ -319,11 +322,30 @@ export class Interiors {
       const s = b.site, [lx, ly] = this.toLocal(s, x, z);
       if (lx < -1.2 || lx > s.W + 1.2 || ly < -1.2 || ly > s.D + 1.2) continue;
       const L = b.plan.levels, h = y - b.floor0, shopK = SHOWCASE.has(s.kind), last = L[L.length - 1];
-      if (h < 0.1 || h > (shopK ? L[0].ceil : last.h + last.ceil)) continue;
+      if (h < 0.1 || h > (shopK ? L[0].ceil : last.h + last.ceil) + 0.6) continue;
+      // (v1.7.23) by the façade's own storeys (its floor height and base, as the building shader paints its windows:
+      // materials.js fh, fv, winBot/winTop): the plan's storeys inside are lower, so a shot through an upstairs window
+      // you could see a person through was stopped as the wall under it
+      const F = this.facadeAt(x, z);
+      if (F) {
+        const fh = Math.max(2.4, F.fh || 2.7), uy = y - F.base, fi = Math.floor(uy / fh), fv = uy / fh - fi;
+        const [lo, hi] = shopK ? (fi === 0 ? [0.1, 0.78] : [0.42, 0.74]) : [0.35, 0.81];
+        if (uy > 0 && fv > lo && fv < hi) return b;
+        continue;
+      }
       const lv = L[b.plan.levelAt(h + 0.05)], k = (h - lv.h) / Math.max(2.2, lv.ceil);
       if (shopK ? k > 0.06 && k < 0.8 : k > 0.3 && k < 0.86) return b;
     }
     return null;
+  }
+  // the footprint (x, z) is in, as the tiles drew it: { fh: its storey height, base } (tileWorker.js colMeta)
+  facadeAt(x, z) {
+    let hit = null;
+    this.G.tiles?.buildingsNear?.(x, z, 1, (P, s, n, top, base, meta, bi) => {
+      if (!meta || n < 3 || top <= -9000) return;
+      if (pointInRing(P, s, n, x, z)) { hit = { fh: meta[bi * 9 + 1], base }; return false; }
+    });
+    return hit;
   }
   // inside the rooms of a building (its plan's box, floor to the top ceiling)
   inRooms(b, x, z, y) {

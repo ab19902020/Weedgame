@@ -498,14 +498,14 @@ export class Hud {
     if (G.shipment?.active) { G.shipment.drawMini(this.mini, S, dpr); return; }   // (v1.5.3: the Shipment mini-game's own map)
     // (the zoom was tuned for a 220 px disc: keep the same reach at any size)
     // (v1.2.9) a quarter closer in than it was, on foot and driving (it still pulls out as you speed up)
-    const scale = (me.vehicle ? Math.max(.44, 1.15 - (G.brothers.speedNow || 0) * .0225) : 2.0) * S / 220; // px per metre
+    const scale = G.royale?.miniScale?.(S, me) || (me.vehicle ? Math.max(.44, 1.15 - (G.brothers.speedNow || 0) * .0225) : 2.0) * S / 220; // px per metre (v1.7.23: pulled out in a Drop Zone match, royale.js)
     const rot = this.menu.settings.orientation === 'North up' ? 0 : me.vehicle ? -me.heading-Math.PI/2 : -(G.brothers.cam.yaw + Math.PI / 2) - Math.PI; // map rotates with camera
-    const c = this.mini, R = S / 2;
+    const c = this.mini, R = S / 2; this._miniRot = rot;
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       this.atlasUI.mini(c, me, scale, (S / 2) / scale, rot);   // (v0.97) the atlas's places, never piled up (atlasUI.js)
       G.episodes?.drawMini?.(c, me, scale, (S / 2) / scale, rot);
-      G.royale?.drawMini?.(c, me, scale);   // (v1.7.22: Drop Zone's ring, royale.js)   // (v1.7.6: Ollie's location, the kidnappers)
+      G.royale?.drawMini?.(c, me, scale, (S / 2) / scale);   // (v1.7.22: Drop Zone's ring, royale.js)   // (v1.7.6: Ollie's location, the kidnappers)
       // (v1.3.4: cash trucks aren't tracked on the maps any more)
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;
@@ -680,6 +680,7 @@ export class Hud {
             c.font = '800 11px GCSans,system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(first ? 'S' : last ? 'F' : String(i), x, z + 0.5);
           });
         }
+        G.royale?.drawMap?.(c, X, Z, s);   // (v1.7.23) Drop Zone's ring, the next one and the way to it (royale.js)
         UI.draw(c, X, Z, s, W, H, now);   // every place, mission and vehicle (atlasUI.js, mapBlips.js)
         // you, as a needle
         G.brothers.b.forEach(b => {

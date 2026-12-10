@@ -82,7 +82,11 @@ export function siteFor(tileKey, i, P, s, n, top, base, meta, neighbours = 0) {
   else if (W < mw || D < md) return (why.last = 'small' + kind + W.toFixed(1) + 'x' + D.toFixed(1)), null;
   const lv = kind === 'bungalow' || kind === 'shop' || kind === 'warehouse' ? 1 : kind === 'office' ? Math.min(2, lvT) : 2;
   const floorH = lv === 1 ? Math.max(2.6, Math.min(kind === 'warehouse' ? 10 : 4.2, wallH - 0.3)) : Math.max(2.55, Math.min(3.1, wallH / Math.max(2, lvT)));
-  const doorX = house2 && W < 8.5 ? 1.375 : W / 2;
+  // (v1.7.23) the door in where the street front's door is painted (tileWorker.js: meta's door point is local x = -u0),
+  // not a second one beside it: the plan lays its hall out round it (interiorPlan.js house) and the door outside
+  // (interiors.js outsideBits) goes over the painted one
+  const painted = (cls === 1 || cls === 2) && !shop && (meta[m + 4] !== 0 || meta[m + 5] !== 0);
+  const doorX = painted ? Math.max(0.55, Math.min(W - 0.55, -u0)) : house2 && W < 8.5 ? 1.375 : W / 2;
   const o = [dx + ax[0] * u0 + ay[0] * v0, dz + ax[1] * u0 + ay[1] * v0];
   // the door outside: from the interior's front out through the wall
   const px = o[0] + ax[0] * doorX, pz = o[1] + ax[1] * doorX;
@@ -92,7 +96,7 @@ export function siteFor(tileKey, i, P, s, n, top, base, meta, neighbours = 0) {
   return {
     id: 1e6 + ((ti + 200) * 400 + (tj + 200)) * 4096 + i, auto: true, kind, name: '', street: '', district: '', bkey: tileKey, bi: -1 - i,
     base: +base.toFixed(2), wall: +wallH.toFixed(2), lv, lvT, floorH: +floorH.toFixed(2), o: o.map(v => +v.toFixed(2)), ax: ax.map(r4), ay: ay.map(r4),
-    W: +W.toFixed(2), D: +D.toFixed(2), doorX: +doorX.toFixed(2),
+    W: +W.toFixed(2), D: +D.toFixed(2), doorX: +doorX.toFixed(2), paint: painted && -u0 > 0.3 && -u0 < W - 0.3 ? +(-u0).toFixed(2) : null,
     door: { x: +(px - ay[0] * (d + 0.7)).toFixed(2), z: +(pz - ay[1] * (d + 0.7)).toFixed(2), wall: +d.toFixed(2), heading: +Math.atan2(ay[1], ay[0]).toFixed(4) },
     seed: (meta[m + 6] * 7919 + i * 104729 + 1) % 2147483647 | 0,
   };

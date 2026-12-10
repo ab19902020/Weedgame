@@ -1519,7 +1519,16 @@ body.padMode #nosBtn span::after { content: ' ○'; }
 #royaleHud .rhZone.out { background: rgba(122,40,255,.75) !important; color: #fff; }
 #royaleHud .rhFeed { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 64px); right: 12px; text-align: right; font: 600 12px/1.5 var(--f, system-ui); text-shadow: 0 1px 2px #000; }
 #royaleHud .rhFeed .me { color: #ffd04a; } #royaleHud .rhFeed .ally { color: #8cc4ff; }
-#royaleHud .rhTeam { position: absolute; left: 12px; top: 40%; display: flex; flex-direction: column; gap: 4px; }
+#royaleHud .rhSafe { position: absolute; left: max(10px, env(safe-area-inset-left)); top: calc(var(--mini-size, 150px) + 18px + env(safe-area-inset-top)); width: max(var(--mini-size, 150px), 170px); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: rgba(8,12,20,.72); border: 1px solid #ffffff22; border-left: 4px solid #5fd16b; backdrop-filter: blur(6px); }
+#royaleHud .rhSafe b { display: block; font: 800 13px/1.15 var(--fd, system-ui); text-transform: uppercase; letter-spacing: .04em; }
+#royaleHud .rhSafe span { display: block; font: 600 11px/1.3 var(--f, system-ui); opacity: .85; }
+#royaleHud .rhSafe .rhArrow { font-style: normal; font-size: 20px; line-height: 1; width: 22px; text-align: center; display: inline-block; transition: transform .2s linear; }
+#royaleHud .rhSafe.in b { color: #7dff8a; }
+#royaleHud .rhSafe.warn { border-left-color: #ffd04a; } #royaleHud .rhSafe.warn b, #royaleHud .rhSafe.warn .rhArrow { color: #ffd04a; }
+#royaleHud .rhSafe.out { border-left-color: #ff4a4a; background: rgba(110,24,60,.82); animation: rhPulse .7s ease-in-out infinite alternate; } #royaleHud .rhSafe.out b, #royaleHud .rhSafe.out .rhArrow { color: #fff; }
+#royaleHud .rhSafe.plane { border-left-color: #fff; }
+#royaleHud.over .rhSafe { display: none; }
+#royaleHud .rhTeam { position: absolute; left: 12px; top: calc(var(--mini-size, 150px) + 84px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 4px; }
 #royaleHud .rhTeam div { width: 120px; background: rgba(8,12,20,.55); border-radius: 6px; padding: 2px 6px 4px; font: 600 11px/1.3 var(--f, system-ui); position: relative; }
 #royaleHud .rhTeam em { display: block; height: 3px; background: #58a6ff; border-radius: 2px; }
 #royaleHud .rhTeam .me em { background: #ffd04a; } #royaleHud .rhTeam .down { opacity: .4; text-decoration: line-through; }
