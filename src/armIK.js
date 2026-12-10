@@ -102,6 +102,39 @@ export class HeroArms {
     _q.setFromRotationMatrix(_m2);
     setWorld(S.hand, _q.multiply(qh), w);
   }
+  // (v1.7.19) close the fingers round a bar (a steering wheel's rim): each joint of each finger laid along a circle of
+  // radius R round the bar's centre line (through C, along t), so the fingers wrap it whatever way the rig's bones
+  // point; they go round the way the knuckles face (the hand's F), and the thumb hooks round the other way, shorter.
+  // Each bone is turned the shortest way from where it points, so the fingers don't twist
+  grip(s, C, t, R, thumbWrap = 0.55, w = 1) {
+    const S = this.side[s]; if (!this.ok || w <= 0.001) return;
+    const tt = _e.copy(t).normalize(), qh = S.hand.getWorldQuaternion(new THREE.Quaternion()), Fh = new THREE.Vector3().copy(S.F).applyQuaternion(qh);
+    const p = new THREE.Vector3(), q = new THREE.Vector3(), c = new THREE.Vector3(), r = new THREE.Vector3(), cur = new THREE.Vector3(), nxt = new THREE.Vector3();
+    const wrap = (chain, sense0, maxTurn, rr) => {
+      let sense = sense0;
+      for (let k = 0; k < chain.length; k++) {
+        const bone = chain[k]; bone.getWorldPosition(p);
+        // the bone's length: to the next joint (the last: four fifths of the one before)
+        const child = chain[k + 1]; let len;
+        if (child) len = child.getWorldPosition(nxt).distanceTo(p); else { const prev = chain[k - 1]; len = prev ? prev.getWorldPosition(nxt).distanceTo(p) * 0.8 : 0.02; }
+        if (len < 1e-4) continue;
+        // where it points now (the way to its child, or for the last, its parent's way)
+        if (child) cur.copy(nxt.copy(child.getWorldPosition(nxt))).sub(p).normalize(); else cur.copy(p).sub(chain[k - 1].getWorldPosition(nxt)).normalize();
+        // the point on the circle round the bar (in the plane across the bar at p) a bone's length on, the wrap's way
+        c.copy(C).addScaledVector(tt, _a.copy(p).sub(C).dot(tt)); r.copy(p).sub(c); let d = r.length(); if (d < 1e-5) continue; r.divideScalar(d);
+        const ph = Math.min(maxTurn, 2 * Math.asin(Math.min(1, len / (2 * rr))));
+        if (sense === 0) { const a1 = q.copy(r).applyAxisAngle(tt, ph).multiplyScalar(rr).add(c).sub(p), a2 = nxt.copy(r).applyAxisAngle(tt, -ph).multiplyScalar(rr).add(c).sub(p); sense = a1.dot(Fh) >= a2.dot(Fh) ? 1 : -1; }
+        // (a joint off the circle heads back onto it)
+        q.copy(r).applyAxisAngle(tt, sense * ph).multiplyScalar(rr).add(c).sub(p).normalize();
+        bone.getWorldQuaternion(_q2); _q.setFromUnitVectors(cur, q); setWorld(bone, _q.multiply(_q2), w);
+      }
+      return sense;
+    };
+    let sense = 0;
+    for (const f of S.fingers) sense = wrap(f, sense, 1.25, R);
+    // the thumb round the other side of the bar, not as far
+    if (S.thumb.every(Boolean)) wrap(S.thumb.slice(1), -sense, thumbWrap, R * 1.05);
+  }
   // close the fingers round a grip: angles (radians) for the three joints of the index finger, the other three
   // fingers, and the thumb; about the hand's knuckle axis so each finger folds towards the palm
   curl(s, index, rest, thumb, w = 1) {

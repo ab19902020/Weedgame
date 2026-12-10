@@ -108,8 +108,10 @@ export class DriveArms {
       const h = o.hands[k]; if (!h) return;
       const T = arms.wristFor(s, h.p, h.F, h.N);
       arms.reach(s, T, h.F, h.N, h.pole, 1);
-      // round the rim: the fingers closed most of the way, the thumb along it
-      arms.curl(s, [1.15, 1.3, 0.85], [1.2, 1.35, 0.9], [0.55, 0.75, 0.55], 1);
+      // round the rim: (v1.7.19) each finger laid round the rim's tube itself (armIK grip), the thumb hooked round the
+      // inside; before, the same fixed bend for every joint left the fingers splayed over the top of it
+      if (h.rimR > 0) arms.grip(s, h.rimC, h.rimT, h.rimR + 0.0105, h.thumb ?? 0.55, 1);
+      else arms.curl(s, [1.15, 1.3, 0.85], [1.2, 1.35, 0.9], [0.55, 0.75, 0.55], 1);
     });
     this.used = true;
     return true;

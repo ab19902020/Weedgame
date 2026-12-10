@@ -181,7 +181,7 @@ export class HeroCars {
   ownArms(c, hands, bodyM) {
     const D = this.G?.cockpit?.driveArms; if (!D?.ready) return false;
     c.column.updateMatrixWorld(true);
-    const o = this._af ||= { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), up: new THREE.Vector3(), scale: 1, hands: [0, 1].map(() => ({ p: new THREE.Vector3(), F: new THREE.Vector3(), N: new THREE.Vector3(), pole: new THREE.Vector3() })) };
+    const o = this._af ||= { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), up: new THREE.Vector3(), scale: 1, hands: [0, 1].map(() => ({ p: new THREE.Vector3(), F: new THREE.Vector3(), N: new THREE.Vector3(), pole: new THREE.Vector3(), rimC: new THREE.Vector3(), rimT: new THREE.Vector3(), rimR: 0.017 })) };
     o.eye.copy(this.G.camera.position);
     o.fwd.set(0, 0, 1).transformDirection(bodyM); o.up.set(0, 1, 0).transformDirection(bodyM);
     const left = new THREE.Vector3().crossVectors(o.up, o.fwd).normalize();
@@ -193,6 +193,8 @@ export class HeroCars {
       out.N.copy(radial).negate();
       out.p.setFromMatrixPosition(m).addScaledVector(radial, 0.024).addScaledVector(toward, -0.02);
       out.pole.copy(o.up).multiplyScalar(-0.75).addScaledVector(left, side * 0.6).addScaledVector(o.fwd, -0.25);
+      // (v1.7.19) the rim under the hand, for the fingers to close round it (armIK grip)
+      out.rimC.setFromMatrixPosition(m); out.rimT.crossVectors(radial, toward).normalize();
     }
     return D.pose(o);
   }

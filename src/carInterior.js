@@ -24,6 +24,7 @@ import { U } from './env.js';
 import { lightPool } from './materials.js';
 import { CAR_SPECS, MIRROR_BACK, MIRROR_GLASS } from './carModel.js';
 import { DriveArms } from './fpArms.js';
+import { F1Cockpit } from './f1Cockpit.js';
 
 // (v1.4.4) where each hand rests on the rim, radians from the top: just above a quarter to three (in sight over the
 // dash, the arms relaxed)
@@ -133,7 +134,7 @@ export function cabinLayout(model, def, lines = null) {
   belt = lines?.belt != null ? Math.min(belt, eye - 0.06) : Math.min(belt, eye - 0.24);
   scut = Math.max(scut ?? belt + 0.03, belt);
   // (v0.67: the cowl lower in the sports and everyday cabins, more road over it from the seat)
-  const dashTop = Math.min(eye - ({ sport: 0.36, suv: 0.37, van: 0.42, car: 0.37 })[kind], scut + 0.02);
+  let dashTop = Math.min(eye - ({ sport: 0.36, suv: 0.37, van: 0.42, car: 0.37 })[kind], scut + 0.02);
   const gap = ({ sport: 0.7, suv: 0.6, van: 0.55, car: 0.64 })[kind];
   let dashBack = Math.max(ws1 + 0.05, ws0 - ({ sport: 0.62, suv: 0.5, van: 0.4, car: 0.56 })[kind]);
   // the eye about 40 cm behind the top of the windscreen, as in a real car; the dash comes back to meet the wheel
@@ -143,6 +144,12 @@ export function cabinLayout(model, def, lines = null) {
   const roofEnd = S && S.rr0 != null ? S.rr0 : kind === 'suv' || kind === 'van' ? axR - 0.25 : kind === 'sport' ? eyeX - 0.75 : axR + 0.15;
   // a short roof (a supercar's): the driver's head under it, the dash brought back to the wheel
   if (eyeX < roofEnd + 0.22) { eyeX = Math.min(roofEnd + 0.22, (roofEnd + ws1) / 2); dashBack = Math.min(ws0 - 0.12, eyeX + gap); }
+  // (v1.7.19) the dash's top nearly level, just under the foot of the windscreen, as a real one is: it rose 15-20 cm
+  // from the wheel up to the glass before, a big dark ramp tipped at your face filling the bottom of the view. Level,
+  // it's seen edge-on, a thin band under the glass, its face (the instruments) below. Never into the line from the eye
+  // over the foot of the glass, so not a centimetre of road goes behind it.
+  { const sight = eye + (scut - eye) * (dashBack - eyeX) / Math.max(0.3, ws0 - eyeX);
+    dashTop = Math.max(dashTop, Math.min(scut - 0.03, sight - 0.07, eye - 0.22)); }
   const floor = Math.max(0.22, Math.min(0.45, eye - ({ sport: 0.95, suv: 1.1, van: 1.2, car: 1.0 })[kind]));
   const rear = kind !== 'van' && eyeX - roofEnd > 0.8;
   const driver = Math.min(DRIVER, Math.max(0.3, inner * 0.62));
@@ -838,7 +845,7 @@ function buildCabin(Lc, T, mirrors) {
     // towards the dash, the palm facing in, all in the wheel's frame
     const rot = new THREE.Matrix4().extractRotation(B);
     out.hands.push({ geo: H.merge(), wrist: V(0.031, -0.088, 0).applyMatrix4(B), palm: V(0.024, -0.056, 0).applyMatrix4(B),
-      F: V(-0.17, 1, 0).normalize().applyMatrix4(rot), N: V(-1, 0, 0).applyMatrix4(rot) });
+      F: V(-0.17, 1, 0).normalize().applyMatrix4(rot), N: V(-1, 0, 0).applyMatrix4(rot), rimC: Gp.clone(), rimT: t.clone(), rimR: 0.018 });
   }
   return out;
 }
@@ -846,7 +853,8 @@ function buildCabin(Lc, T, mirrors) {
 export class Cockpit {
   constructor(G) {
     this.G = G; this.scene = G.scene; this.cache = new Map(); this.layouts = new Map(); this.cur = null; this.seen = false; this.frame = 0;
-    this.driveArms = new DriveArms(G);   // (v1.7.13: Cal's own arms on the wheel, every car: here and heroCars.js)
+    this.driveArms = new DriveArms(G);
+    this.f1 = new F1Cockpit(G, this.driveArms);   // (v1.7.19: the F1 car's seat, its wheel, halo and display)   // (v1.7.13: Cal's own arms on the wheel, every car: here and heroCars.js)
     // the instruments and the centre screen, drawn on canvases
     this.clusterC = Object.assign(document.createElement('canvas'), { width: 1024, height: 384 });   // (drawn at twice its 512 x 192 layout: crisp on a phone's screen)
     this.screenC = Object.assign(document.createElement('canvas'), { width: 512, height: 288 });
@@ -913,7 +921,7 @@ export class Cockpit {
     const cm = new THREE.Mesh(B.column, this.mat); cm.frustumCulled = false; piv.add(cm);
     // (v0.93) each hand on its own pivot about the column, not fixed to the rim: it rides the wheel while it holds
     // on and lets go to grip again further round (place(): push-pull, as you're taught to steer)
-    const hands = B.hands.map(h => { const hg = new THREE.Group(); const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; hg.add(m); Object.assign(hg.userData, { wrist: h.wrist, palm: h.palm, F: h.F, N: h.N }); piv.add(hg); return hg; });
+    const hands = B.hands.map(h => { const hg = new THREE.Group(); const m = new THREE.Mesh(h.geo, this.mat); m.frustumCulled = false; hg.add(m); Object.assign(hg.userData, { wrist: h.wrist, palm: h.palm, F: h.F, N: h.N, rimC: h.rimC, rimT: h.rimT, rimR: h.rimR }); piv.add(hg); return hg; });
     grp.add(piv);
     // the arms: forearm (sleeve), cuff, the wrist's skin, upper arm, each a unit tapered cylinder stretched per frame
     const limb = (rt, rb, hex, kind, bulge = 0, at = 0.5) => {
@@ -945,7 +953,8 @@ export class Cockpit {
   }
   // called by VehicleRenderer for your car while you're in the driver's seat, with its sprung body matrix
   place(v, bodyM, steer) {
-    const def = v.def; if (!def || def.wheels === 2 || /^f1car/.test(def.set || '') || (def.glb && this.G.vehicleRenderer?.heroCars?.hasCabin?.(v.model) !== false)) return;   // (a hand-made shell, v1.1.3: built here)
+    const def = v.def; if (def && /^f1car/.test(def.set || '')) { this.f1.place(v, bodyM, steer); return; }
+    if (!def || def.wheels === 2 || (def.glb && this.G.vehicleRenderer?.heroCars?.hasCabin?.(v.model) !== false)) return;   // (a hand-made shell, v1.1.3: built here)
     let c = this.cache.get(v.model);
     // (an imported car measured once its body has loaded: a cabin built before that is built again to fit)
     if (c && !c.final && this.layouts.has(v.model)) { this.scene.remove(c.grp); c.grp.traverse(o => o.geometry?.dispose()); c = null; }
@@ -1007,7 +1016,7 @@ export class Cockpit {
   // right), and for each hand (right then left) the world matrix of its hold (Mk(k)) and the hold's palm point and
   // knuckle and palm directions in that frame (H(k))
   armsFrame(Lc, M, Mk, H) {
-    const o = this._af ||= { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), up: new THREE.Vector3(), scale: 1, hands: [0, 1].map(() => ({ p: new THREE.Vector3(), F: new THREE.Vector3(), N: new THREE.Vector3(), pole: new THREE.Vector3() })) };
+    const o = this._af ||= { eye: new THREE.Vector3(), fwd: new THREE.Vector3(), up: new THREE.Vector3(), scale: 1, hands: [0, 1].map(() => ({ p: new THREE.Vector3(), F: new THREE.Vector3(), N: new THREE.Vector3(), pole: new THREE.Vector3(), rimC: new THREE.Vector3(), rimT: new THREE.Vector3(), rimR: 0 })) };
     // (his eye where the camera is: the seat the view is from, a Range Rover's own included, not the cabin's guess)
     o.eye.copy(this.G.camera.position);
     if (o.eye.distanceTo(_p.set(Lc.eyeX, Lc.eye, Lc.driver).applyMatrix4(M)) > 0.6) o.eye.copy(_p);
@@ -1016,6 +1025,8 @@ export class Cockpit {
       const h = o.hands[k], m = Mk(k), d = H(k), s = k ? -1 : 1;
       h.p.copy(d.palm).applyMatrix4(m); h.F.copy(d.F).transformDirection(m); h.N.copy(d.N).transformDirection(m);
       h.pole.set(-0.25, -0.75, s * 0.6).transformDirection(M);   // (the elbow down and out)
+      // (v1.7.19) the rim under the hand, for the fingers to close round (fpArms.js: armIK grip)
+      if (d.rimC) { h.rimC.copy(d.rimC).applyMatrix4(m); h.rimT.copy(d.rimT).transformDirection(m); h.rimR = d.rimR; } else h.rimR = 0;
     }
     return o;
   }
@@ -1102,6 +1113,7 @@ export class Cockpit {
   finish() {
     // (Cal's driving arms: away when nothing put them on a wheel this frame, here or in a hero car)
     if (!this.driveArms.used) this.driveArms.hide(); this.driveArms.used = false;
+    this.f1.finish();
     this.seenLast = this.seen;
     if (!this.seen && this.cur) this.cur.grp.visible = false; this.seen = false;
     // out of the seat: the camera's up back to the world's for every other view
