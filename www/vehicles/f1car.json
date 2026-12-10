@@ -1,39 +1,39 @@
 {
  "source": "The project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb); its cyan livery takes each car's own paint",
- "vertices": 38289,
- "indices": 120000,
+ "vertices": 66431,
+ "indices": 258000,
  "layout": {
   "position": {
    "offset": 0,
-   "bytes": 459468
+   "bytes": 797172
   },
   "normal": {
-   "offset": 459468,
-   "bytes": 153156
+   "offset": 797172,
+   "bytes": 265724
   },
   "uv": {
-   "offset": 612624,
-   "bytes": 153156
+   "offset": 1062896,
+   "bytes": 265724
   },
   "part": {
-   "offset": 765780,
-   "bytes": 38289
+   "offset": 1328620,
+   "bytes": 66431
   },
   "index": {
-   "offset": 804072,
-   "bytes": 240000
+   "offset": 1395052,
+   "bytes": 516000
   }
  },
  "cars": [
   {
    "name": "f1",
    "cls": "coupe",
-   "L": 5.203,
-   "W": 2.026,
-   "H": 1.133,
+   "L": 5.202,
+   "W": 2.025,
+   "H": 1.136,
    "wb": 3.355,
    "wr": 0.341,
-   "wx": -0.184,
+   "wx": -0.183,
    "track": 1.828,
    "paint": [
     0.157,
@@ -46,14 +46,14 @@
    "mrtex": "f1car_f1_mr.jpg",
    "glassMap": true,
    "vStart": 0,
-   "vCount": 32708,
+   "vCount": 58588,
    "iStart": 0,
-   "iCount": 108000,
+   "iCount": 240000,
    "far": {
-    "vStart": 32708,
-    "vCount": 5581,
-    "iStart": 108000,
-    "iCount": 12000
+    "vStart": 58588,
+    "vCount": 7843,
+    "iStart": 240000,
+    "iCount": 18000
    }
   }
  ]

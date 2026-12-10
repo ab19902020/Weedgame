@@ -71,12 +71,15 @@ export class LaidRoad {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: paint ? 0.75 : 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: paint ? -2 : -1, polygonOffsetUnits: paint ? -4 : -2 });
     const tex = sAlbedo(int(LAYER.asphalt), groundUV(positionWorld));
     // a dark, even private-road tarmac with the map's grain in it; the lines thermoplastic white over the grain
-    m.colorNode = paint ? mix(vec3(0.78, 0.78, 0.74), tex, float(0.18)) : tex.mul(vec3(0.82, 0.82, 0.84));
+    // (v1.7.19: o.dark, the circuit's: a darker, smoother racing tarmac and brighter lines)
+    m.colorNode = paint ? mix(vec3(0.78, 0.78, 0.74), tex, float(this.o.dark ? 0.08 : 0.18)) : tex.mul(this.o.dark ? vec3(0.5, 0.5, 0.53) : vec3(0.82, 0.82, 0.84));
     return m;
   }
   _verge() {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     m.colorNode = sAlbedo(int(LAYER.grass), groundUV(positionWorld)).mul(vec3(0.92, 0.95, 0.88));
+    // (v1.7.19: o.dark, the circuit's: mown green grass in stripes 6 m long, not the fields' dry verge)
+    if (this.o.dark) m.colorNode = sAlbedo(int(LAYER.grass), groundUV(positionWorld)).mul(vec3(0.5, 0.86, 0.4)).mul(mix(float(1), float(0.84), step(0.5, fract(uv().x.div(12)))));
     return m;
   }
   // red and white kerb blocks, 3 m each along (the strip's uv: metres along, across)

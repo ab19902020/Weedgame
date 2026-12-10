@@ -658,7 +658,11 @@ export const RIM_DESIGNS = [
   [5, 0.2, 0, 1.25, 0, 0, 0, 0, 0.07, 0, 1, 0.8],       // 25 floating five-spoke, deep concave
   [10, 0.3, 0.75, 0.7, 0, 0, 0, 0, 0.08, 0, 1, 0.6],    // 26 directional forged blades
   [4, 0.62, 0.35, 1.3, 0, 0, 0, 0, 0.26, 0, 1, 0.2],    // 27 deep-dish 'banana' four-spoke
+  [10, 0.22, 0, 1, 0, 0, 0, 0, 0.08, 0, 1, 0],          // 28 F1: drawn by its own branch in wheelMaterial
 ];
+// (v1.7.19) an F1 car's wheel (vehicles.js wheelsOf, MODELS[..].f1Wheels): a black ten-spoke 18-inch rim with a coloured
+// stripe and a centre nut, a slick with a broken coloured band on its sidewall; both blur into rings with speed
+export const F1_DESIGN = 28;
 export function wheelGeometry() {
   const V = (r, y) => new THREE.Vector2(r, y);
   const prof = [V(0.0, -0.4), V(0.25, -0.41), V(0.55, -0.36), V(0.6, -0.5), V(0.84, -0.5), V(0.95, -0.46), V(0.995, -0.33), V(1.0, 0), V(0.995, 0.33),
@@ -703,7 +707,8 @@ export function wheelMaterial() {
   const cal = disc.mul(step(abs(aw.sub(0.62)), 0.06)).mul(step(rim.mul(0.52), r));
   const steel = PB.w;
   // (v1.2.6) iWheel.w: base flags (0..3: 1 red caliper, 2 burnt) + rim paint x 4 + the car's customisation slot x 1024
-  const wCode = floor(iw.w.add(0.5));
+  // (v1.7.19: its fraction, up to 0.9, is the motion blur of an F1 wheel at speed)
+  const wCode = floor(iw.w.add(0.05)), wBlur = iw.w.sub(wCode).div(0.9).clamp(0, 1);
   const wSlot = floor(wCode.div(1024));
   const wRest = wCode.sub(wSlot.mul(1024));
   const wPaint = floor(wRest.div(4));
@@ -757,7 +762,25 @@ export function wheelMaterial() {
   lipCol = mix(lipCol, vec3(0.92, 0.93, 0.95), isLip(5));
   lipCol = mix(lipCol, vec3(0.75, 0.76, 0.78), bolt);
   const tyre = vec3(0.022).mul(float(1).add(eqf(design,4).mul(step(.85,r)).mul(step(.52,fract(a.mul(42)))).mul(.40))).mul(float(1).add(step(0.86, r).mul(step(r, 0.9)).mul(step(0.5, fract(a.mul(36)))).mul(0.6)));
-  const wheelCol = mix(tyre, mix(mix(alloy, gapCol, gap), lipCol, lip), inRim);
+  let wheelCol = mix(tyre, mix(mix(alloy, gapCol, gap), lipCol, lip), inRim);
+  // (v1.7.19) the F1 wheel: spokes, stripe and marks spin with the wheel (a, not aw) and smear into rings as it speeds up
+  const isF1 = eqf(design, F1_DESIGN);
+  {
+    const sp1 = mix(step(abs(fract(a.mul(10)).sub(0.5)).mul(2), float(0.24)), float(0.24), wBlur);
+    const rimF = mix(vec3(0.012), vec3(0.075, 0.077, 0.085), sp1).mul(step(rim.mul(0.16), r).mul(0.6).add(0.4));
+    const lipF = step(rim.mul(0.88), r);
+    const stripe = step(rim.mul(0.8), r).mul(step(r, rim.mul(0.86)));
+    const marks = mix(step(abs(fract(a.mul(3)).sub(0.5)).mul(2), float(0.1)), float(0.1), wBlur).mul(step(rim.mul(0.5), r)).mul(step(r, rim.mul(0.74)));
+    const nut = step(r, rim.mul(0.13));
+    let f1Rim = mix(rimF, vec3(0.16, 0.165, 0.18), lipF);
+    f1Rim = mix(f1Rim, vec3(0.86, 0.72, 0.05), stripe);
+    f1Rim = mix(f1Rim, vec3(0.82), marks);
+    f1Rim = mix(f1Rim, vec3(0.75, 0.05, 0.04), nut);
+    const band = step(rim.mul(1.08), r).mul(step(r, rim.mul(1.2))).mul(face);
+    const letters = mix(step(0.14, fract(a.mul(2))).mul(step(abs(fract(a.mul(14)).sub(0.5)), 0.42)), float(0.8), wBlur);
+    const slick = mix(vec3(0.026), vec3(0.92, 0.76, 0.06), band.mul(letters));
+    wheelCol = mix(wheelCol, mix(slick, f1Rim, inRim), isF1);
+  }
   // burnt: the rubber gone to grey ash and wire, the rim blackened and rusting
   const ash = mix(vec3(0.03, 0.028, 0.026), vec3(0.085, 0.08, 0.075), step(0.72, fract(a.mul(53).add(r.mul(7)))));
   m.colorNode = mix(wheelCol, mix(ash, mix(vec3(0.035, 0.032, 0.03), vec3(0.13, 0.07, 0.035), step(0.6, fract(a.mul(9)))), inRim), burntW);
@@ -769,7 +792,7 @@ export function wheelMaterial() {
   const machined = isMode(1).mul(machFace).mul(float(1).sub(lip));
   const rimMetal = mix(mix(mix(float(0.85), wp.w, step(0.5, wPaint)), float(0.92), machined.max(shinyLip)), float(0.3), lip.mul(isLip(2).add(isLip(4)).min(1)));
   const rimRough = mix(mix(mix(float(0.28), wr, step(0.5, wPaint)), float(0.16), machined), float(0.08), shinyLip);
-  m.metalnessNode = inRim.mul(float(1).sub(gap.mul(0.6))).mul(rimMetal).mul(float(1).sub(burntW.mul(0.8)));
-  m.roughnessNode = mix(mix(float(0.92), mix(rimRough, float(0.5), gap), inRim), float(0.95), burntW);
+  m.metalnessNode = mix(inRim.mul(float(1).sub(gap.mul(0.6))).mul(rimMetal), inRim.mul(0.45), isF1).mul(float(1).sub(burntW.mul(0.8)));
+  m.roughnessNode = mix(mix(mix(float(0.92), mix(rimRough, float(0.5), gap), inRim), mix(float(0.62), float(0.38), inRim), isF1), float(0.95), burntW);
   return m;
 }

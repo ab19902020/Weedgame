@@ -14,10 +14,11 @@ import * as THREE from 'three/webgpu';
 import { closed as layout } from './circuitLayout.js';
 import { LaidRoad } from './sonningLane.js';
 import { prepare } from './racing.js';
+import { Trackside } from './circuitTrack.js';
 
 // where it is: the lap's middle, its turn (degrees), and the road the access road joins
 export const CIRCUIT = { name: 'Silverstone Circuit', cx: 10812, cz: 230, a: 330, road: [10422, -48], laps: 5, prize: 25000 };
-const HALF = 6, VERGE = 7, START = 10;   // (the line 40 m down the Hamilton Straight: the grid's behind it, on the straight)
+const HALF = 6, VERGE = 32, START = 10;   // (v1.7.19: the verge 32 m of mown grass, room for the run-off and the barriers: circuitTrack.js)   // (the line 40 m down the Hamilton Straight: the grid's behind it, on the straight)
 const ACCESS_HALF = 3.5;
 
 export class Circuit {
@@ -28,7 +29,7 @@ export class Circuit {
     const a = CIRCUIT.a * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     const W = ([x, z]) => [CIRCUIT.cx + (x - mx) * c - (z - mz) * s, CIRCUIT.cz + (x - mx) * s + (z - mz) * c];
     this.P = L.pts.map(W); this.names = L.names; this.n = n; this.len = L.len;
-    this.road = new LaidRoad(G, this.P, { half: HALF, lines: [[-HALF + 0.3, -HALF + 0.45], [HALF - 0.45, HALF - 0.3]], verge: VERGE, closed: true, kerbs: true, kind: 'A', name: CIRCUIT.name, id: 'circuit' });
+    this.road = new LaidRoad(G, this.P, { half: HALF, lines: [[-HALF + 0.3, -HALF + 0.45], [HALF - 0.45, HALF - 0.3]], verge: VERGE, closed: true, kerbs: true, dark: true, kind: 'A', name: CIRCUIT.name, id: 'circuit' });
     // the access road: from the nearest straight of the lap to Forest Road, every 3 m, stopping short of its middle
     const P = this.P, w = i => ((i % n) + n) % n, hd = i => { const p = P[w(i)], q = P[w(i + 1)]; return Math.atan2(q[1] - p[1], q[0] - p[0]); };
     const [rx, rz] = CIRCUIT.road; let bi = 0, bd = Infinity;
@@ -40,6 +41,8 @@ export class Circuit {
     // the gate on Forest Road: where the map's pin and the phone's route take you
     this.gate = { x: AP.at(-1)[0], z: AP.at(-1)[1] };
     this.box = this.road.box;
+    this.START = START;
+    this.track = new Trackside(this);   // (v1.7.19) run-off, barriers, tyre walls, fences, boards, marshals, grandstands
     this.props = null; this._veg = new Set(); this._vegT = 0;
     this.session = null;
     this.hook();
@@ -52,7 +55,8 @@ export class Circuit {
   hook() {
     const T = this.G.tiles; if (!T || T._circuit) return; T._circuit = this;
     const g0 = T.ground.bind(T), v0 = T.vehicleGround?.bind(T), lc0 = T.landcover.bind(T), R = this.road, A = this.access;
-    const sf = (x, z, g) => R.surface(x, z, g) ?? A.surface(x, z, g) ?? g;
+    // (v1.7.19: the circuit's tarmac first, then the access road's, then the verges: the circuit's verge is 20 m wide now)
+    const sf = (x, z, g) => (R.on(x, z, 0.3) ? R.surface(x, z, g) : A.on(x, z, 0.3) ? A.surface(x, z, g) : null) ?? R.surface(x, z, g) ?? A.surface(x, z, g) ?? g;
     T.ground = function (x, z, curY = null) { return sf(x, z, g0(x, z, curY)); };
     if (v0) T.vehicleGround = function (x, z, ref) { return sf(x, z, v0(x, z, ref)); };
     T.landcover = function (x, z) { if (R.on(x, z, 1.2) || A.on(x, z, 0.6)) return 1; return lc0(x, z); };   // (tarmac: no grass, a car's grip)
@@ -66,6 +70,12 @@ export class Circuit {
       if (o.k === 'post' && o.x != null && this.covers(o.x, o.z, 1)) c.splice(i, 1);
       else if (o.b && o.b.ax != null && this.covers((o.b.ax + o.b.bx) / 2, (o.b.az + o.b.bz) / 2, 1)) c.splice(i, 1);
     }
+    // (v1.7.19) the barriers and the grandstands round the lap, from the trackside's grid
+    if (this.track) for (const w of this.track.near(v.x, v.z, this._near || (this._near = []))) {
+      const [ax, az, bx, bz] = w, ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((v.x - ax) * ex + (v.z - az) * ez) / (ex * ex + ez * ez || 1)));
+      if (Math.hypot(ax + ex * t - v.x, az + ez * t - v.z) < r + 1) c.push({ k: 'wall', P: new Float64Array(w), s: 0, n: 2, T: 0.3 });
+    }
+    if (this._near) this._near.length = 0;
     if (!this.props) return;
     for (const w of this.props.walls) {
       const [ax, az, bx, bz] = w, ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((v.x - ax) * ex + (v.z - az) * ez) / (ex * ex + ez * ez || 1)));
@@ -78,7 +88,8 @@ export class Circuit {
     const me = this.G.brothers?.me; if (!me) return;
     const b = this.box, far = me.x < b[0] - 1500 || me.x > b[2] + 1500 || me.z < b[1] - 1500 || me.z > b[3] + 1500;
     if (far) return;
-    this.road.update(dt); this.access.update(dt);
+    this.road.update(dt); this.access.update(dt); this.track?.update();
+    if (this.props?.lamps) this.lights();
     if ((this._vegT -= dt) <= 0) { this._vegT = 1; this.hideVeg(); }
     if (!this.props && !isNaN(this.road.prof[START]) && !isNaN(this.road.prof[(START + 30) % this.n])) this.buildProps();
     if (this._race && !this._race._yOk && this.road.built.every(v => v)) this.raceHeights(this._race);
@@ -145,7 +156,7 @@ export class Circuit {
     stand(START + 4, -1, 90, 8);
     // the pit building on the inside (right): a long two-storey block with a glass upper floor and garage doors
     {
-      const i = START + 2, [dx, dz, nx2, nz2] = this.dir(i), [px, pz] = this.P[i], r2 = Math.atan2(-dz, dx), off = HALF + VERGE + 14;
+      const i = START + 2, [dx, dz, nx2, nz2] = this.dir(i), [px, pz] = this.P[i], r2 = Math.atan2(-dz, dx), off = HALF + 21;
       const cx = px + nx2 * off, cz = pz + nz2 * off, gy = this.y(cx, cz) - 0.3;
       box(110, 4, 14, white, cx, gy, cz, r2);
       box(110, 3, 12, glass, cx - nx2 * 0.5, gy + 4, cz - nz2 * 0.5, r2, false);
@@ -165,15 +176,52 @@ export class Circuit {
     for (const [i0, name] of this.names) {
       if (/Straight/.test(name) || seen.has(name)) continue; seen.add(name);
       const i = (i0 + 2) % this.n, [dx, dz, nx2, nz2] = this.dir(i), side = this.road.bend?.[(i + 6) % this.n] > 0 ? -1 : 1;   // (a right-hander: on the left)
-      const off = (HALF + 4) * side, [px, pz] = this.P[(i - 8 + this.n) % this.n], x = px + nx2 * off, z = pz + nz2 * off, gy = this.y(x, z);
+      const off = (HALF + 15) * side, [px, pz] = this.P[(i - 8 + this.n) % this.n], x = px + nx2 * off, z = pz + nz2 * off, gy = this.y(x, z);
       const tex = textTex(name.toUpperCase(), 512, 128, '#0b1d3a', '#ffffff', 'bold 64px Inter, Arial, sans-serif');
       const brd = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.05), new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide }));
       brd.position.set(x, gy + 2.4, z); brd.rotation.y = Math.atan2(-dx, -dz); grp.add(brd);
       for (const q of [-1.7, 1.7]) box(0.12, 2.4, 0.12, dark, x + q * nx2, gy - 0.1, z + q * nz2, 0, false);
       posts.push([x, z, 0.3]);
     }
+    // (v1.7.19) the grid: a white bracket in front of each slot and its number
+    {
+      const slots = this.slots(), pos = [], uvs = [], npos = [], nuv = [];
+      const rect = (arr, cx, cz, y, tx, tz, along, across) => { const nx = -tz, nz = tx, P = [[-along, -across], [-along, across], [along, across], [along, -across]].map(([a, b]) => [cx + tx * a + nx * b, y, cz + tz * a + nz * b]); arr.push(...P[0], ...P[1], ...P[2], ...P[0], ...P[2], ...P[3]); };
+      slots.forEach(([x, z, h, i], k) => {
+        const tx = Math.cos(h), tz = Math.sin(h), nx = -tz, nz = tx, y = (this.road.prof[i] || this.y(x, z)) + 0.115, fx = x + tx * 3.0, fz = z + tz * 3.0;
+        rect(pos, fx, fz, y, tx, tz, 0.1, 1.25);                                         // the bar across in front
+        for (const sd of [-1, 1]) rect(pos, fx - tx * 0.6 + nx * sd * 1.17, fz - tz * 0.6 + nz * sd * 1.17, y, tx, tz, 0.6, 0.08);   // its two legs back
+        // the slot's number, ahead of the bar, reading the right way up from the car
+        const cx = fx + tx * 1.0, cz = fz + tz * 1.0, q = [[-0.65, -0.65], [-0.65, 0.65], [0.65, 0.65], [0.65, -0.65]].map(([a, b]) => [cx + tx * a + nx * b, y, cz + tz * a + nz * b]);
+        npos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+        const u0 = k / 8, u1 = (k + 1) / 8; nuv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+      });
+      const flat = (fac) => ({ polygonOffset: true, polygonOffsetFactor: fac, polygonOffsetUnits: fac * 2 });
+      const gm = (p, u, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (u) g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.receiveShadow = true; grp.add(o); };
+      gm(pos, null, new THREE.MeshStandardNodeMaterial({ color: 0xf4f4f0, roughness: 0.7, side: THREE.DoubleSide, ...flat(-4) }));
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128; const g2 = cv.getContext('2d');
+      g2.fillStyle = '#ffffff'; g2.font = 'bold 104px Inter, Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      for (let k = 0; k < 8; k++) { g2.save(); g2.translate(k * 128 + 64, 66); g2.fillText(String(k + 1), 0, 0); g2.restore(); }
+      const nt = new THREE.CanvasTexture(cv); nt.colorSpace = THREE.SRGBColorSpace; nt.anisotropy = 8;
+      gm(npos, nuv, new THREE.MeshStandardNodeMaterial({ map: nt, transparent: true, alphaTest: 0.3, roughness: 0.7, side: THREE.DoubleSide, ...flat(-4) }));
+    }
+    // (v1.7.19) the start lights: five pairs of red lamps on a black panel under the gantry, facing the grid
+    const lampOff = new THREE.MeshStandardNodeMaterial({ color: 0x2a0606, roughness: 0.25, metalness: 0.1 });
+    const lampOn = new THREE.MeshStandardNodeMaterial({ color: 0xff2414, emissive: 0xff2414, emissiveIntensity: 5, roughness: 0.3 });
+    const lamps = [];
+    {
+      const py = sy + 5.35, cx = sx - tx * 0.25, cz = sz - tz * 0.25;
+      box(3.8, 1.25, 0.32, dark, cx, py, cz, rot + Math.PI / 2, false);
+      box(0.15, 0.9, 0.15, dark, cx, py + 1.2, cz, 0, false);
+      const sg = new THREE.SphereGeometry(0.15, 14, 10);
+      for (let k = 0; k < 5; k++) {
+        const o = (k - 2) * 0.72, pair = [];
+        for (const h of [0.35, 0.9]) { const m = new THREE.Mesh(sg, lampOff); m.position.set(cx + nx * o - tx * 0.2, py + h, cz + nz * o - tz * 0.2); grp.add(m); pair.push(m); }
+        lamps.push(pair);
+      }
+    }
     G.scene.add(grp);
-    this.props = { grp, walls, posts };
+    this.props = { grp, walls, posts, lamps, lampOn, lampOff };
   }
   // ---------------------------------------------------------------- the Grand Prix (racing.js)
   // the line from the start round the lap every 4 m, eight checkpoints, a grid of eight two by two behind the line
@@ -181,15 +229,28 @@ export class Circuit {
     if (this._race) return this._race;
     const n = this.n, line = [];
     for (let k = 0; k < n; k++) { const [x, z] = this.P[(START + k) % n]; line.push([x, this.y(x, z), z, HALF - 0.5]); }
-    const grid = [];
-    for (let k = 0; k < 8; k++) {
-      const back = 7 + k * 6, steps = Math.round(back / 4), i = (START - steps + n * 4) % n, [dx, dz, nx, nz] = this.dir(i), side = (k % 2 ? 1 : -1) * 2.6, [x, z] = this.P[i];
-      grid.push([x + nx * side, z + nz * side, Math.atan2(dz, dx), (n - steps) % n]);
-    }
+    const grid = this.slots().map(([x, z, h, , k]) => [x, z, h, k]);
     const checkpoints = []; for (let k = 1; k <= 8; k++) checkpoints.push(Math.round(k * n / 8) % n);
     const RX = new Float32Array(n).fill(HALF - 0.5);
     this._race = prepare({ id: 'silverstone', name: 'Silverstone Grand Prix', kind: 'circuit', loop: true, type: 'circuit', laps: CIRCUIT.laps, line, checkpoints, grid, start: 0, prize: CIRCUIT.prize, gp: this, RX, gLat: 1.4, gBrake: 1.05, district: 'Silverstone' });
     return this._race;
+  }
+  // the grid's eight slots, two by two behind the line: [x, z, heading, lap point, the race line's index]
+  slots() {
+    const n = this.n, out = [];
+    for (let k = 0; k < 8; k++) {
+      const back = 7 + k * 6, steps = Math.round(back / 4), i = (START - steps + n * 4) % n, [dx, dz, nx, nz] = this.dir(i), side = (k % 2 ? 1 : -1) * 2.6, [x, z] = this.P[i];
+      out.push([x + nx * side, z + nz * side, Math.atan2(dz, dx), i, (n - steps) % n]);
+    }
+    return out;
+  }
+  // (v1.7.19) the start lights over the line: during the count they come on a pair at a time, and all go out for GO
+  lights() {
+    const R = this.G.racing?.race, L = this.props.lamps;
+    let lit = 0;
+    if (R && R.V.gp === this && R.state === 'countdown' && R.t >= -3) lit = Math.min(5, Math.floor((R.t + 3) / 0.55) + 1);
+    if (lit === this._lit) return; this._lit = lit;
+    L.forEach((pair, k) => { for (const m of pair) m.material = k < lit ? this.props.lampOn : this.props.lampOff; });
   }
   // once the whole lap's laid: the line's heights from the profile
   raceHeights(V) {
@@ -207,7 +268,7 @@ export class Circuit {
     // your car (if you came in one) parked behind the pit building
     let mine = B.vehicleOf(me);
     if (mine) {
-      const i = START + 2, [dx, dz, nx, nz] = this.dir(i), [px, pz] = this.P[i], off = HALF + VERGE + 26, x = px + nx * off, z = pz + nz * off;
+      const i = START + 2, [dx, dz, nx, nz] = this.dir(i), [px, pz] = this.P[i], off = HALF + 33, x = px + nx * off, z = pz + nz * off;
       mine.x = x; mine.z = z; mine.heading = Math.atan2(dz, dx); mine.sp = mine.v = 0; if (mine.ph) { mine.ph.vx = mine.ph.vz = mine.ph.w = 0; }
       mine.player = false; mine.parked = true; mine.owner = mine.owner || me.short; mine.lights = false; mine.brake = false;
       me.vehicle = null; G.save?.markVehicle?.(mine);
@@ -234,7 +295,7 @@ export class Circuit {
     const B = G.brothers, me = B.me;
     if (G.traffic.byId.has(S.car.id)) G.traffic.remove(S.car);
     me.vehicle = null;
-    const i = START + 2, [dx, dz, nx, nz] = this.dir(i), [px, pz] = this.P[i], off = HALF + VERGE + 22;
+    const i = START + 2, [dx, dz, nx, nz] = this.dir(i), [px, pz] = this.P[i], off = HALF + 29;
     me.x = px + nx * off + dx * 3; me.z = pz + nz * off + dz * 3; me.y = this.y(me.x, me.z); me.heading = Math.atan2(dz, dx); B.cam.yaw = me.heading + Math.PI;
     G.hud.fade?.('Silverstone Circuit');
   }

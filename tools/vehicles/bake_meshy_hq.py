@@ -31,13 +31,17 @@ if len(sys.argv) > 3 and sys.argv[3] == 'f1':
     SET = 'f1car'
     NAMES = ['f1']
     CLS = {'f1': 'coupe'}
-    SOURCE = "The project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb), in its own livery"
+    SOURCE = "The project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb); its cyan livery takes each car's own paint"
 # (v1.7.18) the second F1 car: python3 bake_meshy_hq.py <work> <out> f1b
 if len(sys.argv) > 3 and sys.argv[3] == 'f1b':
     SET = 'f1car2'
     NAMES = ['f1b']
     CLS = {'f1b': 'coupe'}
     SOURCE = "The project owner's second Meshy F1 car (source-assets/supplied/meshy/f1_race_car.glb.xz)"
+
+
+# (v1.7.17-18) the F1 cars' paint references: the first car's cyan livery, the second's white panels
+PAINT = {'f1': [0.157, 0.733, 0.769], 'f1b': [0.86, 0.87, 0.89]}
 
 
 def merge(P, N, UV, T):
@@ -70,6 +74,7 @@ def main():
 
     for name in NAMES:
         cfg = json.load(open(os.path.join(WORK, name + '.json')))
+        if name in PAINT: cfg['paint'] = PAINT[name]   # (v1.7.19: the colour the game repaints, measured off the texture)
         near, Pv = add(name, '')
         far, _ = add(name, '_far')
         L = float(np.ptp(Pv[:, 0])); Wd = float(np.ptp(Pv[:, 2])); H = float(Pv[:, 1].max())

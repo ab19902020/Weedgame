@@ -10,7 +10,7 @@ import { U, cloudShadow } from './env.js';
 import { burntShell } from './burntShell.js';
 import { mergeGeos } from './tiles.js';
 import { lightPool } from './materials.js';
-import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS, plateAnchors } from './carModel.js';
+import { buildCar, vehicleMaterial, wheelGeometry, wheelMaterial, CAR_SPECS, plateAnchors, F1_DESIGN } from './carModel.js';
 import { measureKit, buildKit } from './bodyKits.js';
 import { customBodyNodes, resetCustomSlots, registerCustomSlot, neonGeometry, neonMaterial, NEON_COLOURS, RIM_STYLES, STANCE_MODES, makePlateTexture } from './carCustom.js';
 
@@ -53,9 +53,9 @@ export const MODELS = {
   // (v1.7.16) a Formula One car (the owner's Meshy model, baked by tools/vehicles/bake-f1.sh): an open cockpit under a
   // halo, no lamps, no cabin built round you (you look out of its own cockpit); only at Silverstone Circuit's Grand Prix
   // (circuit.js) and the Dev menu
-  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 10, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', hueMask: true, hueDeep: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 }, helmet: [0.3, 0.72] },
+  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 10, mass: 800, pack: 'f1', like: 'sports', f1Wheels: true, tyre: 0.3, tyreR: 0.4, set: 'f1car', hueMask: true, hueDeep: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 }, helmet: [0.3, 0.72] },
   // (v1.7.18) the owner's second F1 car (white and carbon black): its white panels take each car's paint
-  f1b: { L: 5.3, W: 1.86, H: 1.16, wb: 3.467, wr: 0.335, wx: -0.253, track: 1.755, prof: 'saloon', max: 10, mass: 800, pack: 'f1b', like: 'sports', set: 'f1car2', noTraffic: true, open: true, driver: { fwd: 0.06, side: 0, eye: 0.97 }, helmet: [0.0, 0.7] },
+  f1b: { L: 5.3, W: 1.86, H: 1.16, wb: 3.467, wr: 0.335, wx: -0.253, track: 1.755, prof: 'saloon', max: 10, mass: 800, pack: 'f1b', like: 'sports', f1Wheels: true, tyre: 0.3, tyreR: 0.4, set: 'f1car2', noTraffic: true, open: true, driver: { fwd: 0.06, side: 0, eye: 0.97 }, helmet: [0.0, 0.7] },
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
@@ -775,14 +775,16 @@ export class VehicleRenderer {
         const rs = v.custom?.rimStyle > 0 ? RIM_STYLES[v.custom.rimStyle] : null;
         const rimR = rs && rs.rim > 0 ? rs.rim : W.sty[0];
         const rimDesign = rs && rs.design >= 0 ? rs.design : W.sty[1];
+        // (v1.7.19) an F1 car's wheels: the rears wider than the fronts, and a motion blur that grows with the wheel's speed
+        const blur = def.f1Wheels ? Math.min(0.9, Math.max(0, (Math.abs(v.sp ?? v.v ?? 0) / r - 6) / 40)) : 0;
         for (let k = 0; k < posts.length; k += 3) {
           if (v.lostW && (v.lostW >> (k / 3)) & 1) continue;   // (v1.2.3 blown off: vehicleFire.js wheelsOff)
           const wx = posts[k], wz = posts[k + 1], steer = posts[k + 2];
-          iw[wn * 4] = rimR; iw[wn * 4 + 1] = rimDesign; iw[wn * 4 + 2] = spin; iw[wn * 4 + 3] = (v.burnt ? 2 : W.sty[3]) + wPaintCode;
+          iw[wn * 4] = rimR; iw[wn * 4 + 1] = rimDesign; iw[wn * 4 + 2] = spin; iw[wn * 4 + 3] = (v.burnt ? 2 : W.sty[3]) + wPaintCode + blur;
           this._w.makeRotationZ(-(v.spin || 0));
           const sa = v.player ? v.steer : v.steerVis;
           if (steer && sa) this._w.premultiply(this._steer.makeRotationY(-sa));
-          this._w.scale(this._v.set(r, r, tyre)).setPosition(wx, r, wz);
+          this._w.scale(this._v.set(r, r, def.tyreR && !steer ? def.tyreR : tyre)).setPosition(wx, r, wz);
           this.wheels.setMatrixAt(wn++, this._w.premultiply(this._g));
         }
       }
@@ -969,7 +971,7 @@ const WHEELS = {};
 export function wheelPosts(v) { return (WHEELS[v.model] ||= wheelsOf(v.model, v.def)).posts; }
 function wheelsOf(mk, def) {
   const sp = CAR_SPECS[mk], hw = def.track ? def.track / 2 + 0.06 : def.W / 2 - 0.105 + (sp?.flare || 0) * 0.8, a = def.wb / 2, o = def.wx || 0;
-  const sty = def.prof === 'cycle' ? [.91, 4, 0, 0] : mk === 'dirtbike' ? [.77, 4, 0, 0] : mk === 'motorcycle' ? [.72, 1, 0, 1] : sp ? [sp.rim || 0.66, sp.wheel || 0, 0, sp.caliper ? 1 : 0] : [0.62, 2, 0, 0];
+  const sty = def.f1Wheels ? [0.64, F1_DESIGN, 0, 0] : def.prof === 'cycle' ? [.91, 4, 0, 0] : mk === 'dirtbike' ? [.77, 4, 0, 0] : mk === 'motorcycle' ? [.72, 1, 0, 1] : sp ? [sp.rim || 0.66, sp.wheel || 0, 0, sp.caliper ? 1 : 0] : [0.62, 2, 0, 0];
   const posts = def.wheels === 2 ? [a + o, 0, 1, -a + o, 0, 0] : [a + o, hw, 1, a + o, -hw, 1, -a + o, hw, 0, -a + o, -hw, 0];
   return { sty, posts };
 }
