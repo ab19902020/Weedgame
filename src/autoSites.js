@@ -49,32 +49,33 @@ export function kindOf(cls, shop, A, lvT, neighbours) {
   if (cls === 8 && A >= 500 && A <= 7000) return 'warehouse';
   return null;
 }
+export const why = { last: '' };   // (the last reason one wasn't made: for the probes)
 const MIN = { terrace: [4.0, 5.5], semi: [4.6, 5.5], detached: [6, 6], bungalow: [5.5, 5.5], cottage: [4.6, 5], shop: [4.5, 5], office: [10, 8], warehouse: [14, 14] };
 const CAP = { office: [40, 28], warehouse: [70, 60], shop: [22, 22] };
 
 // a site (interiors.js) for building i of a tile, or null. P/s/n: its footprint; meta: tileWorker colMeta (9 a building)
 export function siteFor(tileKey, i, P, s, n, top, base, meta, neighbours = 0) {
   const m = i * 9, code = meta[m] | 0, cls = code & 31, shop = (code & 32) !== 0 || code >= 64, floorH0 = meta[m + 1], wallH = meta[m + 8];
-  if (!(wallH > 2) || n < 3) return null;
+  if (!(wallH > 2) || n < 3) return (why.last = 'wall'), null;
   const A = area(P, s, n), lvT = Math.max(1, Math.min(4, Math.round(wallH / Math.max(2.4, floorH0 || 2.7))));
-  const kind = kindOf(cls, shop, A, lvT, neighbours); if (!kind) return null;
+  const kind = kindOf(cls, shop, A, lvT, neighbours); if (!kind) return (why.last = 'kind' + cls + ':' + Math.round(A)), null;
   // the front door: where the street front's door is painted (houses), else the middle of the front wall
   let dx = meta[m + 2], dz = meta[m + 3], nx = meta[m + 4], nz = meta[m + 5];
   if (!(nx || nz)) {
-    const f = meta[m + 7] | 0; if (f < 0 || f >= n) return null;
-    const x0 = P[(s + f) * 2], z0 = P[(s + f) * 2 + 1], x1 = P[(s + (f + 1) % n) * 2], z1 = P[(s + (f + 1) % n) * 2 + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 2.4) return null;
+    const f = meta[m + 7] | 0; if (f < 0 || f >= n) return (why.last = 'front'), null;
+    const x0 = P[(s + f) * 2], z0 = P[(s + f) * 2 + 1], x1 = P[(s + (f + 1) % n) * 2], z1 = P[(s + (f + 1) % n) * 2 + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 2.4) return (why.last = 'short'), null;
     dx = (x0 + x1) / 2; dz = (z0 + z1) / 2; nx = (z1 - z0) / L; nz = -(x1 - x0) / L;
     if (inRing(P, s, n, dx + nx * 0.4, dz + nz * 0.4)) { nx = -nx; nz = -nz; }
   }
   // the interior's frame (interiors.js): x along the front (ax), y inwards (ay), right-handed
   const ay = [-nx, -nz], ax = [ay[1], -ay[0]];
-  const r = inscribedIn(P, s, n, dx, dz, ax, ay); if (!r) return null;
+  const r = inscribedIn(P, s, n, dx, dz, ax, ay); if (!r) return (why.last = 'rect'), null;
   const inset = kind === 'office' || kind === 'warehouse' ? 0.5 : 0.3;
   let u0 = r.u0 + inset, u1 = r.u1 - inset, v0 = r.v0 + inset, v1 = r.v1 - inset;
   // (its front has to be at the front wall, the door in it: a rectangle found off at the back of an L is no good)
-  if (v0 > 2.2 || u0 > -0.5 || u1 < 0.5) return null;
+  if (v0 > 2.2 || u0 > -0.5 || u1 < 0.5) return (why.last = 'off' + [v0, u0, u1].map(v => v.toFixed(1))), null;
   const cap = CAP[kind]; if (cap) { if (u1 - u0 > cap[0]) { const c = Math.max(u0 + cap[0] / 2, Math.min(u1 - cap[0] / 2, 0)); u0 = c - cap[0] / 2; u1 = c + cap[0] / 2; } v1 = Math.min(v1, v0 + cap[1]); }
-  const W = u1 - u0, D = v1 - v0, [mw, md] = MIN[kind]; if (W < mw || D < md) return null;
+  const W = u1 - u0, D = v1 - v0, [mw, md] = MIN[kind]; if (W < mw || D < md) return (why.last = 'small' + kind + W.toFixed(1) + 'x' + D.toFixed(1)), null;
   const house2 = kind === 'terrace' || kind === 'semi' || kind === 'detached' || kind === 'cottage';
   const lv = kind === 'bungalow' || kind === 'shop' || kind === 'warehouse' ? 1 : kind === 'office' ? Math.min(2, lvT) : 2;
   const floorH = lv === 1 ? Math.max(2.6, Math.min(kind === 'warehouse' ? 10 : 4.2, wallH - 0.3)) : Math.max(2.55, Math.min(3.1, wallH / Math.max(2, lvT)));
@@ -95,6 +96,7 @@ export function siteFor(tileKey, i, P, s, n, top, base, meta, neighbours = 0) {
 }
 
 export class AutoSites {
+  static siteFor = siteFor; static why = why;
   constructor(G, I) {
     this.G = G; this.I = I; this.grid = new Map(); this.live = new Map(); this.byTile = new Map(); this.t = 0; this.queue = [];
     const T = G.tiles; if (!T?.listeners) return;

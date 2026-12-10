@@ -77,3 +77,14 @@ test('a coordinated turn in the light plane: banked, the nose round with it, no 
   assert.ok(Math.abs(heading(st) - h0) > 0.5, 'turned ' + (heading(st) - h0));
   void pitchAngle; void bankAngle; void SPECS;
 });
+
+// (v1.7.19) set down anywhere (bumpy ground) and the collective let go: it sits there, on its skids, every frame, so
+// getting out is getting out (flight.js exit), never a bail-out
+test('a landed helicopter, spooled up with the collective centred, stays on its skids', () => {
+  const bumpy = { ground: x => 50 + Math.sin(x * 0.7) * 0.3, water: () => null, solid: () => false };
+  const st = makeState('heli', 0, 50, 0, 0); st.engine = true;
+  run(st, { throttle: 0 }, 8, bumpy); run(st, { throttle: 1 }, 3, bumpy); run(st, { throttle: 0, pitch: -0.3 }, 3, bumpy); run(st, { throttle: -0.5 }, 30, bumpy);
+  assert.ok(!st.crashed && st.onGround, 'landed ' + st.crashed);
+  let off = 0; run(st, { throttle: 0 }, 10, bumpy, s => { if (!s.onGround) off++; });
+  assert.equal(off, 0, 'frames off the ground');
+});
