@@ -58,7 +58,7 @@ export class HouseBlast {
           G.peds.hurt?.(a, dir, 'shot', lethal ? 1000 : dmg * 0.5, { s: 1.6, push: 3, zone: 'torso', big: true, by: 'player', how: 'explosion' });
           if (a.dead) killed++;
         }
-        if (killed && lived(s)) s.gutted = true;
+        if (lived(s) && (killed || small)) s.gutted = true;   // (a house is gutted whoever's blast got them first: combat's own, or this)
       } else if (lived(s) && small) s.gutted = true;   // (the family you never saw: gone when you go in)
     }
     // and again and again: it comes down
