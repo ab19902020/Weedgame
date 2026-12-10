@@ -53,7 +53,7 @@ export const MODELS = {
   // (v1.7.16) a Formula One car (the owner's Meshy model, baked by tools/vehicles/bake-f1.sh): an open cockpit under a
   // halo, no lamps, no cabin built round you (you look out of its own cockpit); only at Silverstone Circuit's Grand Prix
   // (circuit.js) and the Dev menu
-  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 2, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', keepTex: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 } },
+  f1: { L: 5.2, W: 2.03, H: 1.13, wb: 3.355, wr: 0.341, wx: -0.184, track: 1.828, prof: 'saloon', max: 10, mass: 800, pack: 'f1', like: 'sports', set: 'f1car', hueMask: true, hueDeep: true, noTraffic: true, open: true, driver: { fwd: 0.36, side: 0, eye: 0.97 } },
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
@@ -170,8 +170,12 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, lamps
     const tS = t.max(0).pow(g), pS = P.pow(g), mean = c => c.x.add(c.y).add(c.z).div(3);
     const cT = tS.sub(mean(tS)), cP = pS.sub(mean(pS));
     const satT = length(cT), satP = length(cP), same = cT.dot(cP).div(satT.mul(satP).max(1e-5));   // (grey texels: no hue, no NaN)
-    const w = smoothstep(0.82, 0.94, same).mul(smoothstep(0.2, 0.45, satT.div(satP.max(0.01)))).mul(def?.hueMask ? body.add(paintPart) : body);
-    paint = mix(t, finalPaint.mul(lum(t).div(lum(P).max(0.004)).clamp(0.35, 1.8)), w);
+    // (hueDeep, v1.7.17: the F1 car, whose dark bodywork is the same hue as its bright livery stripes: the dark panels
+    // take the paint too, as a deeper shade, the brightness ratio eased by a square root so they keep their shading)
+    const deep = !!def?.hueDeep, sat = deep ? smoothstep(0.06, 0.16, satT.div(satP.max(0.01))) : smoothstep(0.2, 0.45, satT.div(satP.max(0.01)));
+    const w = smoothstep(deep ? 0.75 : 0.82, deep ? 0.9 : 0.94, same).mul(sat).mul(def?.hueMask ? body.add(paintPart) : body);
+    const ratio = lum(t).div(lum(P).max(0.004));
+    paint = mix(t, finalPaint.mul(deep ? ratio.sqrt().clamp(0.18, 1.5) : ratio.clamp(0.35, 1.8)), w);
     paintMask = w;
   } else {
     // Models without part=3 paint tags (gclass, renegade) or neutral-texture pack cars (offroad, suv2, wagon):

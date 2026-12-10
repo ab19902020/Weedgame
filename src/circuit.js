@@ -212,7 +212,7 @@ export class Circuit {
       mine.player = false; mine.parked = true; mine.owner = mine.owner || me.short; mine.lights = false; mine.brake = false;
       me.vehicle = null; G.save?.markVehicle?.(mine);
     }
-    const car = G.traffic.add({ id: 'f1-me-' + Date.now(), kind: 'parked', model: 'f1', paint: 0x0b6f78, x: slot[0], y: this.y(slot[0], slot[1]), z: slot[1], heading: slot[2], parked: true, free: true, persistent: true });
+    const car = G.traffic.add({ id: 'f1-me-' + Date.now(), kind: 'parked', model: 'f1', paint: 0x28bbc4, x: slot[0], y: this.y(slot[0], slot[1]), z: slot[1], heading: slot[2], parked: true, free: true, persistent: true });
     car.parked = false; car.player = true; car.free = true; car.hidden = false; car.fuel = 1; car.noSave = true;
     me.vehicle = car.id; G.carDyn.ph(car);
     this.session = { car, mine };

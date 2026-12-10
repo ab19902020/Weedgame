@@ -1,5 +1,5 @@
 {
- "source": "The project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb), in its own livery",
+ "source": "The project owner's Meshy F1 car (source-assets/supplied/meshy/f1_car.glb); its cyan livery takes each car's own paint",
  "vertices": 38289,
  "indices": 120000,
  "layout": {
@@ -36,9 +36,9 @@
    "wx": -0.184,
    "track": 1.828,
    "paint": [
-    0.5,
-    0.5,
-    0.5
+    0.157,
+    0.733,
+    0.769
    ],
    "full": true,
    "tex": "f1car_f1.jpg",

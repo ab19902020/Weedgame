@@ -43,6 +43,8 @@ const fmt = s => { if (!isFinite(s)) return '--:--.-'; const m = Math.floor(s / 
 const perfOf = (model, tune) => { const P = params(model, tune && typeof tune === 'object' ? tune : null); return { v: P.vmax, pw: P.kw / Math.max(0.5, P.m / 1000), mu: P.mu }; };
 export function perfGap(a, b) { return Math.abs(Math.log(a.v / b.v)) * 1.1 + Math.abs(Math.log(a.pw / b.pw)) * 0.7 + Math.abs(Math.log(a.mu / b.mu)) * 0.9; }
 const behind = (a, me) => Math.log(a.v / me.v) * 1.1 + Math.log(a.pw / me.pw) * 0.7 + Math.log(a.mu / me.mu) * 0.9;   // < 0: slower than you
+// (v1.7.17) the Grand Prix grid: every F1 car in its own team colours, none the same and none your cyan
+export const F1_PAINTS = [0xd40019, 0xff7a00, 0xc3c9cf, 0x13246b, 0x00584c, 0xf28cc0, 0xf2c200, 0xf4f4f2];
 export function raceable(k) { const d = MODELS[k]; return !!d && d.wheels !== 2 && !d.retired && !d.work && !d.noTraffic && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|kart|dirtbike/.test(k + (d.prof || '')) && !!(HANDLING[k] || HANDLING[d.like]); }
 export function matchTune(model, me) {
   let best = null, bg = 1e9;
@@ -964,7 +966,7 @@ export class Racing {
         racers.push({ v: car, player: true, name: me.short || 'You', model: car.model, i: slot[3], lap: 0, cp: 0, done: null });
         continue;
       }
-      const mTune = pickTune.pop(), model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: K ? V.Y[slot[3]] : G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
+      const mTune = pickTune.pop(), model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: GP ? F1_PAINTS[k % F1_PAINTS.length] : PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: K ? V.Y[slot[3]] : G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
       v.driven = true; v.parked = false; v.racer = true; v.lights = !K;
       if(MX){v.skin=['mx_green','mx_redwhite','mx_scrambler','mx_yellow','mx_orange'][k%5];v.fuel=1;v.lights=false;}
       if (K) { v.livery = 1 + k; v.fuel = 1; if (car.tune === 'kartOut') v.tune = 'kartOut'; }   // (each kart its own colours)
