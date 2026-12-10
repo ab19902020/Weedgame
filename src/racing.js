@@ -1088,12 +1088,12 @@ export class Racing {
         if (inTow && !r.tow) G.haptics?.rumble?.(0.1, 0.25, 90);
         r.tow = inTow; r.towT = inTow ? (r.towT || 0) + dt : 0;
       }
-      r.nitro = R.kart || V.mx ? 0 : Math.min(1, (r.nitro ?? 0.35) + dt * ((r.player ? 0.018 : 0.025) + v.draft * 0.12));
-      // (v1.7.19) the Grand Prix's active aero: in a straight-mode zone (circuitTrack.js) at speed, the wings open (less drag)
-      if (V.gp) { const T = V.gp.track, low = !!T && sp > 30 && r.done == null && T.aeroAt(V.gp.START + r.i); if (low !== !!v.lowDrag) { v.lowDrag = low; if (r.player && low) G.haptics?.rumble?.(0.08, 0.2, 60); } }
+      // (v1.7.19) no nitro in an F1 car: DRS and the ERS instead (gpSystems)
+      r.nitro = R.kart || V.mx || V.gp ? 0 : Math.min(1, (r.nitro ?? 0.35) + dt * ((r.player ? 0.018 : 0.025) + v.draft * 0.12));
+      if (V.gp) this.gpSystems(R, r, dt, sp);
       if (r.boostT > 0) { r.boostT -= dt; v.boost = Math.min(1, (v.boost || 0) + dt * 4); } else v.boost = Math.max(0, (v.boost || 0) - dt * 3);
     }
-    if (G.input.consume('nitro') && !R.kart && !V.mx) this.nitro(R.me);
+    if (G.input.consume('nitro') && !R.kart && !V.mx) { if (V.gp) { if (R.me.drsAvail && !R.me.drsOpen) { R.me.drsOpen = true; G.haptics?.rumble?.(0.12, 0.3, 70); G.audio?.packUi?.('shift2', 0.3); } } else this.nitro(R.me); }
     const aiSteps = dt > 0.025 ? 2 : 1, aiDt = dt / aiSteps;
     const rk = R.ranked || R.racers, meP = this.prog(R.me);
     for (const r of R.racers) {
@@ -1192,6 +1192,37 @@ export class Racing {
     R.awayT = !p2p && me.off > (R.kart ? 60 : 250) ? (R.awayT || 0) + dt : 0;
     if (R.awayT > 12) this.end('abandoned');
   }
+  // (v1.7.19) an F1 car's systems, as the real thing's (no nitro):
+  //  * DRS: at each zone's detection line (circuitTrack.js) a car within a second of the car ahead (the timing loops'
+  //    interval) is cleared to use it in that zone; from the second lap. In the zone it opens the rear wing's flap (a
+  //    rival does it itself; you press DRS), about a fifth less drag, and the flap shuts on the brakes or at the zone's end
+  //  * ERS: a battery that the brakes and lifting charge, spent automatically flat out on the straights for about an
+  //    eighth more power (racing tick: v.ers; carPhysics) until it's empty
+  gpSystems(R, r, dt, sp) {
+    const C = R.V.gp, T = C.track, v = r.v; if (!T) return;
+    const n = C.n, ci = (C.START + r.i) % n, prev = r._ci ?? ci; r._ci = ci;
+    const moved = (ci - prev + n) % n;
+    if (moved > 0 && moved < n / 2 && R.state === 'racing') for (const z of T.drs) {
+      const d = (z.det - prev + n) % n; if (d === 0 || d > moved) continue;
+      // the detection line: within a second of the car ahead, and not on the first lap
+      const rk = R.ranked || R.racers, pos = rk.indexOf(r), ahead = pos > 0 ? rk[pos - 1] : null, gap = ahead ? this.gpGap(r, ahead) : null;
+      (r.drsOk ||= {})[z.id] = r.lap >= 1 && r.done == null && gap != null && gap <= 1.0;
+      if (r.player && r.drsOk[z.id]) this.G.hud?.toast?.('DRS available', 1.2);
+    }
+    const zone = T.drsAt(ci), brk = (v.ph?.brk || 0) > 0.1;
+    r.drsAvail = zone >= 0 && !!r.drsOk?.[zone] && sp > 25 && r.done == null;
+    if (!r.drsAvail || brk) { if (r.drsOpen && r.player) this.G.haptics?.rumble?.(0.06, 0.15, 40); r.drsOpen = false; if (zone < 0 && r.drsOk) for (const k in r.drsOk) if (+k !== zone && r.drsOk[k] && (T.drs[k].s1 - ci + n) % n > n / 2) r.drsOk[k] = false; }
+    else if (!r.player && sp > 30) r.drsOpen = true;
+    v.lowDrag = !!r.drsOpen;
+    // the battery: charged under braking and off the throttle at speed, deployed flat out
+    const thr = v.ph?.thr ?? 0;
+    if (r.ers == null) r.ers = 1;
+    if (R.state !== 'racing' || r.done != null) v.ers = 0;
+    else if ((brk || thr < 0.15) && sp > 12) { r.ers = Math.min(1, r.ers + dt * (brk ? 0.16 : 0.05)); v.ers = 0; }
+    else if (thr > 0.85 && sp > 22 && r.ers > 0.01) { r.ers = Math.max(0, r.ers - dt * 0.045); v.ers = 1; }
+    else v.ers = 0;
+    r.ersOn = v.ers > 0;
+  }
   // (v1.7.19) the Grand Prix's timing, as the real thing's: 60 timing loops a lap, each car's time over each one kept, so
   // the gaps are real time (the interval to the car ahead at the last loop you both crossed), three sectors a lap
   // (purple: the fastest of anyone; green: your own best; yellow: slower), lap times, the fastest lap of the race,
@@ -1238,11 +1269,11 @@ export class Racing {
     if (V.type === 'p2p') { this.G.hud.nav?.set?.({ x: V.dest.x, z: V.dest.z, name: `Finish · ${V.destName}` }); this.G.hud.nav?.update?.(this.G.brothers.me); return; }
     // (karting: no sat-nav to a checkpoint: it routes by the streets outside, and a pin means nothing on a track that
     // passes over itself; the driving line and the barriers show the way)
-    if (V.kart || V.mx) { if (this.G.hud.nav?.pin) this.G.hud.nav.set?.(null); return; }
+    if (V.kart || V.mx || V.gp) { if (this.G.hud.nav?.pin) this.G.hud.nav.set?.(null); return; }   // ((v1.7.19) nor at the Grand Prix)
     this.G.hud.nav?.set?.({ x: V.X[i], z: V.Z[i], name: R.me.cp === V.checkpoints.length - 1 && R.me.lap === V.laps - 1 ? 'Finish' : `Checkpoint ${R.me.cp + 1}` });
   }
   nitro(r) {
-    if (this.race?.V?.mx || !r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
+    if (this.race?.V?.mx || this.race?.V?.gp || !r || r.boostT > 0 || (r.nitro || 0) < 0.15 || this.race?.state !== 'racing') return;
     r.boostT = r.boostT0 = 0.6 + r.nitro * 3.6; r.nitro = 0;
     this.G.audio?.nitro?.(r.v, r.boostT, r.player);
     if (r.player) { this.G.haptics?.rumble?.(0.9, 0.6, 420); this.hud?.kick?.(this.hud.q?.(".rcNitro"), "fire"); }
@@ -1294,7 +1325,7 @@ export class Racing {
   }
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
-    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; r.v.lowDrag = false; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.retire(r.v); }   // (v1.2.9: once out of sight, not there at the line)
+    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; r.v.lowDrag = false; r.v.ers = 0; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.retire(r.v); }   // (v1.2.9: once out of sight, not there at the line)
     this.fx.hide(); this.dress.clear(); this.crowd = null;
     this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);
@@ -1369,7 +1400,8 @@ class RaceHud {
       <div class="gpTime" hidden><div class="gpNow"><b class="gpCur"></b><em class="gpDelta"></em></div>
         <div class="gpSecs"><i><s>S1</s><u></u></i><i><s>S2</s><u></u></i><i><s>S3</s><u></u></i></div>
         <div class="gpLaps"><span>LAST <b class="gpLast">–</b></span><span>BEST <b class="gpBest">–</b></span></div></div>
-      <div class="gpAero" hidden><i></i>STRAIGHT MODE</div>
+      <div class="gpAero" hidden><b>DRS</b><span>OPEN</span></div>
+      <div class="gpErs" hidden><em>ERS</em><i><i></i></i><span></span></div>
       <div class="gpFl" hidden><em>FASTEST LAP</em><i></i><span></span><b></b></div>`;
     document.body.append(el);
     el.querySelector('.rcQuit').onclick = () => this.R.end('abandoned');
@@ -1468,12 +1500,12 @@ class RaceHud {
     const nb = q('.rcNitro');
     if (me.boostT > 0 && !this._burn) this.kick(nb, 'fire');
     this._burn = me.boostT > 0;
-    this.css(nb, '--n', ((me.boostT > 0 ? me.boostT / (me.boostT0 || 1) : me.nitro ?? 0) * 100).toFixed(0) + '%');   // (burning: what's left in the bottle)
+    this.css(nb, '--n', (V.gp ? (me.drsAvail || me.drsOpen ? 100 : 0) : (me.boostT > 0 ? me.boostT / (me.boostT0 || 1) : me.nitro ?? 0) * 100).toFixed(0) + '%');   // ((v1.7.19) the Grand Prix: the DRS button, lit when it may open)   // (burning: what's left in the bottle)
     const gp = !!V.gp;
-    if (el.classList.contains('gp') !== gp) { el.classList.toggle('gp', gp); this.txt('.rcNitro span', gp ? 'OVERTAKE' : 'NITRO'); }
+    if (el.classList.contains('gp') !== gp) { el.classList.toggle('gp', gp); this.txt('.rcNitro span', gp ? 'DRS' : 'NITRO'); }
     if (gp) { if (!q('.rcMark').hidden) q('.rcMark').hidden = true; if (!q('.rcTower').hidden) q('.rcTower').hidden = true; this.gp(R); }
     else { this.marker(R); this.standings(R); }
-    const ready = (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = me.boostT > 0;
+    const ready = V.gp ? !!me.drsAvail && !me.drsOpen : (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = V.gp ? !!me.drsOpen : me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
     if (nb.hidden !== (R.state !== 'racing' || !!V.mx)) nb.hidden = R.state !== 'racing' || !!V.mx;
@@ -1504,11 +1536,15 @@ class RaceHud {
   }
   // (v1.7.19) the Grand Prix's screen, as a broadcast's: the timing tower (place, team colour, three-letter code, the
   // interval to the car ahead in real time, the tyre), your lap time and live delta, the three sectors in colour, your
-  // last and best laps, STRAIGHT MODE while the wings are open, and FASTEST LAP when someone sets one
+  // last and best laps, the DRS light (available / open), the ERS battery, and FASTEST LAP when someone sets one
   gp(R) {
     const q = this.q, me = R.me, V = R.V, show = (R.state === 'racing' || R.state === 'countdown') && this.R.G.hud.el('map').hidden;
     this.hide('.gpTower', !show); this.hide('.gpTime', !(show && R.state === 'racing'));
-    this.hide('.gpAero', !(show && R.state === 'racing' && me.v.lowDrag));
+    const drs = show && R.state === 'racing' && (me.drsAvail || me.drsOpen), ae = q('.gpAero');
+    this.hide('.gpAero', !drs);
+    if (drs) { const c = me.drsOpen ? 'open' : 'avail'; if (ae.dataset.s !== c) { ae.dataset.s = c; ae.className = 'gpAero ' + c; this.txt('.gpAero span', me.drsOpen ? 'OPEN' : 'AVAILABLE'); } }
+    this.hide('.gpErs', !(show && R.state === 'racing'));
+    if (me.ers != null) { this.css(q('.gpErs > i > i'), 'width', (me.ers * 100).toFixed(0) + '%'); this.txt('.gpErs span', me.ersOn ? 'DEPLOY' : (me.v.ph?.brk || 0) > 0.1 || (me.v.ph?.thr ?? 1) < 0.15 ? 'HARVEST' : ''); const ec = q('.gpErs'), on = !!me.ersOn; if (ec.classList.contains('on') !== on) ec.classList.toggle('on', on); }
     if (!show) return;
     this.txt('.gpLap', `${Math.min(V.laps, me.lap + 1)}/${V.laps}`);
     // your lap: the time since you last crossed the line, the delta

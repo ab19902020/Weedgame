@@ -94,12 +94,18 @@ export class Trackside {
       const sd = this.k[i] > 0 ? -1 : 1;
       for (const d of [150, 100, 50]) this.boards.set(at(i - Math.round(d / step0)), [d, sd]);
     }
-    // (v1.7.19) active aero, as the 2026 cars have it: on the long straights (300 m and more with no real bend) the wings
-    // open to their low-drag setting from 60 m in until 40 m before the end (racing.js: lowDrag; carPhysics: less drag)
-    this.aero = new Uint8Array(n); this.aeroStart = new Set();
+    // (v1.7.19) DRS, as the real thing: on the long straights (300 m and more with no real bend) a DRS zone from 60 m in
+    // until 40 m before the end, and its detection line 80 m before it starts. A car within a second of the one ahead at
+    // the detection line may open its rear wing's flap in the zone (racing.js gpSystems; carPhysics: less drag)
+    this.aero = new Int8Array(n).fill(-1); this.drs = []; this.drsStart = new Set(); this.drsDet = new Set();
     { const flat = i => Math.abs(this.k[at(i)]) < 0.0024; let i0 = 0; while (i0 < n && flat(i0)) i0++;
       for (let c = 0; c < n;) { const s0 = at(i0 + c); if (!flat(s0)) { c++; continue; } let L = 0; while (L < n && flat(s0 + L)) L++;
-        if (L * step0 >= 300) { const a0 = Math.round(60 / step0), a1 = L - Math.round(40 / step0); for (let j = a0; j < a1; j++) this.aero[at(s0 + j)] = 1; this.aeroStart.add(at(s0 + a0)); }
+        if (L * step0 >= 300) {
+          const a0 = Math.round(60 / step0), a1 = L - Math.round(40 / step0), id = this.drs.length;
+          for (let j = a0; j < a1; j++) this.aero[at(s0 + j)] = id;
+          const z = { id, s0: at(s0 + a0), s1: at(s0 + a1), det: at(s0 + a0 - Math.round(80 / step0)) };
+          this.drs.push(z); this.drsStart.add(z.s0); this.drsDet.add(z.det);
+        }
         c += L; } }
     this.mats = this._materials();
     this.group = new THREE.Group(); this.group.name = 'circuit-trackside'; this.G.scene.add(this.group);
@@ -152,14 +158,16 @@ export class Trackside {
     });
     const crowd = std({ map: crowdTex, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide, transparent: false });
     // the brake boards (150 / 100 / 50, black on white with a red border) and the straight-mode board
-    const boardTex = canvasTex(1024, 256, (g, w, h) => {
-      const cw = w / 4;
+    const boardTex = canvasTex(1280, 256, (g, w, h) => {
+      const cw = w / 5;
       ['150', '100', '50'].forEach((t, k) => { g.fillStyle = '#c81e1e'; g.fillRect(k * cw, 0, cw, h); g.fillStyle = '#ffffff'; g.fillRect(k * cw + 14, 14, cw - 28, h - 28); g.fillStyle = '#111'; g.font = 'bold 150px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, k * cw + cw / 2, h / 2 + 8, cw - 40); });
-      g.fillStyle = '#0a7a3c'; g.fillRect(3 * cw, 0, cw, h); g.fillStyle = '#ffffff'; g.font = 'bold 60px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.fillText('STRAIGHT', 3 * cw + cw / 2, h / 2 - 34, cw - 20); g.fillText('MODE', 3 * cw + cw / 2, h / 2 + 40, cw - 20);
+      g.fillStyle = '#111317'; g.fillRect(3 * cw, 0, cw, h); g.fillStyle = '#ffffff'; g.font = 'bold 130px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('DRS', 3 * cw + cw / 2, h / 2 + 6, cw - 30);
+      g.fillStyle = '#111317'; g.fillRect(4 * cw, 0, cw, h); g.fillStyle = '#ffffff'; g.font = 'bold 96px Inter, Arial, sans-serif'; g.fillText('DRS', 4 * cw + cw / 2, h / 2 - 40, cw - 30); g.font = 'bold 44px Inter, Arial, sans-serif'; g.fillText('DETECTION', 4 * cw + cw / 2, h / 2 + 56, cw - 24);
     }, false);
     const board = std({ map: boardTex, roughness: 0.55, side: THREE.DoubleSide });
+    const detLine = std({ color: 0xf2f2ee, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
     const aeroLine = std({ color: 0x18c05a, roughness: 0.7, emissive: 0x0a5a2a, emissiveIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
-    return { gravel, runoff, astro, rail, post, tyre, fence, ads, hut, roof, flag, concrete, seat, seat2, white, crowd, board, aeroLine };
+    return { gravel, runoff, astro, rail, post, tyre, fence, ads, hut, roof, flag, concrete, seat, seat2, white, crowd, board, aeroLine, detLine };
   }
   // the surface at lap point i, off metres across (the tarmac's profile; across the verge, down to the field's edge)
   sy(i, off) {
@@ -224,15 +232,17 @@ export class Trackside {
         const [d, sd] = bb, si = sd > 0 ? 1 : 0, o = Math.min(HALF + 5, this.bo[si][q] - 1.2) * sd, [bx, bz] = this.pt(i, o), gy = this.sy(i, o), [dx, dz] = [R.N[q][1], -R.N[q][0]];
         const k = d === 150 ? 0 : d === 100 ? 1 : 2, nx = R.N[q][0], nz = R.N[q][1], hw = 0.75, y0 = gy + 0.7, y1 = y0 + 1.5;
         const L0 = [bx - nx * hw, y0, bz - nz * hw], R0 = [bx + nx * hw, y0, bz + nz * hw], R1 = [bx + nx * hw, y1, bz + nz * hw], L1 = [bx - nx * hw, y1, bz - nz * hw];
-        acc('board').quad(L0.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), R0.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), R1.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), L1.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), [k / 4, 0], [(k + 1) / 4, 0], [(k + 1) / 4, 1], [k / 4, 1]);
+        acc('board').quad(L0.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), R0.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), R1.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), L1.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), [k / 5, 0], [(k + 1) / 5, 0], [(k + 1) / 5, 1], [k / 5, 1]);
         acc('post').box(bx, gy, bz, 0.1, 0.75, 0.1, 0);
       }
-      // (v1.7.19) where the straight mode opens: a green line across the tarmac and a board each side
-      if (this.aeroStart.has(q)) {
-        strip('aeroLine', i, [-HALF + 0.2, HALF - 0.2], 0.035);
+      // (v1.7.19) the DRS detection line (white) and the activation line (green), each with a board each side
+      const det = this.drsDet.has(q);
+      if (det || this.drsStart.has(q)) {
+        strip(det ? 'detLine' : 'aeroLine', i, [-HALF + 0.2, HALF - 0.2], 0.035);
+        const u0 = det ? 0.8 : 0.6, u1 = u0 + 0.2;
         for (const sd of [-1, 1]) {
           const o = (HALF + 3) * sd, [bx, bz] = this.pt(i, o), gy = this.sy(i, o), nx = R.N[q][0], nz = R.N[q][1], hw = 1.1, y0 = gy + 1.0, y1 = y0 + 1.1;
-          acc('board').quad([bx - nx * hw, y0, bz - nz * hw], [bx + nx * hw, y0, bz + nz * hw], [bx + nx * hw, y1, bz + nz * hw], [bx - nx * hw, y1, bz - nz * hw], [0.75, 0], [1, 0], [1, 1], [0.75, 1]);
+          acc('board').quad([bx - nx * hw, y0, bz - nz * hw], [bx + nx * hw, y0, bz + nz * hw], [bx + nx * hw, y1, bz + nz * hw], [bx - nx * hw, y1, bz - nz * hw], [u0, 0], [u1, 0], [u1, 1], [u0, 1]);
           acc('post').box(bx, gy, bz, 0.1, 1.0, 0.1, 0);
         }
       }
@@ -250,7 +260,7 @@ export class Trackside {
         }
       }
     }
-    for (const k in A) { const m = A[k].mesh(this.mats[k], !/gravel|runoff|astro|aeroLine/.test(k)); if (m) this.group.add(m); }
+    for (const k in A) { const m = A[k].mesh(this.mats[k], !/gravel|runoff|astro|aeroLine|detLine/.test(k)); if (m) this.group.add(m); }
   }
   // ---------------------------------------------------------------- a grandstand on the outside of a corner, behind the fence
   stand(s) {
@@ -283,7 +293,7 @@ export class Trackside {
     const h = 1.15, u0 = k * 0.37, u1 = u0 + len / 8;
     a.quad([x - tx * len / 2, y, z - tz * len / 2], [x + tx * len / 2, y, z + tz * len / 2], [x + tx * len / 2, y + h, z + tz * len / 2], [x - tx * len / 2, y + h, z - tz * len / 2], [u0, 0], [u1, 0], [u1, 1], [u0, 1]);
   }
-  aeroAt(i) { return this.aero[this.R.at(i)] === 1; }
+  drsAt(i) { return this.aero[this.R.at(i)]; }   // (the DRS zone's id here, -1 outside one)
   // the barrier segments near (x, z) (carPhysics gather, via Circuit.gather)
   near(x, z, out) {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);

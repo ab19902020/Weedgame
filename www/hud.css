@@ -1491,3 +1491,16 @@ body.padMode #nosBtn span::after { content: ' ○'; }
 @keyframes gpFlIn { 0% { opacity: 0; translate: 0 -10px; } 8%, 88% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -6px; } }
 #race.gp .rcNitro span { letter-spacing: .04em; }
 #race .rsPts { display: block; font: 700 10px/1.2 var(--f); opacity: .75; letter-spacing: .06em; } #race .rsFl { font-style: normal; color: #c77dff; }
+/* (v1.7.19) DRS and the ERS: the DRS light (amber available, green open) over the speedo, the battery under the sectors */
+#race .gpAero { gap: 8px; border-color: #ffb21f; color: #ffe2a0; text-shadow: none; }
+#race .gpAero b { font: 900 13px/1 var(--f); letter-spacing: .1em; padding: 2px 6px; border-radius: 3px; background: #ffb21f; color: #111; }
+#race .gpAero span { font: 800 10px/1 var(--f); letter-spacing: .16em; }
+#race .gpAero.open { border-color: #19c35a; color: #8af0b0; } #race .gpAero.open b { background: #19c35a; color: #04140a; }
+#race .gpErs { position: absolute; right: max(12px, env(safe-area-inset-right)); top: calc(222px + env(safe-area-inset-top)); width: 196px; display: grid; grid-template-columns: 30px 1fr 52px; align-items: center; gap: 6px;
+  padding: 5px 9px; background: rgba(10,12,18,.86); border-radius: 6px; box-shadow: 0 6px 16px rgba(0,0,0,.45); pointer-events: none; }
+#race .gpErs em { font: 900 10px/1 var(--f); font-style: normal; letter-spacing: .12em; color: #ffd21f; }
+#race .gpErs > i { height: 7px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+#race .gpErs > i > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffb21f, #ffe066); transition: width .2s linear; }
+#race .gpErs.on > i > i { background: linear-gradient(90deg, #ffd21f, #fff4b0); box-shadow: 0 0 8px #ffd21f; }
+#race .gpErs span { font: 800 8px/1 var(--f); letter-spacing: .12em; text-align: right; color: rgba(255,255,255,.7); }
+#race.gp .rcNitro.burn { filter: hue-rotate(-60deg) saturate(1.4); }

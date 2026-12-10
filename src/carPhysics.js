@@ -483,7 +483,7 @@ export class CarDynamics {
       if (thr > 0 && ph.shiftT <= 0 && rpm < P.redline) {
         const lim = 1 - Math.max(0, dmg[0] - 0.55) * 1.2;    // a smashed front end loses power
         // (nitro in a race, racing.js: half as much power again while it burns; a race rival's tier engine: v.aiPow, raceFeel.js aiPower)
-        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (v.aiPow || 1) * (1 + 0.5 * (v.boost || 0) + 0.16 * (v.sling || 0) * Math.min(1, (v.slingT || 0) / 0.6));   // (v1.6.1 the tow's slingshot: racing.js)
+        drive = thr * P.P * 0.88 * pcurve(Math.max(eng, 1000) / P.redline) / Math.max(u, 2.2) * Math.max(0.25, lim) * (v.aiPow || 1) * (1 + 0.5 * (v.boost || 0) + 0.12 * (v.ers || 0) + 0.16 * (v.sling || 0) * Math.min(1, (v.slingT || 0) / 0.6));   // (v1.6.1 the tow's slingshot: racing.js)
       }
       if (thr <= 0.05 && u > 1) drive = -P.m * G0 * 0.035 * Math.min(1, ph.rpm / 3000);  // engine braking
     } else {
@@ -566,7 +566,7 @@ export class CarDynamics {
     const Fy = FxF * sd + FyF * cd + FyR;
     let Mz = P.a * (FxF * sd + FyF * cd) - P.b * FyR;
     // (tucked in behind another car at speed, racing.js `draft`: up to 30% less drag in its slipstream)
-    Fx -= P.kd * (v.lowDrag ? 0.8 : 1) * u * Math.abs(u) * (1 + (dmg[0] + dmg[1]) * 0.3) * (1 - 0.3 * (v.draft || 0)) + (Math.abs(u) > 0.05 ? sgnU * ph.crr * mg : 0);
+    Fx -= P.kd * (v.lowDrag ? 0.78 : 1) * u * Math.abs(u) * (1 + (dmg[0] + dmg[1]) * 0.3) * (1 - 0.3 * (v.draft || 0)) + (Math.abs(u) > 0.05 ? sgnU * ph.crr * mg : 0);
     // Measured Berkshire slopes influence the car gently; keep the existing easy handling.
     if(Math.abs(u)>0.5 || Math.abs(thr)>0.05)Fx -= mg * Math.max(-0.20,Math.min(0.20,ph.groundGrade || 0)) * 0.55;
     // stability control: the yaw rate the steering asks for (a steady turn of a car that understeers a little),
