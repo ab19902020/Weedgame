@@ -1,4 +1,4 @@
-# Netlify: the game is the static site in www/ (index.html at its root). The bundle (www/app.js, worker.js,
+# Netlify: the game is the static site in www/ (index.html at its root). The bundle (www/app.js, worker.js, rapier.js,
 # kiln-crown.js) is rebuilt from src/ on each deploy, so it always matches the code; nothing else is generated.
 [build]
   publish = "www"

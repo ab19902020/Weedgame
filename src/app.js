@@ -91,6 +91,7 @@ import { Yachts } from './yachts.js';
 import { CraftPaint } from './craftPaint.js';
 import { Wreckage } from './wreckage.js';
 import { HouseBlast } from './houseBlast.js';
+import { Physics } from './physics.js';
 import { Parachute } from './parachute.js';
 import { Airfield } from './airfield.js'; import { Flight } from './flight.js'; import { FlightHud } from './flightHud.js';   // (v1.5.4) the aircraft you fly
 import { DistantBoats } from './distantBoats.js';   // (v1.4.9) ships and yachts out at sea
@@ -222,6 +223,8 @@ G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brake
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.buildingDamage = new BuildingDamage(G); G.wreckage = new Wreckage(G);   // (v1.5.5) aircraft crashing on buildings (wreckage.js)
 G.houseBlast = new HouseBlast(G);   // (v1.7.21) rockets into houses: the people in them, the house flattened (houseBlast.js)
+// (v1.7.21) Rapier for the solid debris (physics.js): fetched a few seconds in, its own file (www/rapier.js)
+G.physics = new Physics(G); G.breakables.debris.phys = G.physics; setTimeout(() => G.physics.load(), 4000);
    // (v1.2) cars through walls: the hole, the room behind, the door thrown
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);

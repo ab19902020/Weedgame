@@ -59,6 +59,8 @@ export class Debris {
     // gone half a metre sideways (a big explosion had a thousand and more ground lookups a frame)
     this.GY = new Float32Array(MAX); this.GX = new Float32Array(MAX).fill(1e9); this.GZ = new Float32Array(MAX);
     this.i = 0; this.n = 0;
+    // (v1.7.21) the solid pieces Rapier moves (physics.js): rb[i] set, the rotation a quaternion in Q
+    this.Q = new Float32Array(MAX * 4); this.rb = new Uint8Array(MAX); this.phys = null;
     this.sp = new Float32Array(MAXS * 3); this.sv = new Float32Array(MAXS * 3); this.sa = new Float32Array(MAXS).fill(9); this.sl = new Float32Array(MAXS);
     this.si = 0;
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(); this._c = new THREE.Color();
@@ -71,6 +73,7 @@ export class Debris {
     const K = KINDS[kind];
     for (let j = 0; j < n; j++) {
       const i = this.i; this.i = (this.i + 1) % MAX; this.n = Math.min(MAX, this.n + 1);
+      if (this.rb[i]) { this.phys?.release(i); this.rb[i] = 0; }
       const sz = 0.6 + Math.random() * 0.8;
       // (v1.7.4: written in place: an array a value made thousands of throwaway arrays in a big explosion)
       const o = i * 3, P = this.P, V = this.V, R = this.R, W = this.W, S = this.S;
@@ -80,6 +83,7 @@ export class Debris {
       W[o] = (Math.random() - 0.5) * 24; W[o + 1] = (Math.random() - 0.5) * 24; W[o + 2] = (Math.random() - 0.5) * 24;
       S[o] = K.s[0] * sz; S[o + 1] = K.s[1] * (0.8 + Math.random() * 0.4); S[o + 2] = K.s[2] * sz;
       this.A[i] = 0; this.L[i] = K.life * (0.7 + Math.random() * 0.6); this.rest[i] = 0; this.k[i] = K; this.GX[i] = 1e9;
+      if (this.phys?.solid(kind) && this.phys.add(i, kind, P[o], P[o + 1], P[o + 2], V[o], V[o + 1], V[o + 2], R[o], R[o + 1], R[o + 2], W[o], W[o + 1], W[o + 2], S[o], S[o + 1], S[o + 2], K.bounce, K.drag)) this.rb[i] = 1;
       const c = col || K.col, t = 1 - K.v / 2 + Math.random() * K.v;
       this.mesh.setColorAt(i, this._c.setRGB(c[0] * t, c[1] * t, c[2] * t));
     }
@@ -96,13 +100,24 @@ export class Debris {
   update(dt) {
     if (dt <= 0) return;
     const P = this.P, V = this.V, R = this.R, W = this.W, S = this.S, m = this._m;
+    this.phys?.step(dt, this);   // (v1.7.21: the solid pieces: Rapier)
     let moved = false;
     for (let i = 0; i < this.n; i++) {
       if (this.A[i] < 0) continue;
       const K = this.k[i];
       this.A[i] += dt;
       const fade = Math.min(1, (this.L[i] - this.A[i]) / 1.5);
-      if (fade <= 0) { this.A[i] = -1; this.mesh.setMatrixAt(i, this._z); moved = true; continue; }
+      if (fade <= 0) { this.A[i] = -1; if (this.rb[i]) { this.phys?.release(i); this.rb[i] = 0; } this.mesh.setMatrixAt(i, this._z); moved = true; continue; }
+      if (this.rb[i]) {
+        // (Rapier's: where it is and how it lies, as physics.js left them)
+        if (this.rest[i] && fade >= 1 && this._rbDone?.[i]) continue;
+        const o = i * 3, q = i * 4;
+        this._q.set(this.Q[q], this.Q[q + 1], this.Q[q + 2], this.Q[q + 3]);
+        m.compose(this._p.set(P[o], P[o + 1], P[o + 2]), this._q, this._s.set(S[o] * fade, S[o + 1] * fade, S[o + 2] * fade));
+        this.mesh.setMatrixAt(i, m); moved = true;
+        (this._rbDone ||= new Uint8Array(MAX))[i] = this.rest[i];
+        continue;
+      }
       if (!this.rest[i]) {
         const o = i * 3, d = Math.exp(-K.drag * dt);
         V[o] *= d; V[o + 2] *= d; V[o + 1] = V[o + 1] * d - 9.81 * dt;

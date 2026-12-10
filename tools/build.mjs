@@ -12,6 +12,8 @@ const ctxs = [
   await esbuild.context({ ...common, entryPoints: ['src/app.js'], outfile: 'www/app.js', format: 'esm' }),
   await esbuild.context({ ...common, entryPoints: ['src/casinoFloor.js'], outfile: 'www/kiln-crown.js', format: 'esm' }),
   await esbuild.context({ ...common, entryPoints: ['src/tileWorker.js'], outfile: 'www/worker.js', format: 'iife' }),
+  // (v1.7.21) Rapier on its own, loaded by physics.js once the game's going
+  await esbuild.context({ ...common, entryPoints: ['src/rapierEntry.js'], outfile: 'www/rapier.js', format: 'esm' }),
 ];
 if (watch) { for (const c of ctxs) await c.watch(); }
 else { for (const c of ctxs) { await c.rebuild(); await c.dispose(); } }
