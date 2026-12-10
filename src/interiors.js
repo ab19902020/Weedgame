@@ -8,7 +8,7 @@ import { atmScreenTex, atmSignTex, bankBandTex } from './atmScreen.js';
 import { parodySite } from './brandParody.js';
 import { makePlan, frontDoor } from './interiorPlan.js';
 import { doorParts, doorMeshes, DOOR_KIND, splitLeaf } from './doorModel.js';
-import { breakable } from './breakInData.js';
+import { breakable, lived } from './breakInData.js';
 import { hingedLeaf, restLeaf } from './breakIns.js';
 import { buildInterior, buildInteriorSteps, setDaylight, loadFurniture } from './interiorMesh.js';
 import { HomeTV } from './homeTV.js';
@@ -22,6 +22,7 @@ import { HomeLife } from './homeLife.js';
 import { IndoorHurt } from './indoorHurt.js';
 import { markGrowSites } from './growSites.js';
 import { AutoSites } from './autoSites.js';
+import { windowAt, jumpOut } from './houseWindows.js';
 // (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
 // site still copies and saves as it did)
 export function lazyPlan(s) {
@@ -193,13 +194,15 @@ export class Interiors {
       const b = show[k], on = U0['shOn' + k];
       if (!b) { on.value = 0; continue; }
       const s = b.site; U0['shO' + k].value.set(s.o[0], s.o[1]); U0['shX' + k].value.set(s.ax[0], s.ax[1]); U0['shY' + k].value.set(s.ay[0], s.ay[1]);
-      U0['shWD' + k].value.set(s.W, s.D, b.floor0, b.plan.levels[0].ceil - 0.05); on.value = 1;
+      // (v1.7.21) a house: every floor shows (the rooms upstairs through the upstairs windows), a shop just its own floor
+      const L = b.plan.levels, top = SHOWCASE.has(s.kind) ? L[0].ceil - 0.05 : L[L.length - 1].h + L[L.length - 1].ceil - 0.05;
+      U0['shWD' + k].value.set(s.W, s.D, b.floor0, top); on.value = 1;
     }
     for (const b of show) {
       if (b.site.kind === 'shop') this.rob.update(dt, b, me);
       else if (b.site.kind === 'bank') this.banks.update(dt, b, me);
       else if (b.site.kind === 'gadget') { this.G.techShop?.decorate(b); for (const a of this.G.techShop?.people(b) || []) a.t += dt; if (b.techDemo) b.techDemo.rotation.y += dt * 0.35; }
-      else this.food.update(dt, b, me, true);
+      else if (SHOWCASE.has(b.site.kind)) this.food.update(dt, b, me, true);
     }
     if ((IN?.site.id ?? null) !== (this._vegFor ?? null)) {
       this._vegFor = IN?.site.id ?? null; if (IN) this.hideVeg(IN.site); else this.showVeg();
@@ -235,9 +238,11 @@ export class Interiors {
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
         else if (IN.site.kind === 'gadget' || IN.site.kind === 'mall') { const pr = this.G.techShop?.prompt(IN, me); if (pr) this.prompt = pr; }
+        // (v1.7.21) at a window in an outside wall: out through it (houseWindows.js)
+        if (!this.prompt && !this.homeTV.seated) { const w = windowAt(this, IN, me); if (w) this.prompt = { text: w.upstairs ? 'Jump out of the window' : 'Out through the window', act: 'window', site: IN.site, win: w }; }
       } else {
         let best = null, bd = 2.3;
-        for (const s of this.sites) { const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
+        for (const s of this.sites) { if (s.razed) continue; const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
         const atm = G.estate?.promptFor?.(me) || G.grow?.promptFor?.(me) || G.trevor?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
         const back = !atm && this.G.breakIns?.backNear(me);   // (v1.7.8: round the back of a house: breakIns.js)
@@ -285,7 +290,8 @@ export class Interiors {
     this._showP = [me.x, me.z];
     const fwd = this.G.camera.getWorldDirection(this._fwd ??= new THREE.Vector3());
     for (const s of this.sites) {
-      if (!SHOWCASE.has(s.kind) || s.auto) continue;
+      if (!SHOWCASE.has(s.kind) && !HOME.has(s.kind) && s.kind !== 'trap' && s.kind !== 'nice') continue;   // (v1.7.21: the houses too, the people in them seen through the windows)
+      if (s.prison || s.brothersHome || s.razed) continue;
       const d = Math.hypot(s.dx - c.x, s.dz - c.z);
       if (d < 30) near.push([d, s]);
     }
@@ -302,10 +308,30 @@ export class Interiors {
     }
     return (this._show = out);
   }
+  // (v1.7.21) a round or a rocket reaching the outside wall of a building whose rooms are showing through its windows
+  // (showcase): in through the glass, if it's at a window's height in its storey (the panes the street sees are the
+  // building shader's own, in a band up each storey: a shop's front from near the floor, a house's from waist height).
+  // The building, or null
+  glassAt(x, y, z) {
+    for (const b of this._show || []) {
+      const s = b.site, [lx, ly] = this.toLocal(s, x, z);
+      if (lx < -1.2 || lx > s.W + 1.2 || ly < -1.2 || ly > s.D + 1.2) continue;
+      const L = b.plan.levels, h = y - b.floor0, shopK = SHOWCASE.has(s.kind), last = L[L.length - 1];
+      if (h < 0.1 || h > (shopK ? L[0].ceil : last.h + last.ceil)) continue;
+      const lv = L[b.plan.levelAt(h + 0.05)], k = (h - lv.h) / Math.max(2.2, lv.ceil);
+      if (shopK ? k > 0.06 && k < 0.8 : k > 0.3 && k < 0.86) return b;
+    }
+    return null;
+  }
+  // inside the rooms of a building (its plan's box, floor to the top ceiling)
+  inRooms(b, x, z, y) {
+    const s = b.site, [lx, ly] = this.toLocal(s, x, z), L = b.plan.levels, last = L[L.length - 1], h = y - b.floor0;
+    return lx > -1.2 && lx < s.W + 1.2 && ly > -1.2 && ly < s.D + 1.2 && h > -0.3 && h < last.h + last.ceil + 0.3;
+  }
   peopleOf(b) {
     const k = b.site.kind;
     if (k === 'casino' || k === 'estate') return b.people();
-    if (breakable(b.site)) return this.G.breakIns?.people(b) || [];   // (v1.7.8: whoever's in a house you've broken into: breakIns.js)
+    if (lived(b.site)) return this.G.breakIns?.people(b) || [];   // (v1.7.8: whoever's in a house you've broken into: breakIns.js; v1.7.21: and the houses opened on the way)
     return k === 'food' || k === 'pub' ? this.food.people(b) : k === 'shop' ? this.rob.people(b) : k === 'bank' ? this.banks.people(b) : k === 'gadget' || k === 'mall' ? (this.G.techShop?.people(b) || []) : b.site.prison ? (this.G.prison?.peopleIn(b) || []) : [];
   }
   // (v1.4.8) made once a frame into the same list (it was read several times a frame, a new filtered array each time)
@@ -323,6 +349,7 @@ export class Interiors {
     const R = 140;
     for (const s of this.sites) {
       const d = Math.hypot(s.dx - me.x, s.dz - me.z), have = this.near.get(s.id);
+      if (s.razed) { if (have) this.dropNear(s.id, have); continue; }   // (v1.7.21: rocketed flat: houseBlast.js)
       if (d < R && !have) this.near.set(s.id, this.outsideBits(s));
       else if (d > R + 40 && have) this.dropNear(s.id, have);
     }
@@ -476,6 +503,7 @@ export class Interiors {
   use() {
     const p = this.prompt; if (!p || this.fade.dir) return false;
     if (p.act === 'none') return false;
+    if (p.act === 'window') { jumpOut(this.G, this, p.win); return true; }
     if (p.act === 'casino') { this.G.casino.play(p.st); return true; }
     if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }

@@ -13,6 +13,9 @@
 //    phone's Bank app pays cash in from anywhere (just not with the police after you).
 //  - The banks: rob one, and the moment anyone in there raises the alarm the police are sixty seconds out.
 export const HOME_KINDS = new Set(['terrace', 'semi', 'detached', 'bungalow', 'cottage']);
+// (v1.7.21) a house somebody lives in: one you break into, or one of the ordinary houses opened on the way (autoSites.js,
+// whose doors aren't locked): its family may be in, seen through the windows, and they react to you
+export const lived = s => breakable(s) || (!!s?.auto && HOME_KINDS.has(s.kind));
 export const breakable = s => !!s && !s.brothersHome && !s.prison && !s.auto && (s.grow || HOME_KINDS.has(s.kind));   // (v1.7.19: the houses opened on the way, autoSites.js, aren't locked: you walk in)
 
 const hash = (n, salt = 0) => { let h = Math.imul((n | 0) ^ 0x9e3779b9 ^ salt, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ h >>> 16) >>> 0) / 4294967296; };

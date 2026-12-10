@@ -108,6 +108,7 @@ export class Wreckage {
     for (const o of [-0.4, 0.4]) this.fires.push({ x: f.cx + f.ax * f.hx * o, y: h.base + 0.6, z: f.cz + f.az * f.hx * o, heading: Math.atan2(f.az, f.ax), hx: f.hx * 0.35, hz: f.hz * 0.55, h: 3 * Math.min(1.4, k), heat: 1, smoke: 1, dark: 0.05, embers: 1, light: 1.6, t: 0, life: 60 });
     this.G.events?.emit?.('buildingBreach', { x: f.cx, z: f.cz, speed: 40, through: true, blast: true, player: false });
     this.slots();
+    return R;
   }
   // the heap of rubble: brick, block, broken timbers and slates, piled highest in the middle, a few walls' stumps
   pile(f, base, ht) {
@@ -136,6 +137,7 @@ export class Wreckage {
   clear(R) {
     this.G.tiles.razed.get(R.P)?.delete(R.s);
     for (const [P, s] of R.extra || []) this.G.tiles.razed.get(P)?.delete(s);
+    for (const s of R.sites || []) s.razed = s.gutted = false;   // (v1.7.21: a house rocketed flat: its door back: houseBlast.js)
     if (R.pile) { this.G.scene.remove(R.pile); R.pile.dispose(); }
     this.slots();
   }

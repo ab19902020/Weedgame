@@ -681,6 +681,7 @@ export class Combat {
         const dist = pr.vel.length() * dt;
         const dir = pr.vel.clone().normalize();
         const hit = this.trace(pr.pos, dir, dist + 0.45, pr.shooter);
+        if (hit.glass && !pr.glassGone) { pr.glassGone = true; this.smashPane(hit.glass, dir, 2); }   // (v1.7.21: in through a window)
         if (hit.kind !== 'none' || pr.t >= pr.life) {
           const velocity = hit.owner?.takeDown?.(hit.model);
           if (velocity) {
@@ -787,6 +788,7 @@ export class Combat {
     // (v1.4.5) the fire and ambulance crews caught in it are in the crowd from now on, hurt with everyone else
     for (const a of [...(G.emergency?.actors || [])]) if (!a.gone && Math.hypot(a.x - pos.x, a.y + 1 - pos.y, a.z - pos.z) < radius) G.emergency.toPed(a);
     G.interiors?.hurt?.blast?.(pos, radius, dmg);   // (v1.4.6 and the people indoors)
+    G.houseBlast?.blast?.(pos, radius, dmg);   // (v1.7.21: a rocket into a house: everyone in it; the third brings it down)
     // Blast damage to NPCs (snapshot list so deaths/bails never mutate during iteration)
     for (const p of [...(G.peds?.list || [])]) {
       if (p.gone) continue;
@@ -1041,11 +1043,20 @@ export class Combat {
       if (t < best.t - 0.01) best = { kind, t, n: kind === 'floor' ? UP.clone() : kind === 'ceiling' ? UP.clone().negate() : new THREE.Vector3(-d.x, 0, -d.z).normalize(), inside: true };
     } else {
       // buildings and the ground: march, then bisect
-      let prev = 0;
+      // (v1.7.21) a building whose rooms show through its windows (interiors.js showcase): a round that meets it at a
+      // window's height goes in through the glass (and on through the rooms, to whoever's in there) rather than stopping
+      let prev = 0, through = null;
       for (let t = 0.4; t < best.t; t += 0.45) {
         const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
         const gy = G.tiles.ground(x, z, y + 0.6);
-        const under = gy != null && y < gy, inB = !under && G.tiles.insideBuilding(x, z, y) && !G.buildingDamage?.inHole(x, y, z);   // (v1.2.2 on through a hole)
+        let under = gy != null && y < gy, inB = !under && G.tiles.insideBuilding(x, z, y) && !G.buildingDamage?.inHole(x, y, z);   // (v1.2.2 on through a hole)
+        if (inB && through && G.interiors.inRooms(through, x, z, y)) inB = false;
+        if (inB && !through) {
+          let lo = prev, hi = t;
+          for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (G.tiles.insideBuilding(o.x + d.x * m, o.z + d.z * m, o.y + d.y * m)) hi = m; else lo = m; }
+          const ex = o.x + d.x * hi, ey = o.y + d.y * hi, ez = o.z + d.z * hi, gb = G.interiors?.glassAt?.(ex, ey, ez);
+          if (gb) { through = gb; best.glass = new THREE.Vector3(ex, ey, ez); inB = false; }
+        }
         if (under || inB) {
           let lo = prev, hi = t;
           for (let k = 0; k < 8; k++) {
@@ -1054,7 +1065,7 @@ export class Combat {
             if (hit) hi = m; else lo = m;
           }
           const p = new THREE.Vector3(o.x + d.x * hi, o.y + d.y * hi, o.z + d.z * hi);
-          best = under ? { kind: 'ground', t: hi, p, n: UP.clone() } : { kind: 'wall', t: hi, p, n: this.wallNormal(p, d, inB) };
+          best = under ? { kind: 'ground', t: hi, p, n: UP.clone(), glass: best.glass } : { kind: 'wall', t: hi, p, n: this.wallNormal(p, d, inB), glass: best.glass };
           break;
         }
         prev = t;
@@ -1077,7 +1088,15 @@ export class Combat {
     });
     return n;
   }
+  // (v1.7.21) a pane a round went in through: it goes, in a burst of glass into the room
+  smashPane(p, d, big = 1) {
+    const G = this.G, D = G.breakables?.debris;
+    D?.burst?.('glass', Math.round(14 * big), p.x, p.y, p.z, d.x * 2.5 * big, 0.6, d.z * 2.5 * big, 1.4 * big);
+    D?.burst?.('glass', Math.round(8 * big), p.x, p.y, p.z, -d.x * 1.2, 0.3, -d.z * 1.2, 1.2);   // (and some of it back out on to the pavement)
+    G.breakables?.sound?.('glass', p.x, p.z, 0.8 + 0.2 * big);
+  }
   impact(hit, d, w, pelletHits = null) {
+    if (hit.glass) this.smashPane(hit.glass, d);
     const G = this.G, fx = this.fx, D = G.breakables?.debris, p = hit.p;
     const big = w.damage > 50 ? 1.35 : 1;
     switch (hit.kind) {

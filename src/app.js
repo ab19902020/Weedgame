@@ -90,6 +90,7 @@ import { Underwater } from './underwater.js';   // (v1.6.2) the world under the 
 import { Yachts } from './yachts.js';
 import { CraftPaint } from './craftPaint.js';
 import { Wreckage } from './wreckage.js';
+import { HouseBlast } from './houseBlast.js';
 import { Parachute } from './parachute.js';
 import { Airfield } from './airfield.js'; import { Flight } from './flight.js'; import { FlightHud } from './flightHud.js';   // (v1.5.4) the aircraft you fly
 import { DistantBoats } from './distantBoats.js';   // (v1.4.9) ships and yachts out at sea
@@ -220,6 +221,7 @@ G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.buildingDamage = new BuildingDamage(G); G.wreckage = new Wreckage(G);   // (v1.5.5) aircraft crashing on buildings (wreckage.js)
+G.houseBlast = new HouseBlast(G);   // (v1.7.21) rockets into houses: the people in them, the house flattened (houseBlast.js)
    // (v1.2) cars through walls: the hole, the room behind, the door thrown
 G.traffic.maxVehicles = G.budget.vehicles; G.traffic.drawDist = G.budget.vehicleDist; G.traffic.setRadius?.(G.budget.bubble);
 G.vehicleRenderer = new VehicleRenderer(G.scene, G.renderer.shadowMap.enabled && G.budget.shadow?.traffic !== false);

@@ -21,7 +21,7 @@
 // Die with any of it on you and it's gone, with half your cash (wanted.js respawn: deathLoss): bank it on the way.
 import * as THREE from 'three/webgpu';
 import { People } from './characters.js';
-import { breakable, kicksFor, KICK_AT, DOOR_FIX_DAYS, growCrew, residentsHome, PISTOL, WEAPON_HIT, searchFind, SEARCH_SPOT, SPOT_NAME, SEARCH_SECS, CARRY_GOODS, FENCE_RATE, mulberry } from './breakInData.js';
+import { breakable, lived, kicksFor, KICK_AT, DOOR_FIX_DAYS, growCrew, residentsHome, PISTOL, WEAPON_HIT, searchFind, SEARCH_SPOT, SPOT_NAME, SEARCH_SECS, CARRY_GOODS, FENCE_RATE, mulberry } from './breakInData.js';
 import { doorMeshes } from './doorModel.js';
 import { doorOf } from './interiorPlan.js';
 import { cash } from './food.js';
@@ -108,7 +108,7 @@ export class BreakIns {
   backNear(me) {
     let best = null, bd = 1.7;
     for (const s of this.I.sites) {
-      if (s.bx == null) continue;
+      if (s.bx == null || s.razed) continue;
       const d = Math.hypot(s.bx - me.x, s.bz - me.z); if (d < bd && Math.abs((s.bgy ?? me.y) - me.y) < 2) { bd = d; best = s; }
     }
     return best ? { s: best, d: bd } : null;
@@ -186,11 +186,14 @@ export class BreakIns {
   // ---------------------------------------------------------------- the people inside
   // interiors.js peopleOf, for a house you can break into
   people(b) {
-    const s = b.site, v = this.st.visit[s.id] || 0;
-    if (b.crew && b.crewV === v) return b.crew;
-    b.crewV = v; b.nav = null; b.searchSpots = null;
+    const s = b.site, v0 = this.st.visit[s.id] || 0;
+    if (b.crew && b.crewV === v0) return b.crew;
+    b.crewV = v0; b.nav = null; b.searchSpots = null;
     const out = b.crew = [];
-    if (!v) return out;   // (nobody's ever been in: and you only get in by breaking in, which counts a visit)
+    if (s.gutted) return out;   // (v1.7.21: a rocket through it: nobody left alive in there: houseBlast.js)
+    // (v1.7.21) who's in before anyone's been in (seen through the windows; or walked in on, in a house opened on the way)
+    // is who you find when you first break in: the same family as that first visit
+    const v = Math.max(1, v0);
     const G = this.G, I = this.I, P = b.plan, R = mulberry((s.seed || s.id) * 31 + v * 7919);
     const lvlOf = name => P.levels.find(lv => lv.rooms.some(r => r.name === name));
     const spotIn = (r, k = 0) => {
@@ -456,7 +459,7 @@ export class BreakIns {
     const b = I.at(me);
     // (out of the house mid-fight: a crew's fists stay inside it, they don't brawl you down the street)
     const BR = G.brawl; if (BR?.fighters.size) for (const a of BR.fighters) if (a.crew && a.room !== b) BR.stop(a, false);
-    if (b && breakable(b.site)) this.tend(b, dt);
+    if (b && lived(b.site)) this.tend(b, dt);
     else if (this.calls.length) this.calling(dt);
     // the doors near you: swinging, falling
     const inB = I.at(me)?.site?.id;
