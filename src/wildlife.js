@@ -2,6 +2,7 @@
 // hour, the weather and the people about; this feeds it the game world, draws the animals (wildlifeModels.js)
 // and keeps the dogs' leads in their people's hands. (The simulation says when each animal calls, sim.calls;
 // they will play once real recordings of them are in the sound bank: the game plays recorded sound only.)
+import { roofAt } from './roofs.js';
 import * as THREE from 'three/webgpu';
 import { WildSim } from './wildlifeSim.js';
 import { AnimalRenderer, MODELS, COATS } from './wildlifeModels.js';
@@ -25,7 +26,9 @@ export class Wildlife {
       treesLoaded: (x, z) => { const t = T.tileAt(x, z); return !!(t && t.trees); },
       busy: (x, z) => G.peds.busy(x, z),
       bigRoad: (x, z, r) => !!net.nearest(x, z, r, e => big.has(net.cls[e])),
-      blocked: (x, z, y) => !!T.insideBuilding(x, z, y),
+      blocked: (x, z, y) => { if (T.insideBuilding(x, z, y)) return true; const r = roofAt(G, x, z); return r != null && (y == null || y < r); },   // (v1.7.21: and Sonning, the side garages: roofs.js)
+      // (v1.7.21) the top of whatever's built at (x, z), or null: a bird's flight goes over it
+      roof: (x, z) => { const b = T.buildingAt(x, z), r = roofAt(G, x, z); return b ? Math.max(b.top, r ?? -1e9) : r; },
       visible: (x, y, z, r) => camInfo.visible(x, y, z, r),
       time: () => G.world.time, clock: () => G.world.hours(), rain: () => G.world.cur.rain,
       wind: () => { const w = G.U.wind.value; tmp.x = w.x; tmp.z = w.y; return tmp; },

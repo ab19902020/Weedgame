@@ -31,7 +31,7 @@ export function windowAt(I, IN, me) {
   const mid = (o.a + o.b) / 2, at = w.o === 'h' ? [mid, w.c] : [w.c, mid];
   const [wx, wz] = I.toWorld(s, at[0], at[1]);
   const nx = s.ax[0] * out[0] + s.ay[0] * out[1], nz = s.ax[1] * out[0] + s.ay[1] * out[1];
-  return { x: wx, z: wz, nx, nz, sill: IN.floor0 + best.lv.h + o.bot, top: IN.floor0 + best.lv.h + o.top, w: o.b - o.a, upstairs: best.lv.i > 0, site: s };
+  return { x: wx, z: wz, nx, nz, sill: IN.floor0 + best.lv.h + o.bot, top: IN.floor0 + best.lv.h + o.top, w: o.b - o.a, upstairs: best.lv.i > 0, site: s, d: bd };
 }
 
 // through it: the glass out ahead of him, and him out after it

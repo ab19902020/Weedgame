@@ -89,6 +89,16 @@ export class Debris {
     }
     this.mesh.instanceColor.needsUpdate = true;
   }
+  // (v1.7.21) a piece Rapier's let go of (physics.js, full up): lying still, it stays put; still moving, it's ours again
+  unrig(i) {
+    const v = this.phys?.freedV?.get(i); this.phys?.freedV?.delete(i);
+    if (!v) { this.rest[i] = 1; return; }
+    const q = i * 4, o = i * 3;
+    this._e.setFromQuaternion(this._q.set(this.Q[q], this.Q[q + 1], this.Q[q + 2], this.Q[q + 3]));
+    this.R[o] = this._e.x; this.R[o + 1] = this._e.y; this.R[o + 2] = this._e.z;
+    this.V[o] = v[0]; this.V[o + 1] = v[1]; this.V[o + 2] = v[2]; this.W[o] = this.W[o + 1] = this.W[o + 2] = 0;
+    this.rb[i] = 0; this.rest[i] = 0; this.GX[i] = 1e9;
+  }
   spark(n, x, y, z, vx, vy, vz, spread = 3) {
     for (let j = 0; j < n; j++) {
       const i = this.si; this.si = (this.si + 1) % MAXS;

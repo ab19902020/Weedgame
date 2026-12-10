@@ -13,6 +13,7 @@
 // the owner only. The house is walked into through its front door (or the garden door, or the lift from the garage),
 // like the casino: its rooms, both floors, the stair, the pool.
 import { EstateProps } from './estateProps.js';
+import { rectRoof } from './roofs.js';
 import { SonningLane } from './sonningLane.js';
 import { SonningCinema } from './sonningCinema.js';
 import * as THREE from 'three/webgpu';
@@ -316,6 +317,20 @@ export class Estate {
       return lc0(x, z);
     };
   }
+  // (v1.7.21) the estate's roofed buildings, as world rectangles with the height of their roofs: the house's hall,
+  // wings and spa wing, the summer house; and the garage under the lawn (its slab the lawn). The rain stops at them
+  // (atmos.js), the birds go over them (wildlife.js), no grass grows inside them (grass.js)
+  roofs() {
+    const L = this.L; if (!L || !this.box) return [];
+    if (this._roofs) return this._roofs;
+    const Hs = L.house || {}, top = Hs.top || {}, out = [], add = (r, h, pad = 0.3) => r && out.push(rectRoof(OX + r[0] - pad, OZ + r[1] - pad, OX + r[2] + pad, OZ + r[3] + pad, this.Y0 + h));
+    add(Hs.hall, top.hall ?? 8.7); add(Hs.nwing, top.wing ?? 7.9); add(Hs.swing, top.wing ?? 7.9); add(Hs.spa, top.spa ?? 5.25);
+    if (!Hs.hall) for (const r of L.shell || []) add(r, 8);
+    add(L.summer, 3.4);
+    const g = L.garage; if (g) add([g.x0, g.z0, g.x1, g.z1], 0.05, 0);
+    return (this._roofs = out);
+  }
+  // the roof over (x, z), its world height, or null
   // is (x, z) within the fence (world)? (the breakables and the people use it)
   covers(x, z) { return !!this.L && this.inside(x - OX, z - OZ); }
   // (v1.6.8) the helipad, where your own helicopter waits while the house is yours (flight.js): its stand, in world terms

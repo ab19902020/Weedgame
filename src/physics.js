@@ -62,7 +62,12 @@ export class Physics {
   // debris.js burst: piece i made a rigid body, if it's a solid kind and there's room. Returns true if it is
   add(i, kind, x, y, z, vx, vy, vz, rx, ry, rz, wx, wy, wz, sx, sy, sz, bounce, drag) {
     if (!this.ready || SOLID[kind] == null) return false;
-    if (this.pieces.size >= CAP) return false;
+    if (this.pieces.size >= CAP) {
+      // (full: the longest at rest gives up its body, lying where it is; failing that, the oldest)
+      let drop = null; for (const [j, p] of this.pieces) { if (p.body.isSleeping()) { drop = j; break; } drop ??= j; }
+      const was = this.pieces.get(drop), sl = was.body.isSleeping(), lv = was.body.linvel();
+      this.release(drop); (this.freed ||= []).push(drop); (this.freedV ||= new Map()).set(drop, sl ? null : [lv.x, lv.y, lv.z]);
+    }
     if (this.G.interiors?.at?.(this.G.brothers.me)) return false;   // (indoors: the rooms' floors and walls aren't in here)
     const R = this.R, W = this.world;
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
@@ -128,6 +133,7 @@ export class Physics {
   step(dt, D) {
     if (!this.ready) return;
     this._made = 0;
+    if (this.freed?.length) { for (const j of this.freed) D.unrig ? D.unrig(j) : (D.rest[j] = 1); this.freed.length = 0; }
     if (!this.pieces.size) {
       // (nothing in play: no step at all; the squares and the cars dropped after a while)
       if (this.patches.size || this.kin.size || this.me) { this.idle += dt; if (this.idle > IDLE_DROP) { this.clearMovers(); for (const [k, p] of this.patches) this.dropPatch(k, p); } }

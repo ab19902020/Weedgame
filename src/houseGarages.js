@@ -19,6 +19,7 @@
 // later. The phone's Garages app lists the doors you've fobs for, how far, and what's in them.
 import * as THREE from 'three/webgpu';
 import { HOUSE_GARAGES, GARAGE_W, GARAGE_D } from './houseGarageSites.js';
+import { polyRoof } from './roofs.js';
 import { CATALOGUE } from './dealerData.js';
 import { distanceLabel } from './navigation.js';
 
@@ -303,6 +304,17 @@ export class HouseGarages {
     const L = [[-hw, -hd, -hw, hd], [hw, -hd, hw, hd], [-hw, hd, hw, hd], [-hw, -hd, -hw + p, -hd], [hw - p, -hd, hw, -hd]];
     if (g.door < 0.75) L.push([-hw + p, -hd, hw - p, -hd]);
     return L;
+  }
+  // (v1.7.21) the roofs of the ones standing, for the rain, the birds and the grass (roofs.js)
+  roofs() {
+    const out = this._roofs ||= []; out.length = 0;
+    const hw = GARAGE_W / 2 + EAVE, hd = GARAGE_D / 2 + EAVE;
+    for (const g of this.list) {
+      if (!g.built) continue;
+      const pts = []; for (const [a, b] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) pts.push(...this.world(g, a, b));
+      out.push(polyRoof(pts, g.y + H + PITCH));
+    }
+    return out;
   }
   pushOut(x, z, r, y) {
     for (const g of this.list) {

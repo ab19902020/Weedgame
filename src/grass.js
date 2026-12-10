@@ -11,6 +11,8 @@ import { onMotoPlot } from './motoPlots.js';
 import { onAirfield } from './airfieldSite.js';
 import { onDealerPlot } from './dealerSites.js';
 import { onHouseGarage } from './houseGarageSites.js';
+import { allRoofs } from './roofs.js';
+import { pointInRing } from './tiles.js';
 
 const LAWN = new Set([0, 7, 11, 13, 16]);   // grass, park, garden, pitch, cemetery
 const R = 22, STEP = 0.36, MAXN = Math.ceil((2 * R / STEP) ** 2 * 0.55);
@@ -83,6 +85,8 @@ export function createGrass(G) {
       if ((cam.x - last.x) ** 2 + (cam.z - last.z) ** 2 < 9 || G._needGround) return;
       last.copy(cam);
       const T = G.tiles; let n = 0;
+      // (v1.7.21) the roofs of the buildings the map doesn't know (roofs.js: Sonning House, the side garages) near here
+      const roofs = allRoofs(G).filter(r => r.x1 > cam.x - R && r.x0 < cam.x + R && r.z1 > cam.z - R && r.z0 < cam.z + R), E = G.estate;
       const x0 = Math.floor((cam.x - R) / STEP), x1 = Math.ceil((cam.x + R) / STEP);
       const z0 = Math.floor((cam.z - R) / STEP), z1 = Math.ceil((cam.z + R) / STEP);
       for (let iz = z0; iz <= z1 && n < MAXN; iz++) for (let ix = x0; ix <= x1 && n < MAXN; ix++) {
@@ -94,7 +98,10 @@ export function createGrass(G) {
         if (onKartPlot(x, z)) continue;   // (v0.98: not through a kart hall's floor or the outdoor circuit's tarmac)
         if (onMotoPlot(x, z) || onAirfield(x, z)) continue;   // (v1.3.1: nor the motorbike venues' dirt; v1.5.4: nor the airfield's tarmac)
         if (onDealerPlot(x, z, 1) || onHouseGarage(x, z, 0.5)) continue;   // (v1.3.4: nor the car dealers' forecourts)
-        const y = T.terrain(x, z); if (y == null) continue;
+        let y = T.terrain(x, z); if (y == null) continue;
+        // (v1.7.21) within Sonning's fence the estate's own lawn, not the map's ground under it; and none indoors
+        if (E?.covers?.(x, z)) { const g = T.ground(x, z, y + 4); if (g != null) y = g; }
+        if (roofs.length) { let roofed = false; for (const r of roofs) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.top > y + 1 && pointInRing(r.P, 0, r.n, x, z)) { roofed = true; break; } if (roofed) continue; }
         q.setFromAxisAngle(Yax, jx * 6.283);
         // (v1.7.14: a little shorter all round, the verges most: they stood up like hay)
         const verge = c === 0 || c === 15 ? 1.3 : c === 11 ? 0.8 : 1;

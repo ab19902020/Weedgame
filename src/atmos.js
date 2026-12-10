@@ -1,5 +1,6 @@
 // Rain particles, shelter raster, night light-pool map and the nearest-lights list used for
 // wet reflections. All driven from the single weather clock.
+import { allRoofs } from './roofs.js';
 import * as THREE from 'three/webgpu';
 import { lampsOf } from './carLights.js';
 import { Fn, float, vec2, vec3, vec4, attribute, positionLocal, texture, mix, fract, step, max, min, sin, cos, abs, cameraPosition, floor, normalize, cross, length, smoothstep, uv, uniform, varyingProperty } from 'three/tsl';
@@ -153,11 +154,15 @@ export class Atmos {
     // (v1.0: unless contact AO is on, which is baked from it: then it's kept up dry or wet, a few ms a frame while it's built)
     if (rain <= 0.005 && snow <= 0.005 && this.G.lab?.vao === false) { this._coverDirty = true; return; }
     const ox = Math.floor(x / 32) * 32 - COVER_N / 2, oz = Math.floor(z / 32) * 32 - COVER_N / 2;
-    const moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
+    let moved = ox !== this.coverAt.x || oz !== this.coverAt.z;
+    if ((this._rT = (this._rT || 0) + 1) % 60 === 0 && allRoofs(this.G).length !== (this._roofN ?? 0) && !this._cov) { moved = true; this.coverAt = { x: 1e9, z: 1e9 }; }
     if ((moved && (!this._cov || this._cov.ox !== ox || this._cov.oz !== oz)) || (this._coverDirty && !this._cov)) {
       this._coverDirty = false;
       const list = [];
       this.G.tiles.buildingsNear(ox + COVER_N / 2, oz + COVER_N / 2, COVER_N / 2 + 20, (P, s, n, top) => list.push([P, s, n, top]));
+      // (v1.7.21) and the roofs the map's footprints don't have: Sonning House, the garages beside houses (roofs.js)
+      for (const r of allRoofs(this.G)) if (r.x1 > ox && r.x0 < ox + COVER_N && r.z1 > oz && r.z0 < oz + COVER_N) list.push([r.P, 0, r.n, r.top]);
+      this._roofN = allRoofs(this.G).length;
       this._cov = { ox, oz, list, i: 0, buf: this._covBuf || (this._covBuf = new Float32Array(coverData.length)) };
       this._cov.buf.fill(-1000);
       if (Math.abs(this.coverAt.x - ox) > COVER_N / 3 || Math.abs(this.coverAt.z - oz) > COVER_N / 3) this._cov.urgent = true;  // first build or teleport: finish now

@@ -751,7 +751,16 @@ export class WildSim {
   flyTo(a, x, y, z, after) {
     if (a.dead) return;
     const L = Math.max(1, Math.hypot(x - a.x, z - a.z));
-    const peak = after === 'gone' ? 4 : after === 'perch' ? Math.max(1.5, L * 0.1) : clamp(L * 0.2, 1.5, 14);
+    let peak = after === 'gone' ? 4 : after === 'perch' ? Math.max(1.5, L * 0.1) : clamp(L * 0.2, 1.5, 14);
+    // (v1.7.21) over the buildings in the way, not through them: the arc lifted to clear every roof along it by 2 m
+    if (this.W.roof) {
+      const n = Math.min(40, Math.ceil(L / 4));
+      for (let k = 1; k < n; k++) {
+        const s = k / n, r = this.W.roof(lerp(a.x, x, s), lerp(a.z, z, s)); if (r == null) continue;
+        const need = r + 2 - lerp(a.y, y, s), sn = Math.max(0.2, Math.sin(Math.PI * s));
+        if (need > peak * sn) peak = Math.min(80, need / sn);
+      }
+    }
     a.fl = { x0: a.x, y0: a.y, z0: a.z, x1: x, y1: y, z1: z, s: 0, L: Math.hypot(L, y - a.y), peak, after };
     a.mode = 3; a.wading = false;
   }

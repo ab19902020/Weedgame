@@ -238,8 +238,9 @@ export class Interiors {
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
         // TechZone (techShop.js): the till and the demo drone, in its own stores and The Oracle's unit
         else if (IN.site.kind === 'gadget' || IN.site.kind === 'mall') { const pr = this.G.techShop?.prompt(IN, me); if (pr) this.prompt = pr; }
-        // (v1.7.21) at a window in an outside wall: out through it (houseWindows.js)
-        if (!this.prompt && !this.homeTV.seated) { const w = windowAt(this, IN, me); if (w) this.prompt = { text: w.upstairs ? 'Jump out of the window' : 'Out through the window', act: 'window', site: IN.site, win: w }; }
+        // (v1.7.21) at a window in an outside wall: out through it (houseWindows.js); right up against the glass, before
+        // anything else in reach (a chest of drawers under the window)
+        if (!this.homeTV.seated) { const w = windowAt(this, IN, me); if (w && (!this.prompt || w.d < 0.55)) this.prompt = { text: w.upstairs ? 'Jump out of the window' : 'Out through the window', act: 'window', site: IN.site, win: w }; }
       } else {
         let best = null, bd = 2.3;
         for (const s of this.sites) { if (s.razed) continue; const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
