@@ -42,3 +42,9 @@ test('an L-shaped house: the biggest rectangle that fits, its front on the stree
   const r = inscribedIn(new Float32Array(pts), 0, 6, 5, 0, [1, 0], [0, 1]);
   assert.ok(r && (r.u1 - r.u0) * (r.v1 - r.v0) >= 49, JSON.stringify(r));
 });
+
+test('a narrow two-storey house (3.8 m) is still opened, laid out as a terrace', () => {
+  const { P, meta } = one([0, 0, 4.4, 0, 4.4, 9, 0, 9], [1, 2.8, 1.5, 0, 0, -1, 99, 0, 5.8]);
+  const s = siteFor('0_0', 0, P, 0, 4, 5.8, 40, meta, 1);
+  assert.ok(s, 'made'); assert.equal(s.kind, 'terrace'); assert.ok(s.W >= 3.4 && s.W < 4.6, String(s.W));
+});

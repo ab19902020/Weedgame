@@ -49,13 +49,13 @@ export const BUDGETS = {
   },
   medium: {
     r0: 240, r1: 600, tiles: 32, drawCalls: 150, tris: 380e3, people: 145, vehicles: 38, parkedMax: 5, bubble: 390, parkFill: 0.1, cloudSteps: 8,
-    outH: 720, outHDesk: 1080, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
+    outH: 720, outHDesk: 1440, pixelRatio: [0.65, 1.0, 1.25], shadow: { size: 1024, extent: 36, far: 430, every: 2, trees: false, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.55, 0.78, 1.0],
     treeDist: 200, treeNear: 76, lampDist: 170, signDist: 130, markDist: 270, vehicleDist: 350, peopleDist: 110,
     post: true, ao: { scale: 0, samples: 0 }, bloom: 0.16, bloomScale: 0.25, ibl: 32, iblEvery: 20, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.4,
   },
   balanced: {
     r0: 280, r1: 720, tiles: 42, drawCalls: 200, tris: 540e3, people: 180, vehicles: 48, parkedMax: 7, bubble: 440, parkFill: 0.12, cloudSteps: 10,
-    outH: 1080, outHDesk: 1440, pixelRatio: [0.7, 1.1, 1.35], shadow: { size: 1280, extent: 44, far: 480, every: 2, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.82],
+    outH: 1080, outHDesk: 2160, pixelRatio: [0.7, 1.1, 1.35], shadow: { size: 1280, extent: 44, far: 480, every: 2, props: false, traffic: false }, antialias: true, fsr: true, outPr: 2.0, scale: [0.5, 0.62, 0.82],
     treeDist: 290, treeNear: 92, lampDist: 230, signDist: 170, markDist: 330, vehicleDist: 450, peopleDist: 130,
     post: true, ao: { scale: 0, samples: 0 }, bloom: 0.22, bloomScale: 0.25, ibl: 48, iblEvery: 14, grass: false, ssr: null, targetFps: 60, boost: true, bushes: 0.7,
   },

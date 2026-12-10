@@ -50,7 +50,7 @@ export function kindOf(cls, shop, A, lvT, neighbours) {
   return null;
 }
 export const why = { last: '' };   // (the last reason one wasn't made: for the probes)
-const MIN = { terrace: [4.0, 5.5], semi: [4.6, 5.5], detached: [6, 6], bungalow: [5.5, 5.5], cottage: [4.6, 5], shop: [4.5, 5], office: [10, 8], warehouse: [14, 14] };
+const MIN = { terrace: [3.4, 5.5], semi: [4.6, 5.5], detached: [6, 6], bungalow: [4.5, 5.5], cottage: [4.6, 5], shop: [4.5, 5], office: [10, 8], warehouse: [14, 14] };
 const CAP = { office: [40, 28], warehouse: [70, 60], shop: [22, 22] };
 
 // a site (interiors.js) for building i of a tile, or null. P/s/n: its footprint; meta: tileWorker colMeta (9 a building)
@@ -58,7 +58,7 @@ export function siteFor(tileKey, i, P, s, n, top, base, meta, neighbours = 0) {
   const m = i * 9, code = meta[m] | 0, cls = code & 31, shop = (code & 32) !== 0 || code >= 64, floorH0 = meta[m + 1], wallH = meta[m + 8];
   if (!(wallH > 2) || n < 3) return (why.last = 'wall'), null;
   const A = area(P, s, n), lvT = Math.max(1, Math.min(4, Math.round(wallH / Math.max(2.4, floorH0 || 2.7))));
-  const kind = kindOf(cls, shop, A, lvT, neighbours); if (!kind) return (why.last = 'kind' + cls + ':' + Math.round(A)), null;
+  let kind = kindOf(cls, shop, A, lvT, neighbours); if (!kind) return (why.last = 'kind' + cls + ':' + Math.round(A)), null;
   // the front door: where the street front's door is painted (houses), else the middle of the front wall
   let dx = meta[m + 2], dz = meta[m + 3], nx = meta[m + 4], nz = meta[m + 5];
   if (!(nx || nz)) {
@@ -75,8 +75,11 @@ export function siteFor(tileKey, i, P, s, n, top, base, meta, neighbours = 0) {
   // (its front has to be at the front wall, the door in it: a rectangle found off at the back of an L is no good)
   if (v0 > 2.2 || u0 > -0.5 || u1 < 0.5) return (why.last = 'off' + [v0, u0, u1].map(v => v.toFixed(1))), null;
   const cap = CAP[kind]; if (cap) { if (u1 - u0 > cap[0]) { const c = Math.max(u0 + cap[0] / 2, Math.min(u1 - cap[0] / 2, 0)); u0 = c - cap[0] / 2; u1 = c + cap[0] / 2; } v1 = Math.min(v1, v0 + cap[1]); }
-  const W = u1 - u0, D = v1 - v0, [mw, md] = MIN[kind]; if (W < mw || D < md) return (why.last = 'small' + kind + W.toFixed(1) + 'x' + D.toFixed(1)), null;
-  const house2 = kind === 'terrace' || kind === 'semi' || kind === 'detached' || kind === 'cottage';
+  const W = u1 - u0, D = v1 - v0, [mw, md] = MIN[kind];
+  let house2 = kind === 'terrace' || kind === 'semi' || kind === 'detached' || kind === 'cottage';
+  // (a narrow two-storey house too small for its own kind's plan: laid out as a terrace's, which fits down to 3.4 m)
+  if ((W < mw || D < md) && house2 && W >= 3.4 && D >= 6) kind = 'terrace';
+  else if (W < mw || D < md) return (why.last = 'small' + kind + W.toFixed(1) + 'x' + D.toFixed(1)), null;
   const lv = kind === 'bungalow' || kind === 'shop' || kind === 'warehouse' ? 1 : kind === 'office' ? Math.min(2, lvT) : 2;
   const floorH = lv === 1 ? Math.max(2.6, Math.min(kind === 'warehouse' ? 10 : 4.2, wallH - 0.3)) : Math.max(2.55, Math.min(3.1, wallH / Math.max(2, lvT)));
   const doorX = house2 && W < 8.5 ? 1.375 : W / 2;
