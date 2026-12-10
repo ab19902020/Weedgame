@@ -1447,3 +1447,47 @@ body.padMode #nosBtn span::after { content: ' ○'; }
 #phone.magic .phApp.contacts i { background: linear-gradient(145deg, #7fd0a8, #1f8a5a); color: #fff; }
 #phone.magic .phApp-head.contacts { background: linear-gradient(135deg, #2fae75, #146343); }
 #phone.os.magic .phScreen[data-app=contacts] { --ac: #4fd29a; }
+
+/* ---- (v1.7.19) the Grand Prix, as a broadcast: the timing tower down the left, the lap and sectors top right, STRAIGHT
+   MODE while the wings are open, FASTEST LAP when one's set (racing.js RaceHud.gp) */
+#race.gp .rcCpSeg, #race.gp .rcTimeSeg { display: none; }
+#race .gpTower { position: absolute; left: max(10px, env(safe-area-inset-left)); top: calc(var(--mini-size, 150px) + 50px + env(safe-area-inset-top)); width: 176px; pointer-events: none;
+  background: rgba(10,12,18,.86); border-radius: 6px 6px 4px 4px; overflow: hidden; box-shadow: 0 6px 16px rgba(0,0,0,.45); font-family: var(--f); }
+#race .gpTower[hidden], #race .gpTime[hidden], #race .gpAero[hidden], #race .gpFl[hidden] { display: none; }
+#race .gpTower header { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px 4px; background: linear-gradient(90deg, #e10600, #a30400); }
+#race .gpTower header b { font: 900 11px/1 var(--f); letter-spacing: .12em; } #race .gpTower header small { font: 800 8px/1 var(--f); letter-spacing: .16em; opacity: .85; }
+#race .gpTower ol { margin: 0; padding: 2px 0; list-style: none; }
+#race .gpTower li { display: grid; grid-template-columns: 20px 3px 40px 1fr 16px; align-items: center; gap: 6px; height: 19px; padding-right: 6px; font: 800 11px/1 var(--f); letter-spacing: .04em; border-top: 1px solid rgba(255,255,255,.06); }
+#race .gpTower li:first-child { border-top: 0; }
+#race .gpTower li em { font-style: normal; text-align: center; font-weight: 900; }
+#race .gpTower li i { height: 13px; border-radius: 1px; }
+#race .gpTower li b { text-align: right; font: 700 10px/1 var(--f); font-variant-numeric: tabular-nums; color: rgba(255,255,255,.82); }
+#race .gpTower li u { text-decoration: none; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; font: 900 8px/1 var(--f); color: #fff; border: 2px solid; background: #15171c; }
+#race .gpTower li u.tS { border-color: #ff2a2a; } #race .gpTower li u.tM { border-color: #ffd21f; } #race .gpTower li u.tH { border-color: #f2f2f2; }
+#race .gpTower li.me { background: rgba(255,255,255,.92); color: #0b0d12; } #race .gpTower li.me b { color: #0b0d12; }
+#race .gpTower li.fl b { color: #c77dff; } #race .gpTower li.me.fl b { color: #7a1fd1; }
+#race .gpTime { position: absolute; right: max(12px, env(safe-area-inset-right)); top: calc(118px + env(safe-area-inset-top)); width: 196px; pointer-events: none;
+  background: rgba(10,12,18,.86); border-radius: 6px; overflow: hidden; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+#race .gpNow { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 9px 4px; }
+#race .gpCur { font: 900 21px/1 var(--f); font-variant-numeric: tabular-nums; }
+#race .gpDelta { font: 800 13px/1 var(--f); font-style: normal; font-variant-numeric: tabular-nums; padding: 2px 5px; border-radius: 3px; }
+#race .gpDelta.up { background: #12a150; } #race .gpDelta.down { background: #d3261b; }
+#race .gpSecs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0 9px 5px; }
+#race .gpSecs i { display: flex; flex-direction: column; align-items: center; gap: 2px; font-style: normal; }
+#race .gpSecs i s { text-decoration: none; width: 100%; height: 5px; border-radius: 2px; background: rgba(255,255,255,.18); font-size: 0; }
+#race .gpSecs i u { text-decoration: none; font: 700 9px/1 var(--f); font-variant-numeric: tabular-nums; opacity: .9; min-height: 9px; }
+#race .gpSecs i.purple s { background: #a64dff; } #race .gpSecs i.green s { background: #19c35a; } #race .gpSecs i.yellow s { background: #ffd21f; }
+#race .gpSecs i.purple u { color: #d3a6ff; } #race .gpSecs i.green u { color: #8af0b0; } #race .gpSecs i.yellow u { color: #ffe680; }
+#race .gpLaps { display: flex; justify-content: space-between; padding: 4px 9px 6px; border-top: 1px solid rgba(255,255,255,.08); font: 800 8px/1 var(--f); letter-spacing: .12em; color: rgba(255,255,255,.6); }
+#race .gpLaps b { font: 800 11px/1 var(--f); letter-spacing: 0; color: #fff; font-variant-numeric: tabular-nums; margin-left: 4px; }
+#race .gpAero { position: absolute; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 4px;
+  background: rgba(10,12,18,.8); border: 1px solid #19c35a; font: 900 11px/1 var(--f); letter-spacing: .18em; color: #8af0b0; text-shadow: 0 0 8px rgba(25,195,90,.7); }
+#race .gpAero i { width: 18px; height: 6px; border-top: 2px solid #19c35a; border-bottom: 2px solid #19c35a; }
+#race .gpFl { position: absolute; left: 50%; top: calc(150px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 0; border-radius: 4px; overflow: hidden;
+  background: linear-gradient(90deg, #6a1bb5, #8b2fe0); box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+#race .gpFl em { font: 900 10px/1 var(--f); font-style: normal; letter-spacing: .16em; background: #4b0f86; padding: 8px 10px; margin: -6px 0; }
+#race .gpFl i { width: 4px; height: 16px; } #race .gpFl span { font: 900 13px/1 var(--f); letter-spacing: .06em; } #race .gpFl b { font: 800 13px/1 var(--f); font-variant-numeric: tabular-nums; }
+#race .gpFl.show { animation: gpFlIn 3.8s ease both; }
+@keyframes gpFlIn { 0% { opacity: 0; translate: 0 -10px; } 8%, 88% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -6px; } }
+#race.gp .rcNitro span { letter-spacing: .04em; }
+#race .rsPts { display: block; font: 700 10px/1.2 var(--f); opacity: .75; letter-spacing: .06em; } #race .rsFl { font-style: normal; color: #c77dff; }

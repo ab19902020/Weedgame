@@ -13,7 +13,7 @@
 // is yours (second and third take a share); your best time at each race is kept with the game.
 import * as THREE from 'three/webgpu';
 import { MODELS, PACK } from './vehicles.js';
-import { HANDLING, params, steerLock, steerPrecision } from './carPhysics.js';
+import { HANDLING, aeroGrip, params, steerLock, steerPrecision } from './carPhysics.js';
 import { buildRace, mainNetwork } from './raceTrack.js';
 import { RaceFx } from './raceFx.js';
 import { RaceGate } from './raceProps.js';
@@ -25,6 +25,8 @@ import { COASTAL_BEACHES } from './island.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
+// (v1.7.19) the Grand Prix's drivers: made-up names, a surname each for the timing tower's three letters
+const GP_NAMES = ['Luca Marenzi', 'Theo Hartley', 'Jonas Brandt', 'Rafael Okafor', 'Kenji Sato', 'Mateo Varga', 'Oscar Lindqvist', 'Finn Calloway', 'Ade Mensah', 'Pierre Lacombe', 'Nico Vale', 'Sam Whitlock'];
 export const CAR_NAMES = { f1: 'F1 car', f1b: 'F1 car', orange_super: 'Orange supercar', hyperw16: 'W16 hypercar', lux_saloon: 'Luxury saloon', lux_tourer: 'Luxury grand tourer', dirtbike:'Scrambler', audir8: 'Owdi R9', vwt1: 'VeeDub T1', kart: 'Kart', porsche911: 'Porshay 191', audittrs: 'Owdi TT-X', maseratigt: 'Masarotti GranTourer', f40: 'Ferraro F44', lambo: 'Lambordini Kontash', renegade: 'Jeap Rebel', jaguargt2: 'Jagwire XKS GT2', gclass: 'Merzedes-GMA G6',
   bmwm3: 'BMV M30', bmwx3: 'BMV X30', volvos60: 'Volva S6', mercedeseqc: 'Merzedes EQ-E', rangerover: 'Range Roamer', sport2: 'Sports coupé', coupe2: 'Coupé', hatch2: 'Hatchback',
   sedan: 'Saloon', wagon: 'Estate', compact: 'City car', suv2: 'SUV', offroad: 'Off-roader', pickup: 'Pickup', minivan: 'People carrier', sports: 'Sports car', coupe: 'Coupé', hothatch: 'Hot hatch',
@@ -44,6 +46,7 @@ const perfOf = (model, tune) => { const P = params(model, tune && typeof tune ==
 export function perfGap(a, b) { return Math.abs(Math.log(a.v / b.v)) * 1.1 + Math.abs(Math.log(a.pw / b.pw)) * 0.7 + Math.abs(Math.log(a.mu / b.mu)) * 0.9; }
 const behind = (a, me) => Math.log(a.v / me.v) * 1.1 + Math.log(a.pw / me.pw) * 0.7 + Math.log(a.mu / me.mu) * 0.9;   // < 0: slower than you
 // (v1.7.17) the Grand Prix grid: every F1 car in its own team colours, none the same and none your cyan
+export const GP_LOOPS = 60;
 export const F1_PAINTS = [0xd40019, 0xff7a00, 0xc3c9cf, 0x13246b, 0x00584c, 0xf28cc0, 0xf2c200, 0xf4f4f2];
 export function raceable(k) { const d = MODELS[k]; return !!d && d.wheels !== 2 && !d.retired && !d.work && !d.noTraffic && !/bus|van|police|taxi|ambulance|fire|minivan|pickup|kart|dirtbike/.test(k + (d.prof || '')) && !!(HANDLING[k] || HANDLING[d.like]); }
 export function matchTune(model, me) {
@@ -492,18 +495,20 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
   const use = clamp((0.86 + 0.13 * sk) * pace / (r.skill || 1), 0.72, 0.995), kC = Math.sqrt(P.mu * (v.aiGrip || 1) * use / 0.88);
   const grip = real ? kC : Math.sqrt(P.mu * (r.grip || 1.02));
   const SP = real ? R.VC : R.VMAX, pk = real ? 1 : pace;
-  const rivalBrake = (r.brakeG ? r.brakeG * G0 * (v.aiGrip || 1) : RIVAL_BRAKE) * (r.passT > 0 && (along || block < 1e9) ? 1 + 0.12 * aggr : 1);
+  // (v1.7.19) a car with downforce (the F1 cars) goes round a fast bend faster than its grip at a standstill says
+  const cs = P.aero ? b => { const s = SP[b] * grip * pk; return s * Math.sqrt(aeroGrip(P, s)); } : b => SP[b] * grip * pk;
+  const rivalBrake = (r.brakeG ? r.brakeG * G0 * (v.aiGrip || 1) : RIVAL_BRAKE) * (P.brakeMult > 1.2 ? 1 + (P.brakeMult - 1) * 0.6 : 1) * (r.passT > 0 && (along || block < 1e9) ? 1 + 0.12 * aggr : 1);
   // (v0.89) the shortcut's speed bonus eases in and out over about a second: dropped at once when a shortcut ended,
   // the target speed fell by up to a fifth in a frame and the brake was stabbed
   r.sg = (r.sg ?? 1) + (shortcutGain - (r.sg ?? 1)) * Math.min(1, dt * 1.2);
   shortcutGain = r.sg;
-  let want = SP[r.i] * grip * pk * shortcutGain * (r.wideT > 0 ? 0.92 : 1);
+  let want = cs(r.i) * shortcutGain * (r.wideT > 0 ? 0.92 : 1);
   // (v0.89) looking ahead at least the distance it takes to brake from this speed at the planned rate, plus a margin:
   // a fixed 30 points (~120 m) was too short from 40 m/s, so fast approaches ended in a late, hard stop
   const lookM = Math.max(120, sp * sp / (2 * rivalBrake) + 30);
   for (let k = 1, d = 0; k <= 90 && (k <= 30 || d < lookM); k++) {
     const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
-    const vk = SP[b] * grip * pk * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
+    const vk = cs(b) * (k < 12 ? shortcutGain : 1); want = Math.min(want, Math.sqrt(vk * vk + 2 * rivalBrake * d));
   }
   want = Math.min(want, P.vmax);
   if (r.hpCap != null) want = Math.min(want, r.hpCap);
@@ -544,9 +549,9 @@ export function racingDriver(R, r, v, ph, others = [], dt = 1 / 60, tiles = null
     // the next corner: where the speed the line allows drops below what we're doing now, within a second or so
     for (let k = 1, d = 0; k <= 14 && d < sp * 1.1 + 6; k++) {
       const a = idx(R, r.i + k - 1), b = idx(R, r.i + k); d += Math.hypot(R.X[b] - R.X[a], R.Z[b] - R.Z[a]);
-      if (SP[b] * grip * pk > sp * 0.8) continue;
+      if (cs(b) > sp * 0.8) continue;
       if (r.hbCorner === b) break;
-      let vMin = 1e9; for (let q = 0; q < 12; q++) vMin = Math.min(vMin, SP[idx(R, b + q)] * grip * pk);
+      let vMin = 1e9; for (let q = 0; q < 12; q++) vMin = Math.min(vMin, cs(idx(R, b + q)));
       const turn = wrap(hd(b + 10) - hd(b - 2)), ang = Math.abs(turn);
       // (v1.6.5) only once the braking's mostly done: a pull on the handbrake at a speed the bend can't take just sends
       // the car sliding off the outside of it. Tight: the tail swung round scrubs the last ~25%; a flick: the last ~10%
@@ -950,7 +955,7 @@ export class Racing {
     const type = this.typeOf(V), order = K || GP ? [0, 1, 2, 3, 4, 6, 7, 5] : MX ? [...Array(nMX).keys()] : type === 'timeattack' ? [4] : type === 'drag' ? [0, 1, 2, 3] : [0, 1, 2, 3, 5, 4], meK = K || GP ? 7 : MX ? mxMe(V) : type === 'timeattack' ? 0 : type === 'drag' ? 1 : 4, racers = [];
     if (K) { pick.length = 0; for (let k = 0; k < 8; k++) pick.push('kart'); }
     if (GP) { pick.length = 0; pickTune.length = 0; for (let k = 0; k < 8; k++) pick.push(k % 2 ? 'f1' : 'f1b'); }   // (v1.7.18: both of the owner's F1 cars, turn about)
-    const nameBag = [...NAMES].sort(() => Math.random() - 0.5);
+    const nameBag = [...(GP ? GP_NAMES : NAMES)].sort(() => Math.random() - 0.5);
     // (v0.96) the slower drivers start nearer the front and the quick ones further back (shuffled a little), so they
     // have to come through the field: overtakes all race long, rival on rival, not a champion off into the distance
     const tiers = AI_SKILLS.map((t, i) => ({ t, k: -i + Math.random() * 2.2 })).sort((a, b) => a.k - b.k).map(x => x.t);
@@ -963,7 +968,7 @@ export class Racing {
       const slot = V.grid[order[k]] || V.grid[0];
       if (k === meK) {
         this.placeCar(car, slot[0], slot[1], slot[2], K ? V.Y[slot[3]] : null);
-        racers.push({ v: car, player: true, name: me.short || 'You', model: car.model, i: slot[3], lap: 0, cp: 0, done: null });
+        racers.push({ v: car, player: true, name: me.short || 'You', model: car.model, i: slot[3], lap: 0, cp: 0, done: null, tyre: GP ? 'M' : undefined });
         continue;
       }
       const mTune = pickTune.pop(), model = pick.pop(), v = G.traffic.add({ id: 'racer-' + (this.seq = (this.seq || 0) + 1), kind: 'racer', model, paint: GP ? F1_PAINTS[k % F1_PAINTS.length] : PAINTS[Math.floor(Math.random() * PAINTS.length)], x: slot[0], y: K ? V.Y[slot[3]] : G.tiles.ground(slot[0], slot[1]) ?? V.Y[V.start], z: slot[1], heading: slot[2], v: 0, sp: 0, persistent: true });
@@ -990,7 +995,7 @@ export class Racing {
       // (and on the dirt it plans its braking a little gentler, so earlier: a bike in the air over whoops or a jump's
       // landing can't brake at all, and one that left it late arrives at the bend too fast)
       const line = lines[nAI % lines.length], i0 = line === V ? slot[3] : locate(line, 0, slot[0], slot[1], 60).i;
-      racers.push({ v, player: false, name: nameBag[k], tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter + (MX ? 0.04 : 0), brakeG: K ? tier.brakeG * 0.56 : MX ? tier.brakeG * 0.7 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
+      racers.push({ v, player: false, name: nameBag[k], tyre: GP ? 'SMMHSMHS'[k % 8] : undefined, tier: tier.tier, model, i: i0, line: line === V ? null : line, lap: 0, cp: 0, done: null, grip: tier.grip + jitter, skill: tier.skill + jitter + (MX ? 0.04 : 0), brakeG: K ? tier.brakeG * 0.56 : MX ? tier.brakeG * 0.7 : tier.brakeG, nitroMin: K ? 9 : tier.nitroMin,
         aggr: tier.aggr ?? 0.6, slip: tier.slip ?? 0.01, formP: Math.random() * 6.28, formW: 2 * Math.PI / (40 + Math.random() * 30), pace: 1, lat: 0, latT: 0 });
     }
     this.race = { V, racers, me: racers.find(r => r.player), state: 'countdown', t: -4, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z, kart: !!K,
@@ -1084,6 +1089,8 @@ export class Racing {
         r.tow = inTow; r.towT = inTow ? (r.towT || 0) + dt : 0;
       }
       r.nitro = R.kart || V.mx ? 0 : Math.min(1, (r.nitro ?? 0.35) + dt * ((r.player ? 0.018 : 0.025) + v.draft * 0.12));
+      // (v1.7.19) the Grand Prix's active aero: in a straight-mode zone (circuitTrack.js) at speed, the wings open (less drag)
+      if (V.gp) { const T = V.gp.track, low = !!T && sp > 30 && r.done == null && T.aeroAt(V.gp.START + r.i); if (low !== !!v.lowDrag) { v.lowDrag = low; if (r.player && low) G.haptics?.rumble?.(0.08, 0.2, 60); } }
       if (r.boostT > 0) { r.boostT -= dt; v.boost = Math.min(1, (v.boost || 0) + dt * 4); } else v.boost = Math.max(0, (v.boost || 0) - dt * 3);
     }
     if (G.input.consume('nitro') && !R.kart && !V.mx) this.nitro(R.me);
@@ -1107,7 +1114,7 @@ export class Racing {
       // far from you (where the ground may not be loaded yet): along the line at the pace the corners allow
       const far = Math.hypot(v.x - R.me.v.x, v.z - R.me.v.z) > (V.gp ? 330 : 500);   // ((v1.7.16) the Grand Prix: inside the near ring of tiles (400 m), out in the fields)
       if (far) {
-        const prevF = r.i, sp = Math.min(RV.VMAX[r.i] * Math.sqrt(params(v.model).mu * r.grip) * r.pace, params(v.model).vmax * 0.97);
+        const PF = params(v.model), s0 = RV.VMAX[r.i] * Math.sqrt(PF.mu * r.grip) * r.pace, prevF = r.i, sp = Math.min(s0 * Math.sqrt(aeroGrip(PF, s0)), PF.vmax * 0.97);
         let rem = (r.frac || 0) + sp * dt, seg = 1;
         for (let guard = 0; guard < 60; guard++) {
           const k = idx(RV, r.i + 1); if (k === r.i) { rem = 0; break; }
@@ -1178,11 +1185,46 @@ export class Racing {
     for (const r of R.racers) r._p = this.prog(r);
     const ranked = R.racers.filter(r => !r.dnf).sort((a, b) => (a.done != null || b.done != null) ? (a.done ?? 1e9) - (b.done ?? 1e9) : b._p - a._p);
     R.place = ranked.indexOf(me) + 1; R.ranked = ranked;
+    if (V.gp) this.gpTiming(R);
     // (v1.3.5) a motocross start: first into the first bend off the gate is the holeshot
     if (V.mx && !R.holeshot && me._p > 70) { R.holeshot = true; if (R.place === 1 && me.lap === 0) { G.hud.toast?.('HOLESHOT!', 2); G.haptics?.rumble?.(0.3, 0.5, 160); G.audio?.checkpoint?.(false); } }
     // you drove off and left it
     R.awayT = !p2p && me.off > (R.kart ? 60 : 250) ? (R.awayT || 0) + dt : 0;
     if (R.awayT > 12) this.end('abandoned');
+  }
+  // (v1.7.19) the Grand Prix's timing, as the real thing's: 60 timing loops a lap, each car's time over each one kept, so
+  // the gaps are real time (the interval to the car ahead at the last loop you both crossed), three sectors a lap
+  // (purple: the fastest of anyone; green: your own best; yellow: slower), lap times, the fastest lap of the race,
+  // and your live delta to your own best lap
+  gpTiming(R) {
+    const V = R.V, NT = GP_LOOPS, seg = V.total / NT, S3 = NT / 3, end = V.laps * NT;
+    R.bestSec ||= [Infinity, Infinity, Infinity];
+    for (const r of R.racers) {
+      if (r.dnf) continue;
+      const tp = r.tp ||= []; if (r.tpN == null) r.tpN = -1;
+      const k = r.done != null ? end : Math.floor((r._p ?? -1) / seg);
+      while (r.tpN < k && r.tpN < end) {
+        const j = ++r.tpN; tp[j] = j === end && r.done != null ? r.done : R.t;
+        if (j === 0 || j % S3) continue;
+        const s = (j / S3 - 1) % 3, st = tp[j] - tp[j - S3], pb = r.pbSec ||= [Infinity, Infinity, Infinity], col = r.secCol ||= [null, null, null], sec = r.sec ||= [null, null, null];
+        if (s === 0) { col[1] = col[2] = null; sec[1] = sec[2] = null; }
+        sec[s] = st; col[s] = st < R.bestSec[s] ? 'purple' : st < pb[s] ? 'green' : 'yellow';
+        if (st < pb[s]) pb[s] = st; if (st < R.bestSec[s]) R.bestSec[s] = st;
+        if (s === 2) {
+          const lt = tp[j] - tp[j - NT]; r.last = lt;
+          if (lt < (r.bestLap ?? Infinity)) { r.bestLap = lt; if (r.player) r.bestRel = tp.slice(j - NT, j + 1).map(t => t - tp[j - NT]); }
+          if (!R.fastest || lt < R.fastest.t) { R.fastest = { r, t: lt }; R.flSeq = (R.flSeq || 0) + 1; }
+        }
+      }
+    }
+    // the delta: where you are on this lap against the same loop on your best
+    const me = R.me, j = me.tpN ?? -1;
+    if (me.bestRel && j >= 0 && j < end) { const l0 = Math.floor(j / NT) * NT; me.delta = (me.tp[j] - me.tp[l0]) - me.bestRel[j - l0]; } else me.delta = null;
+  }
+  // the interval from r to the car ahead of it (seconds), at the last timing loop both crossed
+  gpGap(r, ahead) {
+    const j = Math.min(r.tpN ?? -1, ahead.tpN ?? -1); if (j < 0 || r.tp?.[j] == null || ahead.tp?.[j] == null) return null;
+    return r.tp[j] - ahead.tp[j];
   }
   // a rival's lap: round past the line's end (circuits) or to the finish (sprints)
   lapCheck(V, r, prevI) {
@@ -1229,6 +1271,7 @@ export class Racing {
   }
   finish() {
     const G = this.G, R = this.race, V = R.V, me = G.brothers.me;
+    if (V.gp) { for (const r of R.racers) r._p = this.prog(r); this.gpTiming(R); }   // (your last lap's loops and sectors)
     G.audio?.packUi?.('crowd', 0.5);
     // the rivals still running finish at their pace (estimated from where they are)
     for (const r of R.racers) if (r.done == null && !r.dnf) {
@@ -1251,7 +1294,7 @@ export class Racing {
   }
   end(why) {
     const G = this.G, R = this.race; if (!R) return;
-    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.retire(r.v); }   // (v1.2.9: once out of sight, not there at the line)
+    for (const r of R.racers) { r.v.boost = 0; r.v.draft = 0; r.v.lowDrag = false; if (!r.player && !r.keep && G.traffic.byId.has(r.v.id)) G.traffic.retire(r.v); }   // (v1.2.9: once out of sight, not there at the line)
     this.fx.hide(); this.dress.clear(); this.crowd = null;
     this.restoreStreets();   // (everyone back)
     if (R.state !== 'finished') G.hud.nav?.set?.(null);
@@ -1299,6 +1342,8 @@ function medalTimes(V) {
 // the race on screen (www/hud.css #race), after the big open-world racers: an event card before the lights, glossy
 // start lights over a big animated count (3, 2, 1, GO!), a slanted glass bar (place, lap, time, checkpoints with a
 // progress bar), a split at each checkpoint, FINAL LAP, a flashing WRONG WAY, and a results card
+// (v1.7.19) a driver's three letters on the tower: the surname's first three (the name's, if there's no surname)
+const gpCode = name => { const w = String(name || '???').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/); return (w[w.length - 1] || '???').slice(0, 3).toUpperCase(); };
 const suf = n => (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const q2 = m => m._arr || (m._arr = m.querySelector('.rcArr'));
 class RaceHud {
@@ -1319,7 +1364,13 @@ class RaceHud {
       <div class="rcMark" hidden><i class="rcArr"></i><b></b><small></small></div>
       <button class="rcNitro" aria-label="Nitro"><i></i><span>NITRO</span></button>
       <div class="rcWrong" hidden><i>‹‹</i>WRONG WAY<i>››</i></div><div class="rcResults" hidden></div>
-      <ol class="rcTower" hidden></ol><div class="rcFeed"></div>`;
+      <ol class="rcTower" hidden></ol><div class="rcFeed"></div>
+      <div class="gpTower" hidden><header><b>LAP <span class="gpLap"></span></b><small>INTERVAL</small></header><ol></ol></div>
+      <div class="gpTime" hidden><div class="gpNow"><b class="gpCur"></b><em class="gpDelta"></em></div>
+        <div class="gpSecs"><i><s>S1</s><u></u></i><i><s>S2</s><u></u></i><i><s>S3</s><u></u></i></div>
+        <div class="gpLaps"><span>LAST <b class="gpLast">–</b></span><span>BEST <b class="gpBest">–</b></span></div></div>
+      <div class="gpAero" hidden><i></i>STRAIGHT MODE</div>
+      <div class="gpFl" hidden><em>FASTEST LAP</em><i></i><span></span><b></b></div>`;
     document.body.append(el);
     el.querySelector('.rcQuit').onclick = () => this.R.end('abandoned');
     el.querySelector('.rcNitro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('nitro'); });
@@ -1418,8 +1469,10 @@ class RaceHud {
     if (me.boostT > 0 && !this._burn) this.kick(nb, 'fire');
     this._burn = me.boostT > 0;
     this.css(nb, '--n', ((me.boostT > 0 ? me.boostT / (me.boostT0 || 1) : me.nitro ?? 0) * 100).toFixed(0) + '%');   // (burning: what's left in the bottle)
-    this.marker(R);
-    this.standings(R);
+    const gp = !!V.gp;
+    if (el.classList.contains('gp') !== gp) { el.classList.toggle('gp', gp); this.txt('.rcNitro span', gp ? 'OVERTAKE' : 'NITRO'); }
+    if (gp) { if (!q('.rcMark').hidden) q('.rcMark').hidden = true; if (!q('.rcTower').hidden) q('.rcTower').hidden = true; this.gp(R); }
+    else { this.marker(R); this.standings(R); }
     const ready = (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
@@ -1448,6 +1501,52 @@ class RaceHud {
     if (m.classList.contains('off') !== off) m.classList.toggle('off', off);
     if (m.classList.contains('fin') !== last) m.classList.toggle('fin', last);
     const near = d < 40; if (m.classList.contains('near') !== near) m.classList.toggle('near', near);
+  }
+  // (v1.7.19) the Grand Prix's screen, as a broadcast's: the timing tower (place, team colour, three-letter code, the
+  // interval to the car ahead in real time, the tyre), your lap time and live delta, the three sectors in colour, your
+  // last and best laps, STRAIGHT MODE while the wings are open, and FASTEST LAP when someone sets one
+  gp(R) {
+    const q = this.q, me = R.me, V = R.V, show = (R.state === 'racing' || R.state === 'countdown') && this.R.G.hud.el('map').hidden;
+    this.hide('.gpTower', !show); this.hide('.gpTime', !(show && R.state === 'racing'));
+    this.hide('.gpAero', !(show && R.state === 'racing' && me.v.lowDrag));
+    if (!show) return;
+    this.txt('.gpLap', `${Math.min(V.laps, me.lap + 1)}/${V.laps}`);
+    // your lap: the time since you last crossed the line, the delta
+    const NT = GP_LOOPS, j = me.tpN ?? -1, l0 = j >= 0 ? Math.floor(Math.min(j, V.laps * NT - 1) / NT) * NT : -1;
+    const cur = me.done != null ? (me.last ?? 0) : l0 >= 0 && me.tp?.[l0] != null ? R.t - me.tp[l0] : Math.max(0, R.t);
+    this.txt('.gpCur', fmt(cur));
+    const dl = me.delta, de = q('.gpDelta');
+    this.txt('.gpDelta', dl == null ? '' : (dl <= 0 ? '−' : '+') + Math.abs(dl).toFixed(3));
+    const dc = dl == null ? '' : dl <= 0 ? 'up' : 'down'; if (de.className !== 'gpDelta ' + dc) de.className = 'gpDelta ' + dc;
+    const secs = q('.gpSecs').children;
+    for (let k = 0; k < 3; k++) {
+      const c = me.secCol?.[k] || '', e = secs[k]; if (e.className !== c) e.className = c;
+      const t = me.sec?.[k]; const tx = t != null ? t.toFixed(3) : ''; const u = e.lastChild; if (u.textContent !== tx) u.textContent = tx;
+    }
+    this.txt('.gpLast', me.last != null ? fmt(me.last) : '–'); this.txt('.gpBest', me.bestLap != null ? fmt(me.bestLap) : '–');
+    // FASTEST LAP: once, when it's set (not the first laps' before everyone's done one)
+    if (R.flSeq && R.flSeq !== this._fl && R.fastest) {
+      this._fl = R.flSeq; const f = R.fastest, b = q('.gpFl');
+      if (f.r.lap >= 1 || f.r.player) {
+        b.querySelector('span').textContent = f.r.player ? 'YOU' : f.r.name.toUpperCase(); b.querySelector('b').textContent = fmt(f.t);
+        b.querySelector('i').style.background = '#' + ((f.r.v.paint ?? 0xffffff) >>> 0).toString(16).padStart(6, '0').slice(-6);
+        b.hidden = false; this.kick(b, 'show'); clearTimeout(this._flT); this._flT = setTimeout(() => { b.hidden = true; }, 3800);
+        if (f.r.player) this.R.G.audio?.checkpoint?.(true);
+      }
+    }
+    // the tower, four times a second
+    const now = performance.now(); if (now - (this._gtT || 0) < 250) return; this._gtT = now;
+    const rk = (R.ranked || R.racers).filter(r => !r.dnf);
+    const hex = n => '#' + ((n ?? 0xffffff) >>> 0).toString(16).padStart(6, '0').slice(-6);
+    const html = rk.map((r, k) => {
+      let g = '';
+      if (k === 0) g = R.state === 'racing' ? 'LEADER' : '';
+      else if (r.done != null) g = rk[0].done != null && r.done != null ? '+' + (r.done - rk[0].done).toFixed(3) : 'FIN';
+      else { const s2 = this.R.gpGap(r, rk[k - 1]); g = s2 == null ? '' : '+' + Math.max(0, s2).toFixed(s2 < 10 ? 3 : 1); }
+      const fl = R.fastest?.r === r ? ' fl' : '', code = r.player ? 'YOU' : gpCode(r.name);
+      return `<li class="${r.player ? 'me' : ''}${fl}"><em>${k + 1}</em><i style="background:${hex(r.v.paint)}"></i><span>${code}</span><b>${g}</b><u class="t${r.tyre || 'M'}">${r.tyre || 'M'}</u></li>`;
+    }).join('');
+    if (this._gtH !== html) { this._gtH = html; q('.gpTower ol').innerHTML = html; }
   }
   // (v0.96) the field: a standings tower down the left (place, paint, name, the gap to you in seconds)
   standings(R) {
@@ -1481,7 +1580,9 @@ class RaceHud {
       <ol>${res.ranked.map((r, k) => {
         const gap = k > 0 && isFinite(r.done) && isFinite(winTime) ? ` <small class="rsGap">+${(r.done - winTime).toFixed(1)}s</small>` : '';
         const who = r.player ? 'You' : (r.tier ? `${r.name} · ${r.tier}` : r.name);
-        return `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${who}</span><i>${CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}${gap}</b></li>`;
+        // (v1.7.19) the Grand Prix: the points as the season's (25, 18, 15 ... 1) and the fastest lap
+        const gpx = R.V.gp ? ` <small class="rsPts">${[25, 18, 15, 12, 10, 8, 6, 4, 2, 1][k] || 0} PTS${R.fastest?.r === r ? ' · <i class="rsFl">FASTEST LAP ' + fmt(R.fastest.t) + '</i>' : ''}</small>` : '';
+        return `<li class="${r.player ? 'me' : ''}"><em class="${medal(k + 1)}">${k + 1}</em><span>${who}${gpx}</span><i>${R.V.gp ? (r.player ? 'Teal' : ['Rosso Corsa', 'Papaya GP', 'Silver Arrow', 'Blue Bull', 'Emerald', 'Pink Panther', 'Golden Eagle', 'Arctic'][F1_PAINTS.indexOf(r.v.paint)] || 'F1') : CAR_NAMES[r.model] || r.model}</i><b>${fmt(r.done)}${gap}</b></li>`;
       }).join('')}</ol>
       ${res.medals ? `<div class="rsMedals">${['gold', 'silver', 'bronze'].map(m => `<span class="${m}${res.medal === m ? ' won' : ''}">${m[0].toUpperCase() + m.slice(1)} ${fmt(res.medals[m])}</span>`).join('')}</div>` : ''}
       <div class="rsPrize"><span>${res.prize ? '+£' + res.prize.toLocaleString() + (won ? ' WON!' : '') : 'No prize this time'}</span>${res.newBest ? '<em>★ NEW PERSONAL BEST</em>' : res.best ? `<small>Best ${fmt(res.best)}</small>` : ''}</div>

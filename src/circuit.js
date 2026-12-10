@@ -13,8 +13,8 @@
 import * as THREE from 'three/webgpu';
 import { closed as layout } from './circuitLayout.js';
 import { LaidRoad } from './sonningLane.js';
-import { prepare } from './racing.js';
-import { Trackside } from './circuitTrack.js';
+import { prepare, F1_PAINTS } from './racing.js';
+import { Trackside, Acc } from './circuitTrack.js';
 
 // where it is: the lap's middle, its turn (degrees), and the road the access road joins
 export const CIRCUIT = { name: 'Silverstone Circuit', cx: 10812, cz: 230, a: 330, road: [10422, -48], laps: 5, prize: 25000 };
@@ -143,6 +143,7 @@ export class Circuit {
         const o = off + side * (k * 1.1 + 0.55), x = px + nx2 * o, z = pz + nz2 * o;
         box(len, 0.5 + k * 0.75, 1.1, concrete, x, gy, z, r2, k === 0);
         box(len - 0.6, 0.35, 0.5, seat, x, gy + 0.5 + k * 0.75, z, r2, false);
+        this.track.crowdRow(crowd, x, gy + 0.5 + k * 0.75, z, dx, dz, len - 1, k);
       }
       const bo = off + side * (tiers * 1.1 + 0.3), bx = px + nx2 * bo, bz = pz + nz2 * bo;
       box(len, tiers * 0.75 + 4.2, 0.6, concrete, bx, gy, bz, r2);
@@ -153,7 +154,9 @@ export class Circuit {
       // its name along the roof's fascia
       box(len, 1.1, 0.12, mat(0xffffff, { map: textTex('HAMILTON STRAIGHT · GRANDSTAND', 1536, 96, '#c81e1e', '#ffffff', 'bold 64px Inter, Arial, sans-serif') }), px + nx2 * (off - side * 0.9), gy + tiers * 0.75 + 3.5, pz + nz2 * (off - side * 0.9), r2, false);
     };
+    const crowd = new Acc();
     stand(START + 4, -1, 90, 8);
+    { const m = crowd.mesh(this.track.mats.crowd, false); if (m) grp.add(m); }
     // the pit building on the inside (right): a long two-storey block with a glass upper floor and garage doors
     {
       const i = START + 2, [dx, dz, nx2, nz2] = this.dir(i), [px, pz] = this.P[i], r2 = Math.atan2(-dz, dx), off = HALF + 21;
@@ -161,7 +164,16 @@ export class Circuit {
       box(110, 4, 14, white, cx, gy, cz, r2);
       box(110, 3, 12, glass, cx - nx2 * 0.5, gy + 4, cz - nz2 * 0.5, r2, false);
       box(112, 0.5, 15, white, cx, gy + 7, cz, r2, false);
-      for (let q = -50; q <= 50; q += 8) { const gx = cx - nx2 * 7.02 + dx * q, gz = cz - nz2 * 7.02 + dz * q; box(5.2, 3.2, 0.1, q % 16 ? dark : red, gx, gy, gz, r2, false); }
+      // (v1.7.19) a garage for each of the eight teams, in its colours: the door open on a lit bay, the team's name over it
+      const TEAMS = ['ROSSO CORSA', 'PAPAYA GP', 'SILVER ARROW', 'BLUE BULL', 'EMERALD', 'PINK PANTHER', 'GOLDEN EAGLE', 'ARCTIC'];
+      const bay = mat(0xe9e9e6, { r: 0.4 }); bay.emissive = new THREE.Color(0xffffff); bay.emissiveIntensity = 0.35;
+      for (let t = 0; t < 8; t++) {
+        const q = -49 + t * 14, gx = cx - nx2 * 7.02 + dx * q, gz = cz - nz2 * 7.02 + dz * q, col = F1_PAINTS[t];
+        const hex = '#' + col.toString(16).padStart(6, '0'), fg = [2, 6, 7].includes(t) ? '#111111' : '#ffffff';
+        box(10.4, 3.4, 0.12, bay, gx - nx2 * 0.02, gy, gz - nz2 * 0.02, r2, false);              // (the bay, lit)
+        for (const e of [-5.3, 5.3]) box(0.5, 3.6, 0.3, mat(col, { r: 0.5 }), gx + dx * e, gy, gz + dz * e, r2, false);   // (its posts)
+        box(11, 0.9, 0.2, mat(0xffffff, { map: textTex(TEAMS[t], 768, 64, hex, fg, 'bold 46px Inter, Arial, sans-serif'), r: 0.5 }), gx - nx2 * 0.1, gy + 3.45, gz - nz2 * 0.1, r2, false);
+      }
       // the pit wall: a low white wall on the inside of the straight with a red top
       const wo = HALF + 2.6;
       for (let k = -14; k <= 16; k++) {

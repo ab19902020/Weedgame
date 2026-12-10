@@ -49,10 +49,13 @@ export const DEALER_SEEDS = [
 
 // what each kind sells: model, its name on the windscreen card, the year and mileage ranges, the price at the middle
 // of those (each car's own price follows its year and miles, and is rounded the way a dealer would), and the paints it
-// comes in. fixed: the price never moves. star: the lot's headline car (one at most, at the front)
+// comes in. fixed: the price never moves. star: the lot's headline car (one at most, at the front). always: in stock every period
 export const CATALOGUE = {
   prestige: [
     { model: 'hyperw16', name: 'W16 hypercar', spec: '8.0 W16 quad-turbo, 1,500 bhp', years: [2019, 2022], miles: [400, 4200], price: 2495000, paints: [0x1b4fd0, 0x0d0e10, 0x111a33, 0xe6e8ea, 0x8a1016], star: true },
+    // (v1.7.19) a Formula car, road-registered: always in the showroom at every prestige dealer, £1.2m, the only way to
+    // keep one (one stolen off the lot, or taken at the circuit, isn't yours to keep)
+    { model: 'f1', name: 'Formula car (road-registered)', spec: '1.6 V6 turbo hybrid, 1,000 bhp, 800 kg', years: [2026, 2026], miles: [12, 180], price: 1200000, paints: [0xd40019, 0xff7a00, 0x13246b, 0x00584c, 0xf2c200, 0x28bbc4, 0x0d0e10], fixed: true, always: true },
     { model: 'lux_saloon', name: 'Long-wheelbase luxury saloon', spec: '6.75 V12, 563 bhp, coach doors', years: [2022, 2025], miles: [900, 11000], price: 389950, paints: [0x0d0e10, 0xe9e7e2, 0x1b2a44, 0x4a2430, 0x2d3034] },
     { model: 'lambo', name: 'Lambordini Kontash V12', spec: '5.2 V12, 455 bhp, scissor doors', years: [1986, 1990], miles: [6000, 24000], price: 285000, paints: [0xf2b705, 0xc8161d, 0xe9e9e6, 0x0d0e10, 0xff6a00] },
     { model: 'f40', name: 'Ferraro F44', spec: '2.9 twin-turbo V8, 471 bhp', years: [1988, 1991], miles: [9000, 31000], price: 250000, fixed: true, paints: [0xc8161d, 0xb1120f] },

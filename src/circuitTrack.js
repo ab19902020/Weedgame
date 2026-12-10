@@ -20,7 +20,7 @@ const SPONSOR_COLS = [['#0d6b3a', '#ffffff'], ['#1b1236', '#f2c94c'], ['#c81e1e'
 const STANDS = { Copse: [70, 7], Becketts: [80, 8], Stowe: [70, 7], Club: [90, 8], Abbey: [60, 6], Luffield: [70, 7] };
 
 // a mesh's worth of triangles, added a quad or a box at a time (non-indexed: flat normals, as boxes want)
-class Acc {
+export class Acc {
   constructor() { this.p = []; this.n = []; this.u = []; }
   tri(a, b, c, ua, ub, uc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -84,6 +84,23 @@ export class Trackside {
       const o = this.bo[sd][i] * (sd ? 1 : -1), [x, z] = R.P[i], [nx, nz] = R.N[i];
       if (R.dist(x + nx * o, z + nz * o) < Math.abs(o) - 1.5) this.gap[sd][i] = 1;
     }
+    // (v1.7.19) the braking zones: a corner (tighter than 125 m) at the end of 200 m or more of straight gets countdown
+    // boards at 150, 100 and 50 m on its outside, where the cars line up for it
+    this.boards = new Map();
+    for (let i = 0; i < n; i++) {
+      const kk = Math.abs(this.k[i]); if (kk < 0.008 || Math.abs(this.k[at(i - 1)]) >= 0.008) continue;
+      let ok = true; for (let j = 4; j < 200 / step0; j++) if (Math.abs(this.k[at(i - j)]) > 0.004) { ok = false; break; }
+      if (!ok) continue;
+      const sd = this.k[i] > 0 ? -1 : 1;
+      for (const d of [150, 100, 50]) this.boards.set(at(i - Math.round(d / step0)), [d, sd]);
+    }
+    // (v1.7.19) active aero, as the 2026 cars have it: on the long straights (300 m and more with no real bend) the wings
+    // open to their low-drag setting from 60 m in until 40 m before the end (racing.js: lowDrag; carPhysics: less drag)
+    this.aero = new Uint8Array(n); this.aeroStart = new Set();
+    { const flat = i => Math.abs(this.k[at(i)]) < 0.0024; let i0 = 0; while (i0 < n && flat(i0)) i0++;
+      for (let c = 0; c < n;) { const s0 = at(i0 + c); if (!flat(s0)) { c++; continue; } let L = 0; while (L < n && flat(s0 + L)) L++;
+        if (L * step0 >= 300) { const a0 = Math.round(60 / step0), a1 = L - Math.round(40 / step0); for (let j = a0; j < a1; j++) this.aero[at(s0 + j)] = 1; this.aeroStart.add(at(s0 + a0)); }
+        c += L; } }
     this.mats = this._materials();
     this.group = new THREE.Group(); this.group.name = 'circuit-trackside'; this.G.scene.add(this.group);
     this.done = new Uint8Array(R.built.length);
@@ -119,7 +136,30 @@ export class Trackside {
     const ads = std({ map: adTex, roughness: 0.55, side: THREE.DoubleSide });
     const hut = std({ color: 0xff7a1a, roughness: 0.6 }), roof = std({ color: 0xf2f2ee, roughness: 0.6 }), flag = std({ color: 0xffd400, roughness: 0.7, side: THREE.DoubleSide });
     const concrete = std({ color: 0xbfbcb4 }), seat = std({ color: 0x1f4fa8, roughness: 0.7 }), seat2 = std({ color: 0xc81e1e, roughness: 0.7 }), white = std({ color: 0xf2f2ee, roughness: 0.6 });
-    return { gravel, runoff, astro, rail, post, tyre, fence, ads, hut, roof, flag, concrete, seat, seat2, white };
+    // (v1.7.19) a crowd: rows of people, shirts in team colours and the odd flag, 8 m to a repeat (alpha-tested)
+    const crowdTex = canvasTex(1024, 128, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const shirts = ['#d40019', '#ff7a00', '#c3c9cf', '#13246b', '#00584c', '#f28cc0', '#f2c200', '#f4f4f2', '#1d1d1f', '#2f6fd0', '#28bbc4', '#7a3b8f'], skin = ['#f1c7a4', '#d9a27c', '#a86f4c', '#6b4329', '#e8b98f'];
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let x = 6; x < w - 6; x += 11 + rnd() * 5) {
+        const sh = shirts[(rnd() * shirts.length) | 0], y = 34 + rnd() * 10, up = rnd() < 0.12;
+        g.fillStyle = sh; g.beginPath(); g.ellipse(x, y + 46, 9, 40, 0, 0, 7); g.fill();
+        if (up) { g.fillRect(x - 11, y - 8, 3, 34); g.fillRect(x + 8, y - 8, 3, 34); }
+        g.fillStyle = skin[(rnd() * skin.length) | 0]; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill();
+        if (rnd() < 0.3) { g.fillStyle = shirts[(rnd() * shirts.length) | 0]; g.fillRect(x - 7, y - 9, 14, 5); }   // (caps)
+        if (rnd() < 0.05) { const fx = x + 4; g.fillStyle = '#ddd'; g.fillRect(fx, y - 30, 2, 40); g.fillStyle = shirts[(rnd() * shirts.length) | 0]; g.fillRect(fx + 2, y - 30, 22, 14); }
+      }
+    });
+    const crowd = std({ map: crowdTex, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide, transparent: false });
+    // the brake boards (150 / 100 / 50, black on white with a red border) and the straight-mode board
+    const boardTex = canvasTex(1024, 256, (g, w, h) => {
+      const cw = w / 4;
+      ['150', '100', '50'].forEach((t, k) => { g.fillStyle = '#c81e1e'; g.fillRect(k * cw, 0, cw, h); g.fillStyle = '#ffffff'; g.fillRect(k * cw + 14, 14, cw - 28, h - 28); g.fillStyle = '#111'; g.font = 'bold 150px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, k * cw + cw / 2, h / 2 + 8, cw - 40); });
+      g.fillStyle = '#0a7a3c'; g.fillRect(3 * cw, 0, cw, h); g.fillStyle = '#ffffff'; g.font = 'bold 60px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.fillText('STRAIGHT', 3 * cw + cw / 2, h / 2 - 34, cw - 20); g.fillText('MODE', 3 * cw + cw / 2, h / 2 + 40, cw - 20);
+    }, false);
+    const board = std({ map: boardTex, roughness: 0.55, side: THREE.DoubleSide });
+    const aeroLine = std({ color: 0x18c05a, roughness: 0.7, emissive: 0x0a5a2a, emissiveIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
+    return { gravel, runoff, astro, rail, post, tyre, fence, ads, hut, roof, flag, concrete, seat, seat2, white, crowd, board, aeroLine };
   }
   // the surface at lap point i, off metres across (the tarmac's profile; across the verge, down to the field's edge)
   sy(i, off) {
@@ -178,6 +218,24 @@ export class Trackside {
         const key = Math.floor((ax + bx) / 2 / CELL) * 100003 + Math.floor((az + bz) / 2 / CELL);
         if (!this.cells.has(key)) this.cells.set(key, []); this.cells.get(key).push([ax, az, bx, bz]);
       }
+      // (v1.7.19) a brake board: on a post at the tarmac's edge beyond the run-off, facing the cars coming
+      const bb = this.boards.get(q);
+      if (bb) {
+        const [d, sd] = bb, si = sd > 0 ? 1 : 0, o = Math.min(HALF + 5, this.bo[si][q] - 1.2) * sd, [bx, bz] = this.pt(i, o), gy = this.sy(i, o), [dx, dz] = [R.N[q][1], -R.N[q][0]];
+        const k = d === 150 ? 0 : d === 100 ? 1 : 2, nx = R.N[q][0], nz = R.N[q][1], hw = 0.75, y0 = gy + 0.7, y1 = y0 + 1.5;
+        const L0 = [bx - nx * hw, y0, bz - nz * hw], R0 = [bx + nx * hw, y0, bz + nz * hw], R1 = [bx + nx * hw, y1, bz + nz * hw], L1 = [bx - nx * hw, y1, bz - nz * hw];
+        acc('board').quad(L0.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), R0.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), R1.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), L1.map((v, j) => j === 1 ? v : v - (j ? dz : dx) * 0.02), [k / 4, 0], [(k + 1) / 4, 0], [(k + 1) / 4, 1], [k / 4, 1]);
+        acc('post').box(bx, gy, bz, 0.1, 0.75, 0.1, 0);
+      }
+      // (v1.7.19) where the straight mode opens: a green line across the tarmac and a board each side
+      if (this.aeroStart.has(q)) {
+        strip('aeroLine', i, [-HALF + 0.2, HALF - 0.2], 0.035);
+        for (const sd of [-1, 1]) {
+          const o = (HALF + 3) * sd, [bx, bz] = this.pt(i, o), gy = this.sy(i, o), nx = R.N[q][0], nz = R.N[q][1], hw = 1.1, y0 = gy + 1.0, y1 = y0 + 1.1;
+          acc('board').quad([bx - nx * hw, y0, bz - nz * hw], [bx + nx * hw, y0, bz + nz * hw], [bx + nx * hw, y1, bz + nz * hw], [bx - nx * hw, y1, bz - nz * hw], [0.75, 0], [1, 0], [1, 1], [0.75, 1]);
+          acc('post').box(bx, gy, bz, 0.1, 1.0, 0.1, 0);
+        }
+      }
       // a marshal post every 80 points, alternately each side, behind the barrier
       if (i % 80 === 40) {
         const sd = (i / 80 | 0) % 2 ? 1 : -1, si = sd > 0 ? 1 : 0;
@@ -192,7 +250,7 @@ export class Trackside {
         }
       }
     }
-    for (const k in A) { const m = A[k].mesh(this.mats[k], !/gravel|runoff|astro/.test(k)); if (m) this.group.add(m); }
+    for (const k in A) { const m = A[k].mesh(this.mats[k], !/gravel|runoff|astro|aeroLine/.test(k)); if (m) this.group.add(m); }
   }
   // ---------------------------------------------------------------- a grandstand on the outside of a corner, behind the fence
   stand(s) {
@@ -205,6 +263,7 @@ export class Trackside {
       const o = k * 1.1 + 0.55, x = px + nx * sd * o, z = pz + nz * sd * o;
       A.concrete.box(x, gy, z, len, 0.5 + k * 0.75, 1.1, rot);
       A.seat.box(x, gy + 0.5 + k * 0.75, z, len - 0.6, 0.35, 0.5, rot);
+      this.crowdRow(A.crowd ||= new Acc(), x, gy + 0.5 + k * 0.75, z, tx, tz, len - 1, k);
     }
     const bo = tiers * 1.1 + 0.3, bx = px + nx * sd * bo, bz = pz + nz * sd * bo, top = tiers * 0.75 + 4.2;
     A.concrete.box(bx, gy, bz, len, top, 0.6, rot);
@@ -219,6 +278,12 @@ export class Trackside {
     if (!this.cells.has(key)) this.cells.set(key, []);
     this.cells.get(key).push([px - tx * len / 2, pz - tz * len / 2, px + tx * len / 2, pz + tz * len / 2]);
   }
+  // (v1.7.19) a row of spectators along a tier: an upright strip 1.15 m tall facing the track, from x, y, z along (tx, tz)
+  crowdRow(a, x, y, z, tx, tz, len, k = 0) {
+    const h = 1.15, u0 = k * 0.37, u1 = u0 + len / 8;
+    a.quad([x - tx * len / 2, y, z - tz * len / 2], [x + tx * len / 2, y, z + tz * len / 2], [x + tx * len / 2, y + h, z + tz * len / 2], [x - tx * len / 2, y + h, z - tz * len / 2], [u0, 0], [u1, 0], [u1, 1], [u0, 1]);
+  }
+  aeroAt(i) { return this.aero[this.R.at(i)] === 1; }
   // the barrier segments near (x, z) (carPhysics gather, via Circuit.gather)
   near(x, z, out) {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);

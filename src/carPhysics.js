@@ -86,8 +86,10 @@ export const HANDLING = {
   // (v1.7.14) on four-wheel drive, as the real one is (it bogged down at 7 s to 60 on its rear wheels alone)
   // (v1.7.16) the F1 car: about 1,000 bhp in 800 kg, slicks and downforce (more grip than anything else on the road),
   // rear drive, eight gears to 15,000 rpm, 210 mph flat out, little help
-  f1: { kw: 740, vmax: 94, drive: 'R', mu: 1.62, fw: 0.45, cg: 0.28, gears: 8, redline: 15000, assist: 0.5 },
-  f1b: { kw: 740, vmax: 94, drive: 'R', mu: 1.62, fw: 0.45, cg: 0.28, gears: 8, redline: 15000, assist: 0.5 },
+  // (v1.7.19) and its downforce: the grip builds with the speed (aeroGrip), slick and twitchy slow, planted at 150 mph
+  // (about 1.3 g in a hairpin, 2 g and more through Copse), and brakes that stop it from 180 mph in a hundred metres
+  f1: { kw: 740, vmax: 94, drive: 'R', mu: 1.34, aero: 0.5, aeroMax: 1.62, fw: 0.45, cg: 0.28, gears: 8, redline: 15000, assist: 0.5, brake: 1.7 },
+  f1b: { kw: 740, vmax: 94, drive: 'R', mu: 1.34, aero: 0.5, aeroMax: 1.62, fw: 0.45, cg: 0.28, gears: 8, redline: 15000, assist: 0.5, brake: 1.7 },
   bentley: { kw: 395, vmax: 83, drive: 'A', mu: 1.0, fw: 0.53, cg: 0.58, gears: 8, redline: 5600, assist: 1.0 },
   gclass: { kw: 430, vmax: 61, drive: 'A', mu: 1.0, fw: 0.54, cg: 0.8, gears: 9, redline: 6500, assist: 1.1 },
   bus: { kw: 190, vmax: 24, drive: 'R', mu: 0.82, fw: 0.36, cg: 1.35, gears: 4, redline: 2400, assist: 1.4 },
@@ -127,7 +129,7 @@ export function params(model, tune) {
   // (v0.88) weight reduction takes 4% a stage off, armour plating adds 1.5% a stage
   const m = (d.mass || 1300) * (isObj ? (1 - 0.04 * Math.max(0, Math.min(3, tune.weight | 0))) * (1 + 0.015 * Math.max(0, Math.min(5, tune.armour | 0))) : 1);
   let h = isObj ? { ...h0 } : (key === model ? h0 : { ...h0, ...TUNES[tune] });
-  let brakeMult = 1;
+  let brakeMult = h0.brake || 1;
   if (isObj) {
     const eng = Math.max(0, Math.min(5, tune.engine | 0));
     const brk = Math.max(0, Math.min(5, tune.brakes | 0));
@@ -142,7 +144,7 @@ export function params(model, tune) {
     h.redline = h0.redline + eng * 150 + exh * 80;
     h.mu = h0.mu * (1 + sus * 0.05 + tyr * 0.065);
     h.cg = Math.max(0.32, h0.cg * (1 - sus * 0.045));
-    brakeMult = 1 + brk * 0.14 + tyr * 0.05;
+    brakeMult = (h0.brake || 1) * (1 + brk * 0.14 + tyr * 0.05);
   }
   const a = d.wb * (1 - h.fw), b = d.wb * h.fw;                 // CG to front / rear axle
   const cgx = (d.wx || 0) + d.wb / 2 - a;                       // CG ahead of the body centre
@@ -182,12 +184,14 @@ export const RACE_WALL = 0.7;
 export const RACE_FEEL = { grip: 1.1, steerRate: 1.2, usSpeed: 60 };   // a touch more grip for the player than the tyres would give: fun before simulation
 // AI rivals in a race (v0.69): balanced cornering grip so races stay close against the v0.65/v0.67 player grip model
 export const RIVAL_FEEL = { grip: 1.05, steerRate: 1.12, usSpeed: 48 };
+// (v1.7.19) downforce: the tyres' grip multiplied up with the speed squared (1 at a standstill), for a car that has it
+export function aeroGrip(P, sp) { return P.aero ? Math.min(P.aeroMax || 1.6, 1 + P.aero * (sp / 50) ** 2) : 1; }
 export function steerLock(P, u, surf, A) {
   let maxSteer = 0.62 / (1 + Math.max(0, u) / 14);
   // (v1.1: a kart from 3 m/s, its working slip less: full stick held through a corner wound the lock on as the speed
   // fell, the front scrubbed harder, the speed fell further, and the kart bogged down to a crawl in every bend)
   const k = P.kart ? 1 : 0, u0 = k ? 3 : 6;
-  if (u > u0) { const dg = P.wb * P.mu * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + (k ? 0.06 : 0.1); maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
+  if (u > u0) { const dg = P.wb * P.mu * aeroGrip(P, u) * surf * GRIP_BONUS * G0 * 0.95 / (u * u) + (k ? 0.06 : 0.1); maxSteer += (Math.min(maxSteer, dg) - maxSteer) * Math.min(1, A * 1.2); }
   return maxSteer;
 }
 export const steerPrecision = (speed, A) => 0.22 * Math.min(1, speed / 18) * A;
@@ -409,7 +413,7 @@ export class CarDynamics {
     // (v0.65) your car in a race: a little more grip and a car that turns in as far as you point it (RACE_FEEL)
     // (v0.69) AI rivals get a balanced RIVAL_FEEL so races stay close and competitive
     const RF = ctl && this.G.racing?.race ? (v.player ? RACE_FEEL : v.racer ? RIVAL_FEEL : null) : null;
-    const muS = P.mu * ph.surf * (ctl ? GRIP_BONUS : 1) * (RF ? RF.grip : 1);
+    const muS = P.mu * aeroGrip(P, Math.abs(u)) * ph.surf * (ctl ? GRIP_BONUS : 1) * (RF ? RF.grip : 1);
     if (ctl) {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
       else if (ctl.throttle < -0.05) { if (u > 0.8) brk = -ctl.throttle; else { thr = -ctl.throttle; ph.gear = -1; } }
@@ -492,7 +496,7 @@ export class CarDynamics {
     const mg = P.m * G0, dz = P.m * ph.ax * P.cg / P.wb;
     const Fzf = Math.max(mg * 0.12, mg * P.fw - dz), Fzr = Math.max(mg * 0.12, mg * (1 - P.fw) + dz);
     // (driven cars, yours and the racers: tyres a little grippier than the book, for a car that turns and stops)
-    const mu = P.mu * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1) * (v.aiGrip || 1);   // (a race rival's tier tyres: raceFeel.js aiGrip)
+    const mu = P.mu * aeroGrip(P, Math.abs(u)) * ph.surf * (ctl ? 1.08 : 1) * (RF ? RF.grip : 1) * (v.aiGrip || 1);   // (a race rival's tier tyres: raceFeel.js aiGrip)
     // ---- tyre forces
     const vf = vl + ph.w * P.a, vr = vl - ph.w * P.b;
     const ufw = u * cd + vf * sd, vfw = -u * sd + vf * cd;
@@ -562,7 +566,7 @@ export class CarDynamics {
     const Fy = FxF * sd + FyF * cd + FyR;
     let Mz = P.a * (FxF * sd + FyF * cd) - P.b * FyR;
     // (tucked in behind another car at speed, racing.js `draft`: up to 30% less drag in its slipstream)
-    Fx -= P.kd * u * Math.abs(u) * (1 + (dmg[0] + dmg[1]) * 0.3) * (1 - 0.3 * (v.draft || 0)) + (Math.abs(u) > 0.05 ? sgnU * ph.crr * mg : 0);
+    Fx -= P.kd * (v.lowDrag ? 0.8 : 1) * u * Math.abs(u) * (1 + (dmg[0] + dmg[1]) * 0.3) * (1 - 0.3 * (v.draft || 0)) + (Math.abs(u) > 0.05 ? sgnU * ph.crr * mg : 0);
     // Measured Berkshire slopes influence the car gently; keep the existing easy handling.
     if(Math.abs(u)>0.5 || Math.abs(thr)>0.05)Fx -= mg * Math.max(-0.20,Math.min(0.20,ph.groundGrade || 0)) * 0.55;
     // stability control: the yaw rate the steering asks for (a steady turn of a car that understeers a little),

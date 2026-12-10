@@ -847,9 +847,10 @@ export class Dealers {
     const star = cat.find(c => c.star), rest = cat.filter(c => !c.star);
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const others = L.slots.filter(s => !s.star).length;
-    let pool = shuffle(rest.slice());
-    while (pool.length < others) pool = pool.concat(shuffle(rest.slice()));
-    pool = pool.slice(0, others);
+    const must = rest.filter(c => c.always), opt = rest.filter(c => !c.always);
+    let pool = shuffle(opt.slice());
+    while (pool.length < others - must.length) pool = pool.concat(shuffle(opt.slice()));
+    pool = must.concat(pool).slice(0, others);
     // (the dearest go inside, on the turntables)
     const inside = L.slots.filter(s => s.inside).length;
     pool.sort((p, q) => q.price - p.price);

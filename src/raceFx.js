@@ -207,7 +207,7 @@ export class RaceFx {
     if (n) { this.line.instanceMatrix.needsUpdate = true; this.line.instanceColor.needsUpdate = true; this.lineFade.needsUpdate = true; }
     // ---- the gates: the next bright, the one after dim; a ring of light and a flash as you go through one
     const V = R, cps = V.checkpoints, key = me.lap * 1000 + me.cp;
-    if (this._cpKey != null && key > this._cpKey && race.state === 'racing') {
+    if (this._cpKey != null && key > this._cpKey && race.state === 'racing' && !V.gp) {   // ((v1.7.19) no ring of light at the Grand Prix: a real circuit has none)
       const passed = cps[(me.cp - 1 + cps.length) % cps.length], w = Math.max(8, (V.HW[passed] || 4) * 2 + 4);
       // (a kart track is 7 m wide between barriers: its ring stays inside them)
       const pa = V.loop ? (passed - 1 + V.n) % V.n : Math.max(0, passed - 1), pb = V.loop ? (passed + 1) % V.n : Math.min(V.n - 1, passed + 1);
@@ -225,7 +225,7 @@ export class RaceFx {
     this._cpKey = race.state === 'racing' ? key : null;
     this.burst.update(dt);
     // (karting.js: no floating gates in a kart hall, where they'd go through the decks; the venue's own start gantry)
-    if (live && me.done == null && !V.kart) {
+    if (live && me.done == null && !V.kart && !V.gp) {   // ((v1.7.19) nor at the Grand Prix: the barriers show the way)
       const last = me.cp === cps.length - 1 && me.lap === V.laps - 1;
       this.placeGate(this.gates[0], V, cps[me.cp], last ? 'finish' : 'next'); this.gates[0].setNumber(me.lap * cps.length + me.cp + 1);
       this.gates[1].setNumber(me.lap * cps.length + me.cp + 2);
@@ -240,8 +240,8 @@ export class RaceFx {
     for (const r of race.racers) {
       const v = r.v, mine = v === car, d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2, near = !v.hidden && d2 < (mine ? 160 * 160 : 90 * 90);
       // (the light trail goes on fading in the air after the burn's over)
-      if (near && (v.boost > 0.05 || v._ntr?.n)) this.air.trail(v, v.boost > 0.05 ? v.boost : 0, dt, !mine);
-      if (!(v.boost > 0.05) || v.hidden) { v._nLit = false; continue; }
+      if (near && !race.V.gp && (v.boost > 0.05 || v._ntr?.n)) this.air.trail(v, v.boost > 0.05 ? v.boost : 0, dt, !mine);
+      if (!(v.boost > 0.05) || v.hidden || race.V.gp) { v._nLit = false; continue; }   // ((v1.7.19) an F1 car's Overtake is electric: no flame)
       if (!near) continue;
       this.exhaust(v, dt, mine, d2);
     }
