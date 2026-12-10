@@ -26,6 +26,7 @@ const ICONS = {
   call: '<svg viewBox="0 0 24 24"><path d="M6.6 3.5l2.6 3.1-1.6 2.3a11 11 0 006 6l2.3-1.6 3.1 2.6-1.4 3a3 3 0 01-3 1.4C9.4 19.5 4.5 14.6 3.7 9.4a3 3 0 011.4-3z"/></svg>',
   estate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 11l9-6 9 6"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M2 20h20"/></svg>',
   orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 15l1.6-5A2 2 0 017.5 8.6h9a2 2 0 011.9 1.4L20 15v4h-2.4v-2H6.4v2H4z"/><path d="M9 4.5h6M12 2.5v4"/></svg>',
+  royale: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 10a8 6 0 0116 0z"/><path d="M4 10l8 9 8-9M9 10l3 9 3-9"/><circle cx="12" cy="20.2" r="1.3" fill="currentColor"/></svg>',   // (v1.7.22: Drop Zone, a parachute)
   secrets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><ellipse cx="12" cy="10" rx="9" ry="3.2"/><path d="M7.5 8.6C8 5.8 9.8 4.5 12 4.5s4 1.3 4.5 4.1"/><path d="M9 13.2l-2 6M15 13.2l2 6M12 13.4v6" opacity=".7"/></svg>',
   garagekey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 10l9-6 9 6v10H3z"/><path d="M6.5 20v-7h11v7M6.5 15.5h11M6.5 18h11"/></svg>',
   tech: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9h16l-1.2 10.2a1.5 1.5 0 01-1.5 1.3H6.7a1.5 1.5 0 01-1.5-1.3z"/><path d="M8.5 9V7a3.5 3.5 0 017 0v2"/><path d="M10 14l2 2 3-4"/></svg>',
@@ -134,7 +135,8 @@ export class Phone {
       case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
       case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.15: the Garages app, the fobs you've got: houseGarages.js)
       case 'call': this.toggle(false); (arg === 'mick' ? G.mick : arg === 'trevor' ? G.trevor : null)?.dial?.(); return;   // (v1.7.15: ring someone: calls.js)
-      case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.14: Dex's orders: carOrders.js)
+      case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;
+      case 'royale': G.royale?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.22: Drop Zone: royale.js)   // (v1.7.14: Dex's orders: carOrders.js)
       case 'deposit': {
         const me = G.brothers.me, amt = Math.min(Math.max(0, +arg || 0), Math.floor(cash(me)));
         if (amt > 0 && !(G.wanted?.level > 0) && !G.heist?.active) { me.cash = Math.round((cash(me) - amt) * 100) / 100; me.bank = Math.round(((me.bank || 0) + amt) * 100) / 100; G.save?.now?.(); G.haptics?.tick?.(); this.note = `Paid in ${money(amt)}`; return this.render(true); }
@@ -192,7 +194,7 @@ export class Phone {
       <div class="phApps">
         ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}
         ${app('tech', 'tech', ICONS.tech, 'TechZone')}${app('angler', 'angler', ICONS.angler, 'Angler')}
-        ${G.calls?.contacts?.().length ? app('contacts', 'contacts', ICONS.contacts, 'Contacts') : ''}${Object.keys(me.garageFobs || {}).length || G.carOrders?.active?.kind === 'garage' ? app('garagekey', 'garagekey', ICONS.garagekey, 'Garages') : ''}${app('orders', 'orders', ICONS.orders, 'Orders')}${G.secrets?.count?.() || G.secrets?.S?.texts?.length || G.secrets?.S?.gnomes?.length ? app('secrets', 'secrets', ICONS.secrets, 'Secrets') : ''}
+        ${G.calls?.contacts?.().length ? app('contacts', 'contacts', ICONS.contacts, 'Contacts') : ''}${Object.keys(me.garageFobs || {}).length || G.carOrders?.active?.kind === 'garage' ? app('garagekey', 'garagekey', ICONS.garagekey, 'Garages') : ''}${app('orders', 'orders', ICONS.orders, 'Orders')}${app('royale', 'royale', ICONS.royale, 'Drop Zone')}${G.secrets?.count?.() || G.secrets?.S?.texts?.length || G.secrets?.S?.gnomes?.length ? app('secrets', 'secrets', ICONS.secrets, 'Secrets') : ''}
         ${app('paint', 'paint', ICONS.paint, 'Respray')}${radio ? app('radio', 'radio', ICONS.radio, 'Radio') : ''}
       </div>
       <div class="phDots"><i class="on"></i><i></i></div>
@@ -218,6 +220,7 @@ export class Phone {
       <p class="phNote">Left thumb: climb and turn. Right thumb: fly. Pad: left stick climb / turn, right stick fly, Cross take off / land, Square camera, Circle home, L1 / R1 mode.</p></div>`;
   }
   // (v1.7.14) Dex's orders (carOrders.js) and (v1.7.15) the Garages app, your fobs (houseGarages.js)
+  s_royale() { return this.G.royale?.phone() ?? '<div class="phApp-head royale"><b>Drop Zone</b><span>Not available</span></div>'; }   // (v1.7.22: the battle royale, royale.js)
   s_orders() { return this.G.carOrders?.phone() ?? '<div class="phApp-head orders"><b>Orders</b><span>Not available</span></div>'; }
   s_secrets() { return this.G.secrets?.phone() ?? '<div class="phApp-head secrets"><b>Secrets</b><span>Not available</span></div>'; }
   s_garagekey() { return this.G.houseGarages?.phone() ?? '<div class="phApp-head garagekey"><b>Garages</b><span>Not available</span></div>'; }

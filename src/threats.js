@@ -37,12 +37,13 @@ export class Threats {
     const S = G.shipment;
     if (S?.active && S.me?.alive) for (const b of S.bots) if (!b.dead && b.team !== S.me.team && b.target === S.me && b.firedT > 0) out.push({ x: b.x, y: S.gy, z: b.z, kind: 'soldier', aim: true });
     for (const g of G.trevor?.guards || []) if (!g.dead && g.state === 'combat' && g.firedT > 0) out.push({ x: g.x, y: g.y, z: g.z, kind: 'soldier', aim: true });   // (v1.7.15: trevor.js)
+    G.royale?.threats?.(out);   // (v1.7.22: Drop Zone, royale.js)
     return out;
   }
   update() {
     const G = this.G, t = G.time, cv = this.cv;
     this.hits = this.hits.filter(h => t - h.t < 1.6);
-    const L = (G.wanted?.level || G.shipment?.active) ? this.list() : null;
+    const L = (G.wanted?.level || G.shipment?.active || G.royale?.active) ? this.list() : null;
     if (!this.hits.length && !L?.length) { if (this.drawn) { this.x.clearRect(0, 0, cv.width, cv.height); this.drawn = false; } return; }
     const w = innerWidth, h = innerHeight;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }

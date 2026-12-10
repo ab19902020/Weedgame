@@ -206,7 +206,7 @@ export class Hud {
     // (v1.6.0) the weapon wheel: centred, a ring of slices with the weapon's icon on each, a lit wedge pointing at the
     // one you're on, its name in the hub
     const wh = this.el('wpnWheel'), ring = wh.querySelector('.ring'), G = this.G;
-    const items = [{ key: null, name: 'Fists', icon: 'fist' }, ...WEAPONS], n = items.length;
+    const items = [{ key: null, name: 'Fists', icon: 'fist' }, ...WEAPONS.filter(w => G.royale?.owns?.(w.key) ?? true)], n = items.length;   // (v1.7.22: in Drop Zone only what you've found)
     ring.style.setProperty('--n', n); ring.style.setProperty('--slice', (360 / n) + 'deg');
     ring.querySelectorAll('button').forEach(b => b.remove());
     items.forEach((w, k) => {
@@ -219,11 +219,13 @@ export class Hud {
       ring.append(b);
     });
     // a finger dragged round the ring picks by angle
+    if (ring._wired) return; ring._wired = true;
     ring.addEventListener('pointermove', e => {
       const r = ring.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
       if (Math.hypot(x, y) < r.width * 0.18) return;
-      const deg = ((Math.atan2(y, x) * 180 / Math.PI + 90) % 360 + 360) % 360, k = Math.round(deg / (360 / n)) % n;
-      this.wheelFocus(ring.querySelectorAll('button')[k]);
+      const bs = ring.querySelectorAll('button'), m = bs.length || 1;   // (v1.7.22: the count now, the wheel can be rebuilt with fewer)
+      const deg = ((Math.atan2(y, x) * 180 / Math.PI + 90) % 360 + 360) % 360, k = Math.round(deg / (360 / m)) % m;
+      this.wheelFocus(bs[k]);
     });
     wh.addEventListener('pointerdown', e => { if (e.target === wh) this.toggleWheel(false); });
   }
@@ -502,7 +504,8 @@ export class Hud {
     this.atlas.minimap(c, S, dpr, me, scale, rot, c => {
       if (!G.racing?.race || G.racing.race.V.type === 'p2p') this.nav.draw(c, x => x, z => z, 1 / scale, -rot);   // (in a race the race's own route and checkpoints)
       this.atlasUI.mini(c, me, scale, (S / 2) / scale, rot);   // (v0.97) the atlas's places, never piled up (atlasUI.js)
-      G.episodes?.drawMini?.(c, me, scale, (S / 2) / scale, rot);   // (v1.7.6: Ollie's location, the kidnappers)
+      G.episodes?.drawMini?.(c, me, scale, (S / 2) / scale, rot);
+      G.royale?.drawMini?.(c, me, scale);   // (v1.7.22: Drop Zone's ring, royale.js)   // (v1.7.6: Ollie's location, the kidnappers)
       // (v1.3.4: cash trucks aren't tracked on the maps any more)
       // racing (racing.js): the line ahead and its next checkpoint while racing, the starts otherwise
       const RC = G.racing;

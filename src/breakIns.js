@@ -186,6 +186,7 @@ export class BreakIns {
   // ---------------------------------------------------------------- the people inside
   // interiors.js peopleOf, for a house you can break into
   people(b) {
+    if (this.G.royale?.active) return [];   // (v1.7.22: Drop Zone: the houses are empty)
     const s = b.site, v0 = this.st.visit[s.id] || 0;
     if (b.crew && b.crewV === v0) return b.crew;
     b.crewV = v0; b.nav = null; b.searchSpots = null;

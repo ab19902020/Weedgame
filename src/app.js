@@ -91,6 +91,7 @@ import { Yachts } from './yachts.js';
 import { CraftPaint } from './craftPaint.js';
 import { Wreckage } from './wreckage.js';
 import { HouseBlast } from './houseBlast.js';
+import { Royale } from './royale.js';
 import { Physics } from './physics.js';
 import { Parachute } from './parachute.js';
 import { Airfield } from './airfield.js'; import { Flight } from './flight.js'; import { FlightHud } from './flightHud.js';   // (v1.5.4) the aircraft you fly
@@ -222,6 +223,7 @@ G.lampGlow = new LampGlow(G);       // far street lights at night (lampGlow.js)
 G.carLights = new CarLights(G);     // car lamps glowing, red pools behind brakes, the headlights' light (carLights.js)
 G.breakables = new Breakables(G);   // street furniture, trees, hedges and walls that give way; crash debris
 G.buildingDamage = new BuildingDamage(G); G.wreckage = new Wreckage(G);   // (v1.5.5) aircraft crashing on buildings (wreckage.js)
+G.royale = new Royale(G);   // (v1.7.22) Drop Zone: the battle royale (royale.js)
 G.houseBlast = new HouseBlast(G);   // (v1.7.21) rockets into houses: the people in them, the house flattened (houseBlast.js)
 // (v1.7.21) Rapier for the solid debris (physics.js): fetched a few seconds in, its own file (www/rapier.js)
 G.physics = new Physics(G); G.breakables.debris.phys = G.physics; setTimeout(() => G.physics.load(), 4000);
@@ -632,7 +634,7 @@ function step(dt, render) {
     G.breakIns.update(dt); G.heist.update(dt);
     G.grow.update(dt); G.grow.hud();
     G.estate.update(dt);
-    G.houseGarages.update(dt); G.carOrders.update(dt); G.calls.update(dt); G.mick.update(dt); G.trevor.update(dt);
+    G.houseGarages.update(dt); G.carOrders.update(dt); G.calls.update(dt); G.mick.update(dt); G.trevor.update(dt); G.royale.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
     for (const p of G.ports) p.update(G.camera.position);
     G.techShop.update(dt);
@@ -654,6 +656,7 @@ function step(dt, render) {
   G.transit.syncCabins(dt);
   if(G.transit.ride)G.transit.riderView(dt,G.transit.riderLook||{dx:0,dy:0});
   if (G.taxis.riding) G.taxis.view(dt);   // in the back of a cab
+  G.royale.view();   // (v1.7.22: in the drop plane, royale.js)
   const cam = G.camera.position;
   G.vehicleRenderer.draw(G.traffic.list, cam, G.budget.vehicleDist, camInfo, G.budget);
   G.cashVans.sync(dt); G.episodes.sync(dt);

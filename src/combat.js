@@ -112,6 +112,7 @@ export class Combat {
   select(key, i = this.G.brothers.active) {
     const B = this.G.brothers, b = B.b[i];
     if (key && !BY_KEY[key]) return;
+    if (key && this.G.royale?.active && !this.G.royale.owns(key)) return;   // (v1.7.22: in Drop Zone, only what you've found)
     b.weapon = key || null;
     const s = this.s[i]; s.reloadT = 0; s.cues = []; s.aimT = 0; s.queued = false; s.move = null; s.slash = null;
     if (key) { this.model(key); this.sounds(); const w = BY_KEY[key]; if (s.mag[key] == null) s.mag[key] = w.mag || 0;
@@ -313,7 +314,9 @@ export class Combat {
     const ship = G.shipment?.active ? G.shipment.enemies() : null;   // (v1.5.3: in the Shipment mini-game, the enemy squad)
     const base = ship ? ship : inside ? inside : G.emergency?.actors?.length ? [...G.peds.list, ...G.emergency.actors] : G.peds.list;   // (v1.4.5: the crews at work too)
     const guards = !ship && !inside ? G.trevor?.targets?.() : null;   // (v1.7.15: the security at a port, trevor.js)
-    for (const p of guards?.length ? base.concat(guards) : base) {
+    const royal = G.royale?.active ? G.royale.targets() : null;   // (v1.7.22: the soldiers in Drop Zone, royale.js)
+    let pool = guards?.length ? base.concat(guards) : base; if (royal?.length) pool = pool.concat(royal);
+    for (const p of pool) {
       if (p.dead || p.gone || p.alpha < 0.5) continue;
       const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d < 0.8 || d > range || Math.abs(p.y - me.y) > 8) continue;
       const ang = Math.acos(clamp((dx * fx + dz * fz) / d, -1, 1)); if (ang > 1.1) continue;
@@ -774,6 +777,7 @@ export class Combat {
     this.fx.flash(pos, UP, 2.4);
     G.shipment?.blast?.(pos, radius, dmg);   // (v1.6.0: the soldiers in Shipment)
     G.trevor?.blast?.(pos, radius, dmg);   // (v1.7.15: the guards at a port)
+    G.royale?.blast?.(pos, radius, dmg);   // (v1.7.22: Drop Zone's soldiers)
     for (let k = 0; k < 6; k++) {
       const a = k * 1.05 + Math.random() * 0.4;
       const v = new THREE.Vector3(Math.cos(a) * (2.5 + Math.random() * 3), 2.5 + Math.random() * 4.5, Math.sin(a) * (2.5 + Math.random() * 3));
@@ -1018,6 +1022,7 @@ export class Combat {
     // (v1.5.3) the soldiers of the Shipment mini-game (shipment.js)
     { const h = G.shipment?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'soldier', t: h.t, s: h.s, head: h.head }; }
     { const h = G.trevor?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'guard', t: h.t, s: h.s, head: h.head }; }   // (v1.7.15: trevor.js)
+    { const h = G.royale?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'royale', t: h.t, s: h.s, head: h.head }; }   // (v1.7.22: royale.js)
     // (v1.2.8) animals: dogs, cats, deer, cattle, birds on the ground or on the wing
     { const h = G.wildlife?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'animal', t: h.t, a: h.a }; }
     // vehicles
@@ -1166,6 +1171,7 @@ export class Combat {
       }
       case 'soldier': G.shipment?.shotByPlayer?.(hit.s, w, hit.head, p, d); break;
       case 'guard': G.trevor?.shotByPlayer?.(hit.s, w, hit.head, p, d); break;
+      case 'royale': G.royale?.shotByPlayer?.(hit.s, w, hit.head, p, d); break;
       case 'ped': {
         if (hit.crew) { const q = G.emergency?.toPed?.(hit.ped, w.by ?? 'player'); if (!q) break; hit.ped = q; }
         if (hit.indoor) G.interiors?.hurt?.shot(hit.ped);   // (v1.4.6: the people indoors: followed from now on, the place panics)

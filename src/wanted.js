@@ -138,6 +138,7 @@ export class Wanted {
   // nobody may hear, but now and then someone does
   crime(x, z, level, what, r, delay, kind, victim = null) {
     const G = this.G, me = G.brothers.me;
+    if (G.royale?.active) return;   // (v1.7.22: nobody rings anything in during Drop Zone, royale.js)
     if (this.level) { if (kind === 'kill' && level > this.level) this.setLevel(level, `Police: ${what} — they’re on to you`); return; }
     if (this.policeSee(x, 1.5 + (G.tiles.ground(x, z) ?? me.y), z) || this.policeSee(me.x, me.y + 1.5, me.z)) { this.setLevel(level, `Police: ${what} — they’re on to you`); this.spotted(me); return; }
     if (this.reports.some(q => q.level >= level && q.at > G.time)) return;   // (already being rung in)
@@ -158,6 +159,7 @@ export class Wanted {
   // (v1.4.6) rung in from indoors (indoorHurt.js): the people in the shop, the bank, the pub saw it themselves
   reportIn(x, z, level, what, delay = 4) {
     const G = this.G;
+    if (G.royale?.active) return;
     if (this.level) { if (level > this.level) this.setLevel(level, `Police: ${what} — they’re on to you`); return; }
     if (this.reports.some(q => q.level >= level && q.at > G.time)) return;
     this.reports.push({ at: G.time + delay + Math.random() * delay * 0.6, x, z, level, road: G.roadName(x, z), what });
@@ -888,11 +890,12 @@ export class Wanted {
   hurt(dmg, fx, fz, by = 'someone') {
     const G = this.G, me = G.brothers.me;
     if (this.hold?.kind === 'wasted' || this.hold?.kind === 'busted') return;
+    if (G.royale?.active) { if (!G.royale.me?.alive) return; dmg = G.royale.absorb(dmg); }   // (v1.7.22: a vest takes it first)
     me.hp = Math.max(0, (me.hp ?? 100) - dmg);
     this.lastHurt = G.time; this.hitFlash = Math.min(1, this.hitFlash + 0.55); this.lastFrom = [fx, fz];
     G.threats?.hit(fx, fz);   // (v1.5.4: a red wedge round the crosshair points to where it came from, threats.js)
     // (v1.1.3) on his feet: a big hit puts him down, anything else rocks him (combat.js react())
-    if (me.hp > 0 && !me.vehicle && !this.hold) { if (dmg >= 34 && !G.shipment?.active) this.knock(0.7 + Math.random() * 0.6, fx, fz, Math.random() < 0.7 ? 'heavy' : 'shove'); else G.combat?.react?.(dmg, fx, fz); }
+    if (me.hp > 0 && !me.vehicle && !this.hold) { if (dmg >= 34 && !G.shipment?.active && !G.royale?.active) this.knock(0.7 + Math.random() * 0.6, fx, fz, Math.random() < 0.7 ? 'heavy' : 'shove'); else G.combat?.react?.(dmg, fx, fz); }
     G.haptics?.rumble?.(0.8, 0.6, 160);
     G.combat?.fx?.puff?.(new THREE.Vector3(me.x, me.y + 1.2, me.z), new THREE.Vector3(me.x - fx, 0.3, me.z - fz).normalize(), [0.32, 0.02, 0.02], 0.7, 0.05, 0.25, 0.5);
     if (G.combat?.s) G.combat.s[G.brothers.active].shake += 0.35;
@@ -902,7 +905,7 @@ export class Wanted {
     const G = this.G;
     if (me.hp == null) me.hp = 100;
     // it comes back slowly once nothing's hit you for a while
-    if (me.hp > 0 && me.hp < 100 && G.time - this.lastHurt > 8 && !this.hold && !G.shipment?.active) me.hp = Math.min(100, me.hp + dt * 2.5);
+    if (me.hp > 0 && me.hp < 100 && G.time - this.lastHurt > 8 && !this.hold && !G.shipment?.active && !G.royale?.active) me.hp = Math.min(100, me.hp + dt * 2.5);   // (v1.7.22: in Drop Zone a med kit does that)
   }
   // ---------------------------------------------------------------- busted / wasted
   busted(why) {
@@ -914,7 +917,8 @@ export class Wanted {
   // (British: 'merked' when someone did for you, 'snuffed it' when nobody did)
   wasted(by = 'someone') {
     if (this.hold?.kind === 'wasted') return;
-    if (this.G.shipment?.active) { this.G.shipment.playerDied(by); return; }   // (v1.5.3: down in the Shipment mini-game: it respawns you)
+    if (this.G.shipment?.active) { this.G.shipment.playerDied(by); return; }
+    if (this.G.royale?.active) { this.G.royale.playerDied(by); return; }   // (v1.7.22: out of Drop Zone, royale.js)   // (v1.5.3: down in the Shipment mini-game: it respawns you)
     this.hold = { kind: 'wasted', t: 0, by };
     if (!this.G.brothers.me.vehicle) { this.G.falls?.reset(); this.G.falls?.start('dead', this.lastFrom?.[0], this.lastFrom?.[1]); }
     this.G.hud.bigText?.(by ? 'MERKED' : 'SNUFFED IT', 'wasted');

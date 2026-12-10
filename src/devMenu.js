@@ -473,6 +473,11 @@ export class DevMenu {
       btn('Leave match', () => G.shipment.end(), 'ship-end', 'shipment')]);
     // (v1.7.15) Trevor's container jobs (trevor.js)
     const trevJob = () => { const T = G.trevor, S = T.S; if (S.job) { T.fail('late'); T.packAway(); } const o = T.makeOffer(); if (!o) { toast('Trevor: no port ready (load the map first)'); return; } G.calls.meet('trevor'); T.take(o); const s = T.siteOf(o), [x, z] = [s.cx + s.ay[0] * -(s.D / 2 + 12), s.cz + s.ay[1] * -(s.D / 2 + 12)]; this.toggle(false); G.teleport(x, z); toast(`Job ${o.i + 1}: ${o.box.code} (${o.box.colour}) · ${o.what}`); };
+    // (v1.7.22) Drop Zone, the battle royale (royale.js)
+    row('Drop Zone', [btn('Solo', () => { this.toggle(false); G.royale?.start('solo'); }, 'royale-solo', 'battle royale drop zone solo plane ring'),
+      btn('Duo', () => { this.toggle(false); G.royale?.start('duo'); }, 'royale-duo', 'battle royale drop zone duo pairs'),
+      btn('Squad', () => { this.toggle(false); G.royale?.start('squad'); }, 'royale-squad', 'battle royale drop zone squad four'),
+      btn('End the match', () => G.royale?.end(), 'royale-end', 'battle royale drop zone quit')]);
     row('Trevor', [btn('Ring me now', () => { const T = G.trevor; T.S.calls ||= 0; T.freeT = 1e9; T.S.next = 0; T.S.offer = null; if (!T.ringWithJob()) toast('Trevor: no job to offer'); }, 'trevor-ring', 'trevor phone call container job side quest'),
       btn('Start a job, at the gate', trevJob, 'trevor-job', 'trevor container guards dogs heist'),
       btn('Next job number', () => { const S = G.trevor.S; S.done = (S.done + 1) % 20; toast('Trevor: next job is number ' + (S.done + 1)); }, 'trevor-next', 'trevor job'),
