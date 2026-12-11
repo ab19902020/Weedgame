@@ -1585,3 +1585,14 @@ body.padMode #nosBtn span::after { content: ' ○'; }
 #sonningCareHud .scBtn { padding: 7px 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: rgba(12, 18, 30, .78); color: #fff; font: 700 11px/1 var(--f, system-ui); cursor: pointer; }
 #sonningCareHud .scBtn.on { background: #269156; border-color: #7ef2a6; }
 #sonningCareHud .scBtn.exit { background: rgba(180, 44, 44, .78); border-color: rgba(255, 130, 130, .45); }
+
+#phone.os.magic .phApp.local i{background:linear-gradient(140deg,#38b984,#00604f);color:white}
+#phone.os.magic .phApp.local i svg{fill:none}
+#phone .localOffer{display:grid;width:calc(100% - 24px);margin:0 12px 10px;gap:6px;padding:14px;text-align:left;background:linear-gradient(130deg,#103d38,#142227);color:#f7fffc;border:1px solid #438b7644;border-radius:16px;white-space:normal}
+#phone .localOffer b{font-size:14px}
+#phone .localOffer em{color:#94f7b6;float:right;font-style:normal}
+#phone .localOffer span{font-size:12px;line-height:1.42;color:#d4e3df}
+#phone .localOffer small{color:#87e4c2;font-weight:700}
+#phone .localOffer:focus,#phone .localOffer.pad-focus{outline:2px solid #67ffba}
+#countyObjective{position:absolute;left:max(12px,env(safe-area-inset-left));top:16%;border-left:3px solid #62e4a6;white-space:pre-line;pointer-events:none;background:linear-gradient(90deg,#061b1bec,#091d22b5);padding:8px 12px;color:#fff;font:600 clamp(10px,1.4vw,14px)/1.45 system-ui;max-width:31vw;border-radius:2px 8px 8px 2px}
+#countyObjective::first-line{color:#7cf2b6;font-weight:850}

@@ -288,6 +288,11 @@ export class World {
     const grey = S.lum(S.skyAmb) * 1.05 * (1 - w.dark * 0.5);
     const zen = _zen.setRGB(S.zen[0], S.zen[1], S.zen[2]).lerp(_c1.setRGB(grey * 0.94, grey * 0.97, grey), ov * 0.95);
     const hor = _hor.setRGB(S.hor[0], S.hor[1], S.hor[2]).lerp(_c1.setRGB(grey * 1.08, grey * 1.1, grey * 1.12), ov * 0.9);
+    // Low sun warms distant haze and the reflected sky together.
+    const amber=Math.max(0,1-Math.abs(this.sun.y-.064)*5.1)*(1-ov)*day;
+    hor.r*=1+.26*amber; hor.g*=1+.055*amber; hor.b*=1-.115*amber;
+    zen.b*=1+.053*(1-ov)*day;
+    U.sunCol.value.r*=1+.10*amber;
     U.zenith.value.copy(zen); U.horizon.value.copy(hor);
     const murk = Math.min(1, w.rain * 0.5 + (w.fog > 0.004 ? 0.5 : 0));
     U.fogCol.value.copy(hor).lerp(_c1.setRGB(0.5, 0.52, 0.55).multiplyScalar(Math.max(0.02, grey * 0.9)), murk);

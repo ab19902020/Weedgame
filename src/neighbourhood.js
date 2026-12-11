@@ -32,7 +32,7 @@ export class Neighbourhood {
       if(cand){
         const {x,z}=cand, y=G.tiles.terrain(x,z)||0, d=Math.hypot(x-f.x,z-f.z);
         if(d>=55 || !G.camInfo?.visible?.(x,y+1,z,12)){
-          this.field=cand;
+          this.field=cand;this.recovery=null;this.lastPhase=-1;
           this.team=Array.from({length:6},(_,k)=>actor('football-'+k,k%2?0xb44b39:0x315d90,x+(k%3-1)*5,y,z+(k<3?-3:3)));
           this.ball.visible=true;this.play=0;this.touch=0;this.score=[0,0];
         }
@@ -43,8 +43,13 @@ export class Neighbourhood {
     this.team.forEach((p,k)=>{
       const x=this.field.x+(k%3-1)*5+Math.sin(this.play*.75+k)*1.5,z=this.field.z+(k<3?-3:3)+Math.cos(this.play*.65+k)*1.2;
       const d=Math.hypot(x-f.x,z-f.z),avoid=d<2?2-d:0;
-      p.x=x+avoid*(x-f.x)/(d||1);p.z=z+avoid*(z-f.z)/(d||1);p.y=G.tiles.terrain(p.x,p.z)??p.y;
-      p.phase+=dt*4;p.t+=dt;p.speed=1.4;p.heading=Math.atan2(this.ball.position.z-p.z,this.ball.position.x-p.x);
+      const dx=x+avoid*(x-f.x)/(d||1)-p.x,dz=z+avoid*(z-f.z)/(d||1)-p.z;
+      const step=Math.min(1,dt*3.9/Math.max(.001,Math.hypot(dx,dz)));
+      p.x+=dx*step;p.z+=dz*step;p.y=G.tiles.terrain(p.x,p.z)??p.y;
+      p.speed=p.speedNow=Math.hypot(dx,dz)*step/Math.max(.001,dt);
+      p.phase+=dt*p.speed*4.2;p.t+=dt;
+      const face=p.speed>.55?Math.atan2(dz,dx):Math.atan2(this.ball.position.z-p.z,this.ball.position.x-p.x);
+      p.heading+=Math.atan2(Math.sin(face-p.heading),Math.cos(face-p.heading))*Math.min(1,dt*9);
     });
     const order=[0,4,2,3,1,5],a=this.team[order[phase%6]],b=this.team[order[(phase+1)%6]];
     const shot=phase%9===8,side=Math.floor(phase/9)%2?1:-1;
@@ -58,12 +63,15 @@ export class Neighbourhood {
       this.ball.position.y=(G.tiles.terrain(this.ball.position.x,this.ball.position.z)??a.y)+.14;
       if(this.touch<=0){
         const nearest=this.team.reduce((best,p)=>Math.hypot(p.x-this.ball.position.x,p.z-this.ball.position.z)<Math.hypot(best.x-this.ball.position.x,best.z-this.ball.position.z)?p:best);
-        nearest.x=this.ball.position.x;nearest.z=this.ball.position.z;this.play=(phase-phase%6+order.indexOf(this.team.indexOf(nearest)))*2.8;
+        this.recovery={x:this.ball.position.x,z:this.ball.position.z};this.play=(phase-phase%6+order.indexOf(this.team.indexOf(nearest)))*2.8;
       }
     }else{
-      this.ball.position.set(a.x+(endX-a.x)*u,a.y+(b.y-a.y)*u+.15+.55*Math.sin(Math.PI*u),a.z+(endZ-a.z)*u);
+      const from=this.recovery||a;
+      const t=u*u*(3-2*u);
+      this.ball.position.set(from.x+(endX-from.x)*t,a.y+(b.y-a.y)*t+.15+(shot?.84:.26)*Math.abs(Math.sin(Math.PI*u*2))*(1-u),from.z+(endZ-from.z)*t);
+      if(u>.96)this.recovery=null;
       const me=G.brothers.me;
-      if(!me.vehicle && Math.hypot(me.x-this.ball.position.x,me.z-this.ball.position.z)<.7 && G.brothers.speedNow>.4){
+      if(!me.vehicle && Math.hypot(me.x-this.ball.position.x,me.z-this.ball.position.z)<.7 && Math.hypot(G.brothers.vel.x,G.brothers.vel.z)>.4){
         this.touch=.75;this.touchX=Math.cos(me.heading)*3.4;this.touchZ=Math.sin(me.heading)*3.4;
       }
     }

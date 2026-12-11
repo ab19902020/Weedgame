@@ -1,3 +1,5 @@
+import { LocalJobs } from './localJobs.js';
+import { SeasonalDrift } from './seasonalDrift.js';
 // Run the County · living Berkshire sandbox. Free roam only: no missions, objectives or calls.
 import './errorLog.js';   // (v1.7.14) first of all: every error from here on is kept for Settings › Error log
 import './fastmath.js';   // first: a non-allocating Math.hypot for everything after it
@@ -371,6 +373,8 @@ G.airfield = new Airfield(G); G.flight = new Flight(G); G.flightHud = new Flight
 G.distantBoats = new DistantBoats(G); G.beachProps = new BeachProps(G);   // (v1.4.9) boats out at sea, deckchairs on the sand
 G.falls = new Falls(G);   // (v1.1.3) Cal knocked down, blown back, and up again (falls.js)
 G.hud = new Hud(G);
+G.localJobs = new LocalJobs(G);
+G.drift = new SeasonalDrift(G);
 G.phone = new Phone(G);              // the phone: Kerb, the atlas, the radio (phone.js)
 // the Kestrel drone (drone.js), its screen and controls (droneHud.js), the sky and far land it flies in (droneSky.js)
 // and its thermal camera (thermal.js)
@@ -747,6 +751,8 @@ function step(dt, render) {
   G.navArrows.update(dt);
   G.droneHud.update(dt); G.fishingHud.update(dt); G.flightHud.update(dt);
   G.phone.update(dt);
+  G.localJobs.update(dt);
+  G.drift.update(dt);
   G.combat?.updateAircraftCrashes(dt);
   G.flyovers?.update(dt); G.ufo?.update(dt); G.secrets?.update(dt); G.heli?.update(dt); G.airAmb?.update(dt); G.audio?.heli?.(Math.max(G.heli?.vol || 0, G.airAmb?.vol || 0)); G.airfield.update(dt); G.flight.update(dt); G.shipment?.update(dt); G.threats?.update();
   G.audio.update(dt, G);

@@ -86,6 +86,9 @@ export class Phone {
   act(a, arg) {
     const G = this.G, T = G.taxis;
     switch (a) {
+      case 'localStart': return G.localJobs.start(arg);
+      case 'localRoute': G.localJobs.route(); return this.toggle(false);
+      case 'localCancel': G.localJobs.finish(false); return this.render(true);
       case 'back': return this.back();
       case 'home': return this.go('home', true);
       case 'close': return this.toggle(false);
@@ -180,6 +183,7 @@ export class Phone {
     }
     const e = B.querySelector('.phEmpty'); if (e) { e.hidden = any; const sp = e.querySelector('span'); if (sp) sp.textContent = q; }
   }
+  s_local(){ return this.G.localJobs.screen(); }
   s_home() {
     const G = this.G, me = G.brothers.me, job = G.taxis?.job, radio = !!G.radio?.device?.(), h = G.world.hours();
     const time = String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
@@ -193,6 +197,7 @@ export class Phone {
     return `<div class="phHome"><div class="phWidgets"><div class="phWidget wx"><small>${esc(G.districtName?.(me.x, me.z) || 'Berkshire')}</small><b>${temp}°</b><span>${wx}</span></div>
       <div class="phWidget wal"><small>${esc(me.short || 'Wallet')}</small><b>${money(cash(me))}</b><span>${me.bank ? 'Bank ' + money(me.bank) : esc(PHONE_MODEL)}</span></div></div>
       <div class="phApps">
+        ${app('local','local','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V4h8v3M3 12h18M12 11v4"/></svg>',G.localJobs.job?'On job':'Local Jobs')}
         ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}${app('homes', 'estate', ICONS.estate, 'Homes')}
         ${app('tech', 'tech', ICONS.tech, 'TechZone')}${app('angler', 'angler', ICONS.angler, 'Angler')}
         ${G.calls?.contacts?.().length ? app('contacts', 'contacts', ICONS.contacts, 'Contacts') : ''}${Object.keys(me.garageFobs || {}).length || G.carOrders?.active?.kind === 'garage' ? app('garagekey', 'garagekey', ICONS.garagekey, 'Garages') : ''}${app('orders', 'orders', ICONS.orders, 'Orders')}${app('royale', 'royale', ICONS.royale, 'Drop Zone')}${G.secrets?.count?.() || G.secrets?.S?.texts?.length || G.secrets?.S?.gnomes?.length ? app('secrets', 'secrets', ICONS.secrets, 'Secrets') : ''}
@@ -383,6 +388,6 @@ export class Phone {
     const h = G.world.hours(), t = String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
     const tm = this.el.querySelector('.phTime'); if (tm.textContent !== t) tm.textContent = t;
     const bt = this.el.querySelector('.phBatt'); if (bt) bt.dataset.p = '87';
-    if (this.screen === 'kerbRide' || this.screen === 'home' || this.screen === 'bank' || this.screen === 'drone') this.render();
+    if (this.screen === 'local' || this.screen === 'kerbRide' || this.screen === 'home' || this.screen === 'bank' || this.screen === 'drone') this.render();
   }
 }

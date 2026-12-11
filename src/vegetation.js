@@ -202,14 +202,14 @@ export function treeMaterials() {
   // Tints arrive halved from tiles.js (so 0.5 = the leaf texture's own colour): double here.
   const species = instanceColor;
   let col = lt.rgb.mul(2).mul(tid.mul(0.18).add(0.9)).mul(mix(float(1), float(0.72), U.wet));
-  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.78);
+  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);
   // copper beech and red-leaved shrubs (red-leaning tints): take the leaf's luminance into a deep copper
   const copper = smoothstep(0.08, 0.2, species.r.sub(species.g));
   col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.9, 1.05, 1.05)), copper);
   const pg = positionGeometry;
   const r = length(pg);
   const ao = smoothstep(0.2, 0.95, r).mul(0.6).add(0.4).mul(pg.y.mul(0.28).add(0.8));
-  col = col.mul(ao);
+  col = col.mul(ao).mul(mix(vec3(.92,.97,1.04),vec3(1.10,1.06,.91),smoothstep(-.65,.82,pg.y)));
   // snow: caught on the top of the crown and its outer leaves (divided by the instance tint, which three.js
   // multiplies back in, so it stays white)
   const snowC = U.snowCover.mul(smoothstep(-0.15, 0.6, pg.y)).mul(smoothstep(0.35, 0.9, r)).mul(step(0.35, fract(lt.g.mul(9).add(tid.mul(3))))).mul(0.85);
@@ -219,7 +219,7 @@ export function treeMaterials() {
   const back = pow(max(dot(v, U.sunDir), 0), 5).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.6)));
   // translucency: strong looking towards the sun, plus a soft wrap so sunlit crowns glow green rather than going navy
   const wrap = max(dot(normalWorld, U.sunDir).mul(0.5).add(0.5), 0).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.5)));
-  crown.emissiveNode = col.mul(species).mul(vec3(1.05, 1.15, 0.45)).mul(U.sunCol).mul(back.mul(0.95).add(wrap.mul(0.16)).add(0.03));
+  crown.emissiveNode = col.mul(species).mul(vec3(1.05, 1.15, 0.45)).mul(U.sunCol).mul(back.mul(1.12).add(wrap.mul(0.19)).add(0.03));
   // leaf cards are double-sided but carry outward 'volume' normals: don't let three.js flip them on back faces
   // (that lit half of every crown from the inside and made trees look near-black)
   crown.normalNode = normalViewGeometry;
@@ -275,7 +275,7 @@ export function nearTreeMaterial() {
   const v = normalize(p.sub(cameraPosition));
   const back = pow(max(dot(v, U.sunDir), 0), 5).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.6)));
   const wrap = max(dot(normalWorld, U.sunDir).mul(0.5).add(0.5), 0).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.5)));
-  m.emissiveNode = leafCol.mul(species).mul(vec3(1.05, 1.15, 0.45)).mul(U.sunCol).mul(back.mul(0.95).add(wrap.mul(0.16)).add(0.03)).mul(leaf).mul(ao);
+  m.emissiveNode = leafCol.mul(species).mul(vec3(1.05, 1.15, 0.45)).mul(U.sunCol).mul(back.mul(1.12).add(wrap.mul(0.19)).add(0.03)).mul(leaf).mul(ao);
   // leaf cards: the "volume" normals Blender gave them (no flipping on back faces); bark: round, with the bark's relief
   m.normalNode = normalize(mix(perturb(normalWorld, sDetail(int(L.bark), uv()), float(1.35)), normalViewGeometry, leaf));
   return m;
