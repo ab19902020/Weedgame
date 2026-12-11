@@ -413,7 +413,8 @@ export class RiggedPeople {
       if (ds < 14) dispSpeed = ds; // ignore instant teleports
     }
     slot.lastX = a.x; slot.lastZ = a.z;
-    const rawSpeed = Math.max(a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0, dispSpeed);
+    const walkingNPC=!R.hero && Number.isFinite(a.gaitSpeed) && !a.officer;
+    const rawSpeed = walkingNPC ? a.gaitSpeed : Math.max(a.gaitSpeed ?? a.speedNow ?? a.speed ?? 0, dispSpeed);
     slot.velSmooth = (slot.velSmooth ?? rawSpeed) + (rawSpeed - (slot.velSmooth ?? rawSpeed)) * Math.min(1, dt * 16);
     const speed = rawSpeed > 0.08 ? Math.max(rawSpeed, slot.velSmooth) : slot.velSmooth;
 
@@ -472,7 +473,8 @@ export class RiggedPeople {
     }
     if (a.pose === 'jump' && R.jump) return { clip: R.jump, scale: 1 };
     if (a.phoneT > 0 && R.phone) return { clip: R.phone, scale: 1 };
-    if (speed > 2.35) {
+    slot.jogging = speed > (walkingNPC && slot.jogging ? 1.98 : 2.35);
+    if (slot.jogging) {
       slot.still = 0;
       const ar = a.weaponOut && R.armedRun;
       // (v1.6.3: past what the armed run's short stride can carry without the feet sliding, the full run, gun in hand)
@@ -485,7 +487,7 @@ export class RiggedPeople {
     if (a.gait === 'crouch' && speed <= 0.06 && a.kneel && slot.actions.kneel) { slot.still = 0; return { clip: 'kneel', scale: 1 }; }   // (v1.5.5: after a slide)
     if (a.gait === 'crouch' && speed <= 0.06 && slot.actions.crouch_idle) { slot.still = 0; return { clip: 'crouch_idle', scale: 1 }; }
     if (gait && slot.actions[gait[0]] && speed <= 3.2) { slot.still = 0; return { clip: gait[0], scale: speed > 0.06 ? Math.max(.6, Math.min(2.2, speed / gait[1])) : a.gait === 'crouch' ? 0 : 0.6 }; }
-    if (speed > 0.06) { slot.still = 0; return { clip: R.walk, scale: Math.max(.65, Math.min(1.65, speed / R.walkSpeed)) }; }
+    if (speed > 0.06) { slot.still = 0; return { clip: R.walk, scale: Math.max(walkingNPC?.28:.65, Math.min(1.78, speed / R.walkSpeed)) }; }
     // standing: the hero fidgets now and then (nod, laugh, look round, take a call)
     slot.still += dt;
     if (R.fidgets && !a.armed && slot.still > 9 + (slot.wait ??= Math.random() * 8)) {

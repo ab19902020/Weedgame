@@ -491,7 +491,7 @@ export class Peds {
         const sp = p.wound?.zone === 'leg' ? 1.5 : p.wound ? 2.6 : (p.fleeSp ||= p.speed < 1.05 ? 2.3 + this.rand() * 0.5 : 3.3 + this.rand() * 1.4);
         // (heading holds the way to the threat; a 'flee' figure is drawn turned round from it, humans.js and riggedPeople.js)
         p.reactT -= dt; p.heading = lerpAngle(p.heading, p.reactHeading, dt * 6); p.pose = p.reactPose; p.speedNow = p.reactPose === 'flee' ? sp : 0;
-        if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
+        if (p.reactT <= 0 && p.thenFlee) { p.thenFlee = false; p.brace=0; p.reactPose = 'flee'; p.reactT = 5 + this.rand() * 3; }
         // (v1.6.4) nobody stands about in the road: someone stopped to point or ring it in on the carriageway (say
         // caught mid-crossing) hurries to the kerb first, and anyone running for it there makes for the nearer kerb
         if (!p.story && (p.kerbT = (p.kerbT ?? 0) - dt) <= 0 && p.reactPose !== 'hands' && p.reactPose !== 'brace') {   // (a story runner, episodes.js, keeps his own line)
@@ -509,9 +509,16 @@ export class Peds {
         if (p.reactPose === 'flee') {
           p.fled = true; p.phase = (p.phase + dt * sp * 2.85) % 6.283;
           const nx = p.x + Math.cos(p.reactHeading + Math.PI) * sp * dt, nz = p.z + Math.sin(p.reactHeading + Math.PI) * sp * dt;
-          // a wall in the way: veer along it (each keeps turning the same way) instead of running on the spot
-          if (!this.bodyOK(nx, nz) && this.bodyOK(p.x, p.z) || this.G.tiles.insideBuilding(nx, nz)) p.reactHeading += (p.fleeTurn ||= this.rand() < 0.5 ? 1 : -1) * dt * 3;
-          else { p.x = nx; p.z = nz; }
+          if (this.G.tiles.insideBuilding(nx,nz) || (!this.bodyOK(nx,nz) && this.bodyOK(p.x,p.z))) {
+            const sign=p.fleeTurn ||= this.rand()<.5?1:-1;
+            let moved=false;
+            for(const turn of [.68,-.68,1.35,-1.35,2.1,-2.1]){
+              const angle=p.reactHeading+turn*sign, dx=-Math.cos(angle), dz=-Math.sin(angle);
+              if(!this.bodyOK(p.x+dx*.55,p.z+dz*.55)||this.G.tiles.insideBuilding(p.x+dx*.55,p.z+dz*.55))continue;
+              p.reactHeading=angle; p.x+=dx*sp*dt; p.z+=dz*sp*dt; moved=true; break;
+            }
+            if(!moved){p.speedNow=0; p.reactHeading+=sign*dt*4;}
+          } else {p.x=nx;p.z=nz;}
         }
         this.ground(p);
         // the run's over: on from wherever they got to (not back to the spot on the pavement they ran from); some
@@ -569,8 +576,8 @@ export class Peds {
       else if (wantSp === 0 && rawSp < 0.25) rawSp = 0;
       const prevSp = p.gaitSpeed ?? wantSp;
       const sp = p.gaitSpeed = prevSp + (rawSp - prevSp) * (rawSp < prevSp ? gDn : gUp);
-      const stride = (p.look?.h || 1) * (sp > 2.5 ? 2.28 : 1.44);
-      const nextPh = ((p.gaitPhase ?? p.phase ?? 0) + (sp > 0.04 ? sp * dt * tau / stride : 0)) % tau;
+      const stride = (p.look?.h || 1) * (1.27 + .25*Math.min(1,sp/1.65) + .76*Math.min(1,Math.max(0,(sp-1.8)/1.5)));
+      const nextPh = ((p.gaitPhase ?? p.phase ?? 0) + (distance > .0001 && !p.impact ? distance * tau / stride : 0)) % tau;
       p.gaitPhase = nextPh < 0 ? nextPh + tau : nextPh;
       p.phase = p.gaitPhase;
     }
@@ -1109,15 +1116,20 @@ export class Peds {
       // anything else, only those close by. ('blaze': a car alight or blowing up near them, vehicleFire.js: they run as
       // from gunfire, but nobody puts their hands up to a fire)
       const gun = kind === 'gun' || kind === 'fatal' || kind === 'blaze';
-      if (gun && p.reactPose === 'flee' && p.reactT > 2) { p.reactT = Math.max(p.reactT, 6 + this.rand() * 4); continue; }   // already running
+      if(!gun && p.reactPose==='flee' && p.reactT>0)continue;
+      if (gun && p.reactPose === 'flee' && p.reactT > 2) {
+        if((x-p.x)*Math.cos(p.reactHeading)+(z-p.z)*Math.sin(p.reactHeading)<0)
+          p.reactHeading=Math.atan2(z-p.z,x-p.x);
+         p.reactT = Math.max(p.reactT, 6 + this.rand() * 4); continue; }   // already running
       if (p.mode === 'boarding' || p.mode === 'park' || p.mode === 'queue' || p.mode === 'toPlatform' || p.mode === 'scene' || p.mode === 'talk') p.mode = 'walk';
       p.reactT = gun ? 7 + this.rand() * 5 : 2 + this.rand() * 2; p.reactHeading = Math.atan2(z - p.z, x - p.x) + (gun ? (this.rand() - 0.5) * 0.9 : 0); p.reactPose = d < 8 || gun ? 'flee' : this.rand() < 0.3 ? 'phone' : 'point';
       if (p.park?.seat) { p.park.seat.ref.taken = Math.max(0, (p.park.seat.ref.taken || 1) - 1); p.park = null; }
-      // right next to the gun some freeze with their hands up rather than run (then run once it's quiet)
-      if (kind === 'gun' && d < 7 && !p.officer && this.rand() < 0.35) { p.reactPose = 'hands'; p.reactT = 2.5 + this.rand() * 2; p.thenFlee = true; }
-      // (v0.90) others close by duck and cover their heads for a moment before they bolt; and with a gun going off
-      // nearby, the ones who stood to watch don't stand for long
-      else if (gun && d < 22 && this.rand() < 0.3) { p.reactPose = 'brace'; p.brace = 0.85; p.reactT = 0.7 + this.rand() * 0.9; p.thenFlee = true; }
+      if(gun){
+        p.phoneT=0; p.brace=0; p.thenFlee=false;
+        if(kind!=='gun' && d<14 && this.rand()<.18){
+          p.reactPose='brace'; p.brace=.7; p.reactT=.2+this.rand()*.22; p.thenFlee=true;
+        }
+      }
       if (gun) p.panicked = p.t;
       if (gun && d < 30) this.G.barks?.say(p, 'flee');
     }

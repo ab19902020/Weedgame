@@ -163,7 +163,7 @@ export class World {
     const sunPow = Math.max(0, this.sun.y) * (1 - w.cover * 0.8);
     if (w.rain > 0.02) {
       this.s.wet = Math.min(1, this.s.wet + w.rain * 0.0045 * dt);
-      this.s.puddle = Math.min(1, this.s.puddle + Math.max(0, w.rain - 0.15) * 0.0011 * dt);
+      this.s.puddle = Math.min(1, this.s.puddle + Math.max(0, w.rain - 0.15) * 0.0032 * dt);
     } else {
       // (v1.7.14: without the sun a wet road dries slowly: after an evening's rain it's still damp at midnight)
       const dry = 0.00022 * (0.35 + sunPow * 1.4 + w.wind / 12) * (this.sun.y > 0.03 ? 1 : 0.45);

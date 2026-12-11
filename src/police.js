@@ -184,11 +184,14 @@ export class Police {
       if (o.mode === 'walk' && !o.leader && Math.hypot(o.x - o.beat.x, o.z - o.beat.z) > o.beat.r) o.goal = { kind: 'beat', x: o.beat.x, z: o.beat.z };
     }
     // yield to blue lights (police, fire engines, ambulances): vehicles ahead pull to the left kerb and slow
-    this.yieldForSirens(G.traffic.list);
+    if((this.yieldClock=(this.yieldClock||0)-dt)<=0){
+      this.yieldClock=.12;
+      this.yieldForSirens(G.traffic.list);
+    }
   }
   yieldForSirens(list) {
     for (const v of list) {
-      if (!v.siren) continue;
+      if (!v.siren || v.parked || v.dead) continue;
       const fx = Math.cos(v.heading), fz = Math.sin(v.heading);
       for (const o of list) {
         if (o === v || o.siren || o.parked || o.player) continue;
@@ -200,8 +203,8 @@ export class Police {
         // Same-direction or crossing traffic pulls over cleanly; opposing lanes across wide carriageways keep moving
         const align = Math.cos(o.heading || 0) * fx + Math.sin(o.heading || 0) * fz;
         if (align > 0.2 || lat < 5.5) {
-          o.yieldTo = 3.5;
-          o.slow = 0.14;
+          o.yieldTo = 1.4 + Math.min(1.6,Math.max(0,ahead)/40);
+          o.slow = Math.min(o.slow||1,.14+.36*Math.max(0,ahead-25)/53);
         }
       }
     }
@@ -214,7 +217,9 @@ export class Police {
   }
   nearestUnit(x, z) {
     let best = null, bd = 1e9;
-    for (const v of this.units) { if (v.status !== 'patrol') continue; const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; best = v; } }
+    for (const v of this.units) { if (v.status !== 'patrol'||v.dead||v.player||v.parked) continue;
+      const dx=x-v.x,dz=z-v.z;
+      const d=Math.hypot(dx,dz)+Math.max(0,-dx*Math.cos(v.heading||0)-dz*Math.sin(v.heading||0))*.42; if (d < bd) { bd = d; best = v; } }
     return best;
   }
   dispatch(v, x, z, why, urgent=true) {

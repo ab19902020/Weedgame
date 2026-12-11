@@ -14,15 +14,15 @@ export const WASH_STAGES = [
   { id: 'wax', label: 'Wax & Polish', color: '#ffd86b', spray: 0xffe89e, rate: 0.52 },
 ];
 
-export const WASH_ZONES = ['Hood', 'Roof', 'Left', 'Right', 'Rear', 'Wheels'];
+export const WASH_ZONES = ['Bonnet','Front left','Left doors','Rear left','Boot','Rear right','Right doors','Front right','Roof left','Roof right','FL wheel','RL wheel','RR wheel','FR wheel'];
 
 // Local offsets inside Sonning House grounds (relative to ESTATE.x, ESTATE.z) — clear of house, courtyard, helipad & fence
 export const MOWER_HOME = { lx: 22, lz: -22 };
 export const WASH_BAY = { lx: 44, lz: 16 };
 export const LAWN_RECT = { x0: 14, z0: -42, x1: 78, z1: -15 }; // 64 m × 27 m open estate lawn
 
-const GRID_W = 44;
-const GRID_H = 26;
+const GRID_W = 160;
+const GRID_H = 68;
 
 export function accumulateDirt(v, dt) {
   if (!v || !v.ph) return 0;
@@ -121,6 +121,10 @@ export class SonningCare {
       const ctx = this._lawnCtx = c.getContext('2d');
       ctx.fillStyle = '#3d6328';
       ctx.fillRect(0, 0, c.width, c.height);
+      for(let k=0;k<50000;k++){
+        ctx.fillStyle=k%2?'#94ac5938':'#18271642';
+        ctx.fillRect(Math.random()*c.width,Math.random()*c.height,1,2);
+      }
       const tex = this._lawnTex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       const mat = new THREE.MeshStandardNodeMaterial({
@@ -142,9 +146,17 @@ export class SonningCare {
     }
 
     // (v1.7.30) 3D uncut grass tufts (InstancedMesh + MeshStandardNodeMaterial) that flatten as the mower passes
-    const tuftGeo = new THREE.ConeGeometry(0.11, 0.28, 4);
-    tuftGeo.translate(0, 0.14, 0);
-    const tuftMat = new THREE.MeshStandardNodeMaterial({ color: 0x4b772e, roughness: 0.9, metalness: 0.0 });
+    // A single draw for clumps of bent grass, with a darker root and sunlit tips.
+    const tuftGeo=new THREE.BufferGeometry(), positions=[], colors=[];
+    for(let k=0;k<7;k++){
+      const a=k*2.4, x=Math.sin(a)*.14,z=Math.cos(a)*.14, y=.11+.018*k;
+      positions.push(x-.024,0,z-.016,x+.024,0,z+.016,x*1.4+.04,y,z*1.25);
+      colors.push(.029,.068,.009,.048,.103,.013,.15+.014*k,.32+.012*k,.054);
+    }
+    tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    tuftGeo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    tuftGeo.computeVertexNormals();
+    const tuftMat=new THREE.MeshStandardNodeMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
     const count = GRID_W * GRID_H;
     const im = this._tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, count);
     im.userData.attrInstancing = true;
@@ -182,20 +194,27 @@ export class SonningCare {
     hood.position.set(0.45, 0.74, 0);
     g.add(hood);
 
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 1.24), yellow);
+    const deck = this.deck = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 1.24), yellow);
     deck.position.set(0.05, 0.18, 0);
     g.add(deck);
 
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.48), dark);
-    seat.position.set(-0.36, 0.92, 0);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.48), dark);
+    seat.position.set(-0.36, 0.76, 0);
     g.add(seat);
 
+    const back=new THREE.Mesh(new THREE.BoxGeometry(.11,.46,.48),dark);
+    back.position.set(-.57,.98,0); g.add(back);
+    const steering=new THREE.Mesh(new THREE.TorusGeometry(.18,.021,6,18),dark);
+    steering.rotation.y=Math.PI/2; steering.rotation.z=.4; steering.position.set(.06,1.06,0); g.add(steering);
+    this.wheels=[];
     const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.18, 12);
     wheelGeo.rotateX(Math.PI / 2);
     for (const [wx, wz] of [[0.52, 0.46], [0.52, -0.46], [-0.48, 0.48], [-0.48, -0.48]]) {
       const wh = new THREE.Mesh(wheelGeo, dark);
       wh.position.set(wx, 0.24, wz);
-      g.add(wh);
+      const hub=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.19,8),yellow);
+      hub.rotation.x=Math.PI/2; wh.add(hub);
+      this.wheels.push(wh); g.add(wh);
     }
 
     this._mowerMesh = g;
@@ -223,13 +242,18 @@ export class SonningCare {
     g.add(wand);
 
     g.position.set(WASH_BAY.lx, this.localY(WASH_BAY.lx, WASH_BAY.lz), WASH_BAY.lz);
+    const stripe=new THREE.MeshBasicNodeMaterial({color:0xf6d576});
+    for(const side of [-1,1]){
+      const line=new THREE.Mesh(new THREE.BoxGeometry(5.8,.018,.075),stripe);
+      line.position.set(3.4,.04,side*1.68); g.add(line);
+    }
     this._washMesh = g;
     this.group.add(g);
 
     // Spray jet visual (visible while actively spraying in wash mode)
     const beamMat = new THREE.MeshBasicNodeMaterial({ color: 0x8ad8ff, transparent: true, opacity: 0.65 });
     const beamGeo = new THREE.ConeGeometry(0.28, 2.8, 10, 1, true);
-    beamGeo.rotateX(Math.PI / 2);
+    beamGeo.rotateX(-Math.PI / 2);
     beamGeo.translate(0, 0, 1.4);
     const beam = this._sprayBeam = new THREE.Mesh(beamGeo, beamMat);
     beam.visible = false;
@@ -276,39 +300,26 @@ export class SonningCare {
   }
 
   findWashableCars() {
-    const list = this.G.traffic?.list || [];
-    return list.filter(v => v && (v.owner || v.free || v.bought) &&
-      Math.hypot((v.x || 0) - ESTATE.x, (v.z || 0) - ESTATE.z) < 180);
+    const distance = v => Math.hypot(v.x-ESTATE.x-WASH_BAY.lx, v.z-ESTATE.z-WASH_BAY.lz);
+    return (this.G.traffic?.list || []).filter(v => v.parked && !v.dead && !v.player && !v.hidden &&
+      distance(v) < 7 && Math.abs(v.y-this.groundY(WASH_BAY.lx,WASH_BAY.lz)) < 2 &&
+      v.def?.W > 1.25 && v.def.L < 6.6).sort((a,b)=>distance(a)-distance(b));
   }
 
-  startWash(targetCar = null) {
-    this.build();
-    const cars = this.findWashableCars();
-    const car = targetCar || cars[0] || this.G.traffic?.list?.find(v => v && (v.owner || v.player)) || null;
-    this.mode = 'wash';
-    this.wash.car = car;
-    this.wash.stageIdx = 0;
-    this.wash.zoneProgress = WASH_ZONES.map(() => 0);
-    this.wash.overall = 0;
-    this.wash.rewarded = false;
-    this.wash.spraying = false;
-    this.wash.foamLevel = 0;
-    // Position selected car cleanly in the wash bay if it is parked nearby
-    if (car && !car.player) {
-      const wx = ESTATE.x + WASH_BAY.lx + 3.4;
-      const wz = ESTATE.z + WASH_BAY.lz;
-      car.x = wx; car.z = wz; car.y = this.groundY(WASH_BAY.lx + 3.4, WASH_BAY.lz);
-      car.heading = 0; car.sp = 0; car.v = 0; car.parked = true;
+  startWash() {
+    const car = this.findWashableCars()[0];
+    if (!car) return this.G.hud?.toast?.('Park a car within 7 m of the yellow washer first',3);
+    this.mode='wash';
+    this.jobs ||= new WeakMap();
+    if (!this.jobs.has(car) || (this.jobs.get(car).rewarded && car.dirt > .12)) {
+      this.jobs.set(car,{car, stageIdx:0, zoneProgress:WASH_ZONES.map(()=>0), overall:0,
+        initial:car.dirt ?? 1, rewarded:false, tier:0});
     }
-    if (!this._foamMesh && this.G.scene) {
-      const fm = new THREE.MeshStandardNodeMaterial({ color: 0xf6f9ff, roughness: 0.92, metalness: 0.0, transparent: true, opacity: 0.0 });
-      this._foamMesh = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.35, 2.05), fm);
-      this._foamMesh.visible = false;
-      this.G.scene.add(this._foamMesh);
-    }
+    this.wash=this.jobs.get(car);
+    this.wash.spraying=false;
     this._mountHud();
+    this.G.hud?.toast?.('Walk around the car · R1 changes height · R2 sprays',4);
     this._renderHud();
-    this.G.hud?.toast?.(car ? `PowerWash Detailing · ${car.model || 'Car'} (Hold R2 / Spray)` : 'PowerWash Detailing · Hold R2 / Spray', 3);
   }
 
   exit() {
@@ -317,39 +328,21 @@ export class SonningCare {
     this.mode = null;
     this.wash.spraying = false;
     if (this._sprayBeam) this._sprayBeam.visible = false;
-    if (this._foamMesh) this._foamMesh.visible = false;
+    if(this.patches) this.patches.visible=false;
     if (this._hudEl) { this._hudEl.remove(); this._hudEl = null; }
     // Step cleanly off to the side of the mower
     if (was === 'mower' && this.G.brothers?.me) {
       const me = this.G.brothers.me;
+      this.G.brothers.actor[this.G.brothers.active].pose='idle';
       me.x = ESTATE.x + this.mower.lx - Math.sin(this.mower.heading) * 1.4;
       me.z = ESTATE.z + this.mower.lz + Math.cos(this.mower.heading) * 1.4;
       me.y = this.groundY(me.x - ESTATE.x, me.z - ESTATE.z);
     }
-    this.G.hud?.toast?.(was === 'mower' ? 'Parked the lawn mower' : 'Finished PowerWash detailing', 2);
+    this.G.hud?.toast?.(was === 'mower' ? 'Parked the lawn mower' : 'Washer parked', 2);
   }
 
-  cycleWashStage() {
-    this.wash.stageIdx = (this.wash.stageIdx + 1) % WASH_STAGES.length;
-    this._renderHud();
-  }
-
-  cycleWashCar() {
-    const cars = this.findWashableCars();
-    if (!cars.length) return;
-    const idx = cars.indexOf(this.wash.car);
-    this.wash.car = cars[(idx + 1) % cars.length];
-    this.wash.stageIdx = 0;
-    this.wash.zoneProgress = WASH_ZONES.map(() => 0);
-    this.wash.overall = 0;
-    this.wash.rewarded = false;
-    this.wash.foamLevel = 0;
-    if (this.wash.car && !this.wash.car.player) {
-      this.wash.car.x = ESTATE.x + WASH_BAY.lx + 3.4;
-      this.wash.car.z = ESTATE.z + WASH_BAY.lz;
-      this.wash.car.y = this.groundY(WASH_BAY.lx + 3.4, WASH_BAY.lz);
-      this.wash.car.heading = 0; this.wash.car.sp = 0; this.wash.car.v = 0; this.wash.car.parked = true;
-    }
+  changeHeight() {
+    this.wash.tier=(this.wash.tier+1)%3;
     this._renderHud();
   }
 
@@ -359,15 +352,18 @@ export class SonningCare {
     const fx = (lx - LAWN_RECT.x0) / w * GRID_W;
     const fz = (lz - LAWN_RECT.z0) / h * GRID_H;
     const gx0 = Math.floor(fx), gz0 = Math.floor(fz);
-    const dir = Math.cos(heading) >= 0 ? 1 : -1;
+    const dir = (Math.abs(Math.cos(heading))>.707?Math.cos(heading):Math.sin(heading))>=0?1:-1;
     let changed = false;
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
         const gx = gx0 + dx, gz = gz0 + dz;
         if (gx < 0 || gx >= GRID_W || gz < 0 || gz >= GRID_H) continue;
+        if(((gx+.5-fx)*w/GRID_W)**2+((gz+.5-fz)*h/GRID_H)**2>.62**2) continue;
         const idx = gz * GRID_W + gx;
-        if (!this.mower.cutGrid[idx] || this.mower.cutDir[idx] !== dir) {
-          this.mower.cutGrid[idx] = 1;
+        const height=this.mower.deckHeight+1;
+        if (!this.mower.cutGrid[idx] || this.mower.cutGrid[idx]>height) {
+          if(!this.mower.cutGrid[idx]) this.mower.count=(this.mower.count||0)+1;
+          this.mower.cutGrid[idx] = height;
           this.mower.cutDir[idx] = dir;
           changed = true;
           // Paint lit PBR grass stripe onto canvas texture
@@ -376,11 +372,11 @@ export class SonningCare {
             this._lawnCtx.fillRect(gx * 4, gz * 4, 4, 4);
           }
           // Flatten 3D uncut grass tuft
-          if (this._tufts && this._tuftMeta[idx] && !this._tuftMeta[idx].cut) {
+          if (this._tufts && this._tuftMeta[idx]) {
             const tm = this._tuftMeta[idx];
             tm.cut = true;
             this._q.setFromAxisAngle(this._up, tm.yaw);
-            this._m.compose(this._p.set(tm.lx, tm.ly, tm.lz), this._q, this._s.set(1, 0.16, 1));
+            this._m.compose(this._p.set(tm.lx, tm.ly, tm.lz), this._q, this._s.set(1, height*.15, 1));
             this._tufts.setMatrixAt(idx, this._m);
             this._tufts.instanceMatrix.needsUpdate = true;
           }
@@ -389,9 +385,7 @@ export class SonningCare {
     }
     if (changed) {
       if (this._lawnTex) this._lawnTex.needsUpdate = true;
-      let cutCount = 0;
-      for (let i = 0; i < this.mower.cutGrid.length; i++) cutCount += this.mower.cutGrid[i];
-      this.mower.coverage = cutCount / this.mower.cutGrid.length;
+      this.mower.coverage=this.mower.count/this.mower.cutGrid.length;
       if (this.mower.coverage >= 0.92 && !this.mower.rewarded) {
         this.mower.rewarded = true;
         addCash(this.G.brothers?.me, 350);
@@ -402,12 +396,21 @@ export class SonningCare {
 
   // Called per-frame from Estate / player loop
   update(dt) {
-    if (!this.built && this.estate?.L) this.build();
+    const cam=this.G.camera.position;
+    const dist=Math.hypot(cam.x-ESTATE.x-46,cam.z-ESTATE.z+10);
+    if (!this.built && dist<155 && this.estate?.L) this.build();
+    this.group.visible=dist<150;
+    if(this._tufts)this._tufts.visible=dist<72;
     // Dynamic car dirt accumulation while driving
     const me = this.G.brothers?.me;
     if (me?.vehicle) {
       const v = this.G.brothers?.vehicleOf?.(me);
-      if (v) accumulateDirt(v, dt);
+      if (v) {
+        accumulateDirt(v, dt);
+        const near=Math.hypot(v.x-ESTATE.x-WASH_BAY.lx,v.z-ESTATE.z-WASH_BAY.lz)<10;
+        if(near&&!this.inBay&&this.estate.owned)this.G.hud?.toast?.('Park between the lines, get out and use the yellow washer',4);
+        this.inBay=near;
+      }
     }
     if (!this.mode) return;
 
@@ -432,16 +435,22 @@ export class SonningCare {
     const st = Math.max(-1, Math.min(1, ax.x || 0));
 
     // Smooth mower handling & tight turning radius
-    const maxSpeed = M.bladesOn ? 5.2 : 7.0;
+    if(I.consume('pickup')) M.deckHeight=(M.deckHeight+1)%3;
+    this.deck.position.y=.135+M.deckHeight*.041;
+    const maxSpeed = thr<0?1.65:M.bladesOn ? 2.75 + M.deckHeight*.36 : 5.2;
     const targetSpeed = thr * maxSpeed;
     M.speed += (targetSpeed - M.speed) * Math.min(1, dt * 5.0);
     M.steer += (st - M.steer) * Math.min(1, dt * 8.5);
     if (Math.abs(M.speed) > 0.12) {
-      M.heading += M.steer * (M.speed >= 0 ? 1 : -1) * 2.1 * dt;
+      M.heading += Math.tan(M.steer*.62)*M.speed/1.12 * dt;
     }
     M.lx = Math.max(LAWN_RECT.x0 - 2, Math.min(LAWN_RECT.x1 + 2, M.lx + Math.cos(M.heading) * M.speed * dt));
     M.lz = Math.max(LAWN_RECT.z0 - 2, Math.min(LAWN_RECT.z1 + 2, M.lz + Math.sin(M.heading) * M.speed * dt));
 
+    for(const wheel of this.wheels){
+      wheel.rotation.z-=M.speed*dt/.24;
+      if(wheel.position.x>0)wheel.rotation.y=-M.steer*.62;
+    }
     if (M.bladesOn && Math.abs(M.speed) > 0.2) {
       this._mowAt(M.lx, M.lz, M.heading);
     }
@@ -457,7 +466,8 @@ export class SonningCare {
       const act = B.actor?.[B.active];
       if (act) {
         act.x = me.x - Math.cos(M.heading) * 0.25;
-        act.y = me.y;
+        act.y = me.y-.16;
+        act.pose='seated'; act.speedNow=act.gaitSpeed=0; act.running=false; act.t+=dt;
         act.z = me.z - Math.sin(M.heading) * 0.25;
         act.heading = M.heading;
         act.speed = 0;
@@ -469,57 +479,62 @@ export class SonningCare {
   }
 
   _updateWash(dt, I) {
-    const W = this.wash;
-    if (I?.consume?.('use')) { this.exit(); return; }
-    if (I?.consume?.('pickup')) { this.cycleWashCar(); return; }
-    const spraying = W.spraying || !!this.G.controller?.padFire || !!I?.held?.has?.('fire') || !!I?.held?.has?.('jump');
-    const stage = WASH_STAGES[W.stageIdx] || WASH_STAGES[0];
-    if (spraying) {
-      // Advance active zone cleanliness for current stage
-      const targetStageFrac = (W.stageIdx + 1) / WASH_STAGES.length;
-      let anyIncomplete = false;
-      for (let i = 0; i < W.zoneProgress.length; i++) {
-        if (W.zoneProgress[i] < targetStageFrac) {
-          W.zoneProgress[i] = Math.min(targetStageFrac, W.zoneProgress[i] + stage.rate * dt * 0.85);
-          anyIncomplete = true;
-          break;
-        }
-      }
-      if (stage.id === 'foam') W.foamLevel = Math.min(1, W.foamLevel + dt * 0.65);
-      else if (stage.id === 'rinse') W.foamLevel = Math.max(0, W.foamLevel - dt * 0.85);
-      if (!anyIncomplete && W.stageIdx < WASH_STAGES.length - 1) {
-        W.stageIdx++;
-        this.G.hud?.toast?.(`Stage complete → ${WASH_STAGES[W.stageIdx].label}`, 2);
-      }
-      W.overall = W.zoneProgress.reduce((a, b) => a + b, 0) / W.zoneProgress.length;
-      if (W.car) W.car.dirt = Math.max(0, 1 - W.overall);
-      if (W.overall >= 0.99 && !W.rewarded) {
-        W.rewarded = true;
-        W.foamLevel = 0;
-        if (W.car) W.car.dirt = 0;
-        addCash(this.G.brothers?.me, 150);
-        this.G.hud?.banner?.('Showroom Shine · +£150', 'clear', 4);
-      }
+    const W=this.wash, car=W.car, me=this.G.brothers.me;
+    if (!car.parked || car.dead || me.vehicle || Math.hypot(me.x-car.x,me.z-car.z)>13 || I.consume('use')) return this.exit();
+    if (I.consume('pickup')) this.changeHeight();
+    const h=car.heading||0, c=Math.cos(h), s=Math.sin(h);
+    const dx=me.x-car.x, dz=me.z-car.z, x=dx*c+dz*s, z=dz*c-dx*s;
+    const L=car.def.L*.5, B=car.def.W*.5, H=car.def.H || 1.5;
+    if (!W.points) W.points=[
+      [L,0,.56*H],[L*.67,-B,.55*H],[0,-B,.55*H],[-L*.67,-B,.55*H],
+      [-L,0,.56*H],[-L*.67,B,.55*H],[0,B,.55*H],[L*.67,B,.55*H],
+      [0,-B*.48,H],[0,B*.48,H],[L*.64,-B,.34],[-L*.64,-B,.34],[-L*.64,B,.34],[L*.64,B,.34]
+    ];
+    if (!this.patches) {
+      this.patches=new THREE.Group();
+      const geo=new THREE.SphereGeometry(1,10,6);
+      for (const _ of W.points) this.patches.add(new THREE.Mesh(geo,new THREE.MeshStandardNodeMaterial({
+        transparent:true,depthWrite:false,roughness:.86
+      })));
+      this.G.scene.add(this.patches);
     }
-    if (this._foamMesh) {
-      const showFoam = !!W.car && W.foamLevel > 0.02;
-      this._foamMesh.visible = showFoam;
-      if (showFoam) {
-        this._foamMesh.position.set(W.car.x, (W.car.y || 0) + 0.78, W.car.z);
-        this._foamMesh.rotation.y = -(W.car.heading || 0);
-        this._foamMesh.material.opacity = W.foamLevel * 0.58;
-      }
+    const group=this.patches;
+    group.visible=!W.rewarded;
+    group.position.set(car.x,car.y,car.z); group.rotation.y=-h;
+    let best=3.35, idx=-1;
+    const stage=WASH_STAGES[W.stageIdx];
+    for(let i=0;i<W.points.length;i++){
+      const [u,v,y]=W.points[i], patch=group.children[i], roof=i===8||i===9, wheel=i>=10, end=i===0||i===4;
+      patch.position.set(u,y,v);
+      patch.scale.set(end?.15:wheel?.32:roof?.93:L*.31,roof?.09:wheel?.32:.29,end?B*.88:roof?B*.46:.12);
+      const q=W.zoneProgress[i];
+      patch.material.color.setHex(W.stageIdx===1||W.stageIdx===2?0xf6fbff:W.stageIdx===3?0xffda86:0x715236);
+      patch.material.opacity=W.stageIdx===1?q*.85:(1-q)*(W.stageIdx===2?.85:.42);
+      patch.visible=patch.material.opacity>.01;
+      if(W.tier!==(wheel?2:roof?1:0) || (end?x*Math.sign(u)<L-.1:z*Math.sign(v)<B-.1)) continue;
+      const d=Math.hypot(x-u,z-v);
+      if(d<best){ best=d; idx=i; }
     }
-    if (this._sprayBeam) {
-      this._sprayBeam.visible = spraying;
-      if (spraying && this.G.brothers?.me) {
-        const me = this.G.brothers.me;
-        this._sprayBeam.material.color.setHex(stage.spray);
-        this._sprayBeam.position.set(me.x, me.y + 1.15, me.z);
-        if (W.car) {
-          this._sprayBeam.lookAt(W.car.x, (W.car.y || me.y) + 0.8, W.car.z);
+    W.target=idx;
+    const spray=!W.rewarded && idx>=0 && (W.spraying || this.G.controller?.padFire || I.held?.has('hit') || I.held?.has('fire'));
+    const jet=this._sprayBeam;
+    jet.visible=!!spray;
+    if(spray){
+      const [u,v,y]=W.points[idx];
+      const tx=car.x+c*u-s*v, tz=car.z+s*u+c*v, ty=car.y+y;
+      jet.position.set(me.x,me.y+1.16,me.z);
+      jet.scale.z=Math.hypot(tx-me.x,ty-me.y-1.16,tz-me.z)/2.8;
+      jet.lookAt(tx,ty,tz); jet.material.color.setHex(stage.spray);
+      W.zoneProgress[idx]=Math.min(1,W.zoneProgress[idx]+dt*stage.rate*2.5);
+      W.overall=(W.stageIdx+W.zoneProgress.reduce((a,b)=>a+b,0)/W.points.length)/4;
+      car.dirt=W.initial*(1-W.overall);
+      if(W.zoneProgress.every(q=>q>=1)){
+        if(W.stageIdx===3){
+          W.rewarded=true; W.spraying=false; jet.visible=group.visible=false;
+          addCash(me,150); this.G.hud?.banner?.('Showroom shine · +£150','clear',4);
         } else {
-          this._sprayBeam.rotation.set(0, -me.heading + Math.PI / 2, 0);
+          W.stageIdx++; W.zoneProgress.fill(0); W.tier=0;
+          this.G.hud?.toast?.(WASH_STAGES[W.stageIdx].label,2);
         }
       }
     }
@@ -538,8 +553,8 @@ export class SonningCare {
       const a = b.dataset.sc;
       if (a === 'exit') this.exit();
       else if (a === 'blades') { this.mower.bladesOn = !this.mower.bladesOn; this._renderHud(); }
-      else if (a === 'stage') this.cycleWashStage();
-      else if (a === 'car') this.cycleWashCar();
+      else if (a === 'stage') this.changeHeight();
+      else if (a === 'deck') this.mower.deckHeight=(this.mower.deckHeight+1)%3;
       else if (a === 'spray') { this.wash.spraying = !this.wash.spraying; this._renderHud(); }
     });
     (document.getElementById('hud') || document.body).appendChild(el);
@@ -547,6 +562,10 @@ export class SonningCare {
 
   _renderHud() {
     if (!this._hudEl) return;
+    const M=this.mower,W=this.wash;
+    const key=this.mode==='wash'?[W.stageIdx,W.tier,W.target,W.spraying,Math.floor(W.overall*100),Math.floor(W.zoneProgress[W.target]*100),W.rewarded].join():[M.bladesOn,M.deckHeight,Math.round(M.coverage*100),Math.round(M.speed*3.6)].join();
+    if(this._hudEl.dataset.state===key)return;
+    this._hudEl.dataset.state=key;
     const title = this._hudEl.querySelector('.scTitle');
     const fill = this._hudEl.querySelector('.scFill');
     const pct = this._hudEl.querySelector('.scPct');
@@ -554,19 +573,21 @@ export class SonningCare {
     const acts = this._hudEl.querySelector('.scActions');
     if (this.mode === 'mower') {
       const p = Math.round(this.mower.coverage * 100);
-      title.textContent = 'Lawn Mower';
+      title.textContent = Math.round(M.speed*3.6)+' km/h';
       fill.style.width = p + '%';
       pct.textContent = p + '%';
       stage.textContent = this.mower.bladesOn ? 'Blades ON [□]' : 'Blades OFF [□]';
-      acts.innerHTML = `<button type="button" class="scBtn ${this.mower.bladesOn ? 'on' : ''}" data-sc="blades">Blades</button><button type="button" class="scBtn exit" data-sc="exit">Park [△]</button>`;
+      const buttons = `<button type="button" class="scBtn ${this.mower.bladesOn ? 'on' : ''}" data-sc="blades">Blades</button><button type="button" class="scBtn exit" data-sc="deck">Deck ${[30,55,80][M.deckHeight]} mm · R1</button><button type="button" class="scBtn exit" data-sc="exit">Park [△]</button>`;
+      if(acts._html!==buttons) acts.innerHTML=acts._html=buttons;
     } else if (this.mode === 'wash') {
       const p = Math.round(this.wash.overall * 100);
       const st = WASH_STAGES[this.wash.stageIdx] || WASH_STAGES[0];
       title.textContent = 'PowerWash';
       fill.style.width = p + '%';
       pct.textContent = p + '%';
-      stage.textContent = st.label;
-      acts.innerHTML = `<button type="button" class="scBtn ${this.wash.spraying ? 'on' : ''}" data-sc="spray">${this.wash.spraying ? 'Spraying' : 'Spray [R2]'}</button><button type="button" class="scBtn" data-sc="stage">Next Stage</button><button type="button" class="scBtn" data-sc="car">Switch Car</button><button type="button" class="scBtn exit" data-sc="exit">Done [△]</button>`;
+      stage.textContent = W.rewarded ? 'Complete' : st.label+' · '+(W.target>=0?WASH_ZONES[W.target]+' '+Math.floor(W.zoneProgress[W.target]*100)+'%':'Move closer')+' · '+W.zoneProgress.filter(q=>q===1).length+'/14';
+      const buttons = `<button type="button" class="scBtn ${this.wash.spraying ? 'on' : ''}" data-sc="spray">${this.wash.spraying ? 'Spraying' : 'Spray [R2]'}</button><button type="button" class="scBtn" data-sc="stage">${['Body','Roof','Wheels'][W.tier]} ↻ R1</button><button type="button" class="scBtn exit" data-sc="exit">Done [△]</button>`;
+      if(acts._html!==buttons) acts.innerHTML=acts._html=buttons;
     }
   }
 }

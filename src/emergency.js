@@ -85,10 +85,10 @@ export class Emergency {
         inc.medicalClosed = true; continue;
       }
       if (inc.retryAfter > inc.responseAge) continue;
-      inc.retryAfter = inc.responseAge + 8;
+      inc.retryAfter = inc.responseAge + (inc.trapped || !inc.medicalSent ? 3 : 6);
       const here = inc.ambulances || 0, out = this.calls.filter(c => c.service === 'ambulance').length;
       const waiting = this.waiting(inc).length;
-      if (out < 4 && waiting && (here === 0 || here === 1 && waiting >= 3 && inc.responseAge > 15)) { if (this.sendCrew('ambulance', inc.x, inc.z, inc.label || 'reported injury', inc)) { inc.medicalSent = true; inc.ambulances = here + 1; } }
+      if (out < 4 && waiting && (here === 0 || here === 1 && waiting >= 2 && inc.responseAge > 9)) { if (this.sendCrew('ambulance', inc.x, inc.z, inc.label || 'reported injury', inc)) { inc.medicalSent = true; inc.ambulances = here + 1; } }
       if (inc.trapped && !inc.rescueSent && this.engines() < MAX_ENGINES) inc.rescueSent = this.sendCrew('fire', inc.x, inc.z, 'trapped occupant', inc);
     }
   }
@@ -99,7 +99,8 @@ export class Emergency {
   nextPatient(c) {
     if (!c.incident) return null;
     const v = c.unit; let best = null, bd = 1e9;
-    for (const p of this.waiting(c.incident)) { const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < bd && d < 90) { bd = d; best = p; } }
+    for (const p of this.waiting(c.incident)) { const d = Math.hypot(p.x - v.x, p.z - v.z); const priority=d+(p.dead?100:p.hp!=null && p.hp<35?-28:p.wound?-10:0);
+      if (priority < bd && d < 90) { bd = priority; best = p; } }
     if (best) best.claimedBy = c;
     return best;
   }
@@ -136,7 +137,13 @@ export class Emergency {
       if (!net.outD.get(net.startNode(last)).includes(last)) continue;
       const route = [last], seen = new Set([snap.e]); let length = 0;
       while (length < 380) {
-        const h = net.inD.get(net.startNode(route[0])).find(edge => !seen.has(edge >> 1));
+        const incoming=net.inD.get(net.startNode(route[0]))||[];
+        const offset=Math.floor(this.elapsed/3)%Math.max(1,incoming.length);
+        let h;
+        for(let j=0;j<incoming.length;j++){
+          const edge=incoming[(offset+j)%incoming.length];
+          if(!seen.has(edge>>1)){h=edge;break;}
+        }
         if (h == null) break;
         seen.add(h >> 1); route.unshift(h); length += net.len[h >> 1];
         if (length >= 165 && okSpawn(route[0])) break;
@@ -295,12 +302,12 @@ export class Emergency {
       }
     }
     if (G.traffic.hold) return;
-    const want = this.fires.filter(f => this.alive(f) && f.units.length < f.need && f.tries < 6 && f.retryT <= this.elapsed && Math.hypot(f.x - focus.x, f.z - focus.z) < 650)
+    const want = this.fires.filter(f => this.alive(f) && f.units.length < f.need && f.retryT <= this.elapsed && Math.hypot(f.x - focus.x, f.z - focus.z) < 650)
       .sort((a, b) => (a.units.length - b.units.length) * 400 + Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z));
     for (const f of want) {
       // a crew finishing up near it takes it first (firefight: the board below); otherwise a fresh appliance
       while (f.units.length < f.need && this.engines() < MAX_ENGINES && this.carRoom(f)) {
-        if (!this.sendCrew('fire', f.x, f.z, f.label, null)) { f.tries++; f.retryT = this.elapsed + 6; break; }
+        if (!this.sendCrew('fire', f.x, f.z, f.label, null)) { f.tries++; f.retryT = this.elapsed + Math.min(22,2+f.tries*2); break; }
         const c = this.calls[this.calls.length - 1]; this.assignFire(c, f); f.units = this.live(f);
       }
       // none to send and nobody on it: an appliance still on its way somewhere is turned to it, if it's a good deal
@@ -371,7 +378,8 @@ export class Emergency {
     }
     // the soot over a burnt-out house's windows stays while you're about, and goes once you're well away
     for (let i = this.scorch.length - 1; i >= 0; i--) { const o = this.scorch[i]; if (Math.hypot(o.position.x - G.focus.x, o.position.z - G.focus.z) > 450) { G.scene.remove(o); this.scorch.splice(i, 1); } }
-    this.dispatchInjuries(dt);
+    this.medicalClock=(this.medicalClock||0)+dt;
+    if(this.medicalClock>=.25){this.dispatchInjuries(this.medicalClock);this.medicalClock=0;}
     // the fires on the board burn whether anyone's there yet or not (a house or a forecourt left alone a long while
     // burns itself out)
     for (const f of this.fires) {

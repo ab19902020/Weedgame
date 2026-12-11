@@ -1,7 +1,7 @@
 {
  "name": "green-county-berkshire",
-  "version": "1.8.4",
- "versionCode": 10804,
+  "version": "1.8.5",
+ "versionCode": 10805,
  "private": true,
  "scripts": {
   "build": "node tools/build.mjs",

@@ -441,15 +441,23 @@ export function groundMaterial() {
   const expo = float(1).sub(sh);
   const wet = U.wet.mul(expo);
   const pmask = nz(p.xz, 1 / 9).a.mul(0.6).add(nz(p.xz, 1 / 2.7).g.mul(0.4));
-  const pud = smoothstep(float(1).sub(U.puddle.mul(0.55)), float(1.02).sub(U.puddle.mul(0.55)), pmask).mul(expo).mul(isRoad.add(isPlaza).add(isPave.mul(0.6)).add(isPath).min(1));
+  const pud = smoothstep(float(1).sub(U.puddle.mul(0.55)), float(1.065).sub(U.puddle.mul(0.55)), pmask).mul(expo).mul(isRoad.add(isPlaza).add(isPave.mul(0.6)).add(isPath).min(1));
   albedo = albedo.mul(mix(float(1), float(0.54), wet)).mul(mix(float(1), float(0.58), pud));
   const snowG = snowOn(normalWorldGeometry, p, mix(float(1), float(0.6), isRoad)).mul(expo);
   albedo = mix(albedo, mix(SNOW, SNOW.mul(vec3(0.6, 0.6, 0.58)), isRoad.mul(nz(p.xz, 1 / 1.3).b.mul(0.6).add(0.3))), snowG);
   const d = sDetail(layer, uvm);
   m.colorNode = albedo.mul(cloudShadow(p));
   m.roughnessNode = mix(mix(mix(mix(d.b.mul(0.3).add(0.66), float(0.42), snake), float(0.30), wet), float(0.05), pud), float(0.7), snowG);
-  const ripple = U.rain.mul(pud).mul(nz(p.xz.add(vec2(U.t.mul(0.31), U.t.mul(-0.2))), 1 / 0.6).r.sub(0.5).mul(0.25));
-  const nFlat = normalize(vec3(ripple, 1, ripple.mul(0.7)));
+  // Offset each rain impact in space and time. Fade the expanding ring before its cell boundary.
+  const rainCell=p.xz.mul(2.4);
+  const seed=fract(dot(floor(rainCell),vec2(.31831,.73157)));
+  const age=fract(U.t.mul(1.85).add(seed));
+  const delta=fract(rainCell).sub(.5).add(vec2(seed,fract(seed.mul(7))).sub(.5).mul(.34));
+  const radius=length(delta);
+  const wave=radius.sub(age.mul(.31));
+  const ring=float(1).sub(smoothstep(.0,.055,abs(wave))).mul(float(1).sub(age)).mul(U.rain).mul(pud);
+  const slope=delta.mul(ring).mul(1.6);
+  const nFlat=normalize(vec3(slope.x,1,slope.y));
   m.normalNode = worldToView(mix(perturbW(normalWorld, d, mix(float(1.0), float(0.45), wet)), nFlat, smoothstep(0.3, 0.7, pud)));
   m.aoNode = contactAO(p);   // (v1.0)
   m.emissiveNode = lightPool(p).mul(albedo.add(0.04)).add(wetReflection(p, nFlat, max(wet.mul(0.32), pud.mul(0.75)), pud));
