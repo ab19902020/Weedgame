@@ -44,7 +44,7 @@ export class F1Cockpit {
     for (const sd of [1, -1]) {
       const g = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.085, 6, 14), grip);
       g.position.set(-0.004, 0.0, sd * (w + 0.008)); g.rotation.x = sd * 0.16; wheel.add(g);
-      this.grips.push({ c: V(-0.004, 0, sd * (w + 0.008)), t: V(0, Math.cos(0.16), sd * -Math.sin(0.16)).normalize() });
+      this.grips.push({ c: V(-0.004, 0, sd * (w + 0.008)), t: V(0, Math.cos(0.16), sd * Math.sin(0.16)).normalize() });
     }
     // the display in the middle, rotaries and buttons round it, the paddles behind
     const cv = this.cv = Object.assign(document.createElement('canvas'), { width: 256, height: 144 });
@@ -102,10 +102,12 @@ export class F1Cockpit {
     for (let k = 0; k < 2; k++) {
       const G0 = this.grips[k], sd = k ? -1 : 1, H = o.hands[k];   // (grips[0] is the right, +z)
       H.rimC.copy(G0.c).applyMatrix4(W); H.rimT.copy(G0.t).applyQuaternion(wq);
+      // Roll each wrist with the physical grip and brace the outside elbow under lock.
+      const brace = Math.max(0, -sd * this.wa / MAXW);
       H.p.set(-0.03, -0.004, sd * 0.024).add(G0.c).applyMatrix4(W);
       H.F.set(1, 0.08, -sd * 0.25).normalize().applyQuaternion(wq);
       H.N.set(0.25, 0, -sd).normalize().applyQuaternion(wq);
-      H.pole.set(-0.2, -0.7, sd * 0.7).transformDirection(bodyM);
+      H.pole.set(-0.2, -0.7 + 0.14*brace, sd * (0.7 + 0.09*brace)).transformDirection(bodyM);
     }
     this.arms.pose(o);
     if ((this.frame++ & 3) === 0) this.draw(v);
@@ -127,6 +129,12 @@ export class F1Cockpit {
     // the battery
     const ers = me?.ers ?? 1; c.fillStyle = '#1a1d22'; c.fillRect(10, H - 22, W - 20, 10); c.fillStyle = me?.ersOn ? '#fff27a' : '#ffc21f'; c.fillRect(10, H - 22, (W - 20) * ers, 10);
     c.font = '600 11px Inter, Arial, sans-serif'; c.fillStyle = '#8899aa'; c.textAlign = 'right'; c.fillText(R?.state === 'racing' ? `P${R.place} · L${Math.min(R.V.laps, me.lap + 1)}/${R.V.laps}` : 'ERS', W - 10, 86);
+    c.fillStyle = '#9ab6ce'; c.font = 'bold 12px Inter, Arial, sans-serif'; c.textAlign = 'left';
+    c.fillText(Math.round(ph.rpm || 0) + ' RPM', 10, 108);
+    c.textAlign = 'right'; c.fillStyle = me?.ersOn ? '#fff27a' : '#ffc21f';
+    c.fillText(Math.round(ers * 100) + '%', W-10, 108);
+    c.strokeStyle = '#080b11'; c.lineWidth = 2;
+    for (let i=1; i<10; i++) { const x=10+i*(W-20)/10; c.beginPath(); c.moveTo(x,H-22); c.lineTo(x,H-12); c.stroke(); }
     this.tex.needsUpdate = true;
   }
   finish() { if (!this.seen && this.grp?.visible) this.grp.visible = false; this.seen = false; }

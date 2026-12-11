@@ -166,7 +166,7 @@ export function cabinLayout(model, def, lines = null) {
 // unlit node material, cheap on a phone): the sky through the glass, darkened by that occlusion; the sun where the
 // glass lets it in; the street lamps at night. Plastics, leather, fabric and carpet carry their grain; piano black,
 // chrome, leather and skin catch the sky and the sun.
-const K = { plastic: 0, soft: 1, leather: 2, fabric: 3, gloss: 4, metal: 5, rubber: 6, carpet: 7, glow: 8, skin: 9, cloth: 10, grille: 11 };
+const K = { plastic: 0, soft: 1, leather: 2, fabric: 3, gloss: 4, metal: 5, rubber: 6, carpet: 7, glow: 8, skin: 9, cloth: 10, grille: 11, veneer: 12, carbon: 13 };
 const hash3 = p => fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
 function cabinMaterial(glowP) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
@@ -184,6 +184,11 @@ function cabinMaterial(glowP) {
   grain = mix(grain, float(0.88).add(weave.mul(0.1)).add(g1.mul(0.04)), is(K.fabric).add(is(K.cloth)));
   grain = mix(grain, float(0.62).add(g1.mul(0.3)).add(g2.mul(0.18)), is(K.carpet));
   grain = mix(grain, holes.mul(0.85).add(0.15), is(K.grille));
+  // Run the grain along the dash and door inserts in cabin space.
+  const grainLine = p.y.mul(670).add(sin(p.x.add(p.z).mul(19)).mul(2.5));
+  grain = mix(grain, float(0.82).add(sin(grainLine).mul(0.14)).add(g2.mul(0.12)), is(K.veneer));
+  grain = mix(grain, float(0.56).add(weave.mul(0.54)), is(K.carbon));
+  grain = mix(grain, float(0.9).add(g1.mul(0.08)).add(sin(p.y.mul(1250)).mul(0.045)), is(K.metal));
   const albedo = col.mul(grain);
   // light: the sky (softly tone-clamped so midday HDR zenith never washes out the trim), sun through glass, street lamps
   const skyRaw = mix(vec3(U.horizon), vec3(U.zenith), n.y.mul(0.5).add(0.5));
@@ -202,7 +207,7 @@ function cabinMaterial(glowP) {
   const envLdr = envSky.div(envSky.add(vec3(0.9)));
   const env = mix(vec3(0.015, 0.016, 0.02), envLdr, smoothstep(-0.08, 0.38, R.y)).mul(ao.mul(0.72).add(0.22));
   const fres = pow(float(1).sub(max(dot(Vd.negate(), n), 0)), 4);
-  const shine = is(K.gloss).mul(fres.mul(0.55).add(0.045)).add(is(K.metal).mul(0.36)).add(is(K.leather).mul(fres.mul(0.13).add(0.028)))
+  const shine = is(K.veneer).add(is(K.carbon)).mul(fres.mul(0.26).add(0.055)).add(is(K.gloss).mul(fres.mul(0.55).add(0.045))).add(is(K.metal).mul(0.36)).add(is(K.leather).mul(fres.mul(0.13).add(0.028)))
     .add(is(K.soft).mul(fres.mul(0.016).add(0.006))).add(is(K.skin).mul(fres.mul(0.09).add(0.015))).add(is(K.plastic).mul(fres.mul(0.024)));
   const tint = mix(vec3(1), albedo.mul(1.6).min(1), is(K.metal));
   const spec = env.mul(shine).mul(tint);
@@ -213,20 +218,21 @@ function cabinMaterial(glowP) {
 }
 // the instrument faces (Cockpit.drawCluster): two dials with graded faces, chrome bezels, major and minor ticks, the
 // numbers, a redline, and the centre panel; drawn once per speed scale and copied in under the moving needles
-function clusterFace(top, red, cw, ch) {
+function clusterFace(top, red, cw, ch, accent) {
   const c = document.createElement('canvas'); c.width = cw; c.height = ch;
   const g = c.getContext('2d'), W = 512, H = 192, A0 = Math.PI * 0.75, A1 = Math.PI * 2.25, R = 74, CY = 98;
   g.setTransform(cw / W, 0, 0, ch / H, 0, 0);
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0b0f14'); bg.addColorStop(1, '#030405');
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   // the centre panel
-  const pg = g.createLinearGradient(0, 0, 0, H); pg.addColorStop(0, '#0e1620'); pg.addColorStop(1, '#070a0e');
+  const pg = g.createLinearGradient(0, 0, 0, H); pg.addColorStop(0, accent + '33'); pg.addColorStop(1, '#070a0e');
   g.fillStyle = pg; g.beginPath(); g.roundRect?.(W / 2 - 70, 10, 140, 172, 14); g.fill();
   const dial = (cx, max, step, minor, redFrom, label) => {
     const face = g.createRadialGradient(cx, CY - 20, 8, cx, CY, R + 6); face.addColorStop(0, '#18212b'); face.addColorStop(0.75, '#0b1016'); face.addColorStop(1, '#05070a');
     g.fillStyle = face; g.beginPath(); g.arc(cx, CY, R + 6, 0, 7); g.fill();
     const bez = g.createLinearGradient(cx, CY - R, cx, CY + R); bez.addColorStop(0, '#c9ced6'); bez.addColorStop(0.5, '#59606a'); bez.addColorStop(1, '#a3a9b2');
     g.strokeStyle = bez; g.lineWidth = 3.5; g.beginPath(); g.arc(cx, CY, R + 6, 0, 7); g.stroke();
+    g.strokeStyle = accent; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, CY, R + 2, A0, A1); g.stroke();
     if (redFrom != null) { g.strokeStyle = '#c0281c'; g.lineWidth = 6; g.beginPath(); g.arc(cx, CY, R - 3, A0 + (A1 - A0) * redFrom / max, A1); g.stroke(); }
     for (let k = 0; k <= max + 1e-6; k += minor) {
       const a = A0 + (A1 - A0) * k / max, major = Math.abs(k / step - Math.round(k / step)) < 1e-6, l = major ? 11 : 5;
@@ -549,6 +555,9 @@ export function wingMirrors(model, def, geo, Lc) {
 function buildCabin(Lc, T, mirrors) {
   const { eye, eyeX, ws0, ws1, belt, scut, dashTop, dashBack, inner, floor, roofY, roofEnd, rear, wheel, kind, driver: DZ, skin } = Lc;
   const P = new Parts(), out = { anchors: {} };
+  const track = kind === 'sport', touring = kind === 'suv' || T === THEMES[1] || T === THEMES[4];
+  const inlay = track ? [K.carbon, 0x464a50] : touring ? [K.veneer, 0x77452c] : [K.metal, T.accent];
+  const light = track ? 0xe64629 : touring ? 0xda9956 : 0x4396be;
   const seatY = eye - (kind === 'sport' ? 0.78 : kind === 'suv' ? 0.8 : 0.79), seatX = eyeX + 0.06;
   // ---- the dashboard: a sleek low-cowl moulded shell across the car so the windscreen road view stays wide open
   const NZ = 46, rows = [], keys = [], bs = [];
@@ -581,7 +590,7 @@ function buildCabin(Lc, T, mirrors) {
   }
   P.add(sheet(rows), 0, 0, i => {
     const r = Math.floor(i / C), c = i % C, kk = keys[r][c];
-    return kk === 'top' ? [K.soft, T.top] : kk === 'face' ? [K.soft, T.trim] : kk === 'lower' ? [K.plastic, T.lower] : bs[r] > 0.5 ? [K.soft, T.trim] : [K.metal, T.accent];
+    return kk === 'top' ? [K.soft, T.top] : kk === 'face' ? [K.soft, T.trim] : kk === 'lower' ? [K.plastic, T.lower] : bs[r] > 0.5 ? [K.soft, T.trim] : inlay;
   });
   for (const r of [0, NZ]) {   // the dash's ends, where it meets the doors
     const z = rows[r][0].z, o = V(0, 0, z);
@@ -590,6 +599,14 @@ function buildCabin(Lc, T, mirrors) {
   // where things sit on it, in front of the driver (the binnacle) and in the middle (the stack)
   const dashAt = z => { const az = Math.abs(z), b = 1 - sm(0.1, 0.27, Math.abs(z - DZ)), s = 1 - sm(0.1, 0.19, az), e = sm(inner - 0.25, inner - 0.01, az);
     const topH = dashTop + 0.032 * b - 0.016 * e, lip = dashBack - 0.03 * b + 0.05 * e; return { topH, lip, rec: lip + 0.035 + 0.02 + 0.03 * Math.max(b, s) }; };
+  if (kind !== 'van') {
+    const line = [];
+    for (let i = 0; i <= 24; i++) {
+      const z = lerp(-inner + 0.06, -0.19, i / 24), d = dashAt(z);
+      line.push(V(d.lip + 0.025, d.topH - 0.185, z));
+    }
+    P.add(tube(line, () => [0.0016, 0.0016], V(0, 1, 0), 6), K.glow, light);
+  }
   const DB = dashAt(DZ), DS = dashAt(0), DE = dashAt(inner - 0.11);
   // the instruments under the cowl, tipped up to the eyes, with chrome rings round the dials
   out.anchors.cluster = { x: DB.rec - 0.005, y: DB.topH - 0.092, z: DZ, rx: -0.33, w: 0.32, h: 0.12 };
@@ -650,10 +667,12 @@ function buildCabin(Lc, T, mirrors) {
       pt(floor + 0.1, 0.06, 'lower'); pt(floor + 0.02, 0.04, 'lower');
       rowsD.push(row); keysD.push(key);
     }
+    if (kind !== 'van' && x1 > x0 + 0.09)
+      P.add(place(new THREE.BoxGeometry(x1 - x0 - 0.08, 0.0025, 0.002), (x0+x1)/2, belt - 0.11, side*(zw - 0.062)), K.glow, light);
     const CD = rowsD[0].length;
     P.add(sheet(rowsD), 0, 0, i => {
       const kk = keysD[Math.floor(i / CD)][i % CD];
-      return kk === 'rub' ? [K.plastic, 0x141518] : kk === 'sill' ? [K.soft, T.top] : kk === 'panel' ? [K.soft, T.trim] : kk === 'accent' ? [K.metal, T.accent] : kk === 'insert' ? [K.leather, T.insert] : kk === 'arm' ? [K.leather, T.seat] : [K.plastic, T.lower];
+      return kk === 'rub' ? [K.plastic, 0x141518] : kk === 'sill' ? [K.soft, T.top] : kk === 'panel' ? [K.soft, T.trim] : kk === 'accent' ? inlay : kk === 'insert' ? [K.leather, T.insert] : kk === 'arm' ? [K.leather, T.seat] : [K.plastic, T.lower];
     });
     P.add(plate(rowsD[0].map(p => [zw - side * p.z, p.y]), V(x0, 0, side * zw), V(0, 0, -side), V(0, 1, 0)), K.soft, T.trim);
     // handle in its recess, ahead of the armrest
@@ -803,6 +822,33 @@ function buildCabin(Lc, T, mirrors) {
   Wp.add(place(rbox(0.018, wr - 0.065, 0.05, 0.01), -0.004, -(0.052 + (wr - 0.065) / 2), 0), K.soft, T.wheel);
   Wp.add(place(rbox(0.004, wr - 0.09, 0.012, 0.003, 1), -0.0135, -(0.052 + (wr - 0.065) / 2), 0), K.metal, T.accent);
   Wp.add(place(new THREE.CylinderGeometry(0.05, 0.064, 0.05, 24), 0.026, -0.004, 0, 0, 0, Math.PI / 2), K.plastic, 0x141415);
+  // The stitching follows the driver's side of the rim. Keep the detailing in the wheel batch.
+  const thread = track ? 0xf14c35 : touring ? 0xd8b393 : 0x93999e;
+  for (let i = 0; i < 108; i++) {
+    const a = 2 * Math.PI * i / 108, grip = Math.abs(Math.cos(a)) < 0.38;
+    const r = wr - (grip ? 0.012 : 0.01);
+    Wp.add(place(new THREE.BoxGeometry(0.0016, 0.0015, 0.0065), grip ? -0.0168 : -0.0146,
+      Math.cos(a)*r, Math.sin(a)*r, a + 0.18), K.fabric, thread);
+  }
+  if (track) {
+    Wp.add(new THREE.TorusGeometry(wr, 0.0186, 16, 6, 0.095).rotateZ(Math.PI/2 - 0.0475).rotateY(Math.PI/2), K.leather, light);
+    for (const side of [-1, 1]) {
+      Wp.add(place(rbox(0.008, 0.133, 0.035, 0.004), 0.048, 0.034, side*0.118, -side*0.16), K.metal, 0x989ca4);
+      Wp.add(place(rbox(0.012, 0.022, 0.08, 0.004), 0.047, 0, side*0.079), K.plastic, T.wheel);
+      Wp.add(place(new THREE.BoxGeometry(0.001, 0.003, 0.015), 0.0435, 0.078, side*0.111), K.glow, 0xe5ebf6);
+      if (side > 0) Wp.add(place(new THREE.BoxGeometry(0.001, 0.015, 0.003), 0.0434, 0.078, side*0.111), K.glow, 0xe5ebf6);
+    }
+  }
+  // Recessed centre medallion, twin chevrons and backlit rocker markings.
+  Wp.add(place(new THREE.CylinderGeometry(0.011,0.011,0.002,24),-0.039,0.004,0,0,0,Math.PI/2),K.gloss,T.gloss);
+  for (const side of [-1,1]) {
+    for (const y of [0.002,0.007]) Wp.add(place(new THREE.BoxGeometry(0.0015,0.0018,0.008),-0.0405,y,side*0.0035,side*0.44),K.metal,0xe3e5e9);
+    for (let j=0;j<3;j++) {
+      const z = side*(0.078+j*0.02);
+      Wp.add(place(new THREE.BoxGeometry(0.001,0.0014,0.007),-0.018,-0.027,z),K.glow,0xaebfcd);
+      if (j === 2) Wp.add(place(new THREE.BoxGeometry(0.001,0.007,0.0014),-0.018,-0.027,z),K.glow,0xaebfcd);
+    }
+  }
   out.wheel = Wp.merge();
   const Cp = new Parts();
   Cp.add(place(rbox(0.26, 0.085, 0.11, 0.036, 4), 0.17, -0.012, 0), K.plastic, 0x161618);
@@ -964,7 +1010,8 @@ export class Cockpit {
       const ud = this.G.vehicleRenderer?.meshes?.[v.model]?.material?.userData, L = c.Lc;
       if (ud?.cabA) { ud.cabA.value.set(Math.min(L.roofEnd, L.eyeX - 0.9) - 0.3, L.floor - 0.2, L.roofY + 0.01, L.inner + 0.03); ud.cabB.value.set(L.ws0, L.ws1, L.scut, Math.max(L.roofY, L.scut + 0.1)); }
     }
-    if (this.cur && this.cur !== c) this.cur.grp.visible = false;
+    const switched = this.cur !== c;
+    if (this.cur && switched) this.cur.grp.visible = false;
     this.cur = c; this.seen = true; c.grp.visible = true;
     c.grp.matrix.copy(bodyM); c.grp.matrixWorldNeedsUpdate = true;
     // the wheel (+ steer turns right: the rim clockwise from the seat), v0.93: through a damped spring with a top
@@ -1009,8 +1056,8 @@ export class Cockpit {
     c.glass.visible = rain > 0.03 && !this.G.racing?.race;
     // the instruments (fifteen times a second) and the centre screen (twice)
     this.frame++;
-    if (this.frame % 4 === 2) this.drawCluster(v);
-    if (this.frame % 30 === 0) this.drawScreen(v);
+    if (switched || this.frame % 4 === 2) this.drawCluster(v);
+    if (switched || this.frame % 30 === 0) this.drawScreen(v);
   }
   // where Cal's arms go (DriveArms.pose): his eye and the car's way forward and up (car frame M: +x ahead, +y up, +z
   // right), and for each hand (right then left) the world matrix of its hold (Mk(k)) and the hold's palm point and
@@ -1023,8 +1070,9 @@ export class Cockpit {
     o.fwd.set(1, 0, 0).transformDirection(M); o.up.set(0, 1, 0).transformDirection(M);
     for (let k = 0; k < 2; k++) {
       const h = o.hands[k], m = Mk(k), d = H(k), s = k ? -1 : 1;
+      h.release = d.release || 0;
       h.p.copy(d.palm).applyMatrix4(m); h.F.copy(d.F).transformDirection(m); h.N.copy(d.N).transformDirection(m);
-      h.pole.set(-0.25, -0.75, s * 0.6).transformDirection(M);   // (the elbow down and out)
+      h.pole.set(-0.25, -0.75 + h.release * 0.1, s * (0.6 + h.release * 0.14)).transformDirection(M);   // (the elbow down and out)
       // (v1.7.19) the rim under the hand, for the fingers to close round (fpArms.js: armIK grip)
       if (d.rimC) { h.rimC.copy(d.rimC).applyMatrix4(m); h.rimT.copy(d.rimT).transformDirection(m); h.rimR = d.rimR; } else h.rimR = 0;
     }
@@ -1071,7 +1119,13 @@ export class Cockpit {
         }
       }
       // (sliding, the hand eases off the rim a centimetre or so, towards you)
-      const g = c.hands[k]; g.rotation.x = h.a; g.position.set(-0.012 * lift, 0, 0);
+      const g = c.hands[k], angle = side * HAND_REST + h.a;
+      g.rotation.x = h.a;
+      g.position.set(-0.016 * lift, 0.009 * lift * Math.cos(angle), 0.009 * lift * Math.sin(angle));
+      const slip = unwind ? Math.min(0.34, Math.abs(c.wv) * 0.035) : 0;
+      const target = Math.max(lift, slip);
+      h.release = target > (h.release || 0) ? target : Math.max(target, (h.release || 0) - dt * 11);
+      g.userData.release = h.release;
     }
   }
   // aim the rear-view camera just behind the car's rear tail so the player's own roof/boot shell never blocks the mirrors
@@ -1126,8 +1180,9 @@ export class Cockpit {
     const mph = Math.abs(v.sp || 0) * 2.237, top = (v.def?.max && (v.def.set === 'sportcars' || v.def.set === 'supercars')) || /sports|coupe/.test(v.def?.like || '') ? 200 : 160, red = 7, rpm = (ph.rpm || 800) / 1000;
     g.setTransform(C.width / W, 0, 0, C.height / H, 0, 0);
     // the dial faces, bezels, scales and lettering don't change: drawn once per scale and copied in
-    const key = top + (this.sport ? 's' : '');
-    if (this._clKey !== key) { this._clKey = key; this._clBg = clusterFace(top, red, C.width, C.height); }
+    const kind = this.cur.Lc.kind, accent = ({sport:'#ff633d', suv:'#ecb770', van:'#a3c0cc', car:'#47cffa'})[kind] || '#47cffa';
+    const key = top + kind;
+    if (this._clKey !== key) { this._clKey = key; this._clBg = clusterFace(top, red, C.width, C.height, accent); }
     g.drawImage(this._clBg, 0, 0, W, H);
     const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25, R = 74, CY = 98;
     const needle = (cx, val, max) => {
@@ -1146,12 +1201,18 @@ export class Cockpit {
     g.fillStyle = '#ffffff'; g.font = '800 42px GCSans,system-ui'; g.fillText(String(Math.round(mph)), W / 2, 66);
     g.font = '600 11px GCSans,system-ui'; g.fillStyle = '#8fa3b5'; g.fillText('MPH', W / 2, 92);
     const gear = ph.gear < 0 ? 'R' : Math.abs(v.sp || 0) < 0.3 && !(ph.gear > 1) ? 'N' : String(ph.gear || 1);
-    g.strokeStyle = rpm > 6.6 ? '#ff3b2f' : '#2fbfe0'; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, 124, 16, 0, 7); g.stroke();
-    g.font = '800 20px GCSans,system-ui'; g.fillStyle = rpm > 6.6 ? '#ff6a4a' : '#7ee8ff'; g.fillText(gear, W / 2, 125);
+    g.strokeStyle = rpm > 6.6 ? '#ff3b2f' : accent; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, 124, 16, 0, 7); g.stroke();
+    g.font = '800 20px GCSans,system-ui'; g.fillStyle = rpm > 6.6 ? '#ff6a4a' : accent; g.fillText(gear, W / 2, 125);
     const bar = (x, y, f, col, warn) => { g.fillStyle = '#1b232c'; g.fillRect(x, y, 56, 5); g.fillStyle = warn ? '#ff9a1e' : col; g.fillRect(x, y, 56 * Math.max(0, Math.min(1, f)), 5); };
     const fuel = v.fuel != null ? Math.max(0, Math.min(1, v.fuel)) : 0.7, temp = Math.min(1, 0.35 + Math.min(1, (v.driveT = (v.driveT || 0) + 0.066) / 90) * 0.2 + (v.eng || 0) * 0.4);
     bar(W / 2 - 62, 160, fuel, '#dfe8f0', fuel < 0.15); bar(W / 2 + 6, 160, temp, '#dfe8f0', temp > 0.8);
     g.font = '700 9px GCSans,system-ui'; g.fillStyle = '#6f8396'; g.fillText('FUEL', W / 2 - 34, 174); g.fillText('TEMP', W / 2 + 34, 174);
+    if (kind === 'sport') {
+      for (let i=0;i<12;i++) {
+        g.fillStyle = rpm > 3.2 + i*0.32 ? (i < 6 ? '#44efab' : i < 9 ? '#ffc244' : '#ff4633') : '#232930';
+        g.fillRect(192+i*11, 6, 8, 4);
+      }
+    }
     // shift light across the top of the rev dial
     if (rpm > 6.6) { const on = (performance.now() / 90) % 2 < 1; g.save(); g.shadowColor = '#ff2a1a'; g.shadowBlur = on ? 14 : 4; g.fillStyle = on ? '#ff3b2f' : '#5a1410'; g.beginPath(); g.arc(W - 96, CY - 42, 5, 0, 7); g.fill(); g.restore(); }
     // tell-tales: indicators, dipped / full beam, handbrake, engine
@@ -1175,20 +1236,39 @@ export class Cockpit {
     const hrs = G?.world?.hours?.() ?? 12, t = String(Math.floor(hrs)).padStart(2, '0') + ':' + String(Math.floor((hrs % 1) * 60)).padStart(2, '0');
     g.fillStyle = '#f2f7ff'; g.font = '800 22px GCSans,system-ui'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, 12, 8);
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-    const hd = dirs[Math.round((((Math.atan2(Math.sin(v.a || 0), Math.cos(v.a || 0)) * 4 / Math.PI) % 8) + 8) % 8)];
-    g.fillStyle = '#6fe3a8'; g.font = '700 12px GCSans,system-ui'; g.textAlign = 'right'; g.fillText(`${hd} · 18°C`, W - 12, 12);
+    const heading = G?.brothers?.me?.heading ?? v.a ?? 0, rot = -heading - Math.PI/2;
+    const hd = dirs[((Math.round(-rot*4/Math.PI) % 8)+8)%8];
+    const temp = G?.world?.temp;
+    g.fillStyle = '#83e1c5'; g.font = '700 13px GCSans,system-ui'; g.textAlign = 'right';
+    g.fillText(hd + (Number.isFinite(temp) ? '   ' + Math.round(temp) + '°C' : ''), W - 12, 12);
     g.textAlign = 'left';
-    g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(10, 36, W - 20, 28);
-    const station = G?.radio?.current && G.radio.current !== 'off' ? G.radio.button?.textContent : '♫ Radio Standby';
-    g.font = '600 13px GCSans,system-ui'; g.fillStyle = '#92d4ff'; g.fillText(station || '♫ Green County FM', 16, 43);
-    const nav = G?.hud?.nav, hasPin = !!nav?.pin;
-    const ins = hasPin ? (nav.instruction?.() || nav.pin.name) : (G?.roadName?.(v.x, v.z) || 'Green County');
-    g.fillStyle = hasPin ? 'rgba(46, 213, 115, 0.14)' : 'rgba(255, 210, 58, 0.09)';
-    g.fillRect(10, 70, W - 20, 64);
-    g.fillStyle = hasPin ? '#39eb7f' : '#ffd23a'; g.font = '700 14px GCSans,system-ui';
-    const words = String(ins).split(' '); let line = '', y = 78;
-    for (const w of words) { if (g.measureText(line + w).width > W - 32) { g.fillText(line, 16, y); y += 18; line = ''; if (y > H - 22) break; } line += w + ' '; }
-    if (y <= H - 22) g.fillText(line, 16, y);
+    const radio = G?.radio, on = radio?.current && radio.current !== 'off';
+    const station = on ? radio.button?.textContent || radio.current : 'Radio standby';
+    g.fillStyle = '#172737'; g.fillRect(10, 36, W-20, 28);
+    g.font = '600 13px GCSans,system-ui'; g.fillStyle = '#a2daff'; g.fillText(station, 16, 43, W-32);
+    const nav = G?.hud?.nav, pin = nav?.pin;
+    if (pin) {
+      // Same heading and route as the HUD, clipped to the left tile.
+      g.save(); g.beginPath(); g.rect(10,70,70,64); g.clip();
+      g.fillStyle = '#102e33'; g.fillRect(10,70,70,64);
+      g.translate(45,116);
+      g.save(); g.rotate(rot);
+      const scale = Math.abs(v.sp || 0) > 20 ? 0.15 : 0.32;
+      nav.draw(g, x => (x-v.x)*scale, z => (z-v.z)*scale, 0.78, -rot);
+      g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0,-8); g.lineTo(6,6); g.lineTo(0,3); g.lineTo(-6,6); g.fill(); g.restore();
+      g.fillStyle = '#65e9b4'; g.font = '700 12px GCSans,system-ui'; g.fillText(pin.name || 'Destination',88,73,155);
+      const cue = nav.instruction().split(' · ');
+      g.fillStyle = '#f4f7ff'; g.font = '700 15px GCSans,system-ui'; g.fillText(cue[0],88,93,155);
+      g.fillStyle = '#99b5c9'; g.font = '600 12px GCSans,system-ui'; g.fillText(cue[1] || G.roadName?.(v.x,v.z) || '',88,115,155);
+    } else {
+      g.fillStyle = '#96b4ca'; g.font = '600 12px GCSans,system-ui';
+      g.fillText(G.districtName?.(v.x,v.z) || 'Berkshire',14,76,225);
+      g.fillStyle = '#eff6ff'; g.font = '700 17px GCSans,system-ui';
+      g.fillText(G.roadName?.(v.x,v.z) || 'Off road',14,94,225);
+      const track = on ? radio.trackOf?.()?.[0] : '';
+      g.fillStyle = '#78d4bd'; g.font = '600 12px GCSans,system-ui';
+      g.fillText(track || G.world?.stateName?.() || '',14,119,225);
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     this.screenT.needsUpdate = true;
   }
