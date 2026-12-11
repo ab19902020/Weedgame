@@ -16,6 +16,7 @@ import { EstateProps } from './estateProps.js';
 import { rectRoof } from './roofs.js';
 import { SonningLane } from './sonningLane.js';
 import { SonningCinema } from './sonningCinema.js';
+import { SonningCare } from './sonningCare.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -188,6 +189,7 @@ export class Estate {
     this.posts = [...L.trees.map(([x, z, r]) => [x, z, r]), ...(L.bollards || []).map(([x, z]) => [x, z, 0.14]), ...L.piers.map(([x, z]) => [x, z, 0.75]), [L.court.x, L.court.z, L.court.island + 0.3]];
     this.house = new HouseIndoors(this);
     this.lane = new SonningLane(this.G, OX, OZ);
+    this.care = new SonningCare(this);
     this.foliage();
   }
   // (v1.7.0) the planting's leaves: the map's own leaf-card crowns (vegetation.js, the same geometry and material as
@@ -586,6 +588,7 @@ export class Estate {
     if (dc < 260) { if (!this.loading.interior) this.load('interior'); if (!this.loading.garage) this.load('garage'); }
     // (v1.6.8) the dog, the goal and the footballs (estateProps.js)
     if (dc < 300) (this.props ||= new EstateProps(G, this)).update(dt);
+    this.care?.update(dt);
     if (!this.leafMeshes && dc < 2400) this.foliage();
     this.group.visible = dc < 2400;
     const inHouse = me.inside === 'sonning';
@@ -663,9 +666,12 @@ export class Estate {
     if (!this.owned && Math.hypot(lx - (L.gate.x + 9), lz - (L.gate.z1 + 6)) < 3.2) return { text: `Buy Sonning House · ${money(L.price)}`, act: 'estateBuy' };
     // at the gate, the owner on foot: the keypad (or the phone)
     if (Math.abs(lx - (L.gate.x + 1.6)) < 1.6 && Math.abs(lz) < 6) return this.owned ? { text: this.gateWant ? 'Close the gate' : 'Open the gate', act: 'estateGate' } : { text: 'Private · the gate opens for the owner', act: 'none' };
+    const carePrompt = this.care?.promptFor?.(me);
+    if (carePrompt) return carePrompt;
     return null;
   }
   act(p) {
+    if (this.care?.act?.(p)) return true;
     if (!p?.act?.startsWith?.('estate')) return false;
     if (p.act === 'estateBuy') this.buy();
     else if (p.act === 'estateGate') this.openGate(!this.gateWant);

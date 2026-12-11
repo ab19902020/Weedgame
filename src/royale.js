@@ -16,10 +16,11 @@
 // police take no notice (wanted.js crime), the houses are empty (breakIns.js people) and health doesn't come back
 // by itself (wanted.js health): a med kit does that. When it's over you're put back where you started, with your
 // own guns and full health.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { BY_KEY } from './weaponsData.js';
+import { confirmMissionBail, clearStaleRemand } from './missionBail.js';
 
 const N = 50;                       // everyone in the match, you included
 const R0 = 650;                     // the first ring's radius (m)
@@ -99,8 +100,8 @@ export function makeTeams(size, n = N) {
 export class Royale {
   constructor(G) {
     this.G = G; this.active = false; this.state = null; this.mode = 'solo';
-    this.bots = []; this.pool = new Map(); this.crates = new Map();
-    addEventListener('keydown', e => { if (this.active && (e.key === 'h' || e.key === 'H') && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) this.heal(); });
+    this.bots = []; this.pool = new Map(); this.crates = new Map(); this.drops = new Map(); this._dropSeq = 1;
+    if (typeof addEventListener === 'function') addEventListener('keydown', e => { if (this.active && (e.key === 'h' || e.key === 'H') && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) this.heal(); });
   }
   // (save.js) a save in the middle of a match keeps where you were before it, with your own guns
   saveAs(b) { const S = this.saved; return S ? { ...b, x: S.x, y: S.y, z: S.z, heading: S.h, weapon: S.weapon, hp: 100, inside: S.inside, vehicle: null } : { ...b }; }
@@ -119,8 +120,10 @@ export class Royale {
     const D = this.G.manifest?.districts || [];
     return D.filter(d => d.kind === 'district' || d.kind === 'suburb');
   }
-  async start(mode = this.mode, arena = null) {
-    const G = this.G, me = G.brothers.me, why = this.canStart();
+  async start(mode = this.mode, arena = null, opts = {}) {
+    const G = this.G, me = G.brothers.me;
+    clearStaleRemand(G);
+    const why = this.canStart();
     if (why) { G.hud?.toast?.(why, 2.5); return false; }
     this.mode = MODES[mode] ? mode : 'solo';
     try { await G.shipment.loadSoldier(); } catch (e) { G.hud?.toast?.('Drop Zone: couldn’t load the soldiers', 3); return false; }
@@ -133,13 +136,17 @@ export class Royale {
     const oa = Math.random() * Math.PI * 2, om = Math.random() * Math.min(260, (d0.r || 800) * 0.35);
     const d = { name: d0.name, x: d0.x + Math.cos(oa) * om, z: d0.z + Math.sin(oa) * om };
     const size = MODES[this.mode].size;
-    this.saved = { x: me.x, y: me.y, z: me.z, h: me.heading, weapon: me.weapon || null, hp: me.hp ?? 100, inside: me.inside || null };
+    // Preserve original county return point across Play Again restarts
+    if (!opts.keepSaved || !this.saved) {
+      this.saved = { x: me.x, y: me.y, z: me.z, h: me.heading, weapon: me.weapon || null, hp: me.hp ?? 100, inside: me.inside || null };
+    }
     this.arena = { name: d.name, x: d.x, z: d.z };
     this.ring = planRing(d.x, d.z);
     this.zone = { x: d.x, z: d.z, r: R0, phase: -1, t: 0, dps: 0.5 };
     this.teams = makeTeams(size);
     this.me = { team: 0, kills: 0, alive: true, armour: 0, medkits: 0, owned: new Set(START_KIT), placed: 0, by: null };
     this.feed = []; this.opened = new Set(); this.t = 0; this.result = null;
+    this.chutes = new Map();
     // the bots: the rest of your squad first, then everyone else
     this.bots = [];
     let id = 0;
@@ -147,7 +154,8 @@ export class Royale {
     for (const T of this.teams) for (let k = 0; k < T.size; k++) {
       if (T.id === 0 && k === 0) continue;   // (you)
       this.bots.push({ id: id++, team: T.id, ally: T.id === 0, name: names[id % names.length], hp: 100, alive: true, dead: false, tier: 0, kills: 0,
-        x: 0, z: 0, y: 0, heading: 0, air: true, landAt: 0, goal: null, body: null, fireT: 0, burst: 0, firedT: 0, hitT: 0, react: 0, sees: false, sd: 1e9,
+        x: 0, z: 0, y: 0, heading: 0, air: true, airState: 'plane', jumpAt: 1e9, dropX: d.x, dropZ: d.z, chuteY: 160, fallV: 23, chuteV: 8.6, glideV: 11,
+        goal: null, body: null, fireT: 0, burst: 0, firedT: 0, hitT: 0, react: 0, sees: false, sd: 1e9,
         target: null, thinkT: Math.random() * 0.3, crouch: false, speed: 0, stuck: 0, deadT: 0, armour: 0 });
     }
     // the plane's line: across the town through somewhere near its middle
@@ -155,25 +163,53 @@ export class Royale {
     const cx = d.x - dz * off, cz = d.z + dx * off, L = R0 + PLANE_OVER;
     const gy = G.tiles.terrain?.(d.x, d.z) ?? G.tiles.ground?.(d.x, d.z) ?? 40;
     this.plane = { x0: cx - dx * L, z0: cz - dz * L, dx, dz, h: a, len: 2 * L, s: 0, y: gy + PLANE_AGL, x: cx - dx * L, z: cz - dz * L, jumped: false };
-    // the enemy squads each pick where to come down, and jump on the way over it
+    // (v1.8.3) Every enemy squad actually jumps out of the plane along its flight path and parachutes down in real time!
     for (const T of this.teams) {
       if (T.id === 0) continue;
-      const s = 0.2 + Math.random() * 0.6, ra = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * R0 * 0.75;
-      const tx = d.x + Math.cos(ra) * rr, tz = d.z + Math.sin(ra) * rr, t0 = (s * this.plane.len) / PLANE_SPEED;
-      for (const b of this.bots) if (b.team === T.id) { b.x = tx + (Math.random() - 0.5) * 30; b.z = tz + (Math.random() - 0.5) * 30; b.landAt = t0 + 14 + Math.random() * 8; }
+      const jumpFrac = 0.16 + Math.random() * 0.62; // jump while the plane crosses over the drop zone
+      const jDist = jumpFrac * this.plane.len;
+      const jx = this.plane.x0 + dx * jDist, jz = this.plane.z0 + dz * jDist;
+      const jumpT = jDist / PLANE_SPEED;
+      const side = (Math.random() < 0.5 ? -1 : 1) * (80 + Math.random() * 240);
+      const fwd = (Math.random() - 0.3) * 160;
+      let tx = jx - dz * side + dx * fwd, tz = jz + dx * side + dz * fwd;
+      const dr = Math.hypot(tx - d.x, tz - d.z);
+      if (dr > R0 * 0.84) { const k = (R0 * 0.84) / dr; tx = d.x + (tx - d.x) * k; tz = d.z + (tz - d.z) * k; }
+      for (const b of this.bots) if (b.team === T.id) {
+        b.jumpAt = Math.max(1.2, jumpT + (Math.random() - 0.5) * 1.4);
+        b.x = jx; b.z = jz; b.y = this.plane.y - 4;
+        b.dropX = tx + (Math.random() - 0.5) * 32;
+        b.dropZ = tz + (Math.random() - 0.5) * 32;
+        b.chuteY = gy + 115 + Math.random() * 45;
+        b.fallV = 21 + Math.random() * 5;
+        b.chuteV = 7.8 + Math.random() * 1.8;
+        b.glideV = 9.5 + Math.random() * 4.5;
+      }
     }
     // the world stood down (and a few cars left about the town to use)
-    this.clearStreets();
+    if (!this.cleared) this.clearStreets();
     this.planCars();
     if (G.phone?.open) G.phone.toggle(false);
     me.inside = null; me.hp = 100; me.swimming = false;
+    // Position over the arena immediately so tiles stream in smoothly during the 5-second preload!
+    me.x = this.plane.x0; me.z = this.plane.z0; me.y = this.plane.y - 6; me.heading = this.plane.h;
     G.wanted.hold = { kind: 'match', t: 0 };
-    this.active = true; this.state = 'plane';
+    this.active = true;
+    const preloadSec = opts.preload ?? 5.0;
+    this.preloadMax = preloadSec;
+    this.preloadT = preloadSec;
+    this.state = preloadSec > 0 ? 'preload' : 'plane';
     this.loadout(true);
     this.buildHud(); this.buildZone();
+    if (this.hud?.preload) {
+      this.hud.preload.hidden = this.state !== 'preload';
+      this.hud.preloadArena.textContent = `${d.name} · ${MODES[this.mode].name}`;
+    }
     const st = this.stats(); st.played++;
-    G.hud?.banner?.(`Drop Zone · ${MODES[this.mode].name} · ${d.name}`, 'pursuit', 4);
-    G.hud?.toast?.('Jump when you like: Jump, or the JUMP button. Everyone starts with a pistol and a knife: crates in the houses have the rest', 6);
+    if (this.state === 'plane') {
+      G.hud?.banner?.(`Drop Zone · ${MODES[this.mode].name} · ${d.name}`, 'pursuit', 4);
+      G.hud?.toast?.('Jump when you like: Jump, or the JUMP button. Watch for enemy parachutes!', 5);
+    }
     G.events?.emit?.('royaleStart', { mode: this.mode, arena: d.name });
     return true;
   }
@@ -288,13 +324,19 @@ export class Royale {
   crateMesh() {
     const g = new THREE.Group();
     const M = this._crateMat ||= {
-      box: new THREE.MeshStandardMaterial({ color: 0x3d4a2f, roughness: 0.8, metalness: 0.1 }),
-      band: new THREE.MeshStandardMaterial({ color: 0x1b1f17, roughness: 0.6, metalness: 0.4 }),
-      glow: new THREE.MeshBasicMaterial({ color: 0xffd04a, transparent: true, opacity: 0.85 }),
+      box: new THREE.MeshStandardNodeMaterial({ color: 0x3d4a2f, roughness: 0.72, metalness: 0.15 }),
+      band: new THREE.MeshStandardNodeMaterial({ color: 0x1b1f17, roughness: 0.5, metalness: 0.45 }),
+      glow: new THREE.MeshBasicNodeMaterial({ color: 0xffd04a, transparent: true, opacity: 0.9 }),
+      halo: new THREE.MeshBasicNodeMaterial({ color: 0xffe47a, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
     };
     const box = new THREE.Mesh(this._crateGeo ||= new THREE.BoxGeometry(0.8, 0.46, 0.5), M.box); box.position.y = 0.23; g.add(box);
     for (const x of [-0.3, 0.3]) { const b = new THREE.Mesh(this._bandGeo ||= new THREE.BoxGeometry(0.06, 0.48, 0.52), M.band); b.position.set(x, 0.23, 0); g.add(b); }
-    const lid = new THREE.Mesh(this._lidGeo ||= new THREE.BoxGeometry(0.66, 0.02, 0.36), M.glow); lid.position.y = 0.47; g.add(lid); g.userData.glow = lid;
+    const lid = new THREE.Mesh(this._lidGeo ||= new THREE.BoxGeometry(0.66, 0.03, 0.36), M.glow); lid.position.y = 0.48; g.add(lid); g.userData.glow = lid;
+    // (v1.7.26) glowing animated loot halo + beacon ring for clear visibility in rooms
+    const halo = new THREE.Mesh(this._haloGeo ||= new THREE.RingGeometry(0.45, 0.68, 24), M.halo);
+    halo.rotation.x = -Math.PI / 2; halo.position.y = 0.03; g.add(halo); g.userData.halo = halo;
+    const beacon = new THREE.Mesh(this._beaconGeo ||= new THREE.OctahedronGeometry(0.11, 0), M.glow);
+    beacon.position.y = 0.78; g.add(beacon); g.userData.beacon = beacon;
     return g;
   }
   syncCrates(dt) {
@@ -304,11 +346,13 @@ export class Royale {
       const p = this.crateSpot(b), m = this.crateMesh(); m.position.set(p.x, p.y, p.z); m.rotation.y = -p.h; G.scene.add(m);
       this.crates.set(s.id, { m, p, b, s });
     }
-    const pulse = 0.55 + 0.4 * Math.sin(G.time * 5);
+    const t = G.time || 0, pulse = 0.58 + 0.38 * Math.sin(t * 5.2), bob = 0.76 + 0.09 * Math.sin(t * 3.4);
     for (const [id, c] of this.crates) {
       const live = I.built.get(id) === c.b;
       c.m.visible = live && !this.opened.has(id);
       if (c.m.userData.glow) c.m.userData.glow.material.opacity = pulse;
+      if (c.m.userData.halo) { c.m.userData.halo.material.opacity = 0.25 + 0.3 * Math.sin(t * 4); c.m.userData.halo.rotation.z = t * 1.1; }
+      if (c.m.userData.beacon) { c.m.userData.beacon.position.y = bob; c.m.userData.beacon.rotation.y = t * 2.2; }
     }
   }
   // (interiors.js) inside a building: the crate at your feet
@@ -334,7 +378,7 @@ export class Royale {
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('props/airliner.glb', g => {
       const m = g.scene; m.visible = false;
       // a drab transport: the airliner's shape in olive, no airline's paint
-      const mat = new THREE.MeshStandardMaterial({ color: 0x55603f, roughness: 0.7, metalness: 0.2 });
+      const mat = new THREE.MeshStandardNodeMaterial({ color: 0x55603f, roughness: 0.7, metalness: 0.2 });
       m.traverse(n => { if (n.isMesh) { n.material = mat; n.frustumCulled = false; n.castShadow = false; } });
       this.planeM = m; this.G.scene.add(m);
     }, undefined, () => { this._planeLoading = false; });
@@ -358,13 +402,24 @@ export class Royale {
     this.state = 'drop'; G.wanted.hold = null; if (this.hud) this.hud.jump.hidden = true;
     const p = new THREE.Vector3(P.x - P.dx * 18, P.y - 4, P.z - P.dz * 18), v = new THREE.Vector3(P.dx * 24, -2, P.dz * 24);
     G.parachute?.start?.(p, v, P.h, 'plane');
-    G.hud?.toast?.('Steer with the stick. The chute opens itself low down, or pull it yourself', 3.5);
-    // your squad goes with you
-    for (const b of this.bots) if (b.ally) { b.air = true; b.landAt = 1e9; b.followDrop = true; }
+    G.hud?.toast?.('Steer with the stick. Watch the sky for enemy parachutes!', 3.5);
+    // your squad visibly jumps right out of the plane beside you and deploys blue parachutes
+    let k = 0;
+    for (const b of this.bots) if (b.ally && b.alive) {
+      const a = (k++ / 3) * Math.PI * 2 + 0.6;
+      b.air = true; b.airState = 'skydive'; b.followDrop = true;
+      b.x = P.x - P.dx * 16 + Math.cos(a) * 6;
+      b.z = P.z - P.dz * 16 + Math.sin(a) * 6;
+      b.y = P.y - 4 - k * 1.5;
+      b.dropX = b.x + P.dx * 40 + Math.cos(a) * 14;
+      b.dropZ = b.z + P.dz * 40 + Math.sin(a) * 14;
+      b.chuteY = (G.tiles.terrain?.(b.x, b.z) ?? 40) + 125;
+      b.heading = P.h;
+    }
   }
-  // the view from the open ramp: behind and above the plane
+  // the view from the open ramp: behind and above the plane (and smooth aerial overview during 5s preload)
   view() {
-    if (this.state !== 'plane' || !this.plane) return;
+    if ((this.state !== 'plane' && this.state !== 'preload') || !this.plane) return;
     const G = this.G, P = this.plane, B = G.brothers, a = B.actor[B.active], cam = G.camera;
     if (a) a.visible = false;
     const yaw = B.cam?.yaw ?? P.h, pitch = clamp(B.cam?.pitch ?? 0.3, -0.2, 1.1);
@@ -376,7 +431,7 @@ export class Royale {
   buildZone() {
     if (this.wall) return;
     const geo = new THREE.CylinderGeometry(1, 1, 1, 96, 1, true);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x7a5cff, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, fog: false });
+    const mat = new THREE.MeshBasicNodeMaterial({ color: 0x7a5cff, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, fog: false });
     this.wall = new THREE.Mesh(geo, mat); this.wall.frustumCulled = false; this.wall.renderOrder = 5;
     this.G.scene.add(this.wall);
   }
@@ -388,9 +443,9 @@ export class Royale {
       Z.dps = P.dps;
       if (Z.t > P.wait && Z.t - dt <= P.wait) this.G.hud?.banner?.(this.outside(this.G.brothers.me.x, this.G.brothers.me.z) || this.toSafe(this.G.brothers.me.x, this.G.brothers.me.z).d > 0 ? 'The ring is closing: get inside the white circle' : 'The ring is closing', 'pursuit', 3);
       if (Z.t > P.wait) {
-        const k = clamp((Z.t - P.wait) / P.shrink, 0, 1);
-        Z.x = P.from.x + (P.to.x - P.from.x) * k; Z.z = P.from.z + (P.to.z - P.from.z) * k; Z.r = P.from.r + (P.to.r - P.from.r) * k;
-        if (k >= 1) { Z.phase++; Z.t = 0; if (Z.phase < this.ring.length) this.announce(Z.phase); }
+        const f = clamp((Z.t - P.wait) / P.shrink, 0, 1);
+        Z.x = P.from.x + (P.to.x - P.from.x) * f; Z.z = P.from.z + (P.to.z - P.from.z) * f; Z.r = P.from.r + (P.to.r - P.from.r) * f;
+        if (f >= 1) { Z.phase++; Z.t = 0; if (Z.phase < this.ring.length) this.announce(Z.phase); }
       }
     }
     if (this.wall) { const gy = this.G.tiles.terrain?.(Z.x, Z.z) ?? this.plane.y - PLANE_AGL; this.wall.position.set(Z.x, gy + 150, Z.z); this.wall.scale.set(Math.max(0.5, Z.r), 520, Math.max(0.5, Z.r)); this.wall.material.opacity = 0.16 + 0.06 * Math.sin(this.G.time * 2); }
@@ -405,6 +460,25 @@ export class Royale {
   update(dt) {
     if (!this.active || !dt) return;
     const G = this.G, me = G.brothers.me;
+    // (v1.8.3) Smooth 5-second preload countdown before the plane run begins so arena tiles & GPU settle with zero lag
+    if (this.state === 'preload') {
+      this.preloadT = Math.max(0, this.preloadT - dt);
+      me.x = this.plane.x0; me.z = this.plane.z0; me.y = this.plane.y - 6; me.heading = this.plane.h;
+      if (this.planeM) { this.planeM.visible = true; this.planeM.position.set(this.plane.x0, this.plane.y, this.plane.z0); this.planeM.rotation.set(0, -this.plane.h + Math.PI, 0); }
+      if (this.hud?.preload) {
+        this.hud.preload.hidden = false;
+        this.hud.preloadCount.textContent = String(Math.max(1, Math.ceil(this.preloadT)));
+        const pct = Math.round((1 - this.preloadT / Math.max(0.1, this.preloadMax || 5)) * 100);
+        this.hud.preloadBar.style.width = `${clamp(pct, 0, 100)}%`;
+      }
+      if (this.preloadT <= 0) {
+        this.state = 'plane';
+        if (this.hud?.preload) this.hud.preload.hidden = true;
+        G.hud?.banner?.(`Drop Zone · ${MODES[this.mode].name} · ${this.arena.name}`, 'pursuit', 4);
+        G.hud?.toast?.('Jump when you like: Jump, or the JUMP button. Watch for enemy parachutes!', 5);
+      }
+      return;
+    }
     this.t += dt;
     this.planeStep(dt);
     this.zoneStep(dt);
@@ -418,7 +492,9 @@ export class Royale {
       if (this.me.medkits && (me.hp ?? 100) < 35 && G.time - (G.wanted.lastHurt || 0) > 4) this.heal();
     }
     this.botsStep(dt);
+    this.vehicleHitsStep(dt);
     this.syncCrates(dt);
+    this.syncDrops(dt);
     if ((this._carT = (this._carT || 0) - dt) <= 0) { this._carT = 1; this.placeCars(); }
     this.hudStep(dt);
     // the end
@@ -430,19 +506,110 @@ export class Royale {
   landed() {
     const G = this.G, me = G.brothers.me;
     this.state = 'live';
-    // your squad touches down round you
+    // Allies still gliding steer to touch down right near you
     let k = 0;
-    for (const b of this.bots) if (b.ally && b.alive) {
+    for (const b of this.bots) if (b.ally && b.alive && b.air) {
       const a = (k++ / 3) * Math.PI * 2 + 0.5;
-      b.x = me.x + Math.cos(a) * 5; b.z = me.z + Math.sin(a) * 5; b.y = G.tiles.ground(b.x, b.z, me.y + 3) ?? me.y; b.air = false; b.followDrop = false;
+      b.dropX = me.x + Math.cos(a) * 6; b.dropZ = me.z + Math.sin(a) * 6;
+      b.followDrop = false;
     }
     G.hud?.toast?.('Down. Find a house: there’s a crate inside every door', 3);
   }
+  // (v1.8.3) Lightweight 3D WebGPU parachute canopy + diver visual for airborne Drop Zone bots
+  makeChuteMesh(b) {
+    const g = new THREE.Group();
+    const tint = b.ally ? 0x3b8eff : TEAM_TINTS[b.team % TEAM_TINTS.length];
+    const canopyMat = new THREE.MeshStandardNodeMaterial({ color: tint, roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide });
+    const lineMat = new THREE.MeshBasicNodeMaterial({ color: 0xdddddd });
+    const diverMat = new THREE.MeshStandardNodeMaterial({ color: 0x22262c, roughness: 0.8 });
+    const canopy = new THREE.Mesh(this._chuteDomeGeo ||= new THREE.SphereGeometry(2.6, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.48), canopyMat);
+    canopy.scale.set(1.35, 0.7, 0.9);
+    canopy.position.y = 4.4;
+    g.add(canopy);
+    const rigGeo = this._chuteLineGeo ||= new THREE.CylinderGeometry(0.018, 0.018, 3.6, 4);
+    for (const [lx, lz] of [[-1.6, -0.7], [1.6, -0.7], [-1.6, 0.7], [1.6, 0.7]]) {
+      const ln = new THREE.Mesh(rigGeo, lineMat);
+      ln.position.set(lx * 0.45, 2.5, lz * 0.45);
+      ln.rotation.z = lx > 0 ? -0.35 : 0.35;
+      ln.rotation.x = lz > 0 ? 0.18 : -0.18;
+      g.add(ln);
+    }
+    const diver = new THREE.Mesh(this._chuteDiverGeo ||= new THREE.CapsuleGeometry(0.28, 1.15, 4, 6), diverMat);
+    diver.position.y = 0.7;
+    g.add(diver);
+    g.userData = { canopy, diver };
+    this.G.scene?.add?.(g);
+    return g;
+  }
+  removeChute(b) {
+    const m = this.chutes?.get(b.id);
+    if (!m) return;
+    this.G.scene?.remove?.(m);
+    this.chutes.delete(b.id);
+  }
   // ---------------------------------------------------------------- the others
   botsStep(dt) {
-    const G = this.G, me = G.brothers.me, T = G.tiles;
-    // coming down
-    for (const b of this.bots) if (b.alive && b.air && !b.followDrop && this.t > b.landAt) { b.air = false; b.y = T.terrain?.(b.x, b.z) ?? me.y; }
+    const G = this.G, me = G.brothers.me, T = G.tiles, P = this.plane;
+    const cam = G.camera?.position || me;
+    // (v1.8.3) Real-time plane jump, skydive, parachute deployment, and visible canopies for all bots!
+    for (const b of this.bots) {
+      if (!b.alive || !b.air) continue;
+      if (b.airState === 'plane') {
+        if (!b.ally && P && this.t >= b.jumpAt) {
+          b.airState = 'skydive';
+          // Jump from the plane's exact current world position
+          b.x = P.x + (Math.random() - 0.5) * 6;
+          b.z = P.z + (Math.random() - 0.5) * 6;
+          b.y = P.y - 4;
+          b.heading = Math.atan2(b.dropZ - b.z, b.dropX - b.x);
+        } else {
+          continue;
+        }
+      }
+      // Follow player horizontally while allies are skydiving alongside you
+      if (b.ally && b.followDrop && me) {
+        const a = (b.id * 2.1);
+        b.dropX = me.x + Math.cos(a) * 10;
+        b.dropZ = me.z + Math.sin(a) * 10;
+      }
+      const gy = T.ground?.(b.x, b.z, (T.terrain?.(b.x, b.z) ?? 40) + 2) ?? T.terrain?.(b.x, b.z) ?? 40;
+      if (b.airState === 'skydive' && b.y <= Math.max(gy + 95, b.chuteY)) b.airState = 'chute';
+      const vDrop = b.airState === 'chute' ? b.chuteV : b.fallV;
+      const vHoriz = b.airState === 'chute' ? b.glideV : b.glideV * 1.25;
+      b.y -= vDrop * dt;
+      const dx = b.dropX - b.x, dz = b.dropZ - b.z, dd = Math.hypot(dx, dz);
+      if (dd > 1.5) {
+        const step = Math.min(dd, vHoriz * dt);
+        b.x += (dx / dd) * step;
+        b.z += (dz / dd) * step;
+        b.heading = Math.atan2(dz, dx);
+      }
+      // Touchdown!
+      if (b.y <= gy + 0.2) {
+        b.y = gy; b.air = false; b.airState = 'ground'; b.followDrop = false;
+        this.removeChute(b);
+        continue;
+      }
+      // Render visible 3D parachute/diver within 950 m of camera so player sees enemies dropping across the sky
+      const distCam = Math.hypot(b.x - cam.x, b.z - cam.z);
+      if (distCam < 950) {
+        let cm = this.chutes.get(b.id);
+        if (!cm) { cm = this.makeChuteMesh(b); this.chutes.set(b.id, cm); }
+        cm.visible = true;
+        cm.position.set(b.x, b.y, b.z);
+        const sway = b.airState === 'chute' ? Math.sin((G.time || 0) * 1.7 + b.id) * 0.14 : 0;
+        cm.rotation.set(sway * 0.5, -b.heading + Math.PI * 0.5, sway);
+        const open = b.airState === 'chute';
+        if (cm.userData.canopy) {
+          cm.userData.canopy.visible = open;
+          cm.userData.canopy.scale.set(1.35, 0.7, 0.9);
+        }
+        // Show rigging lines only when canopy is deployed
+        for (let ci = 1; ci < cm.children.length - 1; ci++) cm.children[ci].visible = open;
+      } else {
+        this.removeChute(b);
+      }
+    }
     // which are real: the nearest within NEAR, and your squad
     if ((this._pickT = (this._pickT || 0) - dt) <= 0) {
       this._pickT = 0.5;
@@ -465,7 +632,7 @@ export class Royale {
     body.root.visible = true; b.body = body; body.cur = null; b.animAt = -9;
     // on the street, not in a wall or a river
     let y = T.ground?.(b.x, b.z, (T.terrain?.(b.x, b.z) ?? b.y) + 1.5);
-    if (!this.clear(b.x, b.z)) for (let r = 2; r < 40; r += 3) { let ok = false; for (let a = 0; a < 8; a++) { const x = b.x + Math.cos(a * 0.785) * r, z = b.z + Math.sin(a * 0.785) * r; if (this.clear(x, z)) { b.x = x; b.z = z; ok = true; break; } } if (ok) break; }
+    if (!this.clear(b.x, b.z)) for (let r = 2; r < 60; r += 3) { let ok = false; for (let a = 0; a < 12; a++) { const x = b.x + Math.cos(a * 0.5236) * r, z = b.z + Math.sin(a * 0.5236) * r; if (this.clear(x, z)) { b.x = x; b.z = z; ok = true; break; } } if (ok) break; }
     y = T.ground?.(b.x, b.z, (T.terrain?.(b.x, b.z) ?? b.y) + 1.5);
     b.y = y ?? T.terrain?.(b.x, b.z) ?? b.y;
     G.shipment.play(b, 'idle', 0);
@@ -485,7 +652,7 @@ export class Royale {
   }
   clear(x, z) {
     const T = this.G.tiles;
-    if (T.bodyClear && !T.bodyClear(x, z, 0.4)) return false;
+    if (T.bodyClear && !T.bodyClear(x, z, 0.5)) return false;
     const g = T.ground?.(x, z, (T.terrain?.(x, z) ?? 0) + 1.5), w = T.waterLevel?.(x, z);
     return !(w != null && g != null && w > g + 0.3);
   }
@@ -493,13 +660,15 @@ export class Royale {
     const R = b.body.root;
     R.position.set(b.x, b.y - (b.crouch ? 0.0 : 0), b.z); R.rotation.set(0, Math.atan2(Math.cos(b.heading), Math.sin(b.heading)), 0);
   }
-  // a clear line through the town between two points (no building, no hill in the way)
+  // (v1.8.3) Exact solid-wall line of sight: every building wall, interior wall, and terrain hill blocks sight & bullets!
   sight(ax, ay, az, bx, by, bz) {
-    const T = this.G.tiles, dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
-    for (let t = 1.2; t < L - 0.8; t += 2) {
+    const T = this.G.tiles;
+    if (T?.rayBlocked) return !T.rayBlocked(ax, ay, az, bx, by, bz);
+    const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
+    for (let t = 0.35; t < L - 0.35; t += 0.65) {
       const x = ax + dx / L * t, y = ay + dy / L * t, z = az + dz / L * t;
-      if (T.insideBuilding?.(x, z, y)) return false;
-      const g = T.terrain?.(x, z); if (g != null && y < g - 0.3) return false;
+      if (T?.insideBuilding?.(x, z, y)) return false;
+      const g = T?.terrain?.(x, z); if (g != null && y < g + 0.08) return false;
     }
     return true;
   }
@@ -529,8 +698,19 @@ export class Royale {
     const G = this.G, Sh = G.shipment, me = G.brothers.me;
     b.body.mixer.update(dt);
     if (b.dead) { b.deadT += dt; return; }
+    // Never let a bot remain trapped inside a building footprint once its tile streams in
+    if (!this.clear(b.x, b.z)) {
+      for (let r = 1.5; r <= 30; r += 2.5) {
+        let moved = false;
+        for (let a = 0; a < 8; a++) {
+          const nx = b.x + Math.cos(a * 0.785) * r, nz = b.z + Math.sin(a * 0.785) * r;
+          if (this.clear(nx, nz)) { b.x = nx; b.z = nz; b.y = G.tiles.ground?.(nx, nz, b.y + 1.5) ?? b.y; moved = true; break; }
+        }
+        if (moved) break;
+      }
+    }
     b.hitT = Math.max(0, b.hitT - dt); b.firedT = Math.max(0, b.firedT - dt);
-    if ((b.thinkT -= dt) <= 0) { b.thinkT = 0.3; const t = this.look(b); if (t && t !== b.target) { b.target = t; b.react = 0.35 + Math.random() * 0.4; } else if (!t) b.target = null; }
+    if ((b.thinkT -= dt) <= 0) { b.thinkT = 0.25; const t = this.look(b); if (t && t !== b.target) { b.target = t; b.react = 0.35 + Math.random() * 0.4; } else if (!t) b.target = null; }
     let sp = 0, tx = null, tz = null, run = false;
     const tg = b.target;
     if (tg) {
@@ -577,23 +757,27 @@ export class Royale {
     if (turn) b.heading += clamp(wrap(h - b.heading), -6 * dt, 6 * dt);
     return sp;
   }
-  // a soldier fires at you or another of them
+  // a soldier fires at you or another of them — ALWAYS re-verifies solid-wall sightline before firing!
   fire(b, tg) {
     const G = this.G, W = TIERS[b.tier], me = G.brothers.me, isMe = tg === this._P;
-    const Rf = b.body.rifle; let o;
+    if (isMe && G.interiors?.at?.(me)) { b.target = null; return; }
+    const Rf = b.body?.rifle; let o;
     if (Rf) { Rf.updateWorldMatrix(true, false); o = _o.set(0, 0, 0.345).applyMatrix4(Rf.matrixWorld); } else o = _o.set(b.x, b.y + 1.4, b.z);
     const ty = isMe ? me.y + (tg.crouch ? 0.8 : 1.2) : tg.y + 1.2, d = Math.hypot(tg.x - b.x, tg.z - b.z);
+    // Solid-wall check on every single bullet: never shoot through a building, garden wall, or hill!
+    if (!this.sight(o.x, o.y, o.z, tg.x, ty, tg.z)) { b.target = null; return; }
     let p = clamp(W.acc * (1.15 - d / W.range), 0.04, 0.6) * (isMe && tg.moving ? 0.7 : 1) * (isMe && tg.crouch ? 0.85 : 1);
     const hit = Math.random() < p, miss = hit ? 0 : 0.6 + Math.random() * 1.4, ma = Math.random() * Math.PI * 2;
     _d.set(tg.x + Math.cos(ma) * miss - o.x, ty + (hit ? 0 : (Math.random() - 0.3) * 0.8) - o.y, tg.z + Math.sin(ma) * miss - o.z);
-    const L = _d.length(); _d.divideScalar(L);
-    G.combat.fx.tracer(o, _d, L + (hit ? 0 : 6));
-    G.combat.fx.flash(o, _d, 0.22);
-    const cam = G.camera.position; if (Math.hypot(o.x - cam.x, o.z - cam.z) < 300) G.combat.sample(W.snd, o.x, o.y, o.z, 0.7, 0.97 + Math.random() * 0.06);
+    const L = _d.length(); _d.divideScalar(L || 1);
+    // Bright tracer streak & crisp muzzle flash so you immediately see where shots come from
+    G.combat?.fx?.tracer?.(o, _d, L + (hit ? 0 : 6));
+    G.combat?.fx?.flash?.(o, _d, 0.34);
+    const cam = G.camera?.position; if (cam && Math.hypot(o.x - cam.x, o.z - cam.z) < 300) G.combat?.sample?.(W.snd, o.x, o.y, o.z, 0.75, 0.97 + Math.random() * 0.06);
     b.firedT = 1.5;
     if (!hit) return;
     const dmg = W.dmg * (Math.random() < 0.08 ? 2 : 1) * (0.85 + Math.random() * 0.3);
-    if (isMe) { this.me.lastBy = b; G.wanted.hurt(dmg, b.x, b.z, b.name); }
+    if (isMe) { this.me.lastBy = b; G.wanted?.hurt?.(dmg, o.x, o.z, b.name); }
     else this.damage(tg, dmg, false, b);
   }
   // ---------------------------------------------------------------- on paper
@@ -660,15 +844,119 @@ export class Royale {
     if (by === 'me' && b.body) { b.target = this.player(); b.react = 0.2; }
     if (b.body && Math.random() < 0.5) G.shipment.play(b, 'hit', 0.05, true);
   }
+  // (v1.8.2) Vehicle roadkill: running over enemy soldiers in Drop Zone kills or knocks them down cleanly
+  vehicleHitsStep(dt) {
+    if (!this.active || this.state !== 'live') return;
+    const G = this.G, list = G.traffic?.list;
+    if (!list?.length) return;
+    const myCar = G.brothers?.vehicleOf?.(G.brothers?.me) || null;
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i];
+      if (!v || v.dead || v.hidden) continue;
+      const vx = v.ph?.vx ?? Math.cos(v.heading || 0) * (v.v || 0);
+      const vz = v.ph?.vz ?? Math.sin(v.heading || 0) * (v.v || 0);
+      const sp = Math.hypot(vx, vz);
+      if (sp < 2.2) continue;
+      const fx = Math.cos(v.heading || 0), fz = Math.sin(v.heading || 0);
+      const rx = -fz, rz = fx;
+      const hx = ((v.def?.L || 4.4) * 0.5) + 0.6;
+      const hz = ((v.def?.W || 1.9) * 0.5) + 0.5;
+      const byMe = v === myCar || (myCar && v.id != null && v.id === myCar.id) || !!v.player;
+      for (const b of this.bots) {
+        if (!b.alive || b.dead || b.air) continue;
+        if (b.ally && byMe) continue;
+        const dx = b.x - v.x, dz = b.z - v.z;
+        if (dx * dx + dz * dz > (hx + 1.5) ** 2) continue;
+        if (Math.abs((v.y || 0) - (b.y || 0)) > 2.6) continue;
+        const lx = dx * fx + dz * fz;
+        const lz = dx * rx + dz * rz;
+        if (Math.abs(lx) > hx || Math.abs(lz) > hz) continue;
+        // Solid hit! Push soldier out of the bonnet and apply lethal/heavy impact damage
+        const push = Math.min(3.5, 0.9 + sp * 0.16);
+        const dirX = vx / sp, dirZ = vz / sp;
+        b.x += dirX * push;
+        b.z += dirZ * push;
+        if (b.body) this.pose(b);
+        G.combat?.fx?.puff?.(_a.set(b.x, (b.y || 0) + 0.9, b.z), _w.set(dirX * 1.4, 0.8, dirZ * 1.4), [0.45, 0.02, 0.02], 1.0, 0.08, 0.45, 0.65);
+        G.audio?.play?.('crash', b.x, (b.y || 0) + 0.8, b.z, Math.min(0.65, 0.25 + sp * 0.03));
+        if (byMe) G.haptics?.rumble?.(0.5, 0.35, 130);
+        const dmg = sp >= 5.5 ? 500 : sp * 20;
+        b._roadkill = true;
+        this.damage(b, dmg, false, byMe ? 'me' : null);
+      }
+    }
+  }
+  // (v1.8.2) Fallen soldiers drop their weapons & supplies on the ground as glowing pickups
+  dropWeapon(b) {
+    const G = this.G;
+    if (!b || b.air) return null;
+    const me = G.brothers?.me;
+    if (!b.body && me && Math.hypot(b.x - me.x, b.z - me.z) > 130) return null;
+    const tierKey = TIERS[Math.min(TIERS.length - 1, b.tier || 0)]?.key || 'pistol';
+    const fallbackPool = ['uzi', 'smg', 'shotgun', 'ak', 'carbine', 'heavy', 'sniper'];
+    const key = tierKey === 'pistol' ? fallbackPool[(b.id * 7 + 3) % fallbackPool.length] : tierKey;
+    const lootMeta = LOOT.find(l => l.k === key) || { k: key, r: Math.min(4, (b.tier || 0) + 1) };
+    const rarity = RARITY[lootMeta.r] || RARITY[1];
+    const extra = (b.id % 3 === 0) ? 'medkit' : (b.id % 3 === 1) ? 'vest' : null;
+
+    const g = new THREE.Group();
+    const colHex = parseInt(rarity[1].replace('#', ''), 16);
+    const ringMat = new THREE.MeshBasicNodeMaterial({ color: colHex, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const gunMat = new THREE.MeshStandardNodeMaterial({ color: 0x262a30, roughness: 0.4, metalness: 0.65 });
+    const glowMat = new THREE.MeshBasicNodeMaterial({ color: colHex, transparent: true, opacity: 0.9 });
+    const ring = new THREE.Mesh(this._dropRingGeo ||= new THREE.RingGeometry(0.32, 0.52, 20), ringMat);
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; g.add(ring);
+    const gunBody = new THREE.Mesh(this._dropGunGeo ||= new THREE.BoxGeometry(0.68, 0.14, 0.12), gunMat);
+    gunBody.position.y = 0.42; g.add(gunBody);
+    const accent = new THREE.Mesh(this._dropGemGeo ||= new THREE.BoxGeometry(0.45, 0.05, 0.14), glowMat);
+    accent.position.y = 0.46; g.add(accent);
+    g.userData = { ring, gunBody, accent };
+    const gy = G.tiles?.ground?.(b.x, b.z, (b.y || 0) + 1.5) ?? b.y ?? 0;
+    g.position.set(b.x, gy, b.z);
+    G.scene?.add?.(g);
+
+    const id = this._dropSeq++;
+    const drop = { id, x: b.x, y: gy, z: b.z, key, r: lootMeta.r, extra, m: g, t: 0 };
+    this.drops.set(id, drop);
+    return drop;
+  }
+  syncDrops(dt) {
+    if (!this.drops.size) return;
+    const G = this.G, me = G.brothers?.me, t = G.time || 0;
+    const onFoot = me && !me.vehicle && this.me?.alive;
+    for (const [id, d] of this.drops) {
+      d.t += dt;
+      if (d.m) {
+        const bob = 0.42 + 0.08 * Math.sin(t * 3.8 + id);
+        if (d.m.userData.gunBody) { d.m.userData.gunBody.position.y = bob; d.m.userData.gunBody.rotation.y = t * 2.1 + id; }
+        if (d.m.userData.accent) { d.m.userData.accent.position.y = bob + 0.05; d.m.userData.accent.rotation.y = t * 2.1 + id; }
+        if (d.m.userData.ring) d.m.userData.ring.material.opacity = 0.45 + 0.35 * Math.sin(t * 4.5 + id);
+      }
+      if (onFoot && Math.hypot(me.x - d.x, me.z - d.z) < 1.85 && Math.abs((me.y || 0) - d.y) < 2.2) {
+        const got = [];
+        const g1 = this.give({ k: d.key, r: d.r }); if (g1) got.push(g1);
+        if (d.extra) { const g2 = this.give({ k: d.extra }); if (g2) got.push(g2); }
+        G.scene?.remove?.(d.m);
+        this.drops.delete(id);
+        G.audio?.tap?.('tile', 0.22, 1.8);
+        if (got.length) G.hud?.toast?.('Picked up ' + got.join(' & '), 2.5);
+      } else if (d.t > 120) {
+        G.scene?.remove?.(d.m);
+        this.drops.delete(id);
+      }
+    }
+  }
   kill(b, by, head) {
     const G = this.G; if (!b.alive) return;
     b.alive = false; b.dead = true; b.hp = 0; b.deadT = 0; b.target = null;
     if (b.body) G.shipment.play(b, Math.random() < 0.5 ? 'death' : 'death_back', 0.12, true);
     const T = this.teams[b.team]; T.alive--;
     const byMe = by === 'me', killer = byMe ? 'You' : by?.name || null;
-    if (byMe) { this.me.kills++; this.stats().kills++; G.hud?.toast?.(`${head ? 'Headshot! ' : ''}You eliminated ${b.name}`, 2); }
+    const roadkill = !!b._roadkill; b._roadkill = false;
+    if (byMe) { this.me.kills++; this.stats().kills++; G.hud?.toast?.(`${roadkill ? 'Roadkill! You ran over ' : head ? 'Headshot! You eliminated ' : 'You eliminated '}${b.name}`, 2); }
     else if (by && by.kills != null) by.kills++;
-    this.log(killer ? `${killer} ${head ? '⌖' : '›'} ${b.name}` : `${b.name} was taken by the static`, byMe ? 'me' : b.ally ? 'ally' : null);
+    this.log(killer ? `${killer} ${roadkill ? '🚗' : head ? '⌖' : '›'} ${b.name}` : `${b.name} was taken by the static`, byMe ? 'me' : b.ally ? 'ally' : null);
+    this.dropWeapon(b);
     if (T.alive <= 0) this.teamOut(T);
   }
   teamOut(T) {
@@ -731,26 +1019,36 @@ export class Royale {
     H.end.hidden = false; H.el.classList.add('over');
   }
   // ---------------------------------------------------------------- the end
-  end() {
+  end(restarting = false) {
     if (!this.active) return;
     const G = this.G, me = G.brothers.me, S = this.saved;
-    for (const b of this.bots) if (b.body) this.unbody(b);
+    for (const b of this.bots) {
+      if (b.body) this.unbody(b);
+      this.removeChute(b);
+    }
+    if (this.chutes) { for (const m of this.chutes.values()) G.scene?.remove?.(m); this.chutes.clear(); }
     for (const L of this.pool.values()) for (const B of L) { G.scene.remove(B.root); B.root.traverse?.(n => { if (n.isSprite) n.material.dispose(); }); }
     this.pool.clear(); this.bots = [];
     this.clearCars();
     for (const c of this.crates.values()) G.scene.remove(c.m);
     this.crates.clear();
+    for (const d of this.drops.values()) G.scene.remove(d.m);
+    this.drops.clear();
     if (this.wall) { G.scene.remove(this.wall); this.wall.geometry.dispose(); this.wall.material.dispose(); this.wall = null; }
     if (this.planeM) this.planeM.visible = false;
     G.parachute?.cancel?.();
     G.falls?.reset?.();
     this.active = false; this.state = null;
     G.wanted.hold = null; G.wanted.lastHurt = -99;
-    this.restoreStreets();
     me.hp = 100; me.inside = null; me.swimming = false;
+    if (this.hud) { this.hud.el.remove(); this.hud = null; }
+    if (restarting) {
+      // Skip teleporting back to county and restoring/re-hiding all traffic & peds -> eliminates Play Again lag spike!
+      return;
+    }
+    this.restoreStreets();
     G.hud?.buildWheel?.();
     G.combat?.select?.(S?.weapon || null);
-    if (this.hud) { this.hud.el.remove(); this.hud = null; }
     // back where you were (at the door, if you were indoors): not the nearest road a teleport puts you on
     if (S) {
       let x = S.x, z = S.z; const site = S.inside != null ? (G.interiors?.byId?.get(S.inside) || G.interiors?.auto?.resolve?.(S.inside)) : null;
@@ -766,18 +1064,24 @@ export class Royale {
     if (this.hud) this.hud.el.remove();
     const el = document.createElement('div'); el.id = 'royaleHud';
     el.innerHTML = `<div class="rhStatic"></div><div class="rhTop"><div class="rhAlive"><b>50</b><span>alive</span></div><div class="rhKills"><b>0</b><span>kills</span></div><div class="rhZone"></div></div>
-      <div class="rhSafe"><i class="rhArrow">&#10148;</i><div><b></b><span></span></div></div><div class="rhFeed"></div><div class="rhTeam"></div><div class="rhLoad"></div><button class="rhHeal" hidden>+</button><button class="rhJump" hidden>JUMP</button><div class="rhEnd" hidden></div>`;
+      <div class="rhSafe"><i class="rhArrow">&#10148;</i><div><b></b><span></span></div></div><div class="rhFeed"></div><div class="rhTeam"></div><div class="rhLoad"></div><button class="rhHeal" hidden>+</button><button class="rhJump" hidden>JUMP</button>
+      <div class="rhPreload" hidden><div class="rhCard"><small>DROP ZONE · PRELOADING ARENA</small><h2 class="rhPreArena">Preparing drop…</h2><b class="rhPreCount">5</b><div class="rhPreTrack"><i class="rhPreBar"></i></div><p>Streaming terrain &amp; boarding the drop plane…</p></div></div>
+      <div class="rhEnd" hidden></div>`;
     document.body.append(el);
     const q = s => el.querySelector(s);
-    this.hud = { el, alive: q('.rhAlive b'), kills: q('.rhKills b'), zone: q('.rhZone'), feed: q('.rhFeed'), team: q('.rhTeam'), load: q('.rhLoad'), heal: q('.rhHeal'), jump: q('.rhJump'), end: q('.rhEnd'), static: q('.rhStatic'), safe: q('.rhSafe'), safeB: q('.rhSafe b'), safeS: q('.rhSafe span'), arrow: q('.rhArrow') };
+    this.hud = { el, alive: q('.rhAlive b'), kills: q('.rhKills b'), zone: q('.rhZone'), feed: q('.rhFeed'), team: q('.rhTeam'), load: q('.rhLoad'), heal: q('.rhHeal'), jump: q('.rhJump'), end: q('.rhEnd'), static: q('.rhStatic'), safe: q('.rhSafe'), safeB: q('.rhSafe b'), safeS: q('.rhSafe span'), arrow: q('.rhArrow'), preload: q('.rhPreload'), preloadArena: q('.rhPreArena'), preloadCount: q('.rhPreCount'), preloadBar: q('.rhPreBar') };
     const stop = e => { e.preventDefault(); e.stopPropagation(); };
     this.hud.jump.addEventListener('pointerdown', e => { stop(e); this._jumpReq = true; });
     this.hud.heal.addEventListener('pointerdown', e => { stop(e); this.heal(); });
     this.hud.end.addEventListener('pointerdown', e => {
       const r = e.target.closest('button')?.dataset.r; if (!r) return; stop(e);
       const mode = this.mode, arena = null;
-      this.end();
-      if (r === 'again') setTimeout(() => this.start(mode, arena), 300);
+      if (r === 'again') {
+        this.end(true);
+        setTimeout(() => this.start(mode, arena, { preload: 5.0, keepSaved: true }), 120);
+      } else {
+        this.end(false);
+      }
     });
   }
   drawLoad() {
@@ -910,7 +1214,7 @@ export class Royale {
     const G = this.G, [k, v] = String(arg).split(':');
     if (k === 'mode' && MODES[v]) { this.mode = v; return; }
     if (k === 'arena') { this.arenaPick = v; return; }
-    if (k === 'quit') { G.phone?.toggle?.(false); this.end(); return; }
+    if (k === 'quit') { G.phone?.toggle?.(false); confirmMissionBail(G, { title: 'Leave Drop Zone?', body: 'Forfeit this battle royale match and return to Berkshire?' }, () => this.end()); return; }
     if (k === 'go') {
       let arena = null;
       if (this.arenaPick === 'near') { const me = G.brothers.me, last = this.stats().recent?.slice(-1)[0], near = this.arenas().sort((p, q) => Math.hypot(p.x - me.x, p.z - me.z) - Math.hypot(q.x - me.x, q.z - me.z)).filter(q => q.name !== last).slice(0, 3); arena = pick(near)?.name || null; }

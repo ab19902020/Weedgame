@@ -3088,6 +3088,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const dressings = [];   // [first fascia index, brand, storey height, supermarket?] for the building being built
   const colPts = [];
   const colMeta = [];   // (v1.2) per collision ring: class code, storey height, front door x z (world), its outward normal, seed, front wall index, wall height to the eaves (9 a building)
+  const colRoof = [];   // (v1.8.3) per collision ring: roof type (0 flat, 1 gable, 2 hip, 3 pyramid, 4 skillion), world cx, cz, angle, length, width, ridge height (7 a building)
   const poiOn = new Set();
   if (!lod && A.sg && header.sn) {
     const nSign = Math.min(header.sn.length, Math.floor(A.sg.length / 7));
@@ -3138,7 +3139,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
   const hollow = (ring, top, base) => { passWalls.push(ring, top, base); return -10000 - Math.max(0, top); };
   for (let bi = 0; bi < P.length; bi++) {
     const m = M.subarray(bi * NM, bi * NM + NM), firstAttribute = B.x.length;
-    let base = m[0] + hmin, low = m[1] + hmin - 0.6;
+    let base = m[0] + hmin, low = m[1] + hmin - 1.5;
     const wallH = m[2], roof = m[3], rh = m[4];
     // (v0.68/v0.69) Seat every building on the drawn ground using perimeter + centroid elevation samples
     // (minGroundY, maxGroundY, medianGroundY): uphill entrances/windows stay above ground (<= 0.25 m step)
@@ -3185,7 +3186,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       landmarks.push({ name: handName || header.bn[bi], ring: outer.map(([x, z]) => [x + ox, z + oz]), base, wall: wallH });
       const lmTop = header.bn[bi] === 'Cemetery Arch' ? base - 1 : base + wallH + 4;
       col.push(colPts.length / 2, outer.length, lmTop > base && passage(outer, base) ? hollow(outer, lmTop, base) : lmTop, base);
-      colLow.push(low); colMeta.push(0, 0, 0, 0, 0, 0, 0, -1, 0);
+      colLow.push(low); colMeta.push(0, 0, 0, 0, 0, 0, 0, -1, 0); colRoof.push(0, 0, 0, 0, 0, 0, 0);
       for (const [x, z] of outer) colPts.push(x + ox, z + oz);
       continue;
     }
@@ -3381,6 +3382,8 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
       let nx = (z1 - z0) / fl, nz = -(x1 - x0) / fl; if (insideRing(outer, dx + nx * 0.5, dz + nz * 0.5)) { nx = -nx; nz = -nz; }
       colMeta.push(clsCode, floorH, dx + ox, dz + oz, nx, nz, seed, front, wallH);
     } else colMeta.push(clsCode, floorH, 0, 0, 0, 0, seed, front, wallH);
+    if (pitched && rh > 0.05) colRoof.push(roof, rcx + ox, rcz + oz, rang, rL * fit, rW * fit, rh);
+    else colRoof.push(0, 0, 0, 0, 0, 0, 0);
     for (const [x, z] of outer) colPts.push(x + ox, z + oz);
   }
   for (let w = 0; w < passWalls.length; w += 3) {
@@ -3395,7 +3398,7 @@ function buildBuildings(header, A, lod, hAt, ox, oz, lcAt) {
     }
   }
   const g = B.pack();
-  g.col = new Float32Array(col); g.colLow = new Float32Array(colLow); g.colMeta = new Float32Array(colMeta); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.rearFences = rearFences; g.planters = planters; g.fascias = fascias;
+  g.col = new Float32Array(col); g.colLow = new Float32Array(colLow); g.colMeta = new Float32Array(colMeta); g.colRoof = new Float32Array(colRoof); g.colPts = new Float32Array(colPts); g.destinations = destinations; g.landmarks = landmarks; g.gardens = gardens; g.rearFences = rearFences; g.planters = planters; g.fascias = fascias;
   return g;
 }
 

@@ -4,7 +4,7 @@ import {quietDrive} from './propulsion.js';
 // parking, and the third-person orbit camera. (`b` and `actor` stay arrays of one, `active` is always 0, so
 // everything that asks for B.b[B.active] or B.actor[B.active] still works.)
 import { lerpAngle } from './traffic.js';
-import { pointInRing } from './tiles.js';
+import { pointInRing, roofSurfaceY } from './tiles.js';
 import { CAL } from './save.js';
 
 const JACKETS = [0x314958, 0x765741, 0x294735, 0x653143], SKINS = [0xb48265, 0x895e46, 0xc39475];
@@ -82,11 +82,17 @@ export class Brothers {
     }
     // (v1.1.4) on a skateboard or a surfboard, boards.js moves him
     // (v1.4.9) at a boat's helm, boat.js does
+    // (v1.8.2) Dedicated controller & keyboard window vault: Square (jump), Triangle (use), or D-pad Right / R1 (pickup)
+    const wp = !veh && G.interiors?.prompt;
+    if (wp && (wp.act === 'window' || wp.act === 'windowIn') && (input.consume('jump') || input.consume('use') || input.consume('pickup'))) {
+      G.interiors.use();
+    }
     if (veh) this.drive(dt, input, veh); else if (G.parachute?.control(dt, input)) this.offFoot();   // (v1.5.5: or in the air on a parachute)
     else if (!G.boat?.control(dt, input) && !G.boards?.control(dt, input)) this.walk(dt, input);
     if (input.consume('camera')) this.cycleCamera(!!veh);
     if (input.consume('use')) {
-      if (!veh && G.flight?.use()) { /* (v1.5.4) climbed into an aircraft, or the airfield's sales desk (flight.js) */ }
+      if (G.estate?.care?.mode) { G.estate.care.exit(); }
+      else if (!veh && G.flight?.use()) { /* (v1.5.4) climbed into an aircraft, or the airfield's sales desk (flight.js) */ }
       else if (!veh && G.boat?.use()) { /* took the helm of a boat, or left it */ }
       else if (!veh && G.boards?.use()) { /* took, rode, stepped off or put down a board */ }
       else if (!veh && G.wanted?.canGiveUp() && !this.nearestVehicle()) G.wanted.giveUp();
@@ -106,7 +112,7 @@ export class Brothers {
     const IN = G.interiors?.at(me);     // inside an enterable building (interiors.js)
     // (v1.6.8: indoors, a pool's water: Sonning House's, sonning.js)
     const inPool = IN?.waterAt ? IN.waterAt(me.x, me.z) : null;
-    if (G.estate?.diving?.(this, dt)) return;   // (off the springboard, in the air)
+    if (G.estate?.diving?.(this, dt) || G.estate?.care?.mode === 'mower') return;   // (off the springboard, or riding mower)
     const lvl = IN ? inPool : G.tiles.waterLevel ? G.tiles.waterLevel(me.x, me.z) : null, gy0 = IN ? (inPool != null ? IN.floorAt(me.x, me.z, me.y) : me.y) : G.tiles.ground(me.x, me.z, me.y + 0.3);
     // (v1.6.2: out at sea past the streamed tiles there's no seabed to read: it's deep there, 20 m)
     const wdep = lvl != null ? (gy0 != null ? lvl - gy0 : 20) : 0;
@@ -294,8 +300,10 @@ export class Brothers {
   }
   collideCircle(x, z, r, y) {
     const G = this.G;
-    G.tiles.buildingsNear(x, z, r + 2, (P, s, n, top, base) => {
-      if (y > top - 0.3 || (y != null && base > y + 1.7)) return;   // (over it, or under it: a bridge's parapet overhead)
+    G.tiles.buildingsNear(x, z, r + 2, (P, s, n, top, base, meta, bi, roof) => {
+      if (top <= -9000) return;
+      const localTop = n > 2 ? roofSurfaceY(base, top, meta, roof, bi, x, z) : top;
+      if (y > localTop - 0.55 || (y != null && base > y + 1.7)) return;   // (on the roof slope / over it, or under it)
       // inside? push to nearest edge
       let best = 1e9, bx = 0, bz = 0;
       for (let i = 0, j = n - 1; i < n; j = i++) {

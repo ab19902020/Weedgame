@@ -29,9 +29,12 @@ export function takeInstances(pool, geo, mat, n) {
   if (!im) { const m = instances(geo, mat, cap); m.userData.poolCap = cap; m.count = n; return m; }
   im.count = n; im.visible = true; im.castShadow = false; im.receiveShadow = false; delete im.userData.tf;
   im.userData._cast = undefined;   // (perf.js: what it casts, read afresh)
+  im.position.set(0, 0, 0); im.rotation.set(0, 0, 0); im.scale.set(1, 1, 1);
+  im.updateMatrix(); im.matrixWorldNeedsUpdate = true;
   im.boundingBox = null; im.boundingSphere = null;
+  im.instanceMatrix.clearUpdateRanges?.();
   im.instanceMatrix.needsUpdate = true;   // (all of it written again by the new tile)
-  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  if (im.instanceColor) { im.instanceColor.clearUpdateRanges?.(); im.instanceColor.needsUpdate = true; }
   return im;
 }
 export function giveInstances(pool, im) {
@@ -130,9 +133,9 @@ export class Tiles {
     this.crownGeo = crownGeometry();
     this.bushGeo = crownGeometry(16);   // shrubs and hedge bushes (tileWorker plantings), same leaf material; few cards: there are thousands
     this.trunkGeo = trunkGeometry();
-    // street lamp: pole + arm + head (lampHead attribute = 1 on the luminaire)
+    // street lamp: pole + arm + head (lampHead attribute = 1 on the luminaire); pole extends 1.2 m underground so slopes never show a gap
     const parts = [];
-    const pole = new THREE.CylinderGeometry(0.07, 0.1, 7.5, 6).translate(0, 3.75, 0);
+    const pole = new THREE.CylinderGeometry(0.07, 0.1, 8.7, 6).translate(0, 3.15, 0);
     const arm = new THREE.BoxGeometry(1.3, 0.08, 0.08).translate(-0.6, 7.45, 0);
     const head = new THREE.BoxGeometry(0.7, 0.12, 0.3).translate(-1.2, 7.35, 0);
     for (const [g, v] of [[pole, 0], [arm, 0], [head, 1]]) {
@@ -140,10 +143,8 @@ export class Tiles {
     }
     this.lampGeo = mergeGeos(parts);
     this.lampHeadGeo = parts[2];
-    // (v1.7.11) the far tiles' lamps: the whole lamp, not the luminaire alone (v1.7.10 and before drew just the head on a
-    // far tile: lamp heads hanging 7 m up in the air with nothing under them till the tile came in full), its pole
-    // running a metre and a half into the ground so it stands on the coarser far terrain wherever that lies
-    { const farPole = new THREE.CylinderGeometry(0.07, 0.1, 9, 6).translate(0, 3.0, 0).toNonIndexed();
+    // (v1.7.11/v1.8.2) far tiles' lamps: full lamp with 2 m underground footing so it stands firmly on coarser far terrain
+    { const farPole = new THREE.CylinderGeometry(0.07, 0.1, 9.5, 6).translate(0, 2.75, 0).toNonIndexed();
       farPole.setAttribute('lampHead', new THREE.Float32BufferAttribute(new Float32Array(farPole.attributes.position.count), 1));
       this.lampFarGeo = mergeGeos([farPole, parts[1], parts[2]]); }
     // (v1.7.11) and their trees: the map's trees drawn on far tiles too (before, only on the tiles in full detail, so
@@ -361,13 +362,19 @@ export class Tiles {
     t.group.add(m);
     return m;
   }
-  // (far: a far tile's, drawn only: nothing to hit, topple or hide, so no t.trees or treeData; trunks sunk a little
-  // deeper into the coarser ground)
+  // Exact rendered height of tile t's terrain mesh at tile-local (x, z) — matches both 65x65 LOD0 and 17x17 LOD1 triangles
+  meshGround(t, x, z) {
+    const y = terrainMeshHeight(t?.data?.terrain, x, z);
+    return Number.isFinite(y) ? y : null;
+  }
+  // (far: a far tile's, drawn only: nothing to hit, topple or hide, so no t.trees or treeData; trunks sunk deeper
+  // into the coarser ground so no tree ever floats on hills or embankments)
   addTrees(t, tr, far = false) {
     const n = tr.length / 4; if (!n) return;
     const crowns = takeInstances(this.imPool, far ? this.farCrownGeo : this.crownGeo, this.mats.crown, n);
     const trunks = takeInstances(this.imPool, far ? this.farTrunkGeo : this.trunkGeo, this.mats.trunk, n);
-    const sink = far ? 0.6 : 0.15;
+    const sink = far ? 1.15 : 0.45;
+    const seaMin = t.data?.coastal ? (this.island?.seaY ?? 0) + 0.35 : -Infinity;
     const m = this._m, q = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints (shader multiplies by 2): oak, lime, plane, copper beech, yew
     const PAL = [[0.44, 0.64, 0.34], [0.56, 0.72, 0.33], [0.48, 0.67, 0.39], [0.74, 0.38, 0.31], [0.28, 0.54, 0.32]];
@@ -375,8 +382,13 @@ export class Tiles {
     // (per tree, tile-local, for the Blender-grown trees drawn near you, nearTrees.js: x, y, z, height, yaw, species,
     // hash, crown radius)
     const TD = far ? null : (t.treeData = new Float32Array(n * 8));
+    let k = 0;
     for (let i = 0; i < n; i++) {
-      const x = tr[i * 4], y = tr[i * 4 + 1], z = tr[i * 4 + 2], code = tr[i * 4 + 3];
+      const x = tr[i * 4], z = tr[i * 4 + 2], code = tr[i * 4 + 3];
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const my = this.meshGround(t, x, z);
+      const y = my != null ? my : tr[i * 4 + 1];
+      if (!Number.isFinite(y) || y < seaMin) continue;
       const kind = Math.floor(code % 10), hTag = Math.floor(code / 10);
       const r = hash(x * 13.1 + z * 7.7);
       let H = kind === 1 ? 11 + r * 8 : kind === 2 ? 5 + r * 4 : kind === 3 ? 9 + r * 6 : 8 + r * 6;
@@ -386,15 +398,23 @@ export class Tiles {
       let sx = cw, sy = cw * (si === 4 ? 1.55 : si === 1 ? 0.86 : 1.02), sz = cw * (si === 1 ? 1.14 : 1);
       if (kind === 2) { sx *= 1.18; sy *= 0.78; sz *= 1.18; }
       q.setFromAxisAngle(up, r * 6.28);
-      m.compose(p.set(x, y + H - sy * 0.9, z), q, s.set(sx, sy, sz)); crowns.setMatrixAt(i, m);
+      m.compose(p.set(x, y + H - sy * 0.9, z), q, s.set(sx, sy, sz)); crowns.setMatrixAt(k, m);
       const trunkH = Math.max(1.1, H - sy * (si === 4 ? 0.55 : 1.05));
-      m.compose(p.set(x, y - sink, z), q, s.set(0.85 + H / 18, trunkH + sink - 0.15, 0.85 + H / 18)); trunks.setMatrixAt(i, m);
+      m.compose(p.set(x, y - sink, z), q, s.set(0.85 + H / 18, trunkH + sink - 0.15, 0.85 + H / 18)); trunks.setMatrixAt(k, m);
       col.setRGB(PAL[si][0], PAL[si][1], PAL[si][2]);
-      crowns.setColorAt(i, col);
-      if (far) continue;
-      t.trees.push([x + t.data.ox, z + t.data.oz, H]);
-      TD[i * 8] = x; TD[i * 8 + 1] = y; TD[i * 8 + 2] = z; TD[i * 8 + 3] = H; TD[i * 8 + 4] = r * 6.28; TD[i * 8 + 5] = si; TD[i * 8 + 6] = r; TD[i * 8 + 7] = cw;
+      crowns.setColorAt(k, col);
+      // Keep compacted source data synced with grounded y so breakables.js & nearTrees.js share exact ground heights
+      tr[k * 4] = x; tr[k * 4 + 1] = y; tr[k * 4 + 2] = z; tr[k * 4 + 3] = code;
+      if (!far) {
+        t.trees.push([x + t.data.ox, z + t.data.oz, H]);
+        TD[k * 8] = x; TD[k * 8 + 1] = y; TD[k * 8 + 2] = z; TD[k * 8 + 3] = H; TD[k * 8 + 4] = r * 6.28; TD[k * 8 + 5] = si; TD[k * 8 + 6] = r; TD[k * 8 + 7] = cw;
+      }
+      k++;
     }
+    if (!far && k < n) t.treeData = TD.subarray(0, k * 8);
+    crowns.count = k; trunks.count = k;
+    crowns.instanceMatrix.needsUpdate = true;
+    trunks.instanceMatrix.needsUpdate = true;
     if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
     crowns.castShadow = trunks.castShadow = !far && this.shadows && this.budget?.shadow?.trees !== false;
     crowns.receiveShadow = this.shadows;
@@ -410,15 +430,21 @@ export class Tiles {
     const keep = q >= 1 ? n : Math.floor(n * q); if (!keep) return;
     const im = takeInstances(this.imPool, this.bushGeo, this.mats.crown, keep);
     t.bushMesh = im; t.bushPos = [];
+    const seaMin = t.data?.coastal ? (this.island?.seaY ?? 0) + 0.35 : -Infinity;
     const m = this._m, qq = this._q, s = this._s, p = this._p, col = this._c, up = this._up;
     // half-tints: shrub green, fresh green, dark privet/laurel (hedges), copper-leaved, gorse, flowering
     const PAL = [[0.44, 0.66, 0.34], [0.58, 0.76, 0.35], [0.34, 0.58, 0.30], [0.70, 0.43, 0.34], [0.88, 0.78, 0.24], [0.86, 0.46, 0.58]];   // + gorse yellow, blossom pink
     let k = 0;
     for (let i = 0; i < n && k < keep; i++) {
       if (q < 1 && b[i * 8 + 7] !== 2 && (i * 0.6180339887 % 1) > q) continue;
-      p.set(b[i * 8], b[i * 8 + 1], b[i * 8 + 2]);   // tile-local, like the trees (the group carries the tile offset)
+      const bx = b[i * 8], bz = b[i * 8 + 2], sy = b[i * 8 + 4];
+      if (!Number.isFinite(bx) || !Number.isFinite(bz)) continue;
+      const my = this.meshGround(t, bx, bz);
+      const by = my != null ? my + sy * 0.65 - 0.14 : b[i * 8 + 1];
+      if (!Number.isFinite(by) || (my != null && my < seaMin)) continue;
+      p.set(bx, by, bz);   // tile-local, grounded onto rendered terrain mesh
       qq.setFromAxisAngle(up, -b[i * 8 + 6]);
-      m.compose(p, qq, s.set(b[i * 8 + 3] * 0.5, b[i * 8 + 4], b[i * 8 + 5] * 0.5));
+      m.compose(p, qq, s.set(b[i * 8 + 3] * 0.5, sy, b[i * 8 + 5] * 0.5));
       im.setMatrixAt(k, m);
       // breakables.js flattens shrubs a car drives through: world x, z, radius, instance
       t.bushPos.push(p.x + t.data.ox, p.z + t.data.oz, Math.max(b[i * 8 + 3], b[i * 8 + 5]) * 0.42, k);
@@ -427,6 +453,7 @@ export class Tiles {
       k++;
     }
     im.count = k;
+    im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     // shrubs only cast shadows on high quality (GTAO grounds them otherwise): the shadow pass doubles their cost
     im.castShadow = this.shadows && q >= 1; im.receiveShadow = true;
@@ -436,15 +463,31 @@ export class Tiles {
   addLamps(t, lp) {
     const n = lp.length / 4; if (!n) return;
     const im = takeInstances(this.imPool, t.lod ? this.lampFarGeo : this.lampGeo, this.mats.lamp, n);
+    const seaMin = t.data?.coastal ? (this.island?.seaY ?? 0) + 0.3 : -Infinity;
     const m = this._m, q = this._q, s = this._s.set(1, 1, 1), p = this._p, up = this._up;
     t.lamps = [];
+    let k = 0;
     for (let i = 0; i < n; i++) {
-      const x = lp[i * 4], y = lp[i * 4 + 1], z = lp[i * 4 + 2], a = lp[i * 4 + 3];
+      const x = lp[i * 4], rawY = lp[i * 4 + 1], z = lp[i * 4 + 2], a = lp[i * 4 + 3];
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const my = this.meshGround(t, x, z);
+      let y = rawY;
+      if (my != null) {
+        if (my < seaMin) continue;
+        // Never allow a street lamp to float above the rendered terrain mesh (e.g. near bridges, carved verges, or LOD1 coarsening)
+        if (!Number.isFinite(y) || y > my + 0.45) y = my + 0.18;
+        else if (y < my - 0.15) y = my + 0.05;
+      }
+      if (!Number.isFinite(y)) continue;
       // arm points towards the road: local -x arm; heading a = direction from lamp to road
       q.setFromAxisAngle(up, -a + Math.PI);
-      m.compose(p.set(x, y, z), q, s); im.setMatrixAt(i, m);
+      m.compose(p.set(x, y, z), q, s); im.setMatrixAt(k, m);
+      lp[k * 4] = x; lp[k * 4 + 1] = y; lp[k * 4 + 2] = z; lp[k * 4 + 3] = a;
       t.lamps.push([x + t.data.ox - Math.cos(a) * -1.2, y + 7.3, z + t.data.oz - Math.sin(a) * -1.2]);
+      k++;
     }
+    im.count = k;
+    im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
     t.group.add(im);
     t.lampMesh = im;
@@ -549,7 +592,7 @@ export class Tiles {
   }
   registerCollision(t) {
     const b = t.data.buildings; const col = b.col, P = b.colPts;
-    t.col = { col, P, meta: b.colMeta || null };
+    t.col = { col, P, meta: b.colMeta || null, roof: b.colRoof || null };
     const cells = new Set();
     for (let i = 0; i < col.length / 4; i++) {
       const s = col[i * 4], n = col[i * 4 + 1];
@@ -572,8 +615,8 @@ export class Tiles {
     }
     t.colCells = null; t.col = null;
   }
-  // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base, meta, index)
-  // (meta: the tile's per-building Float32Array, 9 a building, tileWorker.js colMeta; null for walls and resorts)
+  // iterate building footprints near (x,z): cb(points Float32Array, start, n, top, base, meta, index, roof)
+  // (meta: the tile's per-building Float32Array, 9 a building, tileWorker.js colMeta; roof: 7 a building colRoof; null for walls and resorts)
   buildingsNear(x, z, r, cb) {
     const seen = new Set();
     for (let cx = Math.floor((x - r) / 32); cx <= Math.floor((x + r) / 32); cx++) for (let cz = Math.floor((z - r) / 32); cz <= Math.floor((z + r) / 32); cz++) {
@@ -583,7 +626,7 @@ export class Tiles {
         const t = this.tiles.get(l[i]); if (!t || !t.col) continue;
         const c = t.col.col, bi = l[i + 1];
         if (this.razed && this.razed.get(t.col.P)?.has(c[bi * 4])) continue;   // (v1.5.5: flattened by a crashing aircraft, wreckage.js)
-        if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3], t.col.meta, bi) === false) return;
+        if (cb(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3], t.col.meta, bi, t.col.roof) === false) return;
       }
     }
     if (this.extraFootprints) {
@@ -614,10 +657,74 @@ export class Tiles {
   insideBuilding(x, z, y = -1e9) {
     let hit = null;
     this.buildingsNear(x, z, 1, (P, s, n, top, base) => {
-      if (y > top) return;
+      if (top <= -9000 || n < 3 || y > top) return;
       if (pointInRing(P, s, n, x, z)) { hit = { top, base }; return false; }
     });
     return hit;
+  }
+  // (v1.8.3) Exact 3D line-of-sight wall/building/terrain blocker: tests EVERY building edge & standalone wall
+  // intersecting segment (ax,ay,az)->(bx,by,bz) so bullets and AI sight can NEVER pass through solid walls.
+  rayBlocked(ax, ay, az, bx, by, bz) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const L = Math.hypot(dx, dz);
+    // 1. Check terrain hills/embankments along the ray (every 1.2 m)
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 1.2));
+    for (let k = 1; k < steps; k++) {
+      const f = k / steps;
+      const g = this.terrain?.(ax + dx * f, az + dz * f);
+      if (g != null && ay + dy * f < g + 0.08) return true;
+    }
+    // 2. Gather every building/wall in the 32 m grid cells crossed by the segment bounding box
+    const x0 = Math.min(ax, bx) - 1, x1 = Math.max(ax, bx) + 1;
+    const z0 = Math.min(az, bz) - 1, z1 = Math.max(az, bz) + 1;
+    const yMin = Math.min(ay, by), yMax = Math.max(ay, by);
+    const hitsRing = (P, s, n, top, base, meta, bi, roof) => {
+      if (top <= -9000 || yMin > top || yMax < base - 0.5) return false;
+      // Either endpoint inside a solid building below its roof -> blocked!
+      if (n >= 3) {
+        if (ay <= roofSurfaceY(base, top, meta, roof, bi, ax, az) && pointInRing(P, s, n, ax, az)) return true;
+        if (by <= roofSurfaceY(base, top, meta, roof, bi, bx, bz) && pointInRing(P, s, n, bx, bz)) return true;
+      }
+      if (L < 1e-4) return false;
+      // Exact 2D segment-segment intersection against every wall edge of the polygon / standalone wall
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        if (n === 2 && i === 0) continue;
+        const cx = P[(s + j) * 2], cz = P[(s + j) * 2 + 1];
+        const ex = P[(s + i) * 2] - cx, ez = P[(s + i) * 2 + 1] - cz;
+        const den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const qx = cx - ax, qz = cz - az;
+        const t = (qx * ez - qz * ex) / den;
+        if (t <= 0.002 || t >= 0.998) continue;
+        const u = (qx * dz - qz * dx) / den;
+        if (u < -0.002 || u > 1.002) continue;
+        const iy = ay + dy * t;
+        const ix = ax + dx * t, iz = az + dz * t;
+        const wallTop = n >= 3 ? roofSurfaceY(base, top, meta, roof, bi, ix, iz) : top;
+        if (iy <= wallTop && iy >= base - 0.5) return true;
+      }
+      return false;
+    };
+    const seen = new Set();
+    for (let cx = Math.floor(x0 / 32); cx <= Math.floor(x1 / 32); cx++) {
+      for (let cz = Math.floor(z0 / 32); cz <= Math.floor(z1 / 32); cz++) {
+        const l = this.colGrid.get(cx * 65536 + cz); if (!l) continue;
+        for (let i = 0; i < l.length; i += 2) {
+          const id = l[i] + ':' + l[i + 1]; if (seen.has(id)) continue; seen.add(id);
+          const t = this.tiles.get(l[i]); if (!t || !t.col) continue;
+          const c = t.col.col, bi = l[i + 1];
+          if (this.razed && this.razed.get(t.col.P)?.has(c[bi * 4])) continue;
+          if (hitsRing(t.col.P, c[bi * 4], c[bi * 4 + 1], c[bi * 4 + 2], c[bi * 4 + 3], t.col.meta, bi, t.col.roof)) return true;
+        }
+      }
+    }
+    if (this.extraFootprints) {
+      for (let i = 0; i < this.extraFootprints.length; i++) {
+        const f = this.extraFootprints[i], P = f.pts;
+        if (hitsRing(P, 0, 4, f.top, f.base, null, 0, null)) return true;
+      }
+    }
+    return false;
   }
   // (v1.7.13) a body of radius r stood at (x, z) touches no building or wall: inside a footprint, or within r of one
   // of its edges, is a touch (a point test alone let half a person stand in a wall). Hollow passages don't count
@@ -860,6 +967,36 @@ export function pointInRing(P, s, n, x, z) {
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
+}
+// (v1.8.3) Exact roof surface height at world (x, z) for a building with optional colMeta (9/bldg) & colRoof (7/bldg).
+// Follows real gable, hip, pyramidal, and skillion roof slopes instead of treating pitched houses as flat ridge-high boxes.
+export function roofSurfaceY(base, top, meta, roof, bi, x, z) {
+  const wallH = meta && bi != null && bi >= 0 && bi * 9 + 8 < meta.length ? meta[bi * 9 + 8] : 0;
+  const eave = wallH > 0.2 ? base + wallH : top;
+  if (!roof || bi == null || bi < 0 || bi * 7 + 6 >= roof.length) return eave > 0 ? Math.min(top, eave) : top;
+  const o = bi * 7, type = roof[o];
+  if (!type) return top;
+  const cx = roof[o + 1], cz = roof[o + 2], ang = roof[o + 3], L = roof[o + 4], W = roof[o + 5], rh = roof[o + 6];
+  if (L <= 0.1 || W <= 0.1 || rh <= 0.05) return eave;
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  const dx = x - cx, dz = z - cz;
+  // Local roof coordinates matching tileWorker.js addRoof: u along ridge (L), v across slope (W)
+  const u = dx * c + dz * sn;
+  const v = -dx * sn + dz * c;
+  const l = L * 0.5, w = W * 0.5;
+  if (type === 4) { // skillion / mono-pitch
+    const k = Math.max(0, Math.min(1, (v + w) / (2 * w)));
+    return eave + rh * k;
+  }
+  if (type === 1) { // gabled
+    const kv = Math.max(0, Math.min(1, 1 - Math.abs(v) / w));
+    return eave + rh * kv;
+  }
+  // hipped (2) / pyramidal (3)
+  const ridge = type === 3 ? 0 : Math.max(0, l - w);
+  const kv = 1 - Math.abs(v) / w;
+  const ku = l - ridge > 0.05 ? 1 - Math.max(0, Math.abs(u) - ridge) / (l - ridge) : 1;
+  return eave + rh * Math.max(0, Math.min(1, Math.min(kv, ku)));
 }
 function hash(x) { const s = Math.sin(x) * 43758.5453; return s - Math.floor(s); }
 function geoFrom(o, name, size) {

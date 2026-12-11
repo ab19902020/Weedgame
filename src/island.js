@@ -126,8 +126,9 @@ export const COASTAL_YARDS = [
     ax: [0.4577, -0.8891], ay: [-0.8891, -0.4577], padR: 90, padY: SEA_Y + 3.4, berth: 40, seed: 9555, layout: 4,
   },
 ];
-// every site that levels the ground: the resorts' pads and the harbours' quays
-export const PAD_SITES = [...COASTAL_SITES, ...COASTAL_YARDS];
+// every site that levels the ground: the resorts' pads, the harbours' quays, and the 6 buyable coastal villas
+import { COASTAL_HOME_PADS } from './buyableHomeSites.js';
+export const PAD_SITES = [...COASTAL_SITES, ...COASTAL_YARDS, ...COASTAL_HOME_PADS];
 
 // Named sandy beaches & coastal coves around the 360° island for the Road Atlas, Minimap & Sat-Nav.
 export const COASTAL_BEACHES = [

@@ -375,7 +375,9 @@ export class Prison {
   }
   // ---------------------------------------------------------------- remand (wanted.js, nicked with three stars or more)
   remand(level) {
-    const G = this.G, gate = this.site('prisongate'), wing = this.site('prisonwing'); if (!gate || !wing) return false;
+    const G = this.G;
+    if (G.royale?.active || G.racing?.race || G.droneRace?.race) return false;
+    const gate = this.site('prisongate'), wing = this.site('prisonwing'); if (!gate || !wing) return false;
     const B = G.brothers, me = B.me, v = B.vehicleOf(me);
     if (v) { v.player = false; v.parked = true; v.sp = 0; v.v = 0; v.camInside = false; if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; } me.vehicle = null; }
     if (me.inside != null) { me.inside = null; G.interiors?.showVeg?.(); }
@@ -412,6 +414,7 @@ export class Prison {
     this.register();
     const [u, v] = toLocal(me.x, me.z), d = Math.hypot(u, v);
     if (!this.built && d < 700) this.build();
+    if (this.custody && this.custody.placed && me.inside !== this.custody.site?.id) this.custody = null;
     const C = this.custody;
     if (C) { C.t += dt; if (!C.placed && !G._needGround) this.placeInCustody(); }
     this.updateVisit(dt);

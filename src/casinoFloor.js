@@ -8,6 +8,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import * as SFX from './casinoAudio.js';
 import {CasinoSession,GAMES,RED,label,STAKE,STAKES,total} from './casinoGames.js';
+import { vegasUI } from './casinoVegasUI.js';
 
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas'), panel=$('panel'), games=$('games');
 const session=new CasinoSession(), held=new Set(),camera=new THREE.PerspectiveCamera(62,1,.08,140);
@@ -78,7 +79,7 @@ function hand(title,list,{hide=[],totalText=null,hold=false}={}){
 const bjTotal=cs=>total(cs),bacVal=c=>{const r=c%13+2;return r===14?1:Math.min(r,10)%10;},bacTotal=cs=>cs.reduce((s,c)=>s+bacVal(c),0)%10;
 function act(a){SFX.click();const before=view?.player?.length||0;view=session.action(a);if((view?.player?.length||0)>before)SFX.card();if(view?.done){purse(session.credits);outcome(view);}draw();}
 // (v1.6.1) how a round ended: a sound, and on the slots a shower of coins and a banner for a big one
-function outcome(r){if(!r)return;const m=r.payout/(r.stake||1);if(r.payout>r.stake){SFX.win(m);if(SLOTS.includes(playing)||playing==='draw')setTimeout(()=>coins(m),60);}else if(r.payout>0)SFX.push();else SFX.lose();}
+function outcome(r){if(!r)return;vegasUI.recordOutcome(r.stake,r.payout);const m=r.payout/(r.stake||1);if(r.payout>r.stake){SFX.win(m);if(SLOTS.includes(playing)||playing==='draw')setTimeout(()=>coins(m),60);}else if(r.payout>0)SFX.push();else SFX.lose();}
 function coins(m){const box=document.createElement('div');box.className='coins';const n=m>=20?70:m>=5?40:18;
   for(let i=0;i<n;i++){const c=document.createElement('i');c.style.left=(Math.random()*100)+'%';c.style.animationDelay=(Math.random()*(m>=5?1.4:.8))+'s';c.style.setProperty('--dx',(Math.random()*80-40)+'px');c.style.setProperty('--r',(Math.random()*720-360)+'deg');box.append(c);}
   if(m>=5){const b=document.createElement('b');b.className='bigwin'+(m>=20?' mega':'');b.textContent=m>=20?'MEGA WIN':'BIG WIN';box.append(b);}
@@ -122,7 +123,8 @@ function draw(){
   const top=node('div',null,'top'),pb=node('div',null,'purse',top);node('span',null,'chip-icon',pb);
   node('b',fmt(reveal?session.credits:shown),null,pb);node('small','chips',null,pb);
   button(session.round?'Forfeit & stand up':'Stand up',closeTable,top);
-  const title=node('div',null,'title');node('h1',GAMES[playing],null,title);node('p',rules[playing],null,title);
+  vegasUI.renderHeader(games, GAMES[playing], TAG[playing] || rules[playing], reveal ? session.credits : shown);
+  const title=node('div',null,'title');node('p',rules[playing],null,title);
   const done=view?.done&&reveal;
   const felt=node('div',null,'felt '+(SLOTS.includes(playing)?'slot':playing));
   if(playing==='roulette'){
@@ -165,8 +167,7 @@ function draw(){
     node('span',msg,null,r);node('b',view.payout>view.stake?'+'+fmt(view.payout-view.stake):view.payout>0?'Stake back':'−'+fmt(view.stake),null,r);
   }
   if(!session.round&&reveal){
-    const st=node('div',null,'stakes');node('small','Stake',null,st);
-    for(const v of STAKES){const c=button(String(v),()=>{stake=v;SFX.chip(2);draw();},st,'chip');c.dataset.v=v;c.setAttribute('aria-pressed',String(stake===v));c.disabled=v>session.credits;c.setAttribute('aria-label',v+' chips');}
+    vegasUI.renderChipRack(games, stake, session.credits, false, v => { stake = v; SFX.chip(2); draw(); });
   }
   const line=node('div',null,'buttons');
   if(!reveal){button(playing==='roulette'?'No more bets…':'Spinning…',null,line).disabled=true;}

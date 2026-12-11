@@ -65,6 +65,7 @@ export function staticBlips(G) {
   if (G.interiors?.ready) for (const s of G.interiors.sites) {
     if (s.kiosk) continue;   // (a petrol station's shop: the station stands for it)
     if (s.auto) continue;   // (v1.7.19: the ordinary houses and shops opened on the way, autoSites.js: not each on the map)
+    if (s.buyableHome) continue;   // (v1.8.1: shown via G.buyableHomes.blips() with price, garage & fast travel)
     const cat = siteCat(s), big = cat === 'safe' || s.kind === 'mall' || s.kind === 'hotel' || s.kind === 'restaurant';
     add({ id: 'site' + s.id, cat, icon: s.brothersHome && s.kind !== 'trap' ? 'nice' : s.kind, x: s.dx, z: s.dz, name: s.title || s.name || KIND_NAME[s.kind] || 'Building',
       sub: where(KIND_NAME[s.kind], s.street, s.district), big });
@@ -112,6 +113,7 @@ export function staticBlips(G) {
   for (const b of COASTAL_BEACHES) add({ id: 'beach' + b.name, cat: 'beaches', icon: 'beach', x: b.x, z: b.z, name: b.name, sub: 'Sandy beach', big: true });
   // (v1.6.6) the grow houses the drone's thermal camera has found, and the buyers (growHouses.js)
   for (const b of G.grow?.blips?.() || []) add(b);
+  for (const b of G.buyableHomes?.blips?.() || []) add(b);
   for (const f of FARMS) add({ id: 'farm' + f[0], cat: 'farms', icon: 'farm', x: f[1], z: f[2], name: f[0] + ' Farm', sub: 'Farm · a backhoe in the yard' });
   return out;
 }

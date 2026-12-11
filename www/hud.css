@@ -1542,7 +1542,10 @@ body.padMode #nosBtn span::after { content: ' ○'; }
 @keyframes rhPulse { to { box-shadow: 0 0 22px #ffd04a88; } }
 #royaleHud [hidden] { display: none !important; }
 #royaleHud.over .rhTop, #royaleHud.over .rhStatic, #royaleHud.over .rhHeal { display: none; }
-#royaleHud .rhEnd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,6,12,.55); pointer-events: auto; }
+#royaleHud .rhEnd, #royaleHud .rhPreload { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,6,12,.68); pointer-events: auto; backdrop-filter: blur(4px); }
+#royaleHud .rhPreCount { display: block; font: 900 62px/1 var(--fd, system-ui); color: #ffd04a; margin: 6px 0 12px; }
+#royaleHud .rhPreTrack { width: 240px; height: 8px; margin: 0 auto 8px; border-radius: 999px; background: rgba(255,255,255,.15); overflow: hidden; }
+#royaleHud .rhPreBar { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #7a5cff, #ffd04a); border-radius: 999px; transition: width .12s linear; }
 #royaleHud .rhCard { background: linear-gradient(160deg, #1b1540, #0b0b18); border: 1px solid #7a5cff66; border-radius: 18px; padding: 22px 28px; text-align: center; min-width: 280px; box-shadow: 0 20px 60px #000a; }
 #royaleHud .rhCard small { opacity: .7; font: 600 11px/1 var(--f, system-ui); letter-spacing: .1em; text-transform: uppercase; }
 #royaleHud .rhCard h2 { margin: 10px 0 6px; font: 800 28px/1.1 var(--fd, system-ui); }
@@ -1552,3 +1555,33 @@ body.padMode #nosBtn span::after { content: ' ○'; }
 #royaleHud .rhBtns { display: flex; gap: 8px; justify-content: center; }
 #royaleHud .rhBtns button { padding: 10px 16px; border-radius: 10px; border: 1px solid #ffffff33; background: #ffffff14; color: #fff; font: 700 13px/1 var(--f, system-ui); }
 #royaleHud .rhBtns button:first-child { background: #7a5cff; border-color: #a58bff; }
+
+/* (v1.7.25 - v1.8.0) Mission bail modal, landscape phone scroll fix, zero-obstruction Sonning Care HUD, House Builder HUD */
+.mbOverlay { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; background: rgba(6, 10, 18, .66); backdrop-filter: blur(8px); pointer-events: auto; }
+.mbCard { width: min(340px, 88vw); background: linear-gradient(160deg, #161d2e, #0c101b); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 18px 20px; color: #f2f5fa; box-shadow: 0 20px 55px rgba(0,0,0,.65); text-align: center; }
+.mbTitle { font: 800 18px/1.2 var(--fd, system-ui); margin-bottom: 8px; }
+.mbBody { font: 500 13px/1.45 var(--f, system-ui); opacity: .82; margin-bottom: 16px; }
+.mbActions { display: flex; gap: 10px; justify-content: center; }
+.mbBtn { flex: 1; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); font: 700 13px/1 var(--f, system-ui); cursor: pointer; }
+.mbStay { background: rgba(255,255,255,.1); color: #fff; }
+.mbQuit { background: #d94343; border-color: #ff7a7a; color: #fff; }
+
+/* (v1.7.26) Phone landscape scroll/layout fix */
+@media (max-height: 520px) and (orientation: landscape) {
+  #phone { max-height: calc(100dvh - 16px) !important; top: 8px !important; bottom: 8px !important; }
+  #phone .phFrame { max-height: calc(100dvh - 16px) !important; display: flex; flex-direction: column; }
+  #phone .phScreen { flex: 1 1 auto; min-height: 0; overflow-y: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+}
+
+/* (v1.7.30) Zero-obstruction Sonning Care HUD (Car Wash & Lawn Mower) */
+#sonningCareHud { position: fixed; inset: 0; pointer-events: none; z-index: 38; color: #f6f8fb; font-family: var(--f, system-ui); }
+#sonningCareHud .scBar { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px; background: rgba(10, 16, 26, .74); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(8px); pointer-events: auto; max-width: 92vw; }
+#sonningCareHud .scBar b { font: 800 12px/1 var(--fd, system-ui); letter-spacing: .04em; text-transform: uppercase; color: #7ef2a6; white-space: nowrap; }
+#sonningCareHud .scMeter { width: 96px; height: 7px; border-radius: 99px; background: rgba(255,255,255,.16); overflow: hidden; flex-shrink: 0; }
+#sonningCareHud .scMeter i { display: block; height: 100%; background: linear-gradient(90deg, #49d17c, #7cf5b5); transition: width .15s linear; }
+#sonningCareHud .scPct { font: 700 12px/1 var(--f, system-ui); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+#sonningCareHud .scStage { font: 700 11px/1 var(--f, system-ui); padding: 4px 8px; border-radius: 999px; background: rgba(73, 209, 124, .18); color: #a7f8c7; white-space: nowrap; }
+#sonningCareHud .scActions { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 6px; pointer-events: auto; }
+#sonningCareHud .scBtn { padding: 7px 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: rgba(12, 18, 30, .78); color: #fff; font: 700 11px/1 var(--f, system-ui); cursor: pointer; }
+#sonningCareHud .scBtn.on { background: #269156; border-color: #7ef2a6; }
+#sonningCareHud .scBtn.exit { background: rgba(180, 44, 44, .78); border-color: rgba(255, 130, 130, .45); }

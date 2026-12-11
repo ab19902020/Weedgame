@@ -155,7 +155,11 @@ export class DroneRaces {
       <div class="drIntro" hidden><small>DRONE RACE</small><h2></h2><p></p></div><div class="drCount" hidden><b></b></div>
       <div class="drPop" hidden></div><div class="drResults" hidden></div>`;
     document.body.append(el);
-    el.querySelector('.drQuit').onclick = () => this.end('quit');
+    el.querySelector('.drQuit').onclick = () => {
+      import('./missionBail.js').then(({ confirmMissionBail }) => {
+        confirmMissionBail(this.G, { title: 'Leave drone race?', body: 'Your current run will be cancelled.' }, () => this.end('quit'));
+      }).catch(() => this.end('quit'));
+    };
     el.querySelector('.drReset').onclick = () => this.resetToGate();
     this._l = new THREE.Vector3(); this._v = new THREE.Vector3(); this._p = new THREE.Vector3(); this._t = new THREE.Vector3(); this._a = new THREE.Vector3();
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color();

@@ -185,3 +185,25 @@ body.pad #pad{display:none}
   text-shadow:0 0 18px #ffb52e,0 4px 0 #8a5a14,0 8px 18px #000;animation:bigwin 2.6s ease-out both;white-space:nowrap}
 .bigwin.mega{color:#fff1c9;text-shadow:0 0 24px #ff5ad1,0 0 40px #ffb52e,0 4px 0 #8a1458,0 8px 18px #000}
 @keyframes bigwin{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}15%{transform:translate(-50%,-50%) scale(1.15);opacity:1}25%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
+
+/* (v1.7.26) Vegas Casino UI overhaul + landscape phone scroll fix */
+.vegasHeader{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:10px;border-radius:12px;background:linear-gradient(135deg,rgba(45,18,32,.92),rgba(18,12,24,.94));border:1px solid rgba(245,196,81,.45);box-shadow:0 0 20px rgba(245,196,81,.15)}
+.vegasBrand{display:flex;flex-direction:column;gap:2px}
+.vegasBadge{font:800 10px/1 system-ui;letter-spacing:.14em;color:#f5c451;text-transform:uppercase}
+.vegasBrand strong{font:800 18px/1.1 var(--serif,Georgia),serif;color:#fff7e0}
+.vegasBrand small{font:500 11px/1.2 system-ui;color:#d6c6a8}
+.vegasStats{display:flex;flex-wrap:wrap;gap:8px}
+.vegasStat{display:flex;flex-direction:column;align-items:flex-end;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.vegasStat i{font:700 9px/1 system-ui;font-style:normal;letter-spacing:.1em;opacity:.7}
+.vegasStat b{font:800 13px/1.2 system-ui;color:#fff4d6;font-variant-numeric:tabular-nums}
+.vegasStat.hot{border-color:#ff9f43;background:rgba(255,140,40,.18)}
+.vegasStat.pos b{color:#7ef2a6}
+.vegasStat.neg b{color:#ff8080}
+.vegasChipRack{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+.vegasChip{width:46px;height:46px;border-radius:50%;border:3px dashed var(--chip-ring,#fff);background:var(--chip-bg,#222);color:#fff;font:800 11px/1 system-ui;box-shadow:0 4px 12px rgba(0,0,0,.45);cursor:pointer;transition:transform .12s ease}
+.vegasChip.active{transform:scale(1.12);box-shadow:0 0 0 3px #f5c451,0 6px 16px rgba(0,0,0,.55)}
+.vegasChip:disabled{opacity:.38;cursor:not-allowed}
+@media (max-height:520px) and (orientation:landscape){
+  #panel{max-height:calc(100dvh - 12px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #games{padding-bottom:14px}
+}

@@ -311,7 +311,16 @@ export function dressCoastTile(d,roads){
   const k=iz*65+ix;T.position[i+1]=H[k];const a=Math.max(0,ix-1),b=Math.min(64,ix+1),c=Math.max(0,iz-1),e=Math.min(64,iz+1),dx=(H[iz*65+b]-H[iz*65+a])/((b-a)*4),dz=(H[e*65+ix]-H[c*65+ix])/((e-c)*4),l=Math.hypot(dx,1,dz);T.normal.set([-dx/l,1/l,-dz/l],i);
  }
  for(let j=0;j<128;j++)for(let i=0;i<128;i++){const q=roads.nearest(ox+i*2+1,oz+j*2+1,9);const u=roads.turnAt(ox+i*2+1,oz+j*2+1);if(u&&u.d<u.t.r)d.lc[j*128+i]=1;else if(q&&q.d<q.s.width/2+q.s.side)d.lc[j*128+i]=q.s.walk?10:q.d<q.s.width/2?1:2;}
- if(d.trees){const out=[];for(let i=0;i<d.trees.length;i+=4)if(!roads.clear(ox+d.trees[i],oz+d.trees[i+2],3))out.push(...d.trees.subarray(i,i+4));d.trees=new Float32Array(out);}
+ if(d.trees){
+  const hGraded=(x,z)=>{const gx=Math.max(0,Math.min(63.999,x/4)),gz=Math.max(0,Math.min(63.999,z/4)),i=Math.floor(gx),j=Math.floor(gz),u=gx-i,v=gz-j,a=H[j*65+i],b=H[j*65+i+1],c=H[(j+1)*65+i],e=H[(j+1)*65+i+1];return u>=v?a+u*(b-a)+v*(e-b):a+v*(c-a)+u*(e-c);};
+  const out=[];
+  for(let i=0;i<d.trees.length;i+=4){
+   const tx=d.trees[i],tz=d.trees[i+2];
+   if(roads.clear(ox+tx,oz+tz,3.8))continue;
+   out.push(tx,hGraded(tx,tz),tz,d.trees[i+3]);
+  }
+  d.trees=new Float32Array(out);
+ }
  const ground=mesh(),mark=mesh();
  for(const s of roads.tiles.get(d.key)||[]){
   const pt=(p,n,w,lift)=>[p[0]+n[0]*w-ox,p[1]+lift,p[2]+n[1]*w-oz],strip=(o,w1,w2,lift,type)=>quad(o,pt(s.a,s.na,w1,lift),pt(s.b,s.nb,w1,lift),pt(s.b,s.nb,w2,lift),pt(s.a,s.na,w2,lift),type);

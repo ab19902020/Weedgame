@@ -15,7 +15,7 @@ import { dressDirt } from './mxDirt.js';
 
 const CELL = 8, NEAR = 650, FAR = 1000;
 // grip on each dirt (a scrambler's knobblies; anything else slithers about), rolling resistance
-const SURF = { loam: [0.82, 0.035], clay: [0.86, 0.03], shale: [0.66, 0.045] };
+const SURF = { loam: [0.94, 0.018], clay: [0.98, 0.015], shale: [0.80, 0.022] };
 const WALL_T = 0.3;
 
 class MotoVenue {

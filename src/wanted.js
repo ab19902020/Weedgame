@@ -246,8 +246,10 @@ export class Wanted {
   // ---------------------------------------------------------------- seeing
   // a clear line between two points (the town's buildings in the way)
   los(ax, ay, az, bx, by, bz) {
-    const G = this.G, dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
-    for (let t = 2; t < L - 1.5; t += 2.5) {
+    const G = this.G;
+    if (G.tiles?.rayBlocked) return !G.tiles.rayBlocked(ax, ay, az, bx, by, bz);
+    const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
+    for (let t = 0.5; t < L - 0.5; t += 0.8) {
       const x = ax + dx / L * t, y = ay + dy / L * t, z = az + dz / L * t;
       if (G.tiles.insideBuilding(x, z, y)) return false;
     }

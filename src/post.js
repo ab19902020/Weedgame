@@ -65,20 +65,18 @@ export function createPost(G) {
     ssrPass = ssr(colour, depth, normal, { metalnessNode: mr.r, roughnessNode: mr.g, reflectNonMetals: true, camera });
     ssrPass.resolutionScale = (B.ssr.scale ?? 0.5) * s;
     ssrPass.quality.value = B.ssr.quality ?? 0.45;
-    ssrPass.maxDistance.value = 60;
-    ssrPass.thickness.value = 0.35;
-    ssrPass.intensity.value = 0.9;
-    ssrPass.screenEdgeFade.value = 0.25;
+    ssrPass.maxDistance.value = 50;
+    ssrPass.thickness.value = 0.22;
+    ssrPass.intensity.value = 0.85;
+    ssrPass.screenEdgeFade.value = 0.28;
     if (G.Q.get('ssrdbg')) { const pipe = new THREE.RenderPipeline(renderer); pipe.outputNode = G.Q.get('ssrdbg') === 'mr' ? vec4(mr.rg, 0, 1) : vec4(ssrPass.rgb.add(vec3(0, 0, ssrPass.a.mul(0.3))), 1); return { pipe, render() { pipe.render(); } }; }
-    // energy weighting the node leaves to us: only smooth surfaces reflect (puddles and glass most,
-    // wet tarmac and paint less, rough walls not at all), metals more strongly than dielectrics
+    // (v1.7.27) SSR reflection fix: reject dark/under-car rays and dry matte garage floors so neither
+    // underbodies nor indoor slabs smear with false reflections, while wet tarmac and puddles gleam cleanly.
     const rough = mr.g, metal = mr.r;
-    // rays that miss come back black (the node's env fallback needs an equirect map, not our live PMREM):
-    // drop them so the material's own sky/IBL reflection shows instead
     const hitLum = max(max(ssrPass.r, ssrPass.g), ssrPass.b);
-    // only truly glossy upward-facing surfaces (standing puddles & wet tarmac), restrained so bonnets never smear with screen-space ghosting
     const up = dot(normal.xyz, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz);
-    const w = smoothstep(0.24, 0.03, rough).mul(mix(float(0.22), float(0.42), metal)).mul(ssrPass.a).mul(smoothstep(0.008, 0.06, hitLum)).mul(smoothstep(0.65, 0.9, up)).clamp(0, 0.45);
+    const wetBoost = mix(float(0.35), float(1.0), U.wet);
+    const w = smoothstep(0.18, 0.02, rough).mul(mix(float(0.18), float(0.38), metal)).mul(ssrPass.a).mul(smoothstep(0.03, 0.12, hitLum)).mul(smoothstep(0.72, 0.92, up)).mul(wetBoost).clamp(0, 0.42);
     c = mix(c, ssrPass.rgb, w);
   }
   // (v1.7.5) the scene's light held to a sane ceiling before the bloom: a dozen rocket flashes and fireballs drawn over

@@ -59,6 +59,7 @@ import { Fuel } from './fuel.js';
 import { Garage } from './garage.js';
 import { Casino } from './casino.js';
 import { Estate } from './sonning.js';
+import { BuyableHomes } from './buyableHomes.js';
 import { Dealers } from './dealers.js';
 import { HouseGarages } from './houseGarages.js';
 import { CarOrders } from './carOrders.js';
@@ -280,6 +281,8 @@ G.breakIns = new BreakIns(G);   // (v1.7.8) kicking doors in, the people inside,
 G.heist = new Heist(G);           // (v1.7.8) a bank's alarm and the sixty seconds till the police get there (heist.js)
 G.grow = new GrowHouses(G);       // (v1.6.6) the cannabis grows: found by the drone's thermal camera, cut, bagged, sold (growHouses.js)
 G.coastalResorts = new CoastalResorts(G);   // seaside hotels & restaurants with terraces, infinity pools & interiors (coastalResorts.js)
+G.buyableHomes = new BuyableHomes(G);       // (v1.8.1) 28 pre-built Blender 5.1.2 buyable homes across Berkshire & all 6 coasts
+if (G.save.data?.ownedHomes) G.buyableHomes.deserialize(G.save.data.ownedHomes);
 G.port = new Port(G);   // (v1.5.2) North Bay Container Port: the quay, the ship, cranes and the container maze (port.js)
 G.ports = COASTAL_YARDS.map(s => s === G.port.site ? G.port : new Port(G, s));   // (v1.7.15) and four more round the island, each its own layout
 G.shelteredAt = (x, y, z) => !!G.brothers?.me?.inside || !!G.estate?.sheltered(x, y, z) || G.atmos.sheltered(x, y, z);
@@ -634,6 +637,7 @@ function step(dt, render) {
     G.breakIns.update(dt); G.heist.update(dt);
     G.grow.update(dt); G.grow.hud();
     G.estate.update(dt);
+    G.buyableHomes.update(dt);
     G.houseGarages.update(dt); G.carOrders.update(dt); G.calls.update(dt); G.mick.update(dt); G.trevor.update(dt); G.royale.update(dt);
     G.coastalResorts?.update(G.camera.position, me);
     for (const p of G.ports) p.update(G.camera.position);

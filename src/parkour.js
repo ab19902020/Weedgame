@@ -12,7 +12,7 @@
 // sprinting at it), a fence or a garden wall up to head height he jumps at, catches and goes over; a wall he runs at
 // on the slant he kicks off (a tic-tac: on his own at a sprint, or with the jump, in the air too), and in the air he
 // catches a ledge in reach. Ladders (ladders.js) he climbs up and down. The police on foot do the same (footChase.js).
-import { pointInRing } from './tiles.js';
+import { pointInRing, roofSurfaceY } from './tiles.js';
 
 export const PATHS = {
   climb_wall: { dur: 2, f: [0, 0.012, -0.029, -0.08, -0.074, -0.031, 0.012, 0.043, -0.005, -0.101, -0.166, -0.193, -0.206, -0.16, -0.073, -0.007, 0], y: [0, 0.093, 0.283, 0.47, 0.598, 0.646, 0.606, 0.587, 0.635, 0.725, 0.833, 0.974, 1.106, 1.179, 1.202, 1.183, 1.166] },
@@ -78,11 +78,20 @@ export function obstacleAhead(G, x, z, y, h, reach = 1.2, cone = 0.55) {
     if (d > reach + depth / 2 || dot < cone) return;
     if (!best || d - depth / 2 < best.d - best.depth / 2) best = { d, px, pz, nx: -dx / (d || 1), nz: -dz / (d || 1), top, base, rise: top - y, kind, depth: Math.min(depth, 2), dot };
   };
-  G.tiles.buildingsNear(x, z, reach + 1, (P, s, n, top, base) => {
-    if (top < y + 0.3 || base > y + 1.7) return;    // (under it, or over it: a bridge's parapet overhead)
+  G.tiles.buildingsNear(x, z, reach + 1, (P, s, n, top, base, meta, bi, roof) => {
+    if (top <= -9000 || top < y + 0.3 || base > y + 1.7) return;    // (under it, or over it: a bridge's parapet overhead)
     if (n === 2) { seg(P[s * 2], P[s * 2 + 1], P[s * 2 + 2], P[s * 2 + 3], top, base, 'wall', 0.3); return; }
     if (n < 3 || pointInRing(P, s, n, x, z)) return;
-    for (let i = 0, j = n - 1; i < n; j = i++) seg(P[(s + j) * 2], P[(s + j) * 2 + 1], P[(s + i) * 2], P[(s + i) * 2 + 1], top, base, 'building', 3);
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = P[(s + j) * 2], az = P[(s + j) * 2 + 1], bx = P[(s + i) * 2], bz = P[(s + i) * 2 + 1];
+      const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1;
+      let t = ((x - ax) * vx + (z - az) * vz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + vx * t, pz = az + vz * t;
+      // Follow the real building/roof shape at the grab point (eaves on an eave wall, triangle edge on a gable wall)
+      const edgeTop = roofSurfaceY(base, top, meta, roof, bi, px, pz);
+      if (edgeTop < y + 0.3) continue;
+      seg(ax, az, bx, bz, edgeTop, base, 'building', 3);
+    }
   });
   const c = G.breakables ? (obstacleAhead._c ||= []) : null;
   if (c) {
@@ -111,10 +120,14 @@ export class Parkour {
   stop() { this.s = null; const a = this.a; if (a && !a.act?.owner) a.act = null; }   // (a teleport resets this before his model's in, at the start)
   reset() { this.stop(); this.air = false; this.vy = 0; this.crouch = false; this.kicked = false; }
   // ------------------------------------------------------------------ what's around him
-  // the highest roof under (x, z) at or below his feet (a step up allowed); null over open ground
+  // (v1.8.3) exact roof surface under (x, z) at or near his feet — follows pitched gable/hip slopes smoothly!
   roofAt(x, z, y) {
     let best = null;
-    this.G.tiles.buildingsNear(x, z, 0.5, (P, s, n, top) => { if (n > 2 && top <= y + 0.45 && (best == null || top > best) && pointInRing(P, s, n, x, z)) best = top; });
+    this.G.tiles.buildingsNear(x, z, 0.5, (P, s, n, top, base, meta, bi, roof) => {
+      if (n <= 2 || top <= -9000 || !pointInRing(P, s, n, x, z)) return;
+      const sy = roofSurfaceY(base, top, meta, roof, bi, x, z);
+      if (sy <= y + 0.85 && (best == null || sy > best)) best = sy;
+    });
     return best;
   }
   // what he stands on: the ground (roads, decks...) or a roof, whichever's higher under him
@@ -125,14 +138,16 @@ export class Parkour {
   // a wall ahead: the nearest building edge in reach, more or less the way he's facing, that rises above him
   wallAhead(x, z, y, h, reach = 0.95) {
     const fx = Math.cos(h), fz = Math.sin(h); let best = null;
-    this.G.tiles.buildingsNear(x, z, reach + 1, (P, s, n, top) => {
-      if (n < 3 || top < y + 0.6) return;
+    this.G.tiles.buildingsNear(x, z, reach + 1, (P, s, n, top, base, meta, bi, roof) => {
+      if (n < 3 || top <= -9000 || top < y + 0.6) return;
       for (let i = 0, j = n - 1; i < n; j = i++) {
         const ax = P[(s + j) * 2], az = P[(s + j) * 2 + 1], cx = P[(s + i) * 2], cz = P[(s + i) * 2 + 1];
         const vx = cx - ax, vz = cz - az, L2 = vx * vx + vz * vz || 1; let t = ((x - ax) * vx + (z - az) * vz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const px = ax + vx * t, pz = az + vz * t, dx = px - x, dz = pz - z, d = Math.hypot(dx, dz);
         if (d > reach || (d > 0.05 && (dx * fx + dz * fz) / d < 0.55)) continue;
-        if (!best || d < best.d) best = { d, px, pz, nx: -dx / (d || 1), nz: -dz / (d || 1), top };
+        const edgeTop = roofSurfaceY(base, top, meta, roof, bi, px, pz);
+        if (edgeTop < y + 0.6) continue;
+        if (!best || d < best.d) best = { d, px, pz, nx: -dx / (d || 1), nz: -dz / (d || 1), top: edgeTop };
       }
     });
     return best;
@@ -351,11 +366,13 @@ export class Parkour {
       if (back) { this.letGo(); return [me.x, me.z]; }
       const up = CLIMB_UP * 1.4;
       me.y += up * dt; me.heading = s.h; B.vel.x = B.vel.z = 0;
-      // hands over the top: up and on to it
+      // hands over the top: up and on to the real roof surface
       if (me.y + 1.75 >= s.w.top) {
-        // (over a wall or a fence, on beyond it: he drops down the far side)
-        const over = s.w.kind && s.w.kind !== 'building' ? s.w.depth / 2 + 0.5 : 0.55;
-        this.s = { kind: 'mantle', t: 0, dur: s.w.kind && s.w.kind !== 'building' ? 0.55 : 0.75, y0: me.y, y1: s.w.top, x0: s.x, z0: s.z, x1: s.w.px - s.w.nx * over, z1: s.w.pz - s.w.nz * over, h: s.h };
+        const isBldg = !s.w.kind || s.w.kind === 'building';
+        const over = isBldg ? 0.65 : s.w.depth / 2 + 0.5;
+        const x1 = s.w.px - s.w.nx * over, z1 = s.w.pz - s.w.nz * over;
+        const landY = isBldg ? (this.roofAt(x1, z1, s.w.top + 1.5) ?? s.w.top) : s.w.top;
+        this.s = { kind: 'mantle', t: 0, dur: isBldg ? 0.72 : 0.55, y0: me.y, y1: landY, x0: s.x, z0: s.z, x1, z1, h: s.h };
         this.play('run_upstairs', 1.6, 0.25);
       }
       return [s.x, s.z];

@@ -59,7 +59,7 @@ export const MODELS = {
   bus: { L: 10.6, W: 2.55, H: 4.3, wb: 5.6, wr: 0.5, prof: 'decker', max: 30, mass: 12000 },
   busS: { L: 11.2, W: 2.5, H: 3.05, wb: 5.9, wr: 0.5, prof: 'single', max: 20, mass: 10000 },
   // town two-wheelers: drawn as a frame plus a rider, two wheels on the centreline
-  dirtbike: { L:2.15,W:.82,H:1.22,wb:1.47,wr:.335,prof:'enduro',max:28,mass:200,wheels:2,tyre:.105 },
+  dirtbike: { L:2.15,W:.82,H:1.22,wb:1.47,wr:.335,prof:'enduro',max:44,mass:200,wheels:2,tyre:.105 },
   motorcycle: { L:2.18,W:.84,H:1.1,wb:1.53,wr:.315,prof:'roadbike',max:40,mass:295,wheels:2,tyre:.145 },
   moped: { L: 1.85, W: 0.72, H: 1.15, wb: 1.25, wr: 0.28, prof: 'moped', max: 70, mass: 180, wheels: 2, tyre: 0.07 },
   escooter: { L: 1.15, W: 0.55, H: 1.2, wb: 0.85, wr: 0.15, prof: 'scooter', max: 50, mass: 30, wheels: 2, tyre: 0.045 },

@@ -334,7 +334,8 @@ export class Combat {
     const dx = p.x - o.x, dy = p.y + 1.2 - o.y, dz = p.z - o.z, L = Math.hypot(dx, dy, dz);
     // (v1.7.23) someone indoors seen through a window: clear if a round would reach them through the glass
     if (p.indoor || G.interiors?.people?.includes?.(p)) { const h = this.trace(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(dx / L, dy / L, dz / L), L + 1, G.brothers.active); return h?.kind === 'ped' && h.ped === p; }   // (o copied: it may be one of the scratch vectors trace uses)
-    for (let t = 1.2; t < L - 0.6; t += 1.5) {
+    if (G.tiles?.rayBlocked) return !G.tiles.rayBlocked(o.x, o.y, o.z, p.x, p.y + 1.2, p.z);
+    for (let t = 0.5; t < L - 0.5; t += 0.8) {
       const x = o.x + dx / L * t, y = o.y + dy / L * t, z = o.z + dz / L * t;
       if (G.tiles.insideBuilding(x, z, y)) return false;
       const g = G.tiles.ground(x, z, y + 1); if (g != null && y < g - 0.2) return false;

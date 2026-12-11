@@ -55,6 +55,7 @@ export class Save {
       // simulated traffic near the player (ids, routes, edge and position), restored on load
       fleet: G.traffic.snapshotFleet ? G.traffic.snapshotFleet(B.b.map(b => ({ x: b.x, z: b.z }))) : null,
       world: G.world.s,
+      ownedHomes: G.buyableHomes?.serialize?.() || undefined,
     };
   }
   // (v1.3.3) a new game from the title screen: the save gone, and nothing written back over it before the reload

@@ -391,7 +391,8 @@ export class Trevor {
     }
     // run down by a car
     const me = this.me, v = me.vehicle && G.traffic.byId.get(me.vehicle);
-    if (v && Math.abs(v.sp || 0) > 5 && Math.hypot(v.x - g.x, v.z - g.z) < (v.def?.W || 2) * 0.7 + 0.5) this.kill(g, true, false);
+    const vSp = v ? Math.max(Math.abs(v.sp || 0), Math.hypot(v.ph?.vx || 0, v.ph?.vz || 0)) : 0;
+    if (v && vSp > 3.5 && Math.hypot(v.x - g.x, v.z - g.z) < (v.def?.L || 4.4) * 0.5 + 0.65) this.kill(g, true, false);
   }
   // a guard fires at you
   fire(g, P) {

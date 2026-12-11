@@ -102,7 +102,7 @@ export const HANDLING = {
   // on one gear: 7.6 s and 8 s, slower than the petrol saloon)
   evsaloon:{ kw:235,vmax:56,drive:'R',mu:1.06,fw:.48,cg:.45,gears:1,redline:14000,assist:1.1,launch:5.6 },
   evsuv:{ kw:205,vmax:49,drive:'A',mu:1,fw:.51,cg:.57,gears:1,redline:13000,assist:1.15,launch:5.0 },
-  dirtbike: { kw:29,vmax:35,drive:'R',mu:1.1,fw:.47,cg:.61,gears:6,redline:9400,assist:1.15 },
+  dirtbike: { kw:48,vmax:46,drive:'R',mu:1.22,fw:.47,cg:.61,gears:6,redline:9800,assist:1.18,launch:7.5 },
   motorcycle: { kw:49,vmax:51,drive:'R',mu:1.15,fw:.47,cg:.51,gears:5,redline:6800,assist:1.1 },
   moped: { kw: 7, vmax: 20, drive: 'R', mu: 1.05, fw: 0.46, cg: 0.55, gears: 4, redline: 8500, assist: 1.35 },
   escooter: { kw: 0.8, vmax: 7, drive: 'R', mu: 0.9, fw: 0.48, cg: 0.7, gears: 1, redline: 4200, assist: 1.5 },
@@ -343,8 +343,8 @@ export class CarDynamics {
     }
     ph.crr = soft ? 0.07 : base < 0.8 ? 0.035 : 0.013;
     if(v.model==='dirtbike' && (soft || lc===10)){
-      ph.surf*=1.20;
-      ph.crr*=.75;
+      ph.surf*=1.32;
+      ph.crr*=.42;
     }
     ph.soft = soft;
     // driving into a lake or river: water drags at the car and floods the engine once it's over the sills
@@ -400,8 +400,9 @@ export class CarDynamics {
     const fx = Math.cos(v.heading), fz = Math.sin(v.heading), rx = -fz, rz = fx;
     let u = ph.vx * fx + ph.vz * fz, vl = ph.vx * rx + ph.vz * rz;
     const speed = Math.hypot(u, vl);
-    // (in a race the dents are only for show: a crash costs you time, not a car that pulls and loses power)
-    const dmg = v.racer && this.G.racing?.race ? NO_DMG : v.dmg;
+    // (v1.7.27) visual-only car damage: collisions deform panels and trigger smoke/dents,
+    // without crippling engine power, top speed, or steering alignment.
+    const dmg = NO_DMG;
     // ---- controls
     let thr = 0, brk = 0, hb = false, steerT = 0, pedal = 0;
     // assists: 1 Easy .. 0 Realistic. Easy gives every car near-full help (the sports cars too); Realistic leaves the
@@ -413,7 +414,11 @@ export class CarDynamics {
     // (v0.65) your car in a race: a little more grip and a car that turns in as far as you point it (RACE_FEEL)
     // (v0.69) AI rivals get a balanced RIVAL_FEEL so races stay close and competitive
     const RF = ctl && this.G.racing?.race ? (v.player ? RACE_FEEL : v.racer ? RIVAL_FEEL : null) : null;
-    const muS = P.mu * aeroGrip(P, Math.abs(u)) * ph.surf * (ctl ? GRIP_BONUS : 1) * (RF ? RF.grip : 1);
+    // (v1.7.24) corner-entry trail-braking & higher apex speed: light-to-medium braking while steering
+    // loads the front tyres for crisp turn-in and higher corner apex speed.
+    const trailBrake = ctl && ctl.brake > 0.05 && Math.abs(ctl.steer || 0) > 0.08 && u > 5
+      ? Math.min(1, ctl.brake) * Math.min(1, Math.abs(ctl.steer)) : 0;
+    const muS = P.mu * aeroGrip(P, Math.abs(u)) * ph.surf * (ctl ? GRIP_BONUS * (1 + trailBrake * 0.1) : 1) * (RF ? RF.grip : 1);
     if (ctl) {
       if (ctl.throttle > 0.05) { if (u < -0.8) brk = ctl.throttle; else { thr = ctl.throttle; if (ph.gear < 1) ph.gear = 1; } }
       else if (ctl.throttle < -0.05) { if (u > 0.8) brk = -ctl.throttle; else { thr = -ctl.throttle; ph.gear = -1; } }
@@ -427,7 +432,7 @@ export class CarDynamics {
       // steering assist: no more lock than the front tyres can use at this speed (the angle for the tightest turn
       // the grip allows, plus their working slip), so a full-lock swipe at speed turns as hard as the car can
       // instead of scrubbing the front or snapping the tail (steerLock, shared with the racing drivers)
-      const maxSteer = steerLock(P, u, ph.surf, A);
+      const maxSteer = steerLock(P, u, ph.surf, A) * (1 + trailBrake * 0.08);
       // Preserve parking lock while making small motorway corrections more progressive.
       const precision = steerPrecision(speed, A);
       // (v1.4.8) your motorbike leans into a turn before it turns, and stands up out of it (mxMotion.js mxLean); a road
@@ -442,12 +447,11 @@ export class CarDynamics {
         const arN = Math.atan2(vl - ph.w * P.b, Math.max(Math.abs(u), 0.8)), ex = Math.sign(arN) * Math.max(0, Math.abs(arN) - 0.04);
         steerT += Math.max(-0.35, Math.min(0.35, ex * (0.5 + 0.5 * A) * P.assist * kn * Math.min(1, (speed - 4) / 4) * Math.min(1, (ph.hbAge ?? 9) / 0.6))) * Math.sign(u || 1);
       }
-      steerT += ((dmg[3] - dmg[2]) * 0.05 + Math.max(dmg[0] - 0.5, 0) * 0.03) * Math.min(1, speed / 10);   // bent steering pulls
       // the wheel turns quickly at parking speeds and more calmly at speed, and comes back to centre faster
       const crossingCentre = steerT * ph.steer < 0;
       const back = crossingCentre || Math.abs(steerT) < Math.abs(ph.steer) - 1e-3;
       // (v1.1: a kart's rack is direct, no power steering and a small wheel: it turns half as fast again)
-      const rate = (5.3 + 0.9 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1) * (P.kart ? 1.5 : 1);
+      const rate = (5.3 + 1.15 * brk) / (1 + Math.max(0, u) / (26 + 14 * (1 - A))) * (back ? 1.85 : 1) * (RF ? RF.steerRate : 1) * (P.kart ? 1.5 : 1);
       const target = crossingCentre ? 0 : steerT;
       ph.steer += Math.max(-rate * h, Math.min(rate * h, target - ph.steer));
     } else {

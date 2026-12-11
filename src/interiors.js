@@ -22,7 +22,7 @@ import { HomeLife } from './homeLife.js';
 import { IndoorHurt } from './indoorHurt.js';
 import { markGrowSites } from './growSites.js';
 import { AutoSites } from './autoSites.js';
-import { windowAt, jumpOut } from './houseWindows.js';
+import { windowAt, windowOutsideAt, jumpOut, jumpIn } from './houseWindows.js';
 import { pointInRing } from './tiles.js';
 // (v1.2.8) a site's plan, made the first time it's asked for and kept from then on (a non-enumerable property, so a
 // site still copies and saves as it did)
@@ -235,7 +235,7 @@ export class Interiors {
         else if (IN.site.kind === 'shop') { const pr = this.rob.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.kind === 'bank') { const pr = this.bankJobs.prompt(IN, me); if (pr) this.prompt = pr; }
         else if (IN.site.prison) { const pr = this.G.prison?.prompt(IN, me); if (pr) this.prompt = pr; }   // (v0.95: HMP Shinfield, prison.js)
-        else if (IN.site.brothersHome && this.G.outfits?.prompt(IN, me)) this.prompt = this.G.outfits.prompt(IN, me);   // (v1.7.16: the wardrobe, outfits.js)
+        else if ((IN.site.brothersHome || IN.site.buyableHome) && this.G.outfits?.prompt(IN, me)) this.prompt = this.G.outfits.prompt(IN, me);   // (v1.7.16: the wardrobe, outfits.js)
         else if (breakable(IN.site) && this.G.breakIns?.prompt(IN, me)) this.prompt = this.G.breakIns.prompt(IN, me);   // (v1.7.8: the back door, searching the place: breakIns.js)
         else if (IN.site.grow && this.G.grow?.prompt(IN, me)) this.prompt = this.G.grow.prompt(IN, me);   // (v1.6.6: cut, bag up: growHouses.js)
         else if (HOME.has(IN.site.kind) || IN.site.kind === 'trap' || IN.site.kind === 'nice') { const pr = this.home.prompt(IN, me); if (pr) this.prompt = pr; }
@@ -244,17 +244,19 @@ export class Interiors {
         // (v1.7.21) at a window in an outside wall: out through it (houseWindows.js); right up against the glass, before
         // anything else in reach (a chest of drawers under the window)
         { const lp = this.G.royale?.promptIn?.(IN, me); if (lp) this.prompt = lp; }   // (v1.7.22: Drop Zone's loot crate inside the door, royale.js)
-        if (!this.homeTV.seated) { const w = windowAt(this, IN, me); if (w && (!this.prompt || w.d < 0.55)) this.prompt = { text: w.upstairs ? 'Jump out of the window' : 'Out through the window', act: 'window', site: IN.site, win: w }; }
+        if (!this.homeTV.seated) { const w = windowAt(this, IN, me); if (w && (!this.prompt || w.d < 0.75)) this.prompt = { text: w.upstairs ? 'Jump out of window [□ / △]' : 'Climb out of window [□ / △]', act: 'window', site: IN.site, win: w }; }
       } else {
         let best = null, bd = 2.3;
         for (const s of this.sites) { if (s.razed) continue; const d = Math.hypot(s.dx - me.x, s.dz - me.z); if (d < bd) { bd = d; best = s; } }
         // (v0.93) a cash machine in the street comes before a door (streetAtms.js)
-        const atm = G.estate?.promptFor?.(me) || G.grow?.promptFor?.(me) || G.trevor?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
+        const atm = G.estate?.promptFor?.(me) || G.buyableHomes?.promptFor?.(me) || G.grow?.promptFor?.(me) || G.trevor?.promptFor?.(me) || G.shipment?.promptFor?.(me) || G.cashVans?.promptFor?.(me) || G.atms?.promptFor?.(me);   // (v1.5.3: the Shipment terminal, the bomb)   // (v0.95: a cash truck's back doors first)
         const back = !atm && this.G.breakIns?.backNear(me);   // (v1.7.8: round the back of a house: breakIns.js)
+        const winOut = !atm && !best && !back ? windowOutsideAt(this, me) : null;
         if (atm) this.prompt = { ...atm, d: 0 };
         else if (back && (!best || back.d < bd)) this.prompt = { ...this.G.breakIns.promptAt(back.s, true), d: back.d };
         else if (best && breakable(best) && this.G.breakIns) this.prompt = { ...this.G.breakIns.promptAt(best, false), d: bd };
         else if (best) this.prompt = { text: 'Enter', act: 'enter', site: best, d: bd };
+        else if (winOut) this.prompt = { text: 'Climb in window [□ / △]', act: 'windowIn', site: winOut.site, win: winOut, d: winOut.d };
       }
     }
     // doors and markers outside the buildings near you
@@ -528,11 +530,12 @@ export class Interiors {
     const p = this.prompt; if (!p || this.fade.dir) return false;
     if (p.act === 'none') return false;
     if (p.act === 'window') { jumpOut(this.G, this, p.win); return true; }
+    if (p.act === 'windowIn') { jumpIn(this.G, this, p.win); return true; }
     if (p.act === 'casino') { this.G.casino.play(p.st); return true; }
     if (p.act === 'casinoLeave') { this.G.casino.leaveHall(); return true; }
     if (p.act === 'rob') { this.rob.start(this.at(this.G.brothers.me)); return true; }
     if (p.act === 'shop') { this.shopping.open(this.at(this.G.brothers.me)); return true; }
-    if (this.G.royale?.act?.(p) || this.G.episodes?.act?.(p) || this.G.calls?.act?.(p) || this.G.estate?.act?.(p) || this.G.breakIns?.act?.(p) || this.G.grow?.act?.(p) || this.G.trevor?.act?.(p) || this.G.outfits?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
+    if (this.G.royale?.act?.(p) || this.G.episodes?.act?.(p) || this.G.calls?.act?.(p) || this.G.estate?.act?.(p) || this.G.buyableHomes?.act?.(p) || this.G.breakIns?.act?.(p) || this.G.grow?.act?.(p) || this.G.trevor?.act?.(p) || this.G.outfits?.act?.(p) || this.G.shipment?.act?.(p) || this.bankJobs.act(p) || this.home.act(p) || this.G.atms?.act?.(p) || this.G.cashVans?.act?.(p) || this.G.prison?.act?.(p)) return true;
     if (p.act === 'tech') { this.G.techShop?.open(); return true; }
     if (p.act === 'radio') this.G.radio?.toggle(); else if (p.act === 'sit') this.homeTV.sit(this.ensure(p.site)); else if (p.act === 'enter') this.enter(p.site); else if (p.act === 'order') this.food.open(p.site, p.till); else if (p.act === 'game') this.games.start(p.game.type, p.site); else this.leave(p.site);
     return true;

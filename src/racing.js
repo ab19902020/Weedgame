@@ -22,6 +22,7 @@ import { U } from './env.js';
 import { rubberBand, aiPower, aiGrip, packBand, layoutScore, crossedGate, checkSweptCheckpoint, clampDt, clearAction, lineIndex, onLine, draftFactor, slingOut, SLING_T } from './raceFeel.js';
 import { RaceDress, roadExtents } from './raceDress.js';
 import { COASTAL_BEACHES } from './island.js';
+import { confirmMissionBail, clearStaleRemand } from './missionBail.js';
 
 const G0 = 9.81;
 const NAMES = ['Ellie', 'Jas', 'Tom', 'Priya', 'Connor', 'Mia', 'Dev', 'Kayla', 'Ollie', 'Sian', 'Reece', 'Hannah', 'Kai', 'Zara', 'Lewis', 'Amira'];
@@ -157,7 +158,7 @@ export function prepare(V) {
     const area2 = Math.abs((X[b] - X[a]) * (Z[c] - Z[a]) - (Z[b] - Z[a]) * (X[c] - X[a]));
     const k = ab * bc * ca > 1e-6 ? 2 * area2 / (ab * bc * ca) : 0;           // curvature = 1 / circumradius
     // (v1.4.0: a motocross line at 0.76 g round its berms, not 0.68: the rivals lean into the dirt as you can)
-    VMAX[i] = Math.min(V.mx ? 20 : 95, Math.sqrt((V.gLat || 1) * (V.mx?.82:.88) * G0 / Math.max(k, 1e-4)));   // ((v1.7.16) gLat: the Grand Prix's F1 cars corner harder)   // (v1.4.8: .76 to .82: the rivals carve the berms too, mxMotion.js mxBerm)
+    VMAX[i] = Math.min(V.mx ? 28 : 95, Math.sqrt((V.gLat || 1) * (V.mx?.86:.88) * G0 / Math.max(k, 1e-4)));   // ((v1.7.16) gLat: the Grand Prix's F1 cars corner harder)   // (v1.8.4: faster MX pace, mxMotion.js mxBerm)
   }
   const VC = VMAX.slice();   // (v1.6.4: the bends alone, before any braking for the next: racingDriver plans its own)
   if (V.mx) mxJumpSpeeds(n, X, Y, Z, S, VMAX, loop);
@@ -942,6 +943,7 @@ export class Racing {
   // ------------------------------------------------------------------ a race
   start(V) {
     const G = this.G, me = G.brothers.me, car = G.brothers.vehicleOf(me); if (!car) return;
+    clearStaleRemand(G);
     if(V.mx && (car.model!=='dirtbike'||!G.motocross?.ready(V))){G.hud.toast('Bring a scrambler to the start');return;}
     G.input.pressed.delete('nitro'); car.boost = 0;   // (v0.93: a fresh start, nothing left burning or queued)
     // (v1.7.13) rivals in cars like yours, at your pace (top speed, power to weight and grip, your tune included):
@@ -1007,6 +1009,7 @@ export class Racing {
     // (v1.4.3) a crowd at the start/finish and a couple of checkpoints, cheering the cars by (raceDress.js buildCrowd)
     // (v1.6.3: not any more: a hundred-odd people stood at the start line cost the race its frame rate, and got in the way)
     this.crowd = null;
+    this.hud.reset();
     this.hud.el.classList.toggle('kart', !!K);
     this.hud.order = null;
     this.hud.el.classList.toggle('solo', type === 'timeattack');
@@ -1030,6 +1033,7 @@ export class Racing {
     G.input.pressed.delete('nitro');
     this.race = { V, racers: [mine, them], me: mine, state: 'racing', street: true, t: 0, cpT: 0, lapT: 0, best: null, splits: [], wrongT: 0, gripMe: params(car.model).mu * 1.08, px: car.x, pz: car.z };
     this.fx.prepare(V);
+    this.hud.reset();
     this.hud.feed = []; this.hud.passQ = new Map(); this.hud.order = null; this.hud.el.classList.remove('solo');
     G.audio?.raceGo?.(); G.haptics?.rumble?.(0.5, 0.5, 220);
     this.navNext();
@@ -1408,7 +1412,7 @@ class RaceHud {
       <div class="gpErs" hidden><em>ERS</em><i><i></i></i><span></span></div>
       <div class="gpFl" hidden><em>FASTEST LAP</em><i></i><span></span><b></b></div>`;
     document.body.append(el);
-    el.querySelector('.rcQuit').onclick = () => this.R.end('abandoned');
+    el.querySelector('.rcQuit').onclick = () => confirmMissionBail(this.R.G, { title: 'Leave race?', body: 'Abandon the current race and return to free roam?' }, () => this.R.end('abandoned'));
     el.querySelector('.rcNitro').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.R.G.input.pressed.add('nitro'); });
     // Start race (at a start, in a car) / Reset car (in a race): the same as G or D-pad down
     const b = this.btn = document.createElement('button'); b.id = 'raceBtn'; b.hidden = true; b.setAttribute('aria-label', 'Race');
@@ -1508,7 +1512,10 @@ class RaceHud {
     const gp = !!V.gp;
     if (el.classList.contains('gp') !== gp) { el.classList.toggle('gp', gp); this.txt('.rcNitro span', gp ? 'DRS' : 'NITRO'); }
     if (gp) { if (!q('.rcMark').hidden) q('.rcMark').hidden = true; if (!q('.rcTower').hidden) q('.rcTower').hidden = true; this.gp(R); }
-    else { this.marker(R); this.standings(R); }
+    else {
+      this.hide('.gpTower', true); this.hide('.gpTime', true); this.hide('.gpAero', true); this.hide('.gpErs', true); this.hide('.gpFl', true);
+      this.marker(R); this.standings(R);
+    }
     const ready = V.gp ? !!me.drsAvail && !me.drsOpen : (me.nitro || 0) >= 0.15 && !(me.boostT > 0), burn = V.gp ? !!me.drsOpen : me.boostT > 0;
     if (nb.classList.contains('ready') !== ready) nb.classList.toggle('ready', ready);
     if (nb.classList.contains('burn') !== burn) nb.classList.toggle('burn', burn);
@@ -1631,7 +1638,26 @@ class RaceHud {
     box.querySelector('.rcAgain').onclick = () => { box.hidden = true; this.R.again(); };
     box.querySelector('.rcDone').onclick = () => { box.hidden = true; this.R.end('done'); };
   }
-  close() { this.q('.rcResults').hidden = true; this.el.hidden = true; }
+  // (v1.8.4) Cleanly wipe all race & F1 Grand Prix HUD overlays, standings HTML, and timers between races
+  reset() {
+    clearTimeout(this._flT); clearTimeout(this._popT); clearTimeout(this._pt);
+    for (const sel of ['.gpTower', '.gpTime', '.gpAero', '.gpErs', '.gpFl', '.rcTower', '.rcMark', '.rcResults', '.rcIntro', '.rcLights', '.rcCount', '.rcPop', '.rcTow', '.rcWrong']) {
+      this.hide(sel, true);
+    }
+    const gpOl = this.q('.gpTower ol'); if (gpOl) gpOl.innerHTML = '';
+    const rcT = this.q('.rcTower'); if (rcT) rcT.innerHTML = '';
+    const rcF = this.q('.rcFeed'); if (rcF) rcF.textContent = '';
+    this.el.classList.remove('gp', 'kart', 'solo', 'up', 'down');
+    this.txt('.rcNitro span', 'NITRO');
+    this._gtH = null; this._twH = null; this._gtT = 0; this._twT = 0;
+    this._fl = null; this.count = null; this.lastCp = null; this.lastPlace = null;
+    this._burn = false; this.curSplits = []; this.bestSplits = null; this.bestLapT = null;
+  }
+  close() {
+    this.reset();
+    this.el.hidden = true;
+    if (typeof document !== 'undefined') document.body?.classList?.remove('racing');
+  }
 }
 
 // (v1.4.3) a race's streets (the Races app, kept on this device): traffic 'off' | 'light', people 'off' | 'light'

@@ -133,6 +133,7 @@ export class Phone {
       case 'raceOpt': { const [k, v] = String(arg).split(':'); setRaceOption(k, v); return this.render(true); }
       case 'craftPaint': this.toggle(false); G.craftPaint?.open(arg); return;
       case 'estate': G.estate?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.6.8: Sonning House: the gate, the garage door, buying it)
+      case 'homes': G.buyableHomes?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.8.1: 28 Berkshire & Coastal buyable homes)
       case 'garagekey': G.houseGarages?.phoneAct(arg); if (this.open) this.render(true); return;   // (v1.7.15: the Garages app, the fobs you've got: houseGarages.js)
       case 'call': this.toggle(false); (arg === 'mick' ? G.mick : arg === 'trevor' ? G.trevor : null)?.dial?.(); return;   // (v1.7.15: ring someone: calls.js)
       case 'orders': G.carOrders?.phoneAct(arg); if (this.open) this.render(true); return;
@@ -192,7 +193,7 @@ export class Phone {
     return `<div class="phHome"><div class="phWidgets"><div class="phWidget wx"><small>${esc(G.districtName?.(me.x, me.z) || 'Berkshire')}</small><b>${temp}°</b><span>${wx}</span></div>
       <div class="phWidget wal"><small>${esc(me.short || 'Wallet')}</small><b>${money(cash(me))}</b><span>${me.bank ? 'Bank ' + money(me.bank) : esc(PHONE_MODEL)}</span></div></div>
       <div class="phApps">
-        ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}
+        ${app('drone', 'drone', ICONS.drone, 'Drone')}${app('estate', 'estate', ICONS.estate, G.estate?.owned ? 'Home' : 'Sonning')}${app('homes', 'estate', ICONS.estate, 'Homes')}
         ${app('tech', 'tech', ICONS.tech, 'TechZone')}${app('angler', 'angler', ICONS.angler, 'Angler')}
         ${G.calls?.contacts?.().length ? app('contacts', 'contacts', ICONS.contacts, 'Contacts') : ''}${Object.keys(me.garageFobs || {}).length || G.carOrders?.active?.kind === 'garage' ? app('garagekey', 'garagekey', ICONS.garagekey, 'Garages') : ''}${app('orders', 'orders', ICONS.orders, 'Orders')}${app('royale', 'royale', ICONS.royale, 'Drop Zone')}${G.secrets?.count?.() || G.secrets?.S?.texts?.length || G.secrets?.S?.gnomes?.length ? app('secrets', 'secrets', ICONS.secrets, 'Secrets') : ''}
         ${app('paint', 'paint', ICONS.paint, 'Respray')}${radio ? app('radio', 'radio', ICONS.radio, 'Radio') : ''}
@@ -234,6 +235,7 @@ export class Phone {
   }
   // (v1.6.8) Sonning House (sonning.js): the gate and the garage door from here, or buying it
   s_estate() { return this.G.estate?.ready ? this.G.estate.phone() : '<div class="phApp-head estate"><b>Sonning House</b><span>Loading…</span></div>'; }
+  s_homes() { return this.G.buyableHomes ? this.G.buyableHomes.phone() : '<div class="phApp-head estate"><b>Homes</b><span>Loading…</span></div>'; }
   s_tech() {
     const G = this.G, t = G.techShop?.nearest?.();
     return `<div class="phApp-head tech"><b>TechZone</b><span>Gadgets · accessories · drones</span></div>
