@@ -791,15 +791,24 @@ export function buildingMaterial() {
   // above the shelves a shop is a dark bulkhead (and a dimmer ceiling between its lights), not more lit wall
   roomCol = mix(roomCol, vec3(0.05, 0.05, 0.055), shopFront.mul(float(1).sub(eatery)).mul(step(2.75, hy)).mul(hitBack.add(hitSide).min(1)));
   roomCol = mix(roomCol, roomCol.mul(0.5), shopFront.mul(float(1).sub(hitBack)).mul(float(1).sub(hitSide)).mul(float(1).sub(hitFloor)));
-  roomCol = mix(roomCol, stock, shelfZone);
+  roomCol = mix(roomCol, stock.mul(1.13), shelfZone);
   // strip lights across a shop's ceiling, and now and then someone browsing against the shelves
   const hitCeil = float(1).sub(hitBack).mul(float(1).sub(hitSide)).mul(float(1).sub(hitFloor));
   const strip = shopFront.mul(hitCeil).mul(step(fract(hz.div(1.6)), 0.12)).mul(step(abs(fract(hx.div(2.4)).sub(0.5)), 0.38));
   roomCol = mix(roomCol, vec3(2.2, 2.15, 2.0), strip);
-  const pu = fract(hx.div(2.9).add(roomSeed.mul(3))), pid = floor(hx.div(2.9).add(roomSeed.mul(3)));
-  const pOn = step(h1(pid.add(roomSeed.mul(11))), 0.45);
-  const body = step(abs(pu.sub(0.5)), float(0.07).sub(max(hy.sub(1.25), 0).mul(0.05))).mul(step(hy, 1.5)).mul(step(0.0, hy));
-  const head = step(length(vec2(pu.sub(0.5).mul(2.9), hy.sub(1.62))), 0.11);
+  // A shopper pauses, crosses a bay and turns back. Keep feet on the shop floor.
+  const aisle = hx.div(3.25).add(roomSeed.mul(3));
+  const pid=floor(aisle), shopperSeed=h1(pid.add(roomSeed.mul(11)));
+  const pOn=step(shopperSeed,.54);
+  const browsePhase=U.t.mul(.48).add(shopperSeed.mul(37));
+  const walkCycle=sin(browsePhase).mul(1.28).clamp(-1,1);
+  const shopperX=fract(aisle).sub(.5).sub(walkCycle.mul(.31)).mul(3.25);
+  const shopperY=hy.mul(shopperSeed.mul(.23).add(.92));
+  const footSplit=abs(sin(walkCycle.mul(14))).mul(.15).add(.064);
+  const legs=step(abs(abs(shopperX).sub(footSplit)),.067).mul(step(shopperY,.78));
+  const torso=step(abs(shopperX),float(.21).sub(max(shopperY.sub(1.29),0).mul(.44))).mul(step(.74,shopperY)).mul(step(shopperY,1.5));
+  const body=max(legs,torso).mul(step(0,shopperY));
+  const head=step(length(vec2(shopperX,shopperY.sub(1.60))),.122);
   const person = shopFront.mul(float(1).sub(eatery)).mul(hitBack).mul(pOn).mul(body.add(head).min(1)).mul(detail);   // (an eatery's are in its picture)
   const coat = mix(vec3(0.08, 0.09, 0.12), vec3(0.35, 0.12, 0.1), h1(pid.mul(5.3)));
   roomCol = mix(roomCol, mix(coat, vec3(0.55, 0.4, 0.32), head.mul(0.9)), person);
@@ -832,7 +841,7 @@ export function buildingMaterial() {
   roomCol = roomCol.mul(float(1).sub(winTopAO));
   roomCol = mix(roomCol, fasciaCol, shopFront.mul(hasBrand).mul(0.14));
   const lit = step(roomSeed, mix(float(0.06), float(0.55), U.night)).add(shopFront).min(1);
-  const warm = mix(vec3(1.0, 0.74, 0.46), vec3(0.85, 0.9, 1.0), step(0.75, h1(roomSeed.mul(13))).max(shopFront));
+  const warm = mix(vec3(1.0, 0.74, 0.46), vec3(0.85, 0.9, 1.0), mix(step(.75,h1(roomSeed.mul(13))),float(1).sub(eatery).mul(.42).add(h1(seed.add(17)).mul(.4)),shopFront));
   // ---- roofs: photographic clay / slate / felt with moss and weathering
   const moss = nz(p.xz, 1 / 3.1).g;
   // UK roof coverings drawn course by course (building-visuals pass). The photographic library's 'slate' is timber
@@ -922,11 +931,11 @@ export function buildingMaterial() {
   const gilt = float(1).sub(smoothstep(0.035, 0.05, min(bdU, bdV.mul(0.78))));
   const roundel = float(1).sub(smoothstep(0.2, 0.22, length(vec2(u.x.sub(0.475), u.y.sub(0.5).mul(0.78)))));
   const boardCol = mix(mix(fasciaCol.mul(0.8), vec3(0.75, 0.68, 0.5), roundel.mul(0.85)), vec3(0.62, 0.45, 0.12), gilt);
-  const awnStripe = step(0.5, fract(u.x.div(0.32))).mul(step(0.35, h1(seed.add(31.3))));
+  const awnStripe = step(0.5, fract(u.x.div(mix(float(.23),float(.48),h1(seed.add(2.8)))))).mul(step(0.35, h1(seed.add(31.3))));
   const awnCol = mix(fasciaCol.mul(0.85).max(vec3(0.03)), vec3(0.78, 0.74, 0.62), awnStripe).mul(mix(float(1), float(0.82), step(u.y, float(0))));
   const scallop = step(0.0, u.y).max(step(abs(fract(u.x.div(0.3)).sub(0.5)).mul(0.3), u.y.add(0.22).sub(0.06)));
   const bloom = nz(p.xz.add(vec2(p.y, p.y.mul(0.7))), 1 / 0.25);
-  const basketCol = mix(vec3(0.05, 0.13, 0.04), mix(vec3(0.55, 0.06, 0.12), vec3(0.6, 0.45, 0.6), step(0.5, bloom.g)), step(0.55, bloom.r));
+  const basketCol = mix(vec3(0.05, 0.13, 0.04), mix(vec3(.85,.034,.135), mix(vec3(.94,.52,.04),vec3(.74,.29,.84),r1), step(0.5, bloom.g)), step(0.55, bloom.r));
   // shopfront joinery: pilasters, consoles and cornice painted a dark shade of the shop's colour (stone-white on some)
   const joinCol = mix(mix(vec3(0.03, 0.032, 0.035), fasciaCol.mul(0.45), hasBrand.mul(0.7)), vec3(0.62, 0.6, 0.55), step(0.78, h1(seed.add(52.1))));
   albedo = albedo.add(joinCol.mul(isJoin));
@@ -949,7 +958,7 @@ export function buildingMaterial() {
   albedo = albedo.add(isBay.mul(mix(mix(mix(vec3(0.012, 0.014, 0.016), trimCol, bFrame.add(bHead).min(1)), vec3(0.68, 0.66, 0.6), bSill), wallCol, bRiser)));
   // ground floor of a shop is a sharp commercial shopfront: crisper fascia contrast, stallriser with kickplate & cill, recessed glazing
   const fascia = shopG.mul(between(fv, fascia0, fascia1, ffv));
-  const plainFascia = sel(r1.lessThan(0.5), vec3(0.07, 0.1, 0.16), vec3(0.13, 0.07, 0.07));
+  const plainFascia = mix(mix(vec3(.024,.12,.135),vec3(.06,.08,.22),r1),mix(vec3(.34,.064,.046),vec3(.24,.054,.17),r1),step(.5,h1(seed.add(32))));
   const fasciaRGB = mix(plainFascia, fasciaCol, hasBrand);
   albedo = mix(albedo, vec3(0.82, 0.83, 0.84), shopG);
   albedo = mix(albedo, fasciaRGB.mul(mix(float(0.88), float(1.06), smoothstep(fascia0, fascia1, fv))), fascia);
@@ -1049,7 +1058,7 @@ export function buildingMaterial() {
   const daylight = float(1).sub(U.night).mul(mix(float(0.07), float(0.04), U.cover));
   // ceiling light: brighter towards the top of the room and the back wall
   const pool = hy.div(fh).mul(0.6).add(0.55).mul(mix(float(0.8), float(1.15), hitBack));
-  const lamp = lit.mul(mix(float(0.55), mix(float(0.3), float(0.85), U.night), shopFront)).mul(pool);
+  const lamp = lit.mul(mix(float(0.55), mix(float(.38),float(.74).add(h1(seed.add(7)).mul(.34)),U.night), shopFront)).mul(pool);
   const shopDay = shopFront.add(sDoor).min(1).mul(float(1).sub(U.night)).mul(0.36);
   const seeIn = max(glass, sDoor).mul(float(1).sub(balOcc));
   // glass passes less of the room behind it the more obliquely it's seen (and reflects more): a shop window
@@ -1059,7 +1068,7 @@ export function buildingMaterial() {
   // what glass seen side-on mirrors instead of the sky: the street, the houses and trees opposite (a mid tone, so
   // windows along a road aren't black)
   const streetRefl = glass.mul(float(1).sub(smoothstep(-0.05, 0.35, rW.y))).mul(float(1).sub(U.night.mul(0.85))).mul(float(1).sub(shopFront.mul(0.6)));
-  m.emissiveNode = interior.add(refl).mul(float(1).sub(smashed.mul(0.7))).add(vec3(1.6, 0.55, 0.12).mul(bfGlow)).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(0.55));
+  m.emissiveNode = interior.add(refl).mul(float(1).sub(smashed.mul(0.7))).add(vec3(1.6, 0.55, 0.12).mul(bfGlow)).add(boardCol.mul(isBoard).mul(U.night).mul(0.5)).add(vec3(U.horizon).mul(0.05).mul(streetRefl)).add(lightPool(p).mul(albedo)).add(fascia.mul(fasciaCol).mul(U.night).mul(.43));
   // the real interior of an enterable building you're stood near shows through its ground-floor windows (interiors.js
   // showcase): the panes there are cut away, so what you see from the street is what you walk into
   // A pane is cut only where the view through it goes on into the room's box (its plan, floor to ceiling): at a glancing

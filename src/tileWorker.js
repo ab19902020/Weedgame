@@ -1,7 +1,7 @@
 // Tile worker: fetches world tiles and turns them into GPU-ready typed arrays.
 // Everything here is plain math so the main thread never stalls on geometry.
 import { BIN } from './binMesh.js';
-import { planDressing, coreLevel, planTownInfill, findRoundabouts } from './streetDressing.js';
+import { planDressing, coreLevel, planTownInfill, INFILL_NAMES, findRoundabouts } from './streetDressing.js';
 import { makePlan } from './interiorPlan.js';
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 import { inflate, decode } from './data.js';
@@ -3023,10 +3023,10 @@ function edgeFrame(ring, q) {
 }
 // what a shopfront the map leaves unnamed says over its window: the usual kinds of high-street unit, never a
 // chain's name (fasciaBrand gives them independents' colours)
-const UNNAMED_SHOPS = ['Convenience Store', 'Barbers', 'Nails & Beauty', 'Phone Repairs', 'Cafe', 'Off Licence', 'Dry Cleaners', 'Charity Shop',
+const UNNAMED_SHOPS = [...INFILL_NAMES, 'Convenience Store', 'Barbers', 'Nails & Beauty', 'Phone Repairs', 'Cafe', 'Off Licence', 'Dry Cleaners', 'Charity Shop',
   'Hair Salon', 'Takeaway', 'Florist', 'Vape Shop', 'Estate Agents', 'Bakery', 'Mini Market', 'Newsagents', 'Tattoo Studio', 'Launderette',
   'Bookmakers', 'Opticians', 'Kebab & Pizza', 'Hardware', 'Pet Shop', 'Cards & Gifts', 'Fish Bar', 'Chinese Takeaway', 'Beauty Salon',
-  'Turkish Barbers', 'Coffee House', 'Polish Deli', 'Sandwich Bar', 'Mobile Accessories', 'TO LET', 'TO LET'];
+  'Turkish Barbers', 'Coffee House', 'Polish Deli', 'Sandwich Bar', 'Mobile Accessories', 'Mill Lane Pharmacy', 'Hatch Coffee'];
 // Name board on the street face, just proud of the fascia. No canopy — that was hiding the lettering.
 function placeFascia(fascias, ring, edge, baseRel, floorH, brand, bi, entryT) {
   const e = edgeFrame(ring, edge);
@@ -3587,14 +3587,28 @@ function addShopDressing(B, f, base, floorH, brand, seed, wallH, ex) {
     beam(B, at(t, 0.05, base - 0.1), at(t, 0.05, y0 - 0.02), 0.1, 0.22, part(18), [tx, 0, tz]);
     beam(B, at(t, 0.1, y0 - 0.34), at(t, 0.1, y1 + 0.02), 0.2, 0.26, part(18), [tx, 0, tz]);
   }
-  if (indie && !pub && seed % 3 !== 0 && len > 2.6) {
+  const garden = /florist|flowers|grocer|garden/i.test(brand.label);
+  const canvas = !pub && (garden || (indie && seed%3!==0) || (brand.eat && seed%4===0)) && len>3.4 && f.dy>2.48;
+  if (canvas) {
     // a retractable canvas awning under the fascia: sloped cover, a valance along the front, cheeks at the ends
-    const a0 = 0.32, a1 = len - 0.32, yt = y0 - 0.04, out = Math.min(1.3, 0.55 + floorH * 0.22), yo = yt - 0.5, vh = 0.22, L = a1 - a0;
+    const a0 = 0.32, a1 = len - 0.32, yt = y0 - 0.04, out = .74 + (seed%5)*.12, yo = yt - Math.min(.39, f.dy-2.36), vh = 0.19, L = a1 - a0;
     quad(B, at(a0, 0.02, yt), at(a1, 0.02, yt), at(a1, out, yo), at(a0, out, yo), [0, 1, 0], [[0, 0], [L, 0], [L, 1.3], [0, 1.3]], part(16));
     quad(B, at(a0, 0.02, yt - 0.01), at(a1, 0.02, yt - 0.01), at(a1, out, yo - 0.01), at(a0, out, yo - 0.01), [0, -1, 0], [[0, 0], [L, 0], [L, 1.3], [0, 1.3]], part(16));
     for (const sg of [1, -1]) quad(B, at(a0, out + sg * 0.004, yo), at(a1, out + sg * 0.004, yo), at(a1, out + sg * 0.004, yo - vh), at(a0, out + sg * 0.004, yo - vh), [nx * sg, 0, nz * sg], [[0, -0.01], [L, -0.01], [L, -vh], [0, -vh]], part(16));
     for (const [t, sg] of [[a0, -1], [a1, 1]]) for (const k of [1, -1]) tri(B, at(t, 0.02, yt), at(t, out, yo), at(t, out, yo - vh * 0.6), [tx * sg * k, 0, tz * sg * k], [[0, 0], [1.3, 0], [1.3, -0.1]], part(16));
     for (const t of [a0 + 0.15, a1 - 0.15]) beam(B, at(t, 0.03, yt - 0.85), at(t, out - 0.05, yo - 0.02), 0.04, 0.04, part(15));
+  }
+  // Slim brass trim and individual overhead picture lamps, batched into the wall mesh.
+  if (len>3.2 && !canvas && !brand.canopy && f.dy>2.28) {
+    beam(B,at(.23,.11,y0-.045),at(len-.23,.11,y0-.045),.045,.05,part(15));
+    if ((pub || seed%3===1) && base+wallH>y1+.38) {
+      const lamps=Math.min(4,Math.ceil(len/3.9));
+      for(let i=0;i<lamps;i++){
+        const t=len*(i+.5)/lamps;
+        beam(B,at(t,.02,y1+.28),at(t,.43,y1+.19),.042,.04,part(15));
+        beam(B,at(t-.15,.43,y1+.17),at(t+.15,.43,y1+.17),.12,.09,part(15));
+      }
+    }
   }
   if (pub) {
     // the hanging sign: on a two-storey pub an iron bracket out from the first floor with a braced arm and the
@@ -3615,11 +3629,14 @@ function addShopDressing(B, f, base, floorH, brand, seed, wallH, ex) {
       for (const k of [-0.15, -1.0]) beam(B, at(t + k, d, yt - 0.1), at(t + k, d, yt - 0.22), 0.02, 0.02, part(15), [tx, 0, tz]);
       beam(B, at(t - 0.575, d, yt - 0.22), at(t - 0.575, d, yt - 0.22 - bH), 0.07, 0.9, part(14), [tx, 0, tz]);
     }
+  }
+  if ((pub || garden || (brand.eat==='cafe' && seed%2===0)) && len>4 && f.dy>2.45) {
+    const t=pub?len-.45:-2;
     // hanging baskets either end of the fascia
     for (const tb of [0.45, len - 0.45]) {
       if (Math.abs(tb - t) < 0.9) continue;
-      const c = at(tb, 0.55, y0 - 0.55), r = 0.3;
-      beam(B, at(tb, 0, y0 - 0.1), at(tb, 0.6, y0 - 0.1), 0.03, 0.03, part(15), [0, 1, 0]);
+      const c = at(tb, .55, canvas ? y1+.39 : y0-.32), r = .25;
+      beam(B, at(tb, 0, c[1]+.19), at(tb, .6, c[1]+.19), 0.03, 0.03, part(15), [0, 1, 0]);
       const V = [[r, 0, 0], [-r, 0, 0], [0, r * 0.8, 0], [0, -r * 0.9, 0], [0, 0, r], [0, 0, -r]].map(([a, b, cc]) => [c[0] + a, c[1] + b, c[2] + cc]);
       for (const [i, j] of [[0, 4], [4, 1], [1, 5], [5, 0]]) for (const k of [2, 3]) tri(B, V[i], V[j], V[k], [V[i][0] + V[j][0] + V[k][0] - 3 * c[0], V[i][1] + V[j][1] + V[k][1] - 3 * c[1], V[i][2] + V[j][2] + V[k][2] - 3 * c[2]], [[0, 0], [1, 0], [0.5, 1]], part(17));
     }

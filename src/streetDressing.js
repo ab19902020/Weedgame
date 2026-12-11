@@ -125,10 +125,19 @@ export function planDressing(lc, ox, oz, blocked = () => false) {
 // townhouses) and smaller pocket planters/benches/lawns. Returns `{ buildings, props }` in tile coords.
 // Requires nearby real buildings AND roads (dB < 55 && dR < 48), so open countryside or uniform tiles stay empty.
 const INFILL_LC = new Set([8, 12, 17, 18]);
-const INFILL_NAMES = [
-  'Corner Bakery', 'High St News', 'Berkshire Café', 'Town Pharmacy',
-  'Green Grocer', 'Local Post', 'The Coffee House', 'Crown Barber',
-  'Mews Terrace', 'Stationery & Print', 'Clocktower Books', 'Market Deli',
+export const INFILL_NAMES = [
+  'Lockside Bakery', 'Early Bird News', 'Marigold Café', 'Vale Pharmacy',
+  'Orchard Grocer', 'The Station Barbers', 'Mews Florist', 'Clocktower Books',
+  'Market Deli', 'Riverbend Coffee', 'Three Bells Records', 'Kennet Opticians',
+  'Hare & Hound Pets', 'Loaf & Ladle', 'Oak Lane Cycles', 'Ember Pizza',
+  'Brightside Laundry', 'Seven Hills Hardware', 'Pitchside Sports', 'Swift Phone Repairs',
+  'Dawn Patrol Coffee', 'Indigo Ink Tattoo', 'Foxglove Flowers', 'Saffron Spice',
+  'Chalk & Thread', 'Silver Street Salon', 'The Rolling Pin Bakery', 'Glasshouse Vinyl',
+  'Yard No. 9 Grill', 'West End Fish Bar', 'Blue Kite Books', 'Canal Street Café',
+  'Copper Key Lettings', 'Lily Nail Studio', 'Scissor Club Barbers', 'Crate & Vine Wines',
+  'After Dark Noodles', 'Good Day Grocer', 'Northbank Cycles', 'Jetty Sandwich Bar',
+  'Wild Thyme Deli', 'Honeycomb Bakers', 'Daybreak Mini Market', 'Poppy & Fern Florist',
+  'Southbank Records', 'Fine Line Tattoo', 'Bramble Pet Shop', 'Marina Fish & Chips'
 ];
 
 export function planTownInfill(lc, ox, oz, blocked = () => false) {
@@ -182,7 +191,7 @@ export function planTownInfill(lc, ox, oz, blocked = () => false) {
         // Divide a single cleared plot into two shops with a pedestrian alley.
         // A 1.8 m gap leaves room to walk below and land a running jump above.
         const width = (w - 1.8) / 2, offset = (width + 1.8) / 2;
-        for (const side of [-1, 1]) buildings.push({ ...plot, lv: Math.max(2, lv), paired: true, alley: side < 0 ? {x,z,d,ang} : null, w: width,
+        for (const side of [-1, 1]) buildings.push({ ...plot, name: side<0 ? name : INFILL_NAMES[((hh>>>25)+1+(hh>>>10)%47)%INFILL_NAMES.length], lv: Math.max(2, lv), paired: true, alley: side < 0 ? {x,z,d,ang} : null, w: width,
           x: x + side * offset * ca, z: z + side * offset * sa, seed: hh + (side > 0 ? 1 : 0) });
       } else buildings.push(plot);
     }

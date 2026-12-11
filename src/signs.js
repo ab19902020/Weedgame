@@ -44,6 +44,51 @@ function fontOf(b, size) {
   return `${style} ${b.weight || 700} ${size}px ${FAMILY[b.font] || (b.serif ? FAMILY.serif : FAMILY.sans)}`;
 }
 
+// Campaigns share three reserved atlas slots. Each shop needs only one extra quad.
+const displays = [
+  [/barber|salon|hair|nail|beauty/i,'shears','WALK INS','WELCOME','#123850','#ff8664'],
+  [/coffee|caf[eé]|espresso|brunch/i,'cup','HOUSE','BLEND','#612c22','#ffc975'],
+  [/florist|flower|garden/i,'flower','FRESH','BLOOMS','#153e32','#ff92ad'],
+  [/baker|loaf|deli|sandwich/i,'loaf','BAKED','TODAY','#a63d21','#ffda88'],
+  [/pizza|pizzeria/i,'slice','PIZZA','TO GO','#ae212d','#ffe864'],
+  [/record|vinyl|music/i,'vinyl','NEW','RELEASES','#34184f','#fd7da4'],
+  [/book(?!maker)|stationery/i,'book','JUST','IN','#254a8a','#ffb254'],
+  [/optician|eyewear/i,'frames','NEW','FRAMES','#0d3643','#68ded7'],
+  [/pet|groom/i,'paw','PET','TREATS','#50428c','#f8b15f'],
+  [/pharm|chemist/i,'cross','ASK','INSIDE','#0e614e','#95e8c9'],
+  [/phone|mobile|tech|repair/i,'phone','REPAIR','DESK','#162557','#54ecfc'],
+  [/cycle|bike/i,'cycle','BIKE','SERVICE','#16322c','#d1fc61'],
+  [/pub|tavern|inn/i,'pint','CASK','ALES','#361d22','#f4be63'],
+  [/fish|chippy/i,'fish','FISH','& CHIPS','#114582','#67dcec'],
+  [/grill|chicken|kebab|burger|spice|wok|noodle/i,'flame','HOT','FOOD','#771d1d','#ffad37'],
+  [/grocer|market|food|stores|mart|convenience/i,'basket','FRESH','PICKS','#21573d','#ffce55'],
+  [/hardware|letting|estate|property/i,'key','ENQUIRE','INSIDE','#192c47','#f6b342'],
+  [/laundry|launderette|cleaners/i,'drop','WASH','& FOLD','#134880','#7ce7ff'],
+  [/tattoo|ink/i,'star','NEW','FLASH','#262029','#e59191'],
+  [/wine|off licence/i,'leaf','WINE','CLUB','#501836','#f3ba89'],
+  [/sport|shoe|clothing|fashion/i,'star','NEW','SEASON','#232338','#ff7036'],
+  [/news|paper/i,'book','DAILY','PAPERS','#923833','#f9c86e'],
+  [/charity|hospice/i,'smile','DONATE','HERE','#4e3584','#e29df1'],
+  [/restaurant|takeaway|diner/i,'fork','ORDER','HERE','#15364a','#ff9351']
+];
+function campaign(b) {
+  if(b.pub)return 12;
+  const match=displays.findIndex(d=>d[0].test(b.label));
+  return match>=0?match:b.eat==='cafe'?1:b.eat?23:-1;
+}
+function poster(p,i,x,y){
+  const [,icon,top,bottom,bg,accent]=displays[i];
+  p.save();p.translate(x,y);
+  p.fillStyle=bg;p.fillRect(0,0,SH,SH);
+  p.fillStyle=accent;
+  p.beginPath();p.arc(21,12,10,0,Math.PI*2);p.fill();
+  mark(p,icon,21,12,7,bg,false);
+  p.fillRect(3,12,5,1);p.fillRect(34,12,5,1);
+  p.textAlign='center';p.textBaseline='middle';p.font='900 8px sans-serif';
+  p.fillStyle='#fff9e9';p.fillText(top,21,27,36);
+  p.fillStyle=accent;p.fillText(bottom,21,35,36);
+  p.restore();
+}
 export class SignAtlas {
   constructor() {
     this.canvas = document.createElement('canvas'); this.canvas.width = W; this.canvas.height = H;
@@ -57,8 +102,8 @@ export class SignAtlas {
     m.colorNode = c;
     // painted board 0.45 at night (the street lights), raised letters 0.7 (halo-lit), lightbox 1.6, neon 2.6 and
     // a little by day too
-    const night = float(0.45).add(step(0.5, g).mul(0.25)).add(step(1.5, g).mul(0.9)).add(step(2.5, g).mul(1.0));
-    const day = step(1.5, g).mul(0.12).add(step(2.5, g).mul(0.38));
+    const night = float(.52).add(step(.5,g).mul(.38)).add(step(1.5,g).mul(.52)).add(step(2.5,g).mul(.76));
+    const day = float(.065).add(step(1.5, g).mul(.12)).add(step(2.5, g).mul(0.38));
     m.emissiveNode = c.mul(mix(day, night, U.night));
     const signDist = length(positionWorld.xz.sub(cameraPosition.xz));
     const signFade = float(1).sub(smoothstep(signFar.sub(35), signFar, signDist));
@@ -71,6 +116,15 @@ export class SignAtlas {
     this.byText = new Map(); this.slotText = new Map(); this.refs = new Map();
     this.blades = new Map(); this.bladeOf = new Map(); this.bladeFree = [];
     const p = this.ctx;
+    this.posters=[];
+    for(let row=0;row<Math.ceil(displays.length/8);row++){
+      const slot=this.free_.pop(), y=Math.floor(slot/COLS)*SH;
+      for(let j=0;j<8 && row*8+j<displays.length;j++){
+        const x=(slot%COLS)*SW+j*SH;
+        poster(p,row*8+j,x,y);
+        this.posters.push([(x+.5)/W,1-(y+SH-.5)/H,(x+SH-.5)/W,1-(y+.5)/H]);
+      }
+    }
     for (const [k, col] of [['iron', '#141416'], ['rim', '#F4F2EC'], ['dark', '#2A2B2E'], ['brass', '#B08D3C']]) { p.fillStyle = col; p.fillRect(SOLID[k] - 4, 0, 8, SH); }
   }
   solid(k) { const u = SOLID[k] / W, v = 1 - (SH / 2) / H; return [u, v, u, v]; }
@@ -83,12 +137,17 @@ export class SignAtlas {
     const slot = this.free_.shift(); if (slot == null) { this.misses = (this.misses || 0) + 1; return null; }
     const [label, bid] = text.split('\u0000');   // (a fascia's name comes with its brand's id)
     const b = dress((bid ? brandStyle(+bid, label) : null) || fasciaBrand(label, true) || { ...FALLBACK, label });
+    const ad=campaign(b);
+    if(ad>=0 && !b.mark && !b.pub){
+      b.mark=displays[ad][1];
+      if(b.id>=128 && hash(label)%3!==0)b.blade=true;
+    }
     const cx = (slot % COLS) * SW, cy = Math.floor(slot / COLS) * SH, p = this.ctx;
     p.save(); p.beginPath(); p.rect(cx, cy, SW, SH); p.clip(); p.clearRect(cx, cy, SW, SH);
     p.translate(cx, cy); p.scale(K, K); paintSign(p, 256, 32, b.label || label, b); p.restore();
     this.dirty = true; this.rows.add(Math.floor(slot / COLS));
     const sign = GLOW[b.sign] != null ? b.sign : 'board';
-    const r = { slot, uv: [cx / W, 1 - (cy + SH) / H, (cx + SW) / W, 1 - cy / H], sign, glow: GLOW[sign], canopy: !!b.canopy, pub: !!b.pub, blade: null, seed: hash(label) };
+    const r = { slot, poster:this.posters[ad], uv: [cx / W, 1 - (cy + SH) / H, (cx + SW) / W, 1 - cy / H], sign, glow: GLOW[sign], canopy: !!b.canopy, pub: !!b.pub, blade: null, seed: hash(label) };
     // a projecting sign's emblem, where the shop has one and the atlas has room to spare
     if (b.blade && !b.canopy && this.free_.length > 60) r.blade = this.allocBlade(label, b);
     this.byText.set(text, r); this.slotText.set(slot, text); this.refs.set(slot, 1);
@@ -194,7 +253,7 @@ function paintSign(p, w, h, text, b) {
   const v = hash(label + b.id) % 4, tag = b.tag || '';
   const light = lum(b.fg) > 0.55;
   let left = 6, right = 6;
-  const markSize = 20;
+  const markSize = 23;
   // the board itself
   if (kind === 'board' || kind === 'lightbox' || kind === 'neon') {
     if (kind === 'neon') {
@@ -233,6 +292,21 @@ function paintSign(p, w, h, text, b) {
     }
     if (b.bar) { p.fillStyle = b.barColor || '#ffffff'; const bh = Math.max(3, Math.round(h * 0.13)); p.fillRect(0, b.bar === 'top' ? 0 : h - bh, w, bh); }
   }
+  // Decorative end panels stay clear of the shop name.
+  if(kind!=='glass' && kind!=='raised' && !b.pub && !b.bar) {
+    const ad=campaign(b), accent=ad>=0?displays[ad][5]:b.fg;
+    p.save(); p.fillStyle=accent; p.globalAlpha=.86;
+    if(v===0 || v===2){
+      for(let i=0;i<3;i++){
+        const x=w-9-i*4;
+        p.beginPath();p.moveTo(x,7);p.lineTo(x+2,7);p.lineTo(x-4,25);p.lineTo(x-6,25);p.fill();
+      }
+      right=26;
+    }else{
+      p.fillRect(w-11,6,2,h-12);p.fillRect(w-15,10,1,h-20);right=20;
+    }
+    p.restore();
+  }
   // a pictogram at the left end
   if (b.mark && kind !== 'glass') { mark(p, b.mark, 6 + markSize / 2, h / 2, markSize * 0.42, kind === 'neon' ? b.fg : b.fg, kind === 'neon'); left = 8 + markSize; }
   else if (b.pub && kind === 'board') { left = right = 18; ornament(p, 9, h / 2, b); ornament(p, w - 9, h / 2, b); }
@@ -241,7 +315,7 @@ function paintSign(p, w, h, text, b) {
   const two = tag && kind !== 'glass' && kind !== 'raised';
   const nameH = two ? h * 0.62 : h;
   const base = kind === 'glass' ? 15 : b.font === 'script' ? (two ? 19 : 25) : (two ? 16 : 22);
-  const f = fit(p, b, label, maxW, base);
+  const f = fit(p, b, label, maxW, base, 6);
   const cy = two ? nameH * 0.56 + 1 : h / 2 + (b.bar === 'bottom' ? -1.5 : 0) + (b.font === 'script' ? 1 : 0);
   if (kind === 'neon') letters(p, label, cx, cy, b, { glow: b.fg });
   else if (kind === 'raised') {
@@ -252,7 +326,7 @@ function paintSign(p, w, h, text, b) {
   } else {
     const gold = b.pub && light && (hash(label) & 1);
     letters(p, label, cx, cy, b, {
-      fill: gold ? gilt(p, cy - f.size / 2, cy + f.size / 2) : b.fg,
+      width:maxW, fill: gold ? gilt(p, cy - f.size / 2, cy + f.size / 2) : b.fg,
       shadow: kind === 'board' ? (light ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.22)') : null,
       outline: gold ? shade('#6B4A12', 1) : (kind === 'lightbox' && light ? shade(b.bg, 0.45) : (v === 3 ? shade(b.bg, 0.5) : null)), outlineW: 1.4,
       round: b.font === 'round',
@@ -319,7 +393,20 @@ function mark(p, kind, x, y, r, col, neon) {
   p.fillStyle = col; p.strokeStyle = col; p.lineWidth = Math.max(1, r * 0.22); p.lineCap = 'round'; p.lineJoin = 'round';
   if (neon) { p.shadowColor = col; p.shadowBlur = 5; }
   const P = () => p.beginPath();
+  const circle=(a,b,d)=>{P();p.arc(a*r,b*r,d*r,0,Math.PI*2);p.stroke();};
+  const path=(...v)=>{P();p.moveTo(v[0]*r,v[1]*r);for(let i=2;i<v.length;i+=2)p.lineTo(v[i]*r,v[i+1]*r);p.stroke();};
   switch (kind) {
+    case 'shears': circle(-.56,.54,.29);circle(.56,.54,.29);path(-.36,.32,.75,-.88);path(.36,.32,-.75,-.88);break;
+    case 'cup': circle(.61,.08,.31);p.fillRect(-.85,-.24,1.43,.82);path(-.95,.83,.82,.83);for(const i of [-.5,0,.44])path(i,-.55,i+.08,-.89);break;
+    case 'flower': for(let i=0;i<6;i++){p.rotate(Math.PI/3);P();p.ellipse(0,.62*r,.22*r,.36*r,0,0,Math.PI*2);p.fill();}circle(0,0,.09);break;
+    case 'loaf': P();p.ellipse(0,0,r,.61*r,-.5,0,Math.PI*2);p.stroke();for(const i of [-.45,0,.45])path(i-.15,-.34-i*.48,i+.04,-.1-i*.48);break;
+    case 'vinyl': circle(0,0,.89);circle(0,0,.32);P();p.arc(0,0,.61*r,.2,1.6);p.stroke();break;
+    case 'book': path(-.9,-.72,0,-.43,.9,-.72,.9,.58,0,.86,-.9,.58,-.9,-.72);path(0,-.43,0,.86);break;
+    case 'frames': circle(-.55,0,.4);circle(.55,0,.4);path(-.15,-.1,.15,-.1);break;
+    case 'phone': rrect(p,-.56*r,-.93*r,1.12*r,1.86*r,.2*r);p.stroke();path(-.1,.61,.1,.61);break;
+    case 'cycle': circle(-.65,.3,.34);circle(.65,.3,.34);path(-.65,.3,-.23,-.36,.39,-.36,.65,.3);path(-.23,-.36,0,.3,.39,-.36,.3,-.65,.61,-.65);break;
+    case 'pint': path(-.65,-.88,.65,-.88,.43,.88,-.43,.88,-.65,-.88);path(-.54,-.42,.54,-.42);break;
+    case 'fish': P();p.ellipse(-.21*r,0,.72*r,.5*r,0,0,Math.PI*2);p.stroke();path(.51,0,.96,-.44,.96,.44,.51,0);circle(-.51,-.08,.035);break;
     case 'basket': P(); p.moveTo(-r, -r * 0.2); p.lineTo(r, -r * 0.2); p.lineTo(r * 0.7, r * 0.8); p.lineTo(-r * 0.7, r * 0.8); p.closePath(); p.stroke(); P(); p.arc(0, -r * 0.2, r * 0.6, Math.PI, 0); p.stroke(); break;
     case 'cross': p.fillRect(-r * 0.3, -r, r * 0.6, r * 2); p.fillRect(-r, -r * 0.3, r * 2, r * 0.6); break;
     case 'bean': P(); p.ellipse(0, 0, r * 0.65, r, 0.5, 0, Math.PI * 2); p.fill(); p.strokeStyle = 'rgba(0,0,0,0.45)'; P(); p.moveTo(-r * 0.2, -r * 0.8); p.quadraticCurveTo(r * 0.3, 0, -r * 0.1, r * 0.8); p.stroke(); break;

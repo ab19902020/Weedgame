@@ -112,8 +112,10 @@ export function createPost(G) {
   const disp = renderOutput(vec4(c, 1)).rgb;
   const lum = disp.dot(vec3(0.2126, 0.7152, 0.0722));
   // grade on top of AgX: vibrant coastal sky/foliage saturation, crisp contrast, clean cool shadows / sunlit warm highlights
-  let g = mix(vec3(lum), disp, 1.26);
-  g = g.add(g.sub(0.5).mul(0.095));
+  // Lift muted colours in the middle of the exposure range, preserving darks and bright signs.
+  const vibrance = smoothstep(.08,.42,lum).mul(float(1).sub(smoothstep(.64,.94,lum)));
+  let g = mix(vec3(lum), disp, vibrance.mul(.13).add(1.23));
+  g = g.add(g.sub(.45).mul(.082)).add(vibrance.mul(.015));
   g = g.mul(mix(vec3(0.975, 1.005, 1.05), vec3(1.045, 1.015, 0.96), smoothstep(0.18, 0.82, lum))).clamp(0, 1);
   // the drone's thermal camera (thermal.js): the scene's light as temperature, white-hot or ironbow, when it's on
   // (v0.90) the grades: Dead Eye an old warm film, sepia with the reds kept, crushed blacks, grain, and a vignette that

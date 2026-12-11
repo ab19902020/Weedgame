@@ -557,6 +557,15 @@ export class Tiles {
           quad(P(l, o, y0), P(l, off, y0), P(l, off, y1), P(l, o, y1), side, [tx, 0, tz]);
         }
       }
+      // Glazed end bay, away from the central entrance and any lettering on the glass.
+      if(uvr.poster && l>4.6 && dy>1.95 && kind!=='glass'){
+        const size=uvr.canopy ? .96 : Math.min(.72,l*.115);
+        const centre=Math.min(l*.2,1.35);
+        const bottom=y0-dy+1.36-size*.5;
+        const [a,b,c,d]=g(uvr.poster,1);
+        quad(P(centre+size/2,.024,bottom),P(centre-size/2,.024,bottom),
+          P(centre-size/2,.024,bottom+size),P(centre+size/2,.024,bottom+size),[a,b,c,d],[nx,0,nz]);
+      }
       // a projecting sign at one end of the frontage: an emblem on an iron bracket, readable from both ways
       if (uvr.blade && l > 3) {
         const bs = Math.max(0.5, Math.min(0.78, h * 1.7)), end = uvr.seed & 1 ? l - 0.18 : 0.18;
