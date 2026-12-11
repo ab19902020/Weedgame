@@ -3,7 +3,7 @@
 // metres, using the streamed landcover and terrain; height fades out towards the edge so there is
 // no visible border. Blades sway with the wind and darken when wet.
 import * as THREE from 'three/webgpu';
-import { float, vec3, mix, sin, uv, positionLocal, positionGeometry, positionWorld, cameraPosition, length, smoothstep, step, instanceIndex, fract, normalize } from 'three/tsl';
+import { float, vec3, mix, sin, uv, positionLocal, positionGeometry, positionWorld, cameraPosition, length, smoothstep, step, normalize } from 'three/tsl';
 import { U, cloudShadow } from './env.js';
 import { worldToView } from './surfaces.js';
 import { onKartPlot } from './kartSites.js';
@@ -26,15 +26,18 @@ function clumpGeometry(blades = 9) {
     const ox = Math.cos(a) * r, oz = Math.sin(a) * r, yaw = rnd() * Math.PI, lean = (rnd() - 0.25) * 0.7;
     const cx = Math.cos(yaw), cz = Math.sin(yaw), lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
     const base = P.length / 3;
-    const segs = 3;
+    // A single pointed tip saves one triangle per blade. Store a permanent
+    // blade tint in U so a streaming reorder never changes the colour.
+    const segs = 3, tone = ((b * 7 + 2) % blades + 0.5) / blades;
     for (let k = 0; k <= segs; k++) {
-      const f = k / segs, y = f * h, ww = w * (1 - f * 0.9), bend = f * f * h * 1.15;
+      const f = k / segs, y = f * h, ww = w * (1 - f * (0.54 + 0.46 * f)), bend = f * f * h * 1.15;
       for (const sd of [-1, 1]) {
         P.push(ox + cx * ww * sd + lx * bend, y, oz + cz * ww * sd + lz * bend);
-        UV.push(sd * 0.5 + 0.5, f);
+        UV.push(tone, f);
+        if (k === segs) break;
       }
     }
-    for (let k = 0; k < segs; k++) { const i = base + k * 2; I.push(i, i + 1, i + 3, i, i + 3, i + 2); }
+    for (let k = 0; k < segs; k++) { const i = base + k * 2; if (k === segs - 1) I.push(i, i + 1, i + 2); else I.push(i, i + 1, i + 3, i, i + 3, i + 2); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -50,19 +53,18 @@ export function createGrass(G) {
   if (want === '0' || (!on && want !== '1')) return null;
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.7, side: THREE.DoubleSide });
   const f = uv().y;
-  const rnd = fract(sin(float(instanceIndex).mul(78.233)).mul(43758.5453));
+  const rnd = uv().x;
   const dist = length(positionWorld.xz.sub(cameraPosition.xz));
   const fade = smoothstep(R, R * 0.55, dist);
-  const wind = length(U.wind);
-  const sway = sin(U.t.mul(2.1).add(positionWorld.x.mul(0.7)).add(positionWorld.z.mul(0.5))).mul(0.5).add(0.5).mul(wind.mul(0.006).add(0.004)).mul(f.mul(f));
-  // positionLocal is already instance-transformed here; shorten the blade by its own height to fade
-  // (and lying snow buries the blades: they sink into it as it deepens)
-  m.positionNode = vec3(positionLocal.x.add(sway.mul(U.wind.x.sign())), positionLocal.y.sub(positionGeometry.y.mul(float(1).sub(fade).add(U.snowCover.mul(0.92)).min(1))), positionLocal.z.add(sway.mul(0.6)));
-  const root = vec3(0.035, 0.062, 0.016), tip = vec3(0.16, 0.24, 0.05);
-  const seedHead = step(0.86, rnd), daisy = step(0.94, rnd);
-  let col = mix(root, tip, f).mul(rnd.mul(0.35).add(0.82));
-  col = mix(col, vec3(0.42, 0.38, 0.12), seedHead.mul(smoothstep(0.55, 1.0, f)));
-  col = mix(col, vec3(0.72, 0.7, 0.55), daisy.mul(smoothstep(0.7, 0.95, f)));
+  // Fixed phase in world space avoids jumps when the wind veers far from the origin.
+  const gust = sin(U.t.mul(2.3).sub(positionWorld.x.mul(.71).add(positionWorld.z.mul(.48))).add(rnd.mul(0.75)));
+  const sway = U.wind.mul(gust.mul(0.013).add(0.019)).mul(f).mul(positionGeometry.y).mul(fade);
+  const bury = float(1).sub(fade).add(U.snowCover.mul(0.92)).min(1);
+  m.positionNode = vec3(positionLocal.x.add(sway.x), positionLocal.y.sub(positionGeometry.y.mul(bury)), positionLocal.z.add(sway.y));
+  const root = vec3(0.025, 0.054, 0.018);
+  const tip = mix(vec3(0.088,0.212,0.063), vec3(0.245,0.32,0.078), rnd);
+  let col = mix(root, tip, f);
+  col = mix(col, vec3(0.47,0.39,0.155), step(0.92,rnd).mul(smoothstep(0.77,1,f)));
   col = col.mul(mix(float(1), float(0.7), U.wet));
   col = mix(col, vec3(0.8, 0.82, 0.86), U.snowCover.mul(smoothstep(0.2, 0.9, f)).mul(0.8));
   m.colorNode = col.mul(cloudShadow(positionWorld));
@@ -104,8 +106,8 @@ export function createGrass(G) {
         if (roofs.length) { let roofed = false; for (const r of roofs) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.top > y + 1 && pointInRing(r.P, 0, r.n, x, z)) { roofed = true; break; } if (roofed) continue; }
         q.setFromAxisAngle(Yax, jx * 6.283);
         // (v1.7.14: a little shorter all round, the verges most: they stood up like hay)
-        const verge = c === 0 || c === 15 ? 1.3 : c === 11 ? 0.8 : 1;
-        const s = (0.66 + jz * 0.56) * (c === 13 ? 0.72 : 1);
+        const verge = c === 0 ? 1.12 : c === 13 ? 0.52 : c === 11 || c === 16 ? 0.68 : 0.9;
+        const s = 0.66 + jz * 0.56;
         mtx.compose(pv.set(x, y, z), q, sc.set(s, s * verge, s));
         mesh.setMatrixAt(n++, mtx);
       }

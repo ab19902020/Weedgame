@@ -288,10 +288,14 @@ export function terrainMaterial() {
   const rows = step(5.5, c0).mul(step(c0, 6.5)).mul(sin(p.x.mul(2.2).add(p.z.mul(0.6))).mul(0.07));
   // lush sunlit meadow & lawn green
   const isLawn = step(c0, 0.5).add(step(6.5, c0).mul(step(c0, 7.5))).add(step(10.5, c0).mul(step(c0, 11.5))).add(step(12.5, c0).mul(step(c0, 13.5))).add(step(15.5, c0).mul(step(c0, 16.5))).min(1);
-  const lawn = vec3(luma(tex)).mul(vec3(0.58, 1.14, 0.30)).mul(tint).mul(mix(float(0.88), float(1.22), nz(p.xz, 1 / 6.1).r));
+  // Sun-bleached patches change hue as well as brightness. Reuse the large
+  // terrain pattern and let wet grass retain a cooler, deeper green.
+  const meadow = nz(p.xz, 1 / 6.1).r;
+  const straw = smoothstep(.39,.76,big.mul(.55).add(meadow.mul(.45))).mul(float(1).sub(U.wet.mul(.7)));
+  const lawn = vec3(luma(tex)).mul(mix(vec3(.425,.96,.32),vec3(.89,1.09,.36),straw)).mul(tint).mul(meadow.mul(.28).add(.86));
   let base = mix(tex.mul(tint), lawn, isLawn.mul(0.82));
   // warm sunlit golden coastal beach sand & weathered limestone cliff rock
-  const sandTone = mix(vec3(0.86, 0.77, 0.56), vec3(0.95, 0.88, 0.68), nz(p.xz, 1 / 7.5).r).mul(luma(tex).mul(0.45).add(0.72));
+  const sandTone = mix(vec3(0.68, 0.57, 0.39), vec3(0.94, 0.85, 0.66), meadow).mul(luma(tex).mul(0.45).add(0.72));
   const strata=sin(p.y.mul(3.4).add(nz(p.xz,1/19).g.mul(2.6))).mul(.5).add(.5);
   const cliffTone=mix(vec3(.30,.31,.29),vec3(.64,.62,.56),nz(p.xz,1/5.5).g).mul(mix(float(.72),float(1.12),smoothstep(.14,.8,strata))).mul(luma(tex).mul(.35).add(.78));
   // (v1.4.9) the sand wet as far as the last wave ran up it, drying as the next comes in (seaSwash.js: the sea's own
@@ -303,7 +307,7 @@ export function terrainMaterial() {
     .mul(smoothstep(.22,.32,swF)).mul(float(1).sub(smoothstep(.55,.85,swF))).mul(smoothstep(.45,.7,nz(p.xz,1/1.7).b)).mul(float(1).sub(smoothstep(.8,1.2,hs)));
   const rippleRange=float(1).sub(smoothstep(12,42,length(p.xz.sub(cameraPosition.xz))));
   const ripple=sin(p.x.mul(13).add(p.z.mul(7)).add(big.mul(17))).mul(.027).mul(rippleRange);
-  const shoreSand=sandTone.mul(mix(float(1),float(.62),damp)).mul(float(1).add(ripple));
+  const shoreSand=sandTone.mul(mix(vec3(1),vec3(.52,.56,.61),damp)).mul(float(1).add(ripple));
   base=mix(base,shoreSand,isSand.mul(.94));
   base=mix(base,vec3(.93,.94,.92),foamLine.mul(.85));
   const stones=mix(vec3(.27,.26,.24),vec3(.60,.57,.52),luma(tex));
@@ -376,9 +380,9 @@ export function waterMaterial() {
   const n = normalize(vec3(gx.negate(), 1, gz.negate()));
   const v = normalize(cameraPosition.sub(p));
   const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.95).add(0.02);
-  // body: clear turquoise shallows into rich sapphire-teal depth
+  // Inland water picks up green and silt tones along the banks.
   const absorb = float(1).sub(exp(depth.mul(-0.55)));
-  const body = mix(vec3(0.04, 0.21, 0.28), vec3(0.015, 0.095, 0.17), absorb);
+  const body = mix(vec3(0.089, 0.205, 0.155), vec3(0.021, 0.080, 0.088), absorb);
   const day = float(1).sub(U.night.mul(0.85));
   const lit = vec3(U.sunCol).mul(max(U.sunDir.y, 0).mul(0.95)).mul(float(1).sub(U.cover.mul(0.55))).add(skyColor(vec3(0, 1, 0)).mul(0.62)).mul(day).add(0.025);
   const lap = smoothstep(0.16, 0.02, depth).mul(smoothstep(0.45, 0.7, nz(p.xz.add(vec2(t.mul(0.2), 0)), 1 / 0.7).g.add(h0.mul(0.3))))
@@ -387,8 +391,8 @@ export function waterMaterial() {
   const r = reflect(v.negate(), n);
   const sky = skyColor(r).mul(float(1).sub(U.night.mul(0.75)));
   const sharpR = float(1).sub(calm.mul(0.6));
-  const streaks = wetReflection(p, n, float(1), sharpR).sub(skyColor(r).mul(pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.85).add(0.05)).mul(float(1).sub(U.night.mul(0.75))).mul(float(1).sub(U.ibl.mul(0.8)))).max(0);
-  const glint = pow(max(dot(r, U.sunDir), 0), 900).mul(30).add(pow(max(dot(r, U.sunDir), 0), 120).mul(0.6))
+  const streaks = wetReflection(p, n, float(1), sharpR).sub(sky.mul(pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.85).add(0.05)).mul(float(1).sub(U.ibl.mul(0.8)))).max(0);
+  const glint = pow(max(dot(r, U.sunDir), 0), 560).mul(14).add(pow(max(dot(r, U.sunDir), 0), 120).mul(0.6))
     .mul(vec3(U.sunCol)).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.85)));
   const alpha = clamp(absorb.mul(1.1).add(0.3).add(fres.mul(0.5)).add(lap.mul(0.3)), 0.35, 0.97);
   const refl = sky.mul(fres).add(streaks).add(glint);
@@ -625,15 +629,22 @@ export function buildingMaterial() {
   const cladTint = mix(vec3(0.84, 0.89, 0.94), vec3(0.54, 0.65, 0.80), r1);
   // richer per-building brick/mortar tone & subtle plaster mottling
   const r4 = h1(seed.add(13.7));
-  const brickShift = mix(vec3(0.98, 0.94, 0.91), vec3(1.14, 1.06, 0.97), r4);
+  const brickShift = mix(vec3(0.91, 0.88, 0.93), vec3(1.20, 1.045, 0.87), r4);
   const wallMottle = nz(vec2(u.x.mul(0.35), u.y.mul(0.35)), 0.5).g.sub(0.5).mul(0.09).add(1.04);
   let wallCol = wallTex.mul(mix(vec3(1), paint, isRender)).mul(mix(vec3(1), brickShift, isBrickW)).mul(mix(vec3(1), vec3(1.30), isPeb)).mul(mix(vec3(1), cladTint.mul(1.3), sel(wallLayer.equal(int(L.cladding)), float(1), float(0))));
   wallCol = wallCol.mul(h1(seed.add(2.2)).mul(0.18).add(0.94)).mul(wallMottle);   // per-building weathering / batch variation
   // subtle horizontal mortar-course accent on close brick walls (fades before aliasing)
   const fU0 = fwidth(u.x).max(1e-4), fV0 = fwidth(u.y).max(1e-4);
   const brickMicro = float(1).sub(smoothstep(0.015, 0.055, fV0)).mul(isBrickW);
-  const mortarLine = float(1).sub(smoothstep(0.0, 0.14, min(fract(u.y.div(0.075)), float(1).sub(fract(u.y.div(0.075))))));
-  wallCol = mix(wallCol, wallCol.mul(0.84).add(vec3(0.045, 0.042, 0.038)), mortarLine.mul(brickMicro).mul(0.28));
+  // UK stretcher bond, including mortar returns every other course. Filter
+  // out both axes at grazing views to avoid crawling joints from the car.
+  const course = u.y.div(.075), jointU = fract(u.x.div(.225).add(floor(course).mul(.5)));
+  const jointV = fract(course);
+  const bed = min(jointV,float(1).sub(jointV));
+  const perp = min(jointU,float(1).sub(jointU)).mul(3);
+  const mortarLine = float(1).sub(smoothstep(.012,.111,min(bed,perp)));
+  const mortarVis = brickMicro.mul(float(1).sub(smoothstep(.045,.14,fU0)));
+  wallCol = mix(wallCol, wallCol.mul(.54).add(vec3(.134,.116,.094)), mortarLine.mul(mortarVis).mul(.61));
   const streak = isRender.mul(smoothstep(0.78, 0.96, nz(vec2(u.x.mul(2.2), float(0.3)), 0.4).r)).mul(smoothstep(0.2, 4.0, u.y));
   wallCol = wallCol.mul(float(1).sub(streak.mul(0.3)));
   const ivyN = nz(vec2(u.x.mul(0.7), u.y), 1 / 0.2);
@@ -649,7 +660,9 @@ export function buildingMaterial() {
   wallCol = mix(wallCol, mix(wallCol.mul(0.62), plinthTone, 0.48).mul(float(1).sub(ashlarJ)), deepPlinth);
   const dpcBand = float(1).sub(smoothstep(float(0.014).sub(fV0), float(0.014).add(fV0), abs(u.y.sub(0.18)))).mul(min(float(1), float(0.018).div(fV0)));
   wallCol = wallCol.mul(float(1).sub(dpcBand.mul(0.38)));
-  const splashN = nz(vec2(u.x.mul(1.3), u.y.mul(2.4)), 0.75).r;
+  // One damp pattern, fine speckles in red and larger growth in green.
+  const dampWall = nz(vec2(u.x.mul(1.3), u.y.mul(2.4)), 0.85);
+  const splashN = dampWall.r;
   const splash = smoothstep(0.56, -0.05, u.y).mul(step(-0.15, u.y)).mul(splashN.mul(0.55).add(0.45));
   wallCol = wallCol.mul(float(1).sub(splash.mul(0.22)));
   // ---- windows / doors / shopfronts
@@ -840,8 +853,10 @@ export function buildingMaterial() {
   const winTopAO = smoothstep(topS.sub(0.085), topS, fvS).mul(inWin).mul(0.34);
   roomCol = roomCol.mul(float(1).sub(winTopAO));
   roomCol = mix(roomCol, fasciaCol, shopFront.mul(hasBrand).mul(0.14));
-  const lit = step(roomSeed, mix(float(0.06), float(0.55), U.night)).add(shopFront).min(1);
-  const warm = mix(vec3(1.0, 0.74, 0.46), vec3(0.85, 0.9, 1.0), mix(step(.75,h1(roomSeed.mul(13))),float(1).sub(eatery).mul(.42).add(h1(seed.add(17)).mul(.4)),shopFront));
+  // Independent occupancy so blinds and net curtains can also glow at night.
+  const occupancy = mix(float(.045),float(.59),U.night);
+  const lit = smoothstep(rs3.sub(.035),rs3.add(.035),occupancy).add(shopFront).min(1);
+  const warm = mix(vec3(1.0, 0.665, 0.37), vec3(0.79, 0.885, 1.0), mix(step(.75,h1(roomSeed.mul(13))),float(1).sub(eatery).mul(.42).add(h1(seed.add(17)).mul(.4)),shopFront));
   // ---- roofs: photographic clay / slate / felt with moss and weathering
   const moss = nz(p.xz, 1 / 3.1).g;
   // UK roof coverings drawn course by course (building-visuals pass). The photographic library's 'slate' is timber
@@ -872,7 +887,7 @@ export function buildingMaterial() {
   const pitchTiles = pEq(2);
   const roofTile = mix(tileBase.mul(mix(float(0.9), ridgeJ, pEq(9))).mul(mix(float(0.93), float(0.92), slateR)), tileBase.mul(tShade), pitchTiles).mul(mix(float(1), grain, 0.3));
   // lichen and moss gather on the tiles (less on slate), with batch-to-batch tone between houses
-  const roofCol = roofTile.mul(mix(vec3(1), vec3(0.75, 0.85, 0.55), smoothstep(0.62, 0.8, moss).mul(mix(float(0.35), float(0.18), slateR)))).mul(h1(seed.add(9.9)).mul(0.16).add(0.86));
+  const roofCol = roofTile.mul(mix(vec3(1), vec3(0.54, 0.79, 0.42), smoothstep(0.54, 0.79, moss).mul(mix(float(0.49), float(0.25), slateR)))).mul(h1(seed.add(9.9)).mul(0.30).add(0.81));
   // Overlapping felt strips are visible from low flight and fade before they alias.
   const lapDistance = abs(fract(u.x.mul(0.95).add(r1)).sub(0.5));
   const lap = float(1).sub(smoothstep(0.012, fU.add(0.045), lapDistance))
@@ -1004,7 +1019,7 @@ export function buildingMaterial() {
   albedo = mix(mix(albedo, vec3(0.32, 0.34, 0.33), etched.mul(0.6)), frameP, pubBars);
   const shed = blankSide.mul(isWall).mul(float(1).sub(min(glass.add(frame), float(1))));
   albedo = mix(albedo, cladCol, shed);
-  const mossFoot = isWall.mul(float(1).sub(shopG)).mul(float(1).sub(glass.add(frame).min(1))).mul(smoothstep(1.15, -0.1, u.y)).mul(smoothstep(0.42, 0.8, nz(vec2(u.x, u.y.mul(1.7)), 1 / 0.65).g));   // façade uv: p.xz is constant down a wall and drew stripes
+  const mossFoot = isWall.mul(float(1).sub(shopG)).mul(float(1).sub(glass.add(frame).min(1))).mul(smoothstep(1.15, -0.1, u.y)).mul(smoothstep(0.42, 0.8, dampWall.g));   // façade uv: p.xz is constant down a wall and drew stripes
   albedo = mix(albedo, vec3(0.14, 0.2, 0.09), mossFoot.mul(0.5));
   const trimAll = isTrim.add(isGutter).add(isSoffit).add(isPot).add(bFrame).add(bHead).add(bSill).add(doorFrame).add(isBoard).add(isIron).add(isAwn).add(isBasket).add(isJoin).min(1);
   // wetness: roofs collect rain first and darken / gloss

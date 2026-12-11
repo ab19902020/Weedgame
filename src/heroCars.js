@@ -473,9 +473,9 @@ function bodyMaterial(src, C, s) {
   const rough = mix(rm.g.max(0.28), s.fin.x, cp), metal = mix(rm.b.min(0.28), s.fin.y, cp);
   m.roughnessNode = mix(mix(mix(mix(rough, float(0.10), glass), float(0.85), scuff), float(0.75), inside), float(0.93), s.burnt);
   m.metalnessNode = metal.mul(float(1).sub(scuff)).mul(float(1).sub(glass)).mul(float(1).sub(inside)).mul(float(1).sub(s.burnt.mul(0.8)));
-  const baseCoat = max(smoothstep(0.75, 0.38, rough).mul(0.45), glass.mul(0.65));
+  const baseCoat = max(float(1).sub(smoothstep(.38,.75,rough)).mul(.64), glass.mul(.72));
   m.clearcoatNode = mix(baseCoat, s.fin.z, cp).mul(float(1).sub(dm.mul(0.8))).mul(float(1).sub(inside)).mul(float(1).sub(s.burnt));
-  m.clearcoatRoughnessNode = mix(mix(mix(float(0.18), s.fin.w, cp), float(0.09), glass), float(0.5), dm);
+  m.clearcoatRoughnessNode = mix(mix(mix(float(.145).sub(U.wet.mul(.042)), s.fin.w, cp), float(0.09), glass), float(0.5), dm);
   if (src.normalMap) m.normalMap = src.normalMap;
   // emission
   const head = headLens.mul(float(1).sub(indFront)).mul(float(1).sub(brokenF));

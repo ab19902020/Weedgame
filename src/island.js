@@ -887,19 +887,21 @@ export class IslandOcean {
     // Analytic wave slope + high-frequency wind-ripple normal perturbation for crisp ocean reflections & foam crests
     const nz = (q, sc) => texture(noiseTex, q.mul(sc));
     const hf = Fn(([q]) => {
-      const a = nz(q.add(wd.mul(t.mul(0.95))), 1 / 26).r;
-      const b = nz(q.add(vec2(t.mul(-0.52), t.mul(0.70))), 1 / 10).r;
-      const c = nz(q.add(wd.mul(t.mul(1.85))), 1 / 3.4).r;
-      return a.mul(0.50).add(b.mul(0.32)).add(c.mul(0.18));
+      // Two moving samples at opposing angles. Each sample carries multiple
+      // frequencies, leaving the analytic chop to handle the shortest ripples.
+      const swell = nz(q.add(wd.mul(t.mul(0.95))), 1 / 26);
+      const crossSea = nz(q.add(vec2(t.mul(-0.52), t.mul(0.70))), 1 / 8);
+      return swell.r.mul(.48).add(crossSea.r.mul(.34)).add(crossSea.g.mul(.18));
     });
     const e = 0.75, h0 = hf(p.xz), hx = hf(p.xz.add(vec2(e, 0))), hz = hf(p.xz.add(vec2(0, e)));
-    const amp = float(1.10).add(U.rain.mul(0.40));
+    const exposure = clamp(length(U.wind).mul(.085).add(U.rain.mul(.42)), 0, 1);
+    const amp = mix(float(.76),float(1.48),exposure);
     const sdx = cos(ph1).mul(0.085 * 0.55).add(cos(ph2).mul(-0.048 * 0.30)).add(cos(ph3).mul(0.16 * 0.15)).mul(swellAmp).mul(2.6);
     const sdz = cos(ph1).mul(0.052 * 0.55).add(cos(ph2).mul(0.105 * 0.30)).add(cos(ph3).mul(-0.11 * 0.15)).mul(swellAmp).mul(2.6);
     // (v1.4.9) the wind's chop on top: short waves running a few ways at once (1.3 to 5 m), the glitter on real water
     // (the noise alone drew blotches and streaks); fading out with distance, where they're too fine to see
-    const chopK = float(1).sub(smoothstep(30, 260, camD)).mul(float(.55).add(U.rain.mul(.4))), fineK = float(1).sub(smoothstep(12, 70, camD));
-    const cw = (kx, kz, sp, a) => { const ph = p.x.mul(kx).add(p.z.mul(kz)).add(t.mul(sp)); return vec2(cos(ph).mul(kx * a), cos(ph).mul(kz * a)); };
+    const chopK = float(1).sub(smoothstep(30, 260, camD)).mul(float(.38).add(exposure.mul(.57))), fineK = float(1).sub(smoothstep(12, 70, camD));
+    const cw = (kx, kz, sp, a) => { const ph = p.x.mul(kx).add(p.z.mul(kz)).add(t.mul(sp)); return vec2(kx * a,kz * a).mul(cos(ph)); };
     const chop = cw(1.25, .38, 3.1, .045).add(cw(-.52, 1.18, 3.4, .04)).add(cw(2.1, -1.4, 4.6, .022).add(cw(-1.7, -2.3, 5.0, .018)).add(cw(4.1, 1.9, 6.6, .009)).mul(fineK)).mul(chopK);
     const gx = hx.sub(h0).div(e).mul(amp.mul(.62)).add(sdx).add(chop.x), gz = hz.sub(h0).div(e).mul(amp.mul(.62)).add(sdz).add(chop.y);
     const n = normalize(vec3(gx.negate(), 1, gz.negate()));
@@ -913,11 +915,11 @@ export class IslandOcean {
     m.maskNode=bath.g.mul(valid).lessThan(.5);
     const offshore=smoothstep(.65,12,depth);
     // (v1.4.9: the shallows lit up from the sand beneath, clear turquoise; out deeper a dark blue)
-    const body=mix(mix(vec3(.16,.50,.46),vec3(.06,.30,.32),smoothstep(.3,3,depth)),vec3(.012,.07,.15),offshore);
+    const body=mix(mix(vec3(.18,.43,.36),vec3(.048,.257,.252),smoothstep(.3,3,depth)),vec3(.009,.055,.109),offshore);
     // (v1.4.9) the surf (seaSwash.js): the lip as it breaks, the white water rolling in behind the front, torn up by
     // the noise; up the sand the thin sheet of the swash, a lace of foam along its edge; the backwash streaked
     const size=swashSize(t,p.xz), g=swashFront(t,p.xz,depth), f=fract(swashPhase(t,p.xz));
-    const tear=texture(noiseTex,p.xz.mul(1/7).add(vec2(t.mul(.05),0))).g, tear2=texture(noiseTex,p.xz.mul(1/2.2)).b;
+    const tear=texture(noiseTex,p.xz.mul(1/7).add(vec2(t.mul(.05),0))).g, tear2=texture(noiseTex,p.xz.sub(wd.mul(t.mul(.09))).mul(1/2.2)).b;
     const lip=float(1).sub(smoothstep(1.6,2.8,depth)).mul(smoothstep(.5,1.2,depth)).mul(smoothstep(0,.015,g)).mul(float(1).sub(smoothstep(.03,.1,g))).mul(smoothstep(.25,.6,tear.mul(.7).add(tear2.mul(.3)).add(.12)));
     const bore=float(1).sub(smoothstep(1.0,2.0,depth)).mul(smoothstep(-.4,.05,depth)).mul(exp(g.mul(-2.3))).mul(smoothstep(.15,.5,tear.add(float(.62).sub(g.mul(1.25)))));
     // (the surf zone's churned water between the waves: patches and streaks of old foam drifting in)
@@ -935,8 +937,8 @@ export class IslandOcean {
     const shoreFoam=clamp(lip.add(bore).add(field).add(lace).add(back).add(sheet.mul(.18)).add(surge).add(rockChurn),0,1).mul(size.mul(.4).add(.6));
     const swash=sheet;
     // Animated foam whitecaps on wave crests + fine chop shimmer
-    const swellCrest = smoothstep(0.45, 0.85, w1.add(w2)).mul(waveFade).mul(0.16).mul(smoothstep(.45,.7,tear2));
-    const foamNoise = smoothstep(0.74, 0.9, h0).mul(0.3).mul(smoothstep(.4,.75,tear2));
+    const swellCrest = smoothstep(.38,.77,w1.add(w2)).mul(waveFade).mul(exposure.mul(.44).add(.045)).mul(smoothstep(.45,.7,tear2));
+    const foamNoise = smoothstep(.68,.88,h0).mul(exposure.mul(.32)).mul(smoothstep(.4,.75,tear2));
     // (v1.4.9) the boat's wake (wakeMap.js, boat.js): its foam, four texels mixed by hand as the depth is, torn up
     const wuv=p.xz.sub(WAKE.origin).div(WAKE_SIZE), wIn=step(0,wuv.x).mul(step(wuv.x,1)).mul(step(0,wuv.y)).mul(step(wuv.y,1));
     const wc=clamp(wuv,0,1).mul(WAKE_N).sub(.5), wc0=floor(wc), wf=fract(wc);
@@ -948,12 +950,12 @@ export class IslandOcean {
     const lit = vec3(U.sunCol).mul(max(U.sunDir.y, 0).mul(0.95)).mul(float(1).sub(U.cover.mul(0.5))).add(skyColor(vec3(0, 1, 0)).mul(0.65)).mul(day).add(0.03);
     // (v1.4.9) the light through a wave as it stands up: the crest goes a clear green-blue, looking towards the sun most
     const toSun = max(dot(normalize(vec3(U.sunDir.x, 0, U.sunDir.z)), normalize(vec3(v.x, 0, v.z)).negate()), 0).mul(.6).add(.4);
-    const glow = vec3(.06, .30, .26).mul(clamp(waveY.mul(.9).add(crestV.mul(standV).mul(sizeV).mul(2.2)), 0, 1)).mul(toSun).mul(float(1).sub(offshore.mul(.5)));
-    const bodyLit = mix(body.add(glow), vec3(1.0, 1.04, 1.08), crest).mul(lit).mul(cloudShadow(p));
+    const glow = vec3(.075, .39, .285).mul(clamp(waveY.mul(.9).add(crestV.mul(standV).mul(sizeV).mul(2.2)), 0, 1)).mul(toSun).mul(float(1).sub(offshore.mul(.5)));
+    const bodyLit = mix(body.add(glow), vec3(.89,.95,.98).mul(tear2.mul(.29).add(.83)), crest).mul(lit).mul(cloudShadow(p));
 
     const r = reflect(v.negate(), n);
     const sky = skyColor(r).mul(float(1).sub(U.night.mul(0.75))).mul(.85);
-    const glint = pow(max(dot(r, U.sunDir), 0), 420).mul(18).add(pow(max(dot(r, U.sunDir), 0), 58).mul(0.52))
+    const glint = pow(max(dot(r, U.sunDir), 0), 360).mul(12).add(pow(max(dot(r, U.sunDir), 0), 48).mul(0.68))
       .mul(vec3(U.sunCol)).mul(float(1).sub(U.night)).mul(float(1).sub(U.cover.mul(0.8)));
 
     // Smooth atmospheric blend into the horizon sky
@@ -962,7 +964,7 @@ export class IslandOcean {
     const fresW = fres.mul(float(1).sub(crest.mul(.92))).mul(mix(float(.55),float(1),smoothstep(.75,.97,float(1).sub(max(dot(n,v),0)))));
     const waterCol = bodyLit.mul(float(1).sub(fresW)).add(sky.mul(fresW)).add(glint.mul(float(1).sub(crest)));
     const finalCol = mix(waterCol, U.horizon, clamp(fogK, 0, 0.90));
-    const opacity=mix(float(.58),float(.99),smoothstep(.05,3.8,depth));
+    const opacity=mix(float(.45),float(.99),smoothstep(.05,3.4,depth));
     m.colorNode=vec4(finalCol,mix(opacity,float(.98),crest));
 
     // A warped 192x192 grid: 2 m squares round the camera (v1.4.9: for the waves breaking and running up the sand;

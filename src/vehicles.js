@@ -194,19 +194,22 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, lamps
   const pw = positionGeometry, rust = fract(sin(dot(floor(pw.mul(14)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
   const charCol = mix(vec3(0.022, 0.02, 0.019).add(rust.mul(0)), burntShell(pw, normalWorld.y, paint, float(1), pw.y.div(1.45).clamp(0, 1)), float(1).sub(glass).mul(float(1).sub(lamp)));   // (v1.2.3 burntShell.js)
   // refined dark tinted automotive glass (rich blue-slate tint, balanced with reflections + custom tint)
-  const glassTint = mix(vec3(0.014, 0.019, 0.025), vec3(0.002, 0.003, 0.004), cu.tint);
-  const col = mix(mix(mix(paint, glassTint, glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
+  const glassTint = mix(vec3(0.013, 0.023, 0.033), vec3(0.002, 0.003, 0.004), cu.tint);
+  // Fade reflected ground light under the sills without tinting decals or lenses.
+  const sillLight = smoothstep(.18,.82,pw.y).mul(.18).add(.82);
+  const shadedPaint = paint.mul(mix(float(1),sillLight,paintMask));
+  const col = mix(mix(mix(shadedPaint, glassTint, glass), t, lamp), mix(charCol, vec3(0.006), glass), burnt);
   m.colorNode = col.mul(cloudShadow(positionWorld));
   const wetGloss = U.wet.mul(paintMask.add(body.mul(0.5))).mul(0.08);
   const custPaint = paintMask.mul(cu.isCust);
   if (maps?.n) m.normalNode = normalMap(texture(maps.n, uv()), vec2(maps.nScale ?? 1));
-  const baseRough = mix(mr ? mr.g.max(0.06) : float(full ? 0.48 : 0.46), float(0.34), paintMask);
+  const baseRough = mix(mr ? mr.g.max(0.06) : float(full ? 0.48 : 0.46), float(0.315), paintMask);
   m.roughnessNode = mix(mix(mix(mix(baseRough, cu.rough, custPaint).sub(wetGloss).max(0.08), float(0.10), glass), float(0.18), lamp), float(0.93), burnt);
-  const baseMetal = mix(mr ? mr.b : float(full ? 0.12 : 0.10), float(0.24), paintMask);
+  const baseMetal = mix(mr ? mr.b : float(full ? 0.12 : 0.10), float(0.21), paintMask);
   m.metalnessNode = mix(mix(baseMetal, cu.metal, custPaint), float(0.0), glass.add(lamp).min(1)).mul(float(1).sub(burnt.mul(0.85)));
-  const baseCoat = full ? paintMask.mul(0.45).add(glass.mul(0.65)).add(lamp.mul(0.45)).add(body.mul(0.14)).min(1) : paintMask.mul(0.22).add(glass.mul(0.55)).min(1);
+  const baseCoat = full ? paintMask.mul(0.64).add(glass.mul(0.72)).add(lamp.mul(0.45)).add(body.mul(0.14)).min(1) : paintMask.mul(0.42).add(glass.mul(0.65)).min(1);
   m.clearcoatNode = mix(baseCoat, cu.coat, custPaint).mul(float(1).sub(burnt));
-  m.clearcoatRoughnessNode = mix(mix(float(0.18), cu.coatRough, custPaint), float(0.09), glass.add(lamp).min(1));
+  m.clearcoatRoughnessNode = mix(mix(float(.145).sub(U.wet.mul(.042)), cu.coatRough, custPaint), float(0.09), glass.add(lamp).min(1));
   // from the driver's seat (iState flag 128): whatever the model has inside its cabin goes, so the cockpit built for it
   // (carInterior.js, which sets the cabin's box here: cabA back x, floor, roof, half width; cabB the windscreen's foot
   // and top x, the scuttle's and the top's height) is all you see; the shell, the glass and the bonnet stay
@@ -940,10 +943,10 @@ function kitPaintMaterial(fit, secondary) {
   const base = secondary ? cu.secCol : cu.mixPaint(paint);
   const col = mix(base, cu.pearlCol, cu.pearlFactor);
   m.colorNode = col;
-  m.roughnessNode = mix(float(0.38), cu.rough, cu.isCust);
-  m.metalnessNode = mix(float(0.26), cu.metal, cu.isCust);
-  m.clearcoatNode = mix(float(0.5), cu.coat, cu.isCust);
-  m.clearcoatRoughnessNode = mix(float(0.17), cu.coatRough, cu.isCust);
+  m.roughnessNode = mix(float(0.315), cu.rough, cu.isCust);
+  m.metalnessNode = mix(float(0.21), cu.metal, cu.isCust);
+  m.clearcoatNode = mix(float(0.64), cu.coat, cu.isCust);
+  m.clearcoatRoughnessNode = mix(float(.145).sub(U.wet.mul(.042)), cu.coatRough, cu.isCust);
   m.emissiveNode = lightPool(positionWorld).mul(col);
   m.userData = { slot, paint };
   return m;

@@ -562,7 +562,7 @@ export function vehicleMaterial(models) {
   base = base.mul(float(1).sub(dmg.mul(smoothstep(0.45, 0.9, dent)).mul(0.35).mul(paintArea)));
   base = mix(base, mix(vec3(0.42, 0.42, 0.4), vec3(0.62), step(0.5, dn2)), scratch);
   // Reflected sky on upward-facing clearcoat and a soft rocker-panel shadow anchor the body.
-  const rocker=smoothstep(.26,.88,y).mul(.12).add(.88);
+  const rocker=smoothstep(.18,.82,y).mul(.18).add(.82);
   base=base.mul(mix(float(1),rocker,paintArea));
   // burnt out: the paint burnt off to soot black, blistered rust-brown on the panels, the glass gone (a dark empty
   // cabin), the lamps, plates and trim all black
@@ -579,7 +579,7 @@ export function vehicleMaterial(models) {
   const plastic = clamp01n(sill.add(clad).add(archLip).add(splitter).add(diffuser).add(intake).add(grille).add(seal));
   const paintE = paint.mul(float(1).sub(archM)).mul(float(1).sub(plastic)).mul(float(1).sub(lens)).mul(float(1).sub(mirrorFace));
   const custPaint = paintE.mul(cust.isCust);
-  let rough = mix(float(0.55), mix(float(0.38), cust.rough, cust.isCust), paint);
+  let rough = mix(float(0.55), mix(float(0.315), cust.rough, cust.isCust), paint);
   rough = mix(rough, float(0.62), plastic);
   rough = mix(rough, float(0.16), clamp01n(dloTrim.add(roofBlk.mul(float(1).sub(cust.twoToneMix)))));
   rough = mix(rough, float(0.85), archM);
@@ -590,11 +590,11 @@ export function vehicleMaterial(models) {
   rough = mix(rough, float(0.18), U.wet.mul(paintE).mul(0.5));
   rough = mix(rough, float(0.93), burnt);
   mat.roughnessNode = rough;
-  const paintMetal = mix(float(0.26), cust.metal, cust.isCust);
+  const paintMetal = mix(float(0.21), cust.metal, cust.isCust);
   mat.metalnessNode = paintE.mul(paintMetal).mul(float(1).sub(dmg.mul(0.5))).add(chromeM.mul(0.88)).add(mirrorFace.mul(0.12)).add(scratch.mul(step(0.5, dn2)).mul(0.5)).min(1).mul(float(1).sub(burnt.mul(0.8)));
-  const paintCoat = mix(float(0.50), cust.coat, cust.isCust);
+  const paintCoat = mix(float(0.64), cust.coat, cust.isCust);
   mat.clearcoatNode = paintE.mul(paintCoat).mul(float(1).sub(dmg.mul(0.8))).add(lens.mul(0.65)).add(dloTrim.mul(0.5)).min(1).mul(float(1).sub(burnt));
-  mat.clearcoatRoughnessNode = mix(mix(float(0.17), cust.coatRough, custPaint), float(0.48), dmg.add(grime).min(1));
+  mat.clearcoatRoughnessNode = mix(mix(float(.145).sub(U.wet.mul(.042)), cust.coatRough, custPaint), float(0.48), dmg.add(grime).min(1));
   // dents and crumples bend the reflections
   const dg = vec3(vnoise(lp.mul(3.6)).sub(0.5), vnoise(lp.mul(3.3).add(3.3)).sub(0.5), vnoise(lp.mul(3.9).add(7.7)).sub(0.5));
   mat.normalNode = worldToView(normalize(normalWorld.add(dg.mul(dmg.mul(0.75)))));
