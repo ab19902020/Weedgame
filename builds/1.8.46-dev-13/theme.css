@@ -1,0 +1,141 @@
+@font-face{font-family:RG;src:url(fonts/rg.woff2);font-style:italic;font-weight:800;font-display:swap}
+@font-face{font-family:Publican;src:url(fonts/pub.woff2);font-weight:700;font-display:swap}
+:root{--acid:#b1ff00;--steel:#23252e;--road:#101117;--cut:polygon(2% 0,100% 0,98% 100%,0 100%);--sport:italic 800 24px/.98 RG,GCDisplay,sans-serif}
+#countyMenu{background:linear-gradient(90deg,#090a11eb,#14122220),url(menu/home.webp) center/cover}
+#countyMenu .titleBlur,body #gcLoad .ld-blur{filter:none;inset:0;background:linear-gradient(180deg,#524c79,#8c5665 36%,#252833 53%,#07070b 88%)}
+.titleBox:before,body #gcLoad .ld-box:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#06060b88,transparent 32%);box-shadow:0 0 65px 30px #08081163}
+.titleBox img{object-fit:contain}
+.titleBox .titleBtns{left:5.7%!important;top:48%!important;width:31%!important;gap:clamp(5px,1vh,13px);transform:skewX(-6deg)}
+.titleBox .titleBtns .tBtn{display:flex;justify-content:space-between;align-items:center;text-align:left;border:none;border-left:4px solid #ffffff48;color:white;background:linear-gradient(100deg,#101015fa,#171620ed);text-transform:uppercase;letter-spacing:.035em;font:var(--sport);font-size:clamp(17px,4.05vh,47px);text-shadow:none;height:clamp(32px,9.4vh,108px);min-height:0;box-shadow:0 5px 15px #07071145;transform:none;transition:transform .14s}
+.titleBtns .tBtn[hidden]{display:none!important}
+.titleBox .titleBtns .tBtn:after{content:"";width:.36em;height:.36em;border:solid currentColor;border-width:.11em .11em 0 0;transform:rotate(45deg);opacity:.7}
+.titleBox .titleBtns .go{border-color:var(--acid);color:var(--acid)}
+.titleBox .titleBtns .tBtn:is(:focus,:hover,.pad-focus),.titleBox .titleBtns:not(:focus-within):not(:hover) .go{transform:translateX(4%);background:var(--acid);color:#0d100a;border-color:var(--acid);outline:none}
+.titleBox .titleAsk{left:4%;right:auto;width:38%;background:#13131c;border:1px solid #ffffff55;border-top:4px solid var(--acid);border-radius:4px;z-index:4}
+.titleBox:has(.titleAsk:not([hidden])) .titleBtns{visibility:hidden}
+.rgPlate{position:absolute;top:5%;right:4%;display:flex;align-items:center;gap:.6em;color:var(--acid);font:var(--sport);font-size:clamp(14px,3vh,35px);background:#0c0c12e8;padding:.32em .56em;clip-path:var(--cut)}
+.rgPlate span{color:#fff;font:800 .46em var(--f);letter-spacing:.15em;border-left:1px solid #ffffff60;padding-left:1em}
+#boot:not(:empty):not(.lbHold){inset:0;transform:none;border:0;border-radius:0;background:#090a11 url(menu/loading.webp) center/contain no-repeat;color:transparent;pointer-events:none}
+body #gcLoad .ld-info{left:5vw;bottom:max(8vh,env(safe-area-inset-bottom));max-width:none;width:90vw;color:white}
+body #gcLoad .ld-box:after{background:linear-gradient(transparent 68%,#080811ed)}
+body #gcLoad .ld-row{font:var(--sport);font-size:clamp(19px,3.8vh,40px);letter-spacing:.03em;opacity:1;justify-content:space-between}
+body #gcLoad .ld-row b,body #gcLoad .ld-tip:before{color:var(--acid)}
+body #gcLoad .ld-tip{opacity:1;font:550 clamp(11px,1.75vh,17px) var(--f);line-height:1.3}
+body #gcLoad .ld-bar{left:5vw!important;width:90vw!important;top:auto!important;bottom:5vh;height:clamp(4px,.8vh,8px);border-radius:0;background:#ffffff50}
+body #gcLoad .ld-bar i{background:var(--acid)}
+#countyMenu .menuContent>small,.padMap h3{color:var(--acid)}
+#countyMenu .menuContent>h1{font:var(--sport);font-size:clamp(38px,11vh,82px);text-transform:uppercase;letter-spacing:0;line-height:.86;color:white}
+#countyMenu nav button,#countyMenu .menuBack{font:var(--sport);font-size:19px;letter-spacing:.04em;text-transform:uppercase;background:#171721f7;border:1px solid #ffffff35;color:#fff;border-radius:2px}
+#countyMenu nav [data-go=play],#countyMenu nav button:is(:focus,:hover,.pad-focus){background:var(--acid);color:#0c0e12}
+#countyMenu.titlePrefs .menuContent>h1,#countyMenu.titlePrefs .menuContent>small{display:none}
+#countyMenu.titlePrefs .menuContent,#countyMenu.titling.titlePrefs .menuContent{padding:0;margin:auto;width:min(850px,93vw);max-height:92dvh;background:linear-gradient(125deg,#201e2a,#0e0f15 60%);border:1px solid #ffffff36;border-top:4px solid var(--acid);border-radius:5px;box-shadow:0 20px 90px 30px #0009;overflow:auto;box-sizing:border-box}
+#countyMenu.titlePrefs .titleArt{opacity:.46}
+#countyMenu .preferences:not([hidden]){display:flex;flex-direction:column;max-height:89dvh;gap:0}
+.rgTop{display:flex;align-items:center;justify-content:space-between;padding:12px 18px}
+#countyMenu :is(.rgTop,.padMap) h2{font:var(--sport);font-size:clamp(26px,5.5vh,44px);color:#fff;text-transform:uppercase;letter-spacing:.02em}
+.rgTop h2:before{content:"RG";border-right:1px solid #ffffff38;padding-right:.4em;margin-right:.4em;color:var(--acid)}
+#countyMenu .menuBack{padding:7px 16px;transform:none}
+.rgTabs{display:flex;flex-shrink:0;gap:3px;padding:0 14px 9px;overflow:auto}
+#countyMenu .rgTabs button{flex:1;text-align:center;font:800 clamp(10px,1.6vw,13px) var(--f);padding:11px 6px;letter-spacing:.04em;text-transform:uppercase;color:#dadbe2;border:0;border-radius:2px;background:#ffffff10;transform:none}
+#countyMenu .rgTabs button[aria-pressed=true],#countyMenu .menuBack:focus{background:var(--acid);color:#0c0d10}
+.rgList{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 14px 14px;display:grid;gap:4px;scrollbar-color:#b1ff00 #272733}
+.rgOff{display:none!important}
+#countyMenu .preferences .rgList label,#countyMenu .rgList button{background:#ffffff09;font:600 clamp(12px,1.7vw,15px) var(--f);color:#f8f8ff;border-radius:2px;border:0;border-left:3px solid transparent;padding:7px 12px;min-height:40px}
+#countyMenu .preferences .rgList label:focus-within,#countyMenu .rgList button:focus{border-left-color:var(--acid);background:#b1ff0015}
+#countyMenu .preferences .rgList select{width:44%;min-width:0;background:#0d0e14;color:var(--acid);font:650 13px var(--f);border:1px solid #ffffff26;border-radius:3px;padding:5px 9px;min-height:34px;text-overflow:ellipsis}
+#countyMenu .preferences :is(output,h3,a){color:var(--acid)!important}
+#countyMenu .preferences input{accent-color:var(--acid);width:80%;min-width:0}
+#countyMenu .preferences a{padding:12px;font:600 13px var(--f)}
+#countyMenu .padMap{padding:16px}
+#countyMenu .padMap dl{background:#ffffff0a;border-radius:0;border-left:3px solid var(--acid)}
+#countyMenu .padMap dt{color:var(--acid)}
+#countyMenu .padMap dd{color:#fff}
+#countyMenu .preferences :is(select,input,button):is(:focus-visible,.pad-focus){outline:2px solid #fff;outline-offset:-2px}
+/* Counters */
+#orderPanel[data-kind]{--paper:#1b191f;--trim:#ffce35;--edge:#d53e23;--light:#fff8ea;background:#070711ac}
+#orderPanel[data-food=chicken]{--edge:#bb1d2e;--trim:#ffd4ad}
+#orderPanel[data-food=piri]{--edge:#0b6b56;--trim:#ffab58}
+#orderPanel[data-food=mex]{--edge:#993151;--trim:#e9f65b}
+#orderPanel[data-food=pizza]{--edge:#a32c22;--trim:#bbf28d}
+#orderPanel[data-food=kebab]{--edge:#633689;--trim:#ffd97e}
+#orderPanel[data-kind=pub]{--paper:#112620;--trim:#f4c770;--edge:#203e31;--light:#fff4d8}
+#orderPanel[data-kind=deli]{--paper:#31231f;--trim:#ffdaaa;--edge:#865338}
+#orderPanel[data-food=sub]{--edge:#106448;--trim:#ffda64;--paper:#152d24}
+#orderPanel[data-kind=coast]{--paper:#0c2339;--trim:#95edf7;--edge:#125075}
+#orderPanel[data-kind=lounge]{--paper:#201729;--trim:#eac49d;--edge:#533045}
+#orderPanel[data-kind] .op-card{background:var(--paper);border-radius:6px;box-shadow:0 16px 64px #000b;overflow:hidden;--ink:var(--trim);border-color:#fff3}
+#orderPanel[data-kind] .op-head{background:linear-gradient(105deg,var(--edge) 36%,transparent),repeating-linear-gradient(-60deg,#ffffff06 0 9px,transparent 9px 18px);padding:10px 16px}
+#orderPanel .rgSeal{width:39px;height:39px;display:grid;place-items:center;color:var(--trim);flex:none}
+.rgSeal svg{width:100%}
+#orderPanel[data-kind] .op-head>div:nth-child(2){margin-right:auto;min-width:0}
+#orderPanel[data-kind] .op-head small{font:800 10px var(--f);letter-spacing:.16em;color:var(--trim);margin:0 0 3px}
+#orderPanel[data-kind] .op-head b{font:var(--sport);letter-spacing:.025em;font-size:clamp(22px,4.8vh,34px);text-transform:uppercase;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--light)}
+#orderPanel[data-kind] .op-cash{color:var(--light);border:1px solid #ffffff38;background:#0002;border-radius:3px;font-size:12px}
+#orderPanel[data-kind] .op-cancel{border:none;border-radius:2px;color:white;background:#0003;font-size:22px}
+#orderPanel[data-kind] .op-tabs{padding:0 12px;gap:2px;background:#0002}
+#orderPanel[data-kind] .op-tabs button{padding:0 13px;min-height:38px;border-radius:0;background:none;border:0;border-bottom:3px solid transparent;font:700 13px var(--f);color:var(--light)}
+#orderPanel[data-kind] .op-tabs button[aria-pressed=true]{border-color:var(--trim);color:var(--trim)}
+#orderPanel[data-kind] .op-row{border-radius:4px;border:1px solid #fff2;grid-template-columns:minmax(0,1fr) 37px 19px 37px}
+#orderPanel[data-kind] .op-row.on{border-color:var(--trim);box-shadow:inset 3px 0 var(--trim)}
+#orderPanel[data-kind] .op-row button{min-height:37px}
+#orderPanel[data-kind] .op-nm{color:var(--light);line-height:1.22}
+#orderPanel[data-kind] .op-nm svg{flex:none}
+#orderPanel[data-kind] .op-btns button{border-radius:4px;font:700 14px var(--f)}
+#orderPanel[data-kind] button:disabled{opacity:.42}
+#orderPanel[data-kind] .op-take:not(:disabled){border-color:var(--trim);color:var(--trim)}
+#orderPanel[data-kind] .op-foot{background:#0004}
+#orderPanel[data-kind=grill] .op-items{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:9px}
+#orderPanel[data-kind=grill] .op-row{grid-template-columns:1fr 32px 1fr;gap:0;padding:7px;background:#242229}
+#orderPanel[data-kind=grill] .op-row.on{background:#39343a}
+#orderPanel[data-kind=grill] .op-nm{grid-column:1/-1;text-align:center;flex-direction:column;gap:6px;justify-content:center;padding:0 2px 8px;font-weight:750}
+#orderPanel[data-kind=grill] .op-nm svg{width:62px;height:62px;filter:drop-shadow(0 5px 4px #0004)}
+#orderPanel[data-kind=grill] .op-pr{font:var(--sport);font-size:19px;margin:4px 0}
+#orderPanel[data-kind=grill] .op-row :is(.op-minus,.op-plus){border-radius:4px}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-card{width:min(736px,95vw);border:1px solid var(--trim);border-radius:3px}
+#orderPanel:is([data-kind=pub],[data-kind=lounge],[data-kind=deli],[data-food=seaside]) .op-head b{font:700 clamp(18px,4vh,30px)/1.15 Publican,serif;text-transform:none;letter-spacing:-.02em}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-items{grid-template-columns:1fr;gap:0;padding:0 16px}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-row{border:none;border-bottom:1px solid #faf1cd30;background:none;box-shadow:none;padding:6px}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-row.on{background:#f4c77014}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-nm>span{flex:1;display:flex;align-items:baseline;gap:10px;font:700 15px Publican,serif}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-nm>span:before{content:"";order:1;flex:1;border-bottom:1px dotted #ffffff42}
+#orderPanel:is([data-kind=pub],[data-kind=lounge]) .op-pr{order:2;margin-right:12px}
+#counterPanel.local-shop .cp-card,#gamePanel .gp-top,#phone .phApp-head,#dev .devHead{background:linear-gradient(120deg,#292735,#111218);border-color:#ffffff24}
+#counterPanel.local-shop .cp-head{border-left:5px solid var(--acid);background:#17171f}
+#counterPanel.local-shop .cp-head b,#gamePanel .gp-top b,#phone .phApp-head b,#phone .phSec h4{font:var(--sport);font-size:20px;letter-spacing:.02em;text-transform:uppercase;color:white}
+#counterPanel.local-shop .cp-row:not(.danger) em,#gamePanel .gp-cash,#phone .phSeg button.on{color:#131512;background:var(--acid);border:0;border-radius:3px}
+#counterPanel.local-shop .cp-row:not(.danger){border-radius:3px}
+#phone .phSec h4{font-size:16px;color:var(--acid)}
+#phone .phApp-head span{color:#d1d2da}
+#phone .phCards,#phone .phQuote{background:#191a23;border-color:#fff2;border-radius:7px}
+#phone .phCards button:focus,#counterPanel.local-shop button:focus,#orderPanel[data-kind] button:is(:focus-visible,.pad-focus){outline:2px solid var(--acid);outline-offset:-2px}
+@media(max-height:440px){
+ .rgTop{padding:6px 14px}.rgTabs{padding-bottom:6px}
+ #countyMenu .rgTabs button{padding:8px}
+ #orderPanel[data-kind] .op-head{padding:6px 12px}
+ #orderPanel[data-kind] .op-foot{padding:5px 12px}
+ #orderPanel[data-kind=grill] .op-nm svg{height:44px;width:44px}
+ #orderPanel[data-kind=grill] .op-nm{gap:3px;font-size:13px}
+}
+@media(orientation:portrait){
+ .titleBox .titleBtns{top:109%!important;left:12%!important;width:74%!important;gap:8px}
+ .titleBox .titleBtns .tBtn{height:clamp(36px,6.6vh,64px);font-size:22px}
+ .titleArt .titleBox{top:9%!important}
+ .titleBox .titleAsk{left:7%;width:86%;top:108%}
+ body #gcLoad .ld-info{bottom:12vh}body #gcLoad .ld-bar{bottom:8vh}
+}
+@media(max-width:540px){
+ #orderPanel[data-kind] .op-head{gap:6px;padding:9px}
+ #orderPanel[data-kind] .op-head small{letter-spacing:.08em}
+ #orderPanel[data-kind] .op-cash{font-size:10px;padding:5px}
+ #orderPanel[data-kind] .op-items{padding:7px}
+ #orderPanel[data-kind=grill] .op-items{grid-template-columns:1fr 1fr}
+ #orderPanel[data-kind] .op-head b{font-size:17px}
+ #orderPanel[data-kind] .rgSeal{width:26px}
+ #orderPanel[data-kind] .op-nm svg{width:28px}
+ #orderPanel[data-kind=grill] .op-nm svg{width:52px}
+ #orderPanel[data-kind] .op-btns{width:100%}
+ #orderPanel[data-kind] .op-btns button{flex:1;padding:0 8px}
+ #countyMenu .rgTabs button{padding:10px 4px;letter-spacing:0}
+ #countyMenu .preferences .rgList label{padding:6px;gap:4px}
+ .titleBox .titleBtns .tBtn{font-size:17px}
+}
