@@ -218,7 +218,10 @@ function packMaterial(tex, ref, full = false, def = null, hasPart3 = true, lamps
   // in is ever drawn (some models have one), opaque dark tint that blacked out half the windscreen (the Lamborghini's,
   // the F40's, the W16's); the outer glass faces away from you anyway
   const glassCab = step(0.5, glass).mul(step(cabA.x.sub(0.35), pg.x)).mul(step(pg.x, cabB.x.add(0.2))).mul(step(cabB.z.sub(0.15), pg.y)).mul(step(abs(pg.z), cabA.w.add(0.25)));
-  m.maskNode = seated.mul(inCab.add(glassCab).min(1)).lessThan(0.5);
+  const portFlag=mix(float(512),float(256),step(0,pg.z));
+  const rolled=step(.5,fract(floor(fl.div(portFlag)).mul(.5)));
+  const frontSide=step(.48,abs(pg.z)).mul(step(-.36,pg.x)).mul(step(pg.x,1.05)).mul(step(.65,pg.y));
+  m.maskNode = seated.mul(inCab.add(glassCab).min(1)).add(rolled.mul(frontSide).mul(glass)).lessThan(0.5);
   // the lamp lenses (part 2) by their colour, as tools/vehicles/lamp-table.py sorts them (v1.3.3): white or clear at
   // the front, headlamps, with the lights on; red at the back, tail lamps, brighter on the brakes, lit in a fixed red
   // scaled by the lens's own brightness (a dark-red lens, the EQC's light bar, glowed a dull brown or not at all);
@@ -759,7 +762,7 @@ export class VehicleRenderer {
       const dmg = v.dmg, dga = mesh.geometry.attributes.iDmg.array;
       if (dmg) { dga[i * 4] = dmg[0]; dga[i * 4 + 1] = dmg[1]; dga[i * 4 + 2] = dmg[2]; dga[i * 4 + 3] = dmg[3]; } else dga.fill(0, i * 4, i * 4 + 4);
       const st = mesh.geometry.attributes.iState;
-      const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0);
+      const flags = (v.brake ? 1 : 0) | (v.reversing ? 2 : 0) | (v.ind === 1 ? 4 : 0) | (v.ind === 2 ? 8 : 0) | (v.hazard || v.alarmT > 0 ? 16 : 0) | (v.burnt ? 32 : 0) | (v.burning ? 64 : 0) | (v.camInside ? 128 : 0) | (v.player && v.windowSide ? (v.windowSide>0 ? 256 : 512) : 0);
       // (one slot a car a frame: the body kit, drawn above, and the wheels below read the same one)
       if (v.custom && v._csF !== this.frameNo) { v._cs = registerCustomSlot(v); v._csF = this.frameNo; }
       const custSlot = v.custom ? v._cs || 0 : 0;

@@ -891,6 +891,11 @@ export class Wanted {
     const G = this.G, me = G.brothers.me;
     if (this.hold?.kind === 'wasted' || this.hold?.kind === 'busted') return;
     if (G.royale?.active) { if (!G.royale.me?.alive) return; dmg = G.royale.absorb(dmg); }   // (v1.7.22: a vest takes it first)
+    if(!G.royale?.active && !G.shipment?.active && me.houseVest>0 && dmg>0){
+      const absorbed=Math.min(me.houseVest,dmg*.7);
+      me.houseVest-=absorbed; dmg-=absorbed;
+      if(me.houseVest<=0)G.hud?.toast?.('Vest worn out',1.6);
+    }
     me.hp = Math.max(0, (me.hp ?? 100) - dmg);
     this.lastHurt = G.time; this.hitFlash = Math.min(1, this.hitFlash + 0.55); this.lastFrom = [fx, fz];
     G.threats?.hit(fx, fz);   // (v1.5.4: a red wedge round the crosshair points to where it came from, threats.js)
@@ -965,7 +970,7 @@ export class Wanted {
     let paid, dropped = null;
     if (verb === 'Merked') { const L = deathLoss(cash(me)); paid = L.lost; me.cash = L.left; dropped = G.breakIns?.dropAll?.() || null; }
     else { paid = Math.min(cash(me), fee); me.cash = Math.round((cash(me) - paid) * 100) / 100; }
-    me.hp = 100; G.falls?.reset(); this.tasers?.clear(); a.down = 0; this.hold = null; this.hitFlash = 0;
+    me.houseVest=0; me.hp = 100; G.falls?.reset(); this.tasers?.clear(); a.down = 0; this.hold = null; this.hitFlash = 0;
     G.hud.fade(`${verb} · ${best[0].replace(/^the /, 'The ')}`);
     const lostKit = dropped && (dropped.bags || dropped.loose || dropped.goods) ? ' and everything you were carrying' : '';
     G.hud.banner(verb === 'Merked' ? `Patched up at ${best[0]} · ${paid ? `lost £${Math.round(paid).toLocaleString('en-GB')} (half your cash)` : 'no cash on you to lose'}${lostKit} · bank it next time` : `Let out of ${best[0]} · ${paid ? '£' + paid.toFixed(0) + ' ' + what : 'no ' + what + ' (skint)'}`, 'clear', 7);

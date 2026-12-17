@@ -1,3 +1,4 @@
+import { aimingFromCar } from './streetAssist.js';
 import { AircraftCrash } from './aircraftCrash.js';
 import { contactPoint } from './fightFx.js';
 // Fighting and firearms for Cal.
@@ -258,9 +259,16 @@ export class Combat {
     // the wheel and the number keys
     for (let n = 0; n <= 12; n++) if (I.consume('weapon' + n)) this.select(n === 0 ? null : WEAPONS[n - 1]?.key);
     if (I.consume('wheel')) G.hud?.toggleWheel?.();
-    this.tick(0, dt); this.tinkN = 0;
+    this.tick(B.active, dt); this.tinkN = 0;
     const me = B.me, i = B.active, s = this.s[i], a = B.actor[i];
-    const busy = !!me.vehicle || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen || !!me.swimming || G.wanted?.holding?.() || !!G.parachute?.state;   // (v1.6.2: no aiming in the water; nor held for an arrest; v1.6.7: nor in the air on a parachute)
+    const car=B.vehicleOf(me);
+    const windowAim=aimingFromCar(G,car);
+    if(car && !windowAim && (G.controller?.padAim||I.held.has('aim')) && !this.windowHint){
+      G.hud?.toast?.('Equip a handgun, compact SMG or sawn-off before aiming',2);
+    }
+    this.windowHint=!!car && (G.controller?.padAim||I.held.has('aim'));
+    if(car && !windowAim)s.queued=false;
+    const busy = (!!me.vehicle && !windowAim) || G.transit?.ride || G.interiors?.games?.open || G.hud?.wheelOpen || !!me.swimming || G.wanted?.holding?.() || !!G.parachute?.state;   // (v1.6.2: no aiming in the water; nor held for an arrest; v1.6.7: nor in the air on a parachute)
     // (v1.1.3) fists up: Aim slips a punch (or feints)
     if (!busy && !this.weapon(i)) {
       const aimNow = I.held.has('aim') || !!I.aimLatch || !!G.controller?.padAim;
@@ -280,10 +288,21 @@ export class Combat {
         else { s.holdT = 0; s.heavyDone = false; }
       }
       else if (w.melee) { if (hitPressed) this.slash(i); }
-      else this.trigger(i, w, hitPressed, hitHeld, dt);
+      else if(windowAim){
+        const d=this.camLine(me).d, side=-Math.sin(car.heading)*d.x+Math.cos(car.heading)*d.z;
+        s.posed=false;
+        if(Math.abs(side)>.38) {
+          car.windowSide=Math.sign(side);
+          this.trigger(i,w,hitPressed,hitHeld,dt);
+        } else {
+          car.windowSide=0;
+          s.queued=false;
+          if(hitPressed)G.hud?.toast?.('Aim through a side window',1.2);
+        }
+      } else this.trigger(i, w, hitPressed, hitHeld, dt);
     }
     // Call of Duty–style First-Person viewmodel positioning when in First-Person mode on foot
-    if (B.firstPerson && !busy) this.poseFirstPerson(i, dt); else { this.fpArms?.hide(); lensMode(s.gun, false); }
+    if (B.firstPerson && !busy && !car) this.poseFirstPerson(i, dt); else { this.fpArms?.hide(); lensMode(s.gun, false); }
     // Update live grenades & RPG rockets in flight
     this.updateProjectiles(dt);
     // the shot and the blows shake the camera a little
@@ -363,7 +382,7 @@ export class Combat {
     if (held && !was && i === B.active) G.haptics?.aimIn?.();   // (v0.89) the gun comes up
     if (!held && was) this.scopeZoom = 1;
     // free aim: no lock, no snapping on to people, Next and swipes do nothing
-    if (!G.aimAssist) { s.lock = null; s.hover = null; this.swipe = null; I.consume('nextTarget'); if (held) s.aimT = Math.max(s.aimT, 0.35); return; }
+    if (!G.aimAssist || me.vehicle) { s.lock = null; s.hover = null; this.swipe = null; I.consume('nextTarget'); if (held) s.aimT = Math.max(s.aimT, 0.35); return; }
     if (!held) { s.lock = null; s.hover = this.hoverTarget(i, w, dt); return; }
     s.hover = null;
     s.aimT = Math.max(s.aimT, 0.35);                 // the gun stays up while Aim is held
@@ -423,7 +442,7 @@ export class Combat {
   reticle(i = this.G.brothers.active) {
     const s = this.s[i], w = this.weapon(i); if (!w || w.melee) return null;
     // free aim: always the middle of the view, red while it is over someone standing
-    if (!this.G.aimAssist) {
+    if (!this.G.aimAssist || this.G.brothers.me.vehicle) {
       const h = s.cross?.hit;
       return { center: true, on: (h?.kind === 'ped' && !h.ped.dead) || (h?.kind === 'animal' && !h.a.dead), dist: h?.t ?? w.range };
     }
@@ -442,7 +461,7 @@ export class Combat {
   tick(i, dt) {
     const s = this.s[i], w = this.weapon(i), b = this.G.brothers.b[i];
     s.aimT -= dt; s.fireT -= dt; s.comboT -= dt; s.guard = Math.max(0, s.guard - dt);
-    s.aim += ((s.aimT > 0 && !b.vehicle ? 1 : 0) - s.aim) * Math.min(1, dt * (s.aimT > 0 ? 20 : 6));
+    s.aim += ((s.aimT > 0 && (!b.vehicle || s.aimHeld) ? 1 : 0) - s.aim) * Math.min(1, dt * (s.aimT > 0 ? 20 : 6));
     s.recoil *= Math.exp(-dt * 14); s.pump = Math.max(0, s.pump - dt);
     s.bloom = Math.max(0, (s.bloom || 0) - dt * 0.095);
     if (this.hitMarkerT > 0) this.hitMarkerT = Math.max(0, this.hitMarkerT - dt);
@@ -523,12 +542,14 @@ export class Combat {
   shoot(i, w) {
     if (w.throwable || w.launcher) { this.fireProjectile(i, w); return; }
     const G = this.G, B = G.brothers, b = B.b[i], s = this.s[i];
-    const o = s.posed ? s.muzzle.clone() : new THREE.Vector3(b.x + s.aimDir.x * 0.6, b.y + 1.4, b.z + s.aimDir.z * 0.6);
+    const car=B.vehicleOf(b);
+    const port=car ? (car.windowSide||1)*(car.def.W*.5+.04) : 0;
+    const o = car ? new THREE.Vector3(car.x-Math.sin(car.heading)*port,car.y+Math.max(.9,(car.def.H||1.55)*.77),car.z+Math.cos(car.heading)*port) : s.posed ? s.muzzle.clone() : new THREE.Vector3(b.x + s.aimDir.x * 0.6, b.y + 1.4, b.z + s.aimDir.z * 0.6);
     // free aim: the rounds go down the crosshair's line, so what's under the crosshair is what's hit. (Fired from
     // the muzzle, a hand's width off that line, a round aimed just past someone clipped them.) The tracer still
     // leaves the muzzle, and anything in the first couple of metres in front of the gun stops the round: no
     // shooting through a wall you're pressed against.
-    const line = !G.aimAssist && i === B.active ? this.camLine(b) : null;
+    const line = (car || !G.aimAssist) && i === B.active ? this.camLine(b) : null;
     // (v1.5.0) aimed down the sight in first person: down the sight's line (the gun's bore, where its reticle is), so
     // the kick and the sway the reticle shows are where the round goes
     if (line && B.firstPerson && s.posed && (s.fpAds || 0) > 0.6 && s.gunQ) { line.d.set(0, 0, 1).applyQuaternion(s.gunQ).normalize(); line.o.copy(this.G.camera.position).addScaledVector(line.d, 0.7); }
@@ -1031,7 +1052,7 @@ export class Combat {
     { const h = G.wildlife?.rayHit?.(o, d, best.t, raySegment); if (h && h.t < best.t) best = { kind: 'animal', t: h.t, a: h.a }; }
     // vehicles
     for (const v of G.traffic.list) {
-      if (v.hidden || !v.def) continue;
+      if (v.hidden || !v.def || v.id===G.brothers.b[shooter]?.vehicle && v.id!=null) continue;
       const dx = v.x - o.x, dz = v.z - o.z, R = v.def.L / 2 + 1; if (dx * dx + dz * dz > (best.t + R) ** 2) continue;
       const t = rayBox(o, d, v);
       if (t != null && t < best.t) best = { kind: 'car', t, v };

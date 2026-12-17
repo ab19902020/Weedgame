@@ -41,15 +41,18 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); this.held.clear(); this.release(); });
     // the right mouse button aims (locks on), as in GTA on a PC
     addEventListener('mousedown', e => { if (e.button === 2) { this.pressed.add('aim'); this.held.add('aim'); } });
-    addEventListener('mouseup', e => { if (e.button === 2) this.held.delete('aim'); });
+    addEventListener('mouseup', e => { if (e.button === 2) this.held.delete('aim'); if(e.button===0||e.button===2)this.held.delete('hit'); });
     addEventListener('contextmenu', e => { if (!e.target.closest?.('input,textarea')) e.preventDefault(); });
     addEventListener('deviceorientation', e => this.orient(e));
   }
   // ------------------------------------------------------------------ pointers
   down(e) {
+    if(this.driving && e.pointerType==='mouse' && this.held.has('aim') && e.button===0 && !e.target.closest('button,.panel,#map')){
+      this.held.add('hit');this.pressed.add('hit');return;
+    }
     if (e.target.closest('button,.panel,#map,.pedal,.arrow')) return;
     e.preventDefault();
-    const left = e.clientX < innerWidth * 0.48;
+    const left = e.clientX < innerWidth * 0.48 && !(this.driving && e.pointerType==='mouse' && e.button===2);
     if (left && this.driving && this.steering === 'Steering wheel' && this.wheel.id == null) {
       this.wheel = { id: e.pointerId, ox: e.clientX, x: 0 };
       this.placeWheel(e.clientX, e.clientY);

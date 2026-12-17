@@ -572,6 +572,9 @@ export function vehicleMaterial(models) {
   base = mix(base, mix(charCol, vec3(0.006), glassPart), burnt);
   const mirrorFace = eqf(part, 15);
   base = mix(base, vec3(0.045, 0.052, 0.062), mirrorFace);
+  const portFlag=mix(float(512),float(256),step(0,z));
+  const rolled=step(.5,fract(floor(flags.div(portFlag)).mul(.5)));
+  mat.maskNode=rolled.mul(sideGlass).mul(step(-.36,x)).mul(step(x,1.05)).lessThan(.5);
   mat.colorNode = base;
   // ---------------- surface response
   const lens = clamp01n(inHL.add(inTL).add(glassPart));

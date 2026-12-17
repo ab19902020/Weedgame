@@ -1,3 +1,4 @@
+import {floorAccess} from './roomAccess.js';
 // (v1.7.22) Drop Zone: a last-squad-standing battle royale over one of the county's towns.
 //
 // Fifty go up in the drop plane, solo, in pairs or in fours (the other forty-nine, and your own squad, are
@@ -261,6 +262,7 @@ export class Royale {
     const R = rng(((typeof s.id === 'number' ? s.id : [...String(s.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0) * 7 + 3);
     const NO = /^(hall|landing|corridor|stair|lobby|porch|bath|wc|toilet|lift|concourse|cell|holding|vault|entrance|foyer)/;
     const rank = r => /^(bed|study|bedsit)/.test(r.name) ? 3 : /^(living|lounge|dining|kitchen|office|sitting|family|games|den)/.test(r.name) ? 2 : 1;
+    const access=floorAccess(P);
     const rooms = [];
     for (const lv of P.levels || []) for (const r of lv.rooms) if (!NO.test(r.name) && !NO.test(r.kind || '') && r.x1 - r.x0 >= 1.7 && r.y1 - r.y0 >= 1.7) rooms.push(r);
     rooms.sort((p, q) => rank(q) - rank(p) || R() - 0.5);
@@ -276,13 +278,14 @@ export class Royale {
         if (gaps.some(([gx, gy]) => Math.hypot(x - gx, y - gy) < 1.25)) continue;
         if ((P.stairs || []).some(st => (st.lv === r.lv || st.lv + 1 === r.lv) && x > st.x0 - 0.7 && x < st.x1 + 0.7 && y > st.y0 - 0.9 && y < st.y1 + 0.9)) continue;
         const [cx, cy] = P.collide(x, y, 0.55, fh + 0.05); if (Math.hypot(cx - x, cy - y) > 0.01) continue;
+        if(!access?.has(x,y,r.lv))continue;
         spots.push([x, y]);
       }
       if (!spots.length) continue;
       const [lx, ly] = spots[Math.floor(R() * spots.length)], [x, z] = I.toWorld(s, lx, ly);
       return { x, z, y: b.floor0 + fh, h, room: r.name };
     }
-    const ex = P.exit?.x ?? s.doorX ?? s.W / 2, ey = (P.exit?.y ?? 0.75) + 1.05, [x, z] = I.toWorld(s, ex, ey);
+    const ex = P.exit?.x ?? s.doorX ?? s.W / 2, ey = (P.exit?.y ?? 0.75) + 1.05, [x, z] = I.toWorld(s, ...(access?.fallback()||[ex,P.exit?.y??.75]));
     return { x, z, y: b.floor0, h, room: 'hall' };
   }
   crateMesh() {
@@ -294,13 +297,45 @@ export class Royale {
     };
     const box = new THREE.Mesh(this._crateGeo ||= new THREE.BoxGeometry(0.8, 0.46, 0.5), M.box); box.position.y = 0.23; g.add(box);
     for (const x of [-0.3, 0.3]) { const b = new THREE.Mesh(this._bandGeo ||= new THREE.BoxGeometry(0.06, 0.48, 0.52), M.band); b.position.set(x, 0.23, 0); g.add(b); }
-    const lid = new THREE.Mesh(this._lidGeo ||= new THREE.BoxGeometry(0.66, 0.02, 0.36), M.glow); lid.position.y = 0.47; g.add(lid); g.userData.glow = lid;
+    const lid = new THREE.Mesh(this._lidGeo ||= new THREE.BoxGeometry(0.17, 0.014, 0.035), M.glow); lid.position.set(0,.495,.15); g.add(lid); g.userData.glow = lid;
+    // One shared vertex-coloured mesh for all hard-case fittings.
+    if(!this.caseDetails){
+      const positions=[],colors=[];
+      function part(x,y,z,w,h,d,color){
+        const geo=new THREE.BoxGeometry(w,h,d).toNonIndexed(),p=geo.attributes.position;
+        const tint=new THREE.Color(color);
+        for(let j=0;j<p.count;j++){
+          positions.push(x+p.getX(j),y+p.getY(j),z+p.getZ(j));
+          colors.push(tint.r,tint.g,tint.b);
+        }
+        geo.dispose();
+      }
+      part(0,.463,0,.81,.034,.51,0x242c26);
+      part(0,.398,0,.81,.018,.51,0x0e1315);
+      for(const side of [-1,1]){
+        part(side*.255,.4,.268,.068,.105,.025,0x9ca69d);
+        part(side*.255,.407,.284,.04,.046,.012,0x313535);
+        part(side*.405,.25,0,.022,.085,.25,0x181e1d);
+        for(const back of [-1,1])part(side*.38,.052,back*.23,.065,.1,.065,0x141915);
+      }
+      for(let i=-2;i<=2;i++)part(.11*i,.485,-.06,.028,.017,.2,0x515f49);
+      part(0,.26,.258,.206,.08,.013,0xe0d9bd);
+      for(let i=-6;i<=6;i++)part(.012*i,.26,.267,i%3?.005:.009,.053,.005,0x242828);
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+      this.caseDetails=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.52,metalness:.36}));
+    }
+    g.add(this.caseDetails.clone());
     return g;
   }
   syncCrates(dt) {
     const G = this.G, I = G.interiors; if (!I?.built) return;
+    for(const [id,c] of this.crates)if(I.built.get(id)!==c.b){G.scene.remove(c.m);this.crates.delete(id)}
+    let budget=1;
     for (const b of I.built.values()) {
       const s = b.site; if (this.crates.has(s.id) || this.opened.has(s.id) || !this.lootable(s)) continue;
+      if(!budget--)break;
       const p = this.crateSpot(b), m = this.crateMesh(); m.position.set(p.x, p.y, p.z); m.rotation.y = -p.h; G.scene.add(m);
       this.crates.set(s.id, { m, p, b, s });
     }
@@ -316,6 +351,8 @@ export class Royale {
     if (!this.active || !this.me?.alive) return null;
     const c = this.crates.get(IN.site.id); if (!c || this.opened.has(IN.site.id)) return null;
     if (Math.hypot(me.x - c.p.x, me.z - c.p.z) > 1.5 || Math.abs(me.y - c.p.y) > 1.2) return null;
+    const I=this.G.interiors,[x,y]=I.toLocal(IN.site,me.x,me.z),[cx,cy]=I.toLocal(IN.site,c.p.x,c.p.z);
+    if(IN.plan.ray(x,y,cx,cy,me.y-IN.floor0+.6)<1)return null;
     return { text: 'Open the loot crate', act: 'royaleLoot', site: IN.site };
   }
   act(p) {

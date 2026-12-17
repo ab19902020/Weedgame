@@ -31,7 +31,7 @@ export function windowAt(I, IN, me) {
   const mid = (o.a + o.b) / 2, at = w.o === 'h' ? [mid, w.c] : [w.c, mid];
   const [wx, wz] = I.toWorld(s, at[0], at[1]);
   const nx = s.ax[0] * out[0] + s.ay[0] * out[1], nz = s.ax[1] * out[0] + s.ay[1] * out[1];
-  return { x: wx, z: wz, nx, nz, sill: IN.floor0 + best.lv.h + o.bot, top: IN.floor0 + best.lv.h + o.top, w: o.b - o.a, upstairs: best.lv.i > 0, site: s, d: bd };
+  return { opening:o, x: wx, z: wz, nx, nz, sill: IN.floor0 + best.lv.h + o.bot, top: IN.floor0 + best.lv.h + o.top, w: o.b - o.a, upstairs: best.lv.i > 0, site: s, d: bd };
 }
 
 // through it: the glass out ahead of him, and him out after it
@@ -40,12 +40,23 @@ export function jumpOut(G, I, win) {
   const wall = (win.site.door?.wall ?? 0.3) + 0.35;   // (out past the outside face of the wall)
   const gx = win.x + win.nx * wall, gz = win.z + win.nz * wall, gy = (win.sill + win.top) / 2;
   // the pane bursting outwards, the frame's splinters with it
-  if (D) {
+  const fresh=!win.opening?.broken;
+  if(win.opening){
+    win.opening.broken=true;
+    win.opening.removePane?.();
+    delete win.opening.removePane;
+  }
+  if (D && fresh) {
+    for(let j=-2;j<=2;j++){
+      const offset=j*Math.min(.21,win.w*.18);
+      D.burst('glass',4,gx-win.nz*offset,gy+.18*Math.cos(j),gz+win.nx*offset,
+        win.nx*3-win.nz*j,1.8-.22*Math.abs(j),win.nz*3+win.nx*j,1.15);
+    }
     D.burst('glass', 26, gx, gy, gz, win.nx * 4.5, 1.5, win.nz * 4.5, 2.2);
     D.burst('glass', 10, gx, gy - 0.3, gz, win.nx * 2, 0.5, win.nz * 2, 1.2);
     D.burst('splinter', 3, gx, gy, gz, win.nx * 3, 1.2, win.nz * 3, 1.5, [0.92, 0.92, 0.9]);
   }
-  G.breakables?.sound?.('glass', gx, gz, 1);
+  if(fresh) G.breakables?.sound?.('glass', gx, gz, 1);
   G.haptics?.rumble?.(0.55, 0.45, 160);
   // out he goes: from the sill, moving outwards and up a little, as if he'd dived through it
   me.inside = null; I.showVeg?.();
@@ -57,6 +68,6 @@ export function jumpOut(G, I, win) {
   if (PK) { PK.stop?.(); PK.air = true; PK.airT = 0; PK.vy = 2.2; PK.peak = me.y; }
   const a = B.actor?.[B.active]; if (a) { a.x = me.x; a.y = me.y; a.z = me.z; a.heading = me.heading; }
   // (anyone who saw that: the neighbours hear the glass go)
-  G.peds?.disturb?.(gx, gz, 30, 'gun');
+  if(fresh) G.peds?.disturb?.(gx, gz, 30, 'gun');
   G.events?.emit?.('windowJump', { x: gx, z: gz, site: win.site, upstairs: win.upstairs });
 }

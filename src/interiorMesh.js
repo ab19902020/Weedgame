@@ -325,6 +325,19 @@ class GB {
       if (!b.p.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
+      if(b.panes)for(const [opening,first,end] of b.panes){
+        // Adjacent windows share this buffer. Collapse only the two triangles of this opening.
+        const remove=()=>{
+          const p=g.attributes.position;
+          for(let j=first+1;j<end;j++)p.setXYZ(j,p.getX(first),p.getY(first),p.getZ(first));
+          p.needsUpdate=true;
+        };
+        if(opening.broken)remove();
+        else {
+          Object.defineProperty(opening,'removePane',{value:remove,configurable:true});
+          g.addEventListener('dispose',()=>{if(opening.removePane===remove)delete opening.removePane});
+        }
+      }
       g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
       g.computeBoundingSphere();
@@ -552,7 +565,16 @@ function opening(gb, P, s, o, r, side, c, H, top) {
   if (o.kind === 'window') {
     if (side !== (s.sides[0])) return;
     const ext = -depth + 0.06;    // the window sits near the outside of the reveal
-    const fc = o.shop ? 0x2c2f33 : P.style.church ? 0x6b5a46 : P.style.trap ? 0xe0dccf : 0xf4f4f2;
+    const finish=Array.from(String(P.site?.id??0)).reduce((a,c)=>(a*33+c.charCodeAt(0))>>>0,13)%5;
+    const fc = o.shop ? [0x23323c,0x22443e,0x512b32,0x272629,0x363343][finish] : P.style.church ? 0x6b5a46 : P.style.trap ? 0xe0dccf : [0xf4f4f2,0xe7daca,0x424949,0xebeae1,0x7f9190][finish];
+    const stone = [0xb7aa98,0xdfcdb6,0x807e78,0xd8ccbc,0xb9b2a2][finish];
+    if(!P.style.church && !P.style.warehouse){
+      gb.box('plain',fr,-len/2-.045,len/2+.045,ext-.07,ext+.105,o.bot-.045,o.bot+.015,o.shop?fc:stone);
+      if(o.shop){
+        gb.box('plain',fr,-len/2,len/2,ext-.055,ext+.035,o.top-.095,o.top-.07,finish%2?0xb39362:0x96a4a9);
+        gb.box('plain',fr,-len/2,len/2,ext-.055,ext+.035,o.bot+.07,o.bot+.09,0xab976f);
+      }
+    }
     // frame
     gb.box('plain', fr, -len / 2, len / 2, ext - 0.04, ext + 0.02, o.bot, o.bot + 0.06, fc);
     gb.box('plain', fr, -len / 2, len / 2, ext - 0.04, ext + 0.02, o.top - 0.06, o.top, fc);
@@ -566,10 +588,17 @@ function opening(gb, P, s, o, r, side, c, H, top) {
     } else if (len > 1.1 && !P.style.warehouse) gb.box('plain', fr, -0.03, 0.03, ext - 0.04, ext + 0.02, o.bot, o.top, fc);
     // glass, frosted, stained, or covered over
     const pane = (m, col, flat) => gb.quad(m, wp(horiz, c, side, side > 0 === horiz ? o.a : o.b, H + o.bot, ext - 0.01), horiz ? [(side > 0 ? 1 : -1) * len, 0, 0] : [0, 0, (side > 0 ? -1 : 1) * len], [0, hgt, 0], col, flat ? { flat } : undefined);
-    if (P.style.church) pane('stained', 0xffffff, 1);
+    const paneType=P.style.church?'stained':o.frosted?'frosted':'glass';
+    const start=gb.buf(paneType).p.length/3;
+    if(o.broken) { /* leave the frame and sill */ }
+    else if (P.style.church) pane('stained', 0xffffff, 1);
     else if (o.cover === 'foil') pane('plain', 0xc9ccd0, 0.95);
     else if (o.frosted) pane('frosted', 0xffffff);
     else pane('glass', 0xffffff);
+    if(!o.cover && !o.broken) {
+      const buf=gb.buf(paneType);
+      (buf.panes ||= []).push([o,start,buf.p.length/3]);
+    }
     if (o.cover === 'boards') for (let k = 0; k < 4; k++) { const h0 = o.bot + 0.05 + k * hgt / 4, tilt = (k % 2 ? 1 : -1) * 0.02; gb.box('plain', fr, -len / 2 - 0.05, len / 2 + 0.05, 0.0, 0.025, h0, h0 + hgt / 4 - 0.06 + tilt, 0xa88a5e); }
     // a radiator under the window in homes
     const home = !o.shop && !P.style.warehouse && !P.style.office && !P.style.shop && !P.style.mall && !P.style.church && !P.style.pub && !P.style.food;

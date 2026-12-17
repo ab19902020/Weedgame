@@ -148,7 +148,7 @@ export class Interiors {
     this.group.add(group);
     b = { site: s, plan: s.plan, floor0, group, used: performance.now() };
     const self = this;
-    b.collide = (x, z, r, y) => { const [lx, ly] = self.toLocal(s, x, z); const [px, py] = s.plan.collide(lx, ly, r, y - floor0); return self.toWorld(s, px, py); };
+    b.collide = (x, z, r, y, onBed=false) => { const [lx, ly] = self.toLocal(s, x, z); const [px, py] = s.plan.collide(lx, ly, r, y - floor0,onBed); return self.toWorld(s, px, py); };
     b.floorAt = (x, z, y) => { const [lx, ly] = self.toLocal(s, x, z); return floor0 + s.plan.floorAt(lx, ly, y - floor0); };
     b.camera = (c, dt, tx, ty, tz) => self.camera(b, c, dt, tx, ty, tz);
     this.built.set(s.id, b);

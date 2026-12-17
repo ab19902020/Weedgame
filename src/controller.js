@@ -111,7 +111,7 @@ export class Controller {
     // Held hard over for a moment, the turn speeds up (by up to 60%), so swinging round to someone behind is quick.
     // (v1.5.4) Settings › Aim & look (aimSettings.js): the deadzone, the response curve, horizontal and vertical
     // sensitivity and invert, as a console shooter's
-    const A = G.aim || aimFrom(), aimingNow = !car && buttons[L2], look = n => stickCurve(deadzone(pad?.axes[n] || 0, A.dead), A.curve, aimingNow);
+    const A = G.aim || aimFrom(), aimingNow = car ? buttons[L1] : buttons[L2], look = n => stickCurve(deadzone(pad?.axes[n] || 0, A.dead), A.curve, aimingNow);
     // (v1.4.8) on a dirt bike the right stick is the rider's weight (below), not the view: the camera follows the bike
     const bike = car && G.traffic?.byId?.get(G.brothers?.me?.vehicle)?.model === 'dirtbike';
     this.edgeT = Math.abs(look(2)) > 0.92 ? (this.edgeT || 0) + dt : 0;
@@ -139,7 +139,11 @@ export class Controller {
     if (tap(SHARE) && !(G.shipment?.active && !car)) H.toggleMap(true);
     if (car) {
       I.padY = (pad.buttons[L2]?.value || 0) - (pad.buttons[R2]?.value || 0);
-      I.padBrake = buttons[R1] || buttons[X];
+      this.padAim = !bike && !!buttons[L1];
+      this.padFire = this.padAim && !!buttons[R1];
+      if(this.padAim && tap(R1)) I.pressed.add('hit');
+      if(this.padAim && tap(O)) I.pressed.add('reload');
+      I.padBrake = (!this.padAim && buttons[R1]) || buttons[X];
       // (v1.3.5) on a dirt bike, in the air Square, Circle, Cross, R1 and L1 are tricks (mxTricks.js).
       // (v1.4.8, the way the console motocross games ride) the left stick steers the bike and the right stick is the
       // rider's weight, on its own: back and forward (pull back up a face and push at the lip to pop it; the bike's
@@ -158,7 +162,7 @@ export class Controller {
       const bikeAir = bike && G.traffic?.byId?.get(G.brothers?.me?.vehicle)?._mx?.air;
       if ((tap(SQ) && !bikeAir) || (tap(L3) && buttons[R3]) || (tap(R3) && buttons[L3])) I.pressed.add('special');
       else if (tap(L3)) I.pressed.add('horn');
-      if (tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
+      if (!this.padAim && tap(O)) I.pressed.add('nitro');   // (in a race: racing.js)
       // (v1.4.1) D-pad right: a tap the headlights / full beam (GTA V), held the underglow; with no radio in the car, a
       // tap of the left is the underglow too
       if (buttons[RIGHT]) { this.beamHold = (this.beamHold || 0) + dt; if (this.beamHold > 0.35 && !this.beamHeld) { this.beamHeld = true; I.pressed.add('neon'); } }
@@ -372,7 +376,9 @@ export class Controller {
     const jump=I.consume('jump')||(!me.vehicle&&I.consume('brake')),hit=I.consume('hit');I.consume('pickup');
     // Hit punches, slashes or fires (combat.js); held, it keeps an automatic firing
     this.hitPressed=hit&&!me.vehicle&&!me.swimming;this.hitHeld=!me.vehicle&&!me.swimming&&(I.held.has('hit')||this.padFire);   // (v1.6.2: not swimming)
-    if(me.vehicle)return;
+    if(me.vehicle){
+      this.hitPressed=hit;this.hitHeld=I.held.has('hit')||this.padFire;return;
+    }
     // a real jump, a vault, a grab at a wall (parkour.js); indoors, the old hop on the spot
     if(jump && !me.swimming && !G.parkour?.jump() && !(a.jumpTime>0))a.jumpTime=.68;
     if(a.jumpTime>0){a.jumpTime=Math.max(0,a.jumpTime-dt);const t=1-a.jumpTime/.68;a.y=me.y+3.2*t*(1-t);}

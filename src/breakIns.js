@@ -427,9 +427,35 @@ export class BreakIns {
     this.searched(b.site).push(J.sp.k);
     const P = b.plan, nice = P.style?.nice ? 1 : b.site.kind === 'detached' || b.site.kind === 'cottage' ? 0.5 : 0;
     const found = searchFind(J.sp.where, Math.random, nice), st = this.st;
+    // The existing search ledger records each drawer once. Keep arena kits independent.
+    if(!G.royale?.active && !G.shipment?.active){
+      const first=this.searched(b.site).length===1;
+      const roll=Math.random();
+      if(first || roll<.19){
+        const pick=Math.random();
+        if(pick<.28 && !(me.houseVest>0)){
+          me.houseVest=45;
+          G.hud?.toast?.('Body armour equipped',2);
+          found.push({equipped:'a protective vest'});
+        }else if(pick<.52 && G.combat){
+          const key=Math.random()<.68?'pistol':'uzi';
+          G.combat.select(key);
+          const state=G.combat.s[G.brothers.active],weapon=G.combat.weapon(G.brothers.active);
+          if(weapon?.key===key){
+            state.mag[key]=weapon.mag;
+            found.push({equipped:weapon.name+' with a fresh magazine'});
+          }
+        }else{
+          const pieces=[['signet','Signet ring',110],['chain','Silver chain',155],['bracelet','Gold bracelet',215]];
+          const [key,name,value]=pieces[Math.floor(Math.random()*pieces.length)];
+          found.push({key,name,value});
+        }
+      }
+    }
     if (!found.length) { G.hud?.toast?.(`Nothing in ${J.sp.name}.`, 1.8); return; }
     const got = [];
     for (const f of found) {
+      if(f.equipped){got.push(f.equipped);continue}
       if (f.cash) { me.cash = Math.round((cash(me) + f.value) * 100) / 100; got.push(`${money(f.value)} cash`); continue; }
       if (st.goods.length >= CARRY_GOODS) { got.push(`a ${f.name.toLowerCase()} (no room in the bag)`); continue; }
       st.goods.push({ key: f.key, name: f.name, value: f.value }); got.push(`${/^[aeiou]/i.test(f.name) ? 'an' : 'a'} ${f.name.toLowerCase()} (worth about ${money(f.value)})`);

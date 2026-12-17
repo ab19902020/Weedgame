@@ -173,7 +173,7 @@ export class Plan {
       if (!it.solid) continue;
       const lv = this.levels[it.lv], c = Math.cos(it.rot), s = Math.sin(it.rot), hw = it.w / 2, hd = it.d / 2;
       const P = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [it.x + u * c - v * s, it.y + u * s + v * c]);
-      for (let k = 0; k < 4; k++) lv.cols.push([...P[k], ...P[(k + 1) % 4]]);
+      for (let k = 0; k < 4; k++) lv.cols.push([...P[k], ...P[(k + 1) % 4], ['bed1','bed2','mattress'].includes(it.type)]);
     }
     return this;
   }
@@ -195,9 +195,10 @@ export class Plan {
   }
   levelAt(h) { let i = 0; for (const lv of this.levels) if (h > lv.h - 0.6) i = lv.i; return i; }
   // push a circle (x, y, r) out of the walls and furniture of the level at height h
-  collide(x, y, r, h) {
+  collide(x, y, r, h, onBed=false) {
     const li = this.levelAt(h + 0.3), cols = this.levels[li].cols;
-    for (let it = 0; it < 2; it++) for (const [ax, ay, bx, by] of cols) {
+    for (let it = 0; it < 2; it++) for (const [ax, ay, bx, by, bed] of cols) {
+      if(bed && onBed)continue;
       const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1; let t = ((x - ax) * vx + (y - ay) * vy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = ax + vx * t, py = ay + vy * t, dx = x - px, dy = y - py, d = Math.hypot(dx, dy);
       if (d < r) { const k = (r - d) / (d || 1); x += dx * k; y += dy * k; if (!d) y += r; }

@@ -1,3 +1,5 @@
+import {bedAt} from './roomAccess.js';
+import { aimingFromCar, assist } from './streetAssist.js';
 import {quietDrive} from './propulsion.js';
 // Cal Ward, the one playable character (the game had two brothers to swap between until v0.47; Cal has the
 // fuller set of animations, his own standing idle and the better hold on a gun). Walking, running, driving,
@@ -151,7 +153,9 @@ export class Brothers {
     const cy = pk && PK.s?.clear != null && PK.s.t / PK.s.dur < PK.s.clearTo ? Math.max(me.y, PK.s.clear) : me.y;
     // (v1.6.5: 0.36 m, a touch more than his shoulders, so his swinging arms and the knee he leads with at a run stop at a
     // wall or a container's side instead of in it)
-    [nx, nz] = IN ? IN.collide(nx, nz, 0.3, me.y) : this.collideCircle(nx, nz, 0.36, cy);
+    const ordinary=IN?.plan?.items && IN.plan.levelAt && IN.site.kind!=='estate' && IN.site.kind!=='casino';
+    const hopping=a.jumpTime>.12 && a.jumpTime<.56;
+    [nx, nz] = IN ? IN.collide(nx, nz, 0.3, me.y,ordinary && (hopping||!!a.bedStep)) : this.collideCircle(nx, nz, 0.36, cy);
     // (v1.1.4) the skatepark's walls: the side of a ramp or the bowl, more than a step up (slide along it)
     const SP = IN ? null : G.skatepark;   // (null indoors, not false: false?.blocks() throws, and every frame inside a building did, a black screen)
     if (SP?.blocks(nx, nz, me.y)) { if (!SP.blocks(nx, me.z, me.y)) nz = me.z; else if (!SP.blocks(me.x, nz, me.y)) nx = me.x; else { nx = me.x; nz = me.z; } }
@@ -168,7 +172,14 @@ export class Brothers {
         nx = me.x; nz = me.z;
       }
     }
-    const gy = IN ? IN.floorAt(nx, nz, me.y) : PK ? PK.floor(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
+    let raised=0;
+    if(ordinary && (hopping || a.bedStep)){
+      const [bx,by]=G.interiors.toLocal(IN.site,nx,nz);
+      const bh=me.y-IN.floor0;
+      raised=bedAt(IN.plan,bx,by,bh,.04);
+      a.bedStep=!!bedAt(IN.plan,bx,by,bh,.315);
+    }else a.bedStep=false;
+    const gy = IN ? IN.floorAt(nx, nz, me.y)+raised : PK ? PK.floor(nx, nz, me.y) : G.tiles.ground(nx, nz, me.y + 0.3);
     if (PK && (PK.ownsHeight || (!IN && PK.vertical(me, gy, dt)))) {
       // (climbing, or in the air: parkour.js has his height)
     } else if (gy != null) { me.y = IN ? me.y + (gy - me.y) * Math.min(1, dt * 18) : gy; }
@@ -319,6 +330,8 @@ export class Brothers {
   drive(dt, input, v) {
     const G = this.G, me = this.me;
     const c = input.driveControls(dt);
+    const shooting=aimingFromCar(G,v);
+    if(!shooting){v.aimCruise=null;v.windowSide=0;}
     // brake pedal: brakes while moving; held at a standstill it holds the car, then after a moment engages reverse
     // (so stopping at a junction never lurches backwards). The accelerator brakes a car that is rolling backwards.
     const u = v.ph ? v.ph.vx * Math.cos(v.heading) + v.ph.vz * Math.sin(v.heading) : (v.sp || 0);
@@ -338,6 +351,7 @@ export class Brothers {
     // (v0.93) drink-driving: from a few pints the wheel wanders under you, more the more you've had
     { const k = Math.max(0, Math.min(1, ((me.drunk || 0) - 2) / 7)); if (k > 0) { const t = G.time; ctl.steer = Math.max(-1, Math.min(1, ctl.steer + k * (0.32 * Math.sin(t * 0.9) + 0.14 * Math.sin(t * 3.7 + 1.3)) * Math.min(1, Math.abs(v.sp || 0) / 6))); } }
     if (G.qaDrive) Object.assign(ctl, G.qaDrive(v) || {});   // (automated runs: e.g. the racing driver at the wheel)
+    if(shooting) assist(G,v,ctl,dt);
     if (G.fuel) ctl.throttle = G.fuel.drive(v, G.driveSeconds ?? dt, ctl.throttle);   // fuel.js: burns fuel; no throttle when dry
     // (v0.99.3) on fire: the engine coughs, catches, coughs and dies inside a couple of seconds, and won't go again. You
     // can coast, steer and brake it to a stop, and get out (vehicleFire.js)
@@ -383,13 +397,23 @@ export class Brothers {
     // (v1.6.1) on a dirt bike the view rides the dirt on its own springs: eased up and down over about a tenth of a
     // second, so whoops, ruts and braking bumps shake the bike under you, not the whole picture (a jump's still followed)
     if (v.model === 'dirtbike') { const c = this.cam; c.bikeY = c.bikeY == null || Math.abs(camY - c.bikeY) > 4 ? camY : c.bikeY + (camY - c.bikeY) * Math.min(1, dt * 9); camY = c.bikeY; } else this.cam.bikeY = null;
-    const mode = this.cam.car;
+    const mode = shooting ? 0 : this.cam.car;
     const vel = Math.hypot(ph.vx, ph.vz);
     const mhv = mh != null && vel > 4 && v.sp > 0 ? lerpAngle(v.heading, Math.atan2(ph.vz, ph.vx), 0.55) : mh;
     v.camInside = mode === 3;
     if (v.player) { const look = this.lookFor(this.active); v.handSkin = look.skin; v.handCloth = look.top; }
     if (mode !== 3) v.seat = null;
-    if (mode === 3) this.driverCam(v, dt);
+    if(shooting){
+      const orbit=this.cam;
+      if(!orbit.windowAim) {
+        const side=Math.sin(orbit.yaw-v.heading)>0?1:-1;
+        if(Math.abs(Math.sin(orbit.yaw-v.heading))<.36) orbit.yaw=v.heading+side*1.78;
+        orbit.pitch=.08;
+      }
+      orbit.lastUser=G.time;
+      orbit.pitch=Math.max(-.4,Math.min(.45,orbit.pitch));
+      this.followCam(dt,v.x,camY+.18,v.z,4.1,null,1,null,.3);
+    } else if (mode === 3) this.driverCam(v, dt);
     else if (mode === 4) this.cineCam(dt, v);
     // (the chase cameras swing round behind the car quickly, so it turns when you steer rather than the view drifting
     // round after it: a lag of about a fifth of a second)
@@ -413,6 +437,7 @@ export class Brothers {
       if (back) { c.yaw = lerpAngle(c.yaw, v.heading, Math.min(1, dt * 18)); c.wasBack = true; } else if (c.wasBack) { c.wasBack = false; c.lastUser = -99; c.yaw = lerpAngle(c.yaw, (mhv ?? v.heading) + Math.PI, 0.6); }
       this.followCam(dt, v.x + c.lax, camY + lift + ak * 1.1, v.z + c.laz, big * far * (1 + Math.min(0.18, vel / 260)) * (1 + ak * 0.32), hd, back ? 40 : mode === 2 ? 3 : 3.6 + Math.min(2, vel / 20), pitch);
     }
+    this.cam.windowAim=shooting;
     this.cameraFx(dt, vel, mode);
   }
   pushOff(x, z, v) { return pushFromBox(x, z, 0.3, v); }   // (v1.6.2: swim.js)
@@ -659,6 +684,7 @@ export class Brothers {
       // (v0.99.3: out of a burning car even while it's still rolling: you bail out, it rolls to a stop)
       const bail = !!(v.fire && !v.fire.out && !v.fire.exploded);
       if (Math.abs(v.sp || 0) > (bail ? 11 : 2)) { G.hud.toast(bail ? 'Too fast to jump out — brake!' : 'Slow down to get out'); return; }
+      v.windowSide=0;v.aimCruise=null;this.cam.windowAim=false;
       v.sp = 0; v.v = 0; v.player = false; v.parked = true; if (!v.stolen) v.owner = v.owner || me.short; v.fullBeam=false; v.lightMode=0; v.lights=false; v.brake = false; v.reversing = false; v.camInside = false; v.seat = null;
       if (v.ph) { v.ph.vx = v.ph.vz = v.ph.w = 0; v.ph.gear = 1; }
       v.parkedBy = me.short; v.parkedAt = G.world.time;
