@@ -110,19 +110,14 @@ function patch9(src,figure,watch,exit){
  change('classic height',/height:112px;object-fit:contain;background:#374050/,'height:178px;object-fit:contain;background:radial-gradient(ellipse,#475668,#152031)')
  change('stepping',/this\.guard\(["']steps["'],\(\)=>\{(?=.{0,220}\.brothers\.speedNow)/,m=>m+`const g9=this.G;if(g9.flight?.active||g9.drone?.active||g9.parachute?.active||g9.parachute?.state||g9.boat?.cur||["plane","drop"].includes(g9.royale?.state)){this.stepT=.35;return}`)
  change('exit',/if\(Math\.abs\((\w+)\.sp\|\|0\)>\((\w+)\?11:2\)\)\{.{1,190}?Slow down to get out["']\);return\}/,(m,v,b)=>`const moving9=Math.abs(${v}.sp||0)>2,landing9=moving9?exit9(this,${v}):null;if(moving9&&!landing9){this.G.hud.toast("No clear landing beside the vehicle");return}`)
- if(done.includes('exit'))change('landing',/(\w+)\.vehicle=null;(?=.{0,220}Car_Engine_Turning_Off)/,(m,p)=>m+`if(landing9){Object.assign(${p},landing9);this.G.haptics?.rumble?.(.22,.42,135)}`)
+ if(done.includes('exit'))change('landing','s.vehicle=null,i.def.wheels','s.vehicle=null,landing9&&Object.assign(s,landing9),i.def.wheels')
  change('wall clearance',/this\.collideCircle\((\w+),(\w+),\.36,(\w+)\)/,(m,x,z,y)=>`this.collideCircle(${x},${z},.405,${y})`)
  change('rim edge','add(bev.mul(.24))','add(bev.mul(.32))')
  change('disc','H(.22,.23,.26).mul(z(.82).add(V(.5,Dt(s.mul(52))).mul(.18)))','H(.27,.28,.30).mul(z(.88).add(V(.5,Dt(s.mul(70))).mul(.12)))')
  change('wake',/1\.15\+(\w+)\*\.3,(\w+)\);(?=.{0,500}1\.3,)/,(m,a,w)=>`1.06+${a}*.35,${w}*(.86+.12*Math.cos(${a}*8)));`)
  change('bow',/1\+(\w+),\.6\*\1\)(?=.{0,115}needsUpdate)/,(m,k)=>`1.08+${k}*1.17,.73*${k})`)
- const door9=/function [\w$]+\(([\w$]+),[\w$]+,[\w$]+,[\w$]+,([\w$]+)=0\)\{(?=[^]{0,590}?if\(\1==="shop"\)\{(?:let|const) [\w$]+=2764081,[\w$]+=13883097)/
- const door=s.match(door9)
- if(door){
- change('door trim',door9,m=>m+'let trim9=Math.abs(Math.imul('+door[2]+'|0,2654435761)>>>12)%5;')
- change('shop frames',/2764081,([\w$]+)=13883097/,(_,metal)=>'[0x233142,0x343638,0x274a41,0x70342c,0x302938][trim9],'+metal+'=[0xc9cdd1,0x9f9787,0xcead72,0xddd5c3,0xbbbcc9][trim9]')
+ change('shop frames',/function w8\(o14,t,e,s,i=0\).*?(?=if\(o14==="pub")/,m=>m.replace('let n=[]','let trim9=(i>>>0)%5,n=[]').replaceAll('2764081','[0x233142,0x343638,0x274a41,0x70342c,0x302938][trim9]').replaceAll('13883097','[0xc9cdd1,0x9f9787,0xcead72,0xddd5c3,0xbbbcc9][trim9]'))
  change('home frames',/15855850,([\w$]+)=13225168,([\w$]+)=([\w$]+)%3===0/,(_,metal,fan,seed)=>'[0xf1f0ea,0xe2ded2,0xdddace,0xede9df,0xd0d1ce][trim9],'+metal+'=[0xc9ccd0,0xc29756,0x848589,0xb8aba0,0x997953][trim9],'+fan+'='+seed+'%3===0')
- }
  change('shop palette','floor:["marble",15328730],wall:["plaster",2238252]', 'floor:["marble",[15328730,0xe8e5dc,0xccc7bd,0xe4daca][style9]],wall:["plaster",[2238252,0x1b3937,0x493734,0x353949][style9]]')
  change('site identity','if(t.jewel){o14.site.doorX=ks(t.doorX', 'if(t.jewel){const style9=Array.from(String(t.id??t.name??"")).reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0)%4;o14.site.doorX=ks(t.doorX')
  change('shop trim','l=13808710;o14.room(a,"shop"','l=[0xd2b646,0xbb9469,0xbecada,0xdcaf88][style9];o14.room(a,"shop"')
@@ -166,3 +161,4 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  writeFileSync(output,s,{flag:'wx'})
  if(missing.length){console.error('Incomplete candidate. Review missing matches before building.');process.exitCode=2}
 }
+
