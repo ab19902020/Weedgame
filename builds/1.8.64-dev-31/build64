@@ -1,0 +1,35 @@
+set -eu
+trap 'rm -f .key' EXIT
+node --check worker.js
+node --input-type=module --check <app.js
+python - <<'PY'
+from zipfile import ZipFile
+from pathlib import Path
+a=ZipFile('Run-the-County-1.8.63-dev-30.apk')
+m=a.read('AndroidManifest.xml')
+assert m.count((10870).to_bytes(4,'little'))==1 and m.count('1.8.63'.encode('utf-16le'))==2
+changes={'AndroidManifest.xml':m.replace((10870).to_bytes(4,'little'),(10871).to_bytes(4,'little')).replace('1.8.63'.encode('utf-16le'),'1.8.64'.encode('utf-16le')),'assets/www/app.js':Path('app.js').read_bytes()}
+with ZipFile('u.apk' ,'w') as dest:
+ for i in a.infolist():
+  k=i.filename
+  if k.startswith('META-INF/'):continue
+  dest.writestr(i,changes.pop(k) if k in changes else a.read(k))
+ assert not changes
+PY
+zipalign -f -p 4 u.apk a.apk
+f=Run-the-County-1.8.64-dev-31.apk
+apksigner sign --ks .key --ks-pass env:RTC_PASS --v4-signing-enabled false --out "$f" a.apk
+zipalign -c -p 4 "$f"
+apksigner verify --verbose --print-certs "$f" | grep -E 'v2 scheme|v3 scheme|certificate SHA-256'
+aapt dump badging "$f"|head -1
+sha256sum "$f"
+python - <<'PY'
+import zipfile as z
+a,b=[z.ZipFile('Run-the-County-1.8.'+v+'.apk') for v in ('63-dev-30','64-dev-31')]
+assert b.testzip()==None
+crc=lambda f:{i.filename:i.CRC for i in f.infolist() if not i.filename.startswith('META-INF/')}
+from pathlib import Path
+x,y=map(crc,[a,b]);assert set(x)==set(y)
+assert {k for k in y if x.get(k)!=y[k]}=={'AndroidManifest.xml','assets/www/app.js'}
+print(len(y)-2,'unchanged files')
+PY

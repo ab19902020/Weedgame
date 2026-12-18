@@ -1,0 +1,6 @@
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Signer #1 certificate SHA-256 digest: f8af2119767ecdcdd7f8c0389fcbae7872707367b5a78c5bdb5284e7ef59e756
+package: name='uk.greencounty.county1812' versionCode='10871' versionName='1.8.64' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+e11e582b62a2917f0cfe3e7e71338782d2533598fa7ed30262b8c53e6aaf1e3c  Run-the-County-1.8.64-dev-31.apk
+6002 unchanged files
