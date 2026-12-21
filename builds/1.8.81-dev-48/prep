@@ -1,0 +1,5 @@
+set -e
+a=Run-the-County-1.8.80-dev-47.apk
+unzip -p "$a" assets/www/worker.js >worker.js
+unzip -qo "$a" 'assets/www/world/*' 'assets/www/vehicles/*.bin' 'assets/www/vehicles/*.json' 'assets/www/characters/citizens.*' 'assets/www/characters/cal.glb' 'assets/www/characters/fparms.glb' 'assets/www/characters/xi*' 'assets/www/characters/countyXI.bin' 'assets/www/audio/gantry/*' 'assets/www/sfx/pack/crowd.ogg'
+ln -s assets/www/world world

@@ -1,0 +1,25 @@
+{
+ const raw=await mD("world/network.bin");Lht(raw);Hht(raw);const net=new nD(raw)
+ let results=0,failed=0
+ for(let node=0;node<net.nNodes&&results<240;node++){
+  const ways=net.inD.get(node).filter(h=>net.len[h>>1]>32&&!(net.flags[h>>1]&Bl)&&!net.stopAt.get(h)?.length)
+  if(ways.length<3)continue
+  const a=ways[0],f=net.at(a,net.len[a>>1]-.1,[])
+  const b=ways.find(h=>{const r=net.at(h,net.len[h>>1]-.1,[]);return Math.abs(r[3]*f[3]+r[4]*f[4])<.52})
+  if(b==null)continue
+  const exits=net.outD.get(node).filter(h=>net.len[h>>1]>20)
+  const go=h=>exits.find(k=>k>>1!==h>>1)
+  if(go(a)==null||go(b)==null)continue
+  const traffic=new vI(net,{aspect:()=>"G",t:0})
+  traffic.spawnTimer=1e4
+  const cars=[a,b].map(h=>traffic.spawnAt(h,net.len[h>>1]-18,{model:'hatch',v:6,route:[h,go(h)]}))
+  let cleared=0
+  for(let j=0;j<400&&traffic.list.length;j++){
+   traffic.update(.05,{x:f[0],z:f[2]},{night:false,rain:0})
+   for(const [k,v] of cars.entries())if(!v.dead&&v.h!==[a,b][k]&&v.s>9){traffic.remove(v);cleared++}
+  }
+  if(cleared<2){failed++;if(failed<5)console.log('blocked',node,cars.map(v=>[v.h,v.s,v.v,v.wait,v.leadObj?.id]))}
+  results++
+ }
+ console.log("Paired arrivals",results,"blocked",failed)
+}

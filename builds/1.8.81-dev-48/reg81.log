@@ -1,0 +1,112 @@
+PASS cockpit assembly and update sports
+PASS cockpit assembly and update rangerover
+PASS cockpit assembly and update van
+PASS cockpit assembly and update saloon
+GP shell 1232
+GP trim 6264
+GP lens 512
+MX shell 9448
+MX lens 512
+PASS both Formula cars, 12 liveries, cockpit, hidden, cleanup
+PASS ten MX schemes, shared geometry
+PASS 120 Cal head transforms
+view 0 visible 13 player triangles 161293
+view 1 visible 17 player triangles 204948
+view 2 visible 8 player triangles 84378
+view 3 visible 10 player triangles 154509
+PASS 3 celebrations
+PASS 1584 directional runs and 3 aerial finishes
+PASS dynamic scale and restore
+PASS Heelflip · CLEAN + air buffered ollie
+PASS 360 shove-it · CLEAN + air buffered ollie
+PASS Kickflip · CLEAN + air buffered ollie
+PASS Shove-it · CLEAN + air buffered ollie
+PASS match scene, 22 detailed kit rigs, team / solo / watch, 4 views, goal. Mesh objects 44
+PASS 69 primary files, late context, crowd, kick, goal without voice, pause, ducking, saves, no analyst, teardown, fallback
+materials72
+Udt MeshBasicNodeMaterial true
+Vdt MeshStandardNodeMaterial true
+Odt MeshStandardNodeMaterial true
+Wdt MeshStandardNodeMaterial true
+qdt MeshStandardNodeMaterial true
+test65
+PASS split, reverse, speed limits, low slide, explosions, repeated impacts and fragment expiry
+PASS pedestrian knockdowns, vertical clearance, lateral misses, passengers, infected leg shots
+PASS 24 headlamp aim cases
+PASS radio link, exit, return, volume ramp and unlink with simulated audio element
+PASS camera clearance and suspension at 20, 30, 60, 90, 120 Hz
+PASS officer outfit and rig continuity, chain shops, no duplicate shop, bonus settlement, bank objectives and timeout
+PASS 2645 vehicle impact frames in both directions, rooftop clearance, ground return
+PASS glass pooling, cockpit view, chase camera and fade
+PASS window aim, muzzle, side switch, release, close aim 136 cases
+PASS queued single press through lowering window, trigger, ammo, muzzle flash, state cleanup
+test68
+PASS 32400 horde updates, 180 spawns, 10 profiles, 16 outfits, 12 skin shades, 179 combinations, blocked gait and civilian mask
+PASS human shader node creation
+PASS wheel positions, burnout, coast, handbrake, drift, braking, lost wheel, airborne, colour, rain, dirt, 160 instance limit and fade
+test69
+75917 function [
+  10218.37021772882,
+  26.54438984665339,
+  -7615.266266084338,
+  -0.9969697711802062,
+  -0.07778952183823824
+]
+Network 378 tests, no route 14 range 245.52077729193832 1035.6207107575904
+PASS Stolen vehicle custody and cleanup
+PASS Street fight custody and cleanup
+PASS Getaway driver custody and cleanup
+PASS Phone snatch custody and cleanup
+PASS Dangerous driver custody and cleanup
+PASS shift cooldown, dispatch HUD, nav pin and failed response without arrest
+test70
+function function object
+PASS Corner
+PASS Throw in
+PASS Free kick
+PASS Offside
+PASS Goal kick
+PASS Penalty
+PASS save, outlet, eight seconds, parry, back-pass
+PASS boundary awards, 25 pitch actors and flags in both rendering paths
+PASS garden catches, return and hard-shot parries
+PASS full AI match 30 [ 2, 4 ]
+PASS full AI match 60 [ 2, 2 ]
+PASS full AI match 90 [ 1, 1 ]
+{
+  'Kick off': 11,
+  Corner: 7,
+  'Into the box': 39,
+  'Throw in': 2,
+  Pass: 328,
+  'Free kick': 4,
+  Shot: 58,
+  Offside: 1,
+  'Goal kick': 3,
+  Penalty: 1,
+  Saved: 45,
+  Volley: 7,
+  Header: 9,
+  Goal: 12,
+  'Play resumes': 15,
+  Tackle: 51,
+  'Half time · Change ends': 3,
+  'Full time': 3,
+  'Off the woodwork': 1
+}
+PASS both halves, both teams, foul area, penalty, offside flag and illegal second touch
+test71
+PASS 600 head rays plus blocked door, above roof, empty pane and finite driver geometry 40
+PASS stationary impact, incident, no replacement driver, empty and service exclusions
+PASS cockpit tracking, yaw, wrap, return, window hysteresis
+PASS bus caps, routes 148 stops 531
+PASS 45 roundabout approaches, 70 clear junctions including 5 stop signs
+PASS procedural and packed glass material creation
+PASS moving car, slope, glass once, braking distance 11.016376649220799 one incident, matching driver
+pairs
+Paired arrivals 240 blocked 0
+PASS 160 physics finish tests, longest stop including settle 2.388888888888889 max m 42.74939476880966
+PASS real point-to-point trigger, gated HUD, win and loss, locked time, prize, controls
+PASS braking forecast, jump cue and kart lap spread
+PASS parry, riposte and all 9 opponents
+PASS zombie stats, interception, swept gate and safe-zone warning

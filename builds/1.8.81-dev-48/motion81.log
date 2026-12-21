@@ -1,0 +1,12 @@
+driver frame 0 14 16105 20677
+driver frame 18 14 16105 20677
+driver frame 59 14 16105 20677
+PASS 14 textured drivers, tilt, impact, patient transfer, removal
+dispatch at 5 seconds 7
+PASS search radius, deployment, tactics [
+  'pit',       'second',
+  'second',    'second',
+  'second',    'second',
+  'intercept', 'converge',
+  'intercept'
+]
