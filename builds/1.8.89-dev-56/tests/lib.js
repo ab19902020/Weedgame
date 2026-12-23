@@ -6,7 +6,7 @@ Q.go=async(x,z,h=0)=>{GC.teleport(x,z,h);await Q.frames(2);await Q.wait(()=>!GC.
 // free camera: overrides the camera right before render
 Q.cam=(p,t,fov)=>{Q._c=p?{p,t,fov}:null;if(!Q._h){Q._h=1;const R=GC.renderer;const up=GC.camera.updateMatrixWorld.bind(GC.camera);
  for(const k of ['post']){} const o=R.render.bind(R);R.render=(s,c)=>{Q.ap(c);return o(s,c)};if(GC.post?.render){const pr=GC.post.render.bind(GC.post);GC.post.render=(...a)=>{Q.ap(GC.camera);return pr(...a)}}}};
-Q.ap=c=>{if(!Q._c||!c.isPerspectiveCamera||c!==GC.camera)return;if(Q._all!==false)for(const t of GC.tiles.tiles.values())if(t.group&&!t.group.visible)t.group.visible=true;c.position.set(...Q._c.p);c.lookAt(...Q._c.t);if(Q._c.fov&&c.fov!==Q._c.fov){c.fov=Q._c.fov;c.updateProjectionMatrix()}c.updateMatrixWorld(true)};
+Q.ap=c=>{if(!Q._c||!c.isPerspectiveCamera||c!==GC.camera)return;if(Q._all!==false)for(const t of GC.tiles.tiles.values())if(t.group){t.group.visible=true;if(t.lod===0)for(const c of t.group.children)if(!c.visible&&c.material!==GC.tiles.mats.building)c.visible=true}c.position.set(...Q._c.p);c.lookAt(...Q._c.t);if(Q._c.fov&&c.fov!==Q._c.fov){c.fov=Q._c.fov;c.updateProjectionMatrix()}c.updateMatrixWorld(true)};
 Q.hud=v=>{document.getElementById('hud').style.visibility=v?'':'hidden'};
 Q.info=()=>{const m=GC.brothers.me;return{x:+m.x.toFixed(1),y:+m.y.toFixed(1),z:+m.z.toFixed(1),h:m.heading,road:GC.roadName?.(m.x,m.z),f:GC.frame,i:GC.perf.info()}};
 

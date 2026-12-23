@@ -519,6 +519,38 @@ class Shore:
                 if k in held or S[c] - S[a] > 40 or np.hypot(*(P2[a] + (P2[c] - P2[a]) * r - P2[k])) > .05 or abs(Y2[a] + (Y2[c] - Y2[a]) * r - Y2[k]) > .015: keep.append(k)
             keep.append(n - 1); e['pts'], e['y'] = P2[keep], Y2[keep]; new = {k: q for q, k in enumerate(keep)}; e['marks'] = [(q, new[at[k]]) for q, k in e['marks']]
         return done
+    # the pavements of a bridge are mapped as paths of their own: they ride on its deck, and the paths that meet them there ease up to it
+    def kerbside(s, edges, node_xyz, DRIVE):
+        L, I, tree = s.near_roads(edges, DRIVE, keep=lambda e: e['bridge'] and not e['tunnel']); done = 0; moved = {}
+        if not L: return 0
+        at = {}
+        for i, e in enumerate(edges): at.setdefault(e['a'], []).append((i, 0)); at.setdefault(e['b'], []).append((i, -1))
+        for i, e in enumerate(edges):
+            if e['cls'] in DRIVE or e['tunnel'] or not e['bridge'] or len(e['pts']) < 2: continue
+            P = np.asarray(e['pts'], float); Y = np.asarray(e['y'], float).copy(); S = np.r_[0, np.cumsum(np.hypot(np.diff(P[:, 0]), np.diff(P[:, 1])))]; hit = np.full(len(P), np.nan)
+            for k in range(len(P)):
+                pt = Point(*P[k]); t = P[min(k + 1, len(P) - 1)] - P[max(k - 1, 0)]; t = t / (np.hypot(*t) or 1); best = 1e9
+                for j in tree.query(pt.buffer(16)):
+                    f = edges[I[j]]; d = L[j].distance(pt)
+                    if f['layer'] != e['layer'] or d > f['width'] / 2 + 4.5 or d >= best: continue
+                    a = L[j].project(pt); a0, a1 = L[j].interpolate(max(0, a - 3)), L[j].interpolate(a + 3); u = np.array([a1.x - a0.x, a1.y - a0.y]); u = u / (np.hypot(*u) or 1)
+                    if abs(u @ t) < .9: continue
+                    best = d; hit[k] = s.height_on(f, L[j], pt)
+            ok = np.isfinite(hit)
+            if ok.mean() < .6 or not S[-1]: continue
+            N_ = np.interp(S, S[ok], hit[ok])
+            if np.abs(N_ - Y).max() < .15: continue
+            e['y'] = N_; done += 1; moved[e['a']] = float(N_[0]); moved[e['b']] = float(N_[-1]); e['_kerb'] = True
+        for nd, y in moved.items():
+            if any(edges[i]['cls'] in DRIVE for i, _ in at.get(nd, ())): continue
+            node_xyz[nd, 1] = y
+            for i, end in at.get(nd, ()):
+                e = edges[i]
+                if e.get('_kerb'): continue
+                P = np.asarray(e['pts'], float); S = np.r_[0, np.cumsum(np.hypot(np.diff(P[:, 0]), np.diff(P[:, 1])))]; S = S if end == 0 else S[-1] - S; Y = np.asarray(e['y'], float).copy(); dy = y - Y[end]; r = min(max(S), abs(dy) * 8 + 1)
+                e['y'] = Y + dy * np.clip(1 - S / (r or 1), 0, 1)
+        for e in edges: e.pop('_kerb', None)
+        return done
     # a junction that sits partly under a greater road's deck moves clear of it, and one lying on a greater road's lanes takes its height;
     # the streets that meet there ease back to where they were
     def nudge(s, edges, node_xyz, DRIVE):

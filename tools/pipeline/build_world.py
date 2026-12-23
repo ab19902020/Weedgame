@@ -133,7 +133,8 @@ for o in fp:
             relations.append((o.id, t, [(m.type, m.ref, m.role) for m in o.members]))
 if CITY:
     railways = [r for r in railways if r[2].get('tunnel') in (None, 'no') and r[2].get('covered') != 'yes' and r[2].get('location') != 'underground']
-    buildings = [b for b in buildings if b[2].get('layer', '0')[:1] != '-' and b[2]['building'] not in ('no', 'demolished', 'construction', 'bridge')]
+    from citylook import HAND as _HND; _hnd = _HND[os.environ['CITY']]     # (one modelled by hand stays, whatever state the map has it in)
+    buildings = [b for b in buildings if b[0] in _hnd or b[2].get('layer', '0')[:1] != '-' and b[2]['building'] not in ('no', 'demolished', 'construction', 'bridge')]
     waterlines = [w for w in waterlines if w[2].get('tunnel') in (None, 'no')]
     buildings = cityhooks.heights(buildings, os.path.dirname(DATA), os.environ['CITY'])
 log('buildings', len(buildings), 'land', len(landareas), 'highways', len(highways), 'rail', len(railways),
@@ -476,7 +477,7 @@ for e in edges:
 # --------------------------------------------------------------------------- heights (terrain + bridges)
 log('road heights')
 if CITY:
-    bridge_fixes = 0; shore.terrain = terrain; log('city heights settled', shore.settle(edges, node_xyz, railways, waterlines, proj, DRIVE)); log('junctions beside decks', shore.nudge(edges, node_xyz, DRIVE)); log('overlapping roads agreed', shore.agree(edges, DRIVE))
+    bridge_fixes = 0; shore.terrain = terrain; log('city heights settled', shore.settle(edges, node_xyz, railways, waterlines, proj, DRIVE)); log('junctions beside decks', shore.nudge(edges, node_xyz, DRIVE)); log('overlapping roads agreed', shore.agree(edges, DRIVE)); log('pavements carried on their bridges', shore.kerbside(edges, node_xyz, DRIVE))
 else:
     for e in edges:
         p = e['pts']
