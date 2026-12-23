@@ -1,6 +1,6 @@
 """Buildings of the map that really float: houseboats, moored ships, river piers, and the red columns of the old Blackfriars railway bridge.
 Usage: python3 boats.py <world> . Each is taken out of its tile (class 13, nothing drawn) and handed to the hand-made shapes instead
-(`boat`, `pontoon`, `bfcol` in cityLondon57.js) through the city's places.json. Safe to run again.
+(`boat`, `pontoon`, `bfcol`, `bfstation` in cityLondon57.js) through the city's places.json. Safe to run again.
 """
 import sys, json, zlib, struct, os
 import numpy as np
@@ -11,7 +11,7 @@ KEEP = ('London Eye', 'HMS Belfast'); SKIP = {('-4_-37', 1), ('-4_-37', 2)}     
 for c in man['cities']:
     pf = f"{W}/city/{c['key']}/places.json"
     if not os.path.exists(pf): continue
-    J = json.load(open(pf)); had = [l for l in J['landmarks'] if l['id'] in ('boat', 'pontoon', 'bfcol')]; known = {l['oid'] for l in had}; new = []
+    J = json.load(open(pf)); had = [l for l in J['landmarks'] if l['id'] in ('boat', 'pontoon', 'bfcol', 'bfstation')]; known = {l['oid'] for l in had}; new = []
     marks = [np.array(l['ring']).mean(0) for l in J['landmarks'] if l not in had]
     for t in c['tiles']:
         h, a = read_tile(f'{W}/tiles/{t}.bin')
@@ -21,6 +21,8 @@ for c in man['cities']:
             n = int(P[b]); q = C[p:p + int(R[ri])]; p += int(R[ri:ri + n].sum()); ri += n
             if M[b][10] == 13 or (t, b) in SKIP: continue
             i = (q / 2).astype(int).clip(0, 127); nm = h['bn'][b] if b < len(h['bn']) else ''
+            if nm == 'London Blackfriars Railway Station':                                      # it stands on a bridge right across the river
+                w = q + [ix * 256, iz * 256]; M[b][10] = 13; hit = True; new.append(dict(id='bfstation', name=nm, ring=[[round(float(x), 2), round(float(z), 2)] for x, z in w], base=SEA, low=SEA, wall=13, oid=f'wet{t}#{b}', parts=[], ax=[0, 1])); continue
             if (lc[i[:, 1], i[:, 0]] == 4).mean() <= .85 or nm in KEEP: continue
             w = q + [ix * 256, iz * 256]; m = w.mean(0)
             if marks and min(np.hypot(*(m - k)) for k in marks) < 12: continue
@@ -31,4 +33,4 @@ for c in man['cities']:
         if hit: a['bM'] = M.ravel(); write_tile(f'{W}/tiles/{t}.bin', h, a)
     new = [l for l in new if l['oid'] not in known]
     if new: J['landmarks'] += new; json.dump(J, open(pf, 'w'), separators=(',', ':'), ensure_ascii=False)
-    print(c['key'], {k: sum(l['id'] == k for l in had + new) for k in ('boat', 'pontoon', 'bfcol')}, 'new', len(new))
+    print(c['key'], {k: sum(l['id'] == k for l in had + new) for k in ('boat', 'pontoon', 'bfcol', 'bfstation')}, 'new', len(new))
