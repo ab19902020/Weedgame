@@ -22,7 +22,7 @@ def pack(a, meta):
     j = json.dumps(hd, separators=(',', ':'), ensure_ascii=False).encode(); j += b' ' * ((-(len(j) + 8)) % 8); return b'GCT1' + struct.pack('<I', len(j)) + j + b''.join(bl)
 base, out, cities = sys.argv[1], sys.argv[2], sys.argv[3:]
 man = json.load(open(f'{base}/manifest.json')); H, N = read(f'{base}/network.bin'); stops = json.load(open(f'{base}/stops.json'))
-man['countyTiles'] = len(man['tiles']); man['cities'] = []; have = set(man['tiles']); names = H['names']; ni = {n: i for i, n in reversed(list(enumerate(names)))}
+man['countyTiles'] = len(man['tiles']); man['cities'] = []; N['lift'] = np.zeros(0, np.uint16); have = set(man['tiles']); names = H['names']; ni = {n: i for i, n in reversed(list(enumerate(names)))}
 for d in cities:
     m = json.load(open(f'{d}/manifest.json')); h, a = read(f'{d}/network.bin'); assert h['classes'] == H['classes']; C = m['city']; key = C['key']
     assert not have & set(m['tiles']), 'a city tile lands on one already there'
@@ -58,7 +58,8 @@ for d in cities:
     # dry land: no sea in the tile or any beside it (the sea is drawn everywhere else, wherever the ground is below it)
     for (ix, iz) in T:
         if all(low.get((ix + p, iz + q), 0) >= 12.02 for p in (-1, 0, 1) for q in (-1, 0, 1)): dry.append(f'{ix}_{iz}')
-    pic = Image.fromarray(im); os.makedirs(f'{out}/city/{key}/map', exist_ok=True)
+    im = np.concatenate([im, np.tile(PAL[4], (im.shape[0], -im.shape[1] % 256, 1))], 1); im = np.concatenate([im, np.tile(PAL[4], (-im.shape[0] % 256, im.shape[1], 1))], 0)     # sea out to the edge of the last pictures
+    pic = Image.fromarray(im.astype(np.uint8)); os.makedirs(f'{out}/city/{key}/map', exist_ok=True)
     for i in range(0, pic.width, 256):
         for j in range(0, pic.height, 256): pic.crop((i, j, i + 256, j + 256)).quantize(200).save(f'{out}/city/{key}/map/{i // 256}_{j // 256}.png', optimize=True)
     C['map'] = dict(x0=x0 * 256, z0=z0 * 256, mpx=4, w=(pic.width + 255) // 256 * 256, h=(pic.height + 255) // 256 * 256, tile=256); C['dry'] = dry; C['tiles'] = m['tiles']; C['net'] = [ne, ne + len(a['ea'])]

@@ -388,7 +388,7 @@ for wid, nids, xs, t in kept_hw:
                 width = 4.0 if t.get('service') in ('driveway', 'parking_aisle', 'alley') else 5.0
             else:
                 width = (lanesF + lanesB) * LANE_W.get(base, 3.0)
-                if cls == 'motorway':
+                if cls == 'motorway' and not CITY:     # (no hard shoulders on a city's flyovers)
                     width += 4.3
             width = max(2.6, min(width, 22))
         else:
@@ -465,58 +465,58 @@ for e in edges:
 
 # --------------------------------------------------------------------------- heights (terrain + bridges)
 log('road heights')
-for e in edges:
-    p = e['pts']
-    e['y'] = terrain(p[:, 0], p[:, 1]).astype(np.float64)
-lower_lines = []
-for i, e in enumerate(edges):
-    if not e['bridge']:
-        lower_lines.append((LineString(e['pts']), i, 'road'))
-for wid, ll, t in railways:
-    if t.get('railway') == 'rail' and t.get('bridge') in (None, 'no'):
-        lower_lines.append((LineString(proj(ll)), -1, 'rail'))
-for wid, ll, t in waterlines:
-    lower_lines.append((LineString(proj(ll)), -1, 'water'))
-ltree = shapely.STRtree([l for l, _, _ in lower_lines])
-bridge_fixes = 0
-if CITY: lower_lines += [(LineString(e['pts']), i, 'road') for i, e in enumerate(edges) if e['bridge'] and len(e['pts']) > 1]; ltree = shapely.STRtree([l for l, _, _ in lower_lines])
-for e in (sorted(edges, key=lambda e: e['layer']) if CITY else edges):
-    if not e['bridge']:
-        continue
-    p = e['pts']; y = e['y']
-    s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1])))])
-    L = s[-1] or 1
-    deck = y[0] + (y[-1] - y[0]) * s / L
-    line = LineString(p)
-    for j in ltree.query(line):
-        l2, ei, kind = lower_lines[j]
-        if ei >= 0 and (edges[ei]['layer'] >= e['layer'] and not edges[ei]['tunnel']) and not (CITY and not edges[ei]['bridge'] and edges[ei] is not e and not {edges[ei]['a'], edges[ei]['b']} & {e['a'], e['b']}):
+if CITY:
+    bridge_fixes = 0; shore.terrain = terrain; log('city heights settled', shore.settle(edges, node_xyz, railways, waterlines, proj, DRIVE)); log('overlapping roads agreed', shore.agree(edges, DRIVE))
+else:
+    for e in edges:
+        p = e['pts']
+        e['y'] = terrain(p[:, 0], p[:, 1]).astype(np.float64)
+    lower_lines = []
+    for i, e in enumerate(edges):
+        if not e['bridge']:
+            lower_lines.append((LineString(e['pts']), i, 'road'))
+    for wid, ll, t in railways:
+        if t.get('railway') == 'rail' and t.get('bridge') in (None, 'no'):
+            lower_lines.append((LineString(proj(ll)), -1, 'rail'))
+    for wid, ll, t in waterlines:
+        lower_lines.append((LineString(proj(ll)), -1, 'water'))
+    ltree = shapely.STRtree([l for l, _, _ in lower_lines])
+    bridge_fixes = 0
+    for e in edges:
+        if not e['bridge']:
             continue
-        x = line.intersection(l2)
-        if x.is_empty:
-            continue
-        pts = [x] if x.geom_type == 'Point' else [g for g in getattr(x, 'geoms', []) if g.geom_type == 'Point']
-        for pt in pts:
-            under = float(terrain(pt.x, pt.y))
-            if ei >= 0:
-                under = float(np.interp(l2.project(pt), np.concatenate([[0], np.cumsum(np.hypot(np.diff(edges[ei]['pts'][:, 0]), np.diff(edges[ei]['pts'][:, 1])))]), edges[ei]['y']))
-            need = under + {'road': 5.6, 'rail': 6.2, 'water': 1.2}[kind]
-            sp = line.project(pt)
-            bump = need - 0.05 * np.abs(s - sp)
-            if np.any(bump > deck):
-                bridge_fixes += 1
-            deck = np.maximum(deck, bump)
-    e['y'] = deck
-log('bridge clearance adjustments', bridge_fixes)
-# propagate bridge end heights to graph nodes so connected edges meet
-for e in edges:
-    if e['bridge']:
-        node_xyz[e['a'], 1] = max(node_xyz[e['a'], 1], e['y'][0]); node_xyz[e['b'], 1] = max(node_xyz[e['b'], 1], e['y'][-1])
-for e in edges:
-    if not e['bridge']:
-        e['y'][0] = node_xyz[e['a'], 1]; e['y'][-1] = node_xyz[e['b'], 1]
-
-if CITY: shore.terrain = terrain; log('flyover heights agreed', shore.agree(edges, DRIVE))
+        p = e['pts']; y = e['y']
+        s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1])))])
+        L = s[-1] or 1
+        deck = y[0] + (y[-1] - y[0]) * s / L
+        line = LineString(p)
+        for j in ltree.query(line):
+            l2, ei, kind = lower_lines[j]
+            if ei >= 0 and (edges[ei]['layer'] >= e['layer'] and not edges[ei]['tunnel']):
+                continue
+            x = line.intersection(l2)
+            if x.is_empty:
+                continue
+            pts = [x] if x.geom_type == 'Point' else [g for g in getattr(x, 'geoms', []) if g.geom_type == 'Point']
+            for pt in pts:
+                under = float(terrain(pt.x, pt.y))
+                if ei >= 0:
+                    under = float(np.interp(l2.project(pt), np.concatenate([[0], np.cumsum(np.hypot(np.diff(edges[ei]['pts'][:, 0]), np.diff(edges[ei]['pts'][:, 1])))]), edges[ei]['y']))
+                need = under + {'road': 5.6, 'rail': 6.2, 'water': 1.2}[kind]
+                sp = line.project(pt)
+                bump = need - 0.05 * np.abs(s - sp)
+                if np.any(bump > deck):
+                    bridge_fixes += 1
+                deck = np.maximum(deck, bump)
+        e['y'] = deck
+    log('bridge clearance adjustments', bridge_fixes)
+    # propagate bridge end heights to graph nodes so connected edges meet
+    for e in edges:
+        if e['bridge']:
+            node_xyz[e['a'], 1] = max(node_xyz[e['a'], 1], e['y'][0]); node_xyz[e['b'], 1] = max(node_xyz[e['b'], 1], e['y'][-1])
+    for e in edges:
+        if not e['bridge']:
+            e['y'][0] = node_xyz[e['a'], 1]; e['y'][-1] = node_xyz[e['b'], 1]
 
 # --------------------------------------------------------------------------- junction controls
 log('junction controls')
@@ -1095,6 +1095,8 @@ net_arrays = {
     'cutA': np.array([e['cutA'] for e in edges], np.float32), 'cutB': np.array([e['cutB'] for e in edges], np.float32),
     'osm': np.array([e['wid'] for e in edges], np.float32) * 0,  # placeholder (ids kept in osmway)
 }
+if CITY:     # how far each street stands above the ground (cm); the game keeps a city's heights as they come
+    net_arrays['lift'] = np.concatenate([np.zeros(len(e['pts'])) if e['bridge'] or e['tunnel'] else (e['y'] - terrain(e['pts'][:, 0], e['pts'][:, 1])).clip(0, 600) * 100 for e in edges]).round().astype(np.uint16)
 net_arrays['osmway'] = np.array([e['wid'] for e in edges], np.float64).astype(np.float32)  # display only
 open(os.path.join(OUT, 'network.bin'), 'wb').write(zlib.compress(pack(net_arrays, {
     'names': names, 'classes': DRIVE + WALK,
@@ -1106,6 +1108,7 @@ open(os.path.join(OUT, 'network.bin'), 'wb').write(zlib.compress(pack(net_arrays
 log('network.bin', os.path.getsize(os.path.join(OUT, 'network.bin')))
 
 # --------------------------------------------------------------------------- per-tile build
+if os.environ.get('NET_ONLY'): sys.exit()     # (a quick look at the streets' heights)
 log('tiles')
 pois = []
 for nid, lon, lat, t in pnodes:

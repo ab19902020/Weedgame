@@ -1,5 +1,5 @@
 """What build_world.py does differently for a city island: the cut edge, the coast road, the shore, the map picture."""
-import heapq, os, re, json, math, base64
+import heapq, scipy.sparse, scipy.sparse.linalg, os, re, json, math, base64
 import numpy as np, shapely
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
@@ -146,6 +146,10 @@ class Shore:
                     {**{k: v for k, v in t.items() if k in ('highway', 'name', 'ref', 'lit', 'sidewalk', 'maxspeed', 'lanes')}, 'oneway': 'no', 'lanes': '2'}, [n_, new(), new(), jn] if t.get('oneway') != '-1' else [n_, jn])
             else:
                 e_ = j[-1]; L_ = q.distance(e_); k = max(2, int(L_ / 12)); a = np.array([q.x, q.y]); b = np.array([e_.x, e_.y]); pts = [tuple(a + (b - a) * i / k) for i in range(k + 1)]
+                if j[0] != 'air':
+                    hs = [float(DEM[tuple(np.clip([int((s.tm['n_max'] - (N0 - z * K)) / s.tm['res']), int((x * K + E0 - s.tm['e_min']) / s.tm['res'])], 0, [DEM.shape[0] - 1, DEM.shape[1] - 1]))]) for x, z in pts]; m_ = 3
+                    while m_ < k and hs[m_ + 1] > max(15.5, hs[0] - .075 * L_ * (m_ + 1) / k - .6): m_ += 1
+                    pts = pts[:m_ + 1]
                 t = dict(highway='secondary', name='Airport Way', lit='yes', sidewalk='both', lanes='2') if j[0] == 'air' else dict(highway='primary', name={'mersey': 'Mersey Bridge', 'lancs': 'East Lancs Bridge', 'cheshire': 'Cheshire Bridge'}[j[1]] + ' Approach', lit='yes', sidewalk='both', lanes='2', maxspeed='50 mph')
                 add(pts, {**t, 'city:end': j[0] if j[0] == 'air' else j[1]}, [jn] + [new() for _ in pts[2:]] + [new()])
         # grade the ground under every new road: an even slope along it, level across, eased into the land beside it
@@ -292,44 +296,183 @@ class Shore:
     @staticmethod
     def height_on(e, line, pt):
         p = e['pts']; c = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1])))]; return float(np.interp(line.project(pt), c, e['y']))
-    # a flyover and the slip road joining it are one surface where their lanes overlap: the lesser road takes the greater one's height
-    def agree(s, edges, DRIVE):
+    # Every height in the city's network, settled once (the game leaves them as they are): streets lie on the smoothed ground; a deck
+    # runs straight between its ends; whatever passes under it has its headroom; and what lifts a deck eases off along the roads.
+    def settle(s, edges, node_xyz, railways, waterlines, proj, DRIVE):
+        T = s.terrain; nn = len(node_xyz); ids, X, Z, off = [], [node_xyz[:, 0]], [node_xyz[:, 2]], nn
         for e in edges:
-            if e['bridge'] and e['cls'] in DRIVE:
-                P, Y = [e['pts'][0]], [e['y'][0]]
-                for a, b, ya, yb in zip(e['pts'][:-1], e['pts'][1:], e['y'][:-1], e['y'][1:]):
-                    n = max(1, int(math.ceil(np.hypot(*(b - a)) / 7)))
-                    for k in range(1, n + 1): P.append(a + (b - a) * k / n); Y.append(ya + (yb - ya) * k / n)
-                e['pts'] = np.array(P); e['y'] = np.array(Y)
-        L, I, tree = s.near_roads(edges, DRIVE); rank = lambda i: (edges[i]['width'], edges[i]['cls'] in ('motorway', 'trunk', 'primary'), -i); moved = 0
-        for _ in range(2):
-            for l, i in zip(L, I):
-                e = edges[i]
-                for k in range(1, len(e['pts']) - 1):
-                    pt = Point(*e['pts'][k]); best = None
-                    for j in tree.query(pt.buffer(e['width'] / 2 + 8)):
-                        q = I[j]; f = edges[q]
-                        if q == i or not (f['bridge'] or e['bridge']) or rank(q) <= rank(i): continue
-                        d = L[j].distance(pt); h, H = f['width'] / 2, f['width'] / 2 + e['width'] / 2
-                        if d >= H: continue
-                        y = s.height_on(f, L[j], pt)
-                        if abs(y - e['y'][k]) > 2.4: continue
+            if e['bridge']: e['pts'], e['y'], at = s.fine(e['pts'], np.zeros(len(e['pts'])), 7); e['marks'] = [(q, at[k]) for q, k in e['marks']]
+            m = len(e['pts']) - 2; ids.append(np.r_[e['a'], np.arange(off, off + m), e['b']].astype(int)); X.append(e['pts'][1:-1, 0]); Z.append(e['pts'][1:-1, 1]); off += m
+        X, Z = np.concatenate(X), np.concatenate(Z); G = T(X, Z).astype(float); B = G.copy(); drv = [e['cls'] in DRIVE for e in edges]
+        pr = lambda sel: tuple(np.concatenate(v) for v in zip(*[(q[:-1], q[1:], np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])).clip(.5)) for e, q, d in zip(edges, ids, drv) if sel(e, d)]))
+        a, b, d = pr(lambda e, d: d and not e['bridge'] and not e['tunnel']); w = 1 / d.clip(2)
+        W = np.bincount(a, w, off) + np.bincount(b, w, off); on = W > 0
+        for _ in range(8):
+            A = np.bincount(a, w * B[b], off) + np.bincount(b, w * B[a], off); B[on] += .5 * (A[on] / W[on] - B[on]); B = np.clip(B, G - .8, G + .8)
+        # no street is steeper than about 1 in 7: a hole (a canal's cut, a dock wall) is filled, a spike in the survey is halved
+        g_ = np.concatenate([np.full(len(q) - 1, .125 if e['cls'] not in ('service', 'residential', 'living_street', 'unclassified', 'track') else .155) for e, q, d_ in zip(edges, ids, drv) if d_ and not e['bridge'] and not e['tunnel']]) * d
+        nb = {}
+        for p, q, v in zip(a.tolist(), b.tolist(), g_.tolist()): nb.setdefault(p, []).append((q, v)); nb.setdefault(q, []).append((p, v))
+        def cone(V):
+            V = V.copy(); H = [(-V[p], p) for p, l in nb.items() if any(V[p] - v > V[q] + .02 for q, v in l)]; heapq.heapify(H)
+            while H:
+                v, p = heapq.heappop(H); v = -v
+                if v < V[p] - 1e-9: continue
+                for q, c in nb[p]:
+                    if v - c > V[q] + .01: V[q] = v - c; heapq.heappush(H, (c - v, q))
+            return V
+        U, Lo = cone(B), -cone(-B); cuts = [LineString(e['pts']).buffer(26) for e in edges if e['bridge']] + [LineString(proj(ll)).buffer(16) for _, ll, t in waterlines if len(ll) > 1] + [p.exterior.buffer(12) for p in s.dockrings]
+        ch = np.flatnonzero(on & (U - Lo > .05)); inn = np.zeros(off, bool)
+        if len(ch): inn[ch[np.unique(shapely.STRtree(cuts).query(shapely.points(X[ch], Z[ch]), predicate='within')[0])]] = True
+        fill = np.where(inn, U, (U + Lo) / 2); fill = (cone(fill) - cone(-fill)) / 2; lim = int((np.abs(fill - B)[on] > .3).sum()); B[on] = fill[on]
+        # decks: straight between the points where they leave the ground, however many pieces they are in
+        a, b, d = pr(lambda e, d: e['bridge']); ground = np.zeros(off, bool)
+        for e, q in zip(edges, ids):
+            if not e['bridge']: ground[q] = True
+        deck = np.zeros(off, bool); deck[a] = deck[b] = True; free = np.flatnonzero(deck & ~ground); num = np.full(off, -1); num[free] = np.arange(len(free)); w = 1 / d; n = len(free)
+        if n:
+            rows, cols, vals, rhs, dia = [], [], [], 1e-7 * G[free], np.full(n, 1e-7)
+            for p, q in ((a, b), (b, a)):
+                k = num[p] >= 0; np.add.at(dia, num[p[k]], w[k]); f = k & (num[q] >= 0); rows.append(num[p[f]]); cols.append(num[q[f]]); vals.append(-w[f]); g = k & (num[q] < 0); np.add.at(rhs, num[p[g]], w[g] * B[q[g]])
+            M = scipy.sparse.csr_matrix((np.concatenate(vals + [dia]), (np.concatenate(rows + [np.arange(n)]), np.concatenate(cols + [np.arange(n)]))), (n, n)); B[free] = scipy.sparse.linalg.spsolve(M.tocsc(), rhs)
+        # what passes under what
+        L = [(LineString(e['pts']), i, 5.3 if drv[i] else 2.9) for i, e in enumerate(edges) if len(e['pts']) > 1]
+        L += [(LineString(proj(ll)), -1, 6.1 if t.get('railway') == 'rail' else 5.1) for _, ll, t in railways if t.get('bridge') in (None, 'no') and t.get('tunnel') in (None, 'no') and len(ll) > 1] + [(LineString(proj(ll)), -1, 1.4) for _, ll, t in waterlines if len(ll) > 1]
+        tree = shapely.STRtree([l for l, _, _ in L]); cr = []
+        cum = lambda e: np.r_[0, np.cumsum(np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])))]
+        for i, e in enumerate(edges):
+            if not e['bridge']: continue
+            line = LineString(e['pts']); c = cum(e)
+            for j in tree.query(line):
+                l2, u, clear = L[j]
+                if u == i: continue
+                f = edges[u] if u >= 0 else None; mine = {e['a'], e['b']}; share = mine & {f['a'], f['b']} if f else ()
+                if f and (f['tunnel'] or f['layer'] >= e['layer'] and (f['bridge'] or share)): continue
+                x = line.intersection(l2)
+                for pt in ([x] if x.geom_type == 'Point' else [g for g in getattr(x, 'geoms', []) if g.geom_type == 'Point']):
+                    if share and min(np.hypot(node_xyz[q, 0] - pt.x, node_xyz[q, 2] - pt.y) for q in share) < 18: continue
+                    sp = line.project(pt); k = min(len(c) - 2, max(0, int(np.searchsorted(c, sp, 'right')) - 1))
+                    if f is None:
+                        t0, t1 = l2.interpolate(max(0, l2.project(pt) - 2)), l2.interpolate(l2.project(pt) + 2); v = np.array([t1.x - t0.x, t1.y - t0.y]); h = e['pts'][k + 1] - e['pts'][k]
+                        if clear > 2 and abs(v @ h) / ((np.hypot(*v) * np.hypot(*h)) or 1) > .87: continue     # (rails laid along the bridge)
+                        cr.append((i, k, None, 0, float(T(pt.x, pt.y)) + clear))
+                    else:
+                        c2 = cum(f); s2 = l2.project(pt); m = min(len(c2) - 2, max(0, int(np.searchsorted(c2, s2, 'right')) - 1)); cr.append((i, k, u, (m, (s2 - c2[m]) / ((c2[m + 1] - c2[m]) or 1)), clear))
+        adj = {}
+        for e, q, dr_ in zip(edges, ids, drv):
+            if e['tunnel']: continue
+            g = .05 if e['bridge'] else .06 if dr_ and e['cls'] not in ('service', 'residential', 'living_street', 'unclassified', 'track') else .085 if dr_ else .16; ds = np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])) * g
+            for p, r_, v in zip(q[:-1].tolist(), q[1:].tolist(), ds.tolist()): adj.setdefault(p, []).append((r_, v)); adj.setdefault(r_, []).append((p, v))
+        # a road that joins the deck's own approach close by can't push it up again; nor can any footpath
+        far = {}
+        def reach(i):
+            if i not in far:
+                q = [(0., edges[i]['a']), (0., edges[i]['b'])]; seen = {}
+                while q:
+                    v, k = heapq.heappop(q)
+                    if k in seen: continue
+                    seen[k] = v
+                    for r_, c in adj.get(k, ()):
+                        if v + c < 9 and r_ not in seen: heapq.heappush(q, (v + c, r_))
+                far[i] = seen
+            return far[i]
+        fixed = [u is not None and not edges[u]['bridge'] and (not drv[u] or not {edges[u]['a'], edges[u]['b']}.isdisjoint(reach(i))) for i, _, u, _, _ in cr]
+        # the ground dips into the cut right at some bridges' ends: the end stands level with the road a few metres back
+        dips = {}
+        for e, q, dr_ in zip(edges, ids, drv):
+            if e['bridge'] or e['tunnel'] or not dr_: continue
+            c = cum(e)
+            for nd, ds in ((q[0], c), (q[-1], c[-1] - c)):
+                if not deck[nd]: continue
+                k = (ds > 6) & (ds < 17)
+                if k.any(): dips.setdefault(int(nd), []).append(float(np.median(B[q[k]])))
+        dips = {q: max(v) for q, v in dips.items() if max(v) > B[q] + .25 and max(v) < B[q] + 9}
+        D = np.zeros(off); lifts = 0
+        for rnd in range(5):
+            Y = B + D; H = [] if rnd else [(B[q] - v, q) for q, v in dips.items()]
+            for (i, k, u, at, clear), fx in zip(cr, fixed):
+                V = B if fx else Y; need = clear if u is None else clear + V[ids[u][at[0]]] * (1 - at[1]) + V[ids[u][at[0] + 1]] * at[1]
+                for q in ids[i][k:k + 2].tolist():
+                    if need > Y[q] + .05: H.append((-(need - B[q]), q))
+            if not H: break
+            lifts += len(H); heapq.heapify(H)
+            while H:
+                v, q = heapq.heappop(H); v = -v
+                if v <= D[q] + .005: continue
+                D[q] = v
+                for r_, c in adj.get(q, ()):
+                    if v - c > D[r_] + .005: heapq.heappush(H, (c - v, r_))
+        Y = B + D; node_xyz[:, 1] = Y[:nn]
+        for e, q in zip(edges, ids): e['y'] = Y[q].copy()
+        return dict(crossings=len(cr), eased=lim, dips=len(dips), lifted=lifts, highest=round(float(D.max()), 1), short=len(H) if H else 0)
+    @staticmethod
+    def fine(p, y, step):
+        P, Y, at = [p[0]], [y[0]], [0]
+        for a, b, ya, yb in zip(p[:-1], p[1:], y[:-1], y[1:]):
+            n = max(1, int(math.ceil(np.hypot(*(b - a)) / step)))
+            for k in range(1, n + 1): P.append(a + (b - a) * k / n); Y.append(ya + (yb - ya) * k / n)
+            at.append(len(P) - 1)
+        return np.array(P), np.array(Y), at     # (at: where each old point is now; signals and crossings are kept by point number)
+    # Roads whose lanes overlap (a slip road joining, a side road's mouth, two carriageways side by side) are one surface: the lesser
+    # road takes the greater one's height there and eases back to its own at 1 in 16. A road running along under the edge of a deck
+    # well above it moves over instead, clear of the deck.
+    def agree(s, edges, DRIVE):
+        L, I, tree = s.near_roads(edges, DRIVE); rank = lambda i: (edges[i]['width'], edges[i]['cls'] in ('motorway', 'trunk', 'primary'), -i); done = dict(levelled=0, moved=0)
+        ss = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (v - a) / (b - a))))
+        for l, i in sorted(zip(L, I), key=lambda q: rank(q[1]), reverse=True):     # the greater roads first, so theirs are settled
+            e = edges[i]; P, Y, at = s.fine(e['pts'], e['y'], 5); n = len(P); held = {at[k] for _, k in e['marks']}; near = [j for j in tree.query(l.buffer(e['width'] / 2 + 9)) if I[j] != i and rank(I[j]) > rank(i)]
+            if n < 3 or not near: continue
+            near = [(shapely.LineString(edges[I[j]]['pts']), edges[I[j]]) for j in near]; D = np.zeros(n); M = np.zeros((n, 2)); S = np.r_[0, np.cumsum(np.hypot(np.diff(P[:, 0]), np.diff(P[:, 1])))]
+            for k in range(1, n - 1):
+                pt = Point(*P[k]); t = P[k + 1] - P[k - 1]; t = t / (np.hypot(*t) or 1); best = (0, 0, None)
+                for q, f in near:
+                    d = q.distance(pt); h, H = f['width'] / 2, f['width'] / 2 + e['width'] / 2
+                    if d >= H + .5: continue
+                    a = q.project(pt); dy = s.height_on(f, q, pt) - Y[k]
+                    if abs(dy) > 1.3:     # one above the other: only a road running along beside it has to move, never one crossing
+                        a0, a1 = q.interpolate(max(0, a - 2)), q.interpolate(a + 2); u = np.array([a1.x - a0.x, a1.y - a0.y]); u = u / (np.hypot(*u) or 1)
+                        if abs(u @ t) > .9 and abs(dy) < 7 and d > .8 and not e['bridge']:
+                            c = q.interpolate(a); m = (P[k] - [c.x, c.y]) / d * min(5, H + .6 - d)
+                            if np.hypot(*m) > np.hypot(*M[k]): M[k] = m
+                    elif d < H:
                         w = 1 if d <= h else (H - d) / (H - h)
-                        if not best or w > best[0]: best = (w, y)
-                    if best and abs(best[1] - e['y'][k]) > .02: e['y'][k] += (best[1] - e['y'][k]) * best[0]; moved += 1
-        return moved
+                        if w > best[0]: best = (w, dy, f)
+                if best[2] is not None: D[k] = best[1] * best[0]
+            if np.abs(D).max() < .06 and np.abs(M).max() < .1: continue
+            # ease both back along the road; the ends stay on their junctions
+            far = np.abs(S[:, None] - S[None, :]); up = np.max(D[None, :].clip(0) - far * .0625, 1).clip(0); dn = np.max((-D[None, :]).clip(0) - far * .0625, 1).clip(0); E = up - dn; E[D != 0] = D[D != 0]; en = np.minimum(S, S[-1] - S) * .09; E = np.clip(E, -en, en)
+            m = np.hypot(M[:, 0], M[:, 1]); g = (m[None, :] - far * .14).clip(0); b = g.argmax(1); W = g[np.arange(n), b]; W = np.minimum(W, np.minimum(S, S[-1] - S) * .2); U = M[b] / np.maximum(m[b], 1e-6)[:, None]; P2 = P + U * W[:, None]
+            done['levelled'] += int((np.abs(E) > .02).sum()); done['moved'] += int((W > .1).sum()); Y2 = Y + E
+            keep = [0]     # only the points that bend the line or its height are kept
+            for k in range(1, n - 1):
+                a, c = keep[-1], k + 1; r = (S[k] - S[a]) / ((S[c] - S[a]) or 1)
+                if k in held or S[c] - S[a] > 40 or np.hypot(*(P2[a] + (P2[c] - P2[a]) * r - P2[k])) > .05 or abs(Y2[a] + (Y2[c] - Y2[a]) * r - Y2[k]) > .015: keep.append(k)
+            keep.append(n - 1); e['pts'], e['y'] = P2[keep], Y2[keep]; new = {k: q for q, k in enumerate(keep)}; e['marks'] = [(q, new[at[k]]) for q, k in e['marks']]
+        return done
     # every track with its height. Kinds: 0 on ballast, 1 set flush in the street (trams, level crossings), 2 on a bridge
     def tracks(s, rails, edges, DRIVE):
         L, I, tree = s.near_roads(edges, DRIVE); cores = [Point(*w_(e, n)).buffer(r) for e, n, r, _ in C['cores']] + [Point(*w_(e, n)).buffer(r) for e, n, r in C.get('paved', [])]; paved = shapely.prepared.prep(unary_union(cores)); out = []; need = {}; count = dict(flush=0, dropped=0, bridged=0)
+        key = lambda q: (round(q[0]), round(q[1])); br = lambda t: t.get('bridge') not in (None, 'no'); gnd = {key(l.coords[q]) for l, t in rails if not br(t) for q in (0, -1)}; hang = {}
+        for l, t in rails:
+            if br(t):
+                for q in (0, -1): hang.setdefault(key(l.coords[q]), []).append((key(l.coords[-1 - q]), max(1., l.length)))
+        ht = {k: float(s.terrain(*k)) + .32 for k in hang}; loose = [k for k in hang if k not in gnd and len(hang[k]) > 1]
+        for _ in range(400):
+            for k in loose: ht[k] = sum(ht[o] / d for o, d in hang[k]) / sum(1 / d for _, d in hang[k])
         for l, t in rails:
             n = max(1, int(math.ceil(l.length / 4))); P = np.array([l.interpolate(k / n, normalized=True).coords[0] for k in range(n + 1)]); Y = s.terrain(P[:, 0], P[:, 1]).astype(float) + .32; K = np.zeros(len(P), int); tram = t.get('railway') == 'light_rail'
-            if t.get('bridge') not in (None, 'no'): K[:] = 2; Y = np.linspace(Y[0], Y[-1], len(P))
-            road = np.full(len(P), np.nan)
+            if t.get('bridge') not in (None, 'no'): K[:] = 2; Y = np.linspace(ht[key(l.coords[0])], ht[key(l.coords[-1])], len(P))
+            road = np.full(len(P), np.nan); lay = int(float(t.get('layer') or (1 if K[0] == 2 else 0)))
             for k, (x, z) in enumerate(P):
                 pt = Point(x, z)
                 for j in tree.query(pt.buffer(9)):
                     e = edges[I[j]]
-                    if L[j].distance(pt) < e['width'] / 2 + .6 and not (K[k] == 2 and e['bridge'] and e['layer'] >= int(float(t.get('layer') or 1))): road[k] = np.nanmax([road[k], s.height_on(e, L[j], pt)])
+                    if L[j].distance(pt) >= e['width'] / 2 + .6: continue
+                    if K[0] == 2 and e['bridge'] and e['layer'] >= lay:
+                        if e['layer'] == lay and tram: K[k] = 1; road[k] = np.nanmax([road[k], s.height_on(e, L[j], pt)])     # rails in the deck of a road bridge
+                        continue
+                    if K[k] == 1: continue
+                    road[k] = np.nanmax([road[k], s.height_on(e, L[j], pt)])
             on = ~np.isnan(road)
             if K[0] != 2:
                 runs = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
@@ -342,7 +485,7 @@ class Shore:
             Y = np.where(K == 1, np.where(on, np.maximum(np.nan_to_num(road), Y - .32), Y - .32), Y); out.append([P, Y, K])
             for k in np.flatnonzero((K == 2) & on): need[len(out) - 1, k] = road[k] + 5.9
         # a bridge clears the road below it, and the line climbs to it at 1 in 33
-        key = lambda q: (round(q[0]), round(q[1])); at = {}
+        at = {}
         for i, (P, Y, K) in enumerate(out):
             for k in (0, len(P) - 1): at.setdefault(key(P[k]), []).append((i, k))
         H = [(-v, i, k) for (i, k), v in need.items() if v > out[i][1][k]]; heapq.heapify(H)

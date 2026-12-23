@@ -27,3 +27,14 @@ rep(A,'let D=ID(e),F=z(1).sub(D),N=Z.wet.mul(F),I=Js(e.xz,1/9).a','{const pv56=i
 rep(A,'this.timer=2,this.rand=Em(31);let e=t.net,s=new Map;','this.timer=2,this.rand=Em(31);let e=t.net,s=new Map;cityRoutes56(e);')
 # Liverpool's wheelie bins are purple
 rep(A,'H(.56,.34,.86),H(.11,.31,.09))','H(.56,.34,.86),ge(t.lessThan(22.5),H(.11,.31,.09),H(.21,.055,.3)))')
+
+# the map: one sea blue near and far, and a city's quarter without the city's name after it
+rep(A,'["#92cdd6","#22506c"]','["#8dcfe2","#22506c"]')
+rep(A,'this.places=(t.manifest.districts||[]).map(e=>({...e,rank:','this.places=(t.manifest.districts||[]).map(e=>({...e,name:e.name.replace(/ \\((Liverpool|Manchester)\\)$/,""),rank:')
+
+# a city's road heights were settled when it was built, with its railways, trams and canals: the county's levelling leaves them alone
+rep(A,'function Pht(o14,t=null){','function Pht(o14,t=null,cs56=null){')
+rep(A,'Pht(d,a),crossings66(d)','Pht(d,a,s.cities),crossings66(d)')
+rep(A,'for(let X=0;X<i;X++){if(!(h[X]&8)||!(h[X]&16))continue;let nt=l[X],tt=c[X],it=Math.min(18,Math.max(4,d[X]*.5));',
+ 'const N56=new Uint8Array(n);if(o14.lift&&cs56?.length){const p0=l[cs56[0].net[0]];for(const q of cs56)for(let X=q.net[0];X<q.net[1];X++){N56[a[X]]=N56[r[X]]=1;if(h[X]&8)continue;for(let k=0;k<c[X];k++){const p=l[X]+k;W[p]=e[p*3+1];M[p]=e[p*3+1]-o14.lift[p-p0]/100}}}for(let X=0;X<i;X++){if(!(h[X]&8)||!(h[X]&16))continue;let nt=l[X],tt=c[X],it=Math.min(18,Math.max(4,d[X]*.5));')
+rep(A,'for(let X=0;X<n;X++){let nt=Math.max(S[X],O[X],j[X]?-1/0:Y[X]);','for(let X=0;X<n;X++){if(N56[X])continue;let nt=Math.max(S[X],O[X],j[X]?-1/0:Y[X]);')

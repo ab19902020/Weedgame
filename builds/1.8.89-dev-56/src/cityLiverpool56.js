@@ -51,7 +51,12 @@ LM56.metcath=(k,o)=>{const c='#dedcd4',a='#c9ced1';o.frame(-.35,1);k.fl=.25;k.wa
  k.turn(0,0,[[11.2,53],[10.6,76]],16,{sty:'stain',nb:16,nf:6});for(let i=0;i<16;i++){const t=i*Math.PI/8,x=Math.cos(t),y=Math.sin(t);k.bar(k.P(x*11.5,52,y*11.5),k.P(x*10.9,79,y*10.9),.8,c);k.bar(k.P(x*10.9,76,y*10.9),k.P(x*11.8,88,y*11.8),.55,a,.1);k.bar(k.P(x*10.9,79,y*10.9),k.P(Math.cos(t+.39)*11.3,83,Math.sin(t+.39)*11.3),.22,a)}
  k.turn(0,0,[[11,76],[11,77],[.1,79]],16,{col:a});
  // the campanile wedge and the entrance steps, towards Hope Street
- k.box(0,46,24,5,.4,25.5,{col:c},17,3.4);for(let i=0;i<4;i++)k.bar(k.P(-5.6+i*3.7,25,46),k.P(-5.6+i*3.7,29.5,46),.5,c);k.box(0,60,22,26,-3,.3,{col:'#b8b4a8'})};
+ k.box(0,46,24,5,.4,25.5,{col:c,sty:'ashlar'},17,3.4);const fv=y=>48.5-.032*y,cut=(u,w,y0,y1,out,col)=>k.box(u,fv((y0+y1)/2)-.5+out/2,w,1+out,y0,y1,{col,sty:'plain',under:true});
+ // four bells in their openings, three crosses in relief, the bronze doors under a hood
+ for(let i=0;i<4;i++){const u=-5.1+i*3.4;cut(u,2.5,20.2,24.4,.12,'#23262b');k.turn(u,fv(22)+.12,[[.95,20.9],[.7,21.5],[.5,22.7],[.1,23.1]],10,{col:'#7d6236'});k.bar(k.P(u-1.1,23.3,fv(23)+.2),k.P(u+1.1,23.3,fv(23)+.2),.16,'#4b4f55')}
+ for(const[u,h,w,y]of[[0,10.4,5.6,8.4],[-6.1,7,3.6,8.8],[6.1,7,3.6,8.8]]){cut(u,.9,y,y+h,.5,'#c6c2b6');cut(u,w,y+h*.6,y+h*.6+.9,.46,'#c6c2b6')}
+ cut(0,6.4,.4,6.1,.3,'#5b4a33');for(const u of[-1.6,1.6]){cut(u,2.7,.7,5.7,.42,'#7c6340');for(const y of[1.5,2.9,4.3])cut(u,2,y,y+.9,.5,'#93774b')}k.box(0,49.6,8.4,3.2,6.3,6.9,{col:c,under:true});
+ k.box(0,51,26,5,o.lo,.62,{col:'#b8b4a8',sty:'panel'});{const[fx,fz]=k.at(0,53.2);o.flight={x:fx,z:fz,c:k.ca,s:k.sa,w:27,L:40,col:'#b8b4a8'}}};
 LM56.georges=(k,o)=>{const F=o.frame(1,0),{L,W}=F,c='#c2b18f',r=o.r;k.fl=.4;base56(k,o,2.4,'#a89878');k.walls(r,2.4,19.4,{sty:'ashlar',col:c});k.band(r,19.4,2,1.2,c);k.cap(r,21.4,ST56.lead);
  k.box(0,0,L*.62,W*.5,21.4,29,{sty:'plain',col:c});k.box(0,0,L*.63,W*.53,28.4,29.2,{col:c});k.gable(0,0,L*.62,W*.5,29.2,4.6,ST56.lead,'seam',c);k.box(0,0,L*.86,W*.72,21.4,23.6,{col:c,top:ST56.lead});
  k.box(0,W/2+2.6,L*.56,6.4,o.lo,2.4,{col:'#a89878'});k.colonnade(-L*.27,W/2+3.6,L*.27,W/2+3.6,16,.82,2.4,17.4,c);k.box(0,W/2+2.6,L*.565,5.6,17.4,20.6,{col:c,under:true,top:ST56.lead});for(let i=0;i<4;i++)k.box(0,W/2+6.6+i*.9,L*.58,1,o.lo,1.9-i*.5,{col:'#b3a483'});

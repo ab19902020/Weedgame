@@ -298,3 +298,11 @@ move with traffic and people between runs and are not attributable to signs.
 | Royal Mail | Regal Mail | word or phrase |
 | DHL | DLH | word, exact case |
 | UPS | UPSet | word, exact case |
+
+## City chains (1.8.89)
+
+Liverpool and Manchester brought in about 280 more chains (city-centre fashion, food, bars, hotels, banks, transport operators and
+arenas). Their rows are added to the table in `builds/1.8.89-dev-56/patches/93_city_names.py`, in both `app.js` and `worker.js`,
+ahead of the older rows. Civic and historic names stay real (the Liver Building, St George's Hall, Manchester Town Hall, Central
+Library, the two cathedrals, the football grounds), as do independent shops and pubs. `tests/names.cjs` lists every name still shown
+in a city; `tests/ptab.sh` checks that every rule compiles and that no new name is changed a second time.
