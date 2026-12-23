@@ -1,0 +1,5 @@
+#!/bin/bash
+# fronts.sh PORT PREFIX x z kinds... : photograph the fronts of the nearest sites of each kind
+P=$1; N=$2; X=$3; Z=$4; shift 4; i=0
+./ev.sh $P "GC.world.force?.('clear');GC.world.setHour?.(13);await Q.go($X,$Z);return 1" >/dev/null
+for k in "$@"; do i=$((i+1)); ./ev.sh $P "const xtt=__ev('xtt'),I=GC.interiors,m=GC.brothers.me;let best=null,bd=1e9;for(const t of GC.tiles.tiles.values()){if(!t.col?.meta||t.lod)continue;const{col,P,meta}=t.col;for(let n=0;n<col.length/4;n++){const d=meta[n*9]&31;const s=xtt(t.key,n,P,col[n*4],col[n*4+1],col[n*4+2],col[n*4+3],meta,0);if(!s||s.kind!=='$k')continue;const q=Math.hypot(s.door.x-($X),s.door.z-($Z));if(q<bd&&q>${MIN:-0}){bd=q;best=s}}}if(!best)return 'none';const s=best;let nx=-s.ay[0],nz=-s.ay[1];s.wx=s.door.x;s.wz=s.door.z;s.dx=s.door.x;s.dz=s.door.z;const hd=${D:-9},sd=${S:-3};await Q.go(s.dx+nx*hd,s.dz+nz*hd);const y=GC.tiles.ground(s.dx+nx*hd,s.dz+nz*hd)??GC.brothers.me.y;GC.brothers.me.x+=nx*30;Q.cam([s.dx+nx*hd-nz*sd,y+${H:-1.9},s.dz+nz*hd+nx*sd],[s.dx,y+${T:-2.2},s.dz],55);Q.hud(false);await Q.frames(3);return [s.kind,s.door.x,s.door.z]" | tr -d '\n '; ./ev.sh $P shot $N$i; done
