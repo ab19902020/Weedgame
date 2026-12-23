@@ -238,7 +238,7 @@ class Shore:
             q = [j for j in tree.query(p) if j not in used and p.covers(P[j][0].representative_point()) and P[j][0].area < p.area * 1.15]
             used |= set(q)
             if q and oid in hand:
-                s.handparts[oid] = [dict(ring=[[round(x, 2), round(z, 2)] for x, z in P[j][0].simplify(.12).exterior.coords[:-1]], y0=round(P[j][1], 1), y1=round(P[j][2], 1), roof=P[j][3].get('roof:shape', 'flat'), rh=num(P[j][3].get('roof:height')) or 0, colour=P[j][3].get('building:colour', ''), mat=P[j][3].get('building:material', '')) for j in sorted(q, key=lambda j: -P[j][0].area)[:40]]
+                s.handparts[oid] = [dict(ring=[[round(x, 2), round(z, 2)] for x, z in P[j][0].simplify(.12).exterior.coords[:-1]], y0=round(P[j][1], 1), y1=round(P[j][2], 1), roof=P[j][3].get('roof:shape', 'flat'), rh=num(P[j][3].get('roof:height')) or 0, colour=P[j][3].get('building:colour', ''), mat=P[j][3].get('building:material', '')) for j in sorted(q, key=lambda j: -P[j][0].area)[:420]]
             if not q or oid in hand: out.append((oid, p, t)); continue
             A = p.area; cov = unary_union([P[j][0] for j in q]).intersection(p).area / A; own = num(t.get('height')) or (num(t.get('building:levels')) or 0) * 3.5
             low = [P[j][2] for j in q if P[j][1] < 1.5 and P[j][2] >= 4.2 and P[j][0].area > .10 * A]
@@ -337,10 +337,24 @@ class Shore:
     # runs straight between its ends; whatever passes under it has its headroom; and what lifts a deck eases off along the roads.
     def settle(s, edges, node_xyz, railways, waterlines, proj, DRIVE):
         T = s.terrain; nn = len(node_xyz); ids, X, Z, off = [], [node_xyz[:, 0]], [node_xyz[:, 2]], nn
+        wet = unary_union([Polygon(g.exterior, [h for h in g.interiors if Polygon(h).area > 9000]) for g in shapely.get_parts(s.river)]) if s.river.area else None; over = 0      # (bridge piers are not islands)
+        if wet is not None:      # whatever crosses the river, or runs along it, is a deck: pieces of a bridge the map leaves unmarked, piers and their gangways
+            shapely.prepare(wet)
+            for e in edges:
+                if e['bridge'] or e['tunnel'] or e['cls'] == 'steps' or len(e['pts']) < 2: continue
+                l = LineString(e['pts']); k = l.intersection(wet).length if wet.intersects(l) else 0
+                if k > .55 * l.length or (e['cls'] in DRIVE and k > 3): e['bridge'] = True; over += 1
+            print('pieces over the river made into decks', over, flush=True)
         for e in edges:
             if e['bridge']: e['pts'], e['y'], at = s.fine(e['pts'], np.zeros(len(e['pts'])), 7); e['marks'] = [(q, at[k]) for q, k in e['marks']]
             m = len(e['pts']) - 2; ids.append(np.r_[e['a'], np.arange(off, off + m), e['b']].astype(int)); X.append(e['pts'][1:-1, 0]); Z.append(e['pts'][1:-1, 1]); off += m
-        X, Z = np.concatenate(X), np.concatenate(Z); G = T(X, Z).astype(float); B = G.copy(); drv = [e['cls'] in DRIVE for e in edges]
+        X, Z = np.concatenate(X), np.concatenate(Z); G = T(X, Z).astype(float); drv = [e['cls'] in DRIVE for e in edges]
+        if wet is not None:      # at the river's edge a deck starts from the top of the river wall, not from the bed; steps go down as far as the water
+            r = np.flatnonzero(shapely.contains_xy(wet.buffer(3), X, Z)); dk = np.zeros(off, bool)
+            for e, q in zip(edges, ids):
+                if e['bridge']: dk[q] = True
+            G[r] = np.maximum(G[r], SEA - .5); r = r[dk[r]]; rim = wet.buffer(9).boundary; f_ = shapely.line_interpolate_point(rim, shapely.line_locate_point(rim, shapely.points(X[r], Z[r]))); c_ = shapely.get_coordinates(f_); G[r] = np.maximum(T(c_[:, 0], c_[:, 1]), SEA + 1.4)
+        B = G.copy()
         pr = lambda sel: tuple(np.concatenate(v) for v in zip(*[(q[:-1], q[1:], np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])).clip(.5)) for e, q, d in zip(edges, ids, drv) if sel(e, d)]))
         a, b, d = pr(lambda e, d: d and not e['bridge'] and not e['tunnel']); w = 1 / d.clip(2)
         W = np.bincount(a, w, off) + np.bincount(b, w, off); on = W > 0

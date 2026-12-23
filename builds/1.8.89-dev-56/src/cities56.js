@@ -4,14 +4,14 @@
 function cityIslands56(man,edges){
  const n=man.countyTiles??man.tiles.length,I=new PF({...man,tiles:man.tiles.slice(0,n)},edges),L=I.cities=man.cities||[];
  if(!L.length)return I;
- let zTop=-1e9;
+ let zTop=-1e9;const key=(i,j)=>(i+512)*1024+j+512,own=new Map,cty=new Set(man.tiles.slice(0,n).map(k=>key(...k.split('_').map(Number))));
  for(const c of L){
   c.drySet=new Set(c.dry);c.tileSet=new Set(c.tiles);let a=1e9,b=1e9,p=-1e9,q=-1e9;
   for(const k of c.tiles){const[x,z]=k.split('_').map(Number);x<a&&(a=x);x>p&&(p=x);z<b&&(b=z);z>q&&(q=z)}
-  c.box=[a*256,b*256,(p+1)*256,(q+1)*256];zTop=Math.max(zTop,c.box[3]);
+  c.box=[a*256,b*256,(p+1)*256,(q+1)*256];zTop=Math.max(zTop,c.box[3]);for(const k of c.tiles)own.set(key(...k.split('_').map(Number)),c);
   const s=atob(c.mask.bits),m=c.maskBits=new Uint8Array(s.length);for(let i=0;i<s.length;i++)m[i]=s.charCodeAt(i);
  }
- I.cityAt=(x,z,r=0)=>{if(z>zTop+r)return null;for(const c of L)if(x>=c.box[0]-r&&x<c.box[2]+r&&z>=c.box[1]-r&&z<c.box[3]+r)return c;return null};
+ I.zTop=zTop;I.cityAt=(x,z)=>z>=zTop?null:own.get(key(Math.floor(x/256),Math.floor(z/256)))||null;I.countyTile=(x,z)=>cty.has(key(Math.floor(x/256),Math.floor(z/256)));
  // the coarse outline (32 m), for places whose tile isn't loaded
  I.cityLand=(c,x,z)=>{const k=c.mask,i=Math.floor((x-k.x0)/k.cell),j=Math.floor((z-k.z0)/k.cell);if(i<0||j<0||i>=k.w||j>=k.h)return false;const b=j*k.w+i;return(c.maskBits[b>>3]>>(7-(b&7))&1)===1};
  const land=I.hasLand.bind(I),sea=I.isSea.bind(I),coast=I.sampleCoast.bind(I),ground=(x,z)=>I.tiles56?.terrain(x,z)??null;

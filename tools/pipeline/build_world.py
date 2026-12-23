@@ -268,8 +268,9 @@ def maxspeed(t, cls):
 
 kept_hw = []
 if CITY:
+    from citylook import OPEN
     highways, DEM = shore.roads(highways, proj, world_to_ll, DEM, CLS, DRIVE)
-    margin_prep = shapely.prepared.prep(shore.land_poly)
+    margin_prep = shapely.prepared.prep(unary_union([shore.land_poly, shore.cover]) if shore.river.area else shore.land_poly)     # (a piece of bridge can lie wholly over the river)
 for wid, nids, ll, t in highways:
     if t['highway'] == 'road':          # 'road' = type not yet surveyed: drive it as an unclassified road
         t = {**t, 'highway': 'unclassified'}
@@ -1470,6 +1471,7 @@ def build_tile(ix, iz):
                 if recs[k]['poly'].distance(Point(x, z)) < 2.5:
                     recs[k]['shop'] = 1
                     break
+    if CITY: recs = [r for r in recs if r.get('hand') not in OPEN]     # arches and gates a road runs through: drawn by hand, nothing solid in the tile
     bc, br, bp, bm, bnames, bstyles = [], [], [], [], [], []
     for r in recs:
         rings = poly_rings(r['poly'].simplify(0.15))

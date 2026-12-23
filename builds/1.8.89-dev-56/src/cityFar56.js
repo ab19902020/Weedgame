@@ -2,9 +2,9 @@
 // haze than the streets have, so there is a skyline to drive towards. They sink out of sight where the real tiles stand.
 function haze56(m,k=.24){m.setupFog=(b,e)=>{const d=fe(de.sub(qe)),q=Z.fogDensity.mul(d).mul(k),f=z(1).sub(Cs(q.mul(q).negate())),w=z(1).sub(Cs(d.mul(Z.uwDen).negate())),V0=Ie(de.sub(qe)),s=Le(yt($t(V0,Ie(Z.sunDir)),0),6).mul(z(1).sub(Z.cover.mul(.7))).mul(z(1).sub(Z.night)),c=Q(H(Z.fogCol),H(Z.sunCol).mul(.9).add(H(Z.fogCol).mul(.4)),s.mul(.6));sA.assign(e);return Ze(LY(Q(c,H(Z.uwCol),Z.uw),Q(f,w,Z.uw)).toVar())};return m}
 let farB56=null,farG56=null;
-// which 256 m tiles are standing as real streets just now (64 x 64 tiles from tile -56,-70): the far city hides exactly there
-const FMX56=-56,FMZ56=-70,farM56=new Uint8Array(4096);let farT56=null;
-function farMask56(xz){if(!farT56){farT56=new ae.DataTexture(farM56,64,64,ae.RedFormat);farT56.magFilter=farT56.minFilter=ae.NearestFilter;farT56.needsUpdate=true}return pe(farT56,le(xz.div(256)).sub(It(FMX56,FMZ56)).add(.5).div(64)).level(z(0)).r}
+// which 256 m tiles are standing as real streets just now (96 x 64 tiles from tile -62,-72): the far city hides exactly there
+const FMX56=-62,FMZ56=-72,farM56=new Uint8Array(6144);let farT56=null;
+function farMask56(xz){if(!farT56){farT56=new ae.DataTexture(farM56,96,64,ae.RedFormat);farT56.magFilter=farT56.minFilter=ae.NearestFilter;farT56.needsUpdate=true}return pe(farT56,le(xz.div(256)).sub(It(FMX56,FMZ56)).add(.5).div(It(96,64))).level(z(0)).r}
 function farMats56(){if(farB56)return;const up=V(farMask56(Te('mid','vec3').xz),.5);
  const m=farB56=haze56(new ze({roughness:.9}));m.positionNode=H(ws.x,Q(z(-60),ws.y,up),ws.z);const uv=re(),fx=ka(uv.x).add(ka(uv.y)),fine=z(1).sub(K(.35,1.1,fx)),c=le(uv),h=Dt(kt($t(c.add(Te('mid','vec3').xz),It(12.9898,78.233))).mul(43758.5453)),f=Dt(uv),win=V(.24,f.x).mul(V(f.x,.76)).mul(V(.24,f.y)).mul(V(f.y,.8)).mul(V(-.5,uv.y)),w=Q(z(.3),win,fine).mul(V(-.5,uv.y));
  const col=Te('color','vec3');m.colorNode=Q(col,H(.09,.12,.15),w.mul(.75));m.emissiveNode=H(1,.74,.42).mul(Q(z(.12),win.mul(V(.56,h)),fine)).mul(V(-.5,uv.y)).mul(Z.night).mul(1.1);
@@ -21,6 +21,6 @@ function farCity56(d){farMats56();const i16=s=>{const b=atob(s),u=new Uint8Array
  const g=new Zt;for(const[k,a,m]of[['position',p,3],['normal',nn,3],['uv',uv,2],['color',c,3],['mid',mid,3]])g.setAttribute(k,new ee(a,m));g.setIndex(new ee(ix,1));const m=new at(g,farB56);m.frustumCulled=false;G.add(m);for(const o of G.children){o.matrixAutoUpdate=false;o.castShadow=o.receiveShadow=false}return G}
 class CityFars56{
  constructor(P){this.G=P;this.L=(P.island?.cities||[]).map(c=>({c,g:null,busy:false}));this.t=0}
- mask(){const T=this.G.tiles.tiles,n=new Uint8Array(4096);for(const k of T.keys()){const[a,b]=k.split('_').map(Number),i=a-FMX56,j=b-FMZ56;if(i>=0&&i<64&&j>=0&&j<64)n[j*64+i]=255}let ch=false;for(let i=0;i<4096;i++)if(n[i]!==farM56[i]){farM56[i]=n[i];ch=true}if(ch&&farT56)farT56.needsUpdate=true}
+ mask(){const T=this.G.tiles.tiles,n=new Uint8Array(6144);for(const k of T.keys()){const[a,b]=k.split('_').map(Number),i=a-FMX56,j=b-FMZ56;if(i>=0&&i<96&&j>=0&&j<64)n[j*96+i]=255}let ch=false;for(let i=0;i<6144;i++)if(n[i]!==farM56[i]){farM56[i]=n[i];ch=true}if(ch&&farT56)farT56.needsUpdate=true}
  update(dt){if(!this.L.length||(this.t-=dt)>0)return;this.t=.25;const f=this.G.camera.position;this.mask();for(const q of this.L){const b=q.c.box,d=Math.max(b[0]-f.x,f.x-b[2],b[1]-f.z,f.z-b[3],0),on=d<6200;if(q.g)q.g.visible=on;else if(on&&!q.busy){q.busy=true;fetch(`world/city/${q.c.key}/far.json`).then(r=>r.json()).then(d=>{q.g=farCity56(d);this.G.scene.add(q.g)}).catch(e=>console.warn('far city',e))}else if(d>11000&&q.g){}}}
 }

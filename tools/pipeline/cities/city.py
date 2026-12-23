@@ -72,7 +72,7 @@ CITIES = {
         airport=dict(e=(358330, 359510), n=(170480, 170860), y=26.0, name='Bristol Island Airport'),
         fringe=(230, 330), ring='Bristol Coast Road',
         landings=[('severn', (359019, 175000), 'A38', 'Severn Bridge'), ('m32', (360600, 174554), 'M32', 'M32 Bridge'), ('bath', (360600, 171690), 'A4', 'Bath Road Bridge'), ('theale', (358001, 171000), 'A38', 'Theale Bridge'),
-                  ('sfoot', (359700, 175000), None, 'Quayside Footbridge'), ('pfoot', (360600, 173000), None, 'Purley Footbridge')],
+                  ('sfoot', (359700, 175000), None, 'Quayside Footbridge'), ('pfoot', (360600, 171510), None, 'Purley Footbridge')],
         districts=[('Bristol city centre', 358800, 173000, 620), ('Harbourside', 358400, 172500, 460), ('Clifton', 356900, 173200, 700), ('Clifton Village', 356700, 173000, 380), ('Hotwells', 357100, 172500, 420), ('Stokes Croft', 359100, 173950, 360),
                    ('Montpelier', 359500, 174500, 420), ('St Pauls', 359700, 173900, 420), ('Redland', 358100, 174600, 560), ('Cotham', 358500, 174000, 420), ('Old Market', 359800, 173200, 380), ('Temple Quay', 359700, 172600, 420), ('Redcliffe', 359200, 172350, 420),
                    ('Spike Island', 357800, 172200, 460), ('Southville', 358000, 171800, 420), ('Bedminster', 358300, 171400, 460), ('Totterdown', 359900, 171500, 460), ('Easton', 360400, 173900, 520), ('Leigh Woods', 356100, 173200, 420)],
