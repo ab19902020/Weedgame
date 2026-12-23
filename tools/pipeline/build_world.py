@@ -19,10 +19,16 @@ from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box, Geom
 from shapely.ops import unary_union
 from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(__file__))
-from geo import E0, N0, K, TILE, lls_to_world, ll_to_world, world_to_bng
+from geo import E0, N0, K, TILE, lls_to_world, ll_to_world, world_to_bng, world_to_ll, CITY
 from building_finish import finish_code
 
 DATA, OUT = sys.argv[1], sys.argv[2]
+# CITY=<name> builds one of the city islands (cities/city.py) instead of the county: DATA then holds the city's osm
+# extract, and DATA/<name> the island's ground from cities/city_ground.py
+OSM = os.path.join(DATA, CITY['osm'] if CITY else 'berks.osm.pbf')
+if CITY:
+    DATA = os.path.join(DATA, os.environ['CITY'])
+    import cityhooks
 T0 = time.time()
 def log(*a):
     print(f'[{time.time()-T0:7.1f}s]', *a, flush=True)
@@ -56,8 +62,10 @@ DISTRICTS = [  # name, lon, lat, radius m (coverage discs; stats use first match
     ('Bracknell town centre', -0.7505, 51.4160, 1700),
 ]
 CORES = [(-0.9712, 51.4555, 650, 4), (-0.7505, 51.4160, 450, 3), (-0.8360, 51.4110, 280, 3), (-0.9025, 51.4527, 140, 2)]
-for d in DISTRICTS:
-    pass
+if CITY:
+    _ll = lambda e, n: world_to_ll((e - E0) / K, -(n - N0) / K)
+    DISTRICTS = [(nm, *_ll(e, n), r) for nm, e, n, r in CITY['districts']]
+    CORES = [(*_ll(e, n), r, lv) for e, n, r, lv in CITY['cores']]
 
 # --------------------------------------------------------------------------- OSM read
 log('reading OSM')
@@ -75,7 +83,7 @@ LAND_TAGS = ('landuse', 'natural', 'leisure', 'amenity', 'waterway', 'water', 'a
 def ring_ll(r):
     return [(n.lon, n.lat) for n in r]
 
-fp = osmium.FileProcessor(os.path.join(DATA, 'berks.osm.pbf')).with_locations().with_areas()
+fp = osmium.FileProcessor(OSM).with_locations().with_areas()
 for o in fp:
     if o.is_area():
         t = dict(o.tags)
@@ -115,6 +123,11 @@ for o in fp:
         t = dict(o.tags)
         if t.get('type') == 'route' and t.get('route') == 'bus':
             relations.append((o.id, t, [(m.type, m.ref, m.role) for m in o.members]))
+if CITY:
+    railways = [r for r in railways if r[2].get('tunnel') in (None, 'no') and r[2].get('covered') != 'yes' and r[2].get('location') != 'underground']
+    buildings = [b for b in buildings if b[2].get('layer', '0')[:1] != '-' and b[2]['building'] not in ('no', 'demolished', 'construction', 'bridge')]
+    waterlines = [w for w in waterlines if w[2].get('tunnel') in (None, 'no')]
+    buildings = cityhooks.heights(buildings, os.path.dirname(DATA), os.environ['CITY'])
 log('buildings', len(buildings), 'land', len(landareas), 'highways', len(highways), 'rail', len(railways),
     'water', len(waterlines), 'barriers', len(barriers), 'nodes', len(pnodes), 'bus routes', len(relations))
 
@@ -175,9 +188,12 @@ if coverage.geom_type == 'MultiPolygon':
         a, b = shapely.ops.nearest_points(main, p)
         main = unary_union([main, p, LineString([a, b]).buffer(300)])
     coverage = main
-coverage = coverage.simplify(5)
+if CITY:
+    shore = cityhooks.Shore(DATA, tm)
+    coverage = shore.cover
+coverage = coverage.simplify(5) if not CITY else coverage
 log('coverage km2', round(coverage.area / 1e6, 2), 'route segments', len(route_lines))
-cov_margin = coverage.buffer(150)
+cov_margin = coverage.buffer(150 if not CITY else 2)
 cov_prep = shapely.prepared.prep(coverage)
 margin_prep = shapely.prepared.prep(cov_margin)
 
@@ -186,7 +202,7 @@ def district_of(x, z):
     for name, d in discs:
         if d.contains(p):
             return name
-    return 'Villages, countryside and the A329 corridor'
+    return 'Villages, countryside and the A329 corridor' if not CITY else CITY['name']
 
 core_discs = []
 for lon, lat, r, lv in CORES:
@@ -199,11 +215,11 @@ def core_levels(x, z):
     return 0
 
 # tile set
-minx, minz, maxx, maxz = cov_margin.bounds
+minx, minz, maxx, maxz = cov_margin.bounds if not CITY else shore.tile_area.bounds
 tiles = []
 for ix in range(int(math.floor(minx / TILE)), int(math.floor(maxx / TILE)) + 1):
     for iz in range(int(math.floor(minz / TILE)), int(math.floor(maxz / TILE)) + 1):
-        if margin_prep.intersects(box(ix * TILE, iz * TILE, (ix + 1) * TILE, (iz + 1) * TILE)):
+        if (shore.tile_needed(ix, iz) if CITY else margin_prep.intersects(box(ix * TILE, iz * TILE, (ix + 1) * TILE, (iz + 1) * TILE))):
             tiles.append((ix, iz))
 tile_set = set(tiles)
 log('tiles', len(tiles))
@@ -243,6 +259,9 @@ def maxspeed(t, cls):
     return SPEED.get(cls.replace('_link', ''), 48)
 
 kept_hw = []
+if CITY:
+    highways, DEM = shore.roads(highways, proj, world_to_ll, DEM, CLS, DRIVE)
+    margin_prep = shapely.prepared.prep(shore.land_poly)
 for wid, nids, ll, t in highways:
     if t['highway'] == 'road':          # 'road' = type not yet surveyed: drive it as an unclassified road
         t = {**t, 'highway': 'unclassified'}
@@ -254,6 +273,8 @@ for wid, nids, ll, t in highways:
         continue
     ln = LineString(xs)
     if not margin_prep.intersects(ln):
+        continue
+    if CITY and cls == 'corridor':
         continue
     if cls == 'service' and t.get('service') in ('parking_aisle', 'drive-through') and not margin_prep.intersects(ln):
         continue
@@ -889,6 +910,8 @@ for k, (oid, p, t) in enumerate(bpolys):
                cls=cls_code, lv=int(lv), shop=shop, name=t.get('name', ''), hsrc=hsrc,
                colour=t.get('building:colour', ''), rcolour=t.get('roof:colour', ''), mat=t.get('building:material', ''), finish=finish_code(t),
                landmark=t.get('name', '') in landmark_names, dist=dist)
+    if CITY:
+        shore.finish(rec, t, h32)
     bldg_records[(tx, tz)].append(rec)
 log('building records', sum(len(v) for v in bldg_records.values()))
 
@@ -953,6 +976,12 @@ for oid, rings, t in area_hw:
         p = shp(poly)
         if p is not None and not p.is_empty and margin_prep.intersects(p):
             land_polys.append((10, 'plaza', p))
+if CITY:     # nothing of the real map past the city's edge or out in the river: the island's own shore is there
+    _cv = shapely.prepared.prep(coverage)
+    land_polys = [(pr, cl, p if _cv.contains(p) else p.intersection(coverage)) for pr, cl, p in land_polys]
+    land_polys = [v for v in land_polys if not v[2].is_empty and v[2].area > .5]
+    water_bodies = [(p if _cv.contains(p) else p.intersection(coverage), k_, n_) for p, k_, n_ in water_bodies]
+    water_bodies = shore.water(water_bodies); 
 land_polys.sort(key=lambda v: v[0])
 landtree = shapely.STRtree([p for _, _, p in land_polys])
 log('landcover polygons', len(land_polys))
@@ -963,6 +992,12 @@ for wid, ll, t in waterlines:
     xs = proj(ll)
     if len(xs) < 2 or t.get('tunnel') in ('culvert', 'yes', 'flooded') or t.get('location') == 'underground':
         continue
+    if CITY:
+        for g_ in shapely.get_parts(LineString(xs).intersection(coverage)):
+            if g_.geom_type == 'LineString' and g_.length > 3:
+                w = num(t.get('width'), {'river': 12, 'canal': 10, 'stream': 2.5, 'ditch': 1.2, 'drain': 1.5}[t['waterway']])
+                land_polys.append((9, 'water', g_.buffer(w / 2, 4, cap_style='flat'))); water_lines.append((g_, t['waterway'], w))
+        continue
     w = num(t.get('width'), {'river': 12, 'canal': 10, 'stream': 2.5, 'ditch': 1.2, 'drain': 1.5}[t['waterway']])
     land_polys.append((9, 'water', LineString(xs).buffer(w / 2, 4)))
     water_lines.append((LineString(xs), t['waterway'], w))
@@ -972,6 +1007,11 @@ rails = []
 for wid, ll, t in railways:
     xs = proj(ll)
     if len(xs) >= 2 and t.get('railway') in ('rail', 'light_rail'):
+        if CITY:     # (the line stops at a buffer just inside the city's edge)
+            for g_ in shapely.get_parts(LineString(xs).intersection(coverage.buffer(-12))):
+                if g_.geom_type == 'LineString' and g_.length > 4:
+                    rails.append((g_, t))
+            continue
         rails.append((LineString(xs), t))
 railtree = shapely.STRtree([l for l, _ in rails]) if rails else None
 
@@ -1199,6 +1239,8 @@ dmax = np.where(cmap == NARROW, np.where(WV == 6, 0.4, 0.55), dmax)
 dist_m = np.maximum(edt - 0.5, 0) * tm['res']
 carve = np.minimum(dmax, 0.3 + dist_m * 0.25)
 bed = level - carve
+if CITY:     # still water behind the gates keeps its bed above the sea (the sea is drawn wherever the ground is below it)
+    bed = np.maximum(bed, np.minimum(shore.SEA + .06, level - .5))
 DEM = np.where(WM, np.minimum(DEMf, bed), DEMf).astype(np.float32)   # terrain() samples the carved DEM from here on
 # level field extended 3 px past the water (the surface polygons are padded under the banks)
 ndist, (ir, ic) = ndimage.distance_transform_edt(~WM, return_indices=True)
@@ -1320,6 +1362,8 @@ def build_tile(ix, iz):
         dr.line([((x - ox) / RAS, (z - oz) / RAS) for x, z in l], fill=LC['rail'], width=2)
     fill(bunion.intersection(tbm) if near_b else Polygon(), LC['building'])
     A['lc'] = np.array(img, np.uint8).ravel()
+    if CITY:
+        shore.dress(A, ix, iz, NR, RAS, LC, terrain, gx, gz, hgt)
     # water: surface polygons (padded under the banks, clear of roads, paths and buildings) and the level grid
     wq = wtree.query(tbm)
     if len(wq):
@@ -1349,6 +1393,8 @@ def build_tile(ix, iz):
                 A['wtC'] = c; A['wtR'] = r; A['wtP'] = pc
                 lvg = level_at(gx.ravel(), gz.ravel())
                 A['wl'] = np.where(np.isnan(lvg), 32767, np.round(lvg * 100)).astype(np.int16)
+    if CITY:
+        shore.sea_level(A, hgt)
     # buildings
     recs = bldg_records.get((ix, iz), [])
     # shops mapped as POI nodes inside a footprint mark that building as a shop (shopfront glazing)
@@ -1556,12 +1602,16 @@ for pr, cl, p in land_polys:
 for key, recs in bldg_records.items():
     for r in recs:
         od.polygon([opt(x, z) for x, z in np.array(r['poly'].exterior.coords)], fill=(176, 166, 160))
+if CITY:
+    shore.overview(ov, opt, MPX, ovx0, ovz0)
+    od = ImageDraw.Draw(ov)
 for l, t in rails:
     od.line([opt(x, z) for x, z in l.coords], fill=(150, 150, 150), width=2)
 # coverage outline (outside darkened)
 mask = Image.new('L', (OW, OH), 110)
 ImageDraw.Draw(mask).polygon([opt(x, z) for x, z in coverage.exterior.coords], fill=0)
-ov = Image.composite(Image.new('RGB', (OW, OH), (120, 128, 118)), ov, mask)
+if not CITY:
+    ov = Image.composite(Image.new('RGB', (OW, OH), (120, 128, 118)), ov, mask)
 os.makedirs(os.path.join(OUT, 'overview'), exist_ok=True)
 OT = 256
 for i in range(0, OW, OT):
@@ -1603,6 +1653,9 @@ manifest = dict(
     sources=dict(osm=dict(file='south_east-latest.osm.pbf (download.openstreetmap.fr)', timestamp='2026-11-19T02:11:32Z', licence='ODbL 1.0'),
                  terrain=tm['source']),
 )
+if CITY:
+    manifest['sources']['osm'] = dict(file=CITY['source'], licence='ODbL 1.0')
+    manifest['city'] = shore.out(os.environ['CITY'], bldg_records, rails, edges, names)
 json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), separators=(',', ':'))
 cov = dict(
     built=manifest['built'], coverageAreaKm2=manifest['coverageAreaKm2'], tiles=len(tiles),
@@ -1627,5 +1680,5 @@ cov = dict(
     tileBytes=sum(s['bytes'] for s in stats_tiles.values()),
     water=water_stats,
 )
-json.dump(cov, open(os.path.join(OUT, 'coverage.json'), 'w'), indent=1)
+json.dump(cov, open(os.path.join(OUT, 'coverage.json'), 'w'), indent=1, default=str)
 log('done')

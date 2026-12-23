@@ -12,6 +12,14 @@ one ground metre (residual scale error < 0.01 % across the area).
 from pyproj import Transformer
 
 E0, N0 = 479000.0, 171000.0
+# a city island (cities/city.py) keeps its real size and directions and is only moved: its own grid origin
+import os, sys
+CITY = None
+if os.environ.get('CITY'):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cities'))
+    import city as _city
+    CITY = _city.CITIES[os.environ['CITY']]
+    E0, N0 = _city.origin(CITY)
 K = 0.9996770          # pyproj get_factors at (-0.87, 51.435)
 TILE = 256.0           # streaming tile edge in world metres
 

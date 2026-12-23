@@ -1,0 +1,238 @@
+"""What build_world.py does differently for a city island: the cut edge, the coast road, the shore, the map picture."""
+import os, json, math, base64
+import numpy as np, shapely
+from shapely.geometry import Polygon, LineString, Point, box
+from shapely.ops import unary_union
+from scipy import ndimage
+from PIL import Image
+from geo import CITY as C, E0, N0, K, TILE
+SEA = 12.0
+RANK = {'motorway': 10, 'trunk': 9, 'primary': 8, 'secondary': 7, 'tertiary': 6, 'motorway_link': 8, 'trunk_link': 7, 'primary_link': 6,
+        'secondary_link': 5, 'tertiary_link': 5, 'unclassified': 4, 'residential': 3}
+# the same colours as the county's map picture (tools/world/rebuild_overview.mjs)
+PAL = np.array([[214, 232, 196], [242, 242, 238], [241, 239, 233], [196, 184, 172], [141, 207, 226], [164, 206, 144], [236, 234, 204], [190, 226, 168], [230, 227, 222],
+                [212, 206, 212], [233, 229, 218], [226, 236, 214], [245, 240, 231], [178, 222, 160], [210, 226, 184], [192, 216, 168], [198, 222, 188], [232, 226, 230], [190, 181, 166], [250, 220, 146]], np.uint8)
+w_ = lambda e, n: ((e - E0) / K, -(n - N0) / K)
+
+
+def heights(buildings, data, key):
+    """Heights the map leaves out: known towers first (citylook.TALL), then the open Overture set (Microsoft's measured
+    heights, ODbL) for the bigger buildings; it reads small houses and tall towers low, so it's not used for those."""
+    from citylook import TALL
+    f = os.path.join(data, key + '_heights.json'); H = json.load(open(f)) if os.path.exists(f) else {}; n = [0, 0]; out = []
+    for oid, rings, t in buildings:
+        t = dict(t); k = TALL[key].get(t.get('name', ''))
+        if k: t['height'] = str(k); n[0] += 1
+        elif not t.get('height') and not t.get('building:levels') and t['building'] not in ('house', 'terrace', 'semidetached_house', 'detached', 'bungalow', 'garage', 'garages', 'shed', 'roof'):
+            h = H.get(oid)
+            if h and h[0] > 3.2 and h[1] > 140: t['height'] = f'{h[0] * 1.08 + (.8 if h[0] > 11 else 0):.1f}'; t['roof:height'] = t.get('roof:height', '0') if h[1] > 500 else t.get('roof:height', '2.5'); n[1] += 1
+        out.append((oid, rings, t))
+    print('heights: known', n[0], 'open set', n[1], flush=True); return out
+
+
+class Shore:
+    SEA = SEA
+
+    def __init__(s, data, tm):
+        s.tm = tm; s.cls, s.dist, s.dock, s.dout = np.load(os.path.join(data, 'shore.npy'))
+        j = json.load(open(os.path.join(data, 'shore.json'))); s.cover = Polygon(j['cover']).buffer(0); s.airport = Polygon(j['airport'])
+        s.landside = Polygon(j['landside']).buffer(0) if j['landside'] else None
+        land = s.cls > 0; H, W = land.shape
+        near = ndimage.distance_transform_edt(~land) * tm['res'] < 135; s.near = near
+        def runs(m, q=4):     # rows of boxes 16 m deep, joined: the outline to 16 m
+            m = m[:H // q * q, :W // q * q].reshape(H // q, q, W // q, q).any((1, 3)); out = []
+            for r in range(m.shape[0]):
+                c = np.flatnonzero(np.diff(np.r_[0, m[r].astype(int), 0]))
+                for a, b in zip(c[::2], c[1::2]): x0, z0 = s.world(a * q, r * q); x1, z1 = s.world(b * q, (r + 1) * q); out.append(box(x0, z0, x1, z1))
+            return unary_union(out)
+        s.land_poly = runs(land); s.tile_area = runs(near); s.landings = {}
+
+    # grid cell edges (col, row) -> world
+    def world(s, c, r): t = s.tm; return w_(t['e_min'] + c * t['res'], t['n_max'] - r * t['res'])
+    def cell(s, x, z):
+        t = s.tm; c = (np.asarray(x) * K + E0 - t['e_min']) / t['res']; r = (t['n_max'] - (N0 - np.asarray(z) * K)) / t['res']
+        return np.clip(np.floor(c).astype(int), 0, s.cls.shape[1] - 1), np.clip(np.floor(r).astype(int), 0, s.cls.shape[0] - 1)
+    def tile_needed(s, ix, iz):
+        c0, r0 = s.cell(ix * TILE, iz * TILE); c1, r1 = s.cell((ix + 1) * TILE, (iz + 1) * TILE); return bool(s.near[r0:r1 + 1, c0:c1 + 1].any())
+
+    # ------------------------------------------------------------------ roads
+    def roads(s, highways, proj, to_ll, DEM, CLS, DRIVE):
+        cov = s.cover; prep = shapely.prepared.prep(cov); edge = cov.exterior; ring_line = None
+        out, cross, nid = [], [], [-1]
+        def new():
+            nid[0] -= 1; return nid[0]
+        def tunnel(t): return t.get('tunnel') not in (None, 'no', 'building_passage')
+        # pavements drawn as paths of their own become the road's kerbed pavement again; no paths indoors or across car parks' bays
+        walks = []; keep_ = []; drop = 0
+        for w in highways:
+            t = w[3]; h = t.get('highway'); f = t.get('footway') or t.get('cycleway') or t.get('path')
+            if h in ('footway', 'path', 'cycleway') and f in ('sidewalk', 'crossing', 'traffic_island', 'access_aisle', 'link'):
+                if f == 'sidewalk' and len(w[2]) > 1: walks.append(LineString(proj(w[2])))
+                drop += 1; continue
+            if h in ('corridor', 'elevator', 'platform', 'bus_stop', 'rest_area', 'services') or t.get('indoor') in ('yes', 'room', 'corridor'): drop += 1; continue
+            if h == 'service' and t.get('service') in ('parking_aisle', 'drive-through') : drop += 1; continue
+            keep_.append(w)
+        wt = shapely.STRtree(walks) if walks else None
+        for i, w in enumerate(keep_):
+            t = w[3]
+            if wt is not None and t.get('highway') in ('primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'trunk') and t.get('sidewalk', 'separate') == 'separate' and len(w[2]) > 1 and not t.get('sidewalk:left'):
+                l = LineString(proj(w[2])); q = wt.query(l.buffer(16)); n_ = sum(walks[j].intersection(l.buffer(16)).length for j in q)
+                keep_[i] = (w[0], w[1], w[2], {**t, 'sidewalk': 'both' if n_ > l.length * .5 or t.get('sidewalk') == 'separate' else t.get('sidewalk', '')} if n_ > l.length * .5 or t.get('sidewalk') == 'separate' else {k: v for k, v in t.items()})
+        print('paths folded into pavements or left out', drop, 'of', len(highways), flush=True); highways = keep_
+        for wid, nids, ll, t in highways:
+            if len(ll) < 2: continue
+            xs = proj(ll); ln = LineString(xs)
+            if not prep.intersects(ln): continue
+            if tunnel(t) and (ln.length > 260 or not prep.contains(ln)): continue      # (the Mersey tunnels, and the like)
+            if t.get('highway') in ('proposed', 'construction', 'raceway'): continue
+            if prep.contains(ln): out.append((wid, nids, ll, t)); continue
+            run, rn = [], []
+            def flush():
+                if len(run) > 1: out.append((wid, list(rn), [to_ll(*p) for p in run], dict(t)))
+                run.clear(); rn.clear()
+            ins = [prep.contains(Point(p)) for p in xs]
+            for i in range(len(xs)):
+                if ins[i]:
+                    run.append(tuple(xs[i])); rn.append(nids[i])
+                if i + 1 < len(xs) and ins[i] != ins[i + 1]:
+                    q = LineString([xs[i], xs[i + 1]]).intersection(edge); q = q if q.geom_type == 'Point' else (list(q.geoms)[0] if hasattr(q, 'geoms') and len(q.geoms) else None)
+                    if q is None or q.geom_type != 'Point': flush(); continue
+                    a, b = (xs[i], xs[i + 1]) if ins[i] else (xs[i + 1], xs[i]); d = np.array(b) - a; d = d / (np.hypot(*d) or 1); n_ = new()
+                    if ins[i]: run.append((q.x, q.y)); rn.append(n_); cross.append((n_, (q.x, q.y), d, t, wid)); flush()
+                    else: flush(); run.append((q.x, q.y)); rn.append(n_); cross.append((n_, (q.x, q.y), d, t, wid))
+            flush()
+        # the coast road: 45 m out from the city's edge, on the island's own shore land only
+        off = cov.buffer(45, 24).exterior; L = off.length; ds = np.arange(0, L, 6.0); P = np.array([off.interpolate(d).coords[0] for d in ds])
+        c, r = s.cell(P[:, 0], P[:, 1]); ok = (s.cls[r, c] >= 2) & (s.dist[r, c] >= 34)
+        if ok.all(): keep = P; closed = True
+        else:
+            k0 = int(np.flatnonzero(~ok)[0]); o = np.roll(ok, -k0); q = np.flatnonzero(np.diff(np.r_[0, o.astype(int), 0])); a, b = max(zip(q[::2], q[1::2]), key=lambda v: v[1] - v[0])
+            keep = np.roll(P, -k0, 0)[a:b]; closed = False
+        ring = LineString(np.vstack([keep, keep[:1]]) if closed else keep)
+        # which of the cut roads meet it: the bigger ones first, then others where there's room
+        drv = [v for v in cross if v[3].get('highway') in RANK and v[3].get('access') not in ('no', 'private') and not v[3].get('bridge') and Point(v[1]).distance(ring) < 60]
+        picks = []
+        for v in sorted(drv, key=lambda v: -RANK[v[3]['highway']]):
+            m = ring.project(Point(v[1])); rk = RANK[v[3]['highway']]
+            if any(abs(m - q) < (26 if rk >= 7 and r2 >= 7 else 150 if rk < 6 else 70) for q, _, r2 in picks): continue
+            picks.append((m, v, rk))
+        if not closed and picks:      # the ends come in on the last road that crosses, not at a dead end by the river
+            ms = [p[0] for p in picks if p[2] >= 6] or [p[0] for p in picks]; m0, m1 = min(ms), max(ms)
+            picks = [p for p in picks if m0 <= p[0] <= m1]
+        else: m0, m1 = 0, ring.length
+        s.ring = shapely.ops.substring(ring, m0, m1) if not closed else ring
+        prof, made = [], []
+        def add(pts, t, ids):
+            made.append(pts); out.append((nid[0] * 1000 - len(made), ids, [to_ll(*p) for p in pts], t))
+        # joints on the ring, in order round it
+        joints = [(m, ('road', v)) for m, v, _ in picks]
+        for name, (e, n) in C['landings']:
+            p = Point(*w_(e, n)); joints.append((ring.project(p), ('land', name, p)))
+        aw = C['airport']; ap = Point(*w_((aw['e'][0] + aw['e'][1]) / 2 - 150, aw['n'][1] - 6)); joints.append((ring.project(ap), ('air', ap)))
+        joints.sort(key=lambda v: v[0]); ids = {}
+        node_at = []
+        for m, j in joints: q = new(); node_at.append((m, q)); ids[id(j)] = q
+        t_ring = dict(highway='secondary', name=C['ring'], lit='yes', sidewalk='both', maxspeed='50 mph', lanes='2')
+        marks = [(m0, None)] + node_at + [(m1, None)] if not closed else node_at + [(node_at[0][0] + ring.length, node_at[0][1])]
+        for (a, na), (b, nb) in zip(marks[:-1], marks[1:]):
+            if b - a < 1: continue
+            dd = np.arange(a, b, 9.0); dd = np.r_[dd, b] if b - dd[-1] > 2 else np.r_[dd[:-1], b]
+            pts = [ring.interpolate(d % ring.length if closed else d).coords[0] for d in dd]; add(pts, t_ring, [na if na else new()] + [new() for _ in pts[2:]] + [nb if nb else new()])
+        for m, j in joints:
+            q = ring.interpolate(m); jn = ids[id(j)]
+            if j[0] == 'road':
+                n_, p, d, t, wid = j[1]; far = np.array([q.x, q.y]); mid = (np.array(p) + far) / 2 + np.array(d) * 8
+                add([p, tuple(mid * .5 + np.array(p) * .5 * 1), tuple(mid * .5 + far * .5), (q.x, q.y)] if t.get('oneway') != '-1' else [p, (q.x, q.y)],
+                    {**{k: v for k, v in t.items() if k in ('highway', 'name', 'ref', 'lit', 'sidewalk', 'maxspeed', 'lanes')}, 'oneway': 'no', 'lanes': '2'}, [n_, new(), new(), jn] if t.get('oneway') != '-1' else [n_, jn])
+            else:
+                e_ = j[-1]; L_ = q.distance(e_); k = max(2, int(L_ / 12)); a = np.array([q.x, q.y]); b = np.array([e_.x, e_.y]); pts = [tuple(a + (b - a) * i / k) for i in range(k + 1)]
+                t = dict(highway='secondary', name='Airport Way', lit='yes', sidewalk='both', lanes='2') if j[0] == 'air' else dict(highway='primary', name={'mersey': 'Mersey Bridge', 'lancs': 'East Lancs Bridge', 'cheshire': 'Cheshire Bridge'}[j[1]] + ' Approach', lit='yes', sidewalk='both', lanes='2', maxspeed='50 mph')
+                add(pts, {**t, 'city:end': j[0] if j[0] == 'air' else j[1]}, [jn] + [new() for _ in pts[2:]] + [new()])
+        # grade the ground under every new road: an even slope along it, level across, eased into the land beside it
+        tm = s.tm; H, W = DEM.shape; tgt = np.full(DEM.shape, np.nan, np.float32)
+        def cr(p): return (p[:, 0] * K + E0 - tm['e_min']) / tm['res'] - .5, (tm['n_max'] - (N0 - p[:, 1] * K)) / tm['res'] - .5
+        whole = [ring] + [LineString(p) for p in made if LineString(p).length < 420 and not LineString(p).intersects(ring.buffer(1)) is False]
+        ringh = None
+        for g in [ring] + [LineString(p) for p in made]:
+            if g is not ring and g.hausdorff_distance(ring) < 1e9 and all(ring.distance(Point(q)) < .5 for q in g.coords): continue
+            d = np.arange(0, g.length + 2, 2.0); p = np.array([g.interpolate(v).coords[0] for v in d]); cc, rr = cr(p)
+            h = ndimage.map_coordinates(DEM, [rr, cc], order=1, mode='nearest').astype(float)
+            sg = 45 if g is ring else 14; h2 = ndimage.gaussian_filter1d(np.pad(h, 200, mode='wrap' if (g is ring and closed) else 'edge'), sg)[200:-200]
+            if g is not ring:           # its ends keep the heights they join
+                e0_, e1_ = h[0], h[-1]
+                m = ring.project(Point(p[-1] if ring.distance(Point(p[-1])) < 1 else p[0])); hr = float(np.interp(m, ringh[0], ringh[1]))
+                if ring.distance(Point(p[-1])) < 1: e1_ = hr
+                else: e0_ = hr
+                u = np.linspace(0, 1, len(d)); h2 = h2 + (e0_ - h2[0]) * (1 - u) ** 2 + (e1_ - h2[-1]) * u ** 2 if len(d) > 30 else e0_ + (e1_ - e0_) * u
+            else: ringh = (d, h2)
+            ci, ri = np.clip(np.round(cc).astype(int), 0, W - 1), np.clip(np.round(rr).astype(int), 0, H - 1); tgt[ri, ci] = h2
+        m = ~np.isnan(tgt); dd, (ri, ci) = ndimage.distance_transform_edt(~m, return_indices=True); dd *= tm['res']; k = np.clip((dd - 11) / 26, 0, 1); k = k * k * (3 - 2 * k)
+        g = tgt[ri, ci]; g = np.where(dd < 40, g, 0)
+        ok = (s.cls >= 2) & (dd < 38) | ((s.cls == 1) & (dd < 14)); D2 = np.where(ok, g * (1 - k) + DEM * k, DEM); D2 = np.where((s.cls == 1) & ok, DEM + (D2 - DEM) * np.clip(1 - (s.dout == 0) * dd / 14, 0, 1), D2)
+        print(f'coast road {s.ring.length / 1000:.1f} km, joins {len(picks)} of {len(drv)} cut roads', flush=True)
+        s.made = made
+        return out, D2.astype(np.float32)
+
+    # ------------------------------------------------------------------ water, buildings, ground
+    def water(s, bodies):
+        out = []
+        for p, k, n in bodies:
+            for g in shapely.get_parts(p):
+                if g.geom_type == 'Polygon' and g.area > 12: out.append((g, k, n))
+        return out
+
+    def finish(s, rec, t, h32):
+        """Finishes the map leaves out, in the city's own proportions (cityLook.py), and which buildings are modelled by hand."""
+        from citylook import look
+        look(os.environ['CITY'], rec, t, h32, C)
+
+    def dress(s, A, ix, iz, NR, RAS, LC, terrain, gx, gz, hgt):
+        ox, oz = ix * TILE, iz * TILE; lc = A['lc'].reshape(NR, NR)
+        X, Z = np.meshgrid(ox + (np.arange(NR) + .5) * RAS, oz + (np.arange(NR) + .5) * RAS); y = terrain(X.ravel(), Z.ravel()).reshape(NR, NR)
+        c, r = s.cell(X, Z); k = s.cls[r, c]; d = s.dist[r, c].astype(int); free = lc == LC['grass']
+        n = lambda q, a, b: np.sin(X / q + a) * np.cos(Z / (q * 1.13) + b) + .5 * np.sin((X + Z) / (q * .47) + a * 2) + .35 * np.sin((X - Z * 1.3) / (q * .31) + b * 3)
+        f = (k == 2) & free; v = n(95, ix * 0 + 1.3, .7)
+        lc[f] = LC['park']; lc[f & (v > .75)] = LC['wood']; lc[f & (v < -.8)] = LC['scrub']; lc[f & (np.abs(v) < .16)] = LC['grass']
+        lc[f & ((y < 14.0 + .35 * n(9, 2, 1)) | (d < 14))] = LC['sand']; lc[f & (d >= 14) & (y >= 13.7) & (y < 15.6) & (v > -.2)] = LC['scrub']
+        gy, gx_ = np.gradient(y, RAS); lc[f & (np.hypot(gx_, gy) > .72)] = LC['brown']
+        a = (k == 3) & free; lc[a] = LC['pitch']
+        lc[(k == 3) & s.runway(X, Z)] = LC['hard']
+        lc[(k == 0) & (y < SEA - .1)] = LC['water']; lc[(k == 0) & (y >= SEA - .1) & free] = LC['sand']
+        A['lc'] = lc.astype(np.uint8).ravel()
+
+    def runway(s, X, Z):
+        r = s.airfield(); q = r['runway']; p = r['apron']
+        return ((X > q['x0'] - 3) & (X < q['x1'] + 3) & (Z > q['z0'] - 3) & (Z < q['z1'] + 3)) | ((X > p['x0'] - 2) & (X < p['x1'] + 2) & (Z > p['z0'] - 2) & (Z < p['z1'] + 2)) | ((X > r['taxi']['x0']) & (X < r['taxi']['x1']) & (Z >= p['z1'] - 2) & (Z <= q['z0'] + 2))
+
+    def airfield(s):
+        x0, z0, x1, z1 = s.airport.bounds; cx = (x0 + x1) / 2; rz = z1 - 62
+        return dict(name=C['airport']['name'], y=C['airport']['y'], cx=round(cx, 1), cz=round((z0 + z1) / 2, 1), runway=dict(x0=round(x0 + 25), x1=round(x1 - 25), z0=round(rz - 20), z1=round(rz + 20)),
+                    apron=dict(x0=round(cx - 260), x1=round(cx + 160), z0=round(z0 + 66), z1=round(z0 + 176)), taxi=dict(x0=round(cx - 60), x1=round(cx - 36)), terminal=dict(x=round(cx - 150), z=round(z0 + 44), w=150, d=40, h=14))
+
+    def sea_level(s, A, hgt):
+        m = hgt < SEA
+        if m.any():
+            wl = A.get('wl', np.full(hgt.size, 32767, np.int16)).copy(); wl[m & (wl == 32767)] = int(SEA * 100); A['wl'] = wl.astype(np.int16)
+
+    def overview(s, ov, opt, MPX, x0, z0): pass
+
+    # ------------------------------------------------------------------ what the game reads
+    def out(s, key, recs, rails, edges, names):
+        lm = []
+        for k, rs in recs.items():
+            for i, r in enumerate(rs):
+                if r.get('hand'): lm.append(dict(id=r['hand'], name=r['name'], ring=[[round(x, 2), round(z, 2)] for x, z in r['poly'].exterior.coords[:-1]], base=round(r['base'], 2), low=round(r['low'], 2), wall=r['wall']))
+        ends = {}
+        for i, e in enumerate(edges):
+            q = e['t'].get('city:end')
+            if q: ends.setdefault(q, []).append((i, e['b'], [round(float(v), 2) for v in e['pts'][-1]], round(float(e['y'][-1]), 2), [round(float(v), 4) for v in (e['pts'][-1] - e['pts'][-2]) / np.hypot(*(e['pts'][-1] - e['pts'][-2]))]))
+        ends = {k: max(v, key=lambda q: q[0]) for k, v in ends.items()}
+        # the river wall and the dock walls: lines with the quay on one side and water on the other
+        walls = []
+        if C['coastline']:
+            cv = s.cover.exterior
+            for g in shapely.get_parts(shapely.line_merge(cv.intersection(s.landside.exterior.buffer(2.5)))):
+                if g.geom_type == 'LineString' and g.length > 12: walls.append(['river', [[round(x, 1), round(z, 1)] for x, z in g.simplify(.4).coords]])
+        m = 8; H, W = s.cls.shape; a = (s.cls > 0)[:H // m * m, :W // m * m].reshape(H // m, m, W // m, m).any((1, 3)); x0, z0 = s.world(0, 0)
+        return dict(key=key, name=C['name'], bounds=[round(v) for v in s.tile_area.bounds], cover=[[round(x, 1), round(z, 1)] for x, z in s.cover.exterior.coords], airfield=s.airfield(), landings=ends, landmarks=lm, walls=walls,
+                    mask=dict(x0=round(x0, 1), z0=round(z0, 1), cell=round(m * s.tm['res'] / K, 4), w=int(a.shape[1]), h=int(a.shape[0]), bits=base64.b64encode(np.packbits(a)).decode()))
