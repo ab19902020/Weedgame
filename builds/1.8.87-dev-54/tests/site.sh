@@ -1,0 +1,3 @@
+#!/bin/bash
+# site.sh PORT PREFIX HOUR id... : go inside each registered place and photograph its biggest downstairs room
+P=$1; N=$2; H=$3; shift 3; for i in "$@"; do ./ev.sh $P "$(cat inside.js);const I=GC.interiors,S=I.byId.get($i);GC.world.setHour?.($H);await Q.go(S.dx,S.dz);GC.brothers.me.x=S.dx;GC.brothers.me.z=S.dz;I.enter(S,'front',true);await Q.wait(()=>GC.brothers.me.inside===S.id,9000);await Q.frames(4);Q.site=S;const l=S.plan.levels[0].rooms.slice().sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0))[0];return JSON.stringify([S.kind,l.name,await Q.room(l.name,${C:-0},0)])" | tr -d '\n '; timeout 25 ./ev.sh $P shot $N$i; done

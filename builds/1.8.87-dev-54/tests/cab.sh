@@ -1,0 +1,4 @@
+#!/bin/bash
+# cab.sh PORT PREFIX model... : sit in each car and photograph the driver's view, then a look down at the wheel
+P=$1; N=$2; shift 2
+for m in "$@"; do ./ev.sh $P "const g=GC,b=g.brothers,me=b.me;GC.hud.menu?.close?.();Q.cam(null);if(me.vehicle!=null&&b.vehicleOf(me)){const o=b.vehicleOf(me);b.toggleVehicle(o);await Q.frames(3);g.traffic.remove(o)}const h=0,x=${X:--7349},z=${Z:-3762};await Q.go(x,z,0);const Os=__ev('Os');const car=g.traffic.add({model:'$m',def:Os['$m'],x:me.x+1.5,y:me.y,z:me.z,heading:h,paint:0xc02020,fuel:1,free:true,parked:false});b.toggleVehicle(car);await Q.frames(6);b.cam.car=3;await Q.frames(10);GC.world.setHour?.(${H:-13});Q.hud(false);await Q.frames(4);return JSON.stringify([car.model,me.vehicle===car.id,GC.heroCars.hasCabin?.(car.model),Q.info().i])" | tr -d '\n ' | cut -c1-300; ./ev.sh $P shot $N$m; done
