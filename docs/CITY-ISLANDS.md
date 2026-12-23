@@ -54,6 +54,20 @@ estimates), and from the number of floors on the map. The faces of the landmarks
 | Landmarks, quays, skyline | `builds/1.8.89-dev-56/src/city*56.js` |
 | Bridges and airports | `builds/1.8.89-dev-56/src/cityBridges56.js`, `cityAirport56.js` |
 
+### How a city's roads get their heights
+
+`settle`, `nudge` and `agree` in `tools/pipeline/cities/cityhooks.py` do it once, when the city is built, and the game leaves those heights
+alone (`Pht` in `app.js` skips the road numbers listed under `cities` in the world's `manifest.json`):
+
+1. Streets follow the smoothed ground, no steeper than about 1 in 7; holes beside canals and docks are filled.
+2. A bridge runs straight between the points where it leaves the ground. Whatever passes under keeps 5.3 m (roads), 6.1 m (railways).
+3. What lifts a bridge eases off along the roads that meet it.
+4. Where two roads' lanes overlap, the lesser takes the greater's height, or moves clear if it runs along under a deck.
+5. Tram rails take the height of the street they run in.
+
+`citydata/lifts.py` lists the most raised and steepest streets of a built city, `citydata/spot.py` prints every road round a point, and
+`citydata/final.py` checks that the game's heights match the builder's.
+
 ### Adding the next city
 
 1. Give it an anchor and an island outline in `tools/pipeline/cities/`, build it, and check it with `ctiles.cjs`.

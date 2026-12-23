@@ -13,11 +13,28 @@ with the two cities merged in by `tools/world/merge_city.py`. The signed install
 - **Three road bridges**, part of the road network: county to Liverpool, Liverpool to Manchester, Manchester to the county.
 - **An airport on each island**, with flights between the islands and Loddon Vale.
 - **City buses** on real route numbers, and the X62 coach between the cities.
+- **Streets that drive properly.** Every street's height is settled once, with its bridges, railways, trams and canals, so flyovers clear
+  what is under them, slip roads meet their motorway, tram rails lie level with the street and nothing is steeper than it should be.
+- **Traffic all along the bridges.** Long roads now get cars over their whole length, not only near one end.
 - **A skyline.** Each city can be seen across the water before its streets have loaded.
 - **The map** shows both islands with street names and road numbers.
 - Chain names in the cities are parodies, as in the rest of the game.
 
 `docs/CITY-ISLANDS.md` explains how a city is made and how to add the next one.
+
+## Tested
+
+- All 948 city tiles build. Things drawn or solid in a city lane: 92 small overlaps left (it began at 3,049), mostly 35 to 60 cm at a lane's edge.
+- Each bridge driven end to end in both directions at 80 mph: no bumps, no wrong heights. The barriers stop a car at 54 mph; people walk on the deck.
+- The three flight routes flown. Buses and 60-odd vehicles moving in each centre.
+- The eight regression suites give the same results as 1.8.88.
+
+Still to do: a run on a real phone (only a software-drawn browser was available), and the last few lane-edge overlaps (Mancunian Way, Byrom Street).
+
+## City data
+
+`citydata/liverpool` and `citydata/manchester` hold the finished tiles, roads and map pictures that `tools/world/merge_city.py` joins to the
+county's world. The raw sources (map extract, ground heights, footprints) are not kept here; `docs/SOURCES.md` lists them.
 
 ## Test tools
 
