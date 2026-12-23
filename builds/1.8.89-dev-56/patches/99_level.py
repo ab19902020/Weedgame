@@ -28,3 +28,7 @@ rep(W,'if(!n&&!d0&&F0&&Rt!==13&&Rt!==8&&(d0=','if(!n&&!d0&&F0&&Rt===8&&Mt>=5.4&&
 # no window looks out into the hillside, however many floors the slope covers
 rep(W,'!entry&&G57&&j<3&&over57(a,b)>lo-.04','!entry&&G57&&top57>lo-.12&&over57(a,b)>lo-.12')
 rep(W,'const over57=(a,b)=>{','const top57=G57?Math.max(...G57):-99,over57=(a,b)=>{')
+# where the pavement climbs under a hanging sign, its bracket or a basket until it is below head height, that one is left off
+rep(W,'let ht=i.pack();ht.indices67',r'''if(!n){const P=i.p,X=i.x,low=[];for(let q=0,v5=P.length/3;q<v5;q++){const c=X[q*4+3]%32|0;if(c<14||c>17||c===16)continue;const y=o(P[q*3],P[q*3+2]);if(y>-1e3&&P[q*3+1]-y<2.08)low.push(q)}
+if(low.length){const S={};for(const q of low)(S[Math.floor(X[q*4+2])]||=[]).push([P[q*3],P[q*3+2]]);for(let q=0,v5=P.length/3;q<v5;q++){const c=X[q*4+3]%32|0;if(c<14||c>17||c===16)continue;const L5=S[Math.floor(X[q*4+2])];if(L5&&L5.some(e=>Math.abs(e[0]-P[q*3])+Math.abs(e[1]-P[q*3+2])<3.4)){P[q*3]=L5[0][0];P[q*3+1]=-60;P[q*3+2]=L5[0][1]}}}}
+let ht=i.pack();ht.indices67''')

@@ -1,0 +1,2 @@
+// onetile.cjs WWW : the worker builds one tile of each island; anything but "ok" is a broken build
+const WWW=process.argv[2]||'../game57/assets/www';const {tile}=require('./w.cjs')(WWW,'./net57.v8');(async()=>{let bad=0;for(const k of['-21_-39','-48_-21','-45_-42','-7_-63','-28_-8'])for(const l of[0,1])try{const o=await tile(k,l);if(!o||o.error)throw Error(o?.error||'nothing')}catch(e){bad++;console.log(k,l,String(e.stack||e).slice(0,300))}console.log(bad?'TILES BROKEN':'TILES-OK');process.exit(bad?1:0)})()

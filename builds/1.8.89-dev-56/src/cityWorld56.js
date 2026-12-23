@@ -4,7 +4,7 @@ function volume56(k,v,fin,b0){
  const H=v.y1-v.y0,r=v.ring;if(H<.4||r.length<3)return;const m=(v.mat||'').toLowerCase(),A=Math.abs(area56(r));let f=fin&31,c=v.colour||'',sty;
  if(/glass/.test(m))sty='curtain';else if(/brick/.test(m))f=f===2?2:1;else if(/stone|limestone|marble/.test(m))f=6;else if(/concrete/.test(m))f=7;else if(/metal|steel|alum|copper|cladding|panel/.test(m))f=8;
  let col=c&&/^[a-z#][a-z0-9#]*$/i.test(c)?c:FIN56[f]||'#b9b5ab';{const q=cbCol56(col),l=(q[0]+q[1]+q[2])/3;if(c&&(l<.05||l>.75)){const t=l<.05?.05/Math.max(.004,l):.75/l;col=q.map(x=>Math.min(.8,Math.max(.03,x*t)))}}
- sty=v.sty||sty;sty||=A<45||H<2.6?'plain':f===8?(H>14?'fins':'seam'):f===7?'ribbon':f===0?(H>18?'grid':'curtain'):f===1||f===2?(H>22?'grid':'sash'):H>40?'grid':'sash';
+ sty=v.sty||sty;sty||=A<12||H<2.6||A<45&&H<5.5?'plain':f===8?(H>14?'fins':'seam'):f===7?'ribbon':f===0?(H>18?'grid':'curtain'):f===1||f===2?(H>22?'grid':'sash'):H>40?'grid':'sash';
  const rh=Math.min(v.rh||0,H*.95),pit=/^(pyr|hip|gab|dome|onion|round|cone|skill|mans)/.test(v.roof)||0,h=pit?(rh||Math.min(H*.5,Math.sqrt(A)*.4)):0,y=v.y1-h;
  if(y>v.y0+.3){k.walls(r,v.y0,y,{sty,col,bay:v.bay||(sty==='grid'?6.4:sty==='curtain'?3.4:3.8),flo:v.flo||(sty==='grid'?3.1:3.6),side:v.sty?sty:'plain'});if(!pit){k.cap(r,y-(H>6?.5:0),v.rcolour&&/^[a-z#][a-z0-9#]*$/i.test(v.rcolour)?v.rcolour:'#77797b');if(H>6&&A>60)k.band(r,y-.6,.6,.18,col)}}
  if(v.y0>b0+1.5)k.cap(r,v.y0,col);
