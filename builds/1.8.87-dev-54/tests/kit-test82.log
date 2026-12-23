@@ -1,0 +1,3 @@
+PASS measured 60, heat 20 and 30, trim, no creep, cool 60, unthrottled 20, free roam resolution
+PASS 88 squad builds, 16 meshes, joints, normalised weights, triangles, UVs
+PASS 720 uneven frames, touch and controller HUD, 4 cameras, ball, assistant flags, pose, interpolation, clock, pause, resume

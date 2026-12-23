@@ -1,0 +1,37 @@
+== roads.cjs, whole map, final worker.js
+tiles 3730 hits 1346
+drawn0 1346 M4@11035.4,-7660.9 in 3.47 h0.44..0.44 br1 ; M4@11044.4,-7663.4 in 3.37 h0.41..0.41 br1 ; M4@11051.1,-7665.2 in 3.31 h0.39..0.39 br1 ; M4@11102,-7680 in 3.23 h0.36..0.36 br0 ; The Ring@7999.8,1910.1 in 3.02 h0.37..0.37 br0
+hits 56 steps >0.1 6 >0.15 6 >0.25 6
+Lindisfarne Way e74674 @-7857.7,245.2 step 0.74 in 0.39 -31_0 br1
+? e59558 @-7006.4,-2709 step 0.56 in 0.97 -28_-11 br0
+? e59558 @-7008.3,-2695.3 step 0.54 in 1.52 -28_-11 br0
+? e54765 @5431,-1475 step 0.37 in 2.19 21_-6 br0
+M4 e15083 @11035.4,-7660.9 step 0.34 in 3.47 43_-30 br1
+? e28360 @-4326.9,-5740.1 step 0.31 in 1.42 -17_-23 br0
+Trussell Road e58512 @8174.1,31.1 step 0.06 in 1.63 31_0 br0
+== cross.cjs
+walls still in a lane 97 passage walls 454 depth [(0.0, 23), (0.5, 48), (1.0, 16), (1.5, 8), (2.0, 2)] enterable 29
+done 1244 153 24
+done 1243 165 49
+done 1243 136 24
+== gputour.sh (WebGPU)
+street ["WebGPU",0,{"calls":95,"tris":529142}] errors: 
+house ["WebGPU",0,{"calls":121,"tris":533995}] errors: 
+sea ["WebGPU",0,{"calls":517,"tris":569094}] errors: 
+under ["WebGPU",0,{"calls":130,"tris":364326}] errors: 
+up ["WebGPU",0,{"calls":116,"tris":582808}] errors: 
+f1 ["WebGPU",0,{"calls":429,"tris":1099864}] errors: 
+f1b ["WebGPU",0,{"calls":417,"tris":1104462}] errors: 
+TOUR-END
+== cost.sh dev-54
+Reading centre: 138 calls, 801k triangles
+Hungerford Drive: 230 calls, 1091k triangles
+Estate: 100 calls, 577k triangles
+Suburb: 133 calls, 885k triangles
+Beach: 124 calls, 404k triangles
+== cost.sh dev-53
+Reading centre: 147 calls, 931k triangles
+Hungerford Drive: 230 calls, 1064k triangles
+Estate: 119 calls, 590k triangles
+Suburb: 147 calls, 830k triangles
+Beach: 125 calls, 435k triangles
