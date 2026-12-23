@@ -1,0 +1,4 @@
+// what the worker builds within R m of x,z : rails, walls, struct kinds
+(async()=>{const [,,x,z,R]=process.argv.map(Number);const {N,tile}=require('./w.cjs')('../game/assets/www','./net.v8');const seen=new Set();for(const dx of[-R,R])for(const dz of[-R,R])seen.add(Math.floor((x+dx)/256)+'_'+Math.floor((z+dz)/256));
+for(const k of seen){const o=await tile(k);if(!o||o.error)continue;const near=(a,b)=>Math.hypot(a-x,b-z)<R;const r=o.rails;for(let i=0;i<r.length;i+=6)if(near(r[i]+o.ox,r[i+1]+o.oz))console.log(k,'rail',(r[i]+o.ox).toFixed(1),(r[i+1]+o.oz).toFixed(1),(r[i+2]+o.ox).toFixed(1),(r[i+3]+o.oz).toFixed(1),'top',r[i+4].toFixed(1),'bot',r[i+5].toFixed(1))
+const S=o.struct,c={};for(let v=0;v<S.count;v+=3){const a=v*3;if(near(S.position[a]+o.ox,S.position[a+2]+o.oz)){const id=S.extra[v];c[id]=(c[id]||0)+1}}console.log(k,'struct tris by kind',JSON.stringify(c))}})()
