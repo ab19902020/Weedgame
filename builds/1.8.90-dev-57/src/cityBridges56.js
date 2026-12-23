@@ -55,6 +55,8 @@ function bridges56(net,I,man){
    // no steeper than it must be to get down from the highest ground to the road at each end
    for(let i=1;i<n;i++)if(N[i]>-1e8)S=Math.max(S,i>8?(N[i]-yA)/i:0,n-i>8?(N[i]-yZ)/(n-i):0);
    for(let i=1;i<=n;i++)N[i]=Math.max(N[i],N[i-1]-S);for(let i=n-1;i>=0;i--)N[i]=Math.max(N[i],N[i+1]-S);h=h.map((v,i)=>Math.max(v,N[i]))}
+  // a footbridge leaves the road level with it and only then climbs, so there's no ledge at the kerb
+  if(B.foot&&st>6)for(const[k,d,y]of[[0,1,a.y],[n,-1,b.y]])if(h[k+d]-y>.6){h[k+d]=y+.12;h[k+2*d]=Math.min(h[k+2*d],(h[k+d]+h[k+3*d])/2)}
   h[0]=a.y;h[n]=b.y;p.forEach((q,i)=>q[1]=h[i]);const W=B.foot?4.4:14.6;
   add.push({from:a.n,n:b.n,p,width:W,name:B.name,walk:!!B.foot});out.push({...B,p,g,land,L,st,W,sea0:i0*st,sea1:i1*st,w0:B.foot?W:Math.min(14.6,Math.max(6,a.w)),w1:B.foot?W:Math.min(14.6,Math.max(6,b.w)),twin:a.twin,e:net.nEdges+add.length-1});
   if(!B.foot)for(const v of a.twin||[]){const dx=v.x-a.x,dz=v.z-a.z,P=[];for(let k=0;k<=4;k++)P.push([v.x-dx*k/4,v.y+(a.y-v.y)*k/4,v.z-dz*k/4]);add.push({from:v.n,n:a.n,p:P,width:9,name:B.name,walk:false,link:1});out.push({link:1,e:net.nEdges+add.length-1})}}

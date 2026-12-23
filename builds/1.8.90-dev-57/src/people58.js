@@ -73,7 +73,7 @@ class Crowd58{
   if(!far){const an=vW.x,d=fe(It(kt(y0(vR.x,vR.z).sub(an)).mul(.15),vR.y.sub(vW.y))),bl=z(1).sub(K(vW.z.mul(.55),vW.z,d.add(kt(vR.y.mul(170).add(vR.x.mul(140))).mul(.006)))).mul(V(.001,vW.z)).mul(V(0,Je(y0(vR.x,vR.z).sub(an))));c=Q(c,H(.11,.006,.004),bl.mul(.9))}
   // rain darkens cloth
   const wet=Z.wet.mul(V(.5,vR.w)).mul(V(vR.w,3.5)).mul(.26);c=c.mul(z(1).sub(wet));
-  t.colorNode=c.mul(Sa(de));t.normalNode=oc(Ie(vN));const skin=yt(z(1).sub(V(.5,vR.w)),V(5.5,vR.w));t.roughnessNode=Q(Q(z(.84),z(.55),wet.mul(3)),z(.56),skin);t.emissiveNode=Ji(de).mul(c).add(c.mul(skin).mul(H(.05,.018,.012))).add(H(.45).mul(bands).mul(Z.night));return t}
+  t.colorNode=c.mul(Sa(de));t.normalNode=oc(Ie(vN));const skin=yt(z(1).sub(V(.5,vR.w)),V(5.5,vR.w));t.roughnessNode=Q(Q(z(.84),z(.55),wet.mul(3)),z(.56),skin);const rx=de.x.sub(IN58.o.x),rz=de.z.sub(IN58.o.y),lx=rx.mul(IN58.a.x).add(rz.mul(IN58.a.y)),ly=rx.mul(IN58.a.z).add(rz.mul(IN58.a.w)),room=V(-.2,lx).mul(V(lx,IN58.s.x.add(.2))).mul(V(-.2,ly)).mul(V(ly,IN58.s.y.add(.2))).mul(IN58.s.z);t.emissiveNode=c.mul(room).mul(Ie(vN).y.mul(.34).add(.86)).add(Ji(de).mul(c)).add(c.mul(skin).mul(H(.05,.018,.012))).add(H(.45).mul(bands).mul(Z.night));return t}
  // --- who a person is: body, clothes, walk ---
  dress(e){const l=e.look||{},h=hash58(l.s58??e.id??Math.random()),R=k=>((Math.imul(h^k*0x9e3779b1,0x85ebca6b)>>>0)%1e4)/1e4,U8=P.U||Z,night=U8.night?.value??0,s={h,R,t:R(1)*9,dyes:new Float32Array(28),clip:null,k:1,yaw:null,seen:0,q:0};
   const f=!!l.female,uni=l.citizen===null&&l.top!=null&&(e.staff||l.work||e.teller||e.customer===undefined&&e.staff!==undefined);let pool;const C=CAST58,all=this.people.filter(p=>!!p.f===f&&p.n!=="builder").map(p=>p.n);
@@ -153,7 +153,7 @@ class Crowd58{
   this.stats.posed++}
  tab(c,f){const x=Math.max(0,Math.min(1,f))*16,i=Math.min(15,Math.floor(x));return c.tab[i]+(c.tab[i+1]-c.tab[i])*(x-i)}
  can(e){return this.ready&&!e.infected&&!e.rgDance&&!e.crawling&&!e.swimming&&e.pose!=="swim"&&!e.carried&&!e.mxBike&&!e.mxCrash&&!e.ridingId&&!e.vehicle&&!e.previewRole&&!e.lostLimbs&&!e.headLost&&e.mode!=="inCar"&&e.pose!=="ride"&&e.pose!=="ride_cycle"&&e.pose!=="hang"&&e.pose!=="ridestand"&&e.pose!=="aim"&&e.pose!=="hold"&&!e.inCar&&!e.keeper70&&!e.carrying&&!(e.look?.citizen>=14&&e.look.citizen<42)}
- begin(eye,dt,now){this.f++;this.now=now;this.dt=dt;this.ox=Math.round(eye.x/8)*8;this.oy=Math.round(eye.y/8)*8;this.oz=Math.round(eye.z/8)*8;this.group.position.set(this.ox,this.oy,this.oz);for(const g of this.near)g&&(g.n=0);this.nf=0;this.stats.near=this.stats.far=this.stats.posed=0;this.props.begin();const L=this.seats;if(L&&L.length){for(const e of L)this.take(e,0,false);L.length=0}}
+ begin(eye,dt,now){this.f++;room58();this.now=now;this.dt=dt;this.ox=Math.round(eye.x/8)*8;this.oy=Math.round(eye.y/8)*8;this.oz=Math.round(eye.z/8)*8;this.group.position.set(this.ox,this.oy,this.oz);for(const g of this.near)g&&(g.n=0);this.nf=0;this.stats.near=this.stats.far=this.stats.posed=0;this.props.begin();const L=this.seats;if(L&&L.length){for(const e of L)this.take(e,0,false);L.length=0}}
  take(e,d2,shadow){const cm=this.eye||P.camera.position,cx=e.x-cm.x,cy=(e.y||0)+1-cm.y,cz=e.z-cm.z;d2=cx*cx+cy*cy+cz*cz;let s=this.st.get(e);if(!s||s.look!==e.look||s.hv!==!!(e.hiVis||e.officer)||s.jog!==!!e.jog58){const row=s?.row;s=this.dress(e);s.look=e.look;s.hv=!!(e.hiVis||e.officer);s.jog=!!e.jog58;s.row=row??-1;s.fresh=true;this.st.set(e,s)}
   if(s.row==null||s.row<0||this.rowOf[s.row]!==s){const r=this.free.pop();if(r==null)return false;s.row=r;this.rowOf[r]=s;this.live.add(s);s.fresh=true}
   const D=this.D,o=s.row*W58*4;if(s.fresh){s.fresh=false;s.acc=9;for(let r=0;r<7;r++){for(let j=0;j<4;j++)D[o+(44+r)*4+j]=s.dyes[r*4+j]||(j<3?1:0);const m=s.p.lum[r]||[.2,.2,.2];D[o+(51+r)*4]=m[0];D[o+(51+r)*4+1]=m[1];D[o+(51+r)*4+2]=m[2]}}
@@ -197,3 +197,7 @@ class Props58{
 Crowd58.prototype.phoneHand=function(s,D,o){const y=b=>D[o+b*8+5];return y(8)>y(12)?8:12};
 const BAG58=[0xb98d5c,0xe9e4da,0x24262b,0x8a2f3a,0x2f5d8a,0xd9b24a,0x3f7a55,0xb98d5c],UMB58=[0x15171c,0x1c2740,0x7a1f2b,0x2c4b3c,0x15171c,0x4a4f58,0xb0483a,0x26364f],HB58=[0x4a2a1c,0x15161a,0x8a5a3a,0x6d2433,0xb7a58c];
 var PPL58=null,R58={};
+
+// the room you're standing in: people in it get the room's light, people outside its window don't
+const IN58={o:Bt(new ae.Vector2),a:Bt(new ae.Vector4(1,0,0,1)),s:Bt(new ae.Vector3)};
+function room58(){const me=P.brothers?.me,id=me?.inside,S=id!=null&&P.interiors?.byId?.get(id),s=IN58.s.value;if(!id){s.z=0;return}if(S){IN58.o.value.set(S.o[0],S.o[1]);IN58.a.value.set(S.ax[0],S.ax[1],S.ay[0],S.ay[1]);s.set(S.W,S.D,.52)}else{IN58.o.value.set(me.x-16,me.z-16);IN58.a.value.set(1,0,0,1);s.set(32,32,.3)}}

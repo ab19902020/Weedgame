@@ -1,0 +1,22 @@
+Run the County: credits
+
+MAP
+Streets, buildings, water and place names: © OpenStreetMap contributors, Open Database Licence 1.0
+https://www.openstreetmap.org/copyright
+Some building heights: Overture Maps Foundation and Microsoft, Open Database Licence 1.0
+Ground and building heights: contains public sector information licensed under the Open Government Licence v3.0. © Environment Agency copyright and/or database right
+
+PEOPLE AND MOVEMENT
+Citizen NPC Pack 1 Character Lowpoly Mobile by 00amza (Sketchfab), CC BY 4.0. Changed for this game: fitted, re-dressed, recoloured and posed.
+https://creativecommons.org/licenses/by/4.0/
+100STYLE dataset by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0. Changed for this game: cut, looped and fitted to the game's people.
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+CARS
+Generic passenger car pack by Comrade1280 (Sketchfab), CC BY 4.0. Changed for this game.
+
+VOICES
+Made with Fish Audio text to speech.
+
+SOUND RECORDINGS
+
