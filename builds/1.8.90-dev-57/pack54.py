@@ -31,7 +31,7 @@ def patch_manifest(data):
         pos += csize
     assert done == {'versionCode', 'versionName'}; return bytes(b)
 src = zipfile.ZipFile(orig); names = [i for i in src.infolist() if not i.is_dir() and not i.filename.startswith('META-INF/')]
-known = {i.filename for i in names}; changed = []; added = []
+known = {i.filename for i in names}; changed = []; added = []; dropped = []
 for d, _, fs in os.walk(os.path.join(tree, 'assets'), followlinks=False):
     for f in fs:
         r = os.path.relpath(os.path.join(d, f), tree).replace(os.sep, '/')
@@ -42,8 +42,9 @@ with open(out, 'xb') as fh, zipfile.ZipFile(fh, 'w', allowZip64=False) as z:
         if stored:
             al = 16384 if name.endswith('.so') else 4; k = -(fh.tell() + 30 + len(name.encode()) + 6) % al
             zi.extra = struct.pack('<HHH', 0xD935, 2 + k, al) + b'\0' * k
-        z.writestr(zi, data)
+        z.writestr(zi, data, compresslevel=9)
     for i in names:
+        if i.filename.startswith('assets/www/radio/') and not os.path.exists(os.path.join(tree, i.filename)) and os.path.exists(os.path.join(tree, os.path.splitext(i.filename)[0] + '.opus')): dropped.append(i.filename); continue   # now an Opus file
         old = src.read(i); data = patch_manifest(old) if i.filename == 'AndroidManifest.xml' else old
         if i.filename.startswith('assets/'): data = open(os.path.join(tree, i.filename), 'rb').read()
         if data != old: changed.append(i.filename)
@@ -54,4 +55,4 @@ with open(out, 'rb') as h:
     for i in chk.infolist():
         if i.compress_type: continue
         h.seek(i.header_offset); n, e = struct.unpack('<HH', h.read(30)[26:30]); bad += (i.header_offset + 30 + n + e) % 4 != 0
-print('changed', changed, 'added', added, 'entries', len(chk.infolist()), 'misaligned', bad, 'bytes', os.path.getsize(out))
+print('replaced by Opus', len(dropped), 'changed', changed, 'added', added, 'entries', len(chk.infolist()), 'misaligned', bad, 'bytes', os.path.getsize(out))
