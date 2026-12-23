@@ -5,7 +5,7 @@ _a='wall67(e54,z,E,D,R,B,gt,tt,q,S0,Ut,m0,N,'
 _i=F[W].index(_a);_j=F[W].index('Ht+=O}});{let zt=[],Zt=[];no.f',_i)
 _old=F[W][_i:_j]
 assert _old.count('wall67(')==1 and 'H0&&It(i,[z,ho,E]' in _old
-_new='''const C5=Q5?rest54(Q5,z+s,E+a,D+s,R+a,tt-2.5,q-1.2,cuts54(Q5,z+s,E+a,D+s,R+a,tt-2.5,q-1.2)):[],W5=(x,X,lo,ba,hi,plain)=>{const p=u=>[z+I/O*u,E+T/O*u],P=p(x),V5=p(X);let dr=Zt===0&&_t===x0&&O>=1.25?door54(D0,F0,Rt,O,Ut,Mt,S0)*O:-1;dr=dr>x&&dr<X&&!plain&&ba===tt?dr-x:-1;wall67(e54,P[0],P[1],V5[0],V5[1],B,lo,ba,hi,S0,Ut,m0,N,dr,!!(F0&&X5&&ba===tt),plain||W===3||Rt===13||eo&&Mt<2.25,n)},X5=X,U5=(x,X)=>{const p=u=>[z+I/O*u,E+T/O*u],P=p(x),K5=p(X);H0&&It(i,[P[0],ho,P[1]],[K5[0],ho,K5[1]],[K5[0],q,K5[1]],[P[0],q,P[1]],B.map(U=>-U),[[Ht+x,0],[Ht+X,0],[Ht+X,1],[Ht+x,1]],[S0,z0,m0,6]),H0&&!n&&X-x>1&&f0(i,[P[0],q,P[1]],[K5[0],q,K5[1]],.24,.11,[S0,z0,m0,7])};
+_new='''const C5=Q5?rest54(Q5,z+s,E+a,D+s,R+a,tt-2.5,q-1.2,cuts54(Q5,z+s,E+a,D+s,R+a,tt-2.5,q-1.2),Zt===0&&_t===x0&&O>=1.25?door54(D0,F0,Rt,O,Ut,Mt,S0)*O:-9):[],W5=(x,X,lo,ba,hi,plain)=>{const p=u=>[z+I/O*u,E+T/O*u],P=p(x),V5=p(X);let dr=Zt===0&&_t===x0&&O>=1.25?door54(D0,F0,Rt,O,Ut,Mt,S0)*O:-1;dr=dr>x&&dr<X&&!plain&&ba===tt?dr-x:-1;wall67(e54,P[0],P[1],V5[0],V5[1],B,lo,ba,hi,S0,Ut,m0,N,dr,!!(F0&&X5&&ba===tt),plain||W===3||Rt===13||eo&&Mt<2.25,n)},X5=X,U5=(x,X)=>{const p=u=>[z+I/O*u,E+T/O*u],P=p(x),K5=p(X);H0&&It(i,[P[0],ho,P[1]],[K5[0],ho,K5[1]],[K5[0],q,K5[1]],[P[0],q,P[1]],B.map(U=>-U),[[Ht+x,0],[Ht+X,0],[Ht+X,1],[Ht+x,1]],[S0,z0,m0,6]),H0&&!n&&X-x>1&&f0(i,[P[0],q,P[1]],[K5[0],q,K5[1]],.24,.11,[S0,z0,m0,7])};
 if(!C5.length){W5(0,O,gt,tt,q,!1);U5(0,O)}else{let at5=0;for(const[u0,u1,y0,y1]of[...C5,[O,O,0,0]]){if(u0-at5>.05){W5(at5,u0,gt,tt,q,!1);U5(at5,u0)}if(u1>u0){if(y0-.25-gt>.3)W5(u0,u1,gt,tt,y0-.25,!0);if(!n){const p=u=>[z+I/O*u,E+T/O*u];blind54(i,Q5,p(u0),p(u1),B,s,a,y0-.3,Math.min(q-.05,y1+5),y0-1.5,y1+1.5,[S0,z0,m0])}if(q-(y1+5)>.35){W5(u0,u1,y1+5,y1+5,q,q-y1-5<2);U5(u0,u1)}}at5=u1}cut5=!0}}'''
 F[W]=F[W][:_i]+_new+F[W][_j:]
 rep(W,'let uo=new Set(T0);no.forEach((zt,Zt)=>{','let cut5=!1;const N5=near54(qt,s,a,tt-2.5,ho+H0);let uo=new Set(T0);no.forEach((zt,Zt)=>{const Q5=Zt===0?N5:null;')
@@ -31,3 +31,8 @@ rep(W,'dt&&Wt<0?Wt=Vt:!dt&&Wt>=0&&(Xt(Wt,Vt),Wt=-1)}','dt&&Wt<0?Wt=Vt:!dt&&Wt>=0
 rep(W,'M,b,x=0,f=!1,h=[!0,!0]){let c=Math.cos(o)','M,b,x=0,f=!1,h=[!0,!0],over=null){let c=Math.cos(o)')
 rep(W,'for(let Mt of[at,nt])f0(t,[Mt[0]+tt*1.2,S-.12','for(let Mt of[at,nt])over&&over(Mt[0],Mt[2])||f0(t,[Mt[0]+tt*1.2,S-.12')
 rep(W,'[S0,z0,m0],Rt,Ut,tt,!!n,_t)}','[S0,z0,m0],Rt,Ut,tt,!!n,_t,N5&&((X,Z)=>lane54(N5,X+s,Z+a,tt-3,tt+Mt,.15)!==null))}')
+# a road straight through the front of a building leaves no room for a front door there: no way in is offered either
+rep(W,'let cut5=!1;','let cut5=!1,nd5=!1;')
+rep(W,"cut5=!0}}","cut5=!0;if(Zt===0&&_t===x0&&O>=1.25){const d5=door54(D0,F0,Rt,O,Ut,Mt,S0)*O;C5.some(c=>d5>c[0]&&d5<c[1])&&(nd5=!0)}}}")
+rep(W,'j.push(m0,S0,D+s,R+a,I,T,Ut,x0,Mt)}else{','j.push(m0,S0,D+s,R+a,nd5?0:I,nd5?0:T,Ut,nd5?-1:x0,Mt)}else{')
+rep(W,'j.push(m0,S0,e5.x0+(e5.x1-e5.x0)*u5+s,e5.z0+(e5.z1-e5.z0)*u5+a,e5.nx,e5.nz,Ut,x0,Mt)','j.push(m0,S0,e5.x0+(e5.x1-e5.x0)*u5+s,e5.z0+(e5.z1-e5.z0)*u5+a,nd5?0:e5.nx,nd5?0:e5.nz,Ut,nd5?-1:x0,Mt)')

@@ -1,0 +1,19 @@
+Whole map, final worker.js (5265444a5461b5ab): things in a carriageway
+tiles 3730 hits 1345
+drawn0 1345 M4@11035.4,-7660.9 in 3.47 h0.44..0.44 br1 ; M4@11044.4,-7663.4 in 3.37 h0.41..0.41 br1 ; M4@11051.1,-7665.2 in 3.31 h0.39..0.39 br1 ; M4@11102,-7680 in 3.23 h0.36..0.36 br0 ; The Ring@7999.8,1910.1 in 3.02 h0.37..0.37 br0
+
+steps in a carriageway
+hits 55 steps >0.1 2 >0.15 0 >0.25 0
+Little Johns Lane e7847 @-9486,-3233.2 step 0.12 in 2.23 -38_-13 br0
+Little Johns Lane e7847 @-9484.6,-3238.8 step 0.11 in 1.67 -38_-13 br0
+Tredegar Road e10453 @-8046.7,-5253.5 step 0.09 in 1.84 -32_-21 br0
+? e28360 @-4326.9,-5740.1 step 0.08 in 1.42 -17_-23 br0
+Charvil Lane e29102 @-2255.2,-4644.9 step 0.08 in 1.17 -9_-19 br0
+Rhode Street e60392 @-9003.1,680.2 step 0.07 in 1.2 -36_2 br0
+Rhode Street e60393 @-8997.7,678 step 0.06 in 1.13 -36_2 br0
+
+drawn walls standing in a lane (tiles, archway walls, walls left)
+done 933 97 0
+done 933 127 0
+done 932 116 0
+done 932 113 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the County 1.8.87 dev-54: applies this release's changes to the shipped dev-53 app.js and worker.js.
+"""Run the County 1.8.88 dev-55: applies this release's changes to the shipped dev-53 app.js and worker.js.
 usage: build54.py BASE_WWW OUT_WWW    (BASE_WWW: the extracted dev-53 assets/www, never modified)"""
 import sys,shutil,pathlib,re
 here=pathlib.Path(__file__).parent;base=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])

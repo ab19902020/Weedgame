@@ -41,3 +41,4 @@ rep('app.js','t.emissiveNode=Y4t.add(H4t).add(m(29)','t.emissiveNode=Y4t.add(H4t
 rep('app.js','function NZt(o14,t,e,s,i,n,a){','function NZt(o14,t,e,s,i,n,a,q5){')
 rep('app.js','v=M*(x-w);v>m.A&&(m={A:v,','v=M*(x-w);v>m.A&&(!q5||r+w*d+q5<=-.55&&r+x*d-q5>=.55&&c+(A+1-M)*d+q5<=2.15)&&(m={A:v,')
 rep('app.js','E=NZt(e,s,i,x,b,v,M);if(!E)return','E=NZt(e,s,i,x,b,v,M);{const q5=g==="office"||g==="warehouse"?.5:.3;if(E&&(E.v0+q5>2.2||E.u0+q5>-.5||E.u1-q5<.5))E=NZt(e,s,i,x,b,v,M,q5)||E}if(!E)return')
+rep('app.js','shop:[4.5,5],office:[10,8]','shop:[4.5,4.6],office:[10,8]')
