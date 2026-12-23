@@ -1,0 +1,7 @@
+# front gardens: the path leads to the door, the drive goes on the other side, and bins and flower beds stay clear of the doorstep
+rep('worker.js','Ht>=1.6&&Ht<=14&&k.push([zt.x0,zt.z0,zt.x1,zt.z1,zt.nx,zt.nz,Ht,Ut,Rt,tt+Mt])','Ht>=1.6&&Ht<=14&&k.push([zt.x0,zt.z0,zt.x1,zt.z1,zt.nx,zt.nz,Ht,Ut,Rt,tt+Mt,door54(D0,0,Rt,zt.L,Ut,Mt,S0)*zt.L])')
+rep('worker.js','for(let[z,E,D,R,I,T,O,_,H]of h.buildings.gardens||[]){','for(let[z,E,D,R,I,T,O,_,H,,Q5]of h.buildings.gardens||[]){')
+rep('worker.js','J=U?_%3===0?.3:W-Z-.3:_%4<2?W*.3:W*.62,st=','J=U?Q5>W/2?.3:W-Z-.3:Math.max(0,Math.min(W-Z,Q5-Z/2)),Y5=U&&(Q5>W/2?Q5-.55>J+Z+.25:Q5+.55<J-.25)?[Q5-.55,Q5+.55]:null,G5=(Y5?[[J,J+Z],Y5]:[[J,J+Z]]).sort((a,b)=>a[0]-b[0]),st=')
+rep('worker.js','for(let[St,Nt]of[[-.2,J],[J+Z,W+.2]])if(Nt-St>.4)','for(let[St,Nt]of G5.length>1?[[-.2,G5[0][0]],[G5[0][1],G5[1][0]],[G5[1][1],W+.2]]:[[-.2,J],[J+Z,W+.2]])if(Nt-St>.4)')
+rep('worker.js','It(tt,Lt,Et,Ct,xt,[0,1,0],null,[Y]),Lt=xt,Et=Ct}if(!n&&_%7!==0&&W>3.5){let mt=J>W/2?.45:W-1.35,','It(tt,Lt,Et,Ct,xt,[0,1,0],null,[Y]),Lt=xt,Et=Ct}if(Y5){let a5=bt(Y5[0],0),b5=bt(Y5[1],0);for(let mt=1;mt<=$;mt++){let c5=bt(Y5[0],mt/$),d5=bt(Y5[1],mt/$);It(tt,a5,b5,d5,c5,[0,1,0],null,[1]),a5=c5,b5=d5}}if(!n&&_%7!==0&&W>3.5){let mt=Q5>W/2?.45:W-1.35,')
+rep('worker.js','_%4!==0){let xt=Math.min(W-.35,Math.max(.35,U?J+Z+.55:W*.5)),[Ct,St]=st(xt,.45);y(Ct,St,1.2)||','_%4!==0){let xt=[W*.5,Q5-1.75,Q5+1.75].find(q=>q>.6&&q<W-.6&&Math.abs(q-Q5)>1.5&&!(U&&q>J-.6&&q<J+Z+.6))??-9,[Ct,St]=st(xt,.45);xt<0||y(Ct,St,1.2)||')

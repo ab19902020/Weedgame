@@ -1,5 +1,5 @@
 """What build_world.py does differently for a city island: the cut edge, the coast road, the shore, the map picture."""
-import os, json, math, base64
+import os, re, json, math, base64
 import numpy as np, shapely
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
@@ -45,7 +45,7 @@ class Shore:
                 c = np.flatnonzero(np.diff(np.r_[0, m[r].astype(int), 0]))
                 for a, b in zip(c[::2], c[1::2]): x0, z0 = s.world(a * q, r * q); x1, z1 = s.world(b * q, (r + 1) * q); out.append(box(x0, z0, x1, z1))
             return unary_union(out)
-        s.land_poly = runs(land); s.tile_area = runs(near); s.landings = {}
+        s.land_poly = runs(land); s.tile_area = runs(near); s.landings = {}; s.vols = {}; s.volout = []; s.handparts = {}; s.things = []; s.dockrings = [Polygon(r) for r in j.get('docks', [])]
 
     # grid cell edges (col, row) -> world
     def world(s, c, r): t = s.tm; return w_(t['e_min'] + c * t['res'], t['n_max'] - r * t['res'])
@@ -181,10 +181,48 @@ class Shore:
                 if g.geom_type == 'Polygon' and g.area > 12: out.append((g, k, n))
         return out
 
+    def parts3d(s, bpolys, parts):
+        """Buildings whose 3D parts are mapped: the building itself stands to its lowest main part, and every part that
+        rises past that (towers, domes, set-back storeys, wings) goes to src/cityBuild.js as a volume of its own."""
+        from citylook import HAND
+        hand = HAND[os.environ['CITY']]; num = lambda v: float(m.group()) if v and (m := re.match(r'-?[0-9.]+', str(v).replace(',', '.'))) else None
+        P = []
+        for oid, p, t in parts:
+            if p is None or p.is_empty: continue
+            top = num(t.get('height')); lv = num(t.get('building:levels')); mn = num(t.get('min_height')); ml = num(t.get('building:min_level'))
+            if top is None: top = lv * 3.5 + (num(t.get('roof:levels')) or 0) * 2.6 if lv else None
+            if top is None: continue
+            mn = mn if mn is not None else (ml or 0) * 3.5
+            for g in shapely.get_parts(p):
+                if g.geom_type == 'Polygon' and g.area > 3 and top - mn > .5: P.append((g, mn, top, t))
+        tree = shapely.STRtree([v[0] for v in P]); used = set(); out = []; s.vols = {}; n = 0
+        for oid, p, t in sorted(bpolys, key=lambda v: -v[1].area):
+            q = [j for j in tree.query(p) if j not in used and p.covers(P[j][0].representative_point()) and P[j][0].area < p.area * 1.15]
+            used |= set(q)
+            if q and oid in hand:
+                s.handparts[oid] = [dict(ring=[[round(x, 2), round(z, 2)] for x, z in P[j][0].simplify(.12).exterior.coords[:-1]], y0=round(P[j][1], 1), y1=round(P[j][2], 1), roof=P[j][3].get('roof:shape', 'flat'), rh=num(P[j][3].get('roof:height')) or 0, colour=P[j][3].get('building:colour', ''), mat=P[j][3].get('building:material', '')) for j in sorted(q, key=lambda j: -P[j][0].area)[:40]]
+            if not q or oid in hand: out.append((oid, p, t)); continue
+            A = p.area; cov = unary_union([P[j][0] for j in q]).intersection(p).area / A; own = num(t.get('height')) or (num(t.get('building:levels')) or 0) * 3.5
+            low = [P[j][2] for j in q if P[j][1] < 1.5 and P[j][2] >= 4.2 and P[j][0].area > .10 * A]
+            base = min(low) if low and cov > .55 else min([own] + low) if own else (min(low) if low else None)
+            if base is None: out.append((oid, p, t)); continue
+            t = dict(t); t['height'] = f'{base:.1f}'; V = []
+            if cov > .5: t['roof:shape'] = 'flat'; t.pop('roof:height', None)
+            for j in q:
+                g, mn, top, pt = P[j]
+                if top < base + 1.0: continue
+                V.append(dict(ring=[[round(x, 2), round(z, 2)] for x, z in g.simplify(.12).exterior.coords[:-1]], y0=round(max(mn, base - .3) if mn < base + .5 else mn, 1), y1=round(top, 1), roof=pt.get('roof:shape', 'flat'), rh=num(pt.get('roof:height')) or 0,
+                              colour=pt.get('building:colour') or t.get('building:colour', ''), rcolour=pt.get('roof:colour') or t.get('roof:colour', ''), mat=pt.get('building:material') or t.get('building:material', '')))
+            if V: s.vols[oid] = V; n += len(V)
+            out.append((oid, p, t))
+        order = {oid: i for i, (oid, _, _) in enumerate(bpolys)}; out.sort(key=lambda v: order[v[0]])
+        print('3D parts', len(P), 'in use as volumes', n, 'on', len(s.vols), 'buildings', flush=True); return out
+
     def finish(s, rec, t, h32):
         """Finishes the map leaves out, in the city's own proportions (cityLook.py), and which buildings are modelled by hand."""
         from citylook import look
         look(os.environ['CITY'], rec, t, h32, C)
+        if rec['oid'] in s.vols: s.volout.append([round(rec['base'], 2), rec['finish'], rec['name'], s.vols[rec['oid']]])
 
     def dress(s, A, ix, iz, NR, RAS, LC, terrain, gx, gz, hgt):
         ox, oz = ix * TILE, iz * TILE; lc = A['lc'].reshape(NR, NR)
@@ -192,6 +230,13 @@ class Shore:
         c, r = s.cell(X, Z); k = s.cls[r, c]; d = s.dist[r, c].astype(int); free = lc == LC['grass']
         n = lambda q, a, b: np.sin(X / q + a) * np.cos(Z / (q * 1.13) + b) + .5 * np.sin((X + Z) / (q * .47) + a * 2) + .35 * np.sin((X - Z * 1.3) / (q * .31) + b * 3)
         f = (k == 2) & free; v = n(95, ix * 0 + 1.3, .7)
+        # in town, ground the map says nothing about is paved; round the terraces and works behind, it's yards and verges
+        from scipy.ndimage import binary_dilation
+        e_ = X * K + E0; n_ = N0 - Z * K; core = np.zeros_like(free)
+        for ce, cn, cr, lv in C['cores']: core |= np.hypot(e_ - ce, n_ - cn) < cr + 26 * np.sin(X / 41) + 26 * np.sin(Z / 37)
+        for ce, cn, cr in C.get('paved', []): core |= np.hypot(e_ - ce, n_ - cn) < cr
+        town = (k == 1) & np.isin(lc, (LC['grass'], LC['garden'], LC['brown'], LC['plaza'], LC['hard'])); lc[town & core] = LC['pavement']; lc[(k == 1) & (lc == LC['plaza'])] = LC['pavement']; lc[(k == 1) & (lc == LC['brown'])] = LC['hard']
+        rest = (k == 1) & (lc == LC['grass']) & ~core; blk = binary_dilation(np.isin(lc, (LC['building'], LC['road'], LC['parking'], LC['hard'])), iterations=4); lc[rest & blk & (n(23, .4, 1.9) > -.15)] = LC['hard']
         lc[f] = LC['park']; lc[f & (v > .75)] = LC['wood']; lc[f & (v < -.8)] = LC['scrub']; lc[f & (np.abs(v) < .16)] = LC['grass']
         lc[f & ((y < 14.0 + .35 * n(9, 2, 1)) | (d < 14))] = LC['sand']; lc[f & (d >= 14) & (y >= 13.7) & (y < 15.6) & (v > -.2)] = LC['scrub']
         gy, gx_ = np.gradient(y, RAS); lc[f & (np.hypot(gx_, gy) > .72)] = LC['brown']
@@ -216,12 +261,57 @@ class Shore:
 
     def overview(s, ov, opt, MPX, x0, z0): pass
 
+    # the stone and brick sides of the rivers and canals through the middle of town: lines with the water on their left
+    def banks(s):
+        zone = unary_union([Point(*w_(e, n)).buffer(r + 260) for e, n, r, _ in C['cores']] + [Point(*w_(e, n)).buffer(r + 60) for e, n, r in C.get('paved', [])]).intersection(s.cover.buffer(-14))
+        dock = unary_union(s.dockrings).buffer(4) if s.dockrings else Polygon(); out = []
+        for kind in ('canal', 'bank'):
+            gs = [g for g, k, n in s.waters if k not in ('lake', 'stream', 'ditch', 'drain') and (kind == 'canal') == (k == 'canal' or 'Canal' in n) and g.intersects(zone)]
+            if not gs: continue
+            u = unary_union([g.buffer(.4, join_style='mitre') for g in gs]).buffer(-.4, join_style='mitre').simplify(.35)
+            for p in shapely.get_parts(u):
+                if p.geom_type != 'Polygon' or p.area < 120: continue
+                p = shapely.geometry.polygon.orient(p, 1)
+                for ring in (p.exterior, *p.interiors):
+                    c = np.array(shapely.segmentize(ring, 24).coords); m = (c[:-1] + c[1:]) / 2; pt = shapely.points(m)
+                    ok = shapely.contains(zone, pt) & ~shapely.contains(dock, pt); run = []
+                    for i in range(len(ok) + 1):
+                        if i < len(ok) and ok[i]:
+                            if not run: run = [c[i]]
+                            run.append(c[i + 1])
+                        elif run:
+                            q = np.array(run); lv = s.level_at(*(q.mean(0)[:, None])); lv = float(np.ravel(lv)[0])
+                            if np.isfinite(lv) and np.hypot(*(np.diff(q, axis=0).T)).sum() > 8: out.append([kind, [[round(float(x), 1), round(float(z), 1)] for x, z in q], round(lv, 2)])
+                            run = []
+        return out
+
+    # the city from far away: its ground on a 96 m grid and its larger buildings as plain blocks, for the skyline across the
+    # water where the tiles aren't loaded
+    def far(s, recs):
+        x0, z0, x1, z1 = s.cover.bounds; c = 96.; x0 = math.floor(x0 / c) * c - c; z0 = math.floor(z0 / c) * c - c; w = int((x1 - x0) / c) + 3; h = int((z1 - z0) / c) + 3
+        X, Z = np.meshgrid(x0 + np.arange(w) * c, z0 + np.arange(h) * c); y = s.terrain(X.ravel(), Z.ravel()); y = np.where(shapely.contains_xy(s.cover, X.ravel(), Z.ravel()), y, np.minimum(y, SEA - 6))
+        B = []
+        for rs in recs.values():
+            for r in rs:
+                if r.get('hand'): continue
+                p = r['poly']; top = r['base'] + r['wall'] + .5 * r['rh']; H = top - r['low']
+                if H < 7.5 or p.area < 70: continue
+                q = p.minimum_rotated_rectangle
+                if q.geom_type != 'Polygon': continue
+                a, b, d = [np.array(v) for v in q.exterior.coords[:3]]; u = b - a; v = d - b; L, W = np.hypot(*u), np.hypot(*v)
+                if L < 2 or W < 2: continue
+                k = math.sqrt(min(1, p.area / (L * W))); m = (a + d) / 2; B.append((H * math.sqrt(p.area), [m[0], m[1], r['low'], H, L * k, W * k, math.atan2(u[1], u[0]) % math.pi, int(r.get('finish') or 0) & 31]))
+        B.sort(key=lambda t: -t[0]); B = np.array([b for _, b in B[:5200]], float)
+        q = np.empty((len(B), 8), np.int16); q[:, 0] = np.round((B[:, 0] - x0) * 4); q[:, 1] = np.round((B[:, 1] - z0) * 4); q[:, 2] = np.round(B[:, 2] * 20); q[:, 3] = np.round(B[:, 3] * 20); q[:, 4] = np.round(B[:, 4] * 20); q[:, 5] = np.round(B[:, 5] * 20); q[:, 6] = np.round(B[:, 6] * 5000); q[:, 7] = B[:, 7]
+        b64 = lambda a: base64.b64encode(a.tobytes()).decode()
+        return dict(x0=x0, z0=z0, cell=c, w=w, h=h, y=b64(np.round(y * 20).astype(np.int16)), n=len(B), b=b64(q))
+
     # ------------------------------------------------------------------ what the game reads
     def out(s, key, recs, rails, edges, names):
         lm = []
         for k, rs in recs.items():
             for i, r in enumerate(rs):
-                if r.get('hand'): lm.append(dict(id=r['hand'], name=r['name'], ring=[[round(x, 2), round(z, 2)] for x, z in r['poly'].exterior.coords[:-1]], base=round(r['base'], 2), low=round(r['low'], 2), wall=r['wall']))
+                if r.get('hand'): lm.append(dict(id=r['hand'], name=r['name'], ring=[[round(x, 2), round(z, 2)] for x, z in r['poly'].exterior.coords[:-1]], base=round(r['base'], 2), low=round(r['low'], 2), wall=r['wall'], oid=r['oid'], parts=s.handparts.get(r['oid'], [])))
         ends = {}
         for i, e in enumerate(edges):
             q = e['t'].get('city:end')
@@ -233,6 +323,12 @@ class Shore:
             cv = s.cover.exterior
             for g in shapely.get_parts(shapely.line_merge(cv.intersection(s.landside.exterior.buffer(2.5)))):
                 if g.geom_type == 'LineString' and g.length > 12: walls.append(['river', [[round(x, 1), round(z, 1)] for x, z in g.simplify(.4).coords]])
+        for p in s.dockrings:
+            q = p.simplify(.3)
+            for g in shapely.get_parts(q):
+                if g.geom_type == 'Polygon' and s.cover.contains(g.representative_point()): walls.append(['dock', [[round(x, 1), round(z, 1)] for x, z in g.exterior.coords], C['dock_level']])
+        walls += s.banks()
+        thing = [[t.get('name', ''), t.get('artwork_type') or t.get('historic') if t.get('historic') not in ('yes', None) or t.get('artwork_type') else t.get('man_made') or t.get('tourism') or t.get('amenity') or '', x, z, t.get('height', '')] for oid, x, z, t in s.things if s.cover.contains(Point(x, z))]
         m = 8; H, W = s.cls.shape; a = (s.cls > 0)[:H // m * m, :W // m * m].reshape(H // m, m, W // m, m).any((1, 3)); x0, z0 = s.world(0, 0)
-        return dict(key=key, name=C['name'], bounds=[round(v) for v in s.tile_area.bounds], cover=[[round(x, 1), round(z, 1)] for x, z in s.cover.exterior.coords], airfield=s.airfield(), landings=ends, landmarks=lm, walls=walls,
+        return dict(key=key, name=C['name'], bounds=[round(v) for v in s.tile_area.bounds], cover=[[round(x, 1), round(z, 1)] for x, z in s.cover.exterior.coords], airfield=s.airfield(), landings=ends, landmarks=lm, walls=walls, vols=s.volout, things=thing, far=s.far(recs),
                     mask=dict(x0=round(x0, 1), z0=round(z0, 1), cell=round(m * s.tm['res'] / K, 4), w=int(a.shape[1]), h=int(a.shape[0]), bits=base64.b64encode(np.packbits(a)).decode()))

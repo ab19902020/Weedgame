@@ -108,7 +108,7 @@ if C['coastline']:
     Y = np.where(city & ~md, np.maximum(Y, SEA + 2.4), Y)
 Y = np.where(land & ~md, np.maximum(Y, SEA + .12), Y)
 walled = (city | mair)[lr, lc] & (Y[lr, lc] > SEA + 1.9) & C['coastline']   # the sea against a river wall is deep at once; off a beach it shelves
-bed = np.where(walled, SEA - np.minimum(9, 3.2 + d_land * .16), SEA - np.minimum(11, .10 + d_land * .035 + np.maximum(d_land - 70, 0) * .06))
+bed = np.where(walled, SEA - np.minimum(13, 11 + d_land * .05), SEA - np.minimum(11, .10 + d_land * .035 + np.maximum(d_land - 70, 0) * .06))
 wk = ndimage.gaussian_filter(walled.astype(float), 5); bed = np.where(d_land < 2 * RES, bed, bed * 1.0)
 Y = np.where(land, Y, bed)
 cls = np.where(~land, 0, np.where(mair, 3, np.where(city, 1, 2))).astype(np.uint8)
@@ -116,7 +116,7 @@ np.save(os.path.join(OUT, 'terrain_4m.npy'), Y.astype(np.float32))
 np.save(os.path.join(OUT, 'shore.npy'), np.stack([cls, np.clip(np.where(land, d_sea, d_land), 0, 255).astype(np.uint8), (md * 1).astype(np.uint8), np.clip(d_out / 4, 0, 255).astype(np.uint8)]))
 json.dump(dict(e_min=e0, n_max=n1, res=RES, width=W, height=H, source='AWS open terrain tiles zoom 15 (UK Environment Agency LIDAR DTM, Open Government Licence v3.0), moved and joined to the sea'), open(os.path.join(OUT, 'terrain_meta.json'), 'w'))
 wr = lambda g: [[round((e - geo.E0) / geo.K, 1), round(-(n - geo.N0) / geo.K, 1)] for e, n in g.exterior.coords]
-json.dump(dict(cover=wr(cov.simplify(1)), landside=wr(landside.simplify(.5)) if C['coastline'] else None, airport=wr(air)), open(os.path.join(OUT, 'shore.json'), 'w'))
+json.dump(dict(cover=wr(cov.simplify(1)), landside=wr(landside.simplify(.5)) if C['coastline'] else None, airport=wr(air), docks=[wr(q) for p, _, _ in docks if p.intersects(cov) and not (p.area > 3e6) for q in [p] if q.geom_type == 'Polygon'] if C['dock_level'] else []), open(os.path.join(OUT, 'shore.json'), 'w'))
 print('grid', W, H, 'island km2', round(land.sum() * 16 / 1e6, 2), 'y', Y.min().round(1), Y.max().round(1), 'docks', len(docks))
 # a picture to check it by
 gy, gx = np.gradient(Y); sh = np.clip(.72 + gx * .35 - gy * .35, .25, 1.15)

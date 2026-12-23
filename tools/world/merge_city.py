@@ -62,7 +62,7 @@ for d in cities:
     for i in range(0, pic.width, 256):
         for j in range(0, pic.height, 256): pic.crop((i, j, i + 256, j + 256)).quantize(200).save(f'{out}/city/{key}/map/{i // 256}_{j // 256}.png', optimize=True)
     C['map'] = dict(x0=x0 * 256, z0=z0 * 256, mpx=4, w=(pic.width + 255) // 256 * 256, h=(pic.height + 255) // 256 * 256, tile=256); C['dry'] = dry; C['tiles'] = m['tiles']; C['net'] = [ne, ne + len(a['ea'])]
-    lm = C.pop('landmarks'); walls = C.pop('walls'); json.dump(dict(landmarks=lm, walls=walls), open(f'{out}/city/{key}/places.json', 'w'), separators=(',', ':')); man['cities'].append(C)
+    json.dump(C.pop('far'), open(f'{out}/city/{key}/far.json', 'w'), separators=(',', ':')); lm = C.pop('landmarks'); json.dump(dict(landmarks=lm, walls=C.pop('walls'), vols=C.pop('vols'), things=C.pop('things')), open(f'{out}/city/{key}/places.json', 'w'), separators=(',', ':')); man['cities'].append(C)
     print(C['name'], len(T), 'tiles', len(dry), 'dry', len(a['ea']), 'roads and paths', len(lm), 'landmarks', 'roads from', ne)
 json.dump(man, open(f'{out}/manifest.json', 'w'), separators=(',', ':'), ensure_ascii=False); json.dump(stops, open(f'{out}/stops.json', 'w'), separators=(',', ':'))
 H.pop('arrays'); open(f'{out}/network.bin', 'wb').write(zlib.compress(pack(N, H), 6)); print('all', len(N['ea']), 'roads and paths', len(N['pts']) // 3, 'points', os.path.getsize(f'{out}/network.bin'), 'bytes')

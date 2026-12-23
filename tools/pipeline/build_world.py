@@ -75,6 +75,8 @@ BUILD_KEYS = ('building', 'height', 'building:levels', 'roof:shape', 'roof:heigh
 buildings, landareas, highways, railways, waterlines, barriers = [], [], [], [], [], []
 pnodes = []      # point features
 relations = []   # bus routes
+bparts = []      # (city) mapped 3D parts of buildings
+things = []      # (city) statues, monuments, chimneys, cranes
 places = []      # named settlements (place=town/suburb/village/hamlet/...)
 area_hw = []     # pedestrian areas
 way_nodes_tagged = {}  # node id -> tags for nodes we care about on ways
@@ -93,6 +95,10 @@ for o in fp:
         if not rings:
             continue
         oid = ('w' if o.from_way() else 'r') + str(o.orig_id())
+        if CITY and 'building:part' in t and t.get('building:part') != 'no':
+            bparts.append((oid, rings, t))
+        if CITY and (t.get('tourism') == 'artwork' or t.get('historic') or t.get('man_made') in ('chimney', 'crane', 'mast', 'tower', 'obelisk', 'gasometer') or t.get('amenity') == 'fountain'):
+            things.append((oid, rings[0][0][0], t))
         if 'building' in t and t['building'] != 'no':
             buildings.append((oid, rings, {k: t[k] for k in BUILD_KEYS if k in t}))
         elif any(k in t for k in LAND_TAGS):
@@ -112,6 +118,8 @@ for o in fp:
             barriers.append((o.id, [(n.lon, n.lat) for n in o.nodes], t))
     elif o.is_node():
         t = dict(o.tags)
+        if CITY and (t.get('tourism') == 'artwork' or t.get('historic') or t.get('man_made') in ('chimney', 'crane', 'mast', 'tower', 'obelisk') or t.get('amenity') == 'fountain'):
+            things.append((f'n{o.id}', (o.location.lon, o.location.lat), t))
         if t.get('place') in ('town', 'suburb', 'village', 'hamlet', 'quarter', 'neighbourhood') and 'name' in t:
             places.append((t['name'], t['place'], o.location.lon, o.location.lat))
         keep = (t.get('highway') in ('traffic_signals', 'crossing', 'bus_stop', 'street_lamp', 'give_way', 'stop', 'mini_roundabout')
@@ -445,6 +453,9 @@ for oid, rings, t in buildings:
             continue
         bpolys.append((oid, p, t))
 log('buildings in coverage', len(bpolys))
+if CITY:
+    bpolys = shore.parts3d(bpolys, [(oid, shp(poly), t) for oid, rings, t in bparts for poly in proj_rings(rings)])
+    shore.things = [(oid, *(round(float(v), 1) for v in ll_to_world(*ll)), t) for oid, ll, t in things]
 btree = shapely.STRtree([p for _, p, _ in bpolys])
 for e in edges:
     if e['pavL'] is None:
@@ -1655,6 +1666,7 @@ manifest = dict(
 )
 if CITY:
     manifest['sources']['osm'] = dict(file=CITY['source'], licence='ODbL 1.0')
+    shore.waters = [(g, k_, n_) for (_, k_, n_), g in zip(water_bodies, wsurf)] + [(g, ww, '') for (_, ww, _), g in zip(water_lines, wsurf[len(water_bodies):])]; shore.level_at = level_at; shore.terrain = terrain
     manifest['city'] = shore.out(os.environ['CITY'], bldg_records, rails, edges, names)
 json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), separators=(',', ':'))
 cov = dict(
