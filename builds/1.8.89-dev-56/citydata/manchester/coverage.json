@@ -1,5 +1,5 @@
 {
- "built": "2026-12-23T12:01:21Z",
+ "built": "2026-12-23T12:52:51Z",
  "coverageAreaKm2": 21.48,
  "tiles": 552,
  "buildings": {
@@ -7,11 +7,11 @@
    "buildings": 1545,
    "height_tag:levels": 611,
    "roof_inferred": 1412,
-   "flat": 1242,
+   "flat": 1249,
    "height_tag:height": 232,
    "height_inferred": 702,
    "roof_tag": 133,
-   "pitched": 303
+   "pitched": 296
   },
   "Oxford Road": {
    "buildings": 257,
@@ -27,21 +27,21 @@
    "buildings": 1783,
    "height_tag:height": 88,
    "roof_tag": 37,
-   "flat": 256,
+   "flat": 259,
    "roof_inferred": 1746,
    "height_inferred": 1535,
-   "pitched": 1527,
+   "pitched": 1524,
    "height_tag:levels": 160
   },
   "Manchester": {
    "buildings": 6591,
    "height_tag:height": 486,
    "roof_inferred": 6378,
-   "flat": 982,
+   "flat": 1006,
    "roof_tag": 213,
    "height_tag:levels": 516,
    "height_inferred": 5589,
-   "pitched": 5609
+   "pitched": 5585
   },
   "Castlefield": {
    "buildings": 80,
@@ -57,28 +57,28 @@
    "buildings": 230,
    "height_tag:height": 83,
    "roof_inferred": 227,
-   "flat": 199,
+   "flat": 209,
    "height_inferred": 119,
    "height_tag:levels": 28,
-   "pitched": 31,
+   "pitched": 21,
    "roof_tag": 3
   },
   "Ancoats": {
    "buildings": 587,
    "height_tag:height": 37,
    "roof_inferred": 586,
-   "flat": 144,
+   "flat": 152,
    "height_inferred": 489,
    "height_tag:levels": 61,
-   "pitched": 443,
+   "pitched": 435,
    "roof_tag": 1
   },
   "Collyhurst": {
    "buildings": 1007,
    "height_tag:height": 30,
    "roof_inferred": 962,
-   "flat": 53,
-   "pitched": 954,
+   "flat": 55,
+   "pitched": 952,
    "height_tag:levels": 113,
    "height_inferred": 864,
    "roof_tag": 45
@@ -87,9 +87,9 @@
    "buildings": 46,
    "height_tag:height": 12,
    "roof_inferred": 46,
-   "flat": 24,
+   "flat": 27,
    "height_inferred": 34,
-   "pitched": 22
+   "pitched": 19
   },
   "Northern Quarter": {
    "buildings": 136,
@@ -115,19 +115,19 @@
    "buildings": 973,
    "height_tag:height": 43,
    "roof_inferred": 964,
-   "flat": 187,
+   "flat": 189,
    "height_tag:levels": 419,
    "roof_tag": 9,
-   "pitched": 786,
+   "pitched": 784,
    "height_inferred": 511
   },
   "Hulme": {
    "buildings": 2056,
    "height_tag:height": 66,
    "roof_inferred": 2052,
-   "flat": 232,
+   "flat": 239,
    "height_tag:levels": 617,
-   "pitched": 1824,
+   "pitched": 1817,
    "height_inferred": 1373,
    "roof_tag": 4
   },
@@ -135,30 +135,30 @@
    "buildings": 102,
    "height_tag:levels": 13,
    "roof_inferred": 92,
-   "flat": 66,
+   "flat": 73,
    "height_tag:height": 25,
    "roof_tag": 10,
    "height_inferred": 64,
-   "pitched": 36
+   "pitched": 29
   },
   "Old Trafford": {
    "buildings": 250,
    "height_tag:height": 126,
    "roof_tag": 173,
-   "flat": 153,
+   "flat": 161,
    "height_inferred": 48,
    "roof_inferred": 77,
    "height_tag:levels": 76,
-   "pitched": 97
+   "pitched": 89
   },
   "Ordsall": {
    "buildings": 1707,
    "height_tag:height": 125,
    "roof_tag": 1314,
-   "flat": 292,
+   "flat": 294,
    "height_tag:levels": 1281,
    "roof_inferred": 393,
-   "pitched": 1415,
+   "pitched": 1413,
    "height_inferred": 301
   },
   "Beswick": {
@@ -174,8 +174,8 @@
    "buildings": 113,
    "height_tag:levels": 21,
    "roof_inferred": 113,
-   "flat": 23,
-   "pitched": 90,
+   "flat": 24,
+   "pitched": 89,
    "height_inferred": 86,
    "height_tag:height": 6
   },
@@ -183,11 +183,11 @@
    "buildings": 229,
    "height_tag:height": 25,
    "roof_inferred": 226,
-   "flat": 70,
+   "flat": 73,
    "height_tag:levels": 116,
-   "pitched": 159,
    "roof_tag": 3,
-   "height_inferred": 88
+   "height_inferred": 88,
+   "pitched": 156
   },
   "Spinningfields": {
    "buildings": 1,
@@ -198,7 +198,7 @@
  },
  "roads": {
   "edges": 27753,
-  "drivable": 15270,
+  "drivable": 15266,
   "named": 13201,
   "bridges": 363,
   "tunnels": 173,
@@ -219,7 +219,7 @@
  "crossings": {
   "signal": 1080,
   "zebra": 74,
-  "uncontrolled": 2969
+  "uncontrolled": 2965
  },
  "busRoutes": {
   "relations": 142,
@@ -311,7 +311,7 @@
  "shopSigns": 2257,
  "barriers": 7382,
  "parkingSlots": 39633,
- "tileBytes": 9297472,
+ "tileBytes": 9295427,
  "water": {
   "bodies": 29,
   "channels": 29,

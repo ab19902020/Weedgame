@@ -1,5 +1,5 @@
 {
- "built": "2026-12-23T12:00:24Z",
+ "built": "2026-12-23T12:59:30Z",
  "coverageAreaKm2": 15.28,
  "tiles": 396,
  "buildings": {
@@ -7,18 +7,18 @@
    "buildings": 1787,
    "height_tag:height": 360,
    "roof_inferred": 1727,
-   "flat": 1254,
+   "flat": 1259,
    "roof_tag": 60,
    "height_tag:levels": 103,
    "height_inferred": 1324,
-   "pitched": 533
+   "pitched": 528
   },
   "Edge Hill": {
    "buildings": 711,
    "height_tag:height": 71,
    "roof_inferred": 711,
-   "flat": 71,
-   "pitched": 640,
+   "flat": 73,
+   "pitched": 638,
    "height_inferred": 640
   },
   "Everton": {
@@ -43,18 +43,18 @@
    "buildings": 1385,
    "height_tag:height": 239,
    "roof_inferred": 1385,
-   "flat": 296,
+   "flat": 301,
    "height_inferred": 1131,
-   "pitched": 1089,
+   "pitched": 1084,
    "height_tag:levels": 15
   },
   "Knowledge Quarter": {
    "buildings": 153,
    "height_tag:height": 66,
    "roof_inferred": 152,
-   "flat": 124,
+   "flat": 135,
    "height_inferred": 80,
-   "pitched": 29,
+   "pitched": 18,
    "height_tag:levels": 7,
    "roof_tag": 1
   },
@@ -62,8 +62,8 @@
    "buildings": 2209,
    "height_tag:height": 233,
    "roof_inferred": 2200,
-   "pitched": 1845,
-   "flat": 364,
+   "pitched": 1841,
+   "flat": 368,
    "roof_tag": 9,
    "height_inferred": 1971,
    "height_tag:levels": 5
@@ -72,9 +72,9 @@
    "buildings": 1189,
    "height_inferred": 817,
    "roof_inferred": 1185,
-   "pitched": 866,
+   "pitched": 852,
    "height_tag:height": 145,
-   "flat": 323,
+   "flat": 337,
    "height_tag:levels": 227,
    "roof_tag": 4
   },
@@ -82,19 +82,19 @@
    "buildings": 116,
    "height_tag:height": 35,
    "roof_inferred": 116,
-   "flat": 91,
+   "flat": 96,
    "height_tag:levels": 13,
    "height_inferred": 68,
-   "pitched": 25
+   "pitched": 20
   },
   "Pier Head": {
    "buildings": 9,
    "height_inferred": 6,
    "roof_inferred": 9,
-   "flat": 6,
+   "flat": 7,
    "height_tag:levels": 2,
    "height_tag:height": 1,
-   "pitched": 3
+   "pitched": 2
   },
   "Georgian Quarter": {
    "buildings": 861,
@@ -110,9 +110,9 @@
    "buildings": 175,
    "height_tag:height": 31,
    "roof_inferred": 174,
-   "flat": 76,
+   "flat": 81,
    "height_inferred": 126,
-   "pitched": 99,
+   "pitched": 94,
    "height_tag:levels": 18,
    "roof_tag": 1
   },
@@ -120,20 +120,20 @@
    "buildings": 2255,
    "height_tag:height": 120,
    "roof_inferred": 2255,
-   "flat": 199,
+   "flat": 202,
    "height_inferred": 2107,
-   "pitched": 2056,
+   "pitched": 2053,
    "height_tag:levels": 28
   },
   "Royal Albert Dock": {
    "buildings": 29,
    "height_tag:height": 14,
    "roof_inferred": 28,
-   "flat": 22,
+   "flat": 24,
    "height_tag:levels": 3,
    "height_inferred": 12,
    "roof_tag": 1,
-   "pitched": 7
+   "pitched": 5
   },
   "Anfield": {
    "buildings": 3410,
@@ -157,14 +157,14 @@
    "buildings": 47,
    "height_inferred": 40,
    "roof_inferred": 47,
-   "flat": 33,
+   "flat": 43,
    "height_tag:height": 7,
-   "pitched": 14
+   "pitched": 4
   }
  },
  "roads": {
   "edges": 13820,
-  "drivable": 7862,
+  "drivable": 7838,
   "named": 6976,
   "bridges": 154,
   "tunnels": 168,
@@ -185,7 +185,7 @@
  "crossings": {
   "signal": 512,
   "zebra": 27,
-  "uncontrolled": 1019
+  "uncontrolled": 1018
  },
  "busRoutes": {
   "relations": 147,
@@ -263,12 +263,12 @@
  },
  "trees": {
   "mapped": 2181,
-  "total": 63735
+  "total": 63737
  },
  "shopSigns": 762,
  "barriers": 2128,
- "parkingSlots": 17285,
- "tileBytes": 5828909,
+ "parkingSlots": 17287,
+ "tileBytes": 5826086,
  "water": {
   "bodies": 8,
   "channels": 9,

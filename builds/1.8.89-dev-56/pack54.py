@@ -26,6 +26,8 @@ def patch_manifest(data):
                 if an == 'versionName':
                     s, q, m, enc = strings[d]; new = vname.encode(enc); assert len(new) == m, (s, vname)
                     print('versionName', s, '->', vname); b[q:q + m] = new; done.add(an)
+                    for t, tq, tm, te in strings:      # the name under the icon carries the number too
+                        if t != s and s in t: r = t.replace(s, vname).encode(te); assert len(r) == tm; print('label', t, '->', t.replace(s, vname)); b[tq:tq + tm] = r
         pos += csize
     assert done == {'versionCode', 'versionName'}; return bytes(b)
 src = zipfile.ZipFile(orig); names = [i for i in src.infolist() if not i.is_dir() and not i.filename.startswith('META-INF/')]

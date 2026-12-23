@@ -211,6 +211,9 @@ class Shore:
             base = min(low) if low and cov > .55 else min([own] + low) if own else (min(low) if low else None)
             if base is None: out.append((oid, p, t)); continue
             t = dict(t); t['height'] = f'{base:.1f}'; V = []
+            big = P[max(q, key=lambda j: P[j][0].area)][3]     # its ground floors are of the same stuff as what stands on them
+            for a in ('building:colour', 'building:material'):
+                if big.get(a) and not t.get(a): t[a] = big[a]
             if cov > .5: t['roof:shape'] = 'flat'; t.pop('roof:height', None)
             for j in q:
                 g, mn, top, pt = P[j]

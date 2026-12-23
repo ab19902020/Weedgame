@@ -24,7 +24,11 @@ with the two cities merged in by `tools/world/merge_city.py`. The signed install
 
 ## Tested
 
-- All 948 city tiles build. Things drawn or solid in a city lane: 92 small overlaps left (it began at 3,049), mostly 35 to 60 cm at a lane's edge.
+- All 948 city tiles build. Things drawn or solid in a city lane: under 90 small overlaps left (it began at 3,049), mostly 35 to 60 cm at a lane's edge.
+- Every hand-made landmark checked against every lane (`tests/lmroad.sh`): nothing stands in a named street. One Angel Square leans over
+  the edge of Dantzic Street about 4 m up, and four models brush an unnamed service lane.
+- Against 1.8.88 in the same browser: the game is ready in 6.8 to 7.3 s (was 6.1 to 6.4 s) and holds 194 MB of memory (was 154 MB). Drawing a
+  city centre takes 126 to 188 calls and 1.2 to 1.7 million triangles; Reading centre takes 147 and 1.1 million.
 - Each bridge driven end to end in both directions at 80 mph: no bumps, no wrong heights. The barriers stop a car at 54 mph; people walk on the deck.
 - The three flight routes flown. Buses and 60-odd vehicles moving in each centre.
 - The eight regression suites give the same results as 1.8.88.
@@ -40,4 +44,4 @@ county's world. The raw sources (map extract, ground heights, footprints) are no
 
 `tests/ctiles.cjs` builds every city tile as the game does; `tests/roads2.cjs` with `sumroads.cjs` looks for anything drawn or solid in a
 city road; `tests/bdrive.js` drives a car over a bridge; `tests/bwall.js` checks the barriers, walking and traffic on one;
-`tests/fly.js` takes the flights; `tests/map56.js` draws the in-game map to a picture.
+`tests/hi.sh` and `tests/street.sh` take pictures; `tests/loadt.cjs` and `tests/cost56.sh` measure loading, memory and drawing; `tests/fly.js` takes the flights; `tests/map56.js` draws the in-game map to a picture.

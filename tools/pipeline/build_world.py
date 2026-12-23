@@ -455,6 +455,15 @@ for oid, rings, t in buildings:
 log('buildings in coverage', len(bpolys))
 if CITY:
     bpolys = shore.parts3d(bpolys, [(oid, shp(poly), t) for oid, rings, t in bparts for poly in proj_rings(rings)])
+    # unnamed service lanes that run along (or over) the steps and walls of a building modelled by hand are paths
+    from citylook import HAND
+    _H = HAND[os.environ['CITY']]; _far = {'georges': 17, 'wbrown': 11, 'metcath': 24, 'museum': 10, 'stnicholas': 6}     # (how far its steps reach)
+    _h = [p.buffer(_far.get(q, 3.4)) for oid, p, t in bpolys if (q := _H.get(t.get('name', '')) or _H.get(oid)) and q != 'dockwh']; _ht = shapely.STRtree(_h); _n = 0
+    for e in edges:
+        if e['cls'] != 'service' or e['t'].get('name') or e['bridge'] or e['tunnel']: continue
+        ln = LineString(e['pts'])
+        if sum(ln.intersection(_h[j]).length for j in _ht.query(ln)) > 1.5: e.update(cls='footway', width=2.4, lanesF=0, lanesB=0, pavL=False, pavR=False, drive=False, flags=e['flags'] & ~17 | 32); _n += 1
+    log('service lanes along landmarks made paths', _n)
     shore.things = [(oid, *(round(float(v), 1) for v in ll_to_world(*ll)), t) for oid, ll, t in things]
 btree = shapely.STRtree([p for _, p, _ in bpolys])
 for e in edges:
@@ -781,6 +790,13 @@ def max_rect(mask):
 
 stats_b = defaultdict(lambda: defaultdict(int))
 bldg_records = defaultdict(list)
+if CITY:     # a small unmarked building in a city is a house only in a row or near houses; alone it is a lodge, kiosk or office
+    _small = [(i, p) for i, (_, p, t) in enumerate(bpolys) if 45 <= p.area < 260 and t.get('building', 'yes') in HOUSE | {'yes'}]
+    _hs = [p for _, p, t in bpolys if t.get('building') in HOUSE]
+    _st = shapely.STRtree([p for _, p in _small]); _ht = shapely.STRtree(_hs)
+    def homely(k, p):
+        return len(_ht.query(p, predicate='dwithin', distance=45)) >= 2 or len(_st.query(p, predicate='dwithin', distance=.6)) >= 3
+    _all = shapely.STRtree([p for _, p, _ in bpolys]); lodges = 0
 landmark_names = {'Reading Town Hall', 'Cemetery Arch'}
 for k, (oid, p, t) in enumerate(bpolys):
     btype = t.get('building', 'yes')
@@ -808,10 +824,12 @@ for k, (oid, p, t) in enumerate(bpolys):
             kind = 'industrial'
         elif lu in ('retail', 'commercial') or core:
             kind = 'commercial'
-        elif area < 260:
+            if CITY and area < 140 and not levels and len(_all.query(p, predicate='dwithin', distance=.6)) < 2: levels = 1; lodges += 1
+        elif area < 260 and not (CITY and not homely(k, p)):
             kind = 'house'
         else:
             kind = 'commercial'
+            if CITY and area < 260 and not levels: levels = 1 if area < 140 else 2; lodges += 1
     if kind in ('garage', 'garages', 'carport'):
         lv, flh = 1, 2.5
     elif kind in ('shed', 'hut', 'greenhouse', 'kiosk', 'roof', 'toilets'):
@@ -927,7 +945,7 @@ for k, (oid, p, t) in enumerate(bpolys):
     if CITY:
         shore.finish(rec, t, h32)
     bldg_records[(tx, tz)].append(rec)
-log('building records', sum(len(v) for v in bldg_records.values()))
+log('building records', sum(len(v) for v in bldg_records.values()), 'lone small ones', lodges if CITY else '-')
 
 # --------------------------------------------------------------------------- landcover polygons
 log('landcover')
