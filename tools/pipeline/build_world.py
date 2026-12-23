@@ -466,7 +466,7 @@ for e in edges:
 # --------------------------------------------------------------------------- heights (terrain + bridges)
 log('road heights')
 if CITY:
-    bridge_fixes = 0; shore.terrain = terrain; log('city heights settled', shore.settle(edges, node_xyz, railways, waterlines, proj, DRIVE)); log('overlapping roads agreed', shore.agree(edges, DRIVE))
+    bridge_fixes = 0; shore.terrain = terrain; log('city heights settled', shore.settle(edges, node_xyz, railways, waterlines, proj, DRIVE)); log('junctions beside decks', shore.nudge(edges, node_xyz, DRIVE)); log('overlapping roads agreed', shore.agree(edges, DRIVE))
 else:
     for e in edges:
         p = e['pts']

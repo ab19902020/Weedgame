@@ -1,0 +1,4 @@
+const P=GC,B=P.island.bridges56.find(b=>b.id===BID),me=P.brothers.me,a=B.p[B.p.length>>1];if(me.vehicle){const v=P.brothers.vehicleOf(me);me.vehicle=null;v&&P.traffic.remove(v)}
+P.traffic.list.slice().forEach(q=>!q.parked&&P.traffic.remove(q));me.x=a[0];me.z=a[2];me.y=a[1];P._needGround=false;const step=__ev('Myt');let t=0;const T=performance.now();while(t<TS&&performance.now()-T<25000){step(1/30,P.time);t+=1/30}
+const net=P.net,near=net.edgesNear?net.edgesNear(me.x,me.z,200):null;
+return JSON.stringify({t:Math.round(t),me:[me.x,me.y,me.z].map(Math.round),n:P.traffic.list.length,mov:P.traffic.list.filter(q=>!q.parked).map(q=>[Math.round(Math.hypot(q.x-me.x,q.z-me.z)),q.h>>1,Math.round(q.x),Math.round(q.y),Math.round(q.z),+(q.sp||q.v||0).toFixed(1)]).sort((a,b)=>a[0]-b[0]).slice(0,8),edge:B.edge??B.e,keys:Object.keys(B)});

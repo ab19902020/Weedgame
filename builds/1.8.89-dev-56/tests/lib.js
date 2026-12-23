@@ -9,3 +9,6 @@ Q.cam=(p,t,fov)=>{Q._c=p?{p,t,fov}:null;if(!Q._h){Q._h=1;const R=GC.renderer;con
 Q.ap=c=>{if(!Q._c||!c.isPerspectiveCamera||c!==GC.camera)return;c.position.set(...Q._c.p);c.lookAt(...Q._c.t);if(Q._c.fov&&c.fov!==Q._c.fov){c.fov=Q._c.fov;c.updateProjectionMatrix()}c.updateMatrixWorld(true)};
 Q.hud=v=>{document.getElementById('hud').style.visibility=v?'':'hidden'};
 Q.info=()=>{const m=GC.brothers.me;return{x:+m.x.toFixed(1),y:+m.y.toFixed(1),z:+m.z.toFixed(1),h:m.heading,road:GC.roadName?.(m.x,m.z),f:GC.frame,i:GC.perf.info()}};
+
+// drawing off (drives and other tests that need no picture): Q.off(true)
+Q.off=v=>{Q._off=v;if(Q._o)return;Q._o=1;const R=GC.renderer,o=R.render.bind(R);R.render=(...a)=>Q._off?undefined:o(...a);if(GC.post?.render){const p=GC.post.render.bind(GC.post);GC.post.render=(...a)=>Q._off?undefined:p(...a)}};

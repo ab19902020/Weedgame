@@ -307,10 +307,17 @@ class Shore:
         pr = lambda sel: tuple(np.concatenate(v) for v in zip(*[(q[:-1], q[1:], np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])).clip(.5)) for e, q, d in zip(edges, ids, drv) if sel(e, d)]))
         a, b, d = pr(lambda e, d: d and not e['bridge'] and not e['tunnel']); w = 1 / d.clip(2)
         W = np.bincount(a, w, off) + np.bincount(b, w, off); on = W > 0
-        for _ in range(8):
-            A = np.bincount(a, w * B[b], off) + np.bincount(b, w * B[a], off); B[on] += .5 * (A[on] / W[on] - B[on]); B = np.clip(B, G - .8, G + .8)
+        def smooth(V, n_, base, by):
+            for _ in range(n_):
+                A = np.bincount(a, w * V[b], off) + np.bincount(b, w * V[a], off); V = V.copy(); V[on] += .5 * (A[on] / W[on] - V[on]); V = np.clip(V, base - by, base + by)
+            return V
+        B = smooth(B, 24, G, .8)
         # no street is steeper than about 1 in 7: a hole (a canal's cut, a dock wall) is filled, a spike in the survey is halved
-        g_ = np.concatenate([np.full(len(q) - 1, .125 if e['cls'] not in ('service', 'residential', 'living_street', 'unclassified', 'track') else .155) for e, q, d_ in zip(edges, ids, drv) if d_ and not e['bridge'] and not e['tunnel']]) * d
+        deg = np.zeros(nn, int)
+        for e, d_ in zip(edges, drv):
+            if d_: deg[e['a']] += 1; deg[e['b']] += 1
+        link = lambda e: deg[e['a']] > 2 and deg[e['b']] > 2 and LineString(e['pts']).length < 20     # (short links between two junctions: all but level)
+        g_ = np.concatenate([np.full(len(q) - 1, .04 if link(e) else .125 if e['cls'] not in ('service', 'residential', 'living_street', 'unclassified', 'track') else .155) for e, q, d_ in zip(edges, ids, drv) if d_ and not e['bridge'] and not e['tunnel']]) * d
         nb = {}
         for p, q, v in zip(a.tolist(), b.tolist(), g_.tolist()): nb.setdefault(p, []).append((q, v)); nb.setdefault(q, []).append((p, v))
         def cone(V):
@@ -324,17 +331,29 @@ class Shore:
         U, Lo = cone(B), -cone(-B); cuts = [LineString(e['pts']).buffer(26) for e in edges if e['bridge']] + [LineString(proj(ll)).buffer(16) for _, ll, t in waterlines if len(ll) > 1] + [p.exterior.buffer(12) for p in s.dockrings]
         ch = np.flatnonzero(on & (U - Lo > .05)); inn = np.zeros(off, bool)
         if len(ch): inn[ch[np.unique(shapely.STRtree(cuts).query(shapely.points(X[ch], Z[ch]), predicate='within')[0])]] = True
-        fill = np.where(inn, U, (U + Lo) / 2); fill = (cone(fill) - cone(-fill)) / 2; lim = int((np.abs(fill - B)[on] > .3).sum()); B[on] = fill[on]
+        fill = np.where(inn, U, (U + Lo) / 2); fill = (cone(fill) - cone(-fill)) / 2; lim = int((np.abs(fill - B)[on] > .3).sum()); B[on] = smooth(fill, 14, fill, .5)[on]
         # decks: straight between the points where they leave the ground, however many pieces they are in
-        a, b, d = pr(lambda e, d: e['bridge']); ground = np.zeros(off, bool)
+        a, b, d = pr(lambda e, d: e['bridge']); ground = np.zeros(off, bool); mid = {}
         for e, q in zip(edges, ids):
             if not e['bridge']: ground[q] = True
-        deck = np.zeros(off, bool); deck[a] = deck[b] = True; free = np.flatnonzero(deck & ~ground); num = np.full(off, -1); num[free] = np.arange(len(free)); w = 1 / d; n = len(free)
-        if n:
+            elif e['cls'] in DRIVE: mid.setdefault(e['a'], []).append(q[1]); mid.setdefault(e['b'], []).append(q[-2])
+        # a side street that joins halfway along a bridge comes up to the deck; the deck does not come down to it
+        def through(k, l):
+            v = [np.array([X[q] - X[k], Z[q] - Z[k]]) for q in l]; v = [u / (np.hypot(*u) or 1) for u in v]
+            return any(v[p] @ v[q] < -.8 for p in range(len(v)) for q in range(p))
+        mid = [k for k, l in mid.items() if ground[k] and len(l) > 1 and through(k, l)]; ground[mid] = False
+        deck = np.zeros(off, bool); deck[a] = deck[b] = True; w = 1 / d; base = B.copy()
+        for again in range(3):
+            free = np.flatnonzero(deck & ~ground); num = np.full(off, -1); num[free] = np.arange(len(free)); n = len(free)
+            if not n: break
             rows, cols, vals, rhs, dia = [], [], [], 1e-7 * G[free], np.full(n, 1e-7)
             for p, q in ((a, b), (b, a)):
                 k = num[p] >= 0; np.add.at(dia, num[p[k]], w[k]); f = k & (num[q] >= 0); rows.append(num[p[f]]); cols.append(num[q[f]]); vals.append(-w[f]); g = k & (num[q] < 0); np.add.at(rhs, num[p[g]], w[g] * B[q[g]])
             M = scipy.sparse.csr_matrix((np.concatenate(vals + [dia]), (np.concatenate(rows + [np.arange(n)]), np.concatenate(cols + [np.arange(n)]))), (n, n)); B[free] = scipy.sparse.linalg.spsolve(M.tocsc(), rhs)
+            low = [k for k in mid if not ground[k] and B[k] < base[k]]
+            if low: ground[low] = True; B[low] = base[low]
+            up = cone(B); B[on] = up[on]
+            if not low and again: break
         # what passes under what
         L = [(LineString(e['pts']), i, 5.3 if drv[i] else 2.9) for i, e in enumerate(edges) if len(e['pts']) > 1]
         L += [(LineString(proj(ll)), -1, 6.1 if t.get('railway') == 'rail' else 5.1) for _, ll, t in railways if t.get('bridge') in (None, 'no') and t.get('tunnel') in (None, 'no') and len(ll) > 1] + [(LineString(proj(ll)), -1, 1.4) for _, ll, t in waterlines if len(ll) > 1]
@@ -449,6 +468,45 @@ class Shore:
                 if k in held or S[c] - S[a] > 40 or np.hypot(*(P2[a] + (P2[c] - P2[a]) * r - P2[k])) > .05 or abs(Y2[a] + (Y2[c] - Y2[a]) * r - Y2[k]) > .015: keep.append(k)
             keep.append(n - 1); e['pts'], e['y'] = P2[keep], Y2[keep]; new = {k: q for q, k in enumerate(keep)}; e['marks'] = [(q, new[at[k]]) for q, k in e['marks']]
         return done
+    # a junction that sits partly under a greater road's deck moves clear of it, and one lying on a greater road's lanes takes its height;
+    # the streets that meet there ease back to where they were
+    def nudge(s, edges, node_xyz, DRIVE):
+        L, I, tree = s.near_roads(edges, DRIVE); rank = lambda i: (edges[i]['width'], edges[i]['cls'] in ('motorway', 'trunk', 'primary'), -i); at = {}
+        for i, e in enumerate(edges):
+            if len(e['pts']) < 2 or e['tunnel']: continue
+            at.setdefault(e['a'], []).append((i, 0)); at.setdefault(e['b'], []).append((i, -1))
+        todo, done = [], dict(moved=0, levelled=0)
+        for nd, inc in at.items():
+            mine = [i for i, _ in inc if edges[i]['cls'] in DRIVE]
+            if not mine: continue
+            top = max(rank(i) for i in mine); pt = Point(*node_xyz[nd, [0, 2]]); y = node_xyz[nd, 1]; w = max(edges[i]['width'] for i in mine) / 2; mov = np.zeros(2); dh = (0, 0)
+            for j in tree.query(pt.buffer(16)):
+                f = edges[I[j]]
+                if rank(I[j]) <= top or nd in (f['a'], f['b']): continue
+                q = L[j]; d = q.distance(pt); h, H = f['width'] / 2, f['width'] / 2 + w
+                if d >= H + .5 or d < .05: continue
+                a = q.project(pt)
+                if a < 1 or a > q.length - 1: continue
+                dy = s.height_on(f, q, pt) - y
+                if abs(dy) > 1.3:
+                    if abs(dy) > 7 or any(edges[i]['bridge'] for i, _ in inc): continue
+                    a0, a1 = q.interpolate(max(0, a - 2)), q.interpolate(a + 2); u = np.array([a1.x - a0.x, a1.y - a0.y]); u /= np.hypot(*u) or 1; ok = []
+                    for i in mine:
+                        g = LineString(edges[i]['pts']); e0 = edges[i]['a'] == nd; far = g.interpolate(min(12, g.length) if e0 else max(0, g.length - 12)); v = np.array([far.x - pt.x, far.y - pt.y]); ok.append(abs(v @ u) / (np.hypot(*v) or 1) > .8)
+                    if not all(ok): continue
+                    c = q.interpolate(a); m = (np.array([pt.x, pt.y]) - [c.x, c.y]) / d * min(5, H + .6 - d)
+                    if np.hypot(*m) > np.hypot(*mov): mov = m
+                elif d < H:
+                    k = 1 if d <= h else (H - d) / (H - h)
+                    if k > dh[0]: dh = (k, dy)
+            if np.hypot(*mov) > .15 or abs(dh[0] * dh[1]) > .08: todo.append((nd, mov, dh[0] * dh[1]))
+        for nd, m, dy in todo:
+            done['moved'] += bool(np.hypot(*m) > .15); done['levelled'] += bool(abs(dy) > .08); node_xyz[nd, [0, 2]] += m; node_xyz[nd, 1] += dy
+            for i, end in at[nd]:
+                e = edges[i]; P, Y, new = s.fine(e['pts'], e['y'], 6); S = np.r_[0, np.cumsum(np.hypot(np.diff(P[:, 0]), np.diff(P[:, 1])))]; S = S if end == 0 else S[-1] - S; T = S.max()
+                k = (1 - S / max(1, min(T, max(12, np.hypot(*m) / .14, abs(dy) / .05)))).clip(0); k = k * k * (3 - 2 * k)
+                e['pts'], e['y'] = P + m[None, :] * k[:, None], Y + dy * k; e['marks'] = [(q, new[v]) for q, v in e['marks']]
+        return done
     # every track with its height. Kinds: 0 on ballast, 1 set flush in the street (trams, level crossings), 2 on a bridge
     def tracks(s, rails, edges, DRIVE):
         L, I, tree = s.near_roads(edges, DRIVE); cores = [Point(*w_(e, n)).buffer(r) for e, n, r, _ in C['cores']] + [Point(*w_(e, n)).buffer(r) for e, n, r in C.get('paved', [])]; paved = shapely.prepared.prep(unary_union(cores)); out = []; need = {}; count = dict(flush=0, dropped=0, bridged=0)
@@ -464,7 +522,7 @@ class Shore:
             if t.get('bridge') not in (None, 'no'): K[:] = 2; Y = np.linspace(ht[key(l.coords[0])], ht[key(l.coords[-1])], len(P))
             road = np.full(len(P), np.nan); lay = int(float(t.get('layer') or (1 if K[0] == 2 else 0)))
             for k, (x, z) in enumerate(P):
-                pt = Point(x, z)
+                pt = Point(x, z); near = 9
                 for j in tree.query(pt.buffer(9)):
                     e = edges[I[j]]
                     if L[j].distance(pt) >= e['width'] / 2 + .6: continue
@@ -472,7 +530,8 @@ class Shore:
                         if e['layer'] == lay and tram: K[k] = 1; road[k] = np.nanmax([road[k], s.height_on(e, L[j], pt)])     # rails in the deck of a road bridge
                         continue
                     if K[k] == 1: continue
-                    road[k] = np.nanmax([road[k], s.height_on(e, L[j], pt)])
+                    v = L[j].distance(pt) / e['width']     # (the street it runs in, not the one alongside)
+                    if v < near: near = v; road[k] = s.height_on(e, L[j], pt)
             on = ~np.isnan(road)
             if K[0] != 2:
                 runs = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
@@ -482,7 +541,7 @@ class Shore:
                     elif not tram and h < -2.2: K[a:b] = -1; count['dropped'] += 1
                     else: K[a:b] = 1; count['flush'] += 1
                 if tram: K[(K == 0) & np.array([paved.contains(Point(*q)) for q in P])] = 1
-            Y = np.where(K == 1, np.where(on, np.maximum(np.nan_to_num(road), Y - .32), Y - .32), Y); out.append([P, Y, K])
+            Y = np.where(K == 1, np.where(on, np.nan_to_num(road), Y - .32), Y); out.append([P, Y, K])
             for k in np.flatnonzero((K == 2) & on): need[len(out) - 1, k] = road[k] + 5.9
         # a bridge clears the road below it, and the line climbs to it at 1 in 33
         at = {}

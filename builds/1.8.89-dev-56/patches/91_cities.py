@@ -38,3 +38,9 @@ rep(A,'Pht(d,a),crossings66(d)','Pht(d,a,s.cities),crossings66(d)')
 rep(A,'for(let X=0;X<i;X++){if(!(h[X]&8)||!(h[X]&16))continue;let nt=l[X],tt=c[X],it=Math.min(18,Math.max(4,d[X]*.5));',
  'const N56=new Uint8Array(n);if(o14.lift&&cs56?.length){const p0=l[cs56[0].net[0]];for(const q of cs56)for(let X=q.net[0];X<q.net[1];X++){N56[a[X]]=N56[r[X]]=1;if(h[X]&8)continue;for(let k=0;k<c[X];k++){const p=l[X]+k;W[p]=e[p*3+1];M[p]=e[p*3+1]-o14.lift[p-p0]/100}}}for(let X=0;X<i;X++){if(!(h[X]&8)||!(h[X]&16))continue;let nt=l[X],tt=c[X],it=Math.min(18,Math.max(4,d[X]*.5));')
 rep(A,'for(let X=0;X<n;X++){let nt=Math.max(S[X],O[X],j[X]?-1/0:Y[X]);','for(let X=0;X<n;X++){if(N56[X])continue;let nt=Math.max(S[X],O[X],j[X]?-1/0:Y[X]);')
+
+# traffic all along a long road (the bridges are 2 to 6 km in one piece): it counts in every cell it crosses, not only where it starts
+rep(A,'let s=new Map,i=[],n=new Uint8Array(o14.len.length);for(let[c,h]of o14.grid){let d=null;for(let u=0;u<h.length;u+=2){let f=h[u];if(n[f]||(n[f]=1,!(o14.flags[f]&e)))continue;',
+ 'let s=new Map,i=[],n=new Uint8Array(o14.len.length),long56=new Map;for(let[,h]of o14.grid){let was=new Set;for(let u=0;u<h.length;u+=2)o14.len[h[u]]>600&&!was.has(h[u])&&(was.add(h[u]),long56.set(h[u],(long56.get(h[u])||0)+1))}for(let[c,h]of o14.grid){let d=null,was=new Set;for(let u=0;u<h.length;u+=2){let f=h[u],lg=long56.get(f);if(lg?was.has(f)||(was.add(f),!(o14.flags[f]&e)):n[f]||(n[f]=1,!(o14.flags[f]&e)))continue;')
+rep(A,'d.push(f),d.w.push(p*o14.len[f]*Math.min(m,4)*.5)','d.push(f),d.w.push(p*o14.len[f]/(lg||1)*Math.min(m,4)*.5)')
+rep(A,'let x=this.rand()*s.len[A];if(s.at(g,x,this.tmp),','let x=this.rand()*s.len[A];for(let k=0;s.len[A]>600&&k<16&&(s.at(g,x,this.tmp),Math.hypot(this.tmp[0]-t.x,this.tmp[2]-t.z)>vm);k++)x=this.rand()*s.len[A];if(s.at(g,x,this.tmp),')
