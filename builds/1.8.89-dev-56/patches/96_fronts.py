@@ -19,10 +19,13 @@ rep(A,'Xe=Q(Xe,H(.53,.492,.41),m(23))','Xe=Q(Xe,Q(H(.53,.492,.41),H(.66,.63,.55)
 
 W='worker.js'
 rep(W,'let J0=Hn({cls:Rt,','const isl58=n?isle57(t.ix,t.iz):isle57(t.ix,t.iz);let J0=Hn({cls:Rt,')
-rep(W,'tagged:e.bStyle?.[et]||0}),','tagged:era58(e.bStyle?.[et]||0,isl58,Rt,Ut,Mt)}),')
+rep(W,'tagged:e.bStyle?.[et]||0}),','tagged:era58(e.bStyle?.[et]||0,isl58,Rt,Ut,Mt,t.ix,t.iz)}),')
 before(W,'function _r(t,e,n,o,s,a,r){',r'''
-function era58(tag,isl,cls,seed,h){
- if(!isl)return tag;const w=tag&31,rf=tag&224;if(h>(cls<6||cls===9?31:42)&&w<7&&(w||cls<6)){const q=(seed*41+5)%100;return(q<46?8:q<76?7:q<88?11:3)|(rf?32:0)}if(cls===8||cls===13||h>34||!w||w>8)return tag;const k=(seed*37+11)%100,old=cls===6||cls===7||cls===3?k<78:k<94;if(!old)return tag;
+function era58(tag,isl,cls,seed,h,ix,iz){
+ if(!isl)return tag;const w=tag&31,rf=tag&224;
+ // Canary Wharf and the tall middle of the City are glass, metal and pale stone
+ if(w<7&&isl==='london'&&(h>11&&ix>7&&ix<15&&iz>-39&&iz<-32||h>23&&ix>-9&&ix<-3&&iz>-43&&iz<-38)){const q=(seed*41+5)%100;return q<64?8:q<74?7:q<92?11:3}
+if(h>(cls<6||cls===9?31:42)&&w<7&&(w||cls<6)){const q=(seed*41+5)%100;return(q<46?8:q<76?7:q<88?11:3)|(rf?32:0)}if(cls===8||cls===13||h>34||!w||w>8)return tag;const k=(seed*37+11)%100,old=cls===6||cls===7||cls===3?k<78:k<94;if(!old)return tag;
  const c={london:{3:10,5:12,6:11,1:13,2:14},bristol:{3:k%5?9:10,6:16,1:13,2:14,5:16,4:9},liverpool:{3:10,5:12,6:11,1:13,2:14},manchester:{1:13,2:14,5:13,6:16,3:10}}[isl]?.[w];return c?c|rf:tag}
 function inset58(r,d){const n=r.length;let A=0;for(let i=0;i<n;i++){const p=r[i],q=r[(i+1)%n];A+=p[0]*q[1]-q[0]*p[1]}const s=A>0?1:-1,o=[];for(let i=0;i<n;i++){const a=r[(i+n-1)%n],b=r[i],c=r[(i+1)%n];let ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];const lu=Math.hypot(ux,uz),lv=Math.hypot(vx,vz);if(lu<.05||lv<.05)return null;ux/=lu;uz/=lu;vx/=lv;vz/=lv;const n1x=-uz*s,n1z=ux*s,n2x=-vz*s,n2z=vx*s,q=1+n1x*n2x+n1z*n2z;if(q<.25)return null;o.push([b[0]+(n1x+n2x)*d/q,b[1]+(n1z+n2z)*d/q])}
  let B=0;for(let i=0;i<n;i++){const p=o[i],q=o[(i+1)%n],a=r[i],b=r[(i+1)%n];B+=p[0]*q[1]-q[0]*p[1];if((q[0]-p[0])*(b[0]-a[0])+(q[1]-p[1])*(b[1]-a[1])<.12)return null}return B*s>Math.abs(A)*.3?o:null}
@@ -51,3 +54,5 @@ rep(W,'bay?(b-a)*.475:Math.min(commercial?2.1:.84,(b-a)*(show?.46:.32))','bay?(b
 rep(W,'hi=Math.min(end-.18,j*floor+(entry?2.14:show?2.2:Math.min(2.37,floor-.26)))','hi=Math.min(end-.18,j*floor+(entry?2.14:show?2.2:Math.min(2.37,floor-.26)))\n   if(era58_&&!show&&!entry){const top=j===floors-1&&j>1;lo=j*floor+(j===1?.42:j===0?.8:.62);hi=Math.min(end-.34,lo+(j===1?2.25:top?1.35:1.85))}')
 rep(W,'if(!entry&&hw>.44){','if(!entry&&era58_&&!show&&hw>.3){const mh=(lo+hi)/2;rect(l+trim,r-trim,mh-.028,mh+.028,21,depth+.04);if(seed%3)rect(mid-.016,mid+.016,lo+trim,hi-trim,21,depth+.034);else for(const u of[-1,1])rect(mid+u*hw*.33-.014,mid+u*hw*.33+.014,lo+trim,hi-trim,21,depth+.034)\n     if(j<3&&b-a>hw*2+.4){rect(l-.13,l,lo,hi,wh58,.032);rect(r,r+.13,lo,hi,wh58,.032);rect(l-.2,r+.2,hi,hi+.19,wh58,.055);if(j===1)face(point(l-.24,hi+.19,.16),point(r+.24,hi+.19,.16),point(r+.24,hi+.26,.16),point(l-.24,hi+.26,.16),wh58,null)}}else if(!entry&&hw>.44){')
 rep(W,'  first=end\n }\n}','  if(era58_&&!lod&&len>1.6){if(j===0&&floors>1)rect(0,len,end-.17,end+.05,wh58,.045);if(j===floors-1&&height>5.5&&end-first>=0){const y=height;rect(0,len,y-.42,y-.12,wh58,.06);const e=[point(0,y-.12,.26),point(len,y-.12,.26)];face(e[0],e[1],point(len,y+.03,.26),point(0,y+.03,.26),wh58,null);emit(point(0,y+.03,.26),point(len,y+.03,.26),point(len,y+.03,0),point(0,y+.03,0),[0,1,0],null,[floor,seed,cls,style*32+wh58])}}\n  first=end\n }\n}')
+# painted woodwork, dressed stone and doors carry no brick bumps
+rep(A,'t.normalNode=Nb(gi,cit,Q(z(1),z(.7),lt).mul(z(1).sub(P4t))','t.normalNode=Nb(gi,cit,Q(z(1),z(.7),lt).mul(z(1).sub(m(30).add(m(23).mul(.8)).add(m(7)).add(m(8)).add(m(21)).add(m(22).mul(.9)).min(1))).mul(z(1).sub(P4t))')

@@ -1,0 +1,8 @@
+// what a ray through the veil meets, nearest first
+const c=GC.camera,o=[];const THREE_R=GC.raycaster?.constructor;const M=[];
+const p=new c.position.constructor(-0.50,-0.40,.5).unproject(c).sub(c.position).normalize();
+GC.scene.traverse(m=>{if(!m.isMesh||!m.visible||!m.geometry?.attributes?.position||m.isInstancedMesh)return;let q=m;while(q){if(!q.visible)return;q=q.parent}
+ const P=m.geometry.attributes.position,I=m.geometry.index,w=m.matrixWorld.elements;const n=I?I.count:P.count;if(n>900000)return;let best=1e9,bn=null;const A=[0,0,0],B=[0,0,0],C=[0,0,0];const g=(i,v)=>{const k=I?I.getX(i):i,x=P.getX(k),y=P.getY(k),z=P.getZ(k);v[0]=w[0]*x+w[4]*y+w[8]*z+w[12];v[1]=w[1]*x+w[5]*y+w[9]*z+w[13];v[2]=w[2]*x+w[6]*y+w[10]*z+w[14]};
+ for(let i=0;i+2<n;i+=3){g(i,A);g(i+1,B);g(i+2,C);const e1=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],e2=[C[0]-A[0],C[1]-A[1],C[2]-A[2]],h=[p.y*e2[2]-p.z*e2[1],p.z*e2[0]-p.x*e2[2],p.x*e2[1]-p.y*e2[0]],a=e1[0]*h[0]+e1[1]*h[1]+e1[2]*h[2];if(Math.abs(a)<1e-9)continue;const f=1/a,s=[c.position.x-A[0],c.position.y-A[1],c.position.z-A[2]],u=f*(s[0]*h[0]+s[1]*h[1]+s[2]*h[2]);if(u<0||u>1)continue;const q=[s[1]*e1[2]-s[2]*e1[1],s[2]*e1[0]-s[0]*e1[2],s[0]*e1[1]-s[1]*e1[0]],v=f*(p.x*q[0]+p.y*q[1]+p.z*q[2]);if(v<0||u+v>1)continue;const t=f*(e2[0]*q[0]+e2[1]*q[1]+e2[2]*q[2]);if(t>1&&t<best)best=t}
+ if(best<9000)o.push([best|0,'y '+(c.position.y+p.y*best).toFixed(1),m.name||'',m.parent?.name||m.parent?.userData?.key||'',m.material?.type,m.material?.transparent?'transp':'',m.material?.opacity,m.renderOrder,n].join(' '))});
+o.sort((a,b)=>parseInt(a)-parseInt(b));return [[p.x.toFixed(2),p.y.toFixed(2),p.z.toFixed(2)],o.slice(0,16)]

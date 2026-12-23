@@ -1,6 +1,6 @@
 # Fair-weather clouds low, wide and ragged at the edges; the Thames, the Avon and the Mersey in their own colours
 A='app.js'
-rep(A,'clear:{cover:.12,rain:0,fog:28e-5,wind:3,dark:0,base:1450,thick:850,type:1,cirrus:.32,','clear:{cover:.17,rain:0,fog:28e-5,wind:3,dark:0,base:1350,thick:620,type:.94,cirrus:.5,')
+rep(A,'clear:{cover:.12,rain:0,fog:28e-5,wind:3,dark:0,base:1450,thick:850,type:1,cirrus:.32,','clear:{cover:.17,rain:0,fog:28e-5,wind:3,dark:0,base:1350,thick:620,type:.94,cirrus:.3,')
 rep(A,'broken:{cover:.36,rain:0,fog:42e-5,wind:5,dark:0,base:1200,thick:1500,type:.92,cirrus:.2,','broken:{cover:.4,rain:0,fog:42e-5,wind:5,dark:0,base:1150,thick:980,type:.86,cirrus:.34,')
 rep(A,'clearing:{cover:.28,rain:0,fog:5e-4,wind:7,dark:0,base:1100,thick:2100,type:1,cirrus:.25,','clearing:{cover:.31,rain:0,fog:5e-4,wind:7,dark:0,base:1100,thick:1250,type:.95,cirrus:.4,')
 rep(A,'c=Q(z(.16),z(.1),Z.cover),h=yt(K(Z.covThr.sub(c.mul(.5)),Z.covThr.add(c),l)','c=Q(z(.3),z(.12),Z.cover),h=yt(K(Z.covThr.sub(c.mul(.62)),Z.covThr.add(c),l)')

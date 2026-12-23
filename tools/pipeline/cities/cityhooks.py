@@ -548,7 +548,7 @@ class Shore:
                 e = edges[i]
                 if e.get('_kerb'): continue
                 P = np.asarray(e['pts'], float); S = np.r_[0, np.cumsum(np.hypot(np.diff(P[:, 0]), np.diff(P[:, 1])))]; S = S if end == 0 else S[-1] - S; Y = np.asarray(e['y'], float).copy(); dy = y - Y[end]; r = min(max(S), abs(dy) * 8 + 1)
-                e['y'] = Y + dy * np.clip(1 - S / (r or 1), 0, 1)
+                W = Y + dy * np.clip(1 - S / (r or 1), 0, 1); e['y'] = np.minimum(W, np.maximum(Y, y)) if dy > 0 else np.maximum(W, np.minimum(Y, y))     # (never humped above both)
         for e in edges: e.pop('_kerb', None)
         return done
     # a junction that sits partly under a greater road's deck moves clear of it, and one lying on a greater road's lanes takes its height;
