@@ -6,8 +6,8 @@ W='worker.js'
 before(W,'function pr(t){L.cut=null;','''function kdist58(D,S,G,st,X,Z,far,hw,sc,U){if(!G)return;const seen=new Set;for(let i=Math.floor((X-5)/32);i<=Math.floor((X+261)/32);i++)for(let j=Math.floor((Z-5)/32);j<=Math.floor((Z+261)/32);j++)for(const q of G.get(i*65536+j)||[]){if(seen.has(q))continue;seen.add(q);
  const o=q*st,x=S[o]-X,z=S[o+2]-Z,dx=S[o+3]-X-x,dz=S[o+5]-Z-z,h=hw(o),l=dx*dx+dz*dz||1e-6,R=h+far,w=sc(o);
  const c0=Math.max(0,Math.floor((Math.min(x,x+dx)-R)/2)),c1=Math.min(127,Math.ceil((Math.max(x,x+dx)+R)/2)),r0=Math.max(0,Math.floor((Math.min(z,z+dz)-R)/2)),r1=Math.min(127,Math.ceil((Math.max(z,z+dz)+R)/2));
- for(let r=r0;r<=r1;r++)for(let k=c0;k<=c1;k++){const px=k*2+1-x,pz=r*2+1-z,t=Math.max(0,Math.min(1,(px*dx+pz*dz)/l)),n=r*128+k;const ex=px-dx*t,ez=pz-dz*t,q5=Math.hypot(ex,ez)||1e-6;let d=q5-h;if(U&&d<1.5){const vx=ex/q5,vz=ez/q5;if(D[n]<1.5&&vx*U[n*3]+vz*U[n*3+1]<-.4)U[n*3+2]=Math.min(U[n*3+2],Math.max(0,d)+Math.max(0,D[n]));if(d<D[n]){U[n*3]=vx;U[n*3+1]=vz}}if(d>0)d*=w;if(d<D[n])D[n]=d}}
- if(U)for(let n=0;n<16384;n++)if(U[n*3+2]<1.5&&D[n]>-.35)D[n]=-.35}
+ for(let r=r0;r<=r1;r++)for(let k=c0;k<=c1;k++){const px=k*2+1-x,pz=r*2+1-z,t=Math.max(0,Math.min(1,(px*dx+pz*dz)/l)),n=r*128+k;const ex=px-dx*t,ez=pz-dz*t,q5=Math.hypot(ex,ez)||1e-6;let d=q5-h;if(U&&d<2.4){const vx=ex/q5,vz=ez/q5;if(D[n]<2.4&&vx*U[n*3]+vz*U[n*3+1]<-.4)U[n*3+2]=Math.min(U[n*3+2],d+D[n]);if(d<D[n]){U[n*3]=vx;U[n*3+1]=vz}}if(d>0)d*=w;if(d<D[n])D[n]=d}}
+ if(U)for(let n=0;n<16384;n++)if(U[n*3+2]<2.1&&D[n]>-.35)D[n]-=(D[n]+.35)*Math.min(1,(2.1-U[n*3+2])/.7)}
 function kerb58(X,Z){const D=new Float32Array(16384).fill(9),P=new Float32Array(16384).fill(9),c=L&&L.cut,w=L&&L.walkLines,O=new Uint8Array(16384).fill(255);
  if(c&&c.grid)kdist58(D,c.seg,c.grid,Io,X,Z,4.5,o=>c.seg[o+6],o=>/primary|secondary|trunk/.test(L.classes[L.cls[c.seg[o+7]]])?.79:1,new Float32Array(49152).fill(9));
  if(w&&w.grid)kdist58(P,w.seg,w.grid,8,X,Z,3.6,o=>w.seg[o+6]>=2.5?3:w.seg[o+6],()=>1);
