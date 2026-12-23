@@ -13,7 +13,7 @@ It installs over 1.8.88 dev-55 (version code 10897, same signature) and keeps th
   names and fronts that differ. The Oracle has a proper entrance. Clifton Suspension Bridge has no legs in the gorge.
 - **People.** 58 textured bodies and 109 moves cut from motion recordings. They argue, chat, use phones, jog, sweep, drink at night, put up
   umbrellas, picnic and kick a ball about in the parks, and sit properly in pubs and cafes. They dress for the city, the weather and the hour.
-- **Local voices.** 1,107 new street lines with London, Liverpool, Manchester, Bristol and Berkshire voices, with lips that move in time.
+- **Local voices.** 664 new street lines with London, Liverpool, Manchester, Bristol and Berkshire voices, with lips that move in time.
 - **Drivers and passengers** in the cars. Traffic goes round a stopped car, does not lock up at junctions, and waits less at red lights.
 - **Credits** for the map, the people, the cars and the sounds, under Settings.
 

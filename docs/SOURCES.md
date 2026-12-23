@@ -86,7 +86,7 @@ The other supplied packs in `source-assets/incoming/` (the AmiPolyGon forest pac
 
 The people on the street from 1.8.90 (`www/characters/crowd58.*`, `crowd58m.*`; built by `tools/characters/crowd58/`): 58 bodies, dressed and posed for this game from **"Citizen NPC Pack 1 Character Lowpoly Mobile"** by 00amza (CC-BY-4.0) and the owner's supplied character packs. Their 109 moves are cut from the **CMU motion capture database** ("The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.") and the **100STYLE** dataset by Ian Mason, Sebastian Starke and Taku Komura (CC BY 4.0). The game shows these credits under Settings, Credits (`www/sfx/CREDITS.txt`).
 
-The 1,107 local street lines (London, Liverpool, Manchester, Bristol and the county) were generated with Fish Audio by `tools/audio/city_vo.py` from `tools/audio/scripts/street_cities.py`, which names the voice models.
+The 664 local street lines (London, Liverpool, Manchester, Bristol and the county) were generated with Fish Audio by `tools/audio/city_vo.py` from `tools/audio/scripts/street_cities.py`, which names the voice models.
 
 ## Voices (v0.69)
 
