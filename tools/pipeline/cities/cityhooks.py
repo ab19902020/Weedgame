@@ -46,6 +46,7 @@ class Shore:
                 for a, b in zip(c[::2], c[1::2]): x0, z0 = s.world(a * q, r * q); x1, z1 = s.world(b * q, (r + 1) * q); out.append(box(x0, z0, x1, z1))
             return unary_union(out)
         s.land_poly = runs(land); s.tile_area = runs(near); s.landings = {}; s.vols = {}; s.volout = []; s.handparts = {}; s.things = []; s.dockrings = [Polygon(r) for r in j.get('docks', [])]
+        s.river = unary_union([Polygon(r).buffer(0) for r in j.get('river', [])]).difference(unary_union([Polygon(r).buffer(0) for r in j.get('riverholes', [])])) if j.get('river') else Polygon()
 
     # grid cell edges (col, row) -> world
     def world(s, c, r): t = s.tm; return w_(t['e_min'] + c * t['res'], t['n_max'] - r * t['res'])
@@ -53,6 +54,7 @@ class Shore:
         t = s.tm; c = (np.asarray(x) * K + E0 - t['e_min']) / t['res']; r = (t['n_max'] - (N0 - np.asarray(z) * K)) / t['res']
         return np.clip(np.floor(c).astype(int), 0, s.cls.shape[1] - 1), np.clip(np.floor(r).astype(int), 0, s.cls.shape[0] - 1)
     def tile_needed(s, ix, iz):
+        if C.get('tiles') and not any(a <= ix <= c_ and b <= iz <= d for a, b, c_, d in C['tiles']): return False      # (that tile is the next island's)
         c0, r0 = s.cell(ix * TILE, iz * TILE); c1, r1 = s.cell((ix + 1) * TILE, (iz + 1) * TILE); return bool(s.near[r0:r1 + 1, c0:c1 + 1].any())
 
     # ------------------------------------------------------------------ roads
@@ -98,82 +100,114 @@ class Shore:
                     q = LineString([xs[i], xs[i + 1]]).intersection(edge); q = q if q.geom_type == 'Point' else (list(q.geoms)[0] if hasattr(q, 'geoms') and len(q.geoms) else None)
                     if q is None or q.geom_type != 'Point': flush(); continue
                     a, b = (xs[i], xs[i + 1]) if ins[i] else (xs[i + 1], xs[i]); d = np.array(b) - a; d = d / (np.hypot(*d) or 1); n_ = new()
-                    if ins[i]: run.append((q.x, q.y)); rn.append(n_); cross.append((n_, (q.x, q.y), d, t, wid)); flush()
-                    else: flush(); run.append((q.x, q.y)); rn.append(n_); cross.append((n_, (q.x, q.y), d, t, wid))
+                    if ins[i]: run.append((q.x, q.y)); rn.append(n_); cross.append((n_, (q.x, q.y), d, t, wid, 'out')); flush()
+                    else: flush(); run.append((q.x, q.y)); rn.append(n_); cross.append((n_, (q.x, q.y), d, t, wid, 'in'))
             flush()
         # the coast road: 45 m out from the city's edge, on the island's own shore land only
         off = cov.buffer(45, 24).exterior; L = off.length; ds = np.arange(0, L, 6.0); P = np.array([off.interpolate(d).coords[0] for d in ds])
         c, r = s.cell(P[:, 0], P[:, 1]); ok = (s.cls[r, c] >= 2) & (s.dist[r, c] >= 34)
-        if ok.all(): keep = P; closed = True
+        if ok.all(): runs_ = [(P, True)]
         else:
-            k0 = int(np.flatnonzero(~ok)[0]); o = np.roll(ok, -k0); q = np.flatnonzero(np.diff(np.r_[0, o.astype(int), 0])); a, b = max(zip(q[::2], q[1::2]), key=lambda v: v[1] - v[0])
-            keep = np.roll(P, -k0, 0)[a:b]; closed = False
-        ring = LineString(np.vstack([keep, keep[:1]]) if closed else keep)
-        # which of the cut roads meet it: the bigger ones first, then others where there's room
-        drv = [v for v in cross if v[3].get('highway') in RANK and v[3].get('access') not in ('no', 'private') and not v[3].get('bridge') and Point(v[1]).distance(ring) < 60]
-        picks = []
-        for v in sorted(drv, key=lambda v: -RANK[v[3]['highway']]):
-            m = ring.project(Point(v[1])); rk = RANK[v[3]['highway']]
-            if any(abs(m - q) < (26 if rk >= 7 and r2 >= 7 else 150 if rk < 6 else 70) for q, _, r2 in picks): continue
-            picks.append((m, v, rk))
-        if not closed and picks:      # the ends come in on the last road that crosses, not at a dead end by the river
-            ms = [p[0] for p in picks if p[2] >= 6] or [p[0] for p in picks]; m0, m1 = min(ms), max(ms)
-            picks = [p for p in picks if m0 <= p[0] <= m1]
-        else: m0, m1 = 0, ring.length
-        s.ring = shapely.ops.substring(ring, m0, m1) if not closed else ring
-        prof, made = [], []
+            k0 = int(np.flatnonzero(~ok)[0]); o = np.roll(ok, -k0); q = np.flatnonzero(np.diff(np.r_[0, o.astype(int), 0])); R0 = np.roll(P, -k0, 0)
+            runs_ = [(R0[a:b], False) for a, b in zip(q[::2], q[1::2]) if (b - a) * 6 > 420]
+            if not s.river.area: runs_ = [max(runs_, key=lambda v: len(v[0]))]      # (a river cuts the coast road into one stretch on each bank)
+        prof, made, s.rings, taken = [], [], [], set(); joined = 0; drvn = 0
         def add(pts, t, ids):
             made.append(pts); out.append((nid[0] * 1000 - len(made), ids, [to_ll(*p) for p in pts], t))
-        # joints on the ring, in order round it
-        joints = [(m, ('road', v)) for m, v, _ in picks]
-        for name, (e, n) in C['landings']:
-            p = Point(*w_(e, n)); joints.append((ring.project(p), ('land', name, p)))
-        aw = C['airport']; ap = Point(*w_((aw['e'][0] + aw['e'][1]) / 2 - 150, aw['n'][1] - 6)); joints.append((ring.project(ap), ('air', ap)))
-        joints.sort(key=lambda v: v[0]); ids = {}
-        node_at = []
-        for m, j in joints: q = new(); node_at.append((m, q)); ids[id(j)] = q
-        t_ring = dict(highway='secondary', name=C['ring'], lit='yes', sidewalk='both', maxspeed='50 mph', lanes='2')
-        marks = [(m0, None)] + node_at + [(m1, None)] if not closed else node_at + [(node_at[0][0] + ring.length, node_at[0][1])]
-        for (a, na), (b, nb) in zip(marks[:-1], marks[1:]):
-            if b - a < 1: continue
-            dd = np.arange(a, b, 9.0); dd = np.r_[dd, b] if b - dd[-1] > 2 else np.r_[dd[:-1], b]
-            pts = [ring.interpolate(d % ring.length if closed else d).coords[0] for d in dd]; add(pts, t_ring, [na if na else new()] + [new() for _ in pts[2:]] + [nb if nb else new()])
-        for m, j in joints:
-            q = ring.interpolate(m); jn = ids[id(j)]
-            if j[0] == 'road':
-                n_, p, d, t, wid = j[1]; far = np.array([q.x, q.y]); mid = (np.array(p) + far) / 2 + np.array(d) * 8
-                add([p, tuple(mid * .5 + np.array(p) * .5 * 1), tuple(mid * .5 + far * .5), (q.x, q.y)] if t.get('oneway') != '-1' else [p, (q.x, q.y)],
-                    {**{k: v for k, v in t.items() if k in ('highway', 'name', 'ref', 'lit', 'sidewalk', 'maxspeed', 'lanes')}, 'oneway': 'no', 'lanes': '2'}, [n_, new(), new(), jn] if t.get('oneway') != '-1' else [n_, jn])
-            else:
-                e_ = j[-1]; L_ = q.distance(e_); k = max(2, int(L_ / 12)); a = np.array([q.x, q.y]); b = np.array([e_.x, e_.y]); pts = [tuple(a + (b - a) * i / k) for i in range(k + 1)]
-                if j[0] != 'air':
-                    hs = [float(DEM[tuple(np.clip([int((s.tm['n_max'] - (N0 - z * K)) / s.tm['res']), int((x * K + E0 - s.tm['e_min']) / s.tm['res'])], 0, [DEM.shape[0] - 1, DEM.shape[1] - 1]))]) for x, z in pts]; m_ = 3
-                    while m_ < k and hs[m_ + 1] > max(15.5, hs[0] - .075 * L_ * (m_ + 1) / k - .6): m_ += 1
-                    pts = pts[:m_ + 1]
-                t = dict(highway='secondary', name='Airport Way', lit='yes', sidewalk='both', lanes='2') if j[0] == 'air' else dict(highway='primary', name={'mersey': 'Mersey Bridge', 'lancs': 'East Lancs Bridge', 'cheshire': 'Cheshire Bridge'}[j[1]] + ' Approach', lit='yes', sidewalk='both', lanes='2', maxspeed='50 mph')
-                add(pts, {**t, 'city:end': j[0] if j[0] == 'air' else j[1]}, [jn] + [new() for _ in pts[2:]] + [new()])
+        lines_ = [LineString(np.vstack([k, k[:1]]) if c else k) for k, c in runs_]
+        crossed = lambda v: v[3].get('highway') in RANK and v[3].get('access') not in ('no', 'private') and not (v[3].get('bridge') and v[3].get('layer', '1') not in ('0', '1')) and v[3].get('tunnel') in (None, 'no')
+        # bridges between the islands: each goes straight on from the main road it's named for
+        lands = []
+        for name, (e, n), via, title in C['landings']:
+            p = Point(*w_(e, n)); v = None
+            if via is not None:
+                cand = [v for v in cross if crossed(v) and (via in (v[3].get('ref', '') or '').split(';') if via else RANK[v[3]['highway']] >= 8)]
+                v = min(cand, key=lambda v: Point(v[1]).distance(p), default=None)
+                if v is None or Point(v[1]).distance(p) > 420: print('LANDING: no road', name, via, None if v is None else round(Point(v[1]).distance(p)), flush=True); v = None
+                else: p = Point(v[1])
+            lands.append((name, p, v, title, min(range(len(lines_)), key=lambda i: lines_[i].distance(p))))
+        for ri, (ring, (keep, closed)) in enumerate(zip(lines_, runs_)):
+            near = [v for v in cross if crossed(v) and Point(v[1]).distance(ring) < 60]; mine = [l for l in lands if l[4] == ri]; must = [id(l[2]) for l in mine if l[2] is not None]
+            drv = near; drvn += len(drv)
+            picks = []
+            for v in sorted(drv, key=lambda v: (id(v) not in must, -RANK[v[3]['highway']])):
+                m = ring.project(Point(v[1])); rk = RANK[v[3]['highway']]
+                if any(abs(m - q) < (26 if rk >= 7 and r2 >= 7 else 150 if rk < 6 else 70) for q, _, r2 in picks): continue
+                picks.append((m, v, rk))
+            if not closed and picks:      # the ends come in on the last road that crosses, not at a dead end by the river
+                ms = [p[0] for p in picks if p[2] >= 6] or [p[0] for p in picks]; m0, m1 = min(ms), max(ms)
+                picks = [p for p in picks if m0 <= p[0] <= m1]
+            else: m0, m1 = 0, ring.length
+            joined += len(picks)
+            if m1 - m0 > 1 : s.rings.append(shapely.ops.substring(ring, m0, m1) if not closed else ring)
+            joints = [(m, ('road', v)) for m, v, _ in picks]
+            # the other carriageway of a dual road comes in at the same junction
+            for v in near:
+                if any(v is q[1] for q in picks) or not v[3].get('ref'): continue
+                w = [(abs(ring.project(Point(v[1])) - m), m) for m, q, _ in picks if q[3].get('ref') == v[3]['ref'] and (q[5] != v[5] or q[3].get('oneway') == 'yes')]
+                if w and min(w)[0] < 48: joints.append((min(w)[1], ('road', v)))
+            for name, p, v, title, _ in mine:
+                m = float(np.clip(ring.project(p), m0, m1)); q = [k for k, u, _ in picks if u is v]; m = q[0] if q else m
+                if not q:      # not on top of another junction
+                    for k, _, _ in picks:
+                        if abs(k - m) < 24: m = k
+                j = ring.interpolate(m); c_ = edge.interpolate(edge.project(j)); u = np.array([j.x - c_.x, j.y - c_.y]); u = u / (np.hypot(*u) or 1); e_ = Point(j.x + u[0] * 460, j.y + u[1] * 460)
+                joints.append((m, ('land' if v is not None else 'foot', name, title, v, e_)))
+            aw = C['airport']; ap = Point(*w_((aw['e'][0] + aw['e'][1]) / 2 - 150, aw['n'][1] - 6))
+            if min(range(len(lines_)), key=lambda i: lines_[i].distance(ap)) == ri: joints.append((float(np.clip(ring.project(ap), m0, m1)), ('air', ap)))
+            joints.sort(key=lambda v: v[0]); ids = {}; at_ = {}
+            for m, j in joints:
+                k = next((k for k in at_ if abs(k - m) < 1), None)
+                if k is None: k = m; at_[k] = new()
+                ids[id(j)] = at_[k]
+            node_at = sorted(at_.items())
+            t_ring = dict(highway='secondary', name=C['ring'], lit='yes', sidewalk='both', maxspeed='50 mph', lanes='2')
+            marks = [(m0, None)] + node_at + [(m1, None)] if not closed else node_at + [(node_at[0][0] + ring.length, node_at[0][1])]
+            for (a, na), (b, nb) in zip(marks[:-1], marks[1:]):
+                if b - a < 1: continue
+                dd = np.arange(a, b, 9.0); dd = np.r_[dd, b] if b - dd[-1] > 2 else np.r_[dd[:-1], b]
+                pts = [ring.interpolate(d % ring.length if closed else d).coords[0] for d in dd]; add(pts, t_ring, [na if na else new()] + [new() for _ in pts[2:]] + [nb if nb else new()])
+            for m, j in joints:
+                q = ring.interpolate(m); jn = ids[id(j)]
+                if j[0] == 'road':
+                    n_, p, d, t, wid, way = j[1]; far = np.array([q.x, q.y]); mid = (np.array(p) + far) / 2 + np.array(d) * 8; one = t.get('oneway') == 'yes'
+                    pts = [tuple(p), tuple(mid * .5 + np.array(p) * .5), tuple(mid * .5 + far * .5), (q.x, q.y)]; ns = [n_, new(), new(), jn]
+                    if one and way == 'in': pts, ns = pts[::-1], ns[::-1]
+                    add(pts, {**{k: v for k, v in t.items() if k in ('highway', 'name', 'ref', 'lit', 'sidewalk', 'maxspeed', 'lanes')}, 'oneway': 'yes' if one else 'no', 'lanes': t.get('lanes', '2') if one else '2'}, ns)
+                else:
+                    e_ = j[-1]; L_ = q.distance(e_); k = max(2, int(L_ / 12)); a = np.array([q.x, q.y]); b = np.array([e_.x, e_.y]); pts = [tuple(a + (b - a) * i / k) for i in range(k + 1)]
+                    if j[0] != 'air':
+                        hs = [float(DEM[tuple(np.clip([int((s.tm['n_max'] - (N0 - z * K)) / s.tm['res']), int((x * K + E0 - s.tm['e_min']) / s.tm['res'])], 0, [DEM.shape[0] - 1, DEM.shape[1] - 1]))]) for x, z in pts]; m_ = 3
+                        while m_ < k and hs[m_ + 1] > (max(15.5, hs[0] - .075 * L_ * (m_ + 1) / k - .6) if j[0] == 'land' else 13.6): m_ += 1
+                        pts = pts[:m_ + 1]
+                    t = dict(highway='secondary', name='Airport Way', lit='yes', sidewalk='both', lanes='2') if j[0] == 'air' else dict(highway='footway', name=j[2], lit='yes') if j[0] == 'foot' else \
+                        dict(highway='trunk' if RANK[j[3][3]['highway']] >= 9 else 'primary', name=j[2] + ' Approach', ref=j[3][3].get('ref', ''), lit='yes', sidewalk='both', lanes='4', maxspeed='50 mph')
+                    add(pts, {**t, 'city:end': 'air' if j[0] == 'air' else j[1]}, [jn] + [new() for _ in pts[2:]] + [new()])
         # grade the ground under every new road: an even slope along it, level across, eased into the land beside it
         tm = s.tm; H, W = DEM.shape; tgt = np.full(DEM.shape, np.nan, np.float32)
         def cr(p): return (p[:, 0] * K + E0 - tm['e_min']) / tm['res'] - .5, (tm['n_max'] - (N0 - p[:, 1] * K)) / tm['res'] - .5
-        whole = [ring] + [LineString(p) for p in made if LineString(p).length < 420 and not LineString(p).intersects(ring.buffer(1)) is False]
-        ringh = None
-        for g in [ring] + [LineString(p) for p in made]:
-            if g is not ring and g.hausdorff_distance(ring) < 1e9 and all(ring.distance(Point(q)) < .5 for q in g.coords): continue
-            d = np.arange(0, g.length + 2, 2.0); p = np.array([g.interpolate(v).coords[0] for v in d]); cc, rr = cr(p)
+        prof = []       # the coast road first, then what joins it
+        for g in s.rings + [LineString(p) for p in made]:
+            own = any(g is r for r in s.rings)
+            if not own and any(all(r.distance(Point(q)) < .5 for q in g.coords) for r in s.rings): continue
+            d = np.arange(0, g.length + 2, 2.0); p = np.array([g.interpolate(v).coords[0] for v in d]); cc, rr = cr(p); closed = own and g.is_ring
             h = ndimage.map_coordinates(DEM, [rr, cc], order=1, mode='nearest').astype(float)
-            sg = 45 if g is ring else 14; h2 = ndimage.gaussian_filter1d(np.pad(h, 200, mode='wrap' if (g is ring and closed) else 'edge'), sg)[200:-200]
-            if g is not ring:           # its ends keep the heights they join
+            h2 = ndimage.gaussian_filter1d(np.pad(h, 200, mode='wrap' if closed else 'edge'), 45 if own else 14)[200:-200]
+            if not own:           # its ends keep the heights they join
                 e0_, e1_ = h[0], h[-1]
-                m = ring.project(Point(p[-1] if ring.distance(Point(p[-1])) < 1 else p[0])); hr = float(np.interp(m, ringh[0], ringh[1]))
-                if ring.distance(Point(p[-1])) < 1: e1_ = hr
-                else: e0_ = hr
+                for i, q in ((0, Point(p[0])), (1, Point(p[-1]))):
+                    r = min(prof, key=lambda v: v[0].distance(q), default=None)
+                    if r is not None and r[0].distance(q) < 1:
+                        hr = float(np.interp(r[0].project(q), r[1], r[2]))
+                        if i: e1_ = hr
+                        else: e0_ = hr
                 u = np.linspace(0, 1, len(d)); h2 = h2 + (e0_ - h2[0]) * (1 - u) ** 2 + (e1_ - h2[-1]) * u ** 2 if len(d) > 30 else e0_ + (e1_ - e0_) * u
-            else: ringh = (d, h2)
+            else: prof.append((g, d, h2))
             ci, ri = np.clip(np.round(cc).astype(int), 0, W - 1), np.clip(np.round(rr).astype(int), 0, H - 1); tgt[ri, ci] = h2
         m = ~np.isnan(tgt); dd, (ri, ci) = ndimage.distance_transform_edt(~m, return_indices=True); dd *= tm['res']; k = np.clip((dd - 11) / 26, 0, 1); k = k * k * (3 - 2 * k)
         g = tgt[ri, ci]; g = np.where(dd < 40, g, 0)
         ok = (s.cls >= 2) & (dd < 38) | ((s.cls == 1) & (dd < 14)); D2 = np.where(ok, g * (1 - k) + DEM * k, DEM); D2 = np.where((s.cls == 1) & ok, DEM + (D2 - DEM) * np.clip(1 - (s.dout == 0) * dd / 14, 0, 1), D2)
-        print(f'coast road {s.ring.length / 1000:.1f} km, joins {len(picks)} of {len(drv)} cut roads', flush=True)
+        print(f'coast road {sum(r.length for r in s.rings) / 1000:.1f} km in {len(s.rings)}, joins {joined} of {drvn} cut roads', flush=True)
         s.made = made
         return out, D2.astype(np.float32)
 
@@ -182,7 +216,7 @@ class Shore:
         out = []
         for p, k, n in bodies:
             for g in shapely.get_parts(p):
-                if g.geom_type == 'Polygon' and g.area > 12: out.append((g, k, n))
+                if g.geom_type == 'Polygon' and g.area > 12 and not g.buffer(-1.2).is_empty: out.append((g, k, n))
         return out
 
     def parts3d(s, bpolys, parts):
@@ -607,6 +641,11 @@ class Shore:
             cv = s.cover.exterior
             for g in shapely.get_parts(shapely.line_merge(cv.intersection(s.landside.exterior.buffer(2.5)))):
                 if g.geom_type == 'LineString' and g.length > 12: walls.append(['river', [[round(x, 1), round(z, 1)] for x, z in g.simplify(.4).coords]])
+        if s.river.area:
+            for r in shapely.get_parts(s.river):
+                for h in [r.exterior, *r.interiors]:
+                    for g in shapely.get_parts(shapely.line_merge(h.intersection(s.cover.buffer(-3)))):
+                        if g.geom_type == 'LineString' and g.length > 12: walls.append(['river', [[round(x, 1), round(z, 1)] for x, z in g.simplify(.4).coords]])
         for p in s.dockrings:
             q = p.simplify(.3)
             for g in shapely.get_parts(q):

@@ -1012,7 +1012,8 @@ if CITY:     # nothing of the real map past the city's edge or out in the river:
     _cv = shapely.prepared.prep(coverage)
     land_polys = [(pr, cl, p if _cv.contains(p) else p.intersection(coverage)) for pr, cl, p in land_polys]
     land_polys = [v for v in land_polys if not v[2].is_empty and v[2].area > .5]
-    water_bodies = [(p if _cv.contains(p) else p.intersection(coverage), k_, n_) for p, k_, n_ in water_bodies]
+    _wc = coverage.difference(shore.river.buffer(1.5)) if shore.river.area else coverage     # (a tidal river is the sea itself)
+    water_bodies = [(p.intersection(_wc) if shore.river.area and shore.river.intersects(p) else p if _cv.contains(p) else p.intersection(coverage), k_, n_) for p, k_, n_ in water_bodies]
     water_bodies = shore.water(water_bodies); 
 land_polys.sort(key=lambda v: v[0])
 landtree = shapely.STRtree([p for _, _, p in land_polys])
@@ -1025,7 +1026,7 @@ for wid, ll, t in waterlines:
     if len(xs) < 2 or t.get('tunnel') in ('culvert', 'yes', 'flooded') or t.get('location') == 'underground':
         continue
     if CITY:
-        for g_ in shapely.get_parts(LineString(xs).intersection(coverage)):
+        for g_ in shapely.get_parts(LineString(xs).intersection(_wc)):
             if g_.geom_type == 'LineString' and g_.length > 3:
                 w = num(t.get('width'), {'river': 12, 'canal': 10, 'stream': 2.5, 'ditch': 1.2, 'drain': 1.5}[t['waterway']])
                 land_polys.append((9, 'water', g_.buffer(w / 2, 4, cap_style='flat'))); water_lines.append((g_, t['waterway'], w))
@@ -1292,6 +1293,14 @@ water_stats = dict(bodies=int((comp == LAKE).sum()), channels=int((comp == CHAN)
                    areaHa=round(float(WM.sum()) * tm['res'] ** 2 / 1e4, 1),
                    named=sorted({n for _, _, n in water_bodies if n} | {n for n in []}))
 log('water components', nlab, 'lakes', water_stats['bodies'], 'channels', water_stats['channels'], 'brooks', water_stats['brooks'], 'ha', water_stats['areaHa'])
+def less(a, *cut):
+    """a without the others; where the exact cut trips over itself, the same on a 1 mm grid"""
+    for b in cut:
+        try: a = a.difference(b)
+        except shapely.errors.GEOSException: a = shapely.difference(shapely.make_valid(a.buffer(0)), shapely.make_valid(b.buffer(0)), grid_size=.001)
+    return a
+
+
 def build_tile(ix, iz):
     ox, oz = ix * TILE, iz * TILE
     tb = box(ox, oz, ox + TILE, oz + TILE)
@@ -1320,10 +1329,10 @@ def build_tile(ix, iz):
     road = unary_union(road_g).intersection(tbm) if road_g else Polygon()
     near_b = [r['poly'] for key in [(ix + a, iz + b) for a in (-1, 0, 1) for b in (-1, 0, 1)] for r in bldg_records.get(key, []) if r['poly'].intersects(tbm)]
     bunion = unary_union(near_b) if near_b else Polygon()
-    pave = (unary_union(pave_g).difference(road).difference(bunion).intersection(tbm)) if pave_g else Polygon()
+    pave = less(unary_union(pave_g), road, bunion).intersection(tbm) if pave_g else Polygon()
     plaza = [p for j in landtree.query(tbm) for pr, cl, p in [land_polys[j]] if cl in ('plaza', 'parking')]
-    plaza_g = unary_union(plaza).intersection(tbm).difference(road).difference(bunion) if plaza else Polygon()
-    paths = (unary_union(path_g).difference(road).difference(pave).difference(bunion).difference(plaza_g).intersection(tbm)) if path_g else Polygon()
+    plaza_g = less(unary_union(plaza).intersection(tbm), road, bunion) if plaza else Polygon()
+    paths = less(unary_union(path_g), road, pave, bunion, plaza_g).intersection(tbm) if path_g else Polygon()
     for key, geom in (('road', road.intersection(tb)), ('pave', pave.intersection(tb)), ('path', paths.intersection(tb)), ('plaza', plaza_g.intersection(tb))):
         c, r, pc = encode_polys(grid_clip(geom, ox, oz), ox, oz)
         A[key + 'C'] = c; A[key + 'R'] = r; A[key + 'P'] = pc

@@ -44,14 +44,17 @@ def ease(p):
 cover = ease(cover)
 frame = box(e0, n0, e1, n1)
 # ---- which side of the real coastline is land
-landside = frame; coast = []; docks = []
+landside = frame; coast = []; docks = []; rivers = []; rlines = []
 fp = osmium.FileProcessor(os.path.join(DATA, C['osm'])).with_locations().with_areas()
 for o in fp:
     t = o.tags
+    if o.is_way() and o.id in C.get('river_lines', ()): rlines.append(LineString(np.stack(T.transform(*np.array([(n.lon, n.lat) for n in o.nodes if n.location.valid()]).T), 1)))
     if o.is_way() and t.get('natural') == 'coastline':
         c = [(n.lon, n.lat) for n in o.nodes if n.location.valid()]
         if len(c) > 1: coast.append(LineString(np.stack(T.transform(*np.array(c).T), 1)))
-    elif o.is_area() and C['dock_level'] and (t.get('natural') == 'water' or t.get('waterway') == 'dock' or t.get('landuse') == 'basin'):
+    if o.is_area() and ('w' if o.from_way() else 'r') + str(o.orig_id()) in C.get('rivers', ()):
+        for r in o.outer_rings(): rivers.append(Polygon(np.stack(T.transform(*np.array([(n.lon, n.lat) for n in r]).T), 1), [np.stack(T.transform(*np.array([(n.lon, n.lat) for n in q]).T), 1) for q in o.inner_rings(r)]).buffer(0))
+    elif o.is_area() and C['dock_level'] and (not C.get('docks') or t.get('name', '') in C['docks']) and (t.get('natural') == 'water' or t.get('waterway') == 'dock' or t.get('landuse') == 'basin'):
         for r in o.outer_rings():
             p = Polygon(np.stack(T.transform(*np.array([(n.lon, n.lat) for n in r]).T), 1), [np.stack(T.transform(*np.array([(n.lon, n.lat) for n in q]).T), 1) for q in o.inner_rings(r)]).buffer(0)
             if p.area > 300: docks.append((p, t.get('name', ''), t.get('water', '') or t.get('waterway', '')))
@@ -61,11 +64,15 @@ if C['coastline']:
     side = [p for p in polys if p.contains(lp)]
     assert side, 'no land side'
     landside = side[0]; print('coastline pieces', len(coast), 'sides', len(polys), 'land side km2', round(landside.area / 1e6, 1))
-cov = cover.intersection(landside).buffer(0)
+if rlines:     # (a stretch whose outline runs off the map: closed with the frame)
+    rivers += [g for g in polygonize(unary_union(rlines + [frame.exterior] + [r.exterior for r in rivers])) if any(g.contains(Point(q)) for q in C['river_at'])]
+if rivers:
+    river = unary_union([r.buffer(.6) for r in rivers]).intersection(frame).buffer(0); river = unary_union([g for g in shapely.get_parts(river) if g.area > 4000]); landside = frame.difference(river).buffer(0); print('river km2', round(river.area / 1e6, 2))
+cov = (cover if rivers else cover.intersection(landside)).buffer(0)
 if cov.geom_type != 'Polygon': cov = max(cov.geoms, key=lambda g: g.area)
 print('city km2', round(cov.area / 1e6, 2))
 A = C['airport']; air = box(A['e'][0], A['n'][0], A['e'][1], A['n'][1])
-mc = paint([cov]); mair = paint([air]) & ~mc; ml = paint([landside])
+WALLS = C['coastline'] or bool(rivers); mc = paint([cov.intersection(landside)]); mair = paint([air]) & ~mc; ml = paint([landside])
 # ---- the island's own shore: a wandering strip of parkland and dunes round the city's cut edges
 def noise(sig, seed):
     r = np.random.default_rng(seed).standard_normal((H // 8 + 2, W // 8 + 2)); a = ndimage.zoom(ndimage.gaussian_filter(r, sig / 8), 8, order=1)[:H, :W]; return a / a.std()
@@ -75,7 +82,9 @@ f0, f1 = C['fringe']; width = np.clip((f0 + f1) / 2 + noise(60, 5) * (f1 - f0) *
 tall = np.clip(ndimage.gaussian_filter(np.where(base, G + C['lift'], 0), 20) / np.maximum(ndimage.gaussian_filter(base.astype(float), 20), 1e-3) - SEA, 4, 70)
 width = width + np.clip(tall[ir, ic] - 22, 0, 60) * 3.2      # higher ground comes down to the sea over a longer slope
 land = (d_out < width) & ml
-land = ndimage.binary_opening(land, iterations=3) | mc | (mair & ml); lab, nl = ndimage.label(land); land = lab == lab[int((n1 - C['anchor'][1]) / RES), int((C['anchor'][0] - e0) / RES)]
+land = ndimage.binary_opening(land, iterations=3) | mc | (mair & ml); lab, nl = ndimage.label(land)
+if rivers: big = np.flatnonzero(np.bincount(lab[mc], minlength=nl + 1) > 2500); land = np.isin(lab, big[big > 0])     # (a river cuts the island in two or more)
+else: land = lab == lab[int((n1 - C['anchor'][1]) / RES), int((C['anchor'][0] - e0) / RES)]
 city = mc & land
 # ---- heights
 Y = G + C['lift']
@@ -103,20 +112,24 @@ Y = np.where(fr, shoreY, Y)
 Y = np.where(land, Y * (1 - k * ~city) + Yair * (k * ~city), Y); Y = np.where(mair & land, A['y'], Y)
 # in the city, next to the river, the ground never dips under the river wall
 real = np.zeros_like(land)
-if C['coastline']:
+if WALLS:
     real = city & (ndimage.distance_transform_edt(ml) * RES < 40)
     Y = np.where(city & ~md, np.maximum(Y, SEA + 2.4), Y)
 Y = np.where(land & ~md, np.maximum(Y, SEA + .12), Y)
-walled = (city | mair)[lr, lc] & (Y[lr, lc] > SEA + 1.9) & C['coastline']   # the sea against a river wall is deep at once; off a beach it shelves
+walled = (city | mair)[lr, lc] & (Y[lr, lc] > SEA + 1.9) & WALLS   # the sea against a river wall is deep at once; off a beach it shelves
 bed = np.where(walled, SEA - np.minimum(13, 11 + d_land * .05), SEA - np.minimum(11, .10 + d_land * .035 + np.maximum(d_land - 70, 0) * .06))
 wk = ndimage.gaussian_filter(walled.astype(float), 5); bed = np.where(d_land < 2 * RES, bed, bed * 1.0)
+if C.get('tiles'):
+    xw = (e0 + (np.arange(W) + .5) * RES - geo.E0) / geo.K; zw = -(n1 - (np.arange(H) + .5) * RES - geo.N0) / geo.K; ins = np.zeros((H, W), bool)
+    for t in C['tiles']: ins |= ((zw >= t[1] * 256) & (zw < (t[3] + 1) * 256))[:, None] & ((xw >= t[0] * 256) & (xw < (t[2] + 1) * 256))[None, :]
+    de = np.where(ins, ndimage.distance_transform_edt(ins), 0) * RES; q = np.clip(1 - de / 34, 0, 1); q = q * q * (3 - 2 * q); bed = np.where(land, bed, bed * (1 - q) + 5.5 * q)
 Y = np.where(land, Y, bed)
 cls = np.where(~land, 0, np.where(mair, 3, np.where(city, 1, 2))).astype(np.uint8)
 np.save(os.path.join(OUT, 'terrain_4m.npy'), Y.astype(np.float32))
 np.save(os.path.join(OUT, 'shore.npy'), np.stack([cls, np.clip(np.where(land, d_sea, d_land), 0, 255).astype(np.uint8), (md * 1).astype(np.uint8), np.clip(d_out / 4, 0, 255).astype(np.uint8)]))
 json.dump(dict(e_min=e0, n_max=n1, res=RES, width=W, height=H, source='AWS open terrain tiles zoom 15 (UK Environment Agency LIDAR DTM, Open Government Licence v3.0), moved and joined to the sea'), open(os.path.join(OUT, 'terrain_meta.json'), 'w'))
 wr = lambda g: [[round((e - geo.E0) / geo.K, 1), round(-(n - geo.N0) / geo.K, 1)] for e, n in g.exterior.coords]
-json.dump(dict(cover=wr(cov.simplify(1)), landside=wr(landside.simplify(.5)) if C['coastline'] else None, airport=wr(air), docks=[wr(q) for p, _, _ in docks if p.intersects(cov) and not (p.area > 3e6) for q in [p] if q.geom_type == 'Polygon'] if C['dock_level'] else []), open(os.path.join(OUT, 'shore.json'), 'w'))
+json.dump(dict(cover=wr(cov.simplify(1)), landside=wr(landside.simplify(.5)) if C['coastline'] else None, river=[wr(q) for q in shapely.get_parts(river.intersection(cov.buffer(700)).simplify(.4)) if q.geom_type == 'Polygon'] if rivers else [], riverholes=[wr(Polygon(h)) for q in shapely.get_parts(river.intersection(cov.buffer(700)).simplify(.4)) if q.geom_type == 'Polygon' for h in q.interiors] if rivers else [], airport=wr(air), docks=[wr(q) for p, _, _ in docks if p.intersects(cov) and not (p.area > 3e6) for q in [p] if q.geom_type == 'Polygon'] if C['dock_level'] else []), open(os.path.join(OUT, 'shore.json'), 'w'))
 print('grid', W, H, 'island km2', round(land.sum() * 16 / 1e6, 2), 'y', Y.min().round(1), Y.max().round(1), 'docks', len(docks))
 # a picture to check it by
 gy, gx = np.gradient(Y); sh = np.clip(.72 + gx * .35 - gy * .35, .25, 1.15)

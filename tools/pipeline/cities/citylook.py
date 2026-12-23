@@ -11,6 +11,7 @@ HAND = {
                    'w132090416': 'citytower', 'w353071410': 'cis', 'w143947389': 'angelsq', 'w102044719': 'justice', 'w96396472': 'urbis', 'w130040953': 'mcathedral', 'w4947738': 'cornex', 'w136038229': 'royalex', 'w29460499': 'rylands',
                    'w23112318': 'gmex', 'w114603870': 'kimpton', 'w193811663': 'bowl', 'w193811664': 'bowl', 'w193811665': 'bowl', 'w193811666': 'bowl', 'w351220227': 'stand', 'w351220229': 'stand', 'w351220231': 'stand', 'w351220232': 'stand',
                    'w1216848400': 'cooplive', 'w167790342': 'velodrome', 'w286457355': 'lowry', 'w187293587': 'iwm', 'w353455890': 'victoria', 'w137862338': 'shed', 'w137862300': 'shed', 'w137862320': 'shed'},
+    'london': {}, 'bristol': {},
 }
 # real heights of the towers and landmarks (metres), where the open map has none or reads them low
 TALL = {
@@ -21,6 +22,7 @@ TALL = {
     'manchester': {'Beetham Tower': 169, 'South Tower': 201, 'West Tower': 180, 'East Tower': 158, 'North Tower': 122, 'CIS Tower': 118, 'City Tower': 107, 'Arndale House': 90, 'Arndale Tower': 90, 'AXIS Tower': 93, 'Axis Tower': 93, 'Viadux': 136,
                    'Manchester Central Library': 27, 'Midland Hotel': 34, 'The Midland': 34, "One St Peter's Square": 62, "Two St Peter's Square": 54, 'Kimpton Clocktower Hotel': 36, 'Manchester Town Hall': 30, 'Manchester Cathedral': 18, 'The Royal Exchange': 32,
                    '101 Barbirolli Square': 30, '100 Barbirolli Square': 30, 'The Britannia Hotel': 34, 'Sunlight House': 42, 'Albert Hall': 22, 'Manchester Opera House': 20, 'Angel Gardens': 107, 'Colliers Yard': 159, 'Anaconda Cut': 131, 'The Edge': 44},
+    'london': {}, 'bristol': {},
 }
 def pick(r, table):
     for p, v in table:
@@ -35,6 +37,13 @@ def look(city, rec, t, h32, C):
             core = (e - 334200) ** 2 + (n - 390500) ** 2 < 520 ** 2
             tab = [(.66, 1), (.12, 2), (.12, 3), (.10, 5)] if k in (1, 2, 4, 5) else [(.55, 2), (.30, 1), (.15, 8)] if k == 8 else \
                 [(.50, 6), (.24, 1), (.10, 2), (.10, 5), (.06, 7)] if core and old else [(.42, 1), (.16, 2), (.14, 5), (.12, 6), (.10, 3), (.06, 7)] if old else [(.35, 0), (.25, 8), (.2, 7), (.2, 5)]
+        elif city == 'london':       # Portland stone and glass in the middle, yellow stock brick everywhere, white stucco out west
+            cx, cz = rec['poly'].centroid.x, rec['poly'].centroid.y; e, n = C['anchor'][0] + (cx - C['at'][0]) * .999677, C['anchor'][1] - (cz - C['at'][1]) * .999677
+            west = e < 529400 and n < 181300; end_ = e > 533600; wharf = e > 536900
+            tab = [(.62, 3), (.24, 5), (.14, 1)] if west and k in (1, 2, 4, 5, 9) else [(.66, 5), (.16, 1), (.10, 2), (.08, 3)] if k in (1, 2, 4, 5) else [(.45, 5), (.35, 2), (.20, 8)] if k == 8 else [(.7, 0), (.2, 8), (.1, 7)] if wharf else \
+                [(.40, 5), (.22, 2), (.14, 1), (.12, 3), (.12, 7)] if end_ else [(.40, 6), (.22, 5), (.16, 1), (.12, 3), (.10, 7)] if old else [(.45, 0), (.25, 6), (.18, 7), (.12, 8)]
+        elif city == 'bristol':      # painted render in every colour on the terraces, Bath and Pennant stone, red brick warehouses by the water
+            tab = [(.58, 3), (.18, 6), (.16, 1), (.08, 4)] if k in (1, 2, 4, 5, 9) else [(.55, 1), (.25, 2), (.20, 8)] if k == 8 else [(.30, 6), (.30, 3), (.22, 1), (.10, 5), (.08, 7)] if old else [(.4, 0), (.25, 1), (.2, 7), (.15, 8)]
         else:                        # Manchester: red brick nearly everywhere, soot-dark mills and warehouses, glass towers
             tab = [(.86, 1), (.08, 2), (.06, 3)] if k in (1, 2, 4, 5) else [(.46, 1), (.34, 2), (.20, 8)] if k == 8 else [(.52, 1), (.20, 2), (.12, 6), (.08, 5), (.08, 7)] if old else [(.55, 0), (.30, 8), (.15, 7)]
         f |= pick(r, tab)
