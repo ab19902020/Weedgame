@@ -1,5 +1,5 @@
 """What build_world.py does differently for a city island: the cut edge, the coast road, the shore, the map picture."""
-import os, re, json, math, base64
+import heapq, os, re, json, math, base64
 import numpy as np, shapely
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
@@ -284,6 +284,85 @@ class Shore:
                             if np.isfinite(lv) and np.hypot(*(np.diff(q, axis=0).T)).sum() > 8: out.append([kind, [[round(float(x), 1), round(float(z), 1)] for x, z in q], round(lv, 2)])
                             run = []
         return out
+
+    # ------------------------------------------------------------------ flyovers and tracks
+    def near_roads(s, edges, DRIVE, keep=lambda e: True):
+        L = [(shapely.LineString(e['pts']), i) for i, e in enumerate(edges) if e['cls'] in DRIVE and not e['tunnel'] and len(e['pts']) > 1 and keep(e)]
+        return [l for l, _ in L], [i for _, i in L], shapely.STRtree([l for l, _ in L])
+    @staticmethod
+    def height_on(e, line, pt):
+        p = e['pts']; c = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1])))]; return float(np.interp(line.project(pt), c, e['y']))
+    # a flyover and the slip road joining it are one surface where their lanes overlap: the lesser road takes the greater one's height
+    def agree(s, edges, DRIVE):
+        for e in edges:
+            if e['bridge'] and e['cls'] in DRIVE:
+                P, Y = [e['pts'][0]], [e['y'][0]]
+                for a, b, ya, yb in zip(e['pts'][:-1], e['pts'][1:], e['y'][:-1], e['y'][1:]):
+                    n = max(1, int(math.ceil(np.hypot(*(b - a)) / 7)))
+                    for k in range(1, n + 1): P.append(a + (b - a) * k / n); Y.append(ya + (yb - ya) * k / n)
+                e['pts'] = np.array(P); e['y'] = np.array(Y)
+        L, I, tree = s.near_roads(edges, DRIVE); rank = lambda i: (edges[i]['width'], edges[i]['cls'] in ('motorway', 'trunk', 'primary'), -i); moved = 0
+        for _ in range(2):
+            for l, i in zip(L, I):
+                e = edges[i]
+                for k in range(1, len(e['pts']) - 1):
+                    pt = Point(*e['pts'][k]); best = None
+                    for j in tree.query(pt.buffer(e['width'] / 2 + 8)):
+                        q = I[j]; f = edges[q]
+                        if q == i or not (f['bridge'] or e['bridge']) or rank(q) <= rank(i): continue
+                        d = L[j].distance(pt); h, H = f['width'] / 2, f['width'] / 2 + e['width'] / 2
+                        if d >= H: continue
+                        y = s.height_on(f, L[j], pt)
+                        if abs(y - e['y'][k]) > 2.4: continue
+                        w = 1 if d <= h else (H - d) / (H - h)
+                        if not best or w > best[0]: best = (w, y)
+                    if best and abs(best[1] - e['y'][k]) > .02: e['y'][k] += (best[1] - e['y'][k]) * best[0]; moved += 1
+        return moved
+    # every track with its height. Kinds: 0 on ballast, 1 set flush in the street (trams, level crossings), 2 on a bridge
+    def tracks(s, rails, edges, DRIVE):
+        L, I, tree = s.near_roads(edges, DRIVE); cores = [Point(*w_(e, n)).buffer(r) for e, n, r, _ in C['cores']] + [Point(*w_(e, n)).buffer(r) for e, n, r in C.get('paved', [])]; paved = shapely.prepared.prep(unary_union(cores)); out = []; need = {}; count = dict(flush=0, dropped=0, bridged=0)
+        for l, t in rails:
+            n = max(1, int(math.ceil(l.length / 4))); P = np.array([l.interpolate(k / n, normalized=True).coords[0] for k in range(n + 1)]); Y = s.terrain(P[:, 0], P[:, 1]).astype(float) + .32; K = np.zeros(len(P), int); tram = t.get('railway') == 'light_rail'
+            if t.get('bridge') not in (None, 'no'): K[:] = 2; Y = np.linspace(Y[0], Y[-1], len(P))
+            road = np.full(len(P), np.nan)
+            for k, (x, z) in enumerate(P):
+                pt = Point(x, z)
+                for j in tree.query(pt.buffer(9)):
+                    e = edges[I[j]]
+                    if L[j].distance(pt) < e['width'] / 2 + .6 and not (K[k] == 2 and e['bridge'] and e['layer'] >= int(float(t.get('layer') or 1))): road[k] = np.nanmax([road[k], s.height_on(e, L[j], pt)])
+            on = ~np.isnan(road)
+            if K[0] != 2:
+                runs = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
+                for a, b in zip(runs[::2], runs[1::2]):
+                    side = np.r_[Y[max(0, a - 6):max(0, a - 1)], Y[b + 1:b + 6]]; h = (np.median(side) if len(side) else Y[a:b].mean()) - np.median(road[a:b])
+                    if not tram and h > 2.2: K[max(0, a - 1):b + 1] = 2; count['bridged'] += 1
+                    elif not tram and h < -2.2: K[a:b] = -1; count['dropped'] += 1
+                    else: K[a:b] = 1; count['flush'] += 1
+                if tram: K[(K == 0) & np.array([paved.contains(Point(*q)) for q in P])] = 1
+            Y = np.where(K == 1, np.where(on, np.maximum(np.nan_to_num(road), Y - .32), Y - .32), Y); out.append([P, Y, K])
+            for k in np.flatnonzero((K == 2) & on): need[len(out) - 1, k] = road[k] + 5.9
+        # a bridge clears the road below it, and the line climbs to it at 1 in 33
+        key = lambda q: (round(q[0]), round(q[1])); at = {}
+        for i, (P, Y, K) in enumerate(out):
+            for k in (0, len(P) - 1): at.setdefault(key(P[k]), []).append((i, k))
+        H = [(-v, i, k) for (i, k), v in need.items() if v > out[i][1][k]]; heapq.heapify(H)
+        while H:
+            v, i, k = heapq.heappop(H); v = -v; P, Y, K = out[i]
+            if v <= Y[k] + .01 or K[k] in (1, -1): continue
+            Y[k] = v; nb = [(i, k - 1), (i, k + 1)] + (at.get(key(P[k]), []) if k in (0, len(P) - 1) else [])
+            for a, b in nb:
+                if 0 <= b < len(out[a][0]) and (a, b) != (i, k):
+                    u = v - .03 * float(np.hypot(*(out[a][0][b] - P[k])))
+                    if u > out[a][1][b] + .01: heapq.heappush(H, (-u, a, b))
+        res = []
+        for P, Y, K in out:
+            a = 0
+            while a < len(P) - 1:
+                b = a + 1; kind = K[a] if K[a] == K[b] else max(K[a], K[b]) if -1 not in (K[a], K[b]) else -1
+                while b < len(P) - 1 and (K[b + 1] if K[b + 1] == K[b] else max(K[b], K[b + 1]) if -1 not in (K[b], K[b + 1]) else -1) == kind: b += 1
+                if kind >= 0: res.append((int(kind), P[a:b + 1], Y[a:b + 1]))
+                a = b
+        return res, count
 
     # the city from far away: its ground on a 96 m grid and its larger buildings as plain blocks, for the skyline across the
     # water where the tiles aren't loaded

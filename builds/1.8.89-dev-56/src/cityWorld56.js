@@ -23,11 +23,11 @@ class CityWorld56{
   const d=P.net.decks.bind(P.net);P.net.decks=(x,z,o)=>{o=d(x,z,o);if(z<-9000){const l=this.decks.get((x>>5)*65536+(z>>5));if(l)for(const q of l){const u=(x-q[0])*q[4]+(z-q[1])*q[5];if(u<-.3||u>q[6]+.3)continue;const v=(x-q[0])*q[2]+(z-q[1])*q[3];if(v>-q[9]&&v<.9)o.push(q[7]+(q[8]-q[7])*Math.max(0,Math.min(1,u/q[6])))}}return o}}
  async load(c){const s={g:new Gt,todo:[],spin:[],items:[]};this.state.set(c.key,s);this.group.add(s.g);let p;try{p=await(await fetch(`world/city/${c.key}/places.json`)).json()}catch{return}
   if(this.state.get(c.key)!==s)return;s.p=p;const grp={};for(const l of p.landmarks)if(l.id==='stand'||l.id==='bowl')(grp[l.id]||=[]).push(l);
-  const f=this.G.focus,near=(x,z)=>Math.hypot(x-f.x,z-f.z);
-  for(const l of p.landmarks){const[x,z]=mid56(l.ring);s.todo.push([near(x,z),()=>this.landmark(l,grp[l.id],x,z)])}
+  
+  for(const l of p.landmarks){const[x,z]=mid56(l.ring);s.todo.push([x,z,0,()=>this.landmark(l,grp[l.id],x,z)])}
   const cells=new Map;for(const v of p.vols){const[x,z]=v[3][0].ring[0],k=Math.floor(x/384)+'_'+Math.floor(z/384);cells.get(k)?.push(v)||cells.set(k,[v])}
-  for(const[k,l]of cells){const[i,j]=k.split('_').map(Number),x=i*384+192,z=j*384+192;s.todo.push([near(x,z)+60,()=>this.volumes(l,x,z)])}
-  s.things=p.things.map(t=>({t,x:t[2],z:t[3],m:null}));s.todo.sort((a,b)=>b[0]-a[0])}
+  for(const[k,l]of cells){const[i,j]=k.split('_').map(Number),x=i*384+192,z=j*384+192;s.todo.push([x,z,60,()=>this.volumes(l,x,z)])}
+  s.things=p.things.map(t=>({t,x:t[2],z:t[3],m:null}));}
  landmark(l,grp,x,z){const b=LM56[l.id];if(!b)return null;const loc=r=>r.map(p=>[p[0]-x,p[1]-z]),k=new CityGeo56,r=loc(l.ring),o={r,cx:0,cz:0,oid:l.oid,wall:l.wall,area:Math.abs(area56(l.ring)),lo:Math.min(-1,l.low-l.base-1.2),parts:(l.parts||[]).map(p=>({...p,r:loc(p.ring),area:Math.abs(area56(p.ring))})),frame:(fx,fz)=>frame56(k,r,fx,fz),frameOf:(q,fx,fz)=>frame56(k,q,fx,fz)};
   if(grp){let g=grp;if(l.id==='stand')g=grp.filter(q=>Math.hypot(q.ring[0][0]-x,q.ring[0][1]-z)<320);let a=0,c=0,e=0;const R=g.flatMap(q=>q.ring);const h=hull56(R),m=mid56(h);o.group=[m[0]-x,m[1]-z];const[mx,mz]=mid56(l.ring);o.cx=mx-x;o.cz=mz-z;o.nth=g.indexOf(l);o.rings=g.map(q=>loc(q.ring))
    if(l.id==='stand'&&o.nth===0){const q=new CityGeo56,w=g.map(v=>mid56(v.ring)),i=w.reduce((b,v,n)=>Math.hypot(v[0]-m[0],v[1]-m[1])<Math.hypot(w[b][0]-m[0],w[b][1]-m[1])?n:b,0),y=Math.max(...g.map(v=>v.base))-l.base;frame56(q,loc(g[i].ring),m[0]-w[i][0],m[1]-w[i][1]);q.set(o.group[0],o.group[1],Math.atan2(q.sa,q.ca));pitch56(q,Math.max(.12,y+.12));o.pitch=q}}
@@ -50,7 +50,7 @@ class CityWorld56{
   if(!any){this.walls.set(t,null);return}const m=k.mesh();m.position.set(ox,0,oz);m.receiveShadow=true;this.group.add(m);this.walls.set(t,{m,D});for(const q of D){const S=new Set;for(let u=0;u<=q[6]+4;u+=4)for(const v of[-q[9],-q[9]/2,-2,1])S.add(((q[0]+q[4]*u+q[2]*v)>>5)*65536+((q[1]+q[5]*u+q[3]*v)>>5));for(const s of S){const l=this.decks.get(s);l?l.push(q):this.decks.set(s,[q])}}}
  unquay(t){const w=this.walls.get(t);this.walls.delete(t);if(!w)return;this.group.remove(w.m);w.m.geometry.dispose();const S=new Set(w.D);for(const[k,l]of this.decks){const r=l.filter(q=>!S.has(q));r.length?r.length!==l.length&&this.decks.set(k,r):this.decks.delete(k)}}
  drop(key){const s=this.state.get(key);this.state.delete(key);if(!s)return;this.group.remove(s.g);s.g.traverse(o=>o.geometry?.dispose());for(const q of s.things||[])if(q.m){this.group.remove(q.m);q.m.geometry.dispose()}}
- update(dt){if(!this.list.length)return;const P=this.G,f=P.camera.position;for(const s of this.state.values()){if(s.todo.length&&s.p&&!(P.frame%2)){const[,b]=s.todo.pop();let g=null;try{g=b()}catch(e){console.error('city piece',e)}if(g){s.g.add(g);s.items.push(g)}}for(const g of s.items)g.userData.spin&&g.userData.spin.rotateOnAxis(g.userData.spin.userData.spin,dt*.045)}
+ update(dt){if(!this.list.length)return;const P=this.G,f=P.camera.position;for(const s of this.state.values()){if(s.todo.length&&s.p&&!(P.frame%2)){let n=0,d=1e18;s.todo.forEach((q,i)=>{const v=Math.hypot(q[0]-f.x,q[1]-f.z)+q[2];if(v<d){d=v;n=i}});const[[,,,b]]=s.todo.splice(n,1);let g=null;try{g=b()}catch(e){console.error('city piece',e)}if(g){s.g.add(g);s.items.push(g)}}for(const g of s.items)g.userData.spin&&g.userData.spin.rotateOnAxis(g.userData.spin.userData.spin,dt*.045)}
   if((this.t-=dt)>0)return;this.t=.4;
   for(const c of this.list){const d=Math.max(c.box[0]-f.x,f.x-c.box[2],c.box[1]-f.z,f.z-c.box[3],0),on=this.state.has(c.key);if(!on&&d<3600)this.load(c);else if(on&&d>5200)this.drop(c.key)}
   if(this.late&&[...this.state.values()].some(s=>s.p)){this.late=false;for(const t of P.tiles.tiles.values())this.walls.has(t)||this.quay(t)}
@@ -58,3 +58,10 @@ class CityWorld56{
   for(const s of this.state.values()){for(const g of s.items){const u=g.userData,d=Math.hypot(u.x-f.x,u.z-f.z)-u.r;g.visible=u.vol?d<1400:d<6000;const cs=sh&&d<130;for(const m of g.children)m.castShadow=cs}
    for(const q of s.things||[]){const d=Math.hypot(q.x-f.x,q.z-f.z);if(q.m===null&&d<420)this.thing(q);if(q.m){q.m.visible=d<460;q.m.castShadow=sh&&d<70}}}}
 }
+// the cities' bus routes: out and back between real stops, in each city's own colour, and one coach between the two
+const BUS56=[['liverpool','#00a3ad',[-10150,-12080],[['26',-8730,-14480,'Anfield'],['86',-9540,-10010,'Airport'],['10',-9200,-11800,'the Cathedral'],['82',-10760,-11050,'Albert Dock'],['53',-11120,-13400,'Stanley Dock']]],
+ ['manchester','#f6c300',[-1660,-13960],[['50',-5600,-13000,'the Quays'],['X50',-5080,-12150,'Old Trafford'],['216',620,-14150,'the Etihad'],['43',-2060,-11800,'Airport'],['135',-2020,-14700,'Victoria'],['V1',-2660,-13120,'Deansgate']]]];
+function cityRoutes56(net){try{const big=e=>(net.flags[e]&16)&&!(net.flags[e]&12)&&/primary|secondary|tertiary|unclassified|residential/.test(net.clsName(e)),at=(x,z)=>{const q=net.nearest(x,z,260,big);return q?q.e:null},out=[];
+ const add=(ref,name,colour,a,b)=>{if(a==null||b==null)return;let f=null;for(const h of[a*2,a*2+1]){if(h&1&&net.flags[a]&1)continue;for(const k of[b*2,b*2+1]){if(k&1&&net.flags[b]&1)continue;const r=net.route(net.endNode(h),net.startNode(k));if(!r)continue;const R=[h,...r.filter(q=>q!==h&&q!==k),k],L=R.reduce((s,q)=>s+net.len[q>>1],0);if(!f||L<f.L)f={R,L}}}if(f&&f.R.length>4)out.push({ref,name,colour,seq:f.R.map(q=>[q>>1,q&1?-1:1]),stops:[],city56:true})};
+ let hubs=[];for(const[key,colour,hub,L]of BUS56){const h=at(...hub);hubs.push(h);for(const[ref,x,z,name]of L){const e=at(x,z);add(ref,name,colour,h,e);add(ref,name,colour,e,h)}}
+ add('X62','Manchester','#5a2d82',hubs[0],hubs[1]);add('X62','Liverpool','#5a2d82',hubs[1],hubs[0]);net.routes=(net.routes||[]).filter(r=>!r.city56).concat(out);return out.length}catch(e){console.warn('city buses',e);return 0}}

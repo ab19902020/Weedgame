@@ -58,7 +58,7 @@ function cityMat56(){
  m.emissiveNode=sky.mul(fr).mul(g).mul(z(1).sub(Z.night.mul(.9))).mul(.62).add(warm.mul(lit).mul(1.15)).add(wall.mul(H(1,.76,.46)).mul(flood).mul(z(1).sub(g)));
  m.name='city56';haze56(m);return cbMat56=m;
 }
-const cbHex56=new Map;function cbCol56(c){if(Array.isArray(c))return c;let v=cbHex56.get(c);if(!v){let k;try{k=new Lt(c)}catch{k=new Lt('#b9b2a6')}cbHex56.set(c,v=[k.r,k.g,k.b])}return v}
+const cbHex56=new Map;function cbCol56(c){if(Array.isArray(c))return c;let v=cbHex56.get(c);if(!v){const n=String(c).toLowerCase(),k=new Lt({verdigris:'#5f9a86',sandstone:'#c0a884',limestone:'#cfc7b4',terracotta:'#b0613f',cream:'#e6dcc0',copper:'#6f9f8b'}[n]||(n[0]==='#'&&/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(n)||ae.Color.NAMES[n]!==void 0?n:'#b9b2a6'));cbHex56.set(c,v=[k.r,k.g,k.b])}return v}
 class CityGeo56{
  constructor(){this.p=[];this.nn=[];this.uv=[];this.c=[];this.l=[];this.f=[];this.fl=0;this.set(0,0,0)}
  // the frame (u,v)->(x,z): v is the front's outward direction

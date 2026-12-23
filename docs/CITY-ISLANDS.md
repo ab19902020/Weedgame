@@ -20,8 +20,8 @@ real, and the island edge, airport and bridge are drawn in.
 The London box is wider than the others (about 5 by 3 km).
 
 The map gives outlines, streets and names. It rarely gives height or material, so roof heights come from the Environment Agency's laser
-survey (`tools/pipeline/lidar_buildings.py`). That service was refusing requests on the day of this check, so its cover of the city
-centres is **not confirmed**. The faces of the landmarks have to be modelled by hand.
+survey (`tools/pipeline/lidar_buildings.py`) where it answers, from Overture's building footprints (which carry Microsoft's height
+estimates), and from the number of floors on the map. The faces of the landmarks are modelled by hand.
 
 ## Size
 
@@ -29,11 +29,37 @@ centres is **not confirmed**. The faces of the landmarks have to be modelled by 
 - Tile numbers allow about 51 km each way from the centre of the map.
 - `network.bin` (76,001 road pieces) loads in one go at the start. Before several cities go in, roads must load per island.
 
-## Order of work
+## What is built (1.8.89 dev-56)
 
-1. Make the map builder place a city at a chosen spot in the sea, with a shore, and load its roads only when the player is near.
-2. Liverpool: ground, streets, buildings and docks; then the landmarks; then the city's own materials, signs and street furniture.
-3. A bridge from the present coast and the airport, with flights between airports.
-4. Test on a phone and settle the detail level. Then repeat for the other cities, one at a time.
+| | Liverpool | Manchester |
+|---|---|---|
+| Island | on the sea at about (-10200, -12500) | at about (-2100, -13900) |
+| Hand-made landmarks | Liver, Cunard and Port of Liverpool buildings, St Nicholas, Town Hall, Albert Dock and its warehouses, museum, arena, wheel, St George's Hall, William Brown Street, Lime Street, radio tower, St Luke's, both cathedrals, Stanley Dock warehouse, Titanic hotel, Anfield, the new dock stadium | Town Hall, Central Library, Midland, Beetham Tower, Deansgate Square, Viadux, City Tower, Manchester Central, Royal Exchange, John Rylands, Corn Exchange, Cathedral, Urbis, Victoria, CIS Tower, Angel Square, Justice Centre, Kimpton clock tower, Mayfield sheds, Etihad campus, Co-op Live, Old Trafford, the Lowry |
+| Water | docks with stone quay walls, the river wall | the Irwell and the canals with stone banks |
+| Look | pale, slightly warm paving; stone and buff brick on the waterfront | cool grey paving; dark red brick |
 
-Shop names follow `BRAND-PARODY.md`. Map data (c) OpenStreetMap contributors, ODbL; height data (c) Environment Agency, OGL v3.
+- **Bridges:** Mersey Bridge (county to Liverpool, 4.2 km, cable-stayed), East Lancs Bridge (Liverpool to Manchester, 1.9 km, steel arch),
+  Cheshire Bridge (Manchester to the county, 6.0 km, suspension). They are part of the road network, so traffic and the sat-nav use them.
+- **Airports:** one on each island, with check-in desks. Flights: Liverpool to Manchester £49, either city to Loddon Vale £39, from Loddon
+  Vale £59.
+- **Skyline:** each city's `far.json` holds its ground on a 96 m grid and its larger buildings as blocks. They show wherever the real
+  streets are not loaded.
+
+### Where things are
+
+| Step | File |
+|---|---|
+| Shape of an island, heights, streets, tiles | `tools/pipeline/cities/`, `tools/pipeline/build_world.py` |
+| Joining the cities to the county's world | `tools/world/merge_city.py` |
+| Landmarks, quays, skyline | `builds/1.8.89-dev-56/src/city*56.js` |
+| Bridges and airports | `builds/1.8.89-dev-56/src/cityBridges56.js`, `cityAirport56.js` |
+
+### Adding the next city
+
+1. Give it an anchor and an island outline in `tools/pipeline/cities/`, build it, and check it with `ctiles.cjs`.
+2. Model its landmarks in a new `city<Name>56.js`, using the shapes in `cityKit56.js`.
+3. Add a bridge to `BR56` and an airport to `AIR56`.
+4. Every city's roads are still in one network file that loads at the start. This is fine for two cities; more need loading per island.
+
+Shop names follow `BRAND-PARODY.md`. Map data (c) OpenStreetMap contributors, ODbL. Building heights (c) Overture Maps Foundation and
+Microsoft, ODbL. Ground heights (c) Environment Agency, OGL v3, through the open terrain tiles on AWS.

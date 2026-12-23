@@ -479,7 +479,8 @@ for wid, ll, t in waterlines:
     lower_lines.append((LineString(proj(ll)), -1, 'water'))
 ltree = shapely.STRtree([l for l, _, _ in lower_lines])
 bridge_fixes = 0
-for e in edges:
+if CITY: lower_lines += [(LineString(e['pts']), i, 'road') for i, e in enumerate(edges) if e['bridge'] and len(e['pts']) > 1]; ltree = shapely.STRtree([l for l, _, _ in lower_lines])
+for e in (sorted(edges, key=lambda e: e['layer']) if CITY else edges):
     if not e['bridge']:
         continue
     p = e['pts']; y = e['y']
@@ -489,7 +490,7 @@ for e in edges:
     line = LineString(p)
     for j in ltree.query(line):
         l2, ei, kind = lower_lines[j]
-        if ei >= 0 and (edges[ei]['layer'] >= e['layer'] and not edges[ei]['tunnel']):
+        if ei >= 0 and (edges[ei]['layer'] >= e['layer'] and not edges[ei]['tunnel']) and not (CITY and not edges[ei]['bridge'] and edges[ei] is not e and not {edges[ei]['a'], edges[ei]['b']} & {e['a'], e['b']}):
             continue
         x = line.intersection(l2)
         if x.is_empty:
@@ -514,6 +515,8 @@ for e in edges:
 for e in edges:
     if not e['bridge']:
         e['y'][0] = node_xyz[e['a'], 1]; e['y'][-1] = node_xyz[e['b'], 1]
+
+if CITY: shore.terrain = terrain; log('flyover heights agreed', shore.agree(edges, DRIVE))
 
 # --------------------------------------------------------------------------- junction controls
 log('junction controls')
@@ -1027,6 +1030,7 @@ for wid, ll, t in railways:
 railtree = shapely.STRtree([l for l, _ in rails]) if rails else None
 
 # --------------------------------------------------------------------------- per-edge geometry for surfaces
+if CITY: city_tracks, _n = shore.tracks(rails, edges, DRIVE); log('tracks', len(city_tracks), _n); track_tree = shapely.STRtree([LineString(p) for _, p, _ in city_tracks]) if city_tracks else None
 log('surface geometry')
 edge_lines = [LineString(e['pts']) for e in edges]
 etree = shapely.STRtree(edge_lines)
@@ -1313,7 +1317,13 @@ def build_tile(ix, iz):
             continue
         br_meta.append([len(e['pts']), e['width'], 0 if e['cls'] in DRIVE else 1, i])
         br_pts.append(np.stack([e['pts'][:, 0] - ox, e['y'], e['pts'][:, 1] - oz], 1))
-    if railtree is not None:
+    if CITY and city_tracks:
+        for j in track_tree.query(tb):
+            kd, p, y = city_tracks[j]
+            if kd == 2 and tile_of(*p[len(p) // 2]) == (ix, iz):
+                q = np.arange(0, len(p), 2) if len(p) > 4 else np.arange(len(p)); q = q if q[-1] == len(p) - 1 else np.r_[q, len(p) - 1]
+                br_meta.append([len(q), 4.5, 2, -1]); br_pts.append(np.stack([p[q, 0] - ox, y[q] - .2, p[q, 1] - oz], 1))
+    if railtree is not None and not CITY:
         for j in railtree.query(tb):
             l, t = rails[j]
             if t.get('bridge') in (None, 'no'):
@@ -1329,8 +1339,21 @@ def build_tile(ix, iz):
     A['brP'] = np.concatenate(br_pts).astype(np.float32).ravel() if br_pts else np.zeros(0, np.float32)
     A['brM'] = np.array(br_meta, np.float32).ravel() if br_meta else np.zeros(0, np.float32)
     # rails (non-bridge) as lines with terrain heights handled at runtime
-    rl = []
-    if railtree is not None:
+    rl = []; ry = []; tl = []; ty = []
+    if CITY and city_tracks:
+        for j in track_tree.query(tb):
+            kd, p, y = city_tracks[j]
+            if kd == 2: continue
+            k = 0     # (whole 4 m pieces: each piece belongs to the tile its middle is in)
+            own = [tile_of(*((p[i] + p[i + 1]) / 2)) == (ix, iz) for i in range(len(p) - 1)]
+            while k < len(own):
+                if not own[k]: k += 1; continue
+                m = k
+                while m < len(own) and own[m]: m += 1
+                (rl if kd == 0 else tl).append(p[k:m + 1]); (ry if kd == 0 else ty).append(y[k:m + 1]); k = m
+        cat = lambda v, d: np.concatenate(v).astype(d) if v else np.zeros(0, d)
+        A['railY'] = cat(ry, np.float32); A['tramY'] = cat(ty, np.float32); A['tramC'] = np.concatenate([quant(r, ox, oz) for r in tl]).ravel() if tl else np.zeros(0, np.int16); A['tramN'] = np.array([len(r) for r in tl], np.uint16)
+    if railtree is not None and not CITY:
         for j in railtree.query(tb):
             l, t = rails[j]
             if t.get('bridge') not in (None, 'no'):

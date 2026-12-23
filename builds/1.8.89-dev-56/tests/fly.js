@@ -1,0 +1,3 @@
+const P=GC,A=P.airports,m=P.brothers.me,out=[];const step=__ev('Myt');P.wanted&&(P.wanted.level=0);const c0=m.cash??m.money;
+for(const [f,t] of [['liverpool','manchester'],['manchester','county'],['county','liverpool']]){const d=A.desks.find(q=>q.from===f&&q.to===t);if(m.vehicle){m.vehicle=null}P.teleport(d.x,d.z,0);await Q.wait(()=>!P._needGround&&Q.near(),9000);m.x=d.x;m.z=d.z;const pr=P.flight.prompt();const before=m.cash??m.money;const u=P.flight.use();await Q.wait(()=>!P.airports.busy&&Math.hypot(m.x-d.x,m.z-d.z)>500,9000);await Q.wait(()=>!P._needGround,9000);out.push([f,t,pr&&pr.text,u,[m.x,m.y,m.z].map(v=>+v.toFixed(1)),before-(m.cash??m.money),P.tiles.terrain(m.x,m.z)])}
+return JSON.stringify(out)
