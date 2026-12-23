@@ -1,5 +1,5 @@
 // ---- the crowd: 58 textured people on one skeleton, recorded movement, drawn in a handful of calls ----
-const ROWS58=192,W58=64,FAR58=500,PAR58=[-1,0,1,2,3,2,5,6,7,2,9,10,11,0,13,14,15,0,17,18,19];
+const ROWS58=256,W58=64,FAR58=500,PAR58=[-1,0,1,2,3,2,5,6,7,2,9,10,11,0,13,14,15,0,17,18,19];
 const sub58=b=>{const r=[];for(let i=0;i<21;i++){let k=i;while(k>b)k=PAR58[k];k===b&&r.push(i)}return r},
  UP58=sub58(1),CH58=sub58(2),HD58=sub58(3),LA58=sub58(6),RA58=sub58(10),LF58=sub58(7),RF58=sub58(11),LL58=sub58(13),RL58=sub58(17),LS58=sub58(14),RS58=sub58(18);
 const hash58=e=>{let h=2166136261;for(const c of String(e))h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h};
@@ -75,7 +75,7 @@ class Crowd58{
   const wet=Z.wet.mul(V(.5,vR.w)).mul(V(vR.w,3.5)).mul(.26);c=c.mul(z(1).sub(wet));
   t.colorNode=c.mul(Sa(de));t.normalNode=oc(Ie(vN));const skin=yt(z(1).sub(V(.5,vR.w)),V(5.5,vR.w));t.roughnessNode=Q(Q(z(.84),z(.55),wet.mul(3)),z(.56),skin);t.emissiveNode=Ji(de).mul(c).add(c.mul(skin).mul(H(.05,.018,.012))).add(H(.45).mul(bands).mul(Z.night));return t}
  // --- who a person is: body, clothes, walk ---
- dress(e){const l=e.look||{},h=hash58(e.id??Math.random()),R=k=>((Math.imul(h^k*0x9e3779b1,0x85ebca6b)>>>0)%1e4)/1e4,U8=P.U||Z,night=U8.night?.value??0,s={h,R,t:R(1)*9,dyes:new Float32Array(28),clip:null,k:1,yaw:null,seen:0,q:0};
+ dress(e){const l=e.look||{},h=hash58(l.s58??e.id??Math.random()),R=k=>((Math.imul(h^k*0x9e3779b1,0x85ebca6b)>>>0)%1e4)/1e4,U8=P.U||Z,night=U8.night?.value??0,s={h,R,t:R(1)*9,dyes:new Float32Array(28),clip:null,k:1,yaw:null,seen:0,q:0};
   const f=!!l.female,uni=l.citizen===null&&l.top!=null&&(e.staff||l.work||e.teller||e.customer===undefined&&e.staff!==undefined);let pool;const C=CAST58,all=this.people.filter(p=>!!p.f===f&&p.n!=="builder").map(p=>p.n);
   const city=this.zone(e);s.city=city;
   if(e.role58)pool=[].concat(e.role58);else if(e.hiVis||e.officer)pool=["24"];else if(e.jog58)pool=f?["29","sophia"]:["track","32","23"];
@@ -100,7 +100,7 @@ class Crowd58{
   return s}
  zone(e){let c=this._z;if(!c||Math.hypot(c.x-e.x,c.z-e.z)>120){const k=iG(e.x,e.z),off=Math.max(1-Math.hypot(e.x+1700,e.z+10230)/900,1-Math.hypot(e.x-3010,e.z+9230)/900);c=this._z={x:e.x,z:e.z,busy:k>.3,suits:off>0?.72:k>.5?.34:.12}}return c}
  // --- what a person is doing now: [clip, rate] or a place in a clip ---
- choose(e,s,v,dt){const c=this.clip,r=e.react;
+ choose(e,s,v,dt){const c=this.clip,r=e.react;if(e.drive58)return["idle",1];
   if(e.act58){const a=e.act58;if(c[a.clip]){if(a.t0==null)a.t0=0;return[a.clip,a.rate||1,a]}}
   if(e.pose==="seated"||e.mode==="seated")return[s.sit||=(e.staff||s.f?["sit2","sit2","sit_think"]:["sit2","sit_think"])[Math.floor(s.R(30)*2)]=== "sit_think"&&!e.bench58?"sit2":"sit2",1];
   if(e.hit58){s.once={clip:e.hit58.clip,t0:.06,rate:1.25};s.onceT=null;e.hit58=null}
@@ -112,7 +112,7 @@ class Crowd58{
   if(v>.14){if(e.wound&&v<2)return[e.wound.zone==="leg"?"limp":"hurt",v/(c[e.wound.zone==="leg"?"limp":"hurt"].v*k)];
    let n=e.walk58||(e.pose==="phone"?"walk_phone":s.walk);if(e.pose==="umbrella"&&/drunk|phone|fold|look/.test(n))n="walk";const w=c[n].v*k;if(v>w*1.62)n=v<2.0?"walk_quick":v<2.75?(s.heavy?"run_heavy":"run_jog"):v<4.7?"run":"sprint";else if(v<w*.5&&n!=="walk_drunk2"&&v<.55)n="walk_drunk2"===s.walk?n:"walk_look";
    return[n,Math.max(.35,Math.min(1.7,v/(c[n].v*k)))]}
-  if(e.idle58==="ground")return[s.R(41)<.5?"idle_look":"talk_"+(s.R(42)<.5?"a":"b"),1];if(e.idle58&&c[e.idle58])return[e.idle58,1];
+  if(e.idle58==="ground")return[s.R(41)<.62?"idle_look":"talk_a",1];if(e.idle58&&c[e.idle58])return[e.idle58,1];
   switch(e.pose){case"phone":return["idle_phone",1];case"hands":return["hands_up",1];case"shelter":case"brace":return["afraid",1];case"flee":return["afraid",1];case"wave":return["wave",1];case"point":return["traffic",1];case"talk":{const o=e.partner;return[(e.angry58?["row_a","row_b"]:["talk_a","talk_b"])[o&&hash58(o.id)>s.h?0:1],1]}}
   if(e.mode==="talk"&&e.partner)return[hash58(e.partner.id)>s.h?"talk_a":"talk_b",1];
   if(e.kneel)return["kneel",1];
@@ -133,7 +133,7 @@ class Crowd58{
   if(c[n].pair){P8[0]*=.25;P8[2]*=.25}else if(!c[n].loop&&fall<=.012){P8[0]*=.5;P8[2]*=.5}
   if(O&&fall<=.012){const f=s.yaw??e.heading,Y=(dirn??f)-f;turn58(Q8,UP58,ax58(1,0,0,(O.spine+O.spineLo)*Math.cos(Y)*.6));turn58(Q8,UP58,ax58(0,1,0,O.twist*.6));turn58(Q8,HD58,ax58(1,0,0,O.head*.5))}
   // hands that hold something
-  const seated=e.pose==="seated",busy=o||fall>.012||e.fight||e.fight58||e.idle58==="ground"||s.gs>.02||seated&&!e.wheel58;s.prop=null;
+  const seated=e.pose==="seated",busy=o||fall>.012||e.fight||e.fight58||e.idle58==="ground"||s.gs>.02||seated&&!e.wheel58||!!e.drive58;s.prop=null;
   if(!busy){const um=e.pose==="umbrella";if(um){hold58(Q8,10,RA58,-.42,0,-.16,.95);hold58(Q8,11,RF58,-2.1,.25,-.1,.95);s.prop="umbrella"}
    else if(s.carry==="coffee"&&s.v<2&&e.pose!=="phone"){hold58(Q8,10,RA58,-.12,0,-.1,.9);hold58(Q8,11,RF58,-1.5+.1*Math.sin(this.now*1.1+s.h%7),.18,0,.9);s.prop="coffee"}
    else if(s.carry==="pint"&&s.v<2&&s.clip!=="drunk_drink"){const sip=Math.max(0,Math.sin(this.now*.5+s.h%9)-.86)*7;hold58(Q8,10,RA58,-.2-.35*sip,0,-.12,.85);hold58(Q8,11,RF58,-1.45-.75*sip,.25,0,.85);s.prop="pint"}
@@ -144,22 +144,23 @@ class Crowd58{
   // they glance about, and at whatever is happening; most look at you as you come close
   if(near&&fall<=.012&&!s.stickHead){let L=e.look58||0;const me=P.brothers?.me;if(!L&&me&&me!==e&&s.h%4){const dx=me.x-e.x,dz=me.z-e.z,d=dx*dx+dz*dz;if(d<30&&d>.3){const a=Math.atan2(dz,dx)-(s.yaw??e.heading),b=Math.atan2(Math.sin(a),Math.cos(a));if(Math.abs(b)<1.5)L=-Math.max(-.95,Math.min(.95,b))}}const w=(L||.3*Math.sin(this.now*.31+s.h%13)*Math.max(0,Math.sin(this.now*.17+s.h%5)));s.head=(s.head||0)+(w-(s.head||0))*Math.min(1,dt*4);turn58(Q8,HD58,ax58(0,1,0,s.head))}
   if(e.chatMouth||e.mouth)turn58(Q8,HD58,ax58(1,0,0,.05*Math.sin(this.now*5+s.h%7)));
-  if(e.wheel58!=null){}
+  if(e.drive58)drive58(Q8,s,e.drive58,this.now);
   // where every joint is, then each bone's turn and shift
   const J=s.p.J,X=this.X,D=this.D,o0=s.row*W58*4;X[0]=J[0]+P8[0];X[1]=P8[1];X[2]=J[2]+P8[2];
   for(let b=1;b<21;b++){const a=PAR58[b],i=a*4,qx=Q8[i],qy=Q8[i+1],qz=Q8[i+2],qw=Q8[i+3],x=J[b*3]-J[a*3],y=J[b*3+1]-J[a*3+1],w=J[b*3+2]-J[a*3+2],tx=2*(qy*w-qz*y),ty=2*(qz*x-qx*w),tz=2*(qx*y-qy*x);X[b*3]=X[a*3]+x+qw*tx+qy*tz-qz*ty;X[b*3+1]=X[a*3+1]+y+qw*ty+qz*tx-qx*tz;X[b*3+2]=X[a*3+2]+w+qw*tz+qx*ty-qy*tx}
+  if(e.drive58){const w=qv58(Q8,4,0,.07,.09),x=X[12]+w[0],y=X[13]+w[1],z=X[14]+w[2];for(let i=0;i<63;i+=3){X[i]-=x;X[i+1]-=y;X[i+2]-=z}}
   for(let b=0;b<21;b++){const i=b*4,qx=Q8[i],qy=Q8[i+1],qz=Q8[i+2],qw=Q8[i+3],x=J[b*3],y=J[b*3+1],w=J[b*3+2],tx=2*(qy*w-qz*y),ty=2*(qz*x-qx*w),tz=2*(qx*y-qy*x),k=o0+b*8;D[k]=qx;D[k+1]=qy;D[k+2]=qz;D[k+3]=qw;D[k+4]=X[b*3]-(x+qw*tx+qy*tz-qz*ty);D[k+5]=X[b*3+1]-(y+qw*ty+qz*tx-qx*tz);D[k+6]=X[b*3+2]-(w+qw*tz+qx*ty-qy*tx)}
   this.stats.posed++}
  tab(c,f){const x=Math.max(0,Math.min(1,f))*16,i=Math.min(15,Math.floor(x));return c.tab[i]+(c.tab[i+1]-c.tab[i])*(x-i)}
  can(e){return this.ready&&!e.infected&&!e.rgDance&&!e.crawling&&!e.swimming&&e.pose!=="swim"&&!e.carried&&!e.mxBike&&!e.mxCrash&&!e.ridingId&&!e.vehicle&&!e.previewRole&&!e.lostLimbs&&!e.headLost&&e.mode!=="inCar"&&e.pose!=="ride"&&e.pose!=="ride_cycle"&&e.pose!=="hang"&&e.pose!=="ridestand"&&e.pose!=="aim"&&e.pose!=="hold"&&!e.inCar&&!e.keeper70&&!e.carrying&&!(e.look?.citizen>=14&&e.look.citizen<42)}
- begin(eye,dt,now){this.f++;this.now=now;this.dt=dt;this.ox=Math.round(eye.x/8)*8;this.oy=Math.round(eye.y/8)*8;this.oz=Math.round(eye.z/8)*8;this.group.position.set(this.ox,this.oy,this.oz);for(const g of this.near)g&&(g.n=0);this.nf=0;this.stats.near=this.stats.far=this.stats.posed=0;this.props.begin()}
+ begin(eye,dt,now){this.f++;this.now=now;this.dt=dt;this.ox=Math.round(eye.x/8)*8;this.oy=Math.round(eye.y/8)*8;this.oz=Math.round(eye.z/8)*8;this.group.position.set(this.ox,this.oy,this.oz);for(const g of this.near)g&&(g.n=0);this.nf=0;this.stats.near=this.stats.far=this.stats.posed=0;this.props.begin();const L=this.seats;if(L&&L.length){for(const e of L)this.take(e,0,false);L.length=0}}
  take(e,d2,shadow){const cm=this.eye||P.camera.position,cx=e.x-cm.x,cy=(e.y||0)+1-cm.y,cz=e.z-cm.z;d2=cx*cx+cy*cy+cz*cz;let s=this.st.get(e);if(!s||s.look!==e.look||s.hv!==!!(e.hiVis||e.officer)||s.jog!==!!e.jog58){const row=s?.row;s=this.dress(e);s.look=e.look;s.hv=!!(e.hiVis||e.officer);s.jog=!!e.jog58;s.row=row??-1;s.fresh=true;this.st.set(e,s)}
   if(s.row==null||s.row<0||this.rowOf[s.row]!==s){const r=this.free.pop();if(r==null)return false;s.row=r;this.rowOf[r]=s;this.live.add(s);s.fresh=true}
   const D=this.D,o=s.row*W58*4;if(s.fresh){s.fresh=false;s.acc=9;for(let r=0;r<7;r++){for(let j=0;j<4;j++)D[o+(44+r)*4+j]=s.dyes[r*4+j]||(j<3?1:0);const m=s.p.lum[r]||[.2,.2,.2];D[o+(51+r)*4]=m[0];D[o+(51+r)*4+1]=m[1];D[o+(51+r)*4+2]=m[2]}}
-  const gap=this.f-s.last;s.last=this.f;s.acc=(gap>2?.05:s.acc||0)+this.dt;const near=d2<(s.near?784:625),step=d2<900?1:d2<3600?2:4;if(gap>2){s.k=1;s.yaw=null}
+  const gap=this.f-s.last;s.last=this.f;s.acc=(gap>2?.05:s.acc||0)+this.dt;const near=d2<(e.drive58?(s.near?256:196):s.near?784:625),step=d2<900?1:d2<3600?2:4;if(gap>2){s.k=1;s.yaw=null}
   if(step===1||gap>2||(this.f+s.row)%step===0){this.pose(e,s,Math.min(.2,s.acc),near);s.acc=0}
-  let h=e.heading||0;if(e.pose==="flee")h+=Math.PI;if(e.react&&(e.react.fall||e.fall)>.02||e.fall>.02&&e.react){const w=e.react;h=(w.dir??h)+Math.PI+(w.fallTurn||0)}if(s.yaw==null)s.yaw=h;let dy=h-s.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));s.yaw+=dy*(1-Math.exp(-this.dt*(e.fight?20:e.fall>.02?14:9)));
-  const a=o+168;D[a]=e.x-this.ox;D[a+1]=(e.y||0)-this.oy+(e.lift58||0);D[a+2]=e.z-this.oz;D[a+3]=Math.PI/2-s.yaw;D[a+4]=s.h1;D[a+5]=Math.max(e.mouth||0,e.chatMouth||0);D[a+6]=s.wide;const w=e.wounds?.[0],b=o+232;D[b]=w?w.a:0;D[b+1]=w?w.y:0;D[b+2]=w?Math.max(.05,w.r):0;D[b+3]=s.vest||0;
+  let h=e.heading||0;if(e.pose==="flee")h+=Math.PI;if(e.react&&(e.react.fall||e.fall)>.02||e.fall>.02&&e.react){const w=e.react;h=(w.dir??h)+Math.PI+(w.fallTurn||0)}if(s.yaw==null)s.yaw=h;let dy=h-s.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));if(e.drive58)s.yaw=h;else s.yaw+=dy*(1-Math.exp(-this.dt*(e.fight?20:e.fall>.02?14:9)));
+  const a=o+168;D[a]=e.x-this.ox;D[a+1]=(e.y||0)-this.oy+(e.lift58||0);D[a+2]=e.z-this.oz;D[a+3]=Math.PI/2-s.yaw;D[a+4]=e.drive58?.97:s.h1;D[a+5]=Math.max(e.mouth||0,e.chatMouth||0);D[a+6]=s.wide;const w=e.wounds?.[0],b=o+232;D[b]=w?w.a:0;D[b+1]=w?w.y:0;D[b+2]=w?Math.max(.05,w.r):0;D[b+3]=s.vest||0;
   s.near=near;let g=null;if(near){g=this.body(s.p);if(g.n<24){g.I.array[g.n++]=s.row;this.stats.near++}else g=null}if(!g){const i=this.nf++*2;this.farI.array[i]=s.row;this.farI.array[i+1]=s.p.i;this.stats.far++}
   if(d2<1600&&(s.prop||s.hat||s.carry==="pack"||s.carry==="handbag"||s.stick))this.props.put(this,e,s,D,o);return true}
  end(){for(const s of this.live)if(this.f-s.last>90){this.live.delete(s);this.rowOf[s.row]=null;this.free.push(s.row);s.row=-1}
