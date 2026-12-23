@@ -21,3 +21,9 @@ rep(W,'for(let[E,D]of _t)zt.push(E,D)});let Ht=Yo(zt,Zt.length?Zt:null);for(let 
 rep(W,'!0)),Rt===13)continue;','!0)),Rt===13||ot[et][0].gone54)continue;')
 # no door steps out into a lane
 rep(W,'e54.ground=(X5,Z5)=>{const y5=o(X5,Z5);','e54.ground=(X5,Z5)=>{if(Q5&&lane54(Q5,X5+s,Z5+a,tt-3,q,.4)!==null)return null;const y5=o(X5,Z5);')
+# collision opens for a lane at any height of the building, not only near its base; below a raised lane the wall stays solid
+rep(W,'at=(et,ft,pt)=>Y0(et+s,ft+a,pt,.15,.3)||Y0(et+s,ft+a,pt-2.4,.15,.3)||Y0(et+s,ft+a,pt+2.4,.15,.3),nt=(et,ft)=>{','at=(et,ft,pt,tp=pt)=>{if(!Y0(et+s,ft+a,null,.15,.3))return!1;for(let h=-2.4;h<2.5||pt+h<tp-1;h+=2.4)if(Y0(et+s,ft+a,pt+h,.15,.3))return!0;return!1},nt=(et,ft,tp)=>{')
+rep(W,'if(at(tt+(Mt-tt)*yt/At,gt+(Dt-gt)*yt/At,ft))return!0','if(at(tt+(Mt-tt)*yt/At,gt+(Dt-gt)*yt/At,ft,tp))return!0')
+rep(W,'m.push(C.length/2,qt.length,nt(qt,tt)?ct(qt,wo,tt):wo,tt)','m.push(C.length/2,qt.length,nt(qt,tt,wo)?ct(qt,wo,tt):wo,tt)')
+rep(W,'Ot=Rt=>!at(Mt+(At-Mt)*Rt,Dt+(yt-Dt)*Rt,tt),','Ot=Rt=>!at(Mt+(At-Mt)*Rt,Dt+(yt-Dt)*Rt,tt,pt),')
+rep(W,'dt&&Wt<0?Wt=Vt:!dt&&Wt>=0&&(Xt(Wt,Vt),Wt=-1)}','dt&&Wt<0?Wt=Vt:!dt&&Wt>=0&&(Xt(Wt,Vt),Wt=-1);if(!dt&&!at(Mt+(At-Mt)*(Vt+Ut)/2,Dt+(yt-Dt)*(Vt+Ut)/2,tt)){const r=Qe(Mt+(At-Mt)*(Vt+Ut)/2+s,Dt+(yt-Dt)*(Vt+Ut)/2+a,null,.15,.3);if(r){const N=near54([[Mt+(At-Mt)*Vt,Dt+(yt-Dt)*Vt],[Mt+(At-Mt)*Ut,Dt+(yt-Dt)*Ut]],s,a,tt+3,pt),y=N&&lane54(N,Mt+(At-Mt)*(Vt+Ut)/2+s,Dt+(yt-Dt)*(Vt+Ut)/2+a,tt+3,pt,.5);y!=null&&y-1.6>tt+1.5&&(m.push(C.length/2,2,y-1.6,tt),C.push(Mt+(At-Mt)*Vt+s,Dt+(yt-Dt)*Vt+a,Mt+(At-Mt)*Ut+s,Dt+(yt-Dt)*Ut+a))}}}')

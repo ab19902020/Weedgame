@@ -46,7 +46,7 @@ _t=F[A]; _i=_t.index('var Z={sunDir:Bt('); _j=_t.index('wetLightN:Bt(0)}',_i)+le
 _z=_t[_i:_j]; assert _z.count('Bt(')>100
 F[A]=_t[:_i]+'var zu54=v=>Bt(v).setGroup(ms),'+_re.sub(r'(?<![\w.])Bt\(','zu54(',_z)[4:]+_t[_j:]
 # lacy foam instead of round cells
-rep(A,'lt=pe(dd,s.xz.sub(n.mul(i.mul(.09))).mul(1/2.2)).b,','lt=Gs(z(1).sub(Rt(pe(dd,s.xz.sub(n.mul(i.mul(.09))).mul(1/2.6)).g.sub(.5)).mul(4.6)),0,1).mul(.5).add(pe(dd,s.xz.add(n.mul(i.mul(.05))).mul(1/1.15)).r.mul(.5)),')
+rep(A,'lt=pe(dd,s.xz.sub(n.mul(i.mul(.09))).mul(1/2.2)).b,','lt0=pe(dd,s.xz.sub(n.mul(i.mul(.09))).mul(1/2.2)).b,lt=Gs(z(1).sub(Rt(pe(dd,s.xz.sub(n.mul(i.mul(.09))).mul(1/2.6)).g.sub(.5)).mul(4.6)),0,1).mul(.5).add(pe(dd,s.xz.add(n.mul(i.mul(.05))).mul(1/1.15)).r.mul(.5)),')
 rep(A,'.sub(.1))).mul(1.1),swF=','.sub(.1))).mul(.62),swF=')
 # --- diving: a real splash, a trail of bubbles on the way down, and a splash coming up
 rep(A,'a.audio?.play?.("water",r.x,Y,r.z,.5),a.underwater?.bubbles(r.x,Y-.5,r.z,12,.4)','a.audio?.play?.("water",r.x,Y,r.z,.62),splash54(a,r.x,Y,r.z,1),a.underwater?.bubbles(r.x,Y-.5,r.z,30,.55),a.haptics?.rumble?.(.25,.35,110)')
@@ -61,3 +61,6 @@ rep(A,'this.rocks=new we(Pte(),','this.rocks=new we(smooth54(Pte()),')
 rep(A,'f=h.sub(c).div(l).mul(u),p=d.sub(c).div(l).mul(u),cap=','sl55=Q(z(.85),z(.34),K(4,80,camD)),f=h.sub(c).div(l).mul(u).mul(sl55),p=d.sub(c).div(l).mul(u).mul(sl55),cap=')
 rep(A,'NoV=yt($t(T,k),0),S=Le(z(1).sub(NoV),5).mul(.96).add(.02)','NoV=yt($t(T,k),k.y.mul(.82).add(.05)),S=Le(z(1).sub(NoV),5).mul(.88).add(.02)')
 rep(A,'N=sc(k.negate(),T),I=zA(N)','N=sc(k.negate(),T),I=zA(Ie(H(N.x,yt(Rt(N.y),.07),N.z)))')
+# open-sea whitecaps keep the original noise: lace would tile from the air
+rep(A,'.mul(Y.mul(.44).add(.045)).mul(K(.45,.7,lt))','.mul(Y.mul(.44).add(.045)).mul(K(.45,.7,lt0))')
+rep(A,'.mul(Y.mul(.32)).mul(K(.4,.75,lt))','.mul(Y.mul(.32)).mul(K(.4,.75,lt0))')
