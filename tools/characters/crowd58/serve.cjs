@@ -1,0 +1,7 @@
+// serve.cjs PAGE.html OUT.jpg W H [query] : open a page (three.js from node_modules, files from the build) and photograph it once window.done is set
+const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require('playwright');
+const [,,PAGE,OUT,W,H,Q='']=process.argv;const roots=[__dirname,'/tmp/claude-0/s/402911906921/scratchpad/game57/assets/www','/home/user/Weedgame'];
+const T={'.js':'text/javascript','.html':'text/html','.json':'application/json','.jpg':'image/jpeg','.png':'image/png'};
+const s=http.createServer((q,r)=>{const p=decodeURIComponent(q.url.split('?')[0]);for(const R of roots){const f=path.join(R,p);if(fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':T[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}}r.writeHead(404);r.end()}).listen(0,async()=>{
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:+W,height:+H}});p.on('console',m=>console.log(m.text().slice(0,400)));p.on('pageerror',e=>console.log('ERR',e.message));
+await p.goto(`http://localhost:${s.address().port}/${PAGE}?${Q}`);await p.waitForFunction('window.done',null,{timeout:100000});await p.screenshot({path:OUT,type:'jpeg',quality:88});const x=await p.evaluate('window.result??null');if(x)console.log(typeof x==='string'?x:JSON.stringify(x));await b.close();s.close();process.exit(0)});

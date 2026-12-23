@@ -1,0 +1,7 @@
+<!doctype html><body style="margin:0"><canvas id=c></canvas><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type=module>
+import * as T from 'three';const W=innerWidth,H=innerHeight,r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setClearColor(0x9aa4ad);const S=new T.Scene();S.add(new T.HemisphereLight(0xffffff,0x776655,2.2));const d=new T.DirectionalLight(0xffffff,2);d.position.set(2,4,5);S.add(d);
+const M=await(await fetch('/crowd58m.json')).json(),V=await(await fetch('/crowd58m.bin')).arrayBuffer(),dv=new DataView(V),cols=20,cw=.8,ch=2.1,rows=3,cam=new T.OrthographicCamera(-cw*cols/2,cw*cols/2,ch*rows/2,-ch*rows/2,-10,20);
+M.forEach((m,i)=>{const n=m.far.i,P=new Float32Array(n*3),N=new Float32Array(n*3),C=new Float32Array(n*3);for(let k=0;k<n;k++){const o=m.far.o+k*24;for(let a=0;a<3;a++){P[k*3+a]=dv.getInt16(o+a*2,true)/16000;N[k*3+a]=dv.getInt8(o+8+a)/127;C[k*3+a]=(dv.getUint8(o+12+a)/255)**2.2}}const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,3));g.setAttribute('color',new T.BufferAttribute(C,3));const h=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,side:2}));h.position.set((i%cols-cols/2+.5)*cw,(rows/2-1-(i/cols|0))*ch+.08,0);h.rotation.y=.5;S.add(h)});
+r.render(S,cam);window.done=1;
+</script>

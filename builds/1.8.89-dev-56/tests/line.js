@@ -1,0 +1,4 @@
+// Q.line(specs, gap) : a row of test people in front of the player, each {…fields}
+Q.line=(specs,gap=1.3,off=9)=>{const m=GC.brothers.me,a=(m.heading||0)+Math.PI,fx=Math.cos(a),fz=Math.sin(a),L=specs.map((s,i)=>{const k=(i-(specs.length-1)/2)*gap,x=m.x+fx*off-fz*k,z=m.z+fz*off+fx*k;return{id:'line'+(s.seed||i),x,z,y:GC.tiles.ground?.(x,z,m.y+1)??m.y,heading:a+Math.PI,visible:true,look:GC.people.constructor.randomLook(Math.random),speed:0,gaitSpeed:0,phase:0,t:0,mode:'idle',...s}});
+ if(!Q._ld){Q._ld=1;const D=GC.people.draw.bind(GC.people);GC.people.draw=(t,...r)=>D(Q._line?[...Q._line,...(Q._solo?t.filter(p=>p.id==='brother0'):t)]:t,...r)}Q._line=L;Q._solo=true;return L};
+Q.lineCam=(d=8,h=1.5,f=40)=>{const m=GC.brothers.me,a=(m.heading||0)+Math.PI,fx=Math.cos(a),fz=Math.sin(a),c=[m.x+fx*(9-d),m.y+h,m.z+fz*(9-d)];GC.people.c58.eye={x:c[0],y:c[1],z:c[2]};Q.cam(c,[m.x+fx*9,m.y+1,m.z+fz*9],f)};
