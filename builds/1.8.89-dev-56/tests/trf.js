@@ -1,0 +1,2 @@
+// Q.trf(secs): the whole traffic check in one line
+Q.trf=async s=>{const T=GC.traffic,seen=new Set,go=new Set;if(!T._rm58){T._rm58=1;Q.rm=0;const f=T.remove;T.remove=function(v){if(v.wait>6&&v.near)Q.rm++;return f.call(this,v)}}const id=setInterval(()=>{for(const v of T.list){if(v.around58)seen.add(v.model);if(v.go58>T.clock)go.add(v.id)}},150);const r=await Q.drv(s);clearInterval(id);return r+" round "+[...seen]+" untied "+go.size+" removed "+Q.rm+"\n"+Q.jam()};

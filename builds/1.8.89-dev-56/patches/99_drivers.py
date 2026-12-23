@@ -15,3 +15,13 @@ rep(A,'if(O>0&&Math.abs(Y)<(L.r||1)+1.1){','if(O>0&&Math.abs(Y)<(L.b58?half58(L.
 rep(A,'Y=v.parked?.14:.34,j=h*.5+O+Y;','Y=v.parked?.14:t.around58?.1:.34,j=h*.5+O+Y;')
 rep(A,'Math.atan2(-t.latV,Math.max(2.5,t.v)):0),d=this.net.len[t.h>>1]-t.s','Math.atan2(-t.latV,Math.max(2.5,t.v)):t.around58&&t.latV?Math.atan2(-t.latV,2.2):0),d=this.net.len[t.h>>1]-t.s')
 rep(A,'if(p>30&&(t.stopped=false),','if(t.around58){l=Math.min(l,5);t.passing||(t.around58=false)}if(p>30&&(t.stopped=false),')
+# once out, stay out until clear of it
+rep(A,'(c>18&&t.s>(t.passUntil??-1e9)||t.passT>7)&&(','(t.around58?t.s>t.passUntil||t.passT>60:c>18&&t.s>(t.passUntil??-1e9)||t.passT>7)&&(')
+# a car already beside something in the road drives on past it
+rep(A,'let j=O-t.len/2-(L.r||1);j<c&&(','let j=O-t.len/2-(L.r||1);j<c&&(!L.b58||j>-t.len*.65)&&(')
+# no pair of cars waits for each other for ever
+rep(A,'if(v===t||v.dead||v.hidden||v.raceHidden||Math.abs(x-(v.y||0))>2.4)continue;let E=v.x-t.x','if(v===t||v.dead||v.hidden||v.raceHidden||Math.abs(x-(v.y||0))>2.4||t.go58>this.clock&&t.ring58.includes(v))continue;let E=v.x-t.x')
+rep(A,'if(t.around58){l=Math.min(l,5);','if(t.go58>this.clock)l=Math.min(l,2.6);if(t.around58){l=Math.min(l,5);')
+rep(A,'this.retiring?.size&&this.retireTick(t,e,s),this.spawnTimer-=t','ties58(this,t),this.retiring?.size&&this.retireTick(t,e,s),this.spawnTimer-=t')
+# a green lasts at most 18 s while anybody else is waiting, so nobody sits at a red for two minutes
+rep(A,'n=e.timer>s.green*jjt;(i||n)','n=e.timer>Math.min(18,s.green*jjt);(i||n)')
