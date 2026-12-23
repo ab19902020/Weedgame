@@ -66,4 +66,16 @@ for d in cities:
     json.dump(C.pop('far'), open(f'{out}/city/{key}/far.json', 'w'), separators=(',', ':')); lm = C.pop('landmarks'); json.dump(dict(landmarks=lm, walls=C.pop('walls'), vols=C.pop('vols'), things=C.pop('things')), open(f'{out}/city/{key}/places.json', 'w'), separators=(',', ':')); man['cities'].append(C)
     print(C['name'], len(T), 'tiles', len(dry), 'dry', len(a['ea']), 'roads and paths', len(lm), 'landmarks', 'roads from', ne)
 json.dump(man, open(f'{out}/manifest.json', 'w'), separators=(',', ':'), ensure_ascii=False); json.dump(stops, open(f'{out}/stops.json', 'w'), separators=(',', ':'))
+# a county road that ran on past the old edge of the map stops there now: an island may lie beyond it
+CT = have - set(man['tiles'][:man['countyTiles']]); cut = set(); P = N['pts'].reshape(-1, 3); ND = N['nodes'].reshape(-1, 3); K = np.floor(P[:, [0, 2]] / 256).astype(int); inC = np.array([f'{i}_{j}' in CT for i, j in K])
+for e in range(len(read(f'{base}/network.bin')[1]['ea'])):
+    s, n = int(N['pstart'][e]), int(N['pcount'][e]); c = inC[s:s + n]
+    if not c.any() or N['flags'][e] & 4: continue
+    keep = np.flatnonzero(~c); a, b = (int(keep[0]), int(keep[-1])) if len(keep) else (0, 0)
+    if b - a < 1:     # wholly beyond the edge: a stub no one can use, that shapes no ground (the numbers of the rest must not move)
+        N['flags'][e] = 8; N['pcount'][e] = 2; N['name'][e] = -1; P[s + 1] = P[s] + [1, 0, 0]; N['len'][e] = 1; cut.add(e); continue
+    if a > 0: ND[N['ea'][e]] = P[s + a]; N['cutA'][e] = 0
+    if b < n - 1: ND[N['eb'][e]] = P[s + b]; N['cutB'][e] = 0
+    N['pstart'][e] = s + a; N['pcount'][e] = b - a + 1; q = P[s + a:s + b + 1]; N['len'][e] = np.hypot(np.diff(q[:, 0]), np.diff(q[:, 2])).sum(); cut.add(e)
+N['pts'], N['nodes'] = P.ravel(), ND.ravel(); H['crossings'] = [c for c in H['crossings'] if c[0] not in cut]; print('county roads ended at the coast', len(cut))
 H.pop('arrays'); open(f'{out}/network.bin', 'wb').write(zlib.compress(pack(N, H), 6)); print('all', len(N['ea']), 'roads and paths', len(N['pts']) // 3, 'points', os.path.getsize(f'{out}/network.bin'), 'bytes')

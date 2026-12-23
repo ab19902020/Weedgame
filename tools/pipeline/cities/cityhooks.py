@@ -428,11 +428,13 @@ class Shore:
                         cr.append((i, k, None, 0, float(T(pt.x, pt.y)) + clear))
                     else:
                         c2 = cum(f); s2 = l2.project(pt); m = min(len(c2) - 2, max(0, int(np.searchsorted(c2, s2, 'right')) - 1)); cr.append((i, k, u, (m, (s2 - c2[m]) / ((c2[m + 1] - c2[m]) or 1)), clear))
-        adj = {}
+        adj = {}; foot = set(); street = np.zeros(off, bool)     # (a footbridge never lifts the street its stairs come down to)
+        for e, q, dr_ in zip(edges, ids, drv):
+            if dr_: street[q] = True
         for e, q, dr_ in zip(edges, ids, drv):
             if e['tunnel']: continue
             g = .05 if e['bridge'] else .06 if dr_ and e['cls'] not in ('service', 'residential', 'living_street', 'unclassified', 'track') else .085 if dr_ else .16; ds = np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])) * g
-            for p, r_, v in zip(q[:-1].tolist(), q[1:].tolist(), ds.tolist()): adj.setdefault(p, []).append((r_, v)); adj.setdefault(r_, []).append((p, v))
+            for p, r_, v in zip(q[:-1].tolist(), q[1:].tolist(), ds.tolist()): adj.setdefault(p, []).append((r_, v)); adj.setdefault(r_, []).append((p, v)); foot.update(() if dr_ else ((p, r_), (r_, p)))
         # a road that joins the deck's own approach close by can't push it up again; nor can any footpath
         far = {}
         def reach(i):
@@ -471,10 +473,24 @@ class Shore:
                 if v <= D[q] + .005: continue
                 D[q] = v
                 for r_, c in adj.get(q, ()):
-                    if v - c > D[r_] + .005: heapq.heappush(H, (c - v, r_))
-        Y = B + D; node_xyz[:, 1] = Y[:nn]
+                    if v - c > D[r_] + .005 and not (street[r_] and (q, r_) in foot): heapq.heappush(H, (c - v, r_))
+        # and those stairs and ramps climb no steeper than stairs do
+        Y = B + D; H = [(float(Y[q]), int(q)) for q in np.flatnonzero(street)]; cap = {}; heapq.heapify(H); fd = {}
+        for e, q, dr_ in zip(edges, ids, drv):
+            if dr_ or e['tunnel']: continue
+            for p, r_, v in zip(q[:-1].tolist(), q[1:].tolist(), (np.hypot(np.diff(e['pts'][:, 0]), np.diff(e['pts'][:, 1])) * .58).tolist()): fd.setdefault(p, []).append((r_, v)); fd.setdefault(r_, []).append((p, v))
+        while H:
+            v, q = heapq.heappop(H)
+            if q in cap: continue
+            cap[q] = v
+            for r_, c in fd.get(q, ()):
+                if r_ not in cap and not street[r_] and v + c < Y[r_] + 1: heapq.heappush(H, (v + c, r_))
+        stairs = 0
+        for q, v in cap.items():
+            if not street[q] and v < Y[q] - .01 and D[q] > .01: Y[q] = max(v, B[q]); stairs += 1
+        node_xyz[:, 1] = Y[:nn]
         for e, q in zip(edges, ids): e['y'] = Y[q].copy()
-        return dict(crossings=len(cr), eased=lim, dips=len(dips), lifted=lifts, highest=round(float(D.max()), 1), short=len(H) if H else 0)
+        return dict(crossings=len(cr), stairs=stairs, eased=lim, dips=len(dips), lifted=lifts, highest=round(float(D.max()), 1), short=len(H) if H else 0)
     @staticmethod
     def fine(p, y, step):
         P, Y, at = [p[0]], [y[0]], [0]
