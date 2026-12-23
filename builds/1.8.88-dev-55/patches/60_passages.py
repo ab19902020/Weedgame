@@ -27,3 +27,7 @@ rep(W,'if(at(tt+(Mt-tt)*yt/At,gt+(Dt-gt)*yt/At,ft))return!0','if(at(tt+(Mt-tt)*y
 rep(W,'m.push(C.length/2,qt.length,nt(qt,tt)?ct(qt,wo,tt):wo,tt)','m.push(C.length/2,qt.length,nt(qt,tt,wo)?ct(qt,wo,tt):wo,tt)')
 rep(W,'Ot=Rt=>!at(Mt+(At-Mt)*Rt,Dt+(yt-Dt)*Rt,tt),','Ot=Rt=>!at(Mt+(At-Mt)*Rt,Dt+(yt-Dt)*Rt,tt,pt),')
 rep(W,'dt&&Wt<0?Wt=Vt:!dt&&Wt>=0&&(Xt(Wt,Vt),Wt=-1)}','dt&&Wt<0?Wt=Vt:!dt&&Wt>=0&&(Xt(Wt,Vt),Wt=-1);if(!dt&&!at(Mt+(At-Mt)*(Vt+Ut)/2,Dt+(yt-Dt)*(Vt+Ut)/2,tt)){const r=Qe(Mt+(At-Mt)*(Vt+Ut)/2+s,Dt+(yt-Dt)*(Vt+Ut)/2+a,null,.15,.3);if(r){const N=near54([[Mt+(At-Mt)*Vt,Dt+(yt-Dt)*Vt],[Mt+(At-Mt)*Ut,Dt+(yt-Dt)*Ut]],s,a,tt+3,pt),y=N&&lane54(N,Mt+(At-Mt)*(Vt+Ut)/2+s,Dt+(yt-Dt)*(Vt+Ut)/2+a,tt+3,pt,.5);y!=null&&y-1.6>tt+1.5&&(m.push(C.length/2,2,y-1.6,tt),C.push(Mt+(At-Mt)*Vt+s,Dt+(yt-Dt)*Vt+a,Mt+(At-Mt)*Ut+s,Dt+(yt-Dt)*Ut+a))}}}')
+# no downpipe where the eaves reach out over a lane
+rep(W,'M,b,x=0,f=!1,h=[!0,!0]){let c=Math.cos(o)','M,b,x=0,f=!1,h=[!0,!0],over=null){let c=Math.cos(o)')
+rep(W,'for(let Mt of[at,nt])f0(t,[Mt[0]+tt*1.2,S-.12','for(let Mt of[at,nt])over&&over(Mt[0],Mt[2])||f0(t,[Mt[0]+tt*1.2,S-.12')
+rep(W,'[S0,z0,m0],Rt,Ut,tt,!!n,_t)}','[S0,z0,m0],Rt,Ut,tt,!!n,_t,N5&&((X,Z)=>lane54(N5,X+s,Z+a,tt-3,tt+Mt,.15)!==null))}')
