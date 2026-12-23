@@ -68,3 +68,7 @@ rep(A,'if(m&&o14.add(s,"wallunits",m.x,m.y,m.w*.8,.34,.7,{rot:m.rot,base:1.45,co
 rep(A,'E&&o14.add(m,"wallunits",E.x,E.y,E.w*.8,.34,.7,{rot:E.rot,base:1.45,col:p[0],solid:false})','E&&kitWall54(o14,m,b,E,p[0])')
 rep(A,'{group:U?"kd":"kitchen",floor:B,wall:["plaster",T]}','{group:U?"kd":"kitchen",floor:B,wall:["plaster",T],sill:t.brothersHome?void 0:1.06}')
 rep(A,'nicotine:14271631','nicotine:0xdfd5bd')
+# --- the seaside hotels, restaurants and homes are laid out in a mirrored frame: turn their signs, menus and screens the right way round
+rep(A,'function room49(entry){','''function flip54(e){const s=e.site;if(s.ax[0]*s.ay[1]-s.ax[1]*s.ay[0]>0)return;e.group.traverse(o=>{const m=o.isMesh&&!Array.isArray(o.material)&&o.material.map,g=o.geometry;if(!m?.isCanvasTexture||g.userData.f54||!(g.type==='PlaneGeometry'||m.image?.width===768))return;g.userData.f54=!0;const u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setX(i,1-u.getX(i));u.needsUpdate=!0})}
+function room49(entry){''')
+rep(A,'if(t.kind==="bank")vault49(this.bankJobs,e,0);let r=this;','if(t.kind==="bank")vault49(this.bankJobs,e,0);flip54(e);let r=this;')
