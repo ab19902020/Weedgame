@@ -15,7 +15,7 @@ rep(A,'if(t==="works"||t==="over"){','''if(typeof t==="string"&&t.startsWith("bu
     }
     if(t==="works"||t==="over"){''')
 F['hud.css']+='''
-#phone .lastbus58card{background:linear-gradient(180deg,#0b040200 30%,#0b0402d9),url(lastbus58.webp) center/cover,#2a0f05;color:#fff1da;border-radius:18px}
+#phone .lastbus58card{background:linear-gradient(90deg,#0b0402f0 4%,#0b0402b0 40%,#0b040220 78%),url(lastbus58.webp) 62% 60%/118% auto,#2a0f05;color:#fff1da;border-radius:18px}
 #phone .lastbus58card span{color:#ffd9ae;display:block;max-width:82%}
 #phone .lb58{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 18px}
 #phone .lb58 button{font:inherit;text-align:left;color:#fff4e2;background:#1a0c06;border:0;border-radius:12px;padding:12px 14px 13px;box-shadow:inset 0 0 0 1px #ffffff14,inset 0 -3px 0 var(--n)}
