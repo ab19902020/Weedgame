@@ -1,0 +1,22 @@
+<!doctype html><body style="margin:0"><canvas id=c></canvas><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type=module>
+// fp.html?g=glock_19&a=reload&u=0,.2,...  frames of an action; a=- for the plain hold; cam=x,y,z (gun space) for a look from outside; ads=1
+import * as T from 'three';import{GLTFLoader}from'three/addons/loaders/GLTFLoader.js';import{RoomEnvironment}from'three/addons/environments/RoomEnvironment.js';import{gunmat,guntex}from'/gunmat.js';import{rig58}from'/fprig58.js';
+const q=new URLSearchParams(location.search),W=innerWidth,H=innerHeight,r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setScissorTest(true);r.toneMapping=T.ACESFilmicToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;
+const env=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.03).texture,L=new GLTFLoader(),tx=await guntex(new T.TextureLoader());
+const S=new T.Scene();S.background=new T.Color(0x767c81);S.environment=env;S.environmentIntensity=.75;const s=new T.DirectionalLight(0xffffff,2.6);s.position.set(-.8,2,.9);s.castShadow=true;s.shadow.mapSize.set(2048,2048);Object.assign(s.shadow.camera,{left:-1,right:1,top:1,bottom:-1,near:.1,far:5});s.shadow.bias=-.0006;S.add(s);
+const {Rig,ACT}=rig58(T),arms=(await L.loadAsync('/'+(q.get('arms')||'arms58b.glb')+'')).scene;arms.traverse(n=>{n.frustumCulled=false;n.castShadow=n.receiveShadow=true});S.add(arms);
+const rig=new Rig(arms,S),jobs=[];for(const G of q.get('g').split(','))for(const a of(q.get('a')||'-').split(','))for(const u of(q.get('u')||'0').split(','))jobs.push([G,a,+u]);
+const cols=+q.get('cols')||4,rows=Math.ceil(jobs.length/cols),cw=W/cols,ch=H/rows,guns={},t0=performance.now();
+const HP=(new Function((await(await fetch('/guns58.js')).text()).match(/var HP58=.*?;/)[0]+'return HP58'))();
+for(const[i,[G,a,u]]of jobs.entries()){
+ if(!guns[G]){const g=(await L.loadAsync('/out/'+G+'.glb')).scene,D=await(await fetch('/out/'+G+'.json')).json(),w=new T.Group();gunmat(g,tx);w.add(g);w.scale.setScalar(D.scale);w.traverse(n=>{n.castShadow=n.receiveShadow=true});guns[G]={w,D}}
+ for(const k in guns)S.remove(guns[k].w);const{w,D}=guns[G];S.add(w);rig.last=null;rig.lf=null;rig.R.tw=rig.L.tw=undefined;rig.use(w,D,G);rig.bl=0;rig.act=null;rig.from=null;
+ let off={g:[0,0,0,0,0,0],spin:0};if(a!=='-'){rig.play(a==='shells'?'shells':a,1,{n:3,dry:1});for(let k=0;k<=Math.round(u*60);k++)off=rig.step(k?1/60:0)}else off=rig.step(0);
+ const cam={p:new T.Vector3(0,1.6,0),q:new T.Quaternion()},h=HP[D.kind],g=off.g,d=Math.PI/180,flip=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI);let hp=h.slice();if(q.get('ads')&&D.iron)hp=[0,-D.iron.y*D.scale,D.iron.z*D.scale-D.iron.er];
+ const P={p:new T.Vector3(hp[0]+g[0],hp[1]+g[1],hp[2]+g[2]),q:new T.Quaternion().setFromEuler(new T.Euler(g[3]*d,g[4]*d,g[5]*d,'YXZ')).multiply(flip)};
+ rig.pose(cam,P);w.position.copy(P.p).applyQuaternion(cam.q).add(cam.p);w.quaternion.copy(cam.q).multiply(P.q);w.updateMatrixWorld(true);
+ const C=new T.PerspectiveCamera(+q.get('fov')||60,cw/ch,.01,50);if(q.get('cam')){const v=q.get('cam').split(',').map(Number),t=(q.get('at')||'0,-.03,0').split(',').map(Number);C.fov=26;C.position.copy(new T.Vector3(...v).applyQuaternion(w.quaternion).add(w.position));C.up.set(0,1,0).applyQuaternion(w.quaternion);C.lookAt(new T.Vector3(...t).applyQuaternion(w.quaternion).add(w.position));C.updateProjectionMatrix()}else{C.position.copy(cam.p)}
+ s.target.position.copy(w.position);s.position.copy(w.position).add(new T.Vector3(-.8,2,.9));s.target.updateMatrixWorld();const x=i%cols*cw,y=H-(Math.floor(i/cols)+1)*ch;r.setViewport(x,y,cw,ch);r.setScissor(x,y,cw,ch);r.render(S,C)}
+window.result='ms '+Math.round(performance.now()-t0);window.done=1
+</script>

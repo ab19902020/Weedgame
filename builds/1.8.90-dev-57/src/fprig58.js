@@ -1,4 +1,4 @@
-// First-person hands and guns (dev-58). Two gloved arms on a proper rig: each hand is put on a point of the gun and its
+// First-person hands and guns (dev-58). Two arms, bare hands in a bomber jacket on a proper rig: each hand is put on a point of the gun and its
 // fingers are closed on the gun's real shape; every action (drawing, racking, reloading, checking the magazine or the
 // chamber, turning the gun over, working a pump or a bolt, breaking a double barrel) is a set of keys for the gun, the
 // two hands and the gun's own moving parts. Gun space: x left, y up, z along the bore, metres.
@@ -15,7 +15,7 @@ const FN=['Index','Mid','Ring','Pinky'],SC=.86;
 class Hand{
   constructor(root,s){
     const g=n=>root.getObjectByName(s+'_'+n);this.s=s;this.up=g('Upperarm');this.fo=g('Forearm');this.ro=g('ForearmRoll');this.ha=g('Hand');
-    this.fi=FN.map(f=>[1,2,3].map(i=>g(f+i)));this.th=[1,2,3].map(i=>g('Thumb'+i));this.ok=!!(this.up&&this.fo&&this.ha&&this.th[2]);if(!this.ok)return;
+    this.fi=FN.map(f=>[1,2,3].map(i=>g(f+i)));this.th=[1,2,3].map(i=>g('Thumb'+i));this.hv=[...FN,'Thumb'].map(f=>[1,2,3].map(i=>{const h=g(f+i+'h');return h?{h,q:h.quaternion.clone()}:null}));this.ok=!!(this.up&&this.fo&&this.ha&&this.th[2]);if(!this.ok)return;
     const wq=b=>b.getWorldQuaternion(Qt()),wp=b=>b.getWorldPosition(V());
     this.qP=wq(this.up.parent);this.q0=[wq(this.up),wq(this.fo),wq(this.ro),wq(this.ha)];this.p0=[wp(this.up),wp(this.fo),wp(this.ha)];
     this.upPos=this.up.position.clone();this.la=this.p0[0].distanceTo(this.p0[1]);this.lb=this.p0[1].distanceTo(this.p0[2]);
@@ -31,7 +31,9 @@ class Hand{
   // joint turns for finger i from its four numbers
   turns(i,a){const c=this.c[i];if(i<4)return[Qt().setFromAxisAngle(this.N,a[0]).multiply(Qt().setFromAxisAngle(c.ax,a[1])),Qt().setFromAxisAngle(c.ax,a[2]),Qt().setFromAxisAngle(c.ax,a[3])];
     return[Qt().setFromAxisAngle(this.tO,a[0]).multiply(Qt().setFromAxisAngle(this.tA,a[1])),Qt().setFromAxisAngle(c.ax,a[2]),Qt().setFromAxisAngle(c.ax,a[3])]}
-  fingers(A){for(let i=0;i<5;i++){const c=this.c[i],q=this.turns(i,A[i]);c.b[0].quaternion.copy(c.pi).multiply(q[0]).multiply(c.rel[0]);c.b[1].quaternion.copy(c.ri[0]).multiply(q[1]).multiply(c.rel[1]);c.b[2].quaternion.copy(c.ri[1]).multiply(q[2]).multiply(c.rel[2])}}
+  fingers(A){for(let i=0;i<5;i++){const c=this.c[i],q=this.turns(i,A[i]);c.b[0].quaternion.copy(c.pi).multiply(q[0]).multiply(c.rel[0]);c.b[1].quaternion.copy(c.ri[0]).multiply(q[1]).multiply(c.rel[1]);c.b[2].quaternion.copy(c.ri[1]).multiply(q[2]).multiply(c.rel[2]);
+    // half-turn joints keep the knuckles full when a finger bends
+    for(let k=0;k<3;k++){const h=this.hv[i][k];if(h)h.h.quaternion.copy(h.q).slerp(c.b[k].quaternion,.5)}}}
   // the joints of finger i in the hand's frame
   fk(i,a){const c=this.c[i],q=this.turns(i,a),r=q[0].clone(),p=[c.p1.clone()];for(let k=0;k<3;k++){if(k)r.multiply(q[k]);p.push(p[k].clone().add(c.d[k].clone().applyQuaternion(r)))}return p}
   // where the wrist and the hand's own frame go for a palm centre p and palm frame q
@@ -52,13 +54,16 @@ class Hand{
 // ---- closing a hand on a shape. A shape is a list of rounded boxes and rods in gun space
 const boxS=(c,F,N,h,r)=>({c,q:basis(F,N).invert(),h,r}),rodS=(a,b,r)=>({a,b,r});
 const sd=(S,p)=>{let m=9;for(const s of S){let d;if(s.h){const q=p.clone().sub(s.c).applyQuaternion(s.q),x=Math.abs(q.x)-s.h[0]+s.r,y=Math.abs(q.y)-s.h[1]+s.r,z=Math.abs(q.z)-s.h[2]+s.r;d=Math.hypot(Math.max(x,0),Math.max(y,0),Math.max(z,0))+Math.min(Math.max(x,y,z),0)-s.r}else{const ab=s.b.clone().sub(s.a),t=cl(p.clone().sub(s.a).dot(ab)/ab.lengthSq());d=p.distanceTo(s.a.clone().addScaledVector(ab,t))-s.r}m=Math.min(m,d)}return m};
-const FR=[.0098,.0102,.0098,.0088,.0112];
+// a finger's half thickness, bone by bone
+const FR=[[.0100,.0084,.0074],[.0097,.0083,.0073],[.0092,.0080,.0067],[.0083,.0070,.0058],[.0112,.0096,.0088]];
+// a hand that already holds something, as a shape for the other hand to close on
+const handS=(H,g,who=[0,1,2,3])=>{const{w,h}=H.seat(g.p,g.q),S=[];for(const i of who){const P=H.fk(i,g.f[i]).map(v=>v.applyQuaternion(h).add(w));for(let k=0;k<3;k++)S.push(rodS(P[k],P[k+1],FR[i][k]-.0008))}return S};
 function close(H,p,q,S,o={}){
   const{w,h}=H.seat(p,q),toG=v=>v.applyQuaternion(h).add(w),A=[];
   for(let i=0;i<4;i++){
     if(o.skip?.includes(i)){A.push(o.give?.[i]||[0,.3,.35,.2]);continue}
-    const a=[o.spread?.[i]??0,o.from??-.1,0,0],fr=[0,0,0],r=FR[i]*(o.thick||1)-.0012;
-    const hit=k=>{const P=H.fk(i,a).map(toG);for(const u of[.35,.7,1])if(sd(S,P[k].clone().lerp(P[k+1],u))<r)return true;return false};
+    const a=[o.spread?.[i]??0,o.from??-.1,0,0],fr=[0,0,0],r=FR[i].map(x=>x*(o.thick||1)-.0012);
+    const hit=k=>{const P=H.fk(i,a).map(toG);for(const u of[.35,.7,1])if(sd(S,P[k].clone().lerp(P[k+1],u))<r[k])return true;return false};
     for(let n=0;n<70;n++){for(let k=0;k<3;k++){if(fr[k])continue;const old=a[k+1];a[k+1]+=[.028,.034,.022][k];let bad=false;for(let m=k;m<3;m++)if(hit(m)){bad=true;break}if(bad){a[k+1]=old;fr[k]=1}else if(a[k+1]>[1.62,1.75,1.15][k])fr[k]=1}if(fr[0]&&fr[1]&&fr[2])break}
     A.push(a)}
   A.push(o.thumb?aim(H,4,p,q,S,o.thumb,o.thumb0||[.5,.1,.3,.3],o.tw):[.6,.2,.35,.3]);
@@ -66,8 +71,8 @@ function close(H,p,q,S,o={}){
   return A}
 // bring the tip of finger i to a point in gun space, clear of the shape, by feel
 function aim(H,i,p,q,S,pt,a0,wt=1){
-  const{w,h}=H.seat(p,q),toG=v=>v.applyQuaternion(h).add(w),lo=i<4?[-.35,-.35,0,0]:[-.5,-.9,-.35,-.3],hi=i<4?[.35,1.55,1.75,1.1]:[1.5,1.1,1.1,1.3],r=FR[i]-.001;
-  const cost=a=>{const P=H.fk(i,a).map(toG);let c=P[3].distanceToSquared(pt)*9e3*wt;for(let k=0;k<3;k++)for(const u of[.5,1]){const d=sd(S,P[k].clone().lerp(P[k+1],u))-r;if(d<0)c+=d*d*4e4}for(let k=0;k<4;k++)c+=(a[k]-a0[k])**2*.012;return c};
+  const{w,h}=H.seat(p,q),toG=v=>v.applyQuaternion(h).add(w),lo=i<4?[-.35,-.35,0,0]:[-.5,-.9,-.35,-.3],hi=i<4?[.35,1.55,1.75,1.1]:[1.5,1.1,1.1,1.3],r=FR[i];
+  const cost=a=>{const P=H.fk(i,a).map(toG);let c=P[3].distanceToSquared(pt)*9e3*wt;for(let k=0;k<3;k++)for(const u of[.5,1]){const d=sd(S,P[k].clone().lerp(P[k+1],u))-r[k]+.001;if(d<0)c+=d*d*4e4}for(let k=0;k<4;k++)c+=(a[k]-a0[k])**2*.012;return c};
   let a=a0.slice(),c=cost(a),st=.3;while(st>.006){let better=false;for(let k=0;k<4;k++)for(const s of[st,-st]){const b=a.slice();b[k]=cl(b[k]+s,lo[k],hi[k]);const e=cost(b);if(e<c){a=b;c=e;better=true}}if(!better)st*=.55}return a}
 
 // ---- the places on a gun where hands go (palm centre and frame, fingers), worked out from its measurements
@@ -92,7 +97,7 @@ function places(D,R,L){
   P.pouch={fr:'cam',p:v(-.17,-.50,-.20),q:basis(v(.35,-.6,-.7),v(.75,.3,-.3)),f:relax};
   if(D.kind==='pistol'){
     // wrapped over the right hand's fingers, thumbs forward
-    const wrap=[boxS(c.clone().addScaledVector(fw,.0125).addScaledVector(X,.004),fw,X,[gd+.0125,gw+.013,.05],.02),above];
+    const wrap=[grip,above,...handS(R,P.grip,[1,2,3])];
     const NL=X.clone().multiplyScalar(-.9).addScaledVector(fw,-.05).addScaledVector(Y,.12).normalize(),FL=fw.clone().multiplyScalar(.80).addScaledVector(Y,-.42).addScaledVector(X,.04);
     const pL=pal(L,c.clone().addScaledVector(X,gw+.011).addScaledVector(fw,-gd*.34).addScaledVector(ga,-.002),NL,.012),qL=basis(FL,NL);
     P.sup={fr:'gun',p:pL,q:qL,f:close(L,pL,qL,wrap,{thumb:v(gw+.0125,tr.y+.004,tr.z+.030),thumb0:[.1,.35,.05,.05],spread:[0,0,0,0]})};
@@ -105,7 +110,7 @@ function places(D,R,L){
   }else if(D.fore){
     const fr=D.kind==='pump'?'pump':D.kind==='break'?'barrels':'gun',r=D.foreR*s,a=m(D.foreS),ax=v(0,a.y+r,a.z),rod=[rodS(ax.clone().add(v(0,0,-.2)),ax.clone().add(v(0,0,.2)),r)];
     if(D.kind==='rpg'){const g2=m(D.foreS),S2=[boxS(g2,Z,X,[.0165,.0135,.06],.011)],N=v(-.94,0,-.3),F=v(-.1,-.1,1),p=pal(L,g2.clone().add(v(.0135,0,-.008)),N),q=basis(F,N);P.sup=P.fore={fr:'gun',p,q,f:close(L,p,q,S2,{thumb:g2.clone().add(v(-.004,.038,-.022))})}}
-    else{const N=v(-.42,.90,.06),F=v(-.62,-.25,.74),p=pal(L,ax.clone().addScaledVector(N.clone().normalize(),-r),N),q=basis(F,N);P.sup=P.fore={fr,p,q,f:close(L,p,q,rod,{thumb:ax.clone().add(v(r+.007,.010,.028)),thumb0:[.1,.4,.1,.1]})}}
+    else{const N=v(-.46,.88,.04),F=v(-.80,-.26,.54),p=pal(L,ax.clone().addScaledVector(N.clone().normalize(),-r),N),q=basis(F,N);P.sup=P.fore={fr,p,q,f:close(L,p,q,rod,{thumb:ax.clone().add(v(r+.007,.010,.028)),thumb0:[.1,.4,.1,.1]})}}
   }
   if(D.mag&&!D.mag.drum){
     const A=V(...D.mag.ax),t=m(D.mag.top),Lm=D.mag.L*s,sm=D.kind==='pistol'||D.kind==='uzi',w=sm?.0115:.0125,dp=sm?.0175:D.kind==='mp5'?.0205:.031,fwm=Z.clone().addScaledVector(A,-Z.dot(A)).normalize(),b=t.clone().addScaledVector(A,Lm);

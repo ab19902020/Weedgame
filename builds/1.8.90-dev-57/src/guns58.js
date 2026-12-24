@@ -1,6 +1,6 @@
 // The new guns and first-person hands in the game (dev-58): measurements per model, materials, the hands' part in every shot, reload, throw and swing
 function guns58(items){for(const w of items){const f=w.file||{grenade:"frag58",sticky:"sticky58"}[w.key],D=G58D[f];if(!D)continue;w.file=f;w.d58=D;w.scale=D.scale;w.muzzle=D.muzzle;if(D.kind==="throw")continue;w.grip=D.grip;w.gripAxis=D.gripAxis;for(const k of["fore","butt","sight","blade"])if(D[k])w[k]=D[k]}return items}
-var HP58={pistol:[.076,-.114,-.345],ar:[.115,-.135,-.30],ak:[.115,-.135,-.30],pump:[.115,-.135,-.28],mp5:[.115,-.135,-.31],uzi:[.115,-.13,-.33],break:[.11,-.15,-.30],bolt:[.12,-.14,-.28],rpg:[.17,-.12,-.30],throw:[.13,-.15,-.36],knife:[.15,-.15,-.36]};
+var HP58={pistol:[.106,-.108,-.38],ar:[.126,-.126,-.345],ak:[.126,-.124,-.345],pump:[.128,-.124,-.35],mp5:[.128,-.122,-.38],uzi:[.128,-.118,-.40],break:[.125,-.132,-.37],bolt:[.130,-.132,-.36],rpg:[.17,-.12,-.32],throw:[.14,-.13,-.40],knife:[.155,-.13,-.40]};
 var rigs58=null,mats58={},lib58=()=>rigs58||=rig58({Vector3:G,Quaternion:Vt,Matrix4:zt,Euler:Is});
 function mat58(name){
   if(mats58[name])return mats58[name];const m=mats58[name]=new vt({vertexColors:true}),k=name.slice(4),u=Te("uv1","vec2");m.name=name;m.metalnessNode=u.x;m.roughnessNode=u.y;m.userData.countyFinish=true;
@@ -48,7 +48,3 @@ var Fp58=class{
 var Q58=new Vt,E58=new Is;
 // where a spent case leaves a gun, and which way
 function eject58(w,a,at,dir){const D=w.d58;if(!D?.eject)return false;at.set(D.eject[0],D.eject[1],D.eject[2]).multiplyScalar(D.scale).applyQuaternion(a.gunQ).add(a.gun.position);dir.set(D.ejectDir[0],D.ejectDir[1],D.ejectDir[2]).normalize().applyQuaternion(a.gunQ);return true}
-// Cal wears the same gloves from outside: the skin of the hands is darkened to fabric, the fingertips to leather
-function gloves58(t,scene){if(t!=="cal")return;scene.traverse(m=>{if(!m.isSkinnedMesh||m.geometry.attributes.color)return;const B=m.skeleton.bones,k=B.map(b=>/_(Index|Mid|Ring|Pinky|Thumb)3$/.test(b.name)?2:/_(Hand|Index\d|Mid\d|Ring\d|Pinky\d|Thumb\d)$/.test(b.name)?1:0),J=m.geometry.attributes.skinIndex,W=m.geometry.attributes.skinWeight,c=new Float32Array(J.count*3).fill(1);let any=0;
-  for(let i=0;i<J.count;i++){let h=0,f=0;for(let q=0;q<4;q++){const w=W.getComponent(i,q),z8=k[J.getComponent(i,q)];if(z8){h+=w;if(z8>1)f+=w}}if(h>.6){any++;const l=f>.6;c[i*3]=l?.62:.055;c[i*3+1]=l?.42:.065;c[i*3+2]=l?.28:.09}}
-  if(any){m.geometry.setAttribute("color",new Ye58(c,3));m.material=m.material.clone();m.material.vertexColors=true}})}

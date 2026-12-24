@@ -16,7 +16,10 @@ CARS
 Generic passenger car pack by Comrade1280 (Sketchfab), CC BY 4.0. Changed for this game.
 
 VOICES
-Made with Fish Audio text to speech.
+Made with Fish Audio text to speech, the infected and the tannoy at the works included.
+
+FIRST-PERSON HANDS
+Shaped from the Blender Studio Human Base Meshes, public domain (CC0). Skin, sleeves, joints and every movement made for this game.
 
 SOUND RECORDINGS
 
