@@ -1,0 +1,3 @@
+#!/bin/bash
+# in.sh TAG "x,h,z>x,h,z,fov|name ..." [hour] : free cameras, heights above the ground there -> shots/TAG.jpg
+cd "$(dirname "$0")"; ./sheet.sh ${P:-8095} $1 "Q.hud(false);Q.full?.();GC.world.s.scale=0;const S=Q.sheet(2,800,400);await Q.lit(${3:-12.5});let lx=1e9,lz=1e9;for(const t of '$2'.split(' ')){const[c,n]=t.split('|'),[a,b]=c.split('>').map(q=>q.split(',').map(Number));if(Math.hypot(a[0]-lx,a[2]-lz)>150){await Q.go(a[0],a[2],0);await Q.wait(()=>!(GC.tiles.pending?.size>2),14000).catch(()=>{});await Q.frames(${SET:-6});lx=a[0];lz=a[2]}const g=(x,z)=>GC.tiles.terrain(x,z)??20;Q.cam([a[0],g(a[0],a[2])+a[1],a[2]],[b[0],g(a[0],a[2])+b[1],b[2]],b[3]||66);await Q.frames(4);await S.add(n)}GC.world.s.scale=30;return S.url()"

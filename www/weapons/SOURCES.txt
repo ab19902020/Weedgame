@@ -1,3 +1,6 @@
+From 1.8.91 the game ships its own gun models (builds/1.8.91-dev-58/www/weapons), built by tools/weapons/guns58.
+The models described below are the earlier ones, kept in this folder.
+
 Weapon models (www/weapons/*.glb)
 
 Quaternius, Ultimate Guns Pack, CC0 1.0 (public domain dedication)

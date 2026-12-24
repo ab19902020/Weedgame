@@ -82,6 +82,18 @@ The v0.93 supplied models (archived in `source-assets/supplied/props/`):
 
 The other supplied packs in `source-assets/incoming/` (the AmiPolyGon forest pack and the Crayon trees, too cartoon-like beside the game's trees; the Designersoup low-poly cars, fantasy and off-road styles; the rest of Crayon City) are archived there and not in the game.
 
+## Hands, guns, Zombies, Drop Zone and airlines (1.8.91)
+
+Everything below was made for this game by the scripts named, except where a source is given.
+
+* **First-person hands** (`www/characters/fparms.glb`): shaped from the **Blender Studio Human Base Meshes** (CC0). Unwrapping, skin, sleeves and joints by `tools/characters/hands58/`.
+* **Guns** (`www/weapons/*.glb`, `www/weapons/tex/`): 36 models built in Blender by `tools/weapons/guns58/`. They replace the Quaternius models of the same file names.
+* **Infected and Blackmoor Works** (`www/characters/zed/`, `www/interiors/works/`): sculpted, painted and baked by `tools/characters/zed58/`. Some moves come from the CMU motion capture already in the game.
+* **Jumpers** (`www/characters/para*`, `lad_*`): `tools/characters/para58/`.
+* **Drop plane** (`www/props/drop/`) and **airliners** (`www/props/air/`): `tools/world/drop58/` and `tools/world/jets58/`. The airline names and liveries are parodies made here; no real logo is used.
+* **Sounds** (`www/sfx/works58.ogg`, `drop58.ogg`, `jets58.ogg`): made from nothing by `build.py`, `dsnd.py` and `jsnd.py`. The voices in them were generated with Fish Audio.
+* **Old Trafford** was modelled from published descriptions and dimensions. The lettering in the south stand's seats is from recollection and may differ from the real one.
+
 ## Street people and local voices (1.8.90)
 
 The people on the street from 1.8.90 (`www/characters/crowd58.*`, `crowd58m.*`; built by `tools/characters/crowd58/`): 58 bodies, dressed and posed for this game from **"Citizen NPC Pack 1 Character Lowpoly Mobile"** by 00amza (CC-BY-4.0) and the owner's supplied character packs. Their 109 moves are cut from the **CMU motion capture database** ("The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.") and the **100STYLE** dataset by Ian Mason, Sebastian Starke and Taku Komura (CC BY 4.0). The game shows these credits under Settings, Credits (`www/sfx/CREDITS.txt`).
