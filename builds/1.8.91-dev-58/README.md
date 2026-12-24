@@ -4,6 +4,8 @@ New hands and guns, buildings that come apart, a new Zombies game, a new plane d
 coasts everywhere. Built from the 1.8.86 dev-53 release by `build54.py`, which applies everything in `patches/`.
 It installs over 1.8.90 dev-57 (version code 10898, same signature) and keeps the save.
 
+Installer: 415,684,261 bytes, SHA-256 `4c828fdfbf7803926c743cd629fe599282a85fa2d2226a30d4ae49bc38617dd2`.
+
 ## New since 1.8.90
 
 - **First person.** Bare hands in a jacket, with joints that close round each grip, and 36 rebuilt guns with moving parts. Reloads, draws,
