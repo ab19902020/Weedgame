@@ -1,0 +1,13 @@
+// real inputs into the works: thumbs, a controller and keys; every line says what it did
+WK.clearAll();WK.wave=null;delete WK.in.read;const U=WK.ui,p=WK.p,R={},W0=innerWidth,H0=innerHeight;U.setPointerCapture=()=>{};U.requestPointerLock=()=>{};const dr0=WK.S.draw;WK.S.draw=()=>{};const go=n=>{for(let i=0;i<n;i++)F8(1/30)};
+const pt=(t,id,x,y,el=U,type='touch')=>el.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:y,bubbles:true,cancelable:true,pointerType:type,button:0}));const at=()=>[+p.x.toFixed(2),+p.z.toFixed(2)];
+const put=()=>{p.x=8;p.z=2;p.yaw=Math.PI;p.pitch=0};put();go(2);let a=at();pt('pointerdown',1,W0*.15,H0*.7);pt('pointermove',1,W0*.15,H0*.7-60);go(20);R.stick=[a,at(),U.dataset.how];pt('pointerup',1,0,0);go(12);a=at();go(6);R.stops=[a,at()];
+let y=p.yaw;pt('pointerdown',2,W0*.7,H0*.4);pt('pointermove',2,W0*.7+80,H0*.4);go(2);R.look=+(p.yaw-y).toFixed(3);pt('pointerup',2,0,0);
+const b=k=>U.querySelector(`.tc [data-k="${k}"]`);R.buttons=[...U.querySelectorAll('.tc [data-k]')].map(e=>{const r=e.getBoundingClientRect();return[e.dataset.k,r.left|0,r.top|0,r.width|0]});
+const s=WK.c.s[0],press=(k,n=3)=>{const e=b(k);if(!e)return'none';pt('pointerdown',9,5,5,e);go(n);pt('pointerup',9,5,5,e);go(1)};
+let m=s.mag.heavy;press('fire');go(10);R.fire=[m,s.mag.heavy];press('reload');R.reload=s.reloadT>0;go(90);R.full=s.mag.heavy;press('aim');go(8);R.aim=[WK.in.aimT,+(WK.adsK??s.ads??-1)];press('aim');press('crouch');go(10);R.crouch=[+p.eye.toFixed(2)];press('crouch');go(10);R.stand=+p.eye.toFixed(2);
+press('kick');R.kick=WK.kickT??WK.kk??'?';go(30);press('pause');R.pause=WK.paused;R.panel=[...U.querySelectorAll('.pn [data-k]')].map(e=>e.innerText);pt('pointerdown',3,5,5,U.querySelector('.pn [data-v=resume]'));go(2);R.resumed=!WK.paused;
+// controller
+put();const B=Array.from({length:16},()=>({pressed:false,value:0})),P={axes:[0,0,0,0],buttons:B},pad0=GC.controller.pad;GC.controller.pad=()=>P;go(2);a=at();P.axes[1]=-1;go(20);R.pad=[a,at(),U.dataset.how];P.axes[1]=0;y=p.yaw;P.axes[2]=1;go(10);R.padLook=+(p.yaw-y).toFixed(3);P.axes[2]=0;const T=(i,n=3)=>{B[i]={pressed:true,value:1};go(n);B[i]={pressed:false,value:0};go(2)};m=s.mag.heavy;T(7);go(8);R.padFire=[m,s.mag.heavy];T(2);R.padReload=s.reloadT>0;go(90);T(9);R.padPause=WK.paused;T(13);R.padDown=[...U.querySelectorAll('.pn button')].findIndex(e=>e.classList.contains('f'));T(12);T(0);R.padResume=!WK.paused;GC.controller.pad=pad0;
+// keys
+put();a=at();window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));go(20);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));R.keys=[a,at(),U.dataset.how];WK.S.draw=dr0;WK.in.to('touch');return JSON.stringify(R)

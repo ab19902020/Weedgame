@@ -1,0 +1,2 @@
+// the same measure for the open world and for the works, one after the other (software drawing: only the ratio counts)
+const g=GC,R=g.renderer,gl=R.getContext(),px=new Uint8Array(4),fin=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px),I=R.info;const run=(n,f)=>{f();fin();const c0=I.render.drawCalls,t0=I.render.triangles,t=performance.now();for(let i=0;i<n;i++){f();fin()}return{ms:Math.round((performance.now()-t)/n),calls:(I.render.drawCalls-c0)/n,tris:Math.round((I.render.triangles-t0)/n)}};return JSON.stringify(run(4,WHAT))
