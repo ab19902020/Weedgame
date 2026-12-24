@@ -123,6 +123,7 @@ class Fleet58{
   P.interiors.fadeOut(()=>{this.busy=false;if(this.amb)this.amb.off(q);this.empty(b.s);const L=af[k].wheelbase;F.board(k,{x:q.x0+L+14,z:q.z,h:0,y:q.y})})}
  empty(s){s.full=false;s.back=(this.G.time||0)+90;s.solid&&(s.solid.top=-1e4);if(s.m)s.m.visible=s.far.visible=false}
  load(){this.deck.load();if(!this.snd)this.snd=new Pack58(this.G,"sfx/jets58")}
+ hard(x,z8){for(const q of this.ports)if(q.A&&x>q.x0-20&&x<q.x1+20&&Math.abs(z8-q.z)<q.hw+12)return q.y;return null} // a runway is there even while its ground is still loading
  portAt(p,m=0){for(const q of this.ports)if(p.x>q.x0-60-m&&p.x<q.x1+60+m&&Math.abs(p.z-q.z)<150+m)return q;return null}
  begin(k){const st=this.F.st;this.load();this.k=k;this.mood=100;this.from=this.portAt(st.p,40);this.flap=st.onGround?.5:0;this.spoil=0;this.air=0;this.touch=null;this.said={};this.sum=0;this.plan();this.home0||=this.F.home;this.card(null);this.hud();setTimeout(()=>this.F.active&&this.k===k&&this.say("hi"),1500)}
  plan(){const o=this.ports.filter(q=>q!==this.from&&q.key!=="county");this.to=o[Math.floor(Math.random()*o.length)]||null;this.no=line58[this.k].code+" "+(100+Math.floor(Math.random()*899));this.hoops()}

@@ -1,0 +1,5 @@
+// Q.tunes(spot,hours,[settings…]) : one picture per hour and setting, each settled
+Q.lit=async(h,o)=>{GC.world.s.t=h*3600;GC.world.force?.('clear');Object.assign(GC.tune58,o||{});await Q.frames(3);for(let i=0;i<40;i++){GC.ibl?.update?.(1,true)}await Q.wait(()=>false,1500).catch(()=>{});await Q.frames(5)};
+Q.stand=async(x,z,h,o={})=>{await Q.go(x,z,h);await Q.wait(()=>GC.tiles.terrain(x,z)!=null&&!(GC.tiles.pending?.size>2),30000);const me=GC.brothers.me,y=GC.tiles.ground(x,z,1e4)??GC.tiles.terrain(x,z);me.x=x-Math.cos(h)*3;me.z=z-Math.sin(h)*3;me.y=y;const e=o.eye||1.7;Q.cam([x,y+e,z],[x+Math.cos(h)*20,y+e-(o.dip??1),z+Math.sin(h)*20],o.fov||66)};
+// the thickest group of trees near a place: the tree with most neighbours within 14 m
+Q.wood=(x,z,r=300)=>{const T=[];for(const t of GC.tiles.tiles.values()){const a=t.treeData;if(!a)continue;for(let i=0;i<a.length;i+=8){const p=[a[i]+t.data.ox,a[i+2]+t.data.oz];if(Math.hypot(p[0]-x,p[1]-z)<r)T.push(p)}}let b=null;for(const p of T){const n=T.filter(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<22).length;if(!b||n>b.n)b={n,x:p[0],z:p[1]}}return b};

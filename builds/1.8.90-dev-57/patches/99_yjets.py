@@ -21,3 +21,4 @@ rep(A,'t.racing?.race||t.shipment?.active||t.parachute?.state||t.drone?.active||
 F['hud.css']+=src('jets58.css')
 rep(A,'f=r.back?.05:r.pitch;(u||f)&&','f=r.back?.05:r.pitch+(n.tilt||0);(u||f)&&')
 rep(A,'!e.onGround&&e.v.y<-4&&h/-e.v.y<','!e.onGround&&e.v.y<(s.air58?-6.5:-4)&&h/-e.v.y<')
+rep(A,'ground:(i,n,a)=>t.ground(i,n,a+1)??t.terrain(i,n)??this._lastG??0','ground:(i,n,a)=>t.ground(i,n,a+1)??t.terrain(i,n)??this.G.fleet58?.hard(i,n)??this._lastG??0')
