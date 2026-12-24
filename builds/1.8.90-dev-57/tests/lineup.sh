@@ -1,0 +1,3 @@
+#!/bin/bash
+# lineup.sh PORT OUT : the new people in a row, front and side
+cd "$(dirname "$0")"; ./sheet.sh $1 $2 "Q.hud(false);const c=await Q.line58([['para',14262374,'idle',0,'carbine'],['lad',13073789,'idle',1,'ak'],['para',9211020,'crouch',1,'sniper'],['lad',4152875,'run',.2,'smg'],['para',10850229,'walk',.4,'shotgun'],['lad',2832970,'hit',.5,'pistol']]);await new Promise(r=>setTimeout(r,2500));const y=GC.tiles.ground(c[0],c[1],GC.brothers.me.y+2),S=Q.sheet(1,1400,630);Q.cam([c[0],y+1.4,c[1]+5.2],[c[0],y+.95,c[1]],40);await Q.frames(6);await S.add('front');Q.cam([c[0]+3.5,y+1.5,c[1]+2.6],[c[0]+.6,y+1,c[1]],48);await Q.frames(4);await S.add('side');return S.url()"
