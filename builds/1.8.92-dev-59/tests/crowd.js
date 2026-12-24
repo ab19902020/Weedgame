@@ -1,0 +1,2 @@
+Q.near2=(n=6,r=70)=>{const m=GC.brothers.me;return GC.peds.list.filter(p=>p.visible&&!p.gone&&Math.hypot(p.x-m.x,p.z-m.z)<r).sort((a,b)=>Math.hypot(a.x-m.x,a.z-m.z)-Math.hypot(b.x-m.x,b.z-m.z)).slice(0,n)};
+Q.face=(p,d=2.6,ang=.5,h=1.45,f=38)=>{const a=(p.heading||0)+ang,c=[p.x+Math.cos(a)*d,(p.y||0)+h,p.z+Math.sin(a)*d];const c8=GC.people.c58;if(c8)c8.eye={x:c[0],y:c[1],z:c[2]};Q.cam(c,[p.x,(p.y||0)+h*.62,p.z],f)};

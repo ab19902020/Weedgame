@@ -1,0 +1,3 @@
+#!/bin/bash
+# tr.sh TAG "x,z" hour : trees near a place, four views (two sides, close ground, contact shadows off) -> shots/TAG.jpg
+cd "$(dirname "$0")"; ./sheet.sh ${P:-8095} $1 "Q.hud(false);Q.full?.();const[a,b]=[$2];await Q.go(a,b,0);await Q.wait(()=>!(GC.tiles.pending?.size>2),20000);const w=Q.wood(a,b);if(!w)return'none';await Q.stand(w.x-14,w.z-9,.6,{dip:1.6});await Q.lit($3);const S=Q.sheet(2,800,400);await S.add('from the west '+w.n+' trees');GC.lab&&(GC.lab.contact=false);await Q.frames(3);await S.add('contact off');GC.lab&&(GC.lab.contact=true);await Q.stand(w.x+11,w.z-13,2.2,{dip:2.2});await Q.frames(12);await S.add('from the north');await Q.stand(w.x-4,w.z-4,.8,{dip:8});await Q.frames(12);await S.add('ground');return S.url()+' '+JSON.stringify(w)"

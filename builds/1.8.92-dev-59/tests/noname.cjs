@@ -1,0 +1,3 @@
+const fs=require('fs');const WWW=process.argv[2];let s=fs.readFileSync(WWW+'/worker.js','utf8');const a='let J0=Hn({cls:Rt,';if(s.split(a).length!==2)throw 1;
+s=s.replace(a,()=>'globalThis.PF&&F0&&!d0&&PF.push({et,base:+tt.toFixed(1),wall:+Mt.toFixed(1),cls:Rt,shop:ft[12],nm:k0,dt:dt?dt.kind+":"+dt.name:"",ring:qt.length,x:(qt[0][0]+s).toFixed(0),z:(qt[0][1]+a).toFixed(0),q:Q.has(et)});'+a);fs.writeFileSync('/tmp/claude-0/wnn.js',s);process.env.WORKER='/tmp/claude-0/wnn.js';
+const {tile}=require('./w.cjs')(WWW,'./net57.v8');(async()=>{const seen={};for(const k of process.argv.slice(3)){globalThis.PF=[];await tile(k);for(const b of PF)console.log(k,JSON.stringify(b))}})();

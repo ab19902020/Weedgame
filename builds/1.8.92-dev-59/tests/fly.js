@@ -1,0 +1,3 @@
+// anything instanced or merged that stands well above the ground near the camera
+const c=GC.camera.position,o=[];o.push([c.x|0,c.y|0,c.z|0]);const M=new GC.camera.matrixWorld.constructor();
+GC.scene.traverse(m=>{if(!m.isInstancedMesh||!m.visible||!m.count)return;let n=0,b=0,ex='';for(let i=0;i<m.count;i++){m.getMatrixAt(i,M);const e=M.elements,x=e[12]+m.matrixWorld.elements[12],y=e[13]+m.matrixWorld.elements[13],z=e[14]+m.matrixWorld.elements[14];if(Math.hypot(x-c.x,z-c.z)>700)continue;const g=GC.tiles.terrain(x,z);if(g==null)continue;n++;if(y-g>5&&y-g<400){b++;if(!ex)ex=[x|0,y.toFixed(1),z|0,'g',g.toFixed(1)].join(' ')}}if(b)o.push([m.name||m.parent?.name||m.geometry.type,m.count,n,b,ex].join('|'))});return o

@@ -1,0 +1,3 @@
+#!/bin/bash
+# sv.sh TAG "x,z x,z …" [hour] : for each place the nearest long road, seen from the street and from 28 m up -> shots/TAG.jpg (two pictures a row)
+cd "$(dirname "$0")"; ./sheet.sh ${P:-8095} $1 "Q.hud(false);Q.full?.();GC.world.s.scale=0;const S=Q.sheet(2,800,400);for(const t of '$2'.split(' ')){const[a,b]=t.split(',').map(Number);await Q.go(a,b,0);await Q.wait(()=>!(GC.tiles.pending?.size>2),15000).catch(()=>{});const r=Q.road(a,b,260,45)||{x:a,z:b,h:0};await Q.stand(r.x,r.z,r.h,{dip:-1.2});await Q.lit(${3:-12.5});await S.add(t+' street '+r.h.toFixed(2));const y=GC.tiles.ground(r.x,r.z,1e4)??20;Q.cam([r.x,y+30,r.z],[r.x+Math.cos(r.h+.7)*60,y+8,r.z+Math.sin(r.h+.7)*60],66);await Q.frames(4);await S.add(t+' above')}GC.world.s.scale=30;return S.url()"

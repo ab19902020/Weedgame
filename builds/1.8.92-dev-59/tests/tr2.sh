@@ -1,0 +1,3 @@
+#!/bin/bash
+# tr2.sh TAG "x,z,heading,dip" hour "js before second picture" : one view twice (as is, then after the js) -> shots/TAG.jpg, with draw numbers of the shadow maps
+cd "$(dirname "$0")"; ./sheet.sh ${P:-8095} $1 "Q.hud(false);Q.full?.();GC.world.s.scale=0;const v=[$2];await Q.stand(v[0],v[1],v[2],{dip:v[3]});GC.world.s.t=$3*3600;GC.world.force?.('clear');const f0=GC.time,t0=performance.now();await Q.frames(6);const ms=(performance.now()-t0)/6;const S=Q.sheet(1,960,480);await S.add('$1');$4;await Q.frames(5);await S.add('second');GC.world.s.scale=30;return S.url()+' ms/frame '+ms.toFixed(0)"

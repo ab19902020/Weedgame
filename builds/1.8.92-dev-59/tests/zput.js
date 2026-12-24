@@ -1,0 +1,1 @@
+ZZ.clear();const a=(k,x,z,y,b,o)=>{const q=ZZ.spawn(k,x,0,z,y,o);ZZ.set(q,b);q.go=1;q.look=[8,1.6,1.6];return q};window.Z8=[a('stray',7,6.2,Math.PI,'walk'),a('guard',9.2,6.6,Math.PI,'heavy'),a('bloater',5.4,7,Math.PI*.9,'sway'),a('flayed',8.2,4.4,Math.PI,'crawl'),a('boss',8,9.6,Math.PI,'heavy')];return ZZ.list.length

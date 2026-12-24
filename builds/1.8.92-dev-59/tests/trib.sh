@@ -1,0 +1,2 @@
+#!/bin/bash
+cd "$(dirname "$0")"; for p in $2; do timeout 172 ./ev.sh $1 "$(cat trib.js);GC.tune58||={};GC.world.s.scale=0;const[a,b]='$p'.split(',').map(Number);await Q.go(a,b,0);await Q.wait(()=>!(GC.tiles.pending?.size>2),25000).catch(()=>{});const r=Q.road(a,b,260,45)||{x:a,z:b,h:0};await Q.stand(r.x,r.z,r.h,{dip:-1.2});await Q.lit(12.5);await Q.frames(12);return '$p '+await Q.trib()"; done; echo END

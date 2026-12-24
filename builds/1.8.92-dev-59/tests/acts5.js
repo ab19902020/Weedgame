@@ -1,0 +1,6 @@
+Q.acts5=async()=>{const o=[],m=GC.brothers.me,W=ms=>new Promise(r=>setTimeout(r,ms)),P=GC.peds,C=GC.combat;GC.save.now=()=>true;GC.wanted.clear?.();
+ C.select("pistol");const w=C.weapon(0),s=C.s[0];let lv=[],l0=0,t0=GC.time,shots=0,v=null;
+ for(let k=0;k<8&&!(v&&(v.dead||v.fallT>0||v.impact));k++){v=P.list.filter(p=>!p.dead&&!p.officer&&p.mode!=="inCar").sort((a,b)=>Math.hypot(a.x-m.x,a.z-m.z)-Math.hypot(b.x-m.x,b.z-m.z))[0];const h=v.heading||0;m.x=v.x+2.2;m.z=v.z;m.y=v.y??m.y;await W(60);const dx=v.x-m.x,dz=v.z-m.z,d=Math.hypot(dx,dz);s.posed=false;s.aimDir.set(dx/d,-.12,dz/d);const aa=GC.brothers.aimAssist;const as=GC.aimAssist;GC.aimAssist=true;C.shoot(0,w);GC.aimAssist=as;shots++;await W(120)}
+ o.push("shots "+shots+" victim "+JSON.stringify({dead:v.dead,hp:v.hp,fall:v.fallT,imp:!!v.impact,wait:v.awaitingMedic,react:v.reactPose}));
+ while(GC.time-t0<28){await W(200);if(GC.wanted.level!==l0){l0=GC.wanted.level;lv.push((GC.time-t0).toFixed(1)+":"+l0)}}
+ o.push("wanted "+lv.join(" ")+" | officers "+P.list.filter(p=>p.officer).length+" police cars "+GC.traffic.list.filter(v=>/pol/i.test(v.model+(v.kind||""))).length+" ambulances "+GC.traffic.list.filter(v=>/amb/i.test(v.model+(v.kind||""))).length+" hp "+m.hp);GC.wanted.clear?.();C.select(null);return o.join("\n")};

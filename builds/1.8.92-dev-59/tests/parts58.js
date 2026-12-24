@@ -1,0 +1,4 @@
+// what each kind of surface costs in the view: frame time with that kind hidden (or drawn in plain grey)
+Q.parts=async(names)=>{const T=async()=>{await Q.frames(2);let b=1e9;for(let k=0;k<3;k++){const a=performance.now();await Q.frames(3);b=Math.min(b,(performance.now()-a)/3)}return b|0};const M=GC.tiles.mats,o=window.__o=[];o.push('all '+await T());
+ const G=new Map;GC.scene.traverseVisible(m=>{if(!m.isMesh||m===GC.sky?.mesh)return;const k=Object.keys(M).find(n=>M[n]===m.material)||(m.isInstancedMesh?'inst:':'')+(m.name||m.material.name||m.parent?.name||m.parent?.parent?.name||m.material.type);(G.get(k)||G.set(k,[]).get(k)).push(m)});
+ const L=[...G].sort((a,b)=>b[1].length-a[1].length);for(const[k,ms]of L){if(names&&!names.test(k))continue;if(!names&&ms.length<1)continue;const v=ms.map(m=>m.layers.mask);ms.forEach(m=>m.layers.mask=0);o.push(k+'('+ms.length+') '+await T());ms.forEach((m,i)=>m.layers.mask=v[i])}o.push('all again '+await T());return o.join(' | ')};

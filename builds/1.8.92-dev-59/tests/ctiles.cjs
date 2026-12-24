@@ -1,0 +1,5 @@
+// ctiles.cjs part/of : builds every city tile as the game does; prints those that fail and the time and size of the rest
+const fs=require('fs');const [p,n]=process.argv[2].split('/').map(Number);const WWW='../game56/assets/www';
+(async()=>{const man=JSON.parse(fs.readFileSync(WWW+'/world/manifest.json'));const K=man.cities.flatMap(c=>c.tiles);const {N,tile}=require('./w.cjs')(WWW,'./net56.v8');let T=[],bad=[];
+for(let i=p;i<K.length;i+=n){const t=performance.now();try{const o=await tile(K[i]);if(o?.error)throw Error(o.error);let tr=0;for(const v of Object.values(o||{}))if(v&&v.index?.length)tr+=v.index.length/3;T.push([performance.now()-t,K[i],tr])}catch(e){fs.appendFileSync('out/cbad.txt',K[i]+' '+e.message+' '+(e.stack||'').split('\n')[1]+'\n');bad.push(K[i]+' '+e.message+' '+(e.stack||'').split('\n')[1])}}
+T.sort((a,b)=>b[0]-a[0]);console.log('part',p,'ok',T.length,'bad',bad.length,bad.slice(0,8).join('\n   '),'\n  slowest',T.slice(0,4).map(v=>v[1]+' '+Math.round(v[0])+'ms '+v[2]).join(', '),'mean',Math.round(T.reduce((a,v)=>a+v[0],0)/T.length))})()
