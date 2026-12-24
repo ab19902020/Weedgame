@@ -1,0 +1,4 @@
+// near22.cjs tile x z : openings (parts 20-25) near a point, straight before packing
+const fs=require('fs');const WWW='../game57/assets/www';let s=fs.readFileSync(WWW+'/worker.js','utf8');const [k,X0,Z0]=[process.argv[2],+process.argv[3],+process.argv[4]];const [a,b]=k.split('_').map(Number);
+const A='let ht=i.pack();ht.indices67';if(s.split(A).length!==2)throw 1;s=s.replace(A,()=>`if(!n){const P=i.p,X=i.x;for(let q=0;q<P.length/3;q+=1){const c=X[q*4+3]%32|0;if(c<20||c>25&&c!==31)continue;const v=q*3,x=P[v]+${a*256},z=P[v+2]+${b*256};if(Math.hypot(x-(${X0}),z-(${Z0}))>2.2)continue;console.log(q,'part',c,'cls',X[q*4+2]%32,'style',X[q*4+3]>>5,'n',i.n[v].toFixed(2),i.n[v+2].toFixed(2),'at',(x-(${X0})).toFixed(2),(z-(${Z0})).toFixed(2),'y-g',(P[v+1]-o(P[v],P[v+2])).toFixed(2),'y',P[v+1].toFixed(2))}}`+A);
+fs.writeFileSync('/tmp/claude-0/wn22.js',s);process.env.WORKER='/tmp/claude-0/wn22.js';const {tile}=require('./w.cjs')(WWW,'./net57.v8');tile(k).then(()=>0);
