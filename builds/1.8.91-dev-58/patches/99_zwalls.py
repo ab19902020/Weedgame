@@ -48,3 +48,6 @@ rep(A,'B=R(n),D=R(a),F=Dt(x.div(3))','B=Q(H($t(R(n),H(.3,.59,.11))).mul(H(1.05,1
 # no trees among the seats of the four grounds
 before(W,'function plant58(','const arena58=(x,z)=>Math.hypot(x-800,z+15978)<104||Math.hypot(x+12557,z+12660)<78||Math.hypot(x+9765,z+13318)<78||Math.hypot(x+5246,z+13762)<92;\n')
 rep(W,'y(R,I,.9)||F(R,I,.9)||((Math.imul(','y(R,I,.9)||F(R,I,.9)||arena58(R+o,I+s)||((Math.imul(')
+
+rep(W,'y(E,D,.9)||F(E,D,.9)||((Math.imul(','y(E,D,.9)||F(E,D,.9)||arena58(E+o,D+s)||((Math.imul(')
+rep(W,'(D,R,I)=>y(D,R,I)||F(D,R,I))','(D,R,I)=>y(D,R,I)||F(D,R,I)||arena58(D+o,R+s))')
