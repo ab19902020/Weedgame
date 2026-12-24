@@ -1,0 +1,37 @@
+# (dev-58) Better walls, roofs, glass and paving on every building, and plant on the big flat roofs of the cities.
+A='app.js';W='worker.js'
+before(A,'function qdt(){',src('walls58.js')+'\n')
+rep(A,'T.shadowMap.type=R2','T.shadowMap.type=R2,globalThis.lite58=w==="low"')
+# bricks: less contrast the further away
+rep(A,'.level(12).rgb,mt,1.075).max(0)','.level(12).rgb,mt,Q(z(.98),z(.66),K(.008,.06,ka(T.y)))).max(0)')
+rep(A,'const stone67=Ct;','Ct=front58(Ct,T,a,{w31,P58,lx:lx5,ly:ly5,hw:hw5,h:h5,lo:lo5,n,W:W5,px:px5,py:py5,far:far5});Ct=weather58(Ct,T,a,{B,lt,brick:is,w31,lx:lx5,ly:ly5,hw:hw5,h:h5,n,near:near5});const stone67=Ct;')
+# far windows stay visible until they are smaller than a pixel
+rep(A,'far5=K(.3,1,yt(px5','far5=K(.55,1.5,yt(px5')
+# every pane its own reflection
+rep(A,'H(.018,.039,.058),H(.13,.226,.277),K(.12,2.38,Re.mul(ii))).add(Bn.mul(.105)),po)','H(.012,.017,.021),H(.05,.072,.084),K(.12,2.38,Re.mul(ii))).mul(Ki(xi.mul(51.7)).mul(1.1).add(.5)).add(Bn.mul(Ki(xi.mul(17.9)).mul(.3).add(.24))),po)')
+rep(A,'Xe=Q(Xe,H(.84,.83,.78),m(30))','Xe=Q(Xe,H(.74,.73,.685),m(30))')
+# roofs
+rep(A,'.add(Hyt.mul(et))','.add(flat58(Hyt,k,a,ka(k.x).max(ka(k.z))).mul(et))')
+rep(A,'Xe=Xe.add(Gyt.mul(D)','Xe=Xe.add(slate58(Gyt,T,a).mul(D)')
+rep(A,'Byt=Q(H(.033,.044,.067),H(.087,.102,.116),_)','Byt=Q(H(.062,.07,.088),H(.135,.142,.15),_)')
+rep(A,'Q(Q(H(1.06,1,.9),H(.93,.965,1),V(e.z,-12864)),Q(H(1.03,1,.95),H(1.02,.955,.94),V(-7936,e.z)),V(e.x,-8704))','Q(Q(H(1.09,1,.88),H(1,.985,.955),V(e.z,-12864)),Q(H(1.06,1,.9),H(1.07,.97,.9),V(-7936,e.z)),V(e.x,-8704))')
+# plant on the flat top of a mansard as well
+rep(W,"X0(m,g[0],g[1],g[2],[0,1,0],g.map(e=>[e[0],e[2]]),inf(3))}}}","X0(m,g[0],g[1],g[2],[0,1,0],g.map(e=>[e[0],e[2]]),inf(3))}if(!far&&A>420){let e=null;for(let i=0;i<b.length;i++){const q=b[(i+1)%b.length],L=Math.hypot(q[0]-b[i][0],q[1]-b[i][1]);if(!e||L>e.L)e={L,x:(q[0]-b[i][0])/L,z:(q[1]-b[i][1])/L}}plant58(m,b,top,e.x,e.z,inf,seed,A)}}}")
+# paving, and asphalt that is grey, not black
+rep(A,'m=H(.825,.844,.857).mul(','m=H(1.16,1.14,1.1).mul(')
+rep(A,'let D=ID(e),F=z(1).sub(D),N=Z.wet.mul(F)','g=pave58(g,e,R.max(r).max(n).min(1));let D=ID(e),F=z(1).sub(D),N=Z.wet.mul(F)')
+# plant on the big flat roofs
+rep(W,'else if(A>260&&!up){const n=1+seed%3;','else if(A>260&&!up){if(A>420)plant58(m,r,y,dx,dz,inf,seed,A);const n=1+seed%3;')
+rep(W,'A=Math.abs(A/2);if(A<45||A>4200)return 0;','A=Math.abs(A/2);if(A>4200&&!far){let e=null;for(let i=0;i<r.length;i++){const q=r[(i+1)%r.length],L=Math.hypot(q[0]-r[i][0],q[1]-r[i][1]);if(!e||L>e.L)e={L,x:(q[0]-r[i][0])/L,z:(q[1]-r[i][1])/L}}plant58(m,r,y,e.x,e.z,p=>[...info.slice(0,3),p],seed,A)}if(A<45||A>4200)return 0;')
+before(W,'// a slate mansard behind the parapet with lead dormers','''// air conditioning, rooflights, vents, ducts and a cable tray, well inside the edge
+function plant58(m,r,y,dx,dz,inf,seed,A){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const c of r){const u=c[0]*dx+c[1]*dz,v=-c[0]*dz+c[1]*dx;x0=Math.min(x0,u);x1=Math.max(x1,u);z0=Math.min(z0,v);z1=Math.max(z1,v)}
+ const at=(u,v)=>[u*dx-v*dz,u*dz+v*dx],ok=(u,v,a,b)=>{for(const[s,t]of[[-a,-b],[a,-b],[a,b],[-a,b],[0,0],[-a,0],[a,0]]){const q=at(u+s,v+t);if(!V0(r,q[0],q[1]))return false}return true},
+ box=(u,v,a,b,h0,h1,p,top)=>{const c=[[-a,-b],[a,-b],[a,b],[-a,b]].map(([s,t])=>at(u+s,v+t)),C=at(u,v);for(let i=0;i<4;i++){const e=c[i],f=c[(i+1)%4],L=Math.hypot(f[0]-e[0],f[1]-e[1]);It(m,[e[0],h0,e[1]],[f[0],h0,f[1]],[f[0],h1,f[1]],[e[0],h1,e[1]],[(e[0]+f[0])/2-C[0],0,(e[1]+f[1])/2-C[1]],[[0,0],[L,0],[L,h1-h0],[0,h1-h0]],inf(p))}It(m,[c[0][0],h1,c[0][1]],[c[1][0],h1,c[1][1]],[c[2][0],h1,c[2][1]],[c[3][0],h1,c[3][1]],[0,1,0],null,inf(top))};
+ let s=(seed*9301+49297)%233280;const R=()=>(s=(s*9301+49297)%233280)/233280,step=A>4200?9.5:6.4;let left=Math.min(38,Math.max(3,Math.round(A/140)));const lights=R()<.55,row=R()*3|0;
+ for(let v=z0+3;v<z1-2&&left>0;v+=step)for(let u=x0+3;u<x1-2&&left>0;u+=step){const q=R(),j=R();if(q>.52)continue;const U=u+(j-.5)*1.6,k=lights&&((v-z0)/step|0)%3===row?1:q<.2?0:q<.3?2:q<.4?3:4;
+  if(k===0){if(!ok(U,v,1.7,1.5))continue;const n=1+(j*2.4|0);for(let i=0;i<n;i++)box(U+(i-(n-1)/2)*1.25,v,.5,.42,y+.12,y+1.02,7,8);box(U,v,n*.62,.5,y-.05,y+.13,8,8)}
+  else if(k===1){if(!ok(U,v,1.5,1.9))continue;box(U,v,.75,1.15,y-.05,y+.34,7,26)}
+  else if(k===2){if(!ok(U,v,.6,.6))continue;const c=at(U,v);f0(m,[c[0],y,c[1]],[c[0],y+1.1+j*.9,c[1]],.17,.17,inf(8),[1,0,0]);f0(m,[c[0],y+1.1+j*.9,c[1]],[c[0],y+1.28+j*.9,c[1]],.29,.2,inf(8),[1,0,0])}
+  else if(k===3){const l=2.2+j*1.6;if(!ok(U,v,l+.6,.8))continue;box(U,v,l,.28,y+.28,y+.72,7,7);for(const t of[-.8,0,.8])box(U+t*l,v,.05,.24,y-.02,y+.29,8,8)}
+  else{if(!ok(U,v,1.4,1.2))continue;box(U,v,.95,.7,y-.05,y+1.5+j*.5,7,8);box(U+1.12,v,.2,.3,y+.2,y+.9,8,8)}left--}}
+''')

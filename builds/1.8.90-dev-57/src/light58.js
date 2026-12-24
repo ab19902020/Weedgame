@@ -47,5 +47,5 @@ function contact58(depth,cam){const T=ae.TSL,pi=T.uniform(cam.projectionMatrixIn
 // every tree a little different: warmer or cooler, lighter or darker; near and far drawings of one tree agree
 function hue58c(c,k){const h=k*7.13%1,b=.84+(k*3.77%1)*.3,t=(h-.5)*2;c.r*=b*(1+t*.17);c.g*=b*(1+t*.03);c.b*=b*(1-t*.16);return c}
 // the light levels of day and night, in one place (exposure, sky light, sun; and how much of the sky's blue ends up in the shade)
-var tune58={exp:1.36,env:1.95,hemi:1.75,sun:.97,nexp:.8,nenv:2.6,nhemi:2.9,moon:1.6,blue:.66},blue58=ae.TSL.uniform(.66);
+var tune58={exp:1.27,env:1.95,hemi:1.75,sun:.97,nexp:.8,nenv:1.9,nhemi:2.0,moon:1.6,blue:.66},blue58=ae.TSL.uniform(.66);
 function neutral58(m){const c=m.colorNode,T=ae.TSL;m.colorNode=T.Fn(()=>{const v=T.vec4(c).toVar(),l=v.rgb.dot(T.vec3(.2126,.7152,.0722));return T.vec4(T.mix(v.rgb,T.vec3(1.03,1,.955).mul(l),blue58),v.a)})()}
