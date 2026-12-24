@@ -35,6 +35,7 @@ All in a browser that draws in software. **Not run on a real phone.**
 
 - Saves made in 1.8.88 and 1.8.90 open in this version with the same place and money.
 - The eight regression suites pass on the final build.
+- The game was started from the packed installer files: title screen, saved game, voices and radio work, no errors logged.
 - Zombies entered from the phone, fought, lost, retried and left. Drop Zone played from the island picker to the win screen and back to
   town. A Pui jet boarded at its stand and flown off.
 - Guns fired and reloaded on foot and from a car. 42 vehicle models checked for paint, nine from the driver's seat.

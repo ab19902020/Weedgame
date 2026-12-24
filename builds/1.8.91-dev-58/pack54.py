@@ -44,7 +44,7 @@ with open(out, 'xb') as fh, zipfile.ZipFile(fh, 'w', allowZip64=False) as z:
             zi.extra = struct.pack('<HHH', 0xD935, 2 + k, al) + b'\0' * k
         z.writestr(zi, data, compresslevel=9)
     for i in names:
-        if i.filename.startswith('assets/www/radio/') and not os.path.exists(os.path.join(tree, i.filename)) and os.path.exists(os.path.join(tree, os.path.splitext(i.filename)[0] + '.opus')): dropped.append(i.filename); continue   # now an Opus file
+        if i.filename.startswith(('assets/www/radio/', 'assets/www/audio/')) and not os.path.exists(os.path.join(tree, i.filename)) and os.path.exists(os.path.join(tree, os.path.splitext(i.filename)[0] + '.opus')): dropped.append(i.filename); continue   # now an Opus file
         old = src.read(i); data = patch_manifest(old) if i.filename == 'AndroidManifest.xml' else old
         if i.filename.startswith('assets/'): data = open(os.path.join(tree, i.filename), 'rb').read()
         if data != old: changed.append(i.filename)
