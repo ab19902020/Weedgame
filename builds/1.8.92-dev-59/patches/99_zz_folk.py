@@ -38,3 +38,7 @@ rep(A,'.filter(l=>!l.dead&&!l.officer&&!l.impact&&!l.fallT&&l.reactPose!=="flee"
 F['hud.css']+="""
 @media (max-width:1100px){#lastLightHud.swarmHud{min-width:0;left:calc(50% - 96px);width:min(380px,40vw);padding:6px 12px}#lastLightHud.swarmHud .swSub{font-size:10.5px;letter-spacing:.02em}}
 """
+# the slow-motion button sat on top of the objective line
+F['hud.css']+="""
+body:not(.d58on) #bSpecial{left:calc(max(14px,env(safe-area-inset-left)) + 186px)}
+"""

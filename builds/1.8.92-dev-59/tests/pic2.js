@@ -1,0 +1,10 @@
+// menu picture: a street at dusk, people running at the camera with the dead behind them. PX,PZ = place
+const O=GC.outbreak,G=GC,me=G.brothers.me,T=G.tiles;G.world.setHour(PH);G.world.s.scale=0;Q.hud(false);['bSpecial','touch','gcRadioNow'].forEach(i=>{const e=document.getElementById(i);if(e)e.style.visibility='hidden'});
+let best=PA,bs=99;if(best==null){best=0;bs=-1;for(let k=0;k<64;k++){const a=k/64*6.283;let n=0;for(let r=2;r<34;r++){if(!T.bodyClear(me.x+Math.cos(a)*r,me.z+Math.sin(a)*r,1.6))break;n++}if(n>bs){bs=n;best=a}}}const a=best,at=(r,s)=>{const x=me.x+Math.cos(a)*r-Math.sin(a)*s,z=me.z+Math.sin(a)*r+Math.cos(a)*s;return[x,T.ground(x,z,me.y)??me.y,z]};
+const L=G.peds.list,put=(p,q)=>{[p.x,p.y,p.z]=q;p.lastStepX=p.x;p.lastStepZ=p.z;p.alpha=1;p.heading=a+Math.PI};
+const ppl=L.filter(p=>!p.infected&&!p.dead&&!p.officer&&p.mode==='walk').slice(0,5),PS=[[8.5,1.6],[10,-2.6],[12,3.4],[13,.2],[16,-1.2]];const run=(p)=>{p.mode='walk';p.partner=null;p.park=null;p.life58=p.idle58=p.act58=null;p.reactPose='flee';p.reactT=9;p.reactHeading=a;p.fleeSp=2.2+Math.random();p.fear59=O.time;p.panicked=p.t;p.look&&(p.trip59=1)};ppl.forEach((p,i)=>{put(p,at(...PS[i]));run(p)});
+const Zs=[];const ZS=[[9.6,-.4,'lass'],[11,2.4,'lad'],[12,-3.6,'bobby'],[13.5,1.6,'suit'],[15,-2.2,'driver'],[16.5,3.2,'flayed'],[18,.6,'lass'],[20,-3,'lad'],[21,2,'stray'],[23,-.6,'suit'],[25,3.4,'lad'],[26,-2.6,'lass']];
+for(const s of ZS){const z=O.spawn(me,false);if(z){z.kind59=s[2];put(z,at(s[0],s[1]));Zs.push(z)}}
+// keep the camera low and still; you stand out of the picture
+const c=at(2.6,0),m=at(14,window.PM||0);c[1]=me.y+1.25;m[1]=me.y+1.75;Q.cam(c,m,46);const keep=[...ppl];const home=[me.x,me.z];const iv=setInterval(()=>{me.hp=100;O.immune=1},50);put(me,at(-9,0));Q.off(false);G.post.setScale(1);const t0=O.time;
+await Q.wait(()=>O.time>t0+PT,90000);window.OU=[1,1];O.update=()=>{};G.peds.update=()=>{};G.post.setScale(1);await Q.frames(5);return JSON.stringify([bs,best,ppl.length,Zs.map(z=>z.z58?.kind+':'+z.z58?.base)])

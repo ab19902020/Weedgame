@@ -79,7 +79,8 @@ function aim(H,i,p,q,S,pt,a0,wt=1){
 function places(D,R,L){
   const s=D.scale,m=a=>a?V(a[0]*s,a[1]*s,a[2]*s):null,X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1),v=(x,y,z)=>V(x,y,z),P={};
   const pal=(H,at,N,t=.0135)=>at.clone().addScaledVector(N.clone().normalize(),H.len*.22-t);     // palm flesh on a surface point
-  if(D.kind==='knife'){const c=m(D.grip),gw=D.gw*s,S=[boxS(c,Z,X,[.052,D.gw*s,D.gd*s],.008)],F=v(.62,-.72,-.12).normalize(),N=v(.86,.42,.0);const p=pal(R,c.clone().addScaledVector(N.clone().normalize(),-gw*1.02),N);const q=basis(F,N);P.grip={p,q,f:close(R,p,q,S,{thumb:c.clone().add(v(.012,.016,.05)),from:.1})};return P}
+  if(D.kind==='fist')return fists(R);
+  if(D.kind==='knife'){const c=m(D.grip),gw=D.gw*s,S=[boxS(c,Z,X,[.052,D.gw*s,D.gd*s],.008)],F=v(.62,-.72,-.12).normalize(),N=v(.86,.42,.0);const p=pal(R,c.clone().addScaledVector(N.clone().normalize(),-gw*1.02),N);const q=basis(F,N);P.grip={p,q,f:close(R,p,q,S,{thumb:c.clone().add(v(.012,.016,.05)),from:.1})};const f8=fists(R);for(const k of['low','ward','grab','tuck','fling'])P[k]={...f8[k],fr:'cam'};P.rest=P.low;return P}
   if(D.kind==='throw'){const r=.031,S=[rodS(v(0,-.004,0),v(0,.004,0),r)],N=v(.92,.1,.38).normalize(),F=v(-.3,.42,.86),p=pal(R,N.clone().multiplyScalar(-r),N),q=basis(F,N);P.grip={p,q,f:close(R,p,q,S,{thumb:v(.022,.03,-.004)})};
     P.pin={fr:'gun',p:v(.052,.030,-.012),q:basis(v(-.72,.55,.42),v(-.5,-.75,.42)),f:[[0,.7,.95,.5],[0,.9,1.1,.6],[0,1.1,1.2,.7],[0,1.2,1.2,.7],[.75,.2,.5,.4]]};P.rest={fr:'cam',p:v(-.17,-.34,-.30),q:basis(v(.5,.45,-.74),v(.7,-.6,.1)),f:[[0,.5,.6,.35],[0,.55,.65,.35],[0,.6,.7,.4],[0,.65,.75,.4],[.35,.1,.3,.25]]};return P}
   const ga=V(...D.gripAxis).normalize(),c=m(D.grip),gw=D.gw*s,gd=D.gd*s,tr=D.trigger?m(D.trigger):v(0,-.01,c.z+.05),bore=D.muzzle[1]*s;
@@ -137,6 +138,31 @@ function places(D,R,L){
   if(D.kind==='rpg'){P.rocket={fr:'rocket',p:v(.030,-.052,.560),q:basis(v(-.55,.12,.82),v(-.45,.88,.05)),f:[[0,.25,.45,.3],[0,.25,.45,.3],[0,.3,.45,.3],[0,.35,.5,.3],[.1,.45,.1,.1]]}}
   return P}
 
+// ---- bare hands (dev-59): places in the camera's frame, x right, y up, z back. F: where the knuckles point, N: where the palm looks
+function fists(H){
+  const v=(x,y,z)=>V(x,y,z),fi=[[-.06,1.58,1.92,1.12],[-.01,1.62,1.94,1.14],[.05,1.64,1.94,1.14],[.12,1.66,1.92,1.12],[.80,.95,.70,.85]],half=[[.03,1.05,1.25,.7],[0,1.12,1.3,.72],[-.01,1.2,1.32,.74],[-.02,1.25,1.32,.74],[.5,.45,.45,.4]],open=[[.13,.22,.34,.2],[.03,.18,.30,.18],[-.07,.22,.34,.2],[-.18,.30,.40,.22],[.12,-.25,.12,.12]];
+  // the thumb is laid across the first two fingers, by feel
+  {const p=V(),q=Qt(),{w,h}=H.seat(p,q),A=H.fk(0,fi[0]),C=H.fk(1,fi[1]),pt=A[1].clone().lerp(A[2],.55).lerp(C[1].clone().lerp(C[2],.6),.62).addScaledVector(H.N,.0205).applyQuaternion(h).add(w);fi[4]=aim(H,4,p,q,handS(H,{p,q,f:fi},[0,1]),pt,[.75,.55,.6,.6],1)}
+  const P={},pl=(n,p,F,N,f=fi,pole)=>P[n]={fr:'gun',p:v(...p),q:basis(v(...F),v(...N)),f,pole:pole&&v(...pole)};
+  // both hands of a pair: given for the right, mirrored for the left
+  const two=(n,p,F,N,f,pole)=>{pl(n+'R',p,F,N,f,pole);pl(n+'L',[-p[0],p[1],p[2]],[-F[0],F[1],F[2]],[-N[0],N[1],N[2]],f,pole&&[-pole[0],pole[1],pole[2]])};
+  pl('guardR',[.122,-.158,-.315],[-.30,.78,-.55],[-.80,-.18,.50]);pl('guardL',[-.118,-.128,-.400],[.24,.74,-.62],[.80,-.22,.50]);
+  two('low',[.20,-.40,-.24],[-.12,-.25,-.95],[-.95,0,.1],half);
+  two('cock',[.150,-.150,-.235],[-.22,.35,-.90],[-.72,-.60,.20]);
+  two('mid',[.060,-.085,-.440],[-.16,.42,-.95],[-.50,-.88,-.30]);
+  two('jab',[.012,-.040,-.610],[-.10,.52,-1],[-.10,-1,-.50]);
+  two('hookA',[.265,-.110,-.270],[-.30,.30,-.88],[-.62,-.62,.25],fi,[.95,-.15,.2]);two('hookB',[.150,-.045,-.480],[-.72,.08,-.66],[-.40,-.50,.72],fi,[1,-.05,.1]);two('hookC',[-.012,-.040,-.500],[-.98,.02,-.12],[0,-.22,.98],fi,[1,0,0]);two('hookD',[-.150,-.075,-.400],[-.86,-.04,.42],[.35,-.2,.86],fi,[1,-.05,-.1]);
+  two('upA',[.115,-.330,-.270],[-.10,.10,-.99],[-.05,.97,.18]);two('upB',[.045,-.150,-.480],[-.10,.75,-.62],[-.08,.55,.80]);two('upC',[.012,-.010,-.500],[-.08,.99,-.12],[0,.10,.99]);two('upD',[.000,.105,-.440],[-.10,.96,.18],[0,-.12,.99]);
+  two('overA',[.215,.050,-.215],[-.10,.62,-.76],[-.35,-.70,-.55],fi,[.95,-.2,.3]);two('overB',[.095,.060,-.480],[-.18,.05,-.98],[-.30,-.95,-.05],fi,[.95,0,.1]);two('overC',[.000,-.030,-.590],[-.14,.10,-1],[-.14,-1,-.10],fi,[.9,.1,.1]);two('overD',[-.080,-.200,-.500],[-.22,-.25,-.95],[-.1,-.95,.25]);
+  two('run',[.175,-.215,-.330],[-.16,.42,-.90],[-.95,-.12,.15],half);
+  two('fling',[.235,-.165,-.430],[-.10,.45,-.88],[-.85,-.35,.2],half);
+  pl('ward',[-.150,-.205,-.395],[.30,.70,-.62],[.62,-.45,-.62],open);pl('grab',[-.105,-.095,-.560],[.16,.72,-.66],[.10,-.62,-.78],[[.12,.45,.55,.3],[.02,.42,.52,.3],[-.07,.46,.55,.3],[-.16,.52,.6,.32],[.15,-.1,.2,.2]]);pl('tuck',[-.165,-.250,-.300],[.35,.80,-.45],[.80,-.15,.55],half);pl('low',[-.20,-.42,-.24],[.12,-.25,-.95],[.95,0,.1],half);
+  P.grip=P.guardR;P.rest=P.low;return P}
+// how a knife is carried: point up and across, so the blade is seen
+const KB={'':[-.006,-.052,.030,38,26,-20],long:[.010,-.075,.035,52,20,-16],claw:[-.010,-.046,.020,30,34,-24]},B='B';
+const kn=(D,k)=>k.map(x=>x[1]===B?[x[0],KB[D?.k9||''],...x.slice(2)]:x);
+const hard=x=>{x=cl(x);return x<.62?1.05*x*x/.6:1-(1-x)*(1-x)*2.3},pull=x=>{x=cl(x);return 1-(1-x)**2.4};
+
 // ---- the actions. u runs 0..1 over the action; each returns what the gun, hands and parts do then
 // g: gun offset right/up/back (m) and pitch/yaw/roll (deg); L, R: hand stops [u, place, lift]; the rest are the parts
 const Z6=[0,0,0,0,0,0];
@@ -187,10 +213,31 @@ const ACT={
   reload:{cues:[['boltIn',.70]],f:u=>({g:K(u,[[0,Z6],[.18,[-.10,.02,.10,-10,26,-8]],[.50,[-.13,.03,.14,-16,34,-10]],[.70,[-.13,.03,.15,-15,34,-10]],[.74,[-.12,.03,.10,-10,30,-8]],[1,Z6]]),L:[[0,'sup'],[.06,'sup'],[.26,'pouch'],[.32,'pouch'],[.56,'rocket',.04],[.74,'rocket'],[1,'sup']],rocket:u<.30?[0]:u<.56?[2]:[1,K(u,[[.56,.16],[.70,0]])],off:1})}},
  throw:{first:{t:.5,f:u=>({g:K(u,[[0,[.03,-.22,.04,-30,0,20]],[1,Z6]]),L:[[0,'rest'],[1,'rest']]})},draw:{t:.4,f:u=>ACT.throw.first.f(u)},
   toss:{t:.62,f:u=>({g:K(u,[[0,Z6],[.16,[-.02,.03,.05,10,6,12]],[.30,[.02,.10,.16,46,-8,6]],[.44,[-.05,.10,-.17,-34,10,-14]],[.56,[-.07,-.10,-.10,-60,12,-20]],[.62,[.03,-.24,.04,-30,0,20]],[1,Z6]]),L:[[0,'rest'],[.10,'pin'],[.17,'pin'],[.26,'rest',-.05],[1,'rest']],pin:u>.16&&u<.6,gone:u>.40&&u<.6})}},
- knife:{first:{t:.45,f:u=>({g:K(u,[[0,[.03,-.24,.04,-40,0,40]],[.7,[-.01,.012,0,6,4,-6]],[1,Z6]])})},draw:{t:.36,f:u=>ACT.knife.first.f(u)},
-  slash:{t:.42,f:u=>({g:K(u,[[0,Z6],[.18,[.05,.06,.06,16,-34,-30]],[.42,[-.24,-.01,-.12,-6,58,44],fast],[.58,[-.25,-.04,-.08,-10,62,50]],[1,Z6]])})},
-  stab:{t:.40,f:u=>({g:K(u,[[0,Z6],[.20,[.02,.03,.09,8,-8,10]],[.42,[-.09,.05,-.22,2,8,-8],fast],[.56,[-.09,.04,-.20,2,8,-8]],[1,Z6]])})},
-  inspect:{t:2.6,idle:3,f:u=>({g:K(u,[[0,Z6],[.25,[-.08,.05,.03,20,48,30]],[.55,[-.09,.06,.03,24,70,-40]],[.75,[-.08,.05,.03,20,60,-30]],[1,Z6]])})}}
+ // every blow lands at u=.36; c: what the head does (yaw, pitch, roll in degrees, a step forward in metres)
+ knife:{first:{t:.62,f:(u,D)=>({g:K(u,kn(D,[[0,[.03,-.26,.05,-46,10,46]],[.42,[-.050,-.010,.02,46,58,20]],[.62,[-.030,-.020,.02,40,44,-44]],[1,B]]))})},draw:{t:.36,f:(u,D)=>({g:K(u,kn(D,[[0,[.03,-.26,.05,-40,10,40]],[.7,[-.012,-.030,.02,44,30,-26]],[1,B]]))})},
+  stab:{t:.50,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.21,[.030,-.030,.150,10,2,-34],pull],[.36,[-.098,.036,-.262,13,19,-58],hard],[.47,[-.102,.030,-.276,15,21,-26],pull],[.58,[-.098,.040,-.250,20,22,8]],[.74,[-.040,.000,-.060,26,20,-8],pull],[1,B]])),L:[[0,'rest'],[.20,'ward',0,pull],[.38,'grab',0,pull],[.58,'grab'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.20,[-2.4,.4,.8,-.03]],[.37,[2.2,-1.4,-1.6,.10],hard],[.56,[1.6,-1.0,-1.0,.08]],[1,[0,0,0,0]]])})},
+  slash:{t:.46,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.20,[.085,.085,.060,38,-48,-58],pull],[.36,[-.110,.030,-.175,6,16,-84],hard],[.50,[-.300,-.055,-.085,-6,70,-98],pull],[.64,[-.300,-.090,-.050,2,66,-80]],[1,B]])),L:[[0,'rest'],[.22,'tuck'],[.70,'tuck'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.20,[-3.2,.6,-1.0,-.01]],[.38,[2.6,-.6,1.6,.06],hard],[.55,[3.4,-.8,2.0,.05]],[1,[0,0,0,0]]])})},
+  back:{t:.46,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.21,[-.270,.030,.010,14,66,76],pull],[.36,[-.080,.030,-.180,6,6,88],hard],[.50,[.130,.010,-.070,2,-52,96],pull],[.62,[.140,-.030,-.040,10,-46,70]],[1,B]])),L:[[0,'rest'],[.22,'tuck'],[.62,'ward'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.21,[3.4,.3,1.2,-.01]],[.38,[-2.6,-.6,-1.6,.06],hard],[.55,[-3.2,-.6,-1.8,.04]],[1,[0,0,0,0]]])})},
+  over:{t:.62,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.23,[-.020,.215,.110,82,10,-8],pull],[.36,[-.118,.045,-.215,-12,10,-10],hard],[.46,[-.124,-.060,-.230,-40,11,-10],pull],[.60,[-.120,-.050,-.215,-34,12,-4]],[.76,[-.060,-.030,-.050,14,18,-12]],[1,B]])),L:[[0,'rest'],[.22,'ward',0,pull],[.38,'grab',0,pull],[.60,'grab'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.23,[-.8,2.6,.4,-.03]],[.40,[.8,-4.2,-.6,.10],hard],[.60,[.6,-3.0,-.4,.08]],[1,[0,0,0,0]]])})},
+  chop:{t:.56,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.22,[.095,.200,.070,72,-26,-26],pull],[.36,[-.105,.040,-.190,8,18,-46],hard],[.48,[-.250,-.150,-.090,-34,50,-62],pull],[.62,[-.250,-.170,-.060,-26,48,-56]],[1,B]])),L:[[0,'rest'],[.22,'tuck'],[.66,'tuck'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.22,[-2.6,2.0,-1.0,-.02]],[.39,[2.2,-3.0,2.0,.08],hard],[.58,[2.6,-2.6,2.0,.06]],[1,[0,0,0,0]]])})},
+  chopL:{t:.56,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.22,[-.240,.160,.050,62,48,38],pull],[.36,[-.080,.040,-.190,8,2,46],hard],[.48,[.090,-.150,-.080,-32,-34,62],pull],[.62,[.095,-.165,-.050,-24,-30,52]],[1,B]])),L:[[0,'rest'],[.24,'tuck'],[.62,'ward'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.22,[2.6,1.8,1.0,-.02]],[.39,[-2.2,-2.8,-2.0,.08],hard],[.58,[-2.6,-2.4,-2.0,.06]],[1,[0,0,0,0]]])})},
+  rip:{t:.44,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.20,[-.020,-.150,.030,-26,8,14],pull],[.36,[-.120,.030,-.215,22,12,6],hard],[.50,[-.110,.150,-.110,66,14,0],pull],[.64,[-.090,.130,-.070,64,18,-6]],[1,B]])),L:[[0,'rest'],[.20,'ward',0,pull],[.38,'grab',0,pull],[.54,'grab'],[1,'rest']],c:K(u,[[0,[0,0,0,0]],[.20,[-.6,-1.8,.4,-.02]],[.40,[.8,2.8,-.6,.08],hard],[1,[0,0,0,0]]])})},
+  inspect:{t:2.8,idle:3,f:(u,D)=>({g:K(u,kn(D,[[0,B],[.22,[-.090,.020,.020,34,64,24]],[.42,[-.100,.034,.020,30,78,-36]],[.60,[-.090,.030,.010,58,60,-10]],[.78,[-.080,.020,.020,34,58,-30]],[1,B]]))})}},
+ // boxing: L and R are the two hands; the off hand covers the chin
+ fist:(()=>{const o={},G0=[0,0,0,0,0,0],ks=(t,a)=>K(t,a),
+   blow=(H,st,c,g)=>{const me='guard'+H,ot='guard'+(H==='R'?'L':'R'),O=H==='R'?'L':'R';return u=>{const f={g:ks(u,g||[[0,G0],[1,G0]]),c:ks(u,c)};f[H]=[[0,me],...st.map(([t,n,l,e])=>[t,n==='guard'?me:n+H,l||0,e]),[1,me]];f[O]=[[0,ot],[1,ot]];return f}},
+   cam=(y,p,r,z,w=.2)=>[[0,[0,0,0,0]],[w,[-y*.6,-p*.35,-r*.6,-.02]],[.37,[y,p,r,z],hard],[.55,[y*.8,p*.7,r*.8,z*.7]],[1,[0,0,0,0]]];
+  for(const H of['L','R']){const k=H==='R'?1:-1;
+   o['jab'+H]={t:.34,f:blow(H,[[.12,'cock',0,pull],[.24,'mid',0,hard],[.36,'jab',0,pull],[.42,'jab'],[.62,'mid'],[.99,'guard']],cam(1.4*k,-.5,-.8*k,.05,.12))};
+   o['cross'+H]={t:.44,f:blow(H,[[.17,'cock',0,pull],[.27,'mid',0,hard],[.37,'jab',0,pull],[.44,'jab'],[.66,'mid'],[.99,'guard']],cam(3.0*k,-.9,-1.8*k,.09))};
+   o['hook'+H]={t:.48,f:blow(H,[[.18,'hookA',0,pull],[.29,'hookB',0,hard],[.36,'hookC',0,x=>x],[.48,'hookD',0,pull],[.62,'hookD'],[.99,'guard']],cam(4.2*k,-.6,-2.6*k,.05))};
+   o['upper'+H]={t:.50,f:blow(H,[[.19,'upA',0,pull],[.29,'upB',0,hard],[.36,'upC',0,x=>x],[.46,'upD',0,pull],[.58,'upD'],[.99,'guard']],[[0,[0,0,0,0]],[.19,[-1.2*k,-2.2,1.2*k,-.02]],[.38,[1.4*k,3.2,-1.2*k,.05],hard],[.56,[1.1*k,2.4,-1*k,.04]],[1,[0,0,0,0]]])};
+   o['over'+H]={t:.56,f:blow(H,[[.19,'overA',0,pull],[.29,'overB',0,hard],[.36,'overC',0,x=>x],[.46,'overD',0,pull],[.60,'overD'],[.99,'guard']],cam(3.4*k,-3.4,-2.4*k,.10))}}
+  // a kick: the arms fly out for balance while the body leans back
+  o.kick={t:.7,f:u=>({g:G0,R:[[0,'guardR'],[.20,'cockR'],[.40,'flingR',0,pull],[.62,'flingR'],[1,'guardR']],L:[[0,'guardL'],[.20,'cockL'],[.40,'flingL',0,pull],[.62,'flingL'],[1,'guardL']],c:ks(u,[[0,[0,0,0,0]],[.20,[0,-2.0,0,-.05]],[.37,[0,-7.5,1.6,.02],hard],[.58,[0,-6.0,1.2,.02]],[1,[0,0,0,0]]])})};
+  o.dodge={t:.5,f:u=>({g:G0,R:[[0,'guardR'],[1,'guardR']],L:[[0,'guardL'],[1,'guardL']],c:ks(u,[[0,[0,0,0,0]],[.30,[0,-1.0,7,-.10],pull],[.62,[0,-.6,4,-.06]],[1,[0,0,0,0]]])})};
+  o.first=o.draw={t:.30,f:()=>({g:G0})};
+  return o})()
 };
 // the AK rocks its magazine and is racked over the top; the MP5 is slapped shut; the Uzi feeds through its grip
 ACT.ak={...ACT.ar,
@@ -223,17 +270,17 @@ class Rig{
   cycle(){this.pumpT=0;this.idle=0}
   // where a hand stop is now, in the camera's frame. G: the gun's place in the camera's frame; m: the parts' offsets
   stop_(H,name,G,m,o){let P=this.P,w,dx=null;
-    if(name==='rackBack'){w=P.rack;dx=V(.012,.022,.022)}else if(name==='loadUp'){w=P.load;dx=V(.02,.02,-.05)}else if(name==='loadIn'){w=P.load;dx=V(0,.012,.030)}else if(name==='slapUp'){w=P.slap;dx=V(.01,.05,0)}else if(name==='low'){w=P.pouch;dx=V(.02,.13,-.06)}else w=P[name]||P.sup||P.rest;
-    const p=w.p.clone(),q=w.q.clone();if(w.fr==='cam'){if(dx)p.add(dx);return{p,q,f:w.f,pole:w.pole}}
+    if(name==='rackBack'){w=P.rack;dx=V(.012,.022,.022)}else if(name==='loadUp'){w=P.load;dx=V(.02,.02,-.05)}else if(name==='loadIn'){w=P.load;dx=V(0,.012,.030)}else if(name==='slapUp'){w=P.slap;dx=V(.01,.05,0)}else if(name==='low'){w=P.pouch;dx=V(.02,.13,-.06)}else w=P[name]||P.sup||P.rest;if((name==='rest'||name==='guardL'||name==='guardR')){const k=D9(this.gd??0),A=name==='rest'?P.low:P['low'+name[5]],Bq=name==='rest'?P.ward:P[name];if(A&&Bq)w=k<=0?A:k>=1?Bq:{...Bq,...mixH(A,Bq,k,0)};const rn=this.rn;if(rn?.w>.01&&P['run'+name[5]]){const h=P['run'+name[5]],z8=Math.sin(rn.ph)*(name[5]==='R'?1:-1);w={fr:'gun',...mixH(w,{...h,p:h.p.clone().add(V(0,.085*z8,-.075*z8))},D9(rn.w),0)}}}
+    const p=w.p.clone(),q=w.q.clone(),pole=w.pole||(H===this.R?PR:PL);if(w.fr==='cam'){if(dx)p.add(dx);return{p,q,f:w.f,pole}}
     const f=m[w.fr];if(f){if(f.piv){p.sub(f.piv).applyQuaternion(f.q).add(f.piv);q.premultiply(f.q)}if(f.d)p.add(f.d)}if(dx)p.add(dx);
-    return{p:p.applyQuaternion(G.q).add(G.p),q:q.premultiply(G.q),f:w.f,pole:w.pole}}
-  chain(H,k,u,G,m){let i=0;while(i<k.length-1&&u>=k[i+1][0])i++;const A=this.stop_(H,k[i][1],G,m);if(i===k.length-1||k[i][1]===k[i+1][1])return A;const B=this.stop_(H,k[i+1][1],G,m),x=mj((u-k[i][0])/(k[i+1][0]-k[i][0]));return mixH(A,B,x,k[i+1][2]||0)}
+    return{p:p.applyQuaternion(G.q).add(G.p),q:q.premultiply(G.q),f:w.f,pole}}
+  chain(H,k,u,G,m){let i=0;while(i<k.length-1&&u>=k[i+1][0])i++;const A=this.stop_(H,k[i][1],G,m);if(i===k.length-1||k[i][1]===k[i+1][1])return A;const B=this.stop_(H,k[i+1][1],G,m),x=(k[i+1][3]||mj)((u-k[i][0])/(k[i+1][0]-k[i][0]));return mixH(A,B,x,k[i+1][2]||0)}
   // the gun's own movement this frame, before it is placed: {g, spin}; then pose() with where it ended up
-  step(dt,o){this.dt=dt;const a=this.act;let u=0;if(a){a.t+=dt;u=a.t/a.d;if(u>=1){this.from=null;this.act=null;this.idle=0;u=1}}this.u=u;this.f=a?a.a.f(cl(u)):{};this.shotT+=dt;this.pumpT+=dt;
+  step(dt,o){this.dt=dt;const a=this.act;let u=0;if(a){let da=dt;if(this.hs>0){this.hs-=dt;da*=.1}if(a.at===undefined)a.t+=da;u=a.t/a.d;if(u>=1){this.from=null;this.act=null;this.idle=0;u=1}}this.u=u;this.f=a?a.a.f(cl(u),this.D):{};this.shotT+=dt;this.pumpT+=dt;
     if(a&&o?.cue){for(const c of a.a.cues||this.f.cue||[])if(u>=c[1]&&!a.fired.has(c)&&!a.fired.has(c[0]+c[1])){a.fired.add(c[0]+c[1]);if(a.a.idle||a.n==='first')o.cue(c[0])}}
     // now and then, standing about, a look at the gun
     if(!this.act&&o?.still&&this.D){this.idle+=dt;if(this.idle>this.next){const t=ACT[this.D.kind],c=Object.keys(t).filter(k=>t[k].idle&&!(k==='magcheck'&&!this.P.mag)),tot=c.reduce((s,k)=>s+t[k].idle,0);let r=Math.random()*tot,pick=c[0];for(const k of c){r-=t[k].idle;if(r<=0){pick=k;break}}if(pick)this.play(pick);this.idle=0;this.next=11+Math.random()*12}}else if(!o?.still)this.idle=0;
-    const g=(this.f.g||Z6).slice();
+    const g=(this.f.g||(this.D?.kind==='knife'?KB[this.D.k9||'']:Z6)).slice();
     // the pump and the bolt after a shot move the gun a little too
     const k=this.D?.kind;if(k==='pump'&&this.pumpT<.55){const x=this.pumpT/.55,b=Math.exp(-(((x-.42)/.16)**2)),c=Math.exp(-(((x-.72)/.12)**2));g[2]+=b*.022;g[3]+=b*-2.2+c*2.6;g[5]+=-b*3}
     if(k==='bolt'&&this.pumpT<.95){const x=this.pumpT/.95,b=cl(Math.min((x-.12)/.16,(.92-x)/.16));g[3]+=mj(b)*2;g[5]+=mj(b)*7;g[2]-=mj(b)*.09;g[0]-=mj(b)*.02;g[2]+=Math.exp(-(((x-.45)/.1)**2))*.014}
@@ -264,17 +311,17 @@ class Rig{
     const f=this.f,m=this.parts(),D=this.D,rt=this.root,fl=this.flip;rt.visible=true;
     const spin=this.o.spin,H0={p:G.p.clone(),q:G.q.clone()};
     let Rk=f.R,uu=cl(this.u);if(D.kind==='bolt'&&!f.R&&this.pumpT<.95){Rk=[[0,'grip'],[.06,'grip'],[.20,'rackR'],[.80,'rackR'],[.98,'grip'],[1,'grip']];uu=this.pumpT/.95}
-    let r=Rk?this.chain(this.R,Rk,uu,H0,m):this.stop_(this.R,(this.offT||0)>.5||f.off?'gripOff':'grip',H0,m);if(!r.f)r=this.stop_(this.R,'grip',H0,m);
+    const fist=D.kind==='fist';let r=Rk?this.chain(this.R,Rk,uu,H0,m):this.stop_(this.R,fist?'guardR':(this.offT||0)>.5||f.off?'gripOff':'grip',H0,m);if(!r.f)r=this.stop_(this.R,'grip',H0,m);
     if(f.open&&D.kind==='pistol')r={...r,f:r.f.map((a,i)=>i?a.map((x,j)=>x*(1-.75*f.open)):a)};
-    let l=null;if(this.P.sup||this.P.rest)l=f.L?this.chain(this.L,f.L,cl(this.u),H0,m):this.stop_(this.L,this.P.sup?'sup':'rest',H0,m);
+    let l=null;if(this.P.sup||this.P.rest)l=f.L?this.chain(this.L,f.L,cl(this.u),H0,m):this.stop_(this.L,fist?'guardL':this.P.sup?'sup':'rest',H0,m);
     // fade from where the hands were when the last action was cut short
     if(this.bl>0&&this.from){const y=mj(this.x);const F=this.from;if(F.r)r=mixH(F.r,r,y,0);if(l&&F.l)l=mixH(F.l,l,y,0)}
     // the trigger finger moves smoothly on and off
     if(this.lf)r.f=[this.lf.map((x,i)=>x+(r.f[0][i]-x)*Math.min(1,this.dt*22)),...r.f.slice(1)];this.lf=r.f[0];
     this.last={g:this.o.g,r,l};
-    rt.quaternion.copy(cam.q).multiply(fl);rt.position.copy(SH).applyQuaternion(cam.q).add(cam.p);
+    const SH=S9[D.kind]||S0;rt.quaternion.copy(cam.q).multiply(fl);rt.position.copy(SH).applyQuaternion(cam.q).add(cam.p);
     const put=(H,h,pole)=>{const s=H.seat(h.p,h.q),toR=v=>v.sub(SH).applyQuaternion(fl);H.arm(toR(s.w),fl.clone().multiply(s.h),pole.clone().applyQuaternion(fl));H.fingers(h.f)};
-    put(this.R,r,PR);if(l)put(this.L,l,l.pole||PL);else put(this.L,{p:V(-.2,-.6,-.1),q:basis(V(0,0,-1),V(1,0,0)),f:P0},PL);
+    put(this.R,r,r.pole||PR);if(l)put(this.L,l,l.pole||PL);else put(this.L,{p:V(-.2,-.6,-.1),q:basis(V(0,0,-1),V(1,0,0)),f:P0},PL);
     // a magazine, rocket or shell carried by the left hand
     const hold=(k,w)=>{const x=this.n[k];if(!x||!l)return;const inv=w.q.clone().invert(),q=l.q.clone().multiply(inv),p=x.p.clone().multiplyScalar(D.scale).sub(w.p).applyQuaternion(q).add(l.p);x.o.position.copy(p.sub(G.p).applyQuaternion(G.q.clone().invert())).divideScalar(D.scale);x.o.quaternion.copy(G.q).invert().multiply(q).multiply(x.q)};
     if(m.hold_mag)hold('mag',this.P.mag);if(m.hold_rocket)hold('rocket',this.P.rocket);
@@ -286,6 +333,7 @@ class Rig{
   events(ground,spawn){const a=this.act;if(!a)return;const f=this.f;if(f.drop&&this.u>=f.drop&&!a.fired.has('drop')){a.fired.add('drop');const x=this.n.mag;if(x)spawn('mag',x.o,f.fling?1:0)}if(f.eject&&this.u>=f.eject&&!a.fired.has('eject')){a.fired.add('eject');spawn('shells',this.n.shellA?.o,1);spawn('shells',this.n.shellB?.o,1)}}
   hide(){this.root.visible=false}
 }
-const PH=V(-1,-.12,.05),SH=V(0,-.215,.02),PR=V(.62,-.78,.25),PL=V(-.55,-.82,.12),P0=[0,1,2,3,4].map(()=>[0,.5,.5,.3]);
+const PH=V(-1,-.12,.05),S0=V(0,-.215,.02),S9={fist:V(0,-.345,.075),knife:V(0,-.275,.04)},PR=V(.62,-.78,.25),PL=V(-.55,-.82,.12),P0=[0,1,2,3,4].map(()=>[0,.5,.5,.3]);
+const D9=x=>mj(x);
 function mixH(A,B,x,lift){const p=A.p.clone().lerp(B.p,x);if(lift)p.y+=Math.sin(Math.PI*x)*lift;return{p,pole:(A.pole||PL).clone().lerp(B.pole||PL,x),q:A.q.clone().slerp(B.q,x),f:A.f.map((a,i)=>a.map((v,j)=>v+(B.f[i][j]-v)*x))}}
 return{Rig,ACT,places,shells,basis,Hand,K}}

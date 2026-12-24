@@ -1,0 +1,3 @@
+const a=GC.audio;try{a.wake?.()}catch(e){}try{await a.init?.()}catch(e){}await new Promise(r=>setTimeout(r,3000));
+window.HEARD=[];if(!window.OBS){window.OBS=GC.barks.clip.bind(GC.barks);GC.barks.clip=t=>{const l=GC.barks.lines.find(x=>x.id===t);HEARD.push('S '+l?.cat+'/'+(l?.city||'any')+': '+l?.text);return OBS(t).then(b=>{if(!b)HEARD.push('!! no clip '+t);return b})};const V=GC.calVoice,C=V.clip?.bind(V);if(C)V.clip=(t,...r)=>{const l=V.lines?.find?.(x=>x.id===t);HEARD.push('CAL '+(l?.cat||'')+': '+(l?.text||t));return Promise.resolve(C(t,...r)).then(b=>{if(!b)HEARD.push('!! no clip '+t);return b})}}
+return JSON.stringify([a.on,a.ctx?.state,Object.getOwnPropertyNames(Object.getPrototypeOf(GC.calVoice)).join(' ')])
