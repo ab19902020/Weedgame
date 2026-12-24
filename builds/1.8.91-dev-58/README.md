@@ -20,6 +20,7 @@ It installs over 1.8.90 dev-57 (version code 10898, same signature) and keeps th
 - **Buildings.** New walls, roofs, glass, office fronts and rooftop plant in every city and in the county. Old Trafford was modelled again
   after the real ground. Anfield, the Etihad and Everton's ground have real pitches, steps, boards and names.
 - **Light.** ACES Filmic picture, sharp sun shadows under trees, contact shadows, foliage that differs from tree to tree, moonlit sea at night.
+- **Cars cast a sun shadow at Medium quality too.** It used to be switched off at that setting.
 - **Nothing flickers when you walk.** Shadows and white road lines hold still.
 - **Coasts.** River walls and bridge piers reach the bed; distant shores have sand, fields and rock.
 - **Doors, porches and windows** clear of the ground; straight kerbs; no two shops in a city share a name.
@@ -37,7 +38,8 @@ All in a browser that draws in software. **Not run on a real phone.**
 - Zombies entered from the phone, fought, lost, retried and left. Drop Zone played from the island picker to the win screen and back to
   town. A Pui jet boarded at its stand and flown off.
 - Guns fired and reloaded on foot and from a car. 42 vehicle models checked for paint, nine from the driver's seat.
-- Low, medium and high quality in three cities, day and night.
+- Low, medium and high quality, seven places in rain, fog, sun and at night: no errors logged.
+- All 38 radio tracks play; all 1,107 street voice files are present.
 - Against 1.8.90 in the same browser, frames took 10 % less time in Bristol, 30 % less in Manchester and 13 % more in London (single runs that
   vary by a few per cent).
 
