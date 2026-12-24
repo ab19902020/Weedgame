@@ -4,7 +4,9 @@ OUT='/tmp/claude-0/s/402911906921/scratchpad/game57/assets/www/characters/zed';o
 G2=lambda g:g
 for kind in ['stray','patient','guard','bloater','flayed','boss']:
     if not os.path.exists(f'out/{kind}.npz'):continue
-    d=np.load(f'out/{kind}.npz');nm=[str(x) for x in d['names']];MAP=np.array([IX[n] if n in IX else IX['hand_'+n.split('_')[-1]] for n in nm]);B=b'';L=[]
+    d=np.load(f'out/{kind}.npz')
+    if len(d['P'])>60000:print('too big',kind);continue
+    nm=[str(x) for x in d['names']];MAP=np.array([IX[n] if n in IX else IX['hand_'+n.split('_')[-1]] for n in nm]);B=b'';L=[]
     for l in('','1','2'):
         P,N,UV,I,J,W,g=[d[k+l] for k in('P','N','UV','I','J','W','g')];J=MAP[J];n=len(P);w=np.zeros((n,len(JN)));np.add.at(w,(np.arange(n)[:,None],J),W);top=np.argsort(-w,1)[:,:4];tw=np.take_along_axis(w,top,1);tw/=tw.sum(1,keepdims=True);q=np.round(tw*255).astype(int);q[:,0]+=255-q.sum(1)
         # order the triangles for the graphics chip: by place along the body

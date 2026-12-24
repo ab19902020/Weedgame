@@ -1,6 +1,6 @@
 # Blackmoor Works: rooms, pipes, lamps and clutter; then the light, worked out by Blender and kept in two small pictures.
 # x east, z south, y up, metres. `python level.py [samples] [size]` -> lvl/works.bin, works.json, works_l0.webp, works_l1.webp, plan pictures
-import numpy as np,json,sys,math,time;T0=time.time();say=lambda *a:print('%4.0fs'%(time.time()-T0),*a,flush=True)
+import os,numpy as np,json,sys,math,time;T0=time.time();say=lambda *a:print('%4.0fs'%(time.time()-T0),*a,flush=True)
 SMP=int(sys.argv[1]) if len(sys.argv)>1 else 24;LM=int(sys.argv[2]) if len(sys.argv)>2 else 1024
 R=dict(# name: x0,z0,x1,z1,height, walls, floor, ceiling
  hall=(0,0,16,12,6.6,'blue','floor','steel'),pipe=(3,-12.5,6,-.5,3.2,'blue','floor','plast'),boil=(-4,-24,8,-13,5.2,'plast','floor','rust'),
@@ -51,12 +51,12 @@ def cable(a,b,sag,r=.012,n=8):
     a,b=V(*a),V(*b);q=[a+(b-a)*t-V(0,4*sag*t*(1-t),0) for t in np.arange(n+1)/n]
     for x,y in zip(q,q[1:]):cyl('rust',x,y,r,4)
 def wall(m,x0,z0,x1,z1,h,holes=(),y0=0,t=.5,solid=True):# seen from the left of the way it runs; holes (u0,v0,u1,v1); t = thickness behind
-    L=math.hypot(x1-x0,z1-z0);dx,dz=(x1-x0)/L,(z1-z0)/L;nx,nz=dz,-dx;P=lambda u,v,d=0:(x0+dx*u-nx*d,y0+v,z0+dz*u-nz*d);U=sorted({0,L,*[q for o in holes for q in(o[0],o[2])]});Y=sorted({0,h,*[q for o in holes for q in(o[1],o[3])]})
+    L=math.hypot(x1-x0,z1-z0);dx,dz=(x1-x0)/L,(z1-z0)/L;nx,nz=-dz,dx;P=lambda u,v,d=0:(x0+dx*u-nx*d,y0+v,z0+dz*u-nz*d);U=sorted({0,L,*[q for o in holes for q in(o[0],o[2])]});Y=sorted({0,h,*[q for o in holes for q in(o[1],o[3])]})
     cid=chart(L,h)
     for a,b in zip(U,U[1:]):
         for c,d in zip(Y,Y[1:]):
             if any(o[0]<=a and b<=o[2] and o[1]<=c and d<=o[3] for o in holes):continue
-            quad(m,[P(b,c),P(a,c),P(a,d),P(b,d)],[(-b/3,c/3),(-a/3,c/3),(-a/3,d/3),(-b/3,d/3)],ch=(cid,b,c,a,d))
+            quad(m,[P(a,c),P(b,c),P(b,d),P(a,d)],[(a/3,c/3),(b/3,c/3),(b/3,d/3),(a/3,d/3)],ch=(cid,a,c,b,d))
     for a,c,b,d in holes:
         quad(m,[P(a,c),P(a,c,t),P(a,d,t),P(a,d)]);quad(m,[P(b,c,t),P(b,c),P(b,d),P(b,d,t)]);quad(m,[P(a,d),P(a,d,t),P(b,d,t),P(b,d)])
         if c>0:quad(m,[P(a,c,t),P(a,c),P(b,c),P(b,c,t)])
@@ -67,9 +67,11 @@ def wall(m,x0,z0,x1,z1,h,holes=(),y0=0,t=.5,solid=True):# seen from the left of 
             def S(c,d):q=[P(a,0),P(b,0),P(a,0,t),P(b,0,t)];SOL.append([min(i[0] for i in q),y0+c,min(i[2] for i in q),max(i[0] for i in q),y0+d,max(i[2] for i in q)])
             if not H:S(0,h)
             else:
-                o=H[0]
-                if o[1]>.3:S(0,o[1])
-                if o[3]<h:S(o[3],h)
+                y=0
+                for o in sorted(H,key=lambda o:o[1]):
+                    if o[1]-y>.3 or o[1]>y>0:S(y,o[1])
+                    y=o[3]
+                if y<h:S(y,h)
 def light(p,c,e,size,k=0,kind='bulb',d=(0,-1,0),f=0):LIGHT.append(dict(p=p,c=c,e=e,s=size,k=k,t=kind,d=d,f=f))
 def tubelamp(x,y,z,a=0,c=(.72,1,.92),e=60,f=0,k=0,L=1.3):
     dx,dz=math.cos(a),math.sin(a);X=lambda u,v,w:(x+dx*u-dz*w,y+v,z+dz*u+dx*w)
@@ -193,6 +195,12 @@ def lamps(k):
         else:q=bpy.data.lights.new('q','POINT');q.shadow_soft_size=l['s'];q.energy=l['e'];ob=bpy.data.objects.new('L%d'%i,q)
         q.color=l['c'];ob.location=(p[0],-p[2],p[1]);sc.collection.objects.link(ob)
 sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=SMP;sc.cycles.max_bounces=5;sc.cycles.diffuse_bounces=4;sc.render.bake.use_pass_color=False;sc.render.bake.use_pass_direct=True;sc.render.bake.use_pass_indirect=True;sc.render.bake.margin=1;sc.render.bake.margin_type='EXTEND';sc.cycles.use_denoising=False;w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(0,0,0,1)
+if os.environ.get('VIEW'):
+    lamps(int(os.environ.get('SET','0')))
+    for i,v in enumerate(os.environ['VIEW'].split(';')):
+        x,y,z,yw,pt=[eval(q,dict(PI=math.pi)) for q in v.split(',')];ca=bpy.data.cameras.new('c');ca.sensor_fit='VERTICAL';ca.angle=math.radians(74);oc=bpy.data.objects.new('c',ca);sc.collection.objects.link(oc);oc.location=(x,-z,y);oc.rotation_euler=(math.pi/2+pt,0,yw);sc.camera=oc
+        sc.render.resolution_x,sc.render.resolution_y=960,432;sc.render.resolution_percentage=50;sc.cycles.samples=24;sc.cycles.use_denoising=False;sc.view_settings.view_transform='Standard';sc.view_settings.exposure=1.5;sc.render.filepath='/tmp/claude-0/s/402911906921/scratchpad/shots/bv%d.png'%i;bpy.ops.render.render(write_still=True)
+    sys.exit()
 from PIL import Image;from scipy import ndimage as ndi;LMS=[]
 for k in(0,1):
     lamps(k);im=bpy.data.images.new('b%d'%k,LM,LM,float_buffer=True)

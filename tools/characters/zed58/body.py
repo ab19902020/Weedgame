@@ -203,9 +203,9 @@ def dress(c,kind):
         if o is None:return
         sl,X,Y,Z=o;P=np.stack(np.broadcast_arrays(X,Y,Z),-1);a=np.arctan2(X,Z+.02);t=np.clip((1.36-Y)/.92,0,1)
         rx=.158+.085*t**1.2;rz=.118+.085*t**1.1;f=np.sin(a*9+fbm(P*np.array([1,.25,1]),6,2,3)*9)*.013*t**.7+np.sin(a*17+Y*4)*.005*t;tube=(np.sqrt((X/rx)**2+((Z+.02)/rz)**2)-1)*np.minimum(rx,rz)-f
-        top=bl[sl]-.011-.008*(fbm(P,13,3,6)-.4);w=ss(1.30,1.42,Y);s0=tube*(1-w)+top*w;ax=np.abs(X)
-        m=np.maximum(np.maximum(.50+.10*(fbm(P*np.array([1,.5,1]),19,3,5)-.5)*2-Y,Y-1.54),ax-.245);m=np.maximum(m,np.where(Y>1.36,.075-np.sqrt(X**2+(np.maximum(0,1.535-Y)*.8)**2),-1));m=np.maximum(m,-(.765-fbm(P,13,3,21))*.09);m=np.maximum(m,np.where((Z<-.05),(.03-ax)*1.,-1)*ss(1.3,1.1,Y)-.0)
-        q=np.maximum(np.abs(s0)-.003,m);g=np.where((Y<.95)&(ax>.03),np.where(X>0,LL,LR),TOR);d=c.d[sl];w=q<d;c.g[sl]=np.where(w,g,c.g[sl]);c.m[sl]=np.where(w,CLA,c.m[sl]);c.d[sl]=np.minimum(d,q)
+        MK=c.d[sl]>0;ED=ndi.gaussian_filter((ndi.distance_transform_edt(MK)-ndi.distance_transform_edt(~MK)).astype(np.float32)*c.h,.012/c.h);top=ED-.015-.007*(fbm(P,13,3,6)-.4);w=ss(1.30,1.42,Y);s0=tube*(1-w)+top*w;ax=np.abs(X)
+        m=np.maximum(np.maximum(.50+.10*(fbm(P*np.array([1,.5,1]),19,3,5)-.5)*2-Y,Y-1.54),ax-.245);m=np.maximum(m,np.where(Y>1.36,.075-np.sqrt(X**2+(np.maximum(0,1.535-Y)*.8)**2),-1));m=np.maximum(m,-(.765-fbm(P,13,3,21))*.09);m=np.maximum(m,np.where((Z<-.05),(.03-ax)*1.,-1)-(1-ss(1.3,1.1,Y)))
+        q=np.maximum(np.abs(s0)-.0062,m);g=np.where((Y<.95)&(ax>.03),np.where(X>0,LL,LR),TOR);d=c.d[sl];w=q<d;c.g[sl]=np.where(w,g,c.g[sl]);c.m[sl]=np.where(w,CLA,c.m[sl]);c.d[sl]=np.minimum(d,q)
     if kind=='boss':
         # a leather apron stiff with old blood, on crossed straps
         o=c.block((-.3,.3,-.25),(.3,1.5,.42),0)

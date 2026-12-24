@@ -1,0 +1,1 @@
+for(const e of document.querySelectorAll('#works58,#works58 *'))e.style.visibility='visible';WK.el.ld.remove();WK.p.x=1.6;WK.p.z=2.8;WK.p.yaw=Math.PI/2;STEP(60,{use:true});WK.p.x=8;WK.p.z=3.4;WK.p.yaw=Math.PI;return STEP(100,{})
