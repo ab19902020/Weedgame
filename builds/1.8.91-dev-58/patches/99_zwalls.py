@@ -14,13 +14,15 @@ rep(A,'Xe=Q(Xe,H(.84,.83,.78),m(30))','Xe=Q(Xe,H(.74,.73,.685),m(30))')
 rep(A,'.add(Hyt.mul(et))','.add(flat58(Hyt,k,a,ka(k.x).max(ka(k.z)),et).mul(et))')
 rep(A,'Xe=Xe.add(Gyt.mul(D)','Xe=Xe.add(slate58(Gyt,T,a,D).mul(D)')
 rep(A,'Byt=Q(H(.033,.044,.067),H(.087,.102,.116),_)','Byt=Q(H(.062,.07,.088),H(.135,.142,.15),_)')
-rep(A,'Q(Q(H(1.06,1,.9),H(.93,.965,1),V(e.z,-12864)),Q(H(1.03,1,.95),H(1.02,.955,.94),V(-7936,e.z)),V(e.x,-8704))','Q(Q(H(1.09,1,.88),H(1,.985,.955),V(e.z,-12864)),Q(H(1.06,1,.9),H(1.07,.97,.9),V(-7936,e.z)),V(e.x,-8704))')
+rep(A,'Q(Q(H(1.06,1,.9),H(.93,.965,1),V(e.z,-12864)),Q(H(1.03,1,.95),H(1.02,.955,.94),V(-7936,e.z)),V(e.x,-8704))','Q(Q(H(1.03,1,.945),H(1,.99,.97),V(e.z,-12864)),Q(H(1.035,1,.95),H(1.03,.985,.95),V(-7936,e.z)),V(e.x,-8704))')
 # plant on the flat top of a mansard as well
 rep(W,"X0(m,g[0],g[1],g[2],[0,1,0],g.map(e=>[e[0],e[2]]),inf(3))}}}","X0(m,g[0],g[1],g[2],[0,1,0],g.map(e=>[e[0],e[2]]),inf(3))}if(!far&&A>420){let e=null;for(let i=0;i<b.length;i++){const q=b[(i+1)%b.length],L=Math.hypot(q[0]-b[i][0],q[1]-b[i][1]);if(!e||L>e.L)e={L,x:(q[0]-b[i][0])/L,z:(q[1]-b[i][1])/L}}plant58(m,b,top,e.x,e.z,inf,seed,A)}}}")
 # paving, and asphalt that is grey, not black
 rep(A,'m=H(.825,.844,.857).mul(','m=H(1.16,1.14,1.1).mul(')
 rep(A,'let D=ID(e),F=z(1).sub(D),N=Z.wet.mul(F)','const n9=Js(e.xz,1/9).toVar(),n2=Js(e.xz,1/2.7).toVar();g=pave58(g,e,R.max(r).max(n).min(1),n9,n2);let D=ID(e),F=z(1).sub(D),N=Z.wet.mul(F)')
 rep(A,'I=Js(e.xz,1/9).a.mul(.6).add(Js(e.xz,1/2.7).g.mul(.4))','I=n9.a.mul(.6).add(n2.g.mul(.4))')
+# car parks are tarmac and yards are stone chippings, not soil
+rep(A,'H(.92,.88,.82),ge(l.greaterThan(.5),H(.86,.78,.72)','H(.94,.935,.92),ge(l.greaterThan(.5),H(.84,.815,.78)')
 # bridges and retaining walls in cast concrete
 rep(A,'w=Q(g,b.mul(y),x),M=Z.wet','w=cast58(Q(g,b.mul(y),x),h,s,e,t),M=Z.wet')
 rep(A,'Q(Q(z(.9),z(.35),i.mul(z(1).sub(n))),z(1.6),k)','Q(Q(Q(z(.9),z(.2),V(t,.5)),z(.35),i.mul(z(1).sub(n))),z(1.6),k)')
@@ -39,3 +41,10 @@ function plant58(m,r,y,dx,dz,inf,seed,A){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(c
   else if(k===3){const l=2.2+j*1.6;if(!ok(U,v,l+.6,.8))continue;box(U,v,l,.28,y+.28,y+.72,7,7);for(const t of[-.8,0,.8])box(U+t*l,v,.05,.24,y-.02,y+.29,8,8)}
   else{if(!ok(U,v,1.4,1.2))continue;box(U,v,.95,.7,y-.05,y+1.5+j*.5,7,8);box(U+1.12,v,.2,.3,y+.2,y+.9,8,8)}left--}}
 ''')
+
+# the distant city: brick that has faded into the haze, not red blocks
+rep(A,'B=R(n),D=R(a),F=Dt(x.div(3))','B=Q(H($t(R(n),H(.3,.59,.11))).mul(H(1.05,1,.94)),R(n),.5),D=Q(H($t(R(a),H(.3,.59,.11))),R(a),.6),F=Dt(x.div(3))')
+
+# no trees among the seats of the four grounds
+before(W,'function plant58(','const arena58=(x,z)=>Math.hypot(x-800,z+15978)<104||Math.hypot(x+12557,z+12660)<78||Math.hypot(x+9765,z+13318)<78||Math.hypot(x+5246,z+13762)<92;\n')
+rep(W,'y(R,I,.9)||F(R,I,.9)||((Math.imul(','y(R,I,.9)||F(R,I,.9)||arena58(R+o,I+s)||((Math.imul(')

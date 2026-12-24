@@ -31,7 +31,7 @@ function pave58(g,e,on,b,m){return only58(g,on.greaterThan(.01),g=>{const px=ka(
  if(!globalThis.lite58){const q=e.xz.div(.47),c=le(q),f=Dt(q).sub(.5),w=DD(H(c.x,c.y,8.4)),o=f.sub(It(Dt(w.mul(17)),Dt(w.mul(53))).sub(.5).mul(.6)),r=z(.035).add(Dt(w.mul(7)).mul(.035));v=v.mul(z(1).sub(V(.7,w).mul(z(1).sub(K(r,r.add(.03),fe(o)))).mul(z(1).sub(K(.01,.035,px))).mul(.45)))}
  
  // laid at different times: long zones of warm and cool stone, trenches filled with asphalt
- const z1=Js(le(e.xz.div(It(1.2,1.8))).mul(It(1.2,1.8)),1/61),zn=K(.47,.5,z1.r),zb=K(.55,.58,z1.b);v=v.mul(Q(H(1),H(1.12,1.06,.95),zn)).mul(Q(z(1),z(.88),zb));
+ const z1=Js(le(e.xz.div(It(1.2,1.8))).mul(It(1.2,1.8)),1/61),zn=K(.47,.5,z1.r),zb=K(.55,.58,z1.b);v=v.mul(Q(H(1),H(1.05,1.02,.985),zn)).mul(Q(z(1),z(.88),zb));
  const q=e.xz.add(It(7.7,3.1)).div(It(23,19)),w=le(q),f=Dt(q),d=DD(H(w.x,w.y,4.4)),t=V(.72,d).mul(V(.03,f.x)).mul(V(f.x,d.mul(.5).sub(.12))).mul(V(.2,f.y)).mul(V(f.y,.26));
  return Q(g,Q(v,H(.075,.075,.074).mul(b.a.mul(.4).add(.8)),t.mul(.85)),on)})}
 // office blocks and flats that are not old fronts: ribbon windows, coloured panels between the floors, or a concrete frame
