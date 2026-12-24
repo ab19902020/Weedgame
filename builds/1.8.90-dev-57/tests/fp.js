@@ -1,0 +1,4 @@
+// first-person photos: Q.fpv(weapon, look pitch) then ev.sh shot NAME
+Q.fpv=async(w,p=0,yaw)=>{const b=GC.brothers;b.cam.foot=1;if(yaw!==undefined)b.cam.yaw=yaw;b.cam.pitch=p;Q.cam?.(null);Q.hud(false);if(w)GC.combat.select(w);Q.off(false);await Q.wait(()=>GC.combat.s[b.active].gun||!w,15000);await Q.frames(4,30000);return JSON.stringify([b.firstPerson,GC.combat.s[b.active].posed,GC.combat.fpArms?.state])};
+// hold an action of the gun hands at one moment: Q.fpa('reload',.4) ; Q.fpa() lets go
+Q.fpa=async(n,u=0,o)=>{const R=GC.combat.fpArms.rig,S=R.__proto__.step;if(!n){delete R.step;R.act=null;return}R.step=function(dt,c){if(!this.act||this.act.n!==n)this.play(n,1,o);this.bl=0;this.from=null;this.act.t=u;this.act.rel=true;this.act.fired=new Set(['drop','eject']);const s=GC.combat.s[GC.brothers.active];s.rl58||={d:1};return S.call(this,0,c)};await Q.frames(3,20000);return n+u};

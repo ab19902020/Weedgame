@@ -1,0 +1,12 @@
+<!doctype html><body style="margin:0"><canvas id=c></canvas><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type=module>
+// guns.html?f=/a.glb,/b.glb&v=dx,dy,dz;..&open=1  one row per gun; open: slide back, magazine out
+import * as T from 'three';import{GLTFLoader}from'three/addons/loaders/GLTFLoader.js';import{RoomEnvironment}from'three/addons/environments/RoomEnvironment.js';import{gunmat,guntex}from'/gunmat.js';
+const q=new URLSearchParams(location.search),W=innerWidth,H=innerHeight,r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setScissorTest(true);r.toneMapping=T.ACESFilmicToneMapping;r.shadowMap.enabled=true;
+const env=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.03).texture,tx=await guntex(new T.TextureLoader()),F=q.get('f').split(','),V=(q.get('v')||'1,.25,.2;-1,.5,-.8').split(';').map(s=>s.split(',').map(Number)),cols=+q.get('cols')||1,rows=Math.ceil(F.length/cols),cw=W/cols/V.length,ch=H/rows,info=[];
+for(let i=0;i<F.length;i++){const g=(await new GLTFLoader().loadAsync(F[i])).scene;gunmat(g,tx);const S=new T.Scene();S.background=new T.Color(0x767c81);S.environment=env;S.environmentIntensity=.9;S.add(g);const s=new T.DirectionalLight(0xffffff,2.6);s.position.set(.6,1.6,.5);s.castShadow=true;s.shadow.mapSize.set(2048,2048);Object.assign(s.shadow.camera,{left:-.5,right:.5,top:.5,bottom:-.5,near:.1,far:5});s.shadow.bias=-.0004;S.add(s);g.traverse(n=>{n.castShadow=n.receiveShadow=true});
+ if(+q.get('open')){const a=g.getObjectByName('g_slide');if(a)a.position.z-=.036;const m=g.getObjectByName('g_mag');if(m){m.position.y-=.085;m.position.z-=.03}}
+ g.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g),m=b.getCenter(new T.Vector3()),z=b.getSize(new T.Vector3());
+ V.forEach((v,j)=>{const C=new T.PerspectiveCamera(20,cw/ch,.001,50),d=new T.Vector3(...v).normalize(),R=Math.max(z.z*Math.abs(d.x)+z.x+z.y*.3,z.y*cw/ch)/(cw/ch)/2;C.position.copy(m).addScaledVector(d,R/Math.tan(.1745)*1.12+z.z*.2);C.lookAt(m);const x=(i%cols)*cw*V.length+j*cw,y=H-(Math.floor(i/cols)+1)*ch;r.setViewport(x,y,cw,ch);r.setScissor(x,y,cw,ch);r.render(S,C)})}
+window.done=1
+</script>

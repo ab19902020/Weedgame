@@ -1,0 +1,6 @@
+import * as T from 'three';
+// the bench's stand-in for the game's gun material: metal and roughness from the second UV set
+export function gunmat(g,tx){g.traverse(n=>{if(!n.isMesh||!/^G58/.test(n.material.name))return;n.frustumCulled=false;const k=n.material.name.slice(4),m=n.material=n.material.clone();m.metalness=1;m.roughness=1;
+ if(tx?.[k+'_n']){m.normalMap=tx[k+'_n'];m.normalScale.set(k==='grip'?1:.35,k==='grip'?1:.35)}if(k==='wood'&&tx?.wood_c)m.map=tx.wood_c;
+ m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 uv1;varying vec2 vMR;').replace('#include <begin_vertex>','#include <begin_vertex>\nvMR=uv1;');s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vMR;').replace('#include <roughnessmap_fragment>','float roughnessFactor=vMR.y;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vMR.x;')};m.customProgramCacheKey=()=>'g58'+k})}
+export async function guntex(L){const o={};for(const k of['metal_n','grip_n','wood_n','wood_c']){try{const t=await L.loadAsync('/tex/'+k+'.webp');t.wrapS=t.wrapT=T.RepeatWrapping;t.flipY=false;if(k==='wood_c')t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;o[k]=t}catch{}}return o}

@@ -1,0 +1,11 @@
+<!doctype html><body style="margin:0"><canvas id=c></canvas><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type=module>
+import * as T from 'three';import{GLTFLoader}from'three/addons/loaders/GLTFLoader.js';import{RoomEnvironment}from'three/addons/environments/RoomEnvironment.js';
+const q=new URLSearchParams(location.search),W=innerWidth,H=innerHeight,r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setScissorTest(true);r.toneMapping=T.ACESFilmicToneMapping;
+const L=new GLTFLoader(),env=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
+const F=q.get('f').split(','),V=(q.get('v')||'1,.3,0;-1,.3,0').split(';').map(s=>s.split(',').map(Number)),cols=V.length,rows=F.length,cw=W/cols,ch=H/rows;
+for(let i=0;i<F.length;i++){const g=(await L.loadAsync(F[i])).scene,S=new T.Scene();S.background=new T.Color(0x70777d);S.environment=env;S.add(g);const s=new T.DirectionalLight(0xffffff,2.5);s.position.set(1,2,1);S.add(s);g.updateMatrixWorld(true);
+ const b=new T.Box3().setFromObject(g),m=b.getCenter(new T.Vector3()),R=b.getSize(new T.Vector3()).length()/2*(+q.get('z')||1);if(q.get('info'))g.traverse(n=>{if(n.isBone)console.log(n.name,n.getWorldPosition(new T.Vector3()).toArray().map(v=>v.toFixed(3)).join())});
+ V.forEach((v,j)=>{const C=new T.PerspectiveCamera(24,cw/ch,.001,50),d=new T.Vector3(...v).normalize();C.position.copy(m).addScaledVector(d,R/Math.tan(.21)/Math.min(1,cw/ch)*.95);C.lookAt(m);r.setViewport(j*cw,H-(i+1)*ch,cw,ch);r.setScissor(j*cw,H-(i+1)*ch,cw,ch);r.render(S,C)})}
+window.done=1
+</script>
