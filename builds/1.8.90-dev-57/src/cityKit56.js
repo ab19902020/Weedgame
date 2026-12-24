@@ -48,14 +48,14 @@ let cbMat56;
 function cityMat56(){
  if(cbMat56)return cbMat56;
  const tex=cbLayers56(),m=new ze({roughness:.85,side:Ot}),uv=re(),lay=Te('lay','float'),col=Te('color','vec3');
- const T=pe(tex,uv).depth(_t(lay.add(.5))),g=T.a,lin=T.rgb.mul(T.rgb),wall=col.mul(lin.mul(1.62)),cell=le(uv),h=Dt(kt($t(cell.add(le(lay.add(.5))),It(12.9898,78.233))).mul(43758.5453));
+ const T=pe(tex,uv).depth(_t(lay.add(.5))),g=T.a,lin=T.rgb.mul(T.rgb),wall=col.mul(lin.mul(1.62)),cell=le(uv),h=Dt(kt($t(cell.add(lay),It(12.9898,78.233))).mul(43758.5453));
  const V0=Ie(de.sub(qe)),N0=Yn,R=V0.sub(N0.mul($t(V0,N0).mul(2))),fr=Le(z(1).sub(Rt($t(V0,N0))),3).mul(.55).add(.22),sky=Q(H(Z.horizon),H(Z.zenith),Gs(R.y.mul(1.4),0,1)).mul(Gs(R.y.mul(2.2).add(.62),.25,1));
  // glass: dark rooms behind, the sky in front; one window in two lit at night; the stone is floodlit from below
  m.colorNode=Q(wall,lin.mul(col.mul(.35).add(.65)).mul(.55),g);
  m.roughnessNode=Q(z(.86),z(.34),g);
- const gr58=V(18.5,lay).mul(V(lay,19.5)),lit=Q(V(.52,h).mul(V(.18,Dt(h.mul(7.31)))),z(.09),gr58).mul(g).mul(Z.night),warm=Q(H(1,.66,.33),H(.95,.9,.78),V(.8,Dt(h.mul(23.7)))).mul(Dt(h.mul(51.3)).mul(.5).add(.2)).mul(Dt(uv.y).mul(.7).add(.45));
- const fl58=Te('flood','float'),wh58=V(fl58,-.01),flood=Rt(fl58).mul(Z.night).mul(Q(Cs(ws.y.mul(-.022)),z(1),wh58));
- m.emissiveNode=sky.mul(fr).mul(g).mul(z(1).sub(Z.night.mul(.9))).mul(.62).add(warm.mul(lit).mul(1.15)).add(wall.mul(Q(H(1,.76,.46),H(1.25,1.3,1.4),wh58)).mul(flood).mul(z(1).sub(g)));
+ const lit=V(.52,h).mul(V(.18,Dt(h.mul(7.31)))).mul(g).mul(Z.night),warm=H(1,.78,.48).mul(h.mul(.6).add(.5));
+ const flood=Te('flood','float').mul(Z.night).mul(Cs(ws.y.mul(-.022)));
+ m.emissiveNode=sky.mul(fr).mul(g).mul(z(1).sub(Z.night.mul(.9))).mul(.62).add(warm.mul(lit).mul(1.15)).add(wall.mul(H(1,.76,.46)).mul(flood).mul(z(1).sub(g)));
  m.name='city56';haze56(m);return cbMat56=m;
 }
 const cbHex56=new Map;function cbCol56(c){if(Array.isArray(c))return c;let v=cbHex56.get(c);if(!v){const n=String(c).toLowerCase(),k=new Lt({verdigris:'#5f9a86',sandstone:'#c0a884',limestone:'#cfc7b4',terracotta:'#b0613f',cream:'#e6dcc0',copper:'#6f9f8b'}[n]||(n[0]==='#'&&/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(n)||ae.Color.NAMES[n]!==void 0?n:'#b9b2a6'));const l=k.r*.3+k.g*.59+k.b*.11;cbHex56.set(c,v=[k.r,k.g,k.b].map(e=>e+(l-e)*.2))}return v}

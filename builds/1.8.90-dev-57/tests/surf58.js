@@ -1,2 +1,0 @@
-// what ground lies at a place: the material and surf number of the top mesh hit by a ray from above
-Q.surf=(x,z)=>{const r=new GC.THREE.Raycaster(new GC.THREE.Vector3(x,80,z),new GC.THREE.Vector3(0,-1,0));const o=[];for(const h of r.intersectObjects(GC.scene.children,true)){const g=h.object.geometry,s=g?.attributes?.surf;o.push([h.point.y.toFixed(2),h.object.name||h.object.type,h.object.material?.name||'',s?s.getX(h.face.a):'',g?.attributes?.ty?'ty':'' ,Object.keys(g?.attributes||{}).join('/')].join(' '));if(o.length>4)break}return o}

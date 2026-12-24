@@ -1,5 +1,7 @@
 import sys
 from PIL import Image
-f=[Image.open(p) for p in sys.argv[2:]];c=2 if len(f)>1 else 1;w,h=f[0].size;r=(len(f)+c-1)//c;s=Image.new('RGB',(w*c,h*r))
-for i,m in enumerate(f):s.paste(m,((i%c)*w,(i//c)*h))
-s.save(sys.argv[1],quality=88)
+S='/tmp/claude-0/s/402911906921/scratchpad/shots/'
+o=sys.argv[1];n=sys.argv[2:];c=2 if len(n)>1 else 1;r=(len(n)+c-1)//c
+im=Image.new('RGB',(960*c,432*r))
+for i,k in enumerate(n): im.paste(Image.open(S+k+'.jpg').convert('RGB').resize((960,432)),((i%c)*960,(i//c)*432))
+im.save(S+o+'.jpg',quality=88)

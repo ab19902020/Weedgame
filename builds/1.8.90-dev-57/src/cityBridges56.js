@@ -40,7 +40,7 @@ function bridges56(net,I,man){
   // the ground under it (the county's shore), and its own line: up (or down) from each end to the crest at an easy grade
   // (the shore as it is drawn: the higher of the middle and both edges of the road)
   const shore=(q,u,v)=>{const x=-(v[2]-u[2]),z=v[0]-u[0],l=Math.hypot(x,z)||1,w=B.foot?1.5:6;let y=-99;for(const k of[-w,0,w]){const X=q[0]+x/l*k,Z=q[2]+z/l*k;if(!I.cityAt(X,Z)&&!I.isSea(X,Z))y=Math.max(y,I.sampleCoast(X,Z).y)}return y};
-  const st=L/n,G=B.foot?.09:.046,mid=n>>1,bg=BG57[B.id]?.length===n+1?BG57[B.id]:null,g=p.map((q,i)=>bg&&(i<2||i>n-2)?Math.min(i<2?a.y:b.y,bg[i]>=0?bg[i]+.3:1e9):bg&&bg[i]>=0?(bg[i]>I.seaY+.4?bg[i]:I.seaY-15):I.cityAt(q[0],q[2])?I.isSea(q[0],q[2])||bg?I.seaY-15:(i<mid?a.y:b.y):i<2?a.y:i>n-2?b.y:I.isSea(q[0],q[2])?I.seaY-15:shore(q,p[i-1],p[i+1])),land=p.map((q,i)=>i===0||i===n||g[i]>I.seaY+.4);
+  const st=L/n,G=B.foot?.09:.046,mid=n>>1,bg=BG57[B.id]?.length===n+1?BG57[B.id]:null,g=p.map((q,i)=>bg&&(i<2||i>n-2)?Math.min(i<2?a.y:b.y,bg[i]>=0?bg[i]+.3:1e9):bg&&bg[i]>=0?(bg[i]>I.seaY+.4?bg[i]:I.seaY-8):I.cityAt(q[0],q[2])?I.isSea(q[0],q[2])||bg?I.seaY-8:(i<mid?a.y:b.y):i<2?a.y:i>n-2?b.y:I.isSea(q[0],q[2])?I.seaY-8:shore(q,p[i-1],p[i+1])),land=p.map((q,i)=>i===0||i===n||g[i]>I.seaY+.4);
   let i0=-1,i1=-1;for(let i=1;i<n;i++)if(!land[i]){if(i0<0)i0=i;i1=i}if(i0<0){i0=n>>1;i1=i0+1}
   // it rises from each end to the crest at an easy grade; from a road high above the shore it simply comes down
   // a footpath keeps to the ground as far as the cliff's edge, then sets out from there

@@ -12,5 +12,3 @@ rep(W,'let eo=!!(d0&&d0.canopy),S0=eo?','if(d0)d0=cityBrand57(d0,isle57(t.ix,t.i
 rep(W,'F=s.id>=128&&s.id<=143||','F=s.id>=128&&s.id<=143||s.id>=176||')
 rep(W,'rt=G?zo[(c>>>25)%zo.length]:""','rt=G?shopName57(isle57(e>>8,n>>8),e>>8,n>>8,700+s.length*2):""')
 rep(W,'name:ot<0?rt:zo[((c>>>25)+1+(c>>>10)%47)%zo.length]','name:ot<0?rt:shopName57(isle57(e>>8,n>>8),e>>8,n>>8,701+s.length*2)')
-
-rep(W,'k0=t.bn&&t.bn[et]||g0&&dt.name||""','k0=clean57(t.bn&&t.bn[et])||g0&&dt.name||""')

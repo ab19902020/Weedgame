@@ -1,0 +1,1 @@
+Q.pst=()=>{const m=GC.brothers.me,o={};let near=0;for(const p of GC.peds.list){const k=p.mode+(p.park?.jog?"/jog":"")+(p.idle58?":"+p.idle58:"");o[k]=(o[k]||0)+1;if(Math.hypot(p.x-m.x,p.z-m.z)<90)near++}return JSON.stringify({t:GC.time|0,n:GC.peds.list.length,near,edges:GC.peds._parkEdges?.length,pic:GC.kick58.pn.length,ball:GC.kick58.g.length,o})};

@@ -1,0 +1,7 @@
+// prof.cjs WWW KEY:IDX ... : ground heights round a building's outline, its base and wall
+const fs=require('fs');const WWW=process.argv[2];let s=fs.readFileSync(WWW+'/worker.js','utf8');const rep=(a,b)=>{if(s.split(a).length!==2)throw Error('anchor '+a.slice(0,40));s=s.replace(a,()=>b)};
+rep('let J0=Hn({cls:Rt,','globalThis.PF&&PF.push({et,base:tt,wall:Mt,cls:Rt,lv:Vt,S0,ring:qt.map(q=>[q[0],q[1]]),g:o});let J0=Hn({cls:Rt,');fs.writeFileSync('/tmp/claude-0/wprof.js',s);process.env.WORKER='/tmp/claude-0/wprof.js';
+const {tile}=require('./w.cjs')(WWW,'./net57.v8');(async()=>{for(const a of process.argv.slice(3)){const[k,i]=a.split(':');globalThis.PF=[];const o=await tile(k);const b=PF.find(q=>q.et===+i);if(!b){console.log(a,'none');continue}const[ix,iz]=k.split('_').map(Number);
+ const L=[];for(let j=0;j<b.ring.length;j++){const p=b.ring[j],q=b.ring[(j+1)%b.ring.length],n=Math.max(1,Math.round(Math.hypot(q[0]-p[0],q[1]-p[1])/3));for(let m=0;m<n;m++){const x=p[0]+(q[0]-p[0])*m/n,z=p[1]+(q[1]-p[1])*m/n;L.push([(b.g(x,z)-b.base).toFixed(1),x,z])}}
+ const w=L.reduce((a,c)=>+c[0]>+a[0]?c:a);console.log(a,'base',b.base.toFixed(1),'wall',b.wall.toFixed(1),'cls',b.cls,'levels',b.lv,'at',(b.ring[0][0]+ix*256).toFixed(0),(b.ring[0][1]+iz*256).toFixed(0),'| ground over base:',L.map(q=>q[0]).join(' ').slice(0,260));
+ let R='';for(let r=-6;r<=6;r+=2){for(let c=-6;c<=6;c+=2)R+=(b.g(w[1]+c,w[2]+r)-b.base).toFixed(1).padStart(6);R+='\n'}console.log(R)}})();

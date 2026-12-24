@@ -2,7 +2,7 @@
 A='app.js'
 before(A,'async function V1t(','''// (dev-57) on a city island, and the tone of that city's paving: Liverpool pale and warm, Manchester cool, London buff York stone, Bristol grey-pink Pennant
 const inCity57=e=>V(e.z,-5888).mul(V(e.x,6400)).max(V(e.x,-9984).mul(V(e.z,-2816))),tint57=e=>Q(Q(H(1.06,1,.9),H(.93,.965,1),V(e.z,-12864)),Q(H(1.03,1,.95),H(1.02,.955,.94),V(-7936,e.z)),V(e.x,-8704));
-'''+src('cities56.js')+'\n'+src('cityKit56.js')+src('cityLiverpool56.js')+src('cityManchester56.js')+src('cityLondon57.js')+src('cityBristol57.js')+src('river57.js')+src('oldTrafford58.js')+'\n'+src('cityWorld56.js')+src('cityBridges56.js')+src('cityAirport56.js')+src('cityFar56.js')+'\n')
+'''+src('cities56.js')+'\n'+src('cityKit56.js')+src('cityLiverpool56.js')+src('cityManchester56.js')+src('cityLondon57.js')+src('cityBristol57.js')+src('river57.js')+src('cityWorld56.js')+src('cityBridges56.js')+src('cityAirport56.js')+src('cityFar56.js')+'\n')
 rep(A,'let u=new PF(s,c);U1t(d,u),Xdt(d,u,LF,oo);','let u=cityIslands56(s,c);U1t(d,roadLand56(u)),Xdt(d,u,LF,oo);bridges56(d,u,s);')
 rep(A,'j.signAtlas=new pF,','u.tiles56=j,j.signAtlas=new pF,')
 rep(A,'t.drawImage(I,u.x0+F*b,u.z0+N*b,b+1/d,b+1/d)}let E=','t.drawImage(I,u.x0+F*b,u.z0+N*b,b+1/d,b+1/d)}cityMap56(t,c.manifest,f,m,p,A,d)||(l=false);let E=')

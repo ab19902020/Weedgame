@@ -1,0 +1,7 @@
+// java -cp apksig.jar Sign54.java KEYSTORE IN.apk OUT.apk   (password from RTC_PASS, alias androiddebugkey) : v1 + v2 + v3
+import com.android.apksig.*; import java.io.*; import java.security.*; import java.security.cert.X509Certificate; import java.util.*;
+public class Sign54 { public static void main(String[] a) throws Exception { char[] p = System.getenv("RTC_PASS").toCharArray(); KeyStore k = KeyStore.getInstance("PKCS12"); try (InputStream i = new FileInputStream(a[0])) { k.load(i, p); }
+  String al = "androiddebugkey"; ApkSigner.SignerConfig c = new ApkSigner.SignerConfig.Builder("ANDROIDD", (PrivateKey) k.getKey(al, p), List.of((X509Certificate) k.getCertificate(al))).build();
+  new ApkSigner.Builder(List.of(c)).setInputApk(new File(a[1])).setOutputApk(new File(a[2])).setV1SigningEnabled(true).setV2SigningEnabled(true).setV3SigningEnabled(true).build().sign();
+  ApkVerifier.Result r = new ApkVerifier.Builder(new File(a[2])).build().verify(); System.out.println("verified " + r.isVerified() + " v1 " + r.isVerifiedUsingV1Scheme() + " v2 " + r.isVerifiedUsingV2Scheme() + " v3 " + r.isVerifiedUsingV3Scheme() + " errors " + r.getErrors() + " warnings " + r.getWarnings().size());
+  byte[] d = MessageDigest.getInstance("SHA-256").digest(r.getSignerCertificates().get(0).getEncoded()); StringBuilder s = new StringBuilder(); for (byte b : d) s.append(String.format("%02x", b)); System.out.println("certificate " + s); } }

@@ -1,0 +1,3 @@
+// Q.car(i,ang,d,h): look at the i-th nearest occupied car's driver from an angle off the bonnet
+Q.cars=()=>{const m=GC.brothers.me;return GC.traffic.list.filter(v=>v.kind==="traffic"&&!v.player&&!v.parked&&!v.model.startsWith("bus")&&v.def.H<2.6&&v.def.wheels!==2&&!v.dead).map(v=>[Math.hypot(v.x-m.x,v.z-m.z),v]).sort((a,b)=>a[0]-b[0]).map(a=>a[1])};
+Q.carcam=(v,ang=.5,d=3.2,h=1.45,f=36)=>{const a=v.heading+ang,s=v.seated71||{x:0,y:1.1},cx=v.x+Math.cos(v.heading)*(s.x||0),cz=v.z+Math.sin(v.heading)*(s.x||0),y=v.y||0,e={x:cx+Math.cos(a)*d,y:y+h,z:cz+Math.sin(a)*d};const c8=GC.people.c58;if(c8)c8.eye=e;Q.cam([e.x,e.y,e.z],[cx,y+s.y-.25,cz],f)};
