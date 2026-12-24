@@ -25,7 +25,7 @@ var Fp58=class{
   // the gun's own part of the action this frame; null while the hands are not here yet
   before(w,s,dt,aim,run,speed){
     this.load();if(this.state!==2||!w.d58)return null;const R=this.rig,D=w.d58,G0=this.G;this.on=true;
-    if(this.key!==w.key||R.gun!==s.gun){const swap=this.key!==w.key;this.flush();R.use(s.gun,D,w.key);this.key=w.key;this.relId=s.relId58;if(swap){R.draw(!this.seen.has(w.key));this.seen.add(w.key)}}
+    if(this.key!==w.key||R.gun!==s.gun){const swap=this.key!==w.key;this.flush();R.use(s.gun,D,w.key);this.key=w.key;this.relId=s.relId58;if(swap){const q9=this.quick59;this.quick59=null;if(q9&&D.kind==="knife"){R.play(q9[0],q9[1]);this.q9=0}else R.draw(!this.seen.has(w.key));this.seen.add(w.key)}}
     const mag=s.mag[w.key]??w.mag,rel=s.reloadT>0&&s.rl58;
     if(rel&&(this.relId!==s.relId58||!R.act?.rel)){this.relId=s.relId58;const p=s.rl58;if(R.play(p.n,p.d,p.o))R.act.rel=true}else if(!rel&&R.act?.rel)R.stop(.1);
     if(R.act?.rel)R.act.t=Math.max(0,s.rl58.d-s.reloadT-dt);
