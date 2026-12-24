@@ -2,6 +2,7 @@
 import numpy as np
 from scipy import ndimage as ndi
 from sdf import Clay,noise,fbm,ridge,ss
+import city;from city import CITY,VIS,JKT,GUT,HATM
 SKIN,RAW,CLA,CLB,BONE,HAIR,NAIL,ARM,MOUTH,STRAP,EYE=range(1,12)
 TOR,AL,AR,LL,LR,HEAD,JAW,HL,HR=range(1,10)
 J={'Hips':(0,.884,-.024),'Spine':(0,1.017,-.024),'Spine 1':(0,1.184,-.052),'Chest':(0,1.36,-.062),'Neck':(0,1.562,-.043),'Head':(0,1.659,-.016),'Jaw':(0,1.676,.02),
@@ -11,7 +12,7 @@ V=lambda *a:np.array(a,float)
 def build(kind,h=.004,lo=(-.93,-.03,-.34),hi=(.93,1.98,.42)):
     boss=kind=='boss';fat=kind=='bloater';guard=kind=='guard';pat=kind=='patient';fl=kind=='flayed'
     c=Clay(lo,hi,h);E,C=c.ell,c.cap
-    b=1.55 if boss else 1.22 if guard else 1.12 if fat else .93 if pat else 1. # how much meat is on it
+    ct=kind in CITY;b=city.MEAT[kind] if ct else 1.55 if boss else 1.22 if guard else 1.12 if fat else .93 if pat else 1. # how much meat is on it
     for s in(1,-1):
         A,L,H=(AL,LL,HL) if s>0 else (AR,LR,HR);M=lambda p:V(p[0]*s,p[1],p[2])
         rng=np.random.default_rng(5 if s>0 else 9)
@@ -23,18 +24,23 @@ def build(kind,h=.004,lo=(-.93,-.03,-.34),hi=(.93,1.98,.42)):
         for q in(-1,1):E(an+V(q*.025,.004,.004),(.0105,.0135,.0125),.014,L)
         E(an+V(0,-.063,-.010),(.0235,.024,.032),.032,L);C(an+V(0,-.024,.020),to+V(0,.012,.03),.029,.02,.032,L,flat=(0,1,0),sq=.8);C(an+V(s*.010,-.068,.0),to+V(s*.012,.004,.01),.015,.013,.03,L)
         if guard:C(kn+V(0,-.20,0),an+V(0,-.02,.006),.053,.046,.012,L,STRAP);C(an+V(0,-.048,-.008),to+V(0,.018,.062),.043,.036,.02,L,STRAP,flat=(0,1,0),sq=.92);C(an+V(0,-.083,-.016),to+V(0,-.018,.066),.044,.039,.004,L,ARM,flat=(0,1,0),sq=.32)
-        for i in range(0 if guard else 5):
+        if ct:city.shoes(c,an,to,s,L,kind in('lass','lad'))
+        for i in range(0 if guard or ct else 5):
             x=(-.03+.0155*i)*s;l=[.055,.06,.056,.048,.038][i];C(to+V(-x*.9,.006,.02),to+V(-x*1.15,-.008,.02+l),.0115 if i==0 else .0085,.0075,.006,L);E(to+V(-x*1.15,-.003,.024+l),(.006,.004,.008),.002,L,NAIL)
             C(an+V(-x*.5,-.012,.045),to+V(-x*.9,.018,.03),.004,.004,.007,L)# tendons
         # --- arms: long, thin, all sinew
         sh,el,wr=[M(J[k]) for k in('Upper_Arm','Lower_Arm','hand')];ax=(el-sh)/np.linalg.norm(el-sh);fx=(wr-el)/np.linalg.norm(wr-el);up=V(s*.57,.82,0)
         C(sh,el,.034*b,.0265*b**.7,.02,A);E((sh+el)/2+V(s*-.012,.0,.016),(.03*b,.026*b,.024*b),.03,A);E((sh+el)/2+V(s*.0,.012,-.02),(.034*b,.028*b,.022*b),.03,A)
         E(sh+V(s*.008,-.002,.002),(.043*b,.046*b,.043*b),.035,A);E(el+V(0,.0,-.014),(.024,.024,.022),.014,A)# shoulder, elbow
-        C(el,wr,.0315*b,.0185*b**.4,.02,A,flat=(0,0,1),sq=.86);C(el+V(0,.004,.018),el+fx*.13+V(0,.006,.012),.018*b,.01,.02,A);E(wr-fx*.012+V(0,.012,-.014),(.0105,.0105,.0105),.01,A)
-        for q in(-1,0,1):C(el+fx*.1+V(0,-.012,q*.012),wr+V(0,-.012,q*.007),.0045,.0038,.007,A)
+        if kind=='lad' and s<0:city.stump(c,el,wr);continue_arm=False
+        else:continue_arm=True
+        if continue_arm:C(el,wr,.0315*b,.0185*b**.4,.02,A,flat=(0,0,1),sq=.86)
+        if continue_arm:C(el+V(0,.004,.018),el+fx*.13+V(0,.006,.012),.018*b,.01,.02,A);E(wr-fx*.012+V(0,.012,-.014),(.0105,.0105,.0105),.01,A)
+        for q in((-1,0,1) if continue_arm else()):C(el+fx*.1+V(0,-.012,q*.012),wr+V(0,-.012,q*.007),.0045,.0038,.007,A)
         # --- hands: big knuckles, long bony fingers with torn nails
-        kc=M((.735,1.2,-.022));C(wr,kc,.0225,.027,.018,H,flat=np.cross(fx,(0,0,1)),sq=.55)
-        for n,(k0,k1,k2) in FING.items():
+        kc=M((.735,1.2,-.022))
+        if continue_arm:C(wr,kc,.0225,.027,.018,H,flat=np.cross(fx,(0,0,1)),sq=.55)
+        for n,(k0,k1,k2) in(FING.items() if continue_arm else()):
             k0,k1,k2=M(k0),M(k1),M(k2);d=(k2-k1)/np.linalg.norm(k2-k1);t=n=='Thumb';tip=k2+d*(.03 if t else .033)+V(-s*.006,-.004,0)
             C(wr+(k0-wr)*(.1 if t else .25),k0,.0125,.0105,.012,H,flat=np.cross(fx,(0,0,1)),sq=.8);C(k0,k1,.0085,.0068,.006,H);C(k1,k2,.0068,.0062,.004,H);C(k2,tip,.0062,.0047,.003,H)
             for p,r in((k0,.0108),(k1,.0088),(k2,.0076)):E(p+V(s*.001,.002,0),(r,r,r),.004,H)
@@ -65,7 +71,7 @@ def build(kind,h=.004,lo=(-.93,-.03,-.34),hi=(.93,1.98,.42)):
     c.skin((-.3,1.33,-.24),(.3,1.74,.14),.019,.009,TOR)
     for s in(1,-1):C((s*.02,1.509,.053),(s*.09,1.526,.05),.0085,.0075,.009,TOR);C((s*.09,1.526,.05),(s*.18,1.552,-.008),.0075,.009,.009,TOR)
     # ribs pushing through the skin
-    if not fat and not boss:
+    if not fat and not boss and not ct:
         am=.0062 if not guard else .003
         def ribs(X,Y,Z,d,g,m):
             fr=np.clip((Z+.13)/.2,0,1.2);ph=(Y+.055*fr*fr-.02*np.clip(np.abs(X)/.14,0,1))/.034
@@ -83,9 +89,16 @@ def build(kind,h=.004,lo=(-.93,-.03,-.34),hi=(.93,1.98,.42)):
         for i in range(4):W((-.08+.02*i,1.36-.012*i,.075),(.0042,.05,.02),.003,rot=(0,0,16))
     if boss:
         for p,r in(((.16,1.42,.06),(.05,.03,.03)),((-.12,1.2,.13),(.04,.05,.03)),((-.3,1.46,.0),(.05,.02,.03))):W(p,r)
+    if ct:city.after_head(c,kind);city.wounds(c,kind);city.dress(c,kind);return c
     dress(c,kind);return c
 def head(c,kind):
-    E,C=c.ell,c.cap;boss=kind=='boss';g=HEAD
+    E,C=c.ell,c.cap;boss=kind=='boss';g=HEAD;nj=kind=='driver'
+    def _s(f):
+        def h(*a,**q):
+            if nj and JAW in a[3:6]:return
+            return f(*a,**q)
+        return h
+    E,C=_s(E),_s(C)
     if boss:return burst(c)
     E((0,1.80,-.008),(.069,.082,.089),.015,g);E((0,1.775,-.045),(.06,.058,.05),.03,g);E((0,1.803,.04),(.055,.046,.046),.03,g);E((0,1.73,.045),(.05,.05,.045),.025,g)
     for s in(1,-1):

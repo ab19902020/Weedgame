@@ -31,6 +31,7 @@ def patch_manifest(data):
         pos += csize
     assert done == {'versionCode', 'versionName'}; return bytes(b)
 src = zipfile.ZipFile(orig); names = [i for i in src.infolist() if not i.is_dir() and not i.filename.startswith('META-INF/')]
+GONE = {'assets/www/radio/' + n + e for n in ('feel-it', 'manchester-trap') for e in ('.mp3', '.opus')} | {f'assets/www/audio/radio_dj/DJ_SONG_{n}_{k}{e}' for n in ('feel-it', 'manchester-trap') for k in (1, 2, 3) for e in ('.mp3', '.opus')}
 known = {i.filename for i in names}; changed = []; added = []; dropped = []
 for d, _, fs in os.walk(os.path.join(tree, 'assets'), followlinks=False):
     for f in fs:
@@ -44,6 +45,7 @@ with open(out, 'xb') as fh, zipfile.ZipFile(fh, 'w', allowZip64=False) as z:
             zi.extra = struct.pack('<HHH', 0xD935, 2 + k, al) + b'\0' * k
         z.writestr(zi, data, compresslevel=9)
     for i in names:
+        if i.filename in GONE: dropped.append(i.filename); continue   # songs the owner asked to take out
         if i.filename.startswith(('assets/www/radio/', 'assets/www/audio/')) and not os.path.exists(os.path.join(tree, i.filename)) and os.path.exists(os.path.join(tree, os.path.splitext(i.filename)[0] + '.opus')): dropped.append(i.filename); continue   # now an Opus file
         old = src.read(i); data = patch_manifest(old) if i.filename == 'AndroidManifest.xml' else old
         if i.filename.startswith('assets/'): data = open(os.path.join(tree, i.filename), 'rb').read()

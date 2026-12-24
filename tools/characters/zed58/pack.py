@@ -2,7 +2,7 @@
 import sys,json,os,numpy as np;from PIL import Image;from anim import JN,IX,P0
 OUT='/tmp/claude-0/s/402911906921/scratchpad/game57/assets/www/characters/zed';os.makedirs(OUT,exist_ok=True);R={}
 G2=lambda g:g
-for kind in ['stray','patient','guard','bloater','flayed','boss']:
+for kind in ['stray','patient','guard','bloater','flayed','boss','driver','suit','lass','lad','bobby']:
     if not os.path.exists(f'out/{kind}.npz'):continue
     d=np.load(f'out/{kind}.npz')
     if len(d['P'])>60000:print('too big',kind);continue

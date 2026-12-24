@@ -1,0 +1,11 @@
+# (dev-59) loads more lines for him and for the street, and nobody repeats themselves (voice59.js, tools/audio/cal_more.py)
+A='app.js'
+before(A,'var BH=class{constructor(t){this.G=t,this.lines=[],this.buf=new Map',src('voice59.js'))
+rep(A,'this.lookT=2,this.fireOf=null,fetch("data/vo/cal.json")','this.lookT=2,this.fireOf=null,hook59(this),fetch("data/vo/cal.json")')
+rep(A,'say(t,{force:e=false,delay:s=0,chance:i=1,match:n=null}={}){let a=this.G.audio;','say(t,{force:e=false,delay:s=0,chance:i=1,match:n=null}={}){if(!n)t=alt59(this,t);let a=this.G.audio;')
+rep(A,'const fresh=this.lines.filter(x=>x.cat===t&&x.id.includes("_gc")&&!this.recent.includes(x.id));\nlet r=(fresh.length&&Math.random()<.55&&aie(fresh,t,this.recent,Math.random,this.ctx(),n))||aie(this.lines,t,this.recent,Math.random,this.ctx(),n);if(!r)return false;this.cool[t]=eie[t]??8,this.gap=sie+s,','let r=pick59(this,t,n);if(!r)return false;this.cool[t]=COOL59[t]??eie[t]??8,this.gap=(t.startsWith("zed")||t.startsWith("chase")?1.6:2.6)+s,')
+rep(A,'i?.by==="player"&&i.how==="shot"&&this.say("kill",{delay:.6,chance:.35})','0')
+rep(A,'let e=this.G,s=this.cur;if(s&&this.busy()){this.cur=null;','more59(this,t);let e=this.G,s=this.cur;if(s&&this.busy()){this.cur=null;')
+rep(A,'h==="chase"?Math.random()<t/6&&this.say("chase")','h==="chase"?Math.random()<t/4&&this.say("chase")')
+rep(A,'Math.random()<t/40&&this.say("drive")','Math.random()<t/16&&this.say("drive")')
+rep(A,'Math.random()<t/30&&this.say("walk")','Math.random()<t/14&&this.say("walk")')

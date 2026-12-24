@@ -4,7 +4,7 @@ from scipy.spatial import cKDTree;from scipy import ndimage as ndi
 import fast_simplification as fs
 from sdf import *;from body import *
 kind=sys.argv[1];q=len(sys.argv)>2;T0=time.time();say=lambda *a:print('%5.0fs'%(time.time()-T0),*a,flush=True)
-TEX=1024;TRI={'boss':19000,'guard':16500}.get(kind,14500)
+TEX=1024;TRI={'boss':19000,'guard':16500,'bobby':16500,'lass':16000}.get(kind,15000)
 full=build(kind,.0045 if q else .0031);say('body',full.n)
 crops=[build(kind,.0024 if q else .0016,(-.17,1.575,-.17),(.17,1.99,.19)) if kind!='boss' else build(kind,.004 if q else .0024,(-.32,1.575,-.3),(.32,2.05,.34))]
 for s in(1,-1):lo,hi=np.array([.64,1.03,-.13]),np.array([.92,1.27,.1]);x=sorted((lo[0]*s,hi[0]*s));crops.append(build(kind,.0032 if q else .002,(x[0],lo[1],lo[2]),(x[1],hi[1],hi[2])))
