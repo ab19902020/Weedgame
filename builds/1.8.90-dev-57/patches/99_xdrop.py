@@ -23,3 +23,5 @@ rep(A,'r.y-=c*t;let d=r.dropX-r.x,u=r.dropZ-r.z,f=Math.hypot(d,u);','r.y-=c*t*(r
 rep(A,'let r=t.body?.rifle,l;r?(r.updateWorldMatrix(true,false),l=mbt.set(0,0,.345).applyMatrix4(r.matrixWorld)):l=mbt.set(t.x,t.y+1.4,t.z);','let r=t.body?.rifle,l=t.body&&para58.muzzle(t.body,mbt);l||(r?(r.updateWorldMatrix(true,false),l=mbt.set(0,0,.345).applyMatrix4(r.matrixWorld)):l=mbt.set(t.x,t.y+1.4,t.z));')
 rep(A,'i.hud?.toast?.(`${l?"Roadkill! You ran over ":s?"Headshot! You eliminated ":"You eliminated "}${t.name}`,2)','this.d58.killed(t,e,s,l)')
 F['hud.css']+=src('drop58.css')
+
+rep(A,'a+=` \\xB7 OUTSIDE THE RING ${Math.round(c)} m`','a+=""')
