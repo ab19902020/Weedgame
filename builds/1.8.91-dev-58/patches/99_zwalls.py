@@ -51,3 +51,13 @@ rep(W,'y(R,I,.9)||F(R,I,.9)||((Math.imul(','y(R,I,.9)||F(R,I,.9)||arena58(R+o,I+
 
 rep(W,'y(E,D,.9)||F(E,D,.9)||((Math.imul(','y(E,D,.9)||F(E,D,.9)||arena58(E+o,D+s)||((Math.imul(')
 rep(W,'(D,R,I)=>y(D,R,I)||F(D,R,I))','(D,R,I)=>y(D,R,I)||F(D,R,I)||arena58(D+o,R+s))')
+
+# woods: a mossy floor close by, the look of the tree tops beyond the distance trees are drawn to
+rep(A,'X=Q(j.mul(J),bt,ht.mul(.77)),nt=','wd58=V(4.5,B).mul(V(B,5.5)),sc58=V(14.5,B).mul(V(B,15.5)),fl58=H(zD(j)).mul(Q(H(1,.88,.56),H(.47,.74,.34),K(.3,.62,ct.mul(.5).add(Y.mul(.5)).add(sc58.mul(.12))))),cn58=Q(H(.04,.078,.024),H(.15,.235,.07),K(.3,.72,ct.mul(.7).add(Y.mul(.3)))),X=Q(Q(j.mul(J),bt,ht.mul(.77)),Q(fl58,cn58,wd58.mul(K(Ib.mul(.7),Ib,fe(qe.xz.sub(e.xz))))),wd58.max(sc58).mul(.9)),nt=')
+
+# the sea at night: moonlight, the glow of the sky and the lights of the city broken up by the waves
+rep(A,'fogF=Gs(z(1).sub(Cs(camD.mul(Z.fogDensity.add(14e-5)).negate())),0,.9);return o14.colorNode=ke(Q(lit,Z.horizon,fogF),O),o14}','fogF=Gs(z(1).sub(Cs(camD.mul(Z.fogDensity.add(14e-5)).negate())),0,.9),gz58=Le(z(1).sub(NoV),3),wv58=c.mul(.6).add(fNoise.mul(.4)),nt58=H(.0035,.0055,.0095).add(H(.016,.021,.031).mul(gz58).mul(K(.3,.7,wv58).mul(.8).add(.2))).add(H(.13,.085,.04).mul(gz58).mul(K(.5,.8,wv58)).mul(K(.42,.66,c)).mul(inCity57(t).mul(.75).add(.25))).mul(Z.night);return o14.colorNode=ke(Q(lit,Z.horizon,fogF).add(nt58.mul(z(1).sub(fogF.mul(.5)))),O),o14}')
+# far blocks as dark as the near ones after sunset, so that their windows show
+rep(A,'return e.colorNode=Q(Q(B,B.mul(.72),N.mul(.6)),D,C),','return e.colorNode=Q(Q(B,B.mul(.72),N.mul(.6)),D,C).mul(Q(H(1),H(.3,.34,.44),Z.night)),')
+
+rep(A,'e.colorNode=ke(Zs,Q(js,z(.98),Ii).mul(shFeather))','const gz58=Le(z(1).sub(yt($t(nt,tt),0)),3),wv58=wt.mul(.5).add(Ht.mul(.5)),nt58=H(.0035,.0055,.0095).add(H(.016,.021,.031).mul(gz58).mul(K(.3,.7,wv58).mul(.8).add(.2))).add(H(.13,.085,.04).mul(gz58).mul(K(.5,.8,wv58)).mul(K(.42,.66,pe(dd,s.xz.mul(1/53).add(It(i.mul(.006),0))).g)).mul(inCity57(s).mul(.75).add(.25))).mul(Z.night).mul(z(1).sub(Gs(ti,0,.9).mul(.5)));e.colorNode=ke(Zs.add(nt58),Q(js,z(.98),Ii).mul(shFeather))')
