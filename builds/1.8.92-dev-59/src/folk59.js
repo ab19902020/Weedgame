@@ -53,13 +53,19 @@ function team59(O,n=2){const G8=O.G,me=G8.brothers.me,T=G8.tiles;for(let k=0;k<1
 
 // --- the whole county, no way out: it starts with one, and spreads as fast as you let it ---------------------------------
 class Open59 extends Swarm35{
- startWave(w){this.open=true;this.wave=1;this.waveKills=0;this.waveTarget=1e9;this.bossWave=false;this.boss=null;this.gap=0;this.want=0;this.t59=0;this.crT=70;this.copT=26;this.bossAt=3;const r=this.r,g=this.g;this.unlocked=new Set(["pistol"]);this.day=1;this.h0=g.world.hours();r.lim59=Math.min(40,Math.max(18,Math.round((g.budget?.people||140)*.24)));r.next=1e9;r.turned59=r.taken59=r.saved59=0;
+ startWave(w){this.open=true;this.wave=1;this.waveKills=0;this.waveTarget=1e9;this.bossWave=false;this.boss=null;this.gap=0;this.want=0;this.t59=0;this.crT=70;this.copT=26;this.bossAt=3;this.fiT=5;const r=this.r,g=this.g;this.unlocked=new Set(["pistol"]);this.day=1;this.h0=g.world.hours();r.lim59=Math.min(40,Math.max(18,Math.round((g.budget?.people||140)*.24)));r.next=1e9;r.turned59=r.taken59=r.saved59=0;
   const h=this.h0;if(h>21.5||h<6){}else if(h<15.5)g.world.setHour(15.5);g.world.force("overcast");g.hud.banner("THE OUTBREAK   /   The streets are full. Something is wrong","clear",4);r.refresh=0}
  // the first of them: someone in the crowd, not far off, where you can see it
  zero(){const g=this.g,me=g.brothers.me,r=this.r;let b=null,bs=1e9;for(const p of g.peds.list){if(p.infected||p.dead||p.officer||p.mode==="inCar"||p.carried||p.driverOf)continue;const d=SA(p,me);if(d<9||d>55)continue;const s=Math.abs(d-19)+(g.camInfo?.visible?.(p.x,p.y+1,p.z,1)?0:12);if(s<bs){bs=s;b=p}}if(!b)return false;down59(r,b,b.heading||0);b.turn59=r.time+4;say59(g,"zed_see",{delay:5.5});return true}
- update(dt){const r=this.r,g=this.g,me=g.brothers.me;this.t59+=dt;this.waveKills=0;
+ // the town comes apart: from the second level on a car nearby goes up now and then, and some of them blow; never his, never on
+ // top of him, and only a few at a time. The driver gets out and runs like everybody else
+ fires59(dt){if(this.wave<2||(this.fiT=(this.fiT??5)-dt)>0)return;this.fiT=Math.max(15,40-this.wave*4)+Math.random()*10;const g=this.g,me=g.brothers.me,F=g.vfire;if(!F)return;
+  let on=0;for(const c of F.list)if(!c.fire?.out)on++;if(on>=(g.quality==="low"?2:3))return;
+  let b=null,bs=1e9;for(const c of g.traffic.list){if(c.player||c.owner||c.parkedBy||c.bought||c.dead||c.burnt||c.burning||c.hidden||c.law||c.kind==="police"||!c.def||me.vehicle===c.id)continue;const d=Math.hypot(c.x-me.x,c.z-me.z);if(d<20||d>90)continue;const k=Math.abs(d-34)+(g.camInfo?.visible?.(c.x,(c.y||0)+1,c.z,2)?0:25)+Math.random()*8;if(k<bs){bs=k;b=c}}
+  if(!b){this.fiT=4;return}F.ignite(b,{quiet:true,fuse:Math.random()<.4?10+Math.random()*7:Infinity})}
+ update(dt){const r=this.r,g=this.g,me=g.brothers.me;this.t59+=dt;this.waveKills=0;this.fires59(dt);
   if(!this.began){if(this.t59>7&&this.zero()||this.t59>16){this.began=true;r.next=r.time+(this.t59>16?0:14)}}
-  const lv=Math.min(12,1+Math.floor(this.t59/85+(r.turned59||0)/14+r.kills/45));if(lv>this.wave){this.wave=lv;r.sfx("wave");g.hud.banner("IT IS SPREADING   /   "+["","","Do not get cornered","Police are losing the town","The screamers bring the rest","Whole streets have gone","Nobody is coming","Keep moving"][Math.min(7,lv)],lv%3===0?"pursuit":"clear",3);if(lv>=this.bossAt){this.bossAt=lv+3;const b=r.spawn(me,true);if(b){this.boss=b;r.sfx("boss")}}}
+  const lv=Math.min(12,1+Math.floor(this.t59/85+(r.turned59||0)/14+r.kills/45));if(lv>this.wave){if(lv>=4&&this.wave<4)g.world.force("mist");this.wave=lv;r.sfx("wave");g.hud.banner("IT IS SPREADING   /   "+["","","Do not get cornered","Police are losing the town","The screamers bring the rest","Whole streets have gone","Nobody is coming","Keep moving"][Math.min(7,lv)],lv%3===0?"pursuit":"clear",3);if(lv>=this.bossAt){this.bossAt=lv+3;const b=r.spawn(me,true);if(b){this.boss=b;r.sfx("boss")}}}
   let ring=0;for(const q of g.peds.list)if(q.infected&&!q.dead&&!q.prey59&&SA(q,me)<6)ring++;r.ring59=ring;const goal=this.began?Math.min(r.lim59-4,4+this.wave*2.6):0;this.want=0;
   if((this.sd59=(this.sd59||0)-dt)<0&&this.began&&r.zn59<goal){this.sd59=Math.max(1.1,4.2-this.wave*.4);if(!seed59(r))this.want=goal}
   if((this.crT-=dt)<0&&!this.crate){this.crT=105;const u=swarmWeapons35[Math.min(7,this.wave)];this.spawnCrate(me,u&&!this.unlocked.has(u[1])?u:null);if(u)this.unlocked.add(u[1])}

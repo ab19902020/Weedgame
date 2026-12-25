@@ -1,0 +1,4 @@
+// how soon do people in the street repeat themselves? 60 different passers-by a city, each asked for a line in turn
+const B=GC.barks,P=GC.peds.list.filter(p=>!p.infected&&!p.officer),me=GC.brothers.me,out={},x0=me.x,z0=me.z;
+for(const [n,x,z] of [['Reading',-7629,-2318],['Manchester',-1607,-15764],['Liverpool',-12151,-10632],['London',-4464,-8683],['Bristol',-11970,-5788]]){me.x=x;me.z=z;const r={};for(const c of ['greet','chat','bump','flee','row','phone','drunk']){const L=[],T=[];for(let i=0;i<60;i++){const p=Object.assign(Object.create(P[i%P.length]),{x,z,voice58:undefined});const l=B.pick(p,c);if(l){L.push(l.id);T.push(l.city)}}let gap=99;L.forEach((id,i)=>{const j=L.lastIndexOf(id,i-1);if(i&&j>=0)gap=Math.min(gap,i-j)});r[c]=`${new Set(L).size}/${L.length} soonest repeat ${gap===99?'never':gap} local ${T.filter(Boolean).length}`}out[n]=r}
+me.x=x0;me.z=z0;return JSON.stringify(out,null,1)

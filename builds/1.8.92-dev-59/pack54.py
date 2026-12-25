@@ -31,7 +31,7 @@ def patch_manifest(data):
         pos += csize
     assert done == {'versionCode', 'versionName'}; return bytes(b)
 src = zipfile.ZipFile(orig); names = [i for i in src.infolist() if not i.is_dir() and not i.filename.startswith('META-INF/')]
-GONE = {'assets/www/radio/' + n + e for n in ('feel-it', 'manchester-trap') for e in ('.mp3', '.opus')} | {f'assets/www/audio/radio_dj/DJ_SONG_{n}_{k}{e}' for n in ('feel-it', 'manchester-trap') for k in (1, 2, 3) for e in ('.mp3', '.opus')}
+GONE = {'assets/www/radio/' + n + e for n in ('feel-it', 'manchester-trap') for e in ('.mp3', '.opus')} | {f'assets/www/audio/radio_dj/DJ_SONG_{n}_{k}{e}' for n in ('feel-it', 'manchester-trap') for k in (1, 2, 3) for e in ('.mp3', '.opus')} | {'assets/www/characters/soldier.glb'}   # nothing in the game loads this one any more
 known = {i.filename for i in names}; changed = []; added = []; dropped = []
 for d, _, fs in os.walk(os.path.join(tree, 'assets'), followlinks=False):
     for f in fs:
