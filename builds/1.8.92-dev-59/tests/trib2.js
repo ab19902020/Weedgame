@@ -1,0 +1,3 @@
+const I=GC.scene,o={};const cam=GC.camera;let tot=0;const fr=new (class{})();
+I.traverseVisible(m=>{if(!m.isMesh)return;const g=m.geometry;let n=(g.index?g.index.count:g.attributes.position?.count||0)/3;if(isFinite(g.drawRange?.count))n=Math.min(n,g.drawRange.count/3);if(m.isInstancedMesh)n*=m.count;else if(g.isInstancedBufferGeometry)n*=isFinite(g.instanceCount)?g.instanceCount:1;let q=m,path=[];while(q&&q!==I){if(q.name)path.unshift(q.name.replace(/[-\d.,]+/g,'#'));q=q.parent}const k=path.slice(0,2).join('/')||m.material?.name||'?';o[k]=(o[k]||0)+n;tot+=n});
+return Math.round(tot/1e3)+'k peds '+GC.peds.list.length+' cars '+GC.traffic.list.length+'\n'+Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,26).map(([k,v])=>k+' '+(v/1e3).toFixed(0)).join('\n')

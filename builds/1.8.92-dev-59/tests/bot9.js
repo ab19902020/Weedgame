@@ -1,0 +1,9 @@
+// a player: aims at the nearest one in sight, shoots, reloads, kicks; window.BOT(sec,o) runs it for a while and counts what happens
+window.BST={dmg:0,errs:0,stuck:{},maxLive:0,far:0};if(!LB.hu0){LB.hu0=LB.hurt;LB.hurt=function(n,...a){BST.dmg+=n;return LB.hu0.call(this,n,...a)}}
+window.BOT=(sec,o={})=>{const p=LB.p;let t=0;return RUN(sec,i=>{if(!o.mortal)p.hp=Math.max(p.hp,60);const L=LB.live.filter(q=>q.st!=="dig");BST.maxLive=Math.max(BST.maxLive,LB.live.length);
+ const vis=L.filter(q=>q.sees||q.pd<3).sort((a,b)=>a.pd-b.pd)[0];INP={tap:{}};if(vis&&vis.pd<26){FACE(vis,vis.pd<14?"Head":null);const w=LB.B.weapon,mag=LB.c.s[0].mag[w]||0;if(vis.pd<1.5&&i%24===0)INP.tap.kick=true;if(mag>0&&i%5<2){INP.fire=true;INP.tap.fire=i%5===0}if(mag<=0&&i%20===0)INP.tap.reload=true;if(!(LB.res[w]>0)&&mag<=0&&LB.have.length>1&&i%30===0)INP.tap.next=true}
+ if(o.mv)o.mv(i,p);if(!isFinite(p.x+p.z+p.y+p.hp))throw Error("player lost");for(const q of LB.live){if(!isFinite(q.x+q.y+q.z))throw Error("zombie lost "+q.kind+" "+q.st);if(q.st==="seek"&&!q.ab&&i%30===0){const k=q.bs9||(q.bs9=[q.x,q.z,0]);if(Math.hypot(q.x-k[0],q.z-k[1])<.4&&q.pd>3)k[2]++;else{k[0]=q.x;k[1]=q.z;k[2]=0}if(k[2]>6){k[2]=0;BST.stuck[[q.kind,q.st,Math.round(q.pd)].join(":")]=(BST.stuck[[q.kind,q.st,Math.round(q.pd)].join(":")]||0)+1}}}})};
+// walk up to something that can be used and hold the button
+window.USE=(u,sec)=>{const p=LB.p,a=u.at?u.at():[u.x,u.z],y=u.y??p.y;const pts=LB.pts,l=u.label();let ok=false;for(let k=0;k<12&&!ok;k++){const g=k*.52,r=u.r*.55;p.x=a[0]+Math.sin(g)*r;p.z=a[1]+Math.cos(g)*r;p.y=y;p.vx=p.vz=0;p.yaw=Math.atan2(-(a[0]-p.x),-(a[1]-p.z));p.pitch=-.2;INP={tap:{}};STEP(1);if(LB.nu===u)ok=true}
+ const near=LB.near?.u?.label;p.hp=100;RUN(sec||u.hold+.4,()=>{INP={use:true,tap:{}};p.hp=100});INP={tap:{}};STEP(1);return l+" ["+(ok?"":"NOT REACHED ")+(near||"-")+"] "+(LB.pts-pts)};
+return 1

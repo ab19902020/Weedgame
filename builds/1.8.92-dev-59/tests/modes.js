@@ -1,0 +1,4 @@
+// the older outbreak modes from a fresh page
+const R=[],oe=console.error;console.error=(...a)=>{R.push('ERR '+a.map(x=>x?.stack||String(x)).join(' ').slice(0,400));oe(...a)};const O=()=>GC.outbreak;const kp=setInterval(()=>{GC.brothers.me.hp=100},50);window.MR=R;
+for(const m of ['swarm','start']){O().act(m);for(let k=0;k<5;k++){await new Promise(r=>setTimeout(r,7000));const o=O();R.push([m,o.active,o.constructor.name,'t '+(o.time||0).toFixed(0),'inf '+GC.peds.list.filter(p=>p.infected&&!p.dead).length,'near '+Math.round(Math.min(...GC.peds.list.filter(p=>p.infected&&!p.dead).map(p=>Math.hypot(p.x-GC.brothers.me.x,p.z-GC.brothers.me.z)))),'ppl '+GC.peds.list.filter(p=>!p.infected).length,document.querySelector('#outbreak,.outbreak,#obHud')?.innerText?.replace(/\n/g,' ').slice(0,80)].join(' | '))}O().act('leave');await new Promise(r=>setTimeout(r,3500));R.push('left '+m+' active '+O().active)}
+clearInterval(kp);console.error=oe;return R.join('\n')
