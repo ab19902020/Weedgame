@@ -1,0 +1,138 @@
+/* ---- racing (dev-62) ----
+   Street circuits and sprints through London, Manchester, Liverpool and Bristol.
+   Every road race is dressed for the day: walls with advertising along the start and round the outside of the bends (they are
+   solid), red and white kerbs, painted grid boxes, flags, bunting over the start, and people behind the walls who go wild when
+   the cars come. Each stretch is one mesh, made when you are near it, so a bend costs one draw.
+   The rush of speed and the nitro glow are worked out in the picture itself instead of on layers of web page over it. */
+const GP62=[
+ {id:"gp-london",name:"London: The Mall Circuit",loop:true,laps:2,prize:6000,wp:[[-4675,-9298],[-5679,-9247],[-5123,-8374]]},
+ {id:"gp-manchester",name:"Manchester: Portland Street Circuit",loop:true,laps:2,prize:5500,wp:[[-2806,-15442],[-2072,-15330],[-1939,-16175],[-2746,-16056]]},
+ {id:"gp-liverpool",name:"Liverpool: The Strand Circuit",loop:true,laps:2,prize:5500,wp:[[-11788,-10740],[-11295,-9806],[-10738,-10713]]},
+ {id:"gp-bristol",name:"Bristol: Harbourside Circuit",loop:true,laps:2,prize:5500,wp:[[-12369,-4771],[-11607,-4322],[-11617,-5291]]},
+ {id:"sp-london-bridge",name:"London: Westminster to Tower Bridge",loop:false,prize:4500,wp:[[-4344,-8675],[-994,-9725]]},
+ {id:"sp-london-cross",name:"London: Piccadilly to King's Cross",loop:false,prize:4200,wp:[[-5200,-9300],[-4344,-12000]]},
+ {id:"sp-manchester",name:"Manchester: Piccadilly to Old Trafford",loop:false,prize:4500,wp:[[-1650,-15666],[-5000,-13700]]},
+ {id:"sp-liverpool",name:"Liverpool: Pier Head to Anfield",loop:false,prize:4200,wp:[[-12000,-10600],[-9800,-13100]]},
+ {id:"sp-bristol",name:"Bristol: Temple Meads to Clifton",loop:false,prize:4200,wp:[[-11400,-4730],[-14100,-5500]]}];
+// one new race a frame, once the older ones are laid out (their order, and so the saved best times, stay as they were)
+function cityRaces62(R){const i=R.city62=(R.city62??-1)+1,e=GP62[i];if(!e){R.city62=99;return}
+ const r=Uu(R.G.net,e.wp,{loop:e.loop,laps:e.laps||1,name:e.name,id:e.id});
+ if(r.venue&&r.venue.length>1200&&!!r.venue.loop===e.loop){Object.assign(r.venue,{prize:e.prize,type:e.loop?"circuit":"sprint",custom:false,town:e.name.split(":")[0]});R.events.push(el(r.venue));R.lightsDirty=true}}
+const PAL62={London:[0xc8102e,0xf5f5f0,0x1d3f94],Manchester:[0xf4b81c,0x16181c,0xf4f2ea],Liverpool:[0x00a398,0xf5f3ea,0xc8102e],Bristol:[0xff6b2c,0x1c9bd6,0xfdf6dc]};
+// ---- the artwork: sixteen hoardings, the race's own name, and flat swatches ----
+let art62=null;
+function atlas62(name){
+ const W=1024,H8=512;if(!art62){const c=document.createElement("canvas");c.width=W;c.height=H8;const t=new Ae(c);t.colorSpace=ie;t.anisotropy=4;art62={c,t,x:c.getContext("2d")}}
+ const {x,t}=art62;if(art62.name===name)return t;art62.name=name;
+ const put=(i,bg,fg,txt,sub,it)=>{const X=(i%4)*256,Y=(i>>2)*80;x.fillStyle=bg;x.fillRect(X,Y,256,80);x.save();x.beginPath();x.rect(X,Y,256,80);x.clip();x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";
+  let s=46;do x.font=(it?"italic ":"")+"900 "+s+"px Arial, sans-serif";while(x.measureText(txt).width>232&&--s>14);x.fillText(txt,X+128,Y+(sub?33:42));if(sub){x.font="700 14px Arial, sans-serif";x.fillText(sub,X+128,Y+64)}x.restore()};
+ x.fillStyle="#fff";x.fillRect(0,0,W,H8);
+ [["#0b0f14","#5df4c2","TECHZONE","GADGETS · DRONES · REPAIRS"],["#ff6a00","#fff","sleazyJet","",1],["#d4122a","#fff","OWDI","VORSPRUNG, MATE",1],["#f7d10a","#111","MORBO TYRES","GRIPS LIKE GRANDMA"],
+  ["#0c2d6b","#fff","PUI","HOLIDAYS, ROUGHLY"],["#f4f4f0","#c8102e","THE UNITED ROAD","RADIO · ALL MATCH LONG"],["#111","#f3c74a","KILN & CROWN","CASINO · READING"],["#1b7f3b","#fff","COUNTY FM","104.8 · TURN IT UP"],
+  ["#fff","#0a49a8","BMV","THE ULTIMATE BILL",1],["#5b1fa6","#fff","SLINGSHOT","ENERGY DRINK",1],["#e9e4d4","#1b1b1b","BIG MICK'S","GARAGE · NO QUESTIONS"],["#c4161c","#ffe14d","Ferraro","",1],
+  ["#073b3a","#e8fff8","KERB","YOUR RIDE IS 3 MINS AWAY"],["#ffe600","#b3001b","LADS' KEBABS","OPEN TILL SOMEONE CRIES"],["#1c1c1c","#fff","PORSHAY","",1],["#0d74c8","#fff","APEX KARTING","WOODLEY · INDOOR"]].forEach((a,i)=>put(i,...a));
+ // the race's own board, twice as wide
+ const [town,rest]=name.includes(":")?name.split(/: ?/):["RUN THE COUNTY",name],P8=PAL62[town]||[0xd42b2b,0xf4f4f4,0x14181e],hx=n=>"#"+n.toString(16).padStart(6,"0");
+ for(const k of[0,1]){const X=k*512;x.fillStyle=hx(P8[k?1:0]);x.fillRect(X,320,512,80);x.fillStyle=k&&(P8[1]&255)>160?"#14181e":"#fff";x.textAlign="center";x.textBaseline="middle";let s=40;const T8=(k?town:rest).toUpperCase();do x.font="italic 900 "+s+"px Arial, sans-serif";while(x.measureText(T8).width>470&&--s>14);x.fillText(T8,X+256,352);x.font="700 15px Arial, sans-serif";x.fillText(k?"GRAND PRIX WEEKEND":town.toUpperCase()+" STREET RACE",X+256,385)}
+ // chequers; the rest of the last strip stays white
+ for(let a=0;a<16;a++)for(let b=0;b<2;b++){x.fillStyle=(a+b)%2?"#111":"#f6f6f6";x.fillRect(512+a*16,416+b*16,16,16)}
+ t.needsUpdate=true;return t}
+const WHITE62=[.02,1-490/512,.02,1-490/512];
+let mat62=null;
+function dressMat62(tex){if(mat62){return mat62}
+ const m=mat62=new vt({roughness:.6,metalness:0,side:Ot}),k=Te("k62","vec3"),c=Te("tint62","vec3"),col=pe(tex,re()).rgb.mul(c).toVar();
+ m.colorNode=col;m.emissiveNode=col.mul(k.x).mul(Z.night.mul(.95).add(.05));
+ // people bounce, cloth waves
+ const s=kt(Z.t.mul(8.5).add(k.z)),up=yt(k.y,0).mul(Rt(s)),side=Ve(k.y,0).mul(s);
+ m.positionNode=ws.add(H(0,up,0)).add(zb.mul(side));return m}
+// ---- a small mesh writer ----
+class Pen62{constructor(ox,oy,oz){Object.assign(this,{ox,oy,oz,p:[],n:[],u:[],c:[],k:[],i:[]})}
+ v(x,y,z,nx,ny,nz,u,v,c,e=0,w=0,ph=0){this.p.push(x-this.ox,y-this.oy,z-this.oz);this.n.push(nx,ny,nz);this.u.push(u,v);this.c.push(c[0],c[1],c[2]);this.k.push(e,w,ph);return this.p.length/3-1}
+ quad(a,b,c8,d,N,uv,col,e=0,w=0,ph=0){const[u0,v0,u1,v1]=uv,i=this.v(...a,...N,u0,v0,col,e,w,ph);this.v(...b,...N,u1,v0,col,e,w,ph);this.v(...c8,...N,u1,v1,col,e,w,ph);this.v(...d,...N,u0,v1,col,e,w,ph);this.i.push(i,i+1,i+2,i,i+2,i+3)}
+ mesh(mat,name){const g=new Zt;g.setAttribute("position",new Pt(this.p,3));g.setAttribute("normal",new Pt(this.n,3));g.setAttribute("uv",new Pt(this.u,2));g.setAttribute("tint62",new Pt(this.c,3));g.setAttribute("k62",new Pt(this.k,3));g.setIndex(this.i);g.computeBoundingSphere();const m=new at(g,mat);m.position.set(this.ox,this.oy,this.oz);m.name=name;m.receiveShadow=true;m.castShadow=false;return m}}
+const lin62=h=>{const c=new Lt(h);return[c.r,c.g,c.b]};
+const SKIN62=[0xe2b594,0xc98f6b,0x8d5a3b,0x5a3a28,0xf0c8a8].map(lin62),TOPS62=[0xc8202e,0x1f4fa8,0xf3f3ee,0x1a1c20,0xf2b21b,0x2e8b57,0x7a3fa0,0xe86a1c,0x5f7f9a,0xb6c4cc].map(lin62),HAIR62=[0x1b1512,0x3a2618,0x6b4a2a,0x9a7a4a,0x55555a].map(lin62),LEGS62=[0x1d2430,0x33363c,0x4a5a72,0x5a4c3c].map(lin62);
+// a figure for the second row: turned shapes, not a box; about a hundred triangles
+function figure62(P8,x,y,z,h,rnd){const s=.92+rnd()*.16,ph=rnd()*6.28,w=rnd()<.62?.05+rnd()*.16:0,top=TOPS62[rnd()*TOPS62.length|0],skin=SKIN62[rnd()*SKIN62.length|0],hair=HAIR62[rnd()*HAIR62.length|0],legs=LEGS62[rnd()*LEGS62.length|0],C=Math.cos(h),S8=Math.sin(h),W8=WHITE62;
+ const ring=(cy,rx,rz,col,n=6)=>{const o=[];for(let i=0;i<n;i++){const a=i/n*6.2832,lx=Math.cos(a)*rx,lz=Math.sin(a)*rz,nx=Math.cos(a),nz=Math.sin(a);o.push(P8.v(x+(lz*C-lx*S8)*s,y+cy*s,z+(lz*S8+lx*C)*s,nz*C-nx*S8,.15,nz*S8+nx*C,W8[0],W8[1],col,0,w,ph))}return o},
+  join=(a,b)=>{const n=a.length;for(let i=0;i<n;i++){const j=(i+1)%n;P8.i.push(a[i],b[i],b[j],a[i],b[j],a[j])}};
+ const L0=ring(.02,.1,.09,legs),L1=ring(.88,.17,.12,legs);join(L0,L1);
+ const B0=ring(.86,.175,.125,top),B1=ring(1.2,.2,.135,top),B2=ring(1.43,.19,.11,top),B3=ring(1.5,.06,.06,skin);join(B0,B1);join(B1,B2);join(B2,B3);
+ const H0=ring(1.5,.055,.06,skin),H1=ring(1.6,.085,.1,skin),H2=ring(1.7,.08,.095,hair),H3=ring(1.77,.03,.035,hair);join(H0,H1);join(H1,H2);join(H2,H3);
+ // arms: up when cheering, folded down otherwise
+ const upA=w>.1;for(const q of[-1,1]){const sx=q*.2,ex=q*(upA?.27+rnd()*.12:.25),ey=upA?1.86+rnd()*.14:.98,ez=upA?.12:.1,A8=[];for(const[t,r]of[[0,.055],[1,.035]]){const cx=sx+(ex-sx)*t,cy=1.4+(ey-1.4)*t,cz=ez*t,o=[];for(let i=0;i<4;i++){const a=i/4*6.2832+.78,lx=cx+Math.cos(a)*r,lz=cz+Math.sin(a)*r;o.push(P8.v(x+(lz*C-lx*S8)*s,y+cy*s,z+(lz*S8+lx*C)*s,Math.sin(a)*C-Math.cos(a)*S8,.1,Math.sin(a)*S8+Math.cos(a)*C,W8[0],W8[1],t?skin:top,0,w,ph))}A8.push(o)}join(A8[0],A8[1])}}
+// how far the kerb is on either side of the line, all the way round (plus = the side of the line's own normal)
+function room62(net,V){if(V.rm62)return V.rm62;const n=V.n,at8=i=>V.loop?((i%n)+n)%n:Math.max(0,Math.min(n-1,i)),A8=new Float32Array(n).fill(NaN),B8=new Float32Array(n).fill(NaN),ok=e=>net.flags[e]&16&&!net.dead?.[e];
+ for(let i=0;i<n;i++){const a=at8(i-1),b=at8(i+1);let dx=V.X[b]-V.X[a],dz=V.Z[b]-V.Z[a];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const q=net.nearest(V.X[i],V.Z[i],12,ok);if(!q||Math.abs(q.dx*dx+q.dz*dz)<.86)continue;const c=(V.X[i]-q.x)*dz-(V.Z[i]-q.z)*dx,w=net.width[q.e]/2;A8[i]=Math.max(1.4,w-c);B8[i]=Math.max(1.4,w+c)}
+ const fill=T8=>{let last=NaN;for(let r=0;r<2;r++)for(let i=0;i<n;i++)isNaN(T8[i])?T8[i]=last:last=T8[i];for(let i=0;i<n;i++)if(isNaN(T8[i]))T8[i]=V.HW[i]+1;const M8=T8.slice(),O8=T8.slice();for(let i=0;i<n;i++){let m=0;for(let k=-3;k<=3;k++)m=Math.max(m,T8[at8(i+k)]);M8[i]=m}for(let i=0;i<n;i++){let s=0;for(let k=-3;k<=3;k++)s+=M8[at8(i+k)];O8[i]=s/7}return O8};
+ return V.rm62=[fill(A8),fill(B8)]}
+class Dress62{
+ constructor(G8,V){this.G=G8;this.V=V;this.zones=[];this.t=0;this.people=[];this.rm=room62(G8.net,V);V._li||=nk(V);const n=V.n,on=i=>V.loop||i>=0&&i<n,ty=V.type||(V.loop?"circuit":"sprint"),add=z=>{const m=this.at(z.i);z.x=V.X[m];z.z=V.Z[m];this.zones.push(z)};
+  this.tex=atlas62(V.name||"RUN THE COUNTY");this.mat=dressMat62(this.tex);const t=(V.name||"").split(":")[0];this.pal=(PAL62[t]||[0xd42b2b,0xf4f4f4,0x14181e]).map(lin62);
+  const S8=V.start||0;for(const s of[1,-1])add({kind:"start",i:S8+6,a:S8-14,b:S8+24,s,rows:2,grid:s>0});
+  if(!V.loop&&ty!=="p2p")for(const s of[1,-1])add({kind:"finish",i:n-6,a:n-26,b:n-2,s,rows:2});
+  if(ty!=="p2p"&&ty!=="drag")for(const q of mOt(V))add({kind:"turn",i:q.i,a:q.i-8,b:q.i+9,s:q.dir>0?1:-1,rows:2,kerb:q});
+  // a Grand Prix street circuit has walls all the way round
+  if(/^gp-/.test(V.id))for(let a=0;a<n;a+=36)for(const s of[1,-1])add({kind:"wall",i:Math.min(n-1,a+18),a,b:Math.min(n,a+37),s,rows:0});
+  const had=new Set;for(const z of this.zones){z.own=new Set;for(let i=z.a;i<=z.b;i++){if(!on(i))continue;const k=this.at(i)*2+(z.s>0?1:0);if(!had.has(k)){had.add(k);z.own.add(k)}}}
+ }
+ at(i){const n=this.V.n;return this.V.loop?((i%n)+n)%n:Math.max(0,Math.min(n-1,i))}
+ // the edge of the road beside point i, d metres past the kerb on side s
+ edge(i,s,d){const V=this.V,m=this.at(i),a=this.at(i-1),b=this.at(i+1);let dx=V.X[b]-V.X[a],dz=V.Z[b]-V.Z[a];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const r=(s>0?this.rm[0]:this.rm[1])[m]+d;return[V.X[m]+dz*s*r,V.Z[m]-dx*s*r,-dz*s,dx*s,V.Y[m]]}
+ ground(x,z,y){const T8=this.G.tiles,g=T8.ground(x,z,y+1.2);return g!=null&&Math.abs(g-y)<2.5?g:y}
+ free(x,z,i,pad){ // not inside a building, not on another stretch of the course
+  let ok=true;this.G.tiles.buildingsNear(x,z,.6,(P8,s,n)=>{if(n>2&&Un(P8,s,n,x,z)){ok=false;return false}});if(!ok)return false;
+  const V=this.V,L=V._li,cx=Math.floor(x/L.cell),cz=Math.floor(z/L.cell);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=L.m.get(cx+a+","+(cz+b));if(c)for(const j of c){const X=x-V.X[j],Z8=z-V.Z[j];if(X*X+Z8*Z8>196)continue;const p=this.at(j-1),q=this.at(j+1);let dx=V.X[q]-V.X[p],dz=V.Z[q]-V.Z[p];const l=Math.hypot(dx,dz)||1,al=(X*dx+Z8*dz)/l;if(Math.abs(al)>2.6)continue;const off=(X*dz-Z8*dx)/l;if(off>0?off<this.rm[0][j]+pad:-off<this.rm[1][j]+pad)return false}}
+  return true}
+ build(z){const V=this.V,g=this.G,q8=this.quality=g.quality==="low"?0:g.quality==="medium"||g.quality==="balanced"?1:2,m=this.at(z.i);z.done=true;z.seg=[];z.cr=[];const y0=V.Y[m],P8=new Pen62(z.x,y0,z.z),rnd=(()=>{let s=(m*2654435761^(z.s>0?77:991))>>>0;return()=>(s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9>>>0)/4294967296})(),W8=WHITE62,wall=[.62,.63,.62],dark=[.05,.055,.065];
+  const line=d=>{let L=[];for(let i=z.a;i<=z.b;i++){if(!V.loop&&(i<0||i>=V.n))continue;const e=this.edge(i,z.s,d);e.i=i;L.push(e)}
+    for(let r=0;r<2;r++)L=L.map((e,k)=>{if(!k||k===L.length-1)return e;const o=[(L[k-1][0]+2*e[0]+L[k+1][0])/4,(L[k-1][1]+2*e[1]+L[k+1][1])/4,e[2],e[3],e[4]];o.i=e.i;return o});return L};
+  const walk=(L,step,f)=>{let rest=0;for(let k=1;k<L.length;k++){const a=L[k-1],b=L[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.05)continue;let t=rest;for(;t+step<=l+.001;t+=step)f(a,b,t/l,Math.min(1,(t+step)/l),l,a.i);rest=t>=l?t-l:0}};
+  // the walls: two and a half metres each, a painted cap, a hoarding on the road side, a strip of light along the top at night
+  const base=line(.45),SEG=2.5;let run=rnd()*16|0,cnt=0;const pts=[];{let acc=0,last=null;for(const e of base){if(!last){last=[e[0],e[1]];pts.push([e[0],e[1],e[2],e[3],e[4],e.i]);continue}for(;;){const l=Math.hypot(e[0]-last[0],e[1]-last[1]);if(l<SEG)break;last=[last[0]+(e[0]-last[0])*SEG/l,last[1]+(e[1]-last[1])*SEG/l];pts.push([last[0],last[1],e[2],e[3],e[4],e.i])}}}
+  const race62=z.kind==="start"||z.kind==="finish";
+  for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;if(!z.own.has(this.at(a[5])*2+(z.s>0?1:0))){continue}if(!this.free(mx,mz,a[5],-.3)||!this.free(a[0],a[1],a[5],-.3)||!this.free(b[0],b[1],b[5],-.3))continue;
+   let nx=-(b[1]-a[1]),nz=b[0]-a[0];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;if(nx*a[2]+nz*a[3]<0){nx=-nx;nz=-nz} // towards the road
+   const ya=this.ground(a[0],a[1],a[4])-.05,yb=this.ground(b[0],b[1],b[4])-.05,T8=.2,H1=.98,al=[a[0],a[1]],bl=[b[0],b[1]],A8=(p,y,h,t)=>[p[0]-nx*t,y+h,p[1]-nz*t];
+   z.seg.push({k:"wall",P:new Float32Array([a[0]-nx*.1,a[1]-nz*.1,b[0]-nx*.1,b[1]-nz*.1]),s:0,T:.2,x:mx,z:mz,y:(ya+yb)/2});
+   P8.quad(A8(al,ya,0,0),A8(bl,yb,0,0),A8(bl,yb,H1,0),A8(al,ya,H1,0),[nx,.1,nz],W8,wall);
+   P8.quad(A8(al,ya,0,T8),A8(bl,yb,0,T8),A8(bl,yb,H1,T8),A8(al,ya,H1,T8),[-nx,.1,-nz],W8,wall);
+   const cap=cnt%2?this.pal[0]:this.pal[1];P8.quad(A8(al,ya,H1,-.015),A8(bl,yb,H1,-.015),A8(bl,yb,H1+.02,T8+.01),A8(al,ya,H1+.02,T8+.01),[0,1,0],W8,cap,.25);
+   P8.quad(A8(al,ya,H1-.09,-.02),A8(bl,yb,H1-.09,-.02),A8(bl,yb,H1+.005,-.02),A8(al,ya,H1+.005,-.02),[nx,0,nz],W8,cap,1.5);
+   // which advert: three alike, then the next; every fourth pair is the race's own board
+   if(cnt%3===0)run++;const own=run%5===0,cell=own?null:(run*7+3)%16,w2=own?[(cnt%2?512:0)/1024+.004,1-398/512,(cnt%2?1024:512)/1024-.004,1-322/512]:[((cell%4)*256+3)/1024,1-((cell>>2)*80+78)/512,((cell%4)*256+253)/1024,1-((cell>>2)*80+2)/512];
+   // the wall runs left to right as seen from the road or the other way round
+   const rt=(b[0]-a[0])*nz-(b[1]-a[1])*nx>0,L=rt?al:bl,R8=rt?bl:al,yl=rt?ya:yb,yr=rt?yb:ya;P8.quad(A8(L,yl,.1,-.02),A8(R8,yr,.1,-.02),A8(R8,yr,H1-.1,-.02),A8(L,yl,H1-.1,-.02),[nx,0,nz],w2,[.95,.95,.95],.55);
+   if(q8&&cnt%(race62?4:z.rows?5:12)===2){ // a flag on a pole
+    const c=race62?this.pal[(cnt>>2)%3]:this.pal[cnt%2],px=mx-nx*.45,pz=mz-nz*.45,tx=(b[0]-a[0])/SEG,tz=(b[1]-a[1])/SEG,ph=k*1.3;P8.quad([px-tx*.025,ya,pz-tz*.025],[px+tx*.025,ya,pz+tz*.025],[px+tx*.02,ya+4.6,pz+tz*.02],[px-tx*.02,ya+4.6,pz-tz*.02],[nx,0,nz],W8,[.75,.76,.78]);
+    const N=4;for(let j=0;j<N;j++){const y1=ya+1.9+j*.66,y2=y1+.66,w1=.72-(j===0?.16:0),w3=j===N-1?.36:.74,i=P8.v(px,y1,pz,nx,0,nz,W8[0],W8[1],c,.12,-.03,ph+j*.5);P8.v(px+tx*w1,y1,pz+tz*w1,nx,0,nz,W8[0],W8[1],c,.12,-.2,ph+j*.5-1.2);P8.v(px+tx*w3,y2,pz+tz*w3,nx,0,nz,W8[0],W8[1],c,.12,-.2,ph+j*.5-.7);P8.v(px,y2,pz,nx,0,nz,W8[0],W8[1],c,.12,-.03,ph+j*.5+.5);P8.i.push(i,i+1,i+2,i,i+2,i+3)}}
+   // the people: the front row is for the recorded crowd, the second is baked in
+   const rows=q8?z.rows:Math.min(1,z.rows);for(let r=0;r<rows;r++)for(let j=0;j<3;j++){if(rnd()<(r?.22:.12)+(z.kind==="turn"?.12:0))continue;const f=(j+.2+rnd()*.6)/3,d=.75+r*.72+rnd()*.24,x=a[0]+(b[0]-a[0])*f-nx*d,zz=a[1]+(b[1]-a[1])*f-nz*d;if(!this.free(x,zz,a[5],.3))continue;const y=this.ground(x,zz,a[4]),h=Math.atan2(nz,nx)+(rnd()-.5)*.7;
+    if(!r)z.cr.push({x,y,z:zz,h,r:rnd()});else figure62(P8,x,y,zz,h,rnd)}
+   cnt++}
+  if(z.kerb){ // red and white along the inside
+   const s=-z.s,E8=[];for(let i=z.i-5;i<=z.i+5;i++)if(V.loop||i>=0&&i<V.n)E8.push(this.edge(i,s,-.46));let c=0,o=null;for(let k=1;k<E8.length;k++){const a=E8[k-1],b=E8[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>9)continue;const N=Math.max(1,Math.round(l/1.05));for(let j=0;j<N;j++){const f=j/N,g8=(j+1)/N,p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],q=[a[0]+(b[0]-a[0])*g8,a[1]+(b[1]-a[1])*g8],y1=this.ground(p[0],p[1],a[4]),y2=this.ground(q[0],q[1],b[4]),nx=a[2],nz=a[3];c++;P8.quad([p[0]+nx*.3,y1+.022,p[1]+nz*.3],[q[0]+nx*.3,y2+.022,q[1]+nz*.3],[q[0]-nx*.3,y2+.075,q[1]-nz*.3],[p[0]-nx*.3,y1+.075,p[1]-nz*.3],[nx*.1,.99,nz*.1],W8,c%2?[.62,.03,.03]:[.8,.8,.78],.1)}}}
+  if(z.grid)for(const G9 of V.grid||[]){const[x,zz,h]=G9,c=Math.cos(h),s=Math.sin(h),y=this.ground(x,zz,y0)+.028,D8=[.72,.72,.7],bar=(f0,f1,l0,l1)=>P8.quad([x+c*f0-s*l0,y,zz+s*f0+c*l0],[x+c*f1-s*l0,y,zz+s*f1+c*l0],[x+c*f1-s*l1,y,zz+s*f1+c*l1],[x+c*f0-s*l1,y,zz+s*f0+c*l1],[0,1,0],W8,D8,.05);bar(2.55,2.7,-1.15,1.15);bar(1.6,2.55,-1.15,-1.02);bar(1.6,2.55,1.02,1.15)}
+  if(z.grid&&q8)for(const o of[-6,2,10,18]){ // bunting over the start
+   const a=this.edge(V.start+o,1,.9),b=this.edge(V.start+o,-1,.9);if(!this.free(a[0],a[1],0,.1)||!this.free(b[0],b[1],0,.1))continue;const ya=this.ground(a[0],a[1],a[4]),yb=this.ground(b[0],b[1],b[4]),l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>26)continue;const tx=(b[0]-a[0])/l,tz=(b[1]-a[1])/l,N=Math.round(l/.55);for(const[p,y]of[[a,ya],[b,yb]])P8.quad([p[0]-tz*.04,y,p[1]+tx*.04],[p[0]+tz*.04,y,p[1]-tx*.04],[p[0]+tz*.03,y+6.6,p[1]-tx*.03],[p[0]-tz*.03,y+6.6,p[1]+tx*.03],[tz,0,-tx],W8,[.7,.71,.73]);
+   for(let j=0;j<N;j++){const f=(j+.5)/N,y=ya+(yb-ya)*f+6.5-Math.sin(f*3.1416)*.75,x=a[0]+(b[0]-a[0])*f,zz=a[1]+(b[1]-a[1])*f,c=this.pal[j%3],i=P8.v(x-tx*.2,y,zz-tz*.2,tz,0,-tx,W8[0],W8[1],c,.12,0,j);P8.v(x+tx*.2,y,zz+tz*.2,tz,0,-tx,W8[0],W8[1],c,.12,0,j);P8.v(x,y-.46,zz,tz,0,-tx,W8[0],W8[1],c,.12,-.16,j*.8+o);P8.i.push(i,i+1,i+2)}}
+  if(P8.i.length){z.mesh=P8.mesh(this.mat,"race62");z.mesh.matrixAutoUpdate=false;z.mesh.updateMatrix();g.scene.add(z.mesh)}
+ }
+ // near a stretch: make it (one a turn); far from it: take it off the picture
+ update(dt,race){const g=this.G,v=race.me.v;this.t-=dt;if(this.t<=0){this.t=.12;let best=null,bd=1e9;for(const z of this.zones){const d=z.d=Math.hypot(z.x-v.x,z.z-v.z);if(z.done){if(z.mesh)z.mesh.visible=d<520;continue}const T8=g.tiles.tileAt?.(z.x,z.z);if(d<330&&d<bd&&T8&&T8.lod===0){best=z;bd=d}}if(best)this.build(best)}this.crowd(dt,race)}
+ crowd(dt,race){const g=this.G,cam=g.camera.position,max=[0,10,20][this.quality??2]||0,near=this.nb62||(this.nb62=[]);this.ct=(this.ct||0)-dt;
+  if(this.ct<=0){this.ct=.25;near.length=0;if(max)for(const z of this.zones){if(!z.cr||z.d>150)continue;for(const c of z.cr){const d=(c.x-cam.x)**2+(c.z-cam.z)**2;if(d<4900&&(d<100||g.camInfo?.visible?.(c.x,c.y+1,c.z,1)!==false))near.push([d,c])}}near.sort((a,b)=>a[0]-b[0]);if(near.length>max)near.length=max;const keep=new Set(near.map(n=>n[1]));this.people=this.people.filter(p=>{if(keep.has(p.c62)){keep.delete(p.c62);return true}(this.pool||=[]).push(p);return false});
+   for(const c of keep){const p=c.p||(this.pool?.length>40&&this.pool.shift())||{id:"fan62-"+(this.seq=(this.seq||0)+1),visible:true,speed:0,look:g.people.constructor.randomLook(Math.random)};if(p.c62&&p.c62!==c)p.c62.p=null;c.p=p;p.c62=c;Object.assign(p,{x:c.x,y:c.y,z:c.z,heading:c.h,t:c.r*9,rig:p.look.female?"woman":"casual",idle58:null});this.people.push(p)}
+   let close=1e9;for(const p of this.people){let q=1e9;for(const r of race.racers){const w=r.v;if(Math.abs(w.sp||0)>5)q=Math.min(q,(w.x-p.x)**2+(w.z-p.z)**2)}close=Math.min(close,q);const k=p.c62.r;if(q<1600)p.ex62=1.6+k*2;p.idle58=p.ex62>0?["wave2","jacks","wave","dance","jacks"][k*5|0]:k<.3?"idle_look":k<.5?"idle_phone":k<.72?"talk_a":"idle_fold"}
+   if(close<900&&(this.hz62||0)<=0){this.hz62=7;const p=this.people[0];p&&g.audio?.packShot?.("crowd",p.x,p.y+1,p.z,.75,.96+Math.random()*.1)}}
+  this.hz62=(this.hz62||0)-dt;for(const p of this.people){p.t+=dt;p.ex62=(p.ex62||0)-dt}}
+ gather(t,n,out){for(const z of this.zones){if(!z.seg?.length||(t.x-z.x)**2+(t.z-z.z)**2>12100)continue;for(const s of z.seg)if(Math.abs(s.x-t.x)<n+1.3&&Math.abs(s.z-t.z)<n+1.3&&Math.abs((t.y||0)-s.y)<2)out.push(s)}}
+ clear(){for(const z of this.zones)if(z.mesh){this.G.scene.remove(z.mesh);z.mesh.geometry.dispose()}this.zones=[];this.people=[]}
+}
+// ---- the last look at the grid: the camera comes round from the front of your car and settles behind it ----
+function grid62(B,car){const G8=B.G,race=G8.racing?.race;if(!race||race.state!=="countdown"||race.kart||race.V.mx||B.cam.car>2)return;const u=Math.max(0,Math.min(1,(race.t+3.9)/2.9));if(u>=1)return;const c=G8.camera,e=u*u*u*(u*(u*6-15)+10),V=race.V,m=race.me.i,rm=V.rm62,sg=rm&&rm[0][m]>rm[1][m]?-1:1,rl=rm?Math.max(rm[0][m],rm[1][m])-.5:9,x=c.position.x-car.x,z=c.position.z-car.z,y=c.position.y-(car.y||0),r1=Math.hypot(x,z),a1=Math.atan2(z,x),a=a1+sg*2.55*(1-e),rq=4.7+(r1-4.7)*e,r=Math.min(rq,rl/Math.max(.05,Math.abs(Math.sin(a-car.heading)))),h=1.05+(y-1.05)*e+Math.sin(u*Math.PI)*.95,q=(B.q62||=new Vt).copy(c.quaternion);
+ const g=G8.tiles.ground(car.x+Math.cos(a)*r,car.z+Math.sin(a)*r,(car.y||0)+2);c.position.set(car.x+Math.cos(a)*r,Math.max((car.y||0)+h,(g??-1e9)+.45),car.z+Math.sin(a)*r);c.lookAt(car.x,(car.y||0)+.75,car.z);if(e>.35){const f=(e-.35)/.65;c.quaternion.slerp(q,f*f*(3-2*f))}c.updateMatrixWorld()}
+// ---- speed, nitro, the tow and a checkpoint, drawn in the picture (they were four sheets of web page and a canvas) ----
+function rush62(f,air,nit,kick,dt){const G8=f.G;if(!G8.post){return false}const k=1-Math.exp(-dt*7),want=Math.min(1,air*2.4+nit*.75+kick*.35),R=Z.rush62;R.value+=(want-R.value)*k;if(R.value<.004)R.value=0;Z.nit62.value+=(nit-Z.nit62.value)*(1-Math.exp(-dt*10));if(Z.nit62.value<.004)Z.nit62.value=0;
+ const cp=(f._flashT||0)/.45,tw=f.tw62||0,c=Z.edge62.value;c.x=nit*.01+kick*.04+cp*cp*.05;c.y=nit*.05+kick*.09+cp*cp*.24+tw*.5;c.z=nit*.17+kick*.2+cp*cp*.28+tw*.62;return true}
+function rushOff62(){if(Z.rush62.value||Z.nit62.value){Z.rush62.value=0;Z.nit62.value=0}const c=Z.edge62.value;c.x=c.y=c.z=0}

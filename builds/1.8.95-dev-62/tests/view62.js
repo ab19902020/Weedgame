@@ -1,0 +1,2 @@
+// VW(eye,at): draws one frame from a fixed place, the world held still
+window.VW=async(e,a,o={})=>{const g=GC,R=g.renderer;R.setAnimationLoop(null);const c=g.camera;c.position.set(...e);c.up.set(0,1,0);c.lookAt(...a);c.updateMatrixWorld(true);if(o.fov){c.fov=o.fov}c.updateProjectionMatrix();window.NOSUB=0;window.NOR=0;for(let i=0;i<(o.n||2);i++){const nf=R._nodes.nodeFrame;nf.update();R.info.frame=nf.frameId;R.info.reset();c.position.set(...e);c.lookAt(...a);c.updateMatrixWorld(true);g.post.render()}await DEV.queue.onSubmittedWorkDone();window.NOR=1;return 'ok'};return 1

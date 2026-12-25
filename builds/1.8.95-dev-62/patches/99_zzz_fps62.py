@@ -1,0 +1,32 @@
+# 1.8.95: no heat limiter of the game's own; 60 frames a second unless the player picks something else
+before(A,'var _K="green-county-interface-v1"',src('fps62.js'))
+rep(A,'{heatMode:["Phone cooling","Cool \\xB7 30 FPS","Adaptive \\xB7 60 FPS"]}','{frameRate62:RATE62}')
+rep(A,'globalThis.GCNative&&(this.hud.G.phoneCap=this.settings.heatMode==="Adaptive \\xB7 60 FPS"?60:30);','globalThis.GCNative&&(this.hud.G.phoneCap=cap62(this.settings.frameRate62),this.hud.G.thermalGov&&(this.hud.G.thermalGov.pacing.limit=this.hud.G.phoneCap));')
+rep(A,'P.thermalGov=new DF(P);','P.thermalGov=new Pace62,P.thermalGov.pacing.limit=P.phoneCap||60;')
+rep(A,'Bne=()=>globalThis.GCNative?Math.min(P.phoneCap||30,P.thermalGov?.pacing.limit??60):1/0,p6=()=>Math.min(Bne(),v1t(P.device,P.Q.get("fps"),P.budget?.targetFps,!!P.budget?.boost&&P.thermalGov?.cool!==false)),','p6=()=>globalThis.GCNative?rate62(P,uo62,performance.now()):v1t(P.device,P.Q.get("fps"),P.budget?.targetFps,!!P.budget?.boost),uo62=null,')
+rep(A,'uo={fps:vyt(),quiet:0};P._fps=uo.fps;','uo={fps:vyt(),quiet:0};uo62=uo;P._fps=uo.fps;')
+rep(A,'P.thermalGov.update(Math.min(5,Math.max(0,t-(P._heatTime??t))/1e3)),P._heatTime=t;let a=','let a=')
+rep(A,'globalThis.GCNative||P.thermalGov.update(P.rawDt||o14);{let p=P.thermalGov;p.cool===false&&uo.fps>60?(uo.fps=P._fps=60,uo.noProbe=true,uo.heat=true,uo.quiet=0):p.cool===true&&uo.heat&&p.coolFor>180&&(uo.heat=false,uo.noProbe=false,uo.quiet=0)}','0;')
+rep(A,'P.vehicleRenderer.draw(P.traffic.list,l,P.budget.vehicleDist*(P.thermalGov?.cool===false?.84:1),$o,P.budget)','P.vehicleRenderer.draw(P.traffic.list,l,P.budget.vehicleDist,$o,P.budget)')
+rep(A,'(P.thermalGov?.cool!==false||!(P.frame%2))&&P.cockpit?.renderMirror()','P.cockpit?.renderMirror()')
+rep(A,'const label=hz2+" FPS"+(P.thermalGov?.cool===false?"   \\xB7   WARM":"");','const label=hz2+" FPS";')
+rep(A,'y=P.lab?.thermal!==false?P.thermalGov?.trim??1:1,w=Math.max(g?x:.35,(g?b:Math.min(devicePixelRatio,b))*y)','w=Math.max(g?x:.35,g?b:Math.min(devicePixelRatio,b))')
+rep(A,'%(this.mirrorEvery+(e.thermalGov?.cool===false&&e.lab?.thermal!==false?2:0))!==1','%this.mirrorEvery!==1')
+rep(A,'QJt(!!e._resFloored,e.thermalGov?.headroom??null)','QJt(!!e._resFloored)')
+rep(A,'let e=Math.min(o14._fps||30,o14.thermalGov?.pacing?.limit||60);','let e=Math.min(o14._fps||30,o14._resFloored?34:60);')
+# the stadium: same rule
+rep(A,'this.fps+" FPS"+(this.limit<60?" · HEAT":"")','this.fps+" FPS"')
+rep(A,'return this.limit<=20?2:this.limit<=30||(this.G.thermalGov?.headroom??0)>.42?1:0','return 0')
+for f62 in('this.crowd?.update(dt,b.ended,g.thermalGov?.cool===false)',):rep(A,f62,'this.crowd?.update(dt,b.ended,false)')
+rep(A,'(g.thermalGov?.cool===false?.08:.033)','.033',2)
+rep(A,'l.count=o14.G.thermalGov?.pacing?.limit<=20?12:32','l.count=32')
+rep(A,'(e.thermalGov?.pacing?.limit<=20?26:44)','44')
+rep(A,'let cap=G.thermalGov?.pacing?.limit<=24?4:10','let cap=10')
+rep(A,'const cap=P.thermalGov?.pacing?.limit<=24?8:18;','const cap=18;')
+# the graphics page and the lab
+rep(A,'t.thermalGov?.headroom==null?"Heat forecast unavailable":"Heat load "+Math.round(t.thermalGov.headroom*100)+"% of throttle threshold","Android Game Mode: "+t.device.mode+" \\xB7 target "+t._fps+" FPS"','"Target "+t._fps+" FPS"')
+rep(A,',mt("Thermal governor","thermal",[true,false],["On","Off"],"lab-thermal")','')
+rep(A,'cascades:true,thermal:true}','cascades:true}')
+rep(A,' \\xB7 thermal ${r?.headroom!=null?(r.headroom*100).toFixed(0)+"%"+(r.trim<1?" (trim "+r.trim.toFixed(2)+")":""):"n/a"}','')
+i=F[A].index('var RF=class{limit=60;');j=F[A].index('function BF(',i);F[A]=F[A][:i]+F[A][j:]
+i=F[A].index('function ZQt(o14)');j=F[A].index('te();as();',i);F[A]=F[A][:i]+F[A][j:]
