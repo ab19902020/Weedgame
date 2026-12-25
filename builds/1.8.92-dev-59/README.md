@@ -1,50 +1,42 @@
-# Run the County 1.8.91 dev-58
+# Run the County 1.8.92 dev-59
 
-New hands and guns, buildings that come apart, a new Zombies game, a new plane drop, five airlines to fly, and better walls, light and
-coasts everywhere. Built from the 1.8.86 dev-53 release by `build54.py`, which applies everything in `patches/`.
-It installs over 1.8.90 dev-57 (version code 10898, same signature) and keeps the save.
+Night Bus: a new zombies game with a bus depot in each of the five cities. The street outbreak keeps the town's people in it, first-person
+fists and knives work, and there are far more voice lines. Built from the 1.8.86 dev-53 release by `build54.py`, which applies everything
+in `patches/`. It installs over 1.8.91 dev-58 (version code 10899, same signature) and keeps the save.
 
-Installer: 415,684,261 bytes, SHA-256 `4c828fdfbf7803926c743cd629fe599282a85fa2d2226a30d4ae49bc38617dd2`.
+The packed installer is 418,307,629 bytes before signing. Not signed yet.
 
-## New since 1.8.90
+## New since 1.8.91
 
-- **First person.** Bare hands in a jacket, with joints that close round each grip, and 36 rebuilt guns with moving parts. Reloads, draws,
-  sprinting, a check of the gun when idle, flying cases and dropped magazines. The same hands hold steering wheels and aim out of car windows.
-- **Clear windscreens.** In 1.8.90 every car's windscreen was dark from the driver's seat. That was a fault of 1.8.90 and is fixed.
-- **Destruction.** Walls break into their own bricks, panels and glass. Holes stay open, floors come down, rubble piles up, and garden walls and
-  fences fall apart.
-- **Zombies: Blackmoor Works.** A first-person night shift with five kinds of infected and a boss, power to restore, grenades, first aid, an
-  ending with a grade, and Overtime (waves without end). It is on the phone, under Outbreak. The street outbreak uses the new infected too.
-- **Drop Zone.** Choose an island and a random district is picked. The jump is from a cargo plane with a crew, then parachutes, supply drops,
-  a closing wall of static, a kill feed and a result screen.
-- **Five airlines**: Sleazy Jet, Ruin Air, Pui, Brutish Airways and Verging Atlantic. Each has its own aircraft, livery, cabin crew and flight deck,
-  waits at every airport, and flies overhead.
-- **Buildings.** New walls, roofs, glass, office fronts and rooftop plant in every city and in the county. Old Trafford was modelled again
-  after the real ground. Anfield, the Etihad and Everton's ground have real pitches, steps, boards and names.
-- **Light.** ACES Filmic picture, sharp sun shadows under trees, contact shadows, foliage that differs from tree to tree, moonlit sea at night.
-- **Cars cast a sun shadow at Medium quality too.** It used to be switched off at that setting.
-- **Nothing flickers when you walk.** Shadows and white road lines hold still.
-- **Coasts.** River walls and bridge piers reach the bed; distant shores have sand, fields and rock.
-- **Doors, porches and windows** clear of the ground; straight kerbs; no two shops in a city share a name.
-- **Smaller things.** The Range Rover is painted all over (its lower half was white). A stolen car is saved with you while you sit in it, and
-  a save that names a missing car puts you on your feet. A quick tap on a button is never lost.
+- **Night Bus.** Hold the bus depot, earn points, open the doors and ride the bus round the city while the dead climb on. Reading,
+  Manchester, Liverpool, London and Bristol each have their own depot, bus, route, colours and sights. Rounds, boarded windows, guns on the
+  wall, a lost-property box, drinks, power-ups, power to restore and a driver with opinions. It is on the phone, under Outbreak.
+- **Better zombies.** Torn clothes, open wounds, wet blood, limbs and heads that come off. They climb through windows, go round you, crawl
+  when their legs are gone, and board the bus. The new infected are in every zombies mode.
+- **Open-world outbreak.** Start it on any street in any city. The people stay: they run, get caught, and get up again as zombies in the
+  same clothes. Police fight back. You can save people. It spreads by level, cars burn, and mist comes in as night falls.
+- **First person.** Punches, kicks, stamps, dodges and stabs are all visible and land where you look.
+- **New knives**, a Rambo-style one among them, each held properly, with several stabs, slashes and chops.
+- **562 more lines for the main character** (910 in all): kills, zombies, knives, police chases, weather, cities, and standing about.
+- **1,157 more lines for people in the street** (2,264 in all, up from 1,107), in each city's accent. In the
+  tests below a line never came back until at least six other people had spoken; before, the very next person could repeat it.
+- **Two songs removed**, Feel It and Manchester Is Red, to make room. The radio has 36 tracks.
+- **Fixed.** Bodies fall where they stand (they could fly several metres). A save opened with a gun in hand shows Fire, not Hit.
 
 `docs/CITY-ISLANDS.md` explains how a city is made. `docs/SOURCES.md` lists every source and licence.
 
 ## Tested
 
-All in a browser that draws in software. **Not run on a real phone.**
+All in a browser that draws in software. **Not run on a real phone, and nobody has listened to the new lines.**
 
-- Saves made in 1.8.88 and 1.8.90 open in this version with the same place and money.
+- The game was started from the packed installer files with a save made in 1.8.90: same place and money, no errors logged.
 - The eight regression suites pass on the final build.
-- The game was started from the packed installer files: title screen, saved game, voices and radio work, no errors logged.
-- Zombies entered from the phone, fought, lost, retried and left. Drop Zone played from the island picker to the win screen and back to
-  town. A Pui jet boarded at its stand and flown off.
-- Guns fired and reloaded on foot and from a car. 42 vehicle models checked for paint, nine from the driver's seat.
-- Low, medium and high quality, seven places in rain, fog, sun and at night: no errors logged.
-- All 38 radio tracks play; all 1,107 street voice files are present.
-- Against 1.8.90 in the same browser, frames took 10 % less time in Bristol, 30 % less in Manchester and 13 % more in London (single runs that
-  vary by a few per cent).
+- Night Bus played in all five cities, with full laps on the bus; death, restart and leaving. Low quality checked in London, touch layout in
+  Bristol.
+- The outbreak run in all five cities; Endless Swarm and Evacuation started from a fresh page.
+- Every voice, DJ, news and story recording decodes. All 36 radio tracks play.
+- Against 1.8.91 in the same browser, Reading and Manchester were no slower. London's frames took about 11 % longer (two
+  runs each; the same place varies by up to a third from run to run, and one detailed parked car stood in view only in the new runs).
 
 Not tested: a full match with a real controller, the frame rate on a phone, and sound by ear.
 
