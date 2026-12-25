@@ -89,10 +89,12 @@ class Dress62{
  // the edge of the road beside point i, d metres past the kerb on side s
  edge(i,s,d){const V=this.V,m=this.at(i),a=this.at(i-1),b=this.at(i+1);let dx=V.X[b]-V.X[a],dz=V.Z[b]-V.Z[a];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const r=(s>0?this.rm[0]:this.rm[1])[m]+d;return[V.X[m]+dz*s*r,V.Z[m]-dx*s*r,-dz*s,dx*s,V.Y[m]]}
  ground(x,z,y){const T8=this.G.tiles,g=T8.ground(x,z,y+1.2);return g!=null&&Math.abs(g-y)<2.5?g:y}
- free(x,z,i,pad){ // not inside a building, not on another stretch of the course
-  let ok=true;this.G.tiles.buildingsNear(x,z,.6,(P8,s,n)=>{if(n>2&&Un(P8,s,n,x,z)){ok=false;return false}});return ok&&this.apart(x,z,pad)}
- apart(x,z,pad){const V=this.V,L=V._li,cx=Math.floor(x/L.cell),cz=Math.floor(z/L.cell);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=L.m.get(cx+a+","+(cz+b));if(c)for(const j of c){const X=x-V.X[j],Z8=z-V.Z[j];if(X*X+Z8*Z8>196)continue;const p=this.at(j-1),q=this.at(j+1);let dx=V.X[q]-V.X[p],dz=V.Z[q]-V.Z[p];const l=Math.hypot(dx,dz)||1,al=(X*dx+Z8*dz)/l;if(Math.abs(al)>2.6)continue;const off=(X*dz-Z8*dx)/l;if(off>0?off<this.rm[0][j]+pad:-off<this.rm[1][j]+pad)return false}}
+ free(x,z,i,pad,own=-1){ // not inside a building, not on another stretch of the course
+  let ok=true;this.G.tiles.buildingsNear(x,z,.6,(P8,s,n)=>{if(n>2&&Un(P8,s,n,x,z)){ok=false;return false}});return ok&&this.apart(x,z,pad,own)}
+ apart(x,z,pad,own=-1){const V=this.V,L=V._li,cx=Math.floor(x/L.cell),cz=Math.floor(z/L.cell);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=L.m.get(cx+a+","+(cz+b));if(c)for(const j of c){const X=x-V.X[j],Z8=z-V.Z[j];if(X*X+Z8*Z8>196)continue;const p=this.at(j-1),q=this.at(j+1);let dx=V.X[q]-V.X[p],dz=V.Z[q]-V.Z[p];const l=Math.hypot(dx,dz)||1,al=(X*dx+Z8*dz)/l;if(Math.abs(al)>2.6)continue;const off=(X*dz-Z8*dx)/l;let w=pad;if(own>=0){const k=Math.abs(j-own);if(Math.min(k,V.n-k)<6)w=Math.min(pad,-1.35)}if(off>0?off<this.rm[0][j]+w:-off<this.rm[1][j]+w)return false}}
   return true}
+ // the outside of a sharp bend: there a barrier may stand up to 1.3 m closer to its own corner (not to another stretch) rather than leave a hole
+ outer(i,s){const V=this.V,a=this.at(i-3),b=this.at(i),c=this.at(i+3);return((V.X[b]-V.X[a])*(V.Z[c]-V.Z[b])-(V.Z[b]-V.Z[a])*(V.X[c]-V.X[b]))*s>4}
  build(z){const V=this.V,g=this.G,q8=this.quality=g.quality==="low"?0:g.quality==="medium"||g.quality==="balanced"?1:2,m=this.at(z.i);z.done=true;z.seg=[];z.cr=[];const y0=V.Y[m],P8=new Pen62(z.x,y0,z.z),rnd=(()=>{let s=(m*2654435761^(z.s>0?77:991))>>>0;return()=>(s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9>>>0)/4294967296})(),W8=WHITE62,wall=[.62,.63,.62],dark=[.05,.055,.065];
   const line=d=>{let L=[];for(let i=z.a-3;i<=z.b+3;i++){if(!V.loop&&(i<0||i>=V.n))continue;const e=this.edge(i,z.s,d);e.i=i;L.push(e)}
     for(let r=0;r<2;r++)L=L.map((e,k)=>{if(!k||k===L.length-1)return e;const o=[(L[k-1][0]+2*e[0]+L[k+1][0])/4,(L[k-1][1]+2*e[1]+L[k+1][1])/4,e[2],e[3],e[4]];o.i=e.i;
@@ -107,7 +109,7 @@ class Dress62{
     if(!mine(f)&&Math.hypot(f[0]-last[0],f[1]-last[1])>.05)put(f[0],f[1],e)}}
   let end62=null;
   const race62=z.kind==="start"||z.kind==="finish";
-  for(let k=1;k<pts.length;k++){let a=pts[k-1];const b=pts[k];if(!a||!b)continue;const own62=()=>this.free((a[0]+b[0])/2,(a[1]+b[1])/2,a[5],-.65)&&this.free(a[0],a[1],a[5],-.4)&&this.free(b[0],b[1],b[5],-.4);if(!own62())continue;
+  for(let k=1;k<pts.length;k++){let a=pts[k-1];const b=pts[k];if(!a||!b)continue;const own62=w=>this.free((a[0]+b[0])/2,(a[1]+b[1])/2,a[5],-.65,w)&&this.free(a[0],a[1],a[5],-.4,w)&&this.free(b[0],b[1],b[5],-.4,w);if(!own62()&&!(this.outer(a[5],z.s)&&own62(this.at(a[5]))))continue;
    // a hole after pieces that were left out: this one starts where the last one ended, if that stays off the road
    const g62=end62?Math.hypot(end62[0]-a[0],end62[1]-a[1]):0;if(g62>.05&&g62<9&&this.free((end62[0]+a[0])/2,(end62[1]+a[1])/2,a[5],-.65))a=[end62[0],end62[1],a[2],a[3],a[4],a[5]];end62=[b[0],b[1]];const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
    let nx=-(b[1]-a[1]),nz=b[0]-a[0];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;if(nx*a[2]+nz*a[3]<0){nx=-nx;nz=-nz} // towards the road
