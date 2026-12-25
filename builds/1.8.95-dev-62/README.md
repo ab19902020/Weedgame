@@ -4,7 +4,8 @@ Frame rate, light and city racing. Built from the 1.8.86 dev-53 release by `buil
 earlier dev build and keeps the save. Unchanged and not copied again: `www` (sounds, models, pictures), `citydata`, `tools`, `opus58.sh` and
 `Sign54.java`, all in `builds/1.8.92-dev-59/`.
 
-Installer: package `uk.greencounty.county1812`, version code 10902. @FILES@
+Installer: package `uk.greencounty.county1812`, version code 10902. Unsigned file 412,826,662 bytes, SHA-256
+`510f6e5f9b30ac239c1af6543afd3a6029db5f0fa1b314e606e63b5babfba1ac`. The signed file is added here once it exists.
 
 ## What changed
 
@@ -33,7 +34,11 @@ Installer: package `uk.greencounty.county1812`, version code 10902. @FILES@
 
 - Nine new events: Grand Prix circuits in London, Manchester, Liverpool and Bristol, and five sprints between landmarks.
 - Barriers with hoardings all the way round the circuits, crowds, flags, bunting, grid boxes and kerbs.
-- Each circuit starts on its longest open straight. Rivals that get stuck free themselves, and nobody ends up behind a barrier.
+- The Manchester, Liverpool and Bristol circuits were laid out without hairpins, so cars no longer pile up in a bend the width of a street.
+- Barriers stand further out on the outside of sharp bends, so there is room to run wide.
+- On a bridge the cars are put on the bridge. One car on a grid used to start on the river bank below it.
+- Sprints have about 60 m of road behind the finish, and rivals who are home park at the sides instead of on the line. On circuits they drive on slowly.
+- Rivals that get stuck free themselves.
 - Speed and boost effects are drawn by the graphics chip instead of the page.
 
 ## Tested
@@ -51,9 +56,14 @@ All in a test browser on a computer with a software graphics driver, **not on a 
 | Packed pictures | blocks written by the graphics chip read back correctly by two independent decoders (38 to 60 dB). The test browser cannot show this format, so the self-test switched it off there. **On a phone this is untested**; the self-test decides |
 | Day, sunset, night, rain, snow, fog, overcast | looked at in pictures |
 | Clock jump from 13:00 to 22:00 | light on the buildings is the true night value within 10 frames |
-@RACES@
+| Full races against five rivals: four circuits and five sprints, seven of the nine on the last route and grid build, the Bristol circuit and the Manchester sprint again on the final code | every rival finished every race; 3 of the 45 got stuck for a few seconds and freed themselves |
+| Gaps in the barriers (junctions the course itself crosses, or no room beside a house) | Bristol 0, Liverpool 0, Manchester 1, London 2 |
+| Free width between the barriers | at least 8.5 m everywhere |
+| Starting a sprint 30 to 45 seconds after everyone else | Liverpool and Reading: finished, the others were parked at the sides behind the line. In Bristol the rough test driver got stuck in a bend and did not get that far |
+| Twelve races in one sitting | memory levels off |
 | Eight regression suites | all pass. In two of them the check of the old heat limiter was replaced by one that there is no limiter |
-@PACKED@
+| First start from the packed files, no settings given | menu, WebGPU, High, 0 shaders refused; WebGL2 also starts without errors |
+| A save from 1.8.90, opened from the packed files | same money and place |
 
 ## Rebuilding
 

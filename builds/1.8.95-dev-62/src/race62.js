@@ -22,6 +22,14 @@ function start62(v,net,from){const c=v.line,n=c.length,at=i=>c[((i%n)+n)%n],turn
 function cityRaces62(R){const i=R.city62=(R.city62??-1)+1,e=GP62[i];if(!e){R.city62=99;return}
  const r=Uu(R.G.net,e.wp,{loop:e.loop,laps:e.laps||1,name:e.name,id:e.id});
  if(r.venue&&r.venue.length>1200&&!!r.venue.loop===e.loop){if(e.loop)start62(r.venue,R.G.net,e.from);Object.assign(r.venue,{prize:e.prize,type:e.loop?"circuit":"sprint",custom:false,town:e.name.split(":")[0]});R.events.push(el(r.venue));R.lightsDirty=true}}
+// a sprint ends some 60 m before the road that is closed for it does, so there is somewhere to go behind the line
+function fin62(V){if(V.loop||V.fin62||V.type!=="sprint"||V.n<150)return;const F=V.fin62=V.n-17;V.checkpoints=V.checkpoints.filter(c=>c<F-12).concat(F)}
+// a rival who is home: brakes, and keeps to the road while doing so. One who got home far ahead of you is parked at the side behind the line,
+// first come furthest on, with the middle left free
+function home62(R,p,m,t){const g=R.G,s=R.race,V=s.V,A=p.v;if(!V.fin62)return false;const far=Math.hypot(A.x-s.me.v.x,A.z-s.me.v.z)>330;
+ if(p.park62==null){if(!far){if(p.i<m.n-3&&Math.abs(A.sp||0)>4){const q=amt(m,p,A,g.carDyn.ph(A),g.traffic.list,t,g.tiles,g.breakables);g.carDyn.drive(A,t,{...q,throttle:0,brake:.9,handbrake:false});g.carDyn.flush(A);return true}return false}
+  const k=p.park62=s.parked62=(s.parked62??-1)+1,i=Math.max(V.fin62+2,V.n-2-2*k),h=Math.atan2(V.Z[i+1]-V.Z[i],V.X[i+1]-V.X[i]),l=k%2?-2.9:2.9;A.y=V.Y[i]+.05;R.placeCar(A,V.X[i]-Math.sin(h)*l,V.Z[i]+Math.cos(h)*l,h,V.Y[i]);p.i=i}
+ if(!far){g.carDyn.drive(A,t,{throttle:0,brake:1,steer:0,handbrake:true,assists:1});g.carDyn.flush(A)}return true}
 const PAL62={London:[0xc8102e,0xf5f5f0,0x1d3f94],Manchester:[0xf4b81c,0x16181c,0xf4f2ea],Liverpool:[0x00a398,0xf5f3ea,0xc8102e],Bristol:[0xff6b2c,0x1c9bd6,0xfdf6dc]};
 // ---- the artwork: sixteen hoardings, the race's own name, and flat swatches ----
 let art62=null;
@@ -79,7 +87,7 @@ class Dress62{
  constructor(G8,V){this.G=G8;this.V=V;this.zones=[];this.t=0;this.people=[];this.rm=room62(G8.net,V);V._li||=nk(V);const n=V.n,on=i=>V.loop||i>=0&&i<n,ty=V.type||(V.loop?"circuit":"sprint"),add=z=>{const m=this.at(z.i);z.x=V.X[m];z.z=V.Z[m];this.zones.push(z)};
   this.tex=atlas62(V.name||"RUN THE COUNTY");this.mat=dressMat62(this.tex);const t=(V.name||"").split(":")[0];this.pal=(PAL62[t]||[0xd42b2b,0xf4f4f4,0x14181e]).map(lin62);
   const S8=V.start||0;for(const s of[1,-1])add({kind:"start",i:S8+6,a:S8-14,b:S8+24,s,rows:2,grid:s>0});
-  if(!V.loop&&ty!=="p2p")for(const s of[1,-1])add({kind:"finish",i:n-6,a:n-26,b:n-2,s,rows:2});
+  if(!V.loop&&ty!=="p2p"){const F=V.fin62||n-6;for(const s of[1,-1])add({kind:"finish",i:F,a:F-20,b:Math.min(n-2,F+14),s,rows:2})}
   if(ty!=="p2p"&&ty!=="drag")for(const q of mOt(V))add({kind:"turn",i:q.i,a:q.i-8,b:q.i+9,s:q.dir>0?1:-1,rows:2,kerb:q});
   // a Grand Prix street circuit has walls all the way round
   if(/^gp-/.test(V.id))for(let a=0;a<n;a+=36)for(const s of[1,-1])add({kind:"wall",i:Math.min(n-1,a+18),a,b:Math.min(n,a+37),s,rows:0});

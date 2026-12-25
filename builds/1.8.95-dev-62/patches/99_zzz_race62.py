@@ -27,3 +27,9 @@ rep(A,'!b.player&&!b.persistent&&!b.owner&&!b.free&&b.kind!=="police"','!b.playe
 rep(A,'this.placeCar(i,y[0],y[1],y[2],h?t.Y[y[3]]:null)','this.placeCar(i,y[0],y[1],y[2],h||t.town?t.Y[y[3]]:null)')
 rep(A,'this.placeCar(v,y[0],y[1],y[2],h?t.Y[y[3]]:null)','this.placeCar(v,y[0],y[1],y[2],h||t.town?t.Y[y[3]]:null)')
 rep(A,'m.X[k]-m.X[T]),s.kart?m.Y[T]:null)','m.X[k]-m.X[T]),s.kart||m.town?m.Y[T]:null)')
+# room behind the finish; whoever is home does not stand in the way
+rep(A,'!h&&!l&&!d&&(this.dress.build(t),this.dr62?.clear()','!h&&!l&&!d&&(fin62(t),this.dress.build(t),this.dr62?.clear()')
+rep(A,':e.i>=t.n-2&&(e.done=i.t)',':e.i>=(t.fin62??t.n-2)&&(e.done=i.t)')
+rep(A,'lapCheck(t,e,s){let i=this.race;','lapCheck(t,e,s){let i=this.race;if(e.done!=null)return;')
+rep(A,'if(p.done!=null){e.carDyn.drive(A,t,{throttle:0,brake:.6,','if(p.done!=null&&(!i.loop||i.gp||i.mx||s.kart)){if(home62(this,p,m,t))continue;e.carDyn.drive(A,t,{throttle:0,brake:.6,')
+rep(A,'Fht(this.prog(y)-g):1))*w,','Fht(this.prog(y)-g):1))*w*(p.done!=null?.6:1),')
