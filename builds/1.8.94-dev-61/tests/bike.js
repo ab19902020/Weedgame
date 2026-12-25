@@ -1,0 +1,9 @@
+// CR.bike: a car meets a rider crossing (or going the same way)
+CR.bike=async o=>{const g=GC,C=CR,X=-10700,Z=-8371;C.clear();if(C.v)g.traffic.remove(C.v);const v=C.v=C.car(o.car||'saloon',X-(o.lead??16),Z,0);C.drive(v);const ph=g.carDyn.ph(v),t0=(o.lead??16)/o.speed;
+ const h=o.h??Math.PI/2,bs=o.bs??5,b=C.car(o.bike||'motorcycle',X+2.4-Math.cos(h)*bs*t0+(o.dx||0),Z-Math.sin(h)*bs*t0+(o.off||0),h,{parked:false,v:bs,kind:'traffic',paint:0x2255aa});b.occupied=true;b.free=false;C.b=b;C.step(1);v.heading=0;
+ const cam=o.cam||[0,1.7,7];let c0=[X+4,33.8,Z];C.cam(()=>[c0[0]+cam[0],33+cam[1],c0[2]+cam[2]],()=>[c0[0],33.7,c0[2]],46);C.draw();const T=o.at||[-2,2,6,10,16,24,36,54,80,120,200,320],W=window.SH=o.pics===false?null:C.sheet(4,Math.ceil(T.length/4));let n0=null,k=0,out=[],p=null;
+ for(let i=0;i<900&&k<T.length;i++){if(n0==null){ph.vx=o.speed;ph.vz=0;b.x+=Math.cos(h)*bs/60;b.z+=Math.sin(h)*bs/60;b.v=bs;b.heading=h}else if(o.brake&&i-n0>8)ph.vx=Math.max(0,ph.vx-o.brake/60);C.step(1);
+  if(n0==null&&b.fallenBike){n0=i;p=g.peds.list.at(-1);C.p=p;out.push('hit '+i+' rider rag '+!!p?.rag61+' bike rag '+!!b.fall61+' car '+ph.vx.toFixed(1))}
+  if(n0!=null){const q=o.watch==='bike'?b:p||b;c0=[(p.x+b.x)/2,33,(p.z+b.z)/2];if((i-n0)%(o.every||30)===0&&i-n0<400)out.push([i-n0,'car',(v.x-X).toFixed(1),ph.vx.toFixed(1),'rider',(p.x-X).toFixed(1),((p.rag61?.P[1]??33)-33).toFixed(2),(p.z-Z).toFixed(1),'bike',(b.x-X).toFixed(1),(b.y-33).toFixed(2),(b.z-Z).toFixed(1),'roll',(b.roll*57.3|0),'pitch',(b.pitch*57.3|0),b.fall61?.on].join(' '));while(k<T.length&&i-n0>=T[k]){W&&W.add('t='+(T[k]/60).toFixed(2)+' s car '+(Math.abs(ph.vx)*2.237|0)+' mph'+(p?.dead?' dead':''));k++}}
+  else if(T[k]<0&&v.x+v.def.L/2>X+T[k]*.4){c0=[X+2,33,Z];W&&W.add('before');k++}}
+ return out.concat(['errors '+C.err.slice(0,3).join(' || ')]).join('\n')};return 1
