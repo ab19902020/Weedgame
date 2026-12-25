@@ -6,18 +6,22 @@
    The rush of speed and the nitro glow are worked out in the picture itself instead of on layers of web page over it. */
 const GP62=[
  {id:"gp-london",name:"London: The Mall Circuit",loop:true,laps:2,prize:6000,wp:[[-4675,-9298],[-5679,-9247],[-5123,-8374]]},
- {id:"gp-manchester",name:"Manchester: Portland Street Circuit",loop:true,laps:2,prize:5500,wp:[[-2806,-15442],[-2072,-15330],[-1939,-16175],[-2746,-16056]]},
+ {id:"gp-manchester",name:"Manchester: Portland Street Circuit",loop:true,laps:2,prize:5500,wp:[[-2806,-15442],[-2746,-16056],[-1939,-16175],[-2072,-15330]]},
  {id:"gp-liverpool",name:"Liverpool: The Strand Circuit",loop:true,laps:2,prize:5500,wp:[[-11788,-10740],[-11295,-9806],[-10738,-10713]]},
- {id:"gp-bristol",name:"Bristol: Harbourside Circuit",loop:true,laps:2,prize:5500,wp:[[-12369,-4771],[-11607,-4322],[-11617,-5291]]},
+ {id:"gp-bristol",name:"Bristol: Harbourside Circuit",loop:true,laps:2,prize:5500,wp:[[-12369,-4771],[-11617,-5291],[-11607,-4322]]},
  {id:"sp-london-bridge",name:"London: Westminster to Tower Bridge",loop:false,prize:4500,wp:[[-4344,-8675],[-994,-9725]]},
  {id:"sp-london-cross",name:"London: Piccadilly to King's Cross",loop:false,prize:4200,wp:[[-5200,-9300],[-4344,-12000]]},
  {id:"sp-manchester",name:"Manchester: Piccadilly to Old Trafford",loop:false,prize:4500,wp:[[-1650,-15666],[-5000,-13700]]},
  {id:"sp-liverpool",name:"Liverpool: Pier Head to Anfield",loop:false,prize:4200,wp:[[-12000,-10600],[-9800,-13100]]},
  {id:"sp-bristol",name:"Bristol: Temple Meads to Clifton",loop:false,prize:4200,wp:[[-11400,-4730],[-14100,-5500]]}];
+// a city circuit starts where the road stays wide and open the longest, so the field has spread out before the first tight bend
+function start62(v){const c=v.line,n=c.length,at=i=>c[((i%n)+n)%n],turn=(i,d)=>{const a=at(i-d),b=at(i),e=at(i+d);let q=Math.atan2(e[2]-b[2],e[0]-b[0])-Math.atan2(b[2]-a[2],b[0]-a[0]);return Math.abs(Math.atan2(Math.sin(q),Math.cos(q)))},bad=[];
+ for(let i=0;i<n;i++)bad.push(at(i)[3]<2.9||turn(i,2)>.3);let best=0,k=0;for(let i=0;i<n;i++){let ok=true;for(let j=-15;j<=8&&ok;j++)ok=!bad[((i+j)%n+n)%n]&&turn(i+j,2)<.09;if(!ok)continue;let m=0;while(m<150&&!bad[(i+m)%n])m++;if(m>best){best=m;k=i}}
+ v.open62=best;if(!k)return;v.line=c.slice(k).concat(c.slice(0,k));v.checkpoints=pqt(v.line,true,0);v.grid=mqt(v.line,true,0)}
 // one new race a frame, once the older ones are laid out (their order, and so the saved best times, stay as they were)
 function cityRaces62(R){const i=R.city62=(R.city62??-1)+1,e=GP62[i];if(!e){R.city62=99;return}
  const r=Uu(R.G.net,e.wp,{loop:e.loop,laps:e.laps||1,name:e.name,id:e.id});
- if(r.venue&&r.venue.length>1200&&!!r.venue.loop===e.loop){Object.assign(r.venue,{prize:e.prize,type:e.loop?"circuit":"sprint",custom:false,town:e.name.split(":")[0]});R.events.push(el(r.venue));R.lightsDirty=true}}
+ if(r.venue&&r.venue.length>1200&&!!r.venue.loop===e.loop){if(e.loop)start62(r.venue);Object.assign(r.venue,{prize:e.prize,type:e.loop?"circuit":"sprint",custom:false,town:e.name.split(":")[0]});R.events.push(el(r.venue));R.lightsDirty=true}}
 const PAL62={London:[0xc8102e,0xf5f5f0,0x1d3f94],Manchester:[0xf4b81c,0x16181c,0xf4f2ea],Liverpool:[0x00a398,0xf5f3ea,0xc8102e],Bristol:[0xff6b2c,0x1c9bd6,0xfdf6dc]};
 // ---- the artwork: sixteen hoardings, the race's own name, and flat swatches ----
 let art62=null;
@@ -86,17 +90,19 @@ class Dress62{
  edge(i,s,d){const V=this.V,m=this.at(i),a=this.at(i-1),b=this.at(i+1);let dx=V.X[b]-V.X[a],dz=V.Z[b]-V.Z[a];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const r=(s>0?this.rm[0]:this.rm[1])[m]+d;return[V.X[m]+dz*s*r,V.Z[m]-dx*s*r,-dz*s,dx*s,V.Y[m]]}
  ground(x,z,y){const T8=this.G.tiles,g=T8.ground(x,z,y+1.2);return g!=null&&Math.abs(g-y)<2.5?g:y}
  free(x,z,i,pad){ // not inside a building, not on another stretch of the course
-  let ok=true;this.G.tiles.buildingsNear(x,z,.6,(P8,s,n)=>{if(n>2&&Un(P8,s,n,x,z)){ok=false;return false}});if(!ok)return false;
-  const V=this.V,L=V._li,cx=Math.floor(x/L.cell),cz=Math.floor(z/L.cell);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=L.m.get(cx+a+","+(cz+b));if(c)for(const j of c){const X=x-V.X[j],Z8=z-V.Z[j];if(X*X+Z8*Z8>196)continue;const p=this.at(j-1),q=this.at(j+1);let dx=V.X[q]-V.X[p],dz=V.Z[q]-V.Z[p];const l=Math.hypot(dx,dz)||1,al=(X*dx+Z8*dz)/l;if(Math.abs(al)>2.6)continue;const off=(X*dz-Z8*dx)/l;if(off>0?off<this.rm[0][j]+pad:-off<this.rm[1][j]+pad)return false}}
+  let ok=true;this.G.tiles.buildingsNear(x,z,.6,(P8,s,n)=>{if(n>2&&Un(P8,s,n,x,z)){ok=false;return false}});return ok&&this.apart(x,z,pad)}
+ apart(x,z,pad){const V=this.V,L=V._li,cx=Math.floor(x/L.cell),cz=Math.floor(z/L.cell);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=L.m.get(cx+a+","+(cz+b));if(c)for(const j of c){const X=x-V.X[j],Z8=z-V.Z[j];if(X*X+Z8*Z8>196)continue;const p=this.at(j-1),q=this.at(j+1);let dx=V.X[q]-V.X[p],dz=V.Z[q]-V.Z[p];const l=Math.hypot(dx,dz)||1,al=(X*dx+Z8*dz)/l;if(Math.abs(al)>2.6)continue;const off=(X*dz-Z8*dx)/l;if(off>0?off<this.rm[0][j]+pad:-off<this.rm[1][j]+pad)return false}}
   return true}
  build(z){const V=this.V,g=this.G,q8=this.quality=g.quality==="low"?0:g.quality==="medium"||g.quality==="balanced"?1:2,m=this.at(z.i);z.done=true;z.seg=[];z.cr=[];const y0=V.Y[m],P8=new Pen62(z.x,y0,z.z),rnd=(()=>{let s=(m*2654435761^(z.s>0?77:991))>>>0;return()=>(s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9>>>0)/4294967296})(),W8=WHITE62,wall=[.62,.63,.62],dark=[.05,.055,.065];
   const line=d=>{let L=[];for(let i=z.a;i<=z.b;i++){if(!V.loop&&(i<0||i>=V.n))continue;const e=this.edge(i,z.s,d);e.i=i;L.push(e)}
-    for(let r=0;r<2;r++)L=L.map((e,k)=>{if(!k||k===L.length-1)return e;const o=[(L[k-1][0]+2*e[0]+L[k+1][0])/4,(L[k-1][1]+2*e[1]+L[k+1][1])/4,e[2],e[3],e[4]];o.i=e.i;return o});return L};
+    for(let r=0;r<2;r++)L=L.map((e,k)=>{if(!k||k===L.length-1)return e;const o=[(L[k-1][0]+2*e[0]+L[k+1][0])/4,(L[k-1][1]+2*e[1]+L[k+1][1])/4,e[2],e[3],e[4]];o.i=e.i;
+     // on the outside of a sharp bend a smoothed line would cut across the road: it keeps its corner there
+     return this.apart(o[0],o[1],.2)||!this.apart(e[0],e[1],.2)?o:e});return L};
   const walk=(L,step,f)=>{let rest=0;for(let k=1;k<L.length;k++){const a=L[k-1],b=L[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.05)continue;let t=rest;for(;t+step<=l+.001;t+=step)f(a,b,t/l,Math.min(1,(t+step)/l),l,a.i);rest=t>=l?t-l:0}};
   // the walls: two and a half metres each, a painted cap, a hoarding on the road side, a strip of light along the top at night
   const base=line(.45),SEG=2.5;let run=rnd()*16|0,cnt=0;const pts=[];{let acc=0,last=null;for(const e of base){if(!last){last=[e[0],e[1]];pts.push([e[0],e[1],e[2],e[3],e[4],e.i]);continue}for(;;){const l=Math.hypot(e[0]-last[0],e[1]-last[1]);if(l<SEG)break;last=[last[0]+(e[0]-last[0])*SEG/l,last[1]+(e[1]-last[1])*SEG/l];pts.push([last[0],last[1],e[2],e[3],e[4],e.i])}}}
   const race62=z.kind==="start"||z.kind==="finish";
-  for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;if(!z.own.has(this.at(a[5])*2+(z.s>0?1:0))){continue}if(!this.free(mx,mz,a[5],-.3)||!this.free(a[0],a[1],a[5],-.3)||!this.free(b[0],b[1],b[5],-.3))continue;
+  for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;if(!z.own.has(this.at(a[5])*2+(z.s>0?1:0))){continue}if(!this.free(mx,mz,a[5],-.65)||!this.free(a[0],a[1],a[5],-.4)||!this.free(b[0],b[1],b[5],-.4))continue;
    let nx=-(b[1]-a[1]),nz=b[0]-a[0];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;if(nx*a[2]+nz*a[3]<0){nx=-nx;nz=-nz} // towards the road
    const ya=this.ground(a[0],a[1],a[4])-.05,yb=this.ground(b[0],b[1],b[4])-.05,T8=.2,H1=.98,al=[a[0],a[1]],bl=[b[0],b[1]],A8=(p,y,h,t)=>[p[0]-nx*t,y+h,p[1]-nz*t];
    z.seg.push({k:"wall",P:new Float32Array([a[0]-nx*.1,a[1]-nz*.1,b[0]-nx*.1,b[1]-nz*.1]),s:0,T:.2,x:mx,z:mz,y:(ya+yb)/2,nx,nz});
