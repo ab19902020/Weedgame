@@ -1,0 +1,4 @@
+const G=GC,b=G.brothers.me,C=G.combat,O=G.outbreak,T=G.tiles,a=FMa,W=window.PW||'machete';if(!O.active){O.act('open')}C.select(W);b.x=FMp[0];b.z=FMp[1];b.heading=a;G.brothers.cam.yaw=a+Math.PI;await Q.frames(8,20000);
+const p=O.spawn(b,false);p.kind59='lad';p.x=b.x+Math.cos(a)*1.4;p.z=b.z+Math.sin(a)*1.4;p.y=T.ground(p.x,p.z,b.y)??b.y;p.heading=a+Math.PI;p.hp=60;await Q.frames(2,20000);C.slash(0);const out=[];let pt=G.time;
+for(let i=0;i<34;i++){await Q.frames(1,20000);const z=p.z58,R=z?.rag;const P=R?.P;out.push([(G.time-pt).toFixed(3),p.dead?'D':'-',Math.hypot(p.x-b.x,p.z-b.z).toFixed(2),z?[z.x,z.z].map((v,i)=>(v-(i?b.z:b.x)).toFixed(2)).join('/'):'noz',R?Object.keys(R).join(','):'',P?[0,3,6].map(k=>P[k].toFixed(2)+'/'+P[k+1].toFixed(2)+'/'+P[k+2].toFixed(2)).join(' '):''].join(' '))}
+return out.join('\n')

@@ -15,7 +15,7 @@ function slash59(C,t){const g=C.G,B=g.brothers,b=B.b[t],s=C.s[t],w=C.weapon(t),a
 // in first person his eyes stay on the one he is hitting: firmly until the blow lands, loosely after it
 function aim59(B,b,q,dt,f,h){if(!q||q.gone||q.dead&&f===1||!B.firstPerson||(q.x-b.x)**2+(q.z-b.z)**2>20)return;const Y=Math.atan2(b.z-q.z,b.x-q.x),k=Math.min(1,dt*15*f);B.cam.yaw+=w59(Y-B.cam.yaw)*k;const d=Math.max(.7,Math.hypot(q.x-b.x,q.z-b.z)),P0=Math.atan2(b.y+1.6-((q.y||0)+h),d);B.cam.pitch+=(P0-B.cam.pitch)*k*.6;B.cam.lastUser=B.G?.time??B.cam.lastUser}
 // the blade: a step in, then what it does when it gets there
-function blade59(C,t,dt){const g=C.G,b=g.brothers.b[t],s=C.s[t],k=s.slash;if(!k)return;const w=C.weapon(t)||fc.knife,q=k.target,R=w.reach||1.7;aim59(g.brothers,b,q,dt,k.landed?.3:1,q?.crawling||q?.fall>.5?.3:1.3);
+function blade59(C,t,dt){const g=C.G,b=g.brothers.b[t],s=C.s[t],k=s.slash;if(!k)return;const w=C.weapon(t)||fc.knife,q=k.target,R=w.reach||1.7;if(q&&!q.gone&&C.fpArms&&g.camera)C.fpArms.near59=Math.hypot(q.x-g.camera.position.x,q.z-g.camera.position.z)-(q.infected?.26:.2);aim59(g.brothers,b,q,dt,k.landed?.3:1,q?.crawling||q?.fall>.5?.3:1.3);
  if(q&&!k.landed&&!q.dead&&!q.gone){const dx=q.x-b.x,dz=q.z-b.z,d=Math.hypot(dx,dz)||1,go=d-Math.max(.82,R*.58);if(go>.02){const st=Math.min(go/Math.max(dt,k.at-k.t),5.6)*dt,x=b.x+dx/d*st,z=b.z+dz/d*st;if(!g.tiles.insideBuilding(x,z)){b.x=x;b.z=z}}}
  if(k.next&&k.t>k.dur*.72){s.slash=null;slash59(C,t);return}
  if(k.landed||k.t<k.at)return;k.landed=true;const c=Math.cos(b.heading),h=Math.sin(b.heading),ok=u=>u&&!u.dead&&!u.gone&&Math.abs((u.y||0)-b.y)<1.3,far=u=>Math.hypot(u.x-b.x,u.z-b.z);
@@ -45,9 +45,11 @@ function knife59(C,t,s,i,n){const{shR:a,r,f:l}=n,w=C.weapon(t)||fc.knife,k=s.sla
 // ---- first person
 var E59=new Is,Q59=new Vt;
 // what the head does with a blow, and when he is hit himself
-function lean59(A,h,c,dt){const o=A.ln59||=[0,0,0,0],f=A.hit59;let y=c?.[0]||0,p=c?.[1]||0,r=c?.[2]||0,z8=c?.[3]||0;if(f){f.t+=dt;const x=Math.exp(-f.t*7)*Math.min(1,f.t*30);if(f.t>.8)A.hit59=null;y+=f.y*x;p+=f.p*x;r+=f.r*x}
- const k=1-Math.exp(-dt*34);[y,p,r,z8].forEach((v,i)=>o[i]+=(v-o[i])*k);if(Math.abs(o[0])+Math.abs(o[1])+Math.abs(o[2])+Math.abs(o[3])<.004)return;
- h.position.add(new G(0,0,-o[3]).applyQuaternion(h.quaternion));h.quaternion.multiply(Q59.setFromEuler(E59.set(o[1]*Math.PI/180,o[0]*Math.PI/180,o[2]*Math.PI/180,"YXZ")));h.updateMatrixWorld(true)}
+function lean59(A,h,c,dt){const o=A.ln59||=[0,0,0,0,0,0],f=A.hit59;let y=c?.[0]||0,p=c?.[1]||0,r=c?.[2]||0,z8=c?.[3]||0,sx=c?.[4]||0,sy=c?.[5]||0;if(f){f.t+=dt;const x=Math.exp(-f.t*7)*Math.min(1,f.t*30);if(f.t>.8)A.hit59=null;y+=f.y*x;p+=f.p*x;r+=f.r*x;z8-=.05*x;sx+=f.y*.006*x}
+ const k=1-Math.exp(-dt*34);[y,p,r,z8,sx,sy].forEach((v,i)=>o[i]+=(v-o[i])*k);if(o.reduce((v,q)=>v+Math.abs(q),0)<.004)return;
+ h.position.add(new G(o[4],o[5],-o[3]).applyQuaternion(h.quaternion));h.quaternion.multiply(Q59.setFromEuler(E59.set(o[1]*Math.PI/180,o[0]*Math.PI/180,o[2]*Math.PI/180,"YXZ")));h.updateMatrixWorld(true)}
+// the fist stops at the skin: a blow at someone close is a short one, at someone further off a long one, and only the blade goes in
+function reach59(A,g,s,dt){const o=A.rq59||=[0,0],q=A.near59;A.near59=null;if(q!=null)o[1]=q;const F=.36-g[2],e=q!=null?e59((F-.38)/.1):0,v=e>0&&o[1]?Math.max(.27-F,Math.min(.17,o[1]-.07-F))*e:0;o[0]+=(v-o[0])*(1-Math.exp(-dt*45));if(Math.abs(o[0])<.002&&q==null){o[0]=0;return}g[2]-=o[0]}
 Object.assign(Fp58.prototype,{
  slash(t,n,d){if(!this.live(t)||this.rig.D.kind!=="knife")return;this.rig.play(n&&lib58().ACT.knife[n]?n:"stab",d||.46)},
  // the blade bites: a short stop, and it comes out red
@@ -64,7 +66,10 @@ Object.assign(Fp58.prototype,{
   if(m&&!m.dodge)aim59(B,b,m.target,dt,m.landed?.3:1,m.stamp?.25:1.38);
   if(m){let n,u;if(m.dodge||m.name==="feint"){n="dodge";u=m.t/m.dur}else{const H=m.hits||[m.at];let k=0;while(k<H.length-1&&m.t>(H[k]+H[k+1])/2)k++;const t0=k?(H[k-1]+H[k])/2:0,t1=k<H.length-1?(H[k]+H[k+1])/2:m.dur;n=m.kick?"kick":FM59[m.name]||"crossR";if(Array.isArray(n))n=n[k%n.length];u=m.t<H[k]?.36*(m.t-t0)/Math.max(.01,H[k]-t0):.36+.64*(m.t-H[k])/Math.max(.01,t1-H[k]);if(this.mv59!==m||this.mk59!==k){this.mk59=k;R.act=null}}
    if(this.mv59!==m||!R.act){this.mv59=m;if(R.play(n,1.0001))R.act.at=1}if(R.act)R.act.t=Math.max(0,Math.min(.9999,u))}else if(R.act?.at){R.stop(.14);this.mv59=null}
-  R.rn={w:this.rw*(m?0:1),ph:a?.phase||0};const o=R.step(dt,null);lean59(this,h,R.f?.c,dt);
+  R.rn={w:this.rw*(m?0:1),ph:a?.phase||0};const o=R.step(dt,null);let c9=R.f?.c;
+  // out of the way: the head goes down and to the side, or straight back
+  if(m?.dodge){m.sd59||=(this.sd59=-(this.sd59||1));const x=Math.sin(Math.PI*Math.min(1,m.t/(m.dur*.8)))**.8,D9=m.clip;c9=D9==="dodge_a"?[0,4*x,2*m.sd59*x,-.20*x,0,-.03*x]:D9==="dodge_b"||D9==="dodge_c"?[-1.5*m.sd59*x,3*x,-4*m.sd59*x,0,.09*m.sd59*x,-.30*x]:[-3*m.sd59*x,-2.5*x,-8*m.sd59*x,-.03*x,.21*m.sd59*x,-.13*x]}
+  lean59(this,h,c9,dt);
   // sway behind the view, the walk, the boxer's bounce
   const v=this.sw59||={x:0,y:0},cm=B.cam,Y=this.yw59??cm.yaw,X=this.pt59??cm.pitch;v.x+=(Math.max(-.05,Math.min(.05,w59(cm.yaw-Y)*.55))-v.x)*Math.min(1,dt*9);v.y+=(Math.max(-.04,Math.min(.04,(cm.pitch-X)*.5))-v.y)*Math.min(1,dt*9);this.yw59=cm.yaw;this.pt59=cm.pitch;
   const T8=G0.time,w8=(B.speedNow||0)>.25?1-this.rw:0,ph=a?.phase||0,gb=R.gd*(m?.3:1);

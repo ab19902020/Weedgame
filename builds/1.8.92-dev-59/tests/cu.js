@@ -1,0 +1,4 @@
+const G=GC,B=G.brothers,b=B.me,T=G.tiles;const c=G.people.c58;const nm=window.CU||'builder';let p=G.peds.list.filter(q=>!q.dead&&!q.gone&&q.mode==='walk'&&q.id!=='p45'&&!q.officer)[window.CU||0];p.hp=100;p.whip=null;
+const a=FMa;b.x=FMp[0];b.z=FMp[1];B.cam.foot=1;B.cam.yaw=a+Math.PI;B.cam.pitch=.1;b.heading=a;G.combat.select(null);p.path=null;p.fight=null;
+const put=()=>{p.x=b.x+Math.cos(a)*1.35;p.z=b.z+Math.sin(a)*1.35;p.y=T.ground(p.x,p.z,b.y)??b.y;p.heading=a+Math.PI;p.speed=0;p.alpha=1;p.fall=0;p.react=null;p.mode='idle'};const h=setInterval(put,20);put();
+const S=Q.sheet(1,1600,900);const sc=setInterval(()=>G.post.setScale(1),5);await Q.frames(8,60000);G.post.setScale(1);await S.add(p.id+' '+(c.st.get(p)?.p?.n)+' scale '+(G.post.scale??''));clearInterval(h);clearInterval(sc);return S.url()

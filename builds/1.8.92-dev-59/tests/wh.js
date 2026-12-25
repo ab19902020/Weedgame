@@ -1,0 +1,1 @@
+const G=GC;Q.hud(true);G.brothers.cam.foot=1;G.combat.select(window.WK||'rambo');G.combat.s[0].guard=5;Q.off?.(false);const iv=setInterval(()=>{G.combat.s[0].guard=5},50);await Q.frames(12,40000);G.hud.toggleWheel(true);await Q.frames(4);clearInterval(iv);return [...document.querySelectorAll('#wpnWheel .ring button')].map(b=>b.dataset.name).join()
