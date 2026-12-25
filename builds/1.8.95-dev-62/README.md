@@ -24,6 +24,9 @@ Installer: package `uk.greencounty.county1812`, version code 10902. @FILES@
 
 - **Day** (`patches/99_zzz_light62.py`): lower exposure and a stronger sun. The sky is blue and stone, brick and grass keep their colour instead of washing out.
 - **Night**: cool moonlight and a glow of the town under cloud. Streets outside the lamps were nearly black before.
+- When the clock jumps (sleeping, a race at another hour) the sky and its light on the buildings follow at once
+  (`patches/99_zzz_sky62.py`). Before, daylight could stay on a night street for 8 seconds, or for a whole race.
+- Headlights of several cars on the same piece of road no longer add up to white. Finer cracks in the tarmac.
 - Puddles and wet walls in the rain.
 
 **Racing** (`src/race62.js`)
