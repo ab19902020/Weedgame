@@ -65,7 +65,12 @@ function figure62(P8,x,y,z,h,rnd){const s=.92+rnd()*.16,ph=rnd()*6.28,w=rnd()<.6
 function room62(net,V){if(V.rm62)return V.rm62;const n=V.n,at8=i=>V.loop?((i%n)+n)%n:Math.max(0,Math.min(n-1,i)),A8=new Float32Array(n).fill(NaN),B8=new Float32Array(n).fill(NaN),ok=e=>net.flags[e]&16&&!net.dead?.[e];
  for(let i=0;i<n;i++){const a=at8(i-1),b=at8(i+1);let dx=V.X[b]-V.X[a],dz=V.Z[b]-V.Z[a];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;const q=net.nearest(V.X[i],V.Z[i],12,ok);if(!q||Math.abs(q.dx*dx+q.dz*dz)<.86)continue;const c=(V.X[i]-q.x)*dz-(V.Z[i]-q.z)*dx,w=net.width[q.e]/2;A8[i]=Math.max(1.4,w-c);B8[i]=Math.max(1.4,w+c)}
  const fill=T8=>{let last=NaN;for(let r=0;r<2;r++)for(let i=0;i<n;i++)isNaN(T8[i])?T8[i]=last:last=T8[i];for(let i=0;i<n;i++)if(isNaN(T8[i]))T8[i]=V.HW[i]+1;const M8=T8.slice(),O8=T8.slice();for(let i=0;i<n;i++){let m=0;for(let k=-3;k<=3;k++)m=Math.max(m,T8[at8(i+k)]);M8[i]=m}for(let i=0;i<n;i++){let s=0;for(let k=-3;k<=3;k++)s+=M8[at8(i+k)];O8[i]=s/7}return O8};
- return V.rm62=[fill(A8),fill(B8)]}
+ const a8=fill(A8),b8=fill(B8);
+ // a lane too narrow for two racing cars side by side: the barriers go back onto the pavement
+ for(let i=0;i<n;i++){const w=7.6-a8[i]-b8[i];if(w>0){a8[i]+=w/2;b8[i]+=w/2}}
+ // the tightest bends of a walled circuit are taken a little slower: there is no run-off
+ if(/^gp-/.test(V.id)&&V.VMAX&&!V.v62){V.v62=1;for(let i=0;i<n;i++){const v=V.VMAX[i];if(v<24)V.VMAX[i]=v*(.86+.14*Math.max(0,Math.min(1,(v-13)/11)))}}
+ return V.rm62=[a8,b8]}
 class Dress62{
  constructor(G8,V){this.G=G8;this.V=V;this.zones=[];this.t=0;this.people=[];this.rm=room62(G8.net,V);V._li||=nk(V);const n=V.n,on=i=>V.loop||i>=0&&i<n,ty=V.type||(V.loop?"circuit":"sprint"),add=z=>{const m=this.at(z.i);z.x=V.X[m];z.z=V.Z[m];this.zones.push(z)};
   this.tex=atlas62(V.name||"RUN THE COUNTY");this.mat=dressMat62(this.tex);const t=(V.name||"").split(":")[0];this.pal=(PAL62[t]||[0xd42b2b,0xf4f4f4,0x14181e]).map(lin62);
@@ -94,7 +99,7 @@ class Dress62{
   for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;if(!z.own.has(this.at(a[5])*2+(z.s>0?1:0))){continue}if(!this.free(mx,mz,a[5],-.3)||!this.free(a[0],a[1],a[5],-.3)||!this.free(b[0],b[1],b[5],-.3))continue;
    let nx=-(b[1]-a[1]),nz=b[0]-a[0];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;if(nx*a[2]+nz*a[3]<0){nx=-nx;nz=-nz} // towards the road
    const ya=this.ground(a[0],a[1],a[4])-.05,yb=this.ground(b[0],b[1],b[4])-.05,T8=.2,H1=.98,al=[a[0],a[1]],bl=[b[0],b[1]],A8=(p,y,h,t)=>[p[0]-nx*t,y+h,p[1]-nz*t];
-   z.seg.push({k:"wall",P:new Float32Array([a[0]-nx*.1,a[1]-nz*.1,b[0]-nx*.1,b[1]-nz*.1]),s:0,T:.2,x:mx,z:mz,y:(ya+yb)/2});
+   z.seg.push({k:"wall",P:new Float32Array([a[0]-nx*.1,a[1]-nz*.1,b[0]-nx*.1,b[1]-nz*.1]),s:0,T:.2,x:mx,z:mz,y:(ya+yb)/2,nx,nz});
    P8.quad(A8(al,ya,0,0),A8(bl,yb,0,0),A8(bl,yb,H1,0),A8(al,ya,H1,0),[nx,.1,nz],W8,wall);
    P8.quad(A8(al,ya,0,T8),A8(bl,yb,0,T8),A8(bl,yb,H1,T8),A8(al,ya,H1,T8),[-nx,.1,-nz],W8,wall);
    const cap=cnt%2?this.pal[0]:this.pal[1];P8.quad(A8(al,ya,H1,-.015),A8(bl,yb,H1,-.015),A8(bl,yb,H1+.02,T8+.01),A8(al,ya,H1+.02,T8+.01),[0,1,0],W8,cap,.25);
@@ -126,7 +131,7 @@ class Dress62{
    let close=1e9;for(const p of this.people){let q=1e9;for(const r of race.racers){const w=r.v;if(Math.abs(w.sp||0)>5)q=Math.min(q,(w.x-p.x)**2+(w.z-p.z)**2)}close=Math.min(close,q);const k=p.c62.r;if(q<1600)p.ex62=1.6+k*2;p.idle58=p.ex62>0?["wave2","jacks","wave","dance","jacks"][k*5|0]:k<.3?"idle_look":k<.5?"idle_phone":k<.72?"talk_a":"idle_fold"}
    if(close<900&&(this.hz62||0)<=0){this.hz62=7;const p=this.people[0];p&&g.audio?.packShot?.("crowd",p.x,p.y+1,p.z,.75,.96+Math.random()*.1)}}
   this.hz62=(this.hz62||0)-dt;for(const p of this.people){p.t+=dt;p.ex62=(p.ex62||0)-dt}}
- gather(t,n,out){for(const z of this.zones){if(!z.seg?.length||(t.x-z.x)**2+(t.z-z.z)**2>12100)continue;for(const s of z.seg)if(Math.abs(s.x-t.x)<n+1.3&&Math.abs(s.z-t.z)<n+1.3&&Math.abs((t.y||0)-s.y)<2)out.push(s)}}
+ gather(t,n,out){for(const z of this.zones){if(!z.seg?.length||(t.x-z.x)**2+(t.z-z.z)**2>12100)continue;for(const s of z.seg)if(Math.abs(s.x-t.x)<n+1.3&&Math.abs(s.z-t.z)<n+1.3&&Math.abs((t.y||0)-s.y)<2&&(t.x-s.x)*s.nx+(t.z-s.z)*s.nz>-.25)out.push(s)}} // solid from the road; from behind the way back is open
  clear(){for(const z of this.zones)if(z.mesh){this.G.scene.remove(z.mesh);z.mesh.geometry.dispose()}this.zones=[];this.people=[]}
 }
 // ---- the last look at the grid: the camera comes round from the front of your car and settles behind it ----
@@ -136,3 +141,15 @@ function grid62(B,car){const G8=B.G,race=G8.racing?.race;if(!race||race.state!==
 function rush62(f,air,nit,kick,dt){const G8=f.G;if(!G8.post){return false}const k=1-Math.exp(-dt*7),want=Math.min(1,air*2.4+nit*.75+kick*.35),R=Z.rush62;R.value+=(want-R.value)*k;if(R.value<.004)R.value=0;Z.nit62.value+=(nit-Z.nit62.value)*(1-Math.exp(-dt*10));if(Z.nit62.value<.004)Z.nit62.value=0;
  const cp=(f._flashT||0)/.45,tw=f.tw62||0,c=Z.edge62.value;c.x=nit*.01+kick*.04+cp*cp*.05;c.y=nit*.05+kick*.09+cp*cp*.24+tw*.5;c.z=nit*.17+kick*.2+cp*cp*.28+tw*.62;return true}
 function rushOff62(){if(Z.rush62.value||Z.nit62.value){Z.rush62.value=0;Z.nit62.value=0}const c=Z.edge62.value;c.x=c.y=c.z=0}
+// ---- a racing car that touches a wall is turned along it, in the direction of the race, instead of standing with its nose in it ----
+function wall62(dyn,v,e,b,dt){const race=dyn.G.racing?.race;if(!race||race.kart||race.V.mx||!(v.racer||v.player))return;const r=race.racers.find(q=>q.v===v),V=race.V;if(!r||!V?.X||race.state!=="racing")return;
+ let k=0,nx=0,nz=0;for(const q of b)if(q[4]>k){k=q[4];nx=q[2];nz=q[3]}if(!k)return;
+ const i=r.i||0,j=V.loop?(i+3)%V.n:Math.min(V.n-1,i+3),h=V.loop?(i-1+V.n)%V.n:Math.max(0,i-1),dx=V.X[j]-V.X[h],dz=V.Z[j]-V.Z[h];let tx=-nz,tz=nx;if(tx*dx+tz*dz<0){tx=-tx;tz=-tz}
+ const l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l,sp=Math.hypot(e.vx,e.vz),end=Math.abs(nx*ux+nz*uz)>.8;
+ // against the end of a barrier or nearly standing: turn into the race again and come away towards the line; else along the wall
+ if(end||sp<3.5){tx=ux;tz=uz;const ox=V.X[i]-v.x,oz=V.Z[i]-v.z,o=Math.hypot(ox,oz);if(o>.8){const g=Math.min(.5,o*.12);tx+=ox/o*g;tz+=oz/o*g;if(!v.player){const q=Math.min(o,1.7*dt)/o;v.x+=ox*q;v.z+=oz*q}}}else{tx+=nx*.12;tz+=nz*.12}
+ let d=Math.atan2(tz,tx)-v.heading;d-=Math.PI*2*Math.round(d/(Math.PI*2));const a=Math.abs(d);if(a>2.1||a<.02)return;
+ const rate=sp<3.5?1.9:v.player?.9:1.5,step=Math.min(a,rate*dt)*Math.sign(d);v.heading+=step;e.w*=Math.exp(-dt*4);if(e.w*d<0)e.w*=.6;
+ // the tail swings out, the car does not turn into the wall
+ v.x+=nx*Math.abs(step)*.65;v.z+=nz*Math.abs(step)*.65;
+ const m=e.vx*tx+e.vz*tz;if(m>1){const f=Math.min(1,dt*3);e.vx+=(tx*m-e.vx)*f;e.vz+=(tz*m-e.vz)*f}}

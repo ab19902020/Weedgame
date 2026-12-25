@@ -81,3 +81,7 @@ rep(A,'let s=t;for(let i of KOt)','let s=t;if(any62().test(t))for(let i of KOt)'
 before(A,'function iM(o14){','let ANY62=null;const any62=()=>ANY62||(ANY62=(()=>{try{return new RegExp(KOt.map(k=>"(?:"+k.re.source+")").join("|"),"iu")}catch{return/^/}})());')
 # 13. bus stop poles: the ground is asked once per stop, not two hundred times whenever a tile arrives
 rep(A,'let r=t.tiles.ground(n,a);r!=null&&(e.makeRotationY(-this.stopHeadings[i]),','let y62=this.y62||(this.y62=[]),r=y62[i]??(t.tiles.tileAt(n,a)?y62[i]=t.tiles.ground(n,a)??void 0:null);r!=null&&(e.makeRotationY(-this.stopHeadings[i]),')
+
+# the map of roofs that keep the rain off: its list and its last step each take a frame of their own
+rep(A,'||this._coverDirty&&!this._cov){this._coverDirty=false;let g=[];','||this._coverDirty&&!this._cov)if(turn62("cover")){this._coverDirty=false;let g=[];')
+rep(A,'if(d.i<d.list.length)return;let{ox:m,oz:A}=d;','if(d.i<d.list.length||!d.urgent&&!turn62("cover2"))return;let{ox:m,oz:A}=d;')

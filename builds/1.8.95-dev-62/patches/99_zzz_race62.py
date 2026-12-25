@@ -19,3 +19,5 @@ rep(A,'lines(t,e,s){let i=this.speed;if(!i)return;','lines(t,e,s){let i=this.spe
 rep(A,'XA(this.cpFlash,y*y*.9)','this.G.post||XA(this.cpFlash,y*y*.9)')
 rep(A,'this.lines(0,0,0,0,null),this.tow&&XA(this.tow,0)','this.lines(0,0,0,0,null),rushOff62(),this.tow&&XA(this.tow,0)')
 rep(A,'this.tow&&XA(this.tow,gm((b-.4)*.15,0,.06))','this.tw62=gm((b-.4)*.15,0,.06),this.G.post||this.tow&&XA(this.tow,this.tw62)')
+rep(A,'b.length&&(e.scrape=Math.max(e.scrape,Math.min(1,Math.hypot(e.vx,e.vz)/8)));','b.length&&(e.scrape=Math.max(e.scrape,Math.min(1,Math.hypot(e.vx,e.vz)/8)),wall62(this,t,e,b,i));')
+rep(A,'t.stuckT>1.4&&(t.stuckT=0,t.revT=1.1,','t.stuckT>1.1&&(t.stuckT=0,t.revT=1.1+.45*Math.min(3,t.unstuck||0),')

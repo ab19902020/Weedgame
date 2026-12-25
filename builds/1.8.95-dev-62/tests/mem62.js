@@ -1,0 +1,1 @@
+window.MEM=()=>{const m=performance.memory,i=GC.renderer.info.memory;return 'heap '+(m.usedJSHeapSize/1048576|0)+' MB, geometries '+i.geometries+' textures '+i.textures+(i.total?' gpu '+(i.total/1048576|0)+' MB':'')+' tiles '+GC.tiles.tiles?.size};return MEM()
