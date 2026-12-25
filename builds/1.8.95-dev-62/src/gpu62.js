@@ -942,10 +942,10 @@ function Vdt() {
       S = ka(k).max(1e-4);
     return s
       .mul(z(1).sub(K(S.mul(0.6), S.mul(1.6).add(0.004), Rt(k.sub(0.5)))))
-      .mul(K(0.62, 0.76, Js(e.xz, 1 / 41).b))
+      .mul(K(0.7, 0.86, Js(e.xz, 1 / 41).b))
       .mul(z(1).sub(K(0.01, 0.03, S)));
   });
-  g = Q(g, H(0.04, 0.04, 0.045), _.mul(0.52));
+  g = Q(g, H(0.04, 0.04, 0.045), _.mul(0.34));
   let C = K(0.012, 0.04, Dt(e.x.div(0.6))).mul(K(0.012, 0.04, Dt(e.z.div(0.9)))),
     R = i.mul(z(1).sub(V(0.5, d)));
   g = Q(g.mul(0.73), g, Q(z(1), C, R));

@@ -6,3 +6,5 @@ function light62(et,N,F,C,T,daylight,hall,dive){const cv=Z.cover.value,a=(1-dive
  T.toneMappingExposure*=1-d*(L.day-.16*cv);N.intensity*=1+L.sun*d;F.intensity*=(1-L.sky*open)*(1+n*(L.hemi+L.cloud*cv));if(et.ibl)C.environmentIntensity*=1-L.env*open;
  if(n>0){moon62||=[new Lt(.27,.43,.82),new Lt(.5,.66,1)];F.color.lerp(moon62[0],n*L.night);F.groundColor.lerp(moon62[0],n*L.night*.5);N.color.lerp(moon62[1],n*.6);N.intensity*=1+n*L.moon*(1-.7*cv)}}
 ''')
+# several cars' headlights on the same piece of road no longer add up to white
+rep(A,'a.addAssign(u.xyz.mul(v.mul(k).mul(C)).mul(V(0,m)))}','a.addAssign(u.xyz.mul(v.mul(k).mul(C)).mul(V(0,m)))}a.divAssign(yt(yt(a.x,a.y),a.z).mul(.13).add(1))')

@@ -94,15 +94,22 @@ class Dress62{
  apart(x,z,pad){const V=this.V,L=V._li,cx=Math.floor(x/L.cell),cz=Math.floor(z/L.cell);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=L.m.get(cx+a+","+(cz+b));if(c)for(const j of c){const X=x-V.X[j],Z8=z-V.Z[j];if(X*X+Z8*Z8>196)continue;const p=this.at(j-1),q=this.at(j+1);let dx=V.X[q]-V.X[p],dz=V.Z[q]-V.Z[p];const l=Math.hypot(dx,dz)||1,al=(X*dx+Z8*dz)/l;if(Math.abs(al)>2.6)continue;const off=(X*dz-Z8*dx)/l;if(off>0?off<this.rm[0][j]+pad:-off<this.rm[1][j]+pad)return false}}
   return true}
  build(z){const V=this.V,g=this.G,q8=this.quality=g.quality==="low"?0:g.quality==="medium"||g.quality==="balanced"?1:2,m=this.at(z.i);z.done=true;z.seg=[];z.cr=[];const y0=V.Y[m],P8=new Pen62(z.x,y0,z.z),rnd=(()=>{let s=(m*2654435761^(z.s>0?77:991))>>>0;return()=>(s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9>>>0)/4294967296})(),W8=WHITE62,wall=[.62,.63,.62],dark=[.05,.055,.065];
-  const line=d=>{let L=[];for(let i=z.a;i<=z.b;i++){if(!V.loop&&(i<0||i>=V.n))continue;const e=this.edge(i,z.s,d);e.i=i;L.push(e)}
+  const line=d=>{let L=[];for(let i=z.a-3;i<=z.b+3;i++){if(!V.loop&&(i<0||i>=V.n))continue;const e=this.edge(i,z.s,d);e.i=i;L.push(e)}
     for(let r=0;r<2;r++)L=L.map((e,k)=>{if(!k||k===L.length-1)return e;const o=[(L[k-1][0]+2*e[0]+L[k+1][0])/4,(L[k-1][1]+2*e[1]+L[k+1][1])/4,e[2],e[3],e[4]];o.i=e.i;
      // on the outside of a sharp bend a smoothed line would cut across the road: it keeps its corner there
      return this.apart(o[0],o[1],.2)||!this.apart(e[0],e[1],.2)?o:e});return L};
   const walk=(L,step,f)=>{let rest=0;for(let k=1;k<L.length;k++){const a=L[k-1],b=L[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.05)continue;let t=rest;for(;t+step<=l+.001;t+=step)f(a,b,t/l,Math.min(1,(t+step)/l),l,a.i);rest=t>=l?t-l:0}};
   // the walls: two and a half metres each, a painted cap, a hoarding on the road side, a strip of light along the top at night
-  const base=line(.45),SEG=2.5;let run=rnd()*16|0,cnt=0;const pts=[];{let acc=0,last=null;for(const e of base){if(!last){last=[e[0],e[1]];pts.push([e[0],e[1],e[2],e[3],e[4],e.i]);continue}for(;;){const l=Math.hypot(e[0]-last[0],e[1]-last[1]);if(l<SEG)break;last=[last[0]+(e[0]-last[0])*SEG/l,last[1]+(e[1]-last[1])*SEG/l];pts.push([last[0],last[1],e[2],e[3],e[4],e.i])}}}
+  const base=line(.45),SEG=2.5;let run=rnd()*16|0,cnt=0;const pts=[];
+  // each stretch this zone owns, from its first point exactly to the first point of the next zone, so that the pieces meet
+  {let last=null;const put=(x,y,e)=>{last=[x,y];pts.push([x,y,e[2],e[3],e[4],e.i])},mine=e=>z.own.has(this.at(e.i)*2+(z.s>0?1:0));for(let k=0;k<base.length;k++){const e=base[k],f=base[k+1];if(!f||!mine(e)){last=null;continue}
+    if(!last){pts.push(null);put(e[0],e[1],e)}for(;;){const l=Math.hypot(f[0]-last[0],f[1]-last[1]);if(l<SEG)break;put(last[0]+(f[0]-last[0])*SEG/l,last[1]+(f[1]-last[1])*SEG/l,e)}
+    if(!mine(f)&&Math.hypot(f[0]-last[0],f[1]-last[1])>.05)put(f[0],f[1],e)}}
+  let end62=null;
   const race62=z.kind==="start"||z.kind==="finish";
-  for(let k=1;k<pts.length;k++){const a=pts[k-1],b=pts[k],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;if(!z.own.has(this.at(a[5])*2+(z.s>0?1:0))){continue}if(!this.free(mx,mz,a[5],-.65)||!this.free(a[0],a[1],a[5],-.4)||!this.free(b[0],b[1],b[5],-.4))continue;
+  for(let k=1;k<pts.length;k++){let a=pts[k-1];const b=pts[k];if(!a||!b)continue;const own62=()=>this.free((a[0]+b[0])/2,(a[1]+b[1])/2,a[5],-.65)&&this.free(a[0],a[1],a[5],-.4)&&this.free(b[0],b[1],b[5],-.4);if(!own62())continue;
+   // a hole after pieces that were left out: this one starts where the last one ended, if that stays off the road
+   const g62=end62?Math.hypot(end62[0]-a[0],end62[1]-a[1]):0;if(g62>.05&&g62<9&&this.free((end62[0]+a[0])/2,(end62[1]+a[1])/2,a[5],-.65))a=[end62[0],end62[1],a[2],a[3],a[4],a[5]];end62=[b[0],b[1]];const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
    let nx=-(b[1]-a[1]),nz=b[0]-a[0];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;if(nx*a[2]+nz*a[3]<0){nx=-nx;nz=-nz} // towards the road
    const ya=this.ground(a[0],a[1],a[4])-.05,yb=this.ground(b[0],b[1],b[4])-.05,T8=.2,H1=.98,al=[a[0],a[1]],bl=[b[0],b[1]],A8=(p,y,h,t)=>[p[0]-nx*t,y+h,p[1]-nz*t];
    z.seg.push({k:"wall",P:new Float32Array([a[0]-nx*.1,a[1]-nz*.1,b[0]-nx*.1,b[1]-nz*.1]),s:0,T:.2,x:mx,z:mz,y:(ya+yb)/2,nx,nz});

@@ -21,3 +21,5 @@ rep(A,'this.lines(0,0,0,0,null),this.tow&&XA(this.tow,0)','this.lines(0,0,0,0,nu
 rep(A,'this.tow&&XA(this.tow,gm((b-.4)*.15,0,.06))','this.tw62=gm((b-.4)*.15,0,.06),this.G.post||this.tow&&XA(this.tow,this.tw62)')
 rep(A,'b.length&&(e.scrape=Math.max(e.scrape,Math.min(1,Math.hypot(e.vx,e.vz)/8)));','b.length&&(e.scrape=Math.max(e.scrape,Math.min(1,Math.hypot(e.vx,e.vz)/8)),wall62(this,t,e,b,i));')
 rep(A,'t.stuckT>1.4&&(t.stuckT=0,t.revT=1.1,','t.stuckT>1.1&&(t.stuckT=0,t.revT=1.1+.45*Math.min(3,t.unstuck||0),')
+# the cars of the race before are not left standing on the grid
+rep(A,'!b.player&&!b.persistent&&!b.owner&&!b.free&&b.kind!=="police"','!b.player&&(!b.persistent||b.racer&&e.traffic.retiring?.has(b))&&!b.owner&&!b.free&&b.kind!=="police"')
