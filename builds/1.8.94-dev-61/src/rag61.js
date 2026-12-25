@@ -149,7 +149,7 @@ function rigmap61(u){if(u.map61!==undefined)return u.map61;u.map61=null;let sk=n
  for(const i of[16,20])if(!b[i])for(let c=0;c<3;c++)J[i*3+c]=J[(i-1)*3+c]+[0,-.05,.12][c];return u.map61={b,q,J,k:1,D}}
 const RQ61=new Float32Array(84),RT61=[0,0,0];
 function rigrag61(u,a){const M=rigmap61(u);if(!M||!a.rag61&&!a.rise61)return false;const rise=!a.rag61;const yaw=body61(a,1,M.J,RQ61,RT61,rise?M.D:null);if(yaw==null)return false;u.root.position.set(a.x,a.y,a.z);u.root.rotation.set(0,yaw,0,"YXZ");u.body.rotation.x=0;u.body.position.y=0;
- const e=u.q61||={r:new Vt,p:new Vt,t:new Vt,d:new Vt,v:new G,w:new G};e.r.setFromAxisAngle(e.v.set(0,1,0),yaw);u.root.updateMatrixWorld(true);
+ const e=u.q61||={r:new Vt,p:new Vt,t:new Vt,d:new Vt,v:new G,w:new G};e.r.setFromAxisAngle(e.v.set(0,1,0),yaw);u.root.updateMatrixWorld(true);{const B=u.b61||=M.b.map(()=>new Vt);M.b.forEach((b,i)=>b&&B[i].copy(b.quaternion));u.w61=true}
  for(let i=0;i<21;i++){const b=M.b[i];if(!b)continue;e.t.set(RQ61[i*4],RQ61[i*4+1],RQ61[i*4+2],RQ61[i*4+3]);e.t.premultiply(e.r).multiply(M.q[i]);b.parent.getWorldQuaternion(e.p);b.quaternion.copy(e.p.invert().multiply(e.t));b.updateMatrixWorld(true)}
  M.b[0].getWorldPosition(e.v);const J=M.J,c=Math.cos(yaw),s=Math.sin(yaw),X=J[0]+RT61[0],Z8=J[2]+RT61[2],y=RT61[1];u.root.position.x+=a.x+X*c+Z8*s-e.v.x;u.root.position.y+=a.y+y-e.v.y;u.root.position.z+=a.z+Z8*c-X*s-e.v.z;u.root.updateMatrixWorld(true);u.extra=true;const L=u.last61||={q:M.b.map(()=>new Vt)};M.b.forEach((b,i)=>b&&L.q[i].copy(b.quaternion));L.t=.4;L.a=a;return true}
 // the first moments on their feet again: from the last of getting up into standing or walking
