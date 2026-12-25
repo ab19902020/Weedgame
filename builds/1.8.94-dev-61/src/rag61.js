@@ -25,6 +25,7 @@ function solid61(g,v){const d=v.def,key=v.model||d.prof;let s=SOLID61.get(key);i
 function null61(d){const N=24,top=new Float32Array(N+1),H=d.H||1.5,two=d.wheels===2,van=H>2.1;for(let i=0;i<=N;i++){const u=i/N-.5;top[i]=two?(Math.abs(u)<.36?H*.78:H*.6):van?(u>.44?H*.6:u>.36?H*.85:H):H*(u>.43?.5:u>.19?.62:u>.06?.62+.38*(.19-u)/.13:u>-.26?1:u>-.36?.66+.34*(u+.36)/.1:.64)}return{N,top,L:d.L,how:"plain",H}}
 const top61=(s,f)=>{const i=Math.max(0,Math.min(s.N-.001,(f/s.L+.5)*s.N)),a=Math.floor(i);return s.top[a]+(s.top[a+1]-s.top[a])*(i-a)};
 // --- bodies ---
+const mid61=(P8,O,n,v)=>{v[0]=v[1]=v[2]=0;const k=1/n/H61;for(let i=0;i<n*3;i+=3){v[0]+=(P8[i]-O[i])*k;v[1]+=(P8[i+1]-O[i+1])*k;v[2]+=(P8[i+2]-O[i+2])*k}};
 class Crash61{
  constructor(g){this.g=g;this.list=[];this.cars=[];this.n=0;this.near61=[];this.t=0;const T=g.tiles;this.gm=new Map;this.wm=new Map;const q=(M,x,w,f)=>{const k=Math.round(x*4)*1048576+Math.round(w*4);let v=M.get(k);if(v===undefined){if(M.size>5000)M.clear();M.set(k,v=f(Math.round(x*4)/4,Math.round(w*4)/4))}return v};
   this.floor=(x,w,y)=>{const v=q(this.gm,x,w,(a,b)=>T.ground(a,b,y+.4)??null);if(v==null)return y-1;return v>y+.9?T.ground(x,w,y+.3)??y-1:v};
@@ -52,7 +53,7 @@ class Crash61{
  // --- the cars around a loose body, with where they were a moment ago ---
  gather(dt){const g=this.g,L=this.list,C=this.cars;C.length=0;if(!L.length&&!this.near61.length)return;for(const v of g.traffic.list){if(v.hidden||v.dead||!v.def||v.fall61)continue;let hit=false;const R=v.def.L*.5+3.2+Math.abs(v.v||0)*dt;for(const r of L){const x=r.P[0]-v.x,z8=r.P[2]-v.z;if(x*x+z8*z8<R*R){hit=true;break}}if(!hit)for(const p of this.near61){const x=p[0]-v.x,z8=p[1]-v.z;if(x*x+z8*z8<R*R){hit=true;break}}if(!hit){v.at61=null;continue}
    const o=v.at61||(v.at61={}),fresh=o.f===this.f-1,h=v.heading,sp=v.ph&&(v.player||v.driven||g.carDyn.loose.has(v))?null:v.v||0,vx=sp==null?v.ph.vx:Math.cos(h)*sp,vz=sp==null?v.ph.vz:Math.sin(h)*sp,d=v.def,s=solid61(g,v);
-   let x0=o.x,z0=o.z,h0=o.h;if(!fresh||Math.hypot(v.x-x0,v.z-z0)>4+Math.hypot(vx,vz)*dt*2){x0=v.x-vx*dt;z0=v.z-vz*dt;h0=h}const c={v,s,x0,z0,h0,x1:v.x,z1:v.z,dh:Math.atan2(Math.sin(h-h0),Math.cos(h-h0)),y:v.y||0,L2:d.L/2,W2:d.W/2,wb:d.wb/2,low:Math.min(.36,(d.wr||.33)*.85),sp:Math.hypot(vx,vz),Jx:0,Jz:0,Jf:0,hit:0,bump:0,two:d.wheels===2};C.push(c);o.x=v.x;o.z=v.z;o.h=h;o.f=this.f}}
+   let x0=o.x,z0=o.z,h0=o.h;if(!fresh||Math.hypot(v.x-x0,v.z-z0)>4+Math.hypot(vx,vz)*dt*2){x0=v.x-vx*dt;z0=v.z-vz*dt;h0=h}const c={v,s,dt61:dt,x0,z0,h0,x1:v.x,z1:v.z,dh:Math.atan2(Math.sin(h-h0),Math.cos(h-h0)),y:v.y||0,L2:d.L/2,W2:d.W/2,wb:d.wb/2,low:Math.min(.36,(d.wr||.33)*.85),sp:Math.hypot(vx,vz),Jx:0,Jz:0,Jf:0,hit:0,bump:0,two:d.wheels===2};C.push(c);o.x=v.x;o.z=v.z;o.h=h;o.f=this.f}}
  // the cars' places at both ends of a small step
  at(f0,f1){for(const c of this.cars){const a=c.h0+c.dh*f0,b=c.h0+c.dh*f1;c.px=c.x0+(c.x1-c.x0)*f0;c.pz=c.z0+(c.z1-c.z0)*f0;c.pc=Math.cos(a);c.ps=Math.sin(a);c.cx=c.x0+(c.x1-c.x0)*f1;c.cz=c.z0+(c.z1-c.z0)*f1;c.c=Math.cos(b);c.s8=Math.sin(b)}}
  // one point of a body against the cars: out of the metal, along with it, and the push taken from the car
@@ -68,9 +69,9 @@ class Crash61{
    else{const a=pt*.9;face=a<=pf&&a<=pb&&a<=pq?"t":pf<=pb&&pf<=pq?"f":pb<=pq?"b":"q";if(rag&&rag.t<.12&&c.sp>2){const u=(c.x1-c.x0)*c.c+(c.z1-c.z0)*c.s8;if(u>0&&f>0&&pf<.95&&y<edge+.02)face="f";else if(u<0&&f<0&&pb<.95&&y<back+.02)face="b"}}
    if(face==="t"){n0=nf;n1=ny;pen=pt}else if(face==="f"){n0=1;pen=pf}else if(face==="b"){n0=-1;pen=pb}else{n2=q>=0?1:-1;pen=pq}
    pen=Math.min(pen,.3);const wx=n0*c.c-n2*c.s8,wz=n0*c.s8+n2*c.c;P8[i]+=wx*pen;P8[i+1]+=n1*pen;P8[i+2]+=wz*pen;
-   const ride=face==="t"&&rag?(rag.ride=(rag.ride||0)+H61/8):0;if(ride>.5&&!rag.bike){rag.calm=0;const w=(c.sp>3?1:.6)*Math.min(1,ride-.5)*(rag.side61||=(rag.P[0]-c.cx)*-c.s8+(rag.P[2]-c.cz)*c.c>=0?1:-1)*5.5*H61*H61;P8[i]+=-c.s8*w;P8[i+2]+=c.c*w}if(rag&&(face==="t"||c.sp>.6))rag.held=true;const mu=face==="t"?(ride>.6?.05:.16):.3;let rx=dx-Dx,ry=dy,rz=dz-Dz,rn=rx*wx+ry*n1+rz*wz;rx-=rn*wx;ry-=rn*n1;rz-=rn*wz;const v=-rn/H61,back8=rn<0?-rn*(v>1.5?.16:0):rn;rx=rx*(1-mu)+wx*back8;ry=ry*(1-mu)+n1*back8;rz=rz*(1-mu)+wz*back8;
+   const ride=face==="t"&&rag?(rag.ride=(rag.ride||0)+H61/8):0;if(ride>.5&&!rag.bike){rag.calm=0;const w=(c.sp>3?1:.6)*Math.min(1,ride-.5)*(rag.side61||=(rag.P[0]-c.cx)*-c.s8+(rag.P[2]-c.cz)*c.c>=0?1:-1)*5.5*H61*H61;P8[i]+=-c.s8*w;P8[i+2]+=c.c*w}if(rag&&(face==="t"||c.sp>.6))rag.held=true;const mu=face==="t"?(ride>.6?.05:.16):.3;let rx=dx-Dx,ry=dy,rz=dz-Dz,rn=rx*wx+ry*n1+rz*wz;rx-=rn*wx;ry-=rn*n1;rz-=rn*wz;const v=rag?Math.min(-rn/H61,1.35*Math.hypot(rag.cv[0]-(c.x1-c.x0)/c.dt61,rag.cv[1],rag.cv[2]-(c.z1-c.z0)/c.dt61)+1.2):-rn/H61,back8=rn<0?-rn*(v>1.5?.16:0):rn;rx=rx*(1-mu)+wx*back8;ry=ry*(1-mu)+n1*back8;rz=rz*(1-mu)+wz*back8;
    const Nx=Dx+rx,Nz=Dz+rz;O[i]=P8[i]-Nx;O[i+1]=P8[i+1]-ry;O[i+2]=P8[i+2]-Nz;c.Jx+=m*(Nx-dx);c.Jz+=m*(Nz-dz);
-   if(rag&&v>2.2)this.knock(c,rag,i/3,v,f,y,q,face)}}
+   if(rag)rag.push=Math.max(rag.push,c.sp);if(rag&&v>2.2)this.knock(c,rag,i/3,v,f,y,q,face)}}
  // what a blow does besides moving the body: noise, a dent, blood, a cracked windscreen
  knock(c,r,i,v,f,y,q,face){const g=this.g,car=c.v,a=r.a||r.zed||r;if(v>c.hit){c.hit=v;c.hf=f}r.hard=Math.max(r.hard||0,v);r.touched=car;const now=this.t;
   if(now-(r.nT||-1)>.09&&v>3){r.nT=now;snd61(g,r.bike?"clang":"punch",r.P[i*3],r.P[i*3+1],r.P[i*3+2],Math.min(.9,.16+v*.035))}
@@ -81,12 +82,14 @@ class Crash61{
  solve(r,dt){const P8=r.P,O=r.O,n=r.n,N=n*3,h=H61,tmp=this.tp;r.t+=dt;r.acc=Math.min(.06,r.acc+dt);const T=r.acc;let mv=0,air=true;
   while(r.acc>=h){const f0=1-Math.min(1,r.acc/dt),f1=1-Math.max(0,(r.acc-h)/dt);r.acc-=h;this.at(Math.max(0,f0),Math.min(1,f1));
    const damp=.9975-Math.min(.09,(r.calm||0)*.08),dy=damp<.99?.985:.9975;for(let i=0;i<N;i+=3){const x=(P8[i]-O[i])*damp,y=(P8[i+1]-O[i+1])*dy-9.81*h*h,w=(P8[i+2]-O[i+2])*damp;O[i]=P8[i];O[i+1]=P8[i+1];O[i+2]=P8[i+2];P8[i]+=x;P8[i+1]+=y;P8[i+2]+=w}
-   const soft=r.t<.2?1-r.t/.2:0;if(r.bike)bikeR61(r);
+   const soft=r.t<.2?1-r.t/.2:0,cv=r.cv||(r.cv=[0,0,0]);mid61(P8,O,n,cv);const was=Math.hypot(cv[0],cv[1],cv[2]);r.push=0;if(r.bike)bikeR61(r);
    for(let it=0;it<5;it++){for(const[a,b,l0,l1]of r.S){const l=l0+(l1-l0)*soft,i=a*3,j=b*3,x=P8[j]-P8[i],y=P8[j+1]-P8[i+1],w=P8[j+2]-P8[i+2],d=Math.sqrt(x*x+y*y+w*w)||1e-6,ma=1/r.m[a],mb=1/r.m[b],k=(d-l)/d/(ma+mb);P8[i]+=x*k*ma;P8[i+1]+=y*k*ma;P8[i+2]+=w*k*ma;P8[j]-=x*k*mb;P8[j+1]-=y*k*mb;P8[j+2]-=w*k*mb}
     if(r.L)for(const[a,b,l]of r.L){const i=a*3,j=b*3,x=P8[j]-P8[i],y=P8[j+1]-P8[i+1],w=P8[j+2]-P8[i+2],d=Math.sqrt(x*x+y*y+w*w)||1e-6;if(d<l){const k=(d-l)/d*.35;P8[i]+=x*k;P8[i+1]+=y*k;P8[i+2]+=w*k;P8[j]-=x*k;P8[j+1]-=y*k;P8[j+2]-=w*k}}
     if(r.n===15)hinge61(P8);
     for(let i=0;i<n;i++){const k=i*3,R=r.r[i]*(r.k||1),y=this.floor(P8[k],P8[k+2],P8[k+1])+R;if(P8[k+1]<y){air=false;const vy=(P8[k+1]-O[k+1])/h;P8[k+1]=y;const f=r.slip??.3;const g8=Math.abs(P8[k]-O[k])+Math.abs(P8[k+2]-O[k+2])<.0024&&!r.roll61?.8:f*.55;O[k]+=(P8[k]-O[k])*g8;O[k+2]+=(P8[k+2]-O[k+2])*g8;if(it===0){O[k+1]=P8[k+1]+Math.min(0,vy*h)*.16;if(vy<-3.2)this.land(r,i,-vy)}}
-     if(it===4){tmp[0]=P8[k];tmp[1]=P8[k+1];tmp[2]=P8[k+2];if(this.wall(tmp,R)){P8[k]=tmp[0];P8[k+2]=tmp[2];O[k]+=(P8[k]-O[k])*.6;O[k+2]+=(P8[k+2]-O[k+2])*.6}this.touch(P8,O,k,R,r.m[i],r)}}}}
+     if(it===4){tmp[0]=P8[k];tmp[1]=P8[k+1];tmp[2]=P8[k+2];if(this.wall(tmp,R)){P8[k]=tmp[0];P8[k+2]=tmp[2];O[k]+=(P8[k]-O[k])*.6;O[k+2]+=(P8[k+2]-O[k+2])*.6}this.touch(P8,O,k,R,r.m[i],r)}}}
+   // and it never leaves faster than what pushed it
+   if(this.cars.length){mid61(P8,O,n,cv);const s=Math.hypot(cv[0],cv[1],cv[2]),lim=Math.max(was+.09,r.push*1.12);if(s>lim){const q=(1-lim/s)*h;for(let i=0;i<N;i+=3){O[i]+=cv[0]*q;O[i+1]+=cv[1]*q;O[i+2]+=cv[2]*q}}}}
   if(r.zed&&r.tw>0&&r.t>r.tw){r.tw=r.t<4?r.t+.15+Math.random()*.6:0;const i=(Math.random()*n|0)*3;O[i]-=(Math.random()-.5)*.018;O[i+1]-=.012*Math.random();O[i+2]-=(Math.random()-.5)*.018}for(let i=0;i<N;i++)mv=Math.max(mv,Math.abs(P8[i]-O[i]));r.moved=true;r.air=air;r.calm=!air&&mv<.016&&!r.held?(r.calm||0)+dt:0;r.held=false;r.still=mv<(r.calm>.9?.0046:.0018)?r.still+dt:0;if(r.calm>(r.hero?.7:2.4)||r.t>(r.hero?2.6:4.5)&&mv<.012&&!(r.tw>0)&&!this.cars.some(c=>c.sp>1.2))r.still=1;if(r.still>.45&&!(r.tw>0)||r.t>11&&mv<.02)r.on=false}
  land(r,i,v){const g=this.g,x=r.P[i*3],y=r.P[i*3+1],z8=r.P[i*3+2];if(this.t-(r.lT||-1)<.12)return;r.lT=this.t;if(r.bike){snd61(g,"clang",x,y,z8,Math.min(.6,v*.07));g.breakables?.debris?.spark?.(6,x,y,z8,0,1.2,0,2);return}
   snd61(g,"punch",x,y,z8,Math.min(.75,.1+v*.06));if(i<3&&v>4.2&&!r.bike&&!r.a?.noBlood&&(r.drops||0)<3){r.drops=(r.drops||0)+1;const fx=g.gore;if(fx?.drop)for(let k=0;k<7;k++)fx.drop(x,y+.05,z8,(Math.random()-.5)*3,.8+Math.random()*2,(Math.random()-.5)*3,.01+Math.random()*.02,y-.1,null)}}

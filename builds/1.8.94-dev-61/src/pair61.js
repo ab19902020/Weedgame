@@ -7,7 +7,7 @@ const dent61=(T,t,L,W,x,z,nx,nz,dep,sp)=>{const d=t.dmg||(t.dmg=[0,0,0,0]),was=c
  a=dep*k*f*f/CRD61[i],b=dep*k*l*l/CRD61[2],e=Math.min(1,Math.abs(lat)/(W/2));d[i]=Math.min(1,d[i]+a);d[j]=Math.min(1,d[j]+b);
  // a hit on a corner bends the side next to it as well
  if(a>0&&e>.45){const q=lat<0?2:3;d[q]=Math.min(1,d[q]+a*.45*(e-.45)/.55)}if(b>0&&Math.abs(lon)>L*.3){const q=lon>0?0:1;d[q]=Math.min(1,d[q]+b*.3)}
- t.dmgT=(t.dmgT||0)+1;(t.racer&&T.G.racing?.race)||(t.eng=Math.min(1.2,(t.eng||0)+(a*(i?.08:.25)+b*.06)));const K=T.G.breakables;if(K){if(d[i]>.5&&o<=.5)K.shed(t);if(d[0]>.6&&o<=.6&&!i&&sp>13)K.carBits(t,x,(t.y||0)+.55,z,sp,nx,nz)}
+ t.dmgT=(t.dmgT||0)+1;(t.racer&&T.G.racing?.race)||(t.eng=Math.min(1.2,(t.eng||0)+(a*(i?.08:.25)+b*.06)*(t.player?.65:1)));const K=T.G.breakables;if(K){if(d[i]>.5&&o<=.5)K.shed(t);if(d[0]>.6&&o<=.6&&!i&&sp>13)K.carBits(t,x,(t.y||0)+.55,z,sp,nx,nz)}
  return cr61(t,nx,nz)-was};
 // a hard knock tips the whole car on its springs and wheels: the struck side comes up, the nose dives and the tail lifts
 const knock61=(t,f,l)=>{const a=Math.abs(f)+Math.abs(l);if(a<.3||!t.ph||(t.def?.wheels||4)<3)return;const e=t.ph,h=(t.def?.mass||1500)>5e3?.35:1,q=e.tip61||(e.tip61={r:0,p:0,vr:0,vp:0});q.vr=Math.max(-2.7,Math.min(2.7,q.vr+l*.23*h));q.vp=Math.max(-1.15,Math.min(1.15,q.vp+f*.13*h));e.skid61=Math.min(1,Math.max(e.skid61||0,0)+a/(t.player?16:9))};
