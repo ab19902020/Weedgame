@@ -6,7 +6,8 @@ and keeps the save. Unchanged and not copied again: `www` (sounds, models,
 pictures), `citydata`, `tools`, `opus58.sh` and `Sign54.java`, all in `builds/1.8.92-dev-59/`.
 
 Installer: package `uk.greencounty.county1812`, version code 10900. Unsigned file: 418,308,445 bytes, SHA-256
-`78a9c0995ed6cbbbc70a37d3742b8848a59bd553595c277dc759597afc1bb80e`.
+`78a9c0995ed6cbbbc70a37d3742b8848a59bd553595c277dc759597afc1bb80e`. Signed file `Run-the-County-1.8.93-dev-60.apk`: 419,141,534 bytes, SHA-256
+`045b24f8812fd9a7669bc8d018d6f90abea2aae4c71076d06fab101cfc6c237a`, same certificate as every earlier version.
 
 ## What was wrong
 
