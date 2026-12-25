@@ -5,7 +5,8 @@ earlier dev build and keeps the save. Unchanged and not copied again: `www` (sou
 `Sign54.java`, all in `builds/1.8.92-dev-59/`.
 
 Installer: package `uk.greencounty.county1812`, version code 10902. Unsigned file 412,827,191 bytes, SHA-256
-`796c67d464c11c936257fd3df0e0524b1ad179fdc93336b4c3da97c00bd3488e`. The signed file is added here once it exists.
+`796c67d464c11c936257fd3df0e0524b1ad179fdc93336b4c3da97c00bd3488e`. Signed file `Run-the-County-1.8.95-dev-62.apk` 413,655,533 bytes, SHA-256
+`7de66e96c9e5bf494c98091351c52d29ad8b9504e7d3fe01167acd5cc3ff1428`, same certificate as every earlier dev build, contents identical to the unsigned file.
 
 ## What changed
 
