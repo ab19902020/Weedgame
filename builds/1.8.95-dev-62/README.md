@@ -40,7 +40,20 @@ Installer: package `uk.greencounty.county1812`, version code 10902. @FILES@
 
 All in a test browser on a computer with a software graphics driver, **not on a phone**. Real frame rates on a phone are not known.
 
-@TESTS@
+| Check | Result |
+|---|---|
+| Work for the processor per frame, 1.8.94 → 1.8.95, same computer (median) | Reading 15.4 → 12.4 ms, Manchester 16.7 → 13.2 ms, London 15.9 → 12.9 ms |
+| Time to load a new place, 1.8.94 → 1.8.95 | Reading 18.2 → 11.1 s, Manchester 9.9 → 5.7 s, London 4.7 → 4.6 s |
+| Drawing steps outside the scene itself | 26 → about 16 a frame |
+| Ride through streets not loaded before | frames over 16.7 ms: 175 → 76 |
+| Low, Medium, Balanced and High; older WebGL2 graphics | all draw, 0 shaders refused |
+| Things frozen or in the wrong place: town, driving, race, rain, snow, shooting, two zombie modes, Night Bus | none |
+| Packed pictures | blocks written by the graphics chip read back correctly by two independent decoders (38 to 60 dB). The test browser cannot show this format, so the self-test switched it off there. **On a phone this is untested**; the self-test decides |
+| Day, sunset, night, rain, snow, fog, overcast | looked at in pictures |
+| Clock jump from 13:00 to 22:00 | light on the buildings is the true night value within 10 frames |
+@RACES@
+| Eight regression suites | all pass. In two of them the check of the old heat limiter was replaced by one that there is no limiter |
+@PACKED@
 
 ## Rebuilding
 

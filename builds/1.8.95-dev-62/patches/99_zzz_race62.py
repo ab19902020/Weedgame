@@ -23,3 +23,7 @@ rep(A,'b.length&&(e.scrape=Math.max(e.scrape,Math.min(1,Math.hypot(e.vx,e.vz)/8)
 rep(A,'t.stuckT>1.4&&(t.stuckT=0,t.revT=1.1,','t.stuckT>1.1&&(t.stuckT=0,t.revT=1.1+.45*Math.min(3,t.unstuck||0),')
 # the cars of the race before are not left standing on the grid
 rep(A,'!b.player&&!b.persistent&&!b.owner&&!b.free&&b.kind!=="police"','!b.player&&(!b.persistent||b.racer&&e.traffic.retiring?.has(b))&&!b.owner&&!b.free&&b.kind!=="police"')
+# on a bridge a car goes onto the bridge, not onto the bank below it
+rep(A,'this.placeCar(i,y[0],y[1],y[2],h?t.Y[y[3]]:null)','this.placeCar(i,y[0],y[1],y[2],h||t.town?t.Y[y[3]]:null)')
+rep(A,'this.placeCar(v,y[0],y[1],y[2],h?t.Y[y[3]]:null)','this.placeCar(v,y[0],y[1],y[2],h||t.town?t.Y[y[3]]:null)')
+rep(A,'m.X[k]-m.X[T]),s.kart?m.Y[T]:null)','m.X[k]-m.X[T]),s.kart||m.town?m.Y[T]:null)')
