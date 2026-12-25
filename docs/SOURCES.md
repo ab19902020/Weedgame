@@ -94,6 +94,15 @@ Everything below was made for this game by the scripts named, except where a sou
 * **Sounds** (`www/sfx/works58.ogg`, `drop58.ogg`, `jets58.ogg`): made from nothing by `build.py`, `dsnd.py` and `jsnd.py`. The voices in them were generated with Fish Audio.
 * **Old Trafford** was modelled from published descriptions and dimensions. The lettering in the south stand's seats is from recollection and may differ from the real one.
 
+## Night Bus, open-world outbreak, knives and new voices (1.8.92)
+
+Everything below was made for this game by the scripts named.
+
+* **Depots, buses and night streets**: built in code by `builds/1.8.92-dev-59/src/` (`depot58.js`, `bus58.js`, `busprops58.js`, `city58.js`). The bus routes follow the city roads already in the game (`tools/world/lastbus59/`). A gameplay video supplied by the owner was used as a reference for the mood; no files from another game are used.
+* **Night Bus sounds** (`www/sfx/lastbus/`): made from nothing by `tools/audio/lastbus59/bank.py`. The announcer and drivers were generated with Fish Audio.
+* **Knives** (`www/weapons/`): modelled in Blender by `tools/weapons/knives59/`.
+* **New lines** for the main character and the people in the street (`www/audio/cal/`, `www/audio/barks/`): generated with Fish Audio from `tools/audio/scripts/`.
+
 ## Street people and local voices (1.8.90)
 
 The people on the street from 1.8.90 (`www/characters/crowd58.*`, `crowd58m.*`; built by `tools/characters/crowd58/`): 58 bodies, dressed and posed for this game from **"Citizen NPC Pack 1 Character Lowpoly Mobile"** by 00amza (CC-BY-4.0) and the owner's supplied character packs. Their 109 moves are cut from the **CMU motion capture database** ("The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.") and the **100STYLE** dataset by Ian Mason, Sebastian Starke and Taku Komura (CC BY 4.0). The game shows these credits under Settings, Credits (`www/sfx/CREDITS.txt`).

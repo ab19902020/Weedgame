@@ -4,7 +4,7 @@ Night Bus: a new zombies game with a bus depot in each of the five cities. The s
 fists and knives work, and there are far more voice lines. Built from the 1.8.86 dev-53 release by `build54.py`, which applies everything
 in `patches/`. It installs over 1.8.91 dev-58 (version code 10899, same signature) and keeps the save.
 
-The packed installer is 418,307,629 bytes before signing. Not signed yet.
+Installer: 419,141,538 bytes, SHA-256 `26b6c942d9510e49646001bb40ae415c0bb6b4dc927a4b2fd6b5a4c406665401`.
 
 ## New since 1.8.91
 
