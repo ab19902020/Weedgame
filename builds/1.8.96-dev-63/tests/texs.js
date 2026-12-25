@@ -1,0 +1,1 @@
+const a=[...TEXS.values()].sort((x,y)=>y[0]-x[0]),b=[...BUFS.values()].sort((x,y)=>y[0]-x[0]);const s=q=>q.reduce((n,x)=>n+x[0],0)|0;return 'textures '+a.length+' '+s(a)+' MB, buffers '+b.length+' '+s(b)+' MB\n'+a.slice(0,42).map(x=>x[0].toFixed(1)+' '+x[1]).join('\n')+'\n'+b.slice(0,12).map(x=>x[0].toFixed(1)+' '+x[1]).join('\n')

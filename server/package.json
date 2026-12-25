@@ -1,0 +1,11 @@
+{
+  "name": "run-the-county-online",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Party server for Run the County: worlds of up to 8, friends, a lead friend who picks the game",
+  "type": "module",
+  "main": "server.mjs",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs" },
+  "dependencies": { "ws": "^8.18.0" }
+}

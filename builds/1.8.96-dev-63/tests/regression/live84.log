@@ -1,0 +1,4 @@
+PASS measured 60, no heat limit, measured 20, free roam resolution
+PASS 88 squad builds, 16 meshes, joints, normalised weights, triangles, UVs
+Club match [ 'Rotherham Town', 'Reading Rovers' ]
+PASS 720 uneven frames, touch and controller HUD, 4 cameras, ball, assistant flags, pose, interpolation, clock, pause, resume

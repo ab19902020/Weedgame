@@ -1,0 +1,1 @@
+window.HP=async()=>{for(let i=0;i<3;i++){gc();await new Promise(r=>setTimeout(r,300))}const h=performance.memory,m=GC.renderer.info.memory;return 'heap '+(h.usedJSHeapSize/1048576).toFixed(0)+' MB geo '+m.geometries+' tex '+m.textures+' gpu '+(m.total/1048576|0)};return 1

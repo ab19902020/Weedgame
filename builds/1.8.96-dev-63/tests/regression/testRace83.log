@@ -1,0 +1,5 @@
+PASS 160 physics finish tests, longest stop including settle 2.388888888888889 max m 42.74939476880966
+PASS real point-to-point trigger, gated HUD, win and loss, locked time, prize, controls
+PASS braking forecast, jump cue and kart lap spread
+PASS parry, riposte and all 9 opponents
+PASS zombie stats, interception, swept gate and safe-zone warning

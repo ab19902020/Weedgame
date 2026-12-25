@@ -1,0 +1,5 @@
+# 1.8.95: big colour pictures packed on the graphics chip (astc62.js)
+before(A,'function i1t(o14){const countyColour',src('astc62.js'))
+rep(A,'updateTexture(t,e={}){let s=this.get(t);if(s.initialized===true&&s.version===t.version)return;','updateTexture(t,e={}){let s=this.get(t);if(s.initialized===true&&s.version===t.version)return;if(s.packed62){this.backend.destroyTexture(t);s.packed62=false;s.isDefaultTexture=true;W62.g++}')
+rep(A,'n.generateMipmaps(t),t.onUpdate&&t.onUpdate(t)','n.generateMipmaps(t),e.levels>1&&A62.on!==false&&(e.width*e.height*(e.depth||1)>=2e6)&&t.colorSpace===ie&&astcSee62(t),t.onUpdate&&t.onUpdate(t)')
+rep(A,'P.post?P.post.render():P.renderer.render(P.scene,P.camera),P.frame++','P.post?P.post.render():P.renderer.render(P.scene,P.camera),P.frame++,A62.on===false||astcTick62(P.renderer._textures)')

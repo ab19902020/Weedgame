@@ -1,0 +1,2 @@
+// CR.throws([...]): how fast a body is ever thrown, against the speed of the car; plus dents
+CR.throws=async L=>{const o=[];for(const q of L){let mx=0;const s=CR.step;CR.step=k=>{s(k);const p=GC.peds.list.find(p=>p.rag61),r=p?.rag61;if(r?.cv)mx=Math.max(mx,Math.hypot(...r.cv))};try{const r=(await CR.hit({pics:false,at:[300],every:999,...q})).split('\n');o.push((q.model||'saloon')+' '+q.speed+(q.rev?' reverse':'')+' off '+(q.off||0)+': body top speed '+mx.toFixed(1)+' | '+r.at(-2)+' '+r.at(-1))}finally{CR.step=s}}return o.join('\n')};return 1

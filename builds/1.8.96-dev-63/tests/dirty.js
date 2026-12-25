@@ -1,0 +1,6 @@
+// dirty: which tables change their numbers without raising their version (they would freeze on screen)
+const M=new WeakMap(),bad={};let seen=0;
+const hash=(a,n)=>{let h=0;for(let k=0;k<n;k++)h=(h*31+((a[k]*4096)|0))|0;return h};
+window.DIRTY=()=>{GC.scene.traverseVisible(q=>{if(!q.isMesh||q.layers.mask===0)return;const L=[];if(q.isInstancedMesh&&q.count>0){L.push([q.instanceMatrix,Math.min(q.count,q.l62??1e9,q.instanceMatrix.count)*16,'matrix']);q.instanceColor&&L.push([q.instanceColor,q.count*3,'colour'])}const at=q.geometry.attributes;for(const k in at){const a=at[k].isInterleavedBufferAttribute?at[k].data:at[k];if(a.usage===35048)L.push([a,Math.min(a.array.length,q.geometry.isInstancedBufferGeometry&&(at[k].isInstancedBufferAttribute||a.isInstancedInterleavedBuffer)?(q.geometry.instanceCount*(a.stride||a.itemSize)||1):a.array.length),k])}
+for(const[a,n,k]of L){seen++;const h=hash(a.array,n),o=M.get(a);if(o&&o.n>=n&&o.v===a.version&&o.h!==h&&o.n===n){const p=(q.name||q.type)+'<'+(q.parent?.name||q.parent?.type)+' '+k+' n'+n+'/'+a.array.length+' '+q.material.type+' '+(q.material.name||'');bad[p]=(bad[p]||0)+1}M.set(a,{v:a.version,h,n})}})};
+window.DIRTYR=()=>{const r=JSON.stringify(bad);for(const k in bad)delete bad[k];return seen+' looked at; silent changes: '+r};
