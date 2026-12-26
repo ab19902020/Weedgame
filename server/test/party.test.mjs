@@ -81,3 +81,12 @@ test('thousands of steps at random leave nothing behind', () => {
   }
   for (const l of L) if (l.u && !l.u.gone && !l.u.lost) P.drop(l.u, l); t += 5000; P.tick(); P.tick(); assert.deepEqual([P.users.size, P.worlds.size, P.parties.size, P.byCode.size], [0, 0, 0, 0]);
 });
+
+test('a game goes on when the phone that runs it drops out or goes quiet, and comes back as a guest', () => {
+  let t = 1e6; const P = new Party63({ now: () => t }), mk = (i) => { const l = { got: [], send: (m) => l.got.push(m), close() {} }; l.u = P.hello({ v: 1, secret: String(i).repeat(32), name: 'N' + i }, l).u; return l; }, a = mk(1), b = mk(2), c = mk(3);
+  P.msg(a.u, { t: 'create' }); const code = a.u.world.code; for (const l of [b, c]) P.msg(l.u, { t: 'join', room: code }); assert.equal(a.u.party.who.size, 3);
+  P.msg(a.u, { t: 'pick', g: 'swarm' }); const id = b.got.findLast((m) => m.t === 'prop').id; for (const l of [b, c]) P.msg(l.u, { t: 'ans', id, yes: 1 }); assert.equal(a.u.game.host, a.u); const g = a.u.game, run = (s, who) => { for (let i = 0; i < s * 2; i++) { t += 500; for (const l of who) P.msg(l.u, { t: 'ping', c: 1 }); P.tick(); } };
+  run(30, [a, b, c]); assert.equal(g.host, a.u); P.drop(a.u, a); run(1, [b, c]); assert.equal(g.host, a.u); run(2, [b, c]); assert.notEqual(g.host, a.u); const h = g.host === b.u ? b : c, o = h === b ? c : b; assert.equal(o.got.findLast((m) => m.t === 'ghost').n, h.u.n);
+  const a2 = { got: [], send: (m) => a2.got.push(m), close() {} }; P.hello({ v: 1, secret: '1'.repeat(32), name: 'N1' }, a2); assert.equal(a2.got.findLast((m) => m.t === 'ghost').n, h.u.n); run(5, [a, b, c]); assert.equal(g.host, h.u);
+  run(3, [a, o]); assert.equal(g.host, h.u); run(3, [a, o]); assert.notEqual(g.host, h.u); // quiet, but still connected
+});

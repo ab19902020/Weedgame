@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 
 export const PROTO = 1;
-export const LIMITS = { world: 8, party: 8, friends: 200, blocks: 200, pending: 20, pendingMs: 7 * 864e5, propMs: 30e3, startMs: 4000, resumeMs: 30e3, args: 600, event: 4096, far: 450 };
+export const LIMITS = { world: 8, party: 8, friends: 200, blocks: 200, pending: 20, pendingMs: 7 * 864e5, propMs: 30e3, startMs: 4000, resumeMs: 90e3, quietMs: 4000, loadMs: 20e3, args: 600, event: 4096, far: 450 };
 const WHY = new Set(['name', 'cheating', 'spoiling', 'other']);
 const B32 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const sha = (s) => crypto.createHash('sha256').update(s).digest();
@@ -54,6 +54,7 @@ export class Party63 {
     if (u.world) { this.send(u, this.worldMsg(u.world, u)); this.cast(u.world, { t: 'back', n: u.n }, u); }
     this.sendParty(u.party); this.presence(u); this.tellFriends(u);
     if (u.party.prop) this.send(u, this.propMsg(u.party, u));
+    if (u.game) this.send(u, { t: 'ghost', id: u.game.id, n: u.game.host.n });
     return { u };
   }
   online() { let n = 0; for (const u of this.users.values()) if (!u.lost) n++; return n; }
@@ -166,7 +167,7 @@ export class Party63 {
     for (const o of who) { o.game = g; o.busy = q.g; } for (const o of p.who.values()) this.send(o, g.who.has(o) ? { t: 'start', id: g.id, g: g.g, a: g.a, seed: g.seed, at: g.at, host: g.host.n, who: who.map((x) => x.n) } : { t: 'propend', id: g.id, why: 'started' });
     for (const o of who) { this.cast(o.world, { t: 'card', ...this.card(o) }, o); this.tellFriends(o); } this.sendParty(p);
   }
-  leaveGame(u) { const g = u.game; if (!g) return; g.who.delete(u); u.game = null; u.busy = null; for (const o of g.who) this.send(o, { t: 'gleft', id: g.id, n: u.n, name: u.name }); if (g.host === u && g.who.size) { g.host = [...g.who].find((o) => !o.lost) || [...g.who][0]; for (const o of g.who) this.send(o, { t: 'ghost', id: g.id, n: g.host.n }); } if (u.world) this.cast(u.world, { t: 'card', ...this.card(u) }, u); if (u.party) { if (!g.who.size && u.party.game === g) u.party.game = null; this.sendParty(u.party); } this.tellFriends(u); }
+  leaveGame(u) { const g = u.game; if (!g) return; g.who.delete(u); u.game = null; u.busy = null; for (const o of g.who) this.send(o, { t: 'gleft', id: g.id, n: u.n, name: u.name }); if (g.host === u && g.who.size) this.gameHost(g); if (u.world) this.cast(u.world, { t: 'card', ...this.card(u) }, u); if (u.party) { if (!g.who.size && u.party.game === g) u.party.game = null; this.sendParty(u.party); } this.tellFriends(u); }
 
   // ---------------------------------------------------------------- what is passed straight on
   ev(u, m) {
@@ -175,13 +176,13 @@ export class Party63 {
   }
   env(u, m) { const w = u.world; if (!w || w.host !== u.n || JSON.stringify(m.d ?? null).length > 300) return; w.env = m.d; this.cast(w, { t: 'env', d: m.d }, u); }
   // a position: [1][x f32][z f32]... goes out as [1][n][x][z]...; to players far away only now and then
-  state(u, buf) {
+  state(u, buf) { u.heard = this.now();
     const w = u.world; if (!w || buf.length < 10 || buf.length > 160 || w.who.size < 2) return; u.x = buf.readFloatLE(1); u.z = buf.readFloatLE(5); if (!Number.isFinite(u.x + u.z)) return; u.stateN++; let out = null;
     for (const o of w.who.values()) { if (o === u || o.lost || !o.link || this.shut(o, u)) continue; if (Math.hypot(o.x - u.x, o.z - u.z) > this.L.far && o.game !== u.game && u.stateN % 8) continue; if (Math.hypot(o.x - u.x, o.z - u.z) > this.L.far && u.stateN % 4) continue; if (!out) { out = Buffer.allocUnsafe(buf.length + 1); out[0] = 1; out[1] = u.n; buf.copy(out, 2, 1); } o.link.sendState(out); }
   }
   err(u, k) { this.send(u, { t: 'err', k }); }
 
-  msg(u, m) {
+  msg(u, m) { u.heard = this.now();
     switch (m.t) {
       case 'ping': return this.send(u, { t: 'pong', c: +m.c || 0, s: this.now() });
       case 'freq': case 'facc': case 'fdec': case 'fdel': case 'block': case 'unblock': case 'report': case 'create': case 'quick': case 'join': case 'pinv': case 'pacc': case 'pdec': case 'pkick': case 'plead': case 'pick': case 'ans': case 'go': case 'cancel': case 'ev': case 'env': return this[m.t](u, m);
@@ -194,6 +195,10 @@ export class Party63 {
       case 'bye': return this.bye(u);
     }
   }
-  tick() { const now = this.now(); for (const u of [...this.users.values()]) if (u.lost && now - u.lost > this.L.resumeMs) this.bye(u); for (const p of this.parties.values()) if (p.prop && now > p.prop.ends) { if (p.prop.yes.size > 1) this.start(p); else this.endProp(p, 'time'); } for (const [k, r] of this.reports) { for (const [i, t] of r) if (now - t > 864e5) r.delete(i); if (!r.size) this.reports.delete(k); } }
+  // whoever is heard best runs the game (the rivals, the zombies) from now on
+  gameHost(g) { const L = [...g.who].filter((o) => !o.lost).sort((a, b) => (b.heard || 0) - (a.heard || 0)), h = L[0] || [...g.who][0]; if (h === g.host) return; g.host = h; for (const o of g.who) this.send(o, { t: 'ghost', id: g.id, n: h.n }); }
+  // a phone that runs a game and goes quiet (tunnel, call, screen off) must not stop it for the others
+  quiet() { const now = this.now(); for (const p of this.parties.values()) { const g = p.game, h = g?.host; if (!h || g.who.size < 2) continue; const q = now - Math.max(h.heard || 0, g.at); if (h.lost ? now - h.lost > 1500 : q > (now - g.at < this.L.loadMs ? 3 : 1) * this.L.quietMs) if ([...g.who].some((o) => o !== h && !o.lost && now - (o.heard || 0) < this.L.quietMs / 2)) this.gameHost(g); } }
+  tick() { this.quiet(); const now = this.now(); for (const u of [...this.users.values()]) if (u.lost && now - u.lost > this.L.resumeMs) this.bye(u); for (const p of this.parties.values()) if (p.prop && now > p.prop.ends) { if (p.prop.yes.size > 1) this.start(p); else this.endProp(p, 'time'); } for (const [k, r] of this.reports) { for (const [i, t] of r) if (now - t > 864e5) r.delete(i); if (!r.size) this.reports.delete(k); } }
 }
 function list(a, max) { return Array.isArray(a) ? a.slice(0, max).filter((x) => typeof x === 'string' && x.length < 16) : []; }

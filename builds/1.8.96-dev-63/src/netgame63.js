@@ -26,7 +26,7 @@ var Play63=class{
   status(){const q=this.N.prop;if(q)return this.title(q.g)+": "+q.yes.length+" of "+q.of+" said yes";return""}
   // ---- everybody starts
   begin(m){const N=this.N,K=this.kind(m.g);if(this.cur)this.stop();N.ui.unpop("g"+m.id);if(!K){N.toast("This phone doesn't know that game. Update the game");N.say("gleave");return}const no=this.blocked(m.g);if(no){N.toast(no);N.say("gleave");return}
-    N.ui.shut();N.ui.quick(false);if(N.ride63)N.getOut();const c=this.cur={id:m.id,g:m.g,a:m.a,seed:m.seed,at:m.at,host:m.host,who:m.who.slice(),me:N.world?.you,rdy:new Set,go:0,K,t:0,out:new Set};N.game=c;c.names=Object.fromEntries(c.who.map(n=>[n,n===c.me?N.name:N.nameOf(n)]));this.G.hud?.banner?.(this.title(m.g),"clear",2.6);
+    N.ui.shut();N.ui.quick(false);if(N.ride63)N.getOut();const c=this.cur={id:m.id,g:m.g,a:m.a,seed:m.seed,at:m.at,host:m.host,drv:m.host,who:m.who.slice(),me:N.world?.you,rdy:new Set,go:0,K,t:0,out:new Set};N.game=c;c.names=Object.fromEntries(c.who.map(n=>[n,n===c.me?N.name:N.nameOf(n)]));this.G.hud?.banner?.(this.title(m.g),"clear",2.6);
     Promise.resolve().then(()=>K.run(c)).then(ok=>{if(ok===false&&this.cur===c)this.quit("The game could not start here")},e=>{console.warn("net game",e);if(this.cur===c)this.quit("The game could not start here")})}
   amHost(){return!!this.cur&&this.cur.host===this.N.world?.you}
   get others(){const c=this.cur;return c?c.who.filter(n=>n!==c.me&&!c.out.has(n)):[]}
@@ -35,7 +35,7 @@ var Play63=class{
   poll(){const c=this.cur;if(!c||c.go||!this.amHost()||!c.mine)return;const all=c.who.every(n=>c.rdy.has(n)||c.out.has(n)||this.N.peers.get(n)?.lost);if(!all&&performance.now()-c.rT<25e3)return;c.go=this.N.L.now()+(c.K.lead0??4600);this.N.ev("at",{id:c.id,at:c.go},null,"g")}
   left(m){const c=this.cur;if(!c||c.id!==m.id)return;c.out.add(m.n);this.N.ui.note(m.name+" left the game");c.K.left?.(c,m.n);this.poll()}
   gone(n){const c=this.cur;if(c&&c.who.includes(n)&&!c.out.has(n)){c.out.add(n);c.K.left?.(c,n);this.poll()}}
-  host(m){const c=this.cur;if(c&&c.id===m.id){c.host=m.n;if(this.amHost()){c.K.takeOver?.(c);this.poll()}}}
+  host(m){const c=this.cur;if(c&&c.id===m.id&&c.host!==m.n){const was=this.amHost();c.host=m.n;if(this.amHost()){c.K.takeOver?.(c);this.poll()}else if(was)c.K.handOver?.(c)}}
   link(s){}
   world(){}
   // the game is over on this phone
@@ -51,10 +51,10 @@ function shuf63(l,r){l=l.slice();for(let i=l.length-1;i>0;i--){const j=Math.floo
 // ---- racing: friends and rivals on the same grid. Every phone drives its own car, the host drives the rivals for all.
 var Race63=class{
   constructor(Y){this.Y=Y;this.N=Y.N;this.G=Y.G;this.cats=["race","track"];this.lead0=5200;for(const k of["race","kart","gp"])Y.runs.set(k,this);const N=this.N;
-    N.hear("bots",(p,d)=>{const c=this.on();if(!c||p.n!==c.host||!d)return;if(Array.isArray(d.l))this.names(c,d.l);if(Array.isArray(d.s))for(const s of d.s){const b=c.bots?.[s[0]];if(b)b.take63(s,d.t)}});
+    N.hear("bots",(p,d)=>{const c=this.on();if(!c||p.n!==c.drv||!d)return;if(Array.isArray(d.l))this.names(c,d.l);if(Array.isArray(d.s))for(const s of d.s){const b=c.bots?.[s[0]];if(b)b.take63(s,d.t)}});
     N.hear("lap",(p,d)=>{const c=this.on(),r=c&&c.row.get(p.n);if(r&&d){r.lap=clamp63(d.l|0,0,99);r.cp=d.c|0}});
     N.hear("fin",(p,d)=>{const c=this.on(),r=c&&c.row.get(p.n);if(!r||!d||!Number.isFinite(d.t)||d.t<5)return;r.done=d.t;r.lap=this.G.racing.race?.V.laps||1;const R=this.G.racing.race;if(R&&R.me.done==null)this.G.hud?.toast?.(p.name+" finished · "+Ll(d.t),2.5);this.check(c)});
-    N.hear("bfin",(p,d)=>{const c=this.on();if(!c||p.n!==c.host||!Array.isArray(d))return;const r=c.bots?.[d[0]]?.row;if(r&&Number.isFinite(d[1]))r.done=d[1]})}
+    N.hear("bfin",(p,d)=>{const c=this.on();if(!c||p.n!==c.drv||!Array.isArray(d))return;const r=c.bots?.[d[0]]?.row;if(r&&Number.isFinite(d[1]))r.done=d[1]})}
   on(){const c=this.Y.cur;return c&&c.K===this?c:null}
   title(g){const[k,...r]=g.split(":");if(k==="kart")return"Karting: "+(this.G.karting.byId.get(r[0])?.name||"");if(k==="gp")return"Grand Prix";return this.G.racing.find(r.join(":"))?.name||"A race"}
   items(cat){const g=this.G,m=g.brothers.me;if(cat==="track"){const l=[...g.karting.list().map(k=>({g:"kart:"+k.id,name:"Karting: "+k.name,sub:"Eight karts · "+k.laps+" laps"+(k.indoor?" · indoors":""),tag:"Together"})),{g:"gp",name:"Grand Prix",sub:"Formula One, eight on the grid",tag:"Together"}];for(const v of g.racing.all())if(v.mx)l.push(this.item(v,m));return l}
@@ -69,7 +69,7 @@ var Race63=class{
     const me=S.me,ai=S.racers.filter(x=>!x.player);put(me.v,order[pl.indexOf(c.me)],me);g.brothers.cam.yaw=me.v.heading+PI63;S.px=me.v.x;S.pz=me.v.z;c.row.set(c.me,me);
     for(const n of pl)if(n!==c.me){const p=this.N.peers.get(n);const row={v:this.stand(p,slots[order[pl.indexOf(n)]]),player:false,net63:n,name:c.names[n],model:p?.spec?.model||"porsche911",i:slots[order[pl.indexOf(n)]][3],lap:0,cp:0,done:null,grip:1,skill:1,pace:1,lat:0,latT:0,off:0,brkF:0,nitro:0,keep:true};c.row.set(n,row)}
     const free=slots.map((_,i)=>i).filter(i=>!order.slice(0,pl.length).includes(i)),keep=ai.slice(0,free.length);for(const x of ai.slice(keep.length))g.traffic.remove(x.v);
-    if(this.Y.amHost()){const nm=new Set(Object.values(c.names).map(n=>n.toLowerCase())),ex=["Jas","Kayla","Reece","Tom","Ada","Nia","Dev","Ellis","Priya","Marcus","Shan","Callum","Bea","Yusuf","Lena"];for(const x of keep){let k=0;while(nm.has(String(x.name).toLowerCase())&&k<ex.length)x.name=ex[k++];nm.add(String(x.name).toLowerCase())}keep.forEach((x,i)=>{put(x.v,free[i],x);x.bot63=i});c.ai=keep;this.tellBots(c)}else{for(const x of keep)g.traffic.remove(x.v);c.free=free;c.slots=slots}
+    if(c.drv===c.me){const nm=new Set(Object.values(c.names).map(n=>n.toLowerCase())),ex=["Jas","Kayla","Reece","Tom","Ada","Nia","Dev","Ellis","Priya","Marcus","Shan","Callum","Bea","Yusuf","Lena"];for(const x of keep){let k=0;while(nm.has(String(x.name).toLowerCase())&&k<ex.length)x.name=ex[k++];nm.add(String(x.name).toLowerCase())}keep.forEach((x,i)=>{put(x.v,free[i],x);x.bot63=i});c.ai=keep;this.tellBots(c)}else{for(const x of keep)g.traffic.remove(x.v);c.free=free;c.slots=slots}
     S.racers=[me,...[...c.row.values()].filter(x=>x!==me),...(c.ai||[])];S.ranked=null;S.t=-6;c.hold=true;this.Y.ready()}
   // friends spread over the grid, not all in front
   mix(total,n,r){const a=shuf63(Array.from({length:total},(_,i)=>i),r);return a}
@@ -77,7 +77,7 @@ var Race63=class{
   // until the first packet of a friend's car arrives there has to be something in the row
   stand(p,s){return p?.car||{id:"net-none",x:s[0],y:0,z:s[1],heading:s[2],sp:0,v:0,model:"porsche911",paint:0x888888,def:Os.porsche911,ph:{vx:0,vz:0,w:0},hidden:true,dead:false}}
   tellBots(c){this.N.ev("bots",{l:c.ai.map(x=>[x.name,x.v.model,x.v.paint,x.v.livery??0,x.v.skin||"",x.slot,typeof x.v.tune==="string"?x.v.tune:""])},null,"g")}
-  names(c,l){const S=this.G.racing.race;if(!S||c.bots.length||this.Y.amHost()){if(!S)c.late=l;return}l.slice(0,8).forEach((b,i)=>{if(!Os[b[1]])return;const s=c.slots?.[b[5]]||S.V.grid[0],p=new Peer63(this.N,{n:100+i,name:String(b[0]).slice(0,20)});p.spec={model:b[1],paint:b[2]|0,livery:b[3]||undefined,skin:b[4]||undefined,tune:b[6]||undefined};const row={v:this.stand(null,s),player:false,net63:100+i,bot:true,name:p.name,model:b[1],i:s[3],lap:0,cp:0,done:null,grip:1,skill:1,pace:1,lat:0,latT:0,off:0,brkF:0,nitro:0,keep:true};
+  names(c,l){const S=this.G.racing.race;if(!S||c.bots.length||c.drv===c.me){if(!S)c.late=l;return}l.slice(0,8).forEach((b,i)=>{if(!Os[b[1]])return;const s=c.slots?.[b[5]]||S.V.grid[0],p=new Peer63(this.N,{n:100+i,name:String(b[0]).slice(0,20)});p.spec={model:b[1],paint:b[2]|0,livery:b[3]||undefined,skin:b[4]||undefined,tune:b[6]||undefined};const row={v:this.stand(null,s),player:false,net63:100+i,bot:true,name:p.name,model:b[1],i:s[3],lap:0,cp:0,done:null,grip:1,skill:1,pace:1,lat:0,latT:0,off:0,brkF:0,nitro:0,keep:true};
       p.row=row;p.take63=(q,t)=>{const l=p.last,x=q[1]/20,z=q[2]/20;if(l&&t<=l.t)return;const s={k:1,t,at:performance.now(),x,z,y:q[3]/20,h:q[4]/1e3,vx:q[5]/50,vz:q[6]/50,yr:q[7]/500,v:q[8]/50,st:q[9]/100,pt:q[10]/200,rl:q[11]/200,f:F63.light|(q[12]&1?F63.brake:0)|(q[12]&2?F63.boost:0)|F63.vis,dm:[0,0,0,0],hp:100,w:0};if([x,z,s.y,s.h,s.vx,s.vz].some(n=>!Number.isFinite(n)))return;p.S.push(s);if(p.S.length>6)p.S.shift();p.last=s};
       c.bots.push(p);S.racers.push(row)})}
   // the race clock is the shared clock, so a time is the same time on every phone
@@ -87,11 +87,11 @@ var Race63=class{
   // my own finish: tell the others, wait for the friends still driving
   mine(R,S){const c=this.on();if(!c)return R.finish();this.N.ev("fin",{t:Math.round(S.me.done*1000)/1000},null,"g");c.fT=performance.now();const l=S.racers.filter(x=>!x.dnf&&x.done!=null&&x.done<S.me.done).length+1;if(!this.check(c))this.G.hud?.toast?.("You finished "+["first","second","third","fourth","fifth","sixth","seventh","eighth"][l-1]+" · waiting for the others",5)}
   check(c){const R=this.G.racing,S=R.race;if(!S||S.me.done==null||c.shown)return false;const wait=[...c.row.values()].some(x=>x.net63&&x.done==null&&!x.dnf&&!c.out.has(x.net63));if(wait&&performance.now()-c.fT<6e4)return false;c.shown=true;R.finish();return true}
-  tick(c,dt){const S=this.G.racing.race;if(!S){if(c.set)this.Y.quit();return}if(c.late){const l=c.late;c.late=null;this.names(c,l)}for(const b of c.bots){b.step(dt);if(b.last&&b.row.done==null&&!b.row.dnf&&performance.now()-b.last.at>4e3){b.row.dnf=true;b.dropCar()}}if(c.fT&&!c.shown&&(this.cT=(this.cT||0)-dt)<=0){this.cT=.5;this.check(c)}
-    if(c.ai&&this.Y.amHost()&&(this.bT=(this.bT||0)-dt)<=0){this.bT=.1;const r=Math.round,s=[];c.ai.forEach((x,i)=>{const v=x.v,p=v.ph||{vx:0,vz:0,w:0};if(x.done!=null&&!x.told){x.told=1;this.N.ev("bfin",[i,Math.round(x.done*1000)/1000],null,"g")}if(v.dead||x.dnf)return;s.push([i,r(v.x*20),r(v.z*20),r((v.y||0)*20),r(wrap63(v.heading)*1e3),r(p.vx*50),r(p.vz*50),r((p.w||0)*500),r((v.sp||0)*50),r((v.steerVis||0)*100),r((v.pitch||0)*200),r((v.roll||0)*200),(v.brake?1:0)|(v.boost>.3?2:0)])});if(s.length)this.N.ev("bots",{t:Math.round(this.N.L.now()),s},null,"g")}
+  tick(c,dt){const S=this.G.racing.race;if(!S){if(c.set)this.Y.quit();return}if(c.late){const l=c.late;c.late=null;this.names(c,l)}for(const b of c.bots){b.step(dt);if(b.last&&b.row.done==null&&!b.row.dnf&&performance.now()-b.last.at>9e3){b.row.dnf=true;b.dropCar()}}if(c.fT&&!c.shown&&(this.cT=(this.cT||0)-dt)<=0){this.cT=.5;this.check(c)}
+    if(c.ai&&c.drv===c.me&&(this.bT=(this.bT||0)-dt)<=0){this.bT=.1;const r=Math.round,s=[];c.ai.forEach((x,i)=>{const v=x.v,p=v.ph||{vx:0,vz:0,w:0};if(x.done!=null&&!x.told){x.told=1;this.N.ev("bfin",[i,Math.round(x.done*1000)/1000],null,"g")}if(v.dead||x.dnf)return;s.push([i,r(v.x*20),r(v.z*20),r((v.y||0)*20),r(wrap63(v.heading)*1e3),r(p.vx*50),r(p.vz*50),r((p.w||0)*500),r((v.sp||0)*50),r((v.steerVis||0)*100),r((v.pitch||0)*200),r((v.roll||0)*200),(v.brake?1:0)|(v.boost>.3?2:0)])});if(s.length)this.N.ev("bots",{t:Math.round(this.N.L.now()),s},null,"g")}
     if(c.lapS!==S.me.lap+":"+S.me.cp){c.lapS=S.me.lap+":"+S.me.cp;this.N.ev("lap",{l:S.me.lap,c:S.me.cp},null,"g")}}
-  left(c,n){const x=c.row?.get(n);if(x&&x.done==null)x.dnf=true;this.check(c)}
-  // the host went: the rivals coast to a stop and count as out
-  takeOver(c){if(!c.ai){for(const b of c.bots){if(b.row.done==null)b.row.dnf=true;b.dropCar()}c.bots.length=0;c.ai=[];if(!c.set)return;if(!c.go)this.Y.poll()}}
+  left(c,n){const x=c.row?.get(n);if(x&&x.done==null)x.dnf=true;if(n===c.drv)this.takeOver(c);this.check(c)}
+  // whoever drives the rivals has left: they are out. (If that phone is only quiet for a moment, it goes on driving them)
+  takeOver(c){if(!c.out.has(c.drv))return;if(!c.set){if(this.Y.amHost())c.drv=c.me;return}if(!c.ai){for(const b of c.bots){if(b.row.done==null)b.row.dnf=true;b.dropCar()}c.bots.length=0;c.ai=[]}}
   stop(c){for(const b of c.bots||[])b.gone();const S=this.G.racing.race;if(S?.net63===c){for(const x of S.racers)if(x.net63)x.keep=true;S.net63=null;this.G.racing.end("done")}}
 };

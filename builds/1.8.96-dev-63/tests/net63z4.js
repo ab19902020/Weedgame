@@ -1,0 +1,4 @@
+const g=GC,O=g.outbreak,m=g.brothers.me,K=O.net63,b=O.bus27;if(!K)return 'no net zombies';const R=[];const L=()=>g.peds.list.filter(u=>u.infected&&!u.dead).sort((p,q)=>Math.hypot(p.x-m.x,p.z-m.z)-Math.hypot(q.x-m.x,q.z-m.z));
+O.immune=1e3;for(let i=0;i<50&&L().length<4;i++)await W8(100);const wk=b.waveKills,k0=O.kills;let n=0;for(let k=0;k<4;k++){const u=L()[0];if(!u)break;n++;for(let i=0;i<8&&!u.dead;i++){O.hit(u,0,30,{zone:'head',how:'shot',push:.5});await W8(120)}}
+await W8(500);R.push('killed '+n+', host counts '+(b.waveKills-wk)+', credited to me '+(O.kills-k0)+', score '+b.score);
+const p=[...K.N.peers.values()][0];m.x=p.x+7;m.z=p.z+7;m.hp=100;O.armour=0;O.immune=0;let t=0;while(m.hp>=100&&t<9000){await W8(200);t+=200}R.push('bitten: hp '+m.hp.toFixed(0)+' after '+t+' ms');O.immune=1e3;return R.join('\n')
