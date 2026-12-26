@@ -177,6 +177,32 @@ body #net63 .games63 button{background:#232733;padding:9px 10px 9px 44px;positio
 #net63 [data-sport64=more] button:before{background:#76baff;clip-path:polygon(0 100%,0 42%,30% 42%,30% 0,66% 0,66% 65%,100% 65%,100% 100%)}
 body #net63 :is(.friends63,.lead63,main p,main label){font:var(--copy64);color:var(--mist)}
 body #net63 main input{min-height:44px;border-left:3px solid #75bdff}
+
+/* Keep the printed logo under an opaque fascia on the pause screen. */
+body #countyMenu:not(.titling){background:linear-gradient(102deg,#101117 0 43%,#101117f6 48%,transparent 65%),url(menu/home.webp) center/cover;padding-block:var(--safe64)}
+body #countyMenu:not(.titling) .menuContent>h1{margin:6px 0 13px}
+body #countyMenu:not(.titling) nav button{min-height:44px;padding:7px 12px}
+body #countyMenu.titlePrefs .menuContent{width:min(880px,92vw);margin:auto;padding:0}
+body #countyMenu.titlePrefs .preferences{background:var(--road);border-top:4px solid var(--acid);display:flex;flex-direction:column;max-height:calc(var(--height64) - 8px);box-sizing:border-box;padding:8px 14px;gap:6px}
+body #countyMenu .preferences .rgList{min-height:0;overflow:auto}
+body #countyMenu .preferences .rgList label{font:var(--copy64);padding:6px 12px;border-bottom:1px solid #ffffff20}
+body #countyMenu .preferences .rgList label:nth-child(odd){background:#20232d}
+body #countyMenu .preferences :is(button,select),body #countyMenu .preferences .rgList select{min-height:44px;font-size:14px}
+body #countyMenu .preferences .rgTabs button{font:var(--label64);padding:4px}
+body #arms63 .c63{--ink64:var(--acid);background:linear-gradient(100deg,#101117 20%,#12141ce8),url(menu/arms63.webp) center/cover}
+body #arms63 .c63 :is(.on63,.go63){background:var(--acid);color:var(--road)}
+body #arms63 .l63 button{font:var(--copy64);border-radius:2px}
+body #arms63 .c63 .s63{background:#181b23}
+body #arms63 .c63 .b63{font:var(--copy64)}
+body #gc-dealer .dk,body #gc-garage-ui #gc-garage-dock,body #counterPanel .cp-card,body #techPanel{
+ background:linear-gradient(140deg,#252730,#101117);border:0;border-top:4px solid var(--acid);border-radius:0;clip-path:var(--slice64);font:var(--copy64);max-height:var(--height64);color:var(--paper)
+}
+body #gc-dealer .bn,body #counterPanel .cp-head,body #techPanel .tzHead{background:#101117;border-bottom:1px solid #ffffff30}
+body #gc-dealer .bn b,body #gc-dealer .nm,body #counterPanel .cp-head b,body #techPanel h3,body #gc-garage-ui h2{font:var(--label64);color:var(--acid)}
+body :is(#gc-dealer,#gc-garage-ui,#counterPanel,#techPanel) button{min-height:44px;min-width:44px;font:var(--label64);border-radius:3px}
+body :is(#gc-dealer,#gc-garage-ui,#counterPanel,#techPanel) small{font:var(--copy64);color:var(--mist)}
+body #techPanel .tzItem{background:#23252e;border:0;border-left:3px solid #656a79;border-radius:0}
+body :is(#phone,#countyMenu,#county,#gc-dealer,#gc-garage-ui,#counterPanel,#techPanel,#shipMenu,#shipBoard,#arms63,#net63,#d58lobby,#missionBailModal,.card64) button:is(:focus-visible,.pad-focus){outline:2px solid white!important;outline-offset:-3px;box-shadow:inset 0 0 0 5px #07090d!important}
 #works58 .pn .card64 p.stamp64{justify-self:start;font:italic 800 16px RG;color:var(--acid)}
 #shipBoard.card64 .go .start,#works58 .pn .card64 button.primary64{background:var(--acid);color:var(--road);flex-grow:1.5}
 #fight28 article.card64 .bars64{min-height:10px}
@@ -196,3 +222,7 @@ body #net63 .games63 button small{opacity:1;color:#ccd4e1}
 #county .ticker .report26.card64{width:100%;margin:0 auto;max-height:calc(var(--height64) - 120px)}
 #county .ticker .report26.card64 .scorers26{font:var(--copy64)}
 #county:has(.report26.card64) button{min-width:44px;min-height:44px}
+body #techPanel :is(.tzHead,.tzItem) button,body #counterPanel button:not([hidden]){min-width:44px!important;min-height:44px!important;font:var(--label64)}
+body #techPanel .tzItem button{min-width:110px!important;background:var(--acid);color:var(--road)}
+body #techPanel .tzItem button:disabled{background:#343744;color:#dbe2ef}
+body #techPanel .tzItem small{font:var(--copy64);color:var(--mist)}
