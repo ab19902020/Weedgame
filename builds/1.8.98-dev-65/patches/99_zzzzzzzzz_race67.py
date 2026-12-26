@@ -31,3 +31,5 @@ rep(A,'let T=wn(m,p.i-4),k=wn(m,T+1)','let T=past67(this,m,p),k=wn(m,T+1)')
 # karting: where the track runs over itself, my place on it is looked for on my own level only (laps used to count double)
 rep(A,'m=d3(i,h.i,d.x,d.z,60)','m=i.kart?deck67(i,h.i,d,26):d3(i,h.i,d.x,d.z,60)')
 rep(A,':Rht(i,h,A,g,d.x,d.z)',':(!i.kart||Math.abs((d.y||0)-i.Y[i.checkpoints[h.cp]])<2)&&Rht(i,h,A,g,d.x,d.z)')
+# rivals out of sight (over 500 m away) brake and accelerate like the ones you can see
+rep(A,'_=Math.min(k*Math.sqrt(UM(T,k)),T.vmax*.97),C=(p.frac||0)+_*t','_=i.gp||i.mx||s.kart?Math.min(k*Math.sqrt(UM(T,k)),T.vmax*.97):far67(m,p,A,T,t),C=(p.frac||0)+_*t')

@@ -122,3 +122,8 @@ class Night67{
  }
 }
 function deck67(V,t,v,s){let n=t,a=1e18;for(let r=-8;r<=s;r++){const l=wn(V,t+r),h=Math.abs((v.y||0)-V.Y[l]),c=(V.X[l]-v.x)**2+(V.Z[l]-v.z)**2+(h>1.6?900:0);if(c<a){a=c;n=l}}return {i:n,d:a>=900?Math.hypot(V.X[n]-v.x,V.Z[n]-v.z):Math.sqrt(a)}}
+// a rival too far away to be seen still brakes for corners and has to pull away again (it used to take every corner flat out)
+function far67(V,p,v,T,t){
+ const g=T.mu*p.grip,at=i=>{const k=V.VMAX[i]*Math.sqrt(g)*p.pace;return Math.min(k*Math.sqrt(UM(T,k)),T.vmax*.97)},sp=Math.abs(v.sp||0),st=V.total/V.n||4;let b=at(p.i);
+ for(let k=2;k<44;k+=2){const u=at(wn(V,p.i+k));if(u<b)b=Math.min(b,Math.sqrt(u*u+2*7.5*k*st))}
+ const e=sp/Math.max(20,T.vmax);return b>sp?Math.min(b,sp+(6.2*(1-e*e)+.4)*t):Math.max(b,sp-10*t)}
