@@ -14,10 +14,13 @@ var Link63=class{
     const slow=setTimeout(()=>{if(w.readyState===0)w.close()},9000);
     w.onopen=()=>{clearTimeout(slow);if(this.ws!==w)return w.close();this.say(this.N.hello())};
     w.onmessage=e=>{if(this.ws!==w)return;if(typeof e.data!=="string")return this.N.onBin(new DataView(e.data));let m;try{m=JSON.parse(e.data)}catch{return}
-      if(m.t==="welcome"){this.n=0;this.off=null;this.best.length=0;this.state("on");this.ping();clearInterval(this.pt);this.pt=setInterval(()=>this.ping(),this.best.length<6?900:4000)}else if(m.t==="pong")return this.pong(m);
+      if(m.t==="welcome"){this.n=0;this.ever=true;this.off=null;this.best.length=0;this.state("on");this.ping();clearInterval(this.pt);this.pt=setInterval(()=>this.ping(),this.best.length<6?900:4000)}else if(m.t==="pong")return this.pong(m);
       try{this.N.onMsg(m)}catch(x){console.warn("net "+m.t,x)}};
     w.onclose=e=>{clearTimeout(slow);if(this.ws!==w)return;this.ws=null;clearInterval(this.pt);if(this.st==="off")return;if(e.code===4001){this.state("off");return this.N.onOut("Your account is playing on another device")}if(e.code===4002){this.state("off");return this.N.onOut(e.reason==="old"?"There is a newer version of the game. Update to play online":"The server turned this phone away")}this.later()};w.onerror=()=>{}}
-  later(){this.n++;this.state("wait");clearTimeout(this.tm);this.tm=setTimeout(()=>this.go(),Math.min(20e3,700*1.8**Math.min(9,this.n))*(.8+Math.random()*.4))}
+  // a small server sleeps after a quiet spell and needs a minute to get up: knock as soon as the Online window opens
+  wake(){if(this.up||this.wk>performance.now()-3e5)return;this.wk=performance.now();this.find().then(y=>{if(y&&!this.up)fetch(this.url.replace(/^ws/,"http").replace(/\/?(\?.*)?$/,"/healthz"),{mode:"no-cors",credentials:"omit",referrerPolicy:"no-referrer"}).catch(()=>{})})}
+  get waking(){return!this.ever&&this.n>0&&(this.st==="wait"||this.st==="calling")}
+  later(){this.n++;this.state("wait");clearTimeout(this.tm);this.tm=setTimeout(()=>this.go(),Math.min(this.ever?20e3:5e3,700*1.8**Math.min(9,this.n))*(.8+Math.random()*.4))}
   end(say){if(say&&this.ws?.readyState===1)this.say({t:"bye"});const w=this.ws;this.ws=null;this.n=0;clearTimeout(this.tm);clearInterval(this.pt);this.state("off");try{w?.close(1000)}catch{}}
   get up(){return this.ws?.readyState===1&&this.st==="on"}
   say(m){if(this.ws?.readyState===1)this.ws.send(JSON.stringify(m))}
@@ -145,12 +148,14 @@ var Net63=class{
   nameOf(n){return n===this.world?.you?"You":this.peers.get(n)?.name||"Player"}
   onBin(d){if(d.byteLength<29||d.getUint8(0)!==1)return;this.peers.get(d.getUint8(1))?.take(d)}
   onMsg(m){const U=this.ui;switch(m.t){
-    case"welcome":this.code=m.code;this.name=m.name;if(!this.pr.name)this.pr.name=m.name;this.pr.on=true;this.keep();if(!this.play?.cur)this.say("gleave");this.keepWorld=!!this.world;if(this.world)setTimeout(()=>{if(this.keepWorld){this.keepWorld=false;this.clear();U?.draw()}},1500);break;
+    case"welcome":this.code=m.code;this.name=m.name;if(!this.pr.name)this.pr.name=m.name;this.pr.on=true;this.keep();if(!this.play?.cur)this.say("gleave");this.keepWorld=!!this.world;const led=this.party?.lead?1:0;if(this.world)setTimeout(()=>{if(!this.keepWorld)return;
+      // the server knows nothing of my room any more (started again, or I was away too long): back in with the same code
+      const c=this.world.pub?"":this.world.code;this.keepWorld=false;if(this.play?.cur)this.play.quit("The connection was gone too long, the game is over");if(!c){this.clear();U?.draw();return}this.say("join",{room:c,back:1,lead:led});this.backT=setTimeout(()=>{this.clear();U?.draw()},4000)},1500);break;
     case"friends":this.on63=new Map(Object.entries(m.on));for(const f of this.pr.friends){const o=this.on63.get(f.code);if(o)f.name=o.name}this.keep();break;
     case"friend":{const was=this.on63.has(m.code);if(m.on)this.on63.set(m.code,m);else this.on63.delete(m.code);const f=this.pr.friends.find(x=>x.code===m.code);if(f){f.name=m.name||f.name;if(m.on&&!was)U?.note(f.name+" is online")}break}
     case"freq":if(!this.reqs.some(r=>r.code===m.code)){this.reqs.push({code:m.code,name:m.name});U?.pop("f"+m.code,{title:m.name,text:"wants to be your friend",yes:"Accept",no:"No thanks",ms:20e3,go:y=>this.answer(m.code,y)})}break;
     case"fadd":this.reqs=this.reqs.filter(r=>r.code!==m.code);U?.unpop("f"+m.code);if(!this.isFriend(m.code)){this.pr.friends.push({code:m.code,name:m.name});this.keep();this.toast("You and "+m.name+" are friends now")}break;
-    case"world":{this.keepWorld=false;const fresh=!this.world||this.world.code!==m.code||this.world.seed!==m.seed;if(fresh)this.clear();this.world=m;const ns=new Set(m.who.map(o=>o.n));for(const[n,p]of this.peers)if(!ns.has(n)){p.gone();this.peers.delete(n)}for(const o of m.who)if(o.n!==m.you){const p=this.peers.get(o.n);p?p.card(o):this.peers.set(o.n,new Peer63(this,o))}this.specT=this.fitT=0;this.lastSpec=this.lastFit="";if(m.env&&m.host!==m.you)this.env(m.env,true);if(fresh)this.toast(m.pub?"You are in an open world · "+m.who.length+" of 8 here":m.who.length>1?"You joined "+(this.nameOf(m.host))+" · "+m.who.length+" of 8 here":"Your room is open · code "+m.code,4);this.play?.world();break}
+    case"world":{this.keepWorld=false;clearTimeout(this.backT);const fresh=!this.world||this.world.code!==m.code||this.world.seed!==m.seed;if(fresh)this.clear();this.world=m;const ns=new Set(m.who.map(o=>o.n));for(const[n,p]of this.peers)if(!ns.has(n)){p.gone();this.peers.delete(n)}for(const o of m.who)if(o.n!==m.you){const p=this.peers.get(o.n);p?p.card(o):this.peers.set(o.n,new Peer63(this,o))}this.specT=this.fitT=0;this.lastSpec=this.lastFit="";if(m.env&&m.host!==m.you)this.env(m.env,true);if(fresh)this.toast(m.pub?"You are in an open world · "+m.who.length+" of 8 here":m.who.length>1?"You joined "+(this.nameOf(m.host))+" · "+m.who.length+" of 8 here":"Your room is open · code "+m.code,4);this.play?.world();break}
     case"join":if(m.n!==this.world?.you){this.peers.get(m.n)?.gone();this.peers.set(m.n,new Peer63(this,m));this.lastSpec=this.lastFit="";U?.note(m.name+" joined");this.envT=0}break;
     case"gone":{const p=this.peers.get(m.n);if(p){U?.note(p.name+" left");if(this.ride63?.n===m.n)this.getOut();p.gone();this.peers.delete(m.n)}this.play?.gone(m.n);break}
     case"lag":{const p=this.peers.get(m.n);if(p)p.lost=true;break}

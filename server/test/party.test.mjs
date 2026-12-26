@@ -90,3 +90,11 @@ test('a game goes on when the phone that runs it drops out or goes quiet, and co
   const a2 = { got: [], send: (m) => a2.got.push(m), close() {} }; P.hello({ v: 1, secret: '1'.repeat(32), name: 'N1' }, a2); assert.equal(a2.got.findLast((m) => m.t === 'ghost').n, h.u.n); run(5, [a, b, c]); assert.equal(g.host, h.u);
   run(3, [a, o]); assert.equal(g.host, h.u); run(3, [a, o]); assert.notEqual(g.host, h.u); // quiet, but still connected
 });
+
+test('the server was started again: everybody drops back into the same room, the old lead leads', async () => {
+  const R = await serve({ port: 0, log: () => {}, limits: {}, perIp: 400 }), l = []; for (let i = 0; i < 3; i++) { const b = new Bot(R.port, 800 + i); l.push(b); await b.on(); }
+  const [a, b, c] = l; b.say({ t: 'join', room: 'ABCDE2', back: 1 }); assert.equal((await b.get('world')).code, 'ABCDE2');
+  a.say({ t: 'join', room: 'abcde2', back: 1, lead: 1 }); assert.equal((await a.get('world')).who.length, 2); assert.equal((await a.get('party', (m) => m.who.length === 2)).lead, 1);
+  c.say({ t: 'join', room: 'ABCDE2', back: 1, lead: 1 }); assert.equal((await c.get('world')).who.length, 3); assert.equal((await c.get('party', (m) => m.who.length === 3)).lead, 0); // only one takes the lead back
+  const d = new Bot(R.port, 805); await d.on(); d.say({ t: 'join', room: 'ZZZZZ9' }); assert.equal((await d.get('err')).k, 'room'); d.say({ t: 'join', room: 'ZZ', back: 1 }); assert.equal((await d.get('err')).k, 'room'); R.close();
+});

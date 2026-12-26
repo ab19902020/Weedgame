@@ -103,7 +103,7 @@ export class Party63 {
   out(u) { const r = this.reports.get(u.id); if (!r) return false; const t = this.now() - 864e5; let n = 0; for (const x of r.values()) if (x > t) n++; return n >= 5; } // five different players in a day: no open worlds for the rest of it
 
   // ---------------------------------------------------------------- worlds
-  newWorld(pub) { let code; do code = rnd(6); while (this.worlds.has(code)); const w = { code, pub: !!pub, who: new Map(), seed: crypto.randomInt(1, 2 ** 31), at: this.now(), env: null, host: 0 }; this.worlds.set(code, w); return w; }
+  newWorld(pub, code) { if (!code) do code = rnd(6); while (this.worlds.has(code)); const w = { code, pub: !!pub, who: new Map(), seed: crypto.randomInt(1, 2 ** 31), at: this.now(), env: null, host: 0 }; this.worlds.set(code, w); return w; }
   room(w) { return this.L.world - w.who.size; }
   worldMsg(w, u) { return { t: 'world', code: w.pub ? undefined : w.code, pub: w.pub ? 1 : 0, you: u.n, host: w.host, seed: w.seed, env: w.env, who: [...w.who.values()].filter((o) => !this.shut(u, o)).map((o) => this.card(o)) }; }
   card(u) { return { n: u.n, name: u.name, look: u.look, party: u.party?.id, lost: u.lost ? 1 : undefined, busy: u.busy || undefined }; }
@@ -126,9 +126,13 @@ export class Party63 {
     this.moveParty(p, b || this.newWorld(true));
   }
   join(u, m) { // with a room code
-    const w = this.worlds.get(String(m.room || '').toUpperCase().replace(/[^A-Z2-9]/g, '')); if (!w) return this.err(u, 'room'); if (w.pub) return this.err(u, 'room');
+    const code = String(m.room || '').toUpperCase().replace(/[^A-Z2-9]/g, ''); let w = this.worlds.get(code);
+    // back: this server was started again and forgot everybody; the first of the group to return opens the same room, the old lead leads again
+    if (!w && m.back && code.length === 6 && !u.world) { w = this.newWorld(false, code); w.back = this.now(); }
+    if (!w) return this.err(u, 'room'); if (w.pub) return this.err(u, 'room');
     for (const o of w.who.values()) if (o.blocks.has(u.bid)) return this.err(u, 'room'); if (w === u.world) return; if (this.room(w) < 1) return this.err(u, 'full');
-    const host = w.who.get(w.host) || [...w.who.values()][0]; if (host.party.who.size < this.L.party) this.joinParty(u, host.party); this.enter(u, w); this.sendParty(u.party);
+    const host = w.who.get(w.host) || [...w.who.values()][0]; if (host && host.party.who.size < this.L.party) this.joinParty(u, host.party); this.enter(u, w);
+    if (m.back && m.lead && w.back && this.now() - w.back < 60e3 && !w.led) { w.led = 1; u.party.lead = u; } this.sendParty(u.party);
   }
   joinFriend(u, m) { const f = this.byCode.get(m.code); if (!f || f.lost || !this.mutual(u, f)) return this.err(u, 'off'); if (!f.open) return this.err(u, 'shut'); if (f.party.who.size >= this.L.party || (f.world && this.room(f.world) < 1)) return this.err(u, 'full'); if (!f.world) this.enter(f, this.newWorld(false)); this.joinParty(u, f.party); this.enter(u, f.world); this.sendParty(u.party); }
 
