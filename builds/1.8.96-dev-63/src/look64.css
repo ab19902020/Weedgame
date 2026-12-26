@@ -232,6 +232,11 @@ body :is(#phone,#countyMenu,#county,#gc-dealer,#gc-garage-ui,#counterPanel,#tech
 .apps64[data-page64=outbreak]{--cover64:url(open59.webp)}
 .apps64[data-page64=fight28],.apps64[data-page64=arms63]{--cover64:url(menu/arms63.webp)}
 .apps64[data-page64=royale]{--cover64:url(drop58/london.webp)}
+#phone.os.magic .phApp.record64 i{background:var(--acid)!important;color:var(--road)}
+#phone.os.magic .phApp.record64 .icon64{width:26px;height:26px;stroke:var(--road);fill:none}
+.records64 .title64{font-size:18px;margin:16px 0 6px;overflow-wrap:anywhere}
+.records64 .row64{font-size:13px}
+.records64 .row64 b{color:var(--acid)}
 #works58 .pn .card64 p.stamp64{justify-self:start;font:italic 800 16px RG;color:var(--acid)}
 #shipBoard.card64 .go .start,#works58 .pn .card64 button.primary64{background:var(--acid);color:var(--road);flex-grow:1.5}
 #fight28 article.card64 .bars64{min-height:10px}

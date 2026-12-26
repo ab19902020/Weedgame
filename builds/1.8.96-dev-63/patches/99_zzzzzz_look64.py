@@ -15,3 +15,7 @@ rep(A,"◆</span> '+club[1]))}","◆</span> '+club[1]));html+='</section>'}html+
 rep(A,'<div class="games63">','<div class="games63" data-sport64="\'+this.cat+\'">')
 # Style once, when the phone replaces page markup.
 rep(A,'this.body.innerHTML=e,i&&this.filter41()', 'this.body.innerHTML=e,phone64(this),i&&this.filter41()')
+# Add an ordinary app link at the end so existing tile positions stay fixed.
+rep(A,'${d("radio","radio",Ql.radio,"Radio")}', '''${d("radio","radio",Ql.radio,"Radio")}${d("record64","record64",county64.icon("M4 20V9h4v11ZM10 20V4h4v16ZM16 20v-7h4v7Z").outerHTML,"My record")}''')
+rep(A,"groups={play:['quick84',","groups={play:['quick84','record64',")
+before(A,'s_quick84(){return rides84()}', 's_record64(){return record64(this.G)}')

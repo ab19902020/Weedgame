@@ -122,3 +122,44 @@ function phone64(phone){
  }
  body.querySelector('.phGo:not(.ghost),.tour29,button[data-act=launch84],.phRow[data-act]')?.classList.add('start64')
 }
+
+// Reading the raw fields avoids fishing.kit() and royale.stats(), both of
+// which initialise absent save fields. Keep zero counts but omit unset places.
+function record64(game){
+ const me=game.brothers.me,{make}=county64
+ const root=make('div','records64')
+ const head=make('div','phApp-head')
+ head.append(make('b','','My record'))
+ root.append(head)
+ function group(title,entries){
+  const rows=entries.filter(([,number])=>Number.isFinite(number))
+  if(!rows.length)return
+  root.append(make('h3','title64',title))
+  for(const [label,value,format] of rows){
+   const row=make('div','row64')
+   row.append(make('span','',label),make('b','',format?format(value):value.toLocaleString('en-GB')))
+   root.append(row)
+  }
+ }
+ const courses=[...(game.racing?.venues||[]),...(game.racing?.custom||[])]
+ for(const [id,r] of Object.entries(me.races||{})){
+  const course=courses.find(c=>String(c.id)===id)
+  group(course?.name||id,[['Best time',r?.best>0?r.best:null,Ll],['Wins',r?.wins],['Runs',r?.runs]])
+ }
+ group('Outbreak',[['Best wave',book28.swarmBestWave],['Best score',book28.swarmBestScore],['Most infected',book28.swarmBestKills]])
+ group('Backyard Brawl',[['Wins',book28.wins],['Cups',book28.cups]])
+ group('Night Bus · rounds',Object.entries(lastbus58best()||{}).map(([city,n])=>[city[0]?.toUpperCase()+city.slice(1),n]))
+ const works=works58best()
+ group('The Works',[['Best wave',works?.wave],['Wins',works?.wins],['Best time',works?.best>0?works.best:null,Ll]])
+ const r=me.royale
+ group('Drop Zone',[['Played',r?.played],['Wins',r?.wins],['Eliminated',r?.kills],['Best place',r?.best>0?r.best:null]])
+ group('County Cup',[['Cups',book28.cupWins34]])
+ const s=book28.season84
+ if(Array.isArray(s?.results)&&leagues84[s.div]?.[s.club]){
+  const rows=table84(s).rows,place=rows.findIndex(a=>a.i===s.club)
+  group(leagues84[s.div][s.club][1],[['Matches',s.results.length],['Goals',s.goals],['Position',place>=0&&s.results.length?place+1:null],['Points',rows[place]?.pts]])
+ }
+ group('Angler · personal bests',Object.entries(me.items?.fishing?.pb||{}).map(([fish,lb])=>[n6[fish]?.name||fish,lb,bH]))
+ if(root.children.length===1)root.append(make('p','empty64','No records yet.'))
+ return root.outerHTML
+}
