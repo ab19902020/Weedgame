@@ -4,7 +4,7 @@ const CATS63=[["race","Races"],["track","Karts, F1 and scrambles"],["zed","Zombi
 var Play63=class{
   constructor(N){this.N=N;N.play=this;this.G=N.G;this.cat="race";this.filter="near";this.cur=null;this.runs=new Map;this.want=null;
     N.hear("want",(p,d)=>{if(N.party?.lead&&p.mate&&d&&typeof d.g==="string"&&this.known(d.g))N.ui.pop("gw"+p.n,{title:p.name,text:"suggests "+this.title(d.g),yes:"Pick it",no:"Not now",ms:20e3,go:y=>y&&this.pick(d.g,d.a)})});
-    N.hear("rdy",(p,d)=>{const c=this.cur;if(!c||c.id!==d?.id)return;c.rdy.add(p.n);this.poll()});N.hear("at",(p,d)=>{const c=this.cur;if(c&&c.id===d?.id&&p.n===c.host&&Number.isFinite(d.at))c.go=clamp63(d.at,N.L.now()-2e4,N.L.now()+3e4)});new Race63(this);new Zed63(this)}
+    N.hear("rdy",(p,d)=>{const c=this.cur;if(!c||c.id!==d?.id)return;c.rdy.add(p.n);this.poll()});N.hear("at",(p,d)=>{const c=this.cur;if(c&&c.id===d?.id&&p.n===c.host&&Number.isFinite(d.at))c.go=clamp63(d.at,N.L.now()-2e4,N.L.now()+3e4)});new Race63(this);new Zed63(this);new Bank63(this);new Crew63(N)}
   // ---- what there is to play. Every kind has: items(), run(cur) and, if it needs it, more
   kind(g){return this.runs.get(String(g).split(":")[0])}
   known(g){return!!this.kind(g)}
@@ -39,7 +39,7 @@ var Play63=class{
   link(s){}
   world(){}
   // the game is over on this phone
-  stop(){const c=this.cur;if(!c)return;this.cur=null;this.N.game=null;this.N.envT=0;try{c.K.stop?.(c)}catch(e){console.warn(e)}}
+  stop(){const c=this.cur;this.N.ui.noResult?.();if(!c)return;this.cur=null;this.N.game=null;this.N.envT=0;try{c.K.stop?.(c)}catch(e){console.warn(e)}}
   quit(t){const c=this.cur;if(!c)return;this.stop();this.N.say("gleave");if(t)this.N.toast(t);this.N.ui.draw()}
   // the same game once more: the lead invites the group again, anybody else suggests it
   again(){const g=this.cur?.g,N=this.N;if(!g)return false;this.quit();if(!N.party||N.party.lead){this.pick(g);if((N.party?.who.length||1)>1)N.toast("Invite sent")}else{N.ev("want",{g},[N.party.who.find(o=>o.lead)?.n],"p");N.toast("Suggested to the lead")}return true}
@@ -60,7 +60,7 @@ var Race63=class{
   items(cat){const g=this.G,m=g.brothers.me;if(cat==="track"){const l=[...g.karting.list().map(k=>({g:"kart:"+k.id,name:"Karting: "+k.name,sub:"Eight karts · "+k.laps+" laps"+(k.indoor?" · indoors":""),tag:"Together"})),{g:"gp",name:"Grand Prix",sub:"Formula One, eight on the grid",tag:"Together"}];for(const v of g.racing.all())if(v.mx)l.push(this.item(v,m));return l}
     return g.racing.all().filter(v=>!v.mx&&!v.kart&&!v.gp&&v.type!=="timeattack"&&!v.custom).map(v=>this.item(v,m)).sort((a,b)=>a.q-b.q)}
   item(v,m){const g=this.G,ty=g.racing.typeOf(v),q=Math.hypot(v.X[v.start]-m.x,v.Z[v.start]-m.z),L=v.total||v.length||0;return{g:"race:"+g.racing.key(v),name:v.name,q,sub:(ty==="drag"?"Quarter mile":ty==="p2p"?"Any route you like · "+(v.crow/1609.34).toFixed(1)+" miles":v.loop?v.laps+" laps of "+(L/1609.34).toFixed(1)+" miles":(L/1609.34).toFixed(1)+" miles")+" · starts "+mm63(q)+" away",tag:"Together"}}
-  async run(c){const g=this.G,R=g.racing,[k,...r]=c.g.split(":");c.row=new Map;c.bots=[];
+  async run(c){const g=this.G,R=g.racing,[k,...r]=c.g.split(":");c.row=new Map;c.bots=[];{const m=g.brothers.me,v=g.brothers.vehicleOf(m),bike=v&&/dirtbike|pitbike/.test(v.model),mx=r[0]==="mx";if(v&&(k!=="race"||bike!==mx)){m.vehicle=null;v.player=false;v.sp=0}}
     if(k==="kart"){const t=g.karting.byId.get(r[0]);if(!t)return false;const m=g.brothers.me;m.cash=(m.cash??0)+t.price;await g.karting.quick(r[0])}else if(k==="gp")await g.circuit.quick();else{const id=r.join(":"),t0=performance.now();while(!R.find(id)&&performance.now()-t0<2e4)await new Promise(f=>setTimeout(f,300));if(!R.find(id))return false;await R.quickStart(id,"porsche911")}
     const t0=performance.now();while(!R.race&&performance.now()-t0<4e4&&this.Y.cur===c)await new Promise(f=>setTimeout(f,150));return!!R.race}
   // called as soon as the ordinary race stands on the grid: friends take their places, the rest are rivals driven by the host

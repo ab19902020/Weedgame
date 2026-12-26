@@ -2,7 +2,7 @@
 import os
 A='app.js'
 N=src('net63.js').replace('@@NET63@@',os.environ.get('NET63',''))
-before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js'))
+before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js'))
 rep(A,'P.arms63=new Arms63(P);','P.arms63=new Arms63(P);P.net63=new Net63(P);')
 # after the hud and the rest exist
 rep(A,'P.renderer.setAnimationLoop(Nne);resume63(P);','P.renderer.setAnimationLoop(Nne);resume63(P);new NetUi63(P.net63);new Play63(P.net63);if(P.net63.back)P.net63.start();')
@@ -65,3 +65,11 @@ rep(A,'if(again)again.onclick=()=>{\n','if(again)again.onclick=()=>{if(this.net6
 rep(A,'wasted(t="someone"){if(this.G.outbreak?.active)return','wasted(t="someone"){if(this.G.outbreak?.active&&this.G.outbreak.net63?.fell())return;if(this.G.outbreak?.active)return')
 rep(A,'let l=e.tiles.ground(a,r,t.y);\n      if(l==null||Math.abs(l-t.y)>5||!e.tiles.bodyClear(a,r,.45))continue;','if(this.net63?.crowd(a,r))continue;let l=e.tiles.ground(a,r,t.y);\n      if(l==null||Math.abs(l-t.y)>5||!e.tiles.bodyClear(a,r,.45))continue;')
 rep(A,'P.outbreak.active&&(c.length=1,!P.outbreak.over&&c.push(...P.outbreak.bus27?.rowsWorld||[]))','P.outbreak.active&&(c.length=1,!P.outbreak.over&&c.push(...P.outbreak.bus27?.rowsWorld||[]),P.net63.add(c))')
+
+# ---- robbing a bank together
+rep(A,'function bankScore49(j,site,cash,kind){','function bankScore49(j,site,cash,kind){j.G.net63?.crew?.take(site,cash,kind);')
+rep(A,"finish();G.hud?.toast?.('Getaway bonus lost',2);return","finish();G.net63?.crew?.over(r,false);G.hud?.toast?.('Getaway bonus lost',2);return")
+rep(A,'if(!e){if(curIn?._drill)this.ensureDrillMesh(curIn,false,false);return}','if(!e){if(curIn?._drill&&!this.G.net63?.crew?.drill(curIn))this.ensureDrillMesh(curIn,false,false);return}')
+rep(A,'if(t.act==="bankRob")return this.start(e,"window",yZt,t.win),true;','if(t.act==="crew63")return this.G.net63.crew.fix(t);if(t.act==="bankRob")return this.start(e,"window",yZt,t.win),true;')
+rep(A,'let i=t.site,n=this.G.time,a=this.job,vs=this.vaultState(i.id);\n    if(a&&a.site===i){','const z63=this.G.net63?.crew?.prompt(t,e);if(z63)return z63;let i=t.site,n=this.G.time,a=this.job,vs=this.vaultState(i.id);\n    if(a&&a.site===i){')
+rep(A,'finish();me.cash=Math.round((He(me)+bonus)*100)/100;','finish();me.cash=Math.round((He(me)+bonus)*100)/100;G.net63?.crew?.over(r,true,bonus);')

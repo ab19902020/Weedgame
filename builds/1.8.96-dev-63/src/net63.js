@@ -180,7 +180,7 @@ var Net63=class{
     
     for(const p of this.peers.values()){p.step(dt);if(p.a.visible&&(p.x-c.x)**2+(p.z-c.z)**2<4900)near++}this.near=near;
     if(this.world&&this.L.up){this.tell(dt);if((this.envT=(this.envT||0)-dt)<=0&&this.world.host===this.world.you&&this.peers.size&&!this.game){this.envT=20;this.say("env",{d:{h:Math.round(G.world.hours()*1000)/1000,w:G.world.s?.seg?.state}})}}
-    this.play?.update(dt);this.ui?.frame(dt)}
+    this.play?.update(dt);this.crew?.update(dt);this.ui?.frame(dt)}
   // what my own character is doing, small enough to send 15 times a second
   tell(dt){const G=this.G,m=this.me,B=G.brothers,v=B.vehicleOf(m),fl=G.flight?.active;this.count();if((this.sT-=dt)>0)return;const D=this.buf,a=B.actor[B.active];let k=fl?K63.fly:this.ride63?K63.ride:v?K63.drive:G.parachute?.state?K63.chute:K63.foot,o=26,f=0;
     this.looks(v);let x=m.x,y=m.y,z=m.z,h=m.heading,sp=B.speedNow||0;
