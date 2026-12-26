@@ -53,7 +53,7 @@ All in a test browser on a computer with a software graphics driver and with **p
 | **Real server** asleep | woke up and let the game in by itself, nothing to press, within about two minutes |
 | **No internet at all**: race, Formula One, karts, BMX, motorbike, surf, skatepark, jet ski, speedboat, yard fight, Night Bus, Works, outbreak, swarm (and again), Last Light, night watch, Drop Zone, Shipment, football, drone, saving | each starts from its own button and can be left; saved. Overtime stays locked until the Works are won, as intended |
 | 49 screens at 800×360 and 960×443 (`game/tools/screens.cjs`) | all open, looked at |
-| Controller: accept, decline, results, phrases | pass |
+| Controller: accept, decline, phrases, and every result, pause and question card with a menu | pass; new: the race card answers to the controller, left/right works on the zombie cards |
 | 800×360 and 960×443 | everything readable and pressable |
 | Longboard and shortboard from Quick Play | start within a second |
 
