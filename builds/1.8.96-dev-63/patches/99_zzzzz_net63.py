@@ -2,7 +2,7 @@
 import os
 A='app.js'
 N=src('net63.js').replace('@@NET63@@',os.environ.get('NET63',''))
-before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js')+src('netscore63.js'))
+before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js')+src('netscore63.js')+src('netship63.js'))
 rep(A,'P.arms63=new Arms63(P);','P.arms63=new Arms63(P);P.net63=new Net63(P);')
 # after the hud and the rest exist
 rep(A,'P.renderer.setAnimationLoop(Nne);resume63(P);','P.renderer.setAnimationLoop(Nne);resume63(P);new NetUi63(P.net63);new Play63(P.net63);if(P.net63.back)P.net63.start();')
@@ -80,3 +80,7 @@ rep(A,'e.startsWith("greenCounty.")&&typeof s=="string"&&localStorage.setItem(e,
 # Quick Play, longboard: the bay at Sunset Cove is a little over a metre deep and the start asked for 1.5 m, so it never began
 A6=[a for a in('spot.sea-floor<1.5','spot.sea - floor < 1.5') if a in F[A]][0]
 rep(A,A6,'spot.sea-floor<(tries>8?1:1.5)')
+
+# the shootout with friends: somebody on top of a container is hit where they stand
+rep(A,'d=this.gy,u=i(t,e,K3t','d=r.n63?r.y:this.gy,u=i(t,e,K3t')
+rep(A,'this.gy+(e.crouch?.8:1.15)','(e.n63?e.y:this.gy)+(e.crouch?.8:1.15)')

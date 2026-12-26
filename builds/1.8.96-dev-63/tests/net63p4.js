@@ -1,0 +1,5 @@
+const S=GC.shipment,N=GC.net63,c=N.play.cur,o={n:N.pr.name},m=GC.brothers.me,q=S.bots.filter(b=>!b.n63&&b.team===1);const b=q.find(b=>!b.dead)||q[0];S.me.spawnT=9;let sh=0;
+// smooth? largest jump per step of one soldier
+let mx=0,p=null;const st=[];for(let i=0;i<30;i++){await W8(60);if(p&&!b.dead){const d=Math.hypot(b.u-p[0],b.v-p[1]);st.push(+d.toFixed(2))}p=[b.u,b.v]}o.jump=Math.max(...st);o.anim=[b.body.cur,b.speed];
+for(let i=0;i<12&&!b.dead;i++){S.shotByPlayer(b,{key:'carbine',dmg:30,falloff:[20,60]},false,{x:b.x,y:15.6+1,z:b.z},{x:1,y:0,z:0});sh++;await W8(250)}await W8(500);o.kill=[b.dead,S.me.kills,S.score.slice(),sh,b.body.cur];for(let i=0;i<60&&b.dead;i++)await W8(150);o.respawn=[b.dead,b.body.root.visible,b.hp];
+S.me.spawnT=0;const t0=performance.now();while(S.me.alive&&performance.now()-t0<22000)await W8(100);o.died=[S.me.alive,S.me.deaths,(performance.now()-t0)|0,S.score.slice(),document.querySelector('#shipHud .msg')?.textContent];for(let i=0;i<60&&!S.me.alive;i++)await W8(200);o.back=[S.me.alive,m.hp];return o
