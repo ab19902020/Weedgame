@@ -1,12 +1,14 @@
 // 1.8.96: playing online with friends. This file: the line to the server, the shared clock, sending yourself, showing the others.
 // netui63.js has the Online window, netgame63.js the games played together. The server and its messages: server/PROTOCOL.md
-const NET63_URL="@@NET63@@",NK63="greenCounty.net",NS63="greenCounty.net.secret";
+const NET63_URL="@@NET63@@",NET63_AT="https://raw.githubusercontent.com/ab19902020/Weedgame/main/server/address.json",NK63="greenCounty.net",NS63="greenCounty.net.secret";
 const clamp63=(v,a,b)=>v<a?a:v>b?b:v,PI63=Math.PI,esc63=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const K63={foot:0,drive:1,ride:2,fly:3,chute:4},F63={vis:1,fp:2,run:4,armed:8,swim:16,under:32,dead:64,light:128,brake:256,rev:512,horn:1024,siren:2048,boost:4096,inside:8192,beam:16384,hazard:32768};
 // ---- the line: comes back by itself after a drop, a little later each time
 var Link63=class{
   constructor(N){this.N=N;this.ws=null;this.st="off";this.n=0;this.off=null;this.rtt=0;this.best=[];this.tm=0}
-  get url(){let u="";try{u=new URLSearchParams(location.search).get("net")||localStorage.getItem("greenCounty.net.url")||""}catch{}return /^wss?:\/\/[^\s]+$/.test(u)?u:NET63_URL.startsWith("ws")?NET63_URL:""}
+  get url(){let u="";try{u=new URLSearchParams(location.search).get("net")||localStorage.getItem("greenCounty.net.url")||""}catch{}return /^wss?:\/\/[^\s]+$/.test(u)?u:NET63_URL.startsWith("ws")?NET63_URL:this.found||""}
+  // where the server lives is written in a small file in the public repo: it can move or open later without a new version of the game
+  async find(){if(this.url)return true;const K="greenCounty.net.at",ok=u=>typeof u==="string"&&/^wss:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s]*)?$/i.test(u);let u="";const C=new AbortController,t=setTimeout(()=>C.abort(),7000);try{const r=await fetch(NET63_AT,{cache:"no-store",signal:C.signal,credentials:"omit",referrerPolicy:"no-referrer"});if(r.ok)u=(await r.json())?.url;else if(r.status===404)u="-"}catch{}clearTimeout(t);try{if(ok(u))localStorage.setItem(K,u);else if(!u)u=localStorage.getItem(K)}catch{}this.found=ok(u)?u:"";return!!this.found}
   state(s){if(this.st===s)return;this.st=s;this.N.onState(s)}
   go(){if(this.ws||!this.url)return;clearTimeout(this.tm);this.state(this.n?"wait":"calling");let w;try{w=new WebSocket(this.url)}catch{return this.later()}this.ws=w;w.binaryType="arraybuffer";
     const slow=setTimeout(()=>{if(w.readyState===0)w.close()},9000);
@@ -30,6 +32,11 @@ function face63(P,o){const g=Object.create(P);for(const k in o)Object.defineProp
 let CLIPS63=null;const clips63=()=>{const t=P.people.rigs.templates.get("cal");if(!CLIPS63&&t)CLIPS63=[...new Set(t.animations.map(a=>a.name))].sort();return CLIPS63},GUNS63=()=>GUNS63.l||=Object.keys(fc).sort();
 const POSE63=["idle","walk","seated","swim","jump","ride","ride_cycle","ridestand","hands","hang","aim","hold","kneel"];
 
+// boards and boats, in a fixed order on every phone
+const GEAR63=()=>GEAR63.l||=[null,...Object.keys(N0).sort().map(id=>({id})),...[Vl,F2t,N2t,FI].map(d=>({id:d.kind,boat:d}))];
+const gearModel63=t=>{if(t.boat){const o=P.boat.objOf({def:t.boat});if(o)P.scene.remove(o);return o}const m=P.boards.load(t.id);return m?m.clone(true):null};
+const gear63=G=>{const c=G.boat?.cur;if(c?.obj)return{o:c.obj,i:GEAR63().findIndex(t=>t?.boat&&t.boat===(c.def||Vl))};const b=G.boards,k=b?.mode&&b.cur;return k?.obj?{o:k.obj,i:GEAR63().findIndex(t=>t&&!t.boat&&t.id===k.type)}:null};
+
 // ---- one of the others
 var Peer63=class{
   constructor(N,c){this.N=N;this.n=c.n;this.S=[];this.gap=70;this.jit=20;this.k=-1;this.x=this.z=0;this.y=0;this.h=0;this.sp=0;this.hp=100;this.w=0;this.f=0;this.err={x:0,y:0,z:0,h:0};this.say=null;this.card(c);
@@ -43,7 +50,7 @@ var Peer63=class{
   take(d){const s={x:d.getFloat32(2,true),z:d.getFloat32(6,true),y:d.getFloat32(10,true),t:0,k:d.getUint8(18),f:d.getUint16(19,true),h:d.getInt16(21,true)/1e4,v:d.getInt16(23,true)/100,hp:d.getUint8(25),w:d.getUint8(26),at:performance.now()};
     if(!Number.isFinite(s.x+s.y+s.z)||Math.abs(s.x)>1e5||Math.abs(s.z)>1e5||Math.abs(s.y)>2e4)return;const T=this.N.L.now(),lo=d.getUint32(14,true);let t=Math.floor(T/4294967296)*4294967296+lo;if(t-T>2147483648)t-=4294967296;else if(T-t>2147483648)t+=4294967296;s.t=t;
     const l=this.S.at(-1);if(l&&s.t<=l.t)return;let o=27;const left=d.byteLength-o;
-    if(s.k===K63.foot||s.k===K63.chute){if(left<15)return;s.clip=d.getUint8(o);s.cs=d.getUint8(o+1)/50;s.cq=d.getUint8(o+2);s.gun=d.getUint8(o+3);s.aim=d.getUint8(o+4)/255;s.ay=d.getInt16(o+5,true)/1e4;s.ap=d.getInt16(o+7,true)/1e4;s.shots=d.getUint8(o+9);s.pose=d.getUint8(o+10);s.down=d.getUint8(o+11)/255;s.rl=d.getUint8(o+12)/50;s.gd=d.getUint8(o+13)/255;s.sw=d.getInt8(o+14)/80}
+    if(s.k===K63.foot||s.k===K63.chute){if(left<15)return;s.clip=d.getUint8(o);s.cs=d.getUint8(o+1)/50;s.cq=d.getUint8(o+2);s.gun=d.getUint8(o+3);s.aim=d.getUint8(o+4)/255;s.ay=d.getInt16(o+5,true)/1e4;s.ap=d.getInt16(o+7,true)/1e4;s.shots=d.getUint8(o+9);s.pose=d.getUint8(o+10);s.down=d.getUint8(o+11)/255;s.rl=d.getUint8(o+12)/50;s.gd=d.getUint8(o+13)/255;s.sw=d.getInt8(o+14)/80;if(left>=30&&d.getUint8(o+15)){const g=i=>d.getInt16(o+16+i*2,true);s.gear={i:d.getUint8(o+15),x:g(0)/100,y:g(1)/100,z:g(2)/100,a:g(3)/1e4,b:g(4)/1e4,c:g(5)/1e4,bank:d.getInt8(o+28)/100,tilt:d.getInt8(o+29)/100}}}
     else if(s.k===K63.drive){if(left<14)return;s.vx=d.getInt16(o,true)/100;s.vz=d.getInt16(o+2,true)/100;s.yr=d.getInt16(o+4,true)/1000;s.pt=d.getInt8(o+6)/200;s.rl=d.getInt8(o+7)/200;s.st=d.getInt8(o+8)/127;s.dm=[0,1,2,3].map(i=>d.getUint8(o+9+i)/255);s.cq=d.getUint8(o+13)}
     else if(s.k===K63.ride){if(left<2)return;s.of=d.getUint8(o);s.seat=d.getUint8(o+1)}
     else if(s.k===K63.fly){if(left<17)return;s.ty=d.getUint8(o);s.q=[0,1,2,3].map(i=>d.getInt16(o+1+i*2,true)/3e4);s.vx=d.getInt16(o+9,true)/50;s.vy=d.getInt16(o+11,true)/50;s.vz=d.getInt16(o+13,true)/50;s.thr=d.getUint8(o+15)/255;s.gr=d.getUint8(o+16)/255}else return;
@@ -62,11 +69,15 @@ var Peer63=class{
     if(a&&b.k===a.k)k=clamp63((T-a.t)/Math.max(1,b.t-a.t),0,1.35);const A=a&&a.k===b.k?a:b,s=k<.5?A:b,ac=this.a,px=this.x,pz=this.z;while(S.length>2&&S[1].t<T-400)S.shift();
     this.x=A.x+(b.x-A.x)*k;this.y=A.y+(b.y-A.y)*k;this.z=A.z+(b.z-A.z)*k;this.h=A.h+wrap63(b.h-A.h)*Math.min(1,k);this.sp=Math.abs(A.v+(b.v-A.v)*Math.min(1,k));
     if(!this.jump&&Math.hypot(this.x-px,this.z-pz)<4){const e=Math.min(1,dt*22);this.x=px+(this.x-px)*e;this.z=pz+(this.z-pz)*e}
-    if(this.f&F63.vis&&!(this.f&(F63.swim|F63.inside))&&s.k===K63.foot){const g=P.tiles.ground(this.x,this.z,this.y+.6);if(g!=null&&Math.abs(g-this.y)<.35)this.y=g}
+    if(this.f&F63.vis&&!s.gear&&!(this.f&(F63.swim|F63.inside))&&s.k===K63.foot){const g=P.tiles.ground(this.x,this.z,this.y+.6);if(g!=null&&Math.abs(g-this.y)<.35)this.y=g}
     const C=clips63(),auto=s.clip===255||!C||!C[s.clip];ac.x=this.x;ac.y=this.y;ac.z=this.z;ac.heading=this.h;ac.hp=this.hp;ac.speed=ac.speedNow=ac.gaitSpeed=this.sp;ac.running=this.sp>3;ac.t+=dt;ac.phase=ac.gaitPhase=((ac.phase||0)+this.sp*dt*(this.sp>3?2.6:3.6))%(PI63*2);
-    ac.pose=POSE63[s.pose]||"walk";ac.down=s.down;ac.swimPitch=s.sw;ac.under=!!(this.f&F63.under);ac.swimSpeed=this.sp;ac.ridingId=null;ac.bank=0;ac.helmet=false;
+    ac.pose=POSE63[s.pose]||"walk";ac.down=s.down;ac.swimPitch=s.sw;ac.under=!!(this.f&F63.under);ac.swimSpeed=this.sp;ac.ridingId=null;ac.bank=0;ac.tiltX=0;ac.helmet=false;
     if(auto)ac.act=null;else{const q=this.clipq!==s.cq+":"+s.clip;if(q){this.clipq=s.cq+":"+s.clip;this.actn=(this.actn||0)+1}ac.act={clip:C[s.clip],scale:s.cs,id:"n"+this.actn,fade:.14}}
-    ac.visible=!!(this.f&F63.vis)&&this.shown()&&!this.lost;this.gunS=s;this.shoot(s);if(s.k===K63.chute)this.canopy(dt);else this.chute&&(this.chute.visible=false)}
+    ac.visible=!!(this.f&F63.vis)&&this.shown()&&!this.lost;this.gunS=s;this.gear(dt,A,b,k,s);this.shoot(s);if(s.k===K63.chute)this.canopy(dt);else this.chute&&(this.chute.visible=false)}
+  // the board under the feet or the boat they are in, tilted exactly as on their own phone
+  gear(dt,A,b,k,s){const g=s.gear,t=g?GEAR63()[g.i]:null;let o=this.gr;if(o&&o.t!==t){P.scene.remove(o.m);o=this.gr=null}if(!t)return;if(!o){const m=gearModel63(t);if(!m)return;m.rotation.order="YXZ";P.scene.add(m);o=this.gr={t,m}}
+    const p=A.gear&&A.gear.i===g.i?A.gear:g,q=b.gear&&b.gear.i===g.i?b.gear:g,l=(i,w)=>w?p[i]+wrap63(q[i]-p[i])*Math.min(1,k):p[i]+(q[i]-p[i])*Math.min(1,k),far=Math.hypot(this.x-P.camera.position.x,this.z-P.camera.position.z)>(t.boat?700:260);o.m.position.set(this.x+l("x"),this.y+l("y"),this.z+l("z"));o.m.rotation.set(l("a",1),l("b",1),l("c",1),"YXZ");o.m.visible=!!(this.f&F63.vis)&&!this.lost&&!far;this.a.bank=l("bank");this.a.tiltX=l("tilt")}
+  dropGear(){if(this.gr){P.scene.remove(this.gr.m);this.gr=null}}
   shown(){const m=this.N.me;return!(this.f&F63.inside)||!!m.inside}
   // the gun in the hand, posed by the same code as the main character's own
   arm(){if(this.rc)return this.rc;const st={i:0,mag:{},aim:0,aimT:0,fireT:0,queued:false,reloadT:0,cues:[],recoil:0,pump:0,gun:null,gunKey:null,aimDir:new G(1,0,0),aimYaw:0,target:null,muzzle:new G(),gunQ:new Vt(),posed:false,move:null,combo:0,comboT:0,guard:0,slash:null,shake:0};
@@ -101,8 +112,8 @@ var Peer63=class{
     if(this.seen!==s){if(this.seen&&this.seen.k===s.k&&!this.jump){const O=this.lead(this.seen,now);E.x+=O.x-W.x;E.y+=O.y-W.y;E.z+=O.z-W.z;if(Math.hypot(E.x,E.y,E.z)>60)E.x=E.y=E.z=0}else E.x=E.y=E.z=0;this.seen=s}const q=Math.exp(-dt*5);E.x*=q;E.y*=q;E.z*=q;this.x=W.x+E.x;this.y=W.y+E.y;this.z=W.z+E.z;this.sp=Math.hypot(s.vx,s.vy,s.vz);this.h=s.h;
     if(o){o.m.position.set(this.x,this.y,this.z);const Q=(this.q63||=new Vt()).set(...s.q).normalize();this.jump?o.m.quaternion.copy(Q):o.m.quaternion.slerp(Q,Math.min(1,dt*9));o.m.visible=!this.lost;const w=dt*(6+s.thr*30);if(o.spin)ty==="heli"?o.spin.rotation.y+=w:o.spin.rotation.x+=w;if(o.tail)o.tail.rotation.z+=w*1.5}}
   dropCraft(){if(this.craft){P.scene.remove(this.craft.m);this.craft=null;this.seen=null}}
-  leave(a){if(a===K63.drive)this.dropCar();if(a===K63.fly)this.dropCraft();if((a===K63.foot||a===K63.chute)&&this.rc){this.rc.ensureGun(0,null);if(this.chute)this.chute.visible=false}this.S=this.S.filter(s=>s.k===this.last.k);this.shots=null}
-  gone(){this.dropCar();this.dropCraft();this.rc&&this.rc.ensureGun(0,null);if(this.chute)P.scene.remove(this.chute);this.a.visible=false;const R=P.people.rigs,id=this.a.id,e=R.kept?.get(id)||R.active.get(id);R.kept?.delete(id);R.active.delete(id);if(e){for(const k of["helmet","hat45","gear45"])e[k]?.parent?.remove(e[k]);e.mixer.stopAllAction();e.mixer.uncacheRoot(e.body);if(e.base40)e.calMeshes.forEach((m,i)=>{if(m.material!==e.base40[i]){m.material.map?.dispose();m.material.dispose()}});e.body.traverse(n=>{if(n.isSkinnedMesh)n.skeleton.dispose()});P.scene.remove(e.root)}this.N.ui?.untag(this)}
+  leave(a){if(a===K63.drive)this.dropCar();if(a===K63.fly)this.dropCraft();if(a===K63.foot)this.dropGear();if((a===K63.foot||a===K63.chute)&&this.rc){this.rc.ensureGun(0,null);if(this.chute)this.chute.visible=false}this.S=this.S.filter(s=>s.k===this.last.k);this.shots=null}
+  gone(){this.dropCar();this.dropCraft();this.dropGear();this.rc&&this.rc.ensureGun(0,null);if(this.chute)P.scene.remove(this.chute);this.a.visible=false;const R=P.people.rigs,id=this.a.id,e=R.kept?.get(id)||R.active.get(id);R.kept?.delete(id);R.active.delete(id);if(e){for(const k of["helmet","hat45","gear45"])e[k]?.parent?.remove(e[k]);e.mixer.stopAllAction();e.mixer.uncacheRoot(e.body);if(e.base40)e.calMeshes.forEach((m,i)=>{if(m.material!==e.base40[i]){m.material.map?.dispose();m.material.dispose()}});e.body.traverse(n=>{if(n.isSkinnedMesh)n.skeleton.dispose()});P.scene.remove(e.root)}this.N.ui?.untag(this)}
   get top(){return this.k===K63.drive?this.y+(this.car?.def?.wheels===2?2.1:(this.car?.def?.H||1.5)+.55):this.k===K63.fly?this.y+4:this.y+2.12-(this.a.down||0)*1.2}
 };
 const AIR63=()=>AIR63.l||=Object.keys(af).sort();
@@ -118,7 +129,7 @@ var Net63=class{
   get me(){return this.G.brothers.me}
   get ready(){return!!this.L.url}
   hello(){const o=this.me?.outfit||{};return{t:"hello",v:1,secret:this.secret(),name:this.pr.name,look:{skin:o.skin|0,hair:o.hair|0,jacket:o.jacket|0,cast:0},open:this.pr.open,friends:this.pr.friends.map(f=>f.code),blocks:this.pr.blocks.map(b=>b.b)}}
-  start(){if(!this.ready)return;this.stopped=false;try{sessionStorage.setItem("net63","1")}catch{}this.L.go()}
+  start(){if(!this.ready){this.stopped=false;this.L.find().then(y=>{if(y&&!this.stopped)this.start()});return}this.stopped=false;try{sessionStorage.setItem("net63","1")}catch{}this.L.go()}
   stop(){this.stopped=true;try{sessionStorage.removeItem("net63")}catch{}this.L.end(true);this.clear();this.party=null;this.on63.clear();this.invs.length=0;this.prop=null;this.ui?.draw()}
   clear(){for(const p of this.peers.values())p.gone();this.peers.clear();if(this.world){this.world=null;this.getOut();if(this.envd){this.envd=false;try{this.G.world.force("auto")}catch{}}}this.near=0;this.ui?.tagsOff()}
   onState(s){if(s!=="on")for(const p of this.peers.values())p.lost=true;if(s==="wait"&&!this.toldT){this.toldT=1;if(this.world)this.toast("Connection lost · trying again")}if(s==="on"){if(this.toldT&&this.world)this.toast("Back online");this.toldT=0}this.ui?.draw();this.play?.link(s)}
@@ -188,7 +199,7 @@ var Net63=class{
     else if(k===K63.ride){D.setUint8(o,this.ride63.n);D.setUint8(o+1,this.ride63.seat);o+=2}
     else if(k===K63.fly){const F=G.flight,O=F.obj[F.type]?.m,q=O?.quaternion;x=(O?.position||F.p).x;y=(O?.position||F.p).y;z=(O?.position||F.p).z;D.setUint8(o,Math.max(0,AIR63().indexOf(F.type)));for(let i=0;i<4;i++)D.setInt16(o+1+i*2,(q?q.toArray()[i]:i===3?1:0)*3e4,true);D.setInt16(o+9,clamp63(F.v.x*50,-32000,32000),true);D.setInt16(o+11,clamp63(F.v.y*50,-32000,32000),true);D.setInt16(o+13,clamp63(F.v.z*50,-32000,32000),true);D.setUint8(o+15,clamp63((F.st?.thr??F.st?.throttle??.6)*255,0,255));D.setUint8(o+16,clamp63((F.st?.gear??1)*255,0,255));o+=17;sp=F.v.length();h=Math.atan2(F.v.z,F.v.x)}
     else{const C=clips63(),R=G.people.rigs,u=R.heroSlot,act=!B.firstPerson&&u&&R.active.get("brother0")===u,st=G.combat.s[B.active],w=G.combat.weapon(B.active);if(act&&u.clip!==this.lc){this.lc=u.clip;this.lt=0;this.clipN++}const A=act&&u.actions[u.clip];if(A&&!A.paused&&A.time<(this.lt||0)-.02&&A.loop===P2)this.clipN++;this.lt=A?A.time:0;
-      D.setUint8(o,act&&C?Math.max(0,C.indexOf(u.clip)):255);D.setUint8(o+1,clamp63((u?.scale??1)*50,0,255));D.setUint8(o+2,this.clipN&255);D.setUint8(o+3,w?GUNS63().indexOf(w.key):255);D.setUint8(o+4,clamp63((st?.aim||0)*255,0,255));D.setInt16(o+5,clamp63(wrap63(st?.aimYaw||0)*1e4,-32000,32000),true);D.setInt16(o+7,clamp63(Math.asin(clamp63(st?.aimDir?.y||0,-1,1))*1e4,-32000,32000),true);D.setUint8(o+9,this.shotN&255);D.setUint8(o+10,Math.max(0,POSE63.indexOf(a.pose)));D.setUint8(o+11,clamp63((a.down||0)*255,0,255));D.setUint8(o+12,clamp63((st?.reloadT||0)*50,0,255));D.setUint8(o+13,clamp63((st?.guard||0)*255,0,255));D.setInt8(o+14,clamp63((a.swimPitch||0)*80,-127,127));o+=15;if(k===K63.chute){const p=G.parachute.p;if(p){x=p.x;y=p.y;z=p.z}}
+      D.setUint8(o,act&&C?Math.max(0,C.indexOf(u.clip)):255);D.setUint8(o+1,clamp63((u?.scale??1)*50,0,255));D.setUint8(o+2,this.clipN&255);D.setUint8(o+3,w?GUNS63().indexOf(w.key):255);D.setUint8(o+4,clamp63((st?.aim||0)*255,0,255));D.setInt16(o+5,clamp63(wrap63(st?.aimYaw||0)*1e4,-32000,32000),true);D.setInt16(o+7,clamp63(Math.asin(clamp63(st?.aimDir?.y||0,-1,1))*1e4,-32000,32000),true);D.setUint8(o+9,this.shotN&255);D.setUint8(o+10,Math.max(0,POSE63.indexOf(a.pose)));D.setUint8(o+11,clamp63((a.down||0)*255,0,255));D.setUint8(o+12,clamp63((st?.reloadT||0)*50,0,255));D.setUint8(o+13,clamp63((st?.guard||0)*255,0,255));D.setInt8(o+14,clamp63((a.swimPitch||0)*80,-127,127));o+=15;const ge=k===K63.foot&&gear63(G);if(ge){const q=ge.o.rotation,w=(i,v)=>D.setInt16(o+1+i*2,clamp63(v,-32000,32000),true);y=a.y;x=a.x;z=a.z;h=a.heading;D.setUint8(o,ge.i);w(0,(ge.o.position.x-x)*100);w(1,(ge.o.position.y-y)*100);w(2,(ge.o.position.z-z)*100);w(3,wrap63(q.x)*1e4);w(4,wrap63(q.y)*1e4);w(5,wrap63(q.z)*1e4);D.setInt8(o+13,clamp63((a.bank||0)*100,-127,127));D.setInt8(o+14,clamp63((a.tiltX||0)*100,-127,127));o+=15}if(k===K63.chute){const p=G.parachute.p;if(p){x=p.x;y=p.y;z=p.z}}
       f|=(w?F63.armed:0)|(m.swimming?F63.swim:0)|(a.under?F63.under:0)|(a.running?F63.run:0)}
     f|=(m.inside!=null&&m.inside!==false?F63.inside:0)|(m.hp<=0||this.dn63?F63.dead:0)|(B.firstPerson?F63.fp:0)|(k!==K63.foot||a.visible||B.firstPerson?F63.vis:0);
     if(!Number.isFinite(x+y+z+h))return;D.setUint8(0,1);D.setFloat32(1,x,true);D.setFloat32(5,z,true);D.setFloat32(9,y,true);D.setUint32(13,Math.floor(this.L.now())%4294967296,true);D.setUint8(17,k);D.setUint16(18,f,true);D.setInt16(20,clamp63(wrap63(h)*1e4,-32000,32000),true);D.setInt16(22,clamp63(sp*100,-32000,32000),true);D.setUint8(24,clamp63(m.hp??100,0,255));D.setUint8(25,G.wanted?.level||0);

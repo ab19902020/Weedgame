@@ -24,7 +24,7 @@ function title63(menu,n){const G=menu.hud.G,box=n.querySelector(".titleBtns"),as
   n.classList.add("modes63");const b=(t,l,sub)=>{const e=document.createElement("button");e.className="tBtn";e.dataset.t=t;e.innerHTML="<span>"+l+(sub?"<small>"+sub+"</small>":"")+"</span>";return e};
   const set=box.querySelector('[data-t="set"]'),fs=box.querySelector('[data-t="fs"]'),row=document.createElement("div");row.className="row63";box.textContent="";
   if(cur){const c=b("cont","Continue",name[m]);c.classList.add("go");box.append(c)}
-  const f=b("m:fresh",name.fresh,"Knife, pistol and £"+START63.cash),d=b("m:dev",name.dev,"Everything unlocked");if(!cur)f.classList.add("go");box.append(f,d);row.append(set,fs);box.append(row);
+  const f=b("m:fresh",name.fresh,"Knife, pistol and £"+START63.cash),d=b("m:dev",name.dev,"Everything unlocked");if(!cur)f.classList.add("go");box.append(f,d);if(cur){const on=b("online","Play online");on.onclick=e=>{e.stopPropagation();menu.close();setTimeout(()=>G.net63?.ui?.open("play"),600)};row.append(on)}row.append(set,fs);box.append(row);
   const show=(mm,sure)=>{const D=peek63(mm);if(!D){if(mm===m&&!cur)return menu.close();return go63(G,mm,true)}
     ask.hidden=false;ask.innerHTML=sure?"<b>Start again?</b><span>This replaces your "+name[mm].toLowerCase()+" only. The other game is not touched.</span><div><button data-t='wipe:"+mm+"'>Start again</button><button data-t='cancel'>Cancel</button></div>"
       :"<b>"+name[mm]+"</b><span>Saved: "+where63(D)+"</span><div><button data-t='go:"+mm+"'>Carry on</button><button data-t='sure:"+mm+"'>Start again</button><button data-t='cancel'>Cancel</button></div>";ask.querySelector(sure?"[data-t=cancel]":"button").focus()};

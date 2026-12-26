@@ -73,3 +73,10 @@ rep(A,'if(!e){if(curIn?._drill)this.ensureDrillMesh(curIn,false,false);return}',
 rep(A,'if(t.act==="bankRob")return this.start(e,"window",yZt,t.win),true;','if(t.act==="crew63")return this.G.net63.crew.fix(t);if(t.act==="bankRob")return this.start(e,"window",yZt,t.win),true;')
 rep(A,'let i=t.site,n=this.G.time,a=this.job,vs=this.vaultState(i.id);\n    if(a&&a.site===i){','const z63=this.G.net63?.crew?.prompt(t,e);if(z63)return z63;let i=t.site,n=this.G.time,a=this.job,vs=this.vaultState(i.id);\n    if(a&&a.site===i){')
 rep(A,'finish();me.cash=Math.round((He(me)+bonus)*100)/100;','finish();me.cash=Math.round((He(me)+bonus)*100)/100;G.net63?.crew?.over(r,true,bonus);')
+
+# the secret key of the online name stays on this phone: never in an exported save
+rep(A,'/^greenCounty\\.(errors|perf|gpuFail|lastBench|webgpuReset)/','/^greenCounty\\.(errors|perf|gpuFail|lastBench|webgpuReset|net\\.(secret|url|at))/')
+rep(A,'e.startsWith("greenCounty.")&&typeof s=="string"&&localStorage.setItem(e,s);','e.startsWith("greenCounty.")&&!dWt.test(e)&&typeof s=="string"&&localStorage.setItem(e,s);')
+# Quick Play, longboard: the bay at Sunset Cove is a little over a metre deep and the start asked for 1.5 m, so it never began
+A6=[a for a in('spot.sea-floor<1.5','spot.sea - floor < 1.5') if a in F[A]][0]
+rep(A,A6,'spot.sea-floor<(tries>8?1:1.5)')
