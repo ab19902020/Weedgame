@@ -3,8 +3,8 @@
 Online with friends, gun dealers in back alleys, and a fresh start beside the developer mode. It installs over any earlier dev build and keeps the save.
 The complete game of this version is in `game/www`. `game/build.sh` builds its code from `game/base` and the `patches/` and `src/` here.
 
-Installer: package `uk.greencounty.county1812`, version code 10903. Unsigned file 414,137,873 bytes, SHA-256
-`47080fc19aefcd0cc0f42b8f100c1d47ac820ad20b6fa6492f695979fbdaa9b7`. Every file in it was compared with `game/www`: identical (only `characters/soldier.glb`, which the game no longer
+Installer: package `uk.greencounty.county1812`, version code 10903. Unsigned file 414,262,369 bytes, SHA-256
+`6ec32cc69195eca90505c341937488ce5c9be7c9b509369578144296e306dc7e`. Every file in it was compared with `game/www`: identical (only `characters/soldier.glb`, which the game no longer
 uses, is left out).
 
 ## What changed
