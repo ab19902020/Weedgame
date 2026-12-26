@@ -1,10 +1,10 @@
 // 1.8.96: games together. The lead picks, everybody says yes or no, all start at the same moment. Races share one grid; see also netz63.js
 const mm63=(n)=>n<950?Math.round(n/10)*10+" m":(n/1609.34).toFixed(1)+" miles";
-const CATS63=[["race","Races"],["track","Karts, F1 and scrambles"],["zed","Zombies"],["job","Robberies"],["war","Shootouts"],["more","Score battles"]];
+const CATS63=[["race","Races"],["track","Karts, F1 and scrambles"],["zed","Zombies"],["job","Robberies"],["war","Shootouts and plane drops"],["more","Score battles"]];
 var Play63=class{
   constructor(N){this.N=N;N.play=this;this.G=N.G;this.cat="race";this.filter="near";this.cur=null;this.runs=new Map;this.want=null;
     N.hear("want",(p,d)=>{if(N.party?.lead&&p.mate&&d&&typeof d.g==="string"&&this.known(d.g))N.ui.pop("gw"+p.n,{title:p.name,text:"suggests "+this.title(d.g),yes:"Pick it",no:"Not now",ms:20e3,go:y=>y&&this.pick(d.g,d.a)})});
-    N.hear("rdy",(p,d)=>{const c=this.cur;if(!c||c.id!==d?.id)return;c.rdy.add(p.n);this.poll()});N.hear("at",(p,d)=>{const c=this.cur;if(c&&c.id===d?.id&&p.n===c.host&&Number.isFinite(d.at))c.go=clamp63(d.at,N.L.now()-2e4,N.L.now()+3e4)});new Race63(this);new Zed63(this);new Bank63(this);new Score63(this);new Ship63(this);new Crew63(N)}
+    N.hear("rdy",(p,d)=>{const c=this.cur;if(!c||c.id!==d?.id)return;c.rdy.add(p.n);this.poll()});N.hear("at",(p,d)=>{const c=this.cur;if(c&&c.id===d?.id&&p.n===c.host&&Number.isFinite(d.at))c.go=clamp63(d.at,N.L.now()-2e4,N.L.now()+3e4)});new Race63(this);new Zed63(this);new Bank63(this);new Score63(this);new Ship63(this);new Drop63(this);new Crew63(N)}
   // ---- what there is to play. Every kind has: items(), run(cur) and, if it needs it, more
   kind(g){return this.runs.get(String(g).split(":")[0])}
   known(g){return!!this.kind(g)}

@@ -1,0 +1,1 @@
+const g=GC,N=g.net63,Y=N.play,R=g.royale;if(Y.cur)Y.quit();await W8(300);if(R.active)return 'still active';Y.pick(window.KD,window.AR);for(let i=0;i<60&&!Y.cur;i++)await W8(100);const c=Y.cur;if(!c)return {no:Y.blocked(window.KD)};for(let i=0;i<200&&!c.up;i++)await W8(100);return 'started'

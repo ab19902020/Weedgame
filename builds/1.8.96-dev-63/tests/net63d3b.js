@@ -1,0 +1,1 @@
+const g=GC,N=g.net63,Y=N.play,R=g.royale,c=Y.cur;for(let i=0;i<460&&R.state==="preload";i++)await W8(100);c.go=N.L.now()-5400;const A=R.arena,gy=g.tiles.terrain?.(A.x,A.z);return {go:c.go,st:R.state,t:R.t,my:c.K.my,a:[A.x,A.z,gy],p:[R.plane.x0,R.plane.z0,R.plane.y],seats:R.bots.filter(b=>b.n63).map(b=>[b.n63,b.id63])}
