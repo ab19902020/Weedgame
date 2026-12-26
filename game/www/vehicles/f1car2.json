@@ -1,0 +1,61 @@
+{
+ "source": "The project owner's second Meshy F1 car (source-assets/supplied/meshy/f1_race_car.glb.xz)",
+ "vertices": 99271,
+ "indices": 258603,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 1191252
+  },
+  "normal": {
+   "offset": 1191252,
+   "bytes": 397084
+  },
+  "uv": {
+   "offset": 1588336,
+   "bytes": 397084
+  },
+  "part": {
+   "offset": 1985420,
+   "bytes": 99271
+  },
+  "index": {
+   "offset": 2084692,
+   "bytes": 1034412,
+   "type": "u32"
+  }
+ },
+ "cars": [
+  {
+   "name": "f1b",
+   "cls": "coupe",
+   "L": 5.3,
+   "W": 1.858,
+   "H": 1.164,
+   "wb": 3.467,
+   "wr": 0.335,
+   "wx": -0.252,
+   "track": 1.755,
+   "paint": [
+    0.86,
+    0.87,
+    0.89
+   ],
+   "full": true,
+   "tex": "f1car2_f1b.jpg",
+   "ntex": "f1car2_f1b_n.jpg",
+   "mrtex": "f1car2_f1b_mr.jpg",
+   "glassMap": true,
+   "vStart": 0,
+   "vCount": 87714,
+   "iStart": 0,
+   "iCount": 240000,
+   "far": {
+    "vStart": 87714,
+    "vCount": 11557,
+    "iStart": 240000,
+    "iCount": 18603
+   }
+  }
+ ]
+}

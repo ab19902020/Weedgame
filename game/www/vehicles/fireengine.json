@@ -1,0 +1,46 @@
+{
+ "source": "Supplied by the project owner: a fire engine model (its textures not supplied: repainted here in an invented local livery, see docs/SOURCES.md)",
+ "vertices": 15983,
+ "indices": 67239,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 191796
+  },
+  "normal": {
+   "offset": 191796,
+   "bytes": 63932
+  },
+  "uv": {
+   "offset": 255728,
+   "bytes": 63932
+  },
+  "part": {
+   "offset": 319660,
+   "bytes": 15983
+  },
+  "index": {
+   "offset": 335644,
+   "bytes": 134478
+  }
+ },
+ "cars": [
+  {
+   "name": "fire",
+   "cls": "van",
+   "L": 7.6,
+   "W": 2.349,
+   "H": 2.862,
+   "wb": 3.958,
+   "wr": 0.574,
+   "wx": 0.186,
+   "track": 1.986,
+   "paint": null,
+   "full": true,
+   "vStart": 0,
+   "vCount": 15983,
+   "iStart": 0,
+   "iCount": 67239
+  }
+ ]
+}

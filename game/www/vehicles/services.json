@@ -1,0 +1,122 @@
+{
+ "source": "The project owner's Meshy AI models (source-assets/incoming/meshy-ai): a police SUV, a police van and a box ambulance, in their own liveries",
+ "vertices": 104977,
+ "indices": 253500,
+ "layout": {
+  "position": {
+   "offset": 0,
+   "bytes": 1259724
+  },
+  "normal": {
+   "offset": 1259724,
+   "bytes": 419908
+  },
+  "uv": {
+   "offset": 1679632,
+   "bytes": 419908
+  },
+  "part": {
+   "offset": 2099540,
+   "bytes": 104977
+  },
+  "index": {
+   "offset": 2204520,
+   "bytes": 507000
+  }
+ },
+ "cars": [
+  {
+   "name": "police",
+   "cls": "suv",
+   "L": 4.948,
+   "W": 2.054,
+   "H": 1.743,
+   "wb": 2.897,
+   "wr": 0.388,
+   "wx": 0.087,
+   "track": 1.597,
+   "paint": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "full": false,
+   "tex": "services_police.jpg",
+   "ntex": "services_police_n.jpg",
+   "mrtex": "services_police_mr.jpg",
+   "glassMap": true,
+   "vStart": 0,
+   "vCount": 32185,
+   "iStart": 0,
+   "iCount": 78000,
+   "far": {
+    "vStart": 32185,
+    "vCount": 6221,
+    "iStart": 78000,
+    "iCount": 10500
+   }
+  },
+  {
+   "name": "policevan",
+   "cls": "van",
+   "L": 5.937,
+   "W": 2.477,
+   "H": 2.657,
+   "wb": 3.639,
+   "wr": 0.382,
+   "wx": 0.087,
+   "track": 1.818,
+   "paint": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "full": false,
+   "tex": "services_policevan.jpg",
+   "ntex": "services_policevan_n.jpg",
+   "mrtex": "services_policevan_mr.jpg",
+   "glassMap": true,
+   "vStart": 38406,
+   "vCount": 29756,
+   "iStart": 88500,
+   "iCount": 72000,
+   "far": {
+    "vStart": 68162,
+    "vCount": 6152,
+    "iStart": 160500,
+    "iCount": 10500
+   }
+  },
+  {
+   "name": "ambulance",
+   "cls": "van",
+   "L": 6.302,
+   "W": 2.68,
+   "H": 2.777,
+   "wb": 3.927,
+   "wr": 0.373,
+   "wx": 0.344,
+   "track": 1.954,
+   "paint": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "full": false,
+   "tex": "services_ambulance.jpg",
+   "ntex": "services_ambulance_n.jpg",
+   "mrtex": "services_ambulance_mr.jpg",
+   "glassMap": true,
+   "vStart": 74314,
+   "vCount": 25313,
+   "iStart": 171000,
+   "iCount": 72000,
+   "far": {
+    "vStart": 99627,
+    "vCount": 5350,
+    "iStart": 243000,
+    "iCount": 10500
+   }
+  }
+ ]
+}

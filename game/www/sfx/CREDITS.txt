@@ -1,0 +1,403 @@
+Run the County: credits
+
+MAP
+Streets, buildings, water and place names: © OpenStreetMap contributors, Open Database Licence 1.0
+https://www.openstreetmap.org/copyright
+Some building heights: Overture Maps Foundation and Microsoft, Open Database Licence 1.0
+Ground and building heights: contains public sector information licensed under the Open Government Licence v3.0. © Environment Agency copyright and/or database right
+
+PEOPLE AND MOVEMENT
+Citizen NPC Pack 1 Character Lowpoly Mobile by 00amza (Sketchfab), CC BY 4.0. Changed for this game: fitted, re-dressed, recoloured and posed.
+https://creativecommons.org/licenses/by/4.0/
+100STYLE dataset by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0. Changed for this game: cut, looped and fitted to the game's people.
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+CARS
+Generic passenger car pack by Comrade1280 (Sketchfab), CC BY 4.0. Changed for this game.
+
+VOICES
+Made with Fish Audio text to speech, the infected and the tannoy at the works included.
+
+FIRST-PERSON HANDS
+Shaped from the Blender Studio Human Base Meshes, public domain (CC0). Skin, sleeves, joints and every movement made for this game.
+
+SOUND RECORDINGS
+
+Berkshire sandbox sound recordings
+
+Game edits: excerpting, mono mix, resampling, gain adjustment, fades, loop editing and Ogg Vorbis encoding. Running and kick contacts are individual edits from recorded sequences.
+
+Car Engine Loop 96kHz, 4s — qubodup, CC BY 3.0
+https://opengameart.org/content/car-engine-loop-96khz-4s
+https://creativecommons.org/licenses/by/3.0/
+
+Car Sound Effects Pack — GGBotNet, CC0
+https://opengameart.org/content/car-sound-effects-pack-low-quality
+
+Footsteps boots run on asphalt — YannSauvin, CC0
+https://freesound.org/people/YannSauvin/sounds/777606/
+
+voicesstreet2 — kayaker25, CC0
+https://freesound.org/people/kayaker25/sounds/849952/
+
+Series of Kicks — MoveAwayPodcast, CC BY 4.0
+https://freesound.org/people/MoveAwayPodcast/sounds/555729/
+https://creativecommons.org/licenses/by/4.0/
+
+Car Crash — squareal, CC0
+https://freesound.org/people/squareal/sounds/237375/
+
+Whoosh — qubodup, CC0
+https://freesound.org/people/qubodup/sounds/60013/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Footsteps and punches edited by the C-Dogs SDL contributors
+Source revision 04a830fe0c53747f9d682f8d880b9a1f38d51422
+https://github.com/cxong/cdogs-sdl/tree/04a830fe0c53747f9d682f8d880b9a1f38d51422/sounds
+
+boots
+Derived from footstep-concrete.wav by swuing
+http://www.freesound.org/people/swuing/sounds/38873/
+
+http://creativecommons.org/licenses/by/3.0/
+
+grass
+Derived from footstep-grass.wav by swuing
+https://freesound.org/people/swuing/sounds/38874/
+
+http://creativecommons.org/licenses/by/3.0/
+
+gravel
+Derived from Pack: Gravel Footsteps by Ali_6868
+https://freesound.org/people/Ali_6868/packs/21608/
+
+https://creativecommons.org/publicdomain/zero/1.0/
+
+water
+Derived from Water Footsteps by EminYILDIRIM
+https://freesound.org/people/EminYILDIRIM/sounds/608663/
+http://creativecommons.org/licenses/by/4.0/
+
+And footstep-concrete.wav by swuing
+http://www.freesound.org/people/swuing/sounds/38873/
+http://creativecommons.org/licenses/by/3.0/
+
+
+wood
+Derived from footstep-wood.wav by swuing
+https://freesound.org/people/swuing/sounds/38876/
+
+http://creativecommons.org/licenses/by/3.0/
+
+metal
+Derived from fboots on aluminum ladder 01 by Eelke
+https://freesound.org/people/Eelke/sounds/462598/
+
+http://creativecommons.org/licenses/by/4.0/
+
+
+tile
+Derived from footstep-concrete.wav by swuing
+http://www.freesound.org/people/swuing/sounds/38873/
+
+And Squeaky footstep.wav from ceberation
+https://freesound.org/people/ceberation/sounds/235524/
+
+http://creativecommons.org/licenses/by/3.0/
+
+punch
+Adapted from Punch, slap, n' kick.wav
+by CGEffex
+http://freesound.org/people/CGEffex/sounds/98341/
+http://creativecommons.org/licenses/by/4.0/
+
+
+Range Rover engine bank (rangerover.ogg). Game edits: the idle cut into firing pulses and rebuilt as seamless loops at six rpm points (pitch-synchronous overlap-add), start-up and a throttle blip excerpted, faded and Ogg Vorbis encoded (tools/vehicles/engine_bank.py).
+
+Crown Victoria Startup and idle — Therancher01, CC0
+https://freesound.org/s/610774/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+S63 AMG V8 Engine Revs — marcelweiss, CC0
+https://freesound.org/s/505321/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+World sound bank (world.ogg): tyres on road and gravel, scrape, weather, traffic, siren, crossing bleeps, the car's ignition, doors, handbrake and horn (a whole-period sustain loop of the recorded note), and street-furniture impacts.
+
+Game edits: excerpting, mono mix, resampling, band-limiting, gain (one surging screech levelled), fades, seamless loop crossfades, layering and Ogg Vorbis encoding (tools/audio/build_sfx.py).
+
+
+
+bin 1.aif — zinzan_101, CC0
+https://freesound.org/s/91040/
+
+Tires Squeaking.aif — RutgerMuller, CC0
+https://freesound.org/s/104026/
+
+carinteriorrain_long.mp3 — j1987, CC0
+https://freesound.org/s/123021/
+
+Metal lamp post hit — jorickhoofd, CC BY 4.0
+https://freesound.org/s/160087/
+https://creativecommons.org/licenses/by/4.0/
+
+Handbrake.wav — ninebilly, CC0
+https://freesound.org/s/173007/
+
+Handbrake On.wav — NHumphrey, CC0
+https://freesound.org/s/200974/
+
+pedestriancrossing.wav — kwahmah_02, CC BY 3.0
+https://freesound.org/s/255849/
+http://creativecommons.org/licenses/by/3.0/
+
+Branches snapping_northern87 — northern87, CC0
+https://freesound.org/s/369986/
+
+Turning off engine & removing the car key — Caitlin_100, CC0
+https://freesound.org/s/384412/
+
+S023_Metal_Rail_Scrape_Mono.wav — Pól, CC0
+https://freesound.org/s/385939/
+
+pedestrian crossing.wav — BeeProductive, CC0
+https://freesound.org/s/395610/
+
+Wood panel board cracking snapping long — LampEight, CC0
+https://freesound.org/s/400645/
+
+Wood panel small snap crack prise — LampEight, CC0
+https://freesound.org/s/400653/
+
+hit - metallic - basketball hoop pipe 02.wav — Anthousai, CC0
+https://freesound.org/s/406489/
+
+hit - metallic - basketball hoop pipe 01.wav — Anthousai, CC0
+https://freesound.org/s/406490/
+
+suburban_ambience_windy_distant_traffic_rustles_town_city_nature_reserve.wav — nickmaysoundmusic, CC0
+https://freesound.org/s/460114/
+
+Really windy — richwise, CC0
+https://freesound.org/s/478644/
+
+R03-19-Old Auto Tire Skid.wav — craigsmith, CC0
+https://freesound.org/s/481668/
+
+Highway drive interior — gecop, CC0
+https://freesound.org/s/521766/
+
+Vehicle_Car_Peugeot_308_Door_Open_Mono.wav — Nox_Sound, CC0
+https://freesound.org/s/522219/
+
+Vehicle_Car_Peugeot_308_Door_Close_Mono_.wav — Nox_Sound, CC0
+https://freesound.org/s/522220/
+
+Tire.ogg — egomassive, CC0
+https://freesound.org/s/536769/
+
+tree shake.wav — zepurple, CC0
+https://freesound.org/s/540278/
+
+break03.wav — Johnny97, CC0
+https://freesound.org/s/566446/
+
+break01.wav — Johnny97, CC0
+https://freesound.org/s/566448/
+
+Stone Impact Rubble Debris 5 — Sheyvan, CC0
+https://freesound.org/s/569501/
+
+Stone Impact Rubble Debris 7 — Sheyvan, CC0
+https://freesound.org/s/569503/
+
+Stone Impact Rubble Debris 8 — Sheyvan, CC0
+https://freesound.org/s/569504/
+
+Foley_Impact_Metal_Long_Mono.wav — Nox_Sound, CC0
+https://freesound.org/s/569555/
+
+Rain Loop 1 — richwise, CC0
+https://freesound.org/s/584945/
+
+screeching tyres / tires — johnnydekk, CC0
+https://freesound.org/s/614627/
+
+hitting a plastic bin outdoors.wav — itinerantmonk108, CC0
+https://freesound.org/s/648723/
+
+Branch Crack — lukabea, CC0
+https://freesound.org/s/660471/
+
+Car driving on gravel dirt road, close recording from outside with slight motor and muffled wind — felix.blume, CC0
+https://freesound.org/s/685230/
+
+Siren police car British — SoundingSam, CC0
+https://freesound.org/s/706296/
+
+Car Horn — yfjesse, CC0
+https://freesound.org/s/734253/
+
+Plants or ferns - Manipulation & Hit — Vrymaa, CC0
+https://freesound.org/s/770112/
+
+Wind Through Leaves — craigsmith, CC0
+https://freesound.org/s/817192/
+
+Engine Ignition Outside — microman502, CC0
+https://freesound.org/s/818292/
+
+dry bush 01 — _sinny_, CC0
+https://freesound.org/s/825422/
+
+dry bush 02 — _sinny_, CC0
+https://freesound.org/s/825423/
+
+Glass Smash — dwswords, CC0
+https://freesound.org/s/848312/
+
+Vintage Debris Smash — ElevatorFan2020, CC0
+https://freesound.org/s/848472/
+
+
+Four-cylinder engine bank (inline4.ogg), used by every car that is not a V8. Game edits: the idle cut into firing pulses and rebuilt as seamless loops at seven rpm points (pitch-synchronous overlap-add), a throttle blip excerpted, faded and Ogg Vorbis encoded (tools/vehicles/engine_bank_i4.py).
+
+Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02.wav — Nox_Sound, CC0
+https://freesound.org/s/522225/
+
+Vehicle_Car_Peugeot_308_Acceleration_Idle_Mono.wav — Nox_Sound, CC0
+https://freesound.org/s/522221/
+
+Motorcycle field recordings (CC0 1.0). Game edits: mono conversion, level matching and loop crossfades.
+Dirt bike idle and onboard acceleration — kyles
+https://freesound.org/people/kyles/sounds/450017/
+https://freesound.org/people/kyles/sounds/450020/
+1981 Honda XL250S kickstart — bone666138
+https://freesound.org/people/bone666138/sounds/202809/
+Harley Davidson Sportster idle and revs — demodave
+https://freesound.org/people/demodave/sounds/502690/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Updated dirtbike.ogg — martian's CRM 250 cc field recordings:
+“motorbike crm 250cc kick start rev engine.wav”, CC BY 4.0, https://freesound.org/people/martian/sounds/148855/
+“motorbike crm 250 cc onboard ride pullaway.wav”, CC0, https://freesound.org/people/martian/sounds/148868/
+Game edits: selected kick, idle and loaded engine segments, mixed to mono, level matched, crossfaded loops and encoded as Vorbis. These replace the earlier dirt-bike cues credited above.
+https://creativecommons.org/licenses/by/4.0/
+
+fleet.ogg — recordings edited to mono, trimmed, level matched and encoded as Vorbis:
+“Vehicle_Car_Peugeot_308_Idle_Interior_Loop_Mono_.wav”, Nox_Sound, CC0, https://freesound.org/people/Nox_Sound/sounds/522223/
+“bus coach ext diesel truck engine idle throaty.flac”, kyles, CC0, https://freesound.org/people/kyles/sounds/453415/
+“G49-09-Train Interior.wav”, craigsmith, CC0, https://freesound.org/people/craigsmith/sounds/438798/
+“london bus approaches & leaves.wav”, icmusic, edited by Janis Lukss (OpenSFX osfx_27), CC BY 3.0, https://freesound.org/people/icmusic/sounds/36897/
+“Locomotive 1 Distant horn.wav”, patchen, edited by Janis Lukss (OpenSFX osfx_10), CC BY 3.0, https://freesound.org/people/patchen/sounds/17851/
+https://github.com/OpenTTD/OpenSFX/blob/master/src/opensfx.psfo
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+passing-engine.ogg — Racing car engine sound loops, loop_0.wav, OpenGameArt, CC0.
+https://opengameart.org/content/racing-car-engine-sound-loops
+room-tone.ogg — Residential kitchen roomtone, refrigerator fridge hum.wav, SpliceSound, CC0.
+https://freesound.org/people/SpliceSound/sounds/338115/
+Game edits: engine loop converted to mono Vorbis; room recording trimmed, filtered, levelled and faded for looping.
+garden-bird.ogg — blackbird-evening.wav, echobones, CC0. Llandudno garden recording, excerpted and faded.
+https://freesound.org/people/echobones/sounds/521558/
+drone.ogg — UAS Drone Hover 01.wav, DCPoke, CC0. A DJI Phantom 4 Pro hovering, recorded outdoors on a Tascam DR-40.
+https://freesound.org/people/DCPoke/sounds/387985/
+Game edits: 9.4 s of the steady hover, mono, high-passed at 110 Hz, levelled and crossfaded into a seamless loop.
+fishing.ogg — the fishing sounds (tools/audio/build_fishing.py), all CC0 on Freesound:
+“Angel Fly Fish Reel Slow Wind_1.wav”, paulprit, CC0, https://freesound.org/s/507078/
+“Fly Fishing Reel Running_5.wav”, paulprit, CC0, https://freesound.org/s/507099/
+“Casting Fishing Rod for Game Fishing SFX”, el_boss, CC0, https://freesound.org/s/853287/
+“Fishing Rod Cast - Swoosh”, mwchristian95, CC0, https://freesound.org/s/725426/
+“Fishing Lure Plop Water - Game SFX (2 or 2)”, el_boss, CC0, https://freesound.org/s/853279/
+“Rock In Water Splash-Plop 1.aif”, jc144940, CC0, https://freesound.org/s/178735/
+“Fish Splashing Release 1.wav”, paulprit, CC0, https://freesound.org/s/507094/
+“Fish Splashing Release 2.wav”, paulprit, CC0, https://freesound.org/s/507093/
+“Fish Splashing Pond.wav”, kylecutsfilms, CC0, https://freesound.org/s/443380/
+“big_cast_or_snap”, canberries4, CC0, https://freesound.org/s/866245/
+“Piezo Buzzer Alarm”, D31V228, CC0, https://freesound.org/s/723998/
+Game edits: excerpts, mono, high-pass, levelled, faded; the reel and clutch made into seamless loops; one bleep cut from the piezo buzzer for the bite alarm.
+explosion.ogg — single blasts (tools/audio/build_explosion.py) from Fg2's field recordings of the explosions at the
+Toshogu Spring Festival, Nikko, on Wikimedia Commons, all public domain:
+“Explosion-LS100155.ogg”, Fg2, public domain, https://commons.wikimedia.org/wiki/File:Explosion-LS100155.ogg
+“Explosions-LS100150.ogg”, Fg2, public domain, https://commons.wikimedia.org/wiki/File:Explosions-LS100150.ogg
+“Explosions-LS100152.ogg”, Fg2, public domain, https://commons.wikimedia.org/wiki/File:Explosions-LS100152.ogg
+“Explosions-LS100155.ogg”, Fg2, public domain, https://commons.wikimedia.org/wiki/File:Explosions-LS100155.ogg
+Game edits: six blasts excerpted with their echoes, mono, high-passed at 25 Hz, levelled and faded. In the game they're
+pitched down and layered with a low-passed copy of themselves (a fuel tank's deep whump), delayed and dulled with distance.
+fire.ogg — “Fire of the forge” (WWS Fireoftheforge.ogg), Work With Sounds / La Fonderie, CC BY 4.0: the crackle of a
+coke-and-wood fire in a blacksmith's forge (tools/audio/build_fire.py).
+https://commons.wikimedia.org/wiki/File:WWS_Fireoftheforge.ogg
+https://creativecommons.org/licenses/by/4.0/
+Game edits: a 9 s stretch of steady crackle, mono, band-limited, the loudest pops softened, levelled and crossfaded into a
+seamless loop. In the game a second copy an octave down and low-passed runs under it for the roar of a car well alight.
+
+Engine banks from engines pulling under load (sport4.ogg, v8s.ogg; tools/audio/build_engines.py). Game edits: slices
+where the engine passes through each rpm, time-warped to a steady pitch, cut to whole firing cycles and crossfaded
+into seamless loops, levels matched; one-shots excerpted and faded; mono; Ogg Vorbis.
+DynoJet Scion FR-S — dezoris, CC0 1.0
+https://freesound.org/s/183654/
+Car Antilag (No cleanup, 32float) — modusmogulus, CC0 1.0
+https://freesound.org/s/797835/
+Car Engine: Maserati GranTurismo Switch to Sport Mode and Launch — myeclecticself, CC0 1.0
+https://freesound.org/s/585215/
+Audi V8 Acceleration Sound — FFKoenigsegg2001, CC0 1.0
+https://freesound.org/s/339703/
+S012_Engine_Backfire_Mono.wav — Pól, CC0 1.0
+https://freesound.org/s/385935/
+
+Street bank (street.ogg; tools/audio/build_street.py): pass-bys trimmed round the moment the car is level, levels
+matched; an electric car's motor whine looped; an impulse response trimmed for the game's reverb. Mono, Ogg Vorbis.
+Car passing by.wav — hinzebeat, CC0 1.0
+https://freesound.org/s/171447/
+One car passing by — JPBILLINGSLEYJR, CC0 1.0
+https://freesound.org/s/465397/
+Passing Car (Wet road) — Breviceps, CC0 1.0
+https://freesound.org/s/462862/
+Car Acceleration Drive By.wav — alexftw123, CC0 1.0
+https://freesound.org/s/152660/
+Acceleration of an electric car — justVova, CC0 1.0
+https://freesound.org/s/761685/
+IR_Residential Area.5-Storey Residential Buildings 2_EM — newlocknew, CC0 1.0
+https://freesound.org/s/816877/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Supplied by the game's owner (v0.93, source-assets/supplied/audio/user-2026-12), edited to mono excerpts with fades:
+  pack/coldstart.ogg  "BMW M4 car cold start" (bmw-m4-car-cold-start.wav): the starter, the catch and the flare
+  pack/rev2.ogg, pack/rev3.ogg  two engine throttle recordings (se_qicrcdba5rkigqe6.wav, se_iiqr7u6vmb5so2aq.wav)
+  pack/screech2.ogg   "Sharp tire screech, sudden braking into a tight corner" (ElevenLabs sound effect)
+
+v1.2.5 — engine banks and the gun bank (Freesound, all CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)
+Game edits: rpm loops cut and time-warped from each recording (tools/audio/build_engines.py), gun takes cut on their
+transients and levelled (tools/audio/build_guns.py), fades, Ogg Vorbis encoding.
+
+Engines (sfx/turbo.ogg, sfx/ferrari.ogg, sfx/v12.ogg, sfx/diesel.ogg, sfx/pack/bov.ogg, sfx/pack/shift*.ogg)
+Import car revs on Chassis Dyno with Turbo — editboy23 — https://freesound.org/s/496171/
+Turbo Spooling and Blow Off — https://freesound.org/s/659544/
+Ferrari 360 Spider - engine sound — https://freesound.org/s/241083/
+Lambo idle and rev — cheesepuff — https://freesound.org/s/112075/
+Lambo Start Up Sound — https://freesound.org/s/564373/
+vw diesel engine — Evilmikie — https://freesound.org/s/448217/
+Shifting Lotus Elise 1-6 Interior — conicity — https://freesound.org/s/697836/
+
+Supercar engine (sfx/super.ogg, v1.3.3; all CC0 1.0)
+Acceleration of a Sports Car Engine like Ferrari or Lamborghini — florianreichelt — https://freesound.org/s/457560/
+lambo rev — cheesepuff — https://freesound.org/s/112076/
+Lambo Start Up Sound — JaimeLopes — https://freesound.org/s/564373/
+Car Antilag (No cleanup, 32float) — modusmogulus — https://freesound.org/s/797835/
+
+Guns (sfx/gunbank.ogg)
+Glock, 9mm, 1911, AK-47, M16, automatic rifle, M1 Garand, SPAS-12, suppressed handgun — serøutōnin--deprivəd —
+  https://freesound.org/s/855652/ 883069 883068 855841 855842 855843 881733 882374 855654 855655 883066 883067 882375 855656
+Glock 19X; FN FNX .45 Tactical (suppressed) — https://freesound.org/s/828786/ https://freesound.org/s/693855/
+Silenced SMG Three-Shot Burst — https://freesound.org/s/740120/
+uzi_fire — https://freesound.org/s/252063/
+shotgun shoot — https://freesound.org/s/773873/
+S19-13 Classic western shotgun blast with reverb — https://freesound.org/s/675673/
+rpg launcher three shots — https://freesound.org/s/249298/
+Kalashnikov 1 and 2 (indoor) — https://freesound.org/s/812210/ https://freesound.org/s/812211/
+Brass bullet shell casing drop onto concrete — https://freesound.org/s/210102/
+empty shotgun shells hitting ground bouncing — https://freesound.org/s/620929/
+bullet ricochet — https://freesound.org/s/30932/
+Bullet Hit Metal — https://freesound.org/s/267893/
+bullets hit the car — https://freesound.org/s/399550/
