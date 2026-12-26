@@ -1,10 +1,10 @@
 // 1.8.96: games together. The lead picks, everybody says yes or no, all start at the same moment. Races share one grid; see also netz63.js
 const mm63=(n)=>n<950?Math.round(n/10)*10+" m":(n/1609.34).toFixed(1)+" miles";
-const CATS63=[["race","Races"],["track","Karts, F1 and scrambles"],["zed","Zombies"],["job","Robberies"],["more","More"]];
+const CATS63=[["race","Races"],["track","Karts, F1 and scrambles"],["zed","Zombies"],["job","Robberies"],["more","Score battles"]];
 var Play63=class{
   constructor(N){this.N=N;N.play=this;this.G=N.G;this.cat="race";this.filter="near";this.cur=null;this.runs=new Map;this.want=null;
     N.hear("want",(p,d)=>{if(N.party?.lead&&p.mate&&d&&typeof d.g==="string"&&this.known(d.g))N.ui.pop("gw"+p.n,{title:p.name,text:"suggests "+this.title(d.g),yes:"Pick it",no:"Not now",ms:20e3,go:y=>y&&this.pick(d.g,d.a)})});
-    N.hear("rdy",(p,d)=>{const c=this.cur;if(!c||c.id!==d?.id)return;c.rdy.add(p.n);this.poll()});N.hear("at",(p,d)=>{const c=this.cur;if(c&&c.id===d?.id&&p.n===c.host&&Number.isFinite(d.at))c.go=clamp63(d.at,N.L.now()-2e4,N.L.now()+3e4)});new Race63(this);new Zed63(this);new Bank63(this);new Crew63(N)}
+    N.hear("rdy",(p,d)=>{const c=this.cur;if(!c||c.id!==d?.id)return;c.rdy.add(p.n);this.poll()});N.hear("at",(p,d)=>{const c=this.cur;if(c&&c.id===d?.id&&p.n===c.host&&Number.isFinite(d.at))c.go=clamp63(d.at,N.L.now()-2e4,N.L.now()+3e4)});new Race63(this);new Zed63(this);new Bank63(this);new Score63(this);new Crew63(N)}
   // ---- what there is to play. Every kind has: items(), run(cur) and, if it needs it, more
   kind(g){return this.runs.get(String(g).split(":")[0])}
   known(g){return!!this.kind(g)}
@@ -20,7 +20,7 @@ var Play63=class{
   pick(g,a){const x=a??this.kind(g)?.args?.(g)??null;this.N.say("pick",{g,a:x})}
   answer(y){const q=this.N.prop;if(!q)return;if(y){const no=this.blocked(q.g);if(no){this.N.toast(no);y=false}}q.you=y?1:-1;this.N.say("ans",{id:q.id,yes:y?1:0});this.N.ui.unpop("g"+q.id);if(y&&this.N.ui.el)this.N.ui.draw(true)}
   // something of one's own that has to be finished first
-  blocked(k){const g=this.G,m=g.brothers.me,O=g.outbreak,over=!!this.cur?.shown,zed=O?.active&&O.over;if(zed)return k==="swarm"||k==="open"?null:"Press \"Back to the open world\" first";if(this.cur&&!over)return"Finish the game you are in first";if(O?.active||g.fight28||g.royale?.active||g.stadium?.active||g.shipment?.active||g.duty34||!over&&(g.karting?.session||g.racing?.race))return"Finish your own game first";if(m.inside)return"Go outside first";if(m.hp<=0)return"Get back on your feet first";if((g.wanted?.level||0)>0||g.wanted?.holding?.())return"Lose the police first";if(g.flight?.active||g.parachute?.state||g.drone?.active)return"Land first";return null}
+  blocked(k){const g=this.G,m=g.brothers.me,O=g.outbreak,over=!!this.cur?.shown,zed=O?.active&&O.over;if(over&&this.cur.K.clean)return null;if(zed)return k==="swarm"||k==="open"?null:"Press \"Back to the open world\" first";if(this.cur&&!over)return"Finish the game you are in first";if(O?.active||g.fight28||g.royale?.active||g.stadium?.active||g.shipment?.active||g.duty34||!over&&(g.karting?.session||g.racing?.race))return"Finish your own game first";if(m.inside)return"Go outside first";if(m.hp<=0)return"Get back on your feet first";if((g.wanted?.level||0)>0||g.wanted?.holding?.())return"Lose the police first";if(g.flight?.active||g.parachute?.state||g.drone?.active)return"Land first";return null}
   proposal(q){const N=this.N,id="g"+q.id;if(q.you===0&&!N.party?.lead){if(!N.ui.pops.has(id))N.ui.pop(id,{title:this.title(q.g),text:q.by+" picked this for everyone",yes:"Accept",no:"No thanks",ms:q.ms,go:y=>this.answer(y)})}else N.ui.unpop(id)}
   propEnd(m){const N=this.N;N.ui.unpop("g"+m.id);if(m.why==="no")N.toast(N.party?.lead?"Nobody wanted to play that":"No game this time");else if(m.why==="cancel"&&!N.party?.lead)N.toast("The lead called it off");else if(m.why==="time")N.toast("Nobody answered in time")}
   status(){const q=this.N.prop;if(q)return this.title(q.g)+": "+q.yes.length+" of "+q.of+" said yes";return""}

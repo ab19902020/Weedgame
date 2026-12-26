@@ -185,7 +185,9 @@ var Net63=class{
   // ---- time of day and weather come from whoever opened the room
   env(d,first){const W=this.G.world;if(!d||!Number.isFinite(d.h)||this.game||this.G.outbreak?.active||this.G.fight28)return;const h=W.hours(),e=((d.h-h)%24+36)%24-12;try{if(Math.abs(e)>.2||first)W.setHour((d.h+24)%24);if(typeof d.w==="string"&&gd[d.w]&&this.envw!==d.w){this.envw=d.w;W.force(d.w)}this.envd=true}catch(x){console.warn("env",x)}}
   // ---- every frame
-  update(dt){if(this.L.st==="off"&&!this.peers.size)return;const G=this.G,m=this.me;let near=0;const c=G.camera.position,r=this.L.now();
+  // menus and the separate arenas (football, fights, Night Bus) stop the world's own steps: the shared game and the sign of life go on
+  away(){const t=performance.now(),d=t-(this.ranAt||0);if(d<320||this.L.st==="off"||!this.world)return;const dt=Math.min(.5,(t-(this.awayAt||t))/1000);this.awayAt=t;this.T=this.L.now();try{for(const p of this.peers.values())p.step(dt);this.tell(dt);this.play?.update(dt);this.ui?.frame(dt)}catch(e){if(!this.bad63){this.bad63=1;console.warn("net away",e)}}}
+  update(dt){this.ranAt=this.awayAt=performance.now();if(!this.away0)this.away0=setInterval(()=>this.away(),200);if(this.L.st==="off"&&!this.peers.size)return;const G=this.G,m=this.me;let near=0;const c=G.camera.position,r=this.L.now();
     // the clock for the pictures runs with the frames and only leans towards the shared one: no stutter from uneven frames
     if(this.T==null||Math.abs(r-this.T)>300)this.T=r;else{this.T+=dt*1000;this.T+=(r-this.T)*Math.min(1,dt*1.5)}
     
