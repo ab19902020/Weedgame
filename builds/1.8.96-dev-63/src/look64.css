@@ -1,2 +1,34 @@
-/* look64.css: the shared look of every screen with text. Loaded after everything else, so a rule here wins at equal weight.
-   Tasks and rules: docs/chatgpt/SCREENS-TASKS.md */
+/* County • shared presentation */
+:root{
+ --road:#101117;--steel:#23252e;--acid:#b1ff00;--paper:#f6f7fa;--mist:#cad0db;
+ --edge:clamp(12px,2vw,26px);--gap64:clamp(6px,1.7vh,14px);
+ --safe64:max(8px,env(safe-area-inset-top),env(safe-area-inset-bottom));
+ --width64:calc(100vw - max(24px,env(safe-area-inset-right)*2,env(safe-area-inset-left)*2));
+ --height64:calc(100dvh - 2 * var(--safe64));
+ --display64:italic 800 clamp(23px,6vh,48px)/1 RG,sans-serif;
+ --label64:italic 800 clamp(15px,3.7vh,22px)/1.08 RG,sans-serif;
+ --copy64:600 clamp(12px,2.9vh,16px)/1.35 GCSans,sans-serif;
+ --slice64:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+}
+html body .card64{
+ box-sizing:border-box; color:var(--paper);font:var(--copy64);font-variant-numeric:tabular-nums;
+ background:linear-gradient(112deg,#101117 15%,#101117e8 55%,#141720a8),var(--art64,linear-gradient(135deg,#303344,#14151b)) center/cover;
+ border:0;border-left:5px solid var(--ink64,var(--acid));border-radius:0;
+ clip-path:var(--slice64);max-height:var(--height64);max-width:var(--width64);padding:var(--edge);overflow:auto;
+}
+.card64 .title64,.title64{font:var(--display64);text-transform:uppercase;letter-spacing:.02em;margin:0}
+.place64{font:italic 800 clamp(36px,10vh,80px)/1 RG,sans-serif;color:var(--acid)}
+.tile64,.row64{padding:8px 12px;background:#242832;border-bottom:1px solid #ffffff24;font:var(--copy64);font-variant-numeric:tabular-nums}
+.row64{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.row64:nth-child(even){background:#191c24}
+.money64{color:var(--acid);font:var(--label64)}
+.stamp64{display:inline-block;transform:rotate(-3deg);border:2px solid currentColor;padding:3px 8px;font:var(--label64);color:var(--acid)}
+.empty64{display:grid;place-items:center;text-align:center;color:var(--mist);padding:22px 10px;gap:12px;background:linear-gradient(150deg,#23252e,transparent)}
+.icon64{display:inline-block;width:1.45em;height:1.45em;flex:none;vertical-align:middle;pointer-events:none}
+html body :is(.card64,.kit64) button,html body button.tab64{
+ min-height:44px;min-width:44px;font:var(--label64);color:white;background:#303440;border:1px solid #515664;border-radius:3px;box-sizing:border-box;text-transform:uppercase;letter-spacing:.025em
+}
+html body :is(.card64,.kit64) button.primary64,html body button.tab64[aria-selected=true]{
+ background:var(--acid);color:#101117;clip-path:var(--slice64);border:0;text-shadow:none;flex-grow:2
+}
+html body :is(.card64,.kit64) button:is(:focus-visible,.padFocus,.sel,:active),html body button.tab64:focus-visible{box-shadow:inset 0 0 0 3px white,inset 0 0 0 5px black!important;outline:2px solid var(--acid)}
