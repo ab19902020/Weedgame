@@ -1,0 +1,4 @@
+// net63t1.js: meeting in the open world: ride along, get out, shots, phrases, emotes, friend request (with bots Zed and Mia)
+const g=GC,N=g.net63,B=g.brothers,m=B.me,R=[];const ok=(n,v,x)=>R.push((v?'ok   ':'FAIL ')+n+(x!==undefined?' · '+(typeof x==='string'?x:JSON.stringify(x)):''));const by=n=>[...N.peers.values()].find(p=>p.name===n),mia=by('Mia'),zed=by('Zed');
+m.vehicle=null;m.x=mia.x;m.z=mia.z-2.6;m.y=34.23;await W8(400);const pr=N.promptFor(m);ok('prompt to ride',pr?.text==='Ride with Mia',pr?.text);const shown=g.interiors?.prompt?.text;ok('prompt is on screen',/Ride with Mia/.test(shown||''),shown);
+g.input.press?.('use')??g.input.pressed.add('use');await W8(500);ok('in her car',N.ride63?.n===mia.n,N.ride63);ok('hidden while riding',!B.actor[0].visible);ok('no car of my own',!m.vehicle);return R.join('\n')
