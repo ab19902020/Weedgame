@@ -32,3 +32,100 @@ html body :is(.card64,.kit64) button.primary64,html body button.tab64[aria-selec
  background:var(--acid);color:#101117;clip-path:var(--slice64);border:0;text-shadow:none;flex-grow:2
 }
 html body :is(.card64,.kit64) button:is(:focus-visible,.padFocus,.sel,:active),html body button.tab64:focus-visible{box-shadow:inset 0 0 0 3px white,inset 0 0 0 5px black!important;outline:2px solid var(--acid)}
+
+/* Finish line */
+#race:has(.rcResults:not([hidden]))>:not(.rcResults){visibility:hidden}
+#race .rcResults.card64{width:min(700px,86vw);display:flex;flex-direction:column;gap:4px;padding:10px 16px;--ink64:#ff812e;animation:none;box-shadow:none;overflow:hidden}
+#race .rcResults[hidden]{display:none}
+#race .rcResults.card64>*{flex:none}
+#race .rcResults.card64 ol{flex:1 1 auto;min-height:0;overflow:auto;margin:0}
+#race .card64 .rsHead{background:linear-gradient(105deg,#343642,transparent);padding:4px 10px;gap:14px;border:0}
+#race .rsHead.gold{--pod:#ffcf56}
+#race .rsHead.silver{--pod:#dbe3ef}
+#race .rsHead.bronze{--pod:#f2a66d}
+#race .card64 .rsHead>b,#race .icon64{font:italic 800 14vh/.97 RG;color:var(--pod,#fff)}
+#race .icon64{width:36px;height:36px}
+#race .card64 .rsHead h3{font:var(--label64);font-size:clamp(19px,5vh,35px)}
+#race .card64 .rsHead small,#race .card64 .rsHead+div{font:var(--copy64)!important;color:#eceff5!important}
+#race .delta64{margin-left:auto;font:var(--label64);color:#ffaf71}
+#race .card64 li{font:var(--copy64);padding:2px 8px}
+#race .card64 li i{opacity:1;color:#c6cbd7}
+#race .card64 li.me{background:#b1ff0021;box-shadow:inset 3px 0 var(--acid)}
+#race .card64 .rsPrize{order:-1;margin:0;padding:2px 8px;font:var(--label64);color:var(--acid)}
+#race .card64 .rsHead{order:-2}
+#race .card64 .rsPrize em,#lastLightEnd .swNew.stamp64{font:italic 800 14px RG;background:none;color:var(--acid);border:2px solid;border-radius:0}
+#race .card64 .rcBtns{margin:0;padding:0;display:grid;grid-template-columns:1.6fr 1fr;gap:8px}
+#race .rcBtns button,#lastLightEnd .card64 button,#royaleHud .d58end.card64 button,#shipBoard.card64 button,#net63res.card64 button,#works58 .pn .card64 button,#fight28 article.card64 button,.fPanel.catch.card64 button,#county .ticker:has(.report26) button{
+ font:var(--label64);min-height:44px;padding:6px 16px;background:#303440;color:white;border-radius:2px;margin:0;text-shadow:none
+}
+html body :is(#race,#lastLightEnd,#royaleHud,#shipBoard,#net63res,#works58,#fight28,.fPanel.catch) button.primary64,#county .ticker:has(.report26) button.go{background:var(--acid);color:var(--road)}
+#lastLightEnd .card64,#works58 .pn>.card64{--ink64:#ff454d;--art64:linear-gradient(25deg,#410a14ae,transparent),url(open59.webp);width:min(630px,85vw);text-align:left;padding:12px 18px}
+#lastLightEnd .card64{background:linear-gradient(110deg,#170e15f5,#210e19c9),url(open59.webp) center/cover}
+#lastLightEnd .card64 h2,#works58 .pn .card64 h2,#net63res.card64 h2,#royaleHud .card64 h2,#shipBoard.card64 h3{font:var(--display64);margin:3px 0;text-transform:uppercase}
+#lastLightEnd .swReport strong{font:italic 800 9vh/1 RG;color:white;letter-spacing:0;margin:5px 0}
+#lastLightEnd .swStats{margin:6px 0;max-width:none;gap:5px}
+#lastLightEnd .swStats span,#royaleHud .card64 dl div{border:0;border-radius:0;background:#242632e6;color:#e6e9ef;padding:5px 10px;font:var(--copy64);gap:1px}
+#lastLightEnd .swStats b,#royaleHud .card64 dd{font:var(--label64);font-size:5vh;color:white}
+#lastLightEnd .card64 small{font:var(--copy64);margin:4px 0}
+#lastLightEnd .card64 p{margin:8px 0}
+#works58:has(.pn.on) .big{display:none}
+#works58 .pn>.card64{--art64:url(works58.webp);display:grid;grid-template-columns:1.3fr 1fr;gap:6px;max-height:var(--height64);overflow:auto}
+#works58 .pn>.bus64{--art64:url(lastbus58.webp)}
+#works58 .pn .card64 :is(h2,dl,p,strong){grid-column:1/-1;margin:0}
+#works58 .pn .card64 p:empty{display:none}
+#works58 .pn .card64 dl{display:grid;grid-template-columns:1fr auto 1fr auto;gap:4px 10px;font:var(--copy64);background:#101117c9;padding:8px}
+#works58 .pn .card64 :is(dt,dd){margin:0;font:var(--copy64);color:white}
+#works58 .pn .card64 dd{color:var(--acid)}
+#works58 .pn .card64 button.f{box-shadow:inset 0 0 0 3px white,inset 0 0 0 5px black}
+#royaleHud .d58end.card64{--ink64:#ffb746;width:min(670px,88vw);max-width:var(--width64);margin:auto;animation:none}
+#royaleHud .card64 .plc{font:italic 800 13vh/1 RG;color:#ffbd53;margin:5px 0}
+#royaleHud .card64 dl{grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 0}
+#royaleHud .card64 dl div{display:grid}
+#royaleHud .card64 nav{display:flex;gap:6px}
+#shipBoard.card64{width:min(880px,94vw);display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}
+#shipBoard.card64 :is(h3,div){grid-column:1/-1}
+#shipBoard.card64 table{background:#202531;border-top:3px solid #70ccff;margin:0}
+#shipBoard.card64 table+table{border-color:#ff8462}
+#shipBoard.card64 :is(td,th){padding:4px;font:var(--copy64)}
+#shipBoard.card64 tr.me td,#shipBoard.card64 div b{color:var(--acid)}
+#shipBoard.card64 div:not(.go){background:#272933;border-left:4px solid var(--acid);padding:7px 12px;font:var(--label64)}
+#fight28 article.card64{inset:0;margin:auto;width:min(620px,85vw);height:max-content;gap:6px;text-align:center}
+#fight28 article.card64 strong,.fPanel.catch.card64 .big{font:italic 800 10vh/1 RG;color:white}
+#fight28 article.card64 b,.fPanel.catch .cTop{color:var(--acid);font:var(--label64)}
+.bars64{display:flex;width:90%;gap:4px}
+.bars64 i{flex:1;background:linear-gradient(90deg,var(--acid) var(--hits),#323542 var(--hits));height:9px;transform:scaleX(-1)}
+.bars64 i+i{transform:none;background:linear-gradient(90deg,#fff var(--hits),#323542 var(--hits))}
+.fPanel.catch.card64{width:min(570px,86vw);bottom:10vh}
+.fPanel.catch.card64 .cTop{align-items:center;justify-content:flex-start;gap:10px}
+.fPanel.catch .cTop span{display:none}
+.fPanel.catch.card64 .badge{font:var(--copy64);color:var(--acid);background:#242a23;border:1px solid #799b45;border-radius:2px}
+#net63res.card64{width:min(750px,92vw);--ink64:#66baff}
+#net63res.card64 ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;counter-reset:place;padding:0}
+#net63res.card64 li{display:flex;grid-column:1/-1;gap:8px;padding:5px;background:#242832;font:var(--copy64);counter-increment:place}
+#net63res.card64 li:before{content:counter(place);color:var(--pod,#fff);font:var(--label64)}
+#net63res.card64 li:nth-child(-n+3){grid-column:auto;flex-direction:column;gap:2px;border-top:3px solid var(--pod);text-align:center;min-width:0}
+#net63res li:first-child{--pod:#ffce54}
+#net63res li:nth-child(2){--pod:#dae0eb}
+#net63res li:nth-child(3){--pod:#f4a879}
+#net63res.card64 li b{font:var(--label64);max-width:100%;overflow-wrap:anywhere}
+#net63res.card64 li em{color:var(--acid)}
+#county .ticker:has(.report26.card64){top:50%;transform:translate(-50%,-50%);width:min(630px,88vw);max-height:var(--height64);background:#101117f7;border-color:var(--acid);padding:8px}
+#county .report26.card64{padding:6px 15px}
+#county .report26.card64 strong{font:var(--display64);color:var(--acid)}
+#county .report26.card64 div{font:var(--copy64);padding:3px}
+#works58 .pn .card64 p.stamp64{justify-self:start;font:italic 800 16px RG;color:var(--acid)}
+#shipBoard.card64 .go .start,#works58 .pn .card64 button.primary64{background:var(--acid);color:var(--road);flex-grow:1.5}
+#fight28 article.card64 .bars64{min-height:10px}
+#fight28:has(article.card64:not([hidden])) :is(nav,footer){visibility:hidden}
+body:has(#race:not([hidden]) .rcResults:not([hidden])) :is(#touch,#hud #bMenu,#hud #bDev){visibility:hidden}
+#county .ticker:has(.report26.card64){display:flex;flex-direction:column;box-sizing:border-box;overflow:auto;gap:5px}
+#county .ticker .report26.card64{min-height:0;overflow:auto;flex:1 1 auto;max-height:calc(var(--height64) - 76px)}
+#county .ticker:has(.report26.card64) button.go{flex:none;position:sticky;bottom:0;width:100%}
+#net63res.card64{display:flex;flex-direction:column;gap:5px}
+#net63res.card64 ol{min-height:0;overflow:auto;margin:0}
+#net63res.card64 button{flex-shrink:0}
+/* Small-viewport controls and the match toolbar need space outside the card. */
+#county .ticker:has(.report26.card64){top:calc(50% + 23px);max-height:calc(var(--height64) - 46px)}
+#county .ticker .report26.card64{width:100%;margin:0 auto;max-height:calc(var(--height64) - 120px)}
+#county .ticker .report26.card64 .scorers26{font:var(--copy64)}
+#county:has(.report26.card64) button{min-width:44px;min-height:44px}

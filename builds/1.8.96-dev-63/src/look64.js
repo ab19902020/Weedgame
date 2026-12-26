@@ -36,5 +36,63 @@ const county64 = (() => {
  return {make,icon,show,skip}
 })()
 function look64(P){
+ new MutationObserver(changes=>{for(const c of changes)for(const el of c.addedNodes)if(el.nodeType===1)report64(el)}).observe(document.body,{childList:true})
  for(const type of ['pointerdown','keydown'])window.addEventListener(type,county64.skip,true)
+}
+
+function race64(el,t){
+ const {icon,show,make}=county64
+ const head=el.querySelector('.rsHead'),result=t.result
+ el.querySelector('.rsConfetti')?.remove()
+ head.querySelector('.rsTrophy')?.remove()
+ if(result.place<=3||result.medal)head.prepend(icon('M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 7 6 7M18 5h4q0 7-6 7M12 14v6m-5 1h10'))
+ const gap=el.querySelector('.me .rsGap')
+ if(gap)head.append(make('span','delta64',gap.textContent))
+ el.querySelector('.rsPrize em')?.classList.add('stamp64')
+ show(el,'.rcAgain','.rsHead,li','.rsPrize span')
+}
+function drop64(el,arena){
+ const name=String(arena.name).toLowerCase()
+ el.style.setProperty('--art64','url(drop58/'+(['liverpool','bristol','london','manchester','berkshire'].includes(name)?name:'berkshire')+'.webp)')
+ county64.show(el,'button','.plc,dl div','dd')
+}
+function round64(el,game){
+ el.classList.toggle('bus64',game instanceof LastBus58)
+ const sub=el.querySelector('p'),match=sub?.textContent.match(/^(?:You survived (\d+ rounds?)|Wave (\d+))/i)
+ if(match){
+  const hero=county64.make('strong','place64',match[1]||match[0])
+  sub.textContent=sub.textContent.slice(match[0].length).replace(/^, /,'')
+  if(sub.textContent)sub.classList.add('stamp64')
+  sub.before(hero)
+ }
+ county64.show(el,'button','h2,dt,dd','dd')
+}
+function watchFight64(el){
+ new MutationObserver(()=>{
+  const summary=el.querySelector('p'),match=summary?.textContent.match(/(Knockout|Decision).*?(\d+) landed.*?(\d+) received/)
+  if(!match){if(!el.querySelector('.bars64'))el.classList.remove('card64');return}
+  const [,title,a,b]=match,bars=county64.make('div','bars64')
+  for(const n of [a,b]){
+   const bar=county64.make('i','')
+   bar.style.setProperty('--hits',100*n/Math.max(a,b,1)+'%');bars.append(bar)
+  }
+  summary.textContent=summary.textContent.slice(title.length).replace(/^[\s·]+/,'')
+  summary.before(county64.make('strong','title64',title))
+  summary.after(bars)
+  county64.show(el,'button','strong,p,.bars64')
+ }).observe(el,{childList:true})
+}
+function report64(el){
+ const {show,icon}=county64
+ if(el.id==='lastLightEnd'){
+  el.querySelector('.swNew')?.classList.add('stamp64')
+  show(el.firstElementChild,'button','h2,.swStats span','.swStats b')
+ }else if(el.id==='shipBoard'){
+  show(el,'.start,.cl','tr','td:nth-child(2)')
+ }else if(el.id==='net63res'){
+  show(el,'.go63','li','em')
+ }else if(el.matches('.fPanel.catch')){
+  el.querySelector('.cTop')?.prepend(icon('M2 5l5 4q8-7 15 3-7 10-15 3l-5 4 1-7ZM16 7q-4 5 0 10M17 11h2'))
+  show(el,'button:last-child','.big,.badge')
+ }
 }
