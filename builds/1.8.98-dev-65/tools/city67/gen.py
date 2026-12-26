@@ -31,12 +31,12 @@ for c,(nc,nb,nj,ng) in want.items():
     for i,r in enumerate(take(d['club'],nc,.3,8,lambda r:-min(r['L0']+r['L1'],24)-min(r['wall'],9)*.6)):
         club+=1;fh=min(4.2,max(3.3,r['wall']-.3)) if False else 3.3
         s=rec(r,'pub',15,18,name=CL[c][i],club=club,floorH=3.3);s['id']=cid;cid+=1;out.append(s);lim=min(r['L0'],r['L1'])
-        lo,hi=min(r['L0'],8.4),min(r['L1'],8.4);fr[club]=(round((lo+hi)/2,2),round((hi-lo)/2,2));print(c,'club',club,s['name'],s['street'],s['district'],'W',s['W'],'D',s['D'],'wall',s['wall'],'front',fr[club],'g',r['g'],'free',r['free'])
+        lo,hi=min(r['L0'],8.4),min(r['L1'],8.4);fr[club]=(round((lo+hi)/2,2),round((lo-hi)/2,2));print(c,'club',club,s['name'],s['street'],s['district'],'W',s['W'],'D',s['D'],'wall',s['wall'],'front',fr[club],'g',r['g'],'free',r['free'])
     for i,r in enumerate(take(d['bank'],nb,.32,6,lambda r:max(abs(v) for v in r['g'])*4-r['D']*.05)):
         s=rec(r,'bank',15,20,name=BK[(i+{'london':0,'manchester':2,'liverpool':4,'bristol':1}[c])%8]);s['id']=bid;bid+=1;out.append(s);print(c,'bank',s['name'],s['street'],s['district'],s['W'],s['D'],s['wall'],'free',r['free'])
     for i,r in enumerate(take(d['jewel'],nj,.3,5)):
         s=rec(r,'shop',16,14,name=JW[c][i],jewel=1);s['id']=jid;jid+=1;out.append(s);print(c,'jewel',s['name'],s['street'],s['district'],s['W'],s['D'],s['wall'])
     n=0
-    for r in take(d['grow'],ng,.45,3):
+    for r in take([r for r in d['grow'] if r['street']!='Little Titchfield Street'],ng,.45,3):
         s=rec(r,r['kind'],99,99,grow=True,lv=2,paint=r['doorX'],snap67=1);s['id']=gid;gid+=1;out.append(s);n+=1;print(c,'grow',s['kind'],s['street'],s['district'],s['W'],s['D'],s['wall'])
 json.dump(out,open(S+'sites67.json','w'));json.dump(fr,open(S+'front67.json','w'));print(len(out),fr)

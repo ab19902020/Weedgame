@@ -55,7 +55,7 @@ function past67(R,m,p){
  return wn(m,p.i-4)}
 // rivals that have knotted themselves together: no progress for a few seconds = back on the road past the knot
 function knot67(R,dt){
- const s=R.race,V=s.V;if(s.state!=='racing'||s.t<5||V.mx||V.f1)return;const cam=R.G.camera?.position,me=s.me.v;
+ const s=R.race,V=s.V;if(s.state!=='racing'||s.t<5||V.f1)return;const cam=R.G.camera?.position,me=s.me.v;
  for(const p of s.racers){if(p.player||p.done!=null||p.dnf)continue;const a=(p.lap||0)*V.n+p.i,k=p.pg67||(p.pg67={a,t:0});if(a-k.a>=3||a<k.a-V.n/2){k.a=a;k.t=0;continue}
   k.t+=dt;const far=Math.hypot(p.v.x-me.x,p.v.z-me.z)>60||(cam&&R.G.camInfo?.visible?.(p.v.x,(p.v.y||0)+1,p.v.z,3)===false);
   if(k.t>(far?4:8.5)){k.t=0;k.a=a;p.knot67=true;p.offT=9;p.unstuck=9}}
@@ -120,3 +120,4 @@ class Night67{
   for(const [k,f] of want)if(f&&!this.on.has(k)&&g.tiles.pending.size<3){const o=f();if(o.peds.length||o.cars.length||(this.miss=(this.miss||0)+1)>8){this.miss=0;this.on.set(k,o)}break}
  }
 }
+function deck67(V,t,v,s){let n=t,a=1e18;for(let r=-8;r<=s;r++){const l=wn(V,t+r),h=Math.abs((v.y||0)-V.Y[l]),c=(V.X[l]-v.x)**2+(V.Z[l]-v.z)**2+(h>1.6?900:0);if(c<a){a=c;n=l}}return {i:n,d:a>=900?Math.hypot(V.X[n]-v.x,V.Z[n]-v.z):Math.sqrt(a)}}

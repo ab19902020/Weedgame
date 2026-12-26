@@ -5,12 +5,13 @@ rep(A,'street:"",town:"Hurst",estate:0}},_Qt=','street:"",town:"Hurst",estate:0}
 rep(A,'bank:.045}};for(let o14 of Object.values(PA))','bank:.045},...MT67};for(let o14 of Object.values(PA))')
 rep(A,'y0:37,L:291.32}};var vF=8','y0:37,L:291.32},...MS67};var vF=8')
 rep(A,'shale:[.8,.022]},Qqt','shale:[.8,.022],sand:[.88,.021]},Qqt')
-before(W,'var Ka={flyover:',T67+'Object.assign(ts,K67);')
+before(W,'var qe={hollowwood:',T67) # the worker reads the motocross places before the kart ones: the data has to come first
+before(W,'var Ka={flyover:','Object.assign(ts,K67);')
 rep(W,'street:"",town:"Hurst",estate:0}},Ua=','street:"",town:"Hurst",estate:0},...QX67},Ua=')
 rep(W,'bank:.045}};for(let t of Object.values(qe))','bank:.045},...MT67};for(let t of Object.values(qe))')
 rep(W,'y0:37,L:291.32}};var pe=8','y0:37,L:291.32},...MS67};var pe=8')
 # --- the buildings
-before(A,'function rgTheme47(t){',src('sites67.js'))
+before(A,'function rgTheme47(t){',src('sites67.js')+src('front67.js'))
 rep(A,"['#42e8ff','#7066fc','AFTER HOURS',0,140]][t.club-1]","""['#42e8ff','#7066fc','AFTER HOURS',0,140],
  ['#ff2d55','#ffd166','LOUDER IN LONDON',3,152],['#ff8c1a','#5ee7ff','THREE ROOMS • ONE NIGHT',2,146],['#f8f2ff','#ff63d8','UNDER THE ARCHES',1,146],
  ['#ffd21a','#ff4d2e','COTTON CITY',4,142],['#7dffb0','#ffb000','SUBTRACT THE DAY',2,146],
@@ -26,3 +27,8 @@ rep(A,'if(t.auto&&t.paint!=null)return this.wallDoor54','if((t.auto||t.snap67)&&
 rep(A,'&&!t.brothersHome&&t.auto&&t.doorX>0','&&!t.brothersHome&&(t.auto||t.snap67)&&t.doorX>0')
 rep(A,'D54=t.auto?','D54=t.auto||t.snap67?')
 rep(A,'"Greyfriars Bank":3817286','"Greyfriars Bank":3817286,Barkleys:0x00739f,"Floyds Bank":0x0b6b3e,NatBest:0x46246a,Hellifax:0x0a50a2,Sandtander:0xb81420,Nationwild:0x1e2c62,"Tee Ess Bee":0x1866b4,"HSB Sea":0x9c1622')
+# the jewellers' own fascia; kart tracks with mown grass instead of a flat bright green
+rep(A,'if(t.club)frontage59(A,t,l,c);','if(t.club)frontage59(A,t,l,c);if(t.jewel&&t.id>=8860&&t.id<=8868)jewel67(A,t,l,c);')
+rep(A,'ct>0?p.quad(ft[0],ft[1],ft[2],ft[3],g):p.quad(ft[1],ft[0],ft[3],ft[2],g)','ct>0?p.quad(ft[0],ft[1],ft[2],ft[3],vg67(J)):p.quad(ft[1],ft[0],ft[3],ft[2],vg67(J))')
+# somebody in every city who buys what comes out of the grow houses (and anything lifted)
+rep(A,'where:"outside the kebab shop, Bracknell"}]','''where:"outside the kebab shop, Bracknell"},{name:"Ozzy",site:8862,side:-2.7,pay:1.2,where:"outside Bling & Bond, Covent Garden"},{name:"Mani",site:8864,side:-2.7,pay:1.15,where:"outside Cotton & Carat, Manchester"},{name:"Macca",site:8866,side:-2.7,pay:1.15,where:"outside Scouse & Sparkle, Liverpool"},{name:"Jinx",site:8868,side:-2.7,pay:1.15,where:"outside Brizzle Bling, Bristol"}]''')

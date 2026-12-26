@@ -28,3 +28,6 @@ rep(A,'P.arms63.update(o14),a||P.taxis.update(o14)','P.arms63.update(o14),(P.nig
 # in a street race the rest of the world goes on as usual (police, emergency services, buses)
 rep(A,'let a=P.racing?.race?.state==="racing"','let a=P.racing?.race?.state==="racing"&&!P.racing.open67')
 rep(A,'let T=wn(m,p.i-4),k=wn(m,T+1)','let T=past67(this,m,p),k=wn(m,T+1)')
+# karting: where the track runs over itself, my place on it is looked for on my own level only (laps used to count double)
+rep(A,'m=d3(i,h.i,d.x,d.z,60)','m=i.kart?deck67(i,h.i,d,26):d3(i,h.i,d.x,d.z,60)')
+rep(A,':Rht(i,h,A,g,d.x,d.z)',':(!i.kart||Math.abs((d.y||0)-i.Y[i.checkpoints[h.cp]])<2)&&Rht(i,h,A,g,d.x,d.z)')
