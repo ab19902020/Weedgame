@@ -1,0 +1,2 @@
+const b=GC.fight28;b.p.hp=100;const u=b.uses.find(u=>u.id==='red');b.p.x=u.x+(u.x<8?1:-1);b.p.z=u.z;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=[u.x+dx,.8,u.z+dz],o=[...t];b.S.push(t,.35);if(Math.hypot(t[0]-o[0],t[2]-o[2])<.05){b.p.x=t[0];b.p.z=t[2];b.p.yaw=Math.atan2(-(u.x-t[0]),-(u.z-t[2]));break}}
+await W8(250);INP.use=true;await W8(1900);INP.use=false;const r={at:b.at8,lit:[...b.lit]};b.p.x=14.6;b.p.z=-18.5;b.p.yaw=-Math.PI/2;return JSON.stringify(r)

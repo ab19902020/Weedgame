@@ -2,7 +2,7 @@
 import os
 A='app.js'
 N=src('net63.js').replace('@@NET63@@',os.environ.get('NET63',''))
-before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js')+src('netscore63.js')+src('netship63.js')+src('netdrop63.js')+src('netbus63.js'))
+before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js')+src('netscore63.js')+src('netship63.js')+src('netdrop63.js')+src('netbus63.js')+src('networks63.js'))
 rep(A,'P.arms63=new Arms63(P);','P.arms63=new Arms63(P);P.net63=new Net63(P);')
 # after the hud and the rest exist
 rep(A,'P.renderer.setAnimationLoop(Nne);resume63(P);','P.renderer.setAnimationLoop(Nne);resume63(P);new NetUi63(P.net63);new Play63(P.net63);if(P.net63.back)P.net63.start();')

@@ -2,54 +2,63 @@
 // where they are and may shoot them just the same. The host's phone keeps the rounds, hands out who is still to come, and drives the bus.
 const ST63B=["seek","dig","down","rise","tear","vault","cling","leap","in","wait"],HB63=["shot","kick","knife","blast","burst","fade"];
 var Bus63=class{
-  constructor(Y){this.Y=Y;this.N=Y.N;this.G=Y.G;this.cats=["zed"];this.clean=true;this.lead0=2500;Y.runs.set("bus",this);const N=this.N,ok=f=>(p,d)=>{const c=this.on();if(c&&this.b?.ready&&!this.b.closed&&d&&typeof d==="object"&&c.who.includes(p.n))f(p,d,c)};
-    N.hear("us",ok((p,d,c)=>this.state(p,d,c)));N.hear("un",ok((p,d)=>{if(Array.isArray(d))for(const r of d.slice(0,20))this.born(p.n,r)}));
-    N.hear("uq",ok((p,d)=>{if(Array.isArray(d)){for(const q of this.mine())if(d.includes(q.i63))q.new63=true}}));
-    N.hear("uh",ok((p,d)=>this.struck(p,d)));N.hear("uk",ok((p,d)=>this.fall(p,d)));N.hear("ug",ok((p,d)=>this.taken(p,d)));
-    N.hear("ud",ok((p,d)=>this.world(p,d)));N.hear("up",ok((p,d)=>{const b=this.b;if(!d.every?.((v,i)=>i===1||Number.isFinite(v))||!PW58[d[1]]||b.pows.length>12)return;const e=new Power58(b.S,d[1],d[2],d[3],d[4]);e.i63=d[0];b.pows.push(e);b.play9("ding",d[2],d[3]+1,d[4],.9)}));
-    N.hear("ux",ok((p,d)=>{const b=this.b,i=b.pows.findIndex(e=>e.i63===d[0]);if(i>=0){b.pows[i].off();b.pows.splice(i,1)}if(PW58[d[1]])this.got(d[1])}));
-    N.hear("ul",ok((p,d)=>this.lob(d)));N.hear("uv",ok((p,d,c)=>{if(d.n===c.me&&this.dn){this.up(60);N.toast(p.name+" helped you up");this.b.say("Back on your feet",p.name+" helped you up",2.4)}}));N.hear("uo",ok(()=>this.end()))}
+  constructor(Y,key="bus"){this.Y=Y;this.N=Y.N;this.G=Y.G;this.cats=["zed"];this.clean=true;this.lead0=2500;Y.runs.set(key,this);if(key!=="bus")return;const N=this.N,ok=f=>(p,d)=>{const c=Y.cur,T=c?.K;if(T instanceof Bus63&&T.b?.ready&&!T.b.closed&&d&&typeof d==="object"&&c.who.includes(p.n))f(T,p,d,c)};
+    N.hear("us",ok((T,p,d,c)=>T.state(p,d,c)));N.hear("un",ok((T,p,d)=>{if(Array.isArray(d))for(const r of d.slice(0,20))T.born(p.n,r)}));
+    N.hear("uq",ok((T,p,d)=>{if(Array.isArray(d)){for(const q of T.mine())if(d.includes(q.i63))q.new63=true}}));
+    N.hear("uh",ok((T,p,d)=>T.struck(p,d)));N.hear("uk",ok((T,p,d)=>T.fall(p,d)));N.hear("ug",ok((T,p,d)=>T.taken(p,d)));
+    N.hear("ud",ok((T,p,d)=>T.world(p,d)));N.hear("up",ok((T,p,d)=>{const b=T.b;if(!b.pows||!d.every?.((v,i)=>i===1||Number.isFinite(v))||!PW58[d[1]]||b.pows.length>12)return;const e=new Power58(b.S,d[1],d[2],d[3],d[4]);e.i63=d[0];b.pows.push(e);b.play9("ding",d[2],d[3]+1,d[4],.9)}));
+    N.hear("ux",ok((T,p,d)=>{const b=T.b;if(!b.pows)return;const i=b.pows.findIndex(e=>e.i63===d[0]);if(i>=0){b.pows[i].off();b.pows.splice(i,1)}if(PW58[d[1]])T.got(d[1])}));
+    N.hear("ul",ok((T,p,d)=>T.lob(d)));N.hear("uv",ok((T,p,d,c)=>{if(d.n===c.me&&T.dn){T.up(60);N.toast(p.name+" helped you up");T.b.say("Back on your feet",p.name+" helped you up",2.4)}}));N.hear("uo",ok((T,p,d)=>T.end(d.t)))}
   on(){const c=this.Y.cur;return c&&c.K===this?c:null}
   title(g){const c=g.split(":")[1],D=DP58[c];return"Night Bus: "+(D?D.say[0]+D.say.slice(1).toLowerCase():"")}
   items(){const B=lastbus58best();return Object.keys(CITY58).map(c=>{const D=DP58[c],n=D.say[0]+D.say.slice(1).toLowerCase();return{g:"bus:"+c,name:"Night Bus: "+n,sub:"Hold the depot, ride the number "+D.no+(B[c]?" · your best: round "+B[c]:""),tag:"Together"}})}
+  make(k){return CITY58[k]&&(()=>new LastBus58(this.G,k))}
   // ---- getting there: every phone builds the depot for itself
-  async run(c){const g=this.G,city=c.g.split(":")[1],m=g.brothers.me;if(!CITY58[city])return false;for(let i=0;i<80&&g.fight28;i++)await new Promise(f=>setTimeout(f,50));if(g.fight28||this.Y.cur!==c)return false;
+  async run(c){const g=this.G,m=g.brothers.me,mk=this.make(c.g.split(":")[1]);if(!mk)return false;for(let i=0;i<80&&g.fight28;i++)await new Promise(f=>setTimeout(f,50));if(g.fight28||this.Y.cur!==c)return false;
     if(m.vehicle){const v=g.brothers.vehicleOf(m);m.vehicle=null;if(v){v.player=false;v.sp=0}}g.phone.toggle(false);
     this.Q=new Map;this.H=new Map;this.no=new Map;this.seq=0;this.sp=0;this.kl=0;this.gr={};this.pool=0;this.ph=0;this.rs=5.5;this.t0=0;this.sT=0;this.gT=0;this.mT=0;this.allT=0;this.dn=null;this.out=false;this.far=0;this.mute=0;this.noHit=this.noHurt=this.noDrop=this.inH=false;this.bt=null;this.gas=[];this.lift=[];this.goT=false;this.calmT=0;this.ended=false;this.shotN=0;
-    const b=this.b=new LastBus58(g,city);g.fight28=b;this.hook(b,c);const H=this.N.ui?.host;if(H)b.ui.insertBefore(H,b.el.pn);this.lamp(true);
+    const b=this.b=mk();g.fight28=b;this.hook(b,c);const H=this.N.ui?.host;if(H)b.ui.insertBefore(H,b.el.pn);this.lamp(true);
     while(!b.ready&&!b.closed&&this.Y.cur===c)await new Promise(f=>setTimeout(f,100));if(b.closed)return this.Y.cur!==c;if(this.Y.cur===c)this.Y.ready();return true}
-  hook(b,c){const T=this,N=this.N,L=LastBus58.prototype,me=c.me,P=(k,f)=>{const o=L[k];b[k]=(...a)=>f((...x)=>o.apply(b,x),...a)},far=q=>q.n63&&q.n63!==me;b.net63=this;this.cl=null;
-    P("frame",(o,dt)=>{T.frame(o,Math.min(.05,Math.max(.001,dt)))});
+  hook(b,c){const T=this,me=c.me,P=(k,f)=>{const o=b[k];b[k]=(...a)=>f((...x)=>o.apply(b,x),...a)},far=q=>q.n63&&q.n63!==me;b.net63=this;this.cl=null;this.noFoe=false;P("frame",(o,dt)=>{T.frame(o,Math.min(.05,Math.max(.001,dt)))});this.extra(b,c,P,far);this.base(b,c,P,far)}
+  extra(b,c,P,far){const T=this,N=this.N,me=c.me;
     P("begin",o=>{o();b.rest=1e9;const i=c.who.indexOf(me),q=b.d.f.out(b.d.spots.start[0]+(i%4)*.9-1.35,b.d.spots.start[1]+(i>3?.9:0)),t=[q[0],b.p.y+.8,q[1]];b.S.push(t,.35);b.p.x=t[0];b.p.z=t[2];
-      b.nades.push=n=>{if(!n.far63)N.ev("ul",[n.m.position.x,n.m.position.y,n.m.position.z,n.v.x,n.v.y,n.v.z].map(v=>Math.round(v*100)/100),null,"g");return Array.prototype.push.call(b.nades,n)};
-      const u=b.Z.play;b.Z.play=function(z,n,o){u.call(this,z,n,o);if(z.n63===me){z.c63=((z.c63||0)+1)&15;z.a63=[T.clip(n),Math.round((o?.mask??1)*10),Math.round((o?.rate||1)*10)]}};
+      T.ears(b,me);
       const C8=b.crate,put=C8.put;C8.put=function(p){put.call(this,p);if(!T.mute&&b.ready)T.tell({k:"c",a:3,p:[p.x,p.y,p.z,p.yaw].map(v=>Math.round(v*1e3)/1e3)})};
-      const sh=b.c.shoot;b.c.shoot=function(...a){T.shotN++;return sh.apply(this,a)};
       for(const n of c.who)if(n!==me)b.act.push({at:()=>{const p=N.peers.get(n);return p?[p.x,p.z]:[1e6,1e6]},get y(){return N.peers.get(n)?.y??0},r:1.9,hold:2.6,pr63:2,on:()=>{const h=T.H.get(n),p=N.peers.get(n);return!T.dn&&!T.out&&h?.st===1&&!!p&&!p.lost&&!c.out.has(n)},cost:()=>0,label:()=>"Help "+N.nameOf(n)+" up",fn:()=>{N.ev("uv",{n},null,"g");T.H.get(n).st=0;b.earn(100);b.say(N.nameOf(n)+" is back up","",1.8)}})});
+    P("lost",o=>{o();const A=[...b.el.pn.querySelectorAll("button")],P=N.party;if(P&&!P.lead&&P.who.length>1&&A[0])A[0].textContent="Ask for another night";if(A[1])A[1].textContent="Back to the open world"});
     P("round8",(o,dt)=>T.round(o,dt));
-    P("foe",(o,...a)=>{const q=o(...a);if(q&&!T.mk){q.i63=me*1000+(T.seq=T.seq%999+1);q.n63=me;q.new63=true;T.Q.set(q.i63,q)}return q});
     P("own8",(o,q,...a)=>far(q)?T.puppet(q,a[0]):o(q,...a));
     P("plough",(o,dt)=>T.own(()=>o(dt)));
     P("ride",(o,dt)=>{T.steer(dt);const f=b.b.f,w=f.yaw;o(dt);T.carry(f,wa58(f.yaw-w))});
+    P("drop8",(o,...a)=>{if(T.noDrop)return;const n=b.pows.length;o(...a);if(b.pows.length>n){const e=b.pows.at(-1);e.i63=me*1000+(T.seq=T.seq%999+1);N.ev("up",[e.i63,e.k,...[e.x,e.y,e.z].map(v=>Math.round(v*100)/100)],null,"g")}});
+    P("powStep",(o,dt)=>{const p=b.p,y=p.y;if(T.dn||T.out)p.y+=99;try{o(dt)}finally{p.y=y}});
+    P("got",(o,k,e)=>{if(e?.i63)N.ev("ux",[e.i63,k],null,"g");T.got(k)});this.got0=k=>LastBus58.prototype.got.call(b,k);
+    P("door",(o,D)=>{o(D);T.tell({k:"d",id:D.id})});P("power",o=>{o();T.tell({k:"p"})});P("fit",o=>{o();T.tell({k:"a"})});
+    P("nail",(o,W,f)=>{const n=W.n5;o(W,f);if(W.n5!==n)T.tell({k:"w",i:b.d.win.indexOf(W),n:W.n5})});P("rip",(o,W)=>{const n=W.n5;o(W);if(W.n5!==n)T.tell({k:"w",i:b.d.win.indexOf(W),n:W.n5})});
+    P("claim",o=>{const C=b.crate,s=C.st;o();if(s==="offer")return T.tell({k:"c",a:2});T.tell({k:"c",a:1});const f=C.cb;C.cb=w=>{T.tell({k:"c",a:4,w});f?.(w)}})}
+  // what this phone does itself and the others have to hear about: grenades in the air, what the dead are doing with their arms, shots
+  ears(b,me){const N=this.N,T=this;b.nades.push=n=>{if(!n.far63)N.ev("ul",[n.m.position.x,n.m.position.y,n.m.position.z,n.v.x,n.v.y,n.v.z].map(v=>Math.round(v*100)/100),null,"g");return Array.prototype.push.call(b.nades,n)};
+    const u=b.Z.play;b.Z.play=function(z,n,o){u.call(this,z,n,o);if(z.n63===me){z.c63=((z.c63||0)+1)&15;z.a63=[T.clip(n),Math.round((o?.mask??1)*10),Math.round((o?.rate||1)*10)]}};const sh=b.c.shoot;b.c.shoot=function(...a){T.shotN++;return sh.apply(this,a)}}
+  base(b,c,P,far){const T=this,N=this.N,me=c.me;
+    P("foe",(o,...a)=>{const q=o(...a);if(q&&!T.mk){q.i63=me*1000+(T.seq=T.seq%999+1);q.n63=me;q.new63=true;T.Q.set(q.i63,q)}return q});
     P("walk",(o,dt,i)=>T.walk(o,dt,i));P("look",(o,dt,i)=>{o(dt,i);T.watch()});
     P("hurt",(o,...a)=>{if(!T.dn&&!T.out&&!T.noHurt)o(...a)});
-    P("fallen",o=>{if(b.perk.wind||T.ended||!T.fell())o()});
+    P("fallen",o=>{if(b.perk?.wind||T.ended||!T.fell())o()});
     P("hurtFoe",(o,q,n,part,p,d,f,how,W)=>{if(T.noHit)return true;if(!far(q))return o(q,n,part,p,d,f,how,W);if(q.dead)return true;T.inH=true;let r;try{r=o(q,n,part,p,d,f,how,W)}finally{T.inH=false}q.pr63=performance.now()+650;q.pa63=performance.now()+380;T.hit(q,[0,Math.round(n*10)/10,part,...[p.x,p.y,p.z,d.x,d.y,d.z,f].map(v=>Math.round(v*100)/100),Math.max(0,HB63.indexOf(how)),q.dead?1:0,W?.pellets||1]);return r});
     P("floor",(o,q,dx,dz,f)=>{if(T.noHit)return;if(!far(q))return o(q,dx,dz,f);if(!T.inH&&!q.dead)T.hit(q,[1,dx,dz,f??4].map(v=>Math.round(v*100)/100))});
     P("sever",(o,q,k,D,p)=>{const r=o(q,k,D,p);if(r&&far(q)&&!q.dead){q.pa63=performance.now()+300;T.hit(q,[2,k,...D.map(v=>Math.round(v*100)/100)])}return r});
-    P("kill",(o,q,p,d,f,how,part,W,n)=>{if(q.dead)return;const w=far(q),was=T.noDrop;if(w)T.noDrop=true;try{o(q,p,d,f,how,part,W,n)}finally{T.noDrop=was}T.Q.delete(q.i63);T.no.set(q.i63,performance.now());if(!w){if(!T.far)T.kl++;N.ev("uk",[q.i63,...[p.x,p.y,p.z,d.x,d.y,d.z,f].map(v=>Math.round(v*100)/100),Math.max(0,HB63.indexOf(how)),part||"",T.far||me,q.quiet?1:0,Math.round(n||0),W?.pellets||1],null,"g")}else if(!T.rem)T.kl++});
+    P("kill",(o,q,p,d,f,how,part,W,n)=>{if(q.dead)return;const w=far(q),was=T.noDrop;if(w)T.noDrop=true;try{o(q,p,d,f,how,part,W,n)}finally{T.noDrop=was}T.Q.delete(q.i63);T.no.set(q.i63,performance.now());if(!w){if(!T.far&&how!=="fade")T.kl++;N.ev("uk",[q.i63,...[p.x,p.y,p.z,d.x,d.y,d.z,f].map(v=>Math.round(v*100)/100),Math.max(0,HB63.indexOf(how)),part||"",T.far||me,q.quiet?1:0,Math.round(n||0),W?.pellets||1],null,"g")}else if(how==="fade"&&!T.rem&&!T.inH)T.hit(q,[0,99999,"chest",q.x,q.y+1,q.z,0,.2,0,1,5,1,1]);else if(!T.rem)T.kl++});
     P("blast",(o,x,y,w,R,dmg,gas)=>{const now=performance.now(),i=gas?T.gas.findIndex(e=>now-e[2]<900&&Math.hypot(e[0]-x,e[1]-w)<1.5):-1,n=!gas&&T.lift.find(e=>Math.abs(e.position.x-x)<.002&&Math.abs(e.position.z-w)<.002);if(i>=0)T.gas.splice(i,1);if(n)T.lift.splice(T.lift.indexOf(n),1);T.noHit=i>=0||!!n;T.noHurt=!!n;try{o(x,y,w,R,dmg,gas)}finally{T.noHit=T.noHurt=false}});
-    P("drop8",(o,...a)=>{if(T.noDrop)return;const n=b.pows.length;o(...a);if(b.pows.length>n){const e=b.pows.at(-1);e.i63=me*1000+(T.seq=T.seq%999+1);N.ev("up",[e.i63,e.k,...[e.x,e.y,e.z].map(v=>Math.round(v*100)/100)],null,"g")}});
-    P("powStep",(o,dt)=>{const p=b.p,y=p.y;if(T.dn||T.out)p.y+=99;try{o(dt)}finally{p.y=y}});
-    P("got",(o,k,e)=>{if(e?.i63)N.ev("ux",[e.i63,k],null,"g");T.got(k)});this.got0=k=>L.got.call(b,k);
-    P("door",(o,D)=>{o(D);T.tell({k:"d",id:D.id})});P("power",o=>{o();T.tell({k:"p"})});P("fit",o=>{o();T.tell({k:"a"})});
-    P("nail",(o,W,f)=>{const n=W.n5;o(W,f);if(W.n5!==n)T.tell({k:"w",i:b.d.win.indexOf(W),n:W.n5})});P("rip",(o,W)=>{const n=W.n5;o(W);if(W.n5!==n)T.tell({k:"w",i:b.d.win.indexOf(W),n:W.n5})});
-    P("claim",o=>{const C=b.crate,s=C.st;o();if(s==="offer")return T.tell({k:"c",a:2});T.tell({k:"c",a:1});const f=C.cb;C.cb=w=>{T.tell({k:"c",a:4,w});f?.(w)}});
     P("pause",(o,on)=>{o(on);if(on&&b.paused&&T.up0()){const h=b.el.pn.querySelector("h1,h2,h3");h?.insertAdjacentHTML("afterend","<p>The others play on while you are here</p>")}});
-    P("rows",o=>[...o(),...c.who.filter(n=>n!==me).map(n=>{const h=T.H.get(n);return[N.nameOf(n)==="Player"?c.names[n]:c.names[n]||N.nameOf(n),h?h.k+" put down · "+h.p+" points":"left"]})]);
-    P("lost",o=>{c.shown=true;N.ui?.bar(null);T.board(true);o();const A=[...b.el.pn.querySelectorAll("button")],P=N.party;if(P&&!P.lead&&P.who.length>1&&A[0])A[0].textContent="Ask for another night";if(A[1])A[1].textContent="Back to the open world"});
-    P("menu",(o,v)=>{if(v==="again"){this.G.audio?.tap?.("tile",.14,1.7);T.Y.again();return}o(v)});
-    P("leave",o=>{if(b.closed)return;const H=N.ui?.host;if(H)(document.getElementById("hud")||document.body).append(H);T.sc?.remove();T.sc=null;N.ui?.bar(null);T.lamp(false);o();if(T.on()===c&&!T.stopping)T.Y.quit()})}
+    P("rows",o=>T.list([...o(),...c.who.filter(n=>n!==me).map(n=>{const h=T.H.get(n);return[N.nameOf(n)==="Player"?c.names[n]:c.names[n]||N.nameOf(n),h?h.k+" put down · "+T.pt(h.p):"left"]})]));
+    P("lost",o=>{c.shown=true;N.ui?.bar(null);T.board(true);o()});
+    P("menu",(o,v)=>{if(v==="again"){this.G.audio?.tap?.("tile",.14,1.7);T.redo();return}o(v)});
+    P("leave",o=>{if(b.closed)return;const H=N.ui?.host;if(H)(document.getElementById("hud")||document.body).append(H);T.sc?.remove();T.sc=null;N.ui?.bar(null);T.lamp(false);T.unscene?.();o();if(T.on()===c&&!T.stopping)T.Y.quit()})}
+  list(a){return a}
+  redo(){this.Y.again()}
+  keep(q){return false}
+  pt(n){return n+" points"}
+  score(){return this.b.pts|0}
   // the list of the dead cut down to those this phone runs, for as long as f takes
   own(f){const b=this.b,me=this.on()?.me,all=b.live,L=b.live=all.filter(q=>q.n63===me);try{return f()}finally{const s=new Set(L);b.live=[...L.filter(q=>!q.dead),...all.filter(q=>!s.has(q)&&!q.dead&&q.n63!==me)]}}
   mine(){const me=this.on()?.me;return this.b.live.filter(q=>q.n63===me&&!q.dead)}
@@ -68,12 +77,14 @@ var Bus63=class{
     // online nothing stands still because one of us looks at the menu
     b.panelKeys(b.in.read(dt));if(b.closed||!b.paused)return;b.paused=false;const e={mx:0,mz:0,lx:0,ly:0,tap:{}};b.in.read=()=>e;try{o(dt)}finally{delete b.in.read;if(!b.closed&&!b.over)b.paused=true}}
   tick(c,dt){const b=this.b,U=this.N.ui,now=performance.now();if(!b||b.closed||!b.ready||b.over)return;const T=this.N.L.now();
-    if(!c.go||T<c.go){U?.bar("Waiting for your friends",0)}else if(!this.goT){this.goT=true;U?.bar(null);b.say(b.D.no+" · "+b.D.dest,"Everybody is here",2.4)}
+    if(!c.go||T<c.go){U?.bar("Waiting for your friends",0)}else if(!this.goT){this.goT=true;U?.bar(null);this.off0()}
     if((this.mT-=dt)<=0){this.mT=.5;this.lamp(true);this.share(c,now)}
     for(const[i,t]of this.no)if(now-t>8e3)this.no.delete(i);
     if(this.dn||this.out){const L=this.mates();if(!L.length&&!b.gone){if((this.allT+=dt)>1.2){this.N.ev("uo",{r:b.round},null,"g");this.end()}}else this.allT=0;
-      if(this.dn){this.dn.t+=dt;b.p.inv=9;b.p.hp=1;const k=1-this.dn.t/40;U?.bar(L.length?"You are down. A friend can help you up":"Everybody is down",k);if(k<=0&&L.length)this.gone()}else if(this.out)U?.bar("Watching "+(L[0]?.name||"the others")+". You are back when the round is held",0)}
+      if(this.dn){this.dn.t+=dt;b.p.inv=9;b.p.hp=1;const k=1-this.dn.t/40;U?.bar(L.length?"You are down. A friend can help you up":"Everybody is down",k);if(k<=0&&L.length)this.gone()}else if(this.out)U?.bar("Watching "+(L[0]?.name||"the others")+". You are back "+this.when(dt),0)}
     if((this.sT-=dt)<=0&&this.Y.others.length){this.sT=.125;this.send(c)}this.board()}
+  off0(){const b=this.b;b.say(b.D.no+" · "+b.D.dest,"Everybody is here",2.4)}
+  when(){return"when the round is held"}
   // ---- the rounds: the host counts, everybody follows
   round(o,dt){const b=this.b,c=this.on(),me=c?.me;if(!c||b.gone)return;const H=this.Y.amHost();b.rest=1e9;if(!this.goT)return;
     if(H){if(this.ph===0){if((this.rs-=dt)<=0){this.start(b.round+1);this.pool=Math.round(this.tot*(1+.6*(this.all()-1)));this.ph=1}}
@@ -83,13 +94,14 @@ var Bus63=class{
   start(n){const b=this.b;b.round=n-1;LastBus58.prototype.start8.call(b);this.tot=b.left;b.left=0;this.t0=b.clock;this.calmT=0;if(n%6===0&&!this.Y.amHost())b.tq.pop();this.back()}
   held(){const b=this.b;b.play9("held",null,0,0,1);b.stat.wave=b.round;b.cry("zed_clear",{delay:2,chance:.85});this.back()}
   // whoever was down or out is with the others again
-  back(){const b=this.b;if(this.dn)this.up(100);else if(this.out){const L=this.mates();this.out=false;const p=b.p,q=L[0];if(q){const t=[q.x+.7,q.y+.8,q.z+.5];b.S.push(t,.35);p.x=t[0];p.z=t[2];p.y=q.y}else{const s=b.d.f.out(b.d.spots.start[0],b.d.spots.start[1]);p.x=s[0];p.z=s[1];p.y=b.d.f.y}p.hp=p.max;p.inv=3;p.low=false;p.vx=p.vz=p.vy=0;b.spd8=this.s0;b.pickGun(this.w0||b.have[0]);b.say("Back with the others","",2);this.N.ui?.bar(null)}}
+  back(){const b=this.b;if(this.dn)this.up(100);else if(this.out){const L=this.mates();this.out=false;const p=b.p,q=L[0];if(q){const t=[q.x+.7,q.y+.8,q.z+.5];b.S.push(t,.35);p.x=t[0];p.z=t[2];p.y=q.y}else{const s=this.home();p.x=s[0];p.z=s[1];p.y=s[2]}p.hp=p.max||100;p.inv=3;p.low=false;p.vx=p.vz=p.vy=0;b.spd8=this.s0;b.pickGun(this.w0||b.have[0]);b.say("Back with the others","",2);this.N.ui?.bar(null)}}
+  home(){const f=this.b.d.f,s=this.b.d.spots.start,o=f.out(s[0],s[1]);return[o[0],o[1],f.y]}
   // ---- down, out, over
   fell(){const b=this.b,c=this.on(),p=b.p;if(!c||this.dn||this.out)return true;if(!this.mates().length){if(this.Y.others.length)this.N.ev("uo",{r:b.round},null,"g");this.ended=true;return false}
-    this.dn={t:0};this.s0=b.spd8;p.hp=1;p.inv=9;p.low=true;b.spd8=.25;b.play9("over",null,0,0,.5);b.say("You are down","A friend can help you up",3);this.hand();this.sT=0;return true}
-  up(hp){const b=this.b,p=b.p;this.dn=null;p.hp=Math.min(p.max,hp);p.inv=3;p.low=false;b.spd8=this.s0;b.S.U.low.value=0;this.N.ui?.bar(null);this.sT=0}
+    this.dn={t:0};this.s0=b.spd8||1;p.hp=1;p.inv=9;p.low=true;b.spd8=.25;b.play9("over",null,0,0,.5);b.say("You are down","A friend can help you up",3);this.hand();this.sT=0;return true}
+  up(hp){const b=this.b,p=b.p;this.dn=null;p.hp=Math.min(p.max||100,hp);p.inv=3;p.low=false;b.spd8=this.s0;b.S.U.low.value=0;this.N.ui?.bar(null);this.sT=0}
   gone(){const b=this.b;this.dn=null;this.out=true;this.w0=b.B.weapon;b.p.inv=1e9;b.p.low=false;b.B.weapon=null;b.c.ensureGun(0,null);b.c.fpArms?.hide?.();b.S.U.low.value=0;this.sT=0}
-  end(){const b=this.b;if(this.ended||b.gone||b.over)return;this.ended=true;this.dn=null;this.out=false;b.paused=false;b.el.pn.classList.remove("on");delete b.perk.wind;b.p.inv=0;this.N.ui?.bar(null);LastBus58.prototype.fallen.call(b)}
+  end(){const b=this.b;if(this.ended||b.gone||b.over)return;this.ended=true;this.dn=null;this.out=false;b.paused=false;b.el.pn.classList.remove("on");if(b.perk)delete b.perk.wind;b.p.inv=0;this.N.ui?.bar(null);Object.getPrototypeOf(b).fallen.call(b)}
   walk(o,dt,i){const b=this.b,p=b.p;if(this.out){const m=this.mates()[0];p.yaw=wa58(p.yaw-i.lx);p.pitch=wc58(p.pitch-i.ly,-.9,.5);i.mx=i.mz=0;i.fire=i.aim=i.use=i.run=false;for(const k in i.tap)i.tap[k]=false;p.vx=p.vz=p.vy=0;p.sp=0;if(m){p.x=m.x;p.y=m.y;p.z=m.z}return}
     if(this.dn){i.run=i.use=false;for(const k of["crouch","nade","kick","med"])i.tap[k]=false;p.low=true}return o(dt,i)}
   // out until the round is held: over a friend's shoulder
@@ -99,7 +111,7 @@ var Bus63=class{
     for(const q of b.live){if(q.dead||q.n63===me)continue;const p=this.N.peers.get(q.n63),gone=c.out.has(q.n63)||!p||p.lost;if(gone){if(H){this.adopt(q);ad.push(q.i63)}else q.at63=now}else if(now-q.at63>2600&&now-(this.H.get(q.n63)?.at||0)<1500)q.old63=1}
     if(ad.length)this.N.ev("ug",[me,ad],null,"g");for(const q of b.live.filter(q=>q.old63)){b.Z.remove(q);b.live.splice(b.live.indexOf(q),1);this.Q.delete(q.i63);if(b.boss===q){b.boss=null;b.bossName("")}}
     if(this.dn||this.out)return this.hand();if(!M.length)return;const to=new Map,p=b.p;for(const q of this.mine()){if(q.st!=="seek"||q.act||q.gv63>now)continue;const d0=Math.hypot(p.x-q.x,p.z-q.z)+(Math.abs(p.y-q.y)>1.6?6:0);let a=null,ad=1e9;for(const m of M){const d=Math.hypot(m.x-q.x,m.z-q.z)+(Math.abs(m.y-q.y)>1.6?6:0);if(d<ad){ad=d;a=m}}if(ad<d0*.6&&d0>3||ad<d0-20)this.give(q,a.n,to)}this.gave(to)}
-  hand(){const M=this.mates(),to=new Map;if(!M.length)return;for(const q of this.mine()){let a=M[0],ad=1e9;for(const m of M){const d=Math.hypot(m.x-q.x,m.z-q.z);if(d<ad){ad=d;a=m}}this.give(q,a.n,to)}this.gave(to)}
+  hand(){const M=this.mates(),to=new Map;if(!M.length)return;for(const q of this.mine()){if(this.keep(q))continue;let a=M[0],ad=1e9;for(const m of M){const d=Math.hypot(m.x-q.x,m.z-q.z);if(d<ad){ad=d;a=m}}this.give(q,a.n,to)}this.gave(to)}
   give(q,n,to){const b=this.b,f=b.b.f;if(q.slot){q.slot.q=null;q.slot=null}if(q.win){q.win.q--;q.win=null}q.ent=null;q.hitting=false;q.swell=0;const a=q.ab===1;q.n63=n;q.at63=performance.now();q.pr63=q.pa63=0;q.kx=q.kz=0;q.ab=0;const[u,v]=f.in(q.x,q.z);q.s63={f:a?1:0,x:a?u:q.x,z:a?v:q.z,y:a?q.y-f.y:q.y,w:a?q.yaw-f.yaw:q.yaw,vx:0,vz:0,b:this.clip(q.base),r:q.rate,st:0};q.f63=q.s63.f;q.x63=q.s63.x;q.z63=q.s63.z;q.y63=q.s63.y;(to.get(n)||to.set(n,[]).get(n)).push(q.i63)}
   gave(to){for(const[n,l]of to)this.N.ev("ug",[n,l],null,"g")}
   adopt(q){const b=this.b,c=this.on(),s=q.s63;q.n63=c.me;q.old63=0;q.st="seek";q.act=null;q.kx=q.kz=0;q.cool=.6+Math.random()*.4;q.gv63=performance.now()+2500;q.ent=q.win=q.slot=null;q.hitting=false;q.ab=0;q.bs=0;if(s?.f&1){q.ab=1;q.bl=s.y>2.3?1:0;q.bs=s.y>.6&&s.y<=2.3?1:0}else q.y=b.gy(q.x,q.z,q.y+.4);q.idle=0;q.ox=q.oz=1e9;const g=q.crawl?["crawl",2.1]:q.gait;b.Z.set(q,g[0],g[1],.35);if(q.kind==="boss"){b.boss=q;q.called=true}}
@@ -109,16 +121,17 @@ var Bus63=class{
     for(const q of own){if(q.new63){if(nw.length>14)continue;q.new63=false;nw.push([q.i63,q.kind,q.fast?1:0,R(q.k*100)/100,q.dye?q.dye.map(v=>R(v*100)/100):0,R(q.x*100)/100,R(q.z*100)/100,R(q.y*100)/100,R(q.yaw*100)/100,R(q.hp),R(q.max)])}
       const a=q.ab?1:0,[u,v]=a?f.in(q.x,q.z):[q.x-bx,q.z-bz],k=a?50:20;let m=0;q.cuts.forEach(n=>{const i=K.indexOf(n);if(i>=0)m|=1<<i});const A=q.act&&q.a63||null;
       z.push(q.i63,R(u*k),R(v*k),R((q.y-(a?f.y:by))*20),R(wa58(q.yaw-(a?f.yaw:0))*50),this.clip(q.base),R(q.rate*20),Math.max(1,Math.ceil(q.hp)),a|(q.crawl?2:0)|(q.swell?4:0)|(q.flinch>0?8:0),Math.max(0,ST63B.indexOf(q.st)),(q.c63||0)*256+(q.a63?q.a63[0]:0),q.a63?q.a63[1]*100+q.a63[2]:0,m)}
-    if(nw.length)N.ev("un",nw,null,"g");const o={t:R(N.L.now()),b:[bx,bz,by],h:[b.pts|0,this.kl,this.out?2:this.dn?1:0,this.sp,own.length,this.dn?R(this.dn.t):0],z};
-    if(this.Y.amHost()){const Q=b.sch,B=b.b;let d=0;Object.keys(b.dr).forEach((k,i)=>{if(b.dr[k].to)d|=1<<i});o.g={r:b.round,p:this.ph,s:R(this.rs*10),q:this.pool,g:this.gr,b:[Q.st==="go"?1:0,Q.i,R(Q.t*10),R(B.s*100),R(B.v*100),Q.held?1:0],d,w:b.lit8?1:0,a:b.armour?1:0,l:b.plates|0}}N.ev("us",o,null,"g")}
+    if(nw.length)N.ev("un",nw,null,"g");const o={t:R(N.L.now()),b:[bx,bz,by],h:[this.score(),this.kl,this.out?2:this.dn?1:0,this.sp,own.length,this.dn?R(this.dn.t):0],z};
+    if(this.Y.amHost())o.g=this.host8();this.more?.(o);N.ev("us",o,null,"g")}
+  host8(){const b=this.b,R=Math.round,Q=b.sch,B=b.b;let d=0;Object.keys(b.dr).forEach((k,i)=>{if(b.dr[k].to)d|=1<<i});return{r:b.round,p:this.ph,s:R(this.rs*10),q:this.pool,g:this.gr,b:[Q.st==="go"?1:0,Q.i,R(Q.t*10),R(B.s*100),R(B.v*100),Q.held?1:0],d,w:b.lit8?1:0,a:b.armour?1:0,l:b.plates|0}}
   state(p,d,c){const b=this.b,me=c.me,now=performance.now(),h=d.h,z=d.z,B=d.b;if(!Array.isArray(h)||!h.every(Number.isFinite)||!Array.isArray(z)||!z.every(Number.isFinite)||!Array.isArray(B)||!B.every(Number.isFinite)||!Number.isFinite(d.t))return;const o=this.H.get(p.n)||{t:0};if(d.t<=o.t)return;const dt=o.t?clamp63((d.t-o.t)/1000,.05,1):.125;if(o.st===0&&h[2]===1)this.N.ui?.note(p.name+" is down");this.H.set(p.n,{t:d.t,at:now,p:h[0],k:h[1],st:h[2],sp:h[3],lv:h[4]});
     const K=Object.keys(b.Z.K.cut),miss=[],mine=[];for(let i=0;i+12<z.length;i+=13){const id=z[i],q=this.Q.get(id);if(!q){if(!this.no.has(id))miss.push(id);continue}if(q.dead)continue;if(q.n63===me){if(!(q.gv63>now)&&(this.Y.amHost()||(p.n<me&&c.host!==me)))mine.push(id);if(this.Y.amHost()||p.n!==c.host)continue;this.give(q,p.n,new Map)}
       const f=z[i+8],a=f&1,k=a?50:20,x=z[i+1]/k+(a?0:B[0]),w=z[i+2]/k+(a?0:B[1]),y=z[i+3]/20+(a?0:B[2]),s=q.s63,same=s&&(s.f&1)===a;q.n63=p.n;q.s63={f,x,z:w,y,w:z[i+4]/50,vx:same?s.vx+((x-s.x)/dt-s.vx)*.6:0,vz:same?s.vz+((w-s.z)/dt-s.vz)*.6:0,b:z[i+5],r:z[i+6]/20,st:z[i+9]};q.at63=now;if(!(q.pr63>now)||z[i+7]<q.hp)q.hp=z[i+7];if(q.kind==="boss"&&b.boss===q)b.bossV(q.hp/q.max);
       if(f&2&&!q.crawl){q.crawl=true;q.reach=[0,0]}q.flinch=f&8?.2:0;const ac=z[i+10];if(q.ac63==null)q.ac63=ac;else if(ac!==q.ac63){q.ac63=ac;const n=(this.cl||(this.clip(""),this.cl))[ac&255],m=z[i+11];if(n&&!(q.pa63>now))b.Z.play(q,n,{mask:Math.floor(m/100)/10,rate:(m%100)/10||1,in:.1,out:.22});if(/swipe|grab|swing|slam|pounce/.test(n||"")&&Math.hypot(q.x-b.p.x,q.z-b.p.z)<14)b.voice(q,"snarl",.7)}
       const m=z[i+12];for(let j=0;j<K.length;j++)if(m&1<<j&&!q.cuts.has(K[j])){const e=Math.random()*6.28;if(b.Z.cut(q,K[j],[Math.cos(e),.5,Math.sin(e)],3)){const t=b.Z.joint(q,b.Z.K.cut[K[j]]);b.S.fx.burst(t,.45)}else q.cuts.add(K[j])}}
     if(miss.length&&!(this.qT>now)){this.qT=now+500;this.N.ev("uq",miss.slice(0,40),[p.n],"g")}if(mine.length&&this.Y.amHost()&&!(this.mqT>now)){this.mqT=now+500;this.N.ev("ug",[me,mine.slice(0,60)],[p.n],"g")}
-    if(p.n===c.host&&d.g&&!this.ended)this.follow(d.g,d.t)}
-  follow(g,t){const b=this.b,e=b.b;if(!Array.isArray(g.b)||!g.b.every(Number.isFinite)||!Number.isFinite(g.r+g.p+g.q)||!g.g)return;this.gr=g.g;this.pool=g.q;this.rs=g.s/10;if(!this.goT){this.goT=true;this.N.ui?.bar(null)}
+    this.also?.(p,d,c);if(p.n===c.host&&d.g)this.follow(d.g,d.t)}
+  follow(g,t){const b=this.b,e=b.b;if(this.ended||!Array.isArray(g.b)||!g.b.every(Number.isFinite)||!Number.isFinite(g.r+g.p+g.q)||!g.g)return;this.gr=g.g;this.pool=g.q;this.rs=g.s/10;if(!this.goT){this.goT=true;this.N.ui?.bar(null)}
     if(g.p===1&&(this.ph===0||g.r!==b.round)){this.start(g.r);this.ph=1}else if(g.p===0&&this.ph===1){this.ph=0;this.held()}
     this.hush(()=>{Object.keys(b.dr).forEach((k,i)=>{if(g.d&1<<i&&!b.dr[k].to)b.door(b.dr[k])});if(g.w&&!b.lit8)b.power();if(g.a&&!b.armour&&b.fit)b.fit()});if(g.l>b.plates)b.plates=g.l;this.bt={st:g.b[0],i:g.b[1],t:g.b[2]/10,s:g.b[3]/100,v:g.b[4]/100,h:g.b[5],at:t}}
   // the bus is where the host has it; mine leans towards it, so nobody aboard feels a jerk
@@ -127,8 +140,8 @@ var Bus63=class{
     else if(B.st){if(Q.i!==B.i)return snap();let q=((B.s+B.v*age-e.s)%L+L*1.5)%L-L/2;if(Math.abs(q)>22)snap();else{const k=clamp63(q*Math.min(1,dt*1.1),-2.2*dt,2.2*dt);e.s=(e.s+k+L)%L}}
     else{const to=B.i?b.R.stops[B.i-1]:0,q=((to-e.s)%L+L)%L;if(Q.i!==B.i||(q>14&&q<L-8))snap()}}
   // ---- somebody else's zombie, on this phone
-  born(n,r){const b=this.b;if(!Array.isArray(r)||this.Q.has(r[0])||this.no.has(r[0])||!b.zk.includes(r[1])||![0,3,5,6,7,8,9,10].every(i=>Number.isFinite(r[i])))return;this.mk=true;let q;try{q=b.foe(r[1],r[5],r[6],r[8],{y:r[7]})}finally{this.mk=false}if(!q)return;Object.assign(q,{i63:r[0],n63:n,k:clamp63(r[3],.6,1.6),fast:!!r[2],hp:r[9],max:r[10],y:r[7],at63:performance.now(),x63:r[5],z63:r[6],y63:r[7],f63:0,fk:(Math.random()*2-1)*1.1,pref:Math.random()});if(Array.isArray(r[4])&&r[4].every(Number.isFinite))q.dye=r[4];this.Q.set(r[0],q);
-    if(q.kind==="boss"){b.boss=q;b.bossName("The Inspector");b.bossV(q.hp/q.max);b.voice(q,"alert",1.6);b.voice8("boss")}}
+  born(n,r){const b=this.b;if(!Array.isArray(r)||this.Q.has(r[0])||this.no.has(r[0])||!(b.zk||b.Z.kinds).includes(r[1])||![0,3,5,6,7,8,9,10].every(i=>Number.isFinite(r[i])))return;this.mk=true;let q;try{q=b.foe(r[1],r[5],r[6],r[8],{y:r[7]})}finally{this.mk=false}if(!q)return;Object.assign(q,{i63:r[0],n63:n,k:clamp63(r[3],.6,1.6),fast:!!r[2],hp:r[9],max:r[10],y:r[7],at63:performance.now(),x63:r[5],z63:r[6],y63:r[7],f63:0,fk:(Math.random()*2-1)*1.1,pref:Math.random()});if(Array.isArray(r[4])&&r[4].every(Number.isFinite))q.dye=r[4];this.Q.set(r[0],q);
+    if(q.kind==="boss"){b.boss=q;b.bossName(this.chief||"The Inspector");b.bossV(q.hp/q.max);b.voice(q,"alert",1.6);b.voice8?.("boss")}}
   puppet(q,dt){const b=this.b,s=q.s63,Z=b.Z,f=b.b.f;q.kx=q.kz=0;q.hitting=false;q.ab=0;q.busy9=0;if(!s)return true;const a=s.f&1,now=performance.now(),age=Math.min(.35,(now-q.at63)/1000);if(q.f63!==a||q.x63==null){q.f63=a;q.x63=s.x;q.z63=s.z;q.y63=s.y}
     const tx=s.x+s.vx*age,tz=s.z+s.vz*age,k=1-Math.exp(-dt*10),x0=q.x63,z0=q.z63;if(Math.hypot(tx-q.x63,tz-q.z63)>5){q.x63=tx;q.z63=tz}else{q.x63+=(tx-q.x63)*k;q.z63+=(tz-q.z63)*k}q.y63+=(s.y-q.y63)*Math.min(1,dt*14);const sp=Math.hypot(q.x63-x0,q.z63-z0)/Math.max(dt,.001);
     if(a){const o=f.out(q.x63,q.z63);q.x=o[0];q.z=o[1];q.y=f.y+q.y63}else{q.x=q.x63;q.z=q.z63;q.y=q.y63;if(s.st!==1&&s.st!==5&&s.st!==7){const g=b.gy(q.x,q.z,q.y63+.35);if(Math.abs(g-q.y63)<.5)q.y=g}}
@@ -152,7 +165,7 @@ var Bus63=class{
   // ---- the friends themselves
   me(){const b=this.b;return b&&!b.closed&&b.ready?b.p:null}
   // where I am, for the others: aboard in the metres of the bus, so nobody trails behind it
-  pos(){const b=this.b,N=this.N;if(!b||b.closed||!b.ready)return{k:K63.bus,x:b?.home?.x||0,y:b?.home?.y||0,z:b?.home?.z||0,h:0,sp:0,hp:100,f:0};const p=b.p,e=b.b.f,on=b.onB,h=Math.atan2(-Math.cos(p.yaw),-Math.sin(p.yaw)),o={k:on?K63.aboard:K63.bus,x:p.x,y:p.y,z:p.z,h,sp:p.sp||0,hp:clamp63(p.hp/p.max*100,0,100),gun:b.B.weapon,ay:h,ap:p.pitch,shots:this.shotN,f:(this.out||b.gone?0:F63.vis)|(b.B.weapon?F63.armed:0)|(p.run?F63.run:0),clip:null,rl:b.c.s[0].reloadT||0};
+  pos(){const b=this.b,N=this.N;if(!b||b.closed||!b.ready)return{k:K63.bus,x:b?.home?.x||0,y:b?.home?.y||0,z:b?.home?.z||0,h:0,sp:0,hp:100,f:0};const p=b.p,e=b.b.f,on=b.onB,h=Math.atan2(-Math.cos(p.yaw),-Math.sin(p.yaw)),o={k:on?K63.aboard:K63.bus,x:p.x,y:p.y,z:p.z,h,sp:p.sp||0,hp:clamp63(p.hp/(p.max||100)*100,0,100),gun:b.B.weapon,ay:h,ap:p.pitch,shots:this.shotN,f:(this.out||b.gone?0:F63.vis)|(b.B.weapon?F63.armed:0)|(p.run?F63.run:0),clip:null,rl:b.c.s[0].reloadT||0};
     if(on){const[u,v]=e.in(p.x,p.z);o.x=u;o.z=v;o.y=p.y-e.y;o.h=o.ay=wrap63(h+e.yaw)}if(this.dn)o.clip=["kneel",1];else if(p.kick>.1)o.clip=["kick_straight",1.5];else if(p.crouch>.5)o.clip=o.sp>.35?["crouch_walk",clamp63(o.sp/1.3,.5,1.6)]:["crouch_idle",1];return o}
   seat(p,dt,now){const b=this.b,s=p.last,c=this.on();if(!b?.ready||b.closed||!c.who.includes(p.n)){p.a.visible=false;return}const f=b.b.f,L=p.loc63;if(p.S.some(e=>e.k!==s.k))p.S=p.S.filter(e=>e.k===s.k);if(L&&!p.jump&&L.k===s.k){p.x=L.x;p.y=L.y;p.z=L.z}else p.jump=true;p.walk(dt,now);p.loc63={k:s.k,x:p.x,y:p.y,z:p.z};const a=p.a;
     if(s.k===K63.aboard){const o=f.out(p.x,p.z);p.x=o[0];p.z=o[1];p.y+=f.y;p.h=wrap63(p.h-f.yaw);if(p.gunS)p.gunS={...p.gunS,ay:wrap63(p.gunS.ay-f.yaw)}}else{const g=b.gy(p.x,p.z,p.y+.5);if(Math.abs(g-p.y)<.45)p.y=g}a.x=p.x;a.y=p.y;a.z=p.z;a.heading=p.h;a.under=false}
