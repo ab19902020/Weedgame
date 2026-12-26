@@ -1,3 +1,18 @@
+# Run the County
+
+An open-world game for Android: Berkshire at full size, and London, Manchester, Liverpool and Bristol as islands with bridges and airports. Races, zombies, robberies, plane drops, football,
+fishing, and now online with friends.
+
+**Current version: 1.8.96 dev-63.**
+
+* **`game/`**: the complete current game, ready to run, with its build and picture tool. Start with `game/README.md`.
+* `builds/1.8.96-dev-63/`: the code of this version and what changed. Older versions are beside it.
+* `server/`: the server for playing with friends.
+* `AGENTS.md`: the start page for AI helpers. `docs/chatgpt/SCREENS-TASKS.md`: the open tasks for ChatGPT.
+* `src/` and `www/` at the top of the repository are the **old 1.7.23 game**, kept as history. Everything below this line is about those older versions.
+
+---
+
 # Green County · Berkshire sandbox (v0.62.1)
 
 A free-roam, 1:1 slice of Berkshire, 219 km² from Reading and Caversham in the west to Bracknell in the east, plus the whole M4 across it from Junction 12 (Theale) to Junction 8/9 (Holyport): Reading town centre, Cemetery Junction, Earley, Woodley, Winnersh, Wokingham and Bracknell, and every village, lane, footpath, lake and river between them (Sonning, Twyford, Charvil, Hurst, Dinton Pastures, Sindlesham, Shinfield, Arborfield, Binfield and more). It starts in **sandbox mode**: you control Cal Ward and can explore indefinitely. There are no missions, objectives, phone calls, deliveries or sales. The cannabis-empire layer from the v0.3–v0.5 prototype will sit on this world later; its save data is carried along untouched.
