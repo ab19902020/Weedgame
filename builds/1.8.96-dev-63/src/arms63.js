@@ -27,7 +27,7 @@ function title63(menu,n){const G=menu.hud.G,box=n.querySelector(".titleBtns"),as
   const f=b("m:fresh",name.fresh,"Knife, pistol and £"+START63.cash),d=b("m:dev",name.dev,"Everything unlocked");if(!cur)f.classList.add("go");box.append(f,d);row.append(set,fs);box.append(row);
   const show=(mm,sure)=>{const D=peek63(mm);if(!D){if(mm===m&&!cur)return menu.close();return go63(G,mm,true)}
     ask.hidden=false;ask.innerHTML=sure?"<b>Start again?</b><span>This replaces your "+name[mm].toLowerCase()+" only. The other game is not touched.</span><div><button data-t='wipe:"+mm+"'>Start again</button><button data-t='cancel'>Cancel</button></div>"
-      :"<b>"+name[mm]+"</b><span>Saved: "+where63(D)+"</span><div><button data-t='go:"+mm+"'>Carry on</button><button data-t='sure:"+mm+"'>Start again</button><button data-t='cancel'>Cancel</button></div>";ask.querySelector("button").focus()};
+      :"<b>"+name[mm]+"</b><span>Saved: "+where63(D)+"</span><div><button data-t='go:"+mm+"'>Carry on</button><button data-t='sure:"+mm+"'>Start again</button><button data-t='cancel'>Cancel</button></div>";ask.querySelector(sure?"[data-t=cancel]":"button").focus()};
   n.addEventListener("click",e=>{const t=e.target.closest("button")?.dataset.t||"",[k,mm]=t.split(":");if(!mm)return;e.stopImmediatePropagation();
     if(k==="m")show(mm);else if(k==="sure")show(mm,true);else if(k==="go"){if(mm===m)menu.close();else go63(G,mm)}else if(k==="wipe")go63(G,mm,true)},true)}
 // the same choice in the settings
