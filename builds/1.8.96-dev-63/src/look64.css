@@ -203,6 +203,35 @@ body :is(#gc-dealer,#gc-garage-ui,#counterPanel,#techPanel) button{min-height:44
 body :is(#gc-dealer,#gc-garage-ui,#counterPanel,#techPanel) small{font:var(--copy64);color:var(--mist)}
 body #techPanel .tzItem{background:#23252e;border:0;border-left:3px solid #656a79;border-radius:0}
 body :is(#phone,#countyMenu,#county,#gc-dealer,#gc-garage-ui,#counterPanel,#techPanel,#shipMenu,#shipBoard,#arms63,#net63,#d58lobby,#missionBailModal,.card64) button:is(:focus-visible,.pad-focus){outline:2px solid white!important;outline-offset:-3px;box-shadow:inset 0 0 0 5px #07090d!important}
+
+/* Handset apps. The launcher retains its original grid. */
+#phone.os.magic .phScreen.apps64{background:linear-gradient(155deg,#222531,#101117 220px);--pf:GCSans,sans-serif;--t2:#dae0eb;--t3:#bdc6d8;--ac:var(--acid);padding:0 10px 24px;box-sizing:border-box;scroll-padding-top:78px}
+#phone.os.magic .apps64 .phTop{margin:0 -10px;background:#101117;backdrop-filter:none;transition:none;height:44px;padding-top:25px}
+#phone.os.magic .apps64 .phBack{color:var(--acid)}
+#phone.os.magic .apps64 button{min-height:44px;min-width:44px;white-space:normal;box-sizing:border-box;max-width:100%;height:auto}
+#phone.os.magic .apps64 :is(.phApp-head,section h2){margin:0 0 10px!important;padding:11px 10px!important;border-left:4px solid var(--acid);background:linear-gradient(105deg,#101117fa,#101117a1),var(--cover64,linear-gradient(140deg,#424855,#1a1c28)) center/cover;clip-path:var(--slice64);border-radius:0;color:white;font:var(--label64);text-transform:uppercase}
+#phone.os.magic .apps64 .phApp-head b{font:italic 800 clamp(21px,5vh,31px)/1.04 RG;color:white;letter-spacing:0}
+#phone.os.magic .apps64 :is(.phApp-head span,.phLine,.phNote,small,.d58ph span,.tour29 span){font:var(--copy64);font-size:12px;color:#e2e6ee;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+#phone.os.magic .apps64 .phApp-head .pb64{display:block;color:var(--acid);margin-top:4px}
+#phone.os.magic .apps64 .phList{margin-inline:0;border-radius:5px;background:#212530}
+#phone.os.magic .apps64 :is(.phGo,.tour29,.card29,.d58ph,.phBal,.lastLight){margin-inline:0;box-sizing:border-box;width:100%;padding:10px;border-radius:5px}
+#phone.os.magic .apps64 :is(.tour29,.card29,.phBal){background:linear-gradient(125deg,#26313a,#20222c);color:white}
+#phone.os.magic .apps64 :is(.tour29 strong,.d58ph strong,.phBal b){font:italic 800 24px/1.1 RG;letter-spacing:0}
+#phone.os.magic .apps64 .card29{gap:6px;flex-wrap:wrap}
+#phone.os.magic .apps64 .card29 span{flex:1;min-width:85px}
+#phone.os.magic .apps64 .card29 strong{color:var(--acid)}
+#phone.os.magic .apps64 .d58ph{background:#242832;display:grid;gap:6px}
+#phone.os.magic .apps64 .empty64{margin:14px 0;font-size:14px}
+.empty64 .icon64{font-size:28px;color:var(--acid)}
+#phone.os.magic .apps64[data-page64=quick84] section{background:none!important;padding:0!important}
+#phone.os.magic .apps64[data-page64=quick84] button{border-radius:4px!important;background:#242834!important;padding:9px!important}
+#phone.os.magic .apps64 :is(.phGo,.tour29,button[data-act=launch84]).start64:not(:disabled){background:var(--acid)!important;color:var(--road)!important;font:var(--label64);text-shadow:none}
+#phone.os.magic .apps64 :is(.tour29,button[data-act=launch84]).start64 *{color:#101117!important}
+.apps64[data-page64=quick84],.apps64[data-page64=angler]{--cover64:url(drop58/berkshire.webp)}
+.apps64[data-page64=races]{--cover64:url(menu/home.webp)}
+.apps64[data-page64=outbreak]{--cover64:url(open59.webp)}
+.apps64[data-page64=fight28],.apps64[data-page64=arms63]{--cover64:url(menu/arms63.webp)}
+.apps64[data-page64=royale]{--cover64:url(drop58/london.webp)}
 #works58 .pn .card64 p.stamp64{justify-self:start;font:italic 800 16px RG;color:var(--acid)}
 #shipBoard.card64 .go .start,#works58 .pn .card64 button.primary64{background:var(--acid);color:var(--road);flex-grow:1.5}
 #fight28 article.card64 .bars64{min-height:10px}
@@ -217,6 +246,8 @@ body:has(#race:not([hidden]) .rcResults:not([hidden])) :is(#touch,#hud #bMenu,#h
 #county .sheet button.team strong{font:var(--label64)}
 body #net63 .games63 button:disabled{opacity:1;color:#e2e6ee}
 body #net63 .games63 button small{opacity:1;color:#ccd4e1}
+#phone.os.magic:has(.apps64) .phNav{height:44px;padding:0 18px}
+#phone.os.magic:has(.apps64) .phNav button{min-height:44px;min-width:44px;color:#fff}
 /* Small-viewport controls and the match toolbar need space outside the card. */
 #county .ticker:has(.report26.card64){top:calc(50% + 23px);max-height:calc(var(--height64) - 46px)}
 #county .ticker .report26.card64{width:100%;margin:0 auto;max-height:calc(var(--height64) - 120px)}
@@ -226,3 +257,9 @@ body #techPanel :is(.tzHead,.tzItem) button,body #counterPanel button:not([hidde
 body #techPanel .tzItem button{min-width:110px!important;background:var(--acid);color:var(--road)}
 body #techPanel .tzItem button:disabled{background:#343744;color:#dbe2ef}
 body #techPanel .tzItem small{font:var(--copy64);color:var(--mist)}
+@media(max-height:400px){
+ #phone.os.magic .apps64[data-page64=royale] .d58ph{gap:3px;padding:6px 9px;margin:4px 0}
+ #phone.os.magic .apps64 .d58ph strong{font-size:19px}
+ #phone.os.magic .apps64 .d58ph span{margin:0}
+ #phone.os.magic .apps64 .d58go{margin-block:4px}
+}

@@ -96,3 +96,29 @@ function report64(el){
   show(el,'button:last-child','.big,.badge')
  }
 }
+
+function phone64(phone){
+ const {screen:key,body,G}=phone
+ const pages=['quick84','races','outbreak','fight28','royale','bank','estate','homes','arms63','tech','angler','inbox','contacts','record64']
+ body.classList.toggle('apps64',pages.includes(key))
+ if(!pages.includes(key))return
+ body.dataset.page64=key
+ const {make,icon}=county64
+ const hero=body.querySelector('.phApp-head')||body.querySelector('section h2')
+ const player=G.brothers.me
+ const wins=Object.values(player.races||{}).map(r=>r?.wins).filter(Number.isFinite)
+ const stats={
+  outbreak:['Best wave',book28.swarmBestWave],races:['Wins',wins.length?wins.reduce((a,b)=>a+b):null],
+  angler:['Fish caught',player.items?.fishing?.stats?.fish],royale:['Best place',player.royale?.best||null]
+ }
+ const row=stats[key]
+ if(hero&&row&&Number.isFinite(row[1]))hero.append(make('small','pb64',row.join(' · ')))
+ if(['contacts','inbox'].includes(key)){
+  const note=body.querySelector('.phNote')
+  if(note&&/^(No messages|Nobody saved)/i.test(note.textContent.trim())){
+   note.classList.add('empty64')
+   note.prepend(icon(key==='inbox'?'M2 5h20v14H2ZM2 6l10 8L22 6':'M8 9a4 4 0 1 1 8 0 4 4 0 1 1-8 0M4 21a8 7 0 0 1 16 0'))
+  }
+ }
+ body.querySelector('.phGo:not(.ghost),.tour29,button[data-act=launch84],.phRow[data-act]')?.classList.add('start64')
+}

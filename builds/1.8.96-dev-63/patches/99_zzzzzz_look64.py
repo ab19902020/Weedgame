@@ -13,3 +13,5 @@ rep(A,'this.panel=ui2.querySelector("article");const lift','this.panel=ui2.query
 rep(A,"for(let d of [1,0]){html+='<h3>'","html+='<div class=leagues64>';for(let d of [1,0]){html+='<section><h3>'")
 rep(A,"◆</span> '+club[1]))}","◆</span> '+club[1]));html+='</section>'}html+='</div>'")
 rep(A,'<div class="games63">','<div class="games63" data-sport64="\'+this.cat+\'">')
+# Style once, when the phone replaces page markup.
+rep(A,'this.body.innerHTML=e,i&&this.filter41()', 'this.body.innerHTML=e,phone64(this),i&&this.filter41()')
