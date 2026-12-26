@@ -13,6 +13,7 @@ const srv=http.createServer((q,r)=>{let p=decodeURIComponent(q.url.split('?')[0]
  const b=await chromium.launch({args:['--enable-unsafe-webgpu','--use-webgpu-adapter=swiftshader','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-watchdog','--disable-gpu-process-crash-limit','--mute-audio']}),c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:+process.env.DPR||1}),page=await c.newPage(),bad=[];
  // (the software graphics driver runs out of memory in the big zombie buildings: that says nothing about the game)
  page.on('pageerror',e=>/Instance dropped|mappedAtCreation|device (is|was) lost/i.test(e.message)||bad.push(e.message));
+ page.on('console',m=>/^look64/.test(m.text())&&bad.push(m.text()));
  await page.addInitScript(o=>{for(const k in o)localStorage.setItem(k,o[k])},JSON.parse(fs.readFileSync(path.join(__dirname,'test-save.json'),'utf8')));
  await page.addInitScript(()=>{const f=window.GPUQueue?.prototype;if(f)f.submit=()=>{};window.wait=ms=>new Promise(r=>setTimeout(r,ms));window.__fellBack=true});
  await page.goto(`http://localhost:${srv.address().port}/index.html?time=15&weather=clear&quality=low`);
@@ -21,7 +22,7 @@ const srv=http.createServer((q,r)=>{let p=decodeURIComponent(q.url.split('?')[0]
  let fails=0;
  for(const [n,bg,show,hide] of LIST){const want=!only.length||only.includes(n);
   // a screen that builds on the one before it (no closing step there) needs that one opened too
-  const i=LIST.findIndex(l=>l[0]===n),next=LIST[i+1],need=want||(!hide&&next&&only.includes(next[0]));if(!need)continue;
+  let need=want;for(let i=LIST.findIndex(l=>l[0]===n);!need&&LIST[i+1]&&!LIST[i][3];i++)need=only.includes(LIST[i+1][0]);if(!need)continue;
   let r='ok';try{await page.evaluate(async([bg,js])=>{document.body.style.backgroundImage=`url(/__bg/${bg}.jpg)`;await(new Function('return(async()=>{'+js+'})()'))();await wait(700)},[bg,show])}catch(e){r='FAILED '+e.message.split('\n')[0];fails++}
   if(want)await page.screenshot({path:path.join(OUT,n+'.jpg'),type:'jpeg',quality:88});
   if(hide)await page.evaluate(js=>new Function('return(async()=>{'+js+'})()')().catch(()=>{}).then(()=>wait(250)),hide);

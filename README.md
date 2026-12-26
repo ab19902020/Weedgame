@@ -8,7 +8,7 @@ fishing, and now online with friends.
 * **`game/`**: the complete current game, ready to run, with its build and picture tool. Start with `game/README.md`.
 * `builds/1.8.96-dev-63/`: the code of this version and what changed. Older versions are beside it.
 * `server/`: the server for playing with friends.
-* `AGENTS.md`: the start page for AI helpers. `docs/chatgpt/SCREENS-TASKS.md`: the open tasks for ChatGPT.
+* `AGENTS.md`: the start page for AI helpers. `docs/chatgpt/SCREENS-TASKS.md`: the finished screen tasks for ChatGPT.
 * `src/` and `www/` at the top of the repository are the **old 1.7.23 game**, kept as history. Everything below this line is about those older versions.
 
 ---

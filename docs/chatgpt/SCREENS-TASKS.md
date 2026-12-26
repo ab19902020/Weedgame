@@ -1,5 +1,7 @@
 # Tasks for ChatGPT: make every screen with text look like a finished game
 
+> **Done on 26 December 2026.** All tasks are in the game (see `DONE.md`). The zombie screens got a look of their own afterwards: `builds/1.8.96-dev-63/src/look65.css`.
+
 *Run the County* 1.8.96. The 3D world is in good shape. The **screens with text** are not: win and lose cards, statistics, game menus, phone apps, big words and
 short messages. They work, but they look plain, and every game has its own style. Your job is to turn them into one strong, finished look, the kind of
 presentation a big console game has. **Looks only.** What the screens say, what the buttons do, the rules, the money and the save stay as they are.

@@ -1,4 +1,6 @@
 // Presentation only. Never consume a press or change the game's focus.
+// A fault in the look of a screen must never stop the game behind it.
+function try64(f,...a){try{return f(...a)}catch(e){console.warn('look64',f.name,e)}}
 const county64 = (() => {
  const make=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!=null)e.textContent=text;return e}
  const icon=path=>{
@@ -7,7 +9,7 @@ const county64 = (() => {
   for(const [k,v] of Object.entries({d:path,fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linejoin':'round'}))p.setAttribute(k,v)
   svg.append(p);return svg
  }
- const motion=matchMedia('(prefers-reduced-motion: reduce)')
+ const motion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')||{matches:false}
  const active=new Set()
  function skip(){for(const finish of active)finish();active.clear()}
  function show(root,primary,rows,counts){
@@ -35,12 +37,21 @@ const county64 = (() => {
  }
  return {make,icon,show,skip}
 })()
+// Puts a class on root while el is in some state. Runs only when el's class or hidden changes, so it costs nothing per frame
+// (the same thing with :has() in the styles took 0.1 ms of every frame).
+function mirror64(el,root,cls,test){
+ if(!el||!root||el.m64)return
+ const f=()=>{const on=!!test(el);if(on!==root.classList.contains(cls))root.classList.toggle(cls,on)}
+ el.m64=new MutationObserver(f);el.m64.observe(el,{attributes:true,attributeFilter:['class','hidden']});f()
+}
 function look64(P){
- new MutationObserver(changes=>{for(const c of changes)for(const el of c.addedNodes)if(el.nodeType===1)report64(el)}).observe(document.body,{childList:true})
+ new MutationObserver(changes=>{for(const c of changes)for(const el of c.addedNodes)if(el.nodeType===1)try64(report64,el)}).observe(document.body,{childList:true})
  for(const type of ['pointerdown','keydown'])window.addEventListener(type,county64.skip,true)
 }
 
 function race64(el,t){
+ const race=el.closest('#race'),on=()=>!el.hidden&&!race?.hidden
+ mirror64(el,document.body,'res64',on);mirror64(race,document.body,'res64',on)
  const {icon,show,make}=county64
  const head=el.querySelector('.rsHead'),result=t.result
  el.querySelector('.rsConfetti')?.remove()
@@ -57,6 +68,7 @@ function drop64(el,arena){
  county64.show(el,'button','.plc,dl div','dd')
 }
 function round64(el,game){
+ const pn=el.closest('.pn');mirror64(pn,el.closest('#works58'),'end64',()=>pn.classList.contains('on'))
  el.classList.toggle('bus64',game instanceof LastBus58)
  const sub=el.querySelector('p'),match=sub?.textContent.match(/^(?:You survived (\d+ rounds?)|Wave (\d+))/i)
  if(match){
@@ -68,7 +80,10 @@ function round64(el,game){
  county64.show(el,'button','h2,dt,dd','dd')
 }
 function watchFight64(el){
- new MutationObserver(()=>{
+ new MutationObserver(()=>try64(bars64,el)).observe(el,{childList:true})
+ mirror64(el,el.closest('#fight28'),'end64',()=>!el.hidden&&el.classList.contains('card64'))
+}
+function bars64(el){
   const summary=el.querySelector('p'),match=summary?.textContent.match(/(Knockout|Decision).*?(\d+) landed.*?(\d+) received/)
   if(!match){if(!el.querySelector('.bars64'))el.classList.remove('card64');return}
   const [,title,a,b]=match,bars=county64.make('div','bars64')
@@ -80,8 +95,9 @@ function watchFight64(el){
   summary.before(county64.make('strong','title64',title))
   summary.after(bars)
   county64.show(el,'button','strong,p,.bars64')
- }).observe(el,{childList:true})
 }
+// the match report at full time, on the ticker
+function full64(tk){tk.classList.add('full64');county64.show(tk.querySelector('.report26'),null,'div',null)}
 function report64(el){
  const {show,icon}=county64
  if(el.id==='lastLightEnd'){
@@ -100,7 +116,7 @@ function report64(el){
 function phone64(phone){
  const {screen:key,body,G}=phone
  const pages=['quick84','races','outbreak','fight28','royale','bank','estate','homes','arms63','tech','angler','inbox','contacts','record64']
- body.classList.toggle('apps64',pages.includes(key))
+ body.classList.toggle('apps64',pages.includes(key));body.closest('#phone')?.classList.toggle('in64',pages.includes(key))
  if(!pages.includes(key))return
  body.dataset.page64=key
  const {make,icon}=county64

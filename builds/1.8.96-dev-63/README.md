@@ -20,18 +20,25 @@ uses, is left out).
 - Quick phrases instead of open chat. Players can be blocked and reported.
 - If the connection drops, the place is kept for 90 seconds. If the server starts again, everybody comes back to the same room and code.
 - Money earned with friends goes to the same purse as in the normal game.
-- **Off until a server is running**: the game reads the address from `server/address.json` on `main`. That file does not exist yet, so the game says "The online server is not open yet".
+- **The server is running** (Render, free plan). The game reads its address from `server/address.json` on `main`, so it can move without a new version of the game. After 15 quiet minutes it sleeps;
+  the game wakes it when the Online window opens and joins by itself, which can take up to two minutes.
+- **Without internet** everything for one player works as always. Only the Online window says "No internet right now".
 
 **Weapons and starting again**
 
 - **Fifteen dealers** in back alleys and industrial estates of all islands sell black market guns, knives, ammunition and vests, with voices and a proper shop screen (`src/arms63.js`).
 - **Fresh start**: a new game with only a knife and a pistol. **Developer mode** stays: everything unlocked and free. Both have their own save.
 
-**Screens with text**: `src/look64.css`, `src/look64.js` and `patches/99_zzzzzz_look64.py` are empty starters for the work in `docs/chatgpt/SCREENS-TASKS.md`.
+**Screens with text**
+
+- New look for results, menus, shops, the phone and the online window, made by ChatGPT (`src/look64.css`, `src/look64.js`, `patches/99_zzzzzz_look64.py`; see `docs/chatgpt/DONE.md`). Checked and corrected here:
+  cut names, colours lost to older rules, no selectors that cost time in every frame, and a fault in the look can never stop the game.
+- **The zombie games have a look of their own** (`src/look65.css`, `src/look65.js`, `patches/99_zzzzzzz_look65.py`): grimy torn cards, dried blood, worn lettering, painted buttons, and tally scratches for waves
+  and rounds. The pictures are drawn by `tools/grit65.py`. Fonts: Anton (SIL OFL) and Permanent Marker (Apache 2.0), licences in `game/www/fonts`.
 
 ## Tested
 
-All in a test browser on a computer with a software graphics driver and with **pretend players**, not on phones and not over the real internet.
+All in a test browser on a computer with a software graphics driver and with **pretend players**, not on phones. The rows marked "real server" went over the internet to the server on Render.
 
 | Check | Result |
 |---|---|
@@ -42,6 +49,10 @@ All in a test browser on a computer with a software graphics driver and with **p
 | Eight players, 150 ms delay and 8 % of the messages lost | all visible and moving smoothly; about 0.2 ms of work per frame |
 | Server started again in the middle of a bank job | same room, same code, same lead, the game ended cleanly |
 | Sleeping server (free hosting) | "Waking the server up…" until it answers |
+| **Real server**: connect, room, invite, race with two pretend friends | connected in 0.5 s, answer in about 0.13 s, all start together, friends' cars smooth, right results |
+| **Real server** asleep | woke up and let the game in by itself, nothing to press, within about two minutes |
+| **No internet at all**: race, Formula One, karts, BMX, motorbike, surf, skatepark, jet ski, speedboat, yard fight, Night Bus, Works, outbreak, swarm (and again), Last Light, night watch, Drop Zone, Shipment, football, drone, saving | each starts from its own button and can be left; saved. Overtime stays locked until the Works are won, as intended |
+| 49 screens at 800×360 and 960×443 (`game/tools/screens.cjs`) | all open, looked at |
 | Controller: accept, decline, results, phrases | pass |
 | 800×360 and 960×443 | everything readable and pressable |
 | Longboard and shortboard from Quick Play | start within a second |

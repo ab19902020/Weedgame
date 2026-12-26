@@ -17,7 +17,7 @@ It is one small Node process. It needs `wss://` (TLS), which the usual app hosts
 2. New, Blueprint, pick this repository and the branch, Apply.
 3. The address is shown at the top, something like `https://run-the-county-online.onrender.com`.
 
-The free service goes to sleep after 15 minutes without players and takes about a minute to get up. The game knocks as soon as the Online window
+The free service goes to sleep after 15 minutes without players and takes a minute or two to get up. The game knocks as soon as the Online window
 opens and says so while it waits. While somebody is playing it stays awake. Waiting friend requests are lost when it sleeps (there is no disk).
 
 **Always on, a few dollars a month:** any host that runs a Node 20 process or the `Dockerfile` (Fly.io, Railway, Render's paid plan, a small server).

@@ -1,0 +1,89 @@
+/* The zombie games: a worn, bloody look of their own. Pictures from tools/grit65.py */
+@font-face{font-family:Dead65;src:url(fonts/dead.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Scrawl65;src:url(fonts/scrawl.woff2);font-weight:400;font-display:swap}
+:root{--bone:#e0d5bd;--dust:#b3a68f;--gore:#d3331f;--dried:#8f1a10;--tape:#e2a82a;
+ --wear:url(wear65.webp) 0 0/420px auto;--wear2:url(wear65.webp) 40px 20px/210px auto;--paint:url(paint65.webp) 0 0/100% 100% no-repeat;--torn:url(torn65.webp) 0 0/100% 100% no-repeat;
+ --jag:polygon(0 9%,3% 0,17% 4%,31% 0,48% 5%,66% 1%,83% 5%,97% 0,100% 12%,99% 46%,100% 88%,96% 100%,79% 95%,61% 100%,44% 95%,24% 100%,9% 96%,1% 100%,0 62%)}
+
+/* reports and pause */
+html body #lastLightEnd{background:radial-gradient(ellipse at 50% 45%,#0b0806d9 20%,#1c0604f2 78%,#2a0504)}
+:is(#lastLightEnd,#works58 .pn)>.card64{
+ width:min(690px,90vw);max-width:var(--width64);border:0;clip-path:none;box-shadow:none;color:var(--bone);padding:18px 28px 20px;text-align:left;
+ background:url(blood65.webp) calc(100% + 58px) -46px/430px auto no-repeat,linear-gradient(100deg,#0d0b09e0 24%,#0d0b0999 62%,#0d0b0940),url(grit65.webp) center/cover;
+ -webkit-mask:var(--torn);mask:var(--torn)
+}
+:is(#lastLightEnd,#works58 .pn)>.card64 h2{font:400 clamp(25px,7vh,46px)/1 Dead65,sans-serif;letter-spacing:.025em;color:var(--bone);text-transform:uppercase;-webkit-mask:var(--wear2);mask:var(--wear2)}
+:is(#lastLightEnd,#works58 .pn)>.card64 :is(.place64,.swReport>strong){display:block;font:400 clamp(38px,12.5vh,88px)/1.02 Dead65,sans-serif;letter-spacing:.015em;color:var(--gore);text-transform:uppercase;text-shadow:0 0 22px #6d0f0880}
+#lastLightEnd .card64 .swReport>strong{font-size:clamp(32px,10.5vh,72px);margin:2px 0 4px}
+:is(#lastLightEnd,#works58 .pn)>.card64 :is(p,em).stamp64{font:400 clamp(15px,4.2vh,24px)/1.1 Scrawl65,cursive;letter-spacing:.02em;color:var(--tape);background:none;border:0;padding:2px 6px;transform:rotate(-4deg);text-transform:none;text-shadow:0 1px 2px #000}
+#lastLightEnd .card64 .swNew.stamp64{text-transform:uppercase;vertical-align:.35em;margin-left:14px}
+:is(#lastLightEnd,#works58 .pn)>.card64 :is(p,small){color:#cfc3ac}
+#lastLightEnd .card64 .swStats span{background:linear-gradient(#ffffff12,#ffffff05);border-bottom:2px solid #6b4a33;color:var(--dust);padding:4px 10px 6px}
+#lastLightEnd .card64 .swStats b{font:400 clamp(18px,5.4vh,34px)/1.05 Dead65,sans-serif;letter-spacing:.02em;color:var(--bone)}
+#works58 .pn>.card64 dl{background:#0a08079c;border-left:4px solid var(--dried);padding:8px 12px}
+#works58 .pn>.card64 dt{color:var(--dust);opacity:1}
+#works58 .pn>.card64 dd{font:400 clamp(14px,3.7vh,20px)/1.25 Dead65,sans-serif;letter-spacing:.03em;color:var(--bone)}
+.tally65{display:block;height:clamp(20px,5.6vh,38px);width:auto;max-width:100%;margin:2px 0 6px;overflow:visible}
+.tally65 path{fill:none;stroke:var(--bone);stroke-width:2.6;stroke-linecap:round;opacity:.86}
+.tally65 path.x{stroke:var(--gore);stroke-width:3.4}
+html body :is(#lastLightEnd,#works58 .pn)>.card64 button{
+ font:400 clamp(16px,4.3vh,23px)/1 Dead65,sans-serif;letter-spacing:.045em;text-transform:uppercase;text-align:center;color:var(--bone);text-shadow:none;min-height:48px;padding:8px 24px;
+ background:linear-gradient(#3d352c,#28221c);border:0;border-radius:0;clip-path:none;box-shadow:none!important;outline:0;-webkit-mask:var(--paint);mask:var(--paint)
+}
+html body :is(#lastLightEnd,#works58 .pn)>.card64 button.primary64{background:linear-gradient(94deg,#a81f13,#8b150c 70%,#6e0f08);color:#fff3dc}
+html body :is(#lastLightEnd,#works58 .pn)>.card64 button:is(.f,.sel,.padFocus,.pad-focus,:focus-visible,:active){background:var(--bone);color:#2a0b06;outline:0!important;box-shadow:none!important}
+
+/* playing: Night Bus and The Works */
+#works58 .big.on{font:400 clamp(38px,14vh,92px)/1 Dead65,sans-serif;letter-spacing:.03em;color:var(--bone);text-shadow:0 2px 0 #1a0503,0 0 26px #000;padding:3.4vh 0 4vh;background:url(smear65.webp) center/min(780px,92vw) 100% no-repeat;-webkit-mask:linear-gradient(#0000 62%,#000 68%),var(--wear);mask:linear-gradient(#0000 62%,#000 68%),var(--wear)}
+#works58 .big.on:before{display:none}
+#works58 .big.on small{font:600 clamp(13px,3.2vh,17px)/1.3 GCSans,sans-serif;color:#f2e8d3;text-shadow:0 1px 4px #000,0 0 2px #000}
+#works58 :is(.hp b,.am b){font-family:Dead65,sans-serif;font-weight:400;letter-spacing:.02em;color:var(--bone)}
+#works58 .am b{font-size:46px;line-height:1.05}
+#works58 :is(.hp b,.am b).lo,#works58 .hp.lo b{color:var(--gore)}
+#works58 .am :is(small,div),#works58 .hp span{color:#d5c9b1;opacity:.95}
+#works58 .hp i,#works58 .bo i{height:10px;background:#0a0807b8;-webkit-mask:var(--paint);mask:var(--paint)}
+#works58 .hp i::after{background:linear-gradient(90deg,#b8ab92,var(--bone))}
+#works58 .bo{font:400 clamp(16px,4.4vh,24px)/1 Dead65,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--gore)}
+#works58 .ob{padding-left:14px;font-weight:600;color:var(--bone)}
+#works58 .ob::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:6px;background:repeating-linear-gradient(145deg,var(--tape) 0 7px,#17130e 7px 14px)}
+#works58 .ob:empty::before{display:none}
+#works58 .ob small{opacity:1;color:var(--dust)}
+#works58 .pt b{font:400 30px/1.1 Dead65,sans-serif;letter-spacing:.03em;color:#fff0d6;background:linear-gradient(94deg,#a81f13,#6e0f08);border-radius:0;-webkit-mask:var(--paint);mask:var(--paint)}
+#works58 .ld h1{font:400 clamp(44px,15vh,104px)/.98 Dead65,sans-serif;letter-spacing:.015em;text-transform:uppercase;color:var(--bone);-webkit-mask:var(--wear);mask:var(--wear)}
+#works58 .ld p{color:#d5c9b1;opacity:1}
+#works58 .ld i{height:9px;-webkit-mask:var(--paint);mask:var(--paint)}
+#works58 .tc button{border-color:#d9ccb06e;background:#12100c73;color:var(--bone)}
+#works58 .tc .fire{border-color:#d3331fc0;background:#4a0d0873}
+@media(max-height:420px){#works58 .am b{font-size:36px}#works58 .pt b{font-size:24px}:is(#lastLightEnd,#works58 .pn)>.card64{padding:13px 24px 15px}}
+
+/* playing: the open world */
+#lastLightHud,#lastLightHud.swarmHud{border:0;border-radius:0;box-shadow:none;clip-path:var(--jag);color:var(--bone);background:linear-gradient(#0d0b09c9,#0d0b09e0),url(grit65.webp) 40% 30%/760px auto;padding:9px 20px 11px}
+#lastLightHud.danger{background:linear-gradient(94deg,#a81f13,#6e0f08)}
+#lastLightHud.swarmHud .swTop{font:400 clamp(15px,4vh,21px)/1.15 Dead65,sans-serif;letter-spacing:.05em;color:var(--bone)}
+#lastLightHud.swarmHud .swSub{color:#d8b48c}
+#lastLightHud.swarmHud :is(.swArm,.swCmb){height:6px;border-radius:0;background:#00000080}
+#lastLightHud.swarmHud .swArm i{background:linear-gradient(90deg,#8d8370,var(--bone))}
+#lastLightHud.swarmHud .swCmb i{background:var(--tape)}
+#lastLightHud.swarmHud .swBoss{font:400 14px/1 Dead65,sans-serif;letter-spacing:.09em;color:#ff5a41}
+#lastLightHud.swarmHud .swBoss span{height:9px;border:0;border-radius:0;background:#00000090}
+#lastLightHud.swarmHud .swBoss i{background:linear-gradient(90deg,#7d120a,var(--gore))}
+#swarmFeed{top:max(31%,136px)}
+#swarmFeed div{font:400 clamp(14px,3.8vh,19px)/1.15 Dead65,sans-serif;letter-spacing:.06em;color:#ffd98c;background:#0d0b09db;border:0;border-radius:0;clip-path:var(--jag);padding:6px 18px 7px}
+
+/* choosing: the phone page and the zombie games online */
+#phone.os.magic .phScreen.apps64[data-page64=outbreak]{--acid:#a81f13;--road:#fff0d6;--ac:#e8573f;--t2:#dccfb6;--t3:#bfb199;background:linear-gradient(#0d0b0999,#0d0b09e6),url(grit65.webp) center/cover #0d0b09}
+#phone.os.magic .apps64[data-page64=outbreak] .phTop{background:#0f0c0a}
+#phone.os.magic .apps64[data-page64=outbreak] .phBack{color:var(--bone)}
+#phone.os.magic .apps64[data-page64=outbreak] .phApp-head{border-left:0;clip-path:none;background:url(blood65.webp) calc(100% + 26px) -34px/190px auto no-repeat,linear-gradient(90deg,#0d0b09f2,#0d0b0966),url(open59.webp) center/cover;-webkit-mask:var(--torn);mask:var(--torn);padding:12px 14px!important}
+#phone.os.magic .apps64[data-page64=outbreak] .phApp-head b{font:400 clamp(25px,6.6vh,36px)/1 Dead65,sans-serif;letter-spacing:.03em;color:var(--bone)}
+#phone.os.magic .apps64[data-page64=outbreak] .phApp-head .pb64{color:#ff7a5e}
+#phone.os.magic .apps64[data-page64=outbreak] :is(.lastLight,.nightJob){border-radius:0;color:var(--bone)}
+#phone.os.magic .apps64[data-page64=outbreak] :is(.lastLight,.nightJob) strong{font:400 clamp(30px,8vh,42px)/1 Dead65,sans-serif;letter-spacing:.03em;text-transform:uppercase;color:var(--bone);-webkit-mask:var(--wear2);mask:var(--wear2)}
+#phone.os.magic .apps64[data-page64=outbreak] :is(.lastLight,.nightJob) :is(span,small,p){font:var(--copy64);font-size:13px;letter-spacing:0;color:#e4d9c2}
+#phone.os.magic .apps64[data-page64=outbreak] :is(.phGo,.phGo.start64:not(:disabled),.nightJob button){border:0;border-radius:0;box-shadow:none;font:400 18px/1 Dead65,sans-serif;letter-spacing:.05em;text-transform:uppercase;-webkit-mask:var(--paint);mask:var(--paint)}
+#phone.os.magic .apps64[data-page64=outbreak] :is(.phGo,.nightJob button):not(.start64){background:linear-gradient(#3d352c,#28221c);color:var(--bone)}
+#phone.os.magic .apps64[data-page64=outbreak] button:is(:focus-visible,.pad-focus){background:var(--bone)!important;color:#2a0b06!important}
+#net63 .games63[data-sport64=zed] button{background:linear-gradient(90deg,#0d0b09b3,#0d0b0966),url(grit65.webp) 30% 40%/900px auto;border:0;border-left:4px solid var(--dried);border-radius:0}
+#net63 .games63[data-sport64=zed] button b{font:400 clamp(16px,4.2vh,20px)/1.1 Dead65,sans-serif;letter-spacing:.035em;text-transform:uppercase;color:var(--bone)}
+#net63 .games63[data-sport64=zed] button:before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M5 1q5 10 2 24M12 0q6 11 2 26M19 1q6 10 1 23' fill='none' stroke='%23d3331f' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(12deg)}
+@media(max-width:1100px){#lastLightHud.swarmHud{left:calc(50% - 88px);width:34vw;padding:8px 14px 10px}#lastLightHud.swarmHud .swTop{font-size:clamp(14px,3.8vh,18px)}#swarmFeed{left:calc(50% - 88px)}}

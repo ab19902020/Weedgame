@@ -8,18 +8,18 @@ var Link63=class{
   constructor(N){this.N=N;this.ws=null;this.st="off";this.n=0;this.off=null;this.rtt=0;this.best=[];this.tm=0}
   get url(){let u="";try{u=new URLSearchParams(location.search).get("net")||localStorage.getItem("greenCounty.net.url")||""}catch{}return /^wss?:\/\/[^\s]+$/.test(u)?u:NET63_URL.startsWith("ws")?NET63_URL:this.found||""}
   // where the server lives is written in a small file in the public repo: it can move or open later without a new version of the game
-  async find(){if(this.url)return true;const K="greenCounty.net.at",ok=u=>typeof u==="string"&&/^wss:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s]*)?$/i.test(u);let u="";const C=new AbortController,t=setTimeout(()=>C.abort(),7000);try{const r=await fetch(NET63_AT,{cache:"no-store",signal:C.signal,credentials:"omit",referrerPolicy:"no-referrer"});if(r.ok)u=(await r.json())?.url;else if(r.status===404)u="-"}catch{}clearTimeout(t);try{if(ok(u))localStorage.setItem(K,u);else if(!u)u=localStorage.getItem(K)}catch{}this.found=ok(u)?u:"";return!!this.found}
+  async find(){if(this.url)return true;const K="greenCounty.net.at",ok=u=>typeof u==="string"&&/^wss:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s]*)?$/i.test(u);let u="";this.deaf=false;const C=new AbortController,t=setTimeout(()=>C.abort(),7000);try{const r=await fetch(NET63_AT,{cache:"no-store",signal:C.signal,credentials:"omit",referrerPolicy:"no-referrer"});if(r.ok)u=(await r.json())?.url;else if(r.status===404)u="-"}catch{this.deaf=true}clearTimeout(t);try{if(ok(u))localStorage.setItem(K,u);else if(!u)u=localStorage.getItem(K)}catch{}this.found=ok(u)?u:"";return!!this.found}
   state(s){if(this.st===s)return;this.st=s;this.N.onState(s)}
   go(){if(this.ws||!this.url)return;clearTimeout(this.tm);this.state(this.n?"wait":"calling");let w;try{w=new WebSocket(this.url)}catch{return this.later()}this.ws=w;w.binaryType="arraybuffer";
-    const slow=setTimeout(()=>{if(w.readyState===0)w.close()},9000);
+    const slow=setTimeout(()=>{if(w.readyState===0)w.close()},this.ever?9e3:25e3);
     w.onopen=()=>{clearTimeout(slow);if(this.ws!==w)return w.close();this.say(this.N.hello())};
     w.onmessage=e=>{if(this.ws!==w)return;if(typeof e.data!=="string")return this.N.onBin(new DataView(e.data));let m;try{m=JSON.parse(e.data)}catch{return}
       if(m.t==="welcome"){this.n=0;this.ever=true;this.off=null;this.best.length=0;this.state("on");this.ping();clearInterval(this.pt);this.pt=setInterval(()=>this.ping(),this.best.length<6?900:4000)}else if(m.t==="pong")return this.pong(m);
       try{this.N.onMsg(m)}catch(x){console.warn("net "+m.t,x)}};
     w.onclose=e=>{clearTimeout(slow);if(this.ws!==w)return;this.ws=null;clearInterval(this.pt);if(this.st==="off")return;if(e.code===4001){this.state("off");return this.N.onOut("Your account is playing on another device")}if(e.code===4002){this.state("off");return this.N.onOut(e.reason==="old"?"There is a newer version of the game. Update to play online":"The server turned this phone away")}this.later()};w.onerror=()=>{}}
-  // a small server sleeps after a quiet spell and needs a minute to get up: knock as soon as the Online window opens
-  wake(){if(this.up||this.wk>performance.now()-3e5)return;this.wk=performance.now();this.find().then(y=>{if(y&&!this.up)fetch(this.url.replace(/^ws/,"http").replace(/\/?(\?.*)?$/,"/healthz"),{mode:"no-cors",credentials:"omit",referrerPolicy:"no-referrer"}).catch(()=>{})})}
-  get waking(){return!this.ever&&this.n>0&&(this.st==="wait"||this.st==="calling")}
+  // a small server sleeps after a quiet spell and needs a minute or two to get up: knock as soon as the Online window opens, and call at once when it answers
+  wake(){if(this.up||this.wk>performance.now()-3e5)return;this.wk=performance.now();this.find().then(y=>{if(y&&!this.up)fetch(this.url.replace(/^ws/,"http").replace(/\/?(\?.*)?$/,"/healthz"),{mode:"no-cors",credentials:"omit",referrerPolicy:"no-referrer"}).then(()=>{if(performance.now()-this.wk<8e3||this.st!=="wait"&&this.st!=="calling")return;this.n=1;clearTimeout(this.tm);if(this.ws?.readyState===0)this.ws.close();else if(!this.ws)this.go()},()=>{})})}
+  get waking(){return!this.deaf&&navigator.onLine!==false&&!this.ever&&this.n>0&&(this.st==="wait"||this.st==="calling")}
   later(){this.n++;this.state("wait");clearTimeout(this.tm);this.tm=setTimeout(()=>this.go(),Math.min(this.ever?20e3:5e3,700*1.8**Math.min(9,this.n))*(.8+Math.random()*.4))}
   end(say){if(say&&this.ws?.readyState===1)this.say({t:"bye"});const w=this.ws;this.ws=null;this.n=0;clearTimeout(this.tm);clearInterval(this.pt);this.state("off");try{w?.close(1000)}catch{}}
   get up(){return this.ws?.readyState===1&&this.st==="on"}
