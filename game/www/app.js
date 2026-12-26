@@ -16596,21 +16596,21 @@ var SN=class{constructor(t){this.G=t,this.built=false,this.t=0,this.flag=new vN,
 // (1.8.98) Street races: the roads stay open. No walls, no hoardings, no marshals; traffic, people and the police are all still there.
 // A pot of money if you want one, and at night a car meet at the start line.
 const ST67=[
- {id:'st-london-westend',name:'London: West End Loop',loop:true,laps:2,prize:7000,wp:[[-6338,-9380],[-6695,-9991],[-5421,-9921],[-5561,-9337]]},
- {id:'st-london-embankment',name:'London: Embankment Run',loop:false,prize:6500,wp:[[-4728,-7101],[-4283,-8829],[-2962,-9899],[-377,-9710]]},
+ {id:'st-london-westend',name:'London: West End Loop',loop:true,laps:2,prize:7000,wp:[[-6470,-9307],[-6833,-9988],[-5432,-10161],[-5758,-9158]]},
+ {id:'st-london-embankment',name:'London: Embankment Run',loop:false,prize:6500,wp:[[-4827,-6853],[-4234,-8639],[-2796,-9940],[-449,-9620]]},
  {id:'st-london-docklands',name:'London: Docklands Dash',loop:false,prize:5000,wp:[[2538,-8515],[2488,-9350],[4276,-9976]]},
- {id:'st-manchester-northern',name:'Manchester: Northern Quarter Loop',loop:true,laps:3,prize:6000,wp:[[-820,-15721],[-1334,-16142],[-952,-16436]]},
- {id:'st-manchester-eastlands',name:'Manchester: Eastlands Loop',loop:true,laps:2,prize:6000,wp:[[1116,-15879],[487,-15047],[12,-15940]]},
+ {id:'st-manchester-northern',name:'Manchester: Northern Quarter Loop',loop:true,laps:2,prize:6000,wp:[[-1014,-15959],[-560,-15713],[-733,-16335],[-1129,-15991]]},
+ {id:'st-manchester-eastlands',name:'Manchester: Eastlands Loop',loop:true,laps:2,prize:6000,wp:[[1020,-15334],[938,-15225],[-373,-15910]]},
  {id:'st-manchester-mancunian',name:'Manchester: Mancunian Way Blast',loop:false,prize:6000,wp:[[-5366,-13272],[-3584,-14453],[-641,-14920],[1184,-14403]]},
- {id:'st-liverpool-dockroad',name:'Liverpool: Dock Road Run',loop:false,prize:5500,wp:[[-12237,-13675],[-12384,-11964],[-11589,-9836],[-10916,-9286]]},
- {id:'st-liverpool-georgian',name:'Liverpool: Georgian Quarter Loop',loop:true,laps:3,prize:5500,wp:[[-10195,-9478],[-10818,-9318],[-10405,-10540],[-9885,-10201]]},
- {id:'st-bristol-harbour',name:'Bristol: Harbourside Loop',loop:true,laps:2,prize:5500,wp:[[-13918,-4841],[-13118,-4851],[-13209,-5707]]},
- {id:'st-bristol-bedminster',name:'Bristol: Bedminster Bridge Loop',loop:true,laps:4,prize:4500,wp:[[-12386,-4383],[-12041,-4276],[-13101,-4368],[-13454,-4421]]},
+ {id:'st-liverpool-dockroad',name:'Liverpool: Dock Road Run',loop:false,prize:5500,wp:[[-12146,-13710],[-12291,-12016],[-11642,-9988],[-11123,-9307]]},
+ {id:'st-liverpool-georgian',name:'Liverpool: Georgian Quarter Loop',loop:true,laps:2,prize:5500,wp:[[-10195,-9478],[-10818,-9304.5],[-10405,-10540],[-9885,-10201]]},
+ {id:'st-bristol-harbour',name:'Bristol: Harbourside Loop',loop:true,laps:2,prize:5500,wp:[[-12967,-5148],[-13281,-5574],[-14048,-4998]]},
+ {id:'st-bristol-bedminster',name:'Bristol: Bedminster Bridge Loop',loop:true,laps:3,prize:4500,wp:[[-12669,-3901],[-12259,-4058],[-12648,-4314]]},
  {id:'st-bristol-portway',name:'Bristol: Portway to Temple Way',loop:false,prize:6000,wp:[[-15166,-7004],[-14614,-5584],[-13118,-4851],[-11461,-5353]]},
- {id:'st-reading-idr',name:'Reading: IDR Midnight Loop',loop:true,laps:3,prize:4500,wp:[[-7808,-2859],[-7858,-2086],[-7231,-2199]]},
+ {id:'st-reading-idr',name:'Reading: IDR Midnight Loop',loop:true,laps:2,prize:4500,wp:[[-7327,-2985],[-7173,-2714],[-7641,-1859]]},
  {id:'st-reading-a33',name:'Reading: A33 Blast',loop:false,prize:4500,wp:[[-7770,-1920],[-8022,782],[-8433,4432]]},
  {id:'st-wokingham-road',name:'Reading: Wokingham Road Run',loop:false,prize:4500,wp:[[-5846,-2185],[-3344,-648],[-903,398]]},
- {id:'st-bracknell',name:'Bracknell: Roundabout Loop',loop:true,laps:3,prize:4500,wp:[[6976,1987],[8001,2104],[7478,3045]]}];
+ {id:'st-bracknell',name:'Bracknell: Roundabout Loop',loop:true,laps:2,prize:4500,wp:[[7206,2834],[7235,2514],[8147,2012]]}];
 const POT67=[0,500,2000,10000];
 // the race is on and the roads are open: parked cars that stand in the way are put away, and nobody steps off the pavement in front of you
 function open67(R){
@@ -16636,7 +16636,8 @@ function way67(R,dt){
  for(const p of s.racers){const v=p.v;if(p.done!=null||p.dnf)continue;const c=Math.cos(v.heading),q=Math.sin(v.heading),sp=Math.abs(v.sp||0);
   for(const f of g.traffic.list){if(f.parked||f.racer||f.player||f.hidden||f.siren||f.kind==='police'||f===v)continue;const x=f.x-v.x,z=f.z-v.z,d2=x*x+z*z;if(d2>6400)continue;const a=x*c+z*q,b=-x*q+z*c;
    if(!f.crashed&&sp>8&&a>4&&a<28+sp*1.5&&Math.abs(b)<9&&f.route){const same=Math.cos(f.heading-v.heading)>.3;f.yieldTo=Math.max(f.yieldTo||0,1.3);f.latT=Math.max(f.latT||0,.95);f.way67=1.4;if(same&&f.v>6)f.slow=Math.min(f.slow||1,.72);else if(!same)f.slow=Math.min(f.slow||1,.5)}
-   if(d2<150&&sp<2.6&&s.t>3&&Math.abs(f.v||f.sp||0)<1.5){f.jam67=(f.jam67||0)+dt;if(f.jam67>1.1){
+   const soon=sp>6&&a>6&&a<60&&Math.abs(b)<2.6; // waiting at a light in the middle of the road: pulls over before they get there
+   if((soon||d2<150&&sp<2.6)&&s.t>3&&Math.abs(f.v||f.sp||0)<1.5){f.jam67=soon?Math.max(1.2,f.jam67||0):(f.jam67||0)+dt;if(f.jam67>1.1){
     let i=p.i,m=1e9;for(let k=-3;k<8;k++){const j=wn(V,p.i+k),D=(V.X[j]-f.x)**2+(V.Z[j]-f.z)**2;if(D<m){m=D;i=j}}
     const j=wn(V,i+1),h=Math.atan2(V.Z[j]-V.Z[i],V.X[j]-V.X[i]),nx=-Math.sin(h),nz=Math.cos(h),l=(f.x-V.X[i])*nx+(f.z-V.Z[i])*nz,e=l>=0?1:-1,w=((e>0&&V.RX?V.RX[i]:V.HW[i])||4)+(f.def?.W||1.8)/2-.2;
     if(Math.abs(l)<w){f._offLane=true;f.x+=nx*e*2.8*dt;f.z+=nz*e*2.8*dt;const F=g.carDyn.ph?.(f);if(F&&g.carDyn.loose?.has(f)){F.vx=nx*e*2.2;F.vz=nz*e*2.2}}}}
