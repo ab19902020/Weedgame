@@ -17,7 +17,7 @@ const srv=http.createServer((q,r)=>{let p=decodeURIComponent(q.url.split('?')[0]
  await page.addInitScript(()=>{const f=window.GPUQueue?.prototype;if(f)f.submit=()=>{};window.wait=ms=>new Promise(r=>setTimeout(r,ms));window.__fellBack=true});
  await page.goto(`http://localhost:${srv.address().port}/index.html?time=15&weather=clear&quality=low`);
  await page.waitForFunction(()=>window.GC?.hud?.menu&&GC.interiors&&GC.brothers?.me&&GC.arms63&&GC.net63,null,{timeout:180000});
- await page.evaluate(async()=>{for(let i=0;i<200&&GC._needGround;i++)await wait(100);GC.hud.menu.close?.();document.body.style.background='#20262e center/cover';const s=document.createElement('style');s.textContent='canvas#view,#view canvas{opacity:0!important}#gcLoad,#boot{display:none!important}';document.head.append(s)});
+ await page.evaluate(async()=>{for(let i=0;i<200&&GC._needGround;i++)await wait(100);await wait(5000);GC.hud.menu.close?.();document.body.style.background='#20262e center/cover';const s=document.createElement('style');s.textContent='canvas#view,#view canvas{opacity:0!important}#gcLoad,#boot{display:none!important}';document.head.append(s)});
  let fails=0;
  for(const [n,bg,show,hide] of LIST){const want=!only.length||only.includes(n);
   // a screen that builds on the one before it (no closing step there) needs that one opened too
