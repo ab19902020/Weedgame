@@ -1,11 +1,9 @@
-# Publishes the browser build (the www folder, already built and committed) to GitHub Pages:
-# https://ab19902020.github.io/Weedgame/
+# Publishes the current game (game/www, already finished) to GitHub Pages: https://ab19902020.github.io/Weedgame/
+# Runs only by hand (Actions, "Publish to GitHub Pages", Run workflow), after a finished version is on main.
+# Once, before the first run: repository Settings, Pages, Source = "GitHub Actions".
 name: Publish to GitHub Pages
 
 on:
-  push:
-    branches: [ccr-315b9f50-iamsfm]
-    paths: ['www/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,12 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: www
-      - name: Leave out the APK builds and anything else not needed to play
-        run: find www -name '*.apk' -o -name '*.idsig' | xargs -r rm -f
+          sparse-checkout: game/www
+      - name: Is it the finished game?
+        run: test -s game/www/app.js && test -s game/www/world/network.bin && du -sh game/www
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: www
+          path: game/www
       - id: deployment
         uses: actions/deploy-pages@v4
