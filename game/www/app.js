@@ -17715,6 +17715,7 @@ te();var C9={x:10.4,z:-3.4,h:.78},OYt=[[-42,-4],[-38,-.5]],UYt=[["wheel_sport",8
 }
 close(){document.getElementById('seat40')?.remove();this.panel?.remove();this.panel=null}
 command(mode){
+ if(location.hostname!=="appassets.androidplatform.net"&&mode!=="remote"){P.hud.toast("Films and live TV only work in the Android app",4);return}
  if(window.cinema38)return
  this.close()
  const E=this.E

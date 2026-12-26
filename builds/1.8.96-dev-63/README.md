@@ -24,6 +24,12 @@ uses, is left out).
   the game wakes it when the Online window opens and joins by itself, which can take up to two minutes.
 - **Without internet** everything for one player works as always. Only the Online window says "No internet right now".
 
+**The game as a website**
+
+- `netlify.toml` publishes `game/www` from `main` at <https://runthecounty.netlify.app> (before, it was still the old 1.7 game). Same game, same online server: people in the browser and people with the app can
+  play together. A phone held upright gets a hint, "Add to Home screen" gives a full-screen game, and the in-game cinema says that films only work in the app (`patches/99_zzzzzzz_web65.py`).
+- Saves belong to one device and browser. Settings, Saves, "Export save to a file" and "Import a save file" carry one over.
+
 **Weapons and starting again**
 
 - **Fifteen dealers** in back alleys and industrial estates of all islands sell black market guns, knives, ammunition and vests, with voices and a proper shop screen (`src/arms63.js`).
@@ -50,7 +56,7 @@ All in a test browser on a computer with a software graphics driver and with **p
 | Server started again in the middle of a bank job | same room, same code, same lead, the game ended cleanly |
 | Sleeping server (free hosting) | "Waking the server up…" until it answers |
 | **Real server**: connect, room, invite, race with two pretend friends | connected in 0.5 s, answer in about 0.13 s, all start together, friends' cars smooth, right results |
-| **Real server** asleep | woke up and let the game in by itself, nothing to press, within about two minutes |
+| **Real server** asleep for over 15 minutes, address read from `main` | the game woke it and was in after 16 seconds (90 before the last fix), nothing to press |
 | **No internet at all**: race, Formula One, karts, BMX, motorbike, surf, skatepark, jet ski, speedboat, yard fight, Night Bus, Works, outbreak, swarm (and again), Last Light, night watch, Drop Zone, Shipment, football, drone, saving | each starts from its own button and can be left; saved. Overtime stays locked until the Works are won, as intended |
 | 49 screens at 800×360 and 960×443 (`game/tools/screens.cjs`) | all open, looked at |
 | Controller: accept, decline, phrases, and every result, pause and question card with a menu | pass; new: the race card answers to the controller, left/right works on the zombie cards |

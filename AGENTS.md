@@ -5,6 +5,7 @@
 - The current game is in **`game/`**. Read `game/README.md` first: how to run, build and photograph it.
 - The current code is in `builds/1.8.96-dev-63/` (`src/`, `patches/`). `src/` and `www/` at the top are the **old 1.7.23 game**: do not work there.
 - The server for playing with friends is in `server/`.
+- The website <https://runthecounty.netlify.app> is `game/www` of `main` (`netlify.toml`). Each deploy costs the owner credits: end commit messages with `[skip ci]` except for the last commit of a finished version.
 - The tasks for ChatGPT in `docs/chatgpt/SCREENS-TASKS.md` (better looking screens with text) are **done** and in the game. There are no open tasks right now.
 - **The zombie games have their own gritty look** (`src/look65.css`: grime, dried blood, bone, worn letters). No lime and no clean panels there; everything else keeps the clean look of `src/look64.css`.
 

@@ -1,23 +1,29 @@
-# Netlify: the game is the static site in www/ (index.html at its root). The bundle (www/app.js, worker.js, rapier.js,
-# kiln-crown.js) is rebuilt from src/ on each deploy, so it always matches the code; nothing else is generated.
+# Netlify: https://runthecounty.netlify.app is the finished game in game/www, straight from the main branch of this repository.
+# Nothing is built there: game/build.sh has already put the finished files into game/www.
+# base = "game": the old package.json at the top is left alone, and a push that changes nothing in game/ starts no deploy.
+# Every deploy costs credits of the free plan. A commit message with [skip ci] starts none, so only the last commit of a new version goes without it.
 [build]
+  base = "game"
   publish = "www"
-  command = "npm run build"
+  command = "test -s www/app.js && test -s www/world/network.bin"
 
-[build.environment]
-  NODE_VERSION = "20"
-  # (playwright is only for the test harness: never download its browsers on a deploy)
-  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
-
-# The code and the page: always checked for a newer copy, so an update reaches players straight away.
+# Everything is asked for again (and answered with "not changed" in a few bytes) so that code and world always belong together.
 [[headers]]
-  for = "/*.js"
+  for = "/*"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+
+# The big finished files: ten minutes without asking, so driving back and forth does not ask for the same street again.
 [[headers]]
-  for = "/*.html"
+  for = "/world/*"
   [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
+    Cache-Control = "public, max-age=600"
+[[headers]]
+  for = "/audio/*"
+  [headers.values]
+    Cache-Control = "public, max-age=600"
 
 # Pre-compressed files are unpacked by the game itself: served as they are, not as Content-Encoding.
 [[headers]]
@@ -25,7 +31,7 @@
   [headers.values]
     Content-Type = "application/gzip"
 
-# Models and audio and the world's data: the right types (some hosts send .glb and .bin as text).
+# The right types (some hosts send .glb and .bin as text).
 [[headers]]
   for = "/*.glb"
   [headers.values]
@@ -35,6 +41,6 @@
   [headers.values]
     Content-Type = "application/octet-stream"
 [[headers]]
-  for = "/*.m4a"
+  for = "/*.webmanifest"
   [headers.values]
-    Content-Type = "audio/mp4"
+    Content-Type = "application/manifest+json"
