@@ -1,0 +1,15 @@
+# The party server for online play on Render's free plan (see server/README.md).
+services:
+  - type: web
+    name: run-the-county-online
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: 'off' # a restart sends everybody out of a running game, so only by hand
+    envVars:
+      - key: TRUST_PROXY
+        value: '1'
