@@ -1,4 +1,4 @@
-# The game: Run the County 1.8.96 (dev-63)
+# The game: Run the County 1.8.97 (dev-64)
 
 This folder holds the **complete current game**. (The folders `www/` and `src/` at the top of the repository are the old 1.7.23 game, kept only as history.)
 
@@ -9,7 +9,7 @@ This folder holds the **complete current game**. (The folders `www/` and `src/` 
 | `build.sh` | Builds `app.js`, `worker.js`, `hud.css` and `index.html` in `www/` again, about 5 seconds |
 | `tools/screens.cjs` | Photographs every screen with text, over a real picture of the game |
 
-The code of the current version is in `builds/1.8.96-dev-63/`: `src/` (new parts of the game) and `patches/` (changes to the older code).
+The code of the current version is in `builds/1.8.97-dev-64/`: `src/` (new parts of the game) and `patches/` (changes to the older code).
 What each version changed is in the `README.md` of its folder in `builds/`.
 
 ## Play it on a computer
@@ -22,7 +22,7 @@ Open `http://localhost:8080` in Chrome or Edge. Handy additions: `?fresh=1` (a n
 
 ## Change something
 
-1. Change or add files in `builds/1.8.96-dev-63/src/` and `patches/`. The patches run in the order of their names. `rep(file, old, new)` replaces text and stops with an error if the old text
+1. Change or add files in `builds/1.8.97-dev-64/src/` and `patches/`. The patches run in the order of their names. `rep(file, old, new)` replaces text and stops with an error if the old text
    is not there exactly once. `before(file, marker, text)` puts text in front of a marker. `src('name')` reads a file from `src/`.
 2. `game/build.sh`
 3. Look at it in the browser, or `node game/tools/screens.cjs OUT_FOLDER [names]`.
@@ -39,4 +39,4 @@ The small server is in `server/` (how to start it: `server/README.md`, for Rende
 
 ## The Android app
 
-`builds/1.8.96-dev-63/pack54.py` puts `game/www` into the previous APK. Signing needs the owner's key, which is **not** in this repository and must never be put here.
+`builds/1.8.97-dev-64/pack54.py` puts `game/www` into the previous APK. Signing needs the owner's key, which is **not** in this repository and must never be put here.
