@@ -52,6 +52,7 @@ var Bus63=class{
     P("pause",(o,on)=>{o(on);if(on&&b.paused&&T.up0()){const h=b.el.pn.querySelector("h1,h2,h3");h?.insertAdjacentHTML("afterend","<p>The others play on while you are here</p>")}});
     P("rows",o=>T.list([...o(),...c.who.filter(n=>n!==me).map(n=>{const h=T.H.get(n);return[N.nameOf(n)==="Player"?c.names[n]:c.names[n]||N.nameOf(n),h?h.k+" put down · "+T.pt(h.p):"left"]})]));
     P("lost",o=>{c.shown=true;N.ui?.bar(null);T.board(true);o()});
+    P("panel",(o,...a)=>{o(...a);b.el.pn.classList.toggle("two63",(a[2]?.length||0)>7)});
     P("menu",(o,v)=>{if(v==="again"){this.G.audio?.tap?.("tile",.14,1.7);T.redo();return}o(v)});
     P("leave",o=>{if(b.closed)return;const H=N.ui?.host;if(H)(document.getElementById("hud")||document.body).append(H);T.sc?.remove();T.sc=null;N.ui?.bar(null);T.lamp(false);T.unscene?.();o();if(T.on()===c&&!T.stopping)T.Y.quit()})}
   list(a){return a}
@@ -167,6 +168,7 @@ var Bus63=class{
   // where I am, for the others: aboard in the metres of the bus, so nobody trails behind it
   pos(){const b=this.b,N=this.N;if(!b||b.closed||!b.ready)return{k:K63.bus,x:b?.home?.x||0,y:b?.home?.y||0,z:b?.home?.z||0,h:0,sp:0,hp:100,f:0};const p=b.p,e=b.b.f,on=b.onB,h=Math.atan2(-Math.cos(p.yaw),-Math.sin(p.yaw)),o={k:on?K63.aboard:K63.bus,x:p.x,y:p.y,z:p.z,h,sp:p.sp||0,hp:clamp63(p.hp/(p.max||100)*100,0,100),gun:b.B.weapon,ay:h,ap:p.pitch,shots:this.shotN,f:(this.out||b.gone?0:F63.vis)|(b.B.weapon?F63.armed:0)|(p.run?F63.run:0),clip:null,rl:b.c.s[0].reloadT||0};
     if(on){const[u,v]=e.in(p.x,p.z);o.x=u;o.z=v;o.y=p.y-e.y;o.h=o.ay=wrap63(h+e.yaw)}if(this.dn)o.clip=["kneel",1];else if(p.kick>.1)o.clip=["kick_straight",1.5];else if(p.crouch>.5)o.clip=o.sp>.35?["crouch_walk",clamp63(o.sp/1.3,.5,1.6)]:["crouch_idle",1];return o}
+  hideTag(){return!!this.b?.el?.pn?.classList.contains("on")}
   seat(p,dt,now){const b=this.b,s=p.last,c=this.on();if(!b?.ready||b.closed||!c.who.includes(p.n)){p.a.visible=false;return}const f=b.b.f,L=p.loc63;if(p.S.some(e=>e.k!==s.k))p.S=p.S.filter(e=>e.k===s.k);if(L&&!p.jump&&L.k===s.k){p.x=L.x;p.y=L.y;p.z=L.z}else p.jump=true;p.walk(dt,now);p.loc63={k:s.k,x:p.x,y:p.y,z:p.z};const a=p.a;
     if(s.k===K63.aboard){const o=f.out(p.x,p.z);p.x=o[0];p.z=o[1];p.y+=f.y;p.h=wrap63(p.h-f.yaw);if(p.gunS)p.gunS={...p.gunS,ay:wrap63(p.gunS.ay-f.yaw)}}else{const g=b.gy(p.x,p.z,p.y+.5);if(Math.abs(g-p.y)<.45)p.y=g}a.x=p.x;a.y=p.y;a.z=p.z;a.heading=p.h;a.under=false}
   // the bus has moved on since they were placed: whoever is aboard moves with it, in the same picture

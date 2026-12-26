@@ -97,3 +97,8 @@ rep(A,'this.wk||=(()=>{const W=[],','this.wk||=(()=>{const R63=this.net63?rng63(
 rep(A,'(Math.random()-.5)*(w.k<.4?.5:2.4)','((w.h63??Math.random())-.5)*(w.k<.4?.5:2.4)')
 rep(A,'const e={x,y,z:w,r:1.4,hold:.4,on:()=>!e.got,','if(this.net63?.pk?.some(k=>Math.hypot(k[0]-x,k[1]-w)<3)){o.removeFromParent();return}const e={o63:o,x,y,z:w,r:1.4,hold:.4,on:()=>!e.got,')
 rep(A,'e.got=true;o.removeFromParent();this.plates++;','e.got=true;o.removeFromParent();this.plates++;this.net63?.plate(e);')
+
+# ---- online with a gamepad: invites on the D-pad, Circle closes windows that only have a cross
+rep(A,'let m=this.panel();if(m){this.menu(t,m,a,l,h),this.previous=r;return}','let m=this.panel();if(m){this.menu(t,m,a,l,h),this.previous=r;return}if(e.net63?.ui.pad(l,r,A1,yd)){this.previous=r;return}')
+rep(A,'(h.find(g=>/^(Back|TV menu|Return to console|Leave|Close|Cancel)$/i','(h.find(g=>g.dataset.x63!=null)||h.find(g=>/^(Back|TV menu|Return to console|Leave|Close|Cancel)$/i')
+rep(A,'["D-pad \\u2193","Start a race at a start line"],','["D-pad \\u2193","Start a race at a start line \\xB7 say yes to a friend (\\u2190 no)"],')
