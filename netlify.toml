@@ -1,7 +1,8 @@
 # Netlify: https://runthecounty.netlify.app is the finished game in game/www, straight from the main branch of this repository.
 # Nothing is built there: game/build.sh has already put the finished files into game/www.
 # base = "game": the old package.json at the top is left alone, and a push that changes nothing in game/ starts no deploy.
-# Every deploy costs credits of the free plan. A commit message with [skip ci] starts none, so only the last commit of a new version goes without it.
+# Every deploy costs credits of the free plan. A commit message with [skip ci] starts none, so only the last commit of a new version goes without it
+# (it gets [skip actions]: Netlify publishes, the old GitHub workflows stay off).
 [build]
   base = "game"
   publish = "www"
