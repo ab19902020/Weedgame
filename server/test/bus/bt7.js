@@ -1,0 +1,2 @@
+const b=GC.fight28,n=b.net63,N=GC.net63,W=ms=>new Promise(r=>setTimeout(r,ms)),o=[];b.p.max=b.p.hp=9999;const p0=b.pts;
+const dk=Object.keys(b.dr);o.push("doors "+dk.join()+" open "+dk.map(k=>b.dr[k].to?1:0).join("")+" win "+b.d.win.map(w=>w.n5).join("")+" lit "+!!b.lit8+" crate "+b.crate.st+" "+[b.crate.at.x,b.crate.at.z].map(v=>v.toFixed(1))+" arm "+!!b.armour+" plates "+b.plates+" pows "+b.pows.length+" nades "+b.nades.length+" bus "+[b.sch.st,b.sch.i,b.sch.t.toFixed(1),b.b.s.toFixed(1),b.b.v.toFixed(1),b.sch.held]+" pts "+b.pts);return o.join("\n")

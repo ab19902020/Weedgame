@@ -1,0 +1,7 @@
+#!/bin/bash
+# seeb.sh NAME "js before": drawn picture of the running Night Bus (own eyes); window.SEEB=[eye,at] = another view; SN = pictures drawn first. The game stands still meanwhile
+cat > /tmp/claude-0/seeb.js <<J
+clearInterval(window.BR);const b=GC.fight28;$2;window.PIC=0;(async()=>{window.PICD=1;window.NOSUB=0;window.NOR=0;const R9=GC.renderer,nf=R9._nodes.nodeFrame;R9.setAnimationLoop(null);const cam=b.S.camera;const own=Object.prototype.hasOwnProperty.call(b,'look'),L=b.look;if(window.SEEB){const[e,a]=SEEB;b.look=function(...x){L.apply(b,x);cam.position.set(...e);cam.up.set(0,1,0);cam.lookAt(...a);cam.updateMatrixWorld(true)}}const T=[];const keep=setInterval(()=>GC.net63.away?.(),200);for(let i=0;i<(window.SN||2);i++){const t=performance.now();nf.update();R9.info.frame=nf.frameId;R9.info.reset();b.frame(1/60);await DEV.queue.onSubmittedWorkDone();T.push(Math.round(performance.now()-t))}clearInterval(keep);if(window.SEEB){if(own)b.look=L;else delete b.look;SEEB=null}window.PICD=0;window.PIC=T.join(' ')})();return 'drawing'
+J
+EVT=30 ./ev.sh 9331 "$(cat /tmp/claude-0/seeb.js)" | grep -v drawing; r=0; for i in $(seq 1 10); do r=$(EVT=9 ./ev.sh 9331 "for(let i=0;i<40&&!window.PIC;i++)await new Promise(r=>setTimeout(r,100));return PIC"); [ -n "$r" -a "$r" != 0 ] && break; done; echo "ms $r"; [ "$r" = 0 -o -z "$r" ] && exit
+curl -s -m 30 "localhost:9331/grab?name=$1" >/dev/null; [ -n "$HOLD" ] || ./ev.sh 9331 "window.NOR=1;window.BR=setInterval(BRF,25);return 1" >/dev/null; ls -la ../shots/$1.jpg | awk '{print $5,$9}'

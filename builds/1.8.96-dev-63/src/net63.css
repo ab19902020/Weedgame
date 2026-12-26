@@ -41,3 +41,9 @@
 #net63sc h4{margin:0 0 3px;font:800 17px system-ui;font-variant-numeric:tabular-nums}
 #net63sc p{display:flex;justify-content:space-between;gap:12px;margin:2px 0;opacity:.88}#net63sc p b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#net63sc p span{white-space:nowrap;font-variant-numeric:tabular-nums}
 #net63sc .me{opacity:1;color:#ffd35c}#net63sc .over span:after{content:" ✓";color:#7fe08a}
+
+/* the Night Bus together */
+body.works58on .w63{z-index:9005}#works58 #net63hud{z-index:3}
+#works58 .bus63{position:absolute;left:calc(14px + env(safe-area-inset-left));top:34%;display:grid;gap:3px;pointer-events:none;font-size:13.5px;text-shadow:0 1px 5px #000}
+#works58 .bus63 p{margin:0;display:flex;align-items:center;gap:7px;white-space:nowrap}#works58 .bus63 i{width:8px;height:8px;border-radius:50%;flex:none}#works58 .bus63 b{font-weight:600;max-width:110px;overflow:hidden;text-overflow:ellipsis}#works58 .bus63 span{opacity:.86;font-variant-numeric:tabular-nums}
+#works58 .bus63 .dn{color:#ff6a50}#works58 .bus63 .out,#works58 .bus63 .off{opacity:.6}

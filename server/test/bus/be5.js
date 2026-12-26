@@ -1,0 +1,1 @@
+const o=[];GC.fight28.leave();await W8(800);o.push("left "+!GC.fight28);GC.outbreak.act("bus:manchester");await W8(1500);o.push("menu start "+(GC.fight28?.city||GC.fight28?.D?.dest||GC.fight28));if(GC.fight28){for(let i=0;i<300&&!GC.fight28.ready;i++)await W8(100);await W8(300);GC.fight28.leave()}await W8(500);return o.join("\n")

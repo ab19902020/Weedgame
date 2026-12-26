@@ -1,0 +1,5 @@
+const b=GC.fight28,n=b.net63,N=GC.net63,me=N.world.you,W=ms=>new Promise(r=>setTimeout(r,ms)),o=[];b.p.max=b.p.hp=9999;b.p.inv=0;
+for(let i=0;i<40&&![...n.H.values()].some(h=>h.st===1);i++)await W(100);const w=[...n.H].find(([k,h])=>h.st===1);if(!w)return "nobody down";
+const m=N.peers.get(w[0]);b.p.x=m.x+1;b.p.z=m.z;b.p.y=m.y;b.p.yaw=Math.atan2(-(m.x-b.p.x),-(m.z-b.p.z));await W(300);const a=b.act.find(e=>e.label?.()==="Help "+N.nameOf(w[0])+" up");o.push("down "+N.nameOf(w[0])+" action "+!!a+" on "+a?.on()+" near "+(b.near8?.label?.()||"?"));
+const R=b.in.read;const e={mx:0,mz:0,lx:0,ly:0,use:true,tap:{use:true}};b.in.read=()=>{const x={...e,tap:{...e.tap}};e.tap={};return x};const p0=b.pts,t0=performance.now();for(let i=0;i<60&&n.H.get(w[0])?.st===1;i++){if(i===10)o.push("ui "+(b.ui.innerText||"").replace(/\n+/g," / ").slice(0,200));await W(100)}b.in.read=R;
+o.push("helped after "+Math.round(performance.now()-t0)+" ms st "+n.H.get(w[0])?.st+" pts +"+(b.pts-p0));await W(400);return o.join("\n")

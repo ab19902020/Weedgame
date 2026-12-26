@@ -1,0 +1,1 @@
+const b=GC.fight28,o=[],n=b.net63;b.menu("leave");await W8(1500);o.push("closed "+b.closed+" bus gone "+!GC.fight28+" cur "+GC.net63.play.cur?.g+" ui back "+GC.net63.ui.host.parentNode?.id+" st "+GC.net63.L.st+" lights off "+!n.lm+" peers "+[...GC.net63.peers.values()].map(p=>p.name+":"+p.k+":"+p.a.visible));return o.join("\n")

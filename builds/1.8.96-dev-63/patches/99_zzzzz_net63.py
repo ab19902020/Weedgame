@@ -2,7 +2,7 @@
 import os
 A='app.js'
 N=src('net63.js').replace('@@NET63@@',os.environ.get('NET63',''))
-before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js')+src('netscore63.js')+src('netship63.js')+src('netdrop63.js'))
+before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js')+src('netbank63.js')+src('netscore63.js')+src('netship63.js')+src('netdrop63.js')+src('netbus63.js'))
 rep(A,'P.arms63=new Arms63(P);','P.arms63=new Arms63(P);P.net63=new Net63(P);')
 # after the hud and the rest exist
 rep(A,'P.renderer.setAnimationLoop(Nne);resume63(P);','P.renderer.setAnimationLoop(Nne);resume63(P);new NetUi63(P.net63);new Play63(P.net63);if(P.net63.back)P.net63.start();')
@@ -84,3 +84,16 @@ rep(A,A6,'spot.sea-floor<(tries>8?1:1.5)')
 # the shootout with friends: somebody on top of a container is hit where they stand
 rep(A,'d=this.gy,u=i(t,e,K3t','d=r.n63?r.y:this.gy,u=i(t,e,K3t')
 rep(A,'this.gy+(e.crouch?.8:1.15)','(e.n63?e.y:this.gy)+(e.crouch?.8:1.15)')
+
+# ---- the Night Bus together (netbus63.js)
+rep(A,'const cap=Math.min(S58max(this.S)','const cap=this.net63?this.net63.cap():Math.min(S58max(this.S)')
+rep(A,'const s=d+(1-a)*.9;if(s<bs){bs=s;b=u}}','const s=d+(1-a)*.9-(u.pr63||0);if(s<bs){bs=s;b=u}}')
+rep(A,'this.got(e.k)}}let ch=false;','this.got(e.k,e)}}let ch=false;')
+rep(A,'try{ps.draw(g.people,[],l,dt)}finally{ps.list=pl}','const f63=g.fight28?.net63?g.net63:null,a63=[];f63?.add(a63);if(a63.length)g.combat.beginFrame();try{ps.draw(g.people,a63,l,dt)}finally{ps.list=pl}f63?.hands();')
+# the same wrecks and the same steel plates on every phone
+rep(A,'const u=(Math.random()-.5)*26,v=(Math.random()<.5?-1:1)*(4+Math.random()*7)','const r63=this.net63?(this.rp63||(this.rp63=[]))[q.i]||(this.rp63[q.i]=rng63(q.i*77+5)):Math.random,u=(r63()-.5)*26,v=(r63()<.5?-1:1)*(4+r63()*7)')
+rep(A,'k:Math.random(),side:Math.random()<.5?1:-1});s+=22+Math.random()*30}return W})();','k:R63(),side:R63()<.5?1:-1,h63:R63()});s+=22+R63()*30}return W})();')
+rep(A,'this.wk||=(()=>{const W=[],','this.wk||=(()=>{const R63=this.net63?rng63(this.net63.on()?.seed||7):Math.random,W=[],')
+rep(A,'(Math.random()-.5)*(w.k<.4?.5:2.4)','((w.h63??Math.random())-.5)*(w.k<.4?.5:2.4)')
+rep(A,'const e={x,y,z:w,r:1.4,hold:.4,on:()=>!e.got,','if(this.net63?.pk?.some(k=>Math.hypot(k[0]-x,k[1]-w)<3)){o.removeFromParent();return}const e={o63:o,x,y,z:w,r:1.4,hold:.4,on:()=>!e.got,')
+rep(A,'e.got=true;o.removeFromParent();this.plates++;','e.got=true;o.removeFromParent();this.plates++;this.net63?.plate(e);')

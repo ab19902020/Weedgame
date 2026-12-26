@@ -1,0 +1,1 @@
+const b=GC.fight28,n=b.net63,f=b.b.f,W=ms=>new Promise(r=>setTimeout(r,ms)),o=[];b.p.max=b.p.hp=9999;const q=f.out(0,0);b.p.x=q[0];b.p.z=q[1];b.p.y=f.y+.7;await W(500);o.push("onB "+b.onB+" y "+(b.p.y-f.y).toFixed(2)+" in "+f.in(b.p.x,b.p.z).map(v=>v.toFixed(2))+" sch "+[b.sch.st,b.sch.t.toFixed(1)]);b.sch.t=Math.min(b.sch.t,2);return o.join("\n")
