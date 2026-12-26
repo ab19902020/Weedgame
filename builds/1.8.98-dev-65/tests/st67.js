@@ -1,0 +1,3 @@
+// which of the new street races were laid out, how long they are, tightest places
+const R=GC.racing,t0=performance.now();while(R.city62!==99&&performance.now()-t0<40000){R.update(0.016);if(performance.now()-t0>200)await PF.wait(5)}
+return R.events.filter(e=>e.type==='street').map(e=>[e.id,Math.round(e.total)+' m',e.loop?'loop':'sprint',e.n,'min half width',Math.min(...e.HW).toFixed(1),'cp',e.checkpoints.length,'open',e.open62??'',Math.round(e.X[e.start])+','+Math.round(e.Z[e.start])].join(' ')).concat(['missing '+__ev('ST67').filter(q=>!R.events.some(e=>e.id===q.id)).map(q=>q.id)+' errors '+AR.err.slice(0,3)])
