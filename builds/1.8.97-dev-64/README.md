@@ -44,7 +44,7 @@ In a browser with a software graphics card, the game running at its own speed:
 - Online with two pretend friends: a shootout run by a friend and a plane drop, no errors.
 - All 49 text screens, the eight older test suites, the 21 server tests. Without internet: a race, plane drop, Shipment, four zombie games and saving.
 
-Not tested: a real phone, real friends on real phones, long play. In the chase the first cars can take about a minute to arrive when they start far away; that is as before.
+Not tested: a real phone, real friends on real phones, long play. In the chase test the first police cars took about a minute to arrive at one spot; the code that sends them was not changed in this version.
 
 ## For the next helper
 
