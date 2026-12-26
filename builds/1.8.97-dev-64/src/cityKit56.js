@@ -59,6 +59,33 @@ function cityMat56(){
  m.name='city56';haze56(m);return cbMat56=m;
 }
 const cbHex56=new Map;function cbCol56(c){if(Array.isArray(c))return c;let v=cbHex56.get(c);if(!v){const n=String(c).toLowerCase(),k=new Lt({verdigris:'#5f9a86',sandstone:'#c0a884',limestone:'#cfc7b4',terracotta:'#b0613f',cream:'#e6dcc0',copper:'#6f9f8b'}[n]||(n[0]==='#'&&/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(n)||ae.Color.NAMES[n]!==void 0?n:'#b9b2a6'));const l=k.r*.3+k.g*.59+k.b*.11;cbHex56.set(c,v=[k.r,k.g,k.b].map(e=>e+(l-e)*.2))}return v}
+// Follow individual polygon edges, including angled elevations. Keep short
+// facets clear and batch all stonework and ironwork with the original mesh.
+function facade67(k,r,lo,hi,spacing,material,style){
+ if(hi-lo<3)return
+ const side=area56(r)>0?1:-1
+ for(let i=0;i<r.length;i++){
+  const a=r[i],b=r[(i+1)%r.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)
+  if(len<spacing*1.5)continue
+  const n=Math.min(18,Math.round(len/spacing))
+  const pt=(t,h,out)=>[a[0]+dx*t+side*dz*out/len,h,a[1]+dz*t-side*dx*out/len]
+  for(let j=1;j<n;j++){
+   const t=j/n
+   if(style==='glass'){
+    k.bar(pt(t,lo,.055),pt(t,hi,.055),.18,material)
+    continue
+   }
+   k.bar(pt(t,lo,.12),pt(t,hi,.12),.42,material)
+   for(const h of [lo+.3,hi-.25])k.bar(pt(t,h-.18,.17),pt(t,h+.18,.17),.59,style==='stone'?'#e1d9c6':'#695044')
+  }
+  if(style==='mill'){
+   const h=hi-.5
+   k.bar(pt(.5,h,-.08),pt(.5,h,1.65),.23,'#34383a')
+   k.bar(pt(.5,h-1.7,0),pt(.5,h,1.45),.15,'#454646')
+   k.bar(pt(.5,h,1.48),pt(.5,h-1.1,1.48),.065,'#282c30')
+  }
+ }
+}
 class CityGeo56{
  constructor(){this.p=[];this.nn=[];this.uv=[];this.c=[];this.l=[];this.f=[];this.fl=0;this.set(0,0,0)}
  // the frame (u,v)->(x,z): v is the front's outward direction

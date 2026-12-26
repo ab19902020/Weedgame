@@ -53,10 +53,13 @@ function trafford58(k,o){
   // the middle of the ground is three tiers, and the corners two
   const A=line(-50.5,-35,50.5,-35,0,-1,12);tier(A,T1,{glass:2.9,ends:1});tier(A,()=>[22.4,13.6,37.6,22.4],{glass:2.8,ends:1,vom:.3});tier(A,()=>[35.6,26.3,57.6,40],{ends:1,back:()=>43,bow:.04,vom:.34});roof(A,RN,10);for(let i=0;i<=9;i++)truss(mid(A,.02+.96*i/9),RN(),8.4,8,1.5);
   for(const s of[-1,1]){const C=s<0?fan(-50.5,-35,Math.PI,Math.PI*1.5,10):fan(50.5,-35,0,-Math.PI/2,10),R=q=>{const t=SM(q.t),a=RE(),b=RN();return a.map((v,i)=>i===2?Math.min(q.D-.4,60.5):v+(b[i]-v)*t)};tier(C,T1,{glass:2.9,gap:9});tier(C,q=>[22.4,13.6,50+q.t*(1-q.t)*8,33+q.t*1.6],{gap:9,back:q=>R(q)[3]-.4});roof(C,R,9);for(const t of[.2,.5,.8]){const q=mid(C,t);truss(q,R(q),7.4,8,1.4)}
+   // Flashing below the stair core and the joint with the main cantilever.
+   box(s*99,-81.5,27,10,36.4,37.2,{col:GREY,topLay:'seam',under:true},27,10,s*Math.PI/4)
+   bar([s*50.5,45.3,-43.8],[s*50.5,42.7,-101.7],.5)
    // the end of the third tier over the corner, and the stair tower with the roof's hub on top
    end(mid(A,s<0?0:1),[35.6,26.3,57.6,40],RN(),20);const x=s*101.5,v=-84;box(x,v,26.6,8,null,53,{sty:'panel',col:'#b0b7ba',top:'#aeb4b7'},26.6,8,s*Math.PI/4);const n=Math.SQRT1_2;for(const e of[-8.4,0,8.4])box(x+s*n*3.95+e*n,v-n*3.95+s*e*n,3.6,.5,2.4,50.5,{sty:'curtain',col:'#8fb0b2',bay:1.8,flo:3.8},3.6,.5,s*Math.PI/4);for(const e of[-9,9]){const bx=x+e*n,bz=v+s*e*n;bar([bx,53,bz],[bx,59,bz],.7);bar([bx,59,bz],[x-s*n*20,45,v+n*20],.4)}bar([x-9*n,59,v-s*9*n],[x+9*n,59,v+s*9*n],.5);box(x,v,27.2,8.6,51.9,53.2,{col:WH},27.2,8.6,s*Math.PI/4)}
   // outside: brick at the foot, silver cladding, long windows; three bays standing forward
-  const W=(r,h)=>{wall(r,null,4.2,{sty:'brick',col:'#74453a'});wall(r,4.2,5,{sty:'plain',col:WH});wall(r,5,h>30?17:h-6,{sty:'panel',col:GREY});if(h>30){wall(r,17,24,{sty:'ribbon',col:'#a9b0b4',bay:6,flo:3.5});wall(r,24,h,{sty:'seam',col:GREY})}};W(out.slice(0,5),37.6);W(out.slice(5,10),41);W([[-59.5,-102.4],[58.7,-101.6]],43);W(out.slice(10,15),41);W(out.slice(15),37.6);
+  const W=(r,h)=>{wall(r,null,4.2,{sty:'brick',col:'#74453a'});wall(r,4.2,5,{sty:'plain',col:WH});wall(r,5,h>30?17:h-6,{sty:'panel',col:GREY});if(h>30){wall(r,17,24,{sty:'ribbon',col:'#a9b0b4',bay:6,flo:3.5});wall(r,24,h,{sty:'seam',col:GREY})}};W(out.slice(0,6),37.6);W(out.slice(5,10),41);W([[-59.5,-102.4],[58.7,-101.6]],43);W(out.slice(10,15),41);W(out.slice(14),37.6);
   for(const[a,b]of[[-59.5,-40.7],[-20.3,18.5],[36.7,58.6]]){const m=(a+b)/2,w=b-a;box(m,-105.3,w,6.4,null,4.6,{sty:'shop',col:'#5b6468',bay:4,flo:4.6});box(m,-105.3,w,6.4,4.6,34,{sty:'curtain',col:'#8fb0b2',bay:3.2,flo:3.7,top:'#b6bcbf'});for(let i=0;i<=Math.round(w/6.4);i++)box(a+i*w/Math.round(w/6.4),-108.6,.5,.5,null,34.6,{col:WH});box(m,-105.3,w+.8,7.2,34,35.2,{col:WH})}
   add(strip58(k,[[18.5,-109],[-20.3,-109]],y+29,y+32.6,sign58('saf',38,3.6,text58('SIR ALEX FERGUSON STAND','#d3121c','#f1f3f4',.7))));
   pitch58(k,y,add);
@@ -82,7 +85,33 @@ function trafford58(k,o){
   tier(b0,TS,{ends:1,back:()=>19.3,bsty:'curtain',bcol:'#6d8791',word:'MANCHESTER UNITED',px:.86,row:1.75,at:.38,novom:1});roof(b0,()=>[4,21.6,40,19.4],8);for(let i=0;i<=11;i++)truss(mid(b0,.01+.98*i/11),[4,21.6,40,19.4],3.6,7,1);
   for(const s of[-1,1]){const C=s>0?fan(50.5,35,0,Math.PI/2,10):fan(-50.5,35,Math.PI,Math.PI/2,10);C.forEach(q=>q.D=Math.max(14,q.D));tier(C,TS,{gap:9,back:q=>RS(q)[3]-.2,bcol:'#a0a6a8'});
    // (its roof starts south of the end wall of the two-tier stand)
-   const c2=C.slice(1).map(q=>{const m=(42-q.v)/Math.max(.05,q.b);return{...q,m:Math.max(4,m)}}).filter(q=>q.m<q.D-6);roof(c2,q=>[q.m,21.4,Math.max(q.D-.3,q.m+4),19.4],4);for(const t of[.45,.75]){const q=mid(C,t),r=[Math.max(4,(43-q.v)/q.b),21.4,q.D-.3,19.4];truss(q,r,3.4,6,1)}}
+   const c2=C.slice(1).map(q=>{const m=(42-q.v)/Math.max(.05,q.b);return{...q,m:Math.max(4,m)}}).filter(q=>q.m<q.D-6);// Bridge the triangular slit between the first roof rib and the end stand.
+   if(c2.length){
+    const q=c2[0],a=at(q,q.m,21.4),b=at(q,q.D-.3,19.4)
+    const c=P(s*101.4,19.4,41.4),d=P(s*60.8,21.4,41.4)
+    k.quad(a,b,c,d,0,0,8,1,'#cbd2d6','seam')
+    k.bar(d,a,.36,WH);k.bar(b,c,.45,WH)
+   }
+   roof(c2,q=>[q.m,21.4,Math.max(q.D-.3,q.m+4),19.4],4);for(const t of[.45,.75]){const q=mid(C,t),r=[Math.max(4,(43-q.v)/q.b),21.4,q.D-.3,19.4];truss(q,r,3.4,6,1)}}
+  // Return the south facade into both end stands. Work from mapped endpoints
+  // so the clock, east shop and players' tunnel stay in their own frames.
+  for(const s of [-1,1]){
+   const p=s>0?out[0]:out.at(-1),q=s>0?OTF58.out.E.at(-1):OTF58.out.W.at(-1)
+   const join=[p,q],L=Math.abs(p[0]-q[0]),X=t=>p[0]+(q[0]-p[0])*t
+   wall(join,null,4.2,{sty:'brick',col:'#74453a'})
+   wall(join,4.2,5,{sty:'plain',col:WH})
+   wall(join,5,12.4,{sty:'ribbon',col:'#899ca5',bay:4,flo:3.7})
+   wall(join,12.4,19.4,{sty:'seam',col:GREY})
+   for(let j=0;j<=4;j++){
+    const u=X(j/4)
+    box(u,41.65,.38,.55,null,19.6,{col:WH})
+    if(j<4)box(X((j+.5)/4),41.72,L/4-.5,.32,3.65,4.15,{col:RED})
+   }
+   box(X(.5),39.4,L+.2,4.6,19.15,19.55,{col:WH,under:true})
+   wall([[p[0],41.32],[s*115.3,41.32]],19.4,36.85,{sty:'panel',col:GREY})
+   for(let i=0;i<4;i++)bar([X(i/4),i%2?35:20,41.55],[X((i+1)/4),i%2?20:35,41.55],.32)
+   box(s*88.5,41.42,56.1,1.45,36.25,36.75,{col:GREY,under:true})
+  }
   // outside: brick below, cladding above, over the railway
   wall(out,null,7.4,{sty:'brick',col:'#74453a'});wall(out,7.4,8.2,{sty:'plain',col:WH});wall(out,8.2,12.4,{sty:'ribbon',col:'#a6aeb2',bay:5,flo:4.2});wall(out,12.4,19.2,{sty:'seam',col:GREY});const c=[[58.3,76],[59.5,86.7],[58.3,88.5],[-57.9,89.2],[-64.7,87.9],[-67.4,75.4]];k.cap(c.map(p=>k.at(...p)),19.2+y,'#a9afb2','seam');box(0,84.4,96,5,19.2,21.4,{sty:'panel',col:'#b9bfc2',top:'#9aa0a3'});for(let i=0;i<6;i++)box(-40+i*16,80,4,2.4,19.4,20.9,{col:'#9aa1a5',top:'#83898c'});
   add(strip58(k,[[-22,89.5],[22,89.3]],y+13.2,y+16.4,sign58('sbc',44,3.2,text58('SIR BOBBY CHARLTON STAND','#d3121c','#eef1f2',.78)),0));
