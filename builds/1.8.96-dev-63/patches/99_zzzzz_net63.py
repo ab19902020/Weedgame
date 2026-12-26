@@ -2,7 +2,7 @@
 import os
 A='app.js'
 N=src('net63.js').replace('@@NET63@@',os.environ.get('NET63',''))
-before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js'))
+before(A,'var duty32=null;const calls32=',N+src('netui63.js')+src('netgame63.js')+src('netz63.js'))
 rep(A,'P.arms63=new Arms63(P);','P.arms63=new Arms63(P);P.net63=new Net63(P);')
 # after the hud and the rest exist
 rep(A,'P.renderer.setAnimationLoop(Nne);resume63(P);','P.renderer.setAnimationLoop(Nne);resume63(P);new NetUi63(P.net63);new Play63(P.net63);if(P.net63.back)P.net63.start();')
@@ -41,3 +41,27 @@ rep(A,'h.done=s.t,h.cp=1,this.finish();return}','h.done=s.t,h.cp=1,s.net63?P.net
 rep(A,'this.hud.reset(),this.hud.el.classList.toggle("kart",!!h)','this.hud.reset(),P.net63?.play?.kind("race").grid(),this.hud.el.classList.toggle("kart",!!h)')
 i=F[A].index('remain(t){let e=this.race?.V||t.V;if(!e?.dest)return 0;');k='remain(t){let e=this.race?.V||t.V;if(!e?.dest)return 0;';rep(A,k,k+'if(t.net63&&!t.bot)return Math.hypot(t.v.x-e.dest.x,t.v.z-e.dest.z)*1.25;')
 F['hud.css']+=src('net63.css')
+# "Race again" with friends: the group is asked again
+rep(A,'again(){let t=this.race,e=t?.V;if(e){if(this.end(','again(){if(this.race?.net63&&P.net63.play.again())return;let t=this.race,e=t?.V;if(e){if(this.end(')
+# ---- zombies together
+O1='this.time+=t,this.immune-=t,this.sound-=t;'
+rep(A,'if(this.bus27.panel)return;\n    '+O1,'if(this.bus27.panel||this.net63?.wait())return;\n    '+O1+'if(this.net63?.client)return this.net63.loop(this,t);')
+rep(A,'const g9=prey59(this,u,s,f,t);if(g9!==0||u.dead)this.step(u,t,g9||s,g9?SA(u,g9):f);','let s9=s;if(this.net63){const q=this.net63.near(u,s,SA(u,s));s9=q[0];f=q[1]}const g9=prey59(this,u,s9,f,t);if(g9!==0||u.dead)this.step(u,t,g9||s9,g9?SA(u,g9):f);')
+rep(A,'if(s.hp<=0)return this.finish(this.open59?"They got you":','if(s.hp<=0&&!this.net63?.fell())return this.finish(this.open59?"They got you":')
+rep(A,'this.next=this.time+interval;this.spawn(s,false)}','this.next=this.time+interval;this.spawn(this.net63?.around()||s,false)}')
+rep(A,'if(!u.infected)continue;if(u.fallAge>3||','if(!u.infected)continue;if(this.net63&&f>18)for(const q of this.net63.B||=this.net63.bodies())f=Math.min(f,SA(u,q));if(u.fallAge>3||')
+rep(A,'if(s!==n.brothers.me)bite59(this,t,s);else','if(s.peer63)this.net63.bite(t,s);else if(s!==n.brothers.me)bite59(this,t,s);else')
+rep(A,'if(t.dead||this.over)return;t.eat59=0;','if(t.dead||this.over||this.net63?.hit(this,t,e,s,meta,kind))return;t.eat59=0;')
+rep(A,'const mult=(headshot?1.75:1)*(this.swarm35&&this.bus27.overdrive>0?2:1);','const mult=meta.by63?1:(headshot?1.75:1)*(this.swarm35&&this.bus27.overdrive>0?2:1);')
+rep(A,'const dmg=s*mult;\n    t.hp-=dmg;','const dmg=s*mult;\n    t.hp-=dmg;if(t.hp<=0)this.net63?.kill(t,e,meta);')
+rep(A,'saved59(this,t,meta);kcal59(this,t,headshot,meta,kind);t.dead=true;','meta.by63||(saved59(this,t,meta),kcal59(this,t,headshot,meta,kind));t.dead=true;')
+rep(A,'kill74(this,t,headshot,meta);break64(this,t,meta);\n      if(t.bloater35&&meta?.how!=="bloater")','meta.by63||kill74(this,t,headshot,meta);break64(this,t,meta);\n      if(t.bloater35&&meta?.how!=="bloater"&&!meta.by63)')
+rep(A,'this.waveTarget=10+w*5+Math.floor(w*w*.4);','this.waveTarget=Math.round((10+w*5+Math.floor(w*w*.4))*(this.r.net63?.k()||1));')
+rep(A,'onKill(z10,headshot){\n    const r=this.r,g=this.g;\n    this.waveKills++;','onKill(z10,headshot){\n    const r=this.r,g=this.g;\n    this.waveKills++;if(z10.by63&&r.net63){if(this.boss===z10)this.boss=null;r.refresh=0;return}')
+rep(A,'    // Wave breather countdown\n','    if(r.net63?.follow(this,dt))return;\n')
+rep(A,'me=g.brothers.me;this.t59+=dt;this.waveKills=0;','me=g.brothers.me;this.t59+=dt;if(r.net63?.openFollow(this,dt))return;this.waveKills=0;')
+rep(A,'if(this.over=true,e&&!this.watch29&&!this.swarm35)try{','if(this.over=true,this.net63?.ended(),e&&!this.watch29&&!this.swarm35)try{')
+rep(A,'if(again)again.onclick=()=>{\n','if(again)again.onclick=()=>{if(this.net63?.again())return;\n')
+rep(A,'wasted(t="someone"){if(this.G.outbreak?.active)return','wasted(t="someone"){if(this.G.outbreak?.active&&this.G.outbreak.net63?.fell())return;if(this.G.outbreak?.active)return')
+rep(A,'let l=e.tiles.ground(a,r,t.y);\n      if(l==null||Math.abs(l-t.y)>5||!e.tiles.bodyClear(a,r,.45))continue;','if(this.net63?.crowd(a,r))continue;let l=e.tiles.ground(a,r,t.y);\n      if(l==null||Math.abs(l-t.y)>5||!e.tiles.bodyClear(a,r,.45))continue;')
+rep(A,'P.outbreak.active&&(c.length=1,!P.outbreak.over&&c.push(...P.outbreak.bus27?.rowsWorld||[]))','P.outbreak.active&&(c.length=1,!P.outbreak.over&&c.push(...P.outbreak.bus27?.rowsWorld||[]),P.net63.add(c))')

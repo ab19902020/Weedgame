@@ -58,7 +58,7 @@ var Peer63=class{
     if(s.k===K63.foot||s.k===K63.chute)this.walk(dt,now);else if(s.k===K63.drive)this.drive(dt,now,s);else if(s.k===K63.fly)this.fly(dt,now,s);
     else if(s.k===K63.ride){const c=N.carOf(s.of);if(c){this.x=c.x;this.y=c.y||0;this.z=c.z;this.h=c.heading}else{this.x=s.x;this.y=s.y;this.z=s.z}this.a.visible=false}
     this.jump=false}
-  walk(dt,now){const S=this.S,D=clamp63(this.gap*1.35+this.jit*2+12,85,900);this.D=(this.D??D)+(D-(this.D??D))*Math.min(1,dt*2);const T=now-this.D;let i=S.length-1;while(i>0&&S[i-1].t>T)i--;const b=S[i],a=S[i-1]&&S[i-1].t<=T?S[i-1]:null;let k=1;
+  walk(dt,now){const S=this.S;if(!S.length)S.push(this.last);const D=clamp63(this.gap*1.35+this.jit*2+12,85,900);this.D=(this.D??D)+(D-(this.D??D))*Math.min(1,dt*2);const T=now-this.D;let i=S.length-1;while(i>0&&S[i-1].t>T)i--;const b=S[i],a=S[i-1]&&S[i-1].t<=T?S[i-1]:null;let k=1;
     if(a&&b.k===a.k)k=clamp63((T-a.t)/Math.max(1,b.t-a.t),0,1.35);const A=a&&a.k===b.k?a:b,s=k<.5?A:b,ac=this.a,px=this.x,pz=this.z;while(S.length>2&&S[1].t<T-400)S.shift();
     this.x=A.x+(b.x-A.x)*k;this.y=A.y+(b.y-A.y)*k;this.z=A.z+(b.z-A.z)*k;this.h=A.h+wrap63(b.h-A.h)*Math.min(1,k);this.sp=Math.abs(A.v+(b.v-A.v)*Math.min(1,k));
     if(!this.jump&&Math.hypot(this.x-px,this.z-pz)<4){const e=Math.min(1,dt*22);this.x=px+(this.x-px)*e;this.z=pz+(this.z-pz)*e}
@@ -133,7 +133,7 @@ var Net63=class{
   nameOf(n){return n===this.world?.you?"You":this.peers.get(n)?.name||"Player"}
   onBin(d){if(d.byteLength<29||d.getUint8(0)!==1)return;this.peers.get(d.getUint8(1))?.take(d)}
   onMsg(m){const U=this.ui;switch(m.t){
-    case"welcome":this.code=m.code;this.name=m.name;if(!this.pr.name)this.pr.name=m.name;this.pr.on=true;this.keep();this.keepWorld=!!this.world;if(this.world)setTimeout(()=>{if(this.keepWorld){this.keepWorld=false;this.clear();U?.draw()}},1500);break;
+    case"welcome":this.code=m.code;this.name=m.name;if(!this.pr.name)this.pr.name=m.name;this.pr.on=true;this.keep();if(!this.play?.cur)this.say("gleave");this.keepWorld=!!this.world;if(this.world)setTimeout(()=>{if(this.keepWorld){this.keepWorld=false;this.clear();U?.draw()}},1500);break;
     case"friends":this.on63=new Map(Object.entries(m.on));for(const f of this.pr.friends){const o=this.on63.get(f.code);if(o)f.name=o.name}this.keep();break;
     case"friend":{const was=this.on63.has(m.code);if(m.on)this.on63.set(m.code,m);else this.on63.delete(m.code);const f=this.pr.friends.find(x=>x.code===m.code);if(f){f.name=m.name||f.name;if(m.on&&!was)U?.note(f.name+" is online")}break}
     case"freq":if(!this.reqs.some(r=>r.code===m.code)){this.reqs.push({code:m.code,name:m.name});U?.pop("f"+m.code,{title:m.name,text:"wants to be your friend",yes:"Accept",no:"No thanks",ms:20e3,go:y=>this.answer(m.code,y)})}break;
@@ -142,7 +142,7 @@ var Net63=class{
     case"join":if(m.n!==this.world?.you){this.peers.get(m.n)?.gone();this.peers.set(m.n,new Peer63(this,m));this.lastSpec=this.lastFit="";U?.note(m.name+" joined");this.envT=0}break;
     case"gone":{const p=this.peers.get(m.n);if(p){U?.note(p.name+" left");if(this.ride63?.n===m.n)this.getOut();p.gone();this.peers.delete(m.n)}this.play?.gone(m.n);break}
     case"lag":{const p=this.peers.get(m.n);if(p)p.lost=true;break}
-    case"back":{const p=this.peers.get(m.n);if(p){p.lost=false;p.S.length=0}this.lastSpec=this.lastFit="";break}
+    case"back":{const p=this.peers.get(m.n);if(p){p.lost=false;p.S.length=0;p.last=null}this.lastSpec=this.lastFit="";break}
     case"card":this.peers.get(m.n)?.card(m);break;
     case"host":if(this.world){this.world.host=m.n;this.envT=0}break;
     case"left":this.clear();break;
@@ -190,7 +190,7 @@ var Net63=class{
     else{const C=clips63(),R=G.people.rigs,u=R.heroSlot,act=!B.firstPerson&&u&&R.active.get("brother0")===u,st=G.combat.s[B.active],w=G.combat.weapon(B.active);if(act&&u.clip!==this.lc){this.lc=u.clip;this.lt=0;this.clipN++}const A=act&&u.actions[u.clip];if(A&&!A.paused&&A.time<(this.lt||0)-.02&&A.loop===P2)this.clipN++;this.lt=A?A.time:0;
       D.setUint8(o,act&&C?Math.max(0,C.indexOf(u.clip)):255);D.setUint8(o+1,clamp63((u?.scale??1)*50,0,255));D.setUint8(o+2,this.clipN&255);D.setUint8(o+3,w?GUNS63().indexOf(w.key):255);D.setUint8(o+4,clamp63((st?.aim||0)*255,0,255));D.setInt16(o+5,clamp63(wrap63(st?.aimYaw||0)*1e4,-32000,32000),true);D.setInt16(o+7,clamp63(Math.asin(clamp63(st?.aimDir?.y||0,-1,1))*1e4,-32000,32000),true);D.setUint8(o+9,this.shotN&255);D.setUint8(o+10,Math.max(0,POSE63.indexOf(a.pose)));D.setUint8(o+11,clamp63((a.down||0)*255,0,255));D.setUint8(o+12,clamp63((st?.reloadT||0)*50,0,255));D.setUint8(o+13,clamp63((st?.guard||0)*255,0,255));D.setInt8(o+14,clamp63((a.swimPitch||0)*80,-127,127));o+=15;if(k===K63.chute){const p=G.parachute.p;if(p){x=p.x;y=p.y;z=p.z}}
       f|=(w?F63.armed:0)|(m.swimming?F63.swim:0)|(a.under?F63.under:0)|(a.running?F63.run:0)}
-    f|=(m.inside!=null&&m.inside!==false?F63.inside:0)|(m.hp<=0?F63.dead:0)|(B.firstPerson?F63.fp:0)|(k!==K63.foot||a.visible||B.firstPerson?F63.vis:0);
+    f|=(m.inside!=null&&m.inside!==false?F63.inside:0)|(m.hp<=0||this.dn63?F63.dead:0)|(B.firstPerson?F63.fp:0)|(k!==K63.foot||a.visible||B.firstPerson?F63.vis:0);
     if(!Number.isFinite(x+y+z+h))return;D.setUint8(0,1);D.setFloat32(1,x,true);D.setFloat32(5,z,true);D.setFloat32(9,y,true);D.setUint32(13,Math.floor(this.L.now())%4294967296,true);D.setUint8(17,k);D.setUint16(18,f,true);D.setInt16(20,clamp63(wrap63(h)*1e4,-32000,32000),true);D.setInt16(22,clamp63(sp*100,-32000,32000),true);D.setUint8(24,clamp63(m.hp??100,0,255));D.setUint8(25,G.wanted?.level||0);
     let same=this.old?.byteLength===o;if(same)for(let i=17;i<o&&same;i++)if(D.getUint8(i)!==this.old[i])same=false;if(same&&(Math.abs(this.ox-x)>.02||Math.abs(this.oz-z)>.02||Math.abs(this.oy-y)>.02))same=false;const now=performance.now();
     if(this.peers.size&&(!same||now-(this.sentT||0)>480)){this.L.bin(D.buffer.slice(0,o));this.sentT=now}this.old=new Uint8Array(D.buffer.slice(0,o));this.ox=x;this.oy=y;this.oz=z;
@@ -203,8 +203,8 @@ var Net63=class{
   add(c){for(const p of this.peers.values())if(p.a.visible)c.push(p.a)}
   hands(){for(const p of this.peers.values()){const s=p.rc?.s[0];if(s?.gun&&!(p.a.visible&&P.people.rigs.active.has(p.a.id)))s.gun.visible=false}}
   // ---- riding along
-  promptFor(m){if(!this.peers.size||m.vehicle||this.ride63||m.inside||this.G.royale?.active)return null;for(const p of this.peers.values()){const v=p.car;if(!v||p.lost||Math.abs(v.sp||0)>4||!SEATS63(v))continue;if(Math.hypot(m.x-v.x,m.z-v.z)>v.def.W/2+2.6||Math.abs(m.y-v.y)>2.2)continue;let n=0;for(const q of this.peers.values())if(q.k===K63.ride&&q.last?.of===p.n)n++;if(n>=SEATS63(v))continue;return{text:"Ride with "+p.name,act:"net63",peer:p,seat:n+1}}return null}
-  act(t){if(t?.act!=="net63")return false;this.getIn(t.peer,t.seat);return true}
+  promptFor(m){const z=this.play?.cur?.K.prompt?.(m);if(z)return z;if(!this.peers.size||m.vehicle||this.ride63||m.inside||this.G.royale?.active)return null;for(const p of this.peers.values()){const v=p.car;if(!v||p.lost||Math.abs(v.sp||0)>4||!SEATS63(v))continue;if(Math.hypot(m.x-v.x,m.z-v.z)>v.def.W/2+2.6||Math.abs(m.y-v.y)>2.2)continue;let n=0;for(const q of this.peers.values())if(q.k===K63.ride&&q.last?.of===p.n)n++;if(n>=SEATS63(v))continue;return{text:"Ride with "+p.name,act:"net63",peer:p,seat:n+1}}return null}
+  act(t){if(t?.act!=="net63")return false;if(t.rev){this.play?.cur?.K.help?.(t.rev);return true}this.getIn(t.peer,t.seat);return true}
   getIn(p,seat=1){const G=this.G,v=p.car,B=G.brothers;if(!v)return;this.ride63={n:p.n,seat,t:0};G.audio?.play?.("Car_Door_Open",v.x,v.y+1,v.z,.5);setTimeout(()=>G.audio?.play?.("Car_Door_Close",v.x,v.y+1,v.z,.5),800);B.cam.yaw=v.heading+PI63;B.cam.lastUser=-10;this.me.riding=v.id;this.toast("Riding with "+p.name)}
   getOut(){const r=this.ride63;if(!r)return;this.ride63=null;const G=this.G,B=G.brothers,m=this.me,v=this.peers.get(r.n)?.car||r.v;m.riding=null;if(v){const h=v.heading,l=(v.def?.W||1.9)/2+.75;let x=v.x+Math.sin(h)*l,z=v.z-Math.cos(h)*l;if(G.tiles.insideBuilding?.(x,z)){x=v.x-Math.sin(h)*l;z=v.z+Math.cos(h)*l}m.x=x;m.z=z;m.y=G.tiles.ground(x,z,(v.y||0)+1)??v.y;m.heading=h;B.cam.yaw=h+PI63}B.actor[B.active].visible=true;B.cam.lastUser=-10}
   // in place of the player's own step while in somebody else's car
