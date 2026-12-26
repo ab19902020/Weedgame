@@ -113,6 +113,29 @@ html body :is(#race,#lastLightEnd,#royaleHud,#shipBoard,#net63res,#works58,#figh
 #county .report26.card64{padding:6px 15px}
 #county .report26.card64 strong{font:var(--display64);color:var(--acid)}
 #county .report26.card64 div{font:var(--copy64);padding:3px}
+
+/* Interruptions */
+#bigText:is(.busted,.wasted){--stripe:#77cfff;top:37%;padding:2vh 0;transform:skewY(-3deg);font:italic 800 19vh/.96 RG;color:#fff;background:linear-gradient(90deg,transparent,#101117ee 26% 74%,transparent);text-shadow:4px 4px 0 #090911;letter-spacing:.035em;animation:slide64 .26s ease-out}
+#bigText.wasted{--stripe:#ff344d;color:#ff6575;animation-name:hit64}
+#bigText:is(.busted,.wasted):after{content:"";display:block;height:6px;width:42%;margin:1vh auto 0;background:repeating-linear-gradient(120deg,var(--stripe) 0 16px,transparent 16px 21px)}
+@keyframes slide64{from{transform:translateX(-14%) skewY(-3deg);opacity:0}}
+@keyframes hit64{from{transform:scale(1.45) skewY(-3deg);opacity:0}}
+#hud #banner,#hud #toast{font:var(--copy64);text-align:center;border:0;border-left:4px solid var(--acid);background:#101117f5;clip-path:var(--slice64);border-radius:0;padding:7px 14px;max-width:45vw;animation:none;box-shadow:none;overflow-wrap:anywhere}
+#hud #banner{top:max(17vh,72px);max-width:42vw}
+#hud #toast{bottom:19vh}
+#hud #banner.pursuit{border-color:#ff5260}
+#missionBailModal{backdrop-filter:none;background:#090a10b8}
+#missionBailModal .mbCard{background:linear-gradient(115deg,#23252e,#101117);border:0;border-top:5px solid var(--acid);border-radius:0;clip-path:var(--slice64);text-align:left;width:min(460px,78vw);padding:22px}
+#missionBailModal .mbTitle{font:var(--display64);text-transform:uppercase}
+#missionBailModal .mbBody{font:var(--copy64);color:var(--mist);margin:12px 0 20px}
+#missionBailModal .mbBtn{min-height:46px;font:var(--label64);border:0;border-radius:2px;background:#343746}
+#missionBailModal .mbStay{background:var(--acid);color:var(--road);flex:1.5}
+#works58 .big.on{font:italic 800 12vh/1 RG;text-transform:uppercase;padding:10px 0;background:linear-gradient(90deg,transparent,#101117d9,transparent);color:white}
+#works58 .big.on small{display:block;color:#fff;font:var(--copy64);margin-top:6px;text-transform:none}
+#works58 .big.on:before{content:"";display:block;width:12vw;height:5px;background:#ff4053;margin:0 auto 7px;transform:skewX(-30deg)}
+@media(prefers-reduced-motion:reduce){
+ body :is(#bigText,#works58 .big,#banner,#toast,#missionBailModal,.card64,.kit64),body :is(.card64,.kit64,#missionBailModal) *{animation:none!important;transition:none!important}
+}
 #works58 .pn .card64 p.stamp64{justify-self:start;font:italic 800 16px RG;color:var(--acid)}
 #shipBoard.card64 .go .start,#works58 .pn .card64 button.primary64{background:var(--acid);color:var(--road);flex-grow:1.5}
 #fight28 article.card64 .bars64{min-height:10px}
