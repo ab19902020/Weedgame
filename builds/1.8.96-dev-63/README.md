@@ -3,9 +3,9 @@
 Online with friends, gun dealers in back alleys, and a fresh start beside the developer mode. It installs over any earlier dev build and keeps the save.
 The complete game of this version is in `game/www`. `game/build.sh` builds its code from `game/base` and the `patches/` and `src/` here.
 
-Installer: package `uk.greencounty.county1812`, version code 10903. Unsigned file 414,262,369 bytes, SHA-256
-`6ec32cc69195eca90505c341937488ce5c9be7c9b509369578144296e306dc7e`. Every file in it was compared with `game/www`: identical (only `characters/soldier.glb`, which the game no longer
-uses, is left out).
+Installer: package `uk.greencounty.county1812`, version code 10903. Unsigned file 414,276,690 bytes, SHA-256
+`98d754422c2f2598f4337f0261bdda25f623abe2385ef814f3983df5f0a7c15a`. Every file in it was compared with `game/www`: identical (only `characters/soldier.glb`, which the game no longer
+uses, is left out). Signed with the usual certificate: 415,114,787 bytes, SHA-256 `ce5d60ed2f117df4fbdd35044d679fcd7d07365d3b8bced296f9cc17a1f65ed3`.
 
 ## What changed
 
@@ -26,7 +26,10 @@ uses, is left out).
 
 **The game as a website**
 
-- `netlify.toml` publishes `game/www` from `main` at <https://runthecounty.netlify.app> (before, it was still the old 1.7 game). Same game, same online server: people in the browser and people with the app can
+- `netlify.toml` publishes `game/www` from `main` at <https://runthecounty.netlify.app>. **Not live yet on 26 December 2026**: Netlify has refused every publish since 10 December before
+  building anything (most likely the free plan's monthly credits), so the address still shows 1.7.18. Nothing in the repository has to change: once the account may publish again, press "Trigger deploy".
+- `node game/tools/site-check.cjs` runs the finished files under that address: starts in 17 s, online with the real server in 1.5 s, room opened, nothing missing. A first visit downloads about 120 MB.
+- Same game, same online server: people in the browser and people with the app can
   play together. A phone held upright gets a hint, "Add to Home screen" gives a full-screen game, and the in-game cinema says that films only work in the app (`patches/99_zzzzzzz_web65.py`).
 - Saves belong to one device and browser. Settings, Saves, "Export save to a file" and "Import a save file" carry one over.
 
