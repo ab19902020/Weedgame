@@ -76,6 +76,9 @@ function mat87(shell){
    bR=Dt(vK.w).max(.004),bY=le(vK.w).div(1000),al=p.z.mul(.78).sub(p.y.mul(.62)),ac=y0(p.x,p.y.sub(bY)).mul(bR),fz=bR.mul(.21),wl=Js(uv,13).toVar(),wool=wl.z.mul(.55).add(Js(uv,31).x.mul(.45)).sub(.42).mul(.75).mul(hair).add(1),
    row=al.div(fz).add(wv.x.mul(.8)),cu=ac.div(fz).add(le(row).mul(.5)),fx=Dt(cu).sub(.5),fy=Dt(row),sc=K(.30,.55,fe(It(fx,fy.mul(.8)))),fine=Js(It(ac.mul(4),al.mul(.5)).mul(z(.075).div(bR)),24).x.sub(.5),pole=K(.30,.85,fe(It(p.x,p.y.sub(bY))).div(bR)),feather=z(1).add(sc.mul(-.20).add(.08).mul(V(.22,hair)).mul(pole)).add(fine.mul(.30).mul(pole.mul(.8).add(.2)));
   col.assign(Q(H($t(col,H(.2126,.7152,.0722))),col,ge(kb.greaterThan(.5),z(.86),z(.68))));col.mulAssign(tone);col.mulAssign(Q(z(1),fur,V(kd,.5).add(V(1.5,kd).mul(V(kd,2.5))).add(V(3.5,kd))));col.mulAssign(Q(z(1),wool,kw));col.mulAssign(Q(z(1),feather,kb));
+  // one of the dead: matted grey, dried blood, bare flesh in patches, all of it worst round the mouth
+  _s(shn.greaterThan(6.5),()=>{const n1=Js(p.zy.add(p.x.mul(.7)).add(sd),.9).toVar(),n2=Js(uv.add(sd),5).toVar(),g=$t(col,H(.2126,.7152,.0722)),mz=K(.20,.42,p.z).mul(K(.62,.30,p.y)).toVar(),dr=K(.50,.60,n1.y.mul(.65).add(n2.y.mul(.35)).add(mz.mul(.35))).toVar(),fl=K(.60,.66,n1.x.mul(.72).add(n2.x.mul(.28)).add(mz.mul(.05))).toVar();
+   col.assign(Q(col,H(g).mul(H(.80,.84,.68)),.72).mul(n2.z.mul(.7).add(.42)));col.assign(Q(col,H(.055,.009,.006).mul(n2.z.add(.4)),dr.mul(.80)));col.assign(Q(col,Q(H(.150,.014,.011),H(.34,.115,.085),K(.55,.80,n2.y)).mul(n2.x.mul(1.1).add(.40)),fl.mul(.92)))});
   // eye: iris round the pupil
   const iris=Q(H(.045,.022,.010),H(.42,.24,.045),ge(shn.greaterThan(.5).and(shn.lessThan(1.5)),z(1),z(0))),pu=K(.74,.82,vF.w);col.assign(Q(col,Q(iris,H(.004),pu),eye));
   const N=Ie(vN),up=K(-.85,.65,N.y).mul(.26).add(.74),V0=Ie(qe.sub(de)),rim=Le(z(1).sub(Gs($t(N,V0).abs(),0,1)),3).mul(kf.add(kw).mul(.55).add(kb.mul(.2))).mul(hair);
@@ -83,7 +86,7 @@ function mat87(shell){
   return(shell?col.mul(Q(z(1),vK.w.mul(.75).add(.42),K(.10,.55,hair))):col).mul(Sa(de))})();
  const t=vK.w,eye=V(.25,vF.w);
  const kd_=vK.x.mod(8);M.roughnessNode=Q(Q(Q(z(.84),z(.5),Z.wet),ge(kd_.greaterThan(2).and(kd_.lessThan(3)),z(.34),ge(kd_.greaterThan(1).and(kd_.lessThan(2)),z(.62),z(.84))),z(.75)),z(.1),eye);
- M.emissiveNode=Ji(de).mul(vA.xyz).mul(.6).add(H(.75,.68,.36).mul(eye).mul(V(.5,Dt(le(vK.x.div(8)).mul(.5)))).mul(Z.night).mul(.55));
+ M.emissiveNode=H(1.9,.10,.02).mul(eye).mul(V(6.5,le(vK.x.div(8)))).add(Ji(de).mul(vA.xyz).mul(.6)).add(H(.75,.68,.36).mul(eye).mul(V(.5,Dt(le(vK.x.div(8)).mul(.5)))).mul(Z.night).mul(.55));
  if(shell){const p=vP.xyz,fN=Rt(Ta(Uz(p),Vz(p))),ax=fN.x.greaterThan(yt(fN.y,fN.z)),ay=fN.y.greaterThan(fN.z),uv=ge(ax,p.zy,ge(ay,p.xz,p.xy)),fs=fe(vF.xyz).max(.3),fl=ge(ax,vF.zy,ge(ay,vF.xz,vF.xy)).div(fs),q=uv.mul(fs).sub(fl.mul(t.mul(.012))),sf=fl.div(fe(fl).max(.15)).mul(.0045),d=Js(q,34).x.add(Js(q.add(sf),34).x).add(Js(q.sub(sf),34).x).add(Js(q.add(sf.mul(2)),34).x).div(4).sub(.5).mul(1.7).add(.5).mul(.72).add(Js(q,7).x.mul(.28));M.opacityNode=V(Q(z(.34),z(.70),t),d).mul(V(vF.w,.25)).mul(V(.12,vP.w));M.alphaTest=.5}
  return M}
 // ---------- one draw list per shape: near, far and the hair layers ----------
@@ -128,6 +131,7 @@ function pose87(M,e,o,R,ref){const T=TG87.fill(0),t=R.t,sd=(e.seed||0)*50,mode=e
   else if(mv){const hr=h*S,hop=(e.amp||0)<0&&(e.pitch||0)===0,Fr=spd*spd/(9.8*Math.max(.02,hr)),was=ref?ref._g87||0:0;let g=hop?2:Fr<(was>0?.42:.55)?0:Fr<(was>1?1.9:2.5)?1:2;ref&&(ref._g87=g);o[6]=g;T[15]=1;const st=hr*Math.max(.95,Math.min(4.6,2.4*Math.pow(Math.max(.02,Fr),.34)));ref&&(ref._st=st);o[19]=st/S;
    const nd=(M.hoof?.045:.025);if(g===0){ty=h*(-.018+.010*Math.cos(ph*2));T[0]=.012*Math.sin(ph*2);T[3]=nd*Math.cos(ph*2+.6);T[7]=-nd*Math.cos(ph*2+.6)}else if(g===1){ty=h*(.02*Math.abs(Math.sin(ph)));T[3]=-.05}else{ty=h*(hop?.13:.07)*Math.cos(ph-.93*6.283)-h*.02;T[0]=(hop?.16:.11)*Math.cos(ph-.3);T[3]=-T[0]*.5-.10;T[7]=-T[0]*.2+.12;T[5]=.18}
    if(mode===1){T[3]=M.gz[0]*.9;T[7]=M.gz[1];T[16]=M.gz[2]*.8}}
+  if(ref&&ref.z88&&mode!==1){T[14]=.42+.16*Math.sin(t*8.3+sd);T[5]=-.42;T[6]=0;T[3]-=.10;T[7]+=.06;T[4]+=.10*Math.sin(t*17+sd)*(Math.sin(t*1.7+sd)>.4?1:0);T[12]=.05*Math.sin(ph+sd)+.05*(sd%2>1?1:-1)}
  }
  const P=ref?ref._p87||(ref._p87=new Float32Array(17).fill(NaN)):null;let k=1-Math.exp(-7*dt);if(P){if(P[0]!==P[0]){P.set(T)}else{const kf=1-Math.exp(-5*dt),k2=1-Math.exp(-14*dt);for(let i=0;i<17;i++){const q=i===6?1:i===13||i===12?kf:i===15||i===11||mode===8?k2:(o[6]>0||T[15]>0)&&(i===0||i===3||i===7)?k2:k;P[i]+=(T[i]-P[i])*q}}}const A=P||T;
  o[5]=A[15];o[8]=A[0];o[9]=A[1]+(ty+bob)*A[15];o[10]=A[2];o[11]=A[3];o[12]=A[4];o[13]=A[5];o[14]=A[6];o[15]=A[7];o[16]=A[8];o[17]=A[9];o[18]=A[10];if(!o[19])o[19]=h*(o[6]>2?1.5:1.3);o[20]=A[11];o[21]=A[12];o[22]=A[13]<.004?0:A[13];o[23]=A[14];o[30]=Math.round(Math.max(0,A[16])*100)+Math.min(.97,o[30]%1);if(o[22]>0&&o[22]<1&&o[18]===0)o[18]=.6}
