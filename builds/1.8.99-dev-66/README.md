@@ -3,7 +3,7 @@
 Every wall has its own graffiti, every shop its own sign, and Old Trafford has its real surroundings. ChatGPT's building and sound work is in as well, checked and tuned. It installs over any earlier dev build and keeps the save.
 The complete game of this version is in `game/www`. `game/build.sh` builds its code from `game/base` and the `patches/` and `src/` here.
 
-Installer: package `uk.greencounty.county1812`, version code 10906. @@APK@@
+Installer: package `uk.greencounty.county1812`, version code 10906. Signed file 419,065,145 bytes, SHA-256 `c89e14f4228680dff32a533928054fbe26ea88b2e0f604f4f7730699bfbfa5e2`, certificate SHA-256 `f8af2119767ecdcdd7f8c0389fcbae7872707367b5a78c5bdb5284e7ef59e756` (the same as every version before, so it installs as an update and keeps the save).
 
 ## What changed
 
