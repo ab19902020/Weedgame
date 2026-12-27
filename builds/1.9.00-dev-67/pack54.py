@@ -51,7 +51,7 @@ with open(out, 'xb') as fh, zipfile.ZipFile(fh, 'w', allowZip64=False) as z:
         old = src.read(i); data = patch_manifest(old) if i.filename == 'AndroidManifest.xml' else old
         if i.filename.startswith('assets/'): data = open(os.path.join(tree, i.filename), 'rb').read()
         if data != old: changed.append(i.filename)
-        add(i.filename, data, i.compress_type == 0 or i.filename == 'resources.arsc', i.date_time)
+        add(i.filename, data, (i.compress_type == 0 and i.filename != 'assets/www/worker.js') or i.filename == 'resources.arsc', i.date_time)   # worker.js compressed like app.js: 650 KB less
     for r in sorted(added): add(r, open(os.path.join(tree, r), 'rb').read(), False, (2026, 12, 23, 9, 0, 0))
 bad = 0; chk = zipfile.ZipFile(out); assert chk.testzip() is None
 with open(out, 'rb') as h:

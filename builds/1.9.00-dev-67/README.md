@@ -23,6 +23,10 @@ What is new since 1.8.99:
 
 Tested with a pretend controller in a browser, not with a real one on a phone.
 
+Frame cost against 1.8.99, both parked in the same Soho street and drawn in turns by a software renderer: about 9 % more (best of several rounds, which differ by up to 15 % among themselves). Not measured on a phone.
+
+APK: 419,172,313 bytes, SHA-256 `472855ec4f4b2442108e9ed0bbff6d96c0ef043498e3c472dc0f19044180b24a`. `worker.js` is now packed compressed, like `app.js`.
+
 Players' saves are not changed.
 
 Folders: `src/` new parts of the game, `patches/` changes to older code (they run in the order of their names), `tools/` scripts that made the models, textures and voices, `tests/` checks and photo scripts.
