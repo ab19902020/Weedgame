@@ -27,6 +27,8 @@ Frame cost against 1.8.99, both parked in the same Soho street and drawn in turn
 
 APK: 419,172,313 bytes, SHA-256 `472855ec4f4b2442108e9ed0bbff6d96c0ef043498e3c472dc0f19044180b24a`. `worker.js` is now packed compressed, like `app.js`.
 
+Installer: version code 10907, signed with the same certificate as before (SHA-256 `f8af2119767ecdcdd7f8c0389fcbae7872707367b5a78c5bdb5284e7ef59e756`), so it installs over the older versions as an update and the save stays.
+
 Players' saves are not changed.
 
 Folders: `src/` new parts of the game, `patches/` changes to older code (they run in the order of their names), `tools/` scripts that made the models, textures and voices, `tests/` checks and photo scripts.
