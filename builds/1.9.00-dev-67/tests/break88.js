@@ -1,0 +1,8 @@
+// a street fight is started, then the police come and break it up: the whole course, told in words
+const g=GC,out=[];g.renderer.setAnimationLoop(null);await TR.go(AT[0],AT[1],6000);await TR.hour(HR);let q=0,w=0;while(q<4&&w++<40){for(let k=0;k<6;k++)MY(1/20,false);await PF.wait(120);q=g.tiles.pending.size?0:q+1}
+for(let k=0;k<200;k++)MY(1/20,false);const L=g.life86,S=g.street58,me=g.brothers.me,D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);let s=null;
+for(let i=0;i<30&&!s;i++){L.t=S.t=1e9;S.free8=g.peds.list.filter(p=>D(p,me)>7&&D(p,me)<65&&S.free(p));const c=S.S.length;if(S.free8.length>1)S.n_brawl(S.pick(S.free8),S.free8,HR>20);if(S.S.length>c){const q=S.S[S.S.length-1];for(let k=0;k<200&&!q.at&&!q.done;k++)MY(1/20,false);if(q.at)s=q}if(!s)for(let k=0;k<20;k++)MY(1/20,false)}
+if(!s)return['no brawl'];out.push('brawl with '+s.p.length+' at '+D(s.p[0],me).toFixed(0)+' m');let j=null,t=0,last='',T0=0;
+while(t<130){L.t=S.t=1e9;MY(1/20,false);t+=.05;if(!j&&s.at&&s.t>5&&!s.done&&(t*20|0)%20===0)j=L.n_break(me)||null;if(j&&!T0){T0=t;out.push(t.toFixed(0)+'s police called')}
+ const x=(s.done?'fight over':'fighting')+(s.w?' crowd '+s.w.length:'')+(j?(j.off?' officers out '+j.off.map(o=>o.idle58||o.mode||'').join('/'):' car on its way'):'')+(j?.th?' one held '+(j.th.idle58||''):'')+(j?.cuff?' cuffed':'')+(j?.done?' done':'');if(x!==last&&(t-(window.lt||-9)>1||x.length!==last.length)){last=x;window.lt=t;out.push(t.toFixed(0)+'s '+x)}if(j?.done||(!j&&s.done))break;if((t*20|0)%200===0)await PF.wait(0)}
+window.lt=-9;S.t=1;L.t=5;out.push('left over: jobs '+L.J.length+' held '+g.peds.list.filter(p=>p.life58!=null).length+' scenes '+S.S.length);return out.slice(0,60)
