@@ -33,10 +33,12 @@ def patch_manifest(data):
 src = zipfile.ZipFile(orig); names = [i for i in src.infolist() if not i.is_dir() and not i.filename.startswith('META-INF/')]
 GONE = {'assets/www/radio/' + n + e for n in ('feel-it', 'manchester-trap') for e in ('.mp3', '.opus')} | {f'assets/www/audio/radio_dj/DJ_SONG_{n}_{k}{e}' for n in ('feel-it', 'manchester-trap') for k in (1, 2, 3) for e in ('.mp3', '.opus')} | {'assets/www/characters/soldier.glb'}   # nothing in the game loads this one any more
 GONE |= {i.filename for i in names if i.filename.startswith('assets/www/audio/ep1/')} | {'assets/www/' + f for f in ('data/vo/ep1.json', 'characters/ollie.glb', 'characters/goonA.glb', 'characters/goonB.jpg', 'audio/cal/CAL_walk_27.mp3', 'audio/cal/CAL_walk_27.opus', 'audio/cal/CAL_drive_20.mp3', 'audio/cal/CAL_drive_20.opus')}   # the first mission, taken out at the owner's wish
+SQUEEZE = {'assets/www/' + f for f in ('worker.js', 'characters/cal.glb', 'characters/fparms.glb', 'vehicles/rangerover.glb', 'vehicles/cbr600.glb')}   # stored before; packed they are 4.6 MB smaller
 known = {i.filename for i in names}; changed = []; added = []; dropped = []
 for d, _, fs in os.walk(os.path.join(tree, 'assets'), followlinks=False):
     for f in fs:
         r = os.path.relpath(os.path.join(d, f), tree).replace(os.sep, '/')
+        if r.startswith('assets/www/maker/pack/'): continue   # the character maker's big files: the app fetches them once from the public store
         if r not in known and not any(p.startswith('.') for p in r.split('/')): added.append(r)
 with open(out, 'xb') as fh, zipfile.ZipFile(fh, 'w', allowZip64=False) as z:
     def add(name, data, stored, date):
@@ -51,7 +53,7 @@ with open(out, 'xb') as fh, zipfile.ZipFile(fh, 'w', allowZip64=False) as z:
         old = src.read(i); data = patch_manifest(old) if i.filename == 'AndroidManifest.xml' else old
         if i.filename.startswith('assets/'): data = open(os.path.join(tree, i.filename), 'rb').read()
         if data != old: changed.append(i.filename)
-        add(i.filename, data, (i.compress_type == 0 and i.filename != 'assets/www/worker.js') or i.filename == 'resources.arsc', i.date_time)   # worker.js compressed like app.js: 650 KB less
+        add(i.filename, data, (i.compress_type == 0 and i.filename not in SQUEEZE) or i.filename == 'resources.arsc', i.date_time)   # worker.js compressed like app.js: 650 KB less
     for r in sorted(added): add(r, open(os.path.join(tree, r), 'rb').read(), False, (2026, 12, 23, 9, 0, 0))
 bad = 0; chk = zipfile.ZipFile(out); assert chk.testzip() is None
 with open(out, 'rb') as h:
