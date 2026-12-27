@@ -17,3 +17,6 @@ rep(A,'Mix &amp; Match</span></div>${bar}','Mix &amp; Match</span></div>${ward92
 F['hud.css']+=src('faces92.css')
 # a woman as main character does not speak with Cal's voice
 rep(A,'isCal(){return(this.G.brothers?.me?.short||"Cal")==="Cal"}','isCal(){return(this.G.brothers?.me?.short||"Cal")==="Cal"&&FC92.hero?.p.body!=="f"}')
+# the game's own texts call the player by the name of the character they made
+rep(A,'this.b=e?.brothers?.length?[e.brothers[0]]:[{...cg,x:0,y:0,z:0,heading:0,vehicle:null}],','this.b=[named92(e?.brothers?.length?e.brothers[0]:{...cg,x:0,y:0,z:0,heading:0,vehicle:null})],')
+rep(A,'isCal(){return(this.G.brothers?.me?.short||"Cal")==="Cal"&&FC92.hero?.p.body!=="f"}','isCal(){return FC92.hero?.p.body!=="f"}')
