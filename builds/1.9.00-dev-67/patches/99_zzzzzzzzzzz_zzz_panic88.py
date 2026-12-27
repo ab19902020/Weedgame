@@ -28,3 +28,9 @@ rep(A,'t.key==="dog"&&this.sim.say?.(t,"yelp",1),this.G.events','t.key==="dog"&&
 rep(A,'this.dogMove(t,A,e),t.mode=0,u&&','this.dogMove(t,A,e),t.mode=0,u&&')
 # the first one to go down may well be somebody with a dog
 rep(A,'const s=Math.abs(d-19)+(g.camInfo?.visible?.(p.x,p.y+1,p.z,1)?0:12);if(s<bs){bs=s;b=p}}if(!b)return false;','const s=Math.abs(d-19)+(g.camInfo?.visible?.(p.x,p.y+1,p.z,1)?0:12)-(g.wildlife?.sim?.dogs.get(p.id)?15:0);if(s<bs){bs=s;b=p}}if(!b)return false;')
+
+# blood on the ground mirrored the whole bright sky, even between tall houses, and turned pale pink: it reflects only a little now
+rep(A,'n.opacityNode=_.mul(c).mul(.94),','n.opacityNode=_.mul(c).mul(.94),n.aoNode=z(.3),')
+
+# fright jumped from every runner to all people within 12 m, also to those who freeze, pray, film or hold a door
+rep(A,'for(let e of this.list)if(!(e.reactT>0||e.dead||e.officer||','for(let e of this.list)if(!(e.reactT>0||e.pn88?.hold||e.dead||e.officer||')

@@ -139,7 +139,8 @@ class Crowd58{
   if(O&&fall<=.012){const f=s.yaw??e.heading,Y=(dirn??f)-f;turn58(Q8,UP58,ax58(1,0,0,(O.spine+O.spineLo)*Math.cos(Y)*.6));turn58(Q8,UP58,ax58(0,1,0,O.twist*.6));turn58(Q8,HD58,ax58(1,0,0,O.head*.5))}
   // hands that hold something
   const seated=e.pose==="seated",busy=o||fall>.012||e.fight||e.fight58||e.idle58==="ground"||s.gs>.02||seated&&!e.wheel58||!!e.drive58||!!e.arm66;s.prop=null;
-  if(!busy){const um=e.pose==="umbrella";if(um){hold58(Q8,10,RA58,-.42,0,-.16,.95);hold58(Q8,11,RF58,-2.1,.25,-.1,.95);s.prop="umbrella"}
+  if(!busy){const um=e.pose==="umbrella";if(e.film88){const w=Math.sin(this.now*1.7+s.h%7)*.05;hold58(Q8,10,RA58,-1.32+w,.12,-.1,.97);hold58(Q8,11,RF58,-1.72+w,.3,0,.97);s.prop="phone"}
+   else if(um){hold58(Q8,10,RA58,-.42,0,-.16,.95);hold58(Q8,11,RF58,-2.1,.25,-.1,.95);s.prop="umbrella"}
    else if(s.carry==="coffee"&&s.v<2&&e.pose!=="phone"){hold58(Q8,10,RA58,-.12,0,-.1,.9);hold58(Q8,11,RF58,-1.5+.1*Math.sin(this.now*1.1+s.h%7),.18,0,.9);s.prop="coffee"}
    else if(s.carry==="pint"&&s.v<2&&s.clip!=="drunk_drink"){const sip=Math.max(0,Math.sin(this.now*.5+s.h%9)-.86)*7;hold58(Q8,10,RA58,-.2-.35*sip,0,-.12,.85);hold58(Q8,11,RF58,-1.45-.75*sip,.25,0,.85);s.prop="pint"}
    else if(s.carry==="phone"&&s.v<1.8&&!e.pose&&!e.idle58&&e.mode!=="talk"){hold58(Q8,10,RA58,-.35,0,-.05,.92);hold58(Q8,11,RF58,-1.75,.32,0,.92);turn58(Q8,HD58,ax58(1,0,0,.34));s.prop="phone"}

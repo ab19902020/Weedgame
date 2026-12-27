@@ -8,13 +8,15 @@ class Panic88{
  r(a,b){return a+Math.random()*(b-a)}pick(a){return a[Math.random()*a.length|0]}
  d(p,q=this.G.brothers.me){return Math.hypot(p.x-q.x,p.z-q.z)}
  snd(n,p,v=1,rate=1){this.G.horde58?.snd?.play(n,p.x,(p.y||0)+1.5,p.z,v,rate,{ref:6})}
+ // a new outbreak: nobody keeps an old role, abandoned and racing cars are ordinary cars again
+ clear(){for(const d of this.G.wildlife?.sim?.list||[])if(d.z88)d.gone=true;this.O.dogs88n=0;this.O.dg88=0;for(const p of this.P){p.life58=p.idle58=null;p.fight58=p.film88=false;if(p.mode==="scene")p.mode="walk"}this.P.clear();for(const p of this.G.peds.list)if(p.pn88)p.pn88=null;for(const c of this.G.traffic.list){if(c.mad88){c.mad88=0;this.L?.free?.(c)}if(c.for88)c.for88=null;if(c.left88||c.lost88){c.left88=c.lost88=0;c.persistent=false}}}
  ok(p){return !(p.infected||p.dead||p.gone||p.carried||p.officer||p.mode==="inCar"||p.mode==="board"||p.impact||p.awaitingMedic||p.turn59||p.driverOf||p.arm66||p.get66||p.story||p.net63||p.inside!=null||p.fallT>0)}
  // the street stays full: the ones who got far away and out of sight come round another corner, still running
  pull(L,calm){const g=this.G,me=g.brothers.me,v=me.vehicle?g.traffic.byId.get(me.vehicle):null;if(v&&Math.abs(v.sp||0)>9||me.inside)return;const Q=g.peds,N=g.net,vis=(x,y,z)=>Q.info?.visible?.(x,(y||0)+1,z,2);let n=0;const F=[];for(const p of L){if(p.infected||p.dead||p.gone)continue;const d=this.d(p);if(d<46)n++;else if(d>60&&!p.pn88?.hold&&!p.pn88?.lead&&this.ok(p)&&p.id&&(!calm||p.mode==="walk")&&!vis(p.x,p.y,p.z))F.push(p)}const goal=g.quality==="low"?14:g.quality==="medium"?20:26;let k=Math.min(goal-n,3);
   for(let i=0;i<14&&k>0&&F.length;i++){const a=Math.random()*6.283,R=this.r(20,44),q=N.nearest(me.x+Math.cos(a)*R,me.z+Math.sin(a)*R,12,e=>N.walkable(e));if(!q)continue;const p=F[F.length-1],sd=Math.random()<.5?1:-1,[X,Z]=Q.pos({...p,h:q.e*2,s:q.s,sideSign:sd}),y=g.tiles.ground(X,Z,me.y),D=Math.hypot(X-me.x,Z-me.z);if(y==null||Math.abs(y-me.y)>7||D<17||D>48||!Q.bodyOK(X,Z)||vis(X,y,Z))continue;F.pop();k--;if(!calm){if(!p.pn88)this.nature(p);p.pn88.r=Math.random()<.2?"wild":"run";p.pn88.nat??="run";p.pn88.t0=this.t-this.r(0,12)}const T=g.wildlife?.sim,o=T?.dogs?.get(p.id);Object.assign(p,{sideSign:sd,x:X,z:Z,y,h:q.e*2,s:q.s,lastStepX:X,lastStepZ:Z,goal:null,corner:null,nextH:null,alpha:1,heading:Math.atan2(me.z-Z,me.x-X)});if(o){o.x=X+.7;o.z=Z+.7;o.y=y}const w=PPL58.st.get(p);if(w){w.yaw=null;w.v=0}
    if(!calm)this.run(p,{x:X*2-me.x+this.r(-20,20),z:Z*2-me.z+this.r(-20,20)},this.r(7,11))}}
  // out of whatever they were doing
- loose(p){if(["boarding","park","queue","toPlatform","scene","talk","shelter","greeting","cross","waitCross"].includes(p.mode)){p.mode="walk";p.partner=null;if(p.park?.seat)p.park.seat.ref.taken=Math.max(0,(p.park.seat.ref.taken||1)-1);p.park=null}p.phoneT=0;p.life58=p.idle58=p.act58=null;p.fight58=p.angry58=false;p.brace=0;p.thenFlee=false}
+ loose(p){if(["boarding","park","queue","toPlatform","scene","talk","shelter","greeting","cross","waitCross"].includes(p.mode)){p.mode="walk";p.partner=null;if(p.park?.seat)p.park.seat.ref.taken=Math.max(0,(p.park.seat.ref.taken||1)-1);p.park=null}p.phoneT=0;p.film88=false;p.life58=p.idle58=p.act58=null;p.fight58=p.angry58=false;p.brace=0;p.thenFlee=false}
  hold(p,clip,q){this.loose(p);p.life58=this;p.mode="scene";p.sceneT=1e6;p.scenePose="idle";p.idle58=clip;p.reactT=0;p.speedNow=p.gaitSpeed=0;if(q){p.sceneX=q.x;p.sceneZ=q.z}p.pn88.hold=true;this.P.add(p)}
  run(p,q,T=0){const k=p.pn88;this.loose(p);this.P.delete(p);if(k){k.hold=false;if(!/run|wild/.test(k.r))k.r="run"}p.reactPose="flee";p.reactT=(T||this.r(6,10));p.fleeSp=p.look?.old?this.r(1.7,2.3):this.G.wildlife?.sim?.dogs?.get(p.id)?this.r(2.4,3.1):this.r(3.1,4.9);const x=q||this.at||p;p.reactHeading=Math.atan2(x.z-p.z,x.x-p.x)+this.r(-.6,.6);p.panicked=p.t;p.fear59=this.O.time}
  begin(z){this.on=true;this.at={x:z.x,z:z.z};if(this.O.open59){this.O.popFeed("PANIC IN THE STREETS");this.G.haptics?.rumble?.(.3,.2,220)}}
@@ -23,7 +25,7 @@ class Panic88{
   return old?(h<54?"door":h<74?"freeze":h<90?"pray":"run"):h<27?"run":h<40?"wild":h<48?"freeze":h<53?"pray":h<59?"film":h<61.5?"preach":h<66?"mad":h<71?"scrap":h<76?"loot":h<83?"hero":h<92?"door":"car"}
  near(p,Z,R=60){let b=null,m=R;for(const z of Z){if(z.dead||z.rise59>this.O.time)continue;const d=Math.hypot(z.x-p.x,z.z-p.z);if(d<m){m=d;b=z}}return[b,m]}
  lose(p,Z,o){const [z,d]=this.near(p,Z),r=this.nature(p),k=p.pn88;k.nat=o?"run":r;k.z=z;k.d=d;k.r=r;p.fear59=this.O.time;p.phoneT=0;const src=z||this.at;
-  if(r==="freeze")this.hold(p,"afraid",src);else if(r==="pray"){this.hold(p,"kneel",src);k.T=this.r(9,22)}else if(r==="film"){this.hold(p,null,src);p.scenePose="phone";k.T=this.r(9,18)}
+  if(r==="freeze")this.hold(p,"afraid",src);else if(r==="pray"){this.hold(p,"kneel",src);k.T=this.r(9,22)}else if(r==="film"){this.hold(p,"idle_look",src);p.film88=true;k.T=this.r(9,18)}
   else if(r==="preach"){this.hold(p,"hands_up",this.G.brothers.me);k.T=this.r(18,40)}else if(r==="mad"){this.hold(p,this.pick(["laugh2","dance2","jacks","laugh","dance"]),src);k.T=this.r(12,30)}
   else if(r==="scrap"){let b=null,m=7;for(const q of this.G.peds.list){if(q===p||q.pn88?.hold||!this.ok(q)||q.look?.old||Math.abs(q.y-p.y)>1)continue;const e=this.d(p,q);if(e<m){m=e;b=q}}if(!b)return this.run(p,src);b.pn88={by:this,t:0,T:99,z,d,n:0,r:"scrap",q:p};k.q=b;k.lead=true;k.T=this.r(6,11);this.hold(p,null,b);this.hold(b,null,p)}
   else if(r==="hero"&&z&&d<26){this.hold(p,null,z);k.T=this.r(12,22)}
@@ -36,11 +38,15 @@ class Panic88{
  // a car with nobody in it, close by
  ride(p,Z){let b=null,m=30;for(const c of this.G.traffic.list){if(c.dead||c.player||c.owner||c.bought||c.parkedBy||c.for88||c.hidden||c.burnt||c.burning||c.crashed||c.law||c.driven||!c.def||c.def.wheels===2||c.def.prop||c._air||c.onSide||c.life86||c.lost88||c.cars88||!(c.left88||c.parked||c.kind==="parked"||c.kind==="traffic"&&(c.wait||0)>.8&&!c.mad88)||(c.v||0)>.3)continue;const e=this.d(p,c);if(e<m&&Math.abs(c.y-p.y)<2&&!(this.near(c,Z,5)[0])){m=e;b=c}}return b}
  // --- what each of them does, every frame ---
- step(p,dt,Z){const k=p.pn88,L=this.L,G8=this.G;if(!k||k.by!==this||!this.ok(p)||p.life58!==this){this.P.delete(p);if(p.life58===this){p.life58=null;p.idle58=null;p.fight58=false}if(k){k.hold=false;if(k.c?.for88===p)k.c.for88=null;if(k.q&&k.q.pn88?.hold&&k.q.pn88.q===p)this.run(k.q,p)}return}
+ step(p,dt,Z){const k=p.pn88,L=this.L,G8=this.G;if(!k||k.by!==this||!this.ok(p)||p.life58!==this){this.P.delete(p);p.film88=false;if(p.life58===this){p.life58=null;p.idle58=null;p.fight58=false}if(k){k.hold=false;if(k.c?.for88===p)k.c.for88=null;if(k.q&&k.q.pn88?.hold&&k.q.pn88.q===p)this.run(k.q,p)}return}
+  // the game took this one away through a door and put somebody new in the street
+  if(p.mode==="fromDoor"||p.mode==="toDoor"){this.P.delete(p);if(k.c?.for88===p)k.c.for88=null;p.life58=p.idle58=null;p.fight58=p.film88=false;p.pn88=null;return}
+  // other frights do not break it off: only the dead themselves, a fall or a bite do
+  if(p.mode!=="scene"||p.reactT>0){p.mode="scene";p.sceneT=1e6;p.reactT=0;p.thenFlee=false;p.brace=0;p.phoneT=0;p.scenePose="idle"}
   k.t+=dt;if((k.nt=(k.nt||0)-dt)<0){k.nt=.25;[k.z,k.d]=this.near(p,Z,40)}const z=k.z,d=k.d,out=k.t>k.T;p.fear59=this.O.time;
   if(k.r==="freeze"){if(z)L.face(p,z);if(out||d<4.5)this.run(p,z)}
   else if(k.r==="pray"){if(out||d<2.6&&k.go!==0&&(k.go=Math.random()<.55?1:0))this.run(p,z)}
-  else if(k.r==="film"){if(z)L.face(p,z);p.scenePose="phone";if(z&&d<11&&d>6.5){L.walk(p,p.x+(p.x-z.x),p.z+(p.z-z.z),.8,dt,.1);p.pose="phone";p.heading=Math.atan2(z.z-p.z,z.x-p.x)}if(out||d<6)this.run(p,z)}
+  else if(k.r==="film"){if(z)L.face(p,z);if(z&&d<11&&d>6.5){L.walk(p,p.x+(p.x-z.x),p.z+(p.z-z.z),.8,dt,.1);p.heading=Math.atan2(z.z-p.z,z.x-p.x)}if(out||d<6)this.run(p,z)}
   else if(k.r==="rest"){if(d<9||out)this.run(p,z)}
   else if(k.r==="preach"){if((k.a=(k.a||0)-dt)<0){k.a=this.r(2.5,5);p.idle58=this.pick(["hands_up","row_a","hands_up","row_b"])}if(d<3.4||out)this.run(p,z)}
   else if(k.r==="mad"){if(d<2.2&&Math.random()<dt*2||out)this.run(p,z)}
@@ -93,4 +99,4 @@ class Panic88{
  say(p){const r=p.pn88.r,c={film:"pn_film",preach:"pn_preach",mad:"pn_mad",door:"pn_wits",car:"pn_wits",hero:"pn_hero",loot:"pn_loot"}[r];if(!c||!this.G.barks?.say(p,c,{force:true}))this.G.barks?.say(p,p.pn88.z&&p.pn88.d<16&&Math.random()<.6?"zed":Math.random()<.65?"pn_run":"flee",{force:true})}
  yell(p){const d=this.d(p),v=p.vo58;if(d<44)this.G.barks?.say(p,"pn_scream",{force:true,gain:Math.min(2.2,.75+d*.045)});p.vo58=v}
 }
-function panic88At(O,L,Z,dt){let q=O.pn88;if(!q||q.O!==O||O.time<q.T0-.01)q=O.pn88=new Panic88(O);try{q.update(dt,L,Z)}catch(e){if(!O.epn88){O.epn88=1;console.error("panic",e)}}}
+function panic88At(O,L,Z,dt){let q=O.pn88;if(!q||q.O!==O||O.time<q.last-.01){q?.clear();q=O.pn88=new Panic88(O)}q.last=O.time;try{q.update(dt,L,Z)}catch(e){if(!O.epn88){O.epn88=1;console.error("panic",e)}}}
