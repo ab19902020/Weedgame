@@ -1,0 +1,3 @@
+const O=GC.outbreak,L=GC.peds.list,o=[];const H=L.filter(p=>p.pn88?.hold&&!p.gone&&!p.dead);const a=H.map(p=>[p,p.x,p.z,p.pn88.r,p.pn88.t]);for(let k=0;k<20;k++)MY(1/20,false);
+for(const[p,x,z,r,t]of a)o.push([r,'t',t.toFixed(1),'->',p.pn88?.r,p.pn88?.hold?'H':'-','moved',Math.hypot(p.x-x,p.z-z).toFixed(2),'pose',p.pose,'mode',p.mode,'idle',p.idle58,'react',(p.reactT||0).toFixed(1),p.reactPose||'','sp',(p.speedNow||0).toFixed(2),(p.gaitSpeed||0).toFixed(2),'d',Math.hypot(p.x-GC.brothers.me.x,p.z-GC.brothers.me.z).toFixed(0),'life',p.life58===O.pn88?'pn':p.life58?'x':'0'].join(' '));
+return [L.length,O.active,O.time,o]

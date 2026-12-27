@@ -1,0 +1,8 @@
+// LIST = [[model, kit, spoiler, view, paint, finish], ...]: cars with body kits on an empty road
+const T=GC.traffic;AR.F=TR.F=[];TR.S=1;TR.scale(window.SC??.7);await TR.hour(14);const me=GC.brothers.me;if(Math.hypot(me.x-AT[0],me.z-AT[1])>40)await TR.go(AT[0],AT[1],1500);const hit=T.net.nearest(AT[0],AT[1],60,(e)=>(T.net.flags[e]&16));
+const VW={f:[3.9,2.9,.95,.55,.45,40],r:[-3.9,2.9,1.15,-.55,.55,40],s:[.1,4.9,.8,0,.55,46],fl:[4.4,1.2,.55,.6,.42,40],rl:[-4.6,1.0,.6,-.6,.45,40],a:[2.4,2.0,.6,1.3,.4,36],q:[-2.3,2.1,.7,-1.4,.45,38],t:[4.2,2.4,2.4,.3,.6,42]};let c=null,last='';const times=[];
+for(const [m,k,sp,vw,p,fin] of LIST){const key=m;if(key!==last){for(const v of [...T.list])T.remove?.(v);c=T.spawnAt(hit.e*2,hit.s,{kind:"traffic",model:m,v:0});if(!c)continue;c.hold88=1;last=key}
+ c.paint=c.color=p??0x9a1418;c.custom={paint:c.paint,secondary:0x111111,twoTone:0,finish:0,pearl:0,wheel:0,rimStyle:0,tint:0,neon:0,plateText:"",plateStyle:0,spoiler:sp,kit:k,stance:0,stripe:0,headlight:0,kitPaint:fin??1,rimLip:0,smoke:0,horn:0,caliper:0};
+ const f=[Math.cos(c.heading),Math.sin(c.heading)],z=(c.def?.L||4.5)/4.5,[f0,s0,h,af,ah,fov]=VW[vw];TR.cam=()=>{c.v=0;c.fade=c._fade=1;return{e:[c.x+f[0]*f0*z-f[1]*s0*z,c.y+h,c.z+f[1]*f0*z+f[0]*s0*z],a:[c.x+f[0]*af*z,c.y+ah,c.z+f[1]*af*z],fov}};
+ for(let q=0;q<(vw===LIST[0][3]&&TR.F.length===0?10:4);q++){MY(1/12,false);await PF.wait(22)}const g=GC.vehicleRenderer._kitGeo?.get(m+"|"+sp+"|"+k);await TR.pic(m+" kit "+k+" sp "+sp,2);times.push([m,k,g?Object.values(g).reduce((n,x)=>n+(x?.index?x.index.count/3:0),0):null])}
+TR.cam=null;return JSON.stringify(times)

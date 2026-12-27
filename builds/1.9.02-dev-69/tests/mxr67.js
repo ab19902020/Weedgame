@@ -1,0 +1,8 @@
+// where riders fall or stop on a motocross track: LST, MAXT, MS (I ride with the game's own rider)
+const g=GC,R=g.racing,m=g.brothers.me,D=g.carDyn,out=[];g.renderer.setAnimationLoop(null);g.wanted.level=0;
+if(!window._od){window._od=D.drive.bind(D);D.drive=(v,t,c)=>_od(v,t,R.race?.state==='racing'&&v===R.race.me.v&&R.race.me.done==null?(R.ai(R.race.me)||c):c)}
+for(const id of LST){if(R.race)R.end('done');const w=g.brothers.vehicleOf(m);w&&g.traffic.remove(w);m.vehicle=null;m.inside=null;let t0=performance.now();R.quickStart('moto-'+id,'dirtbike');while(!R.race&&performance.now()-t0<25000){MY(1/30,false);await PF.wait(6)}
+ const s=R.race;if(!s){out.push(id+' did not start');continue}const V=s.V,M=s.me;Object.assign(M,{grip:1.0,skill:1.0,brakeG:.9,aggr:.6,slip:0,formP:0,formW:.1,pace:1,lat:0,latT:0});const F={},S={},st=new Map();let n=0;t0=performance.now();
+ while(R.race===s&&s.t<MAXT&&performance.now()-t0<MS){MY(1/30,false);if(++n%6===0)await PF.wait(1);if(s.state!=='racing'||s.t<3)continue;for(const q of s.racers){const v=q.v,o=st.get(q)||{c:0,s:0};const c=v._mx?.crash>0||v._mx?.down>0;if(c&&!o.c){(F[q.i]||=[]).push((v.sp||0).toFixed(0)+'/'+(v._mx?.why||''))}o.c=c;const sl=Math.abs(v.sp||0)<.8&&!c;o.s=sl?o.s+1/30:0;if(o.s>1&&o.s<1.04){(S[q.i]||=0);S[q.i]++}if(q===M&&o.s>4){R.resetCar();o.s=0}st.set(q,o)}}
+ const J=(V.jumps||V.T?.jumps||g.motocross.list.find(q=>q.id===id).T.jumps||[]);out.push(id+' '+s.t.toFixed(0)+'s laps '+s.racers.map(q=>(q.lap+q.i/V.n).toFixed(2)).join(' ')+' n '+V.n+' len '+V.total.toFixed(0),' falls '+JSON.stringify(F),' stops '+JSON.stringify(S),' jumps '+JSON.stringify(J).slice(0,500));R.end('done');for(let i=0;i<6;i++)MY(1/30,false)}
+return out.concat(AR.err.slice(0,4))

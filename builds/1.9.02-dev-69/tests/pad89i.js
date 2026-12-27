@@ -1,0 +1,2 @@
+const R={},g=GC,m=g.brothers.me,F=g.fishing;await PX.press(3,60);await PX.wait(500);R.on=F.active;const S=[];let last='';const see=()=>{if(F.state!==last){last=F.state;S.push(last)}};
+PX.b(7,1);for(let i=0;i<70;i++){await PX.fr(1);see()}PX.b(7,0);for(let i=0;i<300;i++){await PX.fr(1);see()}R.S=S;R.msg=F.msgs?.slice(-3).map(x=>x.t);R.toast=document.getElementById('toast').textContent;PX.b(7,1);for(let i=0;i<40;i++){await PX.fr(1);see()}PX.b(7,0);R.line=F.line;return R;
