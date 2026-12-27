@@ -2699,3 +2699,31 @@ html body :is(#lastLightEnd,#works58 .pn)>.card64 button:is(.f,.sel,.padFocus,.p
 .phApp.cars88 i{background:linear-gradient(150deg,#26364d,#0f7f8c)!important;color:#fff}.phWrap88{flex-wrap:wrap}.phWrap88 button{flex:1 1 44%}
 #phone .car88{display:block;margin:0 0 8px;padding:11px 12px 12px;border-radius:14px;background:#1c1c1e}#phone .car88.on{background:#123a40}#phone .car88 b,#phone .car88 span{display:block;white-space:normal}#phone .car88 b{font:600 15px var(--pf)}#phone .car88 span{margin-top:2px;font:400 12.5px/1.35 var(--pf);color:#b9bec9}
 #phone.os.magic .car88 .phSeg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin:10px 0 0;padding:0;background:none}#phone.os.magic .car88 .phSeg button{min-height:36px;padding:0 4px;border-radius:9px;background:#ffffff1f;font:600 12.5px/1.1 var(--pf)}#phone.os.magic .car88 .phSeg button:first-child{background:#0a84ff}#phone.os.magic .car88 .phSeg button[data-arg^=stop]{background:#ff453a}
+
+/* controllers: the list of all buttons, the settings, the set-up, the letters */
+.pad89{position:fixed;inset:0;z-index:10050;display:grid;place-items:center;background:#07090ec4;pointer-events:auto;touch-action:pan-y}
+html body .pad89 .c89{width:min(860px,94vw);max-height:min(94vh,var(--height64));display:flex;flex-direction:column;gap:10px;padding:14px 18px;overflow:hidden}
+.pad89 header{display:flex;align-items:center;gap:12px;flex:none}.pad89 header .title64{font-size:clamp(19px,5vh,32px)}.pad89 header small{color:var(--mist);margin-left:auto;text-align:right}
+html body .pad89 header button{min-width:40px;min-height:36px;padding:0 10px;flex:none}
+.two89{display:flex;gap:14px;min-height:0;flex:1}.two89 .grid89{flex:1.15;overflow:auto;align-content:start}.now89{flex:1;overflow:auto;background:#0b0d13b0;padding:8px 12px}
+.grid89{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:7px;padding:5px}
+html body .pad89 .grid89 button{min-height:44px;padding:5px 10px;font:600 clamp(12px,2.9vh,15px)/1.15 GCSans,sans-serif;text-transform:none;letter-spacing:0;text-align:left;border-radius:3px}
+.pad89 dl{display:grid;grid-template-columns:minmax(76px,34%) 1fr;gap:3px 10px;margin:6px 0 0;font:500 clamp(11px,2.6vh,13.5px)/1.3 GCSans,sans-serif}.pad89 dt{color:var(--acid)}.pad89 dd{margin:0;color:#e6e9f0}
+.now89>b{font:var(--copy64);color:#fff}
+.body89{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:6px;padding:4px}.body89>*{flex:none}.body89 h3{font:var(--label64);margin:10px 0 2px}.body89 p{margin:4px 0;color:var(--mist)}
+.body89 label{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1f222b;padding:5px 10px;font:var(--copy64)}.body89 select{min-height:38px;min-width:150px;background:#303440;color:#fff;border:1px solid #515664;border-radius:3px;padding:0 8px;font:var(--copy64)}
+html body .pad89 .body89>button{text-transform:none;letter-spacing:0;font:var(--copy64);text-align:left;padding:8px 12px}
+.body89 details{background:#1f222b;padding:8px 10px}.body89 summary{cursor:pointer;font:var(--copy64)}
+.see89{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;background:#0b0d13}.see89 b{min-width:180px;text-align:center;font:var(--label64);color:var(--acid)}
+.see89 i{width:46px;height:46px;border:2px solid #515664;border-radius:50%;position:relative}.see89 i::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff;transform:translate(calc(var(--x)*16px),calc(var(--y)*16px))}
+html body .pad89 .w89{width:min(560px,92vw);text-align:center}.w89 h2{font:var(--display64);font-size:clamp(20px,5.4vh,34px);margin:4px 0;color:var(--acid)}.w89 p{margin:0}
+html body .pad89 .k89{width:min(680px,96vw);gap:6px}.k89 header output{flex:1;min-height:38px;line-height:38px;padding:0 12px;background:#0b0d13;font-size:18px;overflow:hidden;white-space:nowrap;text-align:left}
+.k89>div{display:flex;gap:5px;justify-content:center}html body .pad89 .k89>div button{flex:1;min-width:0;min-height:clamp(36px,10vh,48px);padding:0;font:600 17px/1 GCSans,sans-serif;text-transform:none}html body .pad89 .k89 .sp89{flex:4}
+.pad89 :is(button,select,summary):is(:focus-visible,.pad-focus){outline:3px solid #8efadc!important;outline-offset:1px!important}
+body.padXb.padMode #race .rcNitro span::after,body.padXb.padMode #nosBtn span::after{content:' B'}body.padNin.padMode #race .rcNitro span::after,body.padNin.padMode #nosBtn span::after{content:' A'}
+body.padMode #fuelBtn::after{content:' · □'}body.padMode.padXb #fuelBtn::after{content:' · X'}body.padMode.padNin #fuelBtn::after{content:' · Y'}
+body.padMode #bDetonate::after{content:' · D-pad →'}body.padMode #takeChip::after{content:' · D-pad ↓'}
+body.padMode #raceEd [data-a=undo]::after{content:' △'}body.padMode #raceEd [data-a=loop]::after{content:' ←'}body.padMode #raceEd [data-a=p2p]::after{content:' →'}body.padMode #raceEd [data-a=lapsDown]::after{content:' ↓'}body.padMode #raceEd [data-a=lapsUp]::after{content:' ↑'}body.padMode #raceEd [data-a=cancel]::after{content:' ○'}body.padMode #raceEd [data-a=save]::after{content:' R3'}body.padMode #raceEd [data-a=race]::after{content:' □'}
+body.padMode.padXb #raceEd [data-a=undo]::after{content:' Y'}body.padMode.padXb #raceEd [data-a=cancel]::after{content:' B'}body.padMode.padXb #raceEd [data-a=save]::after{content:' RS click'}body.padMode.padXb #raceEd [data-a=race]::after{content:' X'}
+body.padMode.padNin #raceEd [data-a=undo]::after{content:' X'}body.padMode.padNin #raceEd [data-a=cancel]::after{content:' A'}body.padMode.padNin #raceEd [data-a=save]::after{content:' R stick click'}body.padMode.padNin #raceEd [data-a=race]::after{content:' Y'}
+@media(max-width:640px){.two89{flex-direction:column}}

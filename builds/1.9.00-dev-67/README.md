@@ -13,6 +13,16 @@ What is new since 1.8.99:
 - **Weather.** Rain and closed cloud have a grey sky (it was blue), wet roads look like water, and days with rain are light enough to see. No more dark bars in heavy rain at high quality. The sky is fresh at once after a long journey. `patches/99_…_rain88.py`.
 - Police cars and ambulances repainted. The open-top Range Roamer has its roof again.
 
+- **Controller.** Everything in the game can be done on a pad, and the pad does not have to be a DualShock. `src/pad89.js`, `patches/99_…_zpad89.py`.
+  - **Share (View, −) changes the camera** on foot, in cars, in races, on bikes, boats and boards, in planes, with the drone and in football. It used to sit only on the touchpad click, which Android does not pass on as a button and which other pads do not have.
+  - **Hold Share: a list of everything that can be done right now**, with the controls of what you are doing beside it.
+  - Options: pause. Hold Options, D-pad ← on foot, D-pad ↓ or the touchpad: the map. D-pad ↑: phone (med kit in the plane drop), D-pad →: sets off a sticky charge. □ at a pump: fuel.
+  - Circle goes back in every window. Shop counters, banks, robberies and the doctor work on the pad (they did not at all). Sliders, and an on-screen keyboard for names and room codes.
+  - Settings, "Controller: buttons, names and set-up": a tester, names for PlayStation, Xbox and Nintendo pads, swapped sticks or triggers, every button can act as another, and a set-up for pads nobody knows. Kept in the new key `rtc.pads89`.
+  - Tests: `tests/pad89.cjs` (node, layouts and changes), `tests/padtitle.cjs` (from the title into the game with only a pad), `tests/pad89a…m.js`, `tests/padrun.js`, `tests/padextra.js` (in the running game).
+
+Tested with a pretend controller in a browser, not with a real one on a phone.
+
 Players' saves are not changed.
 
 Folders: `src/` new parts of the game, `patches/` changes to older code (they run in the order of their names), `tools/` scripts that made the models, textures and voices, `tests/` checks and photo scripts.
