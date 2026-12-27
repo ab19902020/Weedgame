@@ -17,7 +17,7 @@ function frame80(p,a,k){const q=k.q3,o=ge(q.lessThan(.56),H(.56,.545,.49),ge(q.l
 function face80(o){const{a,p,k,lx,ly,hw,h,n,u5,px,py,near,far,N,t5,sg,v5,w31,g5}=o,c5=x=>Gs(x,0,1),cov=(d,w,x)=>c5(z(w).sub(d).div(x).add(.5)).mul(Ve(z(1),z(w).mul(2).div(x))),
  box=(x,y,d)=>c5(hw.sub(d).sub(Rt(x)).div(px).add(.5)).mul(c5(Ve(y.sub(d),h.sub(d).sub(y)).div(py).add(.5))),
  band=(X,Y0,Y1)=>c5(X.sub(Rt(lx)).div(px).add(.5)).mul(c5(Ve(ly.sub(Y0),z(Y1).sub(ly)).div(py).add(.5)));
- const sun=z(1).toVar(),shade=z(1).toVar(),rel=It(0,0).toVar(),arch=z(0).toVar(),joint=z(0).toVar();
+ const fine=z(1).sub(K(.05,.085,yt(px,py))).mul(near).toVar();const sun=z(1).toVar(),shade=z(1).toVar(),rel=It(0,0).toVar(),arch=z(0).toVar(),joint=z(0).toVar();
  const X=gate62(w31.greaterThan(.001),4,()=>{
   const dp=Q(z(.105),z(.175),k.era),c=yt($t(v5,N).negate(),.14),m=dp.div(c),x=lx.add($t(v5,t5).mul(sg).mul(m)).toVar(),y=ly.add(v5.y.mul(m)).toVar(),hole=Q(box(lx,ly,z(0)),hw.mul(2).mul(h).div(o.W.mul(n)),far).toVar(),deep=Q(box(x,y,z(0)),z(1),far).toVar();
   // glazing: six over six, two over two, plain sashes, iron warehouse lights; at home one, two or three casements
@@ -34,19 +34,21 @@ function face80(o){const{a,p,k,lx,ly,hw,h,n,u5,px,py,near,far,N,t5,sg,v5,w31,g5}
    mou=c5(z(.15).sub(D0).div(px).add(.5)).mul(V(-.001,ly)).mul(k.C),hood=band(hw.add(.23),h.add(.2),h.add(.31)).mul(k.C).mul(first),fri=band(hw.add(.15),h.add(.1),h.add(.2)).mul(k.C).mul(first),
    key=c5(z(.085).add(up.mul(.2)).sub(Rt(lx)).div(px).add(.5)).mul(c5(Ve(up,z(.32).sub(up)).div(py).add(.5))).mul(k.D.add(k.A.mul(k.era).mul(V(.6,k.q3)))),
    out=z(1).sub(hole),trim=c5(yt(yt(sill,lin),yt(yt(mou,hood),yt(fri,key)))).mul(out).mul(near).toVar();
-  arch.assign(arc.mul(out).mul(near).mul(z(1).sub(trim)));const fan=Dt(lx.div(up.mul(.42).div(hw).add(1)).add(.0375).div(.075)).mul(.075);joint.assign(cov(Ve(fan,z(.075).sub(fan)),z(.005),px).mul(arch));
+  arch.assign(arc.mul(out).mul(near).mul(z(1).sub(trim)));const in1=hole.mul(deep).toVar(),R80=ke(in1.mul(z(1).sub(fr)),in1.mul(fr),z(0),trim).toVar();
+  // the small things only as far as a pixel can show them
+  _s(fine.greaterThan(.001),()=>{const fan=Dt(lx.div(up.mul(.42).div(hw).add(1)).add(.0375).div(.075)).mul(.075);joint.assign(cov(Ve(fan,z(.075).sub(fan)),z(.005),px).mul(arch));
   // the sun: how much of the recess it reaches, and what the ledges throw down the wall
   const L=Z.sunDir,ln=yt($t(L,N),.09),sx=$t(L,t5).mul(sg).div(ln).clamp(-5,5),sy=L.y.div(ln).clamp(-5,5),sf=px.mul(.7).add(.012),rect=(x,y,X,a,b)=>c5(X.sub(Rt(x)).div(sf).add(.5)).mul(c5(Ve(y.sub(a),z(b).sub(y)).div(sf).add(.5))),
    lit=rect(x.add(sx.mul(dp)),y.add(sy.mul(dp)),hw,z(0),h),thr=(P,X,a,b)=>yt(rect(lx.add(sx.mul(P)),ly.add(sy.mul(P)),X,a,b),rect(lx.add(sx.mul(P*.5)),ly.add(sy.mul(P*.5)),X,a,b)),
-   ov=yt(thr(.085,hw.add(.075),z(-.09),z(0)).mul(z(1).sub(sill)),thr(.17,hw.add(.23),h.add(.2),h.add(.31)).mul(k.C).mul(first).mul(z(1).sub(hood))),in1=hole.mul(deep);
-  sun.assign(Q(z(1).sub(ov.mul(out)).mul(z(1).sub(in1)).add(in1.mul(lit)),z(1),far));
+   ov=yt(thr(.085,hw.add(.075),z(-.09),z(0)).mul(z(1).sub(sill)),thr(.17,hw.add(.23),h.add(.2),h.add(.31)).mul(k.C).mul(first).mul(z(1).sub(hood)));
+  sun.assign(Q(z(1),z(1).sub(ov.mul(out)).mul(z(1).sub(in1)).add(in1.mul(lit)),fine));
   // sides of the recess and edges of the mouldings catch the light differently
   const side=hole.mul(z(1).sub(deep)),e=(d,w)=>c5(z(1).sub(Rt(d).div(w))),sgx=ge(lx.greaterThan(0),z(1),z(-1)),ax=V(yt(ly.negate(),up),Rt(lx).sub(hw)),dx=sgx.mul(ax),dy=ge(up.greaterThan(ly.negate()),z(1),z(-1)).mul(z(1).sub(ax)),
    prof=e(D0.sub(.143),.012).mul(1.1).add(e(D0.sub(.088),.01).mul(.8)).sub(e(D0.sub(.072),.01).mul(.7)).sub(e(D0.sub(.012),.014).mul(.6)).mul(mou).mul(z(1).sub(hood)).mul(z(1).sub(fri)),
    edge=(m,y0,y1)=>e(ly.sub(y1),.016).sub(e(ly.sub(y0),.016)).mul(m);
-  rel.assign(It(dx,dy).mul(prof).add(It(0,edge(sill,z(-.09),z(0)).add(edge(lin,h,h.add(Q(z(.27),z(.16),k.home)))).add(edge(hood,h.add(.2),h.add(.31))))).mul(near).mul(z(1).sub(K(.008,.03,px))).add(It(ge(Rt(x).greaterThan(hw),sgx.negate(),z(0)),ge(y.greaterThan(h),z(-1),ge(y.lessThan(0),z(1),z(0)))).mul(side).mul(2.4)));
-  shade.assign(z(1).sub(c5(side.mul(.34).add(in1.mul(K(h.sub(.3),h,y)).mul(near).mul(.3)).add(in1.mul(K(hw.sub(.16),hw,Rt(x))).mul(near).mul(.2)).add(out.mul(z(1).sub(sill)).mul(band(hw.add(.1),z(-.22),z(-.085))).mul(near).mul(.26)).add(out.mul(z(1).sub(trim)).mul(K(.24,.15,D0)).mul(k.C).mul(near).mul(.16)))));
-  return ke(in1.mul(z(1).sub(fr)),in1.mul(fr),z(0),trim)});
+  rel.assign(It(dx,dy).mul(prof).add(It(0,edge(sill,z(-.09),z(0)).add(edge(lin,h,h.add(Q(z(.27),z(.16),k.home)))).add(edge(hood,h.add(.2),h.add(.31))))).mul(near).mul(z(1).sub(K(.008,.03,px))).add(It(ge(Rt(x).greaterThan(hw),sgx.negate(),z(0)),ge(y.greaterThan(h),z(-1),ge(y.lessThan(0),z(1),z(0)))).mul(side).mul(2.4)).mul(fine));
+  shade.assign(z(1).sub(fine.mul(c5(side.mul(.34).add(in1.mul(K(h.sub(.3),h,y)).mul(near).mul(.3)).add(in1.mul(K(hw.sub(.16),hw,Rt(x))).mul(near).mul(.2)).add(out.mul(z(1).sub(sill)).mul(band(hw.add(.1),z(-.22),z(-.085))).mul(near).mul(.26)).add(out.mul(z(1).sub(trim)).mul(K(.24,.15,D0)).mul(k.C).mul(near).mul(.16))))))});
+  return R80});
  return{X,sun,shade,rel,arch,joint}}
 // what a pane mirrors: the houses across the street up to their roofs, the sky above them. Old glass is never quite flat
 function pane80(w,N,t5,id,hgt,amt){const r1=Ki(id.mul(17.7)).sub(.5),r2=Ki(id.mul(29.3)).sub(.5),n=Ie(N.add(t5.mul(r1.mul(.045))).add(H(0,1,0).mul(r2.mul(.03)))),s=rM(),r=sc(s.negate(),n),hz=yt(fe(r.xz),.05),az=y0(r.z,r.x),blk=le(az.mul(5.1).add(w.x.add(w.z).mul(.013))),top=Ki(blk.add(3.7)).mul(9).add(7).sub(hgt),hid=z(1).sub(K(top.div(15).sub(.035),top.div(15).add(.035),r.y.div(hz))),
