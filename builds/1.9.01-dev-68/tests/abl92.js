@@ -1,0 +1,6 @@
+const g=GC,B=[];g.scene.traverse(o=>{if(o.name==='buildings')B.push(o)});const m0=B[0].material;const f=async()=>{const t=performance.now();g.post.render();await DEV.queue.onSubmittedWorkDone();return performance.now()-t};g.post.setScale(.5);
+const D=DEV,own=Object.getPrototypeOf(D).createShaderModule;let ED=null,hit=0;D.createShaderModule=function(d){if(ED&&d.code.includes('fn main')&&d.code.includes('if ( ( nodeVar272 > 0.001 ) )')){const c=ED(d.code);if(c!==d.code)hit++;d={...d,code:c}}return own.call(this,d)};
+const out=[];let n=0;const run=async(name,ed)=>{hit=0;ED=ed;let m=m0;if(ed){const PM=g.renderer._pipelines.programs.fragment;for(const k of [...PM.keys()])if(k.includes('if ( ( nodeVar272 > 0.001 ) )'))PM.delete(k);m=m0.clone();for(const k of Object.keys(m0))if(/Node$/.test(k)&&m0[k])m[k]=m0[k];m.setupFog=m0.setupFog;const q='abl'+(++n)+Math.random();m.customProgramCacheKey=()=>q}B.forEach(o=>o.material=m);await f();await f();const a=[await f(),await f(),await f()];B.forEach(o=>o.material=m0);ED=null;out.push(name+' '+Math.round(Math.min(...a))+(ed?' hit'+hit:''))};
+const off=(...c)=>s=>{for(const x of c)s=s.replace('if ( ( '+x+' ) )','if ( ( false && '+x+' ) )');return s};
+for(const [k,c] of LIST)await run(k,c&&off(...c));
+g.post.setScale(1);delete D.createShaderModule;return out
