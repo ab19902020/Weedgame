@@ -1,0 +1,3 @@
+// takes the trailer frames from the page and writes them to trailer/fr/NAME/0001.jpg
+const http=require('http'),fs=require('fs'),path=require('path'),D=path.resolve(__dirname,'../trailer/fr');
+http.createServer((q,r)=>{r.setHeader('access-control-allow-origin','*');r.setHeader('access-control-allow-headers','*');if(q.method==='OPTIONS')return r.end();const c=[];q.on('data',x=>c.push(x));q.on('end',()=>{const [,n,f]=q.url.match(/^\/([\w-]+)\/([\w.-]+)$/)||[];if(!n){r.writeHead(400);return r.end()}fs.mkdirSync(path.join(D,n),{recursive:true});if(f==='clear'){for(const x of fs.readdirSync(path.join(D,n)))fs.unlinkSync(path.join(D,n,x));return r.end('ok')}fs.writeFileSync(path.join(D,n,f),Buffer.concat(c));r.end('ok')})}).listen(9399);

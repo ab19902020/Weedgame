@@ -1,0 +1,6 @@
+<body style="margin:0;background:#8a5a48"><script src="v2/1.js"></script><script src="v2/2.js"></script><script>
+const c=document.createElement('canvas');c.width=2100;c.height=1560;document.body.append(c);const g=c.getContext('2d');const t0=performance.now();let k=0;SC=.41;
+for(let j=0;j<6;j++)for(let i=0;i<5;i++){const[a,b]=lay(1024,460);piece(b,1024,460,1000+k++*7919);g.drawImage(a,i*420,j*189)}
+SC=.8;for(let i=0;i<5;i++){const[a,b]=lay(512,296);throwup(b,512,296,555+i*31337);g.drawImage(a,i*420,1134)}
+SC=.6;for(let i=0;i<3;i++){const[a,b]=lay(680,200);i<1?roller(b,680,200,77+i*991):tags76(b,680,200,99+i*17,12);g.drawImage(a,i*420,1380)}for(let i=0;i<4;i++){const[a,b]=lay(300,150);tags76(b,300,150,99+i*1997,1);g.drawImage(a,1270+i*190,1390)}
+console.log(Math.round(performance.now()-t0)+'ms');document.title='ok'</script>

@@ -1,0 +1,3 @@
+function bs(t,e){const J=e.map((_,i)=>joint66(e,i)),bed=hash90((e[0][0]+oe[0])/900,(e[0][2]+oe[1])/900)%5<3?30:31,P=(i,F,y)=>[e[i][0]+J[i][0]*F,e[i][1]+y,e[i][2]+J[i][1]*F];let U=0;for(let o=1;o<e.length;o++){const L=Math.hypot(e[o][0]-e[o-1][0],e[o][2]-e[o-1][2]);if(L<.01)continue;const a=o-1,b=o,W=1.62;
+ It(t,P(a,-W,.05),P(a,W,.05),P(b,W,.05),P(b,-W,.05),[0,1,0],[[U,-W],[U,W],[U+L,W],[U+L,-W]],[bed]);U+=L;const nx=J[a][0],nz=J[a][1];
+ for(const c of[-.7175,.7175]){It(t,P(a,c-.036,.18),P(a,c+.036,.18),P(b,c+.036,.18),P(b,c-.036,.18),[0,1,0],null,[6]);for(const k of[-1,1])It(t,P(a,c+k*.036,.18),P(a,c+k*.065,.052),P(b,c+k*.065,.052),P(b,c+k*.036,.18),[nx*k*.95,.3,nz*k*.95],null,[16])}}}

@@ -1,0 +1,5 @@
+const g=GC,m=g.brothers.me;const Y=Object.values(g).find(v=>v&&typeof v==='object'&&typeof v.guardStep==='function');g.royale.active&&g.royale.end();g.wanted.clear?.();const ev=[];
+const of=Y.S.offer||Y.makeOffer();const t=Y.S.offer||of;Y.take(t);const j=Y.S.job,s=Y.siteOf(j);await PF.go(s.cx,s.cz,0);for(let i=0;i<60&&!Y.run?.guards&&!Y.guards?.length;i++){MY(1/30,false);await W66.wait(60)}
+ev.push('job '+j.stage+' guards '+Y.guards.length+' run '+!!Y.run);if(!Y.guards.length)return JSON.stringify({who:[],ev});
+const G0=()=>Y.guards;let k=0;const o=await S66(60,G0,null,t=>{g.wanted.clear?.();const a=G0().filter(q=>!q.dead);if(!a.length)return;const q=a[k%a.length];if(Math.round(t*30)%450===0)k++;const[u,v]=Y.toUV(m.x,m.z);if(Math.hypot(u-q.u,v-q.v)>22||!Y.run.grid.sight(u,v,1.5,q.u,q.v,1.2)){for(let i=0;i<16;i++){const a=i/16*6.283,x=q.u+Math.cos(a)*9,z=q.v+Math.sin(a)*9;if(Y.run.grid.free(x,z)&&Y.run.grid.sight(x,z,1.5,q.u,q.v,1.2)){[m.x,m.z]=Y.toWorld(x,z);m.y=Y.run.gy;break}}}if(t>1&&!Y.run.alarm)Y.raise('seen')});
+o.ev.unshift(...ev,'alarm '+!!Y.run?.alarm+' states '+G0().map(q=>q.state));return JSON.stringify(o)

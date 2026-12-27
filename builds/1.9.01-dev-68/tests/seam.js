@@ -1,0 +1,1 @@
+TR.F=[];const v=VS1;await TR.go(v[1][0],v[1][2],9000);TR.cam=()=>({e:v[1],a:v[2],fov:66});const g=GC;await TR.pic('as in play',2);g.skyBake.update(0,true);await TR.pic('whole sky baked at once',1);for(let i=0;i<30;i++)g.skyBake.update(1/60);await TR.pic('30 part bakes',1);AR.F=TR.F;TR.cam=null;return g.camera.position.toArray()

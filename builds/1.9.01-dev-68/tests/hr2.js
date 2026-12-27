@@ -1,0 +1,5 @@
+// pictures of the painted walls near here: WHAT kinds, N of them, spread out
+const g=GC,sp=g.art58,out=[],f=g.brothers.me;const L=[];for(const T of sp.T.values())for(const c of T.C.values())if(c.m)for(const s of c.L)L.push(s);
+const used=[];let n=0;const C=L.filter(s=>WHAT.includes(s.k)&&s.w>1.4).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z));
+for(const s of C){if(n>=N)break;if(used.some(u=>Math.hypot(u.x-s.x,u.z-s.z)<(typeof GAP==='number'?GAP:14)))continue;if(![2,4,6,8].every(d=>!g.tiles.insideBuilding(s.x+s.nx*d,s.z+s.nz*d)))continue;let d=9;while(d<17&&!g.tiles.insideBuilding(s.x+s.nx*(d+1),s.z+s.nz*(d+1)))d++;used.push(s);const side=n%2?.45:-.35,ex=s.x+s.nx*d*.9+s.nz*d*side,ez=s.z+s.nz*d*.9-s.nx*d*side,gy=g.tiles.terrain(ex,ez)??s.y0;if(g.tiles.insideBuilding(ex,ez))continue;await VW([ex,Math.max(gy+1.8,s.y0+1),ez],[s.x,s.y0+Math.min(s.h*.55,4),s.z],{fov:60});AR.F.push([s.k+' '+Math.round(s.x)+' '+Math.round(s.z)+' '+s.w.toFixed(1)+'x'+s.h.toFixed(1),await GRAB()]);n++}
+return {n,of:C.length}
