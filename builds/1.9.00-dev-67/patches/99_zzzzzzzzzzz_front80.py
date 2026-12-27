@@ -19,7 +19,7 @@ rep(A,'''q = Q(mt, Q(avg62, mt, Q(z(0.98), z(0.66), K(0.008, 0.06, ka(T.y)))).ma
     q = Q(mt, Q(avg62, mt, Q(br80, br80.mul(0.6), K(0.008, 0.06, ka(T.y)))).max(0).mul(ge(it.equal(_e(Ke.brick_buff)), Q(H(0.74,0.72,0.66), H(0.98,0.93,0.84), Ki(a.add(31.9))), H(1.06,1.08,1.12))), B.add(U).min(1)).toVar(),''')
 # the plastered ground floor under a brick house: fewer, not white, cut like stone
 rep(A,'V(Ki(a.add(51.3)), 0.62)','V(Ki(a.add(51.3)), 0.34)');rep(A,'V(Ki(a.add(51.3)), 0.2)','V(Ki(a.add(51.3)), 0.12)')
-rep(A,'Ct = Q(Ct, H(0.86, 0.84, 0.78), stc58);','Ct = Q(Ct, plaster80(z(10), a).mul(0.96), stc58);\n    sm80.assign(stc58);')
+rep(A,'Ct = Q(Ct, H(0.86, 0.84, 0.78), stc58);','Ct = Q(Ct, plaster80(z(10), a).mul(0.96), stc58);\n    sm80 = stc58.toVar();')
 rep(A,'''          .mul(z(1).sub(K(0.02, l58.add(0.1), Ve(j58, z(1).sub(j58)))))
           .mul(0.42)
           .mul(z(1).sub(K(0.1, 0.45, l58))),''','''          .mul(c5(z(0.013).sub(yt(z(0), Ve(Ve(j58, z(1).sub(j58)).mul(0.42), rx80))).div(qt.max(Yt)).add(1)).mul(Ve(z(1), z(0.026).div(qt))))
@@ -27,7 +27,7 @@ rep(A,'''          .mul(z(1).sub(K(0.02, l58.add(0.1), Ve(j58, z(1).sub(j58)))))
 rep(A,'''    const ch58 = gf58''','''    const jr80 = Dt(T.x.div(0.94).add(le(T.y.div(0.42)).mul(0.5))),
       rx80 = Ve(jr80, z(1).sub(jr80)).mul(0.94);
     const ch58 = gf58''')
-rep(A,'  Ct = Ct.mul(Ki(a.add(2.2)).mul(0.18).add(0.94)).mul(Et);','  const sm80 = z(0).toVar();\n  Ct = Ct.mul(Ki(a.add(2.2)).mul(0.18).add(0.94)).mul(Et);')
+rep(A,'  Ct = Ct.mul(Ki(a.add(2.2)).mul(0.18).add(0.94)).mul(Et);','  let sm80 = z(0);\n  Ct = Ct.mul(Ki(a.add(2.2)).mul(0.18).add(0.94)).mul(Et);')
 # brick arches over the windows
 rep(A,'  const stone67 = Ct;','''  Ct = Q(Ct, Q(Ct.mul(0.35).add(ge(k80.stk.greaterThan(0.5), H(0.22, 0.13, 0.07), H(0.15, 0.062, 0.04))), H(0.3, 0.28, 0.24), f80.joint.mul(0.75)), f80.arch);
   const stone67 = Ct;''')
