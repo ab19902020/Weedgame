@@ -59,3 +59,7 @@ rep(A,"""    return Q(g, g.mul(H(0.72, 0.7, 0.68)), T);
     return g.mul(z(1).sub(w9.mul(t9.mul(a9.r.mul(0.2).add(0.12)).add(o9.mul(0.32)))));
   });""")
 rep(A,'V(0.91, y)\n        .mul(K(v, v.add(0.006), w))','V(0.8, y)\n        .mul(K(v, v.add(0.006), w))')
+# a joke name keeps the trade of the name behind it
+rep(W,'jo.size>2e4&&jo.clear(),jo.set(o,e),jo.set(e,e),e}','jo.size>2e4&&jo.clear(),e!==o&&REAL91.set(e.toLowerCase(),o),jo.set(o,e),jo.set(e,e),e}')
+before(W,'function ro(t){if(!t)return t;let e=String(t),n=jo.get(e)','var REAL91=new Map;')
+rep(W,"return TRM77.get((h^h>>>24)&0xffffff)||''}","const T91=TRM77.get((h^h>>>24)&0xffffff);if(T91)return T91;const R91=REAL91.get(s);return R91&&R91.toLowerCase()!==s?trade77(R91):''}")
