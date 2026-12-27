@@ -1,0 +1,1 @@
+const out=[];const f=__ev('wUt'),t=f(),n=t,im=n.value?.image||n.image;const T=n.value||n;out.push([T.minFilter,T.magFilter,T.generateMipmaps,im.width,im.height,T.anisotropy]);window.ROOMC=im;return JSON.stringify(out)

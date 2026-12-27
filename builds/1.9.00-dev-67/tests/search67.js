@@ -1,0 +1,11 @@
+// AREA=[[name,loop,[lo,hi] metres, points: [cx,cz,r] random spots | [x,z,jitter] fixed],...], MS each
+const U=__ev('Uu'),net=GC.net,out=[];GC.racing.race&&GC.racing.end('done');let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const judge=(L,loop,len)=>{const S=2,P=[];for(let i=0;i<L.length;i+=S)P.push(L[i]);const n=P.length,h=P.map((p,i)=>{const b=P[(i+1)%n];return Math.atan2(b[2]-p[2],b[0]-p[0])}),st=len/n,w=Math.max(2,Math.round(26/st)),gap=Math.max(6,Math.round(48/st));
+ let ut=0,last=-99;for(let i=0;i<(loop?n:n-w-1);i++){let d=h[(i+w)%n]-h[i];d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>2.2&&i-last>w){ut++;last=i}}
+ const G=new Map(),k=(x,z)=>(x/16|0)+','+(z/16|0);P.forEach((p,i)=>{const q=k(p[0],p[2]);(G.get(q)||G.set(q,[]).get(q)).push(i)});let ho=0;
+ for(let i=0;i<n;i++){const p=P[i];let hit=0;for(let a=-1;a<2&&!hit;a++)for(let b=-1;b<2&&!hit;b++)for(const j of G.get(k(p[0]+a*16,p[2]+b*16))||[]){const dd=Math.abs(i-j);if(dd<gap||loop&&n-dd<gap)continue;const q=P[j];if(Math.hypot(p[0]-q[0],p[2]-q[2])<17&&Math.abs(p[1]-q[1])<3&&Math.abs(Math.cos(h[i]-h[j]))>.6){hit=1;break}}ho+=hit}
+ let nar=0,wid=0;for(const p of P){if(p[3]<1.75)nar++;wid+=Math.min(6,p[3])}return {ut,ho:Math.round(ho*st),nar:Math.round(nar*st),w:wid/n}};
+for(const [name,loop,[lo,hi],pts] of AREA){let best=[];const t0=performance.now();let tries=0,ok=0;while(performance.now()-t0<MS){tries++;const wp=pts.map(([x,z,r],i)=>{if(tries===1||r===0)return [x,z];const a=rnd()*6.283,d=Math.sqrt(rnd())*r;return [Math.round(x+Math.cos(a)*d),Math.round(z+Math.sin(a)*d)]});let r;try{r=U(net,wp,{loop:!!loop,laps:2,name,id:'try'})}catch(e){continue}
+  if(tries%25===0)await PF.wait(0);if(r.error||!!r.venue.loop!==!!loop)continue;const len=r.venue.length;if(tries>1&&(len<lo||len>hi))continue;ok++;const J=judge(r.venue.line,loop,len),s=J.ho*3+J.ut*500+J.nar*.6-J.w*160+Math.abs(len-(lo+hi)/2)*.05;best.push([s,wp,len|0,J,r.venue.roads.slice(0,6).join(', ')]);best.sort((a,b)=>a[0]-b[0]);best.length=Math.min(best.length,3)}
+ out.push(name+' tries '+tries+' ok '+ok+' '+best.map(b=>JSON.stringify([b[0]|0,b[1],b[2],b[3].ut,b[3].ho,b[3].nar,+b[3].w.toFixed(1),b[4]])).join('  ##  '))}
+return out

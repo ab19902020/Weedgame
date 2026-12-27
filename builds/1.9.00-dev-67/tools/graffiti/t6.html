@@ -1,0 +1,7 @@
+<body style="margin:0;background:#a58a78"><script src="../dev56/src/art76.js"></script><script>
+loadFonts76('../sign76/fonts/').then(()=>{const c=document.createElement('canvas');c.width=2100;c.height=1500;document.body.append(c);const g=c.getContext('2d');let t0=performance.now();
+for(let i=0;i<26;i++)g.drawImage(paint76('sten',77+i*919,1.7,1.7,155,155),4+(i%13)*161,4+Math.floor(i/13)*162);console.log('sten',Math.round((performance.now()-t0)/26));t0=performance.now();
+for(let i=0;i<6;i++)g.drawImage(paint76('posters',5+i*919,5.4,1.2,690,154),4+(i%3)*700,334+Math.floor(i/3)*165);console.log('posters',Math.round((performance.now()-t0)/6));t0=performance.now();
+for(let i=0;i<16;i++){const q=[2,2.6,3.4,4.2][i%4];g.drawImage(paint76('mural',15+i*919,q*4,4,Math.round(q*130),130),4+(i%4>0?[0,264,606,1052][i%4]:0),670+Math.floor(i/4)*136)}console.log('wide',Math.round((performance.now()-t0)/16));t0=performance.now();
+for(let i=0;i<8;i++)g.drawImage(paint76('tags',5+i*919,5,1.4,500,140),4+(i%4)*520,1218+Math.floor(i/4)*142);
+document.title='ok'})</script>
