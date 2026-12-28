@@ -14,3 +14,5 @@ Tested with the finished APK opened in a browser by the rules of the Android pro
 Installer: version code 10910. Players' saves are kept.
 
 Folders: `src/` new parts of the game, `patches/` changes to older code (they run in the order of their names), `shell/` the two changed parts of the Android program, `tools/` scripts that made the models, textures and voices, `tests/` checks and photo scripts.
+
+Signed APK: `Run-the-County-1.9.03-dev-70.apk`, 418,599,326 bytes, SHA-256 `ce7dab73953f9258a7e475a5badfdbd821c66c3f8ce45664ecec8f7eace701da`, signed with the original certificate. The APK itself is not in the repository.
