@@ -1,0 +1,2 @@
+const save=async(n,fn)=>{const u=await p.evaluate(fn);if(!u)return console.log('# none',n);require('fs').writeFileSync('/tmp/claude-0/art_'+n+'.png',Buffer.from(u.split(',')[1],'base64'));console.log('#',n,u.length)};
+await launch('lms');await wait(500);console.log('#',await p.evaluate(()=>JSON.stringify([Object.keys(S.game).slice(0,40),Object.getOwnPropertyNames(Object.getPrototypeOf(S.game))])));

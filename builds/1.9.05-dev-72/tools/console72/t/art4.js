@@ -1,0 +1,1 @@
+await launch('lms');const u=await p.evaluate(()=>{RUN(700);return S.cv.toDataURL('image/png')});require('fs').writeFileSync('/tmp/claude-0/art_lms.png',Buffer.from(u.split(',')[1],'base64'));console.log('# lms ok')

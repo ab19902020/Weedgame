@@ -790,7 +790,8 @@ function inset58(r,d){const n=r.length;let A=0;for(let i=0;i<n;i++){const p=r[i]
  let B=0;for(let i=0;i<n;i++){const p=o[i],q=o[(i+1)%n],a=r[i],b=r[(i+1)%n];B+=p[0]*q[1]-q[0]*p[1];if((q[0]-p[0])*(b[0]-a[0])+(q[1]-p[1])*(b[1]-a[1])<.12)return null}return B*s>Math.abs(A)*.3?o:null}
 function tidy58(r){let o=r.filter((p,i)=>{const q=r[(i+1)%r.length];return Math.hypot(q[0]-p[0],q[1]-p[1])>.35});o=o.filter((p,i)=>{const a=o[(i+o.length-1)%o.length],b=o[(i+1)%o.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);return l<.1||Math.abs((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]))/l>.12});return o.length>2?o:null}
 // air conditioning, rooflights, vents, ducts and a cable tray, well inside the edge
-const arena58=(x,z)=>Math.hypot(x-800,z+15978)<104||Math.hypot(x+12557,z+12660)<78||Math.hypot(x+9765,z+13318)<78||Math.hypot(x+5246,z+13762)<92;
+const silo72clear=(x,z)=>x>-2201&&x<-2168&&z>-3735&&z<-3707||x>-2222&&x<=-2181&&Math.abs(z+3721)<2+(-2181-x)*.75;
+const arena58=(x,z)=>silo72clear(x,z)||Math.hypot(x-800,z+15978)<104||Math.hypot(x+12557,z+12660)<78||Math.hypot(x+9765,z+13318)<78||Math.hypot(x+5246,z+13762)<92;
 function plant58(m,r,y,dx,dz,inf,seed,A){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const c of r){const u=c[0]*dx+c[1]*dz,v=-c[0]*dz+c[1]*dx;x0=Math.min(x0,u);x1=Math.max(x1,u);z0=Math.min(z0,v);z1=Math.max(z1,v)}
  const at=(u,v)=>[u*dx-v*dz,u*dz+v*dx],ok=(u,v,a,b)=>{for(const[s,t]of[[-a,-b],[a,-b],[a,b],[-a,b],[0,0],[-a,0],[a,0]]){const q=at(u+s,v+t);if(!V0(r,q[0],q[1]))return false}return true},
  box=(u,v,a,b,h0,h1,p,top)=>{const c=[[-a,-b],[a,-b],[a,b],[-a,b]].map(([s,t])=>at(u+s,v+t)),C=at(u,v);for(let i=0;i<4;i++){const e=c[i],f=c[(i+1)%4],L=Math.hypot(f[0]-e[0],f[1]-e[1]);It(m,[e[0],h0,e[1]],[f[0],h0,f[1]],[f[0],h1,f[1]],[e[0],h1,e[1]],[(e[0]+f[0])/2-C[0],0,(e[1]+f[1])/2-C[1]],[[0,0],[L,0],[L,h1-h0],[0,h1-h0]],inf(p))}It(m,[c[0][0],h1,c[0][1]],[c[1][0],h1,c[1][1]],[c[2][0],h1,c[2][1]],[c[3][0],h1,c[3][1]],[0,1,0],null,inf(top))};
