@@ -1,0 +1,4 @@
+const g=GC,m=g.brothers.me;const go=async(x,z)=>{for(let i=0;i<14;i++){m.x=x;m.z=z;m.y=g.tiles.ground(x,z,60)??m.y;MY(1/30,false);await PF.wait(300)}try{await PF.settle(30000)}catch(e){}m.y=g.tiles.ground(x,z,60)??m.y};
+await go(X0,Z0);const sp=g.art58;const t0=performance.now();let last=-1,q=0;while(performance.now()-t0<60000){m.x=X0;m.z=Z0;sp.t=0;sp.update(1);await PF.wait(120);if(sp.up===last&&!sp.busy&&++q>12)break;if(sp.up!==last){last=sp.up;q=0}}
+const lod=[0,0,0];let all=0;for(const T of sp.T.values())for(const c of T.C.values()){all+=c.L.length;if(c.lod<3)lod[c.lod]++}const A=g.tiles.signAtlas;
+return {ms:Math.round(performance.now()-t0),...sp.stats(),lod,planned:all,dead:sp.dead,signs:[A.free_count(),A.misses||0,A.byText.size],fonts:document.fonts.size,err:(window.AR?.err||[]).slice(0,5)}

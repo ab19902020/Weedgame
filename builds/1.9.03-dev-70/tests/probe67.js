@@ -1,0 +1,6 @@
+const g=GC,R=g.racing,V=R.find(ID),D=g.carDyn,out=[];g.renderer.setAnimationLoop(null);
+for(const [a,b] of RNG){g.teleport(V.X[a],V.Z[a]);const t0=performance.now();while((g.tiles.pending.size||performance.now()-t0<1500)&&performance.now()-t0<15000){MY(1/30,false);await PF.wait(4)}
+ for(let i=a;i<=b;i++){const x=V.X[i],z=V.Z[i],h=V.H?.[i]??Math.atan2(V.Z[i+1]-z,V.X[i+1]-x),f={x,z,y:V.Y[i],def:{L:4.4,W:1.8},ph:{vx:0,vz:0},id:'probe',heading:h};D.gather(f,0);
+  for(const M of D.cand){let d=1e9,w='';if(M.k==='poly'||M.k==='wall'){const n=M.k==='wall'?2:M.n;for(let k=0;k<n;k++){const p=M.s+k,q=M.k==='wall'?M.s+1-k:M.s+(k+1)%n,ax=M.P[p*2],az=M.P[p*2+1],bx=M.P[q*2]-ax,bz=M.P[q*2+1]-az,L=bx*bx+bz*bz||1,t=Math.max(0,Math.min(1,((x-ax)*bx+(z-az)*bz)/L)),e=Math.hypot(ax+bx*t-x,az+bz*t-z);if(e<d){d=e;w=((-(ax+bx*t-x)*Math.sin(h)+(az+bz*t-z)*Math.cos(h))).toFixed(1)}}}else{d=Math.hypot(M.x-x,M.z-z)-(M.r||0);w=(-(M.x-x)*Math.sin(h)+(M.z-z)*Math.cos(h)).toFixed(1)}
+   if(d<2)out.push(`i${i} ${M.k} ${M.b?(M.b.kind||M.b.type||M.b.k||'b')+(M.b.broken?' broken':''):M.meta?JSON.stringify(M.meta).slice(0,40):''} d${d.toFixed(1)} side ${w} hw ${V.HW[i].toFixed(1)}/${(V.RX?.[i]||0).toFixed(1)} top ${(M.top??M.h??0).toFixed?.(1)}`)}}}
+return [V.n,g.roadName(V.X[RNG[0][0]],V.Z[RNG[0][0]]),...out.slice(0,60)]

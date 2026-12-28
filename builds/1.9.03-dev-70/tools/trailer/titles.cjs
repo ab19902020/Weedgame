@@ -1,0 +1,5 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--allow-file-access-from-files']});const p=await b.newPage({viewport:{width:1920,height:804}});await p.goto('file://'+__dirname+'/titles.html');
+const T={cities:'<div class=t>Five cities</div><div class=s>One open world</div>',race:'<div class=t>Race</div><div class=s>No barriers. No rules.</div>',rob:'<div class=t>Rob</div><div class=s>Banks. Jewellers. Growhouses.</div>',survive:'<div class=z>Survive</div>',mates:'<div class=t>With your mates</div><div class=s>Online or offline</div>',
+end:'<div class="t big">Run the<br>County</div><div class=lime></div><div class=s>Play it on Android</div>',foot:'<div style="position:absolute;bottom:26px" class=f>Music: “Running the County” and “Split Ends” &nbsp;•&nbsp; All pictures filmed in the game</div>'};
+for(const[k,h]of Object.entries(T)){await p.evaluate(([h,b])=>{document.body.innerHTML='<div class="c'+(b?' bk':'')+'">'+h+'</div>'},[h,/cities|race|rob|mates/.test(k)]);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(150);await p.screenshot({path:'titles/'+k+'.png',omitBackground:true})}
+await b.close()})()

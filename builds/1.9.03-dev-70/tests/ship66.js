@@ -1,0 +1,2 @@
+const g=GC,S=g.shipment,m=g.brothers.me;g.wanted.clear?.();const[tx,tz]=S.termPos();await PF.go(tx,tz,0);S.useSite(S.nearestSite(tx,tz));await W66.wait(500);S.openMenu?.();document.querySelector('#shipMenu')?.remove();await S.start({mode:'tdm',team:0,skill:'regular',cls:'assault',size:4});await W66.wait(1500);
+const o=await S66(60,()=>S.bots,null,()=>S.update(1/30));o.ev.unshift('state '+S.state+' active '+S.active+' score '+S.score);return JSON.stringify(o)

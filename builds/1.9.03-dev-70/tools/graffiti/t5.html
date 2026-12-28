@@ -1,0 +1,4 @@
+<body style="margin:0;background:#8a5a48"><script src="v2/1.js"></script><script src="v2/2.js"></script><script src="v2/3a.js"></script><script src="v2/3.js"></script><script>
+const c=document.createElement('canvas');c.width=2100;c.height=1560;document.body.append(c);const g=c.getContext('2d');SC=.35;let k=0,o=[];const S0=+(location.hash.slice(1)||1);
+for(const n of Object.keys(S76)){const t0=performance.now();const m=n==='beast'||n==='sea'?12:n==='bird'||n==='profile'||n==='land'?8:n==='words'?5:4;for(let i=0;i<m;i++){const[a,b]=lay(600,840);S76[n](b,600,840,RND(S0*7717+k*7919+i));b.restore();if(k<70)g.drawImage(a,(k%14)*150,Math.floor(k/14)*212,148,207);k++}o.push(n+' '+Math.round((performance.now()-t0)/m))}
+SC=.5;['land','words','geo','sea'].forEach((n,i)=>{for(let j=0;j<2;j++){const[a,b]=lay(1408,320);S76[n](b,1408,320,RND(S0*31+i*771+j));b.restore();g.drawImage(a,j*704+0,1065+i*122,700,120)}});console.log(o.join(', '));document.title='ok'</script>

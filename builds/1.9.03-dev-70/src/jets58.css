@@ -1,0 +1,11 @@
+
+/* the airlines: the flight strip and the landing slip */
+#jet58{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 46px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;height:24px;padding:0 11px 0 0;border-radius:3px;background:#0a0e12d9;color:#fff;font:600 12px/24px GCSans,system-ui,sans-serif;white-space:nowrap;pointer-events:none;overflow:hidden}
+#jet58[hidden]{display:none}#jet58 i{width:5px;align-self:stretch;background:var(--c)}#jet58 b{font-weight:800}#jet58 span{opacity:.86}#jet58 em{font-style:normal;font-weight:800;color:#ffb020}#jet58 em:empty{display:none}#jet58 em.ok{color:#6ee787}
+#jet58card{position:fixed;z-index:60;left:50%;top:14%;width:318px;transform:translate(-50%,-14px);opacity:0;transition:opacity .3s,transform .3s;background:#f6f4ee;color:#15181b;border-radius:4px;overflow:hidden;font:500 14px/1.35 GCSans,system-ui,sans-serif;pointer-events:none;box-shadow:0 10px 30px #0007}
+#jet58card.in{opacity:1;transform:translate(-50%,0)}#jet58card header{display:flex;justify-content:space-between;align-items:baseline;padding:9px 14px;background:var(--c);color:var(--i);font-weight:800;font-size:17px}#jet58card small{font-size:12px;font-weight:600}
+#jet58card h3{margin:11px 14px 3px;font-size:18px;line-height:1.2}#jet58card p{margin:0 14px}#jet58card .st{position:relative;display:inline-block;margin:6px 14px 2px;font-size:21px;line-height:1;letter-spacing:2px;white-space:nowrap}#jet58card .st s{color:#cfcac0;text-decoration:none}#jet58card .st u{position:absolute;left:0;top:0;overflow:hidden;color:#e39a00;text-decoration:none;white-space:nowrap}
+#jet58card dl{display:grid;grid-template-columns:1fr auto;gap:2px 14px;margin:7px 14px 12px;padding-top:8px;border-top:1px dashed #b9b3a6}#jet58card dt,#jet58card dd{margin:0}#jet58card dd{text-align:right;font-variant-numeric:tabular-nums}#jet58card dt:last-of-type,#jet58card dd:last-of-type{font-weight:800;font-size:16px}
+#flightHud.air58[data-view=cockpit] #fOSD,#flightHud.air58[data-view=cockpit] .fAtt{display:none}
+.flight-on #bSpecial{display:none!important}
+#flightHud.air58 .fWarn{margin-top:28px}

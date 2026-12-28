@@ -1,0 +1,13 @@
+// mk.mjs DIR PORT "path" : serves DIR on PORT and keeps one page open; PORT+1 takes a script by POST (async function body), answers its value; "SHOT:file" takes a picture of the page
+import { createServer } from 'http'; import { readFile } from 'fs/promises'; import { existsSync, statSync, appendFileSync, writeFileSync } from 'fs'; import path from 'path'; import { createRequire } from 'module';
+const pw = createRequire('/opt/node22/lib/node_modules/')('playwright'), [dir, port, start] = process.argv.slice(2), root = path.resolve(dir), P = +port;
+const MT = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }, seen = new Set();
+createServer(async (q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root) || !existsSync(f) || statSync(f).isDirectory()) { seen.add('404 ' + q.url); r.writeHead(404); return r.end(); } seen.add(q.url.split('?')[0]); r.writeHead(200, { 'content-type': MT[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(await readFile(f)); }).listen(P);
+const b = await pw.chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] }), p = await b.newPage({ viewport: { width: +(process.env.W || 900), height: +(process.env.H || 700) }, deviceScaleFactor: +(process.env.D || 1) }), logs = [];
+p.on('console', m => { const t = m.text(); if (!/GPU stall|Failed to load resource/.test(t)) logs.push(`[${m.type()}] ${t.slice(0, 900)}`); }); p.on('pageerror', e => logs.push('[pageerror] ' + (e.stack || e))); p.on('dialog', d => d.dismiss());
+await p.goto(`http://localhost:${P}/${start}`);
+createServer((q, r) => { let s = ''; q.on('data', d => s += d); q.on('end', async () => { let o; try {
+  if (s.startsWith('SHOT:')) { await p.screenshot({ path: s.slice(5).trim() }); o = 'ok'; } else if (s.startsWith('LOG')) o = logs.splice(0).join('\n'); else if (s.startsWith('SEEN')) o = [...seen].join('\n'); else if (s.startsWith('GOTO:')) { await p.goto(s.slice(5).trim()); o = 'ok'; } else if (s.startsWith('RUN:')) o = await (new (Object.getPrototypeOf(async function () { }).constructor)('p', 'b', 'fs', s.slice(4)))(p, b, { writeFileSync });
+  else { o = await p.evaluate(async s => { const v = await (new (Object.getPrototypeOf(async function () { }).constructor)(s))(); return v === undefined ? 'undefined' : typeof v === 'string' ? v : JSON.stringify(v); }, s); }
+} catch (e) { o = 'ERR ' + String(e.stack || e).slice(0, 2500); } r.end(typeof o === 'string' ? o : JSON.stringify(o ?? null)); }); }).listen(P + 1);
+console.log('up');

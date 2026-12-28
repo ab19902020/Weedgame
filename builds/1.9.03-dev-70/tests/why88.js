@@ -1,0 +1,8 @@
+const g=GC,T=g.traffic,n=T.net,o=[],occ=T.occ,res=__ev('reserve71'),ex=__ev('exitBlocked71'),Bl=__ev('Bl');
+for(const t of T.list.filter(c=>c.h!=null&&!c.parked&&!c.hidden&&!c.player&&(c.wait||0)>15).sort((a,b)=>b.wait-a.wait).slice(0,60)){const r=n.len[t.h>>1],p=r-t.s,m=t.route[t.ri+1],w=[],node=n.endNode(t.h),A=n.stopAt.get(t.h),g9=t.h&1?n.ctrlA[t.h>>1]:n.ctrlB[t.h>>1];
+ if(A)for(const[N,I,L]of A){const U=T.sig.aspect(N,I);if(L-t.s>-.5&&(U==='R'||U==='RA'||U==='A'))w.push('signal '+U)}
+ if(g9&&g9!==3&&p<30&&T.conflict(t,node,occ))w.push('conflict');if(p<28&&m!=null&&res(T,t,node,occ))w.push('reserve');if(m!=null&&p<25&&ex(n,t,occ)){let dist=0,who='';for(let j=t.ri+1;j<t.ri+5&&j<t.route.length;j++){const q=(occ.get(t.route[j])||[]).find(q=>q!==t&&q.v<.8);if(q){who=q.id;break}}w.push('exit '+who)}
+ if(m!=null&&p<22&&T.turnOf(t.h,m)==='right'&&T.oncoming(t,node,occ))w.push('oncoming '+(t.rtWait||0).toFixed(0));const z=n.crossByEdge.get(t.h>>1);if(z)for(const N of z){const L=(t.h&1?r-N.s:N.s)-t.s;if(L>0&&L<38&&T.zebraBusy.has((t.h>>1)+':'+Math.round(N.s)))w.push('zebra '+L.toFixed(0))}
+ if(t.hold86)w.push('hold');if(t.stop71)w.push('stop71');if(t.atStop)w.push('bus stop');if(t.crashed||t.brokenDown)w.push('broken');if(m==null)w.push('no next');
+ if((t.leadGap||99)<6)w.push('lead '+(t.leadObj?.id||'?')+(t.leadObj?.parked?'P':'')+(t.spLead?' sp':'')+' '+(t.leadGap||0).toFixed(1));o.push(t.id+' '+t.model+' wait'+t.wait.toFixed(0)+' e'+(t.h>>1)+(n.flags[t.h>>1]&Bl?'O':'')+' p'+p.toFixed(1)+'/'+r.toFixed(0)+' > '+(m!=null?m>>1:'-')+(m!=null&&n.flags[m>>1]&Bl?'O':'')+' c'+g9+' go'+(t.goT||0).toFixed(1)+': '+w.join(', '))}
+return o.join('\n')
