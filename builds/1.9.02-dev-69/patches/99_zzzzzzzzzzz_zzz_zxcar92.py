@@ -23,3 +23,12 @@ rep(A,'function vK(o14,t,e=null){let s=t.L,i=t.W,n=t.H||1.45,','function vK(o14,
 
 # its wheels fill the arches
 rep(A,'renegade:{L:4.24,W:1.94,H:1.93,wb:2.66,wr:.37,','renegade:{L:4.24,W:1.94,H:1.93,wb:2.66,wr:.42,')
+# the fire engine: lamps where the new front has them
+rep(A,'fire:{h:[[3.359,1.503,.91,3.301,3.387,1.466,1.529,.82,1.018]]','fire:{h:[[3.43,1.15,.895,3.36,3.44,1.07,1.23,.735,1.04]]')
+# working vehicles on steel wheels
+rep(A,'var _stkRim={porsche911:','var _stkRim={fire:[.60,13,0,0],cashtruck:[.64,13,0,0],policevan:[.70,13,0,0],ambulance:[.70,13,0,0],porsche911:')
+# the cash van's cab: panes cut to the openings of the cab, not flat plates in front of them
+rep(A,'let I=new oi([new Ut(1.46,1.68),new Ut(2.74,1.68),new Ut(2.56,2.23),new Ut(1.46,2.23)]);for(let W of[-1,1]){let O=new at(new so(I),i.cabGlass);O.position.z=W*.985,e.add(O)}let L=new at(new ne(1.74,Math.hypot(.57,.25)),i.cabGlass);L.rotation.set(0,Math.PI/2,Math.atan2(.25,.57),"ZYX"),L.position.set(2.56,1.965,0),e.add(L);',
+ '''let I=(V9,F9)=>{const g=new Zt;g.setAttribute("position",new Pt(V9.flat(),3));g.setIndex(F9);g.computeVertexNormals();const O=new at(g,i.cabGlass);e.add(O)};
+ for(let W of[-1,1]){const Zs=y=>W*(y>1.7?.905-(y-1.7)*.19:.942-(y-1.385)*.117)-(W<0?.12:0),Q9=[[1.48,2.23],[2.365,2.23],[2.71,1.70],[2.71,1.375],[2.39,1.375],[2.19,1.64],[2.13,1.685],[1.48,1.685]].map(([x,y])=>[x,y,Zs(y)]);I(Q9,W>0?[0,7,6,0,6,1,1,6,2,6,5,2,5,3,2,5,4,3]:[0,6,7,0,1,6,1,2,6,6,2,5,5,2,3,5,3,4])}
+ {const Y9=[[2.29,2.480,-.875,.80],[2.0,2.660,-.96,.85],[1.8,2.760,-.98,.87],[1.58,2.868,-1,.895]],V9=[],F9=[];for(const[y,x,a0,b0]of Y9)for(let k=0;k<7;k++){const t=k/3-1;V9.push([x+.03*(1-t*t),y,(a0+b0)/2+(b0-a0)/2*t])}for(let r9=0;r9<3;r9++)for(let k=0;k<6;k++){const p=r9*7+k;F9.push(p,p+7,p+1,p+1,p+7,p+8)}I(V9,F9)}''')

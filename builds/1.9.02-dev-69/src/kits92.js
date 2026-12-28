@@ -89,7 +89,11 @@ class Kit92{
  corners(){const o=this.back;this.vent(o,.60,.78,.07,.24,{slats:2,frame:"body",up:true,pinch:.5})}
  // ---- top: tails, roof spoilers and wings
  deck(z8){const f=this.f,s=this.s;let y0=-1;for(let x=f.xMin+.03;x<f.xMin+.62;x+=.02){const y=s.top(x,z8);if(y>y0)y0=y;if(y>=f.deckY-.035)return[x,y]}return[f.deckX,s.topN(f.deckX,z8)]}
- roof(z8){const f=this.f,s=this.s;for(let x=f.xMin+.02;x<f.xMin+f.L*.62;x+=.02){const y=s.top(x,z8);if(y>f.roofY-.085-.12*Math.pow(Math.abs(z8)/f.half,3))return[x,y]}return[f.xMin+.25,f.roofY-.05]}
+ // vans and off-roaders: the roof runs to the back, whatever the open rear window or a spare wheel suggest
+ tall(){const f=this.f;if(!f.hatch&&f.roofY>1.62&&this.s.topN(f.xMin+f.L*.22,.2)>this.skin()-.16)this.f={...f,hatch:true,tall92:1};return this}
+ // the height of the roof skin itself: an aerial or roof bars don't count
+ skin(){if(this._sk)return this._sk;const f=this.f,q=[];for(let x=f.xMin+f.L*.22;x<f.xMin+f.L*.52;x+=.05){const y=this.s.top(x,.2);if(y>0)q.push(y)}q.sort((a,b)=>a-b);const m=q[q.length>>1]||f.roofY;return this._sk=f.roofY-m>.05&&f.roofY-m<.2?m+.01:f.roofY}
+ roof(z8){const f=this.f,s=this.s,rY=this.skin();for(let x=f.xMin+.02;x<f.xMin+f.L*.62;x+=.02){const y=s.top(x,z8);if(f.tall92?y>rY-.2-.12*Math.pow(Math.abs(z8)/f.half,3)&&!(s.topN(x+.14,z8)-y>.05):y>rY-.085-.12*Math.pow(Math.abs(z8)/f.half,3))return[x,y]}return[f.xMin+.25,f.roofY-.05]}
  edgeLine(hatch,w){const n=22,E=[];for(let i=0;i<=n;i++){const z8=w*i/n;E.push([...(hatch?this.roof(z8):this.deck(z8)),z8])}const mx=E.slice(0,8).map(e=>e[0]).sort((a,b)=>a-b)[4];for(const e of E)e[0]=Math.max(mx-.05,Math.min(mx+.20,e[0]));for(let q=0;q<6;q++){const c=E.map(e=>e.slice());for(let i=1;i<n;i++)for(let k=0;k<2;k++)E[i][k]=(c[i-1][k]+2*c[i][k]+c[i+1][k])/4;E[0][0]=(c[0][0]+c[1][0])/2}return E}
  tail(h,len,over=.02,g="body",kick=1){const f=this.f,ht=f.hatch,w=(ht?f.half*.66:f.deckHalf*.93),E=this.edgeLine(ht,w),st=[];for(const[x,y0,z8]of E){const e=Math.pow(1-Math.pow(z8/w,4),.8)*.9+.1,H=h*e,O=over*e,T=k=>this.s.topN(x+k,z8);if(ht)st.push([[x+len,T(len)+.002,z8],[x+len*.6,T(len*.6)+.006+H*.10,z8],[x+len*.15,T(.03)+.010+H*.30,z8],[x-O*.5,y0+.010+H*.35,z8],[x-O,y0+.006+H*.38,z8],[x-O-.004,y0-.004+H*.34,z8],[x-O*.6,y0-.028,z8],[x+.01,y0-.05,z8]]);
     else st.push([[x+len,T(len)+.002,z8],[x+len*.62,T(len*.62)+.004+H*.13,z8],[x+len*.3,T(len*.3)+.004+H*.42,z8],[x+.01,T(.02)+H*.86*kick,z8],[x-O*.7,y0+H,z8],[x-O-.004,y0+H-.004,z8],[x-O*.7,y0+H*.55-.01,z8],[x-.005,y0-.02,z8]])}
@@ -99,7 +103,7 @@ class Kit92{
   if(twin)this.loft(Array.from({length:9},(_,i)=>foil(x0-chord*.52,y0-up(W9*i/8)+chord*.30,W9*i/8,chord*.42,aoa+.38)),g,{closed:true});
   const a=chord*.62,p=plateH,y1=y0-up(W9);this.plate([[x0+a,y1-.02],[x0+a*.93,y1+.03],[x0+a*.35,y1+p*.42],[x0-a*.75,y1+p*(twin?.95:.52)],[x0-a*1.05,y1+p*(twin?.90:.44)],[x0-a*1.05,y1-p*.10],[x0-a*.7,y1-p*.62],[x0+a*.35,y1-p*.50],[x0+a*.85,y1-p*.25]],W9+.006,.010,g);
   // mounts that stand on the bodywork
-  const zm=W9*(ht?.45:.42),yb=x=>this.s.topN(x,zm)-.012,xb=x0+(ht?.16:.13),n=10,A=[],B=[];for(let i=0;i<=n;i++){const u=i/n,w=mix92(.075,.030,sm92(0,.7,u)),q=neck?[xb+.07*Math.sin(u*Math.PI*.55)*(1-u*.2)-u*(xb-x0-.01),mix92(yb(xb),y0-up(zm)+.055,Math.sin(u*Math.PI/2))]:[mix92(xb-.02,x0+.02,u),mix92(yb(xb),y0-up(zm)-.004,u)];A.push([q[0]+w,q[1]-(u>.75&&neck?w*(u-.75)*2:0)]);B.push([q[0]-w,q[1]-(u>.75&&neck?w*(u-.75)*2.2:0)])}if(neck){A.push([x0-.02,y0-up(zm)+chord*.045])}this.plate([...A,...B.reverse()],zm,.012,"trim");this.plate([[xb+.12,yb(xb+.12)],[xb+.10,yb(xb+.1)+.016],[xb-.10,yb(xb-.1)+.016],[xb-.12,yb(xb-.12)]],zm,.055,"trim")}
+  const zm=W9*(ht?.45:.42),yb=x=>this.s.topN(x,zm)-.012,xb=x0+(ht?f.tall92?.32:.16:.13),n=10,A=[],B=[];for(let i=0;i<=n;i++){const u=i/n,w=mix92(.075,.030,sm92(0,.7,u)),q=neck?[xb+.07*Math.sin(u*Math.PI*.55)*(1-u*.2)-u*(xb-x0-.01),mix92(yb(xb),y0-up(zm)+.055,Math.sin(u*Math.PI/2))]:[mix92(xb-.02,x0+.02,u),mix92(yb(xb),y0-up(zm)-.004,u)];A.push([q[0]+w,q[1]-(u>.75&&neck?w*(u-.75)*2:0)]);B.push([q[0]-w,q[1]-(u>.75&&neck?w*(u-.75)*2.2:0)])}if(neck){A.push([x0-.02,y0-up(zm)+chord*.045])}this.plate([...A,...B.reverse()],zm,.012,"trim");this.plate([[xb+.12,yb(xb+.12)],[xb+.10,yb(xb+.1)+.016],[xb-.10,yb(xb-.1)+.016],[xb-.12,yb(xb-.12)]],zm,.055,"trim")}
  // ---- bonnet and roof
  louvre(x1,x2,z1,z2,n=4){const T=(x,z8,o)=>[x,this.s.topN(x,z8)+o,z8],M=8,grid=(xa,xb,oa,ob,g)=>this.loft([0,1,2,3].map(i=>Array.from({length:M+1},(_,j)=>{const u=i/3,x=mix92(xa,xb,u),k=j/M,sl=(x-x1)/(x2-x1),za=z1+.02*sl,zb=z2-.05*sl;return T(x,mix92(za,zb,k),mix92(oa,ob,u))})),g,{out:()=>[0,1,0]});grid(x1,x2,.004,.004,"trim");for(let i=0;i<n;i++){const a=mix92(x1,x2,(i+.12)/n),b=mix92(x1,x2,(i+.78)/n);grid(b,a,.003,.021,"body")}
   const ring=[],R=(x,k)=>{const sl=(x-x1)/(x2-x1);return T(x,mix92(z1+.02*sl,z2-.05*sl,k),.006)};for(let i=0;i<=6;i++)ring.push(R(mix92(x1,x2,i/6),0));for(let j=1;j<=5;j++)ring.push(R(x2,j/5));for(let i=5;i>=0;i--)ring.push(R(mix92(x1,x2,i/6),1));for(let j=4;j>=0;j--)ring.push(R(x1,j/5));ring.push(ring[1].slice());this.tube(ring,.008,"body",true,6)}
@@ -115,7 +119,7 @@ class Kit92{
 }
 // what each kit is made of, with the car's own choice of shapes
 const OWN92={porsche911:{vent:0},hothatch:{top:0},coupe2:{top:0},f40:{top:0},sports:{top:0},sport2:{top:0}};
-function kit92(fit,sp,kit,model){if(!fit?.P9)return null;try{const K=new Kit92(fit,model),own=OWN92[model]||{},f=fit,r=K.rnd,a=r(),b=r(),c=r(),d=r(),e=r(),F=K.front,B=K.back,sty=Math.floor(a*4),tall=f.roofY>1.62,
+function kit92(fit,sp,kit,model){if(!fit?.P9)return null;try{const K=new Kit92(fit,model).tall(),own=OWN92[model]||{},f=K.f,r=K.rnd,a=r(),b=r(),c=r(),d=r(),e=r(),F=K.front,B=K.back,sty=Math.floor(a*4),tall=f.roofY>1.62,
   E=k=>[t=>k*(.75+.35*sm92(.3,.8,t)-.25*sm92(.93,1,t)),t=>k*(.55+.75*sm92(.38,.62,t)-.35*sm92(.92,1,t)),t=>k*(1.25-1.0*sm92(0,.45,t)+.55*sm92(.55,.85,t)),t=>k*(.95+.12*Math.cos(t*Math.PI*3))][sty],
   sE=k=>t=>k*(.72+.55*Math.pow(1-t,2)-.2*sm92(.92,1,t)),bw=[.10,.13,.09,.12][sty];
   const bl=f.xMax-f.fA,hood=(n,z1,z2)=>{const x1=f.fA-.16,x2=f.fA+Math.min(.26,bl*.32);if(!tall)K.louvre(x1,x2,f.half*z1,f.half*z2,n)};

@@ -11,3 +11,5 @@ for a,b in [('desc:"Front lip and side skirts"','desc:"Front lip, slim blade, si
 # carbon that is dark, with the weave under a clear coat
 rep(A,'function jWt(){let o14=new Qr({roughness:.32,metalness:.25,clearcoat:1,clearcoatRoughness:.04,side:Ot})','function jWt(){let o14=new Qr({roughness:.42,metalness:0,clearcoat:.55,clearcoatRoughness:.10,side:Ot})')
 rep(A,'n=Q(H(.008,.009,.011),H(.06,.064,.072),i);return o14.colorNode=n,','n=Q(H(.004,.0045,.0055),H(.026,.028,.032),i);return o14.colorNode=n,')
+# a car that keeps its own colour (G-class) gets the kit in that colour
+rep(A,'u.paint.value.setHex(t.paint??15263976)','u.paint.value.setHex(e.keepTex?0x2f3232:t.paint??15263976)')

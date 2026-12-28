@@ -1,0 +1,7 @@
+// an F1 race driven by the game's own driver, with pictures; checks the race extras (slipstream, overtakes, near misses)
+const P=GC,amt=__ev('amt'),cd=P.carDyn;P.renderer.setAnimationLoop(null);AR.F=TR.F=[];TR.S=1;TR.scale(1);TR.cam=null;
+if(!cd.o55){cd.o55=cd.drive;cd.drive=function(v,dt,inp,...a){if(window.auto55&&P.racing.race&&v===P.racing.race.me.v&&P.racing.race.state==='racing'){const m=P.racing.race.me;for(const k of['skill','grip'])m[k]??=1.02;m.brakeG??=1;m.pace=1.04;const q=amt(m.line||P.racing.race.V,m,v,cd.ph(v),P.traffic.list,dt,P.tiles,P.breakables);return cd.o55.call(this,v,dt,{...inp,...q},...a)}return cd.o55.call(this,v,dt,inp,...a)}}
+window.auto55=true;P.racing.race&&P.racing.end('abandoned');P.circuit.enter();let i=0;for(;i<3000&&!P.racing.race;i++){MY(1/60,false);await new Promise(r=>setTimeout(r,8))}
+const R=P.racing.race;if(!R)return 'no race';const f=P.racing.fun92,log=[];if(f){const say=f.say.bind(f);f.say=(t,p,b)=>{log.push((R.t).toFixed(1)+' '+t+(p?' +'+p:''));say(t,p,b)}}
+P.brothers.cam.car=0;let mx=0;for(let k=0;k<SEC*60&&P.racing.race;k++){MY(1/60,false);mx=Math.max(mx,Math.abs(R.me.v.sp||0));if(k%30===0)await new Promise(r=>setTimeout(r,2));if([4*60,14*60,26*60].includes(k)){P.brothers.cam.car=k===14*60?3:0;for(let q=0;q<6;q++)MY(1/60,q>4);await TR.pic('t'+R.t.toFixed(0),2);await fetch('about:blank').catch(()=>{});P.brothers.cam.car=0}}
+return JSON.stringify({name:R.V.name,fun:!!f,state:R.state,t:+R.t.toFixed(1),place:R.place,lap:R.me.lap,top:Math.round(mx*2.237),log:log.slice(0,30)})

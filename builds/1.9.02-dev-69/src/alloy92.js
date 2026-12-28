@@ -10,7 +10,7 @@ const KIND92={porsche911:"super",f40:"super",lambo:"super",hyperw16:"super",oran
 const CP92=[{id:0,name:"Stock Calipers",cost:0,rgb:[.20,.20,.21],m:.55},{id:1,name:"Racing Red",cost:180,rgb:[.62,.012,.014],m:.1},{id:2,name:"Signal Yellow",cost:180,rgb:[.86,.50,.004],m:.1},{id:3,name:"Track Orange",cost:180,rgb:[.86,.13,.006],m:.1},{id:4,name:"Electric Blue",cost:180,rgb:[.008,.09,.62],m:.15},{id:5,name:"Gloss Black",cost:140,rgb:[.014,.014,.016],m:.15},{id:6,name:"Polished Silver",cost:200,rgb:[.62,.64,.67],m:.9},{id:7,name:"Lime Green",cost:180,rgb:[.24,.66,.012],m:.1},{id:8,name:"Champagne Gold",cost:240,rgb:[.62,.40,.13],m:.85},{id:9,name:"Candy Purple",cost:220,rgb:[.20,.012,.42],m:.4},{id:10,name:"Pearl White",cost:180,rgb:[.80,.81,.83],m:.1},{id:11,name:"Hot Pink",cost:200,rgb:[.86,.03,.26],m:.1}];
 const hash92=(a,b)=>{let h=Math.imul(a^0x9e3779b9,2654435761)^Math.imul(b+77,1597334677);h^=h>>>15;h=Math.imul(h,2246822519);return(h^h>>>13)>>>0},str92={};
 const kind92=n=>KIND92[n]||"family",sid92=n=>str92[n]??=[...n].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261)>>>0;
-const stockFin92=(n,B)=>n==="steel"?0:(k=>k[hash92(B.paint|0,sid92(n))%k.length])(FIN92[kind92(n)]);
+const stockFin92=(n,B)=>n==="steel"||n==="fire"||n==="policevan"||n==="ambulance"?0:(k=>k[hash92(B.paint|0,sid92(n))%k.length])(FIN92[kind92(n)]);
 class Alloy92{
  constructor(R){this.R=R;this.N=136;this.q={};this.ok=false;this.fly={};
   // the picture of all shapes for the wheels further away; filled when the shapes are there

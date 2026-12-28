@@ -31,3 +31,5 @@ rep(A,'return et.placeSun=(Et,Ct,Yt)=>{D.position.copy(B.position);','return et.
 # a switch for the kart power-ups in the settings
 rep(A,'raceLine:["Racing line","Full (all the way round)","Corners (braking and turns)","Off"],','raceLine:["Racing line","Full (all the way round)","Corners (braking and turns)","Off"],kartItems:["Kart power-ups","On","Off"],')
 rep(A,'this.hud.G.raceLine=/^Off/','this.hud.G.kartItems92=this.settings.kartItems!=="Off",this.hud.G.raceLine=/^Off/')
+# narrow streets: the second car of each row starts a car's length back, so that mirrors do not touch
+rep(A,'let a=6+Math.floor(n/2)*8,r=t?((e-Math.round(a/4))%s+s)%s','let a=6+Math.floor(n/2)*8+(n%2&&o14[((e|0)%s+s)%s][3]<2.6?4:0),r=t?((e-Math.round(a/4))%s+s)%s')
