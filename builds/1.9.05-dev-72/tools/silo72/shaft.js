@@ -95,7 +95,7 @@ class Deep72{
  // p: where you are, measured from the middle of the top level
  update(dt,p,ms=3){this.t+=dt;this.p=p;this.look.U.t.value+=dt;if(!this.ready){return}const l=levelAt(p.y+.6);this.setLevel(l);const R=Math.hypot(p.x,p.z),A=Math.atan2(p.z,p.x),w=this.next=((Math.round(A/(TAU/6))%6)+6)%6;
   this.locate(p);if(R>R7-5&&Math.abs(p.y-levelY(l))<2){this.ask(l,w);if(R>R7&&!this.low){const o=rel7(A-w*TAU/6)>0?(w+1)%6:(w+5)%6;if(!this.jobs.length)this.ask(l,o)}}
-  const e=this.lv(l);if(this.where.k!=='shaft'&&(this.where.k==='pass'||this.where.lz>13)&&!e.pass&&!e.pj&&l>1){e.pj=true;const s=this;this.jobs.unshift({k:'pass',l,on:true,run:(function*(){yield*s.passage(l);e.pj=false})()})}
+  const e=this.lv(l);if(this.where.k!=='shaft'&&(this.where.k==='pass'||this.where.lz>(this.low?10:2))&&!e.pass&&!e.pj&&l>1){e.pj=true;const s=this;this.jobs.unshift({k:'pass',l,on:true,run:(function*(){yield*s.passage(l);e.pj=false})()})}
   this.work(ms);this.doors(dt,p);this.shine(p)}
  locate(p){const R=Math.hypot(p.x,p.z),l=this.level,W=this.where;if(R<O7+.3){W.k='shaft';W.r=null;return}const t=this.lv(l);
   if(l===1){const r=t.doors[0].room,a=p.x-O7,b=-p.z;if(r&&a>.3&&(a<10?Math.abs(b)<10.2:Math.abs(b)<18.3||a>24&&b>0)){W.k='room';W.r=r;W.lx=b;W.lz=a;r.at=this.t;return}}
@@ -106,7 +106,7 @@ class Deep72{
     M.makeRotationY(Math.PI/2-a).setPosition(x,levelY(l),z);this.frame7.setMatrixAt(n,M);for(const s of[-1,1]){T.makeRotationY(s*q*Math.PI*.52).setPosition(s*1.95,0,0);(s<0?this.leafL:this.leafR).setMatrixAt(n,T.premultiply(M))}n++}}
   for(const m of[this.leafL,this.leafR,this.frame7]){m.count=n;m.instanceMatrix.needsUpdate=true}
   // what is drawn: rooms you can see into
-  const W=this.where;for(const r of this.rooms){const d=this.lv(r.l).doors[r.w];r.g.visible=r.l===this.level&&(W.r===r||W.k==='pass'||d.amount>.01)}for(const e of this.levels.values())if(e.pass)e.pass.visible=e.l===this.level&&(W.k==='pass'||W.k==='room'&&W.lz>6);
+  const W=this.where;for(const r of this.rooms){const d=this.lv(r.l).doors[r.w];r.g.visible=r.l===this.level&&(W.r===r||W.k==='pass'||d.amount>.01)}for(const e of this.levels.values())if(e.pass)e.pass.visible=e.l===this.level&&(W.k==='pass'||W.k==='room'&&(W.lz>3||!this.low)||!this.low&&e.doors.some(d=>d.amount>.05));
   const deep=W.k==='pass'||W.k==='room'&&W.r&&this.lv(W.r.l).doors[W.r.w].amount<.01;for(const s of this.sets)s.visible=!deep;if(this.cap)this.cap.visible=!deep&&this.level<9}
  shine(p){// the three lamps that shine on wet and polished things
   const U=this.look.U,W=this.where,L=[];if(W.k==='room'&&W.r){for(const l of W.r.lamps){const q=this.out(W.r.w,l.p[0],l.p[2]);L.push([q.x,l.p[1]+levelY(this.level),q.z,l.c])}}else if(W.k==='pass'){for(const l of this.lv(this.level).plamps||[])L.push([l.p[0],l.p[1]+levelY(this.level),l.p[2],l.c])}else if(this.lampsShaft){const y=levelY(this.level);for(const l of this.lampsShaft)L.push([l.p[0],l.p[1]+y,l.p[2],l.c])}
