@@ -1,0 +1,3 @@
+import http from 'http';import fs from 'fs';import path from 'path';const R='/tmp/claude-0/s/402911906921/scratchpad/';
+const M={'/www/':R+'game57/assets/www/','/src/':R+'dev56/src/','/art/':R+'tv/art/','/':R+'tv/page/'},T={js:'text/javascript',css:'text/css',html:'text/html',woff2:'font/woff2',webp:'image/webp',gz:'application/gzip'};
+http.createServer((q,r)=>{let u=decodeURIComponent(q.url.split('?')[0]);if(u==='/')u='/index.html';for(const k in M)if(u.startsWith(k)){const f=path.normalize(M[k]+u.slice(k.length));if(f.startsWith(R)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':T[f.split('.').pop()]||'application/octet-stream','cache-control':'no-store'});return fs.createReadStream(f).pipe(r)}}r.writeHead(404);r.end()}).listen(9380)

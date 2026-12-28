@@ -1,0 +1,5 @@
+await p.evaluate(()=>{boot({nofilm:1});Book0(false)});await p.evaluate(()=>S.boot9&&(S.boot9.a=99));await wait(500);await p.keyboard.press('Enter');await wait(1700);
+await p.evaluate(()=>{const g=S.game;g.locker();});await wait(500);await shot('l1');await p.evaluate(()=>{S.pages.at(-1).el.querySelector('[data-t=head]').click()});await wait(400);await shot('l2');
+await p.evaluate(()=>{const g=S.game;g.how()});await wait(400);await shot('l3');
+// a wild match: every place, big bombs, a mount each
+for(const [i,t] of ['NIGHT','SILO','BEACH','RETRO'].entries()){await p.evaluate(t=>{const g=S.game;g.join=[null];g.opt.theme=t;g.opt.mode=t==='SILO'?'BOSS':'CRAZY';g.opt.size=t==='BEACH'?'HUGE':'MEDIUM';g.opt.bots=7;S.clear();g.match();g.count=0;g.s.players.forEach((q,i)=>{q.mount=[16,17,18,19][i%4];q.range=4;q.maxBombs=3;if(i===1)q.hasMega=true;if(i===2)q.hasDirty=true})},t);await wait(5200);await shot('m'+i);console.log('#',await p.evaluate(()=>JSON.stringify([S.bad|0,S.game.s.players.filter(q=>q.alive).length,S.game.s.explosions.length,S.game.s.boss?.hp])))}
