@@ -1,7 +1,7 @@
 // ---- on two wheels and in a kart: his own hands on the grips, seen by himself and by everybody else ----
 // a bike's right-hand grip, measured on each model in the bike's own metres: ahead, up, to the side, its radius, and how it runs back and down towards the end
-const BAR93={bicycle:[.3105,1.01,.255,.0185,0,0],ebike:[.3105,1.01,.255,.0185,0,0],bmx:[.424,.924,.222,.014,0,0],escooter:[.2765,1.119,.272,.021,0,0],moped:[.373,1.007,.30,.019,0,0],motorcycle:[.362,1.002,.27,.018,0,0],dirtbike:[.40,1.19,.32,.018,-.2,0],
- mx_orange:[.229,1.194,.42,.019,-.1,0],mx_yellow:[.199,1.194,.42,.019,-.1,0],mx_green:[.219,1.20,.42,.019,-.05,0],mx_redwhite:[.194,1.202,.385,.019,-.1,0],mx_scrambler:[.226,1.09,.40,.017,-.2,0],mx_blue77:[.194,1.218,.385,.015,-.15,0],cbr600:[.340,.822,.343,.02,-.75,-.5],superbike:[.336,.864,.330,.02,-.45,-.35],police_bike:[.200,1.075,.362,.018,-.4,-.05]};
+const BAR93={bicycle:[.3105,1.01,.255,.0185,0,0],ebike:[.3105,1.01,.255,.0185,0,0],bmx:[.424,.924,.222,.014,0,0],escooter:[.2765,1.119,.258,.021,0,0],moped:[.373,1.007,.30,.019,0,0],motorcycle:[.362,1.002,.27,.018,0,0],dirtbike:[.40,1.19,.32,.018,-.2,0],
+ mx_orange:[.229,1.194,.42,.019,-.1,0],mx_yellow:[.199,1.194,.42,.019,-.1,0],mx_green:[.219,1.20,.42,.019,-.05,0],mx_redwhite:[.194,1.202,.385,.019,-.1,0],mx_scrambler:[.226,1.09,.40,.017,-.2,0],mx_blue77:[.194,1.218,.385,.015,-.15,0],cbr600:[.340,.822,.343,.02,-.75,-.5],superbike:[.345,.871,.310,.02,-.45,-.35],police_bike:[.210,1.077,.336,.018,-.4,-.05]};
 // where his eyes are from the grips: back, up, and how far he looks down (radians)
 const EYE93={bicycle:[.60,.42,.17],ebike:[.60,.42,.17],bmx:[.62,.45,.19],escooter:[.50,.47,.24],moped:[.60,.42,.17],motorcycle:[.60,.36,.13],dirtbike:[.58,.40,.16]};
 const bar93=v=>BAR93[v.skin]||BAR93[v.model];
@@ -15,8 +15,9 @@ function holds93(R,v,M,o){const h=o.hands;
  if(v.model==="kart"){const K=R.props?.karts?.active?.get(v.id);if(!K)return false;K.sw.updateMatrix();K.swTurn.updateMatrix();const W=H93.w.multiplyMatrices(M,H93.z.makeRotationY(Math.PI/2)).multiply(K.sw.matrix).multiply(K.swTurn.matrix);
   // the wheel's own axes: x to his right, y up, z towards him
   for(let i=0;i<2;i++){const A=i?-1:1,q=h[i],s=Math.sin(1.3),c=Math.cos(1.3),r=.14;q.rimC.set(A*s*r,c*r,0).applyMatrix4(W);q.rimT.set(A*c,-s,0).transformDirection(W);q.p.set(A*s*(r+.022),c*(r+.022),.027).applyMatrix4(W);q.F.set(-A*s*.3,.1-c*.3,-1).transformDirection(W);q.N.set(-A*s,-c,-.3).transformDirection(W);q.pole.set(-.25,-.75,A*.55).transformDirection(M);q.rimR=.0125;q.thumb=.8}return true}
- if(v.def?.f1Wheels||cab93(v)){const f1=!!v.def.f1Wheels,s71=v.seated71,D=v.def.driver;if(!f1&&!s71)return false;const wx=f1?D.fwd+xK.fwd-.03:s71.x+.48,wy=f1?D.eye-xK.down-.035:s71.y-.365,wz=f1?0:s71.z,R9a=f1?.112:.162,t=f1?Math.max(-1.3,Math.min(1.3,(v.player?v.steer||0:v.steerVis||0)*3)):s71.turn81||0;
-  for(let i=0;i<2;i++){const m=i?-1:1,q=h[i],a=m*(f1?1.5708:1.36)+t,c=Math.cos(a),s=Math.sin(a);q.rimC.set(wx,wy+R9a*c,wz+R9a*s).applyMatrix4(M);q.rimT.set(0,-s*m,c*m).transformDirection(M);q.p.set(wx-.027,wy+(R9a+.021)*c,wz+(R9a+.021)*s).applyMatrix4(M);q.F.set(1,.1-c*.3,-s*.3).transformDirection(M);q.N.set(.3,-c,-s).transformDirection(M);q.pole.set(-.3,f1?-1:-.75,m*(f1?-.05:.5)).transformDirection(M);q.rimR=f1?.021:.0165;q.thumb=.85}return true}
+ if(v.def?.f1Wheels||cab93(v)){const f1=!!v.def.f1Wheels,s71=v.seated71,D=v.def.driver;if(!f1&&!s71)return false;const wh=f1?null:s71.wh93;if(wh){const t=(s71.turn81||0)*.8,ca=Math.cos(wh[4]),sa=Math.sin(wh[4]);for(let i=0;i<2;i++){const m=i?-1:1,q=h[i],a=m*wh[5]+t,c=Math.cos(a),s=Math.sin(a),r=wh[3],r2=r+.020;q.rimC.set(wh[0]+r*c*sa,wh[1]+r*c*ca,wh[2]+r*s).applyMatrix4(M);q.rimT.set(-s*m*sa,-s*m*ca,c*m).transformDirection(M);q.p.set(wh[0]+r2*c*sa-.026*ca,wh[1]+r2*c*ca+.026*sa,wh[2]+r2*s).applyMatrix4(M);q.F.set(1,.05-c*.35,-s*.3).transformDirection(M);q.N.set(.3,-c,-s).transformDirection(M);q.pole.set(-.35,-.85,m*.4).transformDirection(M);q.rimR=.0165;q.thumb=.85}return true}
+  const wx=f1?D.fwd+xK.fwd-.03:s71.x+.48,wy=f1?D.eye-xK.down-.035:s71.y-.365,wz=f1?0:s71.z,R9a=f1?.112:.162,t=f1?Math.max(-1.3,Math.min(1.3,(v.player?v.steer||0:v.steerVis||0)*3)):s71.turn81||0;
+  for(let i=0;i<2;i++){const m=i?-1:1,q=h[i],a=m*(f1?1.5708:1.36)+t,c=Math.cos(a),s=Math.sin(a);q.rimC.set(wx,wy+R9a*c,wz+R9a*s).applyMatrix4(M);q.rimT.set(0,-s*m,c*m).transformDirection(M);q.p.set(wx-.027,wy+(R9a+.021)*c,wz+(R9a+.021)*s).applyMatrix4(M);q.F.set(1,.1-c*.3,-s*.3).transformDirection(M);q.N.set(.3,-c,-s).transformDirection(M);q.pole.set(f1?-.5:-.3,f1?-1:-.75,m*(f1?-.38:.5)).transformDirection(M);q.rimR=f1?.021:.0165;q.thumb=.85}return true}
  const b=bar93(v);if(!b)return false;const thr=/^(dirtbike|motorcycle|moped)$/.test(v.model)?Math.min(1,Math.max(0,v.ph?.thr||0)):0,sport=b[1]<.9;
  for(let i=0;i<2;i++){const m=i?-1:1,q=h[i],tw=i?0:thr*.32,down=sport?.10:-.02,f=Math.cos(down+tw),d=Math.sin(down+tw);
   q.rimC.set(b[0],b[1],m*b[2]).applyMatrix4(M);q.rimT.set(b[4],b[5],1).transformDirection(M);const Fx=f,Fy=-d-.0,Fz=-m*(sport?.30:.12);q.F.set(Fx,Fy,Fz).transformDirection(M);q.N.set(.22-d*.2,-.97,m*(sport?.25:.04)).transformDirection(M);q.p.set(b[0]-.020,b[1]+b[3]+.007,m*(b[2]+.004)).applyMatrix4(M);
@@ -33,6 +34,23 @@ function barArms93(R,v,M){const D=R.cockpit?.driveArms;if(!D||v.mxState==="crash
 const SIT93={kart:{hip:[-.36,.255],lean:-.10,foot:[.50,.19,.135],knee:[.25,1.1,.32],helmet:true}};
 // cars with a roof and glass he can be seen through; lorries, buses and the tractor keep their dark cabs
 const cab93=v=>!!v?.def&&!v.def.open&&!v.def.prop&&v.def.wheels!==2&&v.def.H<2.62&&!v.hasCabin&&!v.burnt&&!v.burning&&!v.hidden;
+// the wheel each bought model brings with it (turned to the right-hand seat by tools93/flipwheel.py): middle ahead, up, to the side, its radius, how far its top leans away, where the hands hold it (radians from the top), and the front of the seat's back
+const WH93={compact:[.272,.826,.311,.204,.44,.85,-.335],coupe2:[.202,.801,.37,.171,.44,.8,-.525],hatch2:[.37,.857,.331,.204,.44,.8,-.285],minivan:[.902,1.086,.421,.204,.44,.8,.355],offroad:[.11,1.061,.442,.206,.43,.85,-.375],pickup:[.776,1.111,.427,.204,.44,.85,.285],sedan:[.415,.826,.328,.206,.44,.8,-.135],sport2:[.346,.634,.345,.163,.35,1.15,-.25],suv2:[.492,1.111,.423,.204,.44,.85,-.105],wagon:[.418,.828,.329,.207,.44,.8,-.135],
+ bmwx3:[.353,1.089,.392,.184,.38,1.36,-.2],bmwm3:[.384,.926,.366,.183,.40,1.36,-.2],volvos60:[.414,.829,.399,.184,.31,1.2,-.2],mercedeseqc:[.376,.995,.387,.208,.52,1.3,-.2],jaguargt2:[.03,.702,.404,.156,.27,1.3,-.5]};
+// the same for the cars that borrow a modelled body, in their own size
+const like93={};for(const[k,l]of Object.entries(BODY92))for(const[m]of l)like93[m]=k;
+function wheel93(m){if(WH93[m])return WH93[m];const k=like93[m],w=WH93[k];if(!w)return null;const a=Os[m],b=Os[k];if(!a||!b)return null;const x=a.L/b.L,y=m==="van"?1.1:a.H/b.H,z=a.W/b.W;return WH93[m]=[w[0]*x,w[1]*y,w[2]*z,w[3]*(y+z)/2,w[4],w[5],w[6]*x]}
+// the seat goes where that wheel can be reached
+const MOVE93={renegade:[-.04,-.11],vwt1:[-.03,-.10]};
+function seatAt93(v,a){const w=wheel93(v.model),d=MOVE93[v.model];if(d){a.x+=d[0];a.y+=d[1]}if(!w)return a;a.wh93=w;a.x=Math.max(w[6]+.1,w[0]-.45);a.z=w[2];return a}
+const SITT93=.25;
+// a dashboard for the cars whose model is empty inside: soft top falling to the glass, a hood over the dials in front of the driver, a lip along the bottom. One metre wide, scaled to the car; +z is the driver's side
+function dash93(){const g=new St(1,1,1,5,4,22),p=g.attributes.position,s=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+ for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const top=y+.5,f=x+.5,hood=s(.05,.13,z)*(1-s(.33,.41,z));
+  // x: 0 at the driver's edge, 1 at the glass
+  y-=top*(.62*f*f+.10*(1-s(0,.16,f)));y+=top*hood*.42*(1-s(.25,.8,f));x-=top*hood*.12*(1-f);x+=(1-top)*(1-f)*.16;const e=Math.max(0,Math.abs(z)-.43)/.07;y-=top*e*e*.12;p.setXYZ(i,x,y,z)}
+ g.computeVertexNormals();return g}
+const DASH93={vwt1:[0,-.17],orange_super:[-.13,-.03],renegade:[-.05,-.02],lux_saloon:[-.05,-.02],lux_tourer:[-.04,-.02]};
 const WHO93=new WeakMap;
 function sit93(v){if(!v||v.player&&P.countyCab?.aim9)return null;const k=SIT93[v.model];if(k)return k;if(v.def?.f1Wheels){const m=v.def.helmet;return m?v._sit93||=f1sit93(m):null}if(!cab93(v))return null;const a=seat71(v,P.cockpit?.layout?.(v.model,v.def));return a.sit93||={eye:[a.x,a.y-.015,a.z],lean:-.2,foot:[a.x+.74,Math.max(.3,a.y-.9),.12],knee:[a.x+.3,a.y+.4,.2],glass:true}}
 const f1sit93=m=>Object.defineProperty({eye:[m[0]+.075,m[1]+.145,0],lean:-.42,foot:[m[0]+1.25,.34,.08],knee:[m[0]+.7,1.2,.12],tuck:.5,helmet:true},"toJSON",{value:()=>void 0});
