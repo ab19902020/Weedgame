@@ -15,4 +15,6 @@
 
 Installer: version code 10911. Players' saves are kept; nothing in them was renamed.
 
+Signed APK: `Run-the-County-1.9.04-dev-71.apk`, 418,599,327 bytes, SHA-256 `95c151514a2a50d8c880603ab77c1dcd07210999a661ba748fdadd3e9137eee3`, signed with the original certificate. The APK itself is not in the repository (GitHub takes no files this big).
+
 Folders: `src/` new parts of the game, `patches/` changes to older code (they run in the order of their names), `shell/` the changed parts of the Android program (since 1.9.03), `tools/` scripts that made the models, textures and voices, `tests/` checks and photo scripts (`tests/ride93.js` every vehicle, `tests/fpw93.js` every outfit in first person).
