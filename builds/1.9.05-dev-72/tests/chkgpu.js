@@ -1,0 +1,1 @@
+const d=window.DEV;d.pushErrorScope("validation");await TR.frame(1/60);const e=await d.popErrorScope();if(!e)return 'no error';const m=e.message.slice(0,400),l=(m.match(/B\d+\/\d+/)||[])[0];return JSON.stringify([m,l,BH.made[l],BH.gone[l]],null,1)

@@ -1,0 +1,5 @@
+# his own arms everywhere: guns, knives, fists and every steering wheel wear the outfit he has on
+before(A,'var CG=class{constructor(t){this.G=t,this.byKey=new Map,t.tiles.listeners.push(',src('arms93.js')+'\n')
+rep(A,'''new os().load("characters/fparms.glb",t=>{let e=t.scene;e.traverse(s=>{s.isMesh&&(s.frustumCulled=false,s.castShadow=false,s.receiveShadow=false)}),e.traverse(sleeve77),e.traverse(detail79),e.updateMatrixWorld(true),this.arms=new p3(''','''armPair93().then(e=>{e.traverse(s=>{s.isMesh&&(s.frustumCulled=false,s.castShadow=false,s.receiveShadow=false)}),e.traverse(sleeve77),base93(e),e.updateMatrixWorld(true),this.arms=new p3(''')
+rep(A,'''e.visible=false,this.G.scene.add(e),this.root=e,this.state=2},void 0,t=>{console.warn("Driving arms failed to load",t),this.state=3})''','''e.visible=false,this.G.scene.add(e),this.root=e,this.state=2}).catch(t=>{console.warn("Driving arms failed to load",t),this.state=3})''')
+rep(A,'pose(t){if(!this.ready)return false;paint79(this);','pose(t){if(!this.ready)return false;tick93();')

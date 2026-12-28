@@ -1,0 +1,3 @@
+// goes along window.PTS = [[name|0,x,z,yaw offset,pitch],...] and takes a picture with the game's own camera where there is a name
+window.RES=null;TR.S=1;const L=[];let first=1;for(const[n,x,z,yo,pt]of window.PTS){L.push(...await WALK72([[x,z]]));if(!n)continue;const g=GC,c=g.brothers.cam;for(let i=0;i<14;i++){c.yaw=g.brothers.me.heading+Math.PI+(yo||0);c.pitch=pt??.12;MY(1/30,false);await PF.wait(2)}const q=g.camera,d=new q.position.constructor(0,0,-1).applyQuaternion(q.quaternion),e=q.position.toArray(),a=[e[0]+d.x,e[1]+d.y,e[2]+d.z],f=q.fov;TR.cam=()=>({e,a,fov:f});if(first){first=0;await TR.pic('zz0',1)}await TR.pic(n,1)}
+window.RES=JSON.stringify(L,null,1);return window.RES

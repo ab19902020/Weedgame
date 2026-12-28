@@ -1,0 +1,2 @@
+window.RES=null;const o=[];for(const q of GC.cityFar.L){const a=q.a;if(!a?.it)continue;let n=0,t=0,mx=0;while(a.it&&n<90000){const s=performance.now();a.step(3);const d=performance.now()-s;t+=d;mx=Math.max(mx,d);n++;if(n%20===0||d<.3)await PF.wait(1)}o.push([q.c.key,a.ready,a.failed,'steps',n,'ms',t|0,'worst',mx.toFixed(1),a.blocks,a.trees,a.chunks.length,a.tex?.image?.depth])}
+window.RES=JSON.stringify(o);return window.RES;

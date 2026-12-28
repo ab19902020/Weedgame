@@ -1,0 +1,13 @@
+# dev-69: gunshot wounds in the body itself, limbs and heads that come off cleanly, no hanging clouds of blood
+before(A,'var CG=class{constructor(t){this.G=t,this.byKey=new Map,t.tiles.listeners.push(',src('wound92.js')+'\n')
+rep(A,'c=i.zone==="head"&&i.lethal&&!t.officer&&!t.headLost&&(l||r&&i.distance<=12);','c=i.zone==="head"&&i.lethal&&!t.headLost&&(l||r&&i.distance<=12);')
+rep(A,'if(h&&d&&!t.officer&&!(t.lostLimbs&d)&&!n){','if(h&&d&&(!t.officer||t.dead)&&!(t.lostLimbs&d)&&!n){')
+rep(A,'p={...i,markScale:f,sprayScale:','p={...i,again:n,markScale:f,sprayScale:')
+rep(A,'this.wound(t,g,A,{zone:a?"head":"torso",markScale:r,lying:!!s.stamp})','this.wound(t,g,A,{zone:a?"head":"torso",markScale:r,lying:!!s.stamp,blade:i,fist:!i})')
+rep(A,'b=Math.round((i?19:14)*r);for(let y=0;y<b;y++){let w=i?(y/(b-1)-.5)*n:0','b=Math.round((i?15:a?5:0)*r);for(let y=0;y<b;y++){let w=i?(y/(b-1)-.5)*n:0')
+rep(A,'(A.z+c*w+ri(-.24,.24))*M,ri(.009,.028)*r,p,x)','(A.z+c*w+ri(-.24,.24))*M,i?ri(.003,.009):ri(.0016,.0036),p,x)')
+rep(A,'this.parts=new we(new Be(1,8,6),new ze({roughness:.8}),72)','this.parts=new we((()=>{const g=new Be(1,9,7),q=g.attributes.position;for(let i=0;i<q.count;i++){const x=q.getX(i),y=q.getY(i),w=q.getZ(i),k=1+.24*Math.sin(x*5.1+y*3.3)*Math.cos(w*4.7+y*2.1);q.setXYZ(i,x*k,y*k,w*k)}g.computeVertexNormals();return g})(),new vt({roughness:.42}),72)')
+rep(A,'this.gi=0,this.growing=[],this.wounded=new Set}','this.gi=0,this.growing=[],this.wounded=new Set}',1)
+rep(A,'for(let[r,l]of this.active)a.has(r)||this.remove(r,l);return a}remove(t,e){if(','rigs92(this,t);for(let[r,l]of this.active)a.has(r)||this.remove(r,l);return a}remove(t,e){e.cut92&&uncut92(e);if(')
+rep(A,'n.colorNode=Q(H(.075,.0025,.002),H(.26,.012,.008),_.mul(.4).add(u(92).mul(.45)))','n.colorNode=Q(H(.026,.0013,.0011),H(.092,.0040,.0030),_.mul(.4).add(u(92).mul(.45)))')
+rep(A,'s.colorNode=H(.11,.004,.003),this.drops=new we(','s.colorNode=H(.070,.0026,.0020),this.drops=new we(')

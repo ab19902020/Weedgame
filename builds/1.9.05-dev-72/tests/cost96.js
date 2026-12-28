@@ -1,0 +1,5 @@
+// cost of the picture from the air: new city view against the old one, same place; triangles, draw calls, ms per frame (two rounds)
+window.RES=null;const F=GC.flight,S=F.st,out=[];const[X0,Y0,Z0,D0]=window.JP,h=D0*Math.PI/180;const set=()=>{S.p.set(X0,Y0,Z0);S.q.setFromAxisAngle(new S.p.constructor(0,1,0),-h)};
+const u0=GC.cityFar.constructor.prototype.update;const R=GC.renderer;window.NOR=0;window.NOSUB=0;
+const one=async old=>{GC.cityFar.t=0;for(let i=0;i<4;i++){set();MY(1/30,false)}for(const q of GC.cityFar.L){if(old&&q.g){q.g.visible=true;if(q.a)q.a.group.visible=false}}let T=[];const keep=GC.cityFar.update;if(old)GC.cityFar.update=()=>{};let tri=0,dc=0;for(let i=0;i<6;i++){set();const t=performance.now();MY(1/60,true);await R.backend?.device?.queue?.onSubmittedWorkDone?.();T.push(performance.now()-t);tri=R.info.render.triangles;dc=R.info.render.drawCalls;await PF.wait(5)}delete GC.cityFar.update;T.sort((a,b)=>a-b);out.push([old?'old':'new',T[2].toFixed(0)+' ms',tri,dc])};
+await one(false);await one(true);await one(false);await one(true);window.RES=JSON.stringify(out);return window.RES;

@@ -1,0 +1,1 @@
+const g=GC,m=g.brothers.me;TR.F=[];TR.S=1;for(const[n,o]of PL){if(Math.hypot(m.x-o[0],m.z-o[1])>120)await TR.go(o[0],o[1],3000);const y=g.tiles.terrain(o[0],o[1])??10;m.x=o[0]+3;m.z=o[1]+6;TR.cam=()=>({e:[o[0]+1.6,y+1.7,o[1]+2.6],a:[o[0],y+.4,o[1]],fov:55});for(let k=0;k<24;k++){MY(1/30,false);await PF.wait(40)}await TR.pic(n,3)}AR.F=TR.F;TR.cam=null;return 1

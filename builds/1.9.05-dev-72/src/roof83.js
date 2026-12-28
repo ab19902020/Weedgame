@@ -1,0 +1,4 @@
+// a small house whose roof was measured as flat gets the pitched roof its neighbours have (only plain, nearly rectangular ones)
+function roof83(f,r){if(f[3]>0||f[10]!==1||f[12]>0||f[14]>.5||!(f[2]>3.6&&f[2]<9)||!r||r.length<4||r.length>9)return;let A=0,b=null;const n=r.length;for(let i=0;i<n;i++){const p=r[i],q=r[(i+1)%n];A+=p[0]*q[1]-q[0]*p[1]}A=Math.abs(A/2);if(A<28||A>240)return;
+ for(let i=0;i<n;i++){const p=r[i],q=r[(i+1)%n],L=Math.hypot(q[0]-p[0],q[1]-p[1]);if(L<2)continue;const c=(q[0]-p[0])/L,s=(q[1]-p[1])/L;let a=1e9,B=-1e9,d=1e9,D=-1e9;for(const[x,z]of r){const u=x*c+z*s,v=z*c-x*s;a=Math.min(a,u);B=Math.max(B,u);d=Math.min(d,v);D=Math.max(D,v)}const S=(B-a)*(D-d);if(!b||S<b.S)b={S,c,s,u:(a+B)/2,v:(d+D)/2,L:B-a,W:D-d}}
+ if(!b||A/b.S<.8)return;let{c,s,u,v,L,W}=b,x=u*c-v*s,z=u*s+v*c,a=Math.atan2(s,c);if(W>L){[L,W]=[W,L];a+=Math.PI/2}if(W<4||W>11)return;f[3]=1;f[4]=Math.max(1.5,Math.min(3.3,W*.34));f[5]=x;f[6]=z;f[7]=a;f[8]=L;f[9]=W}

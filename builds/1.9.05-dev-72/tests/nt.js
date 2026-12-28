@@ -1,0 +1,1 @@
+window.RES=null;GC.world.s.t=(window.HR2||21)*3600;const S=GC.flight.st,p0=S.p.clone();for(let i=0;i<200;i++){MY(1/20,false);S.p.copy(p0);if(i%20===0)await PF.wait(5)}window.RES='night '+GC.U.night.value.toFixed(2)+' exp '+GC.renderer.toneMappingExposure.toFixed(2);return window.RES;

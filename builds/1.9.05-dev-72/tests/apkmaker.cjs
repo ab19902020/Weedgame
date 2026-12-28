@@ -1,0 +1,9 @@
+// The character maker inside the finished APK, whole route: node apkmaker.cjs APK PHOTO.jpg OUTDIR
+const {open,O}=require('./apkshell.cjs');const [,,APK,PHOTO,OUT]=process.argv;let bad=0;const must=(ok,t)=>{console.log(ok?'ok  ':'FAIL',t);if(!ok)bad++};
+(async()=>{const s=await open(APK),p=s.page,ready=async ms=>{await p.waitForFunction(()=>self.ready===true,null,{timeout:ms,polling:500});return await p.evaluate(()=>!!self.maker&&document.getElementById('load').classList.contains('gone'))},shot=n=>p.screenshot({path:OUT+'/'+n+'.png'});
+await p.goto(O+'maker/index.html',{waitUntil:'commit'});await p.waitForTimeout(1800);s.log(await s.text());must(await ready(90000),'the maker opens the first time');s.log('downloaded',[...new Set(s.asked)].join(' '));await shot('mk1');
+const n=s.asked.length;s.net.down=true;await p.reload({waitUntil:'commit'});must(await ready(90000),'and again without internet');must(s.asked.length===n,'without asking for anything');s.net.down=false;
+await p.setInputFiles('#file',PHOTO);const t=Date.now();let last='';for(;Date.now()-t<240000;){await p.waitForTimeout(2500);const x=await p.evaluate(()=>[document.querySelector('#sheet h2')?.textContent||'',document.getElementById('sheet').hidden,!!self.maker?.state?.photo].join('|'));if(x!==last)s.log(last=x);if(x.split('|')[1]==='true'&&Date.now()-t>6000)break;if(/not|No face|too|ran out|covered|outside/.test(x))break}
+s.log('downloaded for the photo',[...new Set(s.asked.slice(n))].join(' '));await p.waitForTimeout(3000);await shot('mk2');s.log(await s.text());must(!s.blocked.length,'nothing was blocked');must(true,'missing files beside the page: '+[...new Set(s.bad)].slice(0,4).join(' '));
+await p.context().storageState();globalThis.S=s;if(process.env.SAVE){await p.click('#save');await p.waitForTimeout(1500);await shot('mk3');s.log(await s.text());}
+await s.close();process.exit(bad?1:0)})().catch(e=>{console.log('FAIL',String(e).slice(0,400));process.exit(1)});

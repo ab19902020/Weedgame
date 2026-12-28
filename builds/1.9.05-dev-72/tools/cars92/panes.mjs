@@ -1,0 +1,6 @@
+import fs from 'fs';const D='../game57/assets/www/vehicles',j=JSON.parse(fs.readFileSync(D+'/carpack.json')),b=fs.readFileSync(D+'/carpack.bin'),B=b.buffer.slice(b.byteOffset,b.byteOffset+b.length),h=j.layout,n=j.vertices,P=new Float32Array(B,h.position.offset,n*3),N=new Int8Array(B,h.normal.offset,n*4),K=new Uint8Array(B,h.part.offset,n),U=new Uint16Array(B,h.uv.offset,n*2),I=new (h.index.type==='u32'?Uint32Array:Uint16Array)(B,h.index.offset,j.indices);
+console.log(JSON.stringify(j.cars.map(c=>({n:c.name,paint:c.paint,L:c.L,W:c.W}))));
+const c=j.cars.find(c=>c.name==='minivan'),v=c.vStart,key=i=>[0,1,2].map(a=>Math.round(P[(v+i)*3+a]*500)).join(),par=new Map,find=k=>{while(par.get(k)!==k)k=par.get(k);return k};
+const T=[];for(let i=c.iStart;i<c.iStart+c.iCount;i+=3)if(K[v+I[i]]===1){const k=[0,1,2].map(a=>key(I[i+a]));k.forEach(q=>par.has(q)||par.set(q,q));const r=find(k[0]);par.set(find(k[1]),r);par.set(find(k[2]),r);T.push(i)}
+const G={};for(const i of T){const r=find(key(I[i])),g=G[r]||=[9,-9,9,-9,9,-9,0,0,0,0];for(let a=0;a<3;a++){const q=v+I[i+a];for(let d=0;d<3;d++){g[d*2]=Math.min(g[d*2],P[q*3+d]);g[d*2+1]=Math.max(g[d*2+1],P[q*3+d])}g[6]+=N[q*4]/381;g[7]+=N[q*4+1]/381;g[8]+=N[q*4+2]/381}g[9]++}
+for(const g of Object.values(G))console.log(g.map(x=>+x.toFixed(2)).join(' '));

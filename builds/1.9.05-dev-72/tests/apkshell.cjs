@@ -1,0 +1,17 @@
+// The finished APK in a browser by the rules of the real Android shell (Theatre / CountyGame / Main, read out of classes.dex):
+//   its own address -> the file out of the APK, same types, an empty 404 when it is missing; every other http(s) address -> an empty 403, except the
+//   one the shell lets through (taken from the APK's own classes2.dex, so an old APK fails here exactly as it does on a phone). Web sockets are not asked.
+// open(apk) -> { page, log(), net: { down } , asked, close }
+const {chromium}=require('playwright'),fs=require('fs'),zlib=require('zlib');const O='https://appassets.androidplatform.net/';
+const M={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',wasm:'application/wasm',png:'image/png',jpg:'image/jpeg',svg:'image/svg+xml',ogg:'audio/ogg',glb:'model/gltf-binary'};
+function apk(file){const fd=fs.openSync(file,'r'),size=fs.fstatSync(fd).size,rd=(p,n)=>{const b=Buffer.alloc(n);fs.readSync(fd,b,0,n,p);return b};const tail=rd(size-70000,70000),e=tail.lastIndexOf(Buffer.from([80,75,5,6])),cs=tail.readUInt32LE(e+12),cd=rd(tail.readUInt32LE(e+16),cs),T=new Map();
+ for(let p=0;p<cs&&cd.readUInt32LE(p)===0x02014b50;){const n=cd.readUInt16LE(p+28);T.set(cd.toString('utf8',p+46,p+46+n),[cd.readUInt16LE(p+10),cd.readUInt32LE(p+20),cd.readUInt32LE(p+42)]);p+=46+n+cd.readUInt16LE(p+30)+cd.readUInt16LE(p+32)}
+ return n=>{const t=T.get(n);if(!t)return null;const h=rd(t[2],30),d=rd(t[2]+30+h.readUInt16LE(26)+h.readUInt16LE(28),t[1]);return t[0]?zlib.inflateRawSync(d):d}}
+async function open(file,{size=[900,400],quiet=false,pre}={}){const get=apk(file),dex=get('classes2.dex').toString('latin1'),allow=(dex.match(/https:\/\/raw\.githubusercontent\.com\/[\w./-]*/)||[''])[0],net={down:false},t0=Date.now(),R={asked:[],blocked:[],bad:[],net,allow};
+ const log=R.log=(...a)=>console.log(((Date.now()-t0)/1000).toFixed(1),...a);log('the shell lets through:',allow||'nothing');
+ const b=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--ignore-gpu-blocklist']}),c=await b.newContext({viewport:{width:size[0],height:size[1]},hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36',ignoreHTTPSErrors:true});
+ await c.route(u=>/^https?:/.test(u.href),r=>{const u=r.request().url();if(u.startsWith(O)){let q=decodeURIComponent(new URL(u).pathname);if(q==='/'||!q)q='/index.html';const d=get('assets/www'+q);if(!d){R.bad.push(q);return r.fulfill({status:404,contentType:'text/plain',body:''})}return r.fulfill({status:200,contentType:M[q.split('.').pop()]||'application/octet-stream',headers:{'cache-control':'no-cache'},body:d})}
+  if(allow&&u.startsWith(allow)){R.asked.push(u.split('/').pop());return net.down?r.abort('internetdisconnected'):r.continue()}R.blocked.push(u);if(!quiet)log('BLOCKED',u.slice(0,140));return r.fulfill({status:403,contentType:'text/plain',body:''})});
+ const p=await c.newPage();p.on('pageerror',x=>log('PAGEERR',(x.stack||String(x)).slice(0,300)));if(!quiet)p.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource/.test(m.text()))log('error',m.text().slice(0,240))});if(pre)await p.addInitScript(pre);
+ return Object.assign(R,{page:p,context:c,O,close:()=>b.close(),text:()=>p.evaluate(()=>(document.body?.innerText||'').replace(/\s+/g,' ').slice(0,260))})}
+module.exports={open,O};
