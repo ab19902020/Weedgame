@@ -7,3 +7,11 @@
 - **Wardrobe**: an outfit that could not be put on is tried again up to five times instead of silently staying off.
 - **Flying**: the dark ghost land and slabs are gone, cities complete from the air.
 - **Zombie games**: blood, smoke, light beams and floor shadows are drawn again (missing since 1.8.93 at some settings).
+
+## Tested
+
+- Police: scripted in the running game (shot at a car, theft seen and unseen, a stolen police car, 14 car swaps in a chase).
+- Wardrobe: whole outfits on a character made from a photo, low and high quality. The fault reported from a phone was not reproduced.
+- Console: opened from the TV, games list, switched off again, older web games; the three games on their own test page with simulated controllers.
+- The signed APK: start screen, character from a photo, town loads.
+- Not tested: a real phone, real controllers, the silo's frame rate at high quality.
