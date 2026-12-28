@@ -3,10 +3,10 @@
 An open-world game for Android: Berkshire at full size, and London, Manchester, Liverpool and Bristol as islands with bridges and airports. Races, zombies, robberies, plane drops, football,
 fishing, and now online with friends.
 
-**Current version: 1.9.01 dev-68.**
+**Current version: 1.9.02 dev-69.**
 
 * **`game/`**: the complete current game, ready to run, with its build and picture tool. Start with `game/README.md`.
-* `builds/1.9.01-dev-68/`: the code of this version and what changed. Older versions are beside it.
+* `builds/1.9.02-dev-69/`: the code of this version and what changed. Older versions are beside it.
 * `server/`: the server for playing with friends.
 * `AGENTS.md`: the start page for AI helpers. `docs/chatgpt/SCREENS-TASKS.md`: the finished screen tasks for ChatGPT.
 * `src/` and `www/` at the top of the repository are the **old 1.7.23 game**, kept as history. Everything below this line is about those older versions.

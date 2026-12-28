@@ -38,7 +38,7 @@ class Fun92{
  update(dt){const s=this.s,me=s.me,v=me.v;this.t+=dt;if(this.sayT>0&&(this.sayT-=dt)<=0&&this.box){this.box.hidden=true}this.start(dt);if(s.state!=="racing"||s.stop74){if(this.items)this.draw(dt);return}
   if(this.mulT>0&&(this.mulT-=dt)<=0)this.mult=1;this.hitT+=dt;if(me.done==null&&v)this.style(dt,me,v);if(this.items){this.play(dt);this.draw(dt)}}
  // the start: foot down just before the lights go
- start(dt){const s=this.s,me=s.me,v=me.v;if(this.go)return;const th=v.thr92||0;if(s.state==="countdown"){if(th>.5)this.thrAt??=s.t;else if(th<.3)this.thrAt=null;if(s.t>-3&&s.t<-1.2&&!this.told){this.told=true;this.say("GAS JUST BEFORE GO: PERFECT START")}return}
+ start(dt){const s=this.s,me=s.me,v=me.v;if(this.go)return;const th=v.thr92||0;if(s.state==="countdown"){if(th>.5)this.thrAt??=s.t;else if(th<.3)this.thrAt=null;if(s.t>-3&&s.t<-1.2&&!this.told){this.told=true;this.say("GAS JUST BEFORE GO: PERFECT START");this.box?.classList.add("low")}return}
   if(s.state!=="racing")return;if(s.t>.45){this.go=true;return}if(th<=.5&&this.thrAt==null)return;const a=this.thrAt??s.t;this.go=true;for(const p of s.racers)if(!p.player&&!p.net63&&Math.random()<.45)p.boostT=p.boostT0=.35+Math.random()*.6;if(!this.solo)return;
   if(a>=-.5){me.boostT=me.boostT0=1.25;this.score+=150;this.say(a>=0?"QUICK START":"PERFECT START",150);this.G.haptics?.rumble?.(.7,.6,260);this.G.audio?.nitro?.(v,1,true)}else if(a>=-1){me.boostT=me.boostT0=.6;this.say("GOOD START",50);this.score+=50}else{this.say("WHEELSPIN",0,true);this.puffs(v,5)}}
  puffs(v,n,col=0){const c=Math.cos(v.heading),q=Math.sin(v.heading),L=(v.def?.L||2)/2*.75,W=(v.def?.W||1.2)/2*.8;for(let i=0;i<n;i++)for(const s of[-1,1])this.G.tyreFx?.puff?.(v.x-c*L-q*W*s,v.y+.12,v.z-q*L+c*W*s,-c*1.5,-q*1.5,0,col,.9)}
@@ -110,3 +110,6 @@ function drone92(R,dt){const t=R.race,D=R.G.drone;if(t.ringm92===undefined){t.ri
  if(ch)t.ringm92.instanceMatrix.needsUpdate=true}
 function gate92(R,g){const t=R.race,D=R.G.drone,l=g.local(D.p,dv92),k=g.w?Math.max(Math.abs(l.x)/g.w,Math.abs(l.y)/g.h)*2:Math.hypot(l.x,l.y)/g.R;if(k<.38){t.bull92=(t.bull92||0)+1;push92(D,3+Math.min(3,t.bull92*.6));t.score92=(t.score92||0)+20*Math.min(5,t.bull92);const e=R.q(".drPop");e.textContent="BULLSEYE"+(t.bull92>1?" \u00d7"+t.bull92:"")+" \u00b7 "+e.textContent;R.G.haptics?.rumble?.(.25,.35,90)}else t.bull92=0}
 function dcash92(t){return Math.round(Math.min((t.C?.prize||500)*.35,(t.score92||0)*.8)/10)*10}
+// starting places that are less than 2.7 m apart: the second car of the row stands a length further back
+const seen92=new WeakSet();
+function stag92(V,R){if(!V?.grid||seen92.has(V)||V.kart||V.gp||V.mx||R.typeOf(V)==="drag")return V;seen92.add(V);const g=V.grid;for(let i=1;i<g.length;i++){const a=g[i-1],b=g[i];if(Math.hypot(a[0]-b[0],a[1]-b[1])<2.7){const n=b.slice();n[0]-=Math.cos(b[2])*4.2;n[1]-=Math.sin(b[2])*4.2;g[i]=n}}return V}

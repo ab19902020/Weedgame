@@ -33,3 +33,6 @@ rep(A,'raceLine:["Racing line","Full (all the way round)","Corners (braking and 
 rep(A,'this.hud.G.raceLine=/^Off/','this.hud.G.kartItems92=this.settings.kartItems!=="Off",this.hud.G.raceLine=/^Off/')
 # narrow streets: the second car of each row starts a car's length back, so that mirrors do not touch
 rep(A,'let a=6+Math.floor(n/2)*8,r=t?((e-Math.round(a/4))%s+s)%s','let a=6+Math.floor(n/2)*8+(n%2&&o14[((e|0)%s+s)%s][3]<2.6?4:0),r=t?((e-Math.round(a/4))%s+s)%s')
+# the same for the races with fixed starting places
+rep(A,'let s=this.G,i=this.find(t),n=s.brothers,a=n.me;if(!i)return;','let s=this.G,i=stag92(this.find(t),this),n=s.brothers,a=n.me;if(!i)return;')
+rep(A,'start(t){let e=this.G,s=e.brothers.me,i=e.brothers.vehicleOf(s);if(!i)return;if(QM(e),','start(t){stag92(t,this);let e=this.G,s=e.brothers.me,i=e.brothers.vehicleOf(s);if(!i)return;if(QM(e),')
