@@ -3,24 +3,24 @@
 const GAMES92={
  skate:["Street skating","Points in one 90 second session at Sonning Bay",[600,1800,4000],"pts",0,"launch84:skate_radical"],
  surf:["Surfing","Seconds on one wave",[5,10,18],"s",0,"launch84:surf_short"],
- chute:["Bullseye landing","Metres from the middle of the target",[15,6,2],"m",1],
+ chute:["Bullseye landing","Metres from the middle of the target",[15,6,2],"m",1,"fn:dive"],
  km:["Rolling kilometre","Seconds for one kilometre on any bike",[130,95,65],"s",1,"launch84:bicycle"],
  mx:["Motocross","Points for one jump",[500,1200,2500],"pts",0,"app:races"],
  race:["Car racing","Races won",[1,5,20],"wins",0,"app:races"],
  kart:["Go-karts","Kart races won",[1,5,15],"wins",0,"app:races"],
  drone:["Drone racing","Drone races won",[1,4,10],"wins",0,"app:drone"],
  boxing:["Brawl card","Different fighters beaten",[3,6,9],"beaten",0,"app:fight28"],
- pitch:["Stadium football","Your goals in one match",[1,3,5],"goals",0,"launch84:football"],
+ pitch:["Stadium football","Goals for your side in one match",[1,3,5],"goals",0,"launch84:football"],
  yard:["Garden football","Goals in a row",[3,6,12],"in a row",0,"launch84:garden"],
- darts:["Pub darts","Score with three darts",[60,100,140],"pts",0],
- pool:["Pub pool","Balls potted in one visit",[2,4,7],"balls",0],
+ darts:["Pub darts","Score with three darts",[60,100,140],"pts",0,"fn:darts"],
+ pool:["Pub pool","Balls potted in one visit",[2,4,7],"balls",0,"fn:pool"],
  casino:["Casino","Ahead when you leave a table",[200,1000,5000],"\xA3",0],
  fish:["Fishing","Weight of one fish",[4,12,25],"lb",0,"app:angler"],
  jobs:["Local jobs","Jobs finished",[3,10,25],"jobs",0,"app:local"],
  patrol:["Police patrol","Arrests in one shift",[1,3,6],"arrests",0,"patrol32:"],
  heist:["Robbery","Cash you got clean away with",[2000,15000,60000],"\xA3",0],
  drop:["Drop Zone","Your place at the end",[10,4,1],"place",1,"app:royale"],
- ship:["Shipment","Kills in one match",[8,18,30],"kills",0],
+ ship:["Shipment","Kills in one match",[8,18,30],"kills",0,"fn:ship"],
  bus:["Night Bus","Rounds survived",[4,8,15],"rounds",0,"app:outbreak",1],
  watch:["Night Watch","Points in one watch",[800,1700,2600],"pts",0,"app:outbreak",1],
  swarm:["Outbreak","Infected put down in one run",[40,120,300],"down",0,"app:outbreak",1]};
@@ -49,7 +49,8 @@ function game92(id,v=1,o={}){try{const G=GAMES92[id];if(!G)return;const S=shelf9
 // the phone page
 function games92(){const S=shelf92(),D=daily92(),ids=Object.keys(GAMES92),c=[1,2,3].map(m=>ids.filter(i=>(S[i]?.m||0)>=m).length),go=(i)=>{const t=GAMES92[i][5];return t?'<button data-act="go92" data-arg="'+i+'" aria-label="Play '+GAMES92[i][0]+'">Play</button>':""};
  return'<div class="gm92"><div class="top"><span>'+medal92(3,34)+"<b>"+c[2]+"</b></span><span>"+medal92(2,34)+"<b>"+(c[1]-c[2])+"</b></span><span>"+medal92(1,34)+"<b>"+(c[0]-c[1])+"</b></span></div><h3>Today"+(D.run>1?" \xB7 "+D.run+" days in a row":"")+"</h3>"+D.L.map(q=>'<div class="row day'+(q.ok?" ok":"")+'"><b class="tick92">'+(q.ok?"\u2713":"\xA3500")+"</b><div><b>"+dtext92(q)+"</b></div>"+(q.ok?"":go(q.g))+"</div>").join("")+"<h3>Medals</h3>"+ids.map(i=>{const G=GAMES92[i],r=S[i],m=r?.m||0;return'<div class="row">'+medal92(m,38)+"<div><b>"+G[0]+"</b><span>"+G[1]+"</span><em>"+(r&&r.b!=null?"Best "+val92(i,r.b)+" \xB7 ":"")+(m<3?NM92[m+1]+" "+val92(i,G[2][m]).replace(".0 "," "):"All medals won")+"</em></div>"+go(i)+"</div>"}).join("")+'<button class="phRow" data-act="app" data-arg="club28">County Club stamps</button></div>'}
-function go92(ph,id){const[k,v]=(GAMES92[id]?.[5]||"").split(":");if(k==="launch84"){ph.toggle(false);return launch84(ph.G,v)}if(k)return ph.act(k,v||undefined)}
+function go92(ph,id){const[k,v]=(GAMES92[id]?.[5]||"").split(":");if(k==="launch84"){ph.toggle(false);return launch84(ph.G,v)}
+ if(k==="fn"){const g=ph.G,m=g.brothers.me,no=g.royale?.canStart?.()||(g.localJobs?.job||m.inside||m.swimming||g.parachute?.state||g.racing?.race?"Finish what you are doing and go outside first":"");if(no)return g.hud.toast(no,3);ph.toggle(false);if(v==="ship")return g.shipment.openMenu();if(v!=="dive")return g.interiors.games.start(v,{name:"The Crown"});if(g.brothers.vehicleOf(m))return g.hud.toast("Get out first",2);const h=m.heading||0;return g.parachute.start({x:m.x,y:(g.tiles.terrain(m.x,m.z)??m.y)+650,z:m.z},new G(Math.cos(h)*14,-4,Math.sin(h)*14),h,"jet")}if(k)return ph.act(k,v||undefined)}
 // ---- skating: ninety seconds, six letters ----
 const LET92="COUNTY";
 class Skate92{

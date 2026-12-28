@@ -28,3 +28,7 @@ rep(A,'this.state="canopy",this.open=0,','this.state="canopy",this.open=0,setTim
 rep(A,'if(this.state=null,!this.drop&&','if(this.state=null,!this.drop&&') if F[A].count('if(this.state=null,!this.drop&&') else None
 rep(A,'c=-a.y;if(this.drop=','c=-a.y;if(this.state==="canopy")e.bull92?.landed(t);if(this.drop=')
 rep(A,'if(!r.who&&a.s===50)badge28("bull");','if(!r.who&&a.s===50)badge28("bull");{const d9=this.d92||={w:9,s:0,n:0};if(d9.w!==r.who||d9.n>=3)Object.assign(d9,{w:r.who,s:0,n:0});d9.s+=a.s;if(++d9.n===3&&!r.who&&!this.clock)game92("darts",d9.s,{quiet:1})}')
+# no drone of your own: the club lends one for the race
+rep(A,'kit(t=this.G.brothers.me){return this.streak?.kit||t.items?.drone||null}','kit(t=this.G.brothers.me){return this.streak?.kit||t.items?.drone||this.loan92||null}')
+rep(A,'if(!s?.kit()){e.hud.toast("You need a drone: TechZone sells the Kestrel T3",3);return}','if(s&&!s.kit()){s.loan92={model:"kestrel-t3",props:2,battery:1,upgrades:{}};e.hud.toast("The club lends you a drone for this race",3)}')
+rep(A,'this.race=null,this.el.hidden=true,this._n=null','(s.drone.loan92&&(s.drone.active&&s.drone.pack(),s.drone.loan92=null),0),this.race=null,this.el.hidden=true,this._n=null')

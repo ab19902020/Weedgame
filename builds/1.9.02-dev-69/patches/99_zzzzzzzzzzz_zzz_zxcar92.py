@@ -20,3 +20,6 @@ rep(A,'k.mul(S(c).div(z(Ii)).clamp(.38,1.65))','k.mul(S(c).div(z(Ii)).max(1e-4).
 rep(A,'k.mul(S(c).div(S(ds).max(.004)).clamp(.35,1.6))','k.mul(s?.masked92?S(c).div(S(ds)).max(1e-4).pow(.4).clamp(.6,1.25):S(c).div(S(ds).max(.004)).clamp(.35,1.6))')
 rep(A,'let C=VWt(y,S&&[S.r,S.g,S.b],e,b,_,KF[x.name]','x.masked&&(b.masked92=true);let C=VWt(y,S&&[S.r,S.g,S.b],e||x.masked,b,_,KF[x.name]')
 rep(A,'function vK(o14,t,e=null){let s=t.L,i=t.W,n=t.H||1.45,','function vK(o14,t,e=null){let s=t.L,i=t.W,n=t.cabH||t.H||1.45,')
+
+# its wheels fill the arches
+rep(A,'renegade:{L:4.24,W:1.94,H:1.93,wb:2.66,wr:.37,','renegade:{L:4.24,W:1.94,H:1.93,wb:2.66,wr:.42,')
