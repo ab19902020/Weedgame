@@ -18,6 +18,6 @@ Tested in a browser (WebGPU high; WebGL2 low for the start screen, the photo cha
 
 Not tested: a real phone, a real controller, the medals page with a controller, kart power-ups with a controller, races with friends in this version, and the medal at the end of surfing, fishing, the rolling kilometre, the bank robbery and pool.
 
-Installer: version code 10909. Players' saves are kept; medals are stored beside the old records.
+Installer: version code 10909. The signed `Run-the-County-1.9.02-dev-69.apk` has 418,595,227 bytes, SHA-256 `398c7fc1657e3b143f16a38d280ee286d4475025460ce4424505869d27ee5762`. Players' saves are kept; medals are stored beside the old records.
 
 Folders: `src/` new parts of the game, `patches/` changes to older code (they run in the order of their names; the ones of this version are `99_…_zx….py`), `tools/` scripts that made the models, textures and voices, `tests/` checks and photo scripts.
