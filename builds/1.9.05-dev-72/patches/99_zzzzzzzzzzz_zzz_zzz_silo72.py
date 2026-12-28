@@ -12,3 +12,6 @@ rep(A,'if(o14.interiors?.ready)for(let n of o14.interiors.sites){','{const n=o14
 # no trees on the lids or in front of the camera
 rep(W,'const arena58=(x,z)=>','const silo72clear=(x,z)=>x>-2201&&x<-2168&&z>-3735&&z<-3707||x>-2222&&x<=-2181&&Math.abs(z+3721)<2+(-2181-x)*.75;\nconst arena58=(x,z)=>silo72clear(x,z)||')
 F['hud.css']+=src('silo72.css')
+# the zombie climb: from the zombie games menu, or from the alarm board on level 50
+rep(A,'if(t==="works"||t==="over"){\n      if(e.fight28)return;','if(t==="silo:new"||t==="silo:go"){\n      if(e.fight28)return;\n      const no=e.royale.canStart();\n      if(no||e.localJobs.job||e.localJobs.busy()||s.inside||e.taxis.job||s.swimming)return e.hud.toast(no||"Finish your job and stand outside on foot");\n      e.phone.toggle(false);e.fight28=new Silo72(e,t==="silo:go"?t:"silo");return\n    }\n    if(t==="works"||t==="over"){\n      if(e.fight28)return;')
+rep(A,'(this.active?"":open59menu()+lastbus58menu()+works58menu())','(this.active?"":open59menu()+SILO72.silo72menu()+lastbus58menu()+works58menu())')

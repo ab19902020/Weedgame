@@ -1,0 +1,1 @@
+const P9=window.P9||GC;for(let i=0;i<60&&GC.localJobs.busy();i++){MY(1/30,false);await new Promise(r=>setTimeout(r,100))}GC.outbreak.act('works');const f=GC.fight28;if(!f)return'no';for(let i=0;i<900&&!f.ready;i++)await new Promise(r=>setTimeout(r,100));return 'ready '+f.ready

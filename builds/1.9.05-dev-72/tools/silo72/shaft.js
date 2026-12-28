@@ -36,7 +36,7 @@ class Walk7{
     // doorways that stand open
     if(R>O7-2.4)for(let j=0;j<6;j++){const D=this.w.door(l,j);if(!D||D.amount<.55)continue;const da=j*TAU/6,dc=Math.cos(da),ds=Math.sin(da),t=x*dc+z*ds-O7,n=-x*ds+z*dc,m=1.95-r,tt=Math.max(-1.4,Math.min(1.2,t)),nn=Math.max(-m,Math.min(m,n));put((tt+O7)*dc-nn*ds,(tt+O7)*ds+nn*dc,Y)}}
    if(l>1){// the flight up from this level
-    const a=landingAngle(l),q=rel7(A-a-STAIR_SWEEP/2),h=STAIR_SWEEP/2-.02,qq=Math.max(-h,Math.min(h,q)),fy=flightY(l,qq+a+STAIR_SWEEP/2);if(fy!=null&&Math.abs(fy-y)<1.5){const m=Math.max(C7+r,Math.min(railRadius-.16-r,R)),b=qq+a+STAIR_SWEEP/2;put(Math.cos(b)*m,Math.sin(b)*m,fy)}}}
+    const a=landingAngle(l),q=rel7(A-a-STAIR_SWEEP/2),h=STAIR_SWEEP/2-.02,gt=this.w.o?.gate?.(l),gq=gt==null?null:gt-STAIR_SWEEP/2,qq=gq==null?Math.max(-h,Math.min(h,q)):q<gq?Math.max(-h,Math.min(gq-.075,q)):Math.max(gq+.075,Math.min(h,q)),fy=flightY(l,qq+a+STAIR_SWEEP/2);if(fy!=null&&Math.abs(fy-y)<1.5){const m=Math.max(C7+r,Math.min(railRadius-.16-r,R)),b=qq+a+STAIR_SWEEP/2;put(Math.cos(b)*m,Math.sin(b)*m,fy)}}}
   o.x=bx;o.z=bz;o.y=by;
   // the columns
   const l=levelAt(by-.01+.5);if(Math.hypot(bx,bz)>R7-1.5){const a=Math.atan2(bz,bx);for(const p of PYLON_ANGLES)if(Math.abs(rel7(a-p))<.12)this.col(o,Math.cos(p)*(O7-1),Math.sin(p)*(O7-1),.70+r);for(let b=1;b<=3;b++)for(const s of[-1,1]){const p=landingPoint(b,NEWEL.x,s*NEWEL.z);this.col(o,p.cx,p.cz,.25+r)}}return o}

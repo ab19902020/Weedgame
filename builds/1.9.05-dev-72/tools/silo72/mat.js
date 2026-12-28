@@ -3,7 +3,7 @@ const{Fn:F7,vec2:v2,vec3:v3,vec4:v4,float:f1,uniform:un,texture:tx7,attribute:at
 class Look7{
  constructor(q="medium"){this.low=q==="low";this.high=q==="high";const v=(x=0,y=0,z=0)=>un(new THREE.Vector3(x,y,z));
   // pw lamps on, al alarm light, sc light of the outside picture, t time, hz haze, gain for the place it is drawn in, fp fd fc torch, mp mc muzzle
-  this.U={pw:un(1),al:v(),sc:v(.6,.7,.8),t:un(0),hc:v(.03,.027,.022),hz:un(.006),gain:un(1),fp:v(),fd:v(0,0,-1),fc:v(),mp:v(),mc:v(),lp:[v(),v(),v()],lc:[v(),v(),v()],amb:un(0)};this.junk=[];this.sheets=[]}
+  this.U={pw:un(1),al:v(),sc:v(.6,.7,.8),t:un(0),hc:v(.03,.027,.022),hz:un(.006),gain:un(1),fp:v(),fd:v(0,0,-1),fc:v(),mp:v(),mc:v(),lp:[v(),v(),v()],lc:[v(),v(),v()],amb:un(0),con:un(0)};this.junk=[];this.sheets=[]}
  async load(){if(this.T)return this;const get=async f=>{const r=await fetch("interiors/silo72_"+f+".webp"),b=await createImageBitmap(await r.blob()),n=this.low?256:512,c=document.createElement("canvas");c.width=n;c.height=n*6;const x=c.getContext("2d",{willReadFrequently:true});x.imageSmoothingQuality="high";x.drawImage(b,0,0,n,n*6);b.close?.();const t=new THREE.DataArrayTexture(new Uint8Array(x.getImageData(0,0,n,n*6).data.buffer),n,n,6);t.format=THREE.RGBAFormat;t.type=THREE.UnsignedByteType;t.colorSpace=f==="a"?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=this.low?2:this.high?8:4;t.needsUpdate=true;c.width=c.height=1;this.junk.push(t);return t};
   const[a,n]=await Promise.all([get("a"),get("n")]);this.T={a,n};return this}
  // light that moves: torch, muzzle, and the shine of the three nearest lamps; bk = the light worked out beforehand
@@ -24,14 +24,14 @@ class Look7{
     const paint=layer.equal(1),chip=ss7(.95,1.5,s.r.div(s.g.max(.02))),pn=s.g.div(.062).clamp(.45,1.6);
     A=sl7(paint,mx7(vC.mul(pn.mul(.45).add(.55)),v3(.20,.105,.045),chip.mul(f1(1).sub(me.mul(.35))).mul(.8)),s.mul(vC)).mul(st.add(1)).toVar();
     const up=cr7(sl7(ab7(N.y).lessThan(.9),v3(0,1,0),v3(0,0,1)),N).normalize(),bt=cr7(N,up),k=m.xy.mul(2).sub(1).mul(this.low?.6:1);n=nz7(N.add(up.mul(k.x)).add(bt.mul(k.y))).toVar();r=R0.mul(m.z.mul(.5).add(.62)).clamp(.1,1).toVar()}
-   const b0=vL.rgb,bk=b0.mul(U.pw).add(dt7(b0,v3(.3,.5,.2)).mul(U.al)).add(U.sc.mul(vL.w)).add(U.amb).toVar(),q=this.moving(p,N,n,r,bk);
-   const rel=o.map?f1(1):q.re.mul(1.25).add(1).clamp(.45,1.7),F0=mx7(v3(.045,.045,.045),A,me),fr=f1(1).sub(dt7(n,q.V).max(0)).pow(5),env=bk.mul(F0.add(fr.mul(f1(1).sub(r)).mul(.5))).mul(f1(1.15).sub(r.mul(.7)));
+   const b0=vL.rgb.max(0),bk=b0.mul(U.pw).add(dt7(b0,v3(.3,.5,.2)).mul(U.al)).add(U.sc.mul(vL.w.max(0))).add(U.amb).toVar(),lb=dt7(bk,v3(.3,.5,.2)).toVar();bk.mulAssign(mx7(f1(1),lb.div(lb.add(.11)).mul(1.36),U.con));const q=this.moving(p,N,n,r,bk);
+   const rel=o.map?f1(1):q.re.mul(1.25).add(1).clamp(.45,1.7),F0=mx7(v3(.045,.045,.045),A,me),fr=f1(1).sub(dt7(n,q.V).clamp(0,1)).max(1e-4).pow(5),env=bk.mul(F0.add(fr.mul(f1(1).sub(r)).mul(.5))).mul(f1(1.15).sub(r.mul(.7)));
    let c=A.mul(f1(1).sub(me.mul(.78))).mul(bk.mul(rel).add(q.df)).add(q.sp.mul(F0)).add(env);
    if(o.map)c=c.add(A.mul(U.pw.mul(.05).add(.012)));
    // lamps and dials
    const fk=sl7(seed.greaterThan(.93),ss7(-.2,.25,sn7(U.t.mul(23)).add(sn7(U.t.mul(7.3))).add(sn7(U.t.mul(3.1)))),f1(1)),rim=dt7(N,q.V).max(0).mul(.35).add(.72);
    c=sl7(kind.equal(1),vC.mul(rim).mul(U.pw.mul(fk)).mul(1.25).add(.01),sl7(kind.equal(2),vC,sl7(kind.equal(3),v3(.012,.018,.016).add(bk.mul(fr.mul(.55).add(.05))),c)));
-   c=c.mul(U.gain);if(o.glass){const a=fr.mul(.6).add(.13);return v4(this.haze(bk.mul(fr.mul(.9).add(.05)).add(q.sp.mul(.05)).mul(U.gain),p),a)}return v4(this.haze(c,p),1)})();this.junk.push(t);return t}
+   c=c.max(0).min(40).mul(U.gain);if(o.glass){const a=fr.mul(.6).add(.13);return v4(this.haze(bk.mul(fr.mul(.9).add(.05)).add(q.sp.mul(.05)).mul(U.gain),p),a)}return v4(this.haze(c,p),1)})();this.junk.push(t);return t}
  get solid(){return this._s||=this.stuff({id:"s7"})}get pane(){return this._g||=this.stuff({id:"g7",glass:true})}
  // the great screen: what the camera above the ground sees, with years of dust on its glass
  screen(map,big){const U=this.U,t=new Qt,vU=vp("vec2","scU7");t.fog=false;t.positionNode=F7(()=>{vU.assign(uv7());return pL})();
