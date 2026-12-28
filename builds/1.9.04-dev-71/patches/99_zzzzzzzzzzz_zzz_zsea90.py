@@ -1,0 +1,27 @@
+# (dev-68) less to draw for the same picture: the slice of the sea that is in front of the camera
+before(A,'class CityWorld56{',src('sea90.js')+'\n')
+rep(A,'this.mesh.frustumCulled=false,this.mesh.renderOrder=0,t.scene.add(this.mesh),this.spray=new FF(','this.mesh.frustumCulled=false,this.mesh.renderOrder=0,sea90(this.mesh),t.scene.add(this.mesh),this.spray=new FF(')
+# lighter cars from 22 m on, with their shadow; no blood drops when there are none; bus stop poles near by only
+before(A,'class CityWorld56{',src('low90.js')+'\n')
+rep(A,'(C.side=Ot);this.meshes[x.name]=this.make(b,v,this.shadowsOn,C),this.far[x.name]=x.far?this.make(b,g(x.far).g,false,C):this.meshes[x.name],','(C.side=Ot);const q90=x.far?null:low90(v);this.meshes[x.name]=this.make(b,v,this.shadowsOn,C),this.far[x.name]=x.far?this.make(b,g(x.far).g,false,C):q90?((this.near90||={})[x.name]=1,this.make(b,q90,false,C)):this.meshes[x.name],')
+rep(A,'N>(U&4?m*.86:m*1.16)*(Y==="policevan"?1.25:','N>(U&4?m*.86:m*1.16)*(this.near90?.[Y]?.1:Y==="policevan"?1.25:')
+rep(A,'{ht[Y]++,!et&&dt&&(l[Y]=true),','{ht[Y]++,dt&&(et?this.near90?.[Y]&&(l["~"+Y]=true):l[Y]=true),')
+rep(A,'a[B]=0,r[B]=0,l[B]=false;for(let B in this.riders)','a[B]=0,r[B]=0,l[B]=false,l["~"+B]=false;for(let B in this.riders)')
+rep(A,'this.meshes[B].castShadow=this.shadowsOn&&!!l[B],','this.meshes[B].castShadow=this.shadowsOn&&!!l[B],this.near90?.[B]&&(this.far[B].castShadow=this.shadowsOn&&!!l["~"+B]),')
+rep(A,'if(this.updateFragments(t),this.live>0){let s=0;','if(this.updateFragments(t),this.drops.visible=this.live>0){let s=0;')
+rep(A,"{if(t.net.busStops[i].dropped)continue;let y62=","{if(t.net.busStops[i].dropped||Math.hypot(n-t.focus.x,a-t.focus.z)>340)continue;let y62=")
+rep(A,"placePoles(){this.p62=0;let t=this.G,","placePoles(){this.p62=0;let t=this.G;this.x90=t.focus.x;this.z90=t.focus.z;let ")
+rep(A,'if(this.G.time>=this.nextSigns){this.nextSigns=this.G.time+1;let e=this.G,s=e.focus,','if(this.G.time>=this.nextSigns){this.nextSigns=this.G.time+1;let e=this.G,s=e.focus;if(!this.p62&&!(Math.hypot(s.x-this.x90,s.z-this.z90)<70))this.p62=41;let ')
+# leaves and flower heads in squares of their own, seen near by only
+rep(W,'let dt=mesh90=new Wo(1),g0=','let dt=mesh90=new Wo(1);far90=!!n;plant90=n?null:new Wo(1);let g0=')
+rep(W,'h.struct=dt.pack(),h.brk=new Float32Array(T0),','h.struct=dt.pack(),h.plant90=plant90?pack90w(plant90):null,h.brk=new Float32Array(T0),')
+rep(A,'{cast:t.lod===0&&this.budget?.shadow?.props!==false,receive:true})),t.lod===0){','{cast:t.lod===0&&this.budget?.shadow?.props!==false,receive:true})),t.lod===0){const Q90=t.plant90;if(Q90){const q=OD(Q90,"surf",1),c=Q90.cells;for(let i=0;q&&i<c.length;i+=6){const g=new Zt;for(const k in q.attributes)g.setAttribute(k,q.attributes[k]);g.setDrawRange(c[i+4],c[i+5]);g.boundingSphere=new zn(new G(c[i],c[i+1],c[i+2]),c[i+3]);const m=this.addMesh(a,g,this.mats.struct,{receive:true});m.name="plants";m.userData.p90=[t.ox+c[i],t.oz+c[i+2],Math.min(45,c[i+3])];m.visible=false}}')
+rep(A,'if(!w){E.visible=E.castShadow;continue}let T=0;','if(!w){E.visible=E.castShadow;continue}const q90=E.userData.p90;if(q90){const d=Math.hypot(q90[0]-s.x,q90[1]-s.z)-q90[2];E.visible=d<(E.visible?52:47);continue}let T=0;')
+# the light of the sky from a small sheet (sky90.js)
+before(A,'function jump62(o14,s){',src('sky90.js')+'\n')
+rep(A,'let n=e.useAnisotropy===true||e.anisotropy>0?klt:ji,a=sb(s.context(Rat(td,n)).mul(HE));','let n=e.useAnisotropy===true||e.anisotropy>0?klt:ji,J90=this.envNode.isTextureNode===true&&this.envNode.value===t.scene?.environment&&t.scene?.environment!=null&&!Sky90.off,a;if(J90){const d=Rat(td,n).getUV().toVar(),r=td.toVar(),o=Tt(0).toVar();ns(r.lessThan(.305),()=>{o.assign(s.context({getUV:()=>d,getTextureLevel:()=>r}))}).Else(()=>{o.assign(gloss90(d,r))});a=sb(o.mul(HE))}else a=sb(s.context(Rat(td,n)).mul(HE));')
+rep(A,'let r=s.context(Fvt(bA)).mul(Math.PI).mul(HE),l=sb(r);','let r=(J90?matt90(bA):s.context(Fvt(bA))).mul(Math.PI).mul(HE),l=sb(r);')
+rep(A,'g=()=>{if(s.environment!==d.texture){let w=!s.environment;','g=()=>{bake90(e,d.texture);if(s.environment!==d.texture){let w=!s.environment;')
+rep(A,'?b():await Sft(e,b),g(),u=o14.budget?.iblEvery||8}','?b():await Sft(e,b),Sky90.n=await first90(e,d.texture),g(),u=o14.budget?.iblEvery||8}')
+# the pools of the street lamps only at night
+rep(A,'i=pe($p,t).rgb.mul(Z.night).mul(e).mul(s).mul(2.2),n=H(0).toVar();','i=H(0).toVar(),n=H(0).toVar();_s(Z.night.greaterThan(.002),()=>{i.assign(pe($p,t).rgb.mul(Z.night).mul(e).mul(s).mul(2.2))});')

@@ -1,0 +1,4 @@
+const g=GC,m=g.brothers.me,w=g.wanted,LV=window.LV||5;w.clear?.();if(Math.hypot(m.x+2857,m.z+2194)>60)await PF.go(-2857,-2194,0);
+const go=()=>{w.crime('shots');w.setLevel(LV,'test');Object.assign(w.last||={}, {x:m.x,y:m.y,z:m.z,t:g.time});w.unseen=0;w.phase='active'};go();const X=m.x,Z=m.z;
+const o=await W66.go(window.SEC||80,t=>{if(w.level!==LV||!w.foot?.length&&Math.floor(t*30)%180===0)go();w.hold=null;m.x=X;m.z=Z;if(window.KILL&&t>KILL){const c=g.peds.list.find(p=>p.officer&&!p.dead&&p.arm66&&p.law);if(c){window.KILL+=12;g.peds.hurt(c,0,'shot',999,{lethal:true,zone:'torso',by:'you'});window.KD=(window.KD||0)+(c.dead?1:0)}}});
+o.kd=window.KD;o.level=w.level;o.phase=w.phase;o.foot=w.foot?.length;o.drops=__ev('ARM66').drops.map(d=>[d.key,d.mag,!!d.obj,+(d.y-d.gy).toFixed(2)]);return JSON.stringify(o)

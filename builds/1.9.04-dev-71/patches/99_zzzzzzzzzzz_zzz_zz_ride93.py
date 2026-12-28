@@ -1,0 +1,21 @@
+# his own hands on every handlebar and in the kart, in first person and from outside
+before(A,'var CG=class{constructor(t){this.G=t,this.byKey=new Map,t.tiles.listeners.push(',src('ride93.js')+'\n')
+rep(A,'B.seat&&this.cockpit?.seatCamera(B,this._g,this._m))','B.seat&&this.cockpit?.seatCamera(B,this._g,this._m),B.model==="kart"&&barArms93(this,B,this._m)),B.camInside&&j.wheels===2&&B.seat&&this.cockpit&&(this.cockpit.seatCamera(B,this._g,this._m),B.player&&barArms93(this,B,this._m))')
+rep(A,'t.seat=null;let m=d?t.model==="dirtbike"?1.64:1.46','if(d&&bikeCam93(this,t,e))return;t.seat=null;let m=d?t.model==="dirtbike"?1.64:1.46')
+rep(A,'(t.car77?-.254:-.2)*(t.scale||1)).addScaledVector(i,t.car77?-.028:.03)','(t.drop??(t.car77?-.254:-.2))*(t.scale||1)).addScaledVector(i,t.push??(t.car77?-.028:.03))')
+rep(A,'l.mxBike?qut(u,l,s)&&(u.extra=true):d.hero&&this.onHero?.(u,l,s)!==false&&(u.extra=true)','l.mxBike?qut(u,l,s)&&(u.extra=true):d.hero&&this.onHero?.(u,l,s)!==false&&(u.extra=true),d.hero&&(l.ridingId||l.sits93)&&ride93(u,l,s)&&(u.extra=true)')
+rep(A,'t.head.visible=!e.camInside,','t.head.visible=!e.camInside,own93(t,e),')
+rep(A,'if(d&&d.def?.wheels===2&&!d.camInside&&!e.firstPerson){let p=R9(d.model)','u.sits93&&(!d||d.camInside||!sit93(d))&&sitOut93(u);if(d&&sit93(d)&&!d.camInside&&!e.firstPerson)sitIn93(u,d);else if(d&&d.def?.wheels===2&&!d.camInside&&!e.firstPerson){let p=R9(d.model)')
+rep(A,'ridePose(v){const a=this.a;if(v.def.wheels!==2){a.visible=false;a.ridingId=null;return}','ridePose(v){const a=this.a;if(v.def.wheels!==2){a.ridingId=null;if(sitIn93(a,v)){a.visible=a.visible&&!this.lost&&!v.hidden;return}sitOut93(a);a.visible=false;return}sitOut93(a);')
+rep(A,'const a=this.a;a.ridingId=null;a.bank=0;a.helmet=false;','const a=this.a;sitOut93(a);a.ridingId=null;a.bank=0;a.helmet=false;')
+rep(A,' else seat64(C,b,t)\n',' else if(t.model==="kart"){C.x=-.30+T.x;C.y=.87+T.y;C.dip=2.75;C.lock=.23}\n else seat64(C,b,t)\n')
+# he is seen behind the glass of the car he drives, with a wheel in his hands
+rep(A,'function visibleCab81(v){\n return civil71(v)','function visibleCab81(v){\n return civil71(v)||mine93(v)')
+rep(A,"  if(!civil71(v)&&!occupant81(v))return true\n","  if(mine93(v)){this.part(this.rim,0x17191c,x+.48,y-.365,z,1,1,1,0,Math.PI/2,-.29);this.part(B,0x282c32,x+.48,y-.365,z,.07,.074,.298,a.turn81);return true}\n  if(!civil71(v)&&!occupant81(v))return true\n")
+rep(A,'const steering=Math.max(-.58,Math.min(.58,(v.steerVis||0)*1.5','const steering=Math.max(-.58,Math.min(.58,(v.player?v.steer||0:v.steerVis||0)*1.5')
+# his own helmet is on his own head in the F1 car
+rep(A,"if(!mount||v.hidden||!v._bm||v.player&&v.camInside||count>=20)continue","if(!mount||v.hidden||!v._bm||seated93(v)||count>=20)continue")
+# the e-scooter: taller stem, and he stands a little nearer to it (his own, friends' and other riders')
+rep(A,'let d=MZ(h==="dirtbike",true,h),u=new we(d,r,Os[h].max)','let d=tall93(MZ(h==="dirtbike",true,h),h),u=new we(d,r,Os[h].max)')
+rep(A,'x=m?-.12:0','x=m?-.06:0',2)
+rep(A,'escooter:{stand:true,deck:.2,hx:-.12}','escooter:{stand:true,deck:.2,hx:-.06}')

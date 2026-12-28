@@ -1,0 +1,6 @@
+// a pretend pad: PX.new(kind), PX.b(i,down), PX.ax(i,v), await PX.press(i,ms), PX.tap(i)
+globalThis.PX={p:null,make(o={}){const n=o.n??17;this.p={id:o.id||"Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",index:o.index||0,connected:true,mapping:o.mapping??"standard",timestamp:performance.now(),axes:o.axes||[0,0,0,0],buttons:Array.from({length:n},()=>({pressed:false,touched:false,value:0})),vibrationActuator:null};this.L=[this.p];navigator.getGamepads=()=>PX.L;return this.p},
+ b(i,d,p=this.p){p.buttons[i]={pressed:!!d,touched:!!d,value:d?1:0};p.timestamp=performance.now()},ax(i,v,p=this.p){p.axes[i]=v;p.timestamp=performance.now()},
+ async fr(n=2,dt=1/60){for(let i=0;i<n;i++){if(i%2===0)await new Promise(r=>setTimeout(r,GC._needGround?30:9));if(GC.fight28){GC.fight28.frame(dt);continue}if(!GC.stadium.active)0;GC.controller.poll(dt);if(GC.radio.opened||!GC.hud.menu.el.hidden)continue;await MY(dt,0);if(i%5===0||i===n-1){GC.hud.update(dt);for(const k of['droneHud','fishingHud','flightHud'])GC[k]?.update?.(dt)}}},
+ async press(i,ms=90){this.b(i,1);await this.fr(Math.max(1,Math.round(ms/16.7)));this.b(i,0);await this.fr(2)},
+ async wait(ms){await this.fr(Math.max(1,Math.round(ms/16.7)))}};

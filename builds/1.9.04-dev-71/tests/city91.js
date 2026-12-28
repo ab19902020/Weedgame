@@ -1,0 +1,2 @@
+// CITY(): every piece of the city built now, not one every other frame
+globalThis.CITY=async()=>{const g=GC,C=g.cityWorld;let n=0,t=performance.now();for(let k=0;k<60;k++){const L=[...C.state.values()];if(L.length&&L.every(s=>s.p))break;C.t=0;C.update(.001);await PF.wait(100)}for(let i=0;i<4000;i++){const s=[...C.state.values()].filter(s=>s.p&&s.todo.length);if(!s.length)break;const f=g.frame;g.frame=0;C.t=9;C.update(0);g.frame=f;n++;if(performance.now()-t>40){await PF.wait(0);t=performance.now()}}for(let i=0;i<60;i++){C.t=0;C.update(0)}return n};return 1

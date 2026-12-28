@@ -1,0 +1,17 @@
+--- out2/uk/greencounty/game/CountyGame$1.smali	2026-12-28 06:27:14.613440670 +0000
++++ new2/uk/greencounty/game/CountyGame$1.smali	2026-12-28 06:27:33.902673189 +0000
+@@ -87,6 +87,14 @@
+ 
+     .line 21
+     :cond_28
++    const-string p1, "https://raw.githubusercontent.com/ab19902020/Weedgame/"
++
++    invoke-virtual {v0, p1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
++
++    move-result p1
++
++    if-nez p1, :cond_2d
++
+     invoke-static {}, Luk/greencounty/game/CountyGame;->blocked()Landroid/webkit/WebResourceResponse;
+ 
+     move-result-object p1

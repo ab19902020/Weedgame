@@ -1,0 +1,5 @@
+# the second officer wore a bright blue shirt, as in America: navy, nearly black, like police here
+A='app.js'
+rep(A,'l.channel=c.material.map.channel,c.material.map=l)})}return r})','l.channel=c.material.map.channel,c.material.map=l)})}if(t==="officer2")navy87(r.scene);return r})')
+before(A,'function qdt()','''function navy87(s){const done=new Map;s.traverse(m=>{const a=m.material?.map;if(!m.isMesh||!/^RL_Upper/.test(m.name)||!a?.image)return;let n=done.get(a);if(!n){try{const i=a.image,c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let k=0;k<p.length;k+=4){const r=p[k],v=p[k+1],b=p[k+2],w=Math.max(0,Math.min(1,(b-Math.max(r,v)*1.12)/26));if(w){const l=(r+v+b)/3/255;p[k]+=(l*62+8-r)*w;p[k+1]+=(l*68+10-v)*w;p[k+2]+=(l*92+16-b)*w}}g.putImageData(d,0,0);n=a.clone();n.image=c;n.source=new a.source.constructor(c);n.needsUpdate=true}catch{n=a}done.set(a,n)}m.material=m.material.clone();m.material.map=n})}
+''')
