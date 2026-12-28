@@ -17,3 +17,5 @@
 .s72l div .on{background:#8c2318;color:#f3e6bd}
 .s72 button:focus-visible,.s72 button.pad{outline:3px solid #fff;outline-offset:1px}
 @media(max-height:420px){.s72l div button{min-height:42px}}
+#phone .silo72card{background:linear-gradient(90deg,#060504eb 4%,#0605048c 36%,#0605040a 68%),url(silo72.webp) 72% 50%/cover,#0c0b09;color:#ece1c8}
+#phone .silo72card span{color:#cfc0a0;display:block;max-width:72%}

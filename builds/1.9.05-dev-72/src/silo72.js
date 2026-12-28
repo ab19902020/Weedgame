@@ -1206,7 +1206,7 @@ class Deep72{
   const sr=yield*this.bake(k=>{k.portal('concrete',0,.01,0,3.9,3.2,.48,0,.34,.18);k.portal('metal',0,.02,-.27,3.85,3.16,.045,0,.32,.045)},()=>new Lit7([{p:[-2.4,3,-2.4],c:[3.4,3,2.5]},{p:[2.4,3,-2.4],c:[3.4,3,2.5]},{p:[0,4.4,3],c:[4,3.6,3]}],{amb:[.1,.09,.08],occ:{blocked:()=>0,near:()=>1}}),opt);add('frame7',sr.solid,6*3);
   this.lampsShaft=shaftLamps().filter(l=>l.p[1]>=0&&l.p[1]<H7);this.setLevel(this.level,true);this.progress=1;this.ready=true}
  // which levels are drawn how
- setLevel(l,force){if(l===this.level&&!force)return;this.level=l;const N=SILO.levels,M=new THREE.Matrix4,Y=new THREE.Vector3(0,1,0),near=[],mid=[],far=[],g=this.low?1:1;for(let i=1;i<=N;i++){const d=Math.abs(i-l);(d<=g?near:d<=(this.low?3:5)?mid:far).push(i)}
+ setLevel(l,force){if(l===this.level&&!force)return;this.level=l;const N=SILO.levels,M=new THREE.Matrix4,Y=new THREE.Vector3(0,1,0),near=[],mid=[],far=[],g=this.low?0:1;for(let i=1;i<=N;i++){const d=Math.abs(i-l);(d<=g?near:d<=(this.low?3:5)?mid:far).push(i)}
   const put=(m,L,six,turn,skip)=>{let n=0;for(const i of L){if(skip&&skip(i))continue;for(let j=0;j<(six?6:1);j++){M.makeRotationY(six?-j*TAU/6:turn?-landingAngle(i):0).setPosition(0,levelY(i),0);m.setMatrixAt(n++,M)}}m.count=n;m.instanceMatrix.needsUpdate=true};
   for(const[k,L]of[['near',near],['mid',mid],['far',far]]){put(this[k],L,true);put(this[k+'L'],L,false,true);put(this[k+'N'],L,false,false)}
   // flights belong to the level they start from
