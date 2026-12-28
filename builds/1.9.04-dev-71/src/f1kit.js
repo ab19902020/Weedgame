@@ -1,7 +1,7 @@
 /* ---- (dev-54) The Formula One cockpit, on every F1 car.
    The two supplied models have an open tub with nothing in it, and the wheel stood 13 cm clear of it in the driver's view.
    Each car now has a body-coloured cowl and cockpit rim, a carbon tub with the dash and the steering column, a halo,
-   mirrors, and a driver in a helmet holding the wheel. Two instanced draws (three with the halo) serve the whole grid.
+   mirrors, and a driver in a helmet holding the wheel. Four instanced draws serve the whole grid.
    Lengths: x ahead of the opening's front edge, y above the road, z to the right. */
 const F1X={f1:.8,f1b:.4}
 const F1EYE={x:-.46,y:.965},F1WHEEL={fwd:.36,down:.2,tilt:.2}
@@ -63,13 +63,9 @@ function f1Parts54(){
   body.push([new St(.004,.045,.126).translate(-.0075,.853,s*.455),0xb8c6d4,3])
  }
  const halo=[[hoop54(),0x1a1c20,2],[tube54([[.17,.72,0],[.12,.85,0],[.04,.99,0],[-.02,1.056,0]],.017,14,9),0x1a1c20,2]]
- // the driver: helmet, visor, shoulders, arms to the wheel, gloves, the wheel
- const hx=-.47,hy=.93,helmet=new Be(.128,22,16).scale(1.13,1.06,.95).translate(hx,hy,0)
- const driver=[[helmet,0xffffff,1]]
- driver.push([new Be(.1305,22,7,Math.PI-.98,1.96,1.12,.5).scale(1.135,1.06,.955).translate(hx,hy,0),0x120f18,3])
- driver.push([new ae.TorusGeometry(.119,.011,8,30,1.96).rotateX(Math.PI/2).rotateY(.98).scale(1.13,1,.95).translate(hx,hy-.032,0),0xf4f4f0,0])
- driver.push([new Be(.131,20,5,0,Math.PI*2,0,.34).scale(1.13,1.06,.95).translate(hx,hy,0),0xf4f4f0,0])
- driver.push([new St(.12,.012,.02).translate(hx-.02,hy+.138,0),0x18191d,0])
+ // the driver: shoulders, arms to the wheel, gloves; and the wheel, which stays when somebody's own body sits here
+ // (dev-71) the helmet comes from the drivers' own set (P.f1Drivers): this one stood out of the top of it
+ const hx=-.47,hy=.93,driver=[]
  driver.push([new Be(.2,18,10).scale(.62,.62,1.06).translate(hx-.06,.72,0),0xe9e7e2,0])
  driver.push([new Xt(.1,.13,.08,18).translate(hx-.01,.825,0),0x202227,0])
  const wx=-.1,wy=.765
@@ -78,20 +74,22 @@ function f1Parts54(){
   driver.push([new Be(.037,10,8).scale(1.1,1.25,.9).translate(wx-.018,wy,s*.146),0xb51f2a,0])
  }
  const wheel=[[en(.03,.13,.25,3,.022).rotateZ(-.2).translate(wx,wy,0),0x16181c,2],[new St(.004,.05,.09).rotateZ(-.2).translate(wx-.0165,wy+.012,0),0x2aa9c9,0]]
- return{body:kitGeo54(body),halo:kitGeo54(halo),driver:kitGeo54([...driver,...wheel])}
+ return{body:kitGeo54(body),halo:kitGeo54(halo),driver:kitGeo54(driver),wheel:kitGeo54(wheel)}
 }
+// is the stand-in driver in this car? Not when somebody's own body sits in it, and not in a car left standing
+const f1man93=v=>!seated93(v)&&!(v.parked&&!v.occupied)
 class F1Kit54{
  constructor(R){this.R=R;this.n=0;this.m=null;this.c=new Lt;this.t=new zt;this.o=new zt}
  build(){
   const P=f1Parts54(),M=kitMat54(.55),MAX=10;this.meshes={}
-  for(const k of['body','halo','driver']){
+  for(const k of['body','halo','driver','wheel']){
    const g=P[k],a=new es(new Float32Array(MAX*3),3);a.setUsage(ve);g.setAttribute('iPaint',a)
    const m=new we(g,M,MAX);m.instanceMatrix.setUsage(ve);m.count=0;m.visible=false;m.frustumCulled=false;m.castShadow=k!=='halo';m.receiveShadow=true;m.name='f1-kit-'+k
    this.R.scene.add(m);this.meshes[k]=m
   }
   this.m=true
  }
- begin(){this.n=0;this.h=0;this.d=0}
+ begin(){this.n=0;this.h=0;this.d=0;this.w=0}
  // m: the car's body matrix; own: you're in the seat (your own arms and wheel are drawn instead)
  add(v,m,own,d2){
   if(this.n>=10||d2>150*150)return
@@ -99,11 +97,11 @@ class F1Kit54{
   this.o.makeTranslation(F1X[v.model]??.8,0,0);this.t.copy(m).multiply(this.o)
   this.c.setHex(v.paint??0xffffff)
   const put=(k,i)=>{const M=this.meshes[k];M.setMatrixAt(i,this.t);this.c.toArray(M.geometry.attributes.iPaint.array,i*3)}
-  put('body',this.n++);if(!own){put('halo',this.h++);v.burnt||put('driver',this.d++)}
+  put('body',this.n++);if(!own){put('halo',this.h++);if(!v.burnt){put('wheel',this.w++);f1man93(v)&&put('driver',this.d++)}}
  }
  end(shadows){
   if(!this.m)return
-  for(const[k,n]of[['body',this.n],['halo',this.h],['driver',this.d]]){
+  for(const[k,n]of[['body',this.n],['halo',this.h],['driver',this.d],['wheel',this.w]]){
    const M=this.meshes[k];M.count=n;M.visible=n>0;M.castShadow=shadows&&k!=='halo'
    if(n){M.instanceMatrix.needsUpdate=true;M.geometry.attributes.iPaint.needsUpdate=true}
   }

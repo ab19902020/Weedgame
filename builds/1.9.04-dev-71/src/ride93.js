@@ -74,5 +74,7 @@ function sitPose93(u,v,dt){const S=sit93(v),r=u.root,M=v._bm,k=lVt(u);if(!S||!k.
 function ride93(u,l,dt){const id=l.sits93||l.ridingId;if(!id)return false;const A0=u.arms||=new p3(u.body);if(!A0.ok)return false;const v=P.traffic.byId.get(id);if(!v?._bm)return false;if(l.sits93&&!sitPose93(u,v,dt))return false;if(l.mxBike){if(l.mxState==="crash"||l.mxState==="recover")return false;for(const k in u.mxTrick||{})if(u.mxTrick[k]>.02&&vk[k]?.hands)return false}
  if(v.model==="escooter"){const k=lVt(u),b=k.spine,s=t93b.set(0,0,1).transformDirection(v._bm);for(const[c,a]of[[b,-.2],[k.head,.16]])if(c){const w=c.parent.getWorldQuaternion(new Vt),d=new Vt().setFromAxisAngle(s,a);c.quaternion.premultiply(w.clone().invert().multiply(d).multiply(w));c.updateWorldMatrix(false,true)}}
  const o=H93.out;if(!holds93(P.vehicleRenderer,v,v._bm,o))return !!l.sits93;const A=u.arms;["R","L"].forEach((s,i)=>{const h=o.hands[i],w=A.wristFor(s,h.p,h.F,h.N);A.reach(s,w,h.F,h.N,h.pole,1);A.grip(s,h.rimC,h.rimT,h.rimR+.009,h.thumb,1)});return true}
-// the kart's stand-in driver makes room for him
-function own93(k,v){const on=!seated93(v);if(k.own93===on)return;k.own93=on;k.torso.visible=on;for(const a of k.arms)a.up.visible=a.fore.visible=on}
+// the kart's stand-in driver makes room for him, and a kart left standing is empty
+function own93(k,v){const on=f1man93(v);if(k.own93===on)return;k.own93=on;k.torso.visible=on;for(const a of k.arms)a.up.visible=a.fore.visible=on}
+// off his feet: the first-person walking view ends here, and his body is shown again
+const out93=B=>{(B.firstPerson||B.scopeActive)&&B.offFoot()};

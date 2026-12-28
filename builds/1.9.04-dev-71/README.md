@@ -9,6 +9,8 @@
 - **Bought car models** (`tools/tools93/`): 15 of them had their steering wheel on the left. Wheel, column and dials are turned to the driver's side in the model files (and in the cars that borrow those bodies), he and the traffic's drivers sit at that wheel, and our own extra wheel, chairs and dashboard block stay out of these cars. Cars whose model is empty inside have a shaped dashboard with a hood over the dials.
 - He sits upright at the wheel (the sitting animation was made for benches and tipped him forward after a second). Sports bikes: hands on their low bars. The e-scooter has a taller stem.
 - The big SUV's mirrors and wipers no longer have ragged holes; the Renegade's windscreen has no grey patch.
+- **Formula One cars**: one helmet instead of two above each other (also on the rivals), one pair of wing mirrors instead of two, and nobody in the seat of a car that is parked. Parked karts are empty too.
+- **After walking in first person** his body used to stay hidden when he got on a bike, into a kart or onto a skateboard, and a grey stand-in rode for him. It is his own body now, on every graphics setting.
 - **Friends online** sit in their cars and karts the same way, in what they wear.
 
 Installer: version code 10911. Players' saves are kept; nothing in them was renamed.

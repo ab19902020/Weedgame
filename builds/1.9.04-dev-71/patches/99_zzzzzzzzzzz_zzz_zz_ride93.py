@@ -14,7 +14,7 @@ rep(A,'function visibleCab81(v){\n return civil71(v)','function visibleCab81(v){
 rep(A,"  if(!civil71(v)&&!occupant81(v))return true\n","  if(mine93(v)){if(a.wh93)return true;this.part(this.rim,0x17191c,x+.48,y-.365,z,1,1,1,0,Math.PI/2,-.29);this.part(B,0x282c32,x+.48,y-.365,z,.07,.074,.298,a.turn81);return true}\n  if(!civil71(v)&&!occupant81(v))return true\n")
 rep(A,'const steering=Math.max(-.58,Math.min(.58,(v.steerVis||0)*1.5','const steering=Math.max(-.58,Math.min(.58,(v.player?v.steer||0:v.steerVis||0)*1.5')
 # his own helmet is on his own head in the F1 car
-rep(A,"if(!mount||v.hidden||!v._bm||v.player&&v.camInside||count>=20)continue","if(!mount||v.hidden||!v._bm||seated93(v)||count>=20)continue")
+rep(A,"if(!mount||v.hidden||!v._bm||v.player&&v.camInside||count>=20)continue","if(!mount||v.hidden||!v._bm||!f1man93(v)||count>=20)continue")
 # the e-scooter: taller stem, and he stands a little nearer to it (his own, friends' and other riders')
 rep(A,'if(o14.wheels===2)return MZ(t==="dirtbike",false,t);','if(o14.wheels===2)return tall93(MZ(t==="dirtbike",false,t),t);')
 rep(A,'x=m?-.12:0','x=m?-.06:0',2)
@@ -33,3 +33,5 @@ rep(A,"const r=.15,t=o.turn,w=(sd,a)=>{","const r=.15,t=o.turn,W=o.wh,w=(sd,a)=>
 rep(A,'if(e.pose==="seated"&&t.actions.sit)return{clip:"sit",scale:1};','if(e.pose==="seated"&&t.actions.sit){if(e.sits93)t.actions.sit.time=SITT93;return{clip:"sit",scale:e.sits93?0:1}}')
 # the Renegade's windscreen: a pale reflection was painted on its picture and stayed as a grey patch in the glass
 rep(A,'u=s?.pack==="renegade"?V(yt(yt(c.x,c.y),c.z),.075).mul(','u=s?.pack==="renegade"?yt(V(yt(yt(c.x,c.y),c.z),.075),V(Qs.x.sub(Qs.y.mul(-1.224).add(Qs.z.mul(Qs.z).mul(-.267)).add(2.538)).abs(),.05).mul(V(1.2,Qs.y)).mul(V(Qs.y,1.67)).mul(V(Qs.z.abs(),.6))).mul(')
+# he walked in first person and then got on a bike, in a car, on a boat or a board: the walking view stayed "on", his body stayed hidden and a grey stand-in rode for him
+rep(A,'r?this.drive(t,e,r):s.parachute?.control(t,e)?this.offFoot():!s.boat?.control(t,e)&&!s.boards?.control(t,e)&&this.walk(t,e)','r?(out93(this),this.drive(t,e,r)):s.parachute?.control(t,e)?this.offFoot():s.boat?.control(t,e)||s.boards?.control(t,e)?out93(this):this.walk(t,e)')
