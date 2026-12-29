@@ -13,7 +13,7 @@ const load = blob => createImageBitmap(blob, { colorSpaceConversion: 'none', pre
 
 /** engine: Photohuman's, somebody on screen. Resolves to { head, atlas, normal }: numbers and geometry, and two pictures as Blobs. */
 export const makeHead = (engine, o) => engine.alone(() => make(engine, o || {}));
-async function make(engine, { onProgress = () => {}, size = 1024, near = [8200, 1100, 900], hairK = .24, far = 1500 } = {}) {
+async function make(engine, { onProgress = () => {}, size = 1024, near = [10500, 1400, 900], hairK = .34, far = 1500 } = {}) {
   const gl = engine.gl, H = engine.human, eyes = engine.eyes, rest = async f => { if (f != null) onProgress(f); await new Promise(r => setTimeout(r)); if (gl.isContextLost()) throw new Error('graphics context lost'); };
   await engine.settled(60000); await MS.ready; for (let i = 0; i < 9 && gl.getError(); i++);
   const keep = { expr: H.expr.slice(), pose: H.pose.slice(), root: H.root.slice(), fingers: H.fingers.slice() }, reader = new Reader(engine), baker = new Baker(engine), dress = engine.clothes, rings = engine.earrings; engine.photo = true;
@@ -91,9 +91,10 @@ async function make(engine, { onProgress = () => {}, size = 1024, near = [8200, 
     const out = new OffscreenCanvas(W, Hh), oc = out.getContext('2d'); oc.putImageData(all, 0, 0); // alpha goes into a picture of its own: a canvas forgets the colour where nothing shows
     const A = oc.createImageData(size, size), solidA = out; for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4 + 3; if (x >= size && y < AT.hair[3] * Hh) { const q = (y * size + x - size) * 4; A.data[q] = A.data[q + 1] = A.data[q + 2] = d[o]; A.data[q + 3] = 255; } d[o] = 255; } oc.putImageData(all, 0, 0);
     const ac = new OffscreenCanvas(size, size); ac.getContext('2d').putImageData(A, 0, 0); // how much of a strip is hair
-    const color = await solidA.convertToBlob({ type: 'image/webp', quality: .86 }), ah = Math.round(size * AT.hair[3]), ah2 = new OffscreenCanvas(size, ah); ah2.getContext('2d').drawImage(ac, 0, 0); const alpha = await ah2.convertToBlob({ type: 'image/webp', quality: .8 }); await rest(1);
+    const color = await solidA.convertToBlob({ type: 'image/webp', quality: .93 }), ah = Math.round(size * AT.hair[3]), ah2 = new OffscreenCanvas(size, ah); ah2.getContext('2d').drawImage(ac, 0, 0); const alpha = await ah2.convertToBlob({ type: 'image/webp', quality: .96 });
+    let rough = null; if (gloss) { const rs = 512, rc = new OffscreenCanvas(rs, rs), rx = rc.getContext('2d'), ri = rx.createImageData(rs, rs), step = size / rs; for (let y = 0; y < rs; y++) for (let x = 0; x < rs; x++) { const v = gloss[((y * step | 0) * size + (x * step | 0)) * 4 + 1], o = (y * rs + x) * 4; ri.data[o] = ri.data[o + 1] = ri.data[o + 2] = v; ri.data[o + 3] = 255; } rx.putImageData(ri, 0, 0); rough = await rc.convertToBlob({ type: 'image/webp', quality: .90 }); } await rest(1);
     let top = -9, chin = 9, wide = 0, front = -9, back = 9; for (let i = 0; i < head.P.length / 3; i++) { const y = head.P[i * 3 + 1], z = head.P[i * 3 + 2], x = head.P[i * 3]; top = max(top, y); if (y > jh[1] + .03) { wide = max(wide, abs(x)); front = max(front, z); back = min(back, z); } if (abs(x) < .01 && z > jh[2] + .07 && y > jh[1] - .06) chin = min(chin, y); }
-    return { v: 1, lods, color, alpha, tone, hair: hairC, bald: !hair.some(h => h.name === 'scalp' || h.name === 'sides'), at: { eye: eyeY, eyeZ: (H.eyes[0][2] + H.eyes[1][2]) / 2, head: jh, neck: jn, top, chin, wide, front, back, low } };
+    return { v: 1, lods, color, alpha, norm: pSkin.normal || null, rough, tone, hair: hairC, bald: !hair.some(h => h.name === 'scalp' || h.name === 'sides'), at: { eye: eyeY, eyeZ: (H.eyes[0][2] + H.eyes[1][2]) / 2, head: jh, neck: jn, top, chin, wide, front, back, low } };
   } finally {
     budget.k = budget.wide = 1; H.expr.set(keep.expr); H.pose.set(keep.pose); H.root = keep.root; H.fingers.set(keep.fingers); engine.photo = false; if (dress) { dress.still = false; dress.cover(); } if (rings) rings.jolt = true;
     if (!gl.isContextLost()) { reader.dispose(); baker.dispose(); H.update(); eyes?.update?.(engine, 0); H.update(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); } engine.reset = true; engine.prevVP = null;

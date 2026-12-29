@@ -9,7 +9,7 @@ import { CLAY } from './clay.js';
 /* picker colours are sRGB hex; arrays are taken as linear */
 const lin = c => Array.isArray(c) ? c : [1, 3, 5].map(i => { const v = (parseInt(String(c).slice(i, i + 2), 16) || 0) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
 const RIM_V = .0427;                        // bottom edge of the head UV square = the seam round the neck and shoulders
-const DEF = { tone: 0, warmth: 0, redness: 0, freckles: 0, shine: 1, pores: 1, relief: 1, wrinkles: 1, softness: 1, fuzz: 1, lipColor: '#ad4b4e', lipTint: 0, lipGloss: 0, blush: 0, stubble: 0, scalp: 0, stubbleColor: '#3f3530' };
+const DEF = { tone: 0, warmth: 0, redness: 0, freckles: 0, shine: 1, pores: .85, relief: .65, wrinkles: .85, softness: 1.05, fuzz: 1, lipColor: '#ad4b4e', lipTint: 0, lipGloss: 0, blush: 0, stubble: 0, scalp: 0, stubbleColor: '#3f3530', smooth: 0, photoBlend: 1, eyeBright: 0, scar: 0, scarStyle: 0 };
 
 /* Relief picture (brightness .5 = flat, 0..1 = -.5..+.5 mm; blue minus red = folds, 110/255 for 1.2 mm; see src/photo/texture.js) -> slope (dh/du, dh/dv in metres per uv unit), depth in mm, squared slope. Mips of the last channel tell how much roughness was averaged away. */
 const FS_DETAIL = `in vec2 vUV;out vec4 o;uniform sampler2D tIn;uniform float uGain,uFold;
@@ -33,7 +33,8 @@ void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geo
 
 const FS = `in vec3 vRest;in vec4 vA,vB,vW; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
 uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tMicro,tWrk,tBody,tUnder;
-uniform vec4 uS0,uS1,uS2,uS3; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss - */
+uniform vec4 uS0,uS1,uS2,uS3,uS4; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss softness | smooth photoBlend eyeBright scar */
+uniform float uScarStyle;
 uniform vec3 uLipC,uMean,uLipM;uniform vec4 uStub;uniform float uUnder;
 ${CLAY}${LIPS}
 const vec4 WIN=vec4(.2,.6,.36,.6); /* wrinkle window: u0, du, v0, dv */
@@ -92,7 +93,7 @@ void surface(inout Out o){
  if(uLayA.y>8.){clay(o,Nc,P,vec3(.42)*dig);return;} /* sculpted clay before any colour arrives */
  /* ---- colour ---- */
  vec3 alb,rim=textureLod(tAlb,TUV(vec2(su,.062)),5.).rgb;float edge=head?1.-smoothstep(.0,.05,rimD):1.;
- if(head)alb=mix(uLayB.y<.26?noBrows(texture(tAlb,TUV(vUV)).rgb,TUV(vUV)):texture(tAlb,TUV(vUV)).rgb,rim,1.-smoothstep(.0,.012,rimD));else alb=mix(rim,uMean,smoothstep(.0,.13,rimD)*.9);
+ if(head){vec2 uvA=TUV(vUV);alb=uLayB.y<.26?noBrows(texture(tAlb,uvA).rgb,uvA):texture(tAlb,uvA).rgb;if(uS4.x>.005){vec3 smA=textureLod(tAlb,uvA,mix(1.5,3.3,clamp(uS4.x,0.,1.))).rgb;vec3 dfA=alb-smA;float feat=max(lips,max(socket,pit));float ek=exp(-dot(dfA,dfA)*24.)*(1.-feat)*smoothstep(.01,.05,rimD);alb=mix(alb,smA,clamp(uS4.x,0.,1.)*.82*ek);}if(uS4.y<.995){vec3 cln=mix(uMean,uLipM,lips*.85);alb=mix(cln,alb,clamp(uS4.y,0.,1.));}if(uS4.z>.005){float ue=smoothstep(1.592,1.608,vRest.y)*smoothstep(1.625,1.613,vRest.y)*smoothstep(.012,.022,abs(vRest.x))*smoothstep(.056,.042,abs(vRest.x))*smoothstep(.062,.082,vRest.z)*(1.-socket);alb*=1.+ue*clamp(uS4.z,0.,1.)*.26;}if(uS4.w>.005&&uScarStyle>.5){float sc=0.;if(uScarStyle<1.5){vec2 p=(vRest.xy-vec2(.031,1.644))*mat2(.94,-.34,.34,.94);sc=smoothstep(.0032,.0005,abs(p.x))*smoothstep(.022,.006,abs(p.y))*smoothstep(.065,.085,vRest.z);}else if(uScarStyle<2.5){vec2 p=(vRest.xy-vec2(-.042,1.592))*mat2(.82,.57,-.57,.82);sc=smoothstep(.0036,.0006,abs(p.x))*smoothstep(.028,.008,abs(p.y))*smoothstep(.055,.075,vRest.z);}else{vec2 p=vRest.xy-vec2(0.,1.616);sc=smoothstep(.0028,.0005,abs(p.y))*smoothstep(.019,.005,abs(p.x))*smoothstep(.082,.096,vRest.z);}float sk78=sc*clamp(uS4.w,0.,1.)*(1.-socket)*(1.-lips);alb=mix(alb,mix(alb*vec3(1.18,1.02,.98)+vec3(.06,.035,.03),alb*vec3(.88,.68,.64),.35),sk78*.75);}alb=mix(alb,rim,1.-smoothstep(.0,.012,rimD));}else alb=mix(rim,uMean,smoothstep(.0,.13,rimD)*.9);
  vec3 p3=vRest;float n1=vnoise(p3*46.),n2=vnoise(p3*vec3(150.,120.,150.)+9.),n3=vnoise(p3*17.+3.);float uneven=mix(.35,.45,edge),plain=uS2.z;
  float mask=1.-uS2.w*.45; /* blood shows less through dark skin */
  float hb=((n1-.5)*.16+(n2-.5)*.13)*max(uneven,plain)+(head?0.:(n3-.5)*.03*smoothstep(.0,.05,rimD)),ml=((n3-.5)*(head?.10:mix(.10,.05,smoothstep(.0,.05,rimD)))+(n2-.5)*.05)*max(uneven,plain);
@@ -169,7 +170,7 @@ export async function create(engine) {
   const P = () => engine.params.skin; const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const uniforms = (e, pass) => {
     if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
-    return { ...T, ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
+    return { ...T, ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uS4: [s.smooth || 0, s.photoBlend ?? 1, s.eyeBright || 0, s.scar || 0], uScarStyle: s.scarStyle || 0, uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
   };
   // wireframe: one instance per quad edge; the body only when nothing is worn over it
   const edges = m => { const x = H.a['idx_' + m], g = H.a.rGeo, S = new Set(); for (let i = 0; i < x.length; i += 6) for (const [a, b] of [[0, 1], [1, 2], [4, 5], [5, 0]]) { const p = g[x[i + a]], q = g[x[i + b]]; S.add(p < q ? p * 65536 + q : q * 65536 + p); } const o = new Uint16Array(S.size * 2); let k = 0; for (const e of S) { o[k++] = e / 65536; o[k++] = e % 65536; } return o; };
@@ -186,7 +187,7 @@ export async function create(engine) {
   const material = engine.addMaterial(new MeshMaterial(engine, { name: 'skin', vertex: VS, fragment: FS, uniforms, draw: (e, p, pass) => { parts(e, p); if (pass === 'SHADE' && e.params.layers.wire > .003) drawWire(e); } }));
   const range = (key, label, min, max, group, hint, step = .01) => ({ tab: 'Skin', group, key: 'skin.' + key, label, type: 'range', min, max, step, hint });
   const self = {
-    material, look, textures: T, lineGain: 1.4, foldGain: 1.4,
+    material, look, textures: T, lineGain: .72, foldGain: .65,
     setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); probeSkin(T.tAlb); },
     update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } },
     controls: [

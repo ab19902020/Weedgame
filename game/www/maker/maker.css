@@ -29,3 +29,49 @@ ol{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:7px}li{color:#7d85
 @media (prefers-reduced-motion:reduce){*{transition:none!important}#busy i{animation-duration:3s}}
 
 .beside{display:flex;gap:14px;align-items:center;margin:0 0 12px}.beside canvas{flex:none;width:128px;height:128px;border-radius:8px}.beside b{font:italic 800 19px/1.1 GCSport,GCSans,sans-serif;text-transform:uppercase}.beside .note{margin:4px 0 8px;font-size:12px}.beside .go{padding:9px 14px;min-height:40px}
+
+/* dev-74 visual & lighting preview polish */
+#stage:after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(8,9,14,.55) 100%)}
+#lightBar{position:absolute;right:12px;bottom:calc(12px + var(--sb));z-index:2;display:flex;gap:4px;padding:4px;border-radius:6px;background:#101117d9;border:1px solid var(--line);backdrop-filter:blur(6px)}
+#lightBar button{min-height:32px;padding:0 10px;border-radius:4px;font:700 11.5px/1 GCSans,sans-serif;text-transform:uppercase;letter-spacing:.03em;color:var(--mist)}
+#lightBar button[aria-pressed=true]{background:var(--acid);color:#12140a}
+.mine article{border:1px solid var(--line)}.mine i{box-shadow:0 2px 8px #0007}
+@media (orientation:portrait){#lightBar{top:calc(10px + var(--st));bottom:auto;right:10px}#lightBar button{min-height:28px;padding:0 8px;font-size:10.5px}}
+
+
+/* dev-77 inline voiced name picker inside Character Maker Save Sheet */
+.nmPick77{margin:4px 0 10px;padding:8px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:6px}
+.nmStat77{display:flex;align-items:center;gap:6px;font-size:12px;color:#cdd6e5;flex-wrap:wrap}
+.nmStat77 .ok{color:#6ee7b7;font-weight:600}
+.nmStat77 .fb{color:#fcd34d}
+.nmStat77 select{background:#121620;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:2px 6px;font-size:12px}
+.nmStat77 .hear{margin-left:auto;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,211,77,.45);background:rgba(255,211,77,.16);color:#ffd34d;font-size:11.5px;cursor:pointer}
+.nmTabs77{display:flex;gap:4px;flex-wrap:wrap}
+.nmTabs77 button{padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#cdd6e5;font-size:11px;cursor:pointer}
+.nmTabs77 button.on{background:#ffd34d;color:#111;border-color:#ffd34d;font-weight:700}
+.nmList77{max-height:112px;overflow-y:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px}
+.nmChip77{padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:#f0f4fa;font-size:11.5px;cursor:pointer}
+.nmChip77.on,.nmChip77:hover{background:rgba(255,211,77,.24);border-color:#ffd34d;color:#fff}
+
+
+/* dev-78 Character Creator Photo Studio, Stage Expressions, Compare PIP & Archetypes */
+#exprBar78{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px 6px;border-radius:999px;background:rgba(14,18,26,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.14);z-index:5;max-width:94%;overflow-x:auto}
+#exprBar78 button,#cmpBtn78{padding:5px 10px;border-radius:999px;border:0;background:transparent;color:#d6deec;font:600 11.5px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+#exprBar78 button[aria-pressed="true"],#cmpBtn78[aria-pressed="true"]{background:#ffd34d;color:#111}
+#cmpBtn78{position:absolute;top:14px;right:14px;z-index:6;background:rgba(14,18,26,.82);border:1px solid rgba(255,211,77,.45);color:#ffd34d;padding:6px 12px}
+#cmpBtn78[hidden],#cmpPip78[hidden]{display:none!important}
+#cmpPip78{position:absolute;top:52px;right:14px;z-index:6;width:118px;border-radius:12px;overflow:hidden;border:2px solid rgba(255,211,77,.7);box-shadow:0 10px 28px rgba(0,0,0,.6);background:#0c1018}
+#cmpPip78 canvas{display:block;width:100%;height:auto}
+#cmpPip78 span{display:block;text-align:center;font:600 10px/1.6 system-ui,sans-serif;color:#ffd34d;background:rgba(12,16,24,.9)}
+.phPrev78{position:relative;width:min(240px,62vw);aspect-ratio:1;margin:6px auto;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.18);background:#11151d}
+.phPrev78 canvas{width:100%;height:100%;display:block}
+.phGuide78{position:absolute;inset:14% 22%;border:1.5px dashed rgba(255,211,77,.55);border-radius:50%;pointer-events:none}
+.phBadge78{margin:6px 0 8px;padding:6px 10px;border-radius:9px;font-size:12px;font-weight:600;text-align:center}
+.phBadge78.good{background:rgba(16,185,129,.18);color:#6ee7b7;border:1px solid rgba(16,185,129,.35)}
+.phBadge78.info{background:rgba(59,130,246,.18);color:#93c5fd;border:1px solid rgba(59,130,246,.35)}
+.phBadge78.warn{background:rgba(245,158,11,.18);color:#fcd34d;border:1px solid rgba(245,158,11,.35)}
+.phTools78{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
+.phTools78 button{flex:1;padding:6px 8px;font-size:12px}
+.archBar78{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.archBar78 button{padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#eef3fb;font-size:12px;cursor:pointer}
+.archBar78 button:hover{border-color:#ffd34d;background:rgba(255,211,77,.2);color:#fff}
