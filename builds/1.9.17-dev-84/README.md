@@ -40,3 +40,7 @@ The packaging script checks the dev-83 digest before replacing the web bundle an
 ## Coverage and remaining checks
 
 The automated tests exercise game methods, including mocked collisions and storage, and a local WebSocket server. All 6,035 terrain files in the supplied manifest decompressed with the expected header. That check cannot establish road continuity or guarantee every location is walkable. Browser tests use the WebGL backend. Before public release test on real Android hardware, especially WebGPU, long sessions, low storage, backgrounding, dense five-star chases and multiplayer handovers. The frame recovery dialog cannot intercept a native process crash or GPU driver failure.
+
+### Browser recovery follow-up
+
+A WebGL run reached free roam in Woodley. The pause action placed the player on a clear roadside, recovered a vehicle with zero residual velocity and allowed a clear exit. In a separate fault-injection test, three deliberate failures during startup opened the recovery dialog. Try again resumed play and the next save succeeded. When the same faults were injected after the vehicle recovery sequence, the dialog appeared but the browser test timed out after 145 seconds waiting for the next completed frame. The cause is unresolved. Repeat on real hardware. If retry fails, restart from the previous save.
