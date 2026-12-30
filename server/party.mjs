@@ -181,7 +181,7 @@ export class Party63 {
   env(u, m) { const w = u.world; if (!w || w.host !== u.n || JSON.stringify(m.d ?? null).length > 300) return; w.env = m.d; this.cast(w, { t: 'env', d: m.d }, u); }
   // a position: [1][x f32][z f32]... goes out as [1][n][x][z]...; to players far away only now and then
   state(u, buf) { u.heard = this.now();
-    const w = u.world; if (!w || buf.length < 10 || buf.length > 160 || w.who.size < 2) return; u.x = buf.readFloatLE(1); u.z = buf.readFloatLE(5); if (!Number.isFinite(u.x + u.z)) return; u.stateN++; let out = null;
+    const w = u.world; if (!w || buf.length < 10 || buf.length > 160 || w.who.size < 2) return; const x = buf.readFloatLE(1), z = buf.readFloatLE(5); if (!Number.isFinite(x + z)) return; u.x = x; u.z = z; u.stateN++; let out = null;
     for (const o of w.who.values()) { if (o === u || o.lost || !o.link || this.shut(o, u)) continue; if (Math.hypot(o.x - u.x, o.z - u.z) > this.L.far && o.game !== u.game && u.stateN % 8) continue; if (Math.hypot(o.x - u.x, o.z - u.z) > this.L.far && u.stateN % 4) continue; if (!out) { out = Buffer.allocUnsafe(buf.length + 1); out[0] = 1; out[1] = u.n; buf.copy(out, 2, 1); } o.link.sendState(out); }
   }
   err(u, k) { this.send(u, { t: 'err', k }); }

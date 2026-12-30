@@ -1,4 +1,4 @@
-# The game: Run the County 1.9.15 (dev-82)
+# The game: Run the County 1.9.16 (dev-83)
 
 This folder holds the **complete current game**. (The folders `www/` and `src/` at the top of the repository are the old 1.7.23 game, kept only as history.)
 
@@ -9,7 +9,7 @@ This folder holds the **complete current game**. (The folders `www/` and `src/` 
 | `build.sh` | Builds `app.js`, `worker.js`, `hud.css` and `index.html` in `www/` again, about 5 seconds |
 | `tools/screens.cjs` | Photographs every screen with text, over a real picture of the game |
 
-Start with [dev-82](../builds/1.9.15-dev-82/). The earlier foundation is in `builds/1.9.05-dev-72/`: `src/` (new parts of the game) and `patches/` (changes to the older code).
+Start with [dev-83](../builds/1.9.16-dev-83/). The earlier foundation is in `builds/1.9.05-dev-72/`: `src/` (new parts of the game) and `patches/` (changes to the older code).
 What each version changed is in the `README.md` of its folder in `builds/`.
 
 ## Play it on a computer
@@ -22,7 +22,7 @@ Open `http://localhost:8080` in Chrome or Edge. Handy additions: `?fresh=1` (a n
 
 ## Change something
 
-1. For dev-82 edit the creator directly under `game/www/maker/`. See the dev-82 build notes for packaging. For dev-72 only, change or add files in `builds/1.9.05-dev-72/src/` and `patches/`. The patches run in the order of their names. `rep(file, old, new)` replaces text and stops with an error if the old text
+1. For dev-83 edit pursuit.js, online.js or build54.py in the build folder. The creator lives under `game/www/maker/`. See the dev-83 build notes for packaging. For dev-72 only, change or add files in `builds/1.9.05-dev-72/src/` and `patches/`. The patches run in the order of their names. `rep(file, old, new)` replaces text and stops with an error if the old text
    is not there exactly once. `before(file, marker, text)` puts text in front of a marker. `src('name')` reads a file from `src/`.
 2. `game/build.sh`
 3. Look at it in the browser, or `node game/tools/screens.cjs OUT_FOLDER [names]`.

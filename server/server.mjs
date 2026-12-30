@@ -10,24 +10,34 @@ import { Party63, PROTO } from './party.mjs';
 export function serve({ port = 8787, dataDir = '', trustProxy = false, limits, log = console.log, perIp = 24, max = 2000 } = {}) {
   const store = dataDir ? disk(dataDir, log) : null, P = new Party63({ limits, log, store }), ips = new Map(), born = Date.now();
   const web = http.createServer((q, r) => {
+    if (q.url === '/readyz') {
+      const ready = wss.clients.size < max;
+      r.writeHead(ready ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      return r.end(JSON.stringify({ready, proto: PROTO, players: P.online(), worlds: P.worlds.size, roomSize: P.L.world}));
+    }
     if (q.url === '/healthz' || q.url === '/') { r.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); return r.end(JSON.stringify({ ok: 1, game: 'Run the County', proto: PROTO, players: P.online(), worlds: P.worlds.size, peak: P.stats.peak, games: P.stats.starts, up: Math.round((Date.now() - born) / 1000) })); }
     r.writeHead(404); r.end();
   });
   const wss = new WebSocketServer({ server: web, maxPayload: 8192, perMessageDeflate: false });
   wss.on('connection', (ws, q) => {
     const ip = (trustProxy && String(q.headers['x-forwarded-for'] || '').split(',')[0].trim()) || q.socket.remoteAddress; const c = (ips.get(ip) || 0) + 1; ips.set(ip, c);
-    if (c > perIp || wss.clients.size > max) { ws.close(1013, 'busy'); }
+    if (c > perIp || wss.clients.size > max) {
+      if (c > 1) ips.set(ip, c - 1); else ips.delete(ip);
+      ws.on('error', () => {});
+      return ws.close(1013, 'busy');
+    }
     let u = null, tok = 150, bytes = 96e3, last = Date.now(), over = 0; ws.alive = true;
-    const link = { send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, sendState: (b) => { if (ws.readyState === 1 && ws.bufferedAmount < 48e3) ws.send(b, { binary: true }); }, close: (k, w) => ws.close(k, w) };
+    const link = { send: (m) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > 256 * 1024) return ws.close(1013, 'slow connection'); ws.send(JSON.stringify(m)); }, sendState: (b) => { if (ws.readyState === 1 && ws.bufferedAmount < 48e3) ws.send(b, { binary: true }); }, close: (k, w) => ws.close(k, w) };
     const t0 = setTimeout(() => { if (!u) ws.close(4000, 'hello'); }, 10e3);
     ws.on('pong', () => { ws.alive = true; });
     ws.on('message', (d, bin) => {
+      if (ws.readyState !== 1 || (u && (u.gone || u.link !== link))) return;
       // no more than 75 messages and 32 KB a second, with room for a burst; whoever keeps at it is cut off
       const now = Date.now(), dt = (now - last) / 1000; last = now; tok = Math.min(150, tok + dt * 75) - 1; bytes = Math.min(96e3, bytes + dt * 32e3) - d.length; if (tok < 0 || bytes < 0) { if (++over > 400) ws.close(1008, 'flood'); return; } if (over && dt > 1) over = 0;
       if (bin) { if (u && d[0] === 1) P.state(u, d); return; }
       let m; try { m = JSON.parse(d.toString()); } catch { return; } if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
       try {
-        if (!u) { if (m.t !== 'hello') return; const r = P.hello(m, link); if (r.err) { link.send({ t: 'err', k: r.err }); return ws.close(4002, r.err); } u = r.u; return; }
+        if (!u) { if (m.t !== 'hello') return; const r = P.hello(m, link); if (r.err) { link.send({ t: 'err', k: r.err }); return ws.close(4002, r.err); } u = r.u; clearTimeout(t0); return; }
         if (m.t !== 'hello') P.msg(u, m);
       } catch (e) { log('message ' + m.t + ': ' + (e.stack || e)); }
     });
