@@ -26,6 +26,25 @@ export const SCALP = {
   sidebob: { name: 'Short bob, swept', ears: 1, len: [.13, .118, .06], flow: 'part', part: .55, lift: .72, r: .0055, adv: .985, coh: .95, lock: [.018, .3], tuft: [.005, .46], frizz: .16, vol: .013, bend: .024, fall: .6, per: 132, K: 18, w: 76, taper: .85, fade: .8, mess: .1, back: .3, swoop: .7, cut: .045, nape: .02, layers: .03, tuck: .7, crownv: .95, rise: .018, lean: .1, halo: .006 },
   fringe: { name: 'Tousled bangs', len: [.062, .017, .015], crown: .04, snug: .75, flow: 'crop', brow: .25, swing: .45, ragged: .75, lift: 1, r: .005, adv: .985, coh: .9, lock: [.013, .5], tuft: [.0052, .78], frizz: .3, vol: .022, bend: .015, fall: .6, per: 165, K: 12, w: 80, taper: .85, fade: .75, mess: .75, even: 1, cover: 1.9 },
 };
+// Locs use individually swept cylindrical fibres in tied.js.
+for(const [id,name,count,width,length,kind] of [
+ ['starter82','Starter locs',68,.010,.136,1],['locBob82','Chin-length locs',54,.014,.29,1],
+ ['loc82','Long dreadlocks',48,.015,.53,1],['chunk82','Thick locs',31,.020,.45,1],
+ ['micro82','Microlocs',108,.0078,.42,1],['twist82','Two-strand twists',64,.012,.235,2],
+ ['rope82','Long rope twists',42,.016,.49,2],['box82','Jumbo box braids',30,.019,.51,0]
+]){
+ SCALP[id]={...SCALP.braids,name,plait:count,width,loc82:kind,len:[length,length*.9,length*.82],
+ pitch:kind===1?3.15:2.25,adv:kind===1?.87:.73,frizz:kind===1?.32:.16,
+ hairs:count>85?14:23,w:count>85?290:430,hem:0,layers:.035,back:.46};
+}
+Object.assign(SCALP,{
+ highFade82:{...SCALP.coils,name:'High fade coils',len:[.056,.004,.005],fade:1,snug:1,crown:.043},
+ crop82:{...SCALP.fringe,name:'French crop',len:[.041,.006,.008],brow:.12,swing:.12,ragged:.15,fade:1},
+ wave82:{...SCALP.sidepart,name:'Swept quiff',len:[.135,.016,.018],lift:1.28,part:-.46,vol:.025,fade:.95},
+ fro82:{...SCALP.afro,name:'Tapered afro',len:[.142,.054,.067],lift:1.34,round:0,fade:.92},
+ curlBob82:{...SCALP.curls,name:'Curly bob',len:[.345,.305,.276],cut:.085,part:-.24,layers:.054},
+ shag82:{...SCALP.medium,name:'Layered shag',len:[.234,.194,.30],layers:.089,part:0,frame:.69,frizz:.31}
+});
 export const BEARD = {
   none: null,
   stubble: { name: 'Stubble', len: [.0014, .0011, .0012], area: 'full', lift: .5, r: 0, adv: 1, per: 95, K: 4, w: 74, coh: 0, tuft: [.003, 0], frizz: .1 },

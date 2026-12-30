@@ -2,6 +2,7 @@
 // Every deformed vertex (body and garments) ends up in posTex / nrmTex; all materials fetch from there by geometry index.
 import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { mul, rotAbout, ident } from './math.js';
+import {details82,sculpt82} from './sculpt82.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 export function unpack(meta, buf) {
@@ -36,7 +37,7 @@ export class Human {
     this.nBody = this.nGeo = m.nGeo; this.nMove = m.nMove; this.nHead = m.nHead;
     this.template = a.base; this.templateJoints = a.joints;
     this.personBase = a.base.slice(); this.personJoints = a.joints.slice(); this.personEyes = m.eyes.map(e => e.slice());
-    this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
+    this.sliders = { face: Object.fromEntries([...m.faceSliders,...Object.keys(details82)].map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this.jointIndex = Object.fromEntries(m.joints.map((n, i) => [n, i]));
     this.pose = new Float32Array(48);        // axis-angle per joint, in rest (world-aligned) axes
     this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
@@ -114,6 +115,7 @@ export class Human {
   shape() {
     const { a, rest, nBody, nHead } = this, D = this.meta; rest.set(this.personBase); this.joints.set(this.personJoints);
     D.faceSliders.forEach((n, s) => { const w = this.sliders.face[n]; if (!w) return; const o = s * nHead * 3; for (let i = 0; i < nHead * 3; i++) rest[i] += w * a.faceDelta[o + i]; });
+    sculpt82(this);
     const eyeMove = [[0, 0, 0], [0, 0, 0]]; const ev = [this._eyeVerts(0), this._eyeVerts(1)];
     D.bodySliders.forEach((n, s) => { const w = this.amount(n); if (!w) return; const o = s * nBody * 3; for (let i = 0; i < nBody * 3; i++) rest[i] += w * a.bodyDelta[o + i]; for (let j = 0; j < 48; j++) this.joints[j] += w * a.bodyJoint[s * 48 + j]; });
     this.mixed().forEach((w, s) => { if (!w) return; const I = a.mixIdx, D = a.mixDelta, o = s * I.length; for (let i = 0; i < I.length; i++) rest[I[i] * 3 + 2] += w * D[o + i]; });

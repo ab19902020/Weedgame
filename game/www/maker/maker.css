@@ -75,3 +75,22 @@ ol{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:7px}li{color:#7d85
 .archBar78{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .archBar78 button{padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#eef3fb;font-size:12px;cursor:pointer}
 .archBar78 button:hover{border-color:#ffd34d;background:rgba(255,211,77,.2);color:#fff}
+#body .val82{padding:0 2px;color:var(--acid);min-width:38px;min-height:32px;background:#ffffff0b;border:1px solid var(--line);border-radius:9px;font-size:12px}
+#body .val82 output{color:inherit;pointer-events:none}
+#body .views82{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 12px}
+#body .views82 button{padding:6px 1px;min-width:0;font-size:12px}
+.phPrev78 canvas{touch-action:none;cursor:grab}
+.phPrev78 canvas:active{cursor:grabbing}
+.phTools78 button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acid)}
+.phStudio78 .phTools78{display:flex;gap:6px;justify-content:center;margin:7px auto}
+.phStudio78 .row{min-height:36px}
+.phStudio78 .note{text-align:center}
+@media(min-width:690px) and (orientation:landscape){
+ .card.one.phStudio78{width:min(840px,96vw)}
+ .phStudio78>div{display:grid;grid-template-columns:43% 1fr;column-gap:18px;align-items:center}
+ .phStudio78 h2,.phStudio78 .phPrev78,.phStudio78 .phBadge78,.phStudio78 .note{grid-column:1}
+ .phStudio78 h2{grid-row:1}.phStudio78 .phPrev78{grid-row:2/7;width:min(255px,49dvh,98%)}
+ .phStudio78 .phBadge78{grid-row:7}.phStudio78>div>p.note{grid-row:8}
+ .phStudio78>div>:is(.phTools78,.row,.btns,label){grid-column:2}
+ .phStudio78 .phTools78:nth-of-type(3){grid-row:1}
+}

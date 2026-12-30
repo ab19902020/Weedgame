@@ -1,6 +1,7 @@
 // Fits Google's GNM head to the 729 points found in a photo, then makes the same person at rest in the engine's frame.
 // The fit is a maximum-a-posteriori Levenberg-Marquardt over identity, expression, head and eye rotation, place, focal length and optical centre (pictures are often cropped). Terms follow the landmark fitter of GNM Prediction
 // (weights from each point's own uncertainty, statistical priors, robust loss); what differs is that the priors are true standard deviations and that the photo itself says how much expression to expect.
+import {consensus82} from './consensus82.js';
 import { get, around, iou, photoError } from './glr.js'; import { run, settle, judge, angles, LIMITS } from './detect.js';
 /** Photo + Face -> Fit, see docs/PHOTO.md. Rejects with .code 'too-small' | 'too-turned' | 'covered' | 'cut-off' | 'model' | 'failed' | 'cancelled'. */
 export const fitFace = (photo, face, opts = {}) => run('fit', photo, face, opts);
@@ -144,7 +145,11 @@ const beyond = ([x, y, w, h], { width: W, height: H }) => Math.max(-x / w, (x + 
 export async function fit(K, photo, face, tell = () => {}, gone = () => false) {
   const pause = async () => { await new Promise(r => setTimeout(r)); if (gone()) throw photoError('cancelled'); }, I = await K.nets.info(); let r = face?.points; if (!r) { const [x, y, w, h] = face.box, s = Math.max(w, h) * 1.9; r = await settle(K.nets, photo, [x + w / 2 - s / 2, y + h / 2 - s / 2, s], 3); } else if (photo.of /* found in the smaller copy */ || iou(around(r.p), r.box) < .85) r = await settle(K.nets, photo, around(r.p), 2); await pause(); tell(.1);
   // two more looks, mirrored and from a little further away: they average out part of the network's noise, and where they disagree the points count less
-  const [x, y, w] = r.box, M = [r, await K.nets.look(photo, r.box, I.mirror)]; await pause(); M.push(await K.nets.look(photo, [x - w * .075, y - w * .075, w * 1.15])); const q = r.p.map((_, i) => (M[0].p[i] + M[1].p[i] + M[2].p[i]) / 3), sd = r.s.map((_, i) => Math.sqrt(M.reduce((s, m) => s + m.s[i] ** 2 + ((m.p[i * 2] - q[i * 2]) ** 2 + (m.p[i * 2 + 1] - q[i * 2 + 1]) ** 2) / 3, 0) / 3)), J = judge(I, { p: q, s: sd, box: r.box }, photo), size = Math.sqrt(J.box[2] * J.box[3]); await pause(); tell(.3);
+  const [x, y, w] = r.box, M = [r, await K.nets.look(photo, r.box, I.mirror)]; await pause(); M.push(await K.nets.look(photo, [x - w * .075, y - w * .075, w * 1.15])); await pause();
+  M.push(await K.nets.look(photo,[x-w*.045,y-w*.055,w*1.10],I.mirror));
+  await pause();
+  M.push(await K.nets.look(photo,[x+w*.025,y+w*.018,w*.95]));
+  const {q,sd}=consensus82(M,w), J = judge(I, { p: q, s: sd, box: r.box }, photo), size = Math.sqrt(J.box[2] * J.box[3]); await pause(); tell(.3);
   if (size < LIMITS.size) throw photoError('too-small'); if (Math.abs(J.yaw) > LIMITS.yaw || Math.abs(J.pitch) > LIMITS.pitch) throw photoError('too-turned'); if (J.blind > LIMITS.blind) throw photoError(beyond(J.box, photo) > .15 ? 'cut-off' : 'covered');
   const [H, B] = await Promise.all([K.head(), K.body()]); await pause(); tell(.45); const start = Float64Array.of(...J.R[0], ...J.R[1], ...J.R[2]), [W, h_, ox, oy] = photo.of || [photo.width, photo.height, 0, 0] /* a lens looks through the middle of the whole picture */, S = await solve(H, photo.of ? q.map((v, i) => v + (i & 1 ? oy : ox)) : q, sd, [W, h_], { start, ...(photo.focal && { f: photo.focal, fs: .05 }) }, f => tell(.45 + .4 * f), pause);
   const identity = new Float32Array(253), expression = new Float32Array(383); H.idKeep.forEach((k, i) => identity[k] = S.p[i]); let o = H.nz; for (const [k0, n] of H.exKeep) for (let i = 0; i < n; i++) expression[k0 + i] = S.p[o++];

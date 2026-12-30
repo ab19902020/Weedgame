@@ -41,7 +41,7 @@ export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.mi
 
 export async function create(engine) {
   const { gl, human } = engine, base = engine.base + 'garments/', index = await download(base + 'index.json', r => r.json()), cache = new Map(); let worn = [], masks = [null, null], loose = 0, wantKey = '', job = Promise.resolve(), failed = 0;
-  engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
+  engine.addDefaults({ clothes: { top: 'tee', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
   const motion = human.cloth = new Cloth(engine), tiles = loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const cut = () => { const f = engine.params.clothes.fabric; return FABRICS[f] ? FAB[f].tile : null; } /* tile of the cloth the visitor has chosen for the top */, dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
   function load(id) {
@@ -226,7 +226,7 @@ export async function create(engine) {
     for (let i = 0; i < n; i++) { const o = i * 3, p0 = P[o], p1 = P[o + 1], p2 = P[o + 2]; let x = 0, y = 0, z = 0, j = R[i * 8 + 7] * 3, a0 = P[j] - p0, a1 = P[j + 1] - p1, a2 = P[j + 2] - p2; for (let k = 0; k < 8; k++) { j = R[i * 8 + k] * 3; const b0 = P[j] - p0, b1 = P[j + 1] - p1, b2 = P[j + 2] - p2; x += a1 * b2 - a2 * b1; y += a2 * b0 - a0 * b2; z += a0 * b1 - a1 * b0; a0 = b0; a1 = b1; a2 = b2; } const l = Math.hypot(x, y, z) || 1; nb[o] = x / l; nb[o + 1] = y / l; nb[o + 2] = z / l; } return nb;
   }
 
-  const wanted = () => { const c = engine.params.clothes; return [pick('bottom', c.bottom), pick('top', c.top), pick('shoes', c.shoes)].filter(Boolean); };
+  const wanted = () => { const c = engine.params.clothes; return [pick('bottom', c.bottom), pick('top', c.top === 'shirt' || c.top === 'sweatshirt' ? 'tee' : c.top), pick('shoes', c.shoes)].filter(Boolean); };
   const self = {
     garments: GARMENTS, colors: COLORS, get worn() { return worn; }, wear, fit, cover, /** Set while a 3D file is made: skin is hidden as under a top that cannot move. */ still: false, busy: () => cut() && !tiles.need(cut()) ? Promise.all([job, tiles.load([cut()]).catch(() => { })]) : job,
     /** Colours from people files may be preset names; the menu compares hex values. */

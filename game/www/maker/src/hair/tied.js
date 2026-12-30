@@ -125,7 +125,12 @@ export function* tied(G, S, st) {
 
 /** Many thin braids. st.plait: braids on a whole head; st.width: metres across one braid; st.pitch: length of one full turn of the plait in widths. */
 export function* plait(G, S, st) {
-  const sdf = yield* G._sdf(true), R = rng(S.seed || 7), [zone, temples] = G.ground(S), { inside, ang } = G._line(S.hairline, temples), K = st.K, thin = sat(S.thinning), frizz = st.frizz * S.frizz * 2, dens = S.density * (S.budget || 1), W = st.width * mix(.78, 1.22, sat(S.volume)), P = G.roots(zone, 9, (x, y, z) => { const e = inside(x, y, z); return e < .001 ? 0 : 1 - thin * .93 * sm(62, 26, ang[1]); }, rng(3), 9000), np = P.n; yield;
+  if(st.loc82!=null){
+    const thickness=.73+.54*sat(S.locWidth82??.5);
+    st={...st,width:st.width*thickness,plait:min(118,st.plait*(.65+.70*sat(S.locCount82??.5))),
+      pitch:st.pitch*(1.35-.7*sat(S.locTwist82??.5)),w:st.w*thickness};
+  }
+  const sdf = yield* G._sdf(true), R = rng(S.seed || 7), [zone, temples] = G.ground(S), { inside, ang } = G._line(S.hairline, temples,S.peak), K = st.K, thin = sat(S.thinning), frizz = st.frizz * S.frizz * 2, dens = S.density * (S.budget || 1), W = st.width * mix(.78, 1.22, sat(S.volume)), P = G.roots(zone, 9, (x, y, z) => { const e = inside(x, y, z); return e < .001 ? 0 : 1 - thin * .93 * sm(62, 26, ang[1]); }, rng(3), 9000), np = P.n; yield;
   // even squares of scalp, one per braid: points spread until each sits in the middle of the hair that belongs to it
   let nb = min(150, max(8, round(st.plait * (st.width / W) ** 1.2))), C = new Float32Array(nb * 3), own = new Int16Array(np); for (let i = 0; i < nb * 3; i++) C[i] = P.p[i]; for (let it = 0; it < 14; it++) { const s = new Float32Array(nb * 4); for (let i = 0; i < np; i++) { let b = 0, bd = 9; const x = P.p[3 * i], y = P.p[3 * i + 1], z = P.p[3 * i + 2]; for (let j = 0; j < nb; j++) { const d = (x - C[3 * j]) ** 2 + (y - C[3 * j + 1]) ** 2 + (z - C[3 * j + 2]) ** 2; if (d < bd) { bd = d; b = j; } } own[i] = b; s[4 * b] += x; s[4 * b + 1] += y; s[4 * b + 2] += z; s[4 * b + 3]++; } for (let j = 0; j < nb; j++) if (s[4 * j + 3]) for (let e = 0; e < 3; e++) C[3 * j + e] = s[4 * j + e] / s[4 * j + 3]; yield; }
   const seed = []; for (let j = 0; j < nb; j++) { let b = -1, bd = 9; for (let i = 0; i < np; i++) if (own[i] === j) { const d = hypot(P.p[3 * i] - C[3 * j], P.p[3 * i + 1] - C[3 * j + 1], P.p[3 * i + 2] - C[3 * j + 2]); if (d < bd) { bd = d; b = i; } } if (b >= 0) seed.push(b); } nb = seed.length; const pick = (Q, L) => { const o = { n: L.length }; for (const [k, m] of [['tri', 1], ['bar', 2], ['tp', 3], ['p', 3], ['nr', 3], ['dens', 1]]) { o[k] = new Q[k].constructor(L.length * m); L.forEach((s, i) => { for (let e = 0; e < m; e++) o[k][i * m + e] = Q[k][s * m + e]; }); } return o; }, B = pick(P, seed);
@@ -146,7 +151,21 @@ export function* plait(G, S, st) {
     }
     const [b, from, lobe] = list[s - s0], Lb = L(b), bo = b * M, a0 = max(0, from), a1 = min(Lb, from + pieceL), ps = (R() + hash(i * 3)) * PI, outer = R() < .68, psi = outer ? PI * R() : PI + PI * R(), core = R() < .16, stray = R() < .02 + .10 * frizz, ro = core ? .75 * sqrt(R()) : stray ? 1 + .5 * R() : .86 + .16 * R(), ph0 = hash(b * 13 + 5); copy(i, B, b); let j = 0;
     for (let k = 0; k < K; k++) {
-      const sa = a0 + (a1 - a0) * k / (K - 1); while (j < M - 2 && A[bo + j + 1] < sa) j++; const w = sat((sa - A[bo + j]) / (A[bo + j + 1] - A[bo + j] + 1e-9)), q = 3 * (bo + j), loose = sm(Lb - .022, Lb, sa), size = W * mix(.6, 1, sm(0, .012, sa)) * mix(1, .72, sm(Lb - .12, Lb - .02, sa)) * (1 + .06 * noise(b * 3.1, sa * 40, 5)), f = TAU * (sa / lam + lobe / 3 + ph0), am = size * .30 * (1 - .4 * loose), rl = size * .205 * (1 + .25 * loose), tw = psi + 1.3 * (sa - from) / lam, ly = size * .135 * sin(2 * f), lx = am * sin(f), ct = cos(tw), stw = sin(tw), fz = stray ? .0016 * sat(frizz + .4) * noise(sa * 90 + i * 3.7, 1.3, i * .7) : 0, u = lx + rl * ro * ct * 1.12 + fz, v = ly + rl * ro * stw + (stray ? abs(fz) : 0), r = o + 3 * k; for (let e = 0; e < 3; e++) raw[r + e] = X[q + e] + (X[q + 3 + e] - X[q + e]) * w + (U[q + e] + (U[q + 3 + e] - U[q + e]) * w) * u + (V[q + e] + (V[q + 3 + e] - V[q + e]) * w) * v;
+      const sa = a0 + (a1 - a0) * k / (K - 1); while (j < M - 2 && A[bo + j + 1] < sa) j++; const w = sat((sa - A[bo + j]) / (A[bo + j + 1] - A[bo + j] + 1e-9)), q = 3 * (bo + j), loose = sm(Lb - .022, Lb, sa), size = W * mix(.6, 1, sm(0, .012, sa)) * mix(1, .72, sm(Lb - .12, Lb - .02, sa)) * (1 + .06 * noise(b * 3.1, sa * 40, 5)), f = TAU * (sa / lam + lobe / 3 + ph0), am = size * .30 * (1 - .4 * loose), rl = size * .205 * (1 + .25 * loose), tw = psi + 1.3 * (sa - from) / lam, ly = size * .135 * sin(2 * f), lx = am * sin(f), ct = cos(tw), stw = sin(tw), fz = stray ? .0016 * sat(frizz + .4) * noise(sa * 90 + i * 3.7, 1.3, i * .7) : 0, r = o + 3 * k;
+      let u = lx + rl * ro * ct * 1.12 + fz, v = ly + rl * ro * stw + (stray ? abs(fz) : 0);
+      if(st.loc82){
+        const end=1-sm(0,.036,Lb-sa)*(.06+.72*(S.locEnds82??.5));
+        const width=size*end,phase=TAU*(sa/lam+ph0),a=psi*2+phase*.42;
+        const rough=.043*noise(sa*180+i*.13,b,1);
+        if(st.loc82===1){
+          const radial=width*(.43*ro+rough);
+          u=radial*cos(a)+fz;v=radial*sin(a)+fz*.6;
+        }else{
+          const side=i%2?1:-1,radius=width*(.23*ro+rough);
+          u=side*.23*width*cos(phase)+radius*cos(a)+fz;
+          v=side*.23*width*sin(phase)+radius*sin(a)+fz*.6;
+        }
+      } for (let e = 0; e < 3; e++) raw[r + e] = X[q + e] + (X[q + 3 + e] - X[q + e]) * w + (U[q + e] + (U[q + 3 + e] - U[q + e]) * w) * u + (V[q + e] + (V[q + 3 + e] - V[q + e]) * w) * v;
       const dep = v / (size * .34), edge = abs(ct) * ro; crev[i * K + k] = mix(.34, 1.16, sm(-.75, .85, dep)) * mix(1, .74, edge * edge * edge) * (core ? .6 : 1);
     }
     len[i] = a1 - a0; wid[i] = st.w * 1e-6 * (.8 + .4 * R()) * (stray ? .45 : 1); order[i] = min(.99, .06 + .9 * a0 / .62 + .04 * R()); shift[i] = max(.001, a0); link[i] = link1(b); Q.shade[i] = sat(.5 + (hash(b * 31 + 7) - .5) * .4 + (hash(b * 3 + lobe * 7 + 1) - .5) * .2 + (hash(i * 29 + 11) - .5) * .5); Q.odds[i] = (hash(b * 5 + 2) - .5) * 2; grey[i] = G.rank(R(), Q.odds[i]);

@@ -3,7 +3,9 @@
 An open-world game for Android: Berkshire at full size, and London, Manchester, Liverpool and Bristol as islands with bridges and airports. Races, zombies, robberies, plane drops, football,
 fishing, and now online with friends.
 
-**Current version: 1.9.14 dev-81.**
+**Current version: 1.9.15 dev-82.**
+
+[Portrait studio and full Android packaging](builds/1.9.15-dev-82/) adds facial sculpting, locs, twists, beard shaping and on-device photo alignment.
 
 [Online Android preview, controls and build instructions](builds/1.9.14-dev-81/). Adds road and water championships, skate parks, civilian reactions, front kicks, stadiums and aircraft fires.
 
