@@ -3,10 +3,12 @@
 An open-world game for Android: Berkshire at full size, and London, Manchester, Liverpool and Bristol as islands with bridges and airports. Races, zombies, robberies, plane drops, football,
 fishing, and now online with friends.
 
-**Current version: 1.9.12 dev-79.**
+**Current version: 1.9.14 dev-81.**
+
+[Online Android preview, controls and build instructions](builds/1.9.14-dev-81/). Adds road and water championships, skate parks, civilian reactions, front kicks, stadiums and aircraft fires.
 
 * **`game/`**: the complete current game, ready to run, with its build and picture tool. Start with `game/README.md`.
-* `builds/1.9.12-dev-79/`: the code of this version (NPC facing & FPS overhaul, map/footpath/river audit, superbike & 360° drive-by upgrade, studio Fish Audio `s3-pro` cast voices & 1,565 custom names, non-scarred Character Creator studio, and River & Sea Boat/Jet Ski Racing). Older versions are beside it.
+* `builds/1.9.12-dev-79/`: the dev-79 foundation (NPC facing & FPS overhaul, map/footpath/river audit, superbike & 360° drive-by upgrade, studio Fish Audio `s3-pro` cast voices & 1,565 custom names, non-scarred Character Creator studio, and River & Sea Boat/Jet Ski Racing). Older versions are beside it.
 * `server/`: the server for playing with friends.
 * `AGENTS.md`: the start page for AI helpers. `docs/chatgpt/SCREENS-TASKS.md`: the finished screen tasks for ChatGPT.
 * `src/` and `www/` at the top of the repository are the **old 1.7.23 game**, kept as history. Everything below this line is about those older versions.

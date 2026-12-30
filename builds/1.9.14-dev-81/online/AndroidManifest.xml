@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="uk.greencounty.online0081" android:versionCode="10921" android:versionName="1.9.14">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <application android:label="County 81 Online" android:allowBackup="false" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:usesCleartextTraffic="false" android:hardwareAccelerated="true">
+ <activity android:name=".Play" android:screenOrientation="sensorLandscape" android:configChanges="orientation|keyboard|keyboardHidden|screenSize|navigation|uiMode" android:exported="true">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ </activity></application>
+</manifest>
