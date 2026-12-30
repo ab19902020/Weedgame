@@ -3,7 +3,9 @@
 An open-world game for Android: Berkshire at full size, and London, Manchester, Liverpool and Bristol as islands with bridges and airports. Races, zombies, robberies, plane drops, football,
 fishing, and now online with friends.
 
-**Current version: 1.9.16 dev-83.**
+**Current version: 1.9.17 dev-84.**
+
+[Stability audit and recovery](builds/1.9.17-dev-84/) covers safe exits, free-roam recovery, saved games, traffic and police audio, football settings and repeated frame errors.
 
 [Police pursuits and online playtest](builds/1.9.16-dev-83/) adds traffic recovery, faster dispatch, escape hints and multiplayer connection diagnostics.
 
