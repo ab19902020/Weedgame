@@ -3,7 +3,9 @@
 An open-world game for Android: Berkshire at full size, and London, Manchester, Liverpool and Bristol as islands with bridges and airports. Races, zombies, robberies, plane drops, football,
 fishing, and now online with friends.
 
-**Current version: 1.9.19 dev-86.**
+**Current version: 1.9.20 dev-87.**
+
+[Open-world outbreak](builds/1.9.20-dev-87/) adds survival milestones, pile-ups, diversions, patrols and falling airliners.
 
 [Street characters](builds/1.9.19-dev-86/) covers NPC appearance, movement, knockouts and officer reactions.
 

@@ -1,9 +1,9 @@
 # Start here (for ChatGPT, Codex, Claude, Gemini and every other helper)
 
-**Run the County**: an open-world game for Android (Three.js in a WebView). Current version: **1.9.19 dev-86**.
+**Run the County**: an open-world game for Android (Three.js in a WebView). Current version: **1.9.20 dev-87**.
 
 - The current game is in **`game/`**. Read `game/README.md` first: how to run, build and photograph it.
-- The current code is in `builds/1.9.19-dev-86/` (see README.md, build54.py and package86.py, layered on dev-85. Edit the character creator under game/www/maker/). `src/` and `www/` at the top are the **old 1.7.23 game**: do not work there.
+- The current code is in `builds/1.9.20-dev-87/` (see README.md, build54.py and package87.py, layered on dev-86. Edit the character creator under game/www/maker/). `src/` and `www/` at the top are the **old 1.7.23 game**: do not work there.
 - The server for playing with friends is in `server/`.
 - The website <https://runthecounty.netlify.app> is `game/www` of `main` (`netlify.toml`). Each deploy costs the owner credits: end commit messages with `[skip ci]` except for the last commit of a finished version, which gets `[skip actions]` (Netlify publishes, the old GitHub workflows stay off).
 - The same website on GitHub Pages: <https://ab19902020.github.io/Weedgame/>. It is published by hand: Actions, "Publish to GitHub Pages", Run workflow (free, about 100 GB of downloads a month).
