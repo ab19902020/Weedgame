@@ -1,8 +1,8 @@
 # Run the County · PS5 continuation
 
-## Current checkpoint • Preview 07
+## Current checkpoint • Preview 08
 
-Read [the PS5 guide](ps5-native/README.md) first. Run `python3 ps5-native/assemble07.py /tmp/rtc07` to assemble PPSA99193. Supply the original PPSA99192 directory as argument two to reuse its verified assets. Use [package07.py](ps5-native/parity/package07.py) for a mountable .ffpkg. The native build adds Outbreak weapon selection, aiming, reload and sky rendering. The separate Linux scene test now supports near crowd poses. Preserve Android and previous builds. The sections below describe the original Preview 06 handoff.
+Read [the PS5 guide](ps5-native/parity/README.md). Run `python3 ps5-native/assemble08.py /tmp/rtc08` from the branch root for PPSA99194. Optionally append the path to an existing PPSA99193 folder to reuse the verified map. Recompile changes with parity/build.sh. Use package08.py to build a mountable .ffpkg. Keep earlier releases and Android unchanged. The following Preview 06 instructions are historical.
 
 Use the [PS5 branch](https://github.com/ab19902020/Weedgame/tree/ps5-parity-dev87) of ab19902020/Weedgame. The dev-87 source and Preview 06 baseline are at 3b1007e9bcf693168c8328ea2ba3f721ca8e67d0. Work on a child branch and keep main and earlier previews intact.
 

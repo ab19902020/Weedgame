@@ -1,0 +1,10 @@
+Verified UFS2 magic and 17 files by SHA-256
+4ec1027a7695798cbbb1aadaeff837e5a5cb25c154479e362af9db22788759df Run-the-County-PS5-Preview-08.ffpkg
+** Checking UFS2 filesystem image: ready/Run-the-County-PS5-Preview-08.ffpkg
+** Phase 1 - Check Blocks and Sizes
+** Phase 2 - Check Pathnames
+** Phase 3 - Check Connectivity
+** Phase 4 - Check Reference Counts
+** Phase 5 - Check Cylinder Groups
+** ready/Run-the-County-PS5-Preview-08.ffpkg is clean
+21 files, 397004 used, 120299 free (0.0% fragmentation)

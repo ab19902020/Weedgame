@@ -1,6 +1,10 @@
 # Agent handoff for dev-87 PS5 parity
 
-**Current native work is [Preview 07](parity/README.md), PPSA99193.** From the repository root run `python3 ps5-native/assemble07.py /tmp/rtc07` or append the path to an existing PPSA99192 folder to reuse the full map. This installs the prebuilt Preview 07 overlay into a fresh verified folder. For source changes recompile with parity/build.sh. Earlier Preview 06 assembly instructions still provide the exact full map input. Use the new package07.py for mountable FFPKG output. Android and the separate original JavaScript runtime remain independent. The older Preview 06 executable does not include these changes.
+**[Preview 08](parity/README.md) adds the original dev-87 Endless Swarm controller and animated infected.** Run `python3 ps5-native/assemble08.py /tmp/rtc08` from the branch root for PPSA99194. Optionally append the path to an existing PPSA99193 folder to reuse the verified map. Recompile changes with parity/build.sh. Use package08.py to build a mountable .ffpkg. Keep earlier releases and Android unchanged.
+
+Start with Options → Mode → Endless Swarm → Cross. Compare swarm.js with the controller extracted by swarm.cjs before changing any wave rules. Run the eight-wave script and native host tests after edits. Check /download0/rtc-wgpu08.log on hardware. Measure frame time and memory with a near crowd and at tile crossings. There are no hardware results yet.
+
+Next focus on free roam. Trace one original input frame through the main game, vehicle entry and driving in the Linux runtime test. Bind missing browser services and validate the resulting transforms and menu state against dev-87 before promoting changes to the native target. The original main loop and interface are still absent from the packaged title.
 
 Start from ps5-parity-dev87 at the latest commit. Preserve earlier previews. Branch off this work for parallel changes and coordinate before merging. Follow the root AGENTS.md and use [skip ci] for development commits. Keep credentials, SDK installations and test saves local.
 

@@ -4,7 +4,17 @@ extern "C" struct tm* localtime_r(const time_t *stamp,struct tm *out){
 }
 #endif
 struct Actor{Point p;float angle,spin;int type;};
-struct Enemy{Point p;float angle;int hp;};
+struct Enemy{Point p;float angle;int hp;int type=0,role=0;float phase=0;int skin=0,clip=0;float animTime=0;};
+struct Drop8{Point p;int kind;};
+struct SwarmState{
+ int wave,down,goal,score,combo,best,heads,bosses,kills,weapon,weather;
+ float hp,armour,gap,power,hour;
+ int count,items,explosions,frag,fill[7];
+ Enemy enemies[36];Drop8 loot[7];
+} sw;
+static JSValue tickSwarm,hitSwarm;
+static int capacity(int);
+
 struct Flight{Point p;float y,angle,pitch,bank;bool visible,hit;};
 static Actor traffic[24],people[40];
 static int nc,np;
@@ -29,6 +39,24 @@ static JSValue bridge(JSContext*c,JSValueConst,int argc,JSValueConst*argv,int op
  }
  if(op==5)jet={{v[0],v[2]},v[1],v[3],v[4],v[5],true,v[6]!=0};
  if(op==6){target=v[0];delay=v[1];boost=v[2];rush=v[3];noise={v[4],v[5]};range87=v[6];}
+ if(op==7)return JS_NewBool(c,clearAt(p,v[2]>.36f?1:0));
+ if(op==8)return JS_NewInt32(c,capacity(k));
+ if(op==9)sw.explosions++;
+ if(op==10){
+  sw.wave=k;sw.down=v[1];sw.goal=v[2];sw.score=v[3];sw.combo=v[4];sw.best=v[5];sw.heads=v[6];sw.bosses=v[7];
+ }
+ if(op==11){
+  sw.hp=v[0];sw.armour=v[1];sw.kills=v[2];sw.gap=v[3];sw.power=v[4];sw.weapon=v[5];sw.hour=v[6];sw.weather=v[7];
+ }
+ if(op==15&&k>=0&&k<36){
+  sw.enemies[k].skin=int(v[1]);sw.enemies[k].clip=int(v[2]);sw.enemies[k].animTime=v[3];
+ }
+ if(op==12&&k>=0&&k<36){
+  sw.enemies[k]={{v[1],v[2]},v[3],int(ceilf(v[4])),int(v[5]),int(v[6]),v[7],sw.enemies[k].skin,sw.enemies[k].clip,sw.enemies[k].animTime};sw.count=k+1;
+ }
+ if(op==13&&sw.items<7)sw.loot[sw.items++]={p,int(v[2])};
+ if(op==14&&k>=0&&k<7)sw.fill[k]=int(v[1]);
+ if(op==14&&k==7)sw.frag=3;
  return JS_UNDEFINED;
 }
 static void result(JSValue a){
@@ -39,32 +67,61 @@ static void result(JSValue a){
 }
 static void initJS(){
  JSRuntime *rt=JS_NewRuntime();check(rt,"QuickJS");JS_SetMemoryLimit(rt,16*1024*1024);cx=JS_NewContext(rt);check(cx,"JS context");
- const char* fn[]={"notice","height","free","spin","traffic","jet","difficulty"};
+ const char* fn[]={"notice","height","free","spin","traffic","jet","difficulty","clear8","capacity8","boom8","state8","vitals8","foe8","loot8","refill8","pose8"};
  JSValue root=JS_GetGlobalObject(cx);
- for(int i=0;i<7;i++)JS_SetPropertyStr(cx,root,fn[i],JS_NewCFunctionMagic(cx,bridge,fn[i],1,JS_CFUNC_generic_magic,i));
+ for(int i=0;i<16;i++)JS_SetPropertyStr(cx,root,fn[i],JS_NewCFunctionMagic(cx,bridge,fn[i],1,JS_CFUNC_generic_magic,i));
  unsigned n;take(&n,4);check(n<64000,"controller size");char*src=new char[n+1];take(src,n);src[n]=0;
  result(JS_Eval(cx,src,n,"incidents87.js",JS_EVAL_TYPE_GLOBAL));delete[]src;
+ tickSwarm=JS_GetPropertyStr(cx,root,"tick8");hitSwarm=JS_GetPropertyStr(cx,root,"hit8");
  update=JS_GetPropertyStr(cx,root,"update");JS_FreeValue(cx,root);
 }
 static float random01(){static uint32_t state=34129;state=state*1664525u+1013904223u;return (state>>8)/16777216.f;}
 static float engineRate;static int shotSerial;
-static const char *modes[]={"Free roam","Time trial","Open-world outbreak"};
+static const char *modes[]={"Free roam","Time trial","Open-world outbreak","Endless Swarm"};
 static const char *garage[]={"Compact","Coupe","Hatch","Minivan","Offroad","Pickup","Saloon","Sport","SUV","Estate"};
+static void invoke8(JSValue fn,std::initializer_list<float> vals){
+ JSValue args[12];int n=0;
+ for(auto x:vals)args[n++]=JS_NewFloat64(cx,x);
+ result(JS_Call(cx,fn,JS_UNDEFINED,n,args));
+ for(int i=0;i<n;i++)JS_FreeValue(cx,args[i]);
+}
+static void strike8(int slot,float yaw,float dmg,bool head,bool melee){
+ invoke8(hitSwarm,{float(slot),yaw,dmg,float(head),float(melee)});
+}
 #include "combat.hpp"
+static int capacity(int i){return i>=0&&i<weaponCount?arsenal[i].capacity:3;}
 struct Game{
  Combat gun;
+ Point grenade{};float fuse=0,flash=0;int frags=0;
+ void swarmStep(float dt){
+  bool explode=fuse>0&&fuse<=dt;
+  fuse=fmaxf(0,fuse-dt);flash=fmaxf(0,flash-dt);
+  if(explode){sw.explosions++;flash=.3f;}
+  sw.items=sw.count=0;
+  invoke8(tickSwarm,{dt,player.x,ground(player),player.z,hp,float(gun.index),1.f/fmaxf(dt,.001f),float(explode),grenade.x,grenade.z});
+  hp=sw.hp;kills=sw.kills;
+  for(int i=0;i<36;i++)enemies[i]=i<sw.count?sw.enemies[i]:Enemy{};
+  gun.available=sw.wave<weaponCount?sw.wave:weaponCount;
+  if(gun.index!=sw.weapon)gun.selectWeapon(sw.weapon);
+  for(int i=0;i<weaponCount;i++)if(sw.fill[i]){
+   gun.mag[i]=sw.fill[i];if(gun.index==i)gun.loading=0;sw.fill[i]=0;
+  }
+  if(sw.frag){frags=sw.frag;sw.frag=0;}
+  if(hp<=0){done=true;engineRate=0;}
+ }
  float pitch=0;
  float eyeHeight()const{return crouch&&!driving?1.12f:1.59f;}
- bool sight()const{return mode==2&&!driving&&!attack&&!done&&(camera==2||gun.aim>.1f);}
+ bool sight()const{return mode>=2&&!driving&&!attack&&!done&&(camera==2||gun.aim>.1f);}
 
  Point player,vehicle;
- float yaw,heading,speed,phase,step,hp,spawn,fire,clock,camHeight;
+ float yaw,heading,speed,phase,step,hp,spawn,clock;
  int prevMode,prevRace,prevZone,prevModel;bool prevNight;int mode,zone,race,model,lap,next,kills,row,camera;
  bool crouch=false;int attack=0;float elapsed=0;bool struck=false;
  bool menu,driving,done,night,title=true,help=false;int choice=0,selected=0,zoom=2,waypoint=-1;bool mapOpen=false;
  unsigned last;
  Enemy enemies[36];
  void start(){
+  sw={};frags=0;fuse=flash=0;
   gun.reset();pitch=0;rig.reset();crouch=false;attack=0;elapsed=0;
   Race &r=races[race];District &d=zones[zone];
   player=mode==1?r.line[0]:d.p;
@@ -72,10 +129,11 @@ struct Game{
   if(mode!=1&&zone==0){player={-7276.6343f,-2393.721f};q={-7270,-2393.16f};}
   yaw=heading=bearing(player,q);stream(player);check(lookup(cell(player.x),cell(player.z)),"spawn tile");
   driving=mode==1;vehicle=driving?player:offset(player,yaw,3);
-  mapOpen=false;waypoint=-1;clock=speed=step=spawn=fire=0;hp=100;next=1;lap=1;kills=0;done=menu=false;
+  mapOpen=false;waypoint=-1;clock=speed=step=spawn=0;hp=100;next=1;lap=1;kills=0;done=menu=false;
   for(auto &e:enemies)e={};
   for(auto &c:traffic)c={};
   jet={};ttl=0;nc=np=0;
+  if(mode==3){result(JS_Eval(cx,"start8()",8,"swarm",JS_EVAL_TYPE_GLOBAL));swarmStep(0);}
   if(mode==2)result(JS_Eval(cx,"begin()",7,"start",JS_EVAL_TYPE_GLOBAL));
  }
  void population(float dt){
@@ -88,12 +146,12 @@ struct Game{
     if(c.spin<=0){c.p=offset(p,a-1.57f,1.3f);c.angle=a;c.type=(i+abs(t.key.z))%10;}
     else c.angle+=dt*c.spin;
    }
-   if(mode==2||np>=40)continue;
+   if(mode>=2||np>=40)continue;
    p=along(l,phase*.18f+i*2.1f,a);p=offset(p,a+1.57f,4);
    if(distance(player,p)<100&&clearAt(p,0))people[np++]={p,a,0,(i+abs(t.key.x))%12};
   }
  }
- void outbreak(float dt,unsigned b){
+ void outbreak(float dt){
   jet.visible=false;
   float data[]={dt,player.x,ground(player),player.z,yaw-1.5708f,hp,float(nc)};
   JSValue args[7];for(int i=0;i<7;i++)args[i]=JS_NewFloat64(cx,data[i]);
@@ -140,26 +198,26 @@ struct Game{
    if(press&0x4000){waypoint=selected;mapOpen=false;}
    return;
   }
-  if(mode==2&&!menu&&!done&&!driving&&!attack&&gun.radial(buttons,press,look,vertical))return;
+  if(mode>=2&&!menu&&!done&&!driving&&!attack&&gun.radial(buttons,press,look,vertical))return;
   if(!menu&&!done&&(press&(0x100000|16))){mapOpen=true;selected=waypoint>=0?waypoint:nearest(player);engineRate=0;return;}
   if(press&8){if(menu){mode=prevMode;race=prevRace;zone=prevZone;model=prevModel;night=prevNight;}else{prevMode=mode;prevRace=race;prevZone=zone;prevModel=model;prevNight=night;}menu=!menu;engineRate=0;return;}
   if(menu){
    if(press&16)row=(row+4)%5;
    if(press&64)row=(row+1)%5;
    int dir=(press&32?1:0)-(press&128?1:0);
-   if(row==0)mode=(mode+3+dir)%3;
+   if(row==0)mode=(mode+4+dir)%4;
    if(row==1){
     if(mode==1)race=(race+numRaces+dir)%numRaces;
     else zone=(zone+numZones+dir*(buttons&0x400?10:1))%numZones;
    }
-   if(row==2)model=(model+10+dir)%10;
-   if(row==3&&dir)night=!night;
+   if(row==2&&mode!=3)model=(model+10+dir)%10;
+   if(row==3&&mode!=3&&dir)night=!night;
    if(press&0x4000)start();
    return;
   }
   if(done){if(press&0x4000)start();else if(hp<=0)rig.animate(7,dt,1,0);return;}
   if(press&4)camera=(camera+1)%3;
-  if(!attack&&(press&0x1000)&&mode!=1){
+  if(!attack&&(press&0x1000)&&mode!=1&&mode!=3){
    if(driving&&fabsf(speed)<4){
     for(float a:{1.57f,-1.57f,3.14f}){
      Point out=offset(vehicle,heading+a,2.6f);if(clearAt(out,1)){player=out;driving=false;speed=0;break;}
@@ -167,7 +225,7 @@ struct Game{
    }else if(!driving&&distance(player,vehicle)<4.2f){driving=true;player=vehicle;yaw=heading;}
   }
   bool melee=press&(0x2000|0x8000);
-  gun.controls(dt,buttons,press,mode==2&&!driving&&!attack&&!melee);
+  gun.controls(dt,buttons,press,mode>=2&&!driving&&!attack&&!melee);
   float sensitivity=1.f+(gun.spec().sensitivity-1)*gun.aim;
   pitch=fminf(1.04f,fmaxf(-1.04f,pitch+vertical*dt*2.6f*sensitivity));
   if(driving){
@@ -193,7 +251,7 @@ struct Game{
    float d=dt*(attack?0.f:crouch?1.12f:running?6.f:1.85f)/fmaxf(1,hypotf(forward,side));
    auto old=player;
    Point to=offset(offset(player,yaw,forward*d),yaw+1.5708f,side*d);
-   if(clearAt(to,1)&&distance(to,vehicle)>1.35f){step+=distance(to,player)*4;player=to;}
+   if(clearAt(to,1)&&(mode==3||distance(to,vehicle)>1.35f)){step+=distance(to,player)*4;player=to;}
    float moved=distance(old,player);bool walking=moved>.0005f;
    int clip=attack?attack:crouch?(walking?4:3):walking?(running?2:1):0;
    float rate=attack?2.2f:walking?fmaxf(.3f,moved/(dt*(crouch?1.12f:running?6.f:1.85f))):1;
@@ -202,14 +260,15 @@ struct Game{
     elapsed+=dt*rate;
     if(!struck&&elapsed>=(attack==5?.46f:.86f)){
      struck=true;
-     if(mode==2){
+     if(mode>=2){
       Enemy*target=nullptr;float limit=attack==6?2.2f:1.65f;
       for(auto&e:enemies)if(e.hp>0&&distance(player,e.p)<limit&&cosf(bearing(player,e.p)-yaw)>.55f){
        bool clear=true;float a=bearing(player,e.p),len=distance(player,e.p);
        for(float r=.2f;r<len;r+=.2f)if(!clearAt(offset(player,a,r),0))clear=false;
        if(clear){limit=len;target=&e;}
       }
-      if(target){target->hp-=attack==6?68:34;if(target->hp<=0){target->hp=0;kills++;}}
+      if(target&&mode==3)strike8(int(target-enemies),yaw,attack==6?68:34,false,true);
+      else if(target){target->hp-=attack==6?68:34;if(target->hp<=0){target->hp=0;kills++;}}
      }
     }
     if(elapsed>=(rig.clips[attack].frames-1)/30.f)attack=0;
@@ -222,6 +281,17 @@ struct Game{
    while(next<r.n&&distance(player,r.line[next])<12)next++;
    if(next==r.n){if(lap>=r.laps){done=true;engineRate=0;}else{lap++;next=0;}}
   }
-  if(mode==2)outbreak(dt,buttons);
+  if(mode==2)outbreak(dt);
+  if(mode==3){
+   if((press&0x200)&&frags&&fuse<=0&&!attack){
+    grenade=player;
+    for(float i=.25f;i<=14;i+=.25f){
+     Point q=offset(player,yaw,i);if(!clearAt(q,0))break;grenade=q;
+    }
+    fuse=1.4f;frags--;
+   }
+   gun.shoot(player,ground(player)+eyeHeight(),yaw,pitch,enemies,kills,true);
+   swarmStep(dt);
+  }
  }
 };

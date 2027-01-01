@@ -6,7 +6,7 @@ class at {
  }
  removeFromParent(){}
 }
-const compass28=()=>'AHEAD',team59=()=>false
+const compass28=(p,q)=>["N","NE","E","SE","S","SW","W","NW"][(Math.round(Math.atan2(q.x-p.x,p.z-q.z)*4/Math.PI)+8)%8],team59=()=>false
 let run
 function begin(){
  const r={open59:true,active:true,time:0,ring59:0,popFeed:notice,sfx(){},

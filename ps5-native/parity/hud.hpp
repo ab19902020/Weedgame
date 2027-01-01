@@ -37,7 +37,8 @@ static void wheelUI(const Combat &gun){
   float x=960+368*sinf(angle),y=540-350*cosf(angle);
   centered(x,y-30,23,arsenal[i].name,on?orange:bone);
   char ammo[32];snprintf(ammo,sizeof ammo,"%02d  /  %03d",gun.mag[i],gun.reserve[i]);
-  centered(x,y+4,19,ammo,on?0xffffff:0xbaa89a);
+  if(i>=gun.available)snprintf(ammo,sizeof ammo,"WAVE %d",i+1);
+  centered(x,y+4,19,ammo,i>=gun.available?0x897570:on?0xffffff:0xbaa89a);
  }
  const Weapon &w=arsenal[gun.selected];
  centered(960,443,18,"OUTBREAK    /    LOADOUT",orange);
@@ -93,10 +94,10 @@ static void hud(Game&g){
  }
  if(g.menu){
   box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
-  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 07",green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 08",green);
   text(147,202,60,"Play");
   const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
-  const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,garage[g.model],g.night?"Night":"Day","Cross to play"};
+  const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,g.mode==3?"On foot":garage[g.model],g.mode==3?"Wave cycle":g.night?"Night":"Day","Cross to play"};
   for(int i=0;i<5;i++){
    int y=324+i*92;bool active=i==g.row;
    box(143,y,825,80,active?green:0x213030);
@@ -105,7 +106,7 @@ static void hud(Game&g){
   text(149,818,23,"D-pad   Select and change      Cross   Start      Options   Back");
   text(149,869,22,"Hold L2 to skip 10 districts at a time.",green);
  }else{
-  if(g.mode==2)green=0xffb774;
+  if(g.mode>=2)green=0xffb774;
   box(58,55,510,98,ink,224);box(58,55,6,98,green);
   text(84,68,20,modes[g.mode],green);text(84,98,27,zones[nearest(g.player)].name);
   box(1380,57,479,71,ink,225);
@@ -113,7 +114,7 @@ static void hud(Game&g){
   if(g.driving){
    snprintf(line,sizeof line,"%03d  MPH",int(fabsf(g.speed)*2.23694f));
    box(1568,907,287,109,ink,222);text(1590,920,44,line);text(1592,977,19,garage[g.model],green);
-  }else if(distance(g.vehicle,g.player)<4.2f){box(346,947,353,54,ink,223);text(365,961,22,"Triangle     Enter vehicle",green);}
+  }else if(g.mode!=3&&distance(g.vehicle,g.player)<4.2f){box(346,947,353,54,ink,223);text(365,961,22,"Triangle     Enter vehicle",green);}
   box(59,767,253,253,ink,226);
   for(int y=-30;y<=30;y++)for(int x=-30;x<=30;x++){
    float u=g.player.x+x*3,v=g.player.z+y*3;auto*t=lookup(cell(u),cell(v));if(!t)continue;
@@ -124,16 +125,44 @@ static void hud(Game&g){
    float x=(p.x-g.player.x)*1.333f,y=(p.z-g.player.z)*1.333f;
    if(fabsf(x)<120&&fabsf(y)<120)box(182+x,890+y,7,7,c);
   };
-  if(!g.driving)dot(g.vehicle,0x4ad7ff);
+  if(!g.driving&&g.mode!=3)dot(g.vehicle,0x4ad7ff);
   if(g.mode==1&&!g.done){
    Race&r=races[g.race];for(int i=g.next;i<r.n&&i<g.next+50;i++)dot(r.line[i],0xffbf3b);
    snprintf(line,sizeof line,"Lap %d / %d     %d%%",g.lap,r.laps,int(100.f*g.next/r.n));
    box(784,55,352,64,ink);text(818,69,28,line,green);
   }
-  if(g.mode==2){
+  if(g.mode>=2){
    for(auto&e:g.enemies)if(e.hp)dot(e.p,0xff674f);
    snprintf(line,sizeof line,"Health %d      Kills %d",int(g.hp),g.kills);
    box(58,164,354,65,ink);text(82,181,24,line,0xffbd85);
+   if(g.mode==3){
+    const char* weather[]={"Mist","Drizzle","Overcast","Storm","Clearing"};
+    box(58,230,354,94,ink,225);
+    snprintf(line,sizeof line,"Armour %d    x%d streak",int(sw.armour),sw.combo);
+    text(82,241,21,line,0x9ad4eb);
+    snprintf(line,sizeof line,"%02d:%02d    %s",int(sw.hour),int(sw.hour*60)%60,weather[sw.weather]);
+    text(82,279,20,line);
+    box(687,50,546,96,0x160e0c,225);
+    snprintf(line,sizeof line,"WAVE %02d      %d / %d      %d PTS",sw.wave,sw.down,sw.goal,sw.score);
+    if(sw.gap>0)snprintf(line,sizeof line,"WAVE CLEAR    /    Next wave in %.1f",sw.gap);
+    centered(960,73,27,line,green);
+    box(711,124,498,5,0x52362d);box(711,124,498*fminf(1,float(sw.down)/sw.goal),5,green);
+    for(int i=0;i<sw.items;i++){
+     auto &d=sw.loot[i];dot(d.p,d.kind?0x4dffac:0xffbb31);
+     if(!d.kind){
+      snprintf(line,sizeof line,"Supply crate   %.0f m",distance(g.player,d.p));
+      box(58,340,354,54,ink);text(81,352,21,line,green);
+     }
+    }
+    for(auto&e:g.enemies)if(e.hp&&e.role==1){
+     dot(e.p,0xe72f21);
+     snprintf(line,sizeof line,"JUGGERNAUT    %d HP",e.hp);
+     box(733,252,454,56,0x681e16);centered(960,266,23,line,0xffdec9);
+    }
+    if(sw.power>0){snprintf(line,sizeof line,"2x DAMAGE   %.1f s",sw.power);centered(960,840,27,line,green);}
+    if(g.frags){snprintf(line,sizeof line,"R1   Frag   %d",g.frags);box(1590,782,268,58,ink);text(1610,796,22,line);}
+    if(g.flash>0)box(0,0,1920,1080,0xffbd74,int(g.flash*280));
+   }
    if(!g.driving&&!g.done){
     auto& gun=g.gun;const Weapon&w=gun.spec();
     int m=gun.mag[gun.index],r=gun.reserve[gun.index];
@@ -167,7 +196,11 @@ static void hud(Game&g){
   text(66,770,16,"N");box(180,888,12,12,green);
   for(int i=5;i<=15;i+=2)dot(offset(g.player,g.yaw,i),green);
   if(g.done){
-   box(495,370,930,288,ink);text(548,414,52,g.mode==1?"Finish":"Outbreak over",green);
+   box(495,370,930,288,ink);text(548,414,52,g.mode==1?"Finish":g.mode==3?"Swarm over":"Outbreak over",green);
+   if(g.mode==3){
+    snprintf(line,sizeof line,"Wave %d    %d pts    %d headshots    Best x%d    %d bosses",sw.wave,sw.score,sw.heads,sw.best,sw.bosses);
+    text(550,490,23,line);
+   }
    snprintf(line,sizeof line,"%02d:%02d   /   Cross to restart     Options for menu",int(g.clock)/60,int(g.clock)%60);
    text(550,540,30,line);
   }

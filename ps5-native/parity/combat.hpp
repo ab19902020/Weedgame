@@ -23,7 +23,7 @@ static bool lineOfSight(Point from,float height,Point to,float end){
  return true;
 }
 struct Combat {
- int selected=0;bool wheel=false;
+ int available=weaponCount;int selected=0;bool wheel=false;
  int index=0,mag[weaponCount]={},reserve[weaponCount]={};
  float wait=0,loading=0,aim=0,kick=0,marker=0;
  bool headshot=false,trigger=false;
@@ -54,10 +54,10 @@ struct Combat {
   if(!(b&0x100)){wheel=false;selectWeapon(selected);return true;}
   if(x*x+y*y>.18f){
    int sector=int(roundf(atan2f(x,-y)*weaponCount/6.2831853f));
-   selected=(sector+weaponCount)%weaponCount;
+   int slot=(sector+weaponCount)%weaponCount;if(slot<available)selected=slot;
   }else{
    int step=((press&32)!=0)-((press&128)!=0);
-   selected=(selected+weaponCount+step)%weaponCount;
+   selected=(selected+available+step)%available;
   }
   return true;
  }
@@ -68,7 +68,7 @@ struct Combat {
   trigger=false;
   if(!enabled){loading=0;return;}
   int dir=((press&32)!=0)-((press&128)!=0);
-  if(dir){selectWeapon((index+weaponCount+dir)%weaponCount);return;}
+  if(dir){selectWeapon((index+available+dir)%available);return;}
   if(loading>0){
    loading=fmaxf(0,loading-dt);
    if(!loading){
@@ -82,7 +82,7 @@ struct Combat {
   wait=(spec().automatic&&!(press&0x800)?wait:0)+60.f/spec().rpm;
   trigger=true;mag[index]--;shotKind=index;shotSerial++;
  }
- void shoot(Point player,float height,float yaw,float pitch,Enemy* enemies,int& kills){
+ void shoot(Point player,float height,float yaw,float pitch,Enemy* enemies,int& kills,bool original=false){
   if(!trigger)return;
   const Weapon&w=spec();
   for(int pellet=0;pellet<w.pellets;pellet++){
@@ -102,7 +102,8 @@ struct Combat {
     nearest=d;victim=&e;head=rel>1.48f;
    }
    if(victim){
-    victim->hp-=int(w.damage*(head?w.head:1.f)+.5f);
+    if(original)strike8(int(victim-enemies),yaw,w.damage,head,false);
+    else victim->hp-=int(w.damage*(head?w.head:1.f)+.5f);
     if(victim->hp<=0){victim->hp=0;kills++;}
     marker=.15f;headshot=head;
    }

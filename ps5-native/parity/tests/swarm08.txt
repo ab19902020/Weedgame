@@ -1,0 +1,5 @@
+Passed 8 waves, armour, headshot, crates, reloads, bosses and bloater blasts [
+       9, 0, 87,
+  185790, 0, 75,
+       1, 2
+]

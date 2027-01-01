@@ -57,7 +57,7 @@ function run(){
  }
  const start=app.indexOf('class Incidents87'),stop=app.indexOf('class Open59 extends',start)
  if(start<0||stop<0)throw Error('Outbreak controller missing')
- const js=Buffer.from(app.slice(start,stop)+fs.readFileSync(path.join(__dirname,'events.js'),'utf8'))
+ const js=Buffer.from(app.slice(start,stop)+fs.readFileSync(path.join(__dirname,"events.js"),"utf8")+"\n"+require("./swarm.cjs")(app))
  write(new Uint32Array([js.length]));write(js)
  fs.closeSync(out)
 }

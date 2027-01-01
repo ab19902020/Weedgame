@@ -52,6 +52,7 @@ static void draw(Mesh m,int type,Point p={},float y=0,float a=0,float stride=0){
  check(ncalls<512,"draw count");
  commands[ncalls++]={m.resource,{eye[0],eye[1],eye[2],eye[3],p.x,y,p.z,a,actors[0],actors[1],actors[2],actors[3],float(type),stride,dark,tilt}};
 }
+#include "infected.hpp"
 #include "atlas.hpp"
 #include "hud.hpp"
 static void frame(Game&g){
@@ -59,7 +60,8 @@ static void frame(Game&g){
  auto &gun=g.gun;
  bool sight=g.sight();
  float zoom=sight?gun.aim*(1.f/tanf(gun.spec().fov*.008726646f)/1.76f-1):0;
- dark=(g.night?-1.f:1.f)*(1+zoom);
+ bool night=g.mode==3?sw.hour>=20||sw.hour<6:g.night;
+ dark=(night?-1.f:1.f)*(1+zoom);
  tilt=g.pitch-gun.kick;
  if(g.camera!=2&&!sight)tilt+=.18f;
  Point cam=g.player;float d=g.camera==2||sight?0:(g.driving?7:4.8f)+(g.camera==1?4:0);
@@ -77,12 +79,18 @@ static void frame(Game&g){
   Point o={float(t.key.x*256),float(t.key.z*256)};
   draw(t.mesh,0,o);draw(t.extra,12,o);
  }
- if(!g.driving||g.camera!=2)draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
+ if(g.mode!=3&&(!g.driving||g.camera!=2))draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
  if(!g.driving&&!sight&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
  for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle);}
  for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,sinf(g.phase*6+i));}
+ if(g.mode>=2&&!g.menu)infected.render(g);
+ if(g.mode==3){
+  for(int i=0;i<sw.items;i++){
+   auto &d=sw.loot[i];draw(marker,d.kind?10:9,d.p,ground(d.p)+.35f,g.phase*2);
+  }
+  if(g.fuse>0)draw(marker,9,g.grenade,ground(g.grenade)+.25f,g.phase*6);
+ }
  if(g.mode==2){
-  for(int i=0;i<36;i++){auto&e=g.enemies[i];if(e.hp>0)draw(zed[i%3],7,e.p,ground(e.p)+.05f,e.angle+3.14159f,sinf(g.phase*7+i));}
   if(jet.visible)draw(plane,11,jet.p,jet.y,-jet.angle,jet.pitch);
  }
  if(g.mode==1&&!g.done){
@@ -90,7 +98,7 @@ static void frame(Game&g){
   for(int i=g.next;i<r.n&&i<g.next+24;i+=5)draw(marker,i==g.next?9:10,r.line[i],ground(r.line[i])+1,g.phase*2);
  }
  hud(g);
- GLuint image=rtc_render(gpu,commands,ncalls,font,g.title?home:g.mapOpen?chart:nullptr,batch,used,g.night);
+ GLuint image=rtc_render(gpu,commands,ncalls,font,g.title?home:g.mapOpen?chart:nullptr,batch,used,night);
  check(image!=0,"wgpu texture");
  glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
  glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,image,0);
@@ -151,6 +159,7 @@ int main(){
  asset("detail.bin");detailFD=fd;take(&detailCount,4);check(detailCount==6035,"detail index");take(details,detailCount*sizeof(Index));
  asset("models.bin");cal=load();for(auto&m:cars)m=load();for(auto&m:citizens)m=load();for(auto&m:zed)m=load();plane=load();initJS();close(fd);
  asset("guns.bin");for(auto &m:weapons)m=load();close(fd);
+ asset("infected.bin");infected.loadData();close(fd);
  asset("rig.bin");rig.init();close(fd);
  asset("county.bin");unsigned magic;take(&magic,4);check(magic==0x33435452,"RTC3");
  take(&numRaces,4);check(numRaces==22,"races");
@@ -248,6 +257,29 @@ int main(){
   if(jet.visible&&!seen&&jet.y<ground(g.player)+35){seen=true;capture("flight.ppm");}
  }
  check(seen,"plane incident");capture("outbreak.ppm");
+ push(8);g.row=0;push(32);push(0x4000);
+ check(g.mode==3&&sw.wave==1&&sw.goal==15&&sw.armour==50&&g.gun.available==1,"swarm start");
+ hold(0,340);check(sw.count>0,"original spawn");capture("swarm8.ppm");
+ check(infected.used>0,"animated swarm");
+ for(int i=0;i<36;i++)if(g.enemies[i].hp){
+  g.yaw=bearing(g.player,g.enemies[i].p);g.camera=2;capture("infected8.ppm");g.camera=0;break;
+ }
+ int initial=sw.count;strike8(0,g.yaw,500,true,false);hold(0,1);
+ check(sw.heads==1&&sw.score>=150&&sw.down==1,"swarm score");
+ for(int wave=1;wave<=3;wave++){
+  for(int i=0;i<1800&&sw.gap<=0;i++){
+   if(sw.count)strike8(0,g.yaw,5000,false,false);
+   g.tick(.05f,0,0,0,0,0);
+  }
+  check(sw.gap>0&&sw.bosses==wave/3,"boss and completion");
+  for(int i=0;i<150&&sw.wave==wave;i++)g.tick(.05f,0,0,0,0,0);
+  check(sw.wave==wave+1&&gun.available==wave+1,"wave transition");
+  if(sw.items&&!sw.loot[0].kind){
+   g.player=sw.loot[0].p;stream(g.player);hold(0,1);check(gun.index==wave,"supply crate");
+  }
+ }
+ g.start();check(sw.wave==1&&sw.score==0&&gun.index==0&&sw.count==0,"fresh swarm");
+ printf("Passed original Swarm35 with %d initial infected, scoring, waves, boss and reset\n",initial);
  g.mode=0;g.night=true;
  for(int k:{59,77,110,95,5,8,0}){g.zone=k;g.start();push(0);frame(g);}
  capture("night.ppm");puts("Passed world, gameplay, QuickJS and renderer");
@@ -260,7 +292,7 @@ int main(){
   if(pad>=0&&scePadReadState(pad,&s)>=0&&s.connected&&!(s.buttons&0x80000000u))
    g.tick(dt,-axis(s.ly),axis(s.lx),axis(s.rx),(s.r2-s.l2)/255.f,s.buttons,axis(s.ry));
   else {g.speed=engineRate=0;if(pad>=0&&i%120==119){scePadClose(pad);pad=-1;}}
-  static bool hit=false;if(jet.hit&&!hit)blast++;hit=jet.hit;publishSound();rpm=int(engineRate*1000);
+  static bool hit=false;if(jet.hit&&!hit)blast++;hit=jet.hit;if(sw.explosions){blast++;sw.explosions=0;}publishSound();rpm=int(engineRate*1000);
   frame(g);
   
   check(eglSwapBuffers(d,surf),"present");

@@ -26,6 +26,7 @@ struct Engine {
     ui: w::Buffer,
 }
 struct Resource {
+    capacity: u32,
     v: w::Buffer,
     n: u32,
     group: w::BindGroup,
@@ -189,7 +190,7 @@ pub unsafe extern "C" fn rtc_add(
         height,
         depth_or_array_layers: 1,
     };
-    let rgba = (ui && width == 1536) || (!ui && width == 1024 && height == 1024);
+    let rgba = (ui && width == 1536) || (!ui && ((width == 1024 && height == 1024) || (width == 2048 && height == 1536)));
     let tex = e.d.create_texture(&w::TextureDescriptor {
         label: None,
         size,
@@ -224,7 +225,7 @@ pub unsafe extern "C" fn rtc_add(
             resource: w::BindingResource::TextureView(&view),
         }],
     });
-    Box::into_raw(Box::new(Resource { v, n, group })).cast()
+    Box::into_raw(Box::new(Resource { v, n, capacity: n, group })).cast()
 }
 #[no_mangle]
 pub unsafe extern "C" fn rtc_pose(
@@ -234,10 +235,11 @@ pub unsafe extern "C" fn rtc_pose(
     n: u32,
 ) -> bool {
     let e = &*(ptr as *const Engine);
-    let mesh = &*(res as *const Resource);
-    if mesh.n != n || vertices.is_null() {
+    let mesh = &mut *(res as *mut Resource);
+    if mesh.capacity < n || vertices.is_null() {
         return false;
     }
+    mesh.n = n;
     e.q.write_buffer(&mesh.v, 0, bytes(vertices, 16 * n as usize));
     true
 }
