@@ -46,28 +46,39 @@ static Point offset(Point p,float angle,float d){return {p.x+sinf(angle)*d,p.z-c
 struct Command{void *resource;float data[16];};
 static_assert(sizeof(Command)==72);
 static Command commands[512];static size_t ncalls;
-static float eye[4],actors[4],dark;
+static float eye[4],actors[4],dark,tilt;
 static void draw(Mesh m,int type,Point p={},float y=0,float a=0,float stride=0){
  if(!m.resource)return;
  check(ncalls<512,"draw count");
- commands[ncalls++]={m.resource,{eye[0],eye[1],eye[2],eye[3],p.x,y,p.z,a,actors[0],actors[1],actors[2],actors[3],float(type),stride,dark,0}};
+ commands[ncalls++]={m.resource,{eye[0],eye[1],eye[2],eye[3],p.x,y,p.z,a,actors[0],actors[1],actors[2],actors[3],float(type),stride,dark,tilt}};
 }
 #include "atlas.hpp"
 #include "hud.hpp"
 static void frame(Game&g){
- ncalls=0;dark=g.night;
- Point cam=g.player;float d=g.camera==2?0:(g.driving?7:4.8f)+(g.camera==1?4:0);
+ ncalls=0;
+ auto &gun=g.gun;
+ bool sight=g.sight();
+ float zoom=sight?gun.aim*(1.f/tanf(gun.spec().fov*.008726646f)/1.76f-1):0;
+ dark=(g.night?-1.f:1.f)*(1+zoom);
+ tilt=g.pitch-gun.kick;
+ if(g.camera!=2&&!sight)tilt+=.18f;
+ Point cam=g.player;float d=g.camera==2||sight?0:(g.driving?7:4.8f)+(g.camera==1?4:0);
  for(float i=.25f;i<d;i+=.25f){
-  Point t=offset(g.player,g.yaw,-i);if(!clearAt(t,0))break;cam=t;
+  Point t=offset(g.player,g.yaw,-i*cosf(tilt));if(!clearAt(t,0)||ground(t)>ground(g.player)+g.eyeHeight()+i*sinf(tilt)-.2f)break;cam=t;
  }
  actors[0]=g.vehicle.x;actors[1]=g.vehicle.z;actors[2]=g.player.x;actors[3]=g.player.z;
- eye[0]=cam.x;eye[1]=ground(g.player)+(g.camera==2?(g.crouch&&!g.driving?1.12f:1.65f):(g.driving?2.9f:2.05f)+g.camera*1.5f);eye[2]=cam.z;eye[3]=g.yaw;
+ eye[0]=cam.x;eye[1]=ground(g.player)+g.eyeHeight()+distance(cam,g.player)*tanf(tilt);eye[2]=cam.z;eye[3]=g.yaw;
+ draw(marker,16,{},0,0,g.phase);
+ if(sight){
+  float drop=gun.loading>0?sinf(3.141593f*gun.loading/gun.spec().reload):0;
+  draw(weapons[gun.index],15,{.14f*(1-gun.aim),.51f-gun.kick},-.125f+.080f*gun.aim-.32f*drop,0,gun.kick);
+ }
  for(auto &t:tiles)if(t.key.off){
   Point o={float(t.key.x*256),float(t.key.z*256)};
   draw(t.mesh,0,o);draw(t.extra,12,o);
  }
  if(!g.driving||g.camera!=2)draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
- if(!g.driving&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
+ if(!g.driving&&!sight&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
  for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle);}
  for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,sinf(g.phase*6+i));}
  if(g.mode==2){
@@ -139,6 +150,7 @@ int main(){
  home=rtc_add(gpu,nullptr,0,rgba,1536,864,true);delete[]rgba;
  asset("detail.bin");detailFD=fd;take(&detailCount,4);check(detailCount==6035,"detail index");take(details,detailCount*sizeof(Index));
  asset("models.bin");cal=load();for(auto&m:cars)m=load();for(auto&m:citizens)m=load();for(auto&m:zed)m=load();plane=load();initJS();close(fd);
+ asset("guns.bin");for(auto &m:weapons)m=load();close(fd);
  asset("rig.bin");rig.init();close(fd);
  asset("county.bin");unsigned magic;take(&magic,4);check(magic==0x33435452,"RTC3");
  take(&numRaces,4);check(numRaces==22,"races");
@@ -183,16 +195,54 @@ int main(){
   g.zone=i;g.start();check(clearAt(g.player,0),"district spawn");
  }
  g.zone=0;
- g.mode=2;g.start();g.spawn=100;g.enemies[0]={offset(g.player,g.yaw,1.2f),0,2};
+ g.mode=2;g.start();g.spawn=100;g.enemies[0]={offset(g.player,g.yaw,1.2f),0,68};
  push(0x2000);for(int i=0;i<55;i++)g.tick(.016f,0,0,0,0,0);
- check(g.enemies[0].hp==1&&g.kills==0,"punch lands once");
+ check(g.enemies[0].hp==34&&g.kills==0,"punch lands once");
  push(0x8000);for(int i=0;i<28;i++)g.tick(.016f,0,0,0,0,0);
  check(g.enemies[0].hp==0&&g.kills==1,"kick defeats infected");
- g.enemies[0]={offset(g.player,g.yaw+3.14159f,1.05f),0,2};g.hp=.01f;push(0);
+ g.enemies[0]={offset(g.player,g.yaw+3.14159f,1.05f),0,68};g.hp=.01f;push(0);
  check(g.done,"outbreak death");for(int i=0;i<200;i++)g.tick(.016f,0,0,0,0,0);
  check(rig.pose==7&&rig.time==rig.clips[7].frames-1,"death holds final frame");
  push(0x4000);check(!g.done&&g.hp==100&&!g.attack&&!g.crouch,"clean restart");
- puts("Passed melee timing, death and restart");g.start();bool seen=false;
+ puts("Passed melee timing, death and restart");
+ g.start();g.spawn=100;
+ auto &gun=g.gun;
+ auto hold=[&](unsigned b,int count){for(int i=0;i<count;i++)g.tick(.016f,0,0,0,0,b);};
+ g.enemies[0]={offset(g.player,g.yaw,2.f),0,68};
+ hold(0x400,10);check(g.sight()&&gun.aim>.9f,"aim");
+ capture("aim7.ppm");hold(0xc00,20);
+ check(gun.mag[0]==14&&g.kills==1,"semi-auto single headshot");
+ push(64);check(gun.loading>0,"manual reload");
+ hold(0,90);check(gun.mag[0]==15&&gun.reserve[0]==44,"reserve transfer");
+ push(32);push(32);hold(0,16);check(gun.index==2,"switch");
+ hold(0x800,32);check(gun.mag[2]==24,"automatic cadence");
+ push(64);push(128);check(gun.index==1&&!gun.loading&&gun.mag[2]==24,"cancel reload");
+ hold(0,20);g.camera=2;capture("pump7.ppm");
+ for(int i=0;i<weaponCount;i++){
+  check(gun.index==(i+1)%weaponCount,"cycle weapon");push(32);
+ }
+ gun.mag[1]=0;gun.reserve[1]=1;hold(0,186);
+ check(gun.mag[1]==1&&gun.reserve[1]==0,"last shell");
+ gun.mag[1]=0;hold(0x800,30);check(!gun.loading&&!gun.mag[1],"no free ammo");
+ g.tick(.05f,0,0,0,0,0,-1);check(g.pitch<-.1f,"look up");
+ auto obstacle=offset(g.player,g.yaw,1.0f);
+ auto tile=lookup(cell(obstacle.x),cell(obstacle.z));check(tile,"test tile");
+ auto &wall=tile->map[int((obstacle.z-cell(obstacle.z)*256)*2)*512+int((obstacle.x-cell(obstacle.x)*256)*2)];
+ auto before=wall;wall=255;
+ auto end=offset(g.player,g.yaw,2.f);float height=ground(g.player)+1.5f;
+ check(!lineOfSight(g.player,height,end,height),"blocked shot");wall=before;
+ check(lineOfSight(g.player,height,end,height),"open shot");
+ g.camera=0;g.start();check(!gun.loading&&gun.mag[0]==15&&!g.pitch,"reset combat");
+ float stopped=g.clock;
+ g.tick(.016f,1,0,1,0,0x100);
+ check(g.gun.wheel&&g.gun.selected==2&&g.clock==stopped,"wheel pause and point");
+ capture("wheel7.ppm");check(used<29995,"wheel capacity");
+ hold(0,1);check(!gun.wheel&&gun.index==2,"wheel equip");
+ hold(0x100,1);hold(0x120,1);hold(0x2100,1);
+ check(!gun.wheel&&gun.index==2,"wheel cancel");
+ g.start();
+ puts("Passed aim, firing, reload, weapon switching, wheel, cover and reset");
+ bool seen=false;
  for(int i=0;i<3100;i++){
   g.hp=100;g.tick(.05f,0,0,0,0,i%4==0?0x800:0);
   if(jet.visible&&!seen&&jet.y<ground(g.player)+35){seen=true;capture("flight.ppm");}
@@ -208,9 +258,9 @@ int main(){
   if(pad<0&&i%60==0&&sceUserServiceGetInitialUser(&user)==0)pad=scePadOpen(user,0,0,nullptr);
   Pad s{};double t=now();float dt=fminf(.05f,t-prev);prev=t;
   if(pad>=0&&scePadReadState(pad,&s)>=0&&s.connected&&!(s.buttons&0x80000000u))
-   g.tick(dt,-axis(s.ly),axis(s.lx),axis(s.rx),(s.r2-s.l2)/255.f,s.buttons);
+   g.tick(dt,-axis(s.ly),axis(s.lx),axis(s.rx),(s.r2-s.l2)/255.f,s.buttons,axis(s.ry));
   else {g.speed=engineRate=0;if(pad>=0&&i%120==119){scePadClose(pad);pad=-1;}}
-  static bool hit=false;if(jet.hit&&!hit)blast++;hit=jet.hit;shots=shotSerial;rpm=int(engineRate*1000);
+  static bool hit=false;if(jet.hit&&!hit)blast++;hit=jet.hit;publishSound();rpm=int(engineRate*1000);
   frame(g);
   
   check(eglSwapBuffers(d,surf),"present");

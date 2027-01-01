@@ -1,5 +1,7 @@
 # Run the County for PS5
 
+**Current native work is [Preview 07](parity/README.md), PPSA99193.** From the repository root run `python3 ps5-native/assemble07.py /tmp/rtc07` or append the path to an existing PPSA99192 folder to reuse the full map. This installs the prebuilt Preview 07 overlay into a fresh verified folder. For source changes recompile with parity/build.sh. Earlier Preview 06 assembly instructions still provide the exact full map input. Use the new package07.py for mountable FFPKG output. Android and the separate original JavaScript runtime remain independent. The older Preview 06 executable does not include these changes.
+
 **Work on [parity](parity).** This is a partial native port of 1.9.20 dev-87. The working branch is ps5-parity-dev87 in ab19902020/Weedgame. The original game is in [game/www](../game/www). See [the handoff](HANDOFF.md) before starting. Never edit generated web files directly.
 
 ## Assemble Preview 06

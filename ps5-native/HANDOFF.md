@@ -1,5 +1,7 @@
 # Agent handoff for dev-87 PS5 parity
 
+**Current native work is [Preview 07](parity/README.md), PPSA99193.** From the repository root run `python3 ps5-native/assemble07.py /tmp/rtc07` or append the path to an existing PPSA99192 folder to reuse the full map. This installs the prebuilt Preview 07 overlay into a fresh verified folder. For source changes recompile with parity/build.sh. Earlier Preview 06 assembly instructions still provide the exact full map input. Use the new package07.py for mountable FFPKG output. Android and the separate original JavaScript runtime remain independent. The older Preview 06 executable does not include these changes.
+
 Start from ps5-parity-dev87 at the latest commit. Preserve earlier previews. Branch off this work for parallel changes and coordinate before merging. Follow the root AGENTS.md and use [skip ci] for development commits. Keep credentials, SDK installations and test saves local.
 
 ## Baseline

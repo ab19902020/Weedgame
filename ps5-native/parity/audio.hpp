@@ -1,15 +1,26 @@
 #include <atomic>
 static std::atomic<int> rpm{0},shots{0},blast{0};
 struct Sample{int16_t *data;int length;};
-static Sample clips[4];
+static Sample clips[10];
+static std::atomic<int> reloads{0};
+static void publishSound(){
+ shots.store((shotSerial<<3)|shotKind);
+ reloads.store((reloadSerial<<3)|reloadKind);
+}
 static void mix(int16_t*buf){
  static int prev=0,last=0,ambient=0,gun=-1,boom=-1;static float cursor=0;
- int s=shots.load(),b=blast.load();if(prev!=s)gun=0;if(b!=last)boom=0;prev=s;last=b;
+ static int previousReload=0,reload=-1,shotClip=2,reloadClip=6;
+ const int shotMap[]={2,4,2,5,5,4,5},reloadMap[]={6,7,6,8,9,7,6};
+ int r=reloads.load();
+ if(previousReload!=r){previousReload=r;reload=0;reloadClip=reloadMap[r&7];}
+ int s=shots.load(),b=blast.load();
+ if(prev!=s){gun=0;shotClip=shotMap[s&7];}if(b!=last)boom=0;prev=s;last=b;
  float rate=rpm.load()*.001f;
  for(int i=0;i<512;i++){
   float sample=clips[0].data[ambient++]*.36f;if(ambient>=clips[0].length)ambient=0;
   if(rate>0){sample+=clips[1].data[int(cursor)]*.42f;cursor+=rate;if(cursor>=clips[1].length)cursor=0;}
-  if(gun>=0&&gun<clips[2].length)sample+=clips[2].data[gun++]*.58f;
+  if(gun>=0&&gun<clips[shotClip].length)sample+=clips[shotClip].data[gun++]*.58f;
+  if(reload>=0&&reload<clips[reloadClip].length)sample+=clips[reloadClip].data[reload++]*.45f;
   if(boom>=0&&boom<clips[3].length)sample+=clips[3].data[boom++]*.62f;
   buf[i*2]=buf[i*2+1]=int16_t(fminf(32766,fmaxf(-32766,sample)));
  }

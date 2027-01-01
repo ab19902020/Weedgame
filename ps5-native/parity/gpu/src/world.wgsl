@@ -10,7 +10,7 @@ struct World {
 fn rotate(v:vec2f,a:f32)->vec2f{
  return vec2f(v.x*cos(a)-v.y*sin(a),v.y*cos(a)+v.x*sin(a));
 }
-@vertex fn vs(@location(0) p:vec3f,@location(1) color:vec4f,@location(2) eye:vec4f,
+@vertex fn vs(@builtin(vertex_index) id:u32,@location(0) p:vec3f,@location(1) color:vec4f,@location(2) eye:vec4f,
  @location(3) model:vec4f,@location(4) actors:vec4f,@location(5) k:vec4f)->World{
  var o:World;var v=p;
  if(k.w!=13.&&k.x==7.){
@@ -29,10 +29,26 @@ fn rotate(v:vec2f,a:f32)->vec2f{
  }
  let d=o.pos-eye.xyz;
  let cam=rotate(d.xz,-eye.w);
- let y=.976*d.y-.218*cam.y;
- let z=-.976*cam.y-.218*d.y;
- o.position=vec4f(cam.x*.99,y*1.76,z*1.00075-.24,z);
- o.state=vec4f(k.xyz,z);
+ let yz=rotate(vec2f(d.y,-cam.y),-k.w);
+ let zoom=abs(k.z);
+ let z=yz.y;
+ o.position=vec4f(cam.x*.99*zoom,yz.x*1.76*zoom,z*1.00075-.24,z);
+ o.state=vec4f(k.xy,select(0.,1.,k.z<0.),z);
+ if(k.w!=13.&&k.x==15.){
+  // Viewmodel stays in camera space with an independent near plane.
+  let gun=vec3f(-p.x,rotate(p.yz,-k.y*2.))+model.xyz;
+  o.pos=gun;
+  o.position=vec4f(gun.x*1.08,gun.y*1.92,gun.z*.08,gun.z);
+  o.state.w=gun.z;
+ }
+ if(k.w!=13.&&k.x==16.){
+  let vtx=id%3u;
+  let ndc=vec2f(select(-1.,3.,vtx==1u),select(-1.,3.,vtx==2u));
+  let ray=rotate(vec2f(ndc.y/(1.76*zoom),1.),k.w);
+  let horizon=rotate(vec2f(ndc.x/(.99*zoom),-ray.y),eye.w);
+  o.pos=vec3f(horizon.x,ray.x,horizon.y);
+  o.position=vec4f(ndc,.999999,1.);
+ }
  if(k.w==13.){
   let right=model.xyz;let up=vec3f(model.w,actors.xy);
   o.pos=vec3f(actors.zw,k.x)+p.x*right+p.y*up+p.z*cross(right,up);
@@ -56,11 +72,44 @@ fn material(key:i32)->vec3f{
  if(key==3){return vec3f(.52,.51,.48);}
  return mix(vec3f(.28,.39,.18),vec3f(.52,.6,.38),f32(key)/8.);
 }
+fn hash2(p:vec2f)->f32 {
+ let v=fract(vec3f(p.xyx)*vec3f(.1031,.103,.0973));
+ let q=v+dot(v,v.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+fn smoothNoise(p:vec2f)->f32 {
+ let a=floor(p);let t=smoothstep(vec2f(0.),vec2f(1.),fract(p));
+ return mix(mix(hash2(a),hash2(a+vec2f(1.,0.)),t.x),
+            mix(hash2(a+vec2f(0.,1.)),hash2(a+vec2f(1.)),t.x),t.y);
+}
+fn atmosphere(ray:vec3f,night:bool,time:f32)->vec3f {
+ let y=max(ray.y,0.);
+ let horizon=select(vec3f(.71,.81,.89),vec3f(.045,.068,.125),night);
+ let top=select(vec3f(.12,.38,.71),vec3f(.006,.013,.046),night);
+ var sky=mix(horizon,top,sqrt(y));
+ let body=max(dot(ray,normalize(vec3f(.45,.85,-.32))),0.);
+ sky+=select(vec3f(1.,.84,.56),vec3f(.64,.75,.93),night)*
+      (.28*pow(body,45.)+smoothstep(.99945,.99965,body));
+ if(y>.015){
+  let uv=ray.xz/(y+.045)*2.+vec2f(.014*time,0.);
+  let density=.56*smoothNoise(uv)+.29*smoothNoise(uv*2.2)+.15*smoothNoise(uv*5.);
+  let clouds=smoothstep(.46,.74,density)*smoothstep(.015,.23,y);
+  sky=mix(sky,select(vec3f(.96,.95,.94),vec3f(.106,.128,.185),night),clouds*.84);
+ }
+ return sky;
+}
 @fragment fn fs(i:World)->@location(0) vec4f{
  let n=normalize(cross(dpdx(i.pos),dpdy(i.pos)));
  let k=i.state.x;
  let night=i.state.z>.5;
  let dist=i.state.w;
+ if(abs(k-16.)<.25){return vec4f(atmosphere(normalize(i.pos),night,i.state.y),1.);}
+ if(abs(k-15.)<.25){
+  let rim=pow(1.-abs(dot(n,normalize(i.pos))),3.);
+  let shine=pow(abs(dot(n,normalize(vec3f(.3,.8,-.55)))),12.);
+  let metal=i.rgb*(.72+.52*abs(n.y))+vec3f(.12,.15,.19)*(rim+shine);
+  return vec4f(metal*select(1.,.65,night)+vec3f(1.,.59,.23)*i.state.y*7.,1.);
+ }
  var c=i.rgb;
  var lit=false;
  if(abs(k-14.)<.25){

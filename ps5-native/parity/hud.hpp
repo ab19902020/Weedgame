@@ -18,9 +18,39 @@ static void text(float x,float y,float size,const char*s,unsigned color=0xffffff
   box(x,y,size*1.333f,size*1.333f,color,255,i);x+=size*widths[i]/36;
  }
 }
+static void centered(float x,float y,float size,const char*label,unsigned color){
+ float w=0;
+ for(auto s=label;*s;s++)w+=widths[*s-32]*size/36;
+ text(x-w*.5f,y,size,label,color);
+}
+static void wheelUI(const Combat &gun){
+ const unsigned bone=0xffe6bc,orange=0xffaa60;
+ box(0,0,1920,1080,0x0d0806,168);
+ for(int i=0;i<weaponCount;i++){
+  bool on=i==gun.selected;
+  float angle=i*6.2831853f/weaponCount;
+  for(int j=-23;j<=23;j++){
+   float a=angle+j*.017f;
+   for(int r=204;r<=262;r+=6)
+    box(956+r*sinf(a),536-r*cosf(a),8,8,on?orange:0x292625,255);
+  }
+  float x=960+368*sinf(angle),y=540-350*cosf(angle);
+  centered(x,y-30,23,arsenal[i].name,on?orange:bone);
+  char ammo[32];snprintf(ammo,sizeof ammo,"%02d  /  %03d",gun.mag[i],gun.reserve[i]);
+  centered(x,y+4,19,ammo,on?0xffffff:0xbaa89a);
+ }
+ const Weapon &w=arsenal[gun.selected];
+ centered(960,443,18,"OUTBREAK    /    LOADOUT",orange);
+ centered(960,483,32,w.name,bone);
+ char stats[48];snprintf(stats,sizeof stats,"%d RPM    /    %d m",w.rpm,int(w.range));
+ centered(960,546,23,stats,bone);
+ centered(960,596,19,w.automatic?"AUTOMATIC":"SINGLE SHOT",orange);
+ centered(960,975,24,"Right stick   Select      Release L1   Equip      Circle   Cancel",bone);
+}
 static void hud(Game&g){
  used=0;
  unsigned green=0xc2ff54,ink=0x0d1717;char line[128];
+ if(g.gun.wheel){wheelUI(g.gun);return;}
  if(g.mapOpen){
   paintChart(g);
   for(int a:{0,1,2,1,3,2})batch[used++]={float(a%2*1920),float(a/2*1080),float(a%2+2),float(a/2),0xffffffff};
@@ -56,14 +86,14 @@ static void hud(Game&g){
   if(g.help){
    box(750,100,1070,875,ink,247);text(820,158,52,"Controls",green);
    const char* keys[]={"Left stick","Right stick","Cross","Triangle","R2 / L2","Square","R3","Options","D-pad","Circle"};
-   const char* values[]={"Walk or steer  |  L3 crouch","Turn camera","Sprint / select / restart","Enter or leave vehicle","Drive / brake  |  R2 fires in outbreak","Brake / kick on foot","Change camera","Open play menu or cancel changes","Select and change options","Back / punch on foot"};
+   const char* values[]={"Walk or steer  |  L3 crouch","Look up, down and around","Sprint / select / restart","Enter or leave vehicle","Drive / brake  |  Outbreak fire / aim","Brake / kick on foot","Change camera","Open play menu or cancel changes","L1 wheel / Left, right gun / Down reload","Back / punch on foot"};
    for(int i=0;i<10;i++){text(825,258+65*i,26,keys[i],green);text(1090,258+65*i,26,values[i]);}
   }
   return;
  }
  if(g.menu){
   box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
-  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 06",green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 07",green);
   text(147,202,60,"Play");
   const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
   const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,garage[g.model],g.night?"Night":"Day","Cross to play"};
@@ -75,6 +105,7 @@ static void hud(Game&g){
   text(149,818,23,"D-pad   Select and change      Cross   Start      Options   Back");
   text(149,869,22,"Hold L2 to skip 10 districts at a time.",green);
  }else{
+  if(g.mode==2)green=0xffb774;
   box(58,55,510,98,ink,224);box(58,55,6,98,green);
   text(84,68,20,modes[g.mode],green);text(84,98,27,zones[nearest(g.player)].name);
   box(1380,57,479,71,ink,225);
@@ -82,7 +113,7 @@ static void hud(Game&g){
   if(g.driving){
    snprintf(line,sizeof line,"%03d  MPH",int(fabsf(g.speed)*2.23694f));
    box(1568,907,287,109,ink,222);text(1590,920,44,line);text(1592,977,19,garage[g.model],green);
-  }else if(distance(g.vehicle,g.player)<4.2f){box(763,898,394,66,ink,223);text(792,916,25,"Triangle     Enter vehicle",green);}
+  }else if(distance(g.vehicle,g.player)<4.2f){box(346,947,353,54,ink,223);text(365,961,22,"Triangle     Enter vehicle",green);}
   box(59,767,253,253,ink,226);
   for(int y=-30;y<=30;y++)for(int x=-30;x<=30;x++){
    float u=g.player.x+x*3,v=g.player.z+y*3;auto*t=lookup(cell(u),cell(v));if(!t)continue;
@@ -103,7 +134,27 @@ static void hud(Game&g){
    for(auto&e:g.enemies)if(e.hp)dot(e.p,0xff674f);
    snprintf(line,sizeof line,"Health %d      Kills %d",int(g.hp),g.kills);
    box(58,164,354,65,ink);text(82,181,24,line,0xffbd85);
-   if(!g.driving){box(947,526,26,3,0xffffff);box(959,514,3,26,0xffffff);}
+   if(!g.driving&&!g.done){
+    auto& gun=g.gun;const Weapon&w=gun.spec();
+    int m=gun.mag[gun.index],r=gun.reserve[gun.index];
+    unsigned accent=m?0xffb774:0xff604b;
+    box(1420,854,438,162,0x120f10,220);box(1420,854,5,162,accent);
+    text(1449,870,24,w.name);
+    text(1449,911,18,gun.loading?"RELOADING":!m&&!r?"EMPTY":w.automatic?"AUTO":"SEMI",accent);
+    snprintf(line,sizeof line,"%02d / %03d",m,r);text(1670,905,31,line);
+    float fraction=gun.loading?1-gun.loading/w.reload:float(m)/w.capacity;
+    box(1449,953,378,4,0x493b35);box(1449,953,378*fraction,4,accent);
+    text(1449,973,17,"L1   Weapon wheel      Down   Reload",0xe1d3c8);
+    if(!g.attack){
+     int gap=5+int(120*w.spread*(1-gun.aim*.6f)+gun.kick*300);
+     unsigned c=gun.marker>0?(gun.headshot?0xff5039:0xffb774):0xffffff;
+     for(int sign:{-1,1}){
+      box(959+sign*(gap+5)-4,539,10,2,c);box(959,539+sign*(gap+5)-4,2,10,c);
+      if(gun.marker>0)for(int t:{-1,1})for(int l=4;l<=9;l++)box(959+sign*l,539+t*l,3,3,c);
+     }
+     box(959,539,3,3,c);
+    }
+   }
    if(ttl>0){box(612,174,700,65,ink);text(637,193,22,feed,green);}
   }
   if(g.waypoint>=0){

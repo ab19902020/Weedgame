@@ -50,7 +50,13 @@ static float random01(){static uint32_t state=34129;state=state*1664525u+1013904
 static float engineRate;static int shotSerial;
 static const char *modes[]={"Free roam","Time trial","Open-world outbreak"};
 static const char *garage[]={"Compact","Coupe","Hatch","Minivan","Offroad","Pickup","Saloon","Sport","SUV","Estate"};
+#include "combat.hpp"
 struct Game{
+ Combat gun;
+ float pitch=0;
+ float eyeHeight()const{return crouch&&!driving?1.12f:1.59f;}
+ bool sight()const{return mode==2&&!driving&&!attack&&!done&&(camera==2||gun.aim>.1f);}
+
  Point player,vehicle;
  float yaw,heading,speed,phase,step,hp,spawn,fire,clock,camHeight;
  int prevMode,prevRace,prevZone,prevModel;bool prevNight;int mode,zone,race,model,lap,next,kills,row,camera;
@@ -59,7 +65,7 @@ struct Game{
  unsigned last;
  Enemy enemies[36];
  void start(){
-  rig.reset();crouch=false;attack=0;elapsed=0;
+  gun.reset();pitch=0;rig.reset();crouch=false;attack=0;elapsed=0;
   Race &r=races[race];District &d=zones[zone];
   player=mode==1?r.line[0]:d.p;
   Point q=mode==1?r.line[1]:d.q;
@@ -95,9 +101,9 @@ struct Game{
   int living=0;for(auto&e:enemies)living+=e.hp>0;
   if((spawn-=dt)<=0&&living<target)for(auto&e:enemies)if(e.hp<=0){
    Point p=offset(player,random01()*6.28f,14+random01()*14);
-   if(clearAt(p,1)){e={p,0,2};spawn=delay;break;}
+   if(clearAt(p,1)){e={p,0,68};spawn=delay;break;}
   }
-  fire-=dt;Enemy*hit=nullptr;float near=55;
+  gun.shoot(player,ground(player)+eyeHeight(),yaw,pitch,enemies,kills);
   for(auto&e:enemies)if(e.hp>0){
    float d=distance(e.p,player);
    if(d>110){e.hp=0;continue;}
@@ -109,14 +115,10 @@ struct Game{
     Point p=offset(e.p,e.angle+turn,dt*(rush?4.1f:1.45f+boost*10));
     if(clearAt(p,0)){e.p=p;break;}
    }
-   if(d<near&&cosf(bearing(player,e.p)-yaw)>.961f){near=d;hit=&e;}
-  }
-  if(!driving&&!attack&&(b&0x800)&&fire<=0){
-   shotSerial++;fire=.18f;if(hit&&--hit->hp==0)kills++;
   }
   if(hp<=0){done=true;engineRate=0;}
  }
- void tick(float dt,float forward,float side,float look,float gas,unsigned buttons){
+ void tick(float dt,float forward,float side,float look,float gas,unsigned buttons,float vertical=0){
   unsigned press=buttons&~last;last=buttons;
   if(title){
    if(help){if(press&(8|0x2000|0x4000))help=false;return;}
@@ -138,6 +140,7 @@ struct Game{
    if(press&0x4000){waypoint=selected;mapOpen=false;}
    return;
   }
+  if(mode==2&&!menu&&!done&&!driving&&!attack&&gun.radial(buttons,press,look,vertical))return;
   if(!menu&&!done&&(press&(0x100000|16))){mapOpen=true;selected=waypoint>=0?waypoint:nearest(player);engineRate=0;return;}
   if(press&8){if(menu){mode=prevMode;race=prevRace;zone=prevZone;model=prevModel;night=prevNight;}else{prevMode=mode;prevRace=race;prevZone=zone;prevModel=model;prevNight=night;}menu=!menu;engineRate=0;return;}
   if(menu){
@@ -163,6 +166,10 @@ struct Game{
     }
    }else if(!driving&&distance(player,vehicle)<4.2f){driving=true;player=vehicle;yaw=heading;}
   }
+  bool melee=press&(0x2000|0x8000);
+  gun.controls(dt,buttons,press,mode==2&&!driving&&!attack&&!melee);
+  float sensitivity=1.f+(gun.spec().sensitivity-1)*gun.aim;
+  pitch=fminf(1.04f,fmaxf(-1.04f,pitch+vertical*dt*2.6f*sensitivity));
   if(driving){
    crouch=false;attack=0;
    speed+=(gas*(speed*gas<0?22:12)-speed*(gas==0?.6f:.26f))*dt;
@@ -177,12 +184,12 @@ struct Game{
    }
    player=vehicle;
   }else{
-   yaw+=look*dt*2.75f;
+   yaw+=look*dt*2.75f*sensitivity;
    if((press&2)&&!attack)crouch=!crouch;
    if(!attack&&(press&(0x2000|0x8000))){
     attack=(press&0x8000)?6:5;elapsed=0;struck=false;crouch=false;
    }
-   bool running=!crouch&&(buttons&0x4000);
+   bool running=gun.aim<.1f&&!crouch&&(buttons&0x4000);
    float d=dt*(attack?0.f:crouch?1.12f:running?6.f:1.85f)/fmaxf(1,hypotf(forward,side));
    auto old=player;
    Point to=offset(offset(player,yaw,forward*d),yaw+1.5708f,side*d);
@@ -202,7 +209,7 @@ struct Game{
        for(float r=.2f;r<len;r+=.2f)if(!clearAt(offset(player,a,r),0))clear=false;
        if(clear){limit=len;target=&e;}
       }
-      if(target){target->hp-=attack==6?2:1;if(target->hp<=0){target->hp=0;kills++;}}
+      if(target){target->hp-=attack==6?68:34;if(target->hp<=0){target->hp=0;kills++;}}
      }
     }
     if(elapsed>=(rig.clips[attack].frames-1)/30.f)attack=0;
