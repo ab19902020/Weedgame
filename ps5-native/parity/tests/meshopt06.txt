@@ -1,0 +1,18 @@
+Decoded characters/soldier.glb
+Decoded assets/casino/hall.glb
+Decoded assets/port/containers.glb
+Decoded assets/port/office.glb
+Decoded assets/port/ship.glb
+Decoded assets/sonning/garage.glb
+Decoded assets/sonning/grounds.glb
+Decoded assets/sonning/house.glb
+Decoded assets/sonning/interior.glb
+Decoded props/aircraft/heli.glb
+Decoded props/aircraft/jet.glb
+Decoded props/aircraft/lightplane.glb
+Decoded props/bikes/police_bike.glb
+Decoded props/boards/skate_midnight.glb
+Decoded props/boards/skate_radical.glb
+Decoded props/boats/azure_yacht.glb
+Decoded props/boats/leonida.glb
+17 GLBs 79 compressed buffer views

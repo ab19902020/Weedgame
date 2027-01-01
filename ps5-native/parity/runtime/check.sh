@@ -12,6 +12,8 @@ npm ci
 for k in poly host;do node_modules/.bin/esbuild "$k.js" --bundle --platform=browser --format=iife --outfile="$k.cjs";done
 if [ ! -s cache/network.json ]; then node capture.cjs 1; fi
 node prepare.cjs
+node meshopt.cjs "$www"
+python3 ../rig.py "$www" rig.bin
 (cd ../gpu && cargo build --locked --lib)
 g++ -O2 -std=c++20 -DHOST -I"$Q" -I"${PS5_OPENGL_PREFIX:?}/include" runtime.cpp "$Q/libquickjs.a" "${CARGO_TARGET_DIR:-../gpu/target}/debug/libcounty_gpu.a" -lz -l:libEGL.so.1 -l:libGL.so.1 -ldl -lpthread -o scene
 EGL_PLATFORM=surfaceless ./scene

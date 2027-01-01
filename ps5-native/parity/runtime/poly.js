@@ -7,7 +7,7 @@ G.btoa=s=>fromByteArray(Uint8Array.from(s,x=>x.charCodeAt(0)))
 G.atob=s=>{let v=toByteArray(s),r='';for(let i=0;i<v.length;i+=4096)r+=String.fromCharCode(...v.subarray(i,i+4096));return r}
 G.queueMicrotask=f=>Promise.resolve().then(f)
 G.console={}
-for(const k of ['log','debug','info','warn','error','trace','group','groupEnd','groupCollapsed','time','timeEnd'])G.console[k]=(...a)=>print(a.map(x=>x?.stack||String(x)).join(' '))
+for(const k of ['log','debug','info','warn','error','trace','group','groupEnd','groupCollapsed','time','timeEnd'])G.console[k]=(...a)=>print(a.map(x=>x?.stack?String(x)+" "+x.stack:String(x)).join(' '))
 G.console.assert=(v,...a)=>{if(!v)console.error(...a)}
 G.performance={now:G.clock,mark(){},measure(){},clearMarks(){},clearMeasures(){}}
 const tasks=new Map();let seq=0
@@ -41,7 +41,9 @@ G.fetch=async u=>{
  if(u.startsWith('data:'))return new Response(toByteArray(u.slice(u.indexOf(',')+1)).buffer)
  const url=new URL(u,location.href)
  if(url.origin!==location.origin)return new Response(null,{status:403})
- const p='www'+decodeURIComponent(url.pathname),b=readFile(p)
+ const file=decodeURIComponent(url.pathname),unpacked=file.endsWith('.glb')?readFile('cache/unpacked'+file):null
+ if(unpacked)console.log('Meshopt cache',file)
+ const b=unpacked||readFile('www'+file)
  return new Response(b,{status:b?200:404})
 }
 G.WorkerGlobalScope=class{}

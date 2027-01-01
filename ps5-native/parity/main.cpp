@@ -41,6 +41,7 @@ static float distance(Point a,Point b){return hypotf(a.x-b.x,a.z-b.z);}
 static Point offset(Point p,float angle,float d){return {p.x+sinf(angle)*d,p.z-cosf(angle)*d};}
 #include <initializer_list>
 #include "world.hpp"
+#include "rig.hpp"
 #include "play.hpp"
 struct Command{void *resource;float data[16];};
 static_assert(sizeof(Command)==72);
@@ -60,13 +61,13 @@ static void frame(Game&g){
   Point t=offset(g.player,g.yaw,-i);if(!clearAt(t,0))break;cam=t;
  }
  actors[0]=g.vehicle.x;actors[1]=g.vehicle.z;actors[2]=g.player.x;actors[3]=g.player.z;
- eye[0]=cam.x;eye[1]=ground(g.player)+(g.camera==2?1.65f:(g.driving?2.9f:2.05f)+g.camera*1.5f);eye[2]=cam.z;eye[3]=g.yaw;
+ eye[0]=cam.x;eye[1]=ground(g.player)+(g.camera==2?(g.crouch&&!g.driving?1.12f:1.65f):(g.driving?2.9f:2.05f)+g.camera*1.5f);eye[2]=cam.z;eye[3]=g.yaw;
  for(auto &t:tiles)if(t.key.off){
   Point o={float(t.key.x*256),float(t.key.z*256)};
   draw(t.mesh,0,o);draw(t.extra,12,o);
  }
  if(!g.driving||g.camera!=2)draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
- if(!g.driving&&g.camera!=2)draw(cal,7,g.player,ground(g.player)+.035f,g.yaw+3.14159f,sinf(g.step));
+ if(!g.driving&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
  for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle);}
  for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,sinf(g.phase*6+i));}
  if(g.mode==2){
@@ -138,6 +139,7 @@ int main(){
  home=rtc_add(gpu,nullptr,0,rgba,1536,864,true);delete[]rgba;
  asset("detail.bin");detailFD=fd;take(&detailCount,4);check(detailCount==6035,"detail index");take(details,detailCount*sizeof(Index));
  asset("models.bin");cal=load();for(auto&m:cars)m=load();for(auto&m:citizens)m=load();for(auto&m:zed)m=load();plane=load();initJS();close(fd);
+ asset("rig.bin");rig.init();close(fd);
  asset("county.bin");unsigned magic;take(&magic,4);check(magic==0x33435452,"RTC3");
  take(&numRaces,4);check(numRaces==22,"races");
  for(int i=0;i<numRaces;i++){auto&r=races[i];take(&r,64);check(r.n>2&&r.n<=5000,"race length");take(r.line,8*r.n);}
@@ -154,7 +156,17 @@ int main(){
   for(int y=1079;y>=0;y--)fwrite(b+y*5760,1,5760,f);fclose(f);delete[] b;
  };
  auto push=[&](unsigned b){g.tick(.016f,0,0,0,0,0);g.tick(.016f,0,0,0,0,b);};
- capture("title4.ppm");push(64);push(64);push(0x4000);check(g.help,"controls");capture("help4.ppm");push(0x2000);push(64);push(0x4000);check(!g.title,"start");push(0);capture("walk4.ppm");push(0x1000);check(g.driving,"enter");
+ capture("title4.ppm");push(64);push(64);push(0x4000);check(g.help,"controls");capture("help4.ppm");push(0x2000);push(64);push(0x4000);check(!g.title,"start");push(0);capture("standing6.ppm");
+ push(2);for(int i=0;i<20;i++)push(0);check(g.crouch&&rig.pose==3,"crouch");capture("crouch6.ppm");
+ push(2);push(0x8000);for(int i=0;i<23;i++)g.tick(.016f,0,0,0,0,0);
+ check(rig.pose==6,"kick");capture("kick6.ppm");
+ for(int i=0;i<60;i++)g.tick(.016f,0,0,0,0,0);
+ push(0x2000);check(rig.pose==5,"punch");
+ g.start();for(int i=0;i<20;i++)g.tick(.016f,1,0,0,0,0);
+ check(rig.pose==1,"walk");capture("walk6.ppm");
+ g.start();for(int i=0;i<15;i++)g.tick(.016f,1,0,0,0,0x4000);
+ check(rig.pose==2,"sprint");capture("sprint6.ppm");
+ g.start();push(0x1000);check(g.driving,"enter");
  for(int i=0;i<120;i++)g.tick(.016f,0,0,0,1,0);
  check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive4.ppm");push(16);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(16);push(0x8000);check(g.waypoint==-1,"clear pin");
  push(8);push(32);capture("menu.ppm");push(0x4000);check(g.driving&&g.mode==1,"trial");capture("race.ppm");
@@ -171,7 +183,16 @@ int main(){
   g.zone=i;g.start();check(clearAt(g.player,0),"district spawn");
  }
  g.zone=0;
- g.mode=2;g.start();bool seen=false;
+ g.mode=2;g.start();g.spawn=100;g.enemies[0]={offset(g.player,g.yaw,1.2f),0,2};
+ push(0x2000);for(int i=0;i<55;i++)g.tick(.016f,0,0,0,0,0);
+ check(g.enemies[0].hp==1&&g.kills==0,"punch lands once");
+ push(0x8000);for(int i=0;i<28;i++)g.tick(.016f,0,0,0,0,0);
+ check(g.enemies[0].hp==0&&g.kills==1,"kick defeats infected");
+ g.enemies[0]={offset(g.player,g.yaw+3.14159f,1.05f),0,2};g.hp=.01f;push(0);
+ check(g.done,"outbreak death");for(int i=0;i<200;i++)g.tick(.016f,0,0,0,0,0);
+ check(rig.pose==7&&rig.time==rig.clips[7].frames-1,"death holds final frame");
+ push(0x4000);check(!g.done&&g.hp==100&&!g.attack&&!g.crouch,"clean restart");
+ puts("Passed melee timing, death and restart");g.start();bool seen=false;
  for(int i=0;i<3100;i++){
   g.hp=100;g.tick(.05f,0,0,0,0,i%4==0?0x800:0);
   if(jet.visible&&!seen&&jet.y<ground(g.player)+35){seen=true;capture("flight.ppm");}

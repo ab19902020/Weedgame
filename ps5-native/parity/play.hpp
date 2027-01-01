@@ -54,10 +54,12 @@ struct Game{
  Point player,vehicle;
  float yaw,heading,speed,phase,step,hp,spawn,fire,clock,camHeight;
  int prevMode,prevRace,prevZone,prevModel;bool prevNight;int mode,zone,race,model,lap,next,kills,row,camera;
+ bool crouch=false;int attack=0;float elapsed=0;bool struck=false;
  bool menu,driving,done,night,title=true,help=false;int choice=0,selected=0,zoom=2,waypoint=-1;bool mapOpen=false;
  unsigned last;
  Enemy enemies[36];
  void start(){
+  rig.reset();crouch=false;attack=0;elapsed=0;
   Race &r=races[race];District &d=zones[zone];
   player=mode==1?r.line[0]:d.p;
   Point q=mode==1?r.line[1]:d.q;
@@ -109,7 +111,7 @@ struct Game{
    }
    if(d<near&&cosf(bearing(player,e.p)-yaw)>.961f){near=d;hit=&e;}
   }
-  if(!driving&&(b&0x800)&&fire<=0){
+  if(!driving&&!attack&&(b&0x800)&&fire<=0){
    shotSerial++;fire=.18f;if(hit&&--hit->hp==0)kills++;
   }
   if(hp<=0){done=true;engineRate=0;}
@@ -152,9 +154,9 @@ struct Game{
    if(press&0x4000)start();
    return;
   }
-  if(done){if(press&0x4000)start();return;}
+  if(done){if(press&0x4000)start();else if(hp<=0)rig.animate(7,dt,1,0);return;}
   if(press&4)camera=(camera+1)%3;
-  if((press&0x1000)&&mode!=1){
+  if(!attack&&(press&0x1000)&&mode!=1){
    if(driving&&fabsf(speed)<4){
     for(float a:{1.57f,-1.57f,3.14f}){
      Point out=offset(vehicle,heading+a,2.6f);if(clearAt(out,1)){player=out;driving=false;speed=0;break;}
@@ -162,6 +164,7 @@ struct Game{
    }else if(!driving&&distance(player,vehicle)<4.2f){driving=true;player=vehicle;yaw=heading;}
   }
   if(driving){
+   crouch=false;attack=0;
    speed+=(gas*(speed*gas<0?22:12)-speed*(gas==0?.6f:.26f))*dt;
    speed=fmaxf(-12,speed);
    if(buttons&0x8000)speed*=expf(-dt*4);
@@ -175,9 +178,35 @@ struct Game{
    player=vehicle;
   }else{
    yaw+=look*dt*2.75f;
-   float d=dt*((buttons&0x4000)?6:2.6f)/fmaxf(1,hypotf(forward,side));
+   if((press&2)&&!attack)crouch=!crouch;
+   if(!attack&&(press&(0x2000|0x8000))){
+    attack=(press&0x8000)?6:5;elapsed=0;struck=false;crouch=false;
+   }
+   bool running=!crouch&&(buttons&0x4000);
+   float d=dt*(attack?0.f:crouch?1.12f:running?6.f:1.85f)/fmaxf(1,hypotf(forward,side));
+   auto old=player;
    Point to=offset(offset(player,yaw,forward*d),yaw+1.5708f,side*d);
    if(clearAt(to,1)&&distance(to,vehicle)>1.35f){step+=distance(to,player)*4;player=to;}
+   float moved=distance(old,player);bool walking=moved>.0005f;
+   int clip=attack?attack:crouch?(walking?4:3):walking?(running?2:1):0;
+   float rate=attack?2.2f:walking?fmaxf(.3f,moved/(dt*(crouch?1.12f:running?6.f:1.85f))):1;
+   rig.animate(clip,dt,rate,walking?atan2f(side,forward):0);
+   if(attack){
+    elapsed+=dt*rate;
+    if(!struck&&elapsed>=(attack==5?.46f:.86f)){
+     struck=true;
+     if(mode==2){
+      Enemy*target=nullptr;float limit=attack==6?2.2f:1.65f;
+      for(auto&e:enemies)if(e.hp>0&&distance(player,e.p)<limit&&cosf(bearing(player,e.p)-yaw)>.55f){
+       bool clear=true;float a=bearing(player,e.p),len=distance(player,e.p);
+       for(float r=.2f;r<len;r+=.2f)if(!clearAt(offset(player,a,r),0))clear=false;
+       if(clear){limit=len;target=&e;}
+      }
+      if(target){target->hp-=attack==6?2:1;if(target->hp<=0){target->hp=0;kills++;}}
+     }
+    }
+    if(elapsed>=(rig.clips[attack].frames-1)/30.f)attack=0;
+   }
   }
   if(waypoint>=0&&distance(player,zones[waypoint].p)<14)waypoint=-1;phase+=dt;clock+=dt;ttl-=dt;stream(player);population(dt);
   engineRate=driving?.65f+fabsf(speed)*.028f:0;

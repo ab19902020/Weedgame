@@ -29,8 +29,8 @@ static void initGPU(){
 static JSValue meshNative(JSContext*c,JSValueConst,int argc,JSValueConst*a){
  if(argc!=4)return JS_ThrowTypeError(c,"mesh arguments");
  size_t h,l,r;auto M=(double*)JS_GetArrayBuffer(c,&h,a[0]);auto v=JS_GetArrayBuffer(c,&l,a[1]);auto idx=JS_GetArrayBuffer(c,&r,a[2]);
- if(!M||!v||!idx||h!=23*8)return JS_ThrowTypeError(c,"mesh buffers");
- for(int j=16;j<23;j++)if(!std::isfinite(M[j])||M[j]<0||M[j]>4294967295.)return JS_ThrowRangeError(c,"geometry");
+ if(!M||!v||!idx||h!=24*8)return JS_ThrowTypeError(c,"mesh buffers");
+ for(int j=16;j<24;j++)if(!std::isfinite(M[j])||M[j]<0||M[j]>4294967295.)return JS_ThrowRangeError(c,"geometry");
  size_t off=M[16],len=M[17],start=M[18],stride=M[19],first=M[20],n=M[21];
  if(off%4||off+len*4>l||stride>4||(stride&&start+(first+n)*stride>r)||n>12000000)return JS_ThrowRangeError(c,"draw range");
  uint32_t* palette=nullptr;
@@ -38,6 +38,7 @@ static JSValue meshNative(JSContext*c,JSValueConst,int argc,JSValueConst*a){
   size_t bytes=0;palette=(uint32_t*)JS_GetArrayBuffer(c,&bytes,a[3]);
   if(!palette||bytes!=len/3*4)return JS_ThrowRangeError(c,"vertex colors");
  }
+ if(M[23]<253||M[23]>255)return JS_ThrowRangeError(c,"material");
  auto p=(float*)(v+off);
  uint32_t col=__builtin_bswap32((uint32_t(M[22])<<8)|255);
  for(size_t j=first;j+2<first+n;j+=3){
@@ -47,7 +48,7 @@ static JSValue meshNative(JSContext*c,JSValueConst,int argc,JSValueConst*a){
    if(i>=len/3)return JS_ThrowRangeError(c,"vertex");
    auto q=p+3*i;
    auto axis=[&](int a){return float(q[0]*M[a]+q[1]*M[a+4]+q[2]*M[a+8]+M[a+12]);};
-   tri[k]={axis(0),axis(1),axis(2),palette?__builtin_bswap32((palette[i]<<8)|255):col};
+   tri[k]={axis(0),axis(1),axis(2),palette?__builtin_bswap32((palette[i]<<8)|uint32_t(M[23])):col};
   }
   if(tri[0].z>=0&&tri[1].z>=0&&tri[2].z>=0)continue;
   if(triangles.size()>12000000)return JS_ThrowRangeError(c,"scene capacity");
@@ -57,11 +58,16 @@ static JSValue meshNative(JSContext*c,JSValueConst,int argc,JSValueConst*a){
 }
 static JSValue presentNative(JSContext*c,JSValueConst,int argc,JSValueConst*a){
  if(!argc||triangles.empty())return JS_ThrowTypeError(c,"empty scene");
- size_t n;auto p=(double*)JS_GetArrayBuffer(c,&n,a[0]);if(!p||n!=32)return JS_ThrowTypeError(c,"projection");
- static const unsigned char white=255;
- auto mesh=rtc_add(gpu,triangles.data(),triangles.size(),&white,1,1,false);
+ size_t n;auto p=(double*)JS_GetArrayBuffer(c,&n,a[0]);if(!p||n!=104)return JS_ThrowTypeError(c,"projection");
+ static std::vector<unsigned char> texels;
+ if(texels.empty()){
+  FILE*file=fopen("rig.bin","rb");if(!file)exit(5);
+  texels.resize(4194304);if(fseek(file,16,SEEK_SET)||fread(texels.data(),1,texels.size(),file)!=texels.size())exit(5);
+  fclose(file);
+ }
+ auto mesh=rtc_add(gpu,triangles.data(),triangles.size(),texels.data(),1024,1024,false);
  struct Command{void*mesh;float data[16];}cmd={mesh,{}};
- for(int i=0;i<4;i++)cmd.data[i]=p[i];cmd.data[12]=13;cmd.data[15]=13;
+ for(int i=0;i<13;i++)cmd.data[i]=p[i];cmd.data[15]=13;
  GLuint tex=rtc_render(gpu,&cmd,1,nullptr,nullptr,nullptr,0,false);
  glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
  glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);

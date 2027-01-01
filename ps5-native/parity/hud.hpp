@@ -56,14 +56,14 @@ static void hud(Game&g){
   if(g.help){
    box(750,100,1070,875,ink,247);text(820,158,52,"Controls",green);
    const char* keys[]={"Left stick","Right stick","Cross","Triangle","R2 / L2","Square","R3","Options","D-pad","Circle"};
-   const char* values[]={"Walk or steer","Turn camera","Sprint / select / restart","Enter or leave vehicle","Drive / brake  |  R2 fires in outbreak","Handbrake","Change camera","Open play menu or cancel changes","Select and change options","Back to title"};
+   const char* values[]={"Walk or steer  |  L3 crouch","Turn camera","Sprint / select / restart","Enter or leave vehicle","Drive / brake  |  R2 fires in outbreak","Brake / kick on foot","Change camera","Open play menu or cancel changes","Select and change options","Back / punch on foot"};
    for(int i=0;i<10;i++){text(825,258+65*i,26,keys[i],green);text(1090,258+65*i,26,values[i]);}
   }
   return;
  }
  if(g.menu){
   box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
-  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 05",green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 06",green);
   text(147,202,60,"Play");
   const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
   const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,garage[g.model],g.night?"Night":"Day","Cross to play"};

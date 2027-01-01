@@ -1,0 +1,11 @@
+    testing: PPSA99192/sce_sys/param.json   OK
+No errors detected in compressed data of ready/Run-the-County-PS5-WGPU-06.zip.
+file: libc.prx
+container: signed, plaintext
+digest: 8ee6e124993e1af26420cb455890fd002f5d6c7e78883c860ce45734e7d002bb
+integrity: valid
+file: eboot.bin
+container: signed, plaintext
+digest: d5744fe20a8bf5221bfa0717012e04e86c08dc61fcda11874bda2f8c21a00917
+integrity: valid
+Build complete.

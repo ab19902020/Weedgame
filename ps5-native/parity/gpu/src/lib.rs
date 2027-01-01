@@ -182,20 +182,21 @@ pub unsafe extern "C" fn rtc_add(
         } else {
             bytes(p, 16 * n as usize)
         },
-        usage: w::BufferUsages::VERTEX,
+        usage: w::BufferUsages::VERTEX | w::BufferUsages::COPY_DST,
     });
     let size = w::Extent3d {
         width,
         height,
         depth_or_array_layers: 1,
     };
+    let rgba = (ui && width == 1536) || (!ui && width == 1024 && height == 1024);
     let tex = e.d.create_texture(&w::TextureDescriptor {
         label: None,
         size,
         mip_level_count: 1,
         sample_count: 1,
         dimension: w::TextureDimension::D2,
-        format: if ui && width == 1536 {
+        format: if rgba {
             FORMAT
         } else {
             w::TextureFormat::R8Unorm
@@ -205,13 +206,10 @@ pub unsafe extern "C" fn rtc_add(
     });
     e.q.write_texture(
         tex.as_image_copy(),
-        bytes(
-            pixels,
-            (width * height) as usize * if ui && width == 1536 { 4 } else { 1 },
-        ),
+        bytes(pixels, (width * height) as usize * if rgba { 4 } else { 1 }),
         w::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(width * if ui && width == 1536 { 4 } else { 1 }),
+            bytes_per_row: Some(width * if rgba { 4 } else { 1 }),
             rows_per_image: None,
         },
         size,
@@ -227,6 +225,21 @@ pub unsafe extern "C" fn rtc_add(
         }],
     });
     Box::into_raw(Box::new(Resource { v, n, group })).cast()
+}
+#[no_mangle]
+pub unsafe extern "C" fn rtc_pose(
+    ptr: *mut c_void,
+    res: *mut c_void,
+    vertices: *const u8,
+    n: u32,
+) -> bool {
+    let e = &*(ptr as *const Engine);
+    let mesh = &*(res as *const Resource);
+    if mesh.n != n || vertices.is_null() {
+        return false;
+    }
+    e.q.write_buffer(&mesh.v, 0, bytes(vertices, 16 * n as usize));
+    true
 }
 #[no_mangle]
 pub unsafe extern "C" fn rtc_free(p: *mut c_void) {

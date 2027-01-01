@@ -1,0 +1,55 @@
+County wgpu adapter Gl llvmpipe (LLVM 19.1.7, 256 bits)
+DOM ready
+THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+faces92: no store 'indexedDB' is not defined
+FRAME 0 3 Bringing the town to life…
+      
+      
+      
+      
+      
+      
+      
+    
+Meshopt cache /props/aircraft/heli.glb
+save backup Error: no IndexedDB     at <anonymous> (_app.mjs:18433:9394)
+    at Promise (native)
+    at uWt (_app.mjs:18433:9341)
+    at QF (_app.mjs:18433:9602)
+    at fZ (_app.mjs:18433:10230)
+    at now (_app.mjs:22859:7735)
+    at tick (_app.mjs:22859:8166)
+    at Myt (_app.mjs:33490:34334)
+    at Nne (_app.mjs:33490:20254)
+    at <anonymous> (_app.mjs:33496:13)
+    at <anonymous> (host.cjs:11399:13)
+    at <eval> (host:1:19)
+
+[physics] Rapier not loaded, debris as before: could not load module 'rapier.js'
+FRAME 10 9 Getting up to speed…
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clea
+FRAME 20 10 
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clear · 19°C
+      
+    
+Original scene scene0.ppm, 196693 submitted triangles
+SCENE 28 {"meshes":209,"instances":1999,"unsupported":4,"far":1060,"skinned":1,"repacked":0,"groups":0,"textured":1}
+FRAME 30 10 
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clear · 19°C
+      
+    
+Original scene scene1.ppm, 196693 submitted triangles
+SCENE 35 {"meshes":209,"instances":1999,"unsupported":4,"far":1060,"skinned":1,"repacked":0,"groups":0,"textured":1}
+FRAME 40 10 
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clear · 19°C
+      
+    

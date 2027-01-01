@@ -20,6 +20,7 @@ if ! test -s county/assets/county.bin || test "$here/world.cjs" -nt county/asset
  mv county/assets/map.tmp county/assets/county.bin
 fi
 cp "${RTC_DETAIL:?}" county/assets/detail.bin
+python3 "$here/rig.py" "$www" county/assets/rig.bin
 node "$here/roads.cjs" "$www" county/assets/roads.bin
 convert "$www/menu/home.webp" -depth 8 rgba:county/assets/home.bin
 node "$here/bake.cjs" "$www" county/assets/models.bin
@@ -33,9 +34,9 @@ cp "$RTC_PAC/lib/quickjs/libquickjs.a" county/
 cp "$here/main.cpp" county/code/
 cp "$here/compat.c" county/code/
 sed "s/heap_size = 128u/heap_size = 384u/" "$gl/app_heap.c" > county/code/app_heap.c
-sed 's/ps5-opengl.log/rtc-wgpu05.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
+sed 's/ps5-opengl.log/rtc-wgpu06.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
 convert "$www/icon192.png" -resize 512x512! PNG32:county/sys/icon0.png
-sed -e 's/01.000.000/1.000.005/g' -e 's/99005/99191/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY0587/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - WGPU Preview 05/' "$gl/param.json" > county/sys/param.json
+sed -e 's/01.000.000/1.000.006/g' -e 's/99005/99192/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY0687/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - WGPU Preview 06/' "$gl/param.json" > county/sys/param.json
 test -f tooling/native/ps5-pie-base.ld || cp tooling/native/ps5-pie.ld tooling/native/ps5-pie-base.ld
 cp "$gl/ps5-pie.ld" tooling/native/
 if grep -q "result.heap_size, std::numeric_limits" tooling/native/sce_module_writer.cpp; then sed -i '/write_u64(result.data, result.heap_size,/s/std::numeric_limits<std::uint64_t>::max()/0x10000000ULL/' tooling/native/sce_module_writer.cpp; fi
