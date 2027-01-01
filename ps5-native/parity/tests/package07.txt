@@ -1,0 +1,14 @@
+Tiles, vertices, sign records, largest vertex count, largest sign count 6035 500574981 28637 749943 190
+Tiles, districts, routes, samples 6035 206 22 37307
+Missing tiles [] water crossings [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+Verified UFS2 magic and 16 files by SHA-256
+0eff5bca1a6ac7eaba5f0a9ed07569fef7bb8043143f049c2a3d765c2542d956 Run-the-County-PS5-Preview-07.ffpkg
+** Checking UFS2 filesystem image: ready/Run-the-County-PS5-Preview-07.ffpkg
+** Phase 1 - Check Blocks and Sizes
+** Phase 2 - Check Pathnames
+** Phase 3 - Check Connectivity
+** Phase 4 - Check Reference Counts
+** Phase 5 - Check Cylinder Groups
+** ready/Run-the-County-PS5-Preview-07.ffpkg is clean
+20 files, 392084 used, 118843 free (0.0% fragmentation)
+Original game/www blob matches 11563

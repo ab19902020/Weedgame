@@ -89,3 +89,7 @@ python3 ps5-native/parity/package07.py /path/to/disposable-boilerplate/dist/PPSA
 ```
 
 The script creates a UFS2 filesystem image for compatible mount tools. It checks the title and version, complete map hash, filesystem magic and SHA-256 of every extracted file. Allow space for both the image and temporary extraction. This is a different format from an installer PKG. No physical console run has been verified.
+
+[Street](../Street-07-Linux.jpg) · [Aiming](../Aim-07-Linux.jpg) · [Weapon wheel](../Wheel-07-Linux.jpg) · [Full Linux test](tests/host07.txt) · [Image verification](tests/package07.txt)
+
+The captures came from a Linux smoke test with the nine local spawn tiles. The final run repeated the gameplay checks with all 6,035 tiles. The packaging test uses maxbpcg=1024 and density=32768 because automatic sizing in UFS2Tool v4.1 produced an unreadable root directory at full map size. Check the completed image with `UFS2Tool fsck_ufs -n Run-the-County-PS5-Preview-07.ffpkg`. Creation timestamps can change the image digest between builds. Compare extracted files against CONTENTS07.sha256.

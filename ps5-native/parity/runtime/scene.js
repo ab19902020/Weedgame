@@ -5,13 +5,23 @@ globalThis.sceneFrame=(scene,camera)=>{
  if(framesDrawn===1&&GC.frame<35)return
  scene.updateMatrixWorld(true);camera.updateMatrixWorld(true)
  const m=camera.matrixWorldInverse.clone(),p=camera.projectionMatrix.elements
- const counts={meshes:0,instances:0,unsupported:0,far:0,skinned:0,repacked:0,groups:0,textured:0}
+ const counts={meshes:0,crowd:0,instances:0,unsupported:0,far:0,skinned:0,repacked:0,groups:0,textured:0}
  scene.traverseVisible(obj=>{
   if(!obj.isMesh||!obj.layers.test(camera.layers))return
   const geo=obj.geometry,pos=geo.attributes.position,idx=geo.index?.array
   const multiple=Array.isArray(obj.material),mat=multiple?obj.material.find(m=>m?.visible):obj.material
   if(!mat?.visible||mat.opacity===0)return
-  if(!pos||pos.itemSize!==3||obj.isBatchedMesh){counts.unsupported++;return}
+  if(obj.poseTable87){
+   m.multiplyMatrices(camera.matrixWorldInverse,obj.matrixWorld)
+   if(crowd87(obj,(points,colors)=>{
+    const first=geo.drawRange.start,n=Math.min(idx.length-first,geo.drawRange.count)
+    if(n<3)return
+    const data=new Float64Array([...m.elements,0,points.length,idx.byteOffset,idx.BYTES_PER_ELEMENT,first,n,0,255])
+    meshNative(data.buffer,points.buffer,idx.buffer,colors.buffer)
+    counts.crowd++;counts.instances++
+   })){counts.meshes++;return}
+  }
+  if(!pos||pos.itemSize!==3||obj.isBatchedMesh){console.log("Unsupported mesh",obj.name,geo.type,Object.keys(geo.attributes).join(","));counts.unsupported++;return}
   let a=pos.array
   const view=obj.matrixWorld.clone()
   if(!obj.isSkinnedMesh&&(pos.isInterleavedBufferAttribute||pos.normalized||!(a instanceof Float32Array))){

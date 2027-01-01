@@ -9,4 +9,11 @@ if(cache){
  src=src.slice(0,start)+'let u=cityIslands56(s,c),d=restoreNet(u,nD,Yw,jw);'+src.slice(stop+end.length)
  src=src.replace('mD("world/network.bin")','null')
 }else src=src.replace(end,end+'cacheNet(d,u);')
+for(const [marker,table] of [
+ ['this.group.add(M0(m));return this.near','this.D'],
+ ['this.C.group.add(M0(m));return m','this.C.D']
+]){
+ if(src.split(marker).length!==2)throw Error('dev-87 pose binding mismatch')
+ src=src.replace(marker,'m.poseTable87='+table+';'+marker)
+}
 fs.writeFileSync('_app.mjs',src)

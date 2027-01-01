@@ -74,7 +74,7 @@ int main(){
  initGPU();JS_SetPropertyStr(c,g,"meshNative",JS_NewCFunction(c,meshNative,"meshNative",3));JS_SetPropertyStr(c,g,"presentNative",JS_NewCFunction(c,presentNative,"presentNative",1));
  JS_FreeValue(c,g);
  finish(eval("globalThis.window=globalThis;globalThis.self=globalThis;"));
- finish(script("poly.cjs"));finish(script("host.cjs"));finish(script("scene.js"));puts("DOM ready");finish(eval("sessionStorage.setItem('go63','1')"));
+ finish(script("poly.cjs"));finish(script("host.cjs"));finish(script("crowd.js"));finish(script("scene.js"));puts("DOM ready");finish(eval("sessionStorage.setItem('go63','1')"));
  auto game=script("_app.mjs",true);jobs();
  for(int i=0;i<45;i++){
   int status=JS_PromiseState(c,game);

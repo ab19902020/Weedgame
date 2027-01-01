@@ -29,7 +29,7 @@ for name in ['eboot.bin','sce_module/libc.prx','assets/detail.bin','assets/guns.
 with tempfile.TemporaryDirectory(dir=dest.parent) as work:
     image = Path(work)/dest.name
     subprocess.run([tool,'makefs','-S','4096','-b','20%','-t','ffs','-o',
-                    'version=2,bsize=32768,fsize=4096,minfree=0,softupdates=0,optimization=space',
+                    'version=2,density=32768,maxbpcg=1024,bsize=32768,fsize=4096,minfree=0,softupdates=0,optimization=space',
                     image,src], check=True)
     with image.open('rb') as f:
         f.seek(0x1055c)

@@ -1,5 +1,9 @@
 # Run the County · PS5 continuation
 
+## Current checkpoint • Preview 07
+
+Read [the PS5 guide](ps5-native/README.md) first. Run `python3 ps5-native/assemble07.py /tmp/rtc07` to assemble PPSA99193. Supply the original PPSA99192 directory as argument two to reuse its verified assets. Use [package07.py](ps5-native/parity/package07.py) for a mountable .ffpkg. The native build adds Outbreak weapon selection, aiming, reload and sky rendering. The separate Linux scene test now supports near crowd poses. Preserve Android and previous builds. The sections below describe the original Preview 06 handoff.
+
 Use the [PS5 branch](https://github.com/ab19902020/Weedgame/tree/ps5-parity-dev87) of ab19902020/Weedgame. The dev-87 source and Preview 06 baseline are at 3b1007e9bcf693168c8328ea2ba3f721ca8e67d0. Work on a child branch and keep main and earlier previews intact.
 
 Read [AGENTS.md](AGENTS.md), [game/README.md](game/README.md), [PS5 build instructions](ps5-native/README.md), [task breakdown](ps5-native/HANDOFF.md) and [native project notes](ps5-native/parity/README.md).
@@ -27,6 +31,6 @@ python3 ps5-native/assemble06.py /tmp/county-ps5
 
 Assembly uses a prebuilt executable. For C++ or Rust edits follow the source compilation instructions in the parity directory and give the next build a new version.
 
-## First task
+## Next tasks
 
-Reproduce the Linux scene bridge test. Log the four unsupported objects in the sample capture, identify their original geometry and materials, and add rendering support with a regression test. Compare the same frames and camera against dev-87. Report remaining skipped objects, screenshots, test commands and frame times. Keep the existing console path buildable. Track physics, storage, HUD, gamepad and real hardware checks separately in the handoff.
+Re-run the crowd regression and scene test in ps5-native/parity/runtime. Inspect distant crowd batches, animated animal instances and vehicles before bringing this runtime onto hardware. The unsupported counter does not detect every incorrect transform. Work on contact and cover tests, third-person weapon attachment, arms, original inventory and controller parity in the native path. Check the hardware log and frame timing separately. Do not claim console compatibility from Linux tests.
