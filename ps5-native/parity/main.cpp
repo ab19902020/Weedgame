@@ -42,6 +42,7 @@ static Point offset(Point p,float angle,float d){return {p.x+sinf(angle)*d,p.z-c
 #include <initializer_list>
 #include "world.hpp"
 #include "rig.hpp"
+#include "media.hpp"
 #include "play.hpp"
 struct Command{void *resource;float data[16];};
 static_assert(sizeof(Command)==72);
@@ -82,7 +83,7 @@ static void frame(Game&g){
  if(g.mode!=3&&(!g.driving||g.camera!=2))draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
  if(!g.driving&&!sight&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
  for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle);}
- for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,sinf(g.phase*6+i));}
+ for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,a.spin>0?sinf(g.phase*(a.spin>2?11:6)+i):0);}
  if(g.mode>=2&&!g.menu)infected.render(g);
  if(g.mode==3){
   for(int i=0;i<sw.items;i++){
@@ -151,6 +152,7 @@ int main(){
  glGenFramebuffers(1,&fbo);
  gpu=rtc_start(loader);check(gpu,"WebGPU unavailable");
  puts("native wgpu ready");
+ asset("media.bin");media.init();close(fd);
  audioInit();
  asset("font.bin");uiInit();close(fd);
  asset("roads.bin");atlasInit();close(fd);
@@ -178,6 +180,25 @@ int main(){
  };
  auto push=[&](unsigned b){g.tick(.016f,0,0,0,0,0);g.tick(.016f,0,0,0,0,b);};
  capture("title4.ppm");push(64);push(64);push(0x4000);check(g.help,"controls");capture("help4.ppm");push(0x2000);push(64);push(0x4000);check(!g.title,"start");push(0);capture("standing6.ppm");
+ push(16);check(g.phone,"open phone");push(0x4000);
+ int16_t buffer[1024];
+ for(int k=0;k<6;k++){
+  if(k){push(64);push(0x4000);}
+  check(media.station==k,"station selection");
+  int peak=0;
+  for(int b=0;b<155;b++){
+   mix(buffer);for(int i=0;i<512;i++)peak=abs(int(media.sample(i)))>peak?abs(int(media.last)):peak;
+  }
+  check(peak>100&&media.elapsed[k]>0,"decoded music");
+  if(k==1)capture("phone9.ppm");
+ }
+ push(32);mix(buffer);check(media.playing[5]==1,"skip");
+ push(128);mix(buffer);check(media.playing[5]==0,"previous");
+ push(0x200);push(0x4000);check(g.mapOpen&&!g.phone,"phone map");push(0x2000);
+ push(16);push(0x200);push(128);push(0x4000);check(media.volume==6&&media.muted,"sound settings");
+ push(0x4000);push(0x200);push(0x8000);push(0x2000);check(!g.phone&&media.station<0,"radio off");
+ for(int i=0;i<9;i++){media.speak=i;mix(buffer);check(media.voice==media.voices[i][0]&&media.speech.nibble==256,"speech");}
+ puts("Passed phone, six playlists, decoded audio, station controls, map, mute and nine voice groups");
  push(2);for(int i=0;i<20;i++)push(0);check(g.crouch&&rig.pose==3,"crouch");capture("crouch6.ppm");
  push(2);push(0x8000);for(int i=0;i<23;i++)g.tick(.016f,0,0,0,0,0);
  check(rig.pose==6,"kick");capture("kick6.ppm");
@@ -189,7 +210,7 @@ int main(){
  check(rig.pose==2,"sprint");capture("sprint6.ppm");
  g.start();push(0x1000);check(g.driving,"enter");
  for(int i=0;i<120;i++)g.tick(.016f,0,0,0,1,0);
- check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive4.ppm");push(16);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(16);push(0x8000);check(g.waypoint==-1,"clear pin");
+ check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive4.ppm");push(0x100000);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(0x100000);push(0x8000);check(g.waypoint==-1,"clear pin");
  push(8);push(32);capture("menu.ppm");push(0x4000);check(g.driving&&g.mode==1,"trial");capture("race.ppm");
  for(int k=0;k<numRaces;k++){
   g.race=k;g.start();auto&r=races[k];

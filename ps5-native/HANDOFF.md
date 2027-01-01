@@ -1,8 +1,8 @@
 # Agent handoff for dev-87 PS5 parity
 
-**[Preview 08](parity/README.md) adds the original dev-87 Endless Swarm controller and animated infected.** Run `python3 ps5-native/assemble08.py /tmp/rtc08` from the branch root for PPSA99194. Optionally append the path to an existing PPSA99193 folder to reuse the verified map. Recompile changes with parity/build.sh. Use package08.py to build a mountable .ffpkg. Keep earlier releases and Android unchanged.
+**[Preview 09](parity/README.md) adds a shadow pass, phone, radio, recorded speech and pedestrian reactions.** Run `python3 ps5-native/assemble09.py /tmp/rtc09` from the branch root for PPSA99195. Optionally append the path to an existing PPSA99194 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
 
-Start with Options → Mode → Endless Swarm → Cross. Compare swarm.js with the controller extracted by swarm.cjs before changing any wave rules. Run the eight-wave script and native host tests after edits. Check /download0/rtc-wgpu08.log on hardware. Measure frame time and memory with a near crowd and at tile crossings. There are no hardware results yet.
+Check /download0/rtc-wgpu09.log on hardware. Verify title boot, audio device, free roam, phone navigation, station resume after entering the car, pedestrian greetings, Swarm, tile streaming and frame times. Measure heap usage with the resident 106 MB audio bank. Test low memory and long drives before expanding audio coverage. All current gameplay results are Linux only.
 
 Next focus on free roam. Trace one original input frame through the main game, vehicle entry and driving in the Linux runtime test. Bind missing browser services and validate the resulting transforms and menu state against dev-87 before promoting changes to the native target. The original main loop and interface are still absent from the packaged title.
 

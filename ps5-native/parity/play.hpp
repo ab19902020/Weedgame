@@ -91,6 +91,74 @@ static void strike8(int slot,float yaw,float dmg,bool head,bool melee){
 #include "combat.hpp"
 static int capacity(int i){return i>=0&&i<weaponCount?arsenal[i].capacity:3;}
 struct Game{
+ bool phone=false;
+ int app=0,channel=0;
+ float voiceDelay=0;
+ void speak9(int group,float delay){
+  if(voiceDelay<=0){media.speak=group;voiceDelay=delay;}
+ }
+ void phoneInput(unsigned press){
+  if(press&(0x2000|8|0x100000)){phone=false;return;}
+  if(press&0x100)app=(app+2)%3;
+  if(press&0x200)app=(app+1)%3;
+  int dir=(press&32?1:0)-(press&128?1:0);
+  int step=(press&64?1:0)-(press&16?1:0);
+  if(app==0){
+   channel=(channel+7+step)%7;
+   if(press&0x4000)media.station=channel==6?-1:channel;
+   if(dir&&media.station>=0)media.skip=dir;
+   if(press&0x8000)media.station=-1;
+  }else if(app==1){
+   selected=(selected+numZones+step+dir*10)%numZones;
+   if(press&0x4000){phone=false;mapOpen=true;}
+   if(press&0x8000)waypoint=-1;
+  }else{
+   int v=media.volume+dir;
+   media.volume=v<0?0:v>10?10:v;
+   if(press&0x4000)media.muted=!media.muted;
+  }
+ }
+ struct Walker9{int x,z,lane;Point p;float angle,panic,idle;bool active;};
+ Walker9 locals[40]{};
+ void walk9(Tile&t,int i,Point p,float a,float dt){
+  Walker9 *w=nullptr,*slot=nullptr;
+  for(auto&v:locals){
+   if(!v.active){slot=&v;continue;}
+   if(v.x==t.key.x&&v.z==t.key.z&&v.lane==i){w=&v;break;}
+  }
+  if(!w){
+   if(!slot||distance(player,p)>100||!clearAt(p,0))return;
+   w=slot;*w={t.key.x,t.key.z,i,p,a,0,0,true};
+  }
+  float d=distance(player,w->p);
+  if(d>115){w->active=false;return;}
+  if((attack&&d<7)||(driving&&fabsf(speed)>5&&d<8)){
+   if(w->panic<=0)speak9(5,3);
+   w->panic=3;
+  }
+  w->panic=fmaxf(0,w->panic-dt);
+  float speed9=1.55f;
+  if(w->panic>0){a=bearing(player,w->p);speed9=4.3f;}
+  else if(!driving&&d<2.8f){
+   a=bearing(w->p,player);speed9=0;
+   if(w->idle<=0)speak9(4,7);
+   w->idle=4;
+  }else{
+   w->idle=fmaxf(0,w->idle-dt);
+   if(d<9&&!driving&&voiceDelay<=0)speak9(6,14);
+   if(distance(w->p,p)>1)a=bearing(w->p,p);
+   if(distance(w->p,p)<.25f)speed9=0;
+  }
+  for(float turn:{0.f,.85f,-.85f,1.65f,-1.65f}){
+   Point q=offset(w->p,a+turn,speed9*dt);
+   if(!clearAt(q,0)||distance(q,vehicle)<1.4f)continue;
+   bool blocked=false;
+   for(int j=0;j<nc;j++)if(distance(q,traffic[j].p)<1.6f)blocked=true;
+   for(int j=0;j<np;j++)if(distance(q,people[j].p)<.58f)blocked=true;
+   if(!blocked){w->p=q;w->angle=a+turn;break;}
+  }
+  people[np++]={w->p,w->angle,speed9,(i+abs(t.key.x))%12};
+ }
  Combat gun;
  Point grenade{};float fuse=0,flash=0;int frags=0;
  void swarmStep(float dt){
@@ -121,6 +189,8 @@ struct Game{
  unsigned last;
  Enemy enemies[36];
  void start(){
+  phone=false;voiceDelay=2;media.car=mode==1;
+  for(auto &v:locals)v={};
   sw={};frags=0;fuse=flash=0;
   gun.reset();pitch=0;rig.reset();crouch=false;attack=0;elapsed=0;
   Race &r=races[race];District &d=zones[zone];
@@ -138,6 +208,7 @@ struct Game{
  }
  void population(float dt){
   nc=np=0;
+  for(auto &w:locals)if(w.active&&(!lookup(w.x,w.z)||distance(w.p,player)>115))w.active=false;
   for(auto&t:tiles)if(t.key.off)for(int i=0;i<t.n;i++){
    Lane &l=t.lanes[i];float a;
    Point p=along(l,phase*.96f+i*1.7f,a);
@@ -148,7 +219,7 @@ struct Game{
    }
    if(mode>=2||np>=40)continue;
    p=along(l,phase*.18f+i*2.1f,a);p=offset(p,a+1.57f,4);
-   if(distance(player,p)<100&&clearAt(p,0))people[np++]={p,a,0,(i+abs(t.key.x))%12};
+   walk9(t,i,p,a,dt);
   }
  }
  void outbreak(float dt){
@@ -188,6 +259,11 @@ struct Game{
    }
    return;
   }
+  if(phone){phoneInput(press);return;}
+  if(!mapOpen&&!menu&&!done&&!gun.wheel&&(press&16)){
+   phone=true;engineRate=0;channel=media.station<0?0:media.station.load();
+   selected=waypoint>=0?waypoint:nearest(player);return;
+  }
   if(mapOpen){
    if(press&(8|0x2000|0x100000)){mapOpen=false;return;}
    int d=(press&64?1:0)-(press&16?1:0)+(press&32?10:0)-(press&128?10:0);
@@ -199,7 +275,7 @@ struct Game{
    return;
   }
   if(mode>=2&&!menu&&!done&&!driving&&!attack&&gun.radial(buttons,press,look,vertical))return;
-  if(!menu&&!done&&(press&(0x100000|16))){mapOpen=true;selected=waypoint>=0?waypoint:nearest(player);engineRate=0;return;}
+  if(!menu&&!done&&(press&0x100000)){mapOpen=true;selected=waypoint>=0?waypoint:nearest(player);engineRate=0;return;}
   if(press&8){if(menu){mode=prevMode;race=prevRace;zone=prevZone;model=prevModel;night=prevNight;}else{prevMode=mode;prevRace=race;prevZone=zone;prevModel=model;prevNight=night;}menu=!menu;engineRate=0;return;}
   if(menu){
    if(press&16)row=(row+4)%5;
@@ -216,6 +292,7 @@ struct Game{
    return;
   }
   if(done){if(press&0x4000)start();else if(hp<=0)rig.animate(7,dt,1,0);return;}
+  float before=hp;int heads=sw.heads;bool wasDriving=driving;voiceDelay-=dt;
   if(press&4)camera=(camera+1)%3;
   if(!attack&&(press&0x1000)&&mode!=1&&mode!=3){
    if(driving&&fabsf(speed)<4){
@@ -224,6 +301,8 @@ struct Game{
     }
    }else if(!driving&&distance(player,vehicle)<4.2f){driving=true;player=vehicle;yaw=heading;}
   }
+  media.car=driving;
+  if(!wasDriving&&driving){voiceDelay=0;speak9(0,4);}
   bool melee=press&(0x2000|0x8000);
   gun.controls(dt,buttons,press,mode>=2&&!driving&&!attack&&!melee);
   float sensitivity=1.f+(gun.spec().sensitivity-1)*gun.aim;
@@ -293,5 +372,8 @@ struct Game{
    gun.shoot(player,ground(player)+eyeHeight(),yaw,pitch,enemies,kills,true);
    swarmStep(dt);
   }
+  if(sw.heads>heads)speak9(3,4);
+  else if(hp<before)speak9(1,4);
+  else if(melee&&!driving&&attack)speak9(2,6);
  }
 };

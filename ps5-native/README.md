@@ -1,6 +1,6 @@
 # Run the County for PS5
 
-**[Preview 08](parity/README.md) adds the original dev-87 Endless Swarm controller and animated infected.** Run `python3 ps5-native/assemble08.py /tmp/rtc08` from the branch root for PPSA99194. Optionally append the path to an existing PPSA99193 folder to reuse the verified map. Recompile changes with parity/build.sh. Use package08.py to build a mountable .ffpkg. Keep earlier releases and Android unchanged.
+**[Preview 09](parity/README.md) adds a shadow pass, phone, radio, recorded speech and pedestrian reactions.** Run `python3 ps5-native/assemble09.py /tmp/rtc09` from the branch root for PPSA99195. Optionally append the path to an existing PPSA99194 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
 
 **Work on [parity](parity).** This is a partial native port of 1.9.20 dev-87. The working branch is ps5-parity-dev87 in ab19902020/Weedgame. The original game is in [game/www](../game/www). See [the handoff](HANDOFF.md) before starting. Never edit generated web files directly.
 

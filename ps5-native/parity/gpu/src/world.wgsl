@@ -5,14 +5,23 @@ struct World {
  @location(1) rgb:vec3f,
  @location(2) actors:vec4f,
  @location(3) state:vec4f,
- @location(4) @interpolate(flat) mat:f32
+ @location(4) @interpolate(flat) mat:f32,
+ @location(5) sun:vec3f
 }
 fn rotate(v:vec2f,a:f32)->vec2f{
  return vec2f(v.x*cos(a)-v.y*sin(a),v.y*cos(a)+v.x*sin(a));
 }
-@vertex fn vs(@builtin(vertex_index) id:u32,@location(0) p:vec3f,@location(1) color:vec4f,@location(2) eye:vec4f,
- @location(3) model:vec4f,@location(4) actors:vec4f,@location(5) k:vec4f)->World{
- var o:World;var v=p;
+@group(1) @binding(0) var shadows: texture_2d<f32>;
+// Orthographic sunlight. Snap the origin in light space to prevent shimmer.
+fn solar(p:vec3f,center:vec3f)->vec3f{
+ let light=normalize(vec3f(.45,.85,-.32));
+ let side=normalize(cross(vec3f(0.,1.,0.),light));
+ let up=cross(light,side);
+ let grid=vec2f(16.,9.);
+ let plane=vec2f(dot(side,p),dot(up,p))-round(vec2f(dot(side,center),dot(up,center))*grid)/grid;
+ return vec3f(plane/60.,.5-dot(light,p-center)/256.);
+}
+fn posed(p:vec3f,k:vec4f)->vec3f{var v=p;
  if(k.w!=13.&&k.x==7.){
   if(abs(v.x)>.31){
    let arm=abs(v.x)-.31;v.x-=sign(v.x)*arm*.75;v.y-=arm*.8;
@@ -20,8 +29,39 @@ fn rotate(v:vec2f,a:f32)->vec2f{
   if(v.y<.88){v.z+=sign(v.x)*(.88-v.y)*k.y*.34;}
  }
  if(k.w!=13.&&k.x==11.){v=vec3f(rotate(v.xy,k.y),v.z);}
+ return v;
+}
+@vertex fn vsShadow(@location(0) p:vec3f,@location(2) eye:vec4f,@location(3) model:vec4f,@location(4) actors:vec4f,@location(5) k:vec4f)->@builtin(position) vec4f{
+ var v=posed(p,k);
+ let xz=rotate(v.xz,model.w);
+ let pos=vec3f(xz.x,v.y,xz.y)+model.xyz;
+ return vec4f(solar(pos,vec3f(actors.z,eye.y,actors.w)),1.);
+}
+@fragment fn fsShadow(@builtin(position) p:vec4f)->@location(0) vec4f{
+ let d=p.z*255.;
+ return vec4f(floor(d)/255.,fract(d),0.,1.);
+}
+fn visibility(sun:vec3f,slope:f32)->f32{
+ let edge=max(abs(sun.x),abs(sun.y));
+ if(edge>=.99||sun.z<=0.||sun.z>=1.){return 1.;}
+ let px=(sun.xy*vec2f(.5,-.5)+.5)*vec2f(textureDimensions(shadows))-.5;
+ let origin=vec2i(floor(px));
+ var total=0.;
+ for(var y=0;y<=1;y++){
+  for(var x=0;x<=1;x++){
+   let d=textureLoad(shadows,origin+vec2i(x,y),0).rg;
+   let w=1.-abs(fract(px)-vec2f(f32(x),f32(y)));
+   total+=w.x*w.y*smoothstep(-.00015,.00015,sun.z-d.x-d.y/255.-(.00036+.00075*slope));
+  }
+ }
+ return 1.-total*(1.-smoothstep(.82,.99,edge));
+}
+@vertex fn vs(@builtin(vertex_index) id:u32,@location(0) p:vec3f,@location(1) color:vec4f,@location(2) eye:vec4f,
+ @location(3) model:vec4f,@location(4) actors:vec4f,@location(5) k:vec4f)->World{
+ var o:World;let v=posed(p,k);
  let xz=rotate(v.xz,model.w);
  o.pos=vec3f(xz.x,v.y,xz.y)+model.xyz;
+ o.sun=solar(o.pos,vec3f(actors.z,eye.y,actors.w));
  o.mat=round(color.a*255.);o.rgb=color.rgb;o.actors=actors;
  if(k.w!=13.&&k.x==14.){
   let uv=round(color*255.);
@@ -148,13 +188,22 @@ fn atmosphere(ray:vec3f,night:bool,time:f32)->vec3f {
   }else if(uv.y>.17&&uv.y<.21&&uv.x>.16&&uv.x<.82){c*=1.19;}
   c*=.76+.24*smoothstep(0.,.13,uv.y);
  }
- c*=.72+.37*max(0.,dot(n,normalize(vec3f(.45,.85,-.32))));
+ let facing=abs(dot(n,normalize(vec3f(.45,.85,-.32))));
+ let light=visibility(i.sun,1.-facing);
+ let ambient=vec3f(.46,.51,.61)+vec3f(.11)*abs(n.y);
+ c*=ambient+vec3f(.62,.55,.43)*facing*light;
+ if(k==8.){c+=vec3f(.22,.25,.3)*pow(facing,18.)*light;}
  if(abs(k-9.)<.25){c=vec3f(1.,.68,.08);}
  if(abs(k-10.)<.25){c=vec3f(.1,1.,.35);}
  if(night&&k!=9.&&k!=10.){
   let l=length(i.pos.xz-i.actors.zw);
   c*=vec3f(.19,.24,.37)+vec3f(.64*(1.-smoothstep(4.,22.,l)));
-  if(lit){c=vec3f(.98,.73,.4);}
+  if(lit){c=vec3f(1.,.78,.48);}
+  if(k==0.&&abs(n.y)>.7){
+   let v=i.pos.xz-i.actors.xy;
+   let spot=1.-smoothstep(1.,5.5,length(v));
+   c+=vec3f(.13,.13,.11)*spot;
+  }
  }
  let sky=select(vec3f(.71,.81,.89),vec3f(.045,.068,.125),night);
  return vec4f(mix(c,sky,smoothstep(50.,290.,dist)),1.);

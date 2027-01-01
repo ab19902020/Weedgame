@@ -22,6 +22,10 @@ struct Engine {
     depth: w::TextureView,
     pipeline: w::RenderPipeline,
     hud: w::RenderPipeline,
+    sunlight: w::RenderPipeline,
+    light_view: w::TextureView,
+    light_depth: w::TextureView,
+    light_group: w::BindGroup,
     instances: w::Buffer,
     ui: w::Buffer,
 }
@@ -51,7 +55,7 @@ fn target(d: &w::Device, format: w::TextureFormat, usage: w::TextureUsages) -> w
         view_formats: &[],
     })
 }
-fn pipeline(d: &w::Device, ui: bool) -> w::RenderPipeline {
+fn pipeline(d: &w::Device, ui: bool, shadow: bool) -> w::RenderPipeline {
     let shader = d.create_shader_module(w::ShaderModuleDescriptor {
         label: Some(if ui { "county HUD" } else { "county world" }),
         source: w::ShaderSource::Wgsl(
@@ -83,7 +87,7 @@ fn pipeline(d: &w::Device, ui: bool) -> w::RenderPipeline {
         layout: None,
         vertex: w::VertexState {
             module: &shader,
-            entry_point: Some("vs"),
+            entry_point: Some(if shadow { "vsShadow" } else { "vs" }),
             compilation_options: Default::default(),
             buffers: &layouts[..if ui { 1 } else { 2 }],
         },
@@ -102,7 +106,7 @@ fn pipeline(d: &w::Device, ui: bool) -> w::RenderPipeline {
         multisample: Default::default(),
         fragment: Some(w::FragmentState {
             module: &shader,
-            entry_point: Some("fs"),
+            entry_point: Some(if shadow { "fsShadow" } else { "fs" }),
             compilation_options: Default::default(),
             targets: &[Some(w::ColorTargetState {
                 format: FORMAT,
@@ -152,12 +156,33 @@ pub unsafe extern "C" fn rtc_start(loader: Loader) -> *mut c_void {
             mapped_at_creation: false,
         })
     };
+    let pipeline_main = pipeline(&d, false, false);
+    let light_view = target(
+        &d,
+        FORMAT,
+        w::TextureUsages::RENDER_ATTACHMENT | w::TextureUsages::TEXTURE_BINDING,
+    )
+    .create_view(&Default::default());
+    let light_depth =
+        target(&d, DEPTH, w::TextureUsages::RENDER_ATTACHMENT).create_view(&Default::default());
+    let light_group = d.create_bind_group(&w::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline_main.get_bind_group_layout(1),
+        entries: &[w::BindGroupEntry {
+            binding: 0,
+            resource: w::BindingResource::TextureView(&light_view),
+        }],
+    });
     let engine = Engine {
+        light_view,
+        light_depth,
+        light_group,
+        sunlight: pipeline(&d, false, true),
         view,
         color,
         depth,
-        pipeline: pipeline(&d, false),
-        hud: pipeline(&d, true),
+        pipeline: pipeline_main,
+        hud: pipeline(&d, true, false),
         instances: dynamic(64 * 512),
         ui: dynamic(20 * 30000),
         d,
@@ -190,7 +215,8 @@ pub unsafe extern "C" fn rtc_add(
         height,
         depth_or_array_layers: 1,
     };
-    let rgba = (ui && width == 1536) || (!ui && ((width == 1024 && height == 1024) || (width == 2048 && height == 1536)));
+    let rgba = (ui && width == 1536)
+        || (!ui && ((width == 1024 && height == 1024) || (width == 2048 && height == 1536)));
     let tex = e.d.create_texture(&w::TextureDescriptor {
         label: None,
         size,
@@ -225,7 +251,13 @@ pub unsafe extern "C" fn rtc_add(
             resource: w::BindingResource::TextureView(&view),
         }],
     });
-    Box::into_raw(Box::new(Resource { v, n, capacity: n, group })).cast()
+    Box::into_raw(Box::new(Resource {
+        v,
+        n,
+        capacity: n,
+        group,
+    }))
+    .cast()
 }
 #[no_mangle]
 pub unsafe extern "C" fn rtc_pose(
@@ -290,6 +322,40 @@ pub unsafe extern "C" fn rtc_render(
         let mut pass = encoder.begin_render_pass(&w::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(w::RenderPassColorAttachment {
+                view: &e.light_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: w::Operations {
+                    load: w::LoadOp::Clear(w::Color::WHITE),
+                    store: w::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(w::RenderPassDepthStencilAttachment {
+                view: &e.light_depth,
+                depth_ops: Some(w::Operations {
+                    load: w::LoadOp::Clear(1.),
+                    store: w::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        pass.set_pipeline(&e.sunlight);
+        for (i, c) in draws.iter().enumerate() {
+            let mesh = &*c.mesh;
+            let k = c.data[12] as i32;
+            if c.data[15] == 13. || !matches!(k, 0 | 7 | 8 | 11 | 12 | 14) {
+                continue;
+            }
+            pass.set_vertex_buffer(0, mesh.v.slice(..));
+            pass.set_vertex_buffer(1, e.instances.slice(i as u64 * 64..i as u64 * 64 + 64));
+            pass.draw(0..mesh.n, 0..1);
+        }
+    }
+    {
+        let mut pass = encoder.begin_render_pass(&w::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(w::RenderPassColorAttachment {
                 view: &e.view,
                 depth_slice: None,
                 resolve_target: None,
@@ -309,6 +375,7 @@ pub unsafe extern "C" fn rtc_render(
             ..Default::default()
         });
         pass.set_pipeline(&e.pipeline);
+        pass.set_bind_group(1, &e.light_group, &[]);
         for (i, c) in draws.iter().enumerate() {
             let mesh = &*c.mesh;
             pass.set_bind_group(0, &mesh.group, &[]);

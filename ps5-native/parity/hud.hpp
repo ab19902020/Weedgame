@@ -48,9 +48,11 @@ static void wheelUI(const Combat &gun){
  centered(960,596,19,w.automatic?"AUTOMATIC":"SINGLE SHOT",orange);
  centered(960,975,24,"Right stick   Select      Release L1   Equip      Circle   Cancel",bone);
 }
+#include "phone.hpp"
 static void hud(Game&g){
  used=0;
  unsigned green=0xc2ff54,ink=0x0d1717;char line[128];
+ if(g.phone){phoneUI(g);return;}
  if(g.gun.wheel){wheelUI(g.gun);return;}
  if(g.mapOpen){
   paintChart(g);
@@ -94,7 +96,7 @@ static void hud(Game&g){
  }
  if(g.menu){
   box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
-  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 08",green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 09",green);
   text(147,202,60,"Play");
   const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
   const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,g.mode==3?"On foot":garage[g.model],g.mode==3?"Wave cycle":g.night?"Night":"Day","Cross to play"};
@@ -110,7 +112,7 @@ static void hud(Game&g){
   box(58,55,510,98,ink,224);box(58,55,6,98,green);
   text(84,68,20,modes[g.mode],green);text(84,98,27,zones[nearest(g.player)].name);
   box(1380,57,479,71,ink,225);
-  snprintf(line,sizeof line,"%02d:%02d     %s",int(g.clock)/60,int(g.clock)%60,"Up   Map     Options");text(1404,78,24,line);
+  snprintf(line,sizeof line,"%02d:%02d     %s",int(g.clock)/60,int(g.clock)%60,"Up  Phone    Pad  Map");text(1404,78,24,line);
   if(g.driving){
    snprintf(line,sizeof line,"%03d  MPH",int(fabsf(g.speed)*2.23694f));
    box(1568,907,287,109,ink,222);text(1590,920,44,line);text(1592,977,19,garage[g.model],green);

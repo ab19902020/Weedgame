@@ -8,6 +8,7 @@ static void publishSound(){
  reloads.store((reloadSerial<<3)|reloadKind);
 }
 static void mix(int16_t*buf){
+ media.begin();
  static int prev=0,last=0,ambient=0,gun=-1,boom=-1;static float cursor=0;
  static int previousReload=0,reload=-1,shotClip=2,reloadClip=6;
  const int shotMap[]={2,4,2,5,5,4,5},reloadMap[]={6,7,6,8,9,7,6};
@@ -22,6 +23,7 @@ static void mix(int16_t*buf){
   if(gun>=0&&gun<clips[shotClip].length)sample+=clips[shotClip].data[gun++]*.58f;
   if(reload>=0&&reload<clips[reloadClip].length)sample+=clips[reloadClip].data[reload++]*.45f;
   if(boom>=0&&boom<clips[3].length)sample+=clips[3].data[boom++]*.62f;
+  sample+=media.sample(i);
   buf[i*2]=buf[i*2+1]=int16_t(fminf(32766,fmaxf(-32766,sample)));
  }
 }

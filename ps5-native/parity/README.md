@@ -1,6 +1,18 @@
-# Run the County • PS5 WGPU Preview 08
+# Run the County • PS5 WGPU Preview 09
 
-Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99194. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu08.log. It does not import, change or persist saves.
+Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99195. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu09.log. It does not import, change or persist saves.
+
+## Phone, radio and street life
+
+D-pad Up opens the phone during play and pauses the simulation. L1 and R1 cycle Radio, Places and Sound. Circle closes the phone. Radio continues during play, louder in the vehicle. Up and Down select, Cross tunes, Left and Right skip tracks on the active station, Square switches off. Places opens the district map with Cross. Sound uses Left and Right for radio volume and Cross for mute. Each station keeps its position until the process closes. No other Android phone apps are implemented here.
+
+media.py reads the dev-87 playlists, levels and recordings. The six stations use 36 distinct music and podcast recordings across 51 entries. There are also 54 Cal, pedestrian and DJ recordings. This conversion is mono, 24 kHz IMA ADPCM. The mixer doubles samples to 48 kHz. Music ducks during speech. Event selection and DJ timing differ from Android. The bank is resident in memory and the native allocator requests 512 MiB. Rebuild using Python 3.11 with audioop and FFmpeg 7.1.6, or use the built bank in the verified assembly.
+
+Nearby pedestrians track a lane and walk toward its moving sample. They can stop to greet, turn away from fast cars and melee, and check nearby obstacles. This is limited local behaviour. Lane paths, jobs, persistent identities and the full Android AI remain incomplete.
+
+The new directional pass draws streamed geometry, cars and characters to a 1920 by 1080 light buffer with a 120 m footprint. The world shader filters four depth comparisons and fades shadows at the edges. The sun angle is fixed. Windows glow at night. The phone and lighting are native implementations and still differ from the original.
+
+Linux captures show [the phone](../Phone-09-Linux.jpg), [daylight](../Street-09-Linux.jpg) and [night](../Night-09-Linux.jpg). See [gameplay](tests/host09.txt), [interaction checks](tests/interaction09.txt) and [archive verification](tests/zip09.txt). The last test checks the folder archive. To repeat the interaction checks, recompile the host command below with tests/interaction09.cpp in place of main.cpp and run from the same assets directory.
 
 ## Endless Swarm
 
@@ -8,7 +20,7 @@ Press Options, choose Mode, select Endless Swarm and press Cross. Fight on foot.
 
 swarm.cjs extracts Swarm35 and its dependencies from dev-87 app.js during conversion. QuickJS runs wave progression, variants, damage, armour, scoring, pickups and bosses. swarm.js bridges inputs and native state. The port still approximates grenade trajectory, hit detection, movement, weather, effects and the HUD. Records and achievements are not persisted. The infected converter samples 12 clips from the original skeletons. Native animation uses a subset for locomotion and attacks, with a maximum of four high-detail infected nearby. Other characters still use simpler motion.
 
-Run `node ps5-native/parity/swarm.test.cjs game/www` from the repository root. The [scripted test](tests/swarm08.txt) forces kills through eight waves. The [Linux host test](tests/host08.txt) checks three waves including a boss and reset. These tests do not assess difficulty or console performance. See [first person](../Infected-08-Linux.jpg), [third person](../Swarm-08-Linux.jpg) and [image verification](tests/package08.txt).
+Run `node ps5-native/parity/swarm.test.cjs game/www` from the repository root. The [scripted test](tests/swarm08.txt) forces kills through eight waves. The earlier [Linux host test](tests/host08.txt) checks three waves including a boss and reset. These tests do not assess difficulty or console performance. See [first person](../Infected-08-Linux.jpg), [third person](../Swarm-08-Linux.jpg) and [image verification](tests/package08.txt).
 
 ## Native Outbreak changes
 
@@ -18,7 +30,7 @@ These are native approximations. The test loadout, 68 HP infected, aim transitio
 
 ## Graphics
 
-This preview uses wgpu 30.0.1, a native WebGPU implementation, with the GL backend on the existing console EGL context. Rust creates the device, loads WGSL for both pipelines, uploads geometry and textures and submits render passes at 1920×1080. The C++ presentation step blits the result to the screen. There is no direct-render fallback. This does not expose navigator.gpu to the original Three.js runtime. The Linux test used Mesa llvmpipe software rendering. Hardware status is unknown.
+This preview uses wgpu 30.0.1, a native WebGPU implementation, with the GL backend on the existing console EGL context. Rust creates the device, loads WGSL for the world, shadow and UI pipelines, uploads geometry and textures and submits render passes at 1920×1080. The C++ presentation step blits the result to the screen. There is no direct-render fallback. This does not expose navigator.gpu to the original Three.js runtime. The Linux test used Mesa llvmpipe software rendering. Hardware status is unknown.
 
 For console testing check the log for “native wgpu ready”, “County loaded” and “RTC first frame”, then open Options and check the menu and movement. If it exits, keep the last log before retrying. The compatibility code delegates versioned FreeBSD stat functions to the SDK and disables module enumeration for panic backtraces.
 
@@ -28,7 +40,7 @@ The build converts eight clips in characters/cal.glb to sampled joint matrices. 
 
 ## Controls
 
-The title uses the original menu/home.webp artwork. Use up/down and Cross for Free Roam, Play Options or Controls. Circle returns from Controls. During play, D-pad Up opens the district map. Use up/down to select, left/right to skip ten, L1/R1 for zoom, Cross to mark a district, Square to clear or Circle to cancel. A marker on the minimap shows the direction and distance. There is no turn-by-turn routing. The map is drawn from 559,917 original road segments. It pauses the simulation.
+The title uses the original menu/home.webp artwork. Use up/down and Cross for Free Roam, Play Options or Controls. Circle returns from Controls. During play, D-pad Up opens the phone. Touchpad opens the district map. Use up/down to select, left/right to skip ten, L1/R1 for zoom, Cross to mark a district, Square to clear or Circle to cancel. A marker on the minimap shows the direction and distance. There is no turn-by-turn routing. The map is drawn from 559,917 original road segments. It pauses the simulation.
 
 
 Options opens the play menu and cancels pending changes when pressed again. Use up/down to select and left/right to change. L2 skips ten destinations. Cross starts the selected mode from scratch. Choose free roam, time trial, open-world outbreak or Endless Swarm. Select a district in free roam or outbreak and a route in time trial.
@@ -37,11 +49,11 @@ L3 toggles crouch on foot. Circle punches and Square kicks. Only infected take m
 
 ## What runs
 
-Preview 08 requires all 6,035 world tiles. The dev-87 worker generated 500,574,981 vertices and 28,637 sign records for the five geometry categories in detail.cjs. The native loader streams a 3 by 3 neighbourhood. Meshes use centimetre quantisation and simplified colours, materials, signs and windows. Terrain, vegetation, collision and elevation still rely in part on the earlier base conversion. Bridge heights may disagree with collision. Loading is synchronous and can stall on crossing a tile boundary. No console performance measurements exist.
+Preview 09 requires all 6,035 world tiles. The dev-87 worker generated 500,574,981 vertices and 28,637 sign records for the five geometry categories in detail.cjs. The native loader streams a 3 by 3 neighbourhood. Meshes use centimetre quantisation and simplified colours, materials, signs and windows. Terrain, vegetation, collision and elevation still rely in part on the earlier base conversion. Bridge heights may disagree with collision. Loading is synchronous and can stall on crossing a tile boundary. No console performance measurements exist.
 * A native wgpu scene streams a 3 by 3 tile neighbourhood from all 6,035 manifest entries. The converter reads the dev-87 road network, heights, tree and lamp samples, paths, land cover, water polygons and building footprints. It uses the worker's polygon triangulation function. The result simplifies materials, bridges, roofs and vegetation. The 206 district spawns use nearby road points. Each original race line also paints a traversable corridor on the simplified terrain.
-* The native menu, minimap, basic time trials, movement, ambient vehicles, damage, walkers and rendering are separate implementations. The trials use all 22 dev-87 route lines and lap counts. There is no opponent AI or economy. Cal, 10 vehicle models, 12 pedestrian models, 11 infected models and the far airliner mesh are imported. Traffic follows short sections with no collision response or junction AI. Characters have limited procedural motion. The audio mixer uses four original effects.
+* The native menu, minimap, basic time trials, movement, ambient vehicles, damage, walkers and rendering are separate implementations. The trials use all 22 dev-87 route lines and lap counts. There is no opponent AI or economy. Cal, 10 vehicle models, 12 pedestrian models, 11 infected models and the far airliner mesh are imported. Traffic follows short sections with no collision response or junction AI. Characters have limited procedural motion. The audio mixer combines ten effects with the radio and speech bank.
 * The executable includes QuickJS. It runs the original Incidents87 class extracted directly from dev-87 app.js, with bindings in events.js. This handles timing, escalating pressure, noise, skids and airliner events. Patrol, supply, full physics, flight effects and the original combat system are incomplete. Current outbreak combat is approximate and line-of-sight through buildings is not tested.
-* No Android WebView is running. Story, full phone and HUD, interiors, original saves, multiplayer, complete physics, other sports and activities, most audio and the full JS game loop remain unavailable. The new title has not been tested on console.
+* No Android WebView is running. Story, full phone and HUD, interiors, original saves, multiplayer, complete physics, other sports and activities, full dialogue coverage and the full JS game loop remain unavailable. The new title has not been tested on console.
 
 ## Original runtime check
 
@@ -51,7 +63,7 @@ For a more advanced experiment, see [the live scene test](runtime/README.md). Th
 
 ## Build
 
-The [branch instructions](../README.md) restore Preview 06. Reuse its assets/detail.bin for Preview 08 and rebuild from source below. For recompiling from source, first use the same instructions to generate detail.bin. The 301-tile file from Preview 04 is incompatible. For a new map or a converter change, use a clean cache and rebuild the base map before generating detail.
+The [branch instructions](../README.md) restore Preview 06. Reuse its assets/detail.bin for Preview 09 and rebuild from source below. For recompiling from source, first use the same instructions to generate detail.bin. The 301-tile file from Preview 04 is incompatible. For a new map or a converter change, use a clean cache and rebuild the base map before generating detail.
 
 
 The Rust build used nightly 1.103.0 (6537fe452) with rust-src in a dedicated toolchain. In that copy of library/std/src/sys/fs/unix.rs the FreeBSD initializer was changed to `d_ino: (*entry_ptr).d_fileno as u64,` for FreeBSD 11. The unmodified target specification comes from [Ruffle-Flash-PS5](https://github.com/ZiZc3/Ruffle-Flash-PS5) with the project licence in gpu/TARGET-LICENSE.txt.
@@ -60,14 +72,14 @@ Use a disposable Linux copy of [native-app boilerplate](https://github.com/Black
 
 ```sh
 # For the quickest rebuild extract assets/detail.bin from the PS5 folder.
-export RTC_DETAIL=/absolute/path/to/PPSA99194/assets/detail.bin
+export RTC_DETAIL=/absolute/path/to/PPSA99195/assets/detail.bin
 export PS5_OPENGL_PREFIX=/absolute/path/to/ps5-opengl-sdk-1.0.5/sdk
 export RTC_PAC=/path/to/pacbrew/sysroot/user/homebrew
 export RTC_FONT=/path/to/Inter_700Bold.ttf
 bash ps5-native/parity/build.sh game/www /path/to/disposable-boilerplate /path/to/ps5-opengl-1.0.5
 ```
 
-Output is dist/PPSA99194.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
+Output is dist/PPSA99195.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
 
 
 Additional dependencies include Python 3 with NumPy, SciPy and Pillow, FFmpeg, Inter Bold and the QuickJS headers and static library from PacBrew v0.40.2. The test used QuickJS 2026-06-04. See [QuickJS](https://bellard.org/quickjs/) and the dependency licences. CREDITS.txt and the font licence are included with the assets. Map data © OpenStreetMap contributors under ODbL, heights include Environment Agency public sector data. Generic passenger car pack by Comrade1280 and Citizen NPC Pack 1 by 00amza on Sketchfab under CC BY 4.0, converted to vertex colours.
@@ -89,17 +101,6 @@ EGL_PLATFORM=surfaceless /tmp/rtc-host
 
 The audit inflates every tile and checks all 37,307 race samples. The host test renders scenes, tests movement and the mixer, advances through the route samples in sequence by setting positions, loads all district spawns, and simulates 155 seconds of outbreak with health restored each step. It does not prove that a human can finish each race or verify console audio, controller, memory and frame rate. The packaged executable passed the builder's integrity check.
 
-## Mountable image
+## Verified application folder
 
-Use UFS2Tool v4.1 CLI. The Linux x64 self-contained release ZIP used here has SHA-256 5a0cd3f89a9a1255640f19e81eb213bcffbd274e14d4c402189aa3d18bd068af. From the repository root after the source build run
-
-```sh
-export UFS2TOOL=/absolute/path/to/UFS2Tool
-python3 ps5-native/parity/package08.py /path/to/disposable-boilerplate/dist/PPSA99194 Run-the-County-PS5-Preview-08.ffpkg
-```
-
-The script creates a UFS2 filesystem image for compatible mount tools. It checks the title and version, complete map hash, filesystem magic and SHA-256 of every extracted file. Allow space for both the image and temporary extraction. This is a different format from an installer PKG. No physical console run has been verified.
-
-Earlier Preview 07 evidence — [Street](../Street-07-Linux.jpg) · [Aiming](../Aim-07-Linux.jpg) · [Weapon wheel](../Wheel-07-Linux.jpg) · [Full Linux test](tests/host07.txt) · [Image verification](tests/package07.txt)
-
-The Preview 07 captures came from a Linux smoke test with the nine local spawn tiles. The final run repeated the gameplay checks with all 6,035 tiles. The packaging test uses maxbpcg=1024 and density=32768 because automatic sizing in UFS2Tool v4.1 produced an unreadable root directory at full map size. Check the completed image with `UFS2Tool fsck_ufs -n Run-the-County-PS5-Preview-08.ffpkg`. Creation timestamps can change the image digest between builds. Compare extracted files against CONTENTS08.sha256.
+Run `python3 ps5-native/assemble09.py /tmp/rtc09` from the branch root. To reuse a verified Preview 08, pass its PPSA99194 directory as a second argument. The script combines the unchanged map with the executable and media chunks and verifies all 18 files against CONTENTS09.sha256. The source build also outputs PPSA99195.zip. Keep the folder structure intact. A ZIP is a transport archive. No installer PKG has been produced or tested. The old package08.py targets Preview 08 only.
