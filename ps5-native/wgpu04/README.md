@@ -69,7 +69,7 @@ Packaged eboot.bin SHA-256 is 219bced2d2f0835e5a7769818afae3dc094c549bc56b374838
 
 ## Regenerating the detail archive
 
-The included init.v8 contains the dev-87 worker initialisation data for the road network captured with Node, excluding scripts. The diagnostic folder includes the headless capture harness for reference. It substitutes an observer for rendering and omits browser services. It is separate from the PS5 application. To regenerate the detailed geometry use Node 24 with the supplied init.v8, original dev-87 assets/www and the built county.bin.
+Run `python3 ../restore.py` from this folder. The restored init.v8 contains the dev-87 worker initialisation data for the road network captured with Node, excluding scripts. The diagnostic folder includes the headless capture harness for reference. It substitutes an observer for rendering and omits browser services. It is separate from the PS5 application. To regenerate the detailed geometry use Node 24 with the supplied init.v8, original dev-87 assets/www and the built county.bin.
 
 ```sh
 mkdir -p detail
