@@ -1,0 +1,1 @@
+Tiles, vertices, sign records, largest vertex count, largest sign count 6035 500574981 28637 749943 190

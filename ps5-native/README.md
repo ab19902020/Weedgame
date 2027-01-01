@@ -1,41 +1,23 @@
-# Run the County • Reading Test 01
+# Run the County for PS5
 
-Private console test based on dev-87. The executable is a native C++ OpenGL application. Node runs the original worker offline at build time. No Android runtime or browser is used on the console.
+**Work on [parity](parity).** This is a partial native port of 1.9.20 dev-87. The working branch is ps5-parity-dev87 in ab19902020/Weedgame. The original game is in [game/www](../game/www). See [the handoff](HANDOFF.md) before starting. Never edit generated web files directly.
 
-## Testing the folder
+## Assemble Preview 05
 
-Use a console already set up for native folder homebrew. Extract the archive and transfer the whole PPSA99187 folder to /data/homebrew/ using your existing folder workflow. Check the ID is unused before copying. Launch through your native title manager. An uploader by itself only transfers files. The test expects its assets mounted under /app0 and cannot run as a standalone ELF. There is no Android save import or save writing. If the runtime can open /download0/rtc-native.log it records initialisation and the first frame. A new launch replaces the log.
-
-Start at King's Road. Move with the left stick, turn with the right stick and hold Cross to sprint. Triangle enters the blue compact within 4.2 metres. Steer with the left stick. R2 accelerates and L2 brakes then reverses. Drive within four metres of the amber marker to turn it green. Triangle exits when the space beside the car is clear. Options resets the scene. Close through the system UI.
-
-## Scope
-
-* Phase 1 has a 1920 × 1080 offscreen colour/depth target, presentation and pad polling. Physical console startup, frame rate, axis layout, reconnection and firmware 14.40 compatibility still need verification.
-* Phase 2 bakes nine 256 m tiles around -29_-10, terrain heights, building geometry, roads, some plants, structures, water and markings. The preview uses simplified materials, vertex colours and a modified Cal bind pose. Only the compact and Cal are imported. Buildings can show facade artefacts. No interiors or streaming.
-* Phase 3 is new test logic. It includes walking, simple acceleration and steering, a coarse wall grid, one pedestrian following the road and a checkpoint. The original simulation, Rapier physics, animations, traffic, AI, missions, menus, audio and saves are pending. Terrain sampling does not handle multiple road levels. The pedestrian can clip or walk through vehicles.
-
-## Build
-
-Use a disposable Linux copy of [native-app boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate/tree/1b8dc0181f8cbfefdea43985cdc84967f5500ee1). The script changes that copy's build tooling, linker script and SDK imports. Use [PS5 OpenGL 1.0.2](https://github.com/BlackBearRevived/ps5-opengl/releases/tag/v1.0.2) source plus the matching unpacked SDK. Install the boilerplate requirements including LLVM, Ninja and Make, Node 24 and ImageMagick convert. The tested compiler was LLVM 19.1.7 with the LLVM 18 tool names on PATH, and the boilerplate selected payload SDK v0.50. Use a fresh build tree after changing source assets.
+On Linux use Python 3.11+, Node 24.24.0 with bundled zlib 1.4-02826db and Bash. Allow 8 GB of free workspace beyond the checkout. From the repository root run
 
 ```sh
-export PS5_OPENGL_PREFIX=/absolute/path/to/ps5-opengl-sdk-1.0.2/sdk
-bash ps5-native/build.sh game/www /path/to/disposable-boilerplate /path/to/ps5-opengl-1.0.2
+python3 ps5-native/assemble05.py /tmp/county-ps5
 ```
 
-Output is dist/PPSA99187.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
+This restores the verified Preview 04 archive, unpacks the dev-87 worker inputs, runs the original tile worker for all 6,035 tiles, installs the prebuilt Preview 05 executable and metadata, then checks every file against [CONTENTS.sha256](parity/CONTENTS.sha256). The resulting folder is /tmp/county-ps5/PPSA99191. Existing output folders are preserved. An interrupted conversion can reuse the same work directory. Set JOBS=2 to lower memory use. Use a clean work directory for changed inputs. An already generated Preview 05 detail.bin can be passed as a second argument. The 1.4 GB generated detail archive is rebuilt locally to avoid duplicating it in Git.
 
-## Linux check
+For the prior build only, run `python3 ps5-native/restore.py` from the root. The script checks the 69 package parts and four compressed worker-input parts by hashing each assembled file. It writes Run-the-County-PS5-WGPU-04.zip under ps5-native. The overlay files alone cannot run. SHA256SUMS also records earlier local archive identities for comparison.
 
-From a temporary directory containing reading.bin from the title's assets, with Mesa installed, run
+## Evidence
 
-```sh
-g++ -O2 -DHOST -I"$PS5_OPENGL_PREFIX/include" /path/to/ps5-native/main.cpp -o host -l:libEGL.so.1 -l:libGL.so.1
-EGL_PLATFORM=surfaceless ./host
-```
+* [Preview 05 Linux screens](County-WGPU-05-Linux.jpg) and [build and test instructions](parity/README.md)
+* [Original JS scene experiment](parity/runtime/README.md) and [actual Linux readback](QuickJS-scene-Linux.jpg)
+* [Preview 04 source](wgpu04), [Preview 03 source](wgpu03), [Preview 02 source](preview02)
 
-The test renders walk.ppm and drive.ppm, simulates entry, driving to the goal, exiting, resetting and walking, and checks map bounds. It does not use the console pad, compositor or PS5 graphics driver. Test 01 passed this check and the builder's executable integrity checks.
-
-## Credits
-
-Game data comes from Run the County dev-87. Generic passenger car pack by Comrade1280 (Sketchfab, CC BY 4.0), converted to vertex colours. See the original game credits for map and character sources. The external OpenGL and native boilerplate projects include their own GPL-3.0-or-later licence and third-party notices. The links above identify the dependency source. No console SDK binaries are stored in this branch.
+Hardware startup, frame rate, input, memory pressure and audio remain unverified. The console package runs native gameplay and a limited original script. The separate QuickJS experiment draws a subset of the original live scene on Linux. The two paths still need integration.

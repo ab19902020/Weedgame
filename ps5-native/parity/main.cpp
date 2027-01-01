@@ -1,0 +1,199 @@
+// Run the County native • dev-87 world coordinates, metres.
+#define GL_GLEXT_PROTOTYPES 1
+#include <GL/glcorearb.h>
+#include <EGL/egl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <string.h>
+#include "quickjs.h"
+
+static void check(bool ok,const char *why){
+ if(!ok){fprintf(stderr,"RTC failed: %s\n",why);exit(1);}
+}
+struct Point {float x,z;};
+struct Vertex {float x,y,z; uint8_t color[4];};
+struct Mesh {void *resource;};
+static int fd;
+static void take(void *data,size_t n){
+ char *p=(char*)data;
+ while(n){ssize_t r=read(fd,p,n);check(r>0,"map truncated");p+=r;n-=r;}
+}
+extern "C" {
+void* rtc_start(const void* (*get)(const char*));
+void* rtc_add(void*,const void*,unsigned,const void*,unsigned,unsigned,bool);
+void rtc_flush(void*);
+void rtc_free(void*);
+unsigned rtc_render(void*,const void*,size_t,const void*,const void*,const void*,unsigned,bool);
+}
+static const void *loader(const char *s){return (const void*)eglGetProcAddress(s);}
+static void *gpu,*font,*home;
+static GLuint fbo;
+static Mesh upload(Vertex *v,int n,const unsigned char*map=nullptr){
+ static const unsigned char white=255;
+ return {rtc_add(gpu,v,n,map?map:&white,map?512:1,map?512:1,false)};
+}
+static float distance(Point a,Point b){return hypotf(a.x-b.x,a.z-b.z);}
+static Point offset(Point p,float angle,float d){return {p.x+sinf(angle)*d,p.z-cosf(angle)*d};}
+#include <initializer_list>
+#include "world.hpp"
+#include "play.hpp"
+struct Command{void *resource;float data[16];};
+static_assert(sizeof(Command)==72);
+static Command commands[512];static size_t ncalls;
+static float eye[4],actors[4],dark;
+static void draw(Mesh m,int type,Point p={},float y=0,float a=0,float stride=0){
+ if(!m.resource)return;
+ check(ncalls<512,"draw count");
+ commands[ncalls++]={m.resource,{eye[0],eye[1],eye[2],eye[3],p.x,y,p.z,a,actors[0],actors[1],actors[2],actors[3],float(type),stride,dark,0}};
+}
+#include "atlas.hpp"
+#include "hud.hpp"
+static void frame(Game&g){
+ ncalls=0;dark=g.night;
+ Point cam=g.player;float d=g.camera==2?0:(g.driving?7:4.8f)+(g.camera==1?4:0);
+ for(float i=.25f;i<d;i+=.25f){
+  Point t=offset(g.player,g.yaw,-i);if(!clearAt(t,0))break;cam=t;
+ }
+ actors[0]=g.vehicle.x;actors[1]=g.vehicle.z;actors[2]=g.player.x;actors[3]=g.player.z;
+ eye[0]=cam.x;eye[1]=ground(g.player)+(g.camera==2?1.65f:(g.driving?2.9f:2.05f)+g.camera*1.5f);eye[2]=cam.z;eye[3]=g.yaw;
+ for(auto &t:tiles)if(t.key.off){
+  Point o={float(t.key.x*256),float(t.key.z*256)};
+  draw(t.mesh,0,o);draw(t.extra,12,o);
+ }
+ if(!g.driving||g.camera!=2)draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
+ if(!g.driving&&g.camera!=2)draw(cal,7,g.player,ground(g.player)+.035f,g.yaw+3.14159f,sinf(g.step));
+ for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle);}
+ for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,sinf(g.phase*6+i));}
+ if(g.mode==2){
+  for(int i=0;i<36;i++){auto&e=g.enemies[i];if(e.hp>0)draw(zed[i%3],7,e.p,ground(e.p)+.05f,e.angle+3.14159f,sinf(g.phase*7+i));}
+  if(jet.visible)draw(plane,11,jet.p,jet.y,-jet.angle,jet.pitch);
+ }
+ if(g.mode==1&&!g.done){
+  auto &r=races[g.race];
+  for(int i=g.next;i<r.n&&i<g.next+24;i+=5)draw(marker,i==g.next?9:10,r.line[i],ground(r.line[i])+1,g.phase*2);
+ }
+ hud(g);
+ GLuint image=rtc_render(gpu,commands,ncalls,font,g.title?home:g.mapOpen?chart:nullptr,batch,used,g.night);
+ check(image!=0,"wgpu texture");
+ glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+ glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,image,0);
+ check(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"wgpu display");
+ glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glDisable(GL_SCISSOR_TEST);
+ glBlitFramebuffer(0,0,1920,1080,0,1080,1920,0,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+ glBindFramebuffer(GL_FRAMEBUFFER,0);
+ check(glGetError()==GL_NO_ERROR,"present");
+}
+#ifndef HOST
+struct alignas(8) Pad {uint32_t buttons;uint8_t lx,ly,rx,ry,l2,r2,pad[66];int connected;char reserved[40];};
+static_assert(sizeof(Pad)==120);
+extern "C" {
+ int sceUserServiceInitialize(void*);int sceUserServiceGetInitialUser(int*);
+ int scePadClose(int);int scePadInit();int scePadOpen(int,int,int,const void*);int scePadReadState(int,Pad*);
+}
+static float axis(int v){return abs(v-128)<20?0:(v-128)/128.f;}
+static double now(){timespec t{};clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec*1e-9;}
+#endif
+
+static void asset(const char*name){
+ char path[160];
+#ifdef HOST
+ snprintf(path,sizeof path,"%s",name);
+#else
+ snprintf(path,sizeof path,"/app0/assets/%s",name);
+#endif
+ fd=open(path,O_RDONLY);check(fd>=0,name);
+}
+#include "audio.hpp"
+int main(){
+#ifdef HOST
+ const int surface=EGL_PBUFFER_BIT;
+#else
+ const int surface=EGL_WINDOW_BIT;
+#endif
+ EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+ EGLConfig cfg=nullptr;EGLint num=0;
+ EGLint attrs[]={EGL_SURFACE_TYPE,surface,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE};
+ EGLint ctx[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,3,EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
+ check(eglInitialize(d,nullptr,nullptr)&&eglBindAPI(EGL_OPENGL_API)&&eglChooseConfig(d,attrs,&cfg,1,&num)&&num,"EGL");
+#ifdef HOST
+ EGLint size[]={EGL_WIDTH,1920,EGL_HEIGHT,1080,EGL_NONE};
+ auto surf=eglCreatePbufferSurface(d,cfg,size);
+#else
+ auto surf=eglCreateWindowSurface(d,cfg,(EGLNativeWindowType)0,nullptr);
+#endif
+ auto context=eglCreateContext(d,cfg,EGL_NO_CONTEXT,ctx);
+ check(eglMakeCurrent(d,surf,surf,context),"context");
+ glGenFramebuffers(1,&fbo);
+ gpu=rtc_start(loader);check(gpu,"WebGPU unavailable");
+ puts("native wgpu ready");
+ audioInit();
+ asset("font.bin");uiInit();close(fd);
+ asset("roads.bin");atlasInit();close(fd);
+ asset("home.bin");auto rgba=new unsigned char[1536*864*4];take(rgba,1536*864*4);close(fd);
+ home=rtc_add(gpu,nullptr,0,rgba,1536,864,true);delete[]rgba;
+ asset("detail.bin");detailFD=fd;take(&detailCount,4);check(detailCount==6035,"detail index");take(details,detailCount*sizeof(Index));
+ asset("models.bin");cal=load();for(auto&m:cars)m=load();for(auto&m:citizens)m=load();for(auto&m:zed)m=load();plane=load();initJS();close(fd);
+ asset("county.bin");unsigned magic;take(&magic,4);check(magic==0x33435452,"RTC3");
+ take(&numRaces,4);check(numRaces==22,"races");
+ for(int i=0;i<numRaces;i++){auto&r=races[i];take(&r,64);check(r.n>2&&r.n<=5000,"race length");take(r.line,8*r.n);}
+ take(&numZones,4);check(numZones==206,"places");take(zones,numZones*sizeof(District));
+ take(&numTiles,4);check(numTiles==6035,"tiles");take(indexMap,numTiles*sizeof(Index));
+ Vertex v[]={{-1,2,0,{}},{1,2,0,{}},{0,0,0,{}},{0,2,-1,{}},{0,2,1,{}},{0,0,0,{}}};
+ marker=upload(v,6);
+
+ static Game g;g.start();puts("County loaded");
+#ifdef HOST
+ auto capture=[&](const char*file){
+  frame(g);auto*b=new unsigned char[1920*1080*3];glReadPixels(0,0,1920,1080,GL_RGB,GL_UNSIGNED_BYTE,b);
+  FILE *f=fopen(file,"wb");check(f,"screenshot");fprintf(f,"P6\n1920 1080\n255\n");
+  for(int y=1079;y>=0;y--)fwrite(b+y*5760,1,5760,f);fclose(f);delete[] b;
+ };
+ auto push=[&](unsigned b){g.tick(.016f,0,0,0,0,0);g.tick(.016f,0,0,0,0,b);};
+ capture("title4.ppm");push(64);push(64);push(0x4000);check(g.help,"controls");capture("help4.ppm");push(0x2000);push(64);push(0x4000);check(!g.title,"start");push(0);capture("walk4.ppm");push(0x1000);check(g.driving,"enter");
+ for(int i=0;i<120;i++)g.tick(.016f,0,0,0,1,0);
+ check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive4.ppm");push(16);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(16);push(0x8000);check(g.waypoint==-1,"clear pin");
+ push(8);push(32);capture("menu.ppm");push(0x4000);check(g.driving&&g.mode==1,"trial");capture("race.ppm");
+ for(int k=0;k<numRaces;k++){
+  g.race=k;g.start();auto&r=races[k];
+  for(int lap=0;lap<r.laps;lap++)for(int i=0;i<r.n;i++){
+   g.player=g.vehicle=r.line[i];stream(g.player);
+   check(clearAt(g.player,1),"blocked route");push(0);
+  }
+  check(g.done,"finish");
+ }
+ g.mode=0;
+ for(int i=0;i<numZones;i++){
+  g.zone=i;g.start();check(clearAt(g.player,0),"district spawn");
+ }
+ g.zone=0;
+ g.mode=2;g.start();bool seen=false;
+ for(int i=0;i<3100;i++){
+  g.hp=100;g.tick(.05f,0,0,0,0,i%4==0?0x800:0);
+  if(jet.visible&&!seen&&jet.y<ground(g.player)+35){seen=true;capture("flight.ppm");}
+ }
+ check(seen,"plane incident");capture("outbreak.ppm");
+ g.mode=0;g.night=true;
+ for(int k:{59,77,110,95,5,8,0}){g.zone=k;g.start();push(0);frame(g);}
+ capture("night.ppm");puts("Passed world, gameplay, QuickJS and renderer");
+#else
+ sceUserServiceInitialize(nullptr);scePadInit();int pad=-1,user;
+ double prev=now();
+ for(unsigned i=0;;i++){
+  if(pad<0&&i%60==0&&sceUserServiceGetInitialUser(&user)==0)pad=scePadOpen(user,0,0,nullptr);
+  Pad s{};double t=now();float dt=fminf(.05f,t-prev);prev=t;
+  if(pad>=0&&scePadReadState(pad,&s)>=0&&s.connected&&!(s.buttons&0x80000000u))
+   g.tick(dt,-axis(s.ly),axis(s.lx),axis(s.rx),(s.r2-s.l2)/255.f,s.buttons);
+  else {g.speed=engineRate=0;if(pad>=0&&i%120==119){scePadClose(pad);pad=-1;}}
+  static bool hit=false;if(jet.hit&&!hit)blast++;hit=jet.hit;shots=shotSerial;rpm=int(engineRate*1000);
+  frame(g);
+  
+  check(eglSwapBuffers(d,surf),"present");
+  if(i==0)printf("RTC first frame pad %d\n",pad);
+ }
+#endif
+}

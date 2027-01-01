@@ -1,0 +1,80 @@
+County wgpu adapter Gl llvmpipe (LLVM 19.1.7, 256 bits)
+DOM ready
+THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+faces92: no store 'indexedDB' is not defined
+FRAME 0 3 Bringing the town to life…
+      
+      
+      
+      
+      
+      
+      
+    
+save backup     at <anonymous> (_app.mjs:18433:9394)
+    at Promise (native)
+    at uWt (_app.mjs:18433:9341)
+    at QF (_app.mjs:18433:9602)
+    at fZ (_app.mjs:18433:10230)
+    at now (_app.mjs:22859:7735)
+    at tick (_app.mjs:22859:8166)
+    at Myt (_app.mjs:33490:34334)
+    at Nne (_app.mjs:33490:20254)
+    at <anonymous> (_app.mjs:33496:13)
+    at <anonymous> (host.cjs:11399:13)
+    at <eval> (host:1:19)
+
+[physics] Rapier not loaded, debris as before: could not load module 'rapier.js'
+Helicopter load failed     at loadBufferView (_app.mjs:15200:38379)
+    at <anonymous> (_app.mjs:15200:50549)
+    at _invokeOne (_app.mjs:15200:49975)
+    at getDependency (_app.mjs:15200:50495)
+    at loadAccessor (_app.mjs:15200:52232)
+    at getDependency (_app.mjs:15200:50451)
+    at n (_app.mjs:15200:67500)
+    at aut (_app.mjs:15200:67630)
+    at loadGeometries (_app.mjs:15200:59096)
+    at loadMesh (_app.mjs:15200:59519)
+    at <anonymous> (_app.mjs:15200:50405)
+    at _invokeOne (_app.mjs:15200:49975)
+    at getDependency (_app.mjs:15200:50363)
+    at createNodeMesh (_app.mjs:15200:62627)
+    at <anonymous> (_app.mjs:15200:63738)
+    at _invokeOne (_app.mjs:15200:49975)
+    at _loadNodeShallow (_app.mjs:15200:63684)
+    at loadNode (_app.mjs:15200:62917)
+    at <anonymous> (_app.mjs:15200:50323)
+    at _invokeOne (_app.mjs:15200:49975)
+    at getDependency (_app.mjs:15200:50281)
+    at loadScene (_app.mjs:15200:64953)
+    at getDependency (_app.mjs:15200:50243)
+    at <anonymous> (_app.mjs:15200:51266)
+    at map (native)
+    at getDependencies (_app.mjs:15200:51251)
+    at <anonymous> (_app.mjs:15200:48777)
+
+FRAME 10 9 Getting up to speed…
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clea
+FRAME 20 9 Getting up to speed…
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clea
+Original scene scene0.ppm, 165013 submitted triangles
+SCENE 28 {"meshes":208,"instances":2178,"unsupported":5,"far":1060,"skinned":0}
+FRAME 30 10 
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clear · 19°C
+      
+    
+Original scene scene1.ppm, 164693 submitted triangles
+SCENE 35 {"meshes":208,"instances":1998,"unsupported":5,"far":1060,"skinned":0}
+FRAME 40 10 
+      Crockhamwell Road · N
+      
+      Cal · 11:00 · Clear · 19°C
+      
+    

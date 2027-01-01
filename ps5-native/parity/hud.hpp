@@ -1,0 +1,124 @@
+struct UI {float x,y,u,v;unsigned color;};
+static UI batch[30000];static int used;
+
+static void uiInit(){
+ take(widths,sizeof widths);take(atlas,sizeof atlas);
+ font=rtc_add(gpu,nullptr,0,atlas,768,288,true);
+}
+static void box(float x,float y,float w,float h,unsigned c,int a=245,int ch=-1){
+ if(used+6>30000)return;
+ unsigned color=__builtin_bswap32(c*256u+a);
+ for(int i:{0,1,2,1,3,2}){
+  int dx=i%2,dy=i/2;
+  batch[used++]={x+w*dx,y+h*dy,ch<0?-1.f:(ch%16+dx)/16.f,(ch/16+dy)/6.f,color};
+ }
+}
+static void text(float x,float y,float size,const char*s,unsigned color=0xffffff){
+ for(;*s;s++){int i=(unsigned char)*s-32;if(i<0||i>=96)continue;
+  box(x,y,size*1.333f,size*1.333f,color,255,i);x+=size*widths[i]/36;
+ }
+}
+static void hud(Game&g){
+ used=0;
+ unsigned green=0xc2ff54,ink=0x0d1717;char line[128];
+ if(g.mapOpen){
+  paintChart(g);
+  for(int a:{0,1,2,1,3,2})batch[used++]={float(a%2*1920),float(a/2*1080),float(a%2+2),float(a/2),0xffffffff};
+  Point p=zones[g.selected].p;float sc=.06f*(1<<g.zoom);
+  auto pin=[&](Point q,unsigned c,int r){
+   float x=960+(q.x-p.x)*sc,y=540+(q.z-p.z)*sc;
+   if(x>530&&x<1890&&y>42&&y<940){box(x-r-2,y-r-2,2*r+4,2*r+4,ink);box(x-r,y-r,2*r,2*r,c);}
+  };
+  for(int i=0;i<numZones;i++)pin(zones[i].p,0xd1d9d4,4);
+  pin(g.player,0x42c6ff,10);pin(p,green,8);
+  box(44,48,482,870,ink,247);box(44,48,482,6,green);
+  text(83,91,22,"RUN THE COUNTY",green);text(80,139,52,"Districts");
+  snprintf(line,sizeof line,"%d / %d    |    %.2f km away",g.selected+1,numZones,distance(p,g.player)/1000);text(84,225,23,line,0xbec9c3);
+  for(int i=-4;i<=4;i++){
+   int y=294+(i+4)*65,j=(g.selected+i+numZones)%numZones;
+   if(!i)box(69,y,430,56,green);
+   text(88,y+12,fminf(24,630.f/strlen(zones[j].name)),zones[j].name,i?0xffffff:ink);
+  }
+  box(44,958,1832,74,ink);text(80,981,23,"D-pad   Select     Left / Right   Skip 10     L1 / R1   Zoom     Cross   Set waypoint     Square   Clear     Circle   Back");
+  box(1525,52,350,66,ink);text(1551,71,23,"Blue   You     Green   Target",green);
+  return;
+ }
+ if(g.title){
+  for(int a:{0,1,2,1,3,2})batch[used++]={float(a%2*1920),float(a/2*1080),float(a%2+2),float(a/2),0xffffffff};
+  const char* names[]={"FREE ROAM","PLAY OPTIONS","CONTROLS"};
+  for(int i=0;i<3;i++){
+   bool on=i==g.choice;int y=509+i*130,x=on?94:106;
+   int begin=used;
+   box(x,y,612,108,on?0xe9ffd6:0x8dff2c,255);box(x+6,y+6,600,96,on?0x8dff2c:0x0c100d,on?255:234);
+   for(int k=begin;k<used;k++)batch[k].x+=12-(batch[k].y-y)*.222f;
+   text(x+64,y+25,43,names[i],on?0x0b120b:0xffffff);
+  }
+  if(g.help){
+   box(750,100,1070,875,ink,247);text(820,158,52,"Controls",green);
+   const char* keys[]={"Left stick","Right stick","Cross","Triangle","R2 / L2","Square","R3","Options","D-pad","Circle"};
+   const char* values[]={"Walk or steer","Turn camera","Sprint / select / restart","Enter or leave vehicle","Drive / brake  |  R2 fires in outbreak","Handbrake","Change camera","Open play menu or cancel changes","Select and change options","Back to title"};
+   for(int i=0;i<10;i++){text(825,258+65*i,26,keys[i],green);text(1090,258+65*i,26,values[i]);}
+  }
+  return;
+ }
+ if(g.menu){
+  box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 05",green);
+  text(147,202,60,"Play");
+  const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
+  const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,garage[g.model],g.night?"Night":"Day","Cross to play"};
+  for(int i=0;i<5;i++){
+   int y=324+i*92;bool active=i==g.row;
+   box(143,y,825,80,active?green:0x213030);
+   text(168,y+24,25,label[i],active?ink:0xc4cfc8);text(377,y+22,strlen(item[i])>30?21:27,item[i],active?ink:0xffffff);
+  }
+  text(149,818,23,"D-pad   Select and change      Cross   Start      Options   Back");
+  text(149,869,22,"Hold L2 to skip 10 districts at a time.",green);
+ }else{
+  box(58,55,510,98,ink,224);box(58,55,6,98,green);
+  text(84,68,20,modes[g.mode],green);text(84,98,27,zones[nearest(g.player)].name);
+  box(1380,57,479,71,ink,225);
+  snprintf(line,sizeof line,"%02d:%02d     %s",int(g.clock)/60,int(g.clock)%60,"Up   Map     Options");text(1404,78,24,line);
+  if(g.driving){
+   snprintf(line,sizeof line,"%03d  MPH",int(fabsf(g.speed)*2.23694f));
+   box(1568,907,287,109,ink,222);text(1590,920,44,line);text(1592,977,19,garage[g.model],green);
+  }else if(distance(g.vehicle,g.player)<4.2f){box(763,898,394,66,ink,223);text(792,916,25,"Triangle     Enter vehicle",green);}
+  box(59,767,253,253,ink,226);
+  for(int y=-30;y<=30;y++)for(int x=-30;x<=30;x++){
+   float u=g.player.x+x*3,v=g.player.z+y*3;auto*t=lookup(cell(u),cell(v));if(!t)continue;
+   int c=t->map[int((v-cell(v)*256)*2)*512+int((u-cell(u)*256)*2)];
+   if(c==12||c==8||c==255)box(184+x*4,892+y*4,4,4,c==12?0xadbfbb:c==8?0x5096ad:0x455050);
+  }
+  auto dot=[&](Point p,unsigned c){
+   float x=(p.x-g.player.x)*1.333f,y=(p.z-g.player.z)*1.333f;
+   if(fabsf(x)<120&&fabsf(y)<120)box(182+x,890+y,7,7,c);
+  };
+  if(!g.driving)dot(g.vehicle,0x4ad7ff);
+  if(g.mode==1&&!g.done){
+   Race&r=races[g.race];for(int i=g.next;i<r.n&&i<g.next+50;i++)dot(r.line[i],0xffbf3b);
+   snprintf(line,sizeof line,"Lap %d / %d     %d%%",g.lap,r.laps,int(100.f*g.next/r.n));
+   box(784,55,352,64,ink);text(818,69,28,line,green);
+  }
+  if(g.mode==2){
+   for(auto&e:g.enemies)if(e.hp)dot(e.p,0xff674f);
+   snprintf(line,sizeof line,"Health %d      Kills %d",int(g.hp),g.kills);
+   box(58,164,354,65,ink);text(82,181,24,line,0xffbd85);
+   if(!g.driving){box(947,526,26,3,0xffffff);box(959,514,3,26,0xffffff);}
+   if(ttl>0){box(612,174,700,65,ink);text(637,193,22,feed,green);}
+  }
+  if(g.waypoint>=0){
+   Point p=zones[g.waypoint].p;float d=distance(p,g.player);
+   float s=fminf(1.33f,111/fmaxf(1,d));
+   box(178+(p.x-g.player.x)*s,886+(p.z-g.player.z)*s,14,14,0xf698fe);
+   snprintf(line,sizeof line,"%s    %.2f km",zones[g.waypoint].name,d/1000);
+   box(59,686,600,60,ink);text(82,701,22,line,0xf698fe);
+  }
+  text(66,770,16,"N");box(180,888,12,12,green);
+  for(int i=5;i<=15;i+=2)dot(offset(g.player,g.yaw,i),green);
+  if(g.done){
+   box(495,370,930,288,ink);text(548,414,52,g.mode==1?"Finish":"Outbreak over",green);
+   snprintf(line,sizeof line,"%02d:%02d   /   Cross to restart     Options for menu",int(g.clock)/60,int(g.clock)%60);
+   text(550,540,30,line);
+  }
+ }
+}

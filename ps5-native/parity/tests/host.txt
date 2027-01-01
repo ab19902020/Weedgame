@@ -1,0 +1,4 @@
+County wgpu adapter Gl llvmpipe (LLVM 19.1.7, 256 bits)
+native wgpu ready
+County loaded
+Passed world, gameplay, QuickJS and renderer

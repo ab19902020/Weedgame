@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "base64-js": "^1.5.1",
+    "esbuild": "^0.25.11",
+    "fast-text-encoding": "^1.0.6",
+    "fflate": "^0.8.2",
+    "linkedom": "^0.18.12",
+    "whatwg-url": "^14.2.0"
+  }
+}
