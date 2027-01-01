@@ -1,0 +1,13 @@
+[package]
+name="county_gpu"
+version="0.1.0"
+edition="2021"
+[lib]
+crate-type=["staticlib","rlib"]
+[dependencies]
+wgpu={version="=30.0.1",default-features=false,features=["std","gles","wgsl"]}
+pollster="0.4"
+[profile.release]
+opt-level=1
+debug=0
+codegen-units=16

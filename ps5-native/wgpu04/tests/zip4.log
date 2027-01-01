@@ -1,0 +1,19 @@
+Archive:  ready/Run-the-County-PS5-WGPU-04.zip
+    testing: PPSA99190/               OK
+    testing: PPSA99190/assets/        OK
+    testing: PPSA99190/assets/CREDITS.txt   OK
+    testing: PPSA99190/assets/LICENSE-Inter.txt   OK
+    testing: PPSA99190/assets/audio.bin   OK
+    testing: PPSA99190/assets/county.bin   OK
+    testing: PPSA99190/assets/detail.bin   OK
+    testing: PPSA99190/assets/font.bin   OK
+    testing: PPSA99190/assets/home.bin   OK
+    testing: PPSA99190/assets/models.bin   OK
+    testing: PPSA99190/assets/roads.bin   OK
+    testing: PPSA99190/eboot.bin      OK
+    testing: PPSA99190/sce_module/    OK
+    testing: PPSA99190/sce_module/libc.prx   OK
+    testing: PPSA99190/sce_sys/       OK
+    testing: PPSA99190/sce_sys/icon0.png   OK
+    testing: PPSA99190/sce_sys/param.json   OK
+No errors detected in compressed data of ready/Run-the-County-PS5-WGPU-04.zip.
