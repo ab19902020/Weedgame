@@ -64,7 +64,9 @@ pub extern "C" fn page_at(x:f64,y:f64)->u32{page::at(x,y)}
 pub unsafe extern "C" fn page_style(id:u32,s:*const u8,n:usize,out:*mut u8,cap:usize)->usize{unsafe{let v=page::style(id,text(s,n).into());let k=v.len().min(cap);std::ptr::copy_nonoverlapping(v.as_ptr(),out,k);k}}
 /// Calls back with a new picture of the page, if there is one
 #[unsafe(no_mangle)]
-pub extern "C" fn page_take(go:extern "C" fn(*const u8,u32,u32)){if let Some((w,h,p))=page::take(){go(p.as_ptr(),w,h);page::give(p)}}
+pub extern "C" fn page_take(go:extern "C" fn(*const u8,u32,u32,u32,u32)){if let Some(p)=page::take(){page::runs(&p,|a,b|go(p.2.as_ptr(),p.0,p.1,a,b));page::give(p.2)}}
+#[unsafe(no_mangle)]
+pub extern "C" fn page_scale(v:f32){page::set_scale(v)}
 #[unsafe(no_mangle)]
 pub extern "C" fn page_spent(k:usize)->u32{page::SPENT[k&1].load(std::sync::atomic::Ordering::Relaxed)}
 /// Unpacks a whole Vorbis file to interleaved 16-bit samples

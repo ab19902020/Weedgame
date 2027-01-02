@@ -28,6 +28,7 @@ if(cache)for(const [from,to,body] of [['function UW(o14,t=0){','{return hotHash(
  let k=i+from.length,d=1;while(d){const ch=src[k++];if(ch==='{')d++;else if(ch==='}')d--}
  src=src.slice(0,i+from.length-1)+to+src.slice(k)
 }
+if(cache)src=require('./console.cjs')(require('./graphics.cjs')(src))
 fs.writeFileSync('app.mjs',src)
 
 // The physics module's code was compiled into the title, so its text is left out here

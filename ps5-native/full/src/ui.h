@@ -20,5 +20,5 @@ int16_t*ui_vorbis(const uint8_t*,size_t,uint32_t*frames,uint32_t*channels,uint32
  void page_start(const char*css,size_t,const char*files,size_t,uint32_t w,uint32_t h);
  void page_ops(const char*,size_t);void page_size(uint32_t,uint32_t);void page_canvas(uint32_t,Canvas*);void page_frame(double);
  void page_box(uint32_t,double(*)[14]);uint32_t page_at(double,double);size_t page_style(uint32_t,const char*,size_t,char*,size_t);
- void page_take(void(*)(const uint8_t*,uint32_t,uint32_t));uint32_t page_spent(size_t);
+ void page_take(void(*)(const uint8_t*,uint32_t w,uint32_t h,uint32_t from,uint32_t to));void page_scale(float);uint32_t page_spent(size_t);
 }

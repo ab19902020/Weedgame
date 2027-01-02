@@ -17,7 +17,7 @@ pub fn finish(line_emoji:bool)->FontContext{
     let c=&mut f.collection;
     let ids=|c:&mut Collection,n:&[&str]|n.iter().filter_map(|n|c.family_id(n)).collect::<Vec<_>>();
     let emoji=if line_emoji{"Line Emoji"}else{"Emoji"};
-    let sans=ids(c,&["Roboto","Symbols","Math",emoji]);let mono=ids(c,&["Mono","Roboto","Symbols","Math",emoji]);let em=ids(c,&[emoji,"Symbols"]);
+    let sans=ids(c,&["Roboto","Symbols","Math","Signs",emoji]);let mono=ids(c,&["Mono","Roboto","Symbols","Math","Signs",emoji]);let em=ids(c,&[emoji,"Symbols","Signs"]);
     for g in [GenericFamily::SansSerif,GenericFamily::SystemUi,GenericFamily::Serif,GenericFamily::Cursive,GenericFamily::Fantasy,GenericFamily::UiSansSerif]{c.set_generic_families(g,sans.iter().copied())}
     for g in [GenericFamily::Monospace,GenericFamily::UiMonospace]{c.set_generic_families(g,mono.iter().copied())}
     c.set_generic_families(GenericFamily::Emoji,em.iter().copied());

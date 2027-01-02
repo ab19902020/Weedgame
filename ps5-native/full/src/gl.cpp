@@ -55,7 +55,9 @@ CALL(BlendColor,d(0),d(1),d(2),d(3)) CALL(Clear,i(0)) CALL(ClearColor,d(0),d(1),
 CALL(ColorMask,i(0),i(1),i(2),i(3)) CALL(CullFace,i(0)) CALL(DepthFunc,i(0)) CALL(DepthMask,i(0)) CALL(DepthRangef,d(0),d(1)) CALL(FrontFace,i(0)) CALL(PolygonOffset,d(0),d(1))
 CALL(Scissor,i(0),i(1),i(2),i(3)) CALL(Viewport,i(0),i(1),i(2),i(3)) CALL(StencilFunc,i(0),i(1),i(2)) CALL(StencilMask,i(0)) CALL(StencilOp,i(0),i(1),i(2)) CALL(SampleCoverage,d(0),i(1))
 CALL(StencilFuncSeparate,i(0),i(1),i(2),i(3)) CALL(StencilOpSeparate,i(0),i(1),i(2),i(3)) CALL(StencilMaskSeparate,i(0),i(1))
-CALL(GenerateMipmap,i(0)) CALL(TexParameteri,i(0),i(1),i(2)) CALL(TexParameterf,i(0),i(1),d(2)) CALL(TexStorage2D,i(0),i(1),i(2),i(3),i(4)) CALL(TexStorage3D,i(0),i(1),i(2),i(3),i(4),i(5))
+CALL(GenerateMipmap,i(0)) CALL(TexParameteri,i(0),i(1),i(2)) 
+// Slanted surfaces as sharp as the console can
+F(TexParameterf){int k=i(1);float v=d(2);if(k==0x84FE&&v>1)v=16;gl(glTexParameterf,i(0),k,v);U;} CALL(TexStorage2D,i(0),i(1),i(2),i(3),i(4)) CALL(TexStorage3D,i(0),i(1),i(2),i(3),i(4),i(5))
 CALL(BindBuffer,i(0),o(1)) CALL(BindBufferBase,i(0),i(1),o(2)) CALL(BindBufferRange,i(0),i(1),o(2),i(3),i(4)) CALL(BindTexture,i(0),o(1)) CALL(BindRenderbuffer,i(0),o(1)) CALL(BindTransformFeedback,i(0),o(1))
 CALL(BeginTransformFeedback,i(0)) CALL(EndTransformFeedback) CALL(EndQuery,i(0)) CALL(UseProgram,o(0))
 CALL(AttachShader,o(0),o(1)) CALL(DetachShader,o(0),o(1)) CALL(CompileShader,o(0))  CALL(ValidateProgram,o(0))
@@ -244,11 +246,11 @@ void glInstall(JSContext*c,JSValue global){
 // From here on everything runs on the graphics thread.
 // The picture for the television: the game's canvas with the page over it. The renderer keeps track of the GL state, so this puts everything back.
 static GLuint pageTex,pageProg,pageVao;static int pageW,pageH;
-static void pageUpload(const uint8_t*p,uint32_t w,uint32_t h){
+static void pageUpload(const uint8_t*p,uint32_t w,uint32_t h,uint32_t from,uint32_t to){
  GLint was,a,r,sr,sp,pbo;glGetIntegerv(GL_TEXTURE_BINDING_2D,&was);glGetIntegerv(GL_UNPACK_ALIGNMENT,&a);glGetIntegerv(GL_UNPACK_ROW_LENGTH,&r);glGetIntegerv(GL_UNPACK_SKIP_ROWS,&sr);glGetIntegerv(GL_UNPACK_SKIP_PIXELS,&sp);glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&pbo);
  glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,4);glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
  if((int)w!=pageW||(int)h!=pageH){glDeleteTextures(1,&pageTex);glGenTextures(1,&pageTex);glBindTexture(GL_TEXTURE_2D,pageTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);pageW=w;pageH=h;}
- glBindTexture(GL_TEXTURE_2D,pageTex);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,p);
+ glBindTexture(GL_TEXTURE_2D,pageTex);glTexSubImage2D(GL_TEXTURE_2D,0,0,from,w,to-from,GL_RGBA,GL_UNSIGNED_BYTE,p+(size_t)from*w*4);
  glBindTexture(GL_TEXTURE_2D,was);glPixelStorei(GL_UNPACK_ALIGNMENT,a);glPixelStorei(GL_UNPACK_ROW_LENGTH,r);glPixelStorei(GL_UNPACK_SKIP_ROWS,sr);glPixelStorei(GL_UNPACK_SKIP_PIXELS,sp);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo);
 }
 void glPresent(unsigned target,int w,int h){

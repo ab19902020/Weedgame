@@ -127,10 +127,15 @@ function up(n){
  let s='E'+SEP+id+SEP+n.localName+SEP+(n._svg?1:0)
  for(const [k,v] of n._a)s+=SEP+k+SEP+clean(k==='src'||k==='href'?src(v):v)
  out.push(s);version++
- if(n._value!=null&&n.localName!=='select')emit('A',id,'value',clean(String(n._value)))
+ if(n._value!=null&&n.localName!=='select'||n._a.has('placeholder'))field(n)
  for(const c of n.childNodes){up(c);emit('I',c._id,id,0)}
+ if(n.localName==='select')pick(n)
  if(n._cv)shown.add(n)
 }
+// What a text field shows: its value, or its prompt in grey while it is empty
+function field(n){const v=String(n._value??n._a.get('value')??''),p=v?'':n._a.get('placeholder')||'';emit('A',n._id,'value',clean(v||p));emit(p?'A':'R',n._id,'data-prompt','')}
+// Marks the chosen option of a drop-down for the page
+function pick(s){if(!s?._live)return;const L=s.options,k=s.selectedIndex;L.forEach((o,i)=>{if(o._on!==(i===k)||o._onId!==o._id){o._on=i===k;o._onId=o._id;emit(o._on?'A':'R',o._id,'data-on','')}})}
 export const shown=new Set()
 function insert(p,n,at){
  if(n.nodeType===11){for(const c of [...n.childNodes])insert(p,c,at);return n}
@@ -139,6 +144,7 @@ function insert(p,n,at){
  const L=p.childNodes;if(at){const i=L.indexOf(at);if(i<0)throw new Error('not a child');L.splice(i,0,n)}else L.push(n)
  p._kids=null;n.parentNode=p
  if(p._live){up(n);emit('I',n._id,p._id,at?at._id:0)}
+ if(n.localName==='option')pick(p.localName==='select'?p:p.closest?.('select'))
  told(p,{type:'childList',addedNodes:[n]});return n
 }
 class Parent extends Node{
@@ -317,7 +323,7 @@ export const kinds={}
 const kind=(tag,C)=>{kinds[tag]=C;return C}
 class Field extends HTMLElement{
  get value(){return String(this._value??(this.localName==='textarea'?this.textContent:this._a.get('value')??(/checkbox|radio/.test(this.type)?'on':'')))}
- set value(v){v=String(v??'');if(this.type==='range'){const lo=+(this.min||0),hi=+(this.max||100);v=String(Math.max(lo,Math.min(hi,+v||0)))}if(v===this._value)return;this._value=v;if(this._live)emit('A',this._id,'value',clean(v));this.selectionStart=this.selectionEnd=v.length}
+ set value(v){v=String(v??'');if(this.type==='range'){const lo=+(this.min||0),hi=+(this.max||100);v=String(Math.max(lo,Math.min(hi,+v||0)))}if(v===this._value)return;this._value=v;if(this._live)field(this);this.selectionStart=this.selectionEnd=v.length}
  get valueAsNumber(){return parseFloat(this.value)}set valueAsNumber(v){this.value=v}
  get defaultValue(){return this._a.get('value')??''}
  get checked(){return this._ck??this._a.has('checked')}
@@ -330,12 +336,12 @@ kind('input',Field);kind('textarea',Field);G.HTMLInputElement=Field
 kind('select',G.HTMLSelectElement=class extends HTMLElement{
  get options(){return this.querySelectorAll('option')}
  get selectedIndex(){const L=this.options;let i=L.findIndex(o=>o._sel);if(i<0)i=L.findIndex(o=>o._a.has('selected'));return i<0?(L.length?0:-1):i}
- set selectedIndex(n){this.options.forEach((o,i)=>{o._sel=i===n;if(i===n)o._set('selected','');else o.removeAttribute('selected')})}
+ set selectedIndex(n){this.options.forEach((o,i)=>{o._sel=i===n;if(i===n)o._set('selected','');else o.removeAttribute('selected')});pick(this)}
  get value(){return this.options[this.selectedIndex]?.value??''}set value(v){this.selectedIndex=this.options.findIndex(o=>o.value===String(v))}
  get selectedOptions(){const o=this.options[this.selectedIndex];return o?[o]:[]}
  add(o){this.appendChild(o)}
 })
-kind('option',G.HTMLOptionElement=class extends HTMLElement{get value(){return this._a.get('value')??this.textContent}set value(v){this._set('value',String(v))}get selected(){return this.closest('select')?.options.indexOf(this)===this.closest('select')?.selectedIndex}set selected(v){if(v){this._sel=true;this._set('selected','')}else{this._sel=false;this.removeAttribute('selected')}}get text(){return this.textContent}})
+kind('option',G.HTMLOptionElement=class extends HTMLElement{get value(){return this._a.get('value')??this.textContent}set value(v){this._set('value',String(v))}get selected(){return this.closest('select')?.options.indexOf(this)===this.closest('select')?.selectedIndex}set selected(v){if(v){this._sel=true;this._set('selected','')}else{this._sel=false;this.removeAttribute('selected')}pick(this.closest('select'))}get text(){return this.textContent}})
 kind('progress',class extends HTMLElement{get value(){return +(this._a.get('value')||0)}set value(v){this._set('value',String(v))}})
 kind('output',class extends HTMLElement{get value(){return this.textContent}set value(v){this.textContent=v}})
 kind('details',class extends HTMLElement{get open(){return this._a.has('open')}set open(v){this.toggleAttribute('open',!!v)}})

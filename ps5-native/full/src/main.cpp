@@ -141,12 +141,22 @@ static void jobs(){JSContext*j;int r;while((r=JS_ExecutePendingJob(rt,&j))!=0)if
 #ifdef HOST
 static void glSays(GLenum src,GLenum type,GLuint id,GLenum sev,GLsizei n,const GLchar*m,const void*){static std::map<GLuint,int> seen;if(type==GL_DEBUG_TYPE_PERFORMANCE||type==GL_DEBUG_TYPE_OTHER||seen[id]++>2)return;printf("GL says %x: %.*s\n",type,(int)n,m);}
 #endif
+#if __has_include(<ps5_opengl_display_modes.h>)
+#include <ps5_opengl_display_modes.h>
+#endif
+static int outW=1920,outH=1080; // the picture for the television
 static EGLDisplay eglD;static EGLSurface eglS;
 static void startGL(){
 #ifdef HOST
+ if(getenv("OUT_H")){outH=atoi(getenv("OUT_H"));outW=outH*16/9;}
  const int kind=EGL_PBUFFER_BIT;const EGLint debug=getenv("GLDEBUG")?EGL_TRUE:EGL_FALSE;EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
 #else
  const int kind=EGL_WINDOW_BIT;const EGLint debug=EGL_FALSE;EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+ // 4K unless a file called 1080p or 1440p lies in the assets folder
+#ifdef PS5_OPENGL_DYNAMIC_DISPLAY
+ {const char*names[]={"2160p","1440p","1080p"};const int sizes[][2]={{3840,2160},{2560,1440},{1920,1080}};int k=0;for(int j=1;j<3;j++)if(!access((std::string(BASE)+names[j]).c_str(),F_OK))k=j;
+  for(;k<3;k++)if(eglSetDisplayModePS5(d,sizes[k][0],sizes[k][1])){eglSetDisplayRefreshPS5(d,60);outW=sizes[k][0];outH=sizes[k][1];break;}printf("display %dx%d\n",outW,outH);}
+#endif
 #endif
  EGLint n;EGLConfig cfg;EGLint a[]={EGL_SURFACE_TYPE,kind,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE},x[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,5,EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_CONTEXT_OPENGL_DEBUG,debug,EGL_NONE};
  if(!eglInitialize(d,0,0)||!eglBindAPI(EGL_OPENGL_API)||!eglChooseConfig(d,a,&cfg,1,&n)||!n){printf("EGL %x\n",eglGetError());exit(5);}
@@ -162,10 +172,11 @@ static void startGL(){
  printf("GL %s, %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
 }
 #ifdef HOST
-static GLuint tv,tvTex;static void television(){if(!tv){glGenFramebuffers(1,&tv);GLint r,t;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&r);glGetIntegerv(GL_TEXTURE_BINDING_2D,&t);glGenTextures(1,&tvTex);glBindTexture(GL_TEXTURE_2D,tvTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,1920,1080);glBindFramebuffer(GL_READ_FRAMEBUFFER,tv);glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tvTex,0);glBindFramebuffer(GL_READ_FRAMEBUFFER,r);glBindTexture(GL_TEXTURE_2D,t);}glPresent(tv,1920,1080);}
-static void shot(const char*f){int w=1920,h=1080;auto fb=tv;glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);std::vector<uint8_t> p(w*h*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadBuffer(GL_COLOR_ATTACHMENT0);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,p.data());glPixelStorei(GL_PACK_ALIGNMENT,4);auto o=fopen(f,"wb");fprintf(o,"P6\n%d %d\n255\n",w,h);for(int y=h-1;y>=0;y--)fwrite(&p[y*w*3],1,w*3,o);fclose(o);printf("picture %s\n",f);}
+static GLuint tv,tvTex;static void television(){if(!tv){glGenFramebuffers(1,&tv);GLint r,t;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&r);glGetIntegerv(GL_TEXTURE_BINDING_2D,&t);glGenTextures(1,&tvTex);glBindTexture(GL_TEXTURE_2D,tvTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,outW,outH);glBindFramebuffer(GL_READ_FRAMEBUFFER,tv);glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tvTex,0);glBindFramebuffer(GL_READ_FRAMEBUFFER,r);glBindTexture(GL_TEXTURE_2D,t);}glPresent(tv,outW,outH);}
+static std::string snapName; // snap(name) in a test script keeps the next picture
+static void shot(const char*f){int w=outW,h=outH;auto fb=tv;glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);std::vector<uint8_t> p(w*h*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadBuffer(GL_COLOR_ATTACHMENT0);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,p.data());glPixelStorei(GL_PACK_ALIGNMENT,4);auto o=fopen(f,"wb");fprintf(o,"P6\n%d %d\n255\n",w,h);for(int y=h-1;y>=0;y--)fwrite(&p[y*w*3],1,w*3,o);fclose(o);printf("picture %s\n",f);}
 #else
-static void television(){glPresent(0,1920,1080);if(!eglSwapBuffers(eglD,eglS)){printf("present %x\n",eglGetError());exit(6);}}
+static void television(){glPresent(0,outW,outH);if(!eglSwapBuffers(eglD,eglS)){printf("present %x\n",eglGetError());exit(6);}}
 #endif
 // When the page is left: every thread puts down what it does for this script engine, then the engine goes as a whole
 static void endPage(JSValue game){
@@ -187,10 +198,14 @@ static int play(int argc,char**argv){
  JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
  glInstall(c,g);uiInstall(c,g);soundInstall(c,g);wasmInstall(c,g);hotInstall(c,g);JS_SetModuleLoaderFunc(rt,nullptr,module,nullptr);JS_FreeValue(c,g);
  finish(eval("globalThis.window=globalThis;globalThis.self=globalThis;"));
- finish(eval(("globalThis.queryString='"+query+"';globalThis.restarted="+(restarted?"true":"false")).c_str()));
+ page_scale(std::min(outH/1080.f,4/3.f));finish(eval(("globalThis.outScale="+std::to_string(outH/1080.)+";globalThis.queryString='"+query+"';globalThis.restarted="+(restarted?"true":"false")).c_str()));
  if(!finish(script("web.js")))return 2;
 #ifdef HOST
  if(getenv("TEST")){finish(script(getenv("TEST")));for(double t=clockms();clockms()-t<1000*atof(argv[2]);usleep(5000)){jobs();deliver();finish(eval("tickTimers();frame(clock())"));}_exit(0);}
+#endif
+#ifdef HOST
+ {auto g=JS_GetGlobalObject(c);JS_SetPropertyStr(c,g,"snap",JS_NewCFunction(c,[](JSContext*c,JSValueConst,int,JSValueConst*a){auto s=JS_ToCString(c,a[0]);snapName=s?s:"";JS_FreeCString(c,s);return JS_UNDEFINED;},"snap",1));JS_FreeValue(c,g);}
+ if(getenv("DRIVE")&&!restarted)finish(script(getenv("DRIVE"))); // a script that plays: it sets step(time), called before every frame
 #endif
  auto game=script("app.mjs",true);printf("script ready %.1f s\n",(clockms()-born)/1000);jobs();
  
@@ -202,7 +217,11 @@ static int play(int argc,char**argv){
  double slow=0;int late=0;
  for(int i=0;clockms()-t0<seconds*1000.;i++){
   if(JS_PromiseState(c,game)==JS_PROMISE_REJECTED){report(JS_PromiseResult(c,game));return 2;}
-  double a=clockms();pads(c,clockms()-t0);if(leaving)break;deliver();hear();finish(eval("tickTimers()"));jobs();double b=clockms();finish(eval("frame(clock())"));jobs();page_frame(clockms());glq::put([]{television();glq::presented();});glq::pace();double d=clockms();if(ft.size()<100000)ft.push_back(d-b);slow=std::max(slow,d-a);late+=d-a>50;
+  double a=clockms();pads(c,clockms()-t0);if(leaving)break;deliver();hear();finish(eval("tickTimers()"));jobs();double b=clockms();finish(eval("frame(clock())"));jobs();page_frame(clockms());glq::put([]{television();glq::presented();});glq::pace();double d=clockms();if(ft.size()<100000)ft.push_back(d-b);
+#ifdef HOST
+  if(!snapName.empty()){glq::ask([&]{shot(snapName.c_str());});snapName.clear();}
+#endif
+  slow=std::max(slow,d-a);late+=d-a>50;
   if(clockms()-t0>next){next+=5000;printf("%4.0fs frame %d timers %.0f ms, frame %.0f ms, %d files waiting\n",(clockms()-t0)/1000,i,b-a,d-b,pending);printf("   longest frame %.0f ms, %d over 50 ms\n",slow,late);slow=late=0;printf("   script waited for graphics %ld times, %.0f ms\n",glq::waits,glq::waited);glq::waits=0;glq::waited=0;finish(eval("status?.()"));
 #ifdef HOST
  char f[40];snprintf(f,40,"shot%d.ppm",shots++%4);glq::ask([&]{shot(f);});

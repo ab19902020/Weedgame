@@ -30,7 +30,7 @@ enum Ask{Ops(String),Canvas(u32,ImageData),Frame(f64),Box(u32,Sender<[f64;14]>),
 struct Page{tell:Sender<Ask>}
 static PAGE:OnceLock<Mutex<Page>>=OnceLock::new();
 static BUSY:AtomicBool=AtomicBool::new(false);static DRAWING:AtomicBool=AtomicBool::new(false);
-static READY:Mutex<Option<(u32,u32,Vec<u8>)>>=Mutex::new(None);static SPARE:Mutex<Vec<Vec<u8>>>=Mutex::new(vec![]);
+static READY:Mutex<Option<Picture>>=Mutex::new(None);static SPARE:Mutex<Vec<Vec<u8>>>=Mutex::new(vec![]);
 /// Times of the last layout and the last drawing in microseconds
 pub static SPENT:[AtomicU32;2]=[AtomicU32::new(0),AtomicU32::new(0)];
 struct Tree{doc:HtmlDocument,ids:HashMap<u32,NodeId>,back:HashMap<NodeId,u32>,pics:HashMap<u32,Shared>,dirty:bool,clean:bool,now:f64,root:[NodeId;3]}
@@ -72,6 +72,8 @@ impl Tree{
     fn node(&self,id:u32)->Option<NodeId>{if id>0&&id<4{Some(self.root[id as usize-1])}else{self.ids.get(&id).copied()}}
     fn boxes(&mut self,id:u32)->[f64;14]{
         self.lay();let mut o=[0.;14];let Some(n)=self.node(id) else{return o};let d:&BaseDocument=&self.doc;let Some(e)=d.get_node(n) else{return o};if !e.has_boxes(){return o}
+        // Inside something hidden there is nothing to measure, but the last layout is still on the node
+        let mut up=e.parent;while let Some(p)=up.and_then(|p|d.get_node(p)){if p.display_style().is_some_and(|v|v.is_none()){return o}up=p.parent}
         if let Some(r)=d.get_client_bounding_rect(n){o[..4].copy_from_slice(&[r.x,r.y,r.width,r.height])}
         if let Some(r)=d.offset_rect(n){o[4..8].copy_from_slice(&[r.x.round(),r.y.round(),r.width.round(),r.height.round()])}
         o[8..12].copy_from_slice(&[e.client_width() as f64,e.client_height() as f64,e.scroll_width() as f64,e.scroll_height() as f64].map(f64::round));let s=e.scroll_offset();o[12]=s.x;o[13]=s.y;o
@@ -79,19 +81,24 @@ impl Tree{
 }
 fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
     let html="<!doctype html><html lang=\"en\"><head></head><body></body></html>";
-    let doc=HtmlDocument::from_html(html,DocumentConfig{viewport:Some(Viewport::new(w,h,1.,ColorScheme::Dark)),base_url:Some("http://county.local/index.html".into()),net_provider:Some(Arc::new(Files(files))),font_ctx:Some(fonts::finish(false)),..Default::default()});
+    let doc=HtmlDocument::from_html(html,DocumentConfig{viewport:Some(view(w,h)),base_url:Some("http://county.local/index.html".into()),net_provider:Some(Arc::new(Files(files))),font_ctx:Some(fonts::finish(false)),..Default::default()});
     let html=doc.root_element().id;let head=doc.find_head_node().unwrap().id;let body=doc.find_body_node().unwrap().id;
     let mut t=Tree{doc,ids:HashMap::new(),back:HashMap::new(),pics:HashMap::new(),dirty:true,clean:false,now:0.,root:[html,head,body]};
     {let mut m=t.doc.mutate();let s=m.create_element(QualName::new(None,ns!(html),LocalName::from("style")),vec![]);let x=m.create_text_node(&css);m.append_children(s,&[x]);m.append_children(head,&[s]);}
     let (mut w,mut h)=(w,h);let (draw,jobs)=channel::<(Scene,u32,u32)>();
     std::thread::Builder::new().name("page draw".into()).stack_size(4<<20).spawn(move||{
-        let mut size=(0,0);let mut cpu:Option<VelloCpuImageRenderer>=None;
+        let mut size=(0,0);let mut cpu:Option<VelloCpuImageRenderer>=None;let mut last:Vec<u8>=vec![];
         for (scene,w,h) in jobs{
             let t=std::time::Instant::now();if size!=(w,h){size=(w,h);cpu=Some(VelloCpuImageRenderer::new(w,h))}let c=cpu.as_mut().unwrap();
             let mut buf=SPARE.lock().unwrap().pop().unwrap_or_default();buf.clear();buf.resize((w*h*4) as usize,0);
             c.reset();c.render(|s|s.append_scene(scene,Affine::IDENTITY),&mut buf);
             SPENT[1].store(t.elapsed().as_micros() as u32,Relaxed);
-            if let Some(old)=READY.lock().unwrap().replace((w,h,buf)){SPARE.lock().unwrap().push(old.2)}
+            // Only the rows that changed go to the graphics card
+            let line=w as usize*4*BAND;if last.len()!=buf.len(){last.clear();last.resize(buf.len(),1)}
+            let mut new:Vec<bool>=buf.chunks(line).zip(last.chunks_mut(line)).map(|(a,b)|{let d=a!=&*b;if d{b.copy_from_slice(a)}d}).collect();
+            let mut ready=READY.lock().unwrap();
+            if let Some(old)=ready.take(){if (old.0,old.1)==(w,h){for (a,b) in new.iter_mut().zip(&old.3){*a|=*b}}SPARE.lock().unwrap().push(old.2)}
+            if new.contains(&true){*ready=Some((w,h,buf,new))}else{SPARE.lock().unwrap().push(buf)}drop(ready);
             DRAWING.store(false,Release)
         }
     }).unwrap();
@@ -99,11 +106,11 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
     for ask in rx{match ask{
         Ask::Ops(s)=>t.ops(&s),
         Ask::Canvas(id,p)=>{if let Some(c)=t.pics.get(&id){*c.lock().unwrap()=Some(p);t.dirty=true}}
-        Ask::Size(a,b)=>{w=a;h=b;t.doc.set_viewport(Viewport::new(w,h,1.,ColorScheme::Dark));t.dirty=true;t.clean=false}
+        Ask::Size(a,b)=>{w=a;h=b;t.doc.set_viewport(view(w,h));t.dirty=true;t.clean=false}
         Ask::Frame(now)=>{
             t.now=now;let live=t.doc.is_animating();if live{t.clean=false}
             t.lay();
-            if (t.dirty||live)&&!DRAWING.swap(true,AcqRel){t.dirty=false;let mut s=Scene::new();blitz_paint::paint_scene(&mut s,&mut t.doc,1.,w,h,0,0);let _=draw.send((s,w,h));}
+            if (t.dirty||live)&&!DRAWING.swap(true,AcqRel){t.dirty=false;let mut s=Scene::new();let (w,h)=dots(w,h);blitz_paint::paint_scene(&mut s,&mut t.doc,scale() as f64,w,h,0,0);let _=draw.send((s,w,h));}
             n+=1;if n%40==0&&std::env::var_os("PAGE").is_some(){let _=std::fs::write("page.html",t.doc.root_element().outer_html());println!("page: critical {} boxes {:?}",t.doc.has_pending_critical_resources(),t.boxes(3))}
             BUSY.store(false,Release)
         }
@@ -121,6 +128,17 @@ pub fn start(css:String,files:String,w:u32,h:u32){
 }
 fn tell(a:Ask){if let Some(p)=PAGE.get(){let _=p.lock().unwrap().tell.send(a);}}
 pub fn ops(s:String){tell(Ask::Ops(s))}
+const BAND:usize=16;
+/// Width, height, pixels and which bands of sixteen rows are new
+pub type Picture=(u32,u32,Vec<u8>,Vec<bool>);
+static SCALE:AtomicU32=AtomicU32::new(0);
+fn scale()->f32{match SCALE.load(Relaxed){0=>1.,v=>f32::from_bits(v)}}
+/// Dots for every pixel of the page's own measure, set before the page starts
+pub fn set_scale(v:f32){SCALE.store(v.to_bits(),Relaxed)}
+fn dots(w:u32,h:u32)->(u32,u32){((w as f32*scale()).round() as u32,(h as f32*scale()).round() as u32)}
+fn view(w:u32,h:u32)->Viewport{let (a,b)=dots(w,h);Viewport::new(a,b,scale(),ColorScheme::Dark)}
+/// The rows of each run of new bands
+pub fn runs(p:&Picture,mut f:impl FnMut(u32,u32)){let mut i=0;while i<p.3.len(){if !p.3[i]{i+=1;continue}let a=i;while i<p.3.len()&&p.3[i]{i+=1}f((a*BAND) as u32,((i*BAND) as u32).min(p.1))}}
 pub fn size(w:u32,h:u32){tell(Ask::Size(w,h))}
 pub fn canvas(id:u32,c:&mut Canvas){if c.dirty{c.dirty=false;tell(Ask::Canvas(id,ImageData{data:Blob::new(Arc::new(c.pix.data().to_vec())),format:ImageFormat::Rgba8,alpha_type:ImageAlphaType::AlphaPremultiplied,width:c.pix.width(),height:c.pix.height()}))}}
 /// Starts the next picture of the page unless the last one is still being laid out
@@ -130,5 +148,5 @@ pub fn boxes(id:u32)->[f64;14]{ask(|r|Ask::Box(id,r))}
 pub fn style(id:u32,p:String)->String{ask(|r|Ask::Style(id,p,r))}
 pub fn at(x:f64,y:f64)->u32{ask(|r|Ask::At(x,y,r))}
 /// Hands over a finished picture, premultiplied, if there is a new one
-pub fn take()->Option<(u32,u32,Vec<u8>)>{READY.lock().unwrap().take()}
+pub fn take()->Option<Picture>{READY.lock().unwrap().take()}
 pub fn give(v:Vec<u8>){SPARE.lock().unwrap().push(v)}

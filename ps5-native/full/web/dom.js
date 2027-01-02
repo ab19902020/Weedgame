@@ -15,7 +15,7 @@ const loc=new URL('https://county.local/index.html?'+(G.queryString||''))
 const leave=u=>{const q=new URL(u,loc.href);if(q.pathname!=='/index.html'&&q.pathname!=='/'){print('no page '+q.href);return G.GC?.hud?.toast?.('The character maker needs the phone or web version. Here you play as Cal.',5)};win.dispatchEvent(new Event('pagehide'));G.saveNow();restart(q.search.slice(1))}
 Object.assign(loc,{reload:()=>leave(loc.href),assign:leave,replace:leave})
 const href=Object.getOwnPropertyDescriptor(URL.prototype,'href');Object.defineProperty(loc,'href',{get:()=>href.get.call(loc),set:leave})
-Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:1920,innerHeight:1080,devicePixelRatio:1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
+Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:1920,innerHeight:1080,devicePixelRatio:G.outScale||1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
 Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>pads,maxTouchPoints:0,onLine:true,vibrate(){return true},clipboard:{writeText:async()=>{},readText:async()=>''}}})
 const later=f=>setTimeout(f,300)
 const pads=[null,null,null,null]
@@ -140,11 +140,13 @@ if(loc.searchParams.has('go63'))G.sessionStorage.setItem('go63','1')
 const font=(n,f,w=0,i=false)=>{const b=readFile(f);if(b)uiFont(n,w,i,b);else print('no font '+f)}
 for(const [n,f,w,i] of [['GCSans','gcsans-latin-ext'],['GCSans','gcsans-latin'],['GCDisplay','gcdisplay-latin-ext'],['GCDisplay','gcdisplay-latin'],['RG','rg',800,true],['Publican','pub',700],['Dead65','dead',400],['Scrawl65','scrawl',400]])font(n,'www/fonts/'+f+'.woff2',w,i)
 for(const s of ['normal','italic'])for(const l of ['latin-ext','latin'])font('Roboto','fonts/roboto-'+l+'-'+s+'.ttf',0,s==='italic')
-font('Mono','fonts/mono.ttf');font('Symbols','fonts/symbols.ttf',400);font('Math','fonts/math.ttf',400);font('Emoji','fonts/emoji-colour.ttf',400);font('Line Emoji','fonts/emoji-line.ttf')
+font('Mono','fonts/mono.ttf');font('Symbols','fonts/symbols.ttf',400);font('Math','fonts/math.ttf',400);font('Signs','fonts/signs.ttf',400);font('Emoji','fonts/emoji-colour.ttf',400);font('Line Emoji','fonts/emoji-line.ttf')
 doc.body.innerHTML='<div id="boot">Loading…</div><div id="hud"></div>'
 // SVG icons take fill and stroke from the style sheet. The page thread reads them from properties of its own.
 let sheet=readText('www/hud.css').replace(/@font-face\s*{[^}]*}/g,'')
 sheet=sheet.replace(/([{;]\s*)(fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray)\s*:\s*([^;}]*)/g,(m,a,k,v)=>a+k+':'+v+';--svg-'+k+':'+v)
 // The game's own canvas lies under the page here
-sheet+='html,body{background:transparent!important}'
+sheet+='html,body{background:transparent!important}[data-prompt]{color:#93a5ad!important}'
+// A drop-down shows the option chosen; the controller steps through the rest
+sheet+='select{display:inline-flex;align-items:center}select option{display:none!important}select option[data-on]{display:block!important;color:inherit;background:none;white-space:nowrap}'
 pageStart(sheet,innerWidth,innerHeight)
