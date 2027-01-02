@@ -1,0 +1,9 @@
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include "quickjs.h"
+struct GLStats{int64_t draws,tris,upload,buffers,textures;};
+extern GLStats glStats;
+void glInstall(JSContext*,JSValue global);
+unsigned glScreen(int*w,int*h);
+bool bytesOf(JSContext*,JSValueConst,uint8_t*&,size_t&,int*elem=nullptr);

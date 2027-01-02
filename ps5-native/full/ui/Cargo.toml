@@ -1,0 +1,11 @@
+[package]
+name="county_ui"
+version="0.1.0"
+edition="2024"
+[lib]
+crate-type=["staticlib"]
+[dependencies]
+image={version="0.25",default-features=false,features=["png","jpeg","webp"]}
+[profile.release]
+panic="abort"
+debug=false
