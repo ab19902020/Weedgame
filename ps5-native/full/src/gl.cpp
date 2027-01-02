@@ -1,6 +1,9 @@
 // WebGL 2 for QuickJS on a desktop GL core context. The game's own renderer and shaders run on this unchanged.
 #include "host.hpp"
 #include "ui.h"
+#include "glqueue.hpp"
+#include <atomic>
+#include <memory>
 #include <stdio.h>
 #define GL_GLEXT_PROTOTYPES 1
 #include <GL/glcorearb.h>
@@ -13,7 +16,8 @@
 #define F(name) static JSValue f_##name(JSContext*c,JSValueConst self,int n,JSValueConst*a)
 static JSClassID objClass;
 static GLuint screenFbo,screenTex,screenDepth,emptyVao;
-static int screenW=1920,screenH=1080;
+static int screenW=1920,screenH=1080;static int shownW,shownH; // as the script and as the graphics thread see them
+using glq::gl;using glq::put;using glq::ask;using glq::data;
 static bool flipY,premul;
 static int align=4,rowLength,skipRows,skipPixels;
 GLStats glStats;
@@ -45,7 +49,7 @@ bool bytesOf(JSContext*c,JSValueConst v,uint8_t*&p,size_t&len,int*elem){
 static std::string str(JSContext*c,JSValueConst v){size_t l;auto s=JS_ToCStringLen(c,&l,v);std::string r(s?s:"",s?l:0);JS_FreeCString(c,s);return r;}
 
 // Simple state calls
-#define CALL(name,...) F(name){gl##name(__VA_ARGS__);U;}
+#define CALL(name,...) F(name){gl(gl##name __VA_OPT__(,) __VA_ARGS__);U;}
 CALL(ActiveTexture,i(0)) CALL(BlendEquation,i(0)) CALL(BlendEquationSeparate,i(0),i(1)) CALL(BlendFunc,i(0),i(1)) CALL(BlendFuncSeparate,i(0),i(1),i(2),i(3))
 CALL(BlendColor,d(0),d(1),d(2),d(3)) CALL(Clear,i(0)) CALL(ClearColor,d(0),d(1),d(2),d(3)) CALL(ClearDepthf,d(0)) CALL(ClearStencil,i(0)) CALL(ClearBufferfi,i(0),i(1),d(2),i(3))
 CALL(ColorMask,i(0),i(1),i(2),i(3)) CALL(CullFace,i(0)) CALL(DepthFunc,i(0)) CALL(DepthMask,i(0)) CALL(DepthRangef,d(0),d(1)) CALL(FrontFace,i(0)) CALL(PolygonOffset,d(0),d(1))
@@ -53,14 +57,14 @@ CALL(Scissor,i(0),i(1),i(2),i(3)) CALL(Viewport,i(0),i(1),i(2),i(3)) CALL(Stenci
 CALL(StencilFuncSeparate,i(0),i(1),i(2),i(3)) CALL(StencilOpSeparate,i(0),i(1),i(2),i(3)) CALL(StencilMaskSeparate,i(0),i(1))
 CALL(GenerateMipmap,i(0)) CALL(TexParameteri,i(0),i(1),i(2)) CALL(TexParameterf,i(0),i(1),d(2)) CALL(TexStorage2D,i(0),i(1),i(2),i(3),i(4)) CALL(TexStorage3D,i(0),i(1),i(2),i(3),i(4),i(5))
 CALL(BindBuffer,i(0),o(1)) CALL(BindBufferBase,i(0),i(1),o(2)) CALL(BindBufferRange,i(0),i(1),o(2),i(3),i(4)) CALL(BindTexture,i(0),o(1)) CALL(BindRenderbuffer,i(0),o(1)) CALL(BindTransformFeedback,i(0),o(1))
-CALL(BeginTransformFeedback,i(0)) CALL(EndTransformFeedback) CALL(BeginQuery,i(0),o(1)) CALL(EndQuery,i(0)) CALL(UseProgram,o(0))
-CALL(AttachShader,o(0),o(1)) CALL(DetachShader,o(0),o(1)) CALL(CompileShader,o(0)) CALL(LinkProgram,o(0)) CALL(ValidateProgram,o(0))
+CALL(BeginTransformFeedback,i(0)) CALL(EndTransformFeedback) CALL(EndQuery,i(0)) CALL(UseProgram,o(0))
+CALL(AttachShader,o(0),o(1)) CALL(DetachShader,o(0),o(1)) CALL(CompileShader,o(0))  CALL(ValidateProgram,o(0))
 CALL(RenderbufferStorage,i(0),i(1),i(2),i(3)) CALL(RenderbufferStorageMultisample,i(0),i(1),i(2),i(3),i(4)) CALL(FramebufferRenderbuffer,i(0),i(1),i(2),o(3)) CALL(FramebufferTexture2D,i(0),i(1),i(2),o(3),i(4)) CALL(FramebufferTextureLayer,i(0),i(1),o(2),i(3),i(4))
 CALL(BlitFramebuffer,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7),i(8),i(9)) CALL(CopyTexSubImage2D,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7)) CALL(CopyTexSubImage3D,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7),i(8)) CALL(CopyBufferSubData,i(0),i(1),i(2),i(3),i(4))
 CALL(EnableVertexAttribArray,i(0)) CALL(DisableVertexAttribArray,i(0)) CALL(VertexAttribDivisor,i(0),i(1)) CALL(VertexAttribPointer,i(0),i(1),i(2),i(3),i(4),(void*)(uintptr_t)(uint32_t)i(5)) CALL(VertexAttribIPointer,i(0),i(1),i(2),i(3),(void*)(uintptr_t)(uint32_t)i(4)) CALL(VertexAttrib4f,i(0),d(1),d(2),d(3),d(4))
 CALL(UniformBlockBinding,o(0),i(1),i(2)) CALL(Flush) CALL(Finish)
-F(BindVertexArray){auto v=o(0);glBindVertexArray(v?v:emptyVao);U;}
-F(Enable){int k=i(0);if(k!=GL_DITHER)glEnable(k);U;} F(Disable){glDisable(i(0));U;}
+F(BindVertexArray){auto v=o(0);gl(glBindVertexArray,v?v:emptyVao);U;}
+F(Enable){int k=i(0);if(k!=GL_DITHER)gl(glEnable,k);U;} F(Disable){gl(glDisable,i(0));U;}
 F(Hint){U;} F(LineWidth){U;}
 // Draws. NODRAW=1 on Linux leaves them out, to time everything but the GPU.
 #ifdef HOST
@@ -69,121 +73,141 @@ static const bool skip=getenv("NODRAW");
 static const bool skip=false;
 #endif
 static void count(int mode,int64_t verts,int64_t inst){glStats.draws++;glStats.tris+=verts/(mode==GL_TRIANGLES?3:1)*inst;}
-F(DrawArrays){if(!skip)glDrawArrays(i(0),i(1),i(2));count(i(0),i(2),1);U;}
-F(DrawArraysInstanced){if(!skip)glDrawArraysInstanced(i(0),i(1),i(2),i(3));count(i(0),i(2),i(3));U;}
-F(DrawElements){if(!skip)glDrawElements(i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3));count(i(0),i(1),1);U;}
-F(DrawElementsInstanced){if(!skip)glDrawElementsInstanced(i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3),i(4));count(i(0),i(1),i(4));U;}
+F(DrawArrays){if(!skip)gl(glDrawArrays,i(0),i(1),i(2));count(i(0),i(2),1);U;}
+F(DrawArraysInstanced){if(!skip)gl(glDrawArraysInstanced,i(0),i(1),i(2),i(3));count(i(0),i(2),i(3));U;}
+F(DrawElements){if(!skip)gl(glDrawElements,i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3));count(i(0),i(1),1);U;}
+F(DrawElementsInstanced){if(!skip)gl(glDrawElementsInstanced,i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3),i(4));count(i(0),i(1),i(4));U;}
 // multiDrawElementsWEBGL(mode,counts,countsOffset,type,offsets,offsetsOffset,drawcount)
 F(MultiDrawElements){uint8_t*p,*q;size_t l,m;if(!bytesOf(c,a[1],p,l)||!bytesOf(c,a[4],q,m))return JS_ThrowTypeError(c,"multiDraw");
  int k=i(6);auto cnt=(GLsizei*)p+i(2);auto off=(int32_t*)q+i(5);if(k<0||(cnt+k)>(GLsizei*)(p+l)||(off+k)>(int32_t*)(q+m))return JS_ThrowRangeError(c,"multiDraw");
- static std::vector<const void*> v;v.resize(k);int64_t t=0;for(int j=0;j<k;j++){v[j]=(void*)(uintptr_t)(uint32_t)off[j];t+=cnt[j];}
- if(!skip)glMultiDrawElements(i(0),cnt,i(3),v.data(),k);count(i(0),t,1);U;}
-F(MultiDrawArrays){uint8_t*p,*q;size_t l,m;if(!bytesOf(c,a[1],p,l)||!bytesOf(c,a[3],q,m))return JS_ThrowTypeError(c,"multiDraw");int k=i(5);if(!skip)glMultiDrawArrays(i(0),(GLint*)p+i(2),(GLsizei*)q+i(4),k);count(i(0),0,1);U;}
+ auto v=(const void**)data(nullptr,k*12);auto held=(GLsizei*)(v+k);int64_t t=0;for(int j=0;j<k;j++){v[j]=(void*)(uintptr_t)(uint32_t)off[j];t+=held[j]=cnt[j];}
+ if(!skip)gl(glMultiDrawElements,i(0),held,i(3),v,k);count(i(0),t,1);U;}
+F(MultiDrawArrays){uint8_t*p,*q;size_t l,m;if(!bytesOf(c,a[1],p,l)||!bytesOf(c,a[3],q,m))return JS_ThrowTypeError(c,"multiDraw");int k=i(5);if(k<0||(size_t)(i(2)+k)*4>l||(size_t)(i(4)+k)*4>m)return JS_ThrowRangeError(c,"multiDraw");auto v=(GLint*)data(nullptr,k*8);memcpy(v,(GLint*)p+i(2),k*4);memcpy(v+k,(GLsizei*)q+i(4),k*4);if(!skip)gl(glMultiDrawArrays,i(0),v,v+k,k);count(i(0),0,1);U;}
 // Objects
-#define GEN(name) F(Create##name){GLuint v=0;glGen##name##s(1,&v);return make(c,v);} F(Delete##name){GLuint v=o(0);if(v){glDelete##name##s(1,&v);JS_SetOpaque(a[0],nullptr);}U;}
+// Names are made in stock, so that making an object does not wait for the graphics thread
+static std::vector<std::vector<GLuint>*> stocks; // all of them, to empty when the page is left
+static GLuint fromStock(std::vector<GLuint>&stock,void(*gen)(GLsizei,GLuint*)){if(stock.empty()){if(std::find(stocks.begin(),stocks.end(),&stock)==stocks.end())stocks.push_back(&stock);stock.resize(512);ask([&]{gen(512,stock.data());});}auto v=stock.back();stock.pop_back();return v;}
+#define GEN(name) F(Create##name){static std::vector<GLuint> stock;return make(c,fromStock(stock,glGen##name##s));} F(Delete##name){GLuint v=o(0);if(v){put([v]{glDelete##name##s(1,&v);});JS_SetOpaque(a[0],nullptr);}U;}
 GEN(Buffer) GEN(Texture) GEN(Renderbuffer) GEN(Framebuffer) GEN(VertexArray) GEN(TransformFeedback)
-F(CreateQuery){GLuint v=0;glGenQueries(1,&v);return make(c,v);} F(DeleteQuery){GLuint v=o(0);if(v){glDeleteQueries(1,&v);JS_SetOpaque(a[0],nullptr);}U;}
-F(CreateProgram){return make(c,glCreateProgram());} F(CreateShader){return make(c,glCreateShader(i(0)));}
-F(DeleteProgram){if(o(0)){glDeleteProgram(o(0));JS_SetOpaque(a[0],nullptr);}U;} F(DeleteShader){if(o(0)){glDeleteShader(o(0));JS_SetOpaque(a[0],nullptr);}U;}
-F(BindFramebuffer){GLuint v=o(1);glBindFramebuffer(i(0),v?v:screenFbo);U;}
-F(CheckFramebufferStatus){return JS_NewUint32(c,glCheckFramebufferStatus(i(0)));}
+F(CreateQuery){static std::vector<GLuint> stock;return make(c,fromStock(stock,glGenQueries));} F(DeleteQuery){GLuint v=o(0);if(v){put([v]{glDeleteQueries(1,&v);});JS_SetOpaque(a[0],nullptr);}U;}
+F(CreateProgram){return make(c,ask([]{return glCreateProgram();}));} F(CreateShader){int k=i(0);return make(c,ask([k]{return glCreateShader(k);}));}
+F(DeleteProgram){if(o(0)){gl(glDeleteProgram,o(0));JS_SetOpaque(a[0],nullptr);}U;} F(DeleteShader){if(o(0)){gl(glDeleteShader,o(0));JS_SetOpaque(a[0],nullptr);}U;}
+static GLuint readFb,drawFb; // what the script has bound
+F(BindFramebuffer){GLuint v=o(1);int t=i(0);if(!v)v=screenFbo;if(t!=GL_DRAW_FRAMEBUFFER)readFb=v;if(t!=GL_READ_FRAMEBUFFER)drawFb=v;gl(glBindFramebuffer,t,v);U;}
+F(CheckFramebufferStatus){int t=i(0);return JS_NewUint32(c,ask([t]{return glCheckFramebufferStatus(t);}));}
 static std::vector<GLenum> list(JSContext*c,JSValueConst v){std::vector<GLenum> r;JSValue l=JS_GetPropertyStr(c,v,"length");int k=0;JS_ToInt32(c,&k,l);JS_FreeValue(c,l);for(int j=0;j<k;j++){auto e=JS_GetPropertyUint32(c,v,j);int x=0;JS_ToInt32(c,&x,e);JS_FreeValue(c,e);r.push_back(x);}return r;}
-static bool onScreen(GLenum t){GLint v=0;glGetIntegerv(t==GL_READ_FRAMEBUFFER?GL_READ_FRAMEBUFFER_BINDING:GL_DRAW_FRAMEBUFFER_BINDING,&v);return (GLuint)v==screenFbo;}
-F(DrawBuffers){auto v=list(c,a[0]);for(auto&e:v)if(e==GL_BACK)e=GL_COLOR_ATTACHMENT0;glDrawBuffers(v.size(),v.data());U;}
-F(ReadBuffer){int k=i(0);glReadBuffer(k==GL_BACK?GL_COLOR_ATTACHMENT0:k);U;}
-F(InvalidateFramebuffer){if(onScreen(i(0)))U;auto v=list(c,a[1]);glInvalidateFramebuffer(i(0),v.size(),v.data());U;}
+static bool onScreen(GLenum t){return (t==GL_READ_FRAMEBUFFER?readFb:drawFb)==screenFbo;}
+F(DrawBuffers){auto v=list(c,a[0]);for(auto&e:v)if(e==GL_BACK)e=GL_COLOR_ATTACHMENT0;put([v]{glDrawBuffers(v.size(),v.data());});U;}
+F(ReadBuffer){int k=i(0);gl(glReadBuffer,k==GL_BACK?GL_COLOR_ATTACHMENT0:k);U;}
+F(InvalidateFramebuffer){if(onScreen(i(0)))U;auto v=list(c,a[1]);int t=i(0);put([t,v]{glInvalidateFramebuffer(t,v.size(),v.data());});U;}
 template<class T> static std::vector<T> numbers(JSContext*c,JSValueConst v){std::vector<T> r;uint8_t*p;size_t l;int e;
  if(bytesOf(c,v,p,l,&e)&&e==sizeof(T)){r.assign((T*)p,(T*)(p+l/sizeof(T)*sizeof(T)));return r;}
  JSValue q=JS_GetPropertyStr(c,v,"length");int k=0;JS_ToInt32(c,&k,q);JS_FreeValue(c,q);for(int j=0;j<k;j++){auto x=JS_GetPropertyUint32(c,v,j);double y=0;JS_ToFloat64(c,&y,x);JS_FreeValue(c,x);r.push_back((T)y);}return r;}
-F(ClearBufferfv){auto v=numbers<float>(c,a[2]);v.resize(4);glClearBufferfv(i(0),i(1),v.data());U;}
-F(ClearBufferiv){auto v=numbers<int>(c,a[2]);v.resize(4);glClearBufferiv(i(0),i(1),v.data());U;}
-F(ClearBufferuiv){auto v=numbers<unsigned>(c,a[2]);v.resize(4);glClearBufferuiv(i(0),i(1),v.data());U;}
+F(ClearBufferfv){auto v=numbers<float>(c,a[2]);v.resize(4);gl(glClearBufferfv,i(0),i(1),(float*)data(v.data(),16));U;}
+F(ClearBufferiv){auto v=numbers<int>(c,a[2]);v.resize(4);gl(glClearBufferiv,i(0),i(1),(int*)data(v.data(),16));U;}
+F(ClearBufferuiv){auto v=numbers<unsigned>(c,a[2]);v.resize(4);gl(glClearBufferuiv,i(0),i(1),(unsigned*)data(v.data(),16));U;}
 // Buffers
-F(BufferData){glStats.buffers++;uint8_t*p;size_t l;int e;if(bytesOf(c,a[1],p,l,&e)){size_t off=(size_t)i(3)*e,len=n>4&&i(4)?(size_t)i(4)*e:l-std::min(off,l);if(off+len>l)return JS_ThrowRangeError(c,"bufferData");glBufferData(i(0),len,p+off,i(2));glStats.upload+=len;}
- else{double s=0;JS_ToFloat64(c,&s,a[1]);glBufferData(i(0),(GLsizeiptr)s,nullptr,i(2));}U;}
-F(BufferSubData){uint8_t*p;size_t l;int e;if(!bytesOf(c,a[2],p,l,&e))return JS_ThrowTypeError(c,"bufferSubData");size_t off=(size_t)i(3)*e,len=n>4&&i(4)?(size_t)i(4)*e:l-std::min(off,l);if(off+len>l)return JS_ThrowRangeError(c,"bufferSubData");double at=0;JS_ToFloat64(c,&at,a[1]);glBufferSubData(i(0),(GLintptr)at,len,p+off);glStats.upload+=len;U;}
-F(GetBufferSubData){uint8_t*p;size_t l;int e;if(!bytesOf(c,a[2],p,l,&e))return JS_ThrowTypeError(c,"getBufferSubData");size_t off=(size_t)i(3)*e,len=n>4&&i(4)?(size_t)i(4)*e:l-std::min(off,l);if(off+len>l)return JS_ThrowRangeError(c,"getBufferSubData");glGetBufferSubData(i(0),i(1),len,p+off);U;}
+F(BufferData){glStats.buffers++;uint8_t*p;size_t l;int e;if(bytesOf(c,a[1],p,l,&e)){size_t off=(size_t)i(3)*e,len=n>4&&i(4)?(size_t)i(4)*e:l-std::min(off,l);if(off+len>l)return JS_ThrowRangeError(c,"bufferData");gl(glBufferData,i(0),len,data(p+off,len),i(2));glStats.upload+=len;}
+ else{double s=0;JS_ToFloat64(c,&s,a[1]);gl(glBufferData,i(0),(GLsizeiptr)s,nullptr,i(2));}U;}
+F(BufferSubData){uint8_t*p;size_t l;int e;if(!bytesOf(c,a[2],p,l,&e))return JS_ThrowTypeError(c,"bufferSubData");size_t off=(size_t)i(3)*e,len=n>4&&i(4)?(size_t)i(4)*e:l-std::min(off,l);if(off+len>l)return JS_ThrowRangeError(c,"bufferSubData");double at=0;JS_ToFloat64(c,&at,a[1]);gl(glBufferSubData,i(0),(GLintptr)at,len,data(p+off,len));glStats.upload+=len;U;}
+F(GetBufferSubData){uint8_t*p;size_t l;int e;if(!bytesOf(c,a[2],p,l,&e))return JS_ThrowTypeError(c,"getBufferSubData");size_t off=(size_t)i(3)*e,len=n>4&&i(4)?(size_t)i(4)*e:l-std::min(off,l);if(off+len>l)return JS_ThrowRangeError(c,"getBufferSubData");int t=i(0),at=i(1);ask([=]{glGetBufferSubData(t,at,len,p+off);});U;}
 // Textures
 F(PixelStorei){int k=i(0),v=i(1);if(k==0x9240){flipY=v;U;}if(k==0x9241){premul=v;U;}if(k==0x9243)U;
- if(k==GL_UNPACK_ALIGNMENT)align=v;if(k==GL_UNPACK_ROW_LENGTH)rowLength=v;if(k==GL_UNPACK_SKIP_ROWS)skipRows=v;if(k==GL_UNPACK_SKIP_PIXELS)skipPixels=v;glPixelStorei(k,v);U;}
+ if(k==GL_UNPACK_ALIGNMENT)align=v;if(k==GL_UNPACK_ROW_LENGTH)rowLength=v;if(k==GL_UNPACK_SKIP_ROWS)skipRows=v;if(k==GL_UNPACK_SKIP_PIXELS)skipPixels=v;gl(glPixelStorei,k,v);U;}
 static int bpp(GLenum f,GLenum t){
  if(t==GL_UNSIGNED_SHORT_5_6_5||t==GL_UNSIGNED_SHORT_4_4_4_4||t==GL_UNSIGNED_SHORT_5_5_5_1)return 2;
  if(t==GL_UNSIGNED_INT_2_10_10_10_REV||t==GL_UNSIGNED_INT_10F_11F_11F_REV||t==GL_UNSIGNED_INT_5_9_9_9_REV||t==GL_UNSIGNED_INT_24_8)return 4;
  int k=f==GL_RGBA||f==GL_RGBA_INTEGER?4:f==GL_RGB||f==GL_RGB_INTEGER?3:f==GL_RG||f==GL_RG_INTEGER?2:1;
  return k*(t==GL_FLOAT||t==GL_UNSIGNED_INT||t==GL_INT?4:t==GL_HALF_FLOAT||t==GL_UNSIGNED_SHORT||t==GL_SHORT?2:1);}
 // Pixels for an upload of w*h*depth. Applies the two WebGL unpack flags that GL does not have.
-struct Pixels{const uint8_t*p=nullptr;std::vector<uint8_t> tmp;bool tight=false,bad=false;
+struct Pixels{const uint8_t*p=nullptr;std::vector<uint8_t> tmp;size_t size=0;bool tight=false,bad=false;
  Pixels(JSContext*c,JSValueConst v,int off,bool dom,int w,int h,int depth,GLenum f,GLenum t){
   uint8_t*q;size_t l;int e;if(!bytesOf(c,v,q,l,&e))return;if(off)q+=(size_t)off*e,l-=std::min(l,(size_t)off*e);
   int b=bpp(f,t);size_t row=(size_t)(rowLength&&!dom?rowLength:w)*b;if(!dom)row=(row+align-1)/align*align;
   size_t need=w&&h?row*((size_t)h*depth-1+(dom?0:skipRows))+(size_t)(w+(dom?0:skipPixels))*b:0;if(need>l){bad=true;return;}
-  p=q;tight=dom;if(!flipY&&!(premul&&dom))return;
+  p=q;size=need;tight=dom;if(!flipY&&!(premul&&dom))return;
   tmp.resize((size_t)w*b*h*depth);for(int z=0;z<depth;z++)for(int y=0;y<h;y++)memcpy(&tmp[((size_t)z*h+y)*w*b],q+(dom?0:skipRows*row+skipPixels*b)+((size_t)z*h+(flipY?h-1-y:y))*row,(size_t)w*b);
   if(premul&&dom)for(size_t k=0;k<tmp.size();k+=4)for(int j=0;j<3;j++)tmp[k+j]=(tmp[k+j]*tmp[k+3]+127)/255;
-  p=tmp.data();tight=true;
+  p=tmp.data();size=tmp.size();tight=true;
  }
- void begin(){if(tight){glPixelStorei(GL_UNPACK_ALIGNMENT,1);glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);}}
- void end(){if(tight){glPixelStorei(GL_UNPACK_ALIGNMENT,align);glPixelStorei(GL_UNPACK_ROW_LENGTH,rowLength);glPixelStorei(GL_UNPACK_SKIP_ROWS,skipRows);glPixelStorei(GL_UNPACK_SKIP_PIXELS,skipPixels);}}
+ // Hands the upload over with a copy of its pixels
+ template<class L> void send(L l){auto q=p?data(p,size):nullptr;if(!tight){put([l,q]{l(q);});return;}
+  put([l,q,al=align,rl=rowLength,sr=skipRows,sp=skipPixels]{const GLenum k[]={GL_UNPACK_ALIGNMENT,GL_UNPACK_ROW_LENGTH,GL_UNPACK_SKIP_ROWS,GL_UNPACK_SKIP_PIXELS};const int v[]={al,rl,sr,sp};for(int j=0;j<4;j++)glPixelStorei(k[j],!j);l(q);for(int j=0;j<4;j++)glPixelStorei(k[j],v[j]);});}
 };
 #define PIX(v,off,dom,w,h,dep,f,t) Pixels x(c,v,off,dom,w,h,dep,f,t);if(x.bad)return JS_ThrowRangeError(c,"texture data too small");if(x.p)glStats.upload+=(size_t)(w)*(h)*(dep)*bpp(f,t),glStats.textures++;
 // The last argument says whether the pixels came from an image or canvas and are tight RGBA8.
-F(TexImage2D){int w=i(3),h=i(4);bool dom=n>9&&JS_ToBool(c,a[9]);PIX(a[8],0,dom,w,h,1,i(6),i(7));x.begin();glTexImage2D(i(0),i(1),i(2),w,h,0,i(6),i(7),x.p);x.end();U;}
-F(TexImage3D){int w=i(3),h=i(4),z=i(5);bool dom=n>10&&JS_ToBool(c,a[10]);PIX(a[9],0,dom,w,h,z,i(7),i(8));x.begin();glTexImage3D(i(0),i(1),i(2),w,h,z,0,i(7),i(8),x.p);x.end();U;}
-F(TexSubImage2D){int w=i(4),h=i(5);bool dom=n>9&&JS_ToBool(c,a[9]);PIX(a[8],0,dom,w,h,1,i(6),i(7));if(!x.p)return JS_ThrowTypeError(c,"texSubImage2D");x.begin();glTexSubImage2D(i(0),i(1),i(2),i(3),w,h,i(6),i(7),x.p);x.end();U;}
-F(TexSubImage3D){int w=i(5),h=i(6),z=i(7);bool dom=n>11&&JS_ToBool(c,a[11]);PIX(a[10],0,dom,w,h,z,i(8),i(9));if(!x.p)return JS_ThrowTypeError(c,"texSubImage3D");x.begin();glTexSubImage3D(i(0),i(1),i(2),i(3),i(4),w,h,z,i(8),i(9),x.p);x.end();U;}
-F(CompressedTexSubImage2D){uint8_t*p;size_t l;if(!bytesOf(c,a[7],p,l))return JS_ThrowTypeError(c,"compressedTexSubImage2D");glCompressedTexSubImage2D(i(0),i(1),i(2),i(3),i(4),i(5),i(6),l,p);U;}
-F(CompressedTexSubImage3D){uint8_t*p;size_t l;if(!bytesOf(c,a[9],p,l))return JS_ThrowTypeError(c,"compressedTexSubImage3D");glCompressedTexSubImage3D(i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7),i(8),l,p);U;}
+F(TexImage2D){int w=i(3),h=i(4);bool dom=n>9&&JS_ToBool(c,a[9]);PIX(a[8],0,dom,w,h,1,i(6),i(7));{const int g[]={i(0),i(1),i(2),w,h,0,i(6),i(7)};x.send([=](const void*q){glTexImage2D(g[0],g[1],g[2],g[3],g[4],g[5],g[6],g[7],q);});}U;}
+F(TexImage3D){int w=i(3),h=i(4),z=i(5);bool dom=n>10&&JS_ToBool(c,a[10]);PIX(a[9],0,dom,w,h,z,i(7),i(8));{const int g[]={i(0),i(1),i(2),w,h,z,0,i(7),i(8)};x.send([=](const void*q){glTexImage3D(g[0],g[1],g[2],g[3],g[4],g[5],g[6],g[7],g[8],q);});}U;}
+F(TexSubImage2D){int w=i(4),h=i(5);bool dom=n>9&&JS_ToBool(c,a[9]);PIX(a[8],0,dom,w,h,1,i(6),i(7));if(!x.p)return JS_ThrowTypeError(c,"texSubImage2D");{const int g[]={i(0),i(1),i(2),i(3),w,h,i(6),i(7)};x.send([=](const void*q){glTexSubImage2D(g[0],g[1],g[2],g[3],g[4],g[5],g[6],g[7],q);});}U;}
+F(TexSubImage3D){int w=i(5),h=i(6),z=i(7);bool dom=n>11&&JS_ToBool(c,a[11]);PIX(a[10],0,dom,w,h,z,i(8),i(9));if(!x.p)return JS_ThrowTypeError(c,"texSubImage3D");{const int g[]={i(0),i(1),i(2),i(3),i(4),w,h,z,i(8),i(9)};x.send([=](const void*q){glTexSubImage3D(g[0],g[1],g[2],g[3],g[4],g[5],g[6],g[7],g[8],g[9],q);});}U;}
+F(CompressedTexSubImage2D){uint8_t*p;size_t l;if(!bytesOf(c,a[7],p,l))return JS_ThrowTypeError(c,"compressedTexSubImage2D");gl(glCompressedTexSubImage2D,i(0),i(1),i(2),i(3),i(4),i(5),i(6),l,data(p,l));U;}
+F(CompressedTexSubImage3D){uint8_t*p;size_t l;if(!bytesOf(c,a[9],p,l))return JS_ThrowTypeError(c,"compressedTexSubImage3D");gl(glCompressedTexSubImage3D,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7),i(8),l,data(p,l));U;}
 // readPixels(x,y,w,h,format,type,view or buffer offset)
-F(ReadPixels){if(n>6&&JS_IsNumber(a[6])){glReadPixels(i(0),i(1),i(2),i(3),i(4),i(5),(void*)(uintptr_t)(uint32_t)i(6));U;}uint8_t*p;size_t l;if(!bytesOf(c,a[6],p,l)||l<(size_t)i(2)*i(3)*bpp(i(4),i(5)))return JS_ThrowRangeError(c,"readPixels");glReadPixels(i(0),i(1),i(2),i(3),i(4),i(5),p);U;}
+F(ReadPixels){if(n>6&&JS_IsNumber(a[6])){gl(glReadPixels,i(0),i(1),i(2),i(3),i(4),i(5),(void*)(uintptr_t)(uint32_t)i(6));U;}uint8_t*p;size_t l;if(!bytesOf(c,a[6],p,l)||l<(size_t)i(2)*i(3)*bpp(i(4),i(5)))return JS_ThrowRangeError(c,"readPixels");const int g[]={i(0),i(1),i(2),i(3),i(4),i(5)};ask([&]{glReadPixels(g[0],g[1],g[2],g[3],g[4],g[5],p);});U;}
 // Shaders
 F(ShaderSource){std::string s=str(c,a[1]);
  auto swap=[&](const char*x,const char*y){for(size_t p;(p=s.find(x))!=s.npos;)s.replace(p,strlen(x),y);};
  // gl_DrawID is core in GLSL 4.60. ES 3.00 needs the desktop version line for it.
  if(s.find("GL_ANGLE_multi_draw")!=s.npos){auto k=s.find("#extension GL_ANGLE_multi_draw"),e=s.find('\n',k);s.erase(k,e-k);swap("#version 300 es","#version 460 core");}
- auto p=s.c_str();GLint l=s.size();glShaderSource(o(0),1,&p,&l);U;}
-static JSValue log(JSContext*c,GLuint id,bool program){GLint l=0;program?glGetProgramiv(id,GL_INFO_LOG_LENGTH,&l):glGetShaderiv(id,GL_INFO_LOG_LENGTH,&l);std::string s(l+1,0);GLsizei k=0;program?glGetProgramInfoLog(id,l,&k,s.data()):glGetShaderInfoLog(id,l,&k,s.data());return JS_NewStringLen(c,s.data(),k);}
+ put([s,id=o(0)]{auto p=s.c_str();GLint l=s.size();glShaderSource(id,1,&p,&l);});U;}
+// Linking goes on while the script does something else; the renderer asks whether it is ready
+static std::atomic<uint8_t> linked[1<<17];
+F(LinkProgram){auto id=o(0);linked[id&131071]=0;put([id]{glLinkProgram(id);GLint v;glGetProgramiv(id,GL_LINK_STATUS,&v);linked[id&131071]=1;});glq::submit();U;}
+static JSValue log(JSContext*c,GLuint id,bool program){auto s=ask([&]{GLint l=0;program?glGetProgramiv(id,GL_INFO_LOG_LENGTH,&l):glGetShaderiv(id,GL_INFO_LOG_LENGTH,&l);std::string s(l+1,0);GLsizei k=0;program?glGetProgramInfoLog(id,l,&k,s.data()):glGetShaderInfoLog(id,l,&k,s.data());s.resize(k);return s;});return JS_NewStringLen(c,s.data(),s.size());}
 F(GetShaderInfoLog){return log(c,o(0),false);} F(GetProgramInfoLog){return log(c,o(0),true);}
-F(GetShaderParameter){GLint v=0;int k=i(1);glGetShaderiv(o(0),k,&v);return k==GL_COMPILE_STATUS||k==GL_DELETE_STATUS?JS_NewBool(c,v):JS_NewInt32(c,v);}
-F(GetProgramParameter){GLint v=0;int k=i(1);if(k==0x91B1)return JS_TRUE;glGetProgramiv(o(0),k,&v);return k==GL_LINK_STATUS||k==GL_VALIDATE_STATUS||k==GL_DELETE_STATUS?JS_NewBool(c,v):JS_NewInt32(c,v);}
-F(GetShaderSource){GLint l=0;glGetShaderiv(o(0),GL_SHADER_SOURCE_LENGTH,&l);std::string s(l+1,0);GLsizei k=0;glGetShaderSource(o(0),l,&k,s.data());return JS_NewStringLen(c,s.data(),k);}
-F(GetAttribLocation){return JS_NewInt32(c,glGetAttribLocation(o(0),str(c,a[1]).c_str()));}
-F(BindAttribLocation){glBindAttribLocation(o(0),i(1),str(c,a[2]).c_str());U;}
-F(GetUniformBlockIndex){return JS_NewUint32(c,glGetUniformBlockIndex(o(0),str(c,a[1]).c_str()));}
-F(GetActiveUniformBlockParameter){GLint v=0;glGetActiveUniformBlockiv(o(0),i(1),i(2),&v);return JS_NewInt32(c,v);}
-F(GetUniformLocation){int v=glGetUniformLocation(o(0),str(c,a[1]).c_str());return v<0?JS_NULL:make(c,v+1);}
-static JSValue active(JSContext*c,GLuint p,int k,bool attrib){char s[512];GLint size;GLenum type;GLsizei l=0;attrib?glGetActiveAttrib(p,k,512,&l,&size,&type,s):glGetActiveUniform(p,k,512,&l,&size,&type,s);if(!l)return JS_NULL;auto r=JS_NewObject(c);JS_SetPropertyStr(c,r,"name",JS_NewStringLen(c,s,l));JS_SetPropertyStr(c,r,"size",JS_NewInt32(c,size));JS_SetPropertyStr(c,r,"type",JS_NewUint32(c,type));return r;}
+F(GetShaderParameter){int k=i(1);auto id=o(0);GLint v=ask([=]{GLint v=0;glGetShaderiv(id,k,&v);return v;});return k==GL_COMPILE_STATUS||k==GL_DELETE_STATUS?JS_NewBool(c,v):JS_NewInt32(c,v);}
+F(GetProgramParameter){GLint v=0;int k=i(1);auto id=o(0);if(k==0x91B1)return JS_NewBool(c,linked[id&131071]);v=ask([=]{GLint v=0;glGetProgramiv(id,k,&v);return v;});return k==GL_LINK_STATUS||k==GL_VALIDATE_STATUS||k==GL_DELETE_STATUS?JS_NewBool(c,v):JS_NewInt32(c,v);}
+F(GetShaderSource){auto id=o(0);auto s=ask([=]{GLint l=0;glGetShaderiv(id,GL_SHADER_SOURCE_LENGTH,&l);std::string s(l+1,0);GLsizei k=0;glGetShaderSource(id,l,&k,s.data());s.resize(k);return s;});return JS_NewStringLen(c,s.data(),s.size());}
+F(GetAttribLocation){auto id=o(0);auto s=str(c,a[1]);return JS_NewInt32(c,ask([&]{return glGetAttribLocation(id,s.c_str());}));}
+F(BindAttribLocation){put([id=o(0),k=i(1),s=str(c,a[2])]{glBindAttribLocation(id,k,s.c_str());});U;}
+F(GetUniformBlockIndex){auto id=o(0);auto s=str(c,a[1]);return JS_NewUint32(c,ask([&]{return glGetUniformBlockIndex(id,s.c_str());}));}
+F(GetActiveUniformBlockParameter){auto id=o(0);int j=i(1),k=i(2);GLint v=ask([=]{GLint v=0;glGetActiveUniformBlockiv(id,j,k,&v);return v;});return JS_NewInt32(c,v);}
+F(GetUniformLocation){auto id=o(0);auto s=str(c,a[1]);int v=ask([&]{return glGetUniformLocation(id,s.c_str());});return v<0?JS_NULL:make(c,v+1);}
+static JSValue active(JSContext*c,GLuint p,int k,bool attrib){char s[512];GLint size;GLenum type;GLsizei l=0;ask([&]{attrib?glGetActiveAttrib(p,k,512,&l,&size,&type,s):glGetActiveUniform(p,k,512,&l,&size,&type,s);});if(!l)return JS_NULL;auto r=JS_NewObject(c);JS_SetPropertyStr(c,r,"name",JS_NewStringLen(c,s,l));JS_SetPropertyStr(c,r,"size",JS_NewInt32(c,size));JS_SetPropertyStr(c,r,"type",JS_NewUint32(c,type));return r;}
 F(GetActiveAttrib){return active(c,o(0),i(1),true);} F(GetActiveUniform){return active(c,o(0),i(1),false);}
-F(TransformFeedbackVaryings){JSValue q=JS_GetPropertyStr(c,a[1],"length");int k=0;JS_ToInt32(c,&k,q);JS_FreeValue(c,q);std::vector<std::string> s;for(int j=0;j<k;j++){auto e=JS_GetPropertyUint32(c,a[1],j);s.push_back(str(c,e));JS_FreeValue(c,e);}std::vector<const char*> p;for(auto&x:s)p.push_back(x.c_str());glTransformFeedbackVaryings(o(0),k,p.data(),i(2));U;}
+F(TransformFeedbackVaryings){JSValue q=JS_GetPropertyStr(c,a[1],"length");int k=0;JS_ToInt32(c,&k,q);JS_FreeValue(c,q);std::vector<std::string> s;for(int j=0;j<k;j++){auto e=JS_GetPropertyUint32(c,a[1],j);s.push_back(str(c,e));JS_FreeValue(c,e);}put([s,id=o(0),mode=i(2)]{std::vector<const char*> p;for(auto&x:s)p.push_back(x.c_str());glTransformFeedbackVaryings(id,p.size(),p.data(),mode);});U;}
 #define LOC ((int)o(0)-1)
-F(Uniform1i){if(o(0))glUniform1i(LOC,i(1));U;} F(Uniform1ui){if(o(0))glUniform1ui(LOC,i(1));U;} F(Uniform1f){if(o(0))glUniform1f(LOC,d(1));U;} F(Uniform2f){if(o(0))glUniform2f(LOC,d(1),d(2));U;} F(Uniform3f){if(o(0))glUniform3f(LOC,d(1),d(2),d(3));U;} F(Uniform4f){if(o(0))glUniform4f(LOC,d(1),d(2),d(3),d(4));U;}
-#define UV(k) F(Uniform##k##fv){if(!o(0))U;uint8_t*p;size_t l;int e;if(bytesOf(c,a[1],p,l,&e)&&e==4)glUniform##k##fv(LOC,l/4/k,(float*)p);else{auto v=numbers<float>(c,a[1]);glUniform##k##fv(LOC,v.size()/k,v.data());}U;}
+F(Uniform1i){if(o(0))gl(glUniform1i,LOC,i(1));U;} F(Uniform1ui){if(o(0))gl(glUniform1ui,LOC,i(1));U;} F(Uniform1f){if(o(0))gl(glUniform1f,LOC,d(1));U;} F(Uniform2f){if(o(0))gl(glUniform2f,LOC,d(1),d(2));U;} F(Uniform3f){if(o(0))gl(glUniform3f,LOC,d(1),d(2),d(3));U;} F(Uniform4f){if(o(0))gl(glUniform4f,LOC,d(1),d(2),d(3),d(4));U;}
+#define UV(k) F(Uniform##k##fv){if(!o(0))U;uint8_t*p;size_t l;int e;if(bytesOf(c,a[1],p,l,&e)&&e==4)gl(glUniform##k##fv,LOC,l/4/k,(float*)data(p,l));else{auto v=numbers<float>(c,a[1]);gl(glUniform##k##fv,LOC,v.size()/k,(float*)data(v.data(),v.size()*4));}U;}
 UV(1) UV(2) UV(3) UV(4)
-#define UM(k) F(UniformMatrix##k##fv){if(!o(0))U;uint8_t*p;size_t l;int e;if(bytesOf(c,a[2],p,l,&e)&&e==4)glUniformMatrix##k##fv(LOC,l/4/(k*k),i(1),(float*)p);else{auto v=numbers<float>(c,a[2]);glUniformMatrix##k##fv(LOC,v.size()/(k*k),i(1),v.data());}U;}
+#define UM(k) F(UniformMatrix##k##fv){if(!o(0))U;uint8_t*p;size_t l;int e;if(bytesOf(c,a[2],p,l,&e)&&e==4)gl(glUniformMatrix##k##fv,LOC,l/4/(k*k),i(1),(float*)data(p,l));else{auto v=numbers<float>(c,a[2]);gl(glUniformMatrix##k##fv,LOC,v.size()/(k*k),i(1),(float*)data(v.data(),v.size()*4));}U;}
 UM(2) UM(3) UM(4)
 // Queries and syncs
-F(GetQueryParameter){GLuint v=0;int k=i(1);glGetQueryObjectuiv(o(0),k,&v);return k==GL_QUERY_RESULT_AVAILABLE?JS_NewBool(c,v):JS_NewUint32(c,v);}
+// The answer to a query is fetched by the graphics thread too. It is stored with the use of the query it belongs to, so an old one is never taken for a new one
+struct Query{uint32_t use=0;std::atomic<uint64_t> got{0};std::atomic<bool> asked{false};};
+static std::vector<std::unique_ptr<Query>> queries;
+static Query*query(GLuint id){if(id>=queries.size())queries.resize(id+64);auto&q=queries[id];if(!q)q.reset(new Query);return q.get();}
+F(BeginQuery){auto id=o(1);if(id)query(id)->use++;gl(glBeginQuery,i(0),id);U;}
+F(GetQueryParameter){int k=i(1);auto id=o(0);if(!id)return JS_NULL;auto q=query(id);uint32_t use=q->use;bool there=q->got>>32==use;
+ if(!there&&k==GL_QUERY_RESULT){put([=]{GLuint v=0;glGetQueryObjectuiv(id,GL_QUERY_RESULT,&v);q->got=(uint64_t)use<<32|v;});glq::finish();there=true;}
+ if(k==GL_QUERY_RESULT)return JS_NewUint32(c,(uint32_t)q->got);
+ if(!there&&!q->asked.exchange(true)){put([=]{GLuint r=0,v=0;glGetQueryObjectuiv(id,GL_QUERY_RESULT_AVAILABLE,&r);if(r){glGetQueryObjectuiv(id,GL_QUERY_RESULT,&v);q->got=(uint64_t)use<<32|v;}q->asked=false;});}
+ return JS_NewBool(c,there);}
 static JSClassID syncClass;
-F(FenceSync){auto v=JS_NewObjectClass(c,syncClass);JS_SetOpaque(v,glFenceSync(i(0),0));return v;}
-F(ClientWaitSync){auto s=(GLsync)JS_GetOpaque(a[0],syncClass);return JS_NewUint32(c,s?glClientWaitSync(s,i(1),0):GL_WAIT_FAILED);}
-F(DeleteSync){auto s=(GLsync)JS_GetOpaque(a[0],syncClass);if(s){glDeleteSync(s);JS_SetOpaque(a[0],nullptr);}U;}
-F(GetSyncParameter){auto s=(GLsync)JS_GetOpaque(a[0],syncClass);GLint v=GL_SIGNALED;if(s)glGetSynciv(s,i(1),1,nullptr,&v);return JS_NewInt32(c,v);}
-F(GetError){return JS_NewUint32(c,glGetError());}
+// The script only ever asks whether a fence has been passed yet; the graphics thread keeps the answer up to date
+struct Fence{GLsync s=nullptr;std::atomic<int> passed{0},asked{0};};
+F(FenceSync){auto f=new Fence;auto v=JS_NewObjectClass(c,syncClass);JS_SetOpaque(v,f);put([f]{f->s=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);glFlush();});glq::submit();return v;}
+static bool passed(Fence*f){if(!f->passed&&!f->asked.exchange(1)){put([f]{auto r=glClientWaitSync(f->s,0,0);if(r==GL_ALREADY_SIGNALED||r==GL_CONDITION_SATISFIED)f->passed=1;f->asked=0;});glq::submit();}return f->passed;}
+F(ClientWaitSync){auto f=(Fence*)JS_GetOpaque(a[0],syncClass);return JS_NewUint32(c,!f?GL_WAIT_FAILED:passed(f)?GL_ALREADY_SIGNALED:GL_TIMEOUT_EXPIRED);}
+F(DeleteSync){auto f=(Fence*)JS_GetOpaque(a[0],syncClass);if(f){put([f]{glDeleteSync(f->s);delete f;});JS_SetOpaque(a[0],nullptr);}U;}
+F(GetSyncParameter){auto f=(Fence*)JS_GetOpaque(a[0],syncClass);int k=i(1);return JS_NewInt32(c,k!=GL_SYNC_STATUS?0:!f||passed(f)?GL_SIGNALED:GL_UNSIGNALED);}
+F(GetError){return JS_NewUint32(c,ask([]{return glGetError();}));}
 F(GetParameter){int k=i(0);
  if(k==GL_VERSION)return JS_NewString(c,"WebGL 2.0 (county native)");if(k==GL_SHADING_LANGUAGE_VERSION)return JS_NewString(c,"WebGL GLSL ES 3.00");
- if(k==0x9245||k==0x9246||k==GL_VENDOR||k==GL_RENDERER){auto s=(const char*)glGetString(k==0x9245||k==GL_VENDOR?GL_VENDOR:GL_RENDERER);return JS_NewString(c,s?s:"");}
- if(k==GL_SCISSOR_BOX||k==GL_VIEWPORT){GLint v[4];glGetIntegerv(k,v);auto r=JS_NewArray(c);for(int j=0;j<4;j++)JS_SetPropertyUint32(c,r,j,JS_NewInt32(c,v[j]));return r;}
- if(k==0x84FF||k==GL_MAX_TEXTURE_LOD_BIAS){float v=0;glGetFloatv(k,&v);return JS_NewFloat64(c,v);}
+ if(k==0x9245||k==0x9246||k==GL_VENDOR||k==GL_RENDERER){auto s=ask([k]{return (const char*)glGetString(k==0x9245||k==GL_VENDOR?GL_VENDOR:GL_RENDERER);});return JS_NewString(c,s?s:"");}
+ if(k==GL_SCISSOR_BOX||k==GL_VIEWPORT){GLint v[4];ask([&]{glGetIntegerv(k,v);});auto r=JS_NewArray(c);for(int j=0;j<4;j++)JS_SetPropertyUint32(c,r,j,JS_NewInt32(c,v[j]));return r;}
+ if(k==0x84FF||k==GL_MAX_TEXTURE_LOD_BIAS){float v=ask([k]{float v=0;glGetFloatv(k,&v);return v;});return JS_NewFloat64(c,v);}
  if(k==0x9240)return JS_NewBool(c,flipY);if(k==0x9241)return JS_NewBool(c,premul);
  if(k==GL_MAX_VERTEX_UNIFORM_VECTORS||k==GL_MAX_FRAGMENT_UNIFORM_VECTORS)return JS_NewInt32(c,1024);
- GLint v=0;glGetIntegerv(k,&v);return JS_NewInt32(c,v);}
-F(GetInternalformatParameter){GLint v[16]={};GLint k=0;glGetInternalformativ(i(0),i(1),GL_NUM_SAMPLE_COUNTS,1,&k);k=std::min(k,16);glGetInternalformativ(i(0),i(1),GL_SAMPLES,k,v);auto r=JS_NewArray(c);for(int j=0;j<k;j++)JS_SetPropertyUint32(c,r,j,JS_NewInt32(c,v[j]));return r;}
+ return JS_NewInt32(c,ask([k]{GLint v=0;glGetIntegerv(k,&v);return v;}));}
+F(GetInternalformatParameter){GLint v[16]={};GLint k=0;const int g[]={i(0),i(1)};ask([&]{glGetInternalformativ(g[0],g[1],GL_NUM_SAMPLE_COUNTS,1,&k);k=std::min(k,16);glGetInternalformativ(g[0],g[1],GL_SAMPLES,k,v);});auto r=JS_NewArray(c);for(int j=0;j<k;j++)JS_SetPropertyUint32(c,r,j,JS_NewInt32(c,v[j]));return r;}
 // Extensions: per-target blending and clip control
-F(Enablei){glEnablei(i(0),i(1));U;} F(Disablei){glDisablei(i(0),i(1));U;} F(BlendEquationi){glBlendEquationi(i(0),i(1));U;} F(BlendFunci){glBlendFunci(i(0),i(1),i(2));U;} F(BlendEquationSeparatei){glBlendEquationSeparatei(i(0),i(1),i(2));U;} F(BlendFuncSeparatei){glBlendFuncSeparatei(i(0),i(1),i(2),i(3),i(4));U;} F(ColorMaski){glColorMaski(i(0),i(1),i(2),i(3),i(4));U;}
-F(ClipControl){glClipControl(i(0),i(1));U;}
+F(Enablei){gl(glEnablei,i(0),i(1));U;} F(Disablei){gl(glDisablei,i(0),i(1));U;} F(BlendEquationi){gl(glBlendEquationi,i(0),i(1));U;} F(BlendFunci){gl(glBlendFunci,i(0),i(1),i(2));U;} F(BlendEquationSeparatei){gl(glBlendEquationSeparatei,i(0),i(1),i(2));U;} F(BlendFuncSeparatei){gl(glBlendFuncSeparatei,i(0),i(1),i(2),i(3),i(4));U;} F(ColorMaski){gl(glColorMaski,i(0),i(1),i(2),i(3),i(4));U;}
+F(ClipControl){gl(glClipControl,i(0),i(1));U;}
 // Size of the picture the game sees as the page
-F(Resize){screenW=std::max(1,i(0));screenH=std::max(1,i(1));glBindTexture(GL_TEXTURE_2D,screenTex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,screenW,screenH,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glBindTexture(GL_TEXTURE_2D,0);
- glBindRenderbuffer(GL_RENDERBUFFER,screenDepth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,screenW,screenH);glBindRenderbuffer(GL_RENDERBUFFER,0);
- glBindFramebuffer(GL_FRAMEBUFFER,screenFbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,screenTex,0);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,screenDepth);U;}
+F(Resize){int w=screenW=std::max(1,i(0)),h=screenH=std::max(1,i(1));put([w,h]{shownW=w;shownH=h;glBindTexture(GL_TEXTURE_2D,screenTex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glBindTexture(GL_TEXTURE_2D,0);
+ glBindRenderbuffer(GL_RENDERBUFFER,screenDepth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,w,h);glBindRenderbuffer(GL_RENDERBUFFER,0);
+ glBindFramebuffer(GL_FRAMEBUFFER,screenFbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,screenTex,0);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,screenDepth);});readFb=drawFb=screenFbo;U;}
 #undef i
 #undef d
 #undef o
@@ -212,13 +236,12 @@ void glInstall(JSContext*c,JSValue global){
  for(auto&e:table)JS_SetPropertyStr(c,g,e.js,JS_NewCFunction(c,e.f,e.js,0));
  for(auto&e:constants)JS_SetPropertyStr(c,g,e.n,JS_NewUint32(c,e.v));
  JS_SetPropertyStr(c,global,"nativeGL",g);
- glGenVertexArrays(1,&emptyVao);glBindVertexArray(emptyVao);
- glGenFramebuffers(1,&screenFbo);glGenTextures(1,&screenTex);glGenRenderbuffers(1,&screenDepth);
+ ask([]{glGenVertexArrays(1,&emptyVao);glBindVertexArray(emptyVao);glGenFramebuffers(1,&screenFbo);glGenTextures(1,&screenTex);glGenRenderbuffers(1,&screenDepth);});
  JSValue size[2]={JS_NewInt32(c,screenW),JS_NewInt32(c,screenH)};f_Resize(c,global,2,size);
  // Rules that WebGL has switched on for good
- glEnable(GL_PROGRAM_POINT_SIZE);glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);glEnable(GL_FRAMEBUFFER_SRGB);
+ ask([]{glEnable(GL_PROGRAM_POINT_SIZE);glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);glEnable(GL_FRAMEBUFFER_SRGB);});
 }
-GLuint glScreen(int*w,int*h){if(w)*w=screenW;if(h)*h=screenH;return screenFbo;}
+// From here on everything runs on the graphics thread.
 // The picture for the television: the game's canvas with the page over it. The renderer keeps track of the GL state, so this puts everything back.
 static GLuint pageTex,pageProg,pageVao;static int pageW,pageH;
 static void pageUpload(const uint8_t*p,uint32_t w,uint32_t h){
@@ -239,7 +262,7 @@ void glPresent(unsigned target,int w,int h){
  glGetIntegerv(GL_CURRENT_PROGRAM,&prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ACTIVE_TEXTURE,&unit);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&rd);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&dr);glGetIntegerv(GL_VIEWPORT,vp);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
  static const GLenum bn[]={GL_BLEND_SRC_RGB,GL_BLEND_DST_RGB,GL_BLEND_SRC_ALPHA,GL_BLEND_DST_ALPHA,GL_BLEND_EQUATION_RGB,GL_BLEND_EQUATION_ALPHA};for(int k=0;k<6;k++)glGetIntegerv(bn[k],bs+k);
  glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);glGetIntegerv(GL_SAMPLER_BINDING,&sam);for(int k=0;k<9;k++)was[k]=glIsEnabled(caps[k]),glDisable(caps[k]);
- glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);glBlitFramebuffer(0,0,screenW,screenH,0,0,w,h,GL_COLOR_BUFFER_BIT,screenW==w&&screenH==h?GL_NEAREST:GL_LINEAR);
+ glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);glBlitFramebuffer(0,0,shownW,shownH,0,0,w,h,GL_COLOR_BUFFER_BIT,shownW==w&&shownH==h?GL_NEAREST:GL_LINEAR);
  if(pageTex){glViewport(0,0,w,h);glUseProgram(pageProg);glBindVertexArray(pageVao);glBindTexture(GL_TEXTURE_2D,pageTex);glBindSampler(0,0);glEnable(GL_BLEND);glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLES,0,3);}
  for(int k=0;k<9;k++)was[k]?glEnable(caps[k]):glDisable(caps[k]);
  glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
@@ -248,7 +271,7 @@ void glPresent(unsigned target,int w,int h){
 void glReset(){
  glFinish();glUseProgram(0);glBindVertexArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindRenderbuffer(GL_RENDERBUFFER,0);glBindTransformFeedback(GL_TRANSFORM_FEEDBACK,0);
  for(GLenum t:{GL_ARRAY_BUFFER,GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,GL_PIXEL_PACK_BUFFER,GL_PIXEL_UNPACK_BUFFER,GL_UNIFORM_BUFFER,GL_TRANSFORM_FEEDBACK_BUFFER})glBindBuffer(t,0);
- const GLuint top=1<<17;pageTex=pageProg=pageVao=0;pageW=pageH=0;
+ const GLuint top=1<<17;pageTex=pageProg=pageVao=0;pageW=pageH=0;for(auto v:stocks)v->clear();queries.clear();for(auto&v:linked)v=0;
  for(GLuint k=1;k<top;k++){if(glIsTexture(k))glDeleteTextures(1,&k);if(glIsBuffer(k))glDeleteBuffers(1,&k);if(k<1<<15){if(glIsFramebuffer(k))glDeleteFramebuffers(1,&k);if(glIsRenderbuffer(k))glDeleteRenderbuffers(1,&k);if(glIsVertexArray(k))glDeleteVertexArrays(1,&k);if(glIsSampler(k))glDeleteSamplers(1,&k);if(glIsQuery(k))glDeleteQueries(1,&k);if(glIsTransformFeedback(k))glDeleteTransformFeedbacks(1,&k);if(glIsProgram(k))glDeleteProgram(k);else if(glIsShader(k))glDeleteShader(k);}}
  for(int u=0;u<32;u++){glActiveTexture(GL_TEXTURE0+u);for(GLenum t:{GL_TEXTURE_2D,GL_TEXTURE_3D,GL_TEXTURE_2D_ARRAY,GL_TEXTURE_CUBE_MAP})glBindTexture(t,0);glBindSampler(u,0);}glActiveTexture(GL_TEXTURE0);
  for(GLenum k:{GL_BLEND,GL_DEPTH_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST,GL_RASTERIZER_DISCARD,GL_POLYGON_OFFSET_FILL,GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE})glDisable(k);
