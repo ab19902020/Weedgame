@@ -1,4 +1,5 @@
 // What a worker of the game can see
+import './wasm.js'
 import './poly.js'
 import './canvas.js'
 globalThis.readAsync=(p,done)=>done(readFile(p))

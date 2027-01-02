@@ -44,9 +44,7 @@ G.fetch=async u=>{
  const url=new URL(u,location.href)
  if(url.origin!==location.origin)throw new TypeError('offline '+url.origin)
  const file=decodeURIComponent(url.pathname)
- let b=null
- if(file.endsWith('.glb'))[b]=await later(readAsync,'cache/unpacked'+file)
- if(!b)[b]=await later(readAsync,'www'+file)
+ const [b]=await later(readAsync,'www'+file)
  return new Response(b,{status:b?200:404})
 }
 // Decoded pictures keep their pixels as {width,height,data}

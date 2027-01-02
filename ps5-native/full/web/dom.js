@@ -1,3 +1,4 @@
+import './wasm.js'
 import './store.js'
 import {soundTick} from './sound.js'
 import * as T from './tree.js'

@@ -93,7 +93,7 @@ static void say(JSContext*x){auto e=JS_GetException(x);auto s=JS_ToCString(x,e);
 static JSValue reply(JSContext*x,JSValueConst,int,JSValueConst*a){auto t=(Thread*)JS_GetContextOpaque(x);Message m;auto r=pack(x,a[0],m);if(JS_IsException(r))return r;pthread_mutex_lock(&t->m);t->out.push_back(m);pthread_mutex_unlock(&t->m);return r;}
 static void basics(JSContext*x,JSValue g){const char*names[]={"clock","print","readFile","readText","inflate","decodeUTF8","glStats","decodePicture"};for(int i=0;i<8;i++)JS_SetPropertyStr(x,g,names[i],JS_NewCFunctionMagic(x,basic,names[i],1,JS_CFUNC_generic_magic,i));}
 static void*workerMain(void*q){auto t=(Thread*)q;auto r=JS_NewRuntime();JS_SetMaxStackSize(r,1024*1024);JS_SetMemoryLimit(r,700ull<<20);JS_SetGCThreshold(r,64<<20);auto x=JS_NewContext(r);JS_SetContextOpaque(x,t);
- auto g=JS_GetGlobalObject(x);basics(x,g);uiInstall(x,g);JS_SetPropertyStr(x,g,"postMessage",JS_NewCFunction(x,reply,"postMessage",1));
+ auto g=JS_GetGlobalObject(x);basics(x,g);uiInstall(x,g);wasmInstall(x,g);JS_SetPropertyStr(x,g,"postMessage",JS_NewCFunction(x,reply,"postMessage",1));
  auto run=[&](const char*b,size_t n,const char*f){auto v=JS_Eval(x,b,n,f,JS_EVAL_TYPE_GLOBAL);if(JS_IsException(v))say(x);JS_FreeValue(x,v);};
  auto jobs=[&]{JSContext*j;int k;while((k=JS_ExecutePendingJob(r,&j))!=0)if(k<0)say(j);};
  const char*pre="globalThis.self=globalThis.window=globalThis;globalThis.location={href:'https://county.local/worker.js',origin:'https://county.local'}";run(pre,strlen(pre),"host");size_t n;if(auto b=load("worker-web.js",&n)){run((char*)b,n,"worker-web.js");free(b);}
@@ -117,19 +117,30 @@ static JSValue unpackJS(JSContext*c,JSValueConst,int,JSValueConst*a){uint8_t*p;s
 static JSValue padRumble(JSContext*c,JSValueConst,int,JSValueConst*a){double v[4];for(int i=0;i<4;i++)JS_ToFloat64(c,v+i,a[i]);rumble(v[0],v[1],v[2],v[3]);return JS_UNDEFINED;}
 static JSValue eval(const char*s){return JS_Eval(c,s,strlen(s),"host",JS_EVAL_TYPE_GLOBAL);}
 static JSValue script(const char*f,bool module=false){size_t n;auto b=load(f,&n);if(!b){printf("missing %s\n",f);exit(2);}auto v=JS_Eval(c,(char*)b,n,f,module?JS_EVAL_TYPE_MODULE:JS_EVAL_TYPE_GLOBAL);free(b);return v;}
+static JSModuleDef*module(JSContext*c,const char*f,void*){size_t n;auto b=load(f,&n);if(!b){JS_ThrowReferenceError(c,"could not load module '%s'",f);return nullptr;}auto v=JS_Eval(c,(char*)b,n,f,JS_EVAL_TYPE_MODULE|JS_EVAL_FLAG_COMPILE_ONLY);free(b);if(JS_IsException(v))return nullptr;auto m=(JSModuleDef*)JS_VALUE_GET_PTR(v);JS_FreeValue(c,v);return m;}
 static void jobs(){JSContext*j;int r;while((r=JS_ExecutePendingJob(rt,&j))!=0)if(r<0){auto e=JS_GetException(j);report(e);JS_FreeValue(j,e);}}
 #ifdef HOST
 static void glSays(GLenum src,GLenum type,GLuint id,GLenum sev,GLsizei n,const GLchar*m,const void*){static std::map<GLuint,int> seen;if(type==GL_DEBUG_TYPE_PERFORMANCE||type==GL_DEBUG_TYPE_OTHER||seen[id]++>2)return;printf("GL says %x: %.*s\n",type,(int)n,m);if(seen[id]==1&&c){auto v=JS_Eval(c,"new Error().stack",17,"p",0);auto s=JS_ToCString(c,v);puts(s?s:"");JS_FreeCString(c,s);JS_FreeValue(c,v);}}
 #endif
+static EGLDisplay eglD;static EGLSurface eglS;
 static void startGL(){
- auto d=eglGetDisplay(EGL_DEFAULT_DISPLAY);EGLint n;EGLConfig cfg;EGLint a[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_NONE},size[]={EGL_WIDTH,16,EGL_HEIGHT,16,EGL_NONE},x[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,5,EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_CONTEXT_OPENGL_DEBUG,getenv("GLDEBUG")?EGL_TRUE:EGL_FALSE,EGL_NONE};
- if(!eglInitialize(d,0,0)||!eglBindAPI(EGL_OPENGL_API)||!eglChooseConfig(d,a,&cfg,1,&n)||!n){puts("EGL");exit(5);}
- auto s=eglCreatePbufferSurface(d,cfg,size);auto k=eglCreateContext(d,cfg,0,x);if(!eglMakeCurrent(d,s,s,k)){puts("GL context");exit(5);}
-
+#ifdef HOST
+ const int kind=EGL_PBUFFER_BIT;const EGLint debug=getenv("GLDEBUG")?EGL_TRUE:EGL_FALSE;EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+#else
+ const int kind=EGL_WINDOW_BIT;const EGLint debug=EGL_FALSE;EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+#endif
+ EGLint n;EGLConfig cfg;EGLint a[]={EGL_SURFACE_TYPE,kind,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE},x[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,5,EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_CONTEXT_OPENGL_DEBUG,debug,EGL_NONE};
+ if(!eglInitialize(d,0,0)||!eglBindAPI(EGL_OPENGL_API)||!eglChooseConfig(d,a,&cfg,1,&n)||!n){printf("EGL %x\n",eglGetError());exit(5);}
+#ifdef HOST
+ EGLint size[]={EGL_WIDTH,16,EGL_HEIGHT,16,EGL_NONE};auto s=eglCreatePbufferSurface(d,cfg,size);
+#else
+ auto s=eglCreateWindowSurface(d,cfg,(EGLNativeWindowType)0,nullptr);
+#endif
+ auto k=eglCreateContext(d,cfg,0,x);if(!eglMakeCurrent(d,s,s,k)){printf("GL context %x\n",eglGetError());exit(5);}eglD=d;eglS=s;
 #ifdef HOST
  glEnable(GL_DEBUG_OUTPUT);glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);glDebugMessageCallback(glSays,nullptr);
 #endif
- printf("GL %s\n",glGetString(GL_RENDERER));
+ printf("GL %s, %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
 }
 // Runs this program again, which is the cleanest way to load the page anew
 static void again_(char**argv,int seconds){printf("restart %s\n",again.c_str());
@@ -139,9 +150,13 @@ static void again_(char**argv,int seconds){printf("restart %s\n",again.c_str());
  const char*a[]={again.c_str(),"600000","again",nullptr};sceSystemServiceLoadExec("/app0/eboot.bin",a);for(;;)sleep(1);
 #endif
 }
+#ifdef HOST
 static GLuint tv,tvTex;static void television(){if(!tv){glGenFramebuffers(1,&tv);GLint r,t;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&r);glGetIntegerv(GL_TEXTURE_BINDING_2D,&t);glGenTextures(1,&tvTex);glBindTexture(GL_TEXTURE_2D,tvTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,1920,1080);glBindFramebuffer(GL_READ_FRAMEBUFFER,tv);glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tvTex,0);glBindFramebuffer(GL_READ_FRAMEBUFFER,r);glBindTexture(GL_TEXTURE_2D,t);}glPresent(tv,1920,1080);}
 static void shot(const char*f){int w=1920,h=1080;auto fb=tv;glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);std::vector<uint8_t> p(w*h*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadBuffer(GL_COLOR_ATTACHMENT0);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,p.data());glPixelStorei(GL_PACK_ALIGNMENT,4);auto o=fopen(f,"wb");fprintf(o,"P6\n%d %d\n255\n",w,h);for(int y=h-1;y>=0;y--)fwrite(&p[y*w*3],1,w*3,o);fclose(o);printf("picture %s\n",f);}
-int main(int argc,char**argv){
+#else
+static void television(){glPresent(0,1920,1080);if(!eglSwapBuffers(eglD,eglS)){printf("present %x\n",eglGetError());exit(6);}}
+#endif
+static int play(int argc,char**argv){
  setvbuf(stdout,nullptr,_IONBF,0);double born=clockms();startGL();
  rt=JS_NewRuntime();JS_SetMaxStackSize(rt,2048*1024);JS_SetMemoryLimit(rt,2500ull<<20);JS_SetGCThreshold(rt,256<<20);c=JS_NewContext(rt);
 
@@ -152,7 +167,7 @@ int main(int argc,char**argv){
  JS_SetPropertyStr(c,g,"workerStart",JS_NewCFunction(c,workerStart,"workerStart",2));JS_SetPropertyStr(c,g,"workerPost",JS_NewCFunction(c,workerPost,"workerPost",2));JS_SetPropertyStr(c,g,"workerStop",JS_NewCFunction(c,workerStop,"workerStop",1));
  JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
  JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
- glInstall(c,g);uiInstall(c,g);soundInstall(c,g);soundStart();JS_FreeValue(c,g);for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
+ glInstall(c,g);uiInstall(c,g);soundInstall(c,g);wasmInstall(c,g);soundStart();JS_SetModuleLoaderFunc(rt,nullptr,module,nullptr);JS_FreeValue(c,g);for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
  finish(eval("globalThis.window=globalThis;globalThis.self=globalThis;"));
  if(argc>1)finish(eval((std::string("globalThis.queryString='")+argv[1]+"';globalThis.restarted="+(argc>3?"true":"false")).c_str()));
  if(!finish(script("web.js")))return 2;
@@ -160,11 +175,21 @@ int main(int argc,char**argv){
  if(getenv("TEST")){finish(script(getenv("TEST")));for(double t=clockms();clockms()-t<1000*atof(argv[2]);usleep(5000)){jobs();deliver();finish(eval("tickTimers();frame(clock())"));}_exit(0);}
 #endif
  auto game=script("app.mjs",true);printf("script ready %.1f s\n",(clockms()-born)/1000);jobs();
- int seconds=argc>2?atoi(argv[2]):50;std::vector<double> ft;double t0=clockms(),next=5000;int shots=0;
- for(int i=0;clockms()-t0<seconds*1000;i++){
+ 
+#ifdef HOST
+ int seconds=argc>2?atoi(argv[2]):50;
+#else
+ const int seconds=2000000;
+#endif
+ std::vector<double> ft;double slow=0;int late=0;double t0=clockms(),next=5000;int shots=0;
+ for(int i=0;clockms()-t0<seconds*1000.;i++){
   if(JS_PromiseState(c,game)==JS_PROMISE_REJECTED){report(JS_PromiseResult(c,game));return 2;}
-  double a=clockms();pads(c,clockms()-t0);if(leaving){saved();again_(argv,seconds);}deliver();hear();finish(eval("tickTimers()"));jobs();double b=clockms();finish(eval("frame(clock())"));jobs();page_frame(clockms());television();double d=clockms();ft.push_back(d-b);
-  if(clockms()-t0>next){next+=5000;printf("%4.0fs frame %d timers %.0f ms, frame %.0f ms, %d files waiting\n",(clockms()-t0)/1000,i,b-a,d-b,pending);finish(eval("status?.()"));char f[40];snprintf(f,40,"shot%d.ppm",shots++%4);shot(f);}
+  double a=clockms();pads(c,clockms()-t0);if(leaving){saved();again_(argv,seconds);}deliver();hear();finish(eval("tickTimers()"));jobs();double b=clockms();finish(eval("frame(clock())"));jobs();page_frame(clockms());television();double d=clockms();if(ft.size()<100000)ft.push_back(d-b);slow=std::max(slow,d-a);late+=d-a>50;
+  if(clockms()-t0>next){next+=5000;printf("%4.0fs frame %d timers %.0f ms, frame %.0f ms, %d files waiting\n",(clockms()-t0)/1000,i,b-a,d-b,pending);printf("   longest frame %.0f ms, %d over 50 ms\n",slow,late);slow=late=0;finish(eval("status?.()"));
+#ifdef HOST
+ char f[40];snprintf(f,40,"shot%d.ppm",shots++%4);shot(f);
+#endif
+ }
  }
  size_t k=std::min<size_t>(ft.size(),100);std::sort(ft.end()-k,ft.end());printf("last %zu frames median %.1f ms\n",k,*(ft.end()-k/2-1));
 
@@ -173,3 +198,11 @@ int main(int argc,char**argv){
 #endif
  JSMemoryUsage mu;JS_ComputeMemoryUsage(rt,&mu);printf("heap %.0f MB\n",mu.malloc_size/1e6);fflush(stdout);_exit(0);
 }
+#ifdef HOST
+int main(int argc,char**argv){return play(argc,argv);}
+#else
+// The title's first thread has a small stack and the script needs more
+static int gc;static char**gv;
+static void*game(void*){int e=play(gc,gv);printf("stopped %d\n",e);return nullptr;}
+int main(int argc,char**argv){gc=argc;gv=argv;pthread_attr_t k;pthread_attr_init(&k);pthread_attr_setstacksize(&k,16<<20);pthread_t t;int e=pthread_create(&t,&k,game,nullptr);if(e){printf("main thread %d\n",e);return e;}pthread_join(t,nullptr);for(;;)sleep(1);}
+#endif

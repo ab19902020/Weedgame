@@ -23,3 +23,8 @@ for(const [from,to] of [
  ['this.tmp=[0,0,0,0,0],this.buildLinks()}','this.tmp=[0,0,0,0,0];const B=bake("links",()=>{this.buildLinks();return {n:this.linkCount,l:[...this.links]}});this.linkCount=B.n;this.links=new Map(B.l)}']
 ]){if(src.split(from).length!==2)throw Error('dev-87 bake point mismatch: '+from.slice(0,60));src=src.replace(from,()=>to)}
 fs.writeFileSync('app.mjs',src)
+
+// The physics module's code was compiled into the title, so its text is left out here
+const rap=fs.readFileSync(process.argv[2]+'/rapier.js','utf8'),small=rap.replace(/AGFzbQ[A-Za-z0-9+/=]{1000,}/,'AGFzbQAA')
+if(small.length>rap.length/2)throw Error('dev-87 physics mismatch')
+fs.writeFileSync('rapier.js',small)

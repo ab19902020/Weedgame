@@ -11,3 +11,4 @@ void glPresent(unsigned target,int w,int h);
 void uiInstall(JSContext*,JSValue global);
 const char*hostBase();
 double clockms();
+void wasmInstall(JSContext*,JSValue global);
