@@ -10,4 +10,5 @@ $O/node_modules/.bin/esbuild $F/web/index.js --bundle --platform=browser --forma
 $O/node_modules/.bin/esbuild $F/web/worker.js --bundle --platform=browser --format=iife --outfile=$O/run/worker-web.js --log-level=warning
 $O/node_modules/.bin/esbuild $F/../parity/runtime/host.js --bundle --platform=browser --format=iife --outfile=$O/run/node-host.cjs --log-level=warning
 (cd $O/run && node $F/prepare.cjs $W && { [ -s cache/bake.json ] || (cp $F/capture.cjs . && node capture.cjs $W | tail -2); })
-g++ -O2 -g -std=c++20 -DHOST -Wall -Wno-unused-variable -Wno-misleading-indentation -I$F/src -I$O -I$Q $F/src/*.cpp $Q/libquickjs.a $O/target/release/libcounty_ui.a -lz -ldl -lpthread -lm -l:libEGL.so.1 -l:libGL.so.1 -o $O/county
+sh $F/opus.sh $O/opus-host cc
+g++ -O2 -g -std=c++20 -DHOST -Wall -Wno-unused-variable -Wno-misleading-indentation -I$F/src -I$O -I$Q -I$O/sound/opus/include -I$O/sound/minimp3 $F/src/*.cpp $Q/libquickjs.a $O/opus-host/libopus.a $O/target/release/libcounty_ui.a -lz -ldl -lpthread -lm -l:libEGL.so.1 -l:libGL.so.1 -o $O/county

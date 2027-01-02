@@ -16,6 +16,7 @@ anyrender_vello_cpu={version="=0.20.0",features=["multithreading","filters"]}
 parley={version="=0.14.0",default-features=false,features=["std"]}
 peniko="0.6"
 skrifa="=0.50.0"
+lewton={version="=0.10.2",default-features=false,features=["ogg"]}
 [profile.release]
 panic="abort"
 debug=1

@@ -10,3 +10,4 @@ bool bytesOf(JSContext*,JSValueConst,uint8_t*&,size_t&,int*elem=nullptr);
 void glPresent(unsigned target,int w,int h);
 void uiInstall(JSContext*,JSValue global);
 const char*hostBase();
+double clockms();

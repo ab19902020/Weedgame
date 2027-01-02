@@ -1,5 +1,6 @@
 // What the game keeps between visits: localStorage and IndexedDB as files of the title's own data folder
 const G=globalThis
+G.DOMException||=class extends Error{constructor(m='',n='Error'){super(m);this.name=n;this.code=0}}
 const later=f=>setTimeout(f,0)
 function disk(name){
  const m=new Map(Object.entries(JSON.parse(readSave(name)||'{}')));let due=false

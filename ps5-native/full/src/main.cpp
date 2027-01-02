@@ -15,6 +15,7 @@
 #include "host.hpp"
 #include "ui.h"
 #include "pad.hpp"
+#include "sound.h"
 #define GL_GLEXT_PROTOTYPES 1
 #include <GL/glcorearb.h>
 #include <EGL/egl.h>
@@ -34,19 +35,21 @@ static bool finish(JSValue v){bool ok=!JS_IsException(v);if(!ok){auto e=JS_GetEx
 static bool safe(const char*p){return p&&*p&&p[0]!='/'&&!strstr(p,"..")&&!strchr(p,'\\')&&strlen(p)<500;}
 static uint8_t*load(const char*p,size_t*n){if(!safe(p))return nullptr;std::string path=std::string(BASE)+p;int fd=open(path.c_str(),O_RDONLY);if(fd<0)return nullptr;struct stat s;if(fstat(fd,&s)||!S_ISREG(s.st_mode)||s.st_size>256<<20){close(fd);return nullptr;}
  auto d=(uint8_t*)malloc(s.st_size+1);size_t k=0;while(d&&k<(size_t)s.st_size){auto r=read(fd,d+k,s.st_size-k);if(r<=0){free(d);d=nullptr;break;}k+=r;}close(fd);if(d)d[k]=0,*n=k;return d;}
-struct Job{std::string path;uint8_t*in=nullptr;size_t n=0;bool image=false;JSValue done;uint8_t*out=nullptr;size_t size=0;uint32_t w=0,h=0;};
+struct Job{std::string path;uint8_t*in=nullptr;size_t n=0;bool image=false,sound=false;int ch=0,frames=0,rate=0;JSValue done;uint8_t*out=nullptr;size_t size=0;uint32_t w=0,h=0;};
 static std::deque<Job*> todo,ready;static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;static pthread_cond_t wake=PTHREAD_COND_INITIALIZER;static int pending;
 static void*worker(void*){for(;;){pthread_mutex_lock(&lock);while(todo.empty())pthread_cond_wait(&wake,&lock);auto j=todo.front();todo.pop_front();pthread_mutex_unlock(&lock);
  if(!j->path.empty())j->in=load(j->path.c_str(),&j->n);
- if(j->image){if(j->in)j->out=ui_image(j->in,j->n,&j->w,&j->h),j->size=(size_t)j->w*j->h*4;free(j->in);j->in=nullptr;}else j->out=j->in,j->size=j->n;
+ if(j->sound){j->out=(uint8_t*)soundDecode(j->in,j->n,&j->ch,&j->frames,&j->rate);if(!j->out)printf("sound not read: %zu bytes, starts %.16s\n",j->n,(char*)j->in);free(j->in);j->in=nullptr;}
+ else if(j->image){if(j->in)j->out=ui_image(j->in,j->n,&j->w,&j->h),j->size=(size_t)j->w*j->h*4;free(j->in);j->in=nullptr;}else j->out=j->in,j->size=j->n;
  pthread_mutex_lock(&lock);ready.push_back(j);pthread_mutex_unlock(&lock);}return nullptr;}
 static void freeBytes(JSRuntime*,void*,void*p){free(p);}
 static void freeImage(JSRuntime*,void*n,void*p){ui_free((uint8_t*)p,(size_t)(uintptr_t)n);}
 static void deliver(){for(;;){pthread_mutex_lock(&lock);Job*j=nullptr;if(!ready.empty()){j=ready.front();ready.pop_front();}pthread_mutex_unlock(&lock);if(!j)return;pending--;
+ if(j->sound){JSValue a[2]={j->out?soundBuffer(c,(float*)j->out,j->ch,j->frames,j->rate):JS_NULL,JS_NewInt32(c,j->rate)};finish(JS_Call(c,j->done,JS_UNDEFINED,2,a));JS_FreeValue(c,a[0]);JS_FreeValue(c,j->done);delete j;continue;}
  JSValue a[3]={j->out?JS_NewArrayBuffer(c,j->out,j->size,j->image?freeImage:freeBytes,(void*)(uintptr_t)j->size,false):JS_NULL,JS_NewInt32(c,j->w),JS_NewInt32(c,j->h)};
  finish(JS_Call(c,j->done,JS_UNDEFINED,3,a));JS_FreeValue(c,a[0]);JS_FreeValue(c,j->done);delete j;}}
 // readAsync(path,done)   decodeAsync(path or bytes,done)
-static JSValue async(JSContext*c,JSValueConst,int,JSValueConst*a,int image){auto j=new Job;j->image=image;uint8_t*p;size_t n;if(JS_IsString(a[0])){auto s=JS_ToCString(c,a[0]);j->path=s;JS_FreeCString(c,s);}else if(bytesOf(c,a[0],p,n)){j->in=(uint8_t*)malloc(n+1);memcpy(j->in,p,n);j->n=n;}else{delete j;return JS_ThrowTypeError(c,"bytes");}
+static JSValue async(JSContext*c,JSValueConst,int,JSValueConst*a,int image){auto j=new Job;j->image=image==1;j->sound=image==2;uint8_t*p;size_t n;if(JS_IsString(a[0])){auto s=JS_ToCString(c,a[0]);j->path=s;JS_FreeCString(c,s);}else if(bytesOf(c,a[0],p,n)){j->in=(uint8_t*)malloc(n+1);memcpy(j->in,p,n);j->n=n;}else{delete j;return JS_ThrowTypeError(c,"bytes");}
  j->done=JS_DupValue(c,a[1]);pending++;pthread_mutex_lock(&lock);todo.push_back(j);pthread_mutex_unlock(&lock);pthread_cond_signal(&wake);return JS_UNDEFINED;}
 
 // Saved files are written whole beside the old one and then take its place, on a thread of their own
@@ -147,12 +150,15 @@ int main(int argc,char**argv){
 #endif
  auto g=JS_GetGlobalObject(c);basics(c,g);
  JS_SetPropertyStr(c,g,"workerStart",JS_NewCFunction(c,workerStart,"workerStart",2));JS_SetPropertyStr(c,g,"workerPost",JS_NewCFunction(c,workerPost,"workerPost",2));JS_SetPropertyStr(c,g,"workerStop",JS_NewCFunction(c,workerStop,"workerStop",1));
- JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));
+ JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
  JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
- glInstall(c,g);uiInstall(c,g);JS_FreeValue(c,g);for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
+ glInstall(c,g);uiInstall(c,g);soundInstall(c,g);soundStart();JS_FreeValue(c,g);for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
  finish(eval("globalThis.window=globalThis;globalThis.self=globalThis;"));
  if(argc>1)finish(eval((std::string("globalThis.queryString='")+argv[1]+"';globalThis.restarted="+(argc>3?"true":"false")).c_str()));
  if(!finish(script("web.js")))return 2;
+#ifdef HOST
+ if(getenv("TEST")){finish(script(getenv("TEST")));for(double t=clockms();clockms()-t<1000*atof(argv[2]);usleep(5000)){jobs();deliver();finish(eval("tickTimers();frame(clock())"));}_exit(0);}
+#endif
  auto game=script("app.mjs",true);printf("script ready %.1f s\n",(clockms()-born)/1000);jobs();
  int seconds=argc>2?atoi(argv[2]):50;std::vector<double> ft;double t0=clockms(),next=5000;int shots=0;
  for(int i=0;clockms()-t0<seconds*1000;i++){

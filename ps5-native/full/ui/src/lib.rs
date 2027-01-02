@@ -67,3 +67,12 @@ pub unsafe extern "C" fn page_style(id:u32,s:*const u8,n:usize,out:*mut u8,cap:u
 pub extern "C" fn page_take(go:extern "C" fn(*const u8,u32,u32)){if let Some((w,h,p))=page::take(){go(p.as_ptr(),w,h);page::give(p)}}
 #[unsafe(no_mangle)]
 pub extern "C" fn page_spent(k:usize)->u32{page::SPENT[k&1].load(std::sync::atomic::Ordering::Relaxed)}
+/// Unpacks a whole Vorbis file to interleaved 16-bit samples
+#[unsafe(no_mangle)]
+pub extern "C" fn ui_vorbis(p:*const u8,n:usize,frames:&mut u32,channels:&mut u32,rate:&mut u32)->*mut i16{
+    let d=unsafe{std::slice::from_raw_parts(p,n)};let Ok(mut r)=lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(d)) else{return std::ptr::null_mut()};
+    let mut v=Vec::new();while let Ok(Some(s))=r.read_dec_packet_itl(){v.extend(s)}
+    let c=r.ident_hdr.audio_channels as usize;if c==0||v.is_empty(){return std::ptr::null_mut()}let k=v.len()/c;v.truncate(k*c);*frames=k as u32;*channels=c as u32;*rate=r.ident_hdr.audio_sample_rate;Box::into_raw(v.into_boxed_slice()) as *mut i16
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn ui_vorbis_free(p:*mut i16,n:usize){drop(unsafe{Box::from_raw(std::ptr::slice_from_raw_parts_mut(p,n))})}

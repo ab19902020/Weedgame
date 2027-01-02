@@ -1,4 +1,5 @@
 import './store.js'
+import {soundTick} from './sound.js'
 import * as T from './tree.js'
 import {CanvasRenderingContext2D,source} from './canvas.js'
 const G=globalThis
@@ -27,6 +28,9 @@ G.requestAnimationFrame=cb=>frames.push(cb)
 G.cancelAnimationFrame=id=>{frames[id-1]=null}
 let turn=0
 G.frame=t=>{
+ soundTick()
+ // A browser waits for the first key before it lets a page make a sound. A console title does not.
+ if(turn%30===29&&!G.AudioContext.used)win.dispatchEvent(Object.assign(new Event('keydown'),{key:'Unidentified',code:'',keyCode:0}))
  T.newFrame();for(const fn of frames.splice(0))if(fn)fn(t);G.step?.(t)
  if(!(++turn%15))T.checkSizes()
  for(const c of T.shown){if(!c._live)T.shown.delete(c);else if(c._ctx)pageShow(c._id,c._ctx._cv)}
@@ -97,7 +101,7 @@ function webgl(canvas){
  return canvas._gl=g
 }
 G.WebGL2RenderingContext=class{}
-G.status=()=>{const [d,t,u,b,x]=glStats();print('   GC '+GC?.frame+' tiles '+GC?.tiles?.loaded+' draws '+d+' tris '+t+' upload '+(u/1e6).toFixed(1)+' MB buffers '+b+' textures '+x+' page '+pageSpent().map(v=>(v/1000).toFixed(1)).join('/')+' ms, asked '+(G.boxAsks||0));G.boxAsks=0}
+G.status=()=>{const q=auSpent();print('   sound '+q[0].toFixed(1)+'% of a core, longest '+q[1].toFixed(2)+' ms, '+q[2]+' nodes, '+q[3]+' playing');const [d,t,u,b,x]=glStats();print('   GC '+GC?.frame+' tiles '+GC?.tiles?.loaded+' draws '+d+' tris '+t+' upload '+(u/1e6).toFixed(1)+' MB buffers '+b+' textures '+x+' page '+pageSpent().map(v=>(v/1000).toFixed(1)).join('/')+' ms, asked '+(G.boxAsks||0));G.boxAsks=0}
 const baked=JSON.parse(G.readText('cache/bake.json')||'{}')
 G.bake=(k,fn)=>{if(k in baked)return baked[k];print('not baked: '+k);return fn()}
 G.restoreNet=(u,Net,Index,Grid)=>{
@@ -115,13 +119,8 @@ G.restoreNet=(u,Net,Index,Grid)=>{
  return d
 }
 G.Option=class{constructor(text='',value=text,def=false,sel=false){const o=doc.createElement('option');o.textContent=text;o.value=value;if(sel)o.selected=true;return o}}
-G.Audio=class extends G.EventTarget {
- constructor(src=''){super();this.src=src;this.volume=1;this.currentTime=0;this.paused=true}
- load(){}play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}canPlayType(){return ''}
- removeAttribute(k){delete this[k]}
-}
 G.HTMLMediaElement=G.Audio
-G.AudioContext=undefined
+
 G.visualViewport=Object.assign(new G.EventTarget(),{width:1920,height:1080,scale:1})
 if(!G.AbortSignal){
  G.AbortSignal=class extends G.EventTarget{
