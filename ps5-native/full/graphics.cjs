@@ -27,6 +27,12 @@ module.exports=src=>{
   const q=T.vec2(3.2).div(T.screenSize),D0=T.getViewPosition(ld,d.r,inv).z,sum=T.Fn(()=>{const c=T.vec3(0).toVar(),m=T.float(.0001).toVar(),z0=D0.toVar();for(const[X,Y]of[[0,0],[1,.4],[-.4,1],[-1,-.4],[.4,-1],[2,-1.2],[1.2,2],[-2,1.2],[-1.2,-2]]){const w=ld.add(q.mul(T.vec2(X,Y))),g=T.exp(at(w).z.sub(z0).abs().mul(-6).div(z0.abs().mul(.04).add(1)));c.addAssign(bounce.sample(w).rgb.mul(g));m.addAssign(g)}return c.div(m)})();
   const own=h.rgb.div(h.rgb.dot(H(.2126,.7152,.0722)).add(.12));if(o14.Q.get("bounce")==="only")x=sum.mul(2);else x=x.add(sum.mul(own.clamp(0,1.6)))}
   if(o14.Q.get("contact")!=="0")x=x.mul(contact58(d,i));`)
+ // Rain. Water lay in patches cut out with a knife, all one brown. Now it gathers in the low places of the surface with a damp rim, lies still as glass, and the street
+ // stands in it: what the water shows is what is there, more of it the flatter one looks
+ put('L = K(z(1).sub(Z.puddle.mul(0.55)), z(1.065).sub(Z.puddle.mul(0.55)), n9.a.mul(0.6).add(n2.g.mul(0.4)))','L = (globalThis.shafts14 ? K(z(1.0).sub(Z.puddle.mul(0.55)), z(1.17).sub(Z.puddle.mul(0.55)), n9.a.mul(0.6).add(n2.g.mul(0.4)).add(Js(e.xz, 1 / 0.61).b.sub(0.5).mul(0.1)).add(Js(e.xz, 1 / 0.17).g.sub(0.5).mul(0.05))) : K(z(1).sub(Z.puddle.mul(0.55)), z(1.065).sub(Z.puddle.mul(0.55)), n9.a.mul(0.6).add(n2.g.mul(0.4))))')
+ put('z(0.385), N), z(0.125), L), z(0.7), U)','z(0.385), N), z(globalThis.shafts14 ? 0.05 : 0.125), globalThis.shafts14 ? K(0.25, 0.8, L) : L), z(0.7), U)')
+ put('Y=K(.18,.02,I).mul(Q(z(.18),z(.38),L)).mul(b.a)','f14=t.shafts?Z.wet.mul(K(.34,.06,I)).mul(z(1).sub(u.xyz.mul(2).sub(1).normalize().dot(ae.TSL.getViewPosition(ld,d.r,ae.TSL.uniform(i.projectionMatrixInverse)).normalize().negate()).clamp(0,1)).pow(3).mul(.8).add(.05)):z(0),Y=K(.18,.02,I).mul(Q(z(.18),z(.38),L)).max(f14).mul(b.a)')
+ put('.mul(O).clamp(0,.42)','.mul(O).clamp(0,t.shafts?.8:.42)')
  // Light shafts: from every point a walk towards the sun over the picture, adding up how much open sky is on the way. A quarter of the size a side, then smoothed
  put('{let N=x;x=Ue(()=>{let I=N.toVar(),L=ld.sub(.5)',`let shaft=null;if(t.shafts&&o14.Q.get("shafts")!=="0"){const T=ae.TSL,at=sunAt14,k=sunK14;
   shaft=Vw(T.Fn(()=>{const v=T.screenUV,o=T.float(0).toVar();T.If(k.greaterThan(.003),()=>{const go=at.sub(v).toVar(),far=go.mul(T.vec2(1.78,1)).length().toVar(),st=go.mul(T.min(T.float(1),T.float(.62).div(far.max(.001)))).div(20).toVar(),p=v.add(st.mul(T.interleavedGradientNoise(T.screenCoordinate.xy))).toVar();

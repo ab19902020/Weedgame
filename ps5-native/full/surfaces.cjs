@@ -62,11 +62,12 @@ function qdt() {`)
  // The modelled houses, garages and the casino's front were plain paint. Their named materials get the same surfaces, tinted to the colour the model asks for
  put('function qdt() {',`const plain14 = { brick: [5, 1], slate: [11, 1], terracotta: [10, 1], cedar: [13, 0.8], stucco: [8, 0.9], plaster: [8, 0.6], stone: [17, 0.8], concrete: [18, 0.9] };
 function paint14(m, path) {
+  if (m.name === "glass") { const S = ae.TSL; m.emissiveNode = H(Z.horizon).mul(S.float(1).sub(S.normalView.dot(S.positionViewDirection).abs()).pow(3).mul(0.5).add(0.07)).mul(S.reflectVector.y.mul(0.5).add(0.75).clamp(0.3, 1.1)); return m; }
   const P = /assets\\/(homes|sonning|casino)\\//.test(path || "") && !m.map && plain14[m.name];
   if (!P) return m;
   const S = ae.TSL, N = S.normalWorldGeometry, flat = N.y.abs().greaterThan(0.98), t = S.select(flat, S.vec3(1, 0, 0), S.cross(S.vec3(0, 1, 0), N).add(S.vec3(1e-6, 0, 0)).normalize()), b = S.select(flat, S.vec3(0, 0, -1), S.cross(N, t)),
     p = S.positionWorld.sub(S.modelWorldMatrix.mul(S.vec4(0, 0, 0, 1)).xyz), uv = S.vec2(S.dot(p, t), S.dot(p, b)).div(XOt[P[0]]), c = S.texture(Fb, uv).depth(P[0]).rgb, mean = S.texture(Fb, S.vec2(0.5)).depth(P[0]).level(12).rgb, n = S.texture(MD, uv).depth(P[0]);
-  m.colorNode = S.vec4(S.materialColor.mul(S.mix(S.vec3(1), c.div(mean.max(0.02)), P[1])), S.materialOpacity);
+  m.colorNode = S.vec4(S.mix(S.materialColor.mul(S.mix(S.vec3(1), c.div(mean.max(0.02)), P[1])), c, P[0] === 5 ? 0.6 : 0), S.materialOpacity);
   m.normalNode = S.cameraViewMatrix.mul(S.vec4(S.normalWorld.add(t.mul(n.x.sub(0.5).mul(1.6))).add(b.mul(n.y.sub(0.5).mul(1.6))).normalize(), 0)).xyz.normalize();
   m.roughnessNode = S.materialRoughness.mul(n.b.mul(0.6).add(0.62)).clamp(0.2, 1);
   return m;
@@ -74,7 +75,7 @@ function paint14(m, path) {
 function qdt() {`)
  put('e.associations.set(d,{materials:t}),n.extensions&&Pb(i,d,n),d','e.associations.set(d,{materials:t}),n.extensions&&Pb(i,d,n),paint14(d,e.options.path)')
  // Glass let the wall behind it through: brown boards in the panes
- put('color:1715256,roughness:.08,metalness:.8,transparent:true,depthWrite:false,opacity:.62,side:Ot','color:6521227,roughness:.1,metalness:.82,side:Ot')
+ put('color:1715256,roughness:.08,metalness:.8,transparent:true,depthWrite:false,opacity:.62,side:Ot','color:1579806,roughness:.1,metalness:.2,side:Ot')
  // A buyable house stood round the map's own house on that plot, and the two came out through one another: half a window frame here, a ledge there. The map's is put away while
  // the other is drawn, with the same hide and show that falling buildings use
  put('_despawnInstance(t){let e=this.instances.get(t);',`hide14(t,n,on){const c=this.G.crumble,T=this.G.tiles;if(!c||!T?.buildingsNear)return;const L=n.put14||=[];
