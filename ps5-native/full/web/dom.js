@@ -18,7 +18,7 @@ const leave=u=>{const q=new URL(u,loc.href);const page=q.pathname==='/'?'':q.pat
 Object.assign(loc,{reload:()=>leave(loc.href),assign:leave,replace:leave})
 const href=Object.getOwnPropertyDescriptor(URL.prototype,'href');Object.defineProperty(loc,'href',{get:()=>href.get.call(loc),set:leave})
 Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:framed?.w||1920,innerHeight:framed?.h||1080,devicePixelRatio:G.outScale||1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
-Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>pads,maxTouchPoints:0,onLine:true,vibrate(){return true},clipboard:{writeText:async()=>{},readText:async()=>''}}})
+Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>framed?framed.up.navigator.getGamepads():pads,maxTouchPoints:0,onLine:true,vibrate(){return true},clipboard:{writeText:async()=>{},readText:async()=>''}}})
 const later=f=>setTimeout(f,300)
 const pads=[null,null,null,null]
 // Called with the state of a controller: number, buttons in the standard order, sticks and triggers
