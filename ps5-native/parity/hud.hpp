@@ -10,7 +10,8 @@ static void box(float x,float y,float w,float h,unsigned c,int a=245,int ch=-1){
  unsigned color=__builtin_bswap32(c*256u+a);
  for(int i:{0,1,2,1,3,2}){
   int dx=i%2,dy=i/2;
-  batch[used++]={x+w*dx,y+h*dy,ch<0?-1.f:(ch%16+dx)/16.f,(ch/16+dy)/6.f,color};
+  // Half a texel in from the cell edge, so a letter never samples its neighbour or outside the image.
+  batch[used++]={x+w*dx,y+h*dy,ch<0?-1.f:(48*(ch%16+dx)+.5f-dx)/768.f,(48*(ch/16+dy)+.5f-dy)/288.f,color};
  }
 }
 static void text(float x,float y,float size,const char*s,unsigned color=0xffffff){
@@ -47,6 +48,45 @@ static void wheelUI(const Combat &gun){
  centered(960,546,23,stats,bone);
  centered(960,596,19,w.automatic?"AUTOMATIC":"SINGLE SHOT",orange);
  centered(960,975,24,"Right stick   Select      Release L1   Equip      Circle   Cancel",bone);
+}
+static void raceUI(const Game&g,unsigned green,unsigned ink){
+ char line[64],t[16];
+ box(58,164,510,132,ink,226);
+ snprintf(line,sizeof line,"%d",rc.place);text(84,172,76,line,green);
+ float w=widths[line[0]-32]*76.f/36;
+ text(90+w,186,28,ordinal(rc.place));snprintf(line,sizeof line,"of %d",rc.count);text(90+w,222,22,line,0xaec0bc);
+ snprintf(line,sizeof line,rc.laps>1?"Lap  %d / %d":"Sprint  %d%%",rc.laps>1?g.lap:int(rc.progress*100),rc.laps);text(260,182,26,line);
+ clockText(t,sizeof t,rc.t);text(260,222,38,t,green);
+ // Nitro refills slowly, faster in a slipstream.
+ text(1490,792,17,rc.boosting?"NITRO":rc.draft>.35f?"SLIPSTREAM":"Circle  Nitro      Down  Reset",rc.boosting?0xffa84e:0xc5d4d2);
+ box(1464,818,390,10,ink,235);box(1464,818,390*fminf(1,rc.nitro),10,rc.boosting?0xffa84e:0x4ad7ff);
+ // The cars just ahead and behind, in metres along the line.
+ for(int k:{-1,1}){
+  int rank=rc.place-1+k;
+  for(int i=0;i<rc.rivals;i++)if(rc.car[i].rank==rank&&rc.state==1){
+   int y=k<0?304:342;box(58,y,510,34,ink,200);
+   snprintf(line,sizeof line,"%d   %s",rank+1,garage[rc.car[i].type]);text(84,y+6,19,line,0xd8e2df);
+   snprintf(line,sizeof line,"%+d m",int(rc.car[i].gap));text(470,y+6,19,line,k<0?0xff9a7a:green);
+  }
+ }
+ if(rc.state==0){
+  int n=int(ceilf(-rc.t));if(n>3)n=3;
+  for(int i=0;i<3;i++){box(804+i*108,300,96,96,ink);box(812+i*108,308,80,80,i<4-n?0xff4630:0x3b1f1c,255);}
+ }else if(rc.t<1.2f)for(int i=0;i<3;i++){box(804+i*108,300,96,96,ink);box(812+i*108,308,80,80,0x5cff5a,255);}
+ if(rc.wrong){box(760,420,400,76,0xc12b1d);centered(960,438,36,"WRONG WAY",0xffffff);}
+}
+static void resultsUI(const Game&g,unsigned green,unsigned ink){
+ char line[96],t[16],b[16];
+ box(495,300,930,430,ink,242);box(495,300,930,7,green);
+ if(g.solo)snprintf(line,sizeof line,"%s",rc.medal==3?"Gold":rc.medal==2?"Silver":rc.medal==1?"Bronze":"Finished");
+ else snprintf(line,sizeof line,"%d%s of %d",rc.place,ordinal(rc.place),rc.count);
+ text(548,340,64,line,rc.place==1||rc.medal==3?green:0xffffff);
+ text(550,426,24,races[g.race].name,0xbccac6);
+ clockText(t,sizeof t,rc.t);auto&r=save.race[g.race];clockText(b,sizeof b,g.solo?r.solo:r.best);
+ snprintf(line,sizeof line,"Time   %s        %s",t,g.newBest?"New best":"");text(550,486,30,line);
+ if(!g.newBest){snprintf(line,sizeof line,"Best   %s",b);text(880,486,30,line,0xbccac6);}
+ snprintf(line,sizeof line,"Won   GBP %d        Cash   GBP %d",g.earned,save.cash);text(550,542,30,line,g.earned?green:0xbccac6);
+ text(550,650,26,"Cross   Race again        Options   Menu");
 }
 #include "phone.hpp"
 static void hud(Game&g){
@@ -96,17 +136,24 @@ static void hud(Game&g){
  }
  if(g.menu){
   box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
-  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 11",green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 12",green);
   text(147,202,60,"Play");
-  const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
-  const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,g.mode==3?"On foot":garage[g.model],g.mode==3?"Wave cycle":g.night?"Night":"Day","Cross to play"};
-  for(int i=0;i<5;i++){
-   int y=324+i*92;bool active=i==g.row;
-   box(143,y,825,80,active?green:0x213030);
-   text(168,y+24,25,label[i],active?ink:0xc4cfc8);text(377,y+22,strlen(item[i])>30?21:27,item[i],active?ink:0xffffff);
+  const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Rivals","Start"};
+  const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,g.mode==3?"On foot":garage[g.model],g.mode==3?"Wave cycle":g.night?"Night":"Day",g.mode!=1?"Races only":g.solo?"Solo time attack":"Five rivals","Cross to play"};
+  for(int i=0;i<6;i++){
+   int y=290+i*79;bool active=i==g.row;
+   box(143,y,825,70,active?green:0x213030);
+   text(168,y+20,25,label[i],active?ink:0xc4cfc8);text(377,y+18,strlen(item[i])>30?21:27,item[i],active?ink:0xffffff);
   }
-  text(149,818,23,"D-pad   Select and change      Cross   Start      Options   Back");
-  text(149,869,22,"Hold L2 to skip 10 districts at a time.",green);
+  text(149,840,23,"D-pad   Select and change      Cross   Start      Options   Back");
+  if(g.mode==1){
+   auto&r=save.race[g.race];char a[16]="--",b[16]="--";
+   if(r.best>0)clockText(a,sizeof a,r.best);if(r.solo>0)clockText(b,sizeof b,r.solo);
+   snprintf(line,sizeof line,"Prize GBP %d     Best %s     Solo %s     Wins %d",races[g.race].prize,a,b,r.wins);text(149,784,23,line,green);
+  }else if(g.mode==3&&save.swarmWave){
+   snprintf(line,sizeof line,"Best run    Wave %d     %d points",save.swarmWave,save.swarmScore);text(149,784,23,line,green);
+  }else text(149,784,22,"Hold L2 to skip 10 districts at a time.",green);
+  snprintf(line,sizeof line,"Cash   GBP %d",save.cash);text(149,888,25,line);
  }else{
   if(g.mode>=2)green=0xffb774;
   box(58,55,510,98,ink,224);box(58,55,6,98,green);
@@ -140,9 +187,10 @@ static void hud(Game&g){
   };
   if(!g.driving&&g.mode!=3)dot(g.vehicle,0x4ad7ff);
   if(g.mode==1&&!g.done){
-   Race&r=races[g.race];for(int i=g.next;i<r.n&&i<g.next+50;i++)dot(r.line[i],0xffbf3b);
-   snprintf(line,sizeof line,"Lap %d / %d     %d%%",g.lap,r.laps,int(100.f*g.next/r.n));
-   box(784,55,352,64,ink);text(818,69,28,line,green);
+   Race&r=races[g.race];int from=int(rc.progress*rc.laps*r.n)%r.n;
+   for(int i=0;i<50;i++)if(r.circuit||from+i<r.n)dot(r.line[(from+i)%r.n],0xffbf3b);
+   for(int i=0;i<rc.rivals;i++)dot(rc.car[i].p,0xff5c48);
+   raceUI(g,green,ink);
   }
   if(g.mode>=2){
    for(auto&e:g.enemies)if(e.hp)dot(e.p,0xff674f);
@@ -208,7 +256,8 @@ static void hud(Game&g){
   }
   text(66,770,16,"N");box(180,888,12,12,green);
   for(int i=5;i<=15;i+=2)dot(offset(g.player,g.yaw,i),green);
-  if(g.done){
+  if(g.done&&g.mode==1)resultsUI(g,green,ink);
+  else if(g.done){
    box(495,370,930,288,ink);text(548,414,52,g.mode==1?"Finish":g.mode==3?"Swarm over":"Outbreak over",green);
    if(g.mode==3){
     snprintf(line,sizeof line,"Wave %d    %d pts    %d headshots    Best x%d    %d bosses",sw.wave,sw.score,sw.heads,sw.best,sw.bosses);

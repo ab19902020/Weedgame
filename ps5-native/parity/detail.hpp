@@ -5,10 +5,9 @@ static Index *findDetail(Index key){
  for(int i=0;i<detailCount;i++)if(details[i].x==key.x&&details[i].z==key.z)return details+i;
  return nullptr;
 }
-static void scenery(Tile&t,Index&k){
- check(k.len>0&&k.len<16000000&&lseek(detailFD,k.off,SEEK_SET)==k.off,"scenery index");
- int keep=fd;fd=detailFD;
- auto src=new unsigned char[k.len];take(src,k.len);fd=keep;
+static Vertex* scenery(Index&k,int&total){
+ check(k.len>0&&k.len<16000000,"scenery index");
+ auto src=new unsigned char[k.len];takeAt(detailFD,src,k.len,k.off);
  unsigned long size=16000000;auto raw=new unsigned char[size];
  check(uncompress(raw,&size,src,k.len)==0&&size>=12,"scenery inflate");delete[]src;
  float base;int n,s;memcpy(&base,raw,4);memcpy(&n,raw+4,4);memcpy(&s,raw+8,4);
@@ -50,6 +49,5 @@ static void scenery(Tile&t,Index&k){
   }
  }
  delete[]raw;
- if(count)t.extra={rtc_add(gpu,v,count,atlas,768,288,false)};
- delete[]v;
+ total=count;return v;
 }

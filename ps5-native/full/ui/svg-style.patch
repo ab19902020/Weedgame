@@ -1,0 +1,61 @@
+--- a/src/node/serialize.rs	2027-01-02 08:28:12.702871047 +0000
++++ b/src/node/serialize.rs	2027-01-02 08:28:12.703311414 +0000
+@@ -246,8 +246,58 @@
+                     }
+                 }
+ 
++                // Style sheets set these as `--svg-fill` and so on, as Stylo has no SVG properties
++                let mut from_style: Vec<(&str, String)> = Vec::new();
++                if opts.resolve_current_color {
++                    let read = |node: &Node, name: &str| -> String {
++                        let id = style::properties::OwnedPropertyDeclarationId::Custom(
++                            style::Atom::from(format!("svg-{name}")),
++                        );
++                        node.primary_styles()
++                            .map(|s| s.computed_value_to_string(id.as_borrowed()))
++                            .unwrap_or_default()
++                    };
++                    for name in [
++                        "fill",
++                        "stroke",
++                        "stroke-width",
++                        "stroke-linecap",
++                        "stroke-linejoin",
++                        "stroke-dasharray",
++                    ] {
++                        let value = read(self, name);
++                        let value = value.trim();
++                        if value.is_empty() {
++                            continue;
++                        }
++                        let inherited = nesting > 0
++                            && self
++                                .parent
++                                .is_some_and(|id| read(&self.tree()[id], name).trim() == value);
++                        if !inherited {
++                            let value = match &current_color {
++                                Some(color) if value.eq_ignore_ascii_case("currentcolor") => {
++                                    color.to_string()
++                                }
++                                _ => value.to_string(),
++                            };
++                            from_style.push((name, value));
++                        }
++                    }
++                }
++                for (name, value) in &from_style {
++                    writer.push(' ');
++                    writer.push_str(name);
++                    writer.push_str("=\"");
++                    encode_quoted_attribute_to_string(value, writer);
++                    writer.push('"');
++                }
++
+                 let mut declared_prefixes = Vec::new();
+                 for attr in data.attrs() {
++                    if from_style.iter().any(|(name, _)| *name == &*attr.name.local) {
++                        continue;
++                    }
+                     if opts.skip_root_transform
+                         && nesting == 0
+                         && attr.name.expanded() == nsname!("transform")

@@ -1,0 +1,4 @@
+d475e2877294bb1220af7ff729e148536cc1bd2093109cf8f8a68614b5a85f4a  Run-the-County-PS5-WGPU-12.zip
+Verified all 20 Preview 12 files PPSA99198
+Passed startup markers, error messages, wrong length, corruption and full read. All SHA-256 blocks match this download.
+Passed startup markers, error messages, wrong length, corruption and full read. All CRC checks passed. This checks for accidental damage only.

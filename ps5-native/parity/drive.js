@@ -2,8 +2,10 @@
 gather(t,dt){
  this.near=[]
  this.events.length=0
+ for(const o of field()||[])if(o&&o!==t&&Math.hypot(t.x-o.x,t.z-o.z)<10)this.near.push(o)
+ if(!t.player)return
  const seen=new Set()
- for(const [id,x,z,angle,index,speed] of this.rows){
+ for(const [id,x,z,angle,index,speed,y] of this.rows){
   const model=specs[index],def=Os[model]
   let other=this.pool.get(id)
   if(!other||other.model!==model){
@@ -12,7 +14,7 @@ gather(t,dt){
   }
   seen.add(id)
   if(!this.loose.has(other)){
-   Object.assign(other,{x,z,heading:angle,v:speed})
+   Object.assign(other,{x,z,heading:angle,v:speed,y})
   }else{
    const ph=this.ph(other)
    const steps=Math.max(1,Math.ceil(Math.hypot(ph.vx,ph.vz)*dt/.25))
@@ -23,7 +25,7 @@ gather(t,dt){
    }
    ph.vx*=Math.exp(-1.1*dt);ph.vz*=Math.exp(-1.1*dt);ph.w*=Math.exp(-2*dt)
   }
-  other.y=terrain(other.x,other.z)
+  other.y=terrain(other.x,other.z,other.y??y)
   if(Math.hypot(t.x-other.x,t.z-other.z)<10)this.near.push(other)
  }
  for(const [id,v] of this.pool)if(!seen.has(id)){this.loose.delete(v);this.pool.delete(id)}
@@ -48,11 +50,12 @@ collide(t,e,s,dt){
  return this.impact
 }
 };
-const terrain=(x,z)=>typeof height==='function'?height(x,z):0
-const game={tiles:{landcover:()=>groundType,ground:terrain},racing:{race:false},time:0,events:{emit(){}}}
+const terrain=(x,z,y)=>typeof height==='function'?height(x,z,Number.isFinite(y)?y:undefined):0
+const game={tiles:{landcover:(x,z)=>playerLand||typeof land12!=='function'?groundType:land12(x,z),ground:terrain},racing:{race:false},time:0,events:{emit(){}}}
 const engine=new gN(game),cam={aspect44:16/9}
 engine.pool=new Map
-let car,groundType
+let car,groundType,playerLand
+__RACE12__
 return function(model,x,z,yaw,dt,gas,steer,hb,land,grade,race,reset){
  const heading=yaw-Math.PI/2
  if(reset||!car||car.model!==specs[model]){
@@ -62,14 +65,15 @@ return function(model,x,z,yaw,dt,gas,steer,hb,land,grade,race,reset){
  }
  engine.rows=typeof lane11==='function'?lane11():[]
  engine.lastX=car.x=x;engine.lastZ=car.z=z;engine.lastHeading=car.heading=heading
- engine.impact=0;groundType=land;game.racing.race=!!race;game.time+=dt
+ engine.impact=0;groundType=land;playerLand=true;game.racing.race=!!race;game.time+=dt
  const ph=engine.ph(car)
  if(reset)ph.groundGrade=grade
  const v=ph.vx*Math.cos(heading)+ph.vz*Math.sin(heading)
  const braking=gas*v<0&&Math.abs(v)>.8
  engine.drive(car,dt,{throttle:braking?0:gas,brake:braking?Math.abs(gas):0,steer,handbrake:!!hb,assists:1})
+ playerLand=false
  if(typeof move11==='function')for(const [id,o] of engine.pool){
-  if(engine.loose.has(o))move11(id,o.x,o.z,o.heading,...o.dmg)
+  if(engine.loose.has(o))move11(id,o.x,o.z,o.heading,...o.dmg,o.y)
  }
  const camera=chase44(car,cam,dt,Math.abs(car.sp),false)
  return [car.x,car.z,car.heading+Math.PI/2,car.sp,ph.gear,ph.rpm,ph.red||IZ(car).redline,ph.slip,engine.impact,ph.steer,ph.surf,

@@ -1,0 +1,18 @@
+Linux host, Mesa llvmpipe, final Preview 12 assets. Not a PS5 run.
+County wgpu adapter Gl llvmpipe (LLVM 20.1.2, 256 bits)
+native wgpu ready
+Tile loader ready
+New progress
+County loaded
+Passed phone, six playlists, decoded audio, station controls, map, mute and nine voice groups
+Passed melee timing, death and restart
+Passed aim, firing, reload, weapon switching, wheel, cover and reset
+Passed original Swarm35 with 11 initial infected, scoring, waves, boss and reset
+Passed world, gameplay, QuickJS and renderer
+
+ground12.cpp
+Road height: 27 of 37307 points over 0.6 m out, worst 1.39 m, largest step 1.32 m
+Passed road height on all 22 venues, and the same spot over and under a bridge
+
+car11.cpp
+Passed native traffic collision and ramp with 80 airborne frames and 6.19 m peak height

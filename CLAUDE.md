@@ -1,8 +1,16 @@
 # Run the County · PS5 continuation
 
-## Current checkpoint • Preview 11
+## Current checkpoint • Preview 14, the full port
 
-Read [the native guide](ps5-native/parity/README.md). Run `python3 ps5-native/assemble11.py /tmp/rtc11` from the branch root for PPSA99197. Optionally append the path to an existing PPSA99196 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases. The following Preview 06 instructions are historical.
+PPSA99200, in [ps5-native/full](ps5-native/full/README.md). Run `python3 ps5-native/assemble14.py /tmp/rtc14` from the branch root. Adds the DualSense, 4K and 120 Hz output, in-between pictures, built house fronts and better light to Preview 13. Nothing has run on a PS5 yet.
+
+## Earlier checkpoint • Preview 13
+
+Previews 1 to 12 rewrote parts of the game natively. From Preview 13 the console runs the game's own dev-87 script, in [ps5-native/full](ps5-native/full/README.md). Continue there. Run `python3 ps5-native/assemble13.py /tmp/rtc13` from the branch root for PPSA99199. Nothing has run on a PS5 yet.
+
+## Earlier checkpoint • Preview 12
+
+Read [the native guide](ps5-native/parity/README.md). Run `python3 ps5-native/assemble12.py /tmp/rtc12` from the branch root for PPSA99198. Optionally append the path to an existing PPSA99197 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases. The following Preview 06 instructions are historical.
 
 Use the [PS5 branch](https://github.com/ab19902020/Weedgame/tree/ps5-parity-dev87) of ab19902020/Weedgame. The dev-87 source and Preview 06 baseline are at 3b1007e9bcf693168c8328ea2ba3f721ca8e67d0. Work on a child branch and keep main and earlier previews intact.
 
