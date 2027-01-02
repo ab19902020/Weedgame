@@ -2,10 +2,10 @@
 static std::atomic<int> rpm{0},shots{0},blast{0};
 struct Sample{int16_t *data;int length;};
 static Sample clips[10];
-static std::atomic<int> reloads{0};
+static std::atomic<int> reloads{0},tones{0};
 static void publishSound(){
  shots.store((shotSerial<<3)|shotKind);
- reloads.store((reloadSerial<<3)|reloadKind);
+ reloads.store((reloadSerial<<3)|reloadKind);tones.store(beeps);
 }
 static void mix(int16_t*buf){
  media.begin();
@@ -17,6 +17,8 @@ static void mix(int16_t*buf){
  int s=shots.load(),b=blast.load();
  if(prev!=s){gun=0;shotClip=shotMap[s&7];}if(b!=last)boom=0;prev=s;last=b;
  float rate=rpm.load()*.001f;
+ static int tone=0,left=0;static float pitch12=0,turn=0; // start lights: three short tones and a longer, higher one
+ int beep=tones.load();if(beep!=tone){bool go=beep-tone>=16;tone=beep;left=go?26000:7000;pitch12=go?.1152f:.0720f;}
  for(int i=0;i<512;i++){
   float sample=clips[0].data[ambient++]*.36f;if(ambient>=clips[0].length)ambient=0;
   if(rate>0){sample+=clips[1].data[int(cursor)]*.42f;cursor+=rate;if(cursor>=clips[1].length)cursor=0;}
@@ -24,6 +26,7 @@ static void mix(int16_t*buf){
   if(reload>=0&&reload<clips[reloadClip].length)sample+=clips[reloadClip].data[reload++]*.45f;
   if(boom>=0&&boom<clips[3].length)sample+=clips[3].data[boom++]*.62f;
   sample+=media.sample(i);
+  if(left>0){left--;turn+=pitch12;if(turn>6.2831853f)turn-=6.2831853f;sample+=sinf(turn)*fminf(1,left/1500.f)*5200;}
   buf[i*2]=buf[i*2+1]=int16_t(fminf(32766,fmaxf(-32766,sample)));
  }
 }

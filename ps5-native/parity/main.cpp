@@ -86,13 +86,18 @@ static void frame(Game&g){
   Point o={float(t.key.x*256),float(t.key.z*256)};
   draw(t.mesh,0,o);draw(t.extra,12,o);
  }
+ for(int i=0;i<(g.mode==1?rc.rivals:0);i++){
+  Rival&r=rc.car[i];if(distance(r.p,g.player)>420||!lookup(cell(r.p.x),cell(r.p.z)))continue;
+  float a=roundf(fmaxf(-1,fminf(1,r.nose))*1024+1024)*2048+roundf(fmaxf(-.99f,fminf(.99f,r.bank))*1024+1024);
+  draw(cars[r.type],8,r.p,r.y+.035f,r.angle,a);damage11(r.dents);
+ }
  if(g.mode!=3&&(!g.driving||g.camera!=2)){
   float angles=roundf(fmaxf(-1,fminf(1,g.nose))*1024+1024)*2048+roundf(fmaxf(-.99f,fminf(.99f,g.bank))*1024+1024);
   draw(cars[g.model],8,g.vehicle,g.carY+.035f,g.heading,angles);damage11(g.dents);
  }
  if(!g.driving&&!sight&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
- for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle,2098176.f);damage11(wreck[i].dents);}
- for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,a.spin>0?sinf(g.phase*(a.spin>2?11:6)+i):0);}
+ for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p,a.y)+.05f,a.angle,2098176.f);damage11(wreck[i].dents);}
+ for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p,a.y)+.05f,a.angle+3.14159f,a.spin>0?sinf(g.phase*(a.spin>2?11:6)+i):0);}
  if(g.mode>=2&&!g.menu)infected.render(g);
  if(g.mode==3){
   for(int i=0;i<sw.items;i++){
@@ -104,8 +109,8 @@ static void frame(Game&g){
   if(jet.visible)draw(plane,11,jet.p,jet.y,-jet.angle,jet.pitch);
  }
  if(g.mode==1&&!g.done){
-  auto &r=races[g.race];
-  for(int i=g.next;i<r.n&&i<g.next+24;i+=5)draw(marker,i==g.next?9:10,r.line[i],ground(r.line[i])+1,g.phase*2);
+  Point q=rc.target;float a=bearing(g.player,q)+1.5708f;
+  if(lookup(cell(q.x),cell(q.z)))for(float side:{-4.5f,0.f,4.5f})draw(marker,side==0?9:10,offset(q,a,side),ground(q)+1,g.phase*2);
  }
  hud(g);
  GLuint image=rtc_render(gpu,commands,ncalls,font,g.title?home:g.mapOpen?chart:nullptr,batch,used,night);
@@ -139,22 +144,23 @@ static void asset(const char*name){
  fd=open(path,O_RDONLY);check(fd>=0,name);
 }
 #include "audio.hpp"
-int main(){
+static EGLDisplay d;static EGLSurface surf;
+static void boot(Game&g){
 #ifdef HOST
  const int surface=EGL_PBUFFER_BIT;
 #else
  const int surface=EGL_WINDOW_BIT;
 #endif
- EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+ d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
  EGLConfig cfg=nullptr;EGLint num=0;
  EGLint attrs[]={EGL_SURFACE_TYPE,surface,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE};
  EGLint ctx[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,3,EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
  check(eglInitialize(d,nullptr,nullptr)&&eglBindAPI(EGL_OPENGL_API)&&eglChooseConfig(d,attrs,&cfg,1,&num)&&num,"EGL");
 #ifdef HOST
  EGLint size[]={EGL_WIDTH,1920,EGL_HEIGHT,1080,EGL_NONE};
- auto surf=eglCreatePbufferSurface(d,cfg,size);
+ surf=eglCreatePbufferSurface(d,cfg,size);
 #else
- auto surf=eglCreateWindowSurface(d,cfg,(EGLNativeWindowType)0,nullptr);
+ surf=eglCreateWindowSurface(d,cfg,(EGLNativeWindowType)0,nullptr);
 #endif
  auto context=eglCreateContext(d,cfg,EGL_NO_CONTEXT,ctx);
  check(eglMakeCurrent(d,surf,surf,context),"context");
@@ -172,15 +178,23 @@ int main(){
  asset("guns.bin");for(auto &m:weapons)m=load();close(fd);
  asset("infected.bin");infected.loadData();close(fd);
  asset("rig.bin");rig.init();close(fd);
- asset("county.bin");unsigned magic;take(&magic,4);check(magic==0x33435452,"RTC3");
+ asset("races.bin");raceInit();close(fd);
+ asset("decks.bin");deckInit();close(fd);
+ asset("county.bin");countyFD=fd;unsigned magic;take(&magic,4);check(magic==0x33435452,"RTC3");
  take(&numRaces,4);check(numRaces==22,"races");
  for(int i=0;i<numRaces;i++){auto&r=races[i];take(&r,64);check(r.n>2&&r.n<=5000,"race length");take(r.line,8*r.n);}
  take(&numZones,4);check(numZones==206,"places");take(zones,numZones*sizeof(District));
- take(&numTiles,4);check(numTiles==6035,"tiles");take(indexMap,numTiles*sizeof(Index));
+ take(&numTiles,4);check(numTiles==6035,"tiles");take(indexMap,numTiles*sizeof(Index));qsort(indexMap,numTiles,sizeof(Index),order12);loaderStart();
+ puts(saveRead()?"Progress loaded":"New progress");
  Vertex v[]={{-1,2,0,{}},{1,2,0,{}},{0,0,0,{}},{0,2,-1,{}},{0,2,1,{}},{0,0,0,{}}};
  marker=upload(v,6);
-
- static Game g;g.start();puts("County loaded");
+ g.model=save.model>=0&&save.model<10?save.model:0;g.camera=save.camera%3;media.volume=save.volume<0||save.volume>10?7:save.volume;media.muted=save.muted!=0;g.start();puts("County loaded");
+}
+int main(){
+#ifdef HOST
+ unlink(savePath);
+#endif
+ static Game g;boot(g);
 #ifdef HOST
  auto capture=[&](const char*file){
   frame(g);auto*b=new unsigned char[1920*1080*3];glReadPixels(0,0,1920,1080,GL_RGB,GL_UNSIGNED_BYTE,b);
@@ -222,12 +236,8 @@ int main(){
  check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive11.ppm");push(0x100000);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(0x100000);push(0x8000);check(g.waypoint==-1,"clear pin");
  push(8);push(32);capture("menu.ppm");push(0x4000);check(g.driving&&g.mode==1,"trial");capture("race.ppm");
  for(int k=0;k<numRaces;k++){
-  g.race=k;g.start();auto&r=races[k];
-  for(int lap=0;lap<r.laps;lap++)for(int i=0;i<r.n;i++){
-   g.player=g.vehicle=r.line[i];stream(g.player);
-   check(clearAt(g.player,1),"blocked route");push(0);
-  }
-  check(g.done,"finish");
+  g.race=k;g.start();auto&r=races[k];check(rc.rivals==5&&rc.place==6&&rc.state==0,"race grid");
+  for(int i=0;i<r.n;i++){g.player=r.line[i];stream(g.player);check(clearAt(g.player,1),"blocked route");}
  }
  g.mode=0;
  for(int i=0;i<numZones;i++){

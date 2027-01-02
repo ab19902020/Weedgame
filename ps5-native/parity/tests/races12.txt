@@ -1,0 +1,25 @@
+race12.cpp: whole races on the streamed map, the shipped AI driving the player's car.
+Resets are the test driver getting stuck and pressing Down.
+Race 0 Woodley Streets (solo): time 322.5 place 1/1 prize 1500 cash 3000, resets 0, tick mean 0.13 ms worst 7.6 ms, 0 over 16 ms, tiles in background 142 in place 0
+Race 0 Woodley Streets: time 324.7 place 5/6 prize 0 cash 1500, resets 0, tick mean 0.64 ms worst 8.2 ms, 0 over 16 ms, tiles in background 143 in place 0
+Race 1 Reading IDR Night Run: time 320.9 place 6/6 prize 0 cash 1500, resets 1, tick mean 0.56 ms worst 17.1 ms, 2 over 16 ms, tiles in background 144 in place 0
+Race 2 M4 Sprint: Junction 10 to 8/9: time 157.7 place 2/6 prize 1600 cash 3100, resets 0, tick mean 0.67 ms worst 4.4 ms, 0 over 16 ms, tiles in background 185 in place 0
+Race 3 Hurst to Twyford Lanes: time 146.8 place 6/6 prize 0 cash 3100, resets 0, tick mean 0.69 ms worst 4.9 ms, 0 over 16 ms, tiles in background 54 in place 0
+Race 4 Bracknell Roundabouts: time 332.9 place 6/6 prize 0 cash 3100, resets 2, tick mean 0.32 ms worst 5.6 ms, 0 over 16 ms, tiles in background 104 in place 0
+Race 5 Wokingham to Bracknell Dash: time 256.0 place 6/6 prize 0 cash 3100, resets 6, tick mean 0.66 ms worst 6.3 ms, 0 over 16 ms, tiles in background 91 in place 0
+Race 6 Caversham Heights Circuit: time 269.1 place 2/6 prize 960 cash 2460, resets 0, tick mean 0.77 ms worst 8.9 ms, 0 over 16 ms, tiles in background 96 in place 0
+Race 7 Earley Park Loop: time 279.0 place 5/6 prize 0 cash 2460, resets 0, tick mean 0.64 ms worst 11.3 ms, 0 over 16 ms, tiles in background 171 in place 0
+Race 8 Winnersh Triangle Circuit: time 273.2 place 6/6 prize 0 cash 2460, resets 0, tick mean 0.39 ms worst 6.3 ms, 0 over 16 ms, tiles in background 119 in place 0
+Race 9 Shinfield Country Loop: time 298.7 place 6/6 prize 0 cash 2460, resets 1, tick mean 0.44 ms worst 5.4 ms, 0 over 16 ms, tiles in background 111 in place 0
+Race 10 Wokingham Market Circuit: time 291.2 place 4/6 prize 0 cash 2460, resets 0, tick mean 0.54 ms worst 6.4 ms, 0 over 16 ms, tiles in background 120 in place 0
+Race 11 Reading West & Tilehurst Run: time 263.3 place 1/6 prize 2400 cash 3900, resets 0, tick mean 0.54 ms worst 6.3 ms, 0 over 16 ms, tiles in background 122 in place 0
+Race 12 Sonning River Sprint: time 211.6 place 6/6 prize 0 cash 3900, resets 1, tick mean 0.47 ms worst 8.9 ms, 0 over 16 ms, tiles in background 96 in place 0
+Race 13 A329(M) Express Blast: time 219.7 place 6/6 prize 0 cash 3900, resets 0, tick mean 0.76 ms worst 6.0 ms, 0 over 16 ms, tiles in background 174 in place 0
+Race 14 M4 Westbound Cannonball: time 214.8 place 5/6 prize 0 cash 3900, resets 0, tick mean 0.59 ms worst 5.4 ms, 0 over 16 ms, tiles in background 233 in place 0
+Race 15 Reading to Woodley Street Run: time 202.9 place 6/6 prize 0 cash 1500, resets 2, tick mean 0.54 ms worst 16.9 ms, 1 over 16 ms, tiles in background 71 in place 0
+Race 16 Lower Earley to Shinfield Rally: time 175.6 place 5/6 prize 0 cash 1500, resets 1, tick mean 0.82 ms worst 10.6 ms, 0 over 16 ms, tiles in background 78 in place 0
+Race 17 Twyford to Wokingham Backroads: time 238.8 place 6/6 prize 0 cash 1500, resets 1, tick mean 0.45 ms worst 6.7 ms, 0 over 16 ms, tiles in background 123 in place 0
+Race 18 Thames Valley Sprint: time 190.3 place 6/6 prize 0 cash 1500, resets 0, tick mean 0.52 ms worst 17.0 ms, 1 over 16 ms, tiles in background 89 in place 0
+Race 19 Binfield & Bracknell GP: time 321.2 place 5/6 prize 0 cash 1500, resets 0, tick mean 0.41 ms worst 5.0 ms, 0 over 16 ms, tiles in background 120 in place 0
+Race 20 Arborfield Country Sprint: time 215.8 place 5/6 prize 0 cash 1500, resets 5, tick mean 0.76 ms worst 7.1 ms, 0 over 16 ms, tiles in background 88 in place 0
+Race 21 Berkshire Grand Tour: time 357.4 place 6/6 prize 0 cash 1500, resets 1, tick mean 0.50 ms worst 32.8 ms, 1 over 16 ms, tiles in background 256 in place 0

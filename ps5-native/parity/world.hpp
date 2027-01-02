@@ -2,12 +2,18 @@ extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,uns
 struct District{char name[48];Point p,q;};
 struct Race{char name[48];int n,laps,prize,circuit;Point line[5000];};
 struct Index{int x,z,off,len;};
-struct Lane{int n;Point p[16];};
+struct Lane{int n;Point p[16];float y[16];};
 struct Tile{
  Index key;Mesh mesh,extra;float y[4225];Lane lanes[16];int n;
  unsigned char map[512*512];
 };
+// pread keeps the two map files usable from the loading thread and the main thread.
+static void takeAt(int file,void*data,size_t n,long long at){
+ char*p=(char*)data;
+ while(n){ssize_t r=pread(file,p,n,at);check(r>0,"map truncated");p+=r;n-=r;at+=r;}
+}
 #include "detail.hpp"
+static int countyFD;
 static Tile tiles[9];
 static Index indexMap[7000];
 static District zones[256];
@@ -17,6 +23,19 @@ static Mesh cal,cars[10],citizens[12],zed[3],plane,marker;
 static Mesh load(){
  unsigned n;take(&n,4);check(n<=200000&&n%3==0,"model");
  Vertex *v=new Vertex[n];take(v,n*16);auto m=upload(v,n);delete[] v;return m;
+}
+static const Index* findTile(int x,int z){
+ // indexMap is sorted once after loading.
+ int a=0,b=numTiles-1;
+ while(a<=b){
+  int m=(a+b)/2;const Index&k=indexMap[m];
+  if(k.x==x&&k.z==z)return &k;
+  if(k.x<x||(k.x==x&&k.z<z))a=m+1;else b=m-1;
+ }
+ return nullptr;
+}
+static int order12(const void*a,const void*b){
+ auto p=(const Index*)a,q=(const Index*)b;return p->x!=q->x?(p->x<q->x?-1:1):p->z!=q->z?(p->z<q->z?-1:1):0;
 }
 static int cell(float x){return int(floorf(x/256));}
 static Tile* lookup(int x,int z){
@@ -29,17 +48,14 @@ static float terrain(Tile &t,float x,float z){
  if(x+z<=1)return a[0]+(a[1]-a[0])*x+(a[65]-a[0])*z;
  return a[66]+(a[65]-a[66])*(1-x)+(a[1]-a[66])*(1-z);
 }
-static float ground(Point p){
- int i=cell(p.x),j=cell(p.z);Tile*t=lookup(i,j);
- return t?terrain(*t,p.x-i*256,p.z-j*256):0;
-}
+#include "surface.hpp"
 static bool clearAt(Point p,int r){
  int i=cell(p.x),j=cell(p.z);Tile*t=lookup(i,j);
  if(!t)return false;
  int x=int((p.x-i*256)*2),z=int((p.z-j*256)*2);
  for(int y=z-r;y<=z+r;y++)for(int u=x-r;u<=x+r;u++){
   if(y<0||u<0||y>=512||u>=512)continue;
-  int c=t->map[y*512+u];if(c==8||c==255)return false;
+  int c=t->map[y*512+u];if((c==8&&!onDeck(p,.5f))||(c==255&&!onDeck(p,3)))return false;
  }
  return true;
 }
@@ -47,11 +63,16 @@ static void unload(Tile&t){
  if(!t.key.off)return;
  rtc_free(t.extra.resource);t.extra={};rtc_free(t.mesh.resource);t.mesh={};t.key={};
 }
-static void decode(Tile&t,Index key){
- static unsigned char compressed[1024*1024],buf[2*1024*1024];
- check(key.len>0&&key.len<int(sizeof compressed)&&lseek(fd,key.off,SEEK_SET)==key.off,"tile index");
- take(compressed,key.len);unsigned long len=sizeof buf;
+// A tile ready for upload. Built away from the frame, so crossing a boundary does not stop the game.
+struct Built{Tile tile;Vertex*base,*extra;int nbase,nextra;};
+static Built* decode(Index key){
+ static const int packed=1024*1024,plain=2*1024*1024,most=250000;
+ auto out=new Built();Tile&t=out->tile;t.mesh={};t.extra={};
+ auto compressed=new unsigned char[packed],buf=new unsigned char[plain];
+ check(key.len>0&&key.len<packed,"tile index");
+ takeAt(countyFD,compressed,key.len,key.off);unsigned long len=plain;
  check(uncompress(buf,&len,compressed,key.len)==0,"tile inflate");
+ delete[]compressed;
  size_t at=0;
  auto get=[&](void*p,size_t n){check(at+n<=len,"tile length");memcpy(p,buf+at,n);at+=n;};
  t.key=key;
@@ -59,10 +80,10 @@ static void decode(Tile&t,Index key){
  for(float &h:t.y){uint16_t v;get(&v,2);h=base+.01f*v;}
  get(t.map,sizeof t.map);
  get(&t.n,4);check(t.n>=0&&t.n<=16,"lanes");
- for(int i=0;i<t.n;i++){Lane &l=t.lanes[i];get(&l.n,4);check(l.n>=3&&l.n<=16,"lane");get(l.p,l.n*8);}
- static Vertex vertices[250000];int n=0;
+ for(int i=0;i<t.n;i++){Lane &l=t.lanes[i];get(&l.n,4);check(l.n>=3&&l.n<=16,"lane");get(l.p,l.n*8);for(int j=0;j<l.n;j++)l.y[j]=pointY(t,l.p[j]);}
+ auto vertices=new Vertex[most];int n=0;
  auto vert=[&](float x,float y,float z,int c){
-  check(n<250000,"tile geometry");vertices[n++]={x,y,z,{uint8_t(c>>16),uint8_t(c>>8),uint8_t(c),255}};
+  check(n<most,"tile geometry");vertices[n++]={x,y,z,{uint8_t(c>>16),uint8_t(c>>8),uint8_t(c),255}};
  };
  for(int z=0;z<64;z++)for(int x=0;x<64;x++){
   auto grid=[&](int i,int j){vert(i*4,t.y[i+65*j],j*4,0);};
@@ -99,19 +120,17 @@ static void decode(Tile&t,Index key){
   }
  }
  check(at==len,"tile remainder");
- t.mesh=upload(vertices,detail?original:n,t.map);if(detail)scenery(t,*detail);
+ delete[]buf;
+ out->base=vertices;out->nbase=original;out->nextra=0;out->extra=scenery(*detail,out->nextra);
+ return out;
 }
-static void stream(Point p){
- static int oldX=999,oldZ=999;
- int x=cell(p.x),z=cell(p.z);if(x==oldX&&z==oldZ)return;
- oldX=x;oldZ=z;
- rtc_flush(gpu);
- for(auto&t:tiles)if(abs(t.key.x-x)>1||abs(t.key.z-z)>1)unload(t);
- for(int i=0;i<numTiles;i++){
-  auto k=indexMap[i];if(abs(k.x-x)>1||abs(k.z-z)>1||lookup(k.x,k.z))continue;
-  for(auto&t:tiles)if(!t.key.off){decode(t,k);break;}
- }
+static void install(Tile&t,Built*b){
+ t=b->tile;
+ t.mesh=upload(b->base,b->nbase,t.map);
+ if(b->nextra)t.extra={rtc_add(gpu,b->extra,b->nextra,atlas,768,288,false)};
+ delete[]b->base;delete[]b->extra;delete b;
 }
+#include "loader.hpp"
 static int nearest(Point p){
  int k=0;for(int i=1;i<numZones;i++)if(distance(zones[i].p,p)<distance(zones[k].p,p))k=i;return k;
 }

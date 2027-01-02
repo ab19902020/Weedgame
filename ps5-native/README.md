@@ -1,6 +1,6 @@
 # Run the County for PS5
 
-**[Preview 11](parity/README.md) adds dev-87 ground contact, jumps, chase camera and traffic impact response.** Run `python3 ps5-native/assemble11.py /tmp/rtc11` from the branch root for PPSA99197. Optionally append the path to an existing PPSA99196 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
+**[Preview 12](parity/README.md) adds dev-87 races against five rivals, road decks on bridges and flyovers, background map loading and saved progress.** Run `python3 ps5-native/assemble12.py /tmp/rtc12` from the branch root for PPSA99198. Optionally append the path to an existing PPSA99197 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
 
 **Work on [parity](parity).** This is a partial native port of 1.9.20 dev-87. The working branch is ps5-parity-dev87 in ab19902020/Weedgame. The original game is in [game/www](../game/www). See [the handoff](HANDOFF.md) before starting. Never edit generated web files directly.
 

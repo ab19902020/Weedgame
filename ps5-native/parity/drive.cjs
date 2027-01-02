@@ -16,8 +16,13 @@ const body=[
    if(start<0||!item.includes('pack:"'+name+'"'))throw Error(name)
    return item
  }).join(',')+'};const specs=Object.keys(Os);',
- 'const '+part('kht=',',Sht=')+';',
- part('function $w(o14,t=.05)','function Dj('),
+  'const '+part('kht=','function $w(')+';',
+ part('function $w(o14,t=.05)','function Bht('),
+ part('var Fj=1.6','function Nht('),
+ 'const '+part('Mht=(o14,t,e)=>','vht=').replace(/,$/,'')+';',
+ 'const '+part('u3=9.81,kqt=','/* ---- racing (dev-62)'),
+ part('function Iqt(','var Gqt='),
+ part('function far67(','const GP62='),
  part('function Rut(o14,t){',';',source.indexOf('function Rut(o14,t){'))+';throw Error("Off-road motorcycle input unsupported")}',
  part('function spin45(','function flight30('),
  part('function u$(','function tm('),
@@ -31,8 +36,8 @@ const body=[
  part('finish(t,e,s,i){','};function cqt(',base),
  part('kick(t,e,s,i,n,a,r){','flush(t)',base),
  part('makeLoose(t){','surface(t,e){',base),
- fs.readFileSync(path.join(__dirname,'drive.js'),'utf8')
+ fs.readFileSync(path.join(__dirname,'drive.js'),'utf8').replace('__RACE12__',()=>fs.readFileSync(path.join(__dirname,'race12.js'),'utf8'))
 ].join('\n')
 const code='globalThis.drive10=(()=>{'+body+'\n})()'
-if(process.argv[3])fs.writeFileSync(process.argv[3],'static const char drivingSource[]=R"RTC10('+code+')RTC10";\n')
+if(require.main===module&&process.argv[3])fs.writeFileSync(process.argv[3],'static const char drivingSource[]=R"RTC10('+code+')RTC10";\n')
 module.exports=code

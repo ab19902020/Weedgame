@@ -13,6 +13,12 @@ mkdir -p county/{code,assets,sys}
 (cd "$here/gpu" && bash build)
 cp "${CARGO_TARGET_DIR:-$here/gpu/target}/x86_64-ps5-freebsd/release/libcounty_gpu.a" county/
 sed -i "/^ninja_edge LINK /{ /--gc-sections/!s/--eh-frame-hdr/--eh-frame-hdr --gc-sections/; }" tools/build.sh
+# Set RTC_BASE to the assets folder of a verified Preview 11 to reuse the files this version does not change.
+if [ -n "${RTC_BASE:-}" ]; then
+ grep ' ./assets/' "$here/CONTENTS11.sha256" | sed 's# ./assets/# ./#' > county/base.sha256
+ (cd "$RTC_BASE" && sha256sum -c --quiet) < county/base.sha256
+ cp "$RTC_BASE"/* county/assets/
+else
 if ! test -s county/assets/county.bin || test "$here/world.cjs" -nt county/assets/county.bin; then
  node "$here/world.cjs" "$www" county/assets/map.tmp
  python3 "$here/crossings.py" county/assets/map.tmp
@@ -30,12 +36,17 @@ python3 "$here/rig.py" "$www" county/assets/rig.bin
 node "$here/roads.cjs" "$www" county/assets/roads.bin
 convert "$www/menu/home.webp" -depth 8 rgba:county/assets/home.bin
 node "$here/bake.cjs" "$www" county/assets/models.bin
+fi
 cp "$here/"*.hpp county/code/
 node "$here/drive.cjs" "$www" county/code/drive10.hpp
+node "$here/races.cjs" "$www" county/assets/races.bin
+node "$here/decks.cjs" "$www" county/assets/decks.bin
 python3 "$here/weapons.py" "$www" county/code/stats.hpp county/assets/guns.bin
 cp "$www/weapons/SOURCES.txt" county/assets/WEAPONS.txt
-python3 "$here/sound.py" "$www" county/assets/audio.bin
-python3 "$here/font.py" "${RTC_FONT:-/usr/share/fonts/truetype/artifacts/inter/Inter_700Bold.ttf}" county/assets/font.bin
+if [ -z "${RTC_BASE:-}" ]; then
+ python3 "$here/sound.py" "$www" county/assets/audio.bin
+ python3 "$here/font.py" "${RTC_FONT:-/usr/share/fonts/truetype/artifacts/inter/Inter_700Bold.ttf}" county/assets/font.bin
+fi
 cp "$www/fonts/LICENSE-Inter.txt" county/assets/
 cp "$www/sfx/CREDITS.txt" county/assets/
 cp "$RTC_PAC/include/quickjs/quickjs.h" county/code/
@@ -43,9 +54,9 @@ cp "$RTC_PAC/lib/quickjs/libquickjs.a" county/
 cp "$here/main.cpp" county/code/
 cp "$here/compat.c" county/code/
 sed "s/heap_size = 128u/heap_size = 512u/" "$gl/app_heap.c" > county/code/app_heap.c
-sed 's/ps5-opengl.log/rtc-wgpu11.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
+sed 's/ps5-opengl.log/rtc-wgpu12.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
 convert "$www/icon192.png" -resize 512x512! PNG32:county/sys/icon0.png
-sed -e 's/01.000.000/1.000.011/g' -e 's/99005/99197/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY1187/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - WGPU Preview 11/' "$gl/param.json" > county/sys/param.json
+sed -e 's/01.000.000/1.000.012/g' -e 's/99005/99198/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY1287/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - WGPU Preview 12/' "$gl/param.json" > county/sys/param.json
 test -f tooling/native/ps5-pie-base.ld || cp tooling/native/ps5-pie.ld tooling/native/ps5-pie-base.ld
 cp "$gl/ps5-pie.ld" tooling/native/
 if grep -q "result.heap_size, std::numeric_limits" tooling/native/sce_module_writer.cpp; then sed -i '/write_u64(result.data, result.heap_size,/s/std::numeric_limits<std::uint64_t>::max()/0x10000000ULL/' tooling/native/sce_module_writer.cpp; fi

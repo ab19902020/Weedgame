@@ -1,8 +1,23 @@
-# Run the County • PS5 WGPU Preview 11
+# Run the County • PS5 WGPU Preview 12
 
-Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99197. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu11.log. It does not import, change or persist saves.
+Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99198. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu12.log. It keeps its own progress file and never reads or changes an Android save.
 
-## Driving in Preview 11
+## New in Preview 12
+
+![Grid, slipstream, second lap and result on Linux](../Races-12-Linux.jpg)
+
+**Races.** All 22 venues run against five rivals. Set Mode to Race, pick a route and a car, and set Rivals to Five rivals or Solo time attack. Circle uses nitro, which refills slowly and faster in a slipstream. Down puts you back on the road. First place pays the full prize, second 40%, third 20%. Solo pays by medal. race12.js holds the race loop. The driver, racing line, skill tiers, slipstream, catch-up and medal code are extracted from app.js by drive.cjs, and races.cjs bakes the lines with the game's own solver. Differences: rivals beyond 240 m follow the line (Android does so from 500 m), because only nine tiles are loaded. Rivals who finish far ahead park at the side behind the line. Motocross, drag and created events are absent.
+
+**Bridges.** Earlier previews put cars on the river bed or the road below at 61 places on the race routes, up to 20 m too low. decks.cjs now bakes every road surface that is off the terrain, and surface.hpp applies dev-87's rule for which surface you stand on. There are no parapets, so a car can go over the edge.
+
+**Map loading.** loader.hpp reads and unpacks tiles on a thread. The main thread uploads at most one a frame. Starting a game still loads in place.
+
+**Progress.** Cash, race records, Swarm best, car, camera and radio volume are kept in /download0/rtc-save12.dat with a checksum. It is written between races and in menus. A damaged file is set aside, not overwritten.
+
+Tests: `node tests/race12.cjs ../../game/www races.bin` for races on flat ground. Substitute tests/race12.cpp or tests/ground12.cpp for main.cpp in the host build. See [races](tests/races12.txt) and [host run](tests/host12.txt). Nothing here has run on a PS5.
+
+## Driving
+
 
 Use Triangle beside the vehicle. R2 accelerates, L2 brakes into reverse, the left stick steers and Square applies the handbrake. Hold R2 and Square with steering at low speed to test a donut. The instrument panel shows gear, speed, RPM, tyre slip and low grip. Engine pitch follows revs. See the [Reading host capture](../Driving-11-Linux.jpg).
 
@@ -59,9 +74,9 @@ L3 toggles crouch on foot. Circle punches and Square kicks. Only infected take m
 
 ## What runs
 
-Preview 11 requires all 6,035 world tiles. The dev-87 worker generated 500,574,981 vertices and 28,637 sign records for the five geometry categories in detail.cjs. The native loader streams a 3 by 3 neighbourhood. Meshes use centimetre quantisation and simplified colours, materials, signs and windows. Terrain, vegetation, collision and elevation still rely in part on the earlier base conversion. Bridge heights may disagree with collision. Loading is synchronous and can stall on crossing a tile boundary. No console performance measurements exist.
+Preview 12 requires all 6,035 world tiles. The dev-87 worker generated 500,574,981 vertices and 28,637 sign records for the five geometry categories in detail.cjs. The native loader streams a 3 by 3 neighbourhood. Meshes use centimetre quantisation and simplified colours, materials, signs and windows. Terrain, vegetation, collision and elevation still rely in part on the earlier base conversion. No console performance measurements exist.
 * A native wgpu scene streams a 3 by 3 tile neighbourhood from all 6,035 manifest entries. The converter reads the dev-87 road network, heights, tree and lamp samples, paths, land cover, water polygons and building footprints. It uses the worker's polygon triangulation function. The result simplifies materials, bridges, roofs and vegetation. The 206 district spawns use nearby road points. Each original race line also paints a traversable corridor on the simplified terrain.
-* The native menu, minimap, basic time trials, movement, ambient vehicles, damage, walkers and rendering are separate implementations. The trials use all 22 dev-87 route lines and lap counts. There is no opponent AI or economy. Cal, 10 vehicle models, 12 pedestrian models, 11 infected models and the far airliner mesh are imported. Traffic follows short sections and lacks full junction AI. Characters have limited procedural motion. The audio mixer combines ten effects with the radio and speech bank.
+* The native menu, minimap, basic time trials, movement, ambient vehicles, damage, walkers and rendering are separate implementations. The trials use all 22 dev-87 route lines and lap counts. Cal, 10 vehicle models, 12 pedestrian models, 11 infected models and the far airliner mesh are imported. Traffic follows short sections and lacks full junction AI. Characters have limited procedural motion. The audio mixer combines ten effects with the radio and speech bank.
 * The executable includes QuickJS. It runs the original Incidents87 class extracted directly from dev-87 app.js, with bindings in events.js. This handles timing, escalating pressure, noise, skids and airliner events. Patrol, supply, full physics, flight effects and the original combat system are incomplete. Current outbreak combat is approximate and line-of-sight through buildings is not tested.
 * No Android WebView is running. Story, full phone and HUD, interiors, original saves, multiplayer, complete physics, other sports and activities, full dialogue coverage and the full JS game loop remain unavailable. The new title has not been tested on console.
 
@@ -89,7 +104,7 @@ export RTC_FONT=/path/to/Inter_700Bold.ttf
 bash ps5-native/parity/build.sh game/www /path/to/disposable-boilerplate /path/to/ps5-opengl-1.0.5
 ```
 
-Output is dist/PPSA99197.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
+Output is dist/PPSA99198.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
 
 
 Additional dependencies include Python 3 with NumPy, SciPy and Pillow, FFmpeg, Inter Bold and the QuickJS headers and static library from PacBrew v0.40.2. The test used QuickJS 2026-06-04. See [QuickJS](https://bellard.org/quickjs/) and the dependency licences. CREDITS.txt and the font licence are included with the assets. Map data © OpenStreetMap contributors under ODbL, heights include Environment Agency public sector data. Generic passenger car pack by Comrade1280 and Citizen NPC Pack 1 by 00amza on Sketchfab under CC BY 4.0, converted to vertex colours.
@@ -114,6 +129,10 @@ The audit inflates every tile and checks all 37,307 race samples. The host test 
 
 ## Verified application folder
 
-Run `python3 ps5-native/assemble11.py /tmp/rtc11` from the branch root. To reuse a verified Preview 10, pass its PPSA99196 directory as a second argument. The script combines the unchanged map with the executable and media chunks and verifies all 18 files against CONTENTS11.sha256. The source build also outputs PPSA99197.zip. Keep the folder structure intact. A ZIP is a transport archive. No installer PKG has been produced or tested. The old package08.py targets Preview 08 only.
+Run `python3 ps5-native/assemble12.py /tmp/rtc12` from the branch root. To reuse a verified Preview 11, pass its PPSA99197 directory as a second argument. The script combines the unchanged map with the executable and media chunks and verifies all 20 files against CONTENTS12.sha256. The source build also outputs PPSA99198.zip. Keep the folder structure intact. A ZIP is a transport archive. No installer PKG has been produced or tested. The old package08.py targets Preview 08 only.
 
-Use the [Preview 11 checker](../County-PS5-Check-11.html) only with the ZIP identified in [the release checks](tests/zip11.txt). To check a fresh build, run `python3 ps5-native/check11.py /path/to/PPSA99197.zip /tmp/check11.html`. The archive is a folder transport ZIP. Previous image and ZIP packaging scripts target earlier builds.
+Use the [Preview 12 checker](../County-PS5-Check-12.html) only with the ZIP identified in [the release checks](tests/zip12.txt), made by makezip12.py. To check a fresh build, run `python3 ps5-native/check12.py /path/to/PPSA99198.zip /tmp/check12.html`. The archive is a folder transport ZIP. Previous image and ZIP packaging scripts target earlier builds.
+
+## How the Preview 12 executable was built
+
+PS5 OpenGL 1.0.5, its Mesa 26.2.8, payload SDK 0.50 and the 2026-06-04 QuickJS were compiled from their tagged sources, because the release downloads were not reachable. The library used the release profile (PS5_SCANOUT_HEIGHT=2160, PS5_SCANOUT_FPS=120, PS5_DYNAMIC_SCANOUT=1). libc.prx came out identical to Preview 11, and the executable imports the same system functions plus pread and fsync. RTC_BASE reuses unchanged Preview 11 assets after checking their hashes. RTC_RUST names the patched Rust toolchain.

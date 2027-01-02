@@ -1,2 +1,2 @@
 export RUSTFLAGS='-C panic=abort --cfg ps5 --cfg libc_unstable_freebsd_version="11"'
-cargo +nightly build --lib --release -j5 -Zbuild-std=std,panic_abort -Zjson-target-spec --target "$PWD/x86_64-ps5-freebsd.json"
+cargo +${RTC_RUST:-nightly} build --lib --release -j5 -Zbuild-std=std,panic_abort -Zjson-target-spec --target "$PWD/x86_64-ps5-freebsd.json"
