@@ -83,7 +83,9 @@ struct Param{float base=0,now=0,prev=0;std::vector<Event> ev;std::vector<Node*> 
  void add(Event e,double now){if(ev.empty()){start=base;startT=now;}ev.insert(std::upper_bound(ev.begin(),ev.end(),e,[](const Event&a,const Event&b){return a.t<b.t;}),e);}
  void cancel(double t){while(!ev.empty()&&ev.back().t>=t)ev.pop_back();}
 };
-struct Ctx{int64_t frames=0;bool on=false;Node*dest=nullptr,*ear=nullptr;};
+struct Ctx{int64_t frames=0;bool on=false;Node*dest=nullptr,*ear=nullptr,*pad=nullptr;};
+// What goes to the speaker of the first controller, mono, as a ring that the mixer fills and the speaker's own thread empties
+static float padRing[8192];static std::atomic<unsigned> padIn{0},padOut{0};
 struct Conv{static const int B=512;int parts=0,ch=1,at=0,fill=0;std::vector<cf> ir[2],hist[2];float in[2][B*2]={},out[2][B]={};
  Conv(Sample*s,bool norm){ch=s->ch;parts=(s->n+B-1)/B;float g=1;if(norm){double p=0;for(int i=0;i<s->n*s->ch;i++)p+=s->d[i]*(double)s->d[i];p=sqrt(p/(s->n*(double)s->ch));g=float(1/std::max(p,0.000125)*0.00125*(44100./s->rate));}
   for(int c=0;c<2;c++){ir[c].resize(parts*B*2);hist[c].assign(parts*B*2,0);auto d=s->d+(c<ch?c:0)*s->n;for(int p=0;p<parts;p++){auto x=&ir[c][p*B*2];for(int i=0;i<B&&p*B+i<s->n;i++)x[i]=d[p*B+i]*g;fft(x,B*2,false);}}}
@@ -158,20 +160,27 @@ static void pull(Node*n,int64_t st){if(n->stamp==st)return;n->stamp=st;float d[2
  case SHAPER:if(si){quietly(n);return;}n->silent=false;for(int c=0;c<2;c++)for(int j=0;j<Q;j++){if(n->curve.empty()){n->o[c][j]=d[c][j];continue;}float u=std::clamp((d[c][j]+1)/2,0.f,1.f)*(n->curve.size()-1);size_t i=(size_t)u;float f=u-i;n->o[c][j]=n->curve[i]+(n->curve[std::min(i+1,n->curve.size()-1)]-n->curve[i])*f;}return;
  case ANALYSER:{memcpy(n->o,d,sizeof d);n->silent=si;if(n->line[0].empty())n->line[0].assign(32768,0);for(int j=0;j<Q;j++)n->line[0][(n->head+j)&32767]=ch==1?d[0][j]:(d[0][j]+d[1][j])/2;n->head+=Q;return;}
  }}
-static void mix(int16_t*out,int frames){for(int f=0;f<frames;f+=Q){float s[2][Q]={};{Hold h;static int64_t stamp;stamp++;for(auto x:ctxs){if(!x->on)continue;pull(x->dest,stamp);if(!x->dest->silent)for(int c=0;c<2;c++)for(int j=0;j<Q;j++)s[c][j]+=x->dest->o[c][j];
+static void mix(int16_t*out,int frames){for(int f=0;f<frames;f+=Q){float s[2][Q]={},q[Q]={};{Hold h;static int64_t stamp;stamp++;for(auto x:ctxs){if(!x->on)continue;pull(x->dest,stamp);if(!x->dest->silent)for(int c=0;c<2;c++)for(int j=0;j<Q;j++)s[c][j]+=x->dest->o[c][j];
+    pull(x->pad,stamp);if(!x->pad->silent)for(int j=0;j<Q;j++)q[j]+=(x->pad->o[0][j]+x->pad->o[1][j])*.5f;
     for(size_t i=0;i<playing.size();i++)if(playing[i]->x==x)pull(playing[i],stamp);x->frames+=Q;}
    for(size_t i=0;i<playing.size();)if(!playing[i]->live){auto n=playing[i];playing.erase(playing.begin()+i);tidy(n);}else i++;}
-  for(int j=0;j<Q;j++)for(int c=0;c<2;c++)out[(f+j)*2+c]=(int16_t)lrintf(std::clamp(s[c][j],-1.f,1.f)*32767);}}
+  for(int j=0;j<Q;j++)for(int c=0;c<2;c++)out[(f+j)*2+c]=(int16_t)lrintf(std::clamp(s[c][j],-1.f,1.f)*32767);
+  unsigned w=padIn;if(w-padOut<=4096){for(int j=0;j<Q;j++)padRing[(w+j)&8191]=q[j];padIn=w+Q;}}}
+static void speaker(int16_t*out,int n){unsigned r=padOut,w=padIn;if(w-r>3072)r=w-1024;bool have=w-r>=(unsigned)n;for(int j=0;j<n;j++)out[j]=have?(int16_t)lrintf(std::clamp(padRing[(r+j)&8191],-1.f,1.f)*32767):0;padOut=have?r+n:r;}
 
 // ---- output ------------------------------------------------------------
 #ifdef HOST
-// On Linux the mix goes to sound.wav at the speed it would be heard
+// On Linux the mix goes to sound.wav at the speed it would be heard, and the controller's speaker to speaker.wav
+static void*outputPad(void*){auto f=fopen("speaker.wav","wb");uint32_t h[11]={0x46464952,0x7fffffff,0x45564157,0x20746d66,16,0x10001,48000,96000,0x100002,0x61746164,0x7fffff00};if(f)fwrite(h,4,11,f);int16_t b[256];double t=clockms();for(int64_t k=1;;k++){speaker(b,256);if(f)fwrite(b,1,sizeof b,f);double w=t+k*256/48.-clockms();if(w>0)usleep(useconds_t(w*1000));}}
 static void*output(void*){auto f=fopen("sound.wav","wb");uint32_t h[11]={0x46464952,0x7fffffff,0x45564157,0x20746d66,16,0x20001,48000,192000,0x100004,0x61746164,0x7fffff00};if(f)fwrite(h,4,11,f);int16_t b[1024];double t=clockms();int64_t n=0;for(;;){double a=clockms();mix(b,512);double e=clockms()-a;spent+=e;most=std::max(most,e);if(f)fwrite(b,1,sizeof b,f);n++;double w=t+n*512/48.-clockms();if(w>0)usleep(useconds_t(w*1000));}}
 #else
 extern "C"{int sceAudioOutInit();int sceAudioOutOpen(int,int,int,unsigned,unsigned,unsigned);int sceAudioOutOutput(int,const void*);int sceAudioOutClose(int);}
+extern "C" int sceUserServiceGetInitialUser(int*);
+// The speaker in the controller is a port of its own, and silent while headphones are in it
+static void*outputPad(void*){int port=-1;for(int k=0;k<60&&port<=0;k++){sleep(1);int user;if(sceUserServiceGetInitialUser(&user)<0)continue;port=sceAudioOutOpen(user,4,0,256,48000,0);if(k%20==0||port>0)printf("controller speaker %x\n",port);}if(port<=0)return nullptr;alignas(64) static int16_t b[2][256];for(int i=0;;i^=1){speaker(b[i],256);if(sceAudioOutOutput(port,b[i])<0)usleep(5000);}}
 static void*output(void*){sceAudioOutInit();int port=sceAudioOutOpen(255,0,0,512,48000,1);if(port<0){printf("Audio unavailable %d\n",port);return nullptr;}alignas(64) static int16_t b[2][1024];for(int i=0;;i^=1){double a=clockms();mix(b[i],512);double e=clockms()-a;spent+=e;most=std::max(most,e);if(sceAudioOutOutput(port,b[i])<0)usleep(10000);}}
 #endif
-void soundStart(){pthread_attr_t k;pthread_attr_init(&k);pthread_attr_setstacksize(&k,1<<20);pthread_t t;if(!pthread_create(&t,&k,output,nullptr))pthread_detach(t);}
+void soundStart(){pthread_attr_t k;pthread_attr_init(&k);pthread_attr_setstacksize(&k,1<<20);pthread_t t;if(!pthread_create(&t,&k,output,nullptr))pthread_detach(t);if(!pthread_create(&t,&k,outputPad,nullptr))pthread_detach(t);}
 
 // ---- script side -------------------------------------------------------
 static JSClassID nodeClass,sampleClass;
@@ -185,7 +194,7 @@ static double D(JSContext*c,JSValueConst v){double d=0;JS_ToFloat64(c,&d,v);retu
 static JSValue wrapNode(JSContext*c,Node*n){auto o=JS_NewObjectClass(c,nodeClass);JS_SetOpaque(o,(void*)(intptr_t)n->id);return o;}
 static Node*make(Ctx*x,int type){static const std::vector<float> first[]={{},{1},{1,0},{440,0},{350,0,1,0},{0,0,0,1,0,0},{0},{},{-24,30,12,.003f,.25f},{},{0},{},{},{1},{0,0,0,0,0,-1,0,1,0}};auto n=new Node;n->id=++ids;n->type=type;n->x=x;for(float v:first[type]){Param p;p.base=p.now=v;n->p.push_back(p);}if(type==PANNER){n->mode=1;n->num[0]=1;n->num[1]=10000;n->num[2]=1;n->num[3]=n->num[4]=360;}if(type==ANALYSER){n->num[0]=2048;n->num[1]=-100;n->num[2]=-30;n->num[3]=.8f;}nodes[n->id]=n;return n;}
 // auContext() gives [destination, listener]; the rest name a node first
-N(auContext){Hold h;auto x=new Ctx;x->dest=make(x,DEST);x->ear=make(x,LISTENER);ctxs.push_back(x);auto r=JS_NewArray(c);JS_SetPropertyUint32(c,r,0,wrapNode(c,x->dest));JS_SetPropertyUint32(c,r,1,wrapNode(c,x->ear));return r;}
+N(auContext){Hold h;auto x=new Ctx;x->dest=make(x,DEST);x->ear=make(x,LISTENER);x->pad=make(x,DEST);ctxs.push_back(x);auto r=JS_NewArray(c);JS_SetPropertyUint32(c,r,0,wrapNode(c,x->dest));JS_SetPropertyUint32(c,r,1,wrapNode(c,x->ear));JS_SetPropertyUint32(c,r,2,wrapNode(c,x->pad));return r;}
 N(auRun){Hold h;NODE(n);n->x->on=JS_ToBool(c,a[1]);return JS_UNDEFINED;}
 N(auTime){Hold h;NODE(n);return JS_NewFloat64(c,n->x->frames/RATE);}
 N(auNode){Hold h;NODE(n);int t=(int)D(c,a[1]);if(t<=DEST||t>=LISTENER)return JS_ThrowRangeError(c,"node");return wrapNode(c,make(n->x,t));}

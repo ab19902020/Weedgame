@@ -57,7 +57,7 @@ class AudioListener{constructor(n){'positionX positionY positionZ forwardX forwa
  setPosition(x,y,z){this.positionX.value=x;this.positionY.value=y;this.positionZ.value=z}
  setOrientation(a,b,c,x,y,z){this.forwardX.value=a;this.forwardY.value=b;this.forwardZ.value=c;this.upX.value=x;this.upY.value=y;this.upZ.value=z}}
 class AudioContext extends EventTarget{
- constructor(o){super();AudioContext.used||=!!o;const [d,l]=auContext();this.destination=new AudioNode(this,0,'',d);this.destination.maxChannelCount=2;this.listener=new AudioListener(l);this.sampleRate=48000;this.baseLatency=.0107;this.outputLatency=.02;this.state='running';auRun(d,true)}
+ constructor(o){super();AudioContext.used||=!!o;const [d,l,pad]=auContext();this.pad=new AudioNode(this,0,'',pad);this.destination=new AudioNode(this,0,'',d);this.destination.maxChannelCount=2;this.listener=new AudioListener(l);this.sampleRate=48000;this.baseLatency=.0107;this.outputLatency=.02;this.state='running';auRun(d,true)}
  get currentTime(){return auTime(this.destination._n)}
  async _to(s){if(this.state==='closed'||this.state===s)return;this.state=s;auRun(this.destination._n,s==='running');await null;this.dispatchEvent(new Event('statechange'))}
  resume(){return this._to('running')}suspend(){return this._to('suspended')}close(){return this._to('closed')}

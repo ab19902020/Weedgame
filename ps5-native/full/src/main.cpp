@@ -220,12 +220,12 @@ static void television(){glPresent(0,outW,outH);if(!eglSwapBuffers(eglD,eglS)){p
 #endif
 // When the page is left: every thread puts down what it does for this script engine, then the engine goes as a whole
 static void endPage(JSValue game){
- soundReset();for(auto t:threads){pthread_mutex_lock(&t->m);t->stop=true;pthread_mutex_unlock(&t->m);pthread_cond_signal(&t->cv);}threads.clear();while(working)usleep(2000);
+ soundReset();feel::quiet();for(auto t:threads){pthread_mutex_lock(&t->m);t->stop=true;pthread_mutex_unlock(&t->m);pthread_cond_signal(&t->cv);}threads.clear();while(working)usleep(2000);
  while(pending){Job*j=nullptr;pthread_mutex_lock(&lock);if(!ready.empty()){j=ready.front();ready.pop_front();}pthread_mutex_unlock(&lock);if(!j){usleep(1000);continue;}pending--;if(j->out){if(j->image)ui_free(j->out,j->size);else free(j->out);}JS_FreeValue(c,j->done);JS_FreeContext(j->x);delete j;}
  saved();JS_FreeValue(c,game);wasmRelease(c);hotEnd(c);JS_FreeContext(c);JS_FreeRuntime(rt);wasmEnd();glq::ask(glReset);c=nullptr;rt=nullptr;}
 static void files(JSContext*c,JSValue g){
  JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"surfaceAsync",JS_NewCFunctionMagic(c,async,"surfaceAsync",3,JS_CFUNC_generic_magic,3));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
- JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
+ JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));feel::install(c,g);JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
  JS_SetPropertyStr(c,g,"runScript",JS_NewCFunction(c,runScript,"runScript",2));JS_SetPropertyStr(c,g,"runModule",JS_NewCFunction(c,runModule,"runModule",1));}
 static int play(int argc,char**argv){
  setvbuf(stdout,nullptr,_IONBF,0);glq::start();glq::ask(startGL);soundStart();for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
@@ -247,7 +247,7 @@ static int play(int argc,char**argv){
  if(getenv("TEST")){finish(script(getenv("TEST")));for(double t=clockms();clockms()-t<1000*atof(argv[2]);usleep(5000)){jobs();deliver();finish(eval("tickTimers();frame(clock())"));}_exit(0);}
 #endif
 #ifdef HOST
- {auto g=JS_GetGlobalObject(c);JS_SetPropertyStr(c,g,"snap",JS_NewCFunction(c,[](JSContext*c,JSValueConst,int,JSValueConst*a){auto s=JS_ToCString(c,a[0]);snapName=s?s:"";JS_FreeCString(c,s);return JS_UNDEFINED;},"snap",1));JS_FreeValue(c,g);}
+ {auto g=JS_GetGlobalObject(c);JS_SetPropertyStr(c,g,"snap",JS_NewCFunction(c,[](JSContext*c,JSValueConst,int,JSValueConst*a){auto s=JS_ToCString(c,a[0]);snapName=s?s:"";JS_FreeCString(c,s);return JS_UNDEFINED;},"snap",1));JS_SetPropertyStr(c,g,"noDraw",JS_NewCFunction(c,[](JSContext*c,JSValueConst,int,JSValueConst*a){extern bool skip;skip=JS_ToBool(c,a[0]);return JS_UNDEFINED;},"noDraw",1));JS_FreeValue(c,g);}
  if(getenv("DRIVE")&&!restarted)finish(script(getenv("DRIVE"))); // a script that plays: it sets step(time), called before every frame
 #endif
  auto game=query.compare(0,5,"page=")?script("app.mjs",true):eval("startPage()");printf("script ready %.1f s\n",(clockms()-born)/1000);jobs();

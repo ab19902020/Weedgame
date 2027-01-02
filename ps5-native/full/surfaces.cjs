@@ -59,4 +59,19 @@ function qdt() {`)
     turn14 = (c) => ke(ae.TSL.mix(c.r, z(0.5).sub(c.r.sub(0.5).mul(sg5)), brk14), c.g, c.b, c.a);
   const nb80 = (gi, cit, s80) =>`)
  put('        uk(gi, cit, s80)\n','        uk(gi, turn14(cit), s80)\n          .add(roof14)\n')
+ // The modelled houses, garages and the casino's front were plain paint. Their named materials get the same surfaces, tinted to the colour the model asks for
+ put('function qdt() {',`const plain14 = { brick: [5, 1], slate: [11, 1], terracotta: [10, 1], cedar: [13, 0.8], stucco: [8, 0.9], plaster: [8, 0.6], stone: [17, 0.8], concrete: [18, 0.9] };
+function paint14(m, path) {
+  const P = /assets\\/(homes|sonning|casino)\\//.test(path || "") && !m.map && plain14[m.name];
+  if (!P) return m;
+  const S = ae.TSL, N = S.normalWorldGeometry, flat = N.y.abs().greaterThan(0.98), t = S.select(flat, S.vec3(1, 0, 0), S.cross(S.vec3(0, 1, 0), N).add(S.vec3(1e-6, 0, 0)).normalize()), b = S.select(flat, S.vec3(0, 0, -1), S.cross(N, t)),
+    p = S.positionWorld.sub(S.modelWorldMatrix.mul(S.vec4(0, 0, 0, 1)).xyz), uv = S.vec2(S.dot(p, t), S.dot(p, b)).div(XOt[P[0]]), c = S.texture(Fb, uv).depth(P[0]).rgb, mean = S.texture(Fb, S.vec2(0.5)).depth(P[0]).level(12).rgb, n = S.texture(MD, uv).depth(P[0]);
+  m.colorNode = S.vec4(S.materialColor.mul(S.mix(S.vec3(1), c.div(mean.max(0.02)), P[1])), S.materialOpacity);
+  m.normalNode = S.cameraViewMatrix.mul(S.vec4(S.normalWorld.add(t.mul(n.x.sub(0.5).mul(1.6))).add(b.mul(n.y.sub(0.5).mul(1.6))).normalize(), 0)).xyz.normalize();
+  m.roughnessNode = S.materialRoughness.mul(n.b.mul(0.6).add(0.62)).clamp(0.2, 1);
+  return m;
+}
+function qdt() {`)
+ put('e.associations.set(d,{materials:t}),n.extensions&&Pb(i,d,n),d','e.associations.set(d,{materials:t}),n.extensions&&Pb(i,d,n),paint14(d,e.options.path)')
+ put('function wKt(o14){','function wKt(o14){return paint14(wKt14(o14),"assets/homes/")}function wKt14(o14){')
  return src}

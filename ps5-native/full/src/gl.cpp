@@ -79,7 +79,7 @@ F(Enable){int k=i(0);if(k!=GL_DITHER)gl(glEnable,k);U;} F(Disable){gl(glDisable,
 F(Hint){U;} F(LineWidth){U;}
 // Draws. NODRAW=1 on Linux leaves them out, to time everything but the GPU.
 #ifdef HOST
-static const bool skip=getenv("NODRAW");
+bool skip=getenv("NODRAW"); // also set by noDraw(true) in a test script
 #else
 static const bool skip=false;
 #endif
